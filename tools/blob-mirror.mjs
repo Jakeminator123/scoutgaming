@@ -54,9 +54,29 @@ export const USAGE = [
   '       node tools/blob-mirror.mjs --save-token-from-render <srv-id> --env-file <file> --token-env <NAME> --expect-store store_<id> [--render-variable <NAME>] [--replace]',
 ].join('\n');
 
+// Every code the tool reports: refusals stop with exit 2, deviations give exit 1. The storage guide
+// (docs/storage/BLOB-NEON.md) names each one; add a new code here and there in the same change.
+// MirrorError and every deviation report refuse a code outside these lists.
+export const REFUSAL_CODES = Object.freeze(['invalid_arguments', 'env_file_unreadable', 'token_missing', 'token_invalid', 'token_other_store',
+  'target_inside_checkout', 'target_unreadable', 'target_not_empty', 'target_other_store', 'disk_space', 'receipt_would_shrink',
+  'blob_unauthorized', 'listing_http_failed', 'listing_too_many_pages', 'listing_cursor_repeated', 'listing_incomplete',
+  'listing_duplicate_pathname', 'listing_unreadable', 'receipt_write_failed', 'receipt_unreadable', 'mirror_unreadable',
+  'env_file_not_ignored', 'token_env_exists', 'token_env_replace_unsafe', 'render_key_missing', 'render_key_invalid',
+  'render_transport_failed', 'render_unauthorized', 'render_http_failed', 'render_response_unreadable', 'render_variable_missing',
+  'render_variable_unreadable', 'unexpected_error']);
+export const DEVIATION_CODES = Object.freeze(['unsafe_pathname', 'pathname_case_collision', 'pathname_conflict', 'folder_marker_with_bytes',
+  'unexpected_host', 'download_size_mismatch', 'download_failed', 'object_vanished', 'write_failed', 'store_changed', 'untracked_file',
+  'changed', 'missing', 'receipt_changed', 'receipt_count']);
 export class MirrorError extends Error {
-  constructor(code, detail = {}) { super(code); this.code = code; this.detail = detail; }
+  constructor(code, detail = {}) {
+    if (!REFUSAL_CODES.includes(code)) throw new TypeError(`blob-mirror: unlisted refusal code ${code}`);
+    super(code); this.code = code; this.detail = detail;
+  }
 }
+const knownDeviations = deviations => {
+  for (const { code } of deviations) if (!DEVIATION_CODES.includes(code)) throw new TypeError(`blob-mirror: unlisted deviation code ${code}`);
+  return deviations;
+};
 const fail = (code, detail) => { throw new MirrorError(code, detail); };
 export const sha256 = data => createHash('sha256').update(data).digest('hex');
 
@@ -342,7 +362,7 @@ export async function mirror(options, deps) {
   say(`store_${options.storeId}: ${listing.blobs.length} objekt, ${megabytes(listing.bytes)} på ${listing.pages} sidor; ${present.filter(Boolean).length} finns lokalt med rätt storlek`);
   if (options.dryRun) {
     const summary = { schema: SCHEMA, dryRun: true, store: `store_${options.storeId}`, listed: { objects: listing.blobs.length, bytes: listing.bytes, pages: listing.pages },
-      presentLocally: present.filter(Boolean).length, deviations: plan.deviations };
+      presentLocally: present.filter(Boolean).length, deviations: knownDeviations(plan.deviations) };
     for (const deviation of plan.deviations) say(`avvikelse ${deviation.code}: ${deviation.pathname}`);
     say(JSON.stringify(summary));
     return plan.deviations.length ? 1 : 0;
@@ -407,7 +427,7 @@ export async function mirror(options, deps) {
     listed: { objects: listing.blobs.length, bytes: listing.bytes, pages: listing.pages },
     mirrored: { objects: rows.length, bytes: rows.reduce((sum, row) => sum + row.size, 0), downloaded, skipped, folders },
     relisted: { objects: again.blobs.length, bytes: again.bytes },
-    receipt: RECEIPT, receiptSha256: sha256(receipt), deviations,
+    receipt: RECEIPT, receiptSha256: sha256(receipt), deviations: knownDeviations(deviations),
   };
   summary.ok = deviations.length === 0 && summary.mirrored.objects === summary.listed.objects && summary.relisted.objects === summary.listed.objects;
   await writeFile(join(target, SUMMARY), `${JSON.stringify(summary, null, 1)}\n`);
@@ -440,7 +460,7 @@ export async function verify(options, deps) {
     else bytes += actual.bytes;
   }
   for (const path of await untrackedFiles(target, new Set([...lines.values()].flatMap(row => row.folder ? [] : [row.path.toLowerCase()])))) deviations.push({ code: 'untracked_file', path });
-  for (const deviation of deviations.slice(0, 50)) deps.log(`avvikelse ${deviation.code}: ${deviation.pathname ?? deviation.path ?? ''}`.trim());
+  for (const deviation of knownDeviations(deviations).slice(0, 50)) deps.log(`avvikelse ${deviation.code}: ${deviation.pathname ?? deviation.path ?? ''}`.trim());
   deps.log(`${summary.store}: ${lines.size} poster i kvittot, ${megabytes(bytes)} kontrollerade; ${deviations.length} avvikelser${summary.ok === true ? '' : '; speglingens sammanfattning har ok: false'}`);
   return deviations.length === 0 && summary.ok === true ? 0 : 1;
 }

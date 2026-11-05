@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { readYaml } from '../../../../test/fixtures/yaml-subset.mjs';
 
 const root = fileURLToPath(new URL('../../../../', import.meta.url));
 const dockerfile = await readFile(new URL('../Dockerfile', import.meta.url), 'utf8');
@@ -41,15 +43,22 @@ test('Director root build context admits runtime sources but excludes local keys
   assert.equal(included('packages/presentation/contracts/dealer-identity.mjs'), true);
 });
 
-test('Director and Gateway retain their distinct Render and Compose build contexts', async () => {
-  const render = await readFile(new URL('../render.yaml', import.meta.url), 'utf8');
-  const compose = await readFile(new URL('./compose.yaml', import.meta.url), 'utf8');
-  const [director, gateway] = render.split('  - type: pserv');
-  assert.match(director, /dockerfilePath: \.\/services\/openclaw\/lab\/Dockerfile\s+dockerContext: \.\s/);
-  assert.match(director, /- packages\/presentation\/contracts\/dealer-identity\.mjs/);
-  assert.match(gateway, /dockerContext: \.\/services\/openclaw\/lab/);
-  assert.match(compose, /director:\s+build:\s+context: \.\.\/\.\.\/\.\.\/\.\.\s+dockerfile: services\/openclaw\/lab\/Dockerfile/);
-  assert.match(compose, /gateway:\s+build:\s+context: \.\.\s+dockerfile: deploy\/Dockerfile.gateway/);
+test('Render and Compose build Director and Gateway from the same context and Dockerfile, which holds every COPY input', async () => {
+  const { services: render } = readYaml(await readFile(new URL('../render.yaml', import.meta.url), 'utf8'));
+  const { services: compose } = readYaml(await readFile(new URL('./compose.yaml', import.meta.url), 'utf8'));
+  const deploy = fileURLToPath(new URL('./', import.meta.url)), contexts = new Set();
+  for (const [name, type] of [['director', 'web'], ['gateway', 'pserv']]) {
+    const blueprint = render.find(service => service.type === type), context = resolve(root, blueprint.dockerContext);
+    assert.equal(resolve(deploy, compose[name].build.context), context, `${name}: one build context`);
+    assert.equal(resolve(context, compose[name].build.dockerfile), resolve(root, blueprint.dockerfilePath), `${name}: one Dockerfile`);
+    const copies = [...(await readFile(resolve(root, blueprint.dockerfilePath), 'utf8')).matchAll(/^COPY (.+)$/gm)];
+    assert.ok(copies.length > 0, name);
+    for (const [, args] of copies) for (const source of args.trim().split(/\s+/).filter(word => !word.startsWith('--')).slice(0, -1)) {
+      assert.ok(existsSync(resolve(context, source)), `${name}: ${source} is inside its build context`);
+    }
+    contexts.add(context);
+  }
+  assert.equal(contexts.size, 2, 'the Gateway keeps its own context');
 });
 
 test('isolated Docker COPY inputs resolve the complete Director graph and serve health, catalog and UI', async t => {

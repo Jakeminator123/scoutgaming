@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { parseEnv } from 'node:util';
+import { readYaml } from '../../../../test/fixtures/yaml-subset.mjs';
 import { gatewayConfig, dashboardOrigin, planGatewayConfig, applyModelDefaults } from './gateway-config.mjs';
 
 const example = {
@@ -107,16 +109,23 @@ test('canonical Gateway auth has precedence, legacy compatibility and explicit d
   assert.throws(() => gatewayConfig({ ...legacy, OPENCLAW_API_KEY: example.OPENCLAW_MODEL_API_KEY }), /different/);
 });
 
-test('Render blueprint and local env example explicitly seed Sol 6.1', async () => {
-  const blueprint = await readFile(new URL('../render.yaml', import.meta.url), 'utf8');
-  const template = await readFile(new URL('../.env.example', import.meta.url), 'utf8');
-  assert.match(blueprint, /key: OPENCLAW_MODEL_ID\s+value: gpt-6\.1-sol\b/);
-  assert.match(template, /^OPENCLAW_MODEL_ID=gpt-6\.1-sol\r?$/m);
-  assert.equal([...blueprint.matchAll(/- key: OPENCLAW_API_KEY\b/g)].length, 2);
-  assert.match(blueprint, /envVarKey: OPENCLAW_API_KEY\b/);
-  assert.doesNotMatch(blueprint, /OPENCLAWAPI_KEY/);
-  assert.match(template, /^OPENCLAW_API_KEY=\r?$/m);
-  assert.doesNotMatch(template, /OPENCLAWAPI_KEY/);
+test('Render blueprint and env template carry no secret value, share one Gateway credential and seed a model the Gateway accepts', async () => {
+  const { services } = readYaml(await readFile(new URL('../render.yaml', import.meta.url), 'utf8'));
+  const template = parseEnv(await readFile(new URL('../.env.example', import.meta.url), 'utf8'));
+  const [director, gateway] = ['web', 'pserv'].map((type) => services.find((service) => service.type === type))
+    .map((service) => ({ name: service.name, env: Object.fromEntries(service.envVars.map((row) => [row.key, row])) }));
+  for (const name of [...Object.keys(director.env), ...Object.keys(gateway.env), ...Object.keys(template)]) {
+    assert.notEqual(name, 'OPENCLAWAPI_KEY', 'only the canonical credential name is configured');
+    if (!/_(?:KEY|TOKEN)$/.test(name)) continue;
+    if (name in template) assert.equal(template[name], '', `${name} has no value in the template`);
+    for (const { env } of [director, gateway]) if (env[name]) assert.equal(env[name].value, undefined, `${name} is never a blueprint value`);
+  }
+  // The Gateway credential is set privately on the Gateway; the Director reads that same variable.
+  assert.equal(gateway.env.OPENCLAW_API_KEY.sync, 'false');
+  assert.deepEqual(director.env.OPENCLAW_API_KEY.fromService, { name: gateway.name, type: 'pserv', envVarKey: 'OPENCLAW_API_KEY' });
+  const model = gateway.env.OPENCLAW_MODEL_ID.value;
+  assert.equal(template.OPENCLAW_MODEL_ID, model, 'the template seeds the blueprint model');
+  assert.equal(gatewayConfig({ ...example, OPENCLAW_MODEL_ID: model }).agents.entries['croupier-director'].model.primary, `lab-provider/${model}`);
 });
 
 test('an unrelated inherited model key cannot configure the Gateway', () => {
