@@ -8,13 +8,13 @@ import * as persona from '../../../../../../packages/presentation/contracts/deal
 const require=createRequire(import.meta.url),React=require('react');
 const compiled=require('esbuild').transformSync(readFileSync(new URL('../../components/studio/dealer-persona-profile.tsx',import.meta.url),'utf8'),{loader:'tsx',format:'cjs',jsx:'automatic'}).code;
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
-function harness({projectDirty=false,respond}={}){
+function harness({projectDirty=false,respond,dealer={id:'paow',label:'Paow'}}={}){
   const slots=[],effects=[],calls=[],saved=[],dirty=[],busy=[],module={exports:{}};let cursor=0,queue=[];
   const fakeReact={...React,useState(initial){const i=cursor++;if(!(i in slots))slots[i]=initial;return [slots[i],next=>{slots[i]=typeof next==='function'?next(slots[i]):next}]},
     useRef(initial){const i=cursor++;return slots[i]??={current:initial}},useEffect(effect,deps){const i=cursor++,prior=effects[i];if(!prior||deps.some((v,j)=>!Object.is(v,prior.deps[j])))queue.push({i,effect,deps})}};
   runInNewContext(compiled,{module,exports:module.exports,require:name=>name==='react'?fakeReact:name.includes('dealer-chat-persona')?persona:require(name),
     AbortController,fetch:async(url,init)=>{calls.push({url,body:JSON.parse(init.body),signal:init.signal});return respond?respond():{ok:true,json:async()=>({project:{revision:'saved'}})}}});
-  const dealer={id:'paow',label:'Paow'},props={dealer,project:{revision:'r1',dealers:[dealer]},projectDirty,onSaved:p=>saved.push(p),onDirtyChange:v=>dirty.push(v),onBusyChange:v=>busy.push(v)};
+  const props={dealer,project:{revision:'r1',dealers:[dealer]},projectDirty,onSaved:p=>saved.push(p),onDirtyChange:v=>dirty.push(v),onBusyChange:v=>busy.push(v)};
   const nodes=(node,pred)=>!node||typeof node!=='object'?[]:Array.isArray(node)?node.flatMap(n=>nodes(n,pred)):[...(pred(node)?[node]:[]),...nodes(node.props?.children,pred)];
   const text=node=>typeof node==='string'?node:Array.isArray(node)?node.map(text).join(''):node?.props?text(node.props.children):'';
   const render=()=>{cursor=0;const tree=module.exports.DealerPersonaProfile(props);const pending=queue;queue=[];for(const item of pending){effects[item.i]?.cleanup?.();effects[item.i]={deps:item.deps,cleanup:item.effect()}}return tree};
@@ -91,4 +91,13 @@ for(const change of ['project','dealer','dirty','unmount'])test(`late persona re
   if(change==='unmount'){h.unmount();assert.equal(h.calls[0].signal.aborted,true);assert.equal(h.dirty.at(-1),false)}else h.render();
   finish({ok:true,json:async()=>({project:{revision:'late'}})});await settle();
   assert.equal(h.saved.length,0);assert.deepEqual(h.busy,[true,false]);
+});
+test('a dealer without a saved or registered persona shows the automatic persona in one status line',()=>{
+  const h=harness({dealer:{id:'robot',label:'Robot'}}),text=h.text(h.render());
+  assert.match(text,/Automatisk persona · redigera för att anpassa/);
+  assert.match(text,/Spelbordets språk · högst 2 meningar och/);
+  assert.deepEqual(persona.dealerPersonaProfileView(h.props.dealer).profile.replyStyle,{maxSentences:2,maxCharacters:130},'the middle of the reply-length bounds');
+  assert.equal(text.includes('Standardförslag'),false);
+  const saved=harness({dealer:{id:'robot',label:'Robot',personaProfile:{...persona.automaticDealerPersonaProfile('sv'),persona:'Lugn robot.'}}});
+  assert.match(saved.text(saved.render()),/Sparad/);assert.equal(saved.text(saved.render()).includes('Automatisk persona'),false);
 });

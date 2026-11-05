@@ -4,9 +4,9 @@ import { createRequire } from 'node:module';
 import { setTimeout as pause } from 'node:timers/promises';
 import { attachSpeechRelay } from '../../services/game/speech/relay.mjs';
 import { installGracefulShutdown } from '../../services/game/graceful-shutdown.mjs';
-import { createSpeechJournal } from '../../services/game/postgres-speech-journal.mjs';
-import { createJournalSpeechSessionManager } from '../../services/game/speech-journal-runtime.mjs';
-import { SPEECH_SESSION_POLICY } from '../../services/game/generated-speech-session.mjs';
+import { createSpeechJournal } from '../../services/game/speech/postgres-speech-journal.mjs';
+import { createJournalSpeechSessionManager } from '../../services/game/speech/generated/speech-journal-runtime.mjs';
+import { SPEECH_SESSION_POLICY } from '../../services/game/speech/generated/generated-speech-session.mjs';
 import { speechMemoryPool } from './speech-memory-pool.mjs';
 
 const { WebSocket } = createRequire(new URL('../../services/game/package.json', import.meta.url))('ws');

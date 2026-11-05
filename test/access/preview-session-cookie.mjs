@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { createPreviewPlayer } from '../../services/game/preview-session.mjs';
+import { createPreviewPlayer } from '../../services/game/access/preview-session.mjs';
 import { createPgliteStore } from '../fixtures/pglite-pool.mjs';
 
 const digest = token => createHash('sha256').update(token).digest('hex');

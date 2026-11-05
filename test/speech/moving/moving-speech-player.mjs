@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
 import { execFileSync } from 'node:child_process';
-import { prepareMovingSpeechPlan } from '../../../services/game/moving-speech-plan.mjs';
+import { prepareMovingSpeechPlan } from '../../../services/game/speech/moving/moving-speech-plan.mjs';
 import { createMovingSpeechFrameLayer } from '../../../packages/presentation/runtime/moving-speech-frame-layer.mjs';
 import { createChatPlaybackDiagnostic } from '../../../services/game/public/chat-playback-diagnostic.mjs';
 import { validateMovingSpeechStream, playMovingSpeech, loadMovingSpeechRest, movingSpeechSocketURL, sequenceGeometryChanged, sequenceMediaTime } from '../../../packages/presentation/runtime/moving-speech-player.mjs';

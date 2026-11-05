@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { createPlayerPasswordCommand } from '../../packages/storage/server/player-administration.mjs';
-import { createStudioGameCommandApi } from '../../services/game/studio-game-commands.mjs';
+import { createStudioGameCommandApi } from '../../services/game/studio/studio-game-commands.mjs';
 import { studioCommandSignature } from '../../apps/studio/lib/studio-game-authority.mjs';
 import { createPostgresStore } from '../../services/game/storage/postgres-store.mjs';
 import { createPlayerChatMemory } from '../../services/game/storage/async-player-chat-memory.mjs';

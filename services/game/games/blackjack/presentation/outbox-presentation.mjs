@@ -3,7 +3,7 @@
 // (payload.presentation, contract blackjack-presentation/1). This module only reads that row; it
 // never reads table state, the shoe, the audit or a clock, and it has no write port into the game.
 import { createHash } from 'node:crypto';
-import { presentationEvents } from '../../../partner-presentation.mjs';
+import { presentationEvents } from '../../../presentation/partner-presentation.mjs';
 import { mediaSituationForEvent } from '../../../../../packages/presentation/runtime/media-family-resolver.mjs';
 import { PRESENTATION_CONTRACT } from '../table/coordinator.mjs';
 

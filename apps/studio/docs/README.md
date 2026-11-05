@@ -71,13 +71,15 @@ publicering.
 | Knapp | Var | Vad den publicerar |
 | --- | --- | --- |
 | **Spara och publicera** | Dealerns sida, överst | Sparar dealerns utkast och publicerar alla öppna, publicerade blackjackbord som använder dealern, en ny version per bolag ([Spara och publicera](#spara-och-publicera)) |
-| **Publicera** → **Publicera nu** | Spelbord, ovanför alla flikar (öppet, publicerat blackjackbord) | Allt som skiljer sig från live: tal, klipp, vila, placering, materialval och spelinställningar, som ny version |
+| **Publicera** → **Publicera nu** | Spelbord, i publiceringsraden under flikarna (öppet, publicerat blackjackbord) | Allt som skiljer sig från det publicerade: tal, klipp, vila, placering, materialval och spelinställningar, som ny version |
 | **Publicera** | Bolag › Versioner › Tilldelning | Bolagets urval av miljöer och det bolaget får ändra själv |
 
 På öppna, publicerade blackjackbord sparar du materialvalet och
 spelinställningarna på respektive flik och använder sedan **Publicera**
-ovanför flikarna. Osparade ändringar måste sparas först. Roulette och
-pausade bord behåller materialvalets egen publicering.
+i publiceringsraden under flikarna. Raden visar publicerad version och,
+när knappen inte kan användas, varför (till exempel osparade ändringar
+eller inget att publicera). Roulette och pausade bord behåller
+materialvalets egen publicering.
 
 Riktade verktyg ligger avskilt: **Publicera igen** under Versioner › Tilldelning ›
 Felsökning fryser om ett oförändrat urval. **Publicera PAOWs viloklipp**
@@ -316,8 +318,11 @@ Under **Vila → Basloop och beteendeklipp** öppnar du **Förhandsvisa och
 redigera → Körregel**. Varje beteendeklipp startar **Av**, **Ibland ·
 intervall** (ungefär var N:e sekund med variation, minsta paus och tak per
 minut), **Vid spelhändelse** eller via **OpenClaw**. Händelseregler körs när
-miljöns **Automatik / OpenClaw** (under **Avancerat**) står på **Regler** och utkastet är sparat
-och publicerat. De
+miljöns **Automatik / OpenClaw** (under **Avancerat**) står på **Regler** eller
+**Aktiv** (OpenClaw, förvalet för nya miljöer) och utkastet är sparat och
+publicerat. I **Aktiv** körs en matchande händelseregel först, och OpenClaw
+väljer bara bland klipp på **OpenClaw**; utan sådana klipp spelas standard
+direkt utan AI-anrop. **Ibland · intervall** går av sig själv i alla lägen. De
 väntar på kort, tal och basfilmens klippgräns; de skapar aldrig tal eller
 ändrar spelresultat. Kontrollera att ett beteendeklipp är tyst och återgår
 till vila. Ett klipp på **OpenClaw** får fältet **Vad klippet visar** (högst
@@ -416,7 +421,11 @@ bland godkända reaktionsklipp. **Ändra personlighet** öppnar språk, ton och
 personlighet, stil vid klippval och svarslängd (högst en eller två meningar,
 40–220 tecken). **Regler för bordet** står under formuläret och gäller alltid;
 de kan inte ändras här. **Spara personlighet** sparar i projektutkastet med
-revisionskontroll. Publicera spelbordet för att använda den.
+revisionskontroll. Publicera spelbordet för att använda den. En dealer utan
+sparad eller inbyggd personlighet visar **Automatisk persona · redigera för att
+anpassa**: neutral och vänlig ton, dealerns namn som rollnamn, högst två
+meningar och 130 tecken och spelbordets språk (**Spelbordets språk**; utan
+spelbord engelska). En sparad personlighet gäller före den automatiska.
 
 Under talpanelen finns:
 
@@ -565,7 +574,11 @@ lobbybilden, annars bakgrunden och bordsgrafiken på sin placering för dator.
 - **Avancerat: namn, ny miljö och automatik** har miljöns namn, formuläret
   **Ny miljö** och **Automatik / OpenClaw**, som väljer klippval per fas (Vänta, Deal, Visa, Tal,
   Bildgranskning): **Av**, **Regler**, **Slump**, **Skuggläge** eller
-  **Aktiv**. Ett publicerat spelbord följer det här valet.
+  **Aktiv**. Ett publicerat spelbord följer det här valet. En ny miljö står på
+  **Aktiv** (OpenClaw) i Vänta, Deal, Visa och Tal och på **Av** i
+  Bildgranskning; en befintlig miljö ändras bara här. **Aktiv** gör allt
+  **Regler** gör: ett klipp eller alternativ med bara regelval spelas när dess
+  villkor matchar, och OpenClaw väljer bland dem som är markerade OpenClaw.
 
 #### Kort och marker
 
@@ -798,8 +811,8 @@ Rubriken visar spel, dealer, miljö, publicerad version och om ett utkast
 väntar. **Öppna i spelet** startar spelbordet.
 
 - **Materialval** (adressen `flik=utseende` behålls): välj bakgrund, dealer och bordsgrafik inom miljön och
-  **Spara utkast**. På öppna blackjackbord öppnar **Publicera** ovanför
-  flikarna jämförelsen med live och berörda spelbord; **Publicera nu**
+  **Spara utkast**. På öppna blackjackbord öppnar **Publicera** under
+  flikarna jämförelsen med det publicerade och berörda spelbord; **Publicera nu**
   publicerar det sparade läget. **Hämta senaste version**
   bevarar din redigering tills du väljer hur den ska läsas in. **Kasta
   bolagets utkast** tar bort bolagets utkast; publicerade spelbord ändras
@@ -811,11 +824,11 @@ väntar. **Öppna i spelet** startar spelbordet.
   måste ha publicerade spelinställningar. Andra spelbord och sparade
   miljöändringar behålls; ett pausat spelbord hindrar därför inte bytet.
   Om utkastet också ändrar dealer, bolagets standard eller ett annat
-  spelbord används den fullständiga publiceringen ovanför flikarna.
+  spelbord används den fullständiga publiceringen under flikarna.
 - **Dealer**: dealers i spelbordets miljö, med länk till dealerns sida.
   Dealern väljs under Materialval.
 - **Spelinställningar**: **Bordsspråk** och **Insatsprofil**. **Spara
-  spelinställningar** och sedan **Publicera** ovanför flikarna. Gäller
+  spelinställningar** och sedan **Publicera** under flikarna. Gäller
   öppna, publicerade Blackjack-spelbord.
 - **Tillgänglighet**: **Pausa spelbordet** gäller direkt; ett pausat
   spelbord syns inte i lobbyn och pågående rundor spelas klart. **Öppna

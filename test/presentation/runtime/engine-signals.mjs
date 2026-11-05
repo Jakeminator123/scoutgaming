@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { ENGINE_SIGNALS, assertEngineSignalsContract, engineSlotFor, engineSignalFields } from '../../../packages/presentation/contracts/engine-signals.mjs';
-import { presentationEvents } from '../../../services/game/partner-presentation.mjs';
+import { presentationEvents } from '../../../services/game/presentation/partner-presentation.mjs';
 import { catalogueEventId, presentationForRow } from '../../../services/game/games/blackjack/presentation/outbox-presentation.mjs';
 import { PRESENTATION_CONTRACT, createTableCoordinator } from '../../../services/game/games/blackjack/table/coordinator.mjs';
 import { mediaSituationForEvent } from '../../../packages/presentation/runtime/media-family-resolver.mjs';
@@ -29,16 +29,16 @@ import { nativeRoomSpeechClips } from '../../../packages/presentation/server/nat
 import { resolveNativeRoomGameMaterial } from '../../../packages/presentation/server/native-room-game-material.mjs';
 import { readPackagePresentation } from '../../../packages/presentation/server/presentation-package.mjs';
 import { canonicalStudioJson } from '../../../packages/studio-registry/server/document-contract.mjs';
-import { publishedSelectionMode } from '../../../services/game/shared-room-presentation-selection.mjs';
-import { createSharedRoomChannel } from '../../../services/game/shared-room-channel.mjs';
-import { createFilmedStepReader } from '../../../services/game/shared-room-filmed-steps.mjs';
-import { selectPresentation, createIdleAdviceServer } from '../../../services/game/presentation-selection.mjs';
-import { selectPendingFilmedVariant } from '../../../services/game/filmed-deal-variant.mjs';
+import { publishedSelectionMode } from '../../../services/game/shared-room/shared-room-presentation-selection.mjs';
+import { createSharedRoomChannel } from '../../../services/game/shared-room/shared-room-channel.mjs';
+import { createFilmedStepReader } from '../../../services/game/shared-room/shared-room-filmed-steps.mjs';
+import { selectPresentation, createIdleAdviceServer } from '../../../services/game/presentation/presentation-selection.mjs';
+import { selectPendingFilmedVariant } from '../../../services/game/presentation/filmed-deal-variant.mjs';
 import { mountDealerRehearsal } from '../../../services/game/public/dealer-rehearsal.mjs';
 import { PRESENTATION_CAPABILITY_VERSION_HEADER, PRESENTATION_CAPABILITY_DEFAULT_VERSION } from '../../../packages/presentation/capability-contract.mjs';
 import { loadRuntimeBundle } from '../../../services/openclaw/lab/deploy/runtime-bundle.mjs';
 import { createLabServer } from '../../../services/openclaw/lab/src/server.mjs';
-import { presentationInput } from '../../../services/game/presentation-api.mjs';
+import { presentationInput } from '../../../services/game/presentation/presentation-api.mjs';
 import { SPEECH_LINES } from '../../../packages/presentation/contracts/speech-lines.mjs';
 import { loadPGlite, GAME_MIGRATIONS } from '../../fixtures/pglite-pool.mjs';
 import { createMemoryTableStore } from '../../fixtures/blackjack/table-memory-store.mjs';
@@ -89,7 +89,7 @@ function unknownBundleSlots(files) {
   return unknown;
 }
 
-// Synthetic public views in the exact shape presentationEvents reads (services/game/partner-presentation.mjs).
+// Synthetic public views in the exact shape presentationEvents reads (services/game/presentation/partner-presentation.mjs).
 const card = (r, s, shoeDraw) => ({ r, s, shoeDraw });
 const EMPTY = { round: { phase: 'betting', hands: [], dealer: [] } };
 function opening({ boxes = [0, 1, 2, 3, 4, 5, 6], dealerRank = '9' } = {}) {
@@ -418,7 +418,7 @@ test('(b) every filmed take a dealer version can hold is a listed target and pos
   assert.ok(accepts(styled(max)), `${max} own profiles per dealer`);
   assert.throws(styled(max + 1), /\.filmedProfile:/, `never ${max + 1}`);
   assert.throws(styled(1, { ...selection, extra: false }), /\.selection:/, 'variant selection keys');
-  // Only rules mode chooses a filmed variant (filmed-deal-variant.mjs); its committed choice has exactly the listed
+  // Only rules mode and OpenClaw (active, its superset) choose a filmed variant (filmed-deal-variant.mjs); its committed choice has exactly the listed
   // keys, which a reader applies (native-room-filmed-choices.mjs) and refuses with any other key.
   const project = addVariant(studioProject, 'test-dealer', 'deal.player.centre', 'Ulf'), alternative = project.lines.find(line => line.eventId === 'deal.player.centre').variants.at(-1);
   Object.assign(alternative, { triggerIds: ['played-ulf'], videoGenerationId: choice.id, selection: { ...selection, rules: true } });
@@ -427,7 +427,7 @@ test('(b) every filmed take a dealer version can hold is a listed target and pos
   Object.assign(planning.inventory.videos.find(row => row.id === choice.id).classification, { eventId: 'deal.player.centre', kind: 'deal', situation: 'box3' });
   const chosen = mode => selectPendingFilmedVariant({ material: committed, events: [event], project, inventory: planning.inventory, mode,
     context: { chat: { playedDealerPhrases: ['Ulf Lundell'] } }, evidence: { eventId: 'broadcast-1', triggerIds: ['played-ulf'] } });
-  same(ENGINE_SIGNALS.selection.modes.filter(mode => chosen(mode)), ['rules'], 'only rules mode chooses a filmed variant');
+  same(ENGINE_SIGNALS.selection.modes.filter(mode => chosen(mode)), ['rules', 'active'], 'only rules mode and OpenClaw, its superset, choose a filmed variant');
   const [rule] = chosen('rules'), apply = value => applyFilmedChoices({ ...planning, plan: planFilmedDealSequence({ ...planning, events: [event] }), events: [event], choices: [value] }).complete;
   same(Object.keys(rule), filmed.variants.choiceKeys, 'committed filmed choice keys');
   assert.ok(apply(rule) && !apply({ ...rule, extra: true }), 'a reader applies exactly the listed keys');
@@ -498,7 +498,10 @@ test('(c) the Director accepts exactly the contract types and paths and drops ev
     const opportunity = JSON.parse(JSON.parse(options.body).messages.at(-1).content); sent.push(opportunity);
     return Response.json({ choices: [{ message: { content: JSON.stringify(reply(opportunity)) } }] });
   };
-  const select = (mode, reply) => selectPresentation({ project: studioProject, dealerId: 'test-dealer', eventId: 'speak.goodluck', sourceEvent: { type: 'speak', line: 'goodluck' }, mode },
+  // One alternative marked OpenClaw gives the Director a candidate; without one nothing is asked (below).
+  const candidateProject = addVariant(studioProject, 'test-dealer', 'speak.goodluck', 'OpenClaw');
+  candidateProject.lines.find(line => line.dealerId === 'test-dealer' && line.eventId === 'speak.goodluck').variants.at(-1).selection = { rules: false, model: true, random: false };
+  const select = (mode, reply, project = candidateProject) => selectPresentation({ project, dealerId: 'test-dealer', eventId: 'speak.goodluck', sourceEvent: { type: 'speak', line: 'goodluck' }, mode },
     { settings, videoRegistry: { videos: [], families: [] }, fetchImpl: gateway(reply) });
   const gate = { accepted: 'active', shadow: 'shadow', fallback: 'off' };
   for (const mode of ENGINE_SIGNALS.selection.modes) assert.equal(gate[(await select(mode)).trace.find(step => step.stage === 'gate').status], ENGINE_SIGNALS.selection.directorModeFor[mode], mode);
@@ -506,6 +509,9 @@ test('(c) the Director accepts exactly the contract types and paths and drops ev
   same(Object.keys(sent[0]), director.requestKeys, 'the Director request keys');
   for (const candidate of sent[0].candidates) same(Object.keys(candidate), director.candidateKeys, 'the candidate keys');
   assert.equal((await select('active', opportunity => ({ ...answer(opportunity), extra: true }))).provider, 'invalid_advice_shape', 'an unlisted answer key is refused');
+  const requests = sent.length;
+  for (const mode of ['shadow', 'active']) assert.equal((await select(mode, undefined, studioProject)).provider, 'only_standard_no_model', `${mode}: no candidates`);
+  assert.equal(sent.length, requests, 'no candidates beyond the standard: the Director is never asked');
   // The Director service (lab server, in process), answering itself and relaying to the Render Director: every listed
   // route takes an engine event only through the contract projection, so a hidden card never reaches the model or
   // leaves the lab; studio advice takes exactly its body keys.

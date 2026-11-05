@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setImmediate as turn } from 'node:timers/promises';
-import { createSharedRoomService } from '../../services/game/shared-room-service.mjs';
+import { createSharedRoomService } from '../../services/game/shared-room/shared-room-service.mjs';
 import {cloudPresentationFixture} from '../../apps/studio/test/fixtures/cloud-presentation.mjs';
 import {defaultPresentationLane} from '../../packages/presentation/contracts/studio-model.mjs';
 import {withPackagePresentation} from '../../packages/presentation/server/presentation-package.mjs';
 import {dealerPersonaRevision} from '../../packages/director/engine.mjs';
 import {dealerPersonaProfileView} from '../../packages/presentation/contracts/dealer-chat-persona.mjs';
 import {nativeRoomFilmedVariantPublicationFixture} from '../fixtures/native-room-filmed-variants.mjs';
-import {recordDealerPlaybackCondition} from '../../services/game/room-playback-condition.mjs';
+import {recordDealerPlaybackCondition} from '../../services/game/shared-room/room-playback-condition.mjs';
 
 test('chat uses the locked package persona, scoped by company, config, room and package revision',async t=>{
   const cloud=cloudPresentationFixture({lanes:[defaultPresentationLane('paow')]});
@@ -29,6 +29,30 @@ test('chat uses the locked package persona, scoped by company, config, room and 
   packageRevision=4;const newer=await h.service.chatContext(request(),{roomId:'room-a'});assert.notEqual(newer.persona.scope,first.persona.scope);
   operatorId='operator-b';assert.notEqual((await h.service.chatContext(request(),{roomId:'room-a'})).persona.scope,newer.persona.scope);
   configVersion='changed-during-snapshot';await assert.rejects(h.service.chatContext(request(),{roomId:'room-a'}),{statusCode:503});
+});
+
+test('an automatic persona speaks the table language in chat; a played reply stays bound to the published revision',async t=>{
+  const cloud=cloudPresentationFixture({lanes:[defaultPresentationLane('linnea')]});
+  const future=cloud.presentation.registeredDealers.find(d=>d.id==='linnea');
+  future.personaProfile=dealerPersonaProfileView(future).profile;future.personaRevision=dealerPersonaRevision(future.label,future.personaProfile);
+  assert.equal(dealerPersonaProfileView({id:'linnea'}).source,'automatic');assert.equal(future.personaProfile.language,'en');
+  let language='sv';
+  const pack={operatorId:'operator-a',revision:3,lanes:cloud.presentation.lanes.map(l=>l.id),branding:withPackagePresentation({},cloud.presentation)};
+  const h=setup(t,{repository:{sharedTransaction:work=>work()},authorize:()=>({...h.binding}),
+    lockedRead:(_spec,work)=>work({room:async()=>({configVersion:'config-a'})}),
+    presentationContext:()=>({config:{configVersion:'config-a',language},context:{operatorSlug:'company-a',roomId:'room-a',packageRevision:3,dealerId:'linnea'},saved:{package:pack}}),
+    snapshot:()=>({contract:'blackjack-table/1',roomId:'room-a',version:1,presentationVer:1,configVersion:'config-a',windowId:'window-a',phase:'idle',roundId:null,round:null,me:{id:'actor-a',seats:[0],active:true}})});
+  await h.service.start();
+  const swedish=await h.service.chatContext(request(),{roomId:'room-a'});
+  assert.equal(swedish.persona.displayName,future.label,'the role name is the display name from the dealer registry');
+  assert.deepEqual(swedish.persona.profile,{...future.personaProfile,language:'sv'});
+  assert.equal(swedish.playbackPersonaRevision,future.personaRevision,'a played reply stays bound to the published persona');
+  language='en';const english=await h.service.chatContext(request(),{roomId:'room-a'});
+  assert.deepEqual(english.persona.profile,future.personaProfile);assert.equal(english.persona.revision,future.personaRevision);
+  // An explicit persona wins: a saved profile keeps its own language at a Swedish table.
+  future.personaProfile={...future.personaProfile,persona:'Lugn och exakt.'};future.personaRevision=dealerPersonaRevision(future.label,future.personaProfile);
+  pack.branding=withPackagePresentation({},cloud.presentation);language='sv';
+  assert.equal((await h.service.chatContext(request(),{roomId:'room-a'})).persona.profile.language,'en');
 });
 
 const deferred = () => { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; };

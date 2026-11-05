@@ -4,7 +4,7 @@ import {boundSpeechFixture} from './runtime-speech-provenance.mjs';
 import {runtimeRetirementInput} from './runtime-retirement-runner.mjs';
 import {createEmptyRuntimeMediaCatalog,runtimeCatalogRevision} from '../../packages/studio-registry/server/runtime-catalog.mjs';
 import {planRuntimeObjectRetirement,replanPendingRuntimeObjectRetirement,markRuntimeObjectsPending,resumeRuntimeObjectRetirement} from '../../ops/neon-studio/runtime-object-retirement.mjs';
-import {createSpeechJournal} from '../../services/game/postgres-speech-journal.mjs';
+import {createSpeechJournal} from '../../services/game/speech/postgres-speech-journal.mjs';
 
 const deferred=()=>{let resolve;const promise=new Promise(done=>{resolve=done;});return {promise,resolve};};
 

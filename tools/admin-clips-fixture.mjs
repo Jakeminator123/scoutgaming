@@ -24,7 +24,7 @@ const {installQaProcessGuard}=await import('./qa-process-guard.mjs');
 installQaProcessGuard({ports:[port]});
 const {createEmptyProject,addDealer,addVariant,validateProject,defaultPresentationLane}=await import('../packages/presentation/contracts/studio-model.mjs');
 const {defaultCompositionSettings,defaultBlackjackTableGeometry}=await import('../packages/presentation/contracts/composition-settings.mjs');
-const {compositionRuntimeResponse}=await import('../services/game/composition-runtime.mjs');
+const {compositionRuntimeResponse}=await import('../services/game/presentation/composition-runtime.mjs');
 const {bindClip,clipSlots,createStudioClient}=await import('../apps/studio/client/admin/lib/connected-studio.mjs');
 const {kindForEvent}=await import('../packages/presentation/contracts/video-intake.mjs');
 const {layerAssetPath}=await import('../packages/presentation/contracts/presentation-layers.mjs');

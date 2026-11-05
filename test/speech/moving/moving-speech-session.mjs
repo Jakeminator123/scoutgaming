@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createMovingSpeechSession } from '../../../services/game/moving-speech-session.mjs';
-import { createMovingSpeechRunPod, summarizeMovingWorkerHealth } from '../../../services/game/moving-speech-runpod.mjs';
+import { createMovingSpeechSession } from '../../../services/game/speech/moving/moving-speech-session.mjs';
+import { createMovingSpeechRunPod, summarizeMovingWorkerHealth } from '../../../services/game/speech/moving/moving-speech-runpod.mjs';
 import { movingCapacityFixture } from '../../fixtures/moving-capacity.mjs';
-import { movingTrialBudget } from '../../../services/game/moving-speech-budget.mjs';
+import { movingTrialBudget } from '../../../services/game/speech/moving/moving-speech-budget.mjs';
 const DRAGAN_BUDGET = movingTrialBudget('dragan');
 
 const sha = digit => digit.repeat(64);

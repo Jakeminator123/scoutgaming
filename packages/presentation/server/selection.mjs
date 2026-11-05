@@ -72,15 +72,39 @@ export function createPresentationSelection({ projectModel, director, videoRules
       catalog.revision = `draft-${createHash('sha256').update(JSON.stringify(catalog)).digest('hex')}`;
       prepared = prepareDecision(catalog, input);
     }
+    // OpenClaw (active) is a superset of Regler, and each alternative's own choice
+    // decides: one marked Regler and not OpenClaw plays first when its triggers
+    // match, exactly as in rules. Only otherwise does OpenClaw choose among the
+    // alternatives marked OpenClaw.
+    let ruleFirst = false;
+    const ruleOnly = variant => variant.id !== lineForEvent.baselineVariantId && !excluded.has(variant.id)
+      && selectionFor(variant).rules && !selectionFor(variant).model;
+    // The rule pass builds its own catalog only when the line has such an alternative.
+    if (body.mode === 'active' && !frequency && lineForEvent.variants.some(ruleOnly)) {
+      const rules = decisionCatalog(project, body.dealerId, 'rules');
+      const node = rules.events.find(item => item.id === event.id);
+      const own = new Map(lineForEvent.variants.map(variant => [variant.id, variant]));
+      if (node) {
+        node.variants = node.variants.filter(variant => variant.id === node.baselineVariantId || ruleOnly(own.get(variant.id) ?? variant));
+        rules.revision = `draft-${createHash('sha256').update(JSON.stringify(rules)).digest('hex')}`;
+      }
+      const ruled = node ? prepareDecision(rules, input) : null;
+      if (ruled?.node.id === event.id && ruled.eligible[0] && ruled.eligible[0].id !== ruled.baseline.id) { prepared = ruled; ruleFirst = true; }
+    }
+    // No alternative beyond the standard: nothing for OpenClaw to choose, so
+    // the standard plays at once without any model call or wait.
+    const noCandidates = !prepared.eligible.some(variant => variant.id !== prepared.baseline.id);
     prepared.trace.splice(2, 0, { stage: 'compatibility', status: excluded.size ? 'filtered' : 'checked', detail: `${excluded.size} alternativ uteslutna på grund av saknad eller felmatchad video. Obundna alternativ är endast 2D-prov; standardens reserv finns kvar.` });
     let reply = { advice: null, provider: { status: 'off' } };
     if (frequency && body.mode !== 'off') {
       const variantId = pickDealFrequency(frequency, lineForEvent, prepared.eligible.map(variant => variant.id), random);
       reply = { advice: { requestId: prepared.requestId, catalogRevision: prepared.catalogRevision, variantId }, provider: { status: 'local_deal_frequency' } };
+    } else if (ruleFirst) {
+      reply = { advice: { requestId: prepared.requestId, catalogRevision: prepared.catalogRevision, variantId: prepared.eligible[0].id }, provider: { status: 'deterministic_rules' } };
     } else if (body.mode === 'rules' || body.mode === 'random') {
       const index = body.mode === 'random' ? Math.min(prepared.eligible.length - 1, Math.max(0, Math.floor(random() * prepared.eligible.length))) : 0;
       reply = { advice: { requestId: prepared.requestId, catalogRevision: prepared.catalogRevision, variantId: prepared.eligible[index].id }, provider: { status: body.mode === 'random' ? 'local_random' : 'deterministic_rules' } };
-    } else if (media.managed && prepared.eligible.length === 1 && body.mode !== 'off') {
+    } else if (noCandidates && body.mode !== 'off') {
       reply = { advice: null, provider: { status: 'only_standard_no_model' } };
     } else if (body.mode !== 'off') {
       if (settings.remoteUrl) {
@@ -102,9 +126,11 @@ export function createPresentationSelection({ projectModel, director, videoRules
     if (frequency && body.mode !== 'off') {
       result.trace = result.trace.map(step => step.stage === 'advice' ? { stage: 'frequency', status: 'selected', detail: 'Sparade procentandelar för exakt utdelningsplats. Återstående andel och saknade filmer ger standard. Inget modellanrop.' } : step);
       if (body.mode !== 'shadow') result.gate.reason = 'local_deal_frequency';
-    } else if (body.mode === 'rules') {
+    } else if (body.mode === 'rules' || ruleFirst) {
       result.trace = result.trace.map(step => step.stage === 'advice' ? { stage: 'rules', status: 'selected', detail: 'Regelmotorn väljer högst prioriterade tillåtna variant. Inget modellanrop.' } : step);
       result.gate.reason = 'deterministic_rules';
+    } else if (noCandidates && ['active', 'shadow'].includes(body.mode)) {
+      result.trace = result.trace.map(step => step.stage === 'advice' ? { stage: 'advice', status: 'skipped', detail: 'Inga kandidater: inget OpenClaw-markerat alternativ matchar. Standard spelas direkt utan AI-anrop.' } : step);
     }
     if (!frequency && body.mode === 'random') {
       result.trace = result.trace.map(step => step.stage === 'advice' ? { stage: 'random', status: 'selected', detail: 'Lika sannolikhet bland standard och uttryckligen slumpaktiverade alternativ vars triggers matchar. Endast labbpresentation.' } : step);

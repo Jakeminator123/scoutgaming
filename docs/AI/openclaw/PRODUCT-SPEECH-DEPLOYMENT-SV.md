@@ -8,7 +8,7 @@ tal, bild eller läppsynk; det bedömer Jakob.
 ## Transport
 
 ```text
-spelmotorn croupier-v3 (services/game/openclaw-chat.mjs)
+spelmotorn croupier-v3 (services/game/chat/openclaw-chat.mjs)
   -- HTTPS + separat produkt-speech bearer --> Director POST /api/product/speech
   -- privat Render-nät + Gateway-hemlighet --> Gateway /v1/chat/completions
   -- model: openclaw/croupier-speech

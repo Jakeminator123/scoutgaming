@@ -2,13 +2,13 @@ import {cloudPresentationFixture} from '../../../apps/studio/test/fixtures/cloud
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {createPresentationApi} from '../../../services/game/presentation-api.mjs';
-import {presentationCapabilitiesResponse} from '../../../services/game/presentation-capabilities.mjs';
+import {createPresentationApi} from '../../../services/game/presentation/presentation-api.mjs';
+import {presentationCapabilitiesResponse} from '../../../services/game/presentation/presentation-capabilities.mjs';
 import {defaultCompositionSettings,defaultBlackjackTableGeometry,defaultBlackjackAutoScale,validateCompositionSettings,sceneForComposition,dealerLayering} from '../../../packages/presentation/contracts/composition-settings.mjs';
 import {foregroundLayering} from '../../../packages/presentation/runtime/published-scene.mjs';
 import {desktopSceneStill} from '../../../packages/presentation/runtime/scene-still.mjs';
 import {validateComposition,createLayerComposition,clipCompositing} from '../../../packages/presentation/runtime/presentation-composition.mjs';
-import {compositionRuntimeResponse} from '../../../services/game/composition-runtime.mjs';
+import {compositionRuntimeResponse} from '../../../services/game/presentation/composition-runtime.mjs';
 import {stageGeometry,tableRect,backgroundRect} from '../../../packages/presentation/compositor/geometry.js';
 import {zoomComposition} from '../../../apps/studio/lib/composition-zoom.mjs';
 import {Compositor,pickSkin,DEFAULT_SKIN} from '../../../packages/presentation/compositor/compositor.js';

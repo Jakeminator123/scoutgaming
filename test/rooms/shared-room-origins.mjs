@@ -2,11 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fixtureDatabaseUrl } from '../fixtures/database-url.mjs';
 import { childSpecifications, validateCloudConfig } from '../../ops/cloud/config.mjs';
-import { sharedRoomOrigins } from '../../services/game/shared-room-origins.mjs';
-import { createSharedRoomService } from '../../services/game/shared-room-service.mjs';
-import { createSharedRoomCommand } from '../../services/game/shared-room-command.mjs';
-import { createSharedRoomChannel } from '../../services/game/shared-room-channel.mjs';
-import { createSharedRoomPresentationBridge } from '../../services/game/shared-room-presentation-http.mjs';
+import { sharedRoomOrigins } from '../../services/game/shared-room/shared-room-origins.mjs';
+import { createSharedRoomService } from '../../services/game/shared-room/shared-room-service.mjs';
+import { createSharedRoomCommand } from '../../services/game/shared-room/shared-room-command.mjs';
+import { createSharedRoomChannel } from '../../services/game/shared-room/shared-room-channel.mjs';
+import { createSharedRoomPresentationBridge } from '../../services/game/shared-room/shared-room-presentation-http.mjs';
 
 // Composition regression for the cloud boot with CROUPIER_SHARED_TABLE_ENABLED=1
 // in the single-origin Vercel-ingress layout. No listener, database or provider

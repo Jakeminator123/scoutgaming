@@ -16,7 +16,9 @@ import { mediaBase, readMediaIndex, resolveExistingMediaPath } from '../coordina
 import { mediaEntries } from '../coordinates/validate.mjs';
 import { readTools } from '../runway/tools.mjs';
 import { sha256File } from '../v3/measure.mjs';
-import { VIEW_SIZE, audioPlan, buildManifest, exportPaths, ffmpegArgs, framePlan, frameTimeMs, insideRelative } from './plan.mjs';
+import { audioPlan, buildManifest, exportPaths, ffmpegArgs, framePlan, frameTimeMs, insideRelative, viewSize } from './plan.mjs';
+
+export { viewSize };
 
 const sha256Text = text => createHash('sha256').update(text).digest('hex');
 const run = (bin, args, { cwd, timeoutMs = 60_000, maxBuffer = 16 * 1024 * 1024 } = {}) => new Promise((done, failed) => {
@@ -134,13 +136,6 @@ export async function openExportPage(browser, { baseUrl, sceneId, view, width, h
     return Buffer.from((await cdp.send('Page.captureScreenshot', { ...params, captureBeyondViewport: false })).data, 'base64');
   };
   return { context, page, url, info, consoleErrors, requested, capture, check };
-}
-
-/** Exportlägets mått för en vy: scenens export-mått när vyn är scenens egen, annars vyns standard. */
-export function viewSize(scene, view) {
-  const own = scene.view ?? 'desktop';
-  if (view === own && scene.export?.width && scene.export?.height) return [scene.export.width, scene.export.height];
-  return [...VIEW_SIZE[view]];
 }
 
 /** Första ljudströmmen: { channels, sampleRate } eller null. */

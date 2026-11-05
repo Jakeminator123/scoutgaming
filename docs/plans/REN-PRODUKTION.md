@@ -1,7 +1,8 @@
 # Ren produktion på `main`
 
-Status: plan, 4 november 2026, Jakobs beslut i samtal med orkestratorn; läget 5 november: fas 0–2
-klara, produktionen kör tom och ren på `scoutgaming_main` och `scoutgaming-main-media`, fas 3 är nästa. Gäller före
+Status: plan, 4 november 2026, Jakobs beslut i samtal med orkestratorn; läget kvällen 5 november: fas 0–3
+klara (ny databas `scoutgaming_main`, nytt lager `scoutgaming-main-media`, media importerat), fas 4 pågår
+(leveranser i produktion), fas 5 är inte påbörjad (gamla `croupier_game` orörd). Gäller före
 [miljöplanen](MILJOER.md), som parkeras: ingen preprod och ingen dev nu, inga kunder, allt
 arbete sker i produktionen på `main` med en nystart av produktdata. Jakob bedömer utseende
 och video själv; ingen rad här påstår visuell acceptans. Hemligheter skrivs aldrig i Git, chatt
@@ -78,6 +79,8 @@ stationära; där ligger också speglingen av det gamla lagret.
 
 ### Fas 3: uppladdning från noll
 
+Status 2026-11-05: klar.
+
 Allt via produkten (Admin eller dess API), aldrig direkt i databasen eller lagret.
 
 | Steg | Innehåll |
@@ -90,6 +93,8 @@ Allt via produkten (Admin eller dess API), aldrig direkt i databasen eller lagre
 
 ### Fas 4: UI/UX och ord
 
+Status 2026-11-05: pågår.
+
 | Steg | Innehåll |
 | --- | --- |
 | 4.1 | PR 8, radering enligt Jakobs svar på Q7 ([UI/UX-planen](UI-UX.md#5-beslut)): ingen papperskorg, inget Ångra-fönster, ingen spärr. **Ta bort** → dialog med konsekvensen → **Bekräfta** → borta, bytes raderas när inget annat refererar dem. Ledger, journal och publiceringshistorik raderas aldrig. Görs tidigt i fas 4, eftersom uppladdningen i fas 3 annars bygger på dagens papperskorgar. |
@@ -97,6 +102,8 @@ Allt via produkten (Admin eller dess API), aldrig direkt i databasen eller lagre
 | 4.3 | Ordtvätt i tre lager: dokumenten i en mekanisk PR (cirka 500 av de 693 gamla orden ligger i `docs/`, mest `paket`, `rum`, `scen`, `mall`), Admin-UI via PR 3 och följande (regel R7), kodens identifierare (`lane`, `package`, `room`, `operator`) bara när modulen ändå rörs, med [ordlistan](../TERMINOLOGI.md) som karta. Ordlistans avsnitt om driftnamn krymper när de gamla namnen försvinner i fas 2 och 5. |
 
 ### Fas 5: säkerhet och avveckling
+
+Status 2026-11-05: inte påbörjad.
 
 | Steg | Innehåll |
 | --- | --- |

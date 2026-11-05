@@ -5,8 +5,8 @@ import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { F11_TARGET, F11_SQL_INTERVAL_MS, createF11Observer, validateF11Ownership, correlateF11Log, f11FixtureDrained } from './shared-room-f11-observer.mjs';
 export { correlateF11Log } from './shared-room-f11-observer.mjs';
-import { parseSharedRoomCommand } from '../services/game/shared-room-command-contract.mjs';
-import { projectSharedRoomSnapshot } from '../services/game/shared-room-channel.mjs';
+import { parseSharedRoomCommand } from '../services/game/shared-room/shared-room-command-contract.mjs';
+import { projectSharedRoomSnapshot } from '../services/game/shared-room/shared-room-channel.mjs';
 
 export const f11Hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 export const f11Need = (value, code) => { if (!value) throw Object.assign(Error(`f11_${code}`), {code:`f11_${code}`}); };

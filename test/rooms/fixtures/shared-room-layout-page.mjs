@@ -8,7 +8,7 @@ import { resolve, join, sep, extname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { build } from '../../../apps/web/tools/player-ui-build.mjs';
 import { decorateGameEntryHtml } from '../../../services/game/public/game-entry-contract.mjs';
-import { withSharedRoomEntry } from '../../../services/game/shared-room-entry.mjs';
+import { withSharedRoomEntry } from '../../../services/game/shared-room/shared-room-entry.mjs';
 import { defaultBlackjackAutoScale, defaultBlackjackTableGeometry } from '../../../packages/presentation/contracts/composition-settings.mjs';
 
 // ?plane=table: published table geometry with automatic landing, card size and chips in both formats, so the

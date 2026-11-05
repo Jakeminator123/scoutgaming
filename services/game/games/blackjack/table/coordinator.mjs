@@ -8,9 +8,9 @@ import { BlackjackCoreError, newGame, publicView, step } from '../core.mjs';
 import { digest, verifyShoe } from '../shoe-proof.mjs';
 import { SHOE_RESERVE_POLICY } from '../../../../../packages/shared/blackjack-shoe-rules.mjs';
 import { LockSetExceeded, TableError, WalletDenied, fingerprint, ledgerKey, tickIdOf } from './ports.mjs';
-import { presentationEvents } from '../../../partner-presentation.mjs';
+import { presentationEvents } from '../../../presentation/partner-presentation.mjs';
 import { assertNativeRoomSequenceBudget, isNativeRoomMaterial, nativeRoomSequenceDurationMs } from '../../../../../packages/presentation/contracts/native-room-game-budget.mjs';
-import { recordDealerPlaybackCondition, consumeDealerPlaybackCondition } from '../../../room-playback-condition.mjs';
+import { recordDealerPlaybackCondition, consumeDealerPlaybackCondition } from '../../../shared-room/room-playback-condition.mjs';
 
 export const TABLE_CONTRACT = 'blackjack-table/1';
 export const PRESENTATION_CONTRACT = 'blackjack-presentation/1';

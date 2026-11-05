@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createStudioClipFit, clipFitInventory, STUDIO_CLIP_FIT_PATH} from '../../../services/game/studio-clip-fit.mjs';
+import {createStudioClipFit, clipFitInventory, STUDIO_CLIP_FIT_PATH} from '../../../services/game/studio/studio-clip-fit.mjs';
 import {addDealer, createEmptyProject} from '../../../packages/presentation/contracts/studio-model.mjs';
 
 const origin='https://studio.example.invalid',scope={environment:'fixture',workspaceId:'croupier'};

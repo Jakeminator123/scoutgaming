@@ -5,7 +5,7 @@ import { orderFilmedPresentationEvents, planFilmedDealSequence, planFilmedDealSe
 import { filmedDealTarget, validateFilmedDealProfile } from '../../../packages/presentation/contracts/filmed-profile.mjs';
 import { PAOW_KEVIN_PROFILE } from '../../../packages/presentation/contracts/filmed-profiles/kevin-paow-c7138759.mjs';
 import { DRAGAN_KEVIN_PROFILE } from '../../../packages/presentation/contracts/filmed-profiles/kevin-dragan-f15b2af1.mjs';
-import { presentationEvents } from '../../../services/game/partner-presentation.mjs';
+import { presentationEvents } from '../../../services/game/presentation/partner-presentation.mjs';
 import { Round } from '../../../services/game/games/blackjack/round.mjs';
 import { publicView } from '../../../services/game/games/blackjack/core.mjs';
 

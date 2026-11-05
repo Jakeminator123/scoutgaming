@@ -1,0 +1,107 @@
+{
+  "schemaVersion": 1,
+  "kind": "scene",
+  "id": "vera-t2",
+  "label": "Vera · T2 (produktionens förval: lounge möblerad v2, bord-3d-v2, Veras stol)",
+  "background": "lounge-mobler-v2",
+  "table": "bord-3d-v2",
+  "chair": "rw-chair-a16566803d-v1",
+  "dealer": "vera",
+  "view": "desktop",
+  "tableFront": false,
+  "events": {
+    "auto": false,
+    "pace": "calm",
+    "ids": []
+  },
+  "sequence": [
+    {
+      "slot": "idle.ready/",
+      "clip": "dealers/vera/clips/vera_idle.mp4",
+      "holdMs": 5000
+    },
+    {
+      "slot": "transition.shoe/to-shoe",
+      "clip": "dealers/vera/clips/vera_vila_till_redo.mp4"
+    },
+    {
+      "slot": "deal.player.right/box5",
+      "clip": "dealers/vera/clips/vera_pos6.mp4"
+    },
+    {
+      "slot": "deal.player.centre/box3",
+      "clip": "dealers/vera/clips/vera_pos4.mp4"
+    },
+    {
+      "slot": "deal.player.left/box1",
+      "clip": "dealers/vera/clips/vera_pos2.mp4"
+    },
+    {
+      "slot": "deal.dealer/dealer-up",
+      "clip": "dealers/vera/clips/vera_posdealer.mp4"
+    },
+    {
+      "slot": "deal.player.right/box5",
+      "clip": "dealers/vera/clips/vera_pos6.mp4"
+    },
+    {
+      "slot": "deal.player.centre/box3",
+      "clip": "dealers/vera/clips/vera_pos4.mp4"
+    },
+    {
+      "slot": "deal.player.left/box1",
+      "clip": "dealers/vera/clips/vera_pos2.mp4"
+    },
+    {
+      "slot": "transition.shoe/from-shoe",
+      "clip": "dealers/vera/clips/vera_redo_till_vila.mp4"
+    },
+    {
+      "slot": "deal.dealer/dealer-hole",
+      "clip": "dealers/vera/clips/vera_hole-i.mp4"
+    },
+    {
+      "slot": "idle.ready/",
+      "clip": "dealers/vera/clips/vera_idle.mp4",
+      "holdMs": 2500
+    },
+    {
+      "slot": "reveal.dealer/dealer-hole",
+      "clip": "dealers/vera/clips/vera_flip.mp4"
+    },
+    {
+      "slot": "speak.other/win",
+      "clip": "dealers/vera/clips/vera_gest_mun_01.mp4"
+    },
+    {
+      "slot": "idle.ready/",
+      "clip": "dealers/vera/clips/vera_idle.mp4",
+      "holdMs": 4500
+    }
+  ],
+  "export": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 24
+  },
+  "dealerFit": {
+    "table": "bord-3d-v2",
+    "dealer": "vera",
+    "desktop": {
+      "scale": 1,
+      "x": 0,
+      "y": 0
+    },
+    "mobile": {
+      "scale": 1,
+      "x": 0,
+      "y": 0
+    },
+    "method": "Produktionens komposition (orbit-apply.mjs, kvittot 2026-11-05T15-21-23-628Z placement): bord-3d-v2 {1,0,0} på dator och {3,160494,0,0} i mobil, dealern i identitet {1,0,0}, tableFront false, dealerSplit null.",
+    "fittedAt": "2026-11-05T17:00:00.000Z",
+    "residualPx": {
+      "desktop": 0.003,
+      "mobile": 0.001
+    }
+  }
+}
