@@ -34,14 +34,16 @@ export const TRANSITION_BLEND_FRAMES: 3;
 export const CLIP_ROLES: readonly ClipRole[];
 export const VARIANT_LEAD_LOOPS: 1;
 export function clipRole(clip: { role?: unknown } | null | undefined): ClipRole;
+/** Varningar när standardvilan bär behaviour eller heter som ett beteende (koderna idle-standard-behaviour, idle-behaviour-standard). */
+export function idleRoleWarnings(dealer: { id?: string; clips?: Array<{ slot: string; path?: string; role?: unknown; behaviour?: unknown; [key: string]: unknown }> } | null | undefined): TimelineWarning[];
 export function seededUnit(seed: number, salt?: number): number;
 export function seededIndex(seed: number, salt: number, count: number): number;
 export function idleRotation<T extends { slot: string; role?: unknown }>(clips: T[] | null | undefined, options?: { standardLoops?: number }): T[];
 export function frameToMs(frame: number, fps?: number): number;
 export function msToFrame(ms: number, fps?: number): number;
 export function buildTimeline(
-  scene: { sequence?: SequenceStep[]; idle?: { variants?: boolean } | null; export?: { fps?: number } } | null | undefined,
-  dealer: { plane?: { fps?: number }; clips: Array<{ slot: string; path: string; sha256: string; frames?: number | null; fps?: number; [key: string]: unknown }> } | null | undefined,
+  scene: { dealer?: string | null; sequence?: SequenceStep[]; idle?: { variants?: boolean } | null; export?: { fps?: number } } | null | undefined,
+  dealer: { id?: string; plane?: { fps?: number }; clips: Array<{ slot: string; path: string; sha256: string; frames?: number | null; fps?: number; [key: string]: unknown }> } | null | undefined,
   options?: { framesFor?: (path: string) => number | null | undefined },
 ): Timeline;
 export function clipAtFrame(timeline: Timeline, frame: number): ClipAtResult | null;

@@ -9,6 +9,9 @@
 // - sha256 och antal rutor mäts på den kopierade filen (measureFile, ffprobe med räknade paket).
 // - workspace/media/index.json får posten direkt, så att studion visar klippet som importerat.
 // - Samma jobb två gånger ger samma klipp (ingen dubblett).
+// - En reaktion i vilan (receptets fält `reaction`, t.ex. settle.win) är ett beteende: klippet får
+//   role: 'variant' och behaviour: true och blir aldrig standardvila (Jakob 2026-11-05: standardvilan
+//   andas bara). Övriga klipp får ingen roll, alltså standard som förut. Gäller lokalt och på webben.
 //
 // På webben (lagret i Blob) är media oföränderliga per sha256: "kopian" är en post i medieindexet under
 // klippnamnet som pekar på samma objekt (croupier/skapa/media/<sha>.mp4). Mätningen är serverns egen från
@@ -63,7 +66,8 @@ export function clipPlanFor(job) {
   if (!poses) fail(`Facket ${slot.label} har inte varianten ${variant}.`, 409, 'use_clip_variant');
   const name = clipFileName(dealerId, slotId, variant);
   if (!name) fail('Klippet kunde inte få ett namn ur klippkartan.', 409, 'use_clip_name');
-  return { recipe, slot, slotId, dealerId, variant: slot.variants.length ? variant : null, poses, name };
+  const behaviour = slot.kind === 'idle' && typeof request.input?.fields?.reaction === 'string' && request.input.fields.reaction !== '';
+  return { recipe, slot, slotId, dealerId, variant: slot.variants.length ? variant : null, poses, name, ...(behaviour ? { role: 'variant', behaviour: true } : {}) };
 }
 
 async function copyAsTake(layout, source, sha256, dealerId, slotId, variant) {
@@ -134,6 +138,7 @@ async function useDealerClipWeb(jobId, { root, storage, now }) {
         const clip = {
           slot: plan.slotId, path, sha256: media.sha256, frames, fps: video.fps ?? null, durationMs: video.durationMs ?? null, hasAudio: Boolean(video.hasAudio),
           width: media.width ?? null, height: media.height ?? null, variant: plan.variant, poses: { ...plan.poses },
+          ...(plan.behaviour ? { role: plan.role, behaviour: true } : {}),
           confirmed: false, sourceFit: null,
           runway: { jobId, recipe: plan.recipe.id, requestSha256: job.requestSha256, usedAt: now().toISOString() },
         };
@@ -153,7 +158,7 @@ async function useDealerClipWeb(jobId, { root, storage, now }) {
       }, { storage, now }).catch(error => { throw fromStorage(error); });
       return {
         id: plan.dealerId, file: `coordinates/dealers/${plan.dealerId}.json`, kind: 'dealer', slot: plan.slotId, path, clipIndex,
-        variant: plan.variant, poses: plan.poses, sha256: media.sha256, frames, added: existing < 0,
+        variant: plan.variant, poses: plan.poses, ...(plan.behaviour ? { role: plan.role, behaviour: true } : {}), sha256: media.sha256, frames, added: existing < 0,
       };
     }
   });
@@ -192,6 +197,7 @@ export async function useDealerClip(jobId, { root = studioRoot(), workspace, mea
       const clip = {
         slot: plan.slotId, path, sha256: measured.sha256, frames, fps: video.fps ?? null, durationMs: video.durationMs ?? null, hasAudio: Boolean(video.hasAudio),
         width: measured.width ?? null, height: measured.height ?? null, variant: plan.variant, poses: { ...plan.poses },
+        ...(plan.behaviour ? { role: plan.role, behaviour: true } : {}),
         confirmed: false, sourceFit: null,
         runway: { jobId, recipe: plan.recipe.id, requestSha256: job.requestSha256, usedAt: now().toISOString() },
       };
@@ -201,7 +207,7 @@ export async function useDealerClip(jobId, { root = studioRoot(), workspace, mea
     await indexClip(layout, path, measured, `dealers/${plan.dealerId}#clips[${clipIndex}]`).catch(() => false);
     return {
       id: plan.dealerId, file: `coordinates/dealers/${plan.dealerId}.json`, kind: 'dealer', slot: plan.slotId, path, clipIndex,
-      variant: plan.variant, poses: plan.poses, sha256: measured.sha256, frames, added: existing < 0,
+      variant: plan.variant, poses: plan.poses, ...(plan.behaviour ? { role: plan.role, behaviour: true } : {}), sha256: measured.sha256, frames, added: existing < 0,
     };
   });
 }

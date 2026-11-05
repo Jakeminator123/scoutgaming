@@ -23,10 +23,13 @@ flödet det verifierar; namnet på den tekniska adaptern styr inte mappen.
 | `storage/` | Projekt, dokument, persistens och databasadapter |
 | `fixtures/` | Delade testhjälpare; inga självständiga prov |
 
-Studio-paketets `npm test` och sviten `studio` i
-[fullregistret](../../../.githooks/pre-commit-full) hittar proven rekursivt
-med den citerade Node-globben `test/**/*.test.mjs`. Komponenternas egna prov
-ligger fortsatt under `components/` och ingår i samma kommando.
+Studio-paketets `npm test` hittar proven rekursivt med den citerade
+Node-globben `test/**/*.test.mjs`. Komponenternas egna prov ligger fortsatt
+under `components/` och ingår i samma kommando. Sviten `studio` i
+[fullregistret](../../../.githooks/pre-commit-full) kör samma filer i två
+halvor, `studio-a` och `studio-b`, som räknar upp hela undermappar och körs
+som parallella CI-ben. En ny undermapp läggs i en av halvorna; annars fallerar
+`test/delivery/regression-group.mjs`.
 
 Kör en avgränsad grupp från reporoten med högst fyra arbetare, exempelvis:
 

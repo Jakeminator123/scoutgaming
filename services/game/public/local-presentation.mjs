@@ -266,9 +266,12 @@ export async function createLocalPresentation({ player, host, dealerId, version,
   let adviceController = null, chatSequence = 0;
   let behaviourRequest = 0, lastBehaviour = '', settlementContinuation = null;
   const behaviourVersion = (value,type) => type==='settle' && settlementContinuation?.from===value ? settlementContinuation.to : value;
+  // The idle clips a turn or settlement may start, by each clip's own choice: Regler runs saved event rules;
+  // OpenClaw (active) runs them too, first, and only then OpenClaw's reaction; shadow only records OpenClaw's.
   // OpenClaw's reaction to a game event is answered only for a shared table (idleConfigRead=false);
-  // a single-player table in active/shadow sends no request.
-  const behaviourUse = value => value === 'rules' ? 'rules' : !preview && !idleConfigRead && ['active','shadow'].includes(value) ? 'openclaw' : null;
+  // a single-player table in active/shadow sends no OpenClaw request.
+  const behaviourUses = value => [...(['rules','active'].includes(value) ? ['rules'] : []),
+    ...(!preview && !idleConfigRead && ['active','shadow'].includes(value) ? ['openclaw'] : [])];
   async function observeEvents(events, {command,previousVersion,signal} = {}) {
     if(signal?.aborted)return;
     // Successful collection completes the same settled round. Carry only its
@@ -279,9 +282,9 @@ export async function createLocalPresentation({ player, host, dealerId, version,
     }
     // A turn or settlement asks for an idle reaction: a saved rule in the mode Regler, OpenClaw
     // in active/shadow (shadow is only recorded). Other modes make no request.
-    const startedMode = mode, use = behaviourUse(startedMode);
-    if (!idle || !use || packageChanged || closed || document.hidden || !Array.isArray(events)
-      || !config.idlePolicy?.variants.some(item=>item.use===use)) return;
+    const startedMode = mode, uses = behaviourUses(startedMode);
+    if (!idle || !uses.length || packageChanged || closed || document.hidden || !Array.isArray(events)
+      || !config.idlePolicy?.variants.some(item=>uses.includes(item.use))) return;
     const event = events?.findLast(item => ['turn','settle'].includes(item.type));
     if (!event) return;
     const requestVersion=version(), key=JSON.stringify([requestVersion,event.type,event.box,event.handIndex]);
@@ -300,7 +303,8 @@ export async function createLocalPresentation({ player, host, dealerId, version,
   }
   async function observeChat(text) {
     adviceController?.abort();
-    if (preview || !idle || !['active', 'shadow'].includes(mode)) return;
+    // No clip marked OpenClaw: no candidates, so no request and nothing to wait for.
+    if (preview || !idle || !['active', 'shadow'].includes(mode) || !config.idlePolicy?.variants.some(item => item.use === 'openclaw')) return;
     const controller = new AbortController(); adviceController = controller;
     const at = new Date().toISOString(), requestId = crypto.randomUUID(), revision = version();
     const startedMode = mode;
@@ -497,7 +501,9 @@ export async function createLocalPresentation({ player, host, dealerId, version,
   // A rule (idleRule) or OpenClaw's reaction to the game event (idleAdvice), bound to this
   // request's mode, version and package. Shadow advice is recorded and never played.
   function retainRule(result, requestVersion, sourceType) {
-    const use = behaviourUse(mode), rule = use === 'rules' ? result.idleRule : use === 'openclaw' ? result.idleAdvice : null;
+    // A matching saved rule goes first; OpenClaw's reaction only when no rule matched.
+    const uses = behaviourUses(mode), use = uses.includes('rules') && result.idleRule ? 'rules' : uses.includes('openclaw') && result.idleAdvice ? 'openclaw' : null;
+    const rule = use === 'rules' ? result.idleRule : use === 'openclaw' ? result.idleAdvice : null;
     if (!idle || !use || rule?.mode !== mode || rule.version !== requestVersion || rule.requestId !== result.decision?.requestId
       || JSON.stringify(rule.presentationContext) !== JSON.stringify(context)) return;
     if (use === 'openclaw') receipt({ event: 'idle-advice', state: 'selected', source: 'game-event', result: rule, projectRevision: result.projectRevision, configurationSource });

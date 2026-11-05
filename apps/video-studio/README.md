@@ -13,27 +13,32 @@ Studion gör samma steg som produkten, i samma format, men lokalt.
 | Steg | Vad | Produktens källa (main) |
 | --- | --- | --- |
 | 1. Dealerreferens | VILA-bild i dealerplanet 1080×1920, grön bakgrund `#00FF00`. V3-typ `dealer-reference`. | `apps/studio/lib/dealers/dealer-forge-catalog.mjs` (`FORGE_CANVAS`) |
-| 2. Dealerklipp | Ett klipp per fack i klippkartan (tabellen nedan), 24 fps, stumt utom tal. Grönskärm, ingen alfa. V3-typ `dealer-video`. | `packages/presentation/contracts/policies/studio-contract.json`, `apps/studio/lib/clip-naming.mjs` |
+| 2. Dealerklipp | Ett klipp per fack i klippkartan (tabellen nedan), 24 fps, stumt utom tal. Grönskärm, ingen alfa. V3-typ `dealer-video`. | `packages/presentation/contracts/policies/studio-contract.json`, `packages/presentation/contracts/clip-naming.mjs` |
 | 3. Klippassning | `sourceFit` per klipp: skala och förskjutning per segment, R = s·C + t. Mäts med ffmpeg. | `packages/presentation/contracts/dealer-source-fit.mjs`, `packages/presentation/server/clip-fit-measurement.mjs` |
 | 4. Material V3 | Bakgrund 1920×1080, bord med alfa och platsgeometri, stol med alfa och transform. Ett V3-manifest per fil. | `packages/presentation/contracts/media-standard-v3.mjs` |
 | 5. Miljö | Dealerversion + bakgrund + bord + stol + geometri. | `apps/studio/lib/dealers/dealer-studio-versions.mjs`, [TERMINOLOGI](../../docs/TERMINOLOGI.md) |
-| 6. Komposition | Lagerordning, se avsnitt 4. | `packages/presentation/compositor/compositor.js`, `geometry.js` |
+| 6. Komposition | Lagerordning, se avsnitt 5. | `packages/presentation/compositor/compositor.js`, `geometry.js` |
 | 7. Video | Klippen spelas i klippkartans ordning över scenen och spelas in. | Studions egen export, avsnitt 6 |
 
 **Klippkartans fack** (blackjack, `eventId/situation`):
 
 | Fack | Pose | Klippnamn i filen |
 | --- | --- | --- |
-| `idle.ready/` | VILA→VILA | `<dealer>_idle_*` |
+| `idle.ready/`, standard | VILA→VILA, bara andning | `<dealer>_idle` |
+| `idle.ready/`, varianter | VILA→VILA, ett beteende | `<dealer>_vila_<beteende>_<nr>` (`role: variant`, `behaviour: true`) |
 | `transition.shoe/to-shoe`, `/from-shoe` | VILA→REDO, REDO→VILA | `_vila_till_redo`, `_redo_till_vila` |
 | `deal.player.left/box0-1`, `.centre/box2-4`, `.right/box5-6` | REDO→REDO, varianter `i`/`v`/`iv` | `_pos1` … `_pos7`, `_pos1-iv` |
 | `deal.dealer/dealer-up` | REDO→REDO | `_posdealer` |
 | `deal.dealer/dealer-hole` | REDO→VILA (dolt kort slutar i VILA) | `_hole`, `_hole-i` |
 | `reveal.dealer/dealer-hole` | VILA→VILA | `_flip` |
-| `speak.<replik>`, `speak.other/<replik>` | VILA→VILA, tal eller tyst gest | `_<replik>_<språk>_<nr>` |
-| `transition.scene/enter`, `/exit` | helscen 1920×1080, opak | `<dealer>-enter[-<miljö>]` |
+| `speak.<replik>`, `speak.other/<replik>` | VILA→VILA, tal eller tyst gest (`silentGesture`, v45) | `_<replik>_<språk>_<nr>`; en tyst gest har inget eget namnmönster utan placeras per talfack |
+| `transition.scene/enter`, `/exit` | helscen 1920×1080, opak, ingen poskedja (v46) | `<dealer>-enter[-<miljö>]`; Dealer Factorys `<dealer>_scen_enter_<nr>` tolkas likadant |
 
-Suffix: `i` börjar i VILA, `v` slutar i VILA, `iv` gör båda. Filnamnet är bara ett förslag; facket avgör.
+Suffix: `i` börjar i VILA, `v` slutar i VILA, `iv` gör båda. Dolt kort (`deal.dealer/dealer-hole`) slutar alltid i VILA: utan suffix REDO→VILA, med `-i` VILA→VILA; dealerns öppna kort och spelarplatserna har `base`, `i`, `v` och `iv`, vändningen bara `base`. Kevins äldre `-u` och `-iu` läses som `-v` och `-iv` men är andra filmer. Filnamnet är bara ett förslag; facket avgör.
+
+**Vilan (Jakobs beslut 2026-11-05).** Standardvilan andas bara: bröstet rör sig och händerna ligger stilla. Klipp som rör händerna, kliar sig i huvudet, blinkar, blickar eller reagerar är varianter (`role: "variant"`, `behaviour: true`) och blir aldrig standard. `lib/clipmap/timeline.mjs` (`idleRoleWarnings`) varnar i tidslinjen med *Standardvilan har ett beteende* (standard med `behaviour`) och *Beteendeklippet är standard* (standard som heter som ett beteende, samma ordregel som Admins intag: `clipIdleBehaviour` i `clip-naming.mjs`). **Använd** ger en reaktion i vilan (receptfältet `reaction`) `role: "variant"` och `behaviour: true`. Standardvilan är också källan till lobbymedia (v47: stillbild och loop ur grundloopen) och ramen för klippassningen, så ett byte av standardvila kräver ny passning och nya lobbymedia.
+
+**Kontaktraden (v48).** Miljöns `composition.dealerSplit: {y}` delar dealern vid midjan: kroppen bakom bordet, händerna framför. Studions `body.waistY` och bordsremsan (avsnitt 5) gör samma sak lokalt.
 
 ## 2. Vilka källor studion bygger på
 
@@ -66,12 +71,12 @@ apps/video-studio/
 │   ├── scen/                 Studion: bibliotek, scen med lager, inspektör, tidslinje, dockad generering
 │   ├── generera/             Genereringspanelen fristående; `anvand/` lägger ett dealerklipp i rätt fack
 │   ├── katalog/              Dealers och miljöpaket som en köpare ser dem
-│   ├── export/               Spela in scenen till video
+│   ├── export/               Spela in scenen till video: lokalt med Chromium och ffmpeg, i webbläsaren med flikfångst
 │   └── api/
 │       ├── media/            läser ur lagret (lokalt workspace/media, på webben Blob); uploads/ på webben
 │       ├── coordinates/      läser och sparar koordinatfiler
 │       ├── runway/           plan, skicka, status, hämta
-│       └── export/           tar emot inspelningen och kodar MP4 med ffmpeg
+│       └── export/           lokala exportjobb (Chromium och ffmpeg); 503 på webben
 ├── scene/                    2,5D- och 3D-scenen (från Palma Lounge) och lagren
 ├── lib/
 │   ├── runway/               recept, payloadbyggare, jobbjournal (server); space-local/space-web: var journal, media och verktyg finns
@@ -222,7 +227,7 @@ Palma Lounges bordsdeskriptor, som redan har samma fält som spelets `blackjackT
 
 `positions` och `card` följer den filmade profilen (`packages/presentation/contracts/filmed-profiles/`). `sourceFit` följer `dealer-source-fit.mjs`.
 
-**Fackvarianter.** Ett klipp kan ha `role: "standard"` eller `role: "variant"` (klippkartans ord; utan fält är klippet standard). Ett fack med flera klipp spelar standardklippet; varianterna är till exempel vila-beteenden (`behaviour: true`, idle-policyns `variants[]`). Dealern `robot` har grundloopen som standard och fyra vila-varianter i `idle.ready/`.
+**Fackvarianter.** Ett klipp kan ha `role: "standard"` eller `role: "variant"` (klippkartans ord; utan fält är klippet standard). Ett fack med flera klipp spelar standardklippet; varianterna är till exempel vila-beteenden (`behaviour: true`, idle-policyns `variants[]`). Dealern `robot` har grundloopen som standard och fyra vila-varianter i `idle.ready/`. Standardvilan bär aldrig `behaviour` och ska bara andas; ett beteendeklipp är alltid `role: "variant"` med `behaviour: true`. Ett klipp med `behaviour: true` men utan `role` räknas här som standard (i Dealer Factorys klippkarta som variant), så ange alltid båda; tidslinjen varnar annars (avsnitt 1, *Vilan*).
 
 ### `scenes/<id>.json`
 
@@ -296,7 +301,24 @@ I produkten görs AI-bakgrund, AI-bord och AI-stol med OpenAI (`apps/studio/lib/
 3. **Scen:** välj bakgrund (foto eller 3D), bord, stol och dealer. Kontrollera dator- och mobilvy med *Visa mått*. Flytta ankare och spara; filen i `coordinates/` uppdateras.
 4. **Generera** saknade delar: välj recept, se payloaden, skicka. Resultatet hamnar i journalen (lokalt `workspace/runway/…`, på webben i lagret) och kan väljas i scenen. *Använd* gör bakgrund, bord, stol och loop till ett nytt koordinatutkast och lägger ett dealerklipp i dealerfilen under sitt fack; på webben sparas dealerfilen via lagret med sin etag, som sparningen i scenen.
 5. **Sekvens:** välj fack i klippkartans ordning (vila → giv → vändning → tal eller gest → vila).
-6. **Export:** spela in på sidan `/export` eller med `npm run export:video -- --scene <id> [--view mobile] --start`. En headless Chromium spelar sekvensen bildruta för bildruta med fast klocka och strömmar rutorna till ffmpeg, som kodar MP4 (H.264, yuv420p, 24 fps, tal som ljudspår på rätt tid) i `workspace/exports/`, med en JSON som listar exakt vilka filer och koordinater som användes. Samma körning kan göra lobbymedia (`--lobby-media`) i produktens v47-format.
+6. **Export:** spela in på sidan `/export` eller med `npm run export:video -- --scene <id> [--view mobile] --start`. En headless Chromium spelar sekvensen bildruta för bildruta med fast klocka och strömmar rutorna till ffmpeg, som kodar MP4 (H.264, yuv420p, 24 fps, tal som ljudspår på rätt tid) i `workspace/exports/`, med en JSON som listar exakt vilka filer och koordinater som användes. Samma körning kan göra lobbymedia (`--lobby-media`) i produktens v47-format. På webben, och lokalt på `/export?browser=1`, exporterar sidan i stället i webbläsaren (nedan).
+
+### Export i webbläsaren
+
+På www.scoutgaming.tech/skapa finns varken Chromium eller ffmpeg på servern, så sidan `/export` exporterar i användarens Chrome eller Edge på datorn. Den kräver delning av fliken, Region Capture, `MediaStreamTrackProcessor` och H.264 i WebCodecs; saknas något visar sidan vad som saknas och ingen knapp (Safari och Firefox får texten). Ingen MediaRecorder och ingen webm.
+
+**Designnot (beslut).** Exporten får inte ha en andra renderare. Lokalt skärmdumpar Chromium exportlägets DOM; i webbläsaren finns ingen väg från DOM till canvas. Att rita lagren till en duk själv skulle kopiera kompositionen (SVG-effekterna i fotot, beskärningar, kontaktskuggan, dealerns WebGL-nyckel och 3D-rummet) och avvika vid varje ändring, så den vägen är förkastad. Webbläsaren fångar i stället sin egen bild av scenen:
+
+1. Klicket på *Exportera i webbläsaren* ber om att dela fliken (`getDisplayMedia` med `preferCurrentTab`). Chrome frågar en gång; användaren väljer **Dela**.
+2. Samma `ExportView` som den lokala exporten använder visas över sidan, förminskad med sin viewBox så att den ryms i fönstret, och fångsten beskärs till den med `CropTarget.fromElement` och `track.cropTo`. Ryms scenen ritas den 1:1 (en bildpunkt per scenpixel, på jämna bildpunkter); annars så stor som får plats med exakt samma proportioner, och videon skalas upp med en varning. 3D-rummets duk räknar upp sin pixeltäthet med samma faktor, så att den ritar som lokalt.
+3. Klockan stegas ruta för ruta (24 fps) med `window.__videoStudio.setTime`, som väntar ut barriären och två rAF. Ingen realtid: under scenen ligger en remsa med rutans nummer (Gray-kod i svarta och vita block, aldrig med i videon), och bara en bild från `MediaStreamTrackProcessor` som bär exakt den rutans märke kodas. Äldre, omärkta och halvritade bilder stängs. Fångsten skickar bara bilder när något ändras; uteblir en bild ritas märket om och en ny läsare kopplas på, som ger en färsk bild.
+4. Bilden ritas i utdatans duk och kodas med WebCodecs (H.264, 4:2:0, cirka 0,25 bit per bildpunkt och ruta, nyckelruta varannan sekund) med tidsstämpeln ruta/24 s. Talet hämtas, avkodas och läggs i sitt läge i Web Audio (48 kHz stereo, samma lägen som `adelay`/`atrim` lokalt, ingen normalisering) och kodas som AAC. mediabunny skriver MP4 med moov först. Kan webbläsaren inte koda AAC blir videon tyst, och sidan säger det.
+
+Planen, ljudets lägen, tidsstämplarna och manifestet räknas med samma kod som lokalt (`lib/export/plan-shared.mjs`); webbläsarens delar ligger i `lib/export/web.mjs` (rent, provat i node med fejkade bilder) och `lib/export/web-capture.ts`.
+
+**Resultatet** spelas på sidan och laddas ner som MP4 och manifest (JSON, samma schema som lokalt med `capture` och `encoder` i stället för ffmpeg). På webben sparar *Spara i lagret* båda med samma uppladdning som inspektören (klienttoken, sha256, `measuredBy: client`) under de logiska sökvägarna `exports/<scen>/<ÅÅÅÅMMDD-HHMMSS>.mp4` och `.json` (`-mobil` som lokalt), högst 200 MB per video. Lokalt finns ingen uppladdning, bara nedladdning.
+
+**Att tänka på:** låt fliken ligga i förgrunden och fönstret vara under exporten (ändras storleken avbryts den). Mobilvyn (1080×1920) ryms sällan 1:1 på en skärm och blir då mjukare. Det tar ungefär 0,3 s per ruta. Lobbymedia (v47) och miljöns lobbybild görs än så länge bara lokalt: produktens härledning (`deriveLobbyMediaFiles`) kör ffmpeg, och en webbläsarversion av nyckeln och utsnittet vore en andra implementation. Nästa steg är att köra samma härledning på en server med ffmpeg eller flytta den till en webbläsarsäker modul i `packages/presentation`.
 
 ## 8. Gränser
 
@@ -313,10 +335,10 @@ Samma app körs som Vercel-tjänsten `skapa` i projektet `scoutgaming` (`vercel.
 | --- | --- | --- |
 | Skydd | Bara 127.0.0.1: lokal värd, klientadress och ursprung (som tidigare) | `proxy.ts`: Admin-session (`bo_jwt` eller `lab_session`, rollen admin) för varje sida och route; 401 med en sida som länkar till `/admin/login?returnTo=/admin`, 503 utan konfiguration. Routerna kräver dessutom `Origin` = `CROUPIER_PUBLIC_ORIGIN`, `sec-fetch-site: same-origin` och JSON; skrivningar kontrollerar sessionen igen |
 | Koordinatfiler | `coordinates/` i repot, läses och skrivs som förut | Repots filer är skrivskyddade standardvärden; sparade filer ligger i Blob `croupier/skapa/coordinates/<typ>/<id>.json`. Listningen är unionen där lagret vinner per id. Sparning kräver filens etag (`If-Match`); har filen ändrats blir det 409 |
-| Media | `workspace/media/` | Blob `croupier/skapa/media/<sha256>.<ext>` och indexet `croupier/skapa/media/index.json`. `/skapa/api/media/<sökväg>` slår upp sökvägen i indexet, hämtar filen, kontrollerar storlek och sha256, cachar den i `/tmp` och serverar Range |
+| Media | `workspace/media/` | Blob `croupier/skapa/media/<sha256>.<ext>` och indexet `croupier/skapa/media/index.json`. `/skapa/api/media/<sökväg>` slår upp sökvägen i indexet och strömmar intervallet direkt ur Blob (Range vidarebefordras, `maxDuration` 300 s); storleken kontrolleras mot indexet innan första byten. sha256 kontrolleras när filen kommer in (push-media, uppladdningens commit, Runway), inte per begäran. ETag `"sha256-<sha>"` och `If-None-Match` ger 304 utan Blob; med `?v=<sha256>` som stämmer med indexet (dealerklipp, bakgrundsloop) cachar webbläsaren svaret ett år (`immutable`), annars revalideras det (`no-cache`), eftersom push-media kan ge en sökväg nya byte. Dealern laddar nästa vilklipp i förväg och väntar upp till 30 s på första rutan med *Laddar klipp …* |
 | Uppladdning | Finns inte; `npm run media:import` | Inspektören visar filer som saknas i lagret med *Ladda upp filen*: webbläsaren mäter filen (sha256, mått, rutor med mediabunny), kräver koordinatfilens sha256 och laddar upp direkt till Blob med en klienttoken (exakt nyckel, typ och storlek, 15 minuter). Servern läser tillbaka filen, kontrollerar sha256 och de första byten och skriver indexet med `measuredBy: client` |
 | Runway | Som tidigare (journal i `workspace/runway/`, ffmpeg/ffprobe) | Samma flöde och regler: journalen i lagret under `croupier/skapa/runway/<datum>/<jobb>/`, referenser och resultat i medielagret, mätning med sharp och mediabunny, nyckeln bara ur tjänstens miljö. Polling styrs av panelen (en pollning per anrop); routerna som hämtar och mäter har `maxDuration` 120 s, submit 300 s. Dagens förbrukning journalförs i `croupier/skapa/runway/<datum>/usage.json` (UTC-dygn, en post per jobb) och visas i panelen. Ett dagligt tak finns bara när `SKAPA_RUNWAY_DAILY_CREDITS` är satt: då svarar ett submit som skulle passera det 429 `runway_daily_budget`. Taket är av som förval; att sätta det är Jakobs beslut |
-| Export | Som tidigare | Svarar 503 (`export_server_unavailable`); länken visas inte. Export i webbläsaren kommer i en egen leverans |
+| Export | Som tidigare; dessutom i webbläsaren på `/export?browser=1` (bara nedladdning) | Serverexporten svarar 503 (`export_server_unavailable`). Sidan `/export` exporterar i webbläsaren och sparar i lagret under `exports/<scen>/` (avsnitt 7) |
 
 Allt under `croupier/skapa/` är verktygsutkast, inte produktens register: Studio och spelmotorn godtar bara `croupier/media/` och kan varken läsa, publicera eller radera studions objekt ([lagringsguiden](../../docs/storage/BLOB-NEON.md#sökvägar-i-blob)). Variablerna står i [ENVIRONMENT-VARIABLES](../../docs/operations/ENVIRONMENT-VARIABLES.md#skapa).
 

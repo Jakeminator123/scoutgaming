@@ -1,0 +1,657 @@
+{
+  "schemaVersion": 1,
+  "kind": "table",
+  "id": "nordisk-ask-salvia-n2r-v1",
+  "label": "Nordiskt bord N2R · ask och salvia med tunn list",
+  "media": {
+    "source": "nydealer:material/37-nordiskt-bord/N2R-bord.png",
+    "path": "tables/nordisk-ask-salvia-n2r-v1.png",
+    "sha256": "26c8f90771589593653a77be9a0aa1bba90e2754a678453873d4ad6b8d3f2d68",
+    "width": 1920,
+    "height": 1080,
+    "alphaBounds": {
+      "x": 32,
+      "y": 398,
+      "width": 1855,
+      "height": 674,
+      "threshold": 1
+    },
+    "visibleBounds": {
+      "x": 35,
+      "y": 401,
+      "width": 1850,
+      "height": 669,
+      "threshold": 128
+    }
+  },
+  "pivot": {
+    "x": 0.5,
+    "y": 0
+  },
+  "contactFraction": 0.384375,
+  "layouts": {
+    "desktop": {
+      "placement": {
+        "width": 1,
+        "x": 0,
+        "y": 0
+      },
+      "anchors": {
+        "cardWidth": 0.022852,
+        "dealer": {
+          "x": 0.5,
+          "y": 0.466146
+        },
+        "seats": [
+          {
+            "card": {
+              "x": 0.374026,
+              "y": 0.533854
+            },
+            "bet": {
+              "x": 0.374026,
+              "y": 0.573669
+            }
+          },
+          {
+            "card": {
+              "x": 0.415917,
+              "y": 0.559896
+            },
+            "bet": {
+              "x": 0.415917,
+              "y": 0.599711
+            }
+          },
+          {
+            "card": {
+              "x": 0.457813,
+              "y": 0.575521
+            },
+            "bet": {
+              "x": 0.457813,
+              "y": 0.615336
+            }
+          },
+          {
+            "card": {
+              "x": 0.5,
+              "y": 0.580729
+            },
+            "bet": {
+              "x": 0.5,
+              "y": 0.620544
+            }
+          },
+          {
+            "card": {
+              "x": 0.542188,
+              "y": 0.575521
+            },
+            "bet": {
+              "x": 0.542188,
+              "y": 0.615336
+            }
+          },
+          {
+            "card": {
+              "x": 0.584083,
+              "y": 0.559896
+            },
+            "bet": {
+              "x": 0.584083,
+              "y": 0.599711
+            }
+          },
+          {
+            "card": {
+              "x": 0.625979,
+              "y": 0.533854
+            },
+            "bet": {
+              "x": 0.625979,
+              "y": 0.573669
+            }
+          }
+        ]
+      }
+    },
+    "mobile": {
+      "placement": {
+        "width": 3.160494,
+        "x": 0,
+        "y": 0
+      },
+      "anchors": {
+        "cardWidth": 0.022852,
+        "dealer": {
+          "x": 0.5,
+          "y": 0.466146
+        },
+        "seats": [
+          {
+            "card": {
+              "x": 0.457813,
+              "y": 0.575521
+            },
+            "bet": {
+              "x": 0.457813,
+              "y": 0.615336
+            }
+          },
+          {
+            "card": {
+              "x": 0.5,
+              "y": 0.580729
+            },
+            "bet": {
+              "x": 0.5,
+              "y": 0.620544
+            }
+          },
+          {
+            "card": {
+              "x": 0.542188,
+              "y": 0.575521
+            },
+            "bet": {
+              "x": 0.542188,
+              "y": 0.615336
+            }
+          }
+        ]
+      }
+    }
+  },
+  "filmTemplate": {
+    "schema": "scoutgaming-table-template/1",
+    "dealer": "robot",
+    "filmedProfile": "factory-robot-08cb74be",
+    "units": "Bordsgrafikens pixlar (u höger, v ned, origo uppe till vänster) = scenens pixlar på dator. Film-px = dealerplanet 1080x1920 (robotens positions = PAOW:s).",
+    "tableGraphic": {
+      "width": 1920,
+      "height": 1080,
+      "filmPxPerTablePx": 1.777778,
+      "tablePxPerFilmPx": 0.5625,
+      "coversFilmPx": {
+        "x0": -1166.67,
+        "x1": 2246.67,
+        "y0": 0,
+        "y1": 1920
+      },
+      "fromFilm": "u = (filmX + 1166.67) * 0.5625; v = filmY * 0.5625",
+      "scaleInvariant": "Samma proportion (16:9, t.ex. 3840x2160) ger samma omräkning; bara förhållandet läses (tableRect).",
+      "transparentOutsideTable": true,
+      "format": "PNG med alfa"
+    },
+    "composition": {
+      "mustSet": {
+        "desktop": {
+          "table": {
+            "width": 1,
+            "x": 0,
+            "y": 0
+          },
+          "dealer": {
+            "scale": 1,
+            "x": 0,
+            "y": 0
+          }
+        },
+        "mobile": {
+          "table": {
+            "width": 3.160494,
+            "x": 0,
+            "y": 0
+          },
+          "dealer": {
+            "scale": 1,
+            "x": 0,
+            "y": 0
+          }
+        },
+        "tableFront": false,
+        "blackjackTables": "en rad för bordets id, dator (7 platser) och mobil (3 platser), med autoScale {landing: true, cardSize: true, chips: true}"
+      }
+    },
+    "card": {
+      "filmPx": {
+        "width": 78,
+        "height": 106
+      },
+      "tablePx": {
+        "width": 43.875,
+        "height": 59.625
+      }
+    },
+    "boxes": {
+      "1": {
+        "film": {
+          "cx": 110,
+          "cy": 1025
+        },
+        "centre": {
+          "u": 718.13,
+          "v": 576.5625
+        },
+        "card": {
+          "x": 696.19,
+          "y": 546.75,
+          "width": 43.875,
+          "height": 59.625
+        },
+        "box": {
+          "x": 688.88,
+          "y": 539.44,
+          "width": 58.5,
+          "height": 74.25
+        },
+        "frame": {
+          "x": 688.88,
+          "y": 552.06,
+          "width": 58.5,
+          "height": 49
+        },
+        "desktopChip": {
+          "u": 718.13,
+          "v": 619.56,
+          "rx": 24.75,
+          "ry": 15.19
+        }
+      },
+      "2": {
+        "film": {
+          "cx": 253,
+          "cy": 1075
+        },
+        "centre": {
+          "u": 798.56,
+          "v": 604.6875
+        },
+        "card": {
+          "x": 776.62,
+          "y": 574.88,
+          "width": 43.875,
+          "height": 59.625
+        },
+        "box": {
+          "x": 769.31,
+          "y": 567.56,
+          "width": 58.5,
+          "height": 74.25
+        },
+        "frame": {
+          "x": 769.31,
+          "y": 580.19,
+          "width": 58.5,
+          "height": 49
+        },
+        "desktopChip": {
+          "u": 798.56,
+          "v": 647.69,
+          "rx": 24.75,
+          "ry": 15.19
+        }
+      },
+      "3": {
+        "film": {
+          "cx": 396,
+          "cy": 1105
+        },
+        "centre": {
+          "u": 879,
+          "v": 621.5625
+        },
+        "card": {
+          "x": 857.06,
+          "y": 591.75,
+          "width": 43.875,
+          "height": 59.625
+        },
+        "box": {
+          "x": 849.75,
+          "y": 584.44,
+          "width": 58.5,
+          "height": 74.25
+        },
+        "frame": {
+          "x": 849.75,
+          "y": 597.06,
+          "width": 58.5,
+          "height": 49
+        },
+        "desktopChip": {
+          "u": 879,
+          "v": 664.56,
+          "rx": 24.75,
+          "ry": 15.19
+        }
+      },
+      "4": {
+        "film": {
+          "cx": 540,
+          "cy": 1115
+        },
+        "centre": {
+          "u": 960,
+          "v": 627.1875
+        },
+        "card": {
+          "x": 938.06,
+          "y": 597.38,
+          "width": 43.875,
+          "height": 59.625
+        },
+        "box": {
+          "x": 930.75,
+          "y": 590.06,
+          "width": 58.5,
+          "height": 74.25
+        },
+        "frame": {
+          "x": 930.75,
+          "y": 602.69,
+          "width": 58.5,
+          "height": 49
+        },
+        "desktopChip": {
+          "u": 960,
+          "v": 670.19,
+          "rx": 24.75,
+          "ry": 15.19
+        }
+      },
+      "5": {
+        "film": {
+          "cx": 684,
+          "cy": 1105
+        },
+        "centre": {
+          "u": 1041,
+          "v": 621.5625
+        },
+        "card": {
+          "x": 1019.06,
+          "y": 591.75,
+          "width": 43.875,
+          "height": 59.625
+        },
+        "box": {
+          "x": 1011.75,
+          "y": 584.44,
+          "width": 58.5,
+          "height": 74.25
+        },
+        "frame": {
+          "x": 1011.75,
+          "y": 597.06,
+          "width": 58.5,
+          "height": 49
+        },
+        "desktopChip": {
+          "u": 1041,
+          "v": 664.56,
+          "rx": 24.75,
+          "ry": 15.19
+        }
+      },
+      "6": {
+        "film": {
+          "cx": 827,
+          "cy": 1075
+        },
+        "centre": {
+          "u": 1121.44,
+          "v": 604.6875
+        },
+        "card": {
+          "x": 1099.5,
+          "y": 574.88,
+          "width": 43.875,
+          "height": 59.625
+        },
+        "box": {
+          "x": 1092.19,
+          "y": 567.56,
+          "width": 58.5,
+          "height": 74.25
+        },
+        "frame": {
+          "x": 1092.19,
+          "y": 580.19,
+          "width": 58.5,
+          "height": 49
+        },
+        "desktopChip": {
+          "u": 1121.44,
+          "v": 647.69,
+          "rx": 24.75,
+          "ry": 15.19
+        }
+      },
+      "7": {
+        "film": {
+          "cx": 970,
+          "cy": 1025
+        },
+        "centre": {
+          "u": 1201.88,
+          "v": 576.5625
+        },
+        "card": {
+          "x": 1179.94,
+          "y": 546.75,
+          "width": 43.875,
+          "height": 59.625
+        },
+        "box": {
+          "x": 1172.63,
+          "y": 539.44,
+          "width": 58.5,
+          "height": 74.25
+        },
+        "frame": {
+          "x": 1172.63,
+          "y": 552.06,
+          "width": 58.5,
+          "height": 49
+        },
+        "desktopChip": {
+          "u": 1201.88,
+          "v": 619.56,
+          "rx": 24.75,
+          "ry": 15.19
+        }
+      }
+    },
+    "dealerCard": {
+      "film": {
+        "cx": 540,
+        "cy": 895
+      },
+      "centre": {
+        "u": 960,
+        "v": 503.4375
+      },
+      "card": {
+        "x": 938.06,
+        "y": 473.63,
+        "width": 43.875,
+        "height": 59.625
+      },
+      "box": {
+        "x": 930.75,
+        "y": 466.31,
+        "width": 58.5,
+        "height": 74.25
+      },
+      "frame": {
+        "x": 930.75,
+        "y": 478.94,
+        "width": 58.5,
+        "height": 49
+      }
+    },
+    "boxArc": {
+      "centreFilm": {
+        "x": 540,
+        "y": 84
+      },
+      "radiusFilm": 1031,
+      "centre": {
+        "u": 960,
+        "v": 47.25
+      },
+      "radius": 579.9375
+    },
+    "mobile": {
+      "windows": [
+        [
+          1,
+          2,
+          3
+        ],
+        [
+          2,
+          3,
+          4
+        ],
+        [
+          3,
+          4,
+          5
+        ],
+        [
+          4,
+          5,
+          6
+        ],
+        [
+          5,
+          6,
+          7
+        ]
+      ],
+      "windowRule": "boxes = [clamp(centre-1,0,4) .. +2] (shared-room-presentation.mjs layout())"
+    }
+  },
+  "calibration": {
+    "status": "template",
+    "description": "Samma geometri och kamera som bord-3d-v2 (Meshy-modellen i three.js): robotens/Veras 8 landningar (PAOW) ligger 0,00 px från markörerna och ramarnas mitt mätt i bilden 0,06–0,66 px. En tunn list i ask (u 212–1708, 17 px hög) står vid bakkanten, och dess översta siluett ligger på kontaktraden v 415,125 (robotens midja; Veras 414,0), så contactFraction är oförändrad 0,384375. Filten börjar på v 433. Sidokanter x 35 och 1884. Ingen visuell acceptans."
+  },
+  "render": {
+    "model": "Desktop/_croupier/about/3d-meshy/Blackjack Table Model.glb (samma sha som workspace/media/models/blackjack-table-meshy.glb)",
+    "modelSha256": "92acb04cbdd1585bfe0e5eaf34c198a5597edcf03f2456df7980d60d2748324e",
+    "renderer": "three 0.187.0 (studions node_modules), headless Chrome (SwiftShader), page.route utan port",
+    "camera": {
+      "type": "perspective",
+      "position": [
+        0,
+        1.809583,
+        3.092429
+      ],
+      "pitchDeg": 24.5037,
+      "yaw": 0,
+      "roll": 0,
+      "focalPx": 2000,
+      "principalPoint": [
+        960,
+        540
+      ],
+      "image": [
+        1920,
+        1080
+      ],
+      "supersample": 2
+    },
+    "deform": {
+      "sx": 2.020839,
+      "railThickness": 0.6,
+      "railHeight": 0.6,
+      "foot": 0.5,
+      "note": "x-sträckning sx; räcket radiellt pressat så att bredden i världen blir 0,6 av originalet, höjden över/under filten 0,6; foten (y < 0) skalad 0,5 i x och z före sträckningen (formler: v2model.py deform / page.html deformTable)"
+    },
+    "colours": {
+      "felt": "#0a4c2e (sRGB 10, 76, 46, smaragd)",
+      "walnut": "#36241a (sRGB 54, 36, 24 vid mahognyns medianluminans; ådringen behålls)",
+      "leather": "Meshys mörkbruna läder, oförändrat",
+      "brass": "oförändrat"
+    },
+    "feltPlane": "y = min(0.39606, 0.36548 - 0.08308 z) (modellens meter; oberoende av x)",
+    "markers": {
+      "1": [
+        -0.4062719592452687,
+        0.3604032480213719,
+        0.06110678838021322
+      ],
+      "2": [
+        -0.2647264010841242,
+        0.35283617727468797,
+        0.15218852582224507
+      ],
+      "3": [
+        -0.13095927220947673,
+        0.34846594608130554,
+        0.2047912123097535
+      ],
+      "4": [
+        0,
+        0.3470363494687847,
+        0.22199868236898368
+      ],
+      "5": [
+        0.13095927220947673,
+        0.34846594608130554,
+        0.2047912123097535
+      ],
+      "6": [
+        0.2647264010841242,
+        0.35283617727468797,
+        0.15218852582224507
+      ],
+      "7": [
+        0.4062719592452687,
+        0.3604032480213719,
+        0.06110678838021322
+      ],
+      "dealer": [
+        0,
+        0.38191593637479593,
+        -0.19783264774670117
+      ]
+    },
+    "boxOutline": {
+      "widthPx": 58.5,
+      "heightPx": 49,
+      "linePx": 2,
+      "betEllipse": {
+        "rx": 24.75,
+        "ry": 15.19,
+        "dv": 43
+      }
+    },
+    "exposure": 0.48,
+    "materials": {
+      "wood": "ask, sRGB-mål (214, 194, 162), ådringen behållen",
+      "leather": "ljust naturläder (186, 148, 108)",
+      "felt": "salvia, renderad (154, 169, 141)",
+      "frames": "gräddvita, matta",
+      "brass": "Meshys mässing orörd"
+    },
+    "back": {
+      "type": "list",
+      "zBack": -0.5365688328689766,
+      "zFront": -0.5015688328689766,
+      "height": 0.022,
+      "widthWorld": 2.9,
+      "topBackV": 415.125,
+      "baseFrontV": 432.3053498217485,
+      "u": [
+        212.16015125857575,
+        1707.8398487414242
+      ]
+    },
+    "scripts": "material/37-nordiskt-bord/skript (nordic_tasks.py, nordic_final.py, page.html, shoot2.mjs)"
+  },
+  "origin": "Agent nordisk 2026-11-05: kandidat N2R (material/37-nordiskt-bord/N2R-bord.png), bord-3d-v2 (agent AG) med nya ljusa material: mahognyn omfärgad till ask, lädret till ljust naturläder, salviafilt, gräddvita ramar, tunn list längs bakkanten. Inga AI-anrop, 0 credits. Vald av Jakob 2026-11-05 som alternativ till N2."
+}

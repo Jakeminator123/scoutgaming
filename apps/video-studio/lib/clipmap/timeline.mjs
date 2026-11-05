@@ -12,6 +12,8 @@
 //   (index bland fackets varianter i dealerfilens ordning, eller sökväg); `behaviour: true` väljer en
 //   variant deterministiskt (poskedjan först, sedan fröet = stegets index).
 // - Ett fack utan klipp ger en varning och hoppas över.
+// - En sökväg som hör till en annan dealer (prefix dealers/<id>/, t.ex. efter ett dealerbyte) löses
+//   tyst per fack. Varningen "finns inte i facket" gäller bara sökvägar under tidslinjens egen dealer.
 // - Allt räknas i hela bildrutor med 24 fps. Millisekunder är rutor · 1000 / 24 (inga avrundade ms).
 // - holdMs fylls med idle.ready/: på ett vilofack loopar vilan exakt så länge (sista varvet kapas),
 //   på ett annat fack spelas klippet först och sedan vilan i holdMs. Är vilans klipp en variant spelas
@@ -27,6 +29,7 @@
 //   ritas: under blendIn tonas det nya klippet in över föregående klipps sista ruta (blendWeight).
 import { CLIPMAP_FPS, slotById, isKnownSlot, clipPoses, clipMode, slotVariant } from './slots.mjs';
 import { validateDealerSourceFit } from '../../../../packages/presentation/contracts/dealer-source-fit.mjs';
+import { clipIdleBehaviour } from '../../../../packages/presentation/contracts/clip-naming.mjs';
 
 export const TIMELINE_FPS = CLIPMAP_FPS;
 export const IDLE_SLOT = 'idle.ready/';
@@ -41,6 +44,29 @@ export const VARIANT_LEAD_LOOPS = 1;
 
 /** Klippets roll: 'variant' bara när filen säger det, annars 'standard'. */
 export const clipRole = clip => clip?.role === 'variant' ? 'variant' : 'standard';
+
+/**
+ * Vilans roller mot produkten (Jakob 2026-11-05): standardvilan andas bara och händerna ligger stilla;
+ * beteendeklipp (blick, kliar huvudet, rör händerna, reaktioner) är `role: 'variant'` med `behaviour: true`
+ * och aldrig standard. Varnar, ändrar inget:
+ * - `idle-standard-behaviour`: ett standardklipp i vilan bär `behaviour`.
+ * - `idle-behaviour-standard`: ett standardklipp i vilan heter som ett beteende (produktens
+ *   clipIdleBehaviour i clip-naming.mjs, samma regel som Admins intag). Dealerns eget id räknas inte.
+ */
+export function idleRoleWarnings(dealer) {
+  const warnings = [];
+  for (const [index, clip] of (dealer?.clips ?? []).entries()) {
+    if (clip?.slot !== IDLE_SLOT || clipRole(clip) !== 'standard') continue;
+    const name = String(clip.path ?? '').split('/').at(-1);
+    if (clip.behaviour !== undefined && clip.behaviour !== null && clip.behaviour !== false) {
+      warn(warnings, 'idle-standard-behaviour', null, IDLE_SLOT, `Standardvilan har ett beteende: ${name} (clips[${index}]) har behaviour men är standard. Standardvilan ska bara andas; gör klippet till role: variant eller ta bort behaviour.`);
+      continue;
+    }
+    const behaviour = clipIdleBehaviour(name, { path: clip.path ?? '', ignore: typeof dealer.id === 'string' ? [dealer.id] : [] });
+    if (behaviour) warn(warnings, 'idle-behaviour-standard', null, IDLE_SLOT, `Beteendeklippet är standard: ${name} (clips[${index}]) heter som ett beteende (${behaviour}) men ligger som standardvila. Gör det till role: variant med behaviour: true; standardvilan ska bara andas.`);
+  }
+  return warnings;
+}
 const isVariant = row => clipRole(row.clip) === 'variant';
 /** En vilovariant som kan blandas in mellan standardvarv: börjar och slutar i VILA (live och holdMs-vilan). */
 const restsInVila = clip => { const poses = clipPoses(clip); return poses?.start === 'VILA' && poses?.end === 'VILA'; };
@@ -135,18 +161,23 @@ function seededVariant(rows, seed, salt, prevEnd, after, avoid) {
   return fitting[index];
 }
 
-function pick(rows, entry, index, prevEnd, after, warnings, avoid = null) {
+/** Dealern som sökvägen hör till (dealers/<id>/…), annars null. */
+const pathDealer = ref => typeof ref === 'string' ? /^dealers\/([^/]+)\//.exec(ref)?.[1] ?? null : null;
+/** En sökväg under en annan dealer än `own`: löses tyst per fack. */
+const foreignRef = (ref, own) => Boolean(own) && pathDealer(ref) !== null && pathDealer(ref) !== own;
+
+function pick(rows, entry, index, prevEnd, after, warnings, avoid = null, own = null) {
   if (hasValue(entry.clip)) {
     const row = byRef(rows, entry.clip);
     if (row) return row;
-    warn(warnings, 'clip-missing', index, entry.slot, `Steg ${index + 1}: klippet ${JSON.stringify(entry.clip)} finns inte i facket ${entry.slot}; ett annat klipp valdes.`);
+    if (!foreignRef(entry.clip, own)) warn(warnings, 'clip-missing', index, entry.slot, `Steg ${index + 1}: klippet ${JSON.stringify(entry.clip)} finns inte i facket ${entry.slot}; ett annat klipp valdes.`);
   }
   const variants = rows.filter(isVariant), standard = rows.filter(row => !isVariant(row));
   if (hasValue(entry.variant)) {
     const row = byRef(variants, entry.variant);
     if (row) return row;
     if (variants.length) {
-      warn(warnings, 'variant-missing', index, entry.slot, `Steg ${index + 1}: varianten ${JSON.stringify(entry.variant)} finns inte i facket ${entry.slot}; en annan variant valdes.`);
+      if (!foreignRef(entry.variant, own)) warn(warnings, 'variant-missing', index, entry.slot, `Steg ${index + 1}: varianten ${JSON.stringify(entry.variant)} finns inte i facket ${entry.slot}; en annan variant valdes.`);
       return seededVariant(variants, index, 0, prevEnd, after, avoid);
     }
   }
@@ -183,6 +214,8 @@ export function buildTimeline(scene, dealer, { framesFor } = {}) {
   if (scene?.export?.fps !== undefined && scene.export.fps !== fps) {
     warn(warnings, 'export-fps', null, null, `Exporten anger ${scene.export.fps} fps; tidslinjen räknar 24 fps.`);
   }
+  warnings.push(...idleRoleWarnings(dealer));
+  const own = typeof dealer.id === 'string' && dealer.id ? dealer.id : typeof scene?.dealer === 'string' ? scene.dealer : null;
   const sequence = Array.isArray(scene?.sequence) && scene.sequence.length ? scene.sequence : DEFAULT_SEQUENCE;
   const mixVariants = scene?.idle?.variants === true;
   let frame = 0, lastVariant = null;
@@ -270,7 +303,7 @@ export function buildTimeline(scene, dealer, { framesFor } = {}) {
     }
     const isIdle = slotId === IDLE_SLOT;
     const following = holdMs && !isIdle ? new Set(['VILA']) : nextStarts(dealer, sequence[step + 1]);
-    const row = pick(rows, entry, step, items.at(-1)?.poses?.end ?? null, following, warnings, lastVariant);
+    const row = pick(rows, entry, step, items.at(-1)?.poses?.end ?? null, following, warnings, lastVariant, own);
     if (isIdle && holdMs) {
       if (entry.loops !== undefined) warn(warnings, 'loops-ignored', step, slotId, `Steg ${step + 1}: holdMs styr vilans längd; loops används inte.`);
       const total = holdFrames(holdMs, fps);

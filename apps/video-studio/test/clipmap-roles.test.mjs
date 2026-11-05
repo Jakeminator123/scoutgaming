@@ -3,7 +3,7 @@
 // deterministiskt med fröet = stegets index.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildTimeline, clipRole, idleRotation, seededIndex, seededUnit, CLIP_ROLES, VARIANT_LEAD_LOOPS } from '../lib/clipmap/timeline.mjs';
+import { buildTimeline, clipRole, idleRoleWarnings, idleRotation, seededIndex, seededUnit, CLIP_ROLES, VARIANT_LEAD_LOOPS } from '../lib/clipmap/timeline.mjs';
 
 const sha = n => String(n).padStart(64, '0');
 const clip = (slot, path, frames, extra = {}) => ({ slot, path, sha256: sha(path.length), frames, sourceFit: null, ...extra });
@@ -169,4 +169,32 @@ test('fröet: heltalshash i [0, 1), samma svar varje gång, jämnt fördelat', (
   for (const count of counts) assert.ok(count > 400 && count < 600, `fördelning ${counts}`);
   assert.notEqual(seededUnit(3, 0), seededUnit(3, 1), 'saltet ändrar talet');
   assert.equal(seededIndex(1, 0, 0), -1);
+});
+
+test('standardvilan andas bara: varning när standard bär behaviour eller heter som ett beteende', () => {
+  // DEALER har rätt roller: standardvilan utan beteende, beteendena som varianter. Inga varningar.
+  assert.deepEqual(idleRoleWarnings(DEALER), []);
+  assert.deepEqual(buildTimeline(scene([{ slot: 'idle.ready/' }]), DEALER).warnings, []);
+  // Standard med behaviour, och behaviour utan role (som då räknas som standard): "Standardvilan har ett beteende".
+  const flagged = { id: 'd', clips: [clip('idle.ready/', 'd/idle.mp4', 39, { role: 'standard', behaviour: true }), clip('idle.ready/', 'd/vila_blick.mp4', 121, { behaviour: true })] };
+  assert.deepEqual(idleRoleWarnings(flagged).map(w => [w.code, w.slot]), [['idle-standard-behaviour', 'idle.ready/'], ['idle-standard-behaviour', 'idle.ready/']]);
+  assert.match(idleRoleWarnings(flagged)[0].message, /^Standardvilan har ett beteende: idle\.mp4/);
+  // Standard som heter som ett beteende (rör händerna, kliar huvudet, reaktion): "Beteendeklippet är standard".
+  const named = { id: 'robot', clips: [clip('idle.ready/', 'dealers/robot/clips/robot_idle.mp4', 39, { role: 'standard' }),
+    clip('idle.ready/', 'dealers/robot/clips/robot_vila_ror-handerna_01.mp4', 39), clip('idle.ready/', 'dealers/robot/clips/robot_vila_kliar-huvud_01.mp4', 121, { role: 'standard' }),
+    clip('idle.ready/', 'dealers/robot/clips/robot_settle_win.mp4', 60), clip('idle.ready/', 'dealers/robot/clips/robot_vila_andning_02.mp4', 121)] };
+  const warnings = idleRoleWarnings(named);
+  assert.deepEqual(warnings.map(w => w.code), ['idle-behaviour-standard', 'idle-behaviour-standard', 'idle-behaviour-standard']);
+  assert.match(warnings[0].message, /^Beteendeklippet är standard: robot_vila_ror-handerna_01\.mp4 \(clips\[1\]\) heter som ett beteende \(hand\)/);
+  assert.match(warnings[1].message, /kliar-huvud.*\(klia\)/); assert.match(warnings[2].message, /settle_win.*\(settle\)/);
+  // Samma klipp som varianter med behaviour: inga varningar. Andning är vila, inget beteende.
+  const fixed = { id: 'robot', clips: named.clips.map(row => /idle|andning/.test(row.path) ? row : { ...row, role: 'variant', behaviour: true }) };
+  assert.deepEqual(idleRoleWarnings(fixed), []);
+  // Varningarna syns i tidslinjen, och ändrar inget val.
+  const timeline = buildTimeline(scene([{ slot: 'idle.ready/' }]), named);
+  assert.deepEqual(timeline.warnings.map(w => w.code), ['idle-behaviour-standard', 'idle-behaviour-standard', 'idle-behaviour-standard']);
+  assert.equal(timeline.items[0].path, 'dealers/robot/clips/robot_idle.mp4');
+  // Andra fack berörs inte, och dealerns eget id är inget beteende (en dealer som heter Nicke nickar inte).
+  assert.deepEqual(idleRoleWarnings({ id: 'nicke', clips: [clip('idle.ready/', 'dealers/nicke/clips/nicke_idle.mp4', 39), clip('transition.shoe/to-shoe', 'x/blick.mp4', 21)] }), []);
+  assert.deepEqual(idleRoleWarnings(null), []);
 });

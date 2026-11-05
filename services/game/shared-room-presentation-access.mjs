@@ -27,7 +27,13 @@ const mediaId = value => typeof value === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{
 // session's expiry, exactly the clips and layers that config serves. A grant names immutable bytes of one package
 // revision. The server's sign-in gate still checks the session on every request; the grant moves no room,
 // wallet, round or window state. Only a key derived from the session token is kept, never the token.
-const GRANT_MS = 60000, GRANT_LIMIT = 1024;
+// The same grant also answers POST select and the config read (production 5 Nov 2026: select took 4-7 s and config
+// 3.4-3.7 s through the same two captures, so a gesture began seconds into its plan). The granting read keeps what it
+// captured of the active config (frozen package, config, current availability and authority); identical captures
+// share one copy, at most CONTEXT_LIMIT of them. Select checks the requested line against the room's accepted public
+// presentation, which the receiver serves every socket without a lock; no room, seat, round, window, wallet or
+// deadline state is read. The binding read stays locked: it confirms the room's current window.
+const GRANT_MS = 60000, GRANT_LIMIT = 1024, CONTEXT_LIMIT = 16;
 const sessionToken = request => /(?:^|;\s*)player_session=([a-f0-9]{64})(?:;|$)/.exec(request?.headers?.get?.('cookie') ?? '')?.[1] ?? null;
 const grantKey = (token, actorId, context) => digest({ session: createHash('sha256').update(token).digest('hex'), actorId,
   operatorSlug: context?.operatorSlug ?? null, roomId: context?.roomId ?? null, packageRevision: context?.packageRevision ?? null });
@@ -65,20 +71,31 @@ function committedEvent(requested, published) {
 /** Captures authority twice around unlocked media/Director work. The selection
  * callback receives no session, writer, SQL client or unprojected game state.
  */
-export function createSharedRoomPresentationAccess({ access, repository, withLockedRead, readPresentationLocked,
+export function createSharedRoomPresentationAccess({ access, repository, withLockedRead, readPresentationLocked, readCommittedPresentation = null,
   privateMedia = async () => fail(), createContext = createActiveRoomPresentationContext,
-  timeoutMs = 15000, maxResultBytes = 256 * 1024, now = Date.now, grantMs = GRANT_MS, grantLimit = GRANT_LIMIT } = {}) {
+  timeoutMs = 15000, maxResultBytes = 256 * 1024, now = Date.now, grantMs = GRANT_MS, grantLimit = GRANT_LIMIT, contextLimit = CONTEXT_LIMIT } = {}) {
   if (typeof access?.authorize !== 'function' || typeof access?.revalidateLocked !== 'function'
     || typeof access?.readPresentationContextLocked !== 'function' || typeof createContext !== 'function' || typeof privateMedia !== 'function'
     || typeof repository?.sharedTransaction !== 'function' || typeof withLockedRead !== 'function' || typeof readPresentationLocked !== 'function'
+    || readCommittedPresentation !== null && typeof readCommittedPresentation !== 'function'
     || !Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 30000
     || !Number.isSafeInteger(maxResultBytes) || maxResultBytes < 1 || maxResultBytes > 1024 * 1024
     || typeof now !== 'function' || !Number.isSafeInteger(grantMs) || grantMs < 0 || grantMs > 300000
-    || !Number.isSafeInteger(grantLimit) || grantLimit < 0 || grantLimit > 65536) throw new TypeError('Explicit shared presentation ports required');
-  const grants = new Map();
+    || !Number.isSafeInteger(grantLimit) || grantLimit < 0 || grantLimit > 65536
+    || !Number.isSafeInteger(contextLimit) || contextLimit < 0 || contextLimit > 1024) throw new TypeError('Explicit shared presentation ports required');
+  const grants = new Map(), contexts = new Map();
 
+  // A frozen capture of the active config, shared by identical captures (see CONTEXT_LIMIT).
+  function keep(captured) {
+    if (!contextLimit || !object(captured?.config) || !object(captured.context) || !object(captured.saved)) return null;
+    const key = digest({ config: captured.config, context: captured.context, availability: captured.availability ?? null,
+      authority: captured.authority ?? null, roomAuthority: captured.saved.roomAuthorityPackage?.revision ?? null });
+    contexts.delete(key); contexts.set(key, captured);
+    while (contexts.size > contextLimit) contexts.delete(contexts.keys().next().value);
+    return key;
+  }
   // After both captures agreed: the session's grant for this config's exact clips and layers (see GRANT_MS).
-  async function remember({ binding, frozenDealerContext, request }) {
+  async function remember({ binding, frozenDealerContext, request, captured }) {
     const token = sessionToken(request);
     if (!grantMs || !grantLimit || !token || typeof frozenDealerContext?.grantable !== 'function') return;
     const value = await frozenDealerContext.grantable(), context = value?.context;
@@ -86,10 +103,51 @@ export function createSharedRoomPresentationAccess({ access, repository, withLoc
       || !isActiveDealerId(context.dealerId)) return;
     const rows = list => new Map(list.filter(row => mediaId(row?.id) && /^[a-f0-9]{64}$/.test(row.sha256 ?? '')).map(row => [row.id, freeze({ ...row })]));
     const key = grantKey(token, binding.actorId, context);
+    // The captured config must be the granted one: same room, company, revision and dealer.
+    const kept = captured?.context && digest(captured.context.context) === digest(context) && captured.context.config?.roomId === binding.roomId
+      && captured.context.config.operatorId === binding.operatorId ? keep(captured.context) : null;
+    // A select's capture names no window; the same capture keeps the window an earlier read confirmed.
+    const previous = grants.get(key), windowId = typeof captured?.value?.windowId === 'string' ? captured.value.windowId
+      : kept && previous?.contextKey === kept ? previous.windowId : null;
     grants.delete(key);
     grants.set(key, freeze({ dealerId: context.dealerId, expiresAt: Math.min(now() + grantMs, binding.expiresAt),
-      media: rows(value.media ?? []), assets: rows(value.assets ?? []) }));
+      media: rows(value.media ?? []), assets: rows(value.assets ?? []), operatorId: binding.operatorId, packageRevision: binding.packageRevision,
+      windowId, contextKey: kept }));
     while (grants.size > grantLimit) grants.delete(grants.keys().next().value);
+  }
+  // The session's current grant for this context, or null.
+  function grantFor(request, playerId, requested) {
+    const token = grantMs ? sessionToken(request) : null, key = token ? grantKey(token, playerId, requested) : null;
+    let grant = key ? grants.get(key) : null;
+    if (grant && grant.expiresAt <= now()) { grants.delete(key); grant = null; }
+    return grant ?? null;
+  }
+  // The granted capture for this dealer's context, or null.
+  function grantedCapture(grant, requested) {
+    const captured = grant?.dealerId === requested?.dealerId && grant.contextKey ? contexts.get(grant.contextKey) : null;
+    return captured && Object.keys(requested).every(key => captured.context[key] === requested[key]) ? captured : null;
+  }
+  // Selection work for a granted read: no SQL and no lock, with the read's own timeout and cancellation.
+  async function unlocked({ request, signal }, work) {
+    const controller = new AbortController(), parents = [...new Set([signal, request?.signal].filter(Boolean))];
+    if (parents.some(parent => !(parent instanceof AbortSignal))) fail('shared_room_presentation_invalid', 400);
+    const relay = () => controller.abort(new DOMException('Presentation cancelled', 'AbortError'));
+    for (const parent of parents) parent.addEventListener('abort', relay, { once: true });
+    const timer = setTimeout(relay, timeoutMs), active = controller.signal;
+    if (parents.some(parent => parent.aborted)) relay();
+    let cancel;
+    const cancelled = new Promise((_, reject) => { cancel = () => reject(active.reason); active.addEventListener('abort', cancel, { once: true }); });
+    try {
+      abort(active);
+      const selected = await Promise.race([cancelled, Promise.resolve().then(() => { abort(active); return work(active); })]);
+      abort(active);
+      let detached;
+      try { detached = freeze(cloneStudioJson(selected, { maxBytes: maxResultBytes })); } catch { fail(); }
+      return cloneStudioJson(detached, { maxBytes: maxResultBytes });
+    } finally {
+      active.removeEventListener('abort', cancel); clearTimeout(timer);
+      for (const parent of parents) parent.removeEventListener('abort', relay);
+    }
   }
 
   async function leased({ request, playerId, signal, roomId: selectedRoom }, captureState, selectFrozen, allowResponse = false, grant = null) {
@@ -154,7 +212,7 @@ export function createSharedRoomPresentationAccess({ access, repository, withLoc
       });
       abort(active);
       // A grant is an optimization: failing to derive one never fails this read.
-      if (grant) try { await grant({ binding, frozenDealerContext, request }); } catch {}
+      if (grant) try { await grant({ binding, frozenDealerContext, request, captured: first }); } catch {}
       return result;
     } catch(error) {
       if(response?.body)try{await response.body.cancel();}catch{}
@@ -164,8 +222,37 @@ export function createSharedRoomPresentationAccess({ access, repository, withLoc
       for (const parent of parents) parent.removeEventListener('abort', relay);
     }
   }
+  // POST select within the session's grant: the same checks as the locked capture below, on the granted capture and
+  // the receiver's accepted presentation. Anything else (no grant, another config, version or line) is undefined,
+  // and the locked read answers it as before.
+  async function grantedReceipt(args, input, selectFrozen) {
+    if (!readCommittedPresentation || typeof selectFrozen !== 'function' || !id(args.playerId)) return undefined;
+    const room = input.sharedRoom.roomId, grant = grantFor(args.request, args.playerId, input.presentationContext);
+    const captured = grantedCapture(grant, input.presentationContext), config = captured?.config;
+    if (!config || digest(captured.context) !== digest(input.presentationContext) || captured.context.roomId !== room) return undefined;
+    let presentation;
+    try { presentation = await readCommittedPresentation(room); } catch { return undefined; }
+    if (!presentation || presentation.roomId !== room || presentation.status !== 'ready' || presentation.ver !== input.sharedRoom.ver
+      || presentation.talkId !== input.sharedRoom.talkId || presentation.configVersion !== config.configVersion
+      || !id(presentation.configVersion) || !id(presentation.windowId) || !Array.isArray(presentation.events) || presentation.events.length > 128) return undefined;
+    if (config.roomId !== room || config.operatorId !== grant.operatorId || !['en', 'sv'].includes(config.language) || config.language !== presentation.language
+      || !integer(config.packageRevision) || config.packageRevision < 1 || config.packageRevision > grant.packageRevision) return undefined;
+    let material, sourceEvent;
+    try { material = validateRoomGameMaterial(config.material, { dealerId: input.dealerId, language: config.language }); } catch { return undefined; }
+    if (config.leadMs !== material.leadMs || config.cardMs !== material.cardMs) return undefined;
+    const published = cloneStudioJson(presentation.events).map(event => event.type === 'deal' && event.faceDown ? { ...event, card: null } : event);
+    try { sourceEvent = committedEvent(input.event, published); } catch { return undefined; }
+    const value = freeze(cloneStudioJson({ sourceEvent, published, material, configVersion: config.configVersion, version: presentation.ver,
+      ...(Object.hasOwn(presentation, 'filmedChoices') ? { filmedChoices: cloneStudioJson(presentation.filmedChoices) } : {}),
+      roomId: room, talkId: presentation.talkId, language: config.language, presentationContext: captured.context,
+      ...(Number.isFinite(presentation.startAt) ? { publishedAt: presentation.startAt } : {}), operatorId: grant.operatorId, packageRevision: config.packageRevision }));
+    return unlocked(args, active => selectFrozen(value, { signal: active,
+      frozenDealerContext: createContext({ ...captured, privateMedia, signal: active, request: args.request }) }));
+  }
   async function withSharedCommittedReceipt(args = {}, selectFrozen) {
     const input = inputOf(args.body);
+    const granted = await grantedReceipt(args, input, selectFrozen);
+    if (granted !== undefined) return granted;
     return leased({...args,roomId:input.sharedRoom.roomId},async(reader,binding,active)=>{
       const room = await reader.room(binding.roomId); abort(active);
       const presentation = await readPresentationLocked(binding.roomId); abort(active);
@@ -188,7 +275,7 @@ export function createSharedRoomPresentationAccess({ access, repository, withLoc
         ...(Object.hasOwn(presentation,'filmedChoices')?{filmedChoices:cloneStudioJson(presentation.filmedChoices)}:{}),
         roomId:binding.roomId,talkId:presentation.talkId,language:config.language,presentationContext:context.context,
         ...(Number.isFinite(presentation.startAt)?{publishedAt:presentation.startAt}:{}),operatorId:binding.operatorId,packageRevision:config.packageRevision}};
-    },selectFrozen);
+    },selectFrozen,false,remember);
   }
   async function withActiveRoomPresentation(args = {}, selectFrozen) {
     const expected=args.expected==null?null:cloneStudioJson(args.expected),requested=args.presentationContext==null?null:cloneStudioJson(args.presentationContext);
@@ -196,6 +283,21 @@ export function createSharedRoomPresentationAccess({ access, repository, withLoc
     if(requested&&(!exact(requested,['operatorSlug','roomId','packageRevision',...(Object.hasOwn(requested,'dealerId')?['dealerId']:[])])
       ||!isOperatorSlug(requested.operatorSlug)||requested.roomId!==args.roomId||!integer(requested.packageRevision)||requested.packageRevision<1
       ||Object.hasOwn(requested,'dealerId')&&!isActiveDealerId(requested.dealerId)))fail('shared_room_presentation_invalid',400);
+    // The config read (reuseGrant) within the session's grant answers from the granted capture: the same value the
+    // locked read builds, without room state. Only a grant from a read that confirmed the room's window serves it.
+    if(args.reuseGrant===true&&!expected&&requested&&Object.hasOwn(requested,'dealerId')&&typeof selectFrozen==='function'&&id(args.playerId)) {
+      const grant=grantFor(args.request,args.playerId,requested),captured=grantedCapture(grant,requested),config=captured?.config;
+      let filmedMaterial,usable=Boolean(config&&typeof grant.windowId==='string'&&config.roomId===args.roomId&&config.operatorId===grant.operatorId&&id(config.configVersion));
+      if(usable&&config.material?.revision?.startsWith('native-film-v2-')) {
+        try { filmedMaterial=validateRoomGameMaterial(config.material,{dealerId:captured.context.dealerId,language:config.language}); } catch { usable=false; }
+        if(filmedMaterial&&(config.leadMs!==filmedMaterial.leadMs||config.cardMs!==filmedMaterial.cardMs))usable=false;
+      }
+      if(usable) {
+        const value=freeze(cloneStudioJson({roomId:args.roomId,configVersion:config.configVersion,windowId:grant.windowId,
+          presentationContext:captured.context,operatorId:grant.operatorId,packageRevision:config.packageRevision,...(filmedMaterial?{filmedMaterial}:{})}));
+        return unlocked(args,active=>selectFrozen(value,{signal:active,frozenDealerContext:createContext({...captured,privateMedia,signal:active,request:args.request})}));
+      }
+    }
     return leased(args,async(reader,binding,active)=>{
       const room=await reader.room(binding.roomId);abort(active);
       if(room&&(room.roomId!==binding.roomId||!id(room.configVersion)||!id(room.windowId)||room.windowId==='unopened'))stale();
@@ -222,9 +324,7 @@ export function createSharedRoomPresentationAccess({ access, repository, withLoc
     const { request, playerId, signal, roomId: selectedRoom, presentationContext: requested, kind, mediaId: wanted } = args;
     if (!['video', 'layer'].includes(kind) || !id(playerId) || !roomId(selectedRoom) || !mediaId(wanted) || !object(requested)
       || requested.roomId !== selectedRoom || kind === 'video' && !isActiveDealerId(requested.dealerId)) fail('shared_room_presentation_invalid', 400);
-    const token = grantMs ? sessionToken(request) : null, key = token ? grantKey(token, playerId, requested) : null;
-    let grant = key ? grants.get(key) : null;
-    if (grant && grant.expiresAt <= now()) { grants.delete(key); grant = null; }
+    const grant = grantFor(request, playerId, requested);
     const record = kind === 'video' ? grant?.dealerId === requested.dealerId ? grant.media.get(wanted) : null : grant?.assets.get(wanted);
     if (!record) {
       const { kind: _kind, mediaId: _media, ...read } = args;
