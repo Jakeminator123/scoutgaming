@@ -371,7 +371,7 @@ Flödet är OpenClaw-beslut → registrerad röst (TTS) → exakt PCM → vald o
 | Register och radering | `packages/studio-registry/server/repository.mjs`, `apps/studio/lib/studio-media-deletion.mjs`, `apps/studio/lib/dealers/dealer-deletion.mjs`, `apps/studio/lib/dealers/dealer-lifecycle.mjs`, `apps/studio/lib/permanent-deletion-api.mjs` |
 | Talrepliker | `packages/presentation/server/speech-reply-repository.mjs` |
 | Import av färdigt runtimeindex | `ops/neon-studio/runtime-media-import-run.mjs` och `runtime-media-import.mjs`: verifierar färdigt index och scoped katalogrevision före Neon-import och lägger bara till rader; en plan som skulle ta bort eller ändra en lagrad rad nekas. Ingen Blob-uppladdning. Den avslutade massuppladdningens exporter är pensionerad; privata migrationskvitton behålls som bevis. |
-| Rörligt tal | `services/moving-gpu-worker/`, `services/game/moving-speech-*.mjs`, `services/game/speech/generated/generated-speech-stream.mjs` |
+| Rörligt tal | `services/moving-gpu-worker/`, `services/game/speech/moving/moving-speech-*.mjs`, `services/game/speech/generated/generated-speech-stream.mjs` |
 | Spegling av ett lager | `tools/blob-mirror.mjs`: hela lagret till en lokal mapp med SHA-256-kvitto, återupptagbart, med `--verify` ([spegling](#spegling-av-ett-lager-till-återställningsmappen)) |
 
 Radera inte tester för aktiva kontrakt för att deras namn innehåller Astrid eller Kevin. Medieoriginal, kalibrering och privata checkpoints är aldrig genererbara byggrester.

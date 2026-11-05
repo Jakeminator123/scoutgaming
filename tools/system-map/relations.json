@@ -1257,7 +1257,7 @@
         {
           "id": "engine",
           "label": "Speladapter",
-          "place": "services/game/blob-media",
+          "place": "services/game/storage/blob-media",
           "col": 2,
           "row": 0
         },
