@@ -4,8 +4,13 @@
 //
 // - JSON (koordinater, medieindex) läses förbi CDN-cachen och skrivs med etag: create (allowOverwrite:
 //   false) eller ifMatch. En krock blir 409.
-// - Media är oföränderliga (en nyckel per sha256, allowOverwrite: false). Servern hämtar hela filen,
-//   kontrollerar storlek och sha256 mot indexet och cachar den i /tmp innan den serverar ett intervall.
+// - Media är oföränderliga (en nyckel per sha256, allowOverwrite: false; sha256 kontrolleras när filen
+//   kommer in: push-media.mjs, uploads.mjs commit och Runway-resultaten). /api/media strömmar intervallet
+//   direkt ur Blob (Range vidarebefordras) och kontrollerar storleken mot indexet innan första byten;
+//   ingen hash per begäran och ingen /tmp-cache i den vägen. Svaret bär ETag "sha256-<sha>"; med
+//   ?v=<sha> som stämmer med indexet cachar webbläsaren det ett år (immutable), annars revalideras det.
+// - inspectMedia och readMedia (uppladdningens återläsning, Runway) behöver hela filen och läser den
+//   via en cache i /tmp, med storlek och sha256 kontrollerade.
 // - Uppladdning går direkt webbläsare → Blob med en klienttoken för exakt nyckel, typ och storlek.
 // - Runway-journalen (lib/runway/space-web.mjs) är JSON under croupier/skapa/runway/; readJson ger också
 //   den exakta texten, så att request.json:s sha256 räknas på det som faktiskt ligger i lagret.
@@ -13,18 +18,29 @@ import { createHash, randomUUID } from 'node:crypto';
 import { lstat, mkdir, open, readFile, readdir, rename, unlink, utimes } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileResponse } from '../coordinates/media.mjs';
+import { parseRange } from '../coordinates/media.mjs';
 import { sha256File } from '../v3/measure.mjs';
 import { MEDIA_INDEX_KEY, MEDIA_TYPES, SKAPA_PREFIX, isJsonKey, maxMediaBytes, mediaExtension, mediaKey, parseKey } from './keys.mjs';
+import { etagMatches, headerInteger, parseContentRange, sliceStream } from './media-stream.mjs';
 
 const PRIVATE_HOST = /^[a-z0-9]+\.private\.blob\.vercel-storage\.com$/;
 const SHA256 = /^[0-9a-f]{64}$/;
 const MAX_JSON = 8 * 1024 * 1024;
 const MAX_COORDINATE = 2_000_000;
 const CACHE_LIMIT = 384 * 1024 * 1024;
-// En fil som serverats så nyligen (mtime sätts vid varje träff) kan läsas av ett pågående svar.
+// En fil som använts så nyligen (mtime sätts vid varje träff) kan läsas av en pågående läsning.
 const IN_USE_MS = 60_000;
 const LIST_PAGES = 20;
+// Tills Blob har svarat med huvudena; själva strömmen begränsas av routens maxDuration.
+const MEDIA_HEADERS_MS = 30_000;
+// Ett index som är äldre än indexMaxAgeMs men yngre än så här många gånger den används direkt medan
+// ett nytt läses; saknas sökvägen (eller stämmer inte ?v=) i det gamla läses det nya först.
+const INDEX_STALE_FACTOR = 6;
+// En adress med ?v=<sha256> som stämmer med indexet pekar på exakt de byten: webbläsaren behöver aldrig
+// fråga igen. Utan (eller med en annan) version revalideras adressen med ETag, eftersom en sökväg kan få
+// nya byte (push-media.mjs skriver över indexposten). Vary: Cookie, eftersom sessionen är en kaka.
+const IMMUTABLE = 'private, max-age=31536000, immutable';
+const REVALIDATE = 'private, no-cache';
 
 const error = (message, statusCode, code) => Object.assign(new Error(message), { statusCode, code });
 const unavailable = () => error('Studions lager är inte konfigurerat här (BLOB_READ_WRITE_TOKEN saknas).', 503, 'skapa_storage_unavailable');
@@ -33,6 +49,8 @@ const conflict = () => error('Filen har ändrats av någon annan sedan du läste
 const sha256Of = bytes => createHash('sha256').update(bytes).digest('hex');
 const fingerprint = info => `${info.dev}:${info.ino}:${info.size}:${info.mtimeMs}`;
 const notFound = (text = 'Finns inte') => new Response(text, { status: 404, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
+const missing = () => error('Mediefilen saknas i lagret.', 404, 'media_missing');
+const sizeMismatch = () => error('Mediefilens storlek stämmer inte med indexet.', 409, 'media_size_mismatch');
 
 /** Lagrets id ur en läs- och skrivtoken (vercel_blob_rw_<id>_<hemlighet>); aldrig hemligheten. */
 export function blobTokenStore(token) {
@@ -161,7 +179,7 @@ export function createBlobStorage({
     }
   }
 
-  // --- Verifierad cache i /tmp --------------------------------------------------------------
+  // --- Verifierad cache i /tmp (bara inspectMedia och readMedia; /api/media strömmar direkt) ---
   const verified = new Map(), pending = new Map();
   // Tar bort de äldst använda filerna tills `incoming` ryms. En pågående hämtning (.part, även en annan
   // begärans) och en fil som serverats inom IN_USE_MS tas aldrig bort, men räknas mot gränsen.
@@ -249,33 +267,120 @@ export function createBlobStorage({
     return job;
   }
 
-  let indexCache = null;
+  // --- Medieindexet: en läsning åt gången, kort cache, gammalt värde medan ett nytt läses ----------
+  let indexCache = null, indexLoad = null, indexGeneration = 0;
+  function loadIndex() {
+    if (indexLoad) return indexLoad;
+    const generation = indexGeneration;
+    const job = readJson(MEDIA_INDEX_KEY).then(entry => {
+      const value = entry && !entry.invalid ? entry.value : null;
+      if (generation === indexGeneration) indexCache = { value, at: now() };
+      return value;
+    }).finally(() => { if (indexLoad === job) indexLoad = null; });
+    indexLoad = job;
+    return job;
+  }
   async function mediaIndex() {
-    if (indexCache && now() - indexCache.at < indexMaxAgeMs) return indexCache.value;
-    const entry = await readJson(MEDIA_INDEX_KEY);
-    const value = entry && !entry.invalid ? entry.value : null;
-    indexCache = { value, at: now() };
-    return value;
+    const age = indexCache ? now() - indexCache.at : Infinity;
+    if (age < indexMaxAgeMs) return { value: indexCache.value, stale: false };
+    if (age < indexMaxAgeMs * INDEX_STALE_FACTOR) { loadIndex().catch(() => {}); return { value: indexCache.value, stale: true }; }
+    return { value: await loadIndex(), stale: false };
+  }
+  function indexedRecord(index, path, ext) {
+    const entry = index?.files && Object.hasOwn(index.files, path) ? index.files[path] : null;
+    if (!entry || entry.status !== 'ok' || !SHA256.test(entry.sha256 ?? '') || !Number.isSafeInteger(entry.bytes) || entry.bytes < 1) return null;
+    const key = mediaKey(entry.sha256, ext);
+    if (entry.key !== undefined && entry.key !== key) return null;
+    return { key, sha256: entry.sha256, size: entry.bytes, contentType: MEDIA_TYPES[ext] };
   }
 
-  /** GET/HEAD av en logisk mediesökväg: indexet ger sha256 och storlek, cachen ger verifierade bytes. */
+  /**
+   * Intervallet [start, end] av posten, strömmat ur Blob medan det läses. Klientens intervall skickas
+   * vidare som Range; svarar Blob med hela objektet klipps intervallet ur strömmen. Storleken (Content-Range
+   * eller Content-Length) kontrolleras mot indexet innan något skickas. Ger {stream, start, end}.
+   */
+  async function openMedia(record, start, end) {
+    const client = await blob(), secret = token();
+    const whole = start === 0 && end === record.size - 1;
+    const timer = new AbortController(), timeout = setTimeout(() => timer.abort(), MEDIA_HEADERS_MS);
+    let result;
+    try {
+      result = await client.get(record.key, { access: 'private', token: secret, abortSignal: timer.signal,
+        headers: { 'accept-encoding': 'identity', ...(whole ? {} : { range: `bytes=${start}-${end}` }) } });
+    } catch (cause) {
+      if (isError(client, 'BlobNotFoundError', cause)) throw missing();
+      if (cause?.code === 'skapa_storage_unavailable') throw cause;
+      throw failed('Mediefilen kunde inte hämtas.');
+    } finally { clearTimeout(timeout); }
+    if (!result) throw missing();
+    const source = result.stream;
+    try {
+      if (!source) throw failed('Mediefilen kunde inte hämtas.');
+      assertPrivate(result.blob, record.key);
+      const encoding = (result.headers?.get?.('content-encoding') ?? 'identity').trim().toLowerCase();
+      const length = encoding === 'identity' ? headerInteger(result.headers, 'content-length') : null;
+      const range = parseContentRange(result.headers?.get?.('content-range'));
+      if (range) {
+        if (range.total !== record.size) throw sizeMismatch();
+        if (range.start > start || range.end < start || (whole && range.end < end)) throw failed('Lagret svarade med fel intervall.');
+        if (length !== null && length !== range.end - range.start + 1) throw failed('Lagret svarade med fel längd.');
+        const last = Math.min(end, range.end);
+        return { stream: sliceStream(source, { skip: start - range.start, take: last - start + 1, tooShort: failed }), start, end: last };
+      }
+      if (length !== null && length !== record.size) throw sizeMismatch();
+      // Hela objektet utan längd (t.ex. komprimerat): strömmen själv får inte bli längre än indexet anger.
+      return { stream: sliceStream(source, { skip: start, take: end - start + 1, exactEnd: whole && length === null, tooShort: sizeMismatch, tooLarge: sizeMismatch }), start, end };
+    } catch (cause) {
+      await source?.cancel?.().catch(() => {});
+      throw cause;
+    }
+  }
+
+  /**
+   * GET/HEAD av en logisk mediesökväg. Indexet ger sha256 och storlek; byten strömmas direkt ur Blob
+   * med Range, utan att hela filen hämtas eller hashas först. If-None-Match ger 304 utan Blob.
+   */
   async function serveMedia(request, path, { head: headOnly = false } = {}) {
     const ext = mediaExtension(path);
     if (!ext) return notFound();
-    let index;
-    try { index = await mediaIndex(); } catch { return new Response('Medieindexet kunde inte läsas', { status: 503, headers: { 'cache-control': 'no-store' } }); }
-    const entry = index?.files && Object.hasOwn(index.files, path) ? index.files[path] : null;
-    if (!entry || entry.status !== 'ok' || !SHA256.test(entry.sha256 ?? '') || !Number.isSafeInteger(entry.bytes) || entry.bytes < 1) return notFound();
-    const key = mediaKey(entry.sha256, ext);
-    if (entry.key !== undefined && entry.key !== key) return notFound();
-    const record = { key, sha256: entry.sha256, size: entry.bytes, contentType: MEDIA_TYPES[ext] };
-    let file;
-    try { file = await cachedFile(record); }
-    catch (cause) {
+    let version = null;
+    try { version = new URL(request.url).searchParams.get('v'); } catch {}
+    let input;
+    try {
+      const { value, stale } = await mediaIndex();
+      input = indexedRecord(value, path, ext);
+      if (stale && (!input || (version && version !== input.sha256))) input = indexedRecord(await loadIndex(), path, ext);
+    } catch { return new Response('Medieindexet kunde inte läsas', { status: 503, headers: { 'cache-control': 'no-store' } }); }
+    if (!input) return notFound();
+    const failure = cause => {
       const status = [404, 409].includes(cause?.statusCode) ? cause.statusCode : 503;
       return new Response(status === 404 ? 'Mediefilen saknas i lagret' : 'Mediefilen kunde inte läsas', { status, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
-    }
-    return fileResponse(request, { file, size: record.size, contentType: record.contentType, etag: `"sha256-${record.sha256}"`, head: headOnly });
+    };
+    let record;
+    try { record = mediaRecord(input); } catch (cause) { return failure(cause); }
+    const etag = `"sha256-${record.sha256}"`;
+    const headers = {
+      'content-type': record.contentType, 'accept-ranges': 'bytes', etag, 'cache-control': version === record.sha256 ? IMMUTABLE : REVALIDATE,
+      vary: 'Cookie', 'x-content-type-options': 'nosniff', 'cross-origin-resource-policy': 'same-origin',
+    };
+    if (etagMatches(request.headers.get('if-none-match'), etag)) return new Response(null, { status: 304, headers });
+    // If-Range med en annan validator: hela filen i stället för intervallet (RFC 9110 §13.1.5).
+    const ifRange = request.headers.get('if-range');
+    const range = ifRange !== null && ifRange.trim() !== etag ? null : parseRange(request.headers.get('range'), record.size);
+    if (range === 'invalid') return new Response(null, { status: 416, headers: { ...headers, 'content-range': `bytes */${record.size}` } });
+    const status = range ? 206 : 200;
+    const span = (start, end) => ({ ...headers, 'content-length': String(end - start + 1), ...(range ? { 'content-range': `bytes ${start}-${end}/${record.size}` } : {}) });
+    const wanted = range ?? { start: 0, end: record.size - 1 };
+    try {
+      if (headOnly) {
+        const existing = await head(record.key);
+        if (!existing) throw missing();
+        if (existing.size !== record.size) throw sizeMismatch();
+        return new Response(null, { status, headers: span(wanted.start, wanted.end) });
+      }
+      const { stream, start, end } = await openMedia(record, wanted.start, wanted.end);
+      return new Response(stream, { status, headers: span(start, end) });
+    } catch (cause) { return failure(cause); }
   }
 
   /** Klienttoken för en uppladdning: exakt nyckel, en typ, exakt storlek, ingen överskrivning, kort giltighet. */
@@ -315,6 +420,6 @@ export function createBlobStorage({
     mode: 'blob', sharesDefaults: false,
     readJson, writeJson, list, putImmutable, serveMedia, uploadGrant, inspectMedia, readMedia,
     headMedia: key => (parseKey(key)?.type === 'media' ? head(key) : Promise.reject(error('Ogiltig nyckel', 400, 'storage_key_invalid'))),
-    invalidateIndex() { indexCache = null; },
+    invalidateIndex() { indexCache = null; indexLoad = null; indexGeneration += 1; },
   });
 }

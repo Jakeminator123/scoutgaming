@@ -222,3 +222,27 @@ test('dealer hub binds Taldrift to the shown dealer',()=>{
   project.dealerTrash=[{dealer:{id:'archived',label:'Archived'}}];
   assert.deepEqual(panels('archived'),[],'an archived dealer cannot operate speech');
 });
+
+// Jakobs fynd på fliken Miljö (2026-11-05): one unsaved indicator in the dealer's header, beside the status chip.
+test('the dealer header shows one unsaved chip that says what is unsaved and where',()=>{
+  const module={exports:{}};
+  const HubPage=({title,chip,actions,tabs,children})=>React.createElement('header',null,React.createElement('h1',null,title),chip,actions,tabs,children);
+  runInNewContext(tsx('dealer-hub'),{module,exports:module.exports,URLSearchParams,require:name=>{
+    if(name==='react')return {...React,useState:initial=>[initial,()=>{}],useEffect:()=>{}};
+    if(name.includes('runtime/navigation'))return {__esModule:true,default:'a',navigate:()=>{},useSearchParams:()=>new URLSearchParams()};
+    if(name.endsWith('lib/admin-navigation'))return navigation;
+    if(name.endsWith('lib/dealers/dealer-coverage.mjs'))return dealerCoverage;
+    if(name==='../ui/hub')return {...hub,HubPage,Crumbs:()=>null,Tabs:()=>null,Steps:()=>null};
+    if(name==='../ui/kit')return {cn:(...parts)=>parts.join(' '),buttonVariants:()=>'',plural:(count,one,many)=>count+' '+(count===1?one:many),Footnote:()=>null,TechnicalDetails:()=>null,textLinkClass:''};
+    if(name.startsWith('./'))return new Proxy({},{get:()=>()=>null});
+    return require(name);
+  }});
+  const project=addDealer(createEmptyProject(),'north','North');
+  const workspace={project,inventory:{videos:[]},catalog:{source:'registered',administration:{operators:[],rooms:[]}}};
+  const chip=props=>{const found=nodes(module.exports.DealerHub({part:'head',tab:'miljo',dealerId:'north',workspace,saved:project,...props}),node=>node.props?.['data-unsaved']!==undefined);return found.length?text(found[0]):'';};
+  assert.equal(chip({}),'','nothing unsaved, no chip');
+  assert.equal(chip({draft:{dealerId:'north',unsaved:true},versionDraft:null}),'Osparat: klippkartan');
+  assert.equal(chip({draft:{dealerId:'north',unsaved:false},versionDraft:{dirty:true}}),'Osparat: ny miljöversion');
+  assert.equal(chip({draft:{dealerId:'north',unsaved:true},versionDraft:{dirty:true}}),'Osparat: klippkartan och ny miljöversion');
+  assert.equal(chip({draft:{dealerId:'south',unsaved:true}}),'','another dealer’s draft is not this dealer’s');
+});
