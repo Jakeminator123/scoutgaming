@@ -114,7 +114,7 @@ test('the adapter sends the current revision, refreshes after a conflict and ref
   assert.deepEqual(messages, [
     'Medlemskapet ändrades av någon annan. Listan är uppdaterad; försök igen.',
     'Inbjudan är registrerad.',
-    'Ändringen skulle lämna operatören utan administratör.',
+    'Ändringen skulle lämna bolaget utan administratör.',
   ]);
   assert.equal(await live.role({ id: '99' }, 'partner-editor'), false);
   const guard = { busy: true };

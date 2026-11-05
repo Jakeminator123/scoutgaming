@@ -101,7 +101,7 @@ test('failed intake keeps the confirmed dealer, and closing or opening clips can
 function intake({post,upload,dealerId='saga-2',readId=dealerId}={}) {
   const requests=[],uploads=[],saved=[],dirty=[];let state={dealer:{id:readId,label:'Saga'},revision:null,versions:[],materials:[]};
   const props={dealerId,workspace:null,intake:true,initialTitle:'Saga · underlag',onChanged(){},onDirtyChange:value=>dirty.push(value),onSaved:version=>saved.push(version)};
-  const h=harness('dealer-studio-v3',props,{'../../../runtime/navigation':{default:'a'},'./ai-background-dialog':{AiBackgroundDialog:()=>null},'./studio-material-intake':{StudioMaterialIntake:()=>null},
+  const h=harness('dealer-studio-v3',props,{'../../../runtime/navigation':{default:'a'},'./ai-background-dialog':{AiBackgroundDialog:()=>null},'./ai-chair-dialog':{AiChairDialog:()=>null},'./studio-material-intake':{StudioMaterialIntake:()=>null},
     '../../../../lib/upload-native-video.mjs':{uploadNativeVideo:async(file,metadata)=>{uploads.push({file,metadata});return upload?upload(file,metadata):{id:'11111111-1111-4111-8111-111111111111'};}}},
     {fetch:async(url,options={})=>{
       if(options.method!=='POST')return Response.json(state);

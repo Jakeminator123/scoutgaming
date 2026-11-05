@@ -50,9 +50,9 @@ export function assignmentProblem(view, draft) {
 
 export function assignmentPublishError(status) {
   if (status === 403) return 'Du saknar rätt att ändra bolagets tilldelning. Inget publicerades.';
-  if (status === 409) return 'Bolagets paket har ändrats sedan du läste det. Inget publicerades; läs in bolaget igen.';
+  if (status === 409) return 'Bolagets publicerade version har ändrats sedan du läste den. Inget publicerades; läs in bolaget igen.';
   if (status === 422) return 'Tilldelningen godtogs inte: ett val går utöver miljön eller saknar alternativ. Inget publicerades.';
-  if (status === 404) return 'Bolaget eller dess paket finns inte längre. Inget publicerades.';
+  if (status === 404) return 'Bolaget eller dess publicerade version finns inte längre. Inget publicerades.';
   return 'Publiceringen gick inte igenom. Inget publicerades.';
 }
 

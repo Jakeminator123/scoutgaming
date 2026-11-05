@@ -47,7 +47,9 @@ export function LayerAssetManager({project,role,disabled,onSaved,onBusyChange,ex
  const noun=role==='table'?'Bordsgrafik':role==='background-audio'?'Bakgrundsljud':'Bakgrunder';
  const heading=<>{noun} · {files(assets.length)}</>;
  const Container=expanded?'section':'details';
- function working(value:boolean){lock.current=value;setBusy(value);callbacks.current.onBusyChange?.(value);}
+ // The lock is taken first and released last: no synchronous step (the parent's onBusyChange included) can start a
+ // second attempt while the button still shows work. The button itself stays disabled (busy) until React commits.
+ function working(value:boolean){if(value)lock.current=true;setBusy(value);callbacks.current.onBusyChange?.(value);if(!value)lock.current=false;}
  // Ersätt: the check names what changes; the confirmation sends that check's token.
  async function replace(id:string,replacementId:string,apply=false){
   if(blocked||lock.current||!replacementId||apply&&(!plan||plan.impact.archiveBlocked||plan.revision!==project.revision||plan.impact.id!==id))return;
@@ -77,8 +79,8 @@ export function LayerAssetManager({project,role,disabled,onSaved,onBusyChange,ex
    callbacks.current.onSaved?.(saved.project);setPlan(null);setNotice('Materialet är ersatt. Originalet finns kvar och kan tas bort separat.');
   }catch(error){
    const unknown=apply||error instanceof Error&&error.message==='invalid_receipt';
-   if(ticket===epoch.current){setPlan(null);setUncertain(unknown);setError(unknown?'Åtgärden kunde inte bekräftas. Läs in aktuella uppgifter innan du fortsätter.':'Ersättningen kunde inte förberedas. Standardutseendet måste vara aktuellt och ersättaren passa alla berörda spelbord utan att ändra andra spel. Bordsgrafik måste redan vara tillåten och ha egen kalibrering där den behövs.');}
-  }finally{if(ticket===epoch.current)working(false);else{lock.current=false;callbacks.current.onBusyChange?.(false);}}
+   if(ticket===epoch.current){setPlan(null);setUncertain(unknown);setError(unknown?'Åtgärden kunde inte bekräftas. Läs in aktuella uppgifter innan du fortsätter.':'Valet kunde inte förberedas. Standardmaterialvalet måste vara aktuellt och ersättaren passa alla berörda spelbord utan att ändra andra spel. Bordsgrafik måste redan vara tillåten och ha egen kalibrering där den behövs.');}
+  }finally{if(ticket===epoch.current)working(false);else{callbacks.current.onBusyChange?.(false);lock.current=false;}}
  }
  async function refresh(){
   if(lock.current||disabled)return;working(true);
