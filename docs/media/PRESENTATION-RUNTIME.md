@@ -23,8 +23,8 @@ Samma dealer kan förekomma på flera ytor med olika material. Ett porträttklip
 | Yta | Konsument och bindning |
 | --- | --- |
 | Startsida | [Hero](../../apps/web/components/landing/hero-card.tsx) visar ett neutralt casinokort med länk till lobbyn och en separat fantasysida med uttryckligt vald marknadsföringsfilm. Dekorationen är inte en spelprofil. |
-| Lobby | [Porträttkartan](../../apps/studio/client/lobby/lib/dealer-portraits.mjs) väljer tillgänglig stillbild och kort profilfilm; annars visas generisk presentation. PAOW-varianternas gemensamma artwork ändrar inte det publicerade spelbordets dealer-ID. |
-| Admin: dealerbild | [Dealer-artwork](../../apps/studio/client/admin/lib/dealers/dealer-artwork.mjs) och [identitetsporträttet](../../apps/studio/client/admin/components/studio/dealer-identity-portrait.tsx) visar en dekorativ dealerbild eller en stilla ruta ur bundet viloklipp. Detta är inte en komplett spelpreview. |
+| Lobby | [Porträttkartan](../../apps/studio/client/lobby/lib/dealer-portraits.mjs) visar dealerns publicerade lobbymedia ur katalogen; annars visas namnet. Lobbyn visar bara katalogens dealers, inga handgjorda porträtt eller låsta teasers. |
+| Admin: dealerbild | [Identitetsporträttet](../../apps/studio/client/admin/components/studio/dealer-identity-portrait.tsx) visar en stilla ruta ur bundet viloklipp eller dealerns initialer. Detta är inte en komplett spelpreview. |
 | Admin: miljö och Provspel | [Scenförhandsvisningen](../../apps/studio/client/admin/lib/scenes/scene-preview-media.mjs) läser sparat viloklipp och lager. [Provspel](../../apps/studio/client/admin/components/studio/saved-scene-preview.tsx) binder den sparade projektrevisionen till en isolerad session. |
 | Blackjack | [Profilvalet](../../services/game/public/dealer-filmed-profiles.mjs) använder spelbordets frysta filmprofil och publicerade version, med kodregistrets profil som reserv. [Serverns filmval](../../services/game/filmed-deal-selection.mjs) binder den committade spelhändelsen till exakt tagning och klipphash. |
 | Bord och bakgrund | [Lagertillgångar](../../packages/presentation/contracts/layer-asset-contract.mjs) har egna identiteter och roller. [Kompositionen](../../packages/presentation/runtime/presentation-composition.mjs) väljer bland annat geometri för det monterade bordets ID. Den publicerade versionen fryser kombinationen. |
@@ -216,11 +216,11 @@ mannen i blått saknar båda.
 
 ## Lobbymedia (lobbyns dealerkort)
 
-Lobbyn visar ett kort per publicerad dealer med en stillbild och en kort tyst
-loop. De härleds automatiskt ur dealerns grundloop; tidigare fanns bara tre
-handgjorda lobbybilder (`apps/studio/client/lobby/lib/dealer-portraits.mjs`, kvar
-som låsta teasers). En dealer utan lobbymedia visas med sitt namn, aldrig med
-någon annans bild. Härledningen är ingen visuell acceptans.
+Lobbyn visar ett kort per publicerad dealer vid det valda spelbordet, med en
+stillbild och en kort tyst loop. De härleds automatiskt ur dealerns grundloop.
+De tidigare handgjorda lobbybilderna och låsta teaserkorten är borttagna. En
+dealer utan lobbymedia visas med sitt namn, aldrig med någon annans bild.
+Härledningen är ingen visuell acceptans.
 
 - **Härledning.** Admin frågar spelmotorn (`POST /api/studio-lobby-media`,
   `services/game/studio-lobby-media.mjs`, samma Studio-session som

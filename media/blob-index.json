@@ -37,21 +37,6 @@
       }
     },
     {
-      "logicalPath": "site/runtime/lobby/images/dealers/anna.png",
-      "id": "3b5f2631-26c9-dfbe-151f-322ddea764aa",
-      "sha256": "3b5f263126c9dfbe151f322ddea764aa027f90000f76577616a6b11d74e3d904",
-      "size": 2019747,
-      "access": "public",
-      "legacyUrls": [],
-      "storage": {
-        "provider": "vercel-blob",
-        "pathname": "croupier/media/site/runtime/lobby/images/dealers/3b5f2631-26c9-dfbe-151f-322ddea764aa/3b5f263126c9dfbe151f322ddea764aa027f90000f76577616a6b11d74e3d904.png",
-        "sha256": "3b5f263126c9dfbe151f322ddea764aa027f90000f76577616a6b11d74e3d904",
-        "size": 2019747,
-        "contentType": "image/png"
-      }
-    },
-    {
       "logicalPath": "site/runtime/lobby/images/lobby/detail-chips.png",
       "id": "59ca9636-6ae6-d176-b23a-9a66723225ee",
       "sha256": "59ca96366ae6d176b23a9a66723225ee3e8b74ca00e21a5dd810133ed76595d9",
@@ -139,51 +124,6 @@
         "sha256": "ee0e69af69cd29c5b9f37dea67dfc680c82776558ca7df045825a93f7e45a260",
         "size": 1612301,
         "contentType": "image/png"
-      }
-    },
-    {
-      "logicalPath": "site/runtime/lobby/videos/dealers/anna.mp4",
-      "id": "e97f6cb1-8bf2-4389-e68f-df8c36c9ba1b",
-      "sha256": "e97f6cb18bf24389e68fdf8c36c9ba1b2e5835f5712e9d34e430e56a9c192d1c",
-      "size": 2896687,
-      "access": "public",
-      "legacyUrls": [],
-      "storage": {
-        "provider": "vercel-blob",
-        "pathname": "croupier/media/site/runtime/lobby/videos/dealers/e97f6cb1-8bf2-4389-e68f-df8c36c9ba1b/e97f6cb18bf24389e68fdf8c36c9ba1b2e5835f5712e9d34e430e56a9c192d1c.mp4",
-        "sha256": "e97f6cb18bf24389e68fdf8c36c9ba1b2e5835f5712e9d34e430e56a9c192d1c",
-        "size": 2896687,
-        "contentType": "video/mp4"
-      }
-    },
-    {
-      "logicalPath": "site/runtime/lobby/videos/dealers/marten-look.mp4",
-      "id": "d60ea587-d855-c9d2-577e-e1bfec17d013",
-      "sha256": "d60ea587d855c9d2577ee1bfec17d0139910bb8c501f2cad2b03c7f6a6065cf1",
-      "size": 2717717,
-      "access": "public",
-      "legacyUrls": [],
-      "storage": {
-        "provider": "vercel-blob",
-        "pathname": "croupier/media/site/runtime/lobby/videos/dealers/d60ea587-d855-c9d2-577e-e1bfec17d013/d60ea587d855c9d2577ee1bfec17d0139910bb8c501f2cad2b03c7f6a6065cf1.mp4",
-        "sha256": "d60ea587d855c9d2577ee1bfec17d0139910bb8c501f2cad2b03c7f6a6065cf1",
-        "size": 2717717,
-        "contentType": "video/mp4"
-      }
-    },
-    {
-      "logicalPath": "site/runtime/lobby/videos/dealers/paow-hair.mp4",
-      "id": "9f066c78-29fb-3c19-252a-5bba3461f7d7",
-      "sha256": "9f066c7829fb3c19252a5bba3461f7d75705aaf416909adacc0076a4fdb3b1cc",
-      "size": 3082573,
-      "access": "public",
-      "legacyUrls": [],
-      "storage": {
-        "provider": "vercel-blob",
-        "pathname": "croupier/media/site/runtime/lobby/videos/dealers/9f066c78-29fb-3c19-252a-5bba3461f7d7/9f066c7829fb3c19252a5bba3461f7d75705aaf416909adacc0076a4fdb3b1cc.mp4",
-        "sha256": "9f066c7829fb3c19252a5bba3461f7d75705aaf416909adacc0076a4fdb3b1cc",
-        "size": 3082573,
-        "contentType": "video/mp4"
       }
     },
     {

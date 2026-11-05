@@ -12,6 +12,11 @@ export function roomIllustration() {
   return { ...fallbackIllustration };
 }
 
+/** A room card's dealer line: the spelbord is the room, so its sole dealer is named, otherwise counted. */
+export function roomDealerLine(dealers = []) {
+  return dealers.length === 1 ? `Dealer: ${dealers[0].name}` : `${dealers.length} dealers`;
+}
+
 /** Validate the published subcatalog, never use administration objects as playable data. */
 export function parseLobbyCatalog(payload) {
   if (payload?.schemaVersion !== 1 || payload.source !== 'registered'

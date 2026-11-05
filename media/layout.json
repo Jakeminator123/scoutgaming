@@ -72,13 +72,6 @@
       "publicUrl": "/sfx/ambience.mp3"
     },
     {
-      "legacyPath": "apps/studio/client/lobby/public/images/dealers/anna.png",
-      "path": "site/runtime/lobby/images/dealers/anna.png",
-      "size": 2019747,
-      "sha256": "3b5f263126c9dfbe151f322ddea764aa027f90000f76577616a6b11d74e3d904",
-      "access": "public"
-    },
-    {
       "legacyPath": "apps/studio/client/lobby/public/images/lobby/detail-chips.png",
       "path": "site/runtime/lobby/images/lobby/detail-chips.png",
       "size": 1480840,
@@ -118,27 +111,6 @@
       "path": "site/runtime/lobby/images/lobby/room-studion.png",
       "size": 1612301,
       "sha256": "ee0e69af69cd29c5b9f37dea67dfc680c82776558ca7df045825a93f7e45a260",
-      "access": "public"
-    },
-    {
-      "legacyPath": "apps/studio/client/lobby/public/videos/dealers/anna.mp4",
-      "path": "site/runtime/lobby/videos/dealers/anna.mp4",
-      "size": 2896687,
-      "sha256": "e97f6cb18bf24389e68fdf8c36c9ba1b2e5835f5712e9d34e430e56a9c192d1c",
-      "access": "public"
-    },
-    {
-      "legacyPath": "apps/studio/client/lobby/public/videos/dealers/marten-look.mp4",
-      "path": "site/runtime/lobby/videos/dealers/marten-look.mp4",
-      "size": 2717717,
-      "sha256": "d60ea587d855c9d2577ee1bfec17d0139910bb8c501f2cad2b03c7f6a6065cf1",
-      "access": "public"
-    },
-    {
-      "legacyPath": "apps/studio/client/lobby/public/videos/dealers/paow-hair.mp4",
-      "path": "site/runtime/lobby/videos/dealers/paow-hair.mp4",
-      "size": 3082573,
-      "sha256": "9f066c7829fb3c19252a5bba3461f7d75705aaf416909adacc0076a4fdb3b1cc",
       "access": "public"
     },
     {
