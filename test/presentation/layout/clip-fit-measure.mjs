@@ -116,8 +116,9 @@ const veraRef = bodyMeasures(VERA.reference), kevinRef = { ...bodyMeasures(KEVIN
 test('the noise thresholds are named: 2.5 % scale, 6 px at the neck, five still frames per point', () => {
   assert.deepEqual(FIT_DEAD_ZONE, { scale: 0.025, shiftPx: 6 }); assert.equal(Object.isFrozen(FIT_DEAD_ZONE), true);
   assert.equal(FIT_MEASURE_WINDOW, 5); assert.equal(FIT_STILL_DIFF, 1.5);
-  // The scale zone (2.5 %) lies above the status's 2 % warning: a measured 2–2.5 % is saved as identity and never warns.
-  assert.ok(FIT_DEAD_ZONE.shiftPx <= CLIP_FIT_DEVIATION.shiftPx, 'no shift the status calls a deviation is ever dropped as noise');
+  assert.ok(FIT_DEAD_ZONE.scale <= CLIP_FIT_DEVIATION.scale, 'nothing the status calls a deviation is ever dropped as noise');
+  assert.equal(CLIP_FIT_DEVIATION.scale, 0.025, 'the warning and the dead zone mean the same scale');
+  assert.ok(FIT_DEAD_ZONE.shiftPx <= CLIP_FIT_DEVIATION.shiftPx);
 });
 
 test('scale dead zone at 2.5 %: a head turn with median 1.021 is identity, a real 1.03 is scaled', () => {

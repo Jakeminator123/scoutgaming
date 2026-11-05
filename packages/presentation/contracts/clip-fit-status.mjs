@@ -5,8 +5,9 @@
 import { sourceFitFitsTiming } from './dealer-source-fit.mjs';
 import { isSceneTransitionEvent } from './scene-transitions.mjs';
 
-/** A fit this far from the dealer's frame is reported as a deviation: 2 % in scale or 20 plane pixels. */
-export const CLIP_FIT_DEVIATION = Object.freeze({ scale: 0.02, shiftPx: 20 });
+/** A fit this far from the dealer's frame is reported as a deviation: 2.5 % in scale or 20 plane pixels. The scale
+ * equals the measurement's dead zone (FIT_DEAD_ZONE in clip-fit-measure): below it is noise and never warns. */
+export const CLIP_FIT_DEVIATION = Object.freeze({ scale: 0.025, shiftPx: 20 });
 export const CLIP_FIT_STATES = Object.freeze(['not-applicable', 'missing', 'stale', 'deviating', 'ok']);
 
 /** Only blackjack rest, action and silent gesture clips are measured; whole-scene, roulette, speech and audio are not. */
