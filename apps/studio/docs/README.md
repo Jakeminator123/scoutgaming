@@ -546,13 +546,14 @@ lobbybilden, annars bakgrunden och bordsgrafiken på sin placering för dator.
   Standardbord visar en tyst rad läget, till exempel **Standard från
   filmbanken PAOW (uppmätt 2026-11-05)**, **Standardbordet är inte uppladdat
   än** eller **Standardbordet saknar uppmätt placering för den här
-  filmbanken**. En ny miljö utan egen placering får standarden i utkastet när
-  du väljer **Redigera gemensam miljö**: bordets och dealerns placering i båda
-  formaten, kort och marker för bordet och, om miljön saknar förvald
-  bordsgrafik, Standardbordet som förval, så att spelbordets Materialval visar
-  det. En miljö med egen placering rörs inte. **Återställ till standarden**
-  (sekundär) sätter standarden för bordsgrafiken i vyn igen; placeringen gäller
-  all bordsgrafik i miljön. Spara med **Spara utkast** som vanligt; placeringen
+  filmbanken**. En ny miljö utan förvald bordsgrafik och utan egen placering
+  får bankens Standardbord i utkastet när du väljer **Redigera gemensam
+  miljö**, även om ett alternativ visas i förhandsvisningen: Standardbordet som
+  förval, så att spelbordets Materialval visar det, bordets och dealerns
+  placering i båda formaten och kort och marker för bordet. En miljö med
+  förvald bordsgrafik eller egen placering rörs inte. **Återställ till
+  standarden** (sekundär) sätter standarden för bordsgrafiken i vyn igen och
+  visas bara när något skiljer; placeringen gäller all bordsgrafik i miljön. Spara med **Spara utkast** som vanligt; placeringen
   kan ändras efteråt. Kontaktraden sparas först när spelmotorn läser v48.
 - Välj **Mobil** eller **Desktop**. Kortpunkter, marker, kortstorlek,
   kortvisning och spridning sparas per bordsgrafik och format. Dealer,

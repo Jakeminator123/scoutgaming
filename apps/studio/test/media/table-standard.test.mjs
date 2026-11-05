@@ -96,9 +96,10 @@ test('an environment with its own placement, another table or no measured standa
   const reset=laneWithTableStandard({project:own,compositionId:'orbit-standard',dealerId:'orbit',standard,mode:'reset'});
   assert.equal(reset.reason,null);assert.deepEqual(reset.lane.composition.desktop.table,{width:1,x:0,y:0},'Återställ till standarden sets it');
   const rows=project({lane:row=>{row.layers.table={enabled:true,default:OLIVE_ID,allowed:[OLIVE_ID]};row.composition={...defaultCompositionSettings(),blackjackTables:[defaultBlackjackTableGeometry(OLIVE_ID)]};}});
-  assert.equal(laneWithTableStandard({project:rows,compositionId:'orbit-standard',dealerId:'orbit',standard:ready(rows)}).reason,'other-table');
+  assert.equal(laneWithTableStandard({project:rows,compositionId:'orbit-standard',dealerId:'orbit',standard:ready(rows)}).reason,'has-default');
   const foreign=project({lane:row=>{row.layers.table={enabled:true,default:OTHER_ID,allowed:[OTHER_ID]};}});
-  assert.equal(laneWithTableStandard({project:foreign,compositionId:'orbit-standard',dealerId:'orbit',standard:ready(foreign)}).reason,'other-table');
+  assert.equal(laneWithTableStandard({project:foreign,compositionId:'orbit-standard',dealerId:'orbit',standard:ready(foreign)}).reason,'has-default');
+  assert.equal(laneWithTableStandard({project:foreign,compositionId:'orbit-standard',dealerId:'orbit',standard:ready(foreign),mode:'reset'}).reason,'other-table');
   const missing=project({assets:[other]});
   const none=laneWithTableStandard({project:missing,compositionId:'orbit-standard',dealerId:'orbit',standard:ready(missing)});
   assert.equal(none.reason,'table-missing');assert.equal(none.changed,false);assert.deepEqual(none.lane,missing.lanes[0]);
@@ -108,4 +109,27 @@ test('an environment with its own placement, another table or no measured standa
   assert.equal(laneWithTableStandard({project:unmeasured,compositionId:'orbit-standard',dealerId:'orbit',standard:tableStandardFor({dealerId:'orbit',project:unmeasured,manifests:[proposal]})}).reason,'proposal');
   assert.equal(laneWithTableStandard({project:unmeasured,compositionId:'orbit-standard',dealerId:'paow',standard:ready(unmeasured)}).reason,'dealer-not-allowed');
   assert.equal(laneWithTableStandard({project:unmeasured,compositionId:'saknas',dealerId:'orbit',standard:ready(unmeasured)}).reason,'lane-missing');
+});
+
+test('the standard keeps its row in place, so an environment that has it is recognized whatever the row order',()=>{
+  const value=project(),standard=ready(value),base=defaultCompositionSettings();
+  base.blackjackTables=[defaultBlackjackTableGeometry(T2_ID),defaultBlackjackTableGeometry(OLIVE_ID)];
+  const applied=applyTableStandard(base,standard);
+  assert.deepEqual(applied.blackjackTables.map(row=>row.tableId),[T2_ID,OLIVE_ID],'the row keeps its place');
+  assert.equal(usesTableStandard(applied,standard),true);
+  const reordered={...applied,blackjackTables:[...applied.blackjackTables].reverse()};
+  assert.equal(usesTableStandard(reordered,standard),true,'row order carries no meaning');
+  const used=project({lane:row=>{row.layers.table={enabled:true,default:T2_ID,allowed:[T2_ID,OLIVE_ID]};row.composition=reordered;}});
+  const reset=laneWithTableStandard({project:used,compositionId:'orbit-standard',dealerId:'orbit',standard:ready(used),mode:'reset'});
+  assert.equal(reset.reason,null);assert.equal(reset.changed,false,'nothing to reset, so Återställ till standarden is not offered');
+});
+test('prefill takes only the bank\'s standard table graphic, and only in an environment without a default',()=>{
+  const value=project(),olive=ready(value,{tableId:OLIVE_ID});
+  assert.equal(laneWithTableStandard({project:value,compositionId:'orbit-standard',dealerId:'orbit',standard:olive}).reason,'alternative',
+    'an alternative open in the preview never becomes the environment\'s table graphic by itself');
+  const asked=laneWithTableStandard({project:value,compositionId:'orbit-standard',dealerId:'orbit',standard:olive,mode:'reset',tableId:OLIVE_ID});
+  assert.equal(asked.reason,null);assert.deepEqual(asked.lane.composition.desktop.table,{width:1.27,x:0,y:.18},'Återställ till standarden sets the alternative in view on request');
+  const chosen=project({lane:row=>{row.layers.table={enabled:true,default:T2_ID,allowed:[T2_ID]};}});
+  assert.equal(laneWithTableStandard({project:chosen,compositionId:'orbit-standard',dealerId:'orbit',standard:ready(chosen)}).reason,'has-default',
+    'an environment with a default table graphic is left to Återställ till standarden');
 });

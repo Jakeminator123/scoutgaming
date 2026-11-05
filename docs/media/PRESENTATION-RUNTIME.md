@@ -121,12 +121,15 @@ miljön: standardens bild söks i `project.layerAssets` på sha256, och manifest
 måste ha samma sha256, storlek, typ och mått som servern mätte vid uppladdningen.
 Servern läser manifesten ur alla bankens dealers material och miljöversioner
 (`GET /api/forge/<dealer>/studio/table-standard/<miljö>[/<bordsgrafik>]`, bara
-läsning). Admin lägger standarden i sitt eget utkast: en miljö utan egen placering
-(ingen `composition`, eller standardplanen och ingen `blackjackTables`-rad) får
-bordets och dealerns plan i båda formaten, raden för bordet och, när miljön saknar
-förvald bordsgrafik, standarden som tillåten och förvald. En miljö med egen
-placering, en annan förvald bordsgrafik eller bara ett förslag rörs inte.
-**Återställ till standarden** sätter standarden för bordsgrafiken i vyn.
+läsning; `standard` gäller bordsgrafiken i vyn, `bankStandard` bankens egen).
+Admin lägger standarden i sitt eget utkast: en miljö utan förvald bordsgrafik och
+utan egen placering (ingen `composition`, eller standardplanen och ingen
+`blackjackTables`-rad) får bankens Standardbord (`tableStandard.tableSha256`,
+aldrig ett alternativ som bara visas i förhandsvisningen) som tillåten och
+förvald bordsgrafik, bordets och dealerns plan i båda formaten och raden för
+bordet. En miljö med förvald bordsgrafik, egen placering eller bara ett förslag
+rörs inte. **Återställ till standarden** sätter standarden eller alternativet för
+bordsgrafiken i vyn och visas bara när något skiljer; radernas ordning räknas inte.
 Bordets och dealerns plan delas av all bordsgrafik i miljön. `dealerSplit` sätts
 först när motorn läser v48 (servern känner inte motorns version i läsningen, så
 den utelämnas i dag med en not). Saknas bilden visas *Standardbordet är inte
