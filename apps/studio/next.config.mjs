@@ -9,7 +9,7 @@ const appTraceRoutes = entries => Object.fromEntries(Object.entries(entries)
 // it (docs/operations/ENVIRONMENT-VARIABLES.md, fixed values). The browser reads the same value.
 const STUDIO_BASE_PATH = '/studio';
 export default {
-  // Hindra `next dev` från att skriva AGENTS.md i appen; agentreglerna finns i rotens AGENTS.md.
+  // Hindra `next dev` från att skriva AGENTS.md i appen; Next 16-guiden: se appens README.md.
   agentRules: false,
   basePath: STUDIO_BASE_PATH,
   env: { NEXT_PUBLIC_LAB_BASE_PATH: STUDIO_BASE_PATH },
