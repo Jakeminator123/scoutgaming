@@ -15,6 +15,7 @@ import { isAdministratorRole } from '../../packages/studio-access/server/account
 // bytes in production; locally it serves whole files and ranges alike).
 // Listens on 0.0.0.0 so phones on the LAN can open the demo.
 import { playerAuth, playerPostOriginOk } from './storage/async-player-auth.mjs';
+import { playerPageAsset } from './player-page-assets.mjs';
 import { craigIdentity } from '../../packages/studio-access/server/craig-identity.mjs';
 import { installBoAuthEpoch } from '../../packages/studio-access/server/bo-auth-epoch.mjs';
 import { readPlayerResults } from './storage/async-player-results.mjs';
@@ -466,7 +467,11 @@ const gameOrigin=sharedRoomQa?.publicOrigin??process.env.PUBLIC_URL??'https://be
 const frontendOrigin=sharedRoomQa?.publicOrigin??(cloudRuntime ? process.env.CROUPIER_VERCEL_FRONTEND_ORIGIN??'' : '');
 // Single-origin ingress has no separate frontend origin; shared rooms then accept the canonical public origin.
 const roomOrigins=sharedRoomOrigins({qaOrigin:sharedRoomQa?.publicOrigin,frontendOrigin});
+// Registration budgets count per client network. In the cloud only the gateway reaches this
+// process (loopback), after signed Vercel ingress; Vercel's own client address header crosses it.
+const playerClientAddress=cloudRuntime ? req => req.headers['x-vercel-forwarded-for'] : req => req.socket?.remoteAddress;
 const auth=(await playerAuth(db,apiPlayer,scoutIdentity,{playerAccounts,gameOrigin,frontendOrigin,administratorSession:administratorGameSession,sharedBackofficeOrigin:new URL(gameOrigin).origin===BO_ORIGIN.origin,backofficeLogout:backofficeGameLogout,
+  clientAddress:playerClientAddress,
   // The key's company reads as null until migration 012 adds the column (docs/games/partner-api.md#company-binding).
   partnerAuthority: async partnerKeyId => boDb.prepare("SELECT id,secret,revoked_at,wallet_url,to_jsonb(k)->>'operator_id' AS operator_id FROM api_keys k WHERE id=?").get(partnerKeyId)}));
 const guestPreview = process.env.DEMO_GUEST_ACCESS === '1';
@@ -1061,6 +1066,13 @@ const server = createServer(async (req, res) => {
   if((/^\/(?:dealers|media|sfx|kevin-cards|assets|review)\//i.test(generationPath)
     ||/^\/(?:scene\.jpg|dealer-fallback\.png|speech-media\.json)$/i.test(generationPath)
     ||/\.(?:mp4|webm|h264|mp3|wav|ogg|m4a)$/i.test(generationPath))){res.writeHead(404,{'Cache-Control':'no-store'});res.end();return;}
+  const playerAsset = playerPageAsset(decoded);
+  if (playerAsset) {
+    if (!['GET', 'HEAD'].includes(req.method)) { res.writeHead(405, { Allow: 'GET, HEAD' }); res.end(); return; }
+    const body = playerAsset.read();
+    res.writeHead(200, { 'Content-Type': playerAsset.type, 'Content-Length': Buffer.byteLength(body), 'Cache-Control': 'no-cache' });
+    res.end(req.method === 'HEAD' ? undefined : body); return;
+  }
   if (['/game', '/game/'].includes(decoded)) path = '/index.html';
   if (decoded === '/blackjack' || decoded === '/blackjack/') path = '/index.html';
   if (decoded === '/player-login' || decoded === '/player-login/') {

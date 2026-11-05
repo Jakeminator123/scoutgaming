@@ -40,8 +40,10 @@ test('default build keeps the exact two-file landing and game link', async () =>
     const source = await readFile(new URL('../tools/player-ui-landing.html', import.meta.url), 'utf8');
     const actual = await readFile(join(directory, 'index.html'), 'utf8');
     assert.equal(actual, source.replace('{{BLACKJACK_URL}}', `${origin}/blackjack`));
-    assert.deepEqual(await readFile(join(directory, 'style.css')),
-      await readFile(new URL('../../../services/game/public/blackjack-entry.css', import.meta.url)));
+    // The entry styles read the design tokens, so the two-file landing carries both in one sheet.
+    assert.equal(await readFile(join(directory, 'style.css'), 'utf8'),
+      await readFile(new URL('../../../packages/ui/tokens.css', import.meta.url), 'utf8') + '\n'
+      + await readFile(new URL('../../../services/game/public/blackjack-entry.css', import.meta.url), 'utf8'));
   });
 });
 
@@ -57,6 +59,7 @@ test('opt-in preview includes game/login text dependencies, internal navigation,
       'presentation-runtime/live-idle.mjs', 'packages/presentation/contracts/policies/idle-policy.seed.json',
       'astrid-camera-audio-worklet.mjs', 'dealer-identity.mjs',
       'packages/presentation/contracts/game-lane-id.mjs', 'packages/navigation/game-entry.mjs',
+      'player-account-rules.mjs', 'sg-tokens.css', 'theme-mode.js',
     ]) assert.ok(names.includes(required), `missing ${required}`);
     assert.ok(!names.includes('dealer-version-switcher.css'));
     assert.ok(!names.includes('speech-media.json'));

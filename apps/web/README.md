@@ -17,6 +17,7 @@ och driften i [CLOUD-DELIVERY](../../docs/operations/CLOUD-DELIVERY.md).
 - `/play/blackjack`, `/blackjack` och `/roulette` är 308 till `/game` under en
   release. `/player-login` är spelarens inloggning; `/play/profil` och
   `/play/historik` är spelarens sidor.
+- På `/player-login` skapar en ny spelare sitt spelarkonto (`POST /api/auth/player/register`, 1 000 USD i demokrediter), loggas in direkt och kommer tillbaka till spelbordet i adressen; motorn tillåter högst 20 nya konton per nät och timme (`services/game/storage/async-player-auth.mjs`).
 - `/lab`, `/labb` och äldre Studio-adresser går till `/admin`; `/bo`, `/v2`,
   `/demo` och `/casino.html` är borta.
 - Partnerinloggningen är `/partner/login` med separat `partner_session`.
