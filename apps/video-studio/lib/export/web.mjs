@@ -229,6 +229,26 @@ export async function runFrameLoop({ plan, setTime, showStamp, takeFrame, addFra
   return { frames: plan.frames };
 }
 
+// --- Objektadresser ---------------------------------------------------------------------------------
+/**
+ * Sidans objektadresser (blob:) per namn, t.ex. 'video' och 'json'. set() återkallar bara den adress
+ * som just det namnet hade, så att ett nytt manifest efter sparningen aldrig tar videons källa;
+ * clear() återkallar alla (ny export eller lämnad sida).
+ */
+export function createObjectUrls({ create = blob => URL.createObjectURL(blob), revoke = url => URL.revokeObjectURL(url) } = {}) {
+  const urls = new Map();
+  return {
+    set(name, blob) {
+      const previous = urls.get(name), url = create(blob);
+      urls.set(name, url);
+      if (previous && previous !== url) revoke(previous);
+      return url;
+    },
+    get: name => urls.get(name) ?? null,
+    clear() { for (const url of urls.values()) revoke(url); urls.clear(); },
+  };
+}
+
 // --- Ljudet ----------------------------------------------------------------------------------------
 /** Ljudets längd i samplingar: exakt videons längd i 48 kHz (som apad/atrim lokalt). */
 export const audioLength = plan => Math.round(plan.frames / plan.fps * AUDIO_RATE);

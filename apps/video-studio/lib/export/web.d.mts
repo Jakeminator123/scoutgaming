@@ -53,6 +53,8 @@ export function runFrameLoop<F>(options: {
   addFrame: (frame: F, at: { index: number; frame: number; timestamp: number; duration: number }) => Promise<void>;
   onProgress?: (progress: { frame: number; frames: number }) => void; signal?: AbortSignal | null;
 }): Promise<{ frames: number }>;
+export type ObjectUrls = { set(name: string, blob: Blob): string; get(name: string): string | null; clear(): void };
+export function createObjectUrls(options?: { create?: (blob: Blob) => string; revoke?: (url: string) => void }): ObjectUrls;
 export function audioLength(plan: FramePlan): number;
 export function audioSchedule(segments: AudioSegment[], durationOf: (path: string) => number): Array<{ path: string; when: number; offset: number; duration: number; loop: boolean }>;
 export function webCoordinateRows(lists: CoordinateLists, scene: SceneDoc): CoordinateRow[];

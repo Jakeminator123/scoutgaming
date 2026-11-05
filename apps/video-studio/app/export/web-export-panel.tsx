@@ -14,7 +14,7 @@ import { uploadMedia } from '../../lib/media/upload-client.mjs';
 import { measureInBrowser, sha256Hex } from '../../lib/media/measure-client';
 import {
   FRAME_TIMEOUT_MS, STAMP_BLOCKS, WEB_EXPORT_PREFIX, captureLayout, createFrameQueue, exportMediaPaths, frameRegions, runFrameLoop,
-  stampPattern, takeStamped, webCoordinateRows, webExportPlan, webManifest, webMediaRows, type CaptureLayout, type WebExportPlan,
+  createObjectUrls, stampPattern, takeStamped, webCoordinateRows, webExportPlan, webManifest, webMediaRows, type CaptureLayout, type WebExportPlan,
 } from '../../lib/export/web.mjs';
 import {
   checkWebExportSupport, createMp4Writer, createStampReader, cropTrackTo, probeMp4, pumpFrames, renderSpeech, requestTabCapture,
@@ -142,7 +142,9 @@ export function WebExportPanel({ lists, index, initialScene, canSave, serverExpo
     return () => { window.removeEventListener('resize', update); query?.removeEventListener('change', update); };
   }, [width, height]);
 
-  useEffect(() => () => { if (result) { URL.revokeObjectURL(result.url); URL.revokeObjectURL(result.jsonUrl); } }, [result]);
+  // Objektadresserna ägs här, inte av result: ett nytt manifest efter sparningen byter bara 'json'.
+  const objectUrls = useMemo(() => createObjectUrls(), []);
+  useEffect(() => () => objectUrls.clear(), [objectUrls]);
   useEffect(() => { if (stage) cancelRef.current?.focus(); }, [stage]);
 
   const pickScene = (id: string) => {
@@ -177,7 +179,7 @@ export function WebExportPanel({ lists, index, initialScene, canSave, serverExpo
     let onResize: (() => void) | null = null;
     const timing: Record<string, number | string | null> = { startedAt: startedAt.toISOString(), loadMs: null, renderMs: null, encodeTailMs: null, totalMs: null, perFrameMs: null };
     setError(null); setSaving(null); setProgress({ frame: 0, frames: plan.frames });
-    if (result) { URL.revokeObjectURL(result.url); URL.revokeObjectURL(result.jsonUrl); setResult(null); }
+    if (result) { setResult(null); objectUrls.clear(); }
     try {
       // 1. Dela fliken direkt på klicket (webbläsaren kräver ett klick för frågan).
       setPhase('share');
@@ -299,7 +301,7 @@ export function WebExportPanel({ lists, index, initialScene, canSave, serverExpo
       });
       const json = `${JSON.stringify(manifest, null, 2)}\n`;
       setResult({
-        url: URL.createObjectURL(blob), jsonUrl: URL.createObjectURL(new Blob([json], { type: 'application/json' })), blob, manifest, paths, probe, sha256, warnings,
+        url: objectUrls.set('video', blob), jsonUrl: objectUrls.set('json', new Blob([json], { type: 'application/json' })), blob, manifest, paths, probe, sha256, warnings,
         frames: plan.frames, width: plan.outWidth, height: plan.outHeight, durationMs: plan.durationMs, label: scene.label ?? scene.id,
       });
       setPhase('done');
@@ -333,8 +335,7 @@ export function WebExportPanel({ lists, index, initialScene, canSave, serverExpo
       await uploadMedia({ file: new File([json], result.paths.download.json, { type: 'application/json' }), path: result.paths.json, contentType: 'application/json' }, {
         measure: measureInBrowser, onStep: text => step(`Manifestet: ${text.toLowerCase()}`),
       });
-      URL.revokeObjectURL(result.jsonUrl);
-      setResult({ ...result, manifest, jsonUrl: URL.createObjectURL(new Blob([json], { type: 'application/json' })) });
+      setResult({ ...result, manifest, jsonUrl: objectUrls.set('json', new Blob([json], { type: 'application/json' })) });
       setStored(rows => [{ path: result.paths.mp4, json: result.paths.json, entry: { sha256: result.sha256, expectedSha256: result.sha256, bytes: result.blob.size, status: 'ok', uploadedAt: new Date().toISOString() } as MediaIndex['files'][string] }, ...rows.filter(row => row.path !== result.paths.mp4)]);
       setSaving({ busy: false, text: `Sparad i lagret som ${result.paths.mp4}, med manifestet bredvid.`, error: false });
     } catch (cause) { setSaving({ busy: false, text: message(cause), error: true }); }

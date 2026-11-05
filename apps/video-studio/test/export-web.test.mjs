@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  AUDIO_RATE, MAX_WEB_FRAMES, STAMP_BITS, STAMP_BLOCKS, STAMP_HEIGHT, audioLength, audioSchedule, captureLayout, createFrameQueue,
+  AUDIO_RATE, MAX_WEB_FRAMES, STAMP_BITS, STAMP_BLOCKS, STAMP_HEIGHT, audioLength, audioSchedule, captureLayout, createFrameQueue, createObjectUrls,
   exportMediaPaths, frameRegions, readStamp, runFrameLoop, stampPattern, takeStamped, videoBitrate, webCoordinateRows, webExportPlan, webManifest, webMediaRows,
 } from '../lib/export/web.mjs';
 import { MANIFEST_SCHEMA, audioPlan, framePlan } from '../lib/export/plan.mjs';
@@ -212,6 +212,24 @@ test('lagrets sökvägar: exports/<scen>/<ÅÅÅÅMMDD-HHMMSS>.mp4 och .json, so
   assert.equal(uploadTarget({ path: paths.json, sha256, size: 20_000, contentType: 'application/json' }).key, `croupier/skapa/media/${sha256}.json`);
   assert.throws(() => uploadTarget({ path: paths.mp4, sha256, size: 201 * 1024 * 1024, contentType: 'video/mp4' }), /större än 200 MB/);
   assert.throws(() => exportMediaPaths('../x', { now }), /Ogiltigt scen-id/);
+});
+
+test('objektadresserna: ett nytt manifest efter sparningen återkallar bara det gamla manifestet, aldrig videons källa', () => {
+  let next = 0;
+  const revoked = [];
+  const urls = createObjectUrls({ create: blob => `blob:${blob.kind}-${next++}`, revoke: url => revoked.push(url) });
+  // Exporten: videon och manifestet.
+  const result = { url: urls.set('video', { kind: 'mp4' }), jsonUrl: urls.set('json', { kind: 'json' }) };
+  assert.deepEqual(result, { url: 'blob:mp4-0', jsonUrl: 'blob:json-1' });
+  // Spara i lagret: samma video, nytt manifest med storage (som save() i panelen).
+  const saved = { ...result, jsonUrl: urls.set('json', { kind: 'json' }) };
+  assert.equal(saved.url, 'blob:mp4-0', 'videons src är kvar');
+  assert.equal(urls.get('video'), saved.url);
+  assert.deepEqual(revoked, ['blob:json-1'], 'bara det gamla manifestet återkallas');
+  // Ny export eller lämnad sida: allt återkallas.
+  urls.clear();
+  assert.deepEqual(revoked.sort(), ['blob:json-1', 'blob:json-2', 'blob:mp4-0']);
+  assert.equal(urls.get('video'), null);
 });
 
 test('manifestet: samma schema som lokalt, webbläsarens fångst och kodare i stället för ffmpeg', () => {
