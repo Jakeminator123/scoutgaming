@@ -23,7 +23,7 @@ Produktionens nya databas `scoutgaming_main` i Neon-projektet `croupier-producti
 | Rättigheter | Tabeller |
 | --- | --- |
 | `SELECT` | båda `storage_migrations` |
-| `SELECT, INSERT` | `croupier_game`: `transactions`, `player_admin_events`, `partner_rounds`, `partner_players`, `partner_idem`, `player_chat_memory_meta`, `shared_table_audit`, `shared_table_configs`, `shared_table_receipts`, `shared_table_ticks`. `croupier_studio`: `audit_events`, `document_history`, `fullfile_budget_policies`, `fullfile_reservations`, `gpu_reservations`, `moving_speech_bindings`, `moving_speech_budget_amendments`, `operator_materials`, `operator_packages`, `operator_audit_events`, `operator_branding_drafts`, `operator_ai_attempts` |
+| `SELECT, INSERT` | `croupier_game`: `transactions`, `player_admin_events`, `partner_rounds`, `partner_players`, `partner_idem`, `player_chat_memory_meta`, `shared_table_audit`, `shared_table_configs`, `shared_table_receipts`, `shared_table_ticks`. `croupier_studio`: `audit_events`, `document_history`, `fullfile_budget_policies`, `fullfile_reservations`, `gpu_reservations`, `moving_speech_bindings`, `moving_speech_budget_amendments`, `operator_materials`, `operator_packages`, `operator_audit_events`, `operator_branding_drafts`, `operator_ai_attempts`, `studio_jobs`, `studio_job_cancellations` |
 | `SELECT, INSERT, UPDATE` | `croupier_auth`: `api_keys`, `bo_auth_epochs`. `croupier_game`: `players`, `blackjack_tables`, `native_presentations`, `player_accounts`, `craig_player_links`, `player_probe_profiles`, `roulette_tables` och alla `shared_table_*` utom de fyra ovan. `croupier_studio`: `documents`, `media_records`, `forge_dealers`, `forge_jobs`, `gpu_budget_policies`, `gpu_sessions`, `moving_drift_control`, `runtime_media_catalogs`, `speech_execution_leases`, `speech_reply_records`, `speech_requests`, `operators`, `operator_roles`, `operator_memberships`, `operator_material_policies` |
 | `SELECT, INSERT, DELETE` | `croupier_auth`: `lab_sessions`, `tokens`. `croupier_game`: `preview_sessions`, `player_probe_facts`, `player_probe_rounds`, `player_probe_sources`, `shared_wallet_hands` |
 | `SELECT, INSERT, UPDATE, DELETE` | `croupier_auth`: `meta`, `users`. `croupier_game`: `player_sessions`, `player_chat_memory_profiles`, `player_chat_memory_requests`, `player_probe_attempts`, `player_probe_sessions`, `shared_wallet_reservations` |
@@ -53,6 +53,26 @@ Readiness kontrollerar regeln. `tools/check-migration-readiness.mjs` jämför ma
 | Annan databas än `croupier_game`, `croupier_staging` eller `scoutgaming_main` | `"status":"unknown_database"` | upplysning |
 
 Tabeller som matrisen nämner men som inte finns (valfria migreringar som inte körts) ignoreras. Kontrollen kör i jobbet `Studio migration readiness`, som körs för varje PR med serverkod eller SQL och läser previews databas för PR:er mot `preview` och produktionens för övriga. Kör `01-roles.sql` och grant-filerna i samma pass: när approllen finns jämförs den.
+
+## Studio-workerns roll
+
+Studio-workern (`services/studio-worker`, [guide](../../services/studio-worker/README.md)) kör Studio-jobben ur kön i `croupier_studio.studio_jobs` (Studio 025) och har en egen, fjärde roll per databas: `scoutgaming_main_worker` i produktionen och `croupier_staging_worker` i preview. Den gamla databasen `croupier_game` får ingen. Approllen köar och läser (`SELECT, INSERT` på `studio_jobs` och `studio_job_cancellations`, raderna ovan); workerns roll hämtar med `SELECT … FOR UPDATE SKIP LOCKED` och uppdaterar status, livstecken och progress:
+
+| Tabell | Workerns rättigheter |
+| --- | --- |
+| `croupier_studio.studio_jobs` | `SELECT, UPDATE` |
+| `croupier_studio.studio_job_cancellations` | `SELECT` |
+| allt annat i `croupier_studio`, `croupier_game`, `croupier_auth` och `public` | inget; `CONNECT` på databasen och `USAGE` på `croupier_studio`, ingen `CREATE` |
+
+Default privileges ger rollen ingenting, så en ny tabell förblir stängd för den. Workern startar bara som sin egen roll (`assertWorkerRole` i `services/studio-worker/lib/config.mjs`). Rollens filer hör inte till de tre rollfilerna ovan och ändrar dem inte; readiness jämför bara approllen.
+
+Ordning, efter Jakobs ja till 025 och före workerns första start:
+
+1. `ops/neon-studio/roles/02-worker-role.sql` som `neondb_owner` i miljöns databas: skapar rollen utan lösenord och nekar en roll med medlemskap, utökade attribut eller ägda objekt.
+2. Lösenord enligt [Lösenord](#lösenord) (punkt 3 för en SQL-skapad roll i Neon), URL:en bara i `.env.local` (till exempel `SCOUTGAMING_MAIN_WORKER_URL`, pooler-värd) och i Render-tjänstens `STUDIO_WORKER_DATABASE_URL`.
+3. Studio 025 som migratorn (`node tools/check-migration-readiness.mjs --apply`), sedan Studios `01-grants.sql` igen, som snävar in approllen till matrisraderna, och `ops/neon-studio/roles/03-worker-grants.sql` som migratorn. Körs grant-filen före 025 namnger den tabellerna i en `NOTICE` och ger dem inget; kör den igen efter migreringen.
+
+[Provet](../../test/storage/studio-job-queue.mjs) kör filerna i den ordningen på PGlite i `scoutgaming_main` och visar workerns exakta rättigheter, att approllen inte kan ändra status, att filen nekar `croupier_game` och en konsolskapad roll, och köns semantik. Att två workers med `SKIP LOCKED` får olika jobb utan att vänta visas på CI:s PostgreSQL i `tools/studio-isolated-qa.mjs`.
 
 ## Filer och körordning
 

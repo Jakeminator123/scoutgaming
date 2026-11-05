@@ -95,7 +95,7 @@ I dag finns två miljöer: `main` är produktion och branchen `preview` är prev
 
    | Verktyg | Version | Var pinnen gäller |
    | --- | --- | --- |
-   | Node | 24.22.2 | `volta.node` i `apps/studio/package.json`, som övriga paket ärver med `volta.extends`; `engines.node` `24.x`; Docker `node:24.22.2-bookworm-slim` för Render `croupier-v3` och Director; CI läser Volta-pinnen med `node-version-file: apps/studio/package.json` |
+   | Node | 24.22.2 | `volta.node` i `apps/studio/package.json`, som övriga paket ärver med `volta.extends`; `engines.node` `24.x`; Docker `node:24.22.2-bookworm-slim` för Render `croupier-v3`, Director och studio-workern; CI läser Volta-pinnen med `node-version-file: apps/studio/package.json` |
    | npm | Den som följer med Node | Enda pakethanteraren; varje installerat paket har `package-lock.json` |
    | Next | 16.4.5 | `apps/studio`, `apps/web` och `apps/video-studio`, alla med `--webpack` |
    | React, react-dom, `@types/react`, `@types/react-dom` | 19.3.0 | Studio, Admin-/lobbyklienten, webben och videostudion `apps/video-studio` |

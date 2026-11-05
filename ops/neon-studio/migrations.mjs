@@ -81,10 +81,15 @@ const sources = Object.freeze([
   // L3 steps 5-6: required after migration and verified republication.
   { version:'023', file:'023-operator-package-rooms.sql', tables:[], indexes:[],
     fingerprintTables:['operator_packages'] },
+  // Studio-jobbens kö (services/studio-worker). 024 hålls fri åt den öppna PR som redan bär det
+  // numret. Tolerant kod först: utan 025 svarar jobbvägarna 503 studio_migration_required och
+  // workern väntar, så versionen blockerar aldrig readiness. Appliceras efter Jakobs ja.
+  { version:'025', file:'025-studio-jobs.sql', deploymentOptional:true,
+    tables:['studio_jobs','studio_job_cancellations'], indexes:['studio_jobs_queue_idx','studio_jobs_time_idx'] },
   // Presentationspaketets större gräns: 020:s två CHECK:ar på branding höjs till 131 072.
   // Tolerant kod först: utan 026 skriver Admin högst 30 720 tecken, så versionen blockerar
   // aldrig readiness. Appliceras efter Jakobs ja, när koden som känner 026 kör på Vercel och Render.
-  // 024 och 025 är reserverade av öppna PR:er (#830, #1002).
+  // 024 är reserverad av en öppen PR (#830).
   { version:'026', file:'026-presentation-package-limit.sql', deploymentOptional:true, tables:[], indexes:[],
     fingerprintTables:['operator_packages','operator_branding_drafts'] },
 ]);

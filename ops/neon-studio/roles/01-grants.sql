@@ -78,7 +78,10 @@ BEGIN
       ('speech_execution_leases',         'SELECT, INSERT, UPDATE'),
       ('speech_reply_records',            'SELECT, INSERT, UPDATE'),
       ('speech_requests',                 'SELECT, INSERT, UPDATE'),
-      ('storage_migrations',              'SELECT')
+      ('storage_migrations',              'SELECT'),
+      -- Studio-jobben (025): appen köar och läser; workerns roll har egen fil (03-worker-grants.sql).
+      ('studio_job_cancellations',        'SELECT, INSERT'),
+      ('studio_jobs',                     'SELECT, INSERT')
     ), present AS (
       SELECT c.relname::text AS table_name, c.relowner = current_user::regrole AS own
       FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace

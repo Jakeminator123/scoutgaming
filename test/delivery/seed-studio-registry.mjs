@@ -169,6 +169,12 @@ test('seed-studio-registry: refuses without the Studio schema or product-v1, wit
 
   // An incomplete Studio ledger is the engine's studio_game_schema_unavailable: refused the same way.
   const partial = await database(t);
+  // 025 (Studio-jobben) and 026 (the larger package limit) follow 023 in the ledger; without them the ledger stops before 023.
+  await partial.query('DROP TABLE croupier_studio.studio_job_cancellations, croupier_studio.studio_jobs');
+  await partial.query("DELETE FROM croupier_studio.storage_migrations WHERE version='025'");
+  for (const table of ['operator_packages', 'operator_branding_drafts'])
+    await partial.query(`ALTER TABLE croupier_studio.${table} DROP CONSTRAINT ${table}_branding_check, ADD CONSTRAINT ${table}_branding_check CHECK (length(branding) BETWEEN 2 AND 32768)`);
+  await partial.query("DELETE FROM croupier_studio.storage_migrations WHERE version='026'");
   await partial.query('ALTER TABLE croupier_studio.operator_packages DROP COLUMN rooms');
   await partial.query("DELETE FROM croupier_studio.storage_migrations WHERE version='023'");
   await assert.rejects(engine(partial), error => error.message === 'studio_game_schema_unavailable');

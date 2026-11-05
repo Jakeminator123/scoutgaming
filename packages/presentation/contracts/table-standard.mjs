@@ -56,21 +56,25 @@ export function tableStandardFor({dealerId,project,manifests=[],tableId}={}) {
 }
 
 /** The composition with the standard's dealer and table planes in both layouts and its blackjackTables row
- * for tableId (other tables' rows, the background, gameUi and tableFront stay). dealerSplit only when the
- * engine reads it (capability v48); otherwise the composition's own is kept. */
+ * for tableId, in the row's own place (other tables' rows, the background, gameUi and tableFront stay).
+ * dealerSplit only when the engine reads it (capability v48); otherwise the composition's own is kept. */
 export function applyTableStandard(composition,{tableId,placement},{dealerSplit=false}={}) {
   const next=validateCompositionSettings(composition??defaultCompositionSettings());
   for(const layout of LAYOUTS)next[layout]={...next[layout],dealer:{...placement[layout].dealer},table:{...placement[layout].table}};
-  next.blackjackTables=[...(next.blackjackTables??[]).filter(row=>row.tableId!==tableId),
-    {tableId,desktop:structuredClone(placement.geometry.desktop),mobile:structuredClone(placement.geometry.mobile)}];
+  const row={tableId,desktop:structuredClone(placement.geometry.desktop),mobile:structuredClone(placement.geometry.mobile)};
+  const rows=next.blackjackTables??[],at=rows.findIndex(item=>item.tableId===tableId);
+  next.blackjackTables=at<0?[...rows,row]:rows.map((item,index)=>index===at?row:item);
   if(dealerSplit&&placement.dealerSplit)next.dealerSplit={...placement.dealerSplit};
   return validateCompositionSettings(next);
 }
 
-/** True when the composition already has the standard's planes and row (dealerSplit aside). */
+// The rows are one per table graphic; their order carries no meaning, so a comparison ignores it.
+const unordered=composition=>composition.blackjackTables
+  ?{...composition,blackjackTables:[...composition.blackjackTables].sort((a,b)=>a.tableId<b.tableId?-1:a.tableId>b.tableId?1:0)}:composition;
+/** True when the composition already has the standard's planes and row (dealerSplit and row order aside). */
 export function usesTableStandard(composition,standard) {
   if(!composition||standard?.status!=='ready')return false;
-  try{return canonical(applyTableStandard(composition,standard))===canonical(validateCompositionSettings(composition));}catch{return false;}
+  try{return canonical(unordered(applyTableStandard(composition,standard)))===canonical(unordered(validateCompositionSettings(composition)));}catch{return false;}
 }
 
 /** An environment places its table by hand once its composition has a blackjackTables row or planes other
@@ -86,11 +90,12 @@ export function laneHasOwnPlacement(lane) {
 /**
  * The environment (lane) with the Standardbord: its composition-settings and, when the environment has no
  * default table graphic, the standard allowed and chosen as default, so the spelbord's Materialval shows it.
- * mode 'prefill' (a new environment for a dealer of the bank): only a measured placement ('uppmätt'), only
- * when the environment has no placement of its own, and only when its default table graphic is empty or one
- * of the bank's tables. mode 'reset' (Återställ till standarden): the standard for the table in view
- * (tableId, else the default) whatever was placed before. The table and dealer planes are shared by every
- * table graphic in the environment, so a standard always sets them for the whole environment.
+ * mode 'prefill' (a new environment for a dealer of the bank): only the bank's own standard table graphic
+ * (tableStandard.tableSha256, never an alternative that is merely open in the preview), only a measured
+ * placement ('uppmätt'), only when the environment has no default table graphic and no placement of its own.
+ * mode 'reset' (Återställ till standarden): the standard or alternative for the table in view (tableId, else
+ * the default) whatever was placed before. The table and dealer planes are shared by every table graphic in
+ * the environment, so a standard always sets them for the whole environment.
  * Returns {lane, changed, reason}: reason is null when the lane carries the standard, else why not.
  */
 export function laneWithTableStandard({project,compositionId,dealerId,standard,mode='prefill',tableId,dealerSplit=false}={}) {
@@ -101,10 +106,15 @@ export function laneWithTableStandard({project,compositionId,dealerId,standard,m
   if(!lane.layers.dealer.allowed.includes(dealerId))return stop('dealer-not-allowed');
   if(!standard)return stop('no-standard');
   if(standard.status!=='ready')return stop(standard.status);
-  const target=mode==='reset'?tableId??lane.layers.table.default:lane.layers.table.default;
-  if(target&&target!==standard.tableId)return stop('other-table');
-  if(mode==='prefill'&&standard.placement.method!=='uppmätt')return stop('proposal');
-  if(mode==='prefill'&&laneHasOwnPlacement(lane))return stop('own-placement');
+  if(mode==='prefill'){
+    if(standard.table.alternative)return stop('alternative');
+    if(lane.layers.table.default!==null&&lane.layers.table.default!==undefined)return stop('has-default');
+    if(standard.placement.method!=='uppmätt')return stop('proposal');
+    if(laneHasOwnPlacement(lane))return stop('own-placement');
+  } else {
+    const target=tableId??lane.layers.table.default;
+    if(target&&target!==standard.tableId)return stop('other-table');
+  }
   const next=structuredClone(lane),table=next.layers.table;
   table.enabled=true;
   if(!table.allowed.includes(standard.tableId))table.allowed=[...table.allowed,standard.tableId];

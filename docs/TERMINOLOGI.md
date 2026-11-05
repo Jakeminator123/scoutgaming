@@ -127,6 +127,14 @@ En ny version skapas automatiskt vid varje publicerande ändring: publicering, s
 | Behörighet | `permissions`, till exempel `tables.configure` | Vad en roll får göra | Team och roll | |
 | Spelare | `croupier_game.players`, `player_accounts`, `partner_players` | Konto med saldo och bolagsbindning | Bolag, Integration | |
 
+## 8. Jobb
+
+| Ord i UI | Ord i kod/databas | Betydelse | Hör ihop med | Gamla ord som inte används |
+| --- | --- | --- | --- | --- |
+| Jobb | `croupier_studio.studio_jobs` (Studio 025), `/studio/api/jobs`, `kind` och `payload` | Ett arbete som Admin eller /skapa köar och som körs utanför webben, till exempel ett steg i snabbläget. Status: *Köat*, *Körs*, *Klart*, *Misslyckades*, *Avbrutet*; *Avbryts* medan en begärd avbrytning väntar. | Journalen och filerna i `croupier/jobs/<id>/` ([lagringsguiden](storage/BLOB-NEON.md#studio-jobben-under-croupierjobs-och-filmbanken-under-croupierbank)) | worker (i UI), task (i UI) |
+| Jobbtyp | `kind`: `echo` (prov), `snabblage` | Vad jobbet gör; varje typ har egen validering, egna försök och egen tidsgräns i `studio-jobs-contract.mjs`. Ett betalt jobb startas aldrig om av sig självt. | Snabbläget | – |
+| Snabbläge | jobbtypen `snabblage`, ett steg per jobb | En beskrivning av dealer, rum, bord och stol blir ett dealer-rum-paket. Planen visar alla jobb och kostnaden innan något betalt skickas. | PLAN och BETALT i jobbets journal | – |
+
 ## Interna begrepp
 
 Dessa ord visas aldrig i UI. UI beskriver i stället vad som händer.
@@ -186,6 +194,7 @@ Gamla projektnamn finns kvar i drift och kod. De byts bara med sina konsumenter,
 | Blob `croupier-media-private` | Gammal data, raderas i fas 5: produktionens medialager före 2026-11-05, frånkopplat |
 | `apps/studio`, basePath `/studio` | Admin, lobby och partnerportal i samma produkt |
 | `services/openclaw/lab`, `croupier-lab-director`, `croupier-lab-openclaw` | Talkedjans Director och Gateway |
+| `services/studio-worker`, Render `scoutgaming-studio-worker` (inte skapad än), roll `scoutgaming_main_worker` | Tjänsten som kör Jobb; i UI heter det Jobb, aldrig worker |
 | `/control`, `/lab` | Redirect till Admin |
 | `bo_*`, `bo_jwt` | Rester av den gamla backoffice-inloggningen; `/bo` är borta |
 | staging, `k06-k07` | Preview. K06 och K07 var arbetspaketen som skapade miljön. |

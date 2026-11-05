@@ -1,0 +1,134 @@
+// Studio-jobben över HTTP (/studio/api/jobs). Samma Admin-session, scope, origin och CSRF-regler som
+// övriga native Studio-vägar (dealer-forge-api.mjs): rollen admin eller superadmin i Studios scope,
+// skrivningar bara från samma ursprung. Kön är migrering 025; utan den svarar vägarna 503
+// studio_migration_required. Workern (services/studio-worker) kör jobben.
+//
+//   GET  /studio/api/jobs                        de senaste jobben, nyast först
+//   POST /studio/api/jobs                        {kind, payload} → 201 {job}
+//   GET  /studio/api/jobs/<id>                   status, steg och filadresserna nedan
+//   GET  /studio/api/jobs/<id>/files/<namn>      journal.json, PAKET.md eller artifacts/<fil>, ur privat Blob
+//   POST /studio/api/jobs/<id>/cancel            begär avbrytning → 202 {job}
+import { canonicalStudioJson, StudioStorageError, validateActor, validateStudioScope } from '../../../packages/studio-registry/server/document-contract.mjs';
+import { StudioJobError, isStudioJobFileName, isStudioJobId, studioJobBlobKey, validateStudioJobRequest } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
+import { createStudioJobBlob } from '../../../packages/studio-registry/server/studio-job-blob.mjs';
+import { assertNativeStudioRequest, nativeStudioErrorResponse, studioNativeRuntime } from './studio-native-runtime.mjs';
+import { normalizeNativeStudioRequest } from './studio-native-request.mjs';
+import { readStudioDocumentJson } from './studio-document-api.mjs';
+import { createStudioJobStore } from './studio-jobs-store.mjs';
+
+const headers = Object.freeze({ 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
+const json = (value, status = 200) => Response.json(value, { status, headers });
+const fail = (code, status) => { throw new StudioStorageError(code, status); };
+
+// Jobbens egna koder får en läsbar text; övriga fel går till Studios vanliga felsvar.
+const MESSAGES = Object.freeze({
+  studio_job_invalid: 'Jobbet har ett ogiltigt underlag.',
+  studio_job_kind_unknown: 'Den jobbtypen finns inte.',
+  studio_job_payload_too_large: 'Jobbets underlag är för stort.',
+  studio_job_not_found: 'Jobbet finns inte.',
+  studio_job_finished: 'Jobbet är redan avslutat.',
+  studio_job_file_invalid: 'Filen finns inte.',
+  studio_job_file_missing: 'Filen finns inte (ännu).',
+  studio_job_storage_unavailable: 'Jobbens lager är inte konfigurerat här.',
+  studio_job_storage_failed: 'Jobbens lager svarade inte. Försök igen.',
+  studio_migration_required: 'Jobbkön är inte installerad i databasen ännu (migrering 025).',
+});
+function jobsErrorResponse(error) {
+  const code = typeof error?.code === 'string' ? error.code : null;
+  if ((error instanceof StudioJobError || error instanceof StudioStorageError) && code && Object.hasOwn(MESSAGES, code)) {
+    const status = [400, 404, 409, 413, 422, 503].includes(error.statusCode) ? error.statusCode : 503;
+    return json({ error: code, message: MESSAGES[code], ...(error.detail && status === 400 ? { detail: error.detail } : {}) }, status);
+  }
+  return nativeStudioErrorResponse(error);
+}
+
+/** Adresserna som Admin och /skapa läser jobbets filer genom; aldrig lagrets privata URL. */
+export function studioJobFiles(base, job) {
+  return Object.freeze({ journal: `${base}/${job.id}/files/journal.json`, package: `${base}/${job.id}/files/PAKET.md` });
+}
+
+export function createStudioJobsApi({ authorize, config, repository, store, blob, env = process.env } = {}) {
+  if (typeof authorize !== 'function' || !config || !['/api/admin', '/studio/api/admin'].includes(config.apiBase)) fail('studio_invalid_configuration', 503);
+  const scope = validateStudioScope(config.scope), base = `${config.apiBase === '/api/admin' ? '/api' : '/studio/api'}/jobs`;
+  const jobs = store ?? createStudioJobStore({ repository, scope });
+  const files = blob ?? createStudioJobBlob({ env, client: () => import('@vercel/blob') });
+  async function principal(request) {
+    const session = await authorize(request);
+    if (!session || !['admin', 'superadmin'].includes(session.role)
+      || canonicalStudioJson(validateStudioScope(session.scope)) !== canonicalStudioJson(scope)) fail('studio_request_rejected', 403);
+    return Object.freeze({ actor: validateActor(session.user), role: session.role });
+  }
+  const withFiles = job => ({ ...job, files: studioJobFiles(base, job) });
+  async function requireReady() { if (!await jobs.ready()) fail('studio_migration_required', 503); }
+
+  async function file(id, name, method) {
+    const job = await jobs.get(id);
+    if (!job) fail('studio_job_not_found', 404);
+    const found = await files.get(studioJobBlobKey(id, name));
+    if (!found) fail('studio_job_file_missing', 404);
+    const response = { ...headers, 'Content-Type': found.contentType,
+      // Arbetsmaterial från en worker visas aldrig som aktivt innehåll på produktens ursprung.
+      'Content-Security-Policy': "default-src 'none'; sandbox", 'Cross-Origin-Resource-Policy': 'same-origin',
+      'Content-Disposition': name.startsWith('artifacts/') ? `attachment; filename="${name.slice('artifacts/'.length)}"` : 'inline',
+      ...(found.size === null ? {} : { 'Content-Length': String(found.size) }) };
+    if (method === 'HEAD') { await found.stream.cancel?.().catch(() => {}); return new Response(null, { status: 200, headers: response }); }
+    return new Response(found.stream, { status: 200, headers: response });
+  }
+
+  return Object.freeze({ async handle(request) {
+    try {
+      request = normalizeNativeStudioRequest(request, config); assertNativeStudioRequest(request, config);
+      const url = new URL(request.url);
+      if (url.pathname !== base && !url.pathname.startsWith(`${base}/`)) fail('studio_job_not_found', 404);
+      const parts = url.pathname.slice(base.length).split('/').filter(Boolean);
+      const first = await principal(request);
+      const read = ['GET', 'HEAD'].includes(request.method);
+      if (!read && (request.headers.get('origin') !== url.origin || !['same-origin', 'none'].includes(request.headers.get('sec-fetch-site')))) fail('studio_request_rejected', 403);
+      if (!read && request.method !== 'POST') return new Response(null, { status: 405, headers: { ...headers, Allow: 'GET, HEAD, POST' } });
+
+      if (parts.length === 0) {
+        if (read) { await requireReady(); return json({ jobs: (await jobs.list()).map(withFiles) }); }
+        const body = await readStudioDocumentJson(request);
+        const job = validateStudioJobRequest(body);
+        await requireReady();
+        // Sessionen kontrolleras igen precis före skrivningen, som i övriga Admin-vägar.
+        const current = await principal(request);
+        if (current.actor !== first.actor || current.role !== first.role) fail('studio_request_rejected', 403);
+        return json({ job: withFiles(await jobs.enqueue(job, { actor: first.actor })) }, 201);
+      }
+      const id = parts[0];
+      if (!isStudioJobId(id)) fail('studio_job_not_found', 404);
+      if (read && parts.length === 1) {
+        await requireReady();
+        const job = await jobs.get(id);
+        if (!job) fail('studio_job_not_found', 404);
+        return json({ job: withFiles(job) });
+      }
+      if (read && parts.length >= 3 && parts[1] === 'files') {
+        const name = parts.slice(2).join('/');
+        if (!isStudioJobFileName(name)) fail('studio_job_file_invalid', 404);
+        await requireReady();
+        return await file(id, name, request.method);
+      }
+      if (!read && parts.length === 2 && parts[1] === 'cancel') {
+        await requireReady();
+        const current = await principal(request);
+        if (current.actor !== first.actor || current.role !== first.role) fail('studio_request_rejected', 403);
+        return json({ job: withFiles(await jobs.requestCancel(id, { actor: first.actor })) }, 202);
+      }
+      if (read) fail('studio_job_not_found', 404);
+      return new Response(null, { status: 405, headers: { ...headers, Allow: 'GET, HEAD' } });
+    } catch (error) { return jobsErrorResponse(error); }
+  } });
+}
+
+let apiPromise;
+async function nativeJobsApi() {
+  apiPromise ??= studioNativeRuntime().then(runtime => createStudioJobsApi({ authorize: runtime.authorize, config: runtime.config, repository: runtime.repository }))
+    .catch(error => { apiPromise = undefined; throw error; });
+  return apiPromise;
+}
+export async function handleStudioJobsRequest(request) {
+  try { return await (await nativeJobsApi()).handle(request); }
+  catch (error) { return jobsErrorResponse(error); }
+}

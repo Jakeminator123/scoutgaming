@@ -1,0 +1,53 @@
+name: Studio worker container check
+
+# The Studio worker image (services/studio-worker/Dockerfile, Render scoutgaming-studio-worker).
+# Advisory like the game image check (not part of the CI gate); it runs only when the image's own
+# inputs change. It builds without publishing or deploying, resolves the locked dependencies offline,
+# and starts the worker without configuration, which must refuse with a fixed code.
+on:
+  pull_request:
+    branches: [main, preview]
+    paths:
+      - .github/workflows/studio-worker-container.yml
+      - services/studio-worker/**
+      - packages/studio-registry/server/studio-jobs-contract.mjs
+      - packages/studio-registry/server/studio-job-blob.mjs
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: studio-worker-container-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  worker-image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the worker image without publishing or deployment
+        run: docker build --progress=plain -f services/studio-worker/Dockerfile -t studio-worker:check .
+      - name: Verify dependencies, tools and the fail-closed start offline
+        run: |
+          docker run --rm --network none --entrypoint node studio-worker:check -e '
+            const assert=require("node:assert/strict"),fs=require("node:fs"),{createRequire}=require("node:module"),{execFileSync}=require("node:child_process");
+            const manifest="/app/services/studio-worker/package.json",load=createRequire(manifest);
+            for(const name of Object.keys(JSON.parse(fs.readFileSync(manifest,"utf8")).dependencies))load.resolve(name);
+            for(const tool of [["ffmpeg","-version"],["ffprobe","-version"],["python3","--version"]])execFileSync(tool[0],[tool[1]],{stdio:"ignore"});
+            assert.equal(fs.existsSync("/app/apps"),false,"the worker image carries no app code");
+            assert.equal(fs.existsSync("/app/services/studio-worker/test"),false,"tests stay out of the image");
+            assert.equal(fs.existsSync("/app/services/studio-worker/pipelines/snabblage/lib/index.mjs"),true,"the snabblage library is in the image");
+            assert.equal(process.getuid(),1000,"the worker runs as node");
+          '
+          set +e
+          output=$(docker run --rm --network none studio-worker:check 2>&1); status=$?
+          set -e
+          echo "$output"
+          test "$status" -eq 1
+          echo "$output" | grep -q '"code":"studio_worker_database_url_missing"'

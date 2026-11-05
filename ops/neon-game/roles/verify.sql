@@ -154,7 +154,9 @@ matrix(schema_name, table_name, privileges) AS (VALUES
   ('croupier_studio', 'speech_execution_leases', 'SELECT, INSERT, UPDATE'),
   ('croupier_studio', 'speech_reply_records', 'SELECT, INSERT, UPDATE'),
   ('croupier_studio', 'speech_requests', 'SELECT, INSERT, UPDATE'),
-  ('croupier_studio', 'storage_migrations', 'SELECT')),
+  ('croupier_studio', 'storage_migrations', 'SELECT'),
+  ('croupier_studio', 'studio_job_cancellations', 'SELECT, INSERT'),
+  ('croupier_studio', 'studio_jobs', 'SELECT, INSERT')),
 actual AS (
   SELECT n.nspname::text AS schema_name, c.relname::text AS table_name, role.oid IS NOT NULL AS app_exists,
     concat_ws(', ',
