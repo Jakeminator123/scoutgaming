@@ -231,10 +231,12 @@ projektutkastet; sparningen kräver att spelmotorn läser v46.
 **Lobbymedia** finns på grundloopens kort under **Vila**: lobbyns dealerkort
 visar en stillbild och en kort tyst loop som spelmotorn härleder ur den
 kopplade grundloopen (kvadratiskt utsnitt kring huvud och skuldror, grön
-bakgrund ersatt med lobbyns vita duk). Saknas de, eller har grundloopen bytts,
-skapas de av sig själva när kartan öppnas med sparat utkast; **Skapa
-lobbymedia ur grundloopen** / **Skapa om** gör samma sak på begäran. Ett
-osparat utkast väntar: spara först. Filerna blir material (**Material**,
+bakgrund ersatt med lobbyns vita duk). När en dealer får sin grundloop sparad
+och saknar lobbymedia skapas de av sig själva en stund efter sparningen, även
+om kartan inte är öppen; befintlig lobbymedia ersätts aldrig av sig själv.
+Saknas de ändå, eller har grundloopen bytts, skapas de när kartan öppnas med
+sparat utkast; **Skapa lobbymedia ur grundloopen** / **Skapa om** gör samma
+sak på begäran. Ett osparat utkast väntar: spara först. Filerna blir material (**Material**,
 rollen lobbymedia), äldre versioner arkiveras, och spelborden måste
 publiceras om innan lobbyn visar de nya. Tills en dealer har lobbymedia visar
 lobbyn dealerns namn. Sparningen kräver att spelmotorn läser v47.
