@@ -1,7 +1,8 @@
 // Databasrollerna (docs/operations/DATABASE-ROLES.md): ops/neon-game/roles och ops/neon-studio/roles
-// körs oförändrade på PGlite (PostgreSQL 18, samma som Neon) i databaserna croupier_game och
-// croupier_staging, med migratorn som ägare och rollerna skapade av en CREATEROLE-roll som
-// neondb_owner. Proven visar exakt matris och idempotens i båda miljöerna, att motorns och
+// körs oförändrade på PGlite (PostgreSQL 18, samma som Neon) i databaserna croupier_game,
+// croupier_staging och scoutgaming_main (produktionens nya databas), med migratorn som ägare och
+// rollerna skapade av en CREATEROLE-roll som neondb_owner. Proven visar exakt matris och
+// idempotens i alla tre, att rollnamnen följer databasen och andra databaser nekas, att motorns och
 // Studios skrivvägar fungerar som approllen, att läsrollen läser readiness men inte kan skriva,
 // att default privileges täcker en ny tabell och att matrisen är exakt det koden skriver. Readiness
 // jämför matrisen med approllens rättigheter (releaseordningen), lösenord sätts bara som SCRAM-hash
@@ -45,6 +46,8 @@ const FILES = Object.freeze({ roles: 'ops/neon-game/roles/01-roles.sql', passwor
 const ENVIRONMENTS = Object.freeze({
   production: Object.freeze({ database: 'croupier_game', migrator: 'croupier_game', app: 'croupier_game_app', readonly: 'croupier_game_readonly' }),
   preview: Object.freeze({ database: 'croupier_staging', migrator: 'croupier_staging_migrator', app: 'croupier_staging_app', readonly: 'croupier_staging_readonly' }),
+  // Production after the fresh start (plan Ren produktion, still stamped production): a new database.
+  main: Object.freeze({ database: 'scoutgaming_main', migrator: 'scoutgaming_main_migrator', app: 'scoutgaming_main_app', readonly: 'scoutgaming_main_readonly' }),
 });
 const SCHEMAS = Object.freeze(['croupier_auth', 'croupier_game', 'croupier_studio']);
 const READONLY_TABLES = Object.freeze(['croupier_game.storage_migrations', 'croupier_studio.operator_packages', 'croupier_studio.storage_migrations']);
@@ -57,6 +60,14 @@ const errorCode = async promise => { try { await promise; return null; } catch (
 // also uses). verify.sql's copy must agree.
 const MATRIX = await loadRoleMatrix();
 
+/** Step 2 of the role guide's plan for scoutgaming_main: the SQL block that hands the database to the migrator. */
+async function handoverStatements() {
+  const guide = await source('docs/operations/DATABASE-ROLES.md');
+  const block = /```sql\n((?:(?!```)[\s\S])*ALTER DATABASE scoutgaming_main OWNER TO scoutgaming_main_migrator;(?:(?!```)[\s\S])*)```/.exec(guide)?.[1];
+  assert.ok(block, 'the role guide shows the handover of scoutgaming_main');
+  return block.split('\n').map(line => line.trim()).filter(Boolean);
+}
+
 async function runScript(pool, sql) {
   const client = await pool.connect();
   try { await client.query(sql); } finally { await client.release(); }
@@ -66,15 +77,23 @@ async function runScript(pool, sql) {
 // neondb_owner (CREATEROLE, pg_read_all_data via neon_superuser in Neon) creates roles. Production
 // also has Studio 016's table owned by neondb_owner and game-011 applied; preview still has the
 // broad croupier_staging_app (DML on every table, SELECT on the ledgers) and lacks 016-022's tables.
+// scoutgaming_main follows the role guide's step plan for the new database: neondb_owner creates it
+// empty and runs 01-roles.sql, hands it to the migrator with the guide's own statements, and the
+// migrator builds production's schema, so nothing else owns a table.
 async function environment(name) {
-  const env = ENVIRONMENTS[name], preview = name === 'preview';
-  const bootstrap = ['CREATE ROLE neon_superuser NOLOGIN', 'CREATE ROLE neondb_owner LOGIN CREATEROLE CREATEDB',
-    'GRANT pg_read_all_data TO neondb_owner', `CREATE ROLE ${ident(env.migrator)} LOGIN`];
+  const env = ENVIRONMENTS[name], preview = name === 'preview', fresh = name === 'main';
+  const bootstrap = ['CREATE ROLE neon_superuser NOLOGIN', 'CREATE ROLE neondb_owner LOGIN CREATEROLE CREATEDB', 'GRANT pg_read_all_data TO neondb_owner'];
+  if (!fresh) bootstrap.push(`CREATE ROLE ${ident(env.migrator)} LOGIN`);
   if (preview) bootstrap.push(`CREATE ROLE ${ident(env.app)} LOGIN NOINHERIT`);
-  const cluster = await createPgliteRoleDatabase({ database: env.database, owner: env.migrator, bootstrap });
+  const cluster = await createPgliteRoleDatabase({ database: env.database, owner: fresh ? 'neondb_owner' : env.migrator, bootstrap });
   const superuser = cluster.as(null), migrator = cluster.as(env.migrator), neondb = cluster.as('neondb_owner');
-  // The pre-PostgreSQL-15 default that let every role create objects in public.
-  await superuser.query('GRANT CREATE ON SCHEMA public TO PUBLIC');
+  if (fresh) {
+    await neondb.query(await source(FILES.roles));
+    for (const statement of await handoverStatements()) await neondb.query(statement);
+  } else {
+    // The pre-PostgreSQL-15 default that let every role create objects in public.
+    await superuser.query('GRANT CREATE ON SCHEMA public TO PUBLIC');
+  }
   const product = await source('ops/neon-game/product-schema.sql');
   await migrator.query(product);
   await migrator.query('INSERT INTO croupier_game.storage_migrations(version,checksum,source_hashes,applied_at) VALUES ($1,$2,$3,$4)',
@@ -94,7 +113,7 @@ async function environment(name) {
     }
     await migrator.query(`REVOKE INSERT, UPDATE, DELETE ON croupier_game.storage_migrations, croupier_studio.storage_migrations FROM ${env.app}`);
     await migrator.query(`GRANT CONNECT ON DATABASE ${env.database} TO ${env.app}`);
-  } else {
+  } else if (name === 'production') {
     await superuser.query('GRANT USAGE, CREATE ON SCHEMA croupier_studio TO neondb_owner');
     await superuser.query('ALTER TABLE croupier_studio.moving_drift_control OWNER TO neondb_owner');
     await neondb.query(`GRANT SELECT, INSERT, UPDATE ON croupier_studio.moving_drift_control TO ${env.migrator}`);
@@ -154,7 +173,7 @@ test('the three copies of the matrix agree and every row names known privileges'
   }
 });
 
-for (const name of ['production', 'preview']) {
+for (const name of ['production', 'preview', 'main']) {
   test(`${name}: the role files leave exactly the matrix, idempotently, and verify.sql shows no deviation`, async () => {
     const env = await prepared(name);
     const tables = (await env.superuser.query(`SELECT n.nspname || '.' || c.relname AS name FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -187,11 +206,16 @@ for (const name of ['production', 'preview']) {
       assert.ok(env.firstNotices.some(notice => /roles_granted som neondb_owner: moving_drift_control$/.test(notice)));
       assert.ok(env.firstNotices.some(notice => /roles_absent_tables.*lissabon_profile_sessions, croupier_game\.lissabon_profiles/.test(notice)));
     }
+    // The files pick the names from current_database(), and in the new database the migrator owns every table.
+    assert.ok(env.firstNotices.includes(`roles_ready: migrator ${env.migrator.role}, app ${env.app.role}, readonly ${env.readonly.role}`), env.firstNotices.join('\n'));
+    if (name === 'main') assert.equal(env.firstNotices.some(notice => notice.startsWith('roles_other_owner')), false);
     assert.equal(env.firstNotices.some(notice => notice.startsWith('roles_unlisted_tables')), false);
 
-    // verify.sql before: production has no app role yet; preview's app role is broader than the matrix.
+    // verify.sql before: production has no app role yet; the new database's app role (from step 1)
+    // holds nothing yet; preview's app role is broader than the matrix.
     const deviations = results => results[4].rows;
     if (name === 'production') assert.ok(deviations(env.before).length === tables.length && deviations(env.before).every(row => row.app_exists === false));
+    else if (name === 'main') assert.ok(deviations(env.before).length > 0 && deviations(env.before).every(row => row.app_exists === true && row.actual === ''));
     else assert.ok(deviations(env.before).some(row => row.table_name === 'transactions' && row.actual === 'SELECT, INSERT, UPDATE, DELETE'));
     // verify.sql after, as the read-only role itself: no deviations and the documented shape.
     const verify = await env.readonly.query(await source(FILES.verify));
@@ -201,6 +225,9 @@ for (const name of ['production', 'preview']) {
     assert.deepEqual(verify[2].rows.find(row => row.rolname === env.readonly.role), { rolname: env.readonly.role, writable_tables: '0',
       creatable_schemas: '0', write_all: false, neon_superuser: false, login: true });
     assert.equal(verify[9].rows[0].game_ledger > 0, true);
+    // Readiness, as the read-only role, finds this database's app role and nothing to report.
+    assert.deepEqual(await readAppGrants({ pool: env.readonly, matrix: MATRIX }),
+      { status: 'checked', database: env.database, app: env.app.role, missing: [], extra: [], unlisted: [] });
 
     // A second run changes nothing.
     const before = [app, readonly, await aclSnapshot(env)];
@@ -210,14 +237,58 @@ for (const name of ['production', 'preview']) {
 }
 
 test('every role file, verify.sql and readiness name the same roles per database', async () => {
+  const databases = Object.keys(ROLE_NAMES).sort();
+  assert.deepEqual(Object.values(ENVIRONMENTS).map(env => env.database).sort(), databases);
   for (const env of Object.values(ENVIRONMENTS)) assert.deepEqual(ROLE_NAMES[env.database], { migrator: env.migrator, app: env.app, readonly: env.readonly });
-  const rows = text => [...text.matchAll(/\('(croupier_[a-z]+)', '(croupier_[a-z_]+)', '(croupier_[a-z_]+)', '(croupier_[a-z_]+)'\)/g)]
+  const rows = text => [...text.matchAll(/\('([a-z_]+)', '([a-z_]+)', '([a-z_]+_app)', '([a-z_]+_readonly)'\)/g)]
     .map(([, database, migrator, app, readonly]) => [database, { migrator, app, readonly }]);
   for (const file of [FILES.roles, FILES.game, FILES.studio, FILES.verify]) {
     const found = rows(await source(file));
-    assert.equal(found.length >= 2, true, `${file} names both databases`);
+    assert.deepEqual([...new Set(found.map(([database]) => database))].sort(), databases, `${file} names every database`);
     for (const [database, names] of found) assert.deepEqual(names, ROLE_NAMES[database], `${file}: ${database}`);
   }
+  // verify.sql's narrower lists (the app role, the read-only role or both) name every database too.
+  const verify = await source(FILES.verify);
+  const blocks = [...verify.matchAll(/WITH env\(database_name, ([a-z, ]+)\) AS \(VALUES([^;]*?\))\)/g)];
+  assert.equal(blocks.length, verify.split('WITH env(').length - 1, 'every env list in verify.sql is read');
+  for (const [, columns, body] of blocks) {
+    const tuples = [...body.matchAll(/\(([^()]*)\)/g)].map(([, tuple]) => tuple.split(', ').map(value => value.replace(/^'|'$/g, '')));
+    assert.deepEqual(tuples.map(([database]) => database).sort(), databases, `verify.sql env(${columns})`);
+    for (const [database, ...names] of tuples) {
+      assert.deepEqual(names, columns.split(', ').map(column => ROLE_NAMES[database][column]), `verify.sql env(${columns}): ${database}`);
+    }
+  }
+});
+
+test('scoutgaming_main: 01-roles.sql creates all three roles in a new database, and the grant files wait for the handover and the schema', async () => {
+  const names = ROLE_NAMES.scoutgaming_main;
+  const fresh = await createPgliteRoleDatabase({ database: 'scoutgaming_main', owner: 'neondb_owner',
+    bootstrap: ['CREATE ROLE neon_superuser NOLOGIN', 'CREATE ROLE neondb_owner LOGIN CREATEROLE CREATEDB'] });
+  try {
+    const neondb = fresh.as('neondb_owner'), migrator = fresh.as(names.migrator);
+    await neondb.query(await source(FILES.roles));
+    assert.deepEqual(fresh.notices.filter(notice => notice.startsWith('roles_')), [
+      ...[names.migrator, names.app, names.readonly].map(role => `roles_created: ${role}`),
+      `roles_ready: migrator ${names.migrator}, app ${names.app}, readonly ${names.readonly}`]);
+    const roles = (await fresh.as(null).query(`SELECT rolname, rolcanlogin, rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls AS elevated
+      FROM pg_roles WHERE rolname LIKE 'scoutgaming_main%' ORDER BY 1`)).rows;
+    assert.deepEqual(roles, [names.app, names.migrator, names.readonly].map(rolname => ({ rolname, rolcanlogin: true, elevated: false })));
+    // Readiness finds this database's app role; with no schema yet only schema USAGE is missing.
+    assert.deepEqual(await readAppGrants({ pool: neondb, matrix: MATRIX }), { status: 'checked', database: 'scoutgaming_main', app: names.app,
+      missing: SCHEMAS.map(schema => `${schema}:USAGE`), extra: [], unlisted: [] });
+    // Before the handover: the grant files refuse, and CREATEROLE alone cannot hand the database over (PostgreSQL 16+).
+    await assert.rejects(migrator.query(await source(FILES.game)), /roles_database_owner: scoutgaming_main_migrator/);
+    await assert.rejects(neondb.query(`ALTER DATABASE scoutgaming_main OWNER TO ${names.migrator}`), /must be able to SET ROLE/);
+    const memberships = async () => (await fresh.as(null).query(`SELECT a.admin_option, a.inherit_option, a.set_option FROM pg_auth_members a
+      WHERE a.roleid = $1::regrole AND a.member = 'neondb_owner'::regrole ORDER BY 1, 2, 3`, [names.migrator])).rows;
+    const before = await memberships();
+    for (const statement of await handoverStatements()) await neondb.query(statement);
+    assert.equal((await fresh.as(null).query('SELECT pg_get_userbyid(datdba) AS owner FROM pg_database WHERE datname = current_database()')).rows[0].owner, names.migrator);
+    assert.deepEqual(await memberships(), before, 'the handover gives back the SET it took');
+    // Before the schema: both grant files refuse.
+    await assert.rejects(migrator.query(await source(FILES.game)), /roles_schema_owner/);
+    await assert.rejects(migrator.query(await source(FILES.studio)), /roles_schema_owner/);
+  } finally { await fresh.end(); }
 });
 
 test('the role files refuse another database, the wrong runner and a console-created role', async () => {
@@ -226,17 +297,23 @@ test('the role files refuse another database, the wrong runner and a console-cre
   await assert.rejects(env.readonly.query(await source(FILES.studio)), /roles_run_as_owner/);
   await assert.rejects(env.app.query(await source(FILES.roles)), /roles_requires_createrole/);
 
-  const other = await createPgliteRoleDatabase({ database: 'croupier_staging_restore', owner: 'croupier_staging_migrator',
-    bootstrap: ['CREATE ROLE neon_superuser NOLOGIN', 'CREATE ROLE neondb_owner LOGIN CREATEROLE',
-      'CREATE ROLE croupier_staging_migrator LOGIN', 'CREATE ROLE croupier_game LOGIN',
-      'CREATE ROLE croupier_game_app LOGIN', 'GRANT neon_superuser TO croupier_game_app'] });
-  try {
-    for (const file of [FILES.roles, FILES.game, FILES.studio]) {
-      await assert.rejects(other.as('neondb_owner').query(await source(file)), /_unknown_database: croupier_staging_restore/, file);
-    }
-    // Readiness skips the grant comparison in a restore database instead of guessing role names.
-    assert.equal((await readAppGrants({ pool: other.as('neondb_owner'), matrix: MATRIX })).status, 'unknown_database');
-  } finally { await other.end(); }
+  // Only the exact names in ROLE_NAMES count: a restore of preview or of the new production database
+  // is refused, even on a branch whose cluster already has that environment's roles.
+  const restores = [
+    ['croupier_staging_restore', 'croupier_staging_migrator', ['CREATE ROLE croupier_game LOGIN', 'CREATE ROLE croupier_game_app LOGIN', 'GRANT neon_superuser TO croupier_game_app']],
+    ['scoutgaming_main_restore', 'scoutgaming_main_migrator', ['CREATE ROLE scoutgaming_main_app LOGIN', 'CREATE ROLE scoutgaming_main_readonly LOGIN']],
+  ];
+  for (const [database, owner, roles] of restores) {
+    const other = await createPgliteRoleDatabase({ database, owner,
+      bootstrap: ['CREATE ROLE neon_superuser NOLOGIN', 'CREATE ROLE neondb_owner LOGIN CREATEROLE', `CREATE ROLE ${owner} LOGIN`, ...roles] });
+    try {
+      for (const file of [FILES.roles, FILES.game, FILES.studio]) {
+        await assert.rejects(other.as('neondb_owner').query(await source(file)), new RegExp(`_unknown_database: ${database}`), `${file} in ${database}`);
+      }
+      // Readiness skips the grant comparison in a restore database instead of guessing role names.
+      assert.equal((await readAppGrants({ pool: other.as('neondb_owner'), matrix: MATRIX })).status, 'unknown_database');
+    } finally { await other.end(); }
+  }
   const consoleRole = await createPgliteRoleDatabase({ database: 'croupier_game', owner: 'croupier_game',
     bootstrap: ['CREATE ROLE neon_superuser NOLOGIN', 'CREATE ROLE neondb_owner LOGIN CREATEROLE', 'CREATE ROLE croupier_game LOGIN',
       'CREATE ROLE croupier_game_app LOGIN', 'GRANT neon_superuser TO croupier_game_app'] });
@@ -263,6 +340,7 @@ async function probe(pool, sql) {
   } finally { await client.release(); }
 }
 
+// scoutgaming_main is left out here: its privileges equal the matrix exactly (above), and PostgreSQL enforces them the same way.
 for (const name of ['production', 'preview']) {
   test(`${name}: PostgreSQL enforces the matrix for the app role and denies every write and all DDL to the read-only role`, async () => {
     const env = await prepared(name);

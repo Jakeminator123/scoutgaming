@@ -9,10 +9,12 @@ export const ROLE_FILES = Object.freeze({
   studio: new URL('../../neon-studio/roles/01-grants.sql', import.meta.url),
 });
 /** Rollnamn per databas, samma tabell som överst i varje rollfil (test/storage/database-roles.mjs
- * kontrollerar att kopiorna stämmer). */
+ * kontrollerar att kopiorna stämmer). `scoutgaming_main` är produktionens nya databas efter
+ * nystarten; `croupier_game` är dagens produktion och `croupier_staging` preview. */
 export const ROLE_NAMES = Object.freeze({
   croupier_game: Object.freeze({ migrator: 'croupier_game', app: 'croupier_game_app', readonly: 'croupier_game_readonly' }),
   croupier_staging: Object.freeze({ migrator: 'croupier_staging_migrator', app: 'croupier_staging_app', readonly: 'croupier_staging_readonly' }),
+  scoutgaming_main: Object.freeze({ migrator: 'scoutgaming_main_migrator', app: 'scoutgaming_main_app', readonly: 'scoutgaming_main_readonly' }),
 });
 export const MATRIX_PRIVILEGES = Object.freeze(['SELECT', 'INSERT', 'UPDATE', 'DELETE']);
 const MATRIX_SCHEMAS = Object.freeze(['croupier_auth', 'croupier_game', 'croupier_studio']);
@@ -43,7 +45,7 @@ const reportName = name => String(name).replace(/[^A-Za-z0-9_.$-]/g, '?').slice(
 
 /** Jämför matrisen med approllens rättigheter i den anslutna databasen. Bara katalogläsningar
  * (`has_table_privilege` och liknande fungerar för vilken roll som helst), så läsrollen räcker.
- * - `unknown_database`: databasen är inte croupier_game eller croupier_staging (till exempel en restore).
+ * - `unknown_database`: databasen saknas i ROLE_NAMES (till exempel en restore).
  * - `role_missing`: approllen finns inte än (före Jakobs rollbyte); inget kontrolleras.
  * - `checked`: `missing` är det som ger 42501 i runtime: matrisens rättigheter som saknas på
  *   befintliga tabeller, `USAGE` på de tre schemana och `USAGE` på en serial-sekvens till en tabell

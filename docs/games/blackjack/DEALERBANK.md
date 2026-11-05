@@ -1,6 +1,6 @@
 # Blackjack: dealerbank, mått och format
 
-[Till blackjackguiden](README.md). Ett rum använder alltid sitt publicerade paket.
+[Till blackjackguiden](README.md). Ett spelbord använder alltid sin publicerade version.
 
 ## Två poser
 
@@ -20,7 +20,7 @@ Identitet, kläder, kamera och posehashar är låsta per dealer. Byte av VILA kr
 
 Det gäller en dealer, ett språk och en standardtagning per fack, plus stillbilderna VILA och REDO. Det är en fullständighetsplan; motorn kräver inte alla 30 för att starta.
 
-Utanför grundbanken finns kortet **Dealer kommer in / går ut** (`transition.scene`, två fack: entré och utgång): helscensklipp i 16:9 med miljön inbakad, alltid opaka och tysta, som ritas över hela scenen i stället för som dealerlager. Dealerposen gäller bara i den ände där dealern sitter vid bordet (entrén slutar i VILA, utgången börjar i VILA). Tomma fack spärrar varken spel eller publicering; klippen ingår i inget talfack, ingen givplan och ingen tidsbudget.
+Utanför grundbanken finns kortet **Dealer kommer in / går ut** (`transition.scene`, två fack: entré och utgång): helscensklipp i 16:9 med miljön inbakad, alltid opaka och tysta, som ritas över hela spelbilden i stället för som dealerlager. Dealerposen gäller bara i den ände där dealern sitter vid bordet (entrén slutar i VILA, utgången börjar i VILA). Tomma fack spärrar varken spel eller publicering; klippen ingår i inget talfack, ingen givplan och ingen tidsbudget.
 
 Talfacken: greeting, placebets, goodluck, insurance, double, sidebet, bust, blackjack, dealerblackjack, dealerbust, win, push, lose, peek, chatter1, chatter2 och farewell. Goodluck, insurance och double har egna speak-event; övriga använder `speak.other` med exakt situation. En replik kräver matchande text, ljud, video och cue-data; ändrad text är en ny replik.
 
@@ -48,7 +48,7 @@ Vändning använder `reveal.dealer`/`dealer-hole`. Box 1 är spelarens vänstra 
 | Forge | x′=x+420, y′=y−108, skala 1 | Porträttfilen beskärs på höjden (den oanvända funktionen `stageTransform` är raderad). |
 | Höjdanpassad (Light) | x′=656,25+0,5625x, y′=0,5625y | Hela porträtthöjden ryms. |
 
-[dealerFrameRect](../../../packages/presentation/contracts/dealer-framing.mjs) använder visningshöjd × sparad `scale` samt x/y-offset; standard `scale=1` ger höjdanpassning, och `scale=16/9, x=0, y=13/45` ger Forge-beskärningen. Båda kan alltså uttryckas, men ett rum läses alltid från sin publicerade profil. Ingen automatisk crop, förflyttning eller förstoring får lösa konflikten i tysthet.
+[dealerFrameRect](../../../packages/presentation/contracts/dealer-framing.mjs) använder visningshöjd × sparad `scale` samt x/y-offset; standard `scale=1` ger höjdanpassning, och `scale=16/9, x=0, y=13/45` ger Forge-beskärningen. Båda kan alltså uttryckas, men ett spelbord läses alltid från sin publicerade profil. Ingen automatisk crop, förflyttning eller förstoring får lösa konflikten i tysthet.
 
 ## Format och lager
 

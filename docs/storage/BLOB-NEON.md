@@ -313,6 +313,45 @@ plånboksjournal.
 öppna rum eller aktivera tal. Behåll det driftkvitto som ett aktivt releasebeslut
 behöver; avslutade körlistor hör till Git-historiken.
 
+## Spegling av ett lager till återställningsmappen
+
+`tools/blob-mirror.mjs` kopierar ett helt Blob-lager till en lokal mapp med ett SHA-256-kvitto per objekt. Lagret läses bara: listningen (samma API som `list()` i `@vercel/blob`, `x-api-version: 12`, alla cursorsidor) och en GET per objekt. Verktyget används för backupen i steg 2.1 i planen Ren produktion och för varje annan hemtagning av ett lager. Kör från huvudcheckouten; målet är återställningsmappen ([lokala mappar](../../START-HERE.md#lokala-mappar)) med en `README.md` som anger ägare, syfte och gallringsvillkor. Exemplen gäller produktionslagret `croupier-media-private` (`store_AqwvebTbBHarOjvG`).
+
+1. **Token.** Lagrets token finns i spelmotorns Render-miljö (`croupier-v3`, `srv-dbd6nfon74is73aiblf0`) som `BLOB_READ_WRITE_TOKEN`. Verktyget läser den med Renders REST-API (`GET https://api.render.com/v1/services/<srv-id>/env-vars`, sida för sida, med `RENDER_API_KEY` ur `.env.local`) och skriver den bara till den gitignorerade env-filen, under ett eget namn. Värdet visas aldrig. Svaren 429 och 5xx och ett tappat anrop försöks om upp till fyra gånger med paus (`Retry-After`, annars 2, 4 och 8 sekunder); ett felsvar läses aldrig utan stängs. En token till ett annat lager (`token_other_store`), en env-fil eller dess syskonfil `<fil>.tmp` som Git inte ignorerar (`env_file_not_ignored`; token skrivs först till `.tmp` och byter sedan namn) och ett befintligt namn med annat värde (`token_env_exists`, ersätts bara med `--replace`) nekas. `--replace` byter bara variabelns egen rad och behåller indrag, `export`, tomma rader och CRLF; en ersättning som skulle ändra någon annan variabel nekas (`token_env_replace_unsafe`):
+   ```sh
+   node tools/blob-mirror.mjs --save-token-from-render srv-dbd6nfon74is73aiblf0 --env-file .env.local --token-env BLOB_READ_WRITE_TOKEN_CROUPIER_MEDIA_PRIVATE --expect-store store_AqwvebTbBHarOjvG
+   ```
+   Det egna namnet håller isär det gamla lagret och miljökontrollens `BLOB_READ_WRITE_TOKEN`, som följer main-miljöns aktuella lager.
+   Övriga avbrott i det här steget (exit 2): `invalid_arguments`, `render_key_missing` och `render_key_invalid` (`RENDER_API_KEY` i env-filen), `render_transport_failed` (inget svar efter omförsöken), `render_unauthorized`, `render_http_failed`, `render_response_unreadable`, `render_variable_missing`, `render_variable_unreadable` och `token_invalid` (värdet är ingen Blob-token).
+2. **Provkörning.** Listar och räknar, skriver inget:
+   ```sh
+   node tools/blob-mirror.mjs --env-file .env.local --token-env BLOB_READ_WRITE_TOKEN_CROUPIER_MEDIA_PRIVATE --expect-store store_AqwvebTbBHarOjvG --target <återställningsmappen>/<datum>/ren-produktion/croupier-media-private --dry-run
+   ```
+   Sista raden är en JSON-sammanfattning med antal objekt, bytes, sidor och avvikelser.
+3. **Spegling.** Samma kommando utan `--dry-run`, fyra hämtningar åt gången (`--concurrency 1`–`16`). Mappen får:
+   - `objects/<pathname>`: objektens bytes med bevarad sökväg, hashade under nedladdningen. Varje objekt laddas först ned till en temporär fil i `.partial/` bredvid `objects/`, så att det temporära namnet aldrig kan vara ett annat objekts sökväg (lagret kan ha både `x` och `x.part`). Mappen tas bort när den är tom; en kvarlämnad fil där rapporteras som `untracked_file`.
+   - `receipt.jsonl`: en rad per objekt med `pathname`, `url`, `size`, `uploadedAt`, `etag`, `sha256` och `path`, sorterad efter körningen.
+   - `summary.json`: listade objekt och bytes, sidor, speglade objekt (hämtade, oförändrade och mappmarkörer), en ny listning efter kopieringen, kvittots SHA-256, `deviations` och `ok`.
+   - `mirror.json`: vilket lager mappen speglar.
+
+   Körningen kan återupptas. Ett objekt hämtas inte igen när kvittot redan har samma url, storlek och `uploadedAt` och den lokala filen har samma storlek och hash. Målet måste vara tomt eller en tidigare spegling av samma lager, får inte ligga i en Git-checkout och måste ha plats. Token skickas bara till lagrets egna värdar (`<lager>.private|public.blob.vercel-storage.com`), objekten hämtas okomprimerade (`accept-encoding: identity`) och omdirigeringar följs inte. Ett tappat anrop, 429 och 5xx försöks om upp till fyra gånger; ett lokalt skrivfel försöks inte om.
+
+   Avbrott (exit 2; lagret ändras aldrig):
+   - Argument och token: `invalid_arguments`, `env_file_unreadable`, `token_missing`, `token_invalid` (inte en läs-/skrivtoken för Blob), `token_other_store`.
+   - Målet: `target_inside_checkout`, `target_unreadable`, `target_not_empty` (inte tomt och ingen spegling), `target_other_store`, `disk_space` (för lite ledigt utrymme för det som ska hämtas plus 256 MB), `receipt_would_shrink` (se nedan).
+   - Listningen: `blob_unauthorized` (401/403, också vid en hämtning), `listing_http_failed` (annan status efter omförsöken; 0 betyder inget svar), `listing_too_many_pages` (fler än 1000 sidor), `listing_cursor_repeated`, `listing_incomplete` (`hasMore` utan cursor), `listing_duplicate_pathname`, `listing_unreadable`.
+   - Skrivning: `receipt_write_failed` (kvittoraden kunde inte läggas till). Ett oväntat fel skrivs som `unexpected_error`.
+
+   Avvikelser (exit 1, `ok: false`): `unsafe_pathname` (traversal eller ett namn Windows inte kan lagra), `pathname_case_collision`, `pathname_conflict` (en fil där ett annat objekt behöver en mapp), `folder_marker_with_bytes`, `unexpected_host`, `download_size_mismatch`, `download_failed` (felstatus eller avbruten överföring efter omförsöken), `object_vanished`, `write_failed` (lokalt filfel för ett objekt, till exempel full disk, nekad åtkomst eller för lång sökväg; resten kopieras), `store_changed` (lagret ändrades under kopieringen) och `untracked_file`. Exit 0 betyder att varje listat objekt finns med kvitto och att den andra listningen är lika. Kvittot har sökvägar och URL:er men ingen token.
+
+   **En färdig backup kontrolleras bara med `--verify`.** En ny spegling mot samma mapp skriver om `receipt.jsonl` och `summary.json` efter den nya listningen. Har lagret sedan dess tappat objekt som kvittot har, skulle deras rader försvinna ur backupen; körningen (även `--dry-run`) nekas då med `receipt_would_shrink` innan något hämtas eller skrivs, med antalet och de första sökvägarna. Spegla ett ändrat lager till en ny mapp.
+4. **Verifiera.** Läser bara lokalt: hashar om varje fil i kvittot och rapporterar ändrade (`changed`), saknade (`missing`) och okända filer (`untracked_file`), ett ändrat kvitto (`receipt_changed`), ett kvitto med annat antal rader än sammanfattningen (`receipt_count`) och en osäker sökväg i kvittot (`unsafe_pathname`). Exit 0 kräver dessutom `ok: true` i sammanfattningen. En mapp utan läsbar `mirror.json` och `summary.json` (`mirror_unreadable`) eller med en trasig kvittorad (`receipt_unreadable`) ger exit 2:
+   ```sh
+   node tools/blob-mirror.mjs --verify --target <återställningsmappen>/<datum>/ren-produktion/croupier-media-private
+   ```
+
+**Neon-snapshot av databasen.** Steg 2.1 tar också en manuell snapshot av produktionsgrenen (`croupier-production`, `wandering-hill-60561912`, grenen `br-flat-fog-b161a6r8`). Den omfattar grenens alla databaser, också `croupier_game`, och raderar inget. Snapshoten tas i Neon-konsolen (Backup & restore), med Neon MCP `create_snapshot` eller med API:t: `POST https://console.neon.tech/api/v2/projects/wandering-hill-60561912/branches/br-flat-fog-b161a6r8/snapshot?name=<namn>` med `Authorization: Bearer` och `NEON_API_KEY`, utan body. Svaret har `snapshot.id` och `operations`; vänta tills varje operation står som `finished` (`GET /api/v2/projects/<projekt>/operations/<id>`). Listan står under `GET /api/v2/projects/<projekt>/snapshots`. Manuella snapshots går bara att ta på rotgrenar. Gratisplanen tillåter en, betalplanerna hundra. `NEON_API_KEY` finns i dag inte i `.env.local`. Skriv snapshotens id, namn och tid i återställningsmappens README. Vill man jämföra innehållet senare tas en innehållshash per tabell med `node tools/db-snapshot.mjs --url-file <fil> --out <återställningsmappen>/<datum>/ren-produktion/croupier_game-s0.json` ([återställningsguiden](../operations/ENVIRONMENT-RESTORATION.md#neon-backup-och-restore)).
+
 ## Rörligt tal och talworkern
 
 Flödet är OpenClaw-beslut → registrerad röst (TTS) → exakt PCM → vald och verifierad bildrutebank → läppsynk i dealerlagret. Workern väljer aldrig repliker, kort eller filmer, och förinspelade repliker spelar sin egen video och sitt eget ljud.
@@ -333,6 +372,7 @@ Flödet är OpenClaw-beslut → registrerad röst (TTS) → exakt PCM → vald o
 | Talrepliker | `packages/presentation/server/speech-reply-repository.mjs` |
 | Import av färdigt runtimeindex | `ops/neon-studio/runtime-media-import-run.mjs` och `runtime-media-import.mjs`: verifierar färdigt index och scoped katalogrevision före Neon-import och lägger bara till rader; en plan som skulle ta bort eller ändra en lagrad rad nekas. Ingen Blob-uppladdning. Den avslutade massuppladdningens exporter är pensionerad; privata migrationskvitton behålls som bevis. |
 | Rörligt tal | `services/moving-gpu-worker/`, `services/game/moving-speech-*.mjs`, `services/game/generated-speech-stream.mjs` |
+| Spegling av ett lager | `tools/blob-mirror.mjs`: hela lagret till en lokal mapp med SHA-256-kvitto, återupptagbart, med `--verify` ([spegling](#spegling-av-ett-lager-till-återställningsmappen)) |
 
 Radera inte tester för aktiva kontrakt för att deras namn innehåller Astrid eller Kevin. Medieoriginal, kalibrering och privata checkpoints är aldrig genererbara byggrester.
 ## Beständiga spärrar för katalogobjekt

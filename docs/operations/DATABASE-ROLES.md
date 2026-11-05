@@ -8,13 +8,13 @@ Läget före bytet (miljögenomgången 2026-11-03): Render `croupier-v3` och Ver
 
 | Roll | Rättigheter | Används av |
 | --- | --- | --- |
-| Migrator: `croupier_game` (produktion), `croupier_staging_migrator` (preview) | Äger databasen, schemana och tabellerna; kör all DDL och skriver migreringsledgrarna. Inga nya rättigheter. | Jakob lokalt: `tools/check-migration-readiness.mjs --apply`, de renderade `ops/neon-game`-migreringarna (`{{role}}` är migratorn) och rollfilerna. Aldrig runtime eller CI efter bytet. |
-| App: `croupier_game_app`, `croupier_staging_app` | `CONNECT`, `USAGE` på `croupier_auth`, `croupier_game` och `croupier_studio`, och per tabell exakt matrisen nedan. Ingen `CREATE`, `TRUNCATE`, `REFERENCES` eller `TRIGGER` och inget ägarskap. | `CROUPIER_GAME_DATABASE_URL` i Render-motorn och Vercel-Studio i respektive miljö; Jakobs DML-verktyg `tools/republish-rooms.mjs` och runnarna i `ops/neon-studio`. |
-| Läs: `croupier_game_readonly`, `croupier_staging_readonly` | `CONNECT`, `USAGE` på `croupier_game` och `croupier_studio`, `SELECT` på båda `storage_migrations` och på `croupier_studio.operator_packages`. Skrivskyddade transaktioner som standard. | GitHub-secrets för readiness och granskning med [`verify.sql`](../../ops/neon-game/roles/verify.sql), till exempel av `READONLY_USE`. |
+| Migrator: `croupier_game` (produktion), `croupier_staging_migrator` (preview), `scoutgaming_main_migrator` (produktionens nya databas) | Äger databasen, schemana och tabellerna; kör all DDL och skriver migreringsledgrarna. Inga nya rättigheter. | Jakob lokalt: `tools/check-migration-readiness.mjs --apply`, de renderade `ops/neon-game`-migreringarna (`{{role}}` är migratorn) och rollfilerna. Aldrig runtime eller CI efter bytet. |
+| App: `croupier_game_app`, `croupier_staging_app`, `scoutgaming_main_app` | `CONNECT`, `USAGE` på `croupier_auth`, `croupier_game` och `croupier_studio`, och per tabell exakt matrisen nedan. Ingen `CREATE`, `TRUNCATE`, `REFERENCES` eller `TRIGGER` och inget ägarskap. | `CROUPIER_GAME_DATABASE_URL` i Render-motorn och Vercel-Studio i respektive miljö; Jakobs DML-verktyg `tools/republish-rooms.mjs` och runnarna i `ops/neon-studio`. |
+| Läs: `croupier_game_readonly`, `croupier_staging_readonly`, `scoutgaming_main_readonly` | `CONNECT`, `USAGE` på `croupier_game` och `croupier_studio`, `SELECT` på båda `storage_migrations` och på `croupier_studio.operator_packages`. Skrivskyddade transaktioner som standard. | GitHub-secrets för readiness och granskning med [`verify.sql`](../../ops/neon-game/roles/verify.sql), till exempel av `READONLY_USE`. |
 
 Neons egna roller (`neondb_owner`, `neon_superuser`, `cloud_admin`) och Kevins `kevin_migration_readonly` ändras inte av filerna. `neondb_owner` skapar de nya rollerna. Skapa aldrig app- eller läsrollen i Neon-konsolens Roles-vy eller via Neons API: sådana roller blir medlemmar i `neon_superuser` och får därmed läsa och skriva allt. `01-roles.sql` nekar en sådan roll.
 
-Namnen är dagens. Miljöarkitekten äger bytet till `scoutgaming_<miljö>_migrator`, `_app` och `_readonly`. Ett namnbyte ändrar namnlistan överst i varje rollfil och i provet, inte matrisen.
+Produktionens nya databas `scoutgaming_main` i Neon-projektet `croupier-production` (planen Ren produktion; miljöstämpeln är fortsatt `production`) har rollerna `scoutgaming_main_migrator`, `scoutgaming_main_app` och `scoutgaming_main_readonly`. `croupier_game` och `croupier_staging` behåller sina namn. Rollerna för `scoutgaming_main` finns inte än: de skapas i planens steg 2.3 enligt [stegplanen](#4-ny-databas-scoutgaming_main). En ny databas eller ett namnbyte ändrar namnlistan överst i varje rollfil, `ROLE_NAMES` i [`matrix.mjs`](../../ops/neon-game/roles/matrix.mjs) och provet, inte matrisen.
 
 ### Appens matris
 
@@ -50,7 +50,7 @@ Readiness kontrollerar regeln. `tools/check-migration-readiness.mjs` jämför ma
 | Approllen har mer än matrisen | `roles_app_extra` på stderr | upplysning; efter en merge betyder det att grant-filen ska köras igen, och före merge att PR-grenen kanske ligger efter `main` |
 | En tabell saknar matrisrad | `roles_app_unlisted` på stderr | upplysning |
 | Approllen finns inte (produktionen före bytet) | `"status":"role_missing"` och `roles_app_missing` på stderr | upplysning |
-| Annan databas än `croupier_game` eller `croupier_staging` | `"status":"unknown_database"` | upplysning |
+| Annan databas än `croupier_game`, `croupier_staging` eller `scoutgaming_main` | `"status":"unknown_database"` | upplysning |
 
 Tabeller som matrisen nämner men som inte finns (valfria migreringar som inte körts) ignoreras. Kontrollen kör i jobbet `Studio migration readiness`, som körs för varje PR med serverkod eller SQL och läser previews databas för PR:er mot `preview` och produktionens för övriga. Kör `01-roles.sql` och grant-filerna i samma pass: när approllen finns jämförs den.
 
@@ -62,9 +62,9 @@ Tabeller som matrisen nämner men som inte finns (valfria migreringar som inte k
 | [`ops/neon-game/roles/01-roles.sql`](../../ops/neon-game/roles/01-roles.sql) | `neondb_owner` | Skapar saknade roller utan lösenord, sätter läsrollens skrivskydd och nekar en app- eller läsroll med utökade attribut, medlemskap eller ägda objekt. |
 | [`ops/neon-game/roles/02-password.sql`](../../ops/neon-game/roles/02-password.sql) | ingen | Bara en instruktion utan sats: lösenord sätts med psql `\password <roll>` eller Neons Reset password ([Lösenord](#lösenord)). |
 | [`ops/neon-game/roles/03-grants.sql`](../../ops/neon-game/roles/03-grants.sql) | migratorn | Databas, `public`, `croupier_auth` och `croupier_game`: anslutning, schema-`USAGE`, matrisen och default privileges. Tar bort `CREATE` på `public` från `PUBLIC`. |
-| [`ops/neon-studio/roles/01-grants.sql`](../../ops/neon-studio/roles/01-grants.sql) | migratorn, i produktionen även `neondb_owner` | `croupier_studio`. Ändrar bara tabeller som den körande rollen äger. I produktionen ägs `moving_drift_control` av `neondb_owner` (Studio 016), så filen körs en andra gång som den rollen. |
+| [`ops/neon-studio/roles/01-grants.sql`](../../ops/neon-studio/roles/01-grants.sql) | migratorn, i `croupier_game` även `neondb_owner` | `croupier_studio`. Ändrar bara tabeller som den körande rollen äger. I `croupier_game` ägs `moving_drift_control` av `neondb_owner` (Studio 016), så filen körs en andra gång som den rollen där. |
 
-Filerna väljer namnen efter `current_database()` (`croupier_game` eller `croupier_staging`) och nekar andra databaser, även restore-databaserna. De är idempotenta och atomiska: ett fel lämnar allt som före körningen. `lock_timeout` är 5 sekunder. Kör dem i Neon-konsolens SQL-redigerare med rätt gren, databas och roll, eller med psql och rollens egen anslutning när konsolen inte erbjuder rollen (previews migrator är skapad med SQL). Spara inget lösenord i redigerarens historik.
+Filerna väljer namnen efter `current_database()` (`croupier_game`, `croupier_staging` eller `scoutgaming_main`) och nekar andra databaser (`roles_unknown_database`), även restore-databaserna. De är idempotenta och atomiska: ett fel lämnar allt som före körningen. `lock_timeout` är 5 sekunder. Kör dem i Neon-konsolens SQL-redigerare med rätt gren, databas och roll, eller med psql och rollens egen anslutning när konsolen inte erbjuder rollen (previews migrator är skapad med SQL). Spara inget lösenord i redigerarens historik.
 
 ### Lösenord
 
@@ -116,6 +116,26 @@ Fråga 3 i `verify.sql` visar varje roll vars namn innehåller `readonly`, med a
 - Har rollen skrivbara tabeller, `write_all` eller `neon_superuser` är fyndet bekräftat. CI använder nu den nya läsrollen, så ta bort `READONLY_USE` i Neon-konsolens Roles-vy (en konsolskapad roll hanteras där). Kontrollera först med fråga 4 att den inte äger något.
 - `kevin_migration_readonly` behålls enligt Jakobs beslut 2026-10-27. Visar den skrivrättigheter rapporteras det till Jakob; rollfilerna ändrar den inte.
 
+### 4. Ny databas `scoutgaming_main`
+
+Planen Ren produktion, steg 2.3, i projektet `croupier-production`. Databasen är ny, så `verify.sql` har inget FÖRE-läge där och ingen tabell ägs av `neondb_owner`.
+
+1. Skapa den tomma databasen `scoutgaming_main` och kör `01-roles.sql` i den, båda som `neondb_owner`. Filen skapar `scoutgaming_main_migrator`, `scoutgaming_main_app` och `scoutgaming_main_readonly` utan lösenord.
+2. Lämna över databasen till migratorn, fortfarande som `neondb_owner`. PostgreSQL 16 och senare kräver att den som byter ägare kan `SET ROLE` till den nya ägaren, och `CREATEROLE` ger bara `ADMIN` på rollen, så rätten tas och lämnas tillbaka i samma pass:
+
+   ```sql
+   GRANT scoutgaming_main_migrator TO neondb_owner WITH INHERIT FALSE, SET TRUE;
+   ALTER DATABASE scoutgaming_main OWNER TO scoutgaming_main_migrator;
+   REVOKE scoutgaming_main_migrator FROM neondb_owner;
+   ```
+
+3. Sätt lösenord för de tre rollerna enligt [Lösenord](#lösenord).
+4. Bygg schemat som migratorn (`product-schema.sql`, spelets och Studios migreringar, `tools/check-migration-readiness.mjs --apply`), så att migratorn äger schemana och tabellerna. Före steg 2 nekar `03-grants.sql` med `roles_database_owner` och före steg 4 båda grant-filerna med `roles_schema_owner`.
+5. Kör `03-grants.sql` och sedan Studios fil som migratorn, en gång var.
+6. Logga in som `scoutgaming_main_readonly` och kör `verify.sql`. Förväntat: fråga 5 tom, fråga 6 tre `SELECT`-rader, fråga 3 noll skrivbara tabeller för läsrollen och fråga 10 `on`.
+
+Att runtime, Vercel och GitHub-secrets byter till den nya databasen hör till planens steg 2.5, inte till rollfilerna.
+
 ## Migreringar och readiness efter bytet
 
 - `tools/check-migration-readiness.mjs` läser båda ledgrarna och katalogen i en `REPEATABLE READ READ ONLY`-transaktion och räknar paket utan rum i `operator_packages`. Den behöver bara `SELECT` på de tre tabellerna; att migratorn äger ledgern spelar ingen roll. Rapportraden visar den anslutna rollen, så CI-loggen visar läsrollen.
@@ -131,8 +151,8 @@ Fråga 3 i `verify.sql` visar varje roll vars namn innehåller `readonly`, med a
 
 ## Vad provet visar och inte visar
 
-[`test/storage/database-roles.mjs`](../../test/storage/database-roles.mjs) körs i sviten `database` (`sh .githooks/pre-commit-full database`). Det bygger båda miljöerna på PGlite (PostgreSQL 18) med migratorn som ägare och dagens avvikelser (produktionens `moving_drift_control` ägd av `neondb_owner`, previews breda approll) och kör sedan filerna i dokumenterad ordning, två gånger. Det visar exakt matris och idempotens, att PostgreSQL nekar allt utanför matrisen och all DDL, motorns skrivvägar (spelare, saldo, nativt bord, BO-konto med triggern, Partner-API, sessioner, chattminne och probe), en spelad hand vid delat bord, Studios paketpublicering och startkontroll, readiness som läsroll och `--apply` som nekas, och default privileges för en ny tabell. Det visar också readinessens grantkontroll: tyst före rollbytet, grön efter filerna, röd när en PR vidgar matrisen innan grant-filen körts och grön igen efteråt. Att ett förhashat SCRAM-lösenord lagras som det är provas på PGlite, och att restorefiltret i [återställningsguiden](ENVIRONMENT-RESTORATION.md#neon-backup-och-restore) behåller just de default privileges som restorerollen kan återskapa. Det visar inte inloggning, Neons pooler, att Neon tar emot ett förhashat lösenord eller rollens `ALTER ROLE ... SET`, som gäller vid inloggning; det kontrollerar `verify.sql` i Neon.
+[`test/storage/database-roles.mjs`](../../test/storage/database-roles.mjs) körs i sviten `database` (`sh .githooks/pre-commit-full database`). Det bygger de tre databaserna på PGlite (PostgreSQL 18) med migratorn som ägare och dagens avvikelser (produktionens `moving_drift_control` ägd av `neondb_owner`, previews breda approll; `scoutgaming_main` utan avvikelser) och kör sedan filerna i dokumenterad ordning, två gånger. `scoutgaming_main` byggs i [stegplanens](#4-ny-databas-scoutgaming_main) ordning, med överlämningens satser lästa ur stegplanen. Det visar också att `01-roles.sql` skapar alla tre rollerna i en tom `scoutgaming_main` och att grant-filerna nekar före överlämningen och före schemat, att varje rollfil, `verify.sql` och readiness har samma namn per databas och att filerna nekar en restore-databas av både preview och `scoutgaming_main`. Det visar exakt matris och idempotens, att PostgreSQL nekar allt utanför matrisen och all DDL, motorns skrivvägar (spelare, saldo, nativt bord, BO-konto med triggern, Partner-API, sessioner, chattminne och probe), en spelad hand vid delat bord, Studios paketpublicering och startkontroll, readiness som läsroll och `--apply` som nekas, och default privileges för en ny tabell. Det visar också readinessens grantkontroll: tyst före rollbytet, grön efter filerna, röd när en PR vidgar matrisen innan grant-filen körts och grön igen efteråt. Att ett förhashat SCRAM-lösenord lagras som det är provas på PGlite, och att restorefiltret i [återställningsguiden](ENVIRONMENT-RESTORATION.md#neon-backup-och-restore) behåller just de default privileges som restorerollen kan återskapa. Det visar inte inloggning, Neons pooler, att Neon tar emot ett förhashat lösenord eller överlämningen av `scoutgaming_main`, eller rollens `ALTER ROLE ... SET`, som gäller vid inloggning; det kontrollerar `verify.sql` i Neon.
 
 ## Återställning av en dump
 
-Rollerna gäller hela databasklustret, och grant-filernas `GRANT` följer med `pg_dump`. Default privileges `FOR ROLE neondb_owner` (från Studios andra körning i produktionen) och Neons egna `FOR ROLE cloud_admin` kan inte återskapas av `croupier_game`; [återställningsguidens](ENVIRONMENT-RESTORATION.md#neon-backup-och-restore) steg 5 filtrerar därför bort alla default privileges för andra roller än restorerollen (`croupier_game`, i preview `croupier_staging_migrator`), och steg 6 sätter tillbaka `neondb_owner`s. App- och läsrollen måste finnas i målet före restoren, annars avbryts den på första `GRANT`. Rollfilerna nekar andra databaser än `croupier_game` och `croupier_staging` (`roles_unknown_database`), även en restore-databas med annat namn: kör `01-roles.sql` i en databas med rätt namn på samma Neon-gren, så gäller rollerna även restore-databasen. En gren av produktionen eller preview har redan rollerna.
+Rollerna gäller hela databasklustret, och grant-filernas `GRANT` följer med `pg_dump`. Default privileges `FOR ROLE neondb_owner` (från Studios andra körning i produktionen) och Neons egna `FOR ROLE cloud_admin` kan inte återskapas av `croupier_game`; [återställningsguidens](ENVIRONMENT-RESTORATION.md#neon-backup-och-restore) steg 5 filtrerar därför bort alla default privileges för andra roller än restorerollen (`croupier_game`, i preview `croupier_staging_migrator`), och steg 6 sätter tillbaka `neondb_owner`s. App- och läsrollen måste finnas i målet före restoren, annars avbryts den på första `GRANT`. Rollfilerna nekar andra databaser än `croupier_game`, `croupier_staging` och `scoutgaming_main` (`roles_unknown_database`), även en restore-databas med annat namn: kör `01-roles.sql` i en databas med rätt namn på samma Neon-gren, så gäller rollerna även restore-databasen. En gren av produktionen eller preview har redan rollerna.

@@ -6,7 +6,7 @@ Gemensam begreppsreferens för [blackjack](blackjack/README.md) och [roulette](r
 
 | Begrepp | Besvarar | Exempel |
 | --- | --- | --- |
-| Medietyp och lagerroll | Vad är tillgången och var används den? | Bakgrund, bord, dealerbild, dealerklipp, mask. |
+| Medietyp och lagerroll | Vad är materialet och var används det? | Bakgrund, bord, dealerbild, dealerklipp, mask. |
 | Handling | Vad händer i klippet? | Vila, till skon, utdelning till box0, hålkortsvändning, replik, rouletteutfall. |
 | Start- och slutpose | Vilka lägen kan klippet anslutas till? | VILA → REDO. Två handlingar kan båda vara REDO → REDO. |
 | Filformat | Vad innehåller bytesen? | Container, codec, mått, fps, rutor, alfa, ljud, färgprofil. |
@@ -19,12 +19,12 @@ Ett filnamn som `deal_pos1` är ett förslag. Det bevisar varken målplats, pose
 
 | Typ | Förlopp | Uppspelning |
 | --- | --- | --- |
-| Vila (grundloop) | VILA → VILA | Loopar efter kontroll av hela skarven. En aktiv vila per scen. |
+| Vila (grundloop) | VILA → VILA | Loopar efter kontroll av hela skarven. En aktiv vila per spelbild. |
 | Till skon | VILA → REDO | En gång. Bara blackjack. |
 | Utdelning, hålkortsvändning | REDO → REDO | En gång, med uppmätt målplats och kontaktruta. |
 | Från skon | REDO → VILA | En gång, tillbaka till samma låsta VILA. |
 | Replik | VILA → VILA | En gång med exakt text, språk, röst, ljud och video. Ingen loopad mening över fortsatt ljud. |
-| Dealer kommer in / går ut | Entré: → VILA. Utgång: VILA → | En gång, över hela scenen i 16:9 med miljön inbakad; alltid opak och tyst, ingen friläggning, dealerplan eller klippassning. Bara blackjack. |
+| Dealer kommer in / går ut | Entré: → VILA. Utgång: VILA → | En gång, över hela spelbilden i 16:9 med miljön inbakad; alltid opak och tyst, ingen friläggning, dealerplan eller klippassning. Bara blackjack. |
 | Rouletteutfall | Hjul och kula till ett fack | En gång efter bekräftat serverkvitto; se [utfallskraven](roulette/UTFALLSFILMER.md). |
 | Bakgrundsvideo | Miljöns egen rörelse | Egen uppspelningspolicy; ingen dealerpose eller spelresultat. |
 
@@ -47,6 +47,6 @@ Tal har exakt en ljudkälla; separat och inbäddat ljud spelas aldrig dubbelt. V
 1. Bevara originalet och mät tekniska fakta. Okänd typ ska synas.
 2. Föreslå lagerroll, handling, poser, dealer och spel separat, och markera vad som bara bygger på namnet.
 3. Förhandsvisa i rätt spel, bord och visningsprofil, minst två uppspelningar, på mobil och desktop med ljud där det ingår.
-4. Registrera beslut med identitet, tid, filhash, profil och omfattning. Teknisk validering, visuell acceptans, registrering och publicering är olika steg; ett godkänt förhandsprov publicerar inget rum.
+4. Registrera beslut med identitet, tid, filhash, profil och omfattning. Teknisk validering, visuell acceptans, registrering och publicering är olika steg; ett godkänt förhandsprov publicerar inget spelbord.
 
-Hashar skyddar identitet men bevisar inte anatomi, läppsynk, skarv eller rätt utfall. Publicerade paket och historiska referenser skyddar media från radering och tysta ersättningar.
+Hashar skyddar identitet men bevisar inte anatomi, läppsynk, skarv eller rätt utfall. Publicerade versioner och historiska referenser skyddar media från radering och tysta ersättningar.

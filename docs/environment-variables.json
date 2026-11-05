@@ -106,8 +106,7 @@
         "RENDER_GIT_COMMIT",
         "RENDER_INSTANCE_ID",
         "BO_URL",
-        "LAB_PUBLIC_URL",
-        "CROUPIER_CLOUD_LAYOUT"
+        "LAB_PUBLIC_URL"
       ],
       "blocked": [
         "DEMO_GUEST_ACCESS",
@@ -129,7 +128,7 @@
         "LAB_VIDEO_ARCHIVE"
       ],
       "constantsInCode_2026_10_29": "Historical code migration: CROUPIER_DATABASE, CROUPIER_STREAM_LANE, CROUPIER_STUDIO_NEON_POLICY and CROUPIER_MEDIA_STORAGE became fixed values; CROUPIER_PUBLIC_GAME_PATH is no longer read. The production and preview Render panel entries were removed on 2026-10-30 after compatible deployments, as recorded in panelRemovals.completed and ENVIRONMENT-VARIABLES.md. Since 2026-11-04 CROUPIER_STREAM_LANE is again an optional launcher setting with the same default (DEFAULT_STREAM_LANE, lissabon-stream-lane in ops/cloud/config.mjs); the only other accepted value is off, an empty entry counts as unset and anything else stops startup. Neither engine has the entry, so behaviour is unchanged. This is not a pending removal instruction.",
-      "launcherShape_2026_11_04": "One production shape (ops/cloud): signed Vercel ingress required (PUBLIC_URL equal to CROUPIER_PUBLIC_ORIGIN, plus CROUPIER_VERCEL_TRANSPORT_ORIGIN and CROUPIER_VERCEL_INGRESS_SECRET), Neon, private Blob, no disk. Removed: the separate-hosts layout and its selector, the unsigned direct mode, the disk/QA-mount and video-archive paths and the studio-export maintenance mode. BO_URL, LAB_PUBLIC_URL and CROUPIER_CLOUD_LAYOUT are set by the launcher for the game child only. CROUPIER_CLOUD_DATA_ROOT, LAB_VIDEO_ARCHIVE and CROUPIER_STORAGE_MAINTENANCE stop startup (ops/cloud/retired-storage.mjs); CROUPIER_STORAGE_EXPORT_SECRET, CROUPIER_GAME_ORIGIN, CROUPIER_CLOUD_LAB_CHILD, CROUPIER_P6_* and CROUPIER_LISSABON_PROFILES are no longer read by the launcher. Render REST name read 2026-11-04 (names only): croupier-v3 40 keys and scoutgaming-preview-engine 26 keys; neither has a removed name except CROUPIER_CLOUD_LAYOUT, now unread (see panelRemovals.afterDeployOfThisChange)."
+      "launcherShape_2026_11_04": "One production shape (ops/cloud): signed Vercel ingress required (PUBLIC_URL equal to CROUPIER_PUBLIC_ORIGIN, plus CROUPIER_VERCEL_TRANSPORT_ORIGIN and CROUPIER_VERCEL_INGRESS_SECRET), Neon, private Blob, no disk. Removed: the separate-hosts layout and its selector, the unsigned direct mode, the disk/QA-mount and video-archive paths and the studio-export maintenance mode. BO_URL and LAB_PUBLIC_URL are set by the launcher for the game child only; since 2026-11-05 CROUPIER_CLOUD_LAYOUT is neither read nor forwarded to the game child. CROUPIER_CLOUD_DATA_ROOT, LAB_VIDEO_ARCHIVE and CROUPIER_STORAGE_MAINTENANCE stop startup (ops/cloud/retired-storage.mjs); CROUPIER_STORAGE_EXPORT_SECRET, CROUPIER_GAME_ORIGIN, CROUPIER_CLOUD_LAB_CHILD, CROUPIER_P6_* and CROUPIER_LISSABON_PROFILES are no longer read by the launcher. Render REST name read 2026-11-04 (names only): croupier-v3 40 keys and scoutgaming-preview-engine 26 keys; neither has a removed name except CROUPIER_CLOUD_LAYOUT, now unread (see panelRemovals.afterDeployOfThisChange)."
     },
     "vercel-entry": {
       "sources": [
@@ -553,7 +552,7 @@
             "names": [
               "CROUPIER_CLOUD_LAYOUT"
             ],
-            "reason": "The launcher no longer reads the layout (one production shape since 2026-11-04). Remove only after the compatible deploy is verified; the stale entry changes nothing meanwhile."
+            "reason": "Nothing reads the layout: the launcher stopped reading it on 2026-11-04 (one production shape) and stopped forwarding it to the game child on 2026-11-05. Remove only after the compatible deploy is verified; the stale entry changes nothing meanwhile."
           }
         ],
         "afterDeployOfMiljovariabler2": [],
@@ -697,7 +696,7 @@
       "sources": [
         "tools/check-environments.mjs"
       ],
-      "note": "Read-only comparison of tools/environments.json with GitHub, Vercel, Render and the migration ledger. Credentials come from the shell or a private env file (--env-file .env.local); in CI only VERCEL_TOKEN comes from the GitHub Environment kretslopp-moln and RENDER_API_KEY is ignored under GitHub Actions, so the Render API checks run only locally; --keyless ignores all of them; the database URL variable per environment is named in the manifest (CROUPIER_GAME_DATABASE_URL for main, CROUPIER_PREVIEW_DATABASE_URL for preview), and so is the Blob token that reads the media register paths in that environment's store (BLOB_READ_WRITE_TOKEN for main, PREVIEW_BLOB_READ_WRITE_TOKEN for preview; local only, never in GitHub, and ignored under GitHub Actions like RENDER_API_KEY). Values are used for requests only and never printed.",
+      "note": "Read-only comparison of tools/environments.json with GitHub, Vercel, Render, the team's Blob stores and the migration ledger. Credentials come from the shell or a private env file (--env-file .env.local); the Vercel token is read as VERCEL_TOKEN or, when that is absent, VERCEL_TOKEN_SCOUTGAMING (the name in Jakob's .env.local); in CI only VERCEL_TOKEN comes from the GitHub Environment kretslopp-moln and RENDER_API_KEY is ignored under GitHub Actions, so the Render API checks run only locally; --keyless ignores all of them; the database URL variable per environment is named in the manifest (CROUPIER_GAME_DATABASE_URL for main, CROUPIER_PREVIEW_DATABASE_URL for preview), and so is the Blob token that reads the media register paths and lists the store's objects per role in that environment's store (BLOB_READ_WRITE_TOKEN for main, PREVIEW_BLOB_READ_WRITE_TOKEN for preview; local only, never in GitHub, and ignored under GitHub Actions like RENDER_API_KEY). Values are used for requests only and never printed; the listing yields counts, never object lists or URLs.",
       "required": [],
       "firstBoot": [],
       "conditional": [
@@ -706,7 +705,8 @@
         "CROUPIER_PREVIEW_DATABASE_URL",
         "PREVIEW_BLOB_READ_WRITE_TOKEN",
         "RENDER_API_KEY",
-        "VERCEL_TOKEN"
+        "VERCEL_TOKEN",
+        "VERCEL_TOKEN_SCOUTGAMING"
       ],
       "managed": [
         "GITHUB_ACTIONS"
@@ -723,6 +723,31 @@
       ],
       "firstBoot": [],
       "conditional": [],
+      "managed": [],
+      "blocked": []
+    },
+    "local-blob-mirror": {
+      "sources": [
+        "tools/blob-mirror.mjs"
+      ],
+      "note": "Read-only mirror of one whole Blob store to the recovery folder with a SHA-256 receipt per object (Ren produktion step 2.1), run from Jakob's or an agent's terminal, never in CI. The store token is read from the variable --token-env names, in the gitignored env file given with --env-file or the process environment; BLOB_READ_WRITE_TOKEN_CROUPIER_MEDIA_PRIVATE holds the token of croupier-media-private (store_AqwvebTbBHarOjvG), copied from BLOB_READ_WRITE_TOKEN of Render croupier-v3 by --save-token-from-render, which reads RENDER_API_KEY from the same env file. Values are used for the requests only and never printed.",
+      "required": [],
+      "firstBoot": [],
+      "conditional": [
+        "BLOB_READ_WRITE_TOKEN_CROUPIER_MEDIA_PRIVATE",
+        "RENDER_API_KEY"
+      ],
+      "managed": [],
+      "blocked": []
+    },
+    "local-neon-snapshot": {
+      "sources": [],
+      "note": "Neon API key for a manual branch snapshot (POST /api/v2/projects/{project_id}/branches/{branch_id}/snapshot) before a destructive production step, such as Ren produktion step 2.1. Kept only in the gitignored .env.local on Jakob's machine and never in GitHub; no tracked tool reads it. Today the key is absent and the snapshot is taken in the Neon console or through Neon MCP create_snapshot instead.",
+      "required": [],
+      "firstBoot": [],
+      "conditional": [
+        "NEON_API_KEY"
+      ],
       "managed": [],
       "blocked": []
     },

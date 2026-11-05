@@ -280,6 +280,16 @@ test('a browser can identify a deal but cannot change its card, hand or hidden s
   assert.deepEqual(presentationInput({ ...reveal, card: { r: 'A', s: '♥' } }, [reveal]), reveal);
 });
 
+test('select takes a speech line id of a lower-case letter and then letters or digits, 2 to 40 characters', () => {
+  for (const line of ['chatter1', 'chatter2', 'farewell', 'ab', `a${'1'.repeat(39)}`])
+    assert.deepEqual(presentationInput({ type: 'speak', line }, []), { type: 'speak', line }, line);
+  const committed = { type: 'speak', line: 'chatter1', speechTake: 'take-1' };
+  assert.deepEqual(presentationInput({ type: 'speak', line: 'chatter1' }, [committed]), committed);
+  for (const line of ['Chatter1', 'CHATTER', 'chatter 1', ' chatter1', 'chatter1 ', 'chat_ter', 'chat-ter', '1chatter', '9', 'a',
+    `a${'b'.repeat(40)}`, 'chatter1\n', '', 1])
+    assert.throws(() => presentationInput({ type: 'speak', line }, []), /Unsupported presentation request/, JSON.stringify(line));
+});
+
 test('native endpoint selects the same exact family, deduplicates requests and rejects another player or revision', async t => {
   const receipts = new Map([['qa', { version: 2, payload: JSON.stringify([source]) }]]), db = nativeReceipts(receipts);
   const handler = createPresentationApi({ db, env: {}, store: { load: async () => createSeedProject(), configurationSource: 'fixture-store' } });

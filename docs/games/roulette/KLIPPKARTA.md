@@ -12,7 +12,7 @@ Bakgrunder kan återanvändas mellan spelbord; samma bakgrund gör inte två spe
 
 | Källa | Finns i dag | Presentation |
 | --- | --- | --- |
-| Rummet öppnas, `op: state` | Serverläget läses | Vila, valfri hälsning |
+| Spelbordet öppnas, `op: state` | Serverläget läses | Vila, valfri hälsning |
 | Marker läggs, tas bort, ångras | Lokalt utkast; ingen motorsignal per klick | Behåll vila |
 | Spela, `op: spin` | `requestId`, version, valuta och satsningar sparas före anropet | Lås kontroller, vänta på kvitto |
 | `roulette.spin.resolved` | Serverevent i sparat rundkvitto med nummer, färg och avräkning | Resultatet är redan offentligt; ingen hemlig filmfas |
@@ -24,7 +24,7 @@ Bakgrunder kan återanvändas mellan spelbord; samma bakgrund gör inte två spe
 
 ## Klippkartan i Admin
 
-Öppna `/admin/clips`, välj bolag, **Roulette**, rum och dealer.
+Öppna `/admin/clips`, välj bolag, **Roulette**, spelbord och dealer.
 
 | Kort | Fack och filtyp | Läge |
 | --- | --- | --- |
@@ -34,7 +34,7 @@ Bakgrunder kan återanvändas mellan spelbord; samma bakgrund gör inte två spe
 | Starta | `roulette.wheel-start/wheel-start`, MP4/WebM | Registrerar hjulgest, poser initialt overifierade |
 | Insatser, Hjul, Resultat | Talset, 37 slutlägen, resultatreaktion | Planerade; ingen uppladdning innan kontraktet finns |
 
-Registrerat är inte spelkopplat. Spelkopplingen sker i rummets publicerade `rouletteIdle` och `rouletteStart` (se [rouletteguiden](README.md#scen)). Dealer stöder grön MP4 eller verifierad alfa-WebM med `compositing: {mode: "alpha"}`; servern kontrollerar alfamarkering och webbläsaren avkodar början, mitten och slutet före uppladdning. Tre stickprov bevisar inte alla rutor, hårkanter eller handkontakt. Bakgrund och bord stöder PNG, JPEG, WebP, MP4 och WebM. En bordsvideo är ett scenlager som loopar, inte en utfallsfilm.
+Registrerat är inte spelkopplat. Spelkopplingen sker i spelbordets publicerade `rouletteIdle` och `rouletteStart` (se [rouletteguiden](README.md#spelbild)). Dealer stöder grön MP4 eller verifierad alfa-WebM med `compositing: {mode: "alpha"}`; servern kontrollerar alfamarkering och webbläsaren avkodar början, mitten och slutet före uppladdning. Tre stickprov bevisar inte alla rutor, hårkanter eller handkontakt. Bakgrund och bord stöder PNG, JPEG, WebP, MP4 och WebM. En bordsvideo är ett scenlager som loopar, inte en utfallsfilm.
 
 Saknas VILA visar editorn första korrekt registrerade vila för samma dealer och roulette, sorterad på media-ID. Det är en förhandsvisningsreserv, inte acceptans; saknas även vila lånas inget blackjackklipp.
 

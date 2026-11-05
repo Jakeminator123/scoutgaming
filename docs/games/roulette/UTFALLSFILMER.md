@@ -6,14 +6,14 @@ Krav på en framtida bank med 37 utfall. Inget av detta är implementerat; i dag
 
 Ett godkänt visuellt utfall för vart och ett av 0–36, utan luckor eller dubbletter. Rekommendationen är ett gemensamt bord och hjul med en separat, deterministiskt styrd kula mot 37 kalibrerade mål; banken behöver inte vara 37 stora filmer. Alla utfall visar samma europeiska hjul, kamera, skala, ljus och mask. Nummerföljd och färger ska stämma med [rules.mjs](../../../services/game/games/roulette/rules.mjs); en film med förvrängda eller felordnade nummer är underkänd även om slutnumret ser rätt ut.
 
-Hjul och kula är ett eget lager. Scenen använder en vald dealervila, och ingen dealer är inbakad i utfallsfilmen. Hjulimpuls och kulsläpp är två gester, och en dealerhandling väljer aldrig vinnande fack. Kulans mål är ett fack i roterande hjulkoordinater; det rena underlaget saknar gammal kula och skugga, så att lagret aldrig visar två kulor. Leveransprofilen (mått, crop, fps, codec, färgrymd, alfa eller mask, ljudpolicy, stoppmarkering) låses innan hela banken produceras.
+Hjul och kula är ett eget lager. Spelbilden använder en vald dealervila, och ingen dealer är inbakad i utfallsfilmen. Hjulimpuls och kulsläpp är två gester, och en dealerhandling väljer aldrig vinnande fack. Kulans mål är ett fack i roterande hjulkoordinater; det rena underlaget saknar gammal kula och skugga, så att lagret aldrig visar två kulor. Leveransprofilen (mått, crop, fps, codec, färgrymd, alfa eller mask, ljudpolicy, stoppmarkering) låses innan hela banken produceras.
 
 ## Koppling till serverresultatet
 
 Filmen följer ett bekräftat och sparat resultat; den bestämmer aldrig utfall eller pengar.
 
 1. Samma kommando (`requestId`, version, valuta, satsningar) sparas före sändning. Ingen lokal slump eller förvald film.
-2. Utfallet väljs ur den versionsbundna banken först efter serverns offentliggörande, med kontroll av spel, rum, bankversion och filhash. Saknad post ersätts aldrig av närmaste nummer.
+2. Utfallet väljs ur den versionsbundna banken först efter serverns offentliggörande, med kontroll av spel, spelbord, bankversion och filhash. Saknad post ersätts aldrig av närmaste nummer.
 3. Filmen spelas en gång. Avslutet avräknar inte igen och skickar inget nytt spin.
 4. Vid tappat svar återförsöks exakt det sparade kommandot; servern behåller 20 kvitton per scope.
 5. Rundans kvitto måste binda bankens revision, så att samma runda inte byter media när en ny bank publiceras. Det fältet finns inte i dag.

@@ -1,10 +1,12 @@
 -- Verifiering av databasrollerna. Bara läsfrågor: kör före och efter rollfilerna i miljöns
--- databas (croupier_game eller croupier_staging), som neondb_owner eller som läsrollen.
--- Varje fråga anger förväntat utfall FÖRE (läget 2026-11-03) och EFTER. Stegplan:
--- docs/operations/DATABASE-ROLES.md. Matrisen i fråga 5 är samma som i rollfilerna;
--- test/storage/database-roles.mjs kontrollerar att de stämmer överens.
+-- databas (croupier_game, scoutgaming_main eller croupier_staging), som neondb_owner eller som
+-- läsrollen. Varje fråga anger förväntat utfall FÖRE (läget 2026-11-03) och EFTER; i den nya
+-- databasen scoutgaming_main gäller bara EFTER. Stegplan: docs/operations/DATABASE-ROLES.md.
+-- Matrisen i fråga 5 är samma som i rollfilerna; test/storage/database-roles.mjs kontrollerar
+-- att de stämmer överens.
 
--- 1. Mål. EFTER och FÖRE: croupier_game (produktion) eller croupier_staging (preview).
+-- 1. Mål. EFTER och FÖRE: croupier_game eller scoutgaming_main (produktion) eller
+-- croupier_staging (preview).
 SELECT current_database() AS database, current_user AS role, current_setting('server_version') AS server_version;
 
 -- 2. Rollerna i databasklustret.
@@ -17,7 +19,8 @@ SELECT current_database() AS database, current_user AS role, current_setting('se
 -- (02-password.sql och docs/operations/DATABASE-ROLES.md#lösenord).
 WITH env(database_name, migrator, app, readonly) AS (VALUES
   ('croupier_game', 'croupier_game', 'croupier_game_app', 'croupier_game_readonly'),
-  ('croupier_staging', 'croupier_staging_migrator', 'croupier_staging_app', 'croupier_staging_readonly'))
+  ('croupier_staging', 'croupier_staging_migrator', 'croupier_staging_app', 'croupier_staging_readonly'),
+  ('scoutgaming_main', 'scoutgaming_main_migrator', 'scoutgaming_main_app', 'scoutgaming_main_readonly'))
 SELECT r.rolname,
   CASE r.rolname WHEN e.migrator THEN 'migrator' WHEN e.app THEN 'app' WHEN e.readonly THEN 'readonly' END AS kind,
   r.rolcanlogin AS login, r.rolsuper AS super, r.rolcreaterole AS createrole, r.rolcreatedb AS createdb,
@@ -69,7 +72,8 @@ ORDER BY 1, 2;
 -- FÖRE produktion: en rad per tabell med app_exists false (rollen finns inte än).
 -- FÖRE preview: rader där croupier_staging_app har mer än matrisen (bred DML i dag).
 -- EFTER: inga rader.
-WITH env(database_name, app) AS (VALUES ('croupier_game', 'croupier_game_app'), ('croupier_staging', 'croupier_staging_app')),
+WITH env(database_name, app) AS (VALUES ('croupier_game', 'croupier_game_app'), ('croupier_staging', 'croupier_staging_app'),
+  ('scoutgaming_main', 'scoutgaming_main_app')),
 role AS (SELECT (SELECT oid FROM pg_roles WHERE rolname = env.app) AS oid FROM env WHERE env.database_name = current_database()),
 matrix(schema_name, table_name, privileges) AS (VALUES
   ('croupier_auth', 'api_keys', 'SELECT, INSERT, UPDATE'),
@@ -170,7 +174,8 @@ ORDER BY 1, 2;
 -- croupier_game.storage_migrations, croupier_studio.operator_packages och
 -- croupier_studio.storage_migrations. FÖRE: inga rader (rollen finns inte). Ett tilläggs egna
 -- vyer (pg_stat_statements i croupier_game i produktionen, läsbara för PUBLIC) räknas inte.
-WITH env(database_name, readonly) AS (VALUES ('croupier_game', 'croupier_game_readonly'), ('croupier_staging', 'croupier_staging_readonly')),
+WITH env(database_name, readonly) AS (VALUES ('croupier_game', 'croupier_game_readonly'), ('croupier_staging', 'croupier_staging_readonly'),
+  ('scoutgaming_main', 'scoutgaming_main_readonly')),
 role AS (SELECT (SELECT oid FROM pg_roles WHERE rolname = env.readonly) AS oid FROM env WHERE env.database_name = current_database())
 SELECT n.nspname AS schema_name, c.relname AS table_name,
   concat_ws(', ',
@@ -189,7 +194,8 @@ ORDER BY 1, 2;
 -- alla rader för app, readonly och PUBLIC.
 WITH env(database_name, app, readonly) AS (VALUES
   ('croupier_game', 'croupier_game_app', 'croupier_game_readonly'),
-  ('croupier_staging', 'croupier_staging_app', 'croupier_staging_readonly')),
+  ('croupier_staging', 'croupier_staging_app', 'croupier_staging_readonly'),
+  ('scoutgaming_main', 'scoutgaming_main_app', 'scoutgaming_main_readonly')),
 who AS (
   SELECT 'app' AS kind, (SELECT oid FROM pg_roles WHERE rolname = env.app) AS oid FROM env WHERE env.database_name = current_database()
   UNION ALL SELECT 'readonly', (SELECT oid FROM pg_roles WHERE rolname = env.readonly) FROM env WHERE env.database_name = current_database()
@@ -215,7 +221,8 @@ ORDER BY 1, 2, 3;
 -- PUBLIC och ändras inte av rollfilerna.
 WITH env(database_name, migrator, app, readonly) AS (VALUES
   ('croupier_game', 'croupier_game', 'croupier_game_app', 'croupier_game_readonly'),
-  ('croupier_staging', 'croupier_staging_migrator', 'croupier_staging_app', 'croupier_staging_readonly'))
+  ('croupier_staging', 'croupier_staging_migrator', 'croupier_staging_app', 'croupier_staging_readonly'),
+  ('scoutgaming_main', 'scoutgaming_main_migrator', 'scoutgaming_main_app', 'scoutgaming_main_readonly'))
 SELECT r.rolname, has_database_privilege(r.oid, current_database(), 'CONNECT') AS connect,
   has_database_privilege(r.oid, current_database(), 'CREATE') AS "create",
   has_database_privilege(r.oid, current_database(), 'TEMPORARY') AS temporary
