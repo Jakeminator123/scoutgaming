@@ -40,7 +40,7 @@ En daterad uppgift här är inte aktuell molnacceptans.
 ## Väntar på Jakob
 
 - Fas 3 ([REN-PRODUKTION](plans/REN-PRODUKTION.md#fas-3-uppladdning-från-noll)): om Jakob laddar upp själv i Admin eller låter en agent göra det med recepten.
-- Palma-vattenloopen nekas med 413 vid 30 KB-gränsen för utökad presentationsdata (`EXTENDED_PRESENTATION_DATA_LIMIT`, `packages/presentation/server/presentation-package.mjs:34`); vägen behöver avgöras innan Palma-vyn laddas upp i fas 3.
+- Palma-vattenloopen nekas med 413 vid 30 KB-gränsen för utökad presentationsdata (`EXTENDED_PRESENTATION_DATA_LIMIT`); vägen behöver avgöras innan Palma-vyn laddas upp i fas 3. 413 visar nu storlek och gräns, och bakgrundsupplevelser fryses kompakt. En högre gräns kräver en ny Studio-migrering (CHECK 32 768 byte på `branding`) och en ny kapabilitetsversion ([runtimeguiden](media/PRESENTATION-RUNTIME.md#publicerad-version-och-presentationskuvert)).
 - Lobbymedias livscykel: gamla lobbybilder arkiveras i dag direkt vid omskapning, så publicerade spelbord visar namnet till nästa publicering. Alternativet är att de ligger kvar tills de nya publicerats. Avgörs före lobbymedia i fas 3.
 - Ja per resurs i fas 5, tidigast en vecka efter omkopplingen.
 - GitHub-miljön `kretslopp-moln` enligt [CLOUD-DELIVERY](operations/CLOUD-DELIVERY.md#miljökontroll): required reviewer Jakob, admin-bypass av, enda secret `VERCEL_TOKEN`.

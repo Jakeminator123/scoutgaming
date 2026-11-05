@@ -26,7 +26,9 @@ import {createStudioAdminApi} from '../../lib/studio-admin-api.mjs';
 import {createNativePresentationMutationTransaction} from '../../lib/studio-native-runtime.mjs';
 import {isPresentationRoomReadQuery} from '../../lib/studio-admin-contract.mjs';
 import {StudioStorageError} from '../../../../packages/studio-registry/server/document-contract.mjs';
-import {draftReviewSurfaces,isDraftValidationFailure,lostDraftChoices} from '../../lib/rooms/room-release.mjs';
+import {draftReviewSurfaces,isDraftValidationFailure,lostDraftChoices,roomReleaseErrorBody,ROOM_RELEASE_CODES} from '../../lib/rooms/room-release.mjs';
+import {PRESENTATION_PACKAGE_TOO_LARGE,presentationPackageSize} from '../../../../packages/presentation/contracts/presentation-package-size.mjs';
+import {createHash} from 'node:crypto';
 import {withNativeFilmedPlanningReadiness} from '../../../../packages/presentation/server/native-filmed-readiness-context.mjs';
 import {publicEditableBranding} from '../../../../packages/operators/contracts/branding.mjs';
 import {defaultCompositionSettings} from '../../../../packages/presentation/contracts/composition-settings.mjs';
@@ -419,6 +421,47 @@ test('without the 009 game-settings storage the preview blocks and publication i
   assert.equal(view.ready,false);assert.ok(view.blockers.some(row=>row.code==='studio_room_config_storage_missing'));
   await assert.rejects(f.publish(view),code('studio_room_config_storage_missing',503));
   assert.deepEqual(await f.persisted(),before);
+});
+
+test('a candidate that does not fit is a preview blocker with its size, and publication refuses with the same code before any write',async t=>{
+  const f=await releaseFixture(t);
+  await f.saveDraft('north-a',{language:'sv',limitPreset:'prive'});
+  // Syntetiska tagningar med okomprimerbara anteckningar gör kandidaten större än gränsen.
+  const saved=await f.raw.readDocument('project'),project=structuredClone(saved.value);
+  // Givens händelser fylls upp till sina 16 varianter.
+  let index=0;
+  for(const template of f.source.records.filter(row=>row.classification.kind==='action'&&row.classification.eventId.startsWith('deal.'))){
+    const line=project.lines.find(row=>row.dealerId==='dragan'&&row.eventId===template.classification.eventId);
+    const baseline=line.variants.find(row=>row.id===line.baselineVariantId);
+    while(line.variants.length<16){
+      const hash=value=>createHash('sha256').update(`release-size:${index}:${value}`).digest('hex'),identity=hash('id');index++;
+      const id=`${identity.slice(0,8)}-${identity.slice(8,12)}-4000-8000-${identity.slice(12,24)}`,sha256=hash('bytes');
+      const {revision,updatedAt,mediaTiming,...record}=structuredClone(template);
+      Object.assign(record,{id,sha256,pathname:`croupier/media/dealers/dragan/review/uploads/${id}/${sha256}.mp4`});
+      record.classification.notes=Array.from({length:20},(_,part)=>hash(part)).join('');
+      await f.raw.registerMedia(record,{actor:'fixture'});
+      line.variants.push({...structuredClone(baseline),id:`dragan.${line.eventId}.large.${identity.slice(0,24)}`,videoGenerationId:id,
+        selection:{rules:false,model:false,random:false}});
+    }
+  }
+  await f.raw.saveDocument('project',{value:project,expectedRevision:saved.revision,actor:'fixture'});
+  const view=await f.read(),blocker=view.blockers.find(row=>row.code===PRESENTATION_PACKAGE_TOO_LARGE),before=await f.persisted();
+  assert.equal(view.ready,false);assert.equal(blocker?.area,'package');
+  assert.deepEqual(presentationPackageSize(blocker.details),blocker.details);assert.ok(blocker.details.size>blocker.details.limit);
+  await assert.rejects(f.publish(view),error=>error?.code===PRESENTATION_PACKAGE_TOO_LARGE&&error.statusCode===413
+    &&presentationPackageSize(error.details)!==null);
+  assert.deepEqual(await f.persisted(),before);
+});
+
+test('the release error body carries the size of a publication that does not fit, and only a valid one',()=>{
+  assert.ok(ROOM_RELEASE_CODES.includes(PRESENTATION_PACKAGE_TOO_LARGE));
+  const error=Object.assign(new StudioStorageError(PRESENTATION_PACKAGE_TOO_LARGE,413),{details:{size:30812,limit:30720,measure:'compressed',extra:'x'}});
+  assert.deepEqual(roomReleaseErrorBody(error,413),{error:PRESENTATION_PACKAGE_TOO_LARGE,code:PRESENTATION_PACKAGE_TOO_LARGE,
+    details:{size:30812,limit:30720,measure:'compressed'}});
+  for(const details of [undefined,{size:1,limit:2,measure:'compressed'},{size:3,limit:2,measure:'private path'}])
+    assert.deepEqual(roomReleaseErrorBody(Object.assign(new StudioStorageError(PRESENTATION_PACKAGE_TOO_LARGE,413),{details}),413),
+      {error:PRESENTATION_PACKAGE_TOO_LARGE,code:PRESENTATION_PACKAGE_TOO_LARGE});
+  assert.equal(roomReleaseErrorBody(new StudioStorageError('studio_invalid_presentation',413),413),null);
 });
 
 // Andra versionen (ADMIN-FORENKLING §7 punkt 3): bolagets utseendeutkast följer med i samma

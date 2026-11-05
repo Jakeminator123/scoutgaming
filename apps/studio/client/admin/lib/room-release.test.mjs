@@ -63,6 +63,8 @@ test('the error contract becomes plain Swedish per code, and a failure is never 
     [503,{error:'studio_room_config_storage_missing',code:'studio_room_config_storage_missing'},/saknar lagringen för spelinställningar/],
     [503,{error:'studio_presentation_runtime_update_required',code:'studio_presentation_runtime_update_required'},/Spelmotorn behöver uppdateras/],
     [503,{error:'studio_media_registry_unavailable',code:'studio_media_registry_unavailable'},/Medieregistret svarar inte/],
+    [413,{error:'studio_presentation_package_too_large',code:'studio_presentation_package_too_large',details:{size:30812,limit:30720,measure:'compressed'}},
+      'Den publicerade versionen blir för stor: 30\u00a0812 av högst 30\u00a0720 tecken. Minska miljöernas innehåll eller bolagets urval av miljöer. Inget publicerades.'],
     [403,{error:'studio_forbidden'},/saknar behörighet/],
   ];
   for(const [status,body,text] of cases){
@@ -77,6 +79,10 @@ test('the error contract becomes plain Swedish per code, and a failure is never 
   const lost=await publishRoomRelease({preview:preview(),fetchImpl});
   assert.equal(lost.ok,false);assert.match(lost.error,/Läs in igen för att se om publiceringen gick igenom/);assert.equal(calls.length,1);
   assert.equal(roomReleaseErrorMessage({status:409,code:'studio_conflict',step:'media'}),'Ett klipp har ändrats medan publiceringen förbereddes. Inget publicerades. Läs in igen.');
+  // Storleken följer med felet för skript och som hinder i förhandsvisningen.
+  const {fetchImpl:tooLarge}=recorder([{status:413,body:{error:'studio_presentation_package_too_large',code:'studio_presentation_package_too_large',details:{size:9,limit:8,measure:'branding'}}}]);
+  assert.deepEqual((await publishRoomRelease({preview:preview(),fetchImpl:tooLarge})).details,{size:9,limit:8,measure:'branding'});
+  assert.match(roomReleaseBlocker({area:'package',code:'studio_presentation_package_too_large',details:{size:30812,limit:30720,measure:'compressed'}},{roomId:'north-a'}).text,/30\u00a0812 av högst 30\u00a0720 tecken/);
 });
 
 test('nothing to publish disables the button; ready:false keeps Publicera nu inactive and sends nothing',async()=>{

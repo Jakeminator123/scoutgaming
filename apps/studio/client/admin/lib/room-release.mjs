@@ -1,5 +1,6 @@
 import {labUrl} from '../../../lib/lab-url.mjs';
 import {blockerView} from './blocker-view.mjs';
+import {presentationPackageSize} from '../../../../../packages/presentation/contracts/presentation-package-size.mjs';
 
 // Spelbordets publicering i Admin (docs/plans/ADMIN-FORENKLING.md §7). Servern äger alla
 // kontroller (apps/studio/lib/rooms/room-release.mjs); här läses förhandsvisningen, kroppen byggs
@@ -44,7 +45,7 @@ const UNCERTAIN = ' Läs in igen för att se om publiceringen gick igenom.';
  * Begriplig svensk text för felkontraktet {error, code, step} och HTTP-status. `phase` är
  * 'publish' (standard) eller 'read' (förhandsvisningen, där inget kan ha publicerats).
  */
-export function roomReleaseErrorMessage({status = 0, code: errorCode, step, reason, materialReason, phase = 'publish'} = {}) {
+export function roomReleaseErrorMessage({status = 0, code: errorCode, step, reason, materialReason, details, phase = 'publish'} = {}) {
   switch (errorCode) {
     case 'studio_release_preview_stale': return blockerView(errorCode).text;
     case 'studio_conflict': return (conflictSteps[step] ?? 'Uppgifterna har ändrats under tiden.') + NOTHING + RELOAD;
@@ -52,6 +53,8 @@ export function roomReleaseErrorMessage({status = 0, code: errorCode, step, reas
     case 'studio_room_config_storage_missing': case 'studio_media_registry_unavailable':
       return blockerView(errorCode).text + NOTHING;
     case 'studio_room_game_material_unavailable': return blockerView(errorCode, {materialReason}).text + NOTHING;
+    // 413: storleken och gränsen ur details när servern skickar dem.
+    case 'studio_presentation_package_too_large': return blockerView(errorCode, {details}).text + NOTHING;
     // Inget att publicera är besked, inget fel (roomReleaseNotice).
     case 'studio_release_invalid': return blockerView(errorCode, {reason}).text + (reason === 'studio_release_unchanged' ? '' : NOTHING);
     default: break;
@@ -74,7 +77,7 @@ export function roomReleaseBlocker(blocker, {roomId = '', dealerId = null, deale
   const rebound = blocker?.code === 'studio_room_game_material_unavailable' && blocker.area === 'rooms' && id(blocker.roomId)
     ? {id:blocker.roomId, name:rooms.find(row => row?.id === blocker.roomId)?.name ?? blocker.roomId} : null;
   const view = blockerView(blocker?.code, {roomId, dealerId:id(dealerId) ? dealerId : null, dealerName:typeof dealerName === 'string' ? dealerName : '',
-    compositionId:blocker?.compositionId, materialReason:blocker?.materialReason, reason:blocker?.reason, reboundRoom:rebound, language});
+    compositionId:blocker?.compositionId, materialReason:blocker?.materialReason, reason:blocker?.reason, reboundRoom:rebound, language, details:blocker?.details});
   return {text:view.text, href:view.action?.href ?? null, linkLabel:view.action?.label ?? null, run:view.action?.run ?? null, detail:view.detail};
 }
 
@@ -221,7 +224,8 @@ async function failure(response, phase) {
   try { body = await response.json(); } catch { body = null; }
   const errorCode = code(body?.code) ? body.code : code(body?.error) ? body.error : undefined;
   const detail = {status:response.status, code:errorCode, ...(code(body?.step) ? {step:body.step} : {}),
-    ...(code(body?.reason) ? {reason:body.reason} : {}), ...(code(body?.materialReason) ? {materialReason:body.materialReason} : {})};
+    ...(code(body?.reason) ? {reason:body.reason} : {}), ...(code(body?.materialReason) ? {materialReason:body.materialReason} : {}),
+    ...(presentationPackageSize(body?.details) ? {details:presentationPackageSize(body.details)} : {})};
   return {ok:false, ...detail, error:roomReleaseErrorMessage({...detail, phase})};
 }
 

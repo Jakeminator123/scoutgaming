@@ -115,11 +115,11 @@ const stopBlockers = Object.freeze({environment_choice:'studio_presentation_room
  * platsen där det rättas, `action` gör om kedjan ('retry', samma spelbord) eller läser in allt igen ('reload').
  * @returns {{text:string, href?:string, label?:string, action?:'retry'|'reload'}}
  */
-export function stopView(code, {operatorId = '', dealerId = '', laneId = '', detail = ''} = {}) {
+export function stopView(code, {operatorId = '', dealerId = '', laneId = '', detail = '', details = null} = {}) {
   const material = /^native_material_/.test(String(code));
   const blocker = material ? 'studio_room_game_material_unavailable' : stopBlockers[code] ?? (/^presentation_/.test(String(code)) ? 'studio_' + code : code);
   if (BLOCKER_CODES.includes(blocker)) {
-    const {text, action} = blockerView(blocker, {operatorId, dealerId, compositionId:laneId, ...(material ? {materialReason:code} : {})});
+    const {text, action} = blockerView(blocker, {operatorId, dealerId, compositionId:laneId, details, ...(material ? {materialReason:code} : {})});
     if (action?.run === 'reload') return {text, action:'reload', label:action.label};
     return action?.href ? {text, href:action.href, label:action.label} : {text};
   }
@@ -148,7 +148,7 @@ export async function runQuickCreate(choice, {operator, memo = {}, onStep = () =
   const gameConfig = game === 'blackjack' ? {language:choice.language, limitPreset:choice.limitPreset} : null;
   const retrying=()=>Boolean(memo.uncertain&&memo.payload&&memo.payload.operatorId===operator.id&&memo.payload.presentationLaneId===refs.laneId
     &&memo.payload.name===name&&(memo.payload.game??'blackjack')===game&&JSON.stringify(memo.payload.gameConfig??null)===JSON.stringify(gameConfig));
-  const stop = (step, code, detail = '') => { const view = stopView(signal?.aborted ? 'aborted' : code, {...refs, detail}); onStep(step, 'stopped', view.text); return {ok:false, step, ...view}; };
+  const stop = (step, code, detail = '', details = null) => { const view = stopView(signal?.aborted ? 'aborted' : code, {...refs, detail, details}); onStep(step, 'stopped', view.text); return {ok:false, step, ...view}; };
   if(game==='blackjack'&&!choice.standardAppearance)return stop('miljo','standard_required');
   // Ett öppet utseendeutkast stoppar inte: servern för det vidare till den nya paketversionen (plan L3 PR 3).
   if (!dealerId) return stop('miljo', 'no_dealer');
@@ -195,7 +195,7 @@ export async function runQuickCreate(choice, {operator, memo = {}, onStep = () =
     if (!prepared.ready && !retry) {
       // En publicerad miljö som ändrats sedan: kopian får den nya bakgrunden, de gamla spelborden behåller sin (en gång).
       if (game!=='blackjack'&&prepared.conflictCode === 'presentation_room_environment_conflict' && !forceCopy) { forceCopy = true; const again = await environment(true); if (again) return again; continue; }
-      return stop('spelbord', prepared.conflictCode ?? prepared.reason ?? 'failed');
+      return stop('spelbord', prepared.conflictCode ?? prepared.reason ?? 'failed', '', prepared.details ?? null);
     }
     const payload = retry?structuredClone(memo.payload):{operatorId:operator.id, presentationLaneId:refs.laneId, name, idempotencyKey:newKey(), ...(game === 'roulette' ? {game} : {}),
       expectedProjectRevision:prepared.projectRevision, expectedAdministrationRevision:prepared.administrationRevision, expectedPackageRevision:prepared.packageRevision,
