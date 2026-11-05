@@ -337,9 +337,10 @@ export function createRoomRelease({pool, scope, repository, videoRegistry, store
     const blackjackLanes = lanes.filter(id => !rooms.some(room => room.presentationLaneId === id)
       || rooms.some(room => room.presentationLaneId === id && (room.game ?? 'blackjack') === 'blackjack'));
     const rouletteLanes = lanes.filter(id => rooms.some(room => room.presentationLaneId === id && room.game === 'roulette'));
+    // An unchanged background experience keeps the bytes of the current version: no room rebinds for it.
     const captured = captureFrozenPresentation({snapshot, selectedLaneIds:lanes, inventory,
       requiredIdleDealerIds:selectedRegisteredIdleDefaults(saved, blackjackLanes),
-      requiredRouletteIdleDealerIds:selectedRegisteredIdleDefaults(saved, rouletteLanes)});
+      requiredRouletteIdleDealerIds:selectedRegisteredIdleDefaults(saved, rouletteLanes), previous:readPackagePresentation(current)});
     let presentation = captured.presentation, materialWarnings = [], materialFingerprint = null;
     if (materials) {
       const merged = mergeOperatorMaterialsForPublication({presentation, rows, rooms:publicationRooms(administration, operatorId, current),

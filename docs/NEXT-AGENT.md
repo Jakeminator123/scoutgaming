@@ -164,7 +164,9 @@ Underlaget ligger i Jakobs lokala leveransmapp.
   `services/game/shared-room/shared-room-service.mjs`).
 - Presentationspaketets gräns 122 880 tecken (motorn annonserar `packageLimit` i v50, Studio-migrering
   026 höjer CHECK på `branding` till 131 072): efter merge och Render-deploy applicerar Jakob 026 med
-  `node tools/check-migration-readiness.mjs --apply --only 026`; till dess räknar Admin mot 30 720
+  `node tools/check-migration-readiness.mjs --apply --only 026`; till dess räknar Admin mot 30 720, som
+  tidigare stoppade Palmas vattenloop. 413 har koden `studio_presentation_package_too_large` med storlek
+  och gräns, och nya eller redigerade bakgrundsupplevelser fryses kompakt
   ([utrullningen](media/PRESENTATION-RUNTIME.md#publicerad-version-och-presentationskuvert)).
 - Användarguidens punkt "Dealers i den gemensamma miljön" (`apps/studio/docs/README.md`, rad 462 när #968
   skrevs) byter namn till "Dealers som spelborden får välja".
