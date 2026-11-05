@@ -7,7 +7,7 @@ import {createStudioRepository} from '../../../../packages/studio-registry/serve
 import {addDealer,createSeedProject} from '../../../../packages/presentation/contracts/studio-model.mjs';
 import {createStudioDealerApi} from '../../lib/studio-dealer-api.mjs';
 import {dealerVoiceFromRequest,dealerVoiceProfileView} from '../../../../packages/presentation/contracts/dealer-voice-profile.mjs';
-import {createDealerSpeechRuntime} from '../../../../services/game/dealer-speech-runtime.mjs';
+import {createDealerSpeechRuntime} from '../../../../services/game/speech/dealer-speech-runtime.mjs';
 
 // Röstprofil per dealer on real PostgreSQL SQL (PGlite with the Studio
 // migrations): read/write, Admin-only, journalled, and the speech chain reads

@@ -14,7 +14,7 @@ URL-formatterare och läsarportar. Fångade snapshots kompletteras aldrig med
 aktuella Neon-rader eller lokal registerfallback.
 
 `server/blob-reader.mjs` äger den gemensamma tekniska Blob-implementationen
-och dess cache. `apps/studio/lib/cloud-media-store.mjs` och `services/game/blob-media.mjs`
+och dess cache. `apps/studio/lib/cloud-media-store.mjs` och `services/game/storage/blob-media.mjs`
 injicerar appägda lazy SDK-provideradaptrar. Lokala uppladdnings- och
 klassificeringsskrivare, deras lås och auktoriserade purgeflöden stannar appägda.
 

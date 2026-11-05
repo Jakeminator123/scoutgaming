@@ -4,9 +4,9 @@ import { createHash } from 'node:crypto';
 import { DRAGAN_KEVIN_PROFILE as profile } from '../../packages/presentation/contracts/filmed-profiles/kevin-dragan-f15b2af1.mjs';
 import { planFilmedTimeline } from '../../packages/presentation/runtime/filmed-deal-timeline.mjs';
 import { nativeRoomFilmedPlanning } from '../../packages/presentation/contracts/native-room-filmed-planning.mjs';
-import { withFilmedSteps, withSpeechTakes, createFilmedStepReader } from '../../services/game/shared-room-filmed-steps.mjs';
-import { createSharedRoomChannel } from '../../services/game/shared-room-channel.mjs';
-import { selectSharedRoomPresentation } from '../../services/game/shared-room-presentation-selection.mjs';
+import { withFilmedSteps, withSpeechTakes, createFilmedStepReader } from '../../services/game/shared-room/shared-room-filmed-steps.mjs';
+import { createSharedRoomChannel } from '../../services/game/shared-room/shared-room-channel.mjs';
+import { selectSharedRoomPresentation } from '../../services/game/shared-room/shared-room-presentation-selection.mjs';
 import { createEmptyProject, addDealer } from '../../packages/presentation/contracts/studio-model.mjs';
 import { nativeRoomMaterialFixture, withNativeFilmTransitions } from '../fixtures/native-room-game-material.mjs';
 import { resolveNativeRoomGameMaterial } from '../../packages/presentation/server/native-room-game-material.mjs';
@@ -15,7 +15,7 @@ import { readPackagePresentation } from '../../packages/presentation/server/pres
 import { frozenPlaybackProject } from '../../packages/presentation/contracts/frozen-dealer-playback.mjs';
 import { canonicalStudioJson } from '../../packages/studio-registry/server/document-contract.mjs';
 import { NATIVE_ROOM_SPEECH_SLOTS } from '../../packages/presentation/contracts/native-room-game-budget.mjs';
-import { selectPresentation } from '../../services/game/presentation-selection.mjs';
+import { selectPresentation } from '../../services/game/presentation/presentation-selection.mjs';
 
 // K04 F5c: the server attaches each filmed step's choice to the committed plan, so a client
 // can play a decision's first step without waiting for POST select (median 3.3 s in staging).

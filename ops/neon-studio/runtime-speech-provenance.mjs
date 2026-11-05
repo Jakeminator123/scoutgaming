@@ -2,8 +2,8 @@ import {createHash} from 'node:crypto';
 import {StudioStorageError,canonicalStudioJson,validateStudioScope} from '../../packages/studio-registry/server/storage-contract.mjs';
 import {validatePrivateMedia} from '../../packages/studio-registry/server/private-media-contract.mjs';
 import {normalizeDealerSpeechProfile} from '../../packages/presentation/contracts/dealer-speech-profile.mjs';
-import {verifyMovingSpeechBinding} from '../../services/game/moving-speech-binding.mjs';
-import {validateMovingBankArtifacts} from '../../services/game/moving-speech-bank-artifacts.mjs';
+import {verifyMovingSpeechBinding} from '../../services/game/speech/moving/moving-speech-binding.mjs';
+import {validateMovingBankArtifacts} from '../../services/game/speech/moving/moving-speech-bank-artifacts.mjs';
 import workerRelease from '../../services/moving-gpu-worker/release.json' with {type:'json'};
 
 const fail=()=>{throw new StudioStorageError('studio_runtime_retirement_speech_provenance_incomplete',503);};

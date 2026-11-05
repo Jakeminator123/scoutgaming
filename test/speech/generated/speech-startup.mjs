@@ -7,10 +7,10 @@ import {mkdtemp,rm,readdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
-import {startMovingSpeech,BANK_PREFLIGHT_MS} from '../../../services/game/speech-startup.mjs';
-import {loadMovingBankArtifacts,movingBankStorageOptions} from '../../../services/game/moving-speech-bank-artifacts.mjs';
-import {withVerifiedPrivateMediaFile} from '../../../services/game/blob-media.mjs';
-import {createMovingSpeechSourceSet} from '../../../services/game/moving-speech-bank.mjs';
+import {startMovingSpeech,BANK_PREFLIGHT_MS} from '../../../services/game/speech/moving/speech-startup.mjs';
+import {loadMovingBankArtifacts,movingBankStorageOptions} from '../../../services/game/speech/moving/moving-speech-bank-artifacts.mjs';
+import {withVerifiedPrivateMediaFile} from '../../../services/game/storage/blob-media.mjs';
+import {createMovingSpeechSourceSet} from '../../../services/game/speech/moving/moving-speech-bank.mjs';
 
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 async function fixture(t,{dealers=['dragan'],fault,beforeGet,onBodyCancel}={}) {

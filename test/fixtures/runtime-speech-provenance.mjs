@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {createMovingSpeechSourceSet} from '../../services/game/moving-speech-bank.mjs';
+import {createMovingSpeechSourceSet} from '../../services/game/speech/moving/moving-speech-bank.mjs';
 import workerRelease from '../../services/moving-gpu-worker/release.json' with {type:'json'};
 
 export function boundSpeechFixture(){

@@ -8,7 +8,7 @@ import {createEmptyProject,addDealer,validateProject,defaultPresentationLane} fr
 import {captureFrozenPresentation} from '../../../packages/presentation/server/frozen-presentation-capture.mjs';
 import {createStudioProjectBindings} from '../../../packages/presentation/server/studio-project-bindings.mjs';
 import {planFilmedDealSequence,orderFilmedPresentationEvents} from '../../../packages/presentation/runtime/filmed-deal-sequence.mjs';
-import {filmedDealSelection} from '../../../services/game/filmed-deal-selection.mjs';
+import {filmedDealSelection} from '../../../services/game/presentation/filmed-deal-selection.mjs';
 import {bindClip,clipSlots,configuredClipIds} from '../../../apps/studio/client/admin/lib/connected-studio.mjs';
 import source from '../../../apps/studio/lib/dealers/dealer-import-kevin-source-paow.json' with {type:'json'};
 

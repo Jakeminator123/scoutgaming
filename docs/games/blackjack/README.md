@@ -35,13 +35,13 @@ Regressionsfixturen `regression.json` behåller historiska v1-bytehashar. `reser
 | Gemensamma handregler, split, försäkring och utbetalningar | [games/blackjack/round.mjs](../../../services/game/games/blackjack/round.mjs) |
 | V3:s rena regelkärna, explicit slump, skobevis och ekonomiska effekter | [games/blackjack/core.mjs](../../../services/game/games/blackjack/core.mjs) |
 | Delat bord: koordinator, portar, PostgreSQL | [games/blackjack/table/](../../../services/game/games/blackjack/table/) |
-| Delade bordets kommandon över HTTP | [shared-room-http.mjs](../../../services/game/shared-room-http.mjs), [shared-room-command.mjs](../../../services/game/shared-room-command.mjs) |
+| Delade bordets kommandon över HTTP | [shared-room-http.mjs](../../../services/game/shared-room/shared-room-http.mjs), [shared-room-command.mjs](../../../services/game/shared-room/shared-room-command.mjs) |
 | Nativekompatibilitet: tidigare konstruktor och svarform, samma handregler | [public/blackjack.mjs](../../../services/game/public/blackjack.mjs) |
-| Nativesko, versionskontroll och senaste kommandokvitto | [shoe-game.mjs](../../../services/game/shoe-game.mjs) |
-| Native: PostgreSQL-transaktion för sko, saldo och presentationskvitto | [postgres-native-table.mjs](../../../services/game/postgres-native-table.mjs) |
-| Admins isolerade provspel, utan produktens saldo | [preview-table.mjs](../../../services/game/preview-table.mjs) |
-| Val av exakt en spelklient | [shared-room-entry.mjs](../../../services/game/shared-room-entry.mjs) |
-| Spelhändelser till presentation | [partner-presentation.mjs](../../../services/game/partner-presentation.mjs) |
+| Nativesko, versionskontroll och senaste kommandokvitto | [shoe-game.mjs](../../../services/game/games/blackjack/native/shoe-game.mjs) |
+| Native: PostgreSQL-transaktion för sko, saldo och presentationskvitto | [postgres-native-table.mjs](../../../services/game/games/blackjack/native/postgres-native-table.mjs) |
+| Admins isolerade provspel, utan produktens saldo | [preview-table.mjs](../../../services/game/games/blackjack/native/preview-table.mjs) |
+| Val av exakt en spelklient | [shared-room-entry.mjs](../../../services/game/shared-room/shared-room-entry.mjs) |
+| Spelhändelser till presentation | [partner-presentation.mjs](../../../services/game/presentation/partner-presentation.mjs) |
 | Fryst spelbord, speltyp och bolag | [presentation-room.mjs](../../../packages/presentation/contracts/presentation-room.mjs) |
 | Klippurval, vila och skobyten | [packages/presentation/runtime](../../../packages/presentation/runtime/) |
 | Kortlagrets layout | [card-presentation](../../../services/game/public/card-presentation/README.md) |
@@ -51,7 +51,7 @@ Regressionsfixturen `regression.json` behåller historiska v1-bytehashar. `reser
 
 Spelingången är `/play/blackjack` (eller `/game?game=blackjack`) med bolag, spelbord och vid behov dealer. Ett spelbord utan uttryckligt `game` läses som blackjack. Spelbordet kopplar bolag, `presentationLaneId` och `gameLaneId`; dealer, bord och bakgrund kommer från bolagets publicerade version.
 
-**Delat bord:** `POST /api/shared-room/<roomId>/command` använder det delade bordets kommando- och kvittokontrakt, med bland annat `join`, `bet`, `ready`, `act`, `insurance`, `next` och `wait`. Auktoritativa ögonblicksbilder kommer genom rumskanalen. Detta är inte nativeprotokollets `start`/`collect`. [shared-room-command-contract.mjs](../../../services/game/shared-room-command-contract.mjs) är kontraktskällan.
+**Delat bord:** `POST /api/shared-room/<roomId>/command` använder det delade bordets kommando- och kvittokontrakt, med bland annat `join`, `bet`, `ready`, `act`, `insurance`, `next` och `wait`. Auktoritativa ögonblicksbilder kommer genom rumskanalen. Detta är inte nativeprotokollets `start`/`collect`. [shared-room-command-contract.mjs](../../../services/game/shared-room/shared-room-command-contract.mjs) är kontraktskällan.
 
 Ett aktivt medlemskap kan finnas kvar utan insatsplats efter att någon tagit över en obetad ruta. Klientens `players` innehåller aktiva platsägare och den egna aktiva spelaren, högst åtta poster för sju ägare plus platslös själv. Egna `ready`, `leaving` och `online` följer med även utan plats. Serverns fullständiga medlemslista och frånvarohantering påverkas inte av denna projektion.
 

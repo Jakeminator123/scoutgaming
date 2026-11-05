@@ -6,7 +6,7 @@ import {createHash} from 'node:crypto';
 import {addDealer,createEmptyProject} from '../../../packages/presentation/contracts/studio-model.mjs';
 import {recordedSpeechIdentity,recordedSpeechForVideo} from '../../../packages/presentation/contracts/recorded-speech.mjs';
 import {gateRecordedSpeechSelection,recordedSpeechProjection} from '../../../packages/presentation/runtime/recorded-speech-selection.mjs';
-import {createPresentationApi} from '../../../services/game/presentation-api.mjs';
+import {createPresentationApi} from '../../../services/game/presentation/presentation-api.mjs';
 
 const id='10000000-0000-4000-8000-000000000001',otherId='10000000-0000-4000-8000-000000000002';
 function speech(status='approved',overrides={}){

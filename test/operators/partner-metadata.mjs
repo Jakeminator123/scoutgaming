@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {presentationEvents} from '../../services/game/partner-presentation.mjs';
+import {presentationEvents} from '../../services/game/presentation/partner-presentation.mjs';
 import {createHmac} from 'node:crypto';
 import {Readable} from 'node:stream';
 import {installPartnerApi as asyncApi} from '../../services/game/storage/async-partner-api.mjs';

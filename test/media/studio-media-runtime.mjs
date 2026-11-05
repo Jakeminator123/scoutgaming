@@ -12,7 +12,7 @@ import {createStudioRepository} from '../../packages/studio-registry/server/docu
 import { createSavedGamePolicy, STUDIO_GAME_CONFIGURATION_SOURCE } from '../../packages/presentation/server/saved-game-policy.mjs';
 import {createStudioMediaRuntime} from '../../services/game/storage/studio-media-runtime.mjs';
 import {createSeedProject,isAssetCompatible} from '../../packages/presentation/contracts/studio-model.mjs';
-import {createPresentationApi} from '../../services/game/presentation-api.mjs';
+import {createPresentationApi} from '../../services/game/presentation/presentation-api.mjs';
 import {createNativeObservation} from '../../services/game/public/native-observation.mjs';
 import {createHash} from 'node:crypto';
 import {mkdtemp,mkdir,readFile,writeFile,rm} from 'node:fs/promises';
@@ -23,7 +23,7 @@ import {createEmptyRuntimeMediaCatalog} from '../../packages/studio-registry/ser
 import {createBlobMediaStore} from '../../packages/studio-registry/server/blob-reader.mjs';
 import {mediaBlobPath} from '../../packages/studio-registry/server/private-media-contract.mjs';
 import {webMediaPath,WEB_MEDIA_ABSENCE_HEADER} from '../../packages/studio-registry/web-media-aliases.mjs';
-import {webMediaAliasResponse} from '../../services/game/web-media.mjs';
+import {webMediaAliasResponse} from '../../services/game/storage/web-media.mjs';
 import {webMediaResponse} from '../../apps/web/lib/web-media.mjs';
 
 const { createStudioGamePolicy } = createSavedGamePolicy({ documentContract: savedGameDocumentContract });

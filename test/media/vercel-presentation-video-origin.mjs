@@ -11,7 +11,7 @@ import { createFrozenDealerPresentationContext } from '../../packages/presentati
 import { captureFrozenPresentation } from '../../packages/presentation/server/frozen-presentation-capture.mjs';
 import { addDealer, createSeedProject, defaultPresentationLane } from '../../packages/presentation/contracts/studio-model.mjs';
 import { getVideoResponse } from '../../services/game/storage/video-registry.mjs';
-import { createPresentationApi } from '../../services/game/presentation-api.mjs';
+import { createPresentationApi } from '../../services/game/presentation/presentation-api.mjs';
 import { MEDIA_FAMILY_DEFINITIONS, videoIdFromSha256 } from '../../packages/studio-registry/server/video-manifest.mjs';
 
 const renderOrigin = 'https://croupier-v3.onrender.com';

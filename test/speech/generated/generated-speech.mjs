@@ -6,12 +6,12 @@ import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createGeneratedSpeechService } from '../../../packages/presentation/server/generated-speech-service.mjs';
-import * as gameSpeech from '../../../services/game/generated-speech-runtime.mjs';
+import * as gameSpeech from '../../../services/game/speech/generated/generated-speech-runtime.mjs';
 import * as studioSpeech from '../../../apps/studio/lib/generated-speech-server.mjs';
 import { acquireGeneratedSpeechRuntime } from '../../../packages/presentation/server/generated-speech-runtime.mjs';
 import { GENERATED_SPEECH_DEFAULTS } from '../../../packages/presentation/server/generated-speech-provider.mjs';
 import { validateSpeechPackage } from '../../../packages/presentation/contracts/speech-package.mjs';
-import { createSpeechJournal, FULLFILE_ADMISSION_REMAINING_MS } from '../../../services/game/postgres-speech-journal.mjs';
+import { createSpeechJournal, FULLFILE_ADMISSION_REMAINING_MS } from '../../../services/game/speech/postgres-speech-journal.mjs';
 import { speechMemoryPool } from '../../fixtures/speech-memory-pool.mjs';
 
 const { generatedSpeechStatus } = gameSpeech;

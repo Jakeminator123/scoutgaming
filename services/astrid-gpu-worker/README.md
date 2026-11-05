@@ -10,8 +10,8 @@ MuseTalk-worker för läppsynk och de strömningsmoduler spelmotorn använder. K
 | --- | --- |
 | `handler.py`, `workers/`, `assets/`, `Dockerfile` | RunPod-worker, MuseTalk och bildförberedelse. De två Astrid-avatarerna används av fullfilsvägen. |
 | [`gateway/`](gateway/README.md) | Protokollreferens för reläet (`server.mjs`, `browser-player.mjs`, browserfixturer). Relä, biljetter, workerbindning och PCM-adaptrar ligger i `services/game/speech/`; referensen importerar dem därifrån och kräver `npm ci` i `services/game`. |
-| [`services/game/generated-speech-stream.mjs`](../game/generated-speech-stream.mjs), [`dealer-speech-runtime.mjs`](../game/dealer-speech-runtime.mjs) | Spelmotorns integration: dealerprofil, sessionens ägare, åtkomst, röst och exakt referensbild. |
-| [`services/game/speech-journal-runtime.mjs`](../game/speech-journal-runtime.mjs) | Budget, RunPod-jobb och workerberedskap. |
+| [`services/game/speech/generated/generated-speech-stream.mjs`](../game/speech/generated/generated-speech-stream.mjs), [`dealer-speech-runtime.mjs`](../game/speech/dealer-speech-runtime.mjs) | Spelmotorns integration: dealerprofil, sessionens ägare, åtkomst, röst och exakt referensbild. |
+| [`services/game/speech/generated/speech-journal-runtime.mjs`](../game/speech/generated/speech-journal-runtime.mjs) | Budget, RunPod-jobb och workerberedskap. |
 
 Workern väljer inte svarstext, spelregler, bolag eller rum. Ett godkänt CPU-prov bevisar inte vilken image en GPU-endpoint kör, pris eller läppsynk.
 

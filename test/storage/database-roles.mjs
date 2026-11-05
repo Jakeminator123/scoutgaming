@@ -24,7 +24,7 @@ import { ROLE_NAMES, loadRoleMatrix, parseRoleMatrix, readAppGrants } from '../.
 import { prepareApiKeyOperator } from '../../tools/prepare-api-key-operator.mjs';
 import { prepareLissabonRetirement } from '../../tools/prepare-lissabon-retirement.mjs';
 import { createPostgresStore } from '../../services/game/storage/postgres-store.mjs';
-import { createPostgresNativeTableCommand } from '../../services/game/postgres-native-table.mjs';
+import { createPostgresNativeTableCommand } from '../../services/game/games/blackjack/native/postgres-native-table.mjs';
 import { createPlayerAdministration } from '../../packages/storage/server/player-administration.mjs';
 import { craigIdentity } from '../../packages/studio-access/server/craig-identity.mjs';
 import { installBoAuthEpoch } from '../../packages/studio-access/server/bo-auth-epoch.mjs';
@@ -32,7 +32,7 @@ import { installPartnerApi } from '../../services/game/storage/async-partner-api
 import { createPlayerChatMemory } from '../../services/game/storage/async-player-chat-memory.mjs';
 import { createPlayerProbeStore } from '../../services/game/storage/async-player-probe-store.mjs';
 import { createDefaultProbePolicy } from '../../packages/presentation/contracts/probe-policy.mjs';
-import { command as shoeCommand, newGame } from '../../services/game/shoe-game.mjs';
+import { command as shoeCommand, newGame } from '../../services/game/games/blackjack/native/shoe-game.mjs';
 import { createPostgresTableStore } from '../../services/game/games/blackjack/table/postgres-store.mjs';
 import { createTableCoordinator } from '../../services/game/games/blackjack/table/coordinator.mjs';
 import { createOperatorStore } from '../../packages/operators/server/operator-store.mjs';

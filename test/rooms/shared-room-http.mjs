@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { createServer, request as httpRequest } from 'node:http';
 import { connect } from 'node:net';
 import { setImmediate as turn } from 'node:timers/promises';
-import { createSharedRoomCommand } from '../../services/game/shared-room-command.mjs';
-import { handleSharedRoomHttp } from '../../services/game/shared-room-http.mjs';
+import { createSharedRoomCommand } from '../../services/game/shared-room/shared-room-command.mjs';
+import { handleSharedRoomHttp } from '../../services/game/shared-room/shared-room-http.mjs';
 
 const origin = 'https://player.example.test', path = '/api/shared-room/room-a/command';
 const input = { op: 'ready', commandId: 'request-1', windowId: 'window-a' };

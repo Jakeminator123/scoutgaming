@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createMovingDriftAdminApi,movingDriftAdminConfiguration} from '../../lib/moving-drift-admin.mjs';
 import {createStudioAdminApi} from '../../lib/studio-admin-api.mjs';
 import {createNativeStudioRequestHandlers} from '../../lib/studio-native-runtime.mjs';
-import {createMovingDriftController} from '../../../../services/game/moving-drift-controller.mjs';
+import {createMovingDriftController} from '../../../../services/game/speech/moving/moving-drift-controller.mjs';
 
 const origin='https://studio.example.invalid',path='/studio/api/admin/moving-drift';
 const scope={environment:'isolated-drift-api',workspaceId:'qa'};

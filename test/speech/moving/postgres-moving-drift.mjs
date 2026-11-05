@@ -7,8 +7,8 @@ import {createNativeStudioRequestHandlers} from '../../../apps/studio/lib/studio
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {pathToFileURL} from 'node:url';
-import {createPostgresMovingDriftStore,jsonbTextBytes,MOVING_DRIFT_DEALER_LIMIT,MOVING_DRIFT_ROW_LIMIT} from '../../../services/game/postgres-moving-drift.mjs';
-import {createMovingDriftController} from '../../../services/game/moving-drift-controller.mjs';
+import {createPostgresMovingDriftStore,jsonbTextBytes,MOVING_DRIFT_DEALER_LIMIT,MOVING_DRIFT_ROW_LIMIT} from '../../../services/game/speech/moving/postgres-moving-drift.mjs';
+import {createMovingDriftController} from '../../../services/game/speech/moving/moving-drift-controller.mjs';
 
 const profiles=[{id:'base',label:'Bas',dealerId:'dragan',endpointId:'endpoint-test',releaseDigest:'a'.repeat(64),bankHash:'b'.repeat(64)}];
 const dealerId='dragan';

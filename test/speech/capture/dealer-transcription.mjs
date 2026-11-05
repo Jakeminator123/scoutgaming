@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
-import { createAstridTranscriptionApi, validateCameraWav } from '../../../services/game/astrid-transcription.mjs';
+import { createAstridTranscriptionApi, validateCameraWav } from '../../../services/game/chat/astrid-transcription.mjs';
 import { encodeCameraWav, CAMERA_AUDIO_MAX_BYTES } from '../../../services/game/public/astrid-camera-audio.mjs';
 
 const profileRevision = 'a'.repeat(64);
