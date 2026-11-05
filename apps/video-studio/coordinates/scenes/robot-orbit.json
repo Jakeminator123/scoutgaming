@@ -2,10 +2,10 @@
   "schemaVersion": 1,
   "kind": "scene",
   "id": "robot-orbit",
-  "label": "Robot vid Orbit · futuristisk lounge",
-  "background": "rw-bg-loop-41c63f73ee-v1",
-  "table": "bord-hog-kant-v1",
-  "chair": "rw-chair-a16566803d-v1",
+  "label": "Robot vid Orbit · Jakobs bod, olivbordet och fåtöljen S1",
+  "background": "palma-bod-1080-v1",
+  "table": "olive-blackjack-orbit-v1",
+  "chair": "s1-konjak-v1",
   "dealer": "robot",
   "view": "desktop",
   "tableFront": false,
@@ -18,6 +18,9 @@
     "variants": true
   },
   "sequence": [
+    {
+      "slot": "transition.scene/enter"
+    },
     {
       "slot": "idle.ready/",
       "holdMs": 5000
@@ -78,6 +81,9 @@
     {
       "slot": "idle.ready/",
       "holdMs": 8000
+    },
+    {
+      "slot": "transition.scene/exit"
     }
   ],
   "export": {
@@ -86,31 +92,31 @@
     "fps": 24
   },
   "dealerFit": {
-    "table": "bord-hog-kant-v1",
+    "table": "olive-blackjack-orbit-v1",
     "dealer": "robot",
     "desktop": {
       "scale": 1,
       "x": 0,
-      "y": 0.000002
+      "y": 0
     },
     "mobile": {
-      "scale": 1.000002,
+      "scale": 1,
       "x": 0,
-      "y": 0.000002
+      "y": 0
     },
     "residualPx": {
       "desktop": {
-        "rms": 0,
-        "max": 0,
+        "rms": 0.001,
+        "max": 0.001,
         "points": 8
       },
       "mobile": {
         "rms": 0,
-        "max": 0,
+        "max": 0.001,
         "points": 4
       }
     },
-    "method": "Minsta kvadrat, skala och förskjutning: dealerns positions mot bordets kortplatser (dator 1–7, mobil 3–5) och dealerns kort (scene/geometry.mjs fitDealerToTable). Utan passning är RMS 35,1 px på dator och 62,4 px i mobil: bordets kontaktrad är den höga kantens överkant (filmens y 675,6) medan robotens midja är y 741, så regeln om gemensam kontaktpunkt lyfter dealern 35 px. Passningen ger exakt PAOW-mallens placering (samma som veras i vera-lounge).",
-    "fittedAt": "2026-11-05T13:30:00.000Z"
+    "method": "Veras placeringsmetod (ny-dealer/vera/placering-v3.json): dealern står i identitet, Admins dealer {scale 1, x 0, y 0} (s = 0,5625 på dator, 1 i mobil), och olivbordet placeras med Admins table {width 1,27, x 0, y 0,18} på dator och {3,35, 0, 0,21} i mobil (olive-blackjack-orbit-v1). Bordets platser är robotens filmade landningar, så RMS är bara avrundningen. Utan dealerFit tar studion kortregeln (cardWidth 0,02 i stället för exakta 0,018) och landningarna hamnar 24 px fel på dator.",
+    "fittedAt": "2026-11-05T15:00:00.000Z"
   }
 }

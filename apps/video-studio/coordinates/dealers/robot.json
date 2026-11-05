@@ -1206,6 +1206,66 @@
       "silentGesture": true,
       "evidence": "Tyst gest ur klippkarta.json speechSlots[] (kind speech, silentGesture true, role standard, utan recordedSpeech); samma fil i alla tio talfacken. 121 rutor, inget ljudspår. VILA in och ut: medelavvikelse mot robot_vila.png 1,9 (ruta 0) och 1,9 (ruta 120) av 255 vid 135×240, mot REDO 8,6 och 8,6.",
       "sourceFit": null
+    },
+    {
+      "slot": "transition.scene/enter",
+      "path": "dealers/robot/clips/robot_scen_enter_full_01.mp4",
+      "source": "nydealer:robot/scen/robot_scen_enter_full_01.mp4",
+      "sha256": "0f1191d393bb9ef3c0fe2188fdee3c13f33a79cfc0fa574918ad919459a46196",
+      "frames": 120,
+      "fps": 24,
+      "durationMs": 5000,
+      "hasAudio": false,
+      "width": 1920,
+      "height": 1080,
+      "variant": null,
+      "role": "standard",
+      "poses": null,
+      "confirmed": true,
+      "evidence": "Helscen 1920×1080, opak, 120 rutor (5 s), utan ljud. Komponerad i studion (agent AG 2026-11-05) ur dealerplansklippet robot/scen/robot_scen_enter_01.mp4 med scenen robot-orbit: bakgrund palma-bod-1080-v1, olive-blackjack-orbit-v1 (Admin 127 %, y 18 %), stol s1-konjak-v1, roboten nycklad i identitet {1, 0, 0}. Första rutan tom scen (robotrutan lika utgångens sista ruta, 0,004 % pixlar > 24), sista rutan VILA (0,52 % av robotrutan > 24 mot robot-orbit ruta 0) = dealern kommer in. Roboten kommer in genom dealerplanets högra kant (scenens x 1264), inte genom bildkanten.",
+      "sourceFit": null,
+      "fullScene": true,
+      "environment": {
+        "scene": "robot-orbit",
+        "background": "palma-bod-1080-v1",
+        "table": "olive-blackjack-orbit-v1",
+        "chair": "s1-konjak-v1"
+      },
+      "derivedFrom": {
+        "source": "nydealer:robot/scen/robot_scen_enter_01.mp4",
+        "sourceSha256": "228319084f20e4aa3e1b896e2c1a7d9cd335717a03f01dfd4ede3ea756cf4be1",
+        "plane": "dealer 1080×1920 grönskärm"
+      }
+    },
+    {
+      "slot": "transition.scene/exit",
+      "path": "dealers/robot/clips/robot_scen_exit_full_01.mp4",
+      "source": "nydealer:robot/scen/robot_scen_exit_full_01.mp4",
+      "sha256": "81cf9214e799a4904d2bde91c5bc838892c46de4d317a9c56a7f77dc64ea9818",
+      "frames": 120,
+      "fps": 24,
+      "durationMs": 5000,
+      "hasAudio": false,
+      "width": 1920,
+      "height": 1080,
+      "variant": null,
+      "role": "standard",
+      "poses": null,
+      "confirmed": true,
+      "evidence": "Helscen 1920×1080, opak, 120 rutor (5 s), utan ljud. Komponerad i studion (agent AG 2026-11-05) ur dealerplansklippet robot/scen/robot_scen_exit_01.mp4 med scenen robot-orbit: bakgrund palma-bod-1080-v1, olive-blackjack-orbit-v1 (Admin 127 %, y 18 %), stol s1-konjak-v1, roboten nycklad i identitet {1, 0, 0}. Första rutan VILA (0,45 % av robotrutan > 24 mot robot-orbit ruta 0), sista rutan tom scen = dealern går ut. Roboten lämnar genom dealerplanets högra kant (scenens x 1264).",
+      "sourceFit": null,
+      "fullScene": true,
+      "environment": {
+        "scene": "robot-orbit",
+        "background": "palma-bod-1080-v1",
+        "table": "olive-blackjack-orbit-v1",
+        "chair": "s1-konjak-v1"
+      },
+      "derivedFrom": {
+        "source": "nydealer:robot/scen/robot_scen_exit_01.mp4",
+        "sourceSha256": "0818407490445a081e585163abb650e5f6fb22d68079527c27df18cb09947333",
+        "plane": "dealer 1080×1920 grönskärm"
+      }
     }
   ]
 }
