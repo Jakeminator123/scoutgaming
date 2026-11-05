@@ -176,9 +176,13 @@ export function createSharedRoomController({ roomId, commands, view, presentatio
     },
     async present(value,{signal,superseded} = {}) {
       signal?.throwIfAborted(); if (closed) return;
-      presenting = true; draw();
+      // Production 5 Nov 2026: the betting window's placebets (select, then a 5 s gesture) held every seat, chip and
+      // Redo closed for about 10 s after the table loaded. A window shows no cards, and a newer plan retires it at
+      // once (shared-room-presentation.mjs), so its line plays beside open controls. Plans and collects still hold.
+      const holds = value?.kind !== 'window';
+      if (holds) { presenting = true; draw(); }
       try { await presentation.present(value,{signal,superseded}); signal?.throwIfAborted(); }
-      finally { presenting = false; if (!closed) { draw(); schedule(); } }
+      finally { if (holds) presenting = false; if (!closed) { draw(); schedule(); } }
     },
     dispatch(op,args) { const selected = intent(op,args); return selected ? execute(() => commands.send(selected)) : Promise.resolve(); },
     focusSeat(value) { if (!closed && seat(value)) { focusSeat=value; draw(); } },
