@@ -33,6 +33,8 @@ def category(path):
         return "GitHub CI"
     if path in CONTROL_TOOLS:
         return "Leveransverktyg"
+    if path == "vercel.json" or name.startswith("Dockerfile"):
+        return "Driftkonfiguration"
     return None
 
 
