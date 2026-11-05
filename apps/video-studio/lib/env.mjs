@@ -70,12 +70,15 @@ export function repoEnvFile(appDir = studioRoot()) {
 
 /**
  * Server only: the key and where it came from. `repoEnvPath: null` turns the repo
- * fallback off (tests); undefined asks git.
+ * fallback off (tests); undefined asks git. `envOnly` reads process.env only (the web).
  * @returns {{key: string|null, source: 'env'|'app'|'repo'|null}}
  */
-export function readRunwayKey({ env = process.env, appDir = studioRoot(), repoEnvPath } = {}) {
+export function readRunwayKey({ env = process.env, appDir, repoEnvPath, envOnly = false } = {}) {
   const fromEnv = usable(env?.[KEY_NAME]);
   if (fromEnv) return { key: fromEnv, source: 'env' };
+  // På webben (Vercel) bara processens miljö: ingen fil och ingen git-uppslagning.
+  if (envOnly) return { key: null, source: null };
+  appDir ??= studioRoot();
   const fromApp = readKeyFile(join(appDir, '.env.local'));
   if (fromApp) return { key: fromApp, source: 'app' };
   const repoFile = repoEnvPath === undefined ? repoEnvFile(appDir) : repoEnvPath;

@@ -48,10 +48,15 @@ export function assertInside(base, target) {
 // A media path is relative to workspace/media with forward slashes: no empty, `.`,
 // `..`, drive or control segments. The real path must still be inside (no links out).
 const BAD_SEGMENT = /[\u0000-\u001f\u007f\\:*?"<>|]/;
-export function mediaPath(layout, value) {
+/** Samma regel utan filsystem (webben): segmenten, eller 400 studio_ref_invalid. */
+export function cleanMediaPath(value) {
   if (typeof value !== 'string' || !value || value.length > 400 || value.startsWith('/') || value.includes('\\')) fail('Ogiltig referens.', 400, 'studio_ref_invalid');
   const segments = value.split('/');
   if (segments.some(part => !part || part === '.' || part === '..' || part.trim() !== part || BAD_SEGMENT.test(part))) fail('Ogiltig referens.', 400, 'studio_ref_invalid');
+  return segments;
+}
+export function mediaPath(layout, value) {
+  const segments = cleanMediaPath(value);
   const file = resolve(layout.media, ...segments);
   assertInside(layout.media, file);
   let real;

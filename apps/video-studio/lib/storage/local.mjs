@@ -43,7 +43,7 @@ export function createLocalStorage({ root }) {
     if (Buffer.byteLength(text) > MAX_JSON) throw error('Filen är för stor', 413, 'storage_too_large');
     let value, invalid = false;
     try { value = JSON.parse(text); } catch { invalid = true; }
-    return { value, etag: textEtag(text), invalid };
+    return { value, etag: textEtag(text), invalid, text };
   }
 
   /** create: bara om filen saknas. ifMatch: bara om filen har den etagen. Annars skrivs den över (som i dag). */
@@ -80,6 +80,7 @@ export function createLocalStorage({ root }) {
     async headMedia() { throw webOnly(); },
     async uploadGrant() { throw webOnly(); },
     async inspectMedia() { throw webOnly(); },
+    async readMedia() { throw webOnly(); },
     invalidateIndex() {},
   });
 }
