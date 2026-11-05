@@ -22,7 +22,7 @@ test('documentation and indexing-only changes use quick checks', () => {
 
 test('reviewed folder guides use quick checks without exempting sibling code or arbitrary README files', () => {
   const guides = [
-    'apps/web/README.md', 'apps/studio/README.md', 'apps/studio/AGENTS.md',
+    'apps/web/README.md', 'apps/studio/README.md',
     'apps/studio/docs/new-guide.md',
     'packages/presentation/README.md', 'apps/studio/client/README.md',
     'tools/system-map/README.md', 'ops/cloud/CONTAINER-CONTEXT.md', 'ops/cloud/README.md',

@@ -65,6 +65,37 @@ test('prose excludes code fences, inline code, link destinations, comments and U
   assert.deepEqual(found.map(item => [item.line, item.matched]), [[1, 'rum'], [9, 'rum'], [11, 'rum']], 'a stray backtick never blanks the following lines');
 });
 
+test('indented lines are code only past the list item content and never inside a paragraph', () => {
+  const source = [
+    '- ett listat rum som fortsätter', //  1 prose
+    '    på nästa rad med rum', //          2 prose: continues the item, not code
+    '  - inre punkt', //                    3 content column 4
+    '      rum i den inre punkten', //      4 prose: continuation
+    '',
+    '      rum i ett nytt stycke', //       6 prose: a paragraph in the item, two columns past its content
+    '',
+    '        rum i kod i punkten', //       8 code: four columns past the item content
+    '1. numrerad punkt', //                 9 closes both items, content column 3
+    '',
+    '   ```', //                            11 a fence inside the item
+    '   rum i staket',
+    '   ```',
+    '',
+    'Ett stycke som bryts', //              15 closes the list
+    '    mitt i med rum', //                16 prose: indented code cannot interrupt a paragraph
+    '',
+    '    rum i indenterad kod', //          18 code
+    '',
+    '\trum efter tabb', //                  20 code
+    '## Rubrik',
+    '    rum direkt efter rubrik', //       22 code: a heading is no paragraph
+  ].join('\n');
+  const prose = proseOf(source);
+  assert.equal(prose.split('\n').length, source.split('\n').length);
+  const found = findOldWords(prose, parseGlossary(glossary), { file: 'docs/a.md', kind: 'document' });
+  assert.deepEqual(found.map(item => item.line), [1, 2, 4, 6, 16]);
+});
+
 test('visible UI text is strings and JSX text, not identifiers, paths or technical listings', () => {
   const source = [
     "import { x } from './rum.mjs';", // 1
