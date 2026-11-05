@@ -97,7 +97,7 @@ I dag finns två miljöer: `main` är produktion och branchen `preview` är prev
    | --- | --- | --- |
    | Node | 24.22.2 | `volta.node` i `apps/studio/package.json`, som övriga paket ärver med `volta.extends`; `engines.node` `24.x`; Docker `node:24.22.2-bookworm-slim` för Render `croupier-v3` och Director; CI läser Volta-pinnen med `node-version-file: apps/studio/package.json` |
    | npm | Den som följer med Node | Enda pakethanteraren; varje installerat paket har `package-lock.json` |
-   | Next | 16.4.1 | `apps/studio` och `apps/web`, båda med `--webpack` |
+   | Next | 16.4.5 | `apps/studio` och `apps/web`, båda med `--webpack` |
    | React, react-dom, `@types/react`, `@types/react-dom` | 19.3.0 | Studio, Admin-/lobbyklienten och webben |
    | TypeScript | 7.0.2 | Studio, klienten och webben |
    | Tailwind, `@tailwindcss/postcss` | 4.3.3, postcss 8.5.28 | Klienten och webben |
