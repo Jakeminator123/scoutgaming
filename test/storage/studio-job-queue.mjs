@@ -1,0 +1,167 @@
+// Studio-jobbens kö och roller på PGlite (PostgreSQL 18) i databasen scoutgaming_main, byggd i
+// rollguidens ordning (docs/operations/DATABASE-ROLES.md): 01-roles.sql som neondb_owner, överlämning,
+// schemat som migratorn, rollfilerna, sedan workerns två filer (ops/neon-studio/roles/02-worker-role.sql
+// och 03-worker-grants.sql). Proven visar workerns exakta rättigheter, att approllen bara köar och läser,
+// att Studios lager och workerns kö fungerar som sina roller, och köns semantik
+// (test/fixtures/studio-job-queue-sql-checks.mjs). Samtidighet mellan två anslutningar (SKIP LOCKED)
+// visas av samma fixtur i tools/studio-isolated-qa.mjs på CI:s PostgreSQL; PGlite har en session.
+import test, { after } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { createPgliteRoleDatabase } from '../fixtures/pglite-roles.mjs';
+import { GAME_MIGRATIONS } from '../fixtures/pglite-pool.mjs';
+import { runStudioJobQueueSqlChecks } from '../fixtures/studio-job-queue-sql-checks.mjs';
+import { planStudioMigrations, applyStudioMigrations } from '../../ops/neon-studio/migrations.mjs';
+import { createStudioRepository } from '../../packages/studio-registry/server/document-repository.mjs';
+import { validateStudioJobRequest } from '../../packages/studio-registry/server/studio-jobs-contract.mjs';
+import { createStudioJobStore } from '../../apps/studio/lib/studio-jobs-store.mjs';
+import { createStudioJobQueue } from '../../services/studio-worker/lib/queue.mjs';
+import { WORKER_ROLES, assertWorkerRole } from '../../services/studio-worker/lib/config.mjs';
+
+const root = new URL('../../', import.meta.url);
+const source = path => readFile(new URL(path, root), 'utf8').then(text => text.replace(/\r\n/g, '\n'));
+const FILES = Object.freeze({ roles: 'ops/neon-game/roles/01-roles.sql', game: 'ops/neon-game/roles/03-grants.sql', studio: 'ops/neon-studio/roles/01-grants.sql',
+  workerRole: 'ops/neon-studio/roles/02-worker-role.sql', workerGrants: 'ops/neon-studio/roles/03-worker-grants.sql' });
+const NAMES = Object.freeze({ database: 'scoutgaming_main', migrator: 'scoutgaming_main_migrator', app: 'scoutgaming_main_app', worker: 'scoutgaming_main_worker' });
+const DENIED = '42501';
+const sha256 = text => createHash('sha256').update(text).digest('hex');
+const errorCode = async promise => { try { await promise; return null; } catch (error) { return error.code ?? error.message; } };
+const PRIVILEGES = Object.freeze(['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER']);
+
+let shared;
+async function database() {
+  shared ??= (async () => {
+    const cluster = await createPgliteRoleDatabase({ database: NAMES.database, owner: 'neondb_owner',
+      bootstrap: ['CREATE ROLE neon_superuser NOLOGIN', 'CREATE ROLE neondb_owner LOGIN CREATEROLE CREATEDB', 'GRANT pg_read_all_data TO neondb_owner'] });
+    const neondb = cluster.as('neondb_owner'), migrator = cluster.as(NAMES.migrator), superuser = cluster.as(null);
+    await neondb.query(await source(FILES.roles));
+    await neondb.query(`GRANT ${NAMES.migrator} TO neondb_owner WITH INHERIT FALSE, SET TRUE`);
+    await neondb.query(`ALTER DATABASE ${NAMES.database} OWNER TO ${NAMES.migrator}`);
+    await neondb.query(`REVOKE ${NAMES.migrator} FROM neondb_owner`);
+    const product = await source('ops/neon-game/product-schema.sql');
+    await migrator.query(product);
+    await migrator.query('INSERT INTO croupier_game.storage_migrations(version,checksum,source_hashes,applied_at) VALUES ($1,$2,$3,$4)',
+      ['product-v1', sha256(product), '{}', new Date(0).toISOString()]);
+    for (const file of GAME_MIGRATIONS) await migrator.query(await source(`ops/neon-game/${file}`));
+    // 025 waits: the worker files run first and name the missing tables, as before Jakob's "ja 025".
+    const plan = await planStudioMigrations({ pool: migrator });
+    await applyStudioMigrations({ pool: migrator, expectedTarget: plan.target, confirm: true, deferOptional: ['025'] });
+    await migrator.query(await source(FILES.game));
+    await migrator.query(await source(FILES.studio));
+    cluster.notices.length = 0;
+    await neondb.query(await source(FILES.workerRole));
+    await migrator.query(await source(FILES.workerGrants));
+    const early = [...cluster.notices];
+    const later = await planStudioMigrations({ pool: migrator });
+    const applied = await applyStudioMigrations({ pool: migrator, expectedTarget: later.target, confirm: true });
+    // Default privileges give the app role full DML on the new tables until Studio's file runs again.
+    const defaults = await privileges(superuser, NAMES.app);
+    cluster.notices.length = 0;
+    await migrator.query(await source(FILES.studio));
+    await migrator.query(await source(FILES.workerGrants));
+    return { cluster, neondb, migrator, superuser, app: cluster.as(NAMES.app), worker: cluster.as(NAMES.worker), early, applied, defaults, notices: [...cluster.notices] };
+  })();
+  return shared;
+}
+after(async () => { if (shared) await (await shared).cluster.end(); });
+
+async function privileges(superuser, role) {
+  const { rows } = await superuser.query(`SELECT n.nspname || '.' || c.relname AS name, ${PRIVILEGES.map(p => `has_table_privilege($1, c.oid, '${p}') AS "${p}"`).join(', ')}
+    FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname IN ('public', 'croupier_auth', 'croupier_game', 'croupier_studio') AND c.relkind IN ('r', 'p', 'v', 'S') ORDER BY 1`, [role]);
+  return Object.fromEntries(rows.map(row => [row.name, PRIVILEGES.filter(p => row[p])]).filter(([, granted]) => granted.length));
+}
+
+test('the worker files create the role, wait for 025 and then grant exactly SELECT, UPDATE on studio_jobs and SELECT on the cancellations', async () => {
+  const env = await database();
+  assert.ok(env.early.includes(`worker_created: ${NAMES.worker}`) && env.early.includes(`worker_ready: ${NAMES.worker}`), env.early.join('\n'));
+  assert.ok(env.early.some(notice => /^worker_absent_tables .*studio_job_cancellations, studio_jobs$/.test(notice)), env.early.join('\n'));
+  assert.deepEqual(env.applied.appliedNow, ['025']);
+  assert.deepEqual(env.defaults['croupier_studio.studio_jobs'], ['SELECT', 'INSERT', 'UPDATE', 'DELETE']);
+  assert.ok(env.notices.includes(`worker_granted som ${NAMES.migrator}: ${NAMES.worker}`), env.notices.join('\n'));
+  assert.deepEqual(await privileges(env.superuser, NAMES.worker), {
+    'croupier_studio.studio_job_cancellations': ['SELECT'], 'croupier_studio.studio_jobs': ['SELECT', 'UPDATE'] });
+  const app = await privileges(env.superuser, NAMES.app);
+  assert.deepEqual([app['croupier_studio.studio_jobs'], app['croupier_studio.studio_job_cancellations']], [['SELECT', 'INSERT'], ['SELECT', 'INSERT']]);
+  const schema = async (nspname, privilege) => (await env.superuser.query('SELECT has_schema_privilege($1, $2, $3) AS ok', [NAMES.worker, nspname, privilege])).rows[0].ok;
+  assert.deepEqual([await schema('croupier_studio', 'USAGE'), await schema('croupier_studio', 'CREATE'), await schema('croupier_game', 'USAGE'),
+    await schema('croupier_auth', 'USAGE'), await schema('public', 'CREATE')], [true, false, false, false, false]);
+  const access = (await env.superuser.query(`SELECT has_database_privilege($1, current_database(), 'CONNECT') AS connect,
+    has_database_privilege($1, current_database(), 'CREATE') AS create`, [NAMES.worker])).rows[0];
+  assert.deepEqual(access, { connect: true, create: false });
+  const role = (await env.superuser.query(`SELECT rolcanlogin, rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls AS elevated,
+    EXISTS (SELECT FROM pg_auth_members a WHERE a.member = r.oid) AS member FROM pg_roles r WHERE rolname = $1`, [NAMES.worker])).rows[0];
+  assert.deepEqual(role, { rolcanlogin: true, elevated: false, member: false });
+  // A second run of both files changes nothing.
+  const before = await privileges(env.superuser, NAMES.worker);
+  await env.neondb.query(await source(FILES.workerRole)); await env.migrator.query(await source(FILES.workerGrants));
+  assert.deepEqual(await privileges(env.superuser, NAMES.worker), before);
+});
+
+test('PostgreSQL denies the worker everything outside its matrix and the app role every status change', async () => {
+  const env = await database();
+  for (const sql of ["INSERT INTO croupier_studio.studio_jobs SELECT * FROM croupier_studio.studio_jobs WHERE false",
+    'DELETE FROM croupier_studio.studio_jobs WHERE false', 'TRUNCATE croupier_studio.studio_jobs',
+    "INSERT INTO croupier_studio.studio_job_cancellations SELECT * FROM croupier_studio.studio_job_cancellations WHERE false",
+    'SELECT 1 FROM croupier_studio.documents LIMIT 0', 'SELECT 1 FROM croupier_studio.media_records LIMIT 0',
+    'SELECT 1 FROM croupier_auth.users LIMIT 0', 'SELECT 1 FROM croupier_game.players LIMIT 0', 'SELECT 1 FROM croupier_studio.storage_migrations LIMIT 0',
+    'CREATE TABLE croupier_studio.worker_probe (id int)', 'CREATE TABLE public.worker_probe (id int)']) {
+    assert.equal(await errorCode(env.worker.query(sql)), DENIED, `worker: ${sql}`);
+  }
+  for (const sql of ["UPDATE croupier_studio.studio_jobs SET status=status WHERE false", 'DELETE FROM croupier_studio.studio_jobs WHERE false',
+    'SELECT 1 FROM croupier_studio.studio_jobs WHERE false FOR UPDATE', 'DELETE FROM croupier_studio.studio_job_cancellations WHERE false']) {
+    assert.equal(await errorCode(env.app.query(sql)), DENIED, `app: ${sql}`);
+  }
+  // The worker starts only as its own role.
+  assert.deepEqual(await assertWorkerRole(env.worker), { database: NAMES.database, role: NAMES.worker });
+  for (const pool of [env.app, env.migrator]) assert.equal(await errorCode(assertWorkerRole(pool)), 'studio_worker_role_refused');
+  assert.equal(WORKER_ROLES.scoutgaming_main, NAMES.worker);
+});
+
+test('Studio enqueues and cancels as the app role; the worker claims, heartbeats and finishes as its role', async () => {
+  const env = await database(), scope = { environment: 'qa_jobs_roles', workspaceId: 'integration' };
+  const store = createStudioJobStore({ repository: createStudioRepository({ pool: env.app, scope }), scope });
+  assert.equal(await store.ready(), true);
+  const queued = await store.enqueue(validateStudioJobRequest({ kind: 'echo', payload: { message: 'hej', steps: 2 } }), { actor: 'admin-qa' });
+  assert.equal(queued.status, 'queued'); assert.equal(queued.attempts, 0); assert.equal(queued.maxAttempts, 3); assert.equal(queued.createdBy, 'admin-qa');
+  assert.deepEqual(queued.payload, { delayMs: 0, message: 'hej', steps: 2 });
+  assert.equal(Object.hasOwn(queued, 'journalUrl'), false, 'the private journal URL never leaves the server');
+  const queue = createStudioJobQueue({ pool: env.worker, scope, workerId: 'qa-role-worker' });
+  assert.equal(await queue.ready(), true);
+  assert.deepEqual(await queue.maintain(), { cancelled: [], stale: [] });
+  const job = await queue.claim(['echo']);
+  assert.equal(job.id, queued.id); assert.equal(job.attempt, 1);
+  assert.equal(await queue.setJournalUrl(job, `https://abc123.private.blob.vercel-storage.com/croupier/jobs/${job.id}/journal.json`), true);
+  assert.equal(await errorCode(queue.setJournalUrl(job, 'https://example.invalid/journal.json')), '23514', 'the CHECK refuses another address');
+  assert.deepEqual(await queue.heartbeat(job, { steps: [{ id: 'steg-1', label: 'Steg 1 av 2', status: 'done' }] }), { lost: false, cancelRequested: false });
+  const running = await store.get(job.id);
+  assert.equal(running.status, 'running'); assert.equal(running.hasJournal, true); assert.deepEqual(running.progress.steps.map(step => step.status), ['done']);
+  const cancelled = await store.requestCancel(job.id, { actor: 'admin-qa' });
+  assert.ok(cancelled.cancelRequestedAt); assert.equal(cancelled.status, 'running');
+  assert.equal((await store.requestCancel(job.id, { actor: 'admin-qa' })).cancelRequestedAt, cancelled.cancelRequestedAt, 'a second request is the same request');
+  assert.deepEqual(await queue.heartbeat(job), { lost: false, cancelRequested: true });
+  assert.equal(await queue.finish(job, { status: 'cancelled', code: 'studio_job_cancelled' }), 'cancelled');
+  await assert.rejects(store.requestCancel(job.id, { actor: 'admin-qa' }), error => error.code === 'studio_job_finished' && error.statusCode === 409);
+  assert.equal(await store.get('00000000-0000-4000-8000-000000000000'), null);
+  assert.deepEqual((await store.list()).map(row => [row.id, row.status]), [[job.id, 'cancelled']]);
+});
+
+test('queue semantics on PostgreSQL: claim order, retries, stale running jobs, cancellation and the attempt fence', async () => {
+  const env = await database();
+  const { checks } = await runStudioJobQueueSqlChecks({ pool: env.migrator });
+  assert.equal(checks.length, 4);
+});
+
+test('the worker role file refuses the old database and a console-created role', async () => {
+  const old = await createPgliteRoleDatabase({ database: 'croupier_game', owner: 'neondb_owner',
+    bootstrap: ['CREATE ROLE neon_superuser NOLOGIN', 'CREATE ROLE neondb_owner LOGIN CREATEROLE'] });
+  try { await assert.rejects(old.as('neondb_owner').query(await source(FILES.workerRole)), /worker_unknown_database: croupier_game/); }
+  finally { await old.end(); }
+  const consoleRole = await createPgliteRoleDatabase({ database: NAMES.database, owner: 'neondb_owner',
+    bootstrap: ['CREATE ROLE neon_superuser NOLOGIN', 'CREATE ROLE neondb_owner LOGIN CREATEROLE', `CREATE ROLE ${NAMES.worker} LOGIN`, `GRANT neon_superuser TO ${NAMES.worker}`] });
+  try {
+    await assert.rejects(consoleRole.as('neondb_owner').query(await source(FILES.workerRole)), new RegExp(`worker_unsafe_role: ${NAMES.worker} är medlem`));
+    await assert.rejects(consoleRole.as(NAMES.worker).query(await source(FILES.workerRole)), /worker_requires_createrole/);
+  } finally { await consoleRole.end(); }
+});

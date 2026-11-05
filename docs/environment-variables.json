@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "revisionNote": "5 Nov 2026 Ren produktion step 2.5 (docs/plans/REN-PRODUKTION.md): CROUPIER_GAME_DATABASE_URL in Render croupier-v3 and Vercel scoutgaming (Production, Sensitive) holds the pooler URL of scoutgaming_main_app to the new database scoutgaming_main (same Neon project croupier-production, branch and endpoint), and the GitHub repository secret CROUPIER_GAME_DATABASE_URL the URL of scoutgaming_main_readonly. BLOB_READ_WRITE_TOKEN in Render croupier-v3 and BLOB_READ_WRITE_TOKEN and CROUPIER_MEDIA_STORE_ID in Vercel scoutgaming (Production only) belong to the new private store scoutgaming-main-media (store_2JzgrF9f6fNlHVTZ, arn1); croupier-media-private is disconnected from the project and kept, like croupier_game, until phase 5. No service name added or removed; the local post local-ren-produktion names the per-role URLs in .env.local. 3 Nov 2026 database roles (Jakob's decision, docs/operations/DATABASE-ROLES.md): CROUPIER_GAME_DATABASE_URL keeps its name; once Jakob switches the values, Render croupier-v3 and Vercel scoutgaming connect as croupier_game_app instead of the owner croupier_game, and the GitHub secrets CROUPIER_GAME_DATABASE_URL and CROUPIER_PREVIEW_DATABASE_URL hold the read-only roles croupier_game_readonly and croupier_staging_readonly. This delivery changes no provider value. Gateway startup also uses OPENCLAW_STATE_DIR to recognize the retired generated social role's canonical paths; the optional Render setting and /data/openclaw default are unchanged, and workspace/session files stay on disk. 30 Oct 2026 closeout: Jakob-2 moving lipsync is paused. Live preview audit confirms three distinct 64-character stream/stream-ticket/moving-ticket secrets, separate from production. Preview generated/moving flags remain 0. Preview and production currently use the same ElevenLabs key; voice listing contains Jakob and ABYDM, not Paow/Dragan. No key/profile changes made. At 16:46 UTC, explicitly approved RunPod template 5dkkc3wolw callback changed from removed croupier-v2 to croupier-v3; image and other env verified unchanged. At 16:50 UTC, unread production CROUPIER_MOVING_SPEECH_BANK_RECORD and CROUPIER_MOVING_SPEECH_ENDPOINT_ID removed after encrypted local backup, 42 to 40 keys, other values unchanged. Preview retains 26 keys. Authenticated still/moving endpoint health returned 200 at 16:52 UTC with no active/queued jobs; no generation or AV acceptance. Previous migrations/removals remain documented in ENVIRONMENT-VARIABLES.md and Git history. No secret values recorded.",
+  "revisionNote": "5 Nov 2026 Studio worker (services/studio-worker): new service entry render-studio-worker with STUDIO_WORKER_DATABASE_URL (the worker role's own URL) and STUDIO_WORKER_TOKEN, both new names, plus CROUPIER_STUDIO_ENVIRONMENT_ID, CROUPIER_STUDIO_WORKSPACE_ID, BLOB_READ_WRITE_TOKEN and RUNWAY_API_KEY as in the other services; RUNWAY_API_KEY_DESKTOP is blocked. The Render service is not created by this delivery, so no provider value exists yet. 5 Nov 2026 Ren produktion step 2.5 (docs/plans/REN-PRODUKTION.md): CROUPIER_GAME_DATABASE_URL in Render croupier-v3 and Vercel scoutgaming (Production, Sensitive) holds the pooler URL of scoutgaming_main_app to the new database scoutgaming_main (same Neon project croupier-production, branch and endpoint), and the GitHub repository secret CROUPIER_GAME_DATABASE_URL the URL of scoutgaming_main_readonly. BLOB_READ_WRITE_TOKEN in Render croupier-v3 and BLOB_READ_WRITE_TOKEN and CROUPIER_MEDIA_STORE_ID in Vercel scoutgaming (Production only) belong to the new private store scoutgaming-main-media (store_2JzgrF9f6fNlHVTZ, arn1); croupier-media-private is disconnected from the project and kept, like croupier_game, until phase 5. No service name added or removed; the local post local-ren-produktion names the per-role URLs in .env.local. 3 Nov 2026 database roles (Jakob's decision, docs/operations/DATABASE-ROLES.md): CROUPIER_GAME_DATABASE_URL keeps its name; once Jakob switches the values, Render croupier-v3 and Vercel scoutgaming connect as croupier_game_app instead of the owner croupier_game, and the GitHub secrets CROUPIER_GAME_DATABASE_URL and CROUPIER_PREVIEW_DATABASE_URL hold the read-only roles croupier_game_readonly and croupier_staging_readonly. This delivery changes no provider value. Gateway startup also uses OPENCLAW_STATE_DIR to recognize the retired generated social role's canonical paths; the optional Render setting and /data/openclaw default are unchanged, and workspace/session files stay on disk. 30 Oct 2026 closeout: Jakob-2 moving lipsync is paused. Live preview audit confirms three distinct 64-character stream/stream-ticket/moving-ticket secrets, separate from production. Preview generated/moving flags remain 0. Preview and production currently use the same ElevenLabs key; voice listing contains Jakob and ABYDM, not Paow/Dragan. No key/profile changes made. At 16:46 UTC, explicitly approved RunPod template 5dkkc3wolw callback changed from removed croupier-v2 to croupier-v3; image and other env verified unchanged. At 16:50 UTC, unread production CROUPIER_MOVING_SPEECH_BANK_RECORD and CROUPIER_MOVING_SPEECH_ENDPOINT_ID removed after encrypted local backup, 42 to 40 keys, other values unchanged. Preview retains 26 keys. Authenticated still/moving endpoint health returned 200 at 16:52 UTC with no active/queued jobs; no generation or AV acceptance. Previous migrations/removals remain documented in ENVIRONMENT-VARIABLES.md and Git history. No secret values recorded.",
   "hardcodedNames": {
     "names": [
       "CROUPIER_VERCEL_UNIFIED_UI",
@@ -267,6 +267,39 @@
         "PORT"
       ],
       "blocked": []
+    },
+    "render-studio-worker": {
+      "sources": [
+        "services/studio-worker/main.mjs",
+        "services/studio-worker/lib/config.mjs",
+        "services/studio-worker/lib/runner.mjs",
+        "packages/studio-registry/server/studio-job-blob.mjs",
+        "services/studio-worker/kinds/snabblage.mjs",
+        "services/studio-worker/pipelines/snabblage/step.mjs"
+      ],
+      "blueprint": {
+        "path": "services/studio-worker/render.yaml",
+        "service": "scoutgaming-studio-worker"
+      },
+      "note": "The Studio worker (services/studio-worker, guide services/studio-worker/README.md): a Render web service, not created yet (the main agent creates it through the Render API; render.yaml is the reference for its settings). It runs Studio jobs from the queue croupier_studio.studio_jobs (Studio migration 025) and writes each job's journal and artifacts to the private store under croupier/jobs/<id>/, which validatePrivateMedia refuses, so they never become product material. STUDIO_WORKER_DATABASE_URL is the pooler URL (sslmode=verify-full) of the worker's own role <database>_worker (scoutgaming_main_worker in production, croupier_staging_worker in preview), created by ops/neon-studio/roles/02-worker-role.sql and granted by 03-worker-grants.sql: SELECT, UPDATE on studio_jobs and SELECT on studio_job_cancellations, nothing else; startup refuses any other role. It is never CROUPIER_GAME_DATABASE_URL. CROUPIER_STUDIO_ENVIRONMENT_ID and CROUPIER_STUDIO_WORKSPACE_ID are the same Studio scope as Vercel studio and croupier-v3 (production/croupier). BLOB_READ_WRITE_TOKEN is the environment's private store (scoutgaming-main-media in production). STUDIO_WORKER_TOKEN (at least 32 characters; Render generates it) is the Bearer token for /status and /wake; /healthz is open and returns only state and version. RUNWAY_API_KEY is read from the process environment only, for paid job kinds: the snabblage kind passes it to its step process only for a paid step with send true (the process gets PATH, HOME and tmp and none of the worker's other variables); the echo kind needs none, and RUNWAY_API_KEY_DESKTOP stops startup. The film bank for Dealer Factory is read from the same store under croupier/bank/<bank>/ (BANK.json), not from croupier/jobs/. PORT and RENDER_GIT_COMMIT are set by Render.",
+      "required": [
+        "STUDIO_WORKER_DATABASE_URL",
+        "CROUPIER_STUDIO_ENVIRONMENT_ID",
+        "CROUPIER_STUDIO_WORKSPACE_ID",
+        "BLOB_READ_WRITE_TOKEN",
+        "STUDIO_WORKER_TOKEN"
+      ],
+      "firstBoot": [],
+      "conditional": [
+        "RUNWAY_API_KEY"
+      ],
+      "managed": [
+        "PORT",
+        "RENDER_GIT_COMMIT"
+      ],
+      "blocked": [
+        "RUNWAY_API_KEY_DESKTOP"
+      ]
     },
     "render-openclaw-director": {
       "speechRoutingNotes": "fixed restores a single pass; adaptive requires an application-owned JSON instruction in provider input items as well as system instructions",
@@ -792,13 +825,14 @@
     },
     "local-ren-produktion": {
       "sources": [],
-      "note": "Per-role URLs of the production database scoutgaming_main (Ren produktion steps 2.3 and 2.5, docs/operations/DATABASE-ROLES.md), kept only in the gitignored .env.local on Jakob's machine and never in GitHub or chat. SCOUTGAMING_MAIN_MIGRATOR_URL (direct host) is used for migrations and the role files; SCOUTGAMING_MAIN_APP_URL and SCOUTGAMING_MAIN_READONLY_URL (pooler host) hold the same values as CROUPIER_GAME_DATABASE_URL in Render croupier-v3 and Vercel scoutgaming and in the GitHub secret respectively. All use sslmode=verify-full. No tracked tool reads these names: the value is passed to a command as CROUPIER_GAME_DATABASE_URL in the terminal (readiness as the read role, runtime-media-import-run.mjs plan/apply and other data tools as the app role, --apply as the migrator). The plan's other local keys are listed in their own posts: VERCEL_TOKEN_SCOUTGAMING and PREVIEW_BLOB_READ_WRITE_TOKEN in local-check-environments, BLOB_READ_WRITE_TOKEN_CROUPIER_MEDIA_PRIVATE in local-blob-mirror, NEON_API_KEY in local-neon-snapshot.",
+      "note": "Per-role URLs of the production database scoutgaming_main (Ren produktion steps 2.3 and 2.5, docs/operations/DATABASE-ROLES.md), kept only in the gitignored .env.local on Jakob's machine and never in GitHub or chat. SCOUTGAMING_MAIN_MIGRATOR_URL (direct host) is used for migrations and the role files; SCOUTGAMING_MAIN_APP_URL and SCOUTGAMING_MAIN_READONLY_URL (pooler host) hold the same values as CROUPIER_GAME_DATABASE_URL in Render croupier-v3 and Vercel scoutgaming and in the GitHub secret respectively. SCOUTGAMING_MAIN_WORKER_URL (pooler host), once the Studio worker role exists (ops/neon-studio/roles/02-worker-role.sql), holds the same value as STUDIO_WORKER_DATABASE_URL in the Render worker. All use sslmode=verify-full. No tracked tool reads these names: the value is passed to a command as CROUPIER_GAME_DATABASE_URL in the terminal (readiness as the read role, runtime-media-import-run.mjs plan/apply and other data tools as the app role, --apply as the migrator). The plan's other local keys are listed in their own posts: VERCEL_TOKEN_SCOUTGAMING and PREVIEW_BLOB_READ_WRITE_TOKEN in local-check-environments, BLOB_READ_WRITE_TOKEN_CROUPIER_MEDIA_PRIVATE in local-blob-mirror, NEON_API_KEY in local-neon-snapshot.",
       "required": [],
       "firstBoot": [],
       "conditional": [
         "SCOUTGAMING_MAIN_APP_URL",
         "SCOUTGAMING_MAIN_MIGRATOR_URL",
-        "SCOUTGAMING_MAIN_READONLY_URL"
+        "SCOUTGAMING_MAIN_READONLY_URL",
+        "SCOUTGAMING_MAIN_WORKER_URL"
       ],
       "managed": [],
       "blocked": []

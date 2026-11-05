@@ -69,7 +69,7 @@ test('Studio äger den enda Node-pinnen; övriga paket ärver den och anger samm
 
 test('Node-imagerna pinnar samma patchversion som Volta', () => {
   const images = files('*Dockerfile*').filter(path => /^FROM node:/m.test(read(path)));
-  assert.deepEqual(images.sort(), ['ops/cloud/Dockerfile.game', 'services/openclaw/lab/Dockerfile']);
+  assert.deepEqual(images.sort(), ['ops/cloud/Dockerfile.game', 'services/openclaw/lab/Dockerfile', 'services/studio-worker/Dockerfile']);
   for (const path of images) {
     for (const [, tag] of read(path).matchAll(/^FROM node:(\S+)/gm)) assert.equal(tag, `${NODE}-bookworm-slim`, path);
   }
