@@ -16,6 +16,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { SHUTDOWN } from '../lib/config.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const STEP_SCRIPT = join(HERE, '..', 'pipelines', 'snabblage', 'step.mjs');
@@ -73,7 +74,7 @@ function childEnv(env, send) {
   return { ...base, TMPDIR: tmpdir(), NODE_ENV: 'production', ...(send && env.RUNWAY_API_KEY ? { RUNWAY_API_KEY: env.RUNWAY_API_KEY } : {}) };
 }
 
-export function createSnabblageKind({ roots = defaultRoots(), checks = defaultChecks(roots), bank = null, script = STEP_SCRIPT, killAfterMs = 10_000 } = {}) {
+export function createSnabblageKind({ roots = defaultRoots(), checks = defaultChecks(roots), bank = null, script = STEP_SCRIPT, killAfterMs = SHUTDOWN.stepKillMs } = {}) {
   return async function runSnabblage({ job, journal, signal, workDir, env = {} }) {
     const { namn, steg, send, indata, val, tvinga } = job.payload;
     const required = [...REQUIREMENTS[steg], ...(send && PAID.has(steg) ? ['runway'] : [])];

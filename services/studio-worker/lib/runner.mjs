@@ -2,20 +2,24 @@
 // avsluta försöket. Ett jobb åt gången. Utan jobb glesas hämtningen ut från pollMs till idleMaxMs; efter
 // fel (databas eller lager borta) väntar slingan med exponentiell backoff upp till errorMaxMs.
 // stop() (SIGTERM) låter pågående försök avslutas inom graceMs, avbryter det annars och köar om det när
-// typen tillåter fler försök. Loggar har fasta fält och koder: aldrig payload, nycklar eller adresser.
+// typen tillåter fler försök; journalens sista skrivning får då högst finishBudgetMs innan jobbet köas om,
+// så att omköningen hinner före den tvingade avslutningen (SHUTDOWN i lib/config.mjs). Varje väntan i
+// slingan avbryts av stop(). Loggar har fasta fält och koder: aldrig payload, nycklar eller adresser.
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { STUDIO_JOB_KINDS } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
 import { createJobJournal } from './journal.mjs';
+import { SHUTDOWN } from './config.mjs';
 
 const code = error => typeof error?.code === 'string' && /^[a-z][a-z0-9_]{0,79}$/.test(error.code) ? error.code : null;
 const reasonCode = signal => typeof signal?.reason === 'string' ? signal.reason : null;
 const STORAGE_CODES = Object.freeze(['studio_job_storage_failed', 'studio_job_storage_unavailable']);
 
 export function createStudioWorker({ queue, blob, kinds, definitions = STUDIO_JOB_KINDS, env = {}, log = () => {}, root = join(tmpdir(), 'studio-jobs'),
-  pollMs = 5_000, idleMaxMs = 60_000, errorMaxMs = 300_000, heartbeatMs = 30_000, graceMs = 20_000, sleep = wait, now = () => new Date() } = {}) {
+  pollMs = 5_000, idleMaxMs = 60_000, errorMaxMs = 300_000, heartbeatMs = 30_000, graceMs = SHUTDOWN.graceMs, finishBudgetMs = SHUTDOWN.finishBudgetMs,
+  sleep = wait, now = () => new Date() } = {}) {
   if (!queue || !blob || !kinds || typeof kinds !== 'object') throw new TypeError('studio_worker_configuration');
   for (const kind of Object.keys(kinds)) {
     if (!Object.hasOwn(definitions, kind) || typeof kinds[kind] !== 'function') throw new TypeError(`studio_worker_kind_unregistered: ${kind}`);
@@ -24,11 +28,20 @@ export function createStudioWorker({ queue, blob, kinds, definitions = STUDIO_JO
   const status = { state: 'starting', startedAt: now().toISOString(), lastPollAt: null, lastErrorCode: null, current: null,
     counts: { succeeded: 0, failed: 0, cancelled: 0, requeued: 0, lost: 0 } };
   let stopping = false, loop = null, nap = null, active = null;
+  const stopped = new AbortController();
 
-  // Väntan som väckning (wake/stop) kan avbryta.
+  // Väntan som wake() och stop() avbryter. stop() kan komma medan slingan väntar på databasen; då
+  // börjar ingen ny väntan alls, och en pågående avbryts av stopped.signal.
   async function pause(ms) {
+    if (stopping) return;
     nap = new AbortController();
-    try { await sleep(ms, undefined, { signal: nap.signal }); } catch { /* väckt */ } finally { nap = null; }
+    try { await sleep(ms, undefined, { signal: AbortSignal.any([nap.signal, stopped.signal]) }); } catch { /* väckt */ } finally { nap = null; }
+  }
+  // Högst ms för ett löfte som inte får hålla kvar nedstängningen; det fortsätter i bakgrunden utan läsare.
+  async function bounded(promise, ms) {
+    const timer = new AbortController();
+    try { return await Promise.race([promise, wait(ms, undefined, { signal: timer.signal }).then(() => { throw Object.assign(new Error('studio_worker_shutdown_budget'), { code: 'studio_worker_shutdown_budget' }); })]); }
+    finally { timer.abort(); }
   }
 
   async function runJob(job) {
@@ -75,7 +88,9 @@ export function createStudioWorker({ queue, blob, kinds, definitions = STUDIO_JO
         log('job_lost', { jobId: job.id, kind: job.kind });
       } else {
         const word = outcome.status === 'failed' && outcome.retry && job.attempt < job.maxAttempts ? 'queued' : outcome.status;
-        await journal.finish(word, { summary: outcome.summary, error: outcome.code }).catch(error => log('journal_failed', { jobId: job.id, code: code(error) ?? 'studio_worker_journal' }));
+        // Under nedstängning väntar omköningen inte på ett långsamt lager: journalen får finishBudgetMs.
+        const finished = journal.finish(word, { summary: outcome.summary, error: outcome.code });
+        await (stopping ? bounded(finished, finishBudgetMs) : finished).catch(error => log('journal_failed', { jobId: job.id, code: code(error) ?? 'studio_worker_journal' }));
         const final = await queue.finish(job, outcome);
         if (final === null) { status.counts.lost += 1; log('job_lost', { jobId: job.id, kind: job.kind }); }
         else {
@@ -130,7 +145,7 @@ export function createStudioWorker({ queue, blob, kinds, definitions = STUDIO_JO
     wake() { nap?.abort(); },
     async stop() {
       if (stopping) return loop;
-      stopping = true; status.state = 'stopping'; nap?.abort();
+      stopping = true; status.state = 'stopping'; stopped.abort(); nap?.abort();
       // Grace-tiden gäller slingan som helhet: ett jobb som startade under en pågående hämtning eller
       // städning omfattas också. Efter tiden avbryts det jobb som då kör.
       const done = loop ?? Promise.resolve();
