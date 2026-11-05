@@ -6,6 +6,7 @@ import { seedSavedVideoProject } from '../../fixtures/video-dealer-project.mjs';
 import assert from 'node:assert/strict';
 import { NextRequest } from 'next/server.js';
 import { createStudioMediaApi } from '../../../lib/studio-media-api.mjs';
+import { lobbyMediaAutoCandidates, lobbyMediaBaseChanges, lobbyMediaClassifiedDealer } from '../../../lib/dealers/dealer-lobby-media-api.mjs';
 import { createStudioRepository } from '../../../../../packages/studio-registry/server/document-repository.mjs';
 import { createStudioMemoryPool } from '../../../../../test/fixtures/studio-memory-pool.mjs';
 import {RETAINED_BANK_VARIANTS,createRetainedStudioMedia} from '../../../../../packages/studio-registry/server/document-contract.mjs';
@@ -571,4 +572,29 @@ test('Next timing route preserves a native readiness failure without invoking an
   assert.equal(calls,1);
   assert.equal((await route.GET(request('/studio/api/videos/measure-timing'))).status, 405);
   assert.equal(calls,1);
+});
+
+test('a classification that makes a clip a dealer\'s idle.ready clip schedules the dealer\'s lobbymedia; a rename does not',async()=>{
+  const pool=createStudioMemoryPool(),repository=createStudioRepository({pool,scope});
+  seedSavedVideoProject(pool,scope);
+  const action={dealerId:'astrid',eventId:'deal.player.left',kind:'action',role:'alternative',situation:'box0',label:'Vänster',notes:'',playback:'once'};
+  await repository.registerMedia({id:mediaId,sha256,size:32,contentType:'video/mp4',pathname:`croupier/media/dealers/astrid/review/uploads/${mediaId}/${sha256}.mp4`,classification:action},{actor:'migration'});
+  const scheduled=[];
+  const api=createStudioMediaApi({repository,config,authorize:async()=>({user:'Operator',role:'admin',scope}),mutationTransaction:async work=>work(),
+    videoRegistry:async()=>({videos:await repository.listMedia()}),
+    lobbyMediaAuto:{candidates:lobbyMediaAutoCandidates,changes:lobbyMediaBaseChanges,classified:lobbyMediaClassifiedDealer,schedule:call=>scheduled.push(call.dealerIds)}});
+  const classify=async(metadata,previous)=>{
+    const current=await repository.getMedia(mediaId);
+    return api.handle(request('/studio/api/videos/classify','POST',{id:mediaId,sha256,previous:previous??current.classification,metadata}));
+  };
+  const current=async()=>(await repository.getMedia(mediaId)).classification;
+  let response=await classify({...await current(),label:'Vänster, nytt namn'});
+  assert.equal(response.status,200);assert.deepEqual(scheduled,[],'an action clip is no base loop');
+  const idle={dealerId:'astrid',eventId:'idle.ready',kind:'idle',role:'alternative',situation:'',label:'Vila',notes:'',playback:'once',compositing:(await current()).compositing};
+  response=await classify(idle);
+  assert.equal(response.status,200);assert.deepEqual(scheduled,[['astrid']],'the clip became the dealer\'s idle.ready clip');
+  response=await classify({...await current(),label:'Vila, nytt namn'});
+  assert.equal(response.status,200);assert.equal(scheduled.length,1,'still the same idle clip: nothing new');
+  const refused=await classify({...idle,label:'Gammal'},{...idle,label:'Inte den sparade'});
+  assert.equal(refused.status,409);assert.equal(scheduled.length,1,'a refused classification schedules nothing');
 });

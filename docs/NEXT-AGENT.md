@@ -72,6 +72,8 @@ En daterad uppgift här är inte aktuell molnacceptans.
 
 ## Uppföljningar (låga)
 
+- Motorkärnan: [MOTORKARNA](plans/MOTORKARNA.md) (2026-11-05) föreslår liten, certifierbar kärna i `croupier-v3`, radering av död kod efter #964 och utflytt av tal, Admin-jobb och spelvy; nio öppna beslut för Jakob.
+
 - #913, när kedjan slås på: isolation mot preview räknar mains hotfix-commits som dev-historik; `push-github-work` skapar kedjebranch via SHA, vilket pre-push vägrar.
 - v45: gest utan språk under Övriga filer, kvittot tagning→gest på två rader, förladdning av alla gester, intaget kontrollerar inte talfack. `native_material_source_fit_mismatch` är död kod.
 - #941 lämnade: kontraktstexten i `packages/presentation/contracts/engine-signals.json` (`rehearsal.rule`, `select.speakRule`) har kvar mönstret `^[a-z]{2,40}$`.
