@@ -441,20 +441,20 @@ test('without the 009 game-settings storage the preview blocks and publication i
 // The limit that applies is min(the engine's advertised packageLimit, the storage's). Bolagets paket
 // är redan över 30 720 tecken: med Studio 026 (fixturens PostgreSQL) och en motor som annonserar
 // v50 publiceras det; utan annonsen (406) eller med 020:s lagring gäller 30 720 före varje skrivning.
-test('a package over 30720 characters publishes with 026 and v50, and is a preview blocker with the limit that applies otherwise',async t=>{
+test('a package over 30720 characters publishes with 026 and v50, and without either the publication is refused before any write',async t=>{
   const f=await releaseFixture(t,{largeNotes:true});
   await f.saveDraft('north-a',{language:'sv',limitPreset:'prive'});
   const current=await f.direct.getCurrentPackage('north');
   assert.ok(current.branding._scoutPresentation.data.length>30720,'the fixture package is over the old limit');
   assert.ok(canonicalStudioJson(current.branding).length>32768,'stored past the 020 CHECK, so 026 is applied');
   for(const [change,label] of [[()=>{f.limits.engineVersion=49;},'motor utan v50'],[()=>{f.limits.storage={brandingLimit:32768,packageLimit:30720};},'lagring 020']]){
+    // A package already over 30 720 exists only if v50 and 026 held when it was written, so these
+    // states follow a rollback. The preview may rewrite it at its own size, but the publication
+    // still meets the engine's and the storage's limit before SQL: 413 naming 30 720, no write.
     change();
-    const view=await f.read(),blocker=view.blockers.find(row=>row.code===PRESENTATION_PACKAGE_TOO_LARGE),before=await f.persisted();
-    assert.equal(view.ready,false,label);assert.equal(blocker?.area,'package',label);
-    assert.deepEqual(presentationPackageSize(blocker.details),blocker.details);
-    assert.equal(blocker.details.limit,30720,label);assert.equal(blocker.details.measure,'compressed');assert.ok(blocker.details.size>30720);
+    const view=await f.read(),before=await f.persisted();
     await assert.rejects(f.publish(view),error=>error?.code===PRESENTATION_PACKAGE_TOO_LARGE&&error.statusCode===413
-      &&presentationPackageSize(error.details)?.limit===30720);
+      &&presentationPackageSize(error.details)?.limit===30720&&error.details.size>30720);
     assert.deepEqual(await f.persisted(),before,label);
     f.limits.engineVersion=null;f.limits.storage=null;
   }

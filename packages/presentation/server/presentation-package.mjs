@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { EXTENDED_PRESENTATION_FORMAT, EXTENDED_PRESENTATION_DATA_LIMIT, LARGE_BRANDING_LIMIT, LEGACY_BRANDING_LIMIT, validatePresentationBranding } from './presentation-storage.mjs';
+import { EXTENDED_PRESENTATION_FORMAT, EXTENDED_PRESENTATION_DATA_LIMIT, EXTENDED_BRANDING_LIMIT, LARGE_BRANDING_LIMIT, LEGACY_BRANDING_LIMIT, isExtendedPresentationEnvelope, validatePresentationBranding } from './presentation-storage.mjs';
 import { PRESENTATION_PACKAGE_LIMIT, PRESENTATION_PACKAGE_TOO_LARGE } from '../contracts/presentation-package-size.mjs';
 import { OPERATOR_LIFECYCLE_KEY } from '../../operators/contracts/operator-lifecycle-key.mjs';
 import { gzipSync, gunzipSync, brotliCompressSync, brotliDecompressSync, constants } from 'node:zlib';
@@ -25,22 +25,43 @@ const tooLarge = (size, limit, measure) => {
   throw Object.assign(new StudioStorageError(PRESENTATION_PACKAGE_TOO_LARGE, 413), { details: { size, limit, measure } });
 };
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
-// The extended envelope's write limit is 30 720 characters unless the caller runs in a limit
-// context: Admin's readiness sets the limit it negotiated (min of the engine's packageLimit and
-// the storage's) for a verified transaction, and a preparation that hit 30 720 runs once more
-// under the limit readiness resolved (presentation-runtime-readiness.mjs). No caller gets the
-// larger limit by default. State: {limit, overflowed}; an encode that hits a limit below the
-// reader bound marks overflowed, so the preparation knows a larger limit could change it.
+// Write limits: the extended envelope (characters) and the whole branding (bytes). Legacy holds
+// unless both the engine advertises packageLimit (v50, whose reader also takes branding up to
+// 131 072) and the storage has Studio 026; then large holds. Without a limit context writers
+// get legacy. Admin's readiness sets the limits it negotiated for a verified transaction, and
+// a preparation that hit the legacy envelope runs once more under the limits readiness
+// resolved (presentation-runtime-readiness.mjs). State: {limits, overflowed}; an encode that
+// hits a legacy envelope limit marks overflowed, so the preparation knows a larger limit helps.
+export const LEGACY_WRITE_LIMITS = Object.freeze({packageLimit: EXTENDED_PRESENTATION_DATA_LIMIT, brandingLimit: EXTENDED_BRANDING_LIMIT});
+export const LARGE_WRITE_LIMITS = Object.freeze({packageLimit: PRESENTATION_PACKAGE_LIMIT, brandingLimit: LARGE_BRANDING_LIMIT});
 const packageLimitContext = new AsyncLocalStorage();
-export function presentationPackageWriteLimit() {
-  const limit = packageLimitContext.getStore()?.limit;
-  return Number.isSafeInteger(limit) && limit >= EXTENDED_PRESENTATION_DATA_LIMIT && limit <= PRESENTATION_PACKAGE_LIMIT ? limit : EXTENDED_PRESENTATION_DATA_LIMIT;
+const within = (value, low, high) => Number.isSafeInteger(value) && value >= low && value <= high;
+export function presentationPackageWriteLimits() {
+  const limits = packageLimitContext.getStore()?.limits;
+  return within(limits?.packageLimit, EXTENDED_PRESENTATION_DATA_LIMIT, PRESENTATION_PACKAGE_LIMIT)
+    && within(limits?.brandingLimit, EXTENDED_BRANDING_LIMIT, LARGE_BRANDING_LIMIT)
+    ? {packageLimit: limits.packageLimit, brandingLimit: limits.brandingLimit} : {...LEGACY_WRITE_LIMITS};
 }
-export function runWithPresentationPackageLimit(state, work) {
+export function runWithPresentationPackageLimits(state, work) {
   return packageLimitContext.run(state, work);
 }
+const brandingBytes = value => { try { return Buffer.byteLength(canonicalStudioJson(value)); } catch { return 0; } };
+/**
+ * The limits for rewriting a package whose current branding is `branding`. A published envelope
+ * over 30 720 characters, or a branding over 32 768 bytes, was only ever written under the large
+ * limits (an engine advertising v50 and Studio 026), so rewriting such a package uses them:
+ * dealer and scene retirement, the material trash and the company's merge never refuse a
+ * published package for a size it already has, wherever they run. Any other package gets the
+ * context's limits. The engine and the storage are still checked before and during SQL.
+ */
+export function presentationRewriteLimits(branding) {
+  const limits = presentationPackageWriteLimits(), envelope = branding?.[PRESENTATION_PACKAGE_KEY];
+  if (!isExtendedPresentationEnvelope(envelope)) return limits;
+  const large = envelope.data.length > LEGACY_WRITE_LIMITS.packageLimit || brandingBytes(branding) > LEGACY_WRITE_LIMITS.brandingLimit;
+  return large ? {...LARGE_WRITE_LIMITS} : limits;
+}
 // `limit` bounds the extended envelope: the context's limit by default, at most PRESENTATION_PACKAGE_LIMIT.
-export function encodePresentationPackage(value, {allowExtended=false, limit=presentationPackageWriteLimit()} = {}) {
+export function encodePresentationPackage(value, {allowExtended=false, limit=presentationPackageWriteLimits().packageLimit} = {}) {
   if (!Number.isSafeInteger(limit) || limit < BROTLI_LIMIT || limit > PRESENTATION_PACKAGE_LIMIT) fail();
   const checked = validatePresentationPackage(value);
   const bytes = Buffer.from(canonicalStudioJson(checked));
@@ -58,7 +79,8 @@ export function encodePresentationPackage(value, {allowExtended=false, limit=pre
     if (data.length > BROTLI_LIMIT) {
       if (allowExtended !== true || data.length > limit) {
         const state = packageLimitContext.getStore();
-        if (allowExtended === true && limit < PRESENTATION_PACKAGE_LIMIT && state && typeof state === 'object') state.overflowed = true;
+        // Only an envelope that a larger limit could still take is worth a second preparation.
+        if (allowExtended === true && limit < PRESENTATION_PACKAGE_LIMIT && data.length <= PRESENTATION_PACKAGE_LIMIT && state && typeof state === 'object') state.overflowed = true;
         tooLarge(data.length, allowExtended === true ? limit : BROTLI_LIMIT, 'compressed');
       }
       format = EXTENDED_PRESENTATION_FORMAT;
@@ -106,10 +128,17 @@ export function resolvePackageRoomDealer(pack, room, presentation = readPackageP
   const dealerId = roomChoice ? branding.dealer : branding.dealer ?? lane.layers.dealer.default;
   return typeof dealerId === 'string' && lane.layers.dealer.allowed.includes(dealerId) ? dealerId : null;
 }
+// Rewrites `branding` with the presentation, within presentationRewriteLimits(branding): the
+// context's write limits, never below the size this published package already has.
 export function withPackagePresentation(branding, presentation, options) {
+  const limits = presentationRewriteLimits(branding);
   const kept = Object.fromEntries([OPERATOR_LIFECYCLE_KEY, PARTNER_ASSIGNMENT_KEY].filter(key => Object.hasOwn(branding ?? {}, key)).map(key => [key, structuredClone(branding[key])]));
-  const next = { ...normalizePresentationBranding(branding,presentation), ...kept, [PRESENTATION_PACKAGE_KEY]: encodePresentationPackage(presentation,options) };
+  const next = { ...normalizePresentationBranding(branding,presentation), ...kept,
+    [PRESENTATION_PACKAGE_KEY]: encodePresentationPackage(presentation,{...options, limit: options?.limit ?? limits.packageLimit}) };
   try { validatePresentationBranding(next); } catch { brandingTooLarge(next); }
+  // The whole branding follows the same limits as the envelope (020 and engines without v50: 32 768).
+  const total = brandingBytes(next);
+  if (next[PRESENTATION_PACKAGE_KEY].format === EXTENDED_PRESENTATION_FORMAT && total > limits.brandingLimit) tooLarge(total, limits.brandingLimit, 'branding');
   return next;
 }
 // The whole branding (the company's choices and the envelope) and its ordinary part have

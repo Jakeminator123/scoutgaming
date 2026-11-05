@@ -5,7 +5,7 @@ import { PRESENTATION_CAPABILITY_VERSION_HEADER, validatePresentationCapabilitie
 import { BASE_DEALER_IDS } from '../../../packages/presentation/contracts/dealer-identity.mjs';
 import {extendedDealerMediaFeatures} from '../../../packages/presentation/contracts/dealer-media-features.mjs';
 import {maxVariantsForEvent} from '../../../packages/presentation/contracts/studio-model.mjs';
-import {encodePresentationPackage,runWithPresentationPackageLimit} from '../../../packages/presentation/server/presentation-package.mjs';
+import {encodePresentationPackage,runWithPresentationPackageLimits,LARGE_WRITE_LIMITS,LEGACY_WRITE_LIMITS} from '../../../packages/presentation/server/presentation-package.mjs';
 import {EXTENDED_PRESENTATION_DATA_LIMIT,EXTENDED_PRESENTATION_FORMAT} from '../../../packages/presentation/server/presentation-storage.mjs';
 import {PRESENTATION_PACKAGE_LIMIT,PRESENTATION_PACKAGE_TOO_LARGE} from '../../../packages/presentation/contracts/presentation-package-size.mjs';
 import {normalizeMediaTiming} from '../../../packages/presentation/contracts/media-timing.mjs';
@@ -309,25 +309,31 @@ async function boundedCapabilities(response, expectedVersion) {
   } finally { reader.releaseLock(); }
 }
 /**
- * A preparation (read-only) runs first under 30 720 characters, with no engine request. Only when
- * something hit that limit (the envelope, or company material that did not fit) is the limit that
- * applies read from readiness (repository.presentationPackageLimit) and the preparation run once
- * more under it. Without readiness, or when that limit is not larger, the first result stands:
- * material is dropped with its warning and an oversized envelope keeps its 413 naming 30 720.
+ * A preparation (read-only) runs first under the legacy limits (30 720 characters, branding
+ * 32 768), with no engine request. Only when the envelope hit that limit (its own or with company
+ * material that then did not fit) are the limits that apply read from readiness
+ * (repository.presentationWriteLimits) and the preparation run once more under them. Without
+ * readiness, or when they are not larger, the first result stands: material is dropped with its
+ * warning and an oversized envelope keeps its 413 naming 30 720.
  */
 export async function prepareWithinPackageLimit(repository, prepare) {
-  const first = {limit: EXTENDED_PRESENTATION_DATA_LIMIT, overflowed: false};
+  const first = {limits: LEGACY_WRITE_LIMITS, overflowed: false};
   let value, error, failed = false;
-  try { value = await runWithPresentationPackageLimit(first, prepare); } catch (caught) { error = caught; failed = true; }
+  try { value = await runWithPresentationPackageLimits(first, prepare); } catch (caught) { error = caught; failed = true; }
   const settle = () => { if (failed) throw error; return value; };
-  if (!first.overflowed || typeof repository?.presentationPackageLimit !== 'function') return settle();
-  const limit = await repository.presentationPackageLimit();
-  if (!Number.isSafeInteger(limit) || limit <= EXTENDED_PRESENTATION_DATA_LIMIT) return settle();
-  return runWithPresentationPackageLimit({limit, overflowed: false}, prepare);
+  if (!first.overflowed || typeof repository?.presentationWriteLimits !== 'function') return settle();
+  const limits = await repository.presentationWriteLimits();
+  if (!(limits?.packageLimit > LEGACY_WRITE_LIMITS.packageLimit)) return settle();
+  return runWithPresentationPackageLimits({limits, overflowed: false}, prepare);
 }
+// The engine's limits: v50 advertises packageLimit, and its reader takes branding up to 131 072.
+// The storage's: 020 gives the legacy limits, 026 the large ones. The lower of each applies.
+const lowerLimits = (engine, storage) => ({packageLimit: Math.min(engine.packageLimit, Number.isSafeInteger(storage?.packageLimit) ? storage.packageLimit : engine.packageLimit),
+  brandingLimit: Math.min(engine.brandingLimit, Number.isSafeInteger(storage?.brandingLimit) ? storage.brandingLimit : engine.brandingLimit)});
+const storageUnavailable = () => { throw new StudioStorageError('studio_extended_presentation_storage_unavailable', 503); };
 /** Native-only gate: all HTTP preflight finishes before either SQL transaction. */
-// presentationStorage: optional async () => {packageLimit} from the Studio storage proof
-// (assertExtendedPresentationStorage), read before SQL so a 413 names the lower of the two limits.
+// presentationStorage: optional async () => {brandingLimit, packageLimit} from the Studio storage
+// proof (assertExtendedPresentationStorage), read before SQL so a 413 names the lower limit.
 export function wrapNativePresentationRepository(repository, { env = process.env, fetchImpl = fetch, presentationStorage = null } = {}) {
   const origin = trustedOrigin(env), mutationContext = new AsyncLocalStorage();
   function covered(features, active) {
@@ -390,16 +396,22 @@ export function wrapNativePresentationRepository(repository, { env = process.env
       && (features.mediaTimings??[]).every(value=>active.features.mediaTimings.includes(value))
       && features.dealers.every(id => active.features.dealers.includes(id)));
   }
-  // Returns the package limit that applies when the descriptor needs v50, otherwise null.
+  // A verified context too small for this package names its own limit (413), not a runtime update.
+  function coveredSize(features, active) {
+    if (features.packageLimit && !(Number.isSafeInteger(active?.packageLimit) && active.packageLimit >= features.packageSize))
+      tooLarge(features.packageSize, Number.isSafeInteger(active?.packageLimit) ? active.packageLimit : EXTENDED_PRESENTATION_DATA_LIMIT);
+  }
+  // Returns the write limits that apply when the descriptor needs v50, otherwise null.
   async function ready(features) {
     if (!features.required) return null;
     const active = mutationContext.getStore();
     if (active) {
+      if (active.verified) coveredSize(features, active);
       if (!covered(features, active)) fail();
-      return active.packageLimit ?? null; // Never fetch from inside a request's SQL mutation context.
+      return active.writeLimits ?? null; // Never fetch from inside a request's SQL mutation context.
     }
     if (!origin || typeof fetchImpl !== 'function') fail();
-    let response, engineLimit = null;
+    let response, engineLimits = null;
     try {
       const endpoint = origin + CAPABILITY_PATH;
       const requiredVersion = features.packageLimit ? 50 : features.backgroundPan ? 49 : features.dealerSplit ? 48 : features.lobbyMedia ? 47 : features.sceneTransitions ? 46 : features.silentGesture ? 45 : features.dealerSourceFit ? 44 : features.filmedVariantPlanning ? 43 : features.chatClipConditions ? 42 : features.presentationRetirement ? 41 : features.backgroundExperience ? 40 : features.dealerRetirement ? 39 : features.sceneRetirement ? 38 : features.standardAppearance ? 37 : features.layerAssetDeletion ? 36 : features.filmedTakeSources ? 35 : features.filmedProfiles ? 34 : features.laneIllustration ? 33 : features.idleRotationOffers ? 32 : features.nativeFilmedPlanning ? 31 : features.recordedEmbeddedAv ? 30 : features.mediaTiming || features.extendedPresentation ? 29 : features.idleRotation ? 28 : features.blackjackGameUi ? 27 : features.blackjackCardView ? 26 : features.blackjackAutoScale ? 25 : features.layerPlayback ? 24 : features.roomGameConfigs ? 23 : features.clipPoses ? 22 : features.blackjackAnchors ? 21 : features.speechSlots ? 20 : features.blackjackBetMode ? 19 : features.presentationCompression ? 18 : features.recordedSpeech || features.filmedDealVariants ? 17 : features.blackjackTableGeometry ? 16 : features.rouletteStart || features.rouletteIdle ? 15 : features.dealerCategoryTrash ? 14 : features.tableGame ? 13 : features.mediaAlpha || features.rouletteMedia ? 12 : features.materialTrash ? 11 : features.dealerSets ? 10 : features.roulette ? 9 : features.backgroundPlayback ? 8 : features.cascade ? 7 : features.resourceLifecycle ? 6 : features.lifecycle ? 5 : features.frozenEvents ? 4 : features.generic || features.frozen ? 3 : undefined;
@@ -411,59 +423,61 @@ export function wrapNativePresentationRepository(repository, { env = process.env
       if (features.packageLimit && response.status === 406) {
         // No announcement: an engine without v50 reads at most 30 720 characters, as before.
         try { await response.body?.cancel(); } catch { /* Nothing to read. */ }
-        engineLimit = EXTENDED_PRESENTATION_DATA_LIMIT;
+        engineLimits = LEGACY_WRITE_LIMITS;
       } else {
         const capabilities = await boundedCapabilities(response, requiredVersion);
         if (!requiredVersion && features.dealers.some(id => !capabilities.registeredDealerIds.includes(id))
           || features.rooms && capabilities.rooms !== 'operator-owned-v2') fail();
-        if (features.packageLimit) engineLimit = capabilities.packageLimit;
+        if (features.packageLimit) engineLimits = {packageLimit:capabilities.packageLimit, brandingLimit:LARGE_WRITE_LIMITS.brandingLimit};
       }
     } catch {
       try { await response?.body?.cancel(); } catch { /* Keep only the fixed public code. */ }
       fail();
     }
     if (!features.packageLimit) return null;
-    // The limit that applies is the lower of the engine's and the storage's (020: 30 720, 026: 122 880).
+    // The limits that apply are the lower of the engine's and the storage's (020: 30 720, 026: 122 880).
     // The storage proof runs again on the write connection (assertExtendedPresentationStorage).
-    const storage = typeof presentationStorage === 'function' ? await presentationStorage() : null;
-    const limit = Math.min(engineLimit, Number.isSafeInteger(storage?.packageLimit) ? storage.packageLimit : engineLimit);
-    if (features.packageSize > limit) tooLarge(features.packageSize, limit);
-    return limit;
+    let storage = null;
+    try { storage = typeof presentationStorage === 'function' ? await presentationStorage() : null; } catch { storageUnavailable(); }
+    const limits = lowerLimits(engineLimits, storage);
+    if (features.packageSize > limits.packageLimit) tooLarge(features.packageSize, limits.packageLimit);
+    return limits;
   }
-  // The write limit for a preparation: the negotiated one inside a verified context, otherwise
-  // the engine's v50 packageLimit (406 or any failure: 30 720) and the storage's, the lower.
-  async function presentationPackageLimit() {
+  // The write limits for a preparation: the negotiated ones inside a verified context, otherwise
+  // the engine's v50 limits (406 or any failure: legacy) and the storage's, the lower of each.
+  async function presentationWriteLimits() {
     const active = mutationContext.getStore();
-    if (active) return Number.isSafeInteger(active.packageLimit) ? active.packageLimit : EXTENDED_PRESENTATION_DATA_LIMIT;
-    if (!origin || typeof fetchImpl !== 'function') return EXTENDED_PRESENTATION_DATA_LIMIT;
+    if (active) return active.writeLimits ?? LEGACY_WRITE_LIMITS;
+    if (!origin || typeof fetchImpl !== 'function') return LEGACY_WRITE_LIMITS;
     const endpoint = origin + CAPABILITY_PATH;
     let response, engine;
     try {
       response = await fetchImpl(endpoint, { method: 'GET', credentials: 'omit', redirect: 'error', cache: 'no-store',
         headers: { Accept: 'application/json', [PRESENTATION_CAPABILITY_VERSION_HEADER]: '50' }, signal: AbortSignal.timeout(3000) });
       if (response.url && response.url !== endpoint || response.status === 406) throw new Error('no announcement');
-      engine = (await boundedCapabilities(response, 50)).packageLimit;
+      engine = {packageLimit:(await boundedCapabilities(response, 50)).packageLimit, brandingLimit:LARGE_WRITE_LIMITS.brandingLimit};
     } catch {
       try { await response?.body?.cancel(); } catch { /* Nothing to read. */ }
-      return EXTENDED_PRESENTATION_DATA_LIMIT;
+      return LEGACY_WRITE_LIMITS;
     }
     let storage = null;
-    try { storage = typeof presentationStorage === 'function' ? await presentationStorage() : null; } catch { return EXTENDED_PRESENTATION_DATA_LIMIT; }
-    return Math.min(engine, Number.isSafeInteger(storage?.packageLimit) ? storage.packageLimit : engine);
+    try { storage = typeof presentationStorage === 'function' ? await presentationStorage() : null; } catch { return LEGACY_WRITE_LIMITS; }
+    return lowerLimits(engine, storage);
   }
   let wrapped;
   async function withMutationContext(work, descriptor) {
     // Derive immutable scalar feature permissions before the first await.
     const features = mutationFeatures(descriptor), active = mutationContext.getStore();
     if (active) {
+      if (active.verified) coveredSize(features, active);
       if (!covered(features, active)) fail();
       return work(wrapped);
     }
-    const packageLimit = await ready(features);
-    const context={verified:features.required,features,measurementOpen:true,packageLimit};
-    // Writers in this context encode against the negotiated limit, otherwise 30 720.
-    const limit={limit:packageLimit??EXTENDED_PRESENTATION_DATA_LIMIT,overflowed:false};
-    return runWithPresentationPackageLimit(limit,()=>withNativeFilmedPlanningReadiness(features.nativeFilmedPlanning,()=>mutationContext.run(context,async()=>{
+    const writeLimits = await ready(features);
+    const context={verified:features.required,features,measurementOpen:true,packageLimit:writeLimits?.packageLimit??null,writeLimits};
+    // Writers in this context encode against the negotiated limits, otherwise the legacy ones.
+    const limits={limits:writeLimits??LEGACY_WRITE_LIMITS,overflowed:false};
+    return runWithPresentationPackageLimits(limits,()=>withNativeFilmedPlanningReadiness(features.nativeFilmedPlanning,()=>mutationContext.run(context,async()=>{
       try { return await work(wrapped); }
       finally { context.measurementOpen=false; }
     }),{filmedVariants:features.filmedVariantPlanning}));
@@ -471,7 +485,7 @@ export function wrapNativePresentationRepository(repository, { env = process.env
   wrapped = Object.freeze({
     ...repository,
     withMutationContext,
-    presentationPackageLimit,
+    presentationWriteLimits,
     async saveDocument(kind, options = {}) {
       const features = documentFeatures(kind, options.value);
       const {layerMeasurementAuthority,...serializable}=options;

@@ -77,10 +77,12 @@ const tooLarge = (size, limit, measure) => {
   throw Object.assign(new StudioStorageError(PRESENTATION_PACKAGE_TOO_LARGE, 413), { details: { size, limit, measure } });
 };
 /** 413 with the storage's own limit when a branding does not fit it (presentation-package-size.mjs). */
+// The CHECK counts characters of the stored text (canonical JSON); writers already hold the
+// stricter byte bound, so this refuses only what would otherwise fail the CHECK.
 export function assertPresentationStorageFits(branding, {brandingLimit, packageLimit}) {
   const envelope = branding?.[PRESENTATION_STORAGE_KEY];
   if (isExtendedPresentationEnvelope(envelope) && envelope.data.length > packageLimit) tooLarge(envelope.data.length, packageLimit, 'compressed');
-  const total = Buffer.byteLength(canonicalStudioJson(branding));
+  const total = canonicalStudioJson(branding).length;
   if (total > brandingLimit) tooLarge(total, brandingLimit, 'branding');
 }
 
