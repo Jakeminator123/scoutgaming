@@ -59,7 +59,7 @@ Inte med: laptopdiffen `interactive-lounge-1030` (bygger på det äldre V2-spår
 apps/video-studio/
 ├── README.md                 den här filen
 ├── Starta.cmd                dubbelklick: Node 24, npm ci, mediaimport, dev-server, öppnar /skapa/scen
-├── package.json              Next 16.4.5, React 19.3.0, three, @react-three/fiber (repots versionsmatris); @vercel/blob, @neondatabase/serverless, mediabunny i Studios versioner
+├── package.json              Next 16.4.5, React 19.3.0, three, @react-three/fiber (repots versionsmatris); @vercel/blob, @neondatabase/serverless, mediabunny och sharp i Studios versioner
 ├── proxy.ts                  skyddet för varje sida och route (lib/request-guard.mjs)
 ├── app/                      sidorna och serverns routes
 │   ├── page.tsx              Ingång till studion
@@ -74,7 +74,7 @@ apps/video-studio/
 │       └── export/           tar emot inspelningen och kodar MP4 med ffmpeg
 ├── scene/                    2,5D- och 3D-scenen (från Palma Lounge) och lagren
 ├── lib/
-│   ├── runway/               recept, payloadbyggare, jobbjournal (server)
+│   ├── runway/               recept, payloadbyggare, jobbjournal (server); space-local/space-web: var journal, media och verktyg finns
 │   ├── v3/                   V3-manifest för det studion skapar
 │   ├── coordinates/          läsning, validering och sparning av koordinatfilerna (store.mjs)
 │   ├── storage/              lagret: lokalt repots filer, på webben privat Blob under croupier/skapa/
@@ -265,12 +265,12 @@ Entré och utgång är helscen och döljer lager 1–4, som i spelet.
 
 ## 6. Vad som skickas till Runway
 
-Alla anrop går till `https://api.dev.runwayml.com` med headern `X-Runway-Version: 2024-11-06` och `Authorization: Bearer <RUNWAY_API_KEY>`. Nyckeln läses från miljön eller från huvudcheckoutens `.env.local`. Den skrivs aldrig till disk, journal eller logg.
+Alla anrop går till `https://api.dev.runwayml.com` med headern `X-Runway-Version: 2024-11-06` och `Authorization: Bearer <RUNWAY_API_KEY>`. Lokalt läses nyckeln från miljön eller från huvudcheckoutens `.env.local`, på webben bara ur tjänstens miljö (`lib/env.mjs`, `envOnly`). Den skrivs aldrig till disk, lager, journal eller logg.
 
 Varje jobb går i två steg:
 
-1. **Planera:** studion bygger payloaden och skriver `workspace/runway/<datum>/<jobb>/request.json`. Filen innehåller endpoint, modell, fullständig body (referensbilder ersatta av filnamn och sha256) och uppskattade credits. Inget skickas.
-2. **Skicka:** först när du trycker *Skicka till Runway* för just det jobbet. Ett betalt anrop görs aldrig om automatiskt; vid timeout eller 5xx markeras jobbet *osäkert*, så att du kan kontrollera i Runway-portalen (samma regel som `apps/studio/lib/runway-client.mjs`).
+1. **Planera:** studion bygger payloaden och skriver `request.json` i journalen (lokalt `workspace/runway/<datum>/<jobb>/`, på webben `croupier/skapa/runway/<datum>/<jobb>/` i lagret). Filen innehåller endpoint, modell, fullständig body (referensbilder ersatta av filnamn och sha256) och uppskattade credits. Den skrivs exklusivt och ändras aldrig; dess sha256 är godkännandet för just den payloaden. Inget skickas.
+2. **Skicka:** först när du trycker *Skicka till Runway* för just det jobbet. `submit.json` skapas exklusivt i läget *skickas* före anropet (lokalt `wx`, på webben utan överskrivning och sedan bara med etag). Ett betalt anrop görs aldrig om automatiskt; vid timeout eller 5xx markeras jobbet *osäkert*, så att du kan kontrollera i Runway-portalen och koppla task-ID (samma regel som `apps/studio/lib/runway-client.mjs`). Bara ett säkert avvisat (4xx) eller aldrig skickat jobb kan skickas igen.
 
 | Recept | Endpoint | Body (fält) | Används för |
 | --- | --- | --- | --- |
@@ -283,7 +283,9 @@ Varje jobb går i två steg:
 | `background-loop` | `POST /v1/image_to_video` | `model` (`kling3.0_standard`, `veo3.1_fast`, `gen4.5`, `gen4_turbo`), `promptImage: [{uri, position: "first"}]` (+ `last` för kling och veo), `promptText`, `ratio`, `duration`, `audio: false` | 4–5 s rörelse i en bakgrundszon (`apps/studio/lib/ai-motion-loop.mjs`) |
 | `speech` | `POST /v1/avatar_videos` | `model: "gwm1_avatars"`, `avatar: {type: "custom", avatarId}`, `speech: {type: "audio", audio}` | Talklipp |
 
-Referensbilder under cirka 4,7 MB skickas som data-URI; större filer laddas först upp med `POST /v1/uploads`. Status hämtas med `GET /v1/tasks/<id>`, och resultatet laddas ner utan nyckel. Priserna i credits (1 credit = 0,01 USD) följer `apps/studio/lib/dealers/dealer-forge-catalog.mjs` och kontrolleras mot Runways prislista innan studion visar dem.
+Referensbilder under cirka 4,7 MB skickas som data-URI; större filer laddas först upp med `POST /v1/uploads`. På webben hämtas referenserna ur lagret (medieindexet ger sha256 och storlek, byten kontrolleras) och skickas bara om sökvägen fortfarande pekar på de planerade byten; lagrets gränser gäller (bild 40 MB, video 200 MB, ljud 64 MB). Status hämtas med `GET /v1/tasks/<id>`, en gång per anrop från panelen, och resultatet laddas ner utan nyckel.
+
+**Resultatet.** Råfilen sparas först (lokalt `output.<ext>` i journalen, på webben som oföränderligt objekt och `output.json`), passas och maskas vid behov och läggs som `generated/<typ>/<sha256>.<ext>`. Den mäts av studion själv: lokalt ffprobe, på webben sharp (bilder) och mediabunny (video och ljud: mått, bildtakt och antal rutor som antal paket, utan avkodning). `checkMediaStandardV3` jämför `manifest.v3.json` med exakt den mätningen. På webben får medieindexets post `measuredBy: sharp` eller `mediabunny`, som en klientuppladdning inte skriver över. Passning (täckning och centrumbeskärning), maskning (ffmpegs colorkey med hörnfärgen) och kortmålsbilder (drawbox) görs på webben med sharp på råa pixlar efter samma regler. Priserna i credits (1 credit = 0,01 USD) följer `apps/studio/lib/dealers/dealer-forge-catalog.mjs` och kontrolleras mot Runways prislista innan studion visar dem.
 
 I produkten görs AI-bakgrund, AI-bord och AI-stol med OpenAI (`apps/studio/lib/ai-background-api.mjs`). Studion använder Runway för allt, så att en nyckel räcker.
 
@@ -292,7 +294,7 @@ I produkten görs AI-bakgrund, AI-bord och AI-stol med OpenAI (`apps/studio/lib/
 1. `npm ci` i `apps/video-studio`, och sedan `npm run media:import`, som hämtar de källfiler som `studio.local.json` pekar på.
 2. `npm run dev` och öppna `http://127.0.0.1:64690/skapa`.
 3. **Scen:** välj bakgrund (foto eller 3D), bord, stol och dealer. Kontrollera dator- och mobilvy med *Visa mått*. Flytta ankare och spara; filen i `coordinates/` uppdateras.
-4. **Generera** saknade delar: välj recept, se payloaden, skicka. Resultatet hamnar i `workspace/runway/…` och kan väljas i scenen.
+4. **Generera** saknade delar: välj recept, se payloaden, skicka. Resultatet hamnar i journalen (lokalt `workspace/runway/…`, på webben i lagret) och kan väljas i scenen. *Använd* gör bakgrund, bord, stol och loop till ett nytt koordinatutkast och lägger ett dealerklipp i dealerfilen under sitt fack; på webben sparas dealerfilen via lagret med sin etag, som sparningen i scenen.
 5. **Sekvens:** välj fack i klippkartans ordning (vila → giv → vändning → tal eller gest → vila).
 6. **Export:** spela in på sidan `/export` eller med `npm run export:video -- --scene <id> [--view mobile] --start`. En headless Chromium spelar sekvensen bildruta för bildruta med fast klocka och strömmar rutorna till ffmpeg, som kodar MP4 (H.264, yuv420p, 24 fps, tal som ljudspår på rätt tid) i `workspace/exports/`, med en JSON som listar exakt vilka filer och koordinater som användes. Samma körning kan göra lobbymedia (`--lobby-media`) i produktens v47-format.
 
@@ -313,7 +315,8 @@ Samma app körs som Vercel-tjänsten `skapa` i projektet `scoutgaming` (`vercel.
 | Koordinatfiler | `coordinates/` i repot, läses och skrivs som förut | Repots filer är skrivskyddade standardvärden; sparade filer ligger i Blob `croupier/skapa/coordinates/<typ>/<id>.json`. Listningen är unionen där lagret vinner per id. Sparning kräver filens etag (`If-Match`); har filen ändrats blir det 409 |
 | Media | `workspace/media/` | Blob `croupier/skapa/media/<sha256>.<ext>` och indexet `croupier/skapa/media/index.json`. `/skapa/api/media/<sökväg>` slår upp sökvägen i indexet, hämtar filen, kontrollerar storlek och sha256, cachar den i `/tmp` och serverar Range |
 | Uppladdning | Finns inte; `npm run media:import` | Inspektören visar filer som saknas i lagret med *Ladda upp filen*: webbläsaren mäter filen (sha256, mått, rutor med mediabunny), kräver koordinatfilens sha256 och laddar upp direkt till Blob med en klienttoken (exakt nyckel, typ och storlek, 15 minuter). Servern läser tillbaka filen, kontrollerar sha256 och de första byten och skriver indexet med `measuredBy: client` |
-| Runway och export | Som tidigare | Svarar 503 (`runway_unavailable`, `export_server_unavailable`); knapparna och länkarna visas inte. Journalen i Blob kommer i PR 2, export i webbläsaren i PR 3 |
+| Runway | Som tidigare (journal i `workspace/runway/`, ffmpeg/ffprobe) | Samma flöde och regler: journalen i lagret under `croupier/skapa/runway/<datum>/<jobb>/`, referenser och resultat i medielagret, mätning med sharp och mediabunny, nyckeln bara ur tjänstens miljö. Polling styrs av panelen (en pollning per anrop); routerna som hämtar och mäter har `maxDuration` 120 s, submit 300 s. Dagens förbrukning journalförs i `croupier/skapa/runway/<datum>/usage.json` (UTC-dygn, en post per jobb) och visas i panelen. Ett dagligt tak finns bara när `SKAPA_RUNWAY_DAILY_CREDITS` är satt: då svarar ett submit som skulle passera det 429 `runway_daily_budget`. Taket är av som förval; att sätta det är Jakobs beslut |
+| Export | Som tidigare | Svarar 503 (`export_server_unavailable`); länken visas inte. Export i webbläsaren kommer i en egen leverans |
 
 Allt under `croupier/skapa/` är verktygsutkast, inte produktens register: Studio och spelmotorn godtar bara `croupier/media/` och kan varken läsa, publicera eller radera studions objekt ([lagringsguiden](../../docs/storage/BLOB-NEON.md#sökvägar-i-blob)). Variablerna står i [ENVIRONMENT-VARIABLES](../../docs/operations/ENVIRONMENT-VARIABLES.md#skapa).
 
