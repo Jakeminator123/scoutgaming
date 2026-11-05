@@ -2,7 +2,7 @@
 
 Status: byggd och provad för Dragans rörliga tal; rörligt tal är av i produktionen (`CROUPIER_MOVING_SPEECH_ENABLED=0`). Spelmotorn tar en bank per dealer.
 
-RunPod-worker som renderar tal under rörelse för hashbundna dealerbanker. Renderaren är Emils granskade `rorlig-9` med avgränsade protokollpatchar för rutantal och vilorutans identitet; `source.json` bevarar originalhasharna och beskriver avvikelserna. Modell-, blandnings- och kodningsreceptet är oförändrat. Workern innehåller ingen TTS, textmodell eller produktdatabas. Den äldre strömningsvägen för stillastående tal finns i [astrid-gpu-worker](../astrid-gpu-worker/README.md).
+RunPod-worker som renderar tal under rörelse för hashbundna dealerbanker. Renderaren är Emils granskade `rorlig-9` med avgränsade protokollpatchar för rutantal och vilorutans identitet; `source.json` bevarar originalhasharna och beskriver avvikelserna. Modell-, blandnings- och kodningsreceptet är oförändrat. Workern innehåller ingen TTS, textmodell eller produktdatabas.
 
 ## Bygga och verifiera
 

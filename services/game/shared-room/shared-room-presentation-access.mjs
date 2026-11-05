@@ -343,4 +343,3 @@ export function createSharedRoomPresentationAccess({ access, repository, withLoc
   }
   return Object.freeze({ withSharedCommittedReceipt, withActiveRoomPresentation, withRoomMedia });
 }
-
