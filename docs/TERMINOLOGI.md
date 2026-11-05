@@ -1,8 +1,6 @@
 # Ordlista
 
-Det här är repots enda ordlista. Samma sak ska heta samma sak i Admin, partnerportalen, lobbyn, dokumenten och koden. UI och dokument använder orden i kolumnen *Ord i UI*. Kod och kommentarer får behålla sina kodnamn, men förklarar dem med samma ord. Ett kodnamn byts bara tillsammans med sina konsumenter och lagrade data.
-
-Där UI eller ett dokument ännu visar ett gammalt ord gäller ordet i den här listan.
+Det här är repots enda ordlista. Samma sak ska heta samma sak i Admin, partnerportalen, lobbyn, dokumenten och koden. Listan beskriver orden som koden och UI faktiskt använder (Jakobs beslut 2026-11-05): ändras ett ord i koden ändras listan i samma leverans, och listan rättar inte koden. Kolumnen *Ord i UI* är orden UI visar. Kod och kommentarer får behålla sina kodnamn, men förklarar dem med samma ord. Ett kodnamn byts bara tillsammans med sina konsumenter och lagrade data.
 
 Ytor: Admin `/admin` används av Scoutgamings personal, partnerportalen `/partner/<bolag>` av bolagets team, lobbyn `/lobby` och spelet `/game?game=…` av spelaren.
 
@@ -113,7 +111,7 @@ Bara V3-vägen är versionsbunden och servermätt. En miljö kan ändå välja m
 | --- | --- | --- | --- | --- |
 | Publicerad version | `croupier_studio.operator_packages` (`package_revision`, `lanes`, `games`, `tables`, `branding`, `rooms`) | Bolagets frysta innehåll med ett versionsnummer; spelet och lobbyn läser bara detta | Bolag, Spelbord | paket, paketrevision, operator package, presentation package, fryst paket |
 | (del av versionen) | `branding._scoutPresentation` i samma rad | Den frysta presentationen: miljöer, dealers och material som spelborden visar | Miljö, Dealer, Material | presentationspaket |
-| Utkast | `operator_branding_drafts`; projektdokumentet (`croupier_studio.documents`, `kind = 'project'`) | Sparat men inte publicerat | | |
+| Utkast och projektutkast | `operator_branding_drafts`; projektdokumentet (`croupier_studio.documents`, `kind = 'project'`) | Sparat men inte publicerat. *Projektutkast* är projektdokumentets utkast, som klippkartan och miljöerna sparar med **Spara utkast** och som alla dealers delar (klippkartan visar *Projektutkast sparat*) | | |
 | Senast sparade (sparad version) | `revision`, `expectedRevision`, `draft_revision` | Det senast sparade läget av ett utkast eller dokument. En sparning mot en äldre sparad version nekas som konflikt. | Utkast | revision (i UI) |
 
 En ny version skapas automatiskt vid varje publicerande ändring: publicering, spelinställningar, öppna eller pausa spelbord och Ta bort som rör ett publicerat spelbord (spelbordet, dess bolag eller en dealer eller miljö som det visar). Adminrobotens kvarvarande arkivering och återställning av spelbord och bolag (kodrest som tas bort, se Livscykel) skapar också en version. Ett sparat utkast skapar ingen version.

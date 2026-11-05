@@ -266,7 +266,7 @@ export function RegisteredStudio({ operatorId, roomId = '', mode, section = 'app
               {/* Materialval is the room's first page: in the spelbord you choose dealer, background and table graphics
                   (Jakob 2026-11-05). The editor below shows the choices, "Så ser spelaren det" and Placera. */}
               {section==='appearance'&&<>
-                <header className="flex flex-wrap items-end justify-between gap-2"><div className="grid gap-1"><h2 className="m-0 text-base font-semibold">Spelbordets miljö</h2>
+                <header className="flex flex-wrap items-end justify-between gap-2"><div className="grid gap-1"><h2 className="m-0 text-base font-semibold">Spelbordets materialval</h2>
                   <p className="m-0 text-[13px] text-sg-muted">Välj dealer, bakgrund och bordsgrafik för spelbordet.</p></div>
                   {gameSettingsRoom(selectedRoom)&&<a className={buttonVariants({variant:'ghost',size:'sm'})} href={materialHref('bordsgrafik',{operator:operator.id,room:selectedRoom.id})}>Skapa material med AI <ArrowUpRight aria-hidden="true"/></a>}
                 </header>
