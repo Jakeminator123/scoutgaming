@@ -32,6 +32,15 @@ test('a native N1 login starts no player handoff on the actual isolated engine a
   const session=await(await request('/api/auth/session',{cookie:boCookie})).json();
   assert.equal(session.authenticated,false,'an administrator cookie is not a player session');
   assert.equal(session.backofficeHandoff,undefined,'the engine advertises no handoff');
+  // Only a layer the anonymous room catalogue publishes skips the sign-in gate (test/access/public-layer-assets.mjs).
+  // An unpublished company's layer, a write and every other /api/ path still get 401 without a player session.
+  for(const cookie of ['',boCookie])for(const [path,method] of [['/api/presentation/layers/sg-test/00000000-0000-4000-8000-000000000001','GET'],
+    ['/api/presentation/layers/sg-test/00000000-0000-4000-8000-000000000001','HEAD'],['/api/presentation/layers/sg-test/00000000-0000-4000-8000-000000000001','POST'],
+    ['/api/history','GET'],['/api/player','POST']]) {
+    const response=await request(path,{method,cookie,...(method==='POST'?{body:{}}:{})});
+    assert.equal(response.status,401,`${method} ${path}${cookie?' with an Admin cookie':''}`);
+    if(method!=='HEAD')assert.deepEqual(await response.json(),{error:'Sign in required'});
+  }
   for(const entry of ['/blackjack?table=room-evening','/play/roulette?table=room-evening']) {
     const admin=await request(entry,{cookie:boCookie}),anonymous=await request(entry);
     const location=admin.headers.get('location')??'';

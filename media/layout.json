@@ -70,6 +70,118 @@
       "tracked": true,
       "access": "public",
       "publicUrl": "/sfx/ambience.mp3"
+    },
+    {
+      "legacyPath": "apps/studio/client/lobby/public/images/dealers/anna.png",
+      "path": "site/runtime/lobby/images/dealers/anna.png",
+      "size": 2019747,
+      "sha256": "3b5f263126c9dfbe151f322ddea764aa027f90000f76577616a6b11d74e3d904",
+      "access": "public"
+    },
+    {
+      "legacyPath": "apps/studio/client/lobby/public/images/lobby/detail-chips.png",
+      "path": "site/runtime/lobby/images/lobby/detail-chips.png",
+      "size": 1480840,
+      "sha256": "59ca96366ae6d176b23a9a66723225ee3e8b74ca00e21a5dd810133ed76595d9",
+      "access": "public"
+    },
+    {
+      "legacyPath": "apps/studio/client/lobby/public/images/lobby/hero-end.png",
+      "path": "site/runtime/lobby/images/lobby/hero-end.png",
+      "size": 1623044,
+      "sha256": "bb80aae1c6c8a4ae3b68b536e37bb1820f7218b95d818fbd7018eb33fb94d245",
+      "access": "public"
+    },
+    {
+      "legacyPath": "apps/studio/client/lobby/public/images/lobby/hero-table.png",
+      "path": "site/runtime/lobby/images/lobby/hero-table.png",
+      "size": 1413905,
+      "sha256": "d3f69ee8cf6a470c71679711c922c55d465cbc2a58669fd8b69c19ff33cc9898",
+      "access": "public"
+    },
+    {
+      "legacyPath": "apps/studio/client/lobby/public/images/lobby/room-loungen.png",
+      "path": "site/runtime/lobby/images/lobby/room-loungen.png",
+      "size": 1646529,
+      "sha256": "c29f9938a2d286989b229806eed39c1499f0f6c79fff5fd9f2900b56934a3c7b",
+      "access": "public"
+    },
+    {
+      "legacyPath": "apps/studio/client/lobby/public/images/lobby/room-salongen.png",
+      "path": "site/runtime/lobby/images/lobby/room-salongen.png",
+      "size": 1615140,
+      "sha256": "381beee90e0ffe11e918f133661ab2bf1b9afc8082486c6c9f36793d62bcd78e",
+      "access": "public"
+    },
+    {
+      "legacyPath": "apps/studio/client/lobby/public/images/lobby/room-studion.png",
+      "path": "site/runtime/lobby/images/lobby/room-studion.png",
+      "size": 1612301,
+      "sha256": "ee0e69af69cd29c5b9f37dea67dfc680c82776558ca7df045825a93f7e45a260",
+      "access": "public"
+    },
+    {
+      "legacyPath": "apps/studio/client/lobby/public/videos/dealers/anna.mp4",
+      "path": "site/runtime/lobby/videos/dealers/anna.mp4",
+      "size": 2896687,
+      "sha256": "e97f6cb18bf24389e68fdf8c36c9ba1b2e5835f5712e9d34e430e56a9c192d1c",
+      "access": "public"
+    },
+    {
+      "legacyPath": "apps/studio/client/lobby/public/videos/dealers/marten-look.mp4",
+      "path": "site/runtime/lobby/videos/dealers/marten-look.mp4",
+      "size": 2717717,
+      "sha256": "d60ea587d855c9d2577ee1bfec17d0139910bb8c501f2cad2b03c7f6a6065cf1",
+      "access": "public"
+    },
+    {
+      "legacyPath": "apps/studio/client/lobby/public/videos/dealers/paow-hair.mp4",
+      "path": "site/runtime/lobby/videos/dealers/paow-hair.mp4",
+      "size": 3082573,
+      "sha256": "9f066c7829fb3c19252a5bba3461f7d75705aaf416909adacc0076a4fdb3b1cc",
+      "access": "public"
+    },
+    {
+      "legacyPath": "apps/studio/client/lobby/public/videos/hero-end.mp4",
+      "path": "site/runtime/lobby/videos/hero-end.mp4",
+      "size": 6441517,
+      "sha256": "bd46a515007e438e4ae5ed28176c2217a9ce902733cd0df44c8bb014fd05b015",
+      "access": "public"
+    },
+    {
+      "legacyPath": "services/game/public/roulette/assets/roulette-bord.png",
+      "path": "site/runtime/roulette/assets/roulette-bord.png",
+      "size": 2229281,
+      "sha256": "dcf2fe0eb5332bce7d599f3e41bc210b14a3bc9605444acc41634a2c2e28976b",
+      "access": "public"
+    },
+    {
+      "legacyPath": "apps/web/public/about/scout-lounge.mp4",
+      "path": "site/runtime/web/about/scout-lounge.mp4",
+      "size": 7402897,
+      "sha256": "6f5232485bd02ddf687ca5b3aec119f2b942ce60ab3c9862e69221fa4ed4f3bd",
+      "access": "public"
+    },
+    {
+      "legacyPath": "apps/web/public/about/scout-lounge.png",
+      "path": "site/runtime/web/about/scout-lounge.png",
+      "size": 2069059,
+      "sha256": "26640bbc53232fd7c25392962a366f6e1175126c16c95c819184078366951914",
+      "access": "public"
+    },
+    {
+      "legacyPath": "apps/web/public/videos/ai-casino-demo.mp4",
+      "path": "site/runtime/web/videos/ai-casino-demo.mp4",
+      "size": 4242696,
+      "sha256": "c5e6b5cac138c0789b76a0c024bb9ea9c359a83d395389a845c47664cc02131d",
+      "access": "public"
+    },
+    {
+      "legacyPath": "apps/web/public/videos/fantasy-card.mp4",
+      "path": "site/runtime/web/videos/fantasy-card.mp4",
+      "size": 1140806,
+      "sha256": "bb8362206a01942aadc63e94c7122749f137c55721db1d7714670c8c7ca94466",
+      "access": "public"
     }
   ]
 }

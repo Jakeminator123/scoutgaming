@@ -259,7 +259,11 @@ någon annans bild. Härledningen är ingen visuell acceptans.
   [{id, still, loop}]` med material-id (`operator-rooms-contract.mjs`,
   `public-rooms.mjs`), och lobbyn läser bilderna via
   `/api/presentation/layers/<bolag>/<id>` (`roomDealerPortrait`), samma väg som
-  miljöns lobbybild.
+  miljöns lobbybild. Utan spelarsession serverar spelmotorn bara ett lager som
+  den anonyma rumskatalogen publicerar (miljöbild, porträtt och erbjudna bord
+  och bakgrunder), för katalogens paketversion
+  (`services/game/storage/published-layer-assets.mjs`); övriga lager och
+  `/api/`-vägar kräver fortfarande session.
 - **Kapabilitet.** Rollen `portrait`, dealerbindningen (aktiv, arkiverad och
   fryst) och katalogens `portraits` kräver v47 på Render. Äldre läsare nekar
   rollen och fältet; en lobbybundle som inte känner `portraits` ignorerar

@@ -28,6 +28,8 @@ Ett matchande `If-None-Match` ska ge 304 före behandling av Range, även för e
 
 Bygget rensar tidigare kopior under lobbyns genererade `images` och `videos` innan de kvarvarande publika filerna kopieras. Därmed kan en inkrementell byggning inte lämna kvar migrerade Git-bytes som reserv. Komponenternas medieadresser och spelarnas/Admins åtkomstvägar behålls; de registrerade filerna kommer från Neon/Blob även efter att Gitkopiorna tagits bort.
 
+Katalograderna för sajtens 16 objekt under `site/runtime` (lobbyns sju bilder och fyra filmer, webbens fyra alias och roulettebordet nedan) finns i `media/layout.json` och `media/blob-index.json`. En ny miljös additiva import (`ops/neon-studio/runtime-media-import-run.mjs`) återställer dem därför; bytes finns bara i Blob och kopieras dit med exakt pathname ur indexet. [Katalogprovet](../../test/media/runtime-media-catalog.mjs) kräver att raderna är exakt de som en levande konsument begär. Saknas ett objekt visar lobbyns dekorativa bilder ingenting, aldrig en trasig bild eller alt-text.
+
 ## Roulettebild under övergången
 
 Roulettens befintliga `/roulette/assets/roulette-bord.png` läses via exakt `/media/site/runtime/roulette/assets/roulette-bord.png`, samma scoped katalog och privata Blob-läsare som övriga publika medier. Den särskilda roulettehandlern kör före den generiska mediarouten och injiceras därför med den gemensamma läsaren. Gitfil och filfallback används inte. Frånvarande registrering, `private` och `source` ger 404, medan saknad reader, katalogfel och korrupta eller otillgängliga publika bytes ger 503. Ingen sådan källa får falla tillbaka till en lokal fil.
