@@ -131,8 +131,10 @@ test('robot: 38 klipp, fyra vila-varianter (role variant) och den tysta gesten i
   assert.ok(scene.every(clip => clip.fullScene === true && clip.width === 1920 && clip.height === 1080 && clip.frames === 120 && !clip.hasAudio && clip.sourceFit === null));
   assert.deepEqual(variants.map(clip => clip.path.split('/').at(-1)), ['robot_vila_ror-handerna_01.mp4', 'robot_vila_blick_01.mp4', 'robot_vila_kliar-huvud_01_v2.mp4', 'robot_vila_ogon-lyser_01.mp4']);
   assert.ok(variants.every(clip => clip.slot === 'idle.ready/' && clip.behaviour === true && clip.source.startsWith('nydealer:robot/vila/')));
-  // REDO-sömmarna (ny-dealer/robot/redo-sommar-matning.md): 20 klipp är registrerade mot REDO-referensen och pekar på _v2.
-  assert.equal(robot.clips.filter(clip => clip.redoSeamFix && clip.path.endsWith('_v2.mp4')).length, 20);
+  // Sömmarna (ny-dealer/robot/redo-sommar-matning.md): omgång 1 (REDO) 20 klipp, omgång 2 (VILA) 13 klipp, varav 6 ersätter en _v2 med _v3.
+  const seamFixed = robot.clips.filter(clip => clip.redoSeamFix);
+  assert.equal(seamFixed.length, 27);
+  assert.deepEqual([seamFixed.filter(clip => clip.path.endsWith('_v2.mp4')).length, seamFixed.filter(clip => clip.path.endsWith('_v3.mp4')).length], [21, 6]);
   assert.ok(robot.clips.filter(clip => clip.role !== 'variant').every(clip => clip.role === 'standard'), 'alla övriga klipp är standard');
   assert.deepEqual(robot.clips.filter(clip => clip.role === 'variant' && clip.slot !== 'idle.ready/').map(clip => clip.slot), ['transition.scene/enter', 'transition.scene/exit']);
   assert.equal(gestures.length, 10);

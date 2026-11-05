@@ -56,7 +56,11 @@ till `provenance`; exporterade `passed`-fält accepteras inte som mätbevis.
 `checkMediaStandardV3` jämför deklarationen med separat uppmätta fakta och
 förväntade bindningar. Avvikelse ger **failed**, saknat underlag **unverified**.
 Matchande tekniska fält bevisar inte läppsynk, geometri eller fysisk passning.
-Placering av bord/stol kräver fortfarande granskning av den bundna miljön.
+Placering av bord/stol kräver fortfarande granskning av den bundna miljön, utom
+när bordsgrafikens manifest har en placering som är uppmätt för dealerns
+filmbank (nedan): då blir kontrollen `placement` **passed** (*Uppmätt placering
+för filmbanken PAOW (2026-11-05).*); en placering med `method: "förslag"` förblir
+**unverified**.
 
 Admins studioversioner fryser kandidater i `forge_dealers.profile.studioVersions`
 med profilens jämför-och-byt-revision. Bilder lagras som oföränderliga privata
@@ -86,6 +90,48 @@ de WebP-bytes svaret bär; placeringen kommer från
 profil (`calibrationId` är profilens id) och `tableId` från anropet. Detta är underlagsvyn, inte
 runtimekalibrering eller godkänd fysisk passning. Privata material läggs inte
 automatiskt till i projektets spelbara `layerAssets`.
+
+#### Standardbord per filmbank
+
+En filmbank är en registrerad filmad profil
+([registry.mjs](../../packages/presentation/contracts/filmed-profiles/registry.mjs)): de
+landningar som flera dealers delar. `filmBankFor` ger en kodprofils eget id, en
+studiokopias (`kind: "copy"`) `base` och PAOW:s för en dealer utan profil; en
+uppmätt studioprofil (`kind: "measured"`) har ingen bank. PAOW-banken delas av
+Vera, Orbit (robot) och kommande dealers ur samma tagningar; Kevins egna har egna.
+
+Banken pekar ut sitt **Standardbord** med exakt bild: `tableStandard:
+{tableSha256, label, alternatives?: [{tableSha256, label}]}` (exakt, okända
+nycklar nekas, frånvaro = ingen standard). PAOW: `bord-3d-v2` (sha256
+`c917dcd3…`, 1920 × 1080), alternativ Kevins olivbord (`4dca31a1…`, 2048 × 768).
+Hur bilden placeras står i dess eget V3-manifest, inte i banken: `kind: "table"`
+får valfria `placements[]` (högst 8, en per `filmBank`) med `desktop`/`mobile`
+`{table: {width, x, y}, dealer: {scale, x, y}}`, `geometry: {desktop, mobile}`
+(en `blackjackTables`-rad utan `tableId`, med `autoScale` och `adjust`),
+`measuredAt` (`ÅÅÅÅ-MM-DD`), `method` (`uppmätt` eller `förslag`) och valfritt
+`dealerSplit: {y}`, `contactY` (kontaktraden som andel av dealerplanet) och
+`note`. Värdena valideras med samma regler som en sparad miljö
+(`validateCompositionSettings`). Sha256 och bytes binder placeringen till exakt
+den bilden; en ny bildversion får ett nytt manifest, och eftersom samma
+`assetVersion` inte får byta manifest kräver tillagda placeringar på ett redan
+uppladdat manifest en ny materialversion.
+
+[table-standard.mjs](../../packages/presentation/contracts/table-standard.mjs) möter
+miljön: standardens bild söks i `project.layerAssets` på sha256, och manifestet
+måste ha samma sha256, storlek, typ och mått som servern mätte vid uppladdningen.
+Servern läser manifesten ur alla bankens dealers material och miljöversioner
+(`GET /api/forge/<dealer>/studio/table-standard/<miljö>[/<bordsgrafik>]`, bara
+läsning). Admin lägger standarden i sitt eget utkast: en miljö utan egen placering
+(ingen `composition`, eller standardplanen och ingen `blackjackTables`-rad) får
+bordets och dealerns plan i båda formaten, raden för bordet och, när miljön saknar
+förvald bordsgrafik, standarden som tillåten och förvald. En miljö med egen
+placering, en annan förvald bordsgrafik eller bara ett förslag rörs inte.
+**Återställ till standarden** sätter standarden för bordsgrafiken i vyn.
+Bordets och dealerns plan delas av all bordsgrafik i miljön. `dealerSplit` sätts
+först när motorn läser v48 (servern känner inte motorns version i läsningen, så
+den utelämnas i dag med en not). Saknas bilden visas *Standardbordet är inte
+uppladdat än*, saknas placeringen *Standardbordet saknar uppmätt placering för
+den här filmbanken*. Inget av detta är visuell acceptans.
 
 ## Kort, marker och placering
 

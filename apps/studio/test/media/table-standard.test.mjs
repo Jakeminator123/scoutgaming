@@ -1,0 +1,111 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {filmBankLabel,registeredFilmedProfileById,registeredTableStandard,validateTableStandard} from '../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
+import {filmBankFor} from '../../../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';
+import {applyTableStandard,laneHasOwnPlacement,laneWithTableStandard,tableStandardFor,usesTableStandard} from '../../../../packages/presentation/contracts/table-standard.mjs';
+import {defaultCompositionSettings,defaultBlackjackTableGeometry,validateCompositionSettings} from '../../../../packages/presentation/contracts/composition-settings.mjs';
+import {addDealer,createSeedProject,defaultPresentationLane,validateProject} from '../../../../packages/presentation/contracts/studio-model.mjs';
+import {OLIVE_MANIFEST,PAOW_BANK,T2_PLACEMENT,T2_V2_MANIFEST,tableAssetFor} from '../fixtures/table-standard-manifests.mjs';
+
+// Standardbord (Jakob 2026-11-05): the film bank names its table graphic by sha256; the image's V3 manifest
+// says how it is placed for the bank; the environment gets that placement when it has none of its own.
+const T2_ID='11111111-1111-4111-8111-111111111111',OLIVE_ID='22222222-2222-4222-8222-222222222222',OTHER_ID='33333333-3333-4333-8333-333333333333';
+const other={...tableAssetFor({...T2_V2_MANIFEST,sha256:'d'.repeat(64)},OTHER_ID,'Annan bordsgrafik')};
+function project({assets=[tableAssetFor(T2_V2_MANIFEST,T2_ID,'Bord 3D v2'),tableAssetFor(OLIVE_MANIFEST,OLIVE_ID,'Olivbordet'),other],lane=()=>{}}={}) {
+  const value=addDealer(createSeedProject(),'orbit','Orbit'),row=defaultPresentationLane('orbit');
+  row.id='orbit-standard';row.label='Orbit standard';lane(row);
+  return validateProject({...value,layerAssets:assets,lanes:[row]});
+}
+const ready=(value,options={})=>tableStandardFor({dealerId:'orbit',project:value,manifests:[T2_V2_MANIFEST,OLIVE_MANIFEST],...options});
+
+test('the PAOW bank names bord-3d-v2 by its bytes with the olive table as alternative; Dragan has none',()=>{
+  const standard=registeredTableStandard(PAOW_BANK);
+  assert.equal(standard.tableSha256,T2_V2_MANIFEST.sha256);
+  assert.deepEqual(standard.alternatives.map(row=>row.tableSha256),[OLIVE_MANIFEST.sha256]);
+  assert.equal(filmBankLabel(PAOW_BANK),'PAOW');
+  assert.equal(registeredTableStandard('kevin-dragan-f15b2af1'),null);assert.equal(registeredTableStandard('okänd'),null);
+  assert.ok(Object.isFrozen(standard)&&Object.isFrozen(standard.alternatives[0]));
+});
+test('the table standard pointer is exact: unknown keys, bad hashes, empty or repeated tables are refused',()=>{
+  const value={tableSha256:'a'.repeat(64),label:'Bord'};
+  assert.deepEqual(validateTableStandard(value),value);
+  assert.deepEqual(validateTableStandard({...value,alternatives:[{tableSha256:'b'.repeat(64),label:'Alternativ'}]}).alternatives.length,1);
+  for(const broken of [{...value,placement:{}},{...value,tableSha256:'A'.repeat(64)},{...value,label:''},{...value,label:' Bord'},{...value,alternatives:[]},
+    {...value,alternatives:[{tableSha256:'a'.repeat(64),label:'Samma'}]},{...value,alternatives:[{tableSha256:'b'.repeat(64),label:'B',extra:1}]},null,[]])
+    assert.throws(()=>validateTableStandard(broken),{code:'filmed_table_standard_invalid'});
+});
+test('a dealer\'s film bank: its code profile, the base of its studio copy, PAOW without a profile, none for a broken profile',()=>{
+  const value=addDealer(createSeedProject(),'orbit','Orbit');
+  assert.equal(filmBankFor('dragan',{project:value}),'kevin-dragan-f15b2af1');
+  assert.equal(filmBankFor('paow',{project:value}),PAOW_BANK);
+  assert.equal(filmBankFor('orbit',{project:value}),PAOW_BANK,'a dealer without a profile inherits PAOW\'s landings');
+  const copy={schemaVersion:1,id:'studio-orbit-0123abcd',kind:'copy',base:'kevin-dragan-f15b2af1',takes:{}};
+  const dragan=registeredFilmedProfileById('kevin-dragan-f15b2af1').takes[0].key;
+  copy.takes[dragan]={sha256:'e'.repeat(64)};
+  assert.equal(filmBankFor('orbit',{registeredDealers:[{id:'orbit',filmedProfile:copy}]}),'kevin-dragan-f15b2af1');
+  assert.equal(filmBankFor('orbit',{registeredDealers:[{id:'orbit',filmedProfile:{...copy,kind:'copy',base:'okänd'}}]}),null);
+  assert.equal(filmBankFor('',{project:value}),null);
+});
+test('the standard is found by sha256 in the library and by a manifest of exactly those bytes',()=>{
+  assert.deepEqual(ready(project({assets:[other]})),{filmBank:PAOW_BANK,filmBankLabel:'PAOW',table:{sha256:T2_V2_MANIFEST.sha256,label:'bord-3d-v2 (valnöt och smaragd, 1920×1080)',alternative:false},status:'table-missing'});
+  const value=project();
+  assert.equal(tableStandardFor({dealerId:'orbit',project:value}).status,'placement-missing','no manifest');
+  // A manifest that declares other bytes (here a different size) describes another file and is ignored.
+  assert.equal(tableStandardFor({dealerId:'orbit',project:value,manifests:[{...T2_V2_MANIFEST,size:T2_V2_MANIFEST.size+1}]}).status,'placement-missing');
+  assert.equal(tableStandardFor({dealerId:'orbit',project:value,manifests:[{...T2_V2_MANIFEST,placements:undefined},{bad:true}]}).status,'placement-missing');
+  const standard=ready(value);
+  assert.equal(standard.status,'ready');assert.equal(standard.tableId,T2_ID);assert.deepEqual(standard.placement,T2_PLACEMENT);
+  assert.equal(standard.detail,'Uppmätt placering för filmbanken PAOW (2026-11-05).');
+  // The olive table in view uses its own measured placement; another table graphic falls back to the standard.
+  const olive=ready(value,{tableId:OLIVE_ID});
+  assert.equal(olive.table.alternative,true);assert.equal(olive.placement.desktop.table.width,1.27);
+  assert.equal(ready(value,{tableId:OTHER_ID}).tableId,T2_ID);
+  assert.equal(tableStandardFor({dealerId:'dragan',project:value,manifests:[T2_V2_MANIFEST]}),null,'a bank without standard has none');
+});
+test('the standard sets both layouts\' planes and its own row; other rows, the background, game UI and dealerSplit stay',()=>{
+  const standard=ready(project()),before=defaultCompositionSettings();
+  before.desktop.background={scale:1.2,x:.1,y:0};before.desktop.gameUi={actions:null,chat:{x:1,y:0,width:.28,height:.45}};
+  before.blackjackTables=[defaultBlackjackTableGeometry(OLIVE_ID),defaultBlackjackTableGeometry(T2_ID)];
+  const after=applyTableStandard(before,standard);
+  assert.deepEqual(after.desktop.table,{width:1,x:0,y:0});assert.deepEqual(after.mobile.table,{width:3.160494,x:0,y:0});
+  assert.deepEqual(after.desktop.dealer,{scale:1,x:0,y:0});assert.deepEqual(after.desktop.background,before.desktop.background);
+  assert.deepEqual(after.desktop.gameUi,before.desktop.gameUi);
+  assert.deepEqual(after.blackjackTables.map(row=>row.tableId),[OLIVE_ID,T2_ID]);
+  assert.deepEqual(after.blackjackTables[1].desktop.autoScale.adjust,{chips:{dx:0,dy:-.021123,scale:1}});
+  assert.equal(Object.hasOwn(after,'dealerSplit'),false,'without the engine\'s v48 the contact row is left out');
+  assert.deepEqual(applyTableStandard(before,standard,{dealerSplit:true}).dealerSplit,{y:.381});
+  assert.equal(usesTableStandard(after,standard),true);assert.equal(usesTableStandard(before,standard),false);
+  assert.doesNotThrow(()=>validateCompositionSettings(after,{tableIds:[OLIVE_ID,T2_ID]}));
+});
+test('a new environment of the bank is prefilled: placement, row and the standard table graphic as default',()=>{
+  const value=project(),standard=ready(value);
+  assert.equal(laneHasOwnPlacement(value.lanes[0]),false);
+  const result=laneWithTableStandard({project:value,compositionId:'orbit-standard',dealerId:'orbit',standard});
+  assert.equal(result.reason,null);assert.equal(result.changed,true);
+  assert.deepEqual(result.lane.layers.table,{enabled:true,default:T2_ID,allowed:[T2_ID]});
+  assert.deepEqual(result.lane.composition.blackjackTables.map(row=>row.tableId),[T2_ID]);
+  assert.doesNotThrow(()=>validateProject({...value,lanes:[result.lane]}));
+  // Applying again changes nothing.
+  const again=laneWithTableStandard({project:{...value,lanes:[result.lane]},compositionId:'orbit-standard',dealerId:'orbit',standard,mode:'reset'});
+  assert.equal(again.reason,null);assert.equal(again.changed,false);
+});
+test('an environment with its own placement, another table or no measured standard is not prefilled',()=>{
+  const own=project({lane:row=>{row.composition={...defaultCompositionSettings(),desktop:{...defaultCompositionSettings().desktop,table:{width:1.27,x:0,y:.18}}};}});
+  const standard=ready(own);
+  assert.equal(laneWithTableStandard({project:own,compositionId:'orbit-standard',dealerId:'orbit',standard}).reason,'own-placement');
+  const reset=laneWithTableStandard({project:own,compositionId:'orbit-standard',dealerId:'orbit',standard,mode:'reset'});
+  assert.equal(reset.reason,null);assert.deepEqual(reset.lane.composition.desktop.table,{width:1,x:0,y:0},'Återställ till standarden sets it');
+  const rows=project({lane:row=>{row.layers.table={enabled:true,default:OLIVE_ID,allowed:[OLIVE_ID]};row.composition={...defaultCompositionSettings(),blackjackTables:[defaultBlackjackTableGeometry(OLIVE_ID)]};}});
+  assert.equal(laneWithTableStandard({project:rows,compositionId:'orbit-standard',dealerId:'orbit',standard:ready(rows)}).reason,'other-table');
+  const foreign=project({lane:row=>{row.layers.table={enabled:true,default:OTHER_ID,allowed:[OTHER_ID]};}});
+  assert.equal(laneWithTableStandard({project:foreign,compositionId:'orbit-standard',dealerId:'orbit',standard:ready(foreign)}).reason,'other-table');
+  const missing=project({assets:[other]});
+  const none=laneWithTableStandard({project:missing,compositionId:'orbit-standard',dealerId:'orbit',standard:ready(missing)});
+  assert.equal(none.reason,'table-missing');assert.equal(none.changed,false);assert.deepEqual(none.lane,missing.lanes[0]);
+  const unmeasured=project();
+  assert.equal(laneWithTableStandard({project:unmeasured,compositionId:'orbit-standard',dealerId:'orbit',standard:tableStandardFor({dealerId:'orbit',project:unmeasured})}).reason,'placement-missing');
+  const proposal=structuredClone(T2_V2_MANIFEST);proposal.placements[0].method='förslag';
+  assert.equal(laneWithTableStandard({project:unmeasured,compositionId:'orbit-standard',dealerId:'orbit',standard:tableStandardFor({dealerId:'orbit',project:unmeasured,manifests:[proposal]})}).reason,'proposal');
+  assert.equal(laneWithTableStandard({project:unmeasured,compositionId:'orbit-standard',dealerId:'paow',standard:ready(unmeasured)}).reason,'dealer-not-allowed');
+  assert.equal(laneWithTableStandard({project:unmeasured,compositionId:'saknas',dealerId:'orbit',standard:ready(unmeasured)}).reason,'lane-missing');
+});
