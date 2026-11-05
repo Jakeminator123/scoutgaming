@@ -70,6 +70,7 @@ publicering.
 
 | Knapp | Var | Vad den publicerar |
 | --- | --- | --- |
+| **Spara och publicera** | Dealerns sida, överst | Sparar dealerns utkast och publicerar alla öppna, publicerade blackjackbord som använder dealern, en ny version per bolag ([Spara och publicera](#spara-och-publicera)) |
 | **Publicera** → **Publicera nu** | Spelbord, ovanför alla flikar (öppet, publicerat blackjackbord) | Allt som skiljer sig från live: tal, klipp, vila, placering, materialval och spelinställningar, som ny version |
 | **Publicera** | Bolag › Versioner › Tilldelning | Bolagets urval av miljöer och det bolaget får ändra själv |
 
@@ -110,6 +111,35 @@ ett publicerat spelbord dealern väljer du en ersättare i dialogen; en annan
 dealer väljs aldrig automatiskt. Pågående spel och deras kort, saldo och utfall
 ändras inte. Dealers som arkiverades före Ta bort listas under **Arkiverade
 dealers** och kan bara tas bort.
+
+### Spara och publicera
+
+**Spara och publicera** överst på dealerns sida är sidans huvudknapp när ett
+öppet, publicerat blackjackbord använder dealern; under fliken Miljö är den
+sekundär. Knappen sparar utkastet om det har osparade ändringar (ingen
+fråga), skapar lobbybilden om grundloopen kräver det (upp till cirka två
+minuter) och jämför sedan varje spelbord med den publicerade versionen.
+Rutan visar per bolag *publicerad version 12 → 13* och per spelbord vad som
+ändras, hinder med sin knapp (till exempel **Mät omätta klipp**) och
+etiketten **Redo**, **Hinder**, **Inget att publicera** eller **Egna
+ändringar**. Ett spelbord med egna ändrade spelinställningar eller
+materialval publiceras från spelbordet; rutan länkar dit. Pausade bord,
+roulettebord och bord utanför bolagets publicerade version listas under
+**Publiceras inte här**.
+
+**Publicera N spelbord** publicerar ett bolag i taget: det första redo
+spelbordet bygger bolagets nya version och de andra öppna spelborden hos
+bolaget binds om och visar *Publicerat i version 13*. Före nästa bolag läses
+jämförelsen om; har raderna ändrats sedan du bekräftade publiceras inget där.
+Ett fel stoppar bara sitt bolag. Utloggning, en samtidig sparning av
+miljöerna och ett svar som inte kom fram stoppar resten: läs in igen innan
+du försöker på nytt. **Avbryt** efter sparningen lämnar utkastet sparat och
+inget publicerat. Knappen väntar medan ett formulär under Röst och persona
+är öppet, ett videoval eller listan **Lägg till klipp** inte är sparad, en
+annan åtgärd pågår eller samtidiga ändringar väntar på ditt val, och säger
+varför. Miljöversionerna under fliken Miljö är kandidater och publiceras
+inte här. Utan något sådant spelbord visas knappen inte, och **Spara
+utkast** i klippkartan är huvudknappen.
 
 ### Miljö: dealerns versioner
 
@@ -169,7 +199,9 @@ Forge-journalen; en miljö som saknar den visar ett lagringsfel och tillåter in
 Fliken **Klipp** visar **Spel** (Blackjack eller Roulette), **Miljö** och länken
 **Lager och placering** (miljöns editor under Miljöer). **Spelbord och publicering** låter dig välja bolag
 och spelbord för sammanhang; kartan visar ändå alltid projektutkastet, och ett
-valt spelbord gör inte en ändring rumsspecifik.
+valt spelbord gör inte en ändring rumsspecifik. **Spara utkast** sparar utan
+att publicera; [Spara och publicera](#spara-och-publicera) överst på sidan
+sparar och publicerar i ett steg.
 
 Kartan kan zoomas, panoreras och ordnas; **Visa alla kort** och **Återställ
 placering** ändrar inga kopplingar. **Förhandsvisa och redigera** öppnar
@@ -284,8 +316,9 @@ sekvensen kan kopplas.
    resultat, och då spelas det en gång innan sekvensen fortsätter. Valen och
    beskrivningarna behålls när urvalet ändras. Spelmotorn behöver
    runtimekapabilitet v32 innan en sådan sekvens kan sparas.
-4. Spara utkastet och välj **Publicera** i spelbordet. För PAOW är stegen
-   **Koppla 21 viloklipp** → spara → **Publicera** (eller **Tillgänglighet** ›
+4. Välj **Spara och publicera** överst på dealerns sida, eller spara utkastet
+   och välj **Publicera** i spelbordet. För PAOW är stegen
+   **Koppla 21 viloklipp** → **Spara och publicera** (eller **Tillgänglighet** ›
    **Felsökning** › **Publicera PAOWs viloklipp**) i spelbordet (produktionsutkastet har
    ingen sekvens än, så **Uppdatera till urvalet** visas inte). **Återgå till enbart basklippet** tar bort
    sekvensen; originalen behålls.
@@ -297,7 +330,7 @@ sekvensen kan kopplas.
 **Lägg till som variant** för att behålla standardklippet. **Koppla för delat
 bord** i givklippets panel kopplar de filmer som behövs med dealerns valda
 skoklipp; **Koppla hela givbanken** behåller sitt tidigare urval. Ingen knapp
-godkänner film eller tal. Spara utkastet och publicera separat.
+godkänner film eller tal. **Spara och publicera** sparar och publicerar i ett steg.
 
 #### Provspela
 

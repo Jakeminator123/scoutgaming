@@ -17,8 +17,12 @@ import {DealerTimingAction} from './clip-timing';
 import {DealerFilmedProfilePanel} from './dealer-filmed-profile';
 import {DeleteDialog} from './delete-dialog';
 import {deletionNotice} from '../../lib/deletion.mjs';
+import {DealerRelease} from './dealer-release';
+import type {DealerDraftControl} from '../../lib/dealer-release.mjs';
 
-type Props={part:'head'|'tail';dealerId:string;tab:string;workspace:Workspace|null;saved:StudioProject|null;onMaterialChanged?:()=>void};
+type Props={part:'head'|'tail';dealerId:string;tab:string;workspace:Workspace|null;saved:StudioProject|null;onMaterialChanged?:()=>void;
+  /** The clip map's draft (connected-clip-map.tsx onDraftControl) for Spara och publicera; importBusy while Importera mapp runs. */
+  draft?:DealerDraftControl|null;importBusy?:boolean};
 const base=(dealerId:string)=>'/admin/dealers/'+encodeURIComponent(dealerId);
 type Coverage=ReturnType<typeof dealerCoverage>;
 function Meter({label,part}:{label:string;part:{bound:number;total:number}}) {
@@ -30,7 +34,7 @@ function Meter({label,part}:{label:string;part:{bound:number;total:number}}) {
 // The dealer nav: header with portrait, status and actions, Jakobs six steps, tabs. The clip map (Klipp,
 // Röst och persona, Inställningar) is mounted by entry.tsx between head and tail so one instance serves all three
 // tabs; Miljö mounts Dealer Studio (the V3 versions) there and gets the dealer's landings in the tail.
-export function DealerHub({part,dealerId,tab,workspace,saved,onMaterialChanged}:Props) {
+export function DealerHub({part,dealerId,tab,workspace,saved,onMaterialChanged,draft=null,importBusy=false}:Props) {
   const query=useSearchParams();
   // Svarsbiblioteket and Dialogtest keep their drafts across tab changes on this dealer.
   const [talVisited,setTalVisited]=useState(tab==='tal');
@@ -57,22 +61,26 @@ export function DealerHub({part,dealerId,tab,workspace,saved,onMaterialChanged}:
   ];
   const technical:[string,string][]=dealer?[['Dealer-id',dealer.id],['Lagringsmapp',`dealers/${dealer.id}/`],...templates.map(lane=>['Miljö '+lane.label,lane.id] as [string,string])]:[];
   const usedBy=uses.operators.length?`Används av ${uses.operators.map(row=>row.name).join(', ')}`:'Inte tilldelad något bolag';
+  // The page template (R6): Crumbs as eyebrow, the title with its status chip, actions on the right, then Steps and
+  // the tab row in the header's tab slot. One primary (R1): Spara och publicera when an open table uses the dealer
+  // (secondary on Miljö, whose primary is Spara ny version). Without such a table it is not shown (R3) and the clip
+  // map's Spara utkast is the primary.
   if(part==='head')return <HubPage wide continued
     title={<span className="inline-flex items-center gap-4">{dealer?<DealerAvatar dealer={dealer} still={dealerStill(workspace!.project,workspace!.inventory,dealer.id)} size={60}/>:null}<span>{label}</span></span>}
     chip={coverage?<Chip tone={coverage.complete?'ok':'warn'} dot>{coverage.complete?'Redo för spel':'Klipp saknas'}</Chip>:trashed?<Chip tone="off">arkiverad</Chip>:undefined}
     eyebrow={<Crumbs items={[{label:'Dealers',href:'/admin/dealers'},{label}]}/>}
     intro={workspace?dealer?`${usedBy} · ${plural(uses.rooms.length,'spelbord','spelbord')} · tillåten i ${plural(templates.length,'miljö','miljöer')}`:trashed?'Dealern arkiverades före Ta bort och kan bara tas bort, under Dealers.':removedNotice||'Dealern finns inte i registret.':'Läser register…'}
     actions={<>
-      {tab==='klipp'&&dealer&&<Link className={buttonVariants({variant:'primary'})} href={href('klipp',{panel:'intake'})}><Upload aria-hidden="true"/>Lägg till klipp</Link>}
+      {dealer&&<DealerRelease dealerId={dealer.id} dealerName={label} workspace={workspace} control={draft} importBusy={importBusy} primary={tab!=='miljo'} onChanged={onMaterialChanged}/>}
+      {tab==='klipp'&&dealer&&<Link className={buttonVariants()} href={href('klipp',{panel:'intake'})}><Upload aria-hidden="true"/>Lägg till klipp</Link>}
       {dealer&&<ActionMenu name={label} actions={[
         {id:'delete',label:'Ta bort',tone:'danger',disabled:workspace?undefined:'Vänta tills registret är läst',onSelect:()=>setRemoving(true)},
       ]}/>}
       {dealer&&workspace&&<DeleteDialog open={removing} kind="dealer" name={label} target={{dealerId:dealer.id,expectedRevision:workspace.project.revision,active:true}}
         onClose={()=>setRemoving(false)} onDeleted={(receipt,check)=>{setRemoving(false);setRemovedNotice(deletionNotice(label,receipt,check));onMaterialChanged?.();navigate('/admin/dealers');}}/>}
-    </>}>
-    {dealer&&<Steps steps={steps}/>}
-    <Tabs items={adminDealerTabs} active={tab} counts={coverage?{klipp:`${coverage.deal.bound+coverage.idle.bound+coverage.speech.bound}/${coverage.deal.total+coverage.idle.total+coverage.speech.total}`,miljo:templates.length,anvands:uses.rooms.length}:{}}/>
-    {tab==='klipp'&&coverage&&<div className="-mt-2 mb-1 flex flex-wrap items-end gap-x-6 gap-y-3 rounded-xl border border-sg-border bg-sg-surface px-4 py-3 shadow-sg">
+    </>}
+    tabs={<>{dealer&&<Steps steps={steps}/>}<Tabs items={adminDealerTabs} active={tab} counts={coverage?{klipp:`${coverage.deal.bound+coverage.idle.bound+coverage.speech.bound}/${coverage.deal.total+coverage.idle.total+coverage.speech.total}`,miljo:templates.length,anvands:uses.rooms.length}:{}}/></>}>
+    {tab==='klipp'&&coverage&&<div className="mb-1 flex flex-wrap items-end gap-x-6 gap-y-3 rounded-[10px] border border-sg-border bg-sg-surface px-4 py-3">
       <span className="text-[12.5px] font-semibold text-sg-text">Krävs för spel</span>
       <Meter label="Giv" part={coverage.deal}/><Meter label="Tal" part={coverage.speech}/><Meter label="Vila" part={coverage.idle}/>
       <span className="text-xs text-sg-faint">Skoövergångar och {plural(coverage.optional.total,'replik','repliker')} är frivilliga.</span>

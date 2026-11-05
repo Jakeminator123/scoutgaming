@@ -271,7 +271,7 @@ function mountDealerForm(file,exportName,fetch){
 
 // The clip map under the dealer nav. The environment (layers and placement) has its own editor under Miljöer since
 // 2026-11-04 (scenes-page.test.mjs); the map keeps the clip, speech and settings panels.
-async function mountClipMap(h,{forms=false}={}){
+async function mountClipMap(h,{forms=false,onDraftControl,lobby}={}){
   const React=require('react'),componentUrl=new URL('../admin/components/studio/connected-clip-map.tsx',import.meta.url),componentRequire=createRequire(componentUrl);
   const {createSeedProject,defaultPresentationLane,addDealer}=componentRequire('../../../../../../packages/presentation/contracts/studio-model.mjs');
   const project=addDealer(createSeedProject(),'nora','Nora');
@@ -300,6 +300,9 @@ async function mountClipMap(h,{forms=false}={}){
         saveAttempts.push(structuredClone(next));
         if(next.revision!==workspace.project.revision)throw Object.assign(new Error('Revision conflict'),{statusCode:409});
         workspace.project=structuredClone({...next,revision:'fixture.scene.saved'});return structuredClone(workspace.project);}})}
+      // The kit's classes and dialog: the map's controls stay plain <button> elements here.
+      :name==='../../lib/lobby-media.mjs'&&lobby?{...componentRequire(name),...lobby}
+      :name.startsWith('../ui/')?{buttonVariants:()=>'',cn:(...parts)=>parts.filter(Boolean).join(' '),Dialog:'Dialog'}
       :name==='lucide-react'||name.startsWith('./')||name==='../../../../components/studio-navigation'||name==='../../../../components/probe-editor'?components:componentRequire(name)});
   const all=(tree,predicate)=>!tree||typeof tree!=='object'?[]:[...(predicate(tree)?[tree]:[]),...React.Children.toArray(tree.props?.children).flatMap(child=>all(child,predicate))];
   // Raw walk that keeps element keys as written (Children.toArray escapes them).
@@ -312,7 +315,7 @@ async function mountClipMap(h,{forms=false}={}){
   let speechPanel=null,personaPanel=null,setPanel=null,formDealer='';
   const personaRequests=[];
   const formFetch=(path,init)=>new Promise(resolve=>personaRequests.push({path,init,resolve}));
-  const render=()=>{cursor=0;const element=module.exports.ConnectedClipMap({route:mapRoute()}).props.children,tree=element.type(element.props);
+  const render=()=>{cursor=0;const element=module.exports.ConnectedClipMap({route:mapRoute(),onDraftControl}).props.children,tree=element.type(element.props);
     assert.equal(all(tree,node=>node.type==='StudioCompositionPanel').length,0,'the environment editor is no map panel');
     if(forms){
       const speech=all(tree,node=>node.type==='StudioSpeechPanel')[0];
@@ -354,7 +357,7 @@ async function mountClipMap(h,{forms=false}={}){
         if(ok){workspace.project=structuredClone(workspace.project);workspace.project.dealers.find(row=>row.id===body.dealerId).personaProfile=body.personaProfile;workspace.project.revision='fixture.persona.saved';}
         request.resolve({ok,json:async()=>ok?{project:structuredClone(workspace.project)}:{code:'studio_conflict'}});await settle();},
       saved:()=>structuredClone(workspace.project),loads:()=>loadCount},
-    registeredRooms:()=>structuredClone(workspace.catalog.administration.rooms),
+    registeredRooms:()=>structuredClone(workspace.catalog.administration.rooms),saves:()=>saveAttempts.length,
     draft:{async save(){const save=button('Spara utkast'),before=saveAttempts.length;assert.equal(Boolean(save.props.disabled),false,'draft save is enabled');
       save.props.onClick();await settle();
       assert.equal(saveAttempts.length,before+1,'one click sends the draft directly');return structuredClone(saveAttempts.at(-1));}},
@@ -430,6 +433,51 @@ test('speech draft keeps its own apply and project-save path after reading Setti
   const current=ui.speech().nodes(node=>node.type==='DealerVoicePicker')[0];assert.equal(current.props.value.voiceId,'draft-voice');
   const apply=ui.speech().nodes(node=>node.props?.['data-action']==='stage-profile')[0];assert.equal(apply.props.disabled,false);apply.props.onClick();await map.settle();
   assert.equal(ui.button('Spara utkast').props.disabled,false);await map.draft.save();map.unmount();
+});
+
+// Spara och publicera (dealer-release.tsx) saves through the map: one PUT when the draft is unsaved, then the lobby
+// media the saved base loop needs, waited out before the tables are compared. The map is then held until the dialog closes.
+test('Spara och publicera saves the draft with one PUT, waits for the lobby media and holds the map',async()=>{
+  let control=null;const lobbyCalls=[];
+  const base={id:'idle-base',sha256:'b'.repeat(64),revision:'idle-r1',classification:{dealerId:'nora'}};
+  const lobby={describeLobbyMedia:project=>({status:project.revision==='fixture.scene.saved'?'missing':'current',base,lobby:null,summary:'',action:'',canCreate:true}),
+    createLobbyMedia:async(project,source)=>{lobbyCalls.push({revision:project.revision,source:source.id});return {project:{...structuredClone(project),revision:'fixture.lobby.saved'},lobby:{},warnings:[]};}};
+  const h=harness('/admin/dealers/nora?flik=klipp'),pane=await mountClipMap(h,{onDraftControl:value=>{control=value;},lobby});
+  try{
+    assert.equal(control.dealerId,'nora');assert.equal(control.dirty,false);
+    await pane.editDraft();
+    assert.equal(control.dirty,true);assert.equal(control.blockedBy,'','an ordinary draft can be saved and published');
+    const steps=[];
+    const result=await control.saveForPublish({onStep:step=>steps.push(step.step+':'+step.state)});
+    assert.deepEqual(steps,['save:running','save:done','lobby:running','lobby:done']);
+    assert.equal(result.ok,true);assert.equal(result.saved,true);assert.equal(result.lobby.state,'created');assert.equal(result.revision,'fixture.lobby.saved');
+    assert.equal(pane.saves(),1,'one PUT');
+    assert.deepEqual(lobbyCalls,[{revision:'fixture.scene.saved',source:'idle-base'}],'the lobby media are made from the project the PUT returned');
+    await pane.settle();
+    assert.equal(lobbyCalls.length,1,'the automatic lobby attempt does not start a second one');
+    assert.equal(control.dirty,false);
+    const again=await control.saveForPublish({});
+    assert.equal(again.ok,true);assert.equal(again.saved,false);assert.equal(pane.saves(),1,'a saved draft sends no PUT');
+    control.hold(true);await pane.settle();
+    assert.equal(pane.forms.button('Spara utkast').props.disabled,true,'the held map takes no saves');
+    assert.equal(h.api.navigate('/admin/dealers/nora?flik=tal'),false,'the held map keeps its tab');
+    assert.equal(control.blockedBy,'');
+    control.hold(false);await pane.settle();
+    assert.equal(h.api.navigate('/admin/dealers/nora?flik=tal'),true);
+  }finally{pane.unmount();}
+});
+
+test('Spara och publicera waits for an open form and names it',async()=>{
+  let control=null;
+  const h=harness('/admin/dealers/nora?flik=installningar'),map=await mountClipMap(h,{forms:true,onDraftControl:value=>{control=value;}}),ui=map.forms;
+  try{
+    await ui.tab('tal');
+    ui.persona().button('Ändra personlighet').props.onClick();await map.settle();
+    ui.persona().nodes(node=>node.type==='textarea')[0].props.onChange({target:{value:'Ett osparat formulär.'}});await map.settle();
+    assert.match(control.blockedBy,/Röst och persona/,'an open form blocks the button with its reason');
+    const result=await control.saveForPublish({});
+    assert.equal(map.saves(),0);assert.equal(result.ok,true,'nothing to save is no failure, but the button never gets here');
+  }finally{map.unmount();}
 });
 
 test('mounted clip pane reactivation writes the retained full context before Back, Forward and reload',async()=>{

@@ -32,6 +32,9 @@ import { studioContext } from '../../lib/studio-context.mjs';
 import { environmentHref } from '../../../../../../packages/navigation/admin-navigation.mjs';
 import {isActiveOperator} from '../../lib/studio-resource-lifecycle.mjs';
 import {isSceneTransitionEvent} from '../../../../../../packages/presentation/contracts/scene-transitions.mjs';
+import {dealerReleaseRooms,type DealerDraftControl,type DealerDraftSaved,type DealerReleaseStep} from '../../lib/dealer-release.mjs';
+import { buttonVariants, cn } from '../ui/kit';
+import { Dialog } from '../ui/dialog';
 
 const client = createStudioClient();
 // Röst och persona and Inställningar are the two resource editors in the map's drawer; the environment has its own
@@ -52,11 +55,17 @@ export type { Workspace as ClipMapWorkspace } from '../../lib/connected-studio.m
 // Dealer kommer in / går ut plays whole-scene and has no rule to edit.
 const ruleEditable=(slot:ClipSlot)=>!slot.intakeOnly&&!slot.planned&&slot.game!=='roulette'&&slot.sourceType!=='speak'&&!isSceneTransitionEvent(slot.eventId);
 const nodeTypes = { registeredClip: ConnectedClipCard };
-const button = 'rounded border border-sg-line px-3 py-2 text-xs disabled:opacity-40';
-const input = 'min-w-0 rounded border border-sg-line bg-sg-panel p-2 text-xs';
+// The kit's controls at 40 px (docs/design/README.md, R2). PR A makes the kit's md 40 px; `h-10 px-4` is then the default.
+const control = (variant:'primary'|'secondary'|'ghost'='secondary',extra?:string)=>cn(buttonVariants({variant}),'h-10 px-4',extra);
+const field = 'h-10 min-w-0 rounded-lg border border-sg-border bg-sg-surface px-3 text-[13px] text-sg-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sg-mark';
+type Outcome<T>={ok:true;value:T}|{ok:false;error:string;status:number;code?:string};
+// The first read's notice is not shown: an ordinary page load is no news.
+const LOADED='Registret och det senast sparade utkastet är inlästa.';
 
-type MapProps={route:ClipMapRoute;active?:boolean;onDirtyChange?:(dirty:boolean)=>void;onRevisionChange?:(revision:string)=>void;onWorkspaceChange?:(workspace:Workspace|null,saved:StudioProject|null)=>void;refreshKey?:number};
-function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorkspaceChange,refreshKey=0}:MapProps) {
+type MapProps={route:ClipMapRoute;active?:boolean;onDirtyChange?:(dirty:boolean)=>void;onRevisionChange?:(revision:string)=>void;onWorkspaceChange?:(workspace:Workspace|null,saved:StudioProject|null)=>void;refreshKey?:number;
+  /** The dealer page's Spara och publicera (dealer-release.tsx): the draft's state and the calls it makes through the map. */
+  onDraftControl?:(control:DealerDraftControl|null)=>void};
+function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorkspaceChange,refreshKey=0,onDraftControl}:MapProps) {
   // Accepted snapshots stay fixed while a rejected history move is restored.
   const path=usePathname(), search=useSearchParams().toString();
   const dealerRoute=route.kind==='dealer'?route:null;
@@ -86,6 +95,9 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [childBusy, setChildBusy] = useState(false);
+  // Spara och publicera holds the map from the saved draft until the dialog closes: no edits, no context change.
+  const [held,setHeld]=useState(false);
+  const heldRef=useRef(false);
   const [materialReload,setMaterialReload]=useState(false);
   const [speechDirty, setConfigDirty] = useState(false);
   const speechDraft=useRef(false);
@@ -95,7 +107,7 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
   const [startVariantId,setStartVariantId]=useState('');
   const [panelEpoch,setPanelEpoch]=useState(0);
   const configDirty=speechDirty||startDirty;
-  const locked = busy || childBusy;
+  const locked = busy || childBusy || held;
   const [loading, setLoading] = useState(true);
   const [authorized, setAuthorized] = useState(false);
   const mutationBlocked=locked||loading||!authorized||speechDirty;
@@ -133,7 +145,6 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
   const [referenceUrl,setReferenceUrl]=useState('');
   const [compositing, setCompositing] = useState<'green-screen'|'opaque'|'alpha'>('green-screen');
   const activeRequest = useRef<AbortController|null>(null);
-  const uploadDialog = useRef<HTMLDialogElement|null>(null);
   const busyRef = useRef(false);
   const observedRefresh=useRef(refreshKey);
   const childOperation = useCallback((value:boolean)=>{busyRef.current=value;setChildBusy(value);},[]);
@@ -146,6 +157,9 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
   const requestedRoom=registry?.rooms.find(row=>row.id===roomId&&(!operatorId||row.operatorId===operatorId));
   const resolved=data?studioContext(data.catalog,data.project,{operatorId,game:requestedRoom?.game??game,roomId,compositionId,dealerId,library:true}):null;
   const {operator,room,lane,dealer}=resolved??{};
+  // An open, published blackjack table uses the dealer: Spara och publicera is the page's primary and Spara utkast
+  // the secondary path. Without one, Spara utkast stays the primary (docs/design/README.md, R1 and R3).
+  const publishable=Boolean(data&&dealerRoute&&dealer&&dealerReleaseRooms(data.catalog,dealer.id).eligible.length);
   // A suggested voice must not create a dirty form before the user opens it.
   useEffect(()=>{if(panel==='room'&&dealer)setSpeechDealer(dealer.id);},[panel,dealer?.id]);
   const rooms=resolved?.rooms??[],dealers=resolved?.dealers??[];
@@ -163,18 +177,18 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
   context.set('game',game);
 
   const load = useCallback(async () => {
-    if (busyRef.current || speechDraft.current) return;
+    if (busyRef.current || heldRef.current || speechDraft.current) return;
     busyRef.current = true;
     setLoading(true); setError('');
     const controller = new AbortController(); activeRequest.current?.abort(); activeRequest.current = controller;
-    try { const value = await client.load(controller.signal); if (controller.signal.aborted) return; setData(value); setBase(structuredClone(value.project)); setSelected({}); setVariants({}); setAuthorized(true); setConflictPaths([]);setRevisionConflict(false); setNotice('Register och sparad revision inlästa.'); }
+    try { const value = await client.load(controller.signal); if (controller.signal.aborted) return; setData(value); setBase(structuredClone(value.project)); setSelected({}); setVariants({}); setAuthorized(true); setConflictPaths([]);setRevisionConflict(false); setNotice(LOADED); }
     catch (cause) { if (!controller.signal.aborted) { setAuthorized(false); setError(cause instanceof Error ? cause.message : 'Registret kunde inte läsas.'); } }
     finally { if (!controller.signal.aborted) { setLoading(false); busyRef.current = false; } }
   }, []);
   useEffect(() => { void load(); return () => { activeRequest.current?.abort(); busyRef.current = false; }; }, [load]);
   useEffect(()=>{
     if(observedRefresh.current===refreshKey)return;observedRefresh.current=refreshKey;
-    if(dirty||configDirty||pending||busyRef.current){setRevisionConflict(true);setNotice('Registret har ändrats. Ditt utkast är kvar; jämför senaste revisionen innan du fortsätter.');return;}
+    if(dirty||configDirty||pending||busyRef.current||heldRef.current){setRevisionConflict(true);setNotice('Registret har ändrats. Ditt utkast är kvar; jämför med senast sparade innan du fortsätter.');return;}
     void load();
   },[refreshKey,dirty,configDirty,pending,load]);
   useEffect(()=>{if(materialReload&&!locked&&!configDirty){setMaterialReload(false);void load();}},[materialReload,locked,configDirty,load]);
@@ -183,7 +197,6 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
     const url = URL.createObjectURL(pending.file); setLocalUrl(url); return () => URL.revokeObjectURL(url);
   }, [pending]);
   useEffect(()=>{if(!localReference){setReferenceUrl('');return;}const url=URL.createObjectURL(localReference.file);setReferenceUrl(url);return()=>URL.revokeObjectURL(url);},[localReference]);
-  useEffect(() => { if (pending && uploadDialog.current && !uploadDialog.current.open) uploadDialog.current.showModal(); }, [pending]);
   useEffect(() => {
     if (!data || !dealer || !isStudioAdminRoute(path) || new URLSearchParams(search).get('tool')==='import') return;
     const query = new URLSearchParams(search);
@@ -192,7 +205,7 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
     if(query.toString()!==search)replaceContext(`${path}?${query}`);
   }, [path, search, operator?.id, room?.id, compositionId, lane?.id, dealer?.id, game]);
   useEffect(() => {
-    const blocked = () => busyRef.current || dirty || configDirty || Boolean(pending) || intakePending>0;
+    const blocked = () => busyRef.current || heldRef.current || dirty || configDirty || Boolean(pending) || intakePending>0;
     const unload = (event:BeforeUnloadEvent) => { if (blocked()) { event.preventDefault(); event.returnValue = ''; } };
     const leave = (event:Event) => {
       const target = (event as CustomEvent<{href:string}>).detail?.href;
@@ -220,24 +233,30 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
           return;
         }
       }
-      if (busyRef.current || blocked() && !confirm('Det finns ett osparat Studio-utkast. Lämna sidan och kasta utkastet?')) event.preventDefault();
+      if (busyRef.current || heldRef.current || blocked() && !confirm('Det finns ett osparat utkast. Lämna sidan och kasta utkastet?')) event.preventDefault();
     };
     const click = (event:MouseEvent) => {
       const anchor = (event.target as Element)?.closest?.('a'); if (!anchor || event.defaultPrevented || navigationKeepsStudioTab(event,anchor) || !blocked()) return;
       const target=new URL(anchor.href,location.origin);
       if(target.origin===location.origin&&isInternalAdminPathname(target.pathname)&&!anchor.target)return;
-      if (busyRef.current || !confirm('Det finns ett osparat Studio-utkast. Lämna sidan och kasta utkastet?')) { event.preventDefault(); event.stopPropagation(); }
+      if (busyRef.current || heldRef.current || !confirm('Det finns ett osparat utkast. Lämna sidan och kasta utkastet?')) { event.preventDefault(); event.stopPropagation(); }
     };
     window.addEventListener('beforeunload',unload); window.addEventListener('scout:navigate',leave); document.addEventListener('click',click,true);
     return () => { window.removeEventListener('beforeunload',unload); window.removeEventListener('scout:navigate',leave); document.removeEventListener('click',click,true); };
   }, [dirty,pending,configDirty,intakePending,registry,operator?.id,room?.id,compositionId,dealer?.id,game,gameExplicit]);
 
-  async function work(action:(signal:AbortSignal)=>Promise<void>, revalidateSession=false) {
-    if (busyRef.current || speechDraft.current || !authorized&&!revalidateSession) return;
+  // Every map write runs here, one at a time. The outcome is returned for Spara och publicera, which needs to know.
+  async function work<T>(action:(signal:AbortSignal)=>Promise<T>, revalidateSession=false):Promise<Outcome<T>> {
+    if (busyRef.current || heldRef.current || speechDraft.current || !authorized&&!revalidateSession) return {ok:false,status:0,error:'Vänta tills pågående åtgärd är klar.'};
     busyRef.current = true; setBusy(true); setError(''); setNotice('');
     const controller = new AbortController(); activeRequest.current = controller;
-    try { await action(controller.signal); }
-    catch (cause) { if (!controller.signal.aborted) { const status=(cause as {statusCode?:number})?.statusCode??0;if ([401,403].includes(status)) setAuthorized(false);if(status===409)setRevisionConflict(true); setError(cause instanceof Error ? cause.message : 'Åtgärden misslyckades. Utkastet finns kvar.'); } }
+    try { return {ok:true,value:await action(controller.signal)}; }
+    catch (cause) {
+      const status=(cause as {statusCode?:number;status?:number})?.statusCode??(cause as {status?:number})?.status??0,code=(cause as {code?:unknown})?.code;
+      const message=cause instanceof Error ? cause.message : 'Åtgärden misslyckades. Utkastet finns kvar.';
+      if (!controller.signal.aborted) { if ([401,403].includes(status)) setAuthorized(false);if(status===409)setRevisionConflict(true); setError(message); }
+      return {ok:false,status,error:message,...(typeof code==='string'?{code}:{})};
+    }
     finally { busyRef.current = false; setBusy(false); }
   }
   // Speech applies its own form to the project; other panels must wait for that form.
@@ -259,7 +278,7 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
     });
   }
   function stage(file:File,slot:ClipSlot) {
-    if (busyRef.current || speechDraft.current || !authorized) return;
+    if (busyRef.current || heldRef.current || speechDraft.current || !authorized) return;
     if(slot.planned){setError('Detta fack visar nästa steg. Uppladdnings- och spelkontraktet är ännu inte anslutet.');return;}
     if(slot.localOnly){
       if(!dealer||!/^image\/png$/.test(file.type)||!file.name.toLowerCase().endsWith('.png')||file.size<16||file.size>128*1024*1024){setError('Välj PNG, högst 128 MB, för lokal VILA-förhandsvisning.');return;}
@@ -271,7 +290,7 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
     setPending({file,slot}); setCompositing(slot.eventId==='roulette.reference'?'alpha':'green-screen'); setError('');
   }
   function queueIntake(entries:IntakeEntry[],slot?:ClipSlot) {
-    if (busyRef.current || speechDraft.current || !authorized || !dealer || game!=='blackjack') return;
+    if (busyRef.current || heldRef.current || speechDraft.current || !authorized || !dealer || game!=='blackjack') return;
     if (panel!=='intake' && !openPanel('intake')) return;
     setError('');
     intakeApi.current?.addFiles(entries,slot?.id??'');
@@ -306,14 +325,17 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
   const [lobbyMediaError,setLobbyMediaError]=useState('');
   const lobbyAttempts=useRef(new Set<string>());
   const lobbyMedia=base&&data&&dealer&&game==='blackjack'?describeLobbyMedia(base,data.inventory,dealer.id):null;
-  async function makeLobbyMedia() {
-    if (!base||!dealer||!lobbyMedia?.base||dirty) return;
-    const saved=base,source=lobbyMedia.base;
-    await work(async signal => {
+  // `saved` is the saved project the media are bound to (CAS on its revision); Spara och publicera passes the
+  // project its own save just returned, before React has the new base.
+  async function makeLobbyMedia(saved:StudioProject|null=base,media=lobbyMedia):Promise<Outcome<{project:StudioProject;warnings:unknown[]}>> {
+    if (!saved||!dealer||!media?.base||(saved===base&&dirty)) return {ok:false,status:0,error:'Lobbymedia skapas ur det sparade utkastet.'};
+    const source=media.base;
+    return work(async signal => {
       try {
         const result=await createLobbyMedia(saved,source,{signal});
         setData(current=>current&&({...current,project:result.project}));setBase(structuredClone(result.project));setLobbyMediaError('');
-        setNotice('Lobbybild och lobbyloop är skapade ur grundloopen. Publicera spelborden så lobbyn visar dem.'+(result.warnings.length?' Bildutsnittet fick ett reservläge; granska lobbybilden.':''));
+        setNotice('Lobbybild och lobbyloop är skapade ur grundloopen. '+(publishable?'Spara och publicera så lobbyn visar dem.':'Publicera spelborden så lobbyn visar dem.')+(result.warnings.length?' Bildutsnittet fick ett reservläge; granska lobbybilden.':''));
+        return {project:result.project,warnings:result.warnings};
       } catch (cause) { if(!signal.aborted)setLobbyMediaError(cause instanceof Error?cause.message:'Lobbymedia kunde inte skapas.'); throw cause; }
     });
   }
@@ -324,22 +346,69 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
     lobbyAttempts.current.add(key);
     void makeLobbyMedia();
   },[lobbyMedia?.status,lobbyMedia?.base?.sha256,dealer?.id,dirty,locked,loading,authorized,active]);
-  async function save() {
-    if (!data || !dirty || conflictPaths.length) return;
-    await work(async signal => {
+  async function save():Promise<Outcome<StudioProject>> {
+    if (!data || !dirty || conflictPaths.length) return {ok:false,status:0,error:conflictPaths.length?'Välj först vad som gäller för de samtidiga ändringarna.':'Inget osparat att spara.'};
+    return work(async signal => {
       const saved = await client.save(data.project,signal);
       setData(current => current && ({...current,project:saved})); setBase(structuredClone(saved));
       setRevisionConflict(false);
-      setNotice('Utkastet är sparat med ny serverrevision. Spelborden publiceras separat.');
+      setNotice(publishable?'Utkastet är sparat. Spelborden får ändringen när du väljer Spara och publicera.':'Utkastet är sparat. Spelborden får ändringen först när de publiceras.');
+      return saved;
     });
   }
   async function compareRevision() {
     if(!data||!base)return;
-    await work(async signal=>{const remote=await client.load(signal);const result=rebaseProjectDraft(base,data.project,remote.project);const project=validateProject(result.project);setData({...remote,project});setBase(structuredClone(remote.project));setConflictPaths(result.conflicts);setRevisionConflict(false);setAuthorized(true);setNotice('Senaste revisionen är jämförd; dina utkaständringar är kvar.');},true);
+    await work(async signal=>{const remote=await client.load(signal);const result=rebaseProjectDraft(base,data.project,remote.project);const project=validateProject(result.project);setData({...remote,project});setBase(structuredClone(remote.project));setConflictPaths(result.conflicts);setRevisionConflict(false);setAuthorized(true);setNotice('Senast sparade är jämfört; dina ändringar i utkastet är kvar.');},true);
   }
+  // Spara och publicera, step 1 and 2 (lib/dealer-release.mjs): one PUT when the draft is unsaved, then the lobby
+  // media the saved base loop needs, waited out here so the tables' comparison reads the project they are bound to.
+  async function saveForPublish({onStep=()=>{}}:{signal?:AbortSignal;onStep?:(step:DealerReleaseStep)=>void}={}):Promise<DealerDraftSaved> {
+    if (!data||!base||!dealer) return {ok:false,status:0,error:'Klippkartan är inte inläst.'};
+    let saved=base,wasSaved=false;
+    if (dirty) {
+      onStep({step:'save',state:'running',text:'Sparar utkastet…'});
+      const result=await save();
+      if (!result.ok) { onStep({step:'save',state:'failed',text:result.error}); return result; }
+      saved=result.value;wasSaved=true;
+      onStep({step:'save',state:'done',text:'Utkastet är sparat.'});
+    } else onStep({step:'save',state:'done',text:'Utkastet var redan sparat.'});
+    const media=game==='blackjack'?describeLobbyMedia(saved,data.inventory,dealer.id):null;
+    if (!media?.base||media.status==='unavailable') return {ok:true,saved:wasSaved,revision:saved.revision,lobby:{state:'none',text:''}};
+    if (!['missing','stale'].includes(media.status)) return {ok:true,saved:wasSaved,revision:saved.revision,lobby:{state:'current',text:'Lobbybilden är aktuell.'}};
+    // The automatic attempt for this base loop is this one; the effect below does not start a second.
+    lobbyAttempts.current.add(`${dealer.id}:${media.base.sha256}`);
+    onStep({step:'lobby',state:'running',text:'Skapar lobbybild ur grundloopen… (upp till cirka 2 minuter)'});
+    const lobby=await makeLobbyMedia(saved,media);
+    if (!lobby.ok) { onStep({step:'lobby',state:'warning',text:'Lobbybilden kunde inte skapas: '+lobby.error+' Publiceringen fortsätter; lobbyn visar dealerns namn.'});
+      return {ok:true,saved:wasSaved,revision:saved.revision,lobby:{state:'failed',text:lobby.error}}; }
+    onStep({step:'lobby',state:'done',text:'Lobbybilden är skapad.'});
+    return {ok:true,saved:wasSaved,revision:lobby.value.project.revision,lobby:{state:'created',text:'Lobbybilden är skapad.'}};
+  }
+  const draftCalls=useRef({saveForPublish,compareRevision});
+  draftCalls.current={saveForPublish,compareRevision};
+  const hold=useCallback((value:boolean)=>{heldRef.current=value;setHeld(value);},[]);
+  // Why Spara och publicera waits: the same things that stop Spara utkast or leaving the page, each in words.
+  const blockedBy=!data||!dealer?(loading?'Läser registret…':'Klippkartan är inte inläst.')
+    :!authorized?'Logga in igen för att spara och publicera.'
+    :held?''
+    :busy||childBusy||loading?'Vänta tills pågående åtgärd är klar.'
+    :speechDirty?'Spara eller avbryt formuläret under Röst och persona först.'
+    :startDirty?'Spara eller kasta filmformulärets ändringar först.'
+    :pending?'Ladda upp eller avbryt det valda videoklippet först.'
+    :intakePending>0?'Spara eller töm listan Lägg till klipp först.'
+    :conflictPaths.length?'Välj först vad som gäller för de samtidiga ändringarna.'
+    :revisionConflict?'Registret har ändrats. Jämför med senast sparade först.'
+    :'';
+  const controlReady=Boolean(dealerRoute&&data&&base&&dealer);
+  useEffect(()=>{
+    if(!onDraftControl)return;
+    onDraftControl(controlReady&&dealer&&base?{dealerId:dealer.id,dirty,revision:base.revision,blockedBy,
+      saveForPublish:input=>draftCalls.current.saveForPublish(input),hold,compareRevision:()=>draftCalls.current.compareRevision()}:null);
+  },[onDraftControl,controlReady,dealer?.id,dirty,base?.revision,blockedBy,hold]);
+  useEffect(()=>()=>{heldRef.current=false;onDraftControl?.(null);},[onDraftControl]);
   useEffect(()=>()=>intakeDrop.current?.abort(),[active,dealer?.id,game,operator?.id,room?.id,compositionId]);
   function changeContext(action:()=>void) {
-    if (busyRef.current) return false;
+    if (busyRef.current || heldRef.current) return false;
     if (configDirty && !confirm('Det finns formulärändringar som ännu inte har lagts i utkastet. Kasta dem och byt kontext?')) return false;
     if (pending && !confirm('Kasta videovalet som ännu inte har laddats upp och byt kontext?')) return false;
     if (intakePending>0 && !confirm('Listan med klipp att lägga till är inte sparad. Byt kontext ändå? Vid byte av dealer töms listan.')) return false;
@@ -349,7 +418,7 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
     return true;
   }
   function openPanel(next:typeof panel,syncUrl=true) {
-    if(busyRef.current)return false;
+    if(busyRef.current||heldRef.current)return false;
     if(startDirty&&!confirm('Kasta filmformulärets osparade ändringar?'))return false;
     setStartDirty(false);setPanelEpoch(value=>value+1);setPanel(next);
     if(syncUrl){const query=new URLSearchParams(location.search),resource=routePanel(next);
@@ -370,7 +439,7 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
   // Under the dealer nav, Röst och tal and Inställningar are tabs: the tab row names them and leads away,
   // so their panel is part of the page without a second title and Stäng.
   const tabPanel=Boolean(dealerRoute)&&(panel==='room'||panel==='dealer');
-  const PanelTitle=resourceEditor?'h1':'h2';
+  const PanelTitle='h2';
   const clipPanel = panel!==null && ['clip','policy','roulette-start','roulette-media'].includes(panel);
   const cardGroups = groupSlots(slots);
   const measuredCards = cardGroups.map(group=>({id:group.id,height:flowNodes.find(node=>node.id===group.id)?.measured?.height}));
@@ -417,50 +486,53 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
   }} className="studio-clip-workspace flex min-h-0 flex-1 flex-col" aria-label="Klippkarta för vald dealer">
     <header className="studio-workspace-header">
       <div className="studio-workspace-toolbar"><p hidden={Boolean(dealerRoute)}>Klippkarta <span>Ordna standardklipp och varianter för varje spelsituation.</span></p>
-        <div className="studio-save-actions"><span className={dirty||configDirty?'text-sg-amber':'text-sg-lime'}>{loading?'Läser…':configDirty?'Osparat formulär':dirty?'Osparat utkast':data?'Projektutkast sparat':'Ej inläst'}</span><button className="studio-button studio-save" disabled={locked||loading||!authorized||!dirty||Boolean(pending)||configDirty||conflictPaths.length>0} onClick={()=>void save()}>Spara utkast</button><button className="studio-button" aria-label={dirty||pending||configDirty?'Kasta ändringar':'Läs om register'} disabled={locked||loading} onClick={()=>{if((dirty||pending||configDirty)&&!confirm('Kasta dina osparade ändringar och hämta senaste sparade utkast?'))return;setPending(null);setPanel(null);setSpeechDealer('');setStartDirty(false);reportSpeechDirty(false);void load();}}>{dirty||pending||configDirty?'Kasta ändringar':<RotateCcw size={15}/>}</button></div></div>
+        {/* Spara utkast saves without publishing; with a publishable table it is the secondary path beside the page's
+            Spara och publicera (dealer-release.tsx), otherwise the view's one primary (R1, R3). */}
+        <div className="studio-save-actions"><span className={cn('font-medium',dirty||configDirty?'text-sg-warn':'text-sg-muted')}>{loading?'Läser…':configDirty?'Osparat formulär':dirty?'Osparat utkast':data?'Projektutkast sparat':'Ej inläst'}</span><button type="button" className={control(publishable?'secondary':'primary','studio-save')} disabled={locked||loading||!authorized||!dirty||Boolean(pending)||configDirty||conflictPaths.length>0} onClick={()=>void save()}>Spara utkast</button><button type="button" className={control('ghost',dirty||pending||configDirty?undefined:'w-10 px-0')} aria-label={dirty||pending||configDirty?'Kasta ändringar':'Läs om registret'} disabled={locked||loading} onClick={()=>{if((dirty||pending||configDirty)&&!confirm('Kasta dina osparade ändringar och hämta senast sparade utkast?'))return;setPending(null);setPanel(null);setSpeechDealer('');setStartDirty(false);reportSpeechDirty(false);void load();}}>{dirty||pending||configDirty?'Kasta ändringar':<RotateCcw aria-hidden="true"/>}</button></div></div>
       {registry&&<>
         <div className="studio-context-row studio-primary-context">
           {dealerRoute?(dealer?<p className="studio-field">Klippkarta för<strong>{dealer.label}</strong></p>:null):<p className="studio-field">Dealer<strong>{dealer?.label??dealerId}</strong></p>}
           <label className="studio-field">Spel<select value={game} disabled={locked||loading} onChange={event=>changeContext(()=>{setGame(event.target.value as 'blackjack'|'roulette');setGameExplicit(true);setRoomId('');setCompositionId('');})}><option value="blackjack">Blackjack</option><option value="roulette">Roulette</option></select></label>
           {panel!=='room'&&panel!=='dealer'&&<label className="studio-field">Miljö<select aria-label="Miljö" value={lane?.id??''} disabled={locked||loading||!dealer||!editableCompositions.length} title={editableCompositions.length?'Miljön för bakgrund, dealer och bordsgrafik':'Ingen miljö tillåter vald dealer ännu'} onChange={event=>changeContext(()=>setCompositionId(event.target.value))}><option value="">{room?'Spelbordets miljö':editableCompositions.length?'Välj miljö…':'Ingen miljö'}</option>{editableCompositions.map(row=><option key={row.id} value={row.id}>{row.label}</option>)}</select></label>}
           {/* Provspela lives in the dealer nav's Förhandsvisning; the environment (layers, placement, publication of the saved placement) is edited under Miljöer. */}
-          {panel!=='room'&&panel!=='dealer'&&(<Link className="studio-button" href={scenesHref} title={lane?'Redigera den valda miljön: lager och placering':'Välj eller skapa en miljö för bakgrund, dealer och bordsgrafik'}><Layers size={16}/>Lager och placering</Link>)}
-          {!dealerRoute&&panel!=='room'&&panel!=='dealer'&&<button className="studio-button studio-intake-open" disabled={!dealer||locked||game!=='blackjack'} aria-pressed={panel==='intake'} title={game==='blackjack'?'Dra in filer eller en mapp och få förslag på fack':'Roulettefilmer laddas upp via respektive kort'} onClick={()=>togglePanel('intake')}><Upload size={16}/>Lägg till klipp</button>}
+          {panel!=='room'&&panel!=='dealer'&&(<Link className={control()} href={scenesHref} title={lane?'Redigera den valda miljön: lager och placering':'Välj eller skapa en miljö för bakgrund, dealer och bordsgrafik'}><Layers aria-hidden="true"/>Lager och placering</Link>)}
+          {!dealerRoute&&panel!=='room'&&panel!=='dealer'&&<button type="button" className={control('secondary','studio-intake-open')} disabled={!dealer||locked||game!=='blackjack'} aria-pressed={panel==='intake'} title={game==='blackjack'?'Dra in filer eller en mapp och få förslag på fack':'Roulettefilmer laddas upp via respektive kort'} onClick={()=>togglePanel('intake')}><Upload aria-hidden="true"/>Lägg till klipp</button>}
         </div>
         <details className="studio-room-context"><summary>Spelbord och publicering <span>{room?room.name:'Inget spelbord valt'}</span></summary>
           <div className="studio-context-row">
             <label className="studio-field">Bolag<select value={operator?.id??''} disabled={locked||loading} onChange={event=>changeContext(()=>{setOperatorId(event.target.value);setRoomId('');setCompositionId('');})}><option value="">Inget bolag valt</option>{registry.operators.filter(isActiveOperator).map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select></label>
             <label className="studio-field">Spelbord<select value={room?.id??''} disabled={locked||loading||!rooms.length} onChange={event=>changeContext(()=>{setRoomId(event.target.value);setCompositionId('');setGameExplicit(false);})}><option value="">Inget spelbord valt</option>{rooms.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select></label>
-            {room&&<Link className="studio-button" href={'/admin/rooms/'+encodeURIComponent(room.id)}>Öppna spelbordet</Link>}
+            {room&&<Link className={control()} href={'/admin/rooms/'+encodeURIComponent(room.id)}>Öppna spelbordet</Link>}
           </div>
-          {data&&<p className="studio-publication-note">Kartan visar projektutkastet. {room?.published?'Spelbordets publicerade version jämförs inte med utkastet här.':'Inget publicerat spelbord är valt.'} {room&&<Link href={'/admin/rooms/'+encodeURIComponent(room.id)+'?flik=historik'}>Granska publiceringen i spelbordet</Link>}</p>}
+          {data&&<p className="studio-publication-note">Kartan visar projektutkastet. {publishable?'Spara och publicera överst på sidan publicerar alla öppna spelbord som använder dealern; valet här ändrar inte det.':room?.published?'Spelbordets publicerade version jämförs inte med utkastet här.':'Inget publicerat spelbord är valt.'} {room&&<Link href={'/admin/rooms/'+encodeURIComponent(room.id)+'?flik=historik'}>Granska publiceringen i spelbordet</Link>}</p>}
         </details>
       </>}
-      {error&&<p role="alert" className="studio-error">{error} {!data&&<button className="studio-button" onClick={()=>{void load();}}>Försök igen</button>} {revisionConflict&&<button className="studio-button" disabled={locked||!authorized} onClick={()=>{void compareRevision();}}>Jämför senaste revision</button>} {data&&!authorized&&<><a href={'/admin/login?returnTo='+encodeURIComponent(location.pathname+location.search)} target="_blank" rel="noopener">Logga in i ny flik</a><button className="studio-button" disabled={locked} onClick={()=>{void compareRevision();}}>Återanslut och behåll utkast</button></>}</p>}
-      {conflictPaths.length>0&&<div className="studio-error" role="alert"><p>Samtidiga ändringar: {conflictPaths.join(', ')}. Ditt utkast är kvar; sparande är spärrat tills du väljer.</p><button className="studio-button" onClick={()=>setConflictPaths([])}>Behåll mitt utkast för dessa fält</button></div>}
+      {error&&<p role="alert" className="studio-error">{error} {!data&&<button type="button" className={control()} onClick={()=>{void load();}}>Försök igen</button>} {revisionConflict&&<button type="button" className={control()} disabled={locked||!authorized} onClick={()=>{void compareRevision();}}>Jämför med senast sparade</button>} {data&&!authorized&&<><a href={'/admin/login?returnTo='+encodeURIComponent(location.pathname+location.search)} target="_blank" rel="noopener">Logga in i ny flik</a><button type="button" className={control()} disabled={locked} onClick={()=>{void compareRevision();}}>Återanslut och behåll utkast</button></>}</p>}
+      {conflictPaths.length>0&&<div className="studio-error" role="alert"><p>Samtidiga ändringar: {conflictPaths.join(', ')}. Ditt utkast är kvar; sparande är spärrat tills du väljer.</p><button type="button" className={control()} disabled={held} onClick={()=>setConflictPaths([])}>Behåll mitt utkast för dessa fält</button></div>}
       {data&&!dealer&&<p role="alert" className="studio-error">{dealerRoute?`Dealern ${dealerRoute.dealerId} finns inte bland de aktiva dealers.`:'Det finns ingen aktiv dealer i biblioteket.'} <Link href="/admin/dealers">Till Dealers</Link></p>}
-      {data&&dealer&&game==='blackjack'&&!loading&&!dealerHasClips&&<p role="note" className="studio-intake-empty">{dealer.label} har inga klipp ännu. Dra in filer eller en hel mapp på kartan, eller välj <button type="button" className="studio-button" disabled={locked} onClick={()=>togglePanel('intake')}><Upload size={14}/>Lägg till klipp</button>. Du får förslag på fack och godkänner innan något sparas.</p>}
+      {data&&dealer&&game==='blackjack'&&!loading&&!dealerHasClips&&<p role="note" className="studio-intake-empty">{dealer.label} har inga klipp ännu. Dra in filer eller en hel mapp på kartan, eller välj <button type="button" className={control()} disabled={locked} onClick={()=>togglePanel('intake')}><Upload aria-hidden="true"/>Lägg till klipp</button>. Du får förslag på fack och godkänner innan något sparas.</p>}
       {dealer&&room&&!lane?.layers.dealer.allowed.includes(dealer.id)&&<p role="note">Du redigerar {dealer.label}s klippbank. Dealern är ännu inte tillåten i det valda spelbordets miljö. Lägg till dealern i miljön under <Link href={scenesHref}>Miljöer</Link> när materialet är klart.</p>}
       {room?.materialWarning&&<p role="note">Fryst spelåtkomst behålls. Materialet har en annan katalogtagg; granska spelbordets bordsgrafik och spel före nästa publicering.</p>}
     </header>
-    <div className="studio-canvas-toolbar" hidden={resourceEditor}><div><h1>Klippkarta <span>{cardGroups.length} kort · {slots.length} fack</span></h1><p>Dra i bakgrunden för att panorera. Korten kan flyttas.</p></div><div className="studio-map-controls" role="group" aria-label="Kartans visning">
-      <button className="studio-button" aria-label="Zooma ut" onClick={()=>void zoomOut({duration:180})}>−</button>
-      <button className="studio-button" aria-label="Visa kartan i 100 procent" onClick={()=>void setViewport({x:24,y:24,zoom:1},{duration:180})}>{Math.round(zoom*100)} %</button>
-      <button className="studio-button" aria-label="Zooma in" onClick={()=>void zoomIn({duration:180})}>+</button>
-      <button className="studio-button" onClick={()=>void fitView({padding:.15,maxZoom:1,duration:250})}>Visa alla kort</button>
-      <button className="studio-button" onClick={()=>{setPositions({});void setViewport({x:24,y:24,zoom:1},{duration:250});}}><RotateCcw size={16}/>Återställ placering</button>
+    {/* The page's one <h1> is the dealer's name (dealer-hub.tsx); the map is a section under it. */}
+    <div className="studio-canvas-toolbar" hidden={resourceEditor}><div><h2>Klippkarta <span>{cardGroups.length} kort · {slots.length} fack</span></h2><p>Dra i bakgrunden för att panorera. Korten kan flyttas.</p></div><div className="studio-map-controls" role="group" aria-label="Kartans visning">
+      <button type="button" className={control('secondary','w-10 px-0')} aria-label="Zooma ut" onClick={()=>void zoomOut({duration:180})}>−</button>
+      <button type="button" className={control('secondary','px-3 tabular-nums')} aria-label="Visa kartan i 100 procent" onClick={()=>void setViewport({x:24,y:24,zoom:1},{duration:180})}>{Math.round(zoom*100)} %</button>
+      <button type="button" className={control('secondary','w-10 px-0')} aria-label="Zooma in" onClick={()=>void zoomIn({duration:180})}>+</button>
+      <button type="button" className={control()} onClick={()=>void fitView({padding:.15,maxZoom:1,duration:250})}>Visa alla kort</button>
+      <button type="button" className={control()} onClick={()=>{setPositions({});void setViewport({x:24,y:24,zoom:1},{duration:250});}}><RotateCcw aria-hidden="true"/>Återställ placering</button>
     </div></div>
-    {notice&&notice!=='Register och sparad revision inlästa.'&&<p role="status" className="studio-notice">{notice}</p>}
-    {speechDirty&&panel!=='room'&&<div className="studio-draft-reminder" role="status"><p>Talformuläret har osparade ändringar. De finns kvar i Röst och persona.</p><button type="button" className="studio-button" disabled={locked} onClick={()=>openPanel('room')}>Fortsätt med osparat tal</button></div>}
+    {notice&&notice!==LOADED&&<p role="status" className="studio-notice">{notice}</p>}
+    {speechDirty&&panel!=='room'&&<div className="studio-draft-reminder" role="status"><p>Talformuläret har osparade ändringar. De finns kvar i Röst och persona.</p><button type="button" className={control()} disabled={locked} onClick={()=>openPanel('room')}>Fortsätt med osparat tal</button></div>}
     {game==='roulette'&&!resourceEditor&&<div className="flex flex-wrap items-center gap-3 border-b border-sg-line px-6 py-3 text-xs text-sg-text-soft" aria-label="Roulettens förlopp">
       {localVilaUrl?<img className="h-20 w-24 object-contain" src={localVilaUrl} alt="Lokal VILA-referens, inte sparad"/>:rouletteReference&&(rouletteReference.classification?.mediaType==='image'?<img className="h-20 w-24 object-contain" src={rouletteReference.previewUrl} alt="Roulettens VILA-referens"/>:<video className="h-20 w-24 object-contain" src={rouletteReference.previewUrl} muted playsInline preload="auto" aria-label="Första tillgängliga roulette-idle som viloreserv"/>)}
-      <p>Vila → insatser → kulsläpp och animerat hjul → resultat → vila.<br/>Bakgrund, dealer och bordsgrafik är separata bild- eller videolager. Filvalen här gäller bara roulette. {localVilaUrl?'Lokal VILA-bild visas, inte sparad.':rouletteReference?rouletteReference.classification?.mediaType==='image'?'VILA-bild finns.':'VILA-bild saknas; första tillgängliga roulette-idle visas som reserv.':'VILA och roulette-idle saknas.'} Koppla grundloop och glasögonvarianter uttryckligen, spara utkastet och publicera spelbordet separat. Registrering är ingen visuell acceptans.</p>
-      <Link className="studio-button" href={scenesHref}>Bakgrund och bordsgrafik · bild/video</Link>
+      <p>Vila → insatser → kulsläpp och animerat hjul → resultat → vila.<br/>Bakgrund, dealer och bordsgrafik är separata bild- eller videolager. Filvalen här gäller bara roulette. {localVilaUrl?'Lokal VILA-bild visas, inte sparad.':rouletteReference?rouletteReference.classification?.mediaType==='image'?'VILA-bild finns.':'VILA-bild saknas; första tillgängliga roulette-idle visas som reserv.':'VILA och roulette-idle saknas.'} Koppla grundloop och glasögonvarianter uttryckligen, spara utkastet och publicera spelbordet. Registrering är ingen visuell acceptans.</p>
+      <Link className={control()} href={scenesHref}>Bakgrund och bordsgrafik · bild/video</Link>
     </div>}
-    {dirty&&<details className="studio-publication-note"><summary>Berörda spelbord · {changedRooms.length}</summary><p>Sparning ändrar projektutkastet. Publicering görs separat för spelborden.</p><ul>{changedRooms.length?changedRooms.map(row=><li key={row.id}>{registry?.operators.find(op=>op.id===row.operatorId)?.name} · {row.name} · {row.game}{row.published?' · publicerad':''}</li>):<li>Inga registrerade spelbord använder det ändrade materialet.</li>}</ul></details>}
+    {dirty&&<details className="studio-publication-note"><summary>Berörda spelbord · {changedRooms.length}</summary><p>{publishable?'Spara utkast ändrar bara utkastet. Spara och publicera sparar det och publicerar de öppna spelbord som använder dealern.':'Spara utkast ändrar bara utkastet. Spelborden får ändringen när de publiceras.'}</p><ul>{changedRooms.length?changedRooms.map(row=><li key={row.id}>{registry?.operators.find(op=>op.id===row.operatorId)?.name} · {row.name} · {row.game}{row.published?' · publicerad':''}</li>):<li>Inga registrerade spelbord använder det ändrade materialet.</li>}</ul></details>}
     <div className={'studio-map-stage'+(panel==='room'||panel==='dealer'?' is-resource-editor':'')}>
-    {data&&dealer&&<aside id="studio-clip-inspector" hidden={!panel} className={`studio-drawer ${panel==='intake'?'is-intake':''}`} aria-label={tabPanel?(panel==='room'?'Röst och persona':'Inställningar'):'Klipp och inställningar'}>{!tabPanel&&<header><PanelTitle ref={panelHeading} tabIndex={-1}>{panel==='intake'?'Lägg till klipp':panel==='room'?'Röst och persona':panel==='dealer'?'Inställningar':panel==='policy'&&settingsSlot?'Körregel · '+slotCaption(settingsSlot):clipPanel&&activeCard?activeCard.group.subtitle:settingsSlot?slotCaption(settingsSlot):'Klippinställningar'}</PanelTitle><button className="studio-button" disabled={locked} onClick={()=>{if(openPanel(null))document.getElementById(`studio-card-open-${activeGroupId}`)?.focus();}}>Stäng</button></header>}
-      {(clipPanel||panel==='intake')&&<nav className="studio-inspector-nav" aria-label="Klippets panel"><button type="button" className="studio-button" disabled={locked||!activeCard} aria-current={clipPanel&&panel!=='policy'?'page':undefined} onClick={()=>openPanel('clip')}>Klipp</button>{activeCard&&ruleEditable(activeCard.slot)&&<button type="button" className="studio-button" disabled={locked} aria-current={panel==='policy'?'page':undefined} onClick={()=>activeCard.onSettings?.()}>Körregel</button>}{game==='blackjack'&&<button type="button" className="studio-button" disabled={locked} aria-current={panel==='intake'?'page':undefined} onClick={()=>openPanel('intake')}>Lägg till klipp{intakePending?` · ${intakePending}`:''}</button>}</nav>}
+    {data&&dealer&&<aside id="studio-clip-inspector" hidden={!panel} className={`studio-drawer ${panel==='intake'?'is-intake':''}`} aria-label={tabPanel?(panel==='room'?'Röst och persona':'Inställningar'):'Klipp och inställningar'}>{!tabPanel&&<header><PanelTitle ref={panelHeading} tabIndex={-1}>{panel==='intake'?'Lägg till klipp':panel==='room'?'Röst och persona':panel==='dealer'?'Inställningar':panel==='policy'&&settingsSlot?'Körregel · '+slotCaption(settingsSlot):clipPanel&&activeCard?activeCard.group.subtitle:settingsSlot?slotCaption(settingsSlot):'Klippinställningar'}</PanelTitle><button type="button" className={control()} disabled={locked} onClick={()=>{if(openPanel(null))document.getElementById(`studio-card-open-${activeGroupId}`)?.focus();}}>Stäng</button></header>}
+      {(clipPanel||panel==='intake')&&<nav className="studio-inspector-nav" aria-label="Klippets panel"><button type="button" className={control('ghost')} disabled={locked||!activeCard} aria-current={clipPanel&&panel!=='policy'?'page':undefined} onClick={()=>openPanel('clip')}>Klipp</button>{activeCard&&ruleEditable(activeCard.slot)&&<button type="button" className={control('ghost')} disabled={locked} aria-current={panel==='policy'?'page':undefined} onClick={()=>activeCard.onSettings?.()}>Körregel</button>}{game==='blackjack'&&<button type="button" className={control('ghost')} disabled={locked} aria-current={panel==='intake'?'page':undefined} onClick={()=>openPanel('intake')}>Lägg till klipp{intakePending?` · ${intakePending}`:''}</button>}</nav>}
       <div hidden={panel!=='intake'}>
         {dealerRoute&&<div className="mb-3.5 grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-2.5" aria-label="Sätt att lägga till klipp">
           <span className="grid gap-1 rounded-xl border border-sg-text bg-sg-surface p-3 shadow-[0_0_0_2px_var(--sg-lime)]" aria-pressed="true"><span className="text-[13px] font-semibold">Ladda upp filer</span><span className="text-xs text-sg-muted">Video placeras per fack med förslag från filnamnet</span></span>
@@ -487,7 +559,7 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
           <ClipDeleteAction key={activeCard.selectedId} inventory={data.inventory} catalog={data.catalog} dealerId={dealer.id} videoId={activeCard.selectedId}
           disabled={locked||loading||!authorized||dirty||configDirty||Boolean(pending)} onBusyChange={childOperation}
           onDone={result=>{if(result.kind==='deleted'){setNotice(result.notice);setMaterialReload(true);}}}/></>}:activeCard} settingsOpen={panel!=='clip'} active={active&&!pending}/>}
-      {panel==='policy'&&activeCard&&settingsSlot&&<div className="studio-rule-context"><ClipThumb url={activeCard.clips.find(row=>row.id===activeCard.selectedId)?.previewUrl}/><div><span className="studio-card-eyebrow">Valt klipp</span><p>{activeCard.clips.find(row=>row.id===activeCard.selectedId)?.label??'Inget klipp valt'}</p><small>{slotExplanation(settingsSlot)}</small></div><button type="button" className="studio-button" disabled={locked} onClick={()=>openPanel('clip')}>Till klippet</button></div>}
+      {panel==='policy'&&activeCard&&settingsSlot&&<div className="studio-rule-context"><ClipThumb url={activeCard.clips.find(row=>row.id===activeCard.selectedId)?.previewUrl}/><div><span className="studio-card-eyebrow">Valt klipp</span><p>{activeCard.clips.find(row=>row.id===activeCard.selectedId)?.label??'Inget klipp valt'}</p><small>{slotExplanation(settingsSlot)}</small></div><button type="button" className={control()} disabled={locked} onClick={()=>openPanel('clip')}>Till klippet</button></div>}
       {panel==='roulette-start'&&<RouletteStartEditor key={`${dealer.id}:${startVideoId}:${panelEpoch}`} project={data.project} inventory={data.inventory} dealerId={dealer.id} laneId={lane?.id??''} videoId={startVideoId} blocked={mutationBlocked} onEdit={edit} onDirtyChange={setStartDirty} onInventory={updateInventory} onBusyChange={childOperation}/>}
       {panel==='roulette-media'&&data.inventory.videos.filter(video=>video.id===startVideoId).map(video=><RouletteIdleEditor key={`${dealer.id}:${video.id}:${panelEpoch}`} project={data.project} inventory={data.inventory} video={video} dealerId={dealer.id} blocked={mutationBlocked} onEdit={edit} onSaved={updateInventory} onDirtyChange={setStartDirty} onBusyChange={childOperation}/>)}
       <div hidden={panel!=='room'}>{(panel==='room'||speechDealer===dealer.id)&&<StudioSpeechPanel active={active&&panel==='room'} game={game} project={data.project} inventory={data.inventory} dealerId={dealer.id} movingSpeechDealers={data.catalog.movingSpeech?.dealerIds} blocked={locked || loading || !authorized || startDirty || Boolean(pending)} projectDirty={dirty} onEdit={project=>edit(project,true)} onProjectSaved={saved=>{setData(current=>current&&({...current,project:saved}));setBase(structuredClone(saved));setNotice('Röstprofilen är sparad i projektet.')}} onInventory={updateInventory} onBusyChange={childOperation} onDirtyChange={reportSpeechDirty}/>}
@@ -500,9 +572,16 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
       onDragLeave={event=>{if(!event.currentTarget.contains(event.relatedTarget as Node|null))setCanvasDrop(false);}}
       onDrop={event=>{setCanvasDrop(false);if(game!=='blackjack'||mutationBlocked||!Array.from(event.dataTransfer.types).includes('Files'))return;event.preventDefault();intakeDrop.current?.abort();const abort=new AbortController();intakeDrop.current=abort;void collectDroppedFiles(event.dataTransfer,{signal:abort.signal}).then(result=>{if(abort.signal.aborted)return;queueIntake(result.files);if(result.truncated)setError(`Bara de första ${result.files.length} filerna lästes från mappen.`);}).catch(cause=>{if(!abort.signal.aborted)setError(cause instanceof Error?cause.message:'Mappen kunde inte läsas.');});}}>
       {canvasDrop&&<div className="studio-canvas-drop" aria-hidden="true"><Upload size={22}/>Släpp för att lägga till klipp hos {dealer.label}</div>}
-      <ReactFlow key={`${dealer.id}:${game}`} defaultViewport={{x:24,y:24,zoom:1}} onMove={(_event,viewport)=>setZoom(viewport.zoom)} nodes={flowNodes} edges={[]} nodeTypes={nodeTypes} nodesDraggable={!locked} onNodesChange={changes=>{onFlowNodesChange(changes);if(!changes.some(change=>change.type==='position'&&change.position))return;setPositions(current=>{const next={...current};let moved=false;for(const change of changes)if(change.type==='position'&&change.position&&(!current[change.id]||current[change.id].x!==change.position.x||current[change.id].y!==change.position.y)){next[change.id]=change.position;moved=true;}return moved?next:current;});}} nodesConnectable={false} edgesReconnectable={false} minZoom={0.2} maxZoom={1.5} colorMode="system" proOptions={{hideAttribution:true}}><Background variant={BackgroundVariant.Dots} gap={22} color="#9aa0a8"/></ReactFlow></div>}
+      <ReactFlow key={`${dealer.id}:${game}`} defaultViewport={{x:24,y:24,zoom:1}} onMove={(_event,viewport)=>setZoom(viewport.zoom)} nodes={flowNodes} edges={[]} nodeTypes={nodeTypes} nodesDraggable={!locked} onNodesChange={changes=>{onFlowNodesChange(changes);if(!changes.some(change=>change.type==='position'&&change.position))return;setPositions(current=>{const next={...current};let moved=false;for(const change of changes)if(change.type==='position'&&change.position&&(!current[change.id]||current[change.id].x!==change.position.x||current[change.id].y!==change.position.y)){next[change.id]=change.position;moved=true;}return moved?next:current;});}} nodesConnectable={false} edgesReconnectable={false} minZoom={0.2} maxZoom={1.5} colorMode="system" proOptions={{hideAttribution:true}}><Background variant={BackgroundVariant.Dots} gap={22} color="var(--sg-faint)"/></ReactFlow></div>}
     </div>
-    {pending&&<dialog ref={uploadDialog} onCancel={event=>{event.preventDefault();if(!busyRef.current)setPending(null);}} aria-labelledby="upload-heading" className="w-full max-w-md space-y-4 rounded-lg border border-sg-line bg-sg-panel p-5"><h2 id="upload-heading" className="font-semibold">Registrera fil i kortplats</h2><p className="text-xs">{dealer?.label} · {pending.slot.title} · {pending.slot.situation||'standard'} · {pending.file.name}</p>{localUrl&&(pending.slot.eventId==='roulette.reference'?<img src={localUrl} alt="VILA-bild att registrera" className="max-h-52 w-full object-contain"/>:<video src={localUrl} controls muted playsInline className="max-h-52 w-full object-contain"/>)}<label className="flex flex-col gap-1 text-xs">Bakgrund i filen<select className={input} disabled={busy||pending.slot.eventId==='roulette.reference'} value={compositing} onChange={event=>setCompositing(event.target.value as typeof compositing)}><option value="green-screen">Grön skärm</option><option value="opaque">Inbakad bakgrund</option><option value="alpha">Verifierad alfa · PNG / WebM</option></select></label><p className="text-xs text-sg-muted">Filen sparas i det befintliga privata registret. Koppling och publicering av spelbord är separata steg.</p>{error&&<p role="alert" className="text-xs text-sg-red">{error}</p>}<div className="flex gap-2"><button className={button} disabled={locked||loading||!authorized} onClick={()=>{void upload();}}>{busy?'Registrerar…':'Ladda upp till registret'}</button><button className={button} disabled={busy} onClick={()=>setPending(null)}>Avbryt videoval</button></div></dialog>}
+    {/* The kit's dialog (its own view, R1): Esc and Stäng close it unless the upload is running. */}
+    <Dialog open={Boolean(pending)} title="Registrera fil i kortplats" busy={busy} onClose={()=>{if(!busyRef.current)setPending(null);}}
+      description={pending?`${dealer?.label??''} · ${pending.slot.title} · ${pending.slot.situation||'standard'} · ${pending.file.name}`:undefined}
+      footer={<><button type="button" className={control()} disabled={busy} onClick={()=>setPending(null)}>Avbryt videoval</button><button type="button" className={control('primary')} disabled={locked||loading||!authorized} onClick={()=>{void upload();}}>{busy?'Registrerar…':'Ladda upp till registret'}</button></>}>
+      {pending&&<div className="grid gap-4">{localUrl&&(pending.slot.eventId==='roulette.reference'?<img src={localUrl} alt="VILA-bild att registrera" className="max-h-52 w-full rounded-lg bg-sg-surface-2 object-contain"/>:<video src={localUrl} controls muted playsInline className="max-h-52 w-full rounded-lg bg-sg-surface-2 object-contain"/>)}
+        <label className="grid gap-1.5 text-[13px] font-semibold">Bakgrund i filen<select className={field} disabled={busy||pending.slot.eventId==='roulette.reference'} value={compositing} onChange={event=>setCompositing(event.target.value as typeof compositing)}><option value="green-screen">Grön skärm</option><option value="opaque">Inbakad bakgrund</option><option value="alpha">Verifierad alfa · PNG / WebM</option></select></label>
+        <p className="m-0 text-[13px] text-sg-muted">Filen sparas i det privata registret. Koppling och publicering av spelbord är egna steg.</p>{error&&<p role="alert" className="m-0 rounded-lg bg-sg-danger-bg px-3 py-2 text-[13px] text-sg-danger">{error}</p>}</div>}
+    </Dialog>
   </section>;
 }
 export function ConnectedClipMap(props:MapProps) { return <ReactFlowProvider><WorkspaceMap {...props}/></ReactFlowProvider>; }
