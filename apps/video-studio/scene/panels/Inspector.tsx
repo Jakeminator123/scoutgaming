@@ -87,6 +87,8 @@ export function Inspector(props: Props) {
       : <p className="vs-note" data-error="">workspace/media/index.json saknas. Kör npm run media:import.</p>)}
   </aside>;
 }
+const tenths = (value: number) => decimal(Math.round(value * 10) / 10, Math.round(value * 10) % 10 ? 1 : 0);
+const percent = (share: number) => tenths(share * 100);
 const Empty = ({ selection, text }: { selection: Selection; text: string }) => <><Head selection={selection} title="–" meta="" /><p className="vs-empty">{text}</p></>;
 
 function BackgroundInspector({ background, index, interactive, onInteract, onNeon, selection }: Props & { background: BackgroundDoc }) {
@@ -109,6 +111,11 @@ function BackgroundInspector({ background, index, interactive, onInteract, onNeo
       <p className="vs-note">{names.length ? names.join(', ') : 'Inga ankare: inga klickytor eller effekter.'} Pixlar i bildramen; Visa mått ritar dem.</p>
       <p className="vs-note">{background.events?.length ?? 0} av 25 händelser.</p>
     </div>
+    {background.pan && <div className="vs-section">
+      <div className="vs-section-title">Panorering <span className="vs-muted">{background.pan.enabled ? 'på' : 'av'}</span></div>
+      <p className="vs-note">Räckvidd {percent(background.pan.rangeDesktop)} % på dator och {percent(background.pan.rangeMobile)} % i mobil · återcentrering {background.pan.recenterMs ? `efter ${tenths(background.pan.recenterMs / 1000)} s` : 'av'} · zoom {decimal(background.pan.zoom, 2)}.
+        {background.pan.enabled && ' Dra i bakgrunden för att prova; export och fast tid visar mitten.'}</p>
+    </div>}
     {background.media && <Manifest media={background.media} index={index} placement={{ ok: names.length > 0, text: names.length ? 'ankare validerade' : 'inga ankare' }} />}
   </>;
 }

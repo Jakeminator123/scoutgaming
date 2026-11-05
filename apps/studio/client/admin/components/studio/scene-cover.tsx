@@ -2,6 +2,7 @@ import {useState,type ReactNode} from 'react';
 import {Layers} from 'lucide-react';
 import type {LayerAsset,StudioLane} from '../../../../../../packages/presentation/contracts/studio-model.mjs';
 import {desktopSceneStill,stillRectPercent} from '../../../../../../packages/presentation/runtime/scene-still.mjs';
+import {activeBackgroundPan} from '../../../../../../packages/presentation/contracts/background-pan.mjs';
 
 const assetUrl=(id:string)=>'/studio/api/layer-assets/'+encodeURIComponent(id);
 const imageAsset=(assets:LayerAsset[],id:string|null|undefined,role:LayerAsset['role'])=>{const asset=id?assets.find(row=>row.id===id&&row.role===role):undefined;return asset?.contentType.startsWith('image/')?asset:undefined;};
@@ -18,7 +19,9 @@ export function SceneCover({lane,assets}:{lane:StudioLane;assets:LayerAsset[]}) 
   const background=lane.layers.background.mode==='baked'?undefined:imageAsset(assets,lane.layers.background.default??lane.layers.background.allowed[0],'background');
   const table=imageAsset(assets,lane.layers.table.default??lane.layers.table.allowed[0],'table');
   const backgroundUrl=ok(background&&assetUrl(background.id)),tableUrl=ok(table&&assetUrl(table.id));
-  const still=desktopSceneStill({composition:lane.composition,background:backgroundUrl?background:null,table:tableUrl?table:null});
+  // A background's Panorering zooms the picture like the exported still and the game at rest.
+  const still=desktopSceneStill({composition:lane.composition,background:backgroundUrl?background:null,table:tableUrl?table:null,
+    backgroundPan:background?activeBackgroundPan(lane.backgroundExperience,background.id):null});
   const place=(role:'background'|'table')=>{const layer=still.layers.find(row=>row.role===role);if(!layer)return undefined;const box=stillRectPercent(layer.rect);
     return {left:box.left+'%',top:box.top+'%',width:box.width+'%',height:box.height+'%'};};
   const caption=pictureUrl||backgroundUrl?null:lane.layers.background.mode==='baked'?'Bakgrund i dealerfilmen':'Ingen bakgrund vald';

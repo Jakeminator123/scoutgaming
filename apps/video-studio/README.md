@@ -157,11 +157,14 @@ Alla filer har `schemaVersion: 1`, `kind` och `id`. Ett `id` med versionssuffix 
     "chair": [50, 320, 355, 580]
   },
   "camera": { "horizonY": 0.47, "floorY": 0.6 },
+  "pan": { "enabled": true, "rangeDesktop": 0.055, "rangeMobile": 0.72, "recenterMs": 6000, "zoom": 1.14 },
   "events": ["lamp-flicker", "curtain-breeze"]
 }
 ```
 
 `renderer: "three"` pekar på en rumsmodell (`"model": "palma-room-model-v1"`, i meter) i stället för en bild. Ankarnas namn och form valideras med Palma Lounges `lounge-room-contract.mjs`; rektanglar är `[x, y, bredd, höjd]` i bakgrundsramens pixlar.
+
+`pan` (valfritt, bara `renderer: "image"`) är **Panorering**: spelaren drar bakgrunden i sidled bakom bordet. Fältet har exakt spelets form, profilens `experience.pan` (`packages/presentation/contracts/background-pan.mjs`), och valideras med samma normalisering, så en exporterad animationsprofil kan bära det oförändrat: `enabled`, `rangeDesktop` 0–0,2 och `rangeMobile` 0–0,8 (hur långt bilden flyttas åt varje håll vid fullt utslag, som andel av scenbredden; i mobil visas bildens sidor), `recenterMs` 0 eller 1000–30000 (återcentrering efter släpp; 0 betyder att bilden stannar) och `zoom` 1–1,3 (bara bakgrunden förstoras, så att den räcker till panoreringen). Vertikalt flyttas bilden högst 5,5 % av höjden. Utan fältet står bakgrunden still som tidigare. Studion har i dag ingen egen export av animationsprofilen; Admin importerar profilen i **Bakgrundens händelser** och ställer in panoreringen där.
 
 ### `tables/<id>.json`
 
@@ -259,7 +262,7 @@ Ett steg i `sequence` väljer klipp så här (`lib/clipmap/timeline.mjs`): `clip
 
 Studion ritar bakifrån och fram:
 
-1. **Bakgrund**: foto i 2,5D med effekter och klickytor, eller 3D-rummet. Har bakgrundsfilen `loop` (`{path, sha256, width, height, fps, frames, durationMs, hasAudio: false}`) ritas loopens video över stillbilden med samma cover-passning, alltid utan ljud: i fast tid och export seekas ruta `floor((t mod durationMs) · fps / 1000)` och ritas innan bildrutan räknas som klar, live spelar den i loop, och med minskad rörelse visas stillbilden.
+1. **Bakgrund**: foto i 2,5D med effekter och klickytor, eller 3D-rummet. Med `pan` förstoras bakgrunden med zoomen och kan dras i sidled (pekare, pekskärm, vänster-/högerpil när bakgrunden har fokus, Home centrerar) med spelets pekarhantering (`packages/presentation/runtime/background-pan.mjs`) och geometri (`backgroundRect` med vy, `scene/pan.mjs`); effekter och klickytor följer bilden, stol, bord och dealer står still. Live återcentreras bilden efter `recenterMs`, utom med minskad rörelse. Fast tid och export ritar alltid mitten (`lookX = 0`), så exporten blir densamma varje gång. Har bakgrundsfilen `loop` (`{path, sha256, width, height, fps, frames, durationMs, hasAudio: false}`) ritas loopens video över stillbilden med samma cover-passning, alltid utan ljud: i fast tid och export seekas ruta `floor((t mod durationMs) · fps / 1000)` och ritas innan bildrutan räknas som klar, live spelar den i loop, och med minskad rörelse visas stillbilden.
 2. **Stol**: bakom dealern. Spelets kompositör har ingen stol; studion lägger den här, som Dealer Studios underlagsvy.
 3. **Bord**: bordsgrafiken med alfa.
 4. **Kort**: motorns kort i spelet. I studion visas bara platsmarkeringar.

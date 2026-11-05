@@ -11,12 +11,15 @@ const DEALER_ASPECT = 16/9;
 const size = value => value && Number.isFinite(value.width) && Number.isFinite(value.height) && value.width > 0 && value.height > 0;
 
 /** Layers in draw order for `composition` (a lane's saved composition, or the defaults) on a computer screen.
- * `background` and `table` are the chosen images' sizes ({width, height}) or null; `dealer` adds the actor plane. */
-export function desktopSceneStill({composition, background = null, table = null, dealer = false} = {}) {
+ * `background` and `table` are the chosen images' sizes ({width, height}) or null; `dealer` adds the actor plane.
+ * `backgroundPan` (the background's enabled experience.pan, activeBackgroundPan) zooms the background like the
+ * game at rest: a still never looks aside, so its look is always the centre. */
+export function desktopSceneStill({composition, background = null, table = null, dealer = false, backgroundPan = null} = {}) {
   const scene = sceneForComposition(composition ?? defaultCompositionSettings(), 'desktop');
   const geometry = stageGeometry(scene), {dims, s, y} = geometry;
   const layers = [];
-  if (size(background)) layers.push({role:'background', rect:backgroundRect(scene, background, dims)});
+  const view = backgroundPan?.enabled ? {pan:backgroundPan, lookX:0, lookY:0} : null;
+  if (size(background)) layers.push({role:'background', rect:backgroundRect(scene, background, dims, view)});
   const tableLayer = size(table) ? {role:'table', rect:tableRect(scene, table, geometry)} : null;
   const dealerLayer = dealer ? {role:'dealer', rect:[(dims[0]-1920*s*DEALER_ASPECT)/2+scene.stage.desktop.x*dims[0], y, 1920*s*DEALER_ASPECT, 1920*s]} : null;
   // tableFront draws the dealer first; otherwise the dealer's hands pass over the table. A saved dealerSplit
