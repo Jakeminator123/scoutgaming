@@ -11,7 +11,7 @@ export const PROBE_REASONS = Object.freeze({
   quiet: 'Väntar på lugnt läge', absent: 'Spelaren är inte närvarande', muted: 'Proaktivt tal eller ljud är avstängt',
   cooldown: 'Paus mellan repliker', hourly: 'Timtaket är nått', sampled: 'Detta tillfälle är redan prövat',
   chance: 'Slumpen valde tystnad', busy: 'Ett initiativ förbereds', no_memory: 'Saknar ett relevant minne',
-  repeated: 'Redan sagt', silence: 'Astrid valde tystnad', generated: 'Tal klart, väntar på uppspelning',
+  repeated: 'Redan sagt', silence: 'Dealern valde tystnad', generated: 'Tal klart, väntar på uppspelning',
   played: 'Spelade probe', cancelled: 'Initiativet är inte längre aktuellt', failed: 'Provet kunde inte slutföras',
   interrupted: 'Förra försöket avbröts', reserved: 'Förbereder en probe',
 });

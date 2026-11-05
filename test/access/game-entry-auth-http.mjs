@@ -20,7 +20,7 @@ test('a native N1 login starts no player handoff on the actual isolated engine a
   await startEngine(t,{database,port,preload:[...studio.preload,new URL('../fixtures/generated-speech-stream-fetch.mjs',import.meta.url).href],
     env:{...studio.env,NODE_ENV:'production',CROUPIER_CLOUD_RUNTIME:'1',CROUPIER_PLAYER_ACCOUNTS:'1',
       CROUPIER_CLOUD_BOOTSTRAP_ADMIN_USER:'fixtureadmin',CROUPIER_CLOUD_BOOTSTRAP_ADMIN_PASSWORD:password,
-      CROUPIER_GENERATED_SPEECH:'',CROUPIER_GENERATED_SPEECH_STREAMING:'',CROUPIER_ASTRID_CAMERA:'',PUBLIC_URL:origin,BO_URL:origin}});
+      CROUPIER_GENERATED_SPEECH:'',CROUPIER_GENERATED_SPEECH_STREAMING:'',PUBLIC_URL:origin,BO_URL:origin}});
   const {boDb,db:gameDb}=database.store,scope={environment:'fixture',workspaceId:'croupier'};
   const authorize=createStudioNativeAuth({boDb,scope});
   const actions=createStudioNativeAuthActions({boDb,gameDb,scope,authorize,publicOrigin:origin,rateLimit:async()=>true,clientAddress:()=> 'fixture'});

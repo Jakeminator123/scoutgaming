@@ -35,7 +35,7 @@ test('public product entry returns before any local connection or provider work'
 });
 
 test('retired offline fixture and connected flags fail before logging or opening anything', async () => {
-  for (const flag of ['--offline', '--skip-build', '--check', '--astrid-camera', '--cloud-storage']) for (const mode of [[], ['--product'], ['--no-open']]) {
+  for (const flag of ['--offline', '--skip-build', '--check', '--cloud-storage']) for (const mode of [[], ['--product'], ['--no-open']]) {
     await assert.rejects(main([...mode, flag], { log: forbidden('log'), open: forbidden('browser open') }),
       /avvecklade.*node apps\/studio\/start.mjs.*publicerade produkten.*Sparade lokala data bevaras/);
   }

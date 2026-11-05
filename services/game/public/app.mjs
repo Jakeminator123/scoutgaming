@@ -15,7 +15,7 @@ import { dealerVersionPath } from './dealer-version-switcher.mjs';
 import { createNativeObservation } from './native-observation.mjs';
 import { SPEECH_LINES } from '../../../packages/presentation/contracts/speech-lines.mjs';
 import { createSpeechQueue } from './speech-queue.mjs';
-import { createDealerChatVisibility, mountDealerVoiceControl } from './dealer-chat-controls.mjs';
+import { createDealerChatVisibility } from './dealer-chat-controls.mjs';
 import { createSpeechPoseGate } from '../../../packages/presentation/runtime/speech-pose-gate.mjs';
 import { chatFailureMessage } from '../../../packages/presentation/contracts/chat-response.mjs';
 import { playGeneratedSpeech, loadGeneratedSpeech } from '../../../packages/presentation/runtime/generated-speech-player.mjs';
@@ -233,7 +233,6 @@ function setMuted(muted) {
   updatePoseState({ muted }, muted ? 'muted' : 'unmuted');
   if (muted) { tableAudio.reset(); sfx.stopAmbience(); }
   else { tableAudio.unlock(); sfx.startAmbience(); }
-  astridCamera?.refreshPlayback();
 }
 soundBtn.onclick = () => setMuted(!voice.muted);
 const tableAudio=createTableAudio({createContext:()=>new AudioContext(),canPlay:()=>!voice.muted&&!document.hidden,
@@ -1381,15 +1380,6 @@ if(localPresentationEnabled&&!studioPreview){
   $('#chat-input').addEventListener('input',()=>{if(nextDealChat&&$('#chat-input').value.trim()!==nextDealChat.message)cancelNextDealChat();});
   window.addEventListener('pagehide',cancelNextDealChat,{once:true});
 }
-const astridCamera = mountDealerVoiceControl({ document, studioPreview, dealer: DEALER, setChatOpen,
-  identity: () => ({ ...poseIdentity(), playerId: player?.id }),
-  presentationContext: () => chatPresentationContext(entrySelection, DEALER.key),
-  getChatState: () => ({ busy: chatBusy, speaking }),
-  onPlaybackToggle: () => setMuted(!voice.muted),
-  onPlaybackEnable: () => setMuted(false),
-  getPlaybackEnabled: () => !voice.muted,
-  send: ({ message, images, profileRevision }) => sendChat({ message, images, profileRevision }) });
-
 // Memory belongs to the authenticated server player, not this tab's display log.
 const chatMemory = document.createElement('details');
 chatMemory.id = 'chat-memory';
@@ -1476,7 +1466,7 @@ if (playerChoice && entrySelection.choices) {
 
 // Dealer tables are available in the main controls, without a rehearsal URL.
 // Every server-selected lane narrows the row, with or without an operator.
-// An unavailable dealer must not be advertised and then reopen default Astrid.
+// An unavailable dealer must not be advertised and then reopen another default dealer.
 mountDealerPicker({document,$,entrySelection,DEALERS,DEALER,previewSession,state:clientState,location});
 
 buildChips();
@@ -1497,7 +1487,7 @@ const tableReady = prepareTable().catch(e=>{ tableError(e); throw e; });
 tableReady.catch(()=>{});
 const dealerRehearsal=mountDealerRehearsal({document,$,location,entrySelection,DEALERS,DEALER,VOICE_LINES,LINES,localPresentationEnabled,setMuted,speechTurn,playRecorded,state:clientState,tableReady,activeBoxHighlight});
 window.addEventListener('pagehide',()=>dealerRehearsal?.close(),{once:true});
-document.querySelector('#sign-out').onclick=async()=>{if(studioPreview)return;astridCamera?.stop('Utloggad · Av');await api('/api/auth/logout',{});location.reload();};
+document.querySelector('#sign-out').onclick=async()=>{if(studioPreview)return;await api('/api/auth/logout',{});location.reload();};
 
 // Separate explicit chat capability for the bound local lab. It cannot issue
 // table commands or supply cards/identity. Only this authenticated native server
