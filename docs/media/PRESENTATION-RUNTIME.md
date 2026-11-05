@@ -192,7 +192,12 @@ mannen i blått saknar båda.
   dealerlager. Filnamn med `enter`, `entre`, `kommer-in`, `exit`, `utgang`,
   `gar-ut` m.fl. föreslår facket (`clip-naming.mjs`); intaget sparar opakt utan
   att fråga efter grön bakgrund. Publiceringsgrinden mot opak dealervideo
-  (`frozen-presentation-capture.mjs`) undantar facket.
+  (`frozen-presentation-capture.mjs`) undantar facket. Facket gäller blackjack;
+  en pose som exportören satt på klippet (Dealer Factorys `TOM`, dealern utanför
+  bild) nekas som poskedja, aldrig som roulettemedia. Intaget och grinden
+  kontrollerar inte måtten: ett grönt dealerplansklipp (1080 × 1920) godtas
+  tekniskt men ritas då grönt över hela spelbilden. Bind bara helscensversionen
+  i 1920 × 1080.
 - **Publicering.** Materialproducenten (`native-room-game-material.mjs`) godtar
   ett bundet klipp som är uppmätt och saknar ljudspår
   (`native_material_scene_audio`); det ingår i den publicerade versionens media men i ingen plan
@@ -253,6 +258,54 @@ Härledningen är ingen visuell acceptans.
   Saknad eller inaktuell lobbymedia skapas en gång per dealer och grundloop
   utan att någon frågar när kartan öppnas med sparat utkast; ett osparat
   utkast väntar (bindningen görs med CAS på den sparade revisionen).
+- **Automatiskt på servern.** En dealer som får sin grundloop och saknar
+  lobbymedia får dem utan att någon trycker eller har klippkartan öppen. När
+  en projektsparning (`PUT /studio/api/project`) ger en dealer en ny
+  grundloop (standardvarianten i `idle.ready`), eller en klassning
+  (`POST /studio/api/videos/classify`) gör ett klipp till dealerns
+  `idle.ready`, kör Studio-servern samma väg som knappen efter svaret (Next
+  `after()`). Den frågar spelmotorn med den sparande administratörens
+  session över den privata ingången
+  (`apps/studio/lib/dealers/lobby-media-engine.mjs`: `CROUPIER_BACKEND_ORIGIN`
+  och ingångshemligheten, som `studio-game-authority.mjs`) och binder genom
+  `dealer-lobby-media-api.mjs` med samma källprov, lagring, inspektion, CAS
+  och städning. Körningen väntar 10 s så att en öppen klippkarta hinner
+  först, försöker en gång till om motorn är upptagen och binder bara om
+  dealern fortfarande saknar lobbymedia. Befintlig lobbymedia, aktuell eller
+  inaktuell, ersätts aldrig automatiskt. En misslyckad härledning, lagring
+  eller inspektion lämnar varken bindning eller filer och loggas med dealer
+  och kod. Kvittot är sparningen: projektets journal (`document_history`,
+  `audit_events` `save_document`) bär föregående värde med administratören
+  som aktör, och materialen heter `<Dealer> · lobbybild v<n>` och
+  `<Dealer> · lobbyloop v<n>`.
+- **På begäran och för befintliga dealers.**
+  `POST /studio/api/dealers/lobby-media/auto` med `{dealerId, dryRun?}`
+  (samma Admin-session och origin som knappen) gör samma sak direkt och
+  svarar med läget (`missing`, `current`, `stale`, `unavailable`) och, när
+  något skapades, materialen; `dryRun` läser bara. Importskript och en
+  framtida knapp använder det. Verktyget
+  `node tools/lobby-media-auto.mjs --origin <origin> --operator <bolag>
+  --env-file .env.local --user-env <NAMN> --password-env <NAMN>` listar
+  dealerna vid bolagets publicerade spelbord och deras läge (provkörning är
+  förval). Med `--apply` skapar det de saknade, en dealer i taget, och
+  namnger spelborden som behöver publiceras om innan lobbyn visar dem.
+- **AI-lobbybild (förberedd, inte byggd).** En stiliserad lobbybild kan
+  senare ersätta den härledda med knappen **Skapa lobbybild med AI** i
+  dealerns designpass, utan ny motorkapabilitet eller nytt fält. En ny
+  staff-route föreslår 1–3 bilder och sparar inget, som **Skapa bakgrund med
+  AI** (`ai-background-api.mjs`: OpenAI-bilder bakom
+  `CROUPIER_AI_IMAGE_ENABLED` och dess dagsgräns), med dealerns lobbybild
+  eller grundloopens första ruta som referens. Runway (`runway-client.mjs`,
+  `RUNWAY_API_KEY`) kan på samma sätt göra en kort lobbyloop av den valda
+  bilden. När en person väljer **Använd** postar Admin förslaget till den
+  befintliga bindningen `POST /studio/api/dealers/lobby-media` med
+  grundloopen som `source`. Servern kontrollerar, lagrar, inspekterar och
+  arkiverar då som för den härledda: stillbild JPEG, PNG eller WebP högst
+  1 MB (helst kvadratisk 720 × 720 som den härledda) och loop MP4 eller
+  WebM högst 2 MB utan ljudspår, eller ingen loop. Bindningen visar inte om
+  bilden är härledd eller AI-gjord. Den automatiska vägen ersätter aldrig
+  en befintlig bild, så en vald AI-bild står kvar tills någon skapar om.
+  Byts grundloopen blir den inaktuell som den härledda.
 - **Publicering och lobby.** Infångningen fryser bindningen med dealerraden
   (`captureFrozenRegisteredDealers`) och den publicerade versionen bär porträttmaterialen med
   banornas material (`buildPresentationPackage`, `mergePresentation`; en
@@ -647,7 +700,7 @@ Spelkorten är serverns 2D-överlägg. Ett filmat kontaktspår används bara nä
 
 Grundloopen läses ur vald dealers `dealerIdlePolicies`; en global gammal Astrid-policy används inte som reserv. Publicerade versioner behåller sina egna policyer och exakta medieposter. Astrids proaktiva talinitiativ och dess klientobservationer är pensionerade; gamla genererings-/kvittensanrop svarar `410 probe_retired` före modell- eller röstjobb. Generisk chatt, kamera/transkription, evidensminne och partnerhändelser har egna levande konsumenter och omfattas inte av den avvecklingen.
 
-- **Grundloop och vila.** Varje dealer har en grundloop och kan ha beteendeklipp i vila (`idlePolicy`, högst 30 beteenden). Klipp spelas hela till faktisk slutbild. Valfri `rotation.clips` (v28) beskriver varje klipp med `from`/`to` (`rest`/`clasped`), fas (`any`/`bets`/`decide`), vikt och lugn eller huvudrörelse. Fasbyte eller färdigt tal tvingar utgång till standardklippet för talets bildbevis. Avbrott för osynlig flik återupptar samma klipp och senast presenterade medietid. Återställning i Admin: **Återgå till enbart basklippet**, spara och publicera; originalen behålls. Ett klipp i sekvensen som börjar och slutar i vila kan dessutom ha `use` `openclaw` eller `rules` (v32): det ingår i sekvensen som förut och kan föreslås av OpenClaw eller en spelregel. Förslaget spelas en gång vid nästa klippgräns i vila och sekvensen fortsätter sedan; det gäller högst 30 s, högst ett föreslaget klipp startar per minut, i spelarens beslut bara lugna klipp, aldrig samma klipp två gånger i rad och en huvudrörelse först fyra klipp efter den förra (`packages/presentation/runtime/idle-rotation.mjs`).
+- **Grundloop och vila.** Varje dealer har en grundloop och kan ha beteendeklipp i vila (`idlePolicy`, högst 30 beteenden). Grundloopen (`base[0]`, standardvilan) andas bara: bröstet rör sig och händerna ligger stilla (Jakobs beslut 2026-11-05). Klipp som rör händerna, kliar sig, blinkar, blickar eller reagerar är beteenden i `variants[]` och blir aldrig standard; samma klipp kan inte stå i båda (`validateIdlePolicy`). Grundloopen är också källan till lobbymedia och ramen för klippassningen. Klipp spelas hela till faktisk slutbild. Valfri `rotation.clips` (v28) beskriver varje klipp med `from`/`to` (`rest`/`clasped`), fas (`any`/`bets`/`decide`), vikt och lugn eller huvudrörelse. Fasbyte eller färdigt tal tvingar utgång till standardklippet för talets bildbevis. Avbrott för osynlig flik återupptar samma klipp och senast presenterade medietid. Återställning i Admin: **Återgå till enbart basklippet**, spara och publicera; originalen behålls. Ett klipp i sekvensen som börjar och slutar i vila kan dessutom ha `use` `openclaw` eller `rules` (v32): det ingår i sekvensen som förut och kan föreslås av OpenClaw eller en spelregel. Förslaget spelas en gång vid nästa klippgräns i vila och sekvensen fortsätter sedan; det gäller högst 30 s, högst ett föreslaget klipp startar per minut, i spelarens beslut bara lugna klipp, aldrig samma klipp två gånger i rad och en huvudrörelse först fyra klipp efter den förra (`packages/presentation/runtime/idle-rotation.mjs`).
 - **Vilosekvens per dealer.** `apps/studio/lib/idle-rotation-sources/<dealer>-<ref>.json` fryser Kevins urval för en dealer vid en exakt ref: Git-blob, SHA-256, byteantal, bildrutor, fas, pose, vikt, huvudrörelse och lugn per klipp. I dag gäller `kevin@de31659c`: PAOW 21 klipp (utan `andasb`, `rakrygg6101` och `plattaxlar5101`, som Kevin valde bort 27 oktober) och Dragan 16 H3-klipp, varav sex med knäppta händer i insatsfasen och två i spelarens beslut; alla 39 bilder vid 24 fps. `apps/studio/lib/idle-rotation-sources.mjs` validerar källan och binder Admins valda delmängd till registrerade original med exakt SHA-256, byteantal, ägare och viloklassificering; befintliga UUID återanvänds. Basklippet `andas` ingår alltid, knäppta händer kräver både in- och utgång, och ett valt original som saknas namnges och spärrar kopplingen tills det laddats upp eller valts bort. Kevins `once` (Dragans `blickhoger` högst en gång per viloperiod) finns inte i main; klippet är markerat som huvudrörelse, så minst fyra andra klipp spelas mellan två blickar. Spelbordets **Publicera PAOWs viloklipp** (`refresh-dealer-idle`) fryser PAOWs policy och medieposter utan att ersätta den publicerade versionens övriga innehåll; andra dealers vilosekvens publiceras med bolagets version.
 - **Filmad utdelning.** `services/game/filmed-deal-selection.mjs` väljer den registrerade filmprofilens SHA-bundna tagningar för rätt box. Vid ett publicerat spelbord kommer både valen och filmhasharna från den publicerade versionen, så en klippändring måste publiceras. Planeraren lägger Till skon före en REDO-start och Från skon efter ett REDO-slut vid filmsekvensens gränser; utan sparad övergång behålls profilens tidigare tagningar. Bara kortfilmen får kortspårets callbacks, och avbrott stoppar hela kedjan.
 - **Talade repliker.** Inspelade repliker spelas från sin exakta MP4 med inbäddat ljud. Ett talpaket får förberedas under utdelning men spelas först efter en faktiskt renderad vila; en ny utdelning avbryter pågående tal. Sena chatt- eller vilocallbacks får inte avbryta en ny utdelning.
@@ -723,13 +776,13 @@ Roulettens samma bild-URL går via Vercels externa rewrite och Renders privata i
 
 ## Klippnamn och import
 
-`packages/presentation/contracts/clip-naming.mjs` är den enda tolkningen av filnamn till fack (`parseClipFilename`, `clipNamingGuide`). Den täcker vila, båda skoövergångarna, box 0–6, öppet och dolt dealerkort, vändning och standardrepliker. Reaktioner kräver prefix (`settle`, `reaktion`, `reaction`, `resultat`). Filnamnet är bara ett förslag och kan aldrig skapa fack, dealers eller media.
+`packages/presentation/contracts/clip-naming.mjs` är den enda tolkningen av filnamn till fack (`parseClipFilename`, `clipNamingGuide`). Den täcker vila, båda skoövergångarna, box 0–6, öppet och dolt dealerkort, vändning, standardrepliker och entré/utgång (`transition.scene`, även Dealer Factorys `<dealer>_scen_enter_<nr>`). Tur och resultat är körvillkor, inga fack: en tyst reaktion med prefix (`settle`, `reaktion`, `reaction`, `resultat`) eller `turn` föreslås till Vila som beteendeklipp. `clipIdleBehaviour` läser ett beteende ur ett vilonamn (blick, nick, axlar, kliar, ögon, händer, en reaktion) eller ur en beteendemapp (`idle-v2/`, `beteenden/`); intaget föreslår då klippet som variant, aldrig som standard, och varnar. Mönstret för beteenden är `<dealer>_vila_<beteende>_<nr>`; standardvilan heter `<dealer>_idle`. Filnamnet är bara ett förslag och kan aldrig skapa fack, dealers eller media.
 
 Posekedjan VILA/REDO (v22) är authoringmetadata på `deal.*`, `reveal.*` och `transition.shoe`: `-i`/`in` sätter starten till VILA, `-v`/`-u`/`ut` slutet, `-iv`/`-iu` båda; till skon är VILA → REDO och från skon REDO → VILA. Spelarens filmade utdelning läser fortfarande den verifierade profilens tagningar, inte dessa fält.
 
 Samma poser gör inte `-u` till `-v`. I Kevins material för plats 1–7 och dealerns öppna kort är `-u` grundtagningen med en påbyggd återgång till VILA (60–66 bildrutor mot grundtagningens 39), medan `-v` är en egen filmad tagning på 39 bildrutor med eget rörelseförlopp, eget kortspår (`<plats>v`) och egna landningsrutor; `-iu` och `-iv` skiljer sig på samma sätt (`poseMetadata.frames` i `apps/studio/lib/dealers/dealer-import-kevin-source*.json`, `track` och `landFrame` i profilerna). De filmade profilerna i `packages/presentation/contracts/filmed-profiles/` har därför bara `base`, `i`, `v` och `iv` för plats 1–7 och dealerns öppna kort, plus `hole:base`, `hole:i` och `flip:base`. `planFilmedDealSequence` byter `u` mot `v` när profilen har en v-tagning för platsen och binder varje steg till tagningens exakta SHA-256, och **Koppla hela givbanken** binder bara profilens tagningar. Den filmade utdelningen spelar alltså aldrig `-u` eller `-iu`. Ladda inte upp dem: importkällorna (`apps/studio/lib/dealers/dealer-import-sources.mjs`) märker dem bara som förladdning och reserv i Kevins egen klient, och för `hole` och `flip` är de samma bytes som filen utan suffix respektive `-i`.
 
-Importassistenten på `/admin/clips?tool=import` registrerar högst tio MP4/WebM-filer per gång som alternativ för en redan registrerad dealer; ingen standard, grundloop, miljö eller publicering byts automatiskt. Frysta Kevin-källor (`apps/studio/lib/dealers/dealer-import-sources.mjs`) ger fack, poskedja, språk och tagning med hög konfidens när filnamn och storlek matchar exakt. Rådgivaren (`/studio/api/dealers/import-proposal`, N1-session) får bara en begränsad projektion av dealer- och fackkatalogen; servern väljer modell, och svaret är råd, aldrig en sparad ändring. Se [ENVIRONMENT-VARIABLES](../operations/ENVIRONMENT-VARIABLES.md) för modellinställningarna.
+Importassistenten på `/admin/clips?tool=import` registrerar högst 30 MP4/WebM-filer per gång som alternativ för en redan registrerad dealer; ingen standard, grundloop, miljö eller publicering byts automatiskt. Frysta Kevin-källor (`apps/studio/lib/dealers/dealer-import-sources.mjs`) ger fack, poskedja, språk och tagning med hög konfidens när filnamn och storlek matchar exakt. Rådgivaren (`/studio/api/dealers/import-proposal`, N1-session) får bara en begränsad projektion av dealer- och fackkatalogen; servern väljer modell, och svaret är råd, aldrig en sparad ändring. Se [ENVIRONMENT-VARIABLES](../operations/ENVIRONMENT-VARIABLES.md) för modellinställningarna.
 
 ### Standard för exporterade dealerklipp
 

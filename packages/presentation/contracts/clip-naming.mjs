@@ -30,6 +30,32 @@ const IDLE_STEMS = Object.freeze(['andas', 'andning', 'axlar', 'blick', 'djupand
 const IDLE_FOLDERS = new Set(['idle', 'idle-v2', 'vila', 'beteenden', 'behaviour', 'behavior']);
 const SPEECH_FOLDERS = new Set(['repliker', 'speech', 'tal', 'lines', 'replik']);
 const isIdleToken = token => IDLE_TOKENS.has(token) || /^[a-z]+\d*[a-z]?$/.test(token) && IDLE_STEMS.some(stem => token.startsWith(stem));
+// The standard rest loop only breathes (Jakob, 5 Nov 2026). These words name the
+// rest itself, not a behaviour; every other movement word in a rest take is a
+// behaviour (variant), never the standard. Dealer Factory names its behaviour
+// takes <dealer>_vila_<beteende>_NN (robot_vila_kliar-huvud_01, _ogon-lyser_01).
+const REST_WORDS = new Set(['idle', 'grundloop', 'basloop', 'vila', 'andning', 'andas', 'breath', 'breathing', 'loop', 'standard']);
+const BEHAVIOUR_STEMS = Object.freeze([...IDLE_STEMS.filter(stem => !['andas', 'andning', 'breath'].includes(stem)),
+  'klia', 'ogon', 'hand', 'vink']);
+// Folders that hold behaviour takes only (idle/ and vila/ may also hold the rest itself).
+const BEHAVIOUR_FOLDERS = new Set(['idle-v2', 'beteenden', 'behaviour', 'behavior']);
+/**
+ * The behaviour a silent rest take's name describes, or null for a take named as
+ * the rest itself (idle, vila, andning). A reaction prefix (settle, turn …) and a
+ * behaviour folder (idle-v2/, beteenden/) count too. Advice like every name: it
+ * never sets a role by itself. `ignore` drops the dealer's own name words (a
+ * dealer called Nicke is no nod).
+ */
+export function clipIdleBehaviour(name, { path = '', ignore = [] } = {}) {
+  const skip = new Set([...ignore].flatMap(value => normalizeClipName(value)));
+  for (const token of normalizeClipName(name)) {
+    if (skip.has(token) || REST_WORDS.has(token) || /^v?\d+$/.test(token)) continue;
+    if (REACTION_PREFIX.test(token) || ['turn', 'tur'].includes(token)) return token;
+    if (IDLE_TOKENS.has(token)) return token;
+    if (/^[a-z]+\d*[a-z]?$/.test(token)) { const stem = BEHAVIOUR_STEMS.find(row => token.startsWith(row)); if (stem) return stem; }
+  }
+  return normalizeClipPath(path).find(folder => BEHAVIOUR_FOLDERS.has(folder)) ?? null;
+}
 export function normalizeClipPath(path) {
   if (typeof path !== 'string' || !path) return [];
   return path.split('/').slice(0, -1).map(segment => segment.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase()).filter(Boolean);
@@ -140,11 +166,11 @@ function finish(result, candidates) {
 // Suggested filenames per slot, used by the import guide and documentation.
 export function clipNamingGuide() {
   return [
-    { slotId: 'idle.ready/', pattern: '<dealer>_idle[_<beskrivning>]', example: 'dragan_idle_andning.mp4', note: 'Basloop och tysta beteendeklipp (andas, blick, nick, axlar) i samma fack. Mappen idle-v2/ räknas som beteendeklipp.' },
+    { slotId: 'idle.ready/', pattern: '<dealer>_idle · <dealer>_vila_<beteende>_<nr>', example: 'dragan_idle.mp4', note: 'Standardvilan (basloopen) andas bara och händerna ligger stilla. Tysta beteendeklipp i samma fack är varianter, aldrig standard: dragan_vila_blick_01.mp4, dragan_vila_ror-handerna_01.mp4 (blick, nick, axlar, kliar huvudet, rör händerna). Mappen idle-v2/ räknas som beteendeklipp.' },
     { slotId: 'transition.shoe/to-shoe', pattern: '<dealer>_vila_till_redo', example: 'dragan_vila_till_redo.mp4', note: 'Till skon: VILA → REDO.' },
     { slotId: 'transition.shoe/from-shoe', pattern: '<dealer>_redo_till_vila', example: 'dragan_redo_till_vila.mp4', note: 'Från skon: REDO → VILA.' },
-    { slotId: 'transition.scene/enter', pattern: '<dealer>-enter[-<miljö>]', example: 'kevin-enter-palma.mp4', note: 'Dealern kommer in: helscensklipp i 16:9 med inbakad miljö. Ingen poskedja, ingen friläggning.' },
-    { slotId: 'transition.scene/exit', pattern: '<dealer>-exit[-<miljö>]', example: 'kevin-exit-palma.mp4', note: 'Dealern går ut: helscensklipp i 16:9 med inbakad miljö. Ingen poskedja, ingen friläggning.' },
+    { slotId: 'transition.scene/enter', pattern: '<dealer>-enter[-<miljö>]', example: 'kevin-enter-palma.mp4', note: 'Dealern kommer in: helscensklipp 1920 × 1080 med inbakad miljö. Ingen poskedja, ingen friläggning. Dealer Factorys <dealer>_scen_enter_<nr> tolkas likadant; bind helscensversionen, inte dealerplanets gröna källklipp.' },
+    { slotId: 'transition.scene/exit', pattern: '<dealer>-exit[-<miljö>]', example: 'kevin-exit-palma.mp4', note: 'Dealern går ut: helscensklipp 1920 × 1080 med inbakad miljö. Ingen poskedja, ingen friläggning. Dealer Factorys <dealer>_scen_exit_<nr> tolkas likadant; bind helscensversionen, inte dealerplanets gröna källklipp.' },
     ...[1, 2, 3, 4, 5, 6, 7].map(n => ({ slotId: box(n - 1), pattern: `<dealer>_pos${n}[-i|-iv|-v]`, example: `dragan_pos${n}-iv.mp4`,
       note: `Spelarplats ${n} = box${n - 1}. Utan suffix REDO → REDO; -i börjar i VILA, -v slutar i VILA, -iv båda.` })),
     { slotId: 'deal.dealer/dealer-up', pattern: '<dealer>_posdealer[-i|-iv|-v]', example: 'dragan_posdealer.mp4', note: 'Öppet dealerkort, även tredje kort och senare. Samma suffix som spelarplatserna.' },

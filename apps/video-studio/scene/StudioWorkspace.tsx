@@ -344,7 +344,7 @@ export function StudioWorkspace({ lists, index, initialScene, dock, links, runwa
         interactive={interactive} onInteract={onInteract} onNeon={() => setInteractive(state => ({ ...state, neon: (state.neon + 1) % 3 }))} seat={seat} onSeat={setSeat}
         calibration={dealer && table ? calibration : null} web={web} onUploaded={() => router.refresh()} />
       {dockOpen && <GenerateDock context={context} bgMode={bgMode} onBgMode={setBgMode} dealerMethod={dealerMethod} onDealerMethod={setDealerMethod}
-        onClose={closeDock} onUse={draft => void onUsed(draft)} standalone={links.generate} />}
+        onClose={closeDock} onUse={draft => void onUsed(draft)} standalone={links.generate} web={web} />}
     </div>
   </div>;
 }
