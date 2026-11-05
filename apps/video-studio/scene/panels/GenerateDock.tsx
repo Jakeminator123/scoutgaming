@@ -9,10 +9,10 @@ import { Segmented } from './fields';
 
 const FROM = { background: 'bakgrunden', table: 'bordet', chair: 'stolen', dealer: 'dealern' } as const;
 
-export function GenerateDock({ context, bgMode, onBgMode, dealerMethod, onDealerMethod, onClose, onUse, standalone }: {
+export function GenerateDock({ context, bgMode, onBgMode, dealerMethod, onDealerMethod, onClose, onUse, standalone, web = false }: {
   context: DockContext; bgMode: 'image' | 'loop'; onBgMode: (mode: 'image' | 'loop') => void;
   dealerMethod: 'v2v' | 'i2v'; onDealerMethod: (method: 'v2v' | 'i2v') => void;
-  onClose: () => void; onUse: GenerationPanelProps['onUse']; standalone?: string | null;
+  onClose: () => void; onUse: GenerationPanelProps['onUse']; standalone?: string | null; web?: boolean;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { heading.current?.focus(); }, []);
@@ -41,6 +41,6 @@ export function GenerateDock({ context, bgMode, onBgMode, dealerMethod, onDealer
       {context.notes.map(note => <p key={note.text} className="vs-note" data-error={note.tone === 'warn' || undefined} role={note.tone === 'warn' ? 'status' : undefined}>{note.tone === 'warn' && <strong>Obs: </strong>}{note.text}</p>)}
       {standalone && <a className="vs-small-text" href={standalone}>Öppna genereringen som egen sida</a>}
     </section>
-    <GenerationPanel compact {...context.props} onUse={onUse} />
+    <GenerationPanel compact {...context.props} onUse={onUse} web={web} />
   </aside>;
 }

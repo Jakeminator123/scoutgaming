@@ -11,12 +11,13 @@ import { ExportView } from '../../scene/ExportView';
 import { docsOf, find } from '../../scene/model';
 import { runwayStatus } from '../../lib/env.mjs';
 
-// Länkar visas bara till sidor som fungerar här (R3): på webben finns ännu ingen Runway-generering;
-// exporten finns, i webbläsaren. Runway-status anger bara om nyckeln finns, aldrig värdet.
-function route(path: 'katalog' | 'generera' | 'export', web: boolean) {
-  return web && path === 'generera' ? null : skapaUrl(`/${path}`);
+// Länkar visas bara till sidor som fungerar här (R3). På webben genererar studion med Runway och
+// exporterar i webbläsaren (sidan /export); serverexporten finns bara lokalt. Runway-status anger bara
+// om nyckeln finns, aldrig värdet; på webben läses den bara ur tjänstens miljö.
+function route(path: 'katalog' | 'generera' | 'export') {
+  return skapaUrl(`/${path}`);
 }
-function runway(web: boolean) { if (web) return null; try { return { configured: runwayStatus().configured }; } catch { return null; } }
+function runway(web: boolean) { try { return { configured: runwayStatus({ envOnly: web }).configured }; } catch { return null; } }
 
 export const dynamic = 'force-dynamic';
 
@@ -37,5 +38,5 @@ export default async function ScenePage({ searchParams }: { searchParams: Promis
   }
   const web = runsOnVercel();
   return <StudioWorkspace lists={lists} index={index} initialScene={sceneId} runway={runway(web)} web={web}
-    links={{ catalog: route('katalog', web), generate: route('generera', web), export: route('export', web) }} />;
+    links={{ catalog: route('katalog'), generate: route('generera'), export: route('export') }} />;
 }

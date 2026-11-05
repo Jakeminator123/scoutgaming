@@ -253,6 +253,54 @@ Härledningen är ingen visuell acceptans.
   Saknad eller inaktuell lobbymedia skapas en gång per dealer och grundloop
   utan att någon frågar när kartan öppnas med sparat utkast; ett osparat
   utkast väntar (bindningen görs med CAS på den sparade revisionen).
+- **Automatiskt på servern.** En dealer som får sin grundloop och saknar
+  lobbymedia får dem utan att någon trycker eller har klippkartan öppen. När
+  en projektsparning (`PUT /studio/api/project`) ger en dealer en ny
+  grundloop (standardvarianten i `idle.ready`), eller en klassning
+  (`POST /studio/api/videos/classify`) gör ett klipp till dealerns
+  `idle.ready`, kör Studio-servern samma väg som knappen efter svaret (Next
+  `after()`). Den frågar spelmotorn med den sparande administratörens
+  session över den privata ingången
+  (`apps/studio/lib/dealers/lobby-media-engine.mjs`: `CROUPIER_BACKEND_ORIGIN`
+  och ingångshemligheten, som `studio-game-authority.mjs`) och binder genom
+  `dealer-lobby-media-api.mjs` med samma källprov, lagring, inspektion, CAS
+  och städning. Körningen väntar 10 s så att en öppen klippkarta hinner
+  först, försöker en gång till om motorn är upptagen och binder bara om
+  dealern fortfarande saknar lobbymedia. Befintlig lobbymedia, aktuell eller
+  inaktuell, ersätts aldrig automatiskt. En misslyckad härledning, lagring
+  eller inspektion lämnar varken bindning eller filer och loggas med dealer
+  och kod. Kvittot är sparningen: projektets journal (`document_history`,
+  `audit_events` `save_document`) bär föregående värde med administratören
+  som aktör, och materialen heter `<Dealer> · lobbybild v<n>` och
+  `<Dealer> · lobbyloop v<n>`.
+- **På begäran och för befintliga dealers.**
+  `POST /studio/api/dealers/lobby-media/auto` med `{dealerId, dryRun?}`
+  (samma Admin-session och origin som knappen) gör samma sak direkt och
+  svarar med läget (`missing`, `current`, `stale`, `unavailable`) och, när
+  något skapades, materialen; `dryRun` läser bara. Importskript och en
+  framtida knapp använder det. Verktyget
+  `node tools/lobby-media-auto.mjs --origin <origin> --operator <bolag>
+  --env-file .env.local --user-env <NAMN> --password-env <NAMN>` listar
+  dealerna vid bolagets publicerade spelbord och deras läge (provkörning är
+  förval). Med `--apply` skapar det de saknade, en dealer i taget, och
+  namnger spelborden som behöver publiceras om innan lobbyn visar dem.
+- **AI-lobbybild (förberedd, inte byggd).** En stiliserad lobbybild kan
+  senare ersätta den härledda med knappen **Skapa lobbybild med AI** i
+  dealerns designpass, utan ny motorkapabilitet eller nytt fält. En ny
+  staff-route föreslår 1–3 bilder och sparar inget, som **Skapa bakgrund med
+  AI** (`ai-background-api.mjs`: OpenAI-bilder bakom
+  `CROUPIER_AI_IMAGE_ENABLED` och dess dagsgräns), med dealerns lobbybild
+  eller grundloopens första ruta som referens. Runway (`runway-client.mjs`,
+  `RUNWAY_API_KEY`) kan på samma sätt göra en kort lobbyloop av den valda
+  bilden. När en person väljer **Använd** postar Admin förslaget till den
+  befintliga bindningen `POST /studio/api/dealers/lobby-media` med
+  grundloopen som `source`. Servern kontrollerar, lagrar, inspekterar och
+  arkiverar då som för den härledda: stillbild JPEG, PNG eller WebP högst
+  1 MB (helst kvadratisk 720 × 720 som den härledda) och loop MP4 eller
+  WebM högst 2 MB utan ljudspår, eller ingen loop. Bindningen visar inte om
+  bilden är härledd eller AI-gjord. Den automatiska vägen ersätter aldrig
+  en befintlig bild, så en vald AI-bild står kvar tills någon skapar om.
+  Byts grundloopen blir den inaktuell som den härledda.
 - **Publicering och lobby.** Infångningen fryser bindningen med dealerraden
   (`captureFrozenRegisteredDealers`) och den publicerade versionen bär porträttmaterialen med
   banornas material (`buildPresentationPackage`, `mergePresentation`; en
