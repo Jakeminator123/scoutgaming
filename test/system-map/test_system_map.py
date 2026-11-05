@@ -679,7 +679,8 @@ await import(`./${choice}.mjs`);
         self.add({'apps/ui/main.mjs': '// relocated\n\nrun();\n',
                   'test/feature/caller.mjs': "import '../../apps/ui/main.mjs';\n",
                   'tools/system-map/relations.json': json.dumps(manifest)})
-        self.command('commit', '--quiet', '-m', 'illustrated fixture')
+        self.command('-c', 'user.name=System Map Fixture', '-c', 'user.email=fixture@example.invalid',
+                     '-c', 'commit.gpgSign=false', 'commit', '--quiet', '-m', 'illustrated fixture')
         for text, status, exit_code in [('// relocated\n\nrun();\n', 'anchored', 0),
                                         ('different();', 'needs-review', 1),
                                         ('run();\nrun();', 'needs-review', 1)]:
