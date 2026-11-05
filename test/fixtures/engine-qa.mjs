@@ -17,6 +17,13 @@ import { createPostgresStore } from '../../services/game/storage/postgres-store.
 const gameRequire = createRequire(new URL('../../services/game/package.json', import.meta.url));
 export const ENGINE_SERVER = fileURLToPath(new URL('../../services/game/server.mjs', import.meta.url));
 export const ENGINE_DIRECTORY = fileURLToPath(new URL('../../services/game/', import.meta.url));
+// The engine preload that redirects server.mjs's Studio policy import. It writes one stdout line per
+// redirect, before readiness. Without one it matched nothing (server.mjs or its Studio policy import
+// moved), so the engine started, or refused, with the real policy instead of the loopback wrapper.
+const STUDIO_POLICY_PRELOAD = new URL('./engine-studio-policy-register.mjs', import.meta.url).href;
+const STUDIO_POLICY_UNMATCHED = 'engine_qa_studio_policy_hook_unmatched';
+const studioPolicyHookMissed = (preload, stdout) => preload.map(String).includes(STUDIO_POLICY_PRELOAD)
+  && !stdout.includes('engine-qa studio policy hook matched ');
 // Forward game migrations that every Neon database has after product-schema.sql.
 export const GAME_MIGRATIONS = Object.freeze(['006-player-profile.sql', '007-roulette-tables.sql',
   '008-shared-wallet.sql', '009-shared-blackjack.sql', '010-presentation-receiver.sql']);
@@ -145,7 +152,7 @@ export async function installStudioRuntime(t, database, { project, administratio
     operator: published ? { id: operator.id, slug: operator.slug, packageRevision: published.revision,
       lanes: published.lanes, tables: published.tables, games: published.games } : null, ms: Date.now() - started };
   t.diagnostic(`engine-qa studio ${database.name}: ${JSON.stringify(seeded)}`);
-  return { scope, env, preload: [new URL('./engine-studio-policy-register.mjs', import.meta.url).href], policy: runtime.policy, repository, seeded };
+  return { scope, env, preload: [STUDIO_POLICY_PRELOAD], policy: runtime.policy, repository, seeded };
 }
 
 /** Neon is the engine's fixed Studio registry, so every engine starts with a Studio
@@ -183,13 +190,15 @@ export async function startEngine(t, { database, env = {}, preload = [], port, t
   })();
   database.engines.add(stop);
   t.after(stop);
+  const hookMissed = () => studioPolicyHookMissed(preload, stdout);
   await new Promise((ready, reject) => {
-    const failure = reason => { clearTimeout(timer); reject(Error(`engine_qa_server_${reason} after ${Date.now() - started}ms: ${tail()}`)); };
+    const failure = reason => { clearTimeout(timer); reject(Error(`engine_qa_server_${reason} after ${Date.now() - started}ms${hookMissed() ? ` [${STUDIO_POLICY_UNMATCHED}]` : ''}: ${tail()}`)); };
     const timer = setTimeout(() => failure('timeout'), timeoutMs);
     child.once('error', () => failure('spawn_failed'));
     child.once('exit', code => failure('exited_' + code));
     child.stdout.on('data', () => { if (stdout.includes('croupier demo on')) { clearTimeout(timer); child.removeAllListeners('exit'); child.removeAllListeners('error'); ready(); } });
   });
+  if (hookMissed()) throw Error(`${STUDIO_POLICY_UNMATCHED}: the preload redirected no import of services/game/server.mjs: ${tail()}`);
   t.diagnostic(`engine-qa server ready on 127.0.0.1:${port} (database ${database.name}) in ${Date.now() - started}ms`);
   child.once('exit', (code, signal) => { if (!stopping) t.diagnostic(`engine-qa server exited unexpectedly (${code ?? signal}): ${tail()}`); });
   return { port, origin: `http://127.0.0.1:${port}`, child, stop, output: () => stdout + stderr };
@@ -199,6 +208,9 @@ export async function startEngine(t, { database, env = {}, preload = [], port, t
 export function engineBootFailure({ database, port, env = {}, preload = [], timeoutMs = 20000 }) {
   const result = spawnSync(process.execPath, [...preload.flatMap(url => ['--import', String(url)]), ENGINE_SERVER], { cwd: ENGINE_DIRECTORY, encoding: 'utf8', timeout: timeoutMs, windowsHide: true,
     env: { ...osEnvironment(), HOST: '127.0.0.1', PORT: String(port), ...env, CROUPIER_GAME_DATABASE_URL: database.url } });
+  // A refusal checked with the policy preload comes after server.mjs's Studio policy import; with no
+  // hook line the refusal may be the real policy's instead of the one the caller expects.
+  if (studioPolicyHookMissed(preload, result.stdout ?? '')) throw Error(`${STUDIO_POLICY_UNMATCHED}: the engine exited before the preload redirected its Studio policy import: ${(result.stderr ?? '').replaceAll(database.password, '[redacted]').slice(-2000)}`);
   return { error: result.error, status: result.status, stdout: result.stdout, stderr: result.stderr };
 }
 
