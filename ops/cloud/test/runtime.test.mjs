@@ -696,7 +696,7 @@ test('Cloud always starts one game child and no Next build is needed', async () 
   const specs = childSpecifications(config, gameOnly);
   assert.deepEqual(Object.keys(specs), ['web']);
   assert.equal(specs.web.env.CROUPIER_CLOUD_RUNTIME, '1');
-  assert.equal(specs.web.env.CROUPIER_CLOUD_LAYOUT, 'single-origin');
+  assert.equal(specs.web.env.CROUPIER_CLOUD_LAYOUT, undefined, 'the retired layout is read by nothing and never forwarded');
   assert.equal(specs.web.env.CROUPIER_LAB_INTERNAL_SECRET, undefined);
   assert.equal(specs.web.env.CROUPIER_CLOUD_LAB_CHILD, undefined, 'the retired switch is read by nothing and never forwarded');
   const activity = [];

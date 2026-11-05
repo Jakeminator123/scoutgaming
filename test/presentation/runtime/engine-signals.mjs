@@ -176,12 +176,8 @@ test('(a) every signal the engine emits resolves to a contract slot, and every c
   same(Object.keys(SPEECH_LINES), speech.allLines, 'the rehearsal panel offers every speech line');
   const rehearsalOnly = speech.allLines.filter(line => !speech.emittedLines.includes(line));
   same(rehearsalOnly, ['peek', 'chatter1', 'chatter2', 'farewell'], 'only the rehearsal panel plays these lines');
-  // select's line pattern has no digits: chatter1/chatter2 are refused (a known gap the rule names).
-  for (const line of rehearsalOnly) {
-    if (/^[a-z]{2,40}$/.test(line)) assert.deepEqual(presentationInput({ type: 'speak', line }, []), { type: 'speak', line });
-    else assert.throws(() => presentationInput({ type: 'speak', line }, []), /Unsupported presentation request/, `${line} is refused by select`);
-  }
-  assert.ok(client.rehearsal.rule.includes('chatter1') && client.rehearsal.rule.includes('chatter2'), 'the rehearsal rule names the refused lines');
+  // Every rehearsal line, chatter1/chatter2 with their digit included, reaches select as {type, line}.
+  for (const line of rehearsalOnly) assert.deepEqual(presentationInput({ type: 'speak', line }, []), { type: 'speak', line }, `${line} passes select`);
   assert.ok(scenarios.collect.some(event => event.type === 'idle') && scenarios.opening.some(event => event.type === 'turn'));
   assert.ok(Object.values(scenarios).flat().some(event => event.type === 'reveal'), 'the hole card reveal is emitted at settlement');
   const reached = new Set(spoken.lines.map(line => engineSlotFor({ type: 'speak', line }).family));

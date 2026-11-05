@@ -106,8 +106,7 @@
         "RENDER_GIT_COMMIT",
         "RENDER_INSTANCE_ID",
         "BO_URL",
-        "LAB_PUBLIC_URL",
-        "CROUPIER_CLOUD_LAYOUT"
+        "LAB_PUBLIC_URL"
       ],
       "blocked": [
         "DEMO_GUEST_ACCESS",
@@ -129,7 +128,7 @@
         "LAB_VIDEO_ARCHIVE"
       ],
       "constantsInCode_2026_10_29": "Historical code migration: CROUPIER_DATABASE, CROUPIER_STREAM_LANE, CROUPIER_STUDIO_NEON_POLICY and CROUPIER_MEDIA_STORAGE became fixed values; CROUPIER_PUBLIC_GAME_PATH is no longer read. The production and preview Render panel entries were removed on 2026-10-30 after compatible deployments, as recorded in panelRemovals.completed and ENVIRONMENT-VARIABLES.md. Since 2026-11-04 CROUPIER_STREAM_LANE is again an optional launcher setting with the same default (DEFAULT_STREAM_LANE, lissabon-stream-lane in ops/cloud/config.mjs); the only other accepted value is off, an empty entry counts as unset and anything else stops startup. Neither engine has the entry, so behaviour is unchanged. This is not a pending removal instruction.",
-      "launcherShape_2026_11_04": "One production shape (ops/cloud): signed Vercel ingress required (PUBLIC_URL equal to CROUPIER_PUBLIC_ORIGIN, plus CROUPIER_VERCEL_TRANSPORT_ORIGIN and CROUPIER_VERCEL_INGRESS_SECRET), Neon, private Blob, no disk. Removed: the separate-hosts layout and its selector, the unsigned direct mode, the disk/QA-mount and video-archive paths and the studio-export maintenance mode. BO_URL, LAB_PUBLIC_URL and CROUPIER_CLOUD_LAYOUT are set by the launcher for the game child only. CROUPIER_CLOUD_DATA_ROOT, LAB_VIDEO_ARCHIVE and CROUPIER_STORAGE_MAINTENANCE stop startup (ops/cloud/retired-storage.mjs); CROUPIER_STORAGE_EXPORT_SECRET, CROUPIER_GAME_ORIGIN, CROUPIER_CLOUD_LAB_CHILD, CROUPIER_P6_* and CROUPIER_LISSABON_PROFILES are no longer read by the launcher. Render REST name read 2026-11-04 (names only): croupier-v3 40 keys and scoutgaming-preview-engine 26 keys; neither has a removed name except CROUPIER_CLOUD_LAYOUT, now unread (see panelRemovals.afterDeployOfThisChange)."
+      "launcherShape_2026_11_04": "One production shape (ops/cloud): signed Vercel ingress required (PUBLIC_URL equal to CROUPIER_PUBLIC_ORIGIN, plus CROUPIER_VERCEL_TRANSPORT_ORIGIN and CROUPIER_VERCEL_INGRESS_SECRET), Neon, private Blob, no disk. Removed: the separate-hosts layout and its selector, the unsigned direct mode, the disk/QA-mount and video-archive paths and the studio-export maintenance mode. BO_URL and LAB_PUBLIC_URL are set by the launcher for the game child only; since 2026-11-05 CROUPIER_CLOUD_LAYOUT is neither read nor forwarded to the game child. CROUPIER_CLOUD_DATA_ROOT, LAB_VIDEO_ARCHIVE and CROUPIER_STORAGE_MAINTENANCE stop startup (ops/cloud/retired-storage.mjs); CROUPIER_STORAGE_EXPORT_SECRET, CROUPIER_GAME_ORIGIN, CROUPIER_CLOUD_LAB_CHILD, CROUPIER_P6_* and CROUPIER_LISSABON_PROFILES are no longer read by the launcher. Render REST name read 2026-11-04 (names only): croupier-v3 40 keys and scoutgaming-preview-engine 26 keys; neither has a removed name except CROUPIER_CLOUD_LAYOUT, now unread (see panelRemovals.afterDeployOfThisChange)."
     },
     "vercel-entry": {
       "sources": [
@@ -553,7 +552,7 @@
             "names": [
               "CROUPIER_CLOUD_LAYOUT"
             ],
-            "reason": "The launcher no longer reads the layout (one production shape since 2026-11-04). Remove only after the compatible deploy is verified; the stale entry changes nothing meanwhile."
+            "reason": "Nothing reads the layout: the launcher stopped reading it on 2026-11-04 (one production shape) and stopped forwarding it to the game child on 2026-11-05. Remove only after the compatible deploy is verified; the stale entry changes nothing meanwhile."
           }
         ],
         "afterDeployOfMiljovariabler2": [],
