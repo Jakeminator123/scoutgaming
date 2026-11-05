@@ -10,7 +10,10 @@ export type AiLandingReason='busy'|'edges'|'low_contrast';
 export type AiLandingCheck={ok:boolean;worst:{zone:string;score:number;reason:AiLandingReason};
   zones:{zone:string;ok:boolean;score:number;reason:AiLandingReason;spread:number;edges:number;contrast:number|null}[]};
 export type AiProposal={id:string;dataUrl:string;width:number;height:number;check?:AiLandingCheck|null};
-export type AiImageStatus={enabled:boolean;configured:boolean;problem:'missing_key'|'invalid_setting'|null;dailyLimit:number;remaining:number};
+/** The server's model and estimate per image for one role (GET /api/layer-assets/generate). */
+export type AiImageModel={model:string;renderer:string;reasoning:string|null;estimateUsd:number|null};
+export type AiImageStatus={enabled:boolean;configured:boolean;problem:'missing_key'|'invalid_setting'|null;dailyLimit:number;remaining:number;
+  models?:Partial<Record<'background'|'table'|'chair',AiImageModel>>};
 export const AI_IMAGE_ENDPOINT: string;
 export const AI_IMAGE_MESSAGES: Readonly<Record<AiImageErrorCode,string>>;
 export class AiImageRequestError extends Error { readonly code:AiImageErrorCode|null; constructor(code:string|null); }

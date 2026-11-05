@@ -14,6 +14,7 @@ import {Card,Chip,Note} from '../ui/hub';
 import {environmentHref} from '../../lib/admin-navigation';
 import {dealerTemplates} from '../../lib/dealers/dealer-coverage.mjs';
 import {AiBackgroundDialog} from './ai-background-dialog';
+import {AiChairDialog} from './ai-chair-dialog';
 import {StudioMaterialIntake} from './studio-material-intake';
 
 type State={dealer:{id:string;label:string};revision:number|null;versions:DealerStudioVersion[];materials:StudioMaterial[]};
@@ -160,7 +161,9 @@ export function DealerStudioV3({dealerId,workspace,onChanged,intake=false,initia
       {!intake&&<Card title="3 · Miljö och material" aside={<Layers className="size-4 text-sg-muted" aria-hidden="true"/>}>
         <div className="grid gap-3 sm:grid-cols-2">{materialRoles.map(role=><label key={role} className="grid gap-1.5 text-sm">{materialLabels[role]}<select aria-label={materialLabels[role]} className={field} disabled={locked||Boolean(version)} value={version?.[role]?.id??draft[role+'Id' as 'backgroundId'|'tableId'|'chairId']??''} onChange={e=>chooseMaterial(role,e.target.value)}><option value="">Välj senare</option>{version?.[role]&&!data?.materials.some(row=>row.id===version[role]?.id)&&<option value={version[role]!.id}>{version[role]!.label} · sparad version</option>}{data?.materials.filter(row=>row.role===role).map(row=><option key={row.id} value={row.id}>{row.label}</option>)}</select></label>)}</div>
         {([['table',table],['chair',chair]] as const).map(([role,item])=>item&&<div key={role} className="mt-3 flex items-center gap-3 rounded-lg border border-sg-border p-2"><div className="h-16 w-28 shrink-0 overflow-hidden rounded bg-sg-bg"><Media url={materialUrl(role,item)} type={item.contentType} label={item.label} style={{objectFit:'contain'}}/></div><p className="m-0 text-xs text-sg-muted">{item.label}<br/>{(version?.manifests??draft.manifests)?.[role]?.binding.transform?'Visas enligt materialets sparade placering. Fysisk passning är inte godkänd.':'Placering saknas. Materialet visas här tills det har en scenbindning.'}</p></div>)}
-        {data&&<div className="mt-4"><StudioMaterialIntake dealerId={dealerId} revision={data.revision} disabled={locked||Boolean(version)} onSaved={materialSaved} onBusyChange={setMaterialBusy} onRefresh={async()=>{await load();}}/></div>}
+        {data&&<div className="mt-4 flex flex-wrap items-start gap-2"><StudioMaterialIntake dealerId={dealerId} revision={data.revision} disabled={locked||Boolean(version)} onSaved={materialSaved} onBusyChange={setMaterialBusy} onRefresh={async()=>{await load();}}/>
+          <AiChairDialog label="Skapa stol med AI" dealers={[{id:dealerId,label:data.dealer.label,revision:data.revision}]} dealerId={dealerId} tableId={draft.manifests?.table?.binding.tableId??null}
+            disabled={locked||Boolean(version)} onBusyChange={setMaterialBusy} onSaved={materialSaved}/></div>}
         <div className="mt-4 flex flex-wrap items-center gap-2"><AiBackgroundDialog disabled={locked} project={workspace?.project??null} inventory={workspace?.inventory??null} onBusyChange={setMaterialBusy} onRegistered={()=>{onChanged();void load().catch(e=>setError(e.message));}}/>
           {templates[0]?<Link className={buttonVariants()} href={environmentHref(templates[0].id,{dealer:dealerId,...(version?{version:version.id}:{})})+'#lager'}>Öppna i Lager och placering{templates.length>1?` · ${templates[0].label}`:''}</Link>
             :<Link className={buttonVariants()} href={environmentHref()}>Till Miljöer</Link>}</div>

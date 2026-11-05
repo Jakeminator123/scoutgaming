@@ -145,6 +145,14 @@ under 3,9 MB. Välj bilden och dess eventuella V3-manifest; originalets transpar
 och bytes behålls. Varje uppladdning får en egen materialversion som väljs i
 utkastet. En revisionskonflikt kan uppdateras i dialogen utan att välja om filen.
 
+**Skapa stol med AI** ritar en stol bakom dealern efter dealerns filmade profil,
+som ger storlek och vinkel. Dialogen visar serverns modell, pris per bild och
+dagens gräns innan något beställs. Välj ett förslag, ge det ett namn och
+**Använd**: stolen sparas som dealerns materialversion med serverns V3-manifest
+och väljs i utkastet. Har utkastets bordsgrafik ett `tableId` binds stolen till
+samma bord. Placeringen är **Ej verifierad** tills den granskats. Utan filmad
+profil säger dialogen det i stället för att erbjuda en beställning.
+
 Bord och stol kan visas tillsammans enligt manifestens sparade placering på
 scenplanet. Om deras `tableId` skiljer sig visas avvikelsen. Utan placering visas
 en materialbild; ingen passning gissas. Dessa materialversioner är underlag i
@@ -502,6 +510,18 @@ matcha exakt; zonerna kan inte flyttas till en annan bildversion. Rörelseklipp
 ska vara tysta MP4. **Lägg till eget bakgrundsljud** tar okomprimerad WAV,
 högst tio minuter och 40 MiB. Ljudet är av tills spelaren aktiverar det.
 
+Effekten **Egen rörelse · videoklipp** har **Skapa bakgrundsloop**. Dialogen
+visar serverns modell, pris, längd och dagens gräns innan något beställs, och
+om modellen sluter loopen med samma första och sista bildruta. **Beställ loop**
+skickar bara zonen till Runway; när klippet är klart registreras det som tyst
+bakgrundsvideo i biblioteket och fylls i effektens klipp. Välj sedan **Använd i
+miljöutkast**. Avstängd loop, saknad modell (`missing_model`), saknad nyckel och
+nådd dagsgräns visas som läge i dialogen, utan beställning. Vid osäkert utfall
+visas jobbets id; jobbet kan synas i Runway-portalen, så beställ inte igen innan
+du kontrollerat där. Stänger du dialogen medan klippet skapas fortsätter jobbet,
+och klippet hämtas när du öppnar **Skapa bakgrundsloop** på samma zon igen (inte
+efter att sidan laddats om).
+
 Välj **Använd i miljöutkast**, prova reglagen i förhandsvisningen och spara
 sedan miljöutkastet. Den publicerade miljöversionen låser både profil och filer.
 Paus och dold flik fryser bakgrunden utan att köa missade händelser.
@@ -517,8 +537,11 @@ utkastet. Spelborden får ändringen när de publiceras: öppna spelbordet under
 ## Material
 
 Material (`/admin/material`) är biblioteket med alla filer; miljöerna väljer vad
-de tillåter. Filtren **Bakgrund**, **Bordsgrafik** och **Arkiverat** visar biblioteket
-per lager respektive det arkiverade materialet.
+de tillåter. Filtren **Bakgrund**, **Bordsgrafik**, **Stol** och **Arkiverat** visar
+biblioteket per lager respektive det arkiverade materialet. **Stol** finns bara som
+uppmätt material: välj **Dealer** och **Lägg till material** (dialogen öppnas med
+typen Stol), eller **Skapa med AI**, som ritar stolen efter en filmad dealers
+profil och sparar den på samma sätt som under Dealer › Miljö.
 
 **Uppmätt material** kommer först: filer från dealernas V3-intag, med
 **Uppmätt (V3)**, dealern, måtten och hur många versioner som använder filen.
