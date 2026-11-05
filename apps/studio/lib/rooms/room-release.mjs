@@ -31,7 +31,7 @@ import {validateRoomGameConfig,validateRoomGameDrafts,validateRoomGameMaterial} 
 import {speechSlotClipAdmitted} from '../../../../packages/presentation/contracts/speech-slot-bindings.mjs';
 import {resolveRoomBranding} from '../../../../packages/operators/contracts/branding.mjs';
 import {assertAiTablesFit} from '../ai-table-publication-guard.mjs';
-import {presentationPackageRequiresV29,PRESENTATION_RUNTIME_UPDATE_REQUIRED,NATIVE_FILMED_PLANNING_MUTATION} from '../presentation-runtime-readiness.mjs';
+import {prepareWithinPackageLimit,presentationPackageRequiresV29,PRESENTATION_RUNTIME_UPDATE_REQUIRED,NATIVE_FILMED_PLANNING_MUTATION} from '../presentation-runtime-readiness.mjs';
 import {operatorAuditContext} from '../operator-audit-context.mjs';
 import {cleanBrandingDraft,createPartnerBrandingApi} from '../partner-branding-api.mjs';
 import {allowsWorkspaceResource,internalPartnerContext} from '../partner-workspace-access.mjs';
@@ -589,7 +589,7 @@ export function createRoomRelease({pool, scope, repository, videoRegistry, store
     trusted(context);
     const adopt = context.body?.action === AI_ADOPT_ACTION;
     const body = adopt ? adoptRoomMaterialIntent(context.body) : roomReleaseIntent(context.body);
-    const prepared = context.prepared === undefined ? await (adopt ? prepareAdopt(context) : prepare(context)) : context.prepared;
+    const prepared = context.prepared === undefined ? await prepareBounded(context) : context.prepared;
     if (!preparedValues.has(prepared) || prepared.action !== body.action || prepared.intent !== canonicalStudioJson(body)) invalid();
     const allowExtended = canExtend();
     if (!allowExtended && presentationPackageRequiresV29(prepared.presentation)) refuse(PRESENTATION_RUNTIME_UPDATE_REQUIRED, 503);
@@ -685,5 +685,8 @@ export function createRoomRelease({pool, scope, repository, videoRegistry, store
       ...(prepared.projectWrite ? [{kind:'project', value:prepared.projectWrite}] : [])]});
   }
 
-  return Object.freeze({read, prepare:context => context.body?.action === AI_ADOPT_ACTION ? prepareAdopt(context) : prepare(context), publish});
+  // Förhandsvisningen och förberedelsen räknar mot den gräns som gäller: 30 720 tills något inte ryms,
+  // då gränsen läses från readiness (motorns packageLimit och lagringens) och de körs om en gång.
+  const prepareBounded = context => prepareWithinPackageLimit(repository, () => context.body?.action === AI_ADOPT_ACTION ? prepareAdopt(context) : prepare(context));
+  return Object.freeze({read:context => prepareWithinPackageLimit(repository, () => read(context)), prepare:prepareBounded, publish});
 }

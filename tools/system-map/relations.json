@@ -748,7 +748,7 @@
             },
             {
               "path": "apps/studio/lib/studio-native-runtime.mjs",
-              "match": "const repository = wrapNativePresentationRepository(repositoryFactory({ pool, scope: config.scope }), { env, fetchImpl });"
+              "match": "const repository = wrapNativePresentationRepository(repositoryFactory({ pool, scope: config.scope }), { env, fetchImpl, presentationStorage });"
             },
             {
               "path": "packages/studio-registry/server/repository.mjs",

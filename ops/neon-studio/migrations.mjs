@@ -4,7 +4,7 @@ import { join, isAbsolute } from 'node:path';
 import { StudioStorageError, canonicalStudioJson, studioStorageFailure } from '../../packages/studio-registry/server/document-contract.mjs';
 
 import { OPERATOR_AUDIT_ACTIONS, OPERATOR_AUDIT_ACTIONS_006, OPERATOR_AUDIT_ACTION_CONSTRAINT, PARTNER_JOURNAL_ALTER, operatorAuditActionCheck } from '../../packages/operators/server/operator-audit-actions.mjs';
-import { EXTENDED_PRESENTATION_ALTERS, EXTENDED_PRESENTATION_CHECKS, EXTENDED_BRANDING_LIMIT, presentationBrandingCheck } from '../../packages/presentation/server/presentation-storage.mjs';
+import { EXTENDED_PRESENTATION_ALTERS, EXTENDED_PRESENTATION_CHECKS, EXTENDED_BRANDING_LIMIT, LARGE_BRANDING_LIMIT, LARGE_PRESENTATION_ALTERS, presentationBrandingCheck } from '../../packages/presentation/server/presentation-storage.mjs';
 import { PACKAGE_ROOMS_MAX_TEXT } from '../../packages/presentation/contracts/package-rooms.mjs';
 
 const schema = 'croupier_studio';
@@ -86,6 +86,12 @@ const sources = Object.freeze([
   // workern väntar, så versionen blockerar aldrig readiness. Appliceras efter Jakobs ja.
   { version:'025', file:'025-studio-jobs.sql', deploymentOptional:true,
     tables:['studio_jobs','studio_job_cancellations'], indexes:['studio_jobs_queue_idx','studio_jobs_time_idx'] },
+  // Presentationspaketets större gräns: 020:s två CHECK:ar på branding höjs till 131 072.
+  // Tolerant kod först: utan 026 skriver Admin högst 30 720 tecken, så versionen blockerar
+  // aldrig readiness. Appliceras efter Jakobs ja, när koden som känner 026 kör på Vercel och Render.
+  // 024 är reserverad av en öppen PR (#830).
+  { version:'026', file:'026-presentation-package-limit.sql', deploymentOptional:true, tables:[], indexes:[],
+    fingerprintTables:['operator_packages','operator_branding_drafts'] },
 ]);
 /** Accept only a verified planner result with every required version installed.
  * Deployment-optional versions may be pending; installed versions retain their proofs. */
@@ -136,6 +142,11 @@ function statements(sql) {
 }
 
 function validateSql(source, sql) {
+  if (source.version === '026') {
+    const parts = statements(sql);
+    if (parts.length !== LARGE_PRESENTATION_ALTERS.length || parts.some((part,index) => part.replace(/\s+/g,' ') !== LARGE_PRESENTATION_ALTERS[index])) refuse('studio_migration_invalid_source',422);
+    return;
+  }
   if (source.version === '023') {
     const parts = statements(sql);
     if (parts.length !== 1 || parts[0].replace(/\s+/g, ' ') !== packageRoomsAlter) refuse('studio_migration_invalid_source', 422);
@@ -353,15 +364,29 @@ async function inspect(client, migrations, objects) {
     if (matches.length !== 1 || matches[0].definition !== movingBudgetDefinition(15000000)) refuse('studio_migration_structure_mismatch');
     movingHistorical = { ...movingPrevious, constraints:movingPrevious.constraints.map(row => row === matches[0] ? {...row,definition:movingBudgetDefinition(5000000)} : row) };
   }
+  // Only a ledgered 026 may project the two exact 131 072 CHECKs back to 020's 32 768 for
+  // the proofs recorded before it (005, 007, 020, 023). 026 needs a ledgered 020: 020 after
+  // 026 would lower the bound again, so it fails closed.
+  let brandingCurrent = objects;
+  if (installed.some(row => row.version === '026')) {
+    if (!installed.some(row => row.version === '020')) refuse('studio_migration_structure_mismatch');
+    const replacements = new Map();
+    for (const {table,name} of EXTENDED_PRESENTATION_CHECKS) {
+      const matches = objects.constraints.filter(row => row.table_name === table && row.name === name);
+      if (matches.length !== 1 || matches[0].definition !== presentationBrandingCheck(LARGE_BRANDING_LIMIT)) refuse('studio_migration_structure_mismatch');
+      replacements.set(matches[0],{...matches[0],definition:presentationBrandingCheck(EXTENDED_BRANDING_LIMIT)});
+    }
+    brandingCurrent = {...objects,constraints:objects.constraints.map(row => replacements.get(row) ?? row)};
+  }
   // Only a ledgered 023 may project its exact column and CHECK out of operator_packages for
   // the proofs recorded before it (005, 020). 020 after 023 fails closed, like 019 without 018.
-  let packagesHistorical = objects;
+  let packagesHistorical = brandingCurrent;
   if (installed.some(row => row.version === '023')) {
-    const column = objects.columns.filter(row => row.table_name === 'operator_packages' && row.name === 'rooms');
-    const check = objects.constraints.filter(row => row.table_name === 'operator_packages' && row.name === packageRoomsConstraint);
+    const column = brandingCurrent.columns.filter(row => row.table_name === 'operator_packages' && row.name === 'rooms');
+    const check = brandingCurrent.constraints.filter(row => row.table_name === 'operator_packages' && row.name === packageRoomsConstraint);
     if (column.length !== 1 || column[0].type !== 'text' || column[0].not_null !== false || column[0].default_expression !== null
       || check.length !== 1 || check[0].definition !== packageRoomsDefinition) refuse('studio_migration_structure_mismatch');
-    packagesHistorical = {...objects,columns:objects.columns.filter(row => row !== column[0]),constraints:objects.constraints.filter(row => row !== check[0])};
+    packagesHistorical = {...brandingCurrent,columns:brandingCurrent.columns.filter(row => row !== column[0]),constraints:brandingCurrent.constraints.filter(row => row !== check[0])};
   }
   // Only a ledgered 020 may project the two exact extended CHECKs back to
   // the original 005/007 definitions. Source/history records stay unchanged.
@@ -382,7 +407,7 @@ async function inspect(client, migrations, objects) {
     if (matches.length !== 1 || matches[0].definition !== operatorAuditActionCheck(OPERATOR_AUDIT_ACTIONS)) refuse('studio_migration_structure_mismatch');
     auditHistorical = {...objects,constraints:objects.constraints.map(row => row === matches[0] ? {...row,definition:operatorAuditActionCheck(OPERATOR_AUDIT_ACTIONS_006)} : row)};
   }
-  if (rows.some((row, index) => row.structure_checksum !== fingerprint(row.version === '006' ? auditHistorical : ['005','007'].includes(row.version) ? brandingHistorical : row.version === '013' ? movingHistorical : row.version === '014' ? movingPrevious : row.version === '015' ? movingCapacityPrevious : row.version === '017' ? movingCapacityCurrent : row.version === '018' ? dailyBeforeWidening : row.version === '011' ? budgetPrevious : evolved && row.version === '002' ? historical : row.version === '020' ? packagesHistorical : objects, installed[index]))) refuse('studio_migration_structure_mismatch');
+  if (rows.some((row, index) => row.structure_checksum !== fingerprint(row.version === '006' ? auditHistorical : ['005','007'].includes(row.version) ? brandingHistorical : row.version === '013' ? movingHistorical : row.version === '014' ? movingPrevious : row.version === '015' ? movingCapacityPrevious : row.version === '017' ? movingCapacityCurrent : row.version === '018' ? dailyBeforeWidening : row.version === '011' ? budgetPrevious : evolved && row.version === '002' ? historical : row.version === '020' ? packagesHistorical : row.version === '023' ? brandingCurrent : objects, installed[index]))) refuse('studio_migration_structure_mismatch');
   return { objects, applied: rows.map(row => ({ version: row.version, checksum: row.checksum, structureChecksum: row.structure_checksum })), toApply };
 }
 
