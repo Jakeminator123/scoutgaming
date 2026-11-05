@@ -535,7 +535,9 @@ basbilden.
 Under **Bakgrundens händelser** skapar du ljuszoner på en tillåten bakgrundsbild.
 Namnge zonen, beskriv händelsen och välj placering, effekt och styrka. Händelsen
 kan gå löpande, styras av ett klick eller återkomma med intervall, tidsvariation
-och sannolikhet. Dagsljus har ett eget tidsförlopp.
+och sannolikhet. Dagsljus har ett eget tidsförlopp. Med **Av/på** eller **Ett
+tillfälle** klickar spelaren direkt på zonen i spelet; zonens namn är knappens
+namn för skärmläsare.
 
 En exporterad animationsprofil kan importeras tillsammans med **Bakgrundens
 V3-metadata** och de rörelse- eller ljudfiler som saknas. Alla filer måste

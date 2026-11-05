@@ -25,7 +25,8 @@ export function createBackgroundPan(host, pan, {travelPixels, active=()=>true, m
   if(host.style)host.style.touchAction='pan-y pinch-zoom';
   if(host.dataset)host.dataset.backgroundPan='on';
   const usable=()=>!closed&&pan.enabled&&active();
-  const control=target=>Boolean(target?.closest?.(PAN_CONTROLS));
+  // A clickable background zone is part of the picture: a drag from it pans, a press under the threshold clicks it.
+  const control=target=>Boolean(target?.closest?.(PAN_CONTROLS))&&!target.closest('[data-background-zone]');
   function changed(){onChange({lookX:x,lookY:y});}
   function stopFrame(){if(frame!==null)cancelFrame(frame);frame=null;}
   function stopTimer(){if(timer!==null)clearTimer(timer);timer=null;}
