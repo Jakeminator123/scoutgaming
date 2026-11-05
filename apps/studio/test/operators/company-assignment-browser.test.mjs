@@ -24,9 +24,8 @@ function App(){const [id,setId]=useState('alpha'),[standalone,setStandalone]=use
   alias:{react:fileURLToPath(new URL('../../client/node_modules/react',import.meta.url)),'react-dom':fileURLToPath(new URL('../../client/node_modules/react-dom',import.meta.url))},
   plugins:[{name:'unrelated-company-editors',setup(builder){
     builder.onLoad({filter:/\.module\.css$/},()=>({contents:'export default {}',loader:'js'}));
-    builder.onResolve({filter:/\/control-resource-lifecycle$/},args=>args.importer.endsWith('companies-page.tsx')?{path:args.path,namespace:'unused'}:null);
-    builder.onResolve({filter:/\/(?:company-team|company-create|partner-journal-loader\.mjs|partner-appearance-loader\.mjs|room-game-config)$|^\.\/(?:scene-preview|room-picture|room-release|permanent-delete)$/},args=>({path:args.path,namespace:'unused'}));
-    builder.onLoad({filter:/.*/,namespace:'unused'},()=>({contents:'export const CompanyTeam=()=>null,CompanyCreate=()=>null,PartnerJournal=()=>null,PartnerAppearanceLoader=()=>null,RoomGameConfig=()=>null,ScenePreview=()=>null,RoomPicture=()=>null,RoomRelease=()=>null,TrashPermanentDelete=()=>null,ControlResourceLifecycle=()=>null;'}));
+    builder.onResolve({filter:/\/(?:company-team|company-create|partner-journal-loader\.mjs|partner-appearance-loader\.mjs|room-game-config)$|^\.\/(?:scene-preview|room-picture|room-release)$/},args=>({path:args.path,namespace:'unused'}));
+    builder.onLoad({filter:/.*/,namespace:'unused'},()=>({contents:'export const CompanyTeam=()=>null,CompanyCreate=()=>null,PartnerJournal=()=>null,PartnerAppearanceLoader=()=>null,RoomGameConfig=()=>null,ScenePreview=()=>null,RoomPicture=()=>null,RoomRelease=()=>null;'}));
   }}]}).then(result=>result.outputFiles[0].text);
 
 async function withPage(run,prepare=()=>{}){
@@ -105,7 +104,7 @@ test('one catalog refresh follows publishing and its lifecycle readback, with th
 
 test('failed publication readback still refreshes catalog and blocks stale writes until lifecycle retry',{skip:!browserModule},()=>withPage(async(page,state)=>{
   await ready(page);state.lifecycleStatus=503;await scene(page).check();await publish(page).click();
-  await page.getByRole('alert').filter({hasText:'Spelbord och arkiv kunde inte hämtas. Försök igen.'}).waitFor();
+  await page.getByRole('alert').filter({hasText:'Spelborden kunde inte hämtas. Försök igen.'}).waitFor();
   await page.waitForFunction(()=>document.body.textContent.includes('Tilldelning version 2'));
   assert.equal(state.reads,2);assert.equal(await publish(page).isDisabled(),true);
   state.lifecycleStatus=200;await update(page).click();await ready(page);

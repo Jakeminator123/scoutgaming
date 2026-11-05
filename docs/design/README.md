@@ -14,7 +14,7 @@ Reglerna som Admin (`/admin`), partnerportalen (`/partner`), lobbyn (`/lobby`), 
 | R6 | En gemensam sidmall: eyebrow → titel (+ statuschip) → intro → åtgärder till höger → flikrad → tyst notis. Alla ytor följer samma sidmall. | John |
 | R7 | Sju begrepp i UI med ordlistans ord: bordets bild heter **Bordsgrafik** (inte "bord", som förväxlas med Spelbord), `illustration` heter **Lobbybild**, spelbordets egna val heter **Materialval**. Gamla ord bort: lane, sammansättning, scen, scenmall, paket, miljöbild, utseende, branding, rum/spelrum, Croupier. | Ordlistan |
 | R8 | Samma komponenter, olika navigation, egen serverkontroll per nivå. En dold meny är ingen behörighet. | Jakobs målbild regel 2 |
-| R9 | Destruktiva åtgärder beskriver konsekvensen före och kan ångras efter (raderingsmodellen i UI/UX-planen; väntar på Jakobs bekräftelse, och till dess gäller papperskorgen). | AGENTS.md; Jakobs förval |
+| R9 | Destruktiva åtgärder beskriver konsekvensen före. **Ta bort** visar serverns kontroll (vad som påverkas, vad som stoppar, vad som aldrig raderas, om filerna raderas senare) och **Bekräfta** skickar just den kontrollen; ingen papperskorg och inget Ångra ([användarguiden › Ta bort](../../apps/studio/docs/README.md#ta-bort)). | AGENTS.md; Jakobs beslut Q7 (2026-11-04) |
 | R10 | Tangentbord, synligt fokus (`--sg-mark`), status som förstås utan färg, `prefers-reduced-motion`. | client/README |
 
 Spelvyn `/game` (Jakob 3 november):

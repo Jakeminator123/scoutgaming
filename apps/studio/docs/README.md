@@ -18,8 +18,8 @@ Miljöer, Material), **Bolag** (Bolag och spelbord), **Konton** (Konton) och
 | Översikt | `/admin` | Inga; det som väntar på dig, med länk dit det åtgärdas |
 | Dealers | `/admin/dealers`, en dealer `/admin/dealers/{dealer}` | Klipp · Röst och persona · Miljö · Används av · Inställningar; gamla `flik=studio` och `flik=landningar` öppnar Miljö |
 | Miljöer | `/admin/scenes`, en miljö `/admin/scenes?composition=…` | Inga; listan och en miljös editor |
-| Material | `/admin/material?filter=…` | Filtren Bakgrund · Bordsgrafik · Arkiverat |
-| Bolag och spelbord | `/admin/companies?tab=…` | Bolag · Alla spelbord · Papperskorg |
+| Material | `/admin/material?filter=…` | Filtren Bakgrund · Bordsgrafik; gamla `filter=arkiverat` öppnar Bakgrund |
+| Bolag och spelbord | `/admin/companies?tab=…` | Bolag · Alla spelbord; gamla `tab=papperskorg` öppnar Bolag |
 | ett bolag | `/admin/companies/{bolag}?flik=…` | Spelbord · Team · Versioner · Inställningar; gamla `flik=utseende` öppnar Spelbord, `flik=tilldelning` Versioner |
 | ett spelbord | `/admin/rooms/{spelbord}?flik=…` | Materialval · Dealer · Spelinställningar · Tillgänglighet · Bolagets val · Historik |
 | Konton | `/admin/accounts?flik=…` | Spelarkonton · Scoutgamings personal |
@@ -52,17 +52,16 @@ gång sökningen öppnas. Ett bolag öppnas på **Spelbord**, en miljö i sin ed
 Standardvalet gäller nya blackjackspel. Roulette behåller sina egna val.
 I materialbibliotekets ersättningsval kan du även välja **Använd standardmaterialvalets
 bordsgrafik/bakgrund**. Kontrollera vilka miljöer och spel som berörs och bekräfta bytet.
-Originalet finns kvar för låsta spel och arkiveras separat. Bord behöver redan
+Originalet finns kvar för låsta spel och tas bort separat. Bord behöver redan
 vara tillåtna och ha egen kalibrering. Saknad eller ändrad standard, okända
 spelfönster och påverkan på andra spel stoppar bytet.
-Att välja en ny standard flyttar inte befintliga spel. För en miljö finns ett
-separat val: **Ersätt med standard och radera**. Kontrollera listan över berörda
-spelbord och skriv miljöns namn. Spelborden får standardmaterialvalet och miljön tas
-bort ur katalogen; redan låsta spel behåller sina gamla materialval. Historik och
-uppladdade filer behålls. Standardens källa, återställningsberoenden och påverkan
+Att välja en ny standard flyttar inte befintliga spel. När en miljö tas bort
+och spelbord visar den, erbjuder dialogen **Byt spelborden till standarden för
+nya spel** (se [Ta bort](#ta-bort)). Spelborden får standardmaterialvalet och
+miljön tas bort ur katalogen; redan låsta spel behåller sina gamla materialval.
+Journal, ledger och publiceringshistorik behålls. Standardens källa och påverkan
 på andra spel stoppar bytet. Äldre spelmaterial som inte stöder standardbyte
-stoppas redan i kontrollen, före namnbekräftelsen. Dealerradering och fysisk filradering
-är fortfarande separata flöden.
+stoppas redan i kontrollen, före **Bekräfta**.
 
 ### Publicera
 
@@ -103,16 +102,14 @@ börjar med namnet och fortsätter i samma dialog med foto, tyst video eller
 beskrivning. Släpp en fil, välj den eller klistra in med Ctrl + V. Underlaget
 sparas som en egen version för den bekräftade dealern. **Öppna klipp** tar dig
 vidare till samma dealers klippkarta. Ett misslyckat försök behåller utkastet;
-en osäker sparning kontrolleras innan en ny dealer kan skapas. Under listan
-ligger **Papperskorg** (se [Ta bort och återställa](#ta-bort-och-återställa)).
+en osäker sparning kontrolleras innan en ny dealer kan skapas.
 
-**Avveckla** flyttar en dealer till papperskorgen och visar vilka spelbord, bolag och miljöer
-som påverkas. En ersättare är valfri. Utan ersättare fortsätter spelborden
-utan dealerbild; en annan dealer väljs aldrig automatiskt. Pågående spel
-hindrar inte avvecklingen och deras kort, saldo och utfall ändras inte.
-Klipp och andra lagrade original bevaras tills du väljer separat permanent
-radering i papperskorgen. Återställning efter avveckling ger en tom
-dealeridentitet; gamla klippkopplingar och tal återaktiveras inte.
+**Ta bort** i dealerns åtgärdsmeny (i listan och på dealerns sida) visar vilka
+spelbord, bolag, miljöer och klipp som påverkas (se [Ta bort](#ta-bort)). Visar
+ett publicerat spelbord dealern väljer du en ersättare i dialogen; en annan
+dealer väljs aldrig automatiskt. Pågående spel och deras kort, saldo och utfall
+ändras inte. Dealers som arkiverades före Ta bort listas under **Arkiverade
+dealers** och kan bara tas bort.
 
 ### Miljö: dealerns versioner
 
@@ -399,9 +396,9 @@ Spelbord, bolag och miljöer som använder dealern, och **Alla kopplingar**
 
 - **Redo för spel**: checklistan (giv, vila, tal, minst en miljö). Den visar
   läget.
-- Dealerns klipp och arkiv: **Bibliotek** och **Arkiv**, kategorier, **Radera
-  valda** och **Radera alla**. Hela dealern tas bort under Dealers (se
-  [Ta bort och återställa](#ta-bort-och-återställa)).
+- Dealerns klipp och kategorier: **Set & kategorier** och **Klipp**, med
+  **Ta bort** per klipp. Hela dealern tas bort med **Ta bort** i dealerns meny
+  (se [Ta bort](#ta-bort)).
 - **Tekniska detaljer**: dealer-id, lagringsmapp och miljöer.
 
 ## Miljöer
@@ -422,7 +419,7 @@ tillåter.
 
 En äldre miljö öppnas i en egen
 vy med tre delar: **Lager och placering**, **Lobbybild** och **Används av**,
-sist **Radera miljön**. Lager och placering är den enda editorn för miljön;
+sist **Ta bort miljön**. Lager och placering är den enda editorn för miljön;
 klippkartans gamla lagerpanel är borttagen och länkar hit.
 **Alla miljöer** leder tillbaka. Gamla bokmärken (`tab=miljoer`, `tab=mallar`,
 `tab=material`, `tab=bakgrunder` och så vidare) öppnar rätt sida.
@@ -444,7 +441,7 @@ lobbybilden, annars bakgrunden och bordsgrafiken på sin placering för dator.
   sparade miljön för dator (1920 × 1080: bakgrund, bordsgrafik och dealern på
   sin placering) och sparar den som nytt material, "<Miljö> · miljöbild v2".
   Spara utkastet först. Den nya bilden väljs i utkastet. Miljöns äldre
-  exporterade bilder som ingen miljö visar flyttas till materialarkivet (de
+  exporterade bilder som ingen miljö visar läggs undan i registret (de
   räknas inte som bakgrund eller bordsgrafik); den bild miljön visar ligger kvar. Lobbyn visar lobbybilden, annars den publicerade bakgrunden, annars en
   designillustration. Insatsprofilen väljer ingen bild.
 - **Lager och placering**: **Spel** (Blackjack eller Roulette) väljer vad
@@ -456,9 +453,9 @@ lobbybilden, annars bakgrunden och bordsgrafiken på sin placering för dator.
   spelinställningar står som **Förbereds** med varningen "Saknar
   spelinställningar – spelare kan inte sätta sig" och en länk till
   **Spelinställningar**.
-- **Radera miljön**: **Radera permanent** (miljöer har ingen papperskorg).
-  Spara eller kasta utkastet först; serverns kontroll visar vilka spelbord
-  eller tilldelningar som hindrar.
+- **Ta bort miljön**: **Ta bort** med serverns kontroll (se [Ta bort](#ta-bort)).
+  Spara eller kasta utkastet först; dialogen visar vilka spelbord, bolag och
+  tilldelningar som påverkas eller stoppar.
 - **Dealers i den gemensamma miljön** och **Förvald dealer**: här tillåter du
   dealern i miljön, steg 7 i arbetsgången.
 - **Förhandsvisa och placera** växlar mellan tillåtet material utan att ändra
@@ -544,8 +541,8 @@ utkastet. Spelborden får ändringen när de publiceras: öppna spelbordet under
 ## Material
 
 Material (`/admin/material`) är biblioteket med alla filer; miljöerna väljer vad
-de tillåter. Filtren **Bakgrund**, **Bordsgrafik**, **Stol** och **Arkiverat** visar
-biblioteket per lager respektive det arkiverade materialet. **Stol** finns bara som
+de tillåter. Filtren **Bakgrund**, **Bordsgrafik** och **Stol** visar biblioteket
+per lager; det finns inget filter för arkiverat material. **Stol** finns bara som
 uppmätt material: välj **Dealer** och **Lägg till material** (dialogen öppnas med
 typen Stol), eller **Skapa med AI**, som ritar stolen efter en filmad dealers
 profil och sparar den på samma sätt som under Dealer › Miljö.
@@ -556,8 +553,8 @@ Välj **Dealer** och **Lägg till material** för att spara en ny fil som
 uppmätt för den dealern; servern mäter den och binder den till dealerns
 versioner. Utan dealer laddas filen upp under **Äldre material**
 (**Äldre (V2)**: utan manifest och utan mätning per dealer), som äldre
-miljöer och spelbordens materialval väljer från. Arkiverat gäller bara det
-äldre materialet.
+miljöer och spelbordens materialval väljer från. Material som arkiverades
+före Ta bort listas under det äldre materialet och kan bara tas bort.
 
 I **Äldre material** tar **Ladda upp** PNG, JPEG, WebP, MP4 eller
 WebM, högst 128 MB. **Skapa med AI** tar fram förslag efter din beskrivning;
@@ -570,26 +567,23 @@ scenval. **Visa var den används** länkar till varje aktiv miljös **Lager och
 placering**, där du kan förbereda tillåtna bord och deras kalibrering.
 Arkiverade miljöer visas utan editorlänk.
 
-**Flytta till papperskorgen** visar serverns kontroll av berörda miljöer,
-spelbord och bolag. Välj **Ersätt materialet med** för att byta aktiva val och
-behålla spelborden. Servern kontrollerar valet på nytt före bekräftelse och
-publicerar ändringarna när du väljer **Ersätt**. Originalet finns kvar i
-biblioteket tills du arkiverar det separat, även om ett pågående spel har använt det.
+**Ersätt …** i materialkortets meny byter alla aktiva val till en annan fil
+eller till standardens och behåller spelborden. Servern visar berörda miljöer,
+spelbord och bolag, kontrollerar valet på nytt före bekräftelse och publicerar
+ändringarna när du väljer **Ersätt**. Originalet finns kvar i biblioteket tills
+du tar bort det, även om ett pågående spel har använt det.
 Bordsgrafiken måste
 passa samma spel och redan vara tillåten i varje berörd miljö, med egen
 kalibrering där sådan finns. Händelsestyrda klipp som använder originalet
 tas bort från de nya valen; de ersätts inte med andra filmer. Arkiverade
 dealerutkast behålls.
 
-Arkivering behåller spelborden öppna. De visar en redan tillåten reserv för
-bord eller bakgrund, eller lämnar lagret tomt. En bakgrundsupplevelse stängs
-av om någon av dess bundna filer saknas. Pågående spel hindrar inte
-arkiveringen; originalfilen och historiken behålls i papperskorgen.
-Ett uttryckligt byte till en viss ersättare kontrollerar fortfarande dess
-speltyp och kalibrering. Återställning gör filen valbar igen utan att
-återställa redigerbara miljöval eller slå på tal. En oförändrad, fryst spelvy
-kan visa sitt original igen när det åter finns tillgängligt. **Radera permanent**
-är ett eget steg.
+**Ta bort** i materialkortets meny visar serverns kontroll (se
+[Ta bort](#ta-bort)). Spelborden förblir öppna: de visar en redan tillåten
+reserv för bord eller bakgrund, eller lämnar lagret tomt, tills ett nytt val
+publiceras. En bakgrundsupplevelse stängs av om någon av dess bundna filer
+saknas. Pågående spel hindrar inte borttagningen. Ett uttryckligt byte till en
+viss ersättare kontrollerar fortfarande dess speltyp och kalibrering.
 
 #### Bord och bakgrund med AI
 
@@ -642,9 +636,10 @@ spelbordet**, som öppnar samma dialog för det spelbordet.
 
 ## Bolag och spelbord
 
-- **Bolag**: alla aktiva bolag med status, tilldelningens version och antal
-  spelbord. **Nytt bolag** skapar bolaget och bjuder in dess första
-  administratör; nästa steg är **Till bolagets tilldelning**.
+- **Bolag**: alla bolag med status, tilldelningens version och antal
+  spelbord; ett bolag som arkiverades före Ta bort är märkt **arkiverat**.
+  **Nytt bolag** skapar bolaget och bjuder in dess första administratör;
+  nästa steg är **Till bolagets tilldelning**.
 - **Alla spelbord**: alla bolags spelbord, filtrerbara per bolag. **Nytt
   spelbord** förväljer dealer (bara en med hela klippbanken), miljö, namn,
   språk och insatsprofil; allt går att ändra under Avancerat. **Skapa och
@@ -652,7 +647,8 @@ spelbordet**, som öppnar samma dialog för det spelbordet.
   spelbordet öppet med tilldelning och spelinställningar i en publicering.
   Stannar kedjan visas en mening och en knapp; ett nytt försök använder samma
   miljö. Bakgrund och bordsgrafik väljer du efteråt under Materialval.
-- **Papperskorg**: arkiverade bolag och spelbord.
+  Spelbord som arkiverades före Ta bort listas under **Arkiverade spelbord**
+  och kan bara tas bort.
 
 ### Ett bolag
 
@@ -663,7 +659,7 @@ hör till ett bolag; tills dess finns de under Konton › Spelarkonton, och
 API-nycklarna under System › Integration.
 
 - **Spelbord**: bolagets spelbord, **Nytt spelbord**, startadress per
-  spelbord och bolagets papperskorg. Materialval, dealer, spelinställningar
+  spelbord och bolagets arkiverade spelbord (bara **Ta bort**). Materialval, dealer, spelinställningar
   och publicering ändras på varje spelbord.
 - **Versioner › Tilldelning**: en form med en knapp. Kryssa i de miljöer bolaget får
   använda; dealers, bakgrunder och bordsgrafik följer med via miljöerna.
@@ -685,8 +681,7 @@ API-nycklarna under System › Integration.
   får en aktiveringslänk. **Vad får rollerna göra?** visar rollernas
   rättigheter. Administratören utses bara av Admin, och den sista
   administratören kan inte stängas av.
-- **Inställningar**: namn, status, **Livscykel** (**Flytta bolag till
-  papperskorgen**, **Återställ bolag**), **Standard för nya spel** (välj ett
+- **Inställningar**: namn, status, **Ta bort bolaget**, **Standard för nya spel** (välj ett
   publicerat blackjackbord och **Använd som standard**; befintliga spel flyttas
   inte) och **Journal**: bolagets ändringar
   med tid, aktör, åtgärd och version; **Hämta äldre ändringar** visar nästa
@@ -803,36 +798,41 @@ och upprepa ändrar osända satsningar; snurra skickar rundan. Roulette har enke
 nolla, samma inloggning och demosaldo som Blackjack och ingen gemensam
 nedräkning mellan spelare.
 
-## Ta bort och återställa
+## Ta bort
 
-Varje borttagning öppnar en bekräftelseruta som visar konsekvenserna och kör
-serverns kontroll. Du skriver aldrig in något id. **Avbryt** eller Esc ändrar
-ingenting; nekar servern visas orsaken.
+Jakobs beslut 2026-11-04: borttagning är ett steg för dealer, material, miljö,
+bolag, spelbord och klipp. Det finns ingen papperskorg och inget Ångra.
+**Ta bort** öppnar en dialog som först kör serverns kontroll och visar:
 
-- **Klipp** (Dealers › Inställningar): **Radera** flyttar klippet till
-  **Arkiv**; **Radera valda** och **Radera alla** gör samma sak i grupp. I
-  arkivet finns **Återställ** och **Radera permanent**. Borttaget material
-  slutar användas direkt. Om en uppladdning eller kontroll av filägarskap
-  ännu pågår visas väntande fysisk radering, som kan slutföras senare.
-- **Dealers**: **Arkivera** i dealerlistan flyttar dealern till
-  **Papperskorg** under Dealers och stänger av AI-tal. Spelborden finns kvar
-  och källfiler bevaras. **Återställ** ger dealern tillbaka som utkast utan
-  att återaktivera tal. **Radera permanent** kräver
-  kryss i **Jag förstår att filerna raderas permanent**. Vid avbrott visas
-  **Slutför radering**.
-- **Bolag**: **Flytta bolag till papperskorgen** under bolagets
-  Inställningar stänger portalen och flyttar alla bolagets spelbord till
-  papperskorgen med historiken bevarad. **Återställ bolag** öppnar inga
-  spelbord: återställ varje spelbord under Papperskorg (det kommer tillbaka
-  pausat) och öppna det under Tillgänglighet när beroendena är giltiga.
-- **Spelbord**: Admin har i dag ingen knapp för att flytta ett enskilt
-  spelbord till papperskorgen; pausa det under Tillgänglighet.
-- **Material**: bakgrunder och bordsgrafik flyttas till Material ›
-  Arkiverat och kopplas loss där de används; publicerade versioner behålls.
-- **Miljöer**: borttagning ändrar utkastet; publicerade spelbord behåller
-  sin version. **Radera permanent** ligger i miljöns egen vy under **Radera
-  miljön** och går bara när inget spelbord och ingen aktiv tilldelning
-  använder miljön.
+- **vad som påverkas**: spelbord (med bolag och läge), bolag, publicerade
+  versioner, miljöer och klipp;
+- **vad som stoppar**, med en mening om var det åtgärdas. Visar ett publicerat
+  spelbord en dealer väljer du en ersättare i dialogen; visar ett spelbord en
+  miljö kan du byta spelborden till standarden för nya spel. **Bekräfta** är
+  avstängd tills kravet är löst;
+- **vad som aldrig raderas**: journalen, ledgern (saldon och spelomgångar) och
+  publiceringshistoriken;
+- om **filerna raderas senare**, när inget annat längre pekar på dem.
+
+**Bekräfta** skickar exakt den kontroll du såg. Har något ändrats sedan dess
+nekar servern och dialogen säger det i klartext; välj **Kontrollera igen**.
+Du skriver aldrig in något id. **Avbryt** eller Esc ändrar ingenting.
+
+- **Dealer**: **Ta bort** i dealerlistans meny eller på dealerns sida.
+- **Klipp**: **Ta bort** per klipp under Dealers › Inställningar och på det
+  valda klippet i klippkartan.
+- **Material**: **Ta bort** i materialkortets meny; **Ersätt …** är ett eget
+  val som behåller originalet.
+- **Miljö**: **Ta bort miljön** längst ned i miljöns vy.
+- **Bolag**: **Ta bort bolaget** under bolagets Inställningar. Bolaget stängs
+  och får en sista version utan spelbord; bolagsraden, versionerna, spelarna
+  och nycklarna finns kvar som historik, och ett borttaget bolag kan inte
+  återställas.
+- **Spelbord**: **Ta bort** i spelbordets meny. Bolaget får en ny version
+  utan spelbordet.
+
+Det som arkiverades före Ta bort (dealers, material, bolag och spelbord) listas
+där det hör hemma, märkt arkiverat, och kan bara tas bort.
 
 ## Lobby och spelstart
 
