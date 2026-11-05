@@ -5,3 +5,6 @@ export type BackgroundExperience={schemaVersion:1;versionId:string;backgroundId:
   profile:BackgroundAnimationProfile;media:{sha256:string;assetId:string}[]};
 export function backgroundExperienceAssetIds(value?:BackgroundExperience):string[];
 export function validateBackgroundExperience(value:unknown,options?:{assets?:LayerAsset[];allowed?:string[]}):BackgroundExperience;
+export const BACKGROUND_EXPERIENCE_DECIMALS:number;
+export function compactBackgroundExperience<T>(value:T):T;
+export function sameBackgroundExperience(left:unknown,right:unknown):boolean;
