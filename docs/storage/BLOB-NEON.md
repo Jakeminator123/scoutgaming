@@ -163,11 +163,22 @@ Frysta importkällor i `apps/studio/lib/dealers/dealer-import-sources.mjs` anvä
 
 ## Radering
 
-Arkivering och återställning ändrar registerstatus utan att ändra mediebytes. Permanent radering är det sista steget för exakt valda, registrerade medier. Uttryckligt beställd avveckling av original, som Astrid, följer [avvecklingsordningen nedan](#avveckling-av-produktdata-och-original) och uppdragets bevaringsgränser; andra källoriginal och historik raderas inte som bieffekt. Skydden som finns i koden ska återanvändas, inte byggas om:
+**Ta bort** är ett steg för dealer, material, miljö, bolag, spelbord och klipp (Jakobs beslut Q7, 2026-11-04): ingen papperskorg, inget Ångra-fönster och ingen spärr. Varje typ har en läsande kontroll som visar konsekvensen och en radering som kräver kontrollens token:
 
-- Arkivering före permanent radering, revisions- och hashkontroll, objektlås och sekvensen `pending → radera Blob → deleted` med förnyad behörighetskontroll (`apps/studio/lib/studio-media-deletion.mjs`).
+| Typ | Kontroll och radering | Kod |
+| --- | --- | --- |
+| Dealer | `POST /studio/api/dealers/delete-check`, `delete` | `apps/studio/lib/dealers/dealer-deletion.mjs` |
+| Material | `POST /studio/api/layer-assets/delete-check`, `delete` | `apps/studio/lib/layer-asset-deletion.mjs` |
+| Miljö, bolag, spelbord | `POST /studio/api/admin/resource-delete-check`, `resource-delete` | `apps/studio/lib/permanent-deletion-api.mjs` |
+| Klipp | `POST /studio/api/videos/delete-check`, `delete` | `apps/studio/lib/studio-media-deletion.mjs` |
+
+Kontrollen svarar med `affects` (spelbord, bolag, versioner, miljöer, klipp), `requires`, `keeps` (`journal`, `ledger`, `publicationHistory`) och en token över allt den läste; en ändring efter kontrollen ger `studio_conflict`. `requires` stoppar bara när servern annars skulle peka på något som inte finns: ett publicerat spelbord som visar dealern eller miljön behöver dagens ersättare, standardutseendet behöver sitt spelbord, sin miljö och sitt bolag, och ett klipp som fortfarande är bundet eller publicerat behåller dagens regel. Papperskorgsläge, spelare, saldo, nycklar och publicerade versioner stoppar aldrig. Ledger, journal och publiceringshistorik raderas aldrig: ett borttaget spelbord lämnar en ny paketversion och en journalpost, ett borttaget bolag stängs och får `deletedAt` i livscykeln medan bolagsraden, journalen, paketen, spelarna och nycklarna blir kvar, och id återanvänds aldrig. Ett borttaget bolag kan inte återställas och visas inte i Admins listor. Mediebytes raderas bara genom referensgrinden nedan, när inget annat refererar dem. Papperskorgsvägarna (`dealers/archive`, `videos/archive`, `material-trash`, `operator-lifecycle`, `room-lifecycle`) finns kvar tills Admin-klienten har gått över till Ta bort.
+
+Uttryckligt beställd avveckling av original, som Astrid, följer [avvecklingsordningen nedan](#avveckling-av-produktdata-och-original) och uppdragets bevaringsgränser. Skydden som finns i koden ska återanvändas, inte byggas om:
+
+- Revisions- och hashkontroll, objektlås och sekvensen `pending → radera Blob → deleted` med förnyad behörighetskontroll (`apps/studio/lib/studio-media-deletion.mjs`). Ett aktivt klipp arkiveras och får `pending` i samma transaktion; en öppen uppladdningsgrant (15 minuter från registreringen, ingen för rader utan registreringslogg) skjuter bara upp dess bytes, och varje ägarprov nedan stoppar borttagningen med sin egen kod även inom fönstret.
 - `inspectMediaDeletion` (`packages/studio-registry/server/repository.mjs`) läser dokument, paket, alias, Forge-profiler och icke-avslutade Forge-jobb, sparade talrepliker och talpaketens metadata, och kontrollerar Neons runtimeindex. Saknade tabeller, fler sidor eller okända svar stoppar raderingen.
-- Aktiva referenser, publicerade paket, andra ägares poster och aktiva uppladdningar spärrar.
+- Aktiva referenser, publicerade paket och andra ägares poster håller kvar bytes. För ett enskilt klipp stoppar de också borttagningen, eftersom spelbordet annars tappar sin uppspelning; aktiva uppladdningar skjuter bara upp städningen.
 - En aktiv GPU-session, giltig tallease eller oavslutad helfilsbegäran i miljön stoppar radering konservativt, eftersom äldre talsessioner saknar exakta indatareferenser.
 - Nya Forge-jobb kontrolleras atomiskt mot pending, deleted och arkiverad media under samma scopelås; ett sent providerutfall får aldrig återaktivera raderad media.
 
@@ -226,11 +237,12 @@ har ett eget verifierat kontrakt.
 Prov: `apps/studio/test/media/lifecycle/material-trash.test.mjs` och
 `test/rooms/shared-room-access.mjs` och `test/blackjack/blackjack-table.mjs`.
 
-Materialpapperskorgen erbjuder **Radera permanent** för bord och bakgrunder.
-`POST /studio/api/layer-assets/delete-check` tar exakt `{id, expectedRevision,
-pathname, sha256, size}`. Apply tar samma tuple och kontrollens `planHash`.
-Även ett aktivt material kan tas bort genom API:t; kopplingarna frikopplas i
-samma transaktion. Capabilitet **41**, `presentationRetirement:
+Material tas bort med `POST /studio/api/layer-assets/delete-check`, som tar exakt
+`{id, expectedRevision, pathname, sha256, size}` och visar miljöerna som har
+materialet och bolagen, versionerna och spelborden vars publicerade version
+visar det. Apply tar samma tuple och kontrollens `planHash`, som binder även den
+konsekvensen: en ny publicering efter kontrollen ger `studio_conflict`. Ett
+aktivt material tas bort direkt; kopplingarna frikopplas i samma transaktion. Capabilitet **41**, `presentationRetirement:
 'scoped-absence-v1'`, krävs före första skrivningen. Leverera alla läsare först.
 
 Apply tar bort valet direkt och skriver en beständig `layerAssetDeletions`-post
@@ -250,8 +262,9 @@ städning väntar tills biblioteket öppnas igen.
 Uppladdningsgrants dräneras i 15 minuter innan bytes tas bort. Andra scopes,
 mediaalias, bolagsmaterial, runtimekataloger och pågående Forge-/talägare kan
 skjuta upp fysisk städning; okänd täckning gör samma sak. Egna frysta
-presentationspaket, utkast och rumspins är historiska bildval och låser inte
-produktvalet eller filen. Historik, spelbevis och pengajournaler raderas inte.
+presentationspaket, utkast och rumspins är historiska bildval och låser varken
+produktvalet eller filen, inte heller bolagets aktuella publicerade version (Q7);
+kontrollen visar dem som konsekvens. Historik, spelbevis och pengajournaler raderas inte.
 Samma scope-/objektlås och tombstones skyddar alla återimporterande skrivare.
 Prov: `apps/studio/test/media/lifecycle/layer-asset-deletion.test.mjs`.
 
@@ -269,8 +282,13 @@ skrivs inte om. En uttrycklig ersättare måste redan ingå i samma bolags
 publicerade presentation och passa spelet. En annan bolagsdealer lånas aldrig.
 Spelregler, insatsgränser, tider, kort och pengar förblir serverägda.
 
-Permanent dealerradering tar bort identiteten ur papperskorgen direkt och
-skriver pending på dess filer atomiskt. Samma automatiska rescan städar dem;
+Ta bort på en aktiv dealer frikopplar den först i en transaktion, med ersättare
+som ovan eller som dagens arkivering när inget publicerat spelbord visar den,
+och tar sedan bort katalogposten och skriver pending på dess filer atomiskt.
+Kontrollen prövar det andra steget innan det första skrivs. Avbryts raderingen
+mellan stegen står dealern kvar som katalogpost utan uppspelning, och nästa Ta
+bort fortsätter därifrån. En dealer i den gamla papperskorgen tas bort på samma
+sätt. Samma automatiska rescan städar filerna;
 providerfel återför inte dealern till valen. Andra dealers och främmande
 byteägare behålls. Exakt oförändrad aktuell presentation kan följa med senare
 rumsarkivering eller branding utan att de pensionerade filerna återaktiveras.
@@ -280,8 +298,9 @@ Nya eller ändrade referenser måste fortfarande finnas i dagens scoped register
 
 Uttryckligt beställd avveckling kan även omfatta original. Uppdragets aktuella
 kandidater och bevaringsidentiteter står i [körplanen](../plans/organisation/KORPLAN-v2.md#data-och-medieavveckling),
-inte i en gammal objektlista. Vanlig livscykel får fortfarande inte radera
-källmedia, historik eller plånboksjournal som bieffekt.
+inte i en gammal objektlista. Ta bort raderar källmedia bara genom
+referensgrinden när inget annat refererar dem, och aldrig historik eller
+plånboksjournal.
 
 1. Frys miljö, scope, exakt kandidatlista, konsumenter och revisioner; kontrollera pågående jobb och andra agenters ägarskap. Följ `operator-store.mjs`, publicerade `operator_packages.rooms` och sparade paket som aktiva rum eller låsta konfigurationer använder. Administrationsdokumentets gamla rumskopia är inte rumsregistret.
 2. Följ dealerposter, `media_records`, registrerade filmprofiler, lager, `shared_table_configs` och deras heads/materialrevisioner. För tal behövs profiler, `moving_speech_bindings`, driftprofiler, bankkarta, journal, budget, reservationer och callbackbindningar. Följ körbara anrop; en textreferens eller ett tomt rum räcker inte.
@@ -349,7 +368,7 @@ Flödet är OpenClaw-beslut → registrerad röst (TTS) → exakt PCM → vald o
 | --- | --- |
 | Import och klassning | `apps/studio/lib/dealers/dealer-import-*.mjs`, `packages/presentation/contracts/video-intake.mjs`, `packages/presentation/contracts/schemas/video.schema.json` |
 | Pose och utdelning | `packages/presentation/runtime/filmed-deal-sequence.mjs`, `services/game/filmed-deal-selection.mjs` |
-| Register och radering | `packages/studio-registry/server/repository.mjs`, `apps/studio/lib/studio-media-deletion.mjs`, `apps/studio/lib/dealers/dealer-lifecycle.mjs` |
+| Register och radering | `packages/studio-registry/server/repository.mjs`, `apps/studio/lib/studio-media-deletion.mjs`, `apps/studio/lib/dealers/dealer-deletion.mjs`, `apps/studio/lib/dealers/dealer-lifecycle.mjs`, `apps/studio/lib/permanent-deletion-api.mjs` |
 | Talrepliker | `packages/presentation/server/speech-reply-repository.mjs` |
 | Import av färdigt runtimeindex | `ops/neon-studio/runtime-media-import-run.mjs` och `runtime-media-import.mjs`: verifierar färdigt index och scoped katalogrevision före Neon-import och lägger bara till rader; en plan som skulle ta bort eller ändra en lagrad rad nekas. Ingen Blob-uppladdning. Den avslutade massuppladdningens exporter är pensionerad; privata migrationskvitton behålls som bevis. |
 | Rörligt tal | `services/moving-gpu-worker/`, `services/game/moving-speech-*.mjs`, `services/game/generated-speech-stream.mjs` |
