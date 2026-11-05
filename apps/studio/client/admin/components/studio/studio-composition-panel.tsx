@@ -42,15 +42,19 @@ export function StudioCompositionPanel({operatorId,operatorSlug,operatorName,loc
   const {dealerId:previewDealer,backgroundId:previewBackground,backgroundBases,tables:editableTables,tableAsset,video,media}=useScenePreviewMedia({project,inventory,lane,game,dealerId,choices});
   const selectPreview=(role:'table'|'background'|'dealer',id:string)=>setPreviewSelection({...choices,compositionId:lane?.id??'',[role]:id});
   // Standardbord: the dealer's film bank names a table graphic with a measured placement. A new environment
-  // without placement of its own gets it in the draft when editing starts; Återställ till standarden sets it again.
+  // without a default table graphic or placement of its own gets the bank's standard (never an alternative
+  // that is only open in the preview) in the draft when editing starts; Återställ till standarden sets the
+  // standard or alternative in view again.
   const tableStandard=useTableStandard({dealerId:game==='blackjack'?previewDealer:'',compositionId:lane?.id,tableId:tableAsset?.id,refreshKey:savedProject?.revision}),standard=tableStandard?.standard??null;
-  const standardPlan=(mode:'prefill'|'reset')=>lane&&standard?laneWithTableStandard({project,compositionId:lane.id,dealerId:previewDealer,standard,mode,tableId:tableAsset?.id}):null;
+  const bankStandard=tableStandard?.bankStandard??null;
+  const standardPlan=(mode:'prefill'|'reset')=>{const chosen=mode==='prefill'?bankStandard:standard;
+    return lane&&chosen?laneWithTableStandard({project,compositionId:lane.id,dealerId:previewDealer,standard:chosen,mode,tableId:tableAsset?.id}):null;};
   const prefilled=useRef(new Set<string>());
   useEffect(()=>{
-    if(!editing||!lane||standard?.status!=='ready')return;
-    const key=lane.id+':'+standard.tableId;if(prefilled.current.has(key))return;prefilled.current.add(key);
+    if(!editing||!lane||bankStandard?.status!=='ready')return;
+    const key=lane.id+':'+bankStandard.tableId;if(prefilled.current.has(key))return;prefilled.current.add(key);
     const plan=standardPlan('prefill');if(plan?.reason===null&&plan.changed&&plan.lane)change(plan.lane);
-  },[editing,lane?.id,standard]);
+  },[editing,lane?.id,bankStandard]);
   function change(next:StudioLane) { if(locked||!lane)return false;try{onEdit(validateProject({...project,lanes:project.lanes?.map(row=>row.id===lane.id?next:row)}));setError('');return true;}catch(cause){setError((cause as Error).message);return false;} }
   const copyChoices=editableTables.filter(row=>row.id!==tableAsset?.id&&settings.blackjackTables?.some(profile=>profile.tableId===row.id));
   const copySource=copyChoices.some(row=>row.id===copyTable)?copyTable:copyChoices[0]?.id??'';
