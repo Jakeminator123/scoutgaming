@@ -2,6 +2,7 @@
 import type { BackgroundDoc, ChairDoc, CoordinateLists, DealerDoc, MediaIndex, SceneDoc, TableDoc } from '../lib/coordinates/types.mjs';
 import { buildEventSchedule, hashSeed, type ScheduledEvent } from './clock.mjs';
 import { buildTimeline, frameAtMs, type Timeline, type TimelineItem } from './timeline.mjs';
+import { switchDealerSequence } from '../lib/clipmap/switch-dealer.mjs';
 import type { DealerFit } from './geometry.mjs';
 
 /** Scenfilen med studions egna tillägg (dealerFit), som validate.mjs släpper igenom som extrafält. */
@@ -24,8 +25,19 @@ export function framesFromIndex(index: MediaIndex | null) {
   return (path: string) => index?.files?.[path]?.frames ?? null;
 }
 
-export function sceneTimeline(scene: Partial<SceneDoc> | null, dealer: DealerDoc | null, index: MediaIndex | null): Timeline {
-  return buildTimeline(scene, dealer, { framesFor: framesFromIndex(index) });
+/**
+ * Tidslinjen för scenen med `dealer`. Är dealern bytt mot scenens (`sceneDealer`) mappas sekvensen om
+ * per fack (switchDealerSequence); fack som saknas hos nya dealern ger en samlad varning i stället för
+ * en per steg.
+ */
+export function sceneTimeline(scene: Partial<SceneDoc> | null, dealer: DealerDoc | null, index: MediaIndex | null, sceneDealer?: DealerDoc | null): Timeline {
+  const options = { framesFor: framesFromIndex(index) };
+  if (!scene || !dealer || !sceneDealer || sceneDealer.id === dealer.id || !scene.sequence?.length) return buildTimeline(scene, dealer, options);
+  const switched = switchDealerSequence(scene.sequence, sceneDealer, dealer);
+  const timeline = buildTimeline({ ...scene, sequence: switched.sequence }, dealer, options);
+  if (!switched.warning) return timeline;
+  const missing = new Set(switched.missingSlots);
+  return { ...timeline, warnings: [switched.warning, ...timeline.warnings.filter(w => !(w.code === 'slot-empty' && w.slot && missing.has(w.slot)))] };
 }
 
 /** Automatiken i fast tid: frö ur scenens id, så att samma scen alltid får samma händelser. */

@@ -103,7 +103,9 @@ export function StudioWorkspace({ lists, index, initialScene, dock, links, runwa
   const liveNow = useCallback(() => performance.now() - liveStart.current, []);
 
   const timelineScene = useMemo(() => ({ ...(scene ?? {}), id: scene?.id ?? 'studio', sequence: scene?.sequence }), [scene]);
-  const timeline = useMemo(() => sceneTimeline(timelineScene, dealer, index), [timelineScene, dealer, index]);
+  // Bytt dealer mot scenens: sekvensen mappas om per fack mot scenens egen dealer.
+  const sceneDealer = current<DealerDoc>('dealer', scene?.dealer ?? null);
+  const timeline = useMemo(() => sceneTimeline(timelineScene, dealer, index, sceneDealer), [timelineScene, dealer, index, sceneDealer]);
   const fixedSchedule = useMemo(() => sceneSchedule(timelineScene, timeline.durationMs, events), [timelineScene, timeline.durationMs, events]);
   const liveSchedule = useMemo(() => events.auto && !reduced ? buildEventSchedule({ ids: events.ids, pace: events.pace, seed: hashSeed(sceneId ?? 'studio'), durationMs: LIVE_HORIZON_MS }) : [], [events, reduced, sceneId]);
   const schedule = useMemo(() => manual.reduce((list, item) => withManualEvent(list, item.id, item.startMs, item.seed), mode === 'live' ? liveSchedule : fixedSchedule), [manual, mode, liveSchedule, fixedSchedule]);
