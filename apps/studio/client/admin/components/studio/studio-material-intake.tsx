@@ -7,7 +7,7 @@ import {Dialog} from '../ui/dialog';
 import {buttonVariants} from '../ui/kit';
 
 const field='w-full rounded-lg border border-sg-border bg-sg-bg px-3 py-2 text-sm';
-const roles:Record<StudioMaterialRole,string>={background:'Bakgrund',table:'Bord',chair:'Stol'};
+const roles:Record<StudioMaterialRole,string>={background:'Bakgrund',table:'Bordsgrafik',chair:'Stol'};
 export function StudioMaterialIntake({dealerId,revision,disabled,onSaved,onBusyChange,onRefresh}:{dealerId:string;revision:number|null;disabled:boolean;
   onSaved:(value:{material:StudioMaterialVersion;revision:number})=>void;onBusyChange:(busy:boolean)=>void;onRefresh:()=>Promise<void>}){
   const [open,setOpen]=useState(false),[role,setRole]=useState<StudioMaterialRole>('background'),[label,setLabel]=useState('');
@@ -21,7 +21,7 @@ export function StudioMaterialIntake({dealerId,revision,disabled,onSaved,onBusyC
   async function readManifest(value?:File){
     if(!value)return;setBusy(true);
     try{if(value.size>32768)throw Error('Metadatafilen är för stor.');const next=validateMediaStandardV3(JSON.parse(await value.text()));
-      if(!['background','table','chair'].includes(next.kind))throw Error('Välj metadata för bakgrund, bord eller stol.');
+      if(!['background','table','chair'].includes(next.kind))throw Error('Välj metadata för bakgrund, bordsgrafik eller stol.');
       if(mounted.current){setManifest(next);setRole(next.kind as StudioMaterialRole);changed();}
     }catch(cause){if(mounted.current)setError((cause as Error).message);}
     finally{if(mounted.current)setBusy(false);}
@@ -38,7 +38,7 @@ export function StudioMaterialIntake({dealerId,revision,disabled,onSaved,onBusyC
     finally{request.current=null;if(mounted.current)setBusy(false);}
   }
   return <><button className={buttonVariants()} disabled={disabled} onClick={()=>setOpen(true)}><Upload aria-hidden="true"/>Lägg till material</button>
-    <Dialog open={open} title="Ny materialversion" description="Spara bakgrund, bord eller stol som en egen version. Originalet och transparensen behålls. Materialet väljs i ditt utkast."
+    <Dialog open={open} title="Ny materialversion" description="Spara bakgrund, bordsgrafik eller stol som en egen version. Originalet och transparensen behålls. Materialet väljs i ditt utkast."
       busy={busy} ariaBusy={busy} onClose={close} footer={<button className={buttonVariants({variant:'primary'})} disabled={busy||!file||!label.trim()} onClick={()=>void save()}>{busy?'Sparar…':'Spara materialversion'}</button>}>
       <fieldset disabled={busy} className="m-0 grid min-w-0 gap-4 border-0 p-0">
         <label>Typ<select aria-label="Materialtyp" className={field} value={role} onChange={e=>{setRole(e.target.value as StudioMaterialRole);setManifest(null);changed();}}>{Object.entries(roles).map(([value,text])=><option key={value} value={value}>{text}</option>)}</select></label>

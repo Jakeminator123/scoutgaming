@@ -19,12 +19,12 @@ export function DealerRetirementDialog({review,busy,disabled,stale,onReplacement
   const operatorName=(id:string)=>impact?.operators.find(row=>row.id===id)?.name??id;
   const roomName=(room:DealerRetirementImpact['rooms'][number])=>`${room.name} (${room.id}) · ${operatorName(room.operatorId)}`;
   return <ConfirmDialog open={review!==null} title={`Avveckla ${review?.name??'dealer'}`} description="Dealern flyttas till papperskorgen. Spelborden fortsätter utan den borttagna dealern. Spelomgångar och publiceringshistorik behålls."
-    checking={review?.checking} checkingLabel="Kontrollerar spelbord, bolag, scener och återställning…" busy={busy} busyLabel="Avvecklar…" error={error}
+    checking={review?.checking} checkingLabel="Kontrollerar spelbord, bolag, miljöer och återställning…" busy={busy} busyLabel="Avvecklar…" error={error}
     consequences={impact?[
       `${plural(impact.mediaCount,'mediefil','mediefiler')} bevaras i lagringen. Permanent radering är en separat åtgärd i papperskorgen.`,
       impact.rooms.length?`Spelbord som fortsätter: ${impact.rooms.map(roomName).join('; ')}.`:'Inga spelbord påverkas. Ingen ersättare behövs.',
       impact.operators.length?`Berörda bolag: ${impact.operators.map(row=>`${row.name} (${row.id})`).join(', ')}.`:'Inga bolag berörs.',
-      impact.compositions.length?`Berörda scener: ${impact.compositions.map(row=>`${row.label} (${row.id})`).join(', ')}.`:'Inga scener berörs.',
+      impact.compositions.length?`Berörda miljöer: ${impact.compositions.map(row=>`${row.label} (${row.id})`).join(', ')}.`:'Inga miljöer berörs.',
       ...(impact.drafts.length?[`Sparade bolagsutkast uppdateras: ${impact.drafts.map(row=>operatorName(row.operatorId)).join(', ')}.`]:[]),
       ...(impact.restoreRooms.length?[`Sparad återställning släpps för: ${impact.restoreRooms.map(roomName).join('; ')}. Rummen öppnas inte.`]:[]),
     ]:[]}

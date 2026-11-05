@@ -82,7 +82,7 @@ test('the badge follows the check: calm, missing or malformed checks show nothin
   // A green-screen idle is not drawn without the compositor's keying, and says so.
   const green=saved({compositing:{mode:'green-screen',threshold:.2,softness:.1,despill:0}});
   const html=renderToStaticMarkup(h(AiProposalPreview,{role:'background',proposal:proposal(1920,1080),project:green.project,inventory:green.inventory,laneId:green.lane.id}));
-  assert.doesNotMatch(html,/data-layer="dealer"/);assert.match(html,/dealern \(grön skärm visas bara i scenen\)/);
+  assert.doesNotMatch(html,/data-layer="dealer"/);assert.match(html,/dealern \(grön skärm visas bara i spelbilden\)/);
 });
 
 test('a table with tableFront lies over the dealer, as in the compositor',()=>{

@@ -199,7 +199,7 @@ export function AiBackgroundDialog({role = 'background', game = 'blackjack', dea
   const theme = table;
   const footer = phase === 'saving' ? undefined : <>
     {phase === 'generating' ? <Button onClick={() => request.current?.abort()}>Avbryt</Button> : null}
-    {phase === 'form' && theme ? <Button disabled={!ready || !available(true)} onClick={() => void generate(true)}><Layers aria-hidden="true" />Skapa bord + bakgrund</Button> : null}
+    {phase === 'form' && theme ? <Button disabled={!ready || !available(true)} onClick={() => void generate(true)}><Layers aria-hidden="true" />Skapa bordsgrafik + bakgrund</Button> : null}
     {phase === 'form' ? <Button variant="primary" disabled={!ready || exhausted} onClick={() => void generate(false)}><Sparkles aria-hidden="true" />Skapa förslag</Button> : null}
     {phase === 'results' ? <>
       <Button disabled={!ready || !available(Boolean(drawn?.theme))} onClick={() => void generate(Boolean(drawn?.theme))}><RefreshCw aria-hidden="true" />Skapa nya</Button>
@@ -207,8 +207,8 @@ export function AiBackgroundDialog({role = 'background', game = 'blackjack', dea
     </> : null}
   </>;
   const results = (kind: Role) => proposals[kind].length ? <div className="grid gap-2">
-    <p className="m-0 font-medium">{drawn?.theme ? (kind === 'table' ? 'Välj bord' : 'Välj bakgrund') : 'Välj ett förslag'}</p>
-    <div className="grid grid-cols-2 gap-3" role="radiogroup" aria-label={kind === 'table' ? 'Förslag på bord' : 'Förslag på bakgrund'}>
+    <p className="m-0 font-medium">{drawn?.theme ? (kind === 'table' ? 'Välj bordsgrafik' : 'Välj bakgrund') : 'Välj ett förslag'}</p>
+    <div className="grid grid-cols-2 gap-3" role="radiogroup" aria-label={kind === 'table' ? 'Förslag på bordsgrafik' : 'Förslag på bakgrund'}>
       {proposals[kind].map((row, index) => <button key={row.id} type="button" role="radio" aria-checked={selected[kind] === row.id} disabled={phase === 'saving'}
         className={cn('relative overflow-hidden rounded-lg border-2 bg-sg-surface-2', selected[kind] === row.id ? 'border-sg-lime' : 'border-sg-border')} onClick={() => setSelected(current => ({...current, [kind]: row.id}))}>
         <img src={row.dataUrl} alt={`Förslag ${index + 1}`} className="block h-auto w-full" />
@@ -314,7 +314,7 @@ export function AiBackgroundDialog({role = 'background', game = 'blackjack', dea
               {Array.from({length: AI_IMAGE_MAX_PROPOSALS}, (_, index) => index + 1).map(value => <option key={value} value={value}>{value}</option>)}
             </select>
           </label>
-          {theme ? <p className="m-0 text-xs text-sg-muted">Bord + bakgrund använder samma beskrivning, stil och inspirationsbild ({count * 2} bilder).</p> : null}
+          {theme ? <p className="m-0 text-xs text-sg-muted">Bordsgrafik + bakgrund använder samma beskrivning, stil och inspirationsbild ({count * 2} bilder).</p> : null}
         </div> : null}
 
         {phase === 'generating' ? <div className="grid gap-2">
@@ -328,7 +328,7 @@ export function AiBackgroundDialog({role = 'background', game = 'blackjack', dea
           {drawn?.theme ? <>{results('table')}{results('background')}</> : results(role)}
           {preview ? <div className="grid gap-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="m-0 font-medium">Förhandsvisning i scenen</p>
+              <p className="m-0 font-medium">Förhandsvisning i spelbilden</p>
               {!table && templates.length ? <label className="flex items-center gap-2 text-xs text-sg-muted">Miljö
                 <select className={cn(field, 'w-auto py-1 text-xs')} value={previewId} disabled={phase === 'saving'} onChange={event => setPreviewId(event.target.value)}>
                   {templates.map(row => <option key={row.id} value={row.id}>{row.label}</option>)}

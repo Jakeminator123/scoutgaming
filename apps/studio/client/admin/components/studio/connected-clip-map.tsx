@@ -362,7 +362,7 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
     return true;
   }
   // The environment editor under Miljöer gets the map's company and table, so Publicera sparad placering for that
-  // company is one click away, as the retired Scen & lager panel was.
+  // company is one click away, as the retired layers panel was.
   const scenesHref=environmentHref(lane?.id,{...(operator?{operator:operator.id}:{}),...(room?{table:room.id}:{}),...(game==='roulette'?{game}:{})});
   const dealerHref=(flik:string,extra:Record<string,string>={})=>dealer?`/admin/dealers/${encodeURIComponent(dealer.id)}?`+new URLSearchParams({flik,...extra}):'/admin/dealers';
   function togglePanel(next:typeof panel) {openPanel(panel===next?null:next);}
@@ -433,7 +433,7 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
             <label className="studio-field">Spelbord<select value={room?.id??''} disabled={locked||loading||!rooms.length} onChange={event=>changeContext(()=>{setRoomId(event.target.value);setCompositionId('');setGameExplicit(false);})}><option value="">Inget spelbord valt</option>{rooms.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select></label>
             {room&&<Link className="studio-button" href={'/admin/rooms/'+encodeURIComponent(room.id)}>Öppna spelbordet</Link>}
           </div>
-          {data&&<p className="studio-publication-note">Kartan visar projektutkastet. {room?.published?'Spelbordets publicerade paket jämförs inte med utkastet här.':'Inget publicerat spelbord är valt.'} {room&&<Link href={'/admin/rooms/'+encodeURIComponent(room.id)+'?flik=historik'}>Granska publiceringen i spelbordet</Link>}</p>}
+          {data&&<p className="studio-publication-note">Kartan visar projektutkastet. {room?.published?'Spelbordets publicerade version jämförs inte med utkastet här.':'Inget publicerat spelbord är valt.'} {room&&<Link href={'/admin/rooms/'+encodeURIComponent(room.id)+'?flik=historik'}>Granska publiceringen i spelbordet</Link>}</p>}
         </details>
       </>}
       {error&&<p role="alert" className="studio-error">{error} {!data&&<button className="studio-button" onClick={()=>{void load();}}>Försök igen</button>} {revisionConflict&&<button className="studio-button" disabled={locked||!authorized} onClick={()=>{void compareRevision();}}>Jämför senaste revision</button>} {data&&!authorized&&<><a href={'/admin/login?returnTo='+encodeURIComponent(location.pathname+location.search)} target="_blank" rel="noopener">Logga in i ny flik</a><button className="studio-button" disabled={locked} onClick={()=>{void compareRevision();}}>Återanslut och behåll utkast</button></>}</p>}
@@ -454,8 +454,8 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
     {speechDirty&&panel!=='room'&&<div className="studio-draft-reminder" role="status"><p>Talformuläret har osparade ändringar. De finns kvar i Röst och persona.</p><button type="button" className="studio-button" disabled={locked} onClick={()=>openPanel('room')}>Fortsätt med osparat tal</button></div>}
     {game==='roulette'&&!resourceEditor&&<div className="flex flex-wrap items-center gap-3 border-b border-sg-line px-6 py-3 text-xs text-sg-text-soft" aria-label="Roulettens förlopp">
       {localVilaUrl?<img className="h-20 w-24 object-contain" src={localVilaUrl} alt="Lokal VILA-referens, inte sparad"/>:rouletteReference&&(rouletteReference.classification?.mediaType==='image'?<img className="h-20 w-24 object-contain" src={rouletteReference.previewUrl} alt="Roulettens VILA-referens"/>:<video className="h-20 w-24 object-contain" src={rouletteReference.previewUrl} muted playsInline preload="auto" aria-label="Första tillgängliga roulette-idle som viloreserv"/>)}
-      <p>Vila → insatser → kulsläpp och animerat hjul → resultat → vila.<br/>Bakgrund, dealer och bord är separata bild- eller videolager. Filvalen här gäller bara roulette. {localVilaUrl?'Lokal VILA-bild visas, inte sparad.':rouletteReference?rouletteReference.classification?.mediaType==='image'?'VILA-bild finns.':'VILA-bild saknas; första tillgängliga roulette-idle visas som reserv.':'VILA och roulette-idle saknas.'} Koppla grundloop och glasögonvarianter uttryckligen, spara utkastet och publicera spelbordet separat. Registrering är ingen visuell acceptans.</p>
-      <Link className="studio-button" href={scenesHref}>Bakgrund och bord · bild/video</Link>
+      <p>Vila → insatser → kulsläpp och animerat hjul → resultat → vila.<br/>Bakgrund, dealer och bordsgrafik är separata bild- eller videolager. Filvalen här gäller bara roulette. {localVilaUrl?'Lokal VILA-bild visas, inte sparad.':rouletteReference?rouletteReference.classification?.mediaType==='image'?'VILA-bild finns.':'VILA-bild saknas; första tillgängliga roulette-idle visas som reserv.':'VILA och roulette-idle saknas.'} Koppla grundloop och glasögonvarianter uttryckligen, spara utkastet och publicera spelbordet separat. Registrering är ingen visuell acceptans.</p>
+      <Link className="studio-button" href={scenesHref}>Bakgrund och bordsgrafik · bild/video</Link>
     </div>}
     {dirty&&<details className="studio-publication-note"><summary>Berörda spelbord · {changedRooms.length}</summary><p>Sparning ändrar projektutkastet. Publicering görs separat för spelborden.</p><ul>{changedRooms.length?changedRooms.map(row=><li key={row.id}>{registry?.operators.find(op=>op.id===row.operatorId)?.name} · {row.name} · {row.game}{row.published?' · publicerad':''}</li>):<li>Inga registrerade spelbord använder det ändrade materialet.</li>}</ul></details>}
     <div className={'studio-map-stage'+(panel==='room'||panel==='dealer'?' is-resource-editor':'')}>

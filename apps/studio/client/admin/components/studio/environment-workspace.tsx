@@ -11,7 +11,7 @@ export type EnvironmentWorkspace=ReturnType<typeof useEnvironmentWorkspace>;
 
 // The project draft behind Miljöer och material: one saved baseline and one draft, read once and kept while the
 // page stays mounted. Saving uses the project's revision (409 keeps the draft); "Jämför senaste revision" rebases
-// the draft on a newer save, as the clip map does. Registered material (uploads, a miljöbild) is merged in.
+// the draft on a newer save, as the clip map does. Registered material (uploads, a lobbybild) is merged in.
 export function useEnvironmentWorkspace({active,refreshKey,onChanged}:{active:boolean;refreshKey:string|number;onChanged:()=>void}) {
   const [data,setData]=useState<Workspace|null>(null),[base,setBase]=useState<StudioProject|null>(null);
   const [status,setStatus]=useState<'idle'|'loading'|'ready'|'error'>('idle');
