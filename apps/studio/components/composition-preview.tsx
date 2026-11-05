@@ -10,6 +10,7 @@ import {effectiveDealerCompositing} from '../../../packages/presentation/contrac
 import {createBackgroundPlayback} from '../../../packages/presentation/runtime/background-playback.mjs';
 import {createBackgroundExperience,type BackgroundExperiencePlayer,type BackgroundExperienceMedia} from '../../../packages/presentation/runtime/background-experience.mjs';
 import type {BackgroundExperience} from '../../../packages/presentation/contracts/background-experience.mjs';
+import {activeBackgroundPan} from '../../../packages/presentation/contracts/background-pan.mjs';
 import {BackgroundExperienceControls} from './background-experience-controls';
 import type {BackgroundPlaybackPolicy,LayerPlaybackRole} from '../../../packages/presentation/contracts/background-playback-policy.mjs';
 
@@ -120,7 +121,13 @@ export function CompositionPreview({dealer,background,table,settings,layout,show
   // The clip's saved placement (klippassning) follows the frame on screen, like the game compositor.
   const frameSettings=useRef(framing);frameSettings.current=framing;
   const fitSettings=useRef(dealerFit);fitSettings.current=dealerFit;
-  useEffect(()=>{scene.current={...sceneForComposition(settings,layout,visible,{...keyed,mode:'composite',enabled:keyed.mode!=='alpha'}),dealerAspect:16/9};},[settings,layout,show,keyed,framing]);
+  // Panorering: the preview shows the game's resting view (the pan's zoom at the centre); looking aside is tried in the video studio.
+  const pan=activeBackgroundPan(backgroundExperience),panKey=JSON.stringify(pan);
+  useEffect(()=>{scene.current={...sceneForComposition(settings,layout,visible,{...keyed,mode:'composite',enabled:keyed.mode!=='alpha'}),dealerAspect:16/9,
+    ...(pan?{backgroundView:{pan,lookX:0,lookY:0}}:{})};
+  // The pan's content, not its object identity, changes the scene.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[settings,layout,show,keyed,framing,panKey]);
 
   useEffect(()=>{
     const stage=canvas.current;if(!stage)return;stage.width=1080;stage.height=1920;

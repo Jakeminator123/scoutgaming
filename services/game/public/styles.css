@@ -1048,6 +1048,17 @@ html[data-table-color] #felt-brand { color: var(--table-felt); }
 #scene[data-dealer-layer-enabled="false"] #dealer-hands-wrap {visibility:hidden;}
 
 .presentation-composed-film {position:absolute;inset:0;width:100%;height:100%;object-fit:contain;z-index:2;pointer-events:none;}
+/* Panorering (runtime/background-pan.mjs): the background can be dragged; the arrow keys work on the focused film. */
+#scene[data-background-pan="on"] {cursor:grab;}
+#scene[data-background-panning="true"] {cursor:grabbing;}
+#scene[data-background-pan="on"] :is(#hud-top,#hud-bottom) {cursor:auto;}
+.presentation-composed-film:focus-visible {outline:2px solid #d6ff3a;outline-offset:-4px;}
+/* Clickable background zones (runtime/background-zones.mjs): above the film, under the table and every overlay control. */
+.background-zone {position:absolute;z-index:3;margin:0;padding:0;border:0;border-radius:14px;background:transparent;cursor:pointer;touch-action:pan-y pinch-zoom;}
+.background-zone[hidden] {display:none;}
+.background-zone:hover {box-shadow:inset 0 0 0 1px rgba(255,236,196,.35),0 0 22px rgba(255,214,150,.18);}
+.background-zone:focus-visible {outline:2px solid rgba(255,236,196,.85);outline-offset:-2px;box-shadow:0 0 22px rgba(255,214,150,.25);}
+@media (prefers-reduced-motion: no-preference) {.background-zone {transition:box-shadow .2s;}}
 #scene[data-presentation-clip-mode="green-screen"] .local-presentation-still,
 #scene[data-presentation-clip-mode="full-scene"] .local-presentation-still {visibility:hidden;}
 

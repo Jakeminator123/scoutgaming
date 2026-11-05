@@ -357,6 +357,10 @@ bakgrundseffekt lämnar grundbilden och blockerar aldrig dealer, tal eller spelu
 Ersatt grundbild återanvänder inte gamla zoner; borttaget material kopplas loss
 i en ny revision, och återställning aktiverar inte ljud eller spelbord.
 
+**Panorering (v49).** Profilversion 3 kan bära `experience.pan` (`{enabled, rangeDesktop 0–0,2, rangeMobile 0–0,8, recenterMs 0 eller 1000–30000, zoom 1–1,3}`, [kontraktet](../../packages/presentation/contracts/background-pan.mjs)); utan fältet står bakgrunden still och äldre profiler och granskningsnycklar är oförändrade. Kompositören förstorar bara bakgrunden runt spelbildens mitt och flyttar den med en blick i [−1, 1] (`backgroundRect` med vy i [geometry.js](../../packages/presentation/compositor/geometry.js), som Palma Lounges `cameraTravel`): högst räckvidden av bredden (i mobil visas bildens sidor), 5,5 % av höjden och aldrig så långt att spelbildens kant blir tom. Dealer, bord, kort, platser och overlay står still, och zonernas effekter följer bilden eftersom de ritas i bakgrundens egna pixlar. I spelet ([background-pan.mjs](../../packages/presentation/runtime/background-pan.mjs)) dras bilden med pekare eller finger efter en tröskel på 8 px från en yta utan kontroller, vänster-/högerpil flyttar och Home centrerar när den sammansatta filmen har fokus, och bilden återcentreras efter `recenterMs` utan input. Med reducerad rörelse rör sig inget av sig självt, men dragning fungerar. Lobbybilden och Admins förhandsvisning visar zoomen i mitten.
+
+**Klickbara zoner.** En effekt med utlösaren `toggle` (av/på) eller `once` (ett tillfälle) får i spelet en osynlig knapp över sin zon ([background-zones.mjs](../../packages/presentation/runtime/background-zones.mjs)), placerad genom samma bakgrundsrektangel som bilden så att den följer panoreringen: `aria-label` är zonens namn (med `aria-pressed` för av/på, "Prova: …" för ett tillfälle), en svag ljus kant visas vid hover och fokus, knapparna ligger under bordet och spelets kontroller, och eftersom filmen ritar dealern och bordsgrafiken i samma canvas över bakgrunden räknas ett klick där deras pixlar täcker bakgrunden inte som zonens (tangentbordet når alltid zonen), ett tryck som rör sig 8 px eller mer är ett drag och inget klick, och klick fungerar även med reducerad rörelse. Zonerna visas bara när upplevelsens egen bakgrund visas med effekterna på; kapabiliteten är oförändrad eftersom zoner och utlösare redan finns i profilen.
+
 Admins **Bakgrundens händelser** kan skapa zoner eller importera den exporterade
 profilen tillsammans med exakt V3-metadata. Vid omkodad produktionsbild används
 den återbundna `background-production-<sha12>.json` och motsvarande sidecar,
@@ -379,7 +383,7 @@ Ett klipp med ljudspår eller fel bildformat registreras inte.
 
 Vercel (Admin) och Render (spelmotorn) uppdateras vid olika tidpunkter, och spelmotorns läsare är strikta: ett okänt fält i ett dokument eller en publicerad version gör att hela dokumentet nekas. Därför annonserar spelmotorn vilka format den läser (`packages/presentation/capability-contract.mjs`), och Admin skriver ett nytt fält först när kapabiliteten finns.
 
-- Förhandling sker med headern `X-Presentation-Capability-Version` (v1–v48). Utan header svarar endpointen med v2. En felaktig eller okänd version väljer aldrig tyst en annan.
+- Förhandling sker med headern `X-Presentation-Capability-Version` (v1–v49). Utan header svarar endpointen med v2. En felaktig eller okänd version väljer aldrig tyst en annan.
 - Admins readiness (`apps/studio/lib/presentation-runtime-readiness.mjs`) kontrollerar kravet före SQL och igen under transaktionen; den gör inga provideranrop under SQL-lås och höjer inte generella startkrav.
 - Deploya kompatibla läsare före nya skrivningar. En äldre release som inte läser ett lagrat format är ingen giltig rollback när sådana poster eller publicerade versioner finns; då måste fältet först tas bort ur lagringen.
 
@@ -421,6 +425,7 @@ Vercel (Admin) och Render (spelmotorn) uppdateras vid olika tidpunkter, och spel
 | 46 | `sceneTransitions: 'full-scene-clips-v1'` (facket `transition.scene`, Dealer kommer in / går ut: helscensklipp i 16:9 med inbakad miljö, sparade som fackstandarder och projicerade som `sceneTransitions`) |
 | 47 | `lobbyMedia: 'dealer-portraits-v1'` (materialrollen `portrait` och dealerns `lobby`-bindning) |
 | 48 | `dealerSplit: 'contact-row-v1'` (kompositionens `dealerSplit`, dealerns kontaktrad, i aktiva, arkiverade och frysta miljöer) |
+| 49 | `backgroundPan: 'drag-look-v1'` (bakgrundsprofilens `experience.pan`, Panorering, i aktiva, arkiverade och frysta miljöer; en äldre motor nekar hela bakgrundsupplevelsen, så Admin sparar fältet först när motorn annonserar v49) |
 
 Chattvillkoren `context.chat.playerPhrases` och `context.chat.playedDealerPhrases`
 kräver v42 före sparning, även som oanvända villkor, i papperskorgen eller i en
@@ -524,8 +529,8 @@ registret (`frozenMediaIdentity` i `current-presentation-materials.mjs`, samma i
 `shared-room-access.mjs`) bortser därför från `sourceFit`, liksom från namn och
 anteckningar: en ommätt passning ändrar inte klippets bytes och får inte neka
 spelbordet. Den nya passningen gäller i spelet först när spelbordet publiceras om
-(**Publicera spelbordet**), och ett öppet fönster byter till den efter nästa spelade
-runda. Andra ändrade fält, till exempel storlek, hash eller klippets plats, nekar
+(**Publicera spelbordet**): spelarna får den nya versionen vid nästa runda; ett tomt
+bord får den direkt när någon sätter sig ([Delat bord](#delat-bord)). Andra ändrade fält, till exempel storlek, hash eller klippets plats, nekar
 fortfarande med 403.
 
 ### Bakgrund, borttagning och standardutseende (v37–v41)
@@ -693,7 +698,7 @@ Ett avslutat kommandos `turn`/`settle` får trigga ett kopplat vilobeteende (`ru
 Flera spelare vid samma blackjackbord. Inkopplingen styrs av `CROUPIER_SHARED_TABLE_ENABLED` på spelmotorn och kräver Postgres med spelmigreringarna 008–010 (start avbryts annars; inget installeras vid start). Preview och produktion kör `CROUPIER_SHARED_TABLE_ENABLED=1` (verifierat 30 oktober 2026). Drift- och återställningsläget beskrivs i [ENVIRONMENT-RESTORATION](../operations/ENVIRONMENT-RESTORATION.md) och [NEXT-AGENT](../NEXT-AGENT.md). Se [ENVIRONMENT-VARIABLES](../operations/ENVIRONMENT-VARIABLES.md#delade-blackjackrum--avgränsad-inkoppling).
 
 - Rumsvägarna är `/shared-room/*` (WebSocket via Vercel-tjänsten `speech`) och `/api/shared-room/*`. I enkel-origin-layouten (PR #442) godtas den publika originen som webbläsarorigin.
-- Spelinställningarna binds per insatsfönster: ett nytt fönster binder spelbordets senast publicerade `configVersion`, och en pågående runda behåller sin version även om en ny publiceras. Plånbok, sko och audit är serverns.
+- Spelinställningarna binds per insatsfönster: ett nytt fönster binder spelbordets senast publicerade `configVersion`, och en pågående runda behåller sin version även om en ny publiceras. Spelarna får alltså den nya versionen vid nästa runda; ett tomt bord får den direkt när någon sätter sig. Ett orört fönster (insatsfas, ingen ruta tagen, inga insatser) har ingen deadline och ingen tick som stänger det, så den första `join` läser spelbordets senaste version och öppnar vid en ny version ett nytt fönster på den (nytt `windowId`, `presentation.window`), i samma transaktion och med samma regel som efter en runda (`resetRound` i `coordinator.mjs`). Ett fönster där någon har en ruta eller insats behåller sin version, och schemaläggarens pass läser aldrig versionen. Plånbok, sko och audit är serverns.
 - Fullt bord (K6, värdena i `FULL_TABLE` i `services/game/games/blackjack/table/coordinator.mjs`): en tittare utan plats vid fullt bord skickar kommandot `wait`. Registreringen gäller i 30 s, och klienten förnyar den var 10 s (`public/shared-room-waiting.mjs`). Finns en giltig registrering när rundan återställs (`next`), behåller varje spelare högst 3 platser, de som spelades först. Inget tas från en pågående runda. En spelare som varken satsar eller skickar något kommando på 90 s i insatsfönstret släpper sina platser (ticken `seat.idle`). Klockan hör till fönstret (`windowAt` med fönstrets id). Ett fönster som en motor utan klockan har öppnat får ingen sådan tick, till exempel ett äldre spelbord, den gamla instansen under en deploy eller efter en rollback. Där gäller bara frånvaroregeln. Registreringen syns inte i någon snapshot och ger ingen ny ram. En förnyelse inom 5 s skriver inte om spelbordet (`WAIT_WRITE_AFTER_MS`), så ett förlorat svar ryms inom de 30 s.
 - Spelarens presentation läses via `GET /api/presentation/shared-room/<rum>/binding?configVersion&windowId` och `/config?operatorSlug&roomId&packageRevision&dealerId` samt `room-idle`, `room-video` och `room-layers` under samma prefix, alla bundna till spelbordets aktiva fönster och den publicerade versionen (`services/game/shared-room/shared-room-presentation-http.mjs`).
 - Kommandon delar den scopade databastransaktionen; samtidiga och upprepade kommandon är idempotenta per `commandId`. Tysta spelbord får inga tick, och en ledig plats frigörs.

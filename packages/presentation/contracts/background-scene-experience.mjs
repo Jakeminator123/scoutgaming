@@ -1,5 +1,6 @@
 /** Pure schema and playback decisions. No timers, storage, uploads or implied approval. */
 import { normalizeSceneSchedule } from './background-scene-schedule.mjs';
+import { normalizeBackgroundPan } from './background-pan.mjs';
 const check = (ok, message) => { if (!ok) throw new TypeError(message); };
 const number = (n, low, high) => typeof n === 'number' && Number.isFinite(n) && n >= low && n <= high;
 const id = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -38,7 +39,10 @@ export function normalizeExperience(value, source, scheduled = false) {
     return { id: track.id, label: track.label.trim(), name: track.name, sha256: track.sha256, backgroundSha256: track.backgroundSha256, durationMs: track.durationMs, volume: track.volume, loop: track.loop,
       ...(track.schedule ? { schedule: normalizeSceneSchedule(track.schedule) } : {}) };
   });
-  return { timeline: { durationSeconds: timeline.durationSeconds, start: timeline.start, autoplay: timeline.autoplay, loop: timeline.loop }, audio };
+  // Panorering is version 3 only and stays absent unless the profile sets it (older review keys are unchanged).
+  check(value?.pan === undefined || scheduled, 'Panorering behöver profilversion 3.');
+  return { timeline: { durationSeconds: timeline.durationSeconds, start: timeline.start, autoplay: timeline.autoplay, loop: timeline.loop }, audio,
+    ...(value?.pan !== undefined ? { pan: normalizeBackgroundPan(value.pan) } : {}) };
 }
 export function advanceTimeline(position, elapsedSeconds, timeline, running) {
   if (!running) return position;

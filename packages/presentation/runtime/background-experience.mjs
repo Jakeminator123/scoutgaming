@@ -128,6 +128,9 @@ export function createBackgroundExperience(document,value,assets,{now=()=>perfor
     setMuted(value){muted=Boolean(value);if(muted){for(const row of audio.values()){row.resume=row.playing||row.resume;row.epoch++;row.node.pause();row.playing=false;}}
       else if(running)for(const row of audio.values())if(row.resume)playAudio(row);},
     trigger:id=>clock.trigger(id),seek:value=>clock.seek(value),toggleTimeline:()=>clock.toggleTimeline(),
+    /** The zones a player may click: enabled effects switched on and off (toggle) or played once (once), in the background's own fractions. */
+    zones:()=>profile.playback.enabled?state.effects.filter(({effect})=>effect.enabled&&['toggle','once'].includes(effect.trigger?.mode))
+      .map(({effect,zone})=>({effectId:effect.id,label:zone.label,rect:[...zone.rect],mode:effect.trigger.mode,on:clock.isOn(effect)})):[],
     reset(){clock.reset();lastPaint=-Infinity;lastSignature=null;for(const row of videos.values()){row.key=null;row.finished=null;row.on=false;}for(const row of audio.values()){row.epoch++;row.node.pause();row.node.currentTime=0;row.playing=row.resume=false;}},
     snapshot:()=>({...clock.snapshot(),audioEnabled,muted}),
     paint(base,time=now(),{active=true,reducedMotion=false}={}){
