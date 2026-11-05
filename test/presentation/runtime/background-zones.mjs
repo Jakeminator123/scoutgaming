@@ -123,6 +123,35 @@ test('in the game the zones follow the panned background, never move the referen
   assert.ok(zoneButtons(host.children).every(node=>node.removed),'closing removes the zones');
 });
 
+test('a zone lies under the dealer and the table graphic: a click where their pixels cover the background is not the zone\'s',async()=>{
+  const {experience,asset}=experienceFixture(),d=dom(),host=d.element('div');
+  Object.assign(host,{clientWidth:1920,clientHeight:1080,getBoundingClientRect:()=>({left:0,top:0,width:1920,height:1080})});
+  // The last pixel drawn into a canvas is the one read back: the dealer frame is green screen except a skin patch at
+  // x 500–600, y < 400 (frame px), and the table graphic is opaque.
+  let sampled=null;
+  const context={save(){},restore(){},setTransform(){},clearRect(){},beginPath(){},rect(){},clip(){},fillRect(){},translate(){},scale(){},arc(){},fill(){},moveTo(){},lineTo(){},closePath(){},
+    createRadialGradient:()=>({addColorStop(){}}),drawImage(source,x,y){sampled={source,x,y};},
+    getImageData:()=>({data:sampled.source.tagName==='IMG'?[20,40,30,255]:sampled.x>=500&&sampled.x<600&&sampled.y<400?[200,120,90,255]:[0,255,0,255]})};
+  const document={...d.document,querySelector:()=>host,createElement:tag=>{const node=d.element(tag);if(tag==='canvas')node.getContext=()=>context;return node;}};
+  const table={schemaVersion:1,id:id(2),role:'table',label:'Bordet',sha256:'b'.repeat(64),size:128,contentType:'image/png',width:1920,height:1080};table.pathname=layerAssetPath(table);
+  const strip=({pathname,schemaVersion,...row})=>({...row,src:'/api/presentation/layers/demo/'+row.id});
+  const descriptor={schemaVersion:1,background:{enabled:true,mode:'image',default:asset.id,allowed:[asset.id]},table:{enabled:true,default:table.id,allowed:[table.id]},
+    dealer:{enabled:true,compatibility:'per-clip'},settings:defaultCompositionSettings(),backgroundExperience:experience,assets:[strip(asset),strip(table)]};
+  class SharedCompositor{constructor(canvas){this.canvas=canvas;}geometry(scene){return stageGeometry(scene);}tableGeometry(scene,image){return tableRect(scene,image,this.geometry(scene));}render(){}dispose(){}release(){}}
+  const c=createLayerComposition(document,descriptor,{loadRuntime:async()=>({Compositor:SharedCompositor})});
+  try{
+    await c.prepareClip({mode:'green-screen',threshold:.23,softness:.15,despill:0},undefined,{kind:'idle'});c.renderFrame({videoWidth:1920,videoHeight:1080});
+    const zone=name=>zoneButtons(host.children).find(node=>node.dataset.backgroundZone===name),press=(node,x,y)=>{node.dispatch('pointerdown',{clientX:x,clientY:y});node.dispatch('click',{clientX:x,clientY:y});};
+    const lamp=zone('lamp');
+    // The default table graphic sits at x 656–1264, y 43–385 and overlaps the lamp zone (x 384–768, y 108–432).
+    press(lamp,700,200);assert.equal(sampled.source.tagName,'IMG');c.renderFrame({videoWidth:1920,videoHeight:1080});
+    assert.equal(lamp.attributes['aria-pressed'],'false','the table graphic is in front of the lamp zone');
+    press(lamp,550,250);c.renderFrame({videoWidth:1920,videoHeight:1080});assert.equal(lamp.attributes['aria-pressed'],'false','her pixels are in front of the lamp zone');
+    press(lamp,450,250);c.renderFrame({videoWidth:1920,videoHeight:1080});assert.equal(lamp.attributes['aria-pressed'],'true','beside her the background shows and the lamp switches');
+    lamp.dispatch('click',{detail:0});c.renderFrame({videoWidth:1920,videoHeight:1080});assert.equal(lamp.attributes['aria-pressed'],'false','the keyboard always reaches the zone');
+  }finally{c.close();}
+});
+
 test("the game's overlay wins over a zone: zones sit under the table and every control layer",async()=>{
   const css=await readFile(new URL('../../../services/game/public/styles.css',import.meta.url),'utf8');
   const z=selector=>Number(new RegExp(`(?:^|\\n)${selector.replace(/[.#]/g,'\\$&')}\\s*\\{[^}]*z-index:\\s*(\\d+)`).exec(css)?.[1]);

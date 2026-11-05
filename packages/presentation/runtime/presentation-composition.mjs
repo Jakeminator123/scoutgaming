@@ -12,7 +12,7 @@ import {createBackgroundExperience} from '../../../packages/presentation/runtime
 import {activeBackgroundPan} from '../../../packages/presentation/contracts/background-pan.mjs';
 import {createBackgroundPan} from '../../../packages/presentation/runtime/background-pan.mjs';
 import {mountBackgroundZones} from '../../../packages/presentation/runtime/background-zones.mjs';
-import {backgroundRect,backgroundTravel} from '../../../packages/presentation/compositor/geometry.js';
+import {backgroundRect,backgroundTravel,tableRect} from '../../../packages/presentation/compositor/geometry.js';
 const idPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 // K04 (rerun 4 and the production measure, 28 Oct 2026): a film waits at most LAYER_WAIT_MS for its background and
 // table (layersSettled); the layers still loading then stop holding films and show whenever they arrive. Without a
@@ -100,7 +100,7 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
   // Panorering: the experience's pan, applied while its own background is drawn behind a keyed dealer.
   let backgroundPan=null,panControl=null;
   // Clickable zones (trigger toggle/once) over the same background rect, so they follow the pan.
-  let zoneButtons=null;
+  let zoneButtons=null,zoneScene=null,zoneSampler=null;
   const view=document.defaultView??globalThis;
   const compactQuery=view.matchMedia?.(BLACKJACK_COMPACT_QUERY);
   const geometryListeners=new Set();
@@ -143,12 +143,40 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
   function experienceShown(){return Boolean(experiencePlayer&&key&&!fullScene&&current?.background.enabled&&experienceEnabled&&backgroundVisible
     &&selected.get('background')===experiencePlayer.backgroundId&&mounts.has('background')&&!events.has('background'));}
   // The zones' client rects: background fractions through the painted background rect and the canvas's object-fit: contain.
+  // Client px to scene units through the canvas's object-fit: contain.
+  function stageFit(dims){
+    const scale=Math.min(host.clientWidth/dims[0],host.clientHeight/dims[1]);
+    return {scale,ox:(host.clientWidth-dims[0]*scale)/2,oy:(host.clientHeight-dims[1]*scale)/2};
+  }
+  function pixelAt(source,x,y){
+    zoneSampler??=document.createElement('canvas');zoneSampler.width=zoneSampler.height=1;
+    const context=zoneSampler.getContext('2d',{willReadFrequently:true});context.clearRect(0,0,1,1);
+    context.drawImage(source,Math.floor(x),Math.floor(y),1,1,0,0,1,1);return context.getImageData(0,0,1,1).data;
+  }
+  // The zones are the background's: where the painted table graphic or the keyed dealer covers the point, the click is not a zone's.
+  // An unreadable pixel (no context, a tainted frame) leaves the zone clickable.
+  function zoneUncovered(clientX,clientY){
+    try{
+      const scene=zoneScene;if(!scene||!compositor?.geometry)return true;
+      const geometry=compositor.geometry(scene),{dims,s,y}=geometry,{scale,ox,oy}=stageFit(dims),box=host.getBoundingClientRect?.()??{left:0,top:0};
+      const sx=(clientX-box.left-ox)/scale,sy=(clientY-box.top-oy)/scale;
+      const at=([rx,ry,rw,rh],source,width,height)=>sx>=rx&&sx<rx+rw&&sy>=ry&&sy<ry+rh?pixelAt(source,(sx-rx)/rw*width,(sy-ry)/rh*height):null;
+      const table=mountedAsset('table');
+      if(scene.show.table&&table){const pixel=at(tableRect(scene,table,geometry),table.el,table.width,table.height);if(pixel&&pixel[3]>=128)return false;}
+      if(scene.show.dealer&&actorFrame.width){
+        const width=1920*s*(scene.dealerAspect??16/9),pixel=at([(dims[0]-width)/2+scene.stage[scene.layout].x*dims[0],y,width,1920*s],actorFrame,actorFrame.width,actorFrame.height);
+        if(pixel){const [r,g,b,a]=pixel,keyed=Boolean(key?.enabled)&&g>=.065*255&&(g-Math.max(r,b))/Math.max(g,1)>=key.threshold+key.softness/2;
+          if(a>=128&&!keyed)return false;}
+      }
+      return true;
+    }catch{return true;}
+  }
   function placeZones(scene){
     if(!zoneButtons)return;
+    zoneScene=scene;
     const asset=mountedAsset('background'),shown=Boolean(compositor?.geometry&&asset&&scene.show.background&&experienceShown());
     if(!shown){zoneButtons.update(false);return;}
-    const {dims}=compositor.geometry(scene),[bx,by,bw,bh]=backgroundRect(scene,asset,dims),scale=Math.min(host.clientWidth/dims[0],host.clientHeight/dims[1]);
-    const ox=(host.clientWidth-dims[0]*scale)/2,oy=(host.clientHeight-dims[1]*scale)/2;
+    const {dims}=compositor.geometry(scene),[bx,by,bw,bh]=backgroundRect(scene,asset,dims),{scale,ox,oy}=stageFit(dims);
     zoneButtons.update(Number.isFinite(scale)&&scale>0,([zx,zy,zw,zh])=>{
       const x0=Math.max(0,bx+zx*bw),y0=Math.max(0,by+zy*bh),x1=Math.min(dims[0],bx+(zx+zw)*bw),y1=Math.min(dims[1],by+(zy+zh)*bh);
       return x1-x0>=1&&y1-y0>=1?[ox+x0*scale,oy+y0*scale,(x1-x0)*scale,(y1-y0)*scale]:null;
@@ -321,7 +349,7 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
           reducedMotion:()=>view.matchMedia?.('(prefers-reduced-motion: reduce)').matches??false});
         if(compositor)panControl.keyboard(compositor.canvas);
       }
-      if(experiencePlayer.zones().length&&typeof host.append==='function')zoneButtons=mountBackgroundZones(document,host,experiencePlayer,{onTrigger:repaintPan});
+      if(experiencePlayer.zones().length&&typeof host.append==='function')zoneButtons=mountBackgroundZones(document,host,experiencePlayer,{onTrigger:repaintPan,uncovered:zoneUncovered});
     }
     for(const role of ['background','table'])render(role,current[role].default);
     host.dataset.dealerLayerEnabled=String(current.dealer.enabled);host.dataset.presentationClipMode='pending';

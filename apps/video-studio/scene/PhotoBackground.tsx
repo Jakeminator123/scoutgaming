@@ -49,7 +49,7 @@ function usePan(background: BackgroundDoc, layout: Layout, live: boolean) {
     // The pan's content and the frame decide the controller, not object identity.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [panKey, live, layout, width, height]);
-  return { host, transform: panTransform(background.frame, layout, pan, live ? look : CENTRE)?.transform };
+  return { host, active: Boolean(pan && live), transform: panTransform(background.frame, layout, pan, live ? look : CENTRE)?.transform };
 }
 
 export function PhotoBackground({ background, src, event, interactive, timeMs, clockDegrees, onInteract, showGuides = false, base, layout = 'desktop', mode = 'live' }: Props) {
@@ -88,6 +88,8 @@ export function PhotoBackground({ background, src, event, interactive, timeMs, c
       {a.leaves && <mask id={`${id}-leaves`}><rect x={a.leaves[0]} y={a.leaves[1]} width={a.leaves[2]} height={a.leaves[3]} fill="white" stroke="black" strokeWidth="9" /></mask>}
       <filter id={`${id}-soft`}><feColorMatrix type="saturate" values=".15" /><feComponentTransfer><feFuncR type="linear" slope=".42" /><feFuncG type="linear" slope=".36" /><feFuncB type="linear" slope=".3" /></feComponentTransfer><feGaussianBlur stdDeviation=".65" /></filter>
     </defs>
+    {/* The scene's images take no pointer (studio.css); this surface under the picture and its hotspots takes the drag. */}
+    {view.active && <rect width={W} height={H} fill="none" pointerEvents="all" data-pan-surface="" />}
     <image href={src} width={W} height={H} />
     {base}
     {has(event, 'person') && a.guestQuad && a.guestOrigin && a.guestScale && <g clipPath={`url(#${id}-door)`} filter={`url(#${id}-soft)`} opacity={shadowGuests ? .3 : 1} style={shadowGuests ? { mixBlendMode: 'multiply' } : undefined}>

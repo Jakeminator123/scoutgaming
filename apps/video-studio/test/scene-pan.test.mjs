@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
 import { validateBackground } from '../lib/coordinates/validate.mjs';
 import { activePan, panTransform, panTravel } from '../scene/pan.mjs';
 import { backgroundLayout, sceneDims } from '../scene/geometry.mjs';
@@ -49,4 +51,39 @@ test('förhandsvisningen ritar bilden där spelet ritar den: zoom kring scenens 
   close(panTravel(frame, 'desktop', doc.pan).x, 105.6, 'dator'); close(panTravel(frame, 'mobile', doc.pan).x, 777.6, 'mobil');
   close(panTravel(frame, 'desktop', doc.pan).y, 59.4, 'höjd');
   assert.equal(panTransform(frame, 'desktop', doc.pan).transform, panTransform(frame, 'desktop', doc.pan, { lookX: 0, lookY: 0 }).transform, 'utan blick: mitten, som i export');
+});
+
+// The real PhotoBackground, compiled like Next does and rendered on the server: the scene's images take no pointer
+// (studio.css), so the drag needs an element of its own inside the group that listens. Without it a drag never pans.
+const require = createRequire(import.meta.url), React = require('react'), { renderToStaticMarkup } = require('react-dom/server');
+function photoBackground() {
+  const file = fileURLToPath(new URL('../scene/PhotoBackground.tsx', import.meta.url));
+  const { code } = require('next/dist/build/swc').transformSync(readFileSync(file, 'utf8'), { filename: file,
+    jsc: { parser: { syntax: 'typescript', tsx: true }, transform: { react: { runtime: 'automatic' } } }, module: { type: 'commonjs' } });
+  const module = { exports: {} }, local = createRequire(file);
+  vm.runInThisContext(`(function (require, module, exports) {${code}\n})`, { filename: file })(local, module, module.exports);
+  return module.exports.PhotoBackground;
+}
+
+test('fotot tar inga pekare, så panoreringen har en egen yta under bilden och klickytorna i gruppen som lyssnar', () => {
+  const css = readFileSync(join(app, 'scene', 'studio.css'), 'utf8');
+  assert.match(css, /\.vs-scene-svg image\s*\{\s*pointer-events:\s*none/, 'orsaken: bilderna i scenen tar inga pekare');
+  assert.doesNotMatch(css, /(?:^|[,}\s])(?:rect|\[data-pan-surface\])[^{}]*\{[^}]*pointer-events:\s*none/, 'ytan stängs inte av');
+  const PhotoBackground = photoBackground(), doc = read('palma-photo-front-v1');
+  const render = props => renderToStaticMarkup(React.createElement('svg', null, React.createElement(PhotoBackground, {
+    background: doc, src: '/x.webp', event: null, interactive: { lampOn: true, musicOn: false, projectorOn: false, chairSwings: [], neon: 0, curtainsOpen: false },
+    timeMs: 0, clockDegrees: 0, onInteract: () => {}, layout: 'desktop', ...props })));
+  const live = render({ mode: 'live' });
+  const group = /<g data-layer="background"[^>]*><g transform="([^"]*)">([\s\S]*)<\/g><\/g><\/svg>$/.exec(live);
+  assert.ok(group, 'lyssnarens grupp omsluter den panorerade bilden');
+  const surface = /<rect width="1672" height="941" fill="none" pointer-events="all" data-pan-surface=""><\/rect>/.exec(group[2]);
+  assert.ok(surface, 'en yta som tar pekare täcker hela bakgrundsramen');
+  assert.ok(surface.index < group[2].indexOf('<image'), 'under fotot och därmed under klickytorna');
+  assert.equal(group[1], panTransform(doc.frame, 'desktop', doc.pan).transform, 'vilan är zoomen i mitten');
+  const fixed = render({ mode: 'fixed' });
+  assert.doesNotMatch(fixed, /data-pan-surface/, 'fast tid och export dras inte');
+  assert.ok(fixed.includes(`<g transform="${panTransform(doc.frame, 'desktop', doc.pan).transform}">`), 'och står i mitten');
+  const { pan, ...still } = doc; void pan;
+  assert.doesNotMatch(renderToStaticMarkup(React.createElement('svg', null, React.createElement(PhotoBackground, { background: still, src: '/x.webp', event: null,
+    interactive: { lampOn: true, musicOn: false, projectorOn: false, chairSwings: [], neon: 0, curtainsOpen: false }, timeMs: 0, clockDegrees: 0, mode: 'live' }))), /data-pan-surface|<g transform="[^"]+"/, 'utan pan som förut');
 });

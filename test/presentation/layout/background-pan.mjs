@@ -148,6 +148,28 @@ test('a press under the drag threshold stays a click; a longer drag moves the lo
   assert.equal(h.fire('click',{},true).defaultPrevented,false,'only that one click');
 });
 
+test('a touch drag fires no click: the next tap within the guard is still a click; a mouse drag swallows only its own click',()=>{
+  const h=harness();
+  h.fire('pointerdown',{clientX:300});h.fire('pointermove',{clientX:200});h.fire('pointerup',{clientX:200});
+  // No click after the touch drag. The next tap, 100 ms later, is the player's own.
+  h.advance(100);h.fire('pointerdown',{clientX:300});h.fire('pointerup',{clientX:301});
+  assert.equal(h.fire('click',{},true).defaultPrevented,false,'the tap after a touch drag is not swallowed');
+  h.fire('pointerdown',{pointerType:'mouse',clientX:300});h.fire('pointermove',{pointerType:'mouse',clientX:200});h.fire('pointerup',{pointerType:'mouse',clientX:200});
+  assert.ok(h.fire('click',{},true).defaultPrevented,"the mouse drag's own click");
+  assert.equal(h.fire('click',{},true).defaultPrevented,false);
+});
+
+test('every press postpones recentring and every release restarts it: a tap or a press on a control never leaves the view aside',()=>{
+  const h=harness();h.fire('pointerdown');h.fire('pointermove',{clientX:-100});h.fire('pointerup',{clientX:-100});
+  h.advance(3000);h.fire('pointerdown',{clientX:5});h.fire('pointerup',{clientX:5});
+  h.advance(5999);assert.equal(h.control.view().lookX,1,'the tap restarted the 6 s');
+  h.advance(2000);assert.deepEqual(h.control.view(),{lookX:0,lookY:0},'and the view came back');
+  h.fire('pointerdown');h.fire('pointermove',{clientX:-100});h.fire('pointerup',{clientX:-100});
+  h.advance(4000);h.fire('pointerdown',{target:h.element('button')});h.advance(10000);
+  assert.equal(h.control.view().lookX,1,'held on a control: no recentring under the finger');
+  h.fire('pointerup',{target:h.element('button')});h.advance(8000);assert.deepEqual(h.control.view(),{lookX:0,lookY:0});
+});
+
 test('presses on controls, secondary buttons, other pointers and an inactive pan are never captured',()=>{
   for(const target of ['button','#hud-bottom','.spot','#chat','[data-no-pan]','input']){
     const h=harness();h.fire('pointerdown',{target:h.element(target)});h.fire('pointermove',{clientX:-200});

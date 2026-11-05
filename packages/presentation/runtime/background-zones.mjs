@@ -2,12 +2,14 @@ import {PAN_DRAG_THRESHOLD_PX} from '../../../packages/presentation/runtime/back
 // Clickable background zones in the game, like Palma Lounge 08's lamp and chair: one invisible button per effect
 // the player may switch on and off (trigger toggle) or play once (once), over its zone. The composition places
 // them through the same background rect as the picture, so they follow Panorering. They sit under the game's
-// overlay (z-order in styles.css), a press that moves PAN_DRAG_THRESHOLD_PX or more is a drag, not a click,
-// and with prefers-reduced-motion a click still works. Decorative: nothing here touches cards, bets or speech.
+// overlay (z-order in styles.css). The film draws dealer and table in the same canvas above the background, so
+// `uncovered(clientX, clientY)` decides whether the background itself shows where a pointer clicks: a click on
+// the dealer or the table graphic is not a zone's. A press that moves PAN_DRAG_THRESHOLD_PX or more is a drag,
+// not a click, and with prefers-reduced-motion a click still works. Nothing here touches cards, bets or speech.
 const px=value=>Math.round(value*100)/100+'px';
 
 /** player: createBackgroundExperience's zones() and trigger(id). onTrigger(effectId) after an accepted click. */
-export function mountBackgroundZones(document,host,player,{onTrigger=()=>{}}={}) {
+export function mountBackgroundZones(document,host,player,{onTrigger=()=>{},uncovered=()=>true}={}) {
   const buttons=new Map();let closed=false;
   function create(zone){
     const node=document.createElement('button'),row={node,down:null,zone,placed:''};
@@ -17,6 +19,7 @@ export function mountBackgroundZones(document,host,player,{onTrigger=()=>{}}={})
       const down=row.down;row.down=null;
       // A keyboard click has no press; a press that travelled is the drag that panned the picture.
       if(closed||down&&Math.hypot(event.clientX-down.x,event.clientY-down.y)>=PAN_DRAG_THRESHOLD_PX)return;
+      if(down&&!uncovered(event.clientX,event.clientY))return;
       if(player.trigger(row.zone.effectId))onTrigger(row.zone.effectId);
     });
     host.append(node);buttons.set(zone.effectId,row);return row;

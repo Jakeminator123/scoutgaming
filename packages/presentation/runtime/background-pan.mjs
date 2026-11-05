@@ -47,8 +47,13 @@ export function createBackgroundPan(host, pan, {travelPixels, active=()=>true, m
     timer=setTimer(()=>{timer=null;if(!gesture&&!closed)aim(0,0);},pan.recenterMs);
   }
   function down(event){
-    if(!usable()||!event.isPrimary||event.pointerType==='mouse'&&event.button!==0||control(event.target))return;
-    stopTimer();gesture={id:event.pointerId,clientX:event.clientX,clientY:event.clientY,lookX:targetX,lookY:targetY,dragging:false};
+    // A new press ends the guard: a touch drag fires no click, so the guard must not swallow the next tap.
+    guardUntil=0;
+    if(!usable())return;
+    // Any press is input, also on a control: recentring waits until it is released (up).
+    stopTimer();
+    if(!event.isPrimary||event.pointerType==='mouse'&&event.button!==0||control(event.target))return;
+    gesture={id:event.pointerId,clientX:event.clientX,clientY:event.clientY,lookX:targetX,lookY:targetY,dragging:false};
   }
   function move(event){
     if(gesture&&event.pointerId===gesture.id){
@@ -67,15 +72,18 @@ export function createBackgroundPan(host, pan, {travelPixels, active=()=>true, m
     aim((event.clientX-rect.left)/rect.width*2-1,(event.clientY-rect.top)/rect.height*2-1);
   }
   function up(event){
-    if(!gesture||event.pointerId!==gesture.id)return;
-    const dragged=gesture.dragging;gesture=null;
-    if(!dragged)return;
-    delete host.dataset?.backgroundPanning;guardUntil=now()+CLICK_GUARD_MS;
-    try{host.releasePointerCapture?.(event.pointerId);}catch{/* Already released. */}
-    recenterLater();
+    if(gesture&&event.pointerId===gesture.id){
+      const dragged=gesture.dragging;gesture=null;
+      if(dragged){
+        delete host.dataset?.backgroundPanning;guardUntil=now()+CLICK_GUARD_MS;
+        try{host.releasePointerCapture?.(event.pointerId);}catch{/* Already released. */}
+      }
+    }
+    // Released, after a drag, a tap or a press on a control: an off-centre view recentres after recenterMs.
+    if(!gesture&&usable()&&(targetX||targetY))recenterLater();
   }
-  // The click that ends a drag is not a click on whatever lies under the finger.
-  function click(event){if(guardUntil&&now()<=guardUntil){guardUntil=0;event.preventDefault?.();event.stopPropagation?.();}}
+  // The one click that ends a drag is not a click on whatever lies under the finger.
+  function click(event){if(guardUntil&&now()<=guardUntil){guardUntil=0;event.preventDefault?.();event.stopPropagation?.();}else guardUntil=0;}
   function leave(event){if(mouseLook&&!gesture&&event.pointerType==='mouse'&&!reducedMotion())aim(0,0);}
   function key(event){
     if(!usable()||event.target!==keys)return;
