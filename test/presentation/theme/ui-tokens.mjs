@@ -14,7 +14,7 @@ import { applyThemeMode, readThemeMode, themeModeBootstrap, themeModes } from '.
 // existing css-focus-ring and admin-chart-focus browser suites.
 const browserModule = process.env.CROUPIER_BROWSER_FIXTURE_MODULE;
 const admin = fileURLToPath(new URL('../../../apps/studio/client/admin/', import.meta.url));
-const require = createRequire(new URL('../../../apps/studio/client/package.json', import.meta.url));
+const require = createRequire(new URL('../../../apps/studio/package.json', import.meta.url));
 
 // Runs in the page: the contrast of every visible text node (and input value) against the surface it
 // is drawn on, compositing translucent fills over their rendered ancestors.
@@ -62,7 +62,7 @@ async function adminFixture(contents) {
   const globals = resolve(admin, 'app/globals.css');
   const css = (await postcss([tailwind({ base: admin })]).process(await readFile(globals, 'utf8'), { from: globals })).css;
   const { outputFiles } = await build({ stdin: { resolveDir: admin, loader: 'tsx', contents }, bundle: true, write: false, jsx: 'automatic', format: 'iife', platform: 'browser',
-    alias: { react: resolve(admin, '../node_modules/react'), 'react-dom': resolve(admin, '../node_modules/react-dom') },
+    alias: { react: resolve(admin, '../../node_modules/react'), 'react-dom': resolve(admin, '../../node_modules/react-dom') },
     define: { 'process.env.NODE_ENV': '"production"' }, logLevel: 'silent' });
   return { css, script: outputFiles[0].text };
 }

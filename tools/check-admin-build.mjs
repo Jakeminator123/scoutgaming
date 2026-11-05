@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { themeModeBootstrap } from '../packages/ui/theme-mode.mjs';
 
 const repo = fileURLToPath(new URL('../', import.meta.url));
-const { parse } = createRequire(new URL('../apps/studio/client/package.json', import.meta.url))('postcss');
+const { parse } = createRequire(new URL('../apps/studio/package.json', import.meta.url))('postcss');
 
 const tokenValues = css => {
   const modes = new Map();

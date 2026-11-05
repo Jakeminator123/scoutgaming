@@ -8,7 +8,7 @@ import * as anchors from '../../../packages/presentation/runtime/composition-anc
 import * as overlay from '../../../packages/presentation/runtime/game-overlay-layout.mjs';
 import * as profiles from '../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 import * as cardView from '../../../packages/presentation/contracts/card-view.mjs';
-const require=createRequire(new URL('../client/package.json',import.meta.url)),React=require('react'),{transformSync}=require('esbuild');
+const require=createRequire(new URL('../package.json',import.meta.url)),React=require('react'),{transformSync}=require('esbuild');
 const nodes=(node,p)=>!node||typeof node!=='object'?[]:Array.isArray(node)?node.flatMap(n=>nodes(n,p)):[...(p(node)?[node]:[]),...nodes(node.props?.children,p)];
 const text=node=>typeof node==='string'?node:Array.isArray(node)?node.map(text).join(''):node?.props?text(node.props.children):'';
 function fixture(){

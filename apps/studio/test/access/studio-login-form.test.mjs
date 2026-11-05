@@ -91,8 +91,10 @@ async function buildAdminBrowserFixture(root) {
   const source = fileURLToPath(new URL('../../client/', import.meta.url));
   // An isolated worktree may read already-installed, identically locked modules.
   // Compile its own real Admin source; never reuse a possibly stale app bundle.
-  const modules = process.env.CROUPIER_DESIGN_FIXTURE_MODULES || join(source,'node_modules');
-  assert.equal(readFileSync(join(dirname(modules),'package-lock.json'),'utf8') === readFileSync(join(source,'package-lock.json'),'utf8'),true,
+  // The client builds from Studio's npm package: its modules and lockfile are Studio's.
+  const studio = join(source, '..');
+  const modules = process.env.CROUPIER_DESIGN_FIXTURE_MODULES || join(studio,'node_modules');
+  assert.equal(readFileSync(join(dirname(modules),'package-lock.json'),'utf8') === readFileSync(join(studio,'package-lock.json'),'utf8'),true,
     'Admin fixture dependencies must match this checkout lockfile');
   const result = await build({entryPoints:[join(source,'admin/entry.tsx')],outfile:join(root,'admin/app.js'),
     bundle:true,write:false,minify:true,platform:'browser',target:'es2022',jsx:'automatic',logLevel:'error',

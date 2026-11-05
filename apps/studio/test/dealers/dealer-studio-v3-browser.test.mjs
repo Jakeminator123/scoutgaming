@@ -17,7 +17,7 @@ async function source(){return bundle??=build({stdin:{resolveDir:studio,loader:'
   import React from 'react';import{createRoot}from'react-dom/client';import{DealerStudioV3}from'./client/admin/components/studio/dealer-studio-v3';
   createRoot(document.getElementById('root')).render(<DealerStudioV3 dealerId="paow" workspace={null} onChanged={()=>{}}/>);`},bundle:true,write:false,platform:'browser',format:'iife',jsx:'automatic',
   define:{'process.env.NODE_ENV':'"production"','process.env.NEXT_PUBLIC_LAB_BASE_PATH':'""','process.env.NEXT_PUBLIC_ADMIN_WORKSPACE':'"1"'},
-  alias:{react:resolve(client,'node_modules/react'),'react-dom':resolve(client,'node_modules/react-dom')},plugins:[{name:'isolated-v3',setup(builder){
+  alias:{react:resolve(studio,'node_modules/react'),'react-dom':resolve(studio,'node_modules/react-dom')},plugins:[{name:'isolated-v3',setup(builder){
     builder.onResolve({filter:/\/ai-background-dialog$/},()=>({path:'ai',namespace:'fixture'}));
     builder.onResolve({filter:/upload-native-video\.mjs$/},()=>({path:'upload',namespace:'fixture'}));
     builder.onLoad({filter:/.*/,namespace:'fixture'},args=>({contents:args.path==='ai'?'export const AiBackgroundDialog=()=>null;':

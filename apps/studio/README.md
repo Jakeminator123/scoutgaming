@@ -12,7 +12,8 @@ Användarsteg står i [användarguiden](docs/README.md). Admins **Hjälp**
   API:er. `/studio` är tjänstens tekniska basePath; API:erna ligger under
   `/studio/api/…`.
 - [`client/`](client/README.md) är Admin- och lobbyklienten med eget
-  React-/TypeScript-bygge till `design-preview-build/`.
+  React-/TypeScript-bygge till `design-preview-build/`. Den hör till Studios
+  npm-paket: ett `package.json`, en låsfil och ett `node_modules` i `apps/studio`.
 - Spelmotorn är `services/game` på Render `croupier-v3`. Neon är
   produktregistret och privat Blob lagrar mediebytes. Checkouten har inget
   lokalt produktregister och ingen diskreserv.

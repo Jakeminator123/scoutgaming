@@ -3,6 +3,7 @@ import { access } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { basename, dirname, extname, isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { missingDesignPreviewTools, removeRetiredClientTree } from './prepare-design-preview.mjs';
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 
@@ -232,13 +233,14 @@ export async function watchDesignPreview({
 
 export async function main(args = process.argv.slice(2)) {
   if (args.length) throw Error('Usage: node apps/studio/tools/watch-design-preview.mjs');
-  const client = resolve(repositoryRoot, 'apps/studio/client');
-  try {
-    await Promise.all(['build.mjs', 'node_modules/esbuild/lib/main.js', 'node_modules/typescript/bin/tsc']
-      .map(path => access(resolve(client, path))));
-  } catch {
-    throw Error('Klientberoenden saknas. Förbered dem med node apps/studio/tools/prepare-design-preview.mjs först. Bevakaren installerar ingenting.');
+  // The client is part of Studio's npm package; its build tools resolve from apps/studio/node_modules.
+  const missing = missingDesignPreviewTools();
+  try { await access(resolve(repositoryRoot, 'apps/studio/client/build.mjs')); } catch { missing.push('client/build.mjs'); }
+  if (missing.length) {
+    throw Error(`Klientberoenden saknas (${missing.join(', ')}). Installera dem med npm ci i apps/studio först. Bevakaren installerar ingenting.`);
   }
+  // An old client/node_modules would shadow Studio's tree; remove it like the build preparation does.
+  await removeRetiredClientTree();
   let failed = false;
   const watcher = await watchDesignPreview({ onEvent(event) {
     if (event.type === 'watch-start') console.log('Bevakar klientkällor. Spara filen och uppdatera webbläsaren efter ett godkänt bygge. Osparade utkast laddas aldrig om automatiskt.');
