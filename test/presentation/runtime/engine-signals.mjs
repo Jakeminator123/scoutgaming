@@ -506,19 +506,29 @@ test('(c) the Director accepts exactly the contract types and paths and drops ev
   same(Object.keys(sent[0]), director.requestKeys, 'the Director request keys');
   for (const candidate of sent[0].candidates) same(Object.keys(candidate), director.candidateKeys, 'the candidate keys');
   assert.equal((await select('active', opportunity => ({ ...answer(opportunity), extra: true }))).provider, 'invalid_advice_shape', 'an unlisted answer key is refused');
-  // The Director service (lab server, in process): every listed route takes an engine event only through the
-  // contract projection, so a hidden card never reaches the model; studio advice takes exactly its body keys.
-  const dataDir = await mkdtemp(`${tmpdir()}/engine-signals-lab-`), asked = sent.length;
-  const { server } = await createLabServer({ settings: () => ({ ...settings, host: '127.0.0.1', port: 0, apiToken: '', dataDir, remoteUrl: '' }), fetchImpl: gateway() });
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  t.after(async () => { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); await rm(dataDir, { recursive: true, force: true }); });
-  const base = `http://127.0.0.1:${server.address().port}`, catalog = await (await fetch(`${base}/api/catalog`)).json();
+  // The Director service (lab server, in process), answering itself and relaying to the Render Director: every listed
+  // route takes an engine event only through the contract projection, so a hidden card never reaches the model or
+  // leaves the lab; studio advice takes exactly its body keys.
+  const lab = async (extra, fetchImpl) => {
+    const dataDir = await mkdtemp(`${tmpdir()}/engine-signals-lab-`);
+    const { server } = await createLabServer({ settings: () => ({ ...settings, host: '127.0.0.1', port: 0, apiToken: '', dataDir, remoteUrl: '', ...extra }), fetchImpl });
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    t.after(async () => { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); await rm(dataDir, { recursive: true, force: true }); });
+    return `http://127.0.0.1:${server.address().port}`;
+  };
+  const asked = sent.length, relayed = [], local = await lab({}, gateway());
+  const remote = await lab({ remoteUrl: 'http://127.0.0.1:9/', remoteToken: 'fixture-relay' }, async (_url, options) => { relayed.push(JSON.parse(options.body)); return Response.json({}); });
+  const catalog = await (await fetch(`${local}/api/catalog`)).json();
   const hidden = { type: 'deal', to: 'dealer', box: null, handIndex: null, faceDown: true, shoeDraw: 4, card: { r: 'A', s: '♠' }, clip: { action: 'deal-dealer', fallback: 'slide' } };
   const bodies = { '/api/decide': { requestId: 'decide-1', event: hidden, mode: 'active' }, '/api/presentation': { requestId: 'batch-1', mode: 'active', presentation: [hidden] },
     '/api/studio/advice': Object.fromEntries(director.service.adviceBodyKeys.map(key => [key, { catalog, input: { requestId: 'advice-1', event: hidden } }[key]])) };
   same(Object.keys(bodies), director.service.routes);
-  for (const [route, body] of Object.entries(bodies)) assert.equal((await fetch(base + route, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).status, 200, route);
-  assert.deepEqual(sent.slice(asked).map(opportunity => opportunity.event), director.service.routes.map(() => normalizeInput({ event: hidden }).event), 'the model sees each route\'s event projected, never the hidden card');
+  for (const base of [local, remote]) for (const [route, body] of Object.entries(bodies)) {
+    assert.equal((await fetch(base + route, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).status, 200, `${base === local ? 'local' : 'relay'} ${route}`);
+  }
+  const projected = director.service.routes.map(() => normalizeInput({ event: hidden }).event);
+  assert.deepEqual(sent.slice(asked).map(opportunity => opportunity.event), projected, 'the model sees each route\'s event projected, never the hidden card');
+  assert.deepEqual(relayed.map(body => body.event ?? body.presentation?.[0] ?? body.input?.event), projected, 'the relay sends each route\'s event projected, never the hidden card');
 });
 
 test('(c) idle reactions, selection modes and the OpenClaw runtime bundle stay inside the contract', async () => {

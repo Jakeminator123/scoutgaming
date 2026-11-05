@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, readdir, stat, copyFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { resolve, dirname, join } from 'node:path';
+import { resolve, dirname, join, relative, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -54,7 +54,8 @@ test('Render and Compose build Director and Gateway from the same context and Do
     const copies = [...(await readFile(resolve(root, blueprint.dockerfilePath), 'utf8')).matchAll(/^COPY (.+)$/gm)];
     assert.ok(copies.length > 0, name);
     for (const [, args] of copies) for (const source of args.trim().split(/\s+/).filter(word => !word.startsWith('--')).slice(0, -1)) {
-      assert.ok(existsSync(resolve(context, source)), `${name}: ${source} is inside its build context`);
+      const path = resolve(context, source), inside = relative(context, path);
+      assert.ok(!inside.startsWith('..') && !isAbsolute(inside) && existsSync(path), `${name}: ${source} is inside its build context`);
     }
     contexts.add(context);
   }
