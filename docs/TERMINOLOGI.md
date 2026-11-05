@@ -22,10 +22,10 @@ Produkten har sju begrepp för användaren: **Bolag**, **Spelbord**, **Miljö**,
 | Ord i UI | Ord i kod/databas | Betydelse | Hör ihop med | Gamla ord som inte längre används |
 | --- | --- | --- | --- | --- |
 | Spelbord | `room`: `administration.rooms[]`, `operator_packages.rooms` och `tables`; fälten `id`, `name`, `operatorId`, `presentationLaneId`, `gameLaneId`, `state`, `game` | Bolagets ingång till ett spel i lobbyn. Dealern är vid spelbordet: lobbykortet visar spelbordets namn, dess dealer (eller antal dealers) och miljön | Bolag, Dealer, Miljö, Publicerad version | rum, room |
-| Öppet / pausat | `room.state`: `live` är öppet, `preview` och `pending` visas som pausat | Om spelare kan välja spelbordet i lobbyn | Livscykel nedan | live (för öppet) |
+| Öppet / pausat | `room.state`: `live` är öppet, `preview` och `pending` visas som pausat | Om spelare kan välja spelbordet i lobbyn. Regeln mot *live* gäller Admin och partnerportalen; lobbyns märke *Live* är tillåtet, eftersom det betyder livedealer och inte öppet eller publicerat | Livscykel nedan | live (i UI) |
 | Spelinställningar | Utkast: `administration.roomGameConfigs`. Publicerat: `croupier_game.shared_table_configs` med huvudet `shared_table_config_heads`; versionen pekar ut dem med `roomGameConfigVersions` | Språk, tider, gränser och insatsprofil för just detta spelbord | Publicerad version | |
 | Insatsprofil | `limitPreset` | Casual, Privé eller High | Spelinställningar | |
-| Materialval | `branding.roomOverrides[<spelbordets id>]` med `background`, `table`, `dealer`, `color` | Spelbordets egna val ovanpå bolagets; ändrar inte den delade miljön | Material, Miljö | utseende, branding |
+| Materialval | `branding.roomOverrides[<spelbordets id>]` med `background`, `table`, `dealer`, `color` | Spelbordets egna val ovanpå bolagets; ändrar inte den delade miljön. *Standardmaterialval* (`standardAppearance`) är det publicerade materialval som nya blackjackspel får från början; det ändrar inga befintliga spelbord | Material, Miljö | utseende, standardutseende, branding |
 | Delat bord | `services/game`, `shared-table`, `croupier_game.shared_table_*` | Flera spelare vid samma spelbord; enda spelvägen. Servern äger regler, kort, sko och saldo. | Spelinställningar | |
 | (visas inte) | `gameLaneId` → `administration.gameLanes[]`, genereras som `room-lane-<hash>` | Spelbordets uppspelningsbindning, se Interna begrepp | Dealer | |
 
@@ -42,14 +42,16 @@ I UI heter det första alltid *spelbord* och det andra *bordsgrafik*.
 
 | Ord i UI | Ord i kod/databas | Betydelse | Hör ihop med | Gamla ord som inte längre används |
 | --- | --- | --- | --- | --- |
-| Miljö | I dag Dealer Studio-versionen: `forge_dealers.profile.studioVersions[]` ([dealer-studio-service.mjs](../apps/studio/lib/dealers/dealer-studio-service.mjs), [dealer-studio-versions.mjs](../apps/studio/lib/dealers/dealer-studio-versions.mjs)) med `source`, `background`, `table`, `chair`, `framing` och V3-manifest (`manifests`) | En versionerad och uppmätt uppsättning: dealerversion, bakgrund, bordsgrafik, stol och bordsgeometri med kortspår. Varje sparning blir en ny, oföränderlig version med löpnummer (`sequence`). | Dealer, Material, Spelbord | Dealer Studio-version, lane, composition, sammansättning, scen, scenmall, mall |
-| Bindning | `manifests.<roll>.binding`: `tableId`, `calibrationId`, `transform`, `dealerVersion`; V3-standarden `scoutgaming-media-v3` | Vilket bord, vilken kalibrering och vilken dealerversion varje fil är gjord för | Material | |
+| Miljö | I dag miljöversionerna i Dealer Studio: `forge_dealers.profile.studioVersions[]` ([dealer-studio-service.mjs](../apps/studio/lib/dealers/dealer-studio-service.mjs), [dealer-studio-versions.mjs](../apps/studio/lib/dealers/dealer-studio-versions.mjs)) med `source`, `background`, `table`, `chair`, `framing` och V3-manifest (`manifests`) | En versionerad uppsättning: dealerns underlag, bakgrund, bordsgrafik, stol och bordsgeometri med kortspår, kontrollerad mot V3. Varje sparning blir en ny, oföränderlig miljöversion. | Dealer, Material, Spelbord | lane, composition, komposition (i UI), sammansättning, uppmätt uppsättning, scen, scenmall, mall |
+| Äldre miljö (V2) | `project.lanes[]` | Den fritt placerade V2-miljön som spelborden fortfarande använder. Avvecklas; se *V2-arv* nedan | Miljö, Spelbord | |
+| Miljöversion | `studioVersions[]` med löpnumret `sequence`; status `candidate` (*Kandidat*) | En sparad, oföränderlig version av miljön med eget nummer. Dealer Studio visar dem som *Dealerns miljöversioner* och skriver "Version N sparad som kandidat". | Miljö, Underlag | Dealer Studio-version |
+| Bindning | `manifests.<roll>.binding`: `tableId`, `calibrationId`, `transform`, `dealerVersion`; V3-standarden `scoutgaming-media-v3` | Vilket bord, vilken kalibrering och vilket av dealerns underlag (`dealerVersion`) varje fil är gjord för | Material | |
 | Kontroll | `checkMediaStandardV3` mot serverns egen mätning (`inspectImage`, `inspectVideo`) | Om filens bytes, mått och film stämmer med manifestet. Placering och fysisk passning står kvar som ej verifierade tills de granskats. | | |
 | Spelbild | `stage` i `mountPublishedScene` ([published-scene.mjs](../packages/presentation/runtime/published-scene.mjs)); klippläget `full-scene` och `drawFullSceneFrame` för klipp som täcker hela bilden | Den ritade bild spelaren ser vid spelbordet: miljöns bakgrund och bordsgrafik, dealern och korten | Miljö, Dealer, Spelbord | scen (när det betydde bilden) |
 
 En version är en kandidat: den är inget godkännande och binder ännu inte något spelbord. Bordsgeometri och kortspår ligger i dag i dealerns filmade profil (`filmedProfile`), inte i versionen; kortspår lagras aldrig i Studio.
 
-**V2-arv som ersätts av Miljö.** Den fria sammansättningen är `project.lanes[]` ([studio-model.mjs](../packages/presentation/contracts/studio-model.mjs)): valfri bakgrund, valfri bordsgrafik och manuell placering, i UI fliken *Miljöer* på `/admin/scenes`. Spelbordens `presentationLaneId` och Admins `compositionId` pekar fortfarande dit, och den publicerade versionen fryser den. Delarna heter i koden:
+**V2-arv som ersätts av Miljö.** Den fria sammansättningen är `project.lanes[]` ([studio-model.mjs](../packages/presentation/contracts/studio-model.mjs)): valfri bakgrund, valfri bordsgrafik och manuell placering, i UI fliken *Miljöer* på `/admin/scenes`. Tills V2 är borta har *Miljö* därför två betydelser, och UI skiljer dem alltid åt med rubrikerna *Miljöer (V3, uppmätta)* och *Äldre miljöer (V2, fritt placerade)*. Spelbordens `presentationLaneId` och Admins `compositionId` pekar fortfarande dit, och den publicerade versionen fryser den. Delarna heter i koden:
 
 | Del | I koden | Betydelse |
 | --- | --- | --- |
@@ -64,7 +66,7 @@ En version är en kandidat: den är inget godkännande och binder ännu inte nå
 | Ord i UI | Ord i kod/databas | Betydelse | Hör ihop med | Gamla ord som inte längre används |
 | --- | --- | --- | --- | --- |
 | Dealer | `project.dealers[]` (`id`, `label`) | Filmad person med egna klipp, röst och repliker | Miljö, Spelbord | |
-| Dealerversion | Versionens `source`; V3-typerna `dealer-reference` och `dealer-video` | Den fotograferade eller filmade dealern som en miljö bygger på | Miljö | |
+| Underlag | Miljöversionens `source`; V3-typerna `dealer-reference` och `dealer-video`; bindningen pekar ut det med `dealerVersion` | Dealerns foto eller tysta video (eller en beskrivning) som en miljöversion bygger på. Där sammanhanget behövs skrivs *dealerns underlag*. Koden säger `dealerVersion` | Miljö, Miljöversion | dealerversion, dealerunderlag, dealerrevision |
 | Klipp och klippkarta | `clip`, `media_records`, klippens platser (`slots`) | Filmad situation och vilken händelse i spelet den hör till | | |
 | Vila och körregel | `idle`, `rotation`, `idlePolicy`, `dealerIdlePolicies`, `mediaPolicy` | Dealerns grundloop och viloklipp mellan händelserna, och villkoren för uppspelning | Klipp | |
 | Replik och tagning | `lines`, `take` | Exakt text och en godkänd inspelning av den | Röst | |
@@ -107,11 +109,12 @@ Bara V3-vägen är versionsbunden och servermätt. En miljö kan ändå välja m
 
 | Ord i UI | Ord i kod/databas | Betydelse | Hör ihop med | Gamla ord som inte längre används |
 | --- | --- | --- | --- | --- |
-| Publicerad version | `croupier_studio.operator_packages` (`package_revision`, `lanes`, `games`, `tables`, `branding`, `rooms`) | Bolagets frysta innehåll med ett versionsnummer; spelet och lobbyn läser bara detta | Bolag, Spelbord | paket, operator package, presentation package, fryst paket |
+| Publicerad version | `croupier_studio.operator_packages` (`package_revision`, `lanes`, `games`, `tables`, `branding`, `rooms`) | Bolagets frysta innehåll med ett versionsnummer; spelet och lobbyn läser bara detta | Bolag, Spelbord | paket, paketrevision, operator package, presentation package, fryst paket |
 | (del av versionen) | `branding._scoutPresentation` i samma rad | Den frysta presentationen: miljöer, dealers och material som spelborden visar | Miljö, Dealer, Material | presentationspaket |
 | Utkast | `operator_branding_drafts`; projektdokumentet (`croupier_studio.documents`, `kind = 'project'`) | Sparat men inte publicerat | | |
+| Senast sparade (sparad version) | `revision`, `expectedRevision`, `draft_revision` | Det senast sparade läget av ett utkast eller dokument. En sparning mot en äldre sparad version nekas som konflikt. | Utkast | revision (i UI) |
 
-En ny version skapas automatiskt vid varje publicerande ändring: publicering, spelinställningar, öppna eller pausa spelbord, arkivering och avveckling av dealer. Ett sparat utkast skapar ingen version.
+En ny version skapas automatiskt vid varje publicerande ändring: publicering, spelinställningar, öppna eller pausa spelbord och Ta bort som rör ett publicerat spelbord (spelbordet, dess bolag eller en dealer eller miljö som det visar). Adminrobotens kvarvarande arkivering och återställning av spelbord och bolag (kodrest som tas bort, se Livscykel) skapar också en version. Ett sparat utkast skapar ingen version.
 
 ## 7. Konto, team och spelare
 
@@ -128,33 +131,42 @@ Dessa ord visas aldrig i UI. UI beskriver i stället vad som händer.
 
 | Begrepp | I koden | Betydelse |
 | --- | --- | --- |
-| Revision | `revision`, `expectedRevision`, `package_revision`, `draft_revision` | Löpnummer för en sparad rad eller ett dokument. En skrivning med fel förväntad revision nekas som konflikt. |
+| Revision | `revision`, `expectedRevision`, `package_revision`, `draft_revision` | Löpnummer för en sparad rad eller ett dokument. En skrivning med fel förväntad revision nekas som konflikt. I UI heter det *senast sparade* (under Publicerad version). |
 | Huvud / pekare | `shared_table_config_heads`, `standardAppearance` | Pekar ut vilken oföränderlig version som gäller nu. |
 | Tombstone | låst markering före radering (`layer-asset-deletion.mjs`, `runtime-object-retirement.mjs`) | Spärrar alla skrivare innan bytes tas bort ur Blob. |
 | gameLane | `administration.gameLanes[]`, id `room-lane-<hash>` | Spelbordets uppspelningsbindning: renderare och mediesamling för dealern. Ingen miljö och inget att redigera. |
 | Capability-version | `X-Presentation-Capability-Version`; versionerna som motorn läser listas i [capability-contract.mjs](../packages/presentation/capability-contract.mjs) | Vilka format spelmotorn i drift kan läsa. Ett nyare format skrivs först när motorn stöder versionen. |
 | dealerSets | `project.dealerSets` | Ordnar dealerreferenser; inga personer och inget uppspelningsval. |
 
-**Tre betydelser av "version".** Håll dem isär:
+**Fyra betydelser av "version".** Användaren möter alla fyra; håll dem isär:
 
-1. *Miljöns version*, i dag Dealer Studio-version: en kandidat med löpnummer (`studioVersions[].sequence`).
-2. *Materialversion* och V3-standarden: en exakt fil (`sha256`, `assetVersion`) och formatet `scoutgaming-media-v3`.
-3. *Runtimekapabilitet*: capability-versionen ovan.
+1. *Miljöversion*: en sparad uppsättning i Dealer Studio, en kandidat med löpnummer (`studioVersions[].sequence`).
+2. *Underlag*: dealerns foto eller tysta video som miljöversionen bygger på (`source`; bindningens `dealerVersion` i koden).
+3. *Materialversion* och V3-standarden: en exakt fil (`sha256`, `assetVersion`) och formatet `scoutgaming-media-v3`.
+4. *Publicerad version*: bolagets versionsnummer (`package_revision`).
 
-Ingen av dem är *Publicerad version*, som är bolagets versionsnummer (`package_revision`).
+Dessutom finns ett utkasts *sparade version* (`revision`, se Senast sparade) och den interna capability-versionen ovan, som aldrig visas. Bara *Publicerad version* är bolagets version; ingen av de andra är det.
 
-**Två betydelser av "live".** I branding och utkast betyder `live` publicerat; i UI heter det *publicerat*. I `room.state` betyder `live` att spelbordet är öppet; i UI heter det *öppet*.
+**Två betydelser av "live".** I branding och utkast betyder `live` publicerat; i UI heter det *publicerat*. I `room.state` betyder `live` att spelbordet är öppet; i UI heter det *öppet*. Det gäller Admin och partnerportalen. Lobbyns märke *Live* betyder livedealer och får stå kvar.
 
-**Livscykel.**
+**Livscykel.** Ta bort är ett steg (Jakobs beslut Q7): ingen papperskorg, inget Ångra och ingen spärr utöver det servern behöver för att inte peka på något som saknas. Det som återstår av papperskorgen i koden står sist i tabellen.
 
 | Ord | I koden | Betydelse |
 | --- | --- | --- |
-| Papperskorg | `project.dealerTrash`, `project.layerAssetTrash`, spelbordets `archived` | Arkiverat som kan återställas. Ett återställt spelbord kommer tillbaka pausat. |
-| Arkiv | `archivedAt`; `_scoutLifecycle` (komprimerat och hashat) i den publicerade versionens branding | När och vad som arkiverades. |
-| Pensionera / avveckla | `retire*`, `*-retirement` | Ta ur bruk. En avvecklad dealer hamnar i papperskorgen; mediefilerna bevaras tills permanent radering väljs. |
-| Pausat | spelbord: `room.state` är inte `live`; bolag: `operators.status = 'suspended'` | Spelbordet syns inte i lobbyn. Ett bolag som pausas arkiveras samtidigt. |
+| Ta bort | `delete-check` och `delete` per typ ([permanent-deletion-api.mjs](../apps/studio/lib/permanent-deletion-api.mjs), [dealer-deletion.mjs](../apps/studio/lib/dealers/dealer-deletion.mjs), [layer-asset-deletion.mjs](../apps/studio/lib/layer-asset-deletion.mjs), [studio-media-deletion.mjs](../apps/studio/lib/studio-media-deletion.mjs)) | Dealer, material, miljö, bolag, spelbord och klipp. Dialogen visar vad som påverkas (`affects`), vad som måste ändras först (`requires`, till exempel en ersättare) och vad som finns kvar (`keeps`); Bekräfta tar bort exakt det kontrollen visade, och en ändring däremellan ger konflikt. Id återanvänds aldrig. Filens bytes raderas först när inget annat refererar den (Tombstone ovan). |
+| Raderas aldrig | `DELETION_KEEPS` i [deletion-contract.mjs](../apps/studio/lib/deletion-contract.mjs): `journal`, `ledger`, `publicationHistory` | Journalen, ledgern och publiceringshistoriken. |
+| Pausat | `room.state` är inte `live` | Spelbordet syns inte i lobbyn tills det öppnas igen. Admins sidor pausar inte ett helt bolag. |
+| Arkiverat | `project.dealerTrash`, `project.layerAssetTrash`, `archivedAt`; spelbord och bolag i `_scoutLifecycle` (komprimerat och hashat i den publicerade versionens branding) | Det som arkiverades före Ta bort. Admin visar det märkt arkiverat (till exempel *Arkiverade dealers* och *Arkiverade spelbord*) med bara Ta bort. |
+| (kodrest, tas bort) | servervägarna `material-trash`, `dealers/archive`, `dealers/retire`, `videos/archive`, `operator-lifecycle` och `room-lifecycle` (arkivera och återställa) | Papperskorgens arkivering och återställning. Admins sidor anropar dem inte, men adminroboten nedan kan fortfarande arkivera och återställa genom dem. Ta bort använder arkiveringen och avvecklingen (`retire*`) internt för att frikoppla en dealer. |
+| (kodrest, tas bort) | adminrobotens `*.archive` och `*.restore` i [actions.mjs](../apps/studio/lib/assistant/actions.mjs) | Adminrobotens arkivering och återställning av klipp, dealer, material, bolag och spelbord. Den bryter mot Q7 och tas bort tillsammans med servervägarna ovan. |
 
-Ett pausat bolag lagras två gånger: som `operators.status = 'suspended'` och som arkivtid (`operator.archivedAt`) i den komprimerade `_scoutLifecycle`. När ett bolag pausas eller öppnas nekar servern en ändring där de två inte stämmer överens. Admins klientmodell tillåter också ett avstängt bolag utan arkivtid; det ligger inte i papperskorgen.
+Ett borttaget bolag stängs (`operators.status = 'suspended'`) och får `deletedAt` i `_scoutLifecycle` i en sista version utan spelbord. Bolagsraden, spelarna och nycklarna finns kvar som historik, men bolaget kan inte återställas och visas inte i Admins listor. Ett bolag som arkiverades före Ta bort har `suspended` och `archivedAt` och visas som *arkiverat*; ett avstängt bolag utan arkivtid visas som *avstängt*.
+
+## Produktnamn
+
+| Ord i UI | Gamla ord som inte längre används |
+| --- | --- |
+| Scoutgaming | Croupier |
 
 ## Drift- och infrastrukturnamn
 
@@ -165,8 +177,11 @@ Gamla projektnamn finns kvar i drift och kod. De byts bara med sina konsumenter,
 | `scoutgaming` | Produkten: repo, Vercel-team och -projekt |
 | `croupier`, `croupier_*`, `CROUPIER_*`, Blob-sökvägar `croupier/media/…` | Scoutgaming; det gamla projektnamnet |
 | Render `croupier-v3` | Produktionens spelmotor |
-| Blob `croupier-media-private` | Produktionens medialager |
-| Studio-miljö `production`, arbetsyta `croupier` | Produktionens id i databasraderna |
+| Neon `croupier-production`, databas `scoutgaming_main`, roller `scoutgaming_main_migrator`, `scoutgaming_main_app` och `scoutgaming_main_readonly` | Produktionens databas sedan 2026-11-05 |
+| Blob `scoutgaming-main-media` | Produktionens medialager sedan 2026-11-05 |
+| Studio-miljö `production`, arbetsyta `croupier` | Produktionens id i databasraderna, oförändrat i `scoutgaming_main` |
+| Databas `croupier_game` i `croupier-production`, roll `croupier_game` | Gammal data, raderas i [fas 5](plans/REN-PRODUKTION.md#fas-5-säkerhet-och-avveckling): produktionens databas före 2026-11-05; ingen tjänst ansluter dit. Schemat `croupier_game` i `scoutgaming_main` är något annat och behålls (`croupier_*` ovan). |
+| Blob `croupier-media-private` | Gammal data, raderas i fas 5: produktionens medialager före 2026-11-05, frånkopplat |
 | `apps/studio`, basePath `/studio` | Admin, lobby och partnerportal i samma produkt |
 | `services/openclaw/lab`, `croupier-lab-director`, `croupier-lab-openclaw` | Talkedjans Director och Gateway |
 | `/control`, `/lab` | Redirect till Admin |
