@@ -1,13 +1,13 @@
-import {createMovingDriftController} from '../../../services/game/moving-drift-controller.mjs';
+import {createMovingDriftController} from '../../../services/game/speech/moving/moving-drift-controller.mjs';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { summarizeMovingWorkerHealth } from '../../../services/game/moving-speech-runpod.mjs';
+import { summarizeMovingWorkerHealth } from '../../../services/game/speech/moving/moving-speech-runpod.mjs';
 import { movingCapacityFixture } from '../../fixtures/moving-capacity.mjs';
 import { speechMemoryPool as memoryPool } from '../../fixtures/speech-memory-pool.mjs';
 import { loadPGlite } from '../../fixtures/pglite-pool.mjs';
-import { createSpeechJournal, GPU_RESERVATION_WINDOW_MS, FULLFILE_ADMISSION_REMAINING_MS, speechRequestKey } from '../../../services/game/postgres-speech-journal.mjs';
+import { createSpeechJournal, GPU_RESERVATION_WINDOW_MS, FULLFILE_ADMISSION_REMAINING_MS, speechRequestKey } from '../../../services/game/speech/postgres-speech-journal.mjs';
 
 // Deterministic transaction fixture, not a substitute for real PostgreSQL DDL,
 // lock/constraint tests. No server, provider, env credential or Blob access.

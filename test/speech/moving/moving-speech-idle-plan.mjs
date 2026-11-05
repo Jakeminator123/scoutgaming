@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createMovingSpeechSourceSet} from '../../../services/game/moving-speech-bank.mjs';
-import {prepareMovingIdleSource,prepareMovingIdlePlan} from '../../../services/game/moving-speech-idle-plan.mjs';
+import {createMovingSpeechSourceSet} from '../../../services/game/speech/moving/moving-speech-bank.mjs';
+import {prepareMovingIdleSource,prepareMovingIdlePlan} from '../../../services/game/speech/moving/moving-speech-idle-plan.mjs';
 
 const id='11111111-1111-4111-8111-111111111111',other='22222222-2222-4222-8222-222222222222',sha='a'.repeat(64);
 function fixture(){

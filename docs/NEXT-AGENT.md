@@ -158,11 +158,11 @@ Underlaget ligger i Jakobs lokala leveransmapp.
 - Registreringsbudgetens kapplöpning: skapade konton räknas först efter skrivningen, så samtidiga anrop
   från ett nät kan nå anropstaket 60 i stället för 20 konton per timme, och e-postvägen
   `/api/auth/register` saknar budget (`services/game/storage/async-player-auth.mjs`, #962).
-- Legacy `e.message` läcker i felsvar: `services/game/presentation-api.mjs:370` svarar med `error.message`.
+- Legacy `e.message` läcker i felsvar: `services/game/presentation/presentation-api.mjs:370` svarar med `error.message`.
 - Läsrätten i #966 kan i högst 60 s servera ett nyss borttaget klipp eller lager, eller ett pausat
   spelbord; efter Blob-rensning blir svaret 503 i stället för 410 (`withRoomMedia` i
-  `services/game/shared-room-service.mjs`).
-- Presentationspaketets gräns 122 880 tecken (motorn annonserar `packageLimit` i v49, Studio-migrering
+  `services/game/shared-room/shared-room-service.mjs`).
+- Presentationspaketets gräns 122 880 tecken (motorn annonserar `packageLimit` i v50, Studio-migrering
   026 höjer CHECK på `branding` till 131 072): efter merge och Render-deploy applicerar Jakob 026 med
   `node tools/check-migration-readiness.mjs --apply --only 026`; till dess räknar Admin mot 30 720
   ([utrullningen](media/PRESENTATION-RUNTIME.md#publicerad-version-och-presentationskuvert)).

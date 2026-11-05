@@ -10,9 +10,9 @@ import { createPostgresTableStore } from '../../services/game/games/blackjack/ta
 import { createTableCoordinator } from '../../services/game/games/blackjack/table/coordinator.mjs';
 import { createPostgresTableRuntime } from '../../services/game/games/blackjack/table/postgres-runtime.mjs';
 import { createPostgresPresentationReceiver } from '../../services/game/games/blackjack/presentation/postgres-receiver.mjs';
-import { createSharedRoomPresentationAccess } from '../../services/game/shared-room-presentation-access.mjs';
+import { createSharedRoomPresentationAccess } from '../../services/game/shared-room/shared-room-presentation-access.mjs';
 import { createSharedCommandAuth } from '../../services/game/storage/shared-command-auth.mjs';
-import { projectSharedRoomCommandResult } from '../../services/game/shared-room-command-contract.mjs';
+import { projectSharedRoomCommandResult } from '../../services/game/shared-room/shared-room-command-contract.mjs';
 import { DEFAULT_CONFIG } from '../fixtures/blackjack/table-memory-store.mjs';
 import { deterministicRandom } from '../fixtures/blackjack/deterministic-random.mjs';
 

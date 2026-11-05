@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {validMovingBudgetAmendment,freshMovingBudgetAmendment,movingTrialBudget,MOVING_TRIAL_BUDGET_SERIES,MOVING_BUDGET_MAX_MICRO_USD,MOVING_PROVIDER_BUDGET_MAX_MICRO_USD} from '../../../services/game/moving-speech-budget.mjs';
+import {validMovingBudgetAmendment,freshMovingBudgetAmendment,movingTrialBudget,MOVING_TRIAL_BUDGET_SERIES,MOVING_BUDGET_MAX_MICRO_USD,MOVING_PROVIDER_BUDGET_MAX_MICRO_USD} from '../../../services/game/speech/moving/moving-speech-budget.mjs';
 const DRAGAN_BUDGET = movingTrialBudget('dragan');
 // Recorded decision labels, not credentials. Kept apart from the authorization
 // field so generic secret scanners do not read the labels as API keys.

@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { ENGINE_SIGNALS, assertEngineSignalsContract, engineSlotFor, engineSignalFields } from '../../../packages/presentation/contracts/engine-signals.mjs';
-import { presentationEvents } from '../../../services/game/partner-presentation.mjs';
+import { presentationEvents } from '../../../services/game/presentation/partner-presentation.mjs';
 import { catalogueEventId, presentationForRow } from '../../../services/game/games/blackjack/presentation/outbox-presentation.mjs';
 import { PRESENTATION_CONTRACT, createTableCoordinator } from '../../../services/game/games/blackjack/table/coordinator.mjs';
 import { mediaSituationForEvent } from '../../../packages/presentation/runtime/media-family-resolver.mjs';
@@ -29,16 +29,16 @@ import { nativeRoomSpeechClips } from '../../../packages/presentation/server/nat
 import { resolveNativeRoomGameMaterial } from '../../../packages/presentation/server/native-room-game-material.mjs';
 import { readPackagePresentation } from '../../../packages/presentation/server/presentation-package.mjs';
 import { canonicalStudioJson } from '../../../packages/studio-registry/server/document-contract.mjs';
-import { publishedSelectionMode } from '../../../services/game/shared-room-presentation-selection.mjs';
-import { createSharedRoomChannel } from '../../../services/game/shared-room-channel.mjs';
-import { createFilmedStepReader } from '../../../services/game/shared-room-filmed-steps.mjs';
-import { selectPresentation, createIdleAdviceServer } from '../../../services/game/presentation-selection.mjs';
-import { selectPendingFilmedVariant } from '../../../services/game/filmed-deal-variant.mjs';
+import { publishedSelectionMode } from '../../../services/game/shared-room/shared-room-presentation-selection.mjs';
+import { createSharedRoomChannel } from '../../../services/game/shared-room/shared-room-channel.mjs';
+import { createFilmedStepReader } from '../../../services/game/shared-room/shared-room-filmed-steps.mjs';
+import { selectPresentation, createIdleAdviceServer } from '../../../services/game/presentation/presentation-selection.mjs';
+import { selectPendingFilmedVariant } from '../../../services/game/presentation/filmed-deal-variant.mjs';
 import { mountDealerRehearsal } from '../../../services/game/public/dealer-rehearsal.mjs';
 import { PRESENTATION_CAPABILITY_VERSION_HEADER, PRESENTATION_CAPABILITY_DEFAULT_VERSION } from '../../../packages/presentation/capability-contract.mjs';
 import { loadRuntimeBundle } from '../../../services/openclaw/lab/deploy/runtime-bundle.mjs';
 import { createLabServer } from '../../../services/openclaw/lab/src/server.mjs';
-import { presentationInput } from '../../../services/game/presentation-api.mjs';
+import { presentationInput } from '../../../services/game/presentation/presentation-api.mjs';
 import { SPEECH_LINES } from '../../../packages/presentation/contracts/speech-lines.mjs';
 import { loadPGlite, GAME_MIGRATIONS } from '../../fixtures/pglite-pool.mjs';
 import { createMemoryTableStore } from '../../fixtures/blackjack/table-memory-store.mjs';
@@ -89,7 +89,7 @@ function unknownBundleSlots(files) {
   return unknown;
 }
 
-// Synthetic public views in the exact shape presentationEvents reads (services/game/partner-presentation.mjs).
+// Synthetic public views in the exact shape presentationEvents reads (services/game/presentation/partner-presentation.mjs).
 const card = (r, s, shoeDraw) => ({ r, s, shoeDraw });
 const EMPTY = { round: { phase: 'betting', hands: [], dealer: [] } };
 function opening({ boxes = [0, 1, 2, 3, 4, 5, 6], dealerRank = '9' } = {}) {

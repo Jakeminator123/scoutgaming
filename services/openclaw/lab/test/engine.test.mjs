@@ -6,7 +6,7 @@ import {createDealerPersonaContext} from '../../../../packages/director/engine.m
 import {dealerPersonaProfileView} from '../../../../packages/presentation/contracts/dealer-chat-persona.mjs';
 // The real Croupier producer. A static import: if the file moves, this suite fails to load
 // instead of silently skipping the adapter test below.
-import { presentationEvents } from '../../../game/partner-presentation.mjs';
+import { presentationEvents } from '../../../game/presentation/partner-presentation.mjs';
 
 test('Director carries a verified persona as bounded data without expanding eligible choices',()=>{
   const persona=createDealerPersonaContext({label:'Paow',personaProfile:dealerPersonaProfileView({id:'paow'}).profile},['frozen-context']);

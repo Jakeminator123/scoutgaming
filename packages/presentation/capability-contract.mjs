@@ -98,20 +98,24 @@ const lobbyMediaContract=Object.freeze({...sceneTransitionContract,schemaVersion
 // v48 reads a composition's dealerSplit (the dealer's contact row: body behind the table, hands in front) in saved
 // projects, archived environments and frozen packages. Older strict readers reject the whole composition.
 const dealerSplitContract=Object.freeze({...lobbyMediaContract,schemaVersion:48,dealerSplit:'contact-row-v1'});
-// v49 reads an extended presentation envelope up to packageLimit characters (a number, 122 880). Older
-// engines reject an envelope over 30 720 characters, so Admin writes one only after the engine advertises v49.
+// v49 reads a version 3 background profile's experience.pan (Panorering: the background alone zoomed and dragged
+// sideways behind the table) in saved projects, archived environments and frozen packages. Older strict readers
+// reject the whole background experience, so Admin writes the field only after the engine advertises v49.
+const backgroundPanContract=Object.freeze({...dealerSplitContract,schemaVersion:49,backgroundPan:'drag-look-v1'});
+// v50 reads an extended presentation envelope up to packageLimit characters (a number, 122 880). Older
+// engines reject an envelope over 30 720 characters, so Admin writes one only after the engine advertises v50.
 const contracts=Object.freeze({...earlierContracts,42:chatClipContract,43:variantContract,44:sourceFitContract,45:silentGestureContract,
-  46:sceneTransitionContract,47:lobbyMediaContract,48:dealerSplitContract,
-  49:Object.freeze({...dealerSplitContract,schemaVersion:49,packageLimit:PRESENTATION_PACKAGE_LIMIT})});
+  46:sceneTransitionContract,47:lobbyMediaContract,48:dealerSplitContract,49:backgroundPanContract,
+  50:Object.freeze({...backgroundPanContract,schemaVersion:50,packageLimit:PRESENTATION_PACKAGE_LIMIT})});
 function failure(code, statusCode) { return Object.assign(new Error(code), { code, statusCode }); }
 const invalid = () => { throw failure('presentation_capability_invalid', 503); };
 function version(value) {
-  if (!Number.isInteger(value) || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49].includes(value)) invalid();
+  if (!Number.isInteger(value) || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50].includes(value)) invalid();
   return value;
 }
 
 // v1 is read compatibility for older deployments. The current endpoint keeps
-// its v2 representation unless a caller explicitly negotiates v3-v49. Malformed,
+// its v2 representation unless a caller explicitly negotiates v3-v50. Malformed,
 // duplicate or unsupported version headers never silently choose another version.
 export function negotiatePresentationCapabilityVersion(header) {
   if (header === null || header === undefined) return PRESENTATION_CAPABILITY_DEFAULT_VERSION;
@@ -163,6 +167,7 @@ export function negotiatePresentationCapabilityVersion(header) {
   if (header === '47') return 47;
   if (header === '48') return 48;
   if (header === '49') return 49;
+  if (header === '50') return 50;
   throw failure('presentation_capability_version_unsupported', 406);
 }
 export function presentationCapabilitiesForVersion(requestedVersion) {

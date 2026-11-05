@@ -11,7 +11,7 @@ import { resolveRoomBranding } from '../../operators/contracts/branding.mjs';
 // Legacy encodings retain their exact bounds. The explicit extended envelope
 // requires optional storage version 020 and runtime capability 29 before writing;
 // over 30 720 characters also storage 026 and an engine that advertises packageLimit
-// (capability 49). Readers accept up to PRESENTATION_PACKAGE_LIMIT; the writers' gates are
+// (capability 50). Readers accept up to PRESENTATION_PACKAGE_LIMIT; the writers' gates are
 // presentation-runtime-readiness.mjs (engine) and assertExtendedPresentationStorage (storage).
 export const PRESENTATION_PACKAGE_KEY = '_scoutPresentation';
 // Admins tilldelning till bolaget (apps/studio/lib/partner-assignment.mjs):

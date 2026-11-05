@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createSpeechSessionManager, sessionReserveMicroUsd, dailyBudgetMicroUsd, SPEECH_SESSION_POLICY } from '../../../services/game/generated-speech-session.mjs';
-import { createSpeechJournal } from '../../../services/game/postgres-speech-journal.mjs';
+import { createSpeechSessionManager, sessionReserveMicroUsd, dailyBudgetMicroUsd, SPEECH_SESSION_POLICY } from '../../../services/game/speech/generated/generated-speech-session.mjs';
+import { createSpeechJournal } from '../../../services/game/speech/postgres-speech-journal.mjs';
 import { speechMemoryPool } from '../../fixtures/speech-memory-pool.mjs';
 
 const response = value => new Response(JSON.stringify(value), { headers:{'content-type':'application/json'} });

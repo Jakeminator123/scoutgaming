@@ -28,7 +28,7 @@ const migrationSource = '-- Optional 020: extend immutable presentation envelope
 export const EXTENDED_PRESENTATION_STORAGE_CHECKSUM = createHash('sha256').update(migrationSource).digest('hex');
 // The reviewed, normalized 026 source (ops/neon-studio/026-presentation-package-limit.sql).
 export const LARGE_PRESENTATION_MIGRATION_SOURCE = '-- Optional 026: the same two branding CHECKs as 020, raised from 32768 to 131072 characters,\n'
-  + '-- for presentation envelopes up to 122880 characters (capability v49 packageLimit).\n'
+  + '-- for presentation envelopes up to 122880 characters (capability v50 packageLimit).\n'
   + '-- No row, column or other constraint changes; every existing row satisfies the wider bound.\n'
   + '-- Tolerant code first: without 026 the writer keeps 30720 characters. Apply only after\n'
   + '-- Jakob\'s explicit yes, after the code that knows 026 runs on Vercel and Render.\n'

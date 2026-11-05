@@ -18,7 +18,7 @@ export const PRESENTATION_RUNTIME_UPDATE_REQUIRED = 'studio_presentation_runtime
 export const PRESENTATION_RUNTIME_UPDATE_MESSAGE = 'Spelservern beh\u00f6ver uppdateras innan presentationen kan sparas. Ditt utkast \u00e4r kvar.';
 const baseDealers = new Set(BASE_DEALER_IDS);
 const CAPABILITY_PATH = '/api/presentation/capabilities';
-// Bounds the capability read; v45 crossed 2048 bytes, the exact v45 to v49 representations are well below this limit.
+// Bounds the capability read; v45 crossed 2048 bytes, the exact v45 to v50 representations are well below this limit.
 const JSON_LIMIT = 4096;
 const fail = () => { throw new StudioStorageError(PRESENTATION_RUNTIME_UPDATE_REQUIRED, 503); };
 // 413 with the limit that applies to this publication (presentation-package-size.mjs).
@@ -32,7 +32,7 @@ function packageRecords(value) {
 }
 const hasMediaTiming=records=>records.some(row=>object(row)&&Object.hasOwn(row,'mediaTiming'));
 // The real envelope up to the reader bound (122 880 characters). Over 30 720 it needs an engine
-// that advertises packageLimit (v49). An envelope over the reader bound keeps its size, so the
+// that advertises packageLimit (v50). An envelope over the reader bound keeps its size, so the
 // 413 from ready() names the limit that actually applies, never only the reader bound.
 function packageFeatures(value) {
   let envelope = null, packageSize = null;
@@ -84,7 +84,7 @@ function documentFeatures(kind, value) {
   const packed=kind==='presentation-package'?packageFeatures(value):null;
   const presentationCompression=lifecycleOperation||packed?.envelope?.encoding==='br-base64url'||packed?.packageLimit===true;
   const mediaTiming=packed?.mediaTiming===true,extendedPresentation=packed?.extendedPresentation===true;
-  // v49: an envelope over 30 720 characters (the engine's advertised packageLimit).
+  // v50: an envelope over 30 720 characters (the engine's advertised packageLimit).
   const packageLimit=packed?.packageLimit===true,packageSize=packed?.packageSize??null;
   const media=(packed?.records??[]).map(row=>extendedDealerMediaFeatures(row?.classification));
   const mediaAlpha=media.some(row=>row.mediaAlpha),rouletteMedia=media.some(row=>row.rouletteMedia),recordedSpeech=media.some(row=>row.recordedSpeech);
@@ -179,6 +179,9 @@ function documentFeatures(kind, value) {
     ||lane?.composition?.blackjackTables?.some(table=>Object.hasOwn(table?.[layout]??{},'fanSpread'))));
   // v48: a composition's dealerSplit (contact row) in active, archived or frozen environments.
   const dealerSplit=compositionLanes.some(lane=>object(lane?.composition)&&Object.hasOwn(lane.composition,'dealerSplit'));
+  // v49: Panorering (a background profile's experience.pan) in active, archived or frozen environments.
+  const backgroundPan=compositionLanes.some(lane=>object(lane?.backgroundExperience?.profile?.experience)
+    &&Object.hasOwn(lane.backgroundExperience.profile.experience,'pan'));
   // The previous deployed validator accepts at most five variants on every row.
   const lines=['project','presentation-package','dealer-archive'].includes(kind)
     ?[...(kind==='presentation-package'?value?.playback?.lines??[]:value?.lines??[]),...(value?.dealerTrash??[]).flatMap(entry=>entry.lines??[])]:[];
@@ -204,8 +207,8 @@ function documentFeatures(kind, value) {
     ||kind==='presentation-package'&&(value?.registeredDealers??[]).some(entry=>object(entry)&&Object.hasOwn(entry,'lobby'))
     ||['project','presentation-package'].includes(kind)&&[...(value?.layerAssets??[]),...(value?.assets??[]),...(value?.layerAssetTrash??[]).map(row=>row?.asset),...(value?.layerAssetDeletions??[]).map(row=>row?.asset)]
       .some(asset=>object(asset)&&asset.role==='portrait');
-  return { presentationRetirement,required: packageLimit || dealerSplit || lobbyMedia || sceneTransitions || silentGesture || dealerSourceFit || chatClipConditions || filmedVariantPlanning || presentationRetirement || backgroundExperience || dealerRetirement || sceneRetirement || standardAppearance || layerAssetDeletion || laneIllustration || nativeFilmedPlanning || dealers.length > 0 || composition || rooms || frozen || lifecycle || resourceLifecycle || backgroundPlayback || dealerSets || materialTrash || mediaAlpha || rouletteMedia || tableGame || dealerCategoryTrash || rouletteIdle || rouletteStart || blackjackTableGeometry || blackjackBetMode || recordedSpeech || recordedEmbeddedAv || filmedDealVariants || presentationCompression || speechSlots || blackjackAnchors || clipPoses || roomGameConfigs || layerPlayback || blackjackAutoScale || blackjackCardView || blackjackGameUi || idleRotation || idleRotationOffers || mediaTiming || extendedPresentation || filmedProfiles,
-    packageLimit,packageSize,dealerSplit,lobbyMedia,sceneTransitions,silentGesture,dealerSourceFit,chatClipConditions,filmedVariantPlanning,backgroundExperience,dealerRetirement,sceneRetirement,standardAppearance,layerAssetDeletion,filmedTakeSources, filmedProfiles, laneIllustration, nativeFilmedPlanning, dealers, composition, rooms, generic, frozen, frozenEvents, lifecycle, resourceLifecycle, cascade, backgroundPlayback, roulette, dealerSets, materialTrash,mediaAlpha,rouletteMedia,tableGame,dealerCategoryTrash,rouletteIdle,rouletteStart,blackjackTableGeometry,blackjackBetMode,recordedSpeech,recordedEmbeddedAv,filmedDealVariants,presentationCompression,speechSlots,blackjackAnchors,clipPoses,roomGameConfigs,layerPlayback,blackjackAutoScale,blackjackCardView,blackjackGameUi,idleRotation,idleRotationOffers,mediaTiming,extendedPresentation };
+  return { presentationRetirement,required: packageLimit || backgroundPan || dealerSplit || lobbyMedia || sceneTransitions || silentGesture || dealerSourceFit || chatClipConditions || filmedVariantPlanning || presentationRetirement || backgroundExperience || dealerRetirement || sceneRetirement || standardAppearance || layerAssetDeletion || laneIllustration || nativeFilmedPlanning || dealers.length > 0 || composition || rooms || frozen || lifecycle || resourceLifecycle || backgroundPlayback || dealerSets || materialTrash || mediaAlpha || rouletteMedia || tableGame || dealerCategoryTrash || rouletteIdle || rouletteStart || blackjackTableGeometry || blackjackBetMode || recordedSpeech || recordedEmbeddedAv || filmedDealVariants || presentationCompression || speechSlots || blackjackAnchors || clipPoses || roomGameConfigs || layerPlayback || blackjackAutoScale || blackjackCardView || blackjackGameUi || idleRotation || idleRotationOffers || mediaTiming || extendedPresentation || filmedProfiles,
+    packageLimit,packageSize,backgroundPan,dealerSplit,lobbyMedia,sceneTransitions,silentGesture,dealerSourceFit,chatClipConditions,filmedVariantPlanning,backgroundExperience,dealerRetirement,sceneRetirement,standardAppearance,layerAssetDeletion,filmedTakeSources, filmedProfiles, laneIllustration, nativeFilmedPlanning, dealers, composition, rooms, generic, frozen, frozenEvents, lifecycle, resourceLifecycle, cascade, backgroundPlayback, roulette, dealerSets, materialTrash,mediaAlpha,rouletteMedia,tableGame,dealerCategoryTrash,rouletteIdle,rouletteStart,blackjackTableGeometry,blackjackBetMode,recordedSpeech,recordedEmbeddedAv,filmedDealVariants,presentationCompression,speechSlots,blackjackAnchors,clipPoses,roomGameConfigs,layerPlayback,blackjackAutoScale,blackjackCardView,blackjackGameUi,idleRotation,idleRotationOffers,mediaTiming,extendedPresentation };
 }
 function mediaFeatures(metadata, hasTiming=false, timing) {
   const {mediaAlpha,rouletteMedia,recordedSpeech,recordedEmbeddedAv,clipPoses,dealerSourceFit,silentGesture,sceneTransition}=extendedDealerMediaFeatures(metadata);
@@ -221,6 +224,7 @@ function mutationFeatures(input) {
     required: features.some(value => value.required),
     packageLimit:features.some(value=>value.packageLimit),
     packageSize:features.reduce((size,value)=>Math.max(size,value.packageSize??0),0)||null,
+    backgroundPan:features.some(value=>value.backgroundPan),
     dealerSplit:features.some(value=>value.dealerSplit),
     lobbyMedia:features.some(value=>value.lobbyMedia),
     sceneTransitions:features.some(value=>value.sceneTransitions),
@@ -312,6 +316,7 @@ export function wrapNativePresentationRepository(repository, { env = process.env
   function covered(features, active) {
     return !features.required || Boolean(active?.verified
       && (!features.packageLimit || Number.isSafeInteger(active.packageLimit) && active.packageLimit >= features.packageSize)
+      && (!features.backgroundPan || active.features.backgroundPan)
       && (!features.dealerSplit || active.features.dealerSplit)
       && (!features.lobbyMedia || active.features.lobbyMedia)
       && (!features.sceneTransitions || active.features.sceneTransitions)
@@ -368,7 +373,7 @@ export function wrapNativePresentationRepository(repository, { env = process.env
       && (features.mediaTimings??[]).every(value=>active.features.mediaTimings.includes(value))
       && features.dealers.every(id => active.features.dealers.includes(id)));
   }
-  // Returns the package limit that applies when the descriptor needs v49, otherwise null.
+  // Returns the package limit that applies when the descriptor needs v50, otherwise null.
   async function ready(features) {
     if (!features.required) return null;
     const active = mutationContext.getStore();
@@ -380,14 +385,14 @@ export function wrapNativePresentationRepository(repository, { env = process.env
     let response, engineLimit = null;
     try {
       const endpoint = origin + CAPABILITY_PATH;
-      const requiredVersion = features.packageLimit ? 49 : features.dealerSplit ? 48 : features.lobbyMedia ? 47 : features.sceneTransitions ? 46 : features.silentGesture ? 45 : features.dealerSourceFit ? 44 : features.filmedVariantPlanning ? 43 : features.chatClipConditions ? 42 : features.presentationRetirement ? 41 : features.backgroundExperience ? 40 : features.dealerRetirement ? 39 : features.sceneRetirement ? 38 : features.standardAppearance ? 37 : features.layerAssetDeletion ? 36 : features.filmedTakeSources ? 35 : features.filmedProfiles ? 34 : features.laneIllustration ? 33 : features.idleRotationOffers ? 32 : features.nativeFilmedPlanning ? 31 : features.recordedEmbeddedAv ? 30 : features.mediaTiming || features.extendedPresentation ? 29 : features.idleRotation ? 28 : features.blackjackGameUi ? 27 : features.blackjackCardView ? 26 : features.blackjackAutoScale ? 25 : features.layerPlayback ? 24 : features.roomGameConfigs ? 23 : features.clipPoses ? 22 : features.blackjackAnchors ? 21 : features.speechSlots ? 20 : features.blackjackBetMode ? 19 : features.presentationCompression ? 18 : features.recordedSpeech || features.filmedDealVariants ? 17 : features.blackjackTableGeometry ? 16 : features.rouletteStart || features.rouletteIdle ? 15 : features.dealerCategoryTrash ? 14 : features.tableGame ? 13 : features.mediaAlpha || features.rouletteMedia ? 12 : features.materialTrash ? 11 : features.dealerSets ? 10 : features.roulette ? 9 : features.backgroundPlayback ? 8 : features.cascade ? 7 : features.resourceLifecycle ? 6 : features.lifecycle ? 5 : features.frozenEvents ? 4 : features.generic || features.frozen ? 3 : undefined;
+      const requiredVersion = features.packageLimit ? 50 : features.backgroundPan ? 49 : features.dealerSplit ? 48 : features.lobbyMedia ? 47 : features.sceneTransitions ? 46 : features.silentGesture ? 45 : features.dealerSourceFit ? 44 : features.filmedVariantPlanning ? 43 : features.chatClipConditions ? 42 : features.presentationRetirement ? 41 : features.backgroundExperience ? 40 : features.dealerRetirement ? 39 : features.sceneRetirement ? 38 : features.standardAppearance ? 37 : features.layerAssetDeletion ? 36 : features.filmedTakeSources ? 35 : features.filmedProfiles ? 34 : features.laneIllustration ? 33 : features.idleRotationOffers ? 32 : features.nativeFilmedPlanning ? 31 : features.recordedEmbeddedAv ? 30 : features.mediaTiming || features.extendedPresentation ? 29 : features.idleRotation ? 28 : features.blackjackGameUi ? 27 : features.blackjackCardView ? 26 : features.blackjackAutoScale ? 25 : features.layerPlayback ? 24 : features.roomGameConfigs ? 23 : features.clipPoses ? 22 : features.blackjackAnchors ? 21 : features.speechSlots ? 20 : features.blackjackBetMode ? 19 : features.presentationCompression ? 18 : features.recordedSpeech || features.filmedDealVariants ? 17 : features.blackjackTableGeometry ? 16 : features.rouletteStart || features.rouletteIdle ? 15 : features.dealerCategoryTrash ? 14 : features.tableGame ? 13 : features.mediaAlpha || features.rouletteMedia ? 12 : features.materialTrash ? 11 : features.dealerSets ? 10 : features.roulette ? 9 : features.backgroundPlayback ? 8 : features.cascade ? 7 : features.resourceLifecycle ? 6 : features.lifecycle ? 5 : features.frozenEvents ? 4 : features.generic || features.frozen ? 3 : undefined;
       response = await fetchImpl(endpoint, {
         method: 'GET', credentials: 'omit', redirect: 'error', cache: 'no-store',
         headers: { Accept: 'application/json', ...(requiredVersion ? { [PRESENTATION_CAPABILITY_VERSION_HEADER]: String(requiredVersion) } : {}) }, signal: AbortSignal.timeout(3000),
       });
       if (response.url && response.url !== endpoint) fail();
       if (features.packageLimit && response.status === 406) {
-        // No announcement: an engine without v49 reads at most 30 720 characters, as before.
+        // No announcement: an engine without v50 reads at most 30 720 characters, as before.
         try { await response.body?.cancel(); } catch { /* Nothing to read. */ }
         engineLimit = EXTENDED_PRESENTATION_DATA_LIMIT;
       } else {

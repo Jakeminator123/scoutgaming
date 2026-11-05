@@ -1,5 +1,5 @@
 -- Optional 026: the same two branding CHECKs as 020, raised from 32768 to 131072 characters,
--- for presentation envelopes up to 122880 characters (capability v49 packageLimit).
+-- for presentation envelopes up to 122880 characters (capability v50 packageLimit).
 -- No row, column or other constraint changes; every existing row satisfies the wider bound.
 -- Tolerant code first: without 026 the writer keeps 30720 characters. Apply only after
 -- Jakob's explicit yes, after the code that knows 026 runs on Vercel and Render.

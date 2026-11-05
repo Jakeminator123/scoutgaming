@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import { EventEmitter } from 'node:events';
 import { setImmediate as turn } from 'node:timers/promises';
-import { createSharedRoomPresentationAccess } from '../../services/game/shared-room-presentation-access.mjs';
-import { sharedRoomPresentationRead, createSharedRoomPresentationBridge } from '../../services/game/shared-room-presentation-http.mjs';
-import { createPresentationApi } from '../../services/game/presentation-api.mjs';
+import { createSharedRoomPresentationAccess } from '../../services/game/shared-room/shared-room-presentation-access.mjs';
+import { sharedRoomPresentationRead, createSharedRoomPresentationBridge } from '../../services/game/shared-room/shared-room-presentation-http.mjs';
+import { createPresentationApi } from '../../services/game/presentation/presentation-api.mjs';
 
 // Production 5 Nov 2026: clip and layer bytes waited 2-3 s each on the room locks (0.4 s of Blob reading) and four at
 // once gave 503s. A full active read grants the session the exact clips and layers of its config for a short time.

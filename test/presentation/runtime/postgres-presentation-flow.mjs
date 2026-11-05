@@ -9,7 +9,7 @@ import { createTableCoordinator } from '../../../services/game/games/blackjack/t
 import { createPostgresTableStore } from '../../../services/game/games/blackjack/table/postgres-store.mjs';
 import { createPostgresPresentationReceiver } from '../../../services/game/games/blackjack/presentation/postgres-receiver.mjs';
 import { reconnectPresentation } from '../../../services/game/games/blackjack/presentation/outbox-presentation.mjs';
-import { withFilmedSteps, withSpeechTakes } from '../../../services/game/shared-room-filmed-steps.mjs';
+import { withFilmedSteps, withSpeechTakes } from '../../../services/game/shared-room/shared-room-filmed-steps.mjs';
 import { canonicalStudioJson } from '../../../packages/studio-registry/server/document-contract.mjs';
 import { resolveNativeRoomGameMaterial } from '../../../packages/presentation/server/native-room-game-material.mjs';
 import { nativeRoomSpeechClips } from '../../../packages/presentation/server/native-room-speech-clips.mjs';

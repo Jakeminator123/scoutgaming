@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { handleSharedRoomHttp } from '../../services/game/shared-room-http.mjs';
-import { createSharedRoomChat, sharedRoomChatRound } from '../../services/game/shared-room-chat.mjs';
-import { projectOpenClawGameStatus } from '../../services/game/openclaw-chat.mjs';
+import { handleSharedRoomHttp } from '../../services/game/shared-room/shared-room-http.mjs';
+import { createSharedRoomChat, sharedRoomChatRound } from '../../services/game/shared-room/shared-room-chat.mjs';
+import { projectOpenClawGameStatus } from '../../services/game/chat/openclaw-chat.mjs';
 import {createDealerPersonaContext} from '../../packages/director/engine.mjs';
 import {dealerPersonaProfileView} from '../../packages/presentation/contracts/dealer-chat-persona.mjs';
 import {CHAT_REACTION_ACCEPT} from '../../packages/presentation/contracts/shared-room-chat-reaction.mjs';

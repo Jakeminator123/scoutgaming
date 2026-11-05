@@ -320,6 +320,36 @@ test('a dealerSplit contact row gates active, archived and frozen compositions o
   await h.wrapped.saveDocument('project',{value:{lanes:[{composition:{...defaultCompositionSettings(),blackjackTables:[]}}]}});
   assert.equal(h.writes.length,1);
 });
+test('Panorering (a background profile experience.pan) gates active, archived and frozen environments on v49 before SQL',async()=>{
+  const pan={enabled:true,rangeDesktop:.055,rangeMobile:.72,recenterMs:6000,zoom:1.14};
+  const experience=value=>({schemaVersion:1,profile:{schemaVersion:3,experience:{timeline:{durationSeconds:120,start:0,autoplay:false,loop:false},audio:[],...value}}});
+  // A frozen package carries a complete, valid experience: the exact source, manifest and profile.
+  const id='00000000-0000-4000-8000-000000000001',sha256='a'.repeat(64),lane=defaultPresentationLane('nora');
+  const source={schemaVersion:1,id,role:'background',label:'Bakgrund',sha256,size:128,contentType:'image/png',width:1920,height:1080};source.pathname=layerAssetPath(source);
+  const sourceManifest={schemaVersion:1,standard:{id:'scoutgaming-media-v3',revision:1},kind:'background',assetVersion:id,sha256,size:128,contentType:'image/png',width:1920,height:1080,binding:{sceneCanvas:{width:1920,height:1080}}};
+  lane.layers.background={enabled:true,mode:'image',default:id,allowed:[id]};
+  lane.backgroundExperience={schemaVersion:1,versionId:id,backgroundId:id,sourceManifest,media:[],profile:{schemaVersion:3,source:{assetVersion:id,sha256,width:1920,height:1080},
+    quality:{target:'high'},playback:{enabled:true},zones:[],effects:[],experience:{timeline:{durationSeconds:120,start:0,autoplay:false,loop:false},audio:[],pan}}};
+  const frozen=cloudPresentationFixture({lanes:[lane],assets:[source]}).presentation;
+  const descriptors=[['project',{lanes:[{backgroundExperience:experience({pan})}]}],['dealer-archive',{dealerTrash:[{compositions:[{backgroundExperience:experience({pan:{...pan,enabled:false}})}]}]}],
+    ['presentation-package',frozen]];
+  for(const [kind,value] of descriptors)for(const version of [48,49]){
+    const g=fixture({fetcher:async(_url,{headers})=>{assert.equal(headers['X-Presentation-Capability-Version'],'49');return Response.json(presentationCapabilitiesForVersion(version));}});
+    const save=()=>g.wrapped.saveDocument(kind,{value});
+    if(version===48)await assert.rejects(save,blocked,kind);else await save();
+    assert.equal(g.writes.length,version===49?1:0,kind);
+  }
+  // A verified v48 transaction cannot acquire the v49 permission inside it.
+  const f=fixture({fetcher:async()=>Response.json(presentationCapabilitiesForVersion(48))});
+  await f.wrapped.withMutationContext(async()=>{
+    await assert.rejects(()=>f.wrapped.saveDocument('project',{value:{lanes:[{backgroundExperience:experience({pan})}]}}),blocked);
+  },{kind:'project',value:{lanes:[{composition:{...defaultCompositionSettings(),dealerSplit:{y:.385}}}]}});
+  assert.equal(f.writes.length,0);
+  // A background experience without pan keeps its previous requirement (v40).
+  const h=fixture({fetcher:async(_url,{headers})=>{assert.equal(headers['X-Presentation-Capability-Version'],'40');return Response.json(presentationCapabilitiesForVersion(40));}});
+  await h.wrapped.saveDocument('project',{value:{lanes:[{backgroundExperience:experience({})}]}});
+  assert.equal(h.writes.length,1);
+});
 test('a miljöbild (lane field or illustration material) gates project, trash and frozen writes on v33 before SQL',async()=>{
   const illustration={schemaVersion:1,id:'00000000-0000-4000-8000-0000000000b1',role:'illustration',label:'Miljö · miljöbild v1',sha256:'b'.repeat(64),size:4096,contentType:'image/webp',width:1920,height:1080};
   const values=[['project',{lanes:[{illustration:illustration.id}]}],['project',{layerAssets:[illustration]}],['project',{layerAssetTrash:[{asset:illustration,archivedAt:'2026-10-29T00:00:00.000Z'}]}],
@@ -1494,7 +1524,7 @@ test('frozen timing and an extended envelope independently require v29',async()=
   }
 });
 
-// v49: a synthetic package just over 30 720 characters (incompressible notes on the action takes).
+// v50: a synthetic package just over 30 720 characters (incompressible notes on the action takes).
 function largePackage(){
   const {presentation}=nativeRoomMaterialFixture({capture:false,allSpeechSlots:true});
   presentation.playback.media.filter(row=>row.classification.kind==='action').forEach((row,index)=>{
@@ -1504,7 +1534,7 @@ function largePackage(){
 }
 const tooLarge=(size,limit)=>error=>error instanceof StudioStorageError&&error.code==='studio_presentation_package_too_large'&&error.statusCode===413
   &&error.details.size===size&&error.details.limit===limit&&error.details.measure==='compressed';
-test('an envelope over 30720 characters requires v49 and counts against min(advertised packageLimit, storage) before SQL',async()=>{
+test('an envelope over 30720 characters requires v50 and counts against min(advertised packageLimit, storage) before SQL',async()=>{
   const value=largePackage(),size=encodePresentationPackage(value,{allowExtended:true}).data.length,descriptor={kind:'presentation-package',value};
   assert.ok(size>30720&&size<122880);
   const attempt=async(fetcher,storage)=>{
@@ -1513,30 +1543,30 @@ test('an envelope over 30720 characters requires v49 and counts against min(adve
     const result=f.wrapped.transaction(repo=>repo.saveDocument('presentation-package',{value}),{presentationMutation:descriptor});
     return {f,result,begun:()=>begun,reads};
   };
-  const v49=async(_url,{headers})=>{assert.equal(headers['X-Presentation-Capability-Version'],'49');return Response.json(presentationCapabilitiesForVersion(49));};
+  const v50=async(_url,{headers})=>{assert.equal(headers['X-Presentation-Capability-Version'],'50');return Response.json(presentationCapabilitiesForVersion(50));};
   // The engine advertises 122 880 and the storage has 026: the write proceeds.
-  const ok=await attempt(v49,{brandingLimit:131072,packageLimit:122880});
+  const ok=await attempt(v50,{brandingLimit:131072,packageLimit:122880});
   await ok.result;assert.equal(ok.begun(),1);assert.equal(ok.f.writes.length,1);assert.equal(ok.f.fetches.length,1);assert.equal(ok.reads.length,1);
-  // No announcement: an engine without v49 answers 406 and 30 720 applies, as before. Nothing starts.
+  // No announcement: an engine without v50 answers 406 and 30 720 applies, as before. Nothing starts.
   const old=await attempt(async()=>new Response(null,{status:406}),{brandingLimit:131072,packageLimit:122880});
   await assert.rejects(old.result,tooLarge(size,30720));assert.equal(old.begun(),0);assert.equal(old.f.writes.length,0);
   // The engine advertises 122 880 but the storage has only 020: the lower limit is the one named.
-  const stored=await attempt(v49,{brandingLimit:32768,packageLimit:30720});
+  const stored=await attempt(v50,{brandingLimit:32768,packageLimit:30720});
   await assert.rejects(stored.result,tooLarge(size,30720));assert.equal(stored.begun(),0);
   // Without a storage reader (the partner adapters) the engine's limit applies; the store checks storage in SQL.
-  const engineOnly=await attempt(v49,null);await engineOnly.result;assert.equal(engineOnly.begun(),1);
+  const engineOnly=await attempt(v50,null);await engineOnly.result;assert.equal(engineOnly.begun(),1);
   // A wrong representation, another status or an unreachable engine stays the runtime-update code.
-  for(const fetcher of [async()=>Response.json(presentationCapabilitiesForVersion(48)),async()=>new Response(null,{status:503}),
-    async()=>Response.json({...presentationCapabilitiesForVersion(49),packageLimit:'122880'}),async()=>{throw new Error('network');}]){
+  for(const fetcher of [async()=>Response.json(presentationCapabilitiesForVersion(49)),async()=>new Response(null,{status:503}),
+    async()=>Response.json({...presentationCapabilitiesForVersion(50),packageLimit:'122880'}),async()=>{throw new Error('network');}]){
     const failed=await attempt(fetcher,{brandingLimit:131072,packageLimit:122880});
     await assert.rejects(failed.result,blocked);assert.equal(failed.begun(),0);assert.equal(failed.reads.length,0);
   }
-  // Under 30 720 characters nothing asks for v49 or reads the storage.
+  // Under 30 720 characters nothing asks for v50 or reads the storage.
   const small=filmedPresentationFixture(),smallReads=[];
   const f=fixture({fetcher:async(_url,{headers})=>Response.json(presentationCapabilitiesForVersion(Number(headers['X-Presentation-Capability-Version']))),
     presentationStorage:async()=>{smallReads.push(1);return {brandingLimit:131072,packageLimit:122880};}});
   await f.wrapped.transaction(repo=>repo.saveDocument('presentation-package',{value:small}),{presentationMutation:{kind:'presentation-package',value:small},fixture:true});
-  assert.notEqual(f.fetches[0][1].headers['X-Presentation-Capability-Version'],'49');assert.equal(smallReads.length,0);
+  assert.notEqual(f.fetches[0][1].headers['X-Presentation-Capability-Version'],'50');assert.equal(smallReads.length,0);
 });
 
 test('a verified context carries its package limit: it covers that size and never grants a larger package inside SQL',async()=>{

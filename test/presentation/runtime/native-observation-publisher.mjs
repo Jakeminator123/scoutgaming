@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { randomUUID } from 'node:crypto';
-import { createNativeObservationPublisher, NATIVE_OBSERVATION_EVENTS } from '../../../services/game/native-observation-publisher.mjs';
-import { createPostgresNativeTableCommand } from '../../../services/game/postgres-native-table.mjs';
-import { command, newGame } from '../../../services/game/shoe-game.mjs';
+import { createNativeObservationPublisher, NATIVE_OBSERVATION_EVENTS } from '../../../services/game/presentation/native-observation-publisher.mjs';
+import { createPostgresNativeTableCommand } from '../../../services/game/games/blackjack/native/postgres-native-table.mjs';
+import { command, newGame } from '../../../services/game/games/blackjack/native/shoe-game.mjs';
 import { fakeNativeTablePool } from '../../fixtures/native-table-fake-pool.mjs';
 
 function observation({ dealer = 'paow', op = 'collect', round = { phase: 'settled' }, partnerKeyId = 'partner-key-1' } = {}) {

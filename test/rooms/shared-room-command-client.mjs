@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { getEventListeners } from 'node:events';
 import { setImmediate as turn } from 'node:timers/promises';
 import { createSharedRoomCommandClient } from '../../services/game/public/shared-room-command-client.mjs';
-import { createSharedRoomCommand } from '../../services/game/shared-room-command.mjs';
-import { projectSharedRoomSnapshot } from '../../services/game/shared-room-channel.mjs';
+import { createSharedRoomCommand } from '../../services/game/shared-room/shared-room-command.mjs';
+import { projectSharedRoomSnapshot } from '../../services/game/shared-room/shared-room-channel.mjs';
 
 const roomId = 'room-a', ready = { op: 'ready', windowId: 'window-a' };
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };

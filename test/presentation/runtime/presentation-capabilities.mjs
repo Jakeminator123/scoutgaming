@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { presentationCapabilitiesResponse } from '../../../services/game/presentation-capabilities.mjs';
+import { presentationCapabilitiesResponse } from '../../../services/game/presentation/presentation-capabilities.mjs';
 import { validatePresentationCapabilities, presentationCapabilitiesForVersion } from '../../../packages/presentation/capability-contract.mjs';
 const endpoint = 'https://engine.example.invalid/api/presentation/capabilities';
 
-for(const version of [42,43,44,45,46,47,48,49])test(`v${version} has bounded GET and HEAD responses without an implicit upgrade`,async()=>{
+for(const version of [42,43,44,45,46,47,48,49,50])test(`v${version} has bounded GET and HEAD responses without an implicit upgrade`,async()=>{
   const headers={'X-Presentation-Capability-Version':String(version)};
   const response=presentationCapabilitiesResponse(new Request(endpoint,{headers}));
   // v45 is the first representation above 2048 bytes; readiness reads up to 4096.
@@ -124,7 +124,7 @@ test('default feature HTTP response remains exact v2 and negotiation returns exa
 test('HEAD negotiates the same metadata response with no body and unsupported or duplicate versions are 406', async () => {
   const head = presentationCapabilitiesResponse(new Request(endpoint, { method: 'HEAD', headers: { 'X-Presentation-Capability-Version': '3' } }));
   assert.equal(head.status, 200); assert.equal(await head.text(), '');
-  for (const version of ['1', '50', '039', '39, 39', '034', '34, 34', '033', '33, 33', '032', '32, 32', '031', '31, 31', '030', '30, 30', '29, 29', '029', '28, 28', '028', '27, 27', '027', '26, 26', '25, 25', '24, 24', '23, 23', '22, 22', '20, 20', '19, 19', '18, 18', '17, 17', '16, 16', '15, 15', '14, 14', '13, 13', '12, 12', '11, 11', '10, 10', '9, 9', '8, 8', '7, 7', '4, 4', '3, 4', '3, 3', '2, 3', '03']) {
+  for (const version of ['1', '51', '039', '39, 39', '034', '34, 34', '033', '33, 33', '032', '32, 32', '031', '31, 31', '030', '30, 30', '29, 29', '029', '28, 28', '028', '27, 27', '027', '26, 26', '25, 25', '24, 24', '23, 23', '22, 22', '20, 20', '19, 19', '18, 18', '17, 17', '16, 16', '15, 15', '14, 14', '13, 13', '12, 12', '11, 11', '10, 10', '9, 9', '8, 8', '7, 7', '4, 4', '3, 4', '3, 3', '2, 3', '03']) {
     const response = presentationCapabilitiesResponse(new Request(endpoint, { headers: { 'X-Presentation-Capability-Version': version } }));
     assert.equal(response.status, 406); assert.equal(await response.text(), '');
   }
@@ -383,12 +383,12 @@ test('v38 advertises frozen source room binding before scene retirement',async()
  assert.equal(presentationCapabilitiesResponse(new Request(endpoint,{method:'HEAD',headers})).status,200);
 });
 
-// The engine serves v49 with packageLimit as a JSON number (Admin compares it with envelope sizes).
-test('the engine advertises packageLimit 122880 as a number only when v49 is negotiated',async()=>{
+// The engine serves v50 with packageLimit as a JSON number (Admin compares it with envelope sizes).
+test('the engine advertises packageLimit 122880 as a number only when v50 is negotiated',async()=>{
   const read=version=>presentationCapabilitiesResponse(new Request(endpoint,{headers:{'X-Presentation-Capability-Version':String(version)}}));
-  const response=read(49),text=await response.text();
+  const response=read(50),text=await response.text();
   assert.equal(response.status,200);assert.match(text,/"packageLimit":122880[,}]/);
   const body=JSON.parse(text);assert.equal(typeof body.packageLimit,'number');
-  assert.deepEqual(validatePresentationCapabilities(body,{expectedVersion:49}),presentationCapabilitiesForVersion(49));
-  assert.doesNotMatch(await read(48).text(),/packageLimit/);
+  assert.deepEqual(validatePresentationCapabilities(body,{expectedVersion:50}),presentationCapabilitiesForVersion(50));
+  assert.doesNotMatch(await read(49).text(),/packageLimit/);
 });

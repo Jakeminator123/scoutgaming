@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createMovingDriftController} from '../../../services/game/moving-drift-controller.mjs';
-import {createMovingDriftExecutor} from '../../../services/game/moving-drift-executor.mjs';
-import {createMovingDriftObserver} from '../../../services/game/moving-drift-observer.mjs';
-import {summarizeMovingWorkerHealth} from '../../../services/game/moving-speech-runpod.mjs';
+import {createMovingDriftController} from '../../../services/game/speech/moving/moving-drift-controller.mjs';
+import {createMovingDriftExecutor} from '../../../services/game/speech/moving/moving-drift-executor.mjs';
+import {createMovingDriftObserver} from '../../../services/game/speech/moving/moving-drift-observer.mjs';
+import {summarizeMovingWorkerHealth} from '../../../services/game/speech/moving/moving-speech-runpod.mjs';
 import {movingCapacityFixture} from '../../fixtures/moving-capacity.mjs';
 
 const profile={id:'base',label:'Bas',dealerId:'dragan',endpointId:'endpoint-base',releaseDigest:'a'.repeat(64),bankHash:'b'.repeat(64)};
@@ -138,7 +138,7 @@ test('a checked cold Saving may start without claiming an already warm bank; mis
 });
 
 test('runtime factory binds one verified profile and injects a separate journal with a same-client SQL guard',async()=>{
-  const {createMovingDriftRuntime}=await import('../../../services/game/moving-drift-executor.mjs');
+  const {createMovingDriftRuntime}=await import('../../../services/game/speech/moving/moving-drift-executor.mjs');
   const f=fixture(),seen={provider:0,client:0},client={query(){throw Error('no network');}};
   let journalOptions,sessionOptions;
   const journal={listMovingSessions:async()=>[]};
@@ -176,7 +176,7 @@ test('runtime factory binds one verified profile and injects a separate journal 
 });
 
 test('a second dealer gets its own profile, row slot and endpoint, and only its own open sessions keep it busy',async()=>{
-  const {createMovingDriftRuntime}=await import('../../../services/game/moving-drift-executor.mjs');
+  const {createMovingDriftRuntime}=await import('../../../services/game/speech/moving/moving-drift-executor.mjs');
   const paow={...profile,id:'paow',label:'Paow',dealerId:'paow',endpointId:'endpoint-paow',bankHash:'c'.repeat(64)};
   const configuration={profiles:[profile,paow]},scope={environment:'isolated-drift',workspaceId:'qa'};
   const open=[{sessionId:'dragan-session',endpointId:profile.endpointId},{sessionId:'paow-session',endpointId:paow.endpointId},

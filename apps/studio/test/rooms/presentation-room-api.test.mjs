@@ -352,7 +352,7 @@ test('preparation is read-only and returns actual nullable package revision plus
 });
 
 test('room GET retains its published room when candidate encoding exceeds the publication limit', async () => {
-  // The engine advertises v49 (122 880); the storage reader decides: 020 keeps 30 720, 026 gives 122 880.
+  // The engine advertises v50 (122 880); the storage reader decides: 020 keeps 30 720, 026 gives 122 880.
   let guarded, candidate, storage = {brandingLimit:32768,packageLimit:30720};
   const f = await fixture({ runtimeCapabilities: presentation => {
     candidate = presentation;

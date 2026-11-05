@@ -120,6 +120,13 @@
     "guests": "shadow",
     "clock": "reflection"
   },
+  "pan": {
+    "enabled": true,
+    "rangeDesktop": 0.055,
+    "rangeMobile": 0.72,
+    "recenterMs": 6000,
+    "zoom": 1.14
+  },
   "events": [
     "guest-arrives",
     "guest-leaves",

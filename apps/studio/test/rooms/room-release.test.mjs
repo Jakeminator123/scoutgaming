@@ -435,14 +435,14 @@ test('without the 009 game-settings storage the preview blocks and publication i
 
 // The limit that applies is min(the engine's advertised packageLimit, the storage's). Bolagets paket
 // är redan över 30 720 tecken: med Studio 026 (fixturens PostgreSQL) och en motor som annonserar
-// v49 publiceras det; utan annonsen (406) eller med 020:s lagring gäller 30 720 före varje skrivning.
-test('a package over 30720 characters publishes with 026 and v49, and is a preview blocker with the limit that applies otherwise',async t=>{
+// v50 publiceras det; utan annonsen (406) eller med 020:s lagring gäller 30 720 före varje skrivning.
+test('a package over 30720 characters publishes with 026 and v50, and is a preview blocker with the limit that applies otherwise',async t=>{
   const f=await releaseFixture(t,{largeNotes:true});
   await f.saveDraft('north-a',{language:'sv',limitPreset:'prive'});
   const current=await f.direct.getCurrentPackage('north');
   assert.ok(current.branding._scoutPresentation.data.length>30720,'the fixture package is over the old limit');
   assert.ok(canonicalStudioJson(current.branding).length>32768,'stored past the 020 CHECK, so 026 is applied');
-  for(const [change,label] of [[()=>{f.limits.engineVersion=48;},'motor utan v49'],[()=>{f.limits.storage={brandingLimit:32768,packageLimit:30720};},'lagring 020']]){
+  for(const [change,label] of [[()=>{f.limits.engineVersion=49;},'motor utan v50'],[()=>{f.limits.storage={brandingLimit:32768,packageLimit:30720};},'lagring 020']]){
     change();
     const view=await f.read(),blocker=view.blockers.find(row=>row.code===PRESENTATION_PACKAGE_TOO_LARGE),before=await f.persisted();
     assert.equal(view.ready,false,label);assert.equal(blocker?.area,'package',label);
