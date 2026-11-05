@@ -142,6 +142,7 @@ Planen Ren produktion, steg 2.3, i projektet `croupier-production`. Databasen ä
    Efteråt har `PUBLIC` bara `TEMPORARY` i `datacl`, och migratorn, app-, läsrollen och `neondb_owner` har `CONNECT`.
 6. Logga in som `scoutgaming_main_readonly` och kör `verify.sql`. Förväntat: fråga 5 tom, fråga 6 tre `SELECT`-rader, fråga 3 noll skrivbara tabeller för läsrollen och fråga 10 `on`.
 7. Runtimekatalogen (planens steg 2.4) läses och skrivs som approllen: läsrollen har bara `SELECT` på ledgrarna och `operator_packages`, så `ops/neon-studio/runtime-media-import-run.mjs plan` nekar som läsrollen med `studio_storage_unavailable`. Kör både `plan` och `apply` med approllens URL som `CROUPIER_GAME_DATABASE_URL`.
+8. Så registrets grunddokument som approllen, med approllens URL som `CROUPIER_GAME_DATABASE_URL` och motorns scope: `node tools/seed-studio-registry.mjs --dry-run`, sedan `node tools/seed-studio-registry.mjs --actor <namn>`. Utan dokumenten `project` och `administration` stoppar motorn med `studio_game_policy_missing` före lyssning ([ny databas utan dump](ENVIRONMENT-RESTORATION.md#ny-databas-utan-dump)). Kör sedan readiness som läsrollen (`node tools/check-migration-readiness.mjs`); den ska vara oförändrad, eftersom verktyget bara skriver dokument och granskningsrader.
 
 Att runtime, Vercel och GitHub-secrets byter till den nya databasen hör till planens steg 2.5, inte till rollfilerna; det gjordes 2026-11-05.
 
