@@ -1,5 +1,6 @@
-// Inramningen mot filmbanken: var bordskanten (relingen) och skon hamnar i en dealers bild eller klipp, mätt med spelets
-// egen mätning (measureFrame i packages/presentation/contracts/clip-fit-measure.mjs, samma som Admins Mät passning).
+// Inramningen mot filmbanken: var bordskanten (relingen) och skon hamnar i en dealers bild eller klipp. Relingen mäts här
+// med bandets överkant (relingAv), hjässan och kroppen med spelets egen mätning (measureFrame i
+// packages/presentation/contracts/clip-fit-measure.mjs, samma som Admins Mät passning).
 //
 // Varför: referensbilden (dealer_keyframe.png) styr inramningen, inte bara utseendet. Fabrikens fem block, VILA-bilden
 // och allt som görs ur VILA ärver referensbildens bordskant. Filmbanken (Kevins PAOW) har bordskanten på rad 740 (737–739
@@ -10,19 +11,34 @@
 // och en kvarvarande lodrät rest bärs av dealerns ram (grundloopens passning) i leveransen.
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { keyAlpha, measureFrame } from '../../../../../packages/presentation/contracts/clip-fit-measure.mjs';
+import { keyAlpha, measureFrame, median } from '../../../../../packages/presentation/contracts/clip-fit-measure.mjs';
 import { run } from './util.mjs';
 
-/** Filmbankens bordskant (rad i 1080×1920) när bankens VILA-bild inte går att mäta: PAOW, uppmätt i alla fem block. */
-export const FILMBANK_BORDSKANT = 740;
+/**
+ * Filmbankens bordskant (rad i 1080×1920) när bankens VILA-bild inte går att mäta: PAOW, relingsbandets överkant i
+ * bankens VILA.png och i ruta 0 i block_01 (737; den ljusaste raden i bandet är 740). Vera mäter 737 och Orbit 738.
+ */
+export const FILMBANK_BORDSKANT = 737;
 /**
  * Toleransen för bordskanten mot filmbanken, i källpixlar. Granskningen föreslog ± 4: dealrar med rätt bild ligger på
  * 740 i alla block, och fyra pixlar är under passningens dödzon (FIT_DEAD_ZONE 6 px). En vidare tolerans släpper igenom
  * en bild som blocken sedan förstärker; en ny bild kostar bara 6–8 credits, så hellre fler omförsök.
  */
 export const BORDSKANT_TOLERANS = 4;
-/** Skons nedre ände mäts grövre (en mörk fläck, inte en rad): tolerans 8 px. Går den inte att mäta prövas bara relingen. */
-export const SKO_TOLERANS = 8;
+/**
+ * Skons nedre ände mäts grövre (en mörk fläck, inte en rad): tolerans 16 px. Går den inte att mäta prövas bara relingen.
+ * Godkända dealrar ligger 7 px (Vera) och 10 px (Orbit) från filmbankens 794 (snabb-redo 2026-11-06), så 8 px stoppade
+ * en bra dealer; de felaktiga ligger långt utanför (Arga Clownen +96, Kevin V3 +40).
+ */
+export const SKO_TOLERANS = 16;
+/** En reling finns när kolumnens ljusaste rad (glidande medel över 3 rader) är minst så här mycket ljusare (G, 0–255) än dess median. */
+export const RELING_MIN = 12;
+/**
+ * Två relingsband vars toppar skiljer sig högst så här mycket (G) är lika starka, och då väljs det vars överkant ligger
+ * närmast den väntade raden. measureFrame tar den ljusaste raden, som slog om mellan två nästan lika starka band av
+ * kodningen ensam (filmbankens VILA.png 740, ruta 0 i block_01 707, toppar 211,5 och 210,5).
+ */
+export const RELING_LIKA = 3;
 /** Referensbilder per dealer: den första och fem omförsök (högst 6 × 8 = 48 credits, förväntat 6 per bild). */
 export const REFERENS_FORSOK = 6;
 /** Större rest än så här är inte en förskjuten dealer utan en felmätning: ingen ram läggs då på. */
@@ -53,10 +69,62 @@ async function rgbOf(ctx, file, frame = null) {
   return stdout;
 }
 
-/** Mått i en ruta: bordskant (null utan tydlig reling), hjässa, kroppens snitt och skons ände. */
-export function inramningAv(rgb) {
-  const m = measureFrame(rgb, W, H);
-  return { bordskant: m.rail, relingStyrka: m.railStrength, hjassa: m.crown, snitt: m.ok ? m.cut : null, sko: skoAnde(rgb) };
+/** Relingens sökfönster i källpixlar (samma som measureFrame: 31–52 % av höjden; kolumnen 1,9 % in och 12 % bred). */
+export const RELING_FONSTER = Object.freeze({ y0: Math.round(H * 0.31), y1: Math.round(H * 0.52), sx: Math.round(W * 0.019), sw: Math.round(W * 0.12) });
+
+/**
+ * Bordskanten (relingen) i en ruta, mätt med bandets överkant i stället för den ljusaste raden. Vänster sidokolumns medel-G
+ * per rad (bara grönskärmens pixlar). Ett band är rader vars glidande medel (3 rader) ligger över halva den starkaste
+ * toppens höjd över medianen, och bandets överkant är dess första rad som själv når halva bandets topp. Bland band vars
+ * topp ligger högst RELING_LIKA under den starkaste väljs det vars överkant ligger närmast `nara` (filmbankens rad, eller
+ * VILA:s). Så ger samma bild alltid samma rad: den ljusaste raden slog om inom ett brett band (Arga Clownen 804 och 814 i
+ * samma läge) och mellan två nästan lika starka band (filmbankens 707 och 740), medan överkanten ligger stilla (737 i
+ * filmbankens VILA och i ruta 0 i block_01, 801 i clownens VILA).
+ * rgb är rader forsta … forsta + (rgb.length / 3w) − 1 ur en bild som är w bred (hela rutan, eller ett utsnitt som täcker
+ * fönstret). Svarar { y (null utan band), styrka, band: [första, sista] | null, lika (antal lika starka band) }.
+ */
+export function relingAv(rgb, { w = W, forsta = 0, nara = FILMBANK_BORDSKANT } = {}) {
+  const { y0, y1 } = RELING_FONSTER;
+  const sx = Math.round(w * 0.019), sw = Math.round(w * 0.12), rader = rgb.length / (3 * w);
+  if (forsta > y0 - 2 || forsta + rader < y1 + 2) throw new Error(`relingAv: rader ${forsta}–${forsta + rader - 1} täcker inte fönstret ${y0 - 2}–${y1 + 1}`);
+  // Bara vänster sidokolumn: i den högra ligger kortskon (genomskinlig, alltså grön i nyckeln) och relingens perspektiv,
+  // som gav filmbankens andra band kring 707 och Arga Clownens pos7 ett band på 763 i stället för 789. Och bara
+  // grönskärmens pixlar (spelets nyckel tar bort dem): ett vitt kort eller en hand i kolumnen ger annars ett ljust band där
+  // ingen reling finns (Arga Clownens pos1). En rad med under hälften grönt är okänd.
+  const side = new Float64Array(y1 + 2).fill(NaN);
+  for (let y = y0 - 2; y < y1 + 2; y++) {
+    let sum = 0, n = 0; const rad = (y - forsta) * w;
+    for (let x = sx; x < sx + sw; x++) {
+      const p = (rad + x) * 3;
+      if (keyAlpha(rgb[p], rgb[p + 1], rgb[p + 2]) <= 0.5) { sum += rgb[p + 1]; n++; }
+    }
+    if (n >= sw / 2) side[y] = sum / n;
+  }
+  const med = median(Array.from(side.subarray(y0, y1)));
+  const v = new Float64Array(y1).fill(NaN);
+  let basta = -Infinity;
+  for (let y = y0; y < y1; y++) { v[y] = (side[y - 1] + side[y] + side[y + 1]) / 3; if (Number.isFinite(v[y])) basta = Math.max(basta, v[y]); }
+  if (!(basta - med >= RELING_MIN)) return { y: null, styrka: Number.isFinite(basta - med) ? Math.round(basta - med) : null, band: null, lika: 0 };
+  // Ett band är rader över halva den starkaste toppens höjd; dess överkant är första raden som själv når halva bandets topp.
+  const halv = (basta - med) / 2, band = [];
+  let cur = null;
+  for (let y = y0; y < y1; y++) {
+    if (v[y] - med >= halv) { if (!cur) { cur = { start: y, slut: y, topp: v[y] }; band.push(cur); } cur.slut = y; cur.topp = Math.max(cur.topp, v[y]); }
+    else cur = null;
+  }
+  const lika = band.filter(b => b.topp >= basta - RELING_LIKA).map(b => {
+    let overkant = b.start;
+    for (let y = b.start - 1; y <= b.slut; y++) if (side[y] - med >= (b.topp - med) / 2) { overkant = y; break; }
+    return { ...b, overkant };
+  });
+  const vald = lika.sort((a, b) => Math.abs(a.overkant - nara) - Math.abs(b.overkant - nara) || b.topp - a.topp)[0];
+  return { y: vald.overkant, styrka: Math.round(vald.topp - med), band: [vald.start, vald.slut], lika: lika.length };
+}
+
+/** Mått i en ruta: bordskant (relingsbandets överkant, null utan tydlig reling), hjässa, kroppens snitt och skons ände. */
+export function inramningAv(rgb, { nara = FILMBANK_BORDSKANT } = {}) {
+  const m = measureFrame(rgb, W, H), r = relingAv(rgb, { nara });
+  return { bordskant: r.y, relingStyrka: r.styrka, hjassa: m.crown, snitt: m.ok ? m.cut : null, sko: skoAnde(rgb) };
 }
 
 /** Filmbankens läge: bankens VILA-bild (pose_references/VILA.png) när den går att mäta, annars FILMBANK_BORDSKANT. */
@@ -90,17 +158,29 @@ export function bedomInramning(rutor, bank, { tolerans = BORDSKANT_TOLERANS, sko
     rutor: rutor.map(({ ruta, bordskant, relingStyrka, hjassa, snitt, sko }) => ({ ...(ruta === undefined ? {} : { ruta }), bordskant, relingStyrka, hjassa, snitt, sko: sko?.y ?? null })) };
 }
 
-/** Referensbilden mot filmbanken (en bild). */
+/** Referensbilden mot filmbanken (en bild). Relingen söks närmast filmbankens rad. */
 export async function matBild(ctx, file, bank) {
-  return bedomInramning([inramningAv(await rgbOf(ctx, file))], bank);
+  return bedomInramning([inramningAv(await rgbOf(ctx, file), { nara: bank.bordskant })], bank);
 }
 
 /** Ett klipp mot filmbanken: första, mittersta och sista rutan (relingen får inte vandra mellan dem). */
 export async function matKlipp(ctx, file, frames, bank, opts) {
   const at = [...new Set([0, Math.floor((frames - 1) / 2), frames - 1])];
   const rutor = [];
-  for (const ruta of at) rutor.push({ ruta, ...inramningAv(await rgbOf(ctx, file, ruta)) });
+  for (const ruta of at) rutor.push({ ruta, ...inramningAv(await rgbOf(ctx, file, ruta), { nara: bank.bordskant }) });
   return bedomInramning(rutor, bank, opts);
+}
+
+/**
+ * Om dealerns ram ska vara identitet: när VILA eller referensbilden har klarat spärren mot filmbanken. Grundloopen är
+ * låst mot VILA (första och sista ruta), så en uppmätt rest är då ett mätfel (ett relingsomslag), och en ram efter den
+ * skulle flytta hela dealern (33 px och mer). delsteg är 05-dealer/delsteg.json; referensbildens sista försök är den
+ * bild som blocken gjordes på. Svarar med skälet (text) eller null.
+ */
+export function ramIdentitetSkal(delsteg, vilaInramning = null) {
+  if (vilaInramning?.godkand) return 'VILA klarar spärren mot filmbanken';
+  if (delsteg?.referensbild?.forsok?.at(-1)?.inramning?.godkand) return 'referensbilden klarade spärren mot filmbanken';
+  return null;
 }
 
 /**

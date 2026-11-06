@@ -46,8 +46,10 @@ export function createReadTurns(limit = 2) {
 const pageTurns = createReadTurns();
 // Korten på sidan. En publicering gäller hela bolaget, så de andra korten läser om sitt läge.
 const pageCards = new Set();
-// Servern ger upp efter 30 sekunder (maxDuration i app/api/admin/[...action]/route.ts); en läsning utan svar efter det hänger.
-const READ_TIMEOUT_MS = 35_000;
+// Läsningen väntar lika länge som servern arbetar (maxDuration i app/api/admin/[...action]/route.ts, 120 sekunder) och lite
+// till; en läsning utan svar efter det hänger. Publiceringen har ingen egen gräns här: den väntar in serverns svar, så
+// "kunde inte bekräfta" visas först när servern själv har gett upp. Provet låser att gränsen ligger över routens.
+export const READ_TIMEOUT_MS = 125_000;
 const READ_TIMED_OUT = 'Jämförelsen med det publicerade tog för lång tid och avbröts. Läs in igen.';
 
 // Läget läses om efter varje försök, så den rena uppmaningen att läsa in igen är redan gjord. Längre uppmaningar stannar:
