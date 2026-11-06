@@ -45,7 +45,8 @@ Ett ord per sak, i gränssnitt, nya filnamn, dokument och Atlas.
 | Spelbord | det spelaren sätter sig vid: en dealer, en scen, spel och insatsgränser | rum, room, spelrum |
 | Bolag | operatören som äger spelbord | operator, company, partner (utom i portalens namn) |
 | Material | uppladdade bilder och klipp: bakgrunder, bord, stolar, loopar | lager, layer, asset |
-| Publicera | gör spelbordets ändringar synliga för spelare | paket, release, version, tilldelning |
+| Publicera | gör spelbordets ändringar synliga för spelare | paket, release, version |
+| får använda | det Scoutgaming gett bolaget: dealers och scener. Rubrik: Dealers och scener. Verbet är ge; att ge är inte att publicera | tilldelning |
 
 Datafält som är kontrakt (`lane`, `operator_packages`, `room`, `operator`) står kvar i databasen och i API:erna.
 De syns aldrig i gränssnittet och används inte i nya filnamn. [TERMINOLOGI.md](../TERMINOLOGI.md) och Atlas
@@ -76,9 +77,11 @@ De syns aldrig i gränssnittet och används inte i nya filnamn. [TERMINOLOGI.md]
 
 ### Steg 3: det gamla bort
 
-- `client/admin`, de 38 Admin-komponenterna i `components/`, de 25 klientmodulerna i `lib/`, esbuild-bygget för
-  Admin och `lib/design-preview*.mjs` raderas när sista sidan är ersatt.
-- Lobbyn (nivå 3) behåller sitt utseende. Om den ska in i samma Next-bygge avgörs efter steg 2.
+- `client/admin`, de 38 Admin-komponenterna i `components/`, de 25 klientmodulerna i `lib/` och Admins del av
+  esbuild-bygget raderas när sista sidan är ersatt.
+- Lobbyns del av esbuild-bygget och `lib/design-preview*.mjs` står kvar tills Jakob beslutat om lobbyn ska in i
+  samma Next-bygge, en fråga som ställs efter steg 2.
+- Lobbyn (nivå 3) behåller sitt utseende.
 - Mappen `apps/studio` och adressen `/studio` byter namn sist och först efter Jakobs ja, eftersom de rör Vercel,
   kakor och länkar.
 

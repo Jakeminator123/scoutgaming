@@ -44,11 +44,11 @@ export function PartnerDealers({ snapshot, copy, language = 'sv' }) {
       </div>
     </article>;
   };
-  return <Page title={copy.dealers} intro={t('De dealers Scoutgaming har tilldelat er. Dealern väljs per spelbord under Spelbord › Dealer; en annan dealer begär ni från Scoutgaming.',
-    'The dealers Scoutgaming has assigned to you. The dealer is chosen per table under Tables › Dealer; ask Scoutgaming for another dealer.')}
+  return <Page title={copy.dealers} intro={t('De dealers ni får använda. Dealern väljs per spelbord under Spelbord › Dealer; en annan dealer begär ni från Scoutgaming.',
+    'The dealers you may use. The dealer is chosen per table under Tables › Dealer; ask Scoutgaming for another dealer.')}
     actions={request}>
     {dealers.length ? <div className="room-grid" role="list" aria-label={copy.dealers}>{dealers.map(dealer => <div role="listitem" key={dealer.id}>{card(dealer)}</div>)}</div>
-      : <Empty icon={<UserRound size={20} />} title={t('Inga dealers tilldelade ännu', 'No dealers assigned yet')}
-        text={t('Dealers visas här när Scoutgaming publicerat en version med dealers till er. Begär en dealer under Hjälp och kontakt.', 'Dealers appear here once Scoutgaming has published a version with dealers for you. Request a dealer under Help and contact.')} />}
+      : <Empty icon={<UserRound size={20} />} title={t('Inga dealers ännu', 'No dealers yet')}
+        text={t('Dealers visas här när Scoutgaming gett er dealers att använda. Begär en dealer under Hjälp och kontakt.', 'Dealers appear here once Scoutgaming has given you dealers to use. Request a dealer under Help and contact.')} />}
   </Page>;
 }

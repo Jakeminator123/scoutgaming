@@ -38,7 +38,7 @@ export function PartnerOverview({ snapshot, copy, language = 'sv' }) {
   if (snapshot.invitations > 0) waiting.push({ key: 'invitations', chip: <Badge tone="info">{t('Inbjudan', 'Invitation')}</Badge>, href: path('team'),
     title: snapshot.invitations === 1 ? t('1 inbjudan väntar på svar', '1 invitation is waiting') : t(`${snapshot.invitations} inbjudningar väntar på svar`, `${snapshot.invitations} invitations are waiting`), text: t('Medlemmen aktiverar kontot via mejlet.', 'The member activates the account from the email.') });
   if (revision) waiting.push({ key: 'published', chip: <Badge tone="accent">{t('Publicerad', 'Published')}</Badge>,
-    title: t(`Senaste tilldelning: version ${revision}`, `Latest assignment: version ${revision}`),
+    title: t(`Senaste publicering: ${revision}`, `Latest publication: ${revision}`),
     text: snapshot.publishedAt ? t(`Publicerad av Scoutgaming ${fmtDate(snapshot.publishedAt, language)}.`, `Published by Scoutgaming ${fmtDate(snapshot.publishedAt, language)}.`) : null });
   const stats = [];
   if (canTables) stats.push(<Card key="open"><Stat icon={<Spade size={16} />} value={`${live.length} ${t('av', 'of')} ${tables.length}`} label={t('spelbord öppna i lobbyn', 'tables open in the lobby')} /></Card>);
@@ -46,7 +46,7 @@ export function PartnerOverview({ snapshot, copy, language = 'sv' }) {
     <Card key="staked"><Stat icon={<Coins size={16} />} value={money('staked')} label={t('insatser · 7 d', 'stakes · 7 d')} /></Card>,
     <Card key="net"><Stat icon={<TrendingUp size={16} />} value={money('net')} label={t('netto · 7 d', 'net · 7 d')} /></Card>);
   return <Page title={copy.overview} intro={revision ? t('Var ni är publicerade, hur det går och vad som väntar.', 'Where you are published, how it goes and what is waiting.')
-    : t('Ingen tilldelning är publicerad ännu. Scoutgaming publicerar era spelbord först.', 'No assignment is published yet. Scoutgaming publishes your tables first.')}
+    : t('Inget är publicerat ännu. Scoutgaming publicerar era spelbord först.', 'Nothing is published yet. Scoutgaming publishes your tables first.')}
     actions={<>{figures ? <CurrencySwitch currencies={figures.currencies} value={currency} onChange={setChosen} label={t('Valuta', 'Currency')} /> : null}<Btn href={path('help')}>{t('Begär material', 'Request material')}</Btn></>}>
     {stats.length ? <div className={`grid c${Math.min(4, stats.length)} stats`}>{stats}</div> : null}
     {figures?.truncated ? <Note tone="warn" role="status">{reportsTruncatedNotice(figures, language)}</Note> : null}
@@ -61,7 +61,7 @@ export function PartnerOverview({ snapshot, copy, language = 'sv' }) {
               return <tr key={room.id} className="link">
                 <td className="name-cell"><Tip content={room.name}><a href={path('rooms') + '?room=' + encodeURIComponent(room.id)} className="strong ellipsis">{room.name}</a></Tip>{details ? <div className="small muted ellipsis">{details}</div> : null}</td>
                 <td><Badge tone={open ? 'ok' : 'warn'} dot>{open ? t('öppet', 'open') : t('pausat', 'paused')}</Badge></td>
-                <td>{revision ? <Tip content={room.configVersion ? t(`Spelinställningar: ${room.configVersion}`, `Game settings: ${room.configVersion}`) : null}><span>{t('version', 'version')} {revision}</span></Tip> : '—'}</td>
+                <td>{revision ? <Tip content={room.configVersion ? t(`Spelinställningar: ${room.configVersion}`, `Game settings: ${room.configVersion}`) : null}><span>{t('publicering', 'publication')} {revision}</span></Tip> : '—'}</td>
                 {figures ? <td>{figure ? <Bars values={figure.perDay} label={t(`${figure.rounds} rundor senaste 7 dagarna`, `${figure.rounds} rounds in the last 7 days`)} /> : <span className="faint small">—</span>}</td> : null}
                 <td>{room.playUrl ? <Tip content={room.playUrl}><a className="link-quiet" href={room.playUrl} target="_blank" rel="noopener">{t('Öppna', 'Open')}<ArrowUpRight size={13} aria-hidden="true" /></a></Tip> : <span className="faint small">{t('inte i lobbyn', 'not in the lobby')}</span>}</td>
               </tr>;
@@ -78,7 +78,7 @@ export function PartnerOverview({ snapshot, copy, language = 'sv' }) {
           {waiting.length ? <Rows>{waiting.map(item => <Row key={item.key} chip={item.chip} title={item.title} text={item.text} href={item.href} />)}</Rows>
             : <p className="muted">{t('Inget väntar just nu.', 'Nothing is waiting right now.')}</p>}
         </Card>
-        {canPresentations ? <Card title={t('Er tilldelning', 'Your assignment')} aside={revision ? <Badge tone="accent">{t('version', 'version')} {revision}</Badge> : null}>
+        {canPresentations ? <Card title={t('Dealers och scener', 'Dealers and scenes')} aside={revision ? <Badge tone="accent">{t('publicering', 'publication')} {revision}</Badge> : null}>
           <KV items={[
             [t('Spel', 'Games'), names(assignment.games, game => GAMES[game] ?? game)],
             ['Dealers', names(assignment.dealers)],

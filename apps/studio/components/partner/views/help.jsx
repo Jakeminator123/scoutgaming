@@ -9,7 +9,7 @@ import { partnerNavigation } from '../partner-copy.mjs';
 // Typerna; "Önska bakgrund" har ett eget beskrivningsfält. Begäran är bara en förfrågan.
 const KINDS = [
   { id: 'background-wish', sv: 'Önska bakgrund', en: 'Wish for a background', field: ['Beskriv bakgrunden', 'Describe the background'], placeholder: ['T.ex. mörk lounge med guldtoner.', 'E.g. a dark lounge with gold tones.'],
-    note: ['Scoutgaming tar fram förslag och lägger det godkända i er tilldelning.', 'Scoutgaming makes proposals and adds the approved one to your assignment.'] },
+    note: ['Scoutgaming tar fram förslag och lägger det godkända bland det ni får använda.', 'Scoutgaming makes proposals and adds the approved one to what you may use.'] },
   { id: 'background', sv: 'En ny bakgrund', en: 'A new background' }, { id: 'table', sv: 'Ny bordsgrafik', en: 'New table graphics' },
   { id: 'dealer', sv: 'En annan dealer', en: 'Another dealer' }, { id: 'room', sv: 'Ett spelbord till', en: 'Another table' },
   { id: 'limit', sv: 'Byta insatsprofil', en: 'Change limit preset' }, { id: 'pause', sv: 'Pausa eller öppna ett spelbord', en: 'Pause or open a table' },
@@ -54,14 +54,14 @@ export function PartnerHelp({ snapshot, copy, language = 'sv', user, initialKind
         </Card>
         <Card title={t(`Rollen ${role} får`, `The role ${role} may`)}>
           {may.length ? <ul className="small list">{may.map(item => <li key={item}>{item}</li>)}</ul> : <p className="muted">—</p>}
-          <KV items={[[t('Dealer, bakgrund, bordsgrafik', 'Dealer, background, table graphics'), t('väljs bland det Scoutgaming tilldelat', 'chosen among what Scoutgaming assigned')],
+          <KV items={[[t('Dealer, bakgrund, bordsgrafik', 'Dealer, background, table graphics'), t('väljs bland det ni får använda', 'chosen among what you may use')],
             [t('Språk och insatsprofil', 'Language and limit preset'), t('bestäms av Scoutgaming', 'set by Scoutgaming')],
             [t('Öppet eller pausat', 'Open or paused'), t('begärs från Scoutgaming', 'requested from Scoutgaming')],
             [t('Team', 'Team'), t('administratören bjuder in redaktörer och läsare', 'the administrator invites editors and readers')]]} />
         </Card>
         <Card title={t('Orden', 'The words')}>
-          <KV items={[[t('Spelbord', 'Table'), t('er ingång till ett spel, öppet eller pausat', 'your entry to a game, open or paused')], [t('Tilldelning', 'Assignment'), t('det ni får använda, med ett versionsnummer', 'what you may use, with a version number')],
-            [t('Utkast och publicerad', 'Draft and published'), t('spelare ser bara det publicerade', 'players only see what is published')],
+          <KV items={[[t('Spelbord', 'Table'), t('er ingång till ett spel, öppet eller pausat', 'your entry to a game, open or paused')], [t('Dealers och scener', 'Dealers and scenes'), t('det Scoutgaming gett er och ni får använda', 'what Scoutgaming has given you and you may use')],
+            [t('Utkast och publicerad', 'Draft and published'), t('spelare ser bara det publicerade; varje publicering har ett nummer', 'players only see what is published; each publication has a number')],
             [t('Bestäms av Scoutgaming', 'Set by Scoutgaming'), t('ett val ni inte gör själva', 'a choice you do not make yourselves')]]} />
         </Card>
       </div>

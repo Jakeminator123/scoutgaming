@@ -28,7 +28,7 @@ test('without a verified team adapter the view is read-only, names roles with th
   assert.doesNotMatch(html, /<code>user-22<\/code>|revision 4/, 'account ids and revisions are not shown in the rows'); assert.match(html, /Karin Berg/);
   assert.match(html, /aktiv/); assert.match(html, /avstängd/);
   assert.match(html, /<td>administratör<\/td>/); assert.match(html, /<td>läsare<\/td>/);
-  assert.match(html, /Utses bara av Scoutgaming\./); assert.match(html, /Kan tilldelas av bolagets administratör\./);
+  assert.match(html, /Utses bara av Scoutgaming\./); assert.match(html, /Kan utses av bolagets administratör\./);
   assert.equal(html.includes('Other Operator'), false); assert.equal(html.includes('inbjuden'), false);
   assert.equal(html.includes('@'), false, 'e-mail addresses never render');
   for (const id of ['team-invite-email', 'team-invite-role', 'team-invite-submit']) assert.match(tag(html, id), /disabled/, id);
