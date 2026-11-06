@@ -38,6 +38,11 @@ export default {
     '/admin/[[...path]]': ['./design-preview-build/**/*'],
     '/lobby/[[...path]]': ['./design-preview-build/public-lobby/**/*', './design-preview-build/fonts/**/*'],
   }),
+  // Ett importfel ska fälla bygget. Som varning blev det en odefinierad komponent i produktion.
+  webpack: config => {
+    config.module.parser = { ...config.module.parser, javascript: { ...config.module.parser?.javascript, exportsPresence: 'error' } };
+    return config;
+  },
   experimental: {
     externalDir: true,
     // Limit local Windows build workers; retain deployment/CI defaults.

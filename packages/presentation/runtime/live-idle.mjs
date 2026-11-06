@@ -248,13 +248,15 @@ export function createLiveIdleController({ policy, inventory, dealerId = policyD
         || typeof value.requestId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value.requestId)
         || !Number.isFinite(value.expiresAt) || value.expiresAt <= at || value.expiresAt > at + 30000
         || offersSeen.has(value.requestId) || offersSeen.size >= 512) return false;
-      offersSeen.add(value.requestId);
       const item = currentPolicy.variants.find(item => item.videoId === value.videoId && item.use === use);
       if (blocked(scene) || scene.speechReady || offered || !item || !primary() || failed.has(item.videoId)) return false;
       const record = history.get(item.videoId);
       record.starts = record.starts.filter(start => at - start < 60000);
       adviceStarts = adviceStarts.filter(start => at - start < 60000);
       if (at - record.last < 30000 || record.starts.length >= 1 || adviceStarts.length >= 1) return false;
+      // Only an accepted request id is consumed. A refused offer (Ready pressed, another proposal waiting,
+      // rate limit) stays retryable while it is valid: the room's reaction player offers it again on flush.
+      offersSeen.add(value.requestId);
       offered = { videoId: value.videoId, requestId: value.requestId, expiresAt: value.expiresAt, use }; return true;
     },
     started,
