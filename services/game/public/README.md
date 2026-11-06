@@ -15,7 +15,7 @@ utan att byta insatsmål. Under rundan följer vyn den aktiva handen.
 
 Varje ruta har två markörer på bordet, båda på punkter som överläggets layout redan ger:
 - **Platsmarkören** står på rutans kortlandning och visar Ta plats, Ledig, Vald, Din eller Upptagen. Den syns bara i insatsfasen, och bara när det finns plats för den.
-- **Insatsrutan** står på layoutens platspunkt (`seat.bet`, eller under korten). Den valda rutans insatsruta lägger den valda marken. Markerraden väljer valör och dockan har sidoinsatserna.
+- **Insatsrutan** står på layoutens platspunkt (`seat.bet`, eller under korten). Den valda rutans insatsruta lägger den valda marken. Markerraden väljer valör och dockan har sidoinsatserna. På mobil står kontrollerna kvar nertill under rundan; en insatsruta som hamnar under beslutspanelen eller statusraden viker då undan, och saldoraden visar insatsen.
 
 En spelare som lämnar mitt i rundan får inga beslut. Statusraden säger "Dina händer står; du lämnar efter rundan".
 

@@ -20,7 +20,7 @@ const freeze = value => { if (value && typeof value === 'object') { Object.value
 const abort = signal => signal.throwIfAborted();
 const mediaId = value => typeof value === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value);
 
-// Read grants for clip and layer bytes. Production 5 Nov 2026: every presentation read passes the scope lock and
+// Read grants for clip and layer bytes. Production 5 Nov 2026: every presentation read then passed the scope lock and
 // twice the global serialized lock (repository.mjs, lock_timeout 3 s), and the 2-3 s of that, not the 0.4 s of Blob
 // reading, decided each clip's time; four clips at once gave two 503s. A full read of the active room (binding,
 // config, clip or layer) that passes both captures grants that player session, for GRANT_MS and never past the
@@ -32,11 +32,21 @@ const mediaId = value => typeof value === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{
 // captured of the active config (frozen package, config, current availability and authority); identical captures
 // share one copy, at most CONTEXT_LIMIT of them. Select checks the requested line against the room's accepted public
 // presentation, which the receiver serves every socket without a lock; no room, seat, round, window, wallet or
-// deadline state is read. The binding read stays locked: it confirms the room's current window.
+// deadline state is read. The binding read (reuseGrant) may also answer from the session's latest grant for the room,
+// but only when that grant names exactly the expected config and window and the room's committed row (one unlocked
+// read) still has both: it confirms the room's current window as the full read does.
+// Production 5-6 Nov 2026: 81 % of the app role's database time was lock waits (docs/plans/PRESTANDA-1106.md), and the
+// binding took 2.8 s at p50 through two captures under G. Each capture is therefore a shared read snapshot
+// (repository sharedTransaction snapshot:true: REPEATABLE READ READ ONLY, no G, scope, room, audit lock or row lock).
+// A capture sees one committed state; a write committed between the two captures changes the second fingerprint
+// and the read answers stale (or forbidden) exactly as under the locks. A write still in flight at the second capture
+// is not waited for: the read is consistent as of that capture, like the receiver's unlocked socket reads.
 const GRANT_MS = 60000, GRANT_LIMIT = 1024, CONTEXT_LIMIT = 16;
 const sessionToken = request => /(?:^|;\s*)player_session=([a-f0-9]{64})(?:;|$)/.exec(request?.headers?.get?.('cookie') ?? '')?.[1] ?? null;
 const grantKey = (token, actorId, context) => digest({ session: createHash('sha256').update(token).digest('hex'), actorId,
   operatorSlug: context?.operatorSlug ?? null, roomId: context?.roomId ?? null, packageRevision: context?.packageRevision ?? null });
+// The session's latest grant for a room, for a read that names no context (the binding).
+const roomGrantKey = (token, actorId, roomId) => digest({ session: createHash('sha256').update(token).digest('hex'), actorId, roomId, latest: true });
 
 function inputOf(body) {
   let copy;
@@ -68,22 +78,24 @@ function committedEvent(requested, published) {
   return matches[0];
 }
 
-/** Captures authority twice around unlocked media/Director work. The selection
- * callback receives no session, writer, SQL client or unprojected game state.
+/** Captures authority twice around unlocked media/Director work, each capture in its own shared read snapshot.
+ * The selection callback receives no session, writer, SQL client or unprojected game state.
  */
-export function createSharedRoomPresentationAccess({ access, repository, withLockedRead, readPresentationLocked, readCommittedPresentation = null,
+export function createSharedRoomPresentationAccess({ access, repository, withSnapshotRead, readPresentationSnapshot, readCommittedPresentation = null,
+  readCommittedRoom = null,
   privateMedia = async () => fail(), createContext = createActiveRoomPresentationContext,
   timeoutMs = 15000, maxResultBytes = 256 * 1024, now = Date.now, grantMs = GRANT_MS, grantLimit = GRANT_LIMIT, contextLimit = CONTEXT_LIMIT } = {}) {
   if (typeof access?.authorize !== 'function' || typeof access?.revalidateLocked !== 'function'
     || typeof access?.readPresentationContextLocked !== 'function' || typeof createContext !== 'function' || typeof privateMedia !== 'function'
-    || typeof repository?.sharedTransaction !== 'function' || typeof withLockedRead !== 'function' || typeof readPresentationLocked !== 'function'
+    || typeof repository?.sharedTransaction !== 'function' || typeof withSnapshotRead !== 'function' || typeof readPresentationSnapshot !== 'function'
     || readCommittedPresentation !== null && typeof readCommittedPresentation !== 'function'
+    || readCommittedRoom !== null && typeof readCommittedRoom !== 'function'
     || !Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 30000
     || !Number.isSafeInteger(maxResultBytes) || maxResultBytes < 1 || maxResultBytes > 1024 * 1024
     || typeof now !== 'function' || !Number.isSafeInteger(grantMs) || grantMs < 0 || grantMs > 300000
     || !Number.isSafeInteger(grantLimit) || grantLimit < 0 || grantLimit > 65536
     || !Number.isSafeInteger(contextLimit) || contextLimit < 0 || contextLimit > 1024) throw new TypeError('Explicit shared presentation ports required');
-  const grants = new Map(), contexts = new Map();
+  const grants = new Map(), contexts = new Map(), roomGrants = new Map();
 
   // A frozen capture of the active config, shared by identical captures (see CONTEXT_LIMIT).
   function keep(captured) {
@@ -114,10 +126,20 @@ export function createSharedRoomPresentationAccess({ access, repository, withLoc
       media: rows(value.media ?? []), assets: rows(value.assets ?? []), operatorId: binding.operatorId, packageRevision: binding.packageRevision,
       windowId, contextKey: kept }));
     while (grants.size > grantLimit) grants.delete(grants.keys().next().value);
+    const room = roomGrantKey(token, binding.actorId, binding.roomId);
+    roomGrants.delete(room); roomGrants.set(room, key);
+    while (roomGrants.size > grantLimit) roomGrants.delete(roomGrants.keys().next().value);
   }
   // The session's current grant for this context, or null.
   function grantFor(request, playerId, requested) {
     const token = grantMs ? sessionToken(request) : null, key = token ? grantKey(token, playerId, requested) : null;
+    let grant = key ? grants.get(key) : null;
+    if (grant && grant.expiresAt <= now()) { grants.delete(key); grant = null; }
+    return grant ?? null;
+  }
+  // The session's latest grant for this room (any context), or null.
+  function roomGrantFor(request, playerId, room) {
+    const token = grantMs ? sessionToken(request) : null, key = token ? roomGrants.get(roomGrantKey(token, playerId, room)) : null;
     let grant = key ? grants.get(key) : null;
     if (grant && grant.expiresAt <= now()) { grants.delete(key); grant = null; }
     return grant ?? null;
@@ -170,11 +192,12 @@ export function createSharedRoomPresentationAccess({ access, repository, withLoc
       if (!object(binding) || binding.actorId !== playerId || binding.roomId !== selectedRoom || !id(binding.operatorId)
         || !id(binding.sessionId) || !integer(binding.expiresAt) || !integer(binding.packageRevision) || binding.packageRevision < 1) denied();
       const authority = digest(binding);
+      // One shared read snapshot per capture: no G/S/R/P/A and no row lock (see GRANT_MS above).
       async function capture(after) {
         abort(active);
-        return repository.sharedTransaction(() => withLockedRead({ rooms: [binding.roomId], players: [binding.actorId] }, async reader => {
+        return repository.sharedTransaction(() => withSnapshotRead({ rooms: [binding.roomId], players: [binding.actorId] }, async reader => {
           abort(active);
-          const fresh = await access.revalidateLocked(binding, { signal: active }); abort(active);
+          const fresh = await access.revalidateLocked(binding, { signal: active, snapshot: true }); abort(active);
           if (digest(fresh) !== authority) denied();
           const captured = await captureState(reader, binding, active); abort(active);
           const fingerprint = digest({ binding: fresh, state: captured.state });
@@ -182,7 +205,7 @@ export function createSharedRoomPresentationAccess({ access, repository, withLoc
           abort(active);
           const result = after ? after({ value, fingerprint }) : { value, fingerprint, context: freeze(cloneStudioJson(captured.context,{maxBytes:16*1024*1024})) };
           abort(active); return result;
-        }), { serialize: true });
+        }), { snapshot: true });
       }
       const first = await capture(); abort(active); assertSharedPostgresOwner();
       const frozenDealerContext = createContext({...first.context,privateMedia,signal:active,request});
@@ -255,7 +278,7 @@ export function createSharedRoomPresentationAccess({ access, repository, withLoc
     if (granted !== undefined) return granted;
     return leased({...args,roomId:input.sharedRoom.roomId},async(reader,binding,active)=>{
       const room = await reader.room(binding.roomId); abort(active);
-      const presentation = await readPresentationLocked(binding.roomId); abort(active);
+      const presentation = await readPresentationSnapshot(binding.roomId); abort(active);
       if (!room || !presentation || room.roomId !== binding.roomId || presentation.roomId !== binding.roomId || presentation.status !== 'ready'
         || presentation.ver !== input.sharedRoom.ver || presentation.talkId !== input.sharedRoom.talkId || room.presentationVer !== presentation.ver
         || room.configVersion !== presentation.configVersion || room.windowId !== presentation.windowId
@@ -267,7 +290,7 @@ export function createSharedRoomPresentationAccess({ access, repository, withLoc
       let material;
       try { material = validateRoomGameMaterial(config.material, { dealerId: input.dealerId, language: config.language }); } catch { stale(); }
       if (config.leadMs !== material.leadMs || config.cardMs !== material.cardMs) stale();
-      const context = await access.readPresentationContextLocked(binding,{configVersion:room.configVersion,signal:active}); abort(active);
+      const context = await access.readPresentationContextLocked(binding,{configVersion:room.configVersion,signal:active,snapshot:true}); abort(active);
       if(digest(context.config)!==digest(config)||digest(context.context)!==digest(input.presentationContext))stale();
       const published = cloneStudioJson(presentation.events).map(event => event.type === 'deal' && event.faceDown ? { ...event, card: null } : event);
       const sourceEvent = committedEvent(input.event, published);
@@ -285,8 +308,23 @@ export function createSharedRoomPresentationAccess({ access, repository, withLoc
       ||Object.hasOwn(requested,'dealerId')&&!isActiveDealerId(requested.dealerId)))fail('shared_room_presentation_invalid',400);
     // The config read (reuseGrant) within the session's grant answers from the granted capture: the same value the
     // locked read builds, without room state. Only a grant from a read that confirmed the room's window serves it.
-    if(args.reuseGrant===true&&!expected&&requested&&Object.hasOwn(requested,'dealerId')&&typeof selectFrozen==='function'&&id(args.playerId)) {
-      const grant=grantFor(args.request,args.playerId,requested),captured=grantedCapture(grant,requested),config=captured?.config;
+    // The binding read (reuseGrant with expected) uses the session's latest grant for the room, only when it names
+    // exactly the expected config and window and the room's committed row (one unlocked read) still has both.
+    const bindingGrant=args.reuseGrant===true&&expected&&!requested&&readCommittedRoom!==null;
+    if((bindingGrant||args.reuseGrant===true&&!expected&&requested&&Object.hasOwn(requested,'dealerId'))&&typeof selectFrozen==='function'&&id(args.playerId)) {
+      let grant,captured;
+      if(bindingGrant) {
+        grant=roomGrantFor(args.request,args.playerId,args.roomId);
+        captured=grant?.contextKey?contexts.get(grant.contextKey):null;
+        if(captured&&(captured.context?.roomId!==args.roomId||captured.context.dealerId!==grant.dealerId||grant.windowId!==expected.windowId
+          ||captured.config?.configVersion!==expected.configVersion))captured=null;
+        if(captured) {
+          let room=null;
+          try { room=await readCommittedRoom(args.roomId); } catch { room=null; }
+          if(room?.roomId!==args.roomId||room.configVersion!==expected.configVersion||room.windowId!==expected.windowId)captured=null;
+        }
+      } else { grant=grantFor(args.request,args.playerId,requested);captured=grantedCapture(grant,requested); }
+      const config=captured?.config;
       let filmedMaterial,usable=Boolean(config&&typeof grant.windowId==='string'&&config.roomId===args.roomId&&config.operatorId===grant.operatorId&&id(config.configVersion));
       if(usable&&config.material?.revision?.startsWith('native-film-v2-')) {
         try { filmedMaterial=validateRoomGameMaterial(config.material,{dealerId:captured.context.dealerId,language:config.language}); } catch { usable=false; }
@@ -301,7 +339,7 @@ export function createSharedRoomPresentationAccess({ access, repository, withLoc
     return leased(args,async(reader,binding,active)=>{
       const room=await reader.room(binding.roomId);abort(active);
       if(room&&(room.roomId!==binding.roomId||!id(room.configVersion)||!id(room.windowId)||room.windowId==='unopened'))stale();
-      const context=await access.readPresentationContextLocked(binding,{configVersion:room?.configVersion??null,signal:active});abort(active);
+      const context=await access.readPresentationContextLocked(binding,{configVersion:room?.configVersion??null,signal:active,snapshot:true});abort(active);
       const config=context.config,windowId=room?.windowId??'unopened';
       if(!config||config.roomId!==binding.roomId||config.operatorId!==binding.operatorId||!id(config.configVersion)
         ||room&&config.configVersion!==room.configVersion)stale();

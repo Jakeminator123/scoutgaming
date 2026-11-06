@@ -147,14 +147,15 @@ export function createSharedRoomAccess({auth,commandAuth,repository,scope,now=Da
     if(keys.some(key=>latest[key]!==binding[key]))deny();
     return latest;
   }
-  async function revalidateLocked(binding,{signal}={}) {
+  async function revalidateLocked(binding,{signal,snapshot=false}={}) {
     // Called only after the table's declared R/P/A locks, inside the explicit
     // shared transaction. The auth adapter verifies this same scoped context.
-    if(typeof commandAuth?.bindingById!=='function')unavailable();
+    // snapshot:true: inside the shared read snapshot instead (no G/S/R/P/A), for reads only.
+    if(typeof commandAuth?.bindingById!=='function'||typeof snapshot!=='boolean')unavailable();
     if(!binding||keys.some(key=>!Object.hasOwn(binding,key))||!isGameLaneId(binding.roomId)
       ||!id(binding.operatorId)||!Number.isSafeInteger(binding.packageRevision)||binding.packageRevision<1)deny();
     aborted(signal);
-    const value=await commandAuth.bindingById(binding.sessionId,{actorId:binding.actorId,signal}),fresh=session(value,now);
+    const value=await commandAuth.bindingById(binding.sessionId,{actorId:binding.actorId,signal,...(snapshot?{snapshot}:{})}),fresh=session(value,now);
     if(['actorId','sessionId','expiresAt'].some(key=>fresh[key]!==binding[key]))deny();
     const publication=await current(binding.roomId,signal,false,value);
     if(['operatorId','roomId','packageRevision'].some(key=>publication[key]!==binding[key]))deny();
@@ -162,11 +163,12 @@ export function createSharedRoomAccess({auth,commandAuth,repository,scope,now=Da
     aborted(signal);
     return Object.freeze({...fresh,...publication});
   }
-  async function readPresentationContextLocked(binding,{configVersion=null,signal}={}) {
+  async function readPresentationContextLocked(binding,{configVersion=null,signal,snapshot=false}={}) {
     // The caller obtains configVersion from the locked engine room, never from
     // a query/body. Null means no engine window: use the current published head.
-    // Revalidate on the same G/S/R/P/A owner, including the current session.
-    await revalidateLocked(binding,{signal});aborted(signal);
+    // Revalidate on the same G/S/R/P/A owner, including the current session
+    // (snapshot:true: the same shared read snapshot, see revalidateLocked).
+    await revalidateLocked(binding,{signal,snapshot});aborted(signal);
     return presentationContextLocked(binding.roomId,{operatorId:binding.operatorId,configVersion,signal});
   }
   async function readPlanPresentationContextLocked({roomId,operatorId,configVersion,signal}={}) {

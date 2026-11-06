@@ -1,0 +1,6 @@
+# Python-modulerna för snabblägets skript i workerns image (/opt/snabblage-py): stolens friläggning (lib/py/stol_frilagg.py),
+# dealerns efterarbete (skript/robot/skript/scan_key.py, skript/vera-stopp2/patch_floor.py) och entréns prep.py/finish.py.
+# Samma versioner som Jakobs stationära dator 2026-11-06; hjul finns för Python 3.11 (Debian bookworm).
+numpy==2.4.4
+Pillow==12.1.1
+scipy==1.17.1
