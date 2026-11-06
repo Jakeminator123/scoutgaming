@@ -8,12 +8,27 @@ export const INTERNAL_LOBBY_HREF = oldAdminHref('lobby');
 export const proofDetailsHref = oldAdminHref('system?flik=drift');
 
 export const systemAgentsHref = `${systemHref}/agenter`;
-/** Systems verktyg. `old` säger att verktyget ännu öppnas i gamla Admin. */
+
+// AI-agenterna med namn och uppgift i klartext. Agentens id står bara under Tekniska detaljer.
+const AGENTS = Object.freeze({
+  'croupier-director': ['Regissören', 'Väljer klipp och tal åt dealern vid spelhändelser, när rådgivning är påslagen.'],
+  'croupier-speech': ['Talet', 'Skriver dealerns repliker. Ett enskilt anrop kan välja en annan modell.'],
+  'croupier-chat': ['Projektchatten', 'Äldre frågechatt om det sparade projektet.'],
+  'croupier-operator': ['Dashboardens agent', 'Agenten i AI-tjänstens egen dashboard. Inte Adminroboten.'],
+});
+/** @returns {{ name: string, text: string }} */
+export function agentWords(id) {
+  const [name, text] = AGENTS[id] ?? [id, 'Registrerad AI-agent.'];
+  return { name, text };
+}
+/**
+ * Systems verktyg. `old` säger att verktyget ännu öppnas i gamla Admin. Gamla Admins Beroenden flyttas inte:
+ * dealerns Används av, scenens sida och Ta bort-kontrollerna svarar på samma sak där frågan uppstår.
+ */
 export const systemTools = Object.freeze([
-  { id: 'agents', title: 'AI-agenter', text: 'Nyckelns läge och modell per agent', href: systemAgentsHref, old: false },
+  { id: 'agents', title: 'AI-agenter', text: 'Vilken modell varje agent använder', href: systemAgentsHref, old: false },
   { id: 'integration', title: 'Integration', text: 'API-nycklar', href: oldAdminHref('system?flik=integration'), old: true },
   { id: 'demo', title: 'Skapa demo', text: 'Demolänk steg för steg', href: oldAdminHref('demo'), old: true },
-  { id: 'dependencies', title: 'Beroenden', text: 'Vad som hänger ihop med vad', href: oldAdminHref('system?flik=beroenden'), old: true },
 ]);
 
 const shown = value => wholeNumber(value) ?? '—';

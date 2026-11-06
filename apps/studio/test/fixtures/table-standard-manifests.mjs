@@ -29,17 +29,18 @@ const J3_DESKTOP=[[.352581,.415856,.501815],[.401606,.453686,.539645],[.450632,.
 const J3_MOBILE=[[.460199,.428082,.499449],[.5,.434182,.505549],[.539801,.428082,.499449]];
 export const J3_PLACEMENT=Object.freeze({filmBank:PAOW_BANK,
   desktop:{table:{width:.94,x:0,y:.3276},dealer:{scale:1.1,x:0,y:.105256}},mobile:{table:{width:3.35,x:0,y:.21},dealer:identity()},
-  geometry:{desktop:{cardWidth:.02,dealer:{x:.5,y:.317498},seats:seats(J3_DESKTOP),autoScale:auto(false)},
+  geometry:{desktop:{cardWidth:.02,dealer:{x:.5,y:.317498},seats:seats(J3_DESKTOP),autoScale:{...auto(false),adjust:{spread:1.7}}},
     mobile:{cardWidth:.021559,dealer:{x:.5,y:.299987},seats:seats(J3_MOBILE),autoScale:auto(false)}},
   dealerSplit:{y:.3925},contactY:.197198,measuredAt:'2026-11-06',method:'uppmätt',
-  note:'J3: dealern låst vid kontaktraden (rad 183), landningar ur PAOW (Vera = Orbit). Delningen 0,3925 är relingens underkant mot filten. Ingen visuell acceptans i spelet.'});
+  note:'J3: dealern låst vid kontaktraden (rad 183), landningar ur PAOW (Vera = Orbit). Delningen 0,3925 är relingens underkant mot filten. Spridning 1,7 på dator. Ingen visuell acceptans i spelet.'});
 const J3_SOURCE='e1f8913655734cc854e62887947f63f14d968809cf98a5d306c4904fd52748f0';
 const j3Manifest=(assetVersion,sha256,size,recipeId,sourceSha256=J3_SOURCE)=>Object.freeze({schemaVersion:1,standard:{...MEDIA_STANDARD_V3},kind:'table',assetVersion,
   sha256,size,contentType:'image/png',width:2048,height:928,binding:{sceneCanvas:{width:1920,height:1080}},
   provenance:{recipeId,recipeVersion:1,sourceSha256},placements:[J3_PLACEMENT]});
-export const OLIVE_J3_MANIFEST=j3Manifest('djupt-olivbord-j3-k1-6501728786a6','6501728786a68b1e1ab0b968edac3abcec7acea81f4be8452cf735aa8e340406',2098848,'djup-bord-k16');
-export const NORDIC_J3_MANIFEST=j3Manifest('djupt-nordiskt-bord-j3-k1-89f65828e76e','89f65828e76e46ba082b31d85394ec5e893598d0c4d40d60ca249f1032a65abf',1699464,'djup-bord-k16-nordisk-ek');
-export const PRINTED_J3_MANIFEST=j3Manifest('djupt-olivbord-tryckt-j3-k1-dd38731ee539','dd38731ee53958f01f1ab7ddc480bb64a803815b505cadb8c7291fcaa052787a',2167772,'djup-bord-k16-tryck',OLIVE_J3_MANIFEST.sha256);
+export const OLIVE_J3_MANIFEST=j3Manifest('djupt-olivbord-j3-k2-6501728786a6','6501728786a68b1e1ab0b968edac3abcec7acea81f4be8452cf735aa8e340406',2098848,'djup-bord-k16');
+export const NORDIC_J3_MANIFEST=j3Manifest('djupt-nordiskt-bord-j3-k2-89f65828e76e','89f65828e76e46ba082b31d85394ec5e893598d0c4d40d60ca249f1032a65abf',1699464,'djup-bord-k16-nordisk-ek');
+export const PRINTED_J3_MANIFEST=j3Manifest('djupt-olivbord-tryckt-j3-k2-dd38731ee539','dd38731ee53958f01f1ab7ddc480bb64a803815b505cadb8c7291fcaa052787a',2167772,'djup-bord-k16-tryck',OLIVE_J3_MANIFEST.sha256);
+export const STANDARD_J3_MANIFEST=j3Manifest('djupt-olivbord-bricka-j3-b0cbca67b17a','b0cbca67b17ad1fe4897d57bfb02f5f0b7cb1c6a8b6027ebcc5580b91393cf23',2345852,'djup-bord-k16-bricka',PRINTED_J3_MANIFEST.sha256);
 
 /** The uploaded table graphic (project.layerAssets) with a manifest's exact bytes. */
 export function tableAssetFor(manifest,id,label='Bordsgrafik'){

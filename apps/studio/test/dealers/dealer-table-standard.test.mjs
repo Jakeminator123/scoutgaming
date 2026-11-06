@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {fixture} from '../fixtures/dealer-forge-fixture.mjs';
 import {addDealer,createSeedProject,defaultPresentationLane,validateProject} from '../../../../packages/presentation/contracts/studio-model.mjs';
 import {defaultCompositionSettings} from '../../../../packages/presentation/contracts/composition-settings.mjs';
-import {NORDIC_J3_MANIFEST,PRINTED_J3_MANIFEST,T2_V2_MANIFEST,tableAssetFor} from '../fixtures/table-standard-manifests.mjs';
+import {NORDIC_J3_MANIFEST,STANDARD_J3_MANIFEST,T2_V2_MANIFEST,tableAssetFor} from '../fixtures/table-standard-manifests.mjs';
 import {fixtureDatabaseUrl} from '../../../../test/fixtures/database-url.mjs';
 import {createDealerForgeApi} from '../../lib/dealers/dealer-forge-api.mjs';
 import {normalizeNativeStudioRequest} from '../../lib/studio-native-request.mjs';
@@ -13,8 +13,8 @@ import {assertNativeStudioRequest,nativeStudioAdminConfiguration} from '../../li
 // environment as it would be prefilled; nothing is written (Admin applies it to its own draft).
 const T2_ID='11111111-1111-4111-8111-111111111111',OLIVE_ID='22222222-2222-4222-8222-222222222222',NORDIC_ID='33333333-3333-4333-8333-333333333333';
 const MATERIAL_ID='44444444-4444-4444-8444-444444444444';
-function setup({assets=[tableAssetFor(T2_V2_MANIFEST,T2_ID,'Bord 3D v2'),tableAssetFor(PRINTED_J3_MANIFEST,OLIVE_ID,'Djupt olivbord J3'),tableAssetFor(NORDIC_J3_MANIFEST,NORDIC_ID,'Djupt nordiskt bord J3')],
-  lane=()=>{},owner='robot',manifest=PRINTED_J3_MANIFEST,extra=[]}={}) {
+function setup({assets=[tableAssetFor(T2_V2_MANIFEST,T2_ID,'Bord 3D v2'),tableAssetFor(STANDARD_J3_MANIFEST,OLIVE_ID,'Djupt olivbord J3'),tableAssetFor(NORDIC_J3_MANIFEST,NORDIC_ID,'Djupt nordiskt bord J3')],
+  lane=()=>{},owner='robot',manifest=STANDARD_J3_MANIFEST,extra=[]}={}) {
   let value=addDealer(addDealer(addDealer(addDealer(createSeedProject(),'paow','Paow'),'dragan','Dragan'),'robot','Orbit'),'jakob-3','Jakob 3');
   const row=defaultPresentationLane('jakob-3');row.id='jakob-3-standard';row.label='Jakob 3 standard';lane(row);
   value=validateProject({...value,layerAssets:assets,lanes:[row]});
@@ -52,12 +52,12 @@ test('an environment with its own placement is left alone; Återställ till stan
 test('without the standard table graphic nothing is prefilled and the row names the missing table',async()=>{
   const f=setup({assets:[tableAssetFor(T2_V2_MANIFEST,T2_ID,'Bord 3D v2')]}),before=structuredClone(f.documents.get('project'));
   const read=await f.service.studio.tableStandard('jakob-3',{compositionId:'jakob-3-standard'});
-  assert.equal(read.standard.status,'table-missing');assert.equal(read.standard.table.label,'Djupt olivbord J3 med tryck · oliv läder, valnöt, ben (2048×928)');
+  assert.equal(read.standard.status,'table-missing');assert.equal(read.standard.table.label,'Djupt olivbord J3 med bricka · oliv läder, valnöt, marker (2048×928)');
   assert.equal(read.prefill,null);assert.equal(read.reset,null);assert.equal(read.prefillReason,'table-missing');
   unchanged(f,before);
 });
 test('an uploaded standard without a manifest placement for the bank is not prefilled',async()=>{
-  const f=setup({manifest:{...PRINTED_J3_MANIFEST,placements:undefined}});
+  const f=setup({manifest:{...STANDARD_J3_MANIFEST,placements:undefined}});
   const read=await f.service.studio.tableStandard('jakob-3',{compositionId:'jakob-3-standard'});
   assert.equal(read.standard.status,'placement-missing');assert.equal(read.prefill,null);
   // A manifest under a dealer of another bank is not the bank's evidence.

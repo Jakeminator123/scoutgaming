@@ -15,7 +15,7 @@ import {aiTableFitsTemplate} from './ai-background.mjs';
 import * as scenePreviewMedia from './scenes/scene-preview-media.mjs';
 import * as tableStandard from '../../../../../packages/presentation/contracts/table-standard.mjs';
 import * as tableStandardViewModule from './scenes/table-standard-view.mjs';
-import {PRINTED_J3_MANIFEST,T2_V2_MANIFEST,tableAssetFor} from '../../../test/fixtures/table-standard-manifests.mjs';
+import {STANDARD_J3_MANIFEST,T2_V2_MANIFEST,tableAssetFor} from '../../../test/fixtures/table-standard-manifests.mjs';
 const require=createRequire(import.meta.url),React=require('react'),{transformSync}=require('esbuild');
 const nodes=(node,predicate)=>!node||typeof node!=='object'?[]:Array.isArray(node)?node.flatMap(child=>nodes(child,predicate)):[...(predicate(node)?[node]:[]),...nodes(node.props?.children,predicate)];
 const text=node=>typeof node==='string'?node:Array.isArray(node)?node.map(text).join(''):node?.props?text(node.props.children):'';
@@ -376,9 +376,9 @@ test('inside the environment editor the panel leaves publication, the room list 
 // PAOW's standard is the deep wide olive table J3 (Jakob 2026-11-06); bord-3d-v2 is an alternative.
 function standardHarness(lane=()=>{},{inView}={}){
   const h=panelHarness(),t2=tableAssetFor(T2_V2_MANIFEST,'00000000-0000-4000-8000-000000000011','Bord 3D v2');
-  const olive=tableAssetFor(PRINTED_J3_MANIFEST,'00000000-0000-4000-8000-000000000012','Djupt olivbord J3');
+  const olive=tableAssetFor(STANDARD_J3_MANIFEST,'00000000-0000-4000-8000-000000000012','Djupt olivbord J3');
   h.props.project.layerAssets=[t2,olive];lane(h.props.project.lanes[0],{t2,olive});h.props.project=validateProject(h.props.project);h.props.savedProject=structuredClone(h.props.project);
-  const read=tableId=>tableStandard.tableStandardFor({dealerId:'astrid',project:h.props.project,manifests:[T2_V2_MANIFEST,PRINTED_J3_MANIFEST],tableId});
+  const read=tableId=>tableStandard.tableStandardFor({dealerId:'astrid',project:h.props.project,manifests:[T2_V2_MANIFEST,STANDARD_J3_MANIFEST],tableId});
   const standard=read(inView==='t2'?t2.id:undefined);
   h.standard.read={standard,bankStandard:read()};
   const row=()=>nodes(h.render(),n=>n.type===h.TableStandardRow)[0];
@@ -410,7 +410,7 @@ test('an environment with its own placement keeps it; Återställ till standarde
 
 test('an environment that already has the standard, rows in any order, is not offered Återställ till standarden',()=>{
   const h=standardHarness((lane,{t2,olive})=>{lane.layers.table={enabled:true,default:olive.id,allowed:[olive.id,t2.id]};
-    const standard={tableId:olive.id,placement:PRINTED_J3_MANIFEST.placements[0]};
+    const standard={tableId:olive.id,placement:STANDARD_J3_MANIFEST.placements[0]};
     const composition=tableStandard.applyTableStandard(settings.defaultCompositionSettings(),standard);
     lane.composition={...composition,blackjackTables:[settings.defaultBlackjackTableGeometry(t2.id),...composition.blackjackTables]};});
   h.edit();h.render();assert.equal(h.edits.length,0);
