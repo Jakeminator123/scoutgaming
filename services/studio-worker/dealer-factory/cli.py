@@ -1,0 +1,178 @@
+"""Kommandorad för Dealer Factory.
+
+  python cli.py check
+  python cli.py estimate [--blocks block_02 block_03]
+  python cli.py keyframe  --description "..." --name yellow-black-guy
+  python cli.py generate  --name yellow-black-guy [--blocks block_02] [--regenerate]
+  python cli.py split     --name yellow-black-guy [--force-split]
+  python cli.py all       --description "..." --name yellow-black-guy --yes
+  python cli.py speech    --name palma-man [--lines goodluck win] [--all-lines] [--voice-id ID] [--regenerate] --yes
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+from pathlib import Path
+
+from dealer_factory.bank import load_bank
+from dealer_factory.pipeline import DealerJob, estimate_credits
+from dealer_factory.utils import load_env_files, mask_key, project_root, resolve_api_key
+
+
+def _common(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--bank", default=None, help="Bankmapp (standard: bank/paow-v1)")
+    p.add_argument("--out", default=str(project_root() / "dealer_outputs"), help="Utdatarot")
+    p.add_argument("--api-key", default=None, help="Runway Dev API-nyckel (annars .env)")
+    p.add_argument("--no-sha", action="store_true", help="Hoppa över SHA-kontroll av banken")
+
+
+def _job_args(p: argparse.ArgumentParser, need_description: bool) -> None:
+    p.add_argument("--description", required=need_description, default="", help="Dealerbeskrivning (engelska rekommenderas)")
+    p.add_argument("--name", default="", help="Dealernamn (mappnamn); annars härleds det ur beskrivningen")
+    p.add_argument("--keyframe", default=None, help="Använd en färdig referensbild (redan i Paow-posen) i stället för att generera")
+    p.add_argument("--identity", default=None, help="Foto/porträtt på personen: bilden genereras i Paow-posen med den identiteten")
+    p.add_argument("--blocks", nargs="*", default=None, help="Bara dessa block, t.ex. block_02 block_03")
+    p.add_argument("--regenerate", action="store_true", help="Kör om valda block även om de är klara")
+    p.add_argument("--seed", type=int, default=None, help="Seed för videojobben (aleph2)")
+    p.add_argument("--parallel", type=int, default=3)
+    p.add_argument("--force-split", action="store_true", help="Klipp även om ruteantalet avviker")
+    p.add_argument("--yes", action="store_true", help="Fråga inte innan krediter dras")
+
+
+def _ask(question: str) -> bool:
+    return input(question + " [j/N] ").strip().lower() in ("j", "y", "ja", "yes")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Dealer Factory – textbeskrivning till dealerklippbank")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    for name, need_desc in (("check", False), ("estimate", False), ("keyframe", True), ("generate", False), ("split", False), ("all", True)):
+        sp = sub.add_parser(name)
+        _common(sp)
+        if name not in ("check", "estimate"):
+            _job_args(sp, need_desc)
+        else:
+            sp.add_argument("--blocks", nargs="*", default=None)
+    sp = sub.add_parser("speech", help="Talklipp: dealerns repliker med läppsynk (kräver att split/QA är gjord)")
+    _common(sp)
+    sp.add_argument("--name", required=True, help="Befintlig dealer (mappnamn)")
+    sp.add_argument("--lines", nargs="*", default=None, help="Bara dessa repliker (standard: de 10 som krävs för delat bord)")
+    sp.add_argument("--all-lines", action="store_true", help="Alla 17 repliker i stället för de 10 som krävs")
+    sp.add_argument("--voice-id", default=None, help="ElevenLabs röst-id (annars ELEVENLABS_VOICE_ID i .env)")
+    sp.add_argument("--runway-voice", default=None, help="Runway-röst om ElevenLabs saknas (t.ex. Vincent)")
+    sp.add_argument("--admin-id", default=None, help="Dealerns id i Admin (t.ex. jakob-2) – skrivs i speech_declarations.json")
+    sp.add_argument("--regenerate", action="store_true", help="Gör om valda repliker även om de är klara")
+    sp.add_argument("--parallel", type=int, default=3)
+    sp.add_argument("--yes", action="store_true", help="Fråga inte innan krediter dras")
+    args = parser.parse_args(argv)
+
+    env_files = load_env_files()
+    key, key_source = resolve_api_key(args.api_key)
+    bank = load_bank(args.bank, verify_sha=not args.no_sha)
+
+    if args.cmd == "check":
+        from dealer_factory.media import ffmpeg_exe
+        print(f"Bank:        {bank.root} ({bank.plan.get('bankId')}, {len(bank.blocks)} block, {bank.total_seconds():.3f} s) – SHA ok")
+        print(f"ffmpeg:      {ffmpeg_exe()}")
+        print(f".env lästa:  {', '.join(str(p) for p in env_files) or 'inga'}")
+        print(f"API-nyckel:  {mask_key(key)} från {key_source or '—'}")
+        if key and not key.startswith("key_"):
+            print("  OBS: Runway Dev-nycklar börjar normalt med 'key_'. Kontrollera att det är en Dev API-nyckel, inte webbappens.")
+        return 0
+
+    if args.cmd == "estimate":
+        est = estimate_credits(bank, args.blocks)
+        for b, v in est["blocks"].items():
+            print(f"  {b}: {v['seconds']:.3f} s ≈ {v['credits']} krediter")
+        print(f"Video: {est['videoCredits']} + bild ≈ {est['imageCreditsEstimate']} = ~{est['totalCredits']} krediter (~{est['usd']} USD)")
+        print(est["note"])
+        return 0
+
+    if args.cmd == "speech":
+        return _speech(args, key)
+
+    needs_key = args.cmd in ("keyframe", "generate", "all")
+    if needs_key and not key:
+        print("Ingen API-nyckel. Lägg RUNWAY_API_KEY_DESKTOP=key_… i .env (projektmappen eller mappen ovanför) eller ge --api-key.", file=sys.stderr)
+        return 2
+
+    if not args.description and not args.name and not args.identity:
+        print("Ange --description och/eller --identity (ny dealer), eller --name (befintlig dealer med state.json).", file=sys.stderr)
+        return 2
+    if not args.description and not args.name and args.identity:
+        args.name = Path(args.identity).stem
+    if args.name and not args.description and not (Path(args.out) / args.name / "state.json").is_file():
+        print(f"Dealern {args.name} finns inte i {args.out}. Ange --description för att skapa den.", file=sys.stderr)
+        return 2
+
+    job = DealerJob(bank, args.out, args.description, args.name or None, api_key=key or "", parallel=args.parallel)
+    print(f"Dealer: {job.name}  →  {job.out_dir}")
+
+    if args.keyframe:
+        job.use_keyframe(args.keyframe)
+
+    if args.cmd == "keyframe" or (args.cmd == "all" and not job.has_keyframe()):
+        if job.has_keyframe():
+            print(f"En referensbild finns redan: {job.keyframe_path}")
+        if not args.yes and not _ask("Beställa " + ("ny " if job.has_keyframe() else "") + "referensbild (några krediter)?"):
+            return 1
+        job.step_keyframe(args.description or None, identity_image=args.identity)
+        if args.cmd == "keyframe":
+            print("Granska bilden. Kör sedan: python cli.py generate --name", job.name)
+            return 0
+
+    if args.cmd in ("generate", "all"):
+        to_run = job.blocks_to_run(args.blocks, regenerate=args.regenerate)
+        if not to_run:
+            print("Alla valda block är redan klara. Använd --regenerate för att köra om.")
+        else:
+            est = estimate_credits(bank, to_run, include_image=False)
+            print(f"Block som körs: {', '.join(to_run)} ≈ {est['videoCredits']} krediter (~{est['videoCredits'] / 100:.2f} USD)")
+            if not args.yes and not _ask("Fortsätt och dra krediter?"):
+                return 1
+            job.step_blocks(args.blocks, regenerate=args.regenerate, seed=args.seed)
+
+    if args.cmd in ("split", "all", "generate"):
+        produced = job.step_split(args.blocks, force=args.force_split)
+        for n, a in produced.items():
+            print(f"  {n}: {a['frames']} rutor  {Path(a['file']).name}")
+    return 0
+
+
+def _speech(args: argparse.Namespace, key: str) -> int:
+    from dealer_factory.runway_dev import RunwayDevClient
+    from dealer_factory.speech import (REQUIRED_SPEECH_LINES, RUNWAY_TTS_VOICE, SWEDISH_LINES, SpeechJob,
+                                       elevenlabs_settings_from_env, estimate_speech_credits)
+    if not key:
+        print("Ingen Runway-nyckel (RUNWAY_API_KEY_DESKTOP i .env).", file=sys.stderr)
+        return 2
+    dealer_dir = Path(args.out) / args.name
+    if not dealer_dir.is_dir():
+        print(f"Dealern {args.name} finns inte i {args.out}.", file=sys.stderr)
+        return 2
+    lines = list(dict.fromkeys(list(SWEDISH_LINES) if args.all_lines else (args.lines or REQUIRED_SPEECH_LINES)))
+    unknown = [line for line in lines if line not in SWEDISH_LINES]
+    if unknown:
+        print(f"Okända repliker: {', '.join(unknown)}. Välj bland: {', '.join(SWEDISH_LINES)}", file=sys.stderr)
+        return 2
+    el_key, el_voice = elevenlabs_settings_from_env()
+    job = SpeechJob(dealer_dir, args.name, RunwayDevClient(key), elevenlabs_key=el_key, voice_id=args.voice_id or el_voice,
+                    runway_voice=args.runway_voice or RUNWAY_TTS_VOICE, openai_key=os.environ.get("OPENAI_API_KEY", ""))
+    job.check_inputs()
+    todo = job.lines_todo(lines, args.regenerate)
+    voice = job.voice
+    print(f"Dealer: {args.name}  röst: {voice['provider']} {voice['voiceId']}  repliker: {len(todo)} av {len(lines)} att göra")
+    if not todo:
+        job.write_manifest(args.admin_id)
+        return 0
+    est = estimate_speech_credits(todo, need_avatar=not (job.state.get("avatar") or {}).get("id"))
+    print(f"Uppskattat ≈ {est} krediter (~{est / 100:.2f} USD) för {', '.join(todo)}")
+    if not args.yes and not _ask("Fortsätt och dra krediter?"):
+        return 1
+    manifest = job.run(lines, regenerate=args.regenerate, parallel=args.parallel, admin_dealer_id=args.admin_id)
+    return 0 if not [c for c in todo if c not in {x["lineId"] for x in manifest["clips"]}] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

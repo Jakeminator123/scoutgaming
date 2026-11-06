@@ -1,24 +1,47 @@
 # Studio-workern för Render. Bygg från repots rot (Render: dockerContext ".", se render.yaml):
 #   docker build -f services/studio-worker/Dockerfile .
 # Dockerfile.dockerignore begränsar byggkontexten till filerna nedan; inga nycklar, media eller lokala data.
-# ffmpeg/ffprobe och Python 3 finns för kommande jobbtyper (klippmätning, Dealer Factory); inga
-# rekommenderade paket, så imagen hålls liten.
+# ffmpeg/ffprobe och Python 3 (med venv) för snabblägets steg; inga rekommenderade paket.
 FROM node:24.22.2-bookworm-slim
-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg python3 \
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg python3 python3-venv \
     && rm -rf /var/lib/apt/lists/*
+# Python-modulerna för snabblägets skript (numpy, Pillow, scipy; låsta versioner) i en egen venv och ett eget lager.
+COPY services/studio-worker/pipelines/snabblage/requirements.txt /opt/snabblage-py/requirements.txt
+RUN python3 -m venv /opt/snabblage-py \
+    && /opt/snabblage-py/bin/pip install --no-cache-dir --disable-pip-version-check -r /opt/snabblage-py/requirements.txt
+# Dealer Factory v1.7.0 (källa: services/studio-worker/dealer-factory/SOURCE.md): venv med fabrikens requirements och de
+# låsta versionerna i ett eget lager, koden ovanpå. Adaptern kopierar koden till tillståndet före steget dealer.
+COPY services/studio-worker/dealer-factory/requirements.txt services/studio-worker/dealer-factory/constraints.txt /opt/dealer-factory/
+RUN python3 -m venv /opt/dealer-factory/.venv \
+    && /opt/dealer-factory/.venv/bin/pip install --no-cache-dir --disable-pip-version-check -r /opt/dealer-factory/requirements.txt -c /opt/dealer-factory/constraints.txt
+COPY services/studio-worker/dealer-factory/cli.py /opt/dealer-factory/
+COPY services/studio-worker/dealer-factory/dealer_factory/ /opt/dealer-factory/dealer_factory/
 WORKDIR /app
-# Låsta beroenden i ett eget lager: en kodändring installerar inte om dem.
+# Låsta beroenden i ett eget lager: en kodändring installerar inte om dem. /app/node_modules pekar på dem, så att repots
+# moduler (sharp och mediabunny för robot-import.mjs och Studios intagskontroll) hittar samma låsta paket.
 COPY services/studio-worker/package.json services/studio-worker/package-lock.json services/studio-worker/
-RUN npm --prefix services/studio-worker ci --omit=dev --ignore-scripts
-# Bara det workern laddar. test/image-closure.test.mjs kontrollerar listan mot importerna.
-COPY packages/studio-registry/server/studio-jobs-contract.mjs packages/studio-registry/server/studio-job-blob.mjs packages/studio-registry/server/
+RUN npm --prefix services/studio-worker ci --omit=dev --ignore-scripts && ln -s services/studio-worker/node_modules node_modules
+# Repots kod som snabblägets steg laddar (test/image.test.mjs kontrollerar listan mot importerna): kontrakten, Studios lib
+# och videostudions lib och scen. Ingen app byggs och ingen server startas.
+COPY packages/presentation/ packages/presentation/
+COPY packages/shared/ packages/shared/
+COPY packages/studio-access/ packages/studio-access/
+COPY packages/operators/ packages/operators/
+COPY packages/director/ packages/director/
+COPY packages/studio-registry/server/ packages/studio-registry/server/
+COPY apps/studio/lib/ apps/studio/lib/
+COPY apps/video-studio/lib/ apps/video-studio/lib/
+COPY apps/video-studio/scene/ apps/video-studio/scene/
+# Workern. test/image.test.mjs kontrollerar listan mot importerna.
 COPY services/studio-worker/main.mjs services/studio-worker/
 COPY services/studio-worker/lib/ services/studio-worker/lib/
 COPY services/studio-worker/kinds/ services/studio-worker/kinds/
-# Snabblägets bibliotek (källa: pipelines/snabblage/SOURCE.md); steget körs i en egen process (step.mjs).
+# Snabblägets bibliotek och ny-dealers skript (källa: pipelines/snabblage/SOURCE.md och skript/SOURCE.md); steget körs i en
+# egen process (step.mjs).
 COPY services/studio-worker/pipelines/ services/studio-worker/pipelines/
 ENV NODE_ENV=production PORT=10000
-# Arbetskataloger för jobben ligger i /tmp (tmpdir); de tas bort efter varje försök.
+# Arbetskataloger för jobben ligger i /tmp (tmpdir); de tas bort efter varje försök. Snabblägets tillstånd ligger på
+# Render-disken /var/data/snabblage när tjänsten har den (render.yaml).
 USER node
 EXPOSE 10000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \

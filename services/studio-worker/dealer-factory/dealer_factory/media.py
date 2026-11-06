@@ -1,0 +1,119 @@
+"""ffmpeg-hjälpare: mätning, ruteexakt klippning, bildrutor och kontaktark.
+
+Använder bara ffmpeg-binären från imageio-ffmpeg (ingen ffprobe behövs).
+"""
+from __future__ import annotations
+
+import re
+import subprocess
+from dataclasses import dataclass, asdict
+from pathlib import Path
+
+import imageio_ffmpeg
+
+
+def ffmpeg_exe() -> str:
+    return imageio_ffmpeg.get_ffmpeg_exe()
+
+
+def _run(args: list[str]) -> subprocess.CompletedProcess:
+    return subprocess.run([ffmpeg_exe(), "-hide_banner", *args], capture_output=True, text=True, encoding="utf-8", errors="replace")
+
+
+run_ffmpeg = _run
+
+
+def resize_image(src: str | Path, dst: str | Path, width: int, height: int) -> Path:
+    """Skalar och centrumbeskär en bild till exakt width x height (PNG)."""
+    dst = Path(dst)
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    r = _run(["-y", "-i", str(src), "-vf",
+              f"scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height}",
+              "-frames:v", "1", str(dst)])
+    if r.returncode != 0 or not dst.exists():
+        raise RuntimeError(f"Kunde inte skala {src}:\n{r.stderr[-800:]}")
+    return dst
+
+
+@dataclass
+class VideoInfo:
+    width: int
+    height: int
+    fps: float
+    frames: int
+    has_audio: bool
+    codec: str
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+_STREAM_RE = re.compile(r"Stream #\d+:\d+.*?: Video: (\w+).*?,\s*(\d{2,5})x(\d{2,5})")
+_FPS_RE = re.compile(r"(\d+(?:\.\d+)?) fps")
+_FRAME_RE = re.compile(r"frame=\s*(\d+)")
+
+
+def probe(path: str | Path) -> VideoInfo:
+    """Mäter mått, fps, ruteantal (genom att räkna avkodade paket) och ljudspår."""
+    p = str(path)
+    # Avkodar hela videoströmmen (ingen -c copy: då skriver nyare ffmpeg inget frame=-tal).
+    r = _run(["-i", p, "-map", "0:v:0", "-an", "-f", "null", "-"])
+    err = r.stderr
+    m = _STREAM_RE.search(err)
+    if not m:
+        raise RuntimeError(f"Kunde inte läsa videoström i {p}:\n{err[-800:]}")
+    codec, w, h = m.group(1), int(m.group(2)), int(m.group(3))
+    fm = _FPS_RE.search(err)
+    fps = float(fm.group(1)) if fm else 0.0
+    frames = [int(x) for x in _FRAME_RE.findall(err)]
+    has_audio = ": Audio:" in err
+    return VideoInfo(width=w, height=h, fps=fps, frames=frames[-1] if frames else 0, has_audio=has_audio, codec=codec)
+
+
+def cut_frames(src: str | Path, dst: str | Path, fps: int, start_frame: int, end_frame_exclusive: int) -> VideoInfo:
+    """Klipper ut [start_frame, end_frame_exclusive) ruteexakt genom omkodning
+    (H.264, yuv420p, tyst, faststart). Verifierar ruteantalet efteråt."""
+    dst = Path(dst)
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    want = end_frame_exclusive - start_frame
+    if want <= 0:
+        raise ValueError("Tomt segment")
+    vf = f"select='between(n\\,{start_frame}\\,{end_frame_exclusive - 1})',setpts=N/{fps}/TB"
+    r = _run([
+        "-y", "-i", str(src),
+        "-vf", vf, "-r", str(fps),
+        "-an", "-c:v", "libx264", "-preset", "slow", "-crf", "16", "-pix_fmt", "yuv420p",
+        "-movflags", "+faststart", str(dst),
+    ])
+    if r.returncode != 0:
+        raise RuntimeError(f"ffmpeg misslyckades för {dst.name}:\n{r.stderr[-1200:]}")
+    info = probe(dst)
+    if info.frames != want:
+        raise RuntimeError(f"{dst.name}: fick {info.frames} rutor, väntade {want}")
+    return info
+
+
+def extract_frame(src: str | Path, frame: int, dst: str | Path) -> Path:
+    dst = Path(dst)
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    r = _run(["-y", "-i", str(src), "-vf", f"select='eq(n\\,{frame})'", "-frames:v", "1", str(dst)])
+    if r.returncode != 0 or not dst.exists():
+        raise RuntimeError(f"Kunde inte ta ut ruta {frame} ur {src}:\n{r.stderr[-800:]}")
+    return dst
+
+
+def contact_sheet(src: str | Path, dst: str | Path, frames: int, columns: int = 5, width: int = 216) -> Path:
+    """Kontaktark med jämnt fördelade rutor (första och sista ingår)."""
+    dst = Path(dst)
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    n = max(2, min(columns, frames))
+    idx = sorted({round(i * (frames - 1) / (n - 1)) for i in range(n)})
+    sel = "+".join(f"eq(n\\,{i})" for i in idx)
+    r = _run([
+        "-y", "-i", str(src),
+        "-vf", f"select='{sel}',scale={width}:-2,tile={len(idx)}x1:padding=4:color=white",
+        "-frames:v", "1", "-q:v", "3", str(dst),
+    ])
+    if r.returncode != 0:
+        raise RuntimeError(f"Kontaktark misslyckades för {src}:\n{r.stderr[-800:]}")
+    return dst

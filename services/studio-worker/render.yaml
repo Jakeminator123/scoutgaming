@@ -8,8 +8,8 @@ services:
     name: scoutgaming-studio-worker
     runtime: docker
     region: frankfurt
-    # Starter räcker för kön och eko-jobbet. Standard (2 GB) när jobb med ffmpeg eller Python körs.
-    plan: starter
+    # Standard (2 GB, 1 CPU): snabblägets steg kör ffmpeg, Python (numpy/scipy) och Dealer Factory (README, Drift).
+    plan: standard
     dockerfilePath: ./services/studio-worker/Dockerfile
     dockerContext: .
     # Deployar main av sig själv när buildFilter-sökvägarna ändras (huvudagentens beslut 2026-11-06).
@@ -17,10 +17,12 @@ services:
     # SIGTERM: workern ger pågående försök 20 s; Render väntar upp till 60 s före SIGKILL.
     maxShutdownDelaySeconds: 60
     healthCheckPath: /healthz
-    # Snabblägets tillstånd mellan stegjobben ligger på /var/data/snabblage när tjänsten har en disk;
-    # utan disk bara tills instansen byts. Lägg till disken (5 GB, 0,25 USD/GB och månad) när
-    # snabblägets betalda steg ska köras här:
-    #   disk: { name: studio-worker-data, mountPath: /var/data, sizeGB: 5 }
+    # Snabblägets tillstånd mellan stegjobben (plan, stegstatus, jobbmappar, fabrikens dealer_outputs, banker och
+    # ny-dealers skript) ligger på /var/data/snabblage. 5 GB, 0,25 USD/GB och månad.
+    disk:
+      name: studio-worker-data
+      mountPath: /var/data
+      sizeGB: 5
     envVars:
       # Workerns egen roll (scoutgaming_main_worker, ops/neon-studio/roles/02-worker-role.sql), pooler-värd, sslmode=verify-full.
       - key: STUDIO_WORKER_DATABASE_URL
