@@ -8,6 +8,7 @@ import { planFilmedTimeline, filmedStepPhase } from '../../../packages/presentat
 import { nativeRoomFilmedPlanning } from '../../../packages/presentation/contracts/native-room-filmed-planning.mjs';
 import { resolvePlayerSelection, applyTableColor } from '../../../packages/presentation/runtime/player-choices.mjs';
 import { createSharedRoomReactionPlayer } from './shared-room-chat-reaction.mjs';
+import { createSceneTransitionDirector } from './shared-room-scene-transitions.mjs';
 
 const colorOwner=Symbol('shared-room-color');
 function roomColor(document,color){
@@ -488,10 +489,13 @@ export async function mountSharedRoomPresentation({ document, window, selection,
     snapshot:()=>latest,connected:()=>!closed&&!signal?.aborted&&Boolean(currentConnection)&&!currentConnection.aborted&&!document.hidden,
     offer:value=>media.offerChatReaction?.(value)===true,
   });
-  const close=()=>{if(closed)return;closed=true;reactions.clear();clearTimeout(captionTimer);window.removeEventListener('resize',resize);sound?.removeEventListener('click',onSound);document.removeEventListener?.('visibilitychange',visibility);clearBackgroundControls();unGeometry?.();ports.close();player.dispose();restoreColor();placeholder.remove();};
+  // Dealer kommer in / går ut: the dealer leaves a table that stood empty and comes back for its first player
+  // (shared-room-scene-transitions.mjs). Without the room's frozen clips nothing plays and the dealer stays.
+  const scenes=createSceneTransitionDirector({play:direction=>media.playSceneTransition?.(direction)??false});
+  const close=()=>{if(closed)return;closed=true;reactions.clear();scenes.close();clearTimeout(captionTimer);window.removeEventListener('resize',resize);sound?.removeEventListener('click',onSound);document.removeEventListener?.('visibilitychange',visibility);clearBackgroundControls();unGeometry?.();ports.close();player.dispose();restoreColor();placeholder.remove();};
   try{signal?.throwIfAborted();media.start();}catch(error){close();throw error;}
   return Object.freeze({
-    restoreSnapshot(snapshot,options){if(currentConnection?.aborted)reactions.clear();latest=snapshot;currentConnection=options?.signal;version=snapshot.presentationVer;if(currentPresentation?.ver!==version)currentPresentation=null;const result=ports.restoreSnapshot(snapshot,options);reactions.flush();return result;},
+    restoreSnapshot(snapshot,options){if(currentConnection?.aborted)reactions.clear();latest=snapshot;scenes.observe(snapshot);currentConnection=options?.signal;version=snapshot.presentationVer;if(currentPresentation?.ver!==version)currentPresentation=null;const result=ports.restoreSnapshot(snapshot,options);reactions.flush();return result;},
     async present(...args){try{return await ports.present(...args);}finally{reactions.flush();}},layout,
     async speak(...args){try{return await ports.speak(...args);}finally{reactions.flush();}},
     react:reactions.receive,

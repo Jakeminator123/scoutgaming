@@ -548,7 +548,7 @@ test(`binding HTTP ${status} ${error} never gains recoverable stale authority`,a
 
 // K04 F5b, aggravating: every snapshot of the same window read the binding again (1-2.5 s in staging) before its
 // plan could be presented. A binding the server confirmed for this window and configuration is reused; a new
-// window, another configuration or a binding that was never confirmed is read and confirmed again.
+// window is confirmed behind the view; another configuration or a binding never confirmed is read first.
 test('a snapshot of an already confirmed window reuses its binding without another read; a new window reads it again',async t=>{
   let reads=0;const restores=[];
   const h=await bindingHarness(t,{fetchImpl:async url=>{reads++;return bindingResponse(url);},
@@ -559,6 +559,42 @@ test('a snapshot of an already confirmed window reuses its binding without anoth
   assert.equal(h.controller.state.connected,true);
   await h.restore(seated(4,{windowId:'window-2',presentationVer:1}));assert.equal(reads,3,'a new window is read again');
   assert.equal(h.mounts.length,1,'its unchanged binding keeps the mounted media');assert.deepEqual(restores,[1,2,3,4]);
+});
+
+// Production 6 Nov 2026: the read took 3-6 s and held the window after a round for 8-10 s.
+test('a new window of the same configuration opens before its read answers; a good answer keeps the binding',async t=>{
+  const answer=deferred();let reads=0;
+  const h=await bindingHarness(t,{fetchImpl:async url=>++reads===3?answer.promise:bindingResponse(url)});
+  await h.restore(seated(1));
+  await h.restore(seated(2,{windowId:'window-2'}));
+  assert.equal(reads,3,'the read has started');
+  assert.equal(h.controller.state.connected,true,'and nothing waits for it');
+  assert.equal(h.controller.state.snapshot.windowId,'window-2');
+  answer.resolve(bindingResponse('/binding?configVersion=cfg-1&windowId=window-2'));await delay(2);
+  await h.restore(seated(3,{windowId:'window-2'}));
+  assert.equal(reads,3,'the confirmed window is not read again');assert.equal(h.mounts.length,1);
+});
+
+for(const [label,failure]of [['a refusal',()=>Response.json({error:'shared_room_presentation_forbidden'},{status:403})],
+  ['another dealer',()=>Response.json(presentationBinding({configVersion:'cfg-1',windowId:'window-2'},{dealer:'nora'}))]])
+test(`${label} behind a new window leaves the binding unconfirmed, so the next snapshot reads it first`,async t=>{
+  let reads=0;const refused=()=>Response.json({error:'shared_room_presentation_forbidden'},{status:403});
+  const h=await bindingHarness(t,{fetchImpl:async url=>{reads++;return reads<3?bindingResponse(url):reads===3?failure():refused();}});
+  await h.restore(seated(1));await h.restore(seated(2,{windowId:'window-2'}));await delay(2);
+  assert.equal(reads,3);
+  await assert.rejects(h.restore(seated(3,{windowId:'window-2'})));
+  assert.equal(reads,4);assert.equal(h.controller.state.connected,false,'nothing unconfirmed opens the controls');
+});
+
+test('a new configuration is still read before the view opens',async t=>{
+  const answer=deferred(),next=seated(2,{windowId:'window-2',configVersion:'cfg-2',settings:{...snapshot().settings,configVersion:'cfg-2'}});
+  let reads=0;
+  const h=await bindingHarness(t,{fetchImpl:async url=>++reads===3?answer.promise:bindingResponse(url)});
+  await h.restore(seated(1));
+  const restoring=h.restore(next);await turn();
+  assert.equal(h.controller.state.connected,false);assert.equal(h.controller.state.snapshot.windowId,'window-1');
+  answer.resolve(Response.json(presentationBinding(next)));await restoring;
+  assert.equal(h.controller.state.connected,true);assert.equal(h.controller.state.snapshot.windowId,'window-2');
 });
 
 test('a binding that failed its confirmation is read again by the next snapshot of the same window',async t=>{
