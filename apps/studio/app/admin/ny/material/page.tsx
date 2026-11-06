@@ -2,16 +2,18 @@ import { CardGrid, ListCard, MaterialThumb } from '@/components/admin/admin-card
 import { CHAIR_NOTE, materialFilter, materialFilterHref, materialFilters, materialRows, materialUploadRole, motionText } from '@/components/admin/material-list.mjs';
 import { MaterialRemove, MaterialUpload } from '@/components/admin/material-tools';
 import { Badge, Btn, Empty, Note, Page, TechnicalDetails } from '@/components/portal/ui';
+import { MaterialReplace } from '@/components/admin/material-replace-tool';
 import { readAdminDealerStudios, readAdminSaved } from '@/lib/admin-pages';
 
 export const dynamic = 'force-dynamic';
 
-type MaterialRow = { key: string; name: string; dealer: string | null; measured: boolean; image: string | null; motion: number; remove?: { id: string; pathname: string; sha256: string; size: number } };
+type MaterialRow = { key: string; name: string; dealer: string | null; measured: boolean; image: string | null; motion: number; role?: string; remove?: { id: string; pathname: string; sha256: string; size: number } };
 
 const MaterialCards = ({ rows, label, revision }: { rows: MaterialRow[]; label: string; revision: string }) => <CardGrid label={label}>{rows.map(row =>
   <ListCard key={row.key} title={row.name} lines={[row.dealer ? `Dealer: ${row.dealer}` : null, motionText(row.motion)]}
     thumb={<MaterialThumb image={row.image} />} badge={row.measured ? <Badge tone="ok">Uppmätt</Badge> : undefined}
-    foot={row.remove ? <MaterialRemove name={row.name} target={{ ...row.remove, expectedRevision: revision }} /> : null} />)}</CardGrid>;
+    foot={row.remove ? <>{row.role === 'background' || row.role === 'table' ? <MaterialReplace id={row.remove.id} name={row.name} role={row.role} /> : null}
+      <MaterialRemove name={row.name} target={{ ...row.remove, expectedRevision: revision }} /></> : null} />)}</CardGrid>;
 
 export default async function AdminMaterialPage({ searchParams }: { searchParams: Promise<{ filter?: string | string[] }> }) {
   const filter = materialFilter((await searchParams).filter);
