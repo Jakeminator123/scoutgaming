@@ -12,7 +12,7 @@ export const dealerSpeechHref = id => `${dealerHref(id)}?flik=tal`;
 export const dealerTabs = (id, current) => [
   { id: 'klipp', label: 'Klipp', href: dealerHref(id) },
   { id: 'rost', label: 'Röst och persona', href: dealerVoiceHref(id) },
-  { id: 'scener', label: 'Scener ↗', href: oldAdminHref(`${dealerPath(id)}?flik=miljo`) },
+  { id: 'scener', label: 'Scener', href: SCENES_HREF },
   { id: 'anvands', label: 'Används av ↗', href: oldAdminHref(`${dealerPath(id)}?flik=anvands`) },
   { id: 'installningar', label: 'Inställningar ↗', href: oldAdminHref(`${dealerPath(id)}?flik=installningar`) },
 ].map(tab => ({ ...tab, current: tab.id === current }));
