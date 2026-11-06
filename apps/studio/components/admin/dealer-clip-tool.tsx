@@ -17,6 +17,7 @@ import { dealerUnsavedLabel, type DealerDraftControl } from '../../client/admin/
 import { dealerCoverage, dealerTemplates, dealerUses } from '../../client/admin/lib/dealers/dealer-coverage.mjs';
 import { Badge, Crumbs, Page } from '../portal/ui';
 import { AdminTabs } from './admin-tabs';
+import { dealerMapHref } from './dealer-clips.mjs';
 import { DEALERS_HREF, SCENES_HREF, dealerHref, dealerIntro, dealerTabs } from './dealer-page.mjs';
 import { DealerTableButton } from './dealer-table-button';
 import { sceneHref } from './scene-edit.mjs';
@@ -39,9 +40,10 @@ function DealerPreview({ dealerId, scenes, saved, workspace }: { dealerId: strin
   </PreviewFlyout>;
 }
 
-export function DealerClipTool({ dealerId, name }: { dealerId: string; name: string }) {
+/** `map` säger att klippkartan står på sin egen adress under dealern (dealerMapHref): sidan Klipp är då översikten. */
+export function DealerClipTool({ dealerId, name, map = false }: { dealerId: string; name: string; map?: boolean }) {
   const query = useSearchParams();
-  const base = dealerHref(dealerId);
+  const base = map ? dealerMapHref(dealerId) : dealerHref(dealerId);
   const route = useMemo(() => ({ kind: 'dealer' as const, dealerId, base, scenes: { list: SCENES_HREF, scene: sceneHref } }), [dealerId, base]);
   const [dirty, setDirty] = useState(false), [importBusy, setImportBusy] = useState(false), [refresh, setRefresh] = useState(0);
   const [draft, setDraft] = useState<DealerDraftControl | null>(null);
@@ -55,7 +57,7 @@ export function DealerClipTool({ dealerId, name }: { dealerId: string; name: str
   const uses = workspace && known ? dealerUses(workspace.catalog, dealerId) : null;
   const unsaved = known ? dealerUnsavedLabel({ clipMap: Boolean(draft?.dealerId === dealerId && draft.unsaved), version: false }) : '';
 
-  return <Page eyebrow={<Crumbs items={[{ label: 'Dealers', href: DEALERS_HREF }, { label: name }]} />}
+  return <Page eyebrow={<Crumbs items={map ? [{ label: 'Dealers', href: DEALERS_HREF }, { label: name, href: dealerHref(dealerId) }, { label: 'Ändra klipp' }] : [{ label: 'Dealers', href: DEALERS_HREF }, { label: name }]} />}
     title={<>{name}{coverage ? <Badge tone={coverage.complete ? 'ok' : 'warn'} dot>{coverage.complete ? 'Redo för spel' : 'Klipp saknas'}</Badge> : null}{unsaved ? <Badge tone="warn" dot>{unsaved}</Badge> : null}</>}
     intro={uses ? dealerIntro({ operators: uses.operators, rooms: uses.rooms.length, scenes: scenes.length }) : 'Läser dealern…'}
     actions={<>{uses && !uses.rooms.length ? <DealerTableButton dealerId={dealerId} name={name} /> : null}<ToolSurface><div className="flex flex-wrap items-center gap-2">
