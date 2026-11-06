@@ -174,6 +174,18 @@ test('OpenClaw offers are bounded, exact-policy, one-shot and wait for a base bo
   for (const item of h.policy.variants.slice(0, 3)) assert.equal(c.offerVariant({ videoId: item.videoId, requestId: `wrong-${item.videoId}`, expiresAt: 80000 }), false);
 });
 
+test('a refused OpenClaw offer is not consumed: the client retry is accepted once the idle can take it', () => {
+  const h = fixture(), c = h.controller, id = h.policy.variants[3].videoId;
+  c.updateScene({ speechReady: true });
+  assert.equal(c.offerVariant({ videoId: id, requestId: 'held-1', expiresAt: 30000 }), false, 'refused while the player has pressed Ready');
+  c.updateScene({ speechReady: false });
+  assert.equal(c.offerVariant({ videoId: id, requestId: 'held-1', expiresAt: 30000 }), true, 'the same request is accepted on retry');
+  const selected = h.finish().clip; assert.equal(selected.reason, 'openclaw'); assert.equal(selected.requestId, 'held-1');
+  c.started(selected.playId); h.at(2000); c.completed(selected.playId);
+  h.at(61000); assert.equal(c.offerVariant({ videoId: id, requestId: 'held-1', expiresAt: 90000 }), false, 'an accepted request stays one-shot');
+  assert.equal(c.offerVariant({ videoId: id, requestId: 'held-2', expiresAt: 90000 }), true);
+});
+
 test('offers expire or disappear on scene/policy change; ignored/stale requests never replay', () => {
   for (const change of ['expiry', 'action', 'held', 'policy', 'identity', 'revision']) {
     const h = fixture(), c = h.controller, id = h.policy.variants[3].videoId;
