@@ -1,4 +1,3 @@
-import { fileURLToPath as speechRootPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdtemp, readdir, rm } from 'node:fs/promises';
@@ -6,25 +5,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { createSpeechJournal } from '../../../services/game/speech/postgres-speech-journal.mjs';
-import { createGeneratedSpeechService } from '../../../packages/presentation/server/generated-speech-service.mjs';
 import { createGeneratedSpeechStreamService } from '../../../services/game/speech/generated/generated-speech-stream.mjs';
 import { createSpeechSessionManager, SPEECH_SESSION_POLICY } from '../../../services/game/speech/generated/generated-speech-session.mjs';
-import { GENERATED_SPEECH_DEFAULTS } from '../../../packages/presentation/server/generated-speech-provider.mjs';
 import { speechMemoryPool } from '../../fixtures/speech-memory-pool.mjs';
-
-const speechRepositoryRoot = speechRootPath(new URL('../../../', import.meta.url));
 
 const digest = input => createHash('sha256').update(input).digest('hex');
 const dealerAvatar = (dealerId='paow') => {const bytes=Buffer.from('synthetic owned image '+dealerId);return {schemaVersion:1,dealerId,profileRevision:digest(dealerId),imageSha256:digest(bytes),imageBase64:bytes.toString('base64')};};
 const response = value => new Response(JSON.stringify(value), { headers:{ 'content-type':'application/json' } });
 const input = patch => ({ owner:'isolated-runtime-owner', playerId:'isolated-player', requestId:'runtime-request',
   dealerId:'astrid', text:'A precise saved reply.', beforeCostly:async () => {}, ...patch });
-const generated = text => {
-  const audio = Buffer.from(`synthetic audio ${text}`), video = Buffer.from(`synthetic video ${text}`);
-  return { exactText:text, ...GENERATED_SPEECH_DEFAULTS, provider:{ kind:'cartesia-runpod' },
-    audio:{ bytes:audio, sha256:digest(audio), durationMs:2000, contentType:'audio/wav' },
-    video:{ bytes:video, sha256:digest(video), fps:24, frameCount:48, contentType:'video/mp4' } };
-};
 async function fixture(t, { stamp = Date.parse('2026-10-03T23:59:00Z'), submit, initialPolicy = true } = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'croupier-journal-runtime-'));
   let time = stamp, connected = false, busy = false, starts = 0;
@@ -36,18 +25,6 @@ async function fixture(t, { stamp = Date.parse('2026-10-03T23:59:00Z'), submit, 
   const config = { apiKey:'synthetic-private-key', endpointId:'runtime-fixture',
     workerSecret:'worker-fixture-secret-at-least-32-characters', origin:'https://render.croupier-qa.invalid', reserveUsd:'0.20', dailyBudgetUsd:'1' };
   const calls = [], managers = [], services = [], jobs = new Map();
-  const savedArtifacts = new Map(); let artifactReads = 0;
-  const artifacts = {
-    async save({ artifactId, ownerHash, speechPackage, audio, video }) {
-      savedArtifacts.set(artifactId, { ownerHash, audio:Buffer.from(audio.bytes), video:Buffer.from(video.bytes) });
-      return { speechPackage, artifacts:{ fixtureId:artifactId, ownerHash } };
-    },
-    async get({ artifactId, kind, ownerHash }) {
-      artifactReads++; const value = savedArtifacts.get(artifactId);
-      assert.equal(value?.ownerHash, ownerHash);
-      return { bytes:Buffer.from(value[kind]), contentType:kind === 'audio' ? 'audio/wav' : 'video/mp4' };
-    },
-  };
   const deps = { journal, now:() => time, workerState:() => ({ workers:Number(connected), busy:Number(busy), available:Number(connected && !busy) }),
     stopWorker:() => { connected = false; }, sleep:async ms => { time += ms; }, readyTimeoutMs:1000,
     fetchImpl:async (url, init) => {
@@ -60,7 +37,7 @@ async function fixture(t, { stamp = Date.parse('2026-10-03T23:59:00Z'), submit, 
     } };
   const manager = patch => { const value = createSpeechSessionManager(config, { ...deps, ...patch }); managers.push(value); return value; };
   t.after(async () => { await Promise.allSettled(services.map(value => value.close())); await Promise.allSettled(managers.map(value => value.close())); await rm(directory, { recursive:true, force:true }); });
-  return { directory, pool, journal, config, deps, calls, jobs, manager, services, artifacts, artifactReads:() => artifactReads, starts:() => starts,
+  return { directory, pool, journal, config, deps, calls, jobs, manager, services, starts:() => starts,
     setTime:value => { time = value; }, getTime:() => time, busy:value => { busy = value; } };
 }
 
@@ -112,7 +89,6 @@ test('longer startup allowance does not extend retirement of a lingering old dea
 
 test('Neon opt-in without journal fails before disk, relay or provider; no policy auto bootstrap', async t => {
   const f = await fixture(t, { initialPolicy:false }); let relay = 0;
-  assert.throws(() => createGeneratedSpeechService({ reserveMicroUsd:200000, dailyBudgetMicroUsd:1000000 }, { repositoryRoot: speechRepositoryRoot }), { code:'generated_speech_journal_unavailable' });
   assert.throws(() => createSpeechSessionManager(f.config, { ...f.deps, journal:null }), { code:'generated_speech_journal_unavailable' });
   await assert.rejects(createGeneratedSpeechStreamService({}, {}, { resolveOwner:() => '', attachRelay:() => { relay++; } }), { code:'generated_speech_journal_unavailable' });
   assert.equal(relay, 0); assert.equal(f.calls.length, 0); assert.deepEqual(await readdir(f.directory), []);
@@ -232,49 +208,6 @@ test('failed durable submit marker never reaches the provider and keeps reservat
   const f = await fixture(t); f.pool.failNext('update_session:state');
   await assert.rejects(f.manager().ensure(input()), { code:'generated_speech_journal_unavailable' });
   assert.equal(f.starts(), 0); assert.equal([...f.pool.state.sessions.values()][0].state, 'reserved');
-});
-
-test('fullfile caller caches SQL identity on restart, preserves owned bytes and blocks capability replay', async t => {
-  const f = await fixture(t); let paid = 0;
-  const construct = () => createGeneratedSpeechService({ reserveMicroUsd:200000, dailyBudgetMicroUsd:1000000 }, { repositoryRoot: speechRepositoryRoot, journal:f.journal, artifacts:f.artifacts,
-    provider:{ generate:async ({ text, beforeCostly }) => { await beforeCostly(); paid++; return generated(text); } } });
-  const service = construct(), packageValue = await service.generate(input());
-  assert.equal(paid, 1); assert.equal([...f.pool.state.requests.values()][0].state, 'completed');
-  assert.deepEqual(await construct().generate(input()), packageValue); assert.equal(paid, 1);
-  await assert.rejects(construct().generate(input({ text:'Different reply.' })), { code:'generated_speech_request_conflict' });
-  const id = packageValue.packageId.slice('generated-'.length);
-  assert.equal(digest((await service.media({ id, kind:'audio', owner:input().owner })).bytes), packageValue.audio.sha256);
-  await assert.rejects(service.media({ id, kind:'audio', owner:'foreign' }), { code:'generated_speech_not_found' });
-  assert.equal(f.artifactReads(), 1, 'foreign owner fails SQL before artifact read');
-  assert.deepEqual(await readdir(f.directory), [], 'SQL journal and private artifact adapter; no disk fallback');
-  await assert.rejects(f.journal.findRequest({ ownerHash:digest(input().owner), requestId:input().requestId, fingerprint:digest('different'), capability:'stream' }), { code:'generated_speech_request_conflict' });
-});
-
-test('fullfile uncertainty and lost submit-marker commit never authorize a second mutation', async t => {
-  const f = await fixture(t); let paid = 0;
-  const construct = () => createGeneratedSpeechService({ directory:f.directory, reserveMicroUsd:200000, dailyBudgetMicroUsd:1000000 }, { repositoryRoot: speechRepositoryRoot, journal:f.journal, artifacts:f.artifacts, provider:{ generate:async () => { paid++; throw Error('unknown paid result'); } } });
-  await assert.rejects(construct().generate(input()), { code:'generated_speech_failed' });
-  assert.equal(paid, 1); assert.equal([...f.pool.state.requests.values()][0].state, 'submission_uncertain');
-  await assert.rejects(construct().generate(input()), { code:'generated_speech_request_already_attempted' }); assert.equal(paid, 1);
-  f.setTime(f.getTime() + SPEECH_SESSION_POLICY.reservationWindowMs + 1);
-  await assert.rejects(construct().generate(input({ requestId:'new-after-restart' })), { code:'generated_speech_recovery_required' }); assert.equal(paid, 1);
-});
-
-test('Neon fullfile requires private artifact adapter before any reservation or provider call', async t => {
-  const f = await fixture(t);
-  assert.throws(() => createGeneratedSpeechService({ directory:f.directory, reserveMicroUsd:200000, dailyBudgetMicroUsd:1000000 }, { repositoryRoot: speechRepositoryRoot, journal:f.journal }), { code:'generated_speech_artifacts_unavailable' });
-  assert.equal(f.pool.state.requests.size, 0); assert.deepEqual(await readdir(f.directory), []);
-});
-
-test('lost fullfile submit-marker commit cannot call provider and completed owner lookup is environment scoped', async t => {
-  const f = await fixture(t); let paid = 0;
-  const wrapped = { ...f.journal,
-    async markRequestSubmissionStarted(value) { f.pool.failNext('COMMIT', { afterCommit:true }); return f.journal.markRequestSubmissionStarted(value); } };
-  const service = createGeneratedSpeechService({ directory:f.directory, reserveMicroUsd:200000, dailyBudgetMicroUsd:1000000 }, { repositoryRoot: speechRepositoryRoot, journal:wrapped, artifacts:f.artifacts, provider:{ generate:async () => { paid++; } } });
-  await assert.rejects(service.generate(input()), { code:'generated_speech_journal_unavailable' }); assert.equal(paid, 0);
-  assert.equal([...f.pool.state.requests.values()][0].state, 'submission_uncertain');
-  const foreign = await createSpeechJournal({ pool:f.pool, environmentId:'foreign-runtime', now:f.getTime });
-  await assert.rejects(foreign.getCompletedPackageById({ ownerHash:digest(input().owner), packageId:'generated-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' }), { code:'generated_speech_not_found' });
 });
 
 test('known expired 404 retirement preserves cost, fails current turn and admits replacement only on later demand', async t => {

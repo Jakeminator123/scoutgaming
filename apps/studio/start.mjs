@@ -13,7 +13,7 @@ function openBrowser(url) {
 export const publishedProductUrl = 'https://www.scoutgaming.tech/lobby';
 // The product has one path (Vercel + Render + Neon + Blob). Local server pairs,
 // their SQLite fixture and connected-local modes are retired; saved local data stays untouched.
-const retiredFlags = ['--offline', '--skip-build', '--check', '--astrid-camera', '--cloud-storage'];
+const retiredFlags = ['--offline', '--skip-build', '--check', '--cloud-storage'];
 export async function main(args = process.argv.slice(2), { open = openBrowser, log = console.log } = {}) {
   if (args.some(arg => retiredFlags.includes(arg))) throw new Error('Lokala serverpar (--offline, --skip-build och de anslutna lokallägena) är avvecklade. Kör node apps/studio/start.mjs för den publicerade produkten; isolerad prövning sker i staging eller CI. Sparade lokala data bevaras.');
   if (args.some(arg => !['--no-open', '--product'].includes(arg))) throw new Error('Använd node apps/studio/start.mjs [--no-open] för den publicerade produkten.');

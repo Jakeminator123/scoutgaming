@@ -8,7 +8,6 @@ export function clipLibraryForSlot(project:StudioProject,inventory:VideoInventor
 export function isRenderedOutcome(slot:ClipSlot):boolean;
 export function slotExplanation(slot:ClipSlot):string;
 export function slotCaption(slot:ClipSlot):string;
-export function slotSpeech(slot:ClipSlot):string;
 export function groupSlots(slots:ClipSlot[]):ClipGroup[];
 export function layoutClipCards(cards:{id:string;height?:number}[],canvasWidth:number,positions?:Record<string,{x:number;y:number}>,minimumRowStep?:number):Record<string,{x:number;y:number}>;
 export function affectedRooms(before:StudioProject,after:StudioProject,rooms:Room[]):Room[];

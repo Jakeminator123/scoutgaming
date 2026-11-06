@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import {EXTENDED_PRESENTATION_STORAGE_CHECKSUM} from '../../../../packages/presentation/server/presentation-storage.mjs';
+import {EXTENDED_PRESENTATION_STORAGE_CHECKSUM,LARGE_PRESENTATION_STORAGE_CHECKSUM} from '../../../../packages/presentation/server/presentation-storage.mjs';
 const clone=value=>structuredClone(value);
+// extendedPresentationReady: false (no 020), true (020) or 'large' (020 and 026, the larger package limit).
 export function combinedPool(scope,{extendedPresentationReady=false}={}) {
   let state = { documents: new Map(), media: new Map(), history: [], audits: [], operatorAudits: [], packages: [], drafts: [], roomConfigs: [], roomConfigHeads: [], roomStates: [], operators: [
     { environment_id: scope.environment, workspace_id: scope.workspaceId, operator_id: 'north', slug: 'north', name: 'North', status: 'active', created_at_ms: 1 },
@@ -29,7 +30,9 @@ export function combinedPool(scope,{extendedPresentationReady=false}={}) {
       if(marker==='runtime-retirements')return result([]);
       if(marker==='layer-tombstones')return result([...working.documents.values()].filter(row=>row.kind==='project'&&row.value.layerAssetDeletions)
         .map(row=>({environment_id:row.environment_id,workspace_id:row.workspace_id,deletions:row.value.layerAssetDeletions})).slice(0,101));
-      if (marker === 'extended-presentation-ready') return result(extendedPresentationReady ? [{checksum:EXTENDED_PRESENTATION_STORAGE_CHECKSUM,structure_checksum:'a'.repeat(64),matching_checks:2}] : []);
+      if (marker === 'extended-presentation-ready') return result(extendedPresentationReady === 'large'
+        ? [{checksum:EXTENDED_PRESENTATION_STORAGE_CHECKSUM,structure_checksum:'a'.repeat(64),matching_checks:0,large_checks:2,large_checksum:LARGE_PRESENTATION_STORAGE_CHECKSUM,large_structure_checksum:'b'.repeat(64)}]
+        : extendedPresentationReady ? [{checksum:EXTENDED_PRESENTATION_STORAGE_CHECKSUM,structure_checksum:'a'.repeat(64),matching_checks:2}] : []);
       const packages = () => working.packages.filter(row => sameScope(row, values) && row.operator_id === values[2]);
       if (marker === 'lock-operator' || marker === 'operator-by-id') return result(working.operators.filter(row => sameScope(row, values) && row.operator_id === values[2]));
       if (marker === 'list-operators') return result(working.operators.filter(row=>sameScope(row,values)));

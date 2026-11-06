@@ -125,8 +125,8 @@ test('Miljöer: reset uses the compared server baseline while preserving the reb
     assert.equal(m.saveAttempts.length,1,'one click sends the draft directly');assert.notEqual(m.saveAttempts[0].revision,remote.revision);
     assert.equal(m.ws().data.project.revision,revision,'a rejected save must not advance the draft revision');
     assert.deepEqual(sceneGeometry(m.ws().data.project),draft,'a rejected save retains the local geometry');
-    assert.equal(m.ws().stale,true,'the 409 offers Jämför senaste revision');
-    await m.click('Jämför senaste revision');
+    assert.equal(m.ws().stale,true,'the 409 offers Jämför senast sparade');
+    await m.click('Jämför senast sparade');
     assert.equal(m.ws().base.revision,remote.revision,'compare hands the server baseline to the editor');
     assert.deepEqual(sceneGeometry(m.ws().data.project),draft,'conflicting local points remain in the draft');
     await m.click('Desktop');

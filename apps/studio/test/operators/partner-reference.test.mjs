@@ -58,8 +58,8 @@ test('explicit staged-base launch keeps Partner identity and token but removes i
   const staged = await (await api.endpoint(request('launch-staged-base'))).json();
   const url = new URL(staged.url);
   assert.equal(url.origin, ORIGIN); assert.equal(url.pathname, '/game'); assert.equal(url.hash, '');
-  assert.deepEqual([...url.searchParams], [['launch', 'fixture-token'], ['dealer', 'astrid'], ['performance', 'staged']]);
-  assert.equal(staged.expiresIn, 60); assert.equal(staged.presentationMode, 'astrid-staged-base');
+  assert.deepEqual([...url.searchParams], [['launch', 'fixture-token'], ['dealer', 'vera-v1'], ['performance', 'staged']]);
+  assert.equal(staged.expiresIn, 60); assert.equal(staged.presentationMode, 'staged-base');
 });
 
 test('Partner launch always uses the canonical /game start and preserves the server-owned launch identity', async () => {
@@ -73,7 +73,7 @@ test('Partner launch always uses the canonical /game start and preserves the ser
   assert.equal(staged.status,200);
   const url = new URL((await staged.json()).url);
   assert.equal(url.origin,ORIGIN);assert.equal(url.pathname,gamePath);assert.equal(url.hash,'');
-  assert.deepEqual([...url.searchParams],[['launch','fixture-token'],['dealer','astrid'],['performance','staged']]);
+  assert.deepEqual([...url.searchParams],[['launch','fixture-token'],['dealer','vera-v1'],['performance','staged']]);
 });
 
 test('canonical Partner launch rejects retired game paths, wrong origins and non-game destinations', async () => {

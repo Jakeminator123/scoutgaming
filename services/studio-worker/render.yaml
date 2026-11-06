@@ -1,7 +1,8 @@
-# Studio-workern på Render. Tjänsten skapas av huvudagenten via Renders API (inte av den här filen
-# automatiskt); filen är referensen för inställningarna. Workern kör Studio-jobb ur kön i Neon
-# (croupier_studio.studio_jobs, migrering 025) som sin egen databasroll och skriver journal och
-# artefakter i privat Blob under croupier/jobs/. Guide: services/studio-worker/README.md.
+# Studio-workern på Render: srv-dbmgohdbedkc73e2lc90, skapad 2026-11-06 via Renders API och inte som
+# Blueprint (tools/render-services.json). Filen är referensen för inställningarna; ändras något här
+# ändras det också i Render. Workern kör Studio-jobb ur kön i Neon (croupier_studio.studio_jobs,
+# migrering 025) som sin egen databasroll och skriver journal och artefakter i privat Blob under
+# croupier/jobs/. Guide: services/studio-worker/README.md.
 services:
   - type: web
     name: scoutgaming-studio-worker
@@ -11,8 +12,14 @@ services:
     plan: starter
     dockerfilePath: ./services/studio-worker/Dockerfile
     dockerContext: .
-    autoDeployTrigger: "off"
+    # Deployar main av sig själv när buildFilter-sökvägarna ändras (huvudagentens beslut 2026-11-06).
+    autoDeployTrigger: commit
+    # SIGTERM: workern ger pågående försök 20 s; Render väntar upp till 60 s före SIGKILL.
+    maxShutdownDelaySeconds: 60
     healthCheckPath: /healthz
+    # Fönstret mellan SIGTERM och SIGKILL; workerns tvingade avslutning (SHUTDOWN.forcedExitMs i
+    # lib/config.mjs) ligger före det, så ett avbrutet jobb hinner köas om.
+    maxShutdownDelaySeconds: 60
     # Snabblägets tillstånd mellan stegjobben ligger på /var/data/snabblage när tjänsten har en disk;
     # utan disk bara tills instansen byts. Lägg till disken (5 GB, 0,25 USD/GB och månad) när
     # snabblägets betalda steg ska köras här:
@@ -28,7 +35,7 @@ services:
       # Miljöns privata lager (scoutgaming-main-media), samma som Studio och motorn.
       - key: BLOB_READ_WRITE_TOKEN
         sync: false
-      # Bearer-token för /status och /wake; Render genererar ett värde.
+      # Bearer-token för /status och /wake; ett slumpat värde (minst 32 tecken).
       - key: STUDIO_WORKER_TOKEN
         generateValue: true
       # Betalda jobbtyper (snabbläget); aldrig RUNWAY_API_KEY_DESKTOP, som stoppar starten.

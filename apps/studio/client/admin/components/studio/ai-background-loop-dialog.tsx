@@ -97,7 +97,6 @@ export function AiBackgroundLoopDialog({background, zone, replaces = false, onCl
     progress={progress} problem={problem} formError={formError} onPrompt={setPrompt} onClose={onClose} onStart={() => void start()} onRetry={() => { if (order) void collect(order, 0); }} />;
 }
 
-export type AiLoopPhase = Phase;
 export type AiBackgroundLoopViewProps = {open: boolean; background: AiLoopBackground; zone: AiLoopZone; replaces?: boolean; phase: Phase; status: AiLoopStatus | null; statusError: string;
   prompt: string; order: AiLoopOrder | null; progress: number | null; problem: Error | null; formError: string;
   onPrompt: (value: string) => void; onClose: () => void; onStart: () => void; onRetry: () => void};

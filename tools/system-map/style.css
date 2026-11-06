@@ -1079,3 +1079,12 @@ details open on selection. */
     display:flex
   }
 }
+
+/* Illustrated architecture uses the same graph, selection and inspector. */
+.illustrated-hit { fill:transparent; stroke:transparent; }
+.illustrated-node:hover .illustrated-hit,.illustrated-node.selected .illustrated-hit { stroke:var(--accent); }
+.illustration-face { fill:var(--panel); stroke:var(--muted); stroke-width:1; }
+.illustration-rule { fill:none; stroke:var(--muted); stroke-width:1; }
+.illustration-accent { fill:color-mix(in srgb,var(--accent) 25%,var(--panel)); stroke:var(--accent); stroke-width:1; }
+.illustrated-warning { fill:var(--amber); font-size:11px; }
+.edge-path.needs-review { stroke:var(--amber); }

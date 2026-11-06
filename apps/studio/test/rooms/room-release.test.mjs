@@ -53,17 +53,27 @@ const code=(expected,status,extra={})=>error=>error?.code===expected&&error.stat
 // Scope och spelbords-id skiljer ändå fixturerna åt (spelinställningarnas tabeller saknar scope).
 // Delproven i samma fixtur körs i ordning och bygger vidare på varandras publiceringar.
 let fixtures=0;
-async function releaseFixture(t,{without009=false,material={}}={}) {
+// largeNotes: okomprimerbara anteckningar på fixturens egna (mätta) tagningar, så att bolagets
+// paket är över 30 720 tecken redan från början. limits.engineVersion: motorn svarar 406 över den
+// versionen (som en motor utan packageLimit). limits.storage: lagringens gräns i stället för databasens.
+async function releaseFixture(t,{without009=false,largeNotes=false,material={}}={}) {
   const n=++fixtures,scope={environment:`room-release-${n}`,workspaceId:'isolated'},id=name=>`r${n}-${name}`;
   const pool=await createPglitePool();t.after(()=>pool.end());
   const plan=await planStudioMigrations({pool});await applyStudioMigrations({pool,expectedTarget:plan.target,confirm:true});
   // Som en databas där 009 inte är applicerad: spelinställningarnas två tabeller saknas.
   if(without009)await pool.query('DROP TABLE croupier_game.shared_table_config_heads; DROP TABLE croupier_game.shared_table_configs');
-  const source=nativeRoomMaterialFixture({capture:false,...material}),lane=source.project.lanes[0].id,raw=createStudioRepository({pool,scope});
-  const io={fetches:0,verified:0};
+  const source=nativeRoomMaterialFixture({capture:false,...(largeNotes?{allSpeechSlots:true}:{}),...material}),lane=source.project.lanes[0].id,raw=createStudioRepository({pool,scope});
+  if(largeNotes)source.records.filter(row=>row.classification.kind==='action').forEach((row,index)=>{
+    row.classification.notes=Array.from({length:16},(_,part)=>createHash('sha256').update(`release-size:${n}:${index}:${part}`).digest('hex')).join(' ');
+  });
+  const io={fetches:0,verified:0},limits={engineVersion:null,storage:null};
   // Den nativa grinden frågar spelmotorn om förmåga; här svarar en fast fixtur på begärd version.
+  // Som studio-native-runtime.mjs läses lagringens gräns före SQL för paket över 30 720 tecken.
   const repository=wrapNativePresentationRepository(raw,{env:{CROUPIER_BACKEND_ORIGIN:'https://runtime.example.invalid'},
-    fetchImpl:async(_url,init)=>{io.fetches++;return Response.json(presentationCapabilitiesForVersion(Number(init.headers[PRESENTATION_CAPABILITY_VERSION_HEADER]??3)));}});
+    fetchImpl:async(_url,init)=>{
+      io.fetches++;const version=Number(init.headers[PRESENTATION_CAPABILITY_VERSION_HEADER]??3);
+      return limits.engineVersion!==null&&version>limits.engineVersion?new Response(null,{status:406}):Response.json(presentationCapabilitiesForVersion(version));
+    },presentationStorage:async()=>limits.storage??(await createOperatorStore({sql:pool,scope})).assertExtendedPresentationReady()});
   const catalog=readRuntimeCatalogFixture();
   await pool.query('INSERT INTO croupier_studio.runtime_media_catalogs(environment_id,workspace_id,revision,value) VALUES($1,$2,$3,$4::jsonb)',
     [scope.environment,scope.workspaceId,runtimeCatalogRevision(catalog),runtimeCatalogJson(catalog)]);
@@ -110,7 +120,7 @@ async function releaseFixture(t,{without009=false,material={}}={}) {
     drafts:await rows('SELECT operator_id,draft_revision,action,published_package_revision FROM croupier_studio.operator_branding_drafts WHERE environment_id=$1 ORDER BY operator_id,draft_revision',own),
     ...(!without009?{configs:await rows('SELECT room_id,version,body FROM croupier_game.shared_table_configs WHERE room_id LIKE $1 ORDER BY room_id,version',prefix),
       heads:await rows('SELECT room_id,version FROM croupier_game.shared_table_config_heads WHERE room_id LIKE $1 ORDER BY room_id',prefix)}:{})});
-  return {pool,raw,repository,videoRegistry,api,direct,io,lane,source,scope,id,post,read,saveDraft,bodyOf,rows,persisted,publish:view=>post(bodyOf(view))};
+  return {pool,raw,repository,videoRegistry,api,direct,io,limits,lane,source,scope,id,post,read,saveDraft,bodyOf,rows,persisted,publish:view=>post(bodyOf(view))};
 }
 
 test('room release on PostgreSQL with the 009 game-settings storage',async t=>{
@@ -428,34 +438,33 @@ test('without the 009 game-settings storage the preview blocks and publication i
   assert.deepEqual(await f.persisted(),before);
 });
 
-test('a candidate that does not fit is a preview blocker with its size, and publication refuses with the same code before any write',async t=>{
-  const f=await releaseFixture(t);
+// The limit that applies is min(the engine's advertised packageLimit, the storage's). Bolagets paket
+// är redan över 30 720 tecken: med Studio 026 (fixturens PostgreSQL) och en motor som annonserar
+// v50 publiceras det; utan annonsen (406) eller med 020:s lagring gäller 30 720 före varje skrivning.
+test('a package over 30720 characters publishes with 026 and v50, and without either the publication is refused before any write',async t=>{
+  const f=await releaseFixture(t,{largeNotes:true});
   await f.saveDraft('north-a',{language:'sv',limitPreset:'prive'});
-  // Syntetiska tagningar med okomprimerbara anteckningar gör kandidaten större än gränsen.
-  const saved=await f.raw.readDocument('project'),project=structuredClone(saved.value);
-  // Givens händelser fylls upp till sina 16 varianter.
-  let index=0;
-  for(const template of f.source.records.filter(row=>row.classification.kind==='action'&&row.classification.eventId.startsWith('deal.'))){
-    const line=project.lines.find(row=>row.dealerId==='dragan'&&row.eventId===template.classification.eventId);
-    const baseline=line.variants.find(row=>row.id===line.baselineVariantId);
-    while(line.variants.length<16){
-      const hash=value=>createHash('sha256').update(`release-size:${index}:${value}`).digest('hex'),identity=hash('id');index++;
-      const id=`${identity.slice(0,8)}-${identity.slice(8,12)}-4000-8000-${identity.slice(12,24)}`,sha256=hash('bytes');
-      const {revision,updatedAt,mediaTiming,...record}=structuredClone(template);
-      Object.assign(record,{id,sha256,pathname:`croupier/media/dealers/dragan/review/uploads/${id}/${sha256}.mp4`});
-      record.classification.notes=Array.from({length:20},(_,part)=>hash(part)).join('');
-      await f.raw.registerMedia(record,{actor:'fixture'});
-      line.variants.push({...structuredClone(baseline),id:`dragan.${line.eventId}.large.${identity.slice(0,24)}`,videoGenerationId:id,
-        selection:{rules:false,model:false,random:false}});
-    }
+  const current=await f.direct.getCurrentPackage('north');
+  assert.ok(current.branding._scoutPresentation.data.length>30720,'the fixture package is over the old limit');
+  assert.ok(canonicalStudioJson(current.branding).length>32768,'stored past the 020 CHECK, so 026 is applied');
+  for(const [change,label] of [[()=>{f.limits.engineVersion=49;},'motor utan v50'],[()=>{f.limits.storage={brandingLimit:32768,packageLimit:30720};},'lagring 020']]){
+    // A package already over 30 720 exists only if v50 and 026 held when it was written, so these
+    // states follow a rollback. The preview may rewrite it at its own size, but the publication
+    // still meets the engine's and the storage's limit before SQL: 413 naming 30 720, no write.
+    change();
+    const view=await f.read(),before=await f.persisted();
+    await assert.rejects(f.publish(view),error=>error?.code===PRESENTATION_PACKAGE_TOO_LARGE&&error.statusCode===413
+      &&presentationPackageSize(error.details)?.limit===30720&&error.details.size>30720);
+    assert.deepEqual(await f.persisted(),before,label);
+    f.limits.engineVersion=null;f.limits.storage=null;
   }
-  await f.raw.saveDocument('project',{value:project,expectedRevision:saved.revision,actor:'fixture'});
-  const view=await f.read(),blocker=view.blockers.find(row=>row.code===PRESENTATION_PACKAGE_TOO_LARGE),before=await f.persisted();
-  assert.equal(view.ready,false);assert.equal(blocker?.area,'package');
-  assert.deepEqual(presentationPackageSize(blocker.details),blocker.details);assert.ok(blocker.details.size>blocker.details.limit);
-  await assert.rejects(f.publish(view),error=>error?.code===PRESENTATION_PACKAGE_TOO_LARGE&&error.statusCode===413
-    &&presentationPackageSize(error.details)!==null);
-  assert.deepEqual(await f.persisted(),before);
+  const view=await f.read();
+  assert.deepEqual(view.blockers,[]);assert.equal(view.ready,true);
+  const receipt=await f.publish(view),pack=await f.direct.getCurrentPackage('north'),envelope=pack.branding._scoutPresentation;
+  assert.equal(receipt.ok,true);assert.equal(pack.revision,receipt.packageRevision);
+  assert.ok(envelope.data.length>30720&&envelope.data.length<=122880);
+  t.diagnostic(`kuvert ${envelope.data.length} tecken, branding ${canonicalStudioJson(pack.branding).length} tecken`);
+  assert.equal(readPackagePresentation(pack).lanes.length,pack.lanes.length);
 });
 
 test('the release error body carries the size of a publication that does not fit, and only a valid one',()=>{

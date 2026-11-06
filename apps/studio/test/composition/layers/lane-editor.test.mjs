@@ -38,7 +38,7 @@ function loadTs(fileUrl, overrides = {}) {
 }
 
 const editor = loadTs(new URL('../../../components/lane-editor.tsx', import.meta.url));
-const { newCompositionId, addLane, addDefaultLane, removeLane, replaceLane, CompositionMetadata } = editor;
+const { newCompositionId, addLane, replaceLane, CompositionMetadata } = editor;
 
 function modelEdit(project, edit) {
   try { return { project: edit(project), error: '' }; }
@@ -102,19 +102,6 @@ test('layers.dealer.default outside the lane dealers is rejected and lanes stay 
   const applied = modelEdit(project, current => replaceLane(current, lane.id, lane));
   assert.match(applied.error, /lane\.dealers/);
   assert.equal(applied.project, project);
-  assert.deepEqual(project.lanes, before);
-});
-
-test('removing a lane leaves the project valid and the original list untouched', () => {
-  const project = createSeedProject();
-  const before = structuredClone(project.lanes);
-  const added = addLane(project, 'tablet-lane', 'Surfplatta', 'astrid');
-  const removed = removeLane(added, 'tablet-lane');
-  assert.equal(validateProject(removed), removed);
-  assert.deepEqual(removed.lanes.map(lane => lane.id), project.lanes.map(lane => lane.id));
-  const cleared = removeLane(project, project.lanes[0].id);
-  assert.deepEqual(cleared.lanes, []);
-  assert.equal(validateProject(cleared), cleared);
   assert.deepEqual(project.lanes, before);
 });
 

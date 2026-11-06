@@ -316,3 +316,33 @@ test('partner publication preflights reader21 and checks the actual payload insi
   await assert.rejects(changed.publish,error=>error.statusCode===503);
   assert.equal(changed.writes,0);assert.deepEqual(changed.calls,[4,'BEGIN']);
 });
+
+// A company package over 30 720 characters (written with v50 and Studio 026) is rewritable at its own
+// size: the company's publication merges its material (here a revoked background leaves) and
+// re-encodes the package without a limit context, and never answers 413.
+test('the company merge re-encodes a published package over 30720 characters without 413',async()=>{
+  const {createHash}=await import('node:crypto');
+  const {nativeRoomMaterialFixture}=await import('../../../../test/fixtures/native-room-game-material.mjs');
+  const {runWithPresentationPackageLimits,LARGE_WRITE_LIMITS,readPackagePresentation}=await import('../../../../packages/presentation/server/presentation-package.mjs');
+  const {presentation}=nativeRoomMaterialFixture({capture:false,allSpeechSlots:true}),lane=presentation.lanes[0];
+  presentation.playback.media.filter(row=>row.classification.kind==='action').forEach((row,index)=>{
+    row.classification.notes=Array.from({length:16},(_,part)=>createHash('sha256').update(`partner-large:${index}:${part}`).digest('hex')).join(' ');
+  });
+  const id='0d0d0d0d-0000-4000-8000-00000000b001',sha256=createHash('sha256').update('material').digest('hex');
+  const asset={schemaVersion:1,id,role:'background',label:'Bolagets bakgrund',sha256,size:4096,contentType:'image/png',width:1920,height:1080,pathname:`croupier/media/backgrounds/${id}/${sha256}.png`};
+  lane.layers.background={enabled:true,mode:'image',default:null,allowed:[id]};lane.operatorAdjustable=['background','branding'];
+  lane.composition??=defaultCompositionSettings();presentation.assets.push(asset);
+  const branding=runWithPresentationPackageLimits({limits:LARGE_WRITE_LIMITS,overflowed:false},()=>withPackagePresentation({name:'Bolaget'},presentation,{allowExtended:true}));
+  assert.ok(branding._scoutPresentation.data.length>30720,'the fixture package is over the legacy limit');
+  let current={operatorId,revision:1,lanes:[lane.id],games:['blackjack'],tables:['room-1'],rooms:[room('room-1',lane.id)],branding};
+  const store=withBrandingDrafts({getCurrentPackage:async()=>structuredClone(current),publishPackage:async input=>{current={...current,...input,revision:current.revision+1};return structuredClone(current);}});
+  const materials={listMaterials:async()=>[{materialId:id,revision:3,state:'revoked',source:'upload',role:'background',asset,occurredAtMs:1,tableBinding:null}]};
+  const readAdministration=async()=>({revision:'admin-fixture',value:{gameLane:'portrait-astrid',gameLanes:[{schemaVersion:1,id:'portrait-astrid',label:'Astrid',renderer:'portrait-video',dealer:'astrid',mediaCollection:'astrid-presentation'}],rooms:structuredClone(current.rooms)}});
+  const api=createApi({store,readProject:async()=>assert.fail('frozen payload only'),readAdministration,materials,
+    withWriteContext:work=>work({store,readAdministration,reauthorize:async()=>true,materials})});
+  const saved=await publishThroughDraft(api,{operatorId,actor,expectedPackageRevision:1,branding:{lane:lane.id}});
+  assert.equal(saved.packageRevision,2);
+  const next=readPackagePresentation(current);
+  assert.equal(next.assets.some(row=>row.id===id),false,'the revoked material left');
+  assert.ok(current.branding._scoutPresentation.data.length>30720);
+});

@@ -101,7 +101,7 @@ test('allowlisted finite game diagnostics are forwarded verbatim and tagged as g
 
 test('unknown events, extra or unsafe fields, text, oversized and non-JSON lines are dropped', () => {
   assert.equal(safeChildDiagnosticLine('croupier demo on http://127.0.0.1:4173'), null);
-  assert.equal(safeChildDiagnosticLine(JSON.stringify({ event: 'astrid_speech_timing', trace: 'abcd', stage: 'text', ms: 5 })), null);
+  assert.equal(safeChildDiagnosticLine(JSON.stringify({ event: 'chat_speech_timing', trace: 'abcd', stage: 'text', ms: 5 })), null);
   assert.equal(safeChildDiagnosticLine(JSON.stringify({ event: 'speech_reply_library', status: 'ready' })), null);
   for (const status of [{ state: 'saved' }, { state: 'skipped', code: 'reply_library_save_failed' }, { state: 'failed' },
     { state: 'failed', code: 'https://evil.invalid' }, { code: 'reply_library_capture_limit' }, {}])

@@ -4,13 +4,13 @@ import type { RoomIllustration } from '@/lib/catalog.mjs';
 import { cn } from '@/lib/utils';
 
 type ArtworkProps = {
-  name: string; image?: string; backdrop?: string; illustration?: RoomIllustration;
+  image?: string; illustration?: RoomIllustration;
   game?: 'blackjack' | 'roulette'; className?: string; selected?: boolean; fadeDelay?: number;
 };
 
 /** Public room imagery (a dealer without a portrait gets DealerPlaceholder in dealer-portrait.tsx).
  * `image` is the miljöbild or the published background; without either a room shows the design illustration (catalog.mjs, roomIllustration). */
-export function CatalogueArtwork({ name, image, illustration, game = 'blackjack', className, selected = false, fadeDelay = 0 }: ArtworkProps) {
+export function CatalogueArtwork({ image, illustration, game = 'blackjack', className, selected = false, fadeDelay = 0 }: ArtworkProps) {
   const [failedSource, setFailedSource] = useState<string | null>(null);
   const actualImage = image && image !== failedSource ? image : undefined;
   const picture = actualImage ? { image: actualImage, alt: '' } : illustration;
