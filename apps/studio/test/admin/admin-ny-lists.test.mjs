@@ -168,3 +168,13 @@ test('Ta bort i arkivet: kontrollen och raderingen går till dealerns adress, oc
   assert.deepEqual(removalConsequences({ keeps: ['Stol', 'Bord'], source: 'video' }), ['Materialet ligger kvar: Stol, Bord.', 'Filmen ligger kvar bland dealerns klipp.', 'Dealerns övriga scener i arkivet får nya nummer.']);
   assert.deepEqual(removalConsequences({ keeps: [], source: 'image' }), ['Dealerns övriga scener i arkivet får nya nummer.']);
 });
+
+test('en knapp i kortets fot ligger inne i kortets ram och utanför länken', async () => {
+  const { createRequire } = await import('node:module'), { jsxRequire } = await import('../fixtures/jsx-require.mjs');
+  const require = createRequire(import.meta.url), React = require('react'), { renderToStaticMarkup } = require('react-dom/server');
+  const { ListCard } = jsxRequire(import.meta.url)('../../components/admin/admin-cards.tsx');
+  const card = props => renderToStaticMarkup(React.createElement(ListCard, { href: '/x', thumb: null, title: 'Scen', lines: [], ...props }));
+  const html = card({ foot: React.createElement('button', null, 'Ta bort') });
+  assert.match(html, /^<li><div class="room-card with-foot"><a href="\/x" class="room-card-link">.*<\/a><div class="room-card-foot"><button>Ta bort<\/button><\/div><\/div><\/li>$/);
+  assert.match(card({}), /^<li><a href="\/x" class="room-card">/, 'utan fot är hela kortet länken som förut');
+});
