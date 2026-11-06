@@ -7,7 +7,8 @@
 //               kedjans kostnad (porträtt och dealer), ungefärlig tid och det som saknas i drift för en riktig körning
 //   portratt    fotot som identitetsbild, eller ett porträtt ur beskrivningen (betalt utan foto)
 //   dealer      Dealer Factory, standardvilan, varianter och gest (betalt); bara status klar räknas som lyckat
-//   klippkarta  klippkartan utan scenens material, och leveransen till jobbets mapp (JSON och klippen som <sha256>.mp4)
+//   klippkarta  klippkartan utan scenens material, klippens passning mot grundloopen (passning.json, samma mätning som
+//               Admins Mät passning) och leveransen till jobbets mapp (JSON och klippen som <sha256>.mp4)
 //   import      dealern i Admin: workern anropar Admins importväg (POST /studio/api/jobs/<id>/import, Bearer
 //               STUDIO_WORKER_ADMIN_TOKEN) tills den svarar done; Admin-servern gör importen med sina egna funktioner
 //
@@ -23,7 +24,8 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { studioJobBlobKey } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
 import { SNABB_BETALDA, SNABB_PLAN_SCHEMA } from '../../../packages/studio-registry/server/snabb-chain.mjs';
 import { REQUIREMENTS, REQUIREMENT_TEXT, createStepRunner, failure } from './snabblage.mjs';
-import { snabbImportPreflight } from '../../../apps/studio/lib/dealers/snabb-import-plan.mjs';
+import { SNABB_PASSNING_JSON, planSnabbImport, snabbImportPreflight } from '../../../apps/studio/lib/dealers/snabb-import-plan.mjs';
+import { matPassning } from '../pipelines/snabblage/lib/passning.mjs';
 import { snabbStepState, stepReservation } from './snabb-cap.mjs';
 
 /**
@@ -45,7 +47,7 @@ const TEXT = Object.freeze({ runway: 'Runway-nyckeln (RUNWAY_API_KEY) i jobbtjä
 /** Importvägen i Admin för ett jobb (apps/studio/lib/snabb-import-route.mjs). */
 export const snabbImportUrl = (origin, jobId) => `${origin}/studio/api/jobs/${jobId}/import`;
 const IMPORT_TEXT = Object.freeze({ dealer: 'Dealern skapas', clips: 'Klippen läggs in', timing: 'Speltiden mäts', bindings: 'Facken, landningarna och vilan ställs in',
-  fit: 'Passningen sätts', klar: 'Klart' });
+  fit: 'Den uppmätta passningen sparas', klar: 'Klart' });
 /** Ett anrop till Admins import får som mest så här lång tid (Admin arbetar 45 s per anrop). */
 const IMPORT_CALL_MS = 150_000, IMPORT_CALLS = 400, IMPORT_RETRIES = 5;
 const STOPP = Object.freeze({
@@ -93,7 +95,8 @@ export function paidInJournals(journals, { jobPrice, stepPrice }) {
   return { credits: Math.round(credits * 1000) / 1000, jobs };
 }
 
-export function createSnabbKind({ jobBlob = null, chainJobs = null, stepState = snabbStepState, pauseMs = 400, fetchImpl = (...args) => fetch(...args), retryMs = 10_000, dropRetryMs = 120_000, ...options } = {}) {
+export function createSnabbKind({ jobBlob = null, chainJobs = null, stepState = snabbStepState, pauseMs = 400, fetchImpl = (...args) => fetch(...args), retryMs = 10_000, dropRetryMs = 120_000,
+  passning = matPassning, ...options } = {}) {
   const runner = createStepRunner(options);
   const paths = namn => {
     const dealer = join(runner.roots.nyDealer, namn), s = join(dealer, 'snabblage');
@@ -251,6 +254,26 @@ export function createSnabbKind({ jobBlob = null, chainJobs = null, stepState = 
     const result = await runner.run({ namn: p.namn, steg: 'klippkarta' }, { journal, signal, workDir, env, label: LABEL.klippkarta });
     const leverans = result.leverans;
     if (!leverans?.klipp?.length) throw failure('snabb_steg_ej_klart', 'klippkartan gav ingen leverans');
+    // Passningen mäts här, på leveransens filer, med spelmotorns mätning. Går den inte att mäta blir leveransen ändå
+    // klar: importen lämnar då klippen utan passning och Admin visar dem som inte mätta.
+    const fit = await journal.step('passning', 'Mät klippens passning mot grundloopen', async () => {
+      try {
+        const json = new Map();
+        for (const row of leverans.json) json.set(row.rel, JSON.parse(await readFile(row.path, 'utf8')));
+        const index = { schema: leverans.schema, namn: leverans.namn, prov: false, json: leverans.json.map(({ rel, artifact }) => ({ rel, artifact })),
+          klipp: leverans.klipp.map(({ rel, sha256: sha, size, artifact, v3Artifact }) => ({ rel, sha256: sha, size, artifact, ...(v3Artifact ? { v3: v3Artifact } : {}) })) };
+        const plan = planSnabbImport({ dealer: { id: p.namn, label: p.etikett }, leverans: index, klippkarta: json.get('klippkarta.json'), vila: json.get('vila.json') ?? null,
+          filmedProfile: json.get('admin_export/filmed_profile.json'), dealerManifest: json.get('dealer_manifest.json') ?? null });
+        const paths = new Map(leverans.klipp.map(row => [row.rel, row.path]));
+        const value = await passning({ plan, pathOf: rel => paths.get(rel), ffmpeg: runner.tools?.ffmpeg, ffprobe: runner.tools?.ffprobe, signal });
+        if (value) await journal.note(`Passning: ${value.klipp.length} klipp mätta mot grundloopen${value.omatta.length ? `, ${value.omatta.length} gick inte att mäta (${[...new Set(value.omatta.map(row => row.code))].join(', ')})` : ''}.`);
+        return value;
+      } catch (error) {
+        if (signal.aborted) throw error;
+        await journal.note(`Passningen kunde inte mätas (${String(error?.code ?? error?.message ?? error).slice(0, 120)}); klippen importeras utan passning och mäts i Admin.`);
+        return null;
+      }
+    });
     await journal.step('leverans', 'Spara leveransen för Admin', async () => {
       for (const row of leverans.json) await journal.artifact(row.artifact, await readFile(row.path), { contentType: 'application/json' });
       const seen = new Set();
@@ -263,7 +286,9 @@ export function createSnabbKind({ jobBlob = null, chainJobs = null, stepState = 
         await journal.artifact(row.artifact, bytes, { contentType: 'video/mp4' });
         if (row.v3) await journal.artifact(row.v3Artifact, await readFile(row.v3), { contentType: 'application/json' });
       }
-      const index = { schema: leverans.schema, namn: leverans.namn, prov: false, json: leverans.json.map(({ rel, artifact }) => ({ rel, artifact })),
+      if (fit) await journal.artifact(SNABB_PASSNING_JSON, `${JSON.stringify(fit, null, 2)}\n`, { contentType: 'application/json' });
+      const index = { schema: leverans.schema, namn: leverans.namn, prov: false,
+        json: [...leverans.json.map(({ rel, artifact }) => ({ rel, artifact })), ...(fit ? [{ rel: SNABB_PASSNING_JSON, artifact: SNABB_PASSNING_JSON }] : [])],
         klipp: leverans.klipp.map(({ rel, sha256: sha, size, artifact, v3Artifact }) => ({ rel, sha256: sha, size, artifact, ...(v3Artifact ? { v3: v3Artifact } : {}) })) };
       await journal.artifact('leverans.json', `${JSON.stringify(index, null, 2)}\n`, { contentType: 'application/json' });
     });
