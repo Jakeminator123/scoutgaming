@@ -553,8 +553,9 @@ test('Chrome bottom controls clear of the boxes: placements J1h and J3, every ph
   const findings = [];
   for (const viewport of [{ width: 1920, height: 1080 }, { width: 1536, height: 864 }, { width: 1366, height: 768 }, { width: 390, height: 844 }]) {
     for (const plane of ['j1h', 'j3']) {
+      // One page per viewport and placement; the phases follow as the server's successive snapshots.
+      const { page, context, show } = await fixture.open(viewport, { plane });
       for (const [index, [label, snapshot]] of phases.entries()) {
-        const { page, context, show } = await fixture.open(viewport, { plane });
         await show(snapshot(index + 2));
         await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
         for (const finding of covering(await page.evaluate(measureLayout))) findings.push(`${viewport.width}x${viewport.height} ${plane} ${label}: ${finding}`);
@@ -562,8 +563,8 @@ test('Chrome bottom controls clear of the boxes: placements J1h and J3, every ph
         // insatsplatser ryms inte" (the presentation once bounded it by the controls' height, beside the row too).
         const warning = await page.evaluate(() => window.fixture.projection?.geometryWarning ?? null);
         if (plane === 'j3' && viewport.width > 860 && warning) findings.push(`${viewport.width}x${viewport.height} j3 ${label}: ${warning}`);
-        await context.close();
       }
+      await context.close();
     }
     // The placement changes under an open table after the round (a late table or dealer plane): the seats move and the
     // bottom controls follow them without a new snapshot.

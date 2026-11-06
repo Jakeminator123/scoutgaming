@@ -275,7 +275,7 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
     // A table whose boxes sit low leaves no room below them (production play test 2026-11-05: Kevin V3 at 1440x900,
     // box 4's betting spot under Alla egna). The controls then stay at the bottom and step aside to both sides of the
     // seat row (styles.css .shared-hud-beside), so none covers a betting spot, place marker, card or total.
-    const row=[...slots.filter(slot=>!slot.root.hidden).flatMap(slot=>[shown(slot.join),shown(slot.place)]),...cards].filter(Boolean);
+    const row=[...slots.filter(slot=>!slot.root.hidden).flatMap(slot=>[shown(slot.join),shown(slot.place),shown(slot.state)]),...cards].filter(Boolean);
     const covers=row.some(r=>Math.min(r.right,floor.right)-Math.max(r.left,floor.left)>1&&Math.min(r.bottom,floor.bottom)-Math.max(r.top,floor.top)>1);
     if(!covers)return;
     const middle=floor.left+floor.width/2,reach=Math.max(...row.map(r=>Math.max(middle-r.left,r.right-middle)));
@@ -295,11 +295,13 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
   // once a frame; the seat clearance fitScreen writes itself leaves the positions alone, so it starts no loop.
   let seatKey='',measureSoon=false;
   function placementKey(){return slots.map(slot=>`${slot.root.hidden?'-':''}${slot.root.style?.left??''},${slot.root.style?.top??''}`).join(';');}
-  function remeasure(){if(measureSoon||closed)return;measureSoon=true;view?.requestAnimationFrame?.(()=>{measureSoon=false;onScreen();});}
+  function remeasure(){if(measureSoon||closed||!model?.snapshot)return;
+    if(typeof view?.requestAnimationFrame!=='function'){onScreen();return;}
+    measureSoon=true;view.requestAnimationFrame(()=>{measureSoon=false;onScreen();});}
   const Observer=view?.MutationObserver;
   if(typeof Observer==='function'){
     const watch=new Observer(records=>{
-      if(placementKey()!==seatKey||records.some(record=>record.target?.closest?.('#local-card-overlay')||[...(record.addedNodes??[])].some(node=>node.id==='local-card-overlay')))remeasure();});
+      if(placementKey()!==seatKey||records.some(record=>record.target?.closest?.('#local-card-overlay')||[...(record.addedNodes??[]),...(record.removedNodes??[])].some(node=>node.id==='local-card-overlay')))remeasure();});
     watch.observe(seatsHost,{subtree:true,attributes:true,attributeFilter:['style','hidden']});
     watch.observe(scene,{subtree:true,childList:true});
     cleanups.push(()=>watch.disconnect());
