@@ -239,7 +239,7 @@ function SummaryView({ chain, plan, takMinst, busy, onProceed, onBack, alert }: 
     {checking && <p className={styles.lead} aria-live="polite"><span className={styles.spinner} aria-hidden="true" /> Kontrollerar och räknar kostnaden. Det kan ta upp till en minut.</p>}
     {failed && <p className={styles.alert} role="alert">{snabbStepError(chain.steg[0].job?.lastError) ?? 'Kontrollen misslyckades.'}</p>}
     {plan && <dl className={styles.facts}>
-      <div><dt>Kostnad</dt><dd>högst {nf(plan.kostnad.hogst)} credits ({usd(plan.kostnad.hogst)}), troligen {nf(plan.kostnad.forvantat)}{chain.prov ? '. Provkörningen kostar inget.' : takMinst ? `. Kedjan stoppas om den når ${nf(Math.max(takMinst, plan.kostnad.hogst))} credits.` : ''}</dd></div>
+      <div><dt>Kostnad</dt><dd>högst {nf(plan.kostnad.hogst)} credits ({usd(plan.kostnad.hogst)}), troligen {nf(plan.kostnad.forvantat)}{chain.prov ? '. Provkörningen kostar inget.' : takMinst ? `. Kedjan stoppas innan den går över ${nf(Math.max(takMinst, plan.kostnad.hogst))} credits.` : ''}</dd></div>
       <div><dt>Tid</dt><dd>ungefär {plan.tid.min}–{plan.tid.max} minuter</dd></div>
       <div><dt>Det här görs</dt><dd>
         <ul className={styles.plain}>
