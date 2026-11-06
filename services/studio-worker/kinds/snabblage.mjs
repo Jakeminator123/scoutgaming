@@ -33,8 +33,8 @@ export const STATE_ROOT = existsSync('/var/data') ? '/var/data/snabblage' : join
 export const IMAGE = Object.freeze({ dealerFactory: '/opt/dealer-factory', dealerFactoryPython: '/opt/dealer-factory/.venv/bin/python', python: '/opt/snabblage-py/bin/python' });
 /** Filmbanken (Dealer Factorys PAOW-indata och paow_andas.mp4) och materialbanken (ny-dealers material 31, 36, 37 och 38) i Blob. */
 export const BANKS = Object.freeze({ bank: 'paow', material: 'snabblage-material' });
-export const PAID = new Set(['portratt', 'bakgrund', 'stol', 'dealer', 'entre', 'loopar']);
-export const LABELS = Object.freeze({ plan: 'Plan', status: 'Status', portratt: 'Porträtt', bakgrund: 'Bakgrund', bord: 'Bord', stol: 'Stol', dealer: 'Dealer',
+export const PAID = new Set(['portratt', 'bakgrund', 'stol', 'dealer', 'omgor', 'entre', 'loopar']);
+export const LABELS = Object.freeze({ plan: 'Plan', status: 'Status', portratt: 'Porträtt', bakgrund: 'Bakgrund', bord: 'Bord', stol: 'Stol', dealer: 'Dealer', omgor: 'Gör om klipp',
   placering: 'Placering', scen: 'Scen', entre: 'Entré och utgång', loopar: 'Zonloopar', lobbymedia: 'Lobbymedia', paket: 'Paket' });
 
 // Vad varje steg kräver: bibliotekets README, KRAVER i lib/planera.mjs och det stegets kod faktiskt laddar och startar.
@@ -48,6 +48,7 @@ export const REQUIREMENTS = Object.freeze({
   bord: ['ffmpeg', 'ffprobe', 'studioApp', 'material'],
   stol: ['ffmpeg', 'ffprobe', 'python', 'studioApp', 'material'],
   dealer: ['ffmpeg', 'ffprobe', 'python', 'dealerFactory', 'studioApp', 'repo', 'skript', 'bank'],
+  omgor: ['ffmpeg', 'ffprobe', 'python', 'dealerFactory', 'studioApp', 'repo', 'skript', 'bank'],
   placering: ['ffmpeg', 'repo'],
   scen: ['ffprobe', 'studioApp', 'repo', 'skript'],
   entre: ['ffmpeg', 'python', 'studioApp', 'skript', 'studioServer', 'chromium'],
@@ -68,7 +69,7 @@ export const HYDRATED = new Set(['bank', 'material']);
 export function defaultRoots({ repo = resolve(HERE, '..', '..', '..'), state = STATE_ROOT, image = IMAGE } = {}) {
   return Object.freeze({
     nyDealer: state, repo, studioApp: join(repo, 'apps', 'video-studio'), dealerFactory: join(state, 'dealer-factory'), dealerFactoryImage: image.dealerFactory,
-    bank: join(state, 'bank', BANKS.bank), material: join(state, 'material'), paowAndas: join(state, 'bank', BANKS.bank, 'paow_andas.mp4'),
+    bank: join(state, 'bank', BANKS.bank), material: join(state, 'material'),
   });
 }
 export function defaultTools(image = IMAGE) {
@@ -187,7 +188,7 @@ export function createStepRunner({ roots = defaultRoots(), tools = defaultTools(
     });
   }
   /** Ett steg i bibliotekets process; svarar med processens resultat ({files, steg, …}). */
-  function run({ namn, steg, send = false, indata = null, val = {}, tvinga = [] }, { journal, signal, workDir, env = {}, stepId = steg, label = LABELS[steg] ?? steg }) {
+  function run({ namn, steg, send = false, indata = null, val = {}, tvinga = [], klipp = [] }, { journal, signal, workDir, env = {}, stepId = steg, label = LABELS[steg] ?? steg }) {
     const logs = [];
     const paid = send === true && PAID.has(steg);
     return journal.step(stepId, label, () => new Promise((resolveRun, reject) => {
@@ -233,7 +234,7 @@ export function createStepRunner({ roots = defaultRoots(), tools = defaultTools(
         else if (outcome?.type === 'error') reject(failure('snabblage_step_failed', outcome.message));
         else reject(failure('snabblage_step_crashed', `processen slutade med ${exit}`));
       });
-      child.stdin.end(`${JSON.stringify({ namn, steg, send: send === true, indata: indata ?? null, val, tvinga, roots, tools })}\n`);
+      child.stdin.end(`${JSON.stringify({ namn, steg, send: send === true, indata: indata ?? null, val, tvinga, klipp, roots, tools })}\n`);
     }).finally(async () => {
       if (logs.length) await journal.artifact(`${stepId === steg ? 'snabblage' : stepId}-logg.txt`, `${logs.join('\n').slice(-262_144)}\n`, { contentType: 'text/plain; charset=utf-8' }).catch(() => {});
     }));
@@ -246,15 +247,15 @@ export function createStepRunner({ roots = defaultRoots(), tools = defaultTools(
 export function createSnabblageKind(options = {}) {
   const runner = createStepRunner(options);
   return async function runSnabblage({ job, journal, signal, workDir, env = {} }) {
-    const { namn, steg, send, indata, val, tvinga } = job.payload;
+    const { namn, steg, send, indata, val, tvinga, klipp = [] } = job.payload;
     await runner.require(runner.requirementsFor(steg, send), { journal, env });
     if (PAID.has(steg) && !send) await journal.note(`${LABELS[steg]} är betalt: utan send planeras jobben bara (request.json), inget skickas.`);
-    const result = await runner.run({ namn, steg, send, indata, val, tvinga }, { journal, signal, workDir, env });
+    const result = await runner.run({ namn, steg, send, indata, val, tvinga, klipp }, { journal, signal, workDir, env });
     await journal.step('filer', 'Spara plan och status', async () => {
       for (const [name, path] of Object.entries(result.files ?? {})) {
         if (!existsSync(path) || (await stat(path)).size > 10 * 1024 * 1024) continue;
         await journal.artifact(steg === 'plan' ? basename(name) : `${steg}-${basename(name)}`, await readFile(path), {
-          contentType: name.endsWith('.md') ? 'text/markdown; charset=utf-8' : 'application/json' });
+          contentType: name.endsWith('.md') ? 'text/markdown; charset=utf-8' : name.endsWith('.mp4') ? 'video/mp4' : 'application/json' });
       }
     });
     if (steg === 'plan') return { summary: `Plan för ${namn}: högst ${result.total?.ovre ?? '?'} credits (${result.total?.usdOvre ?? '?'} USD), förväntat ${result.total?.forvantat ?? '?'}. Inget är skickat.${result.varningar?.length ? ` ${result.varningar.length} varningar i planen.` : ''}` };

@@ -12,7 +12,7 @@ type DealerRow = { id: string; name: string; initials: string; image: string | n
 export default async function AdminDealersPage() {
   const [{ administration }, { project }, videos] = await Promise.all([readAdminCatalog(), readAdminSaved(), readAdminVideos().catch(() => null)]);
   const rows: DealerRow[] = dealerRows({ dealers: administration.dealers, rooms: administration.rooms, project, coverageOf: videos ? (id: string) => dealerCoverage(project, videos, id) : null });
-  return <Page title="Dealers" intro="Alla dealers och vid hur många spelbord de står."
+  return <Page title="Dealers" intro="En dealer är personen i bild, med sina klipp och sin röst. Öppna en dealer och tryck Sätt vid bord för att ge den ett spelbord."
     actions={<><Btn href={oldAdminHref('/dealers')}>Ny dealer</Btn><Btn href="/snabb" tone="primary">Ny dealer från foto</Btn></>}>
     {videos ? null : <Note tone="warn" role="status">Klippen kunde inte läsas. Märkena för klipp saknas just nu.</Note>}
     {rows.length ? <CardGrid label="Dealers">{rows.map(row => <ListCard key={row.id} href={row.href} title={row.name} lines={[row.tables]}

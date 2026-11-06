@@ -240,12 +240,12 @@ export function ClipIntakePanel({ref,dealer,groups,contextKey='',active,blocked,
       {background==='alpha'&&<p className="studio-intake-warning">Transparenta klipp är spärrade för import (serverregel). Välj grön bakgrund för att kunna spara, eller ta bort filerna.</p>}
       <details className="studio-intake-context"><summary>Beskriv materialet · valfritt</summary>
         <label className="studio-field">Din beskrivning<textarea value={context} maxLength={4000} rows={3} disabled={locked} placeholder="Exempel: Mappen sv är svenska repliker. pos1–pos7 är spelarplatserna från vänster." onChange={event=>setContext(event.target.value)}/></label>
-        <button type="button" className="studio-button" disabled={locked||!dealerKnown||!unsaved.some(row=>row.state==='ready')} onClick={()=>void propose(rows.filter(row=>row.state==='ready'))}><RefreshCw size={14}/>Föreslå placering igen</button>
+        <button type="button" className="studio-button" disabled={locked||!dealerKnown||!unsaved.some(row=>row.state==='ready')} onClick={()=>void propose(rows.filter(row=>row.state==='ready'))}><RefreshCw size={14}/>Föreslå fack igen</button>
       </details>
     </div>
     {error&&<p role="alert" className="studio-intake-alert">{importErrorMessage(error)} {!catalog&&!loading&&<button type="button" className="studio-button" onClick={()=>setLoadCount(value=>value+1)}>Försök igen</button>}</p>}
     {notice&&<p role="status" className="studio-intake-notice">{notice}</p>}
-    {busy==='propose'&&<p role="status" className="studio-intake-notice">Hämtar förslag på placering…</p>}
+    {busy==='propose'&&<p role="status" className="studio-intake-notice">Hämtar förslag på fack…</p>}
     {rows.length>0&&catalog&&dealer&&<ol className="studio-intake-rows" aria-label="Klipp att placera">{rows.map(row=>{
       const slot=catalog.slots.find(item=>item.id===row.slotId),destination=intakeDestination(row.slotId,catalog,groups);
       const role=intakeRole(row,catalog,dealer.id,hasStandard),issue=intakeRowIssue(row,dealer.id,catalog);

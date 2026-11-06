@@ -28,7 +28,7 @@ const job = payload => ({ id: '6f1c2b3a-4d5e-4f60-8a71-000000000101', kind: 'sna
   payload: validateStudioJobRequest({ kind: 'snabblage', payload }).payload });
 
 test('the snabblage payload is one step for one dealer; only plan takes the descriptions, and the kind is paid with one attempt', () => {
-  assert.deepEqual(SNABBLAGE_STEPS.slice(2), STEG.filter(step => step !== 'publicera'), 'the contract lists the library\'s steps');
+  assert.deepEqual(SNABBLAGE_STEPS.slice(2).filter(step => step !== 'omgor'), STEG.filter(step => step !== 'publicera'), 'the contract lists the library\'s steps');
   assert.deepEqual(Object.keys(REQUIREMENTS).sort(), [...SNABBLAGE_STEPS].sort());
   const definition = STUDIO_JOB_KINDS.snabblage;
   assert.deepEqual([definition.paid, definition.maxAttempts], [true, 1]);
@@ -167,4 +167,34 @@ test('the film bank is read from croupier/bank/<bank>/ with BANK.json, verified,
   await assert.rejects(reader.hydrate('paow', dir), code('studio_bank_manifest_invalid'));
   assert.throws(() => bankKey('Paow', 'plan.json'), error => error instanceof BankError);
   assert.equal(bankKey('paow', 'motion_blocks/block_01.mp4'), 'croupier/bank/paow/motion_blocks/block_01.mp4');
+});
+
+test('omgor redoes named clips of an existing dealer: only omgor takes klipp, the names are the factory clips and the grundloop, and the cost follows the price list', async () => {
+  const { OMGOR_KLIPP, omgorKostnad, segmentPoser } = await import('../pipelines/snabblage/lib/dealer.mjs');
+  const { STEGFUNKTION } = await import('../pipelines/snabblage/lib/index.mjs');
+  assert.equal(typeof STEGFUNKTION.omgor, 'function');
+  assert.deepEqual(validateStudioJobRequest({ kind: 'snabblage', payload: { namn: 'arga-clownen', steg: 'omgor', send: true, klipp: ['grundloop', 'pos5', 'pos6'] } }).payload,
+    { namn: 'arga-clownen', steg: 'omgor', send: true, val: {}, tvinga: [], klipp: ['grundloop', 'pos5', 'pos6'] });
+  for (const payload of [{ namn: 'arga-clownen', steg: 'omgor' }, { namn: 'arga-clownen', steg: 'dealer', klipp: ['pos5'] }, { namn: 'arga-clownen', steg: 'omgor', klipp: [] },
+    { namn: 'arga-clownen', steg: 'omgor', klipp: ['pos8'] }, { namn: 'arga-clownen', steg: 'omgor', klipp: ['pos5', 'pos5'] }, { namn: 'arga-clownen', steg: 'omgor', klipp: ['idle'] }]) {
+    assert.throws(() => validateStudioJobRequest({ kind: 'snabblage', payload }), code('studio_job_invalid'), JSON.stringify(payload));
+  }
+  for (const name of ['grundloop', 'pos1', 'pos7-iv', 'posdealer-i', 'hole-i', 'flip', 'vila_till_redo']) assert.ok(OMGOR_KLIPP.test(name), name);
+  assert.deepEqual(segmentPoser({ poses: ['REDO', 'VILA'] }), ['REDO', 'VILA']);
+  assert.deepEqual(segmentPoser({ poses: { start: 'VILA', end: 'REDO' } }), ['VILA', 'REDO']);
+  assert.deepEqual(segmentPoser({ poses: 'redo→vila' }), ['REDO', 'VILA']);
+  assert.deepEqual(segmentPoser({}), [null, null]);
+  // Arga Clownen: grundloopen (två wan3-kandidater à 100) och pos5, pos6 (39 rutor = 1,625 s aleph2 à 28 credits/s).
+  const rows = omgorKostnad({ klipp: ['grundloop', 'pos5', 'pos6'], kandidater: 2, rutor: { pos5: 39, pos6: 39 } });
+  assert.deepEqual(rows.map(r => [r.klipp, r.ovre, r.forvantat]), [['grundloop', 200, 200], ['pos5', 46, 28], ['pos6', 46, 28]]);
+});
+
+test('the dealer plan makes the grundloop like the gestures: wan3 with VILA first and last, no aleph2 on paow_andas, and the dealer step costs 1 930 at most', async () => {
+  const { planera, normaliseraIndata } = await import('../pipelines/snabblage/lib/planera.mjs');
+  const plan = planera(normaliseraIndata({ namn: 'arga-clownen', ...indata, foto: 'foto.jpg' }));
+  const dealer = plan.steg.find(s => s.id === 'dealer');
+  const andning = dealer.jobb.filter(j => j.id.startsWith('dealer-andning-'));
+  assert.deepEqual(andning.map(j => [j.id, j.modell, j.endpoint, j.ovre]), [['dealer-andning-a', 'wan3 (auto_1080p)', '/v1/image_to_video', 100], ['dealer-andning-b', 'wan3 (auto_1080p)', '/v1/image_to_video', 100]]);
+  assert.equal(dealer.jobb.some(j => j.id === 'dealer-vila-andas'), false);
+  assert.deepEqual([dealer.ovre, dealer.forvantat], [1930, 1842]);
 });

@@ -95,7 +95,7 @@ export const STUDIO_JOB_KINDS = Object.freeze({
     timeoutSeconds: 4 * 3600,
     paid: true,
     validate(payload) {
-      if (!exactKeys(payload, ['namn', 'steg'], ['send', 'indata', 'val', 'tvinga'])) invalid('Snabbläget tar namn, steg och valfria send, indata, val och tvinga.');
+      if (!exactKeys(payload, ['namn', 'steg'], ['send', 'indata', 'val', 'tvinga', 'klipp'])) invalid('Snabbläget tar namn, steg och valfria send, indata, val, tvinga och klipp.');
       if (typeof payload.namn !== 'string' || !/^[a-z][a-z0-9-]{1,38}$/.test(payload.namn)) invalid('namn ska vara gemener, siffror och bindestreck (2–39 tecken).');
       if (!SNABBLAGE_STEPS.includes(payload.steg)) invalid(`steg ska vara ett av ${SNABBLAGE_STEPS.join(', ')}.`);
       if (payload.send !== undefined && typeof payload.send !== 'boolean') invalid('send ska vara sant eller falskt.');
@@ -111,6 +111,13 @@ export const STUDIO_JOB_KINDS = Object.freeze({
         if (!Array.isArray(payload.tvinga) || new Set(payload.tvinga).size !== payload.tvinga.length
           || payload.tvinga.some(value => !SNABBLAGE_FORCE.includes(value))) invalid(`tvinga godtar bara ${SNABBLAGE_FORCE.join(', ')}.`);
         result.tvinga = [...payload.tvinga];
+      }
+      // omgor gör om enskilda klipp för en dealer som redan finns (grundloopen eller ett blockklipp), och bara dit hör klipp.
+      if ((payload.steg === 'omgor') !== (payload.klipp !== undefined)) invalid('klipp hör till steget omgor, och omgor kräver klipp.');
+      if (payload.klipp !== undefined) {
+        if (!Array.isArray(payload.klipp) || payload.klipp.length < 1 || payload.klipp.length > 8 || new Set(payload.klipp).size !== payload.klipp.length
+          || payload.klipp.some(value => typeof value !== 'string' || !SNABBLAGE_KLIPP.test(value))) invalid('klipp ska vara 1–8 olika av grundloop, pos1–pos7 och posdealer (med -i, -v eller -iv), hole, hole-i, flip, vila_till_redo och redo_till_vila.');
+        result.klipp = [...payload.klipp];
       }
       return result;
     },
@@ -160,8 +167,10 @@ export const SNABB_FOTO_LIMIT = 4 * 1024 * 1024;
 const snabbFoto = value => exactKeys(value, ['jobb', 'sha256', 'size', 'typ']) && isStudioJobId(value.jobb) && /^[a-f0-9]{64}$/.test(value.sha256 ?? '')
   && integer(value.size, 1, SNABB_FOTO_LIMIT) && Object.hasOwn(SNABB_FOTO_TYPES, value.typ);
 
-/** Snabblägets steg i ordning (biblioteket: pipelines/snabblage/lib/planera.mjs STEG, utom publicera). */
-export const SNABBLAGE_STEPS = Object.freeze(['plan', 'status', 'portratt', 'bakgrund', 'bord', 'stol', 'dealer', 'placering', 'scen', 'entre', 'loopar', 'lobbymedia', 'paket']);
+/** Snabblägets steg i ordning (biblioteket: pipelines/snabblage/lib/planera.mjs STEG, utom publicera, och omgor). */
+export const SNABBLAGE_STEPS = Object.freeze(['plan', 'status', 'portratt', 'bakgrund', 'bord', 'stol', 'dealer', 'omgor', 'placering', 'scen', 'entre', 'loopar', 'lobbymedia', 'paket']);
+/** Klippen som steget omgor tar (pipelines/snabblage/lib/dealer.mjs OMGOR_KLIPP). */
+const SNABBLAGE_KLIPP = /^(grundloop|(pos[1-7]|posdealer)(-(i|v|iv))?|hole|hole-i|flip|vila_till_redo|redo_till_vila)$/;
 const SNABBLAGE_FORCE = Object.freeze(['nyckelprov', 'block', 'df-omstart']);
 const SNABBLAGE_CANDIDATES = Object.freeze(['portratt', 'bakgrund', 'stol', 'entre', 'loop', 'beteende']);
 // Beskrivningarna på svenska (och valfri engelsk prompt). Foto och färdiga filer (CLI:ts --foto,

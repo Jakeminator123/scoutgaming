@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 export default async function AdminCompaniesPage() {
   const { administration } = await readAdminCatalog();
   const companies = companyList(administration);
-  return <Page title="Bolag" actions={<Btn href={NEW_COMPANY_HREF} tone="primary">Nytt bolag</Btn>}>
+  return <Page title="Bolag" intro="Ett bolag har spelbord. Ett spelbord är en scen hos bolaget, med språk och insats. Öppna bolaget för att publicera, pausa eller ändra dess spelbord." actions={<Btn href={NEW_COMPANY_HREF} tone="primary">Nytt bolag</Btn>}>
     {companies.length ? <div className="room-grid" role="list" aria-label="Bolag">{companies.map(company => <div role="listitem" key={company.id}>
       <a className="card company-card" href={company.href}>
         <Badge tone={company.status.tone} dot>{company.status.label}</Badge><h2>{company.name}</h2>
