@@ -219,6 +219,13 @@ tidigare (`native_material_speech_slot_missing`).
 - **Kapabilitet.** Uppladdning, klassning, sparning och publicerade versioner med fältet
   kräver v45 på Render. Äldre läsare nekar fältet.
 
+**Gesten håller inte bordet.** Jakobs beslut 6 november 2026: ett fack vars standard är ett tyst gestklipp
+och inget inspelat tal tar ingen tid i en spelplan. `nativeRoomSpeechDurations` svarar 0 för facket, planen tidsätts som
+en plan utan tal och koordinatorn sparar repliken i `silentLines` med planens budget. Klienten får händelsen med
+`silent: true`, hoppar över filmen och skickar bara lagerhändelsen `speak.<replik>`. Har en replik i planen ingen mätt
+längd behåller planen reserven och sina gester. Betfönstrets `placebets` spelar som förut bredvid öppna kontroller.
+En enkel runda med Orbit gick från cirka 25 s till 12 s bunden väntan.
+
 ## Dealer kommer in / går ut (helscensklipp)
 
 Klippkartan har ett eget kort med två fack, **Dealer kommer in** och **Dealer går
@@ -780,6 +787,11 @@ Ett avslutat kommandos `turn`/`settle` får trigga ett kopplat vilobeteende (`ru
 
 ## Delat bord
 
+En avgjord runda öppnar nästa betfönster själv `RESULT_HOLD_MS` (4 s) efter resultatet (`round.next`, samma
+`resetRound` som `next`, så fönstret binder senaste publicerade version). **Nästa runda** öppnar det direkt; ett klick
+som kommer efter tiden gör ingenting. En sittande spelare som inte satsar lämnar sina rutor efter
+`FULL_TABLE.idleSeatMs` i fönstret, så en frånvarande spelare blockerar inte längre bordet.
+
 Flera spelare vid samma blackjackbord. Inkopplingen styrs av `CROUPIER_SHARED_TABLE_ENABLED` på spelmotorn och kräver Postgres med spelmigreringarna 008–010 (start avbryts annars; inget installeras vid start). Preview och produktion kör `CROUPIER_SHARED_TABLE_ENABLED=1` (verifierat 30 oktober 2026). Drift- och återställningsläget beskrivs i [ENVIRONMENT-RESTORATION](../operations/ENVIRONMENT-RESTORATION.md) och [NEXT-AGENT](../NEXT-AGENT.md). Se [ENVIRONMENT-VARIABLES](../operations/ENVIRONMENT-VARIABLES.md#delade-blackjackrum--avgränsad-inkoppling).
 
 - Rumsvägarna är `/shared-room/*` (WebSocket via Vercel-tjänsten `speech`) och `/api/shared-room/*`. I enkel-origin-layouten (PR #442) godtas den publika originen som webbläsarorigin.
@@ -798,6 +810,14 @@ Flera spelare vid samma blackjackbord. Inkopplingen styrs av `CROUPIER_SHARED_TA
 Ordningen bakifrån är **bakgrund → frilagd dealer → bord → spelets kort, marker och knappar**. Bakgrunden är spelneutral och ljudlös; den får aldrig ersätta, blockera eller synka om dealerns tal eller kortflöde. Ett lager som är inbakat i en dealerfilm kan inte bytas separat, och grön bakgrund kräver friläggningsbart källmaterial (`packages/presentation/contracts/dealer-compositing.mjs`). Hela 1080×1920-filmen visas med `object-fit: contain`. Spelbilden monteras av `packages/presentation/runtime/published-scene.mjs` och hålls dold tills första bildrutan finns (`services/game/public/presentation-startup.mjs`).
 
 Spelkorten är serverns 2D-överlägg. Ett filmat kontaktspår används bara när det är bundet till exakt filmhash, profil och aktuell spelplan; ändrad bindning återgår till stilla serverkort. Byte av bord, bakgrund eller dealer är spärrat under en pågående runda. Spelarens val begränsas av den publicerade versionen; ingen URL från query eller localStorage hämtas.
+
+Canvasen ritar det fönstret visar, aldrig under 1280 px på långsidan och aldrig över scenens egen storlek
+(`renderScale` i kompositören; pixeltätheten räknas högst 1,5 gånger, så en mobil stannar vid 720 × 1280).
+
+Grönnyckelns mörkergolv är G 0,18–0,32 (46–82 av 255). Under det nycklas inget bort, hur grönt det än är, eftersom
+genererad video tonar mörka kläder och metall grönt (Orbits midja, RGB 12/27/10), medan skärmen ligger över G 131.
+Samma golv står i kompositören, dess CPU-reserv, `keyAlpha`, `keyGreenPixels`, lobbyns filtergraf och
+videostudions `DealerLayer`. Snabblägets mätskript räknar kvar med det gamla golvet och är därför strängare.
 
 ### Klipp, vila och tal
 

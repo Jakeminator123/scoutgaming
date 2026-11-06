@@ -45,7 +45,7 @@ export function keyGreenPixels(data,key) {
   if(key.mode==='alpha')return data;
   for(let i=0;i<data.length;i+=4){
     const r=data[i]/255,g=data[i+1]/255,b=data[i+2]/255;
-    const green=smooth(key.threshold,key.threshold+key.softness,(g-Math.max(r,b))/Math.max(g,.001))*smooth(.012,.065,g);
+    const green=smooth(key.threshold,key.threshold+key.softness,(g-Math.max(r,b))/Math.max(g,.001))*smooth(.18,.32,g);
     data[i+3]*=1-green;
     data[i+1]=255*(g+(Math.min(g,Math.max(r,b))-g)*key.despill*green);
   }

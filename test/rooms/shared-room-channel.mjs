@@ -298,11 +298,13 @@ test('a player with an open socket and no commands keeps the seat past 121 s; af
     for(let n=0;n<500&&!socket.closed.length&&touches.length===seen;n++)await delay(1);
     for(const due of await table.dueTicks(at))if((await table.tick(due)).outcome==='applied')applied.push(due.kind);
   };
-  for(let step=0;step<13;step++)await advance(10000); // 130 s, no command
+  // 122 s, no command. The round is over by then and the window it opened has not yet reached FULL_TABLE.idleSeatMs.
+  for(let step=0;step<12;step++)await advance(10000);
+  await advance(2000);
   assert.deepEqual(socket.closed,[]);assert.ok(touches.length>=13);
   assert.equal(applied.some(kind=>kind.startsWith('seat.')),false,applied.join());
   const kept=await table.snapshot('room-a','player-a');
-  assert.equal(kept.phase,'settled');assert.deepEqual(kept.me.seats,[0]);assert.equal(kept.me.active,true);
+  assert.equal(kept.phase,'bets');assert.deepEqual(kept.me.seats,[0]);assert.equal(kept.me.active,true);
   socket.close(1000,'done');clean(socket);const last=touches.length;
   at+=121000;for(const due of await table.dueTicks(at))if((await table.tick(due)).outcome==='applied')applied.push(due.kind);
   assert.equal(touches.length,last);assert.ok(applied.includes('seat.release'),applied.join());

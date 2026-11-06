@@ -41,7 +41,9 @@ export function presentationForRow(row) {
   // op because in main collect opens the next window; here the window row is that moment.
   else if (p.kind === 'window') events = presentationEvents(null, null, 'collect');
   else throw new Error(`Unknown presentation kind ${p.kind}`);
-  events = events.map(withFamily);
+  // The plan's budget gave these lines no time (coordinator, nativeRoomSilentLines): the client skips their film.
+  const silent = new Set(p.kind === 'plan' ? p.silentLines ?? [] : []);
+  events = events.map(withFamily).map(event => event.type === 'speak' && silent.has(event.line) ? { ...event, silent: true } : event);
   const lines = events.flatMap((e, index) => e.type === 'speak' ? [{ index, line: e.line, lineId: lineIdOf(row.roomId, row.talkId, index, e.line) }] : []);
   return { ...base, kind: p.kind, status: 'ready', windowId: p.windowId, configVersion: p.configVersion,
     language: row.payload.language, startAt: row.payload.startAt, endAt: row.payload.endAt, events, lines,

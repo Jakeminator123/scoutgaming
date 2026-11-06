@@ -12,7 +12,7 @@ export default async function AdminCompanyPage({ params }: { params: Promise<{ i
   const company = companyFor(administration, (await params).id);
   if (!company) notFound();
   const tables = tableCards(administration, company);
-  const status = companyStatus(company);
+  const status = companyStatus();
   const dealerNames = Object.fromEntries(administration.dealers.map(dealer => [dealer.id, dealer.name]));
   const rooms = tables.map(table => ({ id: table.id, name: table.name }));
   return <Page eyebrow={<Crumbs items={[{ label: 'Bolag', href: COMPANIES_HREF }, { label: company.name }]} />} title={<>{company.name}<Badge tone={status.tone} dot>{status.label}</Badge></>}

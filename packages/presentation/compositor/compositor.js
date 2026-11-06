@@ -16,6 +16,18 @@ export function pickSkin(data,fallback=DEFAULT_SKIN){
   const mid=a=>a.sort((p,q)=>p-q)[a.length>>1];
   return [mid(hues),mid(sats)];
 }
+// The canvas draws what the window shows through object-fit: contain, never below 1280 px on the long side and never
+// above the scene's own size, which no source goes beyond. The ratio stops at 1.5: a phone's dense screen would pay for
+// pixels nobody sees.
+export function renderScale(canvas,dims){
+  const shown=Math.min((canvas.clientWidth||0)/dims[0],(canvas.clientHeight||0)/dims[1])*Math.min(globalThis.devicePixelRatio||1,1.5);
+  return Math.min(1,Math.max(1280/Math.max(...dims),shown));
+}
+// Layout is read twice a second at most, not on every frame.
+function heldScale(owner,dims){
+  const now=Date.now();if(now-owner.scaleAt<500&&owner.scaleWidth===dims[0])return owner.scale;
+  owner.scaleAt=now;owner.scaleWidth=dims[0];return owner.scale=renderScale(owner.canvas,dims);
+}
 export class Compositor {
   constructor(canvas, onError = console.error) {
     this.canvas = canvas; this.onError = onError; this.images = new Map(); this.textures = new Map();
@@ -45,9 +57,10 @@ precision mediump float;
       uniform float propCardOn;
       // Green excess of a source texel (dealer-layer.js:18).
       float gx(vec2 t){vec3 k=texture2D(image,t).rgb;return k.g-max(k.r,k.b);}
-      // The stored key, unchanged: dominance band threshold..threshold+softness with a dark floor.
+      // The stored key: dominance band threshold..threshold+softness with a dark floor. Generated film tints dark
+      // suits and metal green (Orbit's waist, RGB 12/27/10); the screen itself stays far above the floor (G 131+).
       float keyed(vec2 t){vec3 k=texture2D(image,t).rgb;float dominance=(k.g-max(k.r,k.b))/max(k.g,.001);
-        return smoothstep(threshold,threshold+softness,dominance)*smoothstep(.012,.065,k.g);}
+        return smoothstep(threshold,threshold+softness,dominance)*smoothstep(.18,.32,k.g);}
       // Keylight-style matte (dealer-layer.js:21): the stored band, then clip black/white so faint green
       // noise in the suit or hair never turns see-through.
       float solid(vec2 t){return clamp((1.-keyed(t)-.04)/.92,0.,1.);}
@@ -170,7 +183,7 @@ precision mediump float;
   // scene.propCard (optional, per frame): the filmed prop card to key out, in pixels of the actor frame.
   render(scene,actor,assets,cards,metadata){
     if(!this.ready)return; if(this.cpu){this.paintCards(cards,metadata,scene.anchors);this.cpu.render(scene,actor,assets,this.cardCanvas);return;} const gl=this.gl,{dims,s,x,y}=this.geometry(scene);this.logical=dims;
-    const previewScale=Math.min(1,1280/Math.max(...dims));const width=Math.round(dims[0]*previewScale),height=Math.round(dims[1]*previewScale);
+    const scale=heldScale(this,dims);const width=Math.round(dims[0]*scale),height=Math.round(dims[1]*scale);
     if(this.canvas.width!==width||this.canvas.height!==height){this.canvas.width=width;this.canvas.height=height;}
     gl.viewport(0,0,width,height);gl.clearColor(.018,.025,.04,1);gl.clear(gl.COLOR_BUFFER_BIT);
     const rect=[x,y,1080*s,1920*s],dealerRect=scene.dealerAspect?[(dims[0]-1920*s*scene.dealerAspect)/2+scene.stage[scene.layout].x*dims[0],y,1920*s*scene.dealerAspect,1920*s]:rect,get=role=>assets.get(scene[role]);
@@ -222,7 +235,7 @@ class CanvasFallback {
     const full=new ImageData(new Uint8ClampedArray(src),360,640),body=new ImageData(new Uint8ClampedArray(src),360,640),hands=new ImageData(new Uint8ClampedArray(src),360,640),alpha=new ImageData(360,640);
     const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
     for(let i=0;i<src.length;i+=4){const r=src[i]/255,g=src[i+1]/255,b=src[i+2]/255;let a=src[i+3]/255,green=0;
-      if(scene.key.enabled){green=smooth(scene.key.threshold,scene.key.threshold+scene.key.softness,(g-Math.max(r,b))/Math.max(g,.001))*smooth(.012,.065,g);a*=1-green;}
+      if(scene.key.enabled){green=smooth(scene.key.threshold,scene.key.threshold+scene.key.softness,(g-Math.max(r,b))/Math.max(g,.001))*smooth(.18,.32,g);a*=1-green;}
       if(mask)a*=mask[i]/255;
       const y=Math.floor(i/4/360)/640,h=hand?hand[i]/255:smooth(scene.splitY-.002,scene.splitY+.002,y);
       const despilled=255*(g+(Math.min(g,Math.max(r,b))-g)*scene.key.despill*green);

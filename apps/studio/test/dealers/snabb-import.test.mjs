@@ -261,21 +261,30 @@ test('ett avbrutet anrop återupptas utan dubbletter, och en dealer i papperskor
 
 test('dealern är bunden till kedjan: en ny dealer får bindningen före den skapas, och en dealer som inte är kedjans fylls aldrig på', async t => {
   // Bindningen i två steg: claim före createDealer och confirm efter; bara en bekräftad bindning äger dealern.
-  const memory = (owned = false) => { const state = { owned, claims: 0, confirms: 0 };
-    return { state, owned: async () => state.owned, claim: async () => { state.claims += 1; }, confirm: async () => { state.confirms += 1; state.owned = true; } }; };
+  const memory = (initial = null) => { const stats = { value: initial, claims: 0, confirms: 0 };
+    return { stats, state: async () => stats.value, claim: async () => { stats.claims += 1; stats.value = 'claimed'; }, confirm: async () => { stats.confirms += 1; stats.value = 'created'; } }; };
   // Samma kedja: bindningen sparas före dealern och gäller för varje fortsättning tills importen är klar.
   const f = await fixture(t), ours = memory();
   let result;
   for (let call = 0; call < 100 && !result?.done; call += 1) result = await run(f, { budgetMs: 50, binding: ours });
   assert.equal(result.done, true);
-  assert.deepEqual([ours.state.claims, ours.state.confirms, (await f.project()).value.dealers.some(row => row.id === DEALER.id)], [1, 1, true]);
+  assert.deepEqual([ours.stats.claims, ours.stats.confirms, (await f.project()).value.dealers.some(row => row.id === DEALER.id)], [1, 1, true]);
 
   // En annan kedja (eller ingen bindning alls) med samma dealer-id: nekas innan något skrivs, även i provkörningen.
   const g = await fixture(t);
   await run(g, { budgetMs: 0 });
   const before = (await g.raw.listMedia({ limit: 5000 })).length;
-  for (const options of [{ budgetMs: 50, binding: memory(false) }, { dryRun: true, binding: memory(false) }]) {
+  for (const options of [{ budgetMs: 50, binding: memory(null) }, { dryRun: true, binding: memory(null) }]) {
     await assert.rejects(run(g, options), error => error.code === 'studio_snabb_import_conflict' && /skapades inte av det här snabbjobbet/.test(error.detail) && error.phase === 'dealer', JSON.stringify(Object.keys(options)));
   }
   assert.equal((await g.raw.listMedia({ limit: 5000 })).length, before, 'no clip was added to a dealer that is not the chain\'s');
+
+  // Rött före rättelsen: dealern skapades men bekräftelsen (created) hann inte skrivas; bindningen stod som claimed och
+  // kedjans egen dealer nekades för gott. Nu slutför samma kedja claimed → created och importen går klart.
+  const h = await fixture(t);
+  await run(h, { budgetMs: 0 });
+  const claimed = memory('claimed');
+  let resumed;
+  for (let call = 0; call < 100 && !resumed?.done; call += 1) resumed = await run(h, { budgetMs: 50, binding: claimed });
+  assert.deepEqual([resumed.done, claimed.stats.confirms, claimed.stats.value], [true, 1, 'created']);
 });
