@@ -94,6 +94,11 @@ precision mediump float;
           float near=clamp(length(rim)/2.,0.,1.);
           if(a>.01&&near>0.){vec2 inward=-normalize(rim);vec2 iuv=uv+inward*6.*sourcePx;vec3 inner=unspill(texture2D(image,iuv).rgb);
             c.rgb=mix(c.rgb,inner,near*(1.-smoothstep(.02,.08,gx(iuv))));a*=1.-.3*near;}
+          // A contact shadow on the filmed table is dark and led by green, so the dark floor above keeps it as a restless rim
+          // round hands and cuffs (Jakob 6 Nov 2026, Vera). Orbit's waist needs that floor, so only a pixel beside the screen is shadow.
+          vec3 raw=texture2D(image,uv).rgb;float shade=smoothstep(.3,.5,gx(uv)/max(raw.g,.001))*(1.-smoothstep(.25,.42,raw.g)),wide=step(.001,near);
+          for(int i=0;i<4;i++){float an=.7853982+float(i)*1.570796;wide=max(wide,step(.1,gx(uv+vec2(cos(an),sin(an))*6.*sourcePx)));}
+          a*=1.-.9*shade*wide;
           // His filmed prop card goes where the game draws its own card; his fingers in front of it stay (dealer-layer.js:96-98).
           if(propCardOn>.5){vec2 q=(uv-propCard.xy)/propCard.zw;float inCard=step(0.,q.x)*step(q.x,1.)*step(0.,q.y)*step(q.y,1.);
             a*=1.-inCard*(1.-skinPx);}
@@ -198,6 +203,8 @@ precision mediump float;
     if(scene.tableFront===true)actorPass(0);
     else if(scene.layerMode==='split')actorPass(1);
     const table=get('table');if(scene.show.table&&table?.el)this.draw(table.el,moved(tableRect(scene,table,{dims,s,x,y})));
+    // Detaljer stand on the dealer plane, over the table and under her hands (scene-details.mjs).
+    if(scene.show.table)for(const row of scene.details??[]){const a=assets.get(`detail:${row.kind}`);if(a?.el)this.draw(a.el,sceneRect(a,row));}
     this.paintCards(cards,metadata,scene.anchors);if(scene.show.cards)this.draw(this.cardCanvas,rect);
     if(scene.tableFront!==true)actorPass(scene.layerMode==='split'?2:0);
     for(const [role,transform] of [['foreground','foregroundTransform'],['overlay','overlayTransform']]){
@@ -259,6 +266,7 @@ class CanvasFallback {
     if(ready&&scene.show.dealer&&scene.tableFront===true)draw(this.full,actorRect);
     else if(ready&&scene.show.dealer&&scene.layerMode==='split')draw(this.body,actorRect);
     const table=get('table');if(scene.show.table&&table?.el)draw(table.el,moved(tableRect(scene,table,{dims,s,x,y})));
+    if(scene.show.table)for(const row of scene.details??[]){const a=assets.get(`detail:${row.kind}`);if(a?.el)draw(a.el,rect(a,row));}
     if(scene.show.cards)draw(cards,cardRect);
     if(ready&&scene.show.dealer&&scene.tableFront!==true)draw(scene.layerMode==='split'?this.hands:this.full,actorRect);
     for(const role of ['foreground','overlay']){const a=get(role);if(a?.el&&scene.show[role])draw(a.el,rect(a,scene[role+'Transform']));}

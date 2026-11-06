@@ -19,7 +19,7 @@ const even = value => 2 * Math.round(value / 2);
 
 test('produktens plan: stillbild 720, loop 540, högst 4 s', () => {
   assert.deepEqual(LOBBY_MEDIA_PLANE, { still: 720, loop: 540, loopMaxMs: 4000 });
-  assert.deepEqual(LOBBY_MEDIA_FILES, { still: 'lobbybild.jpg', loop: 'lobbyloop.mp4', record: 'lobbymedia.json' });
+  assert.deepEqual(LOBBY_MEDIA_FILES, { still: 'lobbybild.png', loop: 'lobbyloop.mp4', record: 'lobbymedia.json' });
 });
 
 test('grundloopen är dealerns idle.ready/-klipp, och nyckeln är dealerfilens som produktens compositing', () => {
@@ -70,11 +70,11 @@ test('lobbymedia skrivs i produktens format ur en syntetisk grundloop', { skip, 
     assert.equal(record.source.path, 'dealers/syntet/clips/syntet_idle.mp4'); assert.match(record.source.sha256, /^[a-f0-9]{64}$/);
     assert.equal(record.source.matches, false, 'en ändrad grundloop syns mot dealerfilens sha256');
     assert.equal(record.measure.ok, true); assert.equal(record.crop.size, 670);
-    assert.deepEqual([record.still.width, record.still.height, record.still.contentType], [720, 720, 'image/jpeg']);
+    assert.deepEqual([record.still.width, record.still.height, record.still.contentType], [720, 720, 'image/png']);
     assert.deepEqual([record.loop.width, record.loop.height, record.loop.contentType, record.loop.video.hasAudio], [540, 540, 'video/mp4', false]);
     assert.ok(record.loop.video.durationMs <= 4000 && record.loop.video.frames === 6);
     const still = await readFile(files.still);
-    assert.deepEqual([...still.subarray(0, 3)], [0xff, 0xd8, 0xff]);
+    assert.deepEqual([...still.subarray(0, 4)], [0x89, 0x50, 0x4e, 0x47]);
     const probe = JSON.parse(execFileSync(ffprobe, ['-v', 'error', '-show_entries', 'stream=codec_type,codec_name,width,height', '-of', 'json', files.loop], { windowsHide: true }).toString('utf8')).streams;
     assert.deepEqual(probe.map(row => [row.codec_type, row.codec_name, row.width, row.height]), [['video', 'h264', 540, 540]], 'en H.264-ström, inget ljud');
     assert.deepEqual(await readLobbyMedia(dir, 'syntet'), JSON.parse(await readFile(files.record, 'utf8')));

@@ -20,6 +20,10 @@ export function retainAvailableLaneMaterials(lane,assets){
   if(policy)policy.rules=layer.enabled&&layer.default?policy.rules.filter(rule=>layer.allowed.includes(rule.assetId)):[];
  }
  if(lane.composition)retainBlackjackTableGeometry(lane.composition,lane.layers.table.allowed);
+ if(lane.composition?.details){
+  lane.composition.details=lane.composition.details.filter(row=>available.get(row.assetId)?.role==='detail');
+  if(!lane.composition.details.length)delete lane.composition.details;
+ }
  if(lane.illustration&&!available.has(lane.illustration))delete lane.illustration;
  if(experienceIds(lane.backgroundExperience).some(id=>!available.has(id)))delete lane.backgroundExperience;
  return lane;

@@ -1,3 +1,4 @@
+import {detailAssetIds} from '../contracts/scene-details.mjs';
 import {requestedOperator} from '../../navigation/operator-entry.mjs';
 import { isPresentationRoomLaneCompatible } from './frozen-presentation-capture.mjs';
 import { isActiveDealerId, isRegisteredDealer } from '../contracts/dealer-identity.mjs';
@@ -117,7 +118,7 @@ export function createGameEntrySelector({ policy, packages = null, log = console
         ...(presentationLane.backgroundPlayback?{backgroundPlayback:structuredClone(presentationLane.backgroundPlayback)}:{}),
         ...(presentationLane.tablePlayback?{tablePlayback:structuredClone(presentationLane.tablePlayback)}:{}),
         ...(presentationLane.backgroundExperience?{backgroundExperience:structuredClone(presentationLane.backgroundExperience)}:{}),
-        assets:frozen.assets.filter(asset=>layers[asset.role]?.allowed.includes(asset.id)||backgroundExperienceAssetIds(presentationLane.backgroundExperience).includes(asset.id)).map(asset=>({id:asset.id,role:asset.role,label:materialLabel(asset),contentType:asset.contentType,src:`/api/presentation/layers/${slug}/${asset.id}`,
+        assets:frozen.assets.filter(asset=>layers[asset.role]?.allowed.includes(asset.id)||detailAssetIds(presentationLane.composition).includes(asset.id)||backgroundExperienceAssetIds(presentationLane.backgroundExperience).includes(asset.id)).map(asset=>({id:asset.id,role:asset.role,label:materialLabel(asset),contentType:asset.contentType,src:`/api/presentation/layers/${slug}/${asset.id}`,
           ...(presentationLane.backgroundExperience?Object.fromEntries(['sha256','size','width','height','video','audio'].filter(key=>Object.hasOwn(asset,key)).map(key=>[key,asset[key]])):{} )}))};
     }
     if (room) next.roomId = room.id;

@@ -32,8 +32,11 @@ const placedRow = (x0, x1, y, arc) => { const geometry = structuredClone(tableGe
   return geometry; };
 // ?plane=wide: a low row reaching far past the dealer plane on both sides (review of #1046, finding 1), so the bottom
 // controls can neither stand below it nor step aside to both sides of it.
-export const placementGeometries = { j1h: placedRow(...PLACEMENT.j1h), j3: tableGeometry, wide: placedRow(-.8, 1.8, .8, .03) };
-const dealerTransforms = { j3: { scale: 1.1, x: 0, y: .105256 } };
+// ?plane=spread: J3 with its boxes spread over the wide table (adjust.spread).
+const spreadGeometry = structuredClone(tableGeometry);
+spreadGeometry.desktop.autoScale = { ...spreadGeometry.desktop.autoScale, adjust: { spread: 1.7 } };
+export const placementGeometries = { j1h: placedRow(...PLACEMENT.j1h), j3: tableGeometry, wide: placedRow(-.8, 1.8, .8, .03), spread: spreadGeometry };
+const dealerTransforms = { j3: { scale: 1.1, x: 0, y: .105256 }, spread: { scale: 1.1, x: 0, y: .105256 } };
 
 export const roomId = 'layout-room', actorId = 'layout-alice';
 const selection = { lane: 'layout-lane', dealer: 'paow', localDealer: 'paow', presentation: 'local', operator: 'fixture',
@@ -61,7 +64,7 @@ const pageScript = `
   let tableGeometry=geometries[mode]??geometries.table;const geometryListeners=new Set();
   let composition=plane?{referencePlane(){const scene=document.getElementById('scene').getBoundingClientRect(),scale=Math.min(scene.width/1080,scene.height/1920);
       return{x:(scene.width-1080*scale)/2,y:(scene.height-1920*scale)/2,scale,sourceAligned:true};},onGeometryChange:()=>()=>{},setBackground(){},setTable(){},close(){}}
-    :['table','low','j1h','j3','wide'].includes(mode)?{referencePlane(){const {layout,...dealerPlane}=stage();
+    :['table','low','j1h','j3','wide','spread'].includes(mode)?{referencePlane(){const {layout,...dealerPlane}=stage();
       return{tableGeometry,tableLayout:layout,tableId:tableGeometry.tableId,rect:{x:dealerPlane.x,y:dealerPlane.y,width:1080*dealerPlane.scale,height:1920*dealerPlane.scale},dealerPlane};},
       // A published placement can change under an open table (a table image or dealer plane that loads late): the
       // presentation then lays the seats out again without a new snapshot (window.fixture.placement).

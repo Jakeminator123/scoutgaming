@@ -1,3 +1,4 @@
+import { DETAIL_KINDS } from './scene-details.mjs';
 const fail = () => { throw Object.assign(Error('Invalid composition settings'), { statusCode: 422 }); };
 const object = value => value && typeof value === 'object' && !Array.isArray(value)
   && [Object.prototype, null].includes(Object.getPrototypeOf(value));
@@ -15,13 +16,23 @@ export function defaultCompositionSettings() {
     desktop: { dealer: plane(), background: plane(), table: { width: .31640625, x: 0, y: .04 } }, tableFront: false };
 }
 export function validateCompositionSettings(value,{tableIds,assets}={}) {
-  exact(value, ['mobile', 'desktop', 'tableFront', ...['blackjackTables','dealerSplit'].filter(key=>Object.hasOwn(value??{}, key))]);
+  exact(value, ['mobile', 'desktop', 'tableFront', ...['blackjackTables','dealerSplit','details'].filter(key=>Object.hasOwn(value??{}, key))]);
   if (typeof value.tableFront !== 'boolean') fail();
   // dealerSplit.y: the dealer's contact row (waist at the table edge) as a fraction of her 16:9 actor
   // plane from the top, strictly inside it. Absent keeps the whole dealer in one pass.
   if (Object.hasOwn(value, 'dealerSplit')) {
     exact(value.dealerSplit, ['y']);
     if (!Number.isFinite(value.dealerSplit.y) || value.dealerSplit.y <= 0 || value.dealerSplit.y >= 1) fail();
+  }
+  // details: one row per kind, in draw order. x, y and width are fractions of the dealer plane, like a film's own pixels.
+  if (Object.hasOwn(value, 'details')) {
+    if (!Array.isArray(value.details) || !value.details.length || new Set(value.details.map(row => row?.kind)).size !== value.details.length) fail();
+    for (const row of value.details) {
+      exact(row, ['kind', 'assetId', 'x', 'y', 'width']);
+      if (!Object.hasOwn(DETAIL_KINDS, row.kind) || typeof row.assetId !== 'string' || !row.assetId
+        || ![row.x, row.y, row.width].every(Number.isFinite) || Math.abs(row.x) > 2 || Math.abs(row.y) > 2 || row.width <= 0 || row.width > 3) fail();
+      if (assets !== undefined && !assets.some(asset => asset.id === row.assetId && asset.role === 'detail')) fail();
+    }
   }
   for (const layout of ['mobile', 'desktop']) {
     exact(value[layout], ['dealer', 'background', 'table', ...(Object.hasOwn(value[layout]??{},'gameUi')?['gameUi']:[])]);
@@ -75,7 +86,8 @@ function autoScale(value){
   if(['landing','cardSize','chips'].some(key=>typeof value[key]!=='boolean')||!(value.landing||value.cardSize||value.chips))fail();
   if(!Object.hasOwn(value,'adjust'))return;
   const adjust=value.adjust,ratio=v=>Number.isFinite(v)&&v>=.5&&v<=2;
-  if(!object(adjust)||!Object.keys(adjust).length||Object.keys(adjust).some(key=>!['cards','chips'].includes(key)))fail();
+  if(!object(adjust)||!Object.keys(adjust).length||Object.keys(adjust).some(key=>!['cards','chips','spread'].includes(key)))fail();
+  if(Object.hasOwn(adjust,'spread')&&(!Number.isFinite(adjust.spread)||adjust.spread<1||adjust.spread>3))fail();
   if(Object.hasOwn(adjust,'cards')){exact(adjust.cards,['scale']);if(!ratio(adjust.cards.scale))fail();}
   if(Object.hasOwn(adjust,'chips')){
     exact(adjust.chips,['dx','dy','scale']);
@@ -115,7 +127,7 @@ export function sceneForComposition(settings, layout, show = {}, key = {}) {
     background: 'background', table: 'table', backgroundFit: 'cover',
     backgroundTransform: { mobile: checked.mobile.background, desktop: checked.desktop.background },
     tablePlacement: checked[layout].table, tableFront: checked.tableFront,
-    tableTransform: { width: 1, x: 0, y: 0 }, ...dealerLayering(checked), anchors: false,
+    tableTransform: { width: 1, x: 0, y: 0 }, ...dealerLayering(checked), details: checked.details ?? [], anchors: false,
     key: { mode: 'composite', enabled: false, threshold: .23, softness: .15, despill: 0, ...key },
     show: { background: true, dealer: true, table: true, cards: false, foreground: false, overlay: false, ...show } };
 }

@@ -11,6 +11,17 @@ const fallbackIllustration = Object.freeze({ image: lobbyImages + 'room-salongen
 /** The internal lobby (/admin/lobby) is staff-facing; the public build's catalog (runtime/public-lobby-catalog.mjs) exports false. */
 export const staffLobby = true;
 
+/**
+ * Bolagets egen bakgrund när det ännu saknar en bild: två färgtoner räknade ur bolagets id, alltid samma för samma
+ * bolag. Ingen fil och inget anrop; bolaget har ett eget utseende från det att det skapas.
+ */
+export function operatorTint(id) {
+  let hash = 2166136261;
+  for (const char of String(id)) { hash ^= char.codePointAt(0); hash = Math.imul(hash, 16777619) >>> 0; }
+  const first = hash % 360, second = (first + 40 + (hash >>> 9) % 80) % 360;
+  return `radial-gradient(120% 85% at 15% 0%, hsl(${first} 60% 30% / .85), transparent 62%), radial-gradient(95% 75% at 100% 100%, hsl(${second} 65% 24% / .9), transparent 66%), linear-gradient(160deg, hsl(${first} 35% 11%), hsl(${second} 30% 7%))`;
+}
+
 export function roomIllustration() {
   return { ...fallbackIllustration };
 }
