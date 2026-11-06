@@ -140,7 +140,7 @@ test('a paid order is remembered per background and zone for 24 hours, so a reop
 });
 
 // The dialog's states, rendered from the real view (ai-background-loop-dialog.tsx) with the real Admin kit.
-const require=createRequire(new URL('../../client/admin/entry.tsx',import.meta.url)),React=require('react'),{renderToStaticMarkup}=require('react-dom/server'),{transformSync}=require('esbuild');
+const require=createRequire(new URL('../../client/admin/components/studio/ai-background-loop-dialog.tsx',import.meta.url)),React=require('react'),{renderToStaticMarkup}=require('react-dom/server'),{transformSync}=require('esbuild');
 const compile=(url,resolve)=>{const module={exports:{}};runInNewContext(transformSync(readFileSync(url,'utf8'),{loader:'tsx',format:'cjs',jsx:'automatic'}).code,
   {module,exports:module.exports,URLSearchParams,URL,structuredClone,require:resolve});return module.exports;};
 const ui={},uiUrl=name=>new URL('../../client/admin/components/ui/'+name+'.tsx',import.meta.url);

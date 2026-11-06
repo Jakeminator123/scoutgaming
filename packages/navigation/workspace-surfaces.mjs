@@ -20,7 +20,7 @@ export function partnerView(section) {
 }
 
 // Retired /control bookmarks: Kevin's view IDs are only recognised so the
-// Admin redirect (apps/studio/lib/control-workspace.mjs) can land them.
+// redirect to Admin can land them.
 export const CONTROL_PREVIEW_VIEWS = Object.freeze([
   'ops', 'players', 'tx', 'background', 'bj', 'dealers', 'shoes', 'team', 'api',
   'archive', 'tables', 'voice', 'clips', 'media', 'tree',

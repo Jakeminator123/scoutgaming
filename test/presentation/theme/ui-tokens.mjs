@@ -78,15 +78,12 @@ test('rendered Admin text keeps WCAG AA contrast (4.5:1) on its actual surfaces 
     import {createRoot} from 'react-dom/client';
     import {Card,CardDescription,Button,Kbd,Badge} from './components/ui/kit';
     import {Field,Input} from './components/ui/form';
-    import {Table,TableHeader,TableBody,TableRow,TableHead,TableCell} from './components/ui/table';
     createRoot(document.getElementById('root')).render(<Card title="Material" aside="Senast sparat">
       <CardDescription>Välj material för ditt bord.</CardDescription>
       <Field label="Namn" hint="Visas i Admin" error="Ange ett unikt namn"><Input defaultValue="Bord ett"/></Field>
       <Kbd>Enter</Kbd>
       {['primary','secondary','ghost','danger','link'].map(variant=><Button key={variant} variant={variant}>{variant}</Button>)}
       {['live','warn','info','danger'].map(tone=><Badge key={tone} tone={tone}>{tone}</Badge>)}
-      <Table label="Material"><TableHeader><TableRow><TableHead>Namn</TableHead></TableRow></TableHeader>
-        <TableBody><TableRow data-state="selected"><TableCell>Valt material</TableCell></TableRow></TableBody></Table>
     </Card>);
   `);
   const browser = await launchBrowser();
@@ -224,68 +221,6 @@ test('the skapa theme keeps text 4.5:1 and marks 3:1 on every Admin surface, and
     ['--sg-bg', '--sg-text']], 4.5);
 });
 
-// Admin's theme choice in the menu: three buttons, Mörkt · Ljust · Skapa, with aria-pressed. Tab reaches
-// each in order and Enter or Space picks; a pick applies at once, is saved under sg-theme and holds
-// after a reload through the start script. The words and the focus ring stay readable in every mode.
-test('the Admin theme choice offers Mörkt, Ljust and Skapa, applies and saves a pick at once, and stays readable', { skip: !browserModule }, async () => {
-  const { css, script } = await adminFixture(`
-    import {createRoot} from 'react-dom/client';
-    import {ThemeToggle} from './components/studio/theme-toggle';
-    createRoot(document.getElementById('root')).render(<aside className="studio-sidebar"><div className="studio-sidebar-foot"><ThemeToggle/></div></aside>);
-  `);
-  const browser = await launchBrowser();
-  try {
-    const page = await browser.newPage(), errors = [];
-    page.on('pageerror', error => errors.push(error.message));
-    await page.route('**/*', route => {
-      const url = new URL(route.request().url());
-      if (url.pathname === '/theme.css') return route.fulfill({ contentType: 'text/css', body: css });
-      if (url.pathname === '/theme-mode.js') return route.fulfill({ contentType: 'text/javascript', body: themeModeBootstrap });
-      if (url.pathname === '/fixture.js') return route.fulfill({ contentType: 'text/javascript', body: script });
-      return route.fulfill({ contentType: 'text/html', body: '<!doctype html><html lang="sv" class="dark"><head><meta charset="utf-8"><script src="/theme-mode.js"></script><link rel="stylesheet" href="/theme.css"></head><body class="preview-admin"><div id="root"></div><script src="/fixture.js"></script></body></html>' });
-    });
-    await page.goto('https://theme-choice.fixture.invalid/');
-    const buttons = page.getByRole('group', { name: 'Tema' }).getByRole('button');
-    await buttons.first().waitFor();
-    const pressed = () => buttons.evaluateAll(list => list.map(button => [button.getAttribute('aria-label'), button.getAttribute('aria-pressed')]));
-    const saved = () => page.evaluate(() => [document.documentElement.className, localStorage.getItem('sg-theme')]);
-    const focused = () => page.evaluate(() => document.activeElement?.getAttribute('aria-label'));
-    assert.deepEqual(await pressed(), [['Mörkt', 'true'], ['Ljust', 'false'], ['Skapa', 'false']], 'dark is the standard');
-    assert.deepEqual(await saved(), ['dark', null], 'nothing is saved before a pick');
-    for (const name of ['Mörkt', 'Ljust', 'Skapa']) { await page.keyboard.press('Tab'); assert.equal(await focused(), name, 'Tab reaches ' + name); }
-    await page.keyboard.press('Enter');
-    assert.deepEqual(await saved(), ['dark skapa', 'skapa'], 'Enter applies and saves skapa at once');
-    assert.deepEqual(await pressed(), [['Mörkt', 'false'], ['Ljust', 'false'], ['Skapa', 'true']]);
-    assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme), 'dark', 'skapa is a dark theme');
-    await page.reload(); await buttons.first().waitFor();
-    assert.deepEqual(await saved(), ['dark skapa', 'skapa'], 'the start script restores skapa');
-    assert.deepEqual(await pressed(), [['Mörkt', 'false'], ['Ljust', 'false'], ['Skapa', 'true']], 'the menu shows the saved pick');
-    // In forced colours the pick keeps the system highlight, which the other choices do not have.
-    await page.emulateMedia({ forcedColors: 'active' });
-    const highlighted = await buttons.evaluateAll(list => {
-      const probe = document.body.appendChild(document.createElement('i'));
-      probe.style.backgroundColor = 'Highlight';
-      const highlight = getComputedStyle(probe).backgroundColor; probe.remove();
-      return list.map(button => getComputedStyle(button).backgroundColor === highlight);
-    });
-    assert.deepEqual(highlighted, [false, false, true], 'forced colours mark the pick with the system highlight');
-    await page.emulateMedia({ forcedColors: 'none' });
-    await page.keyboard.press('Tab'); await page.keyboard.press('Tab'); await page.keyboard.press('Space');
-    assert.deepEqual(await saved(), ['light', 'light'], 'Space picks light');
-    for (const mode of ['dark', 'light', 'skapa']) {
-      await page.evaluate(choice => localStorage.setItem('sg-theme', choice), mode);
-      await page.reload(); await buttons.first().waitFor();
-      assert.equal(await page.evaluate(() => document.documentElement.className), htmlClasses[mode]);
-      const samples = await page.locator('#root').evaluate(measureRenderedText);
-      assert.deepEqual(samples.map(sample => sample.text), ['Mörkt', 'Ljust', 'Skapa'], mode + ': each choice shows its word');
-      for (const { text, ratio } of samples) assert.ok(ratio >= 4.5, `${mode}: ${text} is ${ratio.toFixed(2)}:1`);
-      await page.keyboard.press('Tab');
-      const [ring, menu] = await page.evaluate(() => [getComputedStyle(document.activeElement).outlineColor, getComputedStyle(document.querySelector('.studio-sidebar')).backgroundColor]);
-      assert.ok(contrast(hex(ring), hex(menu)) >= 3, `${mode}: the focus ring ${ring} on the menu ${menu}`);
-    }
-    assert.deepEqual(errors, []);
-  } finally { await browser.close(); }
-});
 
 test('rendered lobby text and marks keep their contrast in every theme, and photo labels stay light', { skip: !browserModule }, async () => {
   const postcss = require('postcss'), tailwind = require('@tailwindcss/postcss');

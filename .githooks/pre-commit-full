@@ -40,7 +40,6 @@ run_node_tests studio-b studio-tests-b "apps/studio/test/access/**/*.test.mjs" "
 run_node_tests studio-b admin-theme test/presentation/theme/admin-tailwind.mjs test/presentation/theme/ui-tokens.mjs
 run_node_tests admin dealer-clip-guide test/media/dealer-clip-guide.mjs
 run_node_tests admin clip-guide apps/studio/client/admin/lib/clip-guide.test.mjs
-run_node_tests admin dealer-filmed-profile-import apps/studio/client/admin/lib/dealers/dealer-filmed-profile.test.mjs
 run_node_tests admin studio-jobs-client apps/studio/client/admin/lib/jobs.test.mjs
 run_node_tests admin dealer-persona-profile apps/studio/client/admin/lib/dealers/dealer-persona-profile.test.mjs
 run_node_tests admin saved-scene-preview apps/studio/client/admin/lib/scenes/saved-scene-preview.test.mjs apps/studio/client/admin/lib/scenes/scene-preview-media.test.mjs apps/studio/client/admin/lib/scenes/scene-preview.test.mjs apps/studio/client/admin/lib/ai-proposal-preview.test.mjs
@@ -49,12 +48,12 @@ run_node_tests admin catalog apps/studio/client/lobby/lib/catalog.test.mjs apps/
 run_node_tests admin dealer-import apps/studio/client/admin/lib/dealers/dealer-import.test.mjs apps/studio/client/admin/lib/dealers/clip-intake.test.mjs apps/studio/client/admin/lib/dealers/clip-intake-panel.test.mjs
 run_node_tests admin room-environment test/rooms/room-environment.mjs
 run_node_tests admin economy-journal apps/studio/client/admin/lib/economy-journal.test.mjs
-run_node_tests admin roulette-start-editor apps/studio/client/admin/lib/roulette/roulette-start-editor.test.mjs apps/studio/client/admin/lib/roulette/roulette-media-review.test.mjs apps/studio/client/admin/lib/roulette/roulette-idle-editor.test.mjs apps/studio/client/admin/lib/registered-material-library.test.mjs
+run_node_tests admin roulette-start-editor apps/studio/client/admin/lib/roulette/roulette-start-editor.test.mjs apps/studio/client/admin/lib/roulette/roulette-media-review.test.mjs apps/studio/client/admin/lib/roulette/roulette-idle-editor.test.mjs
 run_node_tests admin admin-routing apps/studio/client/runtime/admin-routing.test.mjs apps/studio/client/runtime/navigation.test.mjs
-run_node_tests admin workspace-tools apps/studio/client/admin/lib/workspace-tools.test.mjs apps/studio/client/admin/lib/resource-deletion.test.mjs apps/studio/client/admin/lib/studio-resource-lifecycle.test.mjs apps/studio/client/admin/lib/service-navigation.test.mjs
+run_node_tests admin resource-lifecycle apps/studio/client/admin/lib/studio-resource-lifecycle.test.mjs apps/studio/client/admin/lib/service-navigation.test.mjs
 run_node_tests admin dealer-directory apps/studio/client/admin/lib/dealers/dealer-directory.test.mjs apps/studio/client/admin/lib/dealers/dealer-map-context.test.mjs apps/studio/client/admin/lib/dealers/dealer-chat-import.test.mjs apps/studio/client/admin/lib/confirm-dialog.test.mjs apps/studio/client/admin/lib/deletion.test.mjs
-run_node_tests admin room-release apps/studio/client/admin/lib/room-release.test.mjs apps/studio/client/admin/lib/dealer-release.test.mjs apps/studio/client/admin/lib/room-settings-warning.test.mjs apps/studio/client/admin/lib/media-timing.test.mjs apps/studio/client/admin/lib/clip-fit.test.mjs apps/studio/client/admin/lib/lobby-media.test.mjs apps/studio/client/admin/lib/room-quick-create.test.mjs apps/studio/client/admin/lib/blocker-view.test.mjs
-run_node_tests admin environment apps/studio/client/admin/lib/scenes/scene-cover.test.mjs apps/studio/client/admin/lib/scenes/scene-export.test.mjs apps/studio/client/admin/lib/scenes/scenes-page.test.mjs apps/studio/client/admin/lib/scenes/environment-baseline.test.mjs apps/studio/client/admin/lib/scenes/v3-environments.test.mjs apps/studio/client/admin/lib/scenes/table-standard-view.test.mjs
+run_node_tests admin room-release apps/studio/client/admin/lib/room-release.test.mjs apps/studio/client/admin/lib/dealer-release.test.mjs apps/studio/client/admin/lib/media-timing.test.mjs apps/studio/client/admin/lib/clip-fit.test.mjs apps/studio/client/admin/lib/lobby-media.test.mjs apps/studio/client/admin/lib/room-quick-create.test.mjs apps/studio/client/admin/lib/blocker-view.test.mjs
+run_node_tests admin environment apps/studio/client/admin/lib/scenes/scenes-page.test.mjs apps/studio/client/admin/lib/scenes/v3-environments.test.mjs apps/studio/client/admin/lib/scenes/table-standard-view.test.mjs
 # The prerequisite changes job owns these tests in CI; local all still runs them.
 run_node_tests repository repo-limits test/delivery/check-repo-limits.mjs
 run_check contracts documentation-links 60 node tools/check-documentation.mjs

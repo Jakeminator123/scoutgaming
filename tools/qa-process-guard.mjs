@@ -1,4 +1,4 @@
-// In-process isolation for local QA harnesses (tools/admin-clips-fixture.mjs).
+// In-process isolation for local QA harnesses.
 // Install before importing repository modules: env files read as absent and
 // outbound TCP/fetch is limited to the harness's own loopback ports.
 import fs from 'node:fs';

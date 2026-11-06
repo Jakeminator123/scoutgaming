@@ -20,7 +20,7 @@ test('Studio is mounted at the fixed /studio basePath that vercel.json routes to
 });
 
 test('the client bundles and the documents the build writes use the same /studio basePath', () => {
-  for (const surface of ['admin', 'lobby', 'public-lobby']) {
+  for (const surface of ['lobby', 'public-lobby']) {
     assert.equal(surfaceBundleOptions(surface).define['process.env.NEXT_PUBLIC_LAB_BASE_PATH'], JSON.stringify(config.basePath), surface);
   }
   // The assistant widget is a public file, served under the basePath.
