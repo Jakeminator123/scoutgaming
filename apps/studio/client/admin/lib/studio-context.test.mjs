@@ -388,6 +388,20 @@ test('Nytt spelbord is one dialog with every choice preselected and one Skapa oc
   assert.match(html,/Skapa och publicera/);assert.match(html,/blir öppet/);assert.doesNotMatch(html,/skapas pausat|Nästa: välj scenmall/);
 });
 
+// Nytt spelbord med adressens dealer= (till exempel från /skapa/snabb): den dealern är vald, med sitt eget namn.
+test('Nytt spelbord preselects the dealer from the address',async()=>{
+  const {addDealer,createEmptyProject,defaultPresentationLane}=await import('../../../../../packages/presentation/contracts/studio-model.mjs');
+  const project={...addDealer(addDealer(createEmptyProject(),'astrid','Astrid'),'paow-v2','Paow'),revision:'p1',lanes:[{...defaultPresentationLane('astrid'),id:'one',label:'Standard'}]};
+  const value=registry({compositions});
+  const fetchImpl=async url=>Response.json(String(url).startsWith('/studio/api/project')?{project}:String(url).startsWith('/studio/api/videos')?{videos:[]}:value);
+  const operators=value.administration.operators;
+  const html=await companiesPageHtml({page:'company',id:'a',compositions,fetchImpl,dialog:{open:true,operators:[operators[0]],initialOperator:'a',initialDealer:'paow-v2',fixedOperator:true,disabled:false,onChanged(){},onClose(){}}});
+  assert.match(html,/Blackjack · Paow · ny miljö/,'the dealer from the address is chosen, with a new environment of its own');
+  assert.match(html,/value="Paow Blackjack 1"/,'the room is named after that dealer');
+  const unknown=await companiesPageHtml({page:'company',id:'a',compositions,fetchImpl,dialog:{open:true,operators:[operators[0]],initialOperator:'a',initialDealer:'okand',fixedOperator:true,disabled:false,onChanged(){},onClose(){}}});
+  assert.doesNotMatch(unknown,/okand/,'an unknown dealer is ignored');
+});
+
 // Keep the real default reader, quick-create chain and HTTP clients; only the network is synthetic.
 async function deferredRoomDialog(){
   const {addDealer,createEmptyProject,defaultPresentationLane}=await import('../../../../../packages/presentation/contracts/studio-model.mjs');

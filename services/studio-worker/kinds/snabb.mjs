@@ -1,0 +1,297 @@
+// Jobbtypen snabb: ett steg i ett snabbjobb (/skapa/snabb), en dealer ur ett foto och/eller en beskrivning.
+// Studio köar kedjan (packages/studio-registry/server/snabb-chain.mjs) och kön kör stegen i ordning
+// (lib/queue.mjs: ett jobb hämtas först när jobbet i `efter` har lyckats). Stegen kör snabblägets bibliotek
+// genom samma stegprocess och förutsättningar som jobbtypen snabblage (createStepRunner i kinds/snabblage.mjs):
+//
+//   plan        gratis: hämtar fotot ur planjobbets mapp, kör bibliotekets plan och skriver snabb-plan.json med
+//               kedjans kostnad (porträtt och dealer), ungefärlig tid och det som saknas i drift för en riktig körning
+//   portratt    fotot som identitetsbild, eller ett porträtt ur beskrivningen (betalt utan foto)
+//   dealer      Dealer Factory, standardvilan, varianter och gest (betalt); bara status klar räknas som lyckat
+//   klippkarta  klippkartan utan scenens material, och leveransen till jobbets mapp (JSON och klippen som <sha256>.mp4)
+//   import      dealern i Admin: workern anropar Admins importväg (POST /studio/api/jobs/<id>/import, Bearer
+//               STUDIO_WORKER_ADMIN_TOKEN) tills den svarar done; Admin-servern gör importen med sina egna funktioner
+//
+// Provläget (payload.prov) kör samma kedja utan att något betalt skickas: planen på riktigt, porträttet och dealern
+// som bibliotekets obetalda steg (med foto läses filmbanken då också), och klippkartan som ett gratis ersättningssteg.
+// Ett betalt steg nekas när planens högsta kostnad för kedjans betalda steg är större än payload.tak (det belopp
+// användaren godkände). Betalt skickas aldrig om: biblioteket skickar bara från status planned, och jobbet har ett försök.
+import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { setTimeout as wait } from 'node:timers/promises';
+import { studioJobBlobKey } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
+import { SNABB_BETALDA, SNABB_PLAN_SCHEMA } from '../../../packages/studio-registry/server/snabb-chain.mjs';
+import { REQUIREMENTS, REQUIREMENT_TEXT, createStepRunner, failure } from './snabblage.mjs';
+
+/**
+ * Scenens beskrivningar som biblioteket kräver i planen men som dealerkedjan aldrig kör (bakgrund, bord och stol
+ * tas i ett senare steg, Jakob 2026-11-06). Värdena är jakob-3:s, som planen redan är prövad med.
+ */
+export const SNABB_SCEN_FORVAL = Object.freeze({ rum: 'ljus nordisk sommarstuga med ribbvägg i ljus ek, två fönster mot granskog och sjö, linnegardiner och ett olivträd',
+  bord: 'ask och salvia, bricka', stol: 'rostfärgad ull' });
+/** Klädseln när beskrivningen inte nämner något plagg (Dealer Factory klär dealern efter den). */
+export const SNABB_KLADSEL = 'vit skjorta och svart väst';
+const PLAGG = /skjorta|blus|kavaj|blazer|väst|tröja|klänning|kostym|t-shirt|pikétröja/i;
+/** Vad varje steg kräver i en riktig körning (bibliotekets krav; klippkartan som paketets utan material). */
+export const SNABB_REQUIREMENTS = Object.freeze({ portratt: [...REQUIREMENTS.portratt], dealer: [...REQUIREMENTS.dealer], klippkarta: ['ffprobe', 'repo', 'skript'] });
+/** Ungefärlig tid i minuter som sidan visar (dealern: fem aleph2-block, vila, sex wan3-klipp och efterarbetet). */
+export const SNABB_TID = Object.freeze({ riktig: { min: 30, max: 60 }, prov: { min: 1, max: 5 } });
+const LABEL = Object.freeze({ plan: 'Plan och kostnad', portratt: 'Porträtt', dealer: 'Dealerns klipp', klippkarta: 'Klippkarta och leverans' });
+const TEXT = Object.freeze({ runway: 'Runway-nyckeln (RUNWAY_API_KEY) i jobbtjänsten',
+  admin: 'Importen till Admin: STUDIO_WORKER_ADMIN_TOKEN och CROUPIER_PUBLIC_ORIGIN i jobbtjänsten (nyckeln också i Admin)' });
+/** Importvägen i Admin för ett jobb (apps/studio/lib/snabb-import-route.mjs). */
+export const snabbImportUrl = (origin, jobId) => `${origin}/studio/api/jobs/${jobId}/import`;
+const IMPORT_TEXT = Object.freeze({ dealer: 'Dealern skapas', clips: 'Klippen läggs in', timing: 'Speltiden mäts', bindings: 'Facken, landningarna och vilan ställs in',
+  fit: 'Passningen sätts', klar: 'Klart' });
+/** Ett anrop till Admins import får som mest så här lång tid (Admin arbetar 45 s per anrop). */
+const IMPORT_CALL_MS = 150_000, IMPORT_CALLS = 400, IMPORT_RETRIES = 5;
+const STOPP = Object.freeze({
+  stoppad: 'Dealersteget stannade',
+  delvis: 'Några klipp blev inte klara. Försök igen hämtar det som väntar; det som redan är klart betalas inte igen.',
+  planerad: 'Inget skickades',
+});
+
+const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
+async function writeAtomic(path, bytes) {
+  const temporary = `${path}.${process.pid}.tmp`;
+  try { await writeFile(temporary, bytes); await rename(temporary, path); } finally { await rm(temporary, { force: true }); }
+}
+async function streamBytes(stream, limit) {
+  const chunks = []; let size = 0;
+  for await (const chunk of stream) { size += chunk.byteLength; if (size > limit) return null; chunks.push(Buffer.from(chunk)); }
+  return Buffer.concat(chunks);
+}
+
+/**
+ * jobBlob läser fotot ur planjobbets mapp (studio-job-blob.mjs med lagrets token, createWorkerKinds i kinds/index.mjs);
+ * övriga val går till createStepRunner (roots, tools, checks, bank, prepare, script, killAfterMs).
+ */
+/**
+ * Det som faktiskt har betalats i kedjan: BETALT-raderna i kedjans journaler (även misslyckade och avbrutna jobb, alla
+ * försök). En rad utan faktiskt belopp (osäkert utfall) räknas med planens högsta pris för det biblioteksjobbet.
+ * Svarar med {credits, jobs}, där jobs är biblioteksjobben (portratt-a, dealer-block_01 …) som redan har kostat.
+ */
+export function paidInJournals(journals, planned = () => 0) {
+  let credits = 0;
+  const jobs = new Set();
+  for (const journal of journals) for (const entry of journal?.entries ?? []) {
+    if (entry?.type !== 'BETALT') continue;
+    const job = /([a-z0-9][a-z0-9_-]*)$/.exec(String(entry.note ?? '').trim())?.[1] ?? null;
+    credits += Number.isFinite(entry.credits) ? entry.credits : planned(job);
+    if (job) jobs.add(job);
+  }
+  return { credits: Math.round(credits * 1000) / 1000, jobs };
+}
+
+export function createSnabbKind({ jobBlob = null, chainJobs = null, pauseMs = 400, fetchImpl = (...args) => fetch(...args), retryMs = 10_000, dropRetryMs = 120_000, ...options } = {}) {
+  const runner = createStepRunner(options);
+  const paths = namn => {
+    const dealer = join(runner.roots.nyDealer, namn), s = join(dealer, 'snabblage');
+    return { dealer, s, plan: join(s, 'plan.json'), planMd: join(s, 'plan.md'), portratt: join(s, '01-portratt'), snabb: join(dealer, 'snabb') };
+  };
+  const pause = signal => wait(pauseMs, undefined, { signal });
+
+  async function readPlan(namn) {
+    try { return JSON.parse(await readFile(paths(namn).plan, 'utf8')); }
+    catch { throw failure('snabb_plan_saknas', 'planen för dealern finns inte i jobbtjänsten; gör om från början'); }
+  }
+  const chainCost = plan => SNABB_BETALDA.map(steg => {
+    const row = plan.steg?.find(item => item.id === steg);
+    return { steg, hogst: Number(row?.ovre ?? 0), forvantat: Number(row?.forvantat ?? 0) };
+  });
+  // Kostnadstaket (payload.tak) är planens högsta kostnad, det belopp användaren godkände. Före varje betalt steg
+  // räknas det som faktiskt har dragits i hela kedjan (BETALT i kedjans journaler, alla försök, osäkra utfall med
+  // planens pris) plus det steget högst kan kosta till: planens pris för stegets biblioteksjobb som ännu inte kostat
+  // något. Blir summan större än taket nekas steget innan något anrop görs. Kan journalerna inte läsas startar inget.
+  async function readJournal(id) {
+    const file = await jobBlob.get(studioJobBlobKey(id, 'journal.json'));
+    if (!file) return null;
+    const bytes = await streamBytes(file.stream, 4 * 1024 * 1024);
+    if (!bytes) throw failure('snabb_kostnadstak', 'en journal i kedjan är för stor för att räknas; inget betalt startas');
+    try { return JSON.parse(bytes.toString('utf8')); } catch { throw failure('snabb_kostnadstak', 'en journal i kedjan går inte att läsa; inget betalt startas'); }
+  }
+  async function capCheck(payload, journal, jobId, steg) {
+    if (typeof chainJobs !== 'function' || typeof jobBlob?.get !== 'function') throw failure('snabb_kostnadstak', 'jobbtjänsten kan inte läsa kedjans journaler; inget betalt startas');
+    const plan = await readPlan(payload.namn);
+    const prices = new Map((plan.steg ?? []).flatMap(row => (row.jobb ?? []).map(job => [job.id, Number(job.ovre ?? 0)])));
+    let journals;
+    try { journals = await Promise.all((await chainJobs(payload.kedja)).filter(row => row.id !== jobId).map(row => readJournal(row.id))); }
+    catch (error) { if (error?.code === 'snabb_kostnadstak') throw error; throw failure('snabb_kostnadstak', 'kedjans journaler kunde inte läsas; inget betalt startas'); }
+    const paid = paidInJournals(journals.filter(Boolean), job => prices.get(job) ?? 0);
+    const remaining = (plan.steg?.find(row => row.id === steg)?.jobb ?? []).filter(job => !paid.jobs.has(job.id)).reduce((sum, job) => sum + Number(job.ovre ?? 0), 0);
+    if (paid.credits + remaining > payload.tak) {
+      throw failure('snabb_kostnadstak', `redan betalt ${paid.credits} credits och steget kan kosta högst ${remaining} till; det godkända taket är ${payload.tak}`);
+    }
+    await journal.note(`Kostnadstak ${payload.tak} credits: betalt hittills ${paid.credits}, steget kan kosta högst ${remaining} till.`);
+  }
+  const outcome = (result, label, { accept = ['klar'] } = {}) => {
+    const status = result?.steg?.status ?? 'okänt';
+    if (accept.includes(status)) return status;
+    const note = result?.steg?.note ? `: ${String(result.steg.note).slice(0, 240)}` : '';
+    throw failure('snabb_steg_ej_klart', `${label}: ${STOPP[status] ?? `status ${status}`}${note}`);
+  };
+  async function upload(journal, name, path, contentType) {
+    if (!existsSync(path)) return false;
+    await journal.artifact(name, await readFile(path), contentType ? { contentType } : {});
+    return true;
+  }
+
+  async function plan({ job, journal, signal, workDir, env }) {
+    const p = job.payload, where = paths(p.namn);
+    let foto = null;
+    if (p.foto) {
+      foto = await journal.step('foto', 'Hämta fotot', async () => {
+        if (typeof jobBlob?.get !== 'function') throw failure('studio_job_storage_unavailable', 'jobbens lager saknas i workern');
+        const stored = await jobBlob.get(studioJobBlobKey(p.foto.jobb, `artifacts/foto.${p.foto.typ}`));
+        const bytes = stored ? await streamBytes(stored.stream, p.foto.size) : null;
+        if (!bytes || bytes.length !== p.foto.size || sha256(bytes) !== p.foto.sha256) throw failure('snabb_foto_saknas', 'fotot finns inte i jobbets mapp eller har ändrats');
+        await mkdir(where.snabb, { recursive: true });
+        const path = join(where.snabb, `foto.${p.foto.typ}`);
+        await writeAtomic(path, bytes);
+        return { path, sha256: p.foto.sha256 };
+      });
+    }
+    // Det som en riktig körning kräver, utan att något hämtas: sidan visar listan, och servern startar inte
+    // en riktig kedja förrän den är tom.
+    const saknas = await journal.step('krav', 'Kontrollera vad som behövs', async () => {
+      const names = [...SNABB_REQUIREMENTS.portratt, ...SNABB_REQUIREMENTS.dealer, ...SNABB_REQUIREMENTS.klippkarta, 'runway'];
+      const lacking = (await runner.missing(names, env)).map(name => TEXT[name] ?? REQUIREMENT_TEXT[name] ?? name);
+      return env.STUDIO_WORKER_ADMIN_TOKEN && env.CROUPIER_PUBLIC_ORIGIN ? lacking : [...lacking, TEXT.admin];
+    });
+    const beskrivning = p.beskrivning ?? null;
+    const dealer = beskrivning ? (PLAGG.test(beskrivning) ? beskrivning : `${beskrivning}, ${SNABB_KLADSEL}`) : `${SNABB_KLADSEL}, lugnt leende`;
+    const indata = { ...SNABB_SCEN_FORVAL, dealer, etikett: p.etikett, adminId: p.namn, ...(foto ? { foto: foto.path, fotoSha256: foto.sha256 } : {}) };
+    const result = await runner.run({ namn: p.namn, steg: 'plan', indata }, { journal, signal, workDir, env, label: LABEL.plan });
+    const library = await readPlan(p.namn);
+    const steg = chainCost(library);
+    const value = {
+      schema: SNABB_PLAN_SCHEMA, namn: p.namn, etikett: p.etikett, prov: p.prov, foto: Boolean(foto),
+      kostnad: { hogst: steg.reduce((sum, row) => sum + row.hogst, 0), forvantat: steg.reduce((sum, row) => sum + row.forvantat, 0) },
+      steg, tid: p.prov ? SNABB_TID.prov : SNABB_TID.riktig, saknas,
+      tolkning: { dealer: library.tolkning?.dealer?.en ?? null, kladsel: library.tolkning?.dealer?.klader ?? null },
+      varningar: (library.varningar ?? []).filter(text => !/--rum|--stol|Bordsstilen/.test(text)),
+    };
+    await journal.step('filer', 'Spara planen', async () => {
+      await journal.artifact('snabb-plan.json', `${JSON.stringify(value, null, 2)}\n`, { contentType: 'application/json' });
+      await upload(journal, 'plan.md', result.files?.['plan.md'] ?? where.planMd, 'text/markdown; charset=utf-8');
+    });
+    return { summary: `Plan för ${p.etikett}: högst ${value.kostnad.hogst} credits, förväntat ${value.kostnad.forvantat}.${saknas.length ? ` Saknas för en riktig körning: ${saknas.join(', ')}.` : ' Allt som behövs finns.'}${p.prov ? ' Provläge: inget betalt skickas.' : ''}` };
+  }
+
+  async function portratt({ job, journal, signal, workDir, env }) {
+    const p = job.payload, send = !p.prov;
+    if (send) await capCheck(p, journal, job.id, 'portratt');
+    await runner.require(runner.requirementsFor('portratt', send), { journal, env });
+    const result = await runner.run({ namn: p.namn, steg: 'portratt', send }, { journal, signal, workDir, env, label: LABEL.portratt });
+    const status = outcome(result, LABEL.portratt, { accept: send ? ['klar'] : ['klar', 'planerad'] });
+    await journal.step('visa', 'Spara porträttet för förhandsvisning', async () => {
+      const dir = paths(p.namn).portratt;
+      if (!await upload(journal, 'portratt.png', join(dir, 'portratt.png'), 'image/png')) await upload(journal, 'portratt.jpg', join(dir, 'portratt.jpg'), 'image/jpeg');
+    });
+    return { summary: status === 'klar' ? `Porträttet för ${p.etikett} är klart.` : `Provläge: porträttet för ${p.etikett} är planerat, inget skickat.` };
+  }
+
+  async function dealer({ job, journal, signal, workDir, env }) {
+    const p = job.payload, send = !p.prov, where = paths(p.namn);
+    const hasPortrait = existsSync(join(where.portratt, 'portratt.png')) || existsSync(join(where.portratt, 'portratt.jpg'));
+    if (!send && !hasPortrait) {
+      // Provläge utan foto: inget porträtt finns, så dealersteget kan inte ens planeras. Ett gratis ersättningssteg.
+      for (const [id, label] of [['referens', 'Referensbild (prov)'], ['block', 'Fem block (prov)'], ['vila', 'Vila, varianter och gest (prov)']]) {
+        await journal.step(id, label, () => pause(signal));
+      }
+      await journal.note('Provläge utan foto: porträttet skapas bara i en riktig körning, så dealerns klipp planeras inte här.');
+      return { summary: `Provläge: dealerns klipp för ${p.etikett} hoppades över (inget foto).` };
+    }
+    if (send) await capCheck(p, journal, job.id, 'dealer');
+    // Filmbanken hämtas i krav (första gången läses den ur Blob); ett fel där blir en läsbar mening på sidan.
+    await runner.require(runner.requirementsFor('dealer', send), { journal, env });
+    const result = await runner.run({ namn: p.namn, steg: 'dealer', send }, { journal, signal, workDir, env, label: LABEL.dealer });
+    const status = outcome(result, LABEL.dealer, { accept: send ? ['klar'] : ['planerad', 'delvis', 'klar'] });
+    if (send) {
+      await journal.step('visa', 'Spara referensbild och vila för förhandsvisning', async () => {
+        await upload(journal, 'referensbild.png', join(where.dealer, 'generated', 'pose', `${p.namn}_vila.png`), 'image/png');
+        await upload(journal, 'vila.mp4', join(where.dealer, 'vila', `${p.namn}_vila_andning_01.mp4`), 'video/mp4');
+      });
+    }
+    return { summary: send ? `Dealerns klipp för ${p.etikett} är klara.` : `Provläge: dealerns klipp för ${p.etikett} är planerade (${status}), inget skickat.` };
+  }
+
+  async function klippkarta({ job, journal, signal, workDir, env }) {
+    const p = job.payload;
+    if (p.prov) {
+      await journal.step('klippkarta', 'Klippkarta (prov)', () => pause(signal));
+      await journal.artifact('leverans.json', `${JSON.stringify({ schema: 'snabb-leverans/1', namn: p.namn, prov: true, json: [], klipp: [] }, null, 2)}\n`, { contentType: 'application/json' });
+      return { summary: `Provläge: klippkartan för ${p.etikett} hoppades över.` };
+    }
+    await runner.require(SNABB_REQUIREMENTS.klippkarta, { journal, env });
+    const result = await runner.run({ namn: p.namn, steg: 'klippkarta' }, { journal, signal, workDir, env, label: LABEL.klippkarta });
+    const leverans = result.leverans;
+    if (!leverans?.klipp?.length) throw failure('snabb_steg_ej_klart', 'klippkartan gav ingen leverans');
+    await journal.step('leverans', 'Spara leveransen för Admin', async () => {
+      for (const row of leverans.json) await journal.artifact(row.artifact, await readFile(row.path), { contentType: 'application/json' });
+      const seen = new Set();
+      for (const row of leverans.klipp) {
+        signal.throwIfAborted();
+        if (seen.has(row.artifact)) continue;
+        seen.add(row.artifact);
+        const bytes = await readFile(row.path);
+        if (bytes.length !== row.size || sha256(bytes) !== row.sha256) throw failure('snabb_steg_ej_klart', `klippet ${row.rel} ändrades under uppladdningen`);
+        await journal.artifact(row.artifact, bytes, { contentType: 'video/mp4' });
+        if (row.v3) await journal.artifact(row.v3Artifact, await readFile(row.v3), { contentType: 'application/json' });
+      }
+      const index = { schema: leverans.schema, namn: leverans.namn, prov: false, json: leverans.json.map(({ rel, artifact }) => ({ rel, artifact })),
+        klipp: leverans.klipp.map(({ rel, sha256: sha, size, artifact, v3Artifact }) => ({ rel, sha256: sha, size, artifact, ...(v3Artifact ? { v3: v3Artifact } : {}) })) };
+      await journal.artifact('leverans.json', `${JSON.stringify(index, null, 2)}\n`, { contentType: 'application/json' });
+    });
+    const counts = result.klippkarta ?? {};
+    return { summary: `Klippkartan för ${p.etikett}: ${counts.klipp ?? leverans.klipp.length} klipp i facken, standardvila ${counts.vila ?? '–'}, ${counts.varianter ?? 0} varianter och ${counts.talfack ?? 0} talfack. Leveransen ligger i jobbets mapp.` };
+  }
+
+  // Importen till Admin: workern anropar Admins importväg tills den svarar done. Varje anrop gör en begränsad del,
+  // och Admin fortsätter där förra anropet slutade (importen är idempotent), så ett nytt försök gör aldrig om något.
+  // Provkörningen skapar inget i Admin: Admin svarar direkt att vägen och nyckeln fungerar.
+  async function importStep({ job, journal, signal, env }) {
+    const p = job.payload, origin = env.CROUPIER_PUBLIC_ORIGIN, token = env.STUDIO_WORKER_ADMIN_TOKEN;
+    if (!origin || !token) throw failure('snabb_import_nyckel_saknas', 'STUDIO_WORKER_ADMIN_TOKEN och CROUPIER_PUBLIC_ORIGIN måste vara satta i jobbtjänsten, och nyckeln i Admin');
+    const url = snabbImportUrl(origin, job.id);
+    let last = null, phase = null, retries = 0;
+    await journal.step('import', 'Till Admin', async () => {
+      for (let call = 1; call <= IMPORT_CALLS && !last?.done; call += 1) {
+        signal.throwIfAborted();
+        let response = null, body = null;
+        try {
+          response = await fetchImpl(url, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json' },
+            body: '{}', redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(IMPORT_CALL_MS)]) });
+          body = await response.json().catch(() => null);
+        } catch (error) { if (signal.aborted) throw error; }
+        // Nätet, en omstart av Admin eller en tidsgräns: samma anrop igen efter en stund (importen är idempotent).
+        // studio_snabb_import_retry: ett lås, en upptagen mätning eller en samtidig skrivning i Admin.
+        const transient = !response || [502, 504].includes(response.status) || body?.error === 'studio_snabb_import_retry'
+          || (response.status === 503 && !String(body?.error ?? '').startsWith('studio_snabb_import'));
+        if (transient) {
+          retries += 1;
+          if (retries > IMPORT_RETRIES) throw failure('snabb_import_misslyckades', `Admin svarade inte (${response?.status ?? 'inget svar'}) efter ${IMPORT_RETRIES} försök`);
+          // Ett anrop utan svar kan fortfarande arbeta i Admin (högst maxDuration): vänta ut det innan samma anrop görs igen.
+          await wait(response ? retryMs : dropRetryMs, undefined, { signal }); call -= 1; continue;
+        }
+        retries = 0;
+        if (!response.ok) throw failure(body?.error === 'studio_snabb_import_unconfigured' ? 'snabb_import_nyckel_saknas' : 'snabb_import_misslyckades',
+          `${body?.detail ?? body?.error ?? `Admin svarade ${response.status}`}${body?.phase ? ` (${body.phase})` : ''}`);
+        if (!body || typeof body.done !== 'boolean') throw failure('snabb_import_misslyckades', 'Admins svar saknade done');
+        if (body.phase !== phase) { phase = body.phase; await journal.note(`Till Admin: ${IMPORT_TEXT[phase] ?? phase}.`); }
+        last = body;
+      }
+    });
+    if (!last?.done) throw failure('snabb_import_misslyckades', `importen blev inte klar efter ${IMPORT_CALLS} anrop`);
+    for (const text of (last.warnings ?? []).slice(0, 10)) await journal.note(`Till Admin: ${String(text).slice(0, 280)}`);
+    return { summary: p.prov ? String(last.summary ?? 'Provkörning: importvägen svarar.') : String(last.summary ?? `${p.etikett} finns i Admin.`) };
+  }
+
+  const STEPS = Object.freeze({ plan, portratt, dealer, klippkarta, import: importStep });
+  return async function runSnabb(context) {
+    const step = STEPS[context.job.payload.steg];
+    if (!step) throw failure('snabb_steg_okant', context.job.payload.steg);
+    return step({ env: {}, ...context });
+  };
+}

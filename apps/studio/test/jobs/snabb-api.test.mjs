@@ -1,0 +1,164 @@
+// Snabbjobbet över HTTP (apps/studio/lib/snabb-api.mjs via studio-jobs-api.mjs): fotot laddas upp till en jobbmapp
+// med typ- och storlekskontroll, servern bygger kedjan (sidan väljer aldrig stegen), Skapa dealern köar resten med
+// planens kostnad som tak, riktiga körningar nekas tills de öppnas och när något saknas i drift, och samma Admin-
+// session, scope och ursprung gäller som för övriga jobbvägar. Kön och Blob är stand-ins.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { createStudioJobsApi } from '../../lib/studio-jobs-api.mjs';
+import { snabbImageType } from '../../lib/snabb-api.mjs';
+import { StudioStorageError } from '../../../../packages/studio-registry/server/document-contract.mjs';
+
+const origin = 'https://studio.example.invalid', scope = { environment: 'jobs-test', workspaceId: 'isolated' };
+const config = { scope, apiBase: '/studio/api/admin', authBase: '/studio/api/auth', allowedOrigins: ['https://public.example.invalid', origin], publicHosts: ['public.example.invalid', 'studio.example.invalid'] };
+const base = `${origin}/studio/api/jobs/snabb`;
+const FOTO_ID = '6f1c2b3a-4d5e-4f60-8a71-000000000401', NEW_ID = '6f1c2b3a-4d5e-4f60-8a71-000000000402';
+const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(4096, 3)]);
+const sha = bytes => createHash('sha256').update(bytes).digest('hex');
+const read = async response => ({ status: response.status, body: await response.json().catch(() => null) });
+
+function fixture({ session, riktigOppen = false, dealers = ['anna'] } = {}) {
+  const rows = new Map(), files = new Map(), calls = [], raced = [];
+  let ids = [FOTO_ID, NEW_ID];
+  const view = row => ({ id: row.id, kind: row.kind, status: row.status, attempts: 0, maxAttempts: row.maxAttempts, payload: row.payload, progress: null, hasJournal: false,
+    createdBy: row.createdBy, createdAt: row.createdAt, availableAt: row.createdAt, startedAt: null, heartbeatAt: null, finishedAt: null, lastError: null, cancelRequestedAt: row.cancelRequestedAt ?? null });
+  let clock = 0;
+  const store = {
+    async ready() { return true; },
+    async enqueueMany(entries, { actor, uniqueName }) {
+      if (entries.some(entry => rows.has(entry.id))) throw new StudioStorageError('studio_conflict', 409);
+      const reserved = [...rows.values()].map(row => row.payload.namn).concat(raced.splice(0));
+      if (uniqueName && reserved.includes(uniqueName.namn)) { calls.push(['name-taken', uniqueName.namn]); throw new StudioStorageError('studio_job_name_taken', 409); }
+      calls.push(['enqueue', entries.map(entry => entry.request.payload.steg), actor]);
+      return entries.map(({ id, request }) => { const row = { id, kind: request.kind, payload: request.payload, maxAttempts: request.maxAttempts, status: 'queued', createdBy: actor, createdAt: new Date(Date.UTC(2026, 10, 6, 10, 0, clock++)).toISOString() }; rows.set(id, row); return view(row); });
+    },
+    async listChain(kind, kedja) { return [...rows.values()].filter(row => row.kind === kind && row.payload.kedja === kedja).map(view); },
+    async listChainIds(kind) { return [...new Set([...rows.values()].filter(row => row.kind === kind).map(row => row.payload.kedja))].reverse(); },
+    async recentNames(kinds) { assert.deepEqual(kinds, ['snabb', 'snabblage']); return [...rows.values()].filter(row => kinds.includes(row.kind)).map(row => row.payload.namn); },
+    async requestCancel(id, { actor }) { const row = rows.get(id); calls.push(['cancel', id, actor]); row.cancelRequestedAt = '2026-11-06T10:05:00.000Z'; return view(row); },
+    async get(id) { const row = rows.get(id); return row ? view(row) : null; },
+    async list() { return [...rows.values()].map(view); },
+  };
+  const blob = {
+    async put(key, body, options) { files.set(key, { body: Buffer.from(body), type: options?.contentType }); return { url: 'x', pathname: key }; },
+    async get(key) { const value = files.get(key); return value ? { stream: new Blob([value.body]).stream(), size: value.body.length, contentType: value.type } : null; },
+  };
+  const authorize = async () => { if (session === null) throw Object.assign(new Error('studio_login_required'), { statusCode: 401 }); return session ?? { user: 'Personal', role: 'admin', scope }; };
+  const api = createStudioJobsApi({ authorize, config, store, blob, dealerIds: async () => dealers, snabbOptions: { riktigOppen, newId: () => ids.shift() } });
+  const request = (method, path = '', body, headers = {}) => new Request(base + path, { method,
+    headers: { origin, 'sec-fetch-site': 'same-origin', cookie: 'bo_jwt=fixture', ...(body === undefined ? {} : { 'content-type': Buffer.isBuffer(body) ? 'image/jpeg' : 'application/json' }), ...headers },
+    ...(body === undefined ? {} : { body: Buffer.isBuffer(body) ? body : JSON.stringify(body) }) });
+  const call = async (...args) => read(await api.handle(request(...args)));
+  const finish = (steg, status = 'succeeded') => { for (const row of rows.values()) if (row.payload.steg === steg && row.status === 'queued') row.status = status; };
+  const planFile = (kedja, value) => files.set(`croupier/jobs/${kedja}/artifacts/snabb-plan.json`, { body: Buffer.from(JSON.stringify(value)), type: 'application/json' });
+  return { api, call, rows, files, calls, finish, planFile, raced };
+}
+const planValue = (extra = {}) => ({ schema: 'snabb-plan/1', prov: false, kostnad: { hogst: 1867, forvantat: 1754 }, saknas: [], steg: [], ...extra });
+
+test('the photo is stored in a job folder as an image only, with its size and sha256', async () => {
+  const f = fixture();
+  const stored = await f.call('POST', '/foto', jpeg);
+  assert.equal(stored.status, 201, JSON.stringify(stored.body));
+  assert.deepEqual(stored.body.foto, { jobb: FOTO_ID, sha256: sha(jpeg), size: jpeg.length, typ: 'jpg' });
+  assert.deepEqual(f.files.get(`croupier/jobs/${FOTO_ID}/artifacts/foto.jpg`).body, jpeg);
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(2048)]);
+  assert.equal(snabbImageType(png), 'png');
+  for (const [body, headers, status] of [[Buffer.from('GIF89a'.padEnd(2048, 'x')), {}, 400], [png, {}, 400], [jpeg, { 'content-type': 'text/plain' }, 400],
+    [jpeg, { 'content-length': String(5 * 1024 * 1024) }, 413], [Buffer.from([0xff, 0xd8, 0xff]), {}, 400]]) {
+    const answer = await f.call('POST', '/foto', body, headers);
+    assert.deepEqual([answer.status, answer.body?.error], [status, 'snabb_foto_ogiltig'], JSON.stringify(headers));
+  }
+  assert.equal((await f.call('POST', '/foto', jpeg, { origin: 'https://evil.example.invalid' })).status, 403);
+  assert.equal(f.files.size, 1, 'nothing else was stored');
+});
+
+test('a new chain queues only the plan, with a free dealer id; the page never chooses the steps', async () => {
+  const f = fixture();
+  const { body: { foto } } = await f.call('POST', '/foto', jpeg);
+  const created = await f.call('POST', '', { etikett: '  Anna  ', foto, prov: true });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  const chain = created.body.kedja;
+  assert.equal(chain.kedja, FOTO_ID, 'the plan job is the folder the photo already lies in');
+  assert.deepEqual([chain.namn, chain.etikett, chain.prov, chain.foto, chain.lage], ['prov-anna', 'Anna', true, 'jpg', 'kontroll']);
+  assert.deepEqual(chain.steg.map(row => row.status), ['vantar', 'inte-startat', 'inte-startat', 'inte-startat', 'inte-startat']);
+  assert.equal(chain.steg[0].job.files.artifacts, `/studio/api/jobs/${FOTO_ID}/files/artifacts/`);
+  assert.deepEqual(f.calls, [['enqueue', ['plan'], 'Personal']]);
+  // A description alone gets a new id and the dealer id avoids the project's dealers.
+  // Ett pensionerat eller reserverat id väljs aldrig: importen skulle neka det efter de betalda stegen.
+  const retired = await fixture({ riktigOppen: true, dealers: [] }).call('POST', '', { etikett: 'Vera', beskrivning: 'kvinna', prov: false });
+  assert.notEqual(retired.body.kedja.namn, 'vera');
+  const real = fixture({ riktigOppen: true, dealers: ['anna'] });
+  const described = await real.call('POST', '', { etikett: 'Anna', beskrivning: 'kvinna 35 år, mörkt hår', prov: false });
+  assert.deepEqual([described.status, described.body.kedja.namn, described.body.kedja.kedja], [201, 'anna-2', FOTO_ID]);
+  for (const body of [{ etikett: '', beskrivning: 'x', prov: true }, { etikett: 'Anna', prov: true }, { etikett: 'Anna', beskrivning: 'x', prov: 'ja' },
+    { etikett: 'Anna', beskrivning: 'x', prov: true, steg: ['dealer'] }]) {
+    assert.deepEqual([(await f.call('POST', '', body)).body?.error], ['snabb_ogiltig'], JSON.stringify(body));
+  }
+  assert.deepEqual([(await f.call('POST', '', { etikett: 'Anna', beskrivning: 'x', prov: false })).status], [422], 'real runs stay closed until the import exists');
+  assert.equal((await f.call('POST', '', { etikett: 'Anna', foto: { ...foto, sha256: 'b'.repeat(64) }, prov: true })).body.error, 'snabb_foto_saknas');
+  // A name taken by another chain between the read and the insert gives the next free one.
+  const race = fixture({ dealers: [] });
+  const raced = await race.call('POST', '', { etikett: 'Bo', beskrivning: 'man', prov: true });
+  assert.deepEqual([raced.status, raced.body.kedja?.namn], [201, 'prov-bo'], JSON.stringify(raced.body));
+  race.raced.push('prov-bo-2');
+  const second = await race.call('POST', '', { etikett: 'Bo', beskrivning: 'man', prov: true });
+  assert.deepEqual([second.status, second.body.kedja?.namn], [201, 'prov-bo-3'], JSON.stringify(second.body));
+  assert.deepEqual(race.calls.filter(row => row[0] === 'name-taken'), [['name-taken', 'prov-bo-2']]);
+});
+
+test('the general jobs route refuses the chain kind: only the snabb route chooses the steps and the cap', async () => {
+  const f = fixture({ riktigOppen: true });
+  const payload = { kedja: NEW_ID, nr: 2, efter: FOTO_ID, steg: 'dealer', namn: 'anna', etikett: 'Anna', prov: false, tak: 100000 };
+  const answer = await read(await f.api.handle(new Request(`${origin}/studio/api/jobs`, { method: 'POST',
+    headers: { origin, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'snabb', payload }) })));
+  assert.deepEqual([answer.status, answer.body.error], [400, 'studio_job_kind_chain']);
+  assert.equal(f.rows.size, 0);
+});
+
+test('Skapa dealern queues the rest only after the plan, with the plan cap; a running chain and a finished one refuse', async () => {
+  const f = fixture({ riktigOppen: true });
+  const { body: { kedja: { kedja } } } = await f.call('POST', '', { etikett: 'Bo', beskrivning: 'man 40 år, kort hår', prov: false });
+  assert.equal((await f.call('POST', `/${kedja}/fortsatt`, {})).body.error, 'snabb_pagar');
+  f.finish('plan');
+  assert.equal((await f.call('POST', `/${kedja}/fortsatt`, {})).body.error, 'snabb_plan_saknas', 'no plan file: nothing is queued');
+  // Saknades något när planen gjordes: fortsätt gör om kontrollen (gratis) i stället för att kedjan fastnar.
+  // Rött före rättelsen: svaret var 422 snabb_saknas_i_drift för gott, även när det saknade hade tillkommit.
+  f.planFile(kedja, planValue({ saknas: ['Runway-nyckeln (RUNWAY_API_KEY) i jobbtjänsten'] }));
+  const recheck = await f.call('POST', `/${kedja}/fortsatt`, {});
+  assert.deepEqual([recheck.status, recheck.body.kedja.lage], [202, 'kontroll'], JSON.stringify(recheck.body));
+  const plans = [...f.rows.values()].filter(row => row.payload.steg === 'plan');
+  assert.deepEqual(plans.map(row => row.payload.nr), [1, 2]);
+  assert.equal([...f.rows.values()].filter(row => row.payload.steg !== 'plan').length, 0, 'nothing paid is queued while something is missing');
+  f.finish('plan');
+  f.planFile(plans[1].id, planValue());
+  const started = await f.call('POST', `/${kedja}/fortsatt`, {});
+  assert.equal(started.status, 202, JSON.stringify(started.body));
+  assert.equal(started.body.kedja.lage, 'pagar');
+  const queued = [...f.rows.values()].filter(row => row.payload.steg !== 'plan');
+  assert.deepEqual(queued.map(row => [row.payload.steg, row.payload.tak, row.payload.prov]), [['portratt', 1867, false], ['dealer', 1867, false], ['klippkarta', 1867, false], ['import', 1867, false]]);
+  assert.equal((await f.call('POST', `/${kedja}/fortsatt`, {})).body.error, 'snabb_pagar');
+  // Avbryt asks the queue to cancel every unfinished job of the chain.
+  const cancelled = await f.call('POST', `/${kedja}/cancel`, {});
+  assert.equal(cancelled.status, 202); assert.equal(cancelled.body.kedja.avbryts, true);
+  assert.equal(f.calls.filter(row => row[0] === 'cancel').length, 4);
+  for (const steg of ['portratt', 'dealer', 'klippkarta', 'import']) f.finish(steg);
+  assert.equal((await f.call('GET', `/${kedja}`)).body.kedja.lage, 'klar');
+  assert.equal((await f.call('POST', `/${kedja}/fortsatt`, {})).body.error, 'snabb_klar');
+  const listed = await f.call('GET');
+  assert.deepEqual([listed.body.riktigOppen, listed.body.kedjor.map(row => row.kedja)], [true, [kedja]]);
+});
+
+test('a prov chain starts without a cap and while real runs are closed; unknown chains are 404 and the session rules hold', async () => {
+  const f = fixture();
+  const { body: { kedja: { kedja } } } = await f.call('POST', '', { etikett: 'Prov', beskrivning: 'kvinna', prov: true });
+  f.finish('plan');
+  f.planFile(kedja, planValue({ prov: true, saknas: ['Runway-nyckeln (RUNWAY_API_KEY) i jobbtjänsten'] }));
+  const started = await f.call('POST', `/${kedja}/fortsatt`, {});
+  assert.equal(started.status, 202, JSON.stringify(started.body));
+  assert.deepEqual([...f.rows.values()].filter(row => row.payload.steg !== 'plan').map(row => row.payload.tak), [0, 0, 0, 0]);
+  assert.equal((await f.call('GET', '/6f1c2b3a-4d5e-4f60-8a71-000000000999')).status, 404);
+  assert.equal((await f.call('GET', '/not-an-id')).status, 404);
+  assert.equal((await f.call('POST', `/${kedja}/fortsatt`, {}, { 'sec-fetch-site': 'cross-site' })).status, 403);
+  assert.equal((await read(await fixture({ session: null }).api.handle(new Request(base, { headers: { origin } })))).status, 401);
+  assert.equal((await read(await fixture({ session: { user: 'Personal', role: 'reader', scope } }).api.handle(new Request(base, { headers: { origin } })))).status, 403);
+});

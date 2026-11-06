@@ -1,5 +1,6 @@
 // Studio-jobbens filer i privat Blob: croupier/jobs/<id>/journal.json, PAKET.md och artifacts/<namn>.
-// Workern (services/studio-worker) skriver; Studio-API:t läser och strömmar dem bakom Admin-sessionen.
+// Workern (services/studio-worker) skriver; Studio-API:t läser och strömmar dem bakom Admin-sessionen, och
+// skriver bara snabbjobbets foto (artifacts/foto.<typ>, apps/studio/lib/snabb-api.mjs) innan planen köas.
 // Nycklarna valideras av studio-jobs-contract.mjs och ligger utanför produktens mediakontrakt
 // (validatePrivateMedia godtar bara croupier/media/), så inget här kan bli material, publiceras eller
 // raderas av produktens flöden. Konsumenten skickar sin egen @vercel/blob-laddare, så att modulen löses

@@ -21,6 +21,17 @@ for (const format of ['mobile', 'desktop']) tableGeometry[format].autoScale = de
 const lowTableGeometry = structuredClone(tableGeometry);
 lowTableGeometry.desktop.autoScale = { landing: false, cardSize: true, chips: true };
 lowTableGeometry.desktop.seats = lowTableGeometry.desktop.seats.map((seat, i) => ({ ...seat, card: { x: .01 + .98 * i / 6, y: .782 + Math.sin(Math.PI * i / 6) * .068 } }));
+// Two production placements on Vera · Nordisk's wide table (6 Nov 2026). ?plane=j1h (dealer scale 0.741) sets its
+// desktop row by explicit landings where the betting spots stood at 1920x1080 (rings about x 760-1160, y 710-790).
+// ?plane=j3 is the chosen larger dealer as published: desktop dealer {scale 1.1, x 0, y 0.105256} on the filmed
+// landings (cards about x 668-1252, the middle spot's lower edge near y 849). The HUD must not depend on either.
+const PLACEMENT = { j1h: [.207, .793, .6107, .033] };
+const placedRow = (x0, x1, y, arc) => { const geometry = structuredClone(tableGeometry);
+  geometry.desktop.autoScale = { landing: false, cardSize: true, chips: true };
+  geometry.desktop.seats = geometry.desktop.seats.map((seat, i) => ({ ...seat, card: { x: x0 + (x1 - x0) * i / 6, y: y + Math.sin(Math.PI * i / 6) * arc } }));
+  return geometry; };
+export const placementGeometries = { j1h: placedRow(...PLACEMENT.j1h), j3: tableGeometry };
+const dealerTransforms = { j3: { scale: 1.1, x: 0, y: .105256 } };
 
 export const roomId = 'layout-room', actorId = 'layout-alice';
 const selection = { lane: 'layout-lane', dealer: 'paow', localDealer: 'paow', presentation: 'local', operator: 'fixture',
@@ -39,15 +50,20 @@ const pageScript = `
   const mode=new URLSearchParams(location.search).get('plane'),plane=mode==='film';
   // ?plane=table: the composed canvas (1920x1080, a phone 1080x1920) contain-fitted to the scene, as the compositor
   // draws it; the dealer plane is that canvas's 1080x1920 stage, which places the cards and the seats.
-  const stage=()=>{const scene=document.getElementById('scene').getBoundingClientRect(),phone=scene.width<scene.height;
-    const dims=phone?[1080,1920]:[1920,1080],fit=Math.min(scene.width/dims[0],scene.height/dims[1]),s=Math.min(dims[0]/1080,dims[1]/1920);
-    return {layout:phone?'mobile':'desktop',x:(scene.width-dims[0]*fit)/2+(dims[0]-1080*s)/2*fit,y:(scene.height-dims[1]*fit)/2+(dims[1]-1920*s)/2*fit,scale:s*fit};};
-  const tableGeometry=mode==='low'?${JSON.stringify(lowTableGeometry)}:${JSON.stringify(tableGeometry)};
+  // A placement's desktop dealer transform ({scale, x, y} as in the composition settings) moves the dealer plane.
+  const transforms=${JSON.stringify(dealerTransforms)};let transform=transforms[mode]??{scale:1,x:0,y:0};
+  const stage=()=>{const scene=document.getElementById('scene').getBoundingClientRect(),phone=scene.width<scene.height,t=phone?{scale:1,x:0,y:0}:transform;
+    const dims=phone?[1080,1920]:[1920,1080],fit=Math.min(scene.width/dims[0],scene.height/dims[1]),s=Math.min(dims[0]/1080,dims[1]/1920)*t.scale;
+    return {layout:phone?'mobile':'desktop',x:(scene.width-dims[0]*fit)/2+((dims[0]-1080*s)/2+t.x*dims[0])*fit,y:(scene.height-dims[1]*fit)/2+((dims[1]-1920*s)/2+t.y*dims[1])*fit,scale:s*fit};};
+  const geometries={table:${JSON.stringify(tableGeometry)},low:${JSON.stringify(lowTableGeometry)},...${JSON.stringify(placementGeometries)}};
+  let tableGeometry=geometries[mode]??geometries.table;const geometryListeners=new Set();
   let composition=plane?{referencePlane(){const scene=document.getElementById('scene').getBoundingClientRect(),scale=Math.min(scene.width/1080,scene.height/1920);
       return{x:(scene.width-1080*scale)/2,y:(scene.height-1920*scale)/2,scale,sourceAligned:true};},onGeometryChange:()=>()=>{},setBackground(){},setTable(){},close(){}}
-    :mode==='table'||mode==='low'?{referencePlane(){const {layout,...dealerPlane}=stage();
+    :['table','low','j1h','j3'].includes(mode)?{referencePlane(){const {layout,...dealerPlane}=stage();
       return{tableGeometry,tableLayout:layout,tableId:tableGeometry.tableId,rect:{x:dealerPlane.x,y:dealerPlane.y,width:1080*dealerPlane.scale,height:1920*dealerPlane.scale},dealerPlane};},
-      onGeometryChange:()=>()=>{},setBackground(){},setTable(){},close(){}}:null;
+      // A published placement can change under an open table (a table image or dealer plane that loads late): the
+      // presentation then lays the seats out again without a new snapshot (window.fixture.placement).
+      onGeometryChange:listener=>{geometryListeners.add(listener);return()=>geometryListeners.delete(listener);},setBackground(){},setTable(){},close(){}}:null;
   // Rotation coverage uses the real scene selector and reference plane. Only
   // drawing/media bytes are synthetic; stage/table geometry is production code.
   if(mode==='composed'){
@@ -73,8 +89,10 @@ const pageScript = `
     createCommands:()=>({state:'idle',async send(intent){if(sendDelay>0)await new Promise(done=>setTimeout(done,sendDelay));sent.push(intent);return{status:'ok',result:{op:intent.op,version:replyVersion,...(intent.op==='pause'?{pausedUntil:0}:{})}};},retry(){},stop(){this.state='stopped';}}),
     createSocket:options=>{restore=options.restoreSnapshot;return{start(){},stop(){},reconnect(){},status:()=>({state:'running'})};},
     createPresentation:async options=>mountSharedRoomPresentation({...options,createComposition:()=>composition,
-      loadAdapters:async()=>[{PerformancePlayer:Player},{createLocalPresentation:async media=>({state(){},prepareSequence(){},present:async()=>true,close(){},start(){media.onIdle();}})},{createLocalCardOverlay}]})});
-  window.fixture={app,sent,stage,referencePlane:()=>composition?.referencePlane(),push:snapshot=>restore(snapshot,{signal:connection.signal,receivedAt:Date.now()}),delay:ms=>{sendDelay=ms;},replyVersion:version=>{replyVersion=version;},ready:true};
+      loadAdapters:async()=>[{PerformancePlayer:Player},{createLocalPresentation:async media=>({state(){},prepareSequence(){},present:async()=>true,close(){},start(){media.onIdle();}})},{createLocalCardOverlay:(...args)=>{const overlay=createLocalCardOverlay(...args);
+        // The last layout the presentation handed the cards (geometryWarning, filmed projection) for the tests.
+        return {...overlay,setProjection(projection,...rest){if(window.fixture)window.fixture.projection=projection;return overlay.setProjection(projection,...rest);}};}}]})});
+  window.fixture={app,sent,stage,referencePlane:()=>composition?.referencePlane(),push:snapshot=>restore(snapshot,{signal:connection.signal,receivedAt:Date.now()}),delay:ms=>{sendDelay=ms;},replyVersion:version=>{replyVersion=version;},placement:name=>{tableGeometry=geometries[name];transform=transforms[name]??{scale:1,x:0,y:0};for(const listener of geometryListeners)listener();},ready:true};
 `;
 
 export function tableSnapshot({ version = 1, own = [], active = own.length > 0, others = {}, phase = 'bets', bets = {}, round = null, plan = null, settings = {}, currency = 'USD', lastSettlement = null } = {}) {
@@ -154,8 +172,8 @@ export async function openLayoutFixture(browserModule, { channel } = {}) {
       if (outputRoot.startsWith(resolve(tmpdir()) + sep)) await rm(outputRoot, { recursive: true, force: true }); } };
 }
 
-// Every visible control must be the topmost element at its own centre, no two controls may overlap, and the
-// status line may cover none of them. Returns readable findings, empty when the layout holds.
+// Every visible control must be the topmost element at its own centre, no two controls may overlap, the status line
+// may cover none of them and no bottom control covers a box. Returns readable findings, empty when the layout holds.
 export function measureLayout() {
   const shown = node => { for (let el = node; el; el = el.parentElement) { const style = getComputedStyle(el);
     if (el.hidden || style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) return false; } return true; };
@@ -178,6 +196,18 @@ export function measureLayout() {
       findings.push(`${controls[i].label} överlappar ${controls[j].label}`);
   const banner = document.getElementById('banner');
   if (banner && shown(banner)) for (const { rect, label } of controls) if (overlap(banner.getBoundingClientRect(), rect)) findings.push(`statusraden täcker ${label}`);
+  // The bottom controls (status line, Nästa runda, wallet, chips, table buttons, dock, decisions) cover no visible part
+  // of a box: its betting spot, number and state, place marker, cards or hand total, wherever the placement put them.
+  const visible = selector => [...document.querySelectorAll(selector)].filter(node => shown(node))
+    .map(node => ({ node, rect: node.getBoundingClientRect() })).filter(item => item.rect.width > 0 && item.rect.height > 0);
+  const hud = visible('#hud-bottom button, #hud-bottom select, #hud-bottom summary, #banner, #wallet, #shared-room-timer');
+  const boxes = visible('#seats .seat:not([hidden]) :is(.seat-shared-join, .seat-shared-number, .seat-shared-state, .seat-shared-place), #local-card-overlay .playing-card, #local-card-overlay .card-totals [data-seat]');
+  const parts = { 'seat-shared-join': 'insatsring', 'seat-shared-number': 'nummer', 'seat-shared-state': 'status', 'seat-shared-place': 'platsmarkör' };
+  const part = node => node.closest('.seat') ? `ruta ${Number(node.closest('.seat').dataset.seat) + 1} ${parts[[...node.classList].find(c => parts[c])]}`
+    : node.matches('.playing-card') ? 'kort' : `summa ${node.dataset.seat}`;
+  const bar = node => ({ banner: 'statusraden', wallet: 'saldoraden', 'shared-room-timer': 'tiden' })[node.id] ?? name(node);
+  for (const item of hud) for (const box of boxes) if (!item.node.contains(box.node) && overlap(item.rect, box.rect))
+    findings.push(`${bar(item.node)} täcker ${part(box.node)}`);
   if (document.documentElement.scrollWidth > innerWidth + 0.5) findings.push(`vågrät scroll: ${document.documentElement.scrollWidth} > ${innerWidth}`);
   return findings;
 }

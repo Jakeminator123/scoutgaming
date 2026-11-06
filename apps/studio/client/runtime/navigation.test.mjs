@@ -169,6 +169,22 @@ for(const route of ['/admin/accounts?flik=personal','/admin/system?flik=integrat
   });
 }
 
+test('a tool on a Next page changes only the query in place; another path is a document load through the same guards',()=>{
+  const page='/admin/ny/dealers/dragan';
+  const h=harness(page);
+  assert.equal(h.api.navigate(page+'?panel=intake'),true);
+  assert.equal(h.location.search,'?panel=intake');
+  assert.deepEqual(h.native,[],'the query stays in the page');
+  assert.equal(h.api.navigate('/admin/scenes'),true);
+  assert.equal(h.native.length,1);
+  assert.equal(h.native[0].method,'assign');
+  assert.equal(h.native[0].href,'/admin/scenes');
+  const guarded=harness(page);
+  guarded.window.addEventListener('scout:navigate',event=>event.preventDefault());
+  assert.equal(guarded.api.navigate('/admin/scenes'),false);
+  assert.deepEqual(guarded.native,[],'a veto stops the load');
+});
+
 test('native service navigation canonicalizes account bookmarks into Konton and System and preserves context and destination fragments',()=>{
   for(const [bookmark,href] of [['/admin/admin/players?tab=users#invite','/admin/accounts?flik=spelare&tab=users#invite'],['/admin/admin/accounts#invite','/admin/accounts?flik=personal#invite'],
     ['/admin/admin/api','/admin/system?flik=integration'],['/admin/players','/admin/accounts?flik=spelare'],['/studio/admin/admin/players','/admin/accounts?flik=spelare'],
