@@ -304,12 +304,21 @@ Härledningen är ingen visuell acceptans.
   (`packages/presentation/server/lobby-media-derivation.mjs`, ffmpeg) läser
   dealerns kopplade grundloop, mäter första rutan (`measureFrame`: hjässa och
   hals) och tar ett kvadratiskt utsnitt kring huvud och skuldror
-  (`lobbyCropFor`, 62 % av kortsidan). Den gröna nyckeln ersätts med lobbyns
-  vita duk med produktens egen nyckel (`keyAlpha` som `lut2`, despill som i
-  kompositören), så dealern ser ut som vid bordet; lobbyn nycklar vitt
-  (`dealer-key-filter.tsx`). Stillbilden är JPEG 720 × 720, loopen MP4
-  540 × 540, högst 4 s, utan ljudspår. Motorn skriver inget: filerna svaras
-  som base64 med mått och fakta.
+  (`lobbyCropFor`, 62 % av kortsidan). Friläggningen är produktens egen nyckel
+  (`keyAlpha` som `lut2`) med kompositörens kantbehandling, så dealern ser ut
+  som vid bordet: masken i full utsnittsupplösning mjukad med kompositörens
+  femtappskors, 30 % choke inom 3 px från skärmen, kantfärgen uppblandad ur
+  skärmens färg (annars blir håret brunt i kanten) och grönt spill klämt
+  (G högst max(R, B) + 0,02 inne i dealern, högst medelvärdet av R och B där
+  hon är genomskinlig). Stillbilden är PNG 720 × 720 med alfa, så lobbyns
+  miljö syns genom håret utan vit eller grön rand. Loopen är MP4 540 × 540,
+  högst 4 s, utan ljudspår, med dealern över vit duk och hård kant; lobbyn
+  nycklar duken vitt (`dealer-key-filter.tsx`, en pixels choke, ingen
+  stängning som fyller hårglipor med vita block). Dealerns egna färger går
+  mjukt ned under nyckelns tröskel (`LOBBY_WHITE_KNEE`: högst 240 av 255), så
+  en vit skjorta skärs aldrig bort. Motorn skriver inget: filerna svaras som
+  base64 med mått och fakta. Lobbymedia som skapades före ändringen har JPEG
+  över vitt och grön kant kvar tills någon trycker **Skapa om lobbymedia**.
 - **Lagring.** Admin (`POST /studio/api/dealers/lobby-media`,
   `apps/studio/lib/dealers/dealer-lobby-media-api.mjs`) kontrollerar att källan
   är dealerns kopplade grundloop, lagrar filerna i privat Blob under

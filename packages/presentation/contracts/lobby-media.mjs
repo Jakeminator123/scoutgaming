@@ -6,8 +6,9 @@ const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/, SHA256 = /^[a-f0-9
 export const LOBBY_MEDIA_ROLE = 'portrait';
 export const LOBBY_STILL_TYPES = Object.freeze(['image/jpeg', 'image/png', 'image/webp']);
 export const LOBBY_LOOP_TYPES = Object.freeze(['video/mp4', 'video/webm']);
-// The derived files: a square around the dealer's head and shoulders, the green key replaced by the lobby's white
-// sheet (the lobby keys white, client/lobby/components/dealer-key-filter.tsx), the loop silent and short.
+// The derived files: a square around the dealer's head and shoulders, the still cut out with transparency and the
+// loop over the lobby's white sheet (the lobby keys white, client/lobby/components/dealer-key-filter.tsx), silent
+// and short.
 export const LOBBY_MEDIA_PLANE = Object.freeze({ still: 720, loop: 540, loopMaxMs: 4000 });
 const fail = message => { throw Object.assign(new Error(message), { code: 'studio_invalid_lobby_media', statusCode: 422 }); };
 const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
