@@ -17,6 +17,9 @@ const abort = signal => {
  * session is first read only for provenance, then locked last and compared in
  * full. G also fences an absent BO epoch row, whose existing meaning is zero.
  * The caller must retain this outer transaction through command and response.
+ * With snapshot:true the same reads run in the caller's shared read snapshot
+ * (REPEATABLE READ READ ONLY, no G/S): one committed state and no row locks.
+ * A read, never a command, uses it; its caller captures twice and compares.
  */
 export function createSharedCommandAuth({ db, boDb, scope, playerAccounts = false, now = Date.now } = {}) {
   if (![db, boDb].every(value => typeof value?.prepare === 'function'
@@ -25,29 +28,32 @@ export function createSharedCommandAuth({ db, boDb, scope, playerAccounts = fals
     throw new TypeError('Explicit shared command authentication adapters required');
   }
   const studioScope = Object.freeze(validateStudioScope(scope));
-  const assertCurrent = signal => {
+  const assertCurrent = (signal, snapshot = false) => {
     abort(signal);
-    db.assertSharedTransaction({ studioScope, serialize: true });
-    boDb.assertSharedTransaction({ studioScope, serialize: true });
+    const mode = snapshot ? { studioScope, snapshot: true } : { studioScope, serialize: true };
+    db.assertSharedTransaction(mode);
+    boDb.assertSharedTransaction(mode);
   };
   const clock = () => {
     const value = now();
     if (!Number.isSafeInteger(value) || value < 0) throw new TypeError('Invalid shared command clock');
     return value;
   };
-  async function read(database, sql, parameters, signal) {
-    assertCurrent(signal);
-    const row = await database.prepare(sql).get(...parameters);
-    assertCurrent(signal);
-    return row;
-  }
-  async function bindingById(sessionId, { actorId, signal } = {}) {
-    assertCurrent(signal);
+  async function bindingById(sessionId, { actorId, signal, snapshot = false } = {}) {
+    if (typeof snapshot !== 'boolean') throw new TypeError('Invalid shared command read mode');
+    // A snapshot has one committed state and takes no row lock: its row locks are left out there.
+    const read = async (database, sql, parameters) => {
+      assertCurrent(signal, snapshot);
+      const row = await database.prepare(snapshot ? sql.replace(/ FOR\sSHARE$/, '') : sql).get(...parameters);
+      assertCurrent(signal, snapshot);
+      return row;
+    };
+    assertCurrent(signal, snapshot);
     const digest = typeof sessionId === 'string' && /^player-([a-f0-9]{64})$/.exec(sessionId)?.[1];
     if (!digest || typeof actorId !== 'string' || !actorId) return null;
     const first = copySession(await read(db,
       'SELECT player_id,source_stamp,display_name,expires FROM player_sessions WHERE digest=? AND expires>?',
-      [digest, clock()], signal));
+      [digest, clock()]));
     if (!first || first.player_id !== actorId || !Number.isSafeInteger(first.expires)
       || first.expires <= clock() || typeof first.source_stamp !== 'string') return null;
     const local = /^local:([a-f0-9]{64})$/.exec(first.source_stamp);
@@ -56,7 +62,7 @@ export function createSharedCommandAuth({ db, boDb, scope, playerAccounts = fals
     const partner = /^partner:([^:]+):([a-f0-9]{64})$/.exec(first.source_stamp);
     if (!local && !credential && !partner || local && !playerAccounts) return null;
 
-    const player = await read(db, 'SELECT id,status FROM players WHERE id=? FOR SHARE', [actorId], signal);
+    const player = await read(db, 'SELECT id,status FROM players WHERE id=? FOR SHARE', [actorId]);
     if (!player || player.id !== actorId || player.status !== 'active') return null;
     let operatorId;
     if (partner) {
@@ -64,24 +70,24 @@ export function createSharedCommandAuth({ db, boDb, scope, playerAccounts = fals
       // as rotation and revocation take it before deleting sessions. A rotated, revoked, external
       // wallet or company-less key binds nothing. Its company is read tolerantly until PR C.
       const key = await read(boDb, "SELECT id,secret,revoked_at,wallet_url,to_jsonb(k)->>'operator_id' AS operator_id FROM api_keys k WHERE id=? FOR SHARE",
-        [partner[1]], signal);
+        [partner[1]]);
       if (!key || key.id !== partner[1] || key.revoked_at || key.wallet_url || typeof key.secret !== 'string'
         || createHash('sha256').update(key.secret).digest('hex') !== partner[2]) return null;
       operatorId = keyOperator(key);
       if (operatorId === null) return null;
     } else if (local) {
-      const account = await read(db, 'SELECT player_id,salt,hash FROM player_accounts WHERE player_id=? FOR SHARE', [actorId], signal);
+      const account = await read(db, 'SELECT player_id,salt,hash FROM player_accounts WHERE player_id=? FOR SHARE', [actorId]);
       if (!account || account.player_id !== actorId || fingerprint(account) !== local[1]) return null;
     } else {
-      const link = await read(db, 'SELECT craig_user_id FROM craig_player_links WHERE player_id=? FOR SHARE', [actorId], signal);
+      const link = await read(db, 'SELECT craig_user_id FROM craig_player_links WHERE player_id=? FOR SHARE', [actorId]);
       if (!link || typeof link.craig_user_id !== 'string' || !link.craig_user_id) return null;
-      const user = await read(boDb, 'SELECT id,salt,hash FROM users WHERE id=? FOR SHARE', [link.craig_user_id], signal);
+      const user = await read(boDb, 'SELECT id,salt,hash FROM users WHERE id=? FOR SHARE', [link.craig_user_id]);
       if (!user || String(user.id) !== link.craig_user_id
         || fingerprint(user) !== credential[1]) return null;
     }
     const locked = await read(db,
       'SELECT player_id,source_stamp,display_name,expires FROM player_sessions WHERE digest=? AND expires>? FOR SHARE',
-      [digest, clock()], signal);
+      [digest, clock()]);
     if (!sameSession(first, locked) || locked.expires <= clock()) return null;
     return Object.freeze({ actorId, sessionId, expiresAt: locked.expires,
       ...(partner ? { partnerKeyId: partner[1], operatorId } : { partnerKeyId: null }) });

@@ -19,7 +19,8 @@ export async function sharedRoomPresentationRead({request,playerId,signal},withA
     const roomId=match[1],binding=match[2]==='binding';
     if(binding) {
       if(!strictQuery(url,['configVersion','windowId']))fail();
-      const value=await withActiveRoomPresentation({request,playerId,roomId,signal,expected:{configVersion:url.searchParams.get('configVersion'),windowId:url.searchParams.get('windowId')}},
+      // The binding may come from the session's latest grant for the room, confirmed against the room's committed window.
+      const value=await withActiveRoomPresentation({request,playerId,roomId,signal,reuseGrant:true,expected:{configVersion:url.searchParams.get('configVersion'),windowId:url.searchParams.get('windowId')}},
         async(capture,{frozenDealerContext})=>({owner:'web',roomId,configVersion:capture.configVersion,windowId:capture.windowId,
           presentationContext:capture.presentationContext,selection:await frozenDealerContext.selection()}));
       return Response.json(value,{headers:noStore});

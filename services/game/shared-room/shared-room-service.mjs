@@ -226,13 +226,15 @@ export function createSharedRoomService({
     : async (_roomId, presentation) => presentation;
   let presentationAccess;
   function presentationRead(method,args,selectFrozen) {
-    if (typeof runtime.withLockedRead !== 'function' || typeof receiver.currentLocked !== 'function') throw unavailable();
+    if (typeof runtime.withSnapshotRead !== 'function' || typeof receiver.currentSnapshot !== 'function') throw unavailable();
     presentationAccess ??= createPresentationAccess({ access, repository,
       ...(privateMedia?{privateMedia}:{}),
       // The receiver's accepted public presentation (no lock, as the channel reads it) for a granted select.
       ...(typeof receiver.current==='function'?{readCommittedPresentation:roomId=>receiver.current(roomId)}:{}),
-      withLockedRead: (...values) => runtime.withLockedRead(...values),
-      readPresentationLocked: (...values) => receiver.currentLocked(...values) });
+      // The room's committed row (no lock, as the runtime pass reads it) confirms a granted binding's window.
+      ...(typeof runtime.store?.read?.room==='function'?{readCommittedRoom:roomId=>runtime.store.read.room(roomId)}:{}),
+      withSnapshotRead: (...values) => runtime.withSnapshotRead(...values),
+      readPresentationSnapshot: (...values) => receiver.currentSnapshot(...values) });
     const signal = args.request?.signal && args.signal ? AbortSignal.any([args.request.signal,args.signal]) : args.request?.signal ?? args.signal;
     return read(active => presentationAccess[method]({...args,signal:active},selectFrozen),signal);
   }
@@ -260,20 +262,20 @@ export function createSharedRoomService({
     },
     close: () => channel.close(),
   } });
-  // Chat (PR 1): the socket's authorization and client snapshot plus the room's published dealer,
-  // read under the room lock like withActiveRoomPresentation. No command, wallet or outbox write.
+  // Chat (PR 1): the socket's authorization and client snapshot plus the room's published dealer, read in one
+  // shared read snapshot like withActiveRoomPresentation (no G/S/R/P/A). No command, wallet or outbox write.
   async function chatContext(request, { roomId, signal } = {}) {
-    if (typeof repository?.sharedTransaction !== 'function' || typeof runtime.withLockedRead !== 'function'
+    if (typeof repository?.sharedTransaction !== 'function' || typeof runtime.withSnapshotRead !== 'function'
       || typeof access.readPresentationContextLocked !== 'function') throw unavailable();
     const combined = request?.signal && signal ? AbortSignal.any([request.signal, signal]) : request?.signal ?? signal;
     return read(async active => {
       assertSharedPostgresOwner();
       const binding = await access.authorize(request, { roomId, signal: active });
       active.throwIfAborted(); requireRoomReady(roomId);
-      const context = await repository.sharedTransaction(() => runtime.withLockedRead({ rooms: [roomId], players: [binding.actorId] }, async reader => {
+      const context = await repository.sharedTransaction(() => runtime.withSnapshotRead({ rooms: [roomId], players: [binding.actorId] }, async reader => {
         const room = await reader.room(roomId); active.throwIfAborted();
-        return access.readPresentationContextLocked(binding, { configVersion: room?.configVersion ?? null, signal: active });
-      }), { serialize: true });
+        return access.readPresentationContextLocked(binding, { configVersion: room?.configVersion ?? null, signal: active, snapshot: true });
+      }), { snapshot: true });
       active.throwIfAborted();
       const snapshot = projectSharedRoomSnapshot(await runtime.coordinator.snapshot(roomId, binding.actorId, { client: true }), binding);
       // presentationContext {operatorSlug,roomId,packageRevision,dealerId} is the published room

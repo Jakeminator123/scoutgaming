@@ -34,41 +34,42 @@ function fixture({ authorize, revalidate, onRead, commitFailure, timeoutMs, maxR
       return authorize ? authorize(request, options) : clone(binding);
     },
     async revalidateLocked(value, options) {
-      trace.push('auth'); assert.equal(counters.active, true); assert.equal(counters.locked, true);
+      trace.push('auth'); assert.equal(counters.active, true); assert.equal(counters.locked, true); assert.equal(options.snapshot, true);
       assert.deepEqual(value, binding); return revalidate ? revalidate(value, options) : clone(value);
     },
     async readPresentationContextLocked(value,options) {
-      trace.push('context');assert.equal(counters.active,true);assert.equal(counters.locked,true);
+      trace.push('context');assert.equal(counters.active,true);assert.equal(counters.locked,true);assert.equal(options.snapshot,true);
       assert.equal(options.configVersion,stored.room?.configVersion??null);await onRead?.('context',counters.transactions);
       return {config:clone(stored.config),context:{...context,packageRevision:stored.config.packageRevision,dealerId:stored.config.material.dealerId},saved:{},authority:{}};
     },
   };
   const repository = { async sharedTransaction(work, options) {
-    assert.deepEqual(options, { serialize: true }); assert.equal(counters.active, false);
-    counters.transactions++; counters.active = true; trace.push('G', 'S');
+    // Each capture is a shared read snapshot (no G/S); a serialized unit here would be a lock regression.
+    assert.deepEqual(options, { snapshot: true }); assert.equal(counters.active, false);
+    counters.transactions++; counters.active = true; trace.push('SNAPSHOT');
     try { const value = await work(); if (commitFailure && counters.transactions === 2) throw commitFailure; trace.push('COMMIT'); return value; }
     catch (error) { trace.push('ROLLBACK'); throw error; }
     finally { counters.active = false; }
   } };
-  const withLockedRead = async (plan, work) => {
+  const withSnapshotRead = async (plan, work) => {
     assert.equal(counters.active, true); assert.deepEqual(plan, { rooms: [roomId], players: [playerId] });
-    counters.locked = true; trace.push('R', 'P', 'A');
+    counters.locked = true; trace.push('READ');
     try { return await work(Object.freeze({
       async room(id) { trace.push('room'); assert.equal(id, roomId); await onRead?.('room', counters.transactions); return clone(stored.room); },
       async config(id, version) { trace.push('config'); assert.equal(id, roomId); assert.equal(version, stored.presentation.configVersion);
         await onRead?.('config', counters.transactions); return clone(stored.config); },
     })); } finally { counters.locked = false; }
   };
-  const readPresentationLocked = async id => {
+  const readPresentationSnapshot = async id => {
     trace.push('presentation'); assert.equal(id, roomId); assert.equal(counters.locked, true);
     await onRead?.('presentation', counters.transactions); return clone(stored.presentation);
   };
-  const helper = createSharedRoomPresentationAccess({ access, repository, withLockedRead, readPresentationLocked,createContext:()=>Object.freeze({}),
+  const helper = createSharedRoomPresentationAccess({ access, repository, withSnapshotRead, readPresentationSnapshot,createContext:()=>Object.freeze({}),
     ...(timeoutMs ? { timeoutMs } : {}), ...(maxResultBytes ? { maxResultBytes } : {}) });
   return { helper, stored, trace, counters };
 }
 
-test('two captures authorize before data and select outside G/S/R/P/A; callback sees only immutable safe metadata', async () => {
+test('two snapshot captures (no G/S/R/P/A) authorize before data and select outside them; callback sees only immutable safe metadata', async () => {
   const h = fixture(); let selected;
   const output = await h.helper.withSharedCommittedReceipt(args(), (capture, { signal }) => {
     h.trace.push('select'); assert.equal(h.counters.active, false); assert.equal(h.counters.locked, false); assert.equal(signal.aborted, false);
@@ -83,8 +84,8 @@ test('two captures authorize before data and select outside G/S/R/P/A; callback 
     return selected;
   });
   assert.deepEqual(output, selected); assert.notEqual(output, selected); assert.notEqual(output.video, selected.video);
-  assert.deepEqual(h.trace, ['authorize', 'G', 'S', 'R', 'P', 'A', 'auth', 'room', 'presentation', 'config', 'context', 'COMMIT', 'select',
-    'G', 'S', 'R', 'P', 'A', 'auth', 'room', 'presentation', 'config', 'context', 'COMMIT']);
+  assert.deepEqual(h.trace, ['authorize', 'SNAPSHOT', 'READ', 'auth', 'room', 'presentation', 'config', 'context', 'COMMIT', 'select',
+    'SNAPSHOT', 'READ', 'auth', 'room', 'presentation', 'config', 'context', 'COMMIT']);
   assert.equal(h.counters.transactions, 2);
 });
 
@@ -250,57 +251,66 @@ function sqlFixture({ failReceiver, commitFailureAt = 0 } = {}) {
   return { calls, clients, stored, pool, storage, scope, repository, runtime, receiver };
 }
 
-test('currentLocked uses the shared G/S/R/P/A client and FOR SHARE without another transaction or data write', async () => {
+// Production 5-6 Nov 2026 (docs/plans/PRESTANDA-1106.md): 81 % of the app role's database time was lock waits, most of
+// them reads under G. A read is now one shared snapshot: REPEATABLE READ READ ONLY, no advisory lock, FOR UPDATE or FOR SHARE.
+test('currentSnapshot reads in one shared read snapshot without any advisory lock, row lock or data write', async () => {
   const h = sqlFixture(); let captured;
-  const value = await h.repository.sharedTransaction(() => h.runtime.withLockedRead({ rooms: [roomId], players: [playerId] }, async reader => {
+  const value = await h.repository.sharedTransaction(() => h.runtime.withSnapshotRead({ rooms: [roomId], players: [playerId] }, async reader => {
     captured = reader; assert.deepEqual(Object.keys(reader), ['room', 'config']); assert.equal(Object.isFrozen(reader), true);
-    await reader.room(roomId); await reader.config(roomId, 'config-a'); return h.receiver.currentLocked(roomId);
-  }), { serialize: true });
+    await reader.room(roomId); await reader.config(roomId, 'config-a'); return h.receiver.currentSnapshot(roomId);
+  }), { snapshot: true });
   assert.deepEqual(value, h.stored.presentation); assert.equal(h.clients.length, 1); assert.equal(h.clients[0].released, true);
-  assert.equal(h.calls.filter(call => call.sql === 'BEGIN').length, 1); assert.equal(h.calls.filter(call => call.sql === 'COMMIT').length, 1);
-  const locks = h.calls.filter(call => call.sql.includes('pg_advisory_xact_lock') || call.sql.includes('FOR UPDATE') || call.sql.includes('FOR SHARE'));
-  assert.equal(locks[0].sql, 'SELECT pg_advisory_xact_lock(1129467984)');
-  assert.deepEqual(locks[3].values, [playerId]);
-  assert.ok(locks.at(-1).sql.endsWith('FOR SHARE')); assert.deepEqual(locks.at(-1).values, [roomId]);
-  const roomHash = createHash('sha256').update(`croupier-shared-table\0room\0${roomId}`).digest();
-  assert.deepEqual(locks[2].values, [roomHash.readInt32BE(0), roomHash.readInt32BE(4)]);
+  assert.equal(h.calls.filter(call => call.sql === 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY').length, 1);
+  assert.equal(h.calls.filter(call => call.sql === 'BEGIN').length, 0); assert.equal(h.calls.filter(call => call.sql === 'COMMIT').length, 1);
+  assert.deepEqual(h.calls.filter(call => /pg_advisory|FOR UPDATE|FOR SHARE/.test(call.sql)), [], 'a read takes no G, scope, room, player or audit lock');
+  assert.ok(h.calls.some(call => call.sql.includes('SELECT id FROM croupier_game.players') && call.values[0] === playerId), 'the player must still exist');
   assert.equal(h.calls.some(call => /INSERT|UPDATE croupier|DELETE/.test(call.sql)), false);
   assert.throws(() => captured.room(roomId), /read is closed/); assert.throws(() => captured.config(roomId, 'config-a'), /read is closed/);
 });
 
-test('locked receiver refuses absent/foreign/unserialized/undeclared shared contexts without another checkout', async () => {
-  const absent = sqlFixture(); await assert.rejects(absent.receiver.currentLocked(roomId), /locked room/); assert.equal(absent.clients.length, 0);
-  for (const mode of ['foreign', 'unserialized', 'undeclared']) {
+test('snapshot reader refuses absent/foreign/serialized/undeclared contexts, write locks and a second plan without another checkout', async () => {
+  const absent = sqlFixture(); await assert.rejects(absent.receiver.currentSnapshot(roomId), /declared room/); assert.equal(absent.clients.length, 0);
+  for (const mode of ['foreign', 'serialized', 'undeclared']) {
     const h = sqlFixture(), other = sqlFixture();
-    await assert.rejects(h.repository.sharedTransaction(() => h.runtime.withLockedRead({ rooms: [roomId], players: [playerId] }, () => {
-      const read = mode === 'foreign' ? other.receiver : h.receiver;
-      return read.currentLocked(mode === 'undeclared' ? 'other' : roomId);
-    }), { serialize: mode !== 'unserialized' }));
+    const work = mode === 'serialized' ? () => h.runtime.withSnapshotRead({ rooms: [roomId], players: [playerId] }, () => assert.fail('read ran'))
+      : () => h.runtime.withSnapshotRead({ rooms: [roomId], players: [playerId] }, () =>
+        (mode === 'foreign' ? other.receiver : h.receiver).currentSnapshot(mode === 'undeclared' ? 'other' : roomId));
+    await assert.rejects(h.repository.sharedTransaction(work, mode === 'serialized' ? { serialize: true } : { snapshot: true }));
     assert.equal(h.clients.length, 1); assert.equal(other.clients.length, 0); assert.equal(h.calls.at(-1).sql, 'ROLLBACK');
+  }
+  for (const nested of [h => h.runtime.store.runLocked({ rooms: [roomId], players: [] }, () => assert.fail('locked unit ran')),
+    h => h.runtime.withSnapshotRead({ rooms: [roomId], players: [playerId] }, () => assert.fail('second plan ran')),
+    h => h.repository.sharedTransaction(() => assert.fail('serialized unit ran'), { serialize: true })]) {
+    const h = sqlFixture();
+    await assert.rejects(h.repository.sharedTransaction(() => h.runtime.withSnapshotRead({ rooms: [roomId], players: [playerId] }, () => nested(h)), { snapshot: true }));
+    assert.equal(h.clients.length, 1); assert.equal(h.calls.at(-1).sql, 'ROLLBACK');
+    assert.deepEqual(h.calls.filter(call => /pg_advisory|FOR UPDATE|FOR SHARE/.test(call.sql)), []);
   }
 });
 
 test('real adapters compose both helper captures, while SQL failures preserve identity and prevent selector execution', async () => {
   const h = sqlFixture();
-  const helper = createSharedRoomPresentationAccess({ repository: h.repository, withLockedRead: h.runtime.withLockedRead,
-    createContext:()=>Object.freeze({}),readPresentationLocked: h.receiver.currentLocked, access: { async authorize() { return clone(binding); }, async revalidateLocked(value) {
-      h.storage.db.assertSharedTransaction({ studioScope: h.scope, serialize: true }); return clone(value);
-    },async readPresentationContextLocked(){h.storage.db.assertSharedTransaction({studioScope:h.scope,serialize:true});return{config:clone(h.stored.config),context:clone(context),saved:{},authority:{}};} } });
+  const helper = createSharedRoomPresentationAccess({ repository: h.repository, withSnapshotRead: h.runtime.withSnapshotRead,
+    createContext:()=>Object.freeze({}),readPresentationSnapshot: h.receiver.currentSnapshot, access: { async authorize() { return clone(binding); }, async revalidateLocked(value) {
+      h.storage.db.assertSharedTransaction({ studioScope: h.scope, snapshot: true }); return clone(value);
+    },async readPresentationContextLocked(){h.storage.db.assertSharedTransaction({studioScope:h.scope,snapshot:true});return{config:clone(h.stored.config),context:clone(context),saved:{},authority:{}};} } });
   assert.deepEqual(await helper.withSharedCommittedReceipt(args(), () => {
     assert.equal(h.clients[0].released, true); return { video: null };
   }), { video: null });
   assert.equal(h.clients.length, 2); assert.ok(h.clients.every(client => client.released));
+  assert.deepEqual(h.calls.filter(call => /pg_advisory|FOR UPDATE|FOR SHARE/.test(call.sql)), [], 'neither capture takes a lock');
+  assert.equal(h.calls.filter(call => call.sql === 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY').length, 2);
   const failReceiver = Object.assign(Error('receiver SQL unavailable'), { code: '08006' }), broken = sqlFixture({ failReceiver });
-  await assert.rejects(broken.repository.sharedTransaction(() => broken.runtime.withLockedRead({ rooms: [roomId], players: [playerId] },
-    () => broken.receiver.currentLocked(roomId)), { serialize: true }), error => error === failReceiver);
+  await assert.rejects(broken.repository.sharedTransaction(() => broken.runtime.withSnapshotRead({ rooms: [roomId], players: [playerId] },
+    () => broken.receiver.currentSnapshot(roomId)), { snapshot: true }), error => error === failReceiver);
   assert.equal(broken.calls.at(-1).sql, 'ROLLBACK');
 });
 
 test('presentation access refuses an existing transaction owner so selection can never inherit outer SQL locks', async () => {
   for (const ordinary of [false, true]) {
     const h = sqlFixture(); let authorized = false, selected = false;
-    const helper = createSharedRoomPresentationAccess({ repository: h.repository, withLockedRead: h.runtime.withLockedRead,
-      readPresentationLocked: h.receiver.currentLocked, access: { async authorize() { authorized = true; return clone(binding); },
+    const helper = createSharedRoomPresentationAccess({ repository: h.repository, withSnapshotRead: h.runtime.withSnapshotRead,
+      readPresentationSnapshot: h.receiver.currentSnapshot, access: { async authorize() { authorized = true; return clone(binding); },
         async revalidateLocked(value) { return value; },async readPresentationContextLocked(){assert.fail('outer owner must fail before a context read');} } });
     const work = () => helper.withSharedCommittedReceipt(args(), () => { selected = true; return {}; });
     await assert.rejects(ordinary ? h.repository.transaction(work) : h.repository.sharedTransaction(work, { serialize: true }),
