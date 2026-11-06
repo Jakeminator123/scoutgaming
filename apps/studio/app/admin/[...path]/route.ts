@@ -20,7 +20,7 @@ async function respond(request: Request, context: { params: Promise<{ path: stri
     if (!RESOURCES.has(path[0])) {
       await authorizeUiPage(new Request(request.url, { method: 'GET', headers: request.headers, signal: request.signal }));
       const url = new URL(request.url);
-      return oldAdminRedirect(`/admin/${path.join('/')}${url.search}`);
+      return oldAdminRedirect(`/admin/${path.join('/')}${url.search}`, designPreviewHeaders);
     }
     if (path.join('/') === '_data/catalog') return await serveDesignCatalog(request, {
       authorize: authorizeUiPage, readCatalog: async () => (await studioNativeRuntime()).readDesignCatalog(),

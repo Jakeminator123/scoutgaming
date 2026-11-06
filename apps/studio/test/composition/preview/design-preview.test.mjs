@@ -242,8 +242,11 @@ test('login returns only to known preview documents; never assets, queries or an
     assert.equal(studioLoginDestination(path, '/api/auth'), canonical);
   }
   for (const value of ['/admin/_assets/admin/app.js', '/admin/unknown', '/admin?returnTo=https://elsewhere.test', '//elsewhere.test/admin', '/admin/../api',
-    '/admin/dealers/vera/edit', '/admin/scenes/x', '/admin/rooms/-x', '/admin/system?token=x', '/admin/dealers/vera?flik=tal&flik=klipp', '/admin/material?filter=a&filter=b', '/admin/material?filter=<x>', '/admin/companies/north#x'])
+    '/admin/dealers/vera/edit', '/admin/scenes/x/y', '/admin/rooms/-x', '/admin/dealers/vera?flik=tal&flik=klipp', '/admin/dealers?token=x', '/admin/companies/north#x'])
     assert.equal(studioLoginReturnTo(value), '/admin', value);
+  // Admins egna sidor: sidan är det viktiga. Ett okänt, upprepat eller konstigt val tas bort eller kodas, och returen står kvar.
+  for (const [value, kept] of [['/admin/scenes/x', '/admin/scenes/x'], ['/admin/system?token=x', '/admin/system'], ['/admin/material?filter=a&filter=b', '/admin/material?filter=a'],
+    ['/admin/material?filter=<x>', '/admin/material?filter=%3Cx%3E']]) assert.equal(studioLoginReturnTo(value), kept, value);
 });
 
 test('public admin documents and assets route to Studio without changing control', () => {

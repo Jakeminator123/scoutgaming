@@ -1,7 +1,6 @@
 // Gamla Admins adresser och /admin/ny/... (adressen under bygget) leder till Admins sidor. Bokmärken ska fortsätta
-// att fungera länge. Bara adresser som saknar egen sida kommer hit: app/admin/[...path]/route.ts.
-import { designPreviewHeaders } from './design-preview.mjs';
-
+// att fungera länge. Bara adresser som saknar egen sida kommer hit: app/admin/[...path]/route.ts. Modulen har inga
+// beroenden, så att rutten kan buntas och prövas utan dem.
 const SECTIONS = new Set(['dealers', 'scenes', 'material', 'companies', 'accounts', 'system']);
 const SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/;
 // Gamla sidor utan egen efterföljare, och vart de hör nu.
@@ -28,5 +27,5 @@ export function newAdminAddress(href) {
   return MOVED[segments[0]] ?? '/admin';
 }
 
-/** Svaret som skickar en gammal adress till sin nya, med samma rubriker som ruttens övriga svar. */
-export const oldAdminRedirect = href => new Response(null, { status: 307, headers: { ...designPreviewHeaders, Location: newAdminAddress(href) } });
+/** Svaret som skickar en gammal adress till sin nya. `headers` är ruttens egna rubriker (designPreviewHeaders). */
+export const oldAdminRedirect = (href, headers = {}) => new Response(null, { status: 307, headers: { ...headers, Location: newAdminAddress(href) } });
