@@ -48,7 +48,7 @@ test('Scener delas i miljöer vid spelbord, miljöer utan spelbord och ett arkiv
   });
   assert.deepEqual(used.map(row => row.name), ['Lounge']);
   assert.equal(used[0].lines[0], 'Spelbord: Privé, Pausat');
-  assert.equal(used[0].href, '/admin/scenes?composition=lounge');
+  assert.equal(used[0].href, '/admin/ny/scenes/lounge');
   assert.deepEqual(unused.map(row => row.name), ['Anna', 'Stängd'], 'ett arkiverat spelbord håller inte kvar scenen');
   assert.equal(unused[0].cover.background.url, '/studio/api/layer-assets/bg/preview');
   assert.deepEqual(archive.map(row => row.name), ['Scen 2', 'Kevin · stabil vila']);
