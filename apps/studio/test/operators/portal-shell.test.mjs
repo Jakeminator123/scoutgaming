@@ -61,3 +61,14 @@ test('the shell and its stylesheet are written once', async () => {
     assert.doesNotMatch(source, /className="(?:partner-portal|shell|side|main|brand|foot|who)"|\.css'/);
   }
 });
+
+test('links in a row with the same heading form a labelled group, and a link without heading stays directly in the menu', () => {
+  const { PortalShell } = jsxRequire(shellUrl)('./portal-shell.tsx');
+  const html = markup(React.createElement(PortalShell, { surface: 'admin', name: 'scoutgaming', sub: 'Admin', navLabel: 'Meny',
+    nav: [{ id: 'overview', href: '/a', label: 'Översikt' }, { id: 'dealers', href: '/a/dealers', label: 'Dealers', group: 'Studio', current: true }, { id: 'scenes', href: '/a/scenes', label: 'Scener', group: 'Studio' },
+      { id: 'companies', href: '/a/companies', label: 'Bolag', group: 'Admin' }] }));
+  assert.match(html, new RegExp('<nav aria-label="Meny"><a href="/a" class="nav"><span class="label">Översikt</span></a>'
+    + '<div class="nav-group" role="group" aria-labelledby="nav-group-1"><p class="nav-heading" id="nav-group-1">Studio</p>'
+    + '<a href="/a/dealers" class="nav" aria-current="page"><span class="label">Dealers</span></a><a href="/a/scenes" class="nav"><span class="label">Scener</span></a></div>'
+    + '<div class="nav-group" role="group" aria-labelledby="nav-group-2"><p class="nav-heading" id="nav-group-2">Admin</p><a href="/a/companies" class="nav"><span class="label">Bolag</span></a></div></nav>'));
+});
