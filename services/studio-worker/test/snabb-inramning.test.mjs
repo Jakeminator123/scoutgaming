@@ -1,6 +1,7 @@
-// Spärren i snabbläget: referensbildens inramning mot filmbanken före blocken (bordskant ± 4 px, skons ände ± 8 px),
-// omförsök med en ny bild i stället för block på en felaktig bild, dealerns ram för en kvarvarande lodrät rest och
-// passningens rimlighetsgränser. Bilderna är syntetiska (ffmpeg kodar dem); inget betalt, ingen Dealer Factory.
+// Spärren i snabbläget: referensbildens inramning mot filmbanken före blocken (bordskant ± 4 px, skons ände ± 16 px),
+// omförsök med en ny bild i stället för block på en felaktig bild, relingen mätt med bandets överkant (samma bild ger
+// alltid samma rad), dealerns ram för en kvarvarande lodrät rest (identitet när VILA eller referensbilden klarade
+// spärren) och passningens rimlighetsgränser. Bilderna är syntetiska (ffmpeg kodar dem); inget betalt, ingen Dealer Factory.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -8,8 +9,10 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { BORDSKANT_TOLERANS, FILMBANK_BORDSKANT, REFERENS_FORSOK, bedomInramning, filmbankensLage, inramningAv, matBild, placeringMedRest, ramForRest } from '../pipelines/snabblage/lib/inramning.mjs';
+import { BORDSKANT_TOLERANS, FILMBANK_BORDSKANT, REFERENS_FORSOK, SKO_TOLERANS, bedomInramning, filmbankensLage, inramningAv, matBild, placeringMedRest, ramForRest, ramIdentitetSkal, relingAv } from '../pipelines/snabblage/lib/inramning.mjs';
 import { _intern as dealerIntern } from '../pipelines/snabblage/lib/dealer.mjs';
+import { leveransRam } from '../pipelines/snabblage/lib/leverans.mjs';
+import { measureFrame } from '../../../packages/presentation/contracts/clip-fit-measure.mjs';
 import { matPassning, PASSNING_GRANS } from '../pipelines/snabblage/lib/passning.mjs';
 import { planSnabbImport, snabbPassningFits } from '../../../apps/studio/lib/dealers/snabb-import-plan.mjs';
 import { syntheticSnabbDelivery } from '../../../test/fixtures/snabb-delivery.mjs';
@@ -59,6 +62,65 @@ test('inramningen mäts med spelets mätning: relingen, skon och vandringen mot 
   const b = await filmbankensLage(ctx);
   assert.ok(Math.abs(b.bordskant - 741) <= 1); assert.equal(b.sko.y, 768);
   assert.equal((await matBild(ctx, await png(join(dir, 'a.png'), { rail: 804, sko: 832 }), b)).godkand, false);
+});
+
+test('skons tolerans är 16 px: Vera (+7) och Orbit (+10) klarar spärren, Kevin V3 (+40) och Arga Clownen (+96) faller', () => {
+  assert.equal(SKO_TOLERANS, 16);
+  // Filmbankens sko slutar på 794 (bankens VILA.png); relingen ligger rätt i alla fall.
+  const bank = { bordskant: 739, sko: { y: 794 } };
+  for (const [sko, ok] of [[801, true], [804, true], [810, true], [811, false], [834, false], [890, false]]) {
+    const b = bedomInramning([inramningAv(pose({ rail: 740, sko }))], bank);
+    assert.equal(b.godkand, ok, `skon ${sko}: ${b.fel.join('; ')}`);
+  }
+});
+
+/** En ruta med vänster sidokolumns relingsband: [{överkant, rader, G, topp (rad i bandet och G för den ljusaste raden)}]. */
+function band(rader) {
+  const rgb = Buffer.alloc(W * H * 3);
+  const fill = (y0, y1, c) => { for (let y = y0; y < y1; y++) for (let x = 0; x < W; x++) rgb.set(c, (y * W + x) * 3); };
+  fill(0, H, [40, 200, 70]);
+  for (const b of rader) {
+    fill(b.y, b.y + b.n, [70, b.g, 90]);
+    if (b.topp) fill(b.y + b.topp.rad, b.y + b.topp.rad + 2, [80, b.topp.g, 100]);
+  }
+  return rgb;
+}
+
+test('relingen mäts med bandets överkant: två nästan lika starka band och en ljusaste rad som flyttar sig ger samma rad', () => {
+  // Filmbankens VILA: band kring 707 och 737, toppar som skiljer en nivå. Vilket som är ljusast avgör kodningen ensam.
+  const a = band([{ y: 707, n: 8, g: 222 }, { y: 737, n: 14, g: 221 }]), b = band([{ y: 707, n: 8, g: 221 }, { y: 737, n: 14, g: 222 }]);
+  assert.ok(Math.abs(measureFrame(a).rail - measureFrame(b).rail) > 20, 'den ljusaste raden (measureFrame) slår om mellan banden');
+  for (const rgb of [a, b]) assert.equal(relingAv(rgb, { nara: 737 }).y, 737);
+  assert.equal(relingAv(a, { nara: 707 }).y, 707, 'närmast den väntade raden');
+  // Ett klart starkare band vinner oavsett den väntade raden (inget lika starkt band att välja).
+  assert.equal(relingAv(band([{ y: 707, n: 8, g: 212 }, { y: 801, n: 18, g: 245 }]), { nara: 737 }).y, 801);
+  // Arga Clownen: ett brett band (801–818) där den ljusaste raden låg på 804 i VILA och 814 i grundloopen.
+  const vila = band([{ y: 801, n: 18, g: 235, topp: { rad: 3, g: 250 } }]), grund = band([{ y: 801, n: 18, g: 235, topp: { rad: 13, g: 250 } }]);
+  assert.ok(Math.abs(measureFrame(vila).rail - measureFrame(grund).rail) >= 8, 'measureFrame flyttar sig inom bandet');
+  assert.equal(relingAv(vila).y, 801); assert.equal(relingAv(grund).y, 801);
+  // Inget band: ingen reling.
+  assert.equal(relingAv(band([])).y, null);
+  // Ett utsnitt som täcker fönstret ger samma rad som hela rutan.
+  const ut = vila.subarray(560 * W * 3, 1040 * W * 3);
+  assert.equal(relingAv(ut, { forsta: 560 }).y, 801);
+  assert.throws(() => relingAv(vila.subarray(700 * W * 3, 1040 * W * 3), { forsta: 700 }), /täcker inte fönstret/);
+});
+
+test('dealerns ram är identitet när VILA eller referensbilden klarade spärren, annars bär den grundloopens rest', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'snabb-ram-'));
+  const ctx = ctxFor(dir), steg = join(ctx.roots.nyDealer, 'kalle', 'snabblage', '05-dealer'), vila = join(ctx.roots.nyDealer, 'kalle', 'vila');
+  await mkdir(steg, { recursive: true }); await mkdir(vila, { recursive: true });
+  const fil = join(vila, 'kalle_vila_andning_01.mp4'); await writeFile(fil, 'grundloop');
+  const sha256 = createHash('sha256').update('grundloop').digest('hex');
+  const delsteg = async d => { await writeFile(join(steg, 'delsteg.json'), JSON.stringify(d)); return leveransRam(ctx); };
+  const forsok = godkand => ({ referensbild: { forsok: [{ inramning: { godkand: false } }, { inramning: { godkand } }] } });
+  // Ett relingsomslag på 33 px i grundloopen fast referensbilden klarade spärren: identitet, inte en ram på 33 px.
+  assert.deepEqual(await delsteg({ ...forsok(true), grundloop: { sha256, rest: 33 } }), { s: 1, tx: 0, ty: 0, rest: 33, identitet: 'referensbilden klarade spärren mot filmbanken' });
+  assert.deepEqual(await delsteg({ ...forsok(false), grundloop: { sha256, rest: 33, ramIdentitet: 'VILA klarar spärren mot filmbanken' } }), { s: 1, tx: 0, ty: 0, rest: 33, identitet: 'VILA klarar spärren mot filmbanken' });
+  // Arga Clownen: referensbilden låg fel och blocken var redan beställda, VILA likaså: ramen bär resten.
+  assert.deepEqual(await delsteg({ ...forsok(false), grundloop: { sha256, rest: 64, ramIdentitet: null } }), { s: 1, tx: 0, ty: -64, rest: 64 });
+  assert.equal(ramIdentitetSkal({}, { godkand: true }), 'VILA klarar spärren mot filmbanken');
+  assert.equal(ramIdentitetSkal({}, { godkand: false }), null);
 });
 
 test('dealerns ram bär en lodrät rest, och samma rest som miljöplacering ger bordssessionens tal för Arga Clownen', () => {

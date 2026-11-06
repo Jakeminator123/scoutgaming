@@ -247,6 +247,10 @@ export function createSnabbKind({ jobBlob = null, chainJobs = null, stepState = 
     // Filmbanken hämtas i krav (första gången läses den ur Blob); ett fel där blir en läsbar mening på sidan.
     await runner.require(runner.requirementsFor('dealer', send), { journal, env });
     const result = await runner.run({ namn: p.namn, steg: 'dealer', send, hoppa: cap?.hoppa ?? [] }, { journal, signal, workDir, env, label: LABEL.dealer });
+    // Klippkontrollen (bakgrunden och glidningen per levererat klipp): en rad per underkänt klipp i journalen, före stoppet,
+    // eftersom stegets mening på sidan kortas.
+    const kontroll = Array.isArray(result?.steg?.klippkontroll) ? result.steg.klippkontroll : [];
+    for (const rad of kontroll.slice(0, 60)) await journal.note(`Klippkontrollen underkände ${String(rad).slice(0, 300)}`);
     const status = outcome(result, LABEL.dealer, { accept: send ? ['klar'] : ['planerad', 'delvis', 'klar'] });
     // En beteendevariant som Runway inte gjorde (avvisad två gånger eller misslyckad) utelämnas: en tydlig rad om vad som saknas.
     const utan = Array.isArray(result?.steg?.utan) ? result.steg.utan.map(String) : [];

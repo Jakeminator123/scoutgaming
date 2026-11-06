@@ -1,3 +1,4 @@
+import {ASTRID2_KEVIN_PROFILE} from './kevin-astrid2-99d6447b.mjs';
 import {DRAGAN_KEVIN_PROFILE} from './kevin-dragan-f15b2af1.mjs';
 import {PAOW_KEVIN_PROFILE} from './kevin-paow-c7138759.mjs';
 // The register of filmed dealer profiles: each dealer's profile, named once here.
@@ -6,6 +7,8 @@ import {PAOW_KEVIN_PROFILE} from './kevin-paow-c7138759.mjs';
 const PROFILES = new Map([
   ['dragan', DRAGAN_KEVIN_PROFILE],
   ['paow', PAOW_KEVIN_PROFILE],
+  // A film bank without a dealer of its own: Märta is a saved dealer who copies it (BANKS, filmOf).
+  ['astrid-film', ASTRID2_KEVIN_PROFILE],
 ]);
 if (new Set([...PROFILES.values()].map(profile => profile.id)).size !== PROFILES.size) throw Error('Invalid filmed profile register');
 const BY_ID = new Map([...PROFILES.values()].map(profile => [profile.id, profile]));
@@ -49,21 +52,24 @@ export function validateTableStandard(value) {
   return structuredClone(value);
 }
 const freeze = value => Object.freeze({ ...value, ...(value.alternatives ? { alternatives: Object.freeze(value.alternatives.map(row => Object.freeze({ ...row }))) } : {}) });
+// Measured 2026-11-06: the film's shoe, end plate at column 817, row 768 in every clip of Orbit and Vera.
+const SHOE = Object.freeze({ sko: Object.freeze({ x: .680556, y: .304688, width: .444444 }) });
+// Jakob 2026-11-06: the wide table is the standard, in its deep variant J3 so that the dealer can be shown
+// larger, with the printed felt he chose as bord A and a chip tray in the notch at her waist
+// (djupt-olivbord-bricka-j3-b0cbca67b17a). Alternatives: bord A without the tray, the unprinted J3 and the deep
+// Nordic table (same geometry and placement) and bord-3d-v2 (bord-3d-v2-c917dcd3b17b, its own placement and contact row).
+const WIDE_TABLE = freeze(validateTableStandard({ tableSha256: 'b0cbca67b17ad1fe4897d57bfb02f5f0b7cb1c6a8b6027ebcc5580b91393cf23',
+  label: 'Djupt olivbord J3 med bricka · oliv läder, valnöt, marker (2048×928)',
+  alternatives: [
+    { tableSha256: 'dd38731ee53958f01f1ab7ddc480bb64a803815b505cadb8c7291fcaa052787a', label: 'Djupt olivbord J3 med tryck · oliv läder, valnöt, ben (2048×928)' },
+    { tableSha256: '6501728786a68b1e1ab0b968edac3abcec7acea81f4be8452cf735aa8e340406', label: 'Djupt olivbord J3 · oliv läder, valnöt, ben (2048×928)' },
+    { tableSha256: '89f65828e76e46ba082b31d85394ec5e893598d0c4d40d60ca249f1032a65abf', label: 'Djupt nordiskt bord J3 · sandbeige läder, salvia, ljus ek (2048×928)' },
+    { tableSha256: 'c917dcd3b17b708abed9062b43390f70f67a64245a975e4e573c4128c6f4ae1c', label: 'bord-3d-v2 (valnöt och smaragd, 1920×1080)' }] }));
 const BANKS = new Map([
-  [PAOW_KEVIN_PROFILE.id, Object.freeze({ label: 'PAOW',
-    // Measured 2026-11-06: the film's shoe, end plate at column 817, row 768 in every clip of Orbit and Vera.
-    details: Object.freeze({ sko: Object.freeze({ x: .680556, y: .304688, width: .444444 }) }),
-    // Jakob 2026-11-06: the wide table is the standard, in its deep variant J3 so that the dealer can be shown
-    // larger, with the printed felt he chose as bord A and a chip tray in the notch at her waist
-    // (djupt-olivbord-bricka-j3-b0cbca67b17a). Alternatives: bord A without the tray, the unprinted J3 and the deep
-    // Nordic table (same geometry and placement) and bord-3d-v2 (bord-3d-v2-c917dcd3b17b, its own placement and contact row).
-    tableStandard: freeze(validateTableStandard({ tableSha256: 'b0cbca67b17ad1fe4897d57bfb02f5f0b7cb1c6a8b6027ebcc5580b91393cf23',
-      label: 'Djupt olivbord J3 med bricka · oliv läder, valnöt, marker (2048×928)',
-      alternatives: [
-        { tableSha256: 'dd38731ee53958f01f1ab7ddc480bb64a803815b505cadb8c7291fcaa052787a', label: 'Djupt olivbord J3 med tryck · oliv läder, valnöt, ben (2048×928)' },
-        { tableSha256: '6501728786a68b1e1ab0b968edac3abcec7acea81f4be8452cf735aa8e340406', label: 'Djupt olivbord J3 · oliv läder, valnöt, ben (2048×928)' },
-        { tableSha256: '89f65828e76e46ba082b31d85394ec5e893598d0c4d40d60ca249f1032a65abf', label: 'Djupt nordiskt bord J3 · sandbeige läder, salvia, ljus ek (2048×928)' },
-        { tableSha256: 'c917dcd3b17b708abed9062b43390f70f67a64245a975e4e573c4128c6f4ae1c', label: 'bord-3d-v2 (valnöt och smaragd, 1920×1080)' }] })) })],
+  [PAOW_KEVIN_PROFILE.id, Object.freeze({ label: 'PAOW', details: SHOE, tableStandard: WIDE_TABLE })],
+  // Astrid 2.0, filmed on PAOW's green plate: the same framing, shoe and table. filmOf: these are Märta's own clips, so she
+  // alone may bind the bank's bytes (studio-profile.mjs).
+  [ASTRID2_KEVIN_PROFILE.id, Object.freeze({ label: 'Märta', filmOf: 'marta', details: SHOE, tableStandard: WIDE_TABLE })],
   [DRAGAN_KEVIN_PROFILE.id, Object.freeze({ label: 'Dragan', tableStandard: null })],
 ]);
 /** A bank's name in Admin ("PAOW"), else its profile id. */
@@ -73,6 +79,10 @@ export function filmBankLabel(bankId) {
 /** Where the bank's film wants each detail, on the dealer plane (scene-details.mjs); empty without any. */
 export function registeredDetails(bankId) {
   return BANKS.get(bankId)?.details ?? Object.freeze({});
+}
+/** The saved dealer whose own clips the bank is, or null: every other copy binds clips of its own. */
+export function filmBankDealer(bankId) {
+  return BANKS.get(bankId)?.filmOf ?? null;
 }
 /** The bank's table standard, or null. */
 export function registeredTableStandard(bankId) {
