@@ -4,7 +4,7 @@
 // jobbtyper och slinga → HTTP (hälsa). SIGTERM: avsluta pågående försök inom grace-tiden, köa om det
 // annars, stäng HTTP och databasen. Ett ohanterat fel loggas med kod och stänger ner på samma sätt.
 import { createStudioJobBlob } from '../../packages/studio-registry/server/studio-job-blob.mjs';
-import { assertWorkerRole, readWorkerConfig, workerId, workerPoolOptions } from './lib/config.mjs';
+import { SHUTDOWN, assertWorkerRole, readWorkerConfig, workerId, workerPoolOptions } from './lib/config.mjs';
 import { startWorkerServer } from './lib/http.mjs';
 import { createWorkerLog } from './lib/log.mjs';
 import { createStudioJobQueue } from './lib/queue.mjs';
@@ -35,7 +35,7 @@ async function main() {
   const queue = createStudioJobQueue({ pool, scope: config.scope, workerId: workerId() });
   // Filmbankens läsare får lagrets token; jobbtypernas egen miljö (kindEnv) bär bara RUNWAY_API_KEY.
   const kinds = createWorkerKinds({ blobEnv: config.blobEnv, client });
-  const worker = createStudioWorker({ queue, blob, kinds, env: config.kindEnv, log });
+  const worker = createStudioWorker({ queue, blob, kinds, env: config.kindEnv, log, graceMs: SHUTDOWN.graceMs, finishBudgetMs: SHUTDOWN.finishBudgetMs });
   const server = await startWorkerServer({ port: config.port, worker, token: config.token, version: config.version });
   log('worker_started', { state: 'starting', kinds: Object.keys(kinds).join(','), database: role.database });
   const running = worker.start();
@@ -43,7 +43,8 @@ async function main() {
   shutdown = async (reason, exitCode = 0) => {
     if (closing) return; closing = true;
     log('worker_stopping', { state: reason });
-    const forced = setTimeout(() => process.exit(exitCode || 1), 28_000); forced.unref();
+    // Efter grace, stegets kill-tid, journalens budget och omköningen; före Renders SIGKILL (SHUTDOWN).
+    const forced = setTimeout(() => process.exit(exitCode || 1), SHUTDOWN.forcedExitMs); forced.unref();
     await worker.stop().catch(error => log('worker_stop_failed', { code: safeCode(error, 'studio_worker_stop_failed') }));
     await new Promise(resolve => server.close(() => resolve()));
     await pool.end().catch(() => {});

@@ -20,6 +20,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { SHUTDOWN } from '../lib/config.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PIPELINE = join(HERE, '..', 'pipelines', 'snabblage');
@@ -147,7 +148,7 @@ function childEnv(env, send) {
 }
 
 export function createSnabblageKind({ roots = defaultRoots(), tools = defaultTools(), checks = defaultChecks(roots, tools), bank = null, prepare = prepareState,
-  script = STEP_SCRIPT, killAfterMs = 10_000 } = {}) {
+  script = STEP_SCRIPT, killAfterMs = SHUTDOWN.stepKillMs } = {}) {
   return async function runSnabblage({ job, journal, signal, workDir, env = {} }) {
     const { namn, steg, send, indata, val, tvinga } = job.payload;
     const required = [...REQUIREMENTS[steg], ...(send && PAID.has(steg) ? ['runway'] : [])];
