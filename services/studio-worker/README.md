@@ -77,7 +77,7 @@ Workern läser banken när ett jobb behöver den ([`lib/bank.mjs`](lib/bank.mjs)
 
 Materialbilderna är media och ligger därför i Blob, inte i Git (repot är publikt); skripten de kom med ligger i Git ([`pipelines/snabblage/skript/`](pipelines/snabblage/skript/SOURCE.md)). Materialbanken hämtas till `/var/data/snabblage/material/` av stegen `bakgrund`, `bord` och `stol`.
 
-**Uppladdningen är ett engångssteg för hand** (inte gjort, ingen agent kör det utan Jakobs ja) med [`tools/upload-bank.mjs`](tools/upload-bank.mjs). Skriptet har filernas storlek och sha256 låsta (paow också mot fabrikens `SHA256SUMS.txt`), torrkör som förval (bara lokal kontroll, inget nätverk), laddar med `--apply` upp privat utan slumpad ändelse, hoppar över en fil som redan finns med samma sha256 (läst ur lagret) och skriver `BANK.json` sist. Kräver `npm --prefix services/studio-worker ci` för `@vercel/blob`:
+**Uppladdningen är ett engångssteg för hand** (gjort 2026-11-06 på Jakobs ja: paow 10 filer, 47,9 MB; snabblage-material 28 filer, 9,4 MB; varje fil kontrollerad mot `BANK.json` efteråt) med [`tools/upload-bank.mjs`](tools/upload-bank.mjs). Skriptet har filernas storlek och sha256 låsta (paow också mot fabrikens `SHA256SUMS.txt`), torrkör som förval (bara lokal kontroll, inget nätverk), laddar med `--apply` upp privat utan slumpad ändelse, hoppar över en fil som redan finns med samma sha256 (läst ur lagret) och skriver `BANK.json` sist. Kräver `npm --prefix services/studio-worker ci` för `@vercel/blob`:
 
 ```powershell
 node services/studio-worker/tools/upload-bank.mjs --bank paow --source <barbar-raddning>\feature-scoutgaming\video-klipps-gen\dealer-factory --andas <återställningsmappen>\2026-11-05\ny-dealer\skript\vila-andning\bank-andas-x1\motion_blocks\paow_andas.mp4
@@ -115,10 +115,10 @@ Biblioteket är kopierat oförändrat från VIDEO-sessionens portabla bibliotek 
 | Videostudions lib och scen (`apps/video-studio/lib`, `scene`) och Runway-klienten (`apps/studio/lib/runway-client.mjs`) | bakgrund, bord, stol, dealer, scen, loopar, alla betalda med `send` | finns |
 | Repots kontrakt (`packages/presentation` m.fl.), Studios lib och `sharp`/`mediabunny` (`/app/node_modules` → workerns låsta beroenden) | bakgrund, dealer, placering, scen, loopar, paket | finns |
 | ny-dealers skript (`robot/skript`, `vera-stopp2`, `robot-import.mjs`, `skript/entre-utgang`) med Linux-rättningar | dealer, scen, paket, entre | finns |
-| Materialbanken `croupier/bank/snabblage-material/` | bakgrund, bord, stol | läsaren finns, banken är inte uppladdad |
-| Filmbanken `croupier/bank/paow/` | dealer | läsaren finns, banken är inte uppladdad |
-| Render-disk `/var/data` (5 GB) | alla steg efter plan | i `render.yaml`; läggs till i Render av INFRA |
-| `RUNWAY_API_KEY` | betalda steg med `send` | inte satt |
+| Materialbanken `croupier/bank/snabblage-material/` | bakgrund, bord, stol | uppladdad 2026-11-06; `bord` hämtade alla 28 filer i workern |
+| Filmbanken `croupier/bank/paow/` | dealer | uppladdad 2026-11-06; hämtas första gången av ett `dealer`-steg |
+| Render-disk `/var/data` (5 GB) | alla steg efter plan | finns (`studio-worker-data`); planen är Standard |
+| `RUNWAY_API_KEY` | betalda steg med `send` | satt (samma värde som `.env.local`); stegprocessen får den bara med `send: true` |
 | Videostudions server (`next start` i en worktree med `apps/video-studio` och dess beroenden) och headless Chromium | entre (stillbilder), lobbymedia (export) | saknas: kräver en byggd Next-app (next, react, three) och Chromium, långt mer än resten av imagen |
 | Ny bordsstil (37-mappens kedja: three.js, headless Chrome och Meshy-GLB) | bord med en stil som inte finns renderad | saknas; steget stannar med `03-bord/stil.json` som på Jakobs dator |
 
@@ -126,7 +126,7 @@ Biblioteket är kopierat oförändrat från VIDEO-sessionens portabla bibliotek 
 
 ## Drift
 
-- **Tjänsten** `scoutgaming-studio-worker` (`srv-dbmgohdbedkc73e2lc90`, https://scoutgaming-studio-worker.onrender.com) skapades 2026-11-06 via Renders API med inställningarna i [`render.yaml`](render.yaml): webbtjänst, Docker från repots rot, Starter i Frankfurt, `healthCheckPath: /healthz`, `maxShutdownDelaySeconds: 60`. Den deployar `main` av sig själv när en sökväg i `buildFilter` ändras (`autoDeployTrigger: commit`); en annan commit deployas med `node tools/render-deploy.mjs --service scoutgaming-studio-worker --commit <sha> --production`. `RUNWAY_API_KEY` är inte satt, eftersom dagens image inte kör något betalt steg.
+- **Tjänsten** `scoutgaming-studio-worker` (`srv-dbmgohdbedkc73e2lc90`, https://scoutgaming-studio-worker.onrender.com) skapades 2026-11-06 via Renders API med inställningarna i [`render.yaml`](render.yaml): webbtjänst, Docker från repots rot, Frankfurt (nu Standard med disken nedan), `healthCheckPath: /healthz`, `maxShutdownDelaySeconds: 60`. Den deployar `main` av sig själv när en sökväg i `buildFilter` ändras (`autoDeployTrigger: commit`); en annan commit deployas med `node tools/render-deploy.mjs --service scoutgaming-studio-worker --commit <sha> --production`. `RUNWAY_API_KEY` är satt sedan 2026-11-06 (Jakobs ja); stegprocessen får den bara för ett betalt steg med `send: true`.
 - **Före första start** (gjort i produktionen 2026-11-06): rollen och Studio 025 i [rollguidens ordning](../../docs/operations/DATABASE-ROLES.md#studio-workerns-roll), sedan miljövariablerna. Workern startar bara som sin egen roll och nekar `RUNWAY_API_KEY_DESKTOP`.
 - **Kontroll efter start:** `GET /healthz` ska svara `{ok: true, state: 'idle'}`; `GET /status` med `Authorization: Bearer <STUDIO_WORKER_TOKEN>` visar läge och räknare. Köa sedan ett eko-jobb i Admin (`POST /studio/api/jobs` med `{"kind":"echo","payload":{"message":"hej","steps":2}}`) och läs `GET /studio/api/jobs/<id>` tills status är `succeeded` och `files/PAKET.md` finns. Första rökprovet 2026-11-06: eko-jobbet köades 23:09:50Z, hämtades efter 20 s och var klart på 6 s med `PAKET.md` och `artifacts/echo.txt`.
 - **Loggar** är en rad JSON per händelse med fasta fält (händelse, jobbets id, typ, försök, status, felkod); aldrig payload, nycklar eller adresser.
