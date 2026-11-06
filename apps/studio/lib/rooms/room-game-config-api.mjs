@@ -7,6 +7,7 @@ import {isPresentationRoom,roomGame} from '../../../../packages/presentation/con
 import {readPackagePresentation,resolvePackageRoomDealer} from '../../../../packages/presentation/server/presentation-package.mjs';
 import {assertCapturedPresentationMedia} from '../../../../packages/presentation/server/frozen-presentation-capture.mjs';
 import {speechSlotClipAdmitted} from '../../../../packages/presentation/contracts/speech-slot-bindings.mjs';
+import {withoutFrozenMediaNotes} from '../../../../packages/presentation/contracts/frozen-dealer-playback.mjs';
 import {resolvePackageRoom} from '../../../../packages/presentation/server/package-rooms.mjs';
 import {validateRoomGameConfig,validateRoomGameDrafts,validateRoomGameMaterial,ROOM_GAME_TIMERS} from '../../../../packages/presentation/contracts/room-game-config.mjs';
 import {operatorAuditContext} from '../operator-audit-context.mjs';
@@ -79,7 +80,9 @@ export function createRoomGameConfigApi({repository,scope,resolveMaterial=null,n
         const registered=snapshot.mediaRows?.find(row=>row.id===ref.id);
         if(!frozen||!registered)fail('studio_room_game_material_unavailable',422);
         const {revision,updatedAt,...input}=registered,record=validateStudioMedia(input);
-        if(record.deletion||record.classification.archived===true||canonicalStudioJson(record)!==canonicalStudioJson(validateStudioMedia(frozen)))fail('studio_room_game_material_unavailable',422);
+        // Media notes are not frozen in new packages; the registry row keeps its own.
+        if(record.deletion||record.classification.archived===true
+          ||canonicalStudioJson(withoutFrozenMediaNotes(record))!==canonicalStudioJson(withoutFrozenMediaNotes(validateStudioMedia(frozen))))fail('studio_room_game_material_unavailable',422);
         if(record.classification.kind==='speech'&&!speechSlotClipAdmitted(record,{dealerId:value.dealerId,language:gameConfig.language,
           lineId:frozen.classification.situation,takeId:frozen.classification.recordedSpeech?.takeId}))fail('studio_room_game_material_unavailable',422);
         return {id:record.id,revision:validateRevision(revision),record};

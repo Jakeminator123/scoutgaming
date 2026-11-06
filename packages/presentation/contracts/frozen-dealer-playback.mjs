@@ -48,12 +48,28 @@ function completeDeferredLines(lines, registeredDealers, events) {
   }
   return completed;
 }
+// A media record's editorial note (classification.notes) is never read by the game. New captures freeze it as ''
+// (frozen-dealer-idle.mjs), which every reader accepts; packages frozen earlier keep their notes until published again.
+export function frozenMediaWithoutNotes(record) {
+  return typeof record?.classification?.notes === 'string' && record.classification.notes !== ''
+    ? { ...record, classification: { ...record.classification, notes: '' } } : record;
+}
+/** A copy of `value` (a package or any part of it) with every frozen media record's note emptied. An old
+ * capture (with notes) and a new one (without) are compared on this, so they count as the same published
+ * dealer and playback; a merge that changes the package writes it, so the whole package drops its notes. */
+export function withoutFrozenMediaNotes(value) {
+  if (Array.isArray(value)) return value.map(withoutFrozenMediaNotes);
+  if (!value || typeof value !== 'object') return value;
+  const next = Object.fromEntries(Object.entries(value).map(([key, item]) => [key, withoutFrozenMediaNotes(item)]));
+  return typeof next.sha256 === 'string' && next.classification && typeof next.classification === 'object' ? frozenMediaWithoutNotes(next) : next;
+}
 /** A scoped playback without its empty deferred lines and the assets only they reference: what two captures
- * of the same dealer are compared on, so adopting Dealer kommer in / går ut elsewhere is no conflict here. */
+ * of the same dealer are compared on, so adopting Dealer kommer in / går ut elsewhere is no conflict here.
+ * Media notes are left out of the comparison (withoutFrozenMediaNotes). */
 function comparablePlayback(scoped) {
   const lines = scoped.lines.filter(line => !(isDeferredSeedEvent(line.eventId) && line.variants.every(variant => variant.videoGenerationId === null)));
   const assetIds = new Set(lines.flatMap(line => line.variants.map(variant => variant.assetId)));
-  return { ...scoped, lines, assets: scoped.assets.filter(asset => assetIds.has(asset.id)) };
+  return withoutFrozenMediaNotes({ ...scoped, lines, assets: scoped.assets.filter(asset => assetIds.has(asset.id)) });
 }
 function projectFrom(playback, { registeredDealers, projectRevision }) {
   const project = structuredClone(seed);

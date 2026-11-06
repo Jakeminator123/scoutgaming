@@ -4,6 +4,7 @@ import {resolveRoomBranding} from '../../../packages/operators/contracts/brandin
 import {readPackagePresentation,publicPackageBranding} from '../../../packages/presentation/server/presentation-package.mjs';
 import {assertPublishedRoomGameConfig,selectedRoomPresentation,roomPresentationEffect} from '../../../packages/presentation/server/room-game-publication.mjs';
 import {filmedProfileFor} from '../../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';
+import {withoutFrozenMediaNotes} from '../../../packages/presentation/contracts/frozen-dealer-playback.mjs';
 import {nativeRoomMaterialVersion} from '../../../packages/presentation/contracts/native-room-filmed-planning.mjs';
 import {validateStandardAppearance} from '../../../packages/presentation/contracts/standard-appearance.mjs';
 import {canonicalStudioJson,StudioStorageError,validateStudioScope,validateRevision} from '../../../packages/studio-registry/server/document-contract.mjs';
@@ -14,7 +15,8 @@ const same=(a,b)=>canonicalStudioJson(a)===canonicalStudioJson(b);
 const digest=value=>createHash('sha256').update(canonicalStudioJson(value)).digest('hex');
 const rows=result=>result.rows??[];
 const json=value=>{try{return typeof value==='string'?JSON.parse(value):value;}catch{fail();}};
-const identity=value=>{const {revision,updatedAt,label,...rest}=value;return rest;};
+// A frozen media record carries no note in new packages (withoutFrozenMediaNotes); the registry row keeps its own.
+const identity=value=>{const {revision,updatedAt,label,...rest}=value;return withoutFrozenMediaNotes(rest);};
 const exact=(body,keys)=>body&&typeof body==='object'&&!Array.isArray(body)&&Object.keys(body).length===keys.length&&keys.every(key=>Object.hasOwn(body,key));
 const endpoint='/studio/api/admin/standard-appearance';
 export const STANDARD_APPEARANCE_MUTATION=Object.freeze({kind:'project',value:Object.freeze({standardAppearance:{}})});

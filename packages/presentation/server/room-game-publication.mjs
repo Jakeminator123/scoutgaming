@@ -5,6 +5,7 @@ import {isPresentationRoom,roomGame} from '../contracts/presentation-room.mjs';
 import {validateRoomGameConfig,validateRoomGameMaterial,ROOM_GAME_TIMERS,ROOM_LIMIT_PRESETS} from '../contracts/room-game-config.mjs';
 import {speechSlotClipAdmitted} from '../contracts/speech-slot-bindings.mjs';
 import {withoutPresentationLanes} from '../contracts/retained-presentation.mjs';
+import {withoutFrozenMediaNotes} from '../contracts/frozen-dealer-playback.mjs';
 import {canonicalPresentation,readPackagePresentation,publicPackageBranding,resolvePackageRoomDealer} from './presentation-package.mjs';
 import {resolveNativeRoomGameMaterial} from './native-room-game-material.mjs';
 import {assertNativeFilmedPlanningReady} from './native-filmed-readiness-context.mjs';
@@ -87,7 +88,8 @@ export function roomPresentationEffect(pack,room,presentation=readPackagePresent
   // A neighbour's dealer/lane retirement cannot rotate this room's immutable
   // config. Its old config continues to validate against its own full source
   // package; only this room's selected frozen content determines a new effect.
-  const local=selectedRoomPresentation(pack,room,presentation);
+  // Media notes are not part of the effect: a package frozen with them and one without play the same.
+  const local=withoutFrozenMediaNotes(selectedRoomPresentation(pack,room,presentation));
   delete local.projectRevision;
   return {presentationHash:hash(local),dealerId,branding};
 }
@@ -193,7 +195,9 @@ export async function prepareRoomGamePublication({query,decodePackage,current,ne
     if(rows.length!==media.size||new Set(rows.map(row=>row.id)).size!==rows.length)fail();
     for(const row of rows) {
       const record=validateStudioMedia(stored(row.record)),expected=media.get(row.id);
-      if(!expected||record.id!==row.id||record.deletion||record.classification.archived===true||!same(record,expected))fail();
+      // The frozen record may carry no note (new captures); the registry row keeps its own.
+      if(!expected||record.id!==row.id||record.deletion||record.classification.archived===true
+        ||!same(withoutFrozenMediaNotes(record),withoutFrozenMediaNotes(expected)))fail();
     }
   }
   const branding=structuredClone(next.branding);
