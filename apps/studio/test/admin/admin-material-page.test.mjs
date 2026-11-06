@@ -33,11 +33,12 @@ test('Bakgrund har uppladdningen på sidan och Ta bort på varje kort, med filen
   assert.doesNotMatch(html, /Ej uppmätt/, 'ett kort utan mätning bär inget märke');
 });
 
-test('Bord laddas upp som bord, och Stol hänvisar till gamla Admin tills stolarna flyttats', async () => {
+test('Bord laddas upp som bord, och Stol har ingen uppladdning och ingen väg till gamla Admin', async () => {
   assert.deepEqual((await page('bord')).seen.uploads, ['table']);
   const chair = await page('stol');
   assert.deepEqual(chair.seen.uploads, []);
-  assert.match(chair.html, /Ladda upp i gamla Admin/);
+  assert.doesNotMatch(chair.html, /gamla Admin|href="\/admin\/material/);
+  assert.match(chair.html, /Stolar laddas inte upp\. En scen har dealer, bakgrund, bord och detaljer, ingen stol\./);
 });
 
 test('verktygen själva ritas: uppladdningsrutan och knappen Ta bort', () => {
