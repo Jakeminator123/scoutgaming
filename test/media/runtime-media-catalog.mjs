@@ -138,8 +138,6 @@ test('the committed site rows are exactly the lobby, web and roulette media a li
  const lobbySources=tracked('apps/studio/client/lobby').filter(path=>/\.(?:tsx?|mjs)$/.test(path)&&!/\.test\.|\.d\.mts$/.test(path));
  for(const path of lobbySources)for(const match of (await readFile(join(source,path),'utf8')).matchAll(/(?<=['"`/}])((?:images|videos)\/(?:[\w-]+\/)*[\w-]+\.(?:png|jpe?g|webp|mp4))(?=['"`])/g))
   requested.add('site/runtime/lobby/'+match[1]);
- // The build still ships these two portraits from Git; they need no row.
- for(const path of tracked('apps/studio/client/lobby/public'))requested.delete('site/runtime/lobby/'+path.slice('apps/studio/client/lobby/public/'.length));
  for(const path of tracked('services/game').filter(path=>/\.m?js$/.test(path)&&!path.includes('/public/vendor/')))
   for(const match of (await readFile(join(source,path),'utf8')).matchAll(/['"`]\/media\/(site\/runtime\/[\w./-]+\.(?:png|jpe?g|webp|mp4))['"`]/g))requested.add(match[1]);
  assert.ok(requested.has('site/runtime/lobby/images/lobby/hero-table.png')&&requested.has('site/runtime/roulette/assets/roulette-bord.png'),'the scan finds the consumers');

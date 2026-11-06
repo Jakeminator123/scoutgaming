@@ -253,6 +253,20 @@ test('the public lobby bundle never asks for an admin asset path, room illustrat
   assert.ok(text.includes('/lobby/_assets/lobby/images/lobby/'), 'room illustrations use the public lobby base');
 });
 
+// The internal lobby keeps its staff hints (header.tsx, operators-section.tsx render them only when
+// staffLobby is true); the public build's catalog switches them off with the operator slug line.
+test('only the internal lobby catalog turns on staff wording', async () => {
+  const internal = await import('../../apps/studio/client/lobby/lib/catalog.mjs');
+  const shipped = await import('../../apps/studio/client/runtime/public-lobby-catalog.mjs');
+  assert.equal(internal.staffLobby, true);
+  assert.equal(shipped.staffLobby, false);
+  const root = new URL('../../apps/studio/client/lobby/components/', import.meta.url);
+  const header = await readFile(new URL('header.tsx', root), 'utf8');
+  for (const words of ['Bolag hanteras i administrationen', 'Se administrationen'])
+    assert.match(header, new RegExp('[{]staffLobby && [^}]*' + words), words);
+  assert.match(await readFile(new URL('sections/operators-section.tsx', root), 'utf8'), /\{staffLobby && <p[^>]*>\{op\.id\}<\/p>\}/);
+});
+
 const browserModule = process.env.CROUPIER_BROWSER_FIXTURE_MODULE;
 test('lobby browser preserves choices, authenticated launch contract, account navigation and invalid-link isolation',
   {skip: browserModule ? false : 'Set CROUPIER_BROWSER_FIXTURE_MODULE for the isolated lobby browser check', timeout: 45_000}, async t => {

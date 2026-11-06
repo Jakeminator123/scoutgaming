@@ -2,6 +2,7 @@
 
 import { ArrowRight, Check, RefreshCw } from 'lucide-react';
 import { STEP_IDS, scrollToSection, useLobby } from '@/components/lobby-provider';
+import { staffLobby } from '@/lib/catalog.mjs';
 import { pad } from '@/lib/lobby-data';
 import { cn } from '@/lib/utils';
 
@@ -32,7 +33,7 @@ export function OperatorsSection() {
             </div>
             <span className="display text-6xl leading-none text-lime md:text-7xl" aria-hidden>{op.monogram}</span>
             <div><p className="display break-words text-lg text-off md:text-xl">{op.name}</p>
-              <p className="mt-1 font-serif text-base italic text-muted-foreground">{op.id}</p>
+              {staffLobby && <p className="mt-1 font-serif text-base italic text-muted-foreground">{op.id}</p>}
               <p className="mt-3 border-t border-border pt-3 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">{op.roomIds.length} spelbord · {op.dealerIds.length} dealers</p>
             </div>
           </button>

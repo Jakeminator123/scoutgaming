@@ -13,6 +13,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { STEP_IDS, scrollToSection, useLobby } from "@/components/lobby-provider";
+import { staffLobby } from "@/lib/catalog.mjs";
 import { HOME_URL, playUrlFor } from "@/lib/lobby-data";
 import { cn } from "@/lib/utils";
 
@@ -85,9 +86,6 @@ export function Header() {
               >
                 <StepBadge index="01" state={states[STEP_IDS.operator]} />
                 <span className="flex items-center gap-2">
-                  {operator && (
-                    <span className="h-2 w-2 rounded-full" style={{ backgroundColor: operator.accent }} aria-hidden />
-                  )}
                   {operator ? operator.name : "Bolag"}
                 </span>
                 <ChevronDown className="h-3.5 w-3.5 opacity-60" aria-hidden />
@@ -107,7 +105,6 @@ export function Header() {
                     onSelect={() => selectOperator(op.id, { advance: true })}
                     className="flex items-center gap-3 rounded-sm py-2"
                   >
-                    <span className="h-2 w-2 rounded-full" style={{ backgroundColor: op.accent }} aria-hidden />
                     <span className="flex-1 text-sm">{op.name}</span>
                     {soon ? (
                       <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Inga spelbord</span>
@@ -117,11 +114,13 @@ export function Header() {
                   </DropdownMenuItem>
                 );
               })}
-              <DropdownMenuSeparator />
-              <DropdownMenuItem disabled className="flex items-center gap-3 rounded-sm py-2 text-muted-foreground">
-                <Plus className="h-3.5 w-3.5" aria-hidden />
-                <span className="flex-1 text-sm">Bolag hanteras i administrationen</span>
-              </DropdownMenuItem>
+              {staffLobby && <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem disabled className="flex items-center gap-3 rounded-sm py-2 text-muted-foreground">
+                  <Plus className="h-3.5 w-3.5" aria-hidden />
+                  <span className="flex-1 text-sm">Bolag hanteras i administrationen</span>
+                </DropdownMenuItem>
+              </>}
             </DropdownMenuContent>
           </DropdownMenu>
 
@@ -220,17 +219,16 @@ export function Header() {
                           soon && "opacity-50",
                         )}
                       >
-                        <span className="h-2 w-2 rounded-full" style={{ backgroundColor: op.accent }} aria-hidden />
                         <span className="flex-1 truncate">{op.name}</span>
                         {soon && <span className="font-mono text-[9px] uppercase tracking-[0.18em]">Inga spelbord</span>}
                       </button>
                     </li>
                   );
                 })}
-                <li className="flex items-center gap-2 rounded-md border border-dashed border-border px-3 py-2 text-sm text-muted-foreground">
+                {staffLobby && <li className="flex items-center gap-2 rounded-md border border-dashed border-border px-3 py-2 text-sm text-muted-foreground">
                   <Plus className="h-3.5 w-3.5" aria-hidden />
                   Se administrationen
-                </li>
+                </li>}
               </ul>
             </div>
 
