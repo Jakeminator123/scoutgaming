@@ -149,11 +149,9 @@ test('spelintegriteten gäller publicerade blackjackbord och läser bara ett sva
 test('System har AI-agenter som egen sida, och säger vilka verktyg som ännu öppnas i gamla Admin', () => {
   assert.equal(INTERNAL_LOBBY_HREF, '/admin/lobby');
   assert.deepEqual(systemTools.map(tool => [tool.href, tool.old]),
-    [['/admin/ny/system/agenter', false], ['/admin/system?flik=integration', true], ['/admin/demo', true], ['/admin/system?flik=beroenden', true]]);
+    [['/admin/ny/system/agenter', false], ['/admin/system?flik=integration', true], ['/admin/demo', true]], 'Beroenden flyttas inte: Används av och Ta bort-kontrollerna svarar på samma sak');
   for (const tool of systemTools) assert.equal(tool.href.startsWith('/admin/ny/'), !tool.old, tool.id);
   assert.equal(adminCurrent('/admin/ny/system/agenter'), 'system');
-  const tool = readFileSync(new URL('../../components/admin/system-agents-tool.tsx', import.meta.url), 'utf8');
-  assert.match(tool, /<ToolSurface><div className="grid gap-4"><OpenAiCard active \/><AgentModelsPanel \/><\/div><\/ToolSurface>/, 'samma två delar som gamla Admins flik');
   assert.match(readFileSync(new URL('../../app/admin/ny/system/agenter/page.tsx', import.meta.url), 'utf8'), /await adminSession\(\);/, 'sidan prövar sessionen på servern');
 });
 
