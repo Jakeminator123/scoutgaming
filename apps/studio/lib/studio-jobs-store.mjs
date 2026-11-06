@@ -6,6 +6,8 @@ import { randomUUID } from 'node:crypto';
 import { canonicalStudioJson, StudioStorageError } from '../../../packages/studio-registry/server/document-contract.mjs';
 import { STUDIO_JOB_LIST_LIMIT, isStudioJobId, isStudioJobTerminal } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
 
+/** Hur länge en avslutad, inte avbruten snabbkedja håller sitt dealer-id (snabbReservations nedan). */
+export const SNABB_RESERVATION_HOURS = 24;
 const iso = value => value === null || value === undefined ? null : new Date(value).toISOString();
 const COLUMNS = `j.id::text AS id,j.kind,j.payload,j.status,j.attempts,j.max_attempts,j.progress,j.journal_url IS NOT NULL AS has_journal,
   j.created_by,j.created_at,j.available_at,j.started_at,j.heartbeat_at,j.finished_at,j.last_error,c.requested_at AS cancel_requested_at`;
@@ -103,16 +105,29 @@ export function createStudioJobStore({ repository, scope, newId = randomUUID } =
         WHERE j.environment_id=$1 AND j.workspace_id=$2 AND j.kind = ANY($3::text[]) AND j.payload ? 'namn'`, [[].concat(kinds)])).rows.map(row => row.namn).filter(Boolean));
     },
     /**
-     * Snabbjobbens reserverade dealer-id bland ids: en riktig kedja (prov false) som har köat steg efter planen och vars
-     * import inte har lyckats (snabb-reservation.mjs). Svarar med Map(dealer-id → kedja).
+     * Snabbjobbens reserverade dealer-id bland ids (snabb-reservation.mjs): en riktig kedja (prov false) som har köat
+     * steg efter planen och vars import inte har lyckats håller sitt id
+     *   - så länge något av kedjans jobb är köat eller körs, och annars
+     *   - i SNABB_RESERVATION_HOURS efter att kedjans senaste jobb avslutades, så att en misslyckad kedja kan försöka
+     *     igen utan att tappa sitt id.
+     * En avbruten kedja (kedjans senaste jobb har en begärd avbrytning) släpper id:t direkt. Svarar med Map(dealer-id → kedja).
      */
     async snabbReservations(ids) {
-      return run(async client => new Map((await query(client, `/* studio-jobs:snabb-reservations */ SELECT DISTINCT j.payload->>'namn' AS namn, j.payload->>'kedja' AS kedja
-        FROM croupier_studio.studio_jobs j
-        WHERE j.environment_id=$1 AND j.workspace_id=$2 AND j.kind='snabb' AND j.payload->>'namn' = ANY($3::text[])
-          AND j.payload->>'prov' = 'false' AND j.payload->>'steg' <> 'plan'
-          AND NOT EXISTS (SELECT 1 FROM croupier_studio.studio_jobs i WHERE i.environment_id=j.environment_id AND i.workspace_id=j.workspace_id
-            AND i.kind='snabb' AND i.payload->>'kedja' = j.payload->>'kedja' AND i.payload->>'steg' = 'import' AND i.status = 'succeeded')`, [ids])).rows.map(row => [row.namn, row.kedja])));
+      return run(async client => new Map((await query(client, `/* studio-jobs:snabb-reservations */ WITH chains AS (
+          SELECT j.payload->>'kedja' AS kedja, min(j.payload->>'namn') AS namn,
+            bool_or(j.status IN ('queued', 'running')) AS active,
+            bool_or(j.payload->>'steg' = 'import' AND j.status = 'succeeded') AS imported,
+            bool_or(j.payload->>'steg' <> 'plan') AS started,
+            max(j.finished_at) AS finished_at, max((j.payload->>'nr')::int) AS last_nr
+          FROM croupier_studio.studio_jobs j
+          WHERE j.environment_id=$1 AND j.workspace_id=$2 AND j.kind='snabb' AND j.payload->>'namn' = ANY($3::text[]) AND j.payload->>'prov' = 'false'
+          GROUP BY j.payload->>'kedja')
+        SELECT c.namn, c.kedja FROM chains c
+        WHERE c.started AND NOT c.imported AND (c.active OR (c.finished_at > now() - make_interval(hours => $4::int)
+          AND NOT EXISTS (SELECT 1 FROM croupier_studio.studio_jobs l JOIN croupier_studio.studio_job_cancellations x
+              ON x.environment_id=l.environment_id AND x.workspace_id=l.workspace_id AND x.job_id=l.id
+            WHERE l.environment_id=$1 AND l.workspace_id=$2 AND l.kind='snabb' AND l.payload->>'kedja' = c.kedja AND (l.payload->>'nr')::int = c.last_nr)))`,
+      [ids, SNABB_RESERVATION_HOURS])).rows.map(row => [row.namn, row.kedja])));
     },
     async get(id) {
       requireId(id);
