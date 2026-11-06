@@ -1,5 +1,5 @@
-// Dealerns sidor i nya Admin: adresserna och flikarna. Det som inte flyttats ännu länkar till gamla Admin.
-import { ADMIN_BASE, oldAdminHref } from './admin-menu.mjs';
+// Dealerns sidor i nya Admin: adresserna och flikarna.
+import { ADMIN_BASE } from './admin-menu.mjs';
 
 const dealerPath = id => `/dealers/${encodeURIComponent(id)}`;
 export const DEALERS_HREF = `${ADMIN_BASE}/dealers`;
@@ -13,8 +13,7 @@ export const dealerTabs = (id, current) => [
   { id: 'klipp', label: 'Klipp', href: dealerHref(id) },
   { id: 'rost', label: 'Röst och persona', href: dealerVoiceHref(id) },
   { id: 'scener', label: 'Scener', href: SCENES_HREF },
-  { id: 'anvands', label: 'Används av ↗', href: oldAdminHref(`${dealerPath(id)}?flik=anvands`) },
-  { id: 'installningar', label: 'Inställningar ↗', href: oldAdminHref(`${dealerPath(id)}?flik=installningar`) },
+  { id: 'anvands', label: 'Används av', href: `${dealerHref(id)}/anvands` },
 ].map(tab => ({ ...tab, current: tab.id === current }));
 
 /** Talverktygen flyttas inte medan talet är pausat. De visas utan funktion (Jakobs beslut 6 november). */
