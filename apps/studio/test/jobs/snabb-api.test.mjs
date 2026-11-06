@@ -84,6 +84,9 @@ test('a new chain queues only the plan, with a free dealer id; the page never ch
   assert.equal(chain.steg[0].job.files.artifacts, `/studio/api/jobs/${FOTO_ID}/files/artifacts/`);
   assert.deepEqual(f.calls, [['enqueue', ['plan'], 'Personal']]);
   // A description alone gets a new id and the dealer id avoids the project's dealers.
+  // Ett pensionerat eller reserverat id väljs aldrig: importen skulle neka det efter de betalda stegen.
+  const retired = await fixture({ riktigOppen: true, dealers: [] }).call('POST', '', { etikett: 'Vera', beskrivning: 'kvinna', prov: false });
+  assert.notEqual(retired.body.kedja.namn, 'vera');
   const real = fixture({ riktigOppen: true, dealers: ['anna'] });
   const described = await real.call('POST', '', { etikett: 'Anna', beskrivning: 'kvinna 35 år, mörkt hår', prov: false });
   assert.deepEqual([described.status, described.body.kedja.namn, described.body.kedja.kedja], [201, 'anna-2', FOTO_ID]);
@@ -118,9 +121,16 @@ test('Skapa dealern queues the rest only after the plan, with the plan cap; a ru
   assert.equal((await f.call('POST', `/${kedja}/fortsatt`, {})).body.error, 'snabb_pagar');
   f.finish('plan');
   assert.equal((await f.call('POST', `/${kedja}/fortsatt`, {})).body.error, 'snabb_plan_saknas', 'no plan file: nothing is queued');
+  // Saknades något när planen gjordes: fortsätt gör om kontrollen (gratis) i stället för att kedjan fastnar.
+  // Rött före rättelsen: svaret var 422 snabb_saknas_i_drift för gott, även när det saknade hade tillkommit.
   f.planFile(kedja, planValue({ saknas: ['Runway-nyckeln (RUNWAY_API_KEY) i jobbtjänsten'] }));
-  assert.deepEqual(Object.values(await f.call('POST', `/${kedja}/fortsatt`, {})).map(value => value?.error ?? value), [422, 'snabb_saknas_i_drift']);
-  f.planFile(kedja, planValue());
+  const recheck = await f.call('POST', `/${kedja}/fortsatt`, {});
+  assert.deepEqual([recheck.status, recheck.body.kedja.lage], [202, 'kontroll'], JSON.stringify(recheck.body));
+  const plans = [...f.rows.values()].filter(row => row.payload.steg === 'plan');
+  assert.deepEqual(plans.map(row => row.payload.nr), [1, 2]);
+  assert.equal([...f.rows.values()].filter(row => row.payload.steg !== 'plan').length, 0, 'nothing paid is queued while something is missing');
+  f.finish('plan');
+  f.planFile(plans[1].id, planValue());
   const started = await f.call('POST', `/${kedja}/fortsatt`, {});
   assert.equal(started.status, 202, JSON.stringify(started.body));
   assert.equal(started.body.kedja.lage, 'pagar');

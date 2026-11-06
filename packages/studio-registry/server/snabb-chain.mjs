@@ -47,15 +47,19 @@ export function snabbJobId(kedja, steg, forsok) {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-${'89ab'[parseInt(hex[16], 16) % 4]}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
-/** Ett dealer-id ur namnet: gemener, a–z, siffror och enkla bindestreck; ledigt bland `taken`. */
-export function snabbDealerId(etikett, taken = [], { prefix = '' } = {}) {
+/**
+ * Ett dealer-id ur namnet: gemener, a–z, siffror och enkla bindestreck; ledigt bland `taken`. `accept` (Studio ger
+ * isActiveDealerId) nekar ett id som produkten inte godtar för en ny dealer (reserverat eller pensionerat), så att en
+ * kedja aldrig betalar för en dealer som importen sedan måste neka.
+ */
+export function snabbDealerId(etikett, taken = [], { prefix = '', accept = () => true } = {}) {
   const base = String(etikett ?? '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/ø/g, 'o').replace(/æ/g, 'ae').replace(/ß/g, 'ss')
     .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').replace(/^[^a-z]+/, '');
   const stem = `${prefix}${base || 'dealer'}`.slice(0, 33).replace(/-+$/, '');
   const used = new Set(taken);
   for (let n = 1; n < 1000; n += 1) {
     const id = n === 1 ? stem : `${stem}-${n}`;
-    if (!used.has(id) && /^[a-z][a-z0-9-]{1,38}$/.test(id)) return id;
+    if (!used.has(id) && /^[a-z][a-z0-9-]{1,38}$/.test(id) && accept(id)) return id;
   }
   throw new TypeError('snabb_dealer_id_exhausted');
 }
@@ -107,11 +111,12 @@ export function snabbChainView(jobs, kedja) {
  * jobb. Planen görs om med samma foto och beskrivning när den inte lyckades. Kastar snabb_pagar när något
  * fortfarande körs och snabb_klar när allt är klart. Svarar med [{id, payload}].
  */
-export function snabbContinuation(jobs, kedja, { tak }) {
+export function snabbContinuation(jobs, kedja, { tak, planIgen = false }) {
   const view = snabbChainView(jobs, kedja);
   if (!view) throw Object.assign(new Error('snabb_not_found'), { code: 'snabb_not_found' });
   if (['kontroll', 'pagar'].includes(view.lage)) throw Object.assign(new Error('snabb_pagar'), { code: 'snabb_pagar' });
-  const start = view.steg.findIndex(row => row.status !== 'klart');
+  // planIgen: planen görs om ensam (till exempel när det som saknades i drift har tillkommit) innan något betalt köas.
+  const start = planIgen && view.lage === 'redo' ? 0 : view.steg.findIndex(row => row.status !== 'klart');
   if (start < 0) throw Object.assign(new Error('snabb_klar'), { code: 'snabb_klar' });
   const own = jobs.filter(job => job?.kind === SNABB_KIND && job.payload?.kedja === kedja);
   const plan = own.filter(job => job.payload.steg === 'plan').sort(byNr)[0];

@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { STUDIO_JOB_KINDS, SNABB_STEPS, StudioJobError, validateStudioJobRequest } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
 import { SNABB_STEG, readSnabbPlan, snabbChainView, snabbContinuation, snabbDealerId, snabbJobId, snabbPlanPayload } from '../../../packages/studio-registry/server/snabb-chain.mjs';
-import { createSnabbKind } from '../kinds/snabb.mjs';
+import { createSnabbKind, paidInJournals } from '../kinds/snabb.mjs';
 import { defaultRoots } from '../kinds/snabblage.mjs';
 import { WORKER_KINDS } from '../kinds/index.mjs';
 
@@ -124,11 +124,34 @@ test('a paid step over the approved cap is refused before anything runs, and the
   await run(planKind, plan(), { workDir: work }).result;
   const library = JSON.parse(await readFile(join(state, 'anna', 'snabblage', 'plan.json'), 'utf8'));
   const hogst = ['portratt', 'dealer'].reduce((sum, id) => sum + library.steg.find(row => row.id === id).ovre, 0);
-  const paid = createSnabbKind({ roots: defaultRoots({ state }), checks, script: never, bank: { hydrate: async () => { throw new Error('nothing is fetched over the cap'); } } });
-  const step = { kedja: K, nr: 3, efter: randomUUID(), steg: 'dealer', namn: 'anna', etikett: 'Anna', prov: false, tak: hogst - 1 };
-  const refused = run(paid, step, { workDir: work, env: { RUNWAY_API_KEY: 'key_fixture' } });
-  await assert.rejects(refused.result, error => error.code === 'snabb_kostnadstak' && error.detail.includes(String(hogst)));
-  assert.deepEqual(refused.calls.steps, [], 'refused before the requirements, the bank or the library');
+  const dealerJobs = library.steg.find(row => row.id === 'dealer').jobb;
+  const price = id => dealerJobs.find(job => job.id === id).ovre;
+  // Kedjans tidigare jobb och deras journaler: ett första dealerförsök som misslyckades efter referensbilden och två block.
+  const earlier = [{ id: randomUUID(), status: 'succeeded', steg: 'plan' }, { id: randomUUID(), status: 'succeeded', steg: 'portratt' }, { id: randomUUID(), status: 'failed', steg: 'dealer' }];
+  const journalOf = entries => ({ entries });
+  const journals = new Map([[earlier[0].id, journalOf([])], [earlier[1].id, journalOf([])]]);
+  const jobBlob = { async get(key) { const id = key.split('/')[2]; return journals.has(id) ? { stream: new Blob([JSON.stringify(journals.get(id))]).stream(), size: null } : null; } };
+  const kindWith = () => createSnabbKind({ roots: defaultRoots({ state }), checks, script: never, jobBlob, chainJobs: async kedja => (assert.equal(kedja, K), earlier),
+    bank: { hydrate: async () => { throw new Error('nothing is fetched over the cap'); } } });
+  const step = { kedja: K, nr: 6, efter: randomUUID(), steg: 'dealer', namn: 'anna', etikett: 'Anna', prov: false, tak: hogst };
+  // Rött före rättelsen: taket jämförde planen med sig själv och släppte igenom ett försök vars föregångare kostat mer än planerat.
+  journals.set(earlier[2].id, journalOf([
+    { type: 'PLAN', note: 'dealer-referensbild', credits: 8 },
+    { type: 'BETALT', note: 'BETALT dealer-referensbild', credits: 6 },
+    { type: 'BETALT', note: 'BETALT dealer-block_01', credits: price('dealer-block_01') + 600 },
+    { type: 'BETALT', note: 'OKÄNT UTFALL (fabriken avbröt utan task-id; skickas inte om automatiskt) dealer-block_02', credits: null },
+  ]));
+  const over = run(kindWith(), step, { workDir: work, env: { RUNWAY_API_KEY: 'key_fixture' } });
+  await assert.rejects(over.result, error => error.code === 'snabb_kostnadstak' && /redan betalt \d+/.test(error.detail));
+  assert.deepEqual(over.calls.steps, [], 'refused before the requirements, the bank or the library');
+  // Grönt: samma försök när det som kostat stämmer med planen får fortsätta; det som redan är betalt räknas inte två gånger.
+  journals.set(earlier[2].id, journalOf([{ type: 'BETALT', note: 'BETALT dealer-referensbild', credits: 6 }, { type: 'BETALT', note: 'BETALT dealer-block_01', credits: price('dealer-block_01') }]));
+  const within = run(kindWith(), step, { workDir: work, env: { RUNWAY_API_KEY: 'key_fixture' } });
+  await assert.rejects(within.result, error => error.code !== 'snabb_kostnadstak', 'past the cap: the next thing is the requirements and the bank');
+  assert.ok(within.calls.notes.some(text => text.startsWith(`Kostnadstak ${hogst} credits: betalt hittills ${6 + price('dealer-block_01')}, steget kan kosta högst ${hogst - price('dealer-referensbild') - price('dealer-block_01') - library.steg.find(row => row.id === 'portratt').ovre} till.`)), within.calls.notes.join(' | '));
+  // Utan kedjans journaler startar inget betalt.
+  await assert.rejects(run(createSnabbKind({ roots: defaultRoots({ state }), checks, script: never }), step, { workDir: work }).result, error => error.code === 'snabb_kostnadstak');
+  assert.deepEqual(paidInJournals([{ entries: [{ type: 'BETALT', note: 'OKÄNT UTFALL x dealer-gest-a', credits: null }] }], job => (job === 'dealer-gest-a' ? 100 : 0)), { credits: 100, jobs: new Set(['dealer-gest-a']) });
   // Prov without a photo: the dealer step is a free stand-in, and the clip map writes an empty delivery.
   const prov = createSnabbKind({ roots: defaultRoots({ state }), checks, script: never, pauseMs: 1 });
   const stand = run(prov, { ...step, prov: true, tak: 0, namn: 'prov-anna' }, { workDir: work });
@@ -148,13 +171,14 @@ process.stdout.write(JSON.stringify({ type: 'result', files: {}, steg: { status:
 `);
   await mkdir(join(dir, 'anna', 'snabblage', '01-portratt'), { recursive: true });
   await writeFile(join(dir, 'anna', 'snabblage', '01-portratt', 'portratt.jpg'), 'jpg');
-  await writeFile(join(dir, 'anna', 'snabblage', 'plan.json'), JSON.stringify({ steg: [{ id: 'portratt', ovre: 0, forvantat: 0 }, { id: 'dealer', ovre: 1867, forvantat: 1754 }] }));
+  await writeFile(join(dir, 'anna', 'snabblage', 'plan.json'), JSON.stringify({ steg: [{ id: 'portratt', ovre: 0, forvantat: 0, jobb: [] }, { id: 'dealer', ovre: 1867, forvantat: 1754, jobb: [{ id: 'dealer-referensbild', ovre: 8 }, { id: 'dealer-block_01', ovre: 1859 }] }] }));
   const checks = Object.fromEntries(['ffmpeg', 'ffprobe', 'python', 'dealerFactory', 'studioApp', 'repo', 'skript', 'runway'].map(name => [name, () => true]));
-  const kind = createSnabbKind({ roots: defaultRoots({ state: dir }), checks, script, bank: { hydrate: async (name, target) => ({ dir: target, files: ['plan.json'], fetched: 0 }) }, prepare: async () => ({}) });
+  const kind = createSnabbKind({ roots: defaultRoots({ state: dir }), checks, script, bank: { hydrate: async (name, target) => ({ dir: target, files: ['plan.json'], fetched: 0 }) }, prepare: async () => ({}),
+    chainJobs: async () => [], jobBlob: { get: async () => null } });
   const step = { kedja: K, nr: 3, efter: randomUUID(), steg: 'dealer', namn: 'anna', etikett: 'Anna', prov: false, tak: 1867 };
   const real = run(kind, step, { workDir: dir, env: { RUNWAY_API_KEY: 'key_fixture' } });
   await assert.rejects(real.result, error => error.code === 'snabb_steg_ej_klart' && /Dealersteget stannade: nyckelprov underkänt/.test(error.detail));
-  assert.ok(real.calls.notes.some(text => /Kostnadstak 1867 credits/.test(text)));
+  assert.ok(real.calls.notes.some(text => /Kostnadstak 1867 credits: betalt hittills 0, steget kan kosta högst 1867 till/.test(text)));
   assert.ok(real.calls.notes.some(text => /Filmbanken paow/.test(text)), 'the film bank is read in the requirements step');
   const prov = run(kind, { ...step, prov: true, tak: 0 }, { workDir: dir, env: { RUNWAY_API_KEY: 'key_fixture' } });
   assert.match((await prov.result).summary, /^Provläge: dealerns klipp för Anna är planerade \(planerad\), inget skickat\./);

@@ -246,14 +246,16 @@ function SummaryView({ chain, plan, busy, onProceed, onBack, alert }: { chain: S
       </dd></div>
     </dl>}
     {plan && plan.saknas.length > 0 && <div className={styles.warn}>
-      <p>{chain.prov ? 'Det här saknas för en riktig körning (provkörningen går ändå):' : 'Det här saknas i drift, så en riktig körning kan inte starta än:'}</p>
+      <p>{chain.prov ? 'Det här saknas för en riktig körning (provkörningen går ändå):' : 'Det här saknas i drift, så en riktig körning kan inte starta än. När det finns: Kontrollera igen.'}</p>
       <ul>{plan.saknas.map(text => <li key={text}>{text}</li>)}</ul>
     </div>}
     {alert}
     <div className={styles.actions}>
       {failed
         ? <button type="button" className={styles.primary} disabled={busy} onClick={onProceed}>{busy ? 'Skickar…' : 'Försök igen'}</button>
-        : <button type="button" className={styles.primary} disabled={busy || checking || !plan || blocked} onClick={onProceed}>{busy ? 'Startar…' : 'Skapa dealern'}</button>}
+        : blocked
+          ? <button type="button" className={styles.primary} disabled={busy} onClick={onProceed}>{busy ? 'Kontrollerar…' : 'Kontrollera igen'}</button>
+          : <button type="button" className={styles.primary} disabled={busy || checking || !plan} onClick={onProceed}>{busy ? 'Startar…' : 'Skapa dealern'}</button>}
       <button type="button" className={styles.link} onClick={onBack}>Börja om</button>
     </div>
     {!checking && plan && !chain.prov && !blocked && <p className={styles.hint}>Inget betalt startar förrän du trycker Skapa dealern.</p>}
@@ -340,7 +342,8 @@ function DoneView({ chain, journals, onNew }: { chain: SnabbChain; journals: Rec
   useEffect(() => {
     if (chain.prov) return;
     const controller = new AbortController();
-    requestSnabbLobbyMedia(chain.namn, { signal: controller.signal }).then(() => setLobby('klar'), () => { if (!controller.signal.aborted) setLobby('fel'); });
+    requestSnabbLobbyMedia(chain.namn, { signal: controller.signal })
+      .then(value => setLobby((value as { status?: string } | null)?.status === 'current' ? 'klar' : 'fel'), () => { if (!controller.signal.aborted) setLobby('fel'); });
     return () => controller.abort();
   }, [chain.namn, chain.prov]);
   return <section className={styles.view}>

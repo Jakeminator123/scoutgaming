@@ -74,4 +74,11 @@ test('a prov chain only proves the route and the key, and an import error become
   assert.deepEqual(await failing.call(), { status: 422, body: { error: 'studio_snabb_import_invalid', detail: 'klippkarta.json saknar talfack.', phase: 'leverans', problems: ['talfack'] } });
   const crashed = fixture({ importError: new TypeError('secret detail') });
   assert.deepEqual(await crashed.call(), { status: 503, body: { error: 'studio_snabb_import_failed' } });
+  // Ett lås, en upptagen mätning eller en samtidig skrivning är tillfälligt: workern försöker igen.
+  for (const error of [{ code: 'studio_snabb_import_failed', statusCode: 503, reason: 'studio_media_inspection_busy' }, { code: 'studio_snabb_import_conflict', statusCode: 409, reason: 'studio_conflict' }, { code: 'studio_snabb_import_conflict', statusCode: 423 }]) {
+    const busy = fixture({ importError: Object.assign(new Error(error.code), error) });
+    assert.deepEqual([(await busy.call()).status, (await busy.call()).body.error], [503, 'studio_snabb_import_retry'], JSON.stringify(error));
+  }
+  const taken = fixture({ importError: Object.assign(new Error('x'), { code: 'studio_snabb_import_conflict', statusCode: 409, detail: 'Dealern finns redan.' }) });
+  assert.deepEqual((await taken.call()).body, { error: 'studio_snabb_import_conflict', detail: 'Dealern finns redan.' }, 'a real conflict is not retried');
 });

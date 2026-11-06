@@ -788,6 +788,12 @@ export function createSnabbImport({ runtime, jobBlob, now = () => Date.now(), en
             await verifyArtifacts({ hash: false });
             await forgeService().createDealer({ dealerId: D.id, label: D.label }, { actor, stillAuthorized: authorized });
             counts.dealer = 1; changed();
+          } else {
+            // En dealer med kedjans id tas bara över om den saknar klipp eller bara har klipp ur den här leveransen
+            // (ett tidigare försök av samma import). En dealer som någon annan gjort i Admin under tiden rörs inte.
+            const planned = new Set(plan.items.map(item => snabbMediaId(item)));
+            const foreign = (await recordsNow()).filter(row => row.classification?.dealerId === D.id && !row.deletion && !planned.has(row.id));
+            if (foreign.length) conflict(`Dealern ${D.id} finns redan i Admin med andra klipp (${foreign.length}); snabbjobbet tar inte över den.`);
           }
         }
 

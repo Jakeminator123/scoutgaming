@@ -67,7 +67,24 @@ async function streamBytes(stream, limit) {
  * jobBlob läser fotot ur planjobbets mapp (studio-job-blob.mjs med lagrets token, createWorkerKinds i kinds/index.mjs);
  * övriga val går till createStepRunner (roots, tools, checks, bank, prepare, script, killAfterMs).
  */
-export function createSnabbKind({ jobBlob = null, pauseMs = 400, fetchImpl = (...args) => fetch(...args), retryMs = 10_000, ...options } = {}) {
+/**
+ * Det som faktiskt har betalats i kedjan: BETALT-raderna i kedjans journaler (även misslyckade och avbrutna jobb, alla
+ * försök). En rad utan faktiskt belopp (osäkert utfall) räknas med planens högsta pris för det biblioteksjobbet.
+ * Svarar med {credits, jobs}, där jobs är biblioteksjobben (portratt-a, dealer-block_01 …) som redan har kostat.
+ */
+export function paidInJournals(journals, planned = () => 0) {
+  let credits = 0;
+  const jobs = new Set();
+  for (const journal of journals) for (const entry of journal?.entries ?? []) {
+    if (entry?.type !== 'BETALT') continue;
+    const job = /([a-z0-9][a-z0-9_-]*)$/.exec(String(entry.note ?? '').trim())?.[1] ?? null;
+    credits += Number.isFinite(entry.credits) ? entry.credits : planned(job);
+    if (job) jobs.add(job);
+  }
+  return { credits: Math.round(credits * 1000) / 1000, jobs };
+}
+
+export function createSnabbKind({ jobBlob = null, chainJobs = null, pauseMs = 400, fetchImpl = (...args) => fetch(...args), retryMs = 10_000, dropRetryMs = 120_000, ...options } = {}) {
   const runner = createStepRunner(options);
   const paths = namn => {
     const dealer = join(runner.roots.nyDealer, namn), s = join(dealer, 'snabblage');
@@ -83,14 +100,30 @@ export function createSnabbKind({ jobBlob = null, pauseMs = 400, fetchImpl = (..
     const row = plan.steg?.find(item => item.id === steg);
     return { steg, hogst: Number(row?.ovre ?? 0), forvantat: Number(row?.forvantat ?? 0) };
   });
-  // Taket är planens högsta kostnad, det belopp användaren godkände. Det kontrolleras före varje betalt försök mot
-  // planen som den ligger nu, och håller också över flera försök: biblioteket skickar aldrig samma Runway-jobb två
-  // gånger (ett osäkert anrop räknas som betalt), och Dealer Factory återupptar sina block utan ny debitering.
-  async function capCheck(payload, journal) {
-    const cost = chainCost(await readPlan(payload.namn));
-    const hogst = cost.reduce((sum, row) => sum + row.hogst, 0);
-    if (hogst > payload.tak) throw failure('snabb_kostnadstak', `planen kostar högst ${hogst} credits men det godkända taket är ${payload.tak}`);
-    await journal.note(`Kostnadstak ${payload.tak} credits; planen för porträtt och dealer kostar högst ${hogst}.`);
+  // Kostnadstaket (payload.tak) är planens högsta kostnad, det belopp användaren godkände. Före varje betalt steg
+  // räknas det som faktiskt har dragits i hela kedjan (BETALT i kedjans journaler, alla försök, osäkra utfall med
+  // planens pris) plus det steget högst kan kosta till: planens pris för stegets biblioteksjobb som ännu inte kostat
+  // något. Blir summan större än taket nekas steget innan något anrop görs. Kan journalerna inte läsas startar inget.
+  async function readJournal(id) {
+    const file = await jobBlob.get(studioJobBlobKey(id, 'journal.json'));
+    if (!file) return null;
+    const bytes = await streamBytes(file.stream, 4 * 1024 * 1024);
+    if (!bytes) throw failure('snabb_kostnadstak', 'en journal i kedjan är för stor för att räknas; inget betalt startas');
+    try { return JSON.parse(bytes.toString('utf8')); } catch { throw failure('snabb_kostnadstak', 'en journal i kedjan går inte att läsa; inget betalt startas'); }
+  }
+  async function capCheck(payload, journal, jobId, steg) {
+    if (typeof chainJobs !== 'function' || typeof jobBlob?.get !== 'function') throw failure('snabb_kostnadstak', 'jobbtjänsten kan inte läsa kedjans journaler; inget betalt startas');
+    const plan = await readPlan(payload.namn);
+    const prices = new Map((plan.steg ?? []).flatMap(row => (row.jobb ?? []).map(job => [job.id, Number(job.ovre ?? 0)])));
+    let journals;
+    try { journals = await Promise.all((await chainJobs(payload.kedja)).filter(row => row.id !== jobId).map(row => readJournal(row.id))); }
+    catch (error) { if (error?.code === 'snabb_kostnadstak') throw error; throw failure('snabb_kostnadstak', 'kedjans journaler kunde inte läsas; inget betalt startas'); }
+    const paid = paidInJournals(journals.filter(Boolean), job => prices.get(job) ?? 0);
+    const remaining = (plan.steg?.find(row => row.id === steg)?.jobb ?? []).filter(job => !paid.jobs.has(job.id)).reduce((sum, job) => sum + Number(job.ovre ?? 0), 0);
+    if (paid.credits + remaining > payload.tak) {
+      throw failure('snabb_kostnadstak', `redan betalt ${paid.credits} credits och steget kan kosta högst ${remaining} till; det godkända taket är ${payload.tak}`);
+    }
+    await journal.note(`Kostnadstak ${payload.tak} credits: betalt hittills ${paid.credits}, steget kan kosta högst ${remaining} till.`);
   }
   const outcome = (result, label, { accept = ['klar'] } = {}) => {
     const status = result?.steg?.status ?? 'okänt';
@@ -148,7 +181,7 @@ export function createSnabbKind({ jobBlob = null, pauseMs = 400, fetchImpl = (..
 
   async function portratt({ job, journal, signal, workDir, env }) {
     const p = job.payload, send = !p.prov;
-    if (send) await capCheck(p, journal);
+    if (send) await capCheck(p, journal, job.id, 'portratt');
     await runner.require(runner.requirementsFor('portratt', send), { journal, env });
     const result = await runner.run({ namn: p.namn, steg: 'portratt', send }, { journal, signal, workDir, env, label: LABEL.portratt });
     const status = outcome(result, LABEL.portratt, { accept: send ? ['klar'] : ['klar', 'planerad'] });
@@ -170,7 +203,7 @@ export function createSnabbKind({ jobBlob = null, pauseMs = 400, fetchImpl = (..
       await journal.note('Provläge utan foto: porträttet skapas bara i en riktig körning, så dealerns klipp planeras inte här.');
       return { summary: `Provläge: dealerns klipp för ${p.etikett} hoppades över (inget foto).` };
     }
-    if (send) await capCheck(p, journal);
+    if (send) await capCheck(p, journal, job.id, 'dealer');
     // Filmbanken hämtas i krav (första gången läses den ur Blob); ett fel där blir en läsbar mening på sidan.
     await runner.require(runner.requirementsFor('dealer', send), { journal, env });
     const result = await runner.run({ namn: p.namn, steg: 'dealer', send }, { journal, signal, workDir, env, label: LABEL.dealer });
@@ -233,11 +266,14 @@ export function createSnabbKind({ jobBlob = null, pauseMs = 400, fetchImpl = (..
           body = await response.json().catch(() => null);
         } catch (error) { if (signal.aborted) throw error; }
         // Nätet, en omstart av Admin eller en tidsgräns: samma anrop igen efter en stund (importen är idempotent).
-        const transient = !response || [502, 504].includes(response.status) || (response.status === 503 && !String(body?.error ?? '').startsWith('studio_snabb_import'));
+        // studio_snabb_import_retry: ett lås, en upptagen mätning eller en samtidig skrivning i Admin.
+        const transient = !response || [502, 504].includes(response.status) || body?.error === 'studio_snabb_import_retry'
+          || (response.status === 503 && !String(body?.error ?? '').startsWith('studio_snabb_import'));
         if (transient) {
           retries += 1;
           if (retries > IMPORT_RETRIES) throw failure('snabb_import_misslyckades', `Admin svarade inte (${response?.status ?? 'inget svar'}) efter ${IMPORT_RETRIES} försök`);
-          await wait(retryMs, undefined, { signal }); call -= 1; continue;
+          // Ett anrop utan svar kan fortfarande arbeta i Admin (högst maxDuration): vänta ut det innan samma anrop görs igen.
+          await wait(response ? retryMs : dropRetryMs, undefined, { signal }); call -= 1; continue;
         }
         retries = 0;
         if (!response.ok) throw failure(body?.error === 'studio_snabb_import_unconfigured' ? 'snabb_import_nyckel_saknas' : 'snabb_import_misslyckades',

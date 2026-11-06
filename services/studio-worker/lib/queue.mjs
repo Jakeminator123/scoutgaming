@@ -149,6 +149,13 @@ export function createStudioJobQueue({ pool = null, client: owned = null, scope,
         RETURNING EXISTS (${FROM_CANCEL}) AS cancel_requested`, [...fence(current), value]);
       return rows[0] ? Object.freeze({ lost: false, cancelRequested: rows[0].cancel_requested === true }) : Object.freeze({ lost: true, cancelRequested: false });
     },
+    /** Kedjans jobb (payload.kedja) av en typ, med id, status och steg: snabbjobbets kostnadstak läser deras journaler. */
+    async chainJobs(kind, kedja) {
+      if (typeof kind !== 'string' || !isStudioJobId(kedja)) throw new TypeError('studio_worker_chain_invalid');
+      const { rows } = await query(`/* studio-worker:chain */ SELECT j.id::text AS id, j.status, j.payload->>'steg' AS steg FROM croupier_studio.studio_jobs j
+        WHERE j.environment_id=$1 AND j.workspace_id=$2 AND $3::text IS NOT NULL AND j.kind=$4 AND j.payload->>'kedja'=$5 ORDER BY j.created_at, j.id LIMIT 200`, [kind, kedja]);
+      return rows.map(row => Object.freeze({ id: row.id, status: row.status, steg: row.steg }));
+    },
     /** Lagrets privata adress till journal.json (studioJobPrivateUrl); visas aldrig utanför servern. */
     async setJournalUrl(current, url) {
       const { rowCount } = await query(`/* studio-worker:journal */ UPDATE croupier_studio.studio_jobs j SET journal_url=$6::text

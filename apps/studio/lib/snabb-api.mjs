@@ -13,6 +13,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { StudioJobError, SNABB_FOTO_LIMIT, SNABB_FOTO_TYPES, isStudioJobId, isStudioJobTerminal, studioJobBlobKey, validateStudioJobRequest } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
 import { SNABB_KIND, SNABB_PLAN_FILE, SNABB_RIKTIG_OPPEN, readSnabbPlan, snabbChainView, snabbContinuation, snabbDealerId, snabbPlanPayload } from '../../../packages/studio-registry/server/snabb-chain.mjs';
 import { readStudioDocumentJson } from './studio-document-api.mjs';
+import { isActiveDealerId } from '../../../packages/presentation/contracts/dealer-identity.mjs';
 
 /** Felkoderna och texterna som sidan visar (studio-jobs-api.mjs lägger dem i sitt felsvar). */
 export const SNABB_MESSAGES = Object.freeze({
@@ -117,7 +118,7 @@ export function createSnabbApi({ jobs, files, dealerIds = async () => [], base =
     // namn som någon tog under tiden ger nästa lediga.
     const taken = [...await dealerIds(), ...await jobs.recentNames(NAME_KINDS)];
     for (let attempt = 0; ; attempt += 1) {
-      const namn = snabbDealerId(etikett, taken, { prefix: body.prov ? 'prov-' : '' });
+      const namn = snabbDealerId(etikett, taken, { prefix: body.prov ? 'prov-' : '', accept: isActiveDealerId });
       const job = validateStudioJobRequest({ kind: SNABB_KIND, payload: snabbPlanPayload({ kedja, namn, etikett, prov: body.prov, beskrivning, foto }) });
       try { await jobs.enqueueMany([{ id: kedja, request: job }], { actor, uniqueName: { namn, kinds: NAME_KINDS } }); break; }
       catch (error) { if (error?.code !== 'studio_job_name_taken' || attempt >= 4) throw error; taken.push(namn); }
@@ -129,17 +130,19 @@ export function createSnabbApi({ jobs, files, dealerIds = async () => [], base =
     const chain = await view(kedja);
     if (['kontroll', 'pagar'].includes(chain.lage)) fail('snabb_pagar', 409);
     if (chain.lage === 'klar') fail('snabb_klar', 409);
-    let tak = 0;
+    let tak = 0, planIgen = false;
     if (chain.steg[0].status === 'klart') {
       // En riktig kedja startar bara när riktiga körningar är öppna och inget saknas i drift. Taket är planens
-      // högsta kostnad, den som sidan visade före Skapa dealern; workern nekar ett betalt steg över den.
+      // högsta kostnad, den som sidan visade före Skapa dealern; workern räknar det som faktiskt betalats mot den.
       if (!chain.prov && !riktigOppen) fail('snabb_riktig_stangd', 422);
       const value = await plan(chain);
-      if (!chain.prov && value.saknas.length) fail('snabb_saknas_i_drift', 422);
+      // Saknades något när planen gjordes görs kontrollen om (gratis) i stället för att kedjan fastnar: sidan visar
+      // den nya planen, och Skapa dealern går när inget längre saknas.
+      if (!chain.prov && value.saknas.length && chain.lage === 'redo') planIgen = true;
       tak = chain.prov ? 0 : value.kostnad.hogst;
     }
     let entries;
-    try { entries = snabbContinuation(await jobs.listChain(SNABB_KIND, kedja), kedja, { tak }); }
+    try { entries = snabbContinuation(await jobs.listChain(SNABB_KIND, kedja), kedja, { tak, planIgen }); }
     catch (error) { if (['snabb_pagar', 'snabb_klar', 'snabb_not_found'].includes(error?.code)) fail(error.code, error.code === 'snabb_not_found' ? 404 : 409); throw error; }
     if (entries.some(row => row.payload.nr > 40)) fail('snabb_for_manga_forsok', 409);
     await jobs.enqueueMany(entries.map(({ id, payload }) => ({ id, request: validateStudioJobRequest({ kind: SNABB_KIND, payload }) })), { actor });

@@ -11,6 +11,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { isStudioJobId } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
 import { SNABB_KIND } from '../../../packages/studio-registry/server/snabb-chain.mjs';
+import { logStudioServerFailure } from './studio-error-log.mjs';
 
 const headers = Object.freeze({ 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
 const answer = (value, status = 200) => Response.json(value, { status, headers });
@@ -20,6 +21,10 @@ const digest = value => createHash('sha256').update(String(value)).digest();
 export function sameWorkerToken(given, expected) {
   return typeof given === 'string' && typeof expected === 'string' && expected.length >= 32 && timingSafeEqual(digest(given), digest(expected));
 }
+// Underliggande fel som går över av sig själva: ett lås, en upptagen mätning, en samtidig skrivning eller ett lager som
+// inte svarade. De blir studio_snabb_import_retry (503), och workern försöker igen efter en stund.
+const RETRYABLE = /(?:_busy|_unavailable|_timeout)$|^studio_conflict$|^studio_job_storage_failed$|^studio_media_bytes_unavailable$/;
+export const isRetryableImportError = error => error?.statusCode === 423 || (typeof error?.reason === 'string' && RETRYABLE.test(error.reason));
 /** Hur länge ett anrop får arbeta; routens maxDuration (app/api/jobs) ligger väl över. */
 export const SNABB_IMPORT_BUDGET_MS = 45_000;
 
@@ -54,8 +59,11 @@ export function createSnabbImportRoute({ jobs, files, importer, env = process.en
           budgetMs, signal: request.signal, stillAuthorized });
         return answer(result);
       } catch (error) {
-        const code = typeof error?.code === 'string' && /^[a-z][a-z0-9_]{0,79}$/.test(error.code) ? error.code : 'studio_snabb_import_failed';
-        const status = [400, 403, 404, 408, 409, 413, 422, 503].includes(error?.statusCode) ? error.statusCode : 503;
+        const retry = isRetryableImportError(error);
+        const code = retry ? 'studio_snabb_import_retry' : typeof error?.code === 'string' && /^[a-z][a-z0-9_]{0,79}$/.test(error.code) ? error.code : 'studio_snabb_import_failed';
+        const status = retry ? 503 : [400, 403, 404, 408, 409, 413, 422, 503].includes(error?.statusCode) ? error.statusCode : 503;
+        // Serverfel loggas med kod (aldrig hemligheter); svaret till workern bär bara kod och mening.
+        if (status === 503) { try { logStudioServerFailure(error?.cause ?? error, { method: 'POST', route: '/studio/api/jobs/import' }); } catch { /* svaret går ändå */ } }
         return answer({ error: code, ...(typeof error?.detail === 'string' && error.detail ? { detail: error.detail } : {}),
           ...(error?.phase ? { phase: error.phase } : {}), ...(Array.isArray(error?.problems) ? { problems: error.problems.slice(0, 20) } : {}) }, status);
       }

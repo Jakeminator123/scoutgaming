@@ -59,7 +59,10 @@ export function createStudioJobsApi({ authorize, config, repository, store, blob
   const jobs = store ?? createStudioJobStore({ repository, scope });
   const files = blob ?? createStudioJobBlob({ env, client: () => import('@vercel/blob') });
   // Snabbjobbets nya dealer-id får inte krocka med en dealer som redan finns i projektet.
-  const projectDealerIds = dealerIds ?? (async () => ((await repository.readDocument('project'))?.value?.dealers ?? []).map(row => row.id));
+  const projectDealerIds = dealerIds ?? (async () => {
+    const project = (await repository.readDocument('project'))?.value;
+    return [...(project?.dealers ?? []).map(row => row.id), ...(project?.dealerTrash ?? []).map(row => row.dealer?.id).filter(Boolean)];
+  });
   const snabb = createSnabbApi({ jobs, files, dealerIds: projectDealerIds, base, ...snabbOptions });
   const snabbImport = createSnabbImportRoute({ jobs, files, env,
     importer: importer ?? (() => { throw Object.assign(new Error('studio_snabb_import_unavailable'), { code: 'studio_snabb_import_unavailable', statusCode: 503 }); }) });

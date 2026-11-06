@@ -178,6 +178,8 @@ test('Studio queues a snabb chain in one transaction as the app role, lists it, 
     await queue.finish(job, { status: 'succeeded' });
   }
   assert.equal(snabbChainView(await store.listChain('snabb', kedja), kedja).lage, 'klar');
+  // The worker reads the chain's jobs as its own role (the cost cap reads their journals).
+  assert.deepEqual((await queue.chainJobs('snabb', kedja)).map(row => [row.steg, row.status]).sort(), [['dealer', 'succeeded'], ['import', 'succeeded'], ['klippkarta', 'succeeded'], ['plan', 'succeeded'], ['portratt', 'succeeded']]);
 });
 
 test('queue semantics on PostgreSQL: claim order, retries, stale running jobs, cancellation, chains and the attempt fence', async () => {

@@ -240,7 +240,7 @@ Registerposten är `render-studio-worker`; inställningarna står i `services/st
 | `STUDIO_WORKER_TOKEN` | krävs, sätts privat | Bearer-token för `/status` och `/wake`, minst 32 tecken (slumpat 2026-11-06, läses i Render vid behov); `/healthz` är öppen och visar bara läge och version |
 | `RUNWAY_API_KEY` | villkorlig, sätts privat | Betalda jobbtyper: snabbläget ger den till sin stegprocess bara för ett betalt steg med `send`. Eko-jobbet behöver ingen. Satt 2026-11-06 (Jakobs ja) |
 | `STUDIO_WORKER_ADMIN_TOKEN` | villkorlig, sätts privat, inte satt | Bearer-nyckeln till Admins importväg för snabbjobbet (`kinds/snabb.mjs`, steget `import`); samma värde som i Vercel `scoutgaming`. Används bara i workerns egen process, aldrig i en stegprocess. Utan den listar planen importen som saknad |
-| `CROUPIER_PUBLIC_ORIGIN` | villkorlig, inte satt | Admins publika ursprung (`https://www.scoutgaming.tech` i produktionen), dit importsteget går; måste vara exakt ett https-ursprung |
+| `CROUPIER_PUBLIC_ORIGIN` | villkorlig, inte satt | Admins publika ursprung (`https://www.scoutgaming.tech` i produktionen), dit importsteget går; ett https-ursprung (ett avslutande snedstreck normaliseras bort, en sökväg eller fråga stoppar starten) |
 | `PORT`, `RENDER_GIT_COMMIT` | värdhanterad | Lyssningsport och versionen i `/healthz` |
 | `RUNWAY_API_KEY_DESKTOP` | nekas | Stoppar starten |
 

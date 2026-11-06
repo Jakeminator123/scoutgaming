@@ -38,7 +38,8 @@ export function readWorkerConfig(env = process.env) {
   let publicOrigin = '';
   if (env.CROUPIER_PUBLIC_ORIGIN) {
     let url; try { url = new URL(env.CROUPIER_PUBLIC_ORIGIN); } catch { refuse('studio_worker_public_origin_invalid'); }
-    if (url.protocol !== 'https:' || url.origin !== env.CROUPIER_PUBLIC_ORIGIN) refuse('studio_worker_public_origin_invalid');
+    // Ett avslutande snedstreck godtas (ursprunget normaliseras); en sökväg, fråga eller inloggning gör det inte.
+    if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash || !['', '/'].includes(url.pathname)) refuse('studio_worker_public_origin_invalid');
     publicOrigin = url.origin;
   }
   return Object.freeze({
