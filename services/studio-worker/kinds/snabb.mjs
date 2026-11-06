@@ -265,7 +265,10 @@ export function createSnabbKind({ jobBlob = null, chainJobs = null, stepState = 
         const plan = planSnabbImport({ dealer: { id: p.namn, label: p.etikett }, leverans: index, klippkarta: json.get('klippkarta.json'), vila: json.get('vila.json') ?? null,
           filmedProfile: json.get('admin_export/filmed_profile.json'), dealerManifest: json.get('dealer_manifest.json') ?? null });
         const paths = new Map(leverans.klipp.map(row => [row.rel, row.path]));
-        const value = await passning({ plan, pathOf: rel => paths.get(rel), ffmpeg: runner.tools?.ffmpeg, ffprobe: runner.tools?.ffprobe, signal });
+        // Dealerns ram: grundloopens lodräta rest mot filmbankens bordskant (identitet när den ligger rätt).
+        const ram = result.ram && Number.isFinite(result.ram.ty) ? { s: result.ram.s, tx: result.ram.tx, ty: result.ram.ty } : { s: 1, tx: 0, ty: 0 };
+        if (ram.ty !== 0) await journal.note(`Grundloopens bordskant ligger ${result.ram.rest} px från filmbankens; dealerns ram flyttar dealern ${-result.ram.rest} px.`);
+        const value = await passning({ plan, pathOf: rel => paths.get(rel), frame: ram, ffmpeg: runner.tools?.ffmpeg, ffprobe: runner.tools?.ffprobe, signal });
         if (value) await journal.note(`Passning: ${value.klipp.length} klipp mätta mot grundloopen${value.omatta.length ? `, ${value.omatta.length} gick inte att mäta (${[...new Set(value.omatta.map(row => row.code))].join(', ')})` : ''}.`);
         return value;
       } catch (error) {

@@ -376,10 +376,17 @@ export function snabbPassningTargets(plan) {
  */
 export function snabbPassningFits(passning, plan) {
   const fits = new Map(), warnings = [];
-  if (passning === null || passning === undefined) return { fits, warnings: ['Leveransen saknar uppmätt passning (passning.json); klippen lämnas utan passning och mäts i Admin (Mät passning).'] };
+  let ram = { s: 1, tx: 0, ty: 0 };
+  if (passning === null || passning === undefined) return { fits, ram, warnings: ['Leveransen saknar uppmätt passning (passning.json); klippen lämnas utan passning och mäts i Admin (Mät passning).'] };
   const base = plan.items.find(item => item.key === plan.bases[0]);
-  if (!isObject(passning) || passning.schema !== SNABB_PASSNING_SCHEMA || !Array.isArray(passning.klipp) || passning.klipp.length > 500) return { fits, warnings: ['passning.json har inte schemat snabb-passning/1; klippen lämnas utan passning.'] };
-  if (!base || passning.bas?.key !== base.key || passning.bas?.sha256 !== base.sha256) return { fits, warnings: ['passning.json är mätt mot en annan grundloop; klippen lämnas utan passning.'] };
+  if (!isObject(passning) || passning.schema !== SNABB_PASSNING_SCHEMA || !Array.isArray(passning.klipp) || passning.klipp.length > 500) return { fits, ram, warnings: ['passning.json har inte schemat snabb-passning/1; klippen lämnas utan passning.'] };
+  if (!base || passning.bas?.key !== base.key || passning.bas?.sha256 !== base.sha256) return { fits, ram, warnings: ['passning.json är mätt mot en annan grundloop; klippen lämnas utan passning.'] };
+  // Dealerns ram (valfri; frånvaro = identitet): grundloopens lodräta rest mot filmbanken, som passningen är mätt i.
+  if (passning.ram !== undefined) {
+    const r = passning.ram;
+    if (!isObject(r) || !(r.s >= 0.7 && r.s <= 1.45) || ![r.tx, r.ty].every(v => Number.isFinite(v) && Math.abs(v) <= 200)) return { fits, ram, warnings: ['passning.json har en ogiltig ram; klippen lämnas utan passning.'] };
+    ram = { s: r.s, tx: r.tx, ty: r.ty };
+  }
   const byKey = new Map(plan.items.map(item => [item.key, item]));
   for (const row of passning.klipp) {
     const item = isObject(row) ? byKey.get(row.key) : null;
@@ -387,7 +394,7 @@ export function snabbPassningFits(passning, plan) {
     try { fits.set(item.key, validateDealerSourceFit(row.sourceFit)); }
     catch { warnings.push(`passning.json: ${item.rel} har en ogiltig passning`); }
   }
-  return { fits, warnings };
+  return { fits, ram, warnings };
 }
 
 // --- Kravlistan för workern (samma källa som planen ovan) ---------------------------------------------
