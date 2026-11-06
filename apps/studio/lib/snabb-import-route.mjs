@@ -26,7 +26,7 @@ export function sameWorkerToken(given, expected) {
 // inte svarade. De blir studio_snabb_import_retry (503), och workern försöker igen efter en stund.
 // Bara uttryckligen tillfälliga koder: ett permanent konfigurationsfel (till exempel ett lager som saknas) ska synas
 // med sin orsak, inte bli fem omförsök.
-const RETRYABLE = /(?:_busy|_timeout)$|^studio_conflict$|^studio_storage_unavailable$|^studio_job_storage_failed$|^studio_media_bytes_unavailable$/;
+const RETRYABLE = /(?:_busy|_timeout)$|^studio_conflict$|^studio_storage_unavailable$|^studio_job_storage_failed$|^studio_media_bytes_unavailable$|^studio_media_storage_unavailable$|^studio_media_registry_unavailable$|^studio_dealer_registry_unavailable$/;
 export const isRetryableImportError = error => error?.statusCode === 423 || (typeof error?.reason === 'string' && RETRYABLE.test(error.reason));
 /** Hur länge ett anrop får arbeta; routens maxDuration (app/api/jobs) ligger väl över. */
 export const SNABB_IMPORT_BUDGET_MS = 45_000;

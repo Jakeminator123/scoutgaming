@@ -152,12 +152,18 @@ test('a paid step over the approved cap is refused before anything runs, and the
   // Utan kedjans journaler startar inget betalt.
   await assert.rejects(run(createSnabbKind({ roots: defaultRoots({ state }), checks, script: never }), step, { workDir: work }).result, error => error.code === 'snabb_kostnadstak');
   // Rött före rättelsen: jobbet lästes som sista ordet i anteckningen, som kortas till 300 tecken med utfallet först;
-  // ett osäkert belopp räknades då som 0. Nu bär raden jobbet i ett eget fält, och ett okänt belopp räknas som hela stegets pris.
+  // ett osäkert belopp räknades då som 0. Nu bär raden jobbet i ett eget fält, och ett okänt belopp räknas aldrig som 0:
+  // med jobbets högsta pris enligt planen, och med hela stegets pris när jobbet inte går att identifiera.
+  const prices = { jobPrice: job => ({ 'dealer-block_02': 229, 'portratt-a': 8, 'portratt-b': 8 })[job] ?? null, stepPrice: steg => (steg === 'portratt' ? 16 : 1867) };
   const long = { type: 'BETALT', step: 'dealer', job: 'dealer-block_02', credits: null, note: `OKÄNT UTFALL ${'(fabriken avbröt) '.repeat(30)}`.slice(0, 300) };
-  assert.deepEqual(paidInJournals([{ entries: [long] }], steg => (steg === 'dealer' ? 1867 : 0)), { credits: 1867, jobs: new Set(['dealer-block_02']) });
-  assert.equal(paidInJournals([{ entries: [{ type: 'BETALT', step: 'okänt', credits: -5 }] }], () => 1867).credits, 1867, 'an unreadable amount is never 0');
-  assert.equal(paidInJournals([{ entries: [{ type: 'BETALT', step: 'dealer', job: 'dealer-block_01', credits: 252, note: 'x' }] }], () => 1867).credits, 252);
-  assert.throws(() => paidInJournals([], undefined), TypeError);
+  assert.deepEqual(paidInJournals([{ entries: [long] }], prices), { credits: 229, jobs: new Set(['dealer-block_02']) });
+  assert.equal(paidInJournals([{ entries: [{ type: 'BETALT', step: 'dealer', job: 'okant-jobb', credits: null }] }], prices).credits, 1867, 'a job the plan does not know is priced as its whole step');
+  assert.equal(paidInJournals([{ entries: [{ type: 'BETALT', step: 'okänt', credits: -5 }] }], prices).credits, 1867, 'an unreadable amount is never 0');
+  assert.equal(paidInJournals([{ entries: [{ type: 'BETALT', step: 'dealer', job: 'dealer-block_01', credits: 252, note: 'x' }] }], prices).credits, 252);
+  // Ett porträtt utan foto där kandidat b avvisades (4xx, 0) och a saknar belopp i Runways svar: a räknas med sitt pris,
+  // b med 0, så dealersteget ryms fortfarande under taket (planens porträtt 16 + dealer).
+  assert.equal(paidInJournals([{ entries: [{ type: 'BETALT', step: 'portratt', job: 'portratt-a', credits: null }, { type: 'BETALT', step: 'portratt', job: 'portratt-b', credits: 0 }] }], prices).credits, 8);
+  assert.throws(() => paidInJournals([], {}), TypeError);
   // Prov without a photo: the dealer step is a free stand-in, and the clip map writes an empty delivery.
   const prov = createSnabbKind({ roots: defaultRoots({ state }), checks, script: never, pauseMs: 1 });
   const stand = run(prov, { ...step, prov: true, tak: 0, namn: 'prov-anna' }, { workDir: work });

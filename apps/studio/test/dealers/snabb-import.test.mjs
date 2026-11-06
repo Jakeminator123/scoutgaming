@@ -260,13 +260,15 @@ test('ett avbrutet anrop återupptas utan dubbletter, och en dealer i papperskor
 });
 
 test('dealern är bunden till kedjan: en ny dealer får bindningen före den skapas, och en dealer som inte är kedjans fylls aldrig på', async t => {
-  const memory = (owned = false) => { const state = { owned, claims: 0 }; return { state, owned: async () => state.owned, claim: async () => { state.claims += 1; state.owned = true; } }; };
+  // Bindningen i två steg: claim före createDealer och confirm efter; bara en bekräftad bindning äger dealern.
+  const memory = (owned = false) => { const state = { owned, claims: 0, confirms: 0 };
+    return { state, owned: async () => state.owned, claim: async () => { state.claims += 1; }, confirm: async () => { state.confirms += 1; state.owned = true; } }; };
   // Samma kedja: bindningen sparas före dealern och gäller för varje fortsättning tills importen är klar.
   const f = await fixture(t), ours = memory();
   let result;
   for (let call = 0; call < 100 && !result?.done; call += 1) result = await run(f, { budgetMs: 50, binding: ours });
   assert.equal(result.done, true);
-  assert.deepEqual([ours.state.claims, (await f.project()).value.dealers.some(row => row.id === DEALER.id)], [1, true]);
+  assert.deepEqual([ours.state.claims, ours.state.confirms, (await f.project()).value.dealers.some(row => row.id === DEALER.id)], [1, 1, true]);
 
   // En annan kedja (eller ingen bindning alls) med samma dealer-id: nekas innan något skrivs, även i provkörningen.
   const g = await fixture(t);

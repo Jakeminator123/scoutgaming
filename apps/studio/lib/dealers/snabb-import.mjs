@@ -276,8 +276,8 @@ export function createSnabbImport({ runtime, jobBlob, now = () => Date.now(), en
      * Ett anrop: kör stegen i ordning tills allt är klart eller budgeten är slut.
      * stillAuthorized (valfri): routens omprövning av sessionen; ska svara true och anropas före varje skrivning,
      * som i Admins handlers. Utan den gäller aktören som routen redan har prövat.
-     * binding (valfri, routen ger den): dealerns bindning till kedjan. claim() sparar att kedjan skapar dealern och
-     * körs innan den skapas; owned() svarar om en befintlig dealer med samma id skapades av samma kedja. En dealer som
+     * binding (valfri, routen ger den): dealerns bindning till kedjan. claim() körs innan dealern skapas och confirm()
+     * när den är skapad; owned() svarar om en befintlig dealer med samma id bevisligen skapades av samma kedja. En dealer som
      * finns men inte är kedjans fylls aldrig på (en annans dealer eller en redan publicerad).
      * Svar: {done, phase, counts:{klipp, dealer, nyaKlipp, matta, landningar, projekt, passade, kvar}, summary, warnings}.
      */
@@ -288,7 +288,7 @@ export function createSnabbImport({ runtime, jobBlob, now = () => Date.now(), en
         try { actor = validateActor(actor); } catch { invalid('Inloggad aktör saknas.'); }
         if (!Number.isFinite(budgetMs) || budgetMs < 0) invalid('Ogiltig tidsbudget.');
         if (stillAuthorized !== undefined && typeof stillAuthorized !== 'function') invalid('Ogiltig behörighetskontroll.');
-        if (binding !== null && (typeof binding?.owned !== 'function' || typeof binding?.claim !== 'function')) invalid('Ogiltig bindning till kedjan.');
+        if (binding !== null && ['owned', 'claim', 'confirm'].some(name => typeof binding?.[name] !== 'function')) invalid('Ogiltig bindning till kedjan.');
         const notOurs = id => conflict(`Dealern ${id} finns redan i Admin och skapades inte av det här snabbjobbet; den fylls inte på. Börja om med ett annat namn.`);
         const authorized = async () => { if (stillAuthorized && await stillAuthorized() !== true) fail('studio_request_rejected', 403); return true; };
         const checkSignal = () => { if (signal?.aborted) throw new SnabbImportError('studio_snabb_import_cancelled', 408, 'Importen avbröts.', { phase }); };
@@ -478,6 +478,8 @@ export function createSnabbImport({ runtime, jobBlob, now = () => Date.now(), en
             // Bindningen sparas före dealern: ett avbrott däremellan lämnar en bindning utan dealer, aldrig tvärtom.
             if (binding) { await authorized(); await binding.claim(); }
             await forgeService().createDealer({ dealerId: D.id, label: D.label }, { actor, stillAuthorized: authorized });
+            // Först nu är dealern kedjans: ett avbrott före bekräftelsen ger ett säkert nej i nästa anrop, aldrig påfyllning.
+            if (binding) await binding.confirm();
             counts.dealer = 1; changed();
           } else {
             if (binding && await binding.owned() !== true) notOurs(D.id);
