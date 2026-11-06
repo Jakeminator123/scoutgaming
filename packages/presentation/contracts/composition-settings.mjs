@@ -75,7 +75,8 @@ function autoScale(value){
   if(['landing','cardSize','chips'].some(key=>typeof value[key]!=='boolean')||!(value.landing||value.cardSize||value.chips))fail();
   if(!Object.hasOwn(value,'adjust'))return;
   const adjust=value.adjust,ratio=v=>Number.isFinite(v)&&v>=.5&&v<=2;
-  if(!object(adjust)||!Object.keys(adjust).length||Object.keys(adjust).some(key=>!['cards','chips'].includes(key)))fail();
+  if(!object(adjust)||!Object.keys(adjust).length||Object.keys(adjust).some(key=>!['cards','chips','spread'].includes(key)))fail();
+  if(Object.hasOwn(adjust,'spread')&&(!Number.isFinite(adjust.spread)||adjust.spread<1||adjust.spread>3))fail();
   if(Object.hasOwn(adjust,'cards')){exact(adjust.cards,['scale']);if(!ratio(adjust.cards.scale))fail();}
   if(Object.hasOwn(adjust,'chips')){
     exact(adjust.chips,['dx','dy','scale']);

@@ -5,6 +5,11 @@ import { installDecisionShortcuts } from './shared-room-shortcuts.mjs';
 const number = value => new Intl.NumberFormat('sv-SE',{maximumFractionDigits:2}).format(value);
 const money = (value,currency) => `${number(value)} ${typeof currency==='string'&&/^[A-Z]{3}$/.test(currency)?currency:'· valuta saknas'}`;
 const $ = (document,id) => document.getElementById(id);
+// The side bets in the player's words; the payouts are the rules' own (services/game/games/blackjack/round.mjs).
+const SIDE_BETS = Object.freeze({
+  pp: { label:'Perfekta par', odds:'upp till 25:1', about:'Sidoinsats: dina två första kort blir ett par. Betalar 6:1, 12:1 eller 25:1.' },
+  tp: { label:'21+3', odds:'upp till 100:1', about:'Sidoinsats: dina två första kort och dealerns öppna kort bildar en pokerhand. Betalar upp till 100:1.' },
+});
 function button(document,text,action) {
   const node=document.createElement('button'); node.type='button'; node.textContent=text;
   node.addEventListener('click',action); return node;
@@ -145,7 +150,7 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
     const state=document.createElement('span');state.className='seat-shared-state';join.replaceChildren(amount,box,state);
     const bets=document.createElement('div');bets.className='seat-shared-bets';bets.hidden=true;bets.style.display='none';inside.append(bets);
     // The side bets sit in the dock as smaller targets; the main bet is the betting spot on the table.
-    const fields=Object.fromEntries([['pp','Par'],['tp','21+3']].map(([field,label])=>{
+    const fields=Object.fromEntries(Object.entries(SIDE_BETS).map(([field,{label}])=>{
       const control=button(document,label,()=>actions?.dispatch('bet',{seat:index,field}));
       control.className='seat-shared-bet seat-shared-bet-side seat-shared-bet-'+field;bets.append(control);return[field,control];
     }));
@@ -373,7 +378,7 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
       const betCurrency=s.phase==='settled'?s.me.lastSettlement?.currency:s.me.currency;
       $(document,'total-bet').textContent=money(s.me.seats.reduce((sum,i)=>sum+s.bets[i].main+s.bets[i].pp+s.bets[i].tp,0),betCurrency);
       $(document,'last-win').textContent=s.me.lastSettlement?money(s.me.lastSettlement.returned,s.me.lastSettlement.currency):'–';
-      $(document,'banner').textContent=value.notice||(s.me.pausedUntil>(value.serverNow??s.serverNow)?'Pausen är aktiv':leavingRound?LEAVING_TEXT:s.phase==='bets'?(s.me.active?'Välj ruta, lägg insats':'Välj en satsningsruta för att börja'):s.phase==='settled'?'Rundan är avslutad':can.act.length?'Din tur':'Rundan pågår');
+      $(document,'banner').textContent=value.notice||(s.me.pausedUntil>(value.serverNow??s.serverNow)?'Pausen är aktiv':leavingRound?LEAVING_TEXT:s.phase==='bets'?(s.me.active?'Välj ruta, lägg insats':'Tryck på en ruta på bordet för att ta plats'):s.phase==='settled'?'Rundan är avslutad':can.act.length?'Din tur':'Rundan pågår');
       // A narrow phone clamps the status line to two lines (styles.css); its full text stays in the title.
       $(document,'banner').title=$(document,'banner').textContent;
       const selected=bettingSeat(s,value.betSeat);
@@ -419,13 +424,13 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
         const showBets=own;
         slot.bets.hidden=!showBets;slot.bets.style.display=showBets?'':'none';
         for(const [field,node] of Object.entries(slot.fields)){
-          node.hidden=!betting;
-          // A side bet opens once its box has a main bet; until then the tooltip says why.
-          const closedSide=!(s.bets[i].main>0);
-          node.disabled=!can.bet||!own||closedSide;node.title=closedSide?hints.side??'':`Lägg till ${money(value.chip,s.me.currency)}`;
-          node.classList.toggle('staked',s.bets[i][field]>0);
-          const label=document.createElement('span');label.className='seat-shared-bet-label';label.textContent=({pp:'Par',tp:'21+3'})[field];
-          const amount=document.createElement('span');amount.className='seat-shared-bet-value';amount.textContent=number(s.bets[i][field]);node.replaceChildren(label,amount);
+          // A side bet opens once its box has a main bet, and shows only then: it says what it is and what it pays.
+          const closedSide=!(s.bets[i].main>0),side=SIDE_BETS[field],stake=s.bets[i][field];
+          node.hidden=!betting||closedSide;node.style.display=node.hidden?'none':'';
+          node.disabled=!can.bet||!own||closedSide;node.title=closedSide?hints.side??'':`${side.about} Lägg till ${money(value.chip,s.me.currency)}.`;
+          node.classList.toggle('staked',stake>0);
+          const label=document.createElement('span');label.className='seat-shared-bet-label';label.textContent=side.label;
+          const amount=document.createElement('span');amount.className=stake>0?'seat-shared-bet-value':'seat-shared-bet-odds';amount.textContent=stake>0?number(stake):side.odds;node.replaceChildren(label,amount);
           node.setAttribute('aria-label',`Satsningsruta ${i+1}, ${field==='pp'?'par':'21 plus 3'}, ${money(s.bets[i][field],betCurrency)}`);}
       }
       arrange();
