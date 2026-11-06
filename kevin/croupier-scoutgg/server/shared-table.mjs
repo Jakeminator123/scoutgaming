@@ -45,7 +45,10 @@ const keyFor=token=>createHash('sha256').update(token).digest('hex');
 const IDLE_SEAT_MS=90000;
 // Kevin 24 Oct (full table): while someone waits for a place a player keeps at most this many boxes after a round
 const MAX_BOXES_WHEN_WAITING=3,WAITING_MS=30000;
-export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>{},betMs=20000,actionMs=15000,limitsFor=()=>DEFAULT_LIMITS,languageFor=()=>null,readyFor=()=>null,talk=()=>null,onPlan=()=>{},winners=()=>null,tempoFor=()=>1}={}) {
+// callsLate(room) (Emil 6 Nov, Astrid with the roulette's chat): {ms, events}: her talk may go first, but a call of these
+// events (bust, blackjack) is said at most ms after its card, else not at all (rorlig-lipsync.mjs scheduleTalks); null:
+// a call waits for the talk, however long (the other dealers, as before)
+export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>{},betMs=20000,actionMs=15000,limitsFor=()=>DEFAULT_LIMITS,languageFor=()=>null,readyFor=()=>null,talk=()=>null,onPlan=()=>{},winners=()=>null,tempoFor=()=>1,callsLate=()=>null}={}) {
   const talkFor=talk;
   const db=new DatabaseSync(filename);db.exec('PRAGMA journal_mode=WAL;PRAGMA synchronous=NORMAL');   // WAL + NORMAL: a bet's COMMIT no longer waits on a full fsync (Kevin 22 Oct)
   db.exec(`CREATE TABLE IF NOT EXISTS shared_rooms (id TEXT PRIMARY KEY, state TEXT NOT NULL);
@@ -214,7 +217,8 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
     if(r.round.phase==='decisions')steps.push({kind:'turn',seat:r.round.hands[r.round.active].box+1,startAt:at,endAt:at});
     for(const step of steps){step.catalogEventId=catalogEventForStep(step);step.catalogCommit=CATALOG_COMMIT;}
     if(ready&&steps.length)at=readyTimeline(steps,ready,tempo);
-    const spoken=[];for(const t of talks.length?scheduleTalks(talks,steps,{free:Math.max(r.talkUntil??0,now()+1200),end:at}):[])spoken.push(withIdle(r,ready,{id:randomUUID(),kind:'line',...t},[...(r.plan?.steps??[]),...steps],talker,[...(r.talk??[]),...spoken]));
+    // due: when a call was meant to start (its card landed), so a talk that pushes it later can tell how late it is (addTalk)
+    const spoken=[];for(const t of talks.length?scheduleTalks(talks,steps,{free:Math.max(r.talkUntil??0,now()+1200),end:at,late:callsLate(roomId)}):[])spoken.push(withIdle(r,ready,{id:randomUUID(),kind:'line',...t,due:t.startAt},[...(r.plan?.steps??[]),...steps],talker,[...(r.talk??[]),...spoken]));
     if(spoken.length)r.talkUntil=spoken.at(-1).endAt+250;
     const firstFrame=steps.find(x=>x.clip)?.startAt??Infinity;
     const live=(r.talk??[]).filter(t=>t.endAt>now()),omplanera=live.filter(t=>t.endAt+600>firstFrame);
@@ -516,10 +520,12 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
       const {notBefore,...said}=input;
       const ready=readyFor(id),steg=[...(r.prevSteps??[]),...(r.plan?.steps??[])],talker=ready?talkFor(id):null;   // talkFor: the hook (talk below is the answer)
       const talk=withIdle(r,ready,{id:tid,kind:'answer',...said,startAt:start,endAt:Math.round(start+input.dur*1000),kartaStart:start-LJUD_FORE*1000,flex:false,...(said.kind==='line'?{}:{ljud:`/api/lip/${tid}/ljud`})},steg,talker);   // a recorded line (kind line) is fetched by its clip, an answer's voice from /api/lip
-      let free=talk.endAt+250;const later=[],moved=[];
+      let free=talk.endAt+250;const later=[],moved=[],late=callsLate(id);
       for(const x of live.filter(x=>!speaking.includes(x)).sort((a,b)=>a.startAt-b.startAt)){
         if(x.startAt>=free){later.push(x);continue;}
         if(x.kind==='line'&&x.event==='goodluck')continue;
+        // Emil 6 Nov: a call pushed more than late.ms past its card is dropped (it would comment on a card long gone)
+        if(late&&x.kind==='line'&&late.events.includes(x.event)&&free-(x.due??x.startAt)>late.ms)continue;
         const d=x.endAt-x.startAt,{idle:_,chain:__,...rest}=x,y=withIdle(r,ready,{...rest,startAt:free,endAt:free+d,kartaStart:free-LJUD_FORE*1000},steg,talker,[...speaking,talk,...later]);
         later.push(y);moved.push(y);free=y.endAt+250;
       }
@@ -528,7 +534,9 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
       return{talk,moved,steg,ready};
     }catch(e){db.exec('ROLLBACK');throw e;}
   }
-  return{run,tick,readGameState,addTalk,hasRoom:room=>Boolean(db.prepare('SELECT 1 FROM shared_rooms WHERE id=?').get(String(room).toLowerCase())),language:session=>load(sessionName(session)).language,snapshot:(session,token)=>{const id=sessionName(session);return view(id,load(id),token?keyFor(token):null);},presentationContext:(room='astrid')=>{
+  // when the table's talk track is free again (the roulette's shared chat asks, roulette-bordchatt.mjs ledig)
+  const talkUntil=session=>{const r=load(sessionName(session));return Math.max(0,...(r.talk??[]).map(x=>x.endAt));};
+  return{run,tick,readGameState,addTalk,talkUntil,hasRoom:room=>Boolean(db.prepare('SELECT 1 FROM shared_rooms WHERE id=?').get(String(room).toLowerCase())),language:session=>load(sessionName(session)).language,snapshot:(session,token)=>{const id=sessionName(session);return view(id,load(id),token?keyFor(token):null);},presentationContext:(room='astrid')=>{
     const row=db.prepare('SELECT state FROM shared_rooms WHERE id=?').get(sessionName(room));
     const r=row?JSON.parse(row.state):null;
     return {room,language:dealerLanguage(r?.language),roundId:r?.roundId??null,parent:db.prepare('SELECT seq FROM audit_events WHERE room=? ORDER BY seq DESC LIMIT 1').get(room)?.seq??null,sessionRevision:String(r?.version??0),roundRevision:`${r?.roundId??'none'}:${r?.version??0}`,phase:r?.plan&&r.plan.endAt>now()?'dealing':r?.round?.phase??r?.phase??'idle'};

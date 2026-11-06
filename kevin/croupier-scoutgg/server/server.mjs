@@ -29,6 +29,7 @@ import { createSharedTable, sessionName } from "./shared-table.mjs";
 import { createStudioTables, LOGO_MAX } from "./studio-tables.mjs";
 import { createRouletteRoutes } from "./roulette-routes.mjs";
 import { createRouletteChat } from "./roulette-chat.mjs";
+import { createBlackjackChatt, tableNow, CHAT_DEALERS, CALLS_LATE } from "./blackjack-bordchatt.mjs";
 import { createBoSession } from "./bo-session.mjs";
 import { createDemoGate } from "./demo-gate.mjs";
 import { createStudioActivity, sidOf } from "./studio-activity.mjs";
@@ -138,7 +139,7 @@ const makeRorlig = apiKey => new RorligLipsync({
 });
 // the key Paow's voice already uses (local QA disables only Astrid's); given later on /studio/lipsync.html it starts then
 let rorlig = runpodKey() ? makeRorlig(runpodKey()) : null;
-const shared = createSharedTable(tableDb, {manifest:MANIFEST,onWelcome:welcomeGuest,limitsFor:room=>studioTables.limitsFor(room),languageFor:room=>studioTables.get(room)?.lang,readyFor:room=>READY_TAKES[studioTables.get(room)?.dealer??room]??null,tempoFor:room=>TEMPO_DEALERS.includes(studioTables.get(room)?.dealer)?studioTables.tempoFor(room):1,
+const shared = createSharedTable(tableDb, {manifest:MANIFEST,onWelcome:welcomeGuest,callsLate:room=>CHAT_DEALERS.includes(dealerOf(room))?CALLS_LATE:null,limitsFor:room=>studioTables.limitsFor(room),languageFor:room=>studioTables.get(room)?.lang,readyFor:room=>READY_TAKES[studioTables.get(room)?.dealer??room]??null,tempoFor:room=>TEMPO_DEALERS.includes(studioTables.get(room)?.dealer)?studioTables.tempoFor(room):1,
   talk:room=>{const d=dealerOf(room);stillCheck(d);return rorlig&&rorligOn()&&rorlig.ready(d)?{line:(clip,language)=>rorlig.line(d,clip.url,language),idle:rorlig.idleTakes(d)}:null;},   // idle: the idle takes a connected worker can map (the chain at rest is laid from these)
   // the winners of a round by name, live in his voice over whatever he shows (Emil 14 Oct); without a warm worker the table
   // plays his recorded "congratulations to the winners" instead
@@ -188,7 +189,7 @@ const roomLog=id=>{const time=Date.now();for(const [key,at] of roomAccess)if(tim
 let seq = 0;
 
 const send = (ws, o) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(o)); };
-function broadcast(o, session = "astrid") { for (const c of clients) if(session == null || c.session===session)send(c, o); }
+function broadcast(o, session = "astrid", except = null) { for (const c of clients) if(c!==except&&(session == null || c.session===session))send(c, o); }
 function remember(e,session="astrid") { const log=roomLog(session);log.push(e); while (log.length > LOG_MAX) log.shift(); }
 
 /** Shared chat reply; clients reveal its text when the matching voice clip starts. */
@@ -278,10 +279,11 @@ function speakRemark(room, id) {
   return true;
 }
 
-async function talkReply(ws, text, dealer) {
+// privat (Emil 6 Nov, a chat dealer's table): a question about the asker's own money is not shown to the table either
+async function talkReply(ws, text, dealer, { privat = false } = {}) {
   const language=shared.language(ws.session), id=`r${Date.now().toString(36)}`;
-  broadcast({ t: "said", who: ws.name, text },ws.session);
-  remember({ who: ws.name, text },ws.session);
+  if(privat)send(ws,{ t: "said", who: ws.name, text });
+  else{broadcast({ t: "said", who: ws.name, text },ws.session);remember({ who: ws.name, text },ws.session);}
   send(ws,{t:'thinking',on:true,queued:0});
   // Memory only per visitor cookie (Svenska Spel rehearsal 12 Oct): keyed by IP, everyone in one office shared it, names included.
   const view=shared.snapshot(ws.session, ws.guest), visitor=ws.guest?dealerMemory.key(ws.guest):null, fid=factId(text);
@@ -294,7 +296,7 @@ async function talkReply(ws, text, dealer) {
     reply=talk?.text??localizeResponse(RESPONSES[localResponse(text)??'social'],language);
     if(talk&&visitor)dealerMemory.remember(visitor,dealer,{name:view.me?.name??ws.name,said:text,reply,note:talk.note});
   }
-  remember({ who: "astrid", text: reply },ws.session);
+  if(!privat)remember({ who: "astrid", text: reply },ws.session);
   const out=m=>fid?send(ws,m):broadcast(m,ws.session);
   // Emil 12 Oct: with a warm lip-sync worker on the moving clips he answers over whatever he shows, also while he deals:
   // the voice joins the table's talk track and the worker syncs his mouth to those very frames (rorlig-lipsync.mjs).
@@ -314,6 +316,24 @@ async function talkReply(ws, text, dealer) {
   out({t:'answer',id,to:ws.name,text:reply,dealer,...(voiced?{url:voiced.url}:{})});
   send(ws,{t:'thinking',on:false,queued:0});
   if(hasVoice(dealer)){if(voiced)alerts.ok('chatt_utan_rost',dealer);else alerts.fail('chatt_utan_rost',dealer,clip?`svaret kom bara som text: rösten blev inte klar på ${VOICE_WAIT_MS/1000} s`:'svaret kom bara som text: ingen röst eller läppsynk redo');}
+}
+
+// A chat dealer's reply to the table (blackjack-bordchatt.mjs, Emil 6 Nov): said on the talk track with her moving lip sync,
+// its words shown when her voice starts; with no warm worker, as text only (never her voice without her mouth).
+async function speakAnswer(room, dealer, text, language) {
+  const id = `r${Date.now().toString(36)}`;
+  remember({ who: "astrid", text }, room);
+  if (canTalkMoving(dealer)) {
+    try {
+      const spoken = await speakOnTalkTrack(room, dealer, text, language);
+      broadcast({ t: 'answer', id, text, dealer, talk: spoken.id }, room);
+      alerts.ok('chatt_utan_rost', dealer);
+      return { id: spoken.id, startAt: spoken.startAt };
+    } catch (e) { console.log(`läppsynk rörlig: svaret blir text (${e.message})`); }
+  }
+  broadcast({ t: 'answer', id, text, dealer }, room);
+  alerts.fail('chatt_utan_rost', dealer, 'svaret kom bara som text: ingen läppsynk redo');
+  return null;
 }
 
 // "Grattis Anders och Emil!": the names of the players up on the round, said once the last card has landed
@@ -703,6 +723,14 @@ const strictDenied = res => { res.writeHead(401, { "Content-Type": "text/html; c
 const rouletteChat = (() => { if (!process.env.GEMINI_API_KEY) return null; try { return createRouletteChat({ personasDir: path.join(ROOT, "server", "roulette-personas"),
   memoryFile: path.join(path.dirname(tableDb), "dealer-memory.sqlite"), apiKey: process.env.GEMINI_API_KEY, model: process.env.ROULETTE_CHAT_MODEL ?? "gemini-3.6-flash" }); }
   catch (e) { console.error("roulette chat off:", e.message); return null; } })();
+// Emil 6 Nov: the roulette's chat at the blackjack table for Astrid 2.0 (blackjack-bordchatt.mjs): the same brain, memory
+// and moderation, her blackjack persona (server/blackjack-personas/, her life from the roulette's lore.json). Off without a key.
+const bjChatt = (() => { const key = process.env.GEMINI_API_KEY; if (!key || key === "local-qa-disabled") return null; try {
+  const chat = createRouletteChat({ personasDir: path.join(ROOT, "server", "blackjack-personas"), loreDir: path.join(ROOT, "server", "roulette-personas"),
+    game: "blackjack", tableNow: (state, room) => tableNow(shared.snapshot(room)), memoryFile: path.join(path.dirname(tableDb), "dealer-memory.sqlite"),
+    apiKey: key, model: process.env.BJ_CHAT_MODEL ?? process.env.ROULETTE_CHAT_MODEL ?? "gemini-3.6-flash" });
+  return createBlackjackChatt({ chat, shared, dealerOf, speak: speakAnswer, broadcast, send }); }
+  catch (e) { console.error("blackjack chat off:", e.message); return null; } })();
 const roulette = createRouletteRoutes({ publicDir: PUBLIC, tablesFile: path.join(path.dirname(tableDb), "roulette-tables.json"),
   reserved: slug => slug === "astrid" || shared.hasRoom(slug) || Boolean(studioTables.get(slug)), isOtherTable: slug => Boolean(studioTables.get(slug)),
   sendFile, json, body, bo, sameOrigin, apiLimit, clientAddress, gate: demoGate, strict: DEMO_GATE_STRICT, denied: strictDenied,
@@ -848,6 +876,14 @@ room.on("connection", (ws) => {
       if(text&&ws.boUser)activity.log({user:ws.boUser,sid:ws.sid,ip:ws.address,ua:ws.ua,kind:"chat",table:ws.session,guest:ws.guest,detail:{len:text.length}});   // never the text
       if(!chatLimit(ws.address)){send(ws,{t:'notice',text:'Please wait a minute before sending more messages.'});return;}
       if(ws.guest&&shared.paused(ws.guest)){send(ws,{t:'notice',text:RESPONSES.support});return;}
+      // Emil 6 Nov: at a chat dealer's table (Astrid 2.0) the roulette's shared chat: checked, shared, answered to the table
+      // (blackjack-bordchatt.mjs); a question about the asker's own money stays private (talkReply)
+      if(text&&bjChatt?.handles(dealerOf(ws.session))){
+        const fid=factId(text);
+        if(fid==='balance'||fid==='last'){talkReply(ws,text,dealerOf(ws.session),{privat:true}).catch(()=>send(ws,{t:'thinking',on:false,queued:0}));return;}
+        bjChatt.say(ws,text).then(r=>{if(r.status==='ok')remember({who:ws.name,text},ws.session);}).catch(()=>{});
+        return;
+      }
       // Dragge, Paow and Astrid 2.0 (a viewer's alternative dealers) answer with their own brain, memory and
       // voice; Astrid keeps her reviewed pipeline below.
       const alt=['dragge','paow','astrid2',...LOCAL_DEALERS].includes(j.dealer)?j.dealer:null;

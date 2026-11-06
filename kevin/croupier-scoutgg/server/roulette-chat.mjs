@@ -83,11 +83,13 @@ const keyRe = (k) => new RegExp(`(?:^|[^\\p{L}\\p{N}])${k.replace(/[.*+?^${}()|[
 // a question about the dealer herself (then one general 'about' entry may be offered even without a topic word)
 const ABOUT_ME = /\b(about you|about yourself|who are you|where are you from|where do you live|your (life|story|past|background|family|home|childhood))\b/i;
 
-export function loadPersona(dir, dealer) {
+// game: the game's facts file in _shared/ (roulette.md; the blackjack's personas have blackjack.md). loreDir: where the
+// dealer's lore.json is (Emil 6 Nov: Astrid at the blackjack has the same life as at the wheel, one file for both).
+export function loadPersona(dir, dealer, { game = 'roulette', loreDir = dir } = {}) {
   const rd = (...p) => readFileSync(path.join(dir, ...p), 'utf8').trim();
-  const lore = JSON.parse(rd(dealer, 'lore.json')).entries.map((e) => ({ ...e, re: e.keys.map(keyRe) }));
+  const lore = JSON.parse(readFileSync(path.join(loreDir, dealer, 'lore.json'), 'utf8')).entries.map((e) => ({ ...e, re: e.keys.map(keyRe) }));
   const name = /You are (\p{L}+)/u.exec(rd(dealer, 'core.md'))?.[1] ?? 'Dealer';
-  return { name, lore, system: [rd(dealer, 'core.md'), rd('_shared', 'rules.md'), rd('_shared', 'roulette.md'), rd(dealer, 'examples.md'),
+  return { name, lore, system: [rd(dealer, 'core.md'), rd('_shared', 'rules.md'), rd('_shared', `${game}.md`), rd(dealer, 'examples.md'),
     'Answer with JSON: {"say": ..., "memory": ..., "lore_used": ...}.'].join('\n\n') };
 }
 
@@ -97,14 +99,22 @@ export function kortTid(sek) {
   return `TIME: you have only about ${Math.round(sek)} seconds to talk before the wheel needs you. Reply in at most ${ord} words: answer the message itself, briefly. Never mention the time limit.`;
 }
 
+// The table now, for a shared-chat reply (bordSvar): the roulette's phase and last numbers. The blackjack gives its own
+// (game, tableNow: Emil 6 Nov, the roulette's chat at the blackjack table).
+const rouletteNow = (state) => {
+  const phase = { satsa: 'bets are open', klar: 'bets are open', las: 'no more bets, the ball is spinning', landat: 'the ball just landed', vinst: 'the round was just settled' }[state.phase] ?? 'between rounds';
+  const last = (state.last ?? []).slice(0, 8).map(medFarg).join(', ');
+  return `${phase}.${last ? ` Last numbers (newest first): ${last}.` : ''}`;
+};
+
 export function createRouletteChat({ personasDir, memoryFile, apiKey, model = 'gemini-3.6-flash', fallbackModel = 'gemini-3.5-flash-lite', thinking = 'minimal', temperature = 0.9,
-  fetchImpl = fetch, timeoutMs = 12000, random = Math.random, loreCooldown = 40 }) {
+  fetchImpl = fetch, timeoutMs = 12000, random = Math.random, loreCooldown = 40, game = 'roulette', loreDir = personasDir, tableNow = rouletteNow }) {
   const memory = createDealerMemory(memoryFile);
   const db = new DatabaseSync(memoryFile);
   db.exec(`CREATE TABLE IF NOT EXISTS roulette_lore_heard (visitor TEXT NOT NULL, dealer TEXT NOT NULL, lore TEXT NOT NULL, at INTEGER NOT NULL,
     PRIMARY KEY (visitor, dealer, lore))`);
   const personas = new Map(), tables = new Map();
-  const persona = (d) => personas.get(d) ?? personas.set(d, loadPersona(personasDir, d)).get(d);
+  const persona = (d) => personas.get(d) ?? personas.set(d, loadPersona(personasDir, d, { game, loreDir })).get(d);
   const table = (id) => tables.get(id) ?? tables.set(id, { history: [], turn: 0, loreAt: new Map() }).get(id);
   let thinkingOk = true;
 
@@ -224,15 +234,13 @@ export function createRouletteChat({ personasDir, memoryFile, apiKey, model = 'g
     if (!ms.length) return null;
     const ensam = ms.length === 1, m0 = ms[0], namn = [...new Set(spelare.filter((n) => n && !DEFAULT_NAME.test(n)))].slice(0, 8);
     const notes = ensam ? pickNotes(m0.me.notes, m0.said) : [], lore = ensam ? pickLore(p, t, m0.said, m0.me.heard) : [];
-    const phase = { satsa: 'bets are open', klar: 'bets are open', las: 'no more bets, the ball is spinning', landat: 'the ball just landed', vinst: 'the round was just settled' }[state.phase] ?? 'between rounds';
-    const last = (state.last ?? []).slice(0, 8).map(medFarg).join(', ');
     const om = (m) => { const days = m.me.row ? Math.round((Date.now() - m.me.row.last_seen) / 86400000) : null;
       return `${m.who}: ${m.me.row ? `met before (${m.me.row.visits} visit(s), last ${days ? `${days} day(s) ago` : 'today'})` : 'first time you meet'}.`; };
     const flera = ms.length > 3;
     const prompt = [
       `Language: ${LANGS[lang] ?? 'English'}.`,
       klockan(),
-      `TABLE NOW: ${phase}.${last ? ` Last numbers (newest first): ${last}.` : ''}`,
+      `TABLE NOW: ${tableNow(state, tableId)}`,
       `THE CHAT IS SHARED: everyone at the table reads every message and hears your reply out loud.${namn.length ? ` Players at the table now: ${namn.join(', ')}.` : ''}`,
       ensam
         ? `PLAYER: ${om(m0)}` + (notes.length ? ` You remember: ${notes.join('; ')}. Use only if it fits naturally.` : '') +
@@ -279,7 +287,7 @@ export function createRouletteChat({ personasDir, memoryFile, apiKey, model = 'g
     if (!said) return 'ok';
     const p = persona(dealer);
     const res = await ask(p, `MESSAGE: ${said}`, false, fallbackModel ?? model, { ms, maxTokens: 30,
-      system: `You check one chat message at a live roulette table before the other players see it.\n${CHECK}\nAnswer with JSON: {"flag": ...}.`,
+      system: `You check one chat message at a live ${game} table before the other players see it.\n${CHECK}\nAnswer with JSON: {"flag": ...}.`,
       schema: { type: 'OBJECT', properties: { flag: { type: 'STRING', enum: FLAGGOR } }, required: ['flag'] } });
     return FLAGGOR.includes(res.out?.flag) ? res.out.flag : null;
   }

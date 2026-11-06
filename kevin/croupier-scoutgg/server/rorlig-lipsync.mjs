@@ -117,16 +117,19 @@ export function idleChain(idles, from, to, seed = '') { return layChain(idles, f
  * cards. talks = [{after, …}] (after = index of the step the line followed), steps already timed (readyTimeline).
  * Before the first card: in the middle of his reach for the shoe. After a card: once it has landed (~62 % into its take).
  * Lines never overlap, also across plans (free = when the table's previous line ends).
+ * late: {ms, events} (Emil 6 Nov): a call of one of these events (bust, blackjack) that would start more than ms after its
+ * card has landed is not said at all: said later it comments on a card the table has left behind.
  */
-export function scheduleTalks(talks, steps, { free = 0, end = 0, gap = 250 } = {}) {
-  return talks.map(t => {
+export function scheduleTalks(talks, steps, { free = 0, end = 0, gap = 250, late = null } = {}) {
+  return talks.flatMap(t => {
     const prev = steps[t.after - 1], next = steps[t.after];
     // before the first card: in the middle of his reach for the shoe (600 ms), which also gives the worker and the viewers'
     // decoders a head start on the round's first line
     const want = prev?.clip ? prev.startAt + .62 * (prev.endAt - prev.startAt) : (next?.startAt ?? end) + 600;
     const startAt = Math.round(Math.max(want, free)), endAt = Math.round(startAt + t.dur * 1000);
+    if (late && late.events.includes(t.event) && startAt - want > late.ms) return [];
     free = endAt + gap;
-    return { ...t, startAt, endAt, kartaStart: startAt - LJUD_FORE * 1000 };
+    return [{ ...t, startAt, endAt, kartaStart: startAt - LJUD_FORE * 1000 }];
   });
 }
 

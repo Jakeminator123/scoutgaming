@@ -1,0 +1,69 @@
+// The roulette's shared chat at the blackjack table (Emil 6 Nov: the roulette is good enough for production, the blackjack
+// must feel like really sitting and playing with the dealer). For the dealers in CHAT_DEALERS (Astrid 2.0 first):
+//   - a player's message is checked before the others see it (roulette-moderering.mjs: the word lists at once, then the
+//     model); the sender sees it at once, a stopped one only the sender, with a private note, and she never answers it
+//   - her reply comes from the roulette's brain (roulette-chat.mjs bordSvar) with her blackjack persona
+//     (blackjack-personas/, her life in roulette-personas/astrid2/lore.json), the table's chat, the names at the table and
+//     the cards on it; several messages while she talks get ONE short reply naming each player (roulette-bordchatt.mjs)
+//   - she says it to the whole table on the talk track with her moving lip sync (the caller's speak); without a warm worker
+//     the reply comes as text
+//   - her talk goes first: a call (bust, blackjack) is said at most 2 s after its card, else not at all (CALLS_LATE)
+// A question about the asker's own money (balance, last round) keeps the private table-fact path (server.mjs talkReply).
+import { createBordchatt } from './roulette-bordchatt.mjs';
+import { total } from '../public/game-events.js';
+
+export const CHAT_DEALERS = (process.env.BJ_CHAT_DEALERS ?? 'astrid2').split(',').map(s => s.trim()).filter(Boolean);
+// Emil 6 Nov: "her talk may go over a bust or a blackjack; those calls may not be pushed more than 2 s, then she comments on
+// old events: better not commented"
+export const CALLS_LATE = Object.freeze({ ms: 2000, events: ['bust', 'dealerbust', 'blackjack', 'twentyone'] });
+
+const cardsText = (cards) => cards.filter((c) => c.r).map((c) => `${c.r}${c.s ?? ''}`).join(' ');
+/** The table now, from a shared-table view, in plain words for the model. */
+export function tableNow(v) {
+  if (!v) return 'between rounds.';
+  const names = Object.fromEntries((v.players ?? []).map((p) => [p.id, p.name]));
+  const round = v.phase === 'round' ? v.round : null;
+  if (!round) {
+    const seated = (v.players ?? []).map((p) => p.name).filter(Boolean);
+    return `between rounds, bets are open.${seated.length ? ` Seated: ${seated.join(', ')}.` : ''}`;
+  }
+  const phase = { insurance: 'insurance is offered', decisions: 'the players are deciding', dealer: 'the dealer is playing her hand', settled: 'the round was just settled' }[round.phase] ?? 'cards are being dealt';
+  const hands = (round.hands ?? []).map((h) => {
+    const shown = h.cards.filter((c) => c.r), value = total(shown), who = names[v.owners?.[h.box]] ?? 'a player';
+    const res = round.phase === 'settled' && h.result != null ? (h.busted ? ', bust' : h.result > h.stake * 2 ? ', blackjack' : h.result > h.stake ? ', won' : h.result === h.stake ? ', push' : ', lost') : h.busted || value > 21 ? ', bust' : '';
+    return `${who} (box ${7 - h.box}): ${cardsText(h.cards)} = ${value}${res}`;
+  });
+  const up = (round.dealer ?? []).filter((c) => c.r), turn = round.phase === 'decisions' ? round.hands?.[round.active] : null;
+  return `${phase}. Dealer (you): ${cardsText(up) || 'no cards yet'}${up.length > 1 ? ` = ${total(up)}` : ''}. ${hands.join('; ')}.` +
+    (turn ? ` It is ${names[v.owners?.[turn.box]] ?? 'a player'}'s turn (box ${7 - turn.box}).` : '') +
+    ' Every hand is face up: talk about the cards as facts, never as advice or a prediction.';
+}
+
+/**
+ * chat: roulette-chat.mjs made with the blackjack personas; shared: the shared table; dealerOf(room); speak(room, dealer,
+ * text, lang) -> the talk {id, startAt} said with lip sync, or null (no warm worker: the caller shows the text);
+ * broadcast(msg, room, except) and send(ws, msg) the room's socket.
+ */
+export function createBlackjackChatt({ chat, shared, dealerOf, speak, broadcast, send, log = console.log }) {
+  const bord = createBordchatt({
+    chat, log,
+    lip: {
+      ledig: (room) => shared.talkUntil(room),
+      async tal({ key, text, lang }) { return speak(key, dealerOf(key), text, lang); },
+    },
+    info: (room) => ({ dealer: dealerOf(room), lang: shared.language(room), namn: 'Astrid' }),
+    spelare: (room) => { try { return (shared.snapshot(room).players ?? []).map((p) => p.name).filter(Boolean); } catch { return []; } },
+  });
+  return {
+    handles: (dealer) => CHAT_DEALERS.includes(dealer),
+    callsLate: (room) => (CHAT_DEALERS.includes(dealerOf(room)) ? CALLS_LATE : null),
+    /** A player's message at a table of a chat dealer: the sender sees it at once, the others once it is checked. */
+    async say(ws, text) {
+      send(ws, { t: 'said', who: ws.name, text });
+      const r = await bord.skicka({ key: ws.session, guest: ws.guest, namn: ws.name, text }).catch((e) => { log(`blackjack chatt: ${e.message}`); return { status: 'ok' }; });
+      if (r.status === 'ok') broadcast({ t: 'said', who: ws.name, text }, ws.session, ws);
+      else if (r.status === 'stoppad') send(ws, { t: 'notice', text: r.notis });
+      return r;
+    },
+  };
+}
