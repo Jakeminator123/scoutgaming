@@ -208,7 +208,7 @@ export async function createLocalPresentation({ player, host, dealerId, version,
   let idleRun = 0, idleError = null, idleDuringAction = false, pendingRule = null, idleRetryTimer = null, idleRetries = 0, idleFailed = false;
   // Dealer går ut (capability v46): after an exit clip the empty scene stays held; no idle until the dealer
   // enters again or a game step needs the dealer at the table.
-  let departed = false;
+  let departed = false, scene = null;
   // Chrome rejects play() for video-only media in a hidden tab with "paused to
   // save power". That interrupts a healthy clip; it is not a broken file. On
   // 19 October 2026 it blacklisted the only base loop, so the dealer had no
@@ -596,7 +596,7 @@ export async function createLocalPresentation({ player, host, dealerId, version,
       if(patch.action && patch.command && patch.command!=='collect') {
         pendingRule=null;settlementContinuation=null;++behaviourRequest;
       } else if(patch.action && !action && patch.command!=='collect' && pendingRule?.sourceType!=='settle') pendingRule=null;
-      action=patch.action;idleDuringAction=false;
+      action=patch.action;idleDuringAction=false;scene=null;
     }
     if (Object.hasOwn(patch, 'speech')) speech = patch.speech;
     if (Object.hasOwn(patch, 'ready')) ready = patch.ready;
@@ -622,7 +622,7 @@ export async function createLocalPresentation({ player, host, dealerId, version,
   async function present(event, { signal, onPresented, onSelected, onFrame, onProgress, onUnavailable, onSoundUnavailable, shown, startOffset, handoverAt, playbackRate, clockTime } = {}) {
     if (packageChanged) return false;
     const kind = event.type === 'speak' ? 'speech' : event.type;
-    presentationKind = kind; departed = false; // a game step needs the dealer at the table
+    presentationKind = kind; departed = false; scene = null; // a game step needs the dealer at the table
     const requestVersion = version();
     pauseSpeechWarm();
     ++serial; stop(); onBusy();
@@ -766,18 +766,19 @@ export async function createLocalPresentation({ player, host, dealerId, version,
     // (config.sceneTransitions, by id and hash), played edge to edge over the environment (composition
     // kind 'scene'). The clip owns the stage like an action: state() calls while it plays (ready, chat,
     // visibility) do not restart idle. After an entry the idle resumes; after an exit the empty scene
-    // stays held until the dealer enters again or a game step needs the dealer. No game event starts
-    // it yet; the owner calls it. Resolves true when the clip played, false when the slot is empty,
-    // the clip is not in this dealer's verified media, or another presentation took over.
+    // stays held until the dealer enters again or a game step needs the dealer. The shared table starts
+    // it from its snapshots (shared-room-scene-transitions.mjs). Resolves true when the clip played, false
+    // when the slot is empty, the clip is not in this dealer's verified media, the tab is hidden, or another
+    // presentation took over. An entry that plays nothing still brings a departed dealer back to idle.
     async playSceneTransition(direction, { signal } = {}) {
       if (closed || packageChanged || !['enter', 'exit'].includes(direction)) return false;
       // A deal, reveal or shoe film in flight is never cut short: the owner asks again when the step is done.
       if (action) return false;
       const ref = config.sceneTransitions?.[direction];
       const video = ref && (config.inventory?.videos ?? []).find(row => row.id === ref.id && row.sha256 === ref.sha256 && row.available === true && owned(row));
-      if (!video) return false;
+      if (!video || document.hidden) { if (direction === 'enter' && departed) { departed = false; state({}); } return false; }
       presentationKind = 'scene'; action = true; departed = false; pauseSpeechWarm();
-      const token = ++serial; stop(); onBusy();
+      const token = ++serial, owner = {}; scene = owner; stop(); onBusy();
       let played = false;
       try {
         await film(video, { kind: 'scene', signal, details: { direction, projectRevision: config.projectRevision || config.revision, configurationSource },
@@ -791,7 +792,10 @@ export async function createLocalPresentation({ player, host, dealerId, version,
           projectRevision: config.projectRevision || config.revision, configurationSource });
         return false;
       } finally {
-        if (token === serial && !closed) { action = false; departed = played && direction === 'exit'; idle?.resetPose?.(); idleRun = 0; state({}); }
+        if (token === serial && !closed) { scene = null; action = false; departed = played && direction === 'exit'; idle?.resetPose?.(); idleRun = 0; state({}); }
+        // A hidden tab cut the clip (state()) and no step claimed the stage since: the stage is released, so the
+        // idle returns with the tab instead of waiting behind a scene that no longer plays.
+        else if (scene === owner && !closed) { scene = null; action = false; departed = false; }
       }
     },
     // The owner's muted() changed (the table's sound button). The line that plays follows it at once: only its
