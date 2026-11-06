@@ -1,7 +1,7 @@
 import {clampLook} from '../../../packages/presentation/compositor/geometry.js';
 // Panorering in the game: pointer, touch and keyboard looking for a background's experience.pan (Palma Lounge's
-// lounge-photo-scene.tsx camera, dragLook in lounge-view-geometry.ts). Decorative only: the look moves the background,
-// never the reference plane, table, cards or seats. A press on a control is never captured, and a press that stays
+// lounge-photo-scene.tsx camera, dragLook in lounge-view-geometry.ts). Decorative only: the look moves the whole scene
+// (the background the most, geometry.js foregroundShift), never the reference plane or any measured place. A press on a control is never captured, and a press that stays
 // under the drag threshold is an ordinary click. With prefers-reduced-motion nothing moves by itself (no easing,
 // no recentring, no mouse look), but dragging and the keys still work. Jakob 6 Nov 2026: "mycket mer animatisk, där man
 // kan dra och få bakgrunden att släppa tillbaka till standard". The drag grows soft towards the edge, and on release
