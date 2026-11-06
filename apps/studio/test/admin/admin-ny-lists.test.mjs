@@ -154,13 +154,12 @@ test('namn och texter: standardens beteckning syns inte och adresser får /studi
   assert.equal(tablesText(['A', 'B', 'C', 'D', 'E']), 'Spelbord: A, B, C och 2 till');
 });
 
-test('dealerns flikar: Klipp och Röst är nya sidor, resten leder till gamla Admin tills de flyttats', () => {
+test('dealerns flikar: Klipp, Röst och Används av är dealerns egna sidor', () => {
   const tabs = dealerTabs('d e', 'rost');
   assert.deepEqual(tabs.filter(tab => tab.current).map(tab => tab.id), ['rost']);
   assert.equal(tabs.find(tab => tab.id === 'klipp').href, '/admin/ny/dealers/d%20e');
   assert.equal(tabs.find(tab => tab.id === 'rost').href, '/admin/ny/dealers/d%20e/rost');
-  assert.equal(tabs.find(tab => tab.id === 'anvands').href, '/admin/dealers/d%20e?flik=anvands');
-  assert.equal(tabs.find(tab => tab.id === 'installningar').href, '/admin/dealers/d%20e?flik=installningar');
+  assert.equal(tabs.find(tab => tab.id === 'anvands').href, '/admin/ny/dealers/d%20e/anvands');
 });
 
 test('raden under dealerns namn säger bolag, spelbord och scener', () => {

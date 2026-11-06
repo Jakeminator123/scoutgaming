@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {backgroundRect,backgroundTravel,clampLook,stageGeometry,tableRect,BACKGROUND_PAN_VERTICAL} from '../../../packages/presentation/compositor/geometry.js';
+import {backgroundRect,backgroundTravel,clampLook,sceneShift,stageGeometry,tableRect,BACKGROUND_PAN_VERTICAL} from '../../../packages/presentation/compositor/geometry.js';
 import {normalizeBackgroundAnimationProfile,backgroundAnimationReviewKey} from '../../../packages/presentation/contracts/background-animation-profile.mjs';
 import {validateBackgroundExperience} from '../../../packages/presentation/contracts/background-experience.mjs';
 import {BACKGROUND_PAN_DEFAULTS,normalizeBackgroundPan,activeBackgroundPan,backgroundPanFields,backgroundPanFromFields} from '../../../packages/presentation/contracts/background-pan.mjs';
@@ -239,7 +239,7 @@ function compositionFixture(value=pan){
     dealer:{enabled:true,compatibility:'per-clip'},settings:defaultCompositionSettings(),backgroundExperience:experience,assets:[strip(asset),strip(other)]};
 }
 function gameHost(){
-  const listeners=new Map(),host={dataset:{},style:{},clientWidth:1920,clientHeight:1080,append(){},getBoundingClientRect:()=>({left:0,top:0,width:1920,height:1080}),
+  const listeners=new Map(),vars=new Map(),host={dataset:{},style:{setProperty:(name,value)=>vars.set(name,value),getPropertyValue:name=>vars.get(name)??'',removeProperty:name=>vars.delete(name)},clientWidth:1920,clientHeight:1080,append(){},getBoundingClientRect:()=>({left:0,top:0,width:1920,height:1080}),
     addEventListener(name,listener){listeners.set(name,[...(listeners.get(name)??[]),listener]);},removeEventListener(name,listener){listeners.set(name,(listeners.get(name)??[]).filter(row=>row!==listener));},
     setPointerCapture(){},releasePointerCapture(){}};
   const fire=(name,values)=>{for(const listener of listeners.get(name)??[])listener({pointerId:1,isPrimary:true,pointerType:'touch',button:0,clientX:0,clientY:0,target:{closest:()=>null},...values});};
@@ -251,7 +251,7 @@ function gameHost(){
   return {host,document,fire,listeners};
 }
 
-test('in the game only the painted background gets the view: reference plane, table and full-scene clips stay put, other backgrounds are not panned',async()=>{
+test('in the game the painted scene gets the view: the reference plane stays, the seats and cards follow, full-scene clips and other backgrounds are not panned',async()=>{
   const g=gameHost(),renders=[];let painted=null;
   class SharedCompositor{constructor(canvas){this.canvas=canvas;}geometry(scene){return stageGeometry(scene);}tableGeometry(scene,image){return tableRect(scene,image,this.geometry(scene));}
     render(scene,_actor,assets){renders.push(structuredClone(scene));painted=assets.get('background');}dispose(){}release(){}}
@@ -269,6 +269,7 @@ test('in the game only the painted background gets the view: reference plane, ta
     c.renderFrame({videoWidth:1920,videoHeight:1080});
     close(renders.at(-1).backgroundView.lookX,.5,'drag');
     assert.equal(JSON.stringify(c.referencePlane()),plane,'cards, seats and table keep their plane');assert.equal(JSON.stringify(renders.at(-1).stage),stage);
+    close(Number.parseFloat(g.host.style.getPropertyValue('--scene-pan-x')),-52.8,'the seats and cards go as far as the finger');
     g.fire('pointerup',{clientX:847.2});
     c.setBackground(id(2));c.renderFrame({videoWidth:1920,videoHeight:1080});
     assert.equal(renders.at(-1).backgroundView,undefined,'another background is not this experience');
@@ -285,6 +286,21 @@ test('in the game only the painted background gets the view: reference plane, ta
     await quiet.prepareClip({mode:'green-screen',threshold:.23,softness:.15,despill:0},undefined,{kind:'idle'});quiet.renderFrame({videoWidth:1920,videoHeight:1080});
     assert.equal(seen.at(-1).backgroundView,undefined);assert.equal(h.listeners.size,0,'no pan, no listeners');quiet.close();
   }
+});
+
+test('a look is one camera: the table, dealer and cards move exactly as far as the background, and the rest position is the plane',()=>{
+  const scene={layout:'desktop',backgroundFit:'cover',backgroundTransform:{desktop:{scale:1,x:0,y:0}}},asset={width:1920,height:1080},dims=DIMS.desktop;
+  const pan={enabled:true,rangeDesktop:.09,rangeMobile:.72,recenterMs:1000,zoom:1.2},at=(lookX,lookY=0)=>({pan,lookX,lookY});
+  const rest=backgroundRect(scene,asset,dims,at(0));
+  assert.deepEqual(sceneShift(scene,asset,dims,at(0)),[0,0],'at rest it stands on its reference plane');
+  for(const look of [[1,0],[-1,0],[.5,-.5],[.25,1]]){
+    const moved=backgroundRect(scene,asset,dims,at(...look)),[x,y]=sceneShift(scene,asset,dims,at(...look));
+    close(x,moved[0]-rest[0],'sideways as far as the background');close(y,moved[1]-rest[1],'upwards and downwards too');
+  }
+  // The zoom leaves room for the whole travel, and the table its margin at rest: no rail is cut until the scene is dragged.
+  close(sceneShift(scene,asset,dims,at(1))[0],-.09*1920,'the published range');
+  assert.ok(rest[0]+.09*1920<=0&&rest[0]+rest[2]-.09*1920>=1920,'the background still covers the stage at full travel');
+  assert.deepEqual(sceneShift(scene,asset,dims,null),[0,0]);assert.deepEqual(sceneShift(scene,null,dims,at(1)),[0,0],'no background, no look');
 });
 
 test('a scene still never looks aside: the pan zooms the background at the centre, table and dealer are unchanged',()=>{
