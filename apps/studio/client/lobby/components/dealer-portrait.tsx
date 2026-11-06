@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
+import { useState, type CSSProperties, type PointerEvent } from "react";
 import type { Portrait } from "@/lib/dealer-portraits.mjs";
 import { usePortraitVideo } from "@/hooks/use-portrait-video";
 import { cn } from "@/lib/utils";
@@ -12,8 +12,6 @@ type DealerPortraitProps = {
   /** Environment painted in behind the dealer when hovered, selected or forced. */
   backdrop: string;
   sizes: string;
-  /** Idle clips repeat 45 s after completion, even when the parent is blurred/locked. */
-  idle?: boolean;
   /** Hover/focus (via a parent `group`) paints the backdrop and brings colour. */
   interactive?: boolean;
   /** Keep the backdrop painted regardless of hover. */
@@ -22,33 +20,26 @@ type DealerPortraitProps = {
   colored?: boolean;
   /** Play a clip shortly after mounting (used by the detail dialog). */
   playOnMount?: boolean;
-  live?: boolean;
   className?: string;
-  priority?: boolean;
   alt?: string;
   /** The still failed to load: the caller shows the name placeholder instead of a broken picture. */
   onImageError?: () => void;
-  children?: ReactNode;
 };
 
 export function DealerPortrait({
   dealer,
   backdrop,
   sizes,
-  idle = true,
   interactive = true,
   painted = false,
   colored = false,
   playOnMount = false,
-  live = false,
   className,
-  priority,
   alt = "",
   onImageError,
-  children,
 }: DealerPortraitProps) {
   const { rootRef, videoRef, clip, playing, finish, hover, leave, onPlaying } = usePortraitVideo({
-    clips: dealer.clips, idle, interactive, playOnMount,
+    clips: dealer.clips, idle: true, interactive, playOnMount,
   });
   const [origin, setOrigin] = useState({ x: 50, y: 50 });
 
@@ -109,7 +100,6 @@ export function DealerPortrait({
             alt={alt}
             fill
             sizes={sizes}
-            priority={priority}
             onError={onImageError}
             className={cn("object-cover", playing ? "opacity-0 transition-opacity delay-200 duration-150" : "opacity-100")}
           />
@@ -136,14 +126,6 @@ export function DealerPortrait({
         </div>
       </div>
 
-      {children}
-
-      {live && (
-        <span className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-full bg-ink/70 px-2 py-1 font-mono text-[9px] uppercase tracking-[0.2em] text-lime backdrop-blur-sm">
-          <span className="h-1.5 w-1.5 rounded-full bg-lime animate-pulse-dot" aria-hidden />
-          Live
-        </span>
-      )}
     </div>
   );
 }

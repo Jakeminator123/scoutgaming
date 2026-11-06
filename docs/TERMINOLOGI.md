@@ -20,7 +20,7 @@ Produkten har sju begrepp för användaren: **Bolag**, **Spelbord**, **Miljö**,
 | Ord i UI | Ord i kod/databas | Betydelse | Hör ihop med | Gamla ord som inte längre används |
 | --- | --- | --- | --- | --- |
 | Spelbord | `room`: `administration.rooms[]`, `operator_packages.rooms` och `tables`; fälten `id`, `name`, `operatorId`, `presentationLaneId`, `gameLaneId`, `state`, `game` | Bolagets ingång till ett spel i lobbyn. Dealern är vid spelbordet: lobbykortet visar spelbordets namn, dess dealer (eller antal dealers) och miljön | Bolag, Dealer, Miljö, Publicerad version | rum, room |
-| Öppet / pausat | `room.state`: `live` är öppet, `preview` och `pending` visas som pausat | Om spelare kan välja spelbordet i lobbyn. Regeln mot *live* gäller Admin och partnerportalen; lobbyns märke *Live* är tillåtet, eftersom det betyder livedealer och inte öppet eller publicerat | Livscykel nedan | live (i UI) |
+| Öppet / pausat | `room.state`: `live` är öppet, `preview` och `pending` visas som pausat | Om spelare kan välja spelbordet i lobbyn. Regeln mot *live* gäller Admin, partnerportalen och lobbyn | Livscykel nedan | live (i UI) |
 | Spelinställningar | Utkast: `administration.roomGameConfigs`. Publicerat: `croupier_game.shared_table_configs` med huvudet `shared_table_config_heads`; versionen pekar ut dem med `roomGameConfigVersions` | Språk, tider, gränser och insatsprofil för just detta spelbord | Publicerad version | |
 | Insatsprofil | `limitPreset` | Casual, Privé eller High | Spelinställningar | |
 | Materialval | `branding.roomOverrides[<spelbordets id>]` med `background`, `table`, `dealer`, `color` | Spelbordets egna val ovanpå bolagets; ändrar inte den delade miljön. *Standardmaterialval* (`standardAppearance`) är det publicerade materialval som nya blackjackspel får från början; det ändrar inga befintliga spelbord | Material, Miljö | utseende, standardutseende, branding |
@@ -155,7 +155,7 @@ Dessa ord visas aldrig i UI. UI beskriver i stället vad som händer.
 
 Dessutom finns ett utkasts *sparade version* (`revision`, se Senast sparade) och den interna capability-versionen ovan, som aldrig visas. Bara *Publicerad version* är bolagets version; ingen av de andra är det.
 
-**Två betydelser av "live".** I branding och utkast betyder `live` publicerat; i UI heter det *publicerat*. I `room.state` betyder `live` att spelbordet är öppet; i UI heter det *öppet*. Det gäller Admin och partnerportalen. Lobbyns märke *Live* betyder livedealer och får stå kvar.
+**Två betydelser av "live".** I branding och utkast betyder `live` publicerat; i UI heter det *publicerat*. I `room.state` betyder `live` att spelbordet är öppet; i UI heter det *öppet*. Det gäller Admin, partnerportalen och lobbyn.
 
 **Livscykel.** Ta bort är ett steg (Jakobs beslut Q7): ingen papperskorg, inget Ångra och ingen spärr utöver det servern behöver för att inte peka på något som saknas. Det som återstår av papperskorgen i koden står sist i tabellen.
 

@@ -50,8 +50,8 @@ const publicLobbyDocumentHeaders = Object.freeze({ ...designPreviewHeaders,
   'Content-Security-Policy': designPreviewHeaders['Content-Security-Policy']
     .replace("connect-src 'self'", "connect-src 'self' https://api.d-id.com")
     .replace("media-src 'self' blob:", "media-src 'self' blob: https://agents-results.d-id.com") });
-// Lobby teasers replay the same images and idle clips (each portrait about
-// every 45 s). Only these media files may stay in the viewer's own browser.
+// Dealer cards replay the same lobbymedia stills and idle loops (each portrait
+// about every 45 s). Only these media files may stay in the viewer's own browser.
 // File names are not content-hashed: keep the lifetime short, never immutable,
 // and keep `private` so shared caches never store them.
 const lobbyMediaHeaders = Object.freeze({ ...designPreviewHeaders, 'Cache-Control': 'private, max-age=3600' });
