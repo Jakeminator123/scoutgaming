@@ -22,7 +22,7 @@ const code = expected => error => error?.code === expected;
 const ID = n => `6f1c2b3a-4d5e-4f60-8a71-${String(n).padStart(12, '0')}`;
 const snabbJob = (n, payload) => ({ id: ID(n), kind: 'snabblage', attempt: 1, maxAttempts: 1, leaseSeconds: 900, createdBy: 'admin',
   payload: validateStudioJobRequest({ kind: 'snabblage', payload }).payload });
-const allChecks = Object.fromEntries(['ffmpeg', 'ffprobe', 'python', 'dealerFactory', 'studioApp', 'repo', 'material', 'git', 'chromium', 'runway'].map(name => [name, () => true]));
+const allChecks = Object.fromEntries(['ffmpeg', 'ffprobe', 'python', 'dealerFactory', 'studioApp', 'repo', 'skript', 'material', 'git', 'chromium', 'runway'].map(name => [name, () => true]));
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 function fakeJournal() {
