@@ -1,0 +1,60 @@
+import { ADMIN_BASE, oldAdminHref } from './admin-menu.mjs';
+
+// Vylogiken för Bolag och Bolaget i nya Admin. Bara data in och text ut; läsningen och behörigheten ligger i
+// lib/admin-pages.ts. Borttagna bolag finns inte i katalogen, arkiverade sorteras bort här.
+const GAMES = Object.freeze({ blackjack: 'Blackjack', roulette: 'Roulette' });
+const enc = encodeURIComponent;
+const byName = (a, b) => a.name.localeCompare(b.name, 'sv');
+
+export const COMPANIES_HREF = `${ADMIN_BASE}/companies`;
+export const NEW_COMPANY_HREF = oldAdminHref('/companies?tab=bolag&view=create');
+export const companyHref = id => `${COMPANIES_HREF}/${enc(id)}`;
+export const newTableHref = id => oldAdminHref(`/companies/${enc(id)}?flik=spelbord&view=create`);
+export const oldCompanyHref = (id, flik) => oldAdminHref(`/companies/${enc(id)}?flik=${flik}`);
+export const portalTableHref = (slug, tableId) => `/partner/${enc(slug)}/rooms?room=${enc(tableId)}`;
+
+/** Sidans länkar till gamla Admin, i den ordning de visas. */
+export const companyLinks = id => [
+  { label: 'Dealers och scener', text: 'Det bolaget får använda.', href: oldCompanyHref(id, 'versioner') },
+  { label: 'Team', text: 'Bjud in och ändra roller.', href: oldCompanyHref(id, 'team') },
+  { label: 'Inställningar', text: 'Standard för nya spel, journal och Ta bort.', href: oldCompanyHref(id, 'installningar') },
+];
+
+export const companyStatus = operator => operator.status === 'active' ? { label: 'Aktivt', tone: 'ok' } : { label: 'Avstängt', tone: 'warn' };
+
+/** Bolagslistan: alla utom arkiverade, efter namn. */
+export function companyList({ operators, rooms }) {
+  return operators.filter(operator => !operator.archivedAt).sort(byName).map(operator => ({ id: operator.id, name: operator.name, href: companyHref(operator.id),
+    tables: `${rooms.filter(room => room.operatorId === operator.id).length} spelbord`, status: companyStatus(operator) }));
+}
+
+/** Bolaget för adressens id. Next kan lämna segmentet kodat, och ett trasigt segment är bara ett okänt bolag. */
+export function companyFor({ operators }, segment) {
+  let id;
+  try { id = decodeURIComponent(segment); } catch { return null; }
+  return operators.find(operator => operator.id === id && !operator.archivedAt) ?? null;
+}
+
+/** Spelbord som servern kan jämföra med det publicerade. Andra svarar 404, så då läses ingenting. */
+export const tablePublishable = room => room.published && room.state === 'live' && room.game === 'blackjack';
+
+/** Varför Publicera inte finns för spelbordet; tomt när det kan jämföras. */
+export function tablePublishHint(room) {
+  if (room.game !== 'blackjack') return 'Bara blackjack kan publiceras här.';
+  if (room.state !== 'live') return 'Ett pausat spelbord kan inte publiceras.';
+  if (!room.published) return 'Spelbordet måste ingå i bolagets dealers och scener innan det kan publiceras.';
+  return '';
+}
+
+function tableWarnings(room) {
+  return [room.settingsMissing ? 'Saknar spelinställningar. Spelare kan inte sätta sig.' : '',
+    room.materialWarning ? 'Materialet stämmer inte med spelinställningarna.' : ''].filter(Boolean);
+}
+
+/** Bolagets spelbord som kort, efter namn. */
+export function tableCards({ rooms }, operator) {
+  return rooms.filter(room => room.operatorId === operator.id).sort(byName).map(room => ({ id: room.id, name: room.name,
+    dealer: room.dealers.map(dealer => dealer.name).join(', ') || 'Ingen dealer', game: GAMES[room.game] ?? 'Spel',
+    open: room.state === 'live', publishable: tablePublishable(room), hint: tablePublishHint(room), warnings: tableWarnings(room),
+    portalHref: portalTableHref(operator.slug, room.id) }));
+}

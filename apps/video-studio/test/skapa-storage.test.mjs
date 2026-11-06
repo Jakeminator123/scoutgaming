@@ -30,7 +30,10 @@ function temporary(t, prefix) {
 
 // @vercel/blob i minnet, med samma felklasser och resultatform som SDK:t. Som SDK:t ger get() etag ur
 // ETag-huvudet (med citattecken) och put() etag ur svarets JSON (här utan).
-function fakeBlob({ host = 'abc123.private.blob.vercel-storage.com', pageSize = 2 } = {}) {
+// compressed: som lagret svarade 2026-11-06 på croupier/skapa/media/index.json. get() går via CDN:et och
+// får för ett komprimerat svar den svaga formen W/"<etag>", medan put({ifMatch}) jämför starkt och bara
+// godtar "<etag>".
+function fakeBlob({ host = 'abc123.private.blob.vercel-storage.com', pageSize = 2, compressed = false } = {}) {
   const objects = new Map(), calls = [];
   let version = 0;
   class BlobNotFoundError extends Error {}
@@ -43,12 +46,16 @@ function fakeBlob({ host = 'abc123.private.blob.vercel-storage.com', pageSize = 
       const object = objects.get(key);
       if (!object) return null;
       // Som ett lager som inte honorerar Range: alltid hela objektet (test/media-stream.test.mjs prövar Range).
-      return { statusCode: 200, stream: new Blob([object.bytes]).stream(), headers: new Headers({ 'content-length': String(object.bytes.length) }), blob: { url: url(key), pathname: key, contentType: object.contentType, size: object.bytes.length, etag: `"${object.etag}"` } };
+      const headers = new Headers(compressed ? { 'content-encoding': 'br' } : { 'content-length': String(object.bytes.length) });
+      return { statusCode: 200, stream: new Blob([object.bytes]).stream(), headers, blob: { url: url(key), pathname: key, contentType: object.contentType, size: object.bytes.length, etag: `${compressed ? 'W/' : ''}"${object.etag}"` } };
     },
     async put(key, body, options) {
       calls.push(['put', key, options]);
       const existing = objects.get(key);
-      if (options.ifMatch !== undefined) { if (!existing || existing.etag !== options.ifMatch.replace(/"/g, '')) throw new BlobPreconditionFailedError('precondition'); }
+      if (options.ifMatch !== undefined) {
+        const matches = existing && (compressed ? options.ifMatch === `"${existing.etag}"` : existing.etag === options.ifMatch.replace(/"/g, ''));
+        if (!matches) throw new BlobPreconditionFailedError('precondition');
+      }
       else if (options.allowOverwrite === false && existing) throw new Error('This blob already exists');
       const object = { bytes: Buffer.from(body), contentType: options.contentType, etag: `v${++version}` };
       objects.set(key, object);
@@ -121,6 +128,42 @@ test('Blob-JSON: läses förbi CDN-cachen, skapas bara om den saknas och skrivs 
   // Utan token: 503 med en text som inte nämner något värde.
   const missing = createBlobStorage({ env: {}, client: async () => blob.client });
   await assert.rejects(missing.readJson(key), error => error.statusCode === 503 && error.code === 'skapa_storage_unavailable');
+});
+
+test('Blob-JSON: get svarar med svag etag (komprimerat svar); lagret lämnar ut den starka, som put({ifMatch}) kräver', async t => {
+  const blob = fakeBlob({ compressed: true }), storage = blobStorage(t, blob);
+  const key = coordinateKey('table', 'prov-v1');
+  await storage.writeJson(key, { id: 'prov-v1', n: 1 }, { create: true });
+  const read = await storage.readJson(key);
+  assert.equal(read.etag, `"${blob.objects.get(key).etag}"`, 'readJson ger den starka formen, utan W/');
+  await storage.writeJson(key, { id: 'prov-v1', n: 2 }, { ifMatch: read.etag });
+  assert.deepEqual((await storage.readJson(key)).value, { id: 'prov-v1', n: 2 });
+  // Låsningen är oförändrad: den lästa versionen är nu gammal och skriver inte över.
+  await assert.rejects(storage.writeJson(key, { id: 'prov-v1', n: 3 }, { ifMatch: read.etag }), error => error.statusCode === 409 && error.code === 'storage_conflict');
+  assert.deepEqual((await storage.readJson(key)).value, { id: 'prov-v1', n: 2 });
+});
+
+test('medieindexet skrivs när get svarar med svag etag (push-media fick 409 i alla tre försöken)', async t => {
+  const blob = fakeBlob({ compressed: true }), storage = blobStorage(t, blob);
+  const hash = 'a'.repeat(64), entry = { sha256: hash, expectedSha256: hash, bytes: 10, status: 'ok', source: null, coordinates: [] };
+  const indexPuts = () => blob.calls.filter(([name, key]) => name === 'put' && key === MEDIA_INDEX_KEY);
+  await writeMediaIndexEntries({ 'tables/a.png': entry }, { storage });
+  await writeMediaIndexEntries({ 'tables/b.png': entry }, { storage });
+  assert.deepEqual(Object.keys((await readMediaIndex({ storage })).files).sort(), ['tables/a.png', 'tables/b.png']);
+  assert.deepEqual(indexPuts().map(([, , options]) => options.ifMatch), [undefined, '"v1"'], 'ett försök per skrivning, villkorat på den starka etagen');
+  // En annan skrivare hinner före mellan läsning och skrivning: krock, ny läsning och sammanslagning, ingen överskrivning.
+  let raced = false;
+  await writeMediaIndexEntries(() => {
+    if (!raced) {
+      raced = true;
+      const other = JSON.parse(blob.objects.get(MEDIA_INDEX_KEY).bytes);
+      other.files['tables/annan.png'] = entry;
+      blob.objects.set(MEDIA_INDEX_KEY, { bytes: Buffer.from(JSON.stringify(other)), contentType: 'application/json', etag: 'annan' });
+    }
+    return { 'tables/c.png': entry };
+  }, { storage });
+  assert.deepEqual(Object.keys((await readMediaIndex({ storage })).files).sort(), ['tables/a.png', 'tables/annan.png', 'tables/b.png', 'tables/c.png']);
+  assert.deepEqual(indexPuts().slice(2).map(([, , options]) => options.ifMatch), ['"v2"', '"annan"']);
 });
 
 test('Blob-cachen (readMedia, inspectMedia): tar bort den äldst använda filen, aldrig en pågående hämtning eller en fil som läses', async t => {
@@ -224,6 +267,28 @@ test('koordinater på webben: repots filer är standardvärden, lagret vinner pe
   const missingScene = await readCoordinateEntry('scene', 'prov', options).catch(error => error);
   assert.equal(missingScene.statusCode, 404);
   await assert.rejects(saveCoordinateEntry('scene', 'prov', { ...scene, table: 'finns-inte-v1' }, { ...options, ifMatch: '"x"' }), /finns inte/);
+});
+
+test('koordinater: klientens If-Match godtas svag eller stark, men bara för den version som ligger i lagret', async t => {
+  assert.ok(sameEtag('W/"a"', '"a"') && !sameEtag('W/"a"', '"b"') && !sameEtag('W/"a"', 'W/"b"') && !sameEtag('W/', 'W/'));
+  const root = repo(t), blob = fakeBlob({ compressed: true }), storage = blobStorage(t, blob), options = { root, storage };
+  const id = 'olive-blackjack-v1', y = value => { const doc = structuredClone(first.doc); doc.layouts.desktop.placement.y = value; return doc; };
+  const first = await readCoordinateEntry('table', id, options);
+  await saveCoordinateEntry('table', id, y(0.5), { ...options, ifMatch: first.etag });
+  const stored = await readCoordinateEntry('table', id, options);
+  assert.equal(stored.source, 'store');
+  assert.ok(!stored.etag.startsWith('W/'), 'etagen som går till klienten är stark');
+  const second = await saveCoordinateEntry('table', id, y(0.6), { ...options, ifMatch: `W/${stored.etag}` });
+  for (const stale of [`W/${stored.etag}`, stored.etag]) {
+    await assert.rejects(saveCoordinateEntry('table', id, y(0.7), { ...options, ifMatch: stale }), error => error.statusCode === 409, stale);
+  }
+  await saveCoordinateEntry('table', id, y(0.8), { ...options, ifMatch: second.etag });
+  assert.equal((await readCoordinateEntry('table', id, options)).doc.layouts.desktop.placement.y, 0.8);
+  // Lokalt samma regel: den svaga formen av filens etag godtas, en gammal version inte.
+  const localRoot = repo(t), local = { root: localRoot, storage: createLocalStorage({ root: localRoot }) };
+  const before = await readCoordinateEntry('table', id, local);
+  await saveCoordinateEntry('table', id, y(0.5), { ...local, ifMatch: `W/${before.etag}` });
+  await assert.rejects(saveCoordinateEntry('table', id, y(0.6), { ...local, ifMatch: `W/${before.etag}` }), error => error.statusCode === 409);
 });
 
 test('koordinater lokalt: repots fil skrivs som tidigare, och en skickad etag som inte stämmer ger 409', async t => {

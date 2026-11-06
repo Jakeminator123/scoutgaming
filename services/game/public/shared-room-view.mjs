@@ -351,6 +351,8 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
       const betting=s.phase==='bets';
       // The chips and table buttons belong to the betting window, as on the native table (body.in-round).
       scene.dataset.sharedPhase=s.phase;
+      // A stake on the felt shows as a chip in the colours of the largest rack chip it holds (styles.css .cN).
+      const rack=[...s.settings.chips].sort((a,b)=>b-a),chipOf=amount=>amount>0?rack.find(chip=>chip<=amount)??rack.at(-1)??null:null;
       for(const [i,slot] of slots.entries()){
         const own=s.owners[i]===s.me.id,occupied=Boolean(s.owners[i])&&!availableBettingSeat(s,i),freeBet=claimsByBet(i);
         slot.root.classList.toggle('active',own);slot.root.classList.toggle('occupied',occupied);
@@ -361,6 +363,9 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
         // G7: the chosen box's betting spot places the chip; every other spot, and the place marker, chooses a box.
         const placing=betsHere(i);
         slot.root.classList.toggle('pending',pending);slot.root.classList.toggle('staked',s.bets[i].main>0);slot.root.classList.toggle('placing',placing);
+        // Outside the betting window a box without a stake has nothing to choose; its spot leaves the felt (styles.css).
+        slot.root.classList.toggle('seat-shared-closed',!betting&&!['main','pp','tp'].some(field=>s.bets[i][field]>0));
+        const chip=chipOf(s.bets[i].main);slot.amount.className=chip===null?'seat-shared-amount':`seat-shared-amount c${chip}`;
         // The place marker shows in the betting window only (styles.css), when no card lies on the landing.
         const take=!s.me.active&&betting&&availableBettingSeat(s,i)&&can.join&&!pending;
         slot.placeState.textContent=take?'Ta plats':state;slot.place.hidden=!betting;

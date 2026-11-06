@@ -3,7 +3,8 @@
 // läsa, publicera eller radera studions utkast, och studion aldrig produktens objekt. Server only.
 //
 // - JSON (koordinater, medieindex) läses förbi CDN-cachen och skrivs med etag: create (allowOverwrite:
-//   false) eller ifMatch. En krock blir 409.
+//   false) eller ifMatch. En krock blir 409. Varje etag som lämnas ut är den starka formen (etag.mjs):
+//   get() kan svara med W/"…" när svaret komprimeras, och put({ifMatch}) godtar bara "…".
 // - Media är oföränderliga (en nyckel per sha256, allowOverwrite: false; sha256 kontrolleras när filen
 //   kommer in: push-media.mjs, uploads.mjs commit och Runway-resultaten). /api/media strömmar intervallet
 //   direkt ur Blob (Range vidarebefordras) och kontrollerar storleken mot indexet innan första byten;
@@ -20,6 +21,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseRange } from '../coordinates/media.mjs';
 import { sha256File } from '../v3/measure.mjs';
+import { strongEtag } from './etag.mjs';
 import { MEDIA_INDEX_KEY, MEDIA_TYPES, SKAPA_PREFIX, isJsonKey, maxMediaBytes, mediaExtension, mediaKey, parseKey } from './keys.mjs';
 import { etagMatches, headerInteger, parseContentRange, sliceStream } from './media-stream.mjs';
 
@@ -93,7 +95,7 @@ export function createBlobStorage({
     const client = await blob(), secret = token();
     try {
       const result = await client.head(key, { token: secret, abortSignal: AbortSignal.timeout(15_000) });
-      return result?.pathname === key ? { size: result.size, contentType: result.contentType, etag: result.etag } : null;
+      return result?.pathname === key ? { size: result.size, contentType: result.contentType, etag: strongEtag(result.etag) } : null;
     } catch (cause) {
       if (isError(client, 'BlobNotFoundError', cause)) return null;
       throw failed();
@@ -112,7 +114,9 @@ export function createBlobStorage({
     const text = await readStreamText(result.stream, MAX_JSON);
     let value, invalid = false;
     try { value = JSON.parse(text); } catch { invalid = true; }
-    return { value, etag: result.blob.etag, invalid, text };
+    // ETag-huvudet kommer från CDN:et och är W/"…" när svaret komprimerats (index.json, 216 KB). Samma
+    // innehållsversion, men put({ifMatch}) jämför starkt: utan W/ går skrivningen igenom, med W/ blir det 409.
+    return { value, etag: strongEtag(result.blob.etag), invalid, text };
   }
 
   /** create: allowOverwrite false. ifMatch: bara över exakt den versionen. Utan villkor skrivs inget (428). */
@@ -134,7 +138,7 @@ export function createBlobStorage({
       throw failed('Lagret kunde inte skrivas.');
     }
     assertPrivate(result, key);
-    return { etag: result.etag };
+    return { etag: strongEtag(result.etag) };
   }
 
   async function list(prefix) {
@@ -146,7 +150,7 @@ export function createBlobStorage({
       try { result = await client.list({ prefix, cursor, limit: 1000, token: token(), abortSignal: AbortSignal.timeout(15_000) }); }
       catch (cause) { if (cause?.code === 'skapa_storage_unavailable') throw cause; throw failed('Lagret kunde inte listas.'); }
       for (const row of result?.blobs ?? []) {
-        if (typeof row?.pathname === 'string' && row.pathname.startsWith(prefix) && parseKey(row.pathname)) out.push({ key: row.pathname, size: row.size ?? null, etag: row.etag ?? null });
+        if (typeof row?.pathname === 'string' && row.pathname.startsWith(prefix) && parseKey(row.pathname)) out.push({ key: row.pathname, size: row.size ?? null, etag: strongEtag(row.etag) });
       }
       if (!result?.hasMore || typeof result.cursor !== 'string' || !result.cursor) return out;
       cursor = result.cursor;
