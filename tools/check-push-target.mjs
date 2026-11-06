@@ -186,24 +186,27 @@ const firstLine = result => (result.stderr || result.stdout || '').trim().split(
 //
 // A feature branch may be deleted only when every change on it survives elsewhere:
 //   1. its head is in origin/main (merged), or
-//   2. every non-merge commit not in origin/main has the same patch (patch-id) as a commit that main
-//      gained since the branch forked, and every merge on it is the automatic merge of its two parents
-//      (nothing resolved by hand), or
+//   2. every non-merge commit not in origin/main has exactly the same patch, whitespace included
+//      (patch-id --verbatim), as a commit that main gained since the branch forked, and every merge on
+//      it is the automatic merge of its two parents (nothing resolved by hand), or
 //   3. GitHub has a MERGED or CLOSED pull request from this branch whose head is exactly this commit,
 //      and refs/pull/<n>/head on GitHub still points there (GitHub keeps it after the branch is gone).
-//      No open PR may exist: deleting its head would close it.
+// Paths 2 and 3 also need gh to confirm that no open PR has the branch as head: deleting it would close it.
 // Anything unreadable (missing objects, gh absent or failing, network errors) counts as not proven.
 
 export const PATCH_CANDIDATE_LIMIT = 5000;
+const PR_LIST_LIMIT = 100;
 
 const lines = text => String(text).split(/\r?\n/).filter(Boolean);
 
 // patch-id per non-merge commit of a range. Binary diffs are compared in full (--binary --full-index).
+// --verbatim keeps whitespace (an indentation change is a change); a Git without it fails the call,
+// which refuses the path.
 function patchIds(git, range) {
   const log = git(['log', '--no-merges', '-p', '--binary', '--full-index', '--no-color', '--no-ext-diff', '--no-textconv',
     '--no-renames', '--format=commit %H', ...range, '--']);
   if (log.status !== 0) return null;
-  const ids = git(['patch-id', '--stable'], { input: log.stdout });
+  const ids = git(['patch-id', '--verbatim'], { input: log.stdout });
   if (ids.status !== 0) return null;
   return new Map(lines(ids.stdout).map(line => line.split(' ')).map(([patch, commit]) => [commit, patch]));
 }
@@ -252,11 +255,19 @@ export function contentOutsideMain(git, tip, mainTip) {
 }
 
 // prs: [{ number, state, headRefOid, isCrossRepository }] from gh, or null when gh could not answer.
+// The reason a deletion may not go ahead whatever the content shows, or null: gh did not answer, the
+// list may be cut off, or a PR from this repository is open (a row that is not clearly a fork's counts).
+export function pullRequestBlock(prs) {
+  if (!Array.isArray(prs)) return 'PR-status kunde inte läsas (gh saknas, är inte inloggad eller svarade med fel)';
+  if (prs.length >= PR_LIST_LIMIT) return `minst ${PR_LIST_LIMIT} PR:er från branchen; en öppen kan saknas i listan`;
+  const index = prs.findIndex(pr => !pr || typeof pr !== 'object' || (pr.state !== 'MERGED' && pr.state !== 'CLOSED' && pr.isCrossRepository !== true));
+  return index < 0 ? null : `öppen PR #${prs[index]?.number ?? '?'}: radering skulle stänga den`;
+}
+
 export function pullRequestEvidence(tip, prs, pullHead) {
-  if (!Array.isArray(prs)) return { safe: false, reason: 'PR-status kunde inte läsas (gh saknas, är inte inloggad eller svarade med fel)' };
-  const own = prs.filter(pr => pr && !pr.isCrossRepository && Number.isSafeInteger(pr.number));
-  const open = own.find(pr => pr.state === 'OPEN');
-  if (open) return { safe: false, reason: `öppen PR #${open.number}: radering skulle stänga den` };
+  const block = pullRequestBlock(prs);
+  if (block) return { safe: false, reason: block };
+  const own = prs.filter(pr => !pr.isCrossRepository && Number.isSafeInteger(pr.number));
   const matching = own.filter(pr => ['MERGED', 'CLOSED'].includes(pr.state) && pr.headRefOid === tip).sort((a, b) => b.number - a.number);
   if (!matching.length) return { safe: false, reason: own.length ? `ingen mergad eller stängd PR har ${short(tip)} som head` : 'ingen PR från branchen' };
   for (const pr of matching) {
@@ -273,17 +284,21 @@ export function deletionEvidence(name, tip, mainTip, { git, prsFor, pullHead }) 
     return { safe: false, unique: [], reason: `${short(tip)} finns inte lokalt och kunde inte hämtas` };
   }
   const content = contentOutsideMain(git, tip, mainTip);
+  // Neither path deletes the head of an open PR, and without an answer from gh none is ruled out.
+  const prs = prsFor(name);
+  const block = pullRequestBlock(prs);
+  if (block) return { safe: false, unique: content.unique, reason: [content.error, block].filter(Boolean).join('; ') };
   if (!content.error && content.unique.length === 0) {
     return { safe: true, unique: [], reason: 'varje ändring finns redan i origin/main (samma patch) och mergarna tillför inget eget' };
   }
-  const pr = pullRequestEvidence(tip, prsFor(name), pullHead);
+  const pr = pullRequestEvidence(tip, prs, pullHead);
   if (pr.safe) return { safe: true, unique: content.unique, reason: pr.reason };
   return { safe: false, unique: content.unique, reason: [content.error, pr.reason].filter(Boolean).join('; ') };
 }
 
 function ghPullRequests(repository) {
   return name => {
-    const result = spawnSync('gh', ['pr', 'list', '-R', repository, '--head', name, '--state', 'all', '--limit', '100',
+    const result = spawnSync('gh', ['pr', 'list', '-R', repository, '--head', name, '--state', 'all', '--limit', String(PR_LIST_LIMIT),
       '--json', 'number,state,headRefOid,isCrossRepository'], { encoding: 'utf8', windowsHide: true, timeout: 30_000 });
     if (result.error || result.status !== 0) return null;
     try { const rows = JSON.parse(result.stdout); return Array.isArray(rows) ? rows : null; } catch { return null; }

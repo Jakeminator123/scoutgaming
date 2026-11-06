@@ -73,12 +73,52 @@ test('a head already in main, or in main only as the same patch, is deleted; the
   git(other, 'push', '-q', 'origin', 'HEAD:main');
   // work's origin/main is stale: it does not know main moved. The hook must fetch on its own.
   const stale = git(work, 'rev-parse', 'origin/main');
-  const result = runPrePush({ remote: 'origin', url: URL_OK, policy: POLICY, cwd: work, prsFor: () => assert.fail('no PR lookup needed'),
+  // Only the patch path asks gh (no open PR); a head already in main does not.
+  const asked = [];
+  const result = runPrePush({ remote: 'origin', url: URL_OK, policy: POLICY, cwd: work, prsFor: name => { asked.push(name); return []; },
     updates: deletion('jakob/patch', patch) + deletion('jakob/merged', merged) });
   assert.notEqual(git(work, 'rev-parse', 'origin/main'), stale, 'origin/main was refreshed by the hook');
+  assert.deepEqual(asked, ['jakob/patch']);
   assert.deepEqual(result.deletions.map(item => item.name), ['jakob/patch', 'jakob/merged']);
   assert.match(result.deletions[0].reason, /samma patch/);
   assert.match(result.deletions[1].reason, /ingår i origin\/main/);
+}));
+
+test('a commit that differs from main only in indentation is unique work and is refused', () => fixture(({ work, other, git, commit }) => {
+  // YAML (or Python, Makefile): the indentation is the content. patch-id --stable would call these equal.
+  git(work, 'switch', '-q', '-c', 'jakob/indent');
+  const own = commit(work, 'deploy.yml', 'steg:\n    kör: ja\n');
+  git(work, 'push', '-q', 'origin', 'jakob/indent');
+  git(other, 'fetch', '-q', 'origin');
+  commit(other, 'deploy.yml', 'steg:\n  kör: ja\n');
+  git(other, 'push', '-q', 'origin', 'HEAD:main');
+  assert.throws(() => runPrePush({ remote: 'origin', url: URL_OK, policy: POLICY, cwd: work, prsFor: noPrs, updates: deletion('jakob/indent', own) }),
+    error => new RegExp(`jakob/indent \\(${own.slice(0, 10)}\\): 1 ändring finns inte i origin/main`).test(error.message)
+      && new RegExp(`\\+ ${own.slice(0, 10)} ändra deploy\\.yml`).test(error.message));
+}));
+
+test('an open PR, or no answer from gh, refuses both the patch path and the PR path', () => fixture(({ origin, work, other, git, commit }) => {
+  // jakob/open-patch: its only commit is in main as the same patch, but its PR is still open.
+  git(work, 'switch', '-q', '-c', 'jakob/open-patch');
+  const patch = commit(work, 'open.txt', 'open\n');
+  git(work, 'push', '-q', 'origin', 'jakob/open-patch');
+  git(other, 'fetch', '-q', 'origin');
+  commit(other, 'main-first.txt');
+  git(other, 'cherry-pick', patch);
+  git(other, 'push', '-q', 'origin', 'HEAD:main');
+  // jakob/open-pr: a closed PR has exactly its tip as head, and another PR from it is open.
+  git(work, 'switch', '-q', '-c', 'jakob/open-pr', 'origin/main');
+  const tip = commit(work, 'open-pr.txt');
+  git(work, 'push', '-q', 'origin', 'jakob/open-pr');
+  git(origin, 'update-ref', 'refs/pull/7/head', tip);
+  const rows = head => [{ number: 7, state: 'CLOSED', headRefOid: head, isCrossRepository: false }, { number: 9, state: 'OPEN', headRefOid: head, isCrossRepository: false }];
+  const attempt = (name, sha, prsFor) => () => runPrePush({ remote: 'origin', url: URL_OK, policy: POLICY, cwd: work, prsFor, updates: deletion(name, sha) });
+  assert.throws(attempt('jakob/open-patch', patch, () => rows(patch)), /jakob\/open-patch \([0-9a-f]{10}\): inte bevisat säker; öppen PR #9: radering skulle stänga den/);
+  assert.throws(attempt('jakob/open-patch', patch, () => null), /jakob\/open-patch .*inte bevisat säker; PR-status kunde inte läsas \(gh saknas/);
+  assert.throws(attempt('jakob/open-pr', tip, () => rows(tip)), /jakob\/open-pr .*öppen PR #9: radering skulle stänga den/);
+  // Without the open PR both are deleted, as before.
+  assert.match(attempt('jakob/open-patch', patch, noPrs)().deletions[0].reason, /samma patch/);
+  assert.match(attempt('jakob/open-pr', tip, () => rows(tip).slice(0, 1))().deletions[0].reason, /PR #7 stängd med exakt denna head/);
 }));
 
 test('a branch that only merged main after its own work landed is deleted; a hand-made merge is not', () => fixture(({ work, other, git, commit }) => {
@@ -181,10 +221,14 @@ test('the real pre-push hook judges a deletion from a stale clone without a manu
   git(work, 'switch', '-q', '-c', 'jakob/hook-patch');
   const patch = commit(work, 'hook.txt', 'hook\n');
   git(work, 'push', '-q', 'origin', 'jakob/hook-patch');
+  git(work, 'switch', '-q', '-c', 'jakob/hook-merged', 'origin/main');
+  const merged = commit(work, 'hook-merged.txt');
+  git(work, 'push', '-q', 'origin', 'jakob/hook-merged');
   git(other, 'fetch', '-q', 'origin');
   // Another commit first, so the cherry-pick gets a new parent and a new SHA.
   commit(other, 'main-first.txt');
   git(other, 'cherry-pick', patch);
+  git(other, 'merge', '-q', '--no-ff', '--no-edit', 'origin/jakob/hook-merged');
   git(other, 'push', '-q', 'origin', 'HEAD:main');
   // The hook and its two tools as they are in this checkout; the fixture policy names fixture/repo.
   const read = path => readFileSync(new URL(`../../${path}`, import.meta.url));
@@ -194,10 +238,17 @@ test('the real pre-push hook judges a deletion from a stale clone without a manu
   const hook = join(root, 'pre-push');
   writeFileSync(hook, read('.githooks/pre-push'));
   const shell = process.platform === 'win32' ? join(git(work, '--exec-path'), '..', '..', '..', 'bin', 'sh.exe') : 'sh';
-  const run = input => spawnSync(shell, [hook, 'origin', URL_OK], { cwd: work, env, input, encoding: 'utf8', timeout: 60_000 });
-  const allowed = run(deletion('jakob/hook-patch', patch));
+  // gh cannot answer here (absent, or without a login: an empty config and no token), as on a machine without gh.
+  const hookEnv = { ...env, GH_CONFIG_DIR: join(root, 'gh-config'), GH_PROMPT_DISABLED: '1' };
+  for (const name of ['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN', 'GH_HOST']) delete hookEnv[name];
+  const run = input => spawnSync(shell, [hook, 'origin', URL_OK], { cwd: work, env: hookEnv, input, encoding: 'utf8', timeout: 60_000 });
+  const allowed = run(deletion('jakob/hook-merged', merged));
   assert.equal(allowed.status, 0, allowed.stderr);
-  assert.match(allowed.stdout, /Radering godkänd: jakob\/hook-patch \(varje ändring finns redan i origin\/main/);
+  assert.match(allowed.stdout, /Radering godkänd: jakob\/hook-merged \(ingår i origin\/main\)/);
+  // The patch is in the fetched main (nothing listed as unique), but without gh no open PR is ruled out.
+  const unproven = run(deletion('jakob/hook-patch', patch));
+  assert.equal(unproven.status, 1);
+  assert.match(unproven.stderr, /jakob\/hook-patch \([0-9a-f]{10}\): inte bevisat säker; PR-status kunde inte läsas \(gh saknas/);
   const refused = run(deletion('kevin-test', patch));
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /deletion is not allowed for protected branch kevin-test/);
