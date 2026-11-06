@@ -23,10 +23,11 @@ function candidates(standard,assets) {
 }
 
 /** The placement for the bank in a manifest of the uploaded bytes: sha256, size, type and dimensions must all
- * match what the server measured at upload, or the manifest describes another file. */
+ * match what the server measured at upload, or the manifest describes another file. The last manifest of the
+ * same bytes wins: a measurement is corrected by adding a manifest, and the old one stays with its material. */
 function placementOf(asset,manifests,filmBank,label) {
   const measured=Object.fromEntries(BYTES.map(key=>[key,asset[key]]));
-  for(const raw of manifests) {
+  for(const raw of [...manifests].reverse()) {
     let manifest;try{manifest=validateMediaStandardV3(raw);}catch{continue;}
     if(manifest.kind!=='table'||manifest.sha256!==asset.sha256)continue;
     const report=checkMediaStandardV3(manifest,measured,{filmBank,filmBankLabel:label});
@@ -57,14 +58,15 @@ export function tableStandardFor({dealerId,project,manifests=[],tableId}={}) {
 
 /** The composition with the standard's dealer and table planes in both layouts and its blackjackTables row
  * for tableId, in the row's own place (other tables' rows, the background, gameUi and tableFront stay).
- * dealerSplit only when the engine reads it (capability v48); otherwise the composition's own is kept. */
+ * dealerSplit: true also takes the placement's contact row, or removes the environment's when it has none: a row
+ * measured for another table would cut the dealer in the wrong place. Off, the composition's own is kept. */
 export function applyTableStandard(composition,{tableId,placement},{dealerSplit=false}={}) {
   const next=validateCompositionSettings(composition??defaultCompositionSettings());
   for(const layout of LAYOUTS)next[layout]={...next[layout],dealer:{...placement[layout].dealer},table:{...placement[layout].table}};
   const row={tableId,desktop:structuredClone(placement.geometry.desktop),mobile:structuredClone(placement.geometry.mobile)};
   const rows=next.blackjackTables??[],at=rows.findIndex(item=>item.tableId===tableId);
   next.blackjackTables=at<0?[...rows,row]:rows.map((item,index)=>index===at?row:item);
-  if(dealerSplit&&placement.dealerSplit)next.dealerSplit={...placement.dealerSplit};
+  if(dealerSplit){if(placement.dealerSplit)next.dealerSplit={...placement.dealerSplit};else delete next.dealerSplit;}
   return validateCompositionSettings(next);
 }
 
@@ -98,7 +100,7 @@ export function laneHasOwnPlacement(lane) {
  * the environment, so a standard always sets them for the whole environment.
  * Returns {lane, changed, reason}: reason is null when the lane carries the standard, else why not.
  */
-export function laneWithTableStandard({project,compositionId,dealerId,standard,mode='prefill',tableId,dealerSplit=false}={}) {
+export function laneWithTableStandard({project,compositionId,dealerId,standard,mode='prefill',tableId}={}) {
   const lane=(project?.lanes??[]).find(row=>row?.id===compositionId);
   const stop=reason=>({lane:lane?structuredClone(lane):null,changed:false,reason});
   if(!lane)return stop('lane-missing');
@@ -120,7 +122,7 @@ export function laneWithTableStandard({project,compositionId,dealerId,standard,m
   if(!table.allowed.includes(standard.tableId))table.allowed=[...table.allowed,standard.tableId];
   if(table.default===null||table.default===undefined)table.default=standard.tableId;
   next.renderer='layered';
-  try{next.composition=validateCompositionSettings(applyTableStandard(lane.composition,standard,{dealerSplit}),{tableIds:table.allowed,assets:project.layerAssets??[]});}
+  try{next.composition=validateCompositionSettings(applyTableStandard(lane.composition,standard,{dealerSplit:true}),{tableIds:table.allowed,assets:project.layerAssets??[]});}
   catch{return stop('invalid');}
   return {lane:next,changed:canonical(next)!==canonical(lane),reason:null};
 }
