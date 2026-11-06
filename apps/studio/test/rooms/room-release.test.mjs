@@ -550,6 +550,60 @@ test('a version frozen with full-precision experiences: one room publishes, its 
   });
 });
 
+// Varje Spara utkast ger en ny projektrevision, och den fryses in i presentationen. Revisionen ensam är
+// ingen ändring: spelbordet visar inte "Redo", men previewToken binder den och den följer med i nästa publicering.
+test('a save without a content change is nothing to publish; a real change still is, and the token still binds the revisions',async t=>{
+  const f=await releaseFixture(t),room=name=>f.id(name);
+  const binding=async name=>(await f.direct.getCurrentPackage('north')).branding.roomGameConfigVersions[room(name)];
+  const saveProject=async(change=value=>value)=>{const doc=await f.raw.readDocument('project');
+    return (await f.raw.saveDocument('project',{value:change(structuredClone(doc.value)),expectedRevision:doc.revision,actor:'fixture'})).revision;};
+  for(const name of ['north-a','north-b']){await f.saveDraft(name,{language:'sv',limitPreset:'casual'});await f.publish(await f.read(name));}
+  const live=await f.read();
+  assert.equal(live.changed,false);
+
+  await t.test('two project revisions with the same content are unchanged, and no neighbour rebinds or blocks',async()=>{
+    const revision=await saveProject(),view=await f.read(),frozen=readPackagePresentation(await f.direct.getCurrentPackage('north'));
+    assert.notEqual(revision,live.revisions.project);assert.equal(view.revisions.project,revision);assert.notEqual(frozen.projectRevision,revision);
+    assert.equal(view.changed,false);assert.equal(view.ready,false);assert.deepEqual(view.changes,[]);assert.deepEqual(view.blockers,[]);
+    assert.deepEqual(view.affectedRooms,[{id:room('north-b'),name:room('north-b'),bound:true,rebinds:false}]);
+    await assert.rejects(f.publish(view),code('studio_release_invalid',422,{reason:'studio_release_unchanged'}));
+  });
+
+  await t.test('the preview token still binds the project revision',async()=>{
+    const view=await f.read(),before=await f.persisted();
+    assert.notEqual(view.previewToken,live.previewToken,'same content, another revision: another token');
+    await assert.rejects(f.publish(live),code('studio_conflict',409,{step:'project'}));
+    await assert.rejects(f.post(f.bodyOf(live,{expectedProjectRevision:view.revisions.project})),code('studio_release_preview_stale',409));
+    assert.deepEqual(await f.persisted(),before);
+  });
+
+  await t.test('a neighbour with non-native material is no blocker: J08 keeps its binding, and the publication freezes the new revision',async()=>{
+    const version=await binding('north-b'),[{body:original}]=await f.rows('SELECT body FROM croupier_game.shared_table_configs WHERE room_id=$1 AND version=$2',[room('north-b'),version]);
+    const stored=JSON.parse(original);stored.material.revision='legacy-room-material';delete stored.material.film;
+    await f.pool.query('UPDATE croupier_game.shared_table_configs SET body=$3 WHERE room_id=$1 AND version=$2',[room('north-b'),version,JSON.stringify(stored)]);
+    try {
+      await f.saveDraft('north-a',{language:'sv',limitPreset:'prive'});
+      const view=await f.read();
+      assert.equal(view.ready,true,JSON.stringify(view.blockers));assert.deepEqual(view.blockers,[]);
+      assert.deepEqual(view.changes.map(row=>row.area),['settings'],'only the settings differ');
+      assert.deepEqual(view.affectedRooms,[{id:room('north-b'),name:room('north-b'),bound:true,rebinds:false}]);
+      await f.publish(view);
+      assert.equal(await binding('north-b'),version);
+      assert.equal(readPackagePresentation(await f.direct.getCurrentPackage('north')).projectRevision,view.revisions.project,'the frozen bytes carry the saved revision');
+    } finally {
+      await f.pool.query('UPDATE croupier_game.shared_table_configs SET body=$3 WHERE room_id=$1 AND version=$2',[room('north-b'),version,original]);
+    }
+  });
+
+  await t.test('a real content change is still a change',async()=>{
+    await saveProject(value=>({...value,lanes:value.lanes.map(lane=>lane.id===f.lane?{...lane,label:`${lane.label} (ändrad)`}:lane)}));
+    const view=await f.read();
+    assert.equal(view.changed,true);assert.equal(view.ready,true,JSON.stringify(view.blockers));
+    assert.deepEqual(view.changes,[{area:'package'}]);
+    assert.deepEqual(view.affectedRooms,[{id:room('north-b'),name:room('north-b'),bound:true,rebinds:true}]);
+  });
+});
+
 // Andra versionen (ADMIN-FORENKLING §7 punkt 3): bolagets utseendeutkast följer med i samma
 // transaktion för den som får publicera utseende. Egen fixtur: provet ovan flyttar north-a:s huvud.
 test('room release with the company appearance draft in the same transaction',async t=>{
