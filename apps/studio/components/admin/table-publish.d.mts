@@ -16,6 +16,7 @@ export type TablePublishFlow = {
   publish(): Promise<void>;
 };
 
+export const READ_TIMEOUT_MS: number;
 export function publishWords(text: unknown): string;
 export function createReadTurns(limit?: number): <T>(work: () => Promise<T> | T) => Promise<T>;
 export function publishBlockers(preview: RoomReleasePreview | null, context?: TablePublishNames & { operatorId?: string; roomId?: string }): TablePublishBlocker[];

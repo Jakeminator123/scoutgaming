@@ -203,6 +203,7 @@ function nativePool(){
         if(marker==='read-document')return result(working.documents.has(key(values))?[working.documents.get(key(values))]:[]);
         if(marker==='media-aliases')return result([...working.media.values()].filter(row=>!(row.environment_id===values[0]&&row.workspace_id===values[1]&&row.id===values[2])&&(row.id===values[2]||row.record.pathname===values[3])).slice(0,2));
         if(marker==='read-media')return result(working.media.has(key(values))?[working.media.get(key(values))]:[]);
+        if(marker==='read-media-many')return result(values[2].map(id=>key([values[0],values[1],id])).filter(id=>working.media.has(id)).map(id=>working.media.get(id)));
         if(marker==='list-media')return result([...working.media.values()].filter(row=>row.environment_id===values[0]&&row.workspace_id===values[1]).slice(0,values[2]));
         if(marker==='insert-document'||marker==='save-document'){
           if(marker==='save-document'&&working.documents.get(key(values))?.revision!==values[5])return result();
@@ -549,7 +550,9 @@ test('native package publishing freezes Linnea own UUID and exact metadata with 
   assert.equal(result.presentation.playback.lines.find(row=>row.dealerId==='linnea'&&row.eventId==='idle.ready').variants[0].videoGenerationId,mediaId);
   assert.equal(result.presentation.registeredDealers[0].id,'linnea');assert.equal(result.presentation.registeredDealers[0].idle.id,mediaId);
   const writes=f.pool.calls.slice(offset);assert.equal(new Set(writes.map(row=>row.clientId)).size,1);
-  assert.deepEqual(writes.find(row=>row.marker==='read-media').values.slice(0,2),[nativeScope.environment,nativeScope.workspaceId]);
+  // Den bundna skrivarens omkontroll läser alla frysta klipp i ett anrop, i bolagets scope.
+  assert.deepEqual(writes.find(row=>row.marker==='read-media-many').values.slice(0,2),[nativeScope.environment,nativeScope.workspaceId]);
+  assert.equal(writes.some(row=>row.marker==='read-media'),false);
   assert.equal(writes.some(row=>row.marker==='publish-package'),true);
   const current=await f.direct.getCurrentPackage('north');assert.deepEqual(readPackagePresentation(current),result.presentation);
   const saved=await f.repository.readDocument('project');saved.value.lines.find(row=>row.dealerId==='linnea'&&row.eventId==='idle.ready').variants[0].videoGenerationId=null;
