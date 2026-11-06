@@ -8,7 +8,8 @@ import { createHash } from 'node:crypto';
 import { createTableCoordinator } from '../../../services/game/games/blackjack/table/coordinator.mjs';
 import { createPostgresTableStore } from '../../../services/game/games/blackjack/table/postgres-store.mjs';
 import { createPostgresPresentationReceiver } from '../../../services/game/games/blackjack/presentation/postgres-receiver.mjs';
-import { reconnectPresentation } from '../../../services/game/games/blackjack/presentation/outbox-presentation.mjs';
+import { presentationForRow, reconnectPresentation } from '../../../services/game/games/blackjack/presentation/outbox-presentation.mjs';
+import { nativeRoomSequenceDurationMs } from '../../../packages/presentation/contracts/native-room-game-budget.mjs';
 import { withFilmedSteps, withSpeechTakes } from '../../../services/game/shared-room/shared-room-filmed-steps.mjs';
 import { canonicalStudioJson } from '../../../packages/studio-registry/server/document-contract.mjs';
 import { resolveNativeRoomGameMaterial } from '../../../packages/presentation/server/native-room-game-material.mjs';
@@ -127,8 +128,11 @@ export async function runPostgresPresentationFlowChecks({ pool, restart }) {
     assert.equal((await send(P2, 'ready', { windowId })).result.started, true);
     const s = await snap(); round1 = s.roundId;
     assert.equal(s.round.phase, 'insurance');
-    assert.equal(s.plan.endAt - s.plan.startAt, material.leadMs + 6 * material.cardMs, 'spoken opening uses the frozen material budget');
     const rows = await pending();
+    // Turn budget (Jakob 6 Nov 2026): without measured line lengths the opening gets the film chain and an allowance
+    // per unmeasured line, never more than the frozen material reserve.
+    assert.equal(s.plan.endAt - s.plan.startAt, nativeRoomSequenceDurationMs(material, presentationForRow(rows[0]).events), 'spoken opening uses the allowance budget');
+    assert.ok(s.plan.endAt - s.plan.startAt <= material.leadMs + 6 * material.cardMs, 'never more than the frozen material reserve');
     assert.deepEqual(kinds(rows), [['plan', 'start', null]]);
     const p = rows[0].payload.presentation;
     assert.equal(p.before.round, null); assert.equal(p.after.round.dealer.length, 1, 'the hole card is not in the after view');

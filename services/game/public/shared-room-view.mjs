@@ -1,6 +1,6 @@
 // Existing table DOM; all visible money, seats and controls come from a server snapshot.
 import { BLACKJACK_COMPACT_QUERY } from '../../../packages/presentation/runtime/game-overlay-layout.mjs';
-import { LEAVING_TEXT, SEAT_COUNT, WINDOW_SIZE, availableBettingSeat, bettingSeat, primarySeat, seatWindow, tableProfileName, windowLabel } from './shared-room-layout.mjs';
+import { LEAVING_TEXT, SEAT_COUNT, WINDOW_SIZE, availableBettingSeat, bettingSeat, chipStack, primarySeat, seatWindow, tableProfileName, windowLabel } from './shared-room-layout.mjs';
 import { installDecisionShortcuts } from './shared-room-shortcuts.mjs';
 const number = value => new Intl.NumberFormat('sv-SE',{maximumFractionDigits:2}).format(value);
 const money = (value,currency) => `${number(value)} ${typeof currency==='string'&&/^[A-Z]{3}$/.test(currency)?currency:'· valuta saknas'}`;
@@ -63,7 +63,7 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
   const timer=document.createElement('span');timer.id='shared-room-timer';timer.className='shared-room-timer';timer.hidden=true;zone.append(timer);
   const dock=document.createElement('div');dock.id='shared-room-dock';dock.className='shared-room-dock';dock.hidden=true;dock.setAttribute('role','group');
   // G7: the main bet is placed on the table; a free chosen box has no side bets yet, so the dock says where the chip goes.
-  const dockHint=document.createElement('p');dockHint.className='shared-room-dock-hint';dockHint.textContent='Tryck på rutans insatsruta på bordet för att lägga marken.';dockHint.hidden=true;dock.append(dockHint);
+  const dockHint=document.createElement('p');dockHint.className='shared-room-dock-hint';dockHint.textContent='Lägg marken i den valda rutan på bordet.';dockHint.hidden=true;dock.append(dockHint);
   if(hud){hud.prepend(dock,zone);zone.append(...['banner','deal-now'].map(id=>$(document,id)),next,...['insurance','actions-top'].map(id=>$(document,id)).filter(Boolean));}
   else scene.append(next);
   // K06 O1: until the first snapshot names the room's stake profile, the heading names no profile at all.
@@ -129,7 +129,7 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
   $(document,'ins-yes').textContent='Ja';$(document,'ins-no').textContent='Nej';
   const claimsByBet=index=>Boolean(model?.snapshot?.phase==='bets'&&model.snapshot.me.active&&availableBettingSeat(model.snapshot,index));
   // G7: the betting spot of the chosen box takes the chosen chip as its main bet (an own box, or a free one, which the
-  // server claims with that bet). On any other box it chooses the box, like the place marker.
+  // server claims with that bet). On any other box it chooses the box.
   const betsHere=index=>{const s=model?.snapshot;return Boolean(s?.phase==='bets'&&s.me.active&&bettingSeat(s,model.betSeat)===index&&(s.owners[index]===s.me.id||claimsByBet(index)));};
   const tap=index=>betsHere(index)?actions?.dispatch('bet',{seat:index,field:'main'}):select(index);
   const slots=Array.from({length:7},(_,index)=>{
@@ -137,13 +137,8 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
     // targets at any scale.
     const root=document.createElement('div');root.className='seat seat-shared';root.dataset.seat=String(index);root.style.setProperty('--seat-i',String(index));
     const inside=document.createElement('div');inside.className='seat-inner seat-shared-inner';root.append(inside);
-    // G7: two markers per box. The place marker stands on the box's card landing (--seat-place-dx/dy, set from the
-    // overlay layout by shared-room-presentation.mjs) and shows only in the betting window, when no card lies there:
-    // the first choice joins, a further one selects the betting box. The betting spot below it, on the layout's seat
-    // point, shows the stake and places the chosen chip; the chip row chooses the value, the dock keeps the side bets.
-    const place=button(document,`Ruta ${index+1}`,()=>select(index));place.className='seat-shared-place';root.append(place);
-    const placeNumber=document.createElement('span');placeNumber.className='seat-shared-place-number';placeNumber.textContent=String(index+1);
-    const placeState=document.createElement('span');placeState.className='seat-shared-place-state';place.replaceChildren(placeNumber,placeState);
+    // G7 (Jakob 6 Nov 2026): one marker per box, printed on the felt. The first tap chooses the box (a viewer takes the
+    // place), the next places the chosen chip there; the chip row chooses the value, the dock keeps the side bets.
     const join=button(document,`Ruta ${index+1}`,()=>tap(index));join.className='spot seat-shared-join';inside.append(join);
     const amount=document.createElement('span');amount.className='seat-shared-amount';
     const box=document.createElement('span');box.className='seat-shared-number';box.textContent=String(index+1);
@@ -155,7 +150,7 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
       control.className='seat-shared-bet seat-shared-bet-side seat-shared-bet-'+field;bets.append(control);return[field,control];
     }));
     const leaveSeat=button(document,'Släpp ruta',()=>actions?.dispatch('join',{seat:index}));leaveSeat.className='seat-shared-leave';leaveSeat.hidden=true;leaveSeat.style.display='none';inside.append(leaveSeat);
-    return {root,inside,place,placeState,join,amount,state,bets,fields,leaveSeat};
+    return {root,inside,join,amount,state,bets,fields,leaveSeat,stake:''};
   });
   seatsHost.replaceChildren(...slots.map(slot=>slot.root));
   let docked=null;
@@ -168,6 +163,15 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
     docked=index;dock.hidden=index===null;
     if(index!==null){const slot=slots[index];dock.setAttribute('aria-label',`Insatser för satsningsruta ${index+1}`);dock.append(slot.bets,slot.leaveSeat);}
   }
+  // A stake on the felt is a stack of the rack's chips (shared-room-layout.mjs chipStack) in the rack's colours
+  // (styles.css .cN), the amount on the top chip. Rebuilt only when the stack changes, so a render keeps its nodes.
+  function paintStake(slot,amount,rack){
+    const chips=amount>0?chipStack(amount,rack):[],key=`${amount}:${chips.join()}`;
+    if(key===slot.stake)return;slot.stake=key;
+    const layers=chips.map((chip,layer)=>{const node=document.createElement('span');node.className=`seat-chip c${chip}`;node.style.setProperty('--layer',String(layer));return node;});
+    if(layers.length){const top=layers.at(-1),text=number(amount);top.textContent=text;top.dataset.long=String(text.length>5);}
+    slot.amount.replaceChildren(...layers);
+  }
   // Keyboard focus survives the table's own changes. A restore disables every control for a moment (the binding is
   // checked again), a round hides the bets and a phone's dock moves its buttons: Chrome then drops focus to the page.
   // The control that had it gets it back once usable; one that left the screen hands it to the same control of the
@@ -178,7 +182,7 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
   for(const [type,handler] of [['focusin',focused],['pointerdown',pressed]]){document.addEventListener?.(type,handler,true);cleanups.push(()=>document.removeEventListener?.(type,handler,true));}
   const usable=node=>Boolean(node&&!node.disabled&&node.isConnected!==false&&(node.checkVisibility?.()??true));
   function substitute(node){
-    const slot=slots.find(item=>item.leaveSeat===node||Object.values(item.fields).includes(node)||item.join===node||item.place===node);
+    const slot=slots.find(item=>item.leaveSeat===node||Object.values(item.fields).includes(node)||item.join===node);
     const field=slot&&Object.entries(slot.fields).find(([,control])=>control===node)?.[0];
     const current=docked===null?null:slots[docked];
     return [current&&field?current.fields[field]:null,current&&slot?.leaveSeat===node?current.leaveSeat:null,slot?.join,
@@ -215,20 +219,15 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
       if(parent.hidden||style?.display==='none'||style?.visibility==='hidden'||style?.opacity==='0')return null;}
     const r=rect(node);return r&&r.width>0&&r.height>0?r:null;
   };
-  // G7: a place marker needs room on its landing. Where the layout leaves none (a short window, or boxes closer than
-  // two markers), every place marker steps aside and the betting spots alone choose and show the boxes' state.
-  function placeRoom(){
-    scene.classList?.toggle?.('shared-places-crowded',false);
-    if(model?.snapshot?.phase!=='bets')return;
-    const live=slots.filter(slot=>!slot.root.hidden),spots=live.map(slot=>shown(slot.join)).filter(Boolean);
-    const places=live.map(slot=>shown(slot.place)).filter(Boolean),bar=shown(extra);
-    const hit=overlap;
-    scene.classList?.toggle?.('shared-places-crowded',places.some((place,i)=>spots.some(spot=>hit(place,spot))
-      ||places.some((other,j)=>j!==i&&hit(place,other))||Boolean(bar&&hit(place,bar))));
+  // A drag moves the seats and cards with the painted scene (styles.css --scene-pan-x/y); the layout measures them at rest.
+  function atRest(measure){
+    const style=scene.style,held=['--scene-pan-x','--scene-pan-y'].map(name=>[name,style?.getPropertyValue?.(name)]).filter(([,value])=>value);
+    for(const [name] of held)style.removeProperty(name);
+    try{measure();}finally{for(const [name,value] of held)style.setProperty(name,value);}
   }
   function onScreen(){
     if(closed||!model?.snapshot)return;
-    fitScreen();placeRoom();
+    atRest(()=>{fitScreen();});
   }
   function fitScreen(){
     const {phone,primary}=arrange();
@@ -248,13 +247,10 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
     }
     seatKey=placementKey();
     if(!hud)return;
-    hud.style.removeProperty('top');hud.style.removeProperty('bottom');
     hud.classList?.remove?.('shared-hud-beside');hud.style.removeProperty('--shared-seat-span');
     const edge=rect(scene),floor=rect(hud);if(!edge||!floor)return;
     const cards=[...totals,...document.querySelectorAll('#local-card-overlay .playing-card')].map(shown).filter(Boolean);
     const bottom=Math.max(edge.top+80,...seatRects.filter(Boolean).map(r=>r.bottom),...cards.map(r=>r.bottom));
-    // On a tall desktop keep the action/bet panel next to the hands. Short windows
-    // retain the normal bottom dock; its layout reservation stays the same either way.
     if(phone){
       // With no cards on the table, short phones can move only their touch row
       // above the dock. Filmed cards and totals never move with these controls.
@@ -268,12 +264,12 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
       }
       return;
     }
-    const top=bottom+16;
-    if(top+floor.height<=edge.bottom-8){hud.style.top=`${top-edge.top}px`;hud.style.bottom='auto';return;}
+    // The tray stays at the screen's edge (styles.css), the same place in every round, while the seat row clears it.
+    if(bottom+16<=floor.top)return;
     // A table whose boxes sit low leaves no room below them (production play test 2026-11-05: Kevin V3 at 1440x900,
     // box 4's betting spot under Alla egna). The controls then stay at the bottom and step aside to both sides of the
-    // seat row (styles.css .shared-hud-beside), so none covers a betting spot, place marker, card or total.
-    const row=[...slots.filter(slot=>!slot.root.hidden).flatMap(slot=>[shown(slot.join),shown(slot.place),shown(slot.state)]),...cards].filter(Boolean);
+    // seat row (styles.css .shared-hud-beside), so none covers a betting spot, card or total.
+    const row=[...slots.filter(slot=>!slot.root.hidden).flatMap(slot=>[shown(slot.join),shown(slot.state)]),...cards].filter(Boolean);
     const covers=row.some(r=>Math.min(r.right,floor.right)-Math.max(r.left,floor.left)>1&&Math.min(r.bottom,floor.bottom)-Math.max(r.top,floor.top)>1);
     if(!covers)return;
     const middle=floor.left+floor.width/2,reach=Math.max(...row.map(r=>Math.max(middle-r.left,r.right-middle)));
@@ -313,10 +309,10 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
   // seats out again when the table's placement changes (a table image or dealer plane that loads late) and the card
   // overlay deals and clears cards on its own clock. A changed seat position or card measures the screen again, at most
   // once a frame; the seat clearance fitScreen writes itself leaves the positions alone, so it starts no loop.
-  // The key holds what the presentation writes (position, scale and place marker offset), never the clearance fitScreen
+  // The key holds what the presentation writes (position, scale and spot width), never the clearance fitScreen
   // writes itself (review of #1046, finding 4: a new scale alone moved nothing).
   let seatKey='',measureSoon=false;
-  const placed=['--game-seat-scale','--seat-place-dx','--seat-place-dy'];
+  const placed=['--game-seat-scale','--seat-spot-w'];
   function placementKey(){return slots.map(({root})=>{const style=root.style??{};
     return `${root.hidden?'-':''}${[style.left??'',style.top??'',...placed.map(name=>style.getPropertyValue?.(name)??'')].join(',')}`;}).join(';');}
   function remeasure(){if(measureSoon||closed||!model?.snapshot)return;
@@ -397,8 +393,6 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
       const betting=s.phase==='bets';
       // The chips and table buttons belong to the betting window, as on the native table (body.in-round).
       scene.dataset.sharedPhase=s.phase;
-      // A stake on the felt shows as a chip in the colours of the largest rack chip it holds (styles.css .cN).
-      const rack=[...s.settings.chips].sort((a,b)=>b-a),chipOf=amount=>amount>0?rack.find(chip=>chip<=amount)??rack.at(-1)??null:null;
       for(const [i,slot] of slots.entries()){
         const own=s.owners[i]===s.me.id,occupied=Boolean(s.owners[i])&&!availableBettingSeat(s,i),freeBet=claimsByBet(i);
         slot.root.classList.toggle('active',own);slot.root.classList.toggle('occupied',occupied);
@@ -406,24 +400,18 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
         // ownership always remain those of the last authoritative snapshot.
         const pending=joining===i&&value.busy&&!s.me.active;
         const state=pending?'Väntar':i===chosen?'Vald':own?'Din':occupied?'Upptagen':betting?'Ledig':'Stängd';
-        // G7: the chosen box's betting spot places the chip; every other spot, and the place marker, chooses a box.
+        // G7: the chosen box's betting spot places the chip; every other spot chooses a box.
         const placing=betsHere(i);
         slot.root.classList.toggle('pending',pending);slot.root.classList.toggle('staked',s.bets[i].main>0);slot.root.classList.toggle('placing',placing);
         // Outside the betting window a box without a stake has nothing to choose; its spot leaves the felt (styles.css).
         slot.root.classList.toggle('seat-shared-closed',!betting&&!['main','pp','tp'].some(field=>s.bets[i][field]>0));
-        const chip=chipOf(s.bets[i].main);slot.amount.className=chip===null?'seat-shared-amount':`seat-shared-amount c${chip}`;
-        // The place marker shows in the betting window only (styles.css), when no card lies on the landing.
+        paintStake(slot,s.bets[i].main,s.settings.chips);
         const take=!s.me.active&&betting&&availableBettingSeat(s,i)&&can.join&&!pending;
-        slot.placeState.textContent=take?'Ta plats':state;slot.place.hidden=!betting;
-        slot.place.setAttribute('aria-label',take?`Ta plats vid satsningsruta ${i+1}`:`Satsningsruta ${i+1}, ${state.toLowerCase()}`);
-        slot.place.setAttribute('aria-pressed',String(i===chosen));slot.place.setAttribute('aria-busy',String(pending));
         // Local selection never writes ownership or money, even while a command is pending.
         const choosable=own||availableBettingSeat(s,i)&&(freeBet||can.join);
-        slot.place.disabled=!choosable;slot.place.title=take?'Ta plats vid bordet':own?'Din ruta':occupied?'Annan spelares ruta':'Välj rutan och lägg sedan marker i insatsrutan';
-        slot.amount.textContent=own||occupied?number(s.bets[i].main):'+';
-        slot.state.textContent=placing?'Insats':state;
-        const label=placing?`Satsningsruta ${i+1}, huvudinsats, ${money(s.bets[i].main,betCurrency)}`:own?`Välj satsningsruta ${i+1}, din ruta`:occupied?`Satsningsruta ${i+1} upptagen`:betting?`Välj satsningsruta ${i+1}`:`Satsningsruta ${i+1}, ingen insats`;
-        slot.join.setAttribute('aria-label',label);slot.join.title=placing?`Lägg ${money(value.chip,s.me.currency)} här`:own||occupied?`Ruta ${i+1} · ${own?'Din insats':'Annans insats'} ${money(s.bets[i].main,betCurrency)}`:betting?'Välj rutan och lägg sedan marker här':'Insatser är stängda för den här rundan.';
+        slot.state.textContent=state;
+        const label=placing?`Satsningsruta ${i+1}, huvudinsats, ${money(s.bets[i].main,betCurrency)}`:take?`Ta plats vid satsningsruta ${i+1}`:own?`Välj satsningsruta ${i+1}, din ruta`:occupied?`Satsningsruta ${i+1} upptagen`:betting?`Välj satsningsruta ${i+1}`:`Satsningsruta ${i+1}, ingen insats`;
+        slot.join.setAttribute('aria-label',label);slot.join.title=placing?`Lägg ${money(value.chip,s.me.currency)} här`:take?'Ta plats vid bordet':own||occupied?`Ruta ${i+1} · ${own?'Din insats':'Annans insats'} ${money(s.bets[i].main,betCurrency)}`:betting?'Välj rutan och lägg sedan marker här':'Insatser är stängda för den här rundan.';
         slot.join.setAttribute('aria-description',`${state} · huvudinsats ${money(s.bets[i].main,betCurrency)}`);slot.join.setAttribute('aria-busy',String(pending));
         slot.join.disabled=placing?!can.bet:!choosable;slot.join.setAttribute('aria-disabled',String(!placing&&i===chosen));
         slot.join.setAttribute('aria-pressed',String(i===chosen));

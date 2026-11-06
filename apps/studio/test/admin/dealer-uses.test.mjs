@@ -49,6 +49,7 @@ test('sidan ritas med spelbord, scener, kraven och Ta bort med projektets revisi
   for (const text of ['Vera 1', 'Pausat', 'Vera · Lounge', 'Vila (0 av 1)', 'Saknas', 'Klipp saknas']) assert.ok(html.includes(text), text);
   assert.deepEqual(seen.remove, { dealerId: 'vera', name: 'Vera', revision: 'rev-4' });
   assert.deepEqual(seen.table, { dealerId: 'vera', name: 'Vera' });
+  assert.match(html, /href="\/admin\/ny\/dealers\/vera\?flik=installningar"[^>]*>Öppna klipp och kategorier/, 'det som låg under Inställningar nås härifrån');
   assert.doesNotMatch(html, /href="\/admin\/(?!ny)/, 'inget på sidan leder till gamla Admin');
   await assert.rejects(Page({ params: Promise.resolve({ id: 'gammal' }) }), /not-found/, 'en arkiverad dealer har ingen sida');
 });

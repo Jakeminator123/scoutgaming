@@ -3,11 +3,11 @@ import { dealerCoverage } from '@/client/admin/lib/dealers/dealer-coverage.mjs';
 import '@/components/admin/admin-overview.css';
 import { AdminTabs } from '@/components/admin/admin-tabs';
 import { clipBadge } from '@/components/admin/dealer-list.mjs';
-import { DEALERS_HREF, dealerTabs } from '@/components/admin/dealer-page.mjs';
+import { DEALERS_HREF, dealerHref, dealerTabs } from '@/components/admin/dealer-page.mjs';
 import { DealerRemove } from '@/components/admin/dealer-remove';
 import { DealerTableButton } from '@/components/admin/dealer-table-button';
 import { dealerReadiness, dealerScenes, dealerTables } from '@/components/admin/dealer-uses.mjs';
-import { Badge, Card, Crumbs, Note, Page, Row, Rows, TechnicalDetails, type Tone } from '@/components/portal/ui';
+import { Badge, Btn, Card, Crumbs, Note, Page, Row, Rows, TechnicalDetails, type Tone } from '@/components/portal/ui';
 import { readAdminCatalog, readAdminSaved, readAdminVideos } from '@/lib/admin-pages';
 
 export const dynamic = 'force-dynamic';
@@ -32,6 +32,10 @@ export default async function AdminDealerUsesPage({ params }: { params: Promise<
         : <p className="small muted">Ingen scen har dealern än. Sätt vid bord skapar en.</p>}</Card>
     </div>
     {ready.length ? <Card title="Krävs för spel"><Rows>{ready.map(row => <Row key={row.label} title={row.label} chip={<Badge tone={row.done ? 'ok' : 'danger'}>{row.done ? 'Klart' : 'Saknas'}</Badge>} />)}</Rows></Card> : null}
+    <Card title="Klipp och kategorier">
+      <p className="small muted">Ordna dealerns klipp i kategorier, se var varje klipp används och ta bort enskilda klipp.</p>
+      <div className="mt"><Btn small href={`${dealerHref(dealer.id)}?flik=installningar`}>Öppna klipp och kategorier</Btn></div>
+    </Card>
     <Card title="Ta bort dealern">
       <p className="small muted">Kontrollen visar först vilka spelbord som påverkas. Journal och publiceringshistorik raderas aldrig.</p>
       <div className="mt"><DealerRemove dealerId={dealer.id} name={dealer.name} revision={projectRevision} /></div>

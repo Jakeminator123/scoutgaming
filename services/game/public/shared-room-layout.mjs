@@ -69,18 +69,28 @@ export function fallbackSeatLayout({ width, height, boxes, filmedProfile = null,
     dealer: { x: x + positions.dealer.cx * scale, y: y + positions.dealer.cy * scale }, controlScale };
 }
 
-// G7: each box has two markers, both on points the overlay layout already gives (game-overlay-layout.mjs or
-// fallbackSeatLayout above); this adds no geometry. The betting spot stands on the layout's seat point (`seat.bet`,
-// or under the cards with betMode under-cards), and the place marker stands on the box's card landing: the
-// returned offset is that landing minus the seat point, in screen px. A phone spreads its three touch targets
-// wider than the film's boxes, so there the place marker keeps its spot's column and takes only the landing's height.
-export function seatPlaceOffset(projected, box, { compact = false } = {}) {
-  const spot = projected?.seats?.find(item => item.box === box), id = String(box + 1);
-  const landing = (projected?.positions ?? calibration.positions)[id];
-  const values = [projected?.x, projected?.y, projected?.scale, spot?.x, spot?.y, landing?.cx, landing?.cy, projected?.offsets?.[id] ?? 0];
-  if (!spot || !values.every(Number.isFinite)) return null;
-  const x = projected.x + (landing.cx + (projected.offsets?.[id] ?? 0)) * projected.scale, y = projected.y + landing.cy * projected.scale;
-  return { dx: compact ? 0 : x - spot.x, dy: y - spot.y };
+// G7: each box has one marker, on the layout's seat point. Its height is fixed (SEAT_HALF_PX, a 44 px touch target) and
+// it takes the width the row leaves, so it lies flat on the felt like a printed box and two never touch.
+export const SEAT_SPOT_WIDTH = Object.freeze({ min: 44, max: 76, gap: 8 });
+export function seatSpotWidth(projected) {
+  const xs = (projected?.seats ?? []).map(seat => seat.x).filter(Number.isFinite).sort((a, b) => a - b);
+  const closest = Math.min(...xs.slice(1).map((x, i) => x - xs[i]));
+  return Number.isFinite(closest) ? clamp(closest - SEAT_SPOT_WIDTH.gap, SEAT_SPOT_WIDTH.min, SEAT_SPOT_WIDTH.max) : SEAT_SPOT_WIDTH.max;
+}
+
+// A stake on the felt is a stack of the rack's chips, the largest at the bottom. Only the top layers show: the stack
+// stays inside its marker and the amount on the top chip says the rest. A stake below the rack's smallest chip is one chip.
+export const STACK_LAYERS = 5;
+export function chipStack(amount, rack) {
+  const values = [...rack].filter(value => value > 0).sort((a, b) => b - a), chips = [];
+  let rest = amount;
+  for (const value of values) {
+    const count = Math.floor(rest / value + 1e-9);
+    rest = Math.round((rest - count * value) * 100) / 100;
+    chips.push(...Array(Math.min(count, STACK_LAYERS)).fill(value));
+  }
+  if (!chips.length && values.length && amount > 0) chips.push(values.at(-1));
+  return chips.slice(-STACK_LAYERS);
 }
 
 // The heading names the room's stake profile (Admin: Casual, Privé, High): its `limitPreset` when the snapshot

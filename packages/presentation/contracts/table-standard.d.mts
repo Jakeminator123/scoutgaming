@@ -12,5 +12,5 @@ export function tableStandardFor(options:{dealerId:string;project:Pick<StudioPro
 export function applyTableStandard(composition:CompositionSettings|null|undefined,standard:{tableId:string;placement:TablePlacementV3},options?:{dealerSplit?:boolean}):CompositionSettings;
 export function usesTableStandard(composition:CompositionSettings|null|undefined,standard:TableStandard|null|undefined):boolean;
 export function laneHasOwnPlacement(lane:Pick<StudioLane,'composition'>|null|undefined):boolean;
-export function laneWithTableStandard(options:{project:StudioProject;compositionId:string;dealerId:string;standard:TableStandard|null;mode?:'prefill'|'reset';tableId?:string|null;dealerSplit?:boolean}):
+export function laneWithTableStandard(options:{project:StudioProject;compositionId:string;dealerId:string;standard:TableStandard|null;mode?:'prefill'|'reset';tableId?:string|null}):
   {lane:StudioLane|null;changed:boolean;reason:TableStandardReason|null};

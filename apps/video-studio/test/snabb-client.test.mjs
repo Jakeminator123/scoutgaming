@@ -1,6 +1,6 @@
 // Snabbjobbets klient på /skapa/snabb (lib/snabb/client.mjs): anropen går till Studios jobbväg på samma ursprung
 // med sessionens kaka, fotot skickas som rå bild, felkoderna blir svenska meningar, ett stegs fel (kod: text) blir en
-// mening för sidan och länkarna till Admin pekar på dealern och Nytt spelbord med dealern vald.
+// mening för sidan och länkarna till Admin pekar på dealerns sidor i nya Admin.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -56,5 +56,5 @@ test('error codes become Swedish sentences and a step error becomes one line for
   assert.match(snabbStepError('studio_bank_missing: paow'), /Filmbanken saknas/);
   assert.equal(snabbStepError(null), null);
   assert.equal(paidCredits([{ entries: [{ type: 'PLAN', credits: 8 }, { type: 'BETALT', credits: 8 }, { type: 'BETALT', credits: null }] }, null, { entries: [{ type: 'BETALT', credits: 252 }] }]), 260);
-  assert.deepEqual({ ...snabbAdminLinks('anna-2') }, { dealer: '/admin/dealers/anna-2?flik=klipp', spelbord: '/admin/companies?tab=spelbord&view=create&dealer=anna-2' });
+  assert.deepEqual({ ...snabbAdminLinks('anna-2') }, { dealer: '/admin/ny/dealers/anna-2', spelbord: '/admin/ny/dealers/anna-2/anvands' });
 });

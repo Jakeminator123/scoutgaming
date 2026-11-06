@@ -17,17 +17,17 @@ import { presentationForRow } from '../../services/game/games/blackjack/presenta
 import { nativeRoomFilmedPlanning } from '../../packages/presentation/contracts/native-room-filmed-planning.mjs';
 import { planFilmedTimeline, filmedStepPhase } from '../../packages/presentation/runtime/filmed-deal-timeline.mjs';
 import { reconnectPresentation } from '../../packages/presentation/contracts/shared-room-replay.mjs';
-import { NATIVE_ROOM_SPEECH_SLOTS, nativeRoomSequenceDurationMs } from '../../packages/presentation/contracts/native-room-game-budget.mjs';
+import { NATIVE_ROOM_SPEECH_SLOTS, NATIVE_ROOM_UNMEASURED_LINE_MS, nativeRoomSequenceDurationMs } from '../../packages/presentation/contracts/native-room-game-budget.mjs';
 
-function setup({ hooks, funds = { kevin: 1000, john: 1000, ana: 1000 }, random = deterministicRandom('k03-table'), speechDurations } = {}) {
+function setup({ hooks, funds = { kevin: 1000, john: 1000, ana: 1000 }, random = deterministicRandom('k03-table'), speechDurations, onBudgetFallback } = {}) {
   const store = createMemoryTableStore({ hooks });
   let time = 100000, n = 0;
   const clock = { now: () => time };
-  let table = createTableCoordinator({ store, clock, random, speechDurations });
+  let table = createTableCoordinator({ store, clock, random, speechDurations, onBudgetFallback });
   for (const [p, amount] of Object.entries(funds)) store.test.fund(p, amount);
   const t = {
     store, get table() { return table; }, get time() { return time; }, set time(v) { time = v; },
-    restart() { table = createTableCoordinator({ store, clock, random, speechDurations }); },
+    restart() { table = createTableCoordinator({ store, clock, random, speechDurations, onBudgetFallback }); },
     snap: (who = 'kevin', room = 'party') => table.snapshot(room, who),
     send: (who, op, extra = {}, room = 'party', commandId = `c${++n}`) => table.command({ actorId: who }, { roomId: room, op, commandId, ...extra }),
     async join(who, seats, room = 'party') {
@@ -148,15 +148,19 @@ test('native material drives real start, double, insurance and next-window prese
 
 // Production 5 Nov 2026: the plan budget follows what each speech plan plays once the room's measured line lengths
 // are known (speechDurations, the filmed-step reader's memory of the config's package). Cards, money and the decision
-// window (actionMs) do not change; without the port, an answer or every spoken line the reserve stays.
+// window (actionMs) do not change. Without the port, an answer or a spoken line's length (Jakob 6 Nov 2026: the first
+// hand after an engine restart), that line gets the bounded allowance and the plan is reported, never the frozen reserve.
 test('native speech plans commit their measured film and lines, never the frozen reserve, and keep cards, money and actionMs', async () => {
   const f = withNativeFilmTransitions(nativeRoomMaterialFixture({ dealerId: 'vera-v1', copyOf: 'paow', silentGestureSlots: [...NATIVE_ROOM_SPEECH_SLOTS], gestureFrames: 121 }),
     { frames: { toShoe: 21, fromShoe: 21 } });
   const material = resolveNativeRoomGameMaterial(f.input, { version: 2 });
   const cfg = { material, language: material.language, leadMs: material.leadMs, cardMs: material.cardMs };
   const speechMs = Object.fromEntries(NATIVE_ROOM_SPEECH_SLOTS.map(line => [line, 5042]));
+  let reported = [];
   const play = async speechDurations => {
-    const t = setup({ speechDurations }); t.store.test.publish('native-measured', cfg);
+    reported = [];
+    const t = setup({ speechDurations, onBudgetFallback: entry => { assert.ok(Object.isFrozen(entry)); reported.push(structuredClone(entry)); } });
+    t.store.test.publish('native-measured', cfg);
     await t.join('kevin', [0]); await t.bet('kevin', 0, 25);
     t.setShoe('party', ['10', '7', '10', '10']);
     await t.ready('kevin'); const opening = await t.snap();
@@ -166,7 +170,12 @@ test('native speech plans commit their measured film and lines, never the frozen
     return { t, opening, turn, plans };
   };
   const calls = [], measured = await play(async value => { calls.push(value); return speechMs; });
+  assert.deepEqual(reported, [], 'measured plans report nothing');
   const reserve = await play(undefined);
+  assert.deepEqual(reported.map(({ code, roomId, configVersion, lines }) => ({ code, roomId, configVersion, lines })),
+    [{ code: 'unmeasured_lines', roomId: 'party', configVersion: 'native-measured', lines: ['goodluck'] },
+      { code: 'unmeasured_lines', roomId: 'party', configVersion: 'native-measured', lines: ['win'] }]);
+  assert.deepEqual(reported.map(entry => entry.budgetMs), reserve.plans.map(plan => plan.endAt - plan.startAt));
   assert.deepEqual(measured.plans.map(plan => plan.events.map(event => event.type + (event.line ? ':' + event.line : '')).join()),
     ['speak:goodluck,deal,deal,deal,deal,turn', 'reveal,settle,speak:win']);
   assert.deepEqual(calls.map(({ roomId, configVersion }) => ({ roomId, configVersion })), [{ roomId: 'party', configVersion: 'native-measured' }, { roomId: 'party', configVersion: 'native-measured' }]);
@@ -175,19 +184,25 @@ test('native speech plans commit their measured film and lines, never the frozen
     const expected = nativeRoomSequenceDurationMs(material, plan.events, undefined, { speechMs });
     assert.equal(plan.endAt - plan.startAt, expected);
     const draws = plan.events.filter(event => event.type === 'deal').length;
-    assert.equal(reserve.plans[index].endAt - reserve.plans[index].startAt, cfg.leadMs + draws * cfg.cardMs, 'without the port: the reserve');
+    assert.equal(reserve.plans[index].endAt - reserve.plans[index].startAt, expected - 5042 + NATIVE_ROOM_UNMEASURED_LINE_MS, 'without the port: the allowance');
+    assert.ok(reserve.plans[index].endAt - reserve.plans[index].startAt < cfg.leadMs + draws * cfg.cardMs, 'never the frozen reserve');
   }
   assert.deepEqual(measured.plans.map(plan => plan.endAt - plan.startAt), [15597, 9756]);
-  assert.deepEqual(reserve.plans.map(plan => plan.endAt - plan.startAt), [34610, 20790]);
+  assert.deepEqual(reserve.plans.map(plan => plan.endAt - plan.startAt), [15555, 9714], 'the frozen reserve was 34610 and 20790');
   assert.equal(measured.opening.plan.turnAt, measured.opening.plan.endAt);
   assert.equal(measured.opening.actionDeadline, measured.opening.plan.endAt + 15000, 'the decision window is unchanged');
   const money = h => h.t.store.test.ledger().map(({ playerId, kind, amountCents }) => ({ playerId, kind, amountCents }));
   assert.deepEqual(measured.turn.round.dealer, reserve.turn.round.dealer); assert.deepEqual(money(measured), money(reserve), 'the same cards and money, only the tick time differs');
-  // A port that fails or knows no length keeps the reserve.
+  // A port that fails or knows no length gives that line the allowance.
   for (const port of [async () => { throw Error('cache miss'); }, () => null, () => ({ win: 5042 })]) {
     const fallback = await play(port);
-    assert.equal(fallback.plans[0].endAt - fallback.plans[0].startAt, 34610);
+    assert.equal(fallback.plans[0].endAt - fallback.plans[0].startAt, 15555);
   }
+  assert.throws(() => createTableCoordinator({ store: createMemoryTableStore(), clock: { now: () => 0 }, random: deterministicRandom('x'), onBudgetFallback: 'yes' }), TypeError);
+  // A failing reporter never fails the step.
+  const loud = setup({ onBudgetFallback: () => { throw Error('logger down'); } }); loud.store.test.publish('native-measured', cfg);
+  await loud.join('kevin', [0]); await loud.bet('kevin', 0, 25); loud.setShoe('party', ['10', '7', '10', '10']);
+  assert.equal((await loud.ready('kevin')).result.started, true);
   assert.throws(() => createTableCoordinator({ store: createMemoryTableStore(), clock: { now: () => 0 }, random: deterministicRandom('x'), speechDurations: 'yes' }), TypeError);
   // Silent gestures (Jakob 6 Nov 2026): no time in the plan, and one decision tells the client to skip them.
   const heardLines = plans => plans.map(plan => plan.events.filter(event => event.type === 'speak').map(event => [event.line, event.silent ?? false]));
@@ -198,8 +213,8 @@ test('native speech plans commit their measured film and lines, never the frozen
   assert.deepEqual(heardLines(measured.plans), [[['goodluck', false]], [['win', false]]], 'heard lines play');
   assert.deepEqual(heardLines(reserve.plans), [[['goodluck', false]], [['win', false]]], 'the reserve has time for its gestures');
   const partial = await play(async () => ({ win: 0 }));
-  assert.deepEqual(heardLines(partial.plans), [[['goodluck', false]], [['win', true]]], 'an unmeasured line keeps its plan on the reserve, a fully known plan is skipped');
-  assert.equal(partial.plans[0].endAt - partial.plans[0].startAt, 34610);
+  assert.deepEqual(heardLines(partial.plans), [[['goodluck', false]], [['win', true]]], 'an unmeasured line plays on its allowance, a fully known plan is skipped');
+  assert.equal(partial.plans[0].endAt - partial.plans[0].startAt, 15555);
 });
 
 test('native Hit and Split commit the full selected film chain without unused speech/reveal reserves', async () => {
@@ -215,7 +230,9 @@ test('native Hit and Split commit the full selected film chain without unused sp
     t.setShoe('party', action === 'hit' ? ['5', '6', '6', '10', '2', '2'] : ['8', '6', '8', '10', '2', '3', '2']);
     await t.ready('kevin');
     const opening = await t.snap();
-    assert.equal(opening.plan.endAt - opening.plan.startAt, cfg.leadMs + 4 * cfg.cardMs, 'opening still reserves speech');
+    const openingRow = presentationForRow(t.store.test.outbox().filter(row => row.payload.presentation.kind === 'plan').at(-1));
+    assert.equal(opening.plan.endAt - opening.plan.startAt, nativeRoomSequenceDurationMs(material, openingRow.events), 'opening keeps an allowance for its unmeasured line');
+    assert.ok(opening.plan.endAt - opening.plan.startAt <= cfg.leadMs + 4 * cfg.cardMs);
     await t.act('kevin', action);
     const snapshot = await t.snap(), row = t.store.test.outbox().at(-1), presentation = presentationForRow(row);
     const draws = action === 'hit' ? 1 : 2;
@@ -1048,11 +1065,13 @@ test('dueTicks reports every room\'s committed versions to observeRoom without a
   } });
   assert.deepEqual(observed, plain); assert.equal(plain.length, 1);
   const other = await t.snap('john', 'other');
-  assert.deepEqual(seen.sort(([a], [b]) => a < b ? -1 : 1), [['other', { version: other.version, presentationVer: other.presentationVer }],
-    ['party', { version: before.version, presentationVer: before.presentationVer }]]);
+  // The config version lets the service read the room's line lengths ahead of a tick's transaction (turn budget).
+  assert.deepEqual(seen.sort(([a], [b]) => a < b ? -1 : 1), [['other', { version: other.version, presentationVer: other.presentationVer, configVersion: other.configVersion }],
+    ['party', { version: before.version, presentationVer: before.presentationVer, configVersion: before.configVersion }]]);
+  assert.equal(typeof before.configVersion, 'string');
   await t.table.tick(plain[0]);
   const after = await t.snap(); seen.length = 0;
   await t.table.dueTicks(undefined, { onRoomError: () => assert.fail('no room error'), observeRoom: (room, versions) => seen.push([room, versions]) });
-  assert.deepEqual(seen.find(([room]) => room === 'party')[1], { version: after.version, presentationVer: after.presentationVer });
+  assert.deepEqual(seen.find(([room]) => room === 'party')[1], { version: after.version, presentationVer: after.presentationVer, configVersion: after.configVersion });
   assert.ok(after.version > before.version && after.presentationVer > before.presentationVer);
 });
