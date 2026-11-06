@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { accountTabs, inviteStaffHref, newPlayerHref, playerList, PLAYER_LIST_LIMIT, searchHref, searchTerm, staffList } from '../../components/admin/admin-accounts.mjs';
+import { adminCurrent } from '../../components/admin/admin-menu.mjs';
+import { accountTabs, closePlayerHref, inviteStaffHref, playerList, PLAYER_LIST_LIMIT, searchHref, searchTerm, staffList } from '../../components/admin/admin-accounts.mjs';
 import { clipGaps, overviewCounts, plural, waitingRows, wholeNumber } from '../../components/admin/admin-overview.mjs';
-import { gameStatus, INTERNAL_LOBBY_HREF, oldSystemTools, proofRooms, proofStatus, shoeStatus } from '../../components/admin/admin-system.mjs';
+import { gameStatus, INTERNAL_LOBBY_HREF, proofRooms, proofStatus, shoeStatus, systemTools } from '../../components/admin/admin-system.mjs';
 import { dealerCoverage } from '../../client/admin/lib/dealers/dealer-coverage.mjs';
 import { addDealer, createEmptyProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
 
@@ -75,7 +76,9 @@ test('spelarlistan söker på namn och ID, plockar bara det sidan visar och säg
   const all = playerList(payload);
   assert.equal(all.rows.length, 4);
   assert.equal(all.rows[3].status, 'Okänt');
-  assert.deepEqual(Object.keys(all.rows[0]).sort(), ['balance', 'created', 'id', 'name', 'status', 'tone']);
+  assert.deepEqual(Object.keys(all.rows[0]).sort(), ['balance', 'created', 'id', 'name', 'passwordAllowed', 'state', 'status', 'tone']);
+  assert.deepEqual([all.rows[0].state, all.rows[0].passwordAllowed, all.rows[1].passwordAllowed, all.manage], ['active', true, false, false]);
+  assert.equal(playerList({ ...payload, administration: true }).manage, true);
   assert.match(all.rows[0].balance, /1\s?000/);
   assert.equal(all.rows[0].status, 'Aktivt');
   assert.equal(all.rows[1].balance, '—');
@@ -105,7 +108,7 @@ test('personallistan visar namn och läge, aldrig e-post eller annat ur svaret',
 });
 
 test('Konton pekar på gamla Admin för åtgärder och markerar rätt flik', () => {
-  assert.equal(newPlayerHref, '/admin/accounts?flik=spelare');
+  assert.equal(closePlayerHref, '/admin/accounts?flik=spelare');
   assert.equal(inviteStaffHref, '/admin/accounts?flik=personal');
   assert.deepEqual(accountTabs('staff').map(tab => [tab.href, tab.current]), [['/admin/ny/accounts', false], ['/admin/ny/accounts/personal', true]]);
 });
@@ -145,9 +148,15 @@ test('spelintegriteten gäller publicerade blackjackbord och läser bara ett sva
   assert.equal(proofStatus(null, 'r'), null);
 });
 
-test('System länkar den interna lobbyn och de verktyg som ligger kvar i gamla Admin', () => {
+test('System har AI-agenter som egen sida, och säger vilka verktyg som ännu öppnas i gamla Admin', () => {
   assert.equal(INTERNAL_LOBBY_HREF, '/admin/lobby');
-  assert.deepEqual(oldSystemTools.map(tool => tool.href), ['/admin/system?flik=agenter', '/admin/system?flik=integration', '/admin/demo', '/admin/system?flik=beroenden']);
+  assert.deepEqual(systemTools.map(tool => [tool.href, tool.old]),
+    [['/admin/ny/system/agenter', false], ['/admin/system?flik=integration', true], ['/admin/demo', true], ['/admin/system?flik=beroenden', true]]);
+  for (const tool of systemTools) assert.equal(tool.href.startsWith('/admin/ny/'), !tool.old, tool.id);
+  assert.equal(adminCurrent('/admin/ny/system/agenter'), 'system');
+  const tool = readFileSync(new URL('../../components/admin/system-agents-tool.tsx', import.meta.url), 'utf8');
+  assert.match(tool, /<ToolSurface><div className="grid gap-4"><OpenAiCard active \/><AgentModelsPanel \/><\/div><\/ToolSurface>/, 'samma två delar som gamla Admins flik');
+  assert.match(readFileSync(new URL('../../app/admin/ny/system/agenter/page.tsx', import.meta.url), 'utf8'), /await adminSession\(\);/, 'sidan prövar sessionen på servern');
 });
 
 // Portalens komponenter använder context, som inte finns i Reacts serverbygge: utan direktivet faller alla
