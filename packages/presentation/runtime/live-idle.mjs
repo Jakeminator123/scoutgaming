@@ -317,6 +317,14 @@ export function createLiveIdleController({ policy, inventory, dealerId = policyD
       if (!clip || clip.playId !== playId || blocked(scene) || closed) return snapshot();
       planned = null; failed.add(clip.videoId); clip = null; missed(at); selectBase(scene.speechReady ? 'speech-ready' : 'base-resumed'); return snapshot();
     },
+    // A clip the server could not hand over just now (a shared room's stale answer, local-presentation.mjs): its file
+    // is not broken, so it is not marked failed. The base follows as after failed(), and a scheduled clip comes again
+    // at its next time (missed()).
+    skipped(playId) {
+      const at = time();
+      if (!clip || clip.playId !== playId || blocked(scene) || closed) return snapshot();
+      planned = null; clip = null; missed(at); selectBase(scene.speechReady ? 'speech-ready' : 'base-resumed'); return snapshot();
+    },
     close() { closed = true; clip = null; offered = null; planned = null; return snapshot(); },
   });
 }
