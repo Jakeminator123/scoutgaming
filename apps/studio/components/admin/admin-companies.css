@@ -4,3 +4,17 @@
 .partner-portal .table-publish-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;min-height:30px}
 .partner-portal .table-publish-list{display:grid;gap:4px;margin:0;padding-left:16px}
 .partner-portal .table-publish-list a{text-decoration:underline;text-underline-offset:3px}
+/* Val i rutor: Dealers och scener. */
+.partner-portal .choice-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px;min-width:0;margin:0;padding:0;border:0}
+.partner-portal .choice{display:flex;align-items:flex-start;gap:10px;padding:12px;border:1px solid var(--sg-border);border-radius:8px;background:var(--sg-surface);font-size:13px;cursor:pointer}
+.partner-portal .choice:hover{background:var(--sg-surface-2)}
+.partner-portal .choice:has(input:checked){border-color:var(--sg-text)}
+.partner-portal .choice:has(input:disabled){cursor:not-allowed;opacity:.6}
+.partner-portal .choice input{flex:none;width:16px;height:16px;margin:1px 0 0;accent-color:var(--sg-text)}
+.partner-portal .choice-text{display:grid;gap:2px;min-width:0}
+.partner-portal .form-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+/* Team och Nytt spelbord: fält på rad och kedjans steg. */
+.partner-portal .invite-form{align-items:flex-end}
+.partner-portal .invite-form .field{flex:1 1 200px}
+.partner-portal .table-steps{display:grid;gap:6px;margin:0;padding:0;list-style:none;font-size:13px}
+.partner-portal .table-steps li{display:flex;align-items:center;gap:8px;flex-wrap:wrap}

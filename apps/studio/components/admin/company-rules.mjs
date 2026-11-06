@@ -33,3 +33,7 @@ export function companyFailure(kind, status) {
   if (kind === 'role' && status === 409) return 'Rolländringen skulle ta bort sista administratören. Läs in teamet igen.';
   return 'Ändringen kunde inte bekräftas. Läs in aktuella uppgifter innan du försöker igen.';
 }
+
+// Sista skyddet för texter ur gamla Admin: ett ord som inte hör hemma här ger hellre en allmän mening.
+const OLD_WORDS = /milj[öo]|\blane\b|\brum\b|rummet|operatör|tilldeln|paket|version|release|utkast/i;
+export const plainText = (text, fallback) => !text || OLD_WORDS.test(String(text)) ? fallback : String(text);
