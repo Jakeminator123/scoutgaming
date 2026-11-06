@@ -578,3 +578,28 @@ test('Chrome bottom controls clear of the boxes: placements J1h and J3, every ph
   assert.deepEqual(findings, []);
   assert.deepEqual(fixture.unexpected, []); assert.deepEqual(fixture.pageErrors, []);
 });
+
+// Review of #1046 (finding 1): on a wide screen the bottom controls give way to the boxes instead of reserving their
+// height. A row too low to stand above them and too wide to step aside from must then not be covered in silence: the
+// layout reserves the controls' height after all and says the row does not fit ("Kort eller insatsplatser ryms inte").
+test('Chrome low, wide seat row: the bottom controls cover no box, or the layout says the row does not fit', { skip, timeout: 120000 }, async t => {
+  const fixture = await openLayoutFixture(browserModule, { channel });
+  t.after(() => fixture.close());
+  const findings = [];
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 1920, height: 1080 }]) {
+    const { page, context, show } = await fixture.open(viewport, { plane: 'wide' });
+    for (const [label, snapshot] of [['insats', tableSnapshot({ version: 2, own: [3], bets: { 3: { main: 25 } } })], ['hand', decision([3, 4], 3)]]) {
+      await show(snapshot);
+      await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+      // Squeezed beside the row, the controls once left the screen (Redo among them); none may, warning or not.
+      const layout = await page.evaluate(measureLayout), where = `${viewport.width}x${viewport.height} ${label}`;
+      const warning = await page.evaluate(() => window.fixture.projection?.geometryWarning ?? '');
+      // The betting window has no cards, so its row steps above the controls and nothing is covered there either.
+      for (const finding of layout.filter(finding => /utanför skärmen/.test(finding) || label === 'insats')) findings.push(`${where}: ${finding}`);
+      if (layout.length && !/ryms inte/.test(warning)) findings.push(`${where}: ${layout.join('; ')} utan varning`);
+    }
+    await context.close();
+  }
+  assert.deepEqual(findings, []);
+  assert.deepEqual(fixture.unexpected, []); assert.deepEqual(fixture.pageErrors, []);
+});
