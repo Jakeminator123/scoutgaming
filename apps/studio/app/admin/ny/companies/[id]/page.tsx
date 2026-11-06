@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { Badge, Btn, Card, Crumbs, Empty, Note, Page, Row, Rows } from '@/components/portal/ui';
 import { COMPANIES_HREF, companyFor, companyLinks, companyStatus, newTableHref, tableCards } from '@/components/admin/admin-companies.mjs';
-import { TablePublish } from '@/components/admin/table-publish';
+import { TablePublish } from '@/components/admin/table-publish-card';
 import { readAdminCatalog } from '@/lib/admin-pages';
 
 export const dynamic = 'force-dynamic';

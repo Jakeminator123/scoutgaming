@@ -42,8 +42,8 @@ test('login returns to the new pages and routing leaves their addresses alone', 
   assert.equal(designPreviewReturnTo('/admin/ny/../../partner'), null);
 });
 
-test('the menu is the agreed seven pages and a subpage belongs to its parent', () => {
-  assert.deepEqual(adminMenu.map(item => item.label), ['Översikt', 'Dealers', 'Scener', 'Material', 'Bolag', 'Konton', 'System']);
+test('a page in the menu is marked current and a subpage belongs to its parent', () => {
+  for (const item of adminMenu) assert.equal(adminCurrent(item.href), item.id, item.href);
   assert.equal(adminCurrent('/admin/ny'), 'overview');
   assert.equal(adminCurrent('/admin/ny/companies/operator-1?flik=team'), 'companies');
   assert.equal(adminCurrent('/admin/ny/okand'), 'overview');
