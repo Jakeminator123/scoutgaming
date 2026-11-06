@@ -165,3 +165,18 @@ test('render.yaml names the registry variables of the worker, with secrets kept 
   assert.match(blueprint, /\n {4}plan: standard\n/);
   assert.ok(registry.blocked.includes('RUNWAY_API_KEY_DESKTOP'));
 });
+
+test('render.yaml buildFilter is exactly the Dockerfile COPY sources, so unrelated merges do not restart the worker', () => {
+  const blueprint = read(`${service}/render.yaml`);
+  const list = name => [...(new RegExp(`\\n {6}${name}:\\n((?: {8}- .+\\n)+)`).exec(blueprint)?.[1] ?? '').matchAll(/- (.+)/g)].map(([, path]) => path.trim());
+  const [paths, ignored] = [list('paths'), list('ignoredPaths')];
+  const covers = (pattern, file) => pattern.endsWith('/**') ? file.startsWith(pattern.slice(0, -2)) : pattern === file;
+  const sources = [...read(`${service}/Dockerfile`).matchAll(/^COPY\s+(.+)$/gm)].flatMap(([, args]) => args.trim().split(/\s+/).slice(0, -1));
+  assert.ok(sources.length > 5, 'the Dockerfile has COPY lines');
+  for (const source of sources) {
+    assert.ok(paths.some(pattern => covers(pattern, source)), `${source} is in buildFilter.paths`);
+    assert.ok(!ignored.some(pattern => covers(pattern, source)), `${source} is not in buildFilter.ignoredPaths`);
+  }
+  // Every filter path is the source of a COPY line (or contains one), so the filter grows and shrinks with the image.
+  for (const pattern of paths) assert.ok(sources.some(source => covers(pattern, source)), `${pattern} matches a COPY source`);
+});

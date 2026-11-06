@@ -14,7 +14,6 @@ services:
     dockerContext: .
     # Deployar main av sig själv när buildFilter-sökvägarna ändras (huvudagentens beslut 2026-11-06).
     autoDeployTrigger: commit
-    # SIGTERM: workern ger pågående försök 20 s; Render väntar upp till 60 s före SIGKILL.
     healthCheckPath: /healthz
     # Fönstret mellan SIGTERM och SIGKILL; workerns tvingade avslutning (SHUTDOWN.forcedExitMs i
     # lib/config.mjs) ligger före det, så ett avbrutet jobb hinner köas om.
@@ -42,8 +41,20 @@ services:
       # Betalda jobbtyper (snabbläget); aldrig RUNWAY_API_KEY_DESKTOP, som stoppar starten.
       - key: RUNWAY_API_KEY
         sync: false
+    # Exakt Dockerfilens COPY-källor (test/image.test.mjs jämför), så att en merge som inte rör imagen
+    # inte startar om workern och avbryter ett pågående steg. Satt i Render via API 2026-11-06.
     buildFilter:
       paths:
         - services/studio-worker/**
-        - packages/studio-registry/server/studio-jobs-contract.mjs
-        - packages/studio-registry/server/studio-job-blob.mjs
+        - packages/presentation/**
+        - packages/shared/**
+        - packages/studio-access/**
+        - packages/operators/**
+        - packages/director/**
+        - packages/studio-registry/server/**
+        - apps/studio/lib/**
+        - apps/video-studio/lib/**
+        - apps/video-studio/scene/**
+      ignoredPaths:
+        - services/studio-worker/test/**
+        - services/studio-worker/README.md
