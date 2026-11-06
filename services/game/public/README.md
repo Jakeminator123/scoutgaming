@@ -13,9 +13,7 @@ Ett uttryckligt rutval under insatsfasen visar den valda rutan i bordsvyn utan
 att skicka en insats eller ta platsen. **Bordsvy** kan därefter flyttas manuellt
 utan att byta insatsmål. Under rundan följer vyn den aktiva handen.
 
-Varje ruta har två markörer på bordet, båda på punkter som överläggets layout redan ger:
-- **Platsmarkören** står på rutans kortlandning och visar Ta plats, Ledig, Vald, Din eller Upptagen. Den syns bara i insatsfasen, och bara när det finns plats för den.
-- **Insatsrutan** står på layoutens platspunkt (`seat.bet`, eller under korten). Den valda rutans insatsruta lägger den valda marken. En insats visas som en mark i färgen på största rackmarken den rymmer; under och efter rundan försvinner tomma rutor från filten. Markerraden väljer valör och dockan har sidoinsatserna. På mobil står kontrollerna kvar nertill under rundan; en insatsruta som hamnar under beslutspanelen eller statusraden viker då undan, och saldoraden visar insatsen.
+Varje ruta har en markör på bordet, **insatsrutan**, på layoutens platspunkt (`seat.bet`, eller under korten). Den är en tryckt ellips med rutans nummer, lika bred som raden tillåter (`seatSpotWidth`) och alltid en tryckyta på 44 px. Första trycket väljer rutan (en åskådare tar plats), nästa lägger den valda marken. Bara den valda rutan bär ett ord. En insats visas som en stapel av rackets marker (`chipStack`) med beloppet på översta marken; under och efter rundan försvinner tomma rutor från filten. Markerraden väljer valör och dockan har sidoinsatserna. På mobil står kontrollerna kvar nertill under rundan; en insatsruta som hamnar under beslutspanelen eller statusraden viker då undan, och saldoraden visar insatsen.
 
 En spelare som lämnar mitt i rundan får inga beslut. Statusraden säger "Dina händer står; du lämnar efter rundan".
 
