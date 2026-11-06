@@ -5,7 +5,7 @@
 //
 //   POST /studio/api/jobs/snabb/foto               fotot som rå bild (JPEG eller PNG, högst 4 MB) → 201 {foto}
 //   POST /studio/api/jobs/snabb                    {etikett, beskrivning?, foto?, prov} → 201 {kedja}; köar bara planen
-//   GET  /studio/api/jobs/snabb                    {kedjor, riktigOppen}: de senaste kedjorna
+//   GET  /studio/api/jobs/snabb                    {kedjor, riktigOppen, takMinst}: de senaste kedjorna
 //   GET  /studio/api/jobs/snabb/<kedja>            {kedja}: stegen med status, jobb och filadresser
 //   POST /studio/api/jobs/snabb/<kedja>/fortsatt   Skapa dealern / Försök igen: köar stegen efter det sista som lyckats
 //   POST /studio/api/jobs/snabb/<kedja>/cancel     begär avbrytning av kedjans oavslutade jobb
@@ -81,6 +81,10 @@ const plainText = (value, max) => typeof value === 'string' && value.trim().leng
  * Snabbjobbets vägar. jobs är jobbkön (studio-jobs-store.mjs), files jobbens Blob (studio-job-blob.mjs),
  * dealerIds de dealers som finns i projektet (ett nytt dealer-id får inte krocka med dem).
  */
+// Jakobs beslut 6 november: en riktig kedja får kosta minst så här mycket. Arga Clownen kom till 1 755 av planens
+// 1 867 credits, så en omkörning hade kunnat stoppa kedjan.
+export const SNABB_TAK_MINST = 2500;
+
 export function createSnabbApi({ jobs, files, dealerIds = async () => [], base = '/studio/api/jobs', newId = randomUUID, riktigOppen = SNABB_RIKTIG_OPPEN } = {}) {
   const withFiles = job => ({ ...job, files: { journal: `${base}/${job.id}/files/journal.json`, package: `${base}/${job.id}/files/PAKET.md`, artifacts: `${base}/${job.id}/files/artifacts/` } });
   async function view(kedja) {
@@ -134,8 +138,9 @@ export function createSnabbApi({ jobs, files, dealerIds = async () => [], base =
     if (chain.lage === 'klar') fail('snabb_klar', 409);
     let tak = 0, planIgen = false;
     if (chain.steg[0].status === 'klart') {
-      // En riktig kedja startar bara när riktiga körningar är öppna och inget saknas i drift. Taket är planens
-      // högsta kostnad, den som sidan visade före Skapa dealern; workern räknar det som faktiskt betalats mot den.
+      // En riktig kedja startar bara när riktiga körningar är öppna och inget saknas i drift. Taket är SNABB_TAK_MINST,
+      // eller planens högsta kostnad när den är större; sidan visar båda före Skapa dealern, och workern räknar det
+      // som faktiskt betalats mot taket.
       if (!chain.prov && !riktigOppen) fail('snabb_riktig_stangd', 422);
       // Kedjans dealer-id får inte ha tagits av en annan dealer sedan kedjan startade: då köas inget betalt alls.
       // Kedjans egen dealer (claimed eller created) får fortsätta; importen slutför claimed → created.
@@ -144,7 +149,7 @@ export function createSnabbApi({ jobs, files, dealerIds = async () => [], base =
       // Saknades något när planen gjordes görs kontrollen om (gratis) i stället för att kedjan fastnar: sidan visar
       // den nya planen, och Skapa dealern går när inget längre saknas.
       if (!chain.prov && value.saknas.length && chain.lage === 'redo') planIgen = true;
-      tak = chain.prov ? 0 : value.kostnad.hogst;
+      tak = chain.prov ? 0 : Math.max(SNABB_TAK_MINST, value.kostnad.hogst);
     }
     let entries;
     try { entries = snabbContinuation(await jobs.listChain(SNABB_KIND, kedja), kedja, { tak, planIgen }); }
@@ -172,7 +177,7 @@ export function createSnabbApi({ jobs, files, dealerIds = async () => [], base =
           const ids = await jobs.listChainIds(SNABB_KIND, 8);
           const kedjor = [];
           for (const id of ids) { const chain = snabbChainView((await jobs.listChain(SNABB_KIND, id)).map(withFiles), id); if (chain) kedjor.push(chain); }
-          return json({ kedjor, riktigOppen });
+          return json({ kedjor, riktigOppen, takMinst: SNABB_TAK_MINST });
         }
         return create(request, actor);
       }

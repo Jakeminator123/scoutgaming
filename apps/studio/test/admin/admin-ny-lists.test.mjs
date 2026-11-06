@@ -4,10 +4,12 @@ import { dealerStudioStates, displayName, studioPath, tablesText } from '../../c
 import { clipBadge, dealerRows } from '../../components/admin/dealer-list.mjs';
 import { dealerIntro, dealerTabs } from '../../components/admin/dealer-page.mjs';
 import { materialFilter, materialFilterHref, materialRows, materialUploadHref } from '../../components/admin/material-list.mjs';
-import { laneCover, sceneRows } from '../../components/admin/scene-list.mjs';
+import { laneCover, sceneRows, standardFourGaps } from '../../components/admin/scene-list.mjs';
 import { createDealerForgeStore } from '../../lib/dealers/dealer-forge-store.mjs';
+import { applyTableStandard } from '../../../../packages/presentation/contracts/table-standard.mjs';
+import { J3_PLACEMENT, NORDIC_J3_MANIFEST, OLIVE_J3_MANIFEST, T2_PLACEMENT, T2_V2_MANIFEST, tableAssetFor } from '../fixtures/table-standard-manifests.mjs';
 
-const lane = (id, label, extra = {}) => ({ id, label, composition: null, layers: { background: { mode: 'image', default: null, allowed: [] }, table: { default: null, allowed: [] } }, ...extra });
+const lane = (id, label, extra = {}) => ({ id, label, composition: null, layers: { background: { mode: 'image', default: null, allowed: [] }, table: { default: null, allowed: [] }, dealer: { default: null, allowed: ['orbit'] } }, ...extra });
 const image = (id, role, label = id) => ({ id, role, label, contentType: 'image/png', width: 1920, height: 1080 });
 const version = (id, sequence, title, parts = {}) => ({ id, sequence, title, createdAt: 1, manifests: {}, ...parts });
 const material = (id, role, label) => ({ kind: 'studio-material', id, role, label, contentType: 'image/webp', width: 800, height: 600, sha256: 'a'.repeat(64) });
@@ -36,23 +38,43 @@ test('klippmärket skiljer klart, delvis och inga klipp', () => {
   assert.equal(clipBadge({ complete: false, anyClip: false }).label, 'Inga klipp');
 });
 
-test('Scener är en lista: uppmätta först, äldre märkta Ej uppmätt, med sina spelbord', () => {
+test('Scener delas i miljöer vid spelbord, miljöer utan spelbord och ett arkiv med dealernas versioner', () => {
   const background = image('bg', 'background'), table = image('tb', 'table');
-  const rows = sceneRows({
-    states: [{ dealer: { id: 'kevin', label: 'Kevin' }, versions: [version('v1', 1, 'Kevin V3 · stabil vila · b511e4f6', { background, table }), version('v2', 2, '')] }],
-    lanes: [lane('lounge', 'Lounge'), lane('anna', 'Anna', { layers: { background: { mode: 'image', default: 'bg', allowed: ['bg'] }, table: { default: null, allowed: [] } } })],
-    assets: [background],
-    rooms: [{ name: 'Privé', state: 'open', compositionId: 'lounge' }, { name: 'Stängt', state: 'archived', compositionId: 'lounge' }],
+  const { used, unused, archive } = sceneRows({
+    states: [{ dealer: { id: 'kevin', label: 'Kevin' }, materials: [], versions: [version('v1', 1, 'Kevin V3 · stabil vila · b511e4f6', { background, table }), version('v2', 2, '')] }],
+    project: { dealers: [], layerAssets: [background], lanes: [lane('lounge', 'Lounge'), lane('anna', 'Anna', { layers: { ...lane().layers, background: { mode: 'image', default: 'bg', allowed: ['bg'] } } }), lane('arkivbord', 'Stängd')] },
+    rooms: [{ name: 'Privé', state: 'open', compositionId: 'lounge' }, { name: 'Pausat', state: 'paused', compositionId: 'lounge' }, { name: 'Stängt', state: 'archived', compositionId: 'arkivbord' }],
   });
-  assert.deepEqual(rows.map(row => row.name), ['Scen 2', 'Kevin · stabil vila', 'Anna', 'Lounge']);
-  assert.equal(rows[1].dealer, 'Kevin');
-  assert.equal(rows[1].tables, 'Inget spelbord');
-  assert.equal(rows[1].href, '/admin/dealers/kevin?flik=miljo&version=v1');
-  assert.equal(rows[1].cover.background.url, '/studio/api/forge/kevin/studio/v1/background/preview');
-  assert.equal(rows[3].badge.label, 'Ej uppmätt');
-  assert.equal(rows[3].tables, 'Spelbord: Privé');
-  assert.equal(rows[3].href, '/admin/scenes?composition=lounge');
-  assert.equal(rows[2].cover.background.url, '/studio/api/layer-assets/bg/preview');
+  assert.deepEqual(used.map(row => row.name), ['Lounge']);
+  assert.equal(used[0].lines[0], 'Spelbord: Privé, Pausat');
+  assert.equal(used[0].href, '/admin/scenes?composition=lounge');
+  assert.deepEqual(unused.map(row => row.name), ['Anna', 'Stängd'], 'ett arkiverat spelbord håller inte kvar scenen');
+  assert.equal(unused[0].cover.background.url, '/studio/api/layer-assets/bg/preview');
+  assert.deepEqual(archive.map(row => row.name), ['Scen 2', 'Kevin · stabil vila']);
+  assert.deepEqual(archive[1].lines, ['Dealer: Kevin'], 'en version kan inte ha spelbord och säger inget om det');
+  assert.equal(archive[1].href, '/admin/dealers/kevin?flik=miljo&version=v1');
+  assert.equal(archive[1].cover.background.url, '/studio/api/forge/kevin/studio/v1/background/preview');
+});
+
+test('Standard 4 kräver djupt brett bord, bakgrund i 1920 × 1080 och bordets uppmätta placering', () => {
+  const OLIVE = '22222222-2222-4222-8222-222222222222', NORDIC = '44444444-4444-4444-8444-444444444444', T2 = '11111111-1111-4111-8111-111111111111';
+  const wide = image('wide', 'background'), small = { ...image('small', 'background'), width: 1280, height: 720 };
+  const project = { dealers: [], layerAssets: [wide, small, tableAssetFor(OLIVE_J3_MANIFEST, OLIVE), tableAssetFor(NORDIC_J3_MANIFEST, NORDIC), tableAssetFor(T2_V2_MANIFEST, T2)] };
+  const manifests = [OLIVE_J3_MANIFEST, NORDIC_J3_MANIFEST, T2_V2_MANIFEST];
+  const scene = (tableId, { backgroundId = 'wide', placement = J3_PLACEMENT, shift = 0 } = {}) => {
+    const composition = applyTableStandard(null, { tableId, placement });
+    composition.desktop.table.y += shift;
+    return lane('s', 'S', { composition, layers: { ...lane().layers, background: { mode: 'image', default: backgroundId, allowed: [backgroundId] }, table: { default: tableId, allowed: [tableId] } } });
+  };
+  assert.deepEqual(standardFourGaps(scene(OLIVE), project, manifests), []);
+  assert.deepEqual(standardFourGaps(scene(NORDIC), project, manifests), [], 'det nordiska bordet har samma mått och placering');
+  assert.deepEqual(standardFourGaps(scene(OLIVE, { backgroundId: 'small' }), project, manifests), ['bakgrund']);
+  assert.deepEqual(standardFourGaps(scene(OLIVE, { shift: .01 }), project, manifests), ['placering']);
+  assert.deepEqual(standardFourGaps(scene(T2, { placement: T2_PLACEMENT }), project, manifests), ['bord'], '3D-bordet är ett alternativ men inte djupt brett');
+  assert.deepEqual(standardFourGaps(scene(OLIVE), project, []), ['placering'], 'utan manifest går placeringen inte att jämföra');
+  const { used } = sceneRows({ states: [], rooms: [{ name: 'A', state: 'open', compositionId: 's' }], project: { ...project, lanes: [scene(T2, { backgroundId: 'small' })] } });
+  assert.equal(used[0].badge.label, 'Blandad');
+  assert.equal(used[0].lines[1], 'Avviker: bord, bakgrund och placering', 'utan manifest räknas placeringen också');
 });
 
 test('en äldre scens bild: sparad bild före delarna, och en ärlig text när bakgrunden saknas', () => {

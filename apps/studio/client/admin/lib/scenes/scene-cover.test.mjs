@@ -54,7 +54,7 @@ test('without a miljöbild the card shows the real placement on a computer scree
 });
 
 test("the card shows a background's Panorering like the game at rest: zoomed at the centre, the table unchanged",()=>{
-  const pan={...backgroundPan.BACKGROUND_PAN_DEFAULTS},experience=backgroundId=>({backgroundId,profile:{experience:{pan}}});
+  const pan={enabled:true,rangeDesktop:.055,rangeMobile:.72,recenterMs:6000,zoom:1.14},experience=backgroundId=>({backgroundId,profile:{experience:{pan}}});
   const plain=render(lane()),zoomed=render(lane({backgroundExperience:experience(background.id)}));
   const still=sceneStill.desktopSceneStill({composition:defaultCompositionSettings(),background,table,backgroundPan:pan});
   const expected=sceneStill.stillRectPercent(still.layers.find(row=>row.role==='background').rect),shown=styleOf(zoomed,'background');
