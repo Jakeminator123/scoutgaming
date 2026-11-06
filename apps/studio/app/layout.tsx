@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { headers } from 'next/headers';
 import localFont from 'next/font/local';
 import Script from 'next/script';
 import {studioHistoryBootstrap} from '@/lib/studio-history.mjs';
@@ -17,18 +18,20 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  // Bara Admins Next-sidor har en CSP med nonce (proxy.ts); på övriga sidor är värdet tomt.
+  const nonce = (await headers()).get('x-nonce') ?? undefined;
   return <html lang="sv" data-scroll-behavior="smooth" className={`${display.variable} ${body.variable} ${mono.variable} dark`} suppressHydrationWarning>
     <head>
       {/* Mörkt är standard; startskriptet byter till light om det valet är sparat (lib/theme-mode.mjs).
           Ett vanligt skript i <head> körs under HTML-tolkningen, före första målningen; next/script
           beforeInteractive med inline-innehåll köas och körs först när Next startar. */}
-      <script id="sg-theme" dangerouslySetInnerHTML={{ __html: themeModeBootstrap }} />
+      <script id="sg-theme" nonce={nonce} dangerouslySetInnerHTML={{ __html: themeModeBootstrap }} />
     </head>
     <body>
-      <Script id="sg-history" strategy="beforeInteractive" dangerouslySetInnerHTML={{ __html: studioHistoryBootstrap }} />
+      <Script id="sg-history" nonce={nonce} strategy="beforeInteractive" dangerouslySetInnerHTML={{ __html: studioHistoryBootstrap }} />
       {children}
-      <Script src="/studio/assistant-widget.js" strategy="afterInteractive" />
+      <Script src="/studio/assistant-widget.js" nonce={nonce} strategy="afterInteractive" />
     </body>
   </html>;
 }
