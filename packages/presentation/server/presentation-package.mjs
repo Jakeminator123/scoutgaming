@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { EXTENDED_PRESENTATION_FORMAT, EXTENDED_PRESENTATION_DATA_LIMIT, EXTENDED_BRANDING_LIMIT, LARGE_BRANDING_LIMIT, LEGACY_BRANDING_LIMIT, isExtendedPresentationEnvelope, validatePresentationBranding } from './presentation-storage.mjs';
-import { PRESENTATION_PACKAGE_LIMIT, PRESENTATION_PACKAGE_NODE_LIMIT, PRESENTATION_PACKAGE_OUTPUT_LIMIT, PRESENTATION_PACKAGE_READ_LIMIT, PRESENTATION_PACKAGE_READ_OUTPUT_LIMIT, PRESENTATION_PACKAGE_TOO_LARGE } from '../contracts/presentation-package-size.mjs';
+import { PRESENTATION_PACKAGE_LIMIT, PRESENTATION_PACKAGE_NODE_LIMIT, PRESENTATION_PACKAGE_OUTPUT_LIMIT, PRESENTATION_PACKAGE_READ_LIMIT, PRESENTATION_PACKAGE_READ_NODE_LIMIT, PRESENTATION_PACKAGE_READ_OUTPUT_LIMIT, PRESENTATION_PACKAGE_TOO_LARGE } from '../contracts/presentation-package-size.mjs';
 import { OPERATOR_LIFECYCLE_KEY } from '../../operators/contracts/operator-lifecycle-key.mjs';
 import { gzipSync, gunzipSync, brotliCompressSync, brotliDecompressSync, constants } from 'node:zlib';
 import { validatePresentationPackage } from '../contracts/presentation-layers.mjs';
@@ -14,8 +14,8 @@ import { resolveRoomBranding } from '../../operators/contracts/branding.mjs';
 // over 30 720 characters also storage 026 and an engine that advertises packageLimit
 // (capability 50). Readers accept what capability 51 advertises: envelopes up to
 // PRESENTATION_PACKAGE_READ_LIMIT characters and up to PRESENTATION_PACKAGE_READ_OUTPUT_LIMIT bytes
-// of JSON. Writers stay at OUTPUT_LIMIT; their gates are presentation-runtime-readiness.mjs (engine)
-// and assertExtendedPresentationStorage (storage).
+// of JSON. Writers stay at OUTPUT_LIMIT and 20 000 values unless the engine advertises v51; their
+// gates are presentation-runtime-readiness.mjs (engine) and assertExtendedPresentationStorage (storage).
 export const PRESENTATION_PACKAGE_KEY = '_scoutPresentation';
 // Admins tilldelning till bolaget (apps/studio/lib/partner-assignment.mjs):
 // följer med paketet men aldrig i den publika brandingen.
@@ -36,13 +36,21 @@ const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 // hits a legacy envelope limit marks overflowed, so the preparation knows a larger limit helps.
 export const LEGACY_WRITE_LIMITS = Object.freeze({packageLimit: EXTENDED_PRESENTATION_DATA_LIMIT, brandingLimit: EXTENDED_BRANDING_LIMIT});
 export const LARGE_WRITE_LIMITS = Object.freeze({packageLimit: PRESENTATION_PACKAGE_LIMIT, brandingLimit: LARGE_BRANDING_LIMIT});
+// The unpacked JSON: 262 144 bytes and 20 000 values unless the engine advertises v51
+// (packageOutputLimit, packageNodeLimit); a limit context without them gets these.
+export const LEGACY_OUTPUT_LIMITS = Object.freeze({outputLimit: OUTPUT_LIMIT, nodeLimit: PRESENTATION_PACKAGE_NODE_LIMIT});
+export const WIDE_OUTPUT_LIMITS = Object.freeze({outputLimit: PRESENTATION_PACKAGE_READ_OUTPUT_LIMIT, nodeLimit: PRESENTATION_PACKAGE_READ_NODE_LIMIT});
 const packageLimitContext = new AsyncLocalStorage();
 const within = (value, low, high) => Number.isSafeInteger(value) && value >= low && value <= high;
+// {packageLimit, brandingLimit} and, when the context carries v51's, {outputLimit, nodeLimit}.
 export function presentationPackageWriteLimits() {
   const limits = packageLimitContext.getStore()?.limits;
-  return within(limits?.packageLimit, EXTENDED_PRESENTATION_DATA_LIMIT, PRESENTATION_PACKAGE_LIMIT)
-    && within(limits?.brandingLimit, EXTENDED_BRANDING_LIMIT, LARGE_BRANDING_LIMIT)
-    ? {packageLimit: limits.packageLimit, brandingLimit: limits.brandingLimit} : {...LEGACY_WRITE_LIMITS};
+  if (!(within(limits?.packageLimit, EXTENDED_PRESENTATION_DATA_LIMIT, PRESENTATION_PACKAGE_LIMIT)
+    && within(limits?.brandingLimit, EXTENDED_BRANDING_LIMIT, LARGE_BRANDING_LIMIT))) return {...LEGACY_WRITE_LIMITS};
+  const wide = within(limits.outputLimit, OUTPUT_LIMIT, PRESENTATION_PACKAGE_READ_OUTPUT_LIMIT)
+    && within(limits.nodeLimit, PRESENTATION_PACKAGE_NODE_LIMIT, PRESENTATION_PACKAGE_READ_NODE_LIMIT);
+  return {packageLimit: limits.packageLimit, brandingLimit: limits.brandingLimit,
+    ...(wide ? {outputLimit: limits.outputLimit, nodeLimit: limits.nodeLimit} : {})};
 }
 export function runWithPresentationPackageLimits(state, work) {
   return packageLimitContext.run(state, work);
@@ -60,15 +68,47 @@ export function presentationRewriteLimits(branding) {
   const limits = presentationPackageWriteLimits(), envelope = branding?.[PRESENTATION_PACKAGE_KEY];
   if (!isExtendedPresentationEnvelope(envelope)) return limits;
   const large = envelope.data.length > LEGACY_WRITE_LIMITS.packageLimit || brandingBytes(branding) > LEGACY_WRITE_LIMITS.brandingLimit;
-  return large ? {...LARGE_WRITE_LIMITS} : limits;
+  // A published package over 262 144 bytes or 20 000 values of JSON was only ever written under v51.
+  const wide = !limits.outputLimit && wideEnvelope(envelope);
+  if (!large && !wide) return limits;
+  return {...(large ? LARGE_WRITE_LIMITS : limits), ...(wide ? WIDE_OUTPUT_LIMITS : {}),
+    ...(!wide && limits.outputLimit ? {outputLimit: limits.outputLimit, nodeLimit: limits.nodeLimit} : {})};
+}
+const jsonValues = value => { let count = 1; if (value && typeof value === 'object') for (const item of Object.values(value)) count += jsonValues(item); return count; };
+function wideEnvelope(envelope) {
+  try {
+    const bytes = brotliDecompressSync(Buffer.from(envelope.data, 'base64url'), { maxOutputLength: PRESENTATION_PACKAGE_READ_OUTPUT_LIMIT });
+    return bytes.length > OUTPUT_LIMIT || jsonValues(JSON.parse(bytes.toString('utf8'))) > PRESENTATION_PACKAGE_NODE_LIMIT;
+  } catch { return false; }
+}
+// The package's unpacked size: {bytes, nodes} of its canonical JSON, up to what v51 reads (413 past it).
+export function presentationPackageMeasure(value) {
+  const checked = validatePresentationPackage(value), nodes = jsonValues(checked);
+  if (nodes > PRESENTATION_PACKAGE_READ_NODE_LIMIT) tooLarge(nodes, PRESENTATION_PACKAGE_READ_NODE_LIMIT, 'nodes');
+  const bytes = Buffer.byteLength(JSON.stringify(cloneStudioJson(checked, { maxNodes: PRESENTATION_PACKAGE_READ_NODE_LIMIT, maxBytes: Number.MAX_SAFE_INTEGER })));
+  if (bytes > PRESENTATION_PACKAGE_READ_OUTPUT_LIMIT) tooLarge(bytes, PRESENTATION_PACKAGE_READ_OUTPUT_LIMIT, 'uncompressed');
+  return {bytes, nodes};
 }
 // `limit` bounds the extended envelope: the context's limit by default, at most PRESENTATION_PACKAGE_LIMIT.
-export function encodePresentationPackage(value, {allowExtended=false, limit=presentationPackageWriteLimits().packageLimit} = {}) {
-  if (!Number.isSafeInteger(limit) || limit < BROTLI_LIMIT || limit > PRESENTATION_PACKAGE_LIMIT) fail();
-  const checked = validatePresentationPackage(value);
-  // The writer keeps the bounds every deployed reader has: 20 000 nodes and 262 144 bytes of JSON.
-  const bytes = Buffer.from(JSON.stringify(cloneStudioJson(checked, { maxNodes: PRESENTATION_PACKAGE_NODE_LIMIT })));
-  if (bytes.length > OUTPUT_LIMIT) tooLarge(bytes.length, OUTPUT_LIMIT, 'uncompressed');
+// `outputLimit` and `nodeLimit` bound the unpacked JSON of an extended write: the context's (v51) or
+// 262 144 bytes and 20 000 values, at most what v51 reads. A write without allowExtended keeps the latter.
+export function encodePresentationPackage(value, {allowExtended=false, limit=presentationPackageWriteLimits().packageLimit,
+  outputLimit=presentationPackageWriteLimits().outputLimit ?? OUTPUT_LIMIT, nodeLimit=presentationPackageWriteLimits().nodeLimit ?? PRESENTATION_PACKAGE_NODE_LIMIT} = {}) {
+  if (!Number.isSafeInteger(limit) || limit < BROTLI_LIMIT || limit > PRESENTATION_PACKAGE_LIMIT
+    || !within(outputLimit, OUTPUT_LIMIT, PRESENTATION_PACKAGE_READ_OUTPUT_LIMIT)
+    || !within(nodeLimit, PRESENTATION_PACKAGE_NODE_LIMIT, PRESENTATION_PACKAGE_READ_NODE_LIMIT)) fail();
+  if (allowExtended !== true) { outputLimit = OUTPUT_LIMIT; nodeLimit = PRESENTATION_PACKAGE_NODE_LIMIT; }
+  const checked = validatePresentationPackage(value), nodes = jsonValues(checked);
+  // Over the unpacked limit that applies: 413. A package that v51's limits would take marks the
+  // preparation as overflowed, so it runs once more under the limits readiness resolves.
+  const overflow = (size, applies, readable, measure) => {
+    const state = packageLimitContext.getStore();
+    if (allowExtended === true && applies < readable && size <= readable && state && typeof state === 'object') state.overflowed = true;
+    tooLarge(size, applies, measure);
+  };
+  if (nodes > nodeLimit) overflow(nodes, nodeLimit, PRESENTATION_PACKAGE_READ_NODE_LIMIT, 'nodes');
+  const bytes = Buffer.from(JSON.stringify(cloneStudioJson(checked, { maxNodes: nodeLimit, maxBytes: Number.MAX_SAFE_INTEGER })));
+  if (bytes.length > outputLimit) overflow(bytes.length, outputLimit, PRESENTATION_PACKAGE_READ_OUTPUT_LIMIT, 'uncompressed');
   // Preserve historical bytes for packages that already fit the gzip contract.
   let data = gzipSync(bytes).toString('base64url'), encoding = 'gzip-base64url', format = 'croupier-lanes-v1';
   if (data.length > GZIP_LIMIT) {
@@ -181,7 +221,8 @@ export function withPackagePresentation(branding, presentation, options) {
   const limits = presentationRewriteLimits(branding);
   const kept = Object.fromEntries([OPERATOR_LIFECYCLE_KEY, PARTNER_ASSIGNMENT_KEY].filter(key => Object.hasOwn(branding ?? {}, key)).map(key => [key, structuredClone(branding[key])]));
   const next = { ...normalizePresentationBranding(branding,presentation), ...kept,
-    [PRESENTATION_PACKAGE_KEY]: encodePresentationPackage(presentation,{...options, limit: options?.limit ?? limits.packageLimit}) };
+    [PRESENTATION_PACKAGE_KEY]: encodePresentationPackage(presentation,{...options, limit: options?.limit ?? limits.packageLimit,
+      outputLimit: options?.outputLimit ?? limits.outputLimit ?? LEGACY_OUTPUT_LIMITS.outputLimit, nodeLimit: options?.nodeLimit ?? limits.nodeLimit ?? LEGACY_OUTPUT_LIMITS.nodeLimit}) };
   try { validatePresentationBranding(next); } catch { brandingTooLarge(next); }
   // The whole branding follows the same limits as the envelope (020 and engines without v50: 32 768).
   const total = brandingBytes(next);
