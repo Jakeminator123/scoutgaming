@@ -1082,7 +1082,8 @@ if (sharedRoomsEnabled) {
   sharedIdleAdvice=createIdleAdviceServer({settings:{remoteUrl:process.env.CROUPIER_PRESENTATION_DIRECTOR_URL||'',
     remoteToken:process.env.CROUPIER_PRESENTATION_DIRECTOR_TOKEN||'',adviceTimeoutMs:2200}});
   sharedRoomChat = createSharedRoomChat({service:sharedRoomService,origin:roomOrigins.origin,engineOrigin:roomOrigins.engineOrigin,
-    react:createSharedRoomChatReactions({service:sharedRoomService,adviseIdle:sharedIdleAdvice}),
+    react:createSharedRoomChatReactions({service:sharedRoomService,adviseIdle:sharedIdleAdvice,
+      log:entry=>console.info(JSON.stringify({event:'shared_room_chat_reaction',...entry}))}),
     onTiming:entry=>console.info(JSON.stringify({event:'shared_room_chat_timing',...entry})),
     // Chat memory at the company's table (6 Nov 2026): the solo table's Postgres history and fact memory,
     // scoped {playerId, dealerId, operatorId}. The name is only a chosen display name (Profil, partner launch).

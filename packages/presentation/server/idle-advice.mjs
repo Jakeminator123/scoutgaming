@@ -219,7 +219,10 @@ export function createIdleAdviceService({ director, projectModel, settings, sett
   let active = 0;
   // onModelAdvice: called once, right before the provider is asked (no matched phrase chose the clip). A room chat
   // answer stops waiting for its reaction there; the model's advice follows on its own (shared-room-chat.mjs).
-  return async function advise(body, { signal, fetchImpl: requestFetch = fetchImpl, cacheScope, ledgerScope = cacheScope, videoRegistry: requestRegistry, committedEvent = false, committedChat = false, onModelAdvice = null } = {}) {
+  // adviceTimeoutMs: this call's own advice time instead of the configured one. Room chat (6 Nov 2026): the answer
+  // has already gone, so its reaction may wait longer than turn and result advice (shared-room-chat-reactions.mjs).
+  return async function advise(body, { signal, fetchImpl: requestFetch = fetchImpl, cacheScope, ledgerScope = cacheScope, videoRegistry: requestRegistry, committedEvent = false, committedChat = false, onModelAdvice = null, adviceTimeoutMs: callTimeout } = {}) {
+    if (callTimeout !== undefined && (!Number.isSafeInteger(callTimeout) || callTimeout < 1 || callTimeout > 30000)) fail('idle_advice_invalid_timeout');
     if (cacheScope !== undefined && (typeof cacheScope !== 'string' || !/^[a-f0-9]{64}$/.test(cacheScope))) fail('idle_advice_invalid_owner_scope');
     if (ledgerScope !== undefined && (typeof ledgerScope !== 'string' || !/^[a-f0-9]{64}$/.test(ledgerScope))) fail('idle_advice_invalid_owner_scope');
     const checked = validateBody(body, now(), committedEvent, committedChat);
@@ -285,7 +288,7 @@ export function createIdleAdviceService({ director, projectModel, settings, sett
         }
       }
       const deadline = Math.max(1, Math.min(30000, expiresAt - now()));
-      const timeout = Number.isFinite(configured.adviceTimeoutMs) ? configured.adviceTimeoutMs : 2500;
+      const timeout = callTimeout ?? (Number.isFinite(configured.adviceTimeoutMs) ? configured.adviceTimeoutMs : 2500);
       const deadlineSignal = AbortSignal.timeout(deadline);
       const boundedFetch = (url, options = {}) => requestFetch(url, { ...options,
         signal: AbortSignal.any([deadlineSignal, ...(options.signal ? [options.signal] : []), ...(signal ? [signal] : [])]) });
