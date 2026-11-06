@@ -281,6 +281,31 @@ test('the reader keeps the lines\' measured lengths from the same package read a
   assert.equal(legacy.speechDurations(room.config.roomId, window.configVersion), null, 'without the package port there are none');
 });
 
+// Turn budget (Jakob 6 Nov 2026): a fresh engine had no lengths until a socket read a window. prepare reads them
+// without any presentation, shares the sockets' read, and a failed read rests instead of repeating every pass.
+test('prepare reads a config\'s lengths without a socket, once per version; a failed read rests', async t => {
+  const room = speechRoom();
+  let packageReads = 0, configReads = 0, failing = true;
+  const reader = createFilmedStepReader({ readConfig: async (roomId, version) => { configReads++; return { ...room.config, roomId, configVersion: version }; },
+    readPackage: async () => { packageReads++; if (failing) throw Error('unavailable'); return room.pack; } });
+  const roomId = room.config.roomId, version = room.config.configVersion;
+  await reader.prepare(roomId, version);
+  assert.equal(reader.speechDurations(roomId, version), null, 'a failed read keeps nothing');
+  failing = false;
+  await reader.prepare(roomId, version);
+  assert.equal(packageReads, 1, 'a failed read rests: the next pass does not read again at once');
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 6000 });
+  await reader.prepare(roomId, version);
+  t.mock.timers.reset();
+  assert.deepEqual(reader.speechDurations(roomId, version), nativeRoomSpeechDurations({ package: room.pack, config: room.config }));
+  await reader.prepare(roomId, version); await reader(roomId, speechWindow({ roomId, configVersion: version }));
+  assert.equal(packageReads, 2, 'a known version answers from memory, for prepare and for the sockets');
+  assert.equal(configReads, 1, 'the frozen config is read once and kept');
+  for (const [a, b] of [[null, version], [roomId, null], [roomId, 7]]) await reader.prepare(a, b);
+  assert.equal(packageReads, 2, 'no identity, no read');
+  await createFilmedStepReader({ readConfig: async () => assert.fail('no package port, no read') }).prepare(roomId, version);
+});
+
 test('sockets that read a new config at the same time share one package read; a shared failed read is retried later', async () => {
   const room = speechRoom();
   let packageReads = 0, failing = true, release;

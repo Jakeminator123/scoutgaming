@@ -43,7 +43,8 @@ test('an alternative must contain its own contact and clear measurements without
 test('a longer style adds its measured delta to speech allowance; a shorter one never removes that allowance',()=>{
   const f=setup(),events=[{type:'speak',line:'goodluck'},f.event],choice={...f.choice,eventIndex:1};
   const frozen=f.material.leadMs+f.material.cardMs;
-  assert.equal(nativeRoomSequenceDurationMs(f.material,events),null);
+  // An unmeasured line's allowance is capped by this small frozen reserve, and a longer style still adds its delta.
+  assert.equal(nativeRoomSequenceDurationMs(f.material,events),frozen);
   assert.equal(nativeRoomSequenceDurationMs(f.material,events,[choice]),frozen+1500);
   Object.assign(f.material.film.variants[0].profile.takes['4:iu'],{frames:36,contactFrame:16,landFrame:19,clearFrame:24});
   assert.equal(nativeRoomSequenceDurationMs(f.material,events,[choice]),frozen);

@@ -85,8 +85,9 @@ export function withSpeechTakes(presentation, clips) {
 // optional, returns the immutable package that config is bound to (for its speech clips).
 // The same package read gives the lines' measured lengths (nativeRoomSpeechDurations). The
 // reader's speechDurations(roomId, configVersion) answers them from memory only, for the table
-// coordinator's plan budget inside its transaction: no SQL and no read starts there. Every betting
-// window speaks placebets, so its delivery has read the package before a round can start.
+// coordinator's plan budget inside its transaction: no SQL and no read starts there. prepare(roomId,
+// configVersion) reads them ahead, outside that transaction.
+const PREPARE_RETRY_MS = 5000, PREPARE_NONE_MS = 60000;
 export function createFilmedStepReader({ readConfig, readPackage = null, maxEntries = 64 } = {}) {
   if (typeof readConfig !== 'function' || readPackage !== null && typeof readPackage !== 'function'
     || !Number.isSafeInteger(maxEntries) || maxEntries < 1) throw new TypeError('Explicit config reader required');
@@ -117,6 +118,21 @@ export function createFilmedStepReader({ readConfig, readPackage = null, maxEntr
     return reading.get(key);
   }
   const speechDurations = (roomId, configVersion) => speech.get(`${roomId}\0${configVersion}`)?.durations ?? null;
+  // Turn budget (Jakob 6 Nov 2026: "wait 15-20 s after I got a hand"): a socket's window read was the only reader,
+  // so after an engine restart, or when another instance delivered the window, the first plan had no lengths.
+  // The service calls this outside the game transaction before a command or tick that can present, and for each
+  // room the runtime pass observes. A known version answers from memory; a failed read rests a few seconds.
+  const resting = new Map();
+  async function prepare(roomId, configVersion) {
+    const key = `${roomId}\0${configVersion}`;
+    if (!readPackage || typeof roomId !== 'string' || typeof configVersion !== 'string' || speech.has(key)) return;
+    if ((resting.get(key) ?? 0) > Date.now()) return;
+    let config;
+    try { config = await frozenConfig(roomId, configVersion); } catch { config = undefined; }
+    // A config without material (an older room) has no lengths to read: it is asked again only after a minute.
+    if (config === null) { remember(resting, key, Date.now() + PREPARE_NONE_MS); return; }
+    if (config === undefined || await speechClips(roomId, config) === undefined) remember(resting, key, Date.now() + PREPARE_RETRY_MS);
+  }
   return Object.assign(async function enrich(roomId, presentation) {
     if (!presentation || !['plan', 'window'].includes(presentation.kind) || presentation.status !== 'ready' || typeof presentation.configVersion !== 'string') return presentation;
     const key = JSON.stringify([roomId, presentation.ver, presentation.talkId, presentation.configVersion]);
@@ -132,5 +148,5 @@ export function createFilmedStepReader({ readConfig, readPackage = null, maxEntr
     const clips = presentation.events.some(event => event?.type === 'speak') ? await speechClips(roomId, config) : null;
     const value = withSpeechTakes(withFilmedSteps(presentation, config.material), clips);
     return clips === undefined ? value : remember(plans, key, { source: presentation, value }).value;
-  }, { speechDurations });
+  }, { speechDurations, prepare });
 }
