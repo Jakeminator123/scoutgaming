@@ -70,7 +70,12 @@ export function cloneStudioJson(value, { maxBytes = STUDIO_JSON_LIMIT, maxNodes 
   return result;
 }
 
-export const canonicalStudioJson = value => JSON.stringify(cloneStudioJson(value));
+// The canonical text of a held value (hashes, comparisons, stored copies) has the same 1 MiB bound
+// as any studio JSON and room for the nodes of a 1 MiB presentation package (capability v51, about
+// 40 000–50 000). cloneStudioJson keeps 20 000 for documents and requests; the package writer keeps
+// its own bound (presentation-package.mjs), so nothing written grows with this reader bound.
+export const STUDIO_CANONICAL_NODE_LIMIT = 100000;
+export const canonicalStudioJson = value => JSON.stringify(cloneStudioJson(value, { maxNodes: STUDIO_CANONICAL_NODE_LIMIT }));
 export const studioContentHash = value => createHash('sha256').update(canonicalStudioJson(value)).digest('hex');
 
 // These six saved identities predate the replacement manifest. The exact

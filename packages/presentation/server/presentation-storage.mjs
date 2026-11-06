@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { StudioStorageError, canonicalStudioJson, cloneStudioJson } from '../../studio-registry/server/storage-contract.mjs';
-import { LEGACY_PRESENTATION_PACKAGE_LIMIT, PRESENTATION_PACKAGE_LIMIT, PRESENTATION_PACKAGE_TOO_LARGE } from '../contracts/presentation-package-size.mjs';
+import { LEGACY_PRESENTATION_PACKAGE_LIMIT, PRESENTATION_PACKAGE_LIMIT, PRESENTATION_PACKAGE_READ_LIMIT, PRESENTATION_PACKAGE_TOO_LARGE } from '../contracts/presentation-package-size.mjs';
 
 export const PRESENTATION_STORAGE_KEY = '_scoutPresentation';
 export const EXTENDED_PRESENTATION_FORMAT = 'croupier-lanes-v2';
@@ -12,6 +12,9 @@ export const LEGACY_BRANDING_LIMIT = 8000;
 // company's own part (at most 8 000 bytes) and the envelope's other fields: 131 072 − 8 192 = 122 880.
 export const LARGE_BRANDING_LIMIT = 128 * 1024;
 export const PRESENTATION_STORAGE_MARGIN = 8 * 1024;
+// The reader bound for the whole branding (v51): the reader's envelope bound and the same margin,
+// 262 144 + 8 192 = 270 336. Writers stay within the storage's own bound (026: 131 072).
+export const PRESENTATION_BRANDING_READ_LIMIT = PRESENTATION_PACKAGE_READ_LIMIT + PRESENTATION_STORAGE_MARGIN;
 export const EXTENDED_PRESENTATION_STORAGE_VERSION = '020';
 export const LARGE_PRESENTATION_STORAGE_VERSION = '026';
 export const EXTENDED_PRESENTATION_CHECKS = Object.freeze(['operator_packages','operator_branding_drafts'].map(table =>
@@ -45,14 +48,14 @@ export function presentationStorageLimits(brandingLimit) {
   throw new StudioStorageError('studio_extended_presentation_storage_unavailable',503);
 }
 
-// The reader bound: what this code (and an engine advertising packageLimit) reads. Writers
-// stay within the engine's advertised limit and the storage's (presentation-runtime-readiness.mjs).
+// The reader bound: what this code (and an engine advertising v51) reads. Writers stay within
+// the engine's advertised limit and the storage's (presentation-runtime-readiness.mjs).
 export function isExtendedPresentationEnvelope(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
     && Object.keys(value).sort().join(',') === 'data,encoding,format,sha256'
     && value.format === EXTENDED_PRESENTATION_FORMAT && value.encoding === 'br-base64url'
     && typeof value.sha256 === 'string' && /^[a-f0-9]{64}$/.test(value.sha256)
-    && typeof value.data === 'string' && value.data.length > 0 && value.data.length <= PRESENTATION_PACKAGE_LIMIT
+    && typeof value.data === 'string' && value.data.length > 0 && value.data.length <= PRESENTATION_PACKAGE_READ_LIMIT
     && /^[A-Za-z0-9_-]+$/.test(value.data);
 }
 
@@ -61,10 +64,10 @@ export function isExtendedPresentationEnvelope(value) {
 // arbitrary branding object. The codec separately verifies its complete body.
 // These are reader bounds; the storage's own bound is checked on the write connection.
 export function validatePresentationBranding(value) {
-  const copy = cloneStudioJson(value,{maxBytes:LARGE_BRANDING_LIMIT,maxNodes:200,maxDepth:6});
+  const copy = cloneStudioJson(value,{maxBytes:PRESENTATION_BRANDING_READ_LIMIT,maxNodes:200,maxDepth:6});
   if (!copy || typeof copy !== 'object' || Array.isArray(copy)) throw new StudioStorageError('studio_invalid_data',422);
   const extended = isExtendedPresentationEnvelope(copy[PRESENTATION_STORAGE_KEY]);
-  if (Buffer.byteLength(canonicalStudioJson(copy)) > (extended ? LARGE_BRANDING_LIMIT : LEGACY_BRANDING_LIMIT))
+  if (Buffer.byteLength(canonicalStudioJson(copy)) > (extended ? PRESENTATION_BRANDING_READ_LIMIT : LEGACY_BRANDING_LIMIT))
     throw new StudioStorageError('studio_invalid_data',422);
   if (extended) {
     const ordinary = {...copy}; delete ordinary[PRESENTATION_STORAGE_KEY];
