@@ -40,15 +40,28 @@ som bara upprepar klippets etikett, filnamn eller UUID räknas inte. Persona sty
 ton bland tillåtna alternativ. Vid osäkerhet väljer Director ingen reaktion.
 Rådet får högst 8 s, räknat från dealerns svar (rumsläsning och paket ungefär 1,5 s,
 Directorn 1,5–3,2 s). Rumsläsningen tas ur sessionens läsrätt när den finns, utan SQL.
+Chattrådet har en egen rådtid: motorns anrop till Director får 6,5 s
+(`ROOM_CHAT_ADVICE_TIMEOUT_MS` 5 s plus 1,5 s transport), och Director ger
+modellen minst 6 s för `room-chat.*` oavsett `OPENCLAW_TIMEOUT_MS`
+(`packages/director/configuration.mjs`). Råd efter tur och resultat och
+enspelarvägen behåller 2,2 s (3,7 s med transport).
 Svaret och talet väntar bara på ett klipp som en träffad fras valt, och högst 4 s;
 utan frasträff går svaret direkt och Directorns råd följer efter. En senare
 reaktion kontrolleras mot ett färskt läge och skickas sedan till bordets uttag.
-Motorn loggar `shared_room_chat_timing` per svar: tid per steg, aldrig text.
+Motorn loggar `shared_room_chat_timing` per svar: tid per steg, aldrig text. Varje
+chattreaktion ger dessutom en rad `shared_room_chat_reaction` med en sluten
+`outcome` (`candidate`, `baseline`, `timeout`, `shadow`, `off`, `stale-config`,
+`stale-recipient`, `not-permitted`, `incomplete`, `unavailable`, `error`),
+leverantörskoden `provider`, `mode`, `adviceMs` och `totalMs`, utan text och id:n.
 Ett frasvillkor (Admins ”Spelaren säger”) är spelarens begäran: träffar spelarens
 rad en fras för ett tillåtet `openclaw`-klipp väljer servern klippet direkt, utan
 modellen (`provider: phrase_match`; vid flera träffar högst bindningsprioritet).
-Spelvyns spärrar gäller som förut: klippet börjar när pågående loop är slut och
-högst ett chattklipp spelas per minut. Dealerns textsvar avböjer aldrig små
+Utan träff är samma klipp en fri kandidat för modellen: frasvillkoret ändrar inte
+klippets urvalsläge. Kopior av samma film (samma medie-ID eller sha256) och klipp
+med samma beskrivning visas för modellen en gång. Spelvyns spärrar: klippet börjar
+när pågående loop är slut, ett chattklipp högst var 15:e sekund och samma klipp
+högst var 30:e sekund; förslag efter tur och resultat startar högst ett per minut
+(`CHAT_CLIP_INTERVAL_MS` m.fl. i `packages/presentation/runtime/idle-rotation.mjs`). Dealerns textsvar avböjer aldrig små
 gester (`PRODUCT_SPEECH_SYSTEM` i `packages/director/product-speech.mjs`).
 
 Filnamn och namn som `v3` är inte instruktioner. Mediestandardens V3,

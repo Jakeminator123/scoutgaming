@@ -148,6 +148,17 @@ test('a reaction slower than the answer wait reaches the room after the answer i
   assert.equal(stale.reactions.length, 0, 'a late reaction that is no longer current is discarded');
 });
 
+test('room chat advice that answers 4 s after the reply still reaches the room as a late reaction', async t => {
+  // The reaction's own advice time (shared-room-chat-reactions.mjs) is longer than the answer's wait; nothing here cuts it.
+  const h = await fixture(t, { react: async value => { value.onNoPhrase(); await pause(4000);
+    return { requestId: value.questionLineId, videoId: '20000000-0000-4000-8000-000000000002', sha256: '2'.repeat(64),
+      presentationContext: roomContext, configVersion: 'config-a', windowId: 'window-a', roundRevision: 'shared-room-a-round-4', expiresAt: 20000 }; } });
+  const result = (await frames(await h.post(ask(), { headers: { accept: CHAT_REACTION_ACCEPT } }))).at(-1);
+  assert.equal(result.decision.kind, 'generatedText'); assert.equal(result.decision.reaction, undefined);
+  await pause(4200);
+  assert.equal(h.reactions.length, 1); assert.equal(h.reactions[0].reaction.videoId, '20000000-0000-4000-8000-000000000002');
+});
+
 test('a member question streams NDJSON and reaches the room as question and dealer answer', async t => {
   const h = await fixture(t);
   const response = await h.post(ask());

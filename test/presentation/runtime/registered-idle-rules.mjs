@@ -173,11 +173,27 @@ import { buildRuntimeCatalog } from '../../../packages/presentation/contracts/st
 import { isDealerId } from '../../../packages/presentation/contracts/dealer-identity.mjs';
 import { selectSharedRoomPresentation } from '../../../services/game/shared-room/shared-room-presentation-selection.mjs';
 import { createSharedRoomChatReactions } from '../../../services/game/shared-room/shared-room-chat-reactions.mjs';
+import { remoteRequest } from '../../../packages/presentation/server/director-transport.mjs';
+import { currentChatReaction } from '../../../packages/presentation/contracts/shared-room-chat-reaction.mjs';
 import { createHash } from 'node:crypto';
 
 const settle = (hands, dealerTotal = 19) => ({ type: 'settle', dealerTotal, dealerBlackjack: false, hands });
 const hand = (outcome, stake = 10, returned = { win: 20, blackjack: 25, push: 10, lose: 0 }[outcome]) => ({ box: 3, stake, returned, outcome });
-function adviceFixture({ answer = prepared => prepared.eligible.find(row => row.priority === 10)?.id ?? null, prepare = () => {} } = {}) {
+// remoteAfterMs: a remote Director that answers after this long, through the engine's real transport and its
+// production settings (2.2 s advice time); its fetch honours the abort signal as a network request does.
+function delayedDirectorFetch(delayMs, answer) {
+  return async (url, options) => {
+    const body = JSON.parse(options.body);
+    const prepared = prepareDecision(body.catalog, { ...body.input, mode: 'active' });
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(resolve, delayMs);
+      options.signal?.addEventListener('abort', () => { clearTimeout(timer); reject(options.signal.reason); }, { once: true });
+    });
+    return Response.json({ advice: { requestId: prepared.requestId, catalogRevision: prepared.catalogRevision, variantId: answer(prepared) },
+      provider: { status: 'responded', contextContractVersion: 2, observedChatMessages: prepared.context.observedChat?.messages.length ?? 0 } });
+  };
+}
+function adviceFixture({ answer = prepared => prepared.eligible.find(row => row.priority === 10)?.id ?? null, prepare = () => {}, remoteAfterMs = null } = {}) {
   const f = fixture();
   f.policy.variants[0].use = 'openclaw'; f.policy.variants[0].description = 'jublar kort med händerna';
   prepare(f);
@@ -185,12 +201,13 @@ function adviceFixture({ answer = prepared => prepared.eligible.find(row => row.
   for (const video of f.inventory.videos) video.fileName = video.id + '.mp4';
   const idleInventory = registeredIdleInventory(f.inventory, { dealerId: 'linnea', policy: f.policy });
   const asked = [];
-  const director = { normalizeInput, prepareDecision, finalizeDecision, SOURCE_TYPES, remoteRequest: () => assert.fail('no remote Director'),
+  const director = { normalizeInput, prepareDecision, finalizeDecision, SOURCE_TYPES, remoteRequest: remoteAfterMs === null ? () => assert.fail('no remote Director') : remoteRequest,
     askDirector: async prepared => { asked.push(prepared);
       return { advice: { requestId: prepared.requestId, catalogRevision: prepared.catalogRevision, variantId: answer(prepared) },
         provider: { status: 'responded', contextContractVersion: 2, observedChatMessages: prepared.context.observedChat?.messages.length ?? 0 } }; } };
   const service = createIdleAdviceService({ director, projectModel: { buildRuntimeCatalog, validateProject, registeredIdlePolicy, isDealerId },
-    settings: {}, videoRegistry: idleInventory });
+    settings: remoteAfterMs === null ? {} : { remoteUrl: 'https://director.invalid', remoteToken: 'fixture-token', adviceTimeoutMs: 2200 },
+    videoRegistry: idleInventory, ...(remoteAfterMs === null ? {} : { fetchImpl: delayedDirectorFetch(remoteAfterMs, answer) }) });
   // As the shared-table selection calls it; an HTTP body never carries committedEvent.
   const advise = (body, options = {}) => service(body, { committedEvent: true, ...options });
   return { ...f, idleInventory, asked, service, advise };
@@ -199,8 +216,8 @@ const gameBody = (f, event, patch = {}) => ({ requestId: 'game-1', project: stru
   sourceRef: { kind: 'game-event', channel: 'room:a', revision: 4, messageId: 'event:1', at: new Date().toISOString(), event: idleGameEvent(event) },
   gameEvent: event, ...patch });
 
-function chatReactionFixture({ mode = 'active', change = () => {}, fresh = value => value, answer, capture = { configVersion: 'config-a', windowId: 'window-a' } } = {}) {
-  const f = adviceFixture({ answer });
+function chatReactionFixture({ mode = 'active', change = () => {}, fresh = value => value, answer, capture = { configVersion: 'config-a', windowId: 'window-a' }, remoteAfterMs = null, log = null } = {}) {
+  const f = adviceFixture({ answer, remoteAfterMs });
   change(f);
   const context = { binding: { operatorId: 'company-a', roomId: 'room-a', actorId: 'alice', sessionId: 'session-a', packageRevision: 7 }, dealerId: 'linnea',
     presentationContext: { operatorSlug: 'north', roomId: 'room-a', packageRevision: 7, dealerId: 'linnea' },
@@ -216,7 +233,7 @@ function chatReactionFixture({ mode = 'active', change = () => {}, fresh = value
       return select(capture, { signal: request.signal, frozenDealerContext: { resolve: async () => frozen } });
     }, chatMember: async () => fresh(structuredClone(context)),
   };
-  const react = createSharedRoomChatReactions({ service, adviseIdle: f.service });
+  const react = createSharedRoomChatReactions({ service, adviseIdle: f.service, log });
   return { ...f, context, react, reads, released, run: () => react({ request: {}, context, questionLineId: 'q-' + 'a'.repeat(24),
     message: 'Hej Linnea!', reply: 'Hej, välkommen!', signal: new AbortController().signal, onNoPhrase: () => released.push(f.asked.length) }) };
 }
@@ -231,6 +248,30 @@ test('a room chat reaction reads from the session grant, refuses another config 
     assert.deepEqual(stale.released, [0]);
   }
   const off = chatReactionFixture({ mode: 'off' }); assert.equal(await off.run(), null); assert.deepEqual(off.released, [0]);
+});
+
+test('room chat advice has its own time: a 4 s answer becomes a reaction, a 9 s one a logged timeout; turn and result advice keep theirs', async () => {
+  const logs = { slow: [], late: [] };
+  const slow = chatReactionFixture({ remoteAfterMs: 4000, log: entry => logs.slow.push(entry) });
+  const late = chatReactionFixture({ remoteAfterMs: 9000, log: entry => logs.late.push(entry) });
+  const game = adviceFixture({ remoteAfterMs: 4000 });
+  const timed = async work => { const started = performance.now(); const value = await work; return { value, ms: performance.now() - started }; };
+  const [received, missed, turn] = await Promise.all([timed(slow.run()), timed(late.run()),
+    timed(game.advise(gameBody(game, settle([hand('win')]))))]);
+  // 4 s: received; the chat confirms it against a fresh read and sends it to the room (shared-room-chat.mjs).
+  assert.equal(received.value?.videoId, uuid(2));
+  assert.ok(currentChatReaction(received.value, slow.context.snapshot, slow.context.presentationContext, Date.now()), 'still current for the room');
+  assert.deepEqual(logs.slow.map(({ outcome, provider, mode }) => ({ outcome, provider, mode })), [{ outcome: 'candidate', provider: 'responded', mode: 'active' }]);
+  assert.ok(logs.slow[0].adviceMs >= 3900 && logs.slow[0].adviceMs < 5000, String(logs.slow[0].adviceMs));
+  // 9 s: the engine's request stops at 6.5 s, inside the reaction's 8 s; one closed timeout line, no text or IDs.
+  assert.equal(missed.value, null);
+  assert.ok(missed.ms >= 6400 && missed.ms < 8000, String(Math.round(missed.ms)));
+  assert.deepEqual(logs.late.map(({ outcome, provider }) => ({ outcome, provider })), [{ outcome: 'timeout', provider: 'remote_unavailable_baseline' }]);
+  assert.deepEqual(Object.keys(logs.late[0]).sort(), ['adviceMs', 'mode', 'outcome', 'provider', 'totalMs']);
+  assert.doesNotMatch(JSON.stringify([logs.slow, logs.late]), /Hej|välkommen|q-a|room-a|alice|linnea|2000000/);
+  // Turn and result advice keep the configured 2.2 s (3.7 s request): a 4 s answer is cut off.
+  assert.equal(turn.value.provider, 'remote_unavailable_baseline'); assert.equal(turn.value.videoId, null);
+  assert.ok(turn.ms >= 3600 && turn.ms < 3990, String(Math.round(turn.ms)));
 });
 
 test('admitted room chat selects exact frozen media by description, never by a versioned filename; game events share its budget', async () => {

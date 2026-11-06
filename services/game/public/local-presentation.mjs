@@ -323,7 +323,7 @@ export async function createLocalPresentation({ player, host, dealerId, version,
       const result = await response.json();
       if (controller.signal.aborted || closed || mode !== startedMode || version() !== revision) return;
       receipt({ event: 'idle-advice', state: 'selected', result, projectRevision: result.projectRevision, configurationSource });
-      if (mode === 'active' && result.videoId) idle.offerVariant({ videoId: result.videoId, requestId, expiresAt: performance.now() + Math.max(0, Math.min(30000, Date.parse(at) + 30000 - Date.now())) });
+      if (mode === 'active' && result.videoId) idle.offerVariant({ videoId: result.videoId, requestId, expiresAt: performance.now() + Math.max(0, Math.min(30000, Date.parse(at) + 30000 - Date.now())) }, { chat: true });
     } catch { /* Advice is optional; automatic idle and gameplay continue. */ }
     finally { if (adviceController === controller) adviceController = null; }
   }
@@ -750,7 +750,7 @@ export async function createLocalPresentation({ player, host, dealerId, version,
       const row = config.idlePolicy?.variants.find(item => item.videoId === value.videoId && item.use === 'openclaw' && item.description?.trim());
       const video = row && config.inventory?.videos.find(item => item.id === row.videoId && item.dealer === dealerId && item.sha256 === value.sha256);
       return Boolean(video && idle?.offerVariant({ videoId: row.videoId, requestId: value.requestId,
-        expiresAt: performance.now() + Math.max(0, Math.min(30000, value.expiresAt - Date.now())) }));
+        expiresAt: performance.now() + Math.max(0, Math.min(30000, value.expiresAt - Date.now())) }, { chat: true }));
     },
     get filmedMaterial() { return config.filmedMaterial?structuredClone(config.filmedMaterial):null; },
     // The package row's frozen landings (frozen-dealer-presentation.mjs configuration), when the dealer has its own.
