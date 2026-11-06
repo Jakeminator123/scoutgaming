@@ -9,7 +9,7 @@ import './admin-companies.css';
 
 const STEP_CHIPS: Record<string, [Tone, string]> = { running: ['info', 'Pågår'], done: ['ok', 'Klart'], skipped: ['', 'Behövs inte'], stopped: ['warn', 'Hinder'] };
 
-function Pick({ id, label, value, disabled, options, onChange }: { id: string; label: string; value: string; disabled: boolean; options: readonly (readonly [string, string])[]; onChange: (value: string) => void }) {
+export function Pick({ id, label, value, disabled, options, onChange }: { id: string; label: string; value: string; disabled: boolean; options: readonly (readonly [string, string])[]; onChange: (value: string) => void }) {
   return <div className="field"><label htmlFor={id}>{label}</label>
     <select id={id} className="input" value={value} disabled={disabled} onChange={event => onChange(event.target.value)}>{options.map(([key, text]) => <option key={key} value={key}>{text}</option>)}</select></div>;
 }

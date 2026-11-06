@@ -1,5 +1,7 @@
 /* Bolaget i nya Admin: kortets nedre del under portalens .room-card-body. */
 .partner-portal .table-card-foot{display:grid;gap:10px;padding:0 16px 14px}
+.partner-portal .table-card-actions{display:flex;flex-wrap:wrap;gap:8px}
+.partner-portal details.table-settings .stack{gap:10px;font-size:14px;color:var(--sg-text)}
 .partner-portal .table-publish{display:grid;gap:8px;min-width:0}
 .partner-portal .table-publish-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;min-height:30px}
 .partner-portal .table-publish-list{display:grid;gap:4px;margin:0;padding-left:16px}

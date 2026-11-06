@@ -1,15 +1,17 @@
 import { CardGrid, ListCard, SceneCover, type SceneCoverData } from '@/components/admin/admin-cards';
 import { oldAdminHref } from '@/components/admin/admin-menu.mjs';
+import { SceneArchiveRemove } from '@/components/admin/scene-archive-remove';
 import { sceneRows } from '@/components/admin/scene-list.mjs';
 import { Badge, Btn, Empty, Note, Page, TechnicalDetails, type Tone } from '@/components/portal/ui';
 import { readAdminCatalog, readAdminDealerStudios, readAdminSaved } from '@/lib/admin-pages';
 
 export const dynamic = 'force-dynamic';
 
-type SceneRow = { key: string; name: string; href: string; lines: (string | null)[]; cover: SceneCoverData; badge: { label: string; tone: string } };
+type SceneRow = { key: string; name: string; href: string; lines: (string | null)[]; cover: SceneCoverData; badge: { label: string; tone: string }; remove?: { dealerId: string; versionId: string } };
 
 const SceneCards = ({ rows, label }: { rows: SceneRow[]; label: string }) => <CardGrid label={label}>{rows.map(row =>
-  <ListCard key={row.key} href={row.href} title={row.name} lines={row.lines} thumb={<SceneCover cover={row.cover} />} badge={<Badge tone={row.badge.tone as Tone}>{row.badge.label}</Badge>} />)}</CardGrid>;
+  <ListCard key={row.key} href={row.href} title={row.name} lines={row.lines} thumb={<SceneCover cover={row.cover} />} badge={<Badge tone={row.badge.tone as Tone}>{row.badge.label}</Badge>}
+    foot={row.remove ? <SceneArchiveRemove {...row.remove} name={row.name} /> : null} />)}</CardGrid>;
 
 export default async function AdminScenesPage() {
   const [{ administration }, { project }, { states, failed }] = await Promise.all([readAdminCatalog(), readAdminSaved(), readAdminDealerStudios()]);

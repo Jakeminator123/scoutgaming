@@ -56,7 +56,7 @@ export function sceneRows({ states, project, rooms }) {
       badge: gaps.length ? { label: 'Blandad', tone: '' } : { label: 'Standard 4', tone: 'ok' },
       lines: [tablesText(tables), gaps.length ? `Avviker: ${listed(gaps)}` : null], used: tables.length > 0 };
   }).sort(byName);
-  const archive = v3Environments(states).map(row => ({ key: `${row.dealerId}:${row.id}`, name: displayName(row.name, `Scen ${row.sequence}`), href: row.href,
+  const archive = v3Environments(states).map(row => ({ key: `${row.dealerId}:${row.id}`, name: displayName(row.name, `Scen ${row.sequence}`), href: row.href, remove: { dealerId: row.dealerId, versionId: row.id },
     badge: V3_STATUS[row.status], lines: [`Dealer: ${row.dealerLabel}`], cover: measuredCover(row.cover) }));
   return { used: environments.filter(row => row.used), unused: environments.filter(row => !row.used), archive };
 }
