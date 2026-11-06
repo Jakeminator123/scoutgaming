@@ -15,7 +15,6 @@ services:
     # Deployar main av sig själv när buildFilter-sökvägarna ändras (huvudagentens beslut 2026-11-06).
     autoDeployTrigger: commit
     # SIGTERM: workern ger pågående försök 20 s; Render väntar upp till 60 s före SIGKILL.
-    maxShutdownDelaySeconds: 60
     healthCheckPath: /healthz
     # Fönstret mellan SIGTERM och SIGKILL; workerns tvingade avslutning (SHUTDOWN.forcedExitMs i
     # lib/config.mjs) ligger före det, så ett avbrutet jobb hinner köas om.
