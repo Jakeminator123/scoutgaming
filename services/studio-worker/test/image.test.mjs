@@ -87,7 +87,15 @@ test('the image copies what main.mjs and the snabblage steps load and installs o
     if (source.startsWith(`${service}/`)) assert.deepEqual(walkFiles(source).filter(file => !files.includes(file) && !data(file) && !file.endsWith('/SOURCE.md')), [], `${source} holds only loaded files and the library's data`);
     else assert.ok(repo.some(file => file.startsWith(source)), `${source} holds a module a step loads`);
   }
-  assert.match(dockerfile, /^USER node$/m, 'the worker never runs as root');
+  // Render mounts the disk owned by root: the entrypoint gives node the state directory, then drops to node before CMD.
+  assert.doesNotMatch(dockerfile, /^USER /m, 'the entrypoint starts as root only to prepare the disk');
+  assert.match(dockerfile, /^ENTRYPOINT \["\/bin\/sh", "\/app\/services\/studio-worker\/entrypoint\.sh"\]$/m);
+  assert.match(dockerfile, /^CMD \["node", "services\/studio-worker\/main\.mjs"\]$/m);
+  const entrypoint = read(`${service}/entrypoint.sh`);
+  assert.match(entrypoint, /mkdir -p \/var\/data\/snabblage && chown node:node \/var\/data\/snabblage/, 'the state directory on the disk belongs to node');
+  assert.match(entrypoint, /^ {2}exec setpriv --reuid=node --regid=node --init-groups -- "\$@"$/m, 'the worker never runs as root');
+  assert.equal(entrypoint.match(/^\s*exec /gm).length, 2, 'every path ends in exec: as node after setpriv, or unchanged when already unprivileged');
+  assert.ok(!entrypoint.includes('\r'), 'LF line endings');
   assert.match(dockerfile, /apt-get install -y --no-install-recommends ffmpeg python3 python3-venv/);
   // Python: the snabblage modules and Dealer Factory each in a venv of their own, pinned, without pip's cache.
   assert.match(dockerfile, /python3 -m venv \/opt\/snabblage-py\s*\\\n\s*&& \/opt\/snabblage-py\/bin\/pip install --no-cache-dir --disable-pip-version-check -r \/opt\/snabblage-py\/requirements\.txt/);
@@ -108,7 +116,7 @@ test('the image copies what main.mjs and the snabblage steps load and installs o
   const allowed = ignore.split('\n').filter(line => line.startsWith('!')).map(line => line.slice(1));
   assert.equal(ignore.split('\n').find(line => line && !line.startsWith('#')), '**');
   const pipelineData = walkFiles(`${service}/pipelines/`).filter(file => data(file) && !file.endsWith('/SOURCE.md'));
-  const expected = [...new Set([...app[0].sources, ...worker, ...pipelineData, ...factory, ...repo])].sort();
+  const expected = [...new Set([...app[0].sources, ...worker, `${service}/entrypoint.sh`, ...pipelineData, ...factory, ...repo])].sort();
   // "dir/*.ext" matches the files with that extension directly in dir, "dir/**" everything below dir; anything else is exact.
   const matches = (pattern, file) => {
     if (pattern.endsWith('/**')) return file.startsWith(pattern.slice(0, -2));

@@ -33,7 +33,7 @@ COPY apps/studio/lib/ apps/studio/lib/
 COPY apps/video-studio/lib/ apps/video-studio/lib/
 COPY apps/video-studio/scene/ apps/video-studio/scene/
 # Workern. test/image.test.mjs kontrollerar listan mot importerna.
-COPY services/studio-worker/main.mjs services/studio-worker/
+COPY services/studio-worker/main.mjs services/studio-worker/entrypoint.sh services/studio-worker/
 COPY services/studio-worker/lib/ services/studio-worker/lib/
 COPY services/studio-worker/kinds/ services/studio-worker/kinds/
 # Snabblägets bibliotek och ny-dealers skript (källa: pipelines/snabblage/SOURCE.md och skript/SOURCE.md); steget körs i en
@@ -41,8 +41,10 @@ COPY services/studio-worker/kinds/ services/studio-worker/kinds/
 COPY services/studio-worker/pipelines/ services/studio-worker/pipelines/
 ENV NODE_ENV=production PORT=10000
 # Arbetskataloger för jobben ligger i /tmp (tmpdir); de tas bort efter varje försök. Snabblägets tillstånd ligger på
-# Render-disken /var/data/snabblage när tjänsten har den (render.yaml).
-USER node
+# Render-disken /var/data/snabblage när tjänsten har den (render.yaml). Render monterar disken ägd av root, så
+# entrypoint.sh startar som root, ger node tillståndsmappen och släpper rättigheterna (setpriv) före CMD: workern kör
+# som node (uid 1000), aldrig som root.
+ENTRYPOINT ["/bin/sh", "/app/services/studio-worker/entrypoint.sh"]
 EXPOSE 10000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:' + (process.env.PORT || '10000') + '/healthz').then(r => { if (!r.ok) process.exit(1); }).catch(() => process.exit(1))"

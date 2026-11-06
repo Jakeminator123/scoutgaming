@@ -4,6 +4,7 @@
 !services/studio-worker/package.json
 !services/studio-worker/package-lock.json
 !services/studio-worker/main.mjs
+!services/studio-worker/entrypoint.sh
 !services/studio-worker/lib/*.mjs
 !services/studio-worker/kinds/*.mjs
 !services/studio-worker/pipelines/snabblage/step.mjs
