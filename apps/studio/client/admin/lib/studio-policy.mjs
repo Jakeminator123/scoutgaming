@@ -299,7 +299,7 @@ export function studioClipUsage(project, inventory, dealerId, slot, videoId, var
       const hasPhrase=bindings.some(row=>row.triggerIds.some(id=>isChatClipPath(project.triggers.find(trigger=>trigger.id===id)?.path)));
       const phraseRules=!hasPhrase?[]:bindings.length!==1?['Flera klippbindningar: frasstyrt OpenClaw-val är inte tillgängligt.']
         :[`Alla sparade villkor: ${conditions(bindings[0].triggerIds).join('; ')}. Prioritet ${bindings[0].priority}.`];
-      return result(true, [`OpenClaw kan föreslå klippet vid chatt, tur eller resultat när miljöns vila står på OpenClaw.${scope.policy.rotation ? ' Det ingår också i vilosekvensen.' : ''}`, ...description, ...phraseRules]);
+      return result(true, [`OpenClaw kan föreslå klippet vid chatt, tur eller resultat när scenens vila står på OpenClaw.${scope.policy.rotation ? ' Det ingår också i vilosekvensen.' : ''}`, ...description, ...phraseRules]);
     }
     const definitions = scope.line.variants.filter(row => row.videoGenerationId === videoId && selectionFor(row).rules && row.triggerIds.length);
     return result(true, definitions.length ? definitions.map(row => `Sparade villkor (alla): ${conditions(row.triggerIds).join('; ')}.${row.triggerIds.every(id=>project.triggers.find(trigger=>trigger.id===id)?.path.startsWith('event.'))?' Händelseregel vid utdelning, vändning, tur eller resultat; kräver publicerat regelläge.':' Grundloopens speltrigger stöder endast händelsevillkor; denna kombination är inte ansluten.'}`)
@@ -311,7 +311,7 @@ export function studioClipUsage(project, inventory, dealerId, slot, videoId, var
     : scope.line.variants.some(row=>row.videoGenerationId===videoId);
   if (!configured) return result(false, ['Vald för prov; inte kopplad i projektutkastet.']);
   if (slot.eventId === 'transition.shoe') return result(true, ['Det publicerade standardklippet används i filmsekvenser med känd poskedja när rörelsen behövs. Sparade alternativ väljs inte automatiskt.']);
-  if (isSceneTransitionEvent(slot.eventId)) return result(true, ['Spelas i helbild över hela miljön när dealern kommer in eller går ut: ingen dealerplan, autoScale eller klippassning.', 'Spelkopplingen som startar klippet är ännu inte ansluten. Ett tomt fack spärrar varken spel eller publicering.']);
+  if (isSceneTransitionEvent(slot.eventId)) return result(true, ['Spelas i helbild över hela scenen när dealern kommer in eller går ut: ingen dealerplan, autoScale eller klippassning.', 'Spelkopplingen som startar klippet är ännu inte ansluten. Ett tomt fack spärrar varken spel eller publicering.']);
   const exactVariant=scope.line.variants.find(row=>row.id===variantId&&row.videoGenerationId===videoId);
   const standard = scope.family ? scope.family.standardIds[0] === videoId
     : (!exactVariant||exactVariant.id===scope.line.baselineVariantId) && (slot.sourceType==='speak'?currentClipId(project,dealerId,slot,scope.line.baselineVariantId,inventory):scope.line.variants.find(row=>row.id===scope.line.baselineVariantId)?.videoGenerationId) === videoId;

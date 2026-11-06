@@ -61,7 +61,7 @@ test('ett standardbord får sin uppmätta placering, också från ett eget bord'
   const custom = structuredClone(lane); custom.layers.table = { enabled: true, default: OWN, allowed: [OWN] }; custom.composition.desktop.table.y += .05;
   custom.composition.blackjackTables = custom.composition.blackjackTables.map(row => ({ ...row, tableId: OWN }));
   const start = withScene(project, custom);
-  assert.deepEqual(standardFourGaps(custom, start, manifests), ['bord', 'placering']);
+  assert.deepEqual(standardFourGaps(custom, start, manifests), ['bord', 'bordets plats']);
   const standard = tableStandardFor({ dealerId: 'clown', project: start, manifests, tableId: NORDIC });
   const next = withTable(start, custom, NORDIC, standard);
   assert.equal(next.layers.table.default, NORDIC);
@@ -90,7 +90,7 @@ test('listans kort leder till scenens sida, och sidan ritas med kortets märke',
   const Page = jsxRequire(import.meta.url, overrides)('../../app/admin/ny/scenes/[id]/page.tsx').default;
   renderToStaticMarkup(await Page({ params: Promise.resolve({ id: lane.id }) }));
   assert.deepEqual([seen[0].sceneId, seen[0].name, seen[0].badge.label], [lane.id, 'Clown · Hall', 'Blandad'], 'utan manifest går placeringen inte att jämföra');
-  assert.equal(seen[0].gaps, 'Avviker: placering');
+  assert.equal(seen[0].gaps, 'Avviker: bordets plats');
   await assert.rejects(Page({ params: Promise.resolve({ id: 'saknas' }) }), /not-found/);
 });
 

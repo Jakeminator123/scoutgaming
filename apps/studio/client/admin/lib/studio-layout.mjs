@@ -31,7 +31,7 @@ export function slotExplanation(slot) {
   if(slot.eventId.startsWith('deal.player.')&&/^box[0-6]$/.test(slot.situation))return `När ett kort delas till spelarplats ${Number(slot.situation.slice(3))+1}.`;
   if(slot.eventId==='deal.dealer')return slot.situation==='dealer-hole'?'När dealerns dolda kort delas.':'När dealern får ett öppet kort, även tredje och senare kort.';
   if(slot.eventId==='transition.shoe')return slot.situation==='from-shoe'?'Dealern återgår till vila efter sista kortet.':'Dealern gör sig redo före första kortet.';
-  if(isSceneTransitionEvent(slot.eventId))return slot.situation==='exit'?'Dealern lämnar bordet. Helscensklipp i 16:9 över hela miljön, utan dealerplan.':'Dealern kommer in och sätter sig. Helscensklipp i 16:9 över hela miljön, utan dealerplan.';
+  if(isSceneTransitionEvent(slot.eventId))return slot.situation==='exit'?'Dealern lämnar bordet. Helscensklipp i 16:9 över hela scenen, utan dealerplan.':'Dealern kommer in och sätter sig. Helscensklipp i 16:9 över hela scenen, utan dealerplan.';
   return ({'idle.ready':'Dealern väntar mellan spelhändelserna.','reveal.dealer':'När dealerns dolda kort vänds upp.',
     'turn.player':'Spelarens tur att välja nästa drag.','settle.blackjack':'Rundan avslutas med blackjack.',
     'settle.dealerBust':'Rundan avslutas när dealern har gått över 21.','settle.win':'Rundan avslutas med vinst.',

@@ -41,18 +41,18 @@ async function setup(answers = []) {
     journal: { plan: async rad => rows.plan.push(rad), betalt: async rad => rows.betalt.push(rad) },
     runway: { client: async () => ({ asset: created.asset, task: created.task, download: created.download, submit: (path, body) => submitTask(path, body, { key: KEY, fetchImpl }) }) },
   };
-  const vila = join(root, 'arga-clownen_vila.png'), keyframe = join(root, 'dealer_keyframe.png'), video = join(root, 'paow_andas_x3.mp4');
+  const vila = join(root, 'arga-clownen_vila.png'), keyframe = join(root, 'dealer_keyframe.png'), video = join(root, 'omgor1-pos5-kalla.mp4');
   await writeFile(vila, Buffer.from('\x89PNG vila-bilden'));
   await writeFile(keyframe, Buffer.from('\x89PNG referensbilden'));
   await writeFile(video, Buffer.from('....ftypisom andas'));
   return { root, ctx, posts, logs, rows, files: { vila, keyframe, video } };
 }
 
-// Exakt som dealer.mjs planerar dem (steg j och i).
+// Exakt som dealer.mjs planerar dem (steg j, och steget omgor för ett blockklipp).
 const beteende = vila => ({ id: 'dealer-blinkar-a', steg: 'dealer', endpoint: '/v1/image_to_video', model: 'wan3', credits: { ovre: 100, forvantat: 100 }, text: 'blinkar kandidat a',
   refs: { vila }, body: { model: 'wan3', promptText: 'the dealer blinks', ratio: 'auto_1080p', duration: 5, audio: false, promptImage: [{ uri: { $ref: 'vila' }, position: 'first' }, { uri: { $ref: 'vila' }, position: 'last' }] } });
-const vilan = (video, keyframe) => ({ id: 'dealer-vila-andas', steg: 'dealer', endpoint: '/v1/video_to_video', model: 'aleph2', credits: { ovre: 137, forvantat: 112 }, text: 'standardvila',
-  refs: { video, keyframe }, body: { model: 'aleph2', videoUri: { $ref: 'video' }, promptText: 'keep breathing', keyframes: [{ uri: { $ref: 'keyframe' }, seconds: 0 }], outputFormat: 'mp4', seed: 4242 } });
+const vilan = (video, keyframe) => ({ id: 'omgor1-pos5', steg: 'dealer', endpoint: '/v1/video_to_video', model: 'aleph2', credits: { ovre: 46, forvantat: 28 }, text: 'omgörning 1: pos5',
+  refs: { video, keyframe }, body: { model: 'aleph2', videoUri: { $ref: 'video' }, promptText: 'keep the dealing motion', keyframes: [{ uri: { $ref: 'keyframe' }, seconds: 0 }], outputFormat: 'mp4', seed: 4242 } });
 const DATA_PNG = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/, DATA_MP4 = /^data:video\/mp4;base64,[A-Za-z0-9+/=]+$/;
 
 test('the request Runway gets: wan3 and aleph2 bodies carry the references as addresses, field for field as the accepted request', async () => {
@@ -60,7 +60,7 @@ test('the request Runway gets: wan3 and aleph2 bodies carry the references as ad
   await planeraJobb(ctx, beteende(files.vila));
   await planeraJobb(ctx, vilan(files.video, files.keyframe));
   assert.equal((await skickaJobb(ctx, 'dealer-blinkar-a')).status, 'submitted');
-  assert.equal((await skickaJobb(ctx, 'dealer-vila-andas')).status, 'submitted');
+  assert.equal((await skickaJobb(ctx, 'omgor1-pos5')).status, 'submitted');
   const [wan3, aleph2] = posts;
   assert.equal(wan3.path, '/v1/image_to_video');
   assert.deepEqual(Object.keys(wan3.body), GODKAND_WAN3, 'samma fält som begäran Runway godtog, och inget seed (wan3 tar inget)');
@@ -163,7 +163,7 @@ emit({ type: 'result', files: {}, steg: { status: 'klar' } });
   assert.match([...stored.values()].find(text => text.startsWith('# Jobb')), /dealer-gest-a AVVISAD \| svar: HTTP 422 runway_request_failed/);
 });
 
-test('the cap lets Försök igen through for exactly the seven rejected jobs: 1 043 paid + 737 reserved ≤ 1 867', async () => {
+test('the cap lets Försök igen through for exactly the rejected wan3 jobs: 1 043 paid + 800 reserved ≤ 1 930', async () => {
   const state = await mkdtemp(join(tmpdir(), 'snabb-jobb-cap-'));
   const roots = defaultRoots({ state }), namn = 'arga-clownen';
   const out = join(roots.dealerFactory, 'dealer_outputs', namn), generated = join(out, 'generated');
@@ -175,23 +175,23 @@ test('the cap lets Försök igen through for exactly the seven rejected jobs: 1 
     blocks[b] = { status: 'SUCCEEDED', taskId: `task-${b}`, keyframeSha256: sha('referensbild'), qa: { framesOk: true }, generatedSha256: sha(`block ${b}`) };
   }
   await writeFile(join(out, 'state.json'), JSON.stringify({ blocks }));
-  const sju = ['dealer-vila-andas', 'dealer-blinkar-a', 'dealer-blinkar-b', 'dealer-kliar-huvud-a', 'dealer-kliar-huvud-b', 'dealer-gest-a', 'dealer-gest-b'];
+  const sju = ['dealer-andning-a', 'dealer-andning-b', 'dealer-blinkar-a', 'dealer-blinkar-b', 'dealer-kliar-huvud-a', 'dealer-kliar-huvud-b', 'dealer-gest-a', 'dealer-gest-b'];
   for (const id of sju) {
     await mkdir(join(roots.nyDealer, namn, 'snabblage', 'jobb', id), { recursive: true });
     await writeFile(join(roots.nyDealer, namn, 'snabblage', 'jobb', id, 'status.json'), JSON.stringify({ status: 'rejected' }));
   }
-  // Planens dealersteg (planera.mjs, kostnad.mjs): taket 1 867 är hela kedjans högsta kostnad med foto.
+  // Planens dealersteg (planera.mjs, kostnad.mjs): 1 930 är hela kedjans högsta kostnad med foto (grundloopen wan3 × 2).
   const plan = { steg: [{ id: 'portratt', jobb: [] }, { id: 'dealer', jobb: [{ id: 'dealer-referensbild', ovre: 8 },
     { id: 'dealer-block_01', ovre: 277 }, { id: 'dealer-block_02', ovre: 229 }, { id: 'dealer-block_03', ovre: 215 }, { id: 'dealer-block_04', ovre: 219 }, { id: 'dealer-block_05', ovre: 182 },
-    { id: 'dealer-vila-andas', ovre: 137 }, ...sju.slice(1).map(id => ({ id, ovre: 100 }))] }] };
+    ...sju.map(id => ({ id, ovre: 100 }))] }] };
   const tak = plan.steg[1].jobb.reduce((sum, row) => sum + row.ovre, 0);
-  assert.equal(tak, 1867);
-  // Journalen från körningen: referensbild 7, blocken 252 + 224 + 196 + 196 + 168, de sju avvisade med 0.
+  assert.equal(tak, 1930);
+  // Journalen från körningen: referensbild 7, blocken 252 + 224 + 196 + 196 + 168, de åtta avvisade med 0.
   const journal = { entries: [['dealer-referensbild', 7], ['dealer-block_01', 252], ['dealer-block_02', 224], ['dealer-block_03', 196], ['dealer-block_04', 196], ['dealer-block_05', 168],
     ...sju.map(id => [id, 0])].map(([job, credits]) => ({ type: 'BETALT', step: 'dealer', job, credits })) };
   const paid = paidInJournals([journal], { jobPrice: job => plan.steg[1].jobb.find(row => row.id === job)?.ovre ?? null, stepPrice: () => tak });
   assert.equal(paid.credits, 1043);
   const reserved = stepReservation({ plan, steg: 'dealer', counted: paid.jobs, state: snabbStepState({ roots, namn }) });
-  assert.equal(reserved, 737, 'de sju omskickade jobben reserveras; blocken och referensbilden är betalda och klara');
+  assert.equal(reserved, 800, 'de åtta omskickade jobben reserveras; blocken och referensbilden är betalda och klara');
   assert.ok(paid.credits + reserved <= tak);
 });
