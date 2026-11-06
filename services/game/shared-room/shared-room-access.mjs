@@ -1,6 +1,6 @@
 import {createOperatorStore} from '../../../packages/operators/server/operator-store.mjs';
 import {createGameEntrySelector} from '../../../packages/presentation/server/game-entry-selector.mjs';
-import {readPackagePresentation,resolvePackageRoomDealer} from '../../../packages/presentation/server/presentation-package.mjs';
+import {canonicalPresentation,readPackagePresentation,resolvePackageRoomDealer,runWithPresentationMemo} from '../../../packages/presentation/server/presentation-package.mjs';
 import {packageRoomAuthority} from '../../../packages/presentation/server/package-rooms.mjs';
 import {isPresentationRoom,roomGame} from '../../../packages/presentation/contracts/presentation-room.mjs';
 import {isGameLaneId} from '../../../packages/presentation/contracts/game-lane-id.mjs';
@@ -17,7 +17,7 @@ const deny=()=>{throw new StudioStorageError('studio_forbidden',403);};
 const unavailable=()=>{throw new StudioStorageError('studio_storage_unavailable',503);};
 const id=value=>typeof value==='string'&&/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value);
 const keys=['actorId','sessionId','operatorId','roomId','packageRevision','expiresAt'];
-const same=(a,b)=>canonicalStudioJson(a)===canonicalStudioJson(b);
+const same=(a,b)=>a===b||canonicalPresentation(a)===canonicalPresentation(b);
 const layerIdentity=({label,...value})=>value;
 const aborted=signal=>{if(signal?.aborted)throw signal.reason??new DOMException('Aborted','AbortError');};
 const refuse=code=>{throw new StudioStorageError(code,403);};
@@ -60,7 +60,15 @@ export function createSharedRoomAccess({auth,commandAuth,repository,scope,now=Da
     ||!repository||!['transaction','withTransactionClient','readDocument'].every(key=>typeof repository[key]==='function')
     ||!same(scope,validateStudioScope(repository.scope)))throw new TypeError('Explicit scoped room access required');
   const parameters=[scope.environment,scope.workspaceId];
-  async function current(roomId,signal,details=false,value=null) {
+  // Jakob 6 Nov 2026: a click took 2 s to reach the table. A command, each socket's check and each frame read the room
+  // through current(), which decompressed, validated, hashed and compared the whole package every time, most of it
+  // under the global lock. A package's bytes never change, so each is decoded once here (the key is the bytes:
+  // a new publication is a new entry). Authority is still read fresh: only the decoding of the same bytes is kept.
+  const presentations=new Map();
+  const decoded=work=>runWithPresentationMemo(presentations,work);
+  const current=(...args)=>decoded(()=>readCurrent(...args));
+  const presentationContextLocked=(...args)=>decoded(()=>readContextLocked(...args));
+  async function readCurrent(roomId,signal,details=false,value=null) {
     aborted(signal);
     return repository.transaction(()=>repository.withTransactionClient(async client=>{
       aborted(signal);
@@ -179,7 +187,7 @@ export function createSharedRoomAccess({auth,commandAuth,repository,scope,now=Da
     aborted(signal);
     return repository.withTransactionClient(()=>presentationContextLocked(roomId,{operatorId,configVersion,signal}));
   }
-  async function presentationContextLocked(roomId,{operatorId,configVersion,signal}) {
+  async function readContextLocked(roomId,{operatorId,configVersion,signal}) {
     return repository.transaction(()=>repository.withTransactionClient(async client=>{
       const saved=await current(roomId,signal,true);aborted(signal);
       const {operator,pack,room,presentation,administration}=saved;

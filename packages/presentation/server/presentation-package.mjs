@@ -119,6 +119,17 @@ const deepFreeze = value => {
   if (value && typeof value === 'object' && !Object.isFrozen(value)) { Object.freeze(value); for (const item of Object.values(value)) deepFreeze(item); }
   return value;
 };
+// A shared presentation is compared and hashed on every read of a room (shared-room-access.mjs). It never changes,
+// so its canonical text stays with it; anything else is written out as before.
+const canonicalTexts = new WeakMap();
+export function canonicalPresentation(value) {
+  const kept = canonicalTexts.get(value);
+  if (kept === undefined) return canonicalStudioJson(value);
+  if (kept !== null) return kept;
+  const text = canonicalStudioJson(value);
+  canonicalTexts.set(value, text);
+  return text;
+}
 const sameEnvelope = (a, b) => a.data === b.data && a.encoding === b.encoding && a.format === b.format;
 function decodeOnce(envelope) {
   const memo = presentationMemo.getStore();
@@ -126,6 +137,7 @@ function decodeOnce(envelope) {
   const key = envelope?.sha256, kept = memo.get(key);
   if (kept && sameEnvelope(kept.envelope, envelope)) { memo.delete(key); memo.set(key, kept); return kept.presentation; }
   const presentation = deepFreeze(decodePresentationPackage(envelope));
+  canonicalTexts.set(presentation, null);
   memo.delete(key); memo.set(key, { envelope, presentation });
   if (memo.size > PRESENTATION_MEMO_LIMIT) memo.delete(memo.keys().next().value);
   return presentation;
