@@ -3,16 +3,19 @@ import { headers } from 'next/headers';
 import { dealerStudioStates } from '../components/admin/admin-list-view.mjs';
 import { validateProfile } from './dealers/dealer-forge-catalog.mjs';
 import { createDealerForgeStore } from './dealers/dealer-forge-store.mjs';
+import { STANDARD_OPERATOR_ROLES } from './operator-admin-api.mjs';
 import { authorizedUiSession } from './ui-server';
 
 // Serverdelen för Admins Next-sidor. Varje läsning går genom adminSession, som kör samma behörighet som gamla
 // Admin (rollen admin eller superadmin; utloggad skickas till inloggningen). Layouten och sidan renderas var för
 // sig, så en sida får aldrig lita på att layouten redan kontrollerat. cache() gäller bara den pågående begäran.
-export type AdminOperator = { id: string; slug: string; name: string; status: string; packageRevision: number | null; archivedAt: number | null };
+/** Det bolaget får ändra själv (partner-assignment.mjs adminAssignmentView). */
+export type CompanyChoicesView = { allow: Record<string, boolean>; adjustable: Record<string, boolean>; limitPresets: string[]; languages: string[]; options: { limitPresets: string[]; languages: string[] } };
+export type AdminOperator = { id: string; slug: string; name: string; status: string; packageRevision: number | null; archivedAt: number | null; packageLanes?: string[]; assignment?: CompanyChoicesView | null };
 export type AdminRoom = { id: string; name: string; operatorId: string; game: string; state: string; compositionId: string; published: boolean; playable: boolean;
   dealers: { id: string; name: string }[]; playUrl: string | null; settingsMissing?: boolean; materialWarning?: string };
 export type AdminDealer = { id: string; name: string; archived: boolean };
-export type AdminComposition = { id: string; name: string };
+export type AdminComposition = { id: string; name: string; dealerIds?: string[] };
 export type AdminCatalog = { administration: { revisions: { project: string; administration: string }; operators: AdminOperator[]; rooms: AdminRoom[]; dealers: AdminDealer[]; compositions: AdminComposition[] } };
 
 export const adminPagePath = cache(async () => (await headers()).get('x-admin-page') || '/admin/ny');
@@ -27,6 +30,14 @@ export const readAdminCatalog = cache(async () => await (await adminSession()).n
 
 /** Det sparade projektet och administrationen (dealers, äldre scener, material, spelbordens inställningar). */
 export const readAdminSaved = cache(async () => (await adminSession()).native.gamePolicy.readSaved());
+
+/** Bolagets team, samma läsning som /studio/api/admin/workspace/company-team; null när bolaget inte finns. */
+export const readAdminCompanyTeam = cache(async (operatorId: string) => {
+  const { native } = await adminSession();
+  if (typeof native.listOperatorDirectory !== 'function') throw Object.assign(new Error('studio_operator_directory_unavailable'), { statusCode: 503 });
+  const [operator] = await native.listOperatorDirectory(operatorId);
+  return operator ? { operator, standardRoles: STANDARD_OPERATOR_ROLES.map(role => ({ id: role.id, label: role.label, permissions: [...role.permissions] })) } : null;
+});
 
 /** Klippregistret, samma som /studio/api/videos. */
 export const readAdminVideos = cache(async () => {
