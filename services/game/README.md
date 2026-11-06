@@ -8,9 +8,10 @@
 | [storage/](storage/README.md) | PostgreSQL-pooler, läsarportar, publicerade presentationspaket och Blob-medieadaptrar |
 | `games/roulette/` | Rouletteregler, kommandon, åtkomst och lagring |
 | [shared-room/](shared-room/) | Delat bord: åtkomst, kanal, kommandon och kommandokontrakt, HTTP, WebSocket-uppgradering, ursprung, chatt, rummets presentation och rummets uppspelningsvillkor |
-| [chat/](chat/) | Dealerchatt via OpenClaw, svarsström, registrerad chattkontext, Director-inställningar och transkribering |
+| [chat/](chat/) | Dealerchatt via OpenClaw, svarsström, registrerad chattkontext och Director-inställningar |
 | [speech/](speech/) | Talets transport: biljett-auth, strömrelä, workerbindning, Cartesia-/ElevenLabs-PCM-källor och den rörliga workerkanalen, samt den delade taljournalen (`postgres-speech-journal.mjs`) och `dealer-speech-*`. Genererat tal ligger i `speech/generated/` och rörligt tal och driftväljaren i `speech/moving/`. En av tre `ws`-konsumenter i motorn; `shared-room/shared-room-upgrade.mjs` (delade bordets WebSocket-uppgradering) och `speech/moving/moving-speech-runtime.mjs` laddar också `ws` via `createRequire`, så `ws` får inte tas bort ur motorns manifest när talet pensioneras. Tal är pausat; koden används oförändrad |
 | [presentation/](presentation/) | Presentations-API, kapabiliteter, urval, filmad giv, partnerpresentation, komposition, nativeobservationer och den läsande genereringsytan |
+| `games/secure-random.mjs`, `games/core-boundary.json` | Spelens slumpport (all spelavgörande slump via `packages/game-rng`, se [RNG](../../docs/games/RNG.md)) och kärnans gräns och `coreSha` (`tools/core-boundary.mjs`) |
 | `games/blackjack/round.mjs`, `core.mjs` | Gemensamma handregler och ren regelkärna |
 | `games/blackjack/table/` | Platser, kommandon, samtidighet och plånboks-/lagringsadaptrar kring kärnan |
 | `games/blackjack/presentation/` | Översätter committade spelhändelser till presentation, stabila replikidentiteter, mottagning och rummets vila |
@@ -44,14 +45,14 @@ TTS och GPU-arbete utförs utanför regelkärnan. Vissa taladaptrar delar fortfa
 - `packages/navigation`: navigationskontrakt; `packages/shared`: bland annat kommandosignering och den rena sko-regeln.
 - `packages/director`: Director-kontrakt; game-adaptern `chat/director-settings.mjs` väljer miljöfiler och datarot.
 
-Motorn importerar ingenting från `services/astrid-gpu-worker`; talreläets providerkällor, workerbindning och strömtransport ligger i [speech/](speech/) och `ws` är motorns eget låsta beroende. Astrid-mappen avvecklas separat.
+Talreläets providerkällor, workerbindning och strömtransport ligger i [speech/](speech/) och `ws` är motorns eget låsta beroende.
 
 Spelmotorn behåller sina pooler, miljöval och läsarportar. Blandning, kort, plånbok och utbetalningar ägs alltid här. Publika vägar (`/admin`, `/partner`, `/lobby`, `/play/blackjack`, `/play/roulette`, `/studio`), protokollvärdet `owner:web` och medie-ID:n med proveniens `web/public/` är stabila kontrakt.
 
 ## Drift och data
 
 - Neon äger spel-, konto-, Admin- och publiceringsdata; Blob äger mediebytes. Motorn kör bara PostgreSQL (ingen variabel väljer databas), kör alltid med Neon som Studio-register och privat Blob (fast i koden, ingen variabel väljer dem) och har ingen SQLite- eller diskreserv; satt `CROUPIER_DATA_DIR` stoppar starten.
-- Genererat tal kräver Neon-journal för GPU-sessioner, strömförfrågningar och fullfilsjobb; fullfilernas ljud och video går via den privata Blob-adaptern. Det finns ingen valbar diskjournal eller separat operatörs-QA-reservation. Isolerade prov använder samma journal med syntetiska SQL-/providerportar.
+- Genererat tal kräver Neon-journal för GPU-sessioner och strömförfrågningar. Helfilstalet är borttaget; journalens lagrade fullfilsrader ligger kvar som data. Det finns ingen valbar diskjournal eller separat operatörs-QA-reservation. Isolerade prov använder samma journal med syntetiska SQL-/providerportar.
 - `CROUPIER_STREAM_LANE=lissabon-stream-lane` är ett anslutnings-ID som `ops/cloud/config.mjs` sätter för spelprocessen; det är ingen panelpost. Lissabon-gästprofilerna är borttagna.
 - Miljövariabler: [ENVIRONMENT-VARIABLES](../../docs/operations/ENVIRONMENT-VARIABLES.md#render-croupier-v3-spelmotorn). Deploy och kontroller: [RENDER-V3](../../ops/cloud/RENDER-V3.md). Driftkarta och schemaordning: [CLOUD-DELIVERY](../../docs/operations/CLOUD-DELIVERY.md). Backup och återgång: [ENVIRONMENT-RESTORATION](../../docs/operations/ENVIRONMENT-RESTORATION.md). Tekniska format: [PRESENTATION-RUNTIME](../../docs/media/PRESENTATION-RUNTIME.md).
 

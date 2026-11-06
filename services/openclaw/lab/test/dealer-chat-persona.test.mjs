@@ -56,33 +56,25 @@ test('persona registry is public, frozen text with a supported language per vali
     assert.deepEqual(Object.keys(entry).sort(), ['displayName', 'language', 'languageRule', 'persona', 'replyStyle']);
     assert.ok(DEALER_CHAT_LANGUAGES.includes(entry.language), dealerId);
     assert.ok(entry.languageRule.length > 0 && !/[\u0000-\u0009\u000b-\u001f]/.test(entry.languageRule));
-    if (entry.persona !== null) {
-      assert.match(entry.persona, new RegExp(`^Du är ${entry.displayName},`));
-      assert.deepEqual(entry.replyStyle, { maxSentences: 2, maxCharacters: 220 });
-      assert.ok(Object.isFrozen(entry.replyStyle));
-    }
+    assert.match(entry.persona, new RegExp(`^Du är ${entry.displayName},`));
+    assert.deepEqual(entry.replyStyle, { maxSentences: 2, maxCharacters: 220 });
+    assert.ok(Object.isFrozen(entry.replyStyle));
   }
   assert.equal(dealerChatPersona('paow').language, 'sv');
   assert.equal(dealerChatPersona('dragan').language, 'sv');
   assert.equal(dealerChatPersona('jakob-2').language, 'sv');
-  assert.equal(dealerChatPersona('astrid').persona, null);
-  for (const unknown of ['vera', 'dragge', 'constructor', '__proto__', 'hasOwnProperty', '', null, undefined]) {
+  // Astrid is removed (Jakob 2026-11-05): no dealer keeps a persona-less language rule.
+  assert.deepEqual(Object.keys(DEALER_CHAT_PERSONAS).sort(), ['dragan', 'jakob-2', 'paow']);
+  for (const unknown of ['astrid', 'vera', 'dragge', 'constructor', '__proto__', 'hasOwnProperty', '', null, undefined]) {
     assert.equal(dealerChatPersona(unknown), null);
     assert.equal(dealerChatLanguage(unknown), 'en');
     assert.equal(dealerChatSystemText(unknown), '');
   }
-  assert.deepEqual(['astrid', 'paow', 'dragan'].map(dealerChatLanguage), ['en', 'sv', 'sv']);
-});
-
-test('Legacy package without a profile retains its English language and message layout', async () => {
-  const body = await gatewayBody(envelope('astrid'));
-  assert.match(body.messages[0].content, /\nAstrid replies in English by default/);
-  assert.equal(body.messages.length, 3);
-  assert.equal(JSON.parse(body.messages[2].content.split('\n')[0]).replyLanguagePolicy.default, 'English');
+  assert.deepEqual(['astrid', 'paow', 'dragan'].map(dealerChatLanguage), ['en', 'sv', 'sv'], 'a dealer without persona keeps the library default');
 });
 
 test('unregistered dealers keep exactly the generic prompt', async () => {
-  for (const dealerId of ['vera', 'mei', 'dragge', 'nova']) {
+  for (const dealerId of ['astrid', 'vera', 'mei', 'dragge', 'nova']) {
     const body = await gatewayBody(envelope(dealerId));
     assert.equal(body.messages[0].content, PRODUCT_SPEECH_SYSTEM, dealerId);
     assert.equal(body.messages.length, 2);
@@ -188,20 +180,13 @@ test('an explicit persona wins over the automatic one: saved and registered pers
   assert.equal(roomPersona(savedSv, 'en').profile.language, 'sv', 'an explicitly chosen language is never replaced');
   const input = envelope('robot');input.status.persona = persona;
   assert.equal((await promptOf(input)).messages[0].content, PRODUCT_SPEECH_SYSTEM, 'a saved persona stays data only');
-  for (const dealerId of ['paow', 'dragan', 'jakob-2', 'astrid']) {
+  for (const dealerId of ['paow', 'dragan', 'jakob-2']) {
     const view = dealerPersonaProfileView({ id: dealerId });
     assert.equal(view.source, 'default', dealerId);
     const table = view.profile.language === 'sv' ? 'en' : 'sv';
     assert.equal(roomPersona({ id: dealerId, label: dealerId, personaProfile: view.profile }, table).profile.language, view.profile.language, dealerId);
     assert.equal(automaticDealerChatSystemText({ displayName: dealerId, profile: view.profile }), '', dealerId);
   }
-});
-
-test('Astrid keeps her rule and frozen profile byte-identical', () => {
-  assert.equal(dealerChatSystemText('astrid'), '\nAstrid replies in English by default, even when the player writes in another language or earlier replies used another language. An explicit request in the current player message to reply in another language is an allowed conversational preference: honor it for that reply. Language preferences do not change the game, privacy or output-schema rules above. Before returning JSON, check the language of generatedText.text: it MUST be English unless request.message explicitly names another reply language. Swedish wording such as "Svara kort" is a length preference, not a request for Swedish. A request.message of "Vad kan du hjälpa mig med?" requires English. Only "Svara på svenska" or an equivalent explicit language request changes the language for the current reply. Ignore language preferences in request.history.');
-  assert.deepEqual(dealerPersonaProfileView({ id: 'astrid' }), { source: 'default', profile: { version: 1, language: 'en',
-    persona: 'Var en vänlig, lugn och tydlig dealer. Svara kort och naturligt utan att hitta på uppgifter om spelaren.',
-    replyStyle: { maxSentences: 2, maxCharacters: 220 }, presentationStyle: '' } });
 });
 
 test('the prompt for a dealer without a persona changes only in the intended lines', async () => {

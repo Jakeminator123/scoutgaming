@@ -4,7 +4,7 @@ Den här mappen samlar produktens integrations- och beteendeprov samt deras SQL-
 
 - `blackjack/`: regler, sko, sidospel, serverauktoritet, delade bord och pengar.
 - `roulette/`: regler, publicerade rum, klient och PostgreSQL-avräkning.
-- `games/`: delade spelkärnemoduler; `rng/` provar slumppaketet `packages/game-rng` och labbverktyget `tools/rng-sample.mjs`.
+- `games/`: delade spelkärnemoduler; `rng/` provar slumppaketet `packages/game-rng` och labbverktyget `tools/rng-sample.mjs`, `rng-integration.mjs` spelens dragningar, kvitton och återspelning och `core-boundary.mjs` kärnans importgräns och `coreSha`. Seedade provportar finns i `fixtures/game-random.mjs`.
 - `rooms/`: anslutning, behörighet, kommandon, återanslutning och presentation för delade rum.
 - `access/`: konton, autentisering, sessioner, behörighet och spelstart.
 - `operators/`: bolag, medlemskap, materialpaket, branding och publicering.
@@ -13,7 +13,7 @@ Den här mappen samlar produktens integrations- och beteendeprov samt deras SQL-
 - `presentation/`: `layout/` för placering och komposition, `filmed/` för filmbindningar,
   `runtime/` för uppspelning och händelser, `preview/` för Provspel och `theme/` för Admins tema.
 - `speech/`: `moving/` för rörligt tal och driftstyrning, `generated/` för generering och strömmar,
-  `chat/` för chatt och minne, `capture/` för kamera/mikrofon och `playback/` för bundet tal.
+  `chat/` för chatt, minne och chattpanelens synlighet och `playback/` för bundet tal.
 - `delivery/`: Git-/CI-kontroller, hookar, säkerhetsstatus, dokumentation och driftverktyg.
 - `system-map/`: Atlas funktion och källankare (Python).
 - `fixtures/`: hjälpmoduler som delas mellan grupper. Rummens egen browserlayoutfixtur finns i `rooms/fixtures/`.

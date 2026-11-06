@@ -1,11 +1,13 @@
 // K02: pure blackjack rule core with explicit randomness.
 // Ported from Kevin's vendor/croupier/shoe-game.mjs @ 5aa7ed1. The core performs no SQL,
 // file, network, timer, wallet, video or lipsync work and reads no clock or ambient
-// randomness. Every random sample, nonce and id comes from `inputs.random`; the caller
-// (K03 coordinator) owns balances, receipts, audit writes and timing.
+// randomness. Every shuffle is one journaled packages/game-rng draw from `inputs.random`
+// (../secure-random.mjs in production), and every nonce and id comes from the same port;
+// the caller (K03 coordinator) owns balances, receipts, audit writes and timing.
 import { SHOE_RULES, SHOE_RESERVE_POLICY, roundCardReserve } from '../../../../packages/shared/blackjack-shoe-rules.mjs';
 import { Round, RANKS, SUITS } from './round.mjs';
-import { openProof } from './shoe-proof.mjs';
+import { openProof, replayShuffle } from './shoe-proof.mjs';
+import { RandomPortError, journaledDraw, rngReceipt } from '../secure-random.mjs';
 
 export const CONTRACT_VERSION = 'blackjack-core/1';
 export { SHOE_RULES };
@@ -18,16 +20,24 @@ const fail = (code, message) => { throw new BlackjackCoreError(code, message); }
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const MAX_SHUFFLE_SAMPLES = 10000; // replayShuffle rejects longer transcripts
 
-// Validates the explicit random port. There is no default and no fallback source.
+// Validates the explicit random port { rng, nonce, uuid }. There is no default and no fallback source.
 function randomPort(random) {
-  if (!random || typeof random.uint32 !== 'function' || typeof random.nonce !== 'function' || typeof random.uuid !== 'function') {
+  if (!random || typeof random.rng !== 'function' || typeof random.nonce !== 'function' || typeof random.uuid !== 'function') {
     fail('INPUTS_REQUIRED', 'Explicit random, nonce and id inputs are required');
   }
   return {
-    uint32() {
-      const value = random.uint32();
-      if (!Number.isInteger(value) || value < 0 || value > 0xFFFFFFFF) fail('INVALID_INPUT', 'Random source returned an invalid 32-bit sample');
-      return value;
+    // One game-rng shuffle with recorded words. Its journal entry must verify, and the
+    // shoe proof's independent replay must rebuild the same order from the same words.
+    shuffle(deck) {
+      let drawn;
+      try { drawn = journaledDraw(random, rng => rng.shuffle(deck)); }
+      catch (error) { if (error instanceof RandomPortError) fail('INVALID_INPUT', error.message); throw error; }
+      const { result: cards, entry } = drawn;
+      if (entry.samples.length > MAX_SHUFFLE_SAMPLES) fail('INVALID_INPUT', 'Random source exceeded the shuffle transcript limit');
+      let replayed = null;
+      try { replayed = replayShuffle(entry.samples).reverse(); } catch { /* reported below */ }
+      if (JSON.stringify(replayed) !== JSON.stringify(cards)) fail('INVALID_INPUT', 'The shuffle does not replay from its recorded samples');
+      return { cards, samples: [...entry.samples], rng: rngReceipt(entry) };
     },
     nonce() {
       const value = random.nonce();
@@ -50,8 +60,9 @@ function readLimits(config) {
   return limits;
 }
 
-// Fisher-Yates with rejection sampling, identical to Kevin's freshShoe(decks, record, true):
+// game-rng Fisher-Yates with rejection sampling, identical to Kevin's freshShoe(decks, record, true):
 // every sample, including rejected ones, is recorded so replayShuffle can rebuild the order.
+// proof.rng is the draw's journal receipt; like the samples it is public only once the shoe closes.
 function shuffle(g, rnd, events, closure = { reason: 'cut-card' }) {
   if (g.shoe) {
     const old = g.shoe;
@@ -60,24 +71,16 @@ function shuffle(g, rnd, events, closure = { reason: 'cut-card' }) {
       : { shoeId: old.id, closed: true, ...closure, legacy: true, dealt: old.dealt, remainingCount: old.cards.length };
     events.push({ type: 'shoe.closed', roundId: null, payload: { shoeId: old.id, proof } });
   }
-  const samples = [], cards = [];
-  for (let d = 0; d < SHOE_RULES.decks; d++) for (const s of SUITS) for (const r of RANKS) cards.push({ r, s, serial: cards.length + 1 });
-  for (let i = cards.length - 1; i > 0; i--) {
-    const n = i + 1, max = Math.floor(0xFFFFFFFF / n) * n;
-    let value;
-    do {
-      if (samples.length >= MAX_SHUFFLE_SAMPLES) fail('INVALID_INPUT', 'Random source exceeded the shuffle transcript limit');
-      value = rnd.uint32(); samples.push(value);
-    } while (value >= max);
-    const j = value % n;
-    [cards[i], cards[j]] = [cards[j], cards[i]];
-  }
+  const deck = [];
+  for (let d = 0; d < SHOE_RULES.decks; d++) for (const s of SUITS) for (const r of RANKS) deck.push({ r, s, serial: deck.length + 1 });
+  const { cards, samples, rng } = rnd.shuffle(deck);
   const id = rnd.uuid(), proof = openProof(id, SHOE_RULES, samples, rnd.nonce(), SHOE_RESERVE_POLICY);
+  proof.rng = rng;
   // The commitment exists before the burn and before any dealt card.
   proof.draws.push({ position: 1, kind: 'burn', card: cards.pop() });
   g.shoe = { id, cards, dealt: 1, cutReached: false, proof };
   events.push({ type: 'shoe.opened', roundId: null,
-    payload: { shoeId: id, commitment: proof.commitment, rules: SHOE_RULES, policy: SHOE_RESERVE_POLICY, coverage: 'complete from shuffle' } });
+    payload: { shoeId: id, commitment: proof.commitment, rules: SHOE_RULES, policy: SHOE_RESERVE_POLICY, coverage: 'complete from shuffle', rng } });
 }
 
 function restoreRound(g) {
@@ -114,11 +117,12 @@ export function publicView(state) {
 }
 
 // Same redaction as Kevin's audit read: engine draws stay hidden until the round is settled.
+// RNG receipts identify the private shoe order; players see them in the closed shoe's proof.
 function publicEvent(event) {
-  const phase = event.payload.phase;
-  if (!event.type.startsWith('engine.') || phase === 'settled' || phase === 'collected') return event;
-  return { ...event, payload: { ...event.payload,
-    draws: event.payload.draws.map(d => ({ position: d.position, kind: d.kind, card: 'hidden until settlement' })) } };
+  const { rng, ...payload } = event.payload, phase = payload.phase;
+  if (!event.type.startsWith('engine.') || phase === 'settled' || phase === 'collected') return { ...event, payload };
+  return { ...event, payload: { ...payload,
+    draws: payload.draws.map(d => ({ position: d.position, kind: d.kind, card: 'hidden until settlement' })) } };
 }
 
 function result(g, events, effects, shuffled) {
@@ -205,7 +209,9 @@ export function step(state, command, config, inputs) {
     g.roundId = rnd.uuid(); g.turnSeq = 0;
     g.round = new Round(bets, []); g.paid = false;
     const live = restoreRound(g); live.deal(); g.round = live;
-    params = { bets, limits };
+    // The outcome receipt: this round (engine.start carries its roundId) draws from the
+    // shoe with this game-rng journal receipt. Shoes opened before game-rng have none.
+    params = { bets, limits, ...(g.shoe.proof?.rng ? { rng: g.shoe.proof.rng } : {}) };
   } else {
     if (!['act', 'insurance', 'collect'].includes(command.op)) fail('UNKNOWN_COMMAND', 'Unknown table command');
     if (!g.round || g.paid) fail('NO_ACTIVE_ROUND', 'No active round');

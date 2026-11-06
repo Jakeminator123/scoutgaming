@@ -5,7 +5,6 @@ import {lifecycleMessage} from './studio-lifecycle.mjs';
 // vad som aldrig raderas (`keeps`), om filerna raderas senare (`cleanupPending`) och en token över allt den läste;
 // `delete` kräver samma token. Här finns bara förfrågningarna och texterna; inget ägarskap eller beroende räknas
 // ut i klienten, och en tom lista här är aldrig ett tillstånd att radera.
-export const DELETION_KINDS=Object.freeze(['dealer','material','composition','operator','room','clip']);
 
 const API='/studio/api/';
 const hash=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);

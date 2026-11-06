@@ -3,12 +3,16 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {gzipSync,brotliCompressSync,constants} from 'node:zlib';
 import {createSeedProject,defaultPresentationLane} from '../../../packages/presentation/contracts/studio-model.mjs';
-import {buildPresentationPackage} from '../../../packages/presentation/contracts/presentation-layers.mjs';
+import {buildPresentationPackage,validatePresentationPackage,retainFrozenBackgroundExperiences} from '../../../packages/presentation/contracts/presentation-layers.mjs';
+import {compactBackgroundExperience,validateBackgroundExperience} from '../../../packages/presentation/contracts/background-experience.mjs';
+import {resolveBackgroundAnimationProfile} from '../../../packages/presentation/contracts/background-animation-profile.mjs';
+import {PRESENTATION_PACKAGE_LIMIT,PRESENTATION_PACKAGE_TOO_LARGE,presentationPackageSize,presentationPackageSizeText} from '../../../packages/presentation/contracts/presentation-package-size.mjs';
+import {fullBackgroundExperienceFixture} from '../../fixtures/background-experience-full.mjs';
 import {canonicalStudioJson} from '../../../packages/studio-registry/server/document-contract.mjs';
-import {encodePresentationPackage,decodePresentationPackage,withPackagePresentation} from '../../../packages/presentation/server/presentation-package.mjs';
+import {encodePresentationPackage,decodePresentationPackage,withPackagePresentation,readPackagePresentation} from '../../../packages/presentation/server/presentation-package.mjs';
 import {filmedPresentationFixture} from '../../fixtures/filmed-presentation.mjs';
 import { nativeRoomMaterialFixture } from '../../fixtures/native-room-game-material.mjs';
-import { EXTENDED_PRESENTATION_FORMAT, EXTENDED_PRESENTATION_DATA_LIMIT, validatePresentationBranding } from '../../../packages/presentation/server/presentation-storage.mjs';
+import { EXTENDED_PRESENTATION_FORMAT, EXTENDED_PRESENTATION_DATA_LIMIT, LARGE_BRANDING_LIMIT, isExtendedPresentationEnvelope, validatePresentationBranding } from '../../../packages/presentation/server/presentation-storage.mjs';
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
 const small=()=>{const project=createSeedProject();project.lanes=[defaultPresentationLane('astrid')];return buildPresentationPackage(project,[project.lanes[0].id],[]);};
 const invalid=error=>error.statusCode===503;
@@ -87,13 +91,15 @@ test('extended v2 is explicit, lossless and bounded; legacy limits never grow',(
   assert.deepEqual(decodePresentationPackage(envelope),presentation);
   assert.deepEqual(encodePresentationPackage(small(),{allowExtended:true}),encodePresentationPackage(small()));
   for(const patch of [{format:'croupier-lanes-v1'},{encoding:'gzip-base64url'},{sha256:'0'.repeat(64)},
-    {data:'A'.repeat(EXTENDED_PRESENTATION_DATA_LIMIT+1)},
+    {data:'A'.repeat(PRESENTATION_PACKAGE_LIMIT+1)},
     {data:Buffer.concat([Buffer.from(envelope.data,'base64url'),Buffer.from('trailing')]).toString('base64url')}])
     assert.throws(()=>decodePresentationPackage({...envelope,...patch}),invalid);
   const branding=withPackagePresentation({name:'Synthetic'},presentation,{allowExtended:true});
   assert.deepEqual(validatePresentationBranding(branding),branding);
   assert.throws(()=>withPackagePresentation({name:'x'.repeat(8000)},presentation,{allowExtended:true}),error=>error.statusCode===413);
-  assert.throws(()=>validatePresentationBranding({...branding,_scoutPresentation:{...envelope,data:'A'.repeat(EXTENDED_PRESENTATION_DATA_LIMIT)},name:'x'.repeat(2500)}));
+  // The reader bound is the engine's packageLimit; past it the envelope is not extended and 8000 bytes apply.
+  assert.deepEqual(validatePresentationBranding({...branding,_scoutPresentation:{...envelope,data:'A'.repeat(PRESENTATION_PACKAGE_LIMIT)},name:'x'.repeat(2500)}).name,'x'.repeat(2500));
+  assert.throws(()=>validatePresentationBranding({...branding,_scoutPresentation:{...envelope,data:'A'.repeat(PRESENTATION_PACKAGE_LIMIT+1)},name:'x'.repeat(2500)}));
   assert.throws(()=>validatePresentationBranding({name:'x'.repeat(8000)}));
 });
 
@@ -111,4 +117,162 @@ test('frozen studio landings cost little and a package with three new dealers st
   const without=structuredClone(value);for(const row of without.registeredDealers)delete row.filmedProfile;
   // The profile repeats its clips' hashes, which the package already carries.
   assert.ok(envelope.data.length-encodePresentationPackage(without,{allowExtended:true}).data.length<1500);
+});
+
+// Synthetic packages for the size and read measurements below: registered dealers copied from
+// PAOW's landings (no real media) and environments with a full background experience each.
+const chars=value=>brotli(Buffer.from(typeof value==='string'?value:canonicalStudioJson(value)),constants.BROTLI_MODE_TEXT).length;
+function syntheticPackage({dealers=2,experiences=0,compact=false}={}){
+  const banks=Array.from({length:dealers},(_,index)=>nativeRoomMaterialFixture({dealerId:'jakob-'+(index+2),copyOf:'paow',capture:false,idOffset:1000*(index+1)}));
+  const [primary]=banks,value=primary.presentation,lane=value.lanes[0];
+  lane.dealers=banks.map(f=>f.presentation.registeredDealers[0].id);lane.layers.dealer.allowed=[...lane.dealers];
+  for(const f of banks.slice(1)){value.registeredDealers.push(...f.presentation.registeredDealers);value.playback.lines.push(...f.presentation.playback.lines);primary.records.push(...f.records);}
+  value.playback.media=primary.records;
+  for(let index=0;index<experiences;index++){
+    const {experience,assets,background}=fullBackgroundExperienceFixture({seed:'miljo-'+index});
+    value.lanes.push({...structuredClone(lane),id:'miljo-'+index,label:'Miljö '+(index+1),
+      layers:{...structuredClone(lane.layers),background:{enabled:true,mode:'image',default:background.id,allowed:[background.id]}},
+      backgroundExperience:compact?compactBackgroundExperience(experience):experience});
+    value.assets.push(...assets);
+  }
+  return validatePresentationPackage(value);
+}
+
+test('a full background experience keeps its meaning with four-decimal geometry and costs fewer characters',t=>{
+  const {experience,assets,background}=fullBackgroundExperienceFixture(),compact=compactBackgroundExperience(experience);
+  const before=Buffer.from(canonicalStudioJson(experience)),after=Buffer.from(canonicalStudioJson(compact));
+  // Today's format: 12 zones, 12 effects and 4 motion clips, about 10 282 bytes.
+  assert.equal(experience.profile.zones.length,12);assert.equal(experience.profile.effects.length,12);
+  assert.equal(experience.profile.effects.filter(row=>row.clip).length,4);assert.ok(before.length>10000&&before.length<10600);
+  t.diagnostic(`upplevelse: ${before.length} → ${after.length} byte JSON, ${chars(before.toString())} → ${chars(after.toString())} komprimerade tecken`);
+  assert.ok(after.length<=before.length*.87);assert.ok(chars(after.toString())<=chars(before.toString())*.85);
+  validateBackgroundExperience(compact,{assets,allowed:[background.id]});
+  assert.ok(resolveBackgroundAnimationProfile(compact.profile,compact.profile.source).effects.every(row=>row.status==='ready'));
+  // Only zone geometry changes: identities, texts, effects, clips, triggers and media are the same.
+  const withoutGeometry=value=>{
+    const copy=structuredClone(value);
+    for(const zone of copy.profile.zones){delete zone.rect;delete zone.anchor;zone.mask=Boolean(zone.mask);}
+    for(const effect of copy.profile.effects)if(effect.clip)delete effect.clip.zoneRect;
+    return copy;
+  };
+  assert.deepEqual(withoutGeometry(compact),withoutGeometry(experience));
+  for(const [index,zone] of compact.profile.zones.entries()){
+    const was=experience.profile.zones[index];
+    const pairs=[...zone.rect.map((n,i)=>[n,was.rect[i]]),...zone.anchor.map((n,i)=>[n,was.anchor[i]]),
+      ...(zone.mask?.polygons.flatMap((points,p)=>points.flatMap((point,q)=>point.map((n,k)=>[n,was.mask.polygons[p][q][k]]))) ?? [])];
+    for(const [n,original] of pairs){assert.match(JSON.stringify(n),/^(0|1)(\.\d{1,4})?$/);assert.ok(Math.abs(n-original)<=1e-4);}
+  }
+  for(const effect of compact.profile.effects)if(effect.clip)assert.deepEqual(effect.clip.zoneRect,compact.profile.zones.find(zone=>zone.id===effect.zoneId).rect);
+  assert.equal(canonicalStudioJson(compactBackgroundExperience(compact)),after.toString(),'compaction is idempotent');
+  // Rounding that the validator would refuse keeps the exact input.
+  const tiny=structuredClone(experience),zone=tiny.profile.zones.find(row=>row.mask);
+  zone.mask.polygons=[[[0,0],[1,0],[.5,.00012]]];
+  assert.equal(compactBackgroundExperience(tiny),tiny);
+});
+
+test('the writer freezes the compact experience and old full-precision packages read exactly as before',()=>{
+  const {experience,assets,background}=fullBackgroundExperienceFixture({seed:'writer'});
+  const project=createSeedProject(),lane=defaultPresentationLane(project.dealers[0].id);
+  lane.layers.background={enabled:true,mode:'image',default:background.id,allowed:[background.id]};lane.backgroundExperience=experience;
+  project.lanes=[lane];project.layerAssets=assets;
+  const saved=structuredClone(project),pack=buildPresentationPackage(project,[lane.id],assets);
+  assert.deepEqual(pack.lanes[0].backgroundExperience,compactBackgroundExperience(experience));
+  assert.deepEqual(project,saved,'the saved environment keeps its exact values');
+  const envelope=encodePresentationPackage(pack,{allowExtended:true});
+  assert.deepEqual(decodePresentationPackage(envelope),pack);
+  // A package frozen before this change carries the exact experience; its envelope and reading are unchanged.
+  const old=validatePresentationPackage({...pack,lanes:[{...pack.lanes[0],backgroundExperience:experience}]});
+  const bytes=Buffer.from(canonicalStudioJson(old)),stored=encodePresentationPackage(old,{allowExtended:true}),read=decodePresentationPackage(stored);
+  assert.equal(stored.sha256,digest(bytes));assert.deepEqual(read,old);assert.deepEqual(read.lanes[0].backgroundExperience,experience);
+  // The old experience and the new capture are the same environment for a new room in the lane.
+  assert.deepEqual(compactBackgroundExperience(read.lanes[0].backgroundExperience),pack.lanes[0].backgroundExperience);
+  // A new capture of the unchanged experience keeps the frozen bytes, so the presentation is unchanged.
+  assert.equal(canonicalStudioJson(retainFrozenBackgroundExperiences(pack,read)),canonicalStudioJson(old));
+  assert.equal(retainFrozenBackgroundExperiences(pack,null),pack);
+  const edited=structuredClone(project);edited.lanes[0].backgroundExperience.profile.zones[0].label='Ny lampa';
+  const next=retainFrozenBackgroundExperiences(buildPresentationPackage(edited,[lane.id],assets),read);
+  assert.deepEqual(next.lanes[0].backgroundExperience,compactBackgroundExperience(edited.lanes[0].backgroundExperience),'an edit freezes compact');
+});
+
+test('a publication that does not fit names its code, current size and limit',()=>{
+  const tooLarge=(measure,limit)=>error=>{
+    assert.equal(error.statusCode,413);assert.equal(error.code,PRESENTATION_PACKAGE_TOO_LARGE);
+    assert.equal(error.details.measure,measure);assert.equal(error.details.limit,limit);assert.ok(error.details.size>limit);
+    assert.deepEqual(presentationPackageSize(error.details),error.details);
+    return true;
+  };
+  // Compressed: incompressible synthetic notes on the action takes.
+  const {presentation}=nativeRoomMaterialFixture({capture:false,allSpeechSlots:true});
+  presentation.playback.media.filter(row=>row.classification.kind==='action').forEach((row,index)=>{
+    row.classification.notes=Array.from({length:16},(_,part)=>digest(`size-limit:${index}:${part}`)).join(' ');
+  });
+  // The writer's limit is explicit: 30 720 (020 storage, engine without packageLimit) refuses
+  // what the engine's 122 880 accepts (presentation-runtime-readiness.mjs chooses which applies).
+  assert.throws(()=>encodePresentationPackage(presentation,{allowExtended:true,limit:EXTENDED_PRESENTATION_DATA_LIMIT}),tooLarge('compressed',EXTENDED_PRESENTATION_DATA_LIMIT));
+  assert.ok(encodePresentationPackage(presentation,{allowExtended:true,limit:PRESENTATION_PACKAGE_LIMIT}).data.length>EXTENDED_PRESENTATION_DATA_LIMIT);
+  // Without an explicit limit or a limit context nobody gets more than 30 720.
+  assert.throws(()=>encodePresentationPackage(presentation,{allowExtended:true}),tooLarge('compressed',EXTENDED_PRESENTATION_DATA_LIMIT));
+  assert.throws(()=>encodePresentationPackage(presentation),tooLarge('compressed',7400));
+  // Uncompressed: three registered dealers and one environment pass 256 KiB of JSON.
+  assert.throws(()=>encodePresentationPackage(syntheticPackage({dealers:3,experiences:1}),{allowExtended:true}),tooLarge('uncompressed',256*1024));
+  // The whole branding: the company's own fields are bounded to 8000 bytes.
+  assert.throws(()=>withPackagePresentation({name:'x'.repeat(8000)},small()),tooLarge('branding',8000));
+  assert.equal(presentationPackageSizeText({size:30812,limit:30720,measure:'compressed'}),'Den publicerade versionen blir för stor: 30\u00a0812 av högst 30\u00a0720 tecken.');
+  for(const value of [null,{size:1,limit:2,measure:'compressed'},{size:3,limit:2,measure:'other'},{size:'3',limit:2,measure:'branding'}])assert.equal(presentationPackageSize(value),null);
+});
+
+test('package size per area and the engine read time at the uncompressed limit',t=>{
+  const full=syntheticPackage({dealers:2,experiences:3}),compact=syntheticPackage({dealers:2,experiences:3,compact:true}),total=chars(full);
+  const without=change=>{const copy=structuredClone(full);change(copy);return total-chars(copy);};
+  const areas={
+    'upplevelser (3)':without(value=>{for(const lane of value.lanes)delete lane.backgroundExperience;}),
+    'klipp (playback.media)':without(value=>{value.playback.media=[];}),
+    'repliker (playback.lines)':without(value=>{value.playback.lines=[];}),
+    'dealers (registeredDealers)':without(value=>{value.registeredDealers=[];}),
+    'material (assets)':without(value=>{value.assets=[];}),
+  };
+  t.diagnostic(`syntetiskt paket, 2 dealers och 3 miljöer med upplevelse: ${Buffer.byteLength(canonicalStudioJson(full))} byte JSON, ${total} tecken; kompakt: ${chars(compact)} tecken`);
+  for(const [area,cost] of Object.entries(areas))t.diagnostic(`  ${area}: ${cost} tecken`);
+  assert.ok(chars(compact)<total);
+  // The reader bounds the unpacked JSON to 256 KiB whatever the compressed size: time a package near that bound.
+  const largest=syntheticPackage({dealers:3}),bytes=Buffer.byteLength(canonicalStudioJson(largest));
+  assert.ok(bytes>240*1024&&bytes<=256*1024);
+  const pack={lanes:largest.lanes.map(lane=>lane.id),branding:{_scoutPresentation:encodePresentationPackage(largest,{allowExtended:true})}};
+  const times=Array.from({length:5},()=>{const start=performance.now();assert.equal(readPackagePresentation(pack).lanes.length,1);return performance.now()-start;}).sort((a,b)=>a-b);
+  t.diagnostic(`läsning (readPackagePresentation) av ${bytes} byte JSON, ${pack.branding._scoutPresentation.data.length} tecken: median ${times[2].toFixed(1)} ms`);
+  assert.ok(times[2]<1000);
+});
+
+// The engine (readPackagePresentation/decodePresentationPackage) reads envelopes over the old
+// 30 720 characters up to its advertised packageLimit and refuses longer ones; old packages read as before.
+test('the reader accepts envelopes up to packageLimit 122880 and refuses longer ones; old envelopes are unchanged',()=>{
+  const {presentation}=nativeRoomMaterialFixture({capture:false,allSpeechSlots:true});
+  presentation.playback.media.filter(row=>row.classification.kind==='action').forEach((row,index)=>{
+    row.classification.notes=Array.from({length:16},(_,part)=>digest(`reader-limit:${index}:${part}`)).join(' ');
+  });
+  const bytes=Buffer.from(canonicalStudioJson(presentation)),sha256=digest(bytes);
+  // The writer's own envelope just over 30 720 characters, and a valid weaker Brotli stream of
+  // the same bytes near 100 000 characters (the decoder accepts any exact stream of them).
+  const written=encodePresentationPackage(presentation,{allowExtended:true,limit:PRESENTATION_PACKAGE_LIMIT});
+  const weak=brotliCompressSync(bytes,{params:{[constants.BROTLI_PARAM_QUALITY]:0,[constants.BROTLI_PARAM_LGWIN]:10}}).toString('base64url');
+  assert.ok(written.data.length>EXTENDED_PRESENTATION_DATA_LIMIT&&weak.length>90000&&weak.length<=PRESENTATION_PACKAGE_LIMIT);
+  for(const envelope of [written,{format:EXTENDED_PRESENTATION_FORMAT,encoding:'br-base64url',sha256,data:weak}]){
+    assert.equal(isExtendedPresentationEnvelope(envelope),true);
+    assert.deepEqual(decodePresentationPackage(envelope),presentation);
+    const pack={lanes:presentation.lanes.map(lane=>lane.id),branding:{name:'Syntetisk',_scoutPresentation:envelope}};
+    assert.deepEqual(readPackagePresentation(pack),presentation);assert.deepEqual(validatePresentationBranding(pack.branding),pack.branding);
+  }
+  // Exactly at the bound the envelope is extended; one character more is not, and the decoder refuses it.
+  const at={...written,data:'A'.repeat(PRESENTATION_PACKAGE_LIMIT)},over={...written,data:'A'.repeat(PRESENTATION_PACKAGE_LIMIT+4)};
+  assert.equal(isExtendedPresentationEnvelope(at),true);assert.equal(isExtendedPresentationEnvelope({...written,data:'A'.repeat(PRESENTATION_PACKAGE_LIMIT+1)}),false);
+  assert.throws(()=>decodePresentationPackage(over),invalid);
+  // The whole branding is read up to 131 072 bytes with at most 8 000 of the company's own.
+  assert.throws(()=>validatePresentationBranding({_scoutPresentation:at,name:'x'.repeat(8000)}));
+  assert.equal(LARGE_BRANDING_LIMIT,131072);
+  // Old envelopes keep their exact bytes and read unchanged.
+  const old=encodePresentationPackage(filmedPresentationFixture());
+  assert.deepEqual(encodePresentationPackage(filmedPresentationFixture(),{allowExtended:true}),old);
+  assert.deepEqual(decodePresentationPackage(old),filmedPresentationFixture());
+  // The writer's limit is a bounded integer: never above the reader bound or below the Brotli bound.
+  for(const limit of [PRESENTATION_PACKAGE_LIMIT+1,7399,'30720',30720.5])assert.throws(()=>encodePresentationPackage(small(),{allowExtended:true,limit}),error=>error.statusCode===422);
 });

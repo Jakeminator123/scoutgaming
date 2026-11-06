@@ -3,8 +3,7 @@
 Så här arbetar du i Scoutgaming Admin (`/admin`) i dag. Varje avsnitt nedan
 motsvarar ett menyval och dess flikar. Orden förklaras i
 [ordlistan](../../../docs/TERMINOLOGI.md); Admins **Hjälp** (`/admin/guide`) är den korta
-versionen i produkten. Vissa äldre paneler säger fortfarande **rum** (spelbord)
-eller **sammansättning** (miljö); guiden citerar knapparna som de står.
+versionen i produkten. Guiden citerar knapparna som de står i koden.
 
 ## Menyn
 
@@ -18,7 +17,7 @@ Miljöer, Material), **Bolag** (Bolag och spelbord), **Konton** (Konton) och
 | Översikt | `/admin` | Inga; det som väntar på dig, med länk dit det åtgärdas |
 | Dealers | `/admin/dealers`, en dealer `/admin/dealers/{dealer}` | Klipp · Röst och persona · Miljö · Används av · Inställningar; gamla `flik=studio` och `flik=landningar` öppnar Miljö |
 | Miljöer | `/admin/scenes`, en miljö `/admin/scenes?composition=…` | Inga; listan och en miljös editor |
-| Material | `/admin/material?filter=…` | Filtren Bakgrund · Bordsgrafik; gamla `filter=arkiverat` öppnar Bakgrund |
+| Material | `/admin/material?filter=…` | Filtren Bakgrund · Bordsgrafik · Stol; gamla `filter=arkiverat` öppnar Bakgrund |
 | Bolag och spelbord | `/admin/companies?tab=…` | Bolag · Alla spelbord; gamla `tab=papperskorg` öppnar Bolag |
 | ett bolag | `/admin/companies/{bolag}?flik=…` | Spelbord · Team · Versioner · Inställningar; gamla `flik=utseende` öppnar Spelbord, `flik=tilldelning` Versioner |
 | ett spelbord | `/admin/rooms/{spelbord}?flik=…` | Materialval · Dealer · Spelinställningar · Tillgänglighet · Bolagets val · Historik |
@@ -190,6 +189,12 @@ dagens gräns innan något beställs. Välj ett förslag, ge det ett namn och
 och väljs i utkastet. Har utkastets bordsgrafik ett `tableId` binds stolen till
 samma bord. Placeringen är **Ej verifierad** tills den granskats. Utan filmad
 profil säger dialogen det i stället för att erbjuda en beställning.
+
+Ett bords V3-manifest kan bära en uppmätt placering per filmbank (dealers med
+samma Landningar, till exempel PAOW). Banken pekar ut sitt **Standardbord** med
+exakt bild; placeringen för banken visas då som **Uppmätt** (*Uppmätt placering
+för filmbanken PAOW (2026-11-05)*). Se [Standardbord per
+filmbank](../../../docs/media/PRESENTATION-RUNTIME.md#standardbord-per-filmbank).
 
 Bord och stol kan visas tillsammans enligt manifestens sparade placering på
 scenplanet. Om deras `tableId` skiljer sig visas avvikelsen. Utan placering visas
@@ -436,9 +441,8 @@ Under talpanelen finns:
 **Prova Dragans publicerade chatt och tal**: välj Sparläge under Taldrift när
 servern tillåter tal och kontrollera att spelbordets miljö har **Automatik
 / OpenClaw** satt till **Aktiv** för Tal. Öppna lobbyn och välj bolag,
-spelbord och Dragan. Börja med en kort textfråga med
-mikrofonen av; kontrollera röst, ljud, munrörelser och återgång till vila
-innan du provar mikrofonen. Avsluta med **Stoppa drift** och vänta på
+spelbord och Dragan. Ställ en kort textfråga och kontrollera röst, ljud,
+munrörelser och återgång till vila. Avsluta med **Stoppa drift** och vänta på
 bekräftat Av.
 
 ### Miljö › Landningar
@@ -536,6 +540,19 @@ lobbybilden, annars bakgrunden och bordsgrafiken på sin placering för dator.
   Ändringarna sparas med **Spara utkast** överst på sidan.
 - **Förhandsvisa och placera** växlar mellan tillåtet material utan att ändra
   förval eller spelbord.
+- **Standardbord**: när dealerns filmbank (till exempel PAOW) har ett
+  Standardbord visar en tyst rad läget, till exempel **Standard från
+  filmbanken PAOW (uppmätt 2026-11-05)**, **Standardbordet är inte uppladdat
+  än** eller **Standardbordet saknar uppmätt placering för den här
+  filmbanken**. En ny miljö utan förvald bordsgrafik och utan egen placering
+  får bankens Standardbord i utkastet när du väljer **Redigera gemensam
+  miljö**, även om ett alternativ visas i förhandsvisningen: Standardbordet som
+  förval, så att spelbordets Materialval visar det, bordets och dealerns
+  placering i båda formaten och kort och marker för bordet. En miljö med
+  förvald bordsgrafik eller egen placering rörs inte. **Återställ till
+  standarden** (sekundär) sätter standarden för bordsgrafiken i vyn igen och
+  visas bara när något skiljer; placeringen gäller all bordsgrafik i miljön. Spara med **Spara utkast** som vanligt; placeringen
+  kan ändras efteråt. Kontaktraden sparas först när spelmotorn läser v48.
 - Välj **Mobil** eller **Desktop**. Kortpunkter, marker, kortstorlek,
   kortvisning och spridning sparas per bordsgrafik och format. Dealer,
   bakgrund och bordsgrafikens storlek placeras en gång per format.
@@ -604,7 +621,9 @@ basbilden.
 Under **Bakgrundens händelser** skapar du ljuszoner på en tillåten bakgrundsbild.
 Namnge zonen, beskriv händelsen och välj placering, effekt och styrka. Händelsen
 kan gå löpande, styras av ett klick eller återkomma med intervall, tidsvariation
-och sannolikhet. Dagsljus har ett eget tidsförlopp.
+och sannolikhet. Dagsljus har ett eget tidsförlopp. Med **Av/på** eller **Ett
+tillfälle** klickar spelaren direkt på zonen i spelet; zonens namn är knappens
+namn för skärmläsare.
 
 En exporterad animationsprofil kan importeras tillsammans med **Bakgrundens
 V3-metadata** och de rörelse- eller ljudfiler som saknas. Alla filer måste
@@ -623,6 +642,15 @@ visas jobbets id; jobbet kan synas i Runway-portalen, så beställ inte igen inn
 du kontrollerat där. Stänger du dialogen medan klippet skapas fortsätter jobbet,
 och klippet hämtas när du öppnar **Skapa bakgrundsloop** på samma zon igen (inte
 efter att sidan laddats om).
+
+Avsnittet **Panorering** låter spelaren dra bakgrunden i sidled bakom bordet;
+bord, dealer och kort står still. Bocka i **Aktiverad**, ställ in **Räckvidd på
+dator** och **Räckvidd i mobil** (hur långt bilden flyttas åt varje håll, i
+procent av bredden; förval 5,5 % och 72 %) och **Återcentrering** i sekunder
+(förval 6; 0 betyder att bilden stannar där spelaren släppte den). Bilden
+förstoras 1,14 gånger så att den räcker till panoreringen; förhandsvisningen
+och lobbybilden visar mitten. Panoreringen kräver att spelservern läser den
+(kapabilitet v49) innan miljön kan sparas.
 
 Välj **Använd i miljöutkast**, prova reglagen i förhandsvisningen och spara
 sedan miljöutkastet. Den publicerade miljöversionen låser både profil och filer.

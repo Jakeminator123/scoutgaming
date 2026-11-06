@@ -4,6 +4,7 @@
 // Key order of hashed objects is part of the persisted TEXT contract.
 import { createHash } from 'node:crypto';
 import { SHOE_RULES, SHOE_RESERVE_POLICY, roundCardReserve } from '../../../../packages/shared/blackjack-shoe-rules.mjs';
+import { verifyJournal } from '../../../../packages/game-rng/index.mjs';
 
 export const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const ranks = ['A','2','3','4','5','6','7','8','9','10','J','Q','K'];
@@ -59,6 +60,13 @@ export function verifyShoe(proof, expectedCommitment=proof?.commitment, closingE
     check('Contiguous draws match RNG order',drawn.every((d,i)=>d.position===i+1 && d.kind===(i===0?'burn':'deal') && d.card.r===order[i]?.r && d.card.s===order[i]?.s && d.card.serial===order[i]?.serial));
     check('Action log matches every dealt card',JSON.stringify(proof.commandDraws)===JSON.stringify(drawn.slice(1)));
     check('Unused cards match remaining shoe',remaining.every((c,i)=>c.r===order[drawn.length+i]?.r && c.s===order[drawn.length+i]?.s && c.serial===order[drawn.length+i]?.serial));
+    // Shoes shuffled through packages/game-rng carry the draw's journal receipt. The
+    // replayed order (engine array, popped from the end) must reproduce receipt and chain.
+    if(proof.rng!==undefined) {
+      const entry={...proof.rng,outcome:[...order].reverse()};
+      check('game-rng receipt matches the replayed shuffle',proof.rng?.op==='shuffle' && proof.rng.size===416 && proof.rng.sequence===1
+        && proof.rng.words===proof.samples.length && verifyJournal([entry]).verified);
+    }
     if(proof.version===2 || proof.reason==='round-reserve' || closingEvidence) {
       if(!closingEvidence || closingEvidence.status==='incomplete') {
         incomplete=true;

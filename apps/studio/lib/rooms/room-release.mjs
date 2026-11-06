@@ -31,7 +31,7 @@ import {validateRoomGameConfig,validateRoomGameDrafts,validateRoomGameMaterial} 
 import {speechSlotClipAdmitted} from '../../../../packages/presentation/contracts/speech-slot-bindings.mjs';
 import {resolveRoomBranding} from '../../../../packages/operators/contracts/branding.mjs';
 import {assertAiTablesFit} from '../ai-table-publication-guard.mjs';
-import {presentationPackageRequiresV29,PRESENTATION_RUNTIME_UPDATE_REQUIRED,NATIVE_FILMED_PLANNING_MUTATION} from '../presentation-runtime-readiness.mjs';
+import {prepareWithinPackageLimit,presentationPackageRequiresV29,PRESENTATION_RUNTIME_UPDATE_REQUIRED,NATIVE_FILMED_PLANNING_MUTATION} from '../presentation-runtime-readiness.mjs';
 import {operatorAuditContext} from '../operator-audit-context.mjs';
 import {cleanBrandingDraft,createPartnerBrandingApi} from '../partner-branding-api.mjs';
 import {allowsWorkspaceResource,internalPartnerContext} from '../partner-workspace-access.mjs';
@@ -40,12 +40,14 @@ import {isRoomGameMaterialReason} from './room-game-config-api.mjs';
 import {isRoomReleaseReadQuery} from '../studio-admin-contract.mjs';
 import {mergeOperatorMaterialsForPublication,operatorMaterialFingerprint,presentationFits,publicationRooms,readOperatorMaterialRows} from '../operator-material-publication.mjs';
 import {AI_ADOPT_ACTION,AiAdoptError,adoptLayerAssets,validateAdoptMaterials} from '../ai-material-adoption.mjs';
+import {PRESENTATION_PACKAGE_TOO_LARGE,presentationPackageSize} from '../../../../packages/presentation/contracts/presentation-package-size.mjs';
 
 export const ROOM_RELEASE_ACTION = 'publish-room';
-// Felkontraktet {error, code, step}: fasta koder och fasta steg, aldrig leverantörstext.
+// Felkontraktet {error, code, step}: fasta koder och fasta steg, aldrig leverantörstext. En för stor
+// publicerad version (413) bär sin storlek och gräns i details (presentation-package-size.mjs).
 export const ROOM_RELEASE_CODES = Object.freeze(['studio_conflict','studio_release_preview_stale','studio_room_choices_draft_pending',
   'studio_room_game_material_unavailable','studio_release_invalid','studio_room_not_found','studio_presentation_runtime_update_required',
-  'studio_room_config_storage_missing','studio_media_registry_unavailable']);
+  'studio_room_config_storage_missing','studio_media_registry_unavailable',PRESENTATION_PACKAGE_TOO_LARGE]);
 export const ROOM_RELEASE_STEPS = Object.freeze(['package','project','administration','room_config_head','media','materials','room_choices']);
 const BODY_KEYS = ['action','operatorId','roomId','gameConfig','expectedPackageRevision','expectedProjectRevision','expectedAdministrationRevision','previewToken'];
 const ADOPT_KEYS = ['action','operatorId','roomId','compositionId','materials','tableWidth','expectedProjectRevision'];
@@ -138,7 +140,8 @@ export function roomReleaseErrorBody(error, status) {
   return {error:error.code, code:error.code,
     ...(error.code === 'studio_conflict' && ROOM_RELEASE_STEPS.includes(error.step) ? {step:error.step} : {}),
     ...(error.code === 'studio_room_game_material_unavailable' && isRoomGameMaterialReason(error.materialReason) ? {materialReason:error.materialReason} : {}),
-    ...(error.code === 'studio_release_invalid' && safeCode(error.reason) ? {reason:error.reason} : {})};
+    ...(error.code === 'studio_release_invalid' && safeCode(error.reason) ? {reason:error.reason} : {}),
+    ...(error.code === PRESENTATION_PACKAGE_TOO_LARGE && presentationPackageSize(error.details) ? {details:presentationPackageSize(error.details)} : {})};
 }
 
 /** Exakt kropp för POST operator-package {action:'publish-room'}; allt annat är 422. */
@@ -333,9 +336,10 @@ export function createRoomRelease({pool, scope, repository, videoRegistry, store
     const blackjackLanes = lanes.filter(id => !rooms.some(room => room.presentationLaneId === id)
       || rooms.some(room => room.presentationLaneId === id && (room.game ?? 'blackjack') === 'blackjack'));
     const rouletteLanes = lanes.filter(id => rooms.some(room => room.presentationLaneId === id && room.game === 'roulette'));
+    // An unchanged background experience keeps the bytes of the current version: no room rebinds for it.
     const captured = captureFrozenPresentation({snapshot, selectedLaneIds:lanes, inventory,
       requiredIdleDealerIds:selectedRegisteredIdleDefaults(saved, blackjackLanes),
-      requiredRouletteIdleDealerIds:selectedRegisteredIdleDefaults(saved, rouletteLanes)});
+      requiredRouletteIdleDealerIds:selectedRegisteredIdleDefaults(saved, rouletteLanes), previous:readPackagePresentation(current)});
     let presentation = captured.presentation, materialWarnings = [], materialFingerprint = null;
     if (materials) {
       const merged = mergeOperatorMaterialsForPublication({presentation, rows, rooms:publicationRooms(administration, operatorId, current),
@@ -585,7 +589,7 @@ export function createRoomRelease({pool, scope, repository, videoRegistry, store
     trusted(context);
     const adopt = context.body?.action === AI_ADOPT_ACTION;
     const body = adopt ? adoptRoomMaterialIntent(context.body) : roomReleaseIntent(context.body);
-    const prepared = context.prepared === undefined ? await (adopt ? prepareAdopt(context) : prepare(context)) : context.prepared;
+    const prepared = context.prepared === undefined ? await prepareBounded(context) : context.prepared;
     if (!preparedValues.has(prepared) || prepared.action !== body.action || prepared.intent !== canonicalStudioJson(body)) invalid();
     const allowExtended = canExtend();
     if (!allowExtended && presentationPackageRequiresV29(prepared.presentation)) refuse(PRESENTATION_RUNTIME_UPDATE_REQUIRED, 503);
@@ -681,5 +685,8 @@ export function createRoomRelease({pool, scope, repository, videoRegistry, store
       ...(prepared.projectWrite ? [{kind:'project', value:prepared.projectWrite}] : [])]});
   }
 
-  return Object.freeze({read, prepare:context => context.body?.action === AI_ADOPT_ACTION ? prepareAdopt(context) : prepare(context), publish});
+  // Förhandsvisningen och förberedelsen räknar mot den gräns som gäller: 30 720 tills något inte ryms,
+  // då gränsen läses från readiness (motorns packageLimit och lagringens) och de körs om en gång.
+  const prepareBounded = context => prepareWithinPackageLimit(repository, () => context.body?.action === AI_ADOPT_ACTION ? prepareAdopt(context) : prepare(context));
+  return Object.freeze({read:context => prepareWithinPackageLimit(repository, () => read(context)), prepare:prepareBounded, publish});
 }

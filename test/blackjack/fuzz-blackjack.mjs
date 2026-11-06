@@ -1,6 +1,6 @@
-// Invariant fuzz against the server shoe (web/shoe-game.mjs), decision 53.
+// Invariant fuzz against the server shoe (games/blackjack/native/shoe-game.mjs), decision 53.
 // The client module is not the authority. Rules below are the ones shoe-game
-// actually runs via web/public/blackjack.mjs: 8 decks, cut after 312, one burn,
+// actually runs via games/blackjack/round.mjs: 8 decks, cut after 312, one burn,
 // S17, blackjack 3:2, insurance 2:1, double any first two, split to 4 hands
 // (aces take one card), double after split, no surrender, Perfect Pairs and 21+3.
 //
@@ -14,6 +14,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { SHOE_RULES } from '../../packages/shared/blackjack-shoe-rules.mjs';
+import { command as shoeCommand, newGame, gameView, shoeView } from '../../services/game/games/blackjack/native/shoe-game.mjs';
+import { seededRandom } from '../fixtures/game-random.mjs';
 
 const underRunner = process.env.NODE_TEST_CONTEXT != null;
 
@@ -43,42 +45,14 @@ function sfc32(a, b, c, d) {
   };
 }
 
-const engineU32 = sfc32(seed ^ 0x9e3779b9, seed ^ 0x243f6a88, seed ^ 0xb7e15162, seed ^ 0xdeadbeef);
 const driveU32 = sfc32(seed ^ 0xa5a5a5a5, seed ^ 0x0f0f0f0f, seed ^ 0x5a5a5a5a, seed ^ 0x33333333);
-for (let i = 0; i < 16; i++) { engineU32(); driveU32(); }
+for (let i = 0; i < 16; i++) driveU32();
 const rand = () => driveU32() / 4294967296;
 const randi = (n) => Math.floor(rand() * n);
 
-const originalCrypto = globalThis.crypto;
-function randomUUID() {
-  const bytes = new Uint8Array(16);
-  for (let i = 0; i < 16; i++) bytes[i] = engineU32() & 0xff;
-  bytes[6] = (bytes[6] & 0x0f) | 0x40;
-  bytes[8] = (bytes[8] & 0x3f) | 0x80;
-  const hex = [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-}
-const seededCrypto = new Proxy({
-  getRandomValues(buf) {
-    if (buf instanceof Uint32Array) {
-      for (let i = 0; i < buf.length; i++) buf[i] = engineU32();
-      return buf;
-    }
-    const bytes = new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
-    for (let i = 0; i < bytes.length; i++) bytes[i] = engineU32() & 0xff;
-    return buf;
-  },
-  randomUUID,
-}, {
-  get(target, prop) {
-    if (prop in target) return target[prop];
-    const value = originalCrypto[prop];
-    return typeof value === 'function' ? value.bind(originalCrypto) : value;
-  },
-});
-Object.defineProperty(globalThis, 'crypto', { configurable: true, writable: true, value: seededCrypto });
-
-const { command, newGame, gameView, shoeView } = await import('../../services/game/games/blackjack/native/shoe-game.mjs');
+// The shoe draws through the engine's own game-rng path, in seeded mode for this test.
+const engine = seededRandom(`fuzz-blackjack:${seed}`);
+const command = (g, req, balance) => shoeCommand(g, req, balance, { random: engine });
 
 const BANK = 1_000_000_000_000;
 const TEN = new Set(['10', 'J', 'Q', 'K']);

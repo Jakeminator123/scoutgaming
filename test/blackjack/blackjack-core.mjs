@@ -6,7 +6,8 @@ import { BlackjackCoreError, CONTRACT_VERSION, SHOE_RULES, newGame, publicView, 
 import { handValue } from '../../services/game/games/blackjack/round.mjs';
 import { digest, openProof, replayShuffle, verifyShoe } from '../../services/game/games/blackjack/shoe-proof.mjs';
 import { SHOE_RESERVE_POLICY, roundCardReserve } from '../../packages/shared/blackjack-shoe-rules.mjs';
-import { secureRandom } from '../../services/game/games/blackjack/secure-random.mjs';
+import { secureRandom } from '../../services/game/games/secure-random.mjs';
+import { REPLAY_WINDOW, streamRng } from '../fixtures/game-random.mjs';
 import { capacityShoeFixture, deterministicRandom } from '../fixtures/blackjack/deterministic-random.mjs';
 import { behaviorObservation, moneyObservation } from '../fixtures/blackjack/behavior.mjs';
 
@@ -79,7 +80,8 @@ test('new game commits the shoe before the first draw and exposes only the commi
   assert.equal(opened.payload.commitment, digest({ version: p.version, shoeId: p.shoeId, rules: p.rules, nonce: p.nonce, samples: p.samples, policy: p.policy }));
   assert.equal(t.views[0].shoe.commitment, opened.payload.commitment);
   const text = JSON.stringify([t.views[0], t.publicLog]);
-  for (const secret of [p.nonce, '"samples"', '"cards"', '"draws"']) assert.ok(!text.includes(secret));
+  for (const secret of [p.nonce, '"samples"', '"cards"', '"draws"', '"rng"', p.rng.receipt]) assert.ok(!text.includes(secret));
+  assert.deepEqual(opened.payload.rng, p.rng, 'the private audit event carries the shuffle receipt');
   assert.deepEqual(serials(t.views[0]), [], 'burn card and shoe order are private');
 });
 
@@ -266,7 +268,7 @@ test('shoe transition: no mid-round shuffle, closed proof only after cut, new co
   assert.equal(t.state.shoe.cards.length + t.state.shoe.dealt, SHOE_RULES.total);
   assert.ok(t.state.shoe.dealt < 20);
   assert.equal(closed.payload.proof.reason, 'cut-card');
-  assert.deepEqual(Object.keys(closed.payload.proof), ['version','shoeId','rules','nonce','samples','draws','policy','commitment','closed','reason','remaining']);
+  assert.deepEqual(Object.keys(closed.payload.proof), ['version','shoeId','rules','nonce','samples','draws','policy','commitment','rng','closed','reason','remaining']);
   assert.equal(JSON.stringify(closed.payload.proof.rules), '{"decks":8,"cutAfter":312,"total":416,"burn":1}');
   const proof = { ...closed.payload.proof, commandDraws: t.commandDraws(first) };
   assert.equal(verifyShoe(proof, t.log[0].payload.commitment).status, 'incomplete');
@@ -319,9 +321,12 @@ test('randomness, ids and nonce come only from explicit inputs; production adapt
   assert.throws(() => newGame(), code('INPUTS_REQUIRED'));
   const g = table();
   assert.throws(() => step(g.state, { op: 'start', bets: ONE_BOX }, {}, { funding: { available: 1000, reserved: { stake: { 0: 5 } } } }), code('INPUTS_REQUIRED'));
-  const broken = { ...deterministicRandom('x'), uint32: () => 2 ** 32 };
-  assert.throws(() => newGame({ random: broken }), code('INVALID_INPUT'));
-  assert.throws(() => newGame({ random: { ...deterministicRandom('x'), uint32: () => 0xFFFFFFFF } }), code('INVALID_INPUT'), 'a stuck source cannot loop forever');
+  // A generator that is not game-rng, or whose draw has no verifiable journal entry, is refused.
+  const unjournaled = { ...deterministicRandom('x'), rng: () => ({ mode: 'secure', shuffle: items => [...items] }) };
+  assert.throws(() => newGame({ random: unjournaled }), code('INVALID_INPUT'));
+  assert.throws(() => newGame({ random: { ...deterministicRandom('x'), rng: () => ({ mode: 'other', shuffle: items => [...items] }) } }), code('INVALID_INPUT'));
+  const stuck = streamRng(() => Array(REPLAY_WINDOW).fill(0xFFFFFFFF), () => {});
+  assert.throws(() => newGame({ random: { ...deterministicRandom('x'), rng: stuck } }), code('INVALID_INPUT'), 'a stuck source cannot loop forever');
   assert.throws(() => newGame({ random: { ...deterministicRandom('x'), nonce: () => 'short' } }), code('INVALID_INPUT'));
   // Ambient clock and randomness are never read by the core.
   for (const [object, name] of [[Math, 'random'], [Date, 'now'], [globalThis.crypto, 'getRandomValues'], [globalThis.crypto, 'randomUUID'], [globalThis, 'setTimeout'], [globalThis, 'fetch']]) {
@@ -425,7 +430,7 @@ test('full legal shoe: 77 completed rounds then seven funded boxes replace the 1
 test('insufficient reservation cannot replace a low-reserve shoe or consume randomness', () => {
   const t = table('fund-before-reserve'); consumed(t, 218);
   const before = structuredClone(t.state);
-  t.random = { uint32() { throw Error('must not shuffle'); }, nonce() { throw Error('must not open'); }, uuid() { throw Error('must not allocate'); } };
+  t.random = { rng() { throw Error('must not shuffle'); }, nonce() { throw Error('must not open'); }, uuid() { throw Error('must not allocate'); } };
   assert.throws(() => t.send({ op:'start',bets:ONE_BOX.map(() => ({main:5,pp:0,tp:0})) },
     {available:1000,reserved:{stake:{},insurance:{}}}), code('RESERVATION_INSUFFICIENT'));
   assert.deepEqual(t.state,before);
@@ -485,7 +490,7 @@ function migrationRun(decorate = () => {}) {
   const samples = deterministicRandom(expected.seed);
   let shuffling = true, shoes = 0, roundIds = 0;
   const random = {
-    uint32: samples.uint32,
+    rng: samples.rng,
     nonce: () => expected.nonce,
     uuid: () => shuffling
       ? (shuffling = false, `00000000-0000-4000-8000-${String(++shoes).padStart(12, '0')}`)

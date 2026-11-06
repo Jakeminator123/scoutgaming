@@ -27,8 +27,6 @@ test('reviewed folder guides use quick checks without exempting sibling code or 
     'packages/presentation/README.md', 'apps/studio/client/README.md',
     'tools/system-map/README.md', 'ops/cloud/CONTAINER-CONTEXT.md', 'ops/cloud/README.md',
     'START-HERE.md', 'inbox/README.md',
-    'services/astrid-gpu-worker/README.md', 'services/astrid-gpu-worker/SOURCE.md',
-    'services/astrid-gpu-worker/gateway/README.md',
     'services/game/README.md', 'services/game/public/README.md', 'services/game/storage/README.md',
   ];
   for (const status of ['A', 'M', 'D']) {
@@ -37,7 +35,7 @@ test('reviewed folder guides use quick checks without exempting sibling code or 
   for (const path of [
     'tools/system-map/build.sh', 'apps/studio/client/build.mjs',
     'inbox/people.json', 'ops/cloud/deploy/README.md', 'docs/history/run.mjs',
-    'services/astrid-gpu-worker/.github/workflows/checks.yml',
+    'services/game/.github/workflows/checks.yml',
     'services/game/speech/auth.mjs', 'services/game/storage/package.json',
     'tools/system-map/runtime-bundle/README.md', 'services/game/public/lab/README.md',
     'web/../tools/system-map/README.md', 'web\\README.md',
@@ -115,7 +113,7 @@ test('test additions, deletions, moves and runner changes check registrations ag
     assert.equal(changesTestRegistration([change(path, 'M')]), false, `${path} modified`);
   }
   for (const path of ['test/fixtures/helper.mjs', 'apps/studio/test/fixtures/cloud.mjs', 'docs/test/notes.md', 'services/game/server.mjs',
-    'apps/studio/lib/room.mjs', 'services/astrid-gpu-worker/tests/test_bank.py']) {
+    'apps/studio/lib/room.mjs', 'services/moving-gpu-worker/tests/test_bank.py']) {
     assert.equal(changesTestRegistration([change(path, 'A')]), false, path);
   }
   assert.equal(changesTestRegistration([change('apps/worker/checks.mjs', 'D')]), true, 'explicit node --test supports nonstandard names');
@@ -507,10 +505,8 @@ test('focused selection runs the delivery tests that read the policy, the shared
     'test/delivery/gitguardian-read.mjs', 'test/delivery/inbox.mjs']) assert.ok(policy.includes(file), file);
 });
 
-test('focused selection includes the microphone consumer for fixture and camera changes', () => {
-  for (const path of ['test/fixtures/microphone-control.mjs', 'services/game/public/astrid-camera-control.mjs']) {
-    assert.ok(focusedTests([change(path)]).includes('test/speech/capture/microphone-openclaw-integration.mjs'), path);
-  }
+test('focused selection includes the chat visibility test for chat control changes', () => {
+  assert.ok(focusedTests([change('services/game/public/dealer-chat-controls.mjs')]).includes('test/speech/chat/dealer-chat-visibility.mjs'));
 });
 
 // Components whose tests live in client/admin/lib or apps/studio/test: no file stem

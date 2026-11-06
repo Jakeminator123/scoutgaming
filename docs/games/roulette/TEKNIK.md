@@ -4,7 +4,7 @@ Läs [rouletteguiden](README.md) först. Detta beskriver befintlig kod; driftåt
 
 ## Generatorn
 
-[`index.mjs`](../../../services/game/games/roulette/index.mjs) körs bara i Node på spelmotorn och använder [`node:crypto.randomInt(0, 37)`](https://nodejs.org/docs/latest-v24.x/api/crypto.html#cryptorandomintmin-max-callback) utan modulo-bias. Ingen sko, förblandad lista, seed eller viktning.
+[`index.mjs`](../../../services/game/games/roulette/index.mjs) körs bara i Node på spelmotorn. Facket är en journalförd dragning ur [game-rng](../RNG.md): `rouletteSpin` över fickorna 0–36 i nummerordning, alltså `int(0, 37)` med rejection sampling utan modulo-bias, från spelens slumpport [`secure-random.mjs`](../../../services/game/games/secure-random.mjs) (`secure`-läge i drift). Ingen sko, förblandad lista, seed eller viktning; prov injicerar en port i `seeded`- eller `replay`-läge, och läget står i kvittot.
 
 ```js
 import { createSpinResult } from './services/game/games/roulette/index.mjs';
@@ -13,7 +13,7 @@ import { createSpinResult } from './services/game/games/roulette/index.mjs';
 const event = createSpinResult({ operatorId: 'sg-test', roomId: 'roulette-1', roundId: 'round-123' });
 ```
 
-Eventet har `schemaVersion: 1`, `type: 'roulette.spin.resolved'`, `game: 'roulette'`, `variant: 'european-single-zero'`, `eventId` (UUID), `occurredAt` (UTC), de tre ID-fälten och `outcome: { number, color }` där färgen är `green`, `red` eller `black`. `describePocket(number)` beskriver ett fack utan slumpning; `ROULETTE_RULES` anger variant och intervall. ID:n är 1–100 tecken, börjar med bokstav eller siffra och får innehålla bokstäver, siffror, punkt, understreck, kolon och bindestreck. Extra indata, som seed eller önskat nummer, avvisas, och inget event skapas om slumpkällan fallerar. Generatorn är tillståndslös och får aldrig anropas som återförsök av en avgjord runda.
+Eventet har `schemaVersion: 1`, `type: 'roulette.spin.resolved'`, `game: 'roulette'`, `variant: 'european-single-zero'`, `eventId` (UUID), `occurredAt` (UTC), de tre ID-fälten, `outcome: { number, color }` där färgen är `green`, `red` eller `black`, och `rng`: dragningens journalpost (`rngVersion`, `mode`, `op: 'rouletteSpin'`, ord, kastade ord, `outcome: { index, pocket }`, `receipt`, `chain` och de dragna orden i `samples`). Kvittot hör till rundan genom eventets `roundId`; samma post skrivs i avräkningens `transactions.meta` i samma transaktion, och `verifyJournal([event.rng])` samt återspelning av `samples` kontrollerar den. `describePocket(number)` beskriver ett fack utan slumpning; `ROULETTE_RULES` anger variant och intervall. ID:n är 1–100 tecken, börjar med bokstav eller siffra och får innehålla bokstäver, siffror, punkt, understreck, kolon och bindestreck. Extra indata, som seed eller önskat nummer, avvisas, och inget event skapas om slumpkällan fallerar. Generatorn är tillståndslös och får aldrig anropas som återförsök av en avgjord runda.
 
 ## Spelbord och kommandon
 
@@ -53,4 +53,4 @@ Tabellen `croupier_game.roulette_tables` skapas av den additiva `ops/neon-game/0
 node --test --test-concurrency=4 test/roulette/roulette.mjs test/roulette/roulette-room.mjs test/roulette/roulette-room-http.mjs test/roulette/roulette-publication.mjs test/roulette/roulette-postgres.mjs test/roulette/roulette-wheel.mjs test/roulette/roulette-start-contract.mjs
 ```
 
-Proven täcker alla 37 fack och färger, slumpanropets gränser, eventkontraktet, felaktiga indata, satsningar, utbetalningar, idempotens, session och origin samt publicering. `test/roulette/roulette-postgres.mjs` kräver den isolerade PostgreSQL-fixturen; CI kör den med riktig isolerad databas, inklusive samtidiga spelare, rollback och omstart. Statistiska stickprov bevisar ingen certifierad generator, och ett godkänt API-prov är inget visuellt godkännande. Efter UI-ändringar provas ett fullständigt spelvarv i isolerad staging med tappat svar, exakt återförsök och omladdning, på mobil och desktop.
+Proven täcker alla 37 fack och färger, dragningens gränser och kvitto, eventkontraktet, felaktiga indata, satsningar, utbetalningar, idempotens, session och origin samt publicering. `test/roulette/roulette-postgres.mjs` kräver den isolerade PostgreSQL-fixturen; CI kör den med riktig isolerad databas, inklusive samtidiga spelare, rollback och omstart. Statistiska stickprov bevisar ingen certifierad generator, och ett godkänt API-prov är inget visuellt godkännande. Efter UI-ändringar provas ett fullständigt spelvarv i isolerad staging med tappat svar, exakt återförsök och omladdning, på mobil och desktop.

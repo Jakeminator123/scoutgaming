@@ -20,6 +20,37 @@ function canonical(value,depth=0){
 export function backgroundExperienceAssetIds(value){
   return value?[value.backgroundId,...value.media.map(row=>row.assetId)]:[];
 }
+// Zones, anchors and masks are fractions of the image. A frozen package keeps four decimals:
+// 1/10 000 of a 1920 px background is 0.19 px, so the placement is the same while the
+// characters cost far less after compression. Rounding never moves a zone outside the image
+// or an anchor outside its zone, and a clip's zoneRect follows its zone exactly. The shape
+// is unchanged, so every reader reads it as before. Anything the validator would refuse
+// after rounding (a tiny mask, a clip near the aspect bound) keeps the exact input.
+export const BACKGROUND_EXPERIENCE_DECIMALS=4;
+const step=10**BACKGROUND_EXPERIENCE_DECIMALS,round=n=>Math.round(n*step)/step;
+function compactRect([x,y,width,height]){
+  const left=round(x),top=round(y);
+  return [left,top,Math.min(round(width),round(1-left)),Math.min(round(height),round(1-top))];
+}
+/** Same experience with zone geometry in BACKGROUND_EXPERIENCE_DECIMALS. Idempotent. */
+export function compactBackgroundExperience(value){
+  let checked;
+  try{checked=validateBackgroundExperience(value);}catch{return value;}
+  const next=structuredClone(checked),rects=new Map();
+  for(const zone of next.profile.zones){
+    const rect=compactRect(zone.rect),[left,top,width,height]=rect;
+    rects.set(zone.id,rect);zone.rect=rect;
+    zone.anchor=[Math.min(round(zone.anchor[0]),round(left+width)),Math.min(round(zone.anchor[1]),round(top+height))];
+    if(zone.mask)zone.mask={polygons:zone.mask.polygons.map(points=>points.map(point=>point.map(round)))};
+  }
+  for(const effect of next.profile.effects)if(effect.clip)effect.clip.zoneRect=[...rects.get(effect.zoneId)];
+  try{return validateBackgroundExperience(next);}catch{return value;}
+}
+/** The same environment: equal after compact geometry. An experience frozen before compaction
+ * and its unchanged saved source are the same experience. */
+export function sameBackgroundExperience(left,right){
+  try{return canonical(compactBackgroundExperience(left))===canonical(compactBackgroundExperience(right));}catch{return false;}
+}
 export function validateBackgroundExperience(value,{assets,allowed}={}){
   // Bound both parser work and the frozen package; there is no script, URL or provider field.
   if(canonical(value).length>65536)fail();

@@ -1,10 +1,11 @@
 import type { BackgroundAnimationEffect, BackgroundAnimationSource } from './background-animation-profile.mjs';
 import type { SceneSchedule } from './background-scene-schedule.mjs';
+import type { BackgroundPan } from './background-pan.mjs';
 export type SceneMask = { polygons: [number, number][][] };
 export type SceneTrigger = { mode: 'loop' | 'toggle' | 'once' | 'timeline' | 'schedule'; initialOn: boolean; schedule?: SceneSchedule };
 export type SceneAudio = { id: string; label: string; name: string; sha256: string; backgroundSha256: string; durationMs: number; volume: number; loop: boolean; schedule?: SceneSchedule };
 export type SceneTimeline = { durationSeconds: number; start: number; autoplay: boolean; loop: boolean };
-export type SceneExperience = { timeline: SceneTimeline; audio: SceneAudio[] };
+export type SceneExperience = { timeline: SceneTimeline; audio: SceneAudio[]; pan?: BackgroundPan };
 export type EffectPlayback = { on: boolean; untilMs?: number; sequence?: number; nextAtMs?: number };
 export function normalizeMask(value: unknown): SceneMask | null;
 export function normalizeTrigger(value: unknown, kind: string, scheduled?: boolean): SceneTrigger;

@@ -276,9 +276,11 @@ test('streamed still-image speech is optional as a group: none means off, one of
   for(const key of still){
     assert.throws(()=>validateCloudConfig({...without,[key]:base()[key]}),/CARTESIA_API_KEY\/RUNPOD_API_KEY\/CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID/,key);
   }
-  // Non-streamed generated speech has no moving path and still needs the provider.
-  const fullfile={...without,CROUPIER_GENERATED_SPEECH_STREAMING:'0',CROUPIER_DEALER_SPEECH_PROFILES:'0',CROUPIER_MOVING_SPEECH_ENABLED:'0',CROUPIER_SPEECH_FULLFILE_RESERVE_USD:'1'};
-  assert.throws(()=>validateCloudConfig(fullfile),/CARTESIA_API_KEY\/RUNPOD_API_KEY\/CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID/);
+  // The full-file job is removed: without streaming no speech path reads the provider, so none is required or forwarded.
+  const unstreamed={...without,CROUPIER_GENERATED_SPEECH_STREAMING:'0',CROUPIER_DEALER_SPEECH_PROFILES:'0',CROUPIER_MOVING_SPEECH_ENABLED:'0'};
+  const unstreamedConfig=validateCloudConfig(unstreamed);
+  assert.equal(unstreamedConfig.speechProvider,null);
+  for(const key of still)assert.equal(childSpecifications(unstreamedConfig,unstreamed).web.env[key],undefined,key);
 });
 
 

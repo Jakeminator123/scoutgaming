@@ -56,7 +56,11 @@ till `provenance`; exporterade `passed`-fält accepteras inte som mätbevis.
 `checkMediaStandardV3` jämför deklarationen med separat uppmätta fakta och
 förväntade bindningar. Avvikelse ger **failed**, saknat underlag **unverified**.
 Matchande tekniska fält bevisar inte läppsynk, geometri eller fysisk passning.
-Placering av bord/stol kräver fortfarande granskning av den bundna miljön.
+Placering av bord/stol kräver fortfarande granskning av den bundna miljön, utom
+när bordsgrafikens manifest har en placering som är uppmätt för dealerns
+filmbank (nedan): då blir kontrollen `placement` **passed** (*Uppmätt placering
+för filmbanken PAOW (2026-11-05).*); en placering med `method: "förslag"` förblir
+**unverified**.
 
 Admins studioversioner fryser kandidater i `forge_dealers.profile.studioVersions`
 med profilens jämför-och-byt-revision. Bilder lagras som oföränderliga privata
@@ -86,6 +90,51 @@ de WebP-bytes svaret bär; placeringen kommer från
 profil (`calibrationId` är profilens id) och `tableId` från anropet. Detta är underlagsvyn, inte
 runtimekalibrering eller godkänd fysisk passning. Privata material läggs inte
 automatiskt till i projektets spelbara `layerAssets`.
+
+#### Standardbord per filmbank
+
+En filmbank är en registrerad filmad profil
+([registry.mjs](../../packages/presentation/contracts/filmed-profiles/registry.mjs)): de
+landningar som flera dealers delar. `filmBankFor` ger en kodprofils eget id, en
+studiokopias (`kind: "copy"`) `base` och PAOW:s för en dealer utan profil; en
+uppmätt studioprofil (`kind: "measured"`) har ingen bank. PAOW-banken delas av
+Vera, Orbit (robot) och kommande dealers ur samma tagningar; Kevins egna har egna.
+
+Banken pekar ut sitt **Standardbord** med exakt bild: `tableStandard:
+{tableSha256, label, alternatives?: [{tableSha256, label}]}` (exakt, okända
+nycklar nekas, frånvaro = ingen standard). PAOW: `bord-3d-v2` (sha256
+`c917dcd3…`, 1920 × 1080), alternativ Kevins olivbord (`4dca31a1…`, 2048 × 768).
+Hur bilden placeras står i dess eget V3-manifest, inte i banken: `kind: "table"`
+får valfria `placements[]` (högst 8, en per `filmBank`) med `desktop`/`mobile`
+`{table: {width, x, y}, dealer: {scale, x, y}}`, `geometry: {desktop, mobile}`
+(en `blackjackTables`-rad utan `tableId`, med `autoScale` och `adjust`),
+`measuredAt` (`ÅÅÅÅ-MM-DD`), `method` (`uppmätt` eller `förslag`) och valfritt
+`dealerSplit: {y}`, `contactY` (kontaktraden som andel av dealerplanet) och
+`note`. Värdena valideras med samma regler som en sparad miljö
+(`validateCompositionSettings`). Sha256 och bytes binder placeringen till exakt
+den bilden; en ny bildversion får ett nytt manifest, och eftersom samma
+`assetVersion` inte får byta manifest kräver tillagda placeringar på ett redan
+uppladdat manifest en ny materialversion.
+
+[table-standard.mjs](../../packages/presentation/contracts/table-standard.mjs) möter
+miljön: standardens bild söks i `project.layerAssets` på sha256, och manifestet
+måste ha samma sha256, storlek, typ och mått som servern mätte vid uppladdningen.
+Servern läser manifesten ur alla bankens dealers material och miljöversioner
+(`GET /api/forge/<dealer>/studio/table-standard/<miljö>[/<bordsgrafik>]`, bara
+läsning; `standard` gäller bordsgrafiken i vyn, `bankStandard` bankens egen).
+Admin lägger standarden i sitt eget utkast: en miljö utan förvald bordsgrafik och
+utan egen placering (ingen `composition`, eller standardplanen och ingen
+`blackjackTables`-rad) får bankens Standardbord (`tableStandard.tableSha256`,
+aldrig ett alternativ som bara visas i förhandsvisningen) som tillåten och
+förvald bordsgrafik, bordets och dealerns plan i båda formaten och raden för
+bordet. En miljö med förvald bordsgrafik, egen placering eller bara ett förslag
+rörs inte. **Återställ till standarden** sätter standarden eller alternativet för
+bordsgrafiken i vyn och visas bara när något skiljer; radernas ordning räknas inte.
+Bordets och dealerns plan delas av all bordsgrafik i miljön. `dealerSplit` sätts
+först när motorn läser v48 (servern känner inte motorns version i läsningen, så
+den utelämnas i dag med en not). Saknas bilden visas *Standardbordet är inte
+uppladdat än*, saknas placeringen *Standardbordet saknar uppmätt placering för
+den här filmbanken*. Inget av detta är visuell acceptans.
 
 ## Kort, marker och placering
 
@@ -357,6 +406,10 @@ bakgrundseffekt lämnar grundbilden och blockerar aldrig dealer, tal eller spelu
 Ersatt grundbild återanvänder inte gamla zoner; borttaget material kopplas loss
 i en ny revision, och återställning aktiverar inte ljud eller spelbord.
 
+**Panorering (v49).** Profilversion 3 kan bära `experience.pan` (`{enabled, rangeDesktop 0–0,2, rangeMobile 0–0,8, recenterMs 0 eller 1000–30000, zoom 1–1,3}`, [kontraktet](../../packages/presentation/contracts/background-pan.mjs)); utan fältet står bakgrunden still och äldre profiler och granskningsnycklar är oförändrade. Kompositören förstorar bara bakgrunden runt spelbildens mitt och flyttar den med en blick i [−1, 1] (`backgroundRect` med vy i [geometry.js](../../packages/presentation/compositor/geometry.js), som Palma Lounges `cameraTravel`): högst räckvidden av bredden (i mobil visas bildens sidor), 5,5 % av höjden och aldrig så långt att spelbildens kant blir tom. Dealer, bord, kort, platser och overlay står still, och zonernas effekter följer bilden eftersom de ritas i bakgrundens egna pixlar. I spelet ([background-pan.mjs](../../packages/presentation/runtime/background-pan.mjs)) dras bilden med pekare eller finger efter en tröskel på 8 px från en yta utan kontroller, vänster-/högerpil flyttar och Home centrerar när den sammansatta filmen har fokus, och bilden återcentreras efter `recenterMs` utan input. Med reducerad rörelse rör sig inget av sig självt, men dragning fungerar. Lobbybilden och Admins förhandsvisning visar zoomen i mitten.
+
+**Klickbara zoner.** En effekt med utlösaren `toggle` (av/på) eller `once` (ett tillfälle) får i spelet en osynlig knapp över sin zon ([background-zones.mjs](../../packages/presentation/runtime/background-zones.mjs)), placerad genom samma bakgrundsrektangel som bilden så att den följer panoreringen: `aria-label` är zonens namn (med `aria-pressed` för av/på, "Prova: …" för ett tillfälle), en svag ljus kant visas vid hover och fokus, knapparna ligger under bordet och spelets kontroller, och eftersom filmen ritar dealern och bordsgrafiken i samma canvas över bakgrunden räknas ett klick där deras pixlar täcker bakgrunden inte som zonens (tangentbordet når alltid zonen), ett tryck som rör sig 8 px eller mer är ett drag och inget klick, och klick fungerar även med reducerad rörelse. Zonerna visas bara när upplevelsens egen bakgrund visas med effekterna på; kapabiliteten är oförändrad eftersom zoner och utlösare redan finns i profilen.
+
 Admins **Bakgrundens händelser** kan skapa zoner eller importera den exporterade
 profilen tillsammans med exakt V3-metadata. Vid omkodad produktionsbild används
 den återbundna `background-production-<sha12>.json` och motsvarande sidecar,
@@ -379,7 +432,7 @@ Ett klipp med ljudspår eller fel bildformat registreras inte.
 
 Vercel (Admin) och Render (spelmotorn) uppdateras vid olika tidpunkter, och spelmotorns läsare är strikta: ett okänt fält i ett dokument eller en publicerad version gör att hela dokumentet nekas. Därför annonserar spelmotorn vilka format den läser (`packages/presentation/capability-contract.mjs`), och Admin skriver ett nytt fält först när kapabiliteten finns.
 
-- Förhandling sker med headern `X-Presentation-Capability-Version` (v1–v48). Utan header svarar endpointen med v2. En felaktig eller okänd version väljer aldrig tyst en annan.
+- Förhandling sker med headern `X-Presentation-Capability-Version` (v1–v50). Utan header svarar endpointen med v2. En felaktig eller okänd version väljer aldrig tyst en annan.
 - Admins readiness (`apps/studio/lib/presentation-runtime-readiness.mjs`) kontrollerar kravet före SQL och igen under transaktionen; den gör inga provideranrop under SQL-lås och höjer inte generella startkrav.
 - Deploya kompatibla läsare före nya skrivningar. En äldre release som inte läser ett lagrat format är ingen giltig rollback när sådana poster eller publicerade versioner finns; då måste fältet först tas bort ur lagringen.
 
@@ -421,6 +474,8 @@ Vercel (Admin) och Render (spelmotorn) uppdateras vid olika tidpunkter, och spel
 | 46 | `sceneTransitions: 'full-scene-clips-v1'` (facket `transition.scene`, Dealer kommer in / går ut: helscensklipp i 16:9 med inbakad miljö, sparade som fackstandarder och projicerade som `sceneTransitions`) |
 | 47 | `lobbyMedia: 'dealer-portraits-v1'` (materialrollen `portrait` och dealerns `lobby`-bindning) |
 | 48 | `dealerSplit: 'contact-row-v1'` (kompositionens `dealerSplit`, dealerns kontaktrad, i aktiva, arkiverade och frysta miljöer) |
+| 49 | `backgroundPan: 'drag-look-v1'` (bakgrundsprofilens `experience.pan`, Panorering, i aktiva, arkiverade och frysta miljöer; en äldre motor nekar hela bakgrundsupplevelsen, så Admin sparar fältet först när motorn annonserar v49) |
+| 50 | `packageLimit: 122880` (en siffra, inte en sträng: det längsta presentationskuvert motorn läser, i tecken; se [presentationskuvert](#publicerad-version-och-presentationskuvert)) |
 
 Chattvillkoren `context.chat.playerPhrases` och `context.chat.playedDealerPhrases`
 kräver v42 före sparning, även som oanvända villkor, i papperskorgen eller i en
@@ -524,8 +579,8 @@ registret (`frozenMediaIdentity` i `current-presentation-materials.mjs`, samma i
 `shared-room-access.mjs`) bortser därför från `sourceFit`, liksom från namn och
 anteckningar: en ommätt passning ändrar inte klippets bytes och får inte neka
 spelbordet. Den nya passningen gäller i spelet först när spelbordet publiceras om
-(**Publicera spelbordet**), och ett öppet fönster byter till den efter nästa spelade
-runda. Andra ändrade fält, till exempel storlek, hash eller klippets plats, nekar
+(**Publicera spelbordet**): spelarna får den nya versionen vid nästa runda; ett tomt
+bord får den direkt när någon sätter sig ([Delat bord](#delat-bord)). Andra ändrade fält, till exempel storlek, hash eller klippets plats, nekar
 fortfarande med 403.
 
 ### Bakgrund, borttagning och standardutseende (v37–v41)
@@ -603,9 +658,30 @@ Presentationen ligger i den publicerade versionens `branding` under den reserver
 | Kuvert | Kodning och gräns | Krav |
 | --- | --- | --- |
 | `croupier-lanes-v1` | `gzip-base64url` ≤ 6 500 tecken, annars `br-base64url` ≤ 7 400 tecken | Inga. Befintliga kuvert behåller exakt sina bytes. |
-| `croupier-lanes-v2` | `br-base64url` ≤ 30 KiB | Studio-migrering 020 och runtimekapabilitet v29. Väljs bara när v1 inte räcker och skrivaren uttryckligen tillåter det. |
+| `croupier-lanes-v2` | `br-base64url` ≤ 30 720 tecken, eller ≤ 122 880 med Studio-migrering 026 och kapabilitet v50 | Studio-migrering 020 och runtimekapabilitet v29. Väljs bara när v1 inte räcker och skrivaren uttryckligen tillåter det. Över 30 720 tecken krävs dessutom 026 och att motorn annonserar `packageLimit` (v50). |
 
-Den redigerbara delen av `branding` får vara högst 8 000 byte. Med ett v2-kuvert får hela `branding` vara högst 32 KiB, men den vanliga delen är fortfarande högst 8 000 byte. Studio-migrering **020** (`ops/neon-studio/020-extended-presentation.sql`) höjer bara de två CHECK-gränserna på `operator_packages.branding` och `operator_branding_drafts.branding` till 32 768 byte; den ändrar inga befintliga rader. Skrivaren kontrollerar på samma transaktionsanslutning att 020 finns i `storage_migrations` med exakt checksumma och att båda CHECK:arna är validerade (`assertExtendedPresentationStorage` i `packages/presentation/server/presentation-storage.mjs`), annars 503 `studio_extended_presentation_storage_unavailable`. 020 är applicerad i produktionen.
+Den redigerbara delen av `branding` får vara högst 8 000 byte. Med ett v2-kuvert får hela `branding` vara högst 32 KiB, men den vanliga delen är fortfarande högst 8 000 byte. Studio-migrering **020** (`ops/neon-studio/020-extended-presentation.sql`) höjer bara de två CHECK-gränserna på `operator_packages.branding` och `operator_branding_drafts.branding` till 32 768 byte; den ändrar inga befintliga rader. Studio-migrering **026** (`ops/neon-studio/026-presentation-package-limit.sql`) höjer samma två CHECK:ar till 131 072 och ändrar inget annat; hela `branding` får då vara högst 128 KiB, med samma 8 000 byte för den vanliga delen. Skrivaren kontrollerar på samma transaktionsanslutning att 020 finns i `storage_migrations` med exakt checksumma och att båda CHECK:arna är validerade, antingen på 32 768 utan 026 eller på 131 072 med 026 och dess exakta checksumma (`assertExtendedPresentationStorage` i `packages/presentation/server/presentation-storage.mjs`), annars 503 `studio_extended_presentation_storage_unavailable`. Kontrollen ger lagringens gräns för kuvertet: 30 720 tecken med 020 och 122 880 med 026 (131 072 minus 8 KiB för bolagets egen del och kuvertets övriga fält), och nekar en `branding` över lagringens gräns med 413 innan något skrivs. 020 är applicerad i produktionen; 026 är valfri för readiness (`deploymentOptional`).
+
+När en publicering inte ryms svarar skrivaren 413 med koden `studio_presentation_package_too_large` och `details: {size, limit, measure}` (`packages/presentation/contracts/presentation-package-size.mjs`). `measure` är `compressed` (kuvertets tecken mot 7 400 eller mot den gräns som gäller, se nedan), `uncompressed` (uppackad JSON mot 256 KiB) eller `branding` (hela `branding` mot lagringens 32 768 eller 131 072 byte, eller den vanliga delen mot 8 000). Admin-API:t, spelbordets publicering (förhandsvisningens hinder och svaret) och Nytt spelbord skickar koden och storleken vidare, och Admin visar dem.
+
+Gränsen som gäller för en publicering är den lägsta av motorns och lagringens:
+
+- **Motorn** läser kuvert upp till 122 880 tecken (`PRESENTATION_PACKAGE_LIMIT` i `packages/presentation/contracts/presentation-package-size.mjs`; `isExtendedPresentationEnvelope` och `decodePresentationPackage`) och annonserar det som `packageLimit: 122880` i kapabilitet v50. Gamla publicerade versioner läses som förut. En motor utan v50 svarar 406 och läser högst 30 720 tecken.
+- **Lagringen** ger 30 720 tecken med bara 020 och 122 880 med 026 (ovan).
+- **Admin** (`apps/studio/lib/presentation-runtime-readiness.mjs`) mäter kandidatens verkliga kuvert före SQL. Över 30 720 tecken begärs v50; utan annonsen (406) gäller 30 720 som tidigare, och med annonsen den lägsta av `packageLimit` och lagringens gräns (`presentationStorage` i `apps/studio/lib/studio-native-runtime.mjs`). Ryms kuvertet inte blir svaret 413 med den gräns som gäller i `details.limit`, innan någon transaktion börjar. Det gäller spelbordets publicering (förhandsvisningens hinder och publiceringen), Admin-API:ts publiceringar och Nytt spelbord. Under SQL kontrollerar skrivaren lagringen igen.
+- **Skrivarna** har två gränser som hör ihop: kuvertet och hela `branding`. De är antingen de gamla (30 720 tecken och 32 768 byte) eller de stora (122 880 och 131 072), och de stora gäller bara när motorn annonserar v50 och lagringen har 026; `branding` blir aldrig större än lagringen tillåter. Utan annat besked gäller de gamla (`encodePresentationPackage`, `withPackagePresentation`). En verifierad readiness-transaktion skriver mot sina förhandlade gränser. En förberedelse (förhandsvisning, Admin-API:t, Nytt spelbord) körs först mot de gamla utan att fråga motorn; bara när kuvertet inte rymdes där, med eller utan bolagets material, läses gränserna som gäller och förberedelsen körs om en gång (`prepareWithinPackageLimit`). Utan v50 eller 026 släpps därför bolagets material som inte ryms med varningen `operator_material_package_full`, som tidigare, i stället för att publiceringen nekas. Ett publicerat paket över de gamla gränserna kan bara ha skrivits med v50 och 026, så det skrivs om med de stora gränserna var det än sker (`presentationRewriteLimits`): dealer- och scenpensionering, materialets papperskorg och bolagets egen publicering nekar det aldrig för en storlek det redan har. Motorn och lagringen kontrolleras ändå före och under SQL.
+
+Utrullningen följer *tolerant kod först*: den driftsatta koden nekar en okänd version i Studio-ledgern (`planStudioMigrations` vid start, i både Admin och motorn) och kräver exakt 020:s CHECK-text. Därför appliceras 026 först när koden som känner den kör överallt:
+
+1. Merge till `main`. Vercel deployar Admin, som känner 026 men räknar mot 30 720 tills båda villkoren nedan finns.
+2. Render `croupier-v3` deployas låst till merge-SHA:n. Motorn läser upp till 122 880 och annonserar v50.
+3. Jakob applicerar 026 som migratorrollen: `node tools/check-migration-readiness.mjs --apply --only 026` med `CROUPIER_GAME_DATABASE_URL` satt till migratorns URL och `CROUPIER_MIGRATION_CONFIRM=apply-pending` (lägg till `--skip` med de av 024 och 025 som finns i repot och fortfarande väntar; de delar ingen tabell med 026). Preview först om Jakob vill se det där.
+
+Därefter räknar Admin mot 122 880 utan ny deploy. Rollback: före 026 räcker en vanlig kodrollback. Efter 026 läser en äldre release inte ledgern; återställ då i stället 020:s CHECK och ta bort 026:s ledgerrad, och det går bara så länge ingen `branding` är längre än 32 768 tecken.
+
+Läsningen (`readPackagePresentation`) styrs av den uppackade JSON:en, som är högst 256 KiB oavsett komprimerad storlek. En syntetisk presentation på 250 KB JSON läses på cirka 20 ms lokalt, och motorn läser samma publicerade version flera gånger per låst läsning.
+
+Skrivaren (`buildPresentationPackage`) fryser bakgrundsupplevelsens zoner, ankare, masker och klippens `zoneRect` med fyra decimaler (`compactBackgroundExperience` i `packages/presentation/contracts/background-experience.mjs`). En tiotusendel av en bild på 1 920 px är 0,19 px, så placeringen blir densamma. Formatet är oförändrat, så alla läsare läser det som förut och ingen kapabilitetsversion behövs. Det sparade projektet behåller sina exakta värden, och redan publicerade versioner läses oförändrade. En oförändrad upplevelse behåller de bytes som den aktuella versionen frös (`retainFrozenBackgroundExperiences`, via `previous` i `captureFrozenPresentation`), också från före kompakteringen. Därför räknas den aldrig som en ändrad presentation, och inga spelbords spelinställningar binds om för den. En ny eller redigerad upplevelse fryses kompakt. Nytt spelbord jämför miljön efter kompaktering. En upplevelse som valideringen skulle neka efter avrundningen, till exempel en mycket liten mask, fryses exakt.
 
 Det frysta innehållet omfattar miljöerna (`lanes`) med tre lager (bakgrund, dealer, bord), tillåtna val och förval, `playback.media` med fullständiga medieposter och `registeredDealers` (eget ID, visningsnamn och grundloopens medieport med UUID, SHA-256, storlek, MIME, sökväg och klassificering). Spelklienten och partnerportalen läser samma projektion (`readPackagePresentation`); kuvertet exponeras aldrig råt. En publicerad version utan fryst lagerformat måste publiceras om innan det kan redigeras i de nyare vyerna.
 
@@ -693,7 +769,7 @@ Ett avslutat kommandos `turn`/`settle` får trigga ett kopplat vilobeteende (`ru
 Flera spelare vid samma blackjackbord. Inkopplingen styrs av `CROUPIER_SHARED_TABLE_ENABLED` på spelmotorn och kräver Postgres med spelmigreringarna 008–010 (start avbryts annars; inget installeras vid start). Preview och produktion kör `CROUPIER_SHARED_TABLE_ENABLED=1` (verifierat 30 oktober 2026). Drift- och återställningsläget beskrivs i [ENVIRONMENT-RESTORATION](../operations/ENVIRONMENT-RESTORATION.md) och [NEXT-AGENT](../NEXT-AGENT.md). Se [ENVIRONMENT-VARIABLES](../operations/ENVIRONMENT-VARIABLES.md#delade-blackjackrum--avgränsad-inkoppling).
 
 - Rumsvägarna är `/shared-room/*` (WebSocket via Vercel-tjänsten `speech`) och `/api/shared-room/*`. I enkel-origin-layouten (PR #442) godtas den publika originen som webbläsarorigin.
-- Spelinställningarna binds per insatsfönster: ett nytt fönster binder spelbordets senast publicerade `configVersion`, och en pågående runda behåller sin version även om en ny publiceras. Plånbok, sko och audit är serverns.
+- Spelinställningarna binds per insatsfönster: ett nytt fönster binder spelbordets senast publicerade `configVersion`, och en pågående runda behåller sin version även om en ny publiceras. Spelarna får alltså den nya versionen vid nästa runda; ett tomt bord får den direkt när någon sätter sig. Ett orört fönster (insatsfas, ingen ruta tagen, inga insatser) har ingen deadline och ingen tick som stänger det, så den första `join` läser spelbordets senaste version och öppnar vid en ny version ett nytt fönster på den (nytt `windowId`, `presentation.window`), i samma transaktion och med samma regel som efter en runda (`resetRound` i `coordinator.mjs`). Ett fönster där någon har en ruta eller insats behåller sin version, och schemaläggarens pass läser aldrig versionen. Plånbok, sko och audit är serverns.
 - Fullt bord (K6, värdena i `FULL_TABLE` i `services/game/games/blackjack/table/coordinator.mjs`): en tittare utan plats vid fullt bord skickar kommandot `wait`. Registreringen gäller i 30 s, och klienten förnyar den var 10 s (`public/shared-room-waiting.mjs`). Finns en giltig registrering när rundan återställs (`next`), behåller varje spelare högst 3 platser, de som spelades först. Inget tas från en pågående runda. En spelare som varken satsar eller skickar något kommando på 90 s i insatsfönstret släpper sina platser (ticken `seat.idle`). Klockan hör till fönstret (`windowAt` med fönstrets id). Ett fönster som en motor utan klockan har öppnat får ingen sådan tick, till exempel ett äldre spelbord, den gamla instansen under en deploy eller efter en rollback. Där gäller bara frånvaroregeln. Registreringen syns inte i någon snapshot och ger ingen ny ram. En förnyelse inom 5 s skriver inte om spelbordet (`WAIT_WRITE_AFTER_MS`), så ett förlorat svar ryms inom de 30 s.
 - Spelarens presentation läses via `GET /api/presentation/shared-room/<rum>/binding?configVersion&windowId` och `/config?operatorSlug&roomId&packageRevision&dealerId` samt `room-idle`, `room-video` och `room-layers` under samma prefix, alla bundna till spelbordets aktiva fönster och den publicerade versionen (`services/game/shared-room/shared-room-presentation-http.mjs`).
 - Kommandon delar den scopade databastransaktionen; samtidiga och upprepade kommandon är idempotenta per `commandId`. Tysta spelbord får inga tick, och en ledig plats frigörs.
@@ -711,7 +787,7 @@ Spelkorten är serverns 2D-överlägg. Ett filmat kontaktspår används bara nä
 
 ### Klipp, vila och tal
 
-Grundloopen läses ur vald dealers `dealerIdlePolicies`; en global gammal Astrid-policy används inte som reserv. Publicerade versioner behåller sina egna policyer och exakta medieposter. Astrids proaktiva talinitiativ och dess klientobservationer är pensionerade; gamla genererings-/kvittensanrop svarar `410 probe_retired` före modell- eller röstjobb. Generisk chatt, kamera/transkription, evidensminne och partnerhändelser har egna levande konsumenter och omfattas inte av den avvecklingen.
+Grundloopen läses ur vald dealers `dealerIdlePolicies`; en global gammal Astrid-policy används inte som reserv. Publicerade versioner behåller sina egna policyer och exakta medieposter. Det proaktiva talinitiativet är pensionerat och vägarna `/api/probe*` är borttagna. Spelarens kamera, mikrofon och transkribering är borttagna (Jakobs beslut 2026-11-05): `/chat` nekar fältet `observation` med `410 observation_retired`. Generisk chatt, faktaminnet och partnerhändelser har egna levande konsumenter.
 
 - **Grundloop och vila.** Varje dealer har en grundloop och kan ha beteendeklipp i vila (`idlePolicy`, högst 30 beteenden). Grundloopen (`base[0]`, standardvilan) andas bara: bröstet rör sig och händerna ligger stilla (Jakobs beslut 2026-11-05). Klipp som rör händerna, kliar sig, blinkar, blickar eller reagerar är beteenden i `variants[]` och blir aldrig standard; samma klipp kan inte stå i båda (`validateIdlePolicy`). Grundloopen är också källan till lobbymedia och ramen för klippassningen. Klipp spelas hela till faktisk slutbild. Valfri `rotation.clips` (v28) beskriver varje klipp med `from`/`to` (`rest`/`clasped`), fas (`any`/`bets`/`decide`), vikt och lugn eller huvudrörelse. Fasbyte eller färdigt tal tvingar utgång till standardklippet för talets bildbevis. Avbrott för osynlig flik återupptar samma klipp och senast presenterade medietid. Återställning i Admin: **Återgå till enbart basklippet**, spara och publicera; originalen behålls. Ett klipp i sekvensen som börjar och slutar i vila kan dessutom ha `use` `openclaw` eller `rules` (v32): det ingår i sekvensen som förut och kan föreslås av OpenClaw eller en spelregel. Förslaget spelas en gång vid nästa klippgräns i vila och sekvensen fortsätter sedan; det gäller högst 30 s, högst ett föreslaget klipp startar per minut, i spelarens beslut bara lugna klipp, aldrig samma klipp två gånger i rad och en huvudrörelse först fyra klipp efter den förra (`packages/presentation/runtime/idle-rotation.mjs`).
 - **Vilosekvens per dealer.** `apps/studio/lib/idle-rotation-sources/<dealer>-<ref>.json` fryser Kevins urval för en dealer vid en exakt ref: Git-blob, SHA-256, byteantal, bildrutor, fas, pose, vikt, huvudrörelse och lugn per klipp. I dag gäller `kevin@de31659c`: PAOW 21 klipp (utan `andasb`, `rakrygg6101` och `plattaxlar5101`, som Kevin valde bort 27 oktober) och Dragan 16 H3-klipp, varav sex med knäppta händer i insatsfasen och två i spelarens beslut; alla 39 bilder vid 24 fps. `apps/studio/lib/idle-rotation-sources.mjs` validerar källan och binder Admins valda delmängd till registrerade original med exakt SHA-256, byteantal, ägare och viloklassificering; befintliga UUID återanvänds. Basklippet `andas` ingår alltid, knäppta händer kräver både in- och utgång, och ett valt original som saknas namnges och spärrar kopplingen tills det laddats upp eller valts bort. Kevins `once` (Dragans `blickhoger` högst en gång per viloperiod) finns inte i main; klippet är markerat som huvudrörelse, så minst fyra andra klipp spelas mellan två blickar. Spelbordets **Publicera PAOWs viloklipp** (`refresh-dealer-idle`) fryser PAOWs policy och medieposter utan att ersätta den publicerade versionens övriga innehåll; andra dealers vilosekvens publiceras med bolagets version.
@@ -721,6 +797,8 @@ Grundloopen läses ur vald dealers `dealerIdlePolicies`; en global gammal Astrid
 - **Miljöns automatik.** En ny miljö får `openclaw: {idle, deal, reveal, speak: 'active', probe: 'off'}` (`defaultPresentationLane`; Admin: **Aktiv**, etiketten OpenClaw). En befintlig miljö ändras bara i Admin. `active` är en överuppsättning av `rules`, och varje klipps eget val avgör: ett viloklipp på **Vid spelhändelse** (`use: 'rules'`) eller ett alternativ med enbart regelval spelas först när dess villkor matchar, precis som i `rules` (`registered-idle-rules.mjs`, `selection.mjs`); annars väljer OpenClaw bland klippen markerade OpenClaw; annars spelas standard. Ett alternativ med både regel- och OpenClaw-val väljs av OpenClaw. **Ibland · intervall** går av sig själv i alla lägen. Matchar en vilregel vid tur eller resultat frågas OpenClaw inte. En filmad givvariant (`services/game/presentation/filmed-deal-variant.mjs`) förbrukar ett väntande villkor i `rules` och `active`, fortfarande utan modellanrop. `shadow` spelar aldrig en regel.
 - **Inga kandidater, inget anrop.** Har facket eller vilan inget matchande klipp markerat OpenClaw utöver standard spelas standard direkt: select anropar varken Director eller fjärr-Director, svarar `provider: 'only_standard_no_model'` och beslutsloggen säger "Inga kandidater" (`selection.mjs`; vilan i `idle-advice.mjs`). Spelarens chatt skickar ingen vilofråga när inget viloklipp är markerat OpenClaw. Inget av detta väntar på OpenClaw; skälet är latens och kostnad.
 - **Automatisk persona.** En dealer utan sparad persona och utanför registret i `packages/presentation/contracts/dealer-chat-persona.mjs` får den automatiska personan: neutral och vänlig ton, högst 2 meningar och 130 tecken (mitten av gränserna), dealerns visningsnamn ur registret som rollnamn och spelbordets språk (`config.language`; utan spelbord `DEFAULT_DEALER_CHAT_LANGUAGE`). Den publicerade versionen fryser den på standardspråket; spelbordets chattkontext ger den spelbordets språk (`tableDealerPersona`), och talets systemprompt får efter de gemensamma reglerna personan, språkregeln och bordsreglerna (`DEALER_TABLE_RULES`, oförändrade). Ett visningsnamn som inte är ett enkelt namn på högst två ord blir "dealern". En sparad eller registrerad persona vinner och behåller sitt språk; Astrids regel är oförändrad. Ett uppspelat svars villkor binds fortfarande till den publicerade versionens personarevision; spelbordets språk binds av konfigurationsversionen. Enspelarbord och publicerade versioner utan persona behåller den generiska prompten. En sparad persona som är exakt den automatiska på engelska (samma text, längd och tom stil) räknas som automatisk. Inga nya fält i API:t eller den publicerade versionen och ingen ny kapabilitet: en äldre Director får personan som data som förut.
+- **Faktaminne per dealer med persona.** En dealer i personaregistret (`DEALER_CHAT_PERSONAS`, i dag Paow, Dragan och Jakob) får eget faktaminne per spelare och dealer (`player_probe_*`, chattpolicyns modell); alla andra dealers får den generiska chatten utan faktaminne. En sparad persona i Admin (`personaProfile`) ändrar ton och språk men ger inget eget faktaminne. Ingen dealer-id särbehandlas i motorn (`personaChat` i `services/game/server.mjs`), och Director tar emot `conversationMemory` bara för en dealer i registret.
+- **Helfilstal borttaget, stillbildstal pausat.** Helfilsjobbet (tjänst, provider och `/api/generated-speech`) tjänade bara Astrids inbyggda avatar och är borttaget; motorn svarar 410 `route_retired` på den gamla vägen och journalens lagrade fullfilsrader ligger kvar som data. Det strömmade stillbildstalet är pausat (`STILL_IMAGE_SPEECH_PAUSED` i `services/game/speech/generated/generated-speech-chat.mjs`): koden finns kvar eftersom dealers med egen talprofil använder samma ström, men motorn startar ingen stillbildstjänst och en sådan dealer svarar med text och skälet `generated_speech_still_not_configured`. Rörligt tal påverkas inte.
 
 ### Talfel och autoplay
 
@@ -851,9 +929,3 @@ Dealerpostens privata `speechProfile` (v2) sparar röstleverantör, `voiceId`, `
 `packages/presentation/contracts/moving-drift/moving-drift.mjs` definierar kommandot `expectedRevision`, `commandId`, `mode` (`off | saving | warm`), `profileId` (för saving och warm) och `durationSeconds` (bara warm: 1 800, 7 200 eller 86 400). Servern bestämmer sluttiden; klienten anger aldrig endpoint, pris, budget eller workerstatus. `services/game/speech/moving/moving-drift-controller.mjs` ger serverklocka, revision, önskat läge, observerad status, profil, release- och bankberedskap och skälkod; saknad eller gammal observation ger `unknown`. `nextAction` är en intern plan, aldrig ett kvitto. Lagringen (`services/game/speech/moving/postgres-moving-drift.mjs`, Studio-migrering 016 och 017) använder databasklockan och en rad per miljö med ett läge per dealer (`state.dealers.<dealerId>`). Varje dealer har en egen profil och endpoint, en egen executor och en egen bank; en dealers Av tömmer bara den dealerns försök och sessioner. Journalen tillåter fortfarande en öppen GPU-session åt gången i miljön.
 
 Admin registrerar `GET`/`POST /studio/api/admin/moving-drift` bakom N1, färsk session, exakt origin och CSRF. 200 bekräftar önskat läge, aldrig genomförd GPU-drift; konflikter ger 409 och saknad migrering 503. API:t är avstängt utan serverns opt-in och profilkonfiguration enligt [ENVIRONMENT-VARIABLES](../operations/ENVIRONMENT-VARIABLES.md#driftväljarens-api). Första runtimeetappen tillåter Av och Sparläge på en befintlig verifierad min0/max1-endpoint; varm drift och profilbyte är spärrade. Av kräver nekad antagning, färsk observerad Av, noll aktiva workers och öppna sessioner. Nekanden loggas som `moving_drift_guard_rejected` och läsvarvens tidsklass som `moving_drift_readback_timing` (`services/game/moving-drift-diagnostics.mjs`), utan token, UUID, hashar, URL:er eller råfel.
-
-## Kamera och mikrofon
-
-Kamera och röst är en behållen produktfunktion (Jakobs beslut 22 oktober 2026), i dag Astrid-märkt och styrd av `CROUPIER_ASTRID_CAMERA`. Record aktiverar lokal lyssning efter vald dealers namn; Play styr spelljudet. Kameran väljs separat och är av från början. `/api/dealer/observation` och `/api/dealer/transcription` delar spelarens autentisering och validerar dealern mot aktuell publicering.
-
-Efter aktiveringsordet skickas turen vid 1 150 ms tystnad. Ljudbufferten är högst tre sekunder i minnet och turen högst 30 sekunder. Kamerabilder tas först efter aktivering; dold flik, spelarbyte och Record av avbryter. Första aktiveringen begär samtycke. Servern transkriberar med Whisper `whisper-1` och behåller originalspråket; dealerprofilen väljer Cartesia eller ElevenLabs för rösten. Nycklar finns bara på servern. Syntetiska prov är inget godkännande av fysisk mikrofon, kamera eller läppsynk.

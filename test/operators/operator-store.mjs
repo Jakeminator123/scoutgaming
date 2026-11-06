@@ -7,7 +7,7 @@ import { createOperatorStore } from '../../packages/operators/server/operator-st
 import { withOperatorLifecycle } from '../../packages/operators/server/operator-lifecycle.mjs';
 import { StudioStorageError, canonicalStudioJson } from '../../packages/studio-registry/server/document-contract.mjs';
 
-import { EXTENDED_PRESENTATION_STORAGE_CHECKSUM, validatePresentationBranding } from '../../packages/presentation/server/presentation-storage.mjs';
+import { EXTENDED_PRESENTATION_STORAGE_CHECKSUM, LARGE_PRESENTATION_STORAGE_CHECKSUM, assertExtendedPresentationStorage, validatePresentationBranding } from '../../packages/presentation/server/presentation-storage.mjs';
 import { nativeRoomMaterialFixture, nativeRoomMaterialChoicesFixture } from '../fixtures/native-room-game-material.mjs';
 import { readPackagePresentation, withPackagePresentation } from '../../packages/presentation/server/presentation-package.mjs';
 import { withNativeFilmedPlanningReadiness } from '../../packages/presentation/server/native-filmed-readiness-context.mjs';
@@ -661,7 +661,7 @@ test('extended immutable packages read safely but publication requires exact opt
   await assert.rejects(store.publishPackage(request),refusal('studio_extended_presentation_storage_unavailable'));
   assert.deepEqual(sql.tables,before);
   sql.extendedStorage=[{checksum:EXTENDED_PRESENTATION_STORAGE_CHECKSUM,structure_checksum:'a'.repeat(64),matching_checks:2}];
-  assert.equal(await store.assertExtendedPresentationReady(),true);
+  assert.deepEqual(await store.assertExtendedPresentationReady(),{brandingLimit:32768,packageLimit:30720});
   const saved=await store.publishPackage(request);assert.deepEqual(saved.branding,branding);
   sql.extendedStorage=[];
   assert.deepEqual((await store.getCurrentPackage(request.operatorId)).branding,branding,'reader requires no mutable readiness lookup');
@@ -678,6 +678,33 @@ test('extended immutable packages read safely but publication requires exact opt
   assert.throws(()=>validatePresentationBranding({...branding,name:'x'.repeat(8000)}),refusal('studio_invalid_data'));
   await assert.rejects(store.publishPackage({...request,expectedRevision:1,branding:{name:'x'.repeat(8000)}}),refusal('studio_invalid_data'));
   assert.deepEqual(sql.tables,frozen);
+});
+
+// The storage proof on the write connection: 020 alone keeps 30 720 characters, 020 and 026
+// give 122 880. A branding over the storage's own bound is 413 with that bound, never a DB error.
+test('the storage proof reads 020 or 026 and refuses a branding over the storage limit with 413',async()=>{
+  const proof=row=>async(text,values)=>{
+    assert.match(text,/operator-store:extended-presentation-ready/);assert.equal(values.length,2);return row?[row]:[];
+  };
+  const base={checksum:EXTENDED_PRESENTATION_STORAGE_CHECKSUM,structure_checksum:'a'.repeat(64)};
+  const only020={...base,matching_checks:2,large_checks:0,large_checksum:null,large_structure_checksum:null};
+  const with026={...base,matching_checks:0,large_checks:2,large_checksum:LARGE_PRESENTATION_STORAGE_CHECKSUM,large_structure_checksum:'b'.repeat(64)};
+  assert.deepEqual(await assertExtendedPresentationStorage(proof(only020)),{brandingLimit:32768,packageLimit:30720});
+  assert.deepEqual(await assertExtendedPresentationStorage(proof(with026)),{brandingLimit:131072,packageLimit:122880});
+  // A proof without the 026 columns (an older reader's row) is the 020 state.
+  assert.deepEqual(await assertExtendedPresentationStorage(proof({...base,matching_checks:2})),{brandingLimit:32768,packageLimit:30720});
+  for(const row of [null,{...only020,matching_checks:0},{...with026,large_checks:1},{...with026,large_checksum:'f'.repeat(64)},
+    {...with026,large_structure_checksum:'bad'},{...with026,checksum:'f'.repeat(64)},{...only020,matching_checks:2,large_checksum:LARGE_PRESENTATION_STORAGE_CHECKSUM}])
+    await assert.rejects(assertExtendedPresentationStorage(proof(row)),refusal('studio_extended_presentation_storage_unavailable'));
+  const envelope=length=>({data:'A'.repeat(length),encoding:'br-base64url',format:'croupier-lanes-v2',sha256:'a'.repeat(64)});
+  const tooLarge=(size,limit,measure)=>error=>error.code==='studio_presentation_package_too_large'&&error.statusCode===413
+    &&error.details.size===size&&error.details.limit===limit&&error.details.measure===measure;
+  await assert.rejects(assertExtendedPresentationStorage(proof(only020),{_scoutPresentation:envelope(40000)}),tooLarge(40000,30720,'compressed'));
+  assert.deepEqual(await assertExtendedPresentationStorage(proof(with026),{_scoutPresentation:envelope(40000)}),{brandingLimit:131072,packageLimit:122880});
+  // The envelope fits 30 720 but the whole branding passes 020's 32 768 bytes.
+  const branding={name:'x'.repeat(3000),_scoutPresentation:envelope(30720)},total=Buffer.byteLength(canonicalStudioJson(branding));
+  await assert.rejects(assertExtendedPresentationStorage(proof(only020),branding),tooLarge(total,32768,'branding'));
+  assert.ok(await assertExtendedPresentationStorage(proof(with026),branding));
 });
 
 let cachedRoomPublicationSource;

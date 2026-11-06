@@ -3,10 +3,15 @@ import {canonicalStudioJson,validateActor} from '../../../../packages/studio-reg
 import {validatePrivateMedia} from '../cloud-media-store.mjs';
 import {studioText,validateStudioFraming,validateStudioVersions} from './dealer-studio-versions.mjs';
 import {STUDIO_MATERIAL_ROLES,validateStudioMaterial} from './studio-material-versions.mjs';
+import {filmBankFor} from '../../../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';
+import {laneWithTableStandard,tableStandardFor,usesTableStandard} from '../../../../packages/presentation/contracts/table-standard.mjs';
 
 const fail=(message,code='forge_invalid_version',statusCode=422)=>{throw Object.assign(Error(message),{code,statusCode});};
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const digest=value=>createHash('sha256').update(value).digest('hex');
+const LANE_ID=/^[a-z][a-z0-9-]{0,63}$/;
+// The dealers whose Forge materials can carry a manifest for the bank's table: every dealer of the bank.
+const MAX_BANK_DEALERS=64;
 
 /** The Forge profile owns candidates. Existing project/media registries own all playable material. */
 export function createDealerStudioService({repository,profileOf,saveProfile,project,dealerOf,ensureReady,putImmutable,privateMedia,mediaOptions,inspectImage,inspectVideo,now=Date.now}) {
@@ -57,6 +62,39 @@ export function createDealerStudioService({repository,profileOf,saveProfile,proj
         const saved=await saveProfile(dealerId,fresh.current,{...fresh.current.profile,studioMaterials:[...(fresh.current.profile.studioMaterials??[]),material]},actor);
         return {material,revision:saved.revision};
       });
+    },
+    /**
+     * Standardbord (read only): the film bank's standard table graphic for this dealer, matched by sha256
+     * against the uploaded table graphics and the V3 manifests of the bank's dealers' materials and versions,
+     * and the environment's composition-settings with it. `standard` is the one for the table in view (an
+     * alternative uses its own placement), `bankStandard` the bank's own standard table graphic. `prefill` is
+     * the environment as it would be prefilled (no default table graphic and no placement of its own; always
+     * with bankStandard), `reset` with Återställ till standarden for the table in view. Nothing is written: Admin applies either to its own draft and saves it as usual.
+     * dealerSplit is left out until the engine's capability is known here (v48); `dealerSplit` names it.
+     */
+    async tableStandard(dealerId,{compositionId=null,tableId=null}={}){
+      if(compositionId!==null&&!LANE_ID.test(compositionId)||tableId!==null&&(compositionId===null||!uuid.test(tableId)))fail('Ogiltig miljö eller bordsgrafik.');
+      const {saved}=await context(dealerId),value=saved.value,bank=filmBankFor(dealerId,{project:value});
+      const manifests=[];
+      if(bank){
+        const dealers=value.dealers.filter(row=>filmBankFor(row.id,{project:value})===bank).slice(0,MAX_BANK_DEALERS);
+        for(const row of dealers){
+          const {profile}=await profileOf(row.id);
+          manifests.push(...(profile.studioMaterials??[]).filter(item=>item.role==='table'&&item.manifest).map(item=>item.manifest),
+            ...(profile.studioVersions??[]).map(version=>version.manifests?.table).filter(Boolean));
+        }
+      }
+      const standard=tableStandardFor({dealerId,project:value,manifests,tableId});
+      const bankStandard=tableId?tableStandardFor({dealerId,project:value,manifests}):standard;
+      const lane=compositionId?value.lanes.find(row=>row.id===compositionId):null;
+      if(compositionId&&!lane)fail('Miljön finns inte.','forge_version_missing',404);
+      const plan=mode=>lane?laneWithTableStandard({project:value,compositionId,dealerId,standard:mode==='prefill'?bankStandard:standard,mode,tableId}):null;
+      const prefill=plan('prefill'),reset=plan('reset');
+      return {standard,bankStandard,revision:saved.revision,
+        prefill:prefill&&prefill.reason===null&&prefill.changed?prefill.lane:null,prefillReason:prefill?.reason??null,
+        reset:reset&&reset.reason===null?reset.lane:null,resetReason:reset?.reason??null,
+        inUse:Boolean(lane&&usesTableStandard(lane.composition,standard)),
+        dealerSplit:standard?.placement?.dealerSplit?{...standard.placement.dealerSplit,applied:false}:null};
     },
     async materialImage(dealerId,materialId,request){
       const {current}=await context(dealerId),material=current.profile.studioMaterials?.find(row=>row.id===materialId);

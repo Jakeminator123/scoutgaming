@@ -1,6 +1,8 @@
 export type RoomReleaseGameConfig = { language: string; limitPreset: string };
 export type RoomReleaseBlocker = { area: string; code: string; step?: string; reason?: string; materialReason?: string; roomId?: string;
-  draftRevision?: number; compositionId?: string|null; assetId?: string|null };
+  draftRevision?: number; compositionId?: string|null; assetId?: string|null; details?: RoomReleaseSize };
+/** Den publicerade versionens storlek och gräns vid studio_presentation_package_too_large (413). */
+export type RoomReleaseSize = { size: number; limit: number; measure: 'compressed'|'uncompressed'|'branding' };
 export type RoomReleaseChange = { area: string; [key: string]: unknown };
 export type RoomReleaseAreasView = { dealerId: string|null; clips: { count: number }; speech: { lineId: string; language: string|null; takeId: string|null; approvedBy: string|null; silentGesture?: true }[];
   idle: { mediaId: string|null; policySha256: string|null }; placement: { compositionSha256: string }; settings: RoomReleaseGameConfig|null;
@@ -19,8 +21,8 @@ export type RoomReleaseAppearanceChange = { area: 'appearance'; draftRevision: n
   changes: { roomId: string|null; key: string; before: unknown; after: unknown }[]; affectedRooms: string[] };
 export type RoomReleaseReceipt = { ok: true; operatorId: string; roomId: string; previousPackageRevision: number; packageRevision: number;
   configVersion: string; gameConfig: RoomReleaseGameConfig; administrationRevision: string; publishedAt: string; actor: string; changes: RoomReleaseChange[] };
-export type RoomReleaseFailure = { ok: false; status: number; error: string; code?: string; step?: string; reason?: string; materialReason?: string };
-export type RoomReleaseErrorDetail = { status?: number; code?: string; step?: string; reason?: string; materialReason?: string; phase?: 'read'|'publish' };
+export type RoomReleaseFailure = { ok: false; status: number; error: string; code?: string; step?: string; reason?: string; materialReason?: string; details?: RoomReleaseSize };
+export type RoomReleaseErrorDetail = { status?: number; code?: string; step?: string; reason?: string; materialReason?: string; details?: RoomReleaseSize; phase?: 'read'|'publish' };
 
 export const ROOM_RELEASE_READ_PATH: string;
 export const ROOM_RELEASE_PUBLISH_PATH: string;

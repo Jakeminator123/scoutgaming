@@ -34,7 +34,6 @@ export function Field({label,hint,error,children,className}:{label:ReactNode;hin
 }
 
 export const Select=SelectPrimitive.Root;
-export const SelectGroup=SelectPrimitive.Group;
 export const SelectValue=SelectPrimitive.Value;
 export function SelectTrigger({className,children,...props}:ComponentProps<typeof SelectPrimitive.Trigger>) {
   return <SelectPrimitive.Trigger className={cn(fieldClass,'flex cursor-pointer items-center justify-between gap-2 text-left data-[placeholder]:text-sg-faint [&>span]:truncate',className)} {...props}>

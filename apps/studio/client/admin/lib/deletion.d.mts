@@ -28,7 +28,6 @@ export type DeletionView={
   replacement:null|{kind:'dealer';chosen:string;options:{id:string;label:string;compatible:boolean;reason:string}[]}
     |{kind:'standard';chosen:boolean;available:boolean;retainedWindows:number|null};
 };
-export const DELETION_KINDS:readonly DeletionKind[];
 export const REPLACEABLE_REQUIREMENTS:Readonly<Partial<Record<DeletionKind,string>>>;
 export function deletionCheckRequest(kind:DeletionKind,target:DeletionTarget,choice?:DeletionChoice):{path:string;body:Record<string,unknown>};
 export function deletionApplyRequest(kind:DeletionKind,target:DeletionTarget,check:DeletionCheck,choice?:DeletionChoice):{path:string;body:Record<string,unknown>};

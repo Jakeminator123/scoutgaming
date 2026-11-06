@@ -191,7 +191,7 @@ export async function playGeneratedSpeech(value, { exactText, dealerId, requestI
     // decodes and the caller revalidates its turn. Reveal only a real frame.
     surface.style.visibility = 'hidden';
     video = document.createElement('video'); video.src = videoUrl; video.muted = true; video.playsInline = true; video.preload = 'auto';
-    video.setAttribute('aria-label', 'Astrid · genererad läppsynk, labbprov');
+    video.setAttribute('aria-label', 'Dealern · genererad läppsynk, labbprov');
     // Match the local film's scene bounds. An in-flow grid video can retain
     // its intrinsic portrait height and overflow before object-fit is applied.
     video.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:contain;';

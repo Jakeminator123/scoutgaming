@@ -129,8 +129,12 @@ test('robot: 38 klipp, fyra vila-varianter (role variant) och den tysta gesten i
     'transition.scene/enter standard bord-3d-v2', 'transition.scene/enter variant olive-blackjack-orbit-v1',
     'transition.scene/exit standard bord-3d-v2', 'transition.scene/exit variant olive-blackjack-orbit-v1']);
   assert.ok(scene.every(clip => clip.fullScene === true && clip.width === 1920 && clip.height === 1080 && clip.frames === 120 && !clip.hasAudio && clip.sourceFit === null));
-  assert.deepEqual(variants.map(clip => clip.path.split('/').at(-1)), ['robot_vila_ror-handerna_01.mp4', 'robot_vila_blick_01.mp4', 'robot_vila_kliar-huvud_01.mp4', 'robot_vila_ogon-lyser_01.mp4']);
+  assert.deepEqual(variants.map(clip => clip.path.split('/').at(-1)), ['robot_vila_ror-handerna_01.mp4', 'robot_vila_blick_01.mp4', 'robot_vila_kliar-huvud_01_v2.mp4', 'robot_vila_ogon-lyser_01.mp4']);
   assert.ok(variants.every(clip => clip.slot === 'idle.ready/' && clip.behaviour === true && clip.source.startsWith('nydealer:robot/vila/')));
+  // Sömmarna (ny-dealer/robot/redo-sommar-matning.md): omgång 1 (REDO) 20 klipp, omgång 2 (VILA) 13 klipp, varav 6 ersätter en _v2 med _v3.
+  const seamFixed = robot.clips.filter(clip => clip.redoSeamFix);
+  assert.equal(seamFixed.length, 27);
+  assert.deepEqual([seamFixed.filter(clip => clip.path.endsWith('_v2.mp4')).length, seamFixed.filter(clip => clip.path.endsWith('_v3.mp4')).length], [21, 6]);
   assert.ok(robot.clips.filter(clip => clip.role !== 'variant').every(clip => clip.role === 'standard'), 'alla övriga klipp är standard');
   assert.deepEqual(robot.clips.filter(clip => clip.role === 'variant' && clip.slot !== 'idle.ready/').map(clip => clip.slot), ['transition.scene/enter', 'transition.scene/exit']);
   assert.equal(gestures.length, 10);
@@ -143,7 +147,7 @@ test('robot: 38 klipp, fyra vila-varianter (role variant) och den tysta gesten i
   assert.deepEqual(orbit.idle, { variants: true });
   const timeline = buildTimeline(orbit, robot);
   const idleVariants = timeline.items.filter(item => item.role === 'variant' && item.slot === 'idle.ready/');
-  assert.deepEqual(idleVariants.map(item => item.path.split('/').at(-1)), ['robot_vila_kliar-huvud_01.mp4', 'robot_vila_ror-handerna_01.mp4']);
+  assert.deepEqual(idleVariants.map(item => item.path.split('/').at(-1)), ['robot_vila_kliar-huvud_01_v2.mp4', 'robot_vila_ror-handerna_01.mp4']);
   // Olivscenen väljer olivbordets helscensklipp (_full_01); T2-scenen spelar standardklippen (_full_02).
   assert.deepEqual([timeline.items[0].path, timeline.items.at(-1).path].map(path => path.split('/').at(-1)), ['robot_scen_enter_full_01.mp4', 'robot_scen_exit_full_01.mp4']);
   const t2 = buildTimeline(scenes.find(row => row.doc.id === 'robot-orbit-t2').doc, robot);

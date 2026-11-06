@@ -80,6 +80,7 @@ test('render.yaml names the registry variables of the worker, with secrets kept 
   }
   assert.match(blueprint, /- key: STUDIO_WORKER_TOKEN\n\s+generateValue: true/);
   assert.match(blueprint, /healthCheckPath: \/healthz/);
-  assert.match(blueprint, /autoDeployTrigger: "off"/);
+  assert.match(blueprint, /autoDeployTrigger: commit\r?\n/);
+  assert.match(blueprint, /maxShutdownDelaySeconds: 60\r?\n/);
   assert.ok(registry.blocked.includes('RUNWAY_API_KEY_DESKTOP'));
 });

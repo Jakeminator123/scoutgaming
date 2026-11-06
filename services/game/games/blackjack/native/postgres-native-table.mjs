@@ -23,15 +23,20 @@ export function createPostgresNativeTableCommand({ pool, publish = () => {}, onP
       const g = saved ? JSON.parse(saved.state) : newGame();
       const previousVersion = g.version;
       const previousView = gameView(saved ? JSON.parse(saved.state) : newGame());
-      const { delta, view } = shoeCommand(g, req, balanceBefore);
+      const { delta, view, log } = shoeCommand(g, req, balanceBefore);
       const balance = Math.round((balanceBefore + delta) * 100) / 100;
       await client.query(
         'INSERT INTO blackjack_tables (player_id,state) VALUES ($1,$2) ON CONFLICT (player_id) DO UPDATE SET state=EXCLUDED.state',
         [id, JSON.stringify(g)]);
       await client.query('UPDATE players SET balance=$1 WHERE id=$2', [balance, id]);
+      const at = new Date().toISOString();
       if (delta) await client.query(
         'INSERT INTO transactions (player_id,type,amount,currency,meta,at) VALUES ($1,$2,$3,$4,$5,$6)',
-        [id, req.op, delta, player.currency, 'server blackjack', new Date().toISOString()]);
+        [id, req.op, delta, player.currency, 'server blackjack', at]);
+      // The outcome log (shoe-game.mjs OUTCOME_LOG) commits with the money or not at all.
+      for (const row of log) await client.query(
+        'INSERT INTO transactions (player_id,type,amount,currency,meta,at) VALUES ($1,$2,$3,$4,$5,$6)',
+        [id, row.type, 0, player.currency, JSON.stringify(row.meta), at]);
       let presentation = [];
       if (req.op !== 'state') {
         if (g.version > previousVersion) {

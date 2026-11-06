@@ -93,7 +93,7 @@ Databasen har två ledgrar med olika format och egna nummer. Spelets 011 och 012
 
 | Ledger | Format | Register och skrivare |
 | --- | --- | --- |
-| Studio `croupier_studio.storage_migrations` | `version` (`001`–`023`), `checksum`, `structure_checksum`, `applied_at` | `ops/neon-studio/migrations.mjs`; `node tools/check-migration-readiness.mjs --apply` skriver raden |
+| Studio `croupier_studio.storage_migrations` | `version` (`001`–`026`), `checksum`, `structure_checksum`, `applied_at` | `ops/neon-studio/migrations.mjs`; `node tools/check-migration-readiness.mjs --apply` skriver raden |
 | Spel `croupier_game.storage_migrations` | `version` (`product-v1`, `sqlite-import-v1`, `game-0NN-<namn>`), `checksum` (sha256 av källfilen med LF), `source_hashes` (evidens som JSON), `applied_at` (TEXT) | `ops/neon-game/migrations.mjs`; varje `ops/neon-game/0NN-*.sql` registreras där i samma PR och mergas till `main` innan den körs. Raden skrivs av den granskade transaktionen själv (`tools/prepare-*.mjs`). Motorn och Studio kontrollerar bara `product-v1`:s checksumma vid start |
 
 Spelversionerna 006–014 är valfria i readiness tills en PR gör dem obligatoriska (012 och 014 enligt [bolagsbindningens kvarvarande leverans](../plans/organisation/KORPLAN-v2.md#bolagsbindning-kvarvarande-leverans)). 006–010 blir obligatoriska i en uppföljande PR när 013 är körd i produktionen och readiness där visar `game-006`–`game-010` bland `applied`.
@@ -214,7 +214,6 @@ Alla byggdelar använder samma Node, npm, Next, React, TypeScript och Tailwind e
 | `apps/speech/` | Talingress (lång WebSocket) | `npm ci --ignore-scripts` |
 | `services/game/` | Spelmotorn: kort, sko, saldo, utbetalningar; talets transport i `speech/` med motorns eget `ws` | `npm ci`; containern `npm ci --omit=dev` |
 | `packages/server-transport/` | WebSocket-transport som `apps/web` och `apps/speech` kopierar in i sina träd | Via konsumenten |
-| `services/astrid-gpu-worker/gateway/` | Fristående protokollreferens för talreläet utan egna beroenden; ingår inte i spelmotorns image | Löser moduler och `ws` ur `services/game` |
 
 Volta väljer version efter arbetskatalog: kontrollera `node -p process.version` i paketet innan installation eller test. Docker-imagerna pinnar samma Node-patch som Volta; Vercel väljer bara major via `engines.node` och installerar själv från låsfilerna.
 

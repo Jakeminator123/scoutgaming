@@ -46,7 +46,7 @@ export function V3EnvironmentList({dealers,active,refreshKey}:{dealers:readonly 
     {studios.failed.length>0&&<Note tone="warn">{plural(studios.failed.length,'dealer','dealers')} kunde inte läsas: {studios.failed.map(row=>row.label).join(', ')}. <Button variant="link" onClick={studios.reload}>Läs om</Button></Note>}
     {studios.status!=='ready'?<Loading label="Läser dealernas miljöer…" rows={2}/>
       :rows.length?<div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-3" role="list" aria-label="Uppmätta miljöer">{rows.map(row=><V3EnvironmentCard key={row.dealerId+':'+row.id} row={row}/>)}</div>
-      :<Empty chip={null} title="Inga uppmätta miljöer ännu" text="En uppmätt miljö sparas under Dealer › Miljö: dealerunderlag, bakgrund, bordsgrafik och stol, kontrollerade mot standard V3."
+      :<Empty chip={null} title="Inga uppmätta miljöer ännu" text="En uppmätt miljö sparas under Dealer › Miljö: underlag, bakgrund, bordsgrafik och stol, kontrollerade mot standard V3."
         action={<Link className={buttonVariants({variant:'secondary'})} href="/admin/dealers">Till dealers</Link>}/>}
   </section>;
 }

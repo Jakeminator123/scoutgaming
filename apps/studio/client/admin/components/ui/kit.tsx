@@ -29,7 +29,6 @@ export const buttonVariants=cva(
     // grow to 40 px on a touch screen.
     size:{sm:'h-8 px-3 text-[12.5px] pointer-coarse:h-10',md:'h-10 px-4 text-[13px]',lg:'h-11 px-5 text-sm',icon:'size-10 p-0','icon-sm':'size-8 p-0 pointer-coarse:size-10'},
   },defaultVariants:{variant:'secondary',size:'md'}});
-export type ButtonVariant=NonNullable<VariantProps<typeof buttonVariants>['variant']>;
 /** `asChild` styles the single child (a Link) as the button instead of rendering a <button>. */
 export function Button({className,variant,size,asChild=false,type='button',...props}:ComponentProps<'button'>&VariantProps<typeof buttonVariants>&{asChild?:boolean}) {
   if(asChild)return <Slot className={cn(buttonVariants({variant,size}),className)} {...props as ComponentProps<typeof Slot>}/>;
@@ -110,11 +109,7 @@ export function AssetCard({title,href,linkAs:LinkTag='a',titleAs:Title='h3',thum
     </div>
   </Tag>;
 }
-export function CardHeader({className,...props}:ComponentProps<'div'>) { return <div className={cn('grid gap-1 border-b border-sg-line-2 px-5 py-3.5',className)} {...props}/>; }
-export function CardTitle({className,...props}:ComponentProps<'h2'>) { return <h2 className={cn('m-0 text-[14px] font-semibold text-sg-text',className)} {...props}/>; }
 export function CardDescription({className,...props}:ComponentProps<'p'>) { return <p className={cn('m-0 text-[13px] text-sg-muted',className)} {...props}/>; }
-export function CardContent({className,...props}:ComponentProps<'div'>) { return <div className={cn('px-5 py-4',className)} {...props}/>; }
-export function CardFooter({className,...props}:ComponentProps<'div'>) { return <div className={cn('flex items-center justify-end gap-2 border-t border-sg-line-2 px-5 py-3',className)} {...props}/>; }
 
 export function Skeleton({className}:{className?:string}) {
   return <span aria-hidden="true" className={cn('block animate-pulse rounded-md bg-sg-hover',className)}/>;
@@ -165,7 +160,6 @@ export function formatNumber(value:number,options?:Intl.NumberFormatOptions) { r
 export function plural(count:number,one:string,many:string) { return `${formatNumber(count)} ${count===1?one:many}`; }
 
 /** A short Swedish date: "28 okt. 2026". */
-export function formatDate(value:string|number|Date) { return new Date(value).toLocaleDateString('sv-SE',{day:'numeric',month:'short',year:'numeric'}); }
 
 /** A quiet note under a card's content: what the numbers mean or where something else is changed. Write
  * it as words or real links, never as "A → B" or "X › Y" paths. `className` moves it (e.g. above the content). */

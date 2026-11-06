@@ -4,16 +4,20 @@ import { request } from 'node:http';
 import { once } from 'node:events';
 import { createCloudGateway } from '../gateway.mjs';
 import { readVercelIngressConfig } from '../vercel-ingress.mjs';
+import { startupCoreSha } from '../start.mjs';
+import { coreSha as computeCoreSha } from '../../../tools/core-boundary.mjs';
 
 const sha = 'ABCDEF0123456789ABCDEF0123456789ABCDEF01';
+const core = 'c'.repeat(64);
 const publicOrigin = 'https://version.example.test';
 const transportOrigin = 'https://isolated.onrender.com';
 const config = {gameOrigin:publicOrigin};
 const ingress = readVercelIngressConfig({CROUPIER_VERCEL_TRANSPORT_ORIGIN:transportOrigin,
   CROUPIER_PUBLIC_ORIGIN:publicOrigin, CROUPIER_VERCEL_INGRESS_SECRET:'version-fixture-secret-'.repeat(3)});
 
-async function fixture(t, renderGitCommit) {
-  const options = {renderGitCommit, vercelIngress:ingress, webPort:9};
+async function fixture(t, renderGitCommit, extra = {}) {
+  const coreSha = Object.hasOwn(extra, 'coreSha') ? extra.coreSha : core;
+  const options = {renderGitCommit, coreSha, vercelIngress:ingress, webPort:9};
   const server = createCloudGateway(config, options);
   server.listen(0,'127.0.0.1'); await once(server,'listening');
   t.after(async()=>{server.closeAllConnections();await new Promise(done=>server.close(done));});
@@ -31,11 +35,11 @@ async function fixture(t, renderGitCommit) {
 {
   test('version gateway freezes hosting SHA and rejects client overrides on the transport host',async t=>{
     const {get,options}=await fixture(t,sha);
-    options.renderGitCommit='0'.repeat(40);
+    options.renderGitCommit='0'.repeat(40);options.coreSha='d'.repeat(64);
     const result=await get('/__cloud/version','GET',{'x-render-git-commit':'1'.repeat(40),
-      'x-commit-sha':'2'.repeat(40),cookie:'fixture-private',authorization:'Bearer fixture-private'});
+      'x-commit-sha':'2'.repeat(40),'x-core-sha':'e'.repeat(64),cookie:'fixture-private',authorization:'Bearer fixture-private'});
     assert.equal(result.status,200);
-    assert.deepEqual(JSON.parse(result.body),{schemaVersion:1,provider:'render',commitSha:sha.toLowerCase()});
+    assert.deepEqual(JSON.parse(result.body),{schemaVersion:1,provider:'render',commitSha:sha.toLowerCase(),coreSha:core});
     assert.equal(result.headers['cache-control'],'no-store');
     assert.equal(result.headers['x-content-type-options'],'nosniff');
     assert.equal(result.headers['content-type'],'application/json');
@@ -61,3 +65,17 @@ async function fixture(t, renderGitCommit) {
     });
   }
 }
+test('coreSha is the start-time hash of the game core, or null when it cannot be computed',async t=>{
+  for(const value of [undefined,null,'C'.repeat(64),'c'.repeat(63),'g'.repeat(64),123]) {
+    const {get}=await fixture(t,sha,{coreSha:value});
+    assert.deepEqual(JSON.parse((await get()).body),{schemaVersion:1,provider:'render',commitSha:sha.toLowerCase(),coreSha:null},String(value));
+  }
+  const computed=startupCoreSha();
+  assert.equal(computed,computeCoreSha().sha,'start hashes the same core file set as tools/core-boundary.mjs');
+  assert.match(computed,/^[a-f0-9]{64}$/);
+  const {get}=await fixture(t,sha,{coreSha:computed});
+  assert.equal(JSON.parse((await get()).body).coreSha,computed);
+  const warnings=[];t.mock.method(console,'warn',line=>warnings.push(line));
+  assert.equal(startupCoreSha(()=>{throw Error('missing core file');}),null,'a failed hash does not stop the engine');
+  assert.deepEqual(warnings.map(line=>JSON.parse(line)),[{event:'core_sha_unavailable',reason:'missing core file'}]);
+});

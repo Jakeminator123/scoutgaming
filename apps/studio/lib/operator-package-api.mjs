@@ -6,7 +6,7 @@ import { BASE_DEALER_IDS } from '../../../packages/presentation/contracts/dealer
 import { createOperatorStore } from '../../../packages/operators/server/operator-store.mjs';
 import { canonicalStudioJson, validateStudioScope, validateRevision, StudioStorageError } from '../../../packages/studio-registry/server/document-contract.mjs';
 import {captureFrozenPresentation, selectedRegisteredIdleDefaults, assertCapturedPresentationMedia, assertPublishedRoomBindings} from '../../../packages/presentation/server/frozen-presentation-capture.mjs';
-import {presentationPackageRequiresV29,PRESENTATION_RUNTIME_UPDATE_REQUIRED} from './presentation-runtime-readiness.mjs';
+import {prepareWithinPackageLimit,presentationPackageRequiresV29,PRESENTATION_RUNTIME_UPDATE_REQUIRED} from './presentation-runtime-readiness.mjs';
 import { withPackagePresentation, readPackagePresentation, publicPackageBranding, encodePresentationPackage, PRESENTATION_PACKAGE_KEY } from '../../../packages/presentation/server/presentation-package.mjs';
 import {resolvePackageRoom,listPackageRooms} from '../../../packages/presentation/server/package-rooms.mjs';
 import {roomGame,isRoomOperatorId} from '../../../packages/presentation/contracts/presentation-room.mjs';
@@ -223,7 +223,7 @@ export function createOperatorPackageApi({ pool, scope, project, gameLanes, repo
       ...candidate,mutations:[...nativeFilmedPlanningMutations(current),{kind:'presentation-package',value:candidate.presentation}]});
     preparedValues.add(value);return value;
   }
-  async function prepare(context) {
+  async function prepareUnbounded(context) {
     if(context.body?.action===ASSIGNMENT_ACTION)return prepareAssignment(context);
     if([ROOM_RELEASE_ACTION,AI_ADOPT_ACTION].includes(context.body?.action))return release.prepare(context);
     if(context.body?.action==='refresh-dealer-idle')return prepareIdleRefresh(context);
@@ -260,9 +260,12 @@ export function createOperatorPackageApi({ pool, scope, project, gameLanes, repo
     const blackjackLanes=lanes.filter(id=>!rooms.some(room=>room.presentationLaneId===id)
       ||rooms.some(room=>room.presentationLaneId===id&&(room.game??'blackjack')==='blackjack'));
     const rouletteLanes=lanes.filter(id=>rooms.some(room=>room.presentationLaneId===id&&room.game==='roulette'));
+    // An unchanged background experience keeps the bytes of the current version (a legacy or unreadable one gives none).
+    let previous = null;
+    try { previous = current ? readPackagePresentation(current) : null; } catch { previous = null; }
     const captured = captureFrozenPresentation({snapshot, selectedLaneIds:lanes, inventory,
       requiredIdleDealerIds:selectedRegisteredIdleDefaults(source, blackjackLanes),
-      requiredRouletteIdleDealerIds:selectedRegisteredIdleDefaults(source, rouletteLanes)});
+      requiredRouletteIdleDealerIds:selectedRegisteredIdleDefaults(source, rouletteLanes), previous});
     if (captured.mediaPreconditions.length) await videoRegistry.verifyCapturedMedia(captured.mediaPreconditions);
     const merged = mergedMaterials(captured.presentation, await materialRows(pool, operatorId),
       {administration:snapshot.administrationDocument.value, pack:current, branding:current?.branding ?? {}, allowExtended:canExtend()});
@@ -273,6 +276,8 @@ export function createOperatorPackageApi({ pool, scope, project, gameLanes, repo
     preparedValues.add(value);
     return value;
   }
+  // Counts against the limit that applies: 30 720 until something does not fit (presentation-runtime-readiness.mjs).
+  const prepare = context => prepareWithinPackageLimit(repository, () => prepareUnbounded(context));
   preparations.set('POST /studio/api/admin/operator-package', prepare);
   function result(published, presentation) {
     return {ok:true, operatorId:published.operatorId, packageRevision:published.revision, package_revision:published.revision,

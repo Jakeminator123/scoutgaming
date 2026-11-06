@@ -7,6 +7,14 @@ import { closeGateway, startChildren } from './process-group.mjs';
 import { verifyCloudAccess } from './access-check.mjs';
 import { withChildDiagnostics } from './child-diagnostics.mjs';
 import { SHUTDOWN_BUDGET, trackServerConnections } from '../../services/game/graceful-shutdown.mjs';
+import { coreSha } from '../../tools/core-boundary.mjs';
+
+// The game core's coreSha over the files in this image, for /__cloud/version. A failure
+// is reported and leaves the field null; it does not stop the engine.
+export function startupCoreSha(compute = coreSha) {
+  try { return compute().sha; }
+  catch (error) { console.warn(JSON.stringify({ event: 'core_sha_unavailable', reason: String(error?.message ?? error).slice(0, 200) })); return null; }
+}
 
 // Deliberate pilot opt-in is not a claim of production acceptance.
 export function assertCloudAccessReady(env = process.env) {
@@ -74,6 +82,7 @@ export async function main(args = process.argv.slice(2), env = process.env) {
   try {
     children = await startChildren(withChildDiagnostics(childSpecifications(config, env)), { signal: abort.signal });
     gateway = createCloudGateway(config, { vercelIngress: config.vercelIngress, renderGitCommit: env.RENDER_GIT_COMMIT,
+      coreSha: startupCoreSha(),
       renderInstanceId: env.RENDER_INSTANCE_ID, onGatewayDiagnostic:value => console.info(JSON.stringify(value)) });
     await openCheckedGateway(gateway, config, { signal: abort.signal });
     console.log('Cloud pilot listening after local access checks; public deployment acceptance remains outstanding.');

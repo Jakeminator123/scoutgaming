@@ -1,7 +1,4 @@
-import { fileURLToPath as speechRootPath } from 'node:url';
 import * as savedGameDocumentContract from '../../packages/studio-registry/server/document-contract.mjs';
-
-const speechRepositoryRoot = speechRootPath(new URL('../../', import.meta.url));
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -33,9 +30,6 @@ import { createPlayerProbeStore } from '../../services/game/storage/async-player
 import { planStudioMigrations, loadStudioMigrations } from '../../ops/neon-studio/migrations.mjs';
 import { createSpeechJournal } from '../../services/game/speech/postgres-speech-journal.mjs';
 import { createSpeechSessionManager, SPEECH_SESSION_POLICY } from '../../services/game/speech/generated/generated-speech-session.mjs';
-import { createGeneratedSpeechService } from '../../packages/presentation/server/generated-speech-service.mjs';
-import { GENERATED_SPEECH_DEFAULTS } from '../../packages/presentation/server/generated-speech-provider.mjs';
-import { createSpeechBlobArtifacts } from '../../services/game/speech/generated/speech-blob-artifacts.mjs';
 import {newGame} from '../../services/game/games/blackjack/native/shoe-game.mjs';
 import { SHOE_RULES } from '../../packages/shared/blackjack-shoe-rules.mjs';
 
@@ -427,10 +421,10 @@ export async function runStudioCutoverChecks({ pool, restart, tls } = {}) {
       await pool.query("UPDATE croupier_studio.storage_migrations SET checksum=$1 WHERE version='002'", [checksum]);
       assert.deepEqual(await runtime.gamePolicy.readSaved(), savedBeforeRestart);
     });
-    await check('active speech callers use actual SQL reservations, package identity and restart uncertainty without disk journals', async () => {
+    await check('active speech sessions use actual SQL reservations and restart uncertainty without disk journals', async () => {
       const directory = await mkdtemp(join(tmpdir(), 'croupier-cutover-speech-'));
       const environmentId = `speech_${randomBytes(6).toString('hex')}`;
-      let stamp = Date.parse('2026-10-03T23:59:00Z'), connected = false, paid = 0, packageCalls = 0;
+      let stamp = Date.parse('2026-10-03T23:59:00Z'), connected = false, paid = 0;
       let journal = await createSpeechJournal({ pool, environmentId, now:() => stamp });
       const managers = [];
       const speechInput = { owner:'real-sql-fixture-owner', requestId:'real-sql-request', dealerId:'astrid', text:'Exact synthetic speech.', beforeCostly:async () => {} };
@@ -447,32 +441,6 @@ export async function runStudioCutoverChecks({ pool, restart, tls } = {}) {
             assert.fail('unexpected fixture provider endpoint');
           } }); managers.push(value); return value;
       };
-      const hash = value => createHash('sha256').update(value).digest('hex');
-      const artifactValues = new Map(); let blobReads = 0;
-      const blobMetadata = (pathname, value) => ({ pathname, url:`https://fixture.private.blob.vercel-storage.com/${pathname}`,
-        size:value.bytes.length, contentType:value.contentType });
-      const artifacts = createSpeechBlobArtifacts({ env:{ BLOB_READ_WRITE_TOKEN:'fixture-private-storage-token' }, blobClient:{
-        put:async (pathname, bytes, options) => {
-          assert.equal(options.access, 'private'); assert.equal(options.allowOverwrite, false); assert.equal(options.addRandomSuffix, false);
-          assert.equal(artifactValues.has(pathname), false);
-          const value = { bytes:Buffer.from(bytes), contentType:options.contentType }; artifactValues.set(pathname, value);
-          return blobMetadata(pathname, value);
-        },
-        get:async (pathname, options) => {
-          assert.equal(options.access, 'private'); assert.equal(options.useCache, false); blobReads++;
-          const value = artifactValues.get(pathname); if (!value) return null;
-          return { statusCode:200, stream:new Response(value.bytes).body, blob:blobMetadata(pathname, value) };
-        },
-        del:async pathname => { artifactValues.delete(pathname); },
-      } });
-      const files = () => createGeneratedSpeechService({ directory, reserveMicroUsd:200000,dailyBudgetMicroUsd:1000000 }, { repositoryRoot: speechRepositoryRoot, journal, artifacts, provider:{
-        generate:async ({ text, beforeCostly }) => {
-          await beforeCostly(); packageCalls++;
-          const audio = Buffer.from(`fixture-audio:${text}`), video = Buffer.from(`fixture-video:${text}`);
-          return { exactText:text, ...GENERATED_SPEECH_DEFAULTS, provider:{ kind:'cartesia-runpod' },
-            audio:{ bytes:audio, sha256:hash(audio), durationMs:2000, contentType:'audio/wav' },
-            video:{ bytes:video, sha256:hash(video), fps:24, frameCount:48, contentType:'video/mp4' } };
-        } } });
       try {
         const absent = manager();
         await assert.rejects(absent.ensure(speechInput), { code:'generated_speech_budget_policy_missing' });
@@ -485,13 +453,6 @@ export async function runStudioCutoverChecks({ pool, restart, tls } = {}) {
         await active.close();
         assert.equal((await pool.query("SELECT count(*)::int n FROM croupier_studio.gpu_sessions WHERE environment_id=$1 AND released_at_ms IS NOT NULL", [environmentId])).rows[0].n, 1,
           'known terminal job is drained and released in the actual SQL journal');
-        const cached = await files().generate(speechInput); assert.equal(packageCalls, 1);
-        assert.equal(artifactValues.size, 2); assert.equal(blobReads, 2, 'private save readback verifies exact bytes before SQL completion');
-        assert.equal(hash((await files().media({ id:cached.packageId.slice('generated-'.length), kind:'audio', owner:speechInput.owner })).bytes), cached.audio.sha256);
-        await assert.rejects(files().media({ id:cached.packageId.slice('generated-'.length), kind:'audio', owner:'foreign' }), { code:'generated_speech_not_found' });
-        assert.equal(blobReads, 3, 'foreign owner is denied by SQL before private Blob access');
-        assert.deepEqual(await files().generate(speechInput), cached); assert.equal(packageCalls, 1);
-        await assert.rejects(files().generate({ ...speechInput, text:'Changed text.' }), { code:'generated_speech_request_conflict' });
         const uncertain = manager(true); await assert.rejects(uncertain.ensure(speechInput)); assert.equal(paid, 2);
         await assert.rejects(uncertain.close(), { code:'generated_speech_session_shutdown_incomplete' },
           'a lost paid response cannot be reported as fully shut down or release its reservation');
@@ -499,9 +460,6 @@ export async function runStudioCutoverChecks({ pool, restart, tls } = {}) {
         pool = await restart(); await setup(); stamp += SPEECH_SESSION_POLICY.reservationWindowMs + 1;
         journal = await createSpeechJournal({ pool, environmentId, now:() => stamp });
         await assert.rejects(manager().ensure(speechInput), { code:'generated_speech_session_submission_uncertain' }); assert.equal(paid, 2);
-        assert.deepEqual(await files().generate(speechInput), cached); assert.equal(packageCalls, 1);
-        assert.equal(hash((await files().media({ id:cached.packageId.slice('generated-'.length), kind:'video', owner:speechInput.owner })).bytes), cached.video.sha256);
-        assert.equal(blobReads, 4, 'new operation reads private Blob after actual SQL restart');
         assert.equal((await pool.query('SELECT sum(reserved_micro_usd)::text used FROM croupier_studio.gpu_reservations WHERE environment_id=$1', [environmentId])).rows[0].used, '800000');
         assert.equal((await readdir(directory)).filter(name => name.endsWith('.json')).length, 0);
       } finally { await Promise.allSettled(managers.map(value => value.close())); await rm(directory, { recursive:true, force:true }); }

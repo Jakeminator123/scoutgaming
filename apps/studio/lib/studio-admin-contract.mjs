@@ -77,7 +77,7 @@ export function isCompanyTeamReadQuery(method, url) {
 }
 
 export function isPresentationRoomReadQuery(method, url) {
-  if (isRoomGameConfigReadQuery(method,url) || isRoomReleaseReadQuery(method,url) || isSharedTableProofReadQuery(method,url) || isMovingDriftReadQuery(method,url)) return true;
+  if (isRoomGameConfigReadQuery(method,url) || isRoomReleaseReadQuery(method,url) || isSharedTableProofReadQuery(method,url) || isMovingDriftReadQuery(method,url) || isTransactionsReadQuery(method,url)) return true;
   if (method !== 'GET' || !['/studio/api/admin/presentation-room', '/api/admin/presentation-room'].includes(url.pathname)) return false;
   const keys = [...url.searchParams.keys()];
   return (keys.length === 2 || keys.length === 3 && keys.includes('game') && ['blackjack','roulette'].includes(url.searchParams.get('game')))
@@ -103,6 +103,14 @@ export function isSharedTableProofReadQuery(method,url) {
   const keys=[...url.searchParams.keys()];
   return method==='GET'&&['/studio/api/admin/shared-table-proof','/api/admin/shared-table-proof'].includes(url.pathname)
     &&keys.length>=1&&keys.length<=2&&new Set(keys).size===keys.length&&keys.includes('roomId')&&keys.every(key=>['roomId','shoeId'].includes(key)&&queryId(url.searchParams.get(key)));
+}
+// Ekonomijournalen: utan parameter de 100 senaste pengaraderna; exakt filter=utfallslogg
+// ger i stället nativebordets utfallslogg (blackjack_round, blackjack_shoe; docs/games/RNG.md).
+export const TRANSACTIONS_FILTERS = Object.freeze(['utfallslogg']);
+export function isTransactionsReadQuery(method,url) {
+  const keys=[...url.searchParams.keys()];
+  return method==='GET'&&['/studio/api/admin/transactions','/api/admin/transactions'].includes(url.pathname)
+    &&keys.length===1&&keys[0]==='filter'&&TRANSACTIONS_FILTERS.includes(url.searchParams.get('filter'));
 }
 // Taldrift per dealer: exakt en parameter, dealerId (driftprofilens egen dealer-id-form).
 export function isMovingDriftReadQuery(method,url) {

@@ -1,9 +1,9 @@
 # Motorkärna: liten, certifierbar kärna i croupier-v3
 
 Status: plan, 5 november 2026, för Jakob, Kevin och Emil. Kontrollerad mot `main` 1520a11af;
-produktionen (`croupier-v3`) kör 34e0968a6 (#973) och `main` har inga nyare ändringar i
-`services/game`. Inget i planen är genomfört. Varje skrivning mot Render eller produktionen
-kräver Jakobs uttryckliga ja, enligt [REN-PRODUKTION](REN-PRODUKTION.md).
+produktionen (`croupier-v3`) kör 34e0968a6 (#973). Genomfört står i [Fasstatus](#fasstatus);
+fil:rad i avsnitten nedan gäller `main` före #964 om inget annat sägs. Varje skrivning mot Render
+eller produktionen kräver Jakobs uttryckliga ja, enligt [REN-PRODUKTION](REN-PRODUKTION.md).
 
 **Svar i en mening:** kärnan (slump, regler, spelstate, plånbok och utfallslogg) och
 presentationsplanen stannar på Render bakom en importgräns som prövas i CI och ett eget
@@ -13,6 +13,18 @@ RNG-paket. Död kod raderas nu, och tal, Admin-jobb och spelvy flyttas ut. Kärn
 Underlag: mappkartan i [PR #964](https://github.com/Jakeminator123/scoutgaming/pull/964)
 (13 mappar), spelreglerna i [docs/games](../games/blackjack/README.md) och gapen i
 [spelkärnans framtidsplan](framtida/spelkarna/README.md). Orden följer [ordlistan](../TERMINOLOGI.md).
+
+## Fasstatus
+
+| Steg | Läge |
+| --- | --- |
+| 1. #964 och #951 först | #964 mergad: `services/game` har funktionsmappar och `games/blackjack/native/` finns. #951 är öppen. |
+| 3. Importgräns i CI | Klart: manifestet `services/game/games/core-boundary.json`, verktyget `tools/core-boundary.mjs` och provet `test/games/core-boundary.mjs` i `gameplay`. Kärnan är `services/game/games/**` utom presentationen och roulettens HTTP-/åtkomstfiler, plus `packages/game-rng`, skoreglerna och transaktionskontexten. Importerna läses med en liten lexer, så också kompakt syntax räknas. Gränsen nekar också slump utanför `packages/game-rng` (`node:crypto` bara som `createHash`, utom nonce och id i porten), deterministiskt läge, modulladdning utanför statiska importer och nät i kärnan; produktkoden i `services/game` och `ops/cloud` får inte koppla in prov, biblioteket direkt eller egna generatorer. Fem kända korsningar med skäl återstår (koordinatorn mot presentation och uppspelningsvillkor, nativeborden mot `partner-presentation`); de töms i steg 5. |
+| 7. RNG-paketet som enda slumpkälla | Klart: V3-skon, nativeskon och rouletten drar genom porten `services/game/games/secure-random.mjs` (`secureRandom()` med `rng`, `nonce`, `uuid`) och `journaledDraw`; `public/blackjack.mjs` exporterar bara `handValue`. Seeded och replay finns bara i prov (`allowDeterministic`, provfixturen `test/fixtures/game-random.mjs`), och `journaledDraw` nekar dem med `NODE_ENV=production`. Se [RNG](../games/RNG.md#spelvägarna). |
+| 8. Utfallslogg | Delvis: varje avgörande dragning har ett game-rng-kvitto i en varaktig logg med rundans id, i samma transaktion som pengarna. V3 skriver kvittot i `shoe.opened`, i `engine.start` med rundans id och i det stängda skobeviset, som `verifyShoe` kontrollerar; rouletten skriver hela posten i eventet och i `transactions.meta`. Nativebordet, partner-API:t och Provspel skriver ledgerraden `blackjack_round` per avgjord runda (rund-id `<sko-id>:<första position>`, skons kvitto, varje kort med position) och `blackjack_shoe` med kvitto och ord när skon ersätts ([RNG](../games/RNG.md#spelvägarna)). Kvar: en gemensam hashkedjad spellogg (`audit-chain.mjs`) för nativebordet och rouletten, commit/reveal-skobevis för nativebordet och ett löpnummer per bord; kedjan i game-rng gäller en dragning ([Kedjans räckvidd](../games/RNG.md#kedjans-räckvidd)). |
+| 9. Prov, återspelning och labbexport | Delvis: `test/games/rng/`, `test/games/rng-integration.mjs` och `tools/rng-sample.mjs` (råström, skalade utfall, självtest). Återspelning sker med `createRng({ mode: 'replay' })` och `verifyJournal`; ett separat exportverktyg för spelade utfall finns inte. |
+| 14. coreSha | Delvis: `/__cloud/version` svarar `coreSha` (räknad vid start av `tools/core-boundary.mjs` över kärnans filer, de delade filerna och undantagens importmål) bredvid `commitSha`. CI-kravet på höjd kärnversion vid kärnändring och kärnans egen Postgres-roll återstår. |
+| Övriga steg | Inte påbörjade i denna plan. |
 
 ## Läget i motorn i dag
 
@@ -38,7 +50,7 @@ allt laddas i samma process och databaspool som plånboken och styrs av flaggor.
 | Partner-API v1 | `async-partner-api`, `generations-api` | 396 | Osäker | 7712f6d45, 2026-09-18 | 0 anrop, men Studio läser `/api/v1/events` och `generations` |
 | Rörligt tal | `speech/moving` | 2 905 | Pausat | #116–#203 (10-14–10-17), drift #270/#275 (10-19) | Flaggan `CROUPIER_MOVING_SPEECH_ENABLED=0`, men importeras alltid (`server.mjs:2` och `4`) |
 | Genererat tal | `speech/generated`, `dealer-speech-*`, journal | 914 + 1 360 | Pausat på papperet, flaggor PÅ | 20cd46605 (09-28), 66508264d (10-03), flyttat in i #919 (11-04) | [NEXT-AGENT](../NEXT-AGENT.md) rad 63 och 87 säger pausat |
-| Astrid-kameran | `public/astrid-*`, `astrid-transcription.mjs` | ca 1 040 | Flagga PÅ, 0 anrop | f8d3f7e51 och f6ff1aca1, 2026-09-28 | `CROUPIER_ASTRID_CAMERA` läses på `server.mjs:434` |
+| Astrid-kameran | Borttagen 2026-11-05 (Jakobs beslut): kamera, mikrofon, transkribering och `/api/dealer/*` | – | Borttagen | Borttagnings-PR:en för Astrid | – |
 | Dött | `/api/bo/*`, `/bo/login.html`, `/login.html`, `POST /calibration`, `/api/astrid/*`, `/api/probe*`, `public/speech-playback.mjs`, `preview.sh` | ca 250 | Dött | Se [Det som raderas nu](#det-som-raderas-nu) | Statisk sökning och 0 anrop i Render-loggen 11-04–11-05 |
 
 **Hur det hände.** Croupier v0 (26dc754c1, 2026-08-22) var redan en enda Node-process med
@@ -55,9 +67,10 @@ in i koordinatorn via #400/#403 (a98a21e14, 2026-10-26) och #902 (73d6c4eda, 202
 `coordinator.mjs:11-13`. Avvecklingarna av `/bo` (00c11b517), Astrids proaktiva tal (#819) och
 gatewayen (#919) lämnade rester kvar.
 
-**Tre slumpkällor.** V3 använder `games/blackjack/secure-random.mjs:4-11` med skobevis.
-Nativebordet använder `randInt` i `public/blackjack.mjs:10-15`, en fil som också skickas till
-webbläsaren. Rouletten anropar `crypto.randomInt` direkt (`games/roulette/index.mjs:45`).
+**Tre slumpkällor (före steg 7).** V3 använde `games/blackjack/secure-random.mjs:4-11` med skobevis.
+Nativebordet använde `randInt` i `public/blackjack.mjs:10-15`, en fil som också skickas till
+webbläsaren. Rouletten anropade `crypto.randomInt` direkt (`games/roulette/index.mjs:45`). Alla tre
+går nu genom `packages/game-rng` ([Fasstatus](#fasstatus)).
 
 **Presentationen har veto.** `assertNativePresentation` (`coordinator.mjs:144-151`) kan kasta
 422 efter `core.step` och före COMMIT, och rullar då tillbaka motor, plånbok och audit
@@ -93,7 +106,7 @@ underkänner.
    rutter. Ändra `Location` på `server.mjs:710` till `/`. *Varför:* inga anropare, 0 anrop, och
    mindre yta i ingressen.
 3. **Importgräns i CI.** Checka in importgrafskriptet som `tools/core-boundary.mjs` och provet
-   `test/architecture/core-boundary.mjs` i `.githooks/pre-commit-full`. Kärnfilerna får bara
+   `test/games/core-boundary.mjs` i `.githooks/pre-commit-full` (klart, se [Fasstatus](#fasstatus)). Kärnfilerna får bara
    importera `node:crypto`, varandra, `packages/shared/*` och
    `packages/storage/server/postgres-transaction-context.mjs`. En tillfällig undantagslista
    (`coordinator.mjs:11-13`, nativebordet mot `partner-presentation`, `roulette/access.mjs`)
@@ -115,10 +128,11 @@ underkänner.
    sekvensen. Vid körning faller planen tillbaka på reservtid och ett fryst tak
    `maxPresentationMs`. Acceptans: samma seed med och utan material ger identiska kort,
    utbetalningar och auditposter; en omblandning kan aldrig rullas tillbaka av presentationen.
-7. **RNG-paketet `packages/game-rng`** som enda slumpkälla: `secureRandom`-porten, `int(n)` med
-   rejection sampling, `recording(port)` för återspelning och `seeded(seed)` bara under
-   `game-rng/testing`. Nativeskon och rouletten tar porten; `public/blackjack.mjs` exporterar
-   därefter bara `handValue`.
+7. **RNG-paketet `packages/game-rng`** som enda slumpkälla: `createRng` i lägena `secure`,
+   `seeded` och `replay` (de två senare bara med `allowDeterministic`), `int` med rejection
+   sampling, `shuffle`, `rouletteSpin`, journal med kvitto och kedja och `verifyJournal`
+   ([RNG](../games/RNG.md)). Spelen tar porten `secureRandom()`; `public/blackjack.mjs`
+   exporterar därefter bara `handValue`. Klart.
 8. **Utfallslogg för alla spelvägar.** Generalisera `table/audit-chain.mjs:10-25` till en
    gemensam spellogg för roulette (i samma transaktion som `storage.mjs:12-37`) och nativebordet
    (skobevis via `shoe-proof.mjs`). Om nativebordet blir demo gäller steget bara rouletten.
@@ -161,12 +175,9 @@ anrop i Render-loggen 2026-11-04–05. Det görs i en egen PR efter #964.
 - `platform-routing.mjs:78`: vitlistan för `/bo/(gen|thumbs|img)/`. SQLite-backoffice togs bort i #820 (2026-11-02).
 - `server.mjs:662`: `/login.html`-stubben, och `server.mjs:710` ändras till `Location: /`.
 - `server.mjs:852-856`: `POST /calibration`, som bara svarar 403.
-- Aliasen `/api/astrid/observation` och `/api/astrid/transcription` (`server.mjs:724/728` och
-  `746/750`, `platform-routing.mjs:73`). Klienten använder `/api/dealer/*`
-  (`astrid-camera-control.mjs:25` och `374`), som behålls.
-- HTTP-rutterna `/api/probe*` (`server.mjs:767-808`, `platform-routing.mjs:73`). Admins
-  `/admin/probe` går till OpenClaw (`packages/director/product-probe.mjs:6`).
-  `probeStore` och `probeRuntime` (`server.mjs:183-204`, 733, 894, 910, 915) **behålls**, eftersom `/chat` använder dem.
+- Gjort i borttagnings-PR:en för Astrid: `/api/astrid/*`, `/api/dealer/observation`, `/api/dealer/transcription`
+  och HTTP-rutterna `/api/probe*` med sina ingressposter. `probeStore` och `probeRuntime` **behålls**, eftersom `/chat`
+  använder dem för faktaminnet.
 - `public/speech-playback.mjs` (62 rader), med sitt prov och raden i `.githooks/pre-commit-full:121`.
 - `preview.sh` raderas redan i #964; rör den inte separat.
 
@@ -179,7 +190,7 @@ läser dem via `apps/studio/lib/partner-observer.mjs:44` och `partner-reference.
 - Presentationsplanen (`turnAt`, `endAt`) läggs inte i ett nätverkshopp utanför transaktionen.
 - Pausad kod (tal, moving, Astrid) flyttas inte till nya mappar eller tjänster; den laddas lat och raderas efter beslut.
 - Inga filer i `services/game` flyttas innan #964 landat.
-- `/api/v1/*`, `probeStore`/`probeRuntime`, `/api/dealer/*`, `studio-preview` och `studio-game/command` raderas inte.
+- `/api/v1/*`, `probeStore`/`probeRuntime`, `studio-preview` och `studio-game/command` raderas inte.
 - Ingen slumpfunktion får ligga kvar under `public/`.
 - Ingen ny `croupier-core`-tjänst byggs innan gränsen och RNG-porten finns.
 - Inga flaggor eller variabler ändras i Render utan Jakobs uttryckliga ja.
@@ -228,10 +239,10 @@ som V3-bord med en plats (Jakob 5, Kevin 2).
 
 ## Öppna beslut för Jakob
 
-1. **Nativebordet** (`/api/table`, partnerbordet, Admins Provspel): certifiera med spellogg, föra över till V3 som bord med en plats, eller märka som demo?
+1. **Nativebordet** (`/api/table`, partnerbordet, Admins Provspel): certifiera med hashkedjad spellogg och skobevis, föra över till V3 som bord med en plats, eller märka som demo? Utfallsloggen per runda finns redan ([Fasstatus](#fasstatus) steg 8).
 2. **Partner-API v1:** behålla med plånbok och launch inom kärnans gräns, eller ta bort och koppla bort Studios `partner-observer` och `partner-reference`?
 3. **Talet:** permanent paus (radera, steg 11) eller tillfällig (bara lat laddning)? Ja eller nej till talflaggorna 0 i Render.
-4. **Astrid-kameran** (`CROUPIER_ASTRID_CAMERA=1`, 0 anrop): bort, eller kvar som chattfunktion utanför gränsen?
+4. **Astrid-kameran:** beslutat 2026-11-05, bort (kamera, mikrofon och transkribering för alla dealers).
 5. **Reservtid:** får en giv visas utan matchande klipp, och hur högt ska `maxPresentationMs` vara (med Emil)?
 6. **Kärnans hem:** versionslås inom `croupier-v3` (rekommenderas) eller egen Render-tjänst efter Fas 2?
 7. **WS:** direkt till Render på egen subdomän, eller kvar via Vercel-reläet med återupptagning?

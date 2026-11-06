@@ -44,7 +44,7 @@ export function lifecycleMessage(cause) {
   const code = typeof cause === 'string' ? cause : cause?.code ?? cause?.message;
   return ({
     studio_media_ownership_unknown: 'Filens exakta ägare saknas. Den kan inte ändras här.',
-    studio_media_snapshot_incomplete: 'Filens hash eller revision saknas. Läs om registret.',
+    studio_media_snapshot_incomplete: 'Filens hash eller sparade version saknas. Läs om registret.',
     studio_retained_media_immutable: 'Originalets identitet och klassificering kan inte ändras här.',
     studio_dealer_not_registered: 'Dealern finns inte i registret. Läs om listan.',
     studio_dealer_archived: 'Dealern är arkiverad och kan bara tas bort, under Dealers.',

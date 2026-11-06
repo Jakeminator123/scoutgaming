@@ -6,7 +6,8 @@ import {createPostgresStore} from '../../services/game/storage/postgres-store.mj
 import {createPostgresRouletteCommand} from '../../services/game/games/roulette/storage.mjs';
 import {ROOM} from '../../services/game/games/roulette/room.mjs';
 import {createPgliteStore} from '../fixtures/pglite-pool.mjs';
-import {describePocket} from '../../services/game/games/roulette/index.mjs';
+import {verifyJournal} from '../../packages/game-rng/index.mjs';
+import {replayRandom} from '../fixtures/game-random.mjs';
 import {createRouletteRoomAccess} from '../../services/game/games/roulette/access.mjs';
 import {createFrozenDealerContextReader} from '../../packages/presentation/server/frozen-dealer-presentation.mjs';
 import {createOperatorStore} from '../../packages/operators/server/operator-store.mjs';
@@ -15,12 +16,13 @@ import {withPackagePresentation} from '../../packages/presentation/server/presen
 import {defaultPresentationLane} from '../../packages/presentation/contracts/studio-model.mjs';
 import {cloudPresentationFixture} from '../../apps/studio/test/fixtures/cloud-presentation.mjs';
 
+// The pocket comes from the real game-rng draw; each generator replays the word number().
+const forced=(number,count=()=>{})=>{const random=replayRandom(()=>[number()],'roulette-postgres');return {...random,rng:options=>{count();return random.rng(options);}};};
+
 // Run the same persisted-funding checks locally in PGlite and in CI's isolated PostgreSQL.
 async function fundingChecks(pool) {
   const id='roulette-funding-'+randomUUID(),reservation=randomUUID();let draws=0,number=2;
-  const run=createPostgresRouletteCommand({pool:createPostgresStore({pool}).gamePool,draw:context=>{
-    draws++;return {...context,eventId:randomUUID(),occurredAt:new Date().toISOString(),outcome:describePocket(number)};
-  }});
+  const run=createPostgresRouletteCommand({pool:createPostgresStore({pool}).gamePool,random:forced(()=>number,()=>draws++)});
   await pool.query('INSERT INTO croupier_game.players(id,name,currency,balance,created_at) VALUES($1,$2,$3,100,$4)',[id,'Synthetic funding','USD',new Date().toISOString()]);
   await pool.query("INSERT INTO croupier_game.shared_wallet_reservations(reservation_id,player_id,room_id,kind,amount,generation) VALUES($1,$2,'synthetic-blackjack','stake',100,0)",[reservation,id]);
   const blocked={id,op:'spin',requestId:randomUUID(),version:0,bets:[{id:'red',amount:100}]};
@@ -45,8 +47,12 @@ async function fundingChecks(pool) {
   assert.equal(oldReceipt.replayed,true);assert.equal(oldReceipt.balance,100);assert.equal(oldReceipt.availableBalance,40);
   assert.deepEqual(oldReceipt.round,loss.round);assert.equal(draws,2);
   assert.equal(Number((await pool.query('SELECT amount FROM croupier_game.shared_wallet_reservations WHERE reservation_id=$1',[reservation])).rows[0].amount),60);
-  const ledger=(await pool.query('SELECT type,amount FROM croupier_game.transactions WHERE player_id=$1 ORDER BY id',[id])).rows;
+  const ledger=(await pool.query('SELECT type,amount,meta FROM croupier_game.transactions WHERE player_id=$1 ORDER BY id',[id])).rows;
   assert.deepEqual(ledger.map(row=>[row.type,Number(row.amount)]),[['roulette_bet',-20],['roulette_bet',-20],['roulette_payout',40]]);
+  // The ledger is the durable outcome log: round id, pocket and a verifiable game-rng receipt.
+  const logged=JSON.parse(ledger[2].meta);
+  assert.equal(logged.roundId,win.round.id);assert.equal(logged.number,1);
+  assert.deepEqual(logged.rng,win.round.event.rng);assert.equal(verifyJournal([logged.rng]).verified,true);
 }
 
 async function reservationLockCheck(pool) {
@@ -58,7 +64,7 @@ async function reservationLockCheck(pool) {
     if(sql.includes('players')&&sql.includes('FOR UPDATE')) entered();
     return result;
   }};}};
-  const run=createPostgresRouletteCommand({pool:createPostgresStore({pool:observed}).gamePool,draw:()=>{draws++;throw Error('must not draw');}});
+  const run=createPostgresRouletteCommand({pool:createPostgresStore({pool:observed}).gamePool,random:{rng(){draws++;throw Error('must not draw');},uuid:()=>randomUUID()}});
   const writer=await pool.connect();let attempt;
   try {
     await writer.query('BEGIN');
@@ -126,8 +132,8 @@ export async function runRoulettePostgresChecks({pool,restart}={}) {
   const identity=(await pool.query("SELECT host(inet_server_addr()) AS address,current_user AS role,current_database() AS database,current_setting('listen_addresses') AS listeners")).rows[0];
   assert.deepEqual(identity,{address:'127.0.0.1',role:'studio_qa',database:'postgres',listeners:'127.0.0.1'});
   const checks=[],id='roulette-qa-'+randomUUID();let draws=0;
-  const draw=context=>{draws++;return {...context,eventId:randomUUID(),occurredAt:new Date().toISOString(),outcome:{number:0,color:'green'}};};
-  const open=()=>createPostgresRouletteCommand({pool:createPostgresStore({pool}).gamePool,draw});
+  const random=forced(()=>0,()=>draws++);
+  const open=()=>createPostgresRouletteCommand({pool:createPostgresStore({pool}).gamePool,random});
   const sql=await readFile(new URL('../../ops/neon-game/007-roulette-tables.sql',import.meta.url),'utf8');
   await pool.query(sql);await pool.query(sql);
   await pool.query(await readFile(new URL('../../ops/neon-game/008-shared-wallet.sql',import.meta.url),'utf8'));

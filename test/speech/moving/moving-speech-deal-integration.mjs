@@ -177,5 +177,6 @@ test('later real native command cancels a stalled moving stream without another 
   await assert.rejects(f.prepare(opening,{requestId:'old-opening'}),/not_available/);
   assert.equal(f.counters.admits,1);assert.equal(f.counters.tts,1);
   assert.equal(f.getPlayer('player-one').balance,995);
-  assert.equal(f.store.state.transactions.length,1);
+  // The stand settles the round, so the outcome log adds a row; the money stays one debit.
+  assert.deepEqual(f.store.state.transactions.filter(row=>row[4]==='server blackjack').map(row=>row[2]),[-5]);
 });

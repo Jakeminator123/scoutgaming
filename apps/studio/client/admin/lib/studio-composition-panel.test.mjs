@@ -13,14 +13,22 @@ import {setTemplateDealers} from './dealers/dealer-directory.mjs';
 import {effectiveDealerCompositing} from '../../../../../packages/presentation/contracts/dealer-compositing.mjs';
 import {aiTableFitsTemplate} from './ai-background.mjs';
 import * as scenePreviewMedia from './scenes/scene-preview-media.mjs';
+import * as tableStandard from '../../../../../packages/presentation/contracts/table-standard.mjs';
+import * as tableStandardViewModule from './scenes/table-standard-view.mjs';
+import {OLIVE_MANIFEST,T2_V2_MANIFEST,tableAssetFor} from '../../../test/fixtures/table-standard-manifests.mjs';
 const require=createRequire(import.meta.url),React=require('react'),{transformSync}=require('esbuild');
 const nodes=(node,predicate)=>!node||typeof node!=='object'?[]:Array.isArray(node)?node.flatMap(child=>nodes(child,predicate)):[...(predicate(node)?[node]:[]),...nodes(node.props?.children,predicate)];
 const text=node=>typeof node==='string'?node:Array.isArray(node)?node.map(text).join(''):node?.props?text(node.props.children):'';
 function panelHarness(){
   const source=readFileSync(new URL('../components/studio/studio-composition-panel.tsx',import.meta.url),'utf8'),output=transformSync(source,{loader:'tsx',format:'cjs',jsx:'automatic'});
   const slots=[],module={exports:{}};let cursor=0;
-  const hooks={...React,useState(initial){const index=cursor++;if(!(index in slots))slots[index]=initial;return [slots[index],next=>slots[index]=typeof next==='function'?next(slots[index]):next];},useRef(initial){const index=cursor++;return slots[index]??={current:initial};}};
+  const hooks={...React,useState(initial){const index=cursor++;if(!(index in slots))slots[index]=initial;return [slots[index],next=>slots[index]=typeof next==='function'?next(slots[index]):next];},useRef(initial){const index=cursor++;return slots[index]??={current:initial};},
+    // Effects run once per render here; the Standardbord prefill is the panel's only effect.
+    useEffect(effect){effect();}};
   const LayerAssetSelect=()=>null;
+  // The film bank's Standardbord read (table-standard-row.tsx's hook): none unless a test sets it.
+  const standard={read:null,asked:[]};
+  const TableStandardRow=()=>null;
   const components=Object.fromEntries(['EnvironmentPicture','ScenePublication','LayerLibrary','LayerAssetManager','CompositionPreview','CompositionPlacementEditor','BackgroundPlaybackEditor','LayerPlaybackEditor','BlackjackScenePlacementEditor'].map(key=>[key,()=>null]));
   const componentRequire=name=>{
     if(name==='./scene-publication')return {ScenePublication:components.ScenePublication};
@@ -34,6 +42,9 @@ function panelHarness(){
     if(name.includes('roulette-clip-map.mjs'))return {rouletteReferencePreview};
     if(name.includes('scene-preview-media.mjs'))return scenePreviewMedia;
     if(name.includes('dealer-directory.mjs'))return {setTemplateDealers};
+    if(name.includes('contracts/table-standard.mjs'))return tableStandard;
+    if(name.includes('table-standard-view.mjs'))return tableStandardViewModule;
+    if(name==='./table-standard-row')return {TableStandardRow,useTableStandard:options=>{standard.asked.push(options);return standard.read;}};
     if(name.endsWith('/layer-selectors'))return {LayerAssetSelect};
     if(name.includes('/components/'))return components;
     return require(name);
@@ -45,7 +56,7 @@ function panelHarness(){
   const edits=[],props={project,savedProject:structuredClone(project),inventory:{videos:[]},room:{id:'room-a',name:'Main',compositionId:lane.id,game:'blackjack'},dealerId:'astrid',
     uses:[{roomId:'room-a',roomName:'Main',operatorName:'North'},{roomId:'room-b',roomName:'VIP',operatorName:'South'}],roomChoicesPath:'/admin/rooms?view=registered&operator=north&table=room-a',
     blocked:false,projectDirty:false,onEdit:next=>{edits.push(next);props.project=next;},onRegistered(){},onSaved(){},onBusyChange(){}};
-  return {props,edits,LayerAssetSelect,...components,render:()=>{cursor=0;return module.exports.StudioCompositionPanel(props);}};
+  return {props,edits,LayerAssetSelect,TableStandardRow,standard,...components,render:()=>{cursor=0;return module.exports.StudioCompositionPanel(props);}};
 }
 test('local roulette VILA replaces the editor idle without leaking into blackjack or saved state',()=>{
   const h=panelHarness(),before=structuredClone(h.props.project);
@@ -359,4 +370,56 @@ test('inside the environment editor the panel leaves publication, the room list 
   assert.doesNotMatch(text(tree),/Spelbord som använder miljön|Välj material för/);
   assert.equal(nodes(tree,node=>node.type===harness.EnvironmentPicture).length,0,'the miljöbild is the editor\'s own section');
   assert.ok(nodes(tree,node=>node.type==='button'&&text(node)==='Redigera gemensam miljö').length,'the shared edit gate stays');
+});
+
+// Standardbord (2026-11-05): the dealer's film bank names a table graphic with a measured placement in its manifest.
+function standardHarness(lane=()=>{},{inView}={}){
+  const h=panelHarness(),t2=tableAssetFor(T2_V2_MANIFEST,'00000000-0000-4000-8000-000000000011','Bord 3D v2');
+  const olive=tableAssetFor(OLIVE_MANIFEST,'00000000-0000-4000-8000-000000000012','Olivbordet');
+  h.props.project.layerAssets=[t2,olive];lane(h.props.project.lanes[0],{t2,olive});h.props.project=validateProject(h.props.project);h.props.savedProject=structuredClone(h.props.project);
+  const read=tableId=>tableStandard.tableStandardFor({dealerId:'astrid',project:h.props.project,manifests:[T2_V2_MANIFEST,OLIVE_MANIFEST],tableId});
+  h.standard.read={standard:read(inView==='olive'?olive.id:undefined),bankStandard:read(),dealerSplit:{y:.381,applied:false}};
+  const row=()=>nodes(h.render(),n=>n.type===h.TableStandardRow)[0];
+  const edit=()=>nodes(h.render(),n=>n.type==='button'&&text(n)==='Redigera gemensam miljö')[0].props.onClick();
+  return {...h,t2,olive,row,edit};
+}
+test('Placera shows the Standardbord row; a new environment gets the standard in its draft when editing starts, once',()=>{
+  const h=standardHarness();
+  assert.equal(h.row().props.view.text,'Standard från filmbanken PAOW (uppmätt 2026-11-05)');
+  assert.equal(h.row().props.disabled,true,'viewing the environment never edits it');assert.equal(h.edits.length,0);
+  assert.equal(h.standard.asked.at(-1).dealerId,'astrid');assert.equal(h.standard.asked.at(-1).compositionId,h.props.project.lanes[0].id);
+  h.edit();h.render();
+  assert.equal(h.edits.length,1,'the prefill is one draft edit');
+  const lane=h.props.project.lanes[0];
+  assert.deepEqual(lane.composition.desktop.table,{width:1,x:0,y:0});assert.deepEqual(lane.composition.mobile.table,{width:3.160494,x:0,y:0});
+  assert.deepEqual(lane.layers.table,{enabled:true,default:h.t2.id,allowed:[h.t2.id]},'the standard table graphic is chosen');
+  assert.equal(Object.hasOwn(lane.composition,'dealerSplit'),false);
+  h.render();h.render();assert.equal(h.edits.length,1,'never twice');
+  const view=h.row().props.view;assert.equal(view.action,false);assert.match(view.detail,/miljön använder standarden$/);
+});
+test('an environment with its own placement keeps it; Återställ till standarden sets the standard on request',()=>{
+  const h=standardHarness(lane=>{lane.composition=settings.defaultCompositionSettings();lane.composition.desktop.table={width:1.27,x:0,y:.18};});
+  h.edit();h.render();assert.equal(h.edits.length,0,'own placement is not prefilled');
+  const row=h.row();assert.equal(row.props.view.action,true);assert.equal(row.props.disabled,false);
+  assert.equal(row.props.view.note,'Kontaktraden sparas först när spelmotorn läser v48.');
+  row.props.onReset();
+  assert.equal(h.edits.length,1);assert.deepEqual(h.props.project.lanes[0].composition.desktop.table,{width:1,x:0,y:0});
+  assert.deepEqual(h.props.project.lanes[0].composition.blackjackTables.map(item=>item.tableId),[h.t2.id]);
+});
+
+test('an environment that already has the standard, rows in any order, is not offered Återställ till standarden',()=>{
+  const h=standardHarness((lane,{t2,olive})=>{lane.layers.table={enabled:true,default:t2.id,allowed:[t2.id,olive.id]};
+    const standard={tableId:t2.id,placement:T2_V2_MANIFEST.placements[0]};
+    const composition=tableStandard.applyTableStandard(settings.defaultCompositionSettings(),standard);
+    lane.composition={...composition,blackjackTables:[settings.defaultBlackjackTableGeometry(olive.id),...composition.blackjackTables]};});
+  h.edit();h.render();assert.equal(h.edits.length,0);
+  const view=h.row().props.view;assert.equal(view.action,false);assert.match(view.detail,/miljön använder standarden$/);
+});
+test('with an alternative open in the preview, the prefill still chooses the bank\'s standard table graphic',()=>{
+  const h=standardHarness(()=>{},{inView:'olive'});
+  assert.equal(h.row().props.view.detail,'Alternativ till Standardbordet: Kevins olivbord (olive-blackjack-v1, 2048×768)');
+  h.edit();h.render();
+  assert.equal(h.edits.length,1);const lane=h.props.project.lanes[0];
+  assert.deepEqual(lane.layers.table,{enabled:true,default:h.t2.id,allowed:[h.t2.id]},'never the alternative');
+  assert.deepEqual(lane.composition.desktop.table,{width:1,x:0,y:0});
 });

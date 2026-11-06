@@ -1,4 +1,4 @@
-import {registeredFilmedProfile,registeredFilmedProfileById} from './registry.mjs';
+import {filmedProfileOrPaow,registeredFilmedProfile,registeredFilmedProfileById} from './registry.mjs';
 import {validateFilmedDealProfile} from '../filmed-profile.mjs';
 
 // A dealer's own filmed profile (Admin › Dealers › Landningar), saved compactly
@@ -121,4 +121,14 @@ export function assertStudioFilmedVariantMedia(variant,context,video) {
 export function filmedProfileFor(dealerId,{registeredDealers,project}={}) {
   const row=(registeredDealers??project?.dealers??[]).find(item=>item?.id===dealerId);
   return row&&Object.hasOwn(row,'filmedProfile')?expandStudioFilmedProfile(row.filmedProfile,{dealerId}):registeredFilmedProfile(dealerId);
+}
+/** The dealer's film bank (a registered profile id, registry.mjs): a code dealer's own profile, the
+ * base of a studio copy, PAOW's for a dealer without a profile (filmedProfileOrPaow). A measured
+ * studio profile has its own landings and no bank; an invalid one has none either. */
+export function filmBankFor(dealerId,{registeredDealers,project}={}) {
+  const row=(registeredDealers??project?.dealers??[]).find(item=>item?.id===dealerId);
+  if(row&&Object.hasOwn(row,'filmedProfile')) {
+    try { const value=validateStudioFilmedProfile(row.filmedProfile,{dealerId});return value.kind==='copy'?value.base:null; } catch { return null; }
+  }
+  return filmedProfileOrPaow(dealerId)?.id??null;
 }

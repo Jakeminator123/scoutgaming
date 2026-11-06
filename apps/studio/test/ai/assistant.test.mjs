@@ -5,12 +5,12 @@ import {runInNewContext} from 'node:vm';
 import {createAssistantApi,createAssistantLimiter} from '../../lib/assistant/api.mjs';
 import {prepareAssistantAction,executeAssistantAction} from '../../lib/assistant/actions.mjs';
 import {readAssistantContext} from '../../lib/assistant/context.mjs';
-import {askAssistant,ASSISTANT_MODELS,PUBLIC_KNOWLEDGE} from '../../lib/assistant/model.mjs';
+import {askAssistant,ASSISTANT_ACTIONS,ASSISTANT_MODELS,PUBLIC_KNOWLEDGE} from '../../lib/assistant/model.mjs';
 
 const origin='https://studio.example.invalid',scope={environment:'test',workspaceId:'robot-test'};
 const config={scope,apiBase:'/studio/api/admin',authBase:'/studio/api/auth',allowedOrigins:[origin,'https://lab.example.invalid'],publicHosts:['studio.example.invalid','lab.example.invalid']};
 const actor={accountId:'7',user:'fixture-admin',role:'admin',scope};
-const proposal={action:'company.archive',targetId:'north',value:null};
+const proposal={action:'room.pause',targetId:'north',value:null};
 function req(body,options={}){
  const headers={origin,'sec-fetch-site':'same-origin',cookie:'lab_session=fixture','content-type':'application/json',...options.headers};
  return new Request(origin+(options.path??'/studio/api/assistant'),{method:body?'POST':'GET',headers,...(body?{body:JSON.stringify(body)}:{}),...(options.signal?{signal:options.signal}:{})});
@@ -110,34 +110,28 @@ function actionFixture(){
  openclaw:async(_request,method,body)=>{state.calls.push({method,body});return {baseHash:'hash-1',agents:[{id:'croupier-operator',model:{primary:'provider/old',fallbacks:['provider/fallback']}}],models:[{id:'provider/gpt-6.1-sol'}]};}};
  return {state,native,services};
 }
-test('company action previews exact affected rooms and dispatches original revision-bound API',async()=>{
- const h=actionFixture(),p=await prepareAssistantAction(h.native,req(),proposal,{services:h.services});
- assert.deepEqual(p.review.impact.rooms,[{id:'room',name:'Salong'}]);assert.equal(p.plan.body.expectedPackageRevision,3);
+test('room pause previews the change and dispatches the original revision-bound room-state API',async()=>{
+ const h=actionFixture(),pause={action:'room.pause',targetId:'room',value:null},p=await prepareAssistantAction(h.native,req(),pause,{services:h.services});
+ assert.equal(p.plan.body.state,'pending');assert.equal(p.plan.body.expectedAdministrationRevision,'a1');assert.equal(p.plan.body.expectedPackageRevision,3);
+ assert.match(p.review.question,/stänga "Salong"/);
  await executeAssistantAction(h.native,req(),p,{services:h.services});
- assert.equal(h.state.calls.at(-1).path,'operator-lifecycle');assert.equal(h.state.calls.at(-1).body.archived,true);
- h.state.lifecycle.operators[0].packageRevision=4;
- assert.notEqual((await prepareAssistantAction(h.native,req(),proposal,{services:h.services})).fingerprint,p.fingerprint);
+ assert.equal(h.state.calls.at(-1).path,'room-state');assert.equal(h.state.calls.at(-1).body.state,'pending');
+ h.state.lifecycle.rooms[0].packageRevision=4;
+ assert.notEqual((await prepareAssistantAction(h.native,req(),pause,{services:h.services})).fingerprint,p.fingerprint);
 });
-test('material action retains dependency token, review consequences and original trash route',async()=>{
- const h=actionFixture(),p=await prepareAssistantAction(h.native,req(),{action:'material.archive',targetId:'table',value:null},{services:h.services});
- assert.equal(p.plan.body.impactToken,'impact-1');assert.equal(p.review.impact.token,undefined);assert.equal(p.review.impact.rooms[0].id,'room');
- await executeAssistantAction(h.native,req(),p,{services:h.services});assert.equal(h.state.calls.at(-1).path,'material-trash');
-});
-
-test('dealer restore preview lists saved compositions while retaining the original revision-bound command',async()=>{
- const h=actionFixture();h.state.project.dealerTrash=[{dealer:h.state.project.dealers[0],compositions:[{id:'first',label:'Första miljön'},{id:'second',label:'Andra miljön'}]}];h.state.project.dealers=[];
- const p=await prepareAssistantAction(h.native,req(),{action:'dealer.restore',targetId:'astrid',value:null},{services:h.services});
- assert.match(p.review.impact.notice,/sparade miljöer återförs som utkast/);
- assert.match(p.review.impact.notice,/Sparade miljöer \(2\): Första miljön, Andra miljön/);
- assert.match(p.review.impact.notice,/AI-tal förblir avstängt/);assert.match(p.review.impact.notice,/Rum återställs eller öppnas inte automatiskt/);
- assert.equal(p.plan.path,'/dealers/archive');assert.deepEqual(p.plan.body,{dealerId:'astrid',expectedRevision:'p1',archived:false});assert.equal(h.state.calls.length,0);
-});
-test('room state and restore reject unknown or unavailable objects',async()=>{
+test('room state rejects unknown, unchanged or old archived rooms',async()=>{
  const h=actionFixture();
- const p=await prepareAssistantAction(h.native,req(),{action:'room.pause',targetId:'room',value:null},{services:h.services});
- assert.equal(p.plan.body.state,'pending');assert.equal(p.plan.body.expectedAdministrationRevision,'a1');
- await assert.rejects(prepareAssistantAction(h.native,req(),{action:'room.restore',targetId:'room',value:null},{services:h.services}));
- await assert.rejects(prepareAssistantAction(h.native,req(),{action:'room.archive',targetId:'unknown',value:null},{services:h.services}));
+ await assert.rejects(prepareAssistantAction(h.native,req(),{action:'room.pause',targetId:'unknown',value:null},{services:h.services}),{code:'assistant_target_unavailable'});
+ await assert.rejects(prepareAssistantAction(h.native,req(),{action:'room.open',targetId:'room',value:null},{services:h.services}),{code:'assistant_no_change'});
+ h.state.lifecycle.rooms[0].archivedAt='2026-11-01T00:00:00Z';
+ await assert.rejects(prepareAssistantAction(h.native,req(),{action:'room.pause',targetId:'room',value:null},{services:h.services}),{code:'assistant_target_unavailable'});
+});
+test('Ta bort is one step (Q7): the robot has no archive or restore action and never reaches the old trash routes',async()=>{
+ assert.equal(ASSISTANT_ACTIONS.some(action=>/\.(archive|restore)$/.test(action)),false);
+ const h=actionFixture();h.state.project.dealerTrash=[{dealer:{id:'old',label:'Old'},compositions:[]}];
+ for(const kind of ['media','dealer','material','company','room'])for(const verb of ['archive','restore'])
+  await assert.rejects(prepareAssistantAction(h.native,req(),{action:`${kind}.${verb}`,targetId:'north',value:null},{services:h.services}),{code:'assistant_invalid_proposal'});
+ assert.equal(h.state.calls.length,0);
 });
 test('rename only changes one saved label and requires unambiguous existing identity',async()=>{
  const h=actionFixture(),p=await prepareAssistantAction(h.native,req(),{action:'resource.rename',targetId:'astrid',value:'Ny Astrid'},{services:h.services});
