@@ -14,6 +14,11 @@ I imagen ligger koden i `/opt/dealer-factory` med en egen venv (`/opt/dealer-fac
 versionerna i [`constraints.txt`](constraints.txt)). Adaptern kopierar koden till tillståndets `dealer-factory/` före steget,
 så att fabrikens `bank/paow-v1` (en länk till den hämtade filmbanken) och `dealer_outputs/` ligger på Render-disken.
 
+Ändrat i repot efter kopieringen (Git bär diffen): `cli.py speech-runpod` och `dealer_factory/runpod_bake.py` (ett bakat
+talklipp via RunPod och `services/moving-gpu-worker`, se [workerns README](../../moving-gpu-worker/README.md#bakat-talklipp-fil-operation)),
+`speech.py` (ElevenLabs röstinställningar som parameter, förvalet oförändrat) och `media.py` (ffmpeg på PATH när
+imageio-ffmpeg saknas). Tabellen nedan gäller fortfarande källmappens filer.
+
 sha256 för filerna som de låg i källmappen vid kopieringen (Git normaliserar radsluten till LF):
 
 | Fil | sha256 |

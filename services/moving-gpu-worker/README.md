@@ -75,6 +75,27 @@ Callbackadressen är en engångskapabilitet som aldrig loggas eller når webblä
 
 PCM är 24 kHz mono s16le. Antal planrutor är `(pcmBytes / 2 + 18000) // 1000` för jämnt byteantal, högst 600 (26000 byte ger 31 rutor, 64000 ger 50). En vilosekvens refererar alltid till ruta 0. `pong` annonserar `fps:24`, `ljud_fore_s:0.22`, `pad_after_s:0.53`, `del_rutor:12` och `chunk_ack:true`. Varje metadata/binär-par kräver `{t:"ack",id:<start.id>,del:<chunk.del>}` innan nästa skickas; saknad kvittens stoppar försöket inom 15 s, och `avbryt` fungerar även under kvittensväntan. Implicit loop eller fryst sista ruta accepteras inte, och minst 30 uppmätta rutor/s krävs.
 
+## Bakat talklipp (fil-operation)
+
+Ett jobb med `op: "bake"` gör ett sparat talklipp i stället för en ström ([`bake.py`](bake.py)). Samma renderare och recept som strömmen (`Motor.utterance`, `engine.RENDER_ENVIRONMENT`); i bakprocessen byts bara de två sista stegen: munrutan behålls i full storlek i stället för 256 px-lappen, och den skrivs in i bankrutan i stället för att kodas som lapp. Allt utanför munmasken är bankens egna rutor.
+
+```json
+{
+  "schemaVersion": 1, "op": "bake", "ttlSeconds": 600,
+  "binding": {"schemaVersion": 1, "releaseSha256": "<64-hex>", "dealerId": "vera-v1", "workerAvatar": "vera-v1",
+              "sourceSetSha256": "<64-hex>", "avatarSha256": "<64-hex>", "bankReceiptSha256": "<64-hex>", "requestId": "<opak>"},
+  "karta": [["clip-<videoId>", 0, 23], ["clip-<videoId>", 22, 1], "…"],
+  "audio": {"encoding": "s16le", "rate": 24000, "channels": 1, "sha256": "<64-hex>", "base64": "…"}
+}
+```
+
+- **Talbasen** är kartan: rutor ur bankens egna tagningar (`clip-<videoId>` eller `vila`). Första och sista rutan måste vara bankens viloruta (`bake_edges_not_rest`), och längden måste vara exakt `(pcmBytes / 2 + 18000) // 1000` rutor (`frame_plan_length_mismatch`): inget kapas, loopas eller fryses. Renderaren rör inte de två första och den sista rutan, så klippet börjar och slutar exakt på vilorutan. En egen talbasvideo måste först in i banken (registrerad som klipp och banken omberedd); workern läppsynkar bara förberedda bankrutor.
+- **Banken** läses bara ur `MOVING_BANK_STORE` (`<avatarSha256>.tar` och `<bankReceiptSha256>.json`, samma kontroll som strömmen); ingen `bankDownload` och ingen callback.
+- **Svaret**: `{status:"complete", attestation:{...binding, jobId, pcmSha256, planSha256, frameCount}, video:{schemaVersion, frameCount, fps:24, width:1080, height:1920, videoTrackId:1, audioTrackId:2, audioSampleRate:48000, sha256, bytes, base64}}`. Video H.264 (CRF 16) som spår 1 och PCM:en som AAC 48 kHz mono spår 2, med renderarens 0,22 s före och resten av 0,53 s efter, exakt lika lång som videon. Klippet kontrolleras med ffprobe före svar; högst 10 MiB. Fel har fasta koder (`bake.FAILURE_CODES`).
+- **Start**: serverless-handlern känner igen `op:"bake"`, stänger en kvarhållen strömmotor och kör bakningen i en egen process (dödas vid tidsgräns, högst 900 s). Utan RunPod-SDK: `python bake.py` läser `{id, input}` på stdin (högst 4 MiB) och skriver svaret på stdout.
+
+Anroparen är Dealer Factorys `cli.py speech-runpod` ([`runpod_bake.py`](../studio-worker/dealer-factory/dealer_factory/runpod_bake.py)): ElevenLabs-ljud, talbas ur viloklippet (fram och tillbaka från vilorutan), jobbet, kontroll av svaret och `recordedSpeech`-deklarationen. CPU-proven (`tests/test_bake.py`, och anroparens prov i `services/studio-worker/test/python`) kör den riktiga `Motor.utterance` med stubbad modell; de visar inte läppsynk, GPU-tid eller RunPods storleksgränser.
+
 ## Startformer och cache
 
 `runtime` läser en JSON-rad `{id, input}` från stdin och avslutas efter ett jobb. `serverless` startar RunPod SDK 1.12.0 med asynkron handler och högst en aktiv admission. Endpointen konfigureras separat: min 0 och max 1 worker, 180 s execution timeout och avgränsad idle-policy. Bank- och modellhashning och kall uppvärmning sker före callbackanslutningen; avbrott, frånkoppling, långsam mottagare och timeout stoppar motorprocessen innan avbrottet kvitteras. Journalen slutför alltid sin reservation och kontrollerar providerjobbet även om workern försvinner.

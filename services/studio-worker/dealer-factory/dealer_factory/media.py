@@ -1,18 +1,25 @@
 """ffmpeg-hjälpare: mätning, ruteexakt klippning, bildrutor och kontaktark.
 
-Använder bara ffmpeg-binären från imageio-ffmpeg (ingen ffprobe behövs).
+Använder ffmpeg-binären från imageio-ffmpeg, annars ffmpeg på PATH (ingen ffprobe behövs).
 """
 from __future__ import annotations
 
 import re
+import shutil
 import subprocess
 from dataclasses import dataclass, asdict
 from pathlib import Path
 
-import imageio_ffmpeg
-
 
 def ffmpeg_exe() -> str:
+    # imageio-ffmpeg först (workerns image); utan paketet ffmpeg på PATH (stationären saknar paketet).
+    try:
+        import imageio_ffmpeg
+    except ImportError:
+        found = shutil.which("ffmpeg")
+        if not found:
+            raise RuntimeError("Varken imageio-ffmpeg eller ffmpeg på PATH finns.")
+        return found
     return imageio_ffmpeg.get_ffmpeg_exe()
 
 

@@ -2,6 +2,7 @@
 import asyncio
 import os
 import threading
+import bake
 import diagnostics as diag
 from entrypoint import run
 from engine_cache import EngineCache
@@ -22,7 +23,7 @@ _SAFE_FAILURE_CODES = frozenset({
     "invalid_bank_archive", "bank_file_changed", "bank_sources_changed",
     "bank_geometry_mismatch", "session_not_bound", "worker_below_realtime_limit",
     "frame_plan_length_mismatch", "pcm_exceeds_plan",
-})
+}) | bake.FAILURE_CODES
 
 
 def _failure_code(error):
@@ -44,9 +45,15 @@ async def handler(job):
     with diag.collect() as diagnostics:
         try:
             # RunPod supplies the job id. No RUNPOD_API_KEY is read by this adapter.
-            result = {"status": await run({"id":job["id"],"input":job["input"]},
-                               os.environ.get("MOVING_BANK_STORE","/banks"),
-                                os.environ.get("MOVING_CALLBACK_ORIGIN",""), _CACHE)}
+            if bake.requested(job["input"]):
+                # A saved take owns the GPU alone: a retained streaming engine stops first.
+                await _CACHE.close()
+                result = await bake.run({"id":job["id"],"input":job["input"]},
+                                        os.environ.get("MOVING_BANK_STORE","/banks"))
+            else:
+                result = {"status": await run({"id":job["id"],"input":job["input"]},
+                                   os.environ.get("MOVING_BANK_STORE","/banks"),
+                                    os.environ.get("MOVING_CALLBACK_ORIGIN",""), _CACHE)}
             diag.record(outcome=result["status"])
         except asyncio.CancelledError:
             # run() closes the owned subprocess before cancellation reaches the SDK.
