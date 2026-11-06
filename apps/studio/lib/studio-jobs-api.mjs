@@ -9,6 +9,7 @@
 //   GET  /studio/api/jobs/<id>/files/<namn>      journal.json, PAKET.md eller artifacts/<fil>, ur privat Blob
 //   POST /studio/api/jobs/<id>/cancel            begär avbrytning → 202 {job}
 //   /studio/api/jobs/snabb/…                     snabbjobbet (/skapa/snabb): kedjan av jobb, se snabb-api.mjs
+//   POST /studio/api/jobs/<id>/import            bara jobbtjänsten, med servernyckeln: snabbjobbets import (snabb-import-route.mjs)
 import { canonicalStudioJson, StudioStorageError, validateActor, validateStudioScope } from '../../../packages/studio-registry/server/document-contract.mjs';
 import { STUDIO_JOB_KINDS, StudioJobError, isStudioJobFileName, isStudioJobId, studioJobBlobKey, validateStudioJobRequest } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
 import { createStudioJobBlob } from '../../../packages/studio-registry/server/studio-job-blob.mjs';
@@ -17,6 +18,7 @@ import { normalizeNativeStudioRequest } from './studio-native-request.mjs';
 import { readStudioDocumentJson } from './studio-document-api.mjs';
 import { createStudioJobStore } from './studio-jobs-store.mjs';
 import { SNABB_MESSAGES, createSnabbApi } from './snabb-api.mjs';
+import { createSnabbImportRoute } from './snabb-import-route.mjs';
 
 const headers = Object.freeze({ 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
 const json = (value, status = 200) => Response.json(value, { status, headers });
@@ -51,7 +53,7 @@ export function studioJobFiles(base, job) {
   return Object.freeze({ journal: `${base}/${job.id}/files/journal.json`, package: `${base}/${job.id}/files/PAKET.md` });
 }
 
-export function createStudioJobsApi({ authorize, config, repository, store, blob, env = process.env, dealerIds = null, snabbOptions = {} } = {}) {
+export function createStudioJobsApi({ authorize, config, repository, store, blob, env = process.env, dealerIds = null, snabbOptions = {}, importer = null } = {}) {
   if (typeof authorize !== 'function' || !config || !['/api/admin', '/studio/api/admin'].includes(config.apiBase)) fail('studio_invalid_configuration', 503);
   const scope = validateStudioScope(config.scope), base = `${config.apiBase === '/api/admin' ? '/api' : '/studio/api'}/jobs`;
   const jobs = store ?? createStudioJobStore({ repository, scope });
@@ -59,6 +61,8 @@ export function createStudioJobsApi({ authorize, config, repository, store, blob
   // Snabbjobbets nya dealer-id får inte krocka med en dealer som redan finns i projektet.
   const projectDealerIds = dealerIds ?? (async () => ((await repository.readDocument('project'))?.value?.dealers ?? []).map(row => row.id));
   const snabb = createSnabbApi({ jobs, files, dealerIds: projectDealerIds, base, ...snabbOptions });
+  const snabbImport = createSnabbImportRoute({ jobs, files, env,
+    importer: importer ?? (() => { throw Object.assign(new Error('studio_snabb_import_unavailable'), { code: 'studio_snabb_import_unavailable', statusCode: 503 }); }) });
   async function principal(request) {
     const session = await authorize(request);
     if (!session || !['admin', 'superadmin'].includes(session.role)
@@ -88,6 +92,8 @@ export function createStudioJobsApi({ authorize, config, repository, store, blob
       const url = new URL(request.url);
       if (url.pathname !== base && !url.pathname.startsWith(`${base}/`)) fail('studio_job_not_found', 404);
       const parts = url.pathname.slice(base.length).split('/').filter(Boolean);
+      // Jobbtjänstens import har ingen session: servernyckeln och jobbet självt prövas i routen (snabb-import-route.mjs).
+      if (request.method === 'POST' && parts.length === 2 && parts[1] === 'import') return await snabbImport.handle(request, parts[0]);
       const first = await principal(request);
       const read = ['GET', 'HEAD'].includes(request.method);
       if (!read && (request.headers.get('origin') !== url.origin || !['same-origin', 'none'].includes(request.headers.get('sec-fetch-site')))) fail('studio_request_rejected', 403);
@@ -141,7 +147,8 @@ export function createStudioJobsApi({ authorize, config, repository, store, blob
 
 let apiPromise;
 async function nativeJobsApi() {
-  apiPromise ??= studioNativeRuntime().then(runtime => createStudioJobsApi({ authorize: runtime.authorize, config: runtime.config, repository: runtime.repository }))
+  apiPromise ??= studioNativeRuntime().then(runtime => createStudioJobsApi({ authorize: runtime.authorize, config: runtime.config, repository: runtime.repository,
+    importer: async files => (await import('./dealers/snabb-import.mjs')).createSnabbImport({ runtime, jobBlob: files }) }))
     .catch(error => { apiPromise = undefined; throw error; });
   return apiPromise;
 }

@@ -63,16 +63,16 @@ test('the chain view and its continuation: plan first, Skapa dealern queues the 
   assert.throws(() => snabbContinuation(jobs, K, { tak: 1 }), error => error.code === 'snabb_pagar');
   jobs[0].status = 'succeeded';
   const ready = snabbChainView(jobs, K);
-  assert.deepEqual([ready.lage, ready.steg.map(row => row.status)], ['redo', ['klart', 'inte-startat', 'inte-startat', 'inte-startat']]);
+  assert.deepEqual([ready.lage, ready.steg.map(row => row.status)], ['redo', ['klart', 'inte-startat', 'inte-startat', 'inte-startat', 'inte-startat']]);
   const rest = snabbContinuation(jobs, K, { tak: 1883 });
-  assert.deepEqual(rest.map(row => [row.payload.steg, row.payload.nr, row.payload.tak]), [['portratt', 2, 1883], ['dealer', 3, 1883], ['klippkarta', 4, 1883]]);
-  assert.deepEqual(rest.map(row => row.payload.efter), [K, rest[0].id, rest[1].id]);
+  assert.deepEqual(rest.map(row => [row.payload.steg, row.payload.nr, row.payload.tak]), [['portratt', 2, 1883], ['dealer', 3, 1883], ['klippkarta', 4, 1883], ['import', 5, 1883]]);
+  assert.deepEqual(rest.map(row => row.payload.efter), [K, rest[0].id, rest[1].id, rest[2].id]);
   for (const row of rest) validateStudioJobRequest({ kind: 'snabb', payload: row.payload });
-  jobs = [...jobs, ...rest.map((row, index) => ({ id: row.id, kind: 'snabb', status: ['succeeded', 'failed', 'cancelled'][index], payload: row.payload, createdAt: '2026-11-06T10:01:00.000Z' }))];
+  jobs = [...jobs, ...rest.map((row, index) => ({ id: row.id, kind: 'snabb', status: ['succeeded', 'failed', 'cancelled', 'cancelled'][index], payload: row.payload, createdAt: '2026-11-06T10:01:00.000Z' }))];
   const stopped = snabbChainView(jobs, K);
-  assert.deepEqual([stopped.lage, stopped.steg.map(row => row.status), stopped.tak], ['stoppad', ['klart', 'klart', 'fel', 'avbrutet'], 1883]);
+  assert.deepEqual([stopped.lage, stopped.steg.map(row => row.status), stopped.tak], ['stoppad', ['klart', 'klart', 'fel', 'avbrutet', 'avbrutet'], 1883]);
   const retry = snabbContinuation(jobs, K, { tak: 1883 });
-  assert.deepEqual(retry.map(row => [row.payload.steg, row.payload.nr]), [['dealer', 5], ['klippkarta', 6]], 'the photo step that succeeded is not queued again');
+  assert.deepEqual(retry.map(row => [row.payload.steg, row.payload.nr]), [['dealer', 6], ['klippkarta', 7], ['import', 8]], 'the photo step that succeeded is not queued again');
   assert.equal(retry[0].payload.efter, rest[0].id);
   assert.equal(retry[0].id, snabbJobId(K, 'dealer', 2), 'the same retry twice gets the same id (409 in the queue)');
   // A plan that failed is retried alone, with the same photo and description.
@@ -101,7 +101,7 @@ test('the plan step fetches the photo from the plan job folder, runs the library
   assert.deepEqual(saved.steg.map(row => row.steg), ['portratt', 'dealer']);
   assert.equal(saved.steg[0].hogst, 0, 'with a photo the portrait costs nothing');
   assert.ok(saved.kostnad.hogst > 1000 && saved.kostnad.hogst < 3000, String(saved.kostnad.hogst));
-  assert.deepEqual(saved.saknas, ['Runway-nyckeln (RUNWAY_API_KEY) i jobbtjänsten']);
+  assert.deepEqual(saved.saknas, ['Runway-nyckeln (RUNWAY_API_KEY) i jobbtjänsten', 'Importen till Admin: STUDIO_WORKER_ADMIN_TOKEN och CROUPIER_PUBLIC_ORIGIN i jobbtjänsten (nyckeln också i Admin)']);
   assert.equal(saved.foto, true);
   assert.ok(calls.artifacts.has('plan.md'));
   assert.match(value.summary, /^Plan för Anna: högst \d+ credits, förväntat \d+\. Saknas för en riktig körning: Runway-nyckeln/);
@@ -158,4 +158,36 @@ process.stdout.write(JSON.stringify({ type: 'result', files: {}, steg: { status:
   assert.ok(real.calls.notes.some(text => /Filmbanken paow/.test(text)), 'the film bank is read in the requirements step');
   const prov = run(kind, { ...step, prov: true, tak: 0 }, { workDir: dir, env: { RUNWAY_API_KEY: 'key_fixture' } });
   assert.match((await prov.result).summary, /^Provläge: dealerns klipp för Anna är planerade \(planerad\), inget skickat\./);
+});
+
+test('the import step calls Admin with the server key until done, retries a dropped call and says clearly when the key is missing', async () => {
+  const calls = [];
+  const replies = [[503, { error: 'studio_native_unavailable' }], [200, { done: false, phase: 'clips' }], [200, { done: false, phase: 'timing' }], [200, { done: true, phase: 'klar', summary: 'Anna finns i Admin.', warnings: ['Lobbymedia härleds senare.'] }]];
+  const fetchImpl = async (url, init) => { calls.push({ url, init }); const [status, body] = replies.shift(); return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }); };
+  const kind = createSnabbKind({ roots: defaultRoots({ state: await mkdtemp(join(tmpdir(), 'snabb-import-')) }), checks: {}, fetchImpl, retryMs: 1 });
+  const env = { STUDIO_WORKER_ADMIN_TOKEN: 'k'.repeat(40), CROUPIER_PUBLIC_ORIGIN: 'https://www.example.invalid' };
+  const step = { kedja: K, nr: 5, efter: randomUUID(), steg: 'import', namn: 'anna', etikett: 'Anna', prov: false, tak: 1867 };
+  const { calls: journal, result } = run(kind, step, { env });
+  assert.equal((await result).summary, 'Anna finns i Admin.');
+  assert.equal(calls.length, 4);
+  assert.ok(calls.every(call => call.url === `https://www.example.invalid/studio/api/jobs/${K}/import` && call.init.method === 'POST'
+    && call.init.headers.authorization === `Bearer ${'k'.repeat(40)}` && call.init.redirect === 'error'));
+  assert.deepEqual(journal.steps, ['import']);
+  assert.deepEqual(journal.notes, ['Till Admin: Klippen läggs in.', 'Till Admin: Speltiden mäts.', 'Till Admin: Klart.', 'Till Admin: Lobbymedia härleds senare.']);
+  // Without the key nothing is called; Admin's refusal becomes the step's error.
+  await assert.rejects(run(kind, step, { env: {} }).result, error => error.code === 'snabb_import_nyckel_saknas');
+  replies.push([422, { error: 'studio_snabb_import_invalid', detail: 'klippkarta.json saknar talfack.', phase: 'leverans' }]);
+  await assert.rejects(run(kind, step, { env }).result, error => error.code === 'snabb_import_misslyckades' && /saknar talfack\. \(leverans\)/.test(error.detail));
+  replies.push([503, { error: 'studio_snabb_import_unconfigured', detail: 'STUDIO_WORKER_ADMIN_TOKEN saknas i Admin.' }]);
+  await assert.rejects(run(kind, step, { env }).result, error => error.code === 'snabb_import_nyckel_saknas' && /saknas i Admin/.test(error.detail));
+});
+
+test('the worker reads the import key and origin only into the kinds environment, never into a library step', async () => {
+  const { readWorkerConfig } = await import('../lib/config.mjs');
+  const base = { STUDIO_WORKER_DATABASE_URL: 'postgresql://worker@ep-x.eu-central-1.aws.neon.tech/scoutgaming_main?sslmode=verify-full', CROUPIER_STUDIO_ENVIRONMENT_ID: 'production',
+    CROUPIER_STUDIO_WORKSPACE_ID: 'croupier', BLOB_READ_WRITE_TOKEN: 'vercel_blob_rw_x', STUDIO_WORKER_TOKEN: 'w'.repeat(40) };
+  assert.deepEqual(readWorkerConfig({ ...base, STUDIO_WORKER_ADMIN_TOKEN: 'a'.repeat(40), CROUPIER_PUBLIC_ORIGIN: 'https://www.example.invalid' }).kindEnv,
+    { STUDIO_WORKER_ADMIN_TOKEN: 'a'.repeat(40), CROUPIER_PUBLIC_ORIGIN: 'https://www.example.invalid' });
+  assert.throws(() => readWorkerConfig({ ...base, STUDIO_WORKER_ADMIN_TOKEN: 'short' }), error => error.code === 'studio_worker_admin_token_invalid');
+  assert.throws(() => readWorkerConfig({ ...base, CROUPIER_PUBLIC_ORIGIN: 'http://www.example.invalid' }), error => error.code === 'studio_worker_public_origin_invalid');
 });

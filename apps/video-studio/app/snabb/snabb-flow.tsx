@@ -5,7 +5,7 @@ import { type ChangeEvent, type ReactNode, useCallback, useEffect, useRef, useSt
 import styles from './snabb.module.css';
 import {
   SNABB_STATUS_TEXT, SnabbRequestError, cancelSnabbChain, createSnabbChain, listSnabbChains, paidCredits, proceedSnabbChain, readSnabbChain,
-  readSnabbJournal, readSnabbPlan, snabbAdminLinks, snabbArtifactBlob, snabbArtifactUrl, snabbStepError, uploadSnabbPhoto,
+  readSnabbJournal, readSnabbPlan, requestSnabbLobbyMedia, snabbAdminLinks, snabbArtifactBlob, snabbArtifactUrl, snabbStepError, uploadSnabbPhoto,
   type SnabbChain, type SnabbJournal, type SnabbPlan, type SnabbStep,
 } from '../../lib/snabb/client.mjs';
 import { PhotoError, preparePhoto } from '../../lib/snabb/photo';
@@ -241,6 +241,7 @@ function SummaryView({ chain, plan, busy, onProceed, onBack, alert }: { chain: S
           <li>Giv till platserna, dealerns kort, till och från skon</li>
           <li>Vila som bara andas, med varianter och en gest</li>
           <li>Klippen sorteras in i klippkartans fack</li>
+          <li>{chain.prov ? 'Provkörningen skapar ingen dealer i Admin' : 'Dealern läggs in i Admin, med speltid, passning och vila'}</li>
         </ul>
       </dd></div>
     </dl>}
@@ -334,6 +335,14 @@ function ProgressView({ chain, journals, busy, onCancel, onRetry, onNew, alert }
 function DoneView({ chain, journals, onNew }: { chain: SnabbChain; journals: Record<string, SnabbJournal>; onNew: () => void }) {
   const links = snabbAdminLinks(chain.namn);
   const paid = paidCredits(Object.values(journals));
+  // Lobbybild och lobbyloop härleds ur grundloopen av Admins automatiska väg; den behöver sessionen, så sidan ber om det.
+  const [lobby, setLobby] = useState<'' | 'klar' | 'fel'>('');
+  useEffect(() => {
+    if (chain.prov) return;
+    const controller = new AbortController();
+    requestSnabbLobbyMedia(chain.namn, { signal: controller.signal }).then(() => setLobby('klar'), () => { if (!controller.signal.aborted) setLobby('fel'); });
+    return () => controller.abort();
+  }, [chain.namn, chain.prov]);
   return <section className={styles.view}>
     <p className={styles.eyebrow}>Klar{chain.prov ? ' · provkörning' : ''}</p>
     <h1 className={styles.title}>{chain.prov ? 'Provkörningen gick igenom' : `${chain.etikett} är klar`}</h1>
@@ -341,6 +350,7 @@ function DoneView({ chain, journals, onNew }: { chain: SnabbChain; journals: Rec
     {chain.prov
       ? <p className={styles.lead}>Hela kedjan kördes utan kostnad. Ingen dealer skapades i Admin.</p>
       : <p className={styles.lead}>{chain.etikett} finns i Admin med alla klipp i klippkartans fack: giv till platserna, dealerns kort, till och från skon och vila med varianter. Kostnad: {nf(paid)} credits.</p>}
+    {!chain.prov && lobby && <p className={styles.hint}>{lobby === 'klar' ? 'Lobbybild och lobbyloop är gjorda ur vilan.' : 'Lobbybild och lobbyloop kunde inte göras nu; de görs när dealern sparas i Admin.'}</p>}
     <ol className={styles.steps}>{chain.steg.map(step => <StepRow key={step.steg} step={step} journal={step.job ? journals[step.job.id] : undefined} />)}</ol>
     <div className={styles.actions}>
       {chain.prov

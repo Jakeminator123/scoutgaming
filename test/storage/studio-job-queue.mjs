@@ -168,10 +168,10 @@ test('Studio queues a snabb chain in one transaction as the app role, lists it, 
   // A conflict on any row writes none: the same continuation again changes nothing.
   await assert.rejects(store.enqueueMany(rest.map(({ id, payload }) => ({ id, request: validateStudioJobRequest({ kind: 'snabb', payload }) })), { actor: 'admin-qa' }), error => error.code === 'studio_conflict');
   const listed = await store.listChain('snabb', kedja);
-  assert.deepEqual(listed.map(row => row.payload.steg).sort(), ['dealer', 'klippkarta', 'plan', 'portratt']);
+  assert.deepEqual(listed.map(row => row.payload.steg).sort(), ['dealer', 'import', 'klippkarta', 'plan', 'portratt']);
   assert.deepEqual(await store.listChainIds('snabb'), [kedja]);
   assert.deepEqual(await store.recentNames('snabb'), ['anna']);
-  for (const steg of ['portratt', 'dealer', 'klippkarta']) {
+  for (const steg of ['portratt', 'dealer', 'klippkarta', 'import']) {
     const job = await queue.claim(['snabb']);
     assert.equal(job.payload.steg, steg);
     assert.equal(await queue.claim(['snabb']), null, `nothing passes ${steg} while it runs`);

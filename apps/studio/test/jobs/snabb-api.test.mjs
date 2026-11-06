@@ -80,7 +80,7 @@ test('a new chain queues only the plan, with a free dealer id; the page never ch
   const chain = created.body.kedja;
   assert.equal(chain.kedja, FOTO_ID, 'the plan job is the folder the photo already lies in');
   assert.deepEqual([chain.namn, chain.etikett, chain.prov, chain.foto, chain.lage], ['prov-anna', 'Anna', true, 'jpg', 'kontroll']);
-  assert.deepEqual(chain.steg.map(row => row.status), ['vantar', 'inte-startat', 'inte-startat', 'inte-startat']);
+  assert.deepEqual(chain.steg.map(row => row.status), ['vantar', 'inte-startat', 'inte-startat', 'inte-startat', 'inte-startat']);
   assert.equal(chain.steg[0].job.files.artifacts, `/studio/api/jobs/${FOTO_ID}/files/artifacts/`);
   assert.deepEqual(f.calls, [['enqueue', ['plan'], 'Personal']]);
   // A description alone gets a new id and the dealer id avoids the project's dealers.
@@ -125,13 +125,13 @@ test('Skapa dealern queues the rest only after the plan, with the plan cap; a ru
   assert.equal(started.status, 202, JSON.stringify(started.body));
   assert.equal(started.body.kedja.lage, 'pagar');
   const queued = [...f.rows.values()].filter(row => row.payload.steg !== 'plan');
-  assert.deepEqual(queued.map(row => [row.payload.steg, row.payload.tak, row.payload.prov]), [['portratt', 1867, false], ['dealer', 1867, false], ['klippkarta', 1867, false]]);
+  assert.deepEqual(queued.map(row => [row.payload.steg, row.payload.tak, row.payload.prov]), [['portratt', 1867, false], ['dealer', 1867, false], ['klippkarta', 1867, false], ['import', 1867, false]]);
   assert.equal((await f.call('POST', `/${kedja}/fortsatt`, {})).body.error, 'snabb_pagar');
   // Avbryt asks the queue to cancel every unfinished job of the chain.
   const cancelled = await f.call('POST', `/${kedja}/cancel`, {});
   assert.equal(cancelled.status, 202); assert.equal(cancelled.body.kedja.avbryts, true);
-  assert.equal(f.calls.filter(row => row[0] === 'cancel').length, 3);
-  for (const steg of ['portratt', 'dealer', 'klippkarta']) f.finish(steg);
+  assert.equal(f.calls.filter(row => row[0] === 'cancel').length, 4);
+  for (const steg of ['portratt', 'dealer', 'klippkarta', 'import']) f.finish(steg);
   assert.equal((await f.call('GET', `/${kedja}`)).body.kedja.lage, 'klar');
   assert.equal((await f.call('POST', `/${kedja}/fortsatt`, {})).body.error, 'snabb_klar');
   const listed = await f.call('GET');
@@ -145,7 +145,7 @@ test('a prov chain starts without a cap and while real runs are closed; unknown 
   f.planFile(kedja, planValue({ prov: true, saknas: ['Runway-nyckeln (RUNWAY_API_KEY) i jobbtjänsten'] }));
   const started = await f.call('POST', `/${kedja}/fortsatt`, {});
   assert.equal(started.status, 202, JSON.stringify(started.body));
-  assert.deepEqual([...f.rows.values()].filter(row => row.payload.steg !== 'plan').map(row => row.payload.tak), [0, 0, 0]);
+  assert.deepEqual([...f.rows.values()].filter(row => row.payload.steg !== 'plan').map(row => row.payload.tak), [0, 0, 0, 0]);
   assert.equal((await f.call('GET', '/6f1c2b3a-4d5e-4f60-8a71-000000000999')).status, 404);
   assert.equal((await f.call('GET', '/not-an-id')).status, 404);
   assert.equal((await f.call('POST', `/${kedja}/fortsatt`, {}, { 'sec-fetch-site': 'cross-site' })).status, 403);

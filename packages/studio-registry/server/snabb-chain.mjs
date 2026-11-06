@@ -7,6 +7,7 @@
 //   2 portratt    fotot som identitetsbild, eller ett porträtt ur beskrivningen (betalt utan foto)
 //   3 dealer      Dealer Factory, standardvilan, varianter och gest (betalt, tar längst tid)
 //   4 klippkarta  klippen i klippkartans fack och leveransen i jobbets mapp
+//   5 import      dealern i Admin: klippen, speltid, passning, landningar, vila och fack (Admin-servern kör importen)
 //
 // Planen köas när sidan går från "Vem är dealern?" till "Så här blir det"; resten köas först när användaren
 // trycker Skapa dealern (snabbContinuation), med tak = planens högsta kostnad. Ett steg som lyckats köas aldrig
@@ -17,10 +18,10 @@ import { SNABB_STEPS, isStudioJobId, isStudioJobTerminal } from './studio-jobs-c
 
 export const SNABB_KIND = 'snabb';
 /**
- * Riktiga (betalda) körningar öppnas när importen till Admin finns som sista steg; till dess kör sidan bara
- * provläget, där inget betalt skickas. Studio-servern nekar en riktig kedja med snabb_riktig_stangd.
+ * Riktiga (betalda) körningar är öppna sedan importen till Admin är kedjans sista steg. Med false kör sidan bara
+ * provläget, där inget betalt skickas, och Studio-servern nekar en riktig kedja med snabb_riktig_stangd.
  */
-export const SNABB_RIKTIG_OPPEN = false;
+export const SNABB_RIKTIG_OPPEN = true;
 /** Planens fil i planjobbets mapp (skriven av workern, läst av Studio och sidan). */
 export const SNABB_PLAN_FILE = 'artifacts/snabb-plan.json';
 export const SNABB_PLAN_SCHEMA = 'snabb-plan/1';
@@ -29,7 +30,8 @@ export const SNABB_STEG = Object.freeze([
   Object.freeze({ steg: 'plan', rubrik: 'Kontroll och kostnad', text: 'Fotot och beskrivningen läses, kostnaden räknas och allt som behövs kontrolleras.' }),
   Object.freeze({ steg: 'portratt', rubrik: 'Porträtt', text: 'Fotot används som det är; utan foto skapas ett porträtt ur beskrivningen.' }),
   Object.freeze({ steg: 'dealer', rubrik: 'Dealerns klipp', text: 'Giv, kort, sko, vila och gester görs med dealerns ansikte. Det här tar längst tid.' }),
-  Object.freeze({ steg: 'klippkarta', rubrik: 'Klippen i facken', text: 'Klippen sorteras in i klippkartans fack.' }),
+  Object.freeze({ steg: 'klippkarta', rubrik: 'Klippkartan', text: 'Klippen sorteras in i klippkartans fack.' }),
+  Object.freeze({ steg: 'import', rubrik: 'Dealern i Admin', text: 'Dealern skapas i Admin, klippen läggs i facken, speltid och passning mäts och vilan ställs in.' }),
 ]);
 if (SNABB_STEG.map(row => row.steg).join() !== SNABB_STEPS.join()) throw new Error('snabb_steps_mismatch');
 /** Betalda steg i kedjan (bibliotekets BETALDA för dealern). */

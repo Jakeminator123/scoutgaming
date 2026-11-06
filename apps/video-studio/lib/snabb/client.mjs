@@ -134,6 +134,7 @@ const CODE_TEXT = Object.freeze({
   studio_job_stale: 'Jobbtjänsten slutade svara mitt i steget (troligen en omstart). Försök igen återupptar utan ny kostnad för det som redan är klart.',
   studio_job_timeout: 'Steget tog för lång tid och stoppades. Försök igen återupptar utan ny kostnad för det som redan är klart.',
   studio_job_storage_failed: 'Jobbens lager svarade inte. Försök igen.',
+  snabb_import_nyckel_saknas: 'Nyckeln för importen till Admin saknas (STUDIO_WORKER_ADMIN_TOKEN i jobbtjänsten och i Admin, CROUPIER_PUBLIC_ORIGIN i jobbtjänsten).',
 });
 /** Felet i ett steg (job.lastError: "kod: text") som en mening för sidan. */
 export function snabbStepError(lastError) {
@@ -144,8 +145,13 @@ export function snabbStepError(lastError) {
   if (code === 'snabblage_requirements_missing') return `${text}: ${detail.replace(/^saknas:\s*/, '')}.`;
   if (/nyckelprov/.test(detail)) return 'Referensbilden klarade inte kontrollen (dealern måste gå att skilja från bakgrunden). Prova ett annat foto: rakt framifrån, jämnt ljus och en enkel bakgrund.';
   if (text) return text;
-  if (['snabb_steg_ej_klart', 'snabblage_step_failed'].includes(code) && detail) return detail.endsWith('.') ? detail : `${detail}.`;
+  if (['snabb_steg_ej_klart', 'snabblage_step_failed', 'snabb_import_misslyckades'].includes(code) && detail) return detail.endsWith('.') || detail.endsWith(')') ? detail : `${detail}.`;
   return detail ? `Steget misslyckades: ${detail}` : 'Steget misslyckades.';
+}
+
+/** Lobbybild och lobbyloop ur grundloopen (Admins automatiska väg, POST /studio/api/dealers/lobby-media/auto) med sessionen. */
+export async function requestSnabbLobbyMedia(dealerId, { fetchImpl = fetch, signal } = {}) {
+  return call(fetchImpl, '/studio/api/dealers/lobby-media/auto', { method: 'POST', body: { dealerId }, signal });
 }
 
 /** Länkarna i Admin för en färdig dealer: dealerns klipp och Nytt spelbord med dealern vald. */

@@ -6,7 +6,7 @@ export type SnabbStepJob = {
   progress: { steps: { id: string; label: string; status: string }[]; note?: string } | null;
   files: { journal: string; package: string; artifacts: string } | null;
 };
-export type SnabbStep = { steg: 'plan' | 'portratt' | 'dealer' | 'klippkarta'; rubrik: string; text: string; status: SnabbStatus; avbryts: boolean; job: SnabbStepJob | null };
+export type SnabbStep = { steg: 'plan' | 'portratt' | 'dealer' | 'klippkarta' | 'import'; rubrik: string; text: string; status: SnabbStatus; avbryts: boolean; job: SnabbStepJob | null };
 export type SnabbChain = {
   kedja: string; namn: string; etikett: string; prov: boolean; foto: 'jpg' | 'png' | null; skapad: string | null; lage: SnabbLage; tak: number | null;
   avbryts: boolean; planJobb: string | null; steg: SnabbStep[]; jobb: { id: string; steg: string; status: string }[];
@@ -41,4 +41,5 @@ export function readSnabbJournal(jobId: string, options?: Options): Promise<Snab
 export function snabbArtifactBlob(jobId: string, name: string, options?: Options): Promise<Blob>;
 export function paidCredits(journals: (SnabbJournal | null | undefined)[]): number;
 export function snabbStepError(lastError: string | null | undefined): string | null;
+export function requestSnabbLobbyMedia(dealerId: string, options?: Options): Promise<unknown>;
 export function snabbAdminLinks(namn: string): Readonly<{ dealer: string; spelbord: string }>;

@@ -153,7 +153,7 @@ export const STUDIO_JOB_KINDS = Object.freeze({
 });
 
 /** Snabbjobbets steg i ordning (en dealer ur foto och/eller beskrivning): typen snabb, ett steg per jobb. */
-export const SNABB_STEPS = Object.freeze(['plan', 'portratt', 'dealer', 'klippkarta']);
+export const SNABB_STEPS = Object.freeze(['plan', 'portratt', 'dealer', 'klippkarta', 'import']);
 /** Fotots filtyper i jobbets mapp (artifacts/foto.<typ>) och största storlek i byte. Sidan gör om andra bilder till JPEG. */
 export const SNABB_FOTO_TYPES = Object.freeze({ jpg: 'image/jpeg', png: 'image/png' });
 export const SNABB_FOTO_LIMIT = 4 * 1024 * 1024;

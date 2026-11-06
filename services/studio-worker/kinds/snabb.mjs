@@ -8,6 +8,8 @@
 //   portratt    fotot som identitetsbild, eller ett porträtt ur beskrivningen (betalt utan foto)
 //   dealer      Dealer Factory, standardvilan, varianter och gest (betalt); bara status klar räknas som lyckat
 //   klippkarta  klippkartan utan scenens material, och leveransen till jobbets mapp (JSON och klippen som <sha256>.mp4)
+//   import      dealern i Admin: workern anropar Admins importväg (POST /studio/api/jobs/<id>/import, Bearer
+//               STUDIO_WORKER_ADMIN_TOKEN) tills den svarar done; Admin-servern gör importen med sina egna funktioner
 //
 // Provläget (payload.prov) kör samma kedja utan att något betalt skickas: planen på riktigt, porträttet och dealern
 // som bibliotekets obetalda steg (med foto läses filmbanken då också), och klippkartan som ett gratis ersättningssteg.
@@ -36,7 +38,14 @@ export const SNABB_REQUIREMENTS = Object.freeze({ portratt: [...REQUIREMENTS.por
 /** Ungefärlig tid i minuter som sidan visar (dealern: fem aleph2-block, vila, sex wan3-klipp och efterarbetet). */
 export const SNABB_TID = Object.freeze({ riktig: { min: 30, max: 60 }, prov: { min: 1, max: 5 } });
 const LABEL = Object.freeze({ plan: 'Plan och kostnad', portratt: 'Porträtt', dealer: 'Dealerns klipp', klippkarta: 'Klippkarta och leverans' });
-const TEXT = Object.freeze({ runway: 'Runway-nyckeln (RUNWAY_API_KEY) i jobbtjänsten' });
+const TEXT = Object.freeze({ runway: 'Runway-nyckeln (RUNWAY_API_KEY) i jobbtjänsten',
+  admin: 'Importen till Admin: STUDIO_WORKER_ADMIN_TOKEN och CROUPIER_PUBLIC_ORIGIN i jobbtjänsten (nyckeln också i Admin)' });
+/** Importvägen i Admin för ett jobb (apps/studio/lib/snabb-import-route.mjs). */
+export const snabbImportUrl = (origin, jobId) => `${origin}/studio/api/jobs/${jobId}/import`;
+const IMPORT_TEXT = Object.freeze({ dealer: 'Dealern skapas', clips: 'Klippen läggs in', timing: 'Speltiden mäts', bindings: 'Facken, landningarna och vilan ställs in',
+  fit: 'Passningen sätts', klar: 'Klart' });
+/** Ett anrop till Admins import får som mest så här lång tid (Admin arbetar 45 s per anrop). */
+const IMPORT_CALL_MS = 150_000, IMPORT_CALLS = 400, IMPORT_RETRIES = 5;
 const STOPP = Object.freeze({
   stoppad: 'Dealersteget stannade',
   delvis: 'Några klipp blev inte klara. Försök igen hämtar det som väntar; det som redan är klart betalas inte igen.',
@@ -58,7 +67,7 @@ async function streamBytes(stream, limit) {
  * jobBlob läser fotot ur planjobbets mapp (studio-job-blob.mjs med lagrets token, createWorkerKinds i kinds/index.mjs);
  * övriga val går till createStepRunner (roots, tools, checks, bank, prepare, script, killAfterMs).
  */
-export function createSnabbKind({ jobBlob = null, pauseMs = 400, ...options } = {}) {
+export function createSnabbKind({ jobBlob = null, pauseMs = 400, fetchImpl = (...args) => fetch(...args), retryMs = 10_000, ...options } = {}) {
   const runner = createStepRunner(options);
   const paths = namn => {
     const dealer = join(runner.roots.nyDealer, namn), s = join(dealer, 'snabblage');
@@ -114,7 +123,8 @@ export function createSnabbKind({ jobBlob = null, pauseMs = 400, ...options } = 
     // en riktig kedja förrän den är tom.
     const saknas = await journal.step('krav', 'Kontrollera vad som behövs', async () => {
       const names = [...SNABB_REQUIREMENTS.portratt, ...SNABB_REQUIREMENTS.dealer, ...SNABB_REQUIREMENTS.klippkarta, 'runway'];
-      return (await runner.missing(names, env)).map(name => TEXT[name] ?? REQUIREMENT_TEXT[name] ?? name);
+      const lacking = (await runner.missing(names, env)).map(name => TEXT[name] ?? REQUIREMENT_TEXT[name] ?? name);
+      return env.STUDIO_WORKER_ADMIN_TOKEN && env.CROUPIER_PUBLIC_ORIGIN ? lacking : [...lacking, TEXT.admin];
     });
     const beskrivning = p.beskrivning ?? null;
     const dealer = beskrivning ? (PLAGG.test(beskrivning) ? beskrivning : `${beskrivning}, ${SNABB_KLADSEL}`) : `${SNABB_KLADSEL}, lugnt leende`;
@@ -205,7 +215,44 @@ export function createSnabbKind({ jobBlob = null, pauseMs = 400, ...options } = 
     return { summary: `Klippkartan för ${p.etikett}: ${counts.klipp ?? leverans.klipp.length} klipp i facken, standardvila ${counts.vila ?? '–'}, ${counts.varianter ?? 0} varianter och ${counts.talfack ?? 0} talfack. Leveransen ligger i jobbets mapp.` };
   }
 
-  const STEPS = Object.freeze({ plan, portratt, dealer, klippkarta });
+  // Importen till Admin: workern anropar Admins importväg tills den svarar done. Varje anrop gör en begränsad del,
+  // och Admin fortsätter där förra anropet slutade (importen är idempotent), så ett nytt försök gör aldrig om något.
+  // Provkörningen skapar inget i Admin: Admin svarar direkt att vägen och nyckeln fungerar.
+  async function importStep({ job, journal, signal, env }) {
+    const p = job.payload, origin = env.CROUPIER_PUBLIC_ORIGIN, token = env.STUDIO_WORKER_ADMIN_TOKEN;
+    if (!origin || !token) throw failure('snabb_import_nyckel_saknas', 'STUDIO_WORKER_ADMIN_TOKEN och CROUPIER_PUBLIC_ORIGIN måste vara satta i jobbtjänsten, och nyckeln i Admin');
+    const url = snabbImportUrl(origin, job.id);
+    let last = null, phase = null, retries = 0;
+    await journal.step('import', 'Till Admin', async () => {
+      for (let call = 1; call <= IMPORT_CALLS && !last?.done; call += 1) {
+        signal.throwIfAborted();
+        let response = null, body = null;
+        try {
+          response = await fetchImpl(url, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json' },
+            body: '{}', redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(IMPORT_CALL_MS)]) });
+          body = await response.json().catch(() => null);
+        } catch (error) { if (signal.aborted) throw error; }
+        // Nätet, en omstart av Admin eller en tidsgräns: samma anrop igen efter en stund (importen är idempotent).
+        const transient = !response || [502, 504].includes(response.status) || (response.status === 503 && !String(body?.error ?? '').startsWith('studio_snabb_import'));
+        if (transient) {
+          retries += 1;
+          if (retries > IMPORT_RETRIES) throw failure('snabb_import_misslyckades', `Admin svarade inte (${response?.status ?? 'inget svar'}) efter ${IMPORT_RETRIES} försök`);
+          await wait(retryMs, undefined, { signal }); call -= 1; continue;
+        }
+        retries = 0;
+        if (!response.ok) throw failure(body?.error === 'studio_snabb_import_unconfigured' ? 'snabb_import_nyckel_saknas' : 'snabb_import_misslyckades',
+          `${body?.detail ?? body?.error ?? `Admin svarade ${response.status}`}${body?.phase ? ` (${body.phase})` : ''}`);
+        if (!body || typeof body.done !== 'boolean') throw failure('snabb_import_misslyckades', 'Admins svar saknade done');
+        if (body.phase !== phase) { phase = body.phase; await journal.note(`Till Admin: ${IMPORT_TEXT[phase] ?? phase}.`); }
+        last = body;
+      }
+    });
+    if (!last?.done) throw failure('snabb_import_misslyckades', `importen blev inte klar efter ${IMPORT_CALLS} anrop`);
+    for (const text of (last.warnings ?? []).slice(0, 10)) await journal.note(`Till Admin: ${String(text).slice(0, 280)}`);
+    return { summary: p.prov ? String(last.summary ?? 'Provkörning: importvägen svarar.') : String(last.summary ?? `${p.etikett} finns i Admin.`) };
+  }
+
+  const STEPS = Object.freeze({ plan, portratt, dealer, klippkarta, import: importStep });
   return async function runSnabb(context) {
     const step = STEPS[context.job.payload.steg];
     if (!step) throw failure('snabb_steg_okant', context.job.payload.steg);

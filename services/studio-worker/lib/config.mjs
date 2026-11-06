@@ -5,6 +5,8 @@
 //   BLOB_READ_WRITE_TOKEN         miljöns privata lager (journal och artefakter under croupier/jobs/)
 //   STUDIO_WORKER_TOKEN           Bearer-token för /status och /wake (minst 32 tecken)
 //   RUNWAY_API_KEY                valfri: betalda jobbtyper; RUNWAY_API_KEY_DESKTOP nekas
+//   STUDIO_WORKER_ADMIN_TOKEN     valfri: Bearer-nyckeln till Admins importväg för snabbjobbet (samma värde i Admin)
+//   CROUPIER_PUBLIC_ORIGIN        valfri: Admins publika ursprung (https), dit snabbjobbets import går
 //   PORT, RENDER_GIT_COMMIT       sätts av Render
 import { hostname } from 'node:os';
 import { randomBytes } from 'node:crypto';
@@ -31,10 +33,24 @@ export function readWorkerConfig(env = process.env) {
   const port = env.PORT === undefined ? 10000 : Number(env.PORT);
   if (!Number.isInteger(port) || port < 1 || port > 65535) refuse('studio_worker_port_invalid');
   const version = /^[a-f0-9]{40}$/.test(env.RENDER_GIT_COMMIT ?? '') ? env.RENDER_GIT_COMMIT : null;
+  const adminToken = env.STUDIO_WORKER_ADMIN_TOKEN?.trim() ?? '';
+  if (adminToken && (adminToken.length < 32 || /\s/.test(adminToken))) refuse('studio_worker_admin_token_invalid');
+  let publicOrigin = '';
+  if (env.CROUPIER_PUBLIC_ORIGIN) {
+    let url; try { url = new URL(env.CROUPIER_PUBLIC_ORIGIN); } catch { refuse('studio_worker_public_origin_invalid'); }
+    if (url.protocol !== 'https:' || url.origin !== env.CROUPIER_PUBLIC_ORIGIN) refuse('studio_worker_public_origin_invalid');
+    publicOrigin = url.origin;
+  }
   return Object.freeze({
     connectionString: database.href, scope: Object.freeze(scope), token, port, version,
     blobEnv: Object.freeze({ BLOB_READ_WRITE_TOKEN: env.BLOB_READ_WRITE_TOKEN.trim() }),
-    kindEnv: Object.freeze(env.RUNWAY_API_KEY ? { RUNWAY_API_KEY: env.RUNWAY_API_KEY } : {}),
+    // Jobbtypernas miljö. Snabblägets stegprocess får bara RUNWAY_API_KEY ur den (childEnv i kinds/snabblage.mjs);
+    // importnyckeln och ursprunget används bara av snabbjobbets importsteg i workerns egen process.
+    kindEnv: Object.freeze({
+      ...(env.RUNWAY_API_KEY ? { RUNWAY_API_KEY: env.RUNWAY_API_KEY } : {}),
+      ...(adminToken ? { STUDIO_WORKER_ADMIN_TOKEN: adminToken } : {}),
+      ...(publicOrigin ? { CROUPIER_PUBLIC_ORIGIN: publicOrigin } : {}),
+    }),
   });
 }
 
