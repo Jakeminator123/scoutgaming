@@ -161,7 +161,7 @@ test('unchecked commits that change hook code or add forbidden paths are refused
   assert.match(recovery.stderr, /lägger till sökvägar som aldrig får committas[\s\S]*scoutgaming-recovery\/2026-11-06\/x\.txt: återställningsmappen/);
 }));
 
-test('a merge that only brings in origin/main needs no rerun; the hooks refuse forbidden paths and repeat no identical run', () => hooked(({ root, main, other, git, exec, prePush, write }) => {
+test('a merge that only brings in origin/main needs no rerun; the hooks refuse forbidden paths and repeat no identical run', () => hooked(({ root, main, other, git, exec, prePush, write, env }) => {
   const wt = join(root, 'wt');
   git(main, 'worktree', 'add', '-q', '-b', 'jakob/claude-c', wt, 'origin/main');
   write(wt, 'feature.txt', 'funktion\n');
@@ -192,13 +192,14 @@ test('a merge that only brings in origin/main needs no rerun; the hooks refuse f
   // The same staged tree, base and hook code passed: the second run repeats nothing.
   write(wt, 'again.txt', 'igen\n');
   git(wt, 'add', 'again.txt');
+  // env is the fixture's (CI and GITHUB_ACTIONS removed): in CI they would force the full regression here.
   const hook = ['tools/precommit-checks.mjs'];
-  const first = spawnSync(process.execPath, hook, { cwd: wt, encoding: 'utf8' });
+  const first = spawnSync(process.execPath, hook, { cwd: wt, env, encoding: 'utf8' });
   assert.equal(first.status, 0, first.stderr);
-  const second = spawnSync(process.execPath, hook, { cwd: wt, encoding: 'utf8' });
+  const second = spawnSync(process.execPath, hook, { cwd: wt, env, encoding: 'utf8' });
   assert.match(second.stdout, /godkändes .*: kontrollerna körs inte om/);
   writeFileSync(join(wt, 'tools', 'precommit-checks.mjs'), readFileSync(join(wt, 'tools', 'precommit-checks.mjs'), 'utf8') + '\n// ändrad hookkod\n');
-  const changed = spawnSync(process.execPath, hook, { cwd: wt, encoding: 'utf8' });
+  const changed = spawnSync(process.execPath, hook, { cwd: wt, env, encoding: 'utf8' });
   assert.doesNotMatch(changed.stdout, /körs inte om/, 'changed hook code runs again');
 }));
 
