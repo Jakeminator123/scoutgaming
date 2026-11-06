@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { decideWorktree, formatAge, localDate, main, parseHandoff, parseWorktrees, realFs, summarizePrs } from '../../tools/clean-worktrees.mjs';
@@ -18,8 +18,8 @@ const handoffFile = name => resolve(MAIN, '.worktrees', '.handoffs', name);
 const gitdirFor = w => resolve(MAIN, '.git', 'worktrees', basename(w.path));
 
 // One fake repository: git, gh and the file system answer from the scenario and record every call.
-function world({ worktrees = [], branches = [], removeFails = {}, leftovers = [], links = {}, handoffs = {}, ghFails = false, moveFails = false } = {}) {
-  const calls = [], unlinked = [], moved = [], appended = [], logs = [];
+function world({ worktrees = [], branches = [], removeFails = {}, leftovers = [], links = {}, handoffs = {}, ghFails = false, moveFails = false, rests = [] } = {}) {
+  const calls = [], unlinked = [], moved = [], appended = [], logs = [], removedRests = [];
   const all = [{ path: MAIN, branch: 'main', head: sha(1) }, ...worktrees];
   const byPath = new Map(all.map(w => [resolve(w.path), w]));
   const byGitdir = new Map(worktrees.map(w => [gitdirFor(w), w]));
@@ -32,7 +32,7 @@ function world({ worktrees = [], branches = [], removeFails = {}, leftovers = []
       w.branch ? `branch refs/heads/${w.branch}` : 'detached', ...(w.locked ? ['locked'] : []), ...(w.prunable ? ['prunable gitdir file points to non-existent location'] : [])].join('\n')).join('\n\n') + '\n');
     if (cmd === 'fetch') return result();
     if (cmd === 'rev-parse') return result(`${sha(1)}\n`);
-    if (cmd === '--no-optional-locks' && sub === 'status') { const w = byPath.get(resolve(cwd)); return result(Array.from({ length: w.dirty }, (_, i) => ` M file${i}`).join('\n')); }
+    if (cmd === '--no-optional-locks' && sub === 'status') { const w = byPath.get(resolve(cwd)); return result(w.status ?? Array.from({ length: w.dirty }, (_, i) => ` M file${i}\0`).join('')); }
     if (cmd === 'merge-base') return result('', byHead.get(args[2])?.merged ? 0 : 1);
     if (cmd === 'rev-list') return result(`${byHead.get(args[2])?.unpushed ?? 0}\n`);
     if (cmd === 'for-each-ref' && sub === 'refs/remotes/origin') return result(['refs/remotes/origin/main',
@@ -73,12 +73,15 @@ function world({ worktrees = [], branches = [], removeFails = {}, leftovers = []
       const w = basename(full) === '.git' && byPath.get(resolve(full, '..'));
       return w && w.gitdir !== false ? `gitdir: ${gitdirFor(w)}\n` : null;
     },
-    listDir: path => (resolve(path) === resolve(MAIN, '.worktrees', '.handoffs') ? Object.keys(handoffs) : []),
     scanTree: path => {
       const w = byPath.get(resolve(path, '..'));
       return w?.cacheFiles ? { files: w.cacheFiles, bytes: w.cacheFiles * 10, newestMs: NOW - (w.cacheHours ?? w.ageHours ?? 30) * HOUR, truncated: false } : null;
     },
     topLevelNewestMs: () => null,
+    fileSize: path => { for (const w of worktrees) for (const [name, size] of Object.entries(w.sizes ?? {})) if (resolve(w.path, name) === resolve(path)) return size; return null; },
+    listDir: path => (resolve(path) === resolve(MAIN, '.worktrees', '.handoffs') ? Object.keys(handoffs) : resolve(path) === resolve(MAIN, '.worktrees') ? [...worktrees.filter(w => resolve(w.path, '..') === resolve(MAIN, '.worktrees')).map(w => basename(w.path)), ...rests.map(r => basename(r.path))] : []),
+    scanRest: path => rests.find(r => resolve(r.path) === resolve(path))?.scan ?? null,
+    removeEmptyTree: path => { removedRests.push(resolve(path)); },
     findLinks: path => links[resolve(path)] ?? [],
     unlink: path => { unlinked.push(resolve(path)); },
     move: (source, target) => {
@@ -92,7 +95,7 @@ function world({ worktrees = [], branches = [], removeFails = {}, leftovers = []
   const gitCalls = () => calls.filter(c => c.tool === 'git');
   const writes = () => gitCalls().filter(c => !READ_ONLY.has(c.args[0]) && !READ_ONLY.has(`${c.args[0]} ${c.args[1]}`));
   const report = () => JSON.parse(logs.at(-1));
-  return { calls, unlinked, moved, appended, logs, run, gitCalls, writes, report };
+  return { calls, unlinked, moved, appended, logs, removedRests, run, gitCalls, writes, report };
 }
 const row = (fixture, path) => fixture.report().worktrees.find(w => w.path === resolve(path));
 const removed = fixture => fixture.writes().filter(c => c.args[0] === 'worktree' && c.args[1] === 'remove').map(c => resolve(c.args[2]));
@@ -216,6 +219,56 @@ test('without a PR only a [gone] upstream reached from origin/main removes; a ne
   assert.deepEqual(deletedBranches(fixture), [gone.branch]);
 });
 
+// Case from 6 Nov 2026: a fresh worktree whose branch tracked another agent's branch. That branch was merged
+// and deleted ([gone]) and HEAD was reached from origin/main, so the old rule removed it while a subagent was
+// about to start writing there.
+test('a fresh worktree on a borrowed, gone upstream is kept; activity and own-name rules hold until --finished', () => {
+  const borrowedFresh = agent('sub-fresh', { pr: null, remote: false, merged: true, ageHours: 10 / 60 });
+  const borrowedOld = agent('sub-old', { pr: null, remote: false, merged: true, ageHours: 5 });
+  const ownFresh = agent('own-fresh', { pr: null, remote: false, merged: true, ageHours: 10 / 60 });
+  const mergedFresh = merged('merged-fresh', { ageHours: 20 / 60 });
+  const worktrees = [borrowedFresh, borrowedOld, ownFresh, mergedFresh];
+  const branches = [
+    { name: borrowedFresh.branch, upstream: 'origin/jakob/claude-leader-1106', gone: true, merged: true },
+    { name: borrowedOld.branch, upstream: 'origin/jakob/claude-leader-1106', gone: true, merged: true },
+    { name: ownFresh.branch, upstream: `origin/${ownFresh.branch}`, gone: true, merged: true },
+    { name: mergedFresh.branch, upstream: `origin/${mergedFresh.branch}`, gone: true, merged: true }];
+  const fixture = world({ worktrees, branches });
+  assert.equal(fixture.run(['--apply', '--json']), 0);
+  assert.deepEqual(removed(fixture), [], 'nothing fresh or borrowed is removed');
+  assert.deepEqual(deletedBranches(fixture), []);
+  assert.match(row(fixture, borrowedFresh.path).reason, /^aldrig pushad under eget namn \(upstream origin\/jakob\/claude-leader-1106 är borta\)/);
+  assert.match(row(fixture, borrowedOld.path).reason, /^aldrig pushad under eget namn/);
+  assert.match(row(fixture, ownFresh.path).reason, /^aktivitet för 10 min sedan \(under 60 min\): kan vara pågående arbete; --finished own-fresh om den är din och klar$/);
+  assert.match(row(fixture, mergedFresh.path).reason, /^aktivitet för 20 min sedan/);
+  // The owner names it explicitly: the activity and own-name rules give way, nothing else does.
+  const explicit = world({ worktrees, branches });
+  assert.equal(explicit.run(['--apply', '--json', '--finished', 'sub-fresh', '--finished', 'own-fresh', '--finished', 'merged-fresh']), 0);
+  assert.deepEqual(removed(explicit).sort(), [borrowedFresh.path, ownFresh.path, mergedFresh.path].map(path => resolve(path)).sort());
+  assert.match(row(explicit, borrowedFresh.path).reason, /uttryckligen klar \(--finished\)/);
+  assert.equal(row(explicit, borrowedOld.path).action, 'keep');
+  // --finished never overrides uncommitted work, unpushed commits, an open PR or an active handoff.
+  const guarded = world({ worktrees: [agent('dirty', { pr: null, remote: false, merged: true, dirty: 2 }), agent('ahead', { pr: null, remote: false, merged: true, unpushed: 1 }),
+    agent('open', { merged: true }), merged('handed')], handoffs: { 'handed.json': json({ status: 'active', next: 'fortsätter' }) } });
+  assert.equal(guarded.run(['--apply', '--json', '--finished', 'dirty', '--finished', 'ahead', '--finished', 'open', '--finished', 'handed']), 0);
+  assert.deepEqual(removed(guarded), []);
+  // A name that is no worktree here is a typo, not a silent no-op.
+  assert.equal(world({ worktrees: [borrowedOld] }).run(['--apply', '--finished', 'missing']), 2);
+});
+
+test('an empty stray file from a broken shell line does not block removal; real untracked files do', () => {
+  const stray = merged('stray', { status: '?? console.log(p.number\0', sizes: { 'console.log(p.number': 0 } });
+  const real = merged('real', { status: '?? notes.txt\0', sizes: { 'notes.txt': 12 } });
+  const emptyPlain = merged('empty-plain', { status: '?? todo.md\0', sizes: { 'todo.md': 0 } });
+  const fixture = world({ worktrees: [stray, real, emptyPlain] });
+  assert.equal(fixture.run(['--apply', '--json']), 0);
+  assert.deepEqual(removed(fixture), [resolve(stray.path)]);
+  assert.deepEqual(fixture.unlinked, [resolve(stray.path, 'console.log(p.number')], 'the stray file is unlinked first');
+  assert.match(row(fixture, stray.path).reason, /tom skalrest raderas: console\.log\(p\.number/);
+  assert.equal(row(fixture, real.path).reason, 'ocommittade ändringar: 1 fil');
+  assert.equal(row(fixture, emptyPlain.path).reason, 'ocommittade ändringar: 1 fil', 'an ordinary empty file may be a placeholder');
+});
+
 test('commits pushed after a merged PR keep the worktree', () => {
   const reused = agent('reused', { merged: false, pr: { state: 'MERGED', number: 910, head: sha('older') } });
   const closedLater = agent('closed-later', { merged: false, pr: { state: 'MERGED', number: 912, head: sha('older2') }, extraPrs: [{ number: 913, state: 'CLOSED' }] });
@@ -310,12 +363,12 @@ test('report mode runs only read-only git commands: no fetch, lock-taking status
   const done = merged('done', { cacheFiles: 4 });
   const old = { path: join(TEMP, 'wt9'), branch: null, head: sha(9), dirty: 0, ageHours: 9, unpushed: 0 };
   const fixture = world({ worktrees: [done, old, { path: join(MAIN, '.worktrees', 'gone'), branch: 'jakob/x', head: sha(11), prunable: true }],
-    branches: [{ name: 'jakob/claude-merged', merged: true, gone: true }], handoffs: { 'done.json': json({ status: 'done' }) },
+    branches: [{ name: 'jakob/claude-merged', upstream: 'origin/jakob/claude-merged', merged: true, gone: true }], handoffs: { 'done.json': json({ status: 'done' }) },
     links: { [resolve(done.path)]: [{ path: join(done.path, 'node_modules'), target: resolve('/shared/node_modules') }] } });
   assert.equal(fixture.run([]), 0);
   assert.deepEqual(fixture.writes(), []);
   assert.ok(fixture.gitCalls().length > 0);
-  for (const call of fixture.gitCalls().filter(c => c.args.includes('status'))) assert.deepEqual(call.args, ['--no-optional-locks', 'status', '--porcelain']);
+  for (const call of fixture.gitCalls().filter(c => c.args.includes('status'))) assert.deepEqual(call.args, ['--no-optional-locks', 'status', '--porcelain', '-z']);
   assert.deepEqual([fixture.unlinked, fixture.moved, fixture.appended], [[], [], []]);
   const text = fixture.logs.join('\n');
   assert.match(text, /Rapportläge: inget skrivs/);
@@ -354,7 +407,7 @@ test('a locked folder is reported for a rerun and exits 1; --force and prune are
 test('unreadable PR status keeps a branch worktree unless its upstream is gone and HEAD is in origin/main', () => {
   const unknown = agent('unknown', { remote: true });
   const goneMerged = agent('merged-gone', { remote: false, merged: true });
-  const fixture = world({ worktrees: [unknown, goneMerged], ghFails: true, branches: [{ name: goneMerged.branch, gone: true, merged: true }] });
+  const fixture = world({ worktrees: [unknown, goneMerged], ghFails: true, branches: [{ name: goneMerged.branch, upstream: `origin/${goneMerged.branch}`, gone: true, merged: true }] });
   fixture.run(['--apply', '--json']);
   assert.equal(row(fixture, unknown.path).reason, 'PR-status oläsbar');
   assert.deepEqual(removed(fixture), [resolve(goneMerged.path)]);
@@ -398,7 +451,7 @@ test('end to end: active and paused worktrees survive --apply, .cache is moved, 
   const origin = join(root, 'origin.git'), repo = join(root, 'repo'), recovery = join(root, 'recovery'), outside = join(root, 'outside-wt');
   must(['init', '-q', '--bare', '-b', 'main', origin], root);
   must(['clone', '-q', origin, repo], root);
-  writeFileSync(join(repo, '.gitignore'), '.worktrees/\n.cache/\n');
+  writeFileSync(join(repo, '.gitignore'), '.worktrees/\n.cache/\nnode_modules/\n');
   must(['add', '.gitignore'], repo);
   must(['commit', '-q', '-m', 'start'], repo);
   must(['push', '-q', 'origin', 'HEAD:main'], repo);
@@ -416,7 +469,22 @@ test('end to end: active and paused worktrees survive --apply, .cache is moved, 
     must(['merge', '-q', '--no-ff', '--no-edit', `origin/jakob/claude-${name}`], repo);
     must(['push', '-q', 'origin', 'main'], repo);
   }
+  // Case 2 in real Git: a worktree whose new branch tracks another agent's branch, which is then merged and deleted.
+  must(['worktree', 'add', '-q', '--track', '-b', 'jakob/claude-borrowed', wt('borrowed'), 'origin/jakob/claude-gone'], repo);
   must(['push', '-q', 'origin', '--delete', 'jakob/claude-gone'], repo);
+  // Shared dependencies behind a junction, a dangling junction and a stray empty file from a broken shell line.
+  const shared = join(root, 'shared-deps'), linkType = process.platform === 'win32' ? 'junction' : 'dir';
+  mkdirSync(shared);
+  writeFileSync(join(shared, 'sentinel.txt'), 'delad');
+  symlinkSync(shared, join(wt('done-cache'), 'node_modules'), linkType);
+  mkdirSync(join(wt('done-cache'), 'apps', 'x'), { recursive: true });
+  symlinkSync(join(root, 'no-such-target'), join(wt('done-cache'), 'apps', 'x', 'node_modules'), linkType);
+  writeFileSync(join(wt('gone'), 'console.log(p.number'), '');
+  // Folders under .worktrees/ without a registration: one holds only a folder and a junction, one a file.
+  mkdirSync(join(repo, '.worktrees', 'rest-empty', 'apps'), { recursive: true });
+  symlinkSync(shared, join(repo, '.worktrees', 'rest-empty', 'apps', 'node_modules'), linkType);
+  mkdirSync(join(repo, '.worktrees', 'rest-full'), { recursive: true });
+  writeFileSync(join(repo, '.worktrees', 'rest-full', 'notes.txt'), 'kvar');
   must(['worktree', 'add', '-q', '-b', 'jakob/claude-never', wt('never'), 'origin/main'], repo);
   must(['worktree', 'add', '-q', '-b', 'jakob/claude-missing', wt('missing'), 'origin/main'], repo);
   must(['worktree', 'add', '-q', '-b', 'jakob/claude-outside', outside, 'origin/main'], repo);
@@ -436,7 +504,9 @@ test('end to end: active and paused worktrees survive --apply, .cache is moved, 
     return { status: 0, stdout: JSON.stringify(rows), stderr: '', error: null };
   };
   const logs = [];
-  const code = main({ argv: ['--apply', '--json', '--recovery-dir', recovery], git, gh, fs: realFs, cwd: repo, temp: join(root, 'no-temp'),
+  // Everything here was created seconds ago; two hours later the 60-minute activity rule no longer applies.
+  const later = Date.now() + 2 * 3600_000;
+  const code = main({ argv: ['--apply', '--json', '--recovery-dir', recovery], git, gh, fs: realFs, cwd: repo, temp: join(root, 'no-temp'), now: () => later,
     policy: POLICY, log: line => logs.push(line), error: line => logs.push(line) });
   assert.equal(code, 0, logs.join('\n'));
   const plan = JSON.parse(logs.at(-1));
@@ -447,13 +517,21 @@ test('end to end: active and paused worktrees survive --apply, .cache is moved, 
   assert.equal(reason('paused'), 'överlämning paused: väntar på Jakob');
   assert.ok(existsSync(wt('never')));
   assert.equal(reason('never'), 'aldrig pushad');
-  assert.ok(!existsSync(wt('done-cache')));
+  assert.ok(!existsSync(wt('done-cache')), JSON.stringify(plan.worktrees.map(w => [w.display, w.action, w.reason, w.result])));
   assert.ok(!existsSync(wt('gone')));
   assert.ok(!existsSync(join(handoffs, 'done-cache.json')));
   assert.ok(existsSync(join(handoffs, 'active.json')) && existsSync(join(handoffs, 'paused.md')));
-  const rescued = join(recovery, localDate(Date.now()), 'worktree-cache', 'done-cache');
+  assert.ok(existsSync(wt('borrowed')), 'a borrowed upstream that is gone proves nothing about this worktree');
+  assert.match(reason('borrowed'), /^aldrig pushad under eget namn \(upstream origin\/jakob\/claude-gone är borta\)/);
+  assert.equal(readFileSync(join(shared, 'sentinel.txt'), 'utf8'), 'delad', 'junction targets are never followed');
+  assert.match(reason('gone'), /tom skalrest raderas: console\.log\(p\.number/);
+  assert.ok(!existsSync(join(repo, '.worktrees', 'rest-empty')), 'an empty rest goes, its junction unlinked');
+  assert.ok(existsSync(join(repo, '.worktrees', 'rest-full', 'notes.txt')), 'a rest with files stays');
+  assert.deepEqual(plan.rests.map(r => [r.display, r.action]).sort(), [['.worktrees/rest-empty', 'remove'], ['.worktrees/rest-full', 'keep']]);
+  assert.ok(lstatSync(shared).isDirectory());
+  const rescued = join(recovery, localDate(later), 'worktree-cache', 'done-cache');
   assert.equal(readFileSync(join(rescued, 'kvitton', 'receipt.txt'), 'utf8'), 'kvitto');
-  assert.match(readFileSync(join(recovery, localDate(Date.now()), 'README.md'), 'utf8'), /worktree-cache\/done-cache\/.*1 fil.*PR #1 mergad/);
+  assert.match(readFileSync(join(recovery, localDate(later), 'README.md'), 'utf8'), /worktree-cache\/done-cache\/.*1 fil.*PR #1 mergad/);
   const registered = must(['worktree', 'list', '--porcelain'], repo).split(/\r?\n/).filter(line => line.startsWith('worktree ')).map(line => resolve(line.slice(9)));
   assert.ok(!registered.includes(resolve(wt('missing'))), 'missing folder under .worktrees/ unregistered');
   assert.ok(registered.includes(resolve(outside)), 'missing folder outside the allowed roots stays registered');
