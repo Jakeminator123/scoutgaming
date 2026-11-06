@@ -54,6 +54,9 @@ export function normaliseraIndata(raw) {
     rumsnamn: raw.rumsnamn ?? null,
     kandidater, zonerMax: raw.zonerMax ?? FORVAL.zonerMax, beteenden: raw.beteenden ?? FORVAL.beteenden, gest: raw.gest !== false, vilaCykler: raw.vilaCykler ?? FORVAL.vilaCykler,
     tillBord: raw.tillBord !== false,
+    // Grön enhets skydd (gronenhet.mjs) är på som standard; gronSkydd: false stänger av det för en dealer (till exempel ett
+    // grönt plagg som skyddet annars gör grått). Fältet finns bara när det är avstängt, så att planens indata-sha är oförändrad.
+    ...(raw.gronSkydd === false ? { gronSkydd: false } : {}),
   };
 }
 export const indataSha = indata => sha256(Buffer.from(JSON.stringify({ ...indata, skapad: undefined })));
