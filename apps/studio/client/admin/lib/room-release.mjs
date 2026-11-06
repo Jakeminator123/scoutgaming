@@ -76,10 +76,10 @@ export const roomReleaseNotice = failure => failure?.code === 'studio_release_in
 // Ett hinder i förhandsvisningen: en mening och en knapp (blocker-view.mjs). `run` är en
 // åtgärd som knappen utför direkt ('measure', 'reload'); annars leder `href` dit den görs.
 /** @returns {{text:string;href:string|null;linkLabel:string|null;run:string|null;detail:string}} */
-export function roomReleaseBlocker(blocker, {roomId = '', dealerId = null, dealerName = '', rooms = [], language} = {}) {
+export function roomReleaseBlocker(blocker, {operatorId = '', roomId = '', dealerId = null, dealerName = '', rooms = [], language} = {}) {
   const rebound = blocker?.code === 'studio_room_game_material_unavailable' && blocker.area === 'rooms' && id(blocker.roomId)
     ? {id:blocker.roomId, name:rooms.find(row => row?.id === blocker.roomId)?.name ?? blocker.roomId} : null;
-  const view = blockerView(blocker?.code, {roomId, dealerId:id(dealerId) ? dealerId : null, dealerName:typeof dealerName === 'string' ? dealerName : '',
+  const view = blockerView(blocker?.code, {operatorId, roomId, dealerId:id(dealerId) ? dealerId : null, dealerName:typeof dealerName === 'string' ? dealerName : '',
     compositionId:blocker?.compositionId, materialReason:blocker?.materialReason, reason:blocker?.reason, reboundRoom:rebound, language, details:blocker?.details});
   return {text:view.text, href:view.action?.href ?? null, linkLabel:view.action?.label ?? null, run:view.action?.run ?? null, detail:view.detail};
 }

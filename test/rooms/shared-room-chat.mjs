@@ -39,7 +39,7 @@ const snapshot = (over = {}) => ({ contract: 'blackjack-table/1', roomId: 'room-
 const binding = { actorId: 'player-a', sessionId: 'player-' + 'f'.repeat(64), operatorId: 'operator-a', roomId: 'room-a', packageRevision: 2, expiresAt: Date.now() + 60000 };
 
 const roomContext = Object.freeze({ operatorSlug: 'kasino', roomId: 'room-a', packageRevision: 2, dealerId: 'paow' });
-async function fixture(t, { settings = { speechUrl: 'https://director.invalid', speechToken: 'token' }, read = () => snapshot(), decide, now, speech = null, react = null, others = {}, contextOverride = () => ({}), acknowledgeDealerPlayback } = {}) {
+async function fixture(t, { settings = { speechUrl: 'https://director.invalid', speechToken: 'token' }, read = () => snapshot(), decide, now, speech = null, react = null, reactionWaitMs, onTiming, others = {}, contextOverride = () => ({}), acknowledgeDealerPlayback } = {}) {
   const emitted = [], decided = [], contexts = [], members = [], spoken = [], reactions = [];
   let engineOrigin, clock = 1000;
   // chatMember is the unlocked admission read; chatContext stands for the locked read (room lock,
@@ -74,7 +74,8 @@ async function fixture(t, { settings = { speechUrl: 'https://director.invalid', 
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   engineOrigin = `http://127.0.0.1:${server.address().port}`;
-  chat = createSharedRoomChat({ service, origin, engineOrigin, settingsProvider: () => settings, now: now ?? (() => clock), speech, react,
+  chat = createSharedRoomChat({ service, origin, engineOrigin, settingsProvider: () => settings, now: now ?? (() => clock), speech, react, ...(reactionWaitMs === undefined ? {} : { reactionWaitMs }),
+    ...(onTiming ? { onTiming } : {}),
     decide: decide ?? (async (request, status) => { decided.push({ request, status });
       return { kind: 'generatedText', requestId: request.requestId, exactText: 'Du har sexton, jag skulle stanna.' }; }) });
   t.after(() => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); }));
@@ -106,6 +107,45 @@ test('a reaction made stale while waiting is discarded without failing the deliv
     presentationContext:roomContext,configVersion:'old-config',windowId:'window-a',roundRevision:'shared-room-a-round-4',expiresAt:20000})});
   const result=(await frames(await h.post(ask(),{headers:{accept:CHAT_REACTION_ACCEPT}}))).at(-1);
   assert.equal(result.decision.kind,'generatedText');assert.equal(result.decision.reaction,undefined);assert.equal(h.reactions.length,0);
+});
+
+test('no matched phrase: the answer goes as soon as the reaction turns to model advice, which follows to the room', async t => {
+  const reaction = value => ({ requestId: value.questionLineId, videoId: '20000000-0000-4000-8000-000000000002', sha256: '2'.repeat(64),
+    presentationContext: roomContext, configVersion: 'config-a', windowId: 'window-a', roundRevision: 'shared-room-a-round-4', expiresAt: 20000 });
+  const timings = [];
+  // The production wait (4 s) stays: only the phrase miss releases the answer early.
+  const h = await fixture(t, { onTiming: entry => timings.push(entry),
+    react: async value => { await pause(20); value.onNoPhrase(); await pause(400); return reaction(value); } });
+  const started = performance.now();
+  const result = (await frames(await h.post(ask(), { headers: { accept: CHAT_REACTION_ACCEPT } }))).at(-1);
+  const elapsed = performance.now() - started;
+  assert.equal(result.decision.kind, 'generatedText'); assert.equal(result.decision.reaction, undefined);
+  assert.ok(elapsed < 350, `the answer did not wait for the model's advice (${Math.round(elapsed)} ms)`);
+  assert.equal(h.reactions.length, 0);
+  await pause(600);
+  assert.equal(h.reactions.length, 1, 'the advised reaction still reaches the room after the answer');
+  assert.equal(timings.length, 1); assert.equal(timings[0].reaction, 'after-answer'); assert.equal(timings[0].speech, 'none');
+  for (const key of ['memberMs', 'contextMs', 'modelMs', 'answerCheckMs', 'reactionWaitMs', 'totalMs']) assert.ok(Number.isInteger(timings[0][key]) && timings[0][key] >= 0, key);
+  assert.deepEqual(Object.keys(timings[0]).filter(key => !/Ms$/.test(key)).sort(), ['reaction', 'speech'], 'durations and two closed labels only');
+  assert.ok(timings[0].reactionWaitMs < 350);
+  // A matched phrase never reports a miss: its clip is held for (within the wait) and travels with the answer.
+  const phrase = await fixture(t, { react: async value => { await pause(150); return reaction(value); } });
+  const held = (await frames(await phrase.post(ask(), { headers: { accept: CHAT_REACTION_ACCEPT } }))).at(-1);
+  assert.equal(held.decision.reaction?.videoId, '20000000-0000-4000-8000-000000000002');
+});
+
+test('a reaction slower than the answer wait reaches the room after the answer instead of being dropped', async t => {
+  const reaction = value => ({ requestId: value.questionLineId, videoId: '20000000-0000-4000-8000-000000000002', sha256: '2'.repeat(64),
+    presentationContext: roomContext, configVersion: 'config-a', windowId: 'window-a', roundRevision: 'shared-room-a-round-4', expiresAt: 20000 });
+  const h = await fixture(t, { reactionWaitMs: 20, react: async value => { await pause(120); return reaction(value); } });
+  const result = (await frames(await h.post(ask(), { headers: { accept: CHAT_REACTION_ACCEPT } }))).at(-1);
+  assert.equal(result.decision.kind, 'generatedText'); assert.equal(result.decision.reaction, undefined, 'the answer is not held for a slow reaction');
+  assert.equal(h.reactions.length, 0);
+  await pause(250);
+  assert.equal(h.reactions.length, 1, 'the late reaction is confirmed and sent to the room'); assert.equal(h.reactions[0].reaction.videoId, '20000000-0000-4000-8000-000000000002');
+  const stale = await fixture(t, { reactionWaitMs: 20, react: async value => { await pause(120); return { ...reaction(value), configVersion: 'old-config' }; } });
+  await frames(await stale.post(ask(), { headers: { accept: CHAT_REACTION_ACCEPT } })); await pause(250);
+  assert.equal(stale.reactions.length, 0, 'a late reaction that is no longer current is discarded');
 });
 
 test('a member question streams NDJSON and reaches the room as question and dealer answer', async t => {

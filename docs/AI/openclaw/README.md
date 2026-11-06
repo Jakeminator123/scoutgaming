@@ -38,6 +38,18 @@ och en beskrivning av **vad klippet visar och när det passar**, exempelvis
 i Admins körregler; utan den deltar klippet inte i chatturvalet. En beskrivning
 som bara upprepar klippets etikett, filnamn eller UUID räknas inte. Persona styr
 ton bland tillåtna alternativ. Vid osäkerhet väljer Director ingen reaktion.
+Rådet får högst 8 s, räknat från dealerns svar (rumsläsning och paket ungefär 1,5 s,
+Directorn 1,5–3,2 s). Rumsläsningen tas ur sessionens läsrätt när den finns, utan SQL.
+Svaret och talet väntar bara på ett klipp som en träffad fras valt, och högst 4 s;
+utan frasträff går svaret direkt och Directorns råd följer efter. En senare
+reaktion kontrolleras mot ett färskt läge och skickas sedan till bordets uttag.
+Motorn loggar `shared_room_chat_timing` per svar: tid per steg, aldrig text.
+Ett frasvillkor (Admins ”Spelaren säger”) är spelarens begäran: träffar spelarens
+rad en fras för ett tillåtet `openclaw`-klipp väljer servern klippet direkt, utan
+modellen (`provider: phrase_match`; vid flera träffar högst bindningsprioritet).
+Spelvyns spärrar gäller som förut: klippet börjar när pågående loop är slut och
+högst ett chattklipp spelas per minut. Dealerns textsvar avböjer aldrig små
+gester (`PRODUCT_SPEECH_SYSTEM` i `packages/director/product-speech.mjs`).
 
 Filnamn och namn som `v3` är inte instruktioner. Mediestandardens V3,
 `assetVersion`, JSON-formatets `schemaVersion`, dealer-ID och paketrevision

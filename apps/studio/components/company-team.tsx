@@ -4,9 +4,9 @@ import {labUrl} from '../lib/lab-url.mjs';
 import type {OperatorDirectoryEntry,OperatorDirectoryMember} from '../lib/studio-native-runtime.mjs';
 import {companyFailure,isCompanyTeam,isStandardRole,operatorMemberInput,useCompanyFormGuard,type CompanyIdentity,type StandardOperatorRole} from './company-form';
 import {PartnerJournal} from './partner-journal-loader.mjs';
+import {partnerMemberStatusWord} from '../lib/partner-words.mjs';
 import styles from './company-team.module.css';
 
-const MEMBER_STATUS:Record<string,string>={active:'aktiv',suspended:'avstängd',invited:'inbjuden'};
 const ROLE_LABELS:Record<string,string>={'Partner administrator':'Administratör','Partner editor':'Redaktör','Partner viewer':'Läsare'};
 const roleLabel=(role:{label:string})=>ROLE_LABELS[role.label]??role.label;
 const PERMISSION_LABELS:Record<string,string>={
@@ -122,7 +122,7 @@ export function CompanyTeam({operatorId,active=true,disabled=false,onIdentity}:{
             const options = operator.roles.some(role => role.id === member.roleId) ? operator.roles : [...operator.roles, { id: member.roleId, label: member.roleId, permissions: [], delegable: false }];
             return <tr key={member.userId}><td>{who}</td>
               <td><select aria-label={`Roll för ${who}`} value={roleId} disabled={teamUnavailable} onChange={event => { const value = event.target.value; setDrafts(current => {const next={...current};if(value===member.roleId)delete next[key];else next[key]=value;return next;}); }}>{options.map(role => <option key={role.id} value={role.id}>{roleLabel(role)}</option>)}</select></td>
-              <td><span className={styles.status} data-status={member.status}>{MEMBER_STATUS[member.status] ?? member.status}</span></td>
+              <td><span className={styles.status} data-status={member.status}>{partnerMemberStatusWord(member.status)}</span></td>
               <td><div className={styles.actions}>
                 {roleId !== member.roleId ? <button className="sg-btn sg-btn-secondary" type="button" disabled={teamUnavailable} onClick={() => { void change(operator, member, { roleId, status: member.status }, `Rollen för ${who} är sparad.`); }}>Spara roll</button> : null}
                 {member.status === 'active' ? <button className="sg-btn sg-btn-ghost" type="button" disabled={teamUnavailable} onClick={() => { void change(operator, member, { roleId: member.roleId, status: 'suspended' }, `${who} är avstängd.`); }}>Stäng av</button> : null}

@@ -9,7 +9,7 @@ import { digest, verifyShoe } from '../shoe-proof.mjs';
 import { SHOE_RESERVE_POLICY } from '../../../../../packages/shared/blackjack-shoe-rules.mjs';
 import { LockSetExceeded, TableError, WalletDenied, fingerprint, ledgerKey, tickIdOf } from './ports.mjs';
 import { presentationEvents } from '../../../presentation/partner-presentation.mjs';
-import { assertNativeRoomSequenceBudget, isNativeRoomMaterial, nativeRoomSequenceDurationMs } from '../../../../../packages/presentation/contracts/native-room-game-budget.mjs';
+import { assertNativeRoomSequenceBudget, isNativeRoomMaterial, nativeRoomSequenceDurationMs, nativeRoomSilentLines } from '../../../../../packages/presentation/contracts/native-room-game-budget.mjs';
 import { recordDealerPlaybackCondition, consumeDealerPlaybackCondition } from '../../../shared-room/room-playback-condition.mjs';
 
 export const TABLE_CONTRACT = 'blackjack-table/1';
@@ -23,6 +23,9 @@ export const FULL_TABLE = Object.freeze({ keepBoxes: 3, waitingMs: 30000, idleSe
 // frequent waits cannot churn the row. A renewal then finds the stored time at most this plus the client's
 // 10 s interval old (public/shared-room-waiting.mjs), so one lost renewal still lands inside FULL_TABLE.waitingMs.
 export const WAIT_WRITE_AFTER_MS = 5000;
+// Jakob 6 Nov 2026: a settled round opens the next betting window by itself once the result has shown this long
+// (the round.next tick). Nästa runda (`next`) still opens it at once; resetRound binds the newest config either way.
+export const RESULT_HOLD_MS = 4000;
 const { keepBoxes: KEEP_BOXES, waitingMs: WAITING_MS, idleSeatMs: IDLE_SEAT_MS } = FULL_TABLE;
 const PAUSE_MS = 86400000;                         // :350
 const emptyBets = () => Array.from({ length: 7 }, () => ({ main: 0, pp: 0, tp: 0 }));
@@ -182,6 +185,9 @@ export function createTableCoordinator({ store, clock, random, absentMs = 120000
         }
       }
     }
+    // One decision with the budget: a plan that gave a silent gesture no time tells the client to skip it.
+    const silentLines = durationMs === null ? [] : nativeRoomSilentLines(steps, speechMs);
+    if (silentLines.length) presentation.silentLines = silentLines;
     const startAt = now(), endAt = startAt + (durationMs ?? cfg.leadMs + draws * cfg.cardMs);
     const plan = { id: random.uuid(), startAt, endAt, turnAt: endAt };
     r.plan = plan;
@@ -246,8 +252,8 @@ export function createTableCoordinator({ store, clock, random, absentMs = 120000
     return kept.sort((a, b) => rank(a) - rank(b)).slice(0, KEEP_BOXES).sort((a, b) => a - b);
   };
   // The lock plan of `next`: the players resetRound will take the last box from (same predicate
-  // as its release loop). Only an owner can lose a box: settle and releaseSeats (the tick paths)
-  // reset only once no owner is left, where this is empty, so a tick writes no other member.
+  // as its release loop). Only an owner can lose a box: settle and releaseSeats reset only once no
+  // owner is left, where this is empty. The round.next tick locks these players as `next` does (tickPlayers).
   // The K6 limit is part of the predicate but always keeps a box, so a registration that lapses
   // between this plan and the reset cannot change the set (no LockSetExceeded).
   const endingAtReset = r => sorted(r.owners).filter(p => !keptAfterRound(r, p).length);
@@ -281,6 +287,13 @@ export function createTableCoordinator({ store, clock, random, absentMs = 120000
     // K04: placebets follows the betting window actually opened here, not collect or a poll.
     const seq = await audit(tx, r.roomId, null, 'presentation.window', { windowId: r.windowId, configVersion: r.configVersion });
     await presentState(tx, r, cfg, 'window', seq);
+  }
+
+  // A pending exit (leave or seat.absent) is carried out here, before the reset clears `leaving`; the leavers are
+  // in the lock plan (next and the round.next tick). Its seat.release tick is then superseded.
+  async function openNextWindow(tx, r, parent) {
+    for (const p of [...r.leaving]) await releaseSeats(tx, r, p);
+    if (r.phase === 'settled') await resetRound(tx, r, parent);
   }
 
   // :253-259 plus O01 2.5: the actor's open stake reservation in this room is released, a
@@ -464,6 +477,8 @@ export function createTableCoordinator({ store, clock, random, absentMs = 120000
       const latest = await tx.config.latest(roomId);
       if (latest !== r.configVersion) await resetRound(tx, r, null, latest);
     }
+    // The round.next tick opened this round's next window first: a click on its way changes nothing and writes nothing.
+    if (op === 'next' && r.phase === 'bets' && r.roundId && input.roundId === r.roundId) return { op, version: r.version };
     const cfg = await tx.config.frozen(roomId, r.configVersion);
     const me = await tx.members.get(roomId, actorId);
     const parent = await audit(tx, roomId, r.phase === 'bets' ? null : r.roundId, `player.${op}`,
@@ -613,10 +628,7 @@ export function createTableCoordinator({ store, clock, random, absentMs = 120000
       } else if (op === 'next') {
         if (r.phase !== 'settled' || t < r.plan.endAt) fail('ROUND_IN_PROGRESS', 'The round is still in progress');
         if (input.roundId !== r.roundId) fail('STALE_COMMAND', 'Command belongs to another round');
-        // A pending exit (leave or seat.absent) is carried out here, before the reset clears
-        // `leaving`; the leavers are in the lock plan. Its seat.release tick is then superseded.
-        for (const p of [...r.leaving]) await releaseSeats(tx, r, p);
-        if (r.phase === 'settled') await resetRound(tx, r, parent);
+        await openNextWindow(tx, r, parent);
       }
     }
     // K6: any accepted command of a seat holder restarts his IDLE_SEAT_MS (the seat.idle tick), bound to this window.
@@ -694,6 +706,7 @@ export function createTableCoordinator({ store, clock, random, absentMs = 120000
     }
     if (r.phase === 'round' && r.roundPhase === 'settled') add('round.settle', [r.roundId], r.plan.endAt);
     if (r.phase === 'settled') for (const p of r.leaving) add('seat.release', ['leave', r.roundId, p], r.settledAt, { playerId: p });
+    if (r.phase === 'settled') add('round.next', [r.roundId], Math.max(r.settledAt, r.plan?.endAt ?? 0) + RESULT_HOLD_MS);
     // K6: only a betting window stamped with its own id (resetRound, createRoom) has an idle clock. A window
     // opened by an engine without that stamp (a room stored before it, the old instance during a Render overlap,
     // a rollback) has none, so no seat.idle; the absence release still covers a player who left.
@@ -770,6 +783,7 @@ export function createTableCoordinator({ store, clock, random, absentMs = 120000
     if (kind === 'window.close') return r.owners.filter((p, i) => p && sum(r.bets[i]) > 0);
     if (kind === 'insurance.timeout' || kind === 'round.settle') return r.owners;
     if (kind === 'seat.absent' || kind === 'seat.release' || kind === 'seat.idle') return [playerId];
+    if (kind === 'round.next') return [...r.leaving, ...endingAtReset(r)];
     return [];
   }
 
@@ -820,6 +834,7 @@ export function createTableCoordinator({ store, clock, random, absentMs = 120000
             box: v.round.hands[v.round.active].box, handIndex: v.round.active }, null, ctx);
           await present(tx, r, cfg, res, 'stand');
         } else if (desc.kind === 'round.settle') result = await settle(tx, r, cfg, ctx);
+        else if (desc.kind === 'round.next') await openNextWindow(tx, r, ctx.parent);
         else if (desc.kind === 'seat.absent') r.leaving.push(desc.playerId);
         else if (desc.kind === 'seat.release' || desc.kind === 'seat.idle') await releaseSeats(tx, r, desc.playerId);
       } catch (e) {

@@ -247,6 +247,7 @@ function SummaryView({ chain, plan, busy, onProceed, onBack, alert }: { chain: S
           <li>Vila som bara andas, med varianter och en gest</li>
           <li>Klippen sorteras in i klippkartans fack</li>
           <li>{chain.prov ? 'Provkörningen skapar ingen dealer i Admin' : 'Dealern läggs in i Admin, med speltid, passning och vila'}</li>
+          {!chain.prov && <li>Att sätta dealern på ett spelbord är nästa steg, i Admin</li>}
         </ul>
       </dd></div>
     </dl>}
@@ -357,7 +358,11 @@ function DoneView({ chain, journals, onNew }: { chain: SnabbChain; journals: Rec
     <Previews chain={chain} journals={journals} />
     {chain.prov
       ? <p className={styles.lead}>Hela kedjan kördes utan kostnad. Ingen dealer skapades i Admin.</p>
-      : <p className={styles.lead}>{chain.etikett} finns i Admin med alla klipp i klippkartans fack: giv till platserna, dealerns kort, till och från skon och vila med varianter. Kostnad: {nf(paid)} credits.</p>}
+      : <>
+        <p className={styles.lead}>{chain.etikett} finns i Admin med alla klipp i klippkartans fack: giv till platserna, dealerns kort, till och från skon och vila med varianter. Kostnad: {nf(paid)} credits.</p>
+        {/* Importen ändrar inget bolags publicerade version; det gör spelbordet. Ett bolag nära versionens storleksgräns kan neka. */}
+        <p className={styles.hint}>Nästa steg är ett spelbord. Är bolagets publicerade version redan nära sin storleksgräns kan Nytt spelbord nekas; Admin säger då vad som behöver göras först.</p>
+      </>}
     {!chain.prov && lobby && <p className={styles.hint}>{lobby === 'klar' ? 'Lobbybild och lobbyloop är gjorda ur vilan.' : 'Lobbybild och lobbyloop kunde inte göras nu; de görs när dealern sparas i Admin.'}</p>}
     <ol className={styles.steps}>{chain.steg.map(step => <StepRow key={step.steg} step={step} journal={step.job ? journals[step.job.id] : undefined} />)}</ol>
     <div className={styles.actions}>

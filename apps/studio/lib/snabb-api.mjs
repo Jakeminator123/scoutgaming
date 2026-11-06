@@ -14,6 +14,7 @@ import { StudioJobError, SNABB_FOTO_LIMIT, SNABB_FOTO_TYPES, isStudioJobId, isSt
 import { SNABB_KIND, SNABB_PLAN_FILE, SNABB_RIKTIG_OPPEN, readSnabbPlan, snabbChainView, snabbContinuation, snabbDealerId, snabbPlanPayload } from '../../../packages/studio-registry/server/snabb-chain.mjs';
 import { readStudioDocumentJson } from './studio-document-api.mjs';
 import { isActiveDealerId } from '../../../packages/presentation/contracts/dealer-identity.mjs';
+import { snabbDealerBinding } from './snabb-binding.mjs';
 
 /** Felkoderna och texterna som sidan visar (studio-jobs-api.mjs lägger dem i sitt felsvar). */
 export const SNABB_MESSAGES = Object.freeze({
@@ -29,6 +30,7 @@ export const SNABB_MESSAGES = Object.freeze({
   studio_conflict: 'Någon startade samma steg nyss. Läs in sidan igen.',
   studio_job_name_taken: 'Namnet togs nyss av en annan dealer. Försök igen.',
   snabb_for_manga_forsok: 'Kedjan har gjorts om för många gånger. Börja om med en ny dealer.',
+  snabb_dealer_upptagen: 'En dealer med det här id:t finns redan i Admin och skapades inte av det här snabbjobbet. Börja om med ett annat namn.',
 });
 /** Jobbtyperna vars namn (payload.namn) är en mapp i jobbtjänstens tillstånd: ett nytt dealer-id får inte krocka med dem. */
 const NAME_KINDS = Object.freeze([SNABB_KIND, 'snabblage']);
@@ -135,6 +137,9 @@ export function createSnabbApi({ jobs, files, dealerIds = async () => [], base =
       // En riktig kedja startar bara när riktiga körningar är öppna och inget saknas i drift. Taket är planens
       // högsta kostnad, den som sidan visade före Skapa dealern; workern räknar det som faktiskt betalats mot den.
       if (!chain.prov && !riktigOppen) fail('snabb_riktig_stangd', 422);
+      // Kedjans dealer-id får inte ha tagits av en annan dealer sedan kedjan startade: då köas inget betalt alls.
+      // Kedjans egen dealer (claimed eller created) får fortsätta; importen slutför claimed → created.
+      if (!chain.prov && (await dealerIds()).includes(chain.namn) && !await snabbDealerBinding({ files, kedja, dealerId: chain.namn }).ours()) fail('snabb_dealer_upptagen', 409);
       const value = await plan(chain);
       // Saknades något när planen gjordes görs kontrollen om (gratis) i stället för att kedjan fastnar: sidan visar
       // den nya planen, och Skapa dealern går när inget längre saknas.

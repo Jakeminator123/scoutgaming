@@ -126,11 +126,13 @@ function rejection(error, aborted) {
 }
 
 export function createSharedRoomChat({ service, origin, engineOrigin = origin, settingsProvider = null, decide = openClawChat,
-  fetchImpl = fetch, now = Date.now, cooldownMs = 10000, maxBodyBytes = 8192, historyChars = 8000, speech = null, react = null } = {}) {
+  fetchImpl = fetch, now = Date.now, cooldownMs = 10000, maxBodyBytes = 8192, historyChars = 8000, speech = null, react = null, reactionWaitMs = 4000,
+  onTiming = null } = {}) {
   const exact = value => { try { return new URL(value).origin === value; } catch { return false; } };
   if (!exact(origin) || !exact(engineOrigin) || typeof service?.chatMember !== 'function' || typeof service?.chatContext !== 'function' || typeof service?.emitChat !== 'function'
+    || !Number.isSafeInteger(reactionWaitMs) || reactionWaitMs < 0 || reactionWaitMs > 30000
     || typeof decide !== 'function' || (settingsProvider !== null && typeof settingsProvider !== 'function')
-    || (speech !== null && typeof speech !== 'function') || (react !== null && typeof react !== 'function')) {
+    || (speech !== null && typeof speech !== 'function') || (react !== null && typeof react !== 'function') || (onTiming !== null && typeof onTiming !== 'function')) {
     throw new TypeError('Explicit shared room chat service and origins required');
   }
   const origins = new Set([origin, engineOrigin]), limits = new Map(), turns = new Map(), open = new Set();
@@ -147,7 +149,13 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
     const disconnected = () => { if (!res.writableEnded) controller.abort(); };
     res.once('close', disconnected); open.add(controller);
     const stream = createChatResponseStream(res, { signal });
-    let limit, owner, ports, delivered = false, reactionPromise;
+    let limit, owner, ports, delivered = false, reactionPromise, releaseReaction;
+    // Chat latency (6 Nov 2026): one closed log line per delivered answer splits its time by step; durations only,
+    // never text, ids or provider detail. Steps that did not run are absent.
+    const started = performance.now(), timing = {};
+    const timed = async (step, work) => { const at = performance.now(); try { return await work(); } finally { timing[step] = Math.round(performance.now() - at); } };
+    // The answer waits for its reaction only while a matched player phrase can still choose the clip.
+    const reactionHold = new Promise(resolve => { releaseReaction = resolve; });
     try {
       if (req.method !== 'POST') fail('shared_room_method_not_allowed');
       const h = req.headers;
@@ -161,7 +169,7 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
       const request = Object.freeze({ headers: new Headers(typeof h.cookie === 'string' ? { cookie: h.cookie } : {}), signal });
       // Review fix: authorization, membership, round, keys and the rate limit come first and take no
       // SQL lock; only an admitted question reaches the locked read (room, player row, audit lock).
-      const member = await service.chatMember(request, { roomId, signal });
+      const member = await timed('memberMs', () => service.chatMember(request, { roomId, signal }));
       const actorId = member.binding.actorId;
       if (member.snapshot.me?.active !== true) fail('shared_room_chat_not_member');
       if (input.roundRevision !== sharedRoomChatRound(member.snapshot)) fail('stale_round_revision');
@@ -173,7 +181,7 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
       if (prior?.open) fail('shared_room_chat_busy');
       if (prior && at - prior.last < cooldownMs) fail('shared_room_chat_too_soon');
       limit = { open: true, last: at }; remember(limits, actorId, limit);
-      const context = await service.chatContext(request, { roomId, signal });
+      const context = await timed('contextMs', () => service.chatContext(request, { roomId, signal }));
       const { snapshot } = context;
       if (context.binding.actorId !== actorId || snapshot.me?.active !== true) fail('shared_room_chat_not_member');
       if (input.roundRevision !== sharedRoomChatRound(snapshot)) fail('stale_round_revision');
@@ -184,7 +192,7 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
       // A new question supersedes this member's earlier, possibly still playing, answer.
       owner = context.binding.sessionId; ports = speech?.() ?? null; cancelSpeech(ports, owner);
       const status = sharedRoomChatStatus(context);
-      const selected = input.acceptsSpeechStream ? await selectSpeech(ports, context, status.sessionRevision, {request,service}) : {};
+      const selected = input.acceptsSpeechStream ? await timed('speechSelectMs', () => selectSpeech(ports, context, status.sessionRevision, {request,service})) : {};
       const seat = Number.isSafeInteger(snapshot.me.seats?.[0]) ? snapshot.me.seats[0] + 1 : null;
       service.emitChat(roomId, { lineId: questionLineId, requestId: input.requestId, actorId, seat, text: input.message, at });
       stream.frame({ type: 'progress', stage: 'text', elapsedMs: 0 });
@@ -199,7 +207,7 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
       let latest = context;
       const readStatus = async stage => {
         if (stage === 'start') return latest;
-        const after = stage === 'answer' ? await service.chatContext(request, { roomId, signal }) : await service.chatMember(request, { roomId, signal });
+        const after = stage === 'answer' ? await timed('answerCheckMs', () => service.chatContext(request, { roomId, signal })) : await service.chatMember(request, { roomId, signal });
         latest = after;
         if (after.binding.actorId !== actorId || after.binding.sessionId !== owner || after.snapshot.me?.active !== true
           || after.binding.operatorId !== context.binding.operatorId || after.binding.roomId !== context.binding.roomId
@@ -208,14 +216,17 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
             || (after.persona?dealerPersonaReceipt(after.persona):null)!==profileReceipt)) || sharedRoomChatRound(after.snapshot) !== input.roundRevision) fail('stale_round_revision');
         return after;
       };
-      let published = null;
+      let published = null, speechStarted = null;
       let decision;
       try {
         decision = await completeChatWithSpeech({ request: { requestId: input.requestId, message: input.message, history: history.map(turn => ({ ...turn })) },
           status, owner, playerId: actorId, signal, readOwner: async () => latest.binding.sessionId, readStatus, streamService: selected.service ?? null,
-          onProgress: stage => { if (stage === 'video-queue') stream.frame({ type: 'progress', stage, elapsedMs: Math.max(0, now() - at) }); },
-          decide: (value, state) => decide(value, state, { settingsProvider: settings,
-            fetchImpl: (target, options = {}) => fetchImpl(target, { ...options, signal: options.signal ? AbortSignal.any([signal, options.signal]) : signal }) }),
+          onProgress: stage => {
+            if (stage === 'video-queue') { speechStarted = performance.now(); stream.frame({ type: 'progress', stage, elapsedMs: Math.max(0, now() - at) }); }
+            else if (stage === 'ready' && speechStarted !== null) timing.speechMs = Math.round(performance.now() - speechStarted);
+          },
+          decide: (value, state) => timed('modelMs', () => decide(value, state, { settingsProvider: settings,
+            fetchImpl: (target, options = {}) => fetchImpl(target, { ...options, signal: options.signal ? AbortSignal.any([signal, options.signal]) : signal }) })),
           onDecision: text => {
             published = text;
             stream.frame({ type: 'preview', exactText: text });
@@ -225,7 +236,7 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
             remember(turns, key, next);
             // One server-owned observation, never one model call per listener.
             if (input.acceptsReactions && react && !reactionPromise) reactionPromise = Promise.resolve().then(() => react({
-              request, context, questionLineId, message: input.message, reply: text, signal,
+              request, context, questionLineId, message: input.message, reply: text, signal, onNoPhrase: () => releaseReaction(),
             })).catch(() => null);
           } });
       } catch (error) {
@@ -238,14 +249,26 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
       if (signal.aborted) fail('shared_room_chat_cancelled');
       const text = decision?.kind === 'generatedText' && typeof decision.exactText === 'string' ? decision.exactText : null;
       const speechStream = text && decision.speechStream ? decision.speechStream : null;
-      let reaction = reactionPromise ? await reactionPromise : null;
-      if (reaction) {
+      const confirmReaction = async value => {
+        if (!value) return null;
         try {
           const fresh = await readStatus('reaction');
-          if (fresh.binding.packageRevision !== context.binding.packageRevision
-            || !currentChatReaction(reaction, fresh.snapshot, context.presentationContext, now())) reaction = null;
-        } catch { reaction = null; }
-      }
+          return fresh.binding.packageRevision === context.binding.packageRevision
+            && currentChatReaction(value, fresh.snapshot, context.presentationContext, now()) ? value : null;
+        } catch { return null; }
+      };
+      // The answer and its speech wait at most reactionWaitMs for the optional reaction, and only while a matched
+      // player phrase can still choose its clip. Once the reaction goes to the model's advice (no phrase matched,
+      // 6 Nov 2026: 1.5–3.2 s that every answer waited for), the answer goes. A slower reaction is confirmed
+      // against a fresh read and sent to the room's sockets (the asker's included) after the answer.
+      let reaction = null, lateReaction = null;
+      if (reactionPromise) await timed('reactionWaitMs', async () => {
+        let timer;
+        const settled = await Promise.race([reactionPromise.then(value => ({ value })), reactionHold.then(() => null),
+          new Promise(resolve => { timer = setTimeout(resolve, reactionWaitMs, null); })]);
+        clearTimeout(timer);
+        if (settled) reaction = await confirmReaction(settled.value); else lateReaction = reactionPromise;
+      });
       if (signal.aborted) fail('shared_room_chat_cancelled');
       stream.frame({ type: 'result', decision: { kind: text ? 'generatedText' : 'silence', requestId: input.requestId,
         dealerId: context.dealerId, questionLineId, ...(text ? { exactText: text, lineId } : {}),
@@ -254,6 +277,11 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
         ...(text && input.acceptsSpeechStream && !speechStream ? { speech: 'text-only', reason: selected.reason ?? 'moving_speech_unavailable' } : {}) });
       delivered = true;
       res.end();
+      if (onTiming) try {
+        onTiming({ ...timing, totalMs: Math.round(performance.now() - started),
+          speech: speechStream ? 'stream' : text && input.acceptsSpeechStream ? 'text-only' : 'none',
+          reaction: reaction ? 'with-answer' : lateReaction ? 'after-answer' : reactionPromise ? 'none' : 'not-requested' });
+      } catch {}
       // PR 4: everyone at the table hears and sees the answer. Each room socket gets its own ticket for the one
       // GPU session (moving-speech-room-relay.mjs). A listener's freshness is its own unlocked chatMember read at
       // redemption: no locked read per listener or chunk, so a spoken answer keeps its two locked reads.
@@ -269,7 +297,8 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
             recipient => selected.service.issue(speechStream, { ...recipient, check: fresh(recipient) }));
         } catch {}
       }
-      if (reaction) try { service.emitReaction?.(roomId, reaction); } catch {}
+      if (reaction) { try { service.emitReaction?.(roomId, reaction); } catch {} }
+      else if (lateReaction) void lateReaction.then(confirmReaction).then(value => { if (value) service.emitReaction?.(roomId, value); }).catch(() => {});
     } catch (error) {
       if (owner && !delivered) cancelSpeech(ports, owner);
       const [status, code] = rejection(error, signal.aborted);

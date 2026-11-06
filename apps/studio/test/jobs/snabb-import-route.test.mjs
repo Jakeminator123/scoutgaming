@@ -43,6 +43,9 @@ test('the worker imports with the server key and no session; the actor is the on
   const [run] = f.runs;
   assert.deepEqual([run.leveransJobId, run.dealer, run.actor, run.authorized, run.budgetMs], [MAP, { id: 'anna', label: 'Anna' }, 'Personal', true, 45_000]);
   assert.equal('dryRun' in run, false, 'a real chain imports for real');
+  // Dealern binds till kedjan i kedjans första jobbmapp (snabb-binding.mjs).
+  for (const name of ['owned', 'state', 'ours', 'claim', 'confirm']) assert.equal(typeof run.binding?.[name], 'function', name);
+  assert.deepEqual([await run.binding.owned(), await run.binding.state(), await run.binding.ours()], [false, null, false]);
   // A cancel request stops further writes.
   f.rows.get(IMPORT).cancelRequestedAt = '2026-11-06T12:00:00.000Z';
   assert.deepEqual([(await f.call()).status, f.runs.length], [409, 1]);

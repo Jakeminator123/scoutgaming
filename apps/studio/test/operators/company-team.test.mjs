@@ -32,7 +32,7 @@ function harness(kind='team',initial={}) {
       module,exports:module.exports,URL,URLSearchParams,AbortController,window,
       fetch:(path,options)=>new Promise(resolve=>requests.push({path,options,resolve})),
       require:name=>name==='react'?hooks:name.endsWith('.module.css')?{default:new Proxy({},{get:(_,key)=>key}),__esModule:true}
-        :name==='./company-form'?load('company-form.ts'):name.includes('lab-url')?{labUrl:path=>'/studio'+path}
+        :name==='./company-form'?load('company-form.ts'):name.startsWith('./admin/')?require('../../components/'+name.slice(2)):name.includes('partner-words')?require('../../lib/partner-words.mjs'):name.includes('lab-url')?{labUrl:path=>'/studio'+path}
         :name.includes('partner-journal')?{PartnerJournal:props=>React.createElement('aside',{'data-journal':props.operatorId,'data-slug':props.operatorSlug})}:require(name),
     });modules.set(name,module.exports);return module.exports;
   }

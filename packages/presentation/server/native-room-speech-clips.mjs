@@ -32,6 +32,22 @@ function admittedLine(record, { dealerId, language, listed }) {
   return speech ? { lineId, speech } : null;
 }
 
+// Each line's slot standard that this config can play: the clip POST select chooses in the 'off' mode.
+function standardClips({ presentation, material: { dealerId, language }, listed }) {
+  const project = frozenPlaybackProject(presentation.playback, { registeredDealers: presentation.registeredDealers, projectRevision: presentation.projectRevision });
+  const rows = [];
+  for (const lineId of NATIVE_ROOM_SPEECH_SLOTS) {
+    let variant;
+    try { variant = speechSlotStandard(project, dealerId, speechSlotEventId(lineId), lineId); } catch { continue; }
+    const record = variant && presentation.playback.media.find(row => row.id === variant.videoGenerationId && row.classification?.dealerId === dealerId);
+    if (!record || record.deletion || record.classification.archived === true || listed.get(record.id) !== record.sha256) continue;
+    // A silent gesture (v45) is the slot's clip too: the client plays it without sound.
+    if (!speechSlotClipAdmitted(record, { dealerId, lineId, language, takeId: record.classification.recordedSpeech?.takeId })) continue;
+    rows.push({ lineId, record, silent: silentGestureForVideo(record, { dealerId, lineId }) });
+  }
+  return rows;
+}
+
 /** Preview 28 Oct 2026: every spoken line of a shared room waited for POST select (0.9-4.3 s) before its file was
  * even asked for. A native room's lines are its speech slot standards (native-room-game-material.mjs requires one
  * per slot): the clip select chooses for the line in the 'off' mode (selection.mjs: the slot standard for
@@ -44,19 +60,7 @@ export function nativeRoomSpeechClips({ package: pack, config } = {}) {
   try {
     const frozen = frozenSpeech(pack, config);
     if (!frozen) return null;
-    const { presentation, material: { dealerId, language }, listed } = frozen;
-    const project = frozenPlaybackProject(presentation.playback, { registeredDealers: presentation.registeredDealers, projectRevision: presentation.projectRevision });
-    const clips = {};
-    for (const lineId of NATIVE_ROOM_SPEECH_SLOTS) {
-      let variant;
-      try { variant = speechSlotStandard(project, dealerId, speechSlotEventId(lineId), lineId); } catch { continue; }
-      const record = variant && presentation.playback.media.find(row => row.id === variant.videoGenerationId && row.classification?.dealerId === dealerId);
-      if (!record || record.deletion || record.classification.archived === true || listed.get(record.id) !== record.sha256) continue;
-      // A silent gesture (v45) is the slot's clip too: the client plays it without sound.
-      if (!speechSlotClipAdmitted(record, { dealerId, lineId, language, takeId: record.classification.recordedSpeech?.takeId })) continue;
-      clips[lineId] = { id: record.id, sha256: record.sha256 };
-    }
-    return clips;
+    return Object.fromEntries(standardClips(frozen).map(({ lineId, record }) => [lineId, { id: record.id, sha256: record.sha256 }]));
   } catch { return null; }
 }
 
@@ -64,14 +68,15 @@ export function nativeRoomSpeechClips({ package: pack, config } = {}) {
  * frozen reserve of two longest lines and placebets per plan). The measured length in ms of each line this room
  * can speak: { [lineId]: ms }, the longest admitted clip of the line that the config's material lists (the slot
  * standard and any variant select may choose), each rounded up to whole milliseconds as the material producer
- * rounds it. Pure, same inputs as nativeRoomSpeechClips; null when the package is not that config's own or the
- * material is not native. A line without a measured clip is left out, and a plan that speaks it keeps the reserve. */
+ * rounds it. A line whose standard is a silent gesture and that has no recorded take holds no plan and answers 0
+ * (nativeRoomSilentLines). Pure, same inputs as nativeRoomSpeechClips; null when the package is not that config's own
+ * or the material is not native. A line without a measured clip is left out, and a plan that speaks it keeps the reserve. */
 export function nativeRoomSpeechDurations({ package: pack, config } = {}) {
   try {
     const frozen = frozenSpeech(pack, config);
     if (!frozen) return null;
     const { presentation, material: { dealerId, language }, listed } = frozen;
-    const lengths = {};
+    const lengths = {}, heard = new Set();
     for (const record of presentation.playback.media) {
       const line = admittedLine(record, { dealerId, language, listed });
       if (!line || record.classification.eventId !== speechSlotEventId(line.lineId)) continue;
@@ -82,7 +87,9 @@ export function nativeRoomSpeechDurations({ package: pack, config } = {}) {
       } catch { continue; }
       const ms = Math.ceil(timing.endUs / 1000);
       if (Number.isSafeInteger(ms) && ms > 0) lengths[line.lineId] = Math.max(lengths[line.lineId] ?? 0, ms);
+      if (line.speech) heard.add(line.lineId);
     }
+    for (const { lineId, silent } of standardClips(frozen)) if (silent && !heard.has(lineId)) lengths[lineId] = 0;
     return lengths;
   } catch { return null; }
 }

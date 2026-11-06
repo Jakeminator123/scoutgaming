@@ -12,6 +12,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { isStudioJobId } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
 import { SNABB_KIND } from '../../../packages/studio-registry/server/snabb-chain.mjs';
 import { logStudioServerFailure } from './studio-error-log.mjs';
+import { snabbDealerBinding } from './snabb-binding.mjs';
 
 const headers = Object.freeze({ 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
 const answer = (value, status = 200) => Response.json(value, { status, headers });
@@ -23,7 +24,9 @@ export function sameWorkerToken(given, expected) {
 }
 // Underliggande fel som går över av sig själva: ett lås, en upptagen mätning, en samtidig skrivning eller ett lager som
 // inte svarade. De blir studio_snabb_import_retry (503), och workern försöker igen efter en stund.
-const RETRYABLE = /(?:_busy|_unavailable|_timeout)$|^studio_conflict$|^studio_job_storage_failed$|^studio_media_bytes_unavailable$/;
+// Bara uttryckligen tillfälliga koder: ett permanent konfigurationsfel (till exempel ett lager som saknas) ska synas
+// med sin orsak, inte bli fem omförsök.
+const RETRYABLE = /(?:_busy|_timeout)$|^studio_conflict$|^studio_storage_unavailable$|^studio_job_storage_failed$|^studio_media_bytes_unavailable$|^studio_media_storage_unavailable$|^studio_media_registry_unavailable$|^studio_dealer_registry_unavailable$/;
 export const isRetryableImportError = error => error?.statusCode === 423 || (typeof error?.reason === 'string' && RETRYABLE.test(error.reason));
 /** Hur länge ett anrop får arbeta; routens maxDuration (app/api/jobs) ligger väl över. */
 export const SNABB_IMPORT_BUDGET_MS = 45_000;
@@ -56,7 +59,7 @@ export function createSnabbImportRoute({ jobs, files, importer, env = process.en
       try {
         created ??= await importer(files);
         const result = await created.run({ leveransJobId: previous.id, dealer: { id: job.payload.namn, label: job.payload.etikett }, actor: job.createdBy,
-          budgetMs, signal: request.signal, stillAuthorized });
+          budgetMs, signal: request.signal, stillAuthorized, binding: snabbDealerBinding({ files, kedja: job.payload.kedja, dealerId: job.payload.namn }) });
         return answer(result);
       } catch (error) {
         const retry = isRetryableImportError(error);
