@@ -25,7 +25,9 @@ export function createProbeRuntime({ store, projectStore, settingsProvider,
     async rememberMessage(scope, requestId, text, generation) {
       generation ??= await store.generation(scope);
       const config=await load();
-      if(!config.policy.memoryEnabled || config.policy.mode==='off')return;
+      // mode governs only the retired proactive initiatives (6 Nov 2026): fact extraction for the
+      // dealers with a persona follows memoryEnabled alone, so the seed policy (mode off) remembers too.
+      if(!config.policy.memoryEnabled)return;
       if((await store.message(scope,requestId,text,generation))===false)return;
       const job=(await store.extraction(scope,config.policy));if(!job)return;
       // User-only extraction is outside the response's critical path. Generation

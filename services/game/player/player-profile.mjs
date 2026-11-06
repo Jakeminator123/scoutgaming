@@ -43,6 +43,25 @@ function present(row, editable) {
   };
 }
 
+// The name a dealer may use at a shared table (6 Nov 2026): only a chosen display name, the player's
+// own (Profil › Visningsnamn) or a partner launch's displayName. Never players.name, which is the
+// login name or part of an e-mail address. Null means the dealer keeps 'spelaren'.
+const chatName = value => {
+  const name = typeof value === 'string' ? value.trim() : '';
+  return name.length >= 2 && name.length <= 40 && !CONTROL.test(name) && !/[@​-‏‪-‮⁠-⁩﻿]/u.test(name)
+    && name.toLocaleLowerCase('sv') !== 'spelaren' ? name : null;
+};
+export async function readChatDisplayName(db, {playerId, sessionId} = {}) {
+  if (typeof playerId !== 'string' || !playerId) return null;
+  try {
+    const own = chatName((await db.prepare('SELECT display_name FROM players WHERE id=?').get(playerId))?.display_name);
+    if (own) return own;
+  } catch (error) { if (!missingProfileColumn(error)) throw error; }
+  const digest = typeof sessionId === 'string' ? /^player-([a-f0-9]{64})$/.exec(sessionId)?.[1] : null;
+  if (!digest) return null;
+  return chatName((await db.prepare('SELECT display_name FROM player_sessions WHERE digest=? AND player_id=?').get(digest, playerId))?.display_name);
+}
+
 export function publicPlayerProfile(profile) {
   return {
     displayName: profile.displayName,
