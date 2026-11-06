@@ -61,10 +61,15 @@ export function dealerTableView(state) {
 export function createDealerTable({ dealerId, dealerLabel, fetchImpl = (input, init) => fetch(input, init), studio = createStudioClient({ fetchImpl }), rooms, newKey = () => crypto.randomUUID(),
   coverageOf = (project, inventory) => { try { return dealerCoverage(project, inventory, dealerId); } catch { return { complete: false }; } } }) {
   let state = Object.freeze({ open: false, loading: false, loadError: '', workspace: null, standard: null, companies: [], backgrounds: [], hinder: null, choice: null, steps: {}, result: null, busy: false, changed: false, uncertain: false });
-  let memo = {}, chain = null, reading = null;
+  let memo = {}, chain = null, reading = null, languageChosen = false;
   const listeners = new Set();
   const set = next => { state = Object.freeze({ ...state, ...next }); for (const listener of listeners) listener(); };
   const step = (id, status, text) => set({ steps: { ...state.steps, [id]: { status, text: tableWords(text) } } });
+  // Bolagets språk är förvalet tills användaren själv har valt ett.
+  async function companyLanguage(operatorId) {
+    const language = await defaultLanguage({ catalog: state.workspace.catalog, operatorId }, { fetchImpl }).catch(() => null);
+    if (language && !languageChosen && !state.busy && state.choice?.operatorId === operatorId) set({ choice: { ...state.choice, language } });
+  }
 
   async function readStandard(signal) {
     const response = await fetchImpl(labUrl(`/api/forge/${encodeURIComponent(dealerId)}/studio/table-standard`), { credentials: 'same-origin', cache: 'no-store', signal, headers: { accept: 'application/json' } });
@@ -79,7 +84,8 @@ export function createDealerTable({ dealerId, dealerLabel, fetchImpl = (input, i
       const [workspace, standard] = await Promise.all([studio.load(mine.signal), readStandard(mine.signal)]);
       if (mine !== reading) return;
       const companies = workspace.catalog.administration.operators.filter(row => row.status === 'active' && !row.archivedAt).sort(byName);
-      const backgrounds = standardBackgrounds(workspace.project), operatorId = state.choice?.operatorId ?? companies[0]?.id ?? '';
+      // Bolaget väljs aldrig åt användaren när det finns flera: ett snabbt tryck ska inte sätta dealern hos fel bolag.
+      const backgrounds = standardBackgrounds(workspace.project), operatorId = state.choice?.operatorId ?? (companies.length === 1 ? companies[0].id : '');
       const language = operatorId ? await defaultLanguage({ catalog: workspace.catalog, operatorId }, { fetchImpl, signal: mine.signal }) : ROOM_GAME_DEFAULTS.language;
       if (mine !== reading) return;
       set({ loading: false, workspace, standard, companies, backgrounds, hinder: dealerTableHinder({ complete: coverageOf(workspace.project, workspace.inventory).complete === true, standard, companies, backgrounds }),
@@ -97,9 +103,11 @@ export function createDealerTable({ dealerId, dealerLabel, fetchImpl = (input, i
       if (state.busy || state.uncertain || !state.choice) return;
       // Scenen hör till bakgrunden: en annan bakgrund planeras om från början.
       if (patch.backgroundId && patch.backgroundId !== state.choice.backgroundId) delete memo.laneId;
-      const choice = { ...state.choice, ...patch };
-      if (patch.operatorId && state.workspace) choice.name = tableName(state.workspace.catalog, patch.operatorId, dealerId, dealerLabel);
+      const choice = { ...state.choice, ...patch }, company = patch.operatorId && patch.operatorId !== state.choice.operatorId && state.workspace ? patch.operatorId : null;
+      if (patch.language) languageChosen = true;
+      if (company) choice.name = tableName(state.workspace.catalog, company, dealerId, dealerLabel);
       set({ choice, result: null, steps: {} });
+      if (company) void companyLanguage(company);
     },
     async start() {
       const view = dealerTableView(state);

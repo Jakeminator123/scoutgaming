@@ -28,7 +28,7 @@ export function DealerTableButton({ dealerId, name }: { dealerId: string; name: 
       {state.loading ? <p className="small muted" role="status">Läser bolag, bakgrunder och standardbord…</p> : null}
       {state.hinder ? <Note tone="warn" role="status">{state.hinder}</Note> : null}
       {choice && !state.hinder ? <div className="stack">
-        <Pick id="dealer-table-company" label="Bolag" value={choice.operatorId} disabled={locked} options={state.companies.map(row => [row.id, row.name] as const)} onChange={value => flow.change({ operatorId: value })} />
+        <Pick id="dealer-table-company" label="Bolag" value={choice.operatorId} disabled={locked} options={[...(choice.operatorId ? [] : [['', 'Välj bolag'] as const]), ...state.companies.map(row => [row.id, row.name] as const)]} onChange={value => { if (value) flow.change({ operatorId: value }); }} />
         <Pick id="dealer-table-background" label="Bakgrund" value={choice.backgroundId} disabled={locked} options={[['', 'Välj bakgrund'] as const, ...state.backgrounds.map(row => [row.id, row.name] as const)]} onChange={value => flow.change({ backgroundId: value })} />
         {background ? <img src={background.image} alt="" className="dealer-table-preview" /> : null}
         <details><summary className="small">Namn, språk och insats</summary>

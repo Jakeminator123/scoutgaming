@@ -25,7 +25,7 @@ export function SceneArchiveRemove({ dealerId, versionId, name }: { dealerId: st
   };
   const blocked = Boolean(plan?.requires.length);
   return <>
-    <Btn small tone="ghost" onClick={() => void start()}>Ta bort</Btn>
+    <Btn small onClick={() => void start()}>Ta bort</Btn>
     <ConfirmDialog open={open} title={`Ta bort ${name}`} description={plan && !blocked ? 'Scenen försvinner ur arkivet och går inte att få tillbaka.' : undefined}
       consequences={plan && !blocked ? removalConsequences(plan) : []} confirmLabel={plan && !blocked ? (busy ? 'Tar bort…' : 'Ta bort') : undefined} confirmDisabled={busy}
       onConfirm={() => void remove()} onCancel={() => setOpen(false)}>

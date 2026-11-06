@@ -44,10 +44,10 @@ test('det som stoppar sägs i klartext innan något har gjorts', () => {
   assert.match(dealerTableHinder({ ...base, backgrounds: [] }), /1920 × 1080/);
 });
 
-function chain({ preflight = {}, create = null } = {}) {
+function chain({ preflight = {}, create = null, more = [] } = {}) {
   let project = seed();
   const calls = { saves: 0, reads: 0, creates: [] };
-  const catalog = { source: 'registered', administration: { revisions: {}, operators: [{ id: 'north', slug: 'north', name: 'North', status: 'active', archivedAt: null, packageRevision: 1 }, { id: 'gone', slug: 'gone', name: 'Gone', status: 'suspended', archivedAt: null }], rooms: [], dealers: [], compositions: [] } };
+  const catalog = { source: 'registered', administration: { revisions: {}, operators: [{ id: 'north', slug: 'north', name: 'North', status: 'active', archivedAt: null, packageRevision: 1 }, { id: 'gone', slug: 'gone', name: 'Gone', status: 'suspended', archivedAt: null }, ...more], rooms: [], dealers: [], compositions: [] } };
   const studio = { load: async () => ({ project, catalog, inventory: { videos: [] } }), save: async next => { calls.saves += 1; project = { ...next, revision: `p${calls.saves + 1}` }; return project; } };
   const rooms = { read: async context => { calls.reads += 1; return { ready: true, reason: null, projectRevision: context.projectRevision, administrationRevision: 'a1', packageRevision: 1, ...preflight }; },
     create: async (context, payload) => { calls.creates.push(payload); if (create) return create(payload); return { ok: true, room: { id: 'r1', name: payload.name }, packageRevision: 2, playUrl: '/play/blackjack?room=r1', published: { packageRevision: 2, gameConfig: payload.gameConfig } }; } };
@@ -116,4 +116,19 @@ test('ett osäkert svar låser valen, så nästa försök inte kan skapa ett and
   assert.equal(f.flow.getState().uncertain, true);
   f.flow.change({ name: 'Annat' });
   assert.equal(f.flow.getState().choice.name, 'Clown');
+});
+
+test('med flera bolag är inget förvalt, och knappen väntar på både bolag och bakgrund', async () => {
+  const f = chain({ more: [{ id: 'alfa', slug: 'alfa', name: 'Alfa', status: 'active', archivedAt: null, packageRevision: 1 }] });
+  await f.flow.open();
+  assert.deepEqual(f.flow.getState().companies.map(row => row.name), ['Alfa', 'North']);
+  assert.equal(f.flow.getState().choice.operatorId, '', 'det första bolaget i listan väljs inte åt användaren');
+  f.flow.change({ backgroundId: BACKDROP });
+  assert.equal(dealerTableView(f.flow.getState()).canStart, false);
+  await f.flow.start();
+  assert.equal(f.calls.saves, 0, 'inget skapas utan bolag');
+  f.flow.change({ operatorId: 'north' });
+  assert.equal(dealerTableView(f.flow.getState()).canStart, true);
+  await f.flow.start();
+  assert.equal(f.calls.creates[0].operatorId, 'north');
 });
