@@ -451,7 +451,8 @@ test('end to end: active and paused worktrees survive --apply, .cache is moved, 
   const origin = join(root, 'origin.git'), repo = join(root, 'repo'), recovery = join(root, 'recovery'), outside = join(root, 'outside-wt');
   must(['init', '-q', '--bare', '-b', 'main', origin], root);
   must(['clone', '-q', origin, repo], root);
-  writeFileSync(join(repo, '.gitignore'), '.worktrees/\n.cache/\nnode_modules/\n');
+  // As the repo's own .gitignore: node_modules without a slash also ignores a symlink (Linux CI), not only a junction.
+  writeFileSync(join(repo, '.gitignore'), '.worktrees/\n.cache/\nnode_modules\n');
   must(['add', '.gitignore'], repo);
   must(['commit', '-q', '-m', 'start'], repo);
   must(['push', '-q', 'origin', 'HEAD:main'], repo);
