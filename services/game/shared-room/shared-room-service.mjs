@@ -41,7 +41,7 @@ const projectContention = value => Object.freeze({ count: Number.isSafeInteger(v
  */
 export function createSharedRoomService({
   pool, walletMode, origin, engineOrigin, scope, auth, commandAuth, repository, privateMedia,
-  clock = { now: Date.now }, random, intervalMs, onError,
+  clock = { now: Date.now }, random, intervalMs, onError, onCommandTiming = null,
   lockTimeoutMs, statementTimeoutMs, readTimeoutMs, WebSocketServer,
 } = {}, {
   createAccess = createSharedRoomAccess, createChannel = createSharedRoomChannel,
@@ -184,7 +184,9 @@ export function createSharedRoomService({
       // This service owns the outer commit. A nested repository callback could
       // return before its caller commits, so it must never publish hints here.
       assertSharedPostgresOwner();
+      const started = performance.now();
       const binding = await access.authorize(request, { roomId, signal: active });
+      const authorized = performance.now();
       active.throwIfAborted(); requireReady(); requireRoomReady(roomId);
       const admission = { binding, signal: active, presentationVer: 0 }, token = Object.freeze({});
       admissions.set(token, admission);
@@ -213,6 +215,10 @@ export function createSharedRoomService({
         // K6: a waiting registration changes no snapshot, so no socket rereads for it.
         const seen = !response.replay && parsed.op !== 'wait';
         if (seen && response.snapshot && response.snapshot.presentationVer === admission.presentationVer) notifyRooms.add(roomId);
+        // A new presentation reaches the sockets through the pump's delivery, which would wait for its next pass.
+        else if (seen && response.snapshot) { try { void Promise.resolve(runtime.pump?.()).catch(() => {}); } catch { /* The scheduled pass delivers it. */ } }
+        try { onCommandTiming?.({ op: parsed.op, authorizeMs: Math.round(authorized - started), transactionMs: Math.round(performance.now() - authorized), replay: response.replay }); }
+        catch { /* Measuring never changes a committed command. */ }
         for (const room of notifyRooms) channel.emitCommitted(room);
         if (seen) channel.emitActorsCommitted(admission.actors, { exceptRoom: roomId });
         return response;

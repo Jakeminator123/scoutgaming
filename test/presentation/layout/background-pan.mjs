@@ -11,7 +11,7 @@ import {desktopSceneStill} from '../../../packages/presentation/runtime/scene-st
 import {defaultCompositionSettings,sceneForComposition} from '../../../packages/presentation/contracts/composition-settings.mjs';
 import {layerAssetPath} from '../../../packages/presentation/contracts/layer-asset-contract.mjs';
 
-const pan={...BACKGROUND_PAN_DEFAULTS};
+const pan={enabled:true,rangeDesktop:.055,rangeMobile:.72,recenterMs:6000,zoom:1.14};
 const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const DIMS={desktop:[1920,1080],mobile:[1080,1920]};
 const close=(a,b,message)=>assert.ok(Math.abs(a-b)<1e-6,`${message}: ${a} != ${b}`);
@@ -49,7 +49,10 @@ test('without an enabled pan every caller keeps the previous rect; looks are cla
   assert.deepEqual(backgroundRect({...scene,backgroundView:{pan,lookX:1,lookY:0}},asset,DIMS.desktop),backgroundRect(scene,asset,DIMS.desktop,{pan,lookX:1,lookY:0}),'the scene carries the view');
   for(const [value,expected] of [[2,1],[-2,-1],[.25,.25],[NaN,0],[Infinity,0],[undefined,0]])assert.equal(clampLook(value),expected);
   assert.deepEqual(dragLook({lookX:0,lookY:0},{x:-50,y:0},{x:100,y:40}),{lookX:.5,lookY:0},'dragging left looks right: the picture follows the finger');
-  assert.deepEqual(dragLook({lookX:.9,lookY:0},{x:-500,y:400},{x:100,y:0}),{lookX:1,lookY:-1},'clamped; no travel cannot divide by zero');
+  assert.deepEqual(dragLook({lookX:.9,lookY:0},{x:-5000,y:400},{x:100,y:0}),{lookX:1,lookY:-1},'never past the edge; no travel cannot divide by zero');
+  const near=dragLook({lookX:0,lookY:0},{x:-100,y:0},{x:100,y:40}).lookX,far=dragLook({lookX:0,lookY:0},{x:-150,y:0},{x:100,y:40}).lookX;
+  assert.ok(near>.7&&near<far&&far<1,`the edge is soft, not a stop: ${near}, ${far}`);
+  for(const look of [.4,.8,.95])close(dragLook({lookX:look,lookY:0},{x:0,y:0},{x:100,y:40}).lookX,look,'a drag starts where the view is');
 });
 
 const source={assetVersion:id(9),sha256:'a'.repeat(64),width:1920,height:1080};
@@ -102,8 +105,8 @@ test('the frozen experience fails closed on any unknown or changed pan field and
 });
 
 test("Admin's three fields: percent and seconds in, exact pan out; first use starts from the defaults and zoom is kept",()=>{
-  assert.deepEqual(backgroundPanFields(undefined),{enabled:false,desktopPercent:5.5,mobilePercent:72,recenterSeconds:6,zoom:1.14});
-  assert.deepEqual(backgroundPanFromFields(undefined,{enabled:true}),pan);
+  assert.deepEqual(backgroundPanFields(undefined),{enabled:false,desktopPercent:9,mobilePercent:72,recenterSeconds:6,zoom:1.2});
+  assert.deepEqual(backgroundPanFromFields(undefined,{enabled:true}),{...BACKGROUND_PAN_DEFAULTS});
   const custom=backgroundPanFromFields({...pan,zoom:1.2},{desktopPercent:12.5,mobilePercent:40,recenterSeconds:0});
   assert.deepEqual(custom,{...pan,zoom:1.2,rangeDesktop:.125,rangeMobile:.4,recenterMs:0});
   assert.deepEqual(backgroundPanFields(custom),{enabled:true,desktopPercent:12.5,mobilePercent:40,recenterSeconds:0,zoom:1.2});
@@ -141,9 +144,9 @@ test('a press under the drag threshold stays a click; a longer drag moves the lo
   assert.deepEqual(h.control.view(),{lookX:0,lookY:0});assert.equal(h.captured.size,0);assert.equal(h.fire('click',{},true).defaultPrevented,false,'a tap is an ordinary click');
   h.fire('pointerdown',{clientX:300,clientY:200});h.fire('pointermove',{clientX:250,clientY:200});
   assert.deepEqual(h.control.view(),{lookX:.5,lookY:0},'50 px left of 100 px travel looks half right');assert.ok(h.captured.has(1));assert.equal(h.host.dataset.backgroundPanning,'true');
-  h.fire('pointermove',{clientX:-900,clientY:260});assert.deepEqual(h.control.view(),{lookX:1,lookY:-1},'clamped');
+  h.fire('pointermove',{clientX:-90000,clientY:90000});assert.deepEqual(h.control.view(),{lookX:1,lookY:-1},'never past the edge');
   h.fire('pointermove',{pointerId:2,clientX:900,clientY:200});assert.deepEqual(h.control.view(),{lookX:1,lookY:-1},'another pointer does not steer');
-  h.fire('pointerup',{clientX:-900,clientY:260});assert.equal(h.captured.size,0);assert.equal(h.host.dataset.backgroundPanning,undefined);
+  h.fire('pointerup',{clientX:-90000,clientY:90000});assert.equal(h.captured.size,0);assert.equal(h.host.dataset.backgroundPanning,undefined);
   const click=h.fire('click',{},true);assert.ok(click.defaultPrevented&&click.stopped,'the drag never clicks what lies under the finger');
   assert.equal(h.fire('click',{},true).defaultPrevented,false,'only that one click');
 });
@@ -159,15 +162,14 @@ test('a touch drag fires no click: the next tap within the guard is still a clic
   assert.equal(h.fire('click',{},true).defaultPrevented,false);
 });
 
-test('every press postpones recentring and every release restarts it: a tap or a press on a control never leaves the view aside',()=>{
-  const h=harness();h.fire('pointerdown');h.fire('pointermove',{clientX:-100});h.fire('pointerup',{clientX:-100});
-  h.advance(3000);h.fire('pointerdown',{clientX:5});h.fire('pointerup',{clientX:5});
-  h.advance(5999);assert.equal(h.control.view().lookX,1,'the tap restarted the 6 s');
-  h.advance(2000);assert.deepEqual(h.control.view(),{lookX:0,lookY:0},'and the view came back');
-  h.fire('pointerdown');h.fire('pointermove',{clientX:-100});h.fire('pointerup',{clientX:-100});
-  h.advance(4000);h.fire('pointerdown',{target:h.element('button')});h.advance(10000);
-  assert.equal(h.control.view().lookX,1,'held on a control: no recentring under the finger');
-  h.fire('pointerup',{target:h.element('button')});h.advance(8000);assert.deepEqual(h.control.view(),{lookX:0,lookY:0});
+test('a press catches the picture on its way home and a release sends it on; a press on a control leaves it going',()=>{
+  const h=harness();h.fire('pointerdown');h.fire('pointermove',{clientX:-60});h.advance(200);h.fire('pointerup',{clientX:-60});
+  h.advance(100);const caught=h.control.view().lookX;assert.ok(caught>0&&caught<.6,`on its way: ${caught}`);
+  h.fire('pointerdown',{clientX:5});h.advance(3000);assert.equal(h.control.view().lookX,caught,'held under the finger');
+  h.fire('pointerup',{clientX:5});h.advance(2000);assert.deepEqual(h.control.view(),{lookX:0,lookY:0},'and released it goes home');
+  h.fire('pointerdown');h.fire('pointermove',{clientX:-60});h.advance(200);h.fire('pointerup',{clientX:-60});
+  h.advance(50);h.fire('pointerdown',{target:h.element('button')});h.advance(2000);
+  assert.deepEqual(h.control.view(),{lookX:0,lookY:0},'a press on a control does not catch it');h.fire('pointerup',{target:h.element('button')});
 });
 
 test('presses on controls, secondary buttons, other pointers and an inactive pan are never captured',()=>{
@@ -182,19 +184,26 @@ test('presses on controls, secondary buttons, other pointers and an inactive pan
   on=true;h.fire('pointerdown');h.fire('pointermove',{clientX:-50});assert.equal(h.control.view().lookX,.5);
 });
 
-test('the view recentres smoothly after recenterMs without input; 0 keeps it, new input postpones it, reduced motion never moves it',()=>{
-  const h=harness();h.fire('pointerdown');h.fire('pointermove',{clientX:-100});h.fire('pointerup',{clientX:-100});
-  assert.equal(h.control.view().lookX,1);h.advance(5999);assert.equal(h.control.view().lookX,1,'still before 6 s');
-  h.advance(50);const first=h.control.view().lookX;assert.ok(first>0&&first<1,`eases, not a jump: ${first}`);
-  h.advance(2000);assert.deepEqual(h.control.view(),{lookX:0,lookY:0});assert.equal(h.frames.size,0,'no frames once settled');
-  // A new press cancels a pending recentring.
-  h.fire('pointerdown');h.fire('pointermove',{clientX:-50});h.fire('pointerup',{clientX:-50});h.advance(3000);
-  h.fire('pointerdown');h.advance(5000);assert.equal(h.control.view().lookX,.5,'held without moving');h.fire('pointerup');
-  const zero=harness({recenterMs:0});zero.fire('pointerdown');zero.fire('pointermove',{clientX:-100});zero.fire('pointerup');zero.advance(60000);
-  assert.equal(zero.control.view().lookX,1,'0 keeps the view where it was left');
-  const reduced=harness({reduced:true,mouseLook:true});reduced.fire('pointerdown');reduced.fire('pointermove',{clientX:-100});reduced.fire('pointerup');
-  assert.equal(reduced.control.view().lookX,1,'dragging still works');reduced.advance(60000);assert.equal(reduced.control.view().lookX,1,'no automatic recentring');
-  assert.equal(reduced.timers.size,0);reduced.fire('pointermove',{pointerType:'mouse',clientX:0,clientY:0});assert.equal(reduced.control.view().lookX,1,'no mouse look');
+test('a released picture springs home at once, past the centre and back; 0 keeps it, reduced motion never moves it',()=>{
+  const h=harness();h.fire('pointerdown');h.fire('pointermove',{clientX:-60});h.advance(200);h.fire('pointerup',{clientX:-60});
+  assert.equal(h.control.view().lookX,.6,'no jump at the release');
+  const seen=[];for(let at=0;at<1500;at+=16){h.advance(16);seen.push(h.control.view().lookX);}
+  assert.ok(seen[0]>0&&seen[0]<.6,`moving from the first frame: ${seen[0]}`);
+  assert.ok(Math.min(...seen)<-.01,`overshoots the centre: ${Math.min(...seen)}`);
+  assert.ok(Math.min(...seen)>-.2,'by a little');
+  h.advance(1500);assert.deepEqual(h.control.view(),{lookX:0,lookY:0});assert.equal(h.frames.size,0,'no frames once settled');
+  // The release's speed carries on: a flick goes further out before it turns.
+  const flick=harness();flick.fire('pointerdown');flick.fire('pointermove',{clientX:-10});flick.advance(16);flick.fire('pointermove',{clientX:-30});flick.advance(16);flick.fire('pointermove',{clientX:-50});flick.fire('pointerup',{clientX:-50});
+  const out=[];for(let at=0;at<160;at+=16){flick.advance(16);out.push(flick.control.view().lookX);}
+  assert.ok(Math.max(...out)>.5,`it keeps going: ${Math.max(...out)}`);
+  // A finger that stopped has no speed to give.
+  const still=harness();still.fire('pointerdown');still.fire('pointermove',{clientX:-50});still.advance(500);still.fire('pointerup',{clientX:-50});
+  still.advance(16);assert.ok(still.control.view().lookX<.5,'it only comes back');
+  const zero=harness({recenterMs:0});zero.fire('pointerdown');zero.fire('pointermove',{clientX:-60});zero.fire('pointerup');zero.advance(60000);
+  assert.equal(zero.control.view().lookX,.6,'0 keeps the view where it was left');
+  const reduced=harness({reduced:true,mouseLook:true});reduced.fire('pointerdown');reduced.fire('pointermove',{clientX:-60});reduced.fire('pointerup');
+  assert.equal(reduced.control.view().lookX,.6,'dragging still works');reduced.advance(60000);assert.equal(reduced.control.view().lookX,.6,'no automatic recentring');
+  assert.equal(reduced.timers.size,0);reduced.fire('pointermove',{pointerType:'mouse',clientX:0,clientY:0});assert.equal(reduced.control.view().lookX,.6,'no mouse look');
 });
 
 test('arrow keys and Home work on the focused film; mouse look is optional and leaves the centre on leave',()=>{

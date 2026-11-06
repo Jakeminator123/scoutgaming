@@ -199,7 +199,7 @@ test('the zone follows the model ratios: whole 16:9 images, centred crops otherw
   // Escaping can double the staff text; the whole prompt still fits Runway's limit.
   for (const staff of ['"'.repeat(300),'\\'.repeat(300),'å'.repeat(300)]) assert.ok(aiMotionPrompt(staff).length<=AI_MOTION_PROMPT_MAX);
   // An inherited property is no price: the estimate is null for an unknown renderer name.
-  const settings=aiImageConfiguration({OPENAI_API_KEY:'fixture-openai-key-not-real',CROUPIER_AI_IMAGE_RENDERER_CHAIR:'constructor'});
+  const settings=aiImageConfiguration({OPENAI_API_KEY:'fixture-openai-key-not-real',CROUPIER_AI_IMAGE_RENDERER_CHAIR:'constructor',CROUPIER_AI_IMAGE_QUALITY:'high'});
   assert.equal(aiImageModels(settings).chair.estimateUsd,null);assert.equal(aiImageModels(settings).table.estimateUsd,.21);
 });
 

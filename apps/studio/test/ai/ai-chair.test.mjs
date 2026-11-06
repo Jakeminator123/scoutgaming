@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import sharp from 'sharp';
-import {AI_CHAIR_RECIPE,aiImageEnabled,aiImageSetup,createAiBackgroundApi,createAiImageDailyLimit} from '../../lib/ai-background-api.mjs';
+import {AI_CHAIR_RECIPE,aiImageEnabled,aiImageSetup,aiRenderSize,createAiBackgroundApi,createAiImageDailyLimit} from '../../lib/ai-background-api.mjs';
 import {CHAIR_SCENE_CANVAS,filmedChairBinding,filmedChairRequestSize,filmedChairSvg,filmedChairTemplate} from '../../lib/filmed-chair-template.mjs';
 import {filmedTableBody,filmedTableTemplate} from '../../lib/filmed-table-template.mjs';
 import {AI_CHAIR_STYLES} from '../../lib/ai-chair-style.mjs';
@@ -78,12 +78,12 @@ test('every preset has a chair look the mock-up accepts; the mask is the silhoue
 test('a chair proposal uses the chair renderer, edits the mock-up and carries a V3 manifest the material intake accepts',async()=>{
   const calls=[],response=await api({calls}).handle(post({...chair,count:2,tableId:'paow-table-v1'}));
   assert.equal(response.status,200);
-  const body=await response.json(),template=filmedChairTemplate('paow'),size=filmedChairRequestSize(template);
+  const body=await response.json(),template=filmedChairTemplate('paow'),size=filmedChairRequestSize(template),rendered=aiRenderSize(size);
   assert.deepEqual(body.chair,{dealerId:'paow',profileId:'kevin-paow-c7138759',tableId:'paow-table-v1'});
   assert.deepEqual(body.model,{model:'gpt-6.1-sol',renderer:'gpt-image-2.5-flare',reasoning:'xhigh'});
   assert.equal(body.fit,undefined);assert.equal(calls.length,2);
   for (const {body:sent} of calls) {
-    assert.deepEqual(sent.tools,[{type:'image_generation',model:'gpt-image-2.5-flare',size:`${size.width}x${size.height}`,quality:'high',output_format:'png',action:'edit'}]);
+    assert.deepEqual(sent.tools,[{type:'image_generation',model:'gpt-image-2.5-flare',size:`${rendered.width}x${rendered.height}`,quality:'max',output_format:'png',action:'edit'}]);
     const [part,mockup]=sent.input[0].content;
     for (const phrase of ['high-back chair','FRAME: the FIRST attached image','black tufted leather','PLACEMENT: dealer paow, filmed profile kevin-paow-c7138759','FORBIDDEN']) assert.ok(part.text.includes(phrase),phrase);
     assert.match(mockup.image_url,/^data:image\/png;base64,/);

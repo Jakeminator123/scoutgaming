@@ -1,7 +1,8 @@
 /** Panorering: an optional, exact part of a version 3 background profile (`experience.pan`).
  * Absent means no panning and no zoom; the normalizer never adds it to a profile that lacks it.
  * Geometry and the look itself live in compositor/geometry.js and runtime/background-pan.mjs. */
-export const BACKGROUND_PAN_DEFAULTS = Object.freeze({ enabled: true, rangeDesktop: .055, rangeMobile: .72, recenterMs: 6000, zoom: 1.14 });
+// Zoom sets how far the picture can move: 1.2 gives 9 % of the width on a computer, 1.14 gave 6 %.
+export const BACKGROUND_PAN_DEFAULTS = Object.freeze({ enabled: true, rangeDesktop: .09, rangeMobile: .72, recenterMs: 6000, zoom: 1.2 });
 export const BACKGROUND_PAN_LIMITS = Object.freeze({
   rangeDesktop: Object.freeze([0, .2]), rangeMobile: Object.freeze([0, .8]), recenterMs: Object.freeze([1000, 30000]), zoom: Object.freeze([1, 1.3]),
 });

@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import sharp from 'sharp';
-import {aiImageEnabled,aiImageSetup,createAiBackgroundApi,createAiImageDailyLimit} from '../../lib/ai-background-api.mjs';
+import {aiRenderSize,aiImageEnabled,aiImageSetup,createAiBackgroundApi,createAiImageDailyLimit} from '../../lib/ai-background-api.mjs';
 import {filmedTableFit,filmedTableRequestSize,filmedTableSvg,filmedTableTemplate} from '../../lib/filmed-table-template.mjs';
 import {AI_TABLE_STYLES,aiTableLookFromColour} from '../../lib/ai-table-style.mjs';
 import {LANDING_STROKE_CONTRAST_MIN,contrastRatio,landingCheck,parseStroke,tableLandingZones} from '../../lib/ai-table-landing-check.mjs';
@@ -27,7 +27,7 @@ test('table styles colour the 3D mock-up; "Fri" with an inspiration image takes 
   const feltAt=async (body)=>{
     const calls=[],response=await api({calls}).handle(post(body));
     assert.equal(response.status,200);
-    const sent=calls[0].body.input[0].content,size=filmedTableRequestSize(template);
+    const sent=calls[0].body.input[0].content,size=aiRenderSize(filmedTableRequestSize(template));
     assert.equal(calls[0].body.tools[0].size,`${size.width}x${size.height}`);
     const {data,info}=await sharp(Buffer.from(sent[1].image_url.split(',')[1],'base64')).raw().toBuffer({resolveWithObject:true});
     // Between the dealer spot and box 4: plain felt in the mock-up.

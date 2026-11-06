@@ -79,6 +79,16 @@ function fixture({realAuth=false}={}) {
     assertReleased(){assert.equal(active,false);assert.equal(clientCount,releases);}};
 }
 
+test('a package is decoded once across reads, while authority is read again each time',async()=>{
+  const h=fixture(),version=h.state.configs['room-a'].configVersion;
+  const read=()=>h.repository.sharedTransaction(()=>h.access.readPlanPresentationContextLocked({roomId:'room-a',operatorId:'north',configVersion:version}),{serialize:true});
+  const first=await read(),before=h.trace.length,second=await read();
+  assert.equal(second.saved.presentation,first.saved.presentation,'the same bytes give the same decoded object');
+  assert.ok(Object.isFrozen(first.saved.presentation),'and no reader can change it');
+  assert.ok(h.trace.length>before,'the second read still goes to the database');
+  h.state.session=null;await assert.rejects(h.read(),denied);
+});
+
 test('internal plan reader uses the existing scoped client without a player binding and refuses wrong authority',async()=>{
   const h=fixture(),version=h.state.configs['room-a'].configVersion;
   const args={roomId:'room-a',operatorId:'north',configVersion:version};
