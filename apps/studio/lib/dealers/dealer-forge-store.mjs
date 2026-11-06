@@ -63,6 +63,11 @@ export function createDealerForgeStore({ repository, scope, now = Date.now } = {
         return result.rows[0]?.ready === true;
       });
     },
+    /** Bolag vars publicerade paket, i någon utgåva, nämner id:t. Hela raden läses som text: kolumnerna är paketets ensak. */
+    async packagesMentioning(id) {
+      return run(async client => (await query(client, `/* forge:package-mentions */ SELECT DISTINCT operator_id FROM croupier_studio.operator_packages pkg
+        WHERE environment_id=$1 AND workspace_id=$2 AND strpos(pkg::text,$3)>0 LIMIT 20`, [id])).rows.map(row => row.operator_id));
+    },
     /** Alla dealers profiler i en läsning, för Admins listor. */
     async listProfiles() {
       return run(async client => {
