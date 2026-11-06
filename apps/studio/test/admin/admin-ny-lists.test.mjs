@@ -3,7 +3,7 @@ import test from 'node:test';
 import { dealerStudioStates, displayName, studioPath, tablesText } from '../../components/admin/admin-list-view.mjs';
 import { clipBadge, dealerRows } from '../../components/admin/dealer-list.mjs';
 import { dealerIntro, dealerTabs } from '../../components/admin/dealer-page.mjs';
-import { materialFilter, materialFilterHref, materialName, materialRows, materialUploadHref, motionText } from '../../components/admin/material-list.mjs';
+import { materialFilter, materialFilterHref, materialName, materialRows, materialUploadRole, motionText } from '../../components/admin/material-list.mjs';
 import { checkSceneRemoval, removalConsequences, removeScene } from '../../components/admin/scene-archive.mjs';
 import { laneCover, sceneDealers, sceneRows, standardFourGaps } from '../../components/admin/scene-list.mjs';
 import { createDealerForgeStore } from '../../lib/dealers/dealer-forge-store.mjs';
@@ -94,8 +94,7 @@ test('Material filtreras, och Bord motsvaras av gamla Admins bordsgrafik', () =>
   assert.equal(materialFilter('annat').id, 'bakgrund');
   assert.equal(materialFilter().id, 'bakgrund');
   assert.equal(materialFilterHref(materialFilter('bord')), '/admin/ny/material?filter=bord');
-  assert.equal(materialUploadHref(materialFilter('bord')), '/admin/material?filter=bordsgrafik');
-  assert.equal(materialUploadHref(materialFilter('stol')), '/admin/material?filter=stol');
+  assert.deepEqual(['bakgrund', 'bord', 'stol', 'detaljer'].map(id => materialUploadRole(materialFilter(id))), ['background', 'table', null, 'detail'], 'stolar laddas inte upp');
 });
 
 test('Material visar uppmätt före äldre och kortstorlek när en scen använder filen', () => {

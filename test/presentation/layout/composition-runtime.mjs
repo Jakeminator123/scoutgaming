@@ -407,6 +407,7 @@ test('WebGL shader keeps the stored key, its uniforms and the hand passes, and a
     'smoothstep(.17,.22,h.x)*(1.-smoothstep(.45,.50,h.x))','rgb(vec3(skin.x,min(h.y,skin.y),h.z))', // unspill toward skin (:29-30)
     'c.g=min(c.g,mix(max(c.r,c.b)+.02,(c.r+c.b)*.5,edgeW));', // green clamp (:62)
     'step(.1,gx(uv+dir*3.*sourcePx))','iuv=uv+inward*6.*sourcePx','a*=1.-.3*near;', // edge cleaning 3 px / 6 px and choke (:63-80)
+    'if(pass>1.5){vec3 raw=texture2D(image,uv).rgb;float shade=', // contact shadows go in the hands pass only, never on the body
     'float skinPx=step(.2,c.r)*step(c.g,c.r)*step(.06,c.r-c.b)*step(.42*c.r,c.g);','a*=1.-inCard*(1.-skinPx);', // skin in front of the card (:54, :98)
     'if(hasMask>.5) alpha*=texture2D(mask,uv).r;','if(pass>.5&&pass<1.5)alpha*=1.-hands;','if(pass>1.5)alpha*=hands;', // hand passes exactly
     'if(debugMode>1.5){c.rgb=vec3(alpha);alpha=1.;}','alpha*=opacity;gl_FragColor=vec4(c.rgb*alpha,alpha);'])
