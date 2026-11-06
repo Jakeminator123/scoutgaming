@@ -271,7 +271,7 @@ test('actual browser expired Admin login restores the real room view through his
         for (const [kind,value] of Object.entries({project,administration,inventory:{videos:[],families:[]}})) insertDocument.run(kind,JSON.stringify(value));
         const readDocument = kind => JSON.parse(documents.get(kind));
         const storedDocuments = () => [...documents].sort(([a],[b])=>a.localeCompare(b)), storedBefore = storedDocuments();
-        const store = {listOperators:async()=>operators.map(row=>({...row})),getCurrentPackage:async()=>null};
+        const store = {listOperatorPublications:async()=>operators.map(row=>({operator:{...row},package:null,draft:null})),getCurrentPackage:async()=>null};
         const policy = {readSaved:async()=>({project:readDocument('project'),administration:readDocument('administration'),
           projectRevision:project.revision,administrationRevision:'fixture-administration-7'})};
         const scope = {environment:'fixture',workspaceId:'croupier'};

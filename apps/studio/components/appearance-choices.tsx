@@ -47,7 +47,7 @@ export function AppearanceChoices({kind,label,value,effective,choices,disabled=f
     </RadioGroup.Root>
       </div>
     </details>}
-    {missing ? <p role="alert" className={styles.hint}>{t('Det sparade valet finns inte längre i tilldelningen. Välj ett av korten.','The saved choice is no longer in the assignment. Choose one of the cards.')}</p> : null}
+    {missing ? <p role="alert" className={styles.hint}>{t('Det sparade valet går inte längre att använda. Välj ett av korten.','The saved choice can no longer be used. Choose one of the cards.')}</p> : null}
     {!choices.length ? <p className={styles.hint}>{t('Inget att välja för det här spelet.','Nothing to choose for this game.')}</p> : null}
     {value && !disabled ? <button type="button" className={styles.linkButton} data-action={`standard-${kind}`} onClick={() => onChange('')}><RotateCcw size={13} aria-hidden="true"/>{t('Använd standard','Use default')}</button> : null}
   </fieldset>;

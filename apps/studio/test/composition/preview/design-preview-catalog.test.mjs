@@ -22,7 +22,7 @@ function fixture() {
   f.administration.rooms.push({ ...f.room, id: 'not-published', name: 'Draft room' },
     { ...f.room, id: 'other-room', operatorId: 'another', name: 'Another room' });
   const saved = { project: f.project, administration: f.administration, projectRevision: 'project-7', administrationRevision: 'admin-3' };
-  const store = { listOperators: async () => operators, getCurrentPackage: async id => id === f.room.operatorId ? f.pack : null };
+  const store = { listOperatorPublications: async () => operators.map(operator => ({ operator, package: operator.id === f.room.operatorId ? f.pack : null, draft: null })) };
   const policy = { readSaved: async () => saved };
   return { ...f, saved, store, policy, operators };
 }
@@ -145,7 +145,7 @@ test('preview rooms and suspended operators never enter the playable lobby; genu
   assert.deepEqual((await registeredDesignCatalog(f)).lobby.catalogs, []);
   f.administration.rooms[0].state = 'live'; f.operators[0].status = 'suspended';
   assert.deepEqual((await registeredDesignCatalog(f)).lobby.catalogs, []);
-  const empty = await registeredDesignCatalog({ store: { listOperators: async () => [] }, policy: {
+  const empty = await registeredDesignCatalog({ store: { listOperatorPublications: async () => [] }, policy: {
     readSaved: async () => ({ project: { dealers: [], lanes: [] }, administration: { rooms: [] }, projectRevision: 'a', administrationRevision: 'b' }),
   } });
   assert.deepEqual(empty.administration.operators, []);
@@ -155,8 +155,8 @@ test('preview rooms and suspended operators never enter the playable lobby; genu
 
 test('storage failure and cross-operator package mismatch fail closed', async () => {
   const f = fixture();
-  await assert.rejects(registeredDesignCatalog({ ...f, store: { ...f.store, listOperators: async () => { throw Error('offline'); } } }), /offline/);
-  await assert.rejects(registeredDesignCatalog({ ...f, store: { ...f.store, getCurrentPackage: async () => ({ ...f.pack, operatorId: 'other' }) } }), error => error.statusCode === 503);
+  await assert.rejects(registeredDesignCatalog({ ...f, store: { ...f.store, listOperatorPublications: async () => { throw Error('offline'); } } }), /offline/);
+  await assert.rejects(registeredDesignCatalog({ ...f, store: { ...f.store, listOperatorPublications: async () => [{ operator: f.operators[0], package: { ...f.pack, operatorId: 'other' }, draft: null }] } }), error => error.statusCode === 503);
 });
 
 test('a published non-live room retains frozen dealers after saved composition edits', async () => {
@@ -196,7 +196,8 @@ test('catalog request reauthorizes before reads, accepts GET/HEAD only and never
 test('Admin sees an open appearance draft per company; a published or missing draft reads as none', async () => {
   const f = fixture();
   const draft = { operatorId: f.room.operatorId, revision: 2, basePackageRevision: 7, action: 'draft.save', branding: {}, sourcePackageRevision: null };
-  const read = async getBrandingDraft => (await registeredDesignCatalog({ ...f, store: { ...f.store, getBrandingDraft } })).administration.operators.map(row => row.appearanceDraft);
+  const read = async draftOf => (await registeredDesignCatalog({ ...f, store: { ...f.store, listOperatorPublications: async () => Promise.all((await f.store.listOperatorPublications())
+    .map(async row => ({ ...row, draft: await draftOf(row.operator.id) }))) } })).administration.operators.map(row => row.appearanceDraft);
   assert.deepEqual(await read(async id => id === f.room.operatorId ? draft : null), [true, false]);
   assert.deepEqual(await read(async () => ({ ...draft, action: 'draft.publish' })), [false, false]);
   assert.deepEqual(await read(async () => null), [false, false]);
