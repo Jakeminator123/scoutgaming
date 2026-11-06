@@ -23,6 +23,7 @@ import { createDealerStudioService } from './dealer-studio-service.mjs';
 import { inspectStudioVideo } from '../layer-media-inspection.mjs';
 import { createDealerForgeStore, ACTIVE_STATUSES } from './dealer-forge-store.mjs';
 import { createRunwayClient, runwayConfigured, RunwayError, TASK_ID } from '../runway-client.mjs';
+import { SNABB_RESERVED_CODE, SNABB_RESERVED_MESSAGE, createSnabbReservations } from '../snabb-reservation.mjs';
 
 export class ForgeError extends Error {
   constructor(message, { status = 422, code = 'forge_invalid_request' } = {}) { super(message); this.name = 'ForgeError'; this.statusCode = status; this.code = code; }
@@ -47,7 +48,7 @@ export function createDealerForgeService({ repository, scope, env = process.env,
   now = Date.now, runwayFactory = options => createRunwayClient(options), fetchImpl = fetch, store = createDealerForgeStore({ repository, scope, now }),
   images = { normalizeAnchor, markCardTarget, tableGuide, backgroundGuide, tableLayerFromMagenta, backgroundLayer, poseFromGenerated, inspectStudioImage },
   inspectVideo = inspectStudioVideo,
-  privateMedia = { get: getPrivateMedia, put: putPrivateMedia } } = {}) {
+  privateMedia = { get: getPrivateMedia, put: putPrivateMedia }, reservations = createSnabbReservations({ repository, scope }) } = {}) {
   if (!repository?.readDocument || !repository?.registerMedia || typeof mutationTransaction !== 'function' || typeof videoRegistry !== 'function') fail('Forge-tjänsten saknar repository, transaktion eller mediaregister.', 503, 'forge_configuration');
   const mediaOptions = { env: Object.freeze({ ...env }), cacheDir: join(tmpdir(), 'croupier-private-media') };
   const runway = () => runwayFactory({ env, fetchImpl });
@@ -316,10 +317,14 @@ export function createDealerForgeService({ repository, scope, env = process.env,
       return value.dealers.filter(row => !trash.has(row.id)).map(row => ({ id: row.id, label: row.label }));
     },
 
-    async createDealer({ dealerId, label }, { actor, stillAuthorized }) {
+    // snabbKedja: snabbjobbets import skapar sin egen reserverade dealer (snabb-reservation.mjs); alla andra nekas ett
+    // id som ett pågående snabbjobb har reserverat.
+    async createDealer({ dealerId, label }, { actor, stillAuthorized, snabbKedja = null }) {
       actor = validateActor(actor);
       if (!isDealerId(dealerId)) fail('Dealer-id ska vara små bokstäver/siffror med bindestreck, högst 40 tecken.', 422, 'forge_invalid_dealer');
       if (typeof label !== 'string' || !label.trim() || label.length > 120) fail('Ange ett visningsnamn (1–120 tecken).', 422, 'forge_invalid_dealer');
+      const owner = (await reservations.reserved([dealerId])).get(dealerId);
+      if (owner && owner !== snabbKedja) fail(SNABB_RESERVED_MESSAGE, 409, SNABB_RESERVED_CODE);
       const { revision, value } = await project();
       let next;
       try { next = addDealer(value, dealerId, label.trim()); } catch (error) { fail(error?.errors?.join(' ') || error.message || 'Dealern kunde inte läggas till.', 422, 'forge_invalid_dealer'); }
