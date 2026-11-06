@@ -199,7 +199,9 @@ export function createIdleAdviceService({ director, projectModel, settings, sett
   // distributed exactly-once guarantee; the client also consumes each native ID.
   const jobs = new Map();
   let active = 0;
-  return async function advise(body, { signal, fetchImpl: requestFetch = fetchImpl, cacheScope, ledgerScope = cacheScope, videoRegistry: requestRegistry, committedEvent = false, committedChat = false } = {}) {
+  // onModelAdvice: called once, right before the provider is asked (no matched phrase chose the clip). A room chat
+  // answer stops waiting for its reaction there; the model's advice follows on its own (shared-room-chat.mjs).
+  return async function advise(body, { signal, fetchImpl: requestFetch = fetchImpl, cacheScope, ledgerScope = cacheScope, videoRegistry: requestRegistry, committedEvent = false, committedChat = false, onModelAdvice = null } = {}) {
     if (cacheScope !== undefined && (typeof cacheScope !== 'string' || !/^[a-f0-9]{64}$/.test(cacheScope))) fail('idle_advice_invalid_owner_scope');
     if (ledgerScope !== undefined && (typeof ledgerScope !== 'string' || !/^[a-f0-9]{64}$/.test(ledgerScope))) fail('idle_advice_invalid_owner_scope');
     const checked = validateBody(body, now(), committedEvent, committedChat);
@@ -267,6 +269,7 @@ export function createIdleAdviceService({ director, projectModel, settings, sett
       const boundedFetch = (url, options = {}) => requestFetch(url, { ...options,
         signal: AbortSignal.any([deadlineSignal, ...(options.signal ? [options.signal] : []), ...(signal ? [signal] : [])]) });
       let reply;
+      if (typeof onModelAdvice === 'function') try { onModelAdvice(); } catch {}
       active++; job.attempted = true;
       try {
         if (configured.remoteUrl) {
