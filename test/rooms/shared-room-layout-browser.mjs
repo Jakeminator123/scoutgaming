@@ -533,3 +533,48 @@ test('Chrome seat markers: the place marker stands on the card landing and the b
   }
   assert.deepEqual(fixture.unexpected, []); assert.deepEqual(fixture.pageErrors, []);
 });
+
+// Production 6 Nov 2026 (Vera · Nordisk, placement J1h, 1920x1080): a viewer's status line and Nästa runda stood on
+// box 4's chips after the round. The bottom controls must keep clear of every visible part of a box (spot, number,
+// place marker, cards, totals) in every phase, for a seated player and a viewer, at two placements (J1h and the larger
+// dealer J3, with lower, wider boxes) and when the placement changes under an open table without a new snapshot.
+test('Chrome bottom controls clear of the boxes: placements J1h and J3, every phase, seated and viewing', { skip, timeout: 600000 }, async t => {
+  const fixture = await openLayoutFixture(browserModule, { channel });
+  t.after(() => fixture.close());
+  const viewing = (phase, version) => { const s = tableSnapshot({ version, active: false, others: { 3: 'bob' }, phase, bets: { 3: { main: 25 } }, plan: past(),
+    round: { id: 'round-a', phase: phase === 'round' ? 'decisions' : 'settled', active: 0, holeDraw: 20, hands: cards([3]),
+      dealer: phase === 'round' ? [{ r: '9', s: 'D', shoeDraw: 1 }] : [{ r: '9', s: 'D', shoeDraw: 1 }, { r: '8', s: 'C', shoeDraw: 20 }], legalActions: [] } });
+    return s; };
+  const phases = [['väntar', v => tableSnapshot({ version: v, active: false })], ['insats', v => tableSnapshot({ version: v, own: [3], bets: { 3: { main: 25 } } })],
+    ['hand', v => decision([3, 4], v)], ['hand, åskådare', v => viewing('round', v)], ['avslutad', v => settled([3, 4], v)], ['avslutad, åskådare', v => viewing('settled', v)]];
+  // Only what covers a box counts here. At 1366x768 the J1h row itself is tighter than two 44 px spots (59 px apart at
+  // 1920 px wide, about 42 px at 1366): that is the placement's to solve, not the bottom controls'.
+  const covering = list => list.filter(finding => / täcker /.test(finding));
+  const findings = [];
+  for (const viewport of [{ width: 1920, height: 1080 }, { width: 1536, height: 864 }, { width: 1366, height: 768 }, { width: 390, height: 844 }]) {
+    for (const plane of ['j1h', 'j3']) {
+      // One page per viewport and placement; the phases follow as the server's successive snapshots.
+      const { page, context, show } = await fixture.open(viewport, { plane });
+      for (const [index, [label, snapshot]] of phases.entries()) {
+        await show(snapshot(index + 2));
+        await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+        for (const finding of covering(await page.evaluate(measureLayout))) findings.push(`${viewport.width}x${viewport.height} ${plane} ${label}: ${finding}`);
+        // On a wide screen the bottom controls give way to the boxes, so J3's row fits without the layout's "Kort eller
+        // insatsplatser ryms inte" (the presentation once bounded it by the controls' height, beside the row too).
+        const warning = await page.evaluate(() => window.fixture.projection?.geometryWarning ?? null);
+        if (plane === 'j3' && viewport.width > 860 && warning) findings.push(`${viewport.width}x${viewport.height} j3 ${label}: ${warning}`);
+      }
+      await context.close();
+    }
+    // The placement changes under an open table after the round (a late table or dealer plane): the seats move and the
+    // bottom controls follow them without a new snapshot.
+    const { page, context, show } = await fixture.open(viewport, { plane: 'j1h' });
+    await show(viewing('settled', 2));
+    await page.evaluate(() => window.fixture.placement('j3'));
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    for (const finding of covering(await page.evaluate(measureLayout))) findings.push(`${viewport.width}x${viewport.height} j1h→j3 avslutad, åskådare: ${finding}`);
+    await context.close();
+  }
+  assert.deepEqual(findings, []);
+  assert.deepEqual(fixture.unexpected, []); assert.deepEqual(fixture.pageErrors, []);
+});
