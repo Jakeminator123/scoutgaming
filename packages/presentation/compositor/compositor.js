@@ -1,4 +1,4 @@
-import {stageGeometry,backgroundRect,foregroundShift,tableRect} from './geometry.js';
+import {stageGeometry,backgroundRect,sceneShift,tableRect} from './geometry.js';
 /* One WebGL compositor, one decoded dealer frame, multiple complementary passes.
  * No AI segmentation; split mask is an explicit authoring aid.
  * Green-screen clips get Kevin's matte refinement (kevin/.../public/dealer-layer.js @ 5aa7ed10):
@@ -186,7 +186,7 @@ precision mediump float;
     const scale=heldScale(this,dims);const width=Math.round(dims[0]*scale),height=Math.round(dims[1]*scale);
     if(this.canvas.width!==width||this.canvas.height!==height){this.canvas.width=width;this.canvas.height=height;}
     gl.viewport(0,0,width,height);gl.clearColor(.018,.025,.04,1);gl.clear(gl.COLOR_BUFFER_BIT);
-    const get=role=>assets.get(scene[role]),background=get('background'),shift=foregroundShift(scene,background,dims),moved=([left,...rest])=>[left+shift,...rest];
+    const get=role=>assets.get(scene[role]),background=get('background'),[shiftX,shiftY]=sceneShift(scene,background,dims),moved=([left,top,...rest])=>[left+shiftX,top+shiftY,...rest];
     const rect=moved([x,y,1080*s,1920*s]),dealerRect=scene.dealerAspect?moved([(dims[0]-1920*s*scene.dealerAspect)/2+scene.stage[scene.layout].x*dims[0],y,1920*s*scene.dealerAspect,1920*s]):rect;
     const sceneRect=(a,t)=>moved([x+t.x*1080*s,y+t.y*1920*s,t.width*1080*s,t.width*1080*s*(a.height/a.width)]);
     if(scene.show.background&&background?.el)this.draw(background.el,backgroundRect(scene,background,dims));
@@ -250,7 +250,7 @@ class CanvasFallback {
   render(scene,actor,assets,cards){const {dims,s,x,y}=stageGeometry(scene),width=dims[0]/3,height=dims[1]/3;
     if(this.canvas.width!==width||this.canvas.height!==height){this.canvas.width=width;this.canvas.height=height;}
     const ctx=this.ctx;ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#05070b';ctx.fillRect(0,0,width,height);ctx.scale(1/3,1/3);
-    const get=role=>assets.get(scene[role]),bg=get('background'),shift=foregroundShift(scene,bg,dims),moved=([left,...rest])=>[left+shift,...rest];
+    const get=role=>assets.get(scene[role]),bg=get('background'),[shiftX,shiftY]=sceneShift(scene,bg,dims),moved=([left,top,...rest])=>[left+shiftX,top+shiftY,...rest];
     const rect=(a,trans)=>moved([x+trans.x*1080*s,y+trans.y*1920*s,trans.width*1080*s,trans.width*1080*s*a.height/a.width]);
     const draw=(el,r)=>{if(el&&(!(el instanceof HTMLVideoElement)||el.readyState>=2))ctx.drawImage(el,...r);};
     if(scene.show.background&&bg?.el)draw(bg.el,backgroundRect(scene,bg,dims));

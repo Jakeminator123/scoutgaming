@@ -1,7 +1,7 @@
 import {clampLook} from '../../../packages/presentation/compositor/geometry.js';
 // Panorering in the game: pointer, touch and keyboard looking for a background's experience.pan (Palma Lounge's
 // lounge-photo-scene.tsx camera, dragLook in lounge-view-geometry.ts). Decorative only: the look moves the whole scene
-// (the background the most, geometry.js foregroundShift), never the reference plane or any measured place. A press on a control is never captured, and a press that stays
+// as one camera (geometry.js sceneShift), never the reference plane or any measured place. A press on a control is never captured, and a press that stays
 // under the drag threshold is an ordinary click. With prefers-reduced-motion nothing moves by itself (no easing,
 // no recentring, no mouse look), but dragging and the keys still work. Jakob 6 Nov 2026: "mycket mer animatisk, där man
 // kan dra och få bakgrunden att släppa tillbaka till standard". The drag grows soft towards the edge, and on release
@@ -15,9 +15,10 @@ const SPRING_STIFFNESS = 8e-5, SPRING_DAMPING = .009, SPRING_STEP_MS = 4, MAX_FR
 const KNEE = .7, EDGE = .3;
 const softLook = value => {const size = Math.abs(value);return size <= KNEE ? value : Math.sign(value)*(KNEE+EDGE*(1-Math.exp(-(size-KNEE)/EDGE)));};
 const rawLook = value => {const size = Math.min(Math.abs(value),1-1e-6);return size <= KNEE ? value : Math.sign(value)*(KNEE-EDGE*Math.log(1-(size-KNEE)/EDGE));};
-// Presses that start here belong to the game, chat or Admin controls.
+// Presses that start here belong to the game, chat or Admin controls. #seats itself is not one: it spans the table, and
+// a press on the bare felt drags the scene like a press on the room.
 export const PAN_CONTROLS = 'button,a[href],input,select,textarea,label,summary,details,[role="button"],[role="slider"],[role="dialog"],[role="menu"],[role="listbox"],'
-  + '[contenteditable=""],[contenteditable="true"],[data-no-pan],#hud-top,#hud-bottom,#chat,#seats,.seat,.spot,.chip,#player-choices';
+  + '[contenteditable=""],[contenteditable="true"],[data-no-pan],#hud-top,#hud-bottom,#chat,.seat,.spot,.chip,#player-choices';
 
 /** Look after a drag of `delta` client px from `start`; `travel` is the client px a full look moves the picture. */
 export function dragLook(start, delta, travel) {

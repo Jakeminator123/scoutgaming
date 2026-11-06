@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {backgroundRect,backgroundTravel,clampLook,foregroundShift,stageGeometry,tableRect,BACKGROUND_PAN_VERTICAL,SCENE_PAN_DEPTH,SCENE_PAN_LIMIT} from '../../../packages/presentation/compositor/geometry.js';
+import {backgroundRect,backgroundTravel,clampLook,sceneShift,stageGeometry,tableRect,BACKGROUND_PAN_VERTICAL} from '../../../packages/presentation/compositor/geometry.js';
 import {normalizeBackgroundAnimationProfile,backgroundAnimationReviewKey} from '../../../packages/presentation/contracts/background-animation-profile.mjs';
 import {validateBackgroundExperience} from '../../../packages/presentation/contracts/background-experience.mjs';
 import {BACKGROUND_PAN_DEFAULTS,normalizeBackgroundPan,activeBackgroundPan,backgroundPanFields,backgroundPanFromFields} from '../../../packages/presentation/contracts/background-pan.mjs';
@@ -269,7 +269,7 @@ test('in the game the painted scene gets the view: the reference plane stays, th
     c.renderFrame({videoWidth:1920,videoHeight:1080});
     close(renders.at(-1).backgroundView.lookX,.5,'drag');
     assert.equal(JSON.stringify(c.referencePlane()),plane,'cards, seats and table keep their plane');assert.equal(JSON.stringify(renders.at(-1).stage),stage);
-    assert.ok(Number.parseFloat(g.host.style.getPropertyValue('--scene-pan-x'))<0,'the seats and cards go with the painted table');
+    close(Number.parseFloat(g.host.style.getPropertyValue('--scene-pan-x')),-52.8,'the seats and cards go as far as the finger');
     g.fire('pointerup',{clientX:847.2});
     c.setBackground(id(2));c.renderFrame({videoWidth:1920,videoHeight:1080});
     assert.equal(renders.at(-1).backgroundView,undefined,'another background is not this experience');
@@ -288,17 +288,19 @@ test('in the game the painted scene gets the view: the reference plane stays, th
   }
 });
 
-test('a look moves the whole scene: the table, dealer and cards follow the background part of the way, sideways only',()=>{
+test('a look is one camera: the table, dealer and cards move exactly as far as the background, and the rest position is the plane',()=>{
   const scene={layout:'desktop',backgroundFit:'cover',backgroundTransform:{desktop:{scale:1,x:0,y:0}}},asset={width:1920,height:1080},dims=DIMS.desktop;
-  const pan={enabled:true,rangeDesktop:.09,rangeMobile:.72,recenterMs:1000,zoom:1.2},at=lookX=>({pan,lookX,lookY:1});
-  const travel=backgroundRect(scene,asset,dims,at(0))[0]-backgroundRect(scene,asset,dims,at(1))[0];
-  assert.equal(foregroundShift(scene,asset,dims,at(0)),0,'at rest it stands on its reference plane');
-  assert.ok(Math.abs(foregroundShift(scene,asset,dims,at(1))+travel*SCENE_PAN_DEPTH)<1e-9,'a look to the right moves it left, less than the background');
-  assert.equal(foregroundShift(scene,asset,dims,at(-1)),-foregroundShift(scene,asset,dims,at(1)));
-  // A phone's background travels far: the table keeps to its share of the stage.
-  const phone={...scene,layout:'mobile',backgroundTransform:{mobile:{scale:1,x:0,y:0}}};
-  assert.equal(foregroundShift(phone,asset,DIMS.mobile,at(1)),-DIMS.mobile[0]*SCENE_PAN_LIMIT);
-  assert.equal(foregroundShift(scene,asset,dims,null),0);assert.equal(foregroundShift(scene,null,dims,at(1)),0,'no background, no look');
+  const pan={enabled:true,rangeDesktop:.09,rangeMobile:.72,recenterMs:1000,zoom:1.2},at=(lookX,lookY=0)=>({pan,lookX,lookY});
+  const rest=backgroundRect(scene,asset,dims,at(0));
+  assert.deepEqual(sceneShift(scene,asset,dims,at(0)),[0,0],'at rest it stands on its reference plane');
+  for(const look of [[1,0],[-1,0],[.5,-.5],[.25,1]]){
+    const moved=backgroundRect(scene,asset,dims,at(...look)),[x,y]=sceneShift(scene,asset,dims,at(...look));
+    close(x,moved[0]-rest[0],'sideways as far as the background');close(y,moved[1]-rest[1],'upwards and downwards too');
+  }
+  // The zoom leaves room for the whole travel, and the table its margin at rest: no rail is cut until the scene is dragged.
+  close(sceneShift(scene,asset,dims,at(1))[0],-.09*1920,'the published range');
+  assert.ok(rest[0]+.09*1920<=0&&rest[0]+rest[2]-.09*1920>=1920,'the background still covers the stage at full travel');
+  assert.deepEqual(sceneShift(scene,asset,dims,null),[0,0]);assert.deepEqual(sceneShift(scene,null,dims,at(1)),[0,0],'no background, no look');
 });
 
 test('a scene still never looks aside: the pan zooms the background at the centre, table and dealer are unchanged',()=>{
