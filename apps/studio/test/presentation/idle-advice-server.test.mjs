@@ -145,9 +145,55 @@ test('a matched phrase condition plays its clip directly; the model is not asked
   const shadow=phraseBody(),s=fixture();shadow.mode='shadow';const recorded=await s.advise(shadow,{committedChat:true});
   assert.equal(recorded.videoId,null);assert.equal(recorded.wouldChooseId,variant);assert.equal(s.calls.length,0);
   for(const text of ['Vanlig fråga','Ulf Lundellian']){
+    // No phrase hit: the clip with a phrase and a description is still a free candidate (Admin:
+    // "Ett sparat frasvillkor ändrar inte klippets urvalsläge"); the model chooses.
     const other=phraseBody(),g=fixture();other.observedChat.messages[0].text=text;
-    assert.equal((await g.advise(other,{committedChat:true})).videoId,null);assert.equal(g.calls.length,0);
+    const chosen=await g.advise(other,{committedChat:true});
+    assert.equal(g.calls.length,1,text);assert.equal(chosen.provider,'responded',text);assert.equal(chosen.videoId,variant,text);
+    const sent=JSON.parse(g.calls[0].payload.messages.find(message=>message.role==='user').content);
+    assert.deepEqual(sent.candidates.map(item=>item.variantId).sort(),[choice(),'linnea.idle.ready.standard'].sort(),text);
+    assert.equal(sent.candidates.find(item=>item.variantId===choice()).label,'Knuten näve när spelaren nämner Ulf Lundell.');
   }
+});
+test('Orbit: a phrase clip and a plain clip are both free candidates; "Klia dig i huvudet" plays its clip without the model',async()=>{
+  const decline=input=>({requestId:input.requestId,catalogRevision:input.catalogRevision,variantId:'linnea.idle.ready.standard'});
+  const setup=()=>{
+    const value=body();value.sourceRef.kind='room-chat';
+    const own=policy(value.project),line=value.project.lines.find(row=>row.dealerId==='linnea'&&row.eventId==='idle.ready');
+    for(const item of own.variants)if(item.use==='openclaw')item.use='manual',item.automatic=null;
+    const [scratch,nod]=own.variants.slice(0,2);
+    Object.assign(scratch,{use:'openclaw',automatic:null,description:'Kliar sig i huvudet när spelaren ber om det eller undrar.'});
+    Object.assign(nod,{use:'openclaw',automatic:null,description:'Ler och nickar vänligt mot spelaren.'});
+    value.project.triggers.push({id:'studio.chat.scratch',label:'Spelaren säger: Klia dig i huvudet',category:'social',path:CHAT_CLIP_PATHS.player,op:'includes',value:'Klia dig i huvudet'});
+    line.variants.push({...structuredClone(line.variants[0]),id:'linnea.idle.ready.scratch',label:'Kliar sig',priority:100,videoGenerationId:scratch.videoId,triggerIds:['studio.chat.scratch']});
+    return {value,scratch:scratch.videoId,nod:nod.videoId,registry:registeredIdleInventory(cloud.inventory,{dealerId:'linnea',policy:policy(value.project)})};
+  };
+  const hit=setup(),f=fixture({answer:decline,registry:hit.registry});
+  hit.value.observedChat.messages=[{role:'user',text:'klia dig i huvudet',at:iso(EPOCH)}];
+  const played=await f.advise(hit.value,{committedChat:true});
+  assert.equal(played.provider,'phrase_match');assert.equal(played.videoId,hit.scratch);assert.equal(f.calls.length,0,'a phrase hit never asks the model');
+  const near=setup(),g=fixture({registry:near.registry,answer:input=>({requestId:input.requestId,catalogRevision:input.catalogRevision,variantId:choice(near.scratch)})});
+  near.value.observedChat.messages=[{role:'user',text:'klia dig i håret',at:iso(EPOCH)}];
+  const chosen=await g.advise(near.value,{committedChat:true});
+  assert.equal(g.calls.length,1,'without a hit the model is asked');
+  const sent=JSON.parse(g.calls[0].payload.messages.find(message=>message.role==='user').content);
+  assert.deepEqual(sent.candidates.map(item=>item.variantId).sort(),[choice(near.scratch),choice(near.nod),'linnea.idle.ready.standard'].sort());
+  assert.equal(chosen.provider,'responded');assert.equal(chosen.videoId,near.scratch,'the model may choose the phrase clip itself');
+});
+test('copies of one film (same media, same sha256 or same description) are shown to the model once',async()=>{
+  const value=body();value.sourceRef.kind='room-chat';value.observedChat.messages=[{role:'user',text:'Hur mår du idag?',at:iso(EPOCH)}];
+  const own=policy(value.project);
+  for(const item of own.variants)if(item.use==='openclaw')item.use='manual',item.automatic=null;
+  const rows=own.variants.slice(0,5);
+  const texts=['Rättar till håret.','Rättar till håret.','Kopia med egen text.','Rättar till HÅRET.','Ler och nickar.'];
+  rows.forEach((item,n)=>Object.assign(item,{use:'openclaw',automatic:null,description:texts[n]}));
+  const registry=registeredIdleInventory(cloud.inventory,{dealerId:'linnea',policy:own});
+  // The third is a byte copy of the first under another media id.
+  registry.videos.find(video=>video.id===rows[2].videoId).sha256=registry.videos.find(video=>video.id===rows[0].videoId).sha256;
+  const f=fixture({registry});
+  await f.advise(value,{committedChat:true});
+  const sent=JSON.parse(f.calls[0].payload.messages.find(message=>message.role==='user').content);
+  assert.deepEqual(sent.candidates.map(item=>item.variantId).sort(),[choice(rows[0].videoId),choice(rows[4].videoId),'linnea.idle.ready.standard'].sort());
 });
 test('Veras phrases: every hair phrase picks its hair clip, hej picks the nod, other lines are not forced',async()=>{
   const decline=input=>({requestId:input.requestId,catalogRevision:input.catalogRevision,variantId:'linnea.idle.ready.standard'});
@@ -168,13 +214,18 @@ test('Veras phrases: every hair phrase picks its hair clip, hej picks the nod, o
     const {value,ids}=setup(),f=fixture({answer:decline,registry:registeredIdleInventory(cloud.inventory,{dealerId:'linnea',policy:policy(value.project)})});
     value.observedChat.messages=[{role:'user',text,at:iso(EPOCH)}];
     const result=await f.advise(value,{committedChat:true});
-    assert.equal(result.videoId,index===null?null:ids[index],text);assert.equal(f.calls.length,0,text);
-    assert.equal(result.provider,index===null?'only_standard_no_model':'phrase_match',text);
+    assert.equal(result.videoId,index===null?null:ids[index],text);assert.equal(f.calls.length,index===null?1:0,text);
+    assert.equal(result.provider,index===null?'responded':'phrase_match',text);
+    if(index===null){
+      // Without a hit the model chooses among Veras clips; the three hair copies share one description and count once.
+      const sent=JSON.parse(f.calls[0].payload.messages.find(message=>message.role==='user').content);
+      assert.deepEqual(sent.candidates.map(item=>item.variantId).sort(),[choice(ids[0]),choice(ids[3]),'linnea.idle.ready.standard'].sort());
+    }
   }
   const free=body();free.sourceRef.kind='room-chat';free.observedChat.messages=[{role:'user',text:'Hur mår du idag?',at:iso(EPOCH)}];
   policy(free.project).variants.find(row=>row.videoId===variant).description='Ler och nickar vänligt mot spelaren.';
   const g=fixture();const chosen=await g.advise(free,{committedChat:true});
-  assert.equal(g.calls.length,1,'without a phrase gate the model chooses freely');assert.equal(chosen.videoId,variant);assert.equal(chosen.provider,'responded');
+  assert.equal(g.calls.length,1,'without a phrase the model chooses freely');assert.equal(chosen.videoId,variant);assert.equal(chosen.provider,'responded');
 });
 
 test('onModelAdvice marks the step where no phrase chose the clip: once, before the model, never on a phrase match',async()=>{
@@ -188,19 +239,27 @@ test('onModelAdvice marks the step where no phrase chose the clip: once, before 
   assert.deepEqual(seen,[0],'reported once, before the provider was contacted');assert.equal(chosen.provider,'responded');assert.equal(chosen.videoId,variant);
 });
 test('history, generated reply and untrusted renderer observation cannot satisfy played or current player conditions',async()=>{
+  const decline=input=>({requestId:input.requestId,catalogRevision:input.catalogRevision,variantId:null});
   for(const mode of ['played','latest','renderer']){
-    const value=phraseBody(mode==='played'?CHAT_CLIP_PATHS.playedDealer:CHAT_CLIP_PATHS.player),f=fixture();
+    const value=phraseBody(mode==='played'?CHAT_CLIP_PATHS.playedDealer:CHAT_CLIP_PATHS.player),f=fixture({answer:decline});
     if(mode==='latest')value.observedChat.messages=[{role:'user',text:'Ulf Lundell',at:iso(EPOCH-1000)},
       {role:'user',text:'Vanlig fråga',at:iso(EPOCH)},{role:'assistant',text:'ULF LUNDELL',at:iso(EPOCH)}];
     if(mode==='renderer')value.sourceRef.kind='renderer-idle';
     const result=await f.advise(value,{committedChat:mode!=='renderer'});
-    assert.equal(result.videoId,null,mode);assert.equal(f.calls.length,0,mode);
+    // No phrase hit: the clip stays a free candidate, so only the model (here abstaining) may choose it.
+    assert.equal(result.videoId,null,mode);assert.equal(result.provider,'responded',mode);assert.equal(f.calls.length,1,mode);
   }
 });
-test('a second binding cannot strip the condition from the same reaction video',async()=>{
+test('a second binding without a phrase neither hides the phrase nor duplicates the candidate',async()=>{
   const value=phraseBody(),line=value.project.lines.find(row=>row.dealerId==='linnea'&&row.eventId==='idle.ready'),f=fixture();
   line.variants.push({...line.variants.at(-1),id:'linnea.idle.ready.alias',triggerIds:[]});
-  assert.equal((await f.advise(value,{committedChat:true})).videoId,null);assert.equal(f.calls.length,0);
+  const played=await f.advise(value,{committedChat:true});
+  assert.equal(played.provider,'phrase_match');assert.equal(played.videoId,variant);assert.equal(f.calls.length,0);
+  const other=phraseBody(),g=fixture();other.project.lines.find(row=>row.dealerId==='linnea'&&row.eventId==='idle.ready').variants
+    .push({...line.variants.at(-2),id:'linnea.idle.ready.alias',triggerIds:[]});
+  other.observedChat.messages[0].text='Vanlig fråga';
+  await g.advise(other,{committedChat:true});
+  assert.equal(JSON.parse(g.calls[0].payload.messages.find(message=>message.role==='user').content).candidates.length,2,'one film, one candidate, plus the baseline');
 });
 test('per-request owned transports remain separate while the idle service retains its shared concurrency guard', async()=>{
   const f=fixture({configured:remote(),fetchImpl:noFetch}),calls=[],pending=[];
