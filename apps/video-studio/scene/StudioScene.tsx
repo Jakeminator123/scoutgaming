@@ -10,7 +10,7 @@ import { clockAngle, eventAt } from './clock.mjs';
 import { backgroundLayout, calibrationPairs, chairRect, dealerPlacement, getTableGeometry, planeToScene, sceneDims, tableStripRect, type DealerComposition, type DealerPlacement, type TableGeometry } from './geometry.mjs';
 import { PhotoBackground, type InteractAction } from './PhotoBackground';
 import { BackgroundLoop } from './BackgroundLoop';
-import { DealerLayer, type DealerFixed } from './DealerLayer';
+import { DealerLayer, type DealerFixed, type DealerPlayback } from './DealerLayer';
 import { EditHandles, type Selection, type SceneEdits } from './EditHandles';
 import { mediaUrl, preloadImage, useBarrier } from './barrier';
 import type { RoomFrame } from './Room3D';
@@ -29,6 +29,8 @@ export type StudioSceneProps = {
   layout: Layout; tableFront?: boolean; mode: 'live' | 'fixed'; timeMs: number;
   schedule: ScheduledEvent[]; interactive: InteractiveState; onInteract?: (action: InteractAction) => void;
   dealerFixed?: DealerFixed | null;
+  /** Spela sekvensen i studion: dealerklippen spelas mot klockan i stället för att spolas per ruta. */
+  dealerPlayback?: DealerPlayback | null;
   /** Scenens dealerFit för vyn (Admins dealer {scale, x, y}), när den gäller just bordet och dealern. */
   dealerFit?: DealerComposition | null;
   measure?: boolean; hidden?: ReadonlySet<LayerName>; paused?: boolean; exportMode?: boolean;
@@ -72,7 +74,7 @@ function Room3DLayer({ background, frame, onInteract, withDealer, exportMode }: 
 }
 
 export function StudioScene(props: StudioSceneProps) {
-  const { background, table, chair, dealer, layout, tableFront = false, mode, timeMs, schedule, interactive, onInteract, dealerFixed, dealerFit = null, measure = false, hidden, paused, exportMode = false, selection, edits, selectedSeat = null } = props;
+  const { background, table, chair, dealer, layout, tableFront = false, mode, timeMs, schedule, interactive, onInteract, dealerFixed, dealerPlayback = null, dealerFit = null, measure = false, hidden, paused, exportMode = false, selection, edits, selectedSeat = null } = props;
   const id = useId().replaceAll(':', '');
   const geometry = computeGeometry(table, chair, dealer, layout, dealerFit);
   const [W, H] = geometry.dims;
@@ -80,11 +82,11 @@ export function StudioScene(props: StudioSceneProps) {
   const show = (layer: LayerName) => !hidden?.has(layer);
   const fullScene = mode === 'fixed' && Boolean(dealerFixed?.fullScene);
   const bgRect = background ? backgroundLayout(background.frame, layout) : null;
-  const tableUrl = table ? mediaUrl(table.media.path) : '';
+  const tableUrl = table ? mediaUrl(table.media.path, table.media.sha256) : '';
   const placement = geometry.dealer;
   const dealerVisible = Boolean(dealer && placement && show('dealer') && (mode === 'live' || dealerFixed));
   const tableLayer = table && geometry.table && show('table') && !fullScene && <g data-layer="table"><ImageLayer url={tableUrl} rect={geometry.table.rect} label="bord" /></g>;
-  const dealerLayer = dealerVisible && dealer && placement && <DealerLayer dealer={dealer} placement={placement} mode={mode} fixed={dealerFixed} sceneDims={geometry.dims} paused={paused} preserveDrawingBuffer={exportMode} />;
+  const dealerLayer = dealerVisible && dealer && placement && <DealerLayer dealer={dealer} placement={placement} mode={mode} fixed={dealerFixed} playback={dealerPlayback} sceneDims={geometry.dims} paused={paused} preserveDrawingBuffer={exportMode} />;
 
   return <svg className="vs-scene-svg" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet" data-layout={layout} data-time-ms={timeMs} data-active-event={event?.id ?? ''} role="img" aria-label="Scenen">
     <rect width={W} height={H} fill="var(--vs-scene-empty, #101010)" />
@@ -93,7 +95,7 @@ export function StudioScene(props: StudioSceneProps) {
         ? <Room3DLayer background={background} frame={{ timeMs, event, interactive }} onInteract={onInteract} withDealer={dealerVisible} exportMode={exportMode} />
         : background.media && <BackgroundImage background={background} layout={layout} mode={mode} paused={paused} timeMs={timeMs} schedule={schedule} interactive={interactive} onInteract={onInteract} measure={measure} />}
     </svg>}
-    {chair && geometry.chair && show('chair') && !fullScene && <g data-layer="chair"><ImageLayer url={mediaUrl(chair.media.path)} rect={geometry.chair} label="stol" /></g>}
+    {chair && geometry.chair && show('chair') && !fullScene && <g data-layer="chair"><ImageLayer url={mediaUrl(chair.media.path, chair.media.sha256)} rect={geometry.chair} label="stol" /></g>}
     {tableFront && dealerLayer}
     {tableLayer}
     {table && geometry.table && show('cards') && !fullScene && !exportMode && (measure || selection === 'table') && <CardMarkers geometry={geometry.table} selected={selectedSeat} />}
@@ -113,7 +115,7 @@ export function StudioScene(props: StudioSceneProps) {
 
 /** Fotobakgrunden; med `loop` i filen ritas loopen över stillbilden (BackgroundLoop, README §5). */
 function BackgroundImage({ background, layout, mode, paused, timeMs, schedule, interactive, onInteract, measure }: { background: BackgroundDoc; layout: Layout; mode: 'live' | 'fixed'; paused?: boolean; timeMs: number; schedule: ScheduledEvent[]; interactive: InteractiveState; onInteract?: (action: InteractAction) => void; measure: boolean }) {
-  const barrier = useBarrier(), url = mediaUrl(background.media!.path);
+  const barrier = useBarrier(), url = mediaUrl(background.media!.path, background.media!.sha256);
   useLayoutEffect(() => { barrier?.track('bakgrund', preloadImage(url)); }, [url, barrier]);
   const base = background.loop ? <BackgroundLoop loop={background.loop} frame={background.frame} mode={mode} timeMs={timeMs} paused={paused} /> : null;
   return <PhotoBackground background={background} src={url} event={eventAt(schedule, timeMs)} interactive={interactive} timeMs={timeMs} clockDegrees={clockAngle(schedule, timeMs)} onInteract={onInteract} showGuides={measure} base={base} layout={layout} mode={mode} />;

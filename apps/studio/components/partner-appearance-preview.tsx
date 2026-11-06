@@ -72,15 +72,15 @@ export function PartnerAppearancePreview({server,branding,scope,operatorSlug,lan
   return <section className={styles.preview} aria-label={t('Så ser spelaren det','What the player sees')}>
     <header className={styles.previewHeader}><h4>{t('Så ser spelaren det','What the player sees')}</h4>{room&&lane?<div className={styles.previewTools}>{previewControls}{reload}</div>:null}</header>
     {!scope?<label className={styles.row}>{t('Visa spelbord','Show table')}<select aria-label={t('Förhandsvisa spelbord','Preview table')} value={room?.id??''} onChange={event=>setChosenRoom(event.target.value)}>{server.rooms?.map(row=><option key={row.id} value={row.id}>{row.label}</option>)}</select></label>:null}
-    {!room||!lane?empty(t('Det finns inget öppet spelbord med den här miljön att visa.','There is no open table with this environment to show.')):<>
-      {!dealerId?empty(chosenDealer?t('Det sparade dealervalet kan inte användas på det här spelbordet. Välj en av dealerna.','The saved dealer choice cannot be used at this table. Choose one of the dealers.'):t('Miljön saknar ett publicerat dealerval. Välj en dealer.','This environment has no published dealer choice. Choose a dealer.'),'status'):null}
+    {!room||!lane?empty(t('Det finns inget öppet spelbord med den här scenen att visa.','There is no open table with this scene to show.')):<>
+      {!dealerId?empty(chosenDealer?t('Det sparade dealervalet kan inte användas på det här spelbordet. Välj en av dealerna.','The saved dealer choice cannot be used at this table. Choose one of the dealers.'):t('Scenen saknar ett publicerat dealerval. Välj en dealer.','This scene has no published dealer choice. Choose a dealer.'),'status'):null}
       {room.game==='roulette'&&<p className={styles.hint}>{t('Roulette använder Desktop 16:9 även på mobil.','Roulette uses Desktop 16:9 on mobile too.')}</p>}
       {dealerId&&!enabled?empty(t('Förhandsvisningen startar när du trycker på Visa förhandsvisning.','The preview starts when you press Show preview.')):null}
       {enabled&&dealerId&&current.status==='loading'?<div className={styles.stageEmpty} data-layout={layout} role="status" aria-busy="true"><span className={styles.shimmer}/><span>{t('Hämtar förhandsvisningen…','Loading the preview…')}</span></div>:null}
       {enabled&&dealerId&&current.status==='unavailable'?empty(t('Förhandsvisningen kunde inte hämtas just nu. Utkastet finns kvar.','The preview could not be loaded right now. Your draft is preserved.'),'alert'):null}
       {enabled&&dealerId&&payload?<>
-        {!payload.media.dealer?<p className={styles.hint}>{t('Dealern saknar vila i förhandsvisningen. Övriga lager visas.','The dealer has no idle clip in the preview. Other layers are shown.')}</p>:null}
-        {missingLayers?<p role="alert" className={styles.hint}>{t('Ett valt lager saknar bild i förhandsvisningen. Bilden är ofullständig.','A selected layer has no image in the preview. The picture is incomplete.')}</p>:null}
+        {!payload.media.dealer?<p className={styles.hint}>{t('Dealern saknar vila i förhandsvisningen. Övrigt material visas.','The dealer has no idle clip in the preview. Other material is shown.')}</p>:null}
+        {missingLayers?<p role="alert" className={styles.hint}>{t('Valt material saknar bild i förhandsvisningen. Bilden är ofullständig.','Selected material has no image in the preview. The picture is incomplete.')}</p>:null}
         {payload.independentLayers&&payload.settings?composition()
           :payload.media.dealer?<DealerClipPreview key={payload.media.dealer.src} url={payload.media.dealer.src} compositing={payload.media.dealer.compositing} framing={payload.media.dealer.framing} label={payload.dealer.label}/>:null}
       </>:null}

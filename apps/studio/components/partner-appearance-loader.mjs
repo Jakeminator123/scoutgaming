@@ -60,10 +60,10 @@ export function PartnerAppearanceLoader({ apiBase, operatorId, operatorSlug, onS
   };
   if (current.status === 'hidden') return state_('alert', en ? 'The material choices could not be loaded. Reload or check your access.' : 'Spelbordets materialval kunde inte hämtas. Ladda om eller kontrollera din åtkomst.');
   if (current.status === 'denied') return state_('alert', en ? 'Your role may not see the table material choices.' : 'Rollen får inte se spelbordets materialval.');
-  if (current.status === 'legacy') return state_('status', en ? 'The choices open once Scoutgaming has published the table with separate layers.' : 'Valen öppnas när Scoutgaming har publicerat spelbordet med separata lager.');
+  if (current.status === 'legacy') return state_('status', en ? 'The choices open once Scoutgaming has published the table with separate material.' : 'Valen öppnas när Scoutgaming har publicerat spelbordet med separat material.');
   if (current.status === 'loading') return state_('status', en ? 'Loading material choices…' : 'Hämtar materialval…');
   if (current.status === 'none') return state_('status', en ? 'Nothing is published yet. Scoutgaming publishes your tables first.' : 'Inget är publicerat än. Scoutgaming publicerar era spelbord först.');
-  if (roomId && !current.initial.rooms?.some(room => room.id === roomId)) return state_('alert', en ? 'This table is not available in the published version. Reload the page.' : 'Spelbordet är inte tillgängligt i den publicerade versionen. Ladda om sidan.');
+  if (roomId && !current.initial.rooms?.some(room => room.id === roomId)) return state_('alert', en ? 'This table is not published. Reload the page.' : 'Spelbordet är inte publicerat. Ladda om sidan.');
   return React.createElement('section', { className: 'partner-appearance-panel', 'aria-label': en ? 'Material choices and publishing' : 'Materialval och publicering' },
     React.createElement(current.Panel, { key: identity, initial: current.initial, apiBase: base, operatorSlug, language, active, roomId, onRoomChange, onDirtyChange, onBusyChange, onStatus, disabled, roomLayout, adminChoices, publication, roomState, settings, history, header, onNotice, onSaved: saved => {
       if (activeIdentity.current !== identity || saved.operatorId !== current.initial.operatorId) return;

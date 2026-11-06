@@ -27,25 +27,25 @@ function cards(lists: CoordinateLists, tab: LibraryTab, index: MediaIndex | null
     const raw = item.doc as Record<string, any> | null;
     if (!raw) return { id: item.id, title: item.id, meta: 'Ogiltig fil', thumb: null, status: 'error', statusText: item.error ?? 'Fel' };
     const { status, text } = aggregate(index, raw);
-    const ok = (path?: string) => (path && mediaStatus(index, path) === 'ok' ? mediaUrl(path) : null);
+    const ok = (ref?: { path?: string; sha256?: string } | null) => (ref?.path && mediaStatus(index, ref.path) === 'ok' ? mediaUrl(ref.path, ref.sha256) : null);
     let meta = '', thumb: string | null = null;
     if (tab === 'background') {
       const anchors = Object.keys(raw.anchors ?? {}).length;
       meta = raw.renderer === 'three' ? `3D · ${raw.roomModel?.dimensions?.width ?? '?'} × ${raw.roomModel?.dimensions?.depth ?? '?'} m · projektor, gardiner` : `${anchors ? '2,5D' : 'Foto'} · ${raw.frame.width}×${raw.frame.height}${anchors ? ' · klickytor' : ''}`;
-      thumb = ok(raw.media?.path);
+      thumb = ok(raw.media);
     } else if (tab === 'table') {
       meta = `${raw.media.width}×${raw.media.height} · ${raw.filmTemplate ? 'filmmall' : raw.calibration?.status === 'uncalibrated' ? 'ej kalibrerad' : raw.calibration?.status ?? ''}`;
-      thumb = ok(raw.media.path);
+      thumb = ok(raw.media);
     } else if (tab === 'chair') {
       meta = `Alfa · ${raw.media.width}×${raw.media.height}${raw.transform ? '' : ' · transform saknas'}`;
-      thumb = ok(raw.media.path);
+      thumb = ok(raw.media);
     } else if (tab === 'dealer') {
       const clips = raw.clips as { slot: string }[], speech = clips.filter(clip => clip.slot.startsWith('speak.')).length;
       meta = `${clips.length} klipp${speech ? ` · ${speech} repliker` : ''}`;
-      thumb = ok(raw.reference?.path);
+      thumb = ok(raw.reference);
     } else {
       meta = [raw.dealer, raw.table, raw.chair].filter(Boolean).join(' · ');
-      thumb = ok(background(raw.background)?.media?.path);
+      thumb = ok(background(raw.background)?.media);
     }
     return { id: item.id, title: raw.label ?? item.id, meta, thumb, status, statusText: text };
   });

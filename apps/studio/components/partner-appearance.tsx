@@ -96,7 +96,7 @@ export function PartnerAppearance({initial, apiBase, operatorSlug, language = 's
   const inherited = room && laneId === (branding.lane ?? server.presentation?.lanes[0]?.id) ? branding : {};
   const unsaved=dirty;
   useEffect(() => { onDirtyChange?.(unsaved); return () => onDirtyChange?.(false); }, [unsaved, branding, onDirtyChange]);
-  const labels: Record<string, string> = {lane:t('Miljö','Environment'),table:t('Bordsgrafik','Table graphics'),background:t('Bakgrund','Background'),dealer:'Dealer',color:t('Bordsfärg','Table colour')};
+  const labels: Record<string, string> = {lane:t('Scen','Scene'),table:t('Bordsgrafik','Table graphics'),background:t('Bakgrund','Background'),dealer:'Dealer',color:t('Bordsfärg','Table colour')};
   const reviewValid = Boolean(review && server.draft && !dirty && !stale && review.draftRevision === draftRevision && review.packageRevision === server.packageRevision && sameAppearance(review.branding, branding));
   const canSave = editable && (dirty || stale);
   const canReview = editable && server.draft && !dirty && !stale;
@@ -173,7 +173,7 @@ export function PartnerAppearance({initial, apiBase, operatorSlug, language = 's
         setBlocked(true); setReviewOpen(false); setProblem(t('Din behörighet har ändrats. Redigeringen finns kvar här. Kontrollera åtkomsten innan du fortsätter.','Your access has changed. Your edits remain here. Check access before continuing.')); return;
       }
       if (response.status === 409) {
-        setBlocked(true); setReviewOpen(false); setProblem(t('Spelbordet har ändrats sedan du öppnade det. Din redigering finns kvar. Hämta senaste version och välj hur du vill fortsätta.','The table changed after you opened it. Your edits remain here. Fetch the latest version and choose how to continue.')); return;
+        setBlocked(true); setReviewOpen(false); setProblem(t('Spelbordet har ändrats sedan du öppnade det. Din redigering finns kvar. Hämta senaste läget och välj hur du vill fortsätta.','The table changed after you opened it. Your edits remain here. Fetch the latest state and choose how to continue.')); return;
       }
       if (response.status === 413) {
         setProblem(t('Utkastet är för stort. Minska antalet spelbordsval och försök spara igen. Din redigering finns kvar.','The draft is too large. Reduce the number of table choices and try saving again. Your edits are preserved.')); return;
@@ -181,7 +181,7 @@ export function PartnerAppearance({initial, apiBase, operatorSlug, language = 's
       if (!response.ok) {
         if (response.status >= 500) setBlocked(true);
         setReviewOpen(false);
-        setProblem(t('Åtgärden kunde inte bekräftas. Redigeringen finns kvar. Kontrollera senaste version innan du försöker igen.','The action could not be confirmed. Your edits remain here. Check the latest version before retrying.')); return;
+        setProblem(t('Åtgärden kunde inte bekräftas. Redigeringen finns kvar. Kontrollera senaste läget innan du försöker igen.','The action could not be confirmed. Your edits remain here. Check the latest state before retrying.')); return;
       }
       if (action === 'review') {
         if (!appearanceReview(payload, {draftRevision:expectedDraftRevision, packageRevision:expectedPackageRevision, branding})) throw new Error('invalid review');
@@ -195,12 +195,12 @@ export function PartnerAppearance({initial, apiBase, operatorSlug, language = 's
       setServer(payload); setBranding(appearanceDraftBranding(payload));
       if (publishes) setReceipt(payload.packageRevision);
       announce(action === 'discard-draft' ? t('Bolagets utkast är kastat. Publicerade spelbord är oförändrade.','Company draft discarded. Published tables are unchanged.')
-        : publishes ? t(`Publicerat som version ${payload.packageRevision}. Spelare får det vid nästa runda.`, `Published as version ${payload.packageRevision}. Players get it at the next round.`)
-        : action === 'restore' ? t('Tidigare version har återställts till ett sparat utkast. Publicerad version är oförändrad.','Earlier version restored to a saved draft. The published version is unchanged.')
-        : t('Utkastet är sparat. Publicerad version är oförändrad.','Draft saved. The published version is unchanged.'));
+        : publishes ? t(`Publicering ${payload.packageRevision} är klar. Spelare får den vid nästa runda.`, `Publication ${payload.packageRevision} is done. Players get it at the next round.`)
+        : action === 'restore' ? t('Tidigare publicering har återställts till ett sparat utkast. Det publicerade är oförändrat.','Earlier publication restored to a saved draft. What is published is unchanged.')
+        : t('Utkastet är sparat. Det publicerade är oförändrat.','Draft saved. What is published is unchanged.'));
       if (publishes||action==='discard-draft') onSaved?.(payload);
     } catch {
-      if (active.current) { setBlocked(true); setReviewOpen(false); setProblem(t('Svaret kunde inte bekräftas. Redigeringen finns kvar. Hämta senaste version innan du fortsätter.','The response could not be confirmed. Your edits remain here. Fetch the latest version before continuing.')); }
+      if (active.current) { setBlocked(true); setReviewOpen(false); setProblem(t('Svaret kunde inte bekräftas. Redigeringen finns kvar. Hämta senaste läget innan du fortsätter.','The response could not be confirmed. Your edits remain here. Fetch the latest state before continuing.')); }
     } finally {
       if (active.current) reportBusy(false); else busyRef.current = false;
     }
@@ -215,19 +215,19 @@ export function PartnerAppearance({initial, apiBase, operatorSlug, language = 's
       if (!response.ok || !appearanceReceipt(payload,initial.operatorId) || !payload.presentation) throw new Error('invalid refresh');
       setLatest(payload); setBlocked(true); setProblem('');
     } catch {
-      if (active.current) { setBlocked(true); setProblem(t('Senaste version kunde inte hämtas. Din redigering finns kvar här.','Could not fetch the latest version. Your edits remain here.')); }
+      if (active.current) { setBlocked(true); setProblem(t('Senaste läget kunde inte hämtas. Din redigering finns kvar här.','Could not fetch the latest state. Your edits remain here.')); }
     } finally { if (active.current) reportBusy(false); else busyRef.current = false; }
   }
   function adopt(keepLocal: boolean) {
     if (!latest || busyRef.current) return;
     setServer(latest); if (!keepLocal) setBranding(appearanceDraftBranding(latest));
     setBlocked(false); setLatest(null); setReview(null); setProblem('');
-    announce(keepLocal ? t('Din redigering behölls mot senaste version. Spara och granska igen före publicering.','Your edits were kept against the latest version. Save and review again before publishing.')
-      : t('Senaste sparade version är inläst.','Latest saved version loaded.'));
+    announce(keepLocal ? t('Din redigering behölls mot senaste läget. Spara och granska igen före publicering.','Your edits were kept against the latest state. Save and review again before publishing.')
+      : t('Senaste sparade läget är inläst.','Latest saved state loaded.'));
   }
 
   const preview = <div data-appearance-preview="frozen-composition" className={styles.previewBox}><PartnerAppearancePreview onMedia={setPreviewMedia} compact initiallyEnabled active={visible && (roomLayout || Boolean(TAB_LAYERS[tab]))} server={server} branding={branding}
-    scope={room?.id ?? ''} operatorSlug={operatorSlug} language={language} onStale={() => {setReview(null);setReviewOpen(false);setBlocked(true);setProblem(t('Spelbordets version har ändrats. Din redigering finns kvar. Hämta senaste version och granska på nytt.','The table version has changed. Your edits remain here. Fetch the latest version and review again.'));}}/></div>;
+    scope={room?.id ?? ''} operatorSlug={operatorSlug} language={language} onStale={() => {setReview(null);setReviewOpen(false);setBlocked(true);setProblem(t('Spelbordet har ändrats. Din redigering finns kvar. Hämta senaste läget och granska på nytt.','The table has changed. Your edits remain here. Fetch the latest state and review again.'));}}/></div>;
   // Admin: Placera opens the environment editor on the composition this room binds (its placement and geometry live there).
   const sceneLayoutLink = roomLayout && adminChoices && lane ? <a className={styles.linkButton} href={'/admin/scenes?'+new URLSearchParams({operator:server.operatorId,table:room?.id??'',composition:lane.id,game:room?.game??'blackjack'})}><Move size={13} aria-hidden="true"/>{t('Placera','Place')}</a> : null;
 
@@ -235,8 +235,8 @@ export function PartnerAppearance({initial, apiBase, operatorSlug, language = 's
   const anyPayload = previewMedia ?? Object.values(dealerMedia).find(Boolean) ?? null;
   const effectiveOf = (key: LayerKey) => selected[key] ?? inherited[key] ?? lane?.layers[key]?.default ?? undefined;
   const lockedText = (key: LayerKey) => key === 'background' && lane?.layers.background.mode === 'baked' ? t('inbakad i dealerfilmen', 'part of the dealer video')
-    : key === 'dealer' && !dealerChoices.length ? t('ingen dealer är tilldelad det här spelet', 'no dealer is assigned to this game')
-    : roomLayout && !adminChoices ? t('låst i den publicerade versionen', 'locked in the published version') : roomLayout ? t('fast i spelbordets miljö', 'fixed in the table environment') : t('låst av Scoutgaming', 'locked by Scoutgaming');
+    : key === 'dealer' && !dealerChoices.length ? t('ingen dealer kan användas i det här spelet', 'no dealer can be used in this game')
+    : roomLayout && !adminChoices ? t('låst i det publicerade', 'locked in what is published') : roomLayout ? t('fast i spelbordets miljö', 'fixed in the table environment') : t('låst av Scoutgaming', 'locked by Scoutgaming');
   const unlocked = LAYERS.filter(key => allowed.has(key));
   const locked = LAYERS.filter(key => !allowed.has(key) && (key !== 'background' || lane?.layers.background.enabled !== false) && (key !== 'table' || lane?.layers.table.enabled !== false));
   const layerChoices = (key: LayerKey) => {
@@ -266,7 +266,7 @@ export function PartnerAppearance({initial, apiBase, operatorSlug, language = 's
     const fields = choiceFields.filter(field => keys.includes(field.props.kind));
     return <fieldset className={styles.editor} disabled={!editable || busy}>
       <legend className={styles.srOnly}>{t('Spelbordets val','Table choices')}</legend>
-      {keys.includes('background') && lane && !lane.composition ? <p className={styles.hint}>{t('Miljön är en enda film; bakgrund och bordsgrafik ingår i den. Be Scoutgaming om separata lager om ni vill kunna byta dem.','The environment is a single video; background and table graphics are part of it. Ask Scoutgaming for separate layers if you want to change them.')}</p> : null}
+      {keys.includes('background') && lane && !lane.composition ? <p className={styles.hint}>{t('Scenen är en enda film; bakgrund och bordsgrafik ingår i den. Be Scoutgaming om separat material om ni vill kunna byta dem.','The scene is a single video; background and table graphics are part of it. Ask Scoutgaming for separate material if you want to change them.')}</p> : null}
       {fields}
       {!fields.length ? <p className={styles.hint}>{t('Scoutgaming har inte låst upp något val för det här spelbordet. Vill ni byta något: Hjälp och kontakt.','Scoutgaming has not unlocked any choice for this table. To change something: Help and contact.')}</p> : null}
       {quietList(keys, [])}
@@ -288,13 +288,13 @@ export function PartnerAppearance({initial, apiBase, operatorSlug, language = 's
 
   const shownHistory = allHistory ? server.history ?? [] : (server.history ?? []).slice(0, HISTORY_SHOWN);
   const historyList = <div className={styles.historyList}>
-    <p className={styles.hint}>{t('Återställning skapar ett utkast; den publicerade versionen ändras först när du publicerar. Spara egna ändringar först.','Restoring creates a draft; the published version changes only when you publish. Save your own edits first.')}</p>
-    <ul>{shownHistory.map(row => <li key={row.revision}><span><strong>{t('Version','Version')} {row.revision}</strong>{row.revision === server.packageRevision ? <em className={styles.liveTag}>{t('publicerad nu','published now')}</em> : null}{row.publishedAt ? <small>{new Date(row.publishedAt).toLocaleString(en ? 'en-GB' : 'sv-SE', {timeZone:'UTC', day:'numeric', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit'})}</small> : null}</span>{row.revision!==server.packageRevision&&<button type="button" className="sg-btn" data-action={`restore-${row.revision}`} disabled={!editable || busy || dirty } onClick={() => command('restore',row.revision)}><RotateCcw size={14} aria-hidden="true"/>{t('Återställ till utkast','Restore to draft')}</button>}</li>)}</ul>
+    <p className={styles.hint}>{t('Återställning skapar ett utkast; det publicerade ändras först när du publicerar. Spara egna ändringar först.','Restoring creates a draft; what is published changes only when you publish. Save your own edits first.')}</p>
+    <ul>{shownHistory.map(row => <li key={row.revision}><span><strong>{t('Publicering','Publication')} {row.revision}</strong>{row.revision === server.packageRevision ? <em className={styles.liveTag}>{t('publicerad nu','published now')}</em> : null}{row.publishedAt ? <small>{new Date(row.publishedAt).toLocaleString(en ? 'en-GB' : 'sv-SE', {timeZone:'UTC', day:'numeric', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit'})}</small> : null}</span>{row.revision!==server.packageRevision&&<button type="button" className="sg-btn" data-action={`restore-${row.revision}`} disabled={!editable || busy || dirty } onClick={() => command('restore',row.revision)}><RotateCcw size={14} aria-hidden="true"/>{t('Återställ till utkast','Restore to draft')}</button>}</li>)}</ul>
     {(server.history?.length ?? 0) > HISTORY_SHOWN ? <button type="button" className={styles.linkButton} onClick={() => setAllHistory(value => !value)}>{allHistory ? t('Visa färre','Show fewer') : t(`Visa alla (${server.history!.length})`,`Show all (${server.history!.length})`)}</button> : null}
   </div>;
 
   const draftDate = server.draft?.updatedAt ? new Date(server.draft.updatedAt) : null;
-  const statusText = busy ? t('Arbetar…','Working…') : notice || [t(`Publicerad version ${server.packageRevision}`, `Published version ${server.packageRevision}`),
+  const statusText = busy ? t('Arbetar…','Working…') : notice || [t(`Publicering ${server.packageRevision}`, `Publication ${server.packageRevision}`),
     server.draft ? t('utkast sparat','draft saved') + (draftDate && Number.isFinite(draftDate.getTime()) ? ' ' + draftDate.toLocaleDateString(en ? 'en-GB' : 'sv-SE', {day:'numeric', month:'short', timeZone:'UTC'}) : '') : t('inget utkast','no draft'),
     unsaved ? t('osparade ändringar','unsaved changes') : null].filter(Boolean).join(' · ');
   // One primary per view (docs/design R1): in Admin's open blackjack room the room's Publicera (RoomRelease, in the row
@@ -310,7 +310,7 @@ export function PartnerAppearance({initial, apiBase, operatorSlug, language = 's
   const more = <Dropdown.Root modal={false}>
     <Dropdown.Trigger asChild><button type="button" className={'sg-btn ' + styles.iconButton} aria-label={t('Fler åtgärder','More actions')}><MoreHorizontal size={16} aria-hidden="true"/></button></Dropdown.Trigger>
     <Dropdown.Portal container={portal ?? undefined}><Dropdown.Content className={styles.menu} align="end" sideOffset={6}>
-      <Dropdown.Item className={styles.menuItem} data-action="refresh" disabled={busy} onClick={refresh}><RefreshCw size={14} aria-hidden="true"/>{t('Hämta senaste version','Fetch latest version')}</Dropdown.Item>
+      <Dropdown.Item className={styles.menuItem} data-action="refresh" disabled={busy} onClick={refresh}><RefreshCw size={14} aria-hidden="true"/>{t('Hämta senaste läget','Fetch latest state')}</Dropdown.Item>
       {(server.draft||dirty)&&<Dropdown.Item className={styles.menuItem + ' ' + styles.danger} data-action="discard-draft" disabled={!editable||busy} onClick={()=>command('discard-draft')}><Trash2 size={14} aria-hidden="true"/>{server.draft?t('Kasta bolagets utkast','Discard company draft'):t('Kasta ändringar','Discard changes')}</Dropdown.Item>}
       <Dropdown.Item className={styles.menuItem} onClick={() => setTab('historik')}><History size={14} aria-hidden="true"/>{t('Historik','History')}</Dropdown.Item>
     </Dropdown.Content></Dropdown.Portal>
@@ -335,13 +335,13 @@ export function PartnerAppearance({initial, apiBase, operatorSlug, language = 's
               {hiddenTableChanges ? <p>{hiddenTableChanges === 1 ? t('1 ändring på spelborden visas inte för din roll.','1 change to the tables is not shown for your role.') : t(`${hiddenTableChanges} ändringar på spelborden visas inte för din roll.`,`${hiddenTableChanges} changes to the tables are not shown for your role.`)}</p> : null}
               <p className={styles.hint}><strong>{t('Berörda spelbord','Affected tables')}:</strong> {review.tablesHidden ? t('Spelborden visas inte för din roll','Tables are not shown for your role') : review.affectedRooms.length ? review.affectedRooms.map(roomLabel).join(', ') : t('inga befintliga spelbord','no existing tables')}</p>
             </> : <p>{t('Spara utkastet och granska igen för att se skillnaden.','Save the draft and review again to see the difference.')}</p>}
-            {!roomLayout ? <p className={styles.note}>{t('Utkastet är gemensamt för bolagets spelbord: en publicering gäller alla spelbord i bolaget', 'The draft is shared by the company tables: one publication applies to every table in the company')}{allRooms.length ? ` (${allRooms.join(', ')})` : ''}. {t('Pågående rundor spelas klart; nästa runda får den nya versionen.','Rounds in play finish; the next round gets the new version.')}</p> : null}
+            {!roomLayout ? <p className={styles.note}>{t('Utkastet är gemensamt för bolagets spelbord: en publicering gäller alla spelbord i bolaget', 'The draft is shared by the company tables: one publication applies to every table in the company')}{allRooms.length ? ` (${allRooms.join(', ')})` : ''}. {t('Pågående rundor spelas klart; nästa runda får ändringarna.','Rounds in play finish; the next round gets the changes.')}</p> : null}
           </section>
           <div className={styles.dialogActions}><Dialog.Close asChild><button type="button" className="sg-btn">{t('Avbryt','Cancel')}</button></Dialog.Close>
             <button type="button" className="sg-btn sg-btn-primary" data-action="publish" disabled={!canPublish || busy || publication==='room'&&!materialPublication} onClick={() => command(publication==='room'?'publish-room-material':'publish')}>{busy ? t('Publicerar…','Publishing…') : t('Publicera nu','Publish now')}</button></div>
         </> : <>
-          <Dialog.Title><CircleCheck size={18} aria-hidden="true" className={styles.okIcon}/>{t(`Publicerat · version ${receipt}`,`Published · version ${receipt}`)}</Dialog.Title>
-          <Dialog.Description id="appearance-review-description">{t('Spelarna får den nya versionen vid nästa runda; en pågående runda spelas klart.','Players get the new version at the next round; a round in play finishes first.')}</Dialog.Description>
+          <Dialog.Title><CircleCheck size={18} aria-hidden="true" className={styles.okIcon}/>{t(`Publicering ${receipt} är klar`,`Publication ${receipt} is done`)}</Dialog.Title>
+          <Dialog.Description id="appearance-review-description">{t('Spelarna får ändringarna vid nästa runda; en pågående runda spelas klart.','Players get the changes at the next round; a round in play finishes first.')}</Dialog.Description>
           <div className={styles.dialogActions}>{header?.playHref ? <a className="sg-btn" href={header.playHref} target="_blank" rel="noopener">{t('Provspela','Play test')}<ExternalLink size={14} aria-hidden="true"/></a> : null}<Dialog.Close asChild><button type="button" className="sg-btn sg-btn-primary">{t('Klart','Done')}</button></Dialog.Close></div>
         </>}
       </Dialog.Content>
@@ -349,11 +349,11 @@ export function PartnerAppearance({initial, apiBase, operatorSlug, language = 's
   </Dialog.Root>;
 
   const alerts = <>
-    {problem ? <div className={styles.problem} role="alert"><span>{problem}</span>{blocked ? <button type="button" className="sg-btn" data-action="refresh" disabled={busy} onClick={refresh}><RefreshCw size={14} aria-hidden="true"/>{t('Hämta senaste version','Fetch latest version')}</button> : null}</div> : null}
+    {problem ? <div className={styles.problem} role="alert"><span>{problem}</span>{blocked ? <button type="button" className="sg-btn" data-action="refresh" disabled={busy} onClick={refresh}><RefreshCw size={14} aria-hidden="true"/>{t('Hämta senaste läget','Fetch latest state')}</button> : null}</div> : null}
     {!ready ? <p role="alert" className={styles.problem}>{t('Utkast och publicering är inte tillgängliga för det här spelbordet ännu.','Drafts and publishing are not available for this table yet.')}</p> : null}
     {server.canConfigure !== true ? <p className={styles.note}>{t('Din roll kan se spelbordets materialval men inte ändra dem.','Your role can see the table material choices but not change them.')}</p> : null}
-    {stale ? <p className={styles.problem}>{t('Utkastet bygger på en äldre version. Spara det igen och granska innan du publicerar.','The draft is based on an older version. Save it again and review before publishing.')}</p> : null}
-    {latest ? <aside className={styles.problem} aria-label={t('Senaste version','Latest version')}><span>{t(`Senast publicerad: version ${latest.packageRevision}. ${latest.draft ? 'Ett sparat utkast finns.' : 'Inget sparat utkast.'} Din redigering är fortfarande kvar.`,`Latest published: version ${latest.packageRevision}. ${latest.draft ? 'A saved draft exists.' : 'No saved draft.'} Your edits are still here.`)}
+    {stale ? <p className={styles.problem}>{t('Utkastet bygger på en äldre publicering. Spara det igen och granska innan du publicerar.','The draft is based on an older publication. Save it again and review before publishing.')}</p> : null}
+    {latest ? <aside className={styles.problem} aria-label={t('Senaste läget','Latest state')}><span>{t(`Senaste publicering: ${latest.packageRevision}. ${latest.draft ? 'Ett sparat utkast finns.' : 'Inget sparat utkast.'} Din redigering är fortfarande kvar.`,`Latest publication: ${latest.packageRevision}. ${latest.draft ? 'A saved draft exists.' : 'No saved draft.'} Your edits are still here.`)}
       {latest.canConfigure !== true ? ' ' + t('Du har inte längre rätt att ändra materialvalen.','You no longer have permission to change the material choices.') : ''}</span>
       <span className={styles.actions}><button type="button" className="sg-btn" data-action="keep-local" disabled={busy || latest.canConfigure !== true} onClick={() => adopt(true)}>{t('Behåll min redigering','Keep my edits')}</button><button type="button" className="sg-btn" data-action="load-latest" disabled={busy} onClick={() => adopt(false)}>{t('Ersätt med senaste sparade','Replace with latest saved')}</button></span>
     </aside> : null}
@@ -404,7 +404,7 @@ export function PartnerAppearance({initial, apiBase, operatorSlug, language = 's
         <Tabs.Content forceMount value="spel" hidden={tab !== 'spel'} className={styles.tabPanel}>{gamePanel}</Tabs.Content>
         <Tabs.Content forceMount value="tillganglighet" hidden={tab !== 'tillganglighet'} className={styles.tabPanel}>{availabilityPanel}</Tabs.Content>
         <Tabs.Content forceMount value="historik" hidden={tab !== 'historik'} className={styles.tabPanel}>
-          <section className={styles.historyBox}><h2>{t('Publicerade versioner','Published versions')}</h2>{historyList}</section>
+          <section className={styles.historyBox}><h2>{t('Publiceringshistorik','Publication history')}</h2>{historyList}</section>
           {history}
         </Tabs.Content>
       </Tabs.Root>
