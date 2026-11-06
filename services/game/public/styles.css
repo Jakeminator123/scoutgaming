@@ -1080,6 +1080,8 @@ html[data-table-color] #felt-brand { color: var(--table-felt); }
 .presentation-composed-film {position:absolute;inset:0;width:100%;height:100%;object-fit:contain;z-index:2;pointer-events:none;}
 /* Panorering (runtime/background-pan.mjs): the background can be dragged; the arrow keys work on the focused film. */
 #scene[data-background-pan="on"] {cursor:grab;}
+/* A drag is one camera over the whole scene (compositor/geometry.js sceneShift): the seats and cards above the film go with it. */
+#scene[data-background-pan="on"] :is(#seats,#local-card-overlay) {transform:translate3d(var(--scene-pan-x,0px),var(--scene-pan-y,0px),0);}
 #scene[data-background-panning="true"] {cursor:grabbing;}
 #scene[data-background-pan="on"] :is(#hud-top,#hud-bottom) {cursor:auto;}
 .presentation-composed-film:focus-visible {outline:2px solid #d6ff3a;outline-offset:-4px;}

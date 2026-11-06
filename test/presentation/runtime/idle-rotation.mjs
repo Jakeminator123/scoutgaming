@@ -300,3 +300,28 @@ test('used request ids are forgotten after 30 s, so the guard never fills up for
   assert.ok(read('fresh',30001),'older ids are cleared, so a fresh one is accepted');
   assert.equal(read('fresh',30002),null,'and that id is now used');
 });
+
+test('chat offers: own 15 s spacing between chat clips instead of the per-minute limit; the same clip waits 30 s',()=>{
+  const offers=createIdleOffers();
+  const read=(videoId,requestId,at,chat)=>offers.read({videoId,requestId,expiresAt:at+30000},'openclaw',at,chat);
+  assert.ok(offers.hold(read('a','c1',0,true),0));offers.started(0,offers.take(0));
+  assert.equal(offers.hold(read('b','c2',5000,true),5000),false,'a chat clip 5 s after the last one waits');
+  assert.equal(offers.hold(read('b','e1',20000,false),20000),false,'a turn or result proposal still waits a minute');
+  assert.ok(offers.hold(read('b','c3',20000,true),20000),'a chat clip 20 s after the last one plays');offers.started(20000,offers.take(20000));
+  assert.equal(offers.hold(read('b','c4',40000,true),40000),false,'the same clip within 30 s waits');
+  assert.ok(offers.hold(read('a','c5',40000,true),40000));
+  assert.equal(offers.read({videoId:'a',requestId:'r1',expiresAt:1000},'rules',0,true),null,'only OpenClaw answers chat');
+});
+
+test('a rotation idle plays a second chat clip 20 s after the first, not 5 s after',()=>{
+  const p=proposing(),openclaw=p.id('djupandetag'),second=p.id('fingrar');
+  const policy=structuredClone(p.policy);policy.variants.find(row=>row.videoId===second).use='openclaw';
+  p.c.updatePolicy(validateIdlePolicy(policy),p.f.inventory);
+  let req=0;const chat=(videoId,use)=>p.c.offerVariant({videoId,requestId:`chat-${++req}`,expiresAt:p.at()+30000},use?{use}:{chat:true});
+  p.atRest();assert.equal(chat(openclaw),true);
+  const played=p.finish();assert.deepEqual([played.videoId,played.reason],[openclaw,'openclaw']);p.c.presented(played.playId);
+  p.tick(5000);assert.equal(chat(second),false,'5 s after the first chat clip');
+  p.tick(15000);assert.equal(chat(second,'openclaw'),false,'a turn or result proposal still waits a minute');
+  assert.equal(chat(second),true,'20 s after the first chat clip');
+  const next=p.finish();assert.deepEqual([next.videoId,next.reason],[second,'openclaw']);
+});

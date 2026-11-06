@@ -4,7 +4,7 @@ import { resolve, join, extname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { timingSafeEqual, createHash } from 'node:crypto';
 import { LAB_ROOT, readSettings } from './settings.mjs';
-import { isLoopback } from '../../../../packages/director/configuration.mjs';
+import { adviceSettingsFor, isLoopback } from '../../../../packages/director/configuration.mjs';
 import { catalogStore } from './store.mjs';
 import { normalizeInput, prepareDecision, finalizeDecision } from '../../../../packages/director/engine.mjs';
 import { askDirector, chatWithDirector, providerStatus, boundedJson, GatewayError } from '../../../../packages/director/openclaw.mjs';
@@ -224,7 +224,8 @@ export async function createLabServer({ settings: settingsProvider = readSetting
           }
           if (activeAdvice >= 4) return respond(res, 200, { advice: null, provider: { status: 'busy_baseline' } });
           activeAdvice++;
-          try { return respond(res, 200, await askDirector(prepared, settings, fetchImpl)); }
+          // Room chat advice gets its own floor (configuration.mjs); other advice keeps OPENCLAW_TIMEOUT_MS.
+          try { return respond(res, 200, await askDirector(prepared, adviceSettingsFor(settings, prepared.node.id), fetchImpl)); }
           finally { activeAdvice--; }
         }
         if (path === '/api/catalog') return respond(res, 200, req.method === 'GET' ? await store.load() : await store.save(body?.catalog, body?.expectedRevision));

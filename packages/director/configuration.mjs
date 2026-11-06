@@ -36,6 +36,14 @@ export function projectDirectorSettings(values) {
   };
 }
 
+// Room chat advice (6 Nov 2026): the player's answer no longer waits for it, so the model gets at least this long
+// even when OPENCLAW_TIMEOUT_MS is lower or unset (2.5 s); the engine's request bounds the whole call.
+export const ROOM_CHAT_ADVICE_TIMEOUT_MS = 6000;
+export function adviceSettingsFor(settings, nodeId) {
+  return typeof nodeId === 'string' && nodeId.startsWith('room-chat.') && !(settings.adviceTimeoutMs >= ROOM_CHAT_ADVICE_TIMEOUT_MS)
+    ? { ...settings, adviceTimeoutMs: ROOM_CHAT_ADVICE_TIMEOUT_MS } : settings;
+}
+
 export function gatewayEndpoint(baseUrl) {
   const url = new URL(baseUrl);
   if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new Error('Invalid gateway URL');

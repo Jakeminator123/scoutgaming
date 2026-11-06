@@ -18,7 +18,7 @@ import { filmedDealTarget, validateFilmedDealProfile } from '../../../packages/p
 import { registeredFilmedProfile } from '../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 import { expandStudioFilmedProfile } from '../../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';
 import { planFilmedDealSequence } from '../../../packages/presentation/runtime/filmed-deal-sequence.mjs';
-import { IDLE_OFFER_TTL_MS, createIdleOffers } from '../../../packages/presentation/runtime/idle-rotation.mjs';
+import { CHAT_CLIP_INTERVAL_MS, IDLE_OFFER_TTL_MS, PROPOSED_CLIP_INTERVAL_MS, SAME_CLIP_INTERVAL_MS, createIdleOffers } from '../../../packages/presentation/runtime/idle-rotation.mjs';
 import { IDLE_GAME_EVENTS, idleGameEvent, IDLE_ADVICE_LIMITS } from '../../../packages/presentation/server/idle-advice.mjs';
 import { SOURCE_TYPES, MODES, CONDITION_PATHS, normalizeInput } from '../../../packages/director/engine.mjs';
 import { OPENCLAW_MODES, OPENCLAW_PHASES, addDealer, addVariant, createEmptyProject, validateProject } from '../../../packages/presentation/contracts/studio-model.mjs';
@@ -443,6 +443,8 @@ test('(b) every filmed take a dealer version can hold is a listed target and pos
 test('(b) idle offers and the existing studio registry agree with the contract', () => {
   const idle = ENGINE_SIGNALS.clipChoices['idle-policy'];
   assert.equal(IDLE_OFFER_TTL_MS, idle.offerTtlMs);
+  assert.deepEqual([PROPOSED_CLIP_INTERVAL_MS, CHAT_CLIP_INTERVAL_MS, SAME_CLIP_INTERVAL_MS],
+    [idle.offerIntervalMs, idle.chatOfferIntervalMs, idle.sameClipIntervalMs]);
   const offers = createIdleOffers(), now = 1_000_000;
   const proposal = requestId => ({ videoId: 'clip-1', requestId, expiresAt: now + 1000 });
   const offer = (requestId, use, value = proposal(requestId)) => offers.read(value, use, now);
