@@ -112,18 +112,20 @@ const packageLimitContract=Object.freeze({...backgroundPanContract,schemaVersion
 const packageOutputContract=Object.freeze({...packageLimitContract,schemaVersion:51,packageLimit:PRESENTATION_PACKAGE_READ_LIMIT,packageOutputLimit:PRESENTATION_PACKAGE_READ_OUTPUT_LIMIT,packageNodeLimit:PRESENTATION_PACKAGE_READ_NODE_LIMIT});
 // v52 reads a composition's details (Detaljer: a shoe on the dealer plane) and the material role `detail` in saved
 // projects, archived environments and frozen packages. Older strict readers reject both.
+const sceneDetailsContract=Object.freeze({...packageOutputContract,schemaVersion:52,sceneDetails:'dealer-plane-v1'});
+// v53 reads autoScale.adjust.spread (the boxes and cards spread over a wide table on a computer). Older strict readers reject it.
 const contracts=Object.freeze({...earlierContracts,42:chatClipContract,43:variantContract,44:sourceFitContract,45:silentGestureContract,
   46:sceneTransitionContract,47:lobbyMediaContract,48:dealerSplitContract,49:backgroundPanContract,50:packageLimitContract,
-  51:packageOutputContract,52:Object.freeze({...packageOutputContract,schemaVersion:52,sceneDetails:'dealer-plane-v1'})});
+  51:packageOutputContract,52:sceneDetailsContract,53:Object.freeze({...sceneDetailsContract,schemaVersion:53,seatSpread:'desktop-spread-v1'})});
 function failure(code, statusCode) { return Object.assign(new Error(code), { code, statusCode }); }
 const invalid = () => { throw failure('presentation_capability_invalid', 503); };
 function version(value) {
-  if (!Number.isInteger(value) || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52].includes(value)) invalid();
+  if (!Number.isInteger(value) || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53].includes(value)) invalid();
   return value;
 }
 
 // v1 is read compatibility for older deployments. The current endpoint keeps
-// its v2 representation unless a caller explicitly negotiates v3-v52. Malformed,
+// its v2 representation unless a caller explicitly negotiates v3-v53. Malformed,
 // duplicate or unsupported version headers never silently choose another version.
 export function negotiatePresentationCapabilityVersion(header) {
   if (header === null || header === undefined) return PRESENTATION_CAPABILITY_DEFAULT_VERSION;
@@ -178,6 +180,7 @@ export function negotiatePresentationCapabilityVersion(header) {
   if (header === '50') return 50;
   if (header === '51') return 51;
   if (header === '52') return 52;
+  if (header === '53') return 53;
   throw failure('presentation_capability_version_unsupported', 406);
 }
 export function presentationCapabilitiesForVersion(requestedVersion) {
