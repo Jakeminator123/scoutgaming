@@ -11,7 +11,7 @@ const errors:Record<string,string>={
   studio_login_required:'Logga in igen.',
   studio_request_rejected:'Du saknar behörighet att ändra röstprofilen.',
 }
-async function saveVoice(body:unknown):Promise<{project:StudioProject}>{
+export async function saveDealerVoice(body:unknown):Promise<{project:StudioProject}>{
   const response=await fetch('/studio/api/dealers/voice',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
   const result=await response.json().catch(()=>({}))
   if(!response.ok||!result.project)throw Error(errors[result.code]??errors[result.error]??'Röstprofilen kunde inte sparas.')
@@ -31,7 +31,7 @@ export function DealerVoiceProfile({project,dealer,blocked=false,projectDirty=fa
   async function submit(voice:{provider:'elevenlabs';voiceId:string;modelId?:string}){
     if(disabled)return
     setBusy(true);setError('');setNotice('')
-    try{const result=await saveVoice({dealerId:dealer.id,expectedRevision:project.revision,voice});onSaved(result.project);setEditing(false);setNotice('Röstprofilen är sparad.')}
+    try{const result=await saveDealerVoice({dealerId:dealer.id,expectedRevision:project.revision,voice});onSaved(result.project);setEditing(false);setNotice('Röstprofilen är sparad.')}
     catch(cause){setError(cause instanceof Error?cause.message:'Röstprofilen kunde inte sparas.')}
     finally{setBusy(false)}
   }

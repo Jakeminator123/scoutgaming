@@ -1,6 +1,6 @@
 import { useSyncExternalStore, type AnchorHTMLAttributes, type ImgHTMLAttributes } from 'react';
 import {studioHistory} from '../../lib/studio-history.mjs';
-import {adminHref,adminPathname,isInternalAdminPathname,withAdminContext} from './admin-routing.mjs';
+import {adminHref,adminPathname,isInternalAdminPathname,leavesAdminNextPage,withAdminContext} from './admin-routing.mjs';
 
 export function previewHref(href: string) {
   return adminHref(href);
@@ -31,7 +31,8 @@ export function navigate(href: string, replace = false) {
   href=withAdminContext(previewHref(href),location.search,location.pathname);
   if (!historyOwner().canNavigate(href)) return false;
   // Use document entries in both directions so Back/Forward also uses those guards.
-  if(needsDocumentNavigation(location.pathname)!==needsDocumentNavigation(new URL(href,location.origin).pathname)){
+  const target=new URL(href,location.origin).pathname;
+  if(needsDocumentNavigation(location.pathname)!==needsDocumentNavigation(target)||leavesAdminNextPage(location.pathname,target)){
     if(replace)location.replace(href);else location.assign(href);return true;
   }
   return historyOwner().push(href, replace);

@@ -145,6 +145,7 @@ export function createIdleAdviceService({ director, projectModel, settings, sett
     const assetId = 'renderer-idle.noop';
     const baselineId = `${dealerId}.idle.ready.standard`;
     const reacting = reaction !== null;
+    const phraseGated = new Set();
     const variants = [{ id: baselineId, label: roomChat ? 'Ingen reaktion; fortsätt ordinarie vila' : primary.fileName, priority: 0, when: { all: [] }, assetId },
       // The existing Director prefers an applicable contextual candidate with
       // higher priority. This is advice, not a rule match: baseline/abstention
@@ -156,6 +157,7 @@ export function createIdleAdviceService({ director, projectModel, settings, sett
         // A media alias cannot erase a condition on another binding of the same
         // bytes. Ambiguous conditional aliases remain unavailable for advice.
         if (bindings.length > 1 && hasPhrase) return [];
+        if (hasPhrase) phraseGated.add(`${dealerId}.idle.ready.file-${video.id}`);
         // Existing game-event rules are a separate selection method. Only a new
         // explicit phrase gate opts this advice candidate into authored predicates.
         return [{ id: `${dealerId}.idle.ready.file-${video.id}`, label: video.adviceLabel,
@@ -183,7 +185,7 @@ export function createIdleAdviceService({ director, projectModel, settings, sett
       }), idle],
       assets: [{ id: assetId, label: 'No playback', kind: 'animation', animation: 'idle', color: '#000000', durationMs: 1000 }] };
     catalog.revision = `renderer-idle.${hash(catalog)}`;
-    return { catalog, baselineId, videos: new Map(videos.map(video => [`${dealerId}.idle.ready.file-${video.id}`, video.id])) };
+    return { catalog, baselineId, phraseGated, videos: new Map(videos.map(video => [`${dealerId}.idle.ready.file-${video.id}`, video.id])) };
   }
 
   const publicProvider = status => typeof status === 'string'
@@ -247,6 +249,18 @@ export function createIdleAdviceService({ director, projectModel, settings, sett
         prepared = prepareDecision(selection.catalog, input);
       } catch { return result('idle_configuration_unavailable_baseline'); }
       if (prepared.eligible.length === 1 && prepared.eligible[0].id === prepared.baseline.id) return result('only_standard_no_model');
+      // A matched phrase condition is the player's own request (Jakob 2026-11-06: "nämner man håret ska hon ta sig
+      // för håret"): the clip is chosen here instead of asking the model, which may decline. The highest binding
+      // priority wins. Without a matched phrase the model chooses freely as before. The player's idle still owns
+      // timing and limits (one OpenClaw clip per 60 s, after the current loop), as for any accepted advice.
+      if (committedChat) {
+        const phrased = prepared.eligible.filter(item => selection.phraseGated?.has(item.id));
+        if (phrased.length) {
+          const pick = phrased.reduce((best, item) => item.priority > best.priority ? item : best);
+          const chosen = selection.videos.get(pick.id) ?? null;
+          return result('phrase_match', undefined, input.mode === 'active' ? chosen : null, chosen);
+        }
+      }
       const deadline = Math.max(1, Math.min(30000, expiresAt - now()));
       const timeout = Number.isFinite(configured.adviceTimeoutMs) ? configured.adviceTimeoutMs : 2500;
       const deadlineSignal = AbortSignal.timeout(deadline);

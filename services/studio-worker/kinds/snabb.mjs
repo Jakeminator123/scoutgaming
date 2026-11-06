@@ -24,6 +24,7 @@ import { studioJobBlobKey } from '../../../packages/studio-registry/server/studi
 import { SNABB_BETALDA, SNABB_PLAN_SCHEMA } from '../../../packages/studio-registry/server/snabb-chain.mjs';
 import { REQUIREMENTS, REQUIREMENT_TEXT, createStepRunner, failure } from './snabblage.mjs';
 import { snabbImportPreflight } from '../../../apps/studio/lib/dealers/snabb-import-plan.mjs';
+import { snabbStepState, stepReservation } from './snabb-cap.mjs';
 
 /**
  * Scenens beskrivningar som biblioteket kräver i planen men som dealerkedjan aldrig kör (bakgrund, bord och stol
@@ -74,7 +75,8 @@ async function streamBytes(stream, limit) {
  * belopp (osäkert utfall, saknat eller negativt värde) räknas aldrig som 0: med det jobbets högsta pris enligt planen
  * (jobPrice(job)), och med hela stegets pris (stepPrice(steg), det dyraste för ett okänt steg) när jobbet inte går att
  * identifiera i planen. Utfall som bevisligen inte kostat (inte skickat, avvisat med 4xx) skrivs med 0 av biblioteket.
- * Svarar med {credits, jobs}, där jobs är biblioteksjobben som redan har en BETALT-rad.
+ * Svarar med {credits, jobs}, där jobs är biblioteksjobben vars kostnad står i en journal (credits > 0 eller okänt
+ * belopp); en rad med 0 (inte skickat, avvisat) räknas inte, så jobbet reserveras när det kan skickas igen.
  */
 export function paidInJournals(journals, { jobPrice, stepPrice }) {
   if (typeof jobPrice !== 'function' || typeof stepPrice !== 'function') throw new TypeError('paidInJournals kräver jobbens och stegens pris');
@@ -86,12 +88,12 @@ export function paidInJournals(journals, { jobPrice, stepPrice }) {
     const known = Number.isFinite(entry.credits) && entry.credits >= 0;
     const price = job === null ? null : jobPrice(job);
     credits += known ? entry.credits : Number.isFinite(price) && price > 0 ? price : stepPrice(entry.step);
-    if (job) jobs.add(job);
+    if (job && (!known || entry.credits > 0)) jobs.add(job);
   }
   return { credits: Math.round(credits * 1000) / 1000, jobs };
 }
 
-export function createSnabbKind({ jobBlob = null, chainJobs = null, pauseMs = 400, fetchImpl = (...args) => fetch(...args), retryMs = 10_000, dropRetryMs = 120_000, ...options } = {}) {
+export function createSnabbKind({ jobBlob = null, chainJobs = null, stepState = snabbStepState, pauseMs = 400, fetchImpl = (...args) => fetch(...args), retryMs = 10_000, dropRetryMs = 120_000, ...options } = {}) {
   const runner = createStepRunner(options);
   const paths = namn => {
     const dealer = join(runner.roots.nyDealer, namn), s = join(dealer, 'snabblage');
@@ -130,7 +132,10 @@ export function createSnabbKind({ jobBlob = null, chainJobs = null, pauseMs = 40
     catch (error) { if (error?.code === 'snabb_kostnadstak') throw error; throw failure('snabb_kostnadstak', 'kedjans journaler kunde inte läsas; inget betalt startas'); }
     const paid = paidInJournals(journals.filter(Boolean), { jobPrice: job => jobPrices.get(job) ?? null,
       stepPrice: stepName => (stepPrices.get(stepName) > 0 ? stepPrices.get(stepName) : dearest) });
-    const remaining = (plan.steg?.find(row => row.id === steg)?.jobb ?? []).filter(job => !paid.jobs.has(job.id)).reduce((sum, job) => sum + Number(job.ovre ?? 0), 0);
+    // Allt steget kan skicka (och betala) vid nästa körning enligt tillståndet på disk, även block som skickas om
+    // (misslyckade eller inaktuella efter en ny referensbild): snabb-cap.mjs. Ett jobb som redan kostat reserveras
+    // bara när det kan kosta igen.
+    const remaining = stepReservation({ plan, steg, counted: paid.jobs, state: stepState({ roots: runner.roots, namn: payload.namn }) });
     // Skrivet så att ett ogiltigt tal (NaN) nekar i stället för att släppa igenom.
     if (!(paid.credits + remaining <= payload.tak)) {
       throw failure('snabb_kostnadstak', `redan betalt ${paid.credits} credits och steget kan kosta högst ${remaining} till; det godkända taket är ${payload.tak}`);
@@ -268,6 +273,12 @@ export function createSnabbKind({ jobBlob = null, chainJobs = null, pauseMs = 40
   // Provkörningen skapar inget i Admin: Admin svarar direkt att vägen och nyckeln fungerar.
   async function importStep({ job, journal, signal, env }) {
     const p = job.payload, origin = env.CROUPIER_PUBLIC_ORIGIN, token = env.STUDIO_WORKER_ADMIN_TOKEN;
+    // Provkörningen skapar inget i Admin: steget hoppas över utan anrop och utan nyckel, och kedjan blir klar.
+    if (p.prov) {
+      await journal.step('import', 'Till Admin (prov)', () => pause(signal));
+      await journal.note('Provläge: dealern läggs inte in i Admin, så importen hoppades över (ingen nyckel behövs).');
+      return { summary: `Provläge: ${p.etikett} läggs inte in i Admin; importen hoppades över.` };
+    }
     if (!origin || !token) throw failure('snabb_import_nyckel_saknas', 'STUDIO_WORKER_ADMIN_TOKEN och CROUPIER_PUBLIC_ORIGIN måste vara satta i jobbtjänsten, och nyckeln i Admin');
     const url = snabbImportUrl(origin, job.id);
     let last = null, phase = null, retries = 0;

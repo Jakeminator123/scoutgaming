@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import { Badge, Btn, Card, Crumbs, Empty, Note, Page, Row, Rows } from '@/components/portal/ui';
-import { COMPANIES_HREF, companyFor, companyLinks, companyStatus, newTableHref, tableCards } from '@/components/admin/admin-companies.mjs';
+import { COMPANIES_HREF, companyFor, companyLinks, companyStatus, tableCards } from '@/components/admin/admin-companies.mjs';
+import { NewTableButton } from '@/components/admin/new-table-button';
 import { TablePublish } from '@/components/admin/table-publish-card';
 import { readAdminCatalog } from '@/lib/admin-pages';
 
@@ -15,7 +16,7 @@ export default async function AdminCompanyPage({ params }: { params: Promise<{ i
   const dealerNames = Object.fromEntries(administration.dealers.map(dealer => [dealer.id, dealer.name]));
   const rooms = tables.map(table => ({ id: table.id, name: table.name }));
   return <Page eyebrow={<Crumbs items={[{ label: 'Bolag', href: COMPANIES_HREF }, { label: company.name }]} />} title={<>{company.name}<Badge tone={status.tone} dot>{status.label}</Badge></>}
-    actions={<Btn href={newTableHref(company.id)} tone="primary">Nytt spelbord</Btn>}>
+    actions={<NewTableButton company={{ id: company.id, slug: company.slug, name: company.name, status: company.status }} />}>
     {tables.length ? <div className="room-grid" role="list" aria-label="Spelbord">{tables.map(table => <div role="listitem" key={table.id}><article className="room-card">
       <div className="room-card-body">
         <div className="room-card-text"><div className="strong ellipsis">{table.name}</div><div className="small muted ellipsis">{table.dealer} · {table.game}</div></div>
@@ -27,6 +28,6 @@ export default async function AdminCompanyPage({ params }: { params: Promise<{ i
         <div><Btn href={table.portalHref} small>Öppna i Partnerportalen</Btn></div>
       </div>
     </article></div>)}</div> : <Empty title="Inga spelbord än" text="Spelbord som skapas syns här." />}
-    <Card title="Bolaget i gamla Admin"><Rows>{companyLinks(company.id).map(link => <Row key={link.label} href={link.href} title={link.label} text={link.text} action={<span aria-hidden="true">↗</span>} />)}</Rows></Card>
+    <Card title="Bolaget"><Rows>{companyLinks(company.id).map(link => <Row key={link.label} href={link.href} title={link.label} text={link.text} action={<span aria-hidden="true">→</span>} />)}</Rows></Card>
   </Page>;
 }

@@ -5,9 +5,7 @@
 import React, { useState } from 'react';
 import { ActionMenu, Badge, Card, ConfirmDialog, Page, Rows, Tip } from '../../portal/ui.tsx';
 import { partnerRoleWord } from '../partner-copy.mjs';
-import { partnerPermissionWord } from '../../../lib/partner-words.mjs';
-
-const STATUS = { sv: { active: 'aktiv', suspended: 'avstängd', invited: 'inbjuden' }, en: { active: 'active', suspended: 'suspended', invited: 'invited' } };
+import { PARTNER_MEMBER_STATUS_TONES, partnerMemberStatusWord, partnerPermissionWord } from '../../../lib/partner-words.mjs';
 
 const text = value => typeof value === 'string' ? value.trim() : '';
 function roleOf(member) {
@@ -91,7 +89,7 @@ export function TeamView({ snapshot, runtime, toast, language = 'sv', copy }) {
       : <span className="faint">—</span>;
     return <ActionMenu id={`team-actions-${text(member.id)}`} name={name} label={t(`Åtgärder för ${name}`, `Actions for ${name}`)} actions={items} disabled={busy} small />;
   };
-  const statusChip = status => <Badge tone={status === 'active' ? 'ok' : status === 'invited' ? 'warn' : status === 'suspended' ? 'danger' : ''} dot>{STATUS[lang][status] ?? status ?? '—'}</Badge>;
+  const statusChip = status => <Badge tone={PARTNER_MEMBER_STATUS_TONES[status] ?? ''} dot>{partnerMemberStatusWord(status, lang)}</Badge>;
   return <Page title={copy?.team ?? t('Team', 'Team')} intro={t('Medlemmar, roller och inbjudningar. Administratör utses bara av Scoutgaming; den sista administratören kan inte stängas av.', 'Members, roles and invitations. Administrators are appointed by Scoutgaming only; the last administrator cannot be suspended.')}>
     <div className="grid main-aside">
       <div className="stack">
