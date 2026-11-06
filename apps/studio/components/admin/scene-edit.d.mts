@@ -2,6 +2,7 @@ import type { Catalog } from '../../client/admin/lib/connected-studio.mjs';
 import type { StudioLane, StudioProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
 
 export function sceneHref(id: string): string;
+export function scenePlaceHref(id: string): string;
 export function sceneFor(project: { lanes?: StudioLane[] }, segment: string): StudioLane | null;
 export function sceneBackgrounds(project: StudioProject, lane: StudioLane): { id: string; name: string; image: string }[];
 export function sceneTables(project: StudioProject, lane: StudioLane): { id: string; name: string; own: boolean }[];
