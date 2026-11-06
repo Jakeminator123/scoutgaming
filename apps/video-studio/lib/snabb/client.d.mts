@@ -9,7 +9,7 @@ export type SnabbStepJob = {
 export type SnabbStep = { steg: 'plan' | 'portratt' | 'dealer' | 'klippkarta'; rubrik: string; text: string; status: SnabbStatus; avbryts: boolean; job: SnabbStepJob | null };
 export type SnabbChain = {
   kedja: string; namn: string; etikett: string; prov: boolean; foto: 'jpg' | 'png' | null; skapad: string | null; lage: SnabbLage; tak: number | null;
-  avbryts: boolean; planJobb: string | null; steg: SnabbStep[];
+  avbryts: boolean; planJobb: string | null; steg: SnabbStep[]; jobb: { id: string; steg: string; status: string }[];
 };
 export type SnabbPlan = {
   schema: 'snabb-plan/1'; namn: string; etikett: string; prov: boolean; foto: boolean;

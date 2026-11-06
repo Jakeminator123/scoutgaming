@@ -124,6 +124,9 @@ export const STUDIO_JOB_KINDS = Object.freeze({
   // planens högsta kostnad i credits, den som användaren godkände; workern nekar ett betalt steg över den.
   snabb: Object.freeze({
     label: 'Snabbjobb',
+    // Köas bara av snabbjobbets väg (apps/studio/lib/snabb-api.mjs), som bygger kedjan och taket själv;
+    // den allmänna POST /studio/api/jobs nekar typen.
+    direct: false,
     maxAttempts: 1,
     leaseSeconds: 900,
     timeoutSeconds: 4 * 3600,

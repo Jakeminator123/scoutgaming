@@ -18,21 +18,23 @@ const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const read = async response => ({ status: response.status, body: await response.json().catch(() => null) });
 
 function fixture({ session, riktigOppen = false, dealers = ['anna'] } = {}) {
-  const rows = new Map(), files = new Map(), calls = [];
+  const rows = new Map(), files = new Map(), calls = [], raced = [];
   let ids = [FOTO_ID, NEW_ID];
   const view = row => ({ id: row.id, kind: row.kind, status: row.status, attempts: 0, maxAttempts: row.maxAttempts, payload: row.payload, progress: null, hasJournal: false,
     createdBy: row.createdBy, createdAt: row.createdAt, availableAt: row.createdAt, startedAt: null, heartbeatAt: null, finishedAt: null, lastError: null, cancelRequestedAt: row.cancelRequestedAt ?? null });
   let clock = 0;
   const store = {
     async ready() { return true; },
-    async enqueueMany(entries, { actor }) {
+    async enqueueMany(entries, { actor, uniqueName }) {
       if (entries.some(entry => rows.has(entry.id))) throw new StudioStorageError('studio_conflict', 409);
+      const reserved = [...rows.values()].map(row => row.payload.namn).concat(raced.splice(0));
+      if (uniqueName && reserved.includes(uniqueName.namn)) { calls.push(['name-taken', uniqueName.namn]); throw new StudioStorageError('studio_job_name_taken', 409); }
       calls.push(['enqueue', entries.map(entry => entry.request.payload.steg), actor]);
       return entries.map(({ id, request }) => { const row = { id, kind: request.kind, payload: request.payload, maxAttempts: request.maxAttempts, status: 'queued', createdBy: actor, createdAt: new Date(Date.UTC(2026, 10, 6, 10, 0, clock++)).toISOString() }; rows.set(id, row); return view(row); });
     },
     async listChain(kind, kedja) { return [...rows.values()].filter(row => row.kind === kind && row.payload.kedja === kedja).map(view); },
     async listChainIds(kind) { return [...new Set([...rows.values()].filter(row => row.kind === kind).map(row => row.payload.kedja))].reverse(); },
-    async recentNames(kind) { return [...rows.values()].filter(row => row.kind === kind).map(row => row.payload.namn); },
+    async recentNames(kinds) { assert.deepEqual(kinds, ['snabb', 'snabblage']); return [...rows.values()].filter(row => kinds.includes(row.kind)).map(row => row.payload.namn); },
     async requestCancel(id, { actor }) { const row = rows.get(id); calls.push(['cancel', id, actor]); row.cancelRequestedAt = '2026-11-06T10:05:00.000Z'; return view(row); },
     async get(id) { const row = rows.get(id); return row ? view(row) : null; },
     async list() { return [...rows.values()].map(view); },
@@ -49,7 +51,7 @@ function fixture({ session, riktigOppen = false, dealers = ['anna'] } = {}) {
   const call = async (...args) => read(await api.handle(request(...args)));
   const finish = (steg, status = 'succeeded') => { for (const row of rows.values()) if (row.payload.steg === steg && row.status === 'queued') row.status = status; };
   const planFile = (kedja, value) => files.set(`croupier/jobs/${kedja}/artifacts/snabb-plan.json`, { body: Buffer.from(JSON.stringify(value)), type: 'application/json' });
-  return { api, call, rows, files, calls, finish, planFile };
+  return { api, call, rows, files, calls, finish, planFile, raced };
 }
 const planValue = (extra = {}) => ({ schema: 'snabb-plan/1', prov: false, kostnad: { hogst: 1867, forvantat: 1754 }, saknas: [], steg: [], ...extra });
 
@@ -91,6 +93,23 @@ test('a new chain queues only the plan, with a free dealer id; the page never ch
   }
   assert.deepEqual([(await f.call('POST', '', { etikett: 'Anna', beskrivning: 'x', prov: false })).status], [422], 'real runs stay closed until the import exists');
   assert.equal((await f.call('POST', '', { etikett: 'Anna', foto: { ...foto, sha256: 'b'.repeat(64) }, prov: true })).body.error, 'snabb_foto_saknas');
+  // A name taken by another chain between the read and the insert gives the next free one.
+  const race = fixture({ dealers: [] });
+  const raced = await race.call('POST', '', { etikett: 'Bo', beskrivning: 'man', prov: true });
+  assert.deepEqual([raced.status, raced.body.kedja?.namn], [201, 'prov-bo'], JSON.stringify(raced.body));
+  race.raced.push('prov-bo-2');
+  const second = await race.call('POST', '', { etikett: 'Bo', beskrivning: 'man', prov: true });
+  assert.deepEqual([second.status, second.body.kedja?.namn], [201, 'prov-bo-3'], JSON.stringify(second.body));
+  assert.deepEqual(race.calls.filter(row => row[0] === 'name-taken'), [['name-taken', 'prov-bo-2']]);
+});
+
+test('the general jobs route refuses the chain kind: only the snabb route chooses the steps and the cap', async () => {
+  const f = fixture({ riktigOppen: true });
+  const payload = { kedja: NEW_ID, nr: 2, efter: FOTO_ID, steg: 'dealer', namn: 'anna', etikett: 'Anna', prov: false, tak: 100000 };
+  const answer = await read(await f.api.handle(new Request(`${origin}/studio/api/jobs`, { method: 'POST',
+    headers: { origin, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'snabb', payload }) })));
+  assert.deepEqual([answer.status, answer.body.error], [400, 'studio_job_kind_chain']);
+  assert.equal(f.rows.size, 0);
 });
 
 test('Skapa dealern queues the rest only after the plan, with the plan cap; a running chain and a finished one refuse', async () => {

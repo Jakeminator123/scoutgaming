@@ -43,6 +43,7 @@ export function SnabbFlow() {
   const [busy, setBusy] = useState('');
   const [ready, setReady] = useState(false);
   const [poll, setPoll] = useState(0);
+  const [planTry, setPlanTry] = useState(0);
   const fetched = useRef(new Map<string, number>());
 
   useEffect(() => { setKedja(chainFromUrl()); setReady(true); }, []);
@@ -82,12 +83,16 @@ export function SnabbFlow() {
   useEffect(() => {
     if (!chain) return;
     const controller = new AbortController();
+    let retry: ReturnType<typeof setTimeout> | undefined;
     if (chain.planJobb && chain.steg[0].status === 'klart' && plan === null) {
-      readSnabbPlan(chain.planJobb, { signal: controller.signal }).then(setPlan, cause => { if (!controller.signal.aborted) setError(message(cause)); });
+      // Ett misslyckat försök att läsa planen görs om efter fem sekunder (kedjan läses inte om i läget redo).
+      readSnabbPlan(chain.planJobb, { signal: controller.signal }).then(setPlan, cause => {
+        if (controller.signal.aborted) return;
+        setError(message(cause)); retry = setTimeout(() => setPlanTry(value => value + 1), 5_000);
+      });
     }
-    for (const step of chain.steg) {
-      const job = step.job;
-      if (!job) continue;
+    // Alla kedjans jobb, även tidigare försök, så att Betalt hittills räknar allt som kostat.
+    for (const job of chain.jobb ?? []) {
       const key = `${job.id}:${job.status}`, last = fetched.current.get(key);
       const running = job.status === 'running';
       if (last !== undefined && (!running || Date.now() - last < 15_000)) continue;
@@ -95,8 +100,8 @@ export function SnabbFlow() {
       fetched.current.set(key, Date.now());
       readSnabbJournal(job.id, { signal: controller.signal }).then(value => setJournals(current => ({ ...current, [job.id]: value })), () => fetched.current.delete(key));
     }
-    return () => controller.abort();
-  }, [chain, plan]);
+    return () => { controller.abort(); clearTimeout(retry); };
+  }, [chain, plan, planTry]);
 
   const open = useCallback((id: string | null) => { setUrl(id); setKedja(id); setPlan(null); setJournals({}); fetched.current.clear(); setError(''); }, []);
 
@@ -145,7 +150,9 @@ function WhoView({ draft, setDraft, riktigOppen, busy, onStart, alert, recent, o
     setPhotoError('');
     try {
       const prepared = await preparePhoto(file);
-      setDraft(current => { if (current.photo) URL.revokeObjectURL(current.photo.url); return { ...current, photo: { blob: prepared.blob, url: URL.createObjectURL(prepared.blob), small: prepared.small } }; });
+      // Adressen skapas utanför uppdateringen (React kan köra den två gånger); den gamla släpps av SnabbFlows effekt.
+      const url = URL.createObjectURL(prepared.blob);
+      setDraft(current => ({ ...current, photo: { blob: prepared.blob, url, small: prepared.small } }));
     } catch (cause) { setPhotoError(message(cause)); }
   }
   const canStart = draft.etikett.trim().length > 0 && (draft.photo !== null || draft.beskrivning.trim().length > 0) && !busy;
@@ -165,7 +172,7 @@ function WhoView({ draft, setDraft, riktigOppen, busy, onStart, alert, recent, o
             <img src={draft.photo.url} alt="Valt foto" />
             <div>
               <button type="button" className={styles.secondary} onClick={() => input.current?.click()}>Byt foto</button>
-              <button type="button" className={styles.link} onClick={() => setDraft(current => { if (current.photo) URL.revokeObjectURL(current.photo.url); return { ...current, photo: null }; })}>Ta bort</button>
+              <button type="button" className={styles.link} onClick={() => setDraft(current => ({ ...current, photo: null }))}>Ta bort</button>
               {draft.photo.small && <p className={styles.hint}>Fotot är litet. Ett större foto ger en bättre dealer.</p>}
             </div>
           </div>

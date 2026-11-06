@@ -26,7 +26,11 @@ export const SNABB_MESSAGES = Object.freeze({
   snabb_plan_saknas: 'Planen kunde inte läsas. Försök igen om en stund.',
   snabb_saknas_i_drift: 'Något som behövs saknas i drift. En riktig körning kan inte starta förrän det finns.',
   studio_conflict: 'Någon startade samma steg nyss. Läs in sidan igen.',
+  studio_job_name_taken: 'Namnet togs nyss av en annan dealer. Försök igen.',
+  snabb_for_manga_forsok: 'Kedjan har gjorts om för många gånger. Börja om med en ny dealer.',
 });
+/** Jobbtyperna vars namn (payload.namn) är en mapp i jobbtjänstens tillstånd: ett nytt dealer-id får inte krocka med dem. */
+const NAME_KINDS = Object.freeze([SNABB_KIND, 'snabblage']);
 const fail = (code, status) => { throw new StudioJobError(code, status); };
 const IMAGE = Object.freeze({ 'image/jpeg': 'jpg', 'image/png': 'png' });
 const headers = Object.freeze({ 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
@@ -109,10 +113,15 @@ export function createSnabbApi({ jobs, files, dealerIds = async () => [], base =
     }
     // Planjobbets id är kedjans id; med foto är det mappen som fotot redan ligger i.
     const kedja = foto?.jobb ?? newId();
-    const taken = [...await dealerIds(), ...await jobs.recentNames(SNABB_KIND)];
-    const namn = snabbDealerId(etikett, taken, { prefix: body.prov ? 'prov-' : '' });
-    const job = validateStudioJobRequest({ kind: SNABB_KIND, payload: snabbPlanPayload({ kedja, namn, etikett, prov: body.prov, beskrivning, foto }) });
-    await jobs.enqueueMany([{ id: kedja, request: job }], { actor });
+    // Dealer-id:t är också kedjans mapp i jobbtjänsten: det reserveras i samma transaktion som planen köas, och ett
+    // namn som någon tog under tiden ger nästa lediga.
+    const taken = [...await dealerIds(), ...await jobs.recentNames(NAME_KINDS)];
+    for (let attempt = 0; ; attempt += 1) {
+      const namn = snabbDealerId(etikett, taken, { prefix: body.prov ? 'prov-' : '' });
+      const job = validateStudioJobRequest({ kind: SNABB_KIND, payload: snabbPlanPayload({ kedja, namn, etikett, prov: body.prov, beskrivning, foto }) });
+      try { await jobs.enqueueMany([{ id: kedja, request: job }], { actor, uniqueName: { namn, kinds: NAME_KINDS } }); break; }
+      catch (error) { if (error?.code !== 'studio_job_name_taken' || attempt >= 4) throw error; taken.push(namn); }
+    }
     return json({ kedja: await view(kedja) }, 201);
   }
 
@@ -132,6 +141,7 @@ export function createSnabbApi({ jobs, files, dealerIds = async () => [], base =
     let entries;
     try { entries = snabbContinuation(await jobs.listChain(SNABB_KIND, kedja), kedja, { tak }); }
     catch (error) { if (['snabb_pagar', 'snabb_klar', 'snabb_not_found'].includes(error?.code)) fail(error.code, error.code === 'snabb_not_found' ? 404 : 409); throw error; }
+    if (entries.some(row => row.payload.nr > 40)) fail('snabb_for_manga_forsok', 409);
     await jobs.enqueueMany(entries.map(({ id, payload }) => ({ id, request: validateStudioJobRequest({ kind: SNABB_KIND, payload }) })), { actor });
     return json({ kedja: await view(kedja) }, 202);
   }

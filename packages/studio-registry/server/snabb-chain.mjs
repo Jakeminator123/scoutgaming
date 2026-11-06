@@ -95,6 +95,8 @@ export function snabbChainView(jobs, kedja) {
   return {
     kedja, namn: first.payload.namn, etikett: first.payload.etikett, prov: first.payload.prov === true, foto: first.payload.foto?.typ ?? null,
     skapad: first.createdAt ?? null, lage, tak: paid, avbryts: steg.some(row => row.avbryts), planJobb: steg[0].job?.id ?? null, steg,
+    // Alla kedjans jobb, även tidigare försök: sidan summerar BETALT ur deras journaler.
+    jobb: own.map(job => ({ id: job.id, steg: job.payload.steg, status: job.status })),
   };
 }
 

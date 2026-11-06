@@ -74,7 +74,8 @@ export function defaultRoots({ repo = resolve(HERE, '..', '..', '..'), state = S
 export function defaultTools(image = IMAGE) {
   return Object.freeze({ ffmpeg: 'ffmpeg', ffprobe: 'ffprobe', python: image.python, dealerFactoryPython: image.dealerFactoryPython });
 }
-const tool = (command, args) => { try { return spawnSync(command, args, { stdio: 'ignore', timeout: 20_000, windowsHide: true }).status === 0; } catch { return false; } };
+// Kontrollerna startar verktygen med samma minimala miljö som steget (childEnv): aldrig workerns hemligheter.
+const tool = (command, args) => { try { return spawnSync(command, args, { stdio: 'ignore', timeout: 20_000, windowsHide: true, env: childEnv({}, false) }).status === 0; } catch { return false; } };
 const resolvable = (from, name) => { try { createRequire(from).resolve(name); return true; } catch { return false; } };
 const STUDIO_APP_FILES = ['lib/runway/jobs.mjs', 'lib/v3/manifest.mjs', 'lib/coordinates/validate.mjs', 'lib/clipmap/timeline.mjs', 'scene/geometry.mjs'];
 const REPO_FILES = ['packages/presentation/contracts/background-experience.mjs', 'packages/presentation/compositor/geometry.js',

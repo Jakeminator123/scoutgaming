@@ -152,6 +152,11 @@ export async function runStudioJobQueueSqlChecks({ pool, concurrent = false } = 
     const head = await seed(pool, scope, { kind: 'snabb', maxAttempts: 1, payload: { kedja: ids[0], nr: 4, efter: second, steg: 'dealer' } });
     const tail = await seed(pool, scope, { kind: 'snabb', maxAttempts: 1, payload: { kedja: ids[0], nr: 5, efter: head, steg: 'klippkarta' } });
     assert.deepEqual((await a.maintain()).cancelled.sort(), [head, tail].sort());
+    // A step whose efter names no job (or is malformed) is cancelled instead of waiting for ever, and never breaks the claim.
+    const dangling = await seed(pool, scope, { kind: 'snabb', maxAttempts: 1, payload: { kedja: ids[0], nr: 6, efter: randomUUID(), steg: 'dealer' } });
+    const malformed = await seed(pool, scope, { kind: 'snabb', maxAttempts: 1, payload: { kedja: ids[0], nr: 7, efter: 'not-a-job', steg: 'dealer' } });
+    assert.equal(await a.claim(['snabb']), null);
+    assert.deepEqual((await a.maintain()).cancelled.sort(), [dangling, malformed].sort());
     // An echo job (no efter) is not affected.
     const free = await seed(pool, scope);
     assert.equal((await a.claim(['echo', 'snabb'])).id, free);

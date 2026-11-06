@@ -10,7 +10,7 @@
 //   POST /studio/api/jobs/<id>/cancel            begär avbrytning → 202 {job}
 //   /studio/api/jobs/snabb/…                     snabbjobbet (/skapa/snabb): kedjan av jobb, se snabb-api.mjs
 import { canonicalStudioJson, StudioStorageError, validateActor, validateStudioScope } from '../../../packages/studio-registry/server/document-contract.mjs';
-import { StudioJobError, isStudioJobFileName, isStudioJobId, studioJobBlobKey, validateStudioJobRequest } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
+import { STUDIO_JOB_KINDS, StudioJobError, isStudioJobFileName, isStudioJobId, studioJobBlobKey, validateStudioJobRequest } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
 import { createStudioJobBlob } from '../../../packages/studio-registry/server/studio-job-blob.mjs';
 import { assertNativeStudioRequest, nativeStudioErrorResponse, studioNativeRuntime } from './studio-native-runtime.mjs';
 import { normalizeNativeStudioRequest } from './studio-native-request.mjs';
@@ -26,6 +26,7 @@ const fail = (code, status) => { throw new StudioStorageError(code, status); };
 const MESSAGES = Object.freeze({
   studio_job_invalid: 'Jobbet har ett ogiltigt underlag.',
   studio_job_kind_unknown: 'Den jobbtypen finns inte.',
+  studio_job_kind_chain: 'Den jobbtypen köas bara från sin egen sida.',
   studio_job_payload_too_large: 'Jobbets underlag är för stort.',
   studio_job_not_found: 'Jobbet finns inte.',
   studio_job_finished: 'Jobbet är redan avslutat.',
@@ -96,6 +97,8 @@ export function createStudioJobsApi({ authorize, config, repository, store, blob
         if (read) { await requireReady(); return json({ jobs: (await jobs.list()).map(withFiles) }); }
         const body = await readStudioDocumentJson(request);
         const job = validateStudioJobRequest(body);
+        // En kedjetyp (snabb) köas bara av sin egen väg, som väljer stegen och taket; aldrig av webbläsaren här.
+        if (STUDIO_JOB_KINDS[job.kind]?.direct === false) throw new StudioJobError('studio_job_kind_chain', 400);
         await requireReady();
         // Sessionen kontrolleras igen precis före skrivningen, som i övriga Admin-vägar.
         const current = await principal(request);

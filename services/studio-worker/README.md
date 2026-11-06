@@ -103,7 +103,7 @@ En ny typ är en rad i kontraktet (validering, försök, lease, tidsgräns, beta
 
 ### Snabbjobbet (en ny dealer)
 
-Sidan [`/skapa/snabb`](../../apps/video-studio/app/snabb/page.tsx) (kort adress `/snabb`) skickar namn, beskrivning och foto till `/studio/api/jobs/snabb` ([`snabb-api.mjs`](../../apps/studio/lib/snabb-api.mjs)); Studio bygger kedjan ([`snabb-chain.mjs`](../../packages/studio-registry/server/snabb-chain.mjs)) och köar den som jobb av typen `snabb` ([`kinds/snabb.mjs`](kinds/snabb.mjs)). Webbläsaren väljer aldrig stegen, och läget ligger i kön, så sidan kan stängas.
+Sidan [`/skapa/snabb`](../../apps/video-studio/app/snabb/page.tsx) (kort adress `/snabb`) skickar namn, beskrivning och foto till `/studio/api/jobs/snabb` ([`snabb-api.mjs`](../../apps/studio/lib/snabb-api.mjs)); Studio bygger kedjan ([`snabb-chain.mjs`](../../packages/studio-registry/server/snabb-chain.mjs)) och köar den som jobb av typen `snabb` ([`kinds/snabb.mjs`](kinds/snabb.mjs)). Webbläsaren väljer aldrig stegen eller taket: den allmänna `POST /studio/api/jobs` nekar typen (`studio_job_kind_chain`). Läget ligger i kön, så sidan kan stängas. Dealer-id:t (`namn`, också kedjans mapp i tillståndet) reserveras i samma transaktion som planen köas, under ett rådgivande lås, bland alla `snabb`- och `snabblage`-jobb.
 
 | Steg | Kostar | Gör |
 | --- | --- | --- |

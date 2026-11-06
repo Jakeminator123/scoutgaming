@@ -155,6 +155,10 @@ test('Studio queues a snabb chain in one transaction as the app role, lists it, 
   const plan = { id: kedja, request: validateStudioJobRequest({ kind: 'snabb', payload: snabbPlanPayload({ kedja, namn: 'anna', etikett: 'Anna', prov: true, beskrivning: 'kvinna' }) }) };
   assert.deepEqual((await store.enqueueMany([plan], { actor: 'admin-qa' })).map(row => [row.id, row.status, row.maxAttempts]), [[kedja, 'queued', 1]]);
   await assert.rejects(store.enqueueMany([plan], { actor: 'admin-qa' }), error => error.code === 'studio_conflict' && error.statusCode === 409);
+  // The dealer id is reserved in the insert transaction: another chain with the same name is refused and nothing is written.
+  const other = { id: '6f1c2b3a-4d5e-4f60-8a71-000000000502', request: validateStudioJobRequest({ kind: 'snabb', payload: snabbPlanPayload({ kedja: '6f1c2b3a-4d5e-4f60-8a71-000000000502', namn: 'anna', etikett: 'Anna', prov: true, beskrivning: 'kvinna' }) }) };
+  await assert.rejects(store.enqueueMany([other], { actor: 'admin-qa', uniqueName: { namn: 'anna', kinds: ['snabb', 'snabblage'] } }), error => error.code === 'studio_job_name_taken' && error.statusCode === 409);
+  assert.equal(await store.get(other.id), null);
   const queue = createStudioJobQueue({ pool: env.worker, scope, workerId: 'qa-chain-worker' });
   const first = await queue.claim(['snabb']);
   assert.equal(first.id, kedja);

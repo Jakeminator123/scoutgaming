@@ -11,10 +11,13 @@ const FROM_CANCEL = `SELECT 1 FROM croupier_studio.studio_job_cancellations c
   WHERE c.environment_id=j.environment_id AND c.workspace_id=j.workspace_id AND c.job_id=j.id`;
 // Kedjor (typen snabb, packages/studio-registry/server/snabb-chain.mjs): ett jobb med `efter` i payload väntar
 // på det jobbet. Det hämtas först när föregående har lyckats, och avbryts i städningen när föregående har
-// misslyckats eller avbrutits. Kontraktet validerar `efter` som ett jobb-id; jämförelsen görs som text, så en
-// felaktig rad aldrig fäller hämtningen.
+// misslyckats, avbrutits eller inte finns. Kontraktet validerar `efter` som ett jobb-id; omvandlingen är skyddad,
+// så en felaktig rad aldrig fäller hämtningen (den hittar då inget föregående jobb och avbryts).
+const EFTER = `CASE WHEN j.payload->>'efter' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN (j.payload->>'efter')::uuid END`;
 const PREDECESSOR = status => `SELECT 1 FROM croupier_studio.studio_jobs p
-  WHERE p.environment_id=j.environment_id AND p.workspace_id=j.workspace_id AND p.id::text = j.payload->>'efter' AND p.status IN (${status})`;
+  WHERE p.environment_id=j.environment_id AND p.workspace_id=j.workspace_id AND p.id = ${EFTER} AND p.status IN (${status})`;
+const PREDECESSOR_ANY = `SELECT 1 FROM croupier_studio.studio_jobs p
+  WHERE p.environment_id=j.environment_id AND p.workspace_id=j.workspace_id AND p.id = ${EFTER}`;
 const CHAIN_READY = `(jsonb_typeof(j.payload->'efter') IS DISTINCT FROM 'string' OR EXISTS (${PREDECESSOR("'succeeded'")}))`;
 /** Hur många led städningen avbryter per varv (en kedja har högst 40 jobb). */
 const CHAIN_DEPTH = 40;
@@ -89,7 +92,7 @@ export function createStudioJobQueue({ pool = null, client: owned = null, scope,
         const stopped = await query(`/* studio-worker:cancel-chain */ UPDATE croupier_studio.studio_jobs j
           SET status='cancelled', finished_at=now(), last_error='studio_job_chain_stopped: föregående steg lyckades inte'
           WHERE j.environment_id=$1 AND j.workspace_id=$2 AND $3::text IS NOT NULL AND j.status='queued'
-            AND jsonb_typeof(j.payload->'efter') = 'string' AND EXISTS (${PREDECESSOR("'failed', 'cancelled'")})
+            AND jsonb_typeof(j.payload->'efter') = 'string' AND (EXISTS (${PREDECESSOR("'failed', 'cancelled'")}) OR NOT EXISTS (${PREDECESSOR_ANY}))
           RETURNING j.id::text AS id`);
         if (!stopped.rows.length) break;
         cancelled.rows.push(...stopped.rows);

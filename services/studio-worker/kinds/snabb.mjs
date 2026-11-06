@@ -74,6 +74,9 @@ export function createSnabbKind({ jobBlob = null, pauseMs = 400, ...options } = 
     const row = plan.steg?.find(item => item.id === steg);
     return { steg, hogst: Number(row?.ovre ?? 0), forvantat: Number(row?.forvantat ?? 0) };
   });
+  // Taket är planens högsta kostnad, det belopp användaren godkände. Det kontrolleras före varje betalt försök mot
+  // planen som den ligger nu, och håller också över flera försök: biblioteket skickar aldrig samma Runway-jobb två
+  // gånger (ett osäkert anrop räknas som betalt), och Dealer Factory återupptar sina block utan ny debitering.
   async function capCheck(payload, journal) {
     const cost = chainCost(await readPlan(payload.namn));
     const hogst = cost.reduce((sum, row) => sum + row.hogst, 0);
