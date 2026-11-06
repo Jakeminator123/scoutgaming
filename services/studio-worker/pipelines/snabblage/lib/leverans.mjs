@@ -1,33 +1,52 @@
 // Snabbjobbets leverans (steget klippkarta i kinds/snabb.mjs): det som importen till Admin läser, utan scenens
-// material. Samma filer som robot-import.mjs läser i dealerns del (dealers, clips, timing, bindings, fit):
-// klippkarta.json, vila.json, admin_export/filmed_profile.json och dealer_manifest.json, och varje klipp som
-// klippkartan pekar ut (admin_export/klipp/<fil>, <folder>/<fil> och gesten gest/<fil>) med sin <fil>.v3.json.
-// Workern laddar upp dem i jobbets mapp: JSON-filerna med fasta namn och klippen som <sha256>.mp4.
-import { existsSync, statSync } from 'node:fs';
+// material. Vilka filer det är avgör importens egen kravlista (snabbLeveransFiles i
+// apps/studio/lib/dealers/snabb-import-plan.mjs, samma källa som importen planerar med): klippkarta.json, vila.json,
+// admin_export/filmed_profile.json och dealer_manifest.json, varje klipp som klippkartan pekar ut (admin_export/klipp,
+// <folder>/, gesten och talfacken i gest/), vila.json-rader utanför klippkartan (vila/<fil>) och V3-manifesten.
+// Leveransen prövas sedan med importens planSnabbImport innan den laddas upp, så kedjan når aldrig importsteget med en
+// leverans som importen skulle neka. Workern laddar upp JSON-filerna med fasta namn och klippen som <sha256>.mp4.
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { planSnabbImport, snabbLeveransFiles } from '../../../../../apps/studio/lib/dealers/snabb-import-plan.mjs';
 import { layout, sha256File } from './util.mjs';
 
 export const LEVERANS_SCHEMA = 'snabb-leverans/1';
-/** JSON-filerna: relativ sökväg i dealerns mapp → namn i jobbets mapp. */
-export const LEVERANS_JSON = Object.freeze({
-  'klippkarta.json': 'klippkarta.json', 'vila.json': 'vila.json', 'admin_export/filmed_profile.json': 'filmed-profile.json', 'dealer_manifest.json': 'dealer-manifest.json',
-});
 
-/** {schema, namn, json:[{rel, path, artifact}], klipp:[{rel, path, sha256, size, artifact, v3?}]} för klippkartan kk. */
-export function leveransFiler(ctx, kk) {
+const readJson = path => JSON.parse(readFileSync(path, 'utf8'));
+/**
+ * {schema, namn, json:[{rel, path, artifact}], klipp:[{rel, path, sha256, size, artifact, v3?, v3Artifact?}]} för
+ * klippkartan kk, prövad med importens plan för dealern {id, label}. Kastar med importens problem när något fattas.
+ */
+export function leveransFiler(ctx, kk, { label = ctx.namn } = {}) {
   const L = layout(ctx);
-  const json = Object.entries(LEVERANS_JSON).filter(([rel]) => existsSync(join(L.dealer, rel))).map(([rel, artifact]) => ({ rel, path: join(L.dealer, rel), artifact }));
-  for (const required of ['klippkarta.json', 'admin_export/filmed_profile.json']) if (!json.some(row => row.rel === required)) throw new Error(`leverans: ${required} saknas`);
-  const rels = new Set();
-  for (const clip of kk.clips ?? []) rels.add(clip.folder ? `${clip.folder}/${clip.file}` : `admin_export/klipp/${clip.file}`);
-  if (kk.gesture?.file) rels.add(`gest/${kk.gesture.file}`);
-  for (const slot of kk.speechSlots ?? []) if (slot?.file) rels.add(String(slot.file).includes('/') ? slot.file : `gest/${slot.file}`);
+  const vilaPath = join(L.dealer, 'vila.json');
+  const vila = existsSync(vilaPath) ? readJson(vilaPath) : null;
+  const wanted = snabbLeveransFiles(kk, vila);
+  const json = [];
+  for (const row of wanted.json) {
+    const path = join(L.dealer, ...row.rel.split('/'));
+    if (existsSync(path)) json.push({ rel: row.rel, path, artifact: row.artifact });
+    else if (row.required) throw new Error(`leverans: ${row.rel} saknas`);
+  }
   const klipp = [];
-  for (const rel of [...rels].sort()) {
-    const path = join(L.dealer, ...rel.split('/'));
-    if (!existsSync(path)) throw new Error(`leverans: klippet ${rel} saknas`);
-    const sha256 = sha256File(path), size = statSync(path).size, v3 = existsSync(`${path}.v3.json`) ? `${path}.v3.json` : null;
-    klipp.push({ rel, path, sha256, size, artifact: `${sha256}.mp4`, ...(v3 ? { v3, v3Artifact: `${sha256}.v3.json` } : {}) });
+  for (const row of wanted.clips) {
+    const path = join(L.dealer, ...row.rel.split('/'));
+    if (!existsSync(path)) throw new Error(`leverans: klippet ${row.rel} saknas`);
+    const sha256 = sha256File(path), size = statSync(path).size;
+    // Klippkartans v3Manifest krävs; annars följer <klipp>.v3.json med när den finns.
+    const v3 = row.v3 ? join(L.dealer, ...row.v3.split('/')) : existsSync(`${path}.v3.json`) ? `${path}.v3.json` : null;
+    if (row.v3 && !existsSync(v3)) throw new Error(`leverans: V3-manifestet ${row.v3} saknas`);
+    klipp.push({ rel: row.rel, path, sha256, size, artifact: `${sha256}.mp4`, ...(v3 ? { v3, v3Artifact: `${sha256}.v3.json` } : {}) });
+  }
+  const leverans = { schema: LEVERANS_SCHEMA, namn: ctx.namn, prov: false, json: json.map(({ rel, artifact }) => ({ rel, artifact })),
+    klipp: klipp.map(({ rel, sha256, size, artifact, v3Artifact }) => ({ rel, sha256, size, artifact, ...(v3Artifact ? { v3: v3Artifact } : {}) })) };
+  // Samma prövning som importen gör i Admin: nekar den här, nekar den där.
+  const byRel = new Map(json.map(row => [row.rel, readJson(row.path)]));
+  try {
+    planSnabbImport({ dealer: { id: ctx.adminId ?? ctx.namn, label }, leverans, klippkarta: byRel.get('klippkarta.json') ?? kk, vila: byRel.get('vila.json') ?? null,
+      filmedProfile: byRel.get('admin_export/filmed_profile.json'), dealerManifest: byRel.get('dealer_manifest.json') ?? null });
+  } catch (error) {
+    throw new Error(`leverans: importen skulle neka leveransen: ${error?.detail ?? error?.message ?? error}`);
   }
   return { schema: LEVERANS_SCHEMA, namn: ctx.namn, json, klipp };
 }

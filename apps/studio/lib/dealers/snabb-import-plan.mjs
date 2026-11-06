@@ -1,0 +1,384 @@
+// Snabbimportens plan, ren och utan I/O: vad importen till Admin kräver av en snabbleverans och hur leveransens klipp
+// blir Admins klipp (samma regler som robot-import.mjs). En källa för kravlistan: importen (snabb-import.mjs) planerar
+// med planSnabbImport, workerns leverans (services/studio-worker/pipelines/snabblage/lib/leverans.mjs) samlar exakt de
+// filer som snabbLeveransFiles räknar upp och prövar leveransen med samma planSnabbImport innan importen startar, och
+// workerns plan prövar snabbImportPreflight innan något betalt steg körs. Bara rena kontrakt importeras här, så att
+// workerns image kan läsa modulen (apps/studio/lib och packages kopieras dit).
+import { createHash } from 'node:crypto';
+import { canonicalStudioJson } from '../../../../packages/studio-registry/server/document-contract.mjs';
+import { isActiveDealerId, isDealerId } from '../../../../packages/presentation/contracts/dealer-identity.mjs';
+import { MAX_VIDEO_BYTES, validateVideoMetadata } from '../../../../packages/presentation/contracts/video-intake.mjs';
+import { DEFAULT_DEALER_COMPOSITING } from '../../../../packages/presentation/contracts/dealer-compositing.mjs';
+import { clipFitEligible } from '../../../../packages/presentation/contracts/clip-fit-status.mjs';
+import { SCENE_TRANSITION_COMPOSITING, SCENE_TRANSITION_PLANE, isSceneTransitionEvent } from '../../../../packages/presentation/contracts/scene-transitions.mjs';
+import { filmedTakePlacement } from '../../../../packages/presentation/contracts/filmed-bank-bindings.mjs';
+import { NATIVE_ROOM_SPEECH_SLOTS } from '../../../../packages/presentation/contracts/native-room-game-budget.mjs';
+import { MAX_IDLE_VARIANTS } from '../../../../packages/presentation/runtime/idle-policy.mjs';
+
+export const SNABB_LEVERANS_SCHEMA = 'snabb-leverans/1';
+/** Leveransens JSON-filer: relativ sökväg i dealerns mapp → namn i jobbets mapp (samma tabell som workerns leverans.mjs). */
+export const SNABB_LEVERANS_JSON = Object.freeze({
+  'klippkarta.json': 'klippkarta.json', 'vila.json': 'vila.json', 'admin_export/filmed_profile.json': 'filmed-profile.json', 'dealer_manifest.json': 'dealer-manifest.json',
+});
+
+/** Felet som importen kastar: en fast kod (studio_snabb_import_*), en kort svensk detalj och aldrig en stack eller hemlighet. */
+export class SnabbImportError extends Error {
+  // cause (inte uppräkningsbar) är bara till för serverns logg; svaret ska byggas av code, detail, reason och phase.
+  constructor(code, statusCode = 422, detail = '', { reason = null, phase = null, problems = null, cause } = {}) {
+    super(code, cause === undefined ? undefined : { cause });
+    this.name = 'SnabbImportError';
+    this.code = code;
+    this.statusCode = statusCode;
+    this.detail = String(detail ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 400);
+    if (reason) this.reason = reason;
+    if (phase) this.phase = phase;
+    if (problems?.length) this.problems = problems.slice(0, 40).map(row => String(row).slice(0, 200));
+  }
+}
+export const invalid = (detail, problems) => { throw new SnabbImportError('studio_snabb_import_invalid', 422, detail, { problems }); };
+export const missing = detail => { throw new SnabbImportError('studio_snabb_import_missing', 404, detail); };
+export const conflict = detail => { throw new SnabbImportError('studio_snabb_import_conflict', 409, detail); };
+
+export const SHA = /^[a-f0-9]{64}$/;
+export const MP4_FILE = /^[A-Za-z0-9][A-Za-z0-9._-]*\.mp4$/;
+export const REL = /^[A-Za-z0-9][A-Za-z0-9._-]*(?:\/[A-Za-z0-9][A-Za-z0-9._-]*)*$/;
+export const JSON_LIMIT = 8 * 1024 * 1024;
+export const isObject = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+export const clone = value => structuredClone(value);
+export const same = (a, b) => { try { return canonicalStudioJson(a ?? null) === canonicalStudioJson(b ?? null); } catch { return false; } };
+export const sha256Of = bytes => createHash('sha256').update(bytes).digest('hex');
+export const listText = (rows, max = 5) => `${rows.slice(0, max).join(' · ')}${rows.length > max ? ` (+${rows.length - max} till)` : ''}`;
+
+/** Deterministiskt UUID (version 5, variant 8–b) per dealer, sha256, händelse, situation och typ: ett nytt försök
+ *  registrerar samma post i stället för en kopia (samma mönster som Forges forgeUuid). */
+export function snabbMediaId(item) {
+  const c = item.classification;
+  const hex = sha256Of(`snabb-import:${canonicalStudioJson([c.dealerId, item.sha256, c.eventId, c.situation ?? '', c.kind])}`);
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-${((Number.parseInt(hex[16], 16) & 3) | 8).toString(16)}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
+// --- Leveransens förteckning -----------------------------------------------------------------------
+/** leverans.json: {schema, namn, prov:false, json:[{rel, artifact}], klipp:[{rel, sha256, size, artifact, v3?}]}. */
+export function snabbLeveransIndex(leverans) {
+  if (!isObject(leverans) || leverans.schema !== SNABB_LEVERANS_SCHEMA) invalid(`leverans.json har inte schemat ${SNABB_LEVERANS_SCHEMA}.`);
+  if (leverans.prov === true) invalid('Leveransen kommer från ett provläge och har inga klipp. Kör klippkartan skarpt först.');
+  if (leverans.prov !== false || !Array.isArray(leverans.json) || !Array.isArray(leverans.klipp) || leverans.json.length > 8 || leverans.klipp.length > 500) invalid('leverans.json har inte fälten prov, json och klipp.');
+  const json = new Map(), klipp = new Map();
+  for (const row of leverans.json) {
+    if (!isObject(row) || !Object.hasOwn(SNABB_LEVERANS_JSON, row.rel) || row.artifact !== SNABB_LEVERANS_JSON[row.rel] || json.has(row.rel)) invalid('leverans.json: okänd eller dubblerad JSON-fil.');
+    json.set(row.rel, row.artifact);
+  }
+  for (const rel of ['klippkarta.json', 'admin_export/filmed_profile.json']) if (!json.has(rel)) invalid(`leverans.json saknar ${rel}.`);
+  for (const row of leverans.klipp) {
+    const ok = isObject(row) && typeof row.rel === 'string' && REL.test(row.rel) && row.rel.endsWith('.mp4') && SHA.test(row.sha256 ?? '')
+      && Number.isSafeInteger(row.size) && row.size >= 16 && row.size <= MAX_VIDEO_BYTES && row.artifact === `${row.sha256}.mp4`
+      && (row.v3 === undefined || row.v3 === `${row.sha256}.v3.json`);
+    if (!ok) invalid(`leverans.json: klippraden ${typeof row?.rel === 'string' ? row.rel.slice(0, 120) : '?'} är ogiltig.`);
+    if (klipp.has(row.rel)) invalid(`leverans.json: ${row.rel} står två gånger.`);
+    klipp.set(row.rel, { rel: row.rel, sha256: row.sha256, size: row.size, artifact: row.artifact, ...(row.v3 ? { v3: row.v3 } : {}) });
+  }
+  return { namn: typeof leverans.namn === 'string' ? leverans.namn : null, json, klipp };
+}
+
+// --- Planen (ren funktion; samma regler som robot-import.mjs) ----------------------------------------
+const ADMIN_AUTOMATIC = Object.freeze({ averageEveryMs: 25000, jitterMs: 5000, cooldownMs: 15000, maxPerMinute: 3 });
+const VILA_USES = ['automatic', 'manual', 'openclaw'];
+
+export function checkedDealer(dealer) {
+  if (!isObject(dealer) || !isDealerId(dealer.id)) invalid('Dealer-id ska vara små bokstäver/siffror med bindestreck, högst 40 tecken.');
+  if (typeof dealer.label !== 'string' || !dealer.label.trim() || dealer.label.length > 120 || /[\u0000-\u001f\u007f]/.test(dealer.label)) invalid('Ange dealerns visningsnamn (1–120 tecken).');
+  return Object.freeze({ id: dealer.id, label: dealer.label.trim() });
+}
+
+/**
+ * Planen för dealerns del av leveransen: vilka klipp som registreras (med klassning och artefakt i jobbets mapp),
+ * grundloopar, vilovarianter, skoövergångar, tysta gester och identitetspassningen. Kastar studio_snabb_import_invalid
+ * med en svensk detalj (och problems) när leveransen inte håller. Läser inget och skriver inget.
+ */
+export function planSnabbImport({ dealer, leverans, klippkarta, vila = null, filmedProfile, dealerManifest = null } = {}) {
+  const D = checkedDealer(dealer);
+  const index = snabbLeveransIndex(leverans);
+  const problems = [], warnings = [];
+  const problem = message => problems.push(message), warning = message => warnings.push(message);
+
+  // Struktur först: resten av planen läser fälten utan vidare kontroller.
+  if (!isObject(klippkarta) || !Array.isArray(klippkarta.clips) || klippkarta.clips.length > 400) invalid('klippkarta.json saknar listan clips.');
+  if (klippkarta.speechSlots !== undefined && (!Array.isArray(klippkarta.speechSlots) || klippkarta.speechSlots.length > 40)) invalid('klippkarta.json: speechSlots ska vara en lista.');
+  if (!isObject(filmedProfile) || !Array.isArray(filmedProfile.takes) || filmedProfile.takes.length > 128 || !isObject(filmedProfile.plane)) invalid('filmed-profile.json saknar takes eller plane.');
+  if (vila !== null && !isObject(vila)) invalid('vila.json ska vara ett objekt.');
+  if (dealerManifest !== null && !isObject(dealerManifest)) invalid('dealer-manifest.json ska vara ett objekt.');
+  const KK = { ...klippkarta, speechSlots: klippkarta.speechSlots ?? [] };
+  const FP = filmedProfile;
+  const shape = [];
+  for (const [i, c] of KK.clips.entries()) {
+    const ok = isObject(c) && typeof c.file === 'string' && MP4_FILE.test(c.file) && (c.folder === undefined || typeof c.folder === 'string' && REL.test(c.folder))
+      && typeof c.eventId === 'string' && (c.situation === undefined || typeof c.situation === 'string') && typeof c.kind === 'string' && typeof c.slotId === 'string'
+      && SHA.test(c.sha256 ?? '') && Number.isSafeInteger(c.size) && c.size >= 16 && c.size <= MAX_VIDEO_BYTES && Number.isSafeInteger(c.frames) && c.frames > 0
+      && (c.v3Manifest === undefined || c.v3Manifest === null || typeof c.v3Manifest === 'string');
+    if (!ok) shape.push(`clips[${i}] ${typeof c?.file === 'string' ? c.file.slice(0, 80) : ''}`.trim());
+  }
+  for (const [i, s] of KK.speechSlots.entries()) {
+    if (!isObject(s) || typeof s.slotId !== 'string' || typeof s.eventId !== 'string' || typeof s.situation !== 'string' || typeof s.file !== 'string'
+      || !(MP4_FILE.test(s.file) || REL.test(s.file) && s.file.endsWith('.mp4')) || !SHA.test(s.sha256 ?? '') || (s.classification !== undefined && !isObject(s.classification))) shape.push(`speechSlots[${i}]`);
+  }
+  const G = KK.gesture;
+  if (KK.speechSlots.length && (!isObject(G) || typeof G.file !== 'string' || !MP4_FILE.test(G.file) || !SHA.test(G.sha256 ?? '') || !Number.isSafeInteger(G.size) || G.size < 16 || !Number.isSafeInteger(G.frames) || G.frames < 1)) shape.push('gesture');
+  for (const [i, t] of FP.takes.entries()) if (!isObject(t) || typeof t.key !== 'string' || typeof t.target !== 'string' || !SHA.test(t.sha256 ?? '') || !Number.isSafeInteger(t.frames)) shape.push(`takes[${i}]`);
+  const plane = FP.plane;
+  if (![plane.width, plane.height].every(n => Number.isSafeInteger(n) && n >= 16 && n <= 8192) || !Number.isFinite(plane.fps) || plane.fps <= 0) shape.push('plane');
+  if (shape.length) invalid(`Leveransens JSON har ogiltiga rader: ${listText(shape)}.`, shape);
+
+  const factoryVersion = String(dealerManifest?.tool ?? '').match(/(\d+\.\d+\.\d+)/)?.[1] ?? '?';
+  const NOTES = `Dealer Factory v${factoryVersion}, profil ${KK.profileId}. Ingen visuell acceptans.`;
+  const prefix = new RegExp(`^${String(KK.dealer ?? D.id).replace(/[^a-z0-9-]/gi, '')}_`);
+  const clipName = file => file.replace(prefix, '').replace(/\.mp4$/, '');
+  // Utan mapp ligger klippet i admin_export/klipp/, annars i <folder>/; gesterna i gest/ (samma som leverans.mjs).
+  const clipRel = c => (c.folder ? `${c.folder}/${c.file}` : `admin_export/klipp/${c.file}`);
+  const gestRel = file => (file.includes('/') ? file : `gest/${file}`);
+  function clipClassification(c) {
+    const kind = c.kind === 'transition' ? 'action' : c.kind;
+    // Dealer kommer in / går ut (transition.scene) är ett helscensklipp: alltid opakt och utan poskedja.
+    const scene = isSceneTransitionEvent(c.eventId);
+    return { label: `${D.label} · ${clipName(c.file)} · ${c.sha256.slice(0, 8)}`.slice(0, 120), notes: NOTES, dealerId: D.id, kind, eventId: c.eventId,
+      situation: c.situation ?? '', role: ['i', 'v', 'iv'].includes(c.variant) ? 'alternative' : 'standard', playback: 'once',
+      compositing: scene ? { ...SCENE_TRANSITION_COMPOSITING } : { ...DEFAULT_DEALER_COMPOSITING }, ...(kind === 'action' && !scene ? { startPose: c.startPose, endPose: c.endPose } : {}) };
+  }
+
+  // Vila: grundloopen = klippkartans vila[0] (eller vila.json base), beteendeklippen (behaviour: true / role variant) blir
+  // idle.ready-varianter i vilopolicyn. vila.json sätter description, use och automatic per fil.
+  const isBehaviour = c => c?.behaviour === true;
+  const behaviourWords = file => clipName(file).replace(/^(?:vila|idle)_/, '').replace(/_\d+$/, '').replace(/[-_]+/g, ' ').trim().slice(0, 80);
+  function vilaItem({ file, rel, sha256, size, frames, role, row = {}, at, v3Manifest = null }) {
+    const use = role === 'variant' ? (row.use ?? 'automatic') : null;
+    if (role === 'variant' && !VILA_USES.includes(use)) problem(`vila ${at}: use ${use}; importen binder automatic, manual eller openclaw`);
+    const description = String(row.description ?? (role === 'variant' ? behaviourWords(file) : '')).trim();
+    if (description.length > 80 || /[\u0000-\u001f\u007f-\u009f]/.test(description)) problem(`vila ${at}: description högst 80 tecken utan kontrolltecken`);
+    if (role === 'variant' && use === 'openclaw' && !description) problem(`vila ${at}: OpenClaw kräver en description`);
+    const automatic = use === 'automatic' ? { ...ADMIN_AUTOMATIC, ...(isObject(row.automatic) ? row.automatic : {}) } : null;
+    if (row.automatic !== undefined && use !== 'automatic') warning(`vila ${at}: automatic gäller bara use "automatic" och läses inte`);
+    for (const key of ['startPose', 'endPose']) if (row[key] !== undefined && row[key] !== 'VILA') problem(`vila ${at}: ${key} ska vara VILA`);
+    const sha = SHA.test(sha256 ?? '') ? sha256 : '0'.repeat(64);
+    return { key: `vila:${file}`, rel, sha256: sha, size, frames, fps: 24, slotId: 'idle.ready/', variant: null, vila: role, use, automatic, description, v3Manifest,
+      classification: { label: `${D.label} · ${clipName(file)} · ${sha.slice(0, 8)}`.slice(0, 120),
+        notes: `${NOTES}${description ? ` Vila: ${description}` : ''}`.slice(0, 1500), dealerId: D.id, kind: 'idle', eventId: 'idle.ready',
+        situation: '', role: role === 'base' ? 'standard' : 'alternative', playback: 'once', compositing: { ...DEFAULT_DEALER_COMPOSITING } } };
+  }
+  function readVila() {
+    const out = { base: [], overrides: new Map(), extra: [] };
+    if (!vila) return out;
+    const doc = vila;
+    if (doc.schemaVersion !== 1) problem('vila.json: schemaVersion ska vara 1');
+    for (const key of Object.keys(doc)) if (!['schemaVersion', 'dealer', 'base', 'variants', 'note'].includes(key)) warning(`vila.json: okänt fält ${key} läses inte`);
+    if (doc.dealer !== undefined && doc.dealer !== KK.dealer) warning(`vila.json: dealer "${doc.dealer}", klippkartans "${KK.dealer}"`);
+    if (doc.variants !== undefined && !Array.isArray(doc.variants)) { problem('vila.json: variants ska vara en lista'); return out; }
+    const allowed = ['file', 'weight', 'sha256', 'size', 'frames', 'fps', 'width', 'height', 'hasAudio', 'startPose', 'endPose', 'description', 'use', 'automatic'];
+    const inKK = new Map(KK.clips.map(c => [c.file, c]));
+    const check = (row, at) => {
+      if (!isObject(row) || typeof row.file !== 'string' || !MP4_FILE.test(row.file)) { problem(`vila.json ${at}: ett objekt med file (MP4-filnamn utan mappar)`); return false; }
+      for (const key of Object.keys(row)) if (!allowed.includes(key)) warning(`vila.json ${at}: okänt fält ${key} läses inte`);
+      if (row.fps !== undefined && row.fps !== 24) problem(`vila.json ${at}: fps ${row.fps}, kräver 24`);
+      if (row.hasAudio !== undefined && row.hasAudio !== false) problem(`vila.json ${at}: hasAudio ska vara false`);
+      const clip = inKK.get(row.file);
+      if (clip) {
+        if (clip.eventId !== 'idle.ready') { problem(`vila.json ${at}: ${row.file} är inget idle.ready-klipp i klippkartan`); return false; }
+        for (const key of ['sha256', 'size', 'frames']) if (row[key] !== undefined && row[key] !== clip[key]) problem(`vila.json ${at}: ${key} avviker från klippkartan`);
+      } else {
+        if (!SHA.test(row.sha256 ?? '')) problem(`vila.json ${at}: sha256 saknas (${row.file} står inte i klippkartan)`);
+        if (!Number.isSafeInteger(row.size) || row.size < 16) problem(`vila.json ${at}: size (byte) saknas`);
+        if (!Number.isSafeInteger(row.frames) || row.frames < 5) problem(`vila.json ${at}: frames saknas (minst 5 rutor)`);
+      }
+      return true;
+    };
+    const baseRows = Array.isArray(doc.base) ? doc.base : doc.base ? [doc.base] : [];
+    out.base = baseRows.filter((row, i) => check(row, `base[${i}]`));
+    if (out.base.length > 4) problem('vila.json: base tar 1–4 grundloopar');
+    const weights = out.base.map(row => row.weight);
+    if (weights.some(w => w !== undefined && (!Number.isInteger(w) || w < 1 || w > 100))) problem('vila.json: base[].weight ska vara ett heltal 1–100');
+    if (weights.every(w => w !== undefined) && weights.length && weights.reduce((a, b) => a + b, 0) !== 100) problem('vila.json: base[].weight ska summera till 100');
+    for (const [i, row] of (doc.variants ?? []).entries()) {
+      if (!check(row, `variants[${i}]`)) continue;
+      if (out.base.some(b => b.file === row.file)) { problem(`vila.json: ${row.file} står både i base och variants`); continue; }
+      if (inKK.has(row.file)) out.overrides.set(row.file, row); else out.extra.push(row);
+    }
+    return out;
+  }
+  const VILA = readVila();
+  const isVariantClip = c => c.role === 'variant' || (c.role === undefined && isBehaviour(c));
+  const IDLE_CLIPS = KK.clips.filter(c => c.eventId === 'idle.ready');
+  const BEHAVIOURS = IDLE_CLIPS.filter(isVariantClip);
+  for (const listed of Array.isArray(KK.behaviours) ? KK.behaviours : []) if (!KK.clips.some(c => clipRel(c) === listed && isBehaviour(c))) problem(`klippkartans behaviours nämner ${listed}, men inget klipp med behaviour: true har den filen`);
+  for (const c of IDLE_CLIPS) {
+    if (c.kind !== 'idle' || (c.situation ?? '') !== '') problem(`${c.file}: idle.ready-klipp ska vara kind idle utan situation`);
+    if (c.role !== undefined && !['standard', 'variant'].includes(c.role)) problem(`${c.file}: role ${c.role}, väntat standard eller variant`);
+    if (c.startPose !== 'VILA' || c.endPose !== 'VILA') problem(`${c.file}: viloklippet ska börja och sluta i VILA`);
+  }
+
+  // Planerade klipp: grundlooparna först, sedan klippkartan, vilovarianterna och gesterna.
+  const kkPlan = c => ({ key: `clip:${c.file}`, rel: clipRel(c), sha256: c.sha256, size: c.size, frames: c.frames, fps: c.fps, slotId: c.slotId, variant: c.variant ?? null,
+    v3Manifest: c.v3Manifest ?? null, classification: clipClassification(c), ...(isSceneTransitionEvent(c.eventId) ? { fullScene: true } : {}) });
+  // Helscen binds bara som det opaka helscensklippet 1920×1080; klippkartans dealerplansversion laddas inte upp.
+  const fullSceneClip = c => c.fullScene === true && c.width === SCENE_TRANSITION_PLANE.width && c.height === SCENE_TRANSITION_PLANE.height;
+  for (const c of KK.clips) if (isSceneTransitionEvent(c.eventId) && !fullSceneClip(c)) warning(`${c.file}: dealerplansversion av ${c.slotId} (inte helscen ${SCENE_TRANSITION_PLANE.width}×${SCENE_TRANSITION_PLANE.height}); laddas inte upp`);
+  const KK_PLANNED = KK.clips.filter(c => c.eventId !== 'idle.ready' && (!isSceneTransitionEvent(c.eventId) || fullSceneClip(c))).map(kkPlan);
+  const basePlan = (c, row = {}, weight) => ({ ...(c && !c.folder ? kkPlan(c) : vilaItem({ file: row.file ?? c.file, rel: c ? clipRel(c) : `vila/${row.file}`,
+    sha256: c?.sha256 ?? row.sha256, size: c?.size ?? row.size, frames: c?.frames ?? row.frames, role: 'base', row, at: `base ${row.file ?? c.file}`, v3Manifest: c?.v3Manifest ?? null })), vila: 'base', weight });
+  let BASES = [];
+  if (VILA.base.length) {
+    const given = VILA.base.map(row => row.weight), split = Math.floor(100 / VILA.base.length);
+    BASES = VILA.base.map((row, i) => basePlan(KK.clips.find(c => c.file === row.file) ?? null, row,
+      given.every(w => w !== undefined) ? row.weight : i === 0 ? 100 - split * (VILA.base.length - 1) : split));
+  } else {
+    const standard = IDLE_CLIPS.filter(c => !isVariantClip(c));
+    const named = Array.isArray(KK.vila) && KK.vila[0] ? standard.find(c => c.file === KK.vila[0]) : null;
+    if (Array.isArray(KK.vila) && KK.vila[0] && !named) problem(`klippkartans vila[0] ${KK.vila[0]} finns inte bland grundloopskandidaterna (role standard)`);
+    if (!named && standard.length !== 1) problem(`klippkartan har ${standard.length} grundloopskandidater; ange vila[0] eller base i vila.json`);
+    const chosen = named ?? (standard.length === 1 ? standard[0] : null);
+    if (chosen) BASES = [basePlan(chosen, {}, 100)];
+  }
+  const baseFiles = new Set(BASES.map(p => p.rel.split('/').at(-1)));
+  const VARIANT_ITEMS = [
+    ...BEHAVIOURS.filter(c => !baseFiles.has(c.file)).map(c => vilaItem({ file: c.file, rel: clipRel(c), sha256: c.sha256, size: c.size, frames: c.frames, role: 'variant',
+      row: VILA.overrides.get(c.file) ?? {}, at: c.file, v3Manifest: c.v3Manifest ?? null })),
+    ...VILA.extra.map(row => vilaItem({ file: row.file, rel: `vila/${row.file}`, sha256: row.sha256, size: row.size, frames: row.frames, role: 'variant', row, at: `vila.json ${row.file}` })),
+  ];
+  for (const c of IDLE_CLIPS) if (!baseFiles.has(c.file) && !isVariantClip(c)) warning(`${c.file} (role standard) är inte vald som grundloop; det laddas inte upp`);
+  for (const [file] of VILA.overrides) if (baseFiles.has(file) || !BEHAVIOURS.some(c => c.file === file)) warning(`vila.json variants: ${file} är ingen variant i klippkartan; raden läses inte`);
+  {
+    const seen = new Map();
+    for (const p of [...BASES, ...VARIANT_ITEMS]) {
+      if (seen.has(p.sha256)) problem(`${p.rel} har samma sha256 som ${seen.get(p.sha256)}`);
+      seen.set(p.sha256, p.rel);
+    }
+    if (VARIANT_ITEMS.length > MAX_IDLE_VARIANTS) problem(`högst ${MAX_IDLE_VARIANTS} beteendeklipp i en vilopolicy`);
+  }
+  const PLANNED = [
+    ...BASES,
+    ...KK_PLANNED,
+    ...VARIANT_ITEMS,
+    ...KK.speechSlots.map(s => ({ key: `speech:${s.slotId}`, rel: gestRel(s.file), sha256: s.sha256, size: G?.size, frames: G?.frames, fps: G?.fps, slotId: s.slotId, gesture: true, source: s,
+      classification: { label: `${D.label} · tyst gest · ${s.situation}`.slice(0, 120), notes: String(s.classification?.notes ?? '').slice(0, 300), dealerId: D.id,
+        kind: 'speech', eventId: s.eventId, situation: s.situation, role: 'standard', playback: 'once', silentGesture: true, compositing: { ...DEFAULT_DEALER_COMPOSITING } } })),
+  ];
+  const keys = new Set();
+  for (const p of PLANNED) { if (keys.has(p.key)) problem(`${p.key} står två gånger i klippkartan`); keys.add(p.key); }
+  const SHOE = Object.fromEntries(['to-shoe', 'from-shoe'].map(s => [s, PLANNED.find(p => p.classification.eventId === 'transition.shoe' && p.classification.situation === s)]));
+  const IDENTITY_FIT = { schemaVersion: 1, plane: { width: FP.plane.width, height: FP.plane.height, fps: FP.plane.fps }, lead: 0, cuts: [], fits: [[1, 0, 0]] };
+
+  // Leveransens kontroller (robot-import.mjs deliveryChecks/coverage, utan lokal mätning av bytes).
+  if (!isActiveDealerId(D.id)) problem(`dealer-id "${D.id}" är pensionerat och godtas inte`);
+  if (KK.adminDealerId !== undefined && !isActiveDealerId(KK.adminDealerId)) warning(`exportens Admin-id "${KK.adminDealerId}" är pensionerat; importen använder "${D.id}"`);
+  if (KK.counts?.behaviours !== undefined && KK.counts.behaviours !== BEHAVIOURS.length) problem(`klippkartans counts.behaviours ${KK.counts.behaviours} ≠ ${BEHAVIOURS.length} klipp med behaviour: true`);
+  if (KK.counts && KK.counts.clips !== KK.clips.length) problem(`klippkartans counts.clips ${KK.counts.clips} ≠ ${KK.clips.length} klipp`);
+  if (FP.derivedFrom !== KK.derivedFrom) problem(`profilens derivedFrom ${FP.derivedFrom} ≠ klippkartans ${KK.derivedFrom}`);
+  if (FP.id !== KK.profileId) problem(`profilens id ${FP.id} ≠ klippkartans profileId ${KK.profileId}`);
+  if (!G?.file || !index.klipp.has(gestRel(G.file))) problem(`gestklippet ${G?.file ? gestRel(G.file) : 'gest/?'} saknas i leveransen`);
+  const bySlot = new Map();
+  for (const c of KK.clips) {
+    const slot = `${c.eventId}/${c.situation ?? ''}`;
+    if (c.slotId !== slot) problem(`${c.file}: slotId ${c.slotId} stämmer inte med ${slot}`);
+    bySlot.set(slot, [...(bySlot.get(slot) ?? []), c]);
+  }
+  const required = new Map([['idle.ready/', 'grundloop'], ['transition.shoe/to-shoe', 'till skon'], ['transition.shoe/from-shoe', 'från skon']]);
+  for (const take of FP.takes) {
+    const p = filmedTakePlacement(take), slot = `${p.eventId}/${p.situation}`;
+    required.set(slot, required.get(slot) ?? `givbanken (${take.target})`);
+    const clip = KK.clips.find(c => c.sha256 === take.sha256);
+    if (!clip) problem(`tagningen ${take.key} har inget klipp i klippkartan`);
+    else if (clip.slotId !== slot) problem(`tagningen ${take.key}: profilen lägger den i ${slot}, klippkartan i ${clip.slotId}`);
+    else if (clip.frames !== take.frames) problem(`tagningen ${take.key}: profilen ${take.frames} rutor, klippkartan ${clip.frames}`);
+  }
+  for (const [slot, why] of required) {
+    const n = slot === 'idle.ready/' ? BASES.length : (bySlot.get(slot) ?? []).length;
+    if (!n) problem(`facket ${slot} (${why}) saknar klipp`);
+  }
+  for (const [slot] of bySlot) if (!required.has(slot) && !isSceneTransitionEvent(slot.split('/')[0])) warning(`klippkartans fack ${slot} används inte av givbanken; klippet registreras men binds inte`);
+  for (const lineId of NATIVE_ROOM_SPEECH_SLOTS) if (!KK.speechSlots.some(s => s.situation === lineId)) problem(`talfacket ${lineId} saknas i klippkartan`);
+  for (const s of KK.speechSlots) {
+    if (!NATIVE_ROOM_SPEECH_SLOTS.includes(s.situation)) warning(`talfacket ${s.situation} krävs inte av spelbordet`);
+    if (s.sha256 !== G?.sha256) warning(`${s.slotId}: annan fil än klippkartans gest (${s.file})`);
+  }
+
+  const items = [];
+  for (const p of PLANNED) {
+    // Varje planerat klipp ska finnas i leveransen med klippkartans sha256 och storlek.
+    const row = index.klipp.get(p.rel);
+    if (!row) problem(`${p.rel} saknas i leveransen`);
+    else if (row.sha256 !== p.sha256 || row.size !== p.size) problem(`${p.rel}: sha256 eller storlek i leveransen avviker från klippkartan`);
+    if (p.v3Manifest && !row?.v3) problem(`${p.v3Manifest} saknas i leveransen`);
+    // Klassningen som intaget skriver (video-intake.mjs forWrite) och med identitetspassningen som fit-steget sparar.
+    let written = null;
+    try { written = validateVideoMetadata(clone(p.classification), { forWrite: true }); }
+    catch (error) { problem(`${p.rel}: klassningen nekas av intaget (${String(error?.message ?? '').slice(0, 120)})`); }
+    if (written && clipFitEligible(written)) {
+      try { validateVideoMetadata({ ...clone(written), sourceFit: clone(IDENTITY_FIT) }, { forWrite: true }); }
+      catch (error) { problem(`${p.rel}: identitetspassningen nekas (${String(error?.message ?? '').slice(0, 120)})`); }
+    }
+    if (p.gesture) {
+      const c = p.source.classification ?? {};
+      for (const key of ['kind', 'eventId', 'situation', 'role', 'playback', 'silentGesture']) if (c[key] !== p.classification[key]) problem(`${p.key}: klippkartans ${key}=${c[key]} avviker från ${p.classification[key]}`);
+      if (Object.hasOwn(c, 'recordedSpeech')) problem(`${p.key}: en tyst gest får inte bära recordedSpeech`);
+    }
+    items.push({ key: p.key, rel: p.rel, artifact: row?.artifact ?? `${p.sha256}.mp4`, sha256: p.sha256, size: p.size, frames: p.frames,
+      fps: Number.isFinite(p.fps) ? p.fps : 24, slotId: p.slotId, vila: p.vila ?? null,
+      ...(p.vila === 'base' ? { weight: p.weight } : {}),
+      ...(p.vila === 'variant' ? { use: p.use, automatic: p.automatic, description: p.description } : {}),
+      gesture: Boolean(p.gesture), fullScene: Boolean(p.fullScene), classification: written ?? p.classification });
+  }
+  if (problems.length) invalid(`Leveransen håller inte: ${listText(problems)}.`, problems);
+  return Object.freeze({
+    dealer: D, namn: index.namn, items,
+    bases: BASES.map(p => p.key), variants: VARIANT_ITEMS.map(p => p.key),
+    shoe: { 'to-shoe': SHOE['to-shoe']?.key ?? null, 'from-shoe': SHOE['from-shoe']?.key ?? null },
+    speech: PLANNED.filter(p => p.gesture).map(p => p.key),
+    identityFit: IDENTITY_FIT, profile: clone(FP), warnings,
+  });
+}
+
+// --- Kravlistan för workern (samma källa som planen ovan) ---------------------------------------------
+const gestPath = file => (String(file).includes('/') ? String(file) : `gest/${file}`);
+const clipPath = c => (c.folder ? `${c.folder}/${c.file}` : `admin_export/klipp/${c.file}`);
+/** JSON-filerna som importen kräver i leveransen (de övriga läses när de finns). */
+export const SNABB_LEVERANS_KRAVS_JSON = Object.freeze(['klippkarta.json', 'admin_export/filmed_profile.json']);
+
+/**
+ * Filerna i dealerns mapp som importen läser för en klippkarta och vila.json: varje klipp (rel) och dess V3-manifest
+ * (v3: klippkartans v3Manifest, som då krävs; annars <rel>.v3.json när den finns). Klippkartans klipp, gesten,
+ * talfackens filer och vila.json-rader som inte står i klippkartan (vila/<fil>). Workerns leverans laddar upp exakt dessa.
+ */
+export function snabbLeveransFiles(klippkarta, vila = null) {
+  const clips = new Map();
+  const add = (rel, v3 = null) => {
+    const row = clips.get(rel);
+    if (!row) clips.set(rel, { rel, v3: typeof v3 === 'string' && v3 ? v3 : null });
+    else if (!row.v3 && typeof v3 === 'string' && v3) row.v3 = v3;
+  };
+  for (const c of Array.isArray(klippkarta?.clips) ? klippkarta.clips : []) if (typeof c?.file === 'string') add(clipPath(c), c.v3Manifest ?? null);
+  if (typeof klippkarta?.gesture?.file === 'string') add(gestPath(klippkarta.gesture.file));
+  for (const s of Array.isArray(klippkarta?.speechSlots) ? klippkarta.speechSlots : []) if (typeof s?.file === 'string') add(gestPath(s.file));
+  const inKK = new Set((Array.isArray(klippkarta?.clips) ? klippkarta.clips : []).map(c => c?.file));
+  const rows = [...(Array.isArray(vila?.base) ? vila.base : isObject(vila?.base) ? [vila.base] : []), ...(Array.isArray(vila?.variants) ? vila.variants : [])];
+  for (const row of rows) if (typeof row?.file === 'string' && !inKK.has(row.file)) add(`vila/${row.file}`);
+  return Object.freeze({
+    json: Object.entries(SNABB_LEVERANS_JSON).map(([rel, artifact]) => Object.freeze({ rel, artifact, required: SNABB_LEVERANS_KRAVS_JSON.includes(rel) })),
+    clips: [...clips.values()].sort((a, b) => a.rel.localeCompare(b.rel)).map(row => Object.freeze(row)),
+  });
+}
+
+/**
+ * Det importen kräver som redan går att pröva i planen, innan något betalt körs: dealer-id:t (samma checkedDealer och
+ * isActiveDealerId som planSnabbImport), den tysta gesten för spelbordets talfack, dealersteget med filmbanken
+ * (givbanken, skon och landningarna) och högst MAX_IDLE_VARIANTS vilovarianter. libraryPlan är snabblägets plan.json.
+ * Svarar med problemen som svenska meningar (tom lista när importen kan ta emot det planen ger).
+ */
+export function snabbImportPreflight({ dealer, libraryPlan }) {
+  const problems = [];
+  try { const D = checkedDealer(dealer); if (!isActiveDealerId(D.id)) problems.push(`dealer-id "${D.id}" godtas inte för en ny dealer`); }
+  catch (error) { problems.push(error?.detail || 'dealer-id:t godtas inte'); }
+  const indata = libraryPlan?.indata ?? {};
+  if (indata.gest !== true && NATIVE_ROOM_SPEECH_SLOTS.length) problems.push(`den tysta gesten måste göras: spelbordet kräver ${NATIVE_ROOM_SPEECH_SLOTS.length} talfack`);
+  if (!Array.isArray(libraryPlan?.steg) || !libraryPlan.steg.some(row => row?.id === 'dealer')) problems.push('planen saknar dealersteget (givbanken, skon och landningarna)');
+  const variants = 1 + (Array.isArray(indata.beteenden) ? indata.beteenden.length : 0);
+  if (variants > MAX_IDLE_VARIANTS) problems.push(`högst ${MAX_IDLE_VARIANTS} vilovarianter (planen ger ${variants})`);
+  if (!Number.isInteger(indata.vilaCykler) || indata.vilaCykler < 1) problems.push('planen saknar standardvilan');
+  return problems;
+}

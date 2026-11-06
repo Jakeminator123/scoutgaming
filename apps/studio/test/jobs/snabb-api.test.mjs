@@ -162,3 +162,19 @@ test('a prov chain starts without a cap and while real runs are closed; unknown 
   assert.equal((await read(await fixture({ session: null }).api.handle(new Request(base, { headers: { origin } })))).status, 401);
   assert.equal((await read(await fixture({ session: { user: 'Personal', role: 'reader', scope } }).api.handle(new Request(base, { headers: { origin } })))).status, 403);
 });
+
+test('Skapa dealern refuses a dealer id another dealer took meanwhile, and goes on for the chain that owns it', async () => {
+  const dealers = [];
+  const f = fixture({ riktigOppen: true, dealers });
+  const { body: { kedja: { kedja, namn } } } = await f.call('POST', '', { etikett: 'Bo', beskrivning: 'man 40 år, kort hår', prov: false });
+  f.finish('plan');
+  f.planFile(kedja, planValue());
+  // Någon skapade en dealer med samma id i Admin efter att kedjan startade: inget betalt köas.
+  dealers.push(namn);
+  const taken = await f.call('POST', `/${kedja}/fortsatt`, {});
+  assert.deepEqual([taken.status, taken.body.error], [409, 'snabb_dealer_upptagen']);
+  assert.equal([...f.rows.values()].filter(row => row.payload.steg !== 'plan').length, 0);
+  // Kedjans egen dealer (bindningen finns, till exempel efter ett avbrutet importsteg) får fortsätta.
+  f.files.set(`croupier/jobs/${kedja}/artifacts/dealer-bindning.json`, { body: Buffer.from(JSON.stringify({ schema: 'snabb-dealer-bindning/1', kedja, dealerId: namn })), type: 'application/json' });
+  assert.equal((await f.call('POST', `/${kedja}/fortsatt`, {})).status, 202);
+});
