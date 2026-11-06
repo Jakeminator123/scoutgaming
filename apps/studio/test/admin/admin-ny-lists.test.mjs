@@ -48,7 +48,7 @@ test('Scener delas i miljöer vid spelbord, miljöer utan spelbord och ett arkiv
   });
   assert.deepEqual(used.map(row => row.name), ['Lounge']);
   assert.equal(used[0].lines[0], 'Spelbord: Privé, Pausat');
-  assert.equal(used[0].href, '/admin/scenes?composition=lounge');
+  assert.equal(used[0].href, '/admin/ny/scenes/lounge');
   assert.deepEqual(unused.map(row => row.name), ['Anna', 'Stängd'], 'ett arkiverat spelbord håller inte kvar scenen');
   assert.equal(unused[0].cover.background.url, '/studio/api/layer-assets/bg/preview');
   assert.deepEqual(archive.map(row => row.name), ['Scen 2', 'Kevin · stabil vila']);
@@ -154,13 +154,12 @@ test('namn och texter: standardens beteckning syns inte och adresser får /studi
   assert.equal(tablesText(['A', 'B', 'C', 'D', 'E']), 'Spelbord: A, B, C och 2 till');
 });
 
-test('dealerns flikar: Klipp och Röst är nya sidor, resten leder till gamla Admin tills de flyttats', () => {
+test('dealerns flikar: Klipp, Röst och Används av är dealerns egna sidor', () => {
   const tabs = dealerTabs('d e', 'rost');
   assert.deepEqual(tabs.filter(tab => tab.current).map(tab => tab.id), ['rost']);
   assert.equal(tabs.find(tab => tab.id === 'klipp').href, '/admin/ny/dealers/d%20e');
   assert.equal(tabs.find(tab => tab.id === 'rost').href, '/admin/ny/dealers/d%20e/rost');
-  assert.equal(tabs.find(tab => tab.id === 'anvands').href, '/admin/dealers/d%20e?flik=anvands');
-  assert.equal(tabs.find(tab => tab.id === 'installningar').href, '/admin/dealers/d%20e?flik=installningar');
+  assert.equal(tabs.find(tab => tab.id === 'anvands').href, '/admin/ny/dealers/d%20e/anvands');
 });
 
 test('raden under dealerns namn säger bolag, spelbord och scener', () => {
