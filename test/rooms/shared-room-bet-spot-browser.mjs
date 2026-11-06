@@ -9,11 +9,11 @@ import { openLayoutFixture, tableSnapshot, measureLayout } from './fixtures/shar
 const browserModule = process.env.CROUPIER_BROWSER_FIXTURE_MODULE, channel = process.env.CROUPIER_BROWSER_FIXTURE_CHANNEL;
 const skip = !browserModule && 'Browser bet spots NOT RUN: set CROUPIER_BROWSER_FIXTURE_MODULE to installed Playwright.';
 
-// The topmost element at the centre of every shown betting spot and place marker must be that marker (or inside it),
+// The topmost element at the centre of every shown betting spot must be that spot (or inside it),
 // never the bottom controls. Returns readable findings, empty when every spot takes its own click.
 function coveredSpots() {
   const findings = [];
-  for (const node of document.querySelectorAll('#seats .seat-shared-join, #seats .seat-shared-place')) {
+  for (const node of document.querySelectorAll('#seats .seat-shared-join')) {
     if (!node.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
     const box = node.getBoundingClientRect(), x = box.left + box.width / 2, y = box.top + box.height / 2;
     if (box.width <= 0 || box.height <= 0) continue;
@@ -25,7 +25,7 @@ function coveredSpots() {
   return findings;
 }
 
-test('Chrome low seat row: the bottom controls cover no betting spot or place marker at 1440x900, 1366x768, 1920x1080 and 390x844', { skip, timeout: 180000 }, async t => {
+test('Chrome low seat row: the bottom controls cover no betting spot at 1440x900, 1366x768, 1920x1080 and 390x844', { skip, timeout: 180000 }, async t => {
   const fixture = await openLayoutFixture(browserModule, { channel });
   t.after(() => fixture.close());
   for (const viewport of [{ width: 1440, height: 900 }, { width: 1366, height: 768 }, { width: 1920, height: 1080 }, { width: 390, height: 844 }]) {

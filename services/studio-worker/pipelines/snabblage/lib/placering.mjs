@@ -11,6 +11,7 @@ import { clone, layout, r1, r2, r6, readJson, setStep, writeJson } from './util.
 export const PAOW = { positions: { 1: { cx: 110, cy: 1025 }, 2: { cx: 253, cy: 1075 }, 3: { cx: 396, cy: 1105 }, 4: { cx: 540, cy: 1115 }, 5: { cx: 684, cy: 1105 }, 6: { cx: 827, cy: 1075 }, 7: { cx: 970, cy: 1025 }, dealer: { cx: 540, cy: 895 } }, card: { width: 78, height: 106 } };
 export const MALL = fileURLToPath(new URL('../mallar/bord-3d-v2-n2.table.json', import.meta.url));
 const IDS = { table: 'ERSATT-MED-BORDETS-MATERIAL-ID', bg: 'ERSATT-MED-BAKGRUNDENS-MATERIAL-ID', chair: 'ERSATT-MED-STOLENS-MATERIAL-ID', calibration: 'ERSATT-MED-DEALERNS-PROFIL-ID' };
+const DEALER_SPLIT = Object.freeze({ y: 0.381 });
 const SEATS = ['1', '2', '3', '4', '5', '6', '7'], MOBILE_SEATS = ['3', '4', '5'], REST_H = 65, CHIP_GAP = 117, IDENTITY = { scale: 1, x: 0, y: 0 };
 
 /** Stolens layout ur bilden: bredd 0,36 av scenen, ryggens övre del centrerad på x 960, alfans nederkant på y 0,92 (som S-N4). */
@@ -53,6 +54,9 @@ export async function placering(ctx, { plan }) {
     desktop: { dealer: { ...must.desktop.dealer }, background: { ...IDENTITY }, table: { ...must.desktop.table } },
     mobile: { dealer: { ...must.mobile.dealer }, background: { ...IDENTITY }, table: { ...must.mobile.table } },
     tableFront: must.tableFront, blackjackTables: [row(IDS.table)],
+    // Kontaktraden (motorn v48, förhandlas i dag upp till v51): bord-3d-v2:s standard, PAOW-midjan 731 filmpx i
+    // dealerplanet (dator x 656,25, s 0,5625) = 0,381 av scenens höjd.
+    dealerSplit: { ...DEALER_SPLIT },
   };
   validateCompositionSettings({ ...composition, blackjackTables: [row('00000000-0000-0000-0000-000000000000')] });
   const media = { ...doc.media, width: 1920, height: 1080 };
@@ -104,13 +108,13 @@ export async function placering(ctx, { plan }) {
       'composition = scenmallens kompositionsfält, validerat med validateCompositionSettings. Bordet är bord-3d-v2:s geometri: bordsbilden är scenen pixel för pixel (dator {1,0,0}, mobil {3,160494,0,0}), dealern {1,0,0}.',
       'Marker: autoScale.adjust.chips flyttar markerna från autoskalans cirka 117 filmpx under kortet till bordets insatsellipser (43 scenpx under kortet).',
       'studioVersion.body = underlag för POST /api/forge/<dealer>/studio. Lägg till requestId och expectedRevision och ersätt ERSATT-MED-… med materialens id.',
-      'dealerSplit {y 0,381} sätts först när Render kör v48 (separat nyckel).',
+      'composition.dealerSplit {y 0,381} är standardplaceringens kontaktrad (motorn v48 och senare).',
     ],
     variants: { snabblage: v },
     chair: { media: { file: `material/snabblage-${n}/stol-alfa.png`, sha256: MAN.chair.sha256, width: chair.media.width, height: chair.media.height }, studioLayout: chair.desktop, studioLayoutMobile: chair.mobile, sceneRectPx: chair.rect.map(r6), transform: chair.transform, ryggOverkantY: chair.ryggOverkantY,
       formel: 'bredd 0,36 · 1920; ryggens övre 20 % centrerad på x 960; alfans nederkant på y 0,92 · 1080.' },
     background: { file: `material/snabblage-${n}/bakgrund.png`, sha256: MAN.bg.sha256, width: 1920, height: 1080, assetVersion: MAN.bg.assetVersion, composition: { desktop: { ...IDENTITY }, mobile: { ...IDENTITY } } },
-    dealerSplit: { y: 0.381, filmPx: 731, not: 'sätts först när Render kör v48' },
+    dealerSplit: { ...DEALER_SPLIT, filmPx: 731, not: 'i composition (standardplaceringen)' },
     dealerPlane: { desktop: { x: 656.25, y: 0, s: 0.5625 }, mobile: { x: 0, y: 0, s: 1 } },
   };
   await writeJson(join(L.dealer, 'placering-v3.json'), out);

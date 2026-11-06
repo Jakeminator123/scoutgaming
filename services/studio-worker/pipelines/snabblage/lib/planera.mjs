@@ -28,7 +28,9 @@ export const FORVAL = Object.freeze({
   kandidater: { portratt: 2, bakgrund: 2, stol: 2, entre: 2, loop: 2, beteende: 2 },
   zonerMax: 4, zonerMin: 2,
   beteenden: ['blinkar', 'kliar-huvud'],   // + ror-handerna (fabrikens vila, gratis) och den tysta gesten
-  vilaCykler: 3,                            // paow_andas (39 rutor) × 3 till aleph2; bästa cykeln väljs
+  // Importens förkontroll (snabb-import-plan.mjs snabbImportPreflight) läser fältet som "planen har en standardvila".
+  // Grundloopen görs sedan 2026-11-06 med wan3 (kandidater.beteende kandidater), inte längre ur paow_andas med aleph2.
+  vilaCykler: 3,
 });
 
 const ID = /^[a-z][a-z0-9-]{1,38}$/;
@@ -102,23 +104,23 @@ export function planera(indata, { roots = {} } = {}) {
   const dealerJobs = [
     job('dealer-referensbild', 'gpt_image_2_5_flare', '/v1/text_to_image (Dealer Factory cli.py keyframe --identity)', { ovre: PRIS.gpt_image_2_5_flare.credits, forvantat: PRIS.gpt_image_2_5_flare.forvantat }, 'VILA-bild i PAOW-posen med porträttet/fotot som @identity'),
     ...BLOCK.map(b => job(`dealer-${b.block}`, 'aleph2', '/v1/video_to_video (Dealer Factory cli.py generate)', b, `${b.block} ur PAOW-banken → fabrikens klipp`)),
-    job('dealer-vila-andas', 'aleph2', '/v1/video_to_video', aleph2(39 * indata.vilaCykler / 24), `standardvilan: paow_andas.mp4 (bara andas) × ${indata.vilaCykler} med referensbilden`),
+    ...letters(k.beteende).map(c => job(`dealer-andning-${c}`, 'wan3 (auto_1080p)', '/v1/image_to_video', wan3(5), 'standardvilan (grundloopen, bara andas), första = sista ruta = VILA')),
     ...indata.beteenden.flatMap(b => letters(k.beteende).map(c => job(`dealer-${b}-${c}`, 'wan3 (auto_1080p)', '/v1/image_to_video', wan3(5), `beteendevariant "${b}", första = sista ruta = VILA`))),
     ...(indata.gest ? letters(k.beteende).map(c => job(`dealer-gest-${c}`, 'wan3 (auto_1080p)', '/v1/image_to_video', wan3(5), 'tyst gest (pekar på munnen) för de tio talfacken, första = sista ruta = VILA')) : []),
   ];
   steg.push({ nr: 5, id: 'dealer', rubrik: 'Dealer (Dealer Factory v1.7.0 + vila, varianter, gest)', betalt: true, jobb: dealerJobs,
-    indata: { beskrivning: dealerEn, klader: D.kladerEn, harfarg: D.harfarg, kladfarg: D.kladfarg, bank: 'bank/paow-v1 (5 block, VILA.png, plan.json, Kevins profil)', vilaKalla: 'paow_andas.mp4 (Kevins PAOW andas, 39 rutor, sha f5aa88ae…)' },
+    indata: { beskrivning: dealerEn, klader: D.kladerEn, harfarg: D.harfarg, kladfarg: D.kladfarg, bank: 'bank/paow-v1 (5 block, VILA.png, plan.json, Kevins profil)', vilaKalla: '<namn>_vila.png (ruta 0 ur block_01) som första och sista ruta' },
     autoVal: [
       'Nyckelprov på referensbilden FÖRE blocken: torson ≥ 95 % opak och bakgrunden ≥ 98 % bortnycklad med standardnyckeln 0,23/0,15. Underkänd = stopp (inga block beställs).',
       'Golvet under y 1450 efter blocken: > 0,5 % kvar → patch_floor.py ur PAOW-blocket (gratis, som Vera), sedan cli.py split igen.',
       'MP4-läsaren (timing_check.mjs): underkända klipp kodas om med -bf 0 (reencode_bf0.py). verify-admin-import ska ge OK i alla tre stegen.',
-      `Vilan: av ${indata.vilaCykler} cykler väljs den med lägst söm (MAD sista→första) bland dem där händerna står still (siluettändring < 1 % och luma < 1,5 % mot ruta 0, vila-matning.md).`,
+      `Grundloopen: av ${k.beteende} wan3-kandidater väljs den med lägst söm (MAD sista→första) bland dem som börjar och slutar i VILA (siluett-IoU ≥ 0,94), har golvet ≤ 0,5 % och står still med händerna (siluettändring < 1 % och luma < 1,5 % mot ruta 0, vila-matning.md).`,
       'Varianter och gest: siluett-IoU mot VILA ≥ 0,94 i första och sista rutan, golvet ≤ 0,5 %, och rörelse i målregionen (ögon för blinkar, huvud/hand för kliar-huvud, hand vid munnen för gesten). Högst rörelse bland godkända vinner.',
       'Fabrikens vila (fingrar) blir varianten ror-handerna (gratis).',
     ],
     utdata: ['admin_export/klipp/ (38)', 'admin_export/filmed_profile.json', `vila/${n}_vila_andning_01.mp4 (standard)`, `vila/${n}_vila_{ror-handerna,${indata.beteenden.join(',')}}_01.mp4 (variant)`, `gest/${n}_gest_mun_01.mp4`, 'klippkarta.json', 'vila.json'] });
   antaganden.push('Beteendevarianter och gest görs med wan3 auto_1080p (20 credits/s) med låst första och sista ruta = VILA i stället för gen4_turbo (720p, bara första rutan): klippen börjar och slutar då garanterat i vilan och behöver ingen fram-och-tillbaka-klippning. Det är klientens högsta kvalitet för bild till video (skript/entre-utgang/README.md).');
-  antaganden.push(`Standardvilan görs med aleph2 på Kevins inspelade paow_andas (den enda vilan som mäter "bara andas", vila-matning.md), ${indata.vilaCykler} cykler i ett jobb; aleph2:s minsta längd är okänd, och ett 4xx-avslag kostar inget.`);
+  antaganden.push('Standardvilan (grundloopen) görs som gesterna: wan3 auto_1080p, 5 s, med VILA som första och sista ruta. Då får den samma inramning som varianterna, gesten och blockens VILA-rutor och en sömlös skarv. Med aleph2 på paow_andas och bara referensbilden vid sekund 0 placerade modellen dealern fritt (Arga Clownen 2026-11-06: cirka 65 px högre och mindre än VILA).');
   antaganden.push('Fabrikens 38 klipp görs exakt som Vera/Orbit (alla fem block, PAOW-banken). Talklipp, ElevenLabs och läppsynk ingår inte: de tio talfacken får den tysta gesten (capability v45).');
 
   // 6 placering

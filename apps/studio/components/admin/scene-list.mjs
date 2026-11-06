@@ -44,7 +44,7 @@ export function standardFourGaps(lane, project, manifests) {
   const standard = tableStandardFor({ dealerId: chosen(dealer), project, manifests, tableId });
   return [standard?.tableId === tableId && sized(byId(tableId), 2048, 928) ? null : 'bord',
     sized(byId(chosen(background)), 1920, 1080) ? null : 'bakgrund',
-    usesTableStandard(lane.composition, standard) ? null : 'placering'].filter(Boolean);
+    usesTableStandard(lane.composition, standard) ? null : 'bordets plats'].filter(Boolean);
 }
 
 /** Sidans tre delar: miljöerna spelbord använder, övriga miljöer och arkivet. Bara miljöer kan användas av spelbord (sidkartans beslut 1). */

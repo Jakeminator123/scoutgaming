@@ -8,7 +8,7 @@ import { checkSceneRemoval, removalConsequences, removeScene } from '../../compo
 import { laneCover, sceneRows, standardFourGaps } from '../../components/admin/scene-list.mjs';
 import { createDealerForgeStore } from '../../lib/dealers/dealer-forge-store.mjs';
 import { applyTableStandard } from '../../../../packages/presentation/contracts/table-standard.mjs';
-import { J3_PLACEMENT, NORDIC_J3_MANIFEST, OLIVE_J3_MANIFEST, T2_PLACEMENT, T2_V2_MANIFEST, tableAssetFor } from '../fixtures/table-standard-manifests.mjs';
+import { J3_PLACEMENT, NORDIC_J3_MANIFEST, PRINTED_J3_MANIFEST, T2_PLACEMENT, T2_V2_MANIFEST, tableAssetFor } from '../fixtures/table-standard-manifests.mjs';
 
 const lane = (id, label, extra = {}) => ({ id, label, composition: null, layers: { background: { mode: 'image', default: null, allowed: [] }, table: { default: null, allowed: [] }, dealer: { default: null, allowed: ['orbit'] } }, ...extra });
 const image = (id, role, label = id) => ({ id, role, label, contentType: 'image/png', width: 1920, height: 1080 });
@@ -62,8 +62,8 @@ test('Scener delas i miljöer vid spelbord, miljöer utan spelbord och ett arkiv
 test('Standard 4 kräver djupt brett bord, bakgrund i 1920 × 1080 och bordets uppmätta placering', () => {
   const OLIVE = '22222222-2222-4222-8222-222222222222', NORDIC = '44444444-4444-4444-8444-444444444444', T2 = '11111111-1111-4111-8111-111111111111';
   const wide = image('wide', 'background'), small = { ...image('small', 'background'), width: 1280, height: 720 };
-  const project = { dealers: [], layerAssets: [wide, small, tableAssetFor(OLIVE_J3_MANIFEST, OLIVE), tableAssetFor(NORDIC_J3_MANIFEST, NORDIC), tableAssetFor(T2_V2_MANIFEST, T2)] };
-  const manifests = [OLIVE_J3_MANIFEST, NORDIC_J3_MANIFEST, T2_V2_MANIFEST];
+  const project = { dealers: [], layerAssets: [wide, small, tableAssetFor(PRINTED_J3_MANIFEST, OLIVE), tableAssetFor(NORDIC_J3_MANIFEST, NORDIC), tableAssetFor(T2_V2_MANIFEST, T2)] };
+  const manifests = [PRINTED_J3_MANIFEST, NORDIC_J3_MANIFEST, T2_V2_MANIFEST];
   const scene = (tableId, { backgroundId = 'wide', placement = J3_PLACEMENT, shift = 0 } = {}) => {
     const composition = applyTableStandard(null, { tableId, placement });
     composition.desktop.table.y += shift;
@@ -72,12 +72,12 @@ test('Standard 4 kräver djupt brett bord, bakgrund i 1920 × 1080 och bordets u
   assert.deepEqual(standardFourGaps(scene(OLIVE), project, manifests), []);
   assert.deepEqual(standardFourGaps(scene(NORDIC), project, manifests), [], 'det nordiska bordet har samma mått och placering');
   assert.deepEqual(standardFourGaps(scene(OLIVE, { backgroundId: 'small' }), project, manifests), ['bakgrund']);
-  assert.deepEqual(standardFourGaps(scene(OLIVE, { shift: .01 }), project, manifests), ['placering']);
+  assert.deepEqual(standardFourGaps(scene(OLIVE, { shift: .01 }), project, manifests), ['bordets plats']);
   assert.deepEqual(standardFourGaps(scene(T2, { placement: T2_PLACEMENT }), project, manifests), ['bord'], '3D-bordet är ett alternativ men inte djupt brett');
-  assert.deepEqual(standardFourGaps(scene(OLIVE), project, []), ['placering'], 'utan manifest går placeringen inte att jämföra');
+  assert.deepEqual(standardFourGaps(scene(OLIVE), project, []), ['bordets plats'], 'utan manifest går placeringen inte att jämföra');
   const { used } = sceneRows({ states: [], rooms: [{ name: 'A', state: 'open', compositionId: 's' }], project: { ...project, lanes: [scene(T2, { backgroundId: 'small' })] } });
   assert.equal(used[0].badge.label, 'Blandad');
-  assert.equal(used[0].lines[1], 'Avviker: bord, bakgrund och placering', 'utan manifest räknas placeringen också');
+  assert.equal(used[0].lines[1], 'Avviker: bord, bakgrund och bordets plats', 'utan manifest räknas placeringen också');
 });
 
 test('en äldre scens bild: sparad bild före delarna, och en ärlig text när bakgrunden saknas', () => {

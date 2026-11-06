@@ -190,7 +190,7 @@ export function StudioSpeechPanel(props:StudioSpeechPanelProps){
     <details><summary>{generatedVoice?'Realtidstal · röst och referens':'Förbered röstprofil för realtidstal'}</summary><div className="mt-3 space-y-3">
       <h3 className="font-semibold">Realtidstal</h3>
       <p className="text-sm">{saved?.state==='enabled'?'Begärt i projektutkastets profil. Drift och åtkomst är inte verifierade här.':'Inte aktiverat i projektutkastets profil.'}</p>
-      <p className="text-xs text-muted-foreground">{movingBank?`Rörlig läppsynk: en driftprofil med bankhash finns för ${dealer.label} i denna miljö. Spelmotorn kontrollerar banken vid start.`:'Ingen verifierad rörlig bank för denna dealer i denna miljö.'} En sparad röstprofil startar inget talprov och visar inte att en talvideo finns.</p>
+      <p className="text-xs text-muted-foreground">{movingBank?`Rörlig läppsynk: en driftprofil med bankhash finns för ${dealer.label} i denna scen. Spelmotorn kontrollerar banken vid start.`:'Ingen verifierad rörlig bank för denna dealer i denna scen.'} En sparad röstprofil startar inget talprov och visar inte att en talvideo finns.</p>
       <p className="text-sm text-muted-foreground">Välj röst och dealerns egen videoreferens. Ändringarna sparas i projektutkastet.</p>
     <fieldset disabled={blocked} className="space-y-3">
       <DealerVoicePicker dealer={dealer} value={voiceDraft} onChange={value=>{setVoiceDraft(value);if(!value.provider||!value.voiceId.trim()||!value.modelId.trim())setEnabled(false);}} fieldClass="studio-field"/>
