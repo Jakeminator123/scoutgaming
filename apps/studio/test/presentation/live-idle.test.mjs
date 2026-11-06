@@ -259,3 +259,21 @@ test('a new dealer plays its own idle from its policy; the filmed register names
   assert.equal(registeredFilmedProfile('paow').id, 'kevin-paow-c7138759');assert.equal(registeredFilmedProfile('dragan').id, 'kevin-dragan-f15b2af1');
   for (const value of ['constructor', '__proto__', undefined, 7]) assert.equal(registeredFilmedProfile(value), null);
 });
+
+test('a clip asked for in chat has its own 15 s spacing; turn and result proposals keep one per minute; same clip 30 s', () => {
+  const h = fixture(p => { p.variants[1].use = 'openclaw'; }), c = h.controller;
+  const first = h.policy.variants[3].videoId, second = h.policy.variants[1].videoId;
+  const chat = (videoId, requestId) => c.offerVariant({ videoId, requestId, expiresAt: h.now() + 30000 }, { chat: true });
+  assert.equal(c.offerVariant({ videoId: first, requestId: 'rule-chat', expiresAt: 30000 }, { use: 'rules', chat: true }), false, 'only OpenClaw answers chat');
+  assert.equal(chat(first, 'chat-1'), true);
+  const one = h.finish().clip; assert.deepEqual([one.videoId, one.reason], [first, 'openclaw']); h.start();
+  h.at(6000); assert.equal(chat(second, 'chat-2-early'), false, 'a second chat clip 5 s after the first waits');
+  h.at(21000);
+  assert.equal(c.offerVariant({ videoId: second, requestId: 'turn', expiresAt: 50000 }), false, 'a turn or result proposal still waits a minute');
+  assert.equal(chat(second, 'chat-2'), true, 'a second chat clip 20 s after the first plays');
+  c.completed(one.playId);
+  const two = h.finish().clip; assert.deepEqual([two.videoId, two.reason, two.requestId], [second, 'openclaw', 'chat-2']); h.start();
+  h.at(23000); c.completed(two.playId);
+  h.at(40000); assert.equal(chat(second, 'chat-3-same'), false, 'the same clip waits 30 s');
+  assert.equal(chat(first, 'chat-3'), true, 'another clip 18 s after the last chat clip');
+});
