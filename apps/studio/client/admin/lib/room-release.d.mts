@@ -2,7 +2,7 @@ export type RoomReleaseGameConfig = { language: string; limitPreset: string };
 export type RoomReleaseBlocker = { area: string; code: string; step?: string; reason?: string; materialReason?: string; roomId?: string;
   draftRevision?: number; compositionId?: string|null; assetId?: string|null; details?: RoomReleaseSize };
 /** Den publicerade versionens storlek och gräns vid studio_presentation_package_too_large (413). */
-export type RoomReleaseSize = { size: number; limit: number; measure: 'compressed'|'uncompressed'|'branding' };
+export type RoomReleaseSize = { size: number; limit: number; measure: 'compressed'|'uncompressed'|'branding'|'nodes' };
 export type RoomReleaseChange = { area: string; [key: string]: unknown };
 export type RoomReleaseAreasView = { dealerId: string|null; clips: { count: number }; speech: { lineId: string; language: string|null; takeId: string|null; approvedBy: string|null; silentGesture?: true }[];
   idle: { mediaId: string|null; policySha256: string|null }; placement: { compositionSha256: string }; settings: RoomReleaseGameConfig|null;
