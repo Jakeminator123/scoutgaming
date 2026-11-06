@@ -18,6 +18,7 @@ import { dealerCoverage, dealerTemplates, dealerUses } from '../../client/admin/
 import { Badge, Crumbs, Page } from '../portal/ui';
 import { AdminTabs } from './admin-tabs';
 import { DEALERS_HREF, SCENES_HREF, dealerHref, dealerIntro, dealerTabs } from './dealer-page.mjs';
+import { DealerTableButton } from './dealer-table-button';
 import { ToolSurface } from './tool-surface';
 
 function Meter({ label, part }: { label: string; part: { bound: number; total: number } }) {
@@ -56,10 +57,10 @@ export function DealerClipTool({ dealerId, name }: { dealerId: string; name: str
   return <Page eyebrow={<Crumbs items={[{ label: 'Dealers', href: DEALERS_HREF }, { label: name }]} />}
     title={<>{name}{coverage ? <Badge tone={coverage.complete ? 'ok' : 'warn'} dot>{coverage.complete ? 'Redo för spel' : 'Klipp saknas'}</Badge> : null}{unsaved ? <Badge tone="warn" dot>{unsaved}</Badge> : null}</>}
     intro={uses ? dealerIntro({ operators: uses.operators, rooms: uses.rooms.length, scenes: scenes.length }) : 'Läser dealern…'}
-    actions={<ToolSurface><div className="flex flex-wrap items-center gap-2">
+    actions={<>{known && <DealerTableButton dealerId={dealerId} name={name} />}<ToolSurface><div className="flex flex-wrap items-center gap-2">
       {known && <DealerRelease dealerId={dealerId} dealerName={name} workspace={workspace} control={draft} importBusy={importBusy} onChanged={materialChanged} />}
       {known && <Link className={buttonVariants()} href={`${base}?${new URLSearchParams({ flik: 'klipp', panel: 'intake' })}`}><Upload aria-hidden="true" />Lägg till klipp</Link>}
-    </div></ToolSurface>}>
+    </div></ToolSurface></>}>
     <AdminTabs label="Dealern" items={dealerTabs(dealerId, 'klipp')} />
     <ToolSurface>
       {coverage && <div className="mb-3 flex flex-wrap items-end gap-x-6 gap-y-3 rounded-[10px] border border-sg-border bg-sg-surface px-4 py-3">
