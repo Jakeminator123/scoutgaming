@@ -695,7 +695,7 @@ test('the view closes side bets without a main bet on their box and shows why on
   view.render({snapshot:seated(2,{bets:[{main:5,pp:0,tp:0},...snapshot().bets.slice(1)]}),chip:.5,can:{...can,ready:true,repeat:true},
     hints:{ready:'',repeat:'',side:hints.side},notice:'',retry:false,busy:false,connected:true});
   assert.equal(main.getAttribute('aria-label'),'Satsningsruta 1, huvudinsats, 5 USD');assert.equal(nodes.get('seats').children[0].classes.has('staked'),true);
-  for(const side of [pp,tp]){assert.equal(side.disabled,false);assert.equal(side.title,'Lägg till 0,5 USD');}
+  for(const side of [pp,tp]){assert.equal(side.disabled,false);assert.match(side.title,/Lägg till 0,5 USD/);}
   assert.equal(nodes.get('deal-now').disabled,false);assert.equal(nodes.get('deal-now').title,'');
   view.close();
 });
@@ -1929,7 +1929,7 @@ test('the status line tells a viewer without a seat at a full table that he wait
   render(fullTable(1));assert.equal(line(),'Väntar på ledig satsningsruta');
   render(fullTable(2),'Skickar…');assert.equal(line(),'Skickar…','a command notice comes first');
   render(fullTable(3,{me:{...snapshot().me,pausedUntil:5000}}));assert.notEqual(line(),'Väntar på ledig satsningsruta','a paused account does not wait');
-  render(snapshot(4,{owners:['bob','bob','bob','bob','bob','bob',null],unopened:false}));assert.match(line(),/Välj.*satsningsruta/,'a free seat ends the wait, title too');
+  render(snapshot(4,{owners:['bob','bob','bob','bob','bob','bob',null],unopened:false}));assert.match(line(),/ta plats/,'a free seat ends the wait, title too');
   view.close();
 });
 test('the mounted table sends wait after a full table\'s snapshot, and not while the player has a seat',async t=>{

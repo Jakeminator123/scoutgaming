@@ -108,7 +108,7 @@ apps/video-studio/
     │   └── manifest.v3.json  V3-manifestet för resultatet
     └── exports/
         ├── <ÅÅÅÅ-MM-DD>/<scen>-<tid>.mp4 + .json   videon och dess manifest (koordinater, media, sha256)
-        ├── lobbymedia/<dealer>/                     lobbybild.jpg 720², lobbyloop.mp4 540² (v47)
+        ├── lobbymedia/<dealer>/                     lobbybild.png 720² med alfa, lobbyloop.mp4 540² (v47)
         ├── environment/<scen>/                      miljöns lobbybild (inget kontrakt än)
         └── jobs/, logs/                             exportjobb och loggar
 ```

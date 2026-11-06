@@ -306,3 +306,11 @@ test('PAOW as paow-v2 with catalogue media shows that media and nothing else', (
   assert.deepEqual(chosen.availableDealers.map(row => row.id), ['paow-v2']);
   assert.equal(chosen.availableDealers[0].portrait.image, `/api/presentation/layers/alpha/${STILL}`, 'the card carries the media to the artwork');
 });
+
+test('ett bolag utan bild har ändå ett eget utseende: samma id ger samma färger, olika id olika', async () => {
+  const { operatorTint } = await import('./catalog.mjs');
+  assert.equal(operatorTint('jakobsspel'), operatorTint('jakobsspel'));
+  assert.notEqual(operatorTint('jakobsspel'), operatorTint('emils-spelbolag'));
+  assert.match(operatorTint('åäö bolag'), /^radial-gradient\(.+linear-gradient\(160deg, hsl\(\d+ 35% 11%\), hsl\(\d+ 30% 7%\)\)$/);
+  for (const id of ['a', 'b', 'north', '']) for (const hue of operatorTint(id).match(/hsl\((\d+)/g).map(part => Number(part.slice(4)))) assert.ok(hue >= 0 && hue < 360, id);
+});

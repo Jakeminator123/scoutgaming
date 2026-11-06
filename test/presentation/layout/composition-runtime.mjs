@@ -777,6 +777,27 @@ test('frozen packages without autoScale keep their exact table layout; a later a
   close(draft.dealerPlane.scale,draft.sourcePlane.scale);
 });
 
+// adjust.spread: on a computer the boxes spread from the dealer's middle and the cards go with them.
+test('spread moves the boxes and their cards out from the middle, and only on a computer',()=>{
+  const row=defaultBlackjackTableGeometry('00000000-0000-4000-8000-0000000000aa');
+  const auto={landing:true,cardSize:true,chips:true};
+  const plane={rect:{x:0,y:0,width:1920,height:1080},dealerPlane:{x:600,y:0,scale:.6}};
+  const bounds={left:0,right:1920,top:0,bottom:1080},boxes=[0,1,2,3,4,5,6];
+  const lay=(adjust,compact=false)=>{row.desktop.autoScale={...auto,...(adjust?{adjust}:{})};row.mobile.autoScale=row.desktop.autoScale;
+    return layoutGameOverlay({tableGeometry:row,tableLayout:compact?'mobile':'desktop',tableId:row.tableId,...plane},compact?[2,3,4]:boxes,bounds,{compact,seatHalf:22});};
+  const flat=lay(),wide=lay({spread:1.5}),middle=600+540*.6;
+  for(const [i,seat] of wide.seats.entries()){
+    assert.ok(Math.abs((seat.x-middle)-(flat.seats[i].x-middle)*1.5)<1e-6,`box ${seat.box} spreads`);
+    assert.ok(Math.abs(wide.offsets[String(seat.box+1)]*wide.scale-(seat.x-flat.seats[i].x))<1e-6,`its cards go with it`);
+    assert.equal(seat.y,flat.seats[i].y);
+  }
+  assert.deepEqual(flat.offsets,{});
+  assert.deepEqual(lay({spread:1.5},true).offsets,{},'a phone keeps its own three boxes');
+  const settings=spread=>({...defaultCompositionSettings(),blackjackTables:[{...row,desktop:{...row.desktop,autoScale:{...auto,adjust:{spread}}}}]});
+  assert.doesNotThrow(()=>validateCompositionSettings(settings(1.7)));
+  for(const bad of [.9,3.1,NaN])assert.throws(()=>validateCompositionSettings(settings(bad)),/Invalid composition/);
+});
+
 // Detaljer (v52): a shoe stands on the dealer plane, between the table and the dealer's hands.
 const detail=(row={})=>({...defaultCompositionSettings(),details:[{kind:'sko',assetId:'11111111-1111-4111-8111-111111111111',x:.68,y:.3,width:.44,...row}]});
 test('a detail is optional and strict: a known kind once, numbers on the dealer plane, and material of the role detail',()=>{

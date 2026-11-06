@@ -1,10 +1,12 @@
 import { formatJournalAmount } from '../../client/admin/lib/economy-journal.mjs';
 import { ADMIN_BASE, oldAdminHref } from './admin-menu.mjs';
 
-// Kontons logik. Sidorna är läsande; åtgärderna ligger kvar i gamla Admin. Bara det sidan visar plockas ur svaren.
+// Kontons logik. Spelarnas åtgärder finns på sidan (account-tools.tsx); personalens ligger kvar i gamla Admin.
+// Bara det sidan visar plockas ur svaren.
 export const PLAYER_LIST_LIMIT = 500;
 export const accountsHref = `${ADMIN_BASE}/accounts`;
-export const newPlayerHref = oldAdminHref('accounts?flik=spelare');
+/** Det som bara finns i gamla Admin för spelare: stänga ett konto för gott. */
+export const closePlayerHref = oldAdminHref('accounts?flik=spelare');
 export const inviteStaffHref = oldAdminHref('accounts?flik=personal');
 
 export const accountTabs = current => [
@@ -37,17 +39,20 @@ export function searchHref(base, value) {
 
 /**
  * Spelarlistan, eller null när svaret inte går att läsa. Sökningen går på namn och spelar-ID.
- * @returns {{ rows: { id: string, name: string, balance: string, tone: '' | 'ok' | 'warn' | 'danger', status: string, created: string }[], limited: boolean } | null}
+ * `state` är kontots läge som servern skrev det och `passwordAllowed` om lösenordet får bytas här; `manage` är falskt när
+ * servern inte lämnar ut kontohanteringen.
+ * @returns {{ rows: { id: string, name: string, balance: string, tone: '' | 'ok' | 'warn' | 'danger', status: string, created: string, state: string, passwordAllowed: boolean }[], limited: boolean, manage: boolean } | null}
  */
 export function playerList(payload, term = '') {
   if (!Array.isArray(payload?.players)) return null;
   const needle = term.toLocaleLowerCase('sv-SE');
   const rows = payload.players.filter(row => row && typeof row === 'object').map(row => {
     const [tone, status] = Object.hasOwn(STATES, String(row.status)) ? STATES[row.status] : ['warn', 'Okänt'];
-    return { id: String(row.id ?? ''), name: text(row.name), balance: money(row.balance, row.currency), tone, status, created: day(row.created_at) };
+    return { id: String(row.id ?? ''), name: text(row.name), balance: money(row.balance, row.currency), tone, status, created: day(row.created_at),
+      state: String(row.status ?? ''), passwordAllowed: row.passwordChangeAllowed === true };
   });
   const matches = needle ? rows.filter(row => `${row.name} ${row.id}`.toLocaleLowerCase('sv-SE').includes(needle)) : rows;
-  return { rows: matches, limited: rows.length >= PLAYER_LIST_LIMIT };
+  return { rows: matches, limited: rows.length >= PLAYER_LIST_LIMIT, manage: payload.administration === true };
 }
 
 /**
