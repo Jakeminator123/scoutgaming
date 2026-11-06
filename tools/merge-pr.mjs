@@ -31,6 +31,9 @@
 // security: tools/security-status.mjs --ref <head>; the GitGuardian app's run on that head must be
 // green (GitGuardian scans PR heads, never main). The repository is policy.repository on origin/main.
 // --dry-run prints the decisions and merges nothing.
+// After a merge into main the PR's own worktree, its local branch and the merger's copy merge-<nr>-* go at
+// once through tools/clean-worktrees.mjs and its rules; whatever those keep is logged with the reason.
+// The merge has already happened, so a failed cleanup is logged and never changes the exit code.
 // Exit code 0 when merged (or a dry run passes), 1 when refused, 2 on usage errors.
 import { spawnSync } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
@@ -565,9 +568,22 @@ function readTrustedJson(git, path) {
   return JSON.parse(result.stdout);
 }
 
+// Runs clean-worktrees for the merged PR and logs what happened to each of its worktrees and branches.
+export function cleanMergedWork({ clean, number, branch, log }) {
+  let plan;
+  try { plan = JSON.parse(clean(['--apply', '--json', '--merged-pr', String(number), '--merged-branch', branch]).stdout); }
+  catch { plan = null; }
+  if (!Array.isArray(plan?.worktrees)) { log('städning: kunde inte köras; kör node tools/clean-worktrees.mjs'); return; }
+  const worktrees = plan.worktrees.filter(worktree => worktree.explicit);
+  if (!worktrees.length) log(`städning: PR #${number} har ingen worktree här`);
+  for (const worktree of worktrees) log(`städning: ${worktree.display}: ${worktree.result ?? `behålls, ${worktree.reason}`}`);
+  for (const local of (plan.branches ?? []).filter(row => row.result)) log(`städning: branch ${local.name}: ${local.result}`);
+}
+
 // security(head): GitGuardian runs on PR heads, so the report is read for the exact head under review.
 export function main({ args = process.argv.slice(2), gh = runner('gh'), git = runner('git'),
   security = head => runner(process.execPath)(['tools/security-status.mjs', '--ref', head], { timeout: 180000 }), sleep = sleepSync,
+  clean = cleanArgs => runner(process.execPath)(['tools/clean-worktrees.mjs', ...cleanArgs], { timeout: 180000 }),
   log = console.log } = {}) {
   let options;
   try { options = parseArgs(args); } catch (error) { log(error.message); return 2; }
@@ -612,6 +628,7 @@ export function main({ args = process.argv.slice(2), gh = runner('gh'), git = ru
   const merge = gh(['pr', 'merge', String(options.number), '-R', repo, '--merge', '--match-head-commit', options.head]);
   if (merge.error || merge.status !== 0) { log(`nej merge: gh pr merge misslyckades (status ${merge.status ?? 'okänd'})`); return 1; }
   log(`mergad: PR #${options.number} på ${options.head}`);
+  if (options.base === MAIN_BRANCH) cleanMergedWork({ clean, number: options.number, branch: pr.headRefName, log });
   return 0;
 }
 
