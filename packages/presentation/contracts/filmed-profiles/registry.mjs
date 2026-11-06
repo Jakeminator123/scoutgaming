@@ -51,11 +51,14 @@ export function validateTableStandard(value) {
 const freeze = value => Object.freeze({ ...value, ...(value.alternatives ? { alternatives: Object.freeze(value.alternatives.map(row => Object.freeze({ ...row }))) } : {}) });
 const BANKS = new Map([
   [PAOW_KEVIN_PROFILE.id, Object.freeze({ label: 'PAOW',
-    // Measured 2026-11-05 for Orbit (robot), whose landings are PAOW's: 33-bord-3d-v2 (bord-3d-v2-c917dcd3b17b)
-    // fills the 16:9 scene; Kevin's olive table (olive-blackjack-v1, Vera's values) is the alternative.
-    tableStandard: freeze(validateTableStandard({ tableSha256: 'c917dcd3b17b708abed9062b43390f70f67a64245a975e4e573c4128c6f4ae1c',
-      label: 'bord-3d-v2 (valnöt och smaragd, 1920×1080)',
-      alternatives: [{ tableSha256: '4dca31a10e2940648c51571cfa11c4cc0633b25056cc120c5b6390ab28f33f33', label: 'Kevins olivbord (olive-blackjack-v1, 2048×768)' }] })) })],
+    // Jakob 2026-11-06: the wide table is the standard, in its deep variant J3 so that the dealer can be shown
+    // larger (djupt-olivbord-j3-6501728786a6, measured 2026-11-06). Alternatives: the deep Nordic table (same
+    // geometry and placement) and bord-3d-v2 (bord-3d-v2-c917dcd3b17b, its own placement with a contact row).
+    tableStandard: freeze(validateTableStandard({ tableSha256: '6501728786a68b1e1ab0b968edac3abcec7acea81f4be8452cf735aa8e340406',
+      label: 'Djupt olivbord J3 · oliv läder, valnöt, ben (2048×928)',
+      alternatives: [
+        { tableSha256: '89f65828e76e46ba082b31d85394ec5e893598d0c4d40d60ca249f1032a65abf', label: 'Djupt nordiskt bord J3 · sandbeige läder, salvia, ljus ek (2048×928)' },
+        { tableSha256: 'c917dcd3b17b708abed9062b43390f70f67a64245a975e4e573c4128c6f4ae1c', label: 'bord-3d-v2 (valnöt och smaragd, 1920×1080)' }] })) })],
   [DRAGAN_KEVIN_PROFILE.id, Object.freeze({ label: 'Dragan', tableStandard: null })],
 ]);
 /** A bank's name in Admin ("PAOW"), else its profile id. */
