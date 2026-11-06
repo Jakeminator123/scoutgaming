@@ -790,6 +790,11 @@ En avgjord runda öppnar nästa betfönster själv `RESULT_HOLD_MS` (4 s) efter 
 som kommer efter tiden gör ingenting. En sittande spelare som inte satsar lämnar sina rutor efter
 `FULL_TABLE.idleSeatMs` i fönstret, så en frånvarande spelare blockerar inte längre bordet.
 
+Ett nytt fönster med samma konfiguration öppnas direkt i klienten, och bindningen bekräftas bakom vyn
+(`confirmWindow` i `shared-room-app.mjs`). Läsningen tog 3–6 s i produktionen 6 november, och vyn väntade in den.
+Svarar den med fel eller en annan bindning läser nästa snapshot bindningen först och stannar där. En ny konfiguration
+läses alltid före media och kontroller, och servern prövar varje kommando som förut.
+
 Flera spelare vid samma blackjackbord. Inkopplingen styrs av `CROUPIER_SHARED_TABLE_ENABLED` på spelmotorn och kräver Postgres med spelmigreringarna 008–010 (start avbryts annars; inget installeras vid start). Preview och produktion kör `CROUPIER_SHARED_TABLE_ENABLED=1` (verifierat 30 oktober 2026). Drift- och återställningsläget beskrivs i [ENVIRONMENT-RESTORATION](../operations/ENVIRONMENT-RESTORATION.md) och [NEXT-AGENT](../NEXT-AGENT.md). Se [ENVIRONMENT-VARIABLES](../operations/ENVIRONMENT-VARIABLES.md#delade-blackjackrum--avgränsad-inkoppling).
 
 - Rumsvägarna är `/shared-room/*` (WebSocket via Vercel-tjänsten `speech`) och `/api/shared-room/*`. I enkel-origin-layouten (PR #442) godtas den publika originen som webbläsarorigin.
