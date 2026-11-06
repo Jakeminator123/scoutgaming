@@ -311,6 +311,16 @@ test('a detail gates a composition that uses it and a library that holds it on v
   }
 });
 
+test('a table row with spread gates the project on v53 before SQL',async()=>{
+  const composition={...defaultCompositionSettings(),blackjackTables:[{desktop:{autoScale:{adjust:{spread:1.7}}}}]};
+  for(const version of [52,53]){
+    const g=fixture({fetcher:async(_url,{headers})=>{assert.equal(headers['X-Presentation-Capability-Version'],'53');return Response.json(presentationCapabilitiesForVersion(version));}});
+    const save=()=>g.wrapped.saveDocument('project',{value:{lanes:[{composition}]}});
+    if(version===52)await assert.rejects(save,blocked);else await save();
+    assert.equal(g.writes.length,version===53?1:0);
+  }
+});
+
 test('a dealerSplit contact row gates active, archived and frozen compositions on v48 before SQL',async()=>{
   const composition={...defaultCompositionSettings(),dealerSplit:{y:.385}};
   const frozen=frozenPackage(value=>{value.lanes[0].composition=structuredClone(composition);});

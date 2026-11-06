@@ -257,6 +257,7 @@ html[data-presentation-standard="three-layer"] .seat-shared .seat-shared-inner {
   min-width: 44px; min-height: 44px; padding: 4px 10px; border-radius: 12px; font: 700 11px 'Space Grotesk', sans-serif; white-space: nowrap; cursor: pointer; }
 .seat-shared-bet-label { font-size: 10px; font-weight: 500; }
 .seat-shared-bet-value { font-size: 16px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.seat-shared-bet-odds { font-size: 10px; font-weight: 500; line-height: 1.1; color: rgba(242,241,237,.72); }
 /* Side bets: small, quiet targets in the dock; the main bet is the betting spot on the table (G7). */
 .seat-shared-bet-side { border: 1px solid rgba(214,255,58,.32); background: rgba(16,22,24,.7); color: rgba(242,241,237,.82); font-size: 10px; }
 .seat-shared-bet-side.staked { border-color: rgba(214,255,58,.7); color: #f2f1ed; }

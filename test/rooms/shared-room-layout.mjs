@@ -527,3 +527,20 @@ test('the countdown redraws against server time without extending the decision d
   assert.equal(renders.at(-1).serverNow,4000);assert.deepEqual(renders.at(-1).can.act,[]);
   assert.equal(renders.at(-1).snapshot.actionDeadline,4000,'the server deadline is unchanged');
 });
+
+test('the side bets show once the box has a main bet, with what they are and what they pay', () => {
+  const { document, nodes } = viewDocument();
+  const view = createSharedRoomView({ document }); view.bind({ dispatch: () => {}, selectBetSeat: () => {} });
+  const dock = () => nodes.get('hud-bottom').children.find(node => node.id === 'shared-room-dock').children.find(node => node.className === 'seat-shared-bets');
+  view.render({ snapshot: seatedAt([3]), betSeat: 3, chip: 5, can: everything, notice: '', connected: true });
+  assert.deepEqual(dock().children.map(node => node.hidden), [true, true], 'nothing to choose before the main bet');
+  const staked = seatedAt([3]); staked.bets[3].main = 25;
+  view.render({ snapshot: staked, betSeat: 3, chip: 5, can: everything, notice: '', connected: true });
+  const [pairs, three] = dock().children;
+  assert.deepEqual([pairs.hidden, pairs.textContent, three.textContent], [false, 'Perfekta parupp till 25:1', '21+3upp till 100:1']);
+  assert.match(pairs.title, /två första kort blir ett par/);
+  staked.bets[3].pp = 5;
+  view.render({ snapshot: staked, betSeat: 3, chip: 5, can: everything, notice: '', connected: true });
+  assert.equal(dock().children[0].textContent, 'Perfekta par5', 'a stake takes the place of the odds');
+  view.close();
+});

@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import test from 'node:test';
 import { jsxRequire } from '../fixtures/jsx-require.mjs';
 import * as companies from '../../components/admin/admin-companies.mjs';
+import * as demoLink from '../../components/admin/demo-link-flow.mjs';
 import { changeTableState, tableStateAction } from '../../components/admin/table-state.mjs';
 
 const { companyFor, companyHref, companyLinks, companyList, companyStatus, NEW_COMPANY_HREF, portalTableHref, tableCards, tablePublishHint, tablePublishable } = companies;
@@ -63,6 +64,7 @@ function pageHtml(file, administration) {
   const ui = jsxRequire(import.meta.url)('../../components/portal/ui.tsx');
   const overrides = { '@/components/portal/ui': ui, '@/components/admin/admin-companies.mjs': companies,
     '@/components/admin/new-table-button': jsxRequire(import.meta.url)('../../components/admin/new-table-button.tsx'),
+    '@/components/admin/demo-link-button': jsxRequire(import.meta.url)('../../components/admin/demo-link-button.tsx'), '@/components/admin/demo-link-flow.mjs': demoLink,
     './table-publish-card': { TablePublish: ({ roomId }) => React.createElement('i', { 'data-publish': roomId }) },
     '@/lib/admin-pages': { readAdminCatalog: async () => ({ administration }) },
     'next/navigation': { notFound() { throw new Error('not-found'); }, useRouter: () => ({ refresh() {} }) } };
@@ -85,7 +87,7 @@ test('the company page renders a card per table and asks the server only for tho
   const params = Promise.resolve({ id: 'alfa' });
   const html = await render('../../app/admin/ny/companies/[id]/page.tsx', catalog, { params });
   assert.equal(primaries(html), 1);
-  assert.match(html, /Nytt spelbord/);
+  assert.match(html, /Nytt spelbord/); assert.match(html, />Demolänk</, 'demolänken skapas på bolagets sida');
   assert.equal(html.match(/room-card"/g).length, 2);
   assert.match(html, /data-publish="b"/); assert.doesNotMatch(html, /data-publish="a"/);
   assert.match(html, /Öppet/); assert.match(html, /Pausat/); assert.match(html, /Ett pausat spelbord kan inte publiceras\./);
