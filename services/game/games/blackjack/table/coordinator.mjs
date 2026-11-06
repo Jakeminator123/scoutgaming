@@ -9,7 +9,7 @@ import { digest, verifyShoe } from '../shoe-proof.mjs';
 import { SHOE_RESERVE_POLICY } from '../../../../../packages/shared/blackjack-shoe-rules.mjs';
 import { LockSetExceeded, TableError, WalletDenied, fingerprint, ledgerKey, tickIdOf } from './ports.mjs';
 import { presentationEvents } from '../../../presentation/partner-presentation.mjs';
-import { assertNativeRoomSequenceBudget, isNativeRoomMaterial, nativeRoomSequenceDurationMs, nativeRoomSilentLines } from '../../../../../packages/presentation/contracts/native-room-game-budget.mjs';
+import { assertNativeRoomSequenceBudget, isNativeRoomMaterial, nativeRoomSequenceDurationMs, nativeRoomSilentLines, nativeRoomUnmeasuredLines } from '../../../../../packages/presentation/contracts/native-room-game-budget.mjs';
 import { recordDealerPlaybackCondition, consumeDealerPlaybackCondition } from '../../../shared-room/room-playback-condition.mjs';
 
 export const TABLE_CONTRACT = 'blackjack-table/1';
@@ -54,9 +54,10 @@ const insuranceReservation = (r, p) => `${r.roomId}:${r.roundId}:${p}:insurance`
 // Ticks whose wallet refusal (reservation or consume) is recorded as `blocked` (O01 2.5).
 const BLOCKABLE = new Set(['window.close', 'insurance.timeout']);
 
-export function createTableCoordinator({ store, clock, random, absentMs = 120000, onlineMs = 15000, maxLockAttempts = 4, authorizeCommand, authorizeDealerPlayback, prepareDealerPlaybackChoice, speechDurations }) {
+export function createTableCoordinator({ store, clock, random, absentMs = 120000, onlineMs = 15000, maxLockAttempts = 4, authorizeCommand, authorizeDealerPlayback, prepareDealerPlaybackChoice, speechDurations, onBudgetFallback }) {
   if (!store?.runLocked || typeof clock?.now !== 'function' || !random) throw new TypeError('store, clock and random are required');
   if (speechDurations !== undefined && typeof speechDurations !== 'function') throw new TypeError('Speech durations must be a function');
+  if (onBudgetFallback !== undefined && typeof onBudgetFallback !== 'function') throw new TypeError('Budget fallback reporter must be a function');
   if (authorizeCommand !== undefined && typeof authorizeCommand !== 'function') throw new TypeError('Command authority must be a function');
   if (authorizeDealerPlayback !== undefined && typeof authorizeDealerPlayback !== 'function') throw new TypeError('Playback authority must be a function');
   if (prepareDealerPlaybackChoice !== undefined && typeof prepareDealerPlaybackChoice !== 'function') throw new TypeError('Playback choice must be a function');
@@ -156,8 +157,8 @@ export function createTableCoordinator({ store, clock, random, absentMs = 120000
   }
 
   // A native plan that speaks is timed by its lines' measured lengths (nativeRoomSequenceDurationMs). The port answers
-  // from the config's frozen package as already read outside this transaction, never with SQL here; without an
-  // answer the plan keeps the frozen reserve leadMs + draws * cardMs.
+  // from the config's frozen package as already read outside this transaction, never with SQL here; the service
+  // reads it before each command and tick that can present. A line it does not know gets the bounded allowance.
   async function speechLengths(r, cfg, steps) {
     if (!speechDurations || !steps?.some(event => event.type === 'speak')) return null;
     try { return (await speechDurations({ roomId: r.roomId, configVersion: r.configVersion, config: cfg })) ?? null; } catch { return null; }
@@ -188,7 +189,15 @@ export function createTableCoordinator({ store, clock, random, absentMs = 120000
     // One decision with the budget: a plan that gave a silent gesture no time tells the client to skip it.
     const silentLines = durationMs === null ? [] : nativeRoomSilentLines(steps, speechMs);
     if (silentLines.length) presentation.silentLines = silentLines;
-    const startAt = now(), endAt = startAt + (durationMs ?? cfg.leadMs + draws * cfg.cardMs);
+    const budgetMs = durationMs ?? cfg.leadMs + draws * cfg.cardMs;
+    // Turn budget (Jakob 6 Nov 2026): a native plan off its measured lengths is reported with a closed code. The
+    // report is an observation only; it never changes the plan, and a failing reporter cannot fail the step.
+    const unmeasured = steps ? nativeRoomUnmeasuredLines(steps, speechMs) : [];
+    if (onBudgetFallback && steps && (durationMs === null || unmeasured.length)) {
+      try { onBudgetFallback(Object.freeze({ code: durationMs === null ? 'frozen_reserve' : 'unmeasured_lines', roomId: r.roomId,
+        configVersion: r.configVersion, lines: Object.freeze(unmeasured), budgetMs })); } catch { /* Reporting never fails a plan. */ }
+    }
+    const startAt = now(), endAt = startAt + budgetMs;
     const plan = { id: random.uuid(), startAt, endAt, turnAt: endAt };
     r.plan = plan;
     r.actionDeadline = ['decisions', 'insurance'].includes(r.roundPhase) ? endAt + cfg.actionMs : null;
@@ -758,7 +767,7 @@ export function createTableCoordinator({ store, clock, random, absentMs = 120000
       // memberships; historical rows never need presence reads for the scheduler.
       const r = await store.read.room(roomId), seen = {};
       if (r && observeRoom) {
-        try { observeRoom(roomId, Object.freeze({ version: r.version, presentationVer: r.presentationVer ?? 0 })); }
+        try { observeRoom(roomId, Object.freeze({ version: r.version, presentationVer: r.presentationVer ?? 0, configVersion: r.configVersion ?? null })); }
         catch { /* An observer is a hint only; it cannot fail a due-check. */ }
       }
       const members = await store.read.members(roomId, { activeOnly: true });

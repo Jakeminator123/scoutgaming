@@ -5,9 +5,11 @@ export function stageGeometry(scene) {
   return {dims,s,x:(dims[0]-1080*s)/2+t.x*dims[0],y:(dims[1]-1920*s)/2+t.y*dims[1]};
 }
 
-// Panorering (a background profile's experience.pan): only the background is zoomed around the stage centre
-// and moved by a look in [-1, 1]; dealer, table, cards and overlay keep this reference plane. Like Palma
-// Lounge's cameraTravel (lounge-view-geometry.ts) the zoomed picture moves at most as far as it still covers
+// Panorering (a background profile's experience.pan) is one camera over the whole scene: a look in [-1, 1] moves
+// the background, table, dealer and cards the same distance (sceneShift). The background alone is zoomed around the
+// stage centre, also at rest: its overscan is the room to look into, while the table keeps its margin and no rail is
+// cut at rest. The reference plane stays: the shift is painted on top of it. Like Palma Lounge's
+// cameraTravel (lounge-view-geometry.ts) the zoomed picture moves at most as far as it still covers
 // the stage, less one percent, and at most the pan's share of the width (mobile shows the picture's sides)
 // and BACKGROUND_PAN_VERTICAL of the height. Zones and effects are painted into the background's own pixels,
 // so they follow it. This file has no imports: it is served beside the compositor.
@@ -33,6 +35,14 @@ export function backgroundRect(scene,asset,dims,view=scene.backgroundView) {
   if(!view?.pan?.enabled)return rect;
   const travel=backgroundTravel(rect,dims,scene.layout,view.pan),[x,y,w,h]=zoomed(rect,dims,view.pan.zoom);
   return [x-clampLook(view.lookX)*travel.x,y-clampLook(view.lookY)*travel.y,w,h];
+}
+
+// Jakob 6 Nov 2026: "allt ska ju med i draget, dealer och även bordet".
+/** [x, y] scene units the table, dealer and cards stand beside their reference plane for a view, as far as the background moves. */
+export function sceneShift(scene,asset,dims,view=scene.backgroundView) {
+  if(!view?.pan?.enabled||!asset)return [0,0];
+  const travel=backgroundTravel(backgroundRect(scene,asset,dims,null),dims,scene.layout,view.pan);
+  return [-clampLook(view.lookX)*travel.x||0,-clampLook(view.lookY)*travel.y||0];
 }
 
 // Published compositions place the table independently of dealer framing.

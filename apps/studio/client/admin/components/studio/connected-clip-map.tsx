@@ -44,7 +44,8 @@ const client = createStudioClient();
 const resourcePanel=(value:string|null):'room'|'dealer'|null=>value==='room'||value==='dealer'?value:null;
 const routePanel=(value:string|null)=>value==='intake'||value==='generera'?'intake':resourcePanel(value);
 /** The one clip-map instance is mounted under the dealer nav (/admin/dealers/<dealer>?flik=). Miljöer has its own editor. */
-export type ClipMapRoute={kind:'dealer';dealerId:string;base:string};
+/** `scenes` är nya Admins adresser till Scener och en scen. Med dem väljer huvudet bara scen: spelbord väljs och publiceras på bolagets sida. */
+export type ClipMapRoute={kind:'dealer';dealerId:string;base:string;scenes?:{list:string;scene:(id:string)=>string}};
 // The nav's tab decides the panel: Röst och tal and Inställningar are resource editors, Klippkarta carries ?panel=.
 const panelForLocation=(pathname:string,params:URLSearchParams)=>{
   const route=parseAdminPath(pathname);
@@ -74,7 +75,7 @@ type MapProps={route:ClipMapRoute;active?:boolean;onDirtyChange?:(dirty:boolean)
 function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorkspaceChange,refreshKey=0,onDraftControl}:MapProps) {
   // Accepted snapshots stay fixed while a rejected history move is restored.
   const path=usePathname(), search=useSearchParams().toString();
-  const dealerRoute=route.kind==='dealer'?route:null;
+  const dealerRoute=route.kind==='dealer'?route:null,plainScenes=dealerRoute?.scenes??null;
   const { setViewport, fitView, zoomIn, zoomOut } = useReactFlow();
   const [zoom,setZoom] = useState(1);
   const [activeGroupId,setActiveGroupId] = useState('');
@@ -290,7 +291,9 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
   }
   function applyDealerContext(id:string,value:ReturnType<typeof dealerContextFor>){
     contextDealer.current=id;
-    setOperatorId(value?.operatorId??'');setRoomId(value?.roomId??'');setCompositionId(value?.compositionId??'');
+    // Nya Admin väljer aldrig spelbord i kartan: där dealern står vid ett spelbord väljs spelbordets scen i stället.
+    const scene=plainScenes&&value?.roomId?data?.catalog.administration.rooms.find(row=>row.id===value.roomId)?.compositionId??'':value?.compositionId??'';
+    setOperatorId(plainScenes?'':value?.operatorId??'');setRoomId(plainScenes?'':value?.roomId??'');setCompositionId(scene);
     setGame(value?.game??'blackjack');setGameExplicit(Boolean(value?.gameExplicit));setContextChosen(Boolean(value?.chosen));
   }
   async function work<T>(action:(signal:AbortSignal)=>Promise<T>, revalidateSession=false):Promise<Outcome<T>> {
@@ -462,7 +465,7 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
     if (intakePending>0 && !confirm('Listan med klipp att lägga till är inte sparad. Byt kontext ändå? Vid byte av dealer töms listan.')) return false;
     intakeDrop.current?.abort();
     setPending(null);setIntakeDrag(null);setLocalReference(null); setSelected({}); setVariants({}); setPanel(current=>routePanel(current));setSettingsSlot(null);setActiveGroupId('');setPositions({}); action();
-    if (dirty) setNotice('Det gemensamma projektutkastet är kvar, även för tidigare vald dealer och miljö.');
+    if (dirty) setNotice('Det gemensamma projektutkastet är kvar, även för tidigare vald dealer och scen.');
     return true;
   }
   function openPanel(next:typeof panel,syncUrl=true) {
@@ -541,12 +544,13 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
         <div className="studio-context-row studio-primary-context">
           {dealerRoute?(dealer?<p className="studio-field">Klippkarta för<strong>{dealer.label}</strong></p>:null):<p className="studio-field">Dealer<strong>{dealer?.label??dealerId}</strong></p>}
           <label className="studio-field">Spel<select value={game} disabled={locked||loading} onChange={event=>changeContext(()=>{setContextChosen(true);setGame(event.target.value as 'blackjack'|'roulette');setGameExplicit(true);setRoomId('');setCompositionId('');})}><option value="blackjack">Blackjack</option><option value="roulette">Roulette</option></select></label>
-          {panel!=='room'&&panel!=='dealer'&&<label className="studio-field">Miljö<select aria-label="Miljö" value={lane?.id??''} disabled={locked||loading||!dealer||!editableCompositions.length} title={editableCompositions.length?'Miljön för bakgrund, dealer och bordsgrafik':'Ingen miljö tillåter vald dealer ännu'} onChange={event=>changeContext(()=>{setContextChosen(true);setCompositionId(event.target.value);})}><option value="">{room?'Spelbordets miljö':editableCompositions.length?'Välj miljö…':'Ingen miljö än'}</option>{editableCompositions.map(row=><option key={row.id} value={row.id}>{row.label}</option>)}</select></label>}
+          {panel!=='room'&&panel!=='dealer'&&<label className="studio-field">Scen<select aria-label="Scen" value={lane?.id??''} disabled={locked||loading||!dealer||!editableCompositions.length} title={editableCompositions.length?'Scenen med bakgrund, dealer och bord':'Ingen scen har vald dealer ännu'} onChange={event=>changeContext(()=>{setContextChosen(true);setCompositionId(event.target.value);})}><option value="">{room?'Spelbordets scen':editableCompositions.length?'Välj scen…':'Ingen scen än'}</option>{editableCompositions.map(row=><option key={row.id} value={row.id}>{row.label}</option>)}</select></label>}
           {/* Provspela lives in the dealer nav's Förhandsvisning; the environment (layers, placement, publication of the saved placement) is edited under Miljöer. */}
-          {panel!=='room'&&panel!=='dealer'&&(<Link className={control()} href={scenesHref} title={lane?'Redigera den valda miljön: lager och placering':'Välj eller skapa en miljö för bakgrund, dealer och bordsgrafik'}><Layers aria-hidden="true"/>{lane?'Lager och placering':'Till Miljöer'}</Link>)}
+          {panel!=='room'&&panel!=='dealer'&&(plainScenes?<a className={control()} href={lane?plainScenes.scene(lane.id):plainScenes.list}><Layers aria-hidden="true"/>{lane?'Öppna scenen':'Till Scener'}</a>
+            :<Link className={control()} href={scenesHref} title={lane?'Redigera den valda miljön: lager och placering':'Välj eller skapa en miljö för bakgrund, dealer och bordsgrafik'}><Layers aria-hidden="true"/>{lane?'Lager och placering':'Till Miljöer'}</Link>)}
           {!dealerRoute&&panel!=='room'&&panel!=='dealer'&&<button type="button" className={control('secondary','studio-intake-open')} disabled={!dealer||locked||game!=='blackjack'} aria-pressed={panel==='intake'} title={game==='blackjack'?'Dra in filer eller en mapp och få förslag på fack':'Roulettefilmer laddas upp via respektive kort'} onClick={()=>togglePanel('intake')}><Upload aria-hidden="true"/>Lägg till klipp</button>}
         </div>
-        <details className="studio-room-context"><summary>Spelbord och publicering <span>{room?room.name:'Inget spelbord valt'}</span></summary>
+        <details className="studio-room-context" hidden={Boolean(plainScenes)}><summary>Spelbord och publicering <span>{room?room.name:'Inget spelbord valt'}</span></summary>
           <div className="studio-context-row">
             <label className="studio-field">Bolag<select value={operator?.id??''} disabled={locked||loading} onChange={event=>changeContext(()=>{setContextChosen(true);setOperatorId(event.target.value);setRoomId('');setCompositionId('');})}><option value="">Inget bolag valt</option>{registry.operators.filter(isActiveOperator).map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select></label>
             <label className="studio-field">Spelbord<select value={room?.id??''} disabled={locked||loading||!rooms.length} onChange={event=>changeContext(()=>{setContextChosen(true);setRoomId(event.target.value);setCompositionId('');setGameExplicit(false);})}><option value="">Inget spelbord valt</option>{rooms.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select></label>
@@ -559,7 +563,7 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
       {conflictPaths.length>0&&<div className="studio-error" role="alert"><p>Samtidiga ändringar: {conflictPaths.join(', ')}. Ditt utkast är kvar; sparande är spärrat tills du väljer.</p><button type="button" className={control()} disabled={held} onClick={()=>setConflictPaths([])}>Behåll mitt utkast för dessa fält</button></div>}
       {data&&!dealer&&<p role="alert" className="studio-error">{dealerRoute?`Dealern ${dealerRoute.dealerId} finns inte bland de aktiva dealers.`:'Det finns ingen aktiv dealer i biblioteket.'} <Link href="/admin/dealers">Till Dealers</Link></p>}
       {data&&dealer&&game==='blackjack'&&!loading&&!dealerHasClips&&<p role="note" className="studio-intake-empty">{dealer.label} har inga klipp ännu. Dra in filer eller en hel mapp på kartan, eller välj <button type="button" className={control()} disabled={locked} onClick={()=>togglePanel('intake')}><Upload aria-hidden="true"/>Lägg till klipp</button>. Du får förslag på fack och godkänner innan något sparas.</p>}
-      {dealer&&room&&contextChosen&&!lane?.layers.dealer.allowed.includes(dealer.id)&&<p role="note">Du redigerar {dealer.label}s klippbank. Dealern är ännu inte tillåten i det valda spelbordets miljö. Lägg till dealern i miljön under <Link href={scenesHref}>Miljöer</Link> när materialet är klart.</p>}
+      {dealer&&room&&contextChosen&&!lane?.layers.dealer.allowed.includes(dealer.id)&&<p role="note">Du redigerar {dealer.label}s klippbank. Dealern är ännu inte tillåten i det valda spelbordets scen. Lägg till dealern i scenen under {plainScenes?<a href={plainScenes.list}>Scener</a>:<Link href={scenesHref}>Miljöer</Link>} när materialet är klart.</p>}
       {room?.materialWarning&&<p role="note">Fryst spelåtkomst behålls. Materialet har en annan katalogtagg; granska spelbordets bordsgrafik och spel före nästa publicering.</p>}
     </header>
     {/* The page's one <h1> is the dealer's name (dealer-hub.tsx); the map is a section under it. */}
@@ -568,7 +572,7 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
       <button type="button" className={control('secondary','px-3 tabular-nums')} aria-label="Visa kartan i 100 procent" onClick={()=>void setViewport({x:24,y:24,zoom:1},{duration:180})}>{Math.round(zoom*100)} %</button>
       <button type="button" className={control('secondary','w-10 px-0')} aria-label="Zooma in" onClick={()=>void zoomIn({duration:180})}>+</button>
       <button type="button" className={control()} onClick={()=>void fitView({padding:.15,maxZoom:1,duration:250})}>Visa alla kort</button>
-      <button type="button" className={control()} onClick={()=>{setPositions({});void setViewport({x:24,y:24,zoom:1},{duration:250});}}><RotateCcw aria-hidden="true"/>Återställ placering</button>
+      <button type="button" className={control()} onClick={()=>{setPositions({});void setViewport({x:24,y:24,zoom:1},{duration:250});}}><RotateCcw aria-hidden="true"/>Återställ kartan</button>
     </div></div>
     {notice&&notice!==LOADED&&<p role="status" className="studio-notice">{notice}</p>}
     {speechDirty&&panel!=='room'&&<div className="studio-draft-reminder" role="status"><p>Talformuläret har osparade ändringar. De finns kvar i Röst och persona.</p><button type="button" className={control()} disabled={locked} onClick={()=>openPanel('room')}>Fortsätt med osparat tal</button></div>}
@@ -593,7 +597,7 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
         onBind={(slotId,videoId,asAlternative)=>{const slot=slots.find(row=>row.id===slotId);if(slot){setSelected(current=>({...current,[slot.id]:videoId}));void link(slot,videoId,asAlternative);}}}
         onOpenSlot={slotId=>{const group=cardGroups.find(row=>row.slots.some(slot=>slot.id===slotId));if(!group||!openPanel('clip'))return;setActiveGroupId(group.id);setCardSlots(current=>({...current,[group.id]:slotId}));setSettingsSlot(null);}}
         onChooseDealer={()=>dealerSelect.current?.focus()}/>
-        :<p className="studio-intake-intro">Roulettefilmer laddas upp direkt via respektive kort. Intaget med placeringsförslag gäller Blackjack.</p>}</div>
+        :<p className="studio-intake-intro">Roulettefilmer laddas upp direkt via respektive kort. Intaget med förslag på fack gäller Blackjack.</p>}</div>
       {clipPanel&&panel!=='policy'&&activeCard&&<ConnectedClipDetails key={dealer.id+'/'+activeCard.slot.id} data={game==='blackjack'&&activeCard.clips.some(row=>row.id===activeCard.selectedId)?{...activeCard,
         // Ta bort removes the selected clip after the server's check (Q7). A dirty
         // draft blocks it so draft references are never judged against stale data.
@@ -612,7 +616,7 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
       {panel==='roulette-media'&&data.inventory.videos.filter(video=>video.id===startVideoId).map(video=><RouletteIdleEditor key={`${dealer.id}:${video.id}:${panelEpoch}`} project={data.project} inventory={data.inventory} video={video} dealerId={dealer.id} blocked={mutationBlocked} onEdit={edit} onSaved={updateInventory} onDirtyChange={setStartDirty} onBusyChange={childOperation}/>)}
       <div hidden={panel!=='room'}>{(panel==='room'||speechDealer===dealer.id)&&<StudioSpeechPanel active={active&&panel==='room'} game={game} project={data.project} inventory={data.inventory} dealerId={dealer.id} movingSpeechDealers={data.catalog.movingSpeech?.dealerIds} blocked={locked || loading || !authorized || startDirty || Boolean(pending)} projectDirty={dirty} onEdit={project=>edit(project,true)} onProjectSaved={saved=>{setData(current=>current&&({...current,project:saved}));setBase(structuredClone(saved));setNotice('Röstprofilen är sparad i projektet.')}} onInventory={updateInventory} onBusyChange={childOperation} onDirtyChange={reportSpeechDirty}/>}
       </div>
-      {panel==='dealer'&&<><div className="studio-dealer-summary"><DealerIdentityPortrait dealer={dealer} className="h-16 w-16 shrink-0"/><div><strong>{dealer.label}</strong><p>{impacts.length===1?'1 spelbord använder':`${impacts.length} spelbord använder`} dealern eller miljön</p></div></div><StudioLifecyclePanel project={data.project} inventory={data.inventory} catalog={data.catalog} dealerId={dealer.id} blocked={mutationBlocked || dirty} editBlocked={mutationBlocked || Boolean(pending)} onEdit={edit} onReload={load} onBusyChange={childOperation}/></>}
+      {panel==='dealer'&&<><div className="studio-dealer-summary"><DealerIdentityPortrait dealer={dealer} className="h-16 w-16 shrink-0"/><div><strong>{dealer.label}</strong><p>{impacts.length===1?'1 spelbord använder':`${impacts.length} spelbord använder`} dealern eller scenen</p></div></div><StudioLifecyclePanel project={data.project} inventory={data.inventory} catalog={data.catalog} dealerId={dealer.id} blocked={mutationBlocked || dirty} editBlocked={mutationBlocked || Boolean(pending)} onEdit={edit} onReload={load} onBusyChange={childOperation}/></>}
       {panel==='policy'&&settingsSlot&&<StudioPolicyPanel project={data.project} inventory={data.inventory} dealerId={dealer.id} slot={settingsSlot} selectedVideoId={startVideoId} selectedVariantId={startVariantId} blocked={mutationBlocked} onEdit={edit} onBusyChange={childOperation}/>}
     </aside>}
     {data&&dealer&&<div ref={canvasRef} className={`studio-canvas ${canvasDrop?'is-file-drop':''}`}

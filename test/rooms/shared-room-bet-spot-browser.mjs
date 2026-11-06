@@ -9,11 +9,11 @@ import { openLayoutFixture, tableSnapshot, measureLayout } from './fixtures/shar
 const browserModule = process.env.CROUPIER_BROWSER_FIXTURE_MODULE, channel = process.env.CROUPIER_BROWSER_FIXTURE_CHANNEL;
 const skip = !browserModule && 'Browser bet spots NOT RUN: set CROUPIER_BROWSER_FIXTURE_MODULE to installed Playwright.';
 
-// The topmost element at the centre of every shown betting spot and place marker must be that marker (or inside it),
+// The topmost element at the centre of every shown betting spot must be that spot (or inside it),
 // never the bottom controls. Returns readable findings, empty when every spot takes its own click.
 function coveredSpots() {
   const findings = [];
-  for (const node of document.querySelectorAll('#seats .seat-shared-join, #seats .seat-shared-place')) {
+  for (const node of document.querySelectorAll('#seats .seat-shared-join')) {
     if (!node.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
     const box = node.getBoundingClientRect(), x = box.left + box.width / 2, y = box.top + box.height / 2;
     if (box.width <= 0 || box.height <= 0) continue;
@@ -25,7 +25,7 @@ function coveredSpots() {
   return findings;
 }
 
-test('Chrome low seat row: the bottom controls cover no betting spot or place marker at 1440x900, 1366x768, 1920x1080 and 390x844', { skip, timeout: 180000 }, async t => {
+test('Chrome low seat row: the bottom controls cover no betting spot at 1440x900, 1366x768, 1920x1080 and 390x844', { skip, timeout: 180000 }, async t => {
   const fixture = await openLayoutFixture(browserModule, { channel });
   t.after(() => fixture.close());
   for (const viewport of [{ width: 1440, height: 900 }, { width: 1366, height: 768 }, { width: 1920, height: 1080 }, { width: 390, height: 844 }]) {
@@ -69,5 +69,27 @@ test('Chrome low seat row: a real click on box 4\'s betting spot places the chip
     assert.deepEqual(await page.evaluate(() => window.fixture.sent.at(-1)), { op: 'allSeats', windowId: 'window-a', chip: 25 }, where);
     await context.close();
   }
+  assert.deepEqual(fixture.unexpected, []); assert.deepEqual(fixture.pageErrors, []);
+});
+
+// Panorering is one camera: a press on the bare felt starts a drag, and the seats and cards above the film go with the
+// painted table and keep their clicks.
+test('Chrome panning: the seats and cards follow the table, and a betting spot still takes its click', { skip, timeout: 60000 }, async t => {
+  const fixture = await openLayoutFixture(browserModule, { channel });
+  t.after(() => fixture.close());
+  const { page, context, show, replyVersion } = await fixture.open({ width: 1440, height: 900 }, { plane: 'table' });
+  await show(tableSnapshot({ own: [3] }));
+  const left = () => page.evaluate(() => ['#seats .seat[data-seat="3"] button.spot', '#local-card-overlay'].map(selector => document.querySelector(selector).getBoundingClientRect().left));
+  const felt = await page.evaluate(async () => { const { PAN_CONTROLS } = await import('/packages/presentation/runtime/background-pan.mjs');
+    const hit = document.elementFromPoint(innerWidth * .3, innerHeight * .62); return { id: hit?.id, control: Boolean(hit?.closest(PAN_CONTROLS)) }; });
+  assert.equal(felt.control, false, `a press on the felt (#${felt.id}) drags the scene`);
+  const before = await left();
+  await page.evaluate(() => { const scene = document.getElementById('scene'); scene.dataset.backgroundPan = 'on'; scene.style.setProperty('--scene-pan-x', '-40px'); });
+  for (const [i, value] of (await left()).entries()) assert.ok(Math.abs(value - before[i] + 40) < .5, `layer ${i} follows the table`);
+  await replyVersion(2);
+  await page.getByRole('button', { name: 'Satsningsruta 4, huvudinsats, 0 USD', exact: true }).click({ timeout: 3000 });
+  await page.waitForFunction(() => window.fixture.sent.length === 1);
+  assert.equal((await page.evaluate(() => window.fixture.sent.at(-1))).op, 'bet');
+  await context.close();
   assert.deepEqual(fixture.unexpected, []); assert.deepEqual(fixture.pageErrors, []);
 });

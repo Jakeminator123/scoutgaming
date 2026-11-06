@@ -433,7 +433,7 @@ test('contention is counted every time but reported at most once per room per in
 test("F11: each pass hands the rooms' committed versions to onRoomObserved after its own ticks and delivery; a broken observer changes nothing",async t=>{
   const observed=[],order=[];let broken=false;
   const h=setup({coordinator:{async dueTicks(_at,{observeRoom}){
-    observeRoom('room-a',{version:4,presentationVer:2});observeRoom('room-b',{version:9,presentationVer:9});
+    observeRoom('room-a',{version:4,presentationVer:2,configVersion:'config-a'});observeRoom('room-b',{version:9,presentationVer:9});
     return [{roomId:'room-a',tickId:'tick-a'}];},
     async tick(row){order.push('tick');return {tickId:row.tickId,outcome:'applied'};},
     async deliverOutbox(){order.push('deliver');return {delivered:[],superseded:[],failed:[]};}},
@@ -441,7 +441,7 @@ test("F11: each pass hands the rooms' committed versions to onRoomObserved after
       if(broken==='async')return Promise.reject(Error('observer down'));assert.ok(Object.isFrozen(value));observed.push(value);}}});
   t.after(()=>h.runtime.stop());await h.runtime.start();
   const first=await h.runtime.pump();
-  assert.deepEqual(observed,[{roomId:'room-a',version:4,presentationVer:2},{roomId:'room-b',version:9,presentationVer:9}]);
+  assert.deepEqual(observed,[{roomId:'room-a',version:4,presentationVer:2,configVersion:'config-a'},{roomId:'room-b',version:9,presentationVer:9,configVersion:null}]);
   assert.deepEqual(order,['tick','deliver','observe','observe']);
   for(broken of ['sync','async']){const next=await h.runtime.pump();assert.equal(next.ticks.length,1);}
   await flush();assert.equal(first.ticks.length,1);assert.equal(h.runtime.health().failed,false);assert.deepEqual(h.errors,[]);
@@ -449,4 +449,25 @@ test("F11: each pass hands the rooms' committed versions to onRoomObserved after
   const plain=setup({coordinator:{async dueTicks(_at,options){assert.equal(Object.hasOwn(options,'observeRoom'),false);return [];}}});
   t.after(()=>plain.runtime.stop());await plain.runtime.start();await plain.runtime.pump();
   assert.throws(()=>setup({options:{onRoomObserved:'yes'}}),/Invalid runtime ports/);
+});
+
+// Turn budget (Jakob 6 Nov 2026: "wait 15-20 s after I got a hand"): a tick's plan answers its line lengths from memory,
+// so the pass lets the service read them before the tick's own transaction. A failing preparation never fails the tick.
+test('each due tick is prepared with the observed config version of its room before its transaction; a failing preparation changes nothing',async t=>{
+  const order=[];let failing=false;
+  const h=setup({coordinator:{async dueTicks(_at,{observeRoom}){
+    observeRoom('room-a',{version:4,presentationVer:2,configVersion:'config-a'});
+    return [{roomId:'room-a',tickId:'tick-a',kind:'window.close'},{roomId:'room-b',tickId:'tick-b',kind:'turn.autostand'}];},
+    async tick(row){order.push(['tick',row.tickId]);return {tickId:row.tickId,outcome:'applied'};}},
+    options:{withTickTransaction:async work=>{order.push(['transaction']);return work();},
+      async prepareTick(value){assert.ok(Object.isFrozen(value));order.push(['prepare',value]);if(failing)throw Error('package read down');}}});
+  t.after(()=>h.runtime.stop());await h.runtime.start();
+  const first=await h.runtime.pump();
+  assert.deepEqual(order,[['prepare',{roomId:'room-a',kind:'window.close',configVersion:'config-a'}],['transaction'],['tick','tick-a'],
+    ['prepare',{roomId:'room-b',kind:'turn.autostand',configVersion:null}],['transaction'],['tick','tick-b']]);
+  failing=true;order.length=0;
+  const next=await h.runtime.pump();
+  assert.equal(first.ticks.length,2);assert.equal(next.ticks.length,2);assert.equal(order.filter(([step])=>step==='tick').length,2);
+  assert.equal(h.runtime.health().failed,false);assert.deepEqual(h.errors,[]);
+  assert.throws(()=>setup({options:{prepareTick:'yes'}}),/Invalid runtime ports/);
 });

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { resolveNativeRoomGameMaterial } from '../../../packages/presentation/server/native-room-game-material.mjs';
 import { assertNativeRoomSequenceBudget, NATIVE_ROOM_PRESENTATION_CONTRACT, NATIVE_ROOM_CLIP_MARGIN_MS, NATIVE_ROOM_SPEECH_SLOTS,
-  nativeRoomSilentLines,nativeRoomSequenceDurationMs } from '../../../packages/presentation/contracts/native-room-game-budget.mjs';
+  NATIVE_ROOM_UNMEASURED_LINE_MS,nativeRoomSilentLines,nativeRoomSequenceDurationMs,nativeRoomUnmeasuredLines } from '../../../packages/presentation/contracts/native-room-game-budget.mjs';
 import { nativeRoomSpeechDurations } from '../../../packages/presentation/server/native-room-speech-clips.mjs';
 import { readPackagePresentation } from '../../../packages/presentation/server/presentation-package.mjs';
 import { planFilmedTimeline } from '../../../packages/presentation/runtime/filmed-deal-timeline.mjs';
@@ -462,7 +462,9 @@ test('a plan that speaks is timed by its own lines and film plus a margin per cl
   for (const [label,steps,before,after] of cases) {
     const draws = steps.filter(event=>event.type==='deal').length;
     guard(material,steps,draws);
-    assert.equal(nativeRoomSequenceDurationMs(material,steps),null,label+': without measured lines the coordinator keeps the reserve');
+    // Jakob 6 Nov 2026 (the first hand after an engine restart): without measured lines the plan plays the same chain
+    // with the bounded allowance for its line, never the frozen reserve.
+    assert.equal(nativeRoomSequenceDurationMs(material,steps),after-(5042-NATIVE_ROOM_UNMEASURED_LINE_MS),label+': unmeasured, the allowance');
     assert.equal(material.leadMs+draws*material.cardMs,before,label+': before');
     const budget = nativeRoomSequenceDurationMs(material,steps,undefined,{speechMs}),played = film(material,steps,speechMs);
     assert.equal(budget,after,label+': after');
@@ -486,7 +488,7 @@ test('Vera and Orbit (Jakob 6 Nov 2026): silent gestures hold no plan, which run
   assert.equal(nativeRoomSequenceDurationMs(material,[...dealerTurn('win')],undefined,{speechMs:mixed}),nativeRoomSequenceDurationMs(material,dealerTurn('win'),undefined,{speechMs:durations}),'only the lines of this plan count');
   assert.deepEqual(nativeRoomSilentLines([...steps,{type:'speak',line:'win'}],mixed),['win'],'the heard line stays');
   const {goodluck:_gone,...unmeasured} = durations;
-  assert.deepEqual(nativeRoomSilentLines([...steps,{type:'speak',line:'win'}],unmeasured),[],'an unmeasured line keeps the reserve, and the reserve keeps its gestures');
+  assert.deepEqual(nativeRoomSilentLines([...steps,{type:'speak',line:'win'}],unmeasured),['win'],'beside an unmeasured line a measured gesture still holds no time, so it is skipped');
   assert.deepEqual(nativeRoomSilentLines(steps,null),[]);
 });
 
@@ -512,11 +514,21 @@ test('a plan is never shorter than its film plus the margin, whatever it speaks 
   for (const clipMarginMs of [-1,1.5,5001]) assert.throws(()=>nativeRoomSequenceDurationMs(material,opening(),undefined,{speechMs,clipMarginMs}),TypeError);
 });
 
-test('without a measured length for every spoken line, older material or a speech-free plan, the budget is unchanged', () => {
+test('an unmeasured spoken line gets the bounded allowance, never the frozen reserve; older material and speech-free plans are unchanged', () => {
   const {material,speechMs} = veraReplica();
   const {goodluck:_missing,...partial} = speechMs;
-  for (const value of [null,{},partial,{...speechMs,goodluck:-1},{...speechMs,goodluck:1.5},{...speechMs,goodluck:60001},{...speechMs,goodluck:'5042'}])
-    assert.equal(nativeRoomSequenceDurationMs(material,opening(),undefined,{speechMs:value}),null,JSON.stringify(value?.goodluck??value));
+  const measured = nativeRoomSequenceDurationMs(material,opening(),undefined,{speechMs}), reserve = material.leadMs+4*material.cardMs;
+  for (const value of [undefined,null,{},partial,{...speechMs,goodluck:-1},{...speechMs,goodluck:1.5},{...speechMs,goodluck:60001},{...speechMs,goodluck:'5042'}]) {
+    const label = JSON.stringify(value?.goodluck??value), budget = nativeRoomSequenceDurationMs(material,opening(),undefined,{speechMs:value});
+    assert.equal(budget,measured-5042+NATIVE_ROOM_UNMEASURED_LINE_MS,label);
+    assert.ok(budget<reserve/2,label+': far below the 34.6 s reserve');
+    assert.deepEqual(nativeRoomUnmeasuredLines(opening(),value),['goodluck'],label);
+  }
+  assert.deepEqual(nativeRoomUnmeasuredLines(opening(),speechMs),[]);
+  assert.deepEqual(nativeRoomUnmeasuredLines([...dealerTurn('win')],partial),[]);
+  // The allowance never exceeds the frozen reserve, however small the material's reserve is.
+  const tight = {...material,leadMs:1000,cardMs:1000};
+  assert.equal(nativeRoomSequenceDurationMs(tight,opening()),5000,'capped at leadMs + draws * cardMs');
   assert.equal(nativeRoomSequenceDurationMs(material,dealerTurn('win'),undefined,{speechMs:partial}),9756,'only the lines the plan speaks count');
   const hit = [deal(5,'box',{r:'2',s:'H'}),{type:'turn',box,handIndex:0,legalActions:['hit','stand']}];
   assert.equal(nativeRoomSequenceDurationMs(material,hit,undefined,{speechMs}),nativeRoomSequenceDurationMs(material,hit),'a speech-free plan keeps its exact chain');
@@ -555,5 +567,6 @@ test('measured line lengths come from the config\'s own package: the longest lis
   const goodluck = f.records.find(row=>row.classification.situation==='goodluck');
   const unlisted = {...config,material:{...material,media:material.media.filter(row=>row.id!==goodluck.id)}};
   assert.equal(Object.hasOwn(nativeRoomSpeechDurations({package:pack,config:unlisted}),'goodluck'),false);
-  assert.equal(nativeRoomSequenceDurationMs(material,opening(),undefined,{speechMs:nativeRoomSpeechDurations({package:pack,config:unlisted})}),null);
+  assert.equal(nativeRoomSequenceDurationMs(material,opening(),undefined,{speechMs:nativeRoomSpeechDurations({package:pack,config:unlisted})}),
+    nativeRoomSequenceDurationMs(material,opening()),'an unlisted line is timed as unmeasured');
 });
