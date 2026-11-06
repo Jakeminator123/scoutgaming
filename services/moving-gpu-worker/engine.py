@@ -9,6 +9,13 @@ import threading
 import diagnostics as diag
 
 ROOT = Path(__file__).resolve().parent
+# Fixed production recipe: the desktop MIN_RUTOR=0 override is not inherited.
+# bake.py renders saved takes with this same object.
+RENDER_ENVIRONMENT = dict(TRADAR="4", MIN_RUTOR="30", DEL="12",
+                          JAMNA="0.3", LAPP_CRF="20", OMP_NUM_THREADS="4",
+                          OPENBLAS_NUM_THREADS="4", MKL_NUM_THREADS="4",
+                          TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD="1",
+                          HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1")
 
 
 def render(engine, avatar, payload, emit):
@@ -65,12 +72,7 @@ def worker(connection, bank_root, avatar):
         os.setsid()
     if hasattr(os, "sched_getaffinity"):
         os.sched_setaffinity(0, sorted(os.sched_getaffinity(0))[:4])
-    # Fixed production recipe: the desktop MIN_RUTOR=0 override is not inherited.
-    os.environ.update(AVATAR_DIR=bank_root, TRADAR="4", MIN_RUTOR="30", DEL="12",
-                      JAMNA="0.3", LAPP_CRF="20", OMP_NUM_THREADS="4",
-                      OPENBLAS_NUM_THREADS="4", MKL_NUM_THREADS="4",
-                      TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD="1",
-                      HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1")
+    os.environ.update(AVATAR_DIR=bank_root, **RENDER_ENVIRONMENT)
     with diag.collect() as diagnostics:
         try:
             # Never call vendor Motor.session/pcm_from_url/prefetch. Only the exact

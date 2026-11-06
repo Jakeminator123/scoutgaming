@@ -14,6 +14,7 @@
     ],
     "protocol": "Existing pong/start/PCM/end/lapp/done plus mandatory pong.attestation and exact bind acknowledgement and per-chunk id/del ack (15s bound)",
     "rendering": "24fps, 220ms leading and 530ms trailing silence, 12-frame chunks; one utterance/job",
+    "bake": "Job input op=bake (bake.py): bank binding, exact plan over bank takes starting and ending on the rest frame, 24kHz mono s16le PCM; result one MP4 (H.264 1080x1920 24fps track 1, AAC 48kHz mono track 2, audio exactly the video length) as base64 with an attestation. Bank only from MOVING_BANK_STORE; no callback, URL, upload or TTS. Serverless handler routes it; stdin wrapper: python bake.py",
     "admission": "Game server and budget journal own authorization, reservation, accepted provider job and finalization",
     "serverless": {
       "entrypoint": "serverless.py",
