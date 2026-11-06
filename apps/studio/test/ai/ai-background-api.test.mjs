@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import sharp from 'sharp';
-import {AI_IMAGE_DEFAULT_MODEL,AI_IMAGE_DEFAULT_REASONING,AI_IMAGE_RENDERER,aiImageConfiguration,aiImageEnabled,aiImageSetup,createAiBackgroundApi,createAiImageDailyLimit} from '../../lib/ai-background-api.mjs';
+import {AI_IMAGE_DEFAULT_MODEL,AI_IMAGE_DEFAULT_REASONING,AI_IMAGE_RENDERER,aiImageConfiguration,aiImageQuality,aiRenderSize,renderAiProposal,aiImageEnabled,aiImageSetup,createAiBackgroundApi,createAiImageDailyLimit} from '../../lib/ai-background-api.mjs';
 import {filmedTableRequestSize,filmedTableTemplate} from '../../lib/filmed-table-template.mjs';
 import {AI_BACKGROUND_CAMERA,AI_IMAGE_PROPOSAL_MAX_BYTES,AI_IMAGE_REFERENCE_MAX_BYTES,aiPlacementHash} from '../../lib/ai-image-contract.mjs';
 import {NO_FLOOR_MESSAGE} from '../../lib/ai-table-landing-check.mjs';
@@ -35,6 +35,61 @@ function api({role='admin',calls=[],respond,limiter=createAiImageDailyLimit(),se
   return createAiBackgroundApi({authorize:staff(role),config,setup:()=>aiImageSetup(flagged),enabled:()=>aiImageEnabled(flagged),
     log:event=>logs.push(event),limiter,fetchImpl:provider(calls,{respond}),...rest});
 }
+
+test('the renderer gets its top quality, and a setting may only lower it',async()=>{
+  assert.equal(aiImageQuality('gpt-image-2.5-sunburst'),'max');
+  assert.equal(aiImageQuality('gpt-image-2.5-flare-2026-09-08'),'max');
+  assert.equal(aiImageQuality('gpt-image-2.5-sunburst','xhigh'),'xhigh');
+  assert.equal(aiImageQuality('gpt-image-2'),'high','other models stop at high');
+  assert.equal(aiImageQuality('gpt-image-2','max'),'high');
+  for (const quality of ['high','xhigh','max']) {
+    const calls=[],handler=api({calls,settings:{...env,CROUPIER_AI_IMAGE_QUALITY:quality}});
+    assert.equal((await handler.handle(post(background))).status,200);
+    assert.equal(calls[0].body.tools[0].quality,quality);
+    assert.equal((await (await handler.handle(get())).json()).models.background.estimateUsd,quality==='high'?.21:null,'no price is stated above high');
+  }
+  assert.equal(aiImageSetup({...env,CROUPIER_AI_IMAGE_QUALITY:'ultra'}).problem,'invalid_setting');
+});
+
+test('a request the provider refuses at the top quality is asked once more at high; a refusal at high is final',async()=>{
+  const logs=[],calls=[],image=await png();
+  const handler=api({calls,logs,respond:call=>call===1?Response.json({error:{code:'invalid_value'}},{status:400})
+    :Response.json({id:'r',status:'completed',output:[{type:'image_generation_call',id:'i',status:'completed',result:image.toString('base64')}]})});
+  assert.equal((await handler.handle(post(background))).status,200);
+  assert.deepEqual(calls.map(call=>call.body.tools[0].quality),['max','high']);
+  assert.deepEqual(logs,[{status:400,code:'quality_fallback'}]);
+  const refused=[],always=api({calls:refused,respond:()=>Response.json({error:{code:'invalid_value'}},{status:400})});
+  assert.equal((await always.handle(post(background))).status,503);
+  assert.equal(refused.length,2,'one more try, never a loop');
+  const low=[],lowered=api({calls:low,settings:{...env,CROUPIER_AI_IMAGE_QUALITY:'high'},respond:()=>Response.json({error:{code:'invalid_value'}},{status:400})});
+  assert.equal((await lowered.handle(post(background))).status,503);
+  assert.equal(low.length,1);
+});
+
+test('a proposal is rendered up to 2560 x 1440 and keeps its shape; a larger material is left as it is',()=>{
+  assert.deepEqual(aiRenderSize({width:1920,height:1080}),{width:2560,height:1440});
+  assert.deepEqual(aiRenderSize({width:1920,height:1408}),{width:2240,height:1632});
+  assert.deepEqual(aiRenderSize({width:2048,height:928}),{width:2560,height:1152});
+  for (const size of [{width:1920,height:1080},{width:1920,height:1408},{width:640,height:960},{width:2048,height:928}]) {
+    const out=aiRenderSize(size);
+    assert.ok(out.width%16===0&&out.height%16===0);
+    assert.ok(out.width<=2560&&out.height<=2560&&out.width*out.height<=2560*1440);
+    assert.ok(Math.abs(out.width/out.height/(size.width/size.height)-1)<.02,JSON.stringify(out));
+  }
+  assert.deepEqual(aiRenderSize({width:2560,height:2560}),{width:2560,height:2560},'nothing is rendered smaller than the material');
+});
+
+test('a proposal keeps near-source quality when it fits, and detail decides the first step that does',async()=>{
+  const size={width:1920,height:1080},noise=Buffer.alloc(size.width*size.height*3);
+  for (let at=0;at<noise.length;at++)noise[at]=(at*2654435761>>>7)&255;
+  const proposal=await renderAiProposal(await sharp(noise,{raw:{...size,channels:3}}).png().toBuffer(),{role:'background'},{sharp});
+  assert.ok(proposal.bytes.length<=700*1024);
+  const textured=await sharp(noise,{raw:{...size,channels:3}}).blur(6).png().toBuffer();
+  const scene=await renderAiProposal(textured,{role:'background'},{sharp});
+  assert.deepEqual([scene.width,scene.height],[1920,1080]);
+  const before=await sharp(textured).webp({quality:82}).toBuffer();
+  assert.ok(scene.bytes.length>before.length&&scene.bytes.length<=700*1024,'more of the image is kept than at the old first step');
+});
 
 test('wrong role, foreign scope, foreign origin and missing login are refused at the direct address without a provider call',async()=>{
   for (const role of ['partner','viewer','player']) {
@@ -82,7 +137,7 @@ test('the daily cap answers ai_image_limit_reached before any provider call',asy
   const handler=api({calls,limiter,settings});
   assert.equal((await handler.handle(post({...background,count:2}))).status,200);
   assert.equal(calls.length,2);
-  const status=await (await handler.handle(get())).json(),row={model:'gpt-6.1-sol',renderer:'gpt-image-2.5-sunburst',reasoning:'xhigh',quality:'high',estimateUsd:.21};
+  const status=await (await handler.handle(get())).json(),row={model:'gpt-6.1-sol',renderer:'gpt-image-2.5-sunburst',reasoning:'xhigh',quality:'max',estimateUsd:null};
   assert.deepEqual(status,{enabled:true,configured:true,problem:null,dailyLimit:2,remaining:0,models:{background:row,table:row,chair:row}});
   const refused=await handler.handle(post(background));
   assert.equal(refused.status,429);assert.equal((await refused.json()).code,'ai_image_limit_reached');
@@ -152,7 +207,7 @@ test('the mocked provider gives 1920 x 1080 proposals from gpt-6.1-sol with the 
     assert.equal(sent.model,AI_IMAGE_DEFAULT_MODEL);assert.equal(sent.model,'gpt-6.1-sol');
     assert.deepEqual(sent.reasoning,{effort:AI_IMAGE_DEFAULT_REASONING});assert.equal(sent.reasoning.effort,'xhigh');
     assert.equal(sent.store,false);assert.deepEqual(sent.tool_choice,{type:'image_generation'});
-    assert.deepEqual(sent.tools,[{type:'image_generation',model:AI_IMAGE_RENDERER,size:'1920x1088',quality:'high',output_format:'png',action:'generate'}]);
+    assert.deepEqual(sent.tools,[{type:'image_generation',model:AI_IMAGE_RENDERER,size:'2560x1440',quality:'max',output_format:'png',action:'generate'}]);
     assert.equal(AI_IMAGE_RENDERER,'gpt-image-2.5-sunburst');
     const [part,...images]=sent.input[0].content,text=part.text;
     assert.equal(part.type,'input_text');
@@ -224,11 +279,11 @@ test('table mode sends the computed landing template and draws the boxes exactly
   const [proposal]=(await response.json()).images;
   assert.deepEqual([proposal.width,proposal.height],[template.canvas.width,template.canvas.height]);
   const sent=calls[0].body,[brief,landing]=sent.input[0].content;
-  assert.equal(sent.tools[0].action,'edit');assert.equal(sent.tools[0].size,`${size.width}x${size.height}`);
+  const rendered=aiRenderSize(size);assert.equal(sent.tools[0].action,'edit');assert.equal(sent.tools[0].size,`${rendered.width}x${rendered.height}`);
   assert.match(brief.text,/rendered 3D mock-up/);assert.match(brief.text,/FORBIDDEN: text, letters, digits/);assert.match(brief.text,/painted box outlines/);
   assert.match(brief.text,/LOOK: Classic casino/);
   const reference=await sharp(Buffer.from(landing.image_url.split(',')[1],'base64')).metadata();
-  assert.deepEqual([reference.format,reference.width,reference.height],['png',size.width,size.height]);
+  assert.deepEqual([reference.format,reference.width,reference.height],['png',rendered.width,rendered.height]);
   const {data,info}=await sharp(Buffer.from(proposal.dataUrl.split(',')[1],'base64')).ensureAlpha().raw().toBuffer({resolveWithObject:true});
   assert.equal(info.channels,4);
   const pixel=(x,y)=>{const at=(Math.round(y)*info.width+Math.round(x))*4;return [...data.subarray(at,at+4)];};
@@ -256,7 +311,7 @@ test('a table graphic follows the chosen scene template: facit placement gives f
   assert.equal(response.status,200);
   const [proposal]=(await response.json()).images;
   assert.deepEqual([proposal.width,proposal.height],[1920,1404]);
-  assert.equal(calls[0].body.tools[0].size,'1920x1408');assert.match(calls[0].body.input[0].content[0].text,/scene template paow-bord/);
+  assert.equal(calls[0].body.tools[0].size,'2240x1632');assert.match(calls[0].body.input[0].content[0].text,/scene template paow-bord/);
   // Seat 4 of the facit lands at u 960, v 498.38: felt there, the drawn box edge at x 901.5.
   const {data,info}=await sharp(Buffer.from(proposal.dataUrl.split(',')[1],'base64')).ensureAlpha().raw().toBuffer({resolveWithObject:true});
   const pixel=(x,y)=>{const at=(Math.round(y)*info.width+Math.round(x))*4;return [...data.subarray(at,at+4)];};
@@ -266,7 +321,7 @@ test('a table graphic follows the chosen scene template: facit placement gives f
     const plain=[],result=await api({calls:plain}).handle(post(body));
     assert.equal(result.status,200);
     const [image]=(await result.json()).images;
-    assert.deepEqual([image.width,image.height],[1215,2074]);assert.equal(plain[0].body.tools[0].size,'1216x2080');
+    assert.deepEqual([image.width,image.height],[1215,2074]);assert.equal(plain[0].body.tools[0].size,'1456x2496');
   }
 });
 
