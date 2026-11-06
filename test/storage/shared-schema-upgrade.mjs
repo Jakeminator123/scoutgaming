@@ -11,6 +11,14 @@ import { prepareSharedSchema } from '../../tools/prepare-shared-schema.mjs';
 const PRODUCT_SHA256 = '831637c49f3fa2210c3c5804531b13807d2d8fb1feb2c324bc2a986493f7fb1a';
 const observe = promise => { promise.catch(() => {}); return promise; };
 const hash = text => createHash('sha256').update(text).digest('hex');
+const ledgerRows = rows => rows.map(({ player_id, type, amount }) => ({ player_id, type, amount }));
+// The legacy command deals from a secure, unseeded shuffle. A start always debits
+// its stake in one row; when the deal itself settles the round (a player natural
+// or a peeked dealer blackjack, about one deal in fifteen) the outcome log adds a
+// blackjack_round row with amount 0 (shoe-game.mjs OUTCOME_LOG). The response says
+// which happened, so the expected ledger is exact for every shuffle.
+const startRows = (id, response) => [{ player_id: id, type: 'start', amount: '-5' },
+  ...(response.round?.phase === 'settled' ? [{ player_id: id, type: 'blackjack_round', amount: '0' }] : [])];
 async function bounded(promise, message, timeout = 12000) {
   let timer;
   try { return await Promise.race([promise, new Promise((_, reject) => { timer = setTimeout(() => reject(Error(message)), timeout); })]); }
@@ -128,7 +136,10 @@ export async function runSharedSchemaUpgradeChecks({ pool, createPool }) {
         GRANT USAGE,SELECT ON ALL SEQUENCES IN SCHEMA croupier_game TO "${role}"`);
       firstResponse = await legacy(firstRequest);
       assert.equal(firstResponse.balance, 995); assert.equal(firstResponse.version, 1); assert.ok(firstResponse.presentation.length > 0);
-      assert.equal((await snapshot()).ledger.length, 3); await assertSharedAbsent();
+      assert.deepEqual(ledgerRows((await snapshot()).ledger), [
+        { player_id: player, type: 'open', amount: '1000' }, { player_id: nextPlayer, type: 'open', amount: '1000' },
+        ...startRows(player, firstResponse)]);
+      await assertSharedAbsent();
     });
     const baseline = await snapshot();
     const prepared = await prepareSharedSchema({ expectedDatabase: 'postgres', expectedRole: 'studio_qa', minimumServerMajor: 16 });
@@ -232,7 +243,8 @@ export async function runSharedSchemaUpgradeChecks({ pool, createPool }) {
       assert.deepEqual((await pool.query('SELECT id,wallet_gen::text FROM croupier_game.players ORDER BY id')).rows, generations, 'legacy replay does not advance wallet_gen');
       const next = await legacy({ id: nextPlayer, op: 'start', version: 0, requestId: `after-${suffix}`, bets });
       assert.equal(next.balance, 995); assert.equal(next.version, 1);
-      const after = await snapshot(); assert.equal(after.ledger.length, 4);
+      const after = await snapshot();
+      assert.deepEqual(ledgerRows(after.ledger), [...ledgerRows(before.ledger), ...startRows(nextPlayer, next)]);
       assert.deepEqual(after.sessions, before.sessions); assert.deepEqual(after.migrations, before.migrations);
       assert.equal((await pool.query('SELECT wallet_gen::text FROM croupier_game.players WHERE id=$1', [nextPlayer])).rows[0].wallet_gen, '1');
     });
