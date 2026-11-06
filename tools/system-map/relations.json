@@ -131,7 +131,7 @@
             },
             {
               "path": "services/game/games/blackjack/table/coordinator.mjs",
-              "match": "const startAt = now(), endAt = startAt + (durationMs ?? cfg.leadMs + draws * cfg.cardMs);"
+              "match": "const budgetMs = durationMs ?? cfg.leadMs + draws * cfg.cardMs;"
             },
             {
               "path": "services/game/games/blackjack/table/coordinator.mjs",
@@ -1543,7 +1543,7 @@
             },
             {
               "path": "services/game/games/blackjack/table/postgres-runtime.mjs",
-              "match": "const coordinator = createCoordinator({ store, clock: checkedClock, random, authorizeCommand, authorizeDealerPlayback, prepareDealerPlaybackChoice, speechDurations });"
+              "match": "const coordinator = createCoordinator({ store, clock: checkedClock, random, authorizeCommand, authorizeDealerPlayback, prepareDealerPlaybackChoice, speechDurations, onBudgetFallback });"
             }
           ]
         },
