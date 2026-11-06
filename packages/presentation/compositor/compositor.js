@@ -198,6 +198,8 @@ precision mediump float;
     if(scene.tableFront===true)actorPass(0);
     else if(scene.layerMode==='split')actorPass(1);
     const table=get('table');if(scene.show.table&&table?.el)this.draw(table.el,moved(tableRect(scene,table,{dims,s,x,y})));
+    // Detaljer stand on the dealer plane, over the table and under her hands (scene-details.mjs).
+    if(scene.show.table)for(const row of scene.details??[]){const a=assets.get(`detail:${row.kind}`);if(a?.el)this.draw(a.el,sceneRect(a,row));}
     this.paintCards(cards,metadata,scene.anchors);if(scene.show.cards)this.draw(this.cardCanvas,rect);
     if(scene.tableFront!==true)actorPass(scene.layerMode==='split'?2:0);
     for(const [role,transform] of [['foreground','foregroundTransform'],['overlay','overlayTransform']]){
@@ -259,6 +261,7 @@ class CanvasFallback {
     if(ready&&scene.show.dealer&&scene.tableFront===true)draw(this.full,actorRect);
     else if(ready&&scene.show.dealer&&scene.layerMode==='split')draw(this.body,actorRect);
     const table=get('table');if(scene.show.table&&table?.el)draw(table.el,moved(tableRect(scene,table,{dims,s,x,y})));
+    if(scene.show.table)for(const row of scene.details??[]){const a=assets.get(`detail:${row.kind}`);if(a?.el)draw(a.el,rect(a,row));}
     if(scene.show.cards)draw(cards,cardRect);
     if(ready&&scene.show.dealer&&scene.tableFront!==true)draw(scene.layerMode==='split'?this.hands:this.full,actorRect);
     for(const role of ['foreground','overlay']){const a=get(role);if(a?.el&&scene.show[role])draw(a.el,rect(a,scene[role+'Transform']));}

@@ -1,5 +1,6 @@
 // Scenens sida i Admin: vad som går att välja och hur ett val ändrar scenen. Inga anrop här.
-import { registeredTableStandard } from '../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
+import { registeredDetails, registeredTableStandard } from '../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
+import { DETAIL_KINDS } from '../../../../packages/presentation/contracts/scene-details.mjs';
 import { filmBankFor } from '../../../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';
 import { laneWithTableStandard } from '../../../../packages/presentation/contracts/table-standard.mjs';
 import { companyHref } from './admin-companies.mjs';
@@ -73,6 +74,22 @@ export function withTable(project, draft, tableId, standard) {
   const lanes = (project.lanes ?? []).map(row => row.id === lane.id ? lane : row);
   const result = laneWithTableStandard({ project: { ...project, lanes }, compositionId: lane.id, dealerId: chosen(lane.layers.dealer), standard, mode: 'reset', tableId });
   return result.reason ? null : result.lane;
+}
+
+/** Detaljerna scenen kan ha: de filmbanken har en plats för, med materialet i rollen Detalj. Scenen behöver en egen placering. */
+export function sceneDetails(project, lane) {
+  const bank = filmBankFor(chosen(lane.layers.dealer), { project }), places = bank && lane.composition ? registeredDetails(bank) : {};
+  const assets = (project.layerAssets ?? []).filter(row => row.role === 'detail').map(row => ({ id: row.id, name: plain(row.label) }));
+  return Object.entries(places).map(([kind, place]) => ({ kind, label: DETAIL_KINDS[kind].label, place, assets,
+    assetId: lane.composition.details?.find(row => row.kind === kind)?.assetId ?? '' }));
+}
+
+/** Scenen med en detalj på filmbankens plats, eller utan den när inget material är valt. */
+export function withDetail(draft, { kind, place }, assetId) {
+  const next = structuredClone(draft), rows = (next.composition.details ?? []).filter(row => row.kind !== kind);
+  if (assetId) rows.push({ kind, assetId, ...place });
+  if (rows.length) next.composition.details = rows; else delete next.composition.details;
+  return next;
 }
 
 export const sceneChanged = (saved, draft) => !same(saved, draft);

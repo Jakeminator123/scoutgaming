@@ -1,3 +1,4 @@
+import type {SceneDetail} from './scene-details.mjs';
 export interface CompositionPlane {scale:number; x:number; y:number}
 export interface CompositionTable {width:number; x:number; y:number}
 export interface TablePoint {x:number; y:number}
@@ -17,6 +18,7 @@ export interface CompositionSettings {
   tableFront:boolean;
   blackjackTables?:BlackjackTableGeometry[];
   dealerSplit?:DealerSplit;
+  details?:SceneDetail[];
 }
 export function defaultBlackjackTableGeometry(tableId:string):BlackjackTableGeometry;
 export function defaultBlackjackAutoScale():BlackjackAutoScale;

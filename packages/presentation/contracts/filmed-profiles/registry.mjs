@@ -51,6 +51,8 @@ export function validateTableStandard(value) {
 const freeze = value => Object.freeze({ ...value, ...(value.alternatives ? { alternatives: Object.freeze(value.alternatives.map(row => Object.freeze({ ...row }))) } : {}) });
 const BANKS = new Map([
   [PAOW_KEVIN_PROFILE.id, Object.freeze({ label: 'PAOW',
+    // Measured 2026-11-06: the film's shoe, end plate at column 817, row 768 in every clip of Orbit and Vera.
+    details: Object.freeze({ sko: Object.freeze({ x: .680556, y: .304688, width: .444444 }) }),
     // Jakob 2026-11-06: the wide table is the standard, in its deep variant J3 so that the dealer can be shown
     // larger (djupt-olivbord-j3-6501728786a6, measured 2026-11-06). Alternatives: the deep Nordic table (same
     // geometry and placement) and bord-3d-v2 (bord-3d-v2-c917dcd3b17b, its own placement with a contact row).
@@ -64,6 +66,10 @@ const BANKS = new Map([
 /** A bank's name in Admin ("PAOW"), else its profile id. */
 export function filmBankLabel(bankId) {
   return BANKS.get(bankId)?.label ?? (typeof bankId === 'string' ? bankId : '');
+}
+/** Where the bank's film wants each detail, on the dealer plane (scene-details.mjs); empty without any. */
+export function registeredDetails(bankId) {
+  return BANKS.get(bankId)?.details ?? Object.freeze({});
 }
 /** The bank's table standard, or null. */
 export function registeredTableStandard(bankId) {
