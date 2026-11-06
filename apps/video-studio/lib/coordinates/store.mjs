@@ -10,16 +10,14 @@ import { KINDS, KIND_NAMES, isValidId, validateCoordinate } from './validate.mjs
 import { studioRoot } from '../platform.mjs';
 import { getStorage } from '../storage/index.mjs';
 import { COORDINATES_PREFIX, coordinateKey, parseKey } from '../storage/keys.mjs';
+import { sameEtag, strongEtag } from '../storage/etag.mjs';
 import { jsonText, textEtag } from '../storage/local.mjs';
 
-export { studioRoot };
+export { sameEtag, studioRoot };
 const MAX_BYTES = 2_000_000;
 const error = (message, statusCode, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
 const conflict = () => error('Filen har ändrats sedan du läste den. Ladda om sidan och gör ändringen igen.', 409, 'coordinate_conflict');
 const storageOf = ({ root, storage } = {}) => storage ?? getStorage({ root });
-// Blob ger etag med eller utan citattecken beroende på anrop (ETag-huvudet vid läsning, JSON vid skrivning).
-const bareEtag = value => (typeof value === 'string' ? value.trim().replace(/^W\//, '').replace(/^"(.*)"$/, '$1') : null);
-export const sameEtag = (a, b) => Boolean(bareEtag(a)) && bareEtag(a) === bareEtag(b);
 
 function kindDirectory(kind, root) {
   if (!KIND_NAMES.includes(kind)) throw error('Okänd typ', 404);
@@ -130,11 +128,12 @@ async function coordinateIds(kind, options) {
  * Validerar och sparar. Lokalt skrivs repots fil atomiskt (som i dag); skickar klienten sin etag
  * prövas den. På Vercel krävs etagen: en fil som bara finns i repot skapas i lagret (create), en
  * fil i lagret skrivs bara över i exakt den versionen (ifMatch). Returnerar {doc, etag}.
+ * Klientens If-Match (route och "Använd") normaliseras här och bara här: W/"x" och "x" är samma version.
  */
 export async function saveCoordinateEntry(kind, id, doc, options = {}) {
   coordinatePath(kind, id, options);
   if (doc?.id !== id) throw error('id i filen ska vara samma som i adressen', 400);
-  const storage = storageOf(options), ifMatch = typeof options.ifMatch === 'string' && options.ifMatch ? options.ifMatch : null;
+  const storage = storageOf(options), ifMatch = strongEtag(options.ifMatch) || null;
   let exists;
   if (kind === 'scene') {
     if (storage.sharesDefaults) exists = (refKind, refId) => coordinateExists(refKind, refId, options);
