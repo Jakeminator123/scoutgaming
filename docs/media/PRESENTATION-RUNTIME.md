@@ -102,9 +102,11 @@ Vera, Orbit (robot) och kommande dealers ur samma tagningar; Kevins egna har egn
 
 Banken pekar ut sitt **Standardbord** med exakt bild: `tableStandard:
 {tableSha256, label, alternatives?: [{tableSha256, label}]}` (exakt, okända
-nycklar nekas, frånvaro = ingen standard). PAOW: breda bordet, oliv
-(`olive-blackjack-v1`, sha256 `4dca31a1…`, 2048 × 768), alternativ `bord-3d-v2`
-(`c917dcd3…`, 1920 × 1080).
+nycklar nekas, frånvaro = ingen standard). PAOW: det breda bordet i djup variant
+J3, så att dealern kan visas större: djupt olivbord (`djupt-olivbord-j3`, sha256
+`65017287…`, 2048 × 928). Alternativ: djupt nordiskt bord (`89f65828…`, samma
+geometri och placering) och `bord-3d-v2` (`c917dcd3…`, 1920 × 1080, egen
+placering med kontaktrad).
 Hur bilden placeras står i dess eget V3-manifest, inte i banken: `kind: "table"`
 får valfria `placements[]` (högst 8, en per `filmBank`) med `desktop`/`mobile`
 `{table: {width, x, y}, dealer: {scale, x, y}}`, `geometry: {desktop, mobile}`

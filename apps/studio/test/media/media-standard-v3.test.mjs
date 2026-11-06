@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {MEDIA_STANDARD_V3,validateMediaStandardV3,checkMediaStandardV3,tablePlacementFor} from '../../../../packages/presentation/contracts/media-standard-v3.mjs';
-import {OLIVE_MANIFEST,PAOW_BANK,T2_V2_MANIFEST} from '../fixtures/table-standard-manifests.mjs';
+import {NORDIC_J3_MANIFEST,OLIVE_J3_MANIFEST,PAOW_BANK,T2_V2_MANIFEST} from '../fixtures/table-standard-manifests.mjs';
 const sample=()=>({schemaVersion:1,standard:{...MEDIA_STANDARD_V3},kind:'background',assetVersion:'background-1',sha256:'a'.repeat(64),size:1234,contentType:'image/png',width:1920,height:1080,binding:{sceneCanvas:{width:1920,height:1080}}});
 test('the standard version, asset version and JSON schema have independent meanings',()=>{
   const one=sample(),two={...sample(),assetVersion:'background-2',sha256:'b'.repeat(64)};
@@ -41,7 +41,7 @@ test('a table manifest may carry placements per film bank; absent placements cha
   assert.deepEqual(validateMediaStandardV3(plain),plain);
   assert.deepEqual(checkMediaStandardV3(plain,plain,{filmBank:PAOW_BANK}).checks.find(row=>row.id==='placement'),
     {id:'placement',status:'unverified',detail:'Placering och fysisk passning behöver granskas i den bundna scenen.'});
-  assert.deepEqual(validateMediaStandardV3({...structuredClone(OLIVE_MANIFEST)}),structuredClone(OLIVE_MANIFEST));
+  for(const manifest of [OLIVE_J3_MANIFEST,NORDIC_J3_MANIFEST])assert.deepEqual(validateMediaStandardV3(structuredClone(manifest)),structuredClone(manifest));
 });
 test('placements are exact: unknown keys, other kinds, duplicate banks and out-of-range values are refused',()=>{
   const broken=[
