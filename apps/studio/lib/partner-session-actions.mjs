@@ -1,5 +1,6 @@
 import { createStudioLoginClient, StudioLoginUiError } from './studio-login-client.mjs';
 import { resolveWorkspaceSurfacePath } from '../../../packages/navigation/workspace-surfaces.mjs';
+import { designPreviewReturnTo } from './design-preview-paths.mjs';
 
 function sessionRoute(apiBase, accessClass) {
   if (!['/studio/api/partner/snapshot', '/api/partner/snapshot'].includes(apiBase)
@@ -12,6 +13,9 @@ function sessionRoute(apiBase, accessClass) {
 export function partnerSessionDestination({ apiBase, accessClass, action, returnTo }) {
   const { login } = sessionRoute(apiBase, accessClass);
   if (!['switch', 'logout'].includes(action)) throw new StudioLoginUiError(400);
+  // Byt konto i Admin: tillbaka till samma sida efter inloggningen.
+  const admin = action === 'switch' && accessClass === 'internal-admin' ? designPreviewReturnTo(returnTo) : null;
+  if (admin) return `${login}?returnTo=${encodeURIComponent(admin)}`;
   const target = resolveWorkspaceSurfacePath(returnTo);
   return action === 'switch' && target?.surface === 'partner'
     ? `${login}?returnTo=${encodeURIComponent(target.canonicalPath)}` : login;
