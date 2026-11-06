@@ -39,7 +39,7 @@ test('det som stoppar sägs i klartext innan något har gjorts', () => {
   assert.match(dealerTableHinder({ ...base, complete: false }), /saknar klipp/);
   assert.match(dealerTableHinder({ ...base, standard: null }), /filmbank/);
   assert.match(dealerTableHinder({ ...base, standard: { status: 'table-missing' } }), /finns inte i materialet/);
-  assert.match(dealerTableHinder({ ...base, standard: { status: 'ready', placement: { method: 'förslag' } } }), /uppmätt placering/);
+  assert.match(dealerTableHinder({ ...base, standard: { status: 'ready', placement: { method: 'förslag' } } }), /inte uppmätt för dealern/);
   assert.match(dealerTableHinder({ ...base, companies: [] }), /inget aktivt bolag/);
   assert.match(dealerTableHinder({ ...base, backgrounds: [] }), /1920 × 1080/);
 });
