@@ -12,7 +12,7 @@ import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { decode, dealerklipp, probe, rorelse, siluett } from './matning.mjs';
 import { aleph2, BLOCK, PRIS } from './kostnad.mjs';
-import { hamtaJobb, jobbStatus, planeraJobb, skickaJobb } from './jobb.mjs';
+import { felText, hamtaJobb, jobbStatus, planeraJobb, skickaJobb } from './jobb.mjs';
 import { skrivV3 } from './v3.mjs';
 import { copyInto, ensureDir, layout, r3, readJson, run, setStep, sha256File, writeJson } from './util.mjs';
 
@@ -207,6 +207,9 @@ export async function dealer(ctx, { plan }) {
       refs: { vila }, body: { model: 'wan3', promptText: BETEENDE[typ].prompt, ratio: 'auto_1080p', duration: 5, audio: false, promptImage: [{ uri: { $ref: 'vila' }, position: 'first' }, { uri: { $ref: 'vila' }, position: 'last' }] } });
   }
   if (!ctx.send) { ctx.log('dealer: vila, beteenden och gest är planerade (inget skickat). Kör med --send.'); return setStep(ctx, 'dealer', { status: 'delvis', note: 'fabriken klar; vila/beteenden planerade' }); }
+  // En kandidat är uppgiven när den inte kan bli klar av en ny körning: Runway avvisade den två gånger (4xx, inget
+  // debiterat), eller jobbet misslyckades eller avbröts hos Runway (skickas aldrig om). Okänt utfall är inte uppgivet.
+  const uppgiven = j => ['failed', 'cancelled'].includes(j.status) || (j.status === 'rejected' && (j.avvisningar ?? 0) >= 2);
   const kor = async id => { let j = await jobbStatus(ctx, id); if (j.status === 'planned') j = await skickaJobb(ctx, id); if (['submitted', 'sending'].includes(j.status) && j.taskId) j = await hamtaJobb(ctx, id); return j; };
 
   // Vilan: bästa cykeln (lägst söm bland dem där händerna står still).
@@ -236,7 +239,11 @@ export async function dealer(ctx, { plan }) {
     const rader = [];
     for (const c of bokst) {
       const j = await kor(`dealer-${typ}-${c}`);
-      if (j.status !== 'done') { rader.push({ kandidat: c, status: j.status }); continue; }
+      if (j.status !== 'done') {
+        const svar = felText(j.senasteAvvisning ?? j.fel) || (j.failure ? String(j.failure).slice(0, 300) : '');
+        rader.push({ kandidat: c, status: j.status, ...(j.avvisningar ? { avvisningar: j.avvisningar } : {}), ...(svar ? { svar } : {}), uppgiven: uppgiven(j) });
+        continue;
+      }
       const fil = await till24(ctx, j.output, join(L.dealerSteg, `${typ}-${c}.mp4`));
       const reg = kropp.regioner[region[typ]];
       const m = await dealerklipp(ctx, fil, vila, { regions: { [region[typ]]: reg } });
@@ -246,7 +253,8 @@ export async function dealer(ctx, { plan }) {
     const klar = rader.filter(r => r.status === 'done');
     const ok = klar.filter(r => r.iouForsta >= 0.94 && r.iouSista >= 0.94 && r.golvMaxPct <= 0.5);
     const vald = [...(ok.length ? ok : klar)].sort((a, b) => b.regionLuma - a.regionLuma)[0];
-    resultat[typ] = { rader, vald: vald?.kandidat ?? null, godkand: Boolean(vald && ok.includes(vald)), regel: 'IoU ≥ 0,94 mot VILA i första och sista rutan, golv ≤ 0,5 %; mest rörelse (luma) i målregionen vinner' };
+    resultat[typ] = { rader, vald: vald?.kandidat ?? null, godkand: Boolean(vald && ok.includes(vald)), regel: 'IoU ≥ 0,94 mot VILA i första och sista rutan, golv ≤ 0,5 %; mest rörelse (luma) i målregionen vinner',
+      ...(vald ? {} : { uppgiven: rader.length > 0 && rader.every(r => r.uppgiven) }) };
     if (!vald) continue;
     await copyInto(vald.fil, ut);
     await skrivV3(ctx, { kind: 'dealer-video', file: ut, recipeId: 'dealer-clip-i2v', sourceSha256: sha256File(vila), requireSilent: true });
@@ -258,7 +266,24 @@ export async function dealer(ctx, { plan }) {
   await writeJson(join(L.dealer, 'vila.json'), { schemaVersion: 1, dealer: n,
     note: `Snabbläget: standardvilan är vila/${n}_vila_andning_01.mp4 (ur paow_andas, bara andas; klippkartans vila[0]) och står därför inte här. Varianterna nedan är role variant. Schemana följer robot/vila.json.`,
     variants: varianter.map(([b, file]) => { const [avg, jit, cool, max, text] = SCHEMA[b] ?? SCHEMA.blick; return { file, description: text ?? BETEENDE[b]?.beskrivning ?? b, use: 'automatic', automatic: { averageEveryMs: avg, jitterMs: jit, cooldownMs: cool, maxPerMinute: max } }; }) });
-  const klart = existsSync(andasStd) && typer.every(t => existsSync(t === 'gest' ? join(L.dealer, 'gest', `${n}_gest_mun_01.mp4`) : join(L.dealer, 'vila', `${n}_vila_${t}_01.mp4`)));
-  return setStep(ctx, 'dealer', { status: klart ? 'klar' : 'delvis', kropp: { crownY: kropp.crownY, handY: kropp.handY, waistY: kropp.waistY } });
+  // Klart = standardvilan och gesten finns (importen kräver båda: klippkartans vila[0] och talfacken). En beteendevariant
+  // (blinkar, kliar-huvud) som inte gick att göra (alla kandidater avvisade två gånger, eller misslyckade hos Runway)
+  // utelämnas med en rad om vad som saknas; importen tar dealern utan den (vila.json och klippkartan listar bara filer
+  // som finns).
+  const fil = t => (t === 'gest' ? join(L.dealer, 'gest', `${n}_gest_mun_01.mp4`) : join(L.dealer, 'vila', `${n}_vila_${t}_01.mp4`));
+  const saknas = typer.filter(t => !existsSync(fil(t)));
+  const utan = saknas.filter(t => t !== 'gest' && resultat[t]?.uppgiven);
+  const varfor = t => resultat[t]?.rader?.find(r => r.svar)?.svar ?? resultat[t]?.rader?.map(r => `${r.kandidat}: ${r.status}`).join(', ') ?? 'ej körd';
+  const klart = existsSync(andasStd) && saknas.every(t => utan.includes(t));
+  const kroppMatt = { crownY: kropp.crownY, handY: kropp.handY, waistY: kropp.waistY };
+  if (klart) {
+    const rad = utan.length ? `dealern är klar utan ${utan.join(' och ')} (${utan.map(t => `${t}: ${varfor(t)}`).join('; ')})` : null;
+    if (rad) ctx.log(`dealer: ${rad}`);
+    return setStep(ctx, 'dealer', { status: 'klar', kropp: kroppMatt, utan, note: rad });
+  }
+  const vilaSvar = va.status === 'done' ? null : `vila: ${felText(va.senasteAvvisning ?? va.fel) || va.status}`;
+  const note = [vilaSvar, ...saknas.filter(t => !utan.includes(t)).map(t => `${t}: ${varfor(t)}`)].filter(Boolean).join('; ');
+  if (note) ctx.log(`dealer: saknas ${note}`);
+  return setStep(ctx, 'dealer', { status: 'delvis', kropp: kroppMatt, utan, note: note || null });
 }
 export const _intern = { till24, klipp, readFile };
