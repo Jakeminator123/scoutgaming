@@ -8,6 +8,7 @@ export const materialFilters = Object.freeze([
   { id: 'bakgrund', label: 'Bakgrund', role: 'background', oldFilter: 'bakgrund', none: 'Inga bakgrunder än' },
   { id: 'bord', label: 'Bord', role: 'table', oldFilter: 'bordsgrafik', none: 'Inga bord än' },
   { id: 'stol', label: 'Stol', role: 'chair', oldFilter: 'stol', none: 'Inga stolar än' },
+  { id: 'detaljer', label: 'Detaljer', role: 'detail', oldFilter: 'bakgrund', none: 'Inga detaljer än' },
 ]);
 
 /** Filtret i adressen; okänt eller saknat värde ger det första. */

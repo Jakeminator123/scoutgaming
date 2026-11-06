@@ -11,7 +11,7 @@
 //   POST /studio/api/jobs/snabb/<kedja>/cancel     begär avbrytning av kedjans oavslutade jobb
 import { createHash, randomUUID } from 'node:crypto';
 import { StudioJobError, SNABB_FOTO_LIMIT, SNABB_FOTO_TYPES, isStudioJobId, isStudioJobTerminal, studioJobBlobKey, validateStudioJobRequest } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
-import { SNABB_KIND, SNABB_PLAN_FILE, SNABB_RIKTIG_OPPEN, readSnabbPlan, snabbChainView, snabbContinuation, snabbDealerId, snabbPlanPayload } from '../../../packages/studio-registry/server/snabb-chain.mjs';
+import { SNABB_KIND, SNABB_PLAN_FILE, SNABB_RIKTIG_OPPEN, readSnabbPlan, snabbChainView, snabbContinuation, snabbDealerId, snabbJobId, snabbPlanPayload } from '../../../packages/studio-registry/server/snabb-chain.mjs';
 import { readStudioDocumentJson } from './studio-document-api.mjs';
 import { isActiveDealerId } from '../../../packages/presentation/contracts/dealer-identity.mjs';
 import { snabbDealerBinding } from './snabb-binding.mjs';
@@ -30,6 +30,8 @@ export const SNABB_MESSAGES = Object.freeze({
   studio_conflict: 'Någon startade samma steg nyss. Läs in sidan igen.',
   studio_job_name_taken: 'Namnet togs nyss av en annan dealer. Försök igen.',
   snabb_for_manga_forsok: 'Kedjan har gjorts om för många gånger. Börja om med en ny dealer.',
+  snabb_inte_klar: 'Omgjorda klipp kan läggas in först när dealern är klar i Admin.',
+  snabb_prov: 'En provkörning har ingen dealer i Admin att lägga in klipp i.',
   snabb_dealer_upptagen: 'En dealer med det här id:t finns redan i Admin och skapades inte av det här snabbjobbet. Börja om med ett annat namn.',
 });
 /** Jobbtyperna vars namn (payload.namn) är en mapp i jobbtjänstens tillstånd: ett nytt dealer-id får inte krocka med dem. */
@@ -82,9 +84,33 @@ const plainText = (value, max) => typeof value === 'string' && value.trim().leng
  * dealerIds de dealers som finns i projektet (ett nytt dealer-id får inte krocka med dem).
  */
 // Jakobs beslut 6 november: en riktig kedja får kosta minst så här mycket. Arga Clownen kom till 1 755 av planens
-// 1 867 credits, så en omkörning hade kunnat stoppa kedjan. Sedan grundloopen görs med wan3 (två kandidater) är planens
-// högsta 1 930 och det förväntade 1 842, så taket ligger kvar på 2 500 (570 credits marginal för omkörningar).
+// 1 867 credits, så en omkörning hade kunnat stoppa kedjan. Med grundloopen i wan3 (två kandidater) och spärrens fem
+// omförsök på referensbilden (8 credits styck, bara vid behov) är planens högsta 1 970 och det förväntade 1 842, så taket
+// ligger kvar på 2 500 (530 credits marginal för omkörningar).
 export const SNABB_TAK_MINST = 2500;
+
+/**
+ * Omgjorda klipp till Admin: en klar riktig kedja får en ny klippkarta och en ny import (nya försök av samma steg, med
+ * `efter` till kedjans senaste jobb). Klippkartan bygger leveransen ur dealerns filer i jobbtjänsten, där steget omgor
+ * (snabblage) har bytt de omgjorda klippen, och importen ersätter dem i dealerns klippkarta som utkast. Inget betalt.
+ * Svarar med [{id, payload}].
+ */
+export function snabbOmgjordaJobs(jobs, kedja) {
+  const view = snabbChainView(jobs, kedja);
+  if (!view) throw Object.assign(new Error('snabb_not_found'), { code: 'snabb_not_found' });
+  if (view.lage !== 'klar') throw Object.assign(new Error('snabb_inte_klar'), { code: 'snabb_inte_klar' });
+  if (view.prov) throw Object.assign(new Error('snabb_prov'), { code: 'snabb_prov' });
+  const own = jobs.filter(job => job?.kind === SNABB_KIND && job.payload?.kedja === kedja);
+  const last = [...own].sort((a, b) => Number(a.payload.nr) - Number(b.payload.nr)).at(-1);
+  let nr = Number(last.payload.nr), efter = last.id;
+  return ['klippkarta', 'import'].map(steg => {
+    const forsok = own.filter(job => job.payload.steg === steg).length + 1, id = snabbJobId(kedja, steg, forsok);
+    nr += 1;
+    const payload = { kedja, nr, efter, steg, namn: view.namn, etikett: view.etikett, prov: false, tak: Number.isSafeInteger(view.tak) ? view.tak : 0 };
+    efter = id;
+    return { id, payload };
+  });
+}
 
 export function createSnabbApi({ jobs, files, dealerIds = async () => [], base = '/studio/api/jobs', newId = randomUUID, riktigOppen = SNABB_RIKTIG_OPPEN } = {}) {
   const withFiles = job => ({ ...job, files: { journal: `${base}/${job.id}/files/journal.json`, package: `${base}/${job.id}/files/PAKET.md`, artifacts: `${base}/${job.id}/files/artifacts/` } });
@@ -160,6 +186,18 @@ export function createSnabbApi({ jobs, files, dealerIds = async () => [], base =
     return json({ kedja: await view(kedja) }, 202);
   }
 
+  // POST /snabb/<kedja>/omgjorda: de omgjorda klippen (steget omgor) in i Admin som utkast. Bara kedjans egen dealer.
+  async function omgjorda(kedja, actor) {
+    const chain = await view(kedja);
+    if (chain.prov) fail('snabb_prov', 409);
+    if (chain.lage !== 'klar') fail(['kontroll', 'pagar'].includes(chain.lage) ? 'snabb_pagar' : 'snabb_inte_klar', 409);
+    if (!await snabbDealerBinding({ files, kedja, dealerId: chain.namn }).owned()) fail('snabb_dealer_upptagen', 409);
+    const entries = snabbOmgjordaJobs(await jobs.listChain(SNABB_KIND, kedja), kedja);
+    if (entries.some(row => row.payload.nr > 40)) fail('snabb_for_manga_forsok', 409);
+    await jobs.enqueueMany(entries.map(({ id, payload }) => ({ id, request: validateStudioJobRequest({ kind: SNABB_KIND, payload }) })), { actor });
+    return json({ kedja: await view(kedja) }, 202);
+  }
+
   async function cancel(kedja, actor) {
     const own = await jobs.listChain(SNABB_KIND, kedja);
     if (!own.length) fail('snabb_not_found', 404);
@@ -193,6 +231,7 @@ export function createSnabbApi({ jobs, files, dealerIds = async () => [], base =
       if (read && parts.length === 1) return json({ kedja: await view(kedja) });
       if (!read && parts.length === 2 && parts[1] === 'fortsatt') { await readStudioDocumentJson(request); return proceed(kedja, actor); }
       if (!read && parts.length === 2 && parts[1] === 'cancel') return cancel(kedja, actor);
+      if (!read && parts.length === 2 && parts[1] === 'omgjorda') { await readStudioDocumentJson(request); return omgjorda(kedja, actor); }
       fail('snabb_not_found', 404);
       return null;
     },

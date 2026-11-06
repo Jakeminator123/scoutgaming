@@ -1,6 +1,7 @@
 import {canonicalStudioJson,StudioStorageError} from '../../../packages/studio-registry/server/document-contract.mjs';
 import {layerAssetFitsGame} from '../../../packages/presentation/contracts/layer-asset-contract.mjs';
 import {validatePresentationPackage,laneMaterialIds} from '../../../packages/presentation/contracts/presentation-layers.mjs';
+import {detailAssetIds} from '../../../packages/presentation/contracts/scene-details.mjs';
 import {backgroundExperienceAssetIds} from '../../../packages/presentation/contracts/background-experience.mjs';
 import {createHash} from 'node:crypto';
 import {retainBlackjackTableGeometry} from '../../../packages/presentation/contracts/composition-settings.mjs';
@@ -11,7 +12,7 @@ const fail=()=>{throw new StudioStorageError('studio_material_replacement_incomp
 const materialIdentity=({label,...identity})=>identity;
 const sameMaterial=(left,right)=>canonicalStudioJson(materialIdentity(left))===canonicalStudioJson(materialIdentity(right));
 export const usesMaterial=(lane,id)=>['background','table'].some(role=>lane.layers[role].default===id||lane.layers[role].allowed.includes(id)
-  ||lane[`${role}Playback`]?.rules.some(rule=>rule.assetId===id))||lane.composition?.blackjackTables?.some(row=>row.tableId===id)||backgroundExperienceAssetIds(lane.backgroundExperience).includes(id);
+  ||lane[`${role}Playback`]?.rules.some(rule=>rule.assetId===id))||lane.composition?.blackjackTables?.some(row=>row.tableId===id)||detailAssetIds(lane.composition).includes(id)||backgroundExperienceAssetIds(lane.backgroundExperience).includes(id);
 
 // A detached file cannot leave its old effect bound to a different source.
 // The new revision is deterministic so consequence preview and apply agree.

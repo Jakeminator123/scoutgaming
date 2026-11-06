@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { bakgrundPrompt, portrattPrompt, stolPrompt, tolkaBord, tolkaDealer, tolkaRum, tolkaStol } from './beskrivning.mjs';
 import { BLOCK, PRIS, aleph2, usd, wan3 } from './kostnad.mjs';
+import { BORDSKANT_TOLERANS, REFERENS_FORSOK, SKO_TOLERANS } from './inramning.mjs';
 import { sha256, sha256File } from './util.mjs';
 
 export const STEG = ['portratt', 'bakgrund', 'bord', 'stol', 'dealer', 'placering', 'scen', 'entre', 'loopar', 'lobbymedia', 'paket', 'publicera'];
@@ -84,13 +85,11 @@ export function planera(indata, { roots = {} } = {}) {
     autoVal: 'Kontrast bakom dealern (WCAG-kvot mellan väggens medelfärg i x 760–1160, y 60–415 och hår- respektive plaggfärg; högst minsta kvot vinner) med krav på tomt golv (kanttäthet i x 480–1440, y 640–1080 ≤ 1,6 × bildens median). Ligger två inom 5 % av bästa kontrast vinner den med mest rörliga motiv (zonpoäng = synlighet × kanttäthet i layoutens föremål). Alla sparas; byt med --val bakgrund=<b>.',
     utdata: ['02-bakgrund/bakgrund.png (+ .v3.json)', '02-bakgrund/val.json', '02-bakgrund/zoner-forslag.json'] });
 
-  // 3 bord (3D, ingen Runway)
-  steg.push({ nr: 3, id: 'bord', rubrik: 'Bord (3D-rendering, PAOW-geometrin exakt)', betalt: false, jobb: [],
-    indata: { stil: { tra: B.tra, filt: B.filt, yta: B.yta, bakkant: B.back }, ateranvander: indata.bordFil ? `--bord-fil ${indata.bordFil}` : B.ateranvand ? `material/37-nordiskt-bord/${B.ateranvand}-bord.png (exakt samma stil, redan renderad)` : null },
-    autoVal: indata.bordFil ? 'Bordet ges med --bord-fil (bord-3d-v2-geometrin förutsätts; placeringens kontroll mäter landningarna).' : B.ateranvand ? `Stilen är exakt kandidat ${B.ateranvand} i 37-nordiskt-bord: filen återanvänds (0 credits, geometri 0,00 px mot landningarna).` : 'Ny stil: bord-3d-v2:s kamera och modell renderas om med stilens trä/filt/läder (three.js, headless Chrome). Geometrin är fast, så inget val behövs; kontrollen mäter ramarna mot PAOW-landningarna (mål < 1 px).',
-    utdata: ['03-bord/bord.png (+ .v3.json)', '03-bord/matt.json'] });
-  if (!B.ateranvand && !indata.bordFil) varningar.push(`Bordsstilen (${B.tra}, ${B.filt}, ${B.back}) finns inte färdigrenderad i 37-nordiskt-bord. Steg 3 stannar då med stilen och närmaste kandidat; omrenderingen görs med 37-mappens kedja (gratis) eller --bord-fil.`);
-  if (B.ateranvand && !indata.bordFil) antaganden.push(`Bordet "${indata.bord}" tolkas som ${B.tra} + ${B.filt} + ${B.back} = 37-nordiskt-bord ${B.ateranvand}; den renderade filen återanvänds i stället för att rendera om.`);
+  // 3 bord: filmbankens Standardbord ur registret (filmed-profiles/registry.mjs), ingen Runway och inget eget bord.
+  steg.push({ nr: 3, id: 'bord', rubrik: 'Bord (filmbankens Standardbord ur registret)', betalt: false, jobb: [],
+    indata: { kalla: indata.bordFil ? `--bord-fil ${indata.bordFil} (standarden eller ett av dess alternativ)` : 'registeredTableStandard(PAOW) i materialbanken, på exakt sha256' },
+    autoVal: 'Inget val: registrets Standardbord för PAOW-banken (bord A sedan PR #1094). Placeringen (bord- och dealerplan, landningsrader, kontaktrad) läses ur bildens V3-manifest.',
+    utdata: ['03-bord/bord.png (+ .v3.json)', '03-bord/val.json'] });
 
   // 4 stol
   const chairReuse = indata.stolFil;
@@ -102,7 +101,10 @@ export function planera(indata, { roots = {} } = {}) {
 
   // 5 dealer
   const dealerJobs = [
-    job('dealer-referensbild', 'gpt_image_2_5_flare', '/v1/text_to_image (Dealer Factory cli.py keyframe --identity)', { ovre: PRIS.gpt_image_2_5_flare.credits, forvantat: PRIS.gpt_image_2_5_flare.forvantat }, 'VILA-bild i PAOW-posen med porträttet/fotot som @identity'),
+    // Spärren före blocken (inramning.mjs): en bild som hamnar fel mot filmbankens bord görs om, högst REFERENS_FORSOK
+    // bilder. Omförsöken kostar bara när de behövs: förväntat 0 för dem.
+    ...Array.from({ length: REFERENS_FORSOK }, (_, i) => job(i ? `dealer-referensbild-${i + 1}` : 'dealer-referensbild', 'gpt_image_2_5_flare', '/v1/text_to_image (Dealer Factory cli.py keyframe --identity)',
+      { ovre: PRIS.gpt_image_2_5_flare.credits, forvantat: i ? 0 : PRIS.gpt_image_2_5_flare.forvantat }, i ? `ny referensbild ${i + 1} om bild ${i} hamnar fel mot filmbankens bord (bara vid behov)` : 'VILA-bild i PAOW-posen med porträttet/fotot som @identity')),
     ...BLOCK.map(b => job(`dealer-${b.block}`, 'aleph2', '/v1/video_to_video (Dealer Factory cli.py generate)', b, `${b.block} ur PAOW-banken → fabrikens klipp`)),
     ...letters(k.beteende).map(c => job(`dealer-andning-${c}`, 'wan3 (auto_1080p)', '/v1/image_to_video', wan3(5), 'standardvilan (grundloopen, bara andas), första = sista ruta = VILA')),
     ...indata.beteenden.flatMap(b => letters(k.beteende).map(c => job(`dealer-${b}-${c}`, 'wan3 (auto_1080p)', '/v1/image_to_video', wan3(5), `beteendevariant "${b}", första = sista ruta = VILA`))),
@@ -111,10 +113,10 @@ export function planera(indata, { roots = {} } = {}) {
   steg.push({ nr: 5, id: 'dealer', rubrik: 'Dealer (Dealer Factory v1.7.0 + vila, varianter, gest)', betalt: true, jobb: dealerJobs,
     indata: { beskrivning: dealerEn, klader: D.kladerEn, harfarg: D.harfarg, kladfarg: D.kladfarg, bank: 'bank/paow-v1 (5 block, VILA.png, plan.json, Kevins profil)', vilaKalla: '<namn>_vila.png (ruta 0 ur block_01) som första och sista ruta' },
     autoVal: [
-      'Nyckelprov på referensbilden FÖRE blocken: torson ≥ 95 % opak och bakgrunden ≥ 98 % bortnycklad med standardnyckeln 0,23/0,15. Underkänd = stopp (inga block beställs).',
+      `Spärr på referensbilden FÖRE blocken: nyckelprovet (torson ≥ 95 % opak, bakgrunden ≥ 98 % bortnycklad med standardnyckeln 0,23/0,15) och inramningen mot filmbanken med spelets mätning (bordskanten på filmbankens rad 740 ± ${BORDSKANT_TOLERANS} px, skons ände ± ${SKO_TOLERANS} px). Underkänd bild = en ny bild, högst ${REFERENS_FORSOK}; underkänns alla stoppas dealern utan block.`,
       'Golvet under y 1450 efter blocken: > 0,5 % kvar → patch_floor.py ur PAOW-blocket (gratis, som Vera), sedan cli.py split igen.',
       'MP4-läsaren (timing_check.mjs): underkända klipp kodas om med -bf 0 (reencode_bf0.py). verify-admin-import ska ge OK i alla tre stegen.',
-      `Grundloopen: av ${k.beteende} wan3-kandidater väljs den med lägst söm (MAD sista→första) bland dem som börjar och slutar i VILA (siluett-IoU ≥ 0,94), har golvet ≤ 0,5 % och står still med händerna (siluettändring < 1 % och luma < 1,5 % mot ruta 0, vila-matning.md).`,
+      `Grundloopen: av ${k.beteende} wan3-kandidater väljs den med minst rest mot filmbankens bordskant och sedan lägst söm (MAD sista→första) bland dem som börjar och slutar i VILA (siluett-IoU ≥ 0,94), har golvet ≤ 0,5 %, står still med händerna (siluettändring < 1 % och luma < 1,5 % mot ruta 0, vila-matning.md) och vars reling inte vandrar (± ${BORDSKANT_TOLERANS} px). En kvarvarande lodrät rest mot filmbanken bärs av dealerns ram i leveransen (grundloopens passning).`,
       'Varianter och gest: siluett-IoU mot VILA ≥ 0,94 i första och sista rutan, golvet ≤ 0,5 %, och rörelse i målregionen (ögon för blinkar, huvud/hand för kliar-huvud, hand vid munnen för gesten). Högst rörelse bland godkända vinner.',
       'Fabrikens vila (fingrar) blir varianten ror-handerna (gratis).',
     ],
@@ -124,9 +126,9 @@ export function planera(indata, { roots = {} } = {}) {
   antaganden.push('Fabrikens 38 klipp görs exakt som Vera/Orbit (alla fem block, PAOW-banken). Talklipp, ElevenLabs och läppsynk ingår inte: de tio talfacken får den tysta gesten (capability v45).');
 
   // 6 placering
-  steg.push({ nr: 6, id: 'placering', rubrik: 'Placering (bankens standard, V3-manifest med placements)', betalt: false, jobb: [],
-    indata: { geometri: 'bord-3d-v2 (bordsbilden = scenen; dator {1,0,0}, mobil {3,160494,0,0}; dealer {1,0,0})', kalla: '39-nordisk-miljo/skript/nordisk-placering.mjs, robot/placering-v3.json (v2-format)' },
-    autoVal: 'Inget val: geometrin är PAOW:s. Kontrollen räknar landningsavvikelse (mål 0,00 px), vilokort på filten och andel handpixlar på filten med dealerns egen VILA-bild, och kontaktraden mot dealerns uppmätta midja.',
+  steg.push({ nr: 6, id: 'placering', rubrik: 'Placering (Standardbordets placering ur dess V3-manifest)', betalt: false, jobb: [],
+    indata: { geometri: 'Standardbordets placering för PAOW-banken (table-standard.mjs applyTableStandard, med kontaktraden)', kalla: 'robot/placering-v3.json (v2-format)' },
+    autoVal: 'Inget val: placeringen är Standardbordets. Kontrollen räknar landningsavvikelse, vilokort på filten och andel handpixlar på filten med dealerns egen VILA-bild, kontaktraden mot dealerns uppmätta midja, och visar vilken placering grundloopens lodräta rest skulle ge (när dealerns ram inte bär den).',
     utdata: ['placering-v3.json', '06-placering/kontroll.json'] });
 
   // 7 scen
