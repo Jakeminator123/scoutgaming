@@ -258,10 +258,8 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
     if(phone){
       // With no cards on the table, short phones can move only their touch row
       // above the dock. Filmed cards and totals never move with these controls.
-      if(model.snapshot.phase==='bets'){
-        const lift=Math.max(0,bottom-(floor.top-12));
-        if(lift)for(const slot of slots)if(!slot.root.hidden)slot.root.style.setProperty('--seat-clearance',`${-lift}px`);
-      }else{
+      if(model.snapshot.phase==='bets')liftRow(bottom,floor);
+      else{
         // A round keeps the bottom controls in place, so a betting spot pushed below the cards can land under the
         // decision panel or the status line (mobile play test 2026-11-06). It steps aside instead of showing
         // through them (styles.css .seat-shared-covered); the wallet keeps the stake and the timer names the box.
@@ -280,6 +278,28 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
     if(!covers)return;
     const middle=floor.left+floor.width/2,reach=Math.max(...row.map(r=>Math.max(middle-r.left,r.right-middle)));
     hud.style.setProperty?.('--shared-seat-span',`${Math.ceil(2*reach+24)}px`);hud.classList?.add?.('shared-hud-beside');
+    // Review of #1046 (finding 1): a row too wide to step aside from squeezes the side columns until the controls leave
+    // the screen or cover the row. They then stay whole at the bottom, and the presentation reserves their height after
+    // all, so the layout says the row does not fit (shared-room-presentation.mjs layout) instead of covering it in silence.
+    const controls=[...(hud.querySelectorAll?.('button,select,summary')??[]),...['banner','wallet','shared-room-timer'].map(id=>$(document,id))].map(shown).filter(Boolean);
+    const outside=r=>r.left<edge.left-.5||r.right>edge.right+.5||r.top<edge.top-.5||r.bottom>edge.bottom+.5;
+    if(!controls.some(r=>outside(r)||row.some(box=>overlap(r,box))))return;
+    hud.classList?.remove?.('shared-hud-beside');hud.style.removeProperty('--shared-seat-span');
+    reserveFloor(edge,floor.height);
+    // The betting window has no cards on the table, so its touch row steps above the controls as on a phone.
+    if(model.snapshot.phase==='bets')liftRow(bottom,floor);
+  }
+  function liftRow(bottom,floor){
+    const lift=Math.max(0,bottom-(floor.top-12));
+    if(lift)for(const slot of slots)if(!slot.root.hidden)slot.root.style.setProperty('--seat-clearance',`${-lift}px`);
+  }
+  // The bottom controls' height that the presentation reserves at this scene size once they could not give way. It only
+  // grows until the size changes, so a row that the reservation moves up never brings the crowded layout back.
+  let reserve=null,laidOut=null;
+  function reserveFloor(edge,height){
+    const size=`${Math.round(edge.width)}x${Math.round(edge.height)}`;
+    if(reserve?.size===size&&reserve.height>=Math.ceil(height))return;
+    reserve={size,height:Math.ceil(height)};if(laidOut)onLayout({...laidOut,reserve});
   }
 
   const resized=()=>{syncMenu();view?.requestAnimationFrame?.(onScreen);};
@@ -293,17 +313,25 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
   // seats out again when the table's placement changes (a table image or dealer plane that loads late) and the card
   // overlay deals and clears cards on its own clock. A changed seat position or card measures the screen again, at most
   // once a frame; the seat clearance fitScreen writes itself leaves the positions alone, so it starts no loop.
+  // The key holds what the presentation writes (position, scale and place marker offset), never the clearance fitScreen
+  // writes itself (review of #1046, finding 4: a new scale alone moved nothing).
   let seatKey='',measureSoon=false;
-  function placementKey(){return slots.map(slot=>`${slot.root.hidden?'-':''}${slot.root.style?.left??''},${slot.root.style?.top??''}`).join(';');}
+  const placed=['--game-seat-scale','--seat-place-dx','--seat-place-dy'];
+  function placementKey(){return slots.map(({root})=>{const style=root.style??{};
+    return `${root.hidden?'-':''}${[style.left??'',style.top??'',...placed.map(name=>style.getPropertyValue?.(name)??'')].join(',')}`;}).join(';');}
   function remeasure(){if(measureSoon||closed||!model?.snapshot)return;
     if(typeof view?.requestAnimationFrame!=='function'){onScreen();return;}
     measureSoon=true;view.requestAnimationFrame(()=>{measureSoon=false;onScreen();});}
+  // Review of #1046 (finding 2): the scene's own children only say when the card overlay arrives or leaves; the overlay
+  // itself is watched for its cards. Watching the whole scene answered every text the bottom controls change.
   const Observer=view?.MutationObserver;
   if(typeof Observer==='function'){
-    const watch=new Observer(records=>{
+    let overlay=null;
+    const follow=()=>{const node=$(document,'local-card-overlay');if(node&&node!==overlay){overlay=node;watch.observe(node,{subtree:true,childList:true});}};
+    const watch=new Observer(records=>{follow();
       if(placementKey()!==seatKey||records.some(record=>record.target?.closest?.('#local-card-overlay')||[...(record.addedNodes??[]),...(record.removedNodes??[])].some(node=>node.id==='local-card-overlay')))remeasure();});
     watch.observe(seatsHost,{subtree:true,attributes:true,attributeFilter:['style','hidden']});
-    watch.observe(scene,{subtree:true,childList:true});
+    watch.observe(scene,{childList:true});follow();
     cleanups.push(()=>watch.disconnect());
   }
   let chipKey='';
@@ -414,8 +442,9 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
       }
       arrange();
       dockHint.hidden=docked===null||s.owners[docked]===s.me.id;
-      onLayout({snapshot:s,focusSeat:value.focusSeat,seats:slots.map(slot=>slot.root)});
-      onScreen();view?.requestAnimationFrame?.(onScreen);keepFocusSoon();
+      laidOut={snapshot:s,focusSeat:value.focusSeat,seats:slots.map(slot=>slot.root)};onLayout(reserve?{...laidOut,reserve}:laidOut);
+      // The frame's measurement is the one the card overlay's own changes for this snapshot would ask for (remeasure).
+      onScreen();if(typeof view?.requestAnimationFrame==='function')remeasure();keepFocusSoon();
     },
     get snapshot(){return model?.snapshot;},
     close(){if(closed)return;closeAsk();closed=true;cleanups.forEach(fn=>fn());actions=null;},

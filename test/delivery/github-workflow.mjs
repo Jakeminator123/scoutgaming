@@ -88,8 +88,8 @@ test('merged feature branches can be deleted; main, protected and unmerged branc
   const merged = (before, after) => { calls.push([before, after]); return true; };
   assert.doesNotThrow(() => validatePush(url, deletion('jakob/claude-old'), policy, merged, main));
   assert.deepEqual(calls, [[sha('d'), sha('e')]], 'the remote head is checked against origin/main');
-  assert.throws(() => validatePush(url, deletion('jakob/claude-open'), policy, () => false, main), /jakob\/claude-open is not merged into main/);
-  assert.throws(() => validatePush(url, deletion('jakob/claude-old'), policy, merged, () => null), /origin\/main is missing/);
+  assert.throws(() => validatePush(url, deletion('jakob/claude-open'), policy, () => false, main), /Radering nekad för 1 av 1 brancher; inget raderades\.\n  jakob\/claude-open \(d{10}\): inte bevisat säker; inget underlag utöver origin\/main\./);
+  assert.throws(() => validatePush(url, deletion('jakob/claude-old'), policy, merged, () => null), /refs\/remotes\/origin\/main saknas och kunde inte hämtas/);
   assert.throws(() => validatePush(url, `(delete) ${sha('0')} refs/heads/jakob/gone ${sha('0')}`, policy, merged, main), /does not exist/);
   assert.throws(() => validatePush(url, deletion('main'), policy, merged, main), /deletion is not allowed for main/);
   assert.deepEqual(policy.protectedBranches.includes('kevin*'), true);
@@ -283,14 +283,14 @@ test('the promotion chain is declared, validated and off; on, environment branch
   const deletion = `(delete) ${sha('0')} refs/heads/jakob/claude-old ${sha('d')}`;
   const tips = { main: sha('e'), preview: sha('f'), dev: sha('1') };
   const mergedInto = (...names) => (before, after) => names.some(name => tips[name] === after) && before === sha('d');
-  assert.throws(() => validatePush(url, deletion, policy, mergedInto('dev'), name => tips[name]), /not merged into main \(origin\/main\)/);
+  assert.throws(() => validatePush(url, deletion, policy, mergedInto('dev'), name => tips[name]), /Radering nekad för 1 av 1 brancher[\s\S]*jakob\/claude-old/);
   assert.doesNotThrow(() => validatePush(url, deletion, chainOn, mergedInto('dev'), name => tips[name]));
   assert.doesNotThrow(() => validatePush(url, deletion, chainOn, mergedInto('preview'), name => tips[name]));
   assert.doesNotThrow(() => validatePush(url, deletion, chainOn, mergedInto('main'), name => tips[name]));
-  assert.throws(() => validatePush(url, deletion, chainOn, () => false, name => tips[name]), /not merged into main or dev, preview \(origin\/main\)\. Run git fetch origin main dev preview;/);
-  assert.throws(() => validatePush(url, deletion, policy, () => false, name => tips[name]), /Run git fetch origin main;/, 'off: the advice is unchanged');
-  assert.throws(() => validatePush(url, deletion, chainOn, mergedInto('dev'), name => name === 'main' ? tips.main : null), /not merged into main or dev, preview/, 'an unfetched environment tracking ref proves nothing');
-  assert.throws(() => validatePush(url, deletion, chainOn, mergedInto('dev'), () => null), /origin\/main is missing/);
+  assert.throws(() => validatePush(url, deletion, chainOn, () => false, name => tips[name]), /Radering nekad för 1 av 1 brancher/);
+  assert.throws(() => validatePush(url, deletion, policy, () => false, name => tips[name]), error => !/git fetch origin/.test(error.message), 'the hook fetches by itself, so no fetch advice');
+  assert.throws(() => validatePush(url, deletion, chainOn, mergedInto('dev'), name => name === 'main' ? tips.main : null), /Radering nekad/, 'an unfetched environment tracking ref proves nothing');
+  assert.throws(() => validatePush(url, deletion, chainOn, mergedInto('dev'), () => null), /refs\/remotes\/origin\/main saknas/);
   // push-github-work: the plan is unchanged, but delivering to an existing environment branch is refused when the chain is on.
   assert.deepEqual(planGithubDelivery({ branch: 'main', environment: 'preview', policy: chainOn }).environment, true);
   const local = sha('c');
