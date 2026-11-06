@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { buildTimeline } from '../lib/clipmap/timeline.mjs';
 import {
   dealerClockMode, playbackAt, preloadItem, stepChange, syncCorrection,
-  MAX_RATE_DELTA, SEEK_COOLDOWN_MS, SEEK_DRIFT_SECONDS, SYNC_CHECK_MS,
+  JUMP_MS, MAX_RATE_DELTA, SEEK_COOLDOWN_MS, SEEK_DRIFT_SECONDS, SYNC_CHECK_MS,
 } from '../scene/playback.mjs';
 
 const sha = n => String(n).padStart(64, '0');
@@ -66,6 +66,14 @@ test('klippbyte: nytt steg, varv och hopp; övertoning bara när steget följer 
   // Spelhuvudet flyttat bakåt inom samma steg: klippet startas om på rätt ställe.
   assert.deepEqual(stepChange({ index: 0, ms: 1500 }, at(200), 200), { switch: true, blend: false });
   assert.deepEqual(stepChange({ index: 0, ms: 0 }, null, 0), { switch: false, blend: false });
+  // Spelhuvudet flyttat framåt inom samma steg: klockan gick mer än JUMP_MS längre än verklig tid.
+  assert.deepEqual(stepChange({ index: 0, ms: 200 }, at(1500), 1500, 16), { switch: true, blend: false });
+  assert.deepEqual(stepChange({ index: 0, ms: 200 }, at(200 + 16 + JUMP_MS), 200 + 16 + JUMP_MS, 16), { switch: false, blend: false });
+  // En sen animationsruta (fliken i bakgrunden) är inget hopp: klockan gick lika långt som tiden.
+  assert.deepEqual(stepChange({ index: 0, ms: 200 }, at(1500), 1500, 1300), { switch: false, blend: false });
+  // Hopp in i nästa steg: ingen övertoning, klippet startas på rätt ruta.
+  assert.deepEqual(stepChange({ index: 0, ms: 100 }, at(ms(78) + 5), ms(78) + 5, 16), { switch: true, blend: false });
+  assert.deepEqual(stepChange({ index: 0, ms: ms(78) - 5 }, at(ms(78) + 5), ms(78) + 5, 16), { switch: true, blend: true });
   // Ett enda steg: varvet syns bara som att klockan gick bakåt.
   const single = buildTimeline({ sequence: [{ slot: 'transition.shoe/to-shoe' }] }, DEALER);
   assert.deepEqual(stepChange({ index: 0, ms: single.durationMs - 3 }, playbackAt(single, 4), 4), { switch: true, blend: false });
@@ -117,7 +125,7 @@ function simulate(timeline, { passes = 3, skew = 0, stall = null, tickMs = 1000 
   for (let wall = 0; wall < end; wall += tickMs) {
     const clock = wall % timeline.durationMs, target = playbackAt(timeline, clock);
     if (!target) continue; // flyttalskanten precis före slutet räknas som utanför, som i DealerLayer
-    const change = stepChange(previous, target, clock);
+    const change = stepChange(previous, target, clock, tickMs);
     previous = { index: target.index, ms: clock };
     if (change.switch) { switches += 1; Object.assign(video, { t: target.mediaSec, rate: 1, ended: false, clipSec: target.clipSec, looping: target.looping }); continue; }
     const stalled = stall && wall >= stall[0] && wall < stall[1];

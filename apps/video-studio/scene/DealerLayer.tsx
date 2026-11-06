@@ -71,6 +71,8 @@ function paint(state: Gl, layers: Layer[], dealer: DealerDoc, key: boolean) {
   }
 }
 
+/** Spela: ett klipp som inte kunde startas försöks igen efter så lång tid (ms). */
+const PLAY_RETRY_MS = 1000;
 const waitFor = (target: EventTarget, name: string, ms = 10000) => new Promise<void>((resolve, reject) => {
   const timer = setTimeout(() => { cleanup(); reject(new Error(`${name} kom inte inom ${ms} ms`)); }, ms);
   const done = () => { cleanup(); resolve(); };
@@ -183,20 +185,27 @@ export function DealerLayer({ dealer, placement, mode, fixed, playback = null, s
   // (förladdat med nästa steg, playback.mjs preloadItem), med övertoning över föregående klipps sista
   // ruta; annars jämförs videons tid med klockan var SYNC_CHECK_MS och glidning över en ruta rättas
   // med hastigheten, en större med en enstaka spolning (syncCorrection). Ingen spolning per ruta.
+  // Uppspelningen startar om bara när sekvensens klipp ändras (playKey); en ny tidslinje med samma
+  // klipp (t.ex. när dealern flyttas) och dealerns nyckel läses ur `latest` vid varje ruta.
   const play = clock === 'play' ? playback : null;
+  const latest = useRef({ play, dealer });
+  latest.current = { play, dealer };
+  const playKey = play ? [play.timeline.durationFrames, ...play.timeline.items.map(item => `${item.path}@${item.startFrame}-${item.endFrame}`)].join('|') : '';
+  const redraw = useRef<(() => void) | null>(null);
   useLayoutEffect(() => {
-    if (!play) return;
-    const { timeline, clock: now } = play;
+    if (!latest.current.play) return;
     generation.current += 1; // en pågående exakt ruta ritas inte över uppspelningen
     const videos = pool();
     let alive = true, raf = 0;
     const handles = new Map<HTMLVideoElement, number>();
     const st = {
-      index: -1, ms: 0, cur: 0, item: null as TimelineItem | null, run: 0, busy: false, lastCheck: 0, lastSeek: -Infinity,
+      index: -1, ms: 0, at: 0, cur: 0, item: null as TimelineItem | null, run: 0, busy: false, lastCheck: 0, lastSeek: -Infinity, failedAt: 0,
       prev: null as { video: HTMLVideoElement; item: TimelineItem; frame: number } | null,
     };
     const urlOf = (item: TimelineItem) => mediaUrl(item.path, item.sha256);
     const frameOf = (item: TimelineItem, mediaTime: number) => item.sourceFit ? sourceFitFrame(item.sourceFit, mediaTime) : Math.round(mediaTime * fps);
+    /** Början av rutan som visas vid videons tid (ett stoppat element visar rutan vid currentTime). */
+    const shownTime = (v: HTMLVideoElement, frames: number) => Math.min(frames - 1, Math.max(0, Math.floor(v.currentTime * fps + 1e-6))) / fps;
     const cancel = (v: HTMLVideoElement) => {
       const handle = handles.get(v);
       if (handle === undefined) return;
@@ -206,7 +215,8 @@ export function DealerLayer({ dealer, placement, mode, fixed, playback = null, s
     // Nästa steg laddas i det andra elementet medan det här spelar. Under övertoningen håller det
     // elementet föregående klipps sista ruta; då väntar förladdningen. Samma klipp igen: från början.
     const preload = () => {
-      if (!alive || st.prev || st.index < 0) return;
+      const timeline = latest.current.play?.timeline;
+      if (!alive || !timeline || st.prev || st.index < 0) return;
       const next = preloadItem(timeline, st.index);
       if (!next) return;
       const other = videos[1 - st.cur], url = urlOf(next);
@@ -216,14 +226,16 @@ export function DealerLayer({ dealer, placement, mode, fixed, playback = null, s
     const draw = (v: HTMLVideoElement, mediaTime: number) => {
       const item = st.item;
       if (!gl.current || !item || v !== videos[st.cur] || v.readyState < 2) return;
-      if (item.fullScene !== geo.current.fullScene) return; // duken byter mått i nästa rendering
+      if (item.fullScene !== geo.current.fullScene) return; // duken byter mått i nästa rendering (redraw)
       const prev = st.prev, layers: Layer[] = [];
       const weight = prev && item.blendIn ? blendWeight(Math.floor(mediaTime * fps + 1e-6), item.blendIn.frames) : 1;
       if (prev && weight < 1 && prev.video.readyState >= 2) layers.push({ video: prev.video, place: placeFor(prev.item, prev.frame, prev.video), opacity: 1 - weight });
       layers.push({ video: v, place: placeFor(item, frameOf(item, mediaTime), v), opacity: layers.length ? weight : 1 });
-      paint(gl.current, layers, dealer, !item.fullScene);
+      paint(gl.current, layers, latest.current.dealer, !item.fullScene);
       if (weight >= 1 && st.prev) { st.prev = null; preload(); }
     };
+    // Ny geometri (flyttad dealer, helscen in eller ut): duken ritas om direkt, innan den visas tom.
+    redraw.current = () => { const v = videos[st.cur]; if (st.item) draw(v, shownTime(v, st.item.frames)); };
     const queue = (v: HTMLVideoElement) => {
       if (!alive || v !== videos[st.cur]) return;
       if (typeof v.requestVideoFrameCallback === 'function') handles.set(v, v.requestVideoFrameCallback((_, meta) => { draw(v, meta.mediaTime); queue(v); }));
@@ -239,14 +251,15 @@ export function DealerLayer({ dealer, placement, mode, fixed, playback = null, s
       }
       const next = videos[k];
       for (const v of videos) { cancel(v); if (v !== next) v.pause(); }
-      st.prev = blend && oldItem && old !== next ? { video: old, item: oldItem, frame: (oldItem.itemFrames - 1) % oldItem.frames } : null;
-      st.cur = k; st.item = target.item; st.busy = true;
+      // Föregående klipp hålls på rutan där det stannade (inom en ruta från sista rutan), med den rutans passning.
+      st.prev = blend && oldItem && old !== next ? { video: old, item: oldItem, frame: frameOf(oldItem, shownTime(old, oldItem.frames)) } : null;
+      st.cur = k; st.item = target.item; st.busy = true; st.failedAt = 0;
       next.pause(); next.playbackRate = 1; next.loop = target.looping;
       try {
         await ensureLoaded(next, url, () => { if (alive && run === st.run) setStatus('Laddar klipp …'); });
         if (!alive || run !== st.run) return;
         // Klockan har gått medan klippet laddades: en enstaka spolning om videon ligger mer än en ruta fel.
-        const at = playbackAt(timeline, now());
+        const live = latest.current.play, at = live ? playbackAt(live.timeline, live.clock()) : null;
         const mediaSec = at && at.index === target.index ? at.mediaSec : target.mediaSec;
         if (Math.abs(next.currentTime - mediaSec) > SYNC_TOLERANCE_FRAMES / fps) {
           const seeked = waitFor(next, 'seeked'); next.currentTime = mediaSec; st.lastSeek = performance.now(); await seeked;
@@ -254,25 +267,29 @@ export function DealerLayer({ dealer, placement, mode, fixed, playback = null, s
         }
         // Rutan som redan är avkodad ritas direkt (rVFC kommer först med nästa ruta, cirka 50 ms efter
         // play()), och rutans anrop köas före play(), så att ingen ruta missas vid bytet.
-        draw(next, Math.floor(next.currentTime * fps + 1e-6) / fps);
+        draw(next, shownTime(next, target.item.frames));
         const started = next.play();
         queue(next);
         await started;
         if (!alive || run !== st.run) return;
         st.busy = false; setStatus(''); preload();
       } catch {
-        if (alive && run === st.run) { st.busy = false; setStatus('Dealerklippet kunde inte spelas.'); }
+        // Nytt försök efter PLAY_RETRY_MS (tick), så att ett tillfälligt fel inte fryser dealern till nästa steg.
+        if (alive && run === st.run) { st.busy = false; st.failedAt = performance.now(); setStatus('Dealerklippet kunde inte spelas.'); }
       }
     };
     const tick = () => {
       if (!alive) return;
       raf = requestAnimationFrame(tick);
-      const ms = now(), target = playbackAt(timeline, ms);
+      const live = latest.current.play;
+      if (!live) return;
+      const t = performance.now(), ms = live.clock(), target = playbackAt(live.timeline, ms);
       if (!target) return;
-      const change = stepChange(st.index < 0 ? null : { index: st.index, ms: st.ms }, target, ms);
-      st.ms = ms;
+      if (st.failedAt && t - st.failedAt >= PLAY_RETRY_MS) { st.failedAt = 0; st.index = -1; }
+      const change = stepChange(st.index < 0 ? null : { index: st.index, ms: st.ms }, target, ms, t - st.at);
+      st.ms = ms; st.at = t;
       if (change.switch) { st.index = target.index; void start(target, change.blend); return; }
-      const v = videos[st.cur], t = performance.now();
+      const v = videos[st.cur];
       // En video som väntar på data (readyState < 3) jämförs inte; den rättas när den spelar igen.
       if (st.busy || v.seeking || v.paused || v.readyState < 3 || t - st.lastCheck < SYNC_CHECK_MS) return;
       st.lastCheck = t;
@@ -283,12 +300,13 @@ export function DealerLayer({ dealer, placement, mode, fixed, playback = null, s
     for (const v of videos) v.pause();
     raf = requestAnimationFrame(tick);
     return () => {
-      alive = false; cancelAnimationFrame(raf);
+      alive = false; cancelAnimationFrame(raf); redraw.current = null;
       for (const v of videos) { cancel(v); v.pause(); v.playbackRate = 1; v.loop = false; }
     };
-    // placeFor läser geo; tidslinjen och klockan kommer med play.
+    // placeFor läser geo; tidslinjen, klockan och dealern läses ur latest.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [play, dealer]);
+  }, [playKey]);
+  useLayoutEffect(() => { redraw.current?.(); }, [box.join(','), pixels.join(',')]);
 
   // Live: facket idle.ready/ i tur och ordning, med övertoning vid varje klippbyte (ett ensamt klipp loopar utan).
   // Med fackvarianter (role: variant) loopar standardvilan och en variant spelas efter var tredje varv (idleRotation).

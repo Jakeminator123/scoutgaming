@@ -130,8 +130,10 @@ export function StudioWorkspace({ lists, index, initialScene, dock, links, runwa
   const playClock = useRef({ at: 0, ms: 0 });
   const fixedNow = useRef(fixedMs);
   fixedNow.current = fixedMs;
-  const durationMs = Math.max(1, timeline.durationMs);
-  const clockMs = useCallback(() => { const c = playClock.current; return ((c.ms + performance.now() - c.at) % durationMs + durationMs) % durationMs; }, [durationMs]);
+  // Längden läses vid varje avläsning, så att en ändrad sekvens inte startar om klockan.
+  const durationRef = useRef(1);
+  durationRef.current = Math.max(1, timeline.durationMs);
+  const clockMs = useCallback(() => { const c = playClock.current, d = durationRef.current; return ((c.ms + performance.now() - c.at) % d + d) % d; }, []);
   const setTime = (ms: number) => { setFixedMs(ms); playClock.current = { at: performance.now(), ms }; };
   useEffect(() => {
     if (mode !== 'fixed' || !playing) return;

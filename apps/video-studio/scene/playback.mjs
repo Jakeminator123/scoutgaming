@@ -18,6 +18,8 @@ export const SEEK_DRIFT_SECONDS = .25;
 export const SEEK_COOLDOWN_MS = 1000;
 /** Hur ofta (ms) videons läge jämförs med klockan. */
 export const SYNC_CHECK_MS = 200;
+/** Klockan har hoppat (spelhuvudet flyttat) när den gått så mycket (ms) längre än verklig tid. */
+export const JUMP_MS = 250;
 
 /**
  * Dealerns klocka: 'live' (vilan i tur och ordning), 'play' (Spela: klippen spelas mot sekvensens
@@ -45,18 +47,20 @@ export function playbackAt(timeline, ms) {
 }
 
 /**
- * Klippbyte: `switch` när klockan nått ett annat steg än det som spelas, eller gått bakåt (sekvensen
- * varvade eller spelhuvudet flyttades bakåt). `blend` när det nya steget följer direkt på det spelade
- * (blendIn.fromIndex) och klockan ligger i övertoningens rutor; då hålls föregående klipps sista ruta
- * kvar i det andra videoelementet. `previous` är { index, ms } för det som spelas, eller null.
+ * Klippbyte: `switch` när klockan nått ett annat steg än det som spelas, gått bakåt (sekvensen varvade
+ * eller spelhuvudet flyttades bakåt) eller hoppat framåt (gått mer än JUMP_MS längre än den verkliga
+ * tiden `elapsedMs` sedan förra läsningen); ett hopp startar klippet på rätt ställe med en spolning.
+ * `blend` när det nya steget följer direkt på det spelade (blendIn.fromIndex) och klockan ligger i
+ * övertoningens rutor; då hålls föregående klipps sista ruta kvar i det andra videoelementet.
+ * `previous` är { index, ms } för det som spelas, eller null.
  */
-export function stepChange(previous, target, ms) {
+export function stepChange(previous, target, ms, elapsedMs = null) {
   if (!target) return { switch: false, blend: false };
   if (!previous) return { switch: true, blend: false };
-  const backwards = ms < previous.ms;
-  if (target.index === previous.index && !backwards) return { switch: false, blend: false };
+  const jumped = ms < previous.ms || (Number.isFinite(elapsedMs) && ms - previous.ms > elapsedMs + JUMP_MS);
+  if (target.index === previous.index && !jumped) return { switch: false, blend: false };
   const blendIn = target.item.blendIn;
-  const blend = !backwards && Boolean(blendIn) && blendIn.fromIndex === previous.index && target.itemFrame < blendIn.frames;
+  const blend = !jumped && Boolean(blendIn) && blendIn.fromIndex === previous.index && target.itemFrame < blendIn.frames;
   return { switch: true, blend };
 }
 
