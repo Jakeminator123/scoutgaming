@@ -40,6 +40,28 @@ test('a table at tempo T gives each deal take frames/(24*T) of wall time, says t
   }
 });
 
+// Emil 6 Nov: while a player decides, a dealer with 1 s wait takes (Astrid) plays only those, at every tempo, so a hit
+// starts within a second; before, a table at a tempo waited on the still, and 1x on 3 s takes
+test('while a player decides a dealer with short wait takes plays only those, at every tempo', () => {
+  const idle=[{take:'fingrar',frames:73,vikt:1,calm:true},{take:'vantahuvudb',frames:25,vikt:3,calm:true,fas:'decide'},{take:'vantahuvud',frames:25,vikt:2,calm:true,fas:'decide'}];
+  for(const tempo of [1,2]){
+    let seen=0;
+    for(let n=0;n<12&&!seen;n++){
+      const dir=mkdtempSync(join(tmpdir(),'vanta-')),time=100000;
+      const s=createSharedTable(join(dir,'t.sqlite'),{manifest,now:()=>time,readyFor:()=>({frames,idle}),tempoFor:()=>tempo});
+      try{
+        const st=()=>s.run('kevin',{session:'t',op:'state'});const send=(op,extra={})=>s.run('kevin',{session:'t',op,version:st().version,requestId:crypto.randomUUID(),...extra});
+        send('join',{name:'Kevin',seats:[3]});send('bet',{seat:3,field:'main',chip:5});send('ready');
+        const t=st();if(!['decisions','insurance'].includes(t.round?.phase))continue;
+        seen++;
+        assert.equal(t.waits.length,1,`a wait chain at ${tempo}x`);
+        assert.deepEqual(t.waits[0].takes.map(k=>[k.take,k.frames]),[['vantahuvudb',25],['vantahuvud',25]],'only the 1 s takes');
+      }finally{s.close();rmSync(dir,{recursive:true,force:true});}
+    }
+    assert.ok(seen,`a round that waits for the player at ${tempo}x`);
+  }
+});
+
 test('the lip-sync map follows the tempo: 24 map frames a second of audio sample his body frames T at a time', () => {
   const s={kind:'deal',seat:3,track:3,variant:'',clip:{url:'/media/deal/pos3.mp4'},startAt:1000,endAt:1000+26/24/2*1000,frames:26,rate:2};
   const map=kartaFor([s],1000,13,{});

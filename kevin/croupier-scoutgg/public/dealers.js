@@ -92,7 +92,12 @@ const evolutionIdles = (id, takes) => takes.map(k => {
 });
 const DRAGGE_EVOLUTION_IDLES = ['knappin5101', 'knappin5102', 'knappandas5102', 'knappaxlar5102', 'knapput5101', 'knapput5102', 'plattaxlar5101', 'lutfram5101'];
 const PAOW_EVOLUTION_IDLES = ['knappin5101', 'knappin5102', 'knappandas5101', 'knappandas5102', 'knappaxlar5101', 'knappaxlar5102', 'knapput5101', 'knapput5102', 'plattandas5101', 'plattandas5102', 'plattaxlar5101'];
-const ASTRID2_IDLES = headMovesRarely(h3IdlesFor('astrid2', 'idle-v2', 3.04, ['huvud', 'huvudb', 'fingrar']));
+// Emil 6 Nov: while the player decides she plays 1 s wait pieces instead of standing on her still, so a hit starts within
+// a second at any tempo: an idle's frames 0-12 and back (metodik vantbitar.sh), VILA to VILA. Emil kept three of eight;
+// huvudb was the best.
+const ASTRID2_WAIT = [['vantahuvudb', 3], ['vantadjupandetag', 2], ['vantahuvud', 2]]
+  .map(([k, vikt]) => ({ id: k, url: `/media/dealers/astrid2/idle-v2/${k}.mp4${V}`, vikt, dur: 25 / 24, calm: true, fas: 'decide' }));
+const ASTRID2_IDLES = headMovesRarely(h3IdlesFor('astrid2', 'idle-v2', 3.04, ['huvud', 'huvudb', 'fingrar'])).concat(ASTRID2_WAIT);
 
 // serverGreets (Kevin 23 Oct): the server greets the player by nickname in this dealer's own voice (server.mjs welcomeGuest,
 // over his idle takes when the lip-sync worker is warm), so the recorded greet_guest without a name is not played as well:
