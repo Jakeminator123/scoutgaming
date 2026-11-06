@@ -187,3 +187,17 @@ test('an unavailable or changed standard stops without copying or measuring any 
   const stale=server(changed);assert.equal((await runQuickCreate(choice,{operator,fetchImpl:stale.fetchImpl})).action,'reload');
   assert.equal(puts(stale),0);assert.equal(posts(stale).length,0);
 });
+
+test('en egen fast scen går utan bolagets standard och använder inte standardscenen',async()=>{
+  const w=workspace(),created=[],fixed=lane('clown-scen','paow');
+  fixed.layers.background={enabled:true,mode:'baked',default:null,allowed:[]};w.project.lanes.push(fixed);
+  const studio={load:async()=>w,save:async()=>{throw Error('ska inte sparas');}};
+  const rooms={read:async context=>({ready:true,reason:null,projectRevision:context.projectRevision,administrationRevision:'a1',packageRevision:1}),
+    create:async(context,payload)=>{created.push(payload);return {ok:true,room:{id:'r',name:payload.name},packageRevision:2,playUrl:'/play/blackjack?room=r'};}};
+  const result=await runQuickCreate({game:'blackjack',dealerId:'paow',laneId:'clown-scen',ownScene:true,name:'Clown',language:'sv',limitPreset:'prive'},{operator:{id:'north',slug:'north',name:'North'},studio,rooms,newKey:keys()});
+  assert.equal(result.ok,true,JSON.stringify(result));
+  assert.equal(created[0].presentationLaneId,'clown-scen');
+  assert.deepEqual(created[0].gameConfig,{language:'sv',limitPreset:'prive'});
+  const standard=await runQuickCreate({game:'blackjack',dealerId:'paow',laneId:'clown-scen',name:'Clown',language:'sv',limitPreset:'prive'},{operator:{id:'north',slug:'north',name:'North'},studio,rooms,newKey:keys()});
+  assert.equal(standard.ok,false,'utan ownScene gäller standarden som förut');
+});

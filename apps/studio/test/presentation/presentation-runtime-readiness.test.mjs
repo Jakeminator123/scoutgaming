@@ -7,7 +7,7 @@ import {filmedPresentationFixture} from '../../../../test/fixtures/filmed-presen
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mergeOperatorMaterialsForPublication,presentationFits} from '../../lib/operator-material-publication.mjs';
-import {withPackagePresentation,runWithPresentationPackageLimits,LARGE_WRITE_LIMITS,LEGACY_WRITE_LIMITS} from '../../../../packages/presentation/server/presentation-package.mjs';
+import {withPackagePresentation,runWithPresentationPackageLimits,readPackagePresentation,decodePresentationPackage,LARGE_WRITE_LIMITS,LEGACY_WRITE_LIMITS} from '../../../../packages/presentation/server/presentation-package.mjs';
 import { prepareWithinPackageLimit, wrapNativePresentationRepository, NATIVE_FILMED_PLANNING_MUTATION, DEALER_RETIREMENT_MUTATION, ROOM_SCOPED_PUBLICATION_MUTATION, nativeFilmedPlanningMutations, presentationPackageRequiresV30, PRESENTATION_RUNTIME_UPDATE_REQUIRED as CODE } from '../../lib/presentation-runtime-readiness.mjs';
 import { createNativePresentationMutationTransaction, nativeStudioErrorResponse } from '../../lib/studio-native-runtime.mjs';
 import { StudioStorageError } from '../../../../packages/studio-registry/server/document-contract.mjs';
@@ -1977,4 +1977,64 @@ test('v34 gates a dealer\'s own filmed profile in the project, the dealer archiv
     assert.equal(f.fetches[0][1].headers['X-Presentation-Capability-Version'],'34');
   }
   assert.ok(JSON.stringify(presentationCapabilitiesForVersion(34)).length<2048,'the v34 representation fits the bounded capability read');
+});
+
+// v51: a package over 262 144 bytes of JSON (four synthetic dealers copied from PAOW's landings, no real media).
+function widePackage(dealers=4){
+  const banks=Array.from({length:dealers},(_,index)=>nativeRoomMaterialFixture({dealerId:'jakob-'+(index+2),copyOf:'paow',capture:false,idOffset:1000*(index+1)}));
+  const [primary]=banks,value=primary.presentation,lane=value.lanes[0];
+  lane.dealers=banks.map(f=>f.presentation.registeredDealers[0].id);lane.layers.dealer.allowed=[...lane.dealers];
+  for(const f of banks.slice(1)){value.registeredDealers.push(...f.presentation.registeredDealers);value.playback.lines.push(...f.presentation.playback.lines);primary.records.push(...f.records);}
+  value.playback.media=primary.records;
+  return validatePresentationPackage(value);
+}
+const engineUpTo=known=>async(_url,{headers})=>{const version=Number(headers['X-Presentation-Capability-Version']);
+  return version>known?new Response(null,{status:406}):Response.json(presentationCapabilitiesForVersion(version));};
+const outputTooLarge=(size,limit)=>error=>error instanceof StudioStorageError&&error.code==='studio_presentation_package_too_large'&&error.statusCode===413
+  &&error.details.size===size&&error.details.limit===limit&&error.details.measure==='uncompressed';
+test('a package over 262144 bytes of JSON requires v51 and counts against its packageOutputLimit before SQL; without v51 it is 413 naming 262144',async()=>{
+  const value=widePackage(),bytes=Buffer.byteLength(JSON.stringify(validatePresentationPackage(value)));
+  assert.ok(bytes>256*1024&&bytes<1024*1024);
+  const descriptor={kind:'presentation-package',value},storage={brandingLimit:131072,packageLimit:122880};
+  for(const [engine,accepted] of [[engineUpTo(51),true],[engineUpTo(50),false]]){
+    const f=fixture({fetcher:engine,presentationStorage:async()=>storage});let begun=0,written=null;
+    f.repository.transaction=async work=>{begun++;return work(f.repository);};
+    const publish=f.wrapped.transaction(async()=>{written=withPackagePresentation({name:'Bolaget'},value,{allowExtended:true});},{presentationMutation:descriptor});
+    assert.equal(f.fetches[0]?.[1].headers['X-Presentation-Capability-Version']??'51','51');
+    if(accepted){
+      await publish;assert.equal(begun,1);
+      assert.deepEqual(readPackagePresentation({lanes:value.lanes.map(lane=>lane.id),branding:written}),value);
+    }else{await assert.rejects(publish,outputTooLarge(bytes,262144));assert.equal(begun,0);assert.equal(written,null);}
+    assert.equal(f.fetches.length,1);assert.equal(f.fetches[0][1].headers['X-Presentation-Capability-Version'],'51');
+  }
+  // A wrong representation or an unreachable engine stays the runtime-update code.
+  for(const fetcher of [async()=>Response.json(presentationCapabilitiesForVersion(50)),async()=>{throw new Error('network');},
+    async()=>Response.json({...presentationCapabilitiesForVersion(51),packageOutputLimit:'1048576'})]){
+    const f=fixture({fetcher,presentationStorage:async()=>storage});let begun=0;
+    f.repository.transaction=async work=>{begun++;return work(f.repository);};
+    await assert.rejects(f.wrapped.transaction(async()=>{},{presentationMutation:descriptor}),blocked);assert.equal(begun,0);
+  }
+  // Inside a context negotiated for a smaller package, the large one is 413 with that context's 262 144, never a write.
+  const f=fixture({fetcher:engineUpTo(51),presentationStorage:async()=>storage});
+  await f.wrapped.withMutationContext(async()=>{
+    await assert.rejects(()=>f.wrapped.saveDocument('presentation-package',{value}),outputTooLarge(bytes,262144));
+  },{kind:'presentation-package',value:filmedPresentationFixture()});
+  assert.equal(f.writes.length,0);
+});
+
+test('a preparation over 262144 bytes of JSON runs again only under v51 limits: v51 adds outputLimit and nodeLimit, v50 does not',async()=>{
+  const large={packageLimit:122880,brandingLimit:131072},wide={...large,outputLimit:1048576,nodeLimit:100000};
+  const limitsWith=(fetcher,storage)=>fixture({fetcher,presentationStorage:async()=>storage}).wrapped.presentationWriteLimits();
+  assert.deepEqual(await limitsWith(engineUpTo(51),large),wide);
+  assert.deepEqual(await limitsWith(engineUpTo(51),{packageLimit:30720,brandingLimit:32768}),{packageLimit:30720,brandingLimit:32768,outputLimit:1048576,nodeLimit:100000});
+  assert.deepEqual(await limitsWith(engineUpTo(50),large),large);
+  assert.deepEqual(await limitsWith(engineUpTo(49),large),LEGACY_WRITE_LIMITS);
+  const value=widePackage(),prepare=async()=>encodePresentationPackage(value,{allowExtended:true});
+  for(const [engine,accepted] of [[engineUpTo(51),true],[engineUpTo(50),false]]){
+    const f=fixture({fetcher:engine,presentationStorage:async()=>large});
+    if(accepted)assert.deepEqual(decodePresentationPackage(await prepareWithinPackageLimit(f.wrapped,prepare)),value);
+    else await assert.rejects(prepareWithinPackageLimit(f.wrapped,prepare),error=>error.statusCode===413&&error.details.measure==='uncompressed'&&error.details.limit===262144);
+    assert.deepEqual(f.fetches.map(([,init])=>init.headers['X-Presentation-Capability-Version']),accepted?['51']:['51','50']);
+  }
+  assert.ok(JSON.stringify(presentationCapabilitiesForVersion(51)).length<4096,'the v51 representation fits the bounded capability read');
 });

@@ -6,10 +6,11 @@ import {createSeedProject,defaultPresentationLane} from '../../../packages/prese
 import {buildPresentationPackage,validatePresentationPackage,retainFrozenBackgroundExperiences} from '../../../packages/presentation/contracts/presentation-layers.mjs';
 import {compactBackgroundExperience,validateBackgroundExperience} from '../../../packages/presentation/contracts/background-experience.mjs';
 import {resolveBackgroundAnimationProfile} from '../../../packages/presentation/contracts/background-animation-profile.mjs';
-import {PRESENTATION_PACKAGE_LIMIT,PRESENTATION_PACKAGE_READ_LIMIT,PRESENTATION_PACKAGE_READ_OUTPUT_LIMIT,PRESENTATION_PACKAGE_TOO_LARGE,presentationPackageSize,presentationPackageSizeText} from '../../../packages/presentation/contracts/presentation-package-size.mjs';
+import {PRESENTATION_PACKAGE_LIMIT,PRESENTATION_PACKAGE_READ_LIMIT,PRESENTATION_PACKAGE_READ_NODE_LIMIT,PRESENTATION_PACKAGE_READ_OUTPUT_LIMIT,PRESENTATION_PACKAGE_TOO_LARGE,presentationPackageSize,presentationPackageSizeText} from '../../../packages/presentation/contracts/presentation-package-size.mjs';
 import {fullBackgroundExperienceFixture} from '../../fixtures/background-experience-full.mjs';
 import {canonicalStudioJson} from '../../../packages/studio-registry/server/document-contract.mjs';
-import {encodePresentationPackage,decodePresentationPackage,withPackagePresentation,readPackagePresentation,runWithPresentationMemo} from '../../../packages/presentation/server/presentation-package.mjs';
+import {encodePresentationPackage,decodePresentationPackage,withPackagePresentation,readPackagePresentation,runWithPresentationMemo,
+  runWithPresentationPackageLimits,presentationRewriteLimits,presentationPackageMeasure,LEGACY_WRITE_LIMITS,LARGE_WRITE_LIMITS} from '../../../packages/presentation/server/presentation-package.mjs';
 import {filmedPresentationFixture} from '../../fixtures/filmed-presentation.mjs';
 import { nativeRoomMaterialFixture } from '../../fixtures/native-room-game-material.mjs';
 import { EXTENDED_PRESENTATION_FORMAT, EXTENDED_PRESENTATION_DATA_LIMIT, LARGE_BRANDING_LIMIT, PRESENTATION_BRANDING_READ_LIMIT, isExtendedPresentationEnvelope, validatePresentationBranding } from '../../../packages/presentation/server/presentation-storage.mjs';
@@ -260,8 +261,9 @@ test('the reader takes a package of up to 1 MiB of JSON that the writer still re
   t.diagnostic(`läsning (readPackagePresentation) av ${bytes.length} byte JSON, ${envelope.data.length} tecken: median ${times[1].toFixed(1)} ms`);
   assert.ok(times[1]<4000);
   assert.equal(canonicalStudioJson(decodePresentationPackage(envelope)),bytes.toString('utf8'));
-  // The writer is unchanged: at most 20 000 JSON values (422 as before) and 262 144 bytes (413), whatever limit it is given.
-  assert.throws(()=>encodePresentationPackage(large,{allowExtended:true,limit:PRESENTATION_PACKAGE_LIMIT}),error=>error.statusCode===422);
+  // Without v51's limits the writer keeps 20 000 JSON values and 262 144 bytes (413 naming the one exceeded).
+  assert.throws(()=>encodePresentationPackage(large,{allowExtended:true,limit:PRESENTATION_PACKAGE_LIMIT}),
+    error=>error.statusCode===413&&error.details.measure==='nodes'&&error.details.limit===20000&&error.details.size>20000);
   const four=syntheticPackage({dealers:4}),fourBytes=Buffer.byteLength(canonicalStudioJson(four));
   assert.throws(()=>encodePresentationPackage(four,{allowExtended:true,limit:PRESENTATION_PACKAGE_LIMIT}),
     error=>error.statusCode===413&&error.details.measure==='uncompressed'&&error.details.limit===256*1024&&error.details.size===fourBytes);
@@ -272,6 +274,34 @@ test('the reader takes a package of up to 1 MiB of JSON that the writer still re
   const over={format:EXTENDED_PRESENTATION_FORMAT,encoding:'br-base64url',sha256:digest(overBytes),data:brotli(overBytes,constants.BROTLI_MODE_TEXT)};
   assert.ok(overBytes.length>PRESENTATION_PACKAGE_READ_OUTPUT_LIMIT&&over.data.length<=PRESENTATION_PACKAGE_READ_LIMIT);
   assert.throws(()=>decodePresentationPackage(over),invalid);
+});
+
+// v51 writer: only under limits that carry the engine's packageOutputLimit and packageNodeLimit does the
+// writer take more than 262 144 bytes or 20 000 values; an overflow those limits would take marks the preparation.
+test('the writer takes up to 1 MiB of JSON only under v51 limits and marks a preparation that v51 would take',()=>{
+  const large=syntheticPackage({dealers:11}),bytes=Buffer.byteLength(canonicalStudioJson(large));
+  const wide={packageLimit:PRESENTATION_PACKAGE_LIMIT,brandingLimit:LARGE_BRANDING_LIMIT,outputLimit:PRESENTATION_PACKAGE_READ_OUTPUT_LIMIT,nodeLimit:PRESENTATION_PACKAGE_READ_NODE_LIMIT};
+  const written=runWithPresentationPackageLimits({limits:wide,overflowed:false},()=>withPackagePresentation({name:'Bolaget'},large,{allowExtended:true}));
+  const envelope=written._scoutPresentation;
+  assert.equal(envelope.format,EXTENDED_PRESENTATION_FORMAT);assert.equal(envelope.sha256,digest(Buffer.from(canonicalStudioJson(large))));
+  assert.deepEqual(decodePresentationPackage(envelope),large);assert.ok(bytes>256*1024);
+  // Under the legacy limits the same preparation is marked, so prepareWithinPackageLimit runs it again under v51's.
+  const legacy={limits:LEGACY_WRITE_LIMITS,overflowed:false};
+  assert.throws(()=>runWithPresentationPackageLimits(legacy,()=>encodePresentationPackage(large,{allowExtended:true})),error=>error.statusCode===413&&error.details.measure==='nodes');
+  assert.equal(legacy.overflowed,true);
+  // Without allowExtended nothing is marked and the limits stay 262 144 and 20 000 whatever is asked.
+  const plain={limits:wide,overflowed:false};
+  assert.throws(()=>runWithPresentationPackageLimits(plain,()=>encodePresentationPackage(large)),error=>error.statusCode===413&&error.details.limit===20000);
+  assert.equal(plain.overflowed,false);
+  // Past what v51 reads nothing helps: 413 without a mark. Limits outside the bounds are refused.
+  for(const options of [{outputLimit:PRESENTATION_PACKAGE_READ_OUTPUT_LIMIT+1},{nodeLimit:PRESENTATION_PACKAGE_READ_NODE_LIMIT+1},{outputLimit:1000},{nodeLimit:'20000'}])
+    assert.throws(()=>encodePresentationPackage(small(),{allowExtended:true,...options}),error=>error.statusCode===422);
+  // A rewrite of a published package over 262 144 bytes keeps v51's limits wherever it runs (presentationRewriteLimits).
+  assert.deepEqual(presentationRewriteLimits(written),{...LARGE_WRITE_LIMITS,outputLimit:PRESENTATION_PACKAGE_READ_OUTPUT_LIMIT,nodeLimit:PRESENTATION_PACKAGE_READ_NODE_LIMIT});
+  const smallBranding=withPackagePresentation({name:'Bolaget'},filmedPresentationFixture());
+  assert.deepEqual(presentationRewriteLimits(smallBranding),LEGACY_WRITE_LIMITS);
+  // The measure that readiness compares with the engine's limits.
+  assert.deepEqual(presentationPackageMeasure(large),{bytes,nodes:33906});
 });
 
 // The memo of decoded packages (runWithPresentationMemo) keeps at most 16 MiB of their JSON, so 1 MiB packages cannot fill a reader's memory.
