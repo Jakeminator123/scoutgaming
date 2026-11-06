@@ -449,7 +449,11 @@ export async function mountSharedRoomPresentation({ document, window, selection,
     const hud=document.getElementById('hud-bottom')?.getBoundingClientRect?.(),size=`${Math.round(width)}x${Math.round(height)}`;
     if(size!==floorSize){floorSize=size;floorTop=undefined;}
     if(hud?.height>0)floorTop=Math.min(floorTop??Infinity,height,height-hud.height);
-    const floor=floorTop??height-150,below=28;
+    // On a wide screen the bottom controls give way to the boxes (shared-room-view.mjs fitScreen: below the lowest box,
+    // else beside the row), so the boxes are bounded by the scene's edge, not by the controls' height; bounded by the
+    // controls, a lower placement (J3, 6 Nov 2026) drew "Kort eller insatsplatser ryms inte" although nothing covered
+    // it. A phone keeps its controls in place and reserves their height.
+    const floor=compact?floorTop??height-150:height+4,below=28;
     let projected;
     // The seats stand on the same boxes as the cards (layoutGameOverlay): centred under each box, the circle just
     // below the hand total at a fixed pixel size, in every window shape. A phone moves its three touch targets apart

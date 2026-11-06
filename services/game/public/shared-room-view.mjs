@@ -244,13 +244,14 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
       const obstacles=totals.map(shown).filter(r=>r&&r.right>circle.left&&r.left<circle.right);
       const below=Math.max(circle.top,...obstacles.map(r=>r.bottom+8));
       slot.root.style.setProperty('--seat-clearance',`${Math.max(0,below-circle.top)}px`);
-      seatRects.push(shown(slot.join));
+      seatRects.push(shown(slot.join),shown(slot.state));
     }
+    seatKey=placementKey();
     if(!hud)return;
     hud.style.removeProperty('top');hud.style.removeProperty('bottom');
     hud.classList?.remove?.('shared-hud-beside');hud.style.removeProperty('--shared-seat-span');
     const edge=rect(scene),floor=rect(hud);if(!edge||!floor)return;
-    const cards=totals.map(shown).filter(Boolean);
+    const cards=[...totals,...document.querySelectorAll('#local-card-overlay .playing-card')].map(shown).filter(Boolean);
     const bottom=Math.max(edge.top+80,...seatRects.filter(Boolean).map(r=>r.bottom),...cards.map(r=>r.bottom));
     // On a tall desktop keep the action/bet panel next to the hands. Short windows
     // retain the normal bottom dock; its layout reservation stays the same either way.
@@ -274,8 +275,7 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
     // A table whose boxes sit low leaves no room below them (production play test 2026-11-05: Kevin V3 at 1440x900,
     // box 4's betting spot under Alla egna). The controls then stay at the bottom and step aside to both sides of the
     // seat row (styles.css .shared-hud-beside), so none covers a betting spot, place marker, card or total.
-    const row=[...slots.filter(slot=>!slot.root.hidden).flatMap(slot=>[shown(slot.join),shown(slot.place)]),...cards,
-      ...[...document.querySelectorAll('#local-card-overlay .playing-card')].map(shown)].filter(Boolean);
+    const row=[...slots.filter(slot=>!slot.root.hidden).flatMap(slot=>[shown(slot.join),shown(slot.place)]),...cards].filter(Boolean);
     const covers=row.some(r=>Math.min(r.right,floor.right)-Math.max(r.left,floor.left)>1&&Math.min(r.bottom,floor.bottom)-Math.max(r.top,floor.top)>1);
     if(!covers)return;
     const middle=floor.left+floor.width/2,reach=Math.max(...row.map(r=>Math.max(middle-r.left,r.right-middle)));
@@ -288,6 +288,22 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
   // toggle does not bubble, so the listener captures it.
   const toggled=()=>view?.requestAnimationFrame?.(onScreen);
   if(typeof hud?.addEventListener==='function'){hud.addEventListener('toggle',toggled,true);cleanups.push(()=>hud.removeEventListener('toggle',toggled,true));}
+  // The bottom controls follow the boxes also when they move without a new snapshot (production 2026-11-06, Vera ·
+  // Nordisk: a viewer's status line and Nästa runda stood on box 4's chips after the round). The presentation lays the
+  // seats out again when the table's placement changes (a table image or dealer plane that loads late) and the card
+  // overlay deals and clears cards on its own clock. A changed seat position or card measures the screen again, at most
+  // once a frame; the seat clearance fitScreen writes itself leaves the positions alone, so it starts no loop.
+  let seatKey='',measureSoon=false;
+  function placementKey(){return slots.map(slot=>`${slot.root.hidden?'-':''}${slot.root.style?.left??''},${slot.root.style?.top??''}`).join(';');}
+  function remeasure(){if(measureSoon||closed)return;measureSoon=true;view?.requestAnimationFrame?.(()=>{measureSoon=false;onScreen();});}
+  const Observer=view?.MutationObserver;
+  if(typeof Observer==='function'){
+    const watch=new Observer(records=>{
+      if(placementKey()!==seatKey||records.some(record=>record.target?.closest?.('#local-card-overlay')||[...(record.addedNodes??[])].some(node=>node.id==='local-card-overlay')))remeasure();});
+    watch.observe(seatsHost,{subtree:true,attributes:true,attributeFilter:['style','hidden']});
+    watch.observe(scene,{subtree:true,childList:true});
+    cleanups.push(()=>watch.disconnect());
+  }
   let chipKey='';
   return Object.freeze({
     bind(value){actions=value;},
