@@ -34,24 +34,6 @@ const plan = (events, extra = {}) => ({ roomId: 'room-a', ver: 4, talkId: 'talk-
 const opening = holeCard => [{ type: 'speak', line: 'goodluck', blocking: true, family: 'goodluck' }, deal(0, 1, '5'), dealer(2, 'K'), deal(0, 3, '9'),
   { ...dealer(4, null, true), card: holeCard }];
 
-test('a silent gesture leaves a plan and its lines keep their events; a window keeps its line', () => {
-  const clip = { id: id(700), sha256: sha('gesture'), silentGesture: true }, heard = { id: id(701), sha256: sha('heard') };
-  const events = [{ type: 'speak', line: 'goodluck', blocking: true, family: 'goodluck' }, deal(0, 1, '5'), { type: 'speak', line: 'win', family: 'other' }];
-  const lines = [{ index: 0, line: 'goodluck', lineId: 'a'.repeat(32) }, { index: 2, line: 'win', lineId: 'b'.repeat(32) }];
-  const silent = withSpeechTakes(plan(events, { lines }), { goodluck: clip, win: heard });
-  assert.deepEqual(silent.events.map(event => event.type), ['deal', 'speak']);
-  assert.deepEqual(silent.events[1].speechTake, { id: heard.id, sha256: heard.sha256 });
-  assert.deepEqual(silent.lines, [{ index: 1, line: 'win', lineId: 'b'.repeat(32) }]);
-  const all = withSpeechTakes(plan(events, { lines }), { goodluck: clip, win: clip });
-  assert.deepEqual(all.events.map(event => event.type), ['deal']);
-  assert.deepEqual(all.lines, []);
-  const line = { type: 'speak', line: 'placebets', family: 'other' };
-  const window = withSpeechTakes(plan([line, { type: 'idle' }], { kind: 'window', lines: [{ index: 0, line: 'placebets', lineId: 'c'.repeat(32) }] }), { placebets: clip });
-  assert.deepEqual(window.events[0].speechTake, { id: clip.id, sha256: clip.sha256 }, 'the betting window plays it beside open controls');
-  assert.equal(window.lines.length, 1);
-  assert.equal(withSpeechTakes(plan(events, { lines }), null).events.length, 3, 'without clips the plan keeps its lines, and its budget keeps the reserve');
-});
-
 test('a native filmed plan carries the exact take and shoe clips the client timeline and select choose', () => {
   const enriched = withFilmedSteps(plan(opening(null)), material);
   const planning = nativeRoomFilmedPlanning(material);

@@ -9,7 +9,7 @@ import { digest, verifyShoe } from '../shoe-proof.mjs';
 import { SHOE_RESERVE_POLICY } from '../../../../../packages/shared/blackjack-shoe-rules.mjs';
 import { LockSetExceeded, TableError, WalletDenied, fingerprint, ledgerKey, tickIdOf } from './ports.mjs';
 import { presentationEvents } from '../../../presentation/partner-presentation.mjs';
-import { assertNativeRoomSequenceBudget, isNativeRoomMaterial, nativeRoomSequenceDurationMs } from '../../../../../packages/presentation/contracts/native-room-game-budget.mjs';
+import { assertNativeRoomSequenceBudget, isNativeRoomMaterial, nativeRoomSequenceDurationMs, nativeRoomSilentLines } from '../../../../../packages/presentation/contracts/native-room-game-budget.mjs';
 import { recordDealerPlaybackCondition, consumeDealerPlaybackCondition } from '../../../shared-room/room-playback-condition.mjs';
 
 export const TABLE_CONTRACT = 'blackjack-table/1';
@@ -185,6 +185,9 @@ export function createTableCoordinator({ store, clock, random, absentMs = 120000
         }
       }
     }
+    // One decision with the budget: a plan that gave a silent gesture no time tells the client to skip it.
+    const silentLines = durationMs === null ? [] : nativeRoomSilentLines(steps, speechMs);
+    if (silentLines.length) presentation.silentLines = silentLines;
     const startAt = now(), endAt = startAt + (durationMs ?? cfg.leadMs + draws * cfg.cardMs);
     const plan = { id: random.uuid(), startAt, endAt, turnAt: endAt };
     r.plan = plan;
@@ -249,8 +252,8 @@ export function createTableCoordinator({ store, clock, random, absentMs = 120000
     return kept.sort((a, b) => rank(a) - rank(b)).slice(0, KEEP_BOXES).sort((a, b) => a - b);
   };
   // The lock plan of `next`: the players resetRound will take the last box from (same predicate
-  // as its release loop). Only an owner can lose a box: settle and releaseSeats (the tick paths)
-  // reset only once no owner is left, where this is empty, so a tick writes no other member.
+  // as its release loop). Only an owner can lose a box: settle and releaseSeats reset only once no
+  // owner is left, where this is empty. The round.next tick locks these players as `next` does (tickPlayers).
   // The K6 limit is part of the predicate but always keeps a box, so a registration that lapses
   // between this plan and the reset cannot change the set (no LockSetExceeded).
   const endingAtReset = r => sorted(r.owners).filter(p => !keptAfterRound(r, p).length);
@@ -474,6 +477,8 @@ export function createTableCoordinator({ store, clock, random, absentMs = 120000
       const latest = await tx.config.latest(roomId);
       if (latest !== r.configVersion) await resetRound(tx, r, null, latest);
     }
+    // The round.next tick opened this round's next window first: a click on its way changes nothing and writes nothing.
+    if (op === 'next' && r.phase === 'bets' && r.roundId && input.roundId === r.roundId) return { op, version: r.version };
     const cfg = await tx.config.frozen(roomId, r.configVersion);
     const me = await tx.members.get(roomId, actorId);
     const parent = await audit(tx, roomId, r.phase === 'bets' ? null : r.roundId, `player.${op}`,
@@ -620,8 +625,6 @@ export function createTableCoordinator({ store, clock, random, absentMs = 120000
           try { result.resolved = await resolveInsurance(tx, r, cfg, { parent, origin, cause }); }
           catch (e) { if (e instanceof WalletDenied) fail('INSURANCE_NOT_FUNDED', 'Insurance cannot be settled yet. Try again'); throw e; }
         }
-      } else if (op === 'next' && r.phase === 'bets' && r.roundId && input.roundId === r.roundId) {
-        // The round.next tick opened this round's next window first: the click has nothing left to do.
       } else if (op === 'next') {
         if (r.phase !== 'settled' || t < r.plan.endAt) fail('ROUND_IN_PROGRESS', 'The round is still in progress');
         if (input.roundId !== r.roundId) fail('STALE_COMMAND', 'Command belongs to another round');

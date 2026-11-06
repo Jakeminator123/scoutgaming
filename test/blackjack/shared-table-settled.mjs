@@ -99,10 +99,12 @@ test('a settled round opens the next window by itself after the result hold, who
   assert.deepEqual((await h.audit('presentation.window')).at(-1), { windowId: s.windowId, configVersion: 'v2' });
   assert.equal(h.exceeded, 0);
   assert.ok(h.plans.slice(plansBefore).some(plan => plan.rooms.includes(ROOM)));
-  // A click that was on its way when the tick won changes nothing and is no error.
-  const reply = await h.send('bob', 'next', { roundId: settled.roundId });
+  // A click that was on its way when the tick won changes nothing, writes nothing and is no error.
+  const before = await h.store.read.room(ROOM), audited = (await h.audit('player.next')).length;
+  const reply = await h.send('alice', 'next', { roundId: settled.roundId });
   assert.equal(reply.replay, false);
-  assert.equal((await h.snap()).windowId, s.windowId);
+  assert.deepEqual(await h.store.read.room(ROOM), before);
+  assert.equal((await h.audit('player.next')).length, audited);
   assert.equal(await h.rejection('bob', 'next', { roundId: 'another-round' }), 'ROUND_IN_PROGRESS', 'another round is still refused');
 });
 

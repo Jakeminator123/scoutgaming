@@ -379,6 +379,7 @@ test('the canvas draws what the window shows, between 1280 px and the scene\'s o
     assert.equal(at(2,1440,900),1,'never above the scene');
     assert.equal(at(1,1024,600),1280/1920,'never below the old size');
     assert.equal(at(3,390,844,[1080,1920]),1280/1920,'a phone keeps 720 x 1280: its ratio stops at 1.5');
+    assert.equal(at(1,1920,1080,[1080,1920]),1280/1920,'a portrait scene in a wide window is only as tall as the window');
     assert.equal(at(1,0,0),1280/1920,'a hidden canvas');
   } finally {if(previous)Object.defineProperty(globalThis,'devicePixelRatio',previous);else delete globalThis.devicePixelRatio;}
 });

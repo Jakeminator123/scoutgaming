@@ -54,15 +54,13 @@ function standardClips({ presentation, material: { dealerId, language }, listed 
  * speak.other, the baseline for goodluck, insurance and double), gated as an approved recorded take of this
  * dealer, line and language. Pure: the room's immutable config ({ operatorId, packageRevision, presentationHash,
  * language, material }) and the package it is bound to. Returns { [lineId]: { id, sha256 } } for each line that
- * has such a clip listed in the config's material, with silentGesture: true when that clip is a silent gesture,
- * or null when the package is not that config's own or the material is not native. Never a card, an order or a
- * fallback search. */
+ * has such a clip listed in the config's material, or null when the package is not that config's own or the
+ * material is not native. Never a card, an order or a fallback search. */
 export function nativeRoomSpeechClips({ package: pack, config } = {}) {
   try {
     const frozen = frozenSpeech(pack, config);
     if (!frozen) return null;
-    return Object.fromEntries(standardClips(frozen).map(({ lineId, record, silent }) =>
-      [lineId, { id: record.id, sha256: record.sha256, ...(silent ? { silentGesture: true } : {}) }]));
+    return Object.fromEntries(standardClips(frozen).map(({ lineId, record }) => [lineId, { id: record.id, sha256: record.sha256 }]));
   } catch { return null; }
 }
 
@@ -70,15 +68,15 @@ export function nativeRoomSpeechClips({ package: pack, config } = {}) {
  * frozen reserve of two longest lines and placebets per plan). The measured length in ms of each line this room
  * can speak: { [lineId]: ms }, the longest admitted clip of the line that the config's material lists (the slot
  * standard and any variant select may choose), each rounded up to whole milliseconds as the material producer
- * rounds it. A line whose standard is a silent gesture holds no plan and answers 0 (withSpeechTakes takes it out of
- * the plan). Pure, same inputs as nativeRoomSpeechClips; null when the package is not that config's own or the
- * material is not native. A line without a measured clip is left out, and a plan that speaks it keeps the reserve. */
+ * rounds it. A line whose standard is a silent gesture and that has no recorded take holds no plan and answers 0
+ * (nativeRoomSilentLines). Pure, same inputs as nativeRoomSpeechClips; null when the package is not that config's own
+ * or the material is not native. A line without a measured clip is left out, and a plan that speaks it keeps the reserve. */
 export function nativeRoomSpeechDurations({ package: pack, config } = {}) {
   try {
     const frozen = frozenSpeech(pack, config);
     if (!frozen) return null;
     const { presentation, material: { dealerId, language }, listed } = frozen;
-    const lengths = {};
+    const lengths = {}, heard = new Set();
     for (const record of presentation.playback.media) {
       const line = admittedLine(record, { dealerId, language, listed });
       if (!line || record.classification.eventId !== speechSlotEventId(line.lineId)) continue;
@@ -89,8 +87,9 @@ export function nativeRoomSpeechDurations({ package: pack, config } = {}) {
       } catch { continue; }
       const ms = Math.ceil(timing.endUs / 1000);
       if (Number.isSafeInteger(ms) && ms > 0) lengths[line.lineId] = Math.max(lengths[line.lineId] ?? 0, ms);
+      if (line.speech) heard.add(line.lineId);
     }
-    for (const { lineId, silent } of standardClips(frozen)) if (silent) lengths[lineId] = 0;
+    for (const { lineId, silent } of standardClips(frozen)) if (silent && !heard.has(lineId)) lengths[lineId] = 0;
     return lengths;
   } catch { return null; }
 }

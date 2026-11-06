@@ -217,9 +217,10 @@ tidigare (`native_material_speech_slot_missing`).
   kräver v45 på Render. Äldre läsare nekar fältet.
 
 **Gesten håller inte bordet.** Jakobs beslut 6 november 2026: ett fack vars standard är ett tyst gestklipp
-tar ingen tid i en spelplan. `nativeRoomSpeechDurations` svarar 0 för facket, planen tidsätts som en plan utan tal
-(`nativeRoomSequenceDurationMs`), och `withSpeechTakes` tar bort repliken ur planen som skickas till spelaren.
-Betfönstrets `placebets` ligger kvar och spelar bredvid öppna kontroller. Inspelat tal håller planen som förut.
+och inget inspelat tal tar ingen tid i en spelplan. `nativeRoomSpeechDurations` svarar 0 för facket, planen tidsätts som
+en plan utan tal och koordinatorn sparar repliken i `silentLines` med planens budget. Klienten får händelsen med
+`silent: true`, hoppar över filmen och skickar bara lagerhändelsen `speak.<replik>`. Har en replik i planen ingen mätt
+längd behåller planen reserven och sina gester. Betfönstrets `placebets` spelar som förut bredvid öppna kontroller.
 En enkel runda med Orbit gick från cirka 25 s till 12 s bunden väntan.
 
 ## Dealer kommer in / går ut (helscensklipp)

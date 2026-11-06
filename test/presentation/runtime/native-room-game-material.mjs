@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { resolveNativeRoomGameMaterial } from '../../../packages/presentation/server/native-room-game-material.mjs';
 import { assertNativeRoomSequenceBudget, NATIVE_ROOM_PRESENTATION_CONTRACT, NATIVE_ROOM_CLIP_MARGIN_MS, NATIVE_ROOM_SPEECH_SLOTS,
-  nativeRoomSequenceDurationMs } from '../../../packages/presentation/contracts/native-room-game-budget.mjs';
-import { nativeRoomSpeechClips, nativeRoomSpeechDurations } from '../../../packages/presentation/server/native-room-speech-clips.mjs';
+  nativeRoomSilentLines,nativeRoomSequenceDurationMs } from '../../../packages/presentation/contracts/native-room-game-budget.mjs';
+import { nativeRoomSpeechDurations } from '../../../packages/presentation/server/native-room-speech-clips.mjs';
 import { readPackagePresentation } from '../../../packages/presentation/server/presentation-package.mjs';
 import { planFilmedTimeline } from '../../../packages/presentation/runtime/filmed-deal-timeline.mjs';
 import { recordedSpeechIdentity } from '../../../packages/presentation/contracts/recorded-speech.mjs';
@@ -471,21 +471,23 @@ test('a plan that speaks is timed by its own lines and film plus a margin per cl
 });
 
 test('Vera and Orbit (Jakob 6 Nov 2026): silent gestures hold no plan, which runs its film alone on the table clock', () => {
-  const {material,pack,config,durations,speechMs} = veraReplica();
+  const {material,durations,speechMs} = veraReplica();
   assert.deepEqual(durations,Object.fromEntries([...NATIVE_ROOM_SPEECH_SLOTS].sort().map(line=>[line,0])),'every line is a silent gesture');
-  const clips = nativeRoomSpeechClips({package:pack,config});
-  assert.deepEqual(Object.keys(clips).sort(),[...NATIVE_ROOM_SPEECH_SLOTS].sort());
-  assert.ok(Object.values(clips).every(clip=>clip.silentGesture===true),'the clips say so, and withSpeechTakes takes them out of the plans');
   const turn = {type:'turn',box,handIndex:0,legalActions:['hit','stand']};
   for (const steps of [opening([turn]),dealerTurn('win'),dealerTurn('lose',1)]) {
     const chain = film(material,steps.filter(event=>event.type!=='speak'),speechMs);
     assert.equal(nativeRoomSequenceDurationMs(material,steps,undefined,{speechMs:durations}),Math.ceil(chain.ms));
+    assert.deepEqual(nativeRoomSilentLines(steps,durations),steps.filter(event=>event.type==='speak').map(event=>event.line));
   }
   assert.equal(nativeRoomSequenceDurationMs(material,[{type:'speak',line:'insurance'}],undefined,{speechMs:durations}),0,'nothing to play, nothing to wait for');
   // A heard line beside a silent one keeps its own length and margin, the silent one adds neither.
   const mixed = {...durations,goodluck:2000},steps = opening([turn]),chain = film(material,steps.filter(event=>event.type!=='speak'),speechMs);
   assert.equal(nativeRoomSequenceDurationMs(material,steps,undefined,{speechMs:mixed}),Math.ceil(chain.ms+2000+(chain.clips+1)*NATIVE_ROOM_CLIP_MARGIN_MS));
   assert.equal(nativeRoomSequenceDurationMs(material,[...dealerTurn('win')],undefined,{speechMs:mixed}),nativeRoomSequenceDurationMs(material,dealerTurn('win'),undefined,{speechMs:durations}),'only the lines of this plan count');
+  assert.deepEqual(nativeRoomSilentLines([...steps,{type:'speak',line:'win'}],mixed),['win'],'the heard line stays');
+  const {goodluck:_gone,...unmeasured} = durations;
+  assert.deepEqual(nativeRoomSilentLines([...steps,{type:'speak',line:'win'}],unmeasured),[],'an unmeasured line keeps the reserve, and the reserve keeps its gestures');
+  assert.deepEqual(nativeRoomSilentLines(steps,null),[]);
 });
 
 test('a plan is never shorter than its film plus the margin, whatever it speaks or deals', () => {

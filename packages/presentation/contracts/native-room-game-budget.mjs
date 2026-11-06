@@ -56,10 +56,17 @@ export function nativeRoomSequenceDurationMs(material, steps, filmedChoices, { s
     return material.leadMs+steps.filter(event=>event.type==='deal').length*material.cardMs
       +Math.ceil(Math.max(0,timeline.realEndMs-baseline.realEndMs));
   }
-  // Only silent gestures (Jakob 6 Nov 2026: two 5 s gestures were half a hand's wait): they leave the plan
-  // (withSpeechTakes), so it is the speech-free chain on the table clock. A turn-only Stand has no media to
-  // await: the committed snapshot already names the next active hand and the full action window starts at once.
+  // Only silent gestures (Jakob 6 Nov 2026: two 5 s gestures were half a hand's wait): the plan is not held by
+  // them (nativeRoomSilentLines), so it is the speech-free chain on the table clock. A turn-only Stand has no media
+  // to await: the committed snapshot already names the next active hand and the full action window starts at once.
   return timeline.steps.length ? Math.ceil(timeline.realEndMs) : 0;
+}
+
+/** The lines this plan skips: each answers 0, and every spoken line has a length. Otherwise the plan keeps its
+ * gestures, and the reserve that has time for them. The coordinator stores this with the plan's budget. */
+export function nativeRoomSilentLines(steps, speechMs) {
+  const spoken = spokenLengths(steps, speechMs);
+  return spoken ? steps.filter(event => event.type === 'speak').filter((_, index) => spoken[index] === 0).map(event => event.line) : [];
 }
 
 // Invoke on the actual complete public instruction list before committing a

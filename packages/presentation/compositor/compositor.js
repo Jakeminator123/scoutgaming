@@ -16,11 +16,17 @@ export function pickSkin(data,fallback=DEFAULT_SKIN){
   const mid=a=>a.sort((p,q)=>p-q)[a.length>>1];
   return [mid(hues),mid(sats)];
 }
-// The canvas draws what the window shows, never below 1280 px on the long side and never above the scene's own
-// size, which no source goes beyond. The ratio stops at 1.5: a phone's dense screen would pay for pixels nobody sees.
+// The canvas draws what the window shows through object-fit: contain, never below 1280 px on the long side and never
+// above the scene's own size, which no source goes beyond. The ratio stops at 1.5: a phone's dense screen would pay for
+// pixels nobody sees.
 export function renderScale(canvas,dims){
-  const long=Math.max(...dims),shown=Math.max(canvas.clientWidth||0,canvas.clientHeight||0)*Math.min(globalThis.devicePixelRatio||1,1.5);
-  return Math.min(1,Math.max(1280,shown)/long);
+  const shown=Math.min((canvas.clientWidth||0)/dims[0],(canvas.clientHeight||0)/dims[1])*Math.min(globalThis.devicePixelRatio||1,1.5);
+  return Math.min(1,Math.max(1280/Math.max(...dims),shown));
+}
+// Layout is read twice a second at most, not on every frame.
+function heldScale(owner,dims){
+  const now=Date.now();if(now-owner.scaleAt<500&&owner.scaleWidth===dims[0])return owner.scale;
+  owner.scaleAt=now;owner.scaleWidth=dims[0];return owner.scale=renderScale(owner.canvas,dims);
 }
 export class Compositor {
   constructor(canvas, onError = console.error) {
@@ -177,7 +183,7 @@ precision mediump float;
   // scene.propCard (optional, per frame): the filmed prop card to key out, in pixels of the actor frame.
   render(scene,actor,assets,cards,metadata){
     if(!this.ready)return; if(this.cpu){this.paintCards(cards,metadata,scene.anchors);this.cpu.render(scene,actor,assets,this.cardCanvas);return;} const gl=this.gl,{dims,s,x,y}=this.geometry(scene);this.logical=dims;
-    const scale=renderScale(this.canvas,dims);const width=Math.round(dims[0]*scale),height=Math.round(dims[1]*scale);
+    const scale=heldScale(this,dims);const width=Math.round(dims[0]*scale),height=Math.round(dims[1]*scale);
     if(this.canvas.width!==width||this.canvas.height!==height){this.canvas.width=width;this.canvas.height=height;}
     gl.viewport(0,0,width,height);gl.clearColor(.018,.025,.04,1);gl.clear(gl.COLOR_BUFFER_BIT);
     const rect=[x,y,1080*s,1920*s],dealerRect=scene.dealerAspect?[(dims[0]-1920*s*scene.dealerAspect)/2+scene.stage[scene.layout].x*dims[0],y,1920*s*scene.dealerAspect,1920*s]:rect,get=role=>assets.get(scene[role]);

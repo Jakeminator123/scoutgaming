@@ -189,6 +189,17 @@ test('native speech plans commit their measured film and lines, never the frozen
     assert.equal(fallback.plans[0].endAt - fallback.plans[0].startAt, 34610);
   }
   assert.throws(() => createTableCoordinator({ store: createMemoryTableStore(), clock: { now: () => 0 }, random: deterministicRandom('x'), speechDurations: 'yes' }), TypeError);
+  // Silent gestures (Jakob 6 Nov 2026): no time in the plan, and one decision tells the client to skip them.
+  const heardLines = plans => plans.map(plan => plan.events.filter(event => event.type === 'speak').map(event => [event.line, event.silent ?? false]));
+  const silent = await play(async () => Object.fromEntries(NATIVE_ROOM_SPEECH_SLOTS.map(line => [line, 0])));
+  assert.deepEqual(heardLines(silent.plans), [[['goodluck', true]], [['win', true]]]);
+  assert.deepEqual(silent.plans.map(plan => plan.endAt - plan.startAt), [8155, 3914], 'the film alone');
+  assert.deepEqual(money(silent), money(reserve), 'the same cards and money');
+  assert.deepEqual(heardLines(measured.plans), [[['goodluck', false]], [['win', false]]], 'heard lines play');
+  assert.deepEqual(heardLines(reserve.plans), [[['goodluck', false]], [['win', false]]], 'the reserve has time for its gestures');
+  const partial = await play(async () => ({ win: 0 }));
+  assert.deepEqual(heardLines(partial.plans), [[['goodluck', false]], [['win', true]]], 'an unmeasured line keeps its plan on the reserve, a fully known plan is skipped');
+  assert.equal(partial.plans[0].endAt - partial.plans[0].startAt, 34610);
 });
 
 test('native Hit and Split commit the full selected film chain without unused speech/reveal reserves', async () => {
