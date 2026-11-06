@@ -410,7 +410,7 @@
       "id":"standard-appearance", "category":"code", "title":"Bolagets spel och gemensamt standardutseende",
       "note":"En projektpekare till en verifierad publicerad konfiguration. Inget bulkbyte eller raderingsfallback; befintliga pins behåller sina konfigurationer.",
       "nodes":[
-        {"id":"choice","label":"Kontrollera och välj standard","place":"StandardAppearanceChoice","col":0,"row":0},
+        {"id":"choice","label":"Kontrollera och välj standard","place":"company-settings-flow.mjs","col":0,"row":0},
         {"id":"check","label":"Verifiera källa och revision","place":"readStandardAppearance","col":1,"row":0},
         {"id":"pointer","label":"Serverägd projektpekare","place":"saveStandardAppearance","col":2,"row":0},
         {"id":"new-game","label":"Nytt spel återanvänder fryst utseende","place":"presentation-room-api","col":1,"row":1}
@@ -418,7 +418,7 @@
       "edges":[
         {"id":"choice-check","source":"choice","target":"check","kind":"HTTP","label":"GET kontroll, POST med CAS","conditional":true,
           "explanation":"Admins val skickar referens, projektrevision och previewToken. Behörighet, aktuell källa, native-v2-material och v37-readiness kontrolleras på servern.",
-          "evidence":[{"path":"apps/studio/client/admin/components/studio/standard-appearance.tsx","match":"method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({reference:preview?.reference,expectedRevision:preview?.expectedRevision,previewToken:preview?.previewToken}),"},{"path":"apps/studio/lib/standard-appearance.mjs","symbol":"readStandardAppearance","match":"assertPublishedRoomGameConfig(config,{version,pack:source,room:sourceRoom});"}]},
+          "evidence":[{"path":"apps/studio/components/admin/company-settings-flow.mjs","match":"const response = await fetchImpl(STANDARD, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', accept: 'application/json' },"}]},
         {"id":"check-pointer","source":"check","target":"pointer","kind":"Anrop","label":"Endast godkänt serverval","conditional":true,
           "explanation":"Källan läses igen under scope- och bolagslås före CAS. Vanlig projekt-PUT får inte ändra referensen. Ingen package/config eller mediabyte skrivs av standardvalet.",
           "evidence":[{"path":"apps/studio/lib/standard-appearance.mjs","match":"const saved=await repository.saveStandardAppearance(reference,{expectedRevision:body.expectedRevision,actor:context.actor.user});"},{"path":"packages/studio-registry/server/repository.mjs","match":"fail('studio_standard_appearance_action_required');"}]},
@@ -1306,14 +1306,14 @@
         {
           "id": "companies",
           "label": "Bolagssida",
-          "place": "CompaniesPage · apps/studio",
+          "place": "Team-sidan · app/admin/companies/[id]/team",
           "col": 0,
           "row": 0
         },
         {
           "id": "team",
           "label": "Team",
-          "place": "CompanyTeam · apps/studio",
+          "place": "CompanyTeamPanel · readAdminCompanyTeam",
           "col": 1,
           "row": 0
         },
@@ -1360,12 +1360,12 @@
           "target": "team",
           "kind": "Komponent",
           "label": "Renderar teamvyn",
-          "explanation": "Bolagets id från sidan skickas till CompanyTeam.",
+          "explanation": "Bolagets id i adressen väljer teamet; sidan läser det på servern och ger det till CompanyTeamPanel.",
           "conditional": false,
           "evidence": [
             {
-              "path": "apps/studio/client/admin/components/studio/companies-page.tsx",
-              "match": "<CompanyTeam operatorId={id} active={active&&teamTab} disabled={disabled} onIdentity={(requestedId,value)=>setTeamIdentity({requestedId,operator:value})}/>"
+              "path": "apps/studio/app/admin/companies/[id]/team/page.tsx",
+              "match": "{team ? <CompanyTeamPanel operator={team.operator} standardRoles={team.standardRoles} /> : <Note tone=\"danger\" role=\"alert\">Teamet kunde inte läsas. Ladda om sidan.</Note>}"
             }
           ]
         },
@@ -1375,12 +1375,12 @@
           "target": "api",
           "kind": "HTTP",
           "label": "Hämtar valt team",
-          "explanation": "Komponenten läser company-team med operator-id och samma ursprungs autentiseringscookie.",
+          "explanation": "Admins Team-sida läser det valda teamet på servern (readAdminCompanyTeam); workspace-API:t svarar på company-team med samma uppslag.",
           "conditional": false,
           "evidence": [
             {
-              "path": "apps/studio/components/company-team.tsx",
-              "match": "const response=await fetch(labUrl('/api/admin/workspace/company-team?'+new URLSearchParams({operator:operatorId})),{credentials:'same-origin',cache:'no-store',redirect:'error',signal:controller.signal});"
+              "path": "apps/studio/lib/admin-pages.ts",
+              "match": "const [operator] = await native.listOperatorDirectory(operatorId);"
             },
             {
               "path": "apps/studio/app/api/admin/workspace/[section]/route.ts",
@@ -1986,7 +1986,7 @@
         {
           "id": "ui",
           "label": "Tilldelning",
-          "place": "Admin · RegisteredStudio",
+          "place": "Admin · company-selection.mjs",
           "col": 0,
           "row": 0
         },
@@ -2030,8 +2030,8 @@
           "conditional": false,
           "evidence": [
             {
-              "path": "apps/studio/client/admin/components/studio/registered-studio.tsx",
-              "match": "const result = await publishCompanyAssignment({ endpoint: labBasePath() + '/api/admin/operator-package', operatorId: id, revision, lanes: sendLanes ? lanes : null, draft, fetchImpl: fetch });"
+              "path": "apps/studio/components/admin/company-selection.mjs",
+              "match": "const result = await publishCompanyAssignment({ endpoint: ENDPOINT, operatorId, revision: editor.revision, lanes, draft: choicesChanged({ ...state, editor }) ? draft : null, fetchImpl });"
             }
           ]
         },

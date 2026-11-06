@@ -1,8 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-import {createRequire} from 'node:module';
-import {runInNewContext} from 'node:vm';
 import * as release from './room-release.mjs';
 import * as blockers from './blocker-view.mjs';
 
@@ -223,27 +220,6 @@ test('the room_choices step and the draft_invalid reason have their own text, li
     {text:'Utkastet för materialval passar inte med de sparade miljöerna.',href:'/admin/rooms/north-a?flik=utseende',linkLabel:'Öppna Materialval',run:null,detail:'studio_release_invalid · studio_room_choices_draft_invalid'});
 });
 
-// R1 and R3 (docs/design/README.md): Publicera is the room's one primary and is only shown when it works; before the
-// comparison is read, and for a room that cannot be published, the row states why instead of an inactive button.
-test('the publication row offers no inactive Publicera before the comparison is read or for a room that cannot be published',async()=>{
-  const require=createRequire(import.meta.url),React=require('react'),{renderToStaticMarkup}=require('react-dom/server'),{transformSync}=require('esbuild');
-  const tsx=path=>transformSync(readFileSync(new URL(path,import.meta.url),'utf8'),{loader:'tsx',format:'cjs',jsx:'automatic'}).code;
-  const load=(path,extra={})=>{const module={exports:{}};
-    runInNewContext(tsx(path),{module,exports:module.exports,require:dep=>Object.hasOwn(extra,dep)?extra[dep]:require(dep)});return module.exports;};
-  const kit=load('../components/ui/kit.tsx');
-  const navigation={__esModule:true,default:props=>React.createElement('a',props)};
-  const {RoomRelease}=load('../components/studio/room-release.tsx',{'../ui/kit':kit,'../ui/dialog':load('../components/ui/dialog.tsx',{'./kit':kit}),
-    '../../../runtime/navigation':navigation,'../../lib/room-release.mjs':release,'../../lib/blocker-view.mjs':blockers});
-  const html=props=>renderToStaticMarkup(React.createElement(RoomRelease,{operatorId:'north',roomId:'north-a',roomName:'Norr A',...props}));
-  const waiting=html({eligible:true}),unavailable=html({eligible:false});
-  for(const out of [waiting,unavailable]){
-    assert.doesNotMatch(out,/data-action="room-release"/,out);assert.doesNotMatch(out,/<button[^>]*disabled=""/,out);
-  }
-  assert.match(waiting,/data-release-state="loading"/);assert.match(waiting,/Jämför/);
-  assert.match(unavailable,/data-release-state="unavailable"/);assert.match(unavailable,/Kan inte publiceras/);
-  assert.doesNotMatch(waiting,/Publicera nu/,'the dialog is closed until the button is used');
-});
-
 test('a 5xx without a known code leaves the outcome open; only a known code refused before commit says Inget publicerades',async()=>{
   for(const [status,body] of [[503,null],[502,{error:'bad_gateway'}],[500,{error:'internal_error'}],[504,'<html>']]){
     const result=await publishRoomRelease({preview:preview(),fetchImpl:recorder([{status,body}]).fetchImpl});
@@ -274,108 +250,4 @@ test('the room choices name the dealer from the registry; other ids stay as they
   const names={dragan:'Dragan',paow:'PAOW'};
   assert.deepEqual(roomReleaseAreas(view,{dealerName:id=>names[id]}).find(row=>row.area==='roomChoices').rows,['Dealer: Dragan → PAOW','Bordsgrafik: – → blue']);
   assert.deepEqual(roomReleaseAreas(view).find(row=>row.area==='roomChoices').rows,['Dealer: dragan → paow','Bordsgrafik: – → blue']);
-});
-
-// ---- RoomRelease med fejkade hooks: knapparna klickas, svaren styrs och effekterna körs i ordning.
-function fakeHooks(React){
-  const slots=[],effects=[];let cursor=0;
-  const react={...React,
-    useState(initial){const i=cursor++;if(!(i in slots))slots[i]=typeof initial==='function'?initial():initial;return [slots[i],next=>{slots[i]=typeof next==='function'?next(slots[i]):next;}];},
-    useRef(value){return slots[cursor++]??={current:value};},
-    useEffect(effect,deps){const i=cursor++,previous=slots[i];if(!previous||!deps||deps.some((value,index)=>value!==previous.deps[index]))effects.push(()=>{previous?.cleanup?.();slots[i]={deps,cleanup:effect()};});}};
-  return {react,reset(){cursor=0;},flush(){for(const effect of effects.splice(0))effect();}};
-}
-const elements=(node,predicate)=>{
-  if(Array.isArray(node))return node.flatMap(child=>elements(child,predicate));
-  if(!node||typeof node!=='object'||!node.props)return [];
-  return [...(predicate(node)?[node]:[]),...Object.values(node.props).flatMap(value=>elements(value,predicate))];
-};
-const text=node=>Array.isArray(node)?node.map(text).join(''):node==null||typeof node==='boolean'?'':typeof node!=='object'?String(node):text(node.props?.children);
-const settle=async()=>{for(let i=0;i<5;i++)await new Promise(resolve=>setImmediate(resolve));};
-function mountRelease(props,responses){
-  const require=createRequire(import.meta.url),React=require('react'),{transformSync}=require('esbuild'),hooks=fakeHooks(React);
-  const calls=[],fetchImpl=async(url,init)=>{calls.push({url:String(url),method:init.method});const next=responses.shift();
-    if(typeof next==='function')return next();return {ok:next.status>=200&&next.status<300,status:next.status,json:async()=>next.body};};
-  const lib={...release,readRoomRelease:input=>release.readRoomRelease({...input,fetchImpl}),publishRoomRelease:input=>release.publishRoomRelease({...input,fetchImpl})};
-  const stub=()=>null;
-  const module={exports:{}};
-  runInNewContext(transformSync(readFileSync(new URL('../components/studio/room-release.tsx',import.meta.url),'utf8'),{loader:'tsx',format:'cjs',jsx:'automatic'}).code,
-    {module,exports:module.exports,AbortController,require:name=>name==='react'?hooks.react:name==='../../lib/room-release.mjs'?lib
-      :name==='../../lib/blocker-view.mjs'?{...blockers,runBlockerAction:(action,options)=>blockers.runBlockerAction(action,{...options,fetchImpl})}
-      :name==='../ui/kit'?{Badge:stub,Button:stub,cn:(...names)=>names.filter(Boolean).join(' '),TechnicalDetails:stub}:name==='../ui/dialog'?{Dialog:stub}
-      :name==='../../../runtime/navigation'?{__esModule:true,default:stub}:require(name)});
-  const busy=[],published=[],focused=[];
-  const render=()=>{hooks.reset();const tree=module.exports.RoomRelease({operatorId:'north',roomId:'north-a',roomName:'Norr A',eligible:true,
-    onBusyChange:value=>busy.push(value),onPublished:value=>published.push(value),...props});
-    // React fäster ref före effekterna; här får kvittots ref en nod som noterar fokus.
-    for(const node of elements(tree,node=>node.props.tabIndex===-1&&node.props.ref))node.props.ref.current??={focus:()=>focused.push(true)};
-    hooks.flush();return tree;};
-  const find=action=>elements(render(),node=>node.props['data-action']===action)[0];
-  render();
-  // Som React: rendera om efter ett klick så att effekterna startar, vänta på svaren och rendera igen.
-  const idle=async()=>{render();await settle();render();};
-  return {render,find,idle,calls,busy,published,focused,responses,
-    dialog:()=>elements(render(),node=>node.props.title==='Det här ändras jämfört med det publicerade')[0],
-    row:()=>elements(render(),node=>node.props['data-release-state']!==undefined)[0],
-    reloadButton:()=>elements(render(),node=>text(node.props.children)==='Läs in igen'&&typeof node.props.onClick==='function')[0],
-    announced:()=>text(elements(render(),node=>node.props.role==='status'&&node.props.className==='sr-only')[0].props.children),
-    receipt:()=>elements(render(),node=>node.props['data-release-receipt']==='')[0]};
-}
-
-test('Publicera nu sends one request for a double click, reports busy, and after an error waits for a new read',async()=>{
-  let answer;
-  const h=mountRelease({},[{status:200,body:preview()}]);
-  await h.idle();
-  assert.equal(h.announced(),'1 ändring ej publicerad');
-  assert.equal(h.receipt().props.role,'status','the receipt region exists before any receipt');
-  h.responses.push({status:200,body:preview()});h.find('room-release').props.onClick();
-  assert.equal(h.announced(),'1 ändring ej publicerad','a re-read does not announce the loading hint');
-  await h.idle();assert.equal(h.dialog().props.open,true);
-  h.responses.push(()=>new Promise(resolve=>{answer=resolve;}));
-  const confirm=h.find('room-release-confirm');assert.equal(confirm.props.disabled,false);
-  confirm.props.onClick();confirm.props.onClick();await h.idle();
-  assert.equal(h.calls.filter(call=>call.method==='POST').length,1,'the second click is held by the lock');
-  assert.deepEqual(h.busy,[true]);assert.equal(h.find('room-release-confirm').props.disabled,true,'inactive while publishing');
-  answer({ok:false,status:409,json:async()=>({error:'studio_conflict',code:'studio_conflict',step:'package'})});await h.idle();
-  assert.deepEqual(h.busy,[true,false]);
-  assert.match(text(elements(h.dialog().props.children,node=>node.props.role==='alert')[0]?.props.children),/Bolagets publicering har ändrats/);
-  assert.equal(h.find('room-release-confirm').props.disabled,true,'an error requires a new read first');
-  h.find('room-release-confirm').props.onClick();await h.idle();
-  assert.equal(h.calls.filter(call=>call.method==='POST').length,1,'no second POST before the preview is read again');
-  h.responses.push({status:200,body:preview()});h.reloadButton().props.onClick();await h.idle();
-  assert.equal(h.find('room-release-confirm').props.disabled,false,'a fresh preview unlocks Publicera nu');
-  h.responses.push({status:200,body:receipt()},{status:200,body:preview({changed:false,changes:[]})});
-  h.find('room-release-confirm').props.onClick();await h.idle();
-  assert.equal(h.published.length,1);assert.equal(h.dialog().props.open,false);
-  assert.match(text(h.receipt().props.children),/^Publicerat · version 8/);assert.deepEqual(h.focused,[true],'focus moves to the receipt');
-  await h.idle();assert.equal(h.calls.at(-1).method,'GET','the comparison is read again after the receipt');
-  assert.equal(h.announced(),roomReleaseButton({status:'ready',preview:preview({changed:false,changes:[]})}).hint,'the status region announces the button hint');
-});
-
-test('unsaved edits and nothing to publish leave the row without Publicera and say why',async()=>{
-  const waiting=mountRelease({blockedBy:'Spara spelbordets ändringar först'},[{status:200,body:preview()}]);
-  await waiting.idle();
-  assert.equal(waiting.find('room-release'),undefined,'no inactive primary while the editor holds unsaved edits');
-  assert.equal(waiting.row().props['data-release-state'],'waiting');assert.match(text(waiting.row()),/Kan inte publiceras än: spara spelbordets ändringar först/);
-  const same=mountRelease({},[{status:200,body:preview({changed:false,changes:[]})}]);
-  await same.idle();
-  assert.equal(same.find('room-release'),undefined);assert.match(text(same.row()),/^.*Inget att publicera: /);
-  const ready=mountRelease({},[{status:200,body:preview()}]);
-  await ready.idle();assert.equal(ready.row().props['data-release-state'],'ready');assert.ok(ready.find('room-release'));
-});
-
-test('the measurement blocker is a button that measures the dealer clips and reads the comparison again',async()=>{
-  const sha='b'.repeat(64),clip={id:'clip-1',revision:'r1',sha256:sha,contentType:'video/mp4',classification:{dealerId:'dragan'}};
-  const blocked=preview({ready:false,blockers:[{area:'speech',code:'studio_room_game_material_unavailable',materialReason:'native_material_measurement_missing'}]});
-  const h=mountRelease({},[{status:200,body:blocked}]);
-  await h.idle();
-  h.responses.push({status:200,body:blocked});h.find('room-release').props.onClick();await h.idle();
-  const button=h.find('blocker-measure');assert.ok(button,'a button, not a link away');
-  assert.equal(text(button.props.children),'Mät omätta klipp');
-  h.responses.push({status:200,body:{videos:[clip,{...clip,id:'other',classification:{dealerId:'paow'}}]}},
-    {status:200,body:{media:{id:'clip-1',revision:'r2',mediaTiming:{frames:10}}}},{status:200,body:preview()});
-  button.props.onClick();await h.idle();await h.idle();
-  const after=h.calls.slice(-3).map(call=>call.method+' '+call.url.replace(/\?.*/,''));
-  assert.equal(after[0],'GET /studio/api/videos');assert.equal(after[1],'POST /studio/api/videos/measure-timing');
-  assert.match(after[2],/^GET .*\/api\/admin\/room-release$/,'the comparison is read again after measuring');
 });

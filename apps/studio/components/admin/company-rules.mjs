@@ -1,5 +1,5 @@
-// Bolagets regler: vad som godkänns ur serverns svar, adressnamnet och felen i ord. Ren modul utan React, så att
-// gamla Admins formulär (components/company-form.ts) och nya Admins flöden delar samma regler.
+// Bolagets regler: vad som godkänns ur serverns svar, adressnamnet och felen i ord. Ren modul utan React, delad av
+// Admins bolagsflöden.
 const identifier = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/.test(value);
 
 export function isCompanyIdentity(value) {

@@ -61,10 +61,15 @@ export function checkAdminArtifacts({ html, assets, tokens }) {
   }
 }
 
-export function checkAdminBuild(directory = resolve(repo, 'apps/studio/design-preview-build/admin')) {
+// Klientbyggets dokument: den interna lobbyn (/admin/lobby) och den publika (/lobby). Gamla Admins dokument
+// byggs inte längre; Admins sidor är Next-sidor och prövas av checkToolStylesheetRoutes nedan.
+export const CLIENT_DOCUMENTS = Object.freeze([['lobby', '/admin/_assets/lobby/'], ['public-lobby', '/lobby/_assets/lobby/']]);
+const clientBuild = resolve(repo, 'apps/studio/design-preview-build');
+
+export function checkAdminBuild(directory = resolve(clientBuild, 'lobby'), assetBase = '/admin/_assets/lobby/') {
   const html = readFileSync(resolve(directory, 'index.html'), 'utf8');
   const { styles, scripts } = documentAssets(html);
-  const base = new URL('https://admin-build.invalid/admin/_assets/admin/');
+  const base = new URL(assetBase, 'https://admin-build.invalid');
   const assets = new Map();
   const readAsset = (href, required) => {
     assert.ok(href, 'stylesheet href is missing');
@@ -112,7 +117,7 @@ export function checkToolStylesheetRoutes(dist = resolve(repo, 'apps/studio/.nex
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  checkAdminBuild(process.argv[2]);
+  for (const [name, assetBase] of CLIENT_DOCUMENTS) checkAdminBuild(resolve(process.argv[2] ?? clientBuild, name), assetBase);
   const toolRoutes = checkToolStylesheetRoutes(process.argv[3]);
-  console.log(`Admin build: linked CSS, saved-theme delivery and tool stylesheet on ${toolRoutes.length} Admin page(s) verified`);
+  console.log(`Client build: linked CSS and saved-theme delivery in ${CLIENT_DOCUMENTS.length} lobby document(s); tool stylesheet on ${toolRoutes.length} Admin page(s) verified`);
 }

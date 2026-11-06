@@ -111,49 +111,6 @@ function nodes(node, predicate) {
   return [...(predicate(node) ? [node] : []), ...nodes(node.props?.children, predicate)];
 }
 
-test('native administration preserves its standalone shell, embeds without a second main landmark and leaves logout to the Admin menu', () => {
-  const module = { exports: {} }, views = [];
-  const nativeSource = readFileSync(new URL('./native-administration.tsx', import.meta.url), 'utf8');
-  vm.runInNewContext(transformSync(nativeSource, {
-    filename: 'native-administration.tsx',
-    jsc: { parser: { syntax: 'typescript', tsx: true }, transform: { react: { runtime: 'automatic' } } },
-    module: { type: 'commonjs' },
-  }).code, { module, exports: module.exports,
-    require: name => name === './studio-administration'
-      ? { StudioAdministration: props => { views.push(props); return React.createElement('section', { 'data-native-view': true }); }, StudioAdminUiError: Error, createStudioAdminClient: () => ({ available: () => false, request: () => assert.fail('render must not send commands') }) }
-      : name === './moving-drift-controls' ? { MovingDriftControls: () => React.createElement('section', { 'data-moving-drift': true }) }
-      : name === '../lib/studio-login-client.mjs' ? assert.fail('the page has no session control of its own')
-        : name.endsWith('.module.css')
-          ? { __esModule: true, default: {} } : require(name),
-  });
-  const sharedRead = { actions: ['players'] };
-  const props = { apiBase: '/studio/api/admin', availableActions: ['GET overview'], gameOrigin: 'https://game.fixture.invalid', initialGroup: 'integrations', sections: ['players'], sharedRead };
-  const standalone = renderToStaticMarkup(React.createElement(module.exports.NativeAdministration, props));
-  assert.match(standalone, /^<main\b/);
-  assert.equal(renderToStaticMarkup(React.createElement(module.exports.NativeAdministration, { ...props, embedded: false })), standalone);
-  const embedded = renderToStaticMarkup(React.createElement('main', { 'data-admin-shell': true }, React.createElement(module.exports.NativeAdministration, { ...props, embedded: true })));
-  assert.equal([...embedded.matchAll(/<main\b/g)].length, 1, 'the surrounding Admin owns the page landmark');
-  assert.match(embedded, /<section data-native-view="true">/);
-  assert.doesNotMatch(standalone + embedded, /Logga ut/);
-  for (const view of views) {
-    for (const name of ['apiBase', 'availableActions', 'gameOrigin', 'initialGroup', 'sections', 'sharedRead']) assert.equal(view[name], props[name]);
-    assert.equal(view.readIdentity, 'response-headers-v1');
-    assert.equal(typeof view.session, 'function');
-    assert.equal(Object.hasOwn(view, 'sessionAction'), false);
-  }
-  for (const view of views.slice(0, 2)) {
-    assert.equal(view.companyTeamLabel, undefined);
-    assert.equal(view.showGroupNavigation, true);
-    assert.equal(view.embedded, false);
-  }
-  // Embedded, the Admin page's template owns heading and notes, so no team label travels with the view.
-  assert.equal(views[2].companyTeamLabel, undefined);
-  assert.equal(views[2].embedded, true);
-  assert.equal(views[2].showGroupNavigation, false);
-  assert.equal(typeof views[2].renderOperations, 'function');
-  assert.match(renderToStaticMarkup(views[2].renderOperations({ username: 'fixture-admin', role: 'admin' })), /data-moving-drift/);
-});
-
 function buttons(tree, text) { return nodes(tree, node => node.type === 'button' && node.props.children === text); }
 // Controls are found by their command, form fields or data attributes, never by their words,
 // so a wording change in the UI does not break a test of what the control does.

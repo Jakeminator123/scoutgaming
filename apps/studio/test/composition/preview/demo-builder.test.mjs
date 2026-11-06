@@ -1,9 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-import {createRequire} from 'node:module';
-import vm from 'node:vm';
-import * as demoLib from '../../../client/admin/lib/demo-builder.mjs';
 import {DEMO_KEY_SCOPES,DEMO_STEPS,DemoError,chooseCompany,chooseDealer,chooseRoom,creditDemo,demoCompanies,demoCreditReceipt,demoCredits,demoDealers,demoDisplayName,demoErrorMessage,demoFormRequirement,demoKeyName,demoLaunchLink,demoPermissions,demoReceipt,demoRooms,
   editDemo,expiryText,goToStep,initialDemoState,launchDemo,nextLabel,nextStep,previousStep,reachableStep,readCreditAmount,readDemoCatalog,revokeDemoKey,stepRequirement} from '../../../client/admin/lib/demo-builder.mjs';
 import {approvedPartnerLaunchUrl} from '../../../lib/partner-launch-url.mjs';
@@ -269,81 +265,4 @@ test('/admin/demo is a served Admin page and a valid return address',()=>{
   assert.equal(designPreviewPages.has('demo'),true);
   assert.equal(designPreviewReturnTo('/admin/demo'),'/admin/demo');
   assert.equal(designPreviewReturnTo('/studio/admin/demo?operator=johns-bet'),'/admin/demo?operator=johns-bet');
-});
-
-// Sidan renderad på servern med kitets riktiga komponenter (components/ui, klientens React och paket).
-// Demo-byggarens egna hooks ersätts: useState ger tillstånden i `slots` i den ordning sidan anropar dem
-// (DemoBuilder: katalog, session, uppdatering, demon, lansering, återkallelse, krediter, bekräftelse;
-// därefter kvittots Kopiera och Fyll på när demon är klar). Kitets komponenter har riktiga hooks.
-const {transformSync}=createRequire(import.meta.url)('esbuild');
-const clientRequire=createRequire(new URL('../../../client/admin/components/ui/kit.tsx',import.meta.url));
-const ClientReact=clientRequire('react'),{renderToStaticMarkup}=clientRequire('react-dom/server');
-function renderDemo(slots){
-  let slot=0;
-  const hooks={...ClientReact,useState:()=>[slots[slot++],()=>{}],useEffect:()=>{},useMemo:fn=>fn(),useRef:current=>({current})};
-  const Link=({href,children,...rest})=>ClientReact.createElement('a',{href,...rest},children);
-  const navigation={__esModule:true,default:Link,usePathname:()=>'/admin/demo',useSearchParams:()=>new URLSearchParams()};
-  const modules=new Map();
-  const load=url=>{
-    if(modules.has(url.href))return modules.get(url.href).exports;
-    const module={exports:{}};modules.set(url.href,module);
-    const own=createRequire(url),demo=url.pathname.endsWith('/demo-builder.tsx');
-    const resolve=name=>name==='react'?(demo?hooks:ClientReact):name==='react/jsx-runtime'?clientRequire(name):name.endsWith('/runtime/navigation')?navigation
-      :name.endsWith('/lib/demo-builder.mjs')?demoLib:name.startsWith('.')&&!/\.m?js$/.test(name)?load(new URL(name+(name.endsWith('.tsx')?'':'.tsx'),url))
-      :name.startsWith('.')?own(name):clientRequire(name);
-    vm.runInNewContext(transformSync(readFileSync(url,'utf8'),{loader:'tsx',format:'cjs',jsx:'automatic'}).code,{module,exports:module.exports,require:resolve,URL,URLSearchParams,setTimeout,clearTimeout},{filename:url.pathname});
-    return module.exports;
-  };
-  return renderToStaticMarkup(ClientReact.createElement(load(new URL('../../../client/admin/components/studio/demo-builder.tsx',import.meta.url)).DemoBuilder));
-}
-const step4State=()=>{
-  const state=nextStep(chooseCompany(initialDemoState(),'op-johns'));
-  return editDemo(nextStep(nextStep(chooseRoom(state,demoRooms(administration(),'op-johns')[0]))),'name','Johns demo');
-};
-const renderDemoStep4=()=>renderDemo([{status:'ready',value:administration()},{status:'ready',value:demoPermissions(adminSession())},0,step4State(),{phase:'idle'},{phase:'idle'},{status:'ready',value:null},null]);
-// Synligt innehåll och de hopfällda tekniska detaljerna längst ner. En länks mål (href) syns inte för
-// användaren, så id:n i adresser räknas inte som synliga; text och övriga attribut gör det.
-const visible=html=>html.slice(0,html.indexOf('<details')).replace(/ href="[^"]*"/g,'');
-const technical=html=>html.slice(html.indexOf('<details'));
-
-test('Skapa demolänk is active at step 4 once the form is ready; nothing says the link comes later',()=>{
-  const html=renderDemoStep4();
-  assert.match(html,/<h2[^>]*>4\. Lansera<\/h2>/);
-  const button=html.match(/<button[^>]*>Skapa demolänk<\/button>/)?.[0];
-  assert.ok(button,'knappen finns');assert.doesNotMatch(button,/ disabled=""/,'knappen är aktiv');
-  assert.doesNotMatch(html,/Demolänk kommer senare|slås på då|knyts till bolaget/,'ingen avstängningstext');
-  assert.match(html,/få en länk att skicka/);
-  assert.match(visible(html),/Nyckeln gäller bara Johns Bet/,'sidan säger att nyckeln hör till bolaget');
-  for (const choice of ['Johns Bet','PAOW Blackjack','PAOW','Johns demo','demo-Johns demo'])assert.ok(html.includes(choice),'Din demo visar '+choice);
-  assert.equal('DEMO_LAUNCH_ENABLED' in demoLib,false);assert.equal('DEMO_LAUNCH_OFF_TEXT' in demoLib,false);
-});
-
-test('identities stay in Tekniska detaljer: company, table, dealer and the server actions are not in the visible page',()=>{
-  const html=renderDemoStep4();
-  assert.ok(html.includes('<details'),'Tekniska detaljer finns');
-  for (const id of ['op-johns','johns-bet','room-paow','apikeys/']) {
-    assert.equal(visible(html).includes(id),false,id+' syns inte utanför Tekniska detaljer');
-    assert.ok(technical(html).includes(id),id+' finns i Tekniska detaljer');
-  }
-  assert.match(visible(html),/<h1[^>]*>Skapa demo/,'kitets sidrubrik');
-  assert.match(visible(html),/aria-current="step"[^>]*>.*4<\/span><span[^>]*>Lansera/,'stegraden står på Lansera');
-  assert.equal(html.includes('<dialog'),true,'Återkalla har sin bekräftelsedialog');
-  assert.doesNotMatch(html,/Återkalla nyckeln .*\?<\/h2>/,'bekräftelsen är stängd tills den öppnas');
-});
-
-test('the receipt keeps Kopiera, Fyll på and Återkalla; the demo player and key ids are only in Tekniska detaljer',()=>{
-  const state=step4State(),key={id:'key-1',name:'demo-Johns demo'};
-  const value={key,displayName:'Johns demo',link:`${ORIGIN}/game?launch=aaa.bbb.ccc&operator=johns-bet&table=room-paow&dealer=paow`,receipt:{playerRef:'p-77',playerId:'test-1a2b3c',balance:1000,currency:'EUR',expiresIn:21600}};
-  const html=renderDemo([{status:'ready',value:administration()},{status:'ready',value:demoPermissions(adminSession())},0,state,{phase:'done',value},{phase:'idle'},{status:'ready',value:null},null,
-    'idle','',{phase:'idle'},{balance:1000,currency:'EUR'}]);
-  assert.match(html,/<h2[^>]*>Demon är klar<\/h2>/);
-  assert.ok(html.includes(`value="${value.link.replaceAll('&','&amp;')}"`),'länken står i rutan');
-  for (const label of ['Kopiera','Fyll på','Återkalla nyckeln','Skapa en ny demo','6 timmar'])assert.ok(visible(html).includes(label),label);
-  for (const id of ['test-1a2b3c','p-77','key-1']) {
-    assert.equal(visible(html).replace(/value="[^"]*"/,'').includes(id),false,id+' syns inte i kvittot');
-    assert.ok(technical(html).includes(id),id+' finns i Tekniska detaljer');
-  }
-  assert.equal(visible(html).match(/ \(klart\)/g)?.length,DEMO_STEPS.length,'stegraden visar alla fyra steg klara');
-  assert.doesNotMatch(visible(html).slice(0,visible(html).indexOf('</ol>')),/<button/,'en klar demos steg går inte att välja');
-  assert.doesNotMatch(visible(html),/<button[^>]*>Ändra<\/button>/,'en klar demo ändras inte, den görs om');
 });

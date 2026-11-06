@@ -99,7 +99,8 @@ Verktyg som flyttas oförändrat från `client/admin` står i verktygsytan (`com
 
 Admin ligger på `/admin` (`apps/studio/app/admin`, `apps/studio/components/admin`). Adressen under bygget,
 `/admin/ny/...`, och gamla Admins adresser leder vidare till sidorna (`apps/studio/lib/admin-old-addresses.mjs`,
-`apps/studio/components/admin/old-links.mjs`). Gamla Admins sidor nås inte längre. Rutten
+`apps/studio/components/admin/old-links.mjs`). Gamla Admins bunt (`client/admin/entry.tsx`), dess sidor och proven
+för dem är raderade; klientbygget gör bara lobbyns två paket och assistentens chattimport. Rutten
 `apps/studio/app/admin/[...path]/route.ts` bär bara katalogen och filerna (`_data`, `_assets`) och den interna
 lobbyn (`/admin/lobby`).
 
@@ -125,9 +126,11 @@ Kvar av steg 3:
 - Flytta det Admin lånar ur `client/admin` (klippkartan, dialogerna, uppladdningen och deras moduler),
   verktygsytans stilmall och proven som hör till, och rätta Atlas-ankarna i `tools/system-map/relations.json` i
   samma PR.
-- Radera det bara gamla Admin använde: resten av `client/admin`, de gamla Admin-komponenterna i `components/`,
-  klientmodulerna i `lib/`, Admins del av esbuild-bygget och proven för dem. Assistentens chattimport och dess
-  byggsteg (`client/build.mjs`, `public/assistant-widget.js`) flyttas först.
+- Talverktygens kod (Taldrift, Svarsbibliotek, Dialogtest och det de bär: `components/studio-administration.tsx`,
+  `components/shared-table-proof.tsx`, `lib/studio-navigation.mjs`, `lib/admin-system-sections.mjs` med flera) står
+  kvar oanvänd tills talet är beslutat; raderas eller flyttas då.
+- Assistentens chattimport byggs fortfarande ur `client/admin/lib/dealers/dealer-chat-import.mjs` av `client/build.mjs`
+  och följer med när det lånade flyttas.
 - Skriva om användarguiden (`apps/studio/docs/README.md`), som från rubriken Menyn fortfarande beskriver gamla Admin.
 
 ## Kända fel att inte bygga in igen

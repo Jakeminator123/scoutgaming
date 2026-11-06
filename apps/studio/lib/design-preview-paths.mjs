@@ -1,5 +1,6 @@
 import {ADMIN_RETIRED_DOCUMENTS,adminDocumentHref} from '../../../packages/navigation/admin-workspace-routes.mjs';
-// Static documents the Admin bundle serves. Retired addresses stay listed so the server can redirect them.
+// Gamla Admins adresser (bunten är borta). De står kvar så att inloggningens returadress och omdirigeringen till
+// Admins Next-sidor känner igen dem.
 export const designPreviewPages = new Set([...Object.keys(ADMIN_RETIRED_DOCUMENTS).map(path=>path.slice(7)),'', 'dealers', 'scenes', 'material', 'companies', 'accounts', 'system', 'guide', 'demo',
   'tools', 'structure', 'deletion', 'rooms', 'clips', 'assets', 'drift', 'ekonomi', 'replies', 'dealer-agent', 'dealer-studio',
   'admin/accounts', 'admin/players', 'admin/payments', 'admin/api', 'admin/log', 'ai/models', 'ai/chat', 'openclaw', 'players']);

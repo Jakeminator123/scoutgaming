@@ -1,7 +1,7 @@
 'use client';
 
-// Dealerns sida Klipp: gamla Admins klippkarta hel, med samma anrop och samma sparning. Sidan kopplar ihop samma
-// delar som client/admin/entry.tsx och dealer-hub.tsx gör i gamla Admin. Klippkartan vaktar själv osparat arbete.
+// Dealerns sida Klipp: gamla Admins klippkarta hel, med samma anrop och samma sparning. Sidan kopplar ihop de delar
+// som gamla Admins dealersida gjorde (den är borttagen). Klippkartan vaktar själv osparat arbete.
 import React, { useCallback, useMemo, useState } from 'react';
 import { Upload } from 'lucide-react';
 import Link, { useSearchParams } from '../../client/runtime/navigation';

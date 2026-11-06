@@ -13,8 +13,9 @@ import { createMediaLayout } from '../../../../../packages/studio-registry/serve
 import { createMediaRuntimeServices } from '../../../../../packages/studio-registry/server/media-runtime.mjs';
 
 test('preview documents and assets have exact route boundaries', () => {
-  assert.equal(designPreviewFile([]), 'admin/index.html');
-  assert.equal(designPreviewFile(['admin','operators']), 'admin/index.html');
+  // Gamla Admins dokument (admin/index.html) finns inte längre: Admins sidor är Next-sidor.
+  for (const path of [[], ['dealers'], ['admin','operators']]) assert.equal(designPreviewFile(path), null);
+  assert.equal(designPreviewFile(['_assets','admin','chat-import.js']), 'admin/chat-import.js');
   assert.equal(designPreviewFile(['lobby']), 'lobby/index.html');
   assert.equal(designPreviewFile(['_assets','lobby','images','dealers','astrid.jpg']), 'lobby/images/dealers/astrid.jpg');
   for (const path of [['api'], ['_assets','admin','..','private.js'], ['_assets','admin','.env'],
@@ -310,24 +311,31 @@ test('every asset request reauthorizes, rejects writes, streams ranges and sends
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
-test('staff permits Blob; public lobby permits D-ID; assets retain same-origin policy', async () => {
+test('staff files keep same-origin policy and old Admin documents are gone; public lobby permits D-ID', async () => {
   const root = await mkdtemp(join(tmpdir(), 'croupier-design-import-'));
   try {
-    for (const surface of ['admin', 'lobby', 'public-lobby']) {
-      await mkdir(join(root, surface));
+    for (const surface of ['admin', 'lobby', 'public-lobby']) await mkdir(join(root, surface));
+    await writeFile(join(root, 'admin', 'chat-import.js'), 'void 0;');
+    for (const surface of ['lobby', 'public-lobby']) {
       await writeFile(join(root, surface, 'index.html'), '<!doctype html>');
       await writeFile(join(root, surface, 'app.js'), 'void 0;');
     }
     let authorizations = 0;
     const authorize = async () => { authorizations++; };
-    const documents = [[], ['dealers'], ['dealers', 'vera'], ['scenes'], ['companies'], ['companies', 'north'], ['rooms', 'room-1'], ['system'], ['guide']];
-    for (const segments of [...documents, ['lobby'], ['_assets', 'admin', 'app.js'], ['_assets', 'lobby', 'app.js']]) {
+    // Gamla Admins dokument: inget svar med Blob-tillstånd, bara 404 (rutten skickar dem vidare innan de når hit).
+    const documents = [['dealers'], ['dealers', 'vera'], ['scenes'], ['companies'], ['companies', 'north'], ['rooms', 'room-1'], ['system'], ['guide']];
+    for (const segments of documents) {
+      const response = await serveDesignPreview(new Request('https://studio.test/admin/' + segments.join('/')), segments, { root, authorize });
+      assert.equal(response.status, 404, segments.join('/'));
+      assert.doesNotMatch(response.headers.get('content-security-policy'), /vercel\.com|frame-src 'self'/);
+    }
+    for (const segments of [['lobby'], ['_assets', 'admin', 'chat-import.js'], ['_assets', 'lobby', 'app.js']]) {
       const response = await serveDesignPreview(new Request('https://studio.test/admin/' + segments.join('/')), segments, { root, authorize });
       assert.equal(response.status, 200);
       const csp = response.headers.get('content-security-policy');
       const connect = csp.split(';').find(directive => directive.trim().startsWith('connect-src')).trim();
-      assert.equal(connect, documents.includes(segments) ? "connect-src 'self' https://vercel.com/api/blob https://vercel.com/api/blob/" : "connect-src 'self'");
-      assert.match(csp, documents.includes(segments) ? /frame-src 'self';/ : /frame-src 'none';/);
+      assert.equal(connect, "connect-src 'self'");
+      assert.match(csp, /frame-src 'none';/);
       assert.match(csp, /script-src 'self';/);
       assert.match(csp, /img-src 'self' blob: data:;/);
       assert.match(csp, /media-src 'self' blob:;/);
@@ -353,10 +361,10 @@ test('only lobby images and videos are browser-cacheable; documents, scripts and
   try {
     for (const surface of ['admin', 'lobby', 'public-lobby']) {
       await mkdir(join(root, surface));
+      if (surface === 'admin') { await writeFile(join(root, surface, 'chat-import.js'), 'void 0;'); continue; }
       await writeFile(join(root, surface, 'index.html'), '<!doctype html>');
       await writeFile(join(root, surface, 'app.js'), 'void 0;');
       await writeFile(join(root, surface, 'theme.css'), ':root{}');
-      if (surface === 'admin') continue;
       await mkdir(join(root, surface, 'images', 'dealers'), { recursive: true });
       await mkdir(join(root, surface, 'videos', 'dealers'), { recursive: true });
       await writeFile(join(root, surface, 'images', 'dealers', 'astrid.jpg'), '0123456789');
@@ -386,7 +394,7 @@ test('only lobby images and videos are browser-cacheable; documents, scripts and
       assert.equal((await serve(missing)).headers.get('cache-control'), 'private, no-store');
     }
     const documentsAndCode = [
-      [admin, []], [admin, ['lobby']], [admin, ['_assets', 'admin', 'app.js']], [admin, ['_assets', 'lobby', 'app.js']],
+      [admin, ['lobby']], [admin, ['_assets', 'admin', 'chat-import.js']], [admin, ['_assets', 'lobby', 'app.js']],
       [admin, ['_assets', 'lobby', 'theme.css']], [admin, ['_assets', 'fonts', 'inter.woff2']],
       [lobby, []], [lobby, ['_assets', 'lobby', 'app.js']], [lobby, ['_assets', 'lobby', 'theme.css']], [lobby, ['_assets', 'fonts', 'inter.woff2']],
     ];
@@ -396,7 +404,7 @@ test('only lobby images and videos are browser-cacheable; documents, scripts and
       assert.equal(response.headers.get('cache-control'), 'private, no-store', segments.join('/'));
       await response.text();
     }
-    assert.equal((await lobby(['_assets', 'admin', 'app.js'])).headers.get('cache-control'), 'private, no-store');
+    assert.equal((await lobby(['_assets', 'admin', 'chat-import.js'])).headers.get('cache-control'), 'private, no-store');
     await uncached.text();
   } finally { await rm(root, { recursive: true, force: true }); }
 });

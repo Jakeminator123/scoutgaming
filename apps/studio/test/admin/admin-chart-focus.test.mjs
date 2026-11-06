@@ -5,16 +5,12 @@ import {createRequire} from 'node:module';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {build} from 'esbuild';
 
-// Measure keyboard focus in the rendered Admin controls, including forced colours.
+// Measure keyboard focus in the rendered Admin button (the kit), including forced colours. Old Admin's chart is gone.
 // Class names, colour tokens, outline widths and corner radii are implementation choices.
 const admin=fileURLToPath(new URL('../../client/admin/',import.meta.url));
 const browserModule=process.env.CROUPIER_BROWSER_FIXTURE_MODULE;
 const alias={react:fileURLToPath(new URL('../../node_modules/react',import.meta.url)),'react-dom':fileURLToPath(new URL('../../node_modules/react-dom',import.meta.url))};
-const fixture=`import {ChartContainer} from './components/ui/chart';import {Button} from './components/ui/kit';import {BarChart,Bar,XAxis} from 'recharts';
-const data=[{day:'mån',value:3},{day:'tis',value:5}];
-export const Chart=()=><ChartContainer config={{value:{label:'Värde',color:'var(--sg-lime)'}}} style={{width:320,height:180}}>
-  <BarChart accessibilityLayer data={data} width={320} height={180}><XAxis dataKey="day"/><Bar dataKey="value" fill="var(--color-value)"/></BarChart>
-</ChartContainer>;`;
+const fixture=`import {Button} from './components/ui/kit';`;
 const bundle=(entry,options)=>build({stdin:{contents:entry,resolveDir:admin,loader:'tsx'},bundle:true,write:false,jsx:'automatic',alias,
   define:{'process.env.NODE_ENV':'"production"'},logLevel:'silent',...options}).then(result=>result.outputFiles[0].text);
 // Kontrast enligt WCAG 2.x utifrån webbläsarens beräknade rgb()-färger.
@@ -26,11 +22,11 @@ function contrast(a,b){
   return (light+0.05)/(dark+0.05);
 }
 
-test('Admin button and chart retain visible keyboard focus and contrast in both themes and forced colours',{skip:!browserModule},async () => {
+test('Admin button retains visible keyboard focus and contrast in both themes and forced colours',{skip:!browserModule},async () => {
   const [{default:postcss},{default:tailwind}]=await Promise.all([import(pathToFileURL(createRequire(admin).resolve('postcss')).href),import(pathToFileURL(createRequire(admin).resolve('@tailwindcss/postcss')).href)]);
   const globals=new URL('../../client/admin/app/globals.css',import.meta.url);
   const css=(await postcss([tailwind({base:admin})]).process(await readFile(globals,'utf8'),{from:fileURLToPath(globals)})).css;
-  const script=await bundle(fixture+`\nimport {createRoot} from 'react-dom/client';createRoot(document.getElementById('root')).render(<><button id="before">Före</button><div id="surface" style={{background:'var(--sg-surface)',padding:20}}><Button id="control">Åtgärd</Button><Chart/></div></>);`,{platform:'browser',format:'iife'});
+  const script=await bundle(fixture+`\nimport {createRoot} from 'react-dom/client';createRoot(document.getElementById('root')).render(<><button id="before">Före</button><div id="surface" style={{background:'var(--sg-surface)',padding:20}}><Button id="control">Åtgärd</Button></div></>);`,{platform:'browser',format:'iife'});
   const {chromium}=await import(pathToFileURL(browserModule).href);
   const browser=await chromium.launch({headless:true,...(process.env.CROUPIER_BROWSER_FIXTURE_CHANNEL?{channel:process.env.CROUPIER_BROWSER_FIXTURE_CHANNEL}:{})});
   try{
@@ -42,9 +38,9 @@ test('Admin button and chart retain visible keyboard focus and contrast in both 
     for(const forcedColors of ['none','active'])for(const mode of ['dark','light']){
       await page.emulateMedia({forcedColors});
       await page.goto('https://admin-chart.fixture.invalid/?mode='+mode);
-      await page.locator('svg[tabindex="0"]').waitFor();
+      await page.locator('#control').waitFor();
       await page.locator('#before').focus();
-      for(const selector of ['#control','svg[tabindex="0"]']){
+      for(const selector of ['#control']){
         const control=page.locator(selector),label=`${mode}/${forcedColors}/${selector}`;
         const style=()=>control.evaluate(node=>{const css=getComputedStyle(node);return {shadow:css.boxShadow,outline:css.outline,outlineStyle:css.outlineStyle,outlineWidth:parseFloat(css.outlineWidth),outlineColor:css.outlineColor};});
         const idle=await style();

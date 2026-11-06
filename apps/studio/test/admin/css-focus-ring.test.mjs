@@ -5,19 +5,13 @@ import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import * as navigation from '../../../../packages/navigation/admin-navigation.mjs';
 import { jsxRequire } from '../fixtures/jsx-require.mjs';
 
 const browserModule = process.env.CROUPIER_BROWSER_FIXTURE_MODULE;
 
-// Render the current menus, not a copy of their classes or a source-CSS cascade.
+// Render the current menu, not a copy of its classes or a source-CSS cascade. Old Admin's sidebar is gone; the
+// partner portal's menu remains, styled by Admin's globals.css and the portal's own sheet.
 function menus() {
-  const admin = new URL('../../client/admin/components/studio/studio-sidebar.tsx', import.meta.url);
-  const { StudioMenu } = jsxRequire(admin, {
-    'next/link': { __esModule: true, default: 'a' }, 'next/navigation': { usePathname: () => '/admin' },
-    '../../lib/admin-navigation': navigation,
-    './admin-logout': { AdminLogout: () => null }, './theme-toggle': { ThemeToggle: () => null },
-  })('./studio-sidebar.tsx');
   const partner = new URL('../../components/partner/partner-operator-workspace.jsx', import.meta.url);
   const { PartnerOperatorWorkspace } = jsxRequire(partner, {
     './partner-session-actions': jsxRequire(partner)('./partner-session-actions.tsx'),
@@ -25,7 +19,6 @@ function menus() {
   })('./partner-operator-workspace.jsx');
   const operator = { id: 'focus-fixture', slug: 'focus-fixture', name: 'Fokusprov' };
   return {
-    admin: renderToStaticMarkup(React.createElement(StudioMenu)),
     partner: renderToStaticMarkup(React.createElement(PartnerOperatorWorkspace, {
       surface: 'partner', user: 'focus-fixture', apiBase: '/fixture/snapshot',
       initialSnapshot: { preview: false, operator, operators: [operator], tables: [], team: [], permissions: ['overview.read'] },
@@ -43,7 +36,7 @@ function contrast(color, background) {
   return (light + .05) / (dark + .05);
 }
 
-test('selected Admin and partner menu entries retain keyboard focus contrast in both themes and forced colours', { skip: !browserModule }, async () => {
+test('selected partner menu entries retain keyboard focus contrast in both themes and forced colours', { skip: !browserModule }, async () => {
   const require = createRequire(new URL('../../package.json', import.meta.url));
   const postcss = require('postcss'), tailwind = require('@tailwindcss/postcss');
   const globals = new URL('../../client/admin/app/globals.css', import.meta.url);
@@ -60,7 +53,7 @@ test('selected Admin and partner menu entries retain keyboard focus contrast in 
       if (url.pathname === '/theme.css') return route.fulfill({ contentType: 'text/css', body: css });
       return route.fulfill({ contentType: 'text/html', body: '<!doctype html><html class="' + url.searchParams.get('mode') + '"><head><link rel="stylesheet" href="/theme.css"></head><body><button>Före</button>' + html[url.searchParams.get('surface')] + '</body></html>' });
     });
-    for (const forcedColors of ['none', 'active']) for (const mode of ['dark', 'light']) for (const surface of ['admin', 'partner']) {
+    for (const forcedColors of ['none', 'active']) for (const mode of ['dark', 'light']) for (const surface of ['partner']) {
       await page.emulateMedia({ forcedColors });
       await page.goto('https://menu-focus.fixture.invalid/?surface=' + surface + '&mode=' + mode);
       const selected = page.locator('nav a[aria-current="page"]').first(), label = [surface, mode, forcedColors].join('/');

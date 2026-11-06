@@ -11,7 +11,7 @@ const client=new URL('../../client/',import.meta.url),ui=new URL('admin/componen
 const require=createRequire(new URL('package.json',client));
 const React=require('react'),{renderToStaticMarkup}=require('react-dom/server'),{buildSync}=require('esbuild');
 const kit=(()=>{
-  const {outputFiles:[bundle]}=buildSync({stdin:{contents:['kit','tabs','table','form','dropdown-menu','dialog','page-header','data-table'].map(name=>`export * from './${name}';`).join('\n'),resolveDir:fileURLToPath(ui),loader:'ts'},
+  const {outputFiles:[bundle]}=buildSync({stdin:{contents:['kit','tabs','form','dropdown-menu','dialog','page-header'].map(name=>`export * from './${name}';`).join('\n'),resolveDir:fileURLToPath(ui),loader:'ts'},
     bundle:true,write:false,format:'cjs',platform:'node',jsx:'automatic',external:['react','react-dom','react/*','react-dom/*'],logLevel:'silent'});
   const module={exports:{}};
   runInNewContext(bundle.text,{module,exports:module.exports,require,console,setTimeout,clearTimeout});
@@ -130,13 +130,6 @@ test('Field labels its control and describes it with the hint and the error',()=
   const described=field.match(/<input[^>]*aria-describedby="([^"]+)"/)[1].split(' ');
   for(const part of described)assert.match(field,new RegExp(`<p id="${part}"`));
   assert.equal(described.length,2);assert.match(field,/aria-invalid="true"/);assert.match(field,/role="alert"[^>]*>Namnet saknas\./);
-});
-
-test('DataTable exposes its label, sort state and row values',()=>{
-  const table=html(kit.DataTable,{label:'Bolag',rows:[{id:'a',name:'Alfa',rooms:2}],rowKey:row=>row.id,initialSort:{id:'name',dir:'asc'},columns:[
-    {id:'name',header:'Bolag',sort:row=>row.name,cell:row=>row.name},{id:'rooms',header:'Spelbord',numeric:true,cell:row=>row.rooms}]});
-  assert.match(table,/<table\b[^>]*aria-label="Bolag"/);assert.match(table,/aria-sort="ascending"/);
-  assert.match(table,/<td\b[^>]*>Alfa<\/td>/);assert.match(table,/<td\b[^>]*>2<\/td>/);
 });
 
 test('Closed Tooltip keeps its trigger; Sheet exposes its accessible title and close action',()=>{
