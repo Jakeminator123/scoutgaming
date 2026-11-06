@@ -29,7 +29,7 @@ export async function byggKlippkarta(ctx) {
     k.behaviours = k.behaviours.filter(f => f !== `vila/${andas}`);
     if (k.bySlot?.['idle.ready/']) k.bySlot['idle.ready/'] = k.bySlot['idle.ready/'].filter(r => r.file !== idle).map(r => (r.file === andas ? (({ behaviour, ...rest }) => ({ ...rest, role: 'standard' }))(r) : r));
     if (k.roles?.variant) k.roles.variant = k.roles.variant.filter(f => f !== `vila/${andas}`);
-    k.standardIdleChange = { date: new Date().toISOString().slice(0, 10), by: 'snabbläget', note: 'Jakobs regel 2026-11-05: standardvilan ska bara andas. Fabrikens idle (fingrar) rör händerna och är varianten ror-handerna_01; andning_01 är gjord ur Kevins paow_andas med aleph2.', before: idle, after: `vila/${andas}` };
+    k.standardIdleChange = { date: new Date().toISOString().slice(0, 10), by: 'snabbläget', note: 'Jakobs regel 2026-11-05: standardvilan ska bara andas. Fabrikens idle (fingrar) rör händerna och är varianten ror-handerna_01; andning_01 är gjord med wan3 med VILA som första och sista ruta.', before: idle, after: `vila/${andas}` };
     k.counts.clips = k.clips.length;
     k.counts.byKind = k.clips.reduce((a, c) => (a[c.kind] = (a[c.kind] ?? 0) + 1, a), {});
     k.counts.behaviours = k.behaviours.length;
@@ -74,7 +74,7 @@ export async function paket(ctx, { plan }) {
     `| \`admin_export/klipp/\` | ${kk.clips.filter(c => !c.folder).length} fabriksklipp (Dealer Factory v1.7.0, aleph2 på PAOW-banken) |`,
     '| `admin_export/filmed_profile.json`, `filmed_profile.json` | landningarna (35 tagningar), Admins "Importera profil" |',
     `| \`klippkarta.json\` | ${kk.counts.clips} klipp, standardvila \`${kk.vila?.[0]}\`, varianter ${kk.behaviours.join(', ')}, ${kk.speechSlots.length} talfack med den tysta gesten${kk.sceneTransitions ? ', helscens-entré/utgång' : ''} |`,
-    '| `vila/`, `vila.json` | standardvilan (bara andas, ur paow_andas) och varianterna (role variant) med V3-manifest och schema |',
+    '| `vila/`, `vila.json` | standardvilan (bara andas, wan3 med VILA först och sist) och varianterna (role variant) med V3-manifest och schema |',
     '| `gest/` | tyst gest för de tio talfacken (capability v45) |',
     '| `scen/` | helscens-entré och -utgång 1920×1080 (v46) med mätning och kontaktark |',
     `| \`material.json\` → \`material/${dir}/\` | bakgrund, bord, stol, zonloopar (V3), zoner-final.json, bakgrundsupplevelse |`,

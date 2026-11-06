@@ -11,7 +11,6 @@ import { validateStudioJobRequest } from '../../../packages/studio-registry/serv
 import { BANKS, REQUIREMENTS, createSnabblageKind, defaultChecks, defaultRoots, prepareState } from '../kinds/snabblage.mjs';
 import { createBankReader } from '../lib/bank.mjs';
 import { BANKS as UPLOAD_BANKS, localBank, parseSums, uploadBank } from '../tools/upload-bank.mjs';
-import { PAOW_ANDAS_SHA } from '../pipelines/snabblage/lib/dealer.mjs';
 
 const code = expected => error => error?.code === expected;
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -37,7 +36,6 @@ function memoryBlob() {
 }
 
 test('the bank upload writes the BANK.json the worker reads, checks sha256, skips matching files and writes BANK.json last', async () => {
-  assert.equal(UPLOAD_BANKS.paow.find(([path]) => path === 'paow_andas.mp4')[3], PAOW_ANDAS_SHA, 'the pinned paow_andas is the one the dealer step checks');
   assert.deepEqual(Object.keys(UPLOAD_BANKS).sort(), Object.values(BANKS).sort(), 'one upload list per bank the adapter hydrates');
   assert.deepEqual(parseSums(`${'a'.repeat(64)}  motion_blocks/block_01.mp4\r\n`), new Map([['motion_blocks/block_01.mp4', 'a'.repeat(64)]]));
   const spec = UPLOAD_BANKS['snabblage-material'], saved = spec.map(row => [...row]);

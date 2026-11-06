@@ -3,7 +3,7 @@
 // databasadress, Blob-token och styrtoken når alltså aldrig biblioteket eller verktygen det startar
 // (biblioteket ärver process.env till ffmpeg, Python och Dealer Factory).
 //
-// Begäran kommer som en rad JSON på stdin: {namn, steg, send, indata?, val, tvinga, roots, tools}.
+// Begäran kommer som en rad JSON på stdin: {namn, steg, send, indata?, val, tvinga, klipp?, roots, tools}.
 // Svaret är rader JSON på stdout: {type:'plan'|'betalt'|'rad'|'log', …} medan steget kör och sist
 // {type:'result', …} eller {type:'error', message}. Stegen och planen är exakt CLI:ts (snabblage.mjs
 // i källmappen, SOURCE.md): plan → plan.json och plan.md; ett steg kräver en aktuell plan.
@@ -15,7 +15,7 @@ import { layout, readJson, writeJson, writeText } from './lib/util.mjs';
 
 const emit = value => process.stdout.write(`${JSON.stringify(value)}\n`);
 const request = JSON.parse(readFileSync(0, 'utf8'));
-const { namn, steg, send = false, indata: raw = null, val = {}, tvinga = [], roots, tools } = request;
+const { namn, steg, send = false, indata: raw = null, val = {}, tvinga = [], klipp = [], roots, tools } = request;
 
 function runwayKey() {
   const key = process.env.RUNWAY_API_KEY?.trim();
@@ -38,7 +38,7 @@ const ctx = {
   runway: { keyProvider: runwayKey, client: runwayClient },
   journal: { plan: rad => emit({ type: 'plan', rad }), betalt: rad => emit({ type: 'betalt', rad }), rad: text => emit({ type: 'rad', text: String(text) }) },
   log: text => emit({ type: 'log', text: String(text) }),
-  send: send === true, worktree: false, val, tvinga,
+  send: send === true, worktree: false, val, tvinga, klipp,
 };
 const L = layout(ctx);
 // Ett nytt val gör stegen efter inaktuella (samma tabell som CLI:t). Betalda steg görs aldrig om av sig själva.
@@ -77,7 +77,9 @@ async function main() {
       await setStep(ctx, later, { status: 'inaktuell', orsak: `nytt val i ${steg}` });
     }
   }
-  return { files: { 'status.json': L.status, 'plan.md': L.planMd }, steg: result ?? null };
+  // omgor: de nya klippen följer med som artefakter (kinds/snabblage.mjs laddar upp filerna under 10 MB).
+  const nya = steg === 'omgor' ? Object.fromEntries((result?.nya ?? []).map(rel => [rel.replace(/\//g, '_'), join(L.dealer, ...rel.split('/'))])) : {};
+  return { files: { 'status.json': L.status, 'plan.md': L.planMd, ...nya }, steg: result ?? null };
 }
 
 main().then(result => { emit({ type: 'result', ...result }); }, error => {
