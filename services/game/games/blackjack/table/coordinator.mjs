@@ -23,6 +23,9 @@ export const FULL_TABLE = Object.freeze({ keepBoxes: 3, waitingMs: 30000, idleSe
 // frequent waits cannot churn the row. A renewal then finds the stored time at most this plus the client's
 // 10 s interval old (public/shared-room-waiting.mjs), so one lost renewal still lands inside FULL_TABLE.waitingMs.
 export const WAIT_WRITE_AFTER_MS = 5000;
+// Jakob 6 Nov 2026: a settled round opens the next betting window by itself once the result has shown this long
+// (the round.next tick). Nästa runda (`next`) still opens it at once; resetRound binds the newest config either way.
+export const RESULT_HOLD_MS = 4000;
 const { keepBoxes: KEEP_BOXES, waitingMs: WAITING_MS, idleSeatMs: IDLE_SEAT_MS } = FULL_TABLE;
 const PAUSE_MS = 86400000;                         // :350
 const emptyBets = () => Array.from({ length: 7 }, () => ({ main: 0, pp: 0, tp: 0 }));
@@ -281,6 +284,13 @@ export function createTableCoordinator({ store, clock, random, absentMs = 120000
     // K04: placebets follows the betting window actually opened here, not collect or a poll.
     const seq = await audit(tx, r.roomId, null, 'presentation.window', { windowId: r.windowId, configVersion: r.configVersion });
     await presentState(tx, r, cfg, 'window', seq);
+  }
+
+  // A pending exit (leave or seat.absent) is carried out here, before the reset clears `leaving`; the leavers are
+  // in the lock plan (next and the round.next tick). Its seat.release tick is then superseded.
+  async function openNextWindow(tx, r, parent) {
+    for (const p of [...r.leaving]) await releaseSeats(tx, r, p);
+    if (r.phase === 'settled') await resetRound(tx, r, parent);
   }
 
   // :253-259 plus O01 2.5: the actor's open stake reservation in this room is released, a
@@ -610,13 +620,12 @@ export function createTableCoordinator({ store, clock, random, absentMs = 120000
           try { result.resolved = await resolveInsurance(tx, r, cfg, { parent, origin, cause }); }
           catch (e) { if (e instanceof WalletDenied) fail('INSURANCE_NOT_FUNDED', 'Insurance cannot be settled yet. Try again'); throw e; }
         }
+      } else if (op === 'next' && r.phase === 'bets' && r.roundId && input.roundId === r.roundId) {
+        // The round.next tick opened this round's next window first: the click has nothing left to do.
       } else if (op === 'next') {
         if (r.phase !== 'settled' || t < r.plan.endAt) fail('ROUND_IN_PROGRESS', 'The round is still in progress');
         if (input.roundId !== r.roundId) fail('STALE_COMMAND', 'Command belongs to another round');
-        // A pending exit (leave or seat.absent) is carried out here, before the reset clears
-        // `leaving`; the leavers are in the lock plan. Its seat.release tick is then superseded.
-        for (const p of [...r.leaving]) await releaseSeats(tx, r, p);
-        if (r.phase === 'settled') await resetRound(tx, r, parent);
+        await openNextWindow(tx, r, parent);
       }
     }
     // K6: any accepted command of a seat holder restarts his IDLE_SEAT_MS (the seat.idle tick), bound to this window.
@@ -694,6 +703,7 @@ export function createTableCoordinator({ store, clock, random, absentMs = 120000
     }
     if (r.phase === 'round' && r.roundPhase === 'settled') add('round.settle', [r.roundId], r.plan.endAt);
     if (r.phase === 'settled') for (const p of r.leaving) add('seat.release', ['leave', r.roundId, p], r.settledAt, { playerId: p });
+    if (r.phase === 'settled') add('round.next', [r.roundId], Math.max(r.settledAt, r.plan?.endAt ?? 0) + RESULT_HOLD_MS);
     // K6: only a betting window stamped with its own id (resetRound, createRoom) has an idle clock. A window
     // opened by an engine without that stamp (a room stored before it, the old instance during a Render overlap,
     // a rollback) has none, so no seat.idle; the absence release still covers a player who left.
@@ -770,6 +780,7 @@ export function createTableCoordinator({ store, clock, random, absentMs = 120000
     if (kind === 'window.close') return r.owners.filter((p, i) => p && sum(r.bets[i]) > 0);
     if (kind === 'insurance.timeout' || kind === 'round.settle') return r.owners;
     if (kind === 'seat.absent' || kind === 'seat.release' || kind === 'seat.idle') return [playerId];
+    if (kind === 'round.next') return [...r.leaving, ...endingAtReset(r)];
     return [];
   }
 
@@ -820,6 +831,7 @@ export function createTableCoordinator({ store, clock, random, absentMs = 120000
             box: v.round.hands[v.round.active].box, handIndex: v.round.active }, null, ctx);
           await present(tx, r, cfg, res, 'stand');
         } else if (desc.kind === 'round.settle') result = await settle(tx, r, cfg, ctx);
+        else if (desc.kind === 'round.next') await openNextWindow(tx, r, ctx.parent);
         else if (desc.kind === 'seat.absent') r.leaving.push(desc.playerId);
         else if (desc.kind === 'seat.release' || desc.kind === 'seat.idle') await releaseSeats(tx, r, desc.playerId);
       } catch (e) {

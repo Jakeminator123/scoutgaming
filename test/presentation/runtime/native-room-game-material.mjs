@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { resolveNativeRoomGameMaterial } from '../../../packages/presentation/server/native-room-game-material.mjs';
 import { assertNativeRoomSequenceBudget, NATIVE_ROOM_PRESENTATION_CONTRACT, NATIVE_ROOM_CLIP_MARGIN_MS, NATIVE_ROOM_SPEECH_SLOTS,
   nativeRoomSequenceDurationMs } from '../../../packages/presentation/contracts/native-room-game-budget.mjs';
-import { nativeRoomSpeechDurations } from '../../../packages/presentation/server/native-room-speech-clips.mjs';
+import { nativeRoomSpeechClips, nativeRoomSpeechDurations } from '../../../packages/presentation/server/native-room-speech-clips.mjs';
 import { readPackagePresentation } from '../../../packages/presentation/server/presentation-package.mjs';
 import { planFilmedTimeline } from '../../../packages/presentation/runtime/filmed-deal-timeline.mjs';
 import { recordedSpeechIdentity } from '../../../packages/presentation/contracts/recorded-speech.mjs';
@@ -429,7 +429,9 @@ function veraReplica() {
   const material = resolve(f), pack = f.input.package;
   const config = {operatorId:pack.operatorId,packageRevision:pack.revision,language:'sv',material,
     presentationHash:createHash('sha256').update(canonicalStudioJson(readPackagePresentation(pack))).digest('hex')};
-  return {f,material,pack,config,speechMs:nativeRoomSpeechDurations({package:pack,config})};
+  // speechMs: what a heard line of the gesture's length would hold. The gestures themselves hold nothing (durations).
+  return {f,material,pack,config,durations:nativeRoomSpeechDurations({package:pack,config}),
+    speechMs:Object.fromEntries([...NATIVE_ROOM_SPEECH_SLOTS].sort().map(line=>[line,5042]))};
 }
 const box = 3, deal = (shoeDraw,to,card,faceDown=false) => ({type:'deal',to,box:to==='box'?box:null,handIndex:to==='box'?0:null,card:faceDown?null:card,faceDown,shoeDraw});
 const opening = (extra=[]) => [{type:'speak',line:'goodluck',blocking:true},deal(1,'box',{r:'9',s:'H'}),deal(2,'dealer',{r:'7',s:'S'}),
@@ -446,10 +448,9 @@ function film(material,steps,speechMs) {
     clips:spoken.length+timeline.steps.reduce((sum,step)=>sum+1+(step.beforeMs>0)+(step.afterMs>0),0)};
 }
 
-test('Vera and Orbit: a speech plan is timed by its own lines and film plus a margin per clip, not the frozen reserve', () => {
+test('a plan that speaks is timed by its own lines and film plus a margin per clip, not the frozen reserve', () => {
   const {material,speechMs} = veraReplica();
   assert.deepEqual([material.leadMs,material.cardMs],[20790,3455],'the replica reproduces the receipts');
-  assert.deepEqual(speechMs,Object.fromEntries([...NATIVE_ROOM_SPEECH_SLOTS].sort().map(line=>[line,5042])),'each 121-frame gesture, rounded up per clip');
   assert.equal(NATIVE_ROOM_CLIP_MARGIN_MS,400);
   const cases = [
     // [plan, steps, before (the reserve the receipts show), after]
@@ -467,6 +468,24 @@ test('Vera and Orbit: a speech plan is timed by its own lines and film plus a ma
     assert.equal(budget,after,label+': after');
     assert.equal(budget,Math.ceil(played.ms+played.clips*NATIVE_ROOM_CLIP_MARGIN_MS),label+': exactly the film and its clips\' margin');
   }
+});
+
+test('Vera and Orbit (Jakob 6 Nov 2026): silent gestures hold no plan, which runs its film alone on the table clock', () => {
+  const {material,pack,config,durations,speechMs} = veraReplica();
+  assert.deepEqual(durations,Object.fromEntries([...NATIVE_ROOM_SPEECH_SLOTS].sort().map(line=>[line,0])),'every line is a silent gesture');
+  const clips = nativeRoomSpeechClips({package:pack,config});
+  assert.deepEqual(Object.keys(clips).sort(),[...NATIVE_ROOM_SPEECH_SLOTS].sort());
+  assert.ok(Object.values(clips).every(clip=>clip.silentGesture===true),'the clips say so, and withSpeechTakes takes them out of the plans');
+  const turn = {type:'turn',box,handIndex:0,legalActions:['hit','stand']};
+  for (const steps of [opening([turn]),dealerTurn('win'),dealerTurn('lose',1)]) {
+    const chain = film(material,steps.filter(event=>event.type!=='speak'),speechMs);
+    assert.equal(nativeRoomSequenceDurationMs(material,steps,undefined,{speechMs:durations}),Math.ceil(chain.ms));
+  }
+  assert.equal(nativeRoomSequenceDurationMs(material,[{type:'speak',line:'insurance'}],undefined,{speechMs:durations}),0,'nothing to play, nothing to wait for');
+  // A heard line beside a silent one keeps its own length and margin, the silent one adds neither.
+  const mixed = {...durations,goodluck:2000},steps = opening([turn]),chain = film(material,steps.filter(event=>event.type!=='speak'),speechMs);
+  assert.equal(nativeRoomSequenceDurationMs(material,steps,undefined,{speechMs:mixed}),Math.ceil(chain.ms+2000+(chain.clips+1)*NATIVE_ROOM_CLIP_MARGIN_MS));
+  assert.equal(nativeRoomSequenceDurationMs(material,[...dealerTurn('win')],undefined,{speechMs:mixed}),nativeRoomSequenceDurationMs(material,dealerTurn('win'),undefined,{speechMs:durations}),'only the lines of this plan count');
 });
 
 test('a plan is never shorter than its film plus the margin, whatever it speaks or deals', () => {
@@ -494,7 +513,7 @@ test('a plan is never shorter than its film plus the margin, whatever it speaks 
 test('without a measured length for every spoken line, older material or a speech-free plan, the budget is unchanged', () => {
   const {material,speechMs} = veraReplica();
   const {goodluck:_missing,...partial} = speechMs;
-  for (const value of [null,{},partial,{...speechMs,goodluck:0},{...speechMs,goodluck:1.5},{...speechMs,goodluck:60001},{...speechMs,goodluck:'5042'}])
+  for (const value of [null,{},partial,{...speechMs,goodluck:-1},{...speechMs,goodluck:1.5},{...speechMs,goodluck:60001},{...speechMs,goodluck:'5042'}])
     assert.equal(nativeRoomSequenceDurationMs(material,opening(),undefined,{speechMs:value}),null,JSON.stringify(value?.goodluck??value));
   assert.equal(nativeRoomSequenceDurationMs(material,dealerTurn('win'),undefined,{speechMs:partial}),9756,'only the lines the plan speaks count');
   const hit = [deal(5,'box',{r:'2',s:'H'}),{type:'turn',box,handIndex:0,legalActions:['hit','stand']}];

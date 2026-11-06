@@ -68,13 +68,21 @@ export function withSpeechTakes(presentation, clips) {
   if (!presentation || presentation.status !== 'ready' || !['plan', 'window'].includes(presentation.kind) || !Array.isArray(presentation.events)
     || !clips || typeof clips !== 'object') return presentation;
   let changed = false;
-  const events = presentation.events.map(event => {
+  const events = [], moved = new Map();
+  presentation.events.forEach((event, index) => {
     const clip = event?.type === 'speak' && typeof event.line === 'string' && Object.hasOwn(clips, event.line) ? clips[event.line] : null;
-    if (!clip || !channelRef(clip)) return event;
-    changed = true;
-    return { ...event, speechTake: { id: clip.id, sha256: clip.sha256 } };
+    const take = clip && channelRef(clip) ? clip : null;
+    if (take) changed = true;
+    // A silent gesture never holds the table: its plan has no time for it (nativeRoomSpeechDurations), so the
+    // plan goes straight to its cards. A window's line stays, it plays beside open controls.
+    if (take?.silentGesture === true && presentation.kind === 'plan') return;
+    moved.set(index, events.length);
+    events.push(take ? { ...event, speechTake: { id: take.id, sha256: take.sha256 } } : event);
   });
-  return changed ? { ...presentation, events } : presentation;
+  if (!changed) return presentation;
+  // The channel holds every line to its event's index.
+  const lines = presentation.lines?.flatMap(line => moved.has(line.index) ? [{ ...line, index: moved.get(line.index) }] : []);
+  return { ...presentation, events, ...(lines ? { lines } : {}) };
 }
 
 // The frozen config of a version never changes, and neither does a delivered plan version:

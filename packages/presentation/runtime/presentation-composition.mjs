@@ -165,7 +165,7 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
       if(scene.show.table&&table){const pixel=at(tableRect(scene,table,geometry),table.el,table.width,table.height);if(pixel&&pixel[3]>=128)return false;}
       if(scene.show.dealer&&actorFrame.width){
         const width=1920*s*(scene.dealerAspect??16/9),pixel=at([(dims[0]-width)/2+scene.stage[scene.layout].x*dims[0],y,width,1920*s],actorFrame,actorFrame.width,actorFrame.height);
-        if(pixel){const [r,g,b,a]=pixel,keyed=Boolean(key?.enabled)&&g>=.065*255&&(g-Math.max(r,b))/Math.max(g,1)>=key.threshold+key.softness/2;
+        if(pixel){const [r,g,b,a]=pixel,keyed=Boolean(key?.enabled)&&g>=.32*255&&(g-Math.max(r,b))/Math.max(g,1)>=key.threshold+key.softness/2;
           if(a>=128&&!keyed)return false;}
       }
       return true;

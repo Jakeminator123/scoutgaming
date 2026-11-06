@@ -11,7 +11,10 @@ import {validateComposition,createLayerComposition,clipCompositing} from '../../
 import {compositionRuntimeResponse} from '../../../services/game/presentation/composition-runtime.mjs';
 import {stageGeometry,tableRect,backgroundRect} from '../../../packages/presentation/compositor/geometry.js';
 import {zoomComposition} from '../../../apps/studio/lib/composition-zoom.mjs';
-import {Compositor,pickSkin,DEFAULT_SKIN} from '../../../packages/presentation/compositor/compositor.js';
+import {keyAlpha} from '../../../packages/presentation/contracts/clip-fit-measure.mjs';
+import {keyGreenPixels} from '../../../packages/presentation/contracts/dealer-framing.mjs';
+import {lobbyFilterGraph} from '../../../packages/presentation/server/lobby-media-derivation.mjs';
+import {Compositor,renderScale,pickSkin,DEFAULT_SKIN} from '../../../packages/presentation/compositor/compositor.js';
 import {createSeedProject,addDealer,defaultPresentationLane,validateProject} from '../../../packages/presentation/contracts/studio-model.mjs';
 import {buildPresentationPackage,layerAssetPath} from '../../../packages/presentation/contracts/presentation-layers.mjs';
 import {withPackagePresentation,readPackagePresentation} from '../../../packages/presentation/server/presentation-package.mjs';
@@ -367,12 +370,36 @@ function withGlCompositor(run) {
   } finally {names.forEach((name,index)=>{if(previous[index])Object.defineProperty(globalThis,name,previous[index]);else delete globalThis[name];});}
 }
 
+test('the canvas draws what the window shows, between 1280 px and the scene\'s own size',()=>{
+  const previous=Object.getOwnPropertyDescriptor(globalThis,'devicePixelRatio');
+  const at=(ratio,clientWidth,clientHeight,dims=[1920,1080])=>{Object.defineProperty(globalThis,'devicePixelRatio',{value:ratio,configurable:true});return renderScale({clientWidth,clientHeight},dims);};
+  try {
+    assert.equal(at(1,1920,1080),1,'a full-HD window draws every scene pixel');
+    assert.equal(at(1,1600,900),1600/1920);
+    assert.equal(at(2,1440,900),1,'never above the scene');
+    assert.equal(at(1,1024,600),1280/1920,'never below the old size');
+    assert.equal(at(3,390,844,[1080,1920]),1280/1920,'a phone keeps 720 x 1280: its ratio stops at 1.5');
+    assert.equal(at(1,0,0),1280/1920,'a hidden canvas');
+  } finally {if(previous)Object.defineProperty(globalThis,'devicePixelRatio',previous);else delete globalThis.devicePixelRatio;}
+});
+
+test('a dark green tint stays on the dealer and the screen goes, in every copy of the key',()=>{
+  assert.equal(keyAlpha(12,27,10),1,'Orbit\'s waist in the rest clip, median of what the key used to remove');
+  assert.equal(keyAlpha(22,201,53),0,'the screen');
+  assert.equal(keyAlpha(20,131,40),0,'its darkest percent');
+  const data=[12,27,10,255,22,201,53,255];
+  keyGreenPixels(data,{mode:'green-screen',threshold:.23,softness:.15,despill:0});
+  assert.deepEqual([data[3],data[7]],[255,0]);
+  const graph=lobbyFilterGraph({crop:{x:0,y:0,size:100},side:100});
+  assert.ok(graph.includes('clip((x-45.9)/35.7,0,1)'),'the lobby: .18 and .32 of 255');
+});
+
 test('WebGL shader keeps the stored key, its uniforms and the hand passes, and adds Kevin\'s matte clean-up',()=>withGlCompositor(f=>{
   const fragment=f.shaders.find(([type])=>type==='fragment')[1];
   for(const expected of [
     'uniform float keyOn,threshold,softness,despill,debugMode,pass,splitY,hasHand,hasMask,opacity;',
     'uniform vec2 skin;','uniform vec2 sourcePx;','uniform vec4 propCard;','uniform float propCardOn;',
-    'smoothstep(threshold,threshold+softness,dominance)*smoothstep(.012,.065,k.g)', // the stored key, unchanged
+    'smoothstep(threshold,threshold+softness,dominance)*smoothstep(.18,.32,k.g)', // the stored key
     'clamp((1.-keyed(t)-.04)/.92,0.,1.)', // black/white clip (dealer-layer.js:21)
     'vec2 d=1.5*sourcePx;', // 5-tap cross softening (:50-52)
     'smoothstep(.17,.22,h.x)*(1.-smoothstep(.45,.50,h.x))','rgb(vec3(skin.x,min(h.y,skin.y),h.z))', // unspill toward skin (:29-30)
