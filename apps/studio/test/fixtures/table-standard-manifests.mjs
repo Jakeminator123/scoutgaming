@@ -2,8 +2,9 @@
 // manifests (<återställningsmappen>/2026-11-05/ny-dealer/material/). bord-3d-v2 (2026-11-05, 33-bord-3d-v2/
 // manifest.v3.placements.json): bord-3d-v2's coordinates (apps/video-studio/coordinates/tables/bord-3d-v2.json
 // in the VIDEO worktree; landings RMS 0,003 px) with T2's marker adjustment and a contact row. The deep wide
-// tables J3 (2026-11-06, 41-djupt-brett-bord/djupt-olivbord-J3.png.v3.json and djupt-nordiskt-bord-J3.png.v3.json):
-// the olive and Nordic tables share geometry, alpha and placement, which has no contact row.
+// tables J3 (2026-11-06, 41-djupt-brett-bord/djupt-olivbord-J3.png.v3.json and djupt-nordiskt-bord-J3.png.v3.json,
+// 43-djupt-bord-tryckt/A-oliv-tryckt.png.v3.json): the printed, olive and Nordic tables share geometry, alpha and
+// placement. Its contact row is the rail's lower edge on the felt: everything of the dealer above it stands behind the table.
 import {MEDIA_STANDARD_V3} from '../../../../packages/presentation/contracts/media-standard-v3.mjs';
 
 export const PAOW_BANK='kevin-paow-c7138759';
@@ -30,14 +31,15 @@ export const J3_PLACEMENT=Object.freeze({filmBank:PAOW_BANK,
   desktop:{table:{width:.94,x:0,y:.3276},dealer:{scale:1.1,x:0,y:.105256}},mobile:{table:{width:3.35,x:0,y:.21},dealer:identity()},
   geometry:{desktop:{cardWidth:.02,dealer:{x:.5,y:.317498},seats:seats(J3_DESKTOP),autoScale:auto(false)},
     mobile:{cardWidth:.021559,dealer:{x:.5,y:.299987},seats:seats(J3_MOBILE),autoScale:auto(false)}},
-  contactY:.197198,measuredAt:'2026-11-06',method:'uppmätt',
-  note:'J3: dealern låst vid kontaktraden (rad 183), landningar ur PAOW (Vera = Orbit). Studions exportvy, ruta 0. Ingen visuell acceptans i spelet.'});
+  dealerSplit:{y:.3925},contactY:.197198,measuredAt:'2026-11-06',method:'uppmätt',
+  note:'J3: dealern låst vid kontaktraden (rad 183), landningar ur PAOW (Vera = Orbit). Delningen 0,3925 är relingens underkant mot filten. Ingen visuell acceptans i spelet.'});
 const J3_SOURCE='e1f8913655734cc854e62887947f63f14d968809cf98a5d306c4904fd52748f0';
-const j3Manifest=(assetVersion,sha256,size,recipeId)=>Object.freeze({schemaVersion:1,standard:{...MEDIA_STANDARD_V3},kind:'table',assetVersion,
+const j3Manifest=(assetVersion,sha256,size,recipeId,sourceSha256=J3_SOURCE)=>Object.freeze({schemaVersion:1,standard:{...MEDIA_STANDARD_V3},kind:'table',assetVersion,
   sha256,size,contentType:'image/png',width:2048,height:928,binding:{sceneCanvas:{width:1920,height:1080}},
-  provenance:{recipeId,recipeVersion:1,sourceSha256:J3_SOURCE},placements:[J3_PLACEMENT]});
-export const OLIVE_J3_MANIFEST=j3Manifest('djupt-olivbord-j3-6501728786a6','6501728786a68b1e1ab0b968edac3abcec7acea81f4be8452cf735aa8e340406',2098848,'djup-bord-k16');
-export const NORDIC_J3_MANIFEST=j3Manifest('djupt-nordiskt-bord-j3-89f65828e76e','89f65828e76e46ba082b31d85394ec5e893598d0c4d40d60ca249f1032a65abf',1699464,'djup-bord-k16-nordisk-ek');
+  provenance:{recipeId,recipeVersion:1,sourceSha256},placements:[J3_PLACEMENT]});
+export const OLIVE_J3_MANIFEST=j3Manifest('djupt-olivbord-j3-k1-6501728786a6','6501728786a68b1e1ab0b968edac3abcec7acea81f4be8452cf735aa8e340406',2098848,'djup-bord-k16');
+export const NORDIC_J3_MANIFEST=j3Manifest('djupt-nordiskt-bord-j3-k1-89f65828e76e','89f65828e76e46ba082b31d85394ec5e893598d0c4d40d60ca249f1032a65abf',1699464,'djup-bord-k16-nordisk-ek');
+export const PRINTED_J3_MANIFEST=j3Manifest('djupt-olivbord-tryckt-j3-k1-dd38731ee539','dd38731ee53958f01f1ab7ddc480bb64a803815b505cadb8c7291fcaa052787a',2167772,'djup-bord-k16-tryck',OLIVE_J3_MANIFEST.sha256);
 
 /** The uploaded table graphic (project.layerAssets) with a manifest's exact bytes. */
 export function tableAssetFor(manifest,id,label='Bordsgrafik'){

@@ -5,12 +5,12 @@ import { tableStandardFor } from '../../../../packages/presentation/contracts/ta
 import { createDealerTable, dealerTableHinder, dealerTableView, standardBackgrounds, standardScene } from '../../components/admin/dealer-table-flow.mjs';
 import { standardFourGaps } from '../../components/admin/scene-list.mjs';
 import { laneEnvironmentFixed } from '../../client/admin/lib/room-quick-create.mjs';
-import { OLIVE_J3_MANIFEST, tableAssetFor } from '../fixtures/table-standard-manifests.mjs';
+import { PRINTED_J3_MANIFEST, tableAssetFor } from '../fixtures/table-standard-manifests.mjs';
 
 const OLIVE = '22222222-2222-4222-8222-222222222222', BACKDROP = '55555555-5555-4555-8555-555555555555', uuid = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const backdrop = (id, label, extra = {}) => ({ schemaVersion: 1, id, role: 'background', label, sha256: 'b'.repeat(64), size: 48, contentType: 'image/png', pathname: `croupier/media/backgrounds/${id}/${'b'.repeat(64)}.png`, width: 1920, height: 1080, ...extra });
-const seed = () => ({ ...addDealer(createEmptyProject(), 'clown', 'Clown'), revision: 'p1', layerAssets: [tableAssetFor(OLIVE_J3_MANIFEST, OLIVE), backdrop(BACKDROP, 'Boden (palma, V3)')] });
-const standardOf = project => tableStandardFor({ dealerId: 'clown', project, manifests: [OLIVE_J3_MANIFEST] });
+const seed = () => ({ ...addDealer(createEmptyProject(), 'clown', 'Clown'), revision: 'p1', layerAssets: [tableAssetFor(PRINTED_J3_MANIFEST, OLIVE), backdrop(BACKDROP, 'Boden (palma, V3)')] });
+const standardOf = project => tableStandardFor({ dealerId: 'clown', project, manifests: [PRINTED_J3_MANIFEST] });
 const keys = () => { let n = 0; return () => uuid(++n); };
 
 test('bakgrunderna är de i 1920 × 1080, utan märkningen i namnet', () => {
@@ -28,7 +28,7 @@ test('den nya scenen är fast, sparbar och räknas som Standard 4', () => {
   assert.equal(lane.label, 'Clown · Boden');
   assert.equal(laneEnvironmentFixed(plan.project, lane), true, 'servern kräver en fast scen för ett nytt spelbord');
   assert.doesNotThrow(() => validateProject(plan.project));
-  assert.deepEqual(standardFourGaps(lane, plan.project, [OLIVE_J3_MANIFEST]), []);
+  assert.deepEqual(standardFourGaps(lane, plan.project, [PRINTED_J3_MANIFEST]), []);
   assert.deepEqual(standardScene({ project: plan.project, dealerId: 'clown', dealerLabel: 'Clown', background, standard, newKey: keys() }), { laneId: lane.id, project: null }, 'samma val ger samma scen');
 });
 

@@ -133,9 +133,9 @@ förvald bordsgrafik, bordets och dealerns plan i båda formaten och raden för
 bordet. En miljö med förvald bordsgrafik, egen placering eller bara ett förslag
 rörs inte. **Återställ till standarden** sätter standarden eller alternativet för
 bordsgrafiken i vyn och visas bara när något skiljer; radernas ordning räknas inte.
-Bordets och dealerns plan delas av all bordsgrafik i miljön. `dealerSplit` sätts
-först när motorn läser v48 (servern känner inte motorns version i läsningen, så
-den utelämnas i dag med en not). Saknas bilden visas *Standardbordet är inte
+Bordets och dealerns plan delas av all bordsgrafik i miljön. Standarden sätter också
+placeringens `dealerSplit` och tar bort miljöns om placeringen saknar den; publiceringen
+kräver v48 som för all kontaktrad. Saknas bilden visas *Standardbordet är inte
 uppladdat än*, saknas placeringen *Standardbordet saknar uppmätt placering för
 den här filmbanken*. Inget av detta är visuell acceptans.
 
@@ -143,7 +143,7 @@ den här filmbanken*. Inget av detta är visuell acceptans.
 
 I Admin: **Miljöer och material → öppna miljön → Redigera gemensam miljö → Kort och marker**. [Placeringseditorn](../../apps/studio/components/blackjack-scene-placement-editor.tsx) redigerar kort- och insatsplatser, skala och ankare; [kompositionspanelen](../../apps/studio/client/admin/components/studio/studio-composition-panel.tsx) sparar `composition.blackjackTables` per bord-ID, separat för mobil och dator.
 
-**Dealerns kontaktrad (v48).** Valfria `composition.dealerSplit: {y}` (0 < y < 1) är raden där dealerns midja möter bordskanten, som andel av hennes 16:9-aktörsplan uppifrån efter inramningen (med standardinramning källraden genom källhöjden, Vera 739/1920 = 0,385): kompositören ritar då kroppen ovanför raden bakom bordet och händerna under den framför, och lobbybildens export delar dealern på samma rad, medan `tableFront: true` och roulettens handregion går före och en miljö utan fältet ritar hela dealern framför bordet som tidigare. Den filmade profilen bär ingen kontaktrad, så värdet sätts manuellt per miljö; Admin har ännu inget reglage för det.
+**Dealerns kontaktrad (v48).** Valfria `composition.dealerSplit: {y}` (0 < y < 1) är raden där dealerns midja möter bordskanten, som andel av hennes 16:9-aktörsplan uppifrån efter inramningen (med standardinramning källraden genom källhöjden, Vera 739/1920 = 0,385): kompositören ritar då kroppen ovanför raden bakom bordet och händerna under den framför, och lobbybildens export delar dealern på samma rad, medan `tableFront: true` och roulettens handregion går före och en miljö utan fältet ritar hela dealern framför bordet som tidigare. Bordets placering bär raden, och den gäller dealers vars film har filmbankens inramning: de djupa J3-borden har 0,3925, relingens underkant mot filten, så allt av dealern ovanför relingen står bakom bordet och händerna ligger på filten. En dealer vars film står annorlunda (genererad film kan driva) behöver egen plan och egen rad i sin miljö; Admin har ännu inget reglage för raden.
 
 [Den gemensamma layoutmotorn](../../packages/presentation/runtime/game-overlay-layout.mjs) beräknar positionerna. [Enspelarens gränssnitt](../../services/game/public/game-interface.mjs) och [det delade bordets presentation](../../services/game/public/shared-room-presentation.mjs) använder dem för klientens kort/marker och klickytor. Filmens landningsprofil och serverns kort-/insatstillstånd är separata underlag; CSS är inte ensam källa för koordinaterna.
 

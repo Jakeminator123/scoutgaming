@@ -21,17 +21,15 @@ test('the read is one path per dealer, environment and table graphic, without a 
 });
 test('the row says what is missing before it offers anything, and offers Återställ till standarden only when it changes the draft',()=>{
   assert.equal(tableStandardView(null),null);
-  assert.deepEqual(tableStandardView({...base,status:'table-missing'}),{tone:'warn',text:'Standardbordet är inte uppladdat än.',detail:base.table.label,action:false,note:null});
+  assert.deepEqual(tableStandardView({...base,status:'table-missing'}),{tone:'warn',text:'Standardbordet är inte uppladdat än.',detail:base.table.label,action:false});
   assert.equal(tableStandardView({...base,status:'placement-missing'}).text,'Standardbordet saknar uppmätt placering för den här filmbanken.');
   const offered=tableStandardView(ready,{reset:{changed:true,reason:null}});
   assert.equal(offered.text,'Standard från filmbanken PAOW (uppmätt 2026-11-06)');
   assert.equal(offered.detail,'Standardbord: '+base.table.label);assert.equal(offered.action,true);
-  assert.equal(offered.note,null,'the J3 placement has no contact row');
-  const split=tableStandardView(alternative,{reset:{changed:true,reason:null},dealerSplit:T2_PLACEMENT.dealerSplit});
+  const split=tableStandardView(alternative,{reset:{changed:true,reason:null}});
   assert.equal(split.detail,'Alternativ till Standardbordet: '+alternative.table.label);assert.equal(split.action,true);
-  assert.equal(split.note,'Kontaktraden sparas först när spelmotorn läser v48.');
-  const used=tableStandardView(alternative,{reset:{changed:false,reason:null},inUse:true,dealerSplit:T2_PLACEMENT.dealerSplit});
-  assert.equal(used.action,false);assert.equal(used.tone,'ok');assert.match(used.detail,/miljön använder standarden$/);assert.equal(used.note,null);
+  const used=tableStandardView(alternative,{reset:{changed:false,reason:null},inUse:true});
+  assert.equal(used.action,false);assert.equal(used.tone,'ok');assert.match(used.detail,/miljön använder standarden$/);
   const other=tableStandardView(ready,{reset:{changed:false,reason:'other-table'}});
   assert.equal(other.action,false);assert.match(other.detail,/välj den som bordsgrafik/);
   const proposal=tableStandardView({...alternative,placement:{...alternative.placement,method:'förslag'}},{reset:{changed:true,reason:null}});
