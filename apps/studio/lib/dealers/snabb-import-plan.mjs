@@ -10,6 +10,7 @@ import { isActiveDealerId, isDealerId } from '../../../../packages/presentation/
 import { MAX_VIDEO_BYTES, validateVideoMetadata } from '../../../../packages/presentation/contracts/video-intake.mjs';
 import { DEFAULT_DEALER_COMPOSITING } from '../../../../packages/presentation/contracts/dealer-compositing.mjs';
 import { clipFitEligible } from '../../../../packages/presentation/contracts/clip-fit-status.mjs';
+import { validateDealerSourceFit } from '../../../../packages/presentation/contracts/dealer-source-fit.mjs';
 import { SCENE_TRANSITION_COMPOSITING, SCENE_TRANSITION_PLANE, isSceneTransitionEvent } from '../../../../packages/presentation/contracts/scene-transitions.mjs';
 import { filmedTakePlacement } from '../../../../packages/presentation/contracts/filmed-bank-bindings.mjs';
 import { NATIVE_ROOM_SPEECH_SLOTS } from '../../../../packages/presentation/contracts/native-room-game-budget.mjs';
@@ -65,7 +66,9 @@ export function snabbLeveransIndex(leverans) {
   if (leverans.prov !== false || !Array.isArray(leverans.json) || !Array.isArray(leverans.klipp) || leverans.json.length > 8 || leverans.klipp.length > 500) invalid('leverans.json har inte fälten prov, json och klipp.');
   const json = new Map(), klipp = new Map();
   for (const row of leverans.json) {
-    if (!isObject(row) || !Object.hasOwn(SNABB_LEVERANS_JSON, row.rel) || row.artifact !== SNABB_LEVERANS_JSON[row.rel] || json.has(row.rel)) invalid('leverans.json: okänd eller dubblerad JSON-fil.');
+    // passning.json är workerns mätning (inte bibliotekets fil): den står i förteckningen när den finns.
+    const known = Object.hasOwn(SNABB_LEVERANS_JSON, row?.rel) ? SNABB_LEVERANS_JSON[row.rel] : row?.rel === SNABB_PASSNING_JSON ? SNABB_PASSNING_JSON : null;
+    if (!isObject(row) || known === null || row.artifact !== known || json.has(row.rel)) invalid('leverans.json: okänd eller dubblerad JSON-fil.');
     json.set(row.rel, row.artifact);
   }
   for (const rel of ['klippkarta.json', 'admin_export/filmed_profile.json']) if (!json.has(rel)) invalid(`leverans.json saknar ${rel}.`);
@@ -92,7 +95,7 @@ export function checkedDealer(dealer) {
 
 /**
  * Planen för dealerns del av leveransen: vilka klipp som registreras (med klassning och artefakt i jobbets mapp),
- * grundloopar, vilovarianter, skoövergångar, tysta gester och identitetspassningen. Kastar studio_snabb_import_invalid
+ * grundloopar, vilovarianter, skoövergångar och tysta gester. Kastar studio_snabb_import_invalid
  * med en svensk detalj (och problems) när leveransen inte håller. Läser inget och skriver inget.
  */
 export function planSnabbImport({ dealer, leverans, klippkarta, vila = null, filmedProfile, dealerManifest = null } = {}) {
@@ -262,7 +265,8 @@ export function planSnabbImport({ dealer, leverans, klippkarta, vila = null, fil
   const keys = new Set();
   for (const p of PLANNED) { if (keys.has(p.key)) problem(`${p.key} står två gånger i klippkartan`); keys.add(p.key); }
   const SHOE = Object.fromEntries(['to-shoe', 'from-shoe'].map(s => [s, PLANNED.find(p => p.classification.eventId === 'transition.shoe' && p.classification.situation === s)]));
-  const IDENTITY_FIT = { schemaVersion: 1, plane: { width: FP.plane.width, height: FP.plane.height, fps: FP.plane.fps }, lead: 0, cuts: [], fits: [[1, 0, 0]] };
+  // Bara för att pröva att intaget tar emot en passning på klippet; importen sparar aldrig den här (bara uppmätta).
+  const FIT_PROBE = { schemaVersion: 1, plane: { width: FP.plane.width, height: FP.plane.height, fps: FP.plane.fps }, lead: 0, cuts: [], fits: [[1, 0, 0]] };
 
   // Leveransens kontroller (robot-import.mjs deliveryChecks/coverage, utan lokal mätning av bytes).
   if (!isActiveDealerId(D.id)) problem(`dealer-id "${D.id}" är pensionerat och godtas inte`);
@@ -305,13 +309,13 @@ export function planSnabbImport({ dealer, leverans, klippkarta, vila = null, fil
     if (!row) problem(`${p.rel} saknas i leveransen`);
     else if (row.sha256 !== p.sha256 || row.size !== p.size) problem(`${p.rel}: sha256 eller storlek i leveransen avviker från klippkartan`);
     if (p.v3Manifest && !row?.v3) problem(`${p.v3Manifest} saknas i leveransen`);
-    // Klassningen som intaget skriver (video-intake.mjs forWrite) och med identitetspassningen som fit-steget sparar.
+    // Klassningen som intaget skriver (video-intake.mjs forWrite), och att intaget tar emot en passning på klippet.
     let written = null;
     try { written = validateVideoMetadata(clone(p.classification), { forWrite: true }); }
     catch (error) { problem(`${p.rel}: klassningen nekas av intaget (${String(error?.message ?? '').slice(0, 120)})`); }
     if (written && clipFitEligible(written)) {
-      try { validateVideoMetadata({ ...clone(written), sourceFit: clone(IDENTITY_FIT) }, { forWrite: true }); }
-      catch (error) { problem(`${p.rel}: identitetspassningen nekas (${String(error?.message ?? '').slice(0, 120)})`); }
+      try { validateVideoMetadata({ ...clone(written), sourceFit: clone(FIT_PROBE) }, { forWrite: true }); }
+      catch (error) { problem(`${p.rel}: passningen nekas (${String(error?.message ?? '').slice(0, 120)})`); }
     }
     if (p.gesture) {
       const c = p.source.classification ?? {};
@@ -330,8 +334,60 @@ export function planSnabbImport({ dealer, leverans, klippkarta, vila = null, fil
     bases: BASES.map(p => p.key), variants: VARIANT_ITEMS.map(p => p.key),
     shoe: { 'to-shoe': SHOE['to-shoe']?.key ?? null, 'from-shoe': SHOE['from-shoe']?.key ?? null },
     speech: PLANNED.filter(p => p.gesture).map(p => p.key),
-    identityFit: IDENTITY_FIT, profile: clone(FP), warnings,
+    profile: clone(FP), warnings,
   });
+}
+
+// --- Klippassningen (passning.json) ------------------------------------------------------------------
+// Workern mäter varje vilo-, hand- och gestklipp mot grundloopen med spelmotorns egen mätning (measureClipFitFiles i
+// packages/presentation/server/clip-fit-measurement.mjs, samma som Admins Mät passning via POST /api/studio-clip-fit)
+// på leveransens filer, och lägger resultatet i jobbets mapp. Importen sparar bara uppmätta passningar; ett klipp utan
+// mätning får ingen passning alls, så att Admin visar det som inte mätt och Mät passning listar det.
+export const SNABB_PASSNING_JSON = 'passning.json';
+export const SNABB_PASSNING_SCHEMA = 'snabb-passning/1';
+const PASSNING_RANK = (own, row) => (row.eventId === own.eventId && (row.situation ?? '') === (own.situation ?? '') ? 0 : row.eventId === own.eventId ? 1 : 2);
+
+/**
+ * Vad workern ska mäta för planen: ett mål per klipp som har passning (clipFitEligible), grundloopen (plan.bases[0])
+ * som referens. siblings är dealerns handklipp som slutar i VILA och kan låna ett REDO-avsnitt sin ram, i samma
+ * ordning som spelmotorns clipFitSiblings (samma fack, samma händelse, resten; därefter post-id), högst tolv.
+ */
+export function snabbPassningTargets(plan) {
+  const eligible = plan.items.filter(item => clipFitEligible(item.classification));
+  const base = plan.items.find(item => item.key === plan.bases[0]);
+  if (!base || !eligible.includes(base)) return { base: null, targets: [] };
+  const donors = eligible.filter(item => item.classification.kind === 'action' && item.classification.endPose === 'VILA');
+  const idOf = new Map(eligible.map(item => [item, snabbMediaId(item)]));
+  return {
+    base: base.key,
+    targets: eligible.map(item => ({
+      key: item.key, rel: item.rel, sha256: item.sha256, frames: item.frames, fps: item.fps, classification: item.classification, isReference: item === base,
+      siblings: donors.filter(row => idOf.get(row) !== idOf.get(item))
+        .sort((a, b) => PASSNING_RANK(item.classification, a.classification) - PASSNING_RANK(item.classification, b.classification) || idOf.get(a).localeCompare(idOf.get(b)))
+        .slice(0, 12).map(row => row.key),
+    })),
+  };
+}
+
+/**
+ * passning.json ur jobbets mapp → Map(nyckel → giltig sourceFit) för planens klipp. En rad gäller bara när nyckeln,
+ * sha256 och grundloopen stämmer med planen och passningen håller kontraktet; resten blir varningar och klippet
+ * lämnas utan passning (Admin mäter det). Kastar aldrig för innehållet.
+ */
+export function snabbPassningFits(passning, plan) {
+  const fits = new Map(), warnings = [];
+  if (passning === null || passning === undefined) return { fits, warnings: ['Leveransen saknar uppmätt passning (passning.json); klippen lämnas utan passning och mäts i Admin (Mät passning).'] };
+  const base = plan.items.find(item => item.key === plan.bases[0]);
+  if (!isObject(passning) || passning.schema !== SNABB_PASSNING_SCHEMA || !Array.isArray(passning.klipp) || passning.klipp.length > 500) return { fits, warnings: ['passning.json har inte schemat snabb-passning/1; klippen lämnas utan passning.'] };
+  if (!base || passning.bas?.key !== base.key || passning.bas?.sha256 !== base.sha256) return { fits, warnings: ['passning.json är mätt mot en annan grundloop; klippen lämnas utan passning.'] };
+  const byKey = new Map(plan.items.map(item => [item.key, item]));
+  for (const row of passning.klipp) {
+    const item = isObject(row) ? byKey.get(row.key) : null;
+    if (!item || row.sha256 !== item.sha256 || !clipFitEligible(item.classification) || fits.has(item.key)) { warnings.push(`passning.json: raden ${String(row?.key ?? '?').slice(0, 80)} hör inte till leveransen`); continue; }
+    try { fits.set(item.key, validateDealerSourceFit(row.sourceFit)); }
+    catch { warnings.push(`passning.json: ${item.rel} har en ogiltig passning`); }
+  }
+  return { fits, warnings };
 }
 
 // --- Kravlistan för workern (samma källa som planen ovan) ---------------------------------------------
