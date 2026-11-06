@@ -108,9 +108,35 @@ export function decodePresentationPackage(value) {
     return checked;
   } catch { fail(503); }
 }
+// A reader that walks every room and dealer of a package (Admin's catalogue) would otherwise decompress,
+// hash and validate the same envelope about twice per selection. Inside runWithPresentationMemo each
+// envelope is decoded once. The key is the envelope's own bytes, so a new publication is a new entry and
+// nothing here can go stale; a failed decode is not kept. Readers in the memo share one deep-frozen
+// presentation, so a reader that wrote to it would throw instead of changing what the next one sees.
+const presentationMemo = new AsyncLocalStorage();
+const PRESENTATION_MEMO_LIMIT = 32;
+const deepFreeze = value => {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) { Object.freeze(value); for (const item of Object.values(value)) deepFreeze(item); }
+  return value;
+};
+const sameEnvelope = (a, b) => a.data === b.data && a.encoding === b.encoding && a.format === b.format;
+function decodeOnce(envelope) {
+  const memo = presentationMemo.getStore();
+  if (!memo) return decodePresentationPackage(envelope);
+  const key = envelope?.sha256, kept = memo.get(key);
+  if (kept && sameEnvelope(kept.envelope, envelope)) { memo.delete(key); memo.set(key, kept); return kept.presentation; }
+  const presentation = deepFreeze(decodePresentationPackage(envelope));
+  memo.delete(key); memo.set(key, { envelope, presentation });
+  if (memo.size > PRESENTATION_MEMO_LIMIT) memo.delete(memo.keys().next().value);
+  return presentation;
+}
+/** Runs `work` with `memo` (a Map the caller owns and may keep between runs) behind readPackagePresentation. */
+export function runWithPresentationMemo(memo, work) {
+  return presentationMemo.run(memo, work);
+}
 export function readPackagePresentation(pack) {
   if (!pack?.branding || !Object.hasOwn(pack.branding, PRESENTATION_PACKAGE_KEY)) return null;
-  const presentation = decodePresentationPackage(pack.branding[PRESENTATION_PACKAGE_KEY]);
+  const presentation = decodeOnce(pack.branding[PRESENTATION_PACKAGE_KEY]);
   if (presentation.lanes.some(lane => !pack.lanes?.includes(lane.id))
     || pack.lanes?.some(id => !presentation.lanes.some(lane => lane.id === id))) fail(503);
   return presentation;

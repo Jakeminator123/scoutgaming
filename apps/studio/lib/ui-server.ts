@@ -3,7 +3,7 @@ import { nativeStudioAdminConfiguration, assertNativeStudioRequest, studioNative
 import { normalizeNativeStudioPageRequest } from './studio-native-request.mjs';
 import { nextStudioLoginRedirect } from './next-page-navigation.mjs';
 
-async function nativeUi(request: Request) {
+async function nativeUiSession(request: Request) {
   const config = nativeStudioAdminConfiguration();
   if (!config) throw Object.assign(new Error('studio_native_unavailable'), {statusCode: 503});
   // Page query only restores navigation; it is never part of the auth request.
@@ -25,8 +25,12 @@ async function nativeUi(request: Request) {
     throw error;
   }
   if (!['admin','superadmin'].includes(session.role)) throw Object.assign(new Error('studio_request_rejected'), {statusCode: 403});
-  return native;
+  return {native, session};
 }
+const nativeUi = async (request: Request) => (await nativeUiSession(request)).native;
+
+/** Admins Next-sidor: samma prövning som authorizeUiPage, med sessionen till sidans skal. */
+export const authorizedUiSession = nativeUiSession;
 
 export async function authorizeUiPage(request: Request) {
   await nativeUi(request);

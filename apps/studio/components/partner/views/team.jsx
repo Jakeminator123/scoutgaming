@@ -124,7 +124,7 @@ export function TeamView({ snapshot, runtime, toast, language = 'sv', copy }) {
             <div><Badge tone={adminRoles.has(role.id) ? 'accent' : ''}>{word(role)}</Badge></div>
             <div>{partnerRoleWord(role.id, '', lang) !== role.id ? null : <div className="title">{role.label}</div>}
               <div className="text">{Array.isArray(role.permissions) ? role.permissions.map(permission => partnerPermissionWord(permission, language)).join(', ') : t('Rättighetsdetaljer saknas.', 'Permission details are unavailable.')}</div>
-              {typeof role.delegable === 'boolean' ? <div className="text">{role.delegable ? t('Kan tilldelas av bolagets administratör.', 'May be assigned by the company administrator.') : t('Utses bara av Scoutgaming.', 'Appointed by Scoutgaming only.')}</div> : null}</div>
+              {typeof role.delegable === 'boolean' ? <div className="text">{role.delegable ? t('Kan utses av bolagets administratör.', 'May be appointed by the company administrator.') : t('Utses bara av Scoutgaming.', 'Appointed by Scoutgaming only.')}</div> : null}</div>
             <div />
           </div>)}</Rows>
         </Card>
