@@ -24,7 +24,7 @@ function scopeSelector(selector) {
 
 function scopeStylesheet(root) {
   // Admin saknar next/font och pekar typsnitten på egna filer; Next-sidorna har sina riktiga typsnitt.
-  root.walkDecls(/^--sg-next-/, decl => decl.remove());
+  root.walkDecls(decl => { if (/^Preview(?:Inter|Space|Mono)$/.test(decl.value)) decl.remove(); });
   root.walkRules(rule => {
     if (/keyframes$/i.test(rule.parent?.name ?? '')) return;
     const selectors = rule.selectors.map(scopeSelector).filter(Boolean);
