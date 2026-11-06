@@ -1,6 +1,8 @@
 import type { PublicRoomDealer } from '../../../../../packages/presentation/contracts/operator-rooms-contract.mjs';
 export type RoomDealer = Dealer & PublicRoomDealer;
 export type RoomIllustration = { image: string; alt: string };
+/** CSS-bakgrund räknad ur bolagets id: samma bolag, samma färger. */
+export function operatorTint(id: string): string;
 /** Published lobbymedia (v47) for exactly this dealer id: the lobby still and, when published, the silent loop. */
 export type DealerLobbyPortrait = { image: string; clip?: string };
 /** A published dealer: id and name, plus its lobbymedia when the catalogue carries a row for it (see dealer-portraits.mjs). */
