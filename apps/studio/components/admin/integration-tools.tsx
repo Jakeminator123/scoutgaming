@@ -5,8 +5,8 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Btn, ConfirmDialog, KV, Note } from '../portal/ui';
-import { createKeyLaunch, createNewKey, KEY_NAME_MAX, KEY_RIGHTS, LAUNCH_CURRENCIES, LAUNCH_LANGUAGES, newKeyView, revokeKey,
-  type IntegrationCompany, type IntegrationKey, type IntegrationPermissions } from './integration-keys.mjs';
+import { createKeyCredit, createKeyLaunch, createKeyRotation, createNewKey, IPS_MAX, KEY_NAME_MAX, KEY_RIGHTS, LAUNCH_CURRENCIES, LAUNCH_LANGUAGES, newKeyView, PLAYER_ID_MAX,
+  revokeKey, ROTATE_CONSEQUENCE, WALLET_MAX, type IntegrationCompany, type IntegrationKey, type IntegrationPermissions } from './integration-keys.mjs';
 import { Pick } from './new-table-button';
 
 const LANGUAGES = LAUNCH_LANGUAGES.map(row => [row.id, row.label] as const), CURRENCIES = LAUNCH_CURRENCIES.map(row => [row, row] as const);
@@ -53,7 +53,7 @@ export function NewKeyButton({ companies, permissions, hinder }: { companies: In
         <Note tone="warn" role="status">Kopiera nyckel och hemlighet nu och lämna dem till bolaget. De visas inte igen.</Note>
         <CopyField id="integration-key" label="Nyckel" value={result.key} />
         <CopyField id="integration-secret" label="Hemlighet" value={result.secret} />
-        <KV items={[['Namn', result.name], ['Bolag', view.company?.name ?? '—']]} />
+        <KV items={[['Namn', result.name], ['Bolag', view.company?.name ?? '—'], ['Egen plånbok', choice.wallet.trim() ? 'Ja' : 'Nej']]} />
       </div> : <div className="stack">
         {state.checkList ? <Note tone="warn" role="status">Förra försöket kunde inte bekräftas. Se efter i listan att nyckeln inte redan finns.</Note> : null}
         <Pick id="integration-company" label="Bolag" value={choice.operatorId} disabled={busy}
@@ -66,6 +66,18 @@ export function NewKeyButton({ companies, permissions, hinder }: { companies: In
             <input type="checkbox" checked={choice.rights.includes(right.id)} disabled={busy} onChange={event => flow.change({ right: right.id, on: event.target.checked })} /> {right.label}
           </label>)}</div>
         </details>
+        <details><summary className="small">Egen plånbok och IP-lista: {[choice.wallet.trim() ? 'egen plånbok' : 'ingen egen plånbok', choice.ips.trim() ? 'bara listade IP-adresser' : 'alla IP-adresser'].join(', ')}</summary>
+          <div className="stack mt">
+            <div className="field"><label htmlFor="integration-wallet">Plånbokens adress (valfritt)</label>
+              <input id="integration-wallet" className="input" type="url" inputMode="url" value={choice.wallet} maxLength={WALLET_MAX} autoComplete="off" spellCheck={false} disabled={busy}
+                placeholder="https://" onChange={event => flow.change({ wallet: event.target.value })} />
+              <span className="hint">Bara om bolaget håller spelarnas saldo i sin egen plånbok. Då går det inte att skapa spellänk eller fylla på för nyckeln här. Lämna tomt annars.</span></div>
+            <div className="field"><label htmlFor="integration-ips">IP-lista (valfritt)</label>
+              <input id="integration-ips" className="input" value={choice.ips} maxLength={IPS_MAX} autoComplete="off" spellCheck={false} disabled={busy}
+                onChange={event => flow.change({ ips: event.target.value })} />
+              <span className="hint">Bara anrop från de här adresserna godtas, åtskilda med kommatecken. Lämna tomt för att godta alla.</span></div>
+          </div>
+        </details>
         {busy ? <p className="small muted" role="status">Skapar nyckeln…</p> : null}
         {!busy && !error && view.missing ? <p className="small muted" role="status">{view.missing}</p> : null}
         {error ? <Note tone="danger" role="alert">{error.message}{state.revoking === 'done' ? ' Nyckeln är återkallad.' : ''}</Note> : null}
@@ -77,13 +89,65 @@ export function NewKeyButton({ companies, permissions, hinder }: { companies: In
   </>;
 }
 
-/** Radens åtgärder för en aktiv nyckel: Spellänk (med Fyll på) och Återkalla, efter behörighet. */
+/** Radens åtgärder för en aktiv nyckel: Spellänk (med Fyll på), Fyll på, Rotera hemlighet och Återkalla, efter behörighet. */
 export function KeyActions({ keyRow, permissions }: { keyRow: IntegrationKey; permissions: IntegrationPermissions }) {
   if (keyRow.revoked) return null;
   return <div className="actions">
     {keyRow.launch && permissions.canLaunch ? <LaunchButton keyRow={keyRow} permissions={permissions} /> : null}
+    {keyRow.credit && permissions.canCredit ? <CreditButton keyRow={keyRow} permissions={permissions} /> : null}
+    {permissions.canRotate ? <RotateButton keyRow={keyRow} permissions={permissions} /> : null}
     {permissions.canRevoke ? <RevokeButton keyRow={keyRow} /> : null}
   </div>;
+}
+
+/** Fyll på saldot för ett spelar-id som bolagets system använder. */
+function CreditButton({ keyRow, permissions }: { keyRow: IntegrationKey; permissions: IntegrationPermissions }) {
+  const [flow] = useState(() => createKeyCredit({ key: keyRow, permissions }));
+  const state = useSyncExternalStore(flow.subscribe, flow.getState, flow.getState);
+  useForgetOnLeave(flow.forget);
+  const { form, busy, credited, error, unsure } = state, locked = busy || Boolean(credited) || unsure;
+  return <>
+    <Btn small onClick={() => flow.open()}>Fyll på</Btn>
+    <ConfirmDialog open={state.open} danger={false} title={`Fyll på saldo med ${keyRow.name}`}
+      description={credited ? undefined : `Lägger till beloppet på spelarens saldo direkt. Finns inget sådant id hos nyckeln skapas en ny spelare med saldo i EUR.`}
+      cancelLabel={credited ? 'Klar' : 'Avbryt'} confirmLabel={credited || unsure ? undefined : busy ? 'Fyller på…' : 'Fyll på'} confirmDisabled={!flow.canStart()}
+      onConfirm={() => void flow.start()} onCancel={() => { flow.close(); }}>
+      <div className="stack">
+        <div className="field"><label htmlFor={`credit-player-${keyRow.id}`}>Spelar-id</label>
+          <input id={`credit-player-${keyRow.id}`} className="input" value={form.playerId} maxLength={PLAYER_ID_MAX} autoComplete="off" spellCheck={false} disabled={locked} onChange={event => flow.change({ playerId: event.target.value })} />
+          <span className="hint">Det id bolagets system använder för spelaren.</span></div>
+        <div className="field"><label htmlFor={`credit-amount-${keyRow.id}`}>Belopp</label>
+          <input id={`credit-amount-${keyRow.id}`} className="input" inputMode="decimal" value={form.amount} autoComplete="off" disabled={locked} onChange={event => flow.change({ amount: event.target.value })} />
+          <span className="hint">Högst 100 000 per gång.</span></div>
+        {busy ? <p className="small muted" role="status">Fyller på…</p> : null}
+        {credited ? <Note tone="accent" role="status">{credited}</Note> : null}
+        {error ? <Note tone="danger" role="alert">{error}</Note> : null}
+      </div>
+    </ConfirmDialog>
+  </>;
+}
+
+/** Rotera hemlighet: konsekvensen sägs först, och den nya hemligheten visas en gång. */
+function RotateButton({ keyRow, permissions }: { keyRow: IntegrationKey; permissions: IntegrationPermissions }) {
+  const [flow] = useState(() => createKeyRotation({ key: keyRow, permissions }));
+  const state = useSyncExternalStore(flow.subscribe, flow.getState, flow.getState);
+  useForgetOnLeave(flow.forget);
+  const { busy, secret, error, unsure } = state;
+  return <>
+    <Btn small onClick={() => flow.open()}>Rotera hemlighet</Btn>
+    <ConfirmDialog open={state.open} danger={!secret} title={secret ? 'Hemligheten är bytt' : `Rotera hemligheten för ${keyRow.name}`}
+      description={secret ? undefined : ROTATE_CONSEQUENCE}
+      cancelLabel={secret ? 'Klar' : 'Avbryt'} confirmLabel={secret || unsure ? undefined : busy ? 'Roterar…' : 'Rotera hemlighet'} confirmDisabled={!flow.canStart()}
+      onConfirm={() => void flow.start()} onCancel={() => { flow.close(); }}>
+      {secret ? <div className="stack">
+        <Note tone="warn" role="status">Kopiera hemligheten nu och lämna den till bolaget. Den visas inte igen. Nyckeln är densamma som förut.</Note>
+        <CopyField id={`rotated-secret-${keyRow.id}`} label="Ny hemlighet" value={secret} />
+      </div> : <>
+        {busy ? <p className="small muted" role="status">Byter hemligheten…</p> : null}
+        {error ? <Note tone={unsure ? 'warn' : 'danger'} role="alert">{error}</Note> : null}
+      </>}
+    </ConfirmDialog>
+  </>;
 }
 
 function LaunchButton({ keyRow, permissions }: { keyRow: IntegrationKey; permissions: IntegrationPermissions }) {
