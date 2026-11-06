@@ -22,7 +22,7 @@ function stub(responses) {
 test('the client calls the Studio jobs route on the same origin, with the photo as a raw image', async () => {
   const chain = { kedja: K, lage: 'kontroll', steg: [] };
   const f = stub([[201, { foto: { jobb: K, sha256: 'a'.repeat(64), size: 3, typ: 'jpg' } }], [201, { kedja: chain }], [200, { kedja: chain }], [202, { kedja: chain }], [202, { kedja: chain }],
-    [200, { kedjor: [chain], riktigOppen: false }], [200, { schema: 'snabb-plan/1' }]]);
+    [200, { kedjor: [chain], riktigOppen: false, takMinst: 2500 }], [200, { schema: 'snabb-plan/1' }]]);
   const photo = new Blob([new Uint8Array([0xff, 0xd8, 0xff])], { type: 'image/jpeg' });
   const foto = await uploadSnabbPhoto(photo, { fetchImpl: f.fetchImpl });
   assert.equal(foto.jobb, K);
@@ -30,7 +30,7 @@ test('the client calls the Studio jobs route on the same origin, with the photo 
   await readSnabbChain(K, { fetchImpl: f.fetchImpl });
   await proceedSnabbChain(K, { fetchImpl: f.fetchImpl });
   await cancelSnabbChain(K, { fetchImpl: f.fetchImpl });
-  assert.deepEqual(await listSnabbChains({ fetchImpl: f.fetchImpl }), { kedjor: [chain], riktigOppen: false });
+  assert.deepEqual(await listSnabbChains({ fetchImpl: f.fetchImpl }), { kedjor: [chain], riktigOppen: false, takMinst: 2500 });
   await readSnabbPlan(K, { fetchImpl: f.fetchImpl });
   assert.deepEqual(f.calls.map(call => [call.method, call.url]), [
     ['POST', '/studio/api/jobs/snabb/foto'], ['POST', '/studio/api/jobs/snabb'], ['GET', `/studio/api/jobs/snabb/${K}`],

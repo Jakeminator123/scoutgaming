@@ -32,7 +32,7 @@ export function snabbErrorMessage(status: number, code?: string | null): string;
 export function uploadSnabbPhoto(blob: Blob, options?: Options): Promise<SnabbFoto>;
 export function createSnabbChain(input: { etikett: string; beskrivning?: string; foto?: SnabbFoto; prov: boolean }, options?: Options): Promise<SnabbChain>;
 export function readSnabbChain(kedja: string, options?: Options): Promise<SnabbChain>;
-export function listSnabbChains(options?: Options): Promise<{ kedjor: SnabbChain[]; riktigOppen: boolean }>;
+export function listSnabbChains(options?: Options): Promise<{ kedjor: SnabbChain[]; riktigOppen: boolean; takMinst: number | null }>;
 export function proceedSnabbChain(kedja: string, options?: Options): Promise<SnabbChain>;
 export function cancelSnabbChain(kedja: string, options?: Options): Promise<SnabbChain>;
 export function snabbArtifactUrl(jobId: string, name: string): string;
