@@ -174,11 +174,12 @@ test('Skapa dealern refuses a dealer id another dealer took meanwhile, and goes 
   const taken = await f.call('POST', `/${kedja}/fortsatt`, {});
   assert.deepEqual([taken.status, taken.body.error], [409, 'snabb_dealer_upptagen']);
   assert.equal([...f.rows.values()].filter(row => row.payload.steg !== 'plan').length, 0);
-  // En bindning som bara gjorts anspråk på (createDealer lyckades aldrig) äger inte dealern.
-  const binding = state => f.files.set(`croupier/jobs/${kedja}/artifacts/dealer-bindning.json`, { body: Buffer.from(JSON.stringify({ schema: 'snabb-dealer-bindning/1', kedja, dealerId: namn, state })), type: 'application/json' });
-  binding('claimed');
+  // En annan kedjas bindning gör inte dealern till den här kedjans.
+  const binding = (state, owner = kedja) => f.files.set(`croupier/jobs/${kedja}/artifacts/dealer-bindning.json`, { body: Buffer.from(JSON.stringify({ schema: 'snabb-dealer-bindning/1', kedja: owner, dealerId: namn, state })), type: 'application/json' });
+  binding('created', '6f1c2b3a-4d5e-4f60-8a71-000000000999');
   assert.equal((await f.call('POST', `/${kedja}/fortsatt`, {})).body.error, 'snabb_dealer_upptagen');
-  // Kedjans egen dealer (bekräftad bindning, till exempel efter ett avbrutet importsteg) får fortsätta.
-  binding('created');
+  // Kedjans egen dealer får fortsätta, både bekräftad (created) och när bekräftelsen aldrig hann skrivas (claimed):
+  // importen slutför då claimed → created.
+  binding('claimed');
   assert.equal((await f.call('POST', `/${kedja}/fortsatt`, {})).status, 202);
 });

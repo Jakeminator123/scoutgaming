@@ -288,7 +288,7 @@ export function createSnabbImport({ runtime, jobBlob, now = () => Date.now(), en
         try { actor = validateActor(actor); } catch { invalid('Inloggad aktör saknas.'); }
         if (!Number.isFinite(budgetMs) || budgetMs < 0) invalid('Ogiltig tidsbudget.');
         if (stillAuthorized !== undefined && typeof stillAuthorized !== 'function') invalid('Ogiltig behörighetskontroll.');
-        if (binding !== null && ['owned', 'claim', 'confirm'].some(name => typeof binding?.[name] !== 'function')) invalid('Ogiltig bindning till kedjan.');
+        if (binding !== null && ['state', 'claim', 'confirm'].some(name => typeof binding?.[name] !== 'function')) invalid('Ogiltig bindning till kedjan.');
         const notOurs = id => conflict(`Dealern ${id} finns redan i Admin och skapades inte av det här snabbjobbet; den fylls inte på. Börja om med ett annat namn.`);
         const authorized = async () => { if (stillAuthorized && await stillAuthorized() !== true) fail('studio_request_rejected', 403); return true; };
         const checkSignal = () => { if (signal?.aborted) throw new SnabbImportError('studio_snabb_import_cancelled', 408, 'Importen avbröts.', { phase }); };
@@ -436,7 +436,7 @@ export function createSnabbImport({ runtime, jobBlob, now = () => Date.now(), en
           const saved = await projectDocument();
           const exists = saved.value.dealers.some(row => row.id === D.id);
           if (!exists && (saved.value.dealerTrash ?? []).some(row => row.dealer?.id === D.id)) conflict(`Dealern ${D.id} ligger i papperskorgen. Återställ eller ta bort den i Admin först.`);
-          if (exists && binding && await binding.owned() !== true) notOurs(D.id);
+          if (exists && binding && !['claimed', 'created'].includes(await binding.state())) notOurs(D.id);
           phase = 'bindings';
           const rows = await recordsNow();
           const project = await gamePolicy.projectStore({ actor }).load();
@@ -482,7 +482,13 @@ export function createSnabbImport({ runtime, jobBlob, now = () => Date.now(), en
             if (binding) await binding.confirm();
             counts.dealer = 1; changed();
           } else {
-            if (binding && await binding.owned() !== true) notOurs(D.id);
+            if (binding) {
+              // Kedjans egen dealer: created går vidare; claimed (createDealer lyckades men bekräftelsen skrevs aldrig,
+              // till exempel efter ett Blob-fel) slutförs nu, idempotent. Ingen bindning för kedjan: någon annans dealer.
+              const state = await binding.state();
+              if (state === 'claimed') { await authorized(); await binding.confirm(); }
+              else if (state !== 'created') notOurs(D.id);
+            }
             // En dealer med kedjans id tas bara över om den saknar klipp eller bara har klipp ur den här leveransen
             // (ett tidigare försök av samma import). En dealer som någon annan gjort i Admin under tiden rörs inte.
             const planned = new Set(plan.items.map(item => snabbMediaId(item)));
