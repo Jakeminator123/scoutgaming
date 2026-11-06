@@ -74,6 +74,29 @@ export function createLipTracks() {
   let places = null;
   const placeOf = (take, frame) => { const ids = places?.takes[take]; const i = ids?.[Math.min(frame, ids.length - 1)]; return i == null ? null : places.pool[i]; };
 
+  // Emil 6 Nov (slow internet, the roulette's levels: js/lappar.mjs): how long a piece takes this page, from the moment the
+  // server sent it until it is decoded (styck, ms, the median of the last eight), and the quality level it asks for: 0 the
+  // worker's own (~25 kB a piece), 1 the same size coded smaller (~9 kB), 2 half the size (~3 kB). A piece covers 0.5 s of
+  // talk: a page needing more than that falls behind. Up a level at once, down only after a calm while.
+  const samples = [];
+  let nat = { q: 0, styck: 0 }, calmSince = 0, onNat = () => {};
+  // pq: the level the piece came in (the server's q): each is counted as what a full piece would take (the levels are ~2.7x
+  // and ~7.5x smaller), so a page on a lower level does not climb back only because its smaller pieces are quick, and the
+  // pieces still in the old level just after a change are not misread
+  function measure(ms, pq = 0) {
+    if (!(ms >= 0 && ms < 20000)) return;
+    samples.push({ ms, full: ms * ([1, 2.7, 7.5][pq] ?? 1) }); if (samples.length > 8) samples.shift();
+    const mid = (k) => { const s = samples.map((x) => x[k]).sort((a, b) => a - b); return Math.round(s[Math.floor(s.length / 2)]); };
+    const styck = mid('ms'), full = mid('full'), want = full > 900 ? 2 : full > 320 ? 1 : 0;
+    let q = nat.q;
+    if (want > q) { q = want; calmSince = 0; }
+    else if (want < q) { calmSince ||= time(); if (time() - calmSince > 20000) { q = want; calmSince = 0; } }
+    else calmSince = 0;
+    const changed = q !== nat.q || Math.abs(styck - nat.styck) > 100;
+    nat = { q, styck };
+    if (changed) onNat(nat);
+  }
+
   // A new map for a talk (the plan changed under it) is a new version: its patches replace older ones, never the reverse.
   async function piece(t, meta, bytes = null) {
     const ver = meta.ver ?? 1, seen = `${ver}:${meta.del}`;
@@ -87,6 +110,8 @@ export function createLipTracks() {
       }
       const bitmaps = await decode(bytes);
       trace?.push(`${Math.round(time() - t.kartaStart)} bit ${meta.del} v${ver} klar`);
+      if (meta.sent) measure(time() - meta.sent, meta.q ?? 0);
+      (t.arr ??= []).push({ at: time(), upto: meta.fran + bitmaps.length - 1 });
       if (!talks.has(t.id)) { bitmaps.forEach(b => b.close()); return; }
       bitmaps.forEach((bitmap, i) => {
         const tag = meta.rutor?.[i], k = meta.fran + i, old = t.frames[k];
@@ -116,6 +141,28 @@ export function createLipTracks() {
   return {
     supported,
     setClock(fn) { time = fn; },
+    /** This page's measure ({q, styck}, see measure) and a callback for when it changes (the page tells the server). */
+    natet: () => nat,
+    onNat(fn) { onNat = fn; },
+    /**
+     * Emil 6 Nov (the roulette's rule: never her voice without her mouth): may this talk's voice start now? Only with at
+     * least half a second of its mouth here from this moment on (patches, or frames silent on purpose), and either all of
+     * it or the pieces coming at least as fast as she speaks. False on a page that cannot draw a mouth at all.
+     */
+    hinner(id, now = time()) {
+      const t = talks.get(id);
+      if (!t || !supported) return false;
+      const k = Math.max(0, Math.floor((now - t.shift - t.kartaStart) * FPS / 1000)), last = Math.ceil((t.endAt - t.kartaStart) * FPS / 1000) - 1;
+      let ahead = 0;
+      while (k + ahead <= last && (t.frames[k + ahead] || t.silent.has(k + ahead))) ahead++;
+      if (k + ahead > last) return true;                      // the whole rest of it is here
+      if (ahead < FPS / 2) return false;
+      const a = t.arr ?? [];
+      if (a.length < 2) return ahead >= FPS;                   // one piece so far: a full second ahead will do
+      const first = a[Math.max(0, a.length - 4)], newest = a[a.length - 1];
+      const rate = (newest.upto - first.upto) * 1000 / Math.max(1, newest.at - first.at);   // frames a second arriving
+      return rate >= FPS * 1.05 || ahead >= FPS * 2;
+    },
     /**
      * A talk of the table (state.talk[i]). lips: false when this viewer hears another language than the mouth was synced to,
      * or a flexible answer has not started here yet. shift: ms this viewer started it after its time (flexible answers).

@@ -30,6 +30,7 @@ import { createStudioTables, LOGO_MAX } from "./studio-tables.mjs";
 import { createRouletteRoutes } from "./roulette-routes.mjs";
 import { createRouletteChat } from "./roulette-chat.mjs";
 import { createBlackjackChatt, tableNow, CHAT_DEALERS, CALLS_LATE } from "./blackjack-bordchatt.mjs";
+import { createBlackjackPrat } from "./blackjack-prat.mjs";
 import { createBoSession } from "./bo-session.mjs";
 import { createDemoGate } from "./demo-gate.mjs";
 import { createStudioActivity, sidOf } from "./studio-activity.mjs";
@@ -40,6 +41,7 @@ import {OpenClaw} from './openclaw.mjs';
 import {integrationIndex,eventEvidence} from './integration-index.mjs';
 import { classifyManifest, mediaInventory } from './media-registry.mjs';
 import { RorligLipsync, kartaFor, mp4Duration } from './rorlig-lipsync.mjs';
+import { _aac as aac, _koda as koda, NIVAER, forsprang } from './roulette-lipsync.mjs';   // slow internet (Emil 6 Nov): the roulette's voice and levels
 import { createAlerts } from './alerts.mjs';
 // Kevin 23 Oct: lip-sync and callback failures to the webhook in ALERT_WEBHOOK_URL (server/alerts.mjs), else to the log
 const alerts = createAlerts();
@@ -92,7 +94,7 @@ const LOCAL_DEALERS=(process.env.LOCAL_DEALERS??'').split(',').map(s=>s.trim()).
 const idleTakes=id=>(DEALERS[id]?.idles??[]).flatMap(i=>{const m=new RegExp(`^/media/dealers/${id}/(v2|idle-v2)/([a-z0-9]+)\\.mp4`).exec(i.url);if(!m||!(i.dur<5))return [];try{const frames=Math.round((mp4Duration(readFileSync(path.join(PUBLIC,'media','dealers',id,m[1],m[2]+'.mp4')))??0)*24);return frames>0?[{take:m[2],frames,vikt:i.vikt??1,calm:Boolean(i.calm),head:Boolean(i.head),once:Boolean(i.once),...(i.fas?{fas:i.fas}:{}),...(i.from&&i.from!=='vila'?{from:i.from}:{}),...(i.to&&i.to!=='vila'?{to:i.to}:{})}]:[];}catch{return [];}});
 // Emil 28 Oct: the dealers whose deal takes may run at a studio table's tempo (studio-tables.mjs TEMPOS); Astrid 2.0 first.
 const TEMPO_DEALERS=['astrid2'];
-const READY_TAKES=Object.fromEntries(['dragge','paow','astrid2',...LOCAL_DEALERS].map(id=>{try{const dir=path.join(PUBLIC,'media','dealers',id,'v2');return [id,{...JSON.parse(readFileSync(path.join(dir,'meta.json'),'utf8')),dir:`/media/dealers/${id}/v2/`,idle:idleTakes(id)}];}catch{return [id,null];}}));
+const READY_TAKES=Object.fromEntries(['dragge','paow','astrid2',...LOCAL_DEALERS].map(id=>{try{const dir=path.join(PUBLIC,'media','dealers',id,'v2');return [id,{...JSON.parse(readFileSync(path.join(dir,'meta.json'),'utf8')),dir:`/media/dealers/${id}/v2/`,idle:idleTakes(id),calmTalk:Boolean(DEALERS[id]?.calmTalk)}];}catch{return [id,null];}}));
 // Lip sync on the moving clips (rorlig-lipsync.mjs, Emil 12 Oct): a ready dealer speaks his lines while he deals. On only
 // on staging (its host), or where RORLIG_ENDPOINT_ID / RORLIG=1 says so: production keeps today's speech steps.
 let publicOrigin = process.env.RORLIG_PUBLIC_URL ?? "";
@@ -135,7 +137,14 @@ const makeRorlig = apiKey => new RorligLipsync({
   log: s => console.log(s),
   // each piece goes out with its bytes right behind it on the room socket: no request of its own, which at the start of a
   // round queued behind the clip downloads and came too late for the first frames
-  onPiece: (room, talk, meta, bytes) => { for (const c of clients) if (c.session === room && c.readyState === WebSocket.OPEN) { c.send(JSON.stringify({ t: "lip", talk, ...meta, bytes: true })); c.send(bytes); } },
+  // Emil 6 Nov (slow internet, the roulette's levels): at a chat dealer's table a page that asked for a lower quality (its
+  // own measure, {t:'nat'}) gets the piece coded again (NIVAER, once per piece and level); sent: when it left, so the page
+  // can measure how long a piece takes to reach it and be decoded
+  onPiece: (room, talk, meta, bytes) => { const m = { t: "lip", talk, ...meta, bytes: true, sent: Date.now() };
+    for (const c of clients) if (c.session === room && c.readyState === WebSocket.OPEN) {
+      if (!c.niva) { c.send(JSON.stringify(m)); c.send(bytes); continue; }
+      pieceAt(talk, meta, bytes, c.niva).then(b => { if (c.readyState === WebSocket.OPEN) { c.send(JSON.stringify({ ...m, q: b ? c.niva : 0 })); c.send(b ?? bytes); } });
+    } },
 });
 // the key Paow's voice already uses (local QA disables only Astrid's); given later on /studio/lipsync.html it starts then
 let rorlig = runpodKey() ? makeRorlig(runpodKey()) : null;
@@ -245,9 +254,35 @@ function sendTalk(room, dealer, { talk: spoken, moved, steg, ready }, pcm = null
   return spoken;
 }
 async function speakOnTalkTrack(room, dealer, text, language) {
-  const pcm = await draggeVoice(text, language, { dealer });
-  return sendTalk(room, dealer, shared.addTalk(room, { text, lang: language, dur: pcm.length / 48000 }), pcm);
+  const pcm = await draggeVoice(text, language, { dealer }), dur = pcm.length / 48000;
+  // Emil 6 Nov (slow internet, the roulette's forsprang): at a chat dealer's table the voice starts late enough for the
+  // slowest page at the table to have its mouth (pages report how long a piece takes them, {t:'nat'}), at most 10 s
+  const slow = CHAT_DEALERS.includes(dealer) ? Math.min(10_000, forsprang(dur, styckMax(room))) : 0;
+  const spoken = sendTalk(room, dealer, shared.addTalk(room, { text, lang: language, dur, lead: slow }), pcm);
+  if (CHAT_DEALERS.includes(dealer)) voiceAac(spoken.id, pcm);
+  return spoken;
 }
+// Slow internet (Emil 6 Nov, as at the roulette): her voice as AAC (~6 kB/s instead of the WAV's 48 kB/s, which took the
+// bandwidth her mouth needs), 32 kb/s for a page on the lowest level; mouth pieces coded again per level (NIVAER).
+const aacs = new Map(), lowered = new Map();
+function voiceAac(id, pcm) {
+  aacs.set(id, { at: Date.now(), pcm, k48: aac(pcm, 48), k32: null });
+  for (const [k, v] of aacs) if (Date.now() - v.at > 600_000) aacs.delete(k);
+}
+async function voiceFor(id, q) {
+  const v = aacs.get(id);
+  if (!v) return null;
+  if (q >= 2) v.k32 ??= aac(v.pcm, 32);
+  const wait = new Promise(r => setTimeout(() => r(null), 1500));
+  return (await Promise.race([q >= 2 ? v.k32 : v.k48, wait])) ?? (q >= 2 ? await Promise.race([v.k48, wait]) : null);
+}
+function pieceAt(talk, meta, bytes, q) {
+  const key = `${talk}:${meta.del}:${meta.ver ?? 1}:${q}`;
+  if (!lowered.has(key)) { lowered.set(key, koda(bytes, q)); if (lowered.size > 2000) lowered.delete(lowered.keys().next().value); }
+  return lowered.get(key);
+}
+// the slowest page at the table: ms a mouth piece takes it to arrive and be decoded (reported within the last 30 s)
+const styckMax = room => Math.max(0, ...[...clients].filter(c => c.session === room && Date.now() - (c.natAt ?? 0) < 30_000).map(c => c.styck ?? 0));
 // Kevin 23 Oct: the dealer's own recorded remarks, which played as clips lip-synced on his still, are said over his idle or
 // wait chain on the moving clips instead: his recorded line on the talk track, the worker fetching its voice. Only when
 // his worker is warm; else the viewer plays the clip as before. The table hears them all: chatter ("Take your time…"),
@@ -268,6 +303,9 @@ function speakRemark(room, id) {
   const dealer = dealerOf(room);
   stillCheck(dealer);
   if (!(rorlig && rorligOn() && rorlig.ready(dealer))) return false;
+  // Emil 6 Nov: where she talks on her own (blackjack-prat.mjs) the recorded small talk is not said as well (it would talk
+  // over hers): handled, so the viewer does not play its clip either. Her calls and the hit/stand remarks stay.
+  if (pratAt(room) && /^(chatter[12]_|table_|banter_)/.test(id)) return true;
   const key = `${room}:${id.replace(/_\d+$/, '')}`;
   if (Date.now() - (lastRemark.get(key) ?? 0) < 8000) return true;
   const language = shared.language(room), clip = { id, url: `/media/repliker/${id}.mp4` };
@@ -320,17 +358,20 @@ async function talkReply(ws, text, dealer, { privat = false } = {}) {
 
 // A chat dealer's reply to the table (blackjack-bordchatt.mjs, Emil 6 Nov): said on the talk track with her moving lip sync,
 // its words shown when her voice starts; with no warm worker, as text only (never her voice without her mouth).
-async function speakAnswer(room, dealer, text, language) {
+// textOk false (her own talk, blackjack-prat.mjs): no worker, nothing said.
+async function speakAnswer(room, dealer, text, language, { textOk = true } = {}) {
   const id = `r${Date.now().toString(36)}`;
-  remember({ who: "astrid", text }, room);
   if (canTalkMoving(dealer)) {
     try {
       const spoken = await speakOnTalkTrack(room, dealer, text, language);
+      remember({ who: "astrid", text }, room);
       broadcast({ t: 'answer', id, text, dealer, talk: spoken.id }, room);
       alerts.ok('chatt_utan_rost', dealer);
       return { id: spoken.id, startAt: spoken.startAt };
     } catch (e) { console.log(`läppsynk rörlig: svaret blir text (${e.message})`); }
   }
+  if (!textOk) return null;
+  remember({ who: "astrid", text }, room);
   broadcast({ t: 'answer', id, text, dealer }, room);
   alerts.fail('chatt_utan_rost', dealer, 'svaret kom bara som text: ingen läppsynk redo');
   return null;
@@ -430,6 +471,7 @@ function recordedGreeting(dealer, language) {
 }
 
 async function welcomeGuest({session,name}) {
+  if(pratAt(session))return;   // Emil 6 Nov: she welcomes them herself, by name and from her memory (/api/table join, blackjack-prat.mjs)
   const lang=shared.presentationContext(session).language,text=personalizedGreeting(name,lang),id=`g${randomId()}`,dealer=dealerOf(session);
   // Kevin 23 Oct: Dragan and Paow greet in their own voice too (the greeting was Astrid's only, so their tables just read
   // it): over their idle takes on the moving clips when the worker is warm (or within WELCOME_WORKER_MS), else in their
@@ -564,6 +606,9 @@ async function api(req, res, route) {
     if (!/^[0-9a-f-]{36}$/.test(id ?? "")) return json(res, 404, { error: "okänd replik" });
     if (del === undefined) { const ix = rorlig.index(id); return ix ? json(res, 200, ix) : json(res, 404, { error: "okänd replik" }); }
     if (del === "ljud") {
+      // a chat dealer's voice as AAC (Emil 6 Nov, slow internet); ?q=2 (the lowest level) 32 kb/s; else the WAV, as before
+      const small = await voiceFor(id, Number(new URL(req.url, "http://x").searchParams.get("q")) || 0);
+      if (small) { res.writeHead(200, { "Content-Type": "audio/mp4", "Content-Length": small.length, "Cache-Control": "private, max-age=600" }); return res.end(small); }
       const wav = rorlig.wav(id);
       if (!wav) return json(res, 404, { error: "inget ljud" });
       res.writeHead(200, { "Content-Type": "audio/wav", "Content-Length": wav.length, "Cache-Control": "private, max-age=600" });
@@ -676,6 +721,17 @@ async function api(req, res, route) {
       // a move at a table whose dealer speaks over his clips keeps (or wakes) his lip-sync worker; watching alone does not
       if (rorlig && b?.op && b.op !== "state" && rorligOn()) { try { rorlig.activity(dealerOf(sessionName(b.session ?? "astrid"))); } catch {} }
       const out = table.handle(req, res, b);
+      // Emil 6 Nov: her own talk at the table (blackjack-prat.mjs): a poll is a page at the table (not a player), a move makes
+      // its player active for 5 min, sitting down gets a welcome by name
+      try {
+        const roomId = sessionName(b?.session ?? "astrid");
+        if (b?.op && pratAt(roomId)) {
+          const set = [].concat(res.getHeader("Set-Cookie") ?? []).join(";"), guest = guestToken(req.headers) ?? /astrid_guest=([a-f0-9]{64})/.exec(set)?.[1] ?? null;
+          if (b.op === "state") { bjPrat.sedd(roomId, guest); bjPrat.tick(roomId); }
+          else if (b.op === "join") bjPrat.valkommen(roomId, guest, String(b.name ?? "").slice(0, 24)).catch(() => {});
+          else if (b.op !== "leave") bjPrat.aktiv(roomId, guest, shared.snapshot(roomId, guest).me?.name ?? null);
+        }
+      } catch (e) { console.log(`blackjack prat: ${e.message}`); }
       if ((b?.op === "join" || b?.op === "leave") && sidOf(req.headers)) {
         // A first visit gets its guest cookie in this very response: take it from there, so the rounds can be linked.
         const set = [].concat(res.getHeader("Set-Cookie") ?? []).join(";"), guest = guestToken(req.headers) ?? /astrid_guest=([a-f0-9]{64})/.exec(set)?.[1] ?? null;
@@ -725,12 +781,19 @@ const rouletteChat = (() => { if (!process.env.GEMINI_API_KEY) return null; try 
   catch (e) { console.error("roulette chat off:", e.message); return null; } })();
 // Emil 6 Nov: the roulette's chat at the blackjack table for Astrid 2.0 (blackjack-bordchatt.mjs): the same brain, memory
 // and moderation, her blackjack persona (server/blackjack-personas/, her life from the roulette's lore.json). Off without a key.
-const bjChatt = (() => { const key = process.env.GEMINI_API_KEY; if (!key || key === "local-qa-disabled") return null; try {
-  const chat = createRouletteChat({ personasDir: path.join(ROOT, "server", "blackjack-personas"), loreDir: path.join(ROOT, "server", "roulette-personas"),
+const bjChat = (() => { const key = process.env.GEMINI_API_KEY; if (!key || key === "local-qa-disabled") return null; try {
+  return createRouletteChat({ personasDir: path.join(ROOT, "server", "blackjack-personas"), loreDir: path.join(ROOT, "server", "roulette-personas"),
     game: "blackjack", tableNow: (state, room) => tableNow(shared.snapshot(room)), memoryFile: path.join(path.dirname(tableDb), "dealer-memory.sqlite"),
-    apiKey: key, model: process.env.BJ_CHAT_MODEL ?? process.env.ROULETTE_CHAT_MODEL ?? "gemini-3.6-flash" });
-  return createBlackjackChatt({ chat, shared, dealerOf, speak: speakAnswer, broadcast, send }); }
+    apiKey: key, model: process.env.BJ_CHAT_MODEL ?? process.env.ROULETTE_CHAT_MODEL ?? "gemini-3.6-flash" }); }
   catch (e) { console.error("blackjack chat off:", e.message); return null; } })();
+// her own talk at the table (blackjack-prat.mjs): welcome, small talk, questions, jokes; only for active players, only with
+// a warm worker (never as text)
+const bjPrat = bjChat ? createBlackjackPrat({ chat: bjChat, worker: room => canTalkMoving(dealerOf(room)), ledig: room => shared.talkUntil(room),
+  view: room => shared.snapshot(room), lang: room => shared.language(room),
+  speak: (room, text, language) => speakAnswer(room, dealerOf(room), text, language, { textOk: false }) }) : null;
+const bjChatt = bjChat ? createBlackjackChatt({ chat: bjChat, shared, dealerOf, speak: speakAnswer, broadcast, send, chattat: room => bjPrat?.chattat(room) }) : null;
+// is this a table where she talks on her own (the shared chat's dealer, her prat on)
+const pratAt = room => Boolean(bjPrat && CHAT_DEALERS.includes(dealerOf(room)));
 const roulette = createRouletteRoutes({ publicDir: PUBLIC, tablesFile: path.join(path.dirname(tableDb), "roulette-tables.json"),
   reserved: slug => slug === "astrid" || shared.hasRoom(slug) || Boolean(studioTables.get(slug)), isOtherTable: slug => Boolean(studioTables.get(slug)),
   sendFile, json, body, bo, sameOrigin, apiLimit, clientAddress, gate: demoGate, strict: DEMO_GATE_STRICT, denied: strictDenied,
@@ -866,6 +929,10 @@ room.on("connection", (ws) => {
       // nothing is ordered that is not needed; the pod lane does his lines)
       if (hasVoice(j.dealer) && !(rorlig && rorligOn() && rorlig.dealers.includes(j.dealer))) draggeWarm(j.dealer);
       if (rorlig && rorligOn() && READY_TAKES[j.dealer]) rorlig.activity(j.dealer);   // and the lip-sync worker, before the first chat (~55 s cold)
+    } else if (j.t === "nat") {
+      // Emil 6 Nov (slow internet): the page's measure, ms a mouth piece takes it, and the quality level it wants (NIVAER)
+      ws.styck = Math.max(0, Math.min(5000, Number(j.styck) || 0)); ws.natAt = Date.now();
+      ws.niva = Math.max(0, Math.min(NIVAER.length - 1, Math.floor(Number(j.q) || 0)));
     } else if (j.t === "remark") {
       let talk = false; try { talk = speakRemark(ws.session, j.id); } catch (e) { console.log(`läppsynk rörlig: småpratet tar den vanliga vägen (${e.message})`); }
       send(ws, { t: 'remark', id: String(j.id ?? '').slice(0, 40), talk });
@@ -881,6 +948,7 @@ room.on("connection", (ws) => {
       if(text&&bjChatt?.handles(dealerOf(ws.session))){
         const fid=factId(text);
         if(fid==='balance'||fid==='last'){talkReply(ws,text,dealerOf(ws.session),{privat:true}).catch(()=>send(ws,{t:'thinking',on:false,queued:0}));return;}
+        bjPrat?.aktiv(ws.session,ws.guest,ws.name);   // writing makes a player active (her own talk, the GPU: blackjack-prat.mjs)
         bjChatt.say(ws,text).then(r=>{if(r.status==='ok')remember({who:ws.name,text},ws.session);}).catch(()=>{});
         return;
       }

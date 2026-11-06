@@ -12,7 +12,7 @@ const $=s=>document.querySelector(s);
 const money=n=>`$${Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}`;
 export const tableSession=new URLSearchParams(location.search).get('session')||dealerRoom(dealer.id);
 
-export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnter,onBusy,prepareMedia=async()=>{},warmPlan=()=>{},preloadNext=()=>{},remark=()=>{},speak=()=>false,lips=null,atRest=()=>true,hold=()=>{},warmTakes=()=>{},warmVoice=()=>{}}) {
+export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnter,onBusy,prepareMedia=async()=>{},warmPlan=()=>{},preloadNext=()=>{},remark=()=>{},speak=()=>false,lips=null,atRest=()=>true,hold=()=>{},warmTakes=()=>{},warmVoice=()=>{},mouthFirst=false,settle=()=>{}}) {
   const streak=createWinStreak();let quietTimer=null;
   const cards=createGameCards($('#gameCards'),manifest);
   let state=null,offset=0,sending=false,polling=false,notice='',chip=5,entered=false,entryStep=1,autoEntered=false;
@@ -300,7 +300,12 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
       }
       if(now>=t.endAt)continue;
       lips?.talk(t,true);
-      if(now>=t.startAt-40){spoken.set(t.id,0);lips?.talk(t,speak(t,Math.max(0,now-t.startAt),t.endAt-now)!==false);}
+      // Emil 6 Nov (mouthFirst, a dealer with the shared chat): an idle gesture still playing lands on VILA before she speaks
+      // (app.js settleIdleBy), and her voice never comes without her mouth: a talk whose mouth is not here in time is shown,
+      // never heard (the roulette's rule)
+      if(mouthFirst&&now<t.startAt)settle(t.startAt);
+      if(now>=t.startAt-40){spoken.set(t.id,0);const ok=!mouthFirst||lips?.hinner(t.id,Math.max(now,t.startAt))===true;
+        lips?.talk(t,speak(t,Math.max(0,now-t.startAt),t.endAt-now,{tyst:!ok})!==false&&ok);}
     }
     lips?.prune();
   }

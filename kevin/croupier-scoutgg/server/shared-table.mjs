@@ -75,7 +75,9 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
   function withIdle(r,ready,t,steg,talker,prior=r.talk??[]) {
     // a talk's own chain: takes from VILA to VILA the worker announced (a take into or out of the clasped hands, dealers.js
     // from/to, never joins a chain laid at rest)
-    const takes=(ready?.idle??[]).filter(i=>talker?.idle?.includes(i.take)&&!i.from&&!i.to);
+    const announced=(ready?.idle??[]).filter(i=>talker?.idle?.includes(i.take)&&!i.from&&!i.to);
+    // Emil 6 Nov (calmTalk, Astrid): while she talks only takes that keep her head still, no turn or glance under her mouth
+    const still=ready?.calmTalk?announced.filter(i=>!i.head&&!i.fas):[],takes=still.length?still:announced;
     if(!takes.length)return t;
     // Kevin 20 Oct: during a wait for a player the talk runs over the wait's own chain, the body every viewer shows anyway.
     // Kevin 23 Oct: not over a wait clip the worker has not announced (the new idles): the talk then rests on his still
@@ -175,7 +177,9 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
     const speaking=Boolean(talker)&&(r.talk??[]).some(t=>t.startAt<=now()&&t.endAt>now()+300);
     // Kevin 23 Oct: a dealer with the clasped-hands idles may be in that pose on any viewer's screen when the round starts
     // (each viewer's betting idles are his own): the first card comes 1.4 s after ready, time to unclasp (app.js unclaspFor)
-    const unclasp=opening&&(ready?.idle??[]).some(i=>i.from==='knappt')?1400:0;
+    // Emil 6 Nov: Astrid's nine idles between rounds (dealers.js calmTalk): the gesture on screen gets the same time to land
+    // on VILA (app.js settleIdleBy, at most 2.5x) instead of being cut by the first card
+    const unclasp=opening&&((ready?.idle??[]).some(i=>i.from==='knappt')||ready?.calmTalk)?1400:0;
     const steps=[];let at=Math.max(now()+Math.max(unclasp,!prefix.length&&draws[0]?.kind==='reveal'?1500:speaking?1000:700),r.plan?.endAt??0);
     // Kevin 20 Oct: a wait's idle chain is running: the next take starts on its next clip boundary (at most one short take
     // later), from VILA, so there is no jump in his face; the wait then ends there (until)
@@ -515,9 +519,10 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
     db.exec('BEGIN IMMEDIATE');
     try{
       const r=load(id),t=now(),live=(r.talk??[]).filter(x=>x.endAt>t),tid=randomUUID();
-      const speaking=live.filter(x=>x.startAt<=t+ANSWER_LEAD);
-      const start=Math.round(Math.max(t+ANSWER_LEAD,input.notBefore??0,...speaking.map(x=>x.endAt+250)));
-      const {notBefore,...said}=input;
+      // lead (Emil 6 Nov, slow internet): more time for the slowest page at the table to have the mouth before the voice
+      const lead=Math.max(ANSWER_LEAD,Number(input.lead)||0),speaking=live.filter(x=>x.startAt<=t+lead);
+      const start=Math.round(Math.max(t+lead,input.notBefore??0,...speaking.map(x=>x.endAt+250)));
+      const {notBefore,lead:_lead,...said}=input;
       const ready=readyFor(id),steg=[...(r.prevSteps??[]),...(r.plan?.steps??[])],talker=ready?talkFor(id):null;   // talkFor: the hook (talk below is the answer)
       const talk=withIdle(r,ready,{id:tid,kind:'answer',...said,startAt:start,endAt:Math.round(start+input.dur*1000),kartaStart:start-LJUD_FORE*1000,flex:false,...(said.kind==='line'?{}:{ljud:`/api/lip/${tid}/ljud`})},steg,talker);   // a recorded line (kind line) is fetched by its clip, an answer's voice from /api/lip
       let free=talk.endAt+250;const later=[],moved=[],late=callsLate(id);

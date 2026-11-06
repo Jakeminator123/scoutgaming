@@ -22,7 +22,9 @@ test('Dragan and Paow have the H3 v2 takes Kevin picked, in v2/, with their phas
       assert.equal(i.fas, i.id.startsWith('knapp') ? 'bets' : 'decide', i.id);
     }
   }
-  assert.ok(!DEALERS.astrid2.idles.some(i => i.fas), 'Astrid 2.0 keeps her takes');
+  // Astrid 2.0 keeps her takes; her only phase takes are the 1 s wait pieces while a player decides (Emil 6 Nov)
+  assert.deepEqual(DEALERS.astrid2.idles.filter(i => i.fas).map(i => [i.id, i.fas, i.from ?? 'vila', i.to ?? 'vila']),
+    [['vantahuvudb', 'decide', 'vila', 'vila'], ['vantadjupandetag', 'decide', 'vila', 'vila'], ['vantahuvud', 'decide', 'vila', 'vila']]);
 });
 
 test('while the table bets a clasped run starts on VILA with knappin and ends on VILA with knapput, and the clasped hands dominate', () => {

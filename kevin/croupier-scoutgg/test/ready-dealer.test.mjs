@@ -81,8 +81,13 @@ test('Astrid 2.0 plays like Paow: her own takes, rest-to-rest idles and recorded
   assert.equal(a.label, 'Astrid');   // Emil 14 Oct: shown as Astrid
   assert.deepEqual(a.lines, ['en', 'pt', 'ko']);
   for (const idle of a.idles) assert.ok(existsSync(new URL(`../public${idle.url.split('?')[0]}`, import.meta.url)), idle.id);
-  // Kevin 23 Oct: her breathing takes and glances are rejected; huvud, huvudb and fingrar stay
-  assert.deepEqual(a.idles.filter(i => !i.fas).map(i => i.id), ['huvud', 'huvudb', 'fingrar']);
+  // Emil 6 Nov: all nine of her idles between rounds (Kevin had left six out on 23 Oct), all calm, the head ones rarer
+  const plain = a.idles.filter(i => !i.fas);
+  assert.deepEqual(plain.map(i => i.id).sort(), ['andas', 'andasb', 'blickhoger', 'blickhogerb', 'blickvanster', 'djupandetag', 'fingrar', 'huvud', 'huvudb']);
+  assert.ok(plain.every(i => i.calm));
+  const head = plain.filter(i => i.head).reduce((n, i) => n + i.vikt, 0), all = plain.reduce((n, i) => n + i.vikt, 0);
+  assert.ok(Math.abs(head / all - .2) < .01, 'the head and the glances are a fifth of her picks');
+  assert.ok(a.sharedChat && a.calmTalk);
   // Emil 6 Nov: her 1 s wait pieces play only while the player decides
   assert.deepEqual(a.idles.filter(i => i.fas).map(i => [i.id, i.fas, Math.round(i.dur * 24)]), [['vantahuvudb', 'decide', 25], ['vantadjupandetag', 'decide', 25], ['vantahuvud', 'decide', 25]]);
   for (const f of ['av1', 'hevc', 'h264']) for (const k of ['vantahuvudb', 'vantadjupandetag', 'vantahuvud'])
@@ -120,15 +125,17 @@ test('the calm takes are marked for the wait while the player decides (Kevin 21 
   assert.deepEqual(livelyOf('dragge'), ['blickhoger', 'vridhoger7105', 'vridvanster6101', 'vridvanster6103']);
   assert.deepEqual(calmOf('paow'), ['andas', 'andasb', 'djupandetag', 'fingrar', 'rakrygg6101', 'vikt6103', 'vikt6105']);
   assert.deepEqual(livelyOf('paow'), ['blickvanster', 'huvud', 'huvudb', 'vridhoger6101', 'vridvanster6101', 'vridvanster6105']);
-  assert.deepEqual(calmOf('astrid2'), ['fingrar'], 'her only calm take left (Kevin 23 Oct)');
+  // Emil 6 Nov: all nine of Astrid's play between rounds (calm); she waits for a decision on her 1 s pieces (fas decide)
+  assert.deepEqual(calmOf('astrid2').sort(), ['andas', 'andasb', 'blickhoger', 'blickhogerb', 'blickvanster', 'djupandetag', 'fingrar', 'huvud', 'huvudb']);
 });
 
 // Kevin 23 Oct (clip studio on staging): 27 rejected idles are out of every rotation; their files stay on disk.
-test('the 29 idles Kevin rejected never play, and their files are kept', () => {
-  const rejected = { astrid2: ['idle-v2/andas', 'idle-v2/andasb', 'idle-v2/blickhoger', 'idle-v2/blickhogerb', 'idle-v2/blickvanster', 'idle-v2/djupandetag'],
+// Emil 6 Nov: Astrid's six are back in her rotation (her test above); the other 23 stay out
+test('the 23 idles Kevin rejected never play, and their files are kept', () => {
+  const rejected = {
     dragge: ['v2/andasb', 'v2/axlar6101', 'v2/axlar6103', 'v2/blickhogerb', 'v2/blicksvep6101', 'v2/huvud', 'v2/huvudb', 'v2/nick6101', 'v2/rakrygg6101', 'v2/rakrygg6103', 'v2/vikt6101', 'v2/vikt7105', 'v2/vridhoger6101'],
     paow: ['v2/axlar6101', 'v2/axlar6103', 'v2/axlar6104', 'v2/axlar6105', 'v2/lutfram6103', 'v2/nick6101', 'v2/nick6103', 'v2/nick6105', 'v2/rakrygg6105', 'v2/vikt6101'] };
-  assert.equal(Object.values(rejected).flat().length, 29);
+  assert.equal(Object.values(rejected).flat().length, 23);
   for (const [dealer, takes] of Object.entries(rejected)) {
     const played = new Set(DEALERS[dealer].idles.map(i => i.url.split('?')[0]));
     for (const take of takes) {

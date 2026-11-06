@@ -110,11 +110,16 @@ function pickIdle(pose = idlePose) {
   // calm takes only; the lively ones play only in a chain under speech (restingPool)
   // Kevin 23 Oct: clasped hands while the table bets, in pose order (idle-chain.js bettingIdles)
   const pool = bettingIdles(manifest.idle, pose, gameTable?.quietMs ?? Infinity);
-  const cached = pool.filter(c=>videoBuffer.has(c.url));
+  // Emil 6 Nov (the roulette's variety memory, a dealer with the shared chat): the takes played just before the last one
+  // weigh less too (a quarter, then a half), so her nine takes go round instead of the two heaviest taking turns
+  const cached = pool.filter(c=>videoBuffer.has(c.url)).map(c => { const i = dealer.sharedChat ? recentIdles.indexOf(c.id) : -1; return i > 0 ? { ...c, vikt: (c.vikt ?? 1) * RECENT_WEIGHT[i] } : c; });
   // never the same gesture twice in a row, whatever its weight (Kevin 21 Oct; before, a heavy one could repeat)
   const c = pickWeighted(cached.length ? cached : pool.slice(0, 1), lastIdle, Math.random, x => x.id, { sinceHead: idleSinceHead });
-  lastIdle = c.id; idleSinceHead = c.head ? 0 : idleSinceHead + 1; return c;
+  lastIdle = c.id; idleSinceHead = c.head ? 0 : idleSinceHead + 1;
+  recentIdles.unshift(c.id); recentIdles.length = Math.min(recentIdles.length, RECENT_WEIGHT.length);
+  return c;
 }
+const recentIdles = [], RECENT_WEIGHT = [0, .25, .5];
 
 // Kevin 23 Oct: a plan comes while his hands are clasped (a run of the betting idles, a player pressed ready): he unclasps
 // them now (knapput, faster when the first take is near, at most 2.5x), so the first take starts on VILA instead of
@@ -129,6 +134,17 @@ function unclaspFor(plan) {
   // the clasped take stays on screen until knapput replaces it (play shows the new layer before it starts): no still between
   finishCurrent?.(true);
   nextIdle = null; running = true; play(item);
+}
+// Emil 6 Nov (a dealer with the shared chat: her nine idles and her own talk between rounds): a random idle gesture still
+// playing when she is about to speak or to deal runs to its end a little faster (at most 2.5x, as Kevin's unclasp) and lands
+// on VILA in time, instead of being cut mid-gesture (a jump in her face). Called on every tick while a talk or a plan is coming.
+function settleIdleBy(startAt) {
+  const onItem = playing?.item ?? currentItem, v = cur;
+  if (!dealer.sharedChat || onItem?.kind !== 'idle' || onItem.chain || !v || v.paused || !Number.isFinite(v.duration) || !gameTable) return;
+  const left = v.duration - v.currentTime, avail = (startAt - gameTable.clock - 120) / 1000;
+  if (left <= 0 || avail <= .1) return;
+  const need = left / avail;
+  if (need > v.playbackRate) v.playbackRate = Math.min(2.5, need);
 }
 const idleItem = c => ({ url: c.url, sound: false, kind: "idle", from: c.from ?? 'vila', to: c.to ?? 'vila' });
 // a chain clip is one of the dealer's own idles (dealers.js: Dragan's in v2/, Astrid 2.0's in idle-v2/), by its take name
@@ -458,11 +474,25 @@ let ws, tries = 0;
 // While Dragge is chosen, keep his lip-sync GPU awake (it sleeps after 5 quiet minutes); the server
 // sends at most one tiny warm-up job per 4 minutes.
 const MOVING = ["dragge", "paow", "astrid2", ...(globalThis.LOCAL_DEALERS ?? [])];   // the dealers with a moving lip sync to keep warm
-setInterval(()=>{ if (MOVING.includes(dealer.id) && ws?.readyState === 1 && !document.hidden) ws.send(JSON.stringify({ t: "warm", dealer: dealer.id })); }, 120000);
+// Emil 6 Nov (the roulette's cost rule, a dealer with the shared chat): the GPU only for active players. An open page no
+// longer keeps her worker warm; a move at the table does (the server), and so does the chat box: its focus wakes her before
+// the first question (at most once a minute). Sitting down wakes her too (her welcome, the server's join).
+const warmsOnOpen = () => MOVING.includes(dealer.id) && !dealer.sharedChat;
+setInterval(()=>{ if (warmsOnOpen() && ws?.readyState === 1 && !document.hidden) ws.send(JSON.stringify({ t: "warm", dealer: dealer.id })); }, 120000);
+let warmedAt = 0;
+input?.addEventListener("focus", () => { if (dealer.sharedChat && ws?.readyState === 1 && Date.now() - warmedAt > 60000) { warmedAt = Date.now(); ws.send(JSON.stringify({ t: "warm", dealer: dealer.id })); } });
+// Emil 6 Nov (slow internet): this page's measure of her mouth pieces goes to the server, which codes them smaller for it
+// and starts her voice late enough for it (lip-layer.js measure); sent when it changes and every 20 s while it matters
+const sendNat = () => { const n = lips?.natet(); if (dealer.sharedChat && n && ws?.readyState === 1) ws.send(JSON.stringify({ t: "nat", q: n.q, styck: n.styck })); };
+lips?.onNat(sendNat);
+setInterval(() => { if (lips?.natet().styck) sendNat(); }, 20000);
+// an answer's voice in the quality this page's level asks for (the server's AAC; ?q=2 the smallest)
+const voiceUrl = (t, lang) => t.ljud ? t.ljud + (dealer.sharedChat && lips?.natet().q >= 2 ? '?q=2' : '') : dealerLineUrl(t.clip?.url, lang);
 function connect() {
   ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + `/?session=${encodeURIComponent(tableSession)}`);
   ws.onopen = () => { tries = 0; const n = store.get("astrid.name"); if (n) ws.send(JSON.stringify({ t: "name", name: n }));
-    if (MOVING.includes(dealer.id)) ws.send(JSON.stringify({ t: "warm", dealer: dealer.id })); };   // wakes his lip-sync GPU before the first question
+    sendNat();
+    if (warmsOnOpen()) ws.send(JSON.stringify({ t: "warm", dealer: dealer.id })); };   // wakes his lip-sync GPU before the first question
   ws.binaryType = "arraybuffer";
   let lipMeta = null;   // a {t:'lip'} piece whose bytes come in the next binary frame
   ws.onmessage = (ev) => {
@@ -590,17 +620,19 @@ fetch("/api/clips").then((r) => r.json()).then((m) => {
     // with the dealer's own lines (not Astrid's) so none has to download mid-round.
     prepareMedia:async(seats,onProgress,language)=>{await videoBuffer.prepare(tableVideoSources(m,seats,language).filter(url=>!unusedLine(url)).map(url=>dealerLineUrl(url,language)??url).flatMap(dealerClipVariants),onProgress);tableMediaReady=true;warmIdle();for(const c of manifest.idle)videoBuffer.load(c.url,10).catch(()=>{});},   // all his idles follow at low priority (nine short takes, Kevin 20 Oct): the whole pool to pick from, no clip fetched at its switch
     preloadNext:clip=>{if(loading||!cur||unusedLine(clip.url))return;videoPreloader.prepare(cur===A?B:A,dealerLineUrl(clip.url,$('#dealerLanguage').value)??dealerClipUrl(clip.url,clip.variant)).catch(()=>{});},
-    warmPlan:plan=>{unclaspFor(plan);for(const step of plan?.steps??[])if(step.clip&&!unusedLine(step.clip.url))videoBuffer.load(dealerLineUrl(step.clip.url,$('#dealerLanguage').value)??dealerClipUrl(step.clip.url,readyVariant(plan,step)),0).catch(()=>{});},
+    warmPlan:plan=>{unclaspFor(plan);const first=plan?.steps?.find(s=>s.clip)?.startAt;if(first)settleIdleBy(first);for(const step of plan?.steps??[])if(step.clip&&!unusedLine(step.clip.url))videoBuffer.load(dealerLineUrl(step.clip.url,$('#dealerLanguage').value)??dealerClipUrl(step.clip.url,readyVariant(plan,step)),0).catch(()=>{});},
     playNow:item=>{yieldAnswer();if(finishCurrent)finishCurrent(true);holdUntil=0;running=true;play(item);},
     // A line over the clips: its sound plays on top of the deal, no idle starts until it ends. True when this viewer hears
     // the language the mouth was synced to (else the line plays without the mouth).
     lips,
     atRest:()=>!running&&!loading,
     hold:ms=>{holdUntil=Math.max(holdUntil,Date.now()+ms);},
-    speak:(t,offsetMs,remainMs)=>{
-      const lang=$('#dealerLanguage').value,url=t.ljud??dealerLineUrl(t.clip?.url,lang);
+    // tyst (Emil 6 Nov, mouthFirst): her mouth is not here in time, so the words are shown and the voice is never played
+    speak:(t,offsetMs,remainMs,{tyst=false}={})=>{
+      const lang=$('#dealerLanguage').value,url=voiceUrl(t,lang);
       if(!url)return false;
       if(t.kind==='answer')render({who:'astrid',text:t.text});   // the answer's words appear as he starts saying them (a cheer for the winners is said and captioned, never written in the chat: Emil 14 Oct)
+      if(tyst){const words=t.clip?.text??t.text;if(words){talkCaption=words;talkCaptionUntil=Date.now()+remainMs;showCaption(words);setTimeout(()=>{if(Date.now()>=talkCaptionUntil&&caption.textContent===talkCaption.replace(/—/g,', '))showCaption(null);},remainMs+50);}return false;}
       // his mouth is synced to him resting, dealing or on the talk's own idle chain, never to a random idle gesture: a random
       // idle playing now gives way (to his still, or to the chain the table names)
       const onItem=playing?.item??currentItem;
@@ -618,7 +650,10 @@ fetch("/api/clips").then((r) => r.json()).then((m) => {
       return t.kind==='answer'||t.kind==='cheer'||(dealer.lines?.includes(lang)?lang:'en')===t.lang;
     },
     // a line's sound, loaded into a pool element as soon as the table knows the line (speak() then starts it at once)
-    warmVoice:t=>{const url=t.ljud??dealerLineUrl(t.clip?.url,$('#dealerLanguage').value);if(url)voices.warm(url);},
+    warmVoice:t=>{const url=voiceUrl(t,$('#dealerLanguage').value);if(url)voices.warm(url);},
+    // Emil 6 Nov (a dealer with the shared chat): her voice only with her mouth, and a gesture lands on VILA before she talks
+    mouthFirst:Boolean(dealer.sharedChat),
+    settle:settleIdleBy,
     // the idle takes a talk at rest runs over (gameTable.idleChain): fetched when the talk is known, before it starts
     warmTakes:takes=>{for(const t of takes)videoBuffer.load(dealer.idles?.find(i=>i.id===t)?.url??dealerClipUrl(`/media/deal/${t}.mp4`),0).catch(()=>{});},
     // The alternative dealer's own remarks wait in the queue, so they never cut into a deal.

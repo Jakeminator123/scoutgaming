@@ -1,0 +1,128 @@
+// Emil 6 Nov, the blackjack as alive as the roulette (Astrid 2.0): her voice never without her mouth (lip-layer.js hinner),
+// the page's measure of slow internet (lip-layer.js measure), her own talk at the table (blackjack-prat.mjs) and the lead
+// for the slowest page (shared-table.mjs addTalk). WebCodecs is stubbed: a piece of n access units decodes to n frames.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createSharedTable } from '../server/shared-table.mjs';
+import { createBlackjackPrat, AKTIV_MS } from '../server/blackjack-prat.mjs';
+
+globalThis.VideoDecoder = class { constructor({ output }) { this.output = output; } configure() {} decode() { this.output({ close() {} }); } async flush() {} close() {} };
+globalThis.EncodedVideoChunk = class { constructor(o) { Object.assign(this, o); } };
+globalThis.createImageBitmap = async () => ({ close() {} });
+globalThis.fetch = async () => ({ ok: true, json: async () => ({ klar: true, delar: [] }) });   // catchUp: nothing more to fetch
+const { createLipTracks } = await import('../public/lip-layer.js');
+
+// n frames of H.264 as access units (a delimiter, then an IDR slice): what splitAccessUnits cuts and the stub decodes
+const piece = (n) => new Uint8Array(Array.from({ length: n }, () => [0, 0, 0, 1, 0x09, 0xf0, 0, 0, 0, 1, 0x65, 0x88]).flat());
+const tags = (from, n) => Array.from({ length: n }, (_, i) => ({ tagning: 'vila', ruta: from + i, rect: [0, 0, 10, 10] }));
+const settle = () => new Promise((r) => setTimeout(r, 10));
+
+test('her voice starts only with her mouth: half a second ahead, and the pieces coming as fast as she speaks', async () => {
+  let now = 0;
+  const lips = createLipTracks(); lips.setClock(() => now);
+  const t = { id: 'a', kartaStart: 0, startAt: 220, endAt: 4220 };   // 4 s of talk, 101 frames
+  lips.talk(t);
+  now = 220;
+  assert.equal(lips.hinner('a'), false, 'no mouth yet');
+  lips.push({ talk: 'a', del: 0, fran: 0, rutor: tags(0, 12) }, piece(12)); await settle();
+  assert.equal(lips.hinner('a'), false, 'frames 0-11 at frame 5: under half a second ahead');
+  lips.push({ talk: 'a', del: 1, fran: 12, rutor: tags(12, 12) }, piece(12)); await settle();
+  assert.equal(lips.hinner('a'), true, '19 frames ahead, the pieces came at once (a worker ahead of her voice)');
+
+  const slow = createLipTracks(); now = 0; slow.setClock(() => now);
+  slow.talk({ ...t, id: 'b' });
+  slow.push({ talk: 'b', del: 0, fran: 0, rutor: tags(0, 12) }, piece(12)); await settle();
+  now = 1000; slow.push({ talk: 'b', del: 1, fran: 12, rutor: tags(12, 12) }, piece(12)); await settle();
+  now = 2000; slow.push({ talk: 'b', del: 2, fran: 24, rutor: tags(24, 12) }, piece(12)); await settle();
+  now = 220;   // asked at her start: 30 frames ahead, but the pieces come at 12 a second: she would outrun her mouth
+  assert.equal(slow.hinner('b'), false);
+  for (let d = 3; d * 12 <= 100; d++) { slow.push({ talk: 'b', del: d, fran: d * 12, rutor: tags(d * 12, 12) }, piece(12)); await settle(); }
+  assert.equal(slow.hinner('b'), true, 'all of it is here');
+  assert.equal(createLipTracks().hinner('nope'), false, 'an unknown talk');
+});
+
+test('the page measures how long a piece takes and asks for a lower level at once, a higher one only after a calm while', async () => {
+  let now = 10_000;
+  const lips = createLipTracks(); lips.setClock(() => now);
+  const seen = []; lips.onNat((n) => seen.push(n));
+  lips.talk({ id: 'c', kartaStart: 0, startAt: 220, endAt: 30_000 });
+  // q: the level the server coded the piece in (the page's level when it was sent; a piece in flight keeps the old one)
+  const send = async (del, ms, q = lips.natet().q) => { lips.push({ talk: 'c', del, fran: del * 12, rutor: tags(del * 12, 12), sent: now - ms, q }, piece(12)); await settle(); };
+  await send(0, 120); await send(1, 140);
+  assert.equal(lips.natet().q, 0, 'a quick page keeps the worker\'s own pieces');
+  await send(2, 700); await send(3, 720); await send(4, 750, 0);
+  assert.equal(lips.natet().q, 1, 'slow: level 1 (a full piece still in flight is not read as a slow level-1 piece)');
+  assert.ok(seen.some((n) => n.q === 1));
+  for (let d = 5; d < 10; d++) await send(d, 360);
+  assert.equal(lips.natet().q, 2, '360 ms at level 1 is ~970 ms a full piece: level 2');
+  for (let d = 10; d < 16; d++) await send(d, 60);
+  assert.equal(lips.natet().q, 2, 'quick again, but not yet for long');
+  now += 21_000;
+  for (let d = 16; d < 20; d++) await send(d, 60);
+  assert.ok(lips.natet().q < 2, 'after a calm while it climbs back');
+});
+
+function prat({ phase = 'bets', plan = null, round = null, worker = true } = {}) {
+  let now = 1_000_000;
+  const said = [], asked = [];
+  const p = createBlackjackPrat({ now: () => now, random: () => 0.1, sleep: async () => { now += 2000; },
+    chat: { prat: async (o) => { asked.push(o); return { text: `line ${asked.length}` }; } },
+    speak: async (room, text) => { said.push(text); return { id: 'x' }; }, worker: () => worker, ledig: () => 0,
+    view: () => ({ phase, plan, round, players: [{ id: 'p', name: 'Marco' }], owners: [] }) });
+  return { p, said, asked, at: (ms) => { now += ms; }, now: () => now };
+}
+
+test('her own talk: only for active players, after a quiet while, never while she deals, and only with a warm worker', async () => {
+  const g = 'g'.repeat(64);
+  let x = prat();
+  x.p.sedd('t', g); x.at(31_000); x.p.tick('t'); await settle();
+  assert.equal(x.said.length, 0, 'a page left open is not a player');
+  x.p.aktiv('t', g, 'Marco'); x.p.tick('t'); await settle();
+  assert.equal(x.asked.at(-1).kind, 'smaprat');
+  assert.match(x.asked.at(-1).facts.bord, /between rounds/);
+  assert.equal(x.asked.at(-1).facts.fraga, 'Marco', 'a question to a player by name');
+  assert.deepEqual(x.said, ['line 1']);
+  x.p.tick('t'); await settle();
+  assert.equal(x.said.length, 1, 'not again within 45 s');
+  x.at(50_000); x.p.chattat('t'); x.at(10_000); x.p.sedd('t', g); x.p.tick('t'); await settle();
+  assert.equal(x.said.length, 1, 'quiet within 25 s of a chat message');
+  x.at(20_000); x.p.sedd('t', g); x.p.tick('t'); await settle();
+  assert.equal(x.said.length, 2, 'then she talks again');
+  x.at(AKTIV_MS); x.p.sedd('t', g); x.p.tick('t'); await settle();
+  assert.equal(x.said.length, 2, 'five minutes without a move: not active any more');
+
+  x = prat({ plan: { endAt: Infinity } }); x.p.sedd('t', g); x.at(31_000); x.p.aktiv('t', g, 'Marco'); x.p.tick('t'); await settle();
+  assert.equal(x.asked.length, 0, 'never while she deals');
+  x = prat({ worker: false }); x.p.sedd('t', g); x.at(31_000); x.p.aktiv('t', g, 'Marco'); x.p.tick('t'); await settle();
+  assert.equal(x.asked.length, 0, 'no worker: no tokens, no text');
+  x = prat({ phase: 'round', round: { phase: 'decisions', hands: [], dealer: [] } }); x.p.sedd('t', g); x.at(31_000); x.p.aktiv('t', g, 'Marco'); x.p.tick('t'); await settle();
+  assert.equal(x.asked.length, 1, 'while someone decides she may talk');
+  assert.equal(x.asked[0].facts.fraga, null, 'but never a question that hurries them');
+  x = prat({ phase: 'round', round: { phase: 'dealer', hands: [], dealer: [] } }); x.p.sedd('t', g); x.at(31_000); x.p.aktiv('t', g, 'Marco'); x.p.tick('t'); await settle();
+  assert.equal(x.asked.length, 0, 'not while she plays her own hand');
+});
+
+test('a player who sits down is welcomed by name once, from her memory, as soon as a worker is up', async () => {
+  const g = 'h'.repeat(64), x = prat();
+  await x.p.valkommen('t', g, 'Lina');
+  assert.equal(x.asked[0].kind, 'valkommen');
+  assert.deepEqual([x.asked[0].facts.namn, x.asked[0].facts.fragaGast], ['Lina', g]);
+  assert.deepEqual(x.said, ['line 1']);
+  await x.p.valkommen('t', g, 'Lina');
+  assert.equal(x.asked.length, 1, 'a reload or a new box is not a new guest');
+});
+
+test('an answer starts late enough for the slowest page (lead), never before the table\'s own lead', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'lead-'));
+  const s = createSharedTable(join(dir, 't.sqlite'), { manifest: { deal: [], repliker: [], idle: [] }, now: () => 100_000 });
+  try {
+    s.run('kevin', { session: 'bord', op: 'state' });
+    assert.equal(s.addTalk('bord', { text: 'a', dur: 1, lead: 0 }).talk.startAt, 101_600, 'the table\'s own lead (1.6 s)');
+    assert.equal(s.addTalk('bord2', { text: 'b', dur: 1, lead: 4200 }).talk.startAt, 104_200);
+    assert.equal(s.addTalk('bord2', { text: 'b', dur: 1, lead: 4200 }).talk.lead, undefined, 'the lead is not kept on the talk');
+    assert.equal(s.talkUntil('bord2'), 104_200 + 1000 + 250 + 1000);
+  } finally { s.close(); rmSync(dir, { recursive: true, force: true }); }
+});

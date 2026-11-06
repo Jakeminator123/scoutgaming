@@ -97,7 +97,10 @@ const PAOW_EVOLUTION_IDLES = ['knappin5101', 'knappin5102', 'knappandas5101', 'k
 // huvudb was the best.
 const ASTRID2_WAIT = [['vantahuvudb', 3], ['vantadjupandetag', 2], ['vantahuvud', 2]]
   .map(([k, vikt]) => ({ id: k, url: `/media/dealers/astrid2/idle-v2/${k}.mp4${V}`, vikt, dur: 25 / 24, calm: true, fas: 'decide' }));
-const ASTRID2_IDLES = headMovesRarely(h3IdlesFor('astrid2', 'idle-v2', 3.04, ['huvud', 'huvudb', 'fingrar'])).concat(ASTRID2_WAIT);
+// Emil 6 Nov: all nine of her idles between rounds again (Kevin had left six out on 23 Oct; Emil looked at them all: "they
+// look good"), every one of them calm enough for the betting (calm), the head and the glances still rarer (headMovesRarely).
+// Under her talk only the ones that keep her head still (dealers' calmTalk: server.mjs, shared-table.mjs withIdle).
+const ASTRID2_IDLES = headMovesRarely(h3IdlesFor('astrid2', 'idle-v2', 3.04).map(i => ({ ...i, calm: true }))).concat(ASTRID2_WAIT);
 
 // serverGreets (Kevin 23 Oct): the server greets the player by nickname in this dealer's own voice (server.mjs welcomeGuest,
 // over his idle takes when the lip-sync worker is warm), so the recorded greet_guest without a name is not played as well:
@@ -114,12 +117,14 @@ export const DEALERS = {
   paow: { id: 'paow', name: 'Paow', still: '/media/dealers/rooms-v2/darkhall.png' + V, face: '/media/dealers/faces/paow.jpg' + V,
     keyed: { still: '/media/dealers/paow/v2/vila.png' + V }, layerScale: 1, ready: PAOW_READY,
     clips: '/media/dealers/paow/v2/', land: PAOW_READY.land, lines: ['sv', 'en', 'pt', 'ko'], linesDir: '/media/dealers/paow/repliker/', linesV: '?v=20261014i', idles: headMovesRarely([...h3IdlesFor('paow', 'v2', 1.625, ['andas', 'andasb', 'djupandetag', 'blickvanster', 'huvud', 'huvudb', 'fingrar']), ...extraIdles('paow', PAOW_NEW_IDLES)]).concat(evolutionIdles('paow', PAOW_EVOLUTION_IDLES)), handMatte: false, faceTracks: PAOW_FACE_TRACKS, serverGreets: true },
+  // sharedChat (Emil 6 Nov): the roulette's shared chat and her own talk at the table (server/blackjack-bordchatt.mjs,
+  // blackjack-prat.mjs), the GPU only for active players (app.js); calmTalk: under her talk only takes that keep her head still
   // Astrid 2.0: Astrid as a keyed ready dealer, playing like Paow and Dragge. Her voice is the one her recorded lines have
   // (ElevenLabs Helena, d1PjUBrElTJTH5EkXPZp); her lines are those recordings on her rest image (the moving lip sync
   // draws her mouth). label = the name in the pickers; name stays Astrid, as she calls herself.
   astrid2: { id: 'astrid2', name: 'Astrid', label: 'Astrid', still: '/media/dealers/rooms-v2/darkhall.png' + V, face: '/media/dealers/faces/astrid2.jpg?v=20261014',
     keyed: { still: '/media/dealers/astrid2/v2/vila.png' + V }, layerScale: 1, ready: ASTRID2_READY,
-    clips: '/media/dealers/astrid2/v2/', land: ASTRID2_READY.land, lines: ['en', 'pt', 'ko'], linesDir: '/media/dealers/astrid2/repliker/', linesV: '?v=20261014i', idles: ASTRID2_IDLES, handMatte: false, faceTracks: ASTRID2_FACE_TRACKS, serverGreets: true, preloadHits: true, lipPlaces: '/media/dealers/astrid2/lapprutor.json' + V },
+    clips: '/media/dealers/astrid2/v2/', land: ASTRID2_READY.land, lines: ['en', 'pt', 'ko'], linesDir: '/media/dealers/astrid2/repliker/', linesV: '?v=20261014i', idles: ASTRID2_IDLES, handMatte: false, faceTracks: ASTRID2_FACE_TRACKS, serverGreets: true, preloadHits: true, sharedChat: true, calmTalk: true, lipPlaces: '/media/dealers/astrid2/lapprutor.json' + V },
 };
 
 // his second idle set (RunpodMaster 29 Oct, rest to rest, locked first and last frame): calm breathing and shoulders, a look down and up, a blink, a nod, a glance at the shoe
