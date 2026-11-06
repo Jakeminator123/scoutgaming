@@ -3,35 +3,29 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react"
 
 export type SiteMode = "casino" | "fantasy" | "live"
-export type Face = "casino" | "fantasy"
 
 interface SiteModeValue {
-  /** What the page shows right now: a hovered nav item always wins, otherwise the hero card's own cycle. */
+  /** What the page shows right now: a hovered nav item, otherwise the casino. */
   mode: SiteMode
   hover: SiteMode | null
-  auto: Face
   fantasy: boolean
   setHover: (mode: SiteMode | null) => void
-  setAuto: (face: Face) => void
 }
 
 const SiteModeContext = createContext<SiteModeValue>({
   mode: "casino",
   hover: null,
-  auto: "casino",
   fantasy: false,
   setHover: () => {},
-  setAuto: () => {},
 })
 
 export function FantasyModeProvider({ children }: { children: ReactNode }) {
   const [hover, setHover] = useState<SiteMode | null>(null)
-  const [auto, setAuto] = useState<Face>("casino")
-  const mode = hover ?? auto
+  const mode: SiteMode = hover ?? "casino"
 
   const value = useMemo<SiteModeValue>(
-    () => ({ mode, hover, auto, fantasy: mode === "fantasy", setHover, setAuto }),
-    [mode, hover, auto],
+    () => ({ mode, hover, fantasy: mode === "fantasy", setHover }),
+    [mode, hover],
   )
 
   return (
