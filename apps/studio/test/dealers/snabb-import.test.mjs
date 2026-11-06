@@ -12,12 +12,14 @@ import { filmedTakePlacement } from '../../../../packages/presentation/contracts
 import { speechSlotEventId, speechSlotStandard } from '../../../../packages/presentation/contracts/speech-slot-bindings.mjs';
 import { NATIVE_ROOM_SPEECH_SLOTS } from '../../../../packages/presentation/contracts/native-room-game-budget.mjs';
 import { ownDealerIdle } from '../../../../packages/presentation/runtime/registered-idle.mjs';
+import { clipFitEligible, clipsNeedingFit } from '../../../../packages/presentation/contracts/clip-fit-status.mjs';
 import { presentationCapabilitiesForVersion } from '../../../../packages/presentation/capability-contract.mjs';
 import { createSavedGamePolicy } from '../../../../packages/presentation/server/saved-game-policy.mjs';
 import { createStudioProjectBindings } from '../../../../packages/presentation/server/studio-project-bindings.mjs';
 import { wrapNativePresentationRepository } from '../../lib/presentation-runtime-readiness.mjs';
 import { createNativePresentationMutationTransaction } from '../../lib/studio-native-runtime.mjs';
 import { createSnabbImport, planSnabbImport, snabbMediaId, SnabbImportError } from '../../lib/dealers/snabb-import.mjs';
+import { SNABB_PASSNING_SCHEMA, snabbPassningFits, snabbPassningTargets } from '../../lib/dealers/snabb-import-plan.mjs';
 import { syntheticSnabbDelivery } from '../../../../test/fixtures/snabb-delivery.mjs';
 
 // Snabbimporten (dealerns del av robot-import.mjs) på riktig PostgreSQL-SQL (PGlite med Studios migreringar) och
@@ -32,6 +34,17 @@ const mp4 = rel => Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypi
 /** En leverans som workerns leverans.mjs skriver den: klippkarta, vila, profil, manifest och varje klipp per rel. */
 const syntheticDelivery = () => syntheticSnabbDelivery(DEALER);
 const planInput = d => ({ dealer: DEALER, leverans: d.leverans, klippkarta: d.klippkarta, vila: d.vila, filmedProfile: d.filmedProfile, dealerManifest: d.dealerManifest });
+/** En passning som workern mäter den (lib/passning.mjs): grundloopen identitet, övriga flyttade; UNMEASURED gick inte att mäta. */
+const fitOf = (s, tx, ty, plane = paow.plane) => ({ schemaVersion: 1, plane: { ...plane }, lead: 0, cuts: [], fits: [[s, tx, ty]] });
+const UNMEASURED = 'clip:snabb_1_base.mp4';
+function withPassning(d, { skip = [UNMEASURED], change = row => row } = {}) {
+  const plan = planSnabbImport(planInput(d)), { base, targets } = snabbPassningTargets(plan);
+  d.passning = { schema: SNABB_PASSNING_SCHEMA, namn: DEALER.id, bas: { key: base, sha256: plan.items.find(item => item.key === base).sha256 },
+    klipp: targets.filter(row => !skip.includes(row.key)).map((row, i) => change({ key: row.key, sha256: row.sha256, sourceFit: row.isReference ? fitOf(1, 0, 0) : fitOf(1.05, 10 + i, -20) })),
+    omatta: skip.map(key => ({ key, code: 'clip_fit_reference_unmeasurable' })), varningar: [] };
+  d.leverans.json.push({ rel: 'passning.json', artifact: 'passning.json' });
+  return d;
+}
 const refused = (work, pattern) => assert.throws(work, error => error instanceof SnabbImportError && error.code === 'studio_snabb_import_invalid' && pattern.test(error.detail), String(pattern));
 
 /** Jobbets mapp i privat Blob (createStudioJobBlob.get): leverans.json, JSON-filerna och klippen som <sha256>.mp4. */
@@ -40,11 +53,12 @@ function fakeJobBlob(d) {
   put('leverans.json', JSON.stringify(d.leverans));
   put('klippkarta.json', JSON.stringify(d.klippkarta)); put('vila.json', JSON.stringify(d.vila));
   put('filmed-profile.json', JSON.stringify(d.filmedProfile)); put('dealer-manifest.json', JSON.stringify(d.dealerManifest));
+  if (d.passning) put('passning.json', JSON.stringify(d.passning));
   for (const bytes of d.files.values()) put(`${hash(bytes)}.mp4`, bytes);
   return { store, async get(key) { const bytes = store.get(key); return bytes ? { stream: new Response(bytes).body, size: bytes.length, contentType: 'application/octet-stream' } : null; } };
 }
 
-async function fixture(t, d = syntheticDelivery()) {
+async function fixture(t, d = withPassning(syntheticDelivery())) {
   const pool = await createPglitePool(); t.after(() => pool.end());
   const migrations = await planStudioMigrations({ pool }); await applyStudioMigrations({ pool, expectedTarget: migrations.target, confirm: true });
   const raw = createStudioRepository({ pool, scope });
@@ -123,7 +137,17 @@ test('planen: grundloop, vilovarianter, sko, givbank, tysta gester och helscen u
     const row = d.leverans.klipp.find(r => r.rel === item.rel);
     assert.ok(row, item.rel); assert.equal(item.artifact, `${row.sha256}.mp4`); assert.equal(item.size, row.size); assert.equal(item.sha256, row.sha256);
   }
-  assert.deepEqual(plan.identityFit, { schemaVersion: 1, plane: paow.plane, lead: 0, cuts: [], fits: [[1, 0, 0]] });
+  // Passningens mål: grundloopen som referens, varje klipp med passning, syskonen som slutar i VILA (aldrig klippet självt).
+  const { base: reference, targets } = snabbPassningTargets(plan);
+  assert.equal(reference, plan.bases[0]);
+  assert.deepEqual(targets.filter(row => row.isReference).map(row => row.key), [plan.bases[0]]);
+  assert.deepEqual(targets.map(row => row.key), plan.items.filter(item => clipFitEligible(item.classification)).map(item => item.key));
+  assert.ok(!targets.some(row => row.key === 'clip:snabb_scen_exit_full.mp4'));
+  for (const row of targets) for (const key of row.siblings) {
+    const sibling = byKey.get(key);
+    assert.notEqual(key, row.key); assert.equal(sibling.classification.kind, 'action'); assert.equal(sibling.classification.endPose, 'VILA');
+  }
+  assert.ok(targets.find(row => row.key === 'clip:snabb_1_base.mp4').siblings.length > 0, 'ett REDO-klipp har syskon att låna ram av');
   assert.equal(JSON.stringify(plan).length > 0, true);
 });
 
@@ -149,7 +173,7 @@ test('provkörningen läser och simulerar allt men skriver ingenting', async t =
   const result = await run(f, { dryRun: true });
   assert.equal(result.done, true); assert.equal(result.phase, 'klar'); assert.match(result.summary, /^Provkörning: /);
   const items = planSnabbImport(planInput(f.d)).items.length;
-  assert.deepEqual(result.counts, { klipp: items, dealer: 1, nyaKlipp: items, matta: items, landningar: 1, projekt: 1, passade: items - 1, kvar: 0 });
+  assert.deepEqual(result.counts, { klipp: items, dealer: 1, nyaKlipp: items, matta: items, landningar: 1, projekt: 1, passade: items - 2, omatta: 1, kvar: 0 });
   assert.deepEqual(await f.project(), before);
   assert.deepEqual(await f.raw.listMedia({ limit: 5000 }), []);
   assert.equal(f.blobs.size, 0); assert.deepEqual(f.measured, []); assert.deepEqual(await f.journal(), []);
@@ -190,11 +214,15 @@ test('importen skapar dealern, registrerar, mäter, kopplar och passar i omgång
     assert.ok(record, item.key);
     assert.equal(record.sha256, item.sha256); assert.equal(record.pathname, `croupier/media/dealers/${DEALER.id}/review/uploads/${record.id}/${item.sha256}.mp4`);
     assert.equal(record.mediaTiming.video.frameCount, item.frames);
-    assert.equal(Boolean(record.classification.sourceFit), item.key !== 'clip:snabb_scen_exit_full.mp4', item.key);
-    if (record.classification.sourceFit) assert.deepEqual(record.classification.sourceFit, plan.identityFit);
+    // Bara workerns uppmätta passning sparas; klippet som inte gick att mäta (och helscenen) får ingen.
+    assert.deepEqual(record.classification.sourceFit, f.d.passning.klipp.find(row => row.key === item.key)?.sourceFit, item.key);
+    assert.equal(Boolean(record.classification.sourceFit), ![UNMEASURED, 'clip:snabb_scen_exit_full.mp4'].includes(item.key), item.key);
     assert.deepEqual(f.blobs.get(record.pathname), f.d.files.get(item.rel));
   }
   const inventory = { videos: records.map(row => ({ ...row, dealer: row.classification.dealerId, bytes: row.size, available: true, integrity: 'verified' })) };
+  // Admin listar klippet utan mätning under Mät passning (inte mätt), och bara det.
+  assert.deepEqual(clipsNeedingFit(inventory.videos, DEALER.id).map(row => row.id), [snabbMediaId(plan.items.find(item => item.key === UNMEASURED))]);
+  assert.equal(result.counts.omatta, 1); assert.ok(result.warnings.some(text => /1 klipp saknar uppmätt passning/.test(text)));
   const idleBase = records.find(row => row.id === snabbMediaId(plan.items.find(item => item.key === plan.bases[0])));
   assert.equal(ownDealerIdle(saved, inventory, DEALER.id)?.id, idleBase.id);
   const policy = saved.dealerIdlePolicies.find(row => row.dealerId === DEALER.id).policy;
@@ -222,7 +250,7 @@ test('importen skapar dealern, registrerar, mäter, kopplar och passar i omgång
   const revision = (await f.project()).revision, revisions = records.map(row => row.revision), blobCount = f.blobs.size, measuredCount = f.measured.length;
   const again = await run(f);
   assert.equal(again.done, true); assert.equal(again.phase, 'klar');
-  assert.deepEqual(again.counts, { klipp: plan.items.length, dealer: 0, nyaKlipp: 0, matta: 0, landningar: 0, projekt: 0, passade: 0, kvar: 0 });
+  assert.deepEqual(again.counts, { klipp: plan.items.length, dealer: 0, nyaKlipp: 0, matta: 0, landningar: 0, projekt: 0, passade: 0, omatta: 1, kvar: 0 });
   assert.match(again.summary, /inget nytt att skriva/);
   assert.equal((await f.project()).revision, revision);
   assert.deepEqual((await f.raw.listMedia({ limit: 5000 })).map(row => row.revision), revisions);
@@ -287,4 +315,30 @@ test('dealern är bunden till kedjan: en ny dealer får bindningen före den ska
   let resumed;
   for (let call = 0; call < 100 && !resumed?.done; call += 1) resumed = await run(h, { budgetMs: 50, binding: claimed });
   assert.deepEqual([resumed.done, claimed.stats.confirms, claimed.stats.value], [true, 1, 'created']);
+});
+
+test('passningen: utan giltig mätning sparas ingen passning, så att Admin visar klippen som inte mätta', async t => {
+  const finish = async f => { let result; for (let call = 0; call < 100 && !result?.done; call += 1) result = await run(f, { budgetMs: 50 }); assert.equal(result.done, true); return result; };
+  // Leverans utan passning.json (en kedja vars klippkarta kördes före mätningen): inga passningar, Admin listar alla.
+  const f = await fixture(t, syntheticDelivery());
+  const result = await finish(f), records = await f.raw.listMedia({ limit: 5000 });
+  assert.ok(records.every(row => row.classification.sourceFit === undefined));
+  const eligible = records.filter(row => clipFitEligible(row.classification));
+  assert.equal(result.counts.omatta, eligible.length); assert.equal(result.counts.passade, 0);
+  assert.ok(result.warnings.some(text => /passning\.json/.test(text)));
+  assert.equal(clipsNeedingFit(records, DEALER.id).length, eligible.length);
+  // Mätt på ett annat rutnät än klippens servermätta speltid: sparas inte.
+  const g = await fixture(t, withPassning(syntheticDelivery(), { skip: [], change: row => ({ ...row, sourceFit: fitOf(...row.sourceFit.fits[0], { ...paow.plane, fps: 25 }) }) }));
+  await finish(g);
+  assert.ok((await g.raw.listMedia({ limit: 5000 })).every(row => row.classification.sourceFit === undefined));
+
+  // passning.json prövas mot planen: annan grundloop, fel sha256 och ogiltig passning läses inte.
+  const d = withPassning(syntheticDelivery()), plan = planSnabbImport(planInput(d));
+  assert.equal(snabbPassningFits(d.passning, plan).fits.size, d.passning.klipp.length);
+  assert.equal(snabbPassningFits({ ...d.passning, bas: { ...d.passning.bas, sha256: hash('annan') } }, plan).fits.size, 0);
+  const tampered = structuredClone(d.passning);
+  tampered.klipp[1].sha256 = hash('annat'); tampered.klipp[2].sourceFit.fits = [[9, 0, 0]];
+  const read = snabbPassningFits(tampered, plan);
+  assert.equal(read.fits.size, d.passning.klipp.length - 2); assert.equal(read.warnings.length, 2);
+  assert.equal(snabbPassningFits({ schema: 'annat/1' }, plan).fits.size, 0);
 });
