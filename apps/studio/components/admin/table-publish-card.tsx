@@ -28,7 +28,7 @@ export function TablePublishStatus({ view, blockers = [], error = '', notice = '
           : view.kind === 'blocked' ? <Badge tone="warn" dot>{view.text}</Badge>
             : view.kind === 'loading' ? <span className="small muted">{view.text}</span> : null}</span>
       {view.kind === 'changed' ? <Btn tone="primary" small disabled={publishing} onClick={onOpen}>{publishing ? 'Publicerar…' : 'Publicera'}</Btn> : null}
-      {view.kind === 'blocked' ? reload : null}
+      {view.kind === 'blocked' || view.kind === 'published' || (view.kind === 'changed' && error) ? reload : null}
     </div>
     {view.kind === 'blocked' && blockers.length ? <BlockerList blockers={blockers} /> : null}
     {view.kind === 'error' ? <Note tone="danger" role="alert">{view.text} {reload}</Note> : null}
@@ -46,6 +46,7 @@ export function TablePublish({ operatorId, roomId, roomName, dealerNames, rooms 
   const blockers = publishBlockers(state.preview, { operatorId, roomId, ...names });
   const changes = state.preview ? publishChanges(state.preview, names) : [];
   const confirmable = view.canPublish && !state.publishing;
+  const reload = <Btn tone="ghost" small onClick={() => void flow.read()}>Läs in igen</Btn>;
   const description = !view.canPublish ? undefined : changes.length ? 'Det här blir synligt för spelare.' : 'Spelbordets sparade läge blir synligt för spelare.';
   return <>
     <TablePublishStatus view={view} blockers={blockers} error={state.open ? '' : state.error} notice={state.open ? '' : state.notice} publishing={state.publishing}
@@ -56,8 +57,8 @@ export function TablePublish({ operatorId, roomId, roomName, dealerNames, rooms 
       {state.status === 'ready' && !view.canPublish && !blockers.length && !state.notice ? <p className="small muted" role="status">{view.kind === 'published' ? 'Inget att publicera.' : view.text}</p> : null}
       {blockers.length ? <BlockerList blockers={blockers} /> : null}
       {state.preview?.materialWarnings?.length ? <Note tone="warn">Bolagets material har varningar som följer med publiceringen.</Note> : null}
-      {state.status === 'error' ? <Note tone="danger" role="alert">{state.readError} <Btn tone="ghost" small onClick={() => void flow.read()}>Läs in igen</Btn></Note> : null}
-      {state.error ? <Note tone="danger" role="alert">{state.error}</Note> : null}
+      {state.status === 'error' ? <Note tone="danger" role="alert">{state.readError} {reload}</Note> : null}
+      {state.error ? <Note tone="danger" role="alert">{state.error} {state.status === 'ready' ? reload : null}</Note> : null}
       {state.notice ? <p className="small muted" role="status">{state.notice}</p> : null}
     </ConfirmDialog>
   </>;

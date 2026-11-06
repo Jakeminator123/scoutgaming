@@ -4,7 +4,7 @@ import test from 'node:test';
 import { jsxRequire } from '../fixtures/jsx-require.mjs';
 import * as companies from '../../components/admin/admin-companies.mjs';
 
-const { companyFor, companyHref, companyLinks, companyList, NEW_COMPANY_HREF, portalTableHref, tableCards, tablePublishHint, tablePublishable } = companies;
+const { companyFor, companyHref, companyLinks, companyList, companyStatus, NEW_COMPANY_HREF, portalTableHref, tableCards, tablePublishHint, tablePublishable } = companies;
 const require = createRequire(import.meta.url);
 const React = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
@@ -12,12 +12,13 @@ const { renderToStaticMarkup } = require('react-dom/server');
 const operator = (id, name, extra = {}) => ({ id, slug: id, name, status: 'active', packageRevision: 1, archivedAt: null, ...extra });
 const room = (id, operatorId, extra = {}) => ({ id, name: id, operatorId, game: 'blackjack', state: 'live', compositionId: 'c', published: true, playable: true,
   dealers: [{ id: 'vera', name: 'Vera' }], playUrl: null, ...extra });
-const catalog = { operators: [operator('zeta', 'Zeta', { status: 'suspended' }), operator('alfa', 'Alfa'), operator('gamla', 'Gamla', { archivedAt: 5 })],
+const catalog = { operators: [operator('zeta', 'Zeta'), operator('alfa', 'Alfa'), operator('gamla', 'Gamla', { status: 'suspended', archivedAt: 5 })],
   rooms: [room('b', 'alfa'), room('a', 'alfa', { state: 'pending' }), room('r', 'zeta', { game: 'roulette' }), room('x', 'gamla')],
   dealers: [{ id: 'vera', name: 'Vera', archived: false }], compositions: [], revisions: { project: 'p', administration: 'a' } };
 
 test('the company list leaves out archived companies and says name, tables and status', () => {
-  assert.deepEqual(companyList(catalog).map(row => [row.name, row.tables, row.status.label]), [['Alfa', '2 spelbord', 'Aktivt'], ['Zeta', '1 spelbord', 'Avstängt']]);
+  assert.deepEqual(companyList(catalog).map(row => [row.name, row.tables, row.status.label]), [['Alfa', '2 spelbord', 'Aktivt'], ['Zeta', '1 spelbord', 'Aktivt']]);
+  assert.deepEqual(companyStatus(), { label: 'Aktivt', tone: 'ok' });
   assert.equal(companyList(catalog)[0].href, '/admin/ny/companies/alfa');
   assert.deepEqual(companyList({ operators: [], rooms: [] }), []);
 });
@@ -40,6 +41,7 @@ test('table cards say dealer, game and state, and the address into the partner p
 
 test('only an open, published blackjack table asks the server, and the others say why in words', () => {
   assert.equal(tablePublishable(room('a', 'alfa')), true);
+  for (const extra of [{ published: undefined }, { published: false }, { state: 'preview' }, { game: 'roulette' }, { game: 'roulette', state: 'pending', published: false }]) assert.strictEqual(tablePublishable(room('a', 'alfa', extra)), false);
   assert.equal(tablePublishHint(room('a', 'alfa')), '');
   for (const [extra, hint] of [[{ game: 'roulette' }, /blackjack/], [{ state: 'pending' }, /pausat/], [{ published: false }, /dealers och scener/]]) {
     assert.equal(tablePublishable(room('a', 'alfa', extra)), false);
