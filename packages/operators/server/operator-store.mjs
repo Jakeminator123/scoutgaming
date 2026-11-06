@@ -917,8 +917,18 @@ export async function createOperatorStore({ sql, scope, now = Date.now, transact
         WHERE x.environment_id=o.environment_id AND x.workspace_id=o.workspace_id AND x.operator_id=o.operator_id
         ORDER BY x.draft_revision DESC LIMIT 1) d ON true
       WHERE o.environment_id=$1 AND o.workspace_id=$2 ORDER BY o.slug`);
-    return Object.freeze(rows.map(row=>Object.freeze({operator:operator(row.operator),
-      package:row.package?packageRow(row.package):null,draft:row.draft?draftRow(row.draft):null})));
+    return Object.freeze(rows.map(row=>{
+      const company=operator(row.operator),pack=row.package?packageRow(row.package):null;
+      return Object.freeze({operator:company,package:pack,draft:catalogueDraft(company,pack,row.draft)});
+    }));
+  }
+  // The catalogue uses a draft only beside the company's package. One unreadable draft row must not fail every
+  // company's catalogue (Admin's /admin/_data/catalog): it is left out with a log line, as no draft. Writers and
+  // publication read the draft through latestDraft and still refuse it.
+  function catalogueDraft(company,pack,row) {
+    if(!pack||!row)return null;
+    try{return draftRow(row);}
+    catch(error){console.warn('operator_store_catalogue_draft_skipped',{operatorId:company.id,code:error?.code??'invalid'});return null;}
   }
   async function draftWrite(txQuery,input,{before,branding,publishedPackageRevision=null,retainedPresentation=null,retainedBranding}) {
     const operatorId=idText(ownValue(input,'operatorId')),actor=actorOf(input);

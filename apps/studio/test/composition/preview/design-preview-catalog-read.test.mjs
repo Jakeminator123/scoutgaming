@@ -164,3 +164,19 @@ test('decoded packages shared by a read are frozen and a failed decode is not ke
   const wrongBytes = { ...f.pack, branding: { ...f.pack.branding, _scoutPresentation: { ...envelope, data: envelope.data + 'A' } } };
   assert.throws(() => runWithPresentationMemo(memo, () => readPackagePresentation(wrongBytes)), error => error.statusCode === 503);
 });
+
+test('an unreadable appearance draft is left out of the catalogue with a log line instead of failing every company', async t => {
+  const f = await catalogFixture(t, { companies: 2 }), north = catalog => catalog.administration.operators.find(row => row.id === f.room.operatorId);
+  await f.store.saveBrandingDraft({ actor, operatorId: f.room.operatorId, expectedDraftRevision: 0, expectedPackageRevision: f.first.revision, branding: { tableColor: '#445566' } });
+  assert.equal(north(await f.read()).appearanceDraft, true);
+  await f.pool.query('UPDATE croupier_studio.operator_branding_drafts SET branding=$1 WHERE environment_id=$2 AND operator_id=$3', ['{"broken"', f.scope.environment, f.room.operatorId]);
+  const warn = t.mock.method(console, 'warn', () => {});
+  const catalog = await f.read();
+  assert.equal(catalog.administration.operators.length, 2);
+  assert.equal(north(catalog).appearanceDraft, false);
+  assert.ok(roomOf(catalog, f.room.id), 'the company keeps its rooms');
+  assert.deepEqual(warn.mock.calls.map(call => call.arguments[0]), ['operator_store_catalogue_draft_skipped']);
+  assert.equal(warn.mock.calls[0].arguments[1].operatorId, f.room.operatorId);
+  // The writers still refuse the unreadable draft.
+  await assert.rejects(() => f.store.getBrandingDraft(f.room.operatorId));
+});
