@@ -1,0 +1,13 @@
+import type { Catalog } from '../../client/admin/lib/connected-studio.mjs';
+import type { StudioLane, StudioProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
+
+export function sceneHref(id: string): string;
+export function sceneFor(project: { lanes?: StudioLane[] }, segment: string): StudioLane | null;
+export function sceneBackgrounds(project: StudioProject, lane: StudioLane): { id: string; name: string; image: string }[];
+export function sceneTables(project: StudioProject, lane: StudioLane): { id: string; name: string; own: boolean }[];
+export function withBackground(saved: StudioLane, draft: StudioLane, backgroundId: string): StudioLane;
+export function dropsMotion(saved: StudioLane, draft: StudioLane): boolean;
+export function withTable(project: StudioProject, draft: StudioLane, tableId: string, standard: unknown): StudioLane | null;
+export function sceneChanged(saved: StudioLane, draft: StudioLane): boolean;
+export function withScene(project: StudioProject, lane: StudioLane): StudioProject;
+export function sceneTablesInUse(catalog: Catalog | null | undefined, laneId: string): { id: string; name: string; company: string; href: string }[];

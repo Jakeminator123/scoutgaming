@@ -22,7 +22,6 @@ export function fakeStore(now = () => 1_700_000_000_000) {
   return { profiles, jobs, setReady: value => { ready = value; },
     async assertJobReferences() {},
     async ready() { return ready; },
-    packageMentions: [], async packagesMentioning() { return this.packageMentions; },
     async getProfile(dealerId) { return profiles.get(dealerId) ? structuredClone(profiles.get(dealerId)) : null; },
     async saveProfile(dealerId, profile, { expectedRevision = null }) {
       const current = profiles.get(dealerId);

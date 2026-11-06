@@ -133,7 +133,7 @@ export function createIdleAdviceService({ director, projectModel, settings, sett
           .some(name => typeof name === 'string' && name.trim().toLowerCase() === description.toLowerCase()))) return [];
         const sourceLabel = typeof video.label === 'string' && /^[^\u0000-\u001f\u007f]{1,116}$/.test(video.label) ? video.label : video.fileName;
         const label = roomChat ? description : description ? `${sourceLabel.slice(0, 117 - description.length)} · ${description}` : sourceLabel;
-        return [{ ...video, adviceLabel: label }];
+        return [{ ...video, adviceLabel: label, adviceMeaning: description ? description.toLowerCase() : null }];
       });
     if (!videos.length) return { reason: 'only_standard_no_model' };
 
@@ -145,47 +145,65 @@ export function createIdleAdviceService({ director, projectModel, settings, sett
     const assetId = 'renderer-idle.noop';
     const baselineId = `${dealerId}.idle.ready.standard`;
     const reacting = reaction !== null;
-    const phraseGated = new Set();
-    const variants = [{ id: baselineId, label: roomChat ? 'Ingen reaktion; fortsätt ordinarie vila' : primary.fileName, priority: 0, when: { all: [] }, assetId },
+    const baseline = { id: baselineId, label: roomChat ? 'Ingen reaktion; fortsätt ordinarie vila' : primary.fileName, priority: 0, when: { all: [] }, assetId };
+    // Every clip marked OpenClaw (with its description, for room chat) is a free
+    // candidate, also when it carries a phrase condition (Jakob 2026-11-06; Admin:
+    // "Ett sparat frasvillkor ändrar inte klippets urvalsläge"). Its authored game-event
+    // rules and phrases are separate selection methods, never a gate on advice.
+    // The model sees each film once: copies of the same media, bytes or meaning
+    // (made only to carry another phrase) are folded into the first one.
+    const free = [], seen = new Set(), phrased = [], videoIds = new Map();
+    for (const video of videos) {
+      const candidateId = `${dealerId}.idle.ready.file-${video.id}`;
+      videoIds.set(candidateId, video.id);
+      // A matched phrase on any binding of this film plays it directly (advise below).
+      definitions.forEach((definition, index) => {
+        if (definition.videoGenerationId !== video.id) return;
+        const authored = template.variants.find(variant => variant.id === definition.id);
+        if (!authored?.when.all.some(predicate => isChatClipPath(predicate.path))) return;
+        const id = `${candidateId}.phrase-${index}`;
+        videoIds.set(id, video.id);
+        phrased.push({ id, label: video.adviceLabel, priority: definition.priority, when: authored.when, assetId });
+      });
+      const keys = [`media:${video.id}`, ...(typeof video.sha256 === 'string' ? [`sha:${video.sha256}`] : []),
+        ...(video.adviceMeaning ? [`meaning:${video.adviceMeaning}`] : [])];
+      if (keys.some(key => seen.has(key))) continue;
+      keys.forEach(key => seen.add(key));
       // The existing Director prefers an applicable contextual candidate with
       // higher priority. This is advice, not a rule match: baseline/abstention
       // remain valid and finalizeDecision never forces an alternative.
-      ...videos.flatMap(video => {
-        const bindings = definitions.filter(variant => variant.videoGenerationId === video.id);
-        const authored = bindings.map(definition => template.variants.find(variant => variant.id === definition.id));
-        const hasPhrase = authored.some(variant => variant?.when.all.some(predicate => isChatClipPath(predicate.path)));
-        // A media alias cannot erase a condition on another binding of the same
-        // bytes. Ambiguous conditional aliases remain unavailable for advice.
-        if (bindings.length > 1 && hasPhrase) return [];
-        if (hasPhrase) phraseGated.add(`${dealerId}.idle.ready.file-${video.id}`);
-        // Existing game-event rules are a separate selection method. Only a new
-        // explicit phrase gate opts this advice candidate into authored predicates.
-        return [{ id: `${dealerId}.idle.ready.file-${video.id}`, label: video.adviceLabel,
-          priority: hasPhrase ? bindings[0].priority : 10, when: hasPhrase ? authored[0].when : { all: [] }, assetId }];
-      })];
-    const idle = reacting
-      ? { id: `idle-reaction.${reaction}.${dealerId}`, label: 'Idle reaction to a game event',
-        description: `One optional silent idle reaction after a committed public ${sourceType} (${reaction}). Baseline means no action.`,
-        sourceType, sourceRef: 'committed-public-game-event', sourceStatus: 'proposed',
-        match: { type: sourceType }, baselineVariantId: baselineId, variants }
-      : { id: `${roomChat ? 'room-chat' : 'renderer-idle'}.${dealerId}`, label: roomChat ? 'Silent reaction to an admitted room chat' : 'Local renderer idle',
-        description: roomChat ? 'Optional silent reaction to the latest admitted player message and validated dealer reply. Labels describe meaning and suitable situations. Baseline means no action.' : 'Local renderer-idle opportunity, not a published native game instruction. Baseline means no action.',
-        sourceType: 'idle', sourceRef: 'local-renderer-idle-not-native-game-event', sourceStatus: 'proposed',
-        match: template.match, exampleEvent: { type: 'idle' }, baselineVariantId: baselineId, variants };
-    const catalog = { schemaVersion: 1, revision: 'renderer-idle.pending',
-      sourceNote: reacting ? 'Idle reaction only. Not a card, payout, playback receipt, player memory or permission to speak.'
-        : roomChat ? 'Room chat reaction only, from the exact frozen dealer policy. No filenames or version names imply meaning, approval or permission to speak.' : 'Renderer-idle only. Not a native game event, playback receipt, player memory or permission to speak.',
-      triggerSources: [],
-      events: [...SOURCE_TYPES.filter(type => type !== sourceType).map(type => {
-        const variantId = `renderer-idle-compat.${type}.standard`;
-        return { id: `renderer-idle-compat.${type}`, label: 'Unused schema placeholder',
-          description: 'No media candidates; this source type is not selectable by this endpoint.',
-          sourceType: type, sourceRef: 'unused-schema-placeholder', sourceStatus: 'proposed', match: { type },
-          baselineVariantId: variantId, variants: [{ id: variantId, label: 'No media / no-op', priority: 0, when: { all: [] }, assetId }] };
-      }), idle],
-      assets: [{ id: assetId, label: 'No playback', kind: 'animation', animation: 'idle', color: '#000000', durationMs: 1000 }] };
-    catalog.revision = `renderer-idle.${hash(catalog)}`;
-    return { catalog, baselineId, phraseGated, videos: new Map(videos.map(video => [`${dealerId}.idle.ready.file-${video.id}`, video.id])) };
+      free.push({ id: candidateId, label: video.adviceLabel, priority: 10, when: { all: [] }, assetId });
+    }
+    const catalog = catalogFor([baseline, ...free]);
+    // Only the phrase check reads this catalog; it never reaches the model.
+    const phraseCatalog = phrased.length ? catalogFor([baseline, ...phrased]) : null;
+    return { catalog, phraseCatalog, baselineId, videos: videoIds };
+
+    function catalogFor(variants) {
+      const idle = reacting
+        ? { id: `idle-reaction.${reaction}.${dealerId}`, label: 'Idle reaction to a game event',
+          description: `One optional silent idle reaction after a committed public ${sourceType} (${reaction}). Baseline means no action.`,
+          sourceType, sourceRef: 'committed-public-game-event', sourceStatus: 'proposed',
+          match: { type: sourceType }, baselineVariantId: baselineId, variants }
+        : { id: `${roomChat ? 'room-chat' : 'renderer-idle'}.${dealerId}`, label: roomChat ? 'Silent reaction to an admitted room chat' : 'Local renderer idle',
+          description: roomChat ? 'Optional silent reaction to the latest admitted player message and validated dealer reply. Labels describe meaning and suitable situations. Baseline means no action.' : 'Local renderer-idle opportunity, not a published native game instruction. Baseline means no action.',
+          sourceType: 'idle', sourceRef: 'local-renderer-idle-not-native-game-event', sourceStatus: 'proposed',
+          match: template.match, exampleEvent: { type: 'idle' }, baselineVariantId: baselineId, variants };
+      const built = { schemaVersion: 1, revision: 'renderer-idle.pending',
+        sourceNote: reacting ? 'Idle reaction only. Not a card, payout, playback receipt, player memory or permission to speak.'
+          : roomChat ? 'Room chat reaction only, from the exact frozen dealer policy. No filenames or version names imply meaning, approval or permission to speak.' : 'Renderer-idle only. Not a native game event, playback receipt, player memory or permission to speak.',
+        triggerSources: [],
+        events: [...SOURCE_TYPES.filter(type => type !== sourceType).map(type => {
+          const variantId = `renderer-idle-compat.${type}.standard`;
+          return { id: `renderer-idle-compat.${type}`, label: 'Unused schema placeholder',
+            description: 'No media candidates; this source type is not selectable by this endpoint.',
+            sourceType: type, sourceRef: 'unused-schema-placeholder', sourceStatus: 'proposed', match: { type },
+            baselineVariantId: variantId, variants: [{ id: variantId, label: 'No media / no-op', priority: 0, when: { all: [] }, assetId }] };
+        }), idle],
+        assets: [{ id: assetId, label: 'No playback', kind: 'animation', animation: 'idle', color: '#000000', durationMs: 1000 }] };
+      built.revision = `renderer-idle.${hash(built)}`;
+      return built;
+    }
   }
 
   const publicProvider = status => typeof status === 'string'
@@ -201,7 +219,10 @@ export function createIdleAdviceService({ director, projectModel, settings, sett
   let active = 0;
   // onModelAdvice: called once, right before the provider is asked (no matched phrase chose the clip). A room chat
   // answer stops waiting for its reaction there; the model's advice follows on its own (shared-room-chat.mjs).
-  return async function advise(body, { signal, fetchImpl: requestFetch = fetchImpl, cacheScope, ledgerScope = cacheScope, videoRegistry: requestRegistry, committedEvent = false, committedChat = false, onModelAdvice = null } = {}) {
+  // adviceTimeoutMs: this call's own advice time instead of the configured one. Room chat (6 Nov 2026): the answer
+  // has already gone, so its reaction may wait longer than turn and result advice (shared-room-chat-reactions.mjs).
+  return async function advise(body, { signal, fetchImpl: requestFetch = fetchImpl, cacheScope, ledgerScope = cacheScope, videoRegistry: requestRegistry, committedEvent = false, committedChat = false, onModelAdvice = null, adviceTimeoutMs: callTimeout } = {}) {
+    if (callTimeout !== undefined && (!Number.isSafeInteger(callTimeout) || callTimeout < 1 || callTimeout > 30000)) fail('idle_advice_invalid_timeout');
     if (cacheScope !== undefined && (typeof cacheScope !== 'string' || !/^[a-f0-9]{64}$/.test(cacheScope))) fail('idle_advice_invalid_owner_scope');
     if (ledgerScope !== undefined && (typeof ledgerScope !== 'string' || !/^[a-f0-9]{64}$/.test(ledgerScope))) fail('idle_advice_invalid_owner_scope');
     const checked = validateBody(body, now(), committedEvent, committedChat);
@@ -253,10 +274,13 @@ export function createIdleAdviceService({ director, projectModel, settings, sett
       if (prepared.eligible.length === 1 && prepared.eligible[0].id === prepared.baseline.id) return result('only_standard_no_model');
       // A matched phrase condition is the player's own request (Jakob 2026-11-06: "nämner man håret ska hon ta sig
       // för håret"): the clip is chosen here instead of asking the model, which may decline. The highest binding
-      // priority wins. Without a matched phrase the model chooses freely as before. The player's idle still owns
-      // timing and limits (one OpenClaw clip per 60 s, after the current loop), as for any accepted advice.
-      if (committedChat) {
-        const phrased = prepared.eligible.filter(item => selection.phraseGated?.has(item.id));
+      // priority wins. Without a matched phrase the model chooses freely among every described clip, phrase or
+      // not. The player's idle still owns timing and limits (after the current loop; a chat clip at most once per
+      // CHAT_CLIP_INTERVAL_MS, the same clip at most once per 30 s), as for any accepted advice.
+      if (committedChat && selection.phraseCatalog) {
+        let phrased;
+        try { phrased = prepareDecision(selection.phraseCatalog, input).eligible.filter(item => item.id !== selection.baselineId); }
+        catch { return result('idle_configuration_unavailable_baseline'); }
         if (phrased.length) {
           const pick = phrased.reduce((best, item) => item.priority > best.priority ? item : best);
           const chosen = selection.videos.get(pick.id) ?? null;
@@ -264,7 +288,7 @@ export function createIdleAdviceService({ director, projectModel, settings, sett
         }
       }
       const deadline = Math.max(1, Math.min(30000, expiresAt - now()));
-      const timeout = Number.isFinite(configured.adviceTimeoutMs) ? configured.adviceTimeoutMs : 2500;
+      const timeout = callTimeout ?? (Number.isFinite(configured.adviceTimeoutMs) ? configured.adviceTimeoutMs : 2500);
       const deadlineSignal = AbortSignal.timeout(deadline);
       const boundedFetch = (url, options = {}) => requestFetch(url, { ...options,
         signal: AbortSignal.any([deadlineSignal, ...(options.signal ? [options.signal] : []), ...(signal ? [signal] : [])]) });

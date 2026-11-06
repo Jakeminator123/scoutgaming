@@ -311,6 +311,22 @@ for (const lissabon of [false, true]) test(`product /chat sends only the server-
     assert.deepEqual(await alice.client.get('/api/chat/memory?dealer=marten'), aliceMarten);
   });
 
+  await t.test('read and forget take a company (shared table): separate from the solo memory and from each other', async () => {
+    const { client, state } = await guest();
+    await client.post('/chat', chat(state, { message: 'Solo context stays.' }));
+    const solo = await client.get('/api/chat/memory?dealer=paow');
+    const companyA = await client.get('/api/chat/memory?dealer=paow&operatorId=operator-a');
+    const companyB = await client.get('/api/chat/memory?dealer=paow&operatorId=operator-b');
+    assert.equal(new Set([solo.playerRef, companyA.playerRef, companyB.playerRef]).size, 3);
+    assert.deepEqual(companyA.history, []); assert.equal(JSON.stringify(companyA).includes('operator-a'), false);
+    await client.post('/api/chat/memory/forget', { dealer: 'paow', operatorId: 'operator-a' });
+    assert.deepEqual(await client.get('/api/chat/memory?dealer=paow'), solo, 'forgetting a company keeps the solo memory');
+    for (const operatorId of ['', ' x', 'a'.repeat(129)]) {
+      assert.equal((await client.post('/api/chat/memory/forget', { dealer: 'paow', operatorId }, 400)).error, 'invalid_chat_context', operatorId);
+    }
+    assert.equal((await client.get('/api/chat/memory?dealer=paow&operatorId=a&operatorId=b', 400)).error, 'invalid_chat_context');
+  });
+
   await t.test('completed and conflicting request-ID retries return 409 without another model request', async () => {
     const { client, state } = await guest();
     const input = chat(state, { message: 'Only process this once.' });

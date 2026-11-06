@@ -247,7 +247,7 @@ function ChatClipConditions({project,inventory,dealerId,slot,variantId,label,onC
   </section>;
   return <details className="studio-policy-section studio-policy-details"><summary>Frasvillkor · {label}{conditions.length?` (${conditions.length})`:''}</summary>
     <p>Spelarens fras gäller det aktuella chattmeddelandet. Dealerns fras gäller först när talet spelats klart och uppspelningen kvitterats. Text i ett planerat svar räcker inte.</p>
-    <p>En spelarfras som träffar spelar klippet direkt i vila (efter pågående loop, högst ett chattklipp per minut). Utan träff väljer OpenClaw fritt bland klippen med beskrivning. Dealerfraser används för nästa tillåtna givvariant. Ett sparat frasvillkor ändrar inte klippets urvalsläge.</p>
+    <p>En spelarfras som träffar spelar klippet direkt i vila (efter pågående loop, högst ett chattklipp per 15 s). Utan träff väljer OpenClaw fritt bland klippen med beskrivning, också klipp med frasvillkor. Dealerfraser används för nästa tillåtna givvariant. Ett sparat frasvillkor ändrar inte klippets urvalsläge.</p>
     <p>Matchar frasen som ord, utan skillnad på stora och små bokstäver. Alla sparade villkor måste stämma; klippets spelhändelse, plats och prioritet behålls.</p>
     {conditions.map(condition=><ChatClipConditionEditor key={`${condition.id}/${condition.source}/${condition.value}`} condition={condition} onChange={onChange}/>)}
     <ChatClipConditionEditor key={conditions.map(row=>row.id).join(',')} onChange={onChange}/>

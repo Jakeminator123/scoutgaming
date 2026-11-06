@@ -6,6 +6,8 @@ import test from 'node:test';
 import { createLabServer } from '../src/server.mjs';
 import { createProductSpeechService, normalizeProductSpeechEnvelope } from '../../../../packages/director/product-speech.mjs';
 import { GatewayError } from '../../../../packages/director/openclaw.mjs';
+import { createDealerPersonaContext } from '../../../../packages/director/engine.mjs';
+import { dealerPersonaProfileView } from '../../../../packages/presentation/contracts/dealer-chat-persona.mjs';
 
 const speechToken = 'fixture-product-speech-token';
 const labToken = 'fixture-lab-operator-token';
@@ -81,6 +83,24 @@ test('player images are no longer part of the speech request contract', async ()
   input.request.observation = { version: 1, turnId: input.request.requestId, consentTurnId: input.request.requestId, profileRevision: 'a'.repeat(64), images: [] };
   await assert.rejects(service.handle(input), { code: 'invalid_chat_request' });
   assert.equal(calls, 0);
+});
+
+test('fact memory travels for a dealer with a persona in the status (shared table), never without one', () => {
+  const asOf = Date.now();
+  const conversationMemory = { asOf, facts: [{ id: 'memory-trip', topicId: 'trip', kind: 'player-assertion',
+    quote: 'I am going to Lisbon.', saidAt: asOf - 1000, expiresAt: asOf + 86400000 }] };
+  const profile = { ...dealerPersonaProfileView({ id: 'paow' }).profile, language: 'sv' };
+  for (const dealerId of ['nora', 'orbit', 'vera-v1']) {
+    const input = envelope(); input.status.dealerId = dealerId; input.status.conversationMemory = conversationMemory;
+    input.status.persona = createDealerPersonaContext({ label: 'Orbit', personaProfile: profile }, ['operator-a', 'room-a', 2, 'config-a']);
+    assert.deepEqual(normalizeProductSpeechEnvelope(input).status.conversationMemory, conversationMemory, dealerId);
+    delete input.status.persona;
+    assert.throws(() => normalizeProductSpeechEnvelope(input), { code: 'invalid_conversation_memory' }, dealerId + ' without persona');
+  }
+  // An invalid persona is refused as such; it never opens the fact channel.
+  const forged = envelope(); forged.status.dealerId = 'nora'; forged.status.conversationMemory = conversationMemory;
+  forged.status.persona = { displayName: 'Orbit', profile, revision: 'x', scope: 'y' };
+  assert.throws(() => normalizeProductSpeechEnvelope(forged), { code: 'invalid_persona_context' });
 });
 
 test('fact memory travels only for a dealer with a registered chat persona', () => {

@@ -17,6 +17,8 @@ export function materialFilter(value) {
 }
 export const materialFilterHref = filter => `${ADMIN_BASE}/material?filter=${filter.id}`;
 export const materialUploadHref = filter => materialHref(filter.oldFilter);
+/** Bakgrunder och bord laddas upp på sidan. Stolar är uppmätt material per dealer och laddas upp i gamla Admin än så länge. */
+export const materialUploadRole = filter => filter.role === 'chair' ? null : filter.role;
 
 /** Kortstorlek finns genom scenen som använder filen; annars originalet, som sidan laddar först när det syns. */
 function measuredImage(row) {
@@ -25,11 +27,36 @@ function measuredImage(row) {
   return studioPath(use ? `/api/forge/${encodeURIComponent(row.dealerId)}/studio/${encodeURIComponent(use.id)}/${row.role}/preview` : row.url);
 }
 
-/** Stolar finns bara som uppmätt material. */
-export function materialRows({ filter, states, assets }) {
-  const measured = v3Materials(states, filter.role).map(row => ({ key: `${row.dealerId}:${row.id}`, name: displayName(row.label, 'Namnlöst material'), dealer: row.dealerLabel,
-    measured: true, image: measuredImage(row) })).sort(byName);
-  const older = assets.filter(row => row.role === filter.role).map(row => ({ key: row.id, name: displayName(row.label, 'Namnlöst material'), dealer: null,
-    measured: false, image: isImage(row) ? layerAssetImage(row.id) : null })).sort(byName);
-  return [...measured, ...older];
+/** Materialets namn utan den tekniska märkningen sist i namnet, som "(V3, förlustfri WebP)". */
+export const materialName = label => displayName(String(label ?? '').replace(/\s*\([^)]*\)\s*$/, ''), 'Namnlöst material');
+
+/** Rörelseklippen hör till en bakgrund genom scenens rörelse (lane.backgroundExperience): bakgrundens id → klippens id. */
+function motionClips(lanes) {
+  const byBackground = new Map();
+  for (const { backgroundExperience: motion } of lanes) {
+    if (!motion) continue;
+    const clips = byBackground.get(motion.backgroundId) ?? new Set();
+    for (const row of motion.media ?? []) clips.add(row.assetId);
+    byBackground.set(motion.backgroundId, clips);
+  }
+  return byBackground;
 }
+
+/**
+ * Korten och filmerna utan scen. Ett rörelseklipp är inget eget kort: det räknas på sin bakgrund. En film som en scen har
+ * som bakgrund är ett kort, och en film som ingen scen använder hamnar i `loose`. Stolar finns bara som uppmätt material.
+ */
+export function materialRows({ filter, states, assets, lanes = [] }) {
+  const motion = motionClips(lanes), attached = new Set([...motion.values()].flatMap(clips => [...clips]));
+  const chosen = new Set(lanes.flatMap(lane => [lane.layers.background.default, ...lane.layers.background.allowed]));
+  // remove är filens identitet som Ta bort skickar till serverns kontroll (client/admin/lib/deletion.mjs).
+  const card = row => ({ key: row.id, name: materialName(row.label), dealer: null, measured: false, image: isImage(row) ? layerAssetImage(row.id) : null,
+    motion: motion.get(row.id)?.size ?? 0, remove: { id: row.id, pathname: row.pathname, sha256: row.sha256, size: row.size } });
+  const measured = v3Materials(states, filter.role).map(row => ({ key: `${row.dealerId}:${row.id}`, name: materialName(row.label), dealer: row.dealerLabel,
+    measured: true, image: measuredImage(row), motion: 0 })).sort(byName);
+  const own = assets.filter(row => row.role === filter.role && !attached.has(row.id)), film = row => !isImage(row) && !chosen.has(row.id);
+  return { rows: [...measured, ...own.filter(row => !film(row)).map(card).sort(byName)], loose: own.filter(film).map(card).sort(byName) };
+}
+
+/** "4 rörelseklipp" på bakgrundens kort; inget när bakgrunden står still. */
+export const motionText = count => count ? `${count} rörelseklipp` : null;

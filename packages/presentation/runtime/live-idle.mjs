@@ -1,5 +1,5 @@
 import { validateIdlePolicy } from './idle-policy.mjs';
-import { createRotationIdle } from './idle-rotation.mjs';
+import { CHAT_CLIP_INTERVAL_MS, IDLE_OFFER_TTL_MS, PROPOSED_CLIP_INTERVAL_MS, SAME_CLIP_INTERVAL_MS, createRotationIdle } from './idle-rotation.mjs';
 
 const clone = value => structuredClone(value);
 const sceneDefaults = Object.freeze({ active: false, visible: true, actionBusy: false, speechReady: false, speechPlaying: false, identity: 'initial', revision: '0', phase: 'bets' });
@@ -111,7 +111,7 @@ export function createLiveIdleController({ policy, inventory, dealerId = policyD
   if (policy?.rotation) return createRotationIdle({ policy, inventory, dealerId, random, now,
     scene: sceneValue({ ...sceneDefaults, ...initialScene }), sceneValue, blocked, validate: validateIdlePolicy });
   let currentPolicy, allowed = new Set(), signature, scene = sceneValue({ ...sceneDefaults, ...initialScene });
-  let clip = null, serial = 0, closed = false, lastTime = -Infinity, offered = null, adviceStarts = [];
+  let clip = null, serial = 0, closed = false, lastTime = -Infinity, offered = null, adviceStarts = [], chatStarts = [];
   const history = new Map(), failed = new Set(), offersSeen = new Set();
   function time() {
     const value = now();
@@ -164,18 +164,28 @@ export function createLiveIdleController({ policy, inventory, dealerId = policyD
       if (record.next <= at) record.next = nextDue(item, at);
     }
   }
+  // A proposal after a turn or a result: one per PROPOSED_CLIP_INTERVAL_MS (any proposed
+  // start counts) and that clip at most once a minute. A clip the player asked for in chat:
+  // only its own CHAT_CLIP_INTERVAL_MS between chat clips. Both: the same clip at most
+  // once per SAME_CLIP_INTERVAL_MS.
+  function offerOpen(offer, at) {
+    const record = history.get(offer.videoId);
+    record.starts = record.starts.filter(start => at - start < PROPOSED_CLIP_INTERVAL_MS);
+    adviceStarts = adviceStarts.filter(start => at - start < PROPOSED_CLIP_INTERVAL_MS);
+    chatStarts = chatStarts.filter(start => at - start < CHAT_CLIP_INTERVAL_MS);
+    if (at - record.last < SAME_CLIP_INTERVAL_MS) return false;
+    return offer.chat ? chatStarts.length < 1 : record.starts.length < 1 && adviceStarts.length < 1;
+  }
   function selectNext(at, forceBase = false) {
     if (blocked(scene) || closed) { clip = null; return; }
     if (scene.speechReady) { selectBase('speech-ready'); return; }
     if (offered && offered.expiresAt <= at) offered = null;
     if (!forceBase && offered && primary()) {
       const candidate = offered; offered = null;
-      const record = history.get(candidate.videoId);
-      record.starts = record.starts.filter(start => at - start < 60000);
-      adviceStarts = adviceStarts.filter(start => at - start < 60000);
-      if (!failed.has(candidate.videoId) && at - record.last >= 30000 && record.starts.length < 1 && adviceStarts.length < 1) {
+      if (!failed.has(candidate.videoId) && offerOpen(candidate, at)) {
         clip = { playId: ++serial, kind: 'variant', videoId: candidate.videoId, requestId: candidate.requestId,
-          expiresAt: candidate.expiresAt, reason: candidate.use, repeat: false, standardBase: false, started: false, presented: false };
+          expiresAt: candidate.expiresAt, reason: candidate.use, ...(candidate.chat ? { chat: true } : {}),
+          repeat: false, standardBase: false, started: false, presented: false };
         return;
       }
     }
@@ -204,7 +214,8 @@ export function createLiveIdleController({ policy, inventory, dealerId = policyD
       const record = history.get(clip.videoId), item = currentPolicy.variants.find(item => item.videoId === clip.videoId);
       record.starts = record.starts.filter(start => at - start < 60000); record.starts.push(at); record.last = at;
       record.next = item.use === 'automatic' ? nextDue(item, at) : Infinity;
-      if (contextual(clip)) { adviceStarts = adviceStarts.filter(start => at - start < 60000); adviceStarts.push(at); }
+      if (contextual(clip)) { adviceStarts = adviceStarts.filter(start => at - start < PROPOSED_CLIP_INTERVAL_MS); adviceStarts.push(at); }
+      if (clip.chat) { chatStarts = chatStarts.filter(start => at - start < CHAT_CLIP_INTERVAL_MS); chatStarts.push(at); }
     }
     return snapshot();
   }
@@ -217,7 +228,7 @@ export function createLiveIdleController({ policy, inventory, dealerId = policyD
       if (Object.keys(sceneDefaults).some(key => previous[key] !== next[key])) offered = null;
       if (next.revision !== previous.revision && contextual(clip)) clip = null;
       if (next.identity !== previous.identity) {
-        history.clear(); failed.clear(); clip = null; adviceStarts = [];
+        history.clear(); failed.clear(); clip = null; adviceStarts = []; chatStarts = [];
         for (const item of currentPolicy.variants) history.set(item.videoId, { starts: [], last: -Infinity, next: item.use === 'automatic' ? nextDue(item, at) : Infinity });
       }
       if (blocked(scene)) clip = null;
@@ -241,23 +252,22 @@ export function createLiveIdleController({ policy, inventory, dealerId = policyD
       }
       return snapshot();
     },
-    offerVariant(value, { use = 'openclaw' } = {}) {
+    // chat: the player asked for this in chat (OpenClaw only); see offerOpen for its own spacing.
+    offerVariant(value, { use = 'openclaw', chat = false } = {}) {
       const at = time();
-      if (!['openclaw', 'rules'].includes(use) || closed || !value || typeof value !== 'object' || Object.keys(value).length !== 3
+      if (!['openclaw', 'rules'].includes(use) || (chat && use !== 'openclaw') || closed || !value || typeof value !== 'object' || Object.keys(value).length !== 3
         || !['videoId', 'requestId', 'expiresAt'].every(key => Object.hasOwn(value, key))
         || typeof value.requestId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value.requestId)
-        || !Number.isFinite(value.expiresAt) || value.expiresAt <= at || value.expiresAt > at + 30000
+        || !Number.isFinite(value.expiresAt) || value.expiresAt <= at || value.expiresAt > at + IDLE_OFFER_TTL_MS
         || offersSeen.has(value.requestId) || offersSeen.size >= 512) return false;
       const item = currentPolicy.variants.find(item => item.videoId === value.videoId && item.use === use);
       if (blocked(scene) || scene.speechReady || offered || !item || !primary() || failed.has(item.videoId)) return false;
-      const record = history.get(item.videoId);
-      record.starts = record.starts.filter(start => at - start < 60000);
-      adviceStarts = adviceStarts.filter(start => at - start < 60000);
-      if (at - record.last < 30000 || record.starts.length >= 1 || adviceStarts.length >= 1) return false;
+      const offer = { videoId: value.videoId, requestId: value.requestId, expiresAt: value.expiresAt, use, ...(chat === true ? { chat: true } : {}) };
+      if (!offerOpen(offer, at)) return false;
       // Only an accepted request id is consumed. A refused offer (Ready pressed, another proposal waiting,
       // rate limit) stays retryable while it is valid: the room's reaction player offers it again on flush.
       offersSeen.add(value.requestId);
-      offered = { videoId: value.videoId, requestId: value.requestId, expiresAt: value.expiresAt, use }; return true;
+      offered = offer; return true;
     },
     started,
     presented(playId) {

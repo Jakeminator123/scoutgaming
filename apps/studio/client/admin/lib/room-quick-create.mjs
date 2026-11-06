@@ -1,4 +1,5 @@
-// Nya blackjackspel använder en explicit publicerad standard. Roulette behåller sin miljöplanering.
+// Nya blackjackspel använder en explicit publicerad standard, om inte kedjan får en egen fast scen (ownScene, Sätt vid bord).
+// Roulette och den egna scenen planerar miljön själva.
 // Servern binder skapandet och spelinställningarna till aktuella revisioner i samma transaktion.
 import {defaultPresentationLane} from '../../../../../packages/presentation/contracts/studio-model.mjs';
 import {createStudioClient} from './connected-studio.mjs';
@@ -75,7 +76,7 @@ function lockLane(project, lane, dealerId) {
   } else return null;
   return next;
 }
-const newLaneId = (project, label, newKey) => {
+export const newLaneId = (project, label, newKey) => {
   const normalized = label.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
   const stem = ((/^[a-z]/.test(normalized) ? normalized : 'miljo-' + normalized).slice(0, 26).replace(/-+$/g, '')) || 'miljo';
   for (let attempt = 0; attempt < 8; attempt++) { const id = stem + '-' + newKey(); if (!project.lanes?.some(lane => lane.id === id)) return id; }
@@ -145,11 +146,12 @@ export function stopView(code, {operatorId = '', dealerId = '', laneId = '', det
 export async function runQuickCreate(choice, {operator, memo = {}, onStep = () => {}, signal, fetchImpl = fetch, newKey = () => crypto.randomUUID(),
   studio = createStudioClient({fetchImpl}), rooms = createPresentationRoomClient({fetchImpl})} = {}) {
   const {dealerId, game = 'blackjack', name} = choice, refs = {operatorId:operator.id, dealerId, laneId:memo.laneId || choice.laneId};
+  const standardPath = game === 'blackjack' && !choice.ownScene;
   const gameConfig = game === 'blackjack' ? {language:choice.language, limitPreset:choice.limitPreset} : null;
   const retrying=()=>Boolean(memo.uncertain&&memo.payload&&memo.payload.operatorId===operator.id&&memo.payload.presentationLaneId===refs.laneId
     &&memo.payload.name===name&&(memo.payload.game??'blackjack')===game&&JSON.stringify(memo.payload.gameConfig??null)===JSON.stringify(gameConfig));
   const stop = (step, code, detail = '', details = null) => { const view = stopView(signal?.aborted ? 'aborted' : code, {...refs, detail, details}); onStep(step, 'stopped', view.text); return {ok:false, step, ...view}; };
-  if(game==='blackjack'&&!choice.standardAppearance)return stop('miljo','standard_required');
+  if(standardPath&&!choice.standardAppearance)return stop('miljo','standard_required');
   // Ett öppet utseendeutkast stoppar inte: servern för det vidare till den nya paketversionen (plan L3 PR 3).
   if (!dealerId) return stop('miljo', 'no_dealer');
   let workspace, project, forceCopy = false;
@@ -157,7 +159,7 @@ export async function runQuickCreate(choice, {operator, memo = {}, onStep = () =
     onStep('miljo', 'running', 'Kontrollerar miljön…');
     try { workspace = await studio.load(signal); } catch (error) { return stop('miljo', error?.statusCode === 409 ? 'conflict' : 'failed', error?.message); }
     project = workspace.project;
-    if(game==='blackjack') {
+    if(standardPath) {
       if(!retrying()&&(!sameStandard(project.standardAppearance,choice.standardAppearance)
         ||choice.laneId!==project.standardAppearance?.presentationLaneId))return stop('miljo','conflict');
       refs.laneId=memo.laneId=choice.laneId;
@@ -179,8 +181,8 @@ export async function runQuickCreate(choice, {operator, memo = {}, onStep = () =
     return null;
   }
   const stopped = await environment(); if (stopped) return stopped;
-  if(game==='blackjack')onStep('matning','done','Den publicerade standardens godkända klipp återanvänds.');
-  else onStep('matning', 'skipped', 'Behövs inte för roulette.');
+  if(standardPath)onStep('matning','done','Den publicerade standardens godkända klipp återanvänds.');
+  else onStep('matning', 'skipped', game === 'blackjack' ? 'Servern prövar klippen när spelbordet skapas.' : 'Behövs inte för roulette.');
   let created;
   for (;;) {
     onStep('spelbord', 'running', gameConfig ? 'Skapar spelbordet och publicerar spelinställningarna…' : 'Skapar spelbordet…');
@@ -191,10 +193,10 @@ export async function runQuickCreate(choice, {operator, memo = {}, onStep = () =
     let prepared;
     if(retry)prepared={...memo.payload,ready:true};
     else try { prepared = await rooms.read(context, {signal, game}); } catch (error) { return stop('spelbord', error?.status === 409 ? 'conflict' : 'failed', error?.message); }
-    if(game==='blackjack'&&!retry&&!sameStandard(prepared.standardAppearance,choice.standardAppearance))return stop('spelbord','standard_required');
+    if(standardPath&&!retry&&!sameStandard(prepared.standardAppearance,choice.standardAppearance))return stop('spelbord','standard_required');
     if (!prepared.ready && !retry) {
       // En publicerad miljö som ändrats sedan: kopian får den nya bakgrunden, de gamla spelborden behåller sin (en gång).
-      if (game!=='blackjack'&&prepared.conflictCode === 'presentation_room_environment_conflict' && !forceCopy) { forceCopy = true; const again = await environment(true); if (again) return again; continue; }
+      if (!standardPath&&prepared.conflictCode === 'presentation_room_environment_conflict' && !forceCopy) { forceCopy = true; const again = await environment(true); if (again) return again; continue; }
       return stop('spelbord', prepared.conflictCode ?? prepared.reason ?? 'failed', '', prepared.details ?? null);
     }
     const payload = retry?structuredClone(memo.payload):{operatorId:operator.id, presentationLaneId:refs.laneId, name, idempotencyKey:newKey(), ...(game === 'roulette' ? {game} : {}),

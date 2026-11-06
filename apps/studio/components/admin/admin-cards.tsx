@@ -12,7 +12,9 @@ export function ListCard({ href, thumb, title, lines, badge, foot }: { href?: st
     <div className="room-card-text"><span className="strong ellipsis" title={title}>{title}</span>{lines.filter(Boolean).map(line => <span key={line} className="small muted">{line}</span>)}</div>
     {badge ? <div className="room-card-chips">{badge}</div> : null}
   </div></>;
-  return <li>{href ? <a href={href} className="room-card">{body}</a> : <div className="room-card">{body}</div>}{foot ? <div className="room-card-foot">{foot}</div> : null}</li>;
+  // Med en fot är kortet en ram runt länken och foten: en knapp får inte ligga i en länk, och inte utanför kortet.
+  if (foot) return <li><div className="room-card with-foot">{href ? <a href={href} className="room-card-link">{body}</a> : <div>{body}</div>}<div className="room-card-foot">{foot}</div></div></li>;
+  return <li>{href ? <a href={href} className="room-card">{body}</a> : <div className="room-card">{body}</div>}</li>;
 }
 
 const Picture = ({ src, className, style }: { src: string; className?: string; style?: CSSProperties }) =>

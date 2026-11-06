@@ -58,32 +58,41 @@ function weighted(pool, last, random) {
 }
 
 // A proposal from OpenClaw or a game rule: a fresh request id, valid for at most
-// 30 s, and at most one proposed start per minute. Shape and limits only; the
-// controller decides whether the clip may play from its current pose.
-// A request id is remembered for the 30 s any offer carrying it can live; after
-// that a replay has expired anyway, so the id is forgotten.
+// 30 s. A proposal after a turn or a result starts at most once per minute. One the
+// player asked for in chat (chat: true) has its own, shorter spacing between chat
+// clips and is not held back by the per-minute limit (Jakob 2026-11-06); a chat clip
+// still counts towards that minute for the next turn or result proposal.
+// Shape and limits only; the controller decides whether the clip may play from its
+// current pose. A request id is remembered for the 30 s any offer carrying it can
+// live; after that a replay has expired anyway, so the id is forgotten.
 export const IDLE_OFFER_TTL_MS = 30000;
+export const PROPOSED_CLIP_INTERVAL_MS = 60000;
+export const CHAT_CLIP_INTERVAL_MS = 15000;
+export const SAME_CLIP_INTERVAL_MS = 30000;
 export function createIdleOffers() {
-  let pending = null, starts = [];
-  const seen = new Map();
-  const recent = at => (starts = starts.filter(start => at - start < 60000)).length;
+  let pending = null, starts = [], chatStarts = [];
+  const seen = new Map(), clipStarts = new Map();
+  const recent = at => (starts = starts.filter(start => at - start < PROPOSED_CLIP_INTERVAL_MS)).length;
+  const recentChat = at => (chatStarts = chatStarts.filter(start => at - start < CHAT_CLIP_INTERVAL_MS)).length;
+  const open = (offer, at) => (offer.chat ? recentChat(at) : recent(at)) < 1
+    && !(at - (clipStarts.get(offer.videoId) ?? -Infinity) < SAME_CLIP_INTERVAL_MS);
   const forget = at => { for (const [id, readAt] of seen) if (at - readAt > IDLE_OFFER_TTL_MS) seen.delete(id); };
   return {
-    read(value, use, at) {
+    read(value, use, at, chat = false) {
       forget(at);
-      if (!['openclaw', 'rules'].includes(use) || !value || typeof value !== 'object' || Object.keys(value).length !== 3
+      if (!['openclaw', 'rules'].includes(use) || (chat && use !== 'openclaw') || !value || typeof value !== 'object' || Object.keys(value).length !== 3
         || !['videoId', 'requestId', 'expiresAt'].every(key => Object.hasOwn(value, key)) || typeof value.videoId !== 'string'
         || typeof value.requestId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value.requestId)
         || !Number.isFinite(value.expiresAt) || value.expiresAt <= at || value.expiresAt > at + IDLE_OFFER_TTL_MS
         || seen.has(value.requestId) || seen.size >= 512) return null;
       seen.set(value.requestId, at);
-      return { videoId: value.videoId, requestId: value.requestId, expiresAt: value.expiresAt, use };
+      return { videoId: value.videoId, requestId: value.requestId, expiresAt: value.expiresAt, use, ...(chat === true ? { chat: true } : {}) };
     },
-    hold(offer, at) { if (pending || recent(at) >= 1) return false; pending = offer; return true; },
-    take(at) { const offer = pending; pending = null; return offer && offer.expiresAt > at && recent(at) < 1 ? offer : null; },
-    started(at) { recent(at); starts.push(at); },
+    hold(offer, at) { if (pending || !open(offer, at)) return false; pending = offer; return true; },
+    take(at) { const offer = pending; pending = null; return offer && offer.expiresAt > at && open(offer, at) ? offer : null; },
+    started(at, offer) { recent(at); recentChat(at); starts.push(at); if (offer.chat) chatStarts.push(at); clipStarts.set(offer.videoId, at); },
     clear() { pending = null; },
-    reset() { pending = null; starts = []; },
+    reset() { pending = null; starts = []; chatStarts = []; clipStarts.clear(); },
   };
 }
 const proposed = clip => clip?.reason === 'openclaw' || clip?.reason === 'rules';
@@ -126,15 +135,15 @@ export function createRotationIdle({ policy, inventory, dealerId, random, scene,
     const offer = offers.take(at), row = offer && offerable(offer.videoId, offer.use);
     if (!row) return false;
     clip = { ...row, playId: ++serial, started: false, presented: false, offset: 0, standardBase: false,
-      reason: offer.use, requestId: offer.requestId, expiresAt: offer.expiresAt, counted: false };
+      reason: offer.use, chat: offer.chat, requestId: offer.requestId, expiresAt: offer.expiresAt, counted: false };
     return true;
   }
-  // The first real start of a proposed clip counts against the one-per-minute limit.
+  // The first real start of a proposed clip counts against the proposal limits.
   // A proposal that expired before it started gives way to the sequence.
   function begin(at) {
     if (!proposed(clip) || clip.counted) return true;
     if (clip.expiresAt <= at) { clip = null; choose(); return false; }
-    clip.counted = true; offers.started(at); return true;
+    clip.counted = true; offers.started(at, clip); return true;
   }
   function snapshot() {
     return { clip: clip ? { playId: clip.playId, kind: clip.standardBase ? 'base' : 'variant', videoId: clip.videoId,
@@ -173,8 +182,8 @@ export function createRotationIdle({ policy, inventory, dealerId, random, scene,
       if (proposed(suspended) && !suspended.presented) suspended = null;
       return snapshot();
     },
-    offerVariant(value, { use = 'openclaw' } = {}) {
-      const at = time(), offer = closed ? null : offers.read(value, use, at);
+    offerVariant(value, { use = 'openclaw', chat = false } = {}) {
+      const at = time(), offer = closed ? null : offers.read(value, use, at, chat);
       if (!offer || blocked(scene) || scene.speechReady || faulted || !offerable(offer.videoId, use)
         || [clip, suspended].some(row => proposed(row) && !row.counted)) return false;
       return offers.hold(offer, at);
