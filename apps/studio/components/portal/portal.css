@@ -159,7 +159,6 @@ isolation:isolate;min-height:100vh;background:var(--sg-bg);color:var(--sg-text);
 .partner-portal details.tech summary{cursor:pointer;width:fit-content}
 .partner-portal details.tech[open] summary{margin-bottom:6px}
 .partner-portal details.tech .room-grid{font-size:14px;color:var(--sg-text)}
-.partner-portal .room-card-foot{padding-top:8px}
 
 /* Formfält */
 .partner-portal .field{display:grid;gap:6px;font-size:13px}

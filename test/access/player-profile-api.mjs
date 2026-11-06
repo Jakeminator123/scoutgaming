@@ -89,3 +89,28 @@ test('profile PATCH rejects a foreign origin before it writes', async () => {
   assert.equal(denied.body, null);
   assert.equal(db.tables.players.get('player-1').display_name, null);
 });
+
+// Shared-table dealer (6 Nov 2026): only a chosen display name reaches the dealer, never the login name.
+test('the dealer gets the chosen display name, then a partner launch name, never players.name or an e-mail', async () => {
+  const {readChatDisplayName} = await import('../../services/game/player/player-profile.mjs');
+  const sessionId = 'player-' + 'a'.repeat(64);
+  const fake = ({display = null, session = null, missing = false} = {}) => ({prepare: sql => ({async get(...args) {
+    if (sql === 'SELECT display_name FROM players WHERE id=?') {
+      if (missing) throw Object.assign(new Error('column "display_name" does not exist'), {code: '42703'});
+      return args[0] === 'player-1' ? {name: 'jakob.login', display_name: display} : undefined;
+    }
+    if (sql === 'SELECT display_name FROM player_sessions WHERE digest=? AND player_id=?')
+      return args[0] === 'a'.repeat(64) && args[1] === 'player-1' ? {display_name: session} : undefined;
+    throw new Error('unexpected ' + sql);
+  }})});
+  const read = (db, playerId = 'player-1', session = sessionId) => readChatDisplayName(db, {playerId, sessionId: session});
+  assert.equal(await read(fake({display: '  Jakob  '})), 'Jakob');
+  assert.equal(await read(fake({display: 'Jakob', session: 'Partnernamn'})), 'Jakob', 'the player\'s own choice wins');
+  assert.equal(await read(fake({session: 'Partnernamn'})), 'Partnernamn');
+  assert.equal(await read(fake({missing: true, session: 'Partnernamn'})), 'Partnernamn', 'tolerant before 006');
+  for (const value of [null, 'spelaren', 'J', 'x'.repeat(41), 'jakob@example.se', 'Ja\u0001kob', 'Ja‮kob']) {
+    assert.equal(await read(fake({display: value, session: value})), null, String(value));
+  }
+  assert.equal(await read(fake({session: 'Partnernamn'}), 'player-1', 'player-bad'), null, 'no session row without a valid session id');
+  assert.equal(await read(fake({session: 'Partnernamn'}), 'player-2'), null, 'another player\'s session never names this one');
+});
