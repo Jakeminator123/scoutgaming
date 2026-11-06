@@ -276,8 +276,17 @@ mannen i blått saknar båda.
   `data-presentation-clip-mode="full-scene"`. Klippet äger spelbilden som en
   handling: `state()`-anrop under uppspelningen startar inte om vilan. Efter
   entrén återtar vilan dealerplanet; efter utgången hålls den tomma spelbilden tills
-  dealern kommer in igen eller ett spelsteg behöver dealern vid bordet. Ingen
-  spelhändelse startar klippet ännu; ägaren anropar det uttryckligen.
+  dealern kommer in igen eller ett spelsteg behöver dealern vid bordet. En
+  entré utan klipp (tomt fack, dold flik) tar ändå tillbaka en dealer som gått.
+- **Utlösare.** Det delade bordet startar klippen ur ögonblicksbilderna
+  (`shared-room-scene-transitions.mjs`, inkopplad i
+  `shared-room-presentation.mjs`): när bordet stått utan spelare
+  (`snapshot.players` tom) i 30 s (`EMPTY_TABLE_EXIT_MS`) spelas utgången, och
+  när ett bord som dealern lämnat får sin första spelare spelas entrén. En
+  spelare som sätter sig under utgången får entrén direkt efter den. Varje
+  sidas egen klocka räknar; inget skickas till servern. Utan klipp spelas
+  ingenting och dealern står kvar som förut. Enspelarbordet startar inga
+  helscensklipp.
 - **Kapabilitet.** Händelsen, linjerna (aktiva, arkiverade och frysta) och
   klassningen kräver v46 på Render. Äldre läsare nekar dem.
 
@@ -770,7 +779,7 @@ Spelmotorn skriver presentationshändelser först när spelsteget är committat;
 | Vila | `idle.ready` |
 | Replik | `speak.goodluck`, `speak.insurance`, `speak.double`, annars `speak.other` med replik-ID |
 
-Dealer kommer in / går ut (`transition.scene`, `enter`/`exit`) har ännu ingen spelhändelse i tabellen: ägaren startar klippet uttryckligen (`playSceneTransition`), se [helscensklippen](#dealer-kommer-in--går-ut-helscensklipp). `turn` och `settle` är spelfakta, inga mediefack; nya skrivningar till sådana videofack avvisas. Tyst beteende använder `idle.ready` och tal exakta `speak.*`-fack. Varje replik får ett stabilt `lineId` ur spelbord, `talkId`, index och replik, så samma committade rad ger samma ID vid omspelning. Ett nytt insatsfönster ger repliken `placebets` och vila; insamlingen (`collect`) rensar bordet utan egna klipp.
+Dealer kommer in / går ut (`transition.scene`, `enter`/`exit`) har ingen spelhändelse i tabellen: det delade bordet startar klippet ur ögonblicksbildernas spelarlista (`playSceneTransition`), se [helscensklippen](#dealer-kommer-in--går-ut-helscensklipp). `turn` och `settle` är spelfakta, inga mediefack; nya skrivningar till sådana videofack avvisas. Tyst beteende använder `idle.ready` och tal exakta `speak.*`-fack. Varje replik får ett stabilt `lineId` ur spelbord, `talkId`, index och replik, så samma committade rad ger samma ID vid omspelning. Ett nytt insatsfönster ger repliken `placebets` och vila; insamlingen (`collect`) rensar bordet utan egna klipp.
 
 Ett avslutat kommandos `turn`/`settle` får trigga ett kopplat vilobeteende (`rules`) en gång per version och händelse. Svaret binds till presentationsversion och publicerad version, löper ut efter 30 sekunder och går till samma vilokontroll som redan hanterar kvot, talprioritet och klippgränser.
 
