@@ -13,7 +13,7 @@ export function newTableHref(id: string): string;
 export function oldCompanyHref(id: string, flik: string): string;
 export function portalTableHref(slug: string, tableId: string): string;
 export function companyLinks(id: string): CompanyLink[];
-export function companyStatus(operator: Pick<AdminOperator, 'status'>): CompanyStatus;
+export function companyStatus(): CompanyStatus;
 export function companyList(catalog: { operators: AdminOperator[]; rooms: AdminRoom[] }): CompanyRow[];
 export function companyFor(catalog: { operators: AdminOperator[] }, segment: string): AdminOperator | null;
 export function tablePublishable(room: AdminRoom): boolean;
