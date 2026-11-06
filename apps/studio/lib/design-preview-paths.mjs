@@ -5,7 +5,9 @@ export const designPreviewPages = new Set([...Object.keys(ADMIN_RETIRED_DOCUMENT
   'admin/accounts', 'admin/players', 'admin/payments', 'admin/api', 'admin/log', 'ai/models', 'ai/chat', 'openclaw', 'players']);
 // The three navs carry one identity in the path: /admin/dealers/<dealer>, /admin/companies/<bolag>, /admin/rooms/<spelbord>.
 const navPages=/^(?:dealers|companies|rooms)\/[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/;
-export const isDesignPreviewPage=path=>typeof path==='string'&&(designPreviewPages.has(path)||navPages.test(path));
+// Nya Admin (Next-sidor under /admin/ny): en utloggad användare ska komma tillbaka hit efter inloggningen.
+const nextPages=/^ny(?:\/[A-Za-z0-9][A-Za-z0-9._:-]{0,99}){0,3}$/;
+export const isDesignPreviewPage=path=>typeof path==='string'&&(designPreviewPages.has(path)||navPages.test(path)||nextPages.test(path));
 export function designPreviewReturnTo(value) {
   if(typeof value!=='string'||value.length>2048||/[\\#\x00-\x20]/.test(value)||value.startsWith('//'))return null;
   const target=value.startsWith('/studio/')?value.slice(7):value;

@@ -3,6 +3,7 @@ import { platformConfiguration, platformRoute, platformBackendHeaders, forwardRo
 import { studioDocumentNavigationHeaders, studioDocumentNavigationMetadata } from './lib/studio-native-request.mjs';
 import { legacyStudioDocumentHref } from './lib/legacy-studio-document.mjs';
 import { forwardLobbyConditional } from './lib/lobby-conditional-request.mjs';
+import { prepareAdminPageRequest, secureAdminPageResponse } from './lib/admin-page-security.mjs';
 
 // Studio is mounted under the fixed basePath /studio on the one public origin;
 // no variable selects either (docs/operations/ENVIRONMENT-VARIABLES.md, fixed values).
@@ -47,12 +48,14 @@ export function proxy(request: NextRequest) {
     headers.set('x-forwarded-host', new URL(config.publicOrigin).host);
     headers.set('x-forwarded-proto', 'https');
   }
+  const adminNonce = route.kind === 'studio' ? prepareAdminPageRequest(headers, new URL(request.url)) : null;
   const destination = new URL(route.destination);
   const response = route.kind === 'backend' ? NextResponse.rewrite(destination, { request: { headers } })
     : destination.pathname === new URL(request.url).pathname ? NextResponse.next({ request: { headers } })
     : NextResponse.rewrite(new URL(destination.pathname + destination.search, request.url), { request: { headers } });
   response.headers.set('x-vercel-enable-rewrite-caching', '0');
   response.headers.set('CDN-Cache-Control', 'no-store');
+  if (adminNonce) secureAdminPageResponse(response.headers, adminNonce);
   return response;
 }
 
