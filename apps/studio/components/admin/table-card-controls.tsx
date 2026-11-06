@@ -1,14 +1,16 @@
 'use client';
 
-// Spelbordets kort i Admin: spelinställningar, Publicera och öppna eller pausa. Spelinställningarna läses när delen öppnas.
+// Spelbordets kort i Admin: spelinställningar, Publicera, öppna eller pausa och Ta bort. Spelinställningarna läses när delen öppnas.
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, useSyncExternalStore, type SyntheticEvent } from 'react';
+import { DeleteButton } from '../../client/admin/components/studio/delete-dialog';
 import { createRoomGameConfigController, type RoomGameConfig } from '../../lib/rooms/room-game-config-client.mjs';
 import { roomLimitProfiles } from '../../lib/rooms/room-limit-profiles.mjs';
 import { Btn, ConfirmDialog, Note } from '../portal/ui';
 import { Pick } from './new-table-button';
 import { TablePublish, type TablePublishProps } from './table-publish-card';
 import { changeTableState, tableStateAction } from './table-state.mjs';
+import { ToolSurface } from './tool-surface';
 
 const LANGUAGES = [['en', 'Engelska'], ['sv', 'Svenska']] as const;
 const LIMITS = roomLimitProfiles().map(row => [row.id, `${row.label} · insats ${row.stakes}`] as const);
@@ -59,6 +61,12 @@ function TableState({ operatorId, roomId, roomName, open }: { operatorId: string
   </>;
 }
 
+/** Ta bort spelbordet: gamla Admins dialog med serverns kontroll först. En ny version publiceras utan spelbordet. */
+function TableRemove({ operatorId, roomId, roomName }: { operatorId: string; roomId: string; roomName: string }) {
+  const router = useRouter();
+  return <ToolSurface><DeleteButton kind="room" name={roomName} target={{ id: roomId, operatorId }} onDeleted={() => router.refresh()} /></ToolSurface>;
+}
+
 export function TableCardControls({ table, ...publish }: Omit<TablePublishProps, 'roomId' | 'roomName'> & {
   table: { id: string; name: string; open: boolean; publishable: boolean; pausable: boolean; hint: string; portalHref: string } }) {
   // Publicera jämför med det sparade: efter Spara läses det om.
@@ -70,6 +78,7 @@ export function TableCardControls({ table, ...publish }: Omit<TablePublishProps,
     <div className="table-card-actions">
       {table.pausable ? <TableState {...room} roomName={table.name} open={table.open} /> : null}
       <Btn href={table.portalHref} small>Öppna i Partnerportalen</Btn>
+      <TableRemove {...room} roomName={table.name} />
     </div>
   </>;
 }
