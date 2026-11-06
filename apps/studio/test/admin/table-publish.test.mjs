@@ -36,7 +36,17 @@ function fakeServer({ reads = [], writes = [] }) {
   };
   return { calls, fetchImpl, posts: () => calls.filter(call => call.method === 'POST'), gets: () => calls.filter(call => call.method === 'GET') };
 }
-const flowFor = server => createTablePublish({ operatorId: 'north', roomId: 'vip', fetchImpl: server.fetchImpl, turns: work => work() });
+const flowFor = (server, extra = {}) => createTablePublish({ operatorId: 'north', roomId: 'vip', fetchImpl: server.fetchImpl, turns: work => work(), cards: new Set(), ...extra });
+/** Faller i stället för att hänga: gammal kod utan timeout ska ge ett rött prov, inte ett stoppat. */
+async function within(work, ms = 1000) {
+  let timer;
+  const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('still waiting')), ms); });
+  try { return await Promise.race([work, late]); } finally { clearTimeout(timer); }
+}
+async function until(check, ms = 1000) {
+  const end = Date.now() + ms;
+  while (!check()) { assert.ok(Date.now() < end, 'still waiting'); await new Promise(resolve => setTimeout(resolve, 1)); }
+}
 const viewOf = flow => publishView(flow.getState());
 
 test('changed: Publicera is offered, nothing is written until the click, and the exact server body goes out', async () => {
@@ -97,13 +107,183 @@ test('conflict: the reason stays on screen, the state is read again, and only a 
   assert.equal(server.gets().length, 3);
 });
 
-test('an uncertain answer never claims failure: it says to look, and reads the state again', async () => {
-  const server = fakeServer({ reads: [() => json(preview()), () => json(unchanged())], writes: [() => json({}, 500)] });
+const UNKNOWN = /Läs in igen (för att se om publiceringen gick igenom|innan du fortsätter)\./;
+
+for (const [name, write] of [['500', () => json({}, 500)], ['504', () => new Response('<html>timeout</html>', { status: 504 })], ['a lost answer', new Error('down')], ['a receipt that does not add up', () => json({ ok: true })]]) {
+  test(`after ${name} the card keeps saying that the outcome is unknown`, async () => {
+    const server = fakeServer({ reads: [() => json(preview()), () => json(preview({ previewToken: token('c') }))], writes: [write] });
+    const flow = flowFor(server);
+    await flow.load();
+    await flow.publish();
+    assert.match(flow.getState().error, UNKNOWN);
+    assert.equal(viewOf(flow).kind, 'changed');
+    assert.equal(server.posts().length, 1);
+  });
+}
+
+test('the unknown outcome stays until a read has answered', async () => {
+  const server = fakeServer({ reads: [() => json(preview()), () => json(preview()), () => json({}, 500), () => json(preview({ previewToken: token('c') }))], writes: [() => json({}, 500)] });
   const flow = flowFor(server);
   await flow.load();
   await flow.publish();
-  assert.equal(flow.getState().error, 'Servern kunde inte bekräfta publiceringen.');
+  await flow.read();
+  assert.equal(viewOf(flow).kind, 'error');
+  assert.match(flow.getState().error, UNKNOWN);
+  await flow.read();
+  assert.equal(viewOf(flow).kind, 'changed');
+  assert.equal(flow.getState().error, '');
+});
+
+test('an answer that says Publicerat settles an unknown outcome: no error is left on the card', async () => {
+  const server = fakeServer({ reads: [() => json(preview()), () => json(preview()), () => json(unchanged())], writes: [() => json({}, 500)] });
+  const flow = flowFor(server);
+  await flow.load();
+  await flow.open();
+  await flow.publish();
+  assert.equal(flow.getState().error, '');
+  assert.equal(flow.getState().notice, 'Publicerat.');
   assert.equal(viewOf(flow).kind, 'published');
+});
+
+test('a refusal is gone too when someone else has published in the meantime', async () => {
+  const server = fakeServer({ reads: [() => json(preview()), () => json(unchanged())], writes: [() => json({ error: 'studio_conflict', code: 'studio_conflict', step: 'project' }, 409)] });
+  const flow = flowFor(server);
+  await flow.load();
+  await flow.publish();
+  assert.equal(flow.getState().error, '');
+  assert.equal(viewOf(flow).kind, 'published');
+});
+
+const cardIn = (cards, roomId, reads, { operatorId = 'north', writes = [], turns = work => work() } = {}) => {
+  const server = fakeServer({ reads, writes });
+  return { server, flow: createTablePublish({ operatorId, roomId, fetchImpl: server.fetchImpl, turns, cards }) };
+};
+const other = (extra = {}) => preview({ roomId: 'bar', ...extra });
+
+test('a publication reads the other cards of the company again, and only reads', async () => {
+  const cards = new Set();
+  const own = cardIn(cards, 'vip', [() => json(preview()), () => json(unchanged())], { writes: [() => json(receipt)] });
+  const sibling = cardIn(cards, 'bar', [() => json(other()), () => json(other({ changes: [], changed: false, ready: false, previewToken: token('d') }))]);
+  const foreign = cardIn(cards, 'bar', [() => json(preview({ operatorId: 'south', roomId: 'bar' }))], { operatorId: 'south' });
+  await Promise.all([own.flow.load(), sibling.flow.load(), foreign.flow.load()]);
+  await own.flow.publish();
+  assert.equal(sibling.flow.getState().preview.previewToken, token('d'));
+  assert.equal(viewOf(sibling.flow).kind, 'published');
+  assert.equal(sibling.server.gets().length, 2);
+  assert.equal(sibling.server.posts().length, 0);
+  assert.equal(foreign.server.gets().length, 1);
+});
+
+for (const [name, refusal, status] of [['a conflict', { error: 'studio_conflict', code: 'studio_conflict', step: 'project' }, 409], ['nothing to publish', { error: 'studio_release_invalid', code: 'studio_release_invalid', reason: 'studio_release_unchanged' }, 422]]) {
+  test(`a refusal over ${name} leaves the other cards alone, whatever the card reads next`, async () => {
+    const cards = new Set();
+    const own = cardIn(cards, 'vip', [() => json(preview()), () => json(unchanged())], { writes: [() => json(refusal, status)] });
+    const sibling = cardIn(cards, 'bar', [() => json(other())]);
+    await Promise.all([own.flow.load(), sibling.flow.load()]);
+    await own.flow.publish();
+    await new Promise(resolve => setTimeout(resolve, 5));
+    assert.equal(sibling.server.gets().length, 1);
+  });
+}
+
+test('an unknown outcome that turns out published reads the other cards too, also on a later read', async () => {
+  const cards = new Set();
+  const own = cardIn(cards, 'vip', [() => json(preview()), () => json(preview()), () => json(unchanged())], { writes: [() => json({}, 500)] });
+  const sibling = cardIn(cards, 'bar', [() => json(other()), () => json(other({ previewToken: token('d') }))]);
+  await Promise.all([own.flow.load(), sibling.flow.load()]);
+  await own.flow.publish();
+  assert.equal(sibling.server.gets().length, 1);
+  await own.flow.read();
+  await until(() => sibling.flow.getState().preview?.previewToken === token('d'));
+});
+
+test('cards that settle an unknown outcome together never lock the turns of the page', async () => {
+  const turns = createReadTurns(2);
+  const cards = new Set();
+  const settled = room => [...Array(6)].map(() => () => json(unchanged({ roomId: room })));
+  const unknown = room => cardIn(cards, room, [() => json(preview({ roomId: room })), () => json(preview({ roomId: room })), ...settled(room)], { turns, writes: [() => json({}, 500)] });
+  const [first, second] = [unknown('a'), unknown('b')];
+  const own = cardIn(cards, 'vip', [() => json(preview()), () => json(unchanged()), ...settled('vip')], { turns, writes: [() => json(receipt)] });
+  await Promise.all([first.flow.load(), second.flow.load(), own.flow.load()]);
+  await Promise.all([first.flow.publish(), second.flow.publish()]);
+  await within(own.flow.publish());
+  const next = cardIn(new Set(), 'next', [() => json(unchanged({ roomId: 'next' }))], { turns });
+  await within(next.flow.load());
+  assert.equal(viewOf(next.flow).kind, 'published');
+});
+
+test('a read asked for by someone still counts when another card takes over the reading', async () => {
+  const cards = new Set();
+  let release;
+  const own = cardIn(cards, 'vip', [() => json(preview()), () => json(preview()), () => new Promise(resolve => { release = () => resolve(json(preview())); }), () => json(preview({ previewToken: token('c') }))], { writes: [() => json({}, 500)] });
+  const sibling = cardIn(cards, 'bar', [() => json(other()), () => json(other({ changes: [], changed: false, ready: false }))], { writes: [() => json({ ...receipt, roomId: 'bar' })] });
+  await Promise.all([own.flow.load(), sibling.flow.load()]);
+  await own.flow.publish();
+  assert.match(own.flow.getState().error, UNKNOWN);
+  const asked = own.flow.read();
+  await sibling.flow.publish();
+  release();
+  await asked;
+  assert.equal(own.flow.getState().preview.previewToken, token('c'));
+  assert.equal(own.flow.getState().error, '');
+});
+
+test('a card read again by another card drops its old notice', async () => {
+  const cards = new Set();
+  const own = cardIn(cards, 'vip', [() => json(preview()), () => json(unchanged()), () => json(preview())], { writes: [() => json(receipt)] });
+  const sibling = cardIn(cards, 'bar', [() => json(other()), () => json(other()), () => json(other({ changes: [], changed: false, ready: false }))], { writes: [() => json({ ...receipt, roomId: 'bar' })] });
+  await Promise.all([own.flow.load(), sibling.flow.load()]);
+  await own.flow.publish();
+  assert.equal(own.flow.getState().notice, 'Publicerat.');
+  await sibling.flow.publish();
+  assert.equal(viewOf(own.flow).kind, 'changed');
+  assert.equal(own.flow.getState().notice, '');
+});
+
+test('a card that leaves the page while waiting for its turn reads nothing', async () => {
+  const cards = new Set();
+  const held = [];
+  const own = cardIn(cards, 'vip', [() => json(preview()), () => json(unchanged())], { writes: [() => json(receipt)] });
+  const sibling = cardIn(cards, 'bar', [() => json(other())], { turns: work => new Promise(resolve => held.push(() => resolve(work()))) });
+  const loading = sibling.flow.load();
+  held.shift()();
+  await Promise.all([own.flow.load(), loading]);
+  const sending = own.flow.publish();
+  await until(() => held.length === 1);
+  sibling.flow.stop();
+  held.shift()();
+  await sending;
+  assert.equal(sibling.server.gets().length, 1);
+});
+
+test('a publication keeps the page at two comparisons at a time', async () => {
+  const cards = new Set();
+  const turns = createReadTurns(2);
+  let running = 0, most = 0;
+  const slow = reply => async () => { running += 1; most = Math.max(most, running); await new Promise(resolve => setTimeout(resolve, 2)); running -= 1; return reply(); };
+  const own = cardIn(cards, 'vip', [slow(() => json(preview())), slow(() => json(unchanged()))], { turns, writes: [() => json(receipt)] });
+  const others = ['a', 'b', 'c'].map(room => cardIn(cards, room, [slow(() => json(preview({ roomId: room }))), slow(() => json(unchanged({ roomId: room })))], { turns }));
+  await Promise.all([own, ...others].map(card => card.flow.load()));
+  await own.flow.publish();
+  assert.equal(most, 2);
+  assert.ok(others.every(card => card.server.gets().length === 2));
+});
+
+test('a card that left the page is not read again, and one that is publishing reads for itself afterwards', async () => {
+  const cards = new Set();
+  let release;
+  const own = cardIn(cards, 'vip', [() => json(preview()), () => json(unchanged())], { writes: [() => json(receipt)] });
+  const gone = cardIn(cards, 'bar', [() => json(other())]);
+  const busy = cardIn(cards, 'bar', [() => json(other()), () => json(other({ previewToken: token('d') }))], { writes: [() => new Promise(resolve => { release = () => resolve(json({}, 500)); })] });
+  await Promise.all([own.flow.load(), gone.flow.load(), busy.flow.load()]);
+  gone.flow.stop();
+  const sending = busy.flow.publish();
+  await own.flow.publish();
+  assert.equal(gone.server.gets().length, 1);
+  assert.equal(busy.server.gets().length, 1);
+  release();
+  await sending;
+  assert.equal(busy.server.gets().length, 2);
 });
 
 test('a network failure during publish is reported and the state is read again', async () => {
@@ -188,6 +368,57 @@ test('the page reads at most two comparisons at a time', async () => {
   await turns(async () => {});
 });
 
+test('two hanging comparisons give up with an honest error and let the next card read', async () => {
+  const turns = createReadTurns(2);
+  const signals = [];
+  const hanging = () => createTablePublish({ operatorId: 'north', roomId: 'vip', turns, cards: new Set(), readTimeoutMs: 5, fetchImpl: (_, init) => { signals.push(init.signal); return new Promise(() => {}); } });
+  const stuck = [hanging(), hanging()];
+  const server = fakeServer({ reads: [() => json(unchanged())] });
+  const waiting = flowFor(server, { turns, readTimeoutMs: 1000 });
+  await within(Promise.all([...stuck.map(flow => flow.load()), waiting.load()]));
+  for (const flow of stuck) {
+    assert.equal(viewOf(flow).kind, 'error');
+    assert.match(viewOf(flow).text, /tog för lång tid.*Läs in igen\.$/);
+    assert.doesNotMatch(viewOf(flow).text, FORBIDDEN);
+  }
+  assert.ok(signals.every(signal => signal.aborted));
+  assert.equal(viewOf(waiting).kind, 'published');
+});
+
+test('a comparison that timed out can be read again, and its late answer changes nothing', async () => {
+  let release;
+  const server = fakeServer({ reads: [() => new Promise(resolve => { release = () => resolve(json(preview())); }), () => json(unchanged())] });
+  const flow = flowFor(server, { readTimeoutMs: 5 });
+  await within(flow.load());
+  assert.equal(viewOf(flow).kind, 'error');
+  release();
+  await new Promise(resolve => setTimeout(resolve, 1));
+  assert.equal(viewOf(flow).kind, 'error');
+  await flow.read();
+  assert.equal(viewOf(flow).kind, 'published');
+});
+
+test('a body that hangs after the headers times out too', async () => {
+  const stalled = new Response(new ReadableStream({ start() {} }), { status: 200 });
+  const server = fakeServer({ reads: [() => stalled] });
+  const flow = flowFor(server, { readTimeoutMs: 5 });
+  await within(flow.load());
+  assert.match(viewOf(flow).text, /tog för lång tid/);
+});
+
+test('a blocker about the company links to that company, and a blocker that lost its table does not', () => {
+  const company = preview({ ready: false, blockers: [{ area: 'package', code: 'studio_operator_package_missing' }] });
+  assert.equal(publishBlockers(company, { operatorId: 'north', roomId: 'vip' })[0].href, '/admin/companies/north?flik=versioner');
+  assert.equal(publishBlockers(blocked(), { operatorId: 'north', roomId: '' })[0].href, '/admin/companies');
+});
+
+test('old Admin sends no company and keeps its links', () => {
+  const ctx = { roomId: 'vip', dealerId: 'vera', dealerName: 'Vera', rooms: [], language: 'sv' };
+  assert.equal(roomReleaseBlocker({ code: 'studio_operator_package_missing' }, ctx).href, '/admin/companies');
+  assert.equal(roomReleaseBlocker({ code: 'studio_room_choices_draft_pending' }, ctx).href, '/admin/rooms/vip?flik=utseende');
+  assert.equal(roomReleaseBlocker({ code: 'studio_room_choices_draft_pending' }, { ...ctx, roomId: '' }).href, '/admin/companies');
+});
+
 test('every text from the old flow arrives in the words of the new Admin', () => {
   const ctx = { roomId: 'r1', dealerId: 'd1', dealerName: 'Vera', rooms: [{ id: 'r2', name: 'Andra' }], language: 'sv' };
   const details = measure => ({ size: 2000000, limit: 1000000, measure });
@@ -238,6 +469,13 @@ test('the card spells out blockers, links them to old Admin and keeps reading av
   assert.match(markup, /Spelbordet saknar spelinställningar\. <a href="\/admin\/rooms\/vip\?flik=spel">Öppna i gamla Admin<\/a>/);
   assert.equal(markup.match(/<a /g).length, 1);
   assert.match(markup, /Läs in igen/);
+});
+
+test('the card can be read again when it says Publicerat and when an error stands beside Publicera', () => {
+  assert.match(html({ view: view('published', 'Publicerat') }), /Läs in igen/);
+  assert.match(html({ view: view('changed', '1 ändring väntar på publicering', true), error: 'Servern kunde inte bekräfta publiceringen.' }), /Läs in igen/);
+  assert.doesNotMatch(html({ view: view('changed', '1 ändring väntar på publicering', true) }), /Läs in igen/);
+  assert.equal(html({ view: view('error', 'Kunde inte läsas.'), error: 'Inget publicerades.' }).match(/Läs in igen/g).length, 1);
 });
 
 test('the card keeps an error and a notice after the dialog is closed', () => {

@@ -30,7 +30,7 @@ export function languageLabel(value: unknown): string;
 export function limitLabel(value: unknown): string;
 export function roomReleaseErrorMessage(detail?: RoomReleaseErrorDetail): string;
 export function roomReleaseFailure(response: Response, phase?: 'read'|'publish'): Promise<RoomReleaseFailure>;
-export function roomReleaseBlocker(blocker: RoomReleaseBlocker, context?: { roomId?: string; dealerId?: string|null; dealerName?: string; rooms?: { id: string; name: string }[]; language?: string }): { text: string; href: string|null; linkLabel: string|null; run: 'measure'|'reload'|null; detail: string };
+export function roomReleaseBlocker(blocker: RoomReleaseBlocker, context?: { operatorId?: string; roomId?: string; dealerId?: string|null; dealerName?: string; rooms?: { id: string; name: string }[]; language?: string }): { text: string; href: string|null; linkLabel: string|null; run: 'measure'|'reload'|null; detail: string };
 export function roomReleaseNotice(failure: { code?: string; reason?: string }|null|undefined): boolean;
 export function roomReleaseAreas(preview: RoomReleasePreview|null|undefined, options?: { dealerName?: (id: string) => string; rooms?: { id: string; name: string }[] }): { area: string; label: string; changed: boolean; rows: string[] }[];
 export function roomReleaseChangeCount(preview: RoomReleasePreview|null|undefined): number;

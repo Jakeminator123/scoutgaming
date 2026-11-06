@@ -1,3 +1,4 @@
+import { dealerReleaseUnknownOutcome } from '../../client/admin/lib/dealer-release.mjs';
 import { publishRoomRelease, readRoomRelease, roomReleaseAreas, roomReleaseBlocker, roomReleaseCanPublish, roomReleaseChangeCount, roomReleaseNotice } from '../../client/admin/lib/room-release.mjs';
 
 // Publicera på spelbordets kort i nya Admin. Gamla Admins flöde utan ändring: room-release.mjs läser jämförelsen, bygger
@@ -43,9 +44,15 @@ export function createReadTurns(limit = 2) {
   });
 }
 const pageTurns = createReadTurns();
+// Korten på sidan. En publicering gäller hela bolaget, så de andra korten läser om sitt läge.
+const pageCards = new Set();
+// Servern ger upp efter 30 sekunder (maxDuration i app/api/admin/[...action]/route.ts); en läsning utan svar efter det hänger.
+const READ_TIMEOUT_MS = 35_000;
+const READ_TIMED_OUT = 'Jämförelsen med det publicerade tog för lång tid och avbröts. Läs in igen.';
 
-// Läget läses om efter varje försök, så felets uppmaning att läsa in igen är redan gjord.
-const attemptWords = text => publishWords(text).replace(/ Läs in igen[^.]*.$/, '');
+// Läget läses om efter varje försök, så den rena uppmaningen att läsa in igen är redan gjord. Längre uppmaningar stannar:
+// "Läs in igen för att se om publiceringen gick igenom" och "Läs in igen innan du fortsätter" säger att utfallet är okänt.
+const attemptWords = text => publishWords(text).replace(/ Läs in igen\.$/, '');
 
 const changesText = count => count === 0 ? 'Väntar på publicering' : count === 1 ? '1 ändring väntar på publicering' : `${count} ändringar väntar på publicering`;
 
@@ -53,10 +60,8 @@ const changesText = count => count === 0 ? 'Väntar på publicering' : count ===
 export function publishBlockers(preview, { operatorId = '', roomId = '', dealerNames = {}, rooms = [] } = {}) {
   const dealerId = preview?.candidate?.dealerId ?? preview?.live?.dealerId ?? null;
   return (preview?.blockers ?? []).map(blocker => {
-    const view = roomReleaseBlocker(blocker, { roomId, dealerId, dealerName: dealerNames[dealerId] ?? '', rooms, language: preview.gameConfig?.language });
-    // Texten om bolagets dealers och scener vet inte vilket bolag det gäller.
-    const href = view.href === '/admin/companies' && operatorId ? `/admin/companies/${encodeURIComponent(operatorId)}?flik=versioner` : view.href;
-    return { code: blocker.code, text: publishWords(view.text), href };
+    const view = roomReleaseBlocker(blocker, { operatorId, roomId, dealerId, dealerName: dealerNames[dealerId] ?? '', rooms, language: preview.gameConfig?.language });
+    return { code: blocker.code, text: publishWords(view.text), href: view.href };
   });
 }
 
@@ -84,43 +89,65 @@ export function publishView({ status, preview, readError }) {
 /**
  * Ett spelbords publicering. `load` läser läget, `open` öppnar bekräftelsen och läser färskt, `publish` gör ett försök
  * per klick med den jämförelse som visas. Efter ett försök läses läget om, så nästa försök alltid bygger på en ny
- * jämförelse och kräver ett nytt klick.
+ * jämförelse och kräver ett nytt klick. När en publicering gått igenom läser bolagets andra kort om sitt läge, och bara det.
+ * Ett fel står kvar tills en läsning har svarat: svaret Publicerat tar alltid bort det, andra svar bara när någon bett om läsningen.
  */
-export function createTablePublish({ operatorId, roomId, fetchImpl = fetch, turns = pageTurns }) {
+export function createTablePublish({ operatorId, roomId, fetchImpl = fetch, turns = pageTurns, cards = pageCards, readTimeoutMs = READ_TIMEOUT_MS }) {
   let state = Object.freeze({ status: 'loading', preview: null, readError: '', open: false, publishing: false, error: '', notice: '' });
   let controller = null;
+  // Ett försök med okänt utfall kan ändå ha gått igenom. Först en läsning som visar Publicerat avgör det.
+  let unconfirmed = false;
+  // Någon bad om läsningen: nästa svar ersätter felet, också om en annan läsning hinner före. Utan svar står felet kvar.
+  let asked = false;
   const listeners = new Set();
   const set = next => { state = Object.freeze({ ...state, ...next }); for (const listener of listeners) listener(); };
+  const card = { operatorId, readAgain: () => turns(() => {
+    if (state.publishing || !cards.has(card)) return undefined;
+    set({ notice: '' });
+    return read();
+  }) };
+  const readOthers = () => Promise.all([...cards].filter(other => other !== card && other.operatorId === operatorId).map(other => other.readAgain()));
 
   async function read() {
     controller?.abort();
     const mine = controller = new AbortController();
     set({ status: 'loading' });
+    // Tävlingen släpper turen också när fetch inte reagerar på avbrottet.
+    let timer;
+    const late = new Promise(resolve => { timer = setTimeout(() => { resolve({ ok: false, error: READ_TIMED_OUT }); mine.abort(); }, readTimeoutMs); });
     let result;
-    try { result = await readRoomRelease({ operatorId, roomId, fetchImpl, signal: mine.signal }); }
+    try { result = await Promise.race([readRoomRelease({ operatorId, roomId, fetchImpl, signal: mine.signal }), late]); }
     catch { if (mine.signal.aborted) return; result = { ok: false, error: 'Jämförelsen med det publicerade kunde inte läsas. Läs in igen.' }; }
+    finally { clearTimeout(timer); }
     if (mine !== controller) return;
-    if (result.ok) set({ status: 'ready', preview: result.preview, readError: '' });
-    else set({ status: 'error', preview: null, readError: publishWords(result.error) });
+    if (!result.ok) { set({ status: 'error', preview: null, readError: publishWords(result.error) }); return; }
+    const published = publishView({ status: 'ready', preview: result.preview, readError: '' }).kind === 'published';
+    set({ status: 'ready', preview: result.preview, readError: '', ...(asked ? { error: '' } : {}), ...(published && state.error ? { error: '', notice: 'Publicerat.' } : {}) });
+    asked = false;
+    // Väntar inte in de andra: läsningen kan hålla en tur, och de står i samma kö.
+    if (published && unconfirmed) { unconfirmed = false; void readOthers(); }
   }
 
   return {
     getState: () => state,
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
-    load: () => turns(read),
-    read() { set({ error: '', notice: '' }); return read(); },
-    open() { set({ open: true, error: '', notice: '' }); return read(); },
+    load() { cards.add(card); return turns(read); },
+    read() { asked = true; set({ notice: '' }); return read(); },
+    open() { asked = true; set({ open: true, notice: '' }); return read(); },
     close() { if (!state.publishing) set({ open: false }); },
-    stop() { controller?.abort(); },
+    stop() { cards.delete(card); controller?.abort(); },
     async publish() {
       if (state.publishing || state.status !== 'ready' || !roomReleaseCanPublish(state.preview)) return;
       const { preview } = state;
       set({ publishing: true, error: '', notice: '' });
       const result = await publishRoomRelease({ preview, fetchImpl });
+      unconfirmed = !result.ok && dealerReleaseUnknownOutcome(result);
       if (result.ok) set({ publishing: false, open: false, preview: null, notice: 'Publicerat.' });
       else if (roomReleaseNotice(result)) set({ publishing: false, preview: null, notice: attemptWords(result.error) });
       else set({ publishing: false, preview: null, error: attemptWords(result.error) });
+      // Kortets egen läsning går utanför turerna, så de andra får vänta på den för att högst två ska läsa samtidigt.
       await read();
+      if (result.ok) await readOthers();
     },
   };
 }
