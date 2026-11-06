@@ -239,7 +239,7 @@ test('unified Studio configuration needs no second UI origin and retains distinc
 });
 
 test('generated workspace chunks allow encoded bracket folders without widening encoded route access', () => {
-  for (const folder of ['partner/%5B%5B...path%5D%5D', 'admin/ny/%5B...rest%5D', 'admin/ny/companies/%5Bid%5D', 'admin/ny/companies/%5Bid%5D/team']) {
+  for (const folder of ['partner/%5B%5B...path%5D%5D', 'admin/ny/%5B...rest%5D', 'admin/ny/companies/%5Bid%5D', 'admin/ny/companies/%5Bid%5D/team', 'admin/ny/dealers/%5Bid%5D', 'admin/ny/dealers/%5Bid%5D/rost']) {
     const path = `/studio/_next/static/chunks/app/${folder}/page-99ec07720d222a1e.js`;
     assert.deepEqual(platformRoute(new URL(path + '?dpl=fixture', config.publicOrigin), config),
       {kind:'studio', destination:config.labUiOrigin + path + '?dpl=fixture'});
@@ -263,7 +263,7 @@ test('generated workspace chunks allow encoded bracket folders without widening 
 
 test('the new Admin pages reach the Next app as documents', () => {
   const native = platformConfiguration({...env});
-  for (const path of ['/admin/ny', '/admin/ny/dealers', '/admin/ny/companies/operator-1']) {
+  for (const path of ['/admin/ny', '/admin/ny/dealers', '/admin/ny/dealers/dealer-1', '/admin/ny/dealers/dealer-1/rost', '/admin/ny/companies/operator-1']) {
     assert.equal(platformRoute(new URL(path, native.publicOrigin), native).kind, 'studio', path);
   }
 });

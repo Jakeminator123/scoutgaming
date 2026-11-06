@@ -10,15 +10,15 @@
 isolation:isolate;min-height:100vh;background:var(--sg-bg);color:var(--sg-text);font:400 14px/1.5 var(--sg-font-body);-webkit-font-smoothing:antialiased;text-align:left}
 .partner-portal:where(.light *){--sg-lime-soft:#f1ffb3;--sg-chart-1:#b5e31a;--sg-chart-2:#1b1c1e;--sg-shadow-pop:0 18px 48px -20px rgba(20,22,26,.45)}
 .partner-portal *{box-sizing:border-box}
-.partner-portal a{color:inherit;text-decoration:none}
-.partner-portal button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
-.partner-portal h1,.partner-portal h2,.partner-portal h3,.partner-portal h4,.partner-portal p{margin:0}
-.partner-portal code{font-family:var(--sg-font-mono);font-size:12px;background:var(--sg-surface-2);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
-.partner-portal kbd{font-family:var(--sg-font-mono);font-size:11px;padding:1px 5px;border-radius:4px;border:1px solid var(--sg-side-line);color:var(--sg-side-muted)}
-.partner-portal :focus-visible{outline:2px solid var(--sg-mark);outline-offset:2px}
+.partner-portal a:where(:not(.admin-tool *)){color:inherit;text-decoration:none}
+.partner-portal button:where(:not(.admin-tool *)){font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+.partner-portal h1:where(:not(.admin-tool *)),.partner-portal h2:where(:not(.admin-tool *)),.partner-portal h3:where(:not(.admin-tool *)),.partner-portal h4:where(:not(.admin-tool *)),.partner-portal p:where(:not(.admin-tool *)){margin:0}
+.partner-portal code:where(:not(.admin-tool *)){font-family:var(--sg-font-mono);font-size:12px;background:var(--sg-surface-2);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.partner-portal kbd:where(:not(.admin-tool *)){font-family:var(--sg-font-mono);font-size:11px;padding:1px 5px;border-radius:4px;border:1px solid var(--sg-side-line);color:var(--sg-side-muted)}
+.partner-portal :focus-visible:where(:not(.admin-tool *)){outline:2px solid var(--sg-mark);outline-offset:2px}
 .partner-portal .side :focus-visible{outline-color:var(--sg-lime)}
 .partner-portal [hidden]{display:none!important}
-.partner-portal svg{flex:none}
+.partner-portal svg:where(:not(.admin-tool *)){flex:none}
 
 /* Skalet: innehållet ligger intill sidomenyn med jämnt avstånd, aldrig centrerat i en tom yta. */
 .partner-portal .shell{display:grid;grid-template-columns:248px minmax(0,1fr);min-height:100vh}
@@ -71,7 +71,7 @@ isolation:isolate;min-height:100vh;background:var(--sg-bg);color:var(--sg-text);
 .partner-portal .actions.end{justify-content:flex-end}
 
 /* Kort och raster. På breda skärmar (≥1600 px) får sidokolumnen mer plats och tabeller och diagram ligger bredvid varandra. */
-.partner-portal .grid{display:grid;gap:16px;min-width:0}
+.partner-portal .grid:where(:not(.admin-tool *)){display:grid;gap:16px;min-width:0}
 .partner-portal .grid.c2{grid-template-columns:repeat(2,minmax(0,1fr))}
 .partner-portal .grid.c3{grid-template-columns:repeat(3,minmax(0,1fr))}
 .partner-portal .grid.c4{grid-template-columns:repeat(4,minmax(0,1fr))}

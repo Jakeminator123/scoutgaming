@@ -1,4 +1,4 @@
-import { ADMIN_BASE, oldAdminHref } from './admin-menu.mjs';
+import { ADMIN_BASE } from './admin-menu.mjs';
 
 // Vylogiken för Bolag och Bolaget i nya Admin. Bara data in och text ut; läsningen och behörigheten ligger i
 // lib/admin-pages.ts. Borttagna bolag finns inte i katalogen, arkiverade sorteras bort här.
@@ -7,25 +7,25 @@ const enc = encodeURIComponent;
 const byName = (a, b) => a.name.localeCompare(b.name, 'sv');
 
 export const COMPANIES_HREF = `${ADMIN_BASE}/companies`;
-export const NEW_COMPANY_HREF = oldAdminHref('/companies?tab=bolag&view=create');
+export const NEW_COMPANY_HREF = `${COMPANIES_HREF}/new`;
 export const companyHref = id => `${COMPANIES_HREF}/${enc(id)}`;
-export const newTableHref = id => oldAdminHref(`/companies/${enc(id)}?flik=spelbord&view=create`);
-export const oldCompanyHref = (id, flik) => oldAdminHref(`/companies/${enc(id)}?flik=${flik}`);
+export const companyPageHref = (id, page) => `${companyHref(id)}/${page}`;
 export const portalTableHref = (slug, tableId) => `/partner/${enc(slug)}/rooms?room=${enc(tableId)}`;
 
-/** Sidans länkar till gamla Admin, i den ordning de visas. */
+/** Bolagets undersidor, i den ordning de visas. */
 export const companyLinks = id => [
-  { label: 'Dealers och scener', text: 'Det bolaget får använda.', href: oldCompanyHref(id, 'versioner') },
-  { label: 'Team', text: 'Bjud in och ändra roller.', href: oldCompanyHref(id, 'team') },
-  { label: 'Inställningar', text: 'Standard för nya spel, journal och Ta bort.', href: oldCompanyHref(id, 'installningar') },
+  { label: 'Dealers och scener', text: 'Det bolaget får använda.', href: companyPageHref(id, 'urval') },
+  { label: 'Team', text: 'Bjud in och ändra roller.', href: companyPageHref(id, 'team') },
+  { label: 'Inställningar', text: 'Standard för nya spel, journal och Ta bort.', href: companyPageHref(id, 'settings') },
 ];
 
-export const companyStatus = operator => operator.status === 'active' ? { label: 'Aktivt', tone: 'ok' } : { label: 'Avstängt', tone: 'warn' };
+// Avstängt och arkiverat följs åt (operator-store.mjs) och arkiverade bolag visas inte, så varje bolag här är aktivt.
+export const companyStatus = () => ({ label: 'Aktivt', tone: 'ok' });
 
 /** Bolagslistan: alla utom arkiverade, efter namn. */
 export function companyList({ operators, rooms }) {
   return operators.filter(operator => !operator.archivedAt).sort(byName).map(operator => ({ id: operator.id, name: operator.name, href: companyHref(operator.id),
-    tables: `${rooms.filter(room => room.operatorId === operator.id).length} spelbord`, status: companyStatus(operator) }));
+    tables: `${rooms.filter(room => room.operatorId === operator.id).length} spelbord`, status: companyStatus() }));
 }
 
 /** Bolaget för adressens id. Next kan lämna segmentet kodat, och ett trasigt segment är bara ett okänt bolag. */
@@ -36,7 +36,7 @@ export function companyFor({ operators }, segment) {
 }
 
 /** Spelbord som servern kan jämföra med det publicerade. Andra svarar 404, så då läses ingenting. */
-export const tablePublishable = room => room.published && room.state === 'live' && room.game === 'blackjack';
+export const tablePublishable = room => tablePublishHint(room) === '';
 
 /** Varför Publicera inte finns för spelbordet; tomt när det kan jämföras. */
 export function tablePublishHint(room) {

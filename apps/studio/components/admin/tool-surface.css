@@ -1,0 +1,4 @@
+/* Verktygsytan i portalens skal. Portalen sätter 14 px på sin rot; verktygen är byggda för dokumentets 16 px. */
+.admin-tool { min-width: 0; font-size: 1rem; text-align: start; background: none; }
+/* Gamla Admin har regeln under sitt <main>; här ligger <main> utanför ytan. */
+.admin-tool .text-sg-lime { color: var(--sg-accent-text); }

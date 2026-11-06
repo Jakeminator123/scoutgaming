@@ -216,6 +216,21 @@ test('pending presentation binding disables connected controls and retries until
   gate.resolve();await pending;assert.equal(h.controller.state.snapshot.version,3,'a superseded async restore cannot replace the latest authority');
 });
 
+test('a silent line is skipped: no film and no download, while its layer events still fire',async()=>{
+  const played=[],layers=[],prepared=[];
+  const media={state(){},observeEvents(){},prepareSequence:events=>prepared.push(...events.map(event=>event.type)),
+    present:async event=>{played.push(event.type+':'+(event.line??event.shoeDraw));return true;}};
+  const cards={restore(){},sync(){},clear(){},show(){},reveal(){},close(){}};
+  const ports=createSharedRoomPresentationPorts({media,cards,clock:()=>1000,composition:{backgroundEvent:name=>layers.push(name),tableEvent(){}}});
+  const signal=new AbortController().signal,state={roomId,roundId:'round-a',round:null,presentationVer:1,players:[],me:{id:'alice'},serverNow:1000};
+  ports.restoreSnapshot(state,{signal});ports.restoreSnapshot({...state,presentationVer:2},{signal});
+  await ports.present({roomId,ver:2,talkId:'talk-silent',kind:'plan',startAt:1000,endAt:5000,
+    events:[{type:'speak',line:'goodluck',silent:true},{type:'deal',to:'box',box:3,shoeDraw:1},{type:'speak',line:'win'}]},{signal});
+  assert.deepEqual(played,['deal:1','speak:win']);
+  assert.deepEqual(prepared,['deal','speak']);
+  assert.deepEqual(layers,['speak.goodluck','deal','speak.win']);
+});
+
 test('presentation restores reconnect cards without old replay; new events use exact frame callbacks after snapshot',async()=>{
   const trace=[];let selected;
   const cards=Object.fromEntries(['restore','sync','clear','show','reveal','close'].map(key=>[key,(...args)=>trace.push([key,...args])]));

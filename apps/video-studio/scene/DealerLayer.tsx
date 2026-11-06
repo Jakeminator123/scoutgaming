@@ -24,7 +24,7 @@ const vertex = `attribute vec2 point; uniform vec4 place; varying vec2 uv;
 void main(){uv=point;vec2 p=place.xy+point*place.zw;gl_Position=vec4(p.x*2.-1.,1.-p.y*2.,0.,1.);}`;
 const fragment = `precision highp float;
 varying vec2 uv; uniform sampler2D image; uniform vec2 band; uniform vec2 propCut; uniform float propOn; uniform float keyOn; uniform float opacity;
-float solid(vec2 p){vec3 c=texture2D(image,p).rgb;float k=smoothstep(band.x,band.x+band.y,(c.g-max(c.r,c.b))/max(c.g,.001))*smoothstep(.012,.065,c.g);return clamp((1.-k-.04)/.92,0.,1.);}
+float solid(vec2 p){vec3 c=texture2D(image,p).rgb;float k=smoothstep(band.x,band.x+band.y,(c.g-max(c.r,c.b))/max(c.g,.001))*smoothstep(.18,.32,c.g);return clamp((1.-k-.04)/.92,0.,1.);}
 void main(){vec4 c=texture2D(image,uv);if(keyOn<.5){gl_FragColor=vec4(c.rgb,1.)*opacity;return;}vec2 d=vec2(1.5/1080.,1.5/1920.);
 float a=.4*solid(uv)+.15*(solid(uv+vec2(d.x,0.))+solid(uv-vec2(d.x,0.))+solid(uv+vec2(0.,d.y))+solid(uv-vec2(0.,d.y)));
 if(propOn>.5&&uv.x>propCut.x&&uv.y>propCut.y)a=0.;

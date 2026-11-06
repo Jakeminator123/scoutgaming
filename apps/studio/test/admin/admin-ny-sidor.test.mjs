@@ -158,7 +158,8 @@ test('portalens komponenter är en klientmodul, så att Admins server-sidor kan 
 const FORBIDDEN = /\b(?:miljö\w*|lane\w*|rum(?:met)?|operatör\w*|tilldelning\w*|paket\w*|version\w*|utkast\w*)\b/iu;
 test('sidornas text håller sig till de fasta orden', () => {
   const pages = ['app/admin/ny/page.tsx', 'app/admin/ny/accounts/page.tsx', 'app/admin/ny/accounts/personal/page.tsx', 'app/admin/ny/system/page.tsx',
-    'components/admin/admin-overview.mjs', 'components/admin/admin-accounts.mjs', 'components/admin/admin-system.mjs'];
+    'components/admin/admin-overview.mjs', 'components/admin/admin-accounts.mjs', 'components/admin/admin-system.mjs',
+    'components/admin/dealer-page.mjs', 'components/admin/dealer-clip-tool.tsx', 'components/admin/dealer-voice-tool.tsx', 'app/admin/ny/dealers/not-found.tsx', 'app/admin/ny/dealers/error.tsx'];
   for (const page of pages) {
     const source = readFileSync(new URL(`../../${page}`, import.meta.url), 'utf8');
     const strings = [...source.replace(/^\s*(?:\/\/|\/\*).*$/gmu, '').matchAll(/'([^'\n]*)'|`([^`\n]*)`|>([^<>{}\n]+)</gu)].map(match => match[1] ?? match[2] ?? match[3]);
