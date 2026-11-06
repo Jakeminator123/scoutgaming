@@ -7,6 +7,8 @@
   python cli.py split     --name yellow-black-guy [--force-split]
   python cli.py all       --description "..." --name yellow-black-guy --yes
   python cli.py speech    --name palma-man [--lines goodluck win] [--all-lines] [--voice-id ID] [--regenerate] --yes
+  python cli.py speech-runpod --name vera --line placebets --admin-id vera-v1 --bank-dir <förberedd bank> \
+                          --voice-id ID [--endpoint ID | --job-out job.json] [--talbas pingpong|vila] --yes
 """
 from __future__ import annotations
 
@@ -65,7 +67,26 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("--regenerate", action="store_true", help="Gör om valda repliker även om de är klara")
     sp.add_argument("--parallel", type=int, default=3)
     sp.add_argument("--yes", action="store_true", help="Fråga inte innan krediter dras")
+    sp = sub.add_parser("speech-runpod", help="Ett bakat talklipp via RunPod (MuseTalk i moving-gpu-worker): en replik, en dealer")
+    sp.add_argument("--out", default=str(project_root() / "dealer_outputs"), help="Utdatarot")
+    sp.add_argument("--name", required=True, help="Befintlig dealer (mappnamn)")
+    sp.add_argument("--line", required=True, help="Replik, t.ex. placebets")
+    sp.add_argument("--admin-id", required=True, help="Dealerns id i Admin (t.ex. vera-v1) – skrivs i deklarationen")
+    sp.add_argument("--bank-dir", default=None, help="Den GPU-förberedda bankens mapp (bank-receipt.json + <avatar>.tar)")
+    sp.add_argument("--endpoint", default=None, help="RunPod Serverless-endpoint med workerns image (RUNPOD_API_KEY i .env)")
+    sp.add_argument("--release-sha256", default=None, help="Workerimagens releaseSha256 (standard: repots release.json)")
+    sp.add_argument("--voice-id", default=None, help="ElevenLabs röst-id (annars ELEVENLABS_VOICE_ID i .env)")
+    sp.add_argument("--model-id", default="eleven_multilingual_v2", help="ElevenLabs-modell")
+    sp.add_argument("--voice-settings", default=None, help="ElevenLabs röstinställningar som JSON (standard: talprovets 0.6/0.8/0/boost)")
+    sp.add_argument("--talbas", choices=("pingpong", "vila"), default="pingpong", help="Talbas ur viloklippet (pingpong) eller stilla VILA-ruta")
+    sp.add_argument("--job-out", default=None, help="Skriv jobbet hit i stället för att anropa RunPod (körs i workerns image)")
+    sp.add_argument("--result-in", default=None, help="Slutför med ett sparat svar (efter --job-out)")
+    sp.add_argument("--yes", action="store_true", help="Fråga inte innan betalda anrop")
     args = parser.parse_args(argv)
+
+    if args.cmd == "speech-runpod":
+        load_env_files()
+        return _speech_runpod(args)
 
     env_files = load_env_files()
     key, key_source = resolve_api_key(args.api_key)
@@ -172,6 +193,50 @@ def _speech(args: argparse.Namespace, key: str) -> int:
         return 1
     manifest = job.run(lines, regenerate=args.regenerate, parallel=args.parallel, admin_dealer_id=args.admin_id)
     return 0 if not [c for c in todo if c not in {x["lineId"] for x in manifest["clips"]}] else 1
+
+
+def _speech_runpod(args: argparse.Namespace) -> int:
+    import json
+    from dealer_factory.runpod_bake import PROVEN_VOICE_SETTINGS, bake_line, default_release_sha256, runpod_submit
+    from dealer_factory.speech import SWEDISH_LINES, elevenlabs_settings_from_env
+    dealer_dir = Path(args.out) / args.name
+    if not dealer_dir.is_dir():
+        print(f"Dealern {args.name} finns inte i {args.out}.", file=sys.stderr)
+        return 2
+    if args.line not in SWEDISH_LINES:
+        print(f"Okänd replik {args.line}. Välj bland: {', '.join(SWEDISH_LINES)}", file=sys.stderr)
+        return 2
+    release = args.release_sha256 or default_release_sha256()
+    el_key, el_voice = elevenlabs_settings_from_env()
+    voice_id = args.voice_id or el_voice
+    settings = json.loads(args.voice_settings) if args.voice_settings else dict(PROVEN_VOICE_SETTINGS)
+    submit = None
+    if not args.result_in:
+        if not args.bank_dir or not release:
+            print("Ange --bank-dir och, utan repots release.json, --release-sha256.", file=sys.stderr)
+            return 2
+        if not el_key or not voice_id:
+            print("ELEVENLABS_API_KEY i .env och --voice-id (eller ELEVENLABS_VOICE_ID) krävs.", file=sys.stderr)
+            return 2
+        if args.endpoint and not args.job_out:
+            runpod_key = os.environ.get("RUNPOD_API_KEY", "").strip()
+            if not runpod_key:
+                print("RUNPOD_API_KEY saknas i .env (eller använd --job-out).", file=sys.stderr)
+                return 2
+            submit = runpod_submit(args.endpoint, runpod_key)
+        text = SWEDISH_LINES[args.line]
+        print(f"Dealer: {args.name} ({args.admin_id})  replik: {args.line} \"{text}\"  röst: {voice_id} {args.model_id} {settings}")
+        print(f"Betalt: ElevenLabs {len(text)} tecken" + (f", RunPod-jobb på {args.endpoint} (uppskattat 1–3 GPU-minuter med kallstart)" if submit else ""))
+        if not args.yes and not _ask("Fortsätt?"):
+            return 1
+    result = bake_line(dealer_dir=dealer_dir, name=args.name, line=args.line,
+                       bank_dir=Path(args.bank_dir) if args.bank_dir else None, release_sha256=release or "",
+                       admin_id=args.admin_id, elevenlabs_key=el_key, voice_id=voice_id or "", model_id=args.model_id,
+                       voice_settings=settings, openai_key=os.environ.get("OPENAI_API_KEY", ""), talbas=args.talbas,
+                       submit=submit, job_out=Path(args.job_out) if args.job_out else None,
+                       result_in=Path(args.result_in) if args.result_in else None)
+    print(json.dumps({key: value for key, value in result.items() if key != "declaration"}, ensure_ascii=False))
+    return 0
 
 
 if __name__ == "__main__":

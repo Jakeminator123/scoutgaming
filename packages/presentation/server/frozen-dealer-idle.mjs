@@ -145,7 +145,9 @@ export function resolveFrozenDealerIdle(entries, { dealerId, allowedDealerIds, g
 /** Run against rows reread on the bound transaction's SQL client. A changed
  * classification is a conflict even when the uploaded bytes/hash are unchanged. */
 export function assertFrozenMediaPreconditions(preconditions, currentMediaRows) {
-  const expected = cloneStudioJson(array(preconditions, 5000)), seen = new Set();
+  // The server's own capture: up to 5000 media rows, as many as a package of v51's 1 MiB carries (about
+  // 50 values and 1 KB each), beyond the 20 000 values and 1 MiB of an ordinary request.
+  const expected = cloneStudioJson(array(preconditions, 5000), { maxNodes: 5000 * 80, maxBytes: 8 * 1024 * 1024 }), seen = new Set();
   for (const entry of expected) {
     if (!entry || Object.keys(entry).sort().join(',') !== 'id,record,revision' || seen.has(entry.id)) fail();
     validateRevision(entry.revision);

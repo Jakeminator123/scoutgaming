@@ -73,6 +73,8 @@ AVATAR_VIDEO_CREDITS = 2            # uppmätt: 2 krediter för 3,2 s
 AVATAR_SETUP_CREDITS = 50           # uppmätt: röst + avatar ~50 krediter (engång)
 ELEVENLABS_HOST = "https://api.elevenlabs.io"
 ELEVENLABS_MODEL = "eleven_multilingual_v2"
+# Förval; modell och röstinställningar kan ges utifrån (runpod_bake / cli.py speech-runpod), som i talprovet 6 nov.
+ELEVENLABS_VOICE_SETTINGS = {"stability": 0.5, "similarity_boost": 0.85, "style": 0.1, "use_speaker_boost": True}
 RUNWAY_TTS_MODEL = "eleven_v3"
 RUNWAY_FALLBACK_VOICE = "vincent"   # avatarens röst (live-preset, gemener) – används inte när ljudet skickas in
 RUNWAY_TTS_VOICE = "Vincent"        # Runway TTS (eleven_v3) har versala namn i specen
@@ -108,10 +110,10 @@ def recorded_speech_declaration(*, dealer_id: str, line_id: str, exact_text: str
 
 
 # ---------------------------------------------------------------------------- ljud
-def elevenlabs_tts(api_key: str, voice_id: str, text: str, dst: Path, model_id: str = ELEVENLABS_MODEL) -> Path:
+def elevenlabs_tts(api_key: str, voice_id: str, text: str, dst: Path, model_id: str = ELEVENLABS_MODEL,
+                   voice_settings: dict[str, Any] | None = None) -> Path:
     url = f"{ELEVENLABS_HOST}/v1/text-to-speech/{voice_id}?output_format=mp3_44100_128"
-    body = {"text": text, "model_id": model_id,
-            "voice_settings": {"stability": 0.5, "similarity_boost": 0.85, "style": 0.1, "use_speaker_boost": True}}
+    body = {"text": text, "model_id": model_id, "voice_settings": {**ELEVENLABS_VOICE_SETTINGS, **(voice_settings or {})}}
     last = ""
     for attempt in range(5):
         try:
