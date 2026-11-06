@@ -71,6 +71,14 @@ test('the lean is the track travelled: nothing at the first face, all at the rel
   assert.equal(filmedTrackLean(profile,{key:'none'},1),1,'without a track nothing is left to wait for');
 });
 
+test('a measured landing without a track moves nothing before the card touches down',()=>{
+  const take={...profile.takes.find(t=>t.key==='4:base'),contactFrame:20,landFrame:24,clearFrame:24},measured={...profile,tracks:{}};
+  assert.equal(filmedTrackLean(measured,take,0),0);assert.equal(filmedTrackLean(measured,take,20/24),0);
+  assert.equal(filmedTrackLean(measured,take,22/24),.5);assert.equal(filmedTrackLean(measured,take,24/24),1);
+  const sudden={...take,contactFrame:24};
+  assert.equal(filmedTrackLean(measured,sudden,23/24),0);assert.equal(filmedTrackLean(measured,sudden,24/24),1);
+});
+
 test('card view invalidates a filmed binding and sets the shape the card leans into',()=>{
   const p=projection(),raised=filmedTableBinding(profile,p);p.cardView='table';const flat=filmedTableBinding(profile,p);
   assert.notEqual(flat.key,raised.key);
