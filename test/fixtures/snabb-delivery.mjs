@@ -9,12 +9,15 @@ import { NATIVE_ROOM_SPEECH_SLOTS } from '../../packages/presentation/contracts/
 
 const paow = registeredFilmedProfile('paow');
 const hash = value => createHash('sha256').update(value).digest('hex');
-const mp4 = rel => Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypisom'), Buffer.from(`syntetiskt klipp ${rel}`)]);
+const mp4 = (rel, omgjord = false) => Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypisom'), Buffer.from(`syntetiskt klipp ${rel}${omgjord ? ' omgjord' : ''}`)]);
 
-/** {files: rel → bytes, v3: Set(rel med V3-manifest), leverans, klippkarta, vila, filmedProfile, dealerManifest}. */
-export function syntheticSnabbDelivery(DEALER = { id: 'snabbtest', label: 'Snabbtest' }) {
+/**
+ * {files: rel → bytes, v3: Set(rel med V3-manifest), leverans, klippkarta, vila, filmedProfile, dealerManifest}.
+ * omgjorda: rel för klipp som har gjorts om (steget omgor): samma fack och namn, andra bytes.
+ */
+export function syntheticSnabbDelivery(DEALER = { id: 'snabbtest', label: 'Snabbtest' }, { omgjorda = [] } = {}) {
   const files = new Map(), v3 = new Set();
-  const add = rel => { const bytes = mp4(rel); files.set(rel, bytes); return { sha256: hash(bytes), size: bytes.length }; };
+  const add = rel => { const bytes = mp4(rel, omgjorda.includes(rel)); files.set(rel, bytes); return { sha256: hash(bytes), size: bytes.length }; };
   const clips = [], takeSha = new Map();
   for (const take of paow.takes) {
     const slot = filmedTakePlacement(take), file = `snabb_${take.key.replace(':', '_')}.mp4`, bytes = add(`admin_export/klipp/${file}`);
