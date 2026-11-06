@@ -1,4 +1,4 @@
-import { gameStatus, INTERNAL_LOBBY_HREF, oldSystemTools, proofDetailsHref, proofRooms, proofStatus, shoeStatus } from '@/components/admin/admin-system.mjs';
+import { gameStatus, INTERNAL_LOBBY_HREF, proofDetailsHref, proofRooms, proofStatus, shoeStatus, systemTools } from '@/components/admin/admin-system.mjs';
 import { plural } from '@/components/admin/admin-overview.mjs';
 import '@/components/admin/admin-overview.css';
 import { Badge, Btn, Card, Empty, KV, Note, Page, Row, Rows } from '@/components/portal/ui';
@@ -43,8 +43,8 @@ export default async function AdminSystemPage({ searchParams }: { searchParams: 
         <p className="small muted mt">Ett tekniskt integritetsbevis, inte en spelcertifiering. <a href={proofDetailsHref}>Skobevisen finns i gamla Admin<span aria-hidden="true"> ↗</span></a></p>
       </div> : null}
     </Card>
-    <Card title="Fler verktyg" aside="I gamla Admin">
-      <Rows className="admin-links">{oldSystemTools.map(tool => <Row key={tool.id} title={tool.title} text={tool.text} href={tool.href} action={<span aria-hidden="true">↗</span>} />)}</Rows>
+    <Card title="Verktyg">
+      <Rows className="admin-links">{systemTools.map(tool => <Row key={tool.id} title={tool.title} text={tool.text} href={tool.href} action={tool.old ? <span className="small muted">Gamla Admin<span aria-hidden="true"> ↗</span></span> : <span className="small muted">Öppna</span>} />)}</Rows>
     </Card>
   </Page>;
 }

@@ -11,17 +11,18 @@ import './admin-companies.css';
 const STEP_CHIPS: Record<string, [Tone, string]> = { running: ['info', 'Pågår'], done: ['ok', 'Klart'], stopped: ['warn', 'Hinder'] };
 const LANGUAGES = [['en', 'Engelska'], ['sv', 'Svenska']] as const;
 
-export function DealerTableButton({ dealerId, name }: { dealerId: string; name: string }) {
+/** `start` öppnar dialogen direkt och utan egen knapp (Ny scen på Scener); `onClosed` säger till när den stängs. */
+export function DealerTableButton({ dealerId, name, start = false, onClosed }: { dealerId: string; name: string; start?: boolean; onClosed?: () => void }) {
   const [flow] = useState(() => createDealerTable({ dealerId, dealerLabel: name }));
   const state = useSyncExternalStore(flow.subscribe, flow.getState, flow.getState);
-  useEffect(() => () => flow.stop(), [flow]);
+  useEffect(() => { if (start) void flow.open(); return () => flow.stop(); }, [flow, start]);
   const view = dealerTableView(state), { choice, busy, result } = state, { stop, finished, background } = view;
   const locked = busy || finished || state.uncertain;
-  const close = () => { if (!busy && state.changed) window.location.reload(); else flow.close(); };
+  const close = () => { if (!busy && state.changed) window.location.reload(); else { flow.close(); onClosed?.(); } };
   const confirmLabel = finished || stop?.link ? undefined : stop?.action ? stop.actionLabel : busy ? 'Skapar…' : 'Sätt vid bord';
   const confirm = () => { if (stop?.action === 'reload') void flow.reload(); else void flow.start(); };
   return <>
-    <Btn onClick={() => void flow.open()}>Sätt vid bord</Btn>
+    {start ? null : <Btn onClick={() => void flow.open()}>Sätt vid bord</Btn>}
     <ConfirmDialog open={state.open} danger={false} title={`Sätt ${name} vid bord`} description="Scenen får standardbordet. Spelbordet blir öppet och spelbart när stegen är klara."
       cancelLabel={finished ? 'Stäng' : 'Avbryt'} confirmLabel={state.hinder ? undefined : confirmLabel} confirmDisabled={stop?.action ? busy : !view.canStart} onConfirm={confirm} onCancel={close}>
       {state.loadError ? <Note tone="danger" role="alert">{state.loadError} <Btn small onClick={() => void flow.reload()}>Läs in igen</Btn></Note> : null}

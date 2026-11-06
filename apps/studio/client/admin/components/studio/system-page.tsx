@@ -31,7 +31,7 @@ export function SystemPage({active,tab}:{active:boolean;tab:string}) {
 
 // OPENAI_API_KEY is read by the clip-upload proposal (dealer-import-model.mjs), the assistant and Skapa med AI.
 // GET /studio/api/openclaw/admin now says whether it is configured (true/false, never the value).
-function OpenAiCard({active}:{active:boolean}) {
+export function OpenAiCard({active}:{active:boolean}) {
   const [state,setState]=useState<{status:'loading'}|{status:'ready';configured:boolean|null}|{status:'error'}>({status:'loading'});
   useEffect(()=>{
     if(!active||state.status!=='loading')return;

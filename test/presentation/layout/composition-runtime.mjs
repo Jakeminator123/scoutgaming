@@ -1,3 +1,4 @@
+import {retainAvailableLaneMaterials} from '../../../packages/presentation/contracts/material-availability.mjs';
 import {cloudPresentationFixture} from '../../../apps/studio/test/fixtures/cloud-presentation.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -774,4 +775,24 @@ test('frozen packages without autoScale keep their exact table layout; a later a
   // The draft follows the idle clip's dealer instead: its landing, prop size and chips.
   close(moved.scale,draft.dealerPlane.scale);close(moved.dealer.x,draft.dealerPlane.x+540*draft.dealerPlane.scale);
   close(draft.dealerPlane.scale,draft.sourcePlane.scale);
+});
+
+// Detaljer (v52): a shoe stands on the dealer plane, between the table and the dealer's hands.
+const detail=(row={})=>({...defaultCompositionSettings(),details:[{kind:'sko',assetId:'11111111-1111-4111-8111-111111111111',x:.68,y:.3,width:.44,...row}]});
+test('a detail is optional and strict: a known kind once, numbers on the dealer plane, and material of the role detail',()=>{
+  assert.deepEqual(validateCompositionSettings(detail()).details,detail().details);
+  assert.equal(Object.hasOwn(defaultCompositionSettings(),'details'),false);
+  for(const bad of [detail({kind:'hatt'}),detail({width:0}),detail({x:NaN}),detail({assetId:''}),{...defaultCompositionSettings(),details:[]},{...defaultCompositionSettings(),details:[...detail().details,...detail().details]}])
+    assert.throws(()=>validateCompositionSettings(bad),/Invalid composition/);
+  const assets=role=>[{id:'11111111-1111-4111-8111-111111111111',role}];
+  assert.doesNotThrow(()=>validateCompositionSettings(detail(),{assets:assets('detail')}));
+  assert.throws(()=>validateCompositionSettings(detail(),{assets:assets('table')}),/Invalid composition/);
+  assert.deepEqual(sceneForComposition(detail(),'mobile').details,detail().details,'the scene carries it in both formats');
+  assert.deepEqual(sceneForComposition(defaultCompositionSettings(),'desktop').details,[]);
+});
+test('a scene loses a detail whose material is gone, and keeps the rest of its composition',()=>{
+  const lane={layers:{background:{enabled:false,allowed:[],default:null},table:{enabled:false,allowed:[],default:null}},composition:detail()};
+  retainAvailableLaneMaterials(lane,[]);
+  assert.equal(Object.hasOwn(lane.composition,'details'),false);
+  assert.equal(lane.composition.tableFront,false);
 });
