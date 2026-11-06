@@ -18,7 +18,18 @@ export type PortalNavItem = {
   count?: ReactNode;
   current?: boolean;
   onClick?: MouseEventHandler<HTMLAnchorElement>;
+  /** Rubriken länken står under. Länkar i följd med samma rubrik bildar en grupp; utan rubrik står länken direkt i menyn. */
+  group?: string;
 };
+
+function navSections(nav: PortalNavItem[]) {
+  const sections: { group?: string; items: PortalNavItem[] }[] = [];
+  for (const item of nav) {
+    const last = sections.at(-1);
+    if (item.group && last?.group === item.group) last.items.push(item); else sections.push({ group: item.group, items: [item] });
+  }
+  return sections;
+}
 
 export type PortalShellProps = {
   /** `data-surface` på roten. */
@@ -44,6 +55,9 @@ export type PortalShellProps = {
   children?: ReactNode;
 };
 
+const link = ({ id, href, label, icon: Icon, count, current, onClick: follow }: PortalNavItem) => <a href={href ?? undefined} key={id} className="nav" aria-current={current ? 'page' : undefined} onClick={follow}>
+  {Icon ? <Icon size={16} aria-hidden="true" className="nav-icon" /> : null}<span className="label">{label}</span>{count ? <span className="count">{count}</span> : null}</a>;
+
 export function PortalShell({ surface, name, sub, eyebrow = null, navLabel, nav, beforeNav, foot, overlays, theme, language, onClick, children }: PortalShellProps) {
   const [portalRoot, setPortalRoot] = React.useState<HTMLDivElement | null>(null);
   return <div className="partner-portal" onClick={onClick} data-surface={surface} data-theme={theme} lang={language} ref={setPortalRoot}>
@@ -52,8 +66,9 @@ export function PortalShell({ surface, name, sub, eyebrow = null, navLabel, nav,
         <aside className="side">
           <div className="brand"><span className="mark" aria-hidden="true">{name.slice(0, 1).toUpperCase()}</span><div><div className="name">{name}</div><div className="sub">{sub}</div></div></div>
           {beforeNav}
-          <nav aria-label={navLabel}>{nav.map(({ id, href, label, icon: Icon, count, current, onClick: follow }) => <a href={href ?? undefined} key={id} className="nav" aria-current={current ? 'page' : undefined} onClick={follow}>
-            {Icon ? <Icon size={16} aria-hidden="true" className="nav-icon" /> : null}<span className="label">{label}</span>{count ? <span className="count">{count}</span> : null}</a>)}</nav>
+          <nav aria-label={navLabel}>{navSections(nav).map(({ group, items }, index) => group
+            ? <div className="nav-group" role="group" aria-labelledby={`nav-group-${index}`} key={`group-${index}`}><p className="nav-heading" id={`nav-group-${index}`}>{group}</p>{items.map(link)}</div>
+            : items.map(link))}</nav>
           <div className="foot">{foot}</div>
         </aside>
         <main className="main">{children}</main>

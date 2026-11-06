@@ -89,6 +89,8 @@ export function createIdleOffers() {
       return { videoId: value.videoId, requestId: value.requestId, expiresAt: value.expiresAt, use, ...(chat === true ? { chat: true } : {}) };
     },
     hold(offer, at) { if (pending || !open(offer, at)) return false; pending = offer; return true; },
+    // The waiting proposal that take(at) would return, left in place.
+    peek(at) { return pending && pending.expiresAt > at && open(pending, at) ? pending : null; },
     take(at) { const offer = pending; pending = null; return offer && offer.expiresAt > at && open(offer, at) ? offer : null; },
     started(at, offer) { recent(at); recentChat(at); starts.push(at); if (offer.chat) chatStarts.push(at); clipStarts.set(offer.videoId, at); },
     clear() { pending = null; },
@@ -100,6 +102,9 @@ const proposed = clip => clip?.reason === 'openclaw' || clip?.reason === 'rules'
 export function createRotationIdle({ policy, inventory, dealerId, random, scene, sceneValue, blocked, now, validate }) {
   let currentPolicy, allowed = [], clip = null, suspended = null, serial = 0, closed = false;
   let pose = 'rest', last = null, sinceHead = Infinity, lastTime = -Infinity, faulted = false;
+  // upcoming(): the next sequence clip, chosen once while the current one plays so the renderer can
+  // prepare its file before the seam (K app.js:152-163). Any change of scene or pose drops it.
+  let planned = null;
   const failed = new Set(), offers = createIdleOffers();
   const time = () => { const at = now(); if (!Number.isFinite(at) || at < 0 || at < lastTime) throw Error('Live idle clock must be monotonic'); lastTime = at; return at; };
   function configure(nextPolicy, nextInventory) {
@@ -109,25 +114,30 @@ export function createRotationIdle({ policy, inventory, dealerId, random, scene,
       && video.available === true && video.familyId === family?.id
       && (row.videoId === currentPolicy.base[0].videoId ? video.role === 'standard' && family.standardIds.includes(video.id)
         : video.role === 'variant' && family.variantIds.includes(video.id))));
-    clip = suspended = null; pose = 'rest'; last = null; sinceHead = Infinity; failed.clear(); faulted = false; offers.clear();
+    clip = suspended = null; pose = 'rest'; last = null; sinceHead = Infinity; failed.clear(); faulted = false; offers.clear(); planned = null;
+  }
+  // The sequence's pick from a pose; one random draw, as choose() makes it.
+  function pick(from, { primary = false, previous = last, heads = sinceHead } = {}) {
+    const pool = allowed.filter(row => !failed.has(row.videoId));
+    return chooseRotationClip(pool, { pose: from, phase: scene.phase, speechReady: primary || scene.speechReady,
+      last: previous, sinceHead: heads, primaryId: currentPolicy.base[0].videoId, random });
+  }
+  function adopt(next) {
+    clip = next ? { ...next, playId: ++serial, started: false, presented: false, offset: 0, standardBase: next.videoId === currentPolicy.base[0].videoId } : null;
   }
   function choose(primary = false) {
     if (closed || blocked(scene) || faulted) { clip = null; return; }
-    const primaryId = currentPolicy.base[0].videoId;
-    const pool = allowed.filter(row => !failed.has(row.videoId));
-    const next = chooseRotationClip(pool, { pose, phase: scene.phase, speechReady: primary || scene.speechReady,
-      last, sinceHead, primaryId, random });
-    clip = next ? { ...next, playId: ++serial, started: false, presented: false, offset: 0, standardBase: next.videoId === primaryId } : null;
+    adopt(pick(pose, { primary }));
   }
   // A proposed clip starts and ends at rest, carries the proposer's use and fits
   // the game phase the way the sequence itself would (calm while the player decides).
   // It keeps the sequence's own spacing too: never the clip just played, and a
   // head movement only after four clips since the previous one.
-  function offerable(videoId, use) {
+  function offerable(videoId, use, previous = last, heads = sinceHead) {
     const row = allowed.find(item => item.videoId === videoId);
     return currentPolicy.variants.some(item => item.videoId === videoId && item.use === use) && row && !failed.has(videoId)
       && row.from === 'rest' && row.to === 'rest' && (row.phase === 'any' || row.phase === scene.phase)
-      && (scene.phase !== 'decide' || row.calm) && (!row.head || sinceHead >= 4) && row.videoId !== last ? row : null;
+      && (scene.phase !== 'decide' || row.calm) && (!row.head || heads >= 4) && row.videoId !== previous ? row : null;
   }
   // Played once at the next boundary at rest; the sequence then continues from it.
   function playOffer(at) {
@@ -158,8 +168,8 @@ export function createRotationIdle({ policy, inventory, dealerId, random, scene,
     updateScene(patch) {
       time(); if (closed) return snapshot();
       const previous = scene; scene = sceneValue({ ...scene, ...patch });
-      // Any change of the scene makes a waiting proposal stale.
-      if (Object.keys(scene).some(key => scene[key] !== previous[key])) offers.clear();
+      // Any change of the scene makes a waiting proposal, and the next clip chosen ahead, stale.
+      if (Object.keys(scene).some(key => scene[key] !== previous[key])) { offers.clear(); planned = null; }
       if (scene.identity !== previous.identity) { clip = suspended = null; pose = 'rest'; last = null; sinceHead = Infinity; failed.clear(); faulted = false; offers.reset(); }
       else if (scene.revision !== previous.revision) {
         if (proposed(clip) && !clip.started) clip = null;
@@ -172,8 +182,8 @@ export function createRotationIdle({ policy, inventory, dealerId, random, scene,
     },
     // A different, verified film took the screen. Its existing pose contract owns
     // the return; an interrupted idle must not resume over that film's final pose.
-    interruptPose() { time(); clip = suspended = null; faulted = true; offers.clear(); return snapshot(); },
-    resetPose() { time(); clip = suspended = null; pose = 'rest'; last = null; sinceHead = Infinity; faulted = false; offers.clear(); choose(true); return snapshot(); },
+    interruptPose() { time(); clip = suspended = null; faulted = true; offers.clear(); planned = null; return snapshot(); },
+    resetPose() { time(); clip = suspended = null; pose = 'rest'; last = null; sinceHead = Infinity; faulted = false; offers.clear(); planned = null; choose(true); return snapshot(); },
     updatePolicy(next, nextInventory) { time(); if (!closed) { configure(next, nextInventory); choose(true); } return snapshot(); },
     // A mode change drops a waiting proposal and one not yet started; a playing one finishes.
     clearOffers() {
@@ -191,18 +201,34 @@ export function createRotationIdle({ policy, inventory, dealerId, random, scene,
     started(id) { const at = time(); if (own(id) && begin(at)) clip.started = true; return snapshot(); },
     presented(id) { const at = time(); if (own(id) && begin(at)) { clip.started = true; clip.presented = true; } return snapshot(); },
     progress(id, seconds) { if (own(id) && Number.isFinite(seconds) && seconds >= 0) clip.offset = seconds; },
+    // The clip completed(id) will start after the playing one ({ videoId } or null): a waiting proposal that
+    // would still start there, else the sequence's next clip, chosen once and kept for completed().
+    upcoming() {
+      const at = time();
+      if (!clip || !clip.started || closed || faulted || blocked(scene)) return null;
+      const heads = clip.head ? 0 : sinceHead + 1;
+      if (clip.to === 'rest' && !scene.speechReady) {
+        const offer = offers.peek(at), row = offer && offerable(offer.videoId, offer.use, clip.videoId, heads);
+        if (row) return { videoId: row.videoId };
+      }
+      if (planned?.after !== clip.playId) planned = { after: clip.playId, row: pick(clip.to, { previous: clip.videoId, heads }) };
+      return planned.row ? { videoId: planned.row.videoId } : null;
+    },
     completed(id) {
       const at = time(); if (!own(id) || !clip.started) return snapshot();
+      const plan = planned?.after === id ? planned.row : undefined; planned = null;
       pose = clip.to; last = clip.videoId; sinceHead = clip.head ? 0 : sinceHead + 1;
-      clip = null; if (!playOffer(at)) choose(); return snapshot();
+      clip = null;
+      if (!playOffer(at)) { if (plan !== undefined && !faulted && (plan === null || !failed.has(plan.videoId))) adopt(plan); else choose(); }
+      return snapshot();
     },
     failed(id) {
       time(); if (!own(id)) return snapshot();
-      failed.add(clip.videoId);
+      planned = null; failed.add(clip.videoId);
       // A partly presented transition has no certified resting pose. Hold it and
       // expose failure rather than jumping to another take with incompatible hands.
       faulted = clip.presented || pose !== 'rest'; clip = null; suspended = null; choose(true); return snapshot();
     },
-    close() { closed = true; clip = suspended = null; offers.clear(); return snapshot(); },
+    close() { closed = true; clip = suspended = null; offers.clear(); planned = null; return snapshot(); },
   });
 }

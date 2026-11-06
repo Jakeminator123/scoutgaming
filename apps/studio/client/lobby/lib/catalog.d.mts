@@ -16,6 +16,8 @@ export type Room = {
 export type Operator = {
   id: string; name: string; monogram: string; status: 'open' | 'empty';
   roomIds: string[]; dealerIds: string[];
+  /** Bilden på bolagets första spelbord som har en; utan den visas bokstaven. */
+  image?: string;
 };
 export type LobbyCatalog = { operators: Operator[]; rooms: Room[]; dealers: Dealer[] };
 export const staffLobby: boolean;

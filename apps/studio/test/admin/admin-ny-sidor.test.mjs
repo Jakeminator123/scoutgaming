@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { adminCurrent } from '../../components/admin/admin-menu.mjs';
 import { accountTabs, closePlayerHref, inviteStaffHref, playerList, PLAYER_LIST_LIMIT, searchHref, searchTerm, staffList } from '../../components/admin/admin-accounts.mjs';
 import { clipGaps, overviewCounts, plural, waitingRows, wholeNumber } from '../../components/admin/admin-overview.mjs';
-import { gameStatus, INTERNAL_LOBBY_HREF, oldSystemTools, proofRooms, proofStatus, shoeStatus } from '../../components/admin/admin-system.mjs';
+import { gameStatus, INTERNAL_LOBBY_HREF, proofRooms, proofStatus, shoeStatus, systemTools } from '../../components/admin/admin-system.mjs';
 import { dealerCoverage } from '../../client/admin/lib/dealers/dealer-coverage.mjs';
 import { addDealer, createEmptyProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
 
@@ -147,9 +148,15 @@ test('spelintegriteten gäller publicerade blackjackbord och läser bara ett sva
   assert.equal(proofStatus(null, 'r'), null);
 });
 
-test('System länkar den interna lobbyn och de verktyg som ligger kvar i gamla Admin', () => {
+test('System har AI-agenter som egen sida, och säger vilka verktyg som ännu öppnas i gamla Admin', () => {
   assert.equal(INTERNAL_LOBBY_HREF, '/admin/lobby');
-  assert.deepEqual(oldSystemTools.map(tool => tool.href), ['/admin/system?flik=agenter', '/admin/system?flik=integration', '/admin/demo', '/admin/system?flik=beroenden']);
+  assert.deepEqual(systemTools.map(tool => [tool.href, tool.old]),
+    [['/admin/ny/system/agenter', false], ['/admin/system?flik=integration', true], ['/admin/demo', true], ['/admin/system?flik=beroenden', true]]);
+  for (const tool of systemTools) assert.equal(tool.href.startsWith('/admin/ny/'), !tool.old, tool.id);
+  assert.equal(adminCurrent('/admin/ny/system/agenter'), 'system');
+  const tool = readFileSync(new URL('../../components/admin/system-agents-tool.tsx', import.meta.url), 'utf8');
+  assert.match(tool, /<ToolSurface><div className="grid gap-4"><OpenAiCard active \/><AgentModelsPanel \/><\/div><\/ToolSurface>/, 'samma två delar som gamla Admins flik');
+  assert.match(readFileSync(new URL('../../app/admin/ny/system/agenter/page.tsx', import.meta.url), 'utf8'), /await adminSession\(\);/, 'sidan prövar sessionen på servern');
 });
 
 // Portalens komponenter använder context, som inte finns i Reacts serverbygge: utan direktivet faller alla
