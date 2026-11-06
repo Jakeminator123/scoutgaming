@@ -4,6 +4,7 @@
 // app/globals.css lämnar ytan i fred med :where(:not(.admin-tool *)). Kitets Radix-lager monteras här
 // (toolPortalRoot i client/admin/components/ui/kit.tsx). docs/plans/ADMIN-NY.md.
 import type { ReactNode } from 'react';
+import '@xyflow/react/dist/style.css';
 import '../../client/admin/app/globals.css';
 import './tool-surface.css';
 

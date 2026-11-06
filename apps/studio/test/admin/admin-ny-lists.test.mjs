@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { dealerStudioStates, displayName, studioPath, tablesText } from '../../components/admin/admin-list-view.mjs';
 import { clipBadge, dealerRows } from '../../components/admin/dealer-list.mjs';
+import { dealerIntro, dealerTabs } from '../../components/admin/dealer-page.mjs';
 import { materialFilter, materialFilterHref, materialRows, materialUploadHref } from '../../components/admin/material-list.mjs';
 import { laneCover, sceneRows } from '../../components/admin/scene-list.mjs';
 import { createDealerForgeStore } from '../../lib/dealers/dealer-forge-store.mjs';
@@ -24,7 +25,7 @@ test('Dealers visar bara de som inte är arkiverade, sorterade, med sina öppna 
   assert.equal(rows[1].image, '/studio/api/layer-assets/still-1/preview');
   assert.equal(rows[0].image, null, 'en borttagen lobbybild ger initialerna');
   assert.equal(rows[1].initials, 'NB');
-  assert.equal(rows[1].href, '/admin/dealers/nora');
+  assert.equal(rows[1].href, '/admin/ny/dealers/nora');
   assert.equal(rows[0].clips, null, 'en täckning som inte kan räknas ger inget märke');
   assert.equal(rows[1].clips.label, 'Klipp klara');
 });
@@ -112,4 +113,18 @@ test('namn och texter: standardens beteckning syns inte och adresser får /studi
   assert.equal(studioPath('/studio/api/forge/a'), '/studio/api/forge/a');
   assert.equal(tablesText([]), 'Inget spelbord');
   assert.equal(tablesText(['A', 'B', 'C', 'D', 'E']), 'Spelbord: A, B, C och 2 till');
+});
+
+test('dealerns flikar: Klipp och Röst är nya sidor, resten leder till gamla Admin tills de flyttats', () => {
+  const tabs = dealerTabs('d e', 'rost');
+  assert.deepEqual(tabs.filter(tab => tab.current).map(tab => tab.id), ['rost']);
+  assert.equal(tabs.find(tab => tab.id === 'klipp').href, '/admin/ny/dealers/d%20e');
+  assert.equal(tabs.find(tab => tab.id === 'rost').href, '/admin/ny/dealers/d%20e/rost');
+  assert.equal(tabs.find(tab => tab.id === 'anvands').href, '/admin/dealers/d%20e?flik=anvands');
+  assert.equal(tabs.find(tab => tab.id === 'installningar').href, '/admin/dealers/d%20e?flik=installningar');
+});
+
+test('raden under dealerns namn säger bolag, spelbord och scener', () => {
+  assert.equal(dealerIntro({ operators: [{ name: 'Norr' }, { name: 'Syd' }], rooms: 3, scenes: 1 }), 'Används av Norr, Syd · 3 spelbord · 1 scen');
+  assert.equal(dealerIntro({ operators: [], rooms: 0, scenes: 2 }), 'Inget bolag använder dealern · 0 spelbord · 2 scener');
 });
