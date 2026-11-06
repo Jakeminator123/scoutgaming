@@ -150,7 +150,7 @@ export function intakeDropCheck(row, slot) {
   if (slot.pose) return { accepted: false, reason: 'Referensbilder är lokala och kan inte ta emot klipp.' };
   if (!compatibleImportSlot(row.file, slot)) return { accepted: false, reason: row.kind === 'audio' ? 'Ljud passar bara talfack.' : 'Bara MP4- eller WebM-video passar detta fack.' };
   return { accepted: true, reason: slot.category === 'speech' ? 'Sparas som tagning i talfacket; talgranskning sker separat.'
-    : isSceneTransitionEvent(slot.eventId) ? 'Sparas som helscensklipp (16:9 med inbakad miljö); ingen friläggning.' : '' };
+    : isSceneTransitionEvent(slot.eventId) ? 'Sparas som helscensklipp (16:9 med inbakad scen); ingen friläggning.' : '' };
 }
 
 // A user placement replaces the proposal. Pose chains follow only into slots

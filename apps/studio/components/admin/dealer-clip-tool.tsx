@@ -19,6 +19,7 @@ import { Badge, Crumbs, Page } from '../portal/ui';
 import { AdminTabs } from './admin-tabs';
 import { DEALERS_HREF, SCENES_HREF, dealerHref, dealerIntro, dealerTabs } from './dealer-page.mjs';
 import { DealerTableButton } from './dealer-table-button';
+import { sceneHref } from './scene-edit.mjs';
 import { ToolSurface } from './tool-surface';
 
 function Meter({ label, part }: { label: string; part: { bound: number; total: number } }) {
@@ -41,7 +42,7 @@ function DealerPreview({ dealerId, scenes, saved, workspace }: { dealerId: strin
 export function DealerClipTool({ dealerId, name }: { dealerId: string; name: string }) {
   const query = useSearchParams();
   const base = dealerHref(dealerId);
-  const route = useMemo(() => ({ kind: 'dealer' as const, dealerId, base }), [dealerId, base]);
+  const route = useMemo(() => ({ kind: 'dealer' as const, dealerId, base, scenes: { list: SCENES_HREF, scene: sceneHref } }), [dealerId, base]);
   const [dirty, setDirty] = useState(false), [importBusy, setImportBusy] = useState(false), [refresh, setRefresh] = useState(0);
   const [draft, setDraft] = useState<DealerDraftControl | null>(null);
   const [{ current: workspace, saved }, setWorkspace] = useState<{ current: ClipMapWorkspace | null; saved: StudioProject | null }>({ current: null, saved: null });
@@ -57,7 +58,7 @@ export function DealerClipTool({ dealerId, name }: { dealerId: string; name: str
   return <Page eyebrow={<Crumbs items={[{ label: 'Dealers', href: DEALERS_HREF }, { label: name }]} />}
     title={<>{name}{coverage ? <Badge tone={coverage.complete ? 'ok' : 'warn'} dot>{coverage.complete ? 'Redo för spel' : 'Klipp saknas'}</Badge> : null}{unsaved ? <Badge tone="warn" dot>{unsaved}</Badge> : null}</>}
     intro={uses ? dealerIntro({ operators: uses.operators, rooms: uses.rooms.length, scenes: scenes.length }) : 'Läser dealern…'}
-    actions={<>{known && <DealerTableButton dealerId={dealerId} name={name} />}<ToolSurface><div className="flex flex-wrap items-center gap-2">
+    actions={<>{uses && !uses.rooms.length ? <DealerTableButton dealerId={dealerId} name={name} /> : null}<ToolSurface><div className="flex flex-wrap items-center gap-2">
       {known && <DealerRelease dealerId={dealerId} dealerName={name} workspace={workspace} control={draft} importBusy={importBusy} onChanged={materialChanged} />}
       {known && <Link className={buttonVariants()} href={`${base}?${new URLSearchParams({ flik: 'klipp', panel: 'intake' })}`}><Upload aria-hidden="true" />Lägg till klipp</Link>}
     </div></ToolSurface></>}>

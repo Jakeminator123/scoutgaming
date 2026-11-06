@@ -23,7 +23,7 @@ const chosen = (layer: { default: string | null; allowed: string[] }) => layer.d
 async function readStandard(dealerId: string, laneId: string, tableId: string) {
   const response = await fetch(labUrl(`/api/forge/${encodeURIComponent(dealerId)}/studio/table-standard/${encodeURIComponent(laneId)}/${encodeURIComponent(tableId)}`),
     { credentials: 'same-origin', cache: 'no-store', headers: { accept: 'application/json' } });
-  if (!response.ok) throw Error('Bordets placering kunde inte läsas.');
+  if (!response.ok) throw Error('Bordets plats kunde inte läsas.');
   return (await response.json()).standard ?? null;
 }
 
@@ -52,7 +52,7 @@ export function SceneEditor({ sceneId, name, badge, gaps }: { sceneId: string; n
     try {
       const standard = await readStandard(chosen(draft.layers.dealer), sceneId, tableId);
       const next = standard?.status === 'ready' ? withTable(project, draft, tableId, standard) : null;
-      if (next) setDraft(next); else setError('Bordet saknar uppmätt placering för dealern och kan inte väljas här.');
+      if (next) setDraft(next); else setError('Bordet är inte uppmätt för dealern och kan inte väljas här.');
     } catch (problem) { setError(problem instanceof Error ? problem.message : 'Bordet kunde inte väljas.'); }
     finally { setBusy(false); }
   }
@@ -69,7 +69,7 @@ export function SceneEditor({ sceneId, name, badge, gaps }: { sceneId: string; n
   }
 
   return <Page eyebrow={<Crumbs items={[{ label: 'Scener', href: SCENES_HREF }, { label: name }]} />} title={<>{name}<Badge tone={badge.tone as Tone}>{badge.label}</Badge></>}
-    intro={gaps ?? 'Djupt brett bord, uppmätt placering och bakgrund i 1920 × 1080.'}
+    intro={gaps ?? 'Standard 4: djupt brett bord på sin uppmätta plats och bakgrund i 1920 × 1080.'}
     actions={<Btn tone="primary" disabled={locked || !changed || !draft?.label.trim()} onClick={() => void save()}>{busy ? 'Vänta…' : 'Spara'}</Btn>}>
     {error ? <Note tone="danger" role="alert">{error} {!workspace ? <Btn small onClick={() => void load()}>Läs in igen</Btn> : null}</Note> : null}
     {notice ? <Note tone="accent" role="status">{notice}</Note> : null}
@@ -85,16 +85,16 @@ export function SceneEditor({ sceneId, name, badge, gaps }: { sceneId: string; n
           onChange={value => { if (value) setDraft(withBackground(saved, draft, value)); }} />
         {dropsMotion(saved, draft) ? <Note tone="warn" role="status">Rörelsen i den gamla bakgrunden följer inte med. Välj den gamla bakgrunden igen för att behålla den.</Note> : null}
         <Pick id="scene-table" label="Bord" value={chosen(draft.layers.table)} disabled={locked}
-          options={[...(chosen(draft.layers.table) ? [] : [['', 'Inget bord valt'] as const]), ...tables.map(row => [row.id, row.own ? `${row.name} · egen placering` : row.name] as const)]}
+          options={[...(chosen(draft.layers.table) ? [] : [['', 'Inget bord valt'] as const]), ...tables.map(row => [row.id, row.own ? `${row.name} · egen plats` : row.name] as const)]}
           onChange={value => { if (value) void chooseTable(value); }} />
-        <p className="small muted">Ett standardbord får sin uppmätta placering, och dealern får standardens plats.</p>
+        <p className="small muted">Ett standardbord hamnar på sin uppmätta plats, och dealern får standardens plats.</p>
         {changed ? <div><Btn small tone="ghost" disabled={busy} onClick={() => { setDraft(structuredClone(saved)); setNotice(''); setError(''); }}>Ångra ändringar</Btn></div> : null}
       </div></Card>
     </div> : null}
     {draft ? <Card title="Spelbord">{inUse.length ? <Rows>{inUse.map(room => <Row key={room.id} href={room.href} title={room.name} text={`${room.company} · publiceras på bolagets sida`} action={<span aria-hidden="true">→</span>} />)}</Rows>
       : <p className="small muted">Inget spelbord använder scenen. Sätt en dealer vid bord från dealerns sida.</p>}</Card> : null}
     {draft ? <Card title="Mer"><div className="actions">
-      <Btn small href={environmentHref(sceneId)}>Finjustera placeringen i gamla Admin</Btn>
+      <Btn small href={environmentHref(sceneId)}>Finjustera bordets plats i gamla Admin</Btn>
       <ToolSurface><DeleteButton kind="composition" name={name} target={{ id: sceneId }} disabled={busy || changed} onDeleted={() => { window.location.assign(SCENES_HREF); }} /></ToolSurface>
     </div></Card> : null}
   </Page>;
