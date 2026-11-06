@@ -4,7 +4,8 @@ import type {LayerAsset,StudioLane} from '../../../../../../packages/presentatio
 import {desktopSceneStill,stillRectPercent} from '../../../../../../packages/presentation/runtime/scene-still.mjs';
 import {activeBackgroundPan} from '../../../../../../packages/presentation/contracts/background-pan.mjs';
 
-const assetUrl=(id:string)=>'/studio/api/layer-assets/'+encodeURIComponent(id);
+// The card-sized picture of the file; a card is a few hundred pixels wide (admin-media-response.mjs).
+const assetUrl=(id:string)=>'/studio/api/layer-assets/'+encodeURIComponent(id)+'/preview';
 const imageAsset=(assets:LayerAsset[],id:string|null|undefined,role:LayerAsset['role'])=>{const asset=id?assets.find(row=>row.id===id&&row.role===role):undefined;return asset?.contentType.startsWith('image/')?asset:undefined;};
 
 // An environment's card picture. Its miljöbild when it has one; else the real scene on a computer screen:
@@ -26,10 +27,10 @@ export function SceneCover({lane,assets}:{lane:StudioLane;assets:LayerAsset[]}) 
     return {left:box.left+'%',top:box.top+'%',width:box.width+'%',height:box.height+'%'};};
   const caption=pictureUrl||backgroundUrl?null:lane.layers.background.mode==='baked'?'Bakgrund i dealerfilmen':'Ingen bakgrund vald';
   return <CoverFrame empty={!pictureUrl&&!backgroundUrl&&!tableUrl} caption={caption}>
-    {pictureUrl?<img src={pictureUrl} alt="" loading="lazy" data-cover="illustration" onError={fail(pictureUrl)} className={'absolute inset-0 size-full object-cover '+coverMotion}/>
+    {pictureUrl?<img src={pictureUrl} alt="" loading="lazy" decoding="async" data-cover="illustration" onError={fail(pictureUrl)} className={'absolute inset-0 size-full object-cover '+coverMotion}/>
       :<span className={'absolute inset-0 '+coverMotion}>
-        {backgroundUrl&&<img src={backgroundUrl} alt="" loading="lazy" data-cover="background" onError={fail(backgroundUrl)} style={place('background')} className="absolute max-w-none"/>}
-        {tableUrl&&<img src={tableUrl} alt="" loading="lazy" data-cover="table" onError={fail(tableUrl)} style={place('table')} className="absolute max-w-none"/>}
+        {backgroundUrl&&<img src={backgroundUrl} alt="" loading="lazy" decoding="async" data-cover="background" onError={fail(backgroundUrl)} style={place('background')} className="absolute max-w-none"/>}
+        {tableUrl&&<img src={tableUrl} alt="" loading="lazy" decoding="async" data-cover="table" onError={fail(tableUrl)} style={place('table')} className="absolute max-w-none"/>}
       </span>}
   </CoverFrame>;
 }

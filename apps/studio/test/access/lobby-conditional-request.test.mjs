@@ -53,6 +53,24 @@ test('only lobby media reads carry a genuine validator, never a client-supplied 
   assert.equal(original.headers.get(LOBBY_CONDITIONAL_HEADER), '"old"', 'do not mutate the incoming request');
 });
 
+test('Admin private media of one saved record carries the validator across the same hop, and nothing else does', async t => {
+  environment(t);
+  const {proxy} = await load('../../proxy.ts');
+  const {NextRequest} = require('next/server');
+  const id = '00000000-0000-4000-8000-0000000000a1';
+  const forge = '/studio/api/forge/paow/studio/';
+  const carried = path => {
+    const proxied = proxy(new NextRequest(origin + path, {headers: {'if-none-match': etag, [LOBBY_CONDITIONAL_HEADER]: 'forged'}}));
+    return proxied.headers.get('x-middleware-request-' + LOBBY_CONDITIONAL_HEADER);
+  };
+  for (const path of ['/studio/api/layer-assets/' + id, '/studio/api/layer-assets/' + id + '/preview',
+    forge + id + '/background', forge + id + '/table/preview', forge + id + '/image', forge + 'materials/' + id])
+    assert.equal(carried(path), etag, path);
+  for (const path of ['/studio/api/layer-assets/upload', '/studio/api/layer-assets/' + id + '/other', '/studio/api/videos/' + id,
+    '/studio/api/forge/paow/studio', forge + id + '/background/other'])
+    assert.equal(carried(path), null, path);
+});
+
 test('actual proxy and lobby route retain conditional precedence across the observed Vercel header loss', async t => {
   environment(t);
   const {proxy} = await load('../../proxy.ts');

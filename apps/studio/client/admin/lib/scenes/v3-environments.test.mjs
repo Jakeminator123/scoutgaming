@@ -73,7 +73,7 @@ test('a version card draws its background and table graphics as the older cards 
   const background=file('bg','background','a'),table=file('tb','table','b',{width:800,height:200});
   const measured=version('v1',1,{background,table,manifests:{table:manifest('table',table,{binding:{sceneCanvas:{width:1920,height:1080},transform:[1,0,0,1,560,700]}})}});
   const cover=versionCover('nora',measured);
-  assert.equal(cover.background.url,'/api/forge/nora/studio/v1/background','read through the version, as Dealer Studio does');
+  assert.equal(cover.background.url,'/api/forge/nora/studio/v1/background/preview','read through the version, as Dealer Studio does, at card size');
   assert.deepEqual(cover.background.style,{left:'0%',top:'0%',width:'100%',height:'100%'},'a 16:9 background fills the frame');
   assert.deepEqual(cover.table.measured,{canvas:[1920,1080],transform:[1,0,0,1,560,700]});assert.equal(cover.table.style,null);
   assert.equal(cover.caption,null);
@@ -108,7 +108,7 @@ test('a measured version is a card like an older environment: picture, name, who
   const [row]=v3Environments([{dealer:{id:'kevin',label:'Kevin V3'},revision:1,versions:[saved],materials:[]}]);
   const html=renderCard(row);
   assert.match(html,/href="\/admin\/dealers\/kevin\?flik=miljo&amp;version=v1"/);
-  assert.match(html,/<img src="\/studio\/api\/forge\/kevin\/studio\/v1\/background"[^>]*data-cover="background"/);
+  assert.match(html,/<img src="\/studio\/api\/forge\/kevin\/studio\/v1\/background\/preview"[^>]*loading="lazy"[^>]*decoding="async"[^>]*data-cover="background"/);
   assert.match(html,/data-cover="table"[^>]*viewBox="0 0 1920 1080"/);assert.match(html,/transform="matrix\(0.5 0 0 0.5 480 600\)"/);
   assert.match(html,/title="Kevin V3 · stabil vila · b511e4f6">Kevin V3 · stabil vila<\/span>/,'the name drops the hash; the tooltip keeps the whole title');
   assert.match(html,/>Kandidat</);assert.match(html,/>Kontroll: (<!-- -->)?Ej verifierad</);
