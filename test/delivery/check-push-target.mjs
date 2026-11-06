@@ -189,7 +189,7 @@ test('the real pre-push hook judges a deletion from a stale clone without a manu
   // The hook and its two tools as they are in this checkout; the fixture policy names fixture/repo.
   const read = path => readFileSync(new URL(`../../${path}`, import.meta.url));
   mkdirSync(join(work, 'tools'));
-  for (const tool of ['check-push-target.mjs', 'check-repo-limits.mjs']) writeFileSync(join(work, 'tools', tool), read(`tools/${tool}`));
+  for (const tool of ['check-push-target.mjs', 'check-repo-limits.mjs', 'precommit-checks.mjs', 'documentation-paths.mjs']) writeFileSync(join(work, 'tools', tool), read(`tools/${tool}`));
   writeFileSync(join(work, 'tools', 'repository-policy.json'), JSON.stringify(POLICY));
   const hook = join(root, 'pre-push');
   writeFileSync(hook, read('.githooks/pre-push'));

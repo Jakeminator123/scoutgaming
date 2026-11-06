@@ -321,7 +321,7 @@ export function deletionRefusal(refused, approved, { policy, recovery, date, not
     out.push(`  Säkra i samma push (raderas inte förrän hela pushen godkänns): ${approved.map(item => item.name).join(', ')}.`);
     out.push(`  Radera bara dem: git push origin --delete ${approved.map(item => item.name).join(' ')}`);
   }
-  out.push('Hooken raderar aldrig arbete som bara finns på branchen. Ägaren (Jakob) kan radera den i GitHub efter att ha sparat den; node tools/branch-report.mjs visar läget för alla brancher.');
+  out.push('Hooken raderar aldrig arbete som bara finns på branchen. Ägaren (Jakob) kan radera den i GitHub efter att ha sparat den.');
   return out.join('\n');
 }
 

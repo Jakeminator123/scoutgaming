@@ -23,7 +23,7 @@
 // files (only empty folders and links) is removed with --apply, unlinking links without following them.
 // Before removal a .cache/ with files is moved to <recovery>/<YYYY-MM-DD>/worktree-cache/<name>/
 // with a README line; if the move fails the worktree is kept. Links leaving the worktree (shared
-// node_modules junctions, tools/worktree-deps.mjs) are unlinked without being followed, also when they
+// node_modules junctions) are unlinked without being followed, also when they
 // dangle. A registration whose folder is missing is removed per path with `git worktree remove <path>`;
 // `git worktree prune` is never run.
 // Local branches are deleted with `git branch -d` only when merged into origin/main and either
@@ -526,7 +526,7 @@ export function inspect({ git, gh, fs, now, cwd, temp, policy, apply, finished =
     .filter(path => !registered.has(comparable(path))).map(path => ({ path, display: relative(mainRoot, path).split('\\').join('/'), scan: fs.scanRest(path) }))
     .filter(rest => rest.scan).map(rest => ({ ...rest, ...decideRest(rest) }));
 
-  // The main checkout stays on main: other agents read code there (tools/main-checkout.mjs warns on checkout).
+  // The main checkout stays on main: other agents read code there.
   const mainEntry = entries[0];
   const mainCheckout = mainEntry.branch === mainBranch ? null : { branch: mainEntry.branch, head: mainEntry.head };
 
