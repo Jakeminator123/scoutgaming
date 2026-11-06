@@ -3,6 +3,8 @@ import test from 'node:test';
 import { adminPageCsp, adminPageHeaders, isAdminPage, prepareAdminPageRequest, secureAdminPageResponse } from '../../lib/admin-page-security.mjs';
 import { designPreviewHeaders } from '../../lib/design-preview.mjs';
 import { designPreviewReturnTo } from '../../lib/design-preview-paths.mjs';
+import { partnerSessionDestination } from '../../lib/partner-session-actions.mjs';
+import { studioLoginReturnTo } from '../../lib/studio-login-client.mjs';
 import { adminCurrent, adminMenu, oldAdminHref } from '../../components/admin/admin-menu.mjs';
 import { adminDocumentHref } from '../../../../packages/navigation/admin-workspace-routes.mjs';
 
@@ -40,6 +42,26 @@ test('login returns to the new pages and routing leaves their addresses alone', 
     assert.equal(adminDocumentHref(path), path);
   }
   assert.equal(designPreviewReturnTo('/admin/ny/../../partner'), null);
+});
+
+test('login returns to the same new page with its own choices and drops everything else', () => {
+  assert.equal(studioLoginReturnTo('/admin/ny/material?filter=stol'), '/admin/ny/material?filter=stol');
+  assert.equal(studioLoginReturnTo('/studio/admin/ny/accounts?q=anna'), '/admin/ny/accounts?q=anna');
+  assert.equal(studioLoginReturnTo('/admin/ny/accounts?q=anna%20%C3%B6'), '/admin/ny/accounts?q=anna+%C3%B6');
+  assert.equal(studioLoginReturnTo('/admin/ny/system?spelbord=room-1&x=1'), '/admin/ny/system?spelbord=room-1');
+  assert.equal(studioLoginReturnTo('/admin/ny/companies/operator-1?y=1'), '/admin/ny/companies/operator-1');
+  assert.equal(studioLoginReturnTo('/admin/ny/accounts?q=' + 'a'.repeat(121)), '/admin/ny/accounts');
+  assert.equal(studioLoginReturnTo('/admin/ny?q=%0d%0aSet-Cookie:x'), '/admin/ny');
+  assert.equal(studioLoginReturnTo('//evil.test/admin/ny'), '/admin');
+  assert.equal(studioLoginReturnTo('/admin/dealers?q=anna'), '/admin');
+});
+
+test('Byt konto keeps the new Admin page, and nothing else changes', () => {
+  const base = { apiBase: '/studio/api/partner/snapshot', accessClass: 'internal-admin' };
+  assert.equal(partnerSessionDestination({ ...base, action: 'switch', returnTo: '/admin/ny/dealers' }), '/admin/login?returnTo=%2Fadmin%2Fny%2Fdealers');
+  assert.equal(partnerSessionDestination({ ...base, action: 'switch', returnTo: '/admin/ny/material?filter=stol' }), '/admin/login?returnTo=%2Fadmin%2Fny%2Fmaterial%3Ffilter%3Dstol');
+  assert.equal(partnerSessionDestination({ ...base, action: 'logout', returnTo: '/admin/ny/dealers' }), '/admin/login');
+  assert.equal(partnerSessionDestination({ ...base, accessClass: 'partner', action: 'switch', returnTo: '/admin/ny/dealers' }), '/partner/login');
 });
 
 test('a page in the menu is marked current and a subpage belongs to its parent', () => {
