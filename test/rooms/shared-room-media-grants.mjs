@@ -28,7 +28,7 @@ const selectBody = (change = {}) => ({ dealerId: 'nora', mode: 'off', version: 4
 
 function fixture({ grantable, grantMs, grantLimit, expiresAt = binding.expiresAt, committed = true, contextLimit } = {}) {
   let clock = 1_000_000;
-  const counts = { authorize: 0, transactions: 0, full: 0, media: [], locked: 0, presentations: 0, committed: 0, contexts: 0 };
+  const counts = { authorize: 0, transactions: 0, full: 0, media: [], locked: 0, presentations: 0, committed: 0, contexts: 0, rooms: 0 };
   const room = { roomId, configVersion: 'config-a', windowId: 'window-a', presentationVer: 4 };
   let gate = null, receiver = accepted();
   const config = () => ({ roomId, operatorId: binding.operatorId, configVersion: room.configVersion, packageRevision: 7, language: 'sv', leadMs: 1000, cardMs: 500,
@@ -43,7 +43,7 @@ function fixture({ grantable, grantMs, grantLimit, expiresAt = binding.expiresAt
     },
   };
   const repository = { async sharedTransaction(work) { counts.transactions++; return work(); } };
-  const withLockedRead = async (_plan, work) => { counts.locked++; return work({ async room() { return clone(room); }, async config() { return config(); } }); };
+  const withSnapshotRead = async (_plan, work) => { counts.locked++; return work({ async room() { return clone(room); }, async config() { return config(); } }); };
   const privateMedia = async (record, incoming) => {
     counts.media.push({ record, range: incoming.headers.get('range') });
     const range = incoming.headers.get('range');
@@ -58,13 +58,15 @@ function fixture({ grantable, grantMs, grantLimit, expiresAt = binding.expiresAt
     async layerResponse() { counts.full++; return new Response('full layer', { status: 200 }); },
     async selection() { return {}; },
   });
-  const helper = createSharedRoomPresentationAccess({ access, repository, withLockedRead,
-    readPresentationLocked: async () => { counts.presentations++; return clone(receiver); },
-    ...(committed ? { readCommittedPresentation: async () => { counts.committed++; if (receiver instanceof Error) throw receiver; return clone(receiver); } } : {}),
+  const helper = createSharedRoomPresentationAccess({ access, repository, withSnapshotRead,
+    readPresentationSnapshot: async () => { counts.presentations++; return clone(receiver); },
+    ...(committed ? { readCommittedPresentation: async () => { counts.committed++; if (receiver instanceof Error) throw receiver; return clone(receiver); },
+      readCommittedRoom: async () => { counts.rooms++; return clone(room); } } : {}),
     privateMedia, createContext, now: () => clock, ...(grantMs === undefined ? {} : { grantMs }), ...(grantLimit === undefined ? {} : { grantLimit }),
     ...(contextLimit === undefined ? {} : { contextLimit }) });
-  const binder = (headers = {}) => helper.withActiveRoomPresentation({ request: request('/api/presentation/shared-room/room-a/binding', headers), playerId, roomId,
-    expected: { configVersion: 'config-a', windowId: 'window-a' } }, async () => ({ owner: 'web' }));
+  const binder = (headers = {}, args = {}, select = async () => ({ owner: 'web' })) => helper.withActiveRoomPresentation({
+    request: request('/api/presentation/shared-room/room-a/binding', headers), playerId, roomId,
+    expected: { configVersion: 'config-a', windowId: 'window-a' }, ...args }, select);
   const media = (kind = 'video', change = {}) => helper.withRoomMedia({ request: request(kind === 'video' ? clipPath : layerPath, change.headers),
     playerId, roomId, kind, mediaId: kind === 'video' ? clip : layer,
     presentationContext: kind === 'video' ? clone(context) : { operatorSlug: 'north', roomId, packageRevision: 7 }, ...change.args });
@@ -164,7 +166,7 @@ test('a grant ends with its session and the newest grants are kept within the li
 
 function fixtureFactory(options) {
   return createSharedRoomPresentationAccess({ access: { authorize() {}, revalidateLocked() {}, readPresentationContextLocked() {} },
-    repository: { sharedTransaction() {} }, withLockedRead() {}, readPresentationLocked() {}, ...options });
+    repository: { sharedTransaction() {} }, withSnapshotRead() {}, readPresentationSnapshot() {}, ...options });
 }
 
 test('HTTP routes a room clip and a room layer to the grant port with their kind and id; a service without it reads in full', async () => {
@@ -286,11 +288,35 @@ test('the config read within the grant answers from the binding capture; other r
   const ended = fixture(); await ended.binder(); ended.advance(60000); await ended.configRead(); assert.equal(ended.counts.transactions, 4);
 });
 
-test('HTTP asks the config read to reuse the grant and the binding read never does', async () => {
+// The binding's grant (production 5 Nov 2026: 2.8 s at p50) answers only when the room's committed row still has the
+// expected config and window; anything else is the full read in two snapshots.
+test('the binding read within the grant answers when the committed room still has the expected config and window', async () => {
+  const full = async (capture, { frozenDealerContext }) => ({ owner: 'web', configVersion: capture.configVersion, windowId: capture.windowId,
+    presentationContext: capture.presentationContext, selection: await frozenDealerContext.selection() });
+  const h = fixture(); const first = await h.binder({}, {}, full);
+  const before = locks(h), rooms = h.counts.rooms;
+  assert.deepEqual(await h.binder({}, { reuseGrant: true }, full), first, 'the same binding the full read gave');
+  assert.deepEqual(locks(h), before, 'no authorization, transaction or snapshot read');
+  assert.equal(h.counts.rooms, rooms + 1, 'one unlocked read of the room confirms its window');
+  h.room.windowId = 'window-b';
+  await assert.rejects(h.binder({}, { reuseGrant: true }), error => error?.code === 'shared_room_presentation_stale');
+  assert.equal(h.counts.transactions, before.transactions + 1, 'a moved window takes the full read, which refuses the old window');
+  h.room.windowId = 'window-a';
+  const other = h.counts.transactions; await h.binder({ cookie: 'player_session=' + 'e'.repeat(64) }, { reuseGrant: true });
+  assert.equal(h.counts.transactions, other + 2, 'another session has no grant');
+  const ended = fixture(); await ended.binder(); ended.advance(60000); await ended.binder({}, { reuseGrant: true });
+  assert.equal(ended.counts.transactions, 4, 'an ended grant answers nothing');
+  const fromSelect = fixture(); await fromSelect.select(); await fromSelect.binder({}, { reuseGrant: true });
+  assert.equal(fromSelect.counts.transactions, 4, 'a grant from select has confirmed no window: the full read');
+  const unconfirmed = fixture({ committed: false }); await unconfirmed.binder(); await unconfirmed.binder({}, { reuseGrant: true });
+  assert.equal(unconfirmed.counts.transactions, 4, 'without the committed room reader the binding is always the full read');
+});
+
+test('HTTP asks the config and binding reads to reuse the grant', async () => {
   const calls = [];
   const active = async (args, work) => { calls.push(args); return work({ configVersion: 'config-a', windowId: 'window-a', presentationContext: context },
     { frozenDealerContext: { configuration: async () => ({}), selection: async () => ({}) } }); };
   await sharedRoomPresentationRead({ request: { url: '/api/presentation/shared-room/room-a/config?operatorSlug=north&roomId=room-a&packageRevision=7&dealerId=nora', method: 'GET' }, playerId }, active);
   await sharedRoomPresentationRead({ request: { url: '/api/presentation/shared-room/room-a/binding?configVersion=config-a&windowId=window-a', method: 'GET' }, playerId }, active);
-  assert.deepEqual(calls.map(args => args.reuseGrant), [true, undefined]);
+  assert.deepEqual(calls.map(args => args.reuseGrant), [true, true]);
 });

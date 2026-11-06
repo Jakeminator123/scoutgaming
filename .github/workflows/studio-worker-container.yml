@@ -32,18 +32,29 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Build the worker image without publishing or deployment
-        run: docker build --progress=plain -f services/studio-worker/Dockerfile -t studio-worker:check .
+        run: |
+          docker build --progress=plain -f services/studio-worker/Dockerfile -t studio-worker:check .
+          echo "Image size: $(docker image inspect -f "{{.Size}}" studio-worker:check) bytes"
       - name: Verify dependencies, tools and the fail-closed start offline
         run: |
-          docker run --rm --network none --entrypoint node studio-worker:check -e '
+          # Through the image's entrypoint, with /var/data mounted root-owned (0755) like Render's disk.
+          docker run --rm --network none --tmpfs /var/data:mode=0755 studio-worker:check node -e '
             const assert=require("node:assert/strict"),fs=require("node:fs"),{createRequire}=require("node:module"),{execFileSync}=require("node:child_process");
             const manifest="/app/services/studio-worker/package.json",load=createRequire(manifest);
             for(const name of Object.keys(JSON.parse(fs.readFileSync(manifest,"utf8")).dependencies))load.resolve(name);
             for(const tool of [["ffmpeg","-version"],["ffprobe","-version"],["python3","--version"]])execFileSync(tool[0],[tool[1]],{stdio:"ignore"});
-            assert.equal(fs.existsSync("/app/apps"),false,"the worker image carries no app code");
+            assert.equal(fs.existsSync("/app/apps/studio/app"),false,"the worker image carries the Studio lib, not the app");
+            assert.equal(fs.existsSync("/app/apps/video-studio/app"),false,"the worker image carries the video studio lib, not the app");
+            execFileSync("/opt/snabblage-py/bin/python",["-I","-c","import numpy, PIL, scipy"],{stdio:"inherit"});
+            execFileSync("/opt/dealer-factory/.venv/bin/python",["-c","import requests, dotenv, imageio_ffmpeg"],{stdio:"inherit"});
+            createRequire("/app/apps/studio/package.json").resolve("sharp");
             assert.equal(fs.existsSync("/app/services/studio-worker/test"),false,"tests stay out of the image");
             assert.equal(fs.existsSync("/app/services/studio-worker/pipelines/snabblage/lib/index.mjs"),true,"the snabblage library is in the image");
             assert.equal(process.getuid(),1000,"the worker runs as node");
+            assert.equal(process.getgid(),1000,"the worker runs in the node group");
+            assert.throws(()=>fs.writeFileSync("/var/data/probe","x"),{code:"EACCES"},"the disk root stays root-owned");
+            fs.writeFileSync("/var/data/snabblage/probe","x");
+            assert.equal(fs.statSync("/var/data/snabblage").uid,1000,"the snabblage state on the disk belongs to node");
           '
           set +e
           output=$(docker run --rm --network none studio-worker:check 2>&1); status=$?

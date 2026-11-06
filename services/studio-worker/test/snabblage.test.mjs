@@ -94,8 +94,8 @@ emit({ type: 'result', files: {}, steg: { status: 'klar' }, env: Object.keys(pro
   const secrets = { STUDIO_WORKER_DATABASE_URL: 'postgresql://secret', BLOB_READ_WRITE_TOKEN: 'vercel_blob_rw_secret', STUDIO_WORKER_TOKEN: 'x'.repeat(40) };
   Object.assign(process.env, secrets);
   try {
-    for (const [payload, key] of [[{ namn: 'jakob-3', steg: 'portratt', send: true }, 'key_fixture'], [{ namn: 'jakob-3', steg: 'portratt' }, null], [{ namn: 'jakob-3', steg: 'bord', send: true }, null]]) {
-      const run = createSnabblageKind({ roots: defaultRoots({ state: dir }), checks: { ffmpeg: () => true, runway: () => true, material: () => true }, script });
+    for (const [payload, key] of [[{ namn: 'jakob-3', steg: 'portratt', send: true }, 'key_fixture'], [{ namn: 'jakob-3', steg: 'portratt' }, null], [{ namn: 'jakob-3', steg: 'placering', send: true }, null]]) {
+      const run = createSnabblageKind({ roots: defaultRoots({ state: dir }), checks: { ffmpeg: () => true, runway: () => true, repo: () => true }, script });
       const { calls, journal } = fakeJournal();
       const result = await run({ job: job(payload), journal, signal: new AbortController().signal, workDir: dir, env: { RUNWAY_API_KEY: 'key_fixture' } });
       assert.match(result.summary, /: klar\.$/);

@@ -163,7 +163,12 @@ export function bindClip(project, inventory, dealerId, slot, videoId, { variantI
     const policy = createRegisteredIdlePolicy({ dealerId, baselineVideoId: videoId, durationMs });
     if (old) policy.variants = structuredClone(old.variants);
     if (slot.family) { policy.familyId = slot.family.id; draft.idlePolicy = policy; }
-    else draft.dealerIdlePolicies = [...(draft.dealerIdlePolicies ?? []).filter(row => row.dealerId !== dealerId), { dealerId, policy }];
+    else {
+      // The dealer keeps its place in the list: binding the original base loop back leaves the project unchanged
+      // (no Osparat utkast, no affected spelbord), whichever dealer it is.
+      const rows = draft.dealerIdlePolicies ?? [], at = rows.findIndex(row => row.dealerId === dealerId);
+      draft.dealerIdlePolicies = at < 0 ? [...rows, { dealerId, policy }] : rows.map((row, index) => (index === at ? { dealerId, policy } : row));
+    }
     const baseline = line.variants.find(row => row.id === line.baselineVariantId);
     if (!baseline || baseline.triggerIds.length) throw Error('Grundloopens standardlinje kräver samordning i grundloopseditorn.');
     baseline.videoGenerationId = videoId;

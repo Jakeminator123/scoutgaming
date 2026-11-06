@@ -384,21 +384,24 @@ export async function runPostgresSharedCommandChecks({ pool, createPool }) {
       let active = false, pending, writer, responseReleased = false, callbackCount = 0;
       try {
         writer = await secondPool.connect();
-        const helper = createSharedRoomPresentationAccess({ repository: h.repository, withLockedRead: runtime.withLockedRead,
-          // Only the already-admitted publication binding is synthetic. Revalidation
-          // uses the production session/provenance reader after real R/P/A locks.
-          access: { async authorize() { return structuredClone(binding); }, async revalidateLocked(value, { signal }) {
-            assert.deepEqual(value, binding);
-            transactions.push(await h.storage.db.prepare('SELECT pg_backend_pid() AS pid,txid_current()::text AS txid').get());
-            const fresh = await h.auth.bindingById(value.sessionId, { actorId: value.actorId, signal });
+        // Production 5-6 Nov 2026 (docs/plans/PRESTANDA-1106.md): each capture is a shared read snapshot, REPEATABLE
+        // READ READ ONLY without G, S, R, P, A or row locks. A write committed between the captures still refuses.
+        const helper = createSharedRoomPresentationAccess({ repository: h.repository, withSnapshotRead: runtime.withSnapshotRead,
+          // Only the already-admitted publication binding is synthetic. Revalidation uses the
+          // production session/provenance reader in the capture's own read snapshot.
+          access: { async authorize() { return structuredClone(binding); }, async revalidateLocked(value, { signal, snapshot }) {
+            assert.deepEqual(value, binding); assert.equal(snapshot, true);
+            transactions.push(await h.storage.db.prepare("SELECT pg_backend_pid() AS pid,now()::text AS txid,current_setting('transaction_isolation') AS isolation,current_setting('transaction_read_only') AS read_only").get());
+            assert.equal(transactions.at(-1).isolation, 'repeatable read'); assert.equal(transactions.at(-1).read_only, 'on');
+            const fresh = await h.auth.bindingById(value.sessionId, { actorId: value.actorId, signal, snapshot });
             if (!fresh) return null;
             assert.deepEqual(fresh, { actorId: h.actorId, sessionId: h.sessionId, expiresAt: h.expires, partnerKeyId: null });
             return { actorId: fresh.actorId, sessionId: fresh.sessionId, expiresAt: fresh.expiresAt, ...h.publication };
-          }, async readPresentationContextLocked(value, { configVersion, signal }) {
-            signal.throwIfAborted(); assert.deepEqual(value, binding);
-            h.storage.db.assertSharedTransaction({ studioScope: h.scope, serialize: true });
-            assert.deepEqual(await h.storage.db.prepare('SELECT pg_backend_pid() AS pid,txid_current()::text AS txid').get(),
-              transactions.at(-1), 'the active context uses the same locked authority transaction');
+          }, async readPresentationContextLocked(value, { configVersion, signal, snapshot }) {
+            signal.throwIfAborted(); assert.deepEqual(value, binding); assert.equal(snapshot, true);
+            h.storage.db.assertSharedTransaction({ studioScope: h.scope, snapshot: true });
+            assert.deepEqual(await h.storage.db.prepare("SELECT pg_backend_pid() AS pid,now()::text AS txid,current_setting('transaction_isolation') AS isolation,current_setting('transaction_read_only') AS read_only").get(),
+              transactions.at(-1), 'the active context uses the same read snapshot');
             const row = await h.storage.db.prepare('SELECT body FROM croupier_game.shared_table_configs WHERE room_id=? AND version=?')
               .get(value.roomId, configVersion);
             assert.ok(row); const config = JSON.parse(row.body);
@@ -408,14 +411,14 @@ export async function runPostgresSharedCommandChecks({ pool, createPool }) {
             return { config, context: { ...context, packageRevision: config.packageRevision, dealerId: config.material.dealerId },
               saved: {}, authority: {} };
           } },
-          async readPresentationLocked(roomId) {
-            const current = await receiver.currentLocked(roomId), transaction = transactions.at(-1);
+          async readPresentationSnapshot(roomId) {
+            const current = await receiver.currentSnapshot(roomId), transaction = transactions.at(-1);
             assert.notEqual(transaction.pid, writer.processID);
-            assert.deepEqual(await advisoryLocks(writer, transaction.pid, { classId: 0, objectId: 1129467984, subId: 1 }),
-              [{ mode: 'ExclusiveLock', granted: true }], 'each capture really holds G');
+            assert.deepEqual(await advisoryLocks(writer, transaction.pid, { classId: 0, objectId: 1129467984, subId: 1 }), [], 'no capture holds G');
             for (const key of keys) assert.deepEqual(await advisoryLocks(writer, transaction.pid,
-              { classId: key[0] >>> 0, objectId: key[1] >>> 0, subId: 2 }), [{ mode: 'ExclusiveLock', granted: true }],
-            'each capture really holds its S, R and A advisory locks');
+              { classId: key[0] >>> 0, objectId: key[1] >>> 0, subId: 2 }), [], 'no capture holds S, R or A');
+            assert.deepEqual((await writer.query(`SELECT locktype,mode FROM pg_locks WHERE pid=$1 AND (locktype='advisory' OR mode NOT IN ('AccessShareLock','ExclusiveLock'))`,
+              [transaction.pid])).rows, [], 'a capture takes no advisory or row lock, only its relation reads and own virtual transaction');
             phases.push(transaction); return current;
           },
         });
@@ -476,7 +479,7 @@ export async function runPostgresSharedCommandChecks({ pool, createPool }) {
         assert.equal(trace.filter(row => row.kind === 'connect').length, 2);
         assert.equal(trace.filter(row => row.kind === 'release').length, 2);
         assert.equal(trace.filter(row => row.kind === 'pool').length, 0);
-        assert.equal(sql.filter(row => row.sql === 'BEGIN').length, 2);
+        assert.equal(sql.filter(row => row.sql === 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY').length, 2);
         assert.equal(sql.filter(row => row.sql === 'COMMIT').length, change === 'none' ? 2 : 1);
         assert.equal(sql.filter(row => row.sql === 'ROLLBACK').length, change === 'none' ? 0 : 1);
         const after = await h.durable();

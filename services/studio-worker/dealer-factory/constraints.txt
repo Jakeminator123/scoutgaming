@@ -1,0 +1,9 @@
+# Låsta versioner för Dealer Factorys requirements.txt i workerns image (pip install -r requirements.txt -c constraints.txt).
+# Samma versioner som fabrikens egen .venv på Jakobs stationära dator 2026-11-06; alla finns som hjul för Python 3.11 (Debian bookworm).
+requests==2.34.2
+python-dotenv==1.2.4
+imageio-ffmpeg==0.8.1
+certifi==2026.10.23
+charset-normalizer==3.5.2
+idna==3.20
+urllib3==2.8.0

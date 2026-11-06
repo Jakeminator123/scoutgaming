@@ -61,9 +61,13 @@ export function createStudioRepository({ pool, scope, contract, policy, runtimeC
     if (active && !active.closed && !active.failed) active.failed = safe;
     return safe;
   }
-  async function transaction(work, { readOnly = false, shared = false, serialize = false } = {}) {
+  // A shared snapshot unit (sharedTransaction snapshot:true) is the read side of the shared unit: one
+  // REPEATABLE READ READ ONLY snapshot without G or the scope lock. Every read in it sees one committed
+  // state; PostgreSQL refuses every write in it, and no serialized unit may nest inside it.
+  async function transaction(work, { readOnly = false, shared = false, serialize = false, snapshot = false } = {}) {
     if (typeof work !== 'function') throw poison(new StudioStorageError('studio_invalid_data', 422));
-    if (shared && (readOnly || typeof serialize !== 'boolean')) throw poison(new StudioStorageError('studio_invalid_transaction', 503));
+    if (shared && (readOnly || typeof serialize !== 'boolean' || typeof snapshot !== 'boolean' || serialize && snapshot)
+      || !shared && snapshot !== false) throw poison(new StudioStorageError('studio_invalid_transaction', 503));
     const active = context.getStore();
     if (active) {
       if (active.closed) throw poison(new StudioStorageError('studio_invalid_transaction', 503));
@@ -71,6 +75,7 @@ export function createStudioRepository({ pool, scope, contract, policy, runtimeC
       if (active.failed) throw active.failed;
       if (shared && !active.shared) throw poison(new StudioStorageError('studio_lock_escalation', 409));
       if (shared && serialize && !active.serialize) throw poison(new StudioStorageError('studio_lock_escalation', 409));
+      if (shared && !snapshot && active.snapshot) throw poison(new StudioStorageError('studio_lock_escalation', 409));
       try { return await (shared ? runSharedPostgresTransaction(active, () => work(api)) : work(api)); } catch (error) { throw poison(error); }
     }
     if (shared) assertSharedPostgresOwner();
@@ -78,11 +83,11 @@ export function createStudioRepository({ pool, scope, contract, policy, runtimeC
     try {
       client = await pool.connect();
       if (!client || typeof client.query !== 'function' || typeof client.release !== 'function') fail('studio_invalid_configuration', 503);
-      await client.query(readOnly ? 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY' : 'BEGIN'); begun = true;
+      await client.query(readOnly || snapshot ? 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY' : 'BEGIN'); begun = true;
       await client.query("SET LOCAL statement_timeout = '5000ms'; SET LOCAL lock_timeout = '3000ms'; SET LOCAL idle_in_transaction_session_timeout = '10000ms'");
       if (shared && serialize) await client.query('SELECT pg_advisory_xact_lock(1129467984)');
-      if (!readOnly) await client.query('SELECT pg_advisory_xact_lock($1::integer, $2::integer)', lockKeys);
-      current = { pool, client, scopeKey, readOnly, shared, serialize: shared && serialize, failed: null, closed: false };
+      if (!readOnly && !snapshot) await client.query('SELECT pg_advisory_xact_lock($1::integer, $2::integer)', lockKeys);
+      current = { pool, client, scopeKey, readOnly, shared, serialize: shared && serialize, snapshot: shared && snapshot, failed: null, closed: false };
       const result = await runPostgresTransactionOwner(current, () => context.run(current, () => shared ? runSharedPostgresTransaction(current, () => work(api)) : work(api)));
       if (current.failed) throw current.failed;
       if (current.expectedRooms && !administrationRooms.same(current.expectedRooms, await context.run(current, () => administrationRooms.read(query)))) fail('studio_room_publication_required');
@@ -200,8 +205,8 @@ export function createStudioRepository({ pool, scope, contract, policy, runtimeC
       try { return await work(client); } catch (error) { throw poison(error); }
     },
     scope, transaction,
-    sharedTransaction(work, { serialize = false } = {}) {
-      return transaction(work, { shared: true, serialize });
+    sharedTransaction(work, { serialize = false, snapshot = false } = {}) {
+      return transaction(work, { shared: true, serialize, snapshot });
     },
     readRuntimeCatalog() {
       return operation(()=>null,loadRuntimeCatalog,true);
