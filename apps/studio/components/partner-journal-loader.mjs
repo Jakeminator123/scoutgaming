@@ -34,12 +34,12 @@ export function createPartnerJournalClient({ base, operatorSlug, operatorId, kin
   } });
 }
 const ACTIONS = {
-  'draft.save': ['Utkast sparat', 'Draft saved'], 'draft.restore': ['Version återställd till utkast', 'Version restored to draft'],
+  'draft.save': ['Utkast sparat', 'Draft saved'], 'draft.restore': ['Publicering återställd till utkast', 'Publication restored to draft'],
   'draft.publish': ['Utkast publicerat', 'Draft published'],
   'role.save': ['Roll sparad', 'Role saved'], 'membership.activate': ['Medlemskap aktiverat', 'Membership activated'], 'membership.compensate': ['Aktivering återställd', 'Activation reverted'],
   'operator.create': ['Bolag skapat', 'Company created'], 'operator.role.upsert': ['Roll ändrad', 'Role changed'],
   'role.upsert': ['Roll ändrad', 'Role changed'], 'membership.create': ['Medlem tillagd', 'Member added'],
-  'membership.update': ['Medlemskap ändrat', 'Membership changed'], 'package.publish': ['Ny version publicerad', 'New version published'],
+  'membership.update': ['Medlemskap ändrat', 'Membership changed'], 'package.publish': ['Ny publicering', 'New publication'],
   'team.invite': ['Medlem inbjuden', 'Member invited'], 'team.role': ['Roll ändrad', 'Role changed'],
   'team.suspend': ['Medlem avstängd', 'Member suspended'], 'team.reactivate': ['Medlem återaktiverad', 'Member reactivated'],
 };
@@ -72,7 +72,7 @@ export function PartnerJournal({ base, operatorSlug, operatorId, language = 'sv'
   const title = publications ? (en ? 'Publications' : 'Publiceringar') : (en ? 'Change journal' : 'Ändringsjournal');
   const time = row => h('td', null, h('time', { dateTime: new Date(row.atMs).toISOString() }, new Date(row.atMs).toLocaleString(en ? 'en-GB' : 'sv-SE')));
   const versions = row => h('td', null, `${row.beforeRevision ?? '—'} → ${row.afterRevision ?? '—'}`);
-  const columns = publications ? (en ? ['Time', 'Version'] : ['Tid', 'Version']) : (en ? ['Time', 'Actor', 'Change', 'Resource', 'Revision'] : ['Tid', 'Aktör', 'Ändring', 'Resurs', 'Revision']);
+  const columns = publications ? (en ? ['Time', 'Publication'] : ['Tid', 'Publicering']) : (en ? ['Time', 'Actor', 'Change', 'Resource', 'Revision'] : ['Tid', 'Aktör', 'Ändring', 'Resurs', 'Revision']);
   const cells = row => publications ? [time(row), versions(row)] : [time(row),
     h('td', null, row.actor, h('small', { style: { display: 'block' } }, row.accessClass === 'internal-admin' ? (en ? 'Internal administrator' : 'Intern administratör') : row.accessClass)),
     h('td', null, ACTIONS[row.action]?.[en ? 1 : 0] || row.action),
@@ -84,7 +84,7 @@ export function PartnerJournal({ base, operatorSlug, operatorId, language = 'sv'
       open ? h('button', { type: 'button', className: 'btn small', disabled: state.status === 'loading', onClick: () => setRefresh(value => value + 1) }, en ? 'Refresh' : 'Uppdatera') : null),
     open ? h(React.Fragment, null,
       h('p', { className: 'note' }, publications
-        ? (en ? 'When each version was published for the company. Logging starts when this feature is activated; older publications are not reconstructed.' : 'När varje version publicerades för bolaget. Loggningen börjar när funktionen aktiveras; äldre publiceringar återskapas inte.')
+        ? (en ? 'When each publication was made for the company. Logging starts when this feature is activated; older publications are not reconstructed.' : 'När varje publicering gjordes för bolaget. Loggningen börjar när funktionen aktiveras; äldre publiceringar återskapas inte.')
         : (en ? 'Saved changes for this company. Logging starts when this feature is activated; older changes are not reconstructed.' : 'Bolagets journal. Loggningen börjar när funktionen aktiveras; äldre ändringar återskapas inte.')),
       state.status === 'page-error' ? h('p', { className: 'note', role: 'alert' }, en ? 'Older entries could not be loaded. Previously loaded entries are still shown. Try loading older entries again.' : 'Äldre rader kunde inte hämtas. Tidigare hämtade rader visas fortfarande. Försök hämta äldre igen.') : null,
       state.status === 'error' ? h('p', { className: 'note', role: 'alert' }, publications ? (en ? 'The publications could not be loaded. Access may have changed. Refresh to try again.' : 'Publiceringarna kunde inte hämtas. Behörigheten kan ha ändrats. Uppdatera för att försöka igen.') : (en ? 'The journal could not be loaded. Access may have changed. Refresh to try again.' : 'Journalen kunde inte hämtas. Behörigheten kan ha ändrats. Uppdatera för att försöka igen.')) : null,

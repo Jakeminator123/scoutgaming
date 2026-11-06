@@ -122,7 +122,7 @@ test('the adapter sends the current revision, refreshes after a conflict and ref
   assert.equal(await blocked.invite('x@y.invalid', 'partner-viewer'), false);
   assert.equal(messages.at(-1), 'Vänta, föregående ändring sparas.');
   assert.equal(calls.length, 5);
-  assert.equal(partnerTeamMessage('invite', 422), 'Det finns inget partnerkonto med den e-postadressen.');
+  assert.equal(partnerTeamMessage('invite', 422), 'Det finns inget konto med den e-postadressen.');
   assert.equal(partnerTeamMessage('invite', 429), 'För många inbjudningar den här timmen. Försök igen om en stund.');
   assert.equal(partnerTeamMessage('role', 403), 'Du saknar behörighet för den ändringen.');
   assert.equal(partnerTeamMessage('role', 401), 'Sessionen har gått ut. Logga in igen.');
@@ -145,7 +145,7 @@ test('a live administrator gets the invite form and an action menu per member, l
   assert.equal(tag(html, 'team-actions-43').includes('disabled'), false);
   assert.match(html, /<td>administratör<\/td>/); assert.match(html, /<td>läsare<\/td>/); assert.match(html, /<td>redaktör<\/td>/);
   assert.match(html, /Medlemmar/);
-  assert.match(html, /Ett befintligt partnerkonto kopplas utan mejl/);
+  assert.match(html, /Ett befintligt konto kopplas utan mejl/);
   assert.match(html, /avstängd/);
   assert.equal(html.includes('Åtgärderna är låsta tills teamåtkomsten har verifierats.'), false);
   assert.equal(html.includes('@'), false);

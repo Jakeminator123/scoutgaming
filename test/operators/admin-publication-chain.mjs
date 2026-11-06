@@ -291,8 +291,8 @@ test('C5/C6 N1 room creation, N2 room draft and reviewed publication reach the p
     assert.equal((await page.goto(origin + overview + roomQuery)).status(), 200);
     const workspace = page.locator('[data-surface="partner"]');
     await workspace.getByRole('heading', {name: 'Översikt', exact: true}).waitFor();
-    // The shell: company, "Tilldelning från Scoutgaming · Version N" and the role word (TERMINOLOGI).
-    assert.equal(await workspace.locator('.side .context b').textContent(), 'Version ' + receipt.packageRevision);
+    // The shell: company, "Dealers och scener · Publicering N" and the role word (TERMINOLOGI).
+    assert.equal(await workspace.locator('.side .context b').textContent(), 'Publicering ' + receipt.packageRevision);
     assert.equal(await workspace.locator('.side .foot .who .small').textContent(), 'administratör');
     const staffLinks = () => workspace.locator('a[href="/admin"], a[href^="/lobby"]');
     assert.equal(await staffLinks().count(), 0, 'ordinary N2 never receives staff portal links');
@@ -316,7 +316,7 @@ test('C5/C6 N1 room creation, N2 room draft and reviewed publication reach the p
     const assertRoom = async (packageRevision = receipt.packageRevision) => {
       await appearance.getByRole('heading', {level: 1, name: roomName}).waitFor();
       assert.match(await appearance.getByRole('heading', {level: 1}).textContent(), /öppet$/, 'the live room is marked open');
-      await appearance.getByRole('status').filter({hasText: 'Publicerad version ' + packageRevision}).waitFor();
+      await appearance.getByRole('status').filter({hasText: 'Publicering ' + packageRevision}).waitFor();
       const play = appearance.getByRole('link', {name: 'Provspela', exact: true});
       const url = new URL(await play.getAttribute('href'), origin);
       assert.equal(url.searchParams.get('operator'), company.slug); assert.equal(url.searchParams.get('table'), receipt.room.id);
@@ -435,12 +435,12 @@ test('C5/C6 N1 room creation, N2 room draft and reviewed publication reach the p
     assert.equal(saved.packageRevision, nextRevision);
     assert.equal(saved.draft, null); assert.equal(saved.draftRevision, draft.draftRevision + 1);
     assert.deepEqual(saved.branding, expectedBranding);
-    const receiptDialog = workspace.getByRole('dialog', {name: 'Publicerat · version ' + nextRevision, exact: true});
+    const receiptDialog = workspace.getByRole('dialog', {name: 'Publicering ' + nextRevision + ' är klar', exact: true});
     await receiptDialog.waitFor();
     await receiptDialog.getByRole('button', {name: 'Klart', exact: true}).click(); await receiptDialog.waitFor({state: 'hidden'});
     await assertRoom(nextRevision);
-    await workspace.locator('.side .context b').filter({hasText: 'Version ' + nextRevision}).waitFor();
-    assert.equal(await workspace.locator('.side .context b').textContent(), 'Version ' + nextRevision, 'the shell follows the new revision without a reload');
+    await workspace.locator('.side .context b').filter({hasText: 'Publicering ' + nextRevision}).waitFor();
+    assert.equal(await workspace.locator('.side .context b').textContent(), 'Publicering ' + nextRevision, 'the shell follows the new revision without a reload');
     assert.equal(await reviewButton.isDisabled(), true, 'successful publication cannot be repeated without a new draft');
     const current = await f.store.getCurrentPackage(company.id);
     assert.equal(current.revision, nextRevision);
