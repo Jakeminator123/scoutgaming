@@ -14,7 +14,8 @@ function personaRead(dealer){
     return {source,language:profile.language,persona:profile.persona.slice(0,500),presentationStyle:profile.presentationStyle.slice(0,300),replyStyle:{...profile.replyStyle}};}
   catch{return {source:'invalid'};}
 }
-export const ASSISTANT_PAGES = {studio:'/admin/clips',import:'/admin/clips?panel=intake',materials:'/admin/assets',structure:'/admin/structure',operations:'/admin/drift',models:'/admin/ai/models',companies:'/admin/companies',audit:'/admin/companies'};
+// Admins sidor. Beroenden och AI-agenter finns bara i gamla Admin än; de pekas ut med sin riktiga adress där.
+export const ASSISTANT_PAGES = {studio:'/admin/ny/dealers',import:'/admin/ny/dealers',materials:'/admin/ny/material',structure:'/admin/system?flik=beroenden',operations:'/admin/ny/system',models:'/admin/system?flik=agenter',companies:'/admin/ny/companies',audit:'/admin/ny/companies'};
 const scalar = value => typeof value === 'string' ? value.slice(0,500) : typeof value === 'boolean' || Number.isFinite(value) ? value : null;
 const pick = (row, keys) => Object.fromEntries(keys.filter(key => row?.[key] !== undefined).map(key => [key, scalar(row[key])]));
 export function validateAssistantRead(value) {
@@ -28,7 +29,8 @@ export function assistantNavigation(value) {
     || value.targetId !== null && (typeof value.targetId !== 'string' || !/^[-a-zA-Z0-9._:]{1,100}$/.test(value.targetId))) fail('assistant_invalid_navigation');
   const labels = {studio:'Öppna klippkartan',import:'Lägg till klipp',materials:'Öppna bord och bakgrunder',structure:'Öppna strukturen',operations:'Öppna drift',models:'Öppna agentmodeller',companies:'Öppna bolag',audit:'Öppna ändringsloggen'};
   let href = ASSISTANT_PAGES[value.page];
-  if (value.targetId && ['studio','import'].includes(value.page)) href += (href.includes('?')?'&':'?') + 'dealer=' + encodeURIComponent(value.targetId);
+  // Med en dealer: dealerns egen sida, och för Lägg till klipp dess intag.
+  if (value.targetId && ['studio','import'].includes(value.page)) href += '/' + encodeURIComponent(value.targetId) + (value.page==='import'?'?flik=klipp&panel=intake':'');
   return {href,label:labels[value.page]};
 }
 // Klippkartan: rows in the clip map's words, ranked by a description such as
