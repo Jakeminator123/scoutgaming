@@ -519,7 +519,7 @@ test('the store\'s content is listed page by page and counted per role, per deal
   // MEDIA_ROLES follows the path contract: the contract accepts a path in every listed role (dealers, game and
   // site per stage, the others directly) and the check counts it under that role; game or site without a stage
   // and another role with one are refused, so STAGED_ROLES names exactly the staged folders.
-  assert.deepEqual(MEDIA_ROLES, ['dealers', 'backgrounds', 'tables', 'illustrations', 'background-audio', 'portraits', 'site', 'game']);
+  assert.deepEqual(MEDIA_ROLES, ['dealers', 'backgrounds', 'tables', 'illustrations', 'background-audio', 'portraits', 'details', 'site', 'game']);
   const ID = '12345678-1234-1234-1234-123456789abc', HASH = 'a'.repeat(64);
   const staged = role => STAGED_ROLES.includes(role);
   const directory = role => role === 'dealers' ? 'dealers/kevin-v3/runtime' : staged(role) ? `${role}/runtime` : role;

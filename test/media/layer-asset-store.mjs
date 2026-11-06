@@ -8,7 +8,9 @@ import {wrapNativePresentationRepository} from '../../apps/studio/lib/presentati
 import {presentationCapabilitiesForVersion} from '../../packages/presentation/capability-contract.mjs';
 import {createLayerUploadService} from '../../apps/studio/lib/layer-upload-service.mjs';
 import {createLayerAssetApi} from '../../apps/studio/lib/layer-asset-api.mjs';
-import {validateLayerAsset,layerAssetPath,layerAssetFitsGame} from '../../packages/presentation/contracts/layer-asset-contract.mjs';
+import {validateLayerAsset,layerAssetPath,layerAssetFitsGame,MATERIAL_ROLES} from '../../packages/presentation/contracts/layer-asset-contract.mjs';
+import {validatePrivateMedia} from '../../packages/studio-registry/server/private-media-contract.mjs';
+import {layerAssetReferences} from '../../packages/studio-registry/server/layer-asset-lifecycle.mjs';
 import {materialSource} from '../../packages/presentation/contracts/material-catalog.mjs';
 import {inspectLayerMedia} from '../../apps/studio/lib/layer-media-inspection.mjs';
 import {layerImage,layerBlobFixture} from '../fixtures/layer-media.mjs';
@@ -40,6 +42,14 @@ test('WAV registration negotiates the reader, verifies actual bytes, and refuses
  assert.deepEqual(saved.project.layerAssets[0].audio,prepare.audio);
  const changed=structuredClone(saved.project);changed.layerAssets[0].audio.durationMs=500;
  await assert.rejects(()=>repository.saveDocument('project',{expectedRevision:changed.revision,value:changed,actor}),error=>error.code==='studio_layer_asset_immutable');
+});
+test('every material role has a path the private media contract and the lifecycle scan accept',()=>{
+  for(const role of MATERIAL_ROLES){
+    const contentType=role==='background-audio'?'audio/wav':'image/png',sha256='a'.repeat(64);
+    const pathname=layerAssetPath({role,id:'00000000-0000-4000-8000-000000000001',sha256,contentType});
+    assert.doesNotThrow(()=>validatePrivateMedia({provider:'vercel-blob',pathname,sha256,size:1000,contentType}),role);
+    assert.ok(layerAssetReferences({pathname}).paths.includes(pathname),role);
+  }
 });
 async function fixture() {
   const pool=createStudioMemoryPool(),repository=createStudioRepository({pool,scope});
