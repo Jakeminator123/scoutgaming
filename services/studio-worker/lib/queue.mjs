@@ -9,6 +9,15 @@ import { STUDIO_WORKER_ID, isStudioJobId, studioJobErrorText, validateStudioJobP
 const SCOPE_ENV = /^[a-z][a-z0-9_-]{0,62}$/, SCOPE_WORKSPACE = /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,99}$/;
 const FROM_CANCEL = `SELECT 1 FROM croupier_studio.studio_job_cancellations c
   WHERE c.environment_id=j.environment_id AND c.workspace_id=j.workspace_id AND c.job_id=j.id`;
+// Kedjor (typen snabb, packages/studio-registry/server/snabb-chain.mjs): ett jobb med `efter` i payload väntar
+// på det jobbet. Det hämtas först när föregående har lyckats, och avbryts i städningen när föregående har
+// misslyckats eller avbrutits. Kontraktet validerar `efter` som ett jobb-id; jämförelsen görs som text, så en
+// felaktig rad aldrig fäller hämtningen.
+const PREDECESSOR = status => `SELECT 1 FROM croupier_studio.studio_jobs p
+  WHERE p.environment_id=j.environment_id AND p.workspace_id=j.workspace_id AND p.id::text = j.payload->>'efter' AND p.status IN (${status})`;
+const CHAIN_READY = `(jsonb_typeof(j.payload->'efter') IS DISTINCT FROM 'string' OR EXISTS (${PREDECESSOR("'succeeded'")}))`;
+/** Hur många led städningen avbryter per varv (en kedja har högst 40 jobb). */
+const CHAIN_DEPTH = 40;
 export const STATEMENT_TIMEOUT = '15000ms', LOCK_TIMEOUT = '5000ms';
 // Väntan före nästa försök efter ett fel: 30 s, 60 s, 120 s … högst 15 minuter.
 export const retryDelaySeconds = attempts => Math.min(900, 30 * 2 ** Math.max(0, attempts - 1));
@@ -67,7 +76,8 @@ export function createStudioJobQueue({ pool = null, client: owned = null, scope,
       return rows[0]?.ready === true;
     },
     /**
-     * Städning före varje hämtning: köade jobb med begärd avbrytning blir cancelled, och körande jobb utan
+     * Städning före varje hämtning: köade jobb med begärd avbrytning blir cancelled, köade jobb i en kedja vars
+     * föregående jobb misslyckats eller avbrutits blir cancelled (led för led), och körande jobb utan
      * livstecken i lease_seconds köas igen (försök kvar) eller blir failed; begärd avbrytning vinner.
      */
     async maintain() {
@@ -75,6 +85,15 @@ export function createStudioJobQueue({ pool = null, client: owned = null, scope,
         SET status='cancelled', finished_at=now(), last_error='studio_job_cancelled'
         WHERE j.environment_id=$1 AND j.workspace_id=$2 AND $3::text IS NOT NULL AND j.status='queued' AND EXISTS (${FROM_CANCEL})
         RETURNING j.id::text AS id`);
+      for (let depth = 0; depth < CHAIN_DEPTH; depth += 1) {
+        const stopped = await query(`/* studio-worker:cancel-chain */ UPDATE croupier_studio.studio_jobs j
+          SET status='cancelled', finished_at=now(), last_error='studio_job_chain_stopped: föregående steg lyckades inte'
+          WHERE j.environment_id=$1 AND j.workspace_id=$2 AND $3::text IS NOT NULL AND j.status='queued'
+            AND jsonb_typeof(j.payload->'efter') = 'string' AND EXISTS (${PREDECESSOR("'failed', 'cancelled'")})
+          RETURNING j.id::text AS id`);
+        if (!stopped.rows.length) break;
+        cancelled.rows.push(...stopped.rows);
+      }
       const stale = await query(`/* studio-worker:reap-stale */ WITH stale AS (
           SELECT j.id, EXISTS (${FROM_CANCEL}) AS cancel_requested FROM croupier_studio.studio_jobs j
           WHERE j.environment_id=$1 AND j.workspace_id=$2 AND $3::text IS NOT NULL AND j.status='running'
@@ -90,13 +109,16 @@ export function createStudioJobQueue({ pool = null, client: owned = null, scope,
         RETURNING j.id::text AS id, j.status`);
       return Object.freeze({ cancelled: cancelled.rows.map(row => row.id), stale: stale.rows.map(row => ({ id: row.id, status: row.status })) });
     },
-    /** Hämtar det äldsta köade jobbet av en känd typ, eller null. Raden låses och markeras running i en sats. */
+    /**
+     * Hämtar det äldsta köade jobbet av en känd typ, eller null. Raden låses och markeras running i en sats.
+     * Ett jobb i en kedja hämtas först när jobbet i `efter` har lyckats.
+     */
     async claim(kinds) {
       if (!Array.isArray(kinds) || !kinds.length || kinds.some(kind => typeof kind !== 'string')) throw new TypeError('studio_worker_kinds_invalid');
       const { rows } = await query(`/* studio-worker:claim */ WITH next AS (
           SELECT j.id FROM croupier_studio.studio_jobs j
           WHERE j.environment_id=$1 AND j.workspace_id=$2 AND j.status='queued' AND j.available_at <= now()
-            AND j.kind = ANY($4::text[]) AND NOT EXISTS (${FROM_CANCEL})
+            AND j.kind = ANY($4::text[]) AND NOT EXISTS (${FROM_CANCEL}) AND ${CHAIN_READY}
           ORDER BY j.available_at, j.created_at, j.id LIMIT 1 FOR UPDATE OF j SKIP LOCKED)
         UPDATE croupier_studio.studio_jobs j SET status='running', attempts=j.attempts+1, started_at=now(), heartbeat_at=now(), worker_id=$3
         FROM next WHERE j.environment_id=$1 AND j.workspace_id=$2 AND j.id=next.id

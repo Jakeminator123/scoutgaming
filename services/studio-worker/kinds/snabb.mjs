@@ -1,0 +1,211 @@
+// Jobbtypen snabb: ett steg i ett snabbjobb (/skapa/snabb), en dealer ur ett foto och/eller en beskrivning.
+// Studio köar kedjan (packages/studio-registry/server/snabb-chain.mjs) och kön kör stegen i ordning
+// (lib/queue.mjs: ett jobb hämtas först när jobbet i `efter` har lyckats). Stegen kör snabblägets bibliotek
+// genom samma stegprocess och förutsättningar som jobbtypen snabblage (createStepRunner i kinds/snabblage.mjs):
+//
+//   plan        gratis: hämtar fotot ur planjobbets mapp, kör bibliotekets plan och skriver snabb-plan.json med
+//               kedjans kostnad (porträtt och dealer), ungefärlig tid och det som saknas i drift för en riktig körning
+//   portratt    fotot som identitetsbild, eller ett porträtt ur beskrivningen (betalt utan foto)
+//   dealer      Dealer Factory, standardvilan, varianter och gest (betalt); bara status klar räknas som lyckat
+//   klippkarta  klippkartan utan scenens material, och leveransen till jobbets mapp (JSON och klippen som <sha256>.mp4)
+//
+// Provläget (payload.prov) kör samma kedja utan att något betalt skickas: planen på riktigt, porträttet och dealern
+// som bibliotekets obetalda steg (med foto läses filmbanken då också), och klippkartan som ett gratis ersättningssteg.
+// Ett betalt steg nekas när planens högsta kostnad för kedjans betalda steg är större än payload.tak (det belopp
+// användaren godkände). Betalt skickas aldrig om: biblioteket skickar bara från status planned, och jobbet har ett försök.
+import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { setTimeout as wait } from 'node:timers/promises';
+import { studioJobBlobKey } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
+import { SNABB_BETALDA, SNABB_PLAN_SCHEMA } from '../../../packages/studio-registry/server/snabb-chain.mjs';
+import { REQUIREMENTS, REQUIREMENT_TEXT, createStepRunner, failure } from './snabblage.mjs';
+
+/**
+ * Scenens beskrivningar som biblioteket kräver i planen men som dealerkedjan aldrig kör (bakgrund, bord och stol
+ * tas i ett senare steg, Jakob 2026-11-06). Värdena är jakob-3:s, som planen redan är prövad med.
+ */
+export const SNABB_SCEN_FORVAL = Object.freeze({ rum: 'ljus nordisk sommarstuga med ribbvägg i ljus ek, två fönster mot granskog och sjö, linnegardiner och ett olivträd',
+  bord: 'ask och salvia, bricka', stol: 'rostfärgad ull' });
+/** Klädseln när beskrivningen inte nämner något plagg (Dealer Factory klär dealern efter den). */
+export const SNABB_KLADSEL = 'vit skjorta och svart väst';
+const PLAGG = /skjorta|blus|kavaj|blazer|väst|tröja|klänning|kostym|t-shirt|pikétröja/i;
+/** Vad varje steg kräver i en riktig körning (bibliotekets krav; klippkartan som paketets utan material). */
+export const SNABB_REQUIREMENTS = Object.freeze({ portratt: [...REQUIREMENTS.portratt], dealer: [...REQUIREMENTS.dealer], klippkarta: ['ffprobe', 'repo', 'skript'] });
+/** Ungefärlig tid i minuter som sidan visar (dealern: fem aleph2-block, vila, sex wan3-klipp och efterarbetet). */
+export const SNABB_TID = Object.freeze({ riktig: { min: 30, max: 60 }, prov: { min: 1, max: 5 } });
+const LABEL = Object.freeze({ plan: 'Plan och kostnad', portratt: 'Porträtt', dealer: 'Dealerns klipp', klippkarta: 'Klippkarta och leverans' });
+const TEXT = Object.freeze({ runway: 'Runway-nyckeln (RUNWAY_API_KEY) i jobbtjänsten' });
+const STOPP = Object.freeze({
+  stoppad: 'Dealersteget stannade',
+  delvis: 'Några klipp blev inte klara. Försök igen hämtar det som väntar; det som redan är klart betalas inte igen.',
+  planerad: 'Inget skickades',
+});
+
+const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
+async function writeAtomic(path, bytes) {
+  const temporary = `${path}.${process.pid}.tmp`;
+  try { await writeFile(temporary, bytes); await rename(temporary, path); } finally { await rm(temporary, { force: true }); }
+}
+async function streamBytes(stream, limit) {
+  const chunks = []; let size = 0;
+  for await (const chunk of stream) { size += chunk.byteLength; if (size > limit) return null; chunks.push(Buffer.from(chunk)); }
+  return Buffer.concat(chunks);
+}
+
+/**
+ * jobBlob läser fotot ur planjobbets mapp (studio-job-blob.mjs med lagrets token, createWorkerKinds i kinds/index.mjs);
+ * övriga val går till createStepRunner (roots, tools, checks, bank, prepare, script, killAfterMs).
+ */
+export function createSnabbKind({ jobBlob = null, pauseMs = 400, ...options } = {}) {
+  const runner = createStepRunner(options);
+  const paths = namn => {
+    const dealer = join(runner.roots.nyDealer, namn), s = join(dealer, 'snabblage');
+    return { dealer, s, plan: join(s, 'plan.json'), planMd: join(s, 'plan.md'), portratt: join(s, '01-portratt'), snabb: join(dealer, 'snabb') };
+  };
+  const pause = signal => wait(pauseMs, undefined, { signal });
+
+  async function readPlan(namn) {
+    try { return JSON.parse(await readFile(paths(namn).plan, 'utf8')); }
+    catch { throw failure('snabb_plan_saknas', 'planen för dealern finns inte i jobbtjänsten; gör om från början'); }
+  }
+  const chainCost = plan => SNABB_BETALDA.map(steg => {
+    const row = plan.steg?.find(item => item.id === steg);
+    return { steg, hogst: Number(row?.ovre ?? 0), forvantat: Number(row?.forvantat ?? 0) };
+  });
+  async function capCheck(payload, journal) {
+    const cost = chainCost(await readPlan(payload.namn));
+    const hogst = cost.reduce((sum, row) => sum + row.hogst, 0);
+    if (hogst > payload.tak) throw failure('snabb_kostnadstak', `planen kostar högst ${hogst} credits men det godkända taket är ${payload.tak}`);
+    await journal.note(`Kostnadstak ${payload.tak} credits; planen för porträtt och dealer kostar högst ${hogst}.`);
+  }
+  const outcome = (result, label, { accept = ['klar'] } = {}) => {
+    const status = result?.steg?.status ?? 'okänt';
+    if (accept.includes(status)) return status;
+    const note = result?.steg?.note ? `: ${String(result.steg.note).slice(0, 240)}` : '';
+    throw failure('snabb_steg_ej_klart', `${label}: ${STOPP[status] ?? `status ${status}`}${note}`);
+  };
+  async function upload(journal, name, path, contentType) {
+    if (!existsSync(path)) return false;
+    await journal.artifact(name, await readFile(path), contentType ? { contentType } : {});
+    return true;
+  }
+
+  async function plan({ job, journal, signal, workDir, env }) {
+    const p = job.payload, where = paths(p.namn);
+    let foto = null;
+    if (p.foto) {
+      foto = await journal.step('foto', 'Hämta fotot', async () => {
+        if (typeof jobBlob?.get !== 'function') throw failure('studio_job_storage_unavailable', 'jobbens lager saknas i workern');
+        const stored = await jobBlob.get(studioJobBlobKey(p.foto.jobb, `artifacts/foto.${p.foto.typ}`));
+        const bytes = stored ? await streamBytes(stored.stream, p.foto.size) : null;
+        if (!bytes || bytes.length !== p.foto.size || sha256(bytes) !== p.foto.sha256) throw failure('snabb_foto_saknas', 'fotot finns inte i jobbets mapp eller har ändrats');
+        await mkdir(where.snabb, { recursive: true });
+        const path = join(where.snabb, `foto.${p.foto.typ}`);
+        await writeAtomic(path, bytes);
+        return { path, sha256: p.foto.sha256 };
+      });
+    }
+    // Det som en riktig körning kräver, utan att något hämtas: sidan visar listan, och servern startar inte
+    // en riktig kedja förrän den är tom.
+    const saknas = await journal.step('krav', 'Kontrollera vad som behövs', async () => {
+      const names = [...SNABB_REQUIREMENTS.portratt, ...SNABB_REQUIREMENTS.dealer, ...SNABB_REQUIREMENTS.klippkarta, 'runway'];
+      return (await runner.missing(names, env)).map(name => TEXT[name] ?? REQUIREMENT_TEXT[name] ?? name);
+    });
+    const beskrivning = p.beskrivning ?? null;
+    const dealer = beskrivning ? (PLAGG.test(beskrivning) ? beskrivning : `${beskrivning}, ${SNABB_KLADSEL}`) : `${SNABB_KLADSEL}, lugnt leende`;
+    const indata = { ...SNABB_SCEN_FORVAL, dealer, etikett: p.etikett, adminId: p.namn, ...(foto ? { foto: foto.path, fotoSha256: foto.sha256 } : {}) };
+    const result = await runner.run({ namn: p.namn, steg: 'plan', indata }, { journal, signal, workDir, env, label: LABEL.plan });
+    const library = await readPlan(p.namn);
+    const steg = chainCost(library);
+    const value = {
+      schema: SNABB_PLAN_SCHEMA, namn: p.namn, etikett: p.etikett, prov: p.prov, foto: Boolean(foto),
+      kostnad: { hogst: steg.reduce((sum, row) => sum + row.hogst, 0), forvantat: steg.reduce((sum, row) => sum + row.forvantat, 0) },
+      steg, tid: p.prov ? SNABB_TID.prov : SNABB_TID.riktig, saknas,
+      tolkning: { dealer: library.tolkning?.dealer?.en ?? null, kladsel: library.tolkning?.dealer?.klader ?? null },
+      varningar: (library.varningar ?? []).filter(text => !/--rum|--stol|Bordsstilen/.test(text)),
+    };
+    await journal.step('filer', 'Spara planen', async () => {
+      await journal.artifact('snabb-plan.json', `${JSON.stringify(value, null, 2)}\n`, { contentType: 'application/json' });
+      await upload(journal, 'plan.md', result.files?.['plan.md'] ?? where.planMd, 'text/markdown; charset=utf-8');
+    });
+    return { summary: `Plan för ${p.etikett}: högst ${value.kostnad.hogst} credits, förväntat ${value.kostnad.forvantat}.${saknas.length ? ` Saknas för en riktig körning: ${saknas.join(', ')}.` : ' Allt som behövs finns.'}${p.prov ? ' Provläge: inget betalt skickas.' : ''}` };
+  }
+
+  async function portratt({ job, journal, signal, workDir, env }) {
+    const p = job.payload, send = !p.prov;
+    if (send) await capCheck(p, journal);
+    await runner.require(runner.requirementsFor('portratt', send), { journal, env });
+    const result = await runner.run({ namn: p.namn, steg: 'portratt', send }, { journal, signal, workDir, env, label: LABEL.portratt });
+    const status = outcome(result, LABEL.portratt, { accept: send ? ['klar'] : ['klar', 'planerad'] });
+    await journal.step('visa', 'Spara porträttet för förhandsvisning', async () => {
+      const dir = paths(p.namn).portratt;
+      if (!await upload(journal, 'portratt.png', join(dir, 'portratt.png'), 'image/png')) await upload(journal, 'portratt.jpg', join(dir, 'portratt.jpg'), 'image/jpeg');
+    });
+    return { summary: status === 'klar' ? `Porträttet för ${p.etikett} är klart.` : `Provläge: porträttet för ${p.etikett} är planerat, inget skickat.` };
+  }
+
+  async function dealer({ job, journal, signal, workDir, env }) {
+    const p = job.payload, send = !p.prov, where = paths(p.namn);
+    const hasPortrait = existsSync(join(where.portratt, 'portratt.png')) || existsSync(join(where.portratt, 'portratt.jpg'));
+    if (!send && !hasPortrait) {
+      // Provläge utan foto: inget porträtt finns, så dealersteget kan inte ens planeras. Ett gratis ersättningssteg.
+      for (const [id, label] of [['referens', 'Referensbild (prov)'], ['block', 'Fem block (prov)'], ['vila', 'Vila, varianter och gest (prov)']]) {
+        await journal.step(id, label, () => pause(signal));
+      }
+      await journal.note('Provläge utan foto: porträttet skapas bara i en riktig körning, så dealerns klipp planeras inte här.');
+      return { summary: `Provläge: dealerns klipp för ${p.etikett} hoppades över (inget foto).` };
+    }
+    if (send) await capCheck(p, journal);
+    // Filmbanken hämtas i krav (första gången läses den ur Blob); ett fel där blir en läsbar mening på sidan.
+    await runner.require(runner.requirementsFor('dealer', send), { journal, env });
+    const result = await runner.run({ namn: p.namn, steg: 'dealer', send }, { journal, signal, workDir, env, label: LABEL.dealer });
+    const status = outcome(result, LABEL.dealer, { accept: send ? ['klar'] : ['planerad', 'delvis', 'klar'] });
+    if (send) {
+      await journal.step('visa', 'Spara referensbild och vila för förhandsvisning', async () => {
+        await upload(journal, 'referensbild.png', join(where.dealer, 'generated', 'pose', `${p.namn}_vila.png`), 'image/png');
+        await upload(journal, 'vila.mp4', join(where.dealer, 'vila', `${p.namn}_vila_andning_01.mp4`), 'video/mp4');
+      });
+    }
+    return { summary: send ? `Dealerns klipp för ${p.etikett} är klara.` : `Provläge: dealerns klipp för ${p.etikett} är planerade (${status}), inget skickat.` };
+  }
+
+  async function klippkarta({ job, journal, signal, workDir, env }) {
+    const p = job.payload;
+    if (p.prov) {
+      await journal.step('klippkarta', 'Klippkarta (prov)', () => pause(signal));
+      await journal.artifact('leverans.json', `${JSON.stringify({ schema: 'snabb-leverans/1', namn: p.namn, prov: true, json: [], klipp: [] }, null, 2)}\n`, { contentType: 'application/json' });
+      return { summary: `Provläge: klippkartan för ${p.etikett} hoppades över.` };
+    }
+    await runner.require(SNABB_REQUIREMENTS.klippkarta, { journal, env });
+    const result = await runner.run({ namn: p.namn, steg: 'klippkarta' }, { journal, signal, workDir, env, label: LABEL.klippkarta });
+    const leverans = result.leverans;
+    if (!leverans?.klipp?.length) throw failure('snabb_steg_ej_klart', 'klippkartan gav ingen leverans');
+    await journal.step('leverans', 'Spara leveransen för Admin', async () => {
+      for (const row of leverans.json) await journal.artifact(row.artifact, await readFile(row.path), { contentType: 'application/json' });
+      const seen = new Set();
+      for (const row of leverans.klipp) {
+        signal.throwIfAborted();
+        if (seen.has(row.artifact)) continue;
+        seen.add(row.artifact);
+        const bytes = await readFile(row.path);
+        if (bytes.length !== row.size || sha256(bytes) !== row.sha256) throw failure('snabb_steg_ej_klart', `klippet ${row.rel} ändrades under uppladdningen`);
+        await journal.artifact(row.artifact, bytes, { contentType: 'video/mp4' });
+        if (row.v3) await journal.artifact(row.v3Artifact, await readFile(row.v3), { contentType: 'application/json' });
+      }
+      const index = { schema: leverans.schema, namn: leverans.namn, prov: false, json: leverans.json.map(({ rel, artifact }) => ({ rel, artifact })),
+        klipp: leverans.klipp.map(({ rel, sha256: sha, size, artifact, v3Artifact }) => ({ rel, sha256: sha, size, artifact, ...(v3Artifact ? { v3: v3Artifact } : {}) })) };
+      await journal.artifact('leverans.json', `${JSON.stringify(index, null, 2)}\n`, { contentType: 'application/json' });
+    });
+    const counts = result.klippkarta ?? {};
+    return { summary: `Klippkartan för ${p.etikett}: ${counts.klipp ?? leverans.klipp.length} klipp i facken, standardvila ${counts.vila ?? '–'}, ${counts.varianter ?? 0} varianter och ${counts.talfack ?? 0} talfack. Leveransen ligger i jobbets mapp.` };
+  }
+
+  const STEPS = Object.freeze({ plan, portratt, dealer, klippkarta });
+  return async function runSnabb(context) {
+    const step = STEPS[context.job.payload.steg];
+    if (!step) throw failure('snabb_steg_okant', context.job.payload.steg);
+    return step({ env: {}, ...context });
+  };
+}

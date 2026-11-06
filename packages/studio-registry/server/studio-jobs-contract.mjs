@@ -115,7 +115,47 @@ export const STUDIO_JOB_KINDS = Object.freeze({
       return result;
     },
   }),
+  // Snabbjobbet (/skapa/snabb): en dealer ur ett foto och/eller en beskrivning, som en kedja av jobb med ett
+  // steg per jobb (packages/studio-registry/server/snabb-chain.mjs). Bara Studio-servern köar kedjan. Varje jobb
+  // bär kedjans id, sitt nummer och `efter` (föregående jobb): workern hämtar ett jobb först när det i `efter`
+  // har lyckats, och städningen avbryter de köade stegen efter ett steg som misslyckats eller avbrutits
+  // (services/studio-worker/lib/queue.mjs). En worker som inte känner typen lämnar jobben köade, så ordningen
+  // håller även under en deploy. Betalt som snabbläget: ett försök, aldrig automatisk omstart. `tak` är
+  // planens högsta kostnad i credits, den som användaren godkände; workern nekar ett betalt steg över den.
+  snabb: Object.freeze({
+    label: 'Snabbjobb',
+    maxAttempts: 1,
+    leaseSeconds: 900,
+    timeoutSeconds: 4 * 3600,
+    paid: true,
+    validate(payload) {
+      if (!exactKeys(payload, ['kedja', 'nr', 'efter', 'steg', 'namn', 'etikett', 'prov'], ['beskrivning', 'foto', 'tak'])) invalid('Snabbjobbet tar kedja, nr, efter, steg, namn, etikett, prov och för steget valfria beskrivning, foto och tak.');
+      if (!isStudioJobId(payload.kedja)) invalid('kedja ska vara ett jobb-id.');
+      if (!integer(payload.nr, 1, 40)) invalid('nr ska vara 1–40.');
+      if (!SNABB_STEPS.includes(payload.steg)) invalid(`steg ska vara ett av ${SNABB_STEPS.join(', ')}.`);
+      if (!(payload.efter === null || isStudioJobId(payload.efter)) || (payload.steg === 'plan') !== (payload.efter === null)) invalid('efter är föregående jobb; bara planen saknar det.');
+      if (typeof payload.namn !== 'string' || !/^[a-z][a-z0-9-]{1,38}$/.test(payload.namn) || /--|-$/.test(payload.namn)) invalid('namn ska vara gemener, siffror och enkla bindestreck (2–39 tecken).');
+      if (!text(payload.etikett, 80)) invalid('etikett ska vara 1–80 tecken.');
+      if (typeof payload.prov !== 'boolean') invalid('prov ska vara sant eller falskt.');
+      const plan = payload.steg === 'plan';
+      if (!plan && (payload.beskrivning !== undefined || payload.foto !== undefined)) invalid('beskrivning och foto hör till steget plan.');
+      if (plan && payload.tak !== undefined) invalid('tak hör till stegen efter planen.');
+      if (!plan && !integer(payload.tak, 0, 100_000)) invalid('tak ska vara 0–100000 credits.');
+      if (payload.beskrivning !== undefined && !text(payload.beskrivning, 2000)) invalid('beskrivning ska vara 1–2000 tecken.');
+      if (payload.foto !== undefined && !snabbFoto(payload.foto)) invalid('foto ska vara {jobb, sha256, size, typ}.');
+      if (plan && payload.beskrivning === undefined && payload.foto === undefined) invalid('Planen behöver ett foto eller en beskrivning.');
+      return Object.fromEntries(Object.keys(payload).sort().map(key => [key, key === 'foto' ? { ...payload.foto } : payload[key]]));
+    },
+  }),
 });
+
+/** Snabbjobbets steg i ordning (en dealer ur foto och/eller beskrivning): typen snabb, ett steg per jobb. */
+export const SNABB_STEPS = Object.freeze(['plan', 'portratt', 'dealer', 'klippkarta']);
+/** Fotots filtyper i jobbets mapp (artifacts/foto.<typ>) och största storlek i byte. Sidan gör om andra bilder till JPEG. */
+export const SNABB_FOTO_TYPES = Object.freeze({ jpg: 'image/jpeg', png: 'image/png' });
+export const SNABB_FOTO_LIMIT = 4 * 1024 * 1024;
+const snabbFoto = value => exactKeys(value, ['jobb', 'sha256', 'size', 'typ']) && isStudioJobId(value.jobb) && /^[a-f0-9]{64}$/.test(value.sha256 ?? '')
+  && integer(value.size, 1, SNABB_FOTO_LIMIT) && Object.hasOwn(SNABB_FOTO_TYPES, value.typ);
 
 /** Snabblägets steg i ordning (biblioteket: pipelines/snabblage/lib/planera.mjs STEG, utom publicera). */
 export const SNABBLAGE_STEPS = Object.freeze(['plan', 'status', 'portratt', 'bakgrund', 'bord', 'stol', 'dealer', 'placering', 'scen', 'entre', 'loopar', 'lobbymedia', 'paket']);

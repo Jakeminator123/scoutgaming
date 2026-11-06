@@ -1,0 +1,176 @@
+// Snabbjobbet över HTTP (/studio/api/jobs/snabb), under samma Admin-session, scope och ursprungsregler som
+// övriga jobbvägar (studio-jobs-api.mjs gör kontrollerna innan anropet når hit). Sidan /skapa/snabb skickar
+// namn, beskrivning och foto; servern bygger kedjan (packages/studio-registry/server/snabb-chain.mjs) och
+// köar den som Studio-jobb av typen snabb. Webbläsaren väljer aldrig stegen, och läget ligger i kön.
+//
+//   POST /studio/api/jobs/snabb/foto               fotot som rå bild (JPEG eller PNG, högst 4 MB) → 201 {foto}
+//   POST /studio/api/jobs/snabb                    {etikett, beskrivning?, foto?, prov} → 201 {kedja}; köar bara planen
+//   GET  /studio/api/jobs/snabb                    {kedjor, riktigOppen}: de senaste kedjorna
+//   GET  /studio/api/jobs/snabb/<kedja>            {kedja}: stegen med status, jobb och filadresser
+//   POST /studio/api/jobs/snabb/<kedja>/fortsatt   Skapa dealern / Försök igen: köar stegen efter det sista som lyckats
+//   POST /studio/api/jobs/snabb/<kedja>/cancel     begär avbrytning av kedjans oavslutade jobb
+import { createHash, randomUUID } from 'node:crypto';
+import { StudioJobError, SNABB_FOTO_LIMIT, SNABB_FOTO_TYPES, isStudioJobId, isStudioJobTerminal, studioJobBlobKey, validateStudioJobRequest } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
+import { SNABB_KIND, SNABB_PLAN_FILE, SNABB_RIKTIG_OPPEN, readSnabbPlan, snabbChainView, snabbContinuation, snabbDealerId, snabbPlanPayload } from '../../../packages/studio-registry/server/snabb-chain.mjs';
+import { readStudioDocumentJson } from './studio-document-api.mjs';
+
+/** Felkoderna och texterna som sidan visar (studio-jobs-api.mjs lägger dem i sitt felsvar). */
+export const SNABB_MESSAGES = Object.freeze({
+  snabb_foto_ogiltig: 'Fotot ska vara en JPEG- eller PNG-bild på högst 4 MB.',
+  snabb_foto_saknas: 'Fotot finns inte längre. Ladda upp det igen.',
+  snabb_ogiltig: 'Ange ett namn och ett foto eller en beskrivning.',
+  snabb_riktig_stangd: 'Riktiga körningar öppnas när importen till Admin är klar. Använd provkörningen så länge.',
+  snabb_not_found: 'Snabbjobbet finns inte.',
+  snabb_pagar: 'Ett steg körs redan. Vänta tills det är klart.',
+  snabb_klar: 'Dealern är redan klar.',
+  snabb_plan_saknas: 'Planen kunde inte läsas. Försök igen om en stund.',
+  snabb_saknas_i_drift: 'Något som behövs saknas i drift. En riktig körning kan inte starta förrän det finns.',
+  studio_conflict: 'Någon startade samma steg nyss. Läs in sidan igen.',
+});
+const fail = (code, status) => { throw new StudioJobError(code, status); };
+const IMAGE = Object.freeze({ 'image/jpeg': 'jpg', 'image/png': 'png' });
+const headers = Object.freeze({ 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
+const json = (value, status = 200) => Response.json(value, { status, headers });
+
+/** Bildtypen ur de första byten (JPEG, PNG eller WebP), annars null. */
+export function snabbImageType(bytes) {
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'jpg';
+  if (bytes.length >= 8 && [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((value, index) => bytes[index] === value)) return 'png';
+  if (bytes.length >= 12 && bytes.subarray(0, 4).toString('latin1') === 'RIFF' && bytes.subarray(8, 12).toString('latin1') === 'WEBP') return 'webp';
+  return null;
+}
+
+async function readImage(request) {
+  const declared = (request.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
+  if (!Object.hasOwn(IMAGE, declared)) fail('snabb_foto_ogiltig', 400);
+  const length = request.headers.get('content-length');
+  if (length !== null && (!/^\d+$/.test(length) || Number(length) > SNABB_FOTO_LIMIT)) fail('snabb_foto_ogiltig', 413);
+  const reader = request.body?.getReader();
+  if (!reader) fail('snabb_foto_ogiltig', 400);
+  const chunks = []; let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > SNABB_FOTO_LIMIT) { await reader.cancel(); fail('snabb_foto_ogiltig', 413); }
+      chunks.push(Buffer.from(value));
+    }
+  } finally { reader.releaseLock(); }
+  const bytes = Buffer.concat(chunks);
+  const typ = snabbImageType(bytes);
+  if (!typ || typ !== IMAGE[declared] || bytes.length < 1024) fail('snabb_foto_ogiltig', 400);
+  return { bytes, typ };
+}
+async function streamBytes(stream, limit) {
+  const chunks = []; let size = 0;
+  for await (const chunk of stream) { size += chunk.byteLength; if (size > limit) return null; chunks.push(Buffer.from(chunk)); }
+  return Buffer.concat(chunks);
+}
+const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
+const plainText = (value, max) => typeof value === 'string' && value.trim().length >= 1 && value.trim().length <= max ? value.trim().replace(/\s+/g, ' ') : null;
+
+/**
+ * Snabbjobbets vägar. jobs är jobbkön (studio-jobs-store.mjs), files jobbens Blob (studio-job-blob.mjs),
+ * dealerIds de dealers som finns i projektet (ett nytt dealer-id får inte krocka med dem).
+ */
+export function createSnabbApi({ jobs, files, dealerIds = async () => [], base = '/studio/api/jobs', newId = randomUUID, riktigOppen = SNABB_RIKTIG_OPPEN } = {}) {
+  const withFiles = job => ({ ...job, files: { journal: `${base}/${job.id}/files/journal.json`, package: `${base}/${job.id}/files/PAKET.md`, artifacts: `${base}/${job.id}/files/artifacts/` } });
+  async function view(kedja) {
+    const chain = snabbChainView((await jobs.listChain(SNABB_KIND, kedja)).map(withFiles), kedja);
+    if (!chain) fail('snabb_not_found', 404);
+    return chain;
+  }
+  async function plan(chain) {
+    const id = chain.steg[0].job?.id;
+    const found = id ? await files.get(studioJobBlobKey(id, SNABB_PLAN_FILE)) : null;
+    const bytes = found ? await streamBytes(found.stream, 256 * 1024) : null;
+    let value = null;
+    try { value = bytes ? readSnabbPlan(JSON.parse(bytes.toString('utf8'))) : null; } catch { value = null; }
+    if (!value) fail('snabb_plan_saknas', 503);
+    return value;
+  }
+
+  async function create(request, actor) {
+    const body = await readStudioDocumentJson(request);
+    const etikett = plainText(body.etikett, 80), beskrivning = body.beskrivning === undefined || body.beskrivning === '' ? null : plainText(body.beskrivning, 2000);
+    if (!etikett || (body.beskrivning && !beskrivning) || typeof body.prov !== 'boolean' || (!beskrivning && !body.foto)
+      || Object.keys(body).some(key => !['etikett', 'beskrivning', 'foto', 'prov'].includes(key))) fail('snabb_ogiltig', 400);
+    if (!body.prov && !riktigOppen) fail('snabb_riktig_stangd', 422);
+    let foto;
+    if (body.foto !== undefined) {
+      const { jobb, sha256: expected, size, typ } = body.foto ?? {};
+      if (!isStudioJobId(jobb) || !Object.hasOwn(SNABB_FOTO_TYPES, typ) || !/^[a-f0-9]{64}$/.test(expected ?? '') || !Number.isSafeInteger(size)) fail('snabb_ogiltig', 400);
+      // Fotot ska finnas i den mapp som uppladdningen gav, med exakt de bytes som sidan fick svar om.
+      const stored = await files.get(studioJobBlobKey(jobb, `artifacts/foto.${typ}`));
+      const bytes = stored ? await streamBytes(stored.stream, SNABB_FOTO_LIMIT) : null;
+      if (!bytes || bytes.length !== size || sha256(bytes) !== expected) fail('snabb_foto_saknas', 422);
+      foto = { jobb, sha256: expected, size, typ };
+    }
+    // Planjobbets id är kedjans id; med foto är det mappen som fotot redan ligger i.
+    const kedja = foto?.jobb ?? newId();
+    const taken = [...await dealerIds(), ...await jobs.recentNames(SNABB_KIND)];
+    const namn = snabbDealerId(etikett, taken, { prefix: body.prov ? 'prov-' : '' });
+    const job = validateStudioJobRequest({ kind: SNABB_KIND, payload: snabbPlanPayload({ kedja, namn, etikett, prov: body.prov, beskrivning, foto }) });
+    await jobs.enqueueMany([{ id: kedja, request: job }], { actor });
+    return json({ kedja: await view(kedja) }, 201);
+  }
+
+  async function proceed(kedja, actor) {
+    const chain = await view(kedja);
+    if (['kontroll', 'pagar'].includes(chain.lage)) fail('snabb_pagar', 409);
+    if (chain.lage === 'klar') fail('snabb_klar', 409);
+    let tak = 0;
+    if (chain.steg[0].status === 'klart') {
+      // En riktig kedja startar bara när riktiga körningar är öppna och inget saknas i drift. Taket är planens
+      // högsta kostnad, den som sidan visade före Skapa dealern; workern nekar ett betalt steg över den.
+      if (!chain.prov && !riktigOppen) fail('snabb_riktig_stangd', 422);
+      const value = await plan(chain);
+      if (!chain.prov && value.saknas.length) fail('snabb_saknas_i_drift', 422);
+      tak = chain.prov ? 0 : value.kostnad.hogst;
+    }
+    let entries;
+    try { entries = snabbContinuation(await jobs.listChain(SNABB_KIND, kedja), kedja, { tak }); }
+    catch (error) { if (['snabb_pagar', 'snabb_klar', 'snabb_not_found'].includes(error?.code)) fail(error.code, error.code === 'snabb_not_found' ? 404 : 409); throw error; }
+    await jobs.enqueueMany(entries.map(({ id, payload }) => ({ id, request: validateStudioJobRequest({ kind: SNABB_KIND, payload }) })), { actor });
+    return json({ kedja: await view(kedja) }, 202);
+  }
+
+  async function cancel(kedja, actor) {
+    const own = await jobs.listChain(SNABB_KIND, kedja);
+    if (!own.length) fail('snabb_not_found', 404);
+    for (const job of own.filter(row => !isStudioJobTerminal(row.status))) {
+      try { await jobs.requestCancel(job.id, { actor }); }
+      catch (error) { if (error?.code !== 'studio_job_finished') throw error; }
+    }
+    return json({ kedja: await view(kedja) }, 202);
+  }
+
+  return Object.freeze({
+    /** parts är sökvägen efter /snabb; read är GET/HEAD; actor är den inloggade (kontrollerad av studio-jobs-api.mjs). */
+    async handle({ request, parts, read, actor }) {
+      if (parts.length === 0) {
+        if (read) {
+          const ids = await jobs.listChainIds(SNABB_KIND, 8);
+          const kedjor = [];
+          for (const id of ids) { const chain = snabbChainView((await jobs.listChain(SNABB_KIND, id)).map(withFiles), id); if (chain) kedjor.push(chain); }
+          return json({ kedjor, riktigOppen });
+        }
+        return create(request, actor);
+      }
+      if (!read && parts.length === 1 && parts[0] === 'foto') {
+        const { bytes, typ } = await readImage(request);
+        const jobb = newId();
+        await files.put(studioJobBlobKey(jobb, `artifacts/foto.${typ}`), bytes, { contentType: SNABB_FOTO_TYPES[typ] });
+        return json({ foto: { jobb, sha256: sha256(bytes), size: bytes.length, typ } }, 201);
+      }
+      const kedja = parts[0];
+      if (!isStudioJobId(kedja)) fail('snabb_not_found', 404);
+      if (read && parts.length === 1) return json({ kedja: await view(kedja) });
+      if (!read && parts.length === 2 && parts[1] === 'fortsatt') { await readStudioDocumentJson(request); return proceed(kedja, actor); }
+      if (!read && parts.length === 2 && parts[1] === 'cancel') return cancel(kedja, actor);
+      fail('snabb_not_found', 404);
+      return null;
+    },
+  });
+}

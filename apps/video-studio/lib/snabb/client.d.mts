@@ -1,0 +1,44 @@
+export type SnabbStatus = 'vantar' | 'pagar' | 'klart' | 'fel' | 'avbrutet' | 'inte-startat';
+export type SnabbLage = 'kontroll' | 'redo' | 'pagar' | 'klar' | 'stoppad';
+export type SnabbFoto = { jobb: string; sha256: string; size: number; typ: 'jpg' | 'png' };
+export type SnabbStepJob = {
+  id: string; status: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled'; startedAt: string | null; finishedAt: string | null; lastError: string | null;
+  progress: { steps: { id: string; label: string; status: string }[]; note?: string } | null;
+  files: { journal: string; package: string; artifacts: string } | null;
+};
+export type SnabbStep = { steg: 'plan' | 'portratt' | 'dealer' | 'klippkarta'; rubrik: string; text: string; status: SnabbStatus; avbryts: boolean; job: SnabbStepJob | null };
+export type SnabbChain = {
+  kedja: string; namn: string; etikett: string; prov: boolean; foto: 'jpg' | 'png' | null; skapad: string | null; lage: SnabbLage; tak: number | null;
+  avbryts: boolean; planJobb: string | null; steg: SnabbStep[];
+};
+export type SnabbPlan = {
+  schema: 'snabb-plan/1'; namn: string; etikett: string; prov: boolean; foto: boolean;
+  kostnad: { hogst: number; forvantat: number }; steg: { steg: string; hogst: number; forvantat: number }[];
+  tid: { min: number; max: number }; saknas: string[]; tolkning: { dealer: string | null; kladsel: string | null }; varningar: string[];
+};
+export type SnabbJournal = {
+  status: string; summary: string | null; error: string | null;
+  entries: { at: string; type: 'PLAN' | 'BETALT' | 'NOTERING'; step?: string; model?: string; credits?: number | null; note?: string }[];
+  artifacts: { name: string; size: number; sha256: string; contentType: string }[];
+  steps: { id: string; label: string; status: string }[];
+};
+type Options = { fetchImpl?: typeof fetch; signal?: AbortSignal };
+
+export const SNABB_URL: string;
+export const JOBS_URL: string;
+export const SNABB_STATUS_TEXT: Readonly<Record<SnabbStatus, string>>;
+export class SnabbRequestError extends Error { status: number; code: string | null; constructor(message: string, status?: number, code?: string | null); }
+export function snabbErrorMessage(status: number, code?: string | null): string;
+export function uploadSnabbPhoto(blob: Blob, options?: Options): Promise<SnabbFoto>;
+export function createSnabbChain(input: { etikett: string; beskrivning?: string; foto?: SnabbFoto; prov: boolean }, options?: Options): Promise<SnabbChain>;
+export function readSnabbChain(kedja: string, options?: Options): Promise<SnabbChain>;
+export function listSnabbChains(options?: Options): Promise<{ kedjor: SnabbChain[]; riktigOppen: boolean }>;
+export function proceedSnabbChain(kedja: string, options?: Options): Promise<SnabbChain>;
+export function cancelSnabbChain(kedja: string, options?: Options): Promise<SnabbChain>;
+export function snabbArtifactUrl(jobId: string, name: string): string;
+export function readSnabbPlan(planJob: string, options?: Options): Promise<SnabbPlan>;
+export function readSnabbJournal(jobId: string, options?: Options): Promise<SnabbJournal>;
+export function snabbArtifactBlob(jobId: string, name: string, options?: Options): Promise<Blob>;
+export function paidCredits(journals: (SnabbJournal | null | undefined)[]): number;
+export function snabbStepError(lastError: string | null | undefined): string | null;
+export function snabbAdminLinks(namn: string): Readonly<{ dealer: string; spelbord: string }>;

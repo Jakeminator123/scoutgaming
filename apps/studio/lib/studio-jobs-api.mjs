@@ -8,6 +8,7 @@
 //   GET  /studio/api/jobs/<id>                   status, steg och filadresserna nedan
 //   GET  /studio/api/jobs/<id>/files/<namn>      journal.json, PAKET.md eller artifacts/<fil>, ur privat Blob
 //   POST /studio/api/jobs/<id>/cancel            begär avbrytning → 202 {job}
+//   /studio/api/jobs/snabb/…                     snabbjobbet (/skapa/snabb): kedjan av jobb, se snabb-api.mjs
 import { canonicalStudioJson, StudioStorageError, validateActor, validateStudioScope } from '../../../packages/studio-registry/server/document-contract.mjs';
 import { StudioJobError, isStudioJobFileName, isStudioJobId, studioJobBlobKey, validateStudioJobRequest } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
 import { createStudioJobBlob } from '../../../packages/studio-registry/server/studio-job-blob.mjs';
@@ -15,6 +16,7 @@ import { assertNativeStudioRequest, nativeStudioErrorResponse, studioNativeRunti
 import { normalizeNativeStudioRequest } from './studio-native-request.mjs';
 import { readStudioDocumentJson } from './studio-document-api.mjs';
 import { createStudioJobStore } from './studio-jobs-store.mjs';
+import { SNABB_MESSAGES, createSnabbApi } from './snabb-api.mjs';
 
 const headers = Object.freeze({ 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
 const json = (value, status = 200) => Response.json(value, { status, headers });
@@ -32,6 +34,7 @@ const MESSAGES = Object.freeze({
   studio_job_storage_unavailable: 'Jobbens lager är inte konfigurerat här.',
   studio_job_storage_failed: 'Jobbens lager svarade inte. Försök igen.',
   studio_migration_required: 'Jobbkön är inte installerad i databasen ännu (migrering 025).',
+  ...SNABB_MESSAGES,
 });
 function jobsErrorResponse(error) {
   const code = typeof error?.code === 'string' ? error.code : null;
@@ -47,11 +50,14 @@ export function studioJobFiles(base, job) {
   return Object.freeze({ journal: `${base}/${job.id}/files/journal.json`, package: `${base}/${job.id}/files/PAKET.md` });
 }
 
-export function createStudioJobsApi({ authorize, config, repository, store, blob, env = process.env } = {}) {
+export function createStudioJobsApi({ authorize, config, repository, store, blob, env = process.env, dealerIds = null, snabbOptions = {} } = {}) {
   if (typeof authorize !== 'function' || !config || !['/api/admin', '/studio/api/admin'].includes(config.apiBase)) fail('studio_invalid_configuration', 503);
   const scope = validateStudioScope(config.scope), base = `${config.apiBase === '/api/admin' ? '/api' : '/studio/api'}/jobs`;
   const jobs = store ?? createStudioJobStore({ repository, scope });
   const files = blob ?? createStudioJobBlob({ env, client: () => import('@vercel/blob') });
+  // Snabbjobbets nya dealer-id får inte krocka med en dealer som redan finns i projektet.
+  const projectDealerIds = dealerIds ?? (async () => ((await repository.readDocument('project'))?.value?.dealers ?? []).map(row => row.id));
+  const snabb = createSnabbApi({ jobs, files, dealerIds: projectDealerIds, base, ...snabbOptions });
   async function principal(request) {
     const session = await authorize(request);
     if (!session || !['admin', 'superadmin'].includes(session.role)
@@ -95,6 +101,14 @@ export function createStudioJobsApi({ authorize, config, repository, store, blob
         const current = await principal(request);
         if (current.actor !== first.actor || current.role !== first.role) fail('studio_request_rejected', 403);
         return json({ job: withFiles(await jobs.enqueue(job, { actor: first.actor })) }, 201);
+      }
+      if (parts[0] === 'snabb') {
+        await requireReady();
+        if (!read) {
+          const current = await principal(request);
+          if (current.actor !== first.actor || current.role !== first.role) fail('studio_request_rejected', 403);
+        }
+        return await snabb.handle({ request, parts: parts.slice(1), read, actor: first.actor });
       }
       const id = parts[0];
       if (!isStudioJobId(id)) fail('studio_job_not_found', 404);

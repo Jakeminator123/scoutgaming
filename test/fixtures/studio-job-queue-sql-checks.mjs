@@ -9,11 +9,10 @@ import { createStudioJobQueue } from '../../services/studio-worker/lib/queue.mjs
 
 const suffix = () => randomBytes(6).toString('hex');
 
-async function seed(pool, scope, { kind = 'echo', maxAttempts = 3, leaseSeconds = 30, createdAt = null } = {}) {
-  const id = randomUUID();
+async function seed(pool, scope, { kind = 'echo', maxAttempts = 3, leaseSeconds = 30, createdAt = null, payload = { message: 'qa' }, id = randomUUID() } = {}) {
   await pool.query(`INSERT INTO croupier_studio.studio_jobs (environment_id,workspace_id,id,kind,payload,status,attempts,max_attempts,lease_seconds,created_by,created_at,available_at)
-    VALUES ($1,$2,$3::uuid,$4,'{"message":"qa"}'::jsonb,'queued',0,$5,$6,'qa',COALESCE($7::timestamptz,now()),COALESCE($7::timestamptz,now()))`,
-  [scope.environment, scope.workspaceId, id, kind, maxAttempts, leaseSeconds, createdAt]);
+    VALUES ($1,$2,$3::uuid,$4,$8::jsonb,'queued',0,$5,$6,'qa',COALESCE($7::timestamptz,now()),COALESCE($7::timestamptz,now()))`,
+  [scope.environment, scope.workspaceId, id, kind, maxAttempts, leaseSeconds, createdAt, JSON.stringify(payload)]);
   return id;
 }
 const row = async (pool, scope, id) => (await pool.query(`SELECT status,attempts,worker_id,last_error,finished_at IS NOT NULL AS finished,
@@ -129,6 +128,33 @@ export async function runStudioJobQueueSqlChecks({ pool, concurrent = false } = 
       await client.query('ROLLBACK');
     } finally { client.release(); }
     assert.equal((await row(pool, scope, id)).status, 'queued', 'the caller\'s rollback undid the claim');
+  });
+
+  await check('studio jobs: a chain job waits for the job in efter, runs after it succeeded and is cancelled link by link when it did not', async () => {
+    const scope = { environment: `qa_jobs_${suffix()}`, workspaceId: 'integration' };
+    const a = createStudioJobQueue({ pool, scope, workerId: 'qa-worker-a' });
+    const ids = [randomUUID(), randomUUID(), randomUUID()];
+    // All three are queued at once (as Studio does), oldest last, so only the chain decides the order.
+    const plan = await seed(pool, scope, { kind: 'snabb', maxAttempts: 1, id: ids[0], createdAt: '2026-11-06T10:02:00Z', payload: { kedja: ids[0], nr: 1, efter: null, steg: 'plan' } });
+    const second = await seed(pool, scope, { kind: 'snabb', maxAttempts: 1, id: ids[1], createdAt: '2026-11-06T10:00:00Z', payload: { kedja: ids[0], nr: 2, efter: ids[0], steg: 'portratt' } });
+    const third = await seed(pool, scope, { kind: 'snabb', maxAttempts: 1, id: ids[2], createdAt: '2026-11-06T10:01:00Z', payload: { kedja: ids[0], nr: 3, efter: ids[1], steg: 'dealer' } });
+    const first = await a.claim(['snabb']);
+    assert.equal(first.id, plan, 'the later steps wait although they are older');
+    assert.equal(await a.claim(['snabb']), null, 'nothing else runs while the plan runs');
+    assert.equal(await a.finish(first, { status: 'succeeded' }), 'succeeded');
+    const next = await a.claim(['snabb']);
+    assert.equal(next.id, second);
+    assert.equal(await a.finish(next, { status: 'failed', code: 'snabb_steg_ej_klart' }), 'failed');
+    assert.equal(await a.claim(['snabb']), null, 'the step after a failed one never starts');
+    assert.deepEqual((await a.maintain()).cancelled, [third]);
+    assert.deepEqual(await row(pool, scope, third), { status: 'cancelled', attempts: 0, worker_id: null, last_error: 'studio_job_chain_stopped: föregående steg lyckades inte', finished: true, delayed: false });
+    // A chain of queued steps behind a cancelled one is cancelled in one maintenance pass.
+    const head = await seed(pool, scope, { kind: 'snabb', maxAttempts: 1, payload: { kedja: ids[0], nr: 4, efter: second, steg: 'dealer' } });
+    const tail = await seed(pool, scope, { kind: 'snabb', maxAttempts: 1, payload: { kedja: ids[0], nr: 5, efter: head, steg: 'klippkarta' } });
+    assert.deepEqual((await a.maintain()).cancelled.sort(), [head, tail].sort());
+    // An echo job (no efter) is not affected.
+    const free = await seed(pool, scope);
+    assert.equal((await a.claim(['echo', 'snabb'])).id, free);
   });
 
   if (concurrent) await check('studio jobs: FOR UPDATE SKIP LOCKED gives two concurrent workers two different jobs without waiting', async () => {

@@ -55,6 +55,45 @@ export function createStudioJobStore({ repository, scope, newId = randomUUID } =
         return studioJobView(await read(client, id));
       });
     },
+    /**
+     * Köar flera jobb med givna id i en transaktion (snabbjobbets kedja, apps/studio/lib/snabb-api.mjs): alla
+     * eller inget. Ett id som redan finns (samma begäran två gånger) ger 409 studio_conflict.
+     */
+    async enqueueMany(entries, { actor }) {
+      if (typeof actor !== 'string' || !actor) throw new StudioStorageError('studio_request_rejected', 403);
+      if (!Array.isArray(entries) || !entries.length || entries.length > 40) throw new StudioStorageError('studio_invalid_request', 400);
+      for (const entry of entries) requireId(entry?.id);
+      return run(async client => {
+        const views = [];
+        for (const { id, request } of entries) {
+          const inserted = await query(client, `/* studio-jobs:enqueue-chain */ INSERT INTO croupier_studio.studio_jobs
+            (environment_id,workspace_id,id,kind,payload,status,attempts,max_attempts,lease_seconds,created_by)
+            VALUES ($1,$2,$3::uuid,$4,$5::jsonb,'queued',0,$6,$7,$8) ON CONFLICT DO NOTHING RETURNING id::text AS id`,
+          [id, request.kind, canonicalStudioJson(request.payload), request.maxAttempts, request.leaseSeconds, actor]);
+          if (inserted.rows[0]?.id !== id) throw new StudioStorageError('studio_conflict', 409);
+          views.push(studioJobView(await read(client, id)));
+        }
+        return views;
+      });
+    },
+    /** Alla jobb av en typ som hör till en kedja (payload.kedja), i kedjans ordning. */
+    async listChain(kind, kedja) {
+      requireId(kedja);
+      return run(async client => (await query(client, `/* studio-jobs:list-chain */ SELECT ${COLUMNS} ${FROM}
+        WHERE j.environment_id=$1 AND j.workspace_id=$2 AND j.kind=$3 AND j.payload->>'kedja'=$4
+        ORDER BY j.created_at, j.id LIMIT 200`, [kind, kedja])).rows.map(studioJobView));
+    },
+    /** Kedjornas id, senast startade först (planjobben: payload.steg = 'plan'). */
+    async listChainIds(kind, limit = 10) {
+      return run(async client => [...new Set((await query(client, `/* studio-jobs:list-chains */ SELECT j.payload->>'kedja' AS kedja FROM croupier_studio.studio_jobs j
+        WHERE j.environment_id=$1 AND j.workspace_id=$2 AND j.kind=$3 AND j.payload->>'steg'='plan'
+        ORDER BY j.created_at DESC, j.id DESC LIMIT $4`, [kind, Math.min(50, Math.max(1, limit)) * 4])).rows.map(row => row.kedja).filter(isStudioJobId))].slice(0, limit));
+    },
+    /** Namnen (payload.namn) i de senaste jobben av en typ: snabbjobbets dealer-id får inte krocka med en pågående kedja. */
+    async recentNames(kind) {
+      return run(async client => (await query(client, `/* studio-jobs:recent-names */ SELECT DISTINCT j.payload->>'namn' AS namn FROM croupier_studio.studio_jobs j
+        WHERE j.environment_id=$1 AND j.workspace_id=$2 AND j.kind=$3 AND j.payload ? 'namn'`, [kind])).rows.map(row => row.namn).filter(Boolean));
+    },
     async get(id) {
       requireId(id);
       return run(async client => studioJobView(await read(client, id)));

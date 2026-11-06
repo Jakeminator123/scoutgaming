@@ -15,6 +15,7 @@ import { runStudioJobQueueSqlChecks } from '../fixtures/studio-job-queue-sql-che
 import { planStudioMigrations, applyStudioMigrations } from '../../ops/neon-studio/migrations.mjs';
 import { createStudioRepository } from '../../packages/studio-registry/server/document-repository.mjs';
 import { validateStudioJobRequest } from '../../packages/studio-registry/server/studio-jobs-contract.mjs';
+import { snabbChainView, snabbContinuation, snabbPlanPayload } from '../../packages/studio-registry/server/snabb-chain.mjs';
 import { createStudioJobStore } from '../../apps/studio/lib/studio-jobs-store.mjs';
 import { createStudioJobQueue } from '../../services/studio-worker/lib/queue.mjs';
 import { WORKER_ROLES, assertWorkerRole } from '../../services/studio-worker/lib/config.mjs';
@@ -147,10 +148,38 @@ test('Studio enqueues and cancels as the app role; the worker claims, heartbeats
   assert.deepEqual((await store.list()).map(row => [row.id, row.status]), [[job.id, 'cancelled']]);
 });
 
-test('queue semantics on PostgreSQL: claim order, retries, stale running jobs, cancellation and the attempt fence', async () => {
+test('Studio queues a snabb chain in one transaction as the app role, lists it, and the worker runs it in order', async () => {
+  const env = await database(), scope = { environment: 'qa_jobs_chain', workspaceId: 'integration' };
+  const store = createStudioJobStore({ repository: createStudioRepository({ pool: env.app, scope }), scope });
+  const kedja = '6f1c2b3a-4d5e-4f60-8a71-000000000501';
+  const plan = { id: kedja, request: validateStudioJobRequest({ kind: 'snabb', payload: snabbPlanPayload({ kedja, namn: 'anna', etikett: 'Anna', prov: true, beskrivning: 'kvinna' }) }) };
+  assert.deepEqual((await store.enqueueMany([plan], { actor: 'admin-qa' })).map(row => [row.id, row.status, row.maxAttempts]), [[kedja, 'queued', 1]]);
+  await assert.rejects(store.enqueueMany([plan], { actor: 'admin-qa' }), error => error.code === 'studio_conflict' && error.statusCode === 409);
+  const queue = createStudioJobQueue({ pool: env.worker, scope, workerId: 'qa-chain-worker' });
+  const first = await queue.claim(['snabb']);
+  assert.equal(first.id, kedja);
+  assert.equal(await queue.finish(first, { status: 'succeeded' }), 'succeeded');
+  const rest = snabbContinuation(await store.listChain('snabb', kedja), kedja, { tak: 0 });
+  await store.enqueueMany(rest.map(({ id, payload }) => ({ id, request: validateStudioJobRequest({ kind: 'snabb', payload }) })), { actor: 'admin-qa' });
+  // A conflict on any row writes none: the same continuation again changes nothing.
+  await assert.rejects(store.enqueueMany(rest.map(({ id, payload }) => ({ id, request: validateStudioJobRequest({ kind: 'snabb', payload }) })), { actor: 'admin-qa' }), error => error.code === 'studio_conflict');
+  const listed = await store.listChain('snabb', kedja);
+  assert.deepEqual(listed.map(row => row.payload.steg).sort(), ['dealer', 'klippkarta', 'plan', 'portratt']);
+  assert.deepEqual(await store.listChainIds('snabb'), [kedja]);
+  assert.deepEqual(await store.recentNames('snabb'), ['anna']);
+  for (const steg of ['portratt', 'dealer', 'klippkarta']) {
+    const job = await queue.claim(['snabb']);
+    assert.equal(job.payload.steg, steg);
+    assert.equal(await queue.claim(['snabb']), null, `nothing passes ${steg} while it runs`);
+    await queue.finish(job, { status: 'succeeded' });
+  }
+  assert.equal(snabbChainView(await store.listChain('snabb', kedja), kedja).lage, 'klar');
+});
+
+test('queue semantics on PostgreSQL: claim order, retries, stale running jobs, cancellation, chains and the attempt fence', async () => {
   const env = await database();
   const { checks } = await runStudioJobQueueSqlChecks({ pool: env.migrator });
-  assert.equal(checks.length, 6);
+  assert.equal(checks.length, 7);
 });
 
 test('the worker role file refuses the old database and a console-created role', async () => {
