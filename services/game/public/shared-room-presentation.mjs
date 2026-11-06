@@ -268,7 +268,8 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
                 // Repeated frozen frames do not prove a live clip. A new verified
                 // fallback may start at zero, but selection alone renews no lease.
                 if(Number.isFinite(time)&&time>=0&&time>lastFrame){lastFrame=time;shown=true;arm();}
-                if(token!==undefined&&!committed.has(index))cards.frame(token,time);}});})]);
+                if(token!==undefined&&!committed.has(index)){cards.frame(token,time);
+                  const prop=cards.prop?.(token,time);composition?.setPropCard?.(prop?.rect??null,prop?.plane,time);}}});})]);
             if(!left){
               clip.signal.throwIfAborted();completed=outcome;
               if(completed===false&&!soundUnavailable)onError('shared_room_media_unavailable');

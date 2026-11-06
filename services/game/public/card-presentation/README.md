@@ -31,6 +31,13 @@ fallback. These must not be reported as calibrated hand contact. No filmed
 collection/pickup integration is claimed. Visual approval requires browser review;
 passing these tests alone does not establish that approval.
 
+## The filmed card
+
+A dealer clip carries its own prop: a white card, and a black one for the hole card. `filmedPropRect` names the part of
+the film the game's card stands in for, and `local-card-overlay` hands it to the composition, which keys it out with
+the dealer's skin left in place (`scene.propCard`). Along the track that is the tracked card, from its landing frame also
+the resting card. The rectangle stays out until the next clip is prepared, so a held last frame does not bring it back.
+
 ## Hole/flip and preparation — 2026-09-29
 
 Source `public/media/deal/hole.mp4` and `flip.mp4` copied byte-for-byte into
