@@ -304,3 +304,16 @@ test('a lane with a miljöbild still starts a preview and the illustration never
   assert.equal((await f.api.handle(f.request(`/api/studio-preview/${session.sessionId}/layers/${illustration.id}`))).status,404,'nor served as a preview layer');
   assert.deepEqual(f.project,saved);
 });
+
+test('a preview takes the detail its scene places and leaves the library\'s other details and lobby media out',async t=>{
+  const f=fixture(t),lane=f.project.lanes[0];
+  const material=(n,role,sha)=>{const row={...f.layer,id:`20000000-0000-4000-8000-0000000000c${n}`,role,label:`Material ${n}`,sha256:sha.repeat(64),contentType:'image/png',width:960,height:550};
+    delete row.game;row.pathname=layerAssetPath(row);f.project.layerAssets.push(row);return row;};
+  const placed=material(1,'detail','1'),unplaced=material(2,'detail','2'),portrait=material(3,'portrait','3');
+  lane.composition={...(lane.composition??defaultCompositionSettings()),details:[{kind:'sko',assetId:placed.id,x:.68,y:.3,width:.44}]};
+  const session=await start(f),entry=await f.api.handle(f.request(session.entryUrl));
+  assert.equal(entry.status,200,'Admins provspel opens with details and lobby media in the library');
+  const html=await entry.text();
+  assert.ok(html.includes(placed.id),'the placed detail reaches the game');
+  for(const row of [unplaced,portrait])assert.equal(html.includes(row.id),false,`${row.role} stays out of the game`);
+});
