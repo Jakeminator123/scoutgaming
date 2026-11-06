@@ -12,7 +12,8 @@ import { bindClip, bindNativeFilmedBank, clipSlots, clipsForSlot, configuredClip
 import { readIdleVideoDuration } from '../../../../lib/idle-video-duration.mjs';
 import type { StudioProject } from '../../../../../../packages/presentation/contracts/studio-model.mjs';
 import Link, { replaceContext, usePathname, useSearchParams } from '../../../runtime/navigation';
-import {isInternalAdminPathname,isStudioAdminRoute,parseAdminPath} from '../../../runtime/admin-routing.mjs';
+import {isInternalAdminPathname,isStudioAdminRoute,leavesAdminNextPage,parseAdminPath} from '../../../runtime/admin-routing.mjs';
+import {createPartnerLeaveGuard} from '../../../../components/partner/partner-navigation-guard.mjs';
 import { groupSlots, affectedRooms, slotCaption, slotExplanation, layoutClipCards, clipLibraryForSlot, clipVariantChoices } from '../../lib/studio-layout.mjs';
 import { StudioSpeechPanel } from './studio-speech-panel';
 import { StudioLifecyclePanel } from './studio-lifecycle-panel';
@@ -231,7 +232,10 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
   }, [path, search, operator?.id, room?.id, compositionId, lane?.id, dealer?.id, game]);
   useEffect(() => {
     const blocked = () => busyRef.current || heldRef.current || dirty || configDirty || Boolean(pending) || intakePending>0;
-    const unload = (event:BeforeUnloadEvent) => { if (blocked()) { event.preventDefault(); event.returnValue = ''; } };
+    // A running save or publication is never left. The same guard as the Partner portal: once the person has
+    // agreed to leave a Next page, the browser does not ask again.
+    const guard=createPartnerLeaveGuard({isDirty:blocked,confirmLeave:()=>!busyRef.current&&!heldRef.current&&confirm('Det finns ett osparat utkast. Lämna sidan och kasta utkastet?')});
+    const unload=guard.beforeUnload;
     const leave = (event:Event) => {
       const target = (event as CustomEvent<{href:string}>).detail?.href;
       if (target) {
@@ -270,11 +274,13 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
     const click = (event:MouseEvent) => {
       const anchor = (event.target as Element)?.closest?.('a'); if (!anchor || event.defaultPrevented || navigationKeepsStudioTab(event,anchor) || !blocked()) return;
       const target=new URL(anchor.href,location.origin);
+      // On a Next page no sibling page keeps this draft mounted: another path leaves it.
+      if(!anchor.target&&leavesAdminNextPage(location.pathname,target.pathname)){if(!guard.requestLeave()){event.preventDefault();event.stopPropagation();}return;}
       if(target.origin===location.origin&&isInternalAdminPathname(target.pathname)&&!anchor.target)return;
       if (busyRef.current || heldRef.current || !confirm('Det finns ett osparat utkast. Lämna sidan och kasta utkastet?')) { event.preventDefault(); event.stopPropagation(); }
     };
-    window.addEventListener('beforeunload',unload); window.addEventListener('scout:navigate',leave); document.addEventListener('click',click,true);
-    return () => { window.removeEventListener('beforeunload',unload); window.removeEventListener('scout:navigate',leave); document.removeEventListener('click',click,true); };
+    window.addEventListener('beforeunload',unload); window.addEventListener('pageshow',guard.reset); window.addEventListener('scout:navigate',leave); document.addEventListener('click',click,true);
+    return () => { window.removeEventListener('beforeunload',unload); window.removeEventListener('pageshow',guard.reset); window.removeEventListener('scout:navigate',leave); document.removeEventListener('click',click,true); };
   }, [dirty,pending,configDirty,intakePending,registry,operator?.id,room?.id,compositionId,dealer?.id,game,gameExplicit]);
 
   // Every map write runs here, one at a time. The outcome is returned for Spara och publicera, which needs to know.
@@ -475,7 +481,7 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
   // The environment editor under Miljöer gets the map's company and table, so Publicera sparad placering for that
   // company is one click away, as the retired layers panel was.
   const scenesHref=environmentHref(lane?.id,{...(operator?{operator:operator.id}:{}),...(room?{table:room.id}:{}),...(game==='roulette'?{game}:{})});
-  const dealerHref=(flik:string,extra:Record<string,string>={})=>dealer?`/admin/dealers/${encodeURIComponent(dealer.id)}?`+new URLSearchParams({flik,...extra}):'/admin/dealers';
+  const dealerHref=(flik:string,extra:Record<string,string>={})=>dealer?`${dealerRoute?.dealerId===dealer.id?dealerRoute.base:`/admin/dealers/${encodeURIComponent(dealer.id)}`}?`+new URLSearchParams({flik,...extra}):'/admin/dealers';
   function togglePanel(next:typeof panel) {openPanel(panel===next?null:next);}
   const resourceEditor=Boolean(resourcePanel(panel));
   // Under the dealer nav, Röst och tal and Inställningar are tabs: the tab row names them and leads away,

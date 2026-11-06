@@ -18,6 +18,7 @@ import { createStudioProjectBindings } from '../../../../packages/presentation/s
 import { wrapNativePresentationRepository } from '../../lib/presentation-runtime-readiness.mjs';
 import { createNativePresentationMutationTransaction } from '../../lib/studio-native-runtime.mjs';
 import { createSnabbImport, planSnabbImport, snabbMediaId, SnabbImportError } from '../../lib/dealers/snabb-import.mjs';
+import { syntheticSnabbDelivery } from '../../../../test/fixtures/snabb-delivery.mjs';
 
 // Snabbimporten (dealerns del av robot-import.mjs) på riktig PostgreSQL-SQL (PGlite med Studios migreringar) och
 // Admins egna serverfunktioner. Syntetisk leverans med små byte-klipp; ingen Neon, ingen Blob, inget nätverk.
@@ -29,48 +30,7 @@ const hash = value => createHash('sha256').update(value).digest('hex');
 const mp4 = rel => Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypisom'), Buffer.from(`syntetiskt klipp ${rel}`)]);
 
 /** En leverans som workerns leverans.mjs skriver den: klippkarta, vila, profil, manifest och varje klipp per rel. */
-function syntheticDelivery() {
-  const files = new Map(), v3 = new Set();
-  const add = rel => { const bytes = mp4(rel); files.set(rel, bytes); return { sha256: hash(bytes), size: bytes.length }; };
-  const clips = [], takeSha = new Map();
-  for (const take of paow.takes) {
-    const slot = filmedTakePlacement(take), file = `snabb_${take.key.replace(':', '_')}.mp4`, bytes = add(`admin_export/klipp/${file}`);
-    takeSha.set(take.key, bytes.sha256);
-    clips.push({ file, slotId: `${slot.eventId}/${slot.situation}`, eventId: slot.eventId, situation: slot.situation, kind: 'action', startPose: take.startPose, endPose: take.endPose,
-      takeKey: take.key, target: take.target, variant: take.variant || 'base', ...bytes, frames: take.frames, fps: 24, hasAudio: false });
-  }
-  for (const [situation, startPose, endPose, file] of [['to-shoe', 'VILA', 'REDO', 'snabb_vila_till_redo.mp4'], ['from-shoe', 'REDO', 'VILA', 'snabb_redo_till_vila.mp4']]) {
-    clips.push({ file, slotId: `transition.shoe/${situation}`, eventId: 'transition.shoe', situation, kind: 'transition', startPose, endPose, ...add(`admin_export/klipp/${file}`), frames: 30, fps: 24 });
-  }
-  const idle = (file, extra) => ({ file, folder: 'vila', slotId: 'idle.ready/', eventId: 'idle.ready', situation: '', kind: 'idle', startPose: 'VILA', endPose: 'VILA', ...add(`vila/${file}`), fps: 24, ...extra });
-  clips.push(idle('snabb_vila_andning_01.mp4', { frames: 48, role: 'standard', v3Manifest: 'vila/snabb_vila_andning_01.mp4.v3.json' }));
-  v3.add('vila/snabb_vila_andning_01.mp4');
-  clips.push(idle('snabb_vila_blick_01.mp4', { frames: 36, role: 'variant', behaviour: true }));
-  clips.push(idle('snabb_vila_ler_01.mp4', { frames: 30, role: 'variant', behaviour: true }));
-  // Helscen: dealerplansversionen (grön, 1080×1920) laddas inte upp; helscensklippet 1920×1080 gör det.
-  clips.push({ file: 'snabb_scen_enter_plan.mp4', slotId: 'transition.scene/enter', eventId: 'transition.scene', situation: 'enter', kind: 'transition', startPose: 'TOM', endPose: 'VILA',
-    fullScene: false, width: 1080, height: 1920, ...add('admin_export/klipp/snabb_scen_enter_plan.mp4'), frames: 72, fps: 24 });
-  clips.push({ file: 'snabb_scen_exit_full.mp4', folder: 'scen', slotId: 'transition.scene/exit', eventId: 'transition.scene', situation: 'exit', kind: 'transition', startPose: 'VILA', endPose: 'TOM',
-    fullScene: true, width: 1920, height: 1080, ...add('scen/snabb_scen_exit_full.mp4'), frames: 72, fps: 24 });
-  const gesture = { file: 'snabb_gest_mun_01.mp4', ...add('gest/snabb_gest_mun_01.mp4'), frames: 48, fps: 24, hasAudio: false, kind: 'speech', silentGesture: true };
-  const speechSlots = NATIVE_ROOM_SPEECH_SLOTS.map(situation => {
-    const eventId = speechSlotEventId(situation);
-    return { slotId: `${eventId}/${situation}`, eventId, situation, lineId: situation, file: gesture.file, sha256: gesture.sha256, role: 'standard',
-      classification: { label: gesture.file, notes: 'Tyst gest, platshållare.', dealerId: DEALER.id, kind: 'speech', eventId, situation, role: 'standard', playback: 'once', silentGesture: true } };
-  });
-  const filmedProfile = { version: paow.version, id: 'factory-snabb-0001', game: paow.game, derivedFrom: paow.id, plane: paow.plane, card: paow.card, positions: paow.positions, tracks: paow.tracks,
-    takes: paow.takes.map(take => ({ ...take, sha256: takeSha.get(take.key), repositoryPath: `dealer-factory/snabb/snabb_${take.key.replace(':', '_')}.mp4` })) };
-  const klippkarta = { schemaVersion: 1, dealer: 'snabb', adminDealerId: DEALER.id, profileId: filmedProfile.id, derivedFrom: paow.id, counts: { clips: clips.length, behaviours: 2 },
-    vila: ['snabb_vila_andning_01.mp4'], behaviours: ['vila/snabb_vila_blick_01.mp4', 'vila/snabb_vila_ler_01.mp4'], clips, gesture, speechSlots };
-  const vila = { schemaVersion: 1, dealer: 'snabb', variants: [
-    { file: 'snabb_vila_blick_01.mp4', description: 'Blickar åt sidan', use: 'automatic', automatic: { averageEveryMs: 45000, jitterMs: 15000, cooldownMs: 30000, maxPerMinute: 1 } },
-    { file: 'snabb_vila_ler_01.mp4', use: 'manual' }] };
-  const dealerManifest = { tool: 'dealer-factory 1.7.0' };
-  const leverans = { schema: 'snabb-leverans/1', namn: 'snabb', prov: false,
-    json: [['klippkarta.json', 'klippkarta.json'], ['vila.json', 'vila.json'], ['admin_export/filmed_profile.json', 'filmed-profile.json'], ['dealer_manifest.json', 'dealer-manifest.json']].map(([rel, artifact]) => ({ rel, artifact })),
-    klipp: [...files].sort(([a], [b]) => a.localeCompare(b)).map(([rel, bytes]) => ({ rel, sha256: hash(bytes), size: bytes.length, artifact: `${hash(bytes)}.mp4`, ...(v3.has(rel) ? { v3: `${hash(bytes)}.v3.json` } : {}) })) };
-  return { files, leverans, klippkarta, vila, filmedProfile, dealerManifest };
-}
+const syntheticDelivery = () => syntheticSnabbDelivery(DEALER);
 const planInput = d => ({ dealer: DEALER, leverans: d.leverans, klippkarta: d.klippkarta, vila: d.vila, filmedProfile: d.filmedProfile, dealerManifest: d.dealerManifest });
 const refused = (work, pattern) => assert.throws(work, error => error instanceof SnabbImportError && error.code === 'studio_snabb_import_invalid' && pattern.test(error.detail), String(pattern));
 
@@ -297,4 +257,25 @@ test('ett avbrutet anrop återupptas utan dubbletter, och en dealer i papperskor
   privateMedia: { put: async () => assert.fail('ingen Blob-skrivning'), get: async () => new Response(null, { status: 404 }) } });
   await assert.rejects(blocked.run({ leveransJobId: JOB, dealer: DEALER, actor: 'Admin' }),
     error => error.code === 'studio_snabb_import_conflict' && error.statusCode === 409 && /papperskorgen/.test(error.detail) && error.phase === 'dealer');
+});
+
+test('dealern är bunden till kedjan: en ny dealer får bindningen före den skapas, och en dealer som inte är kedjans fylls aldrig på', async t => {
+  // Bindningen i två steg: claim före createDealer och confirm efter; bara en bekräftad bindning äger dealern.
+  const memory = (owned = false) => { const state = { owned, claims: 0, confirms: 0 };
+    return { state, owned: async () => state.owned, claim: async () => { state.claims += 1; }, confirm: async () => { state.confirms += 1; state.owned = true; } }; };
+  // Samma kedja: bindningen sparas före dealern och gäller för varje fortsättning tills importen är klar.
+  const f = await fixture(t), ours = memory();
+  let result;
+  for (let call = 0; call < 100 && !result?.done; call += 1) result = await run(f, { budgetMs: 50, binding: ours });
+  assert.equal(result.done, true);
+  assert.deepEqual([ours.state.claims, ours.state.confirms, (await f.project()).value.dealers.some(row => row.id === DEALER.id)], [1, 1, true]);
+
+  // En annan kedja (eller ingen bindning alls) med samma dealer-id: nekas innan något skrivs, även i provkörningen.
+  const g = await fixture(t);
+  await run(g, { budgetMs: 0 });
+  const before = (await g.raw.listMedia({ limit: 5000 })).length;
+  for (const options of [{ budgetMs: 50, binding: memory(false) }, { dryRun: true, binding: memory(false) }]) {
+    await assert.rejects(run(g, options), error => error.code === 'studio_snabb_import_conflict' && /skapades inte av det här snabbjobbet/.test(error.detail) && error.phase === 'dealer', JSON.stringify(Object.keys(options)));
+  }
+  assert.equal((await g.raw.listMedia({ limit: 5000 })).length, before, 'no clip was added to a dealer that is not the chain\'s');
 });

@@ -1,6 +1,6 @@
 // Dealers i nya Admin: en rad per dealer som inte är arkiverad.
 import { byName, layerAssetImage } from './admin-list-view.mjs';
-import { oldAdminHref } from './admin-menu.mjs';
+import { dealerHref } from './dealer-page.mjs';
 
 const initials = name => name.trim().split(/\s+/).slice(0, 2).map(word => word[0] ?? '').join('').toUpperCase();
 
@@ -26,6 +26,6 @@ export function dealerRows({ dealers, rooms, project, coverageOf }) {
   return dealers.filter(dealer => !dealer.archived).map(dealer => ({
     id: dealer.id, name: dealer.name, initials: initials(dealer.name), image: lobbyImage(project, dealer.id),
     tables: tablesLine(open.filter(room => room.dealers.some(row => row.id === dealer.id)).length),
-    clips: clipBadge(coverage(dealer.id)), href: oldAdminHref(`/dealers/${encodeURIComponent(dealer.id)}`),
+    clips: clipBadge(coverage(dealer.id)), href: dealerHref(dealer.id),
   })).sort(byName);
 }
