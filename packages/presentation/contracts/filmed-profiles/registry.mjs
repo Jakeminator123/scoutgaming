@@ -51,11 +51,11 @@ export function validateTableStandard(value) {
 const freeze = value => Object.freeze({ ...value, ...(value.alternatives ? { alternatives: Object.freeze(value.alternatives.map(row => Object.freeze({ ...row }))) } : {}) });
 const BANKS = new Map([
   [PAOW_KEVIN_PROFILE.id, Object.freeze({ label: 'PAOW',
-    // Measured 2026-11-05 for Orbit (robot), whose landings are PAOW's: 33-bord-3d-v2 (bord-3d-v2-c917dcd3b17b)
-    // fills the 16:9 scene; Kevin's olive table (olive-blackjack-v1, Vera's values) is the alternative.
-    tableStandard: freeze(validateTableStandard({ tableSha256: 'c917dcd3b17b708abed9062b43390f70f67a64245a975e4e573c4128c6f4ae1c',
-      label: 'bord-3d-v2 (valnöt och smaragd, 1920×1080)',
-      alternatives: [{ tableSha256: '4dca31a10e2940648c51571cfa11c4cc0633b25056cc120c5b6390ab28f33f33', label: 'Kevins olivbord (olive-blackjack-v1, 2048×768)' }] })) })],
+    // Jakob 2026-11-06: the wide table with the thick leather rail (olive-blackjack-v1, Vera's values, measured
+    // 2026-11-05 for PAOW's landings) is the standard; bord-3d-v2 (bord-3d-v2-c917dcd3b17b) is the alternative.
+    tableStandard: freeze(validateTableStandard({ tableSha256: '4dca31a10e2940648c51571cfa11c4cc0633b25056cc120c5b6390ab28f33f33',
+      label: 'Breda bordet, oliv (olive-blackjack-v1, 2048×768)',
+      alternatives: [{ tableSha256: 'c917dcd3b17b708abed9062b43390f70f67a64245a975e4e573c4128c6f4ae1c', label: 'bord-3d-v2 (valnöt och smaragd, 1920×1080)' }] })) })],
   [DRAGAN_KEVIN_PROFILE.id, Object.freeze({ label: 'Dragan', tableStandard: null })],
 ]);
 /** A bank's name in Admin ("PAOW"), else its profile id. */

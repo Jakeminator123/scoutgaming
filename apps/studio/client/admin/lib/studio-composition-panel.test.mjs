@@ -373,12 +373,15 @@ test('inside the environment editor the panel leaves publication, the room list 
 });
 
 // Standardbord (2026-11-05): the dealer's film bank names a table graphic with a measured placement in its manifest.
+// PAOW's standard is the wide olive table (Jakob 2026-11-06); bord-3d-v2 is its alternative.
 function standardHarness(lane=()=>{},{inView}={}){
   const h=panelHarness(),t2=tableAssetFor(T2_V2_MANIFEST,'00000000-0000-4000-8000-000000000011','Bord 3D v2');
   const olive=tableAssetFor(OLIVE_MANIFEST,'00000000-0000-4000-8000-000000000012','Olivbordet');
   h.props.project.layerAssets=[t2,olive];lane(h.props.project.lanes[0],{t2,olive});h.props.project=validateProject(h.props.project);h.props.savedProject=structuredClone(h.props.project);
   const read=tableId=>tableStandard.tableStandardFor({dealerId:'astrid',project:h.props.project,manifests:[T2_V2_MANIFEST,OLIVE_MANIFEST],tableId});
-  h.standard.read={standard:read(inView==='olive'?olive.id:undefined),bankStandard:read(),dealerSplit:{y:.381,applied:false}};
+  // As the server reads it: the contact row of the placement in view, named but not applied.
+  const standard=read(inView==='t2'?t2.id:undefined),split=standard?.placement?.dealerSplit;
+  h.standard.read={standard,bankStandard:read(),dealerSplit:split?{...split,applied:false}:null};
   const row=()=>nodes(h.render(),n=>n.type===h.TableStandardRow)[0];
   const edit=()=>nodes(h.render(),n=>n.type==='button'&&text(n)==='Redigera gemensam miljö')[0].props.onClick();
   return {...h,t2,olive,row,edit};
@@ -391,35 +394,36 @@ test('Placera shows the Standardbord row; a new environment gets the standard in
   h.edit();h.render();
   assert.equal(h.edits.length,1,'the prefill is one draft edit');
   const lane=h.props.project.lanes[0];
-  assert.deepEqual(lane.composition.desktop.table,{width:1,x:0,y:0});assert.deepEqual(lane.composition.mobile.table,{width:3.160494,x:0,y:0});
-  assert.deepEqual(lane.layers.table,{enabled:true,default:h.t2.id,allowed:[h.t2.id]},'the standard table graphic is chosen');
+  assert.deepEqual(lane.composition.desktop.table,{width:1.27,x:0,y:.18});assert.deepEqual(lane.composition.mobile.table,{width:3.35,x:0,y:.21});
+  assert.deepEqual(lane.layers.table,{enabled:true,default:h.olive.id,allowed:[h.olive.id]},'the standard table graphic is chosen');
   assert.equal(Object.hasOwn(lane.composition,'dealerSplit'),false);
   h.render();h.render();assert.equal(h.edits.length,1,'never twice');
   const view=h.row().props.view;assert.equal(view.action,false);assert.match(view.detail,/miljön använder standarden$/);
 });
 test('an environment with its own placement keeps it; Återställ till standarden sets the standard on request',()=>{
-  const h=standardHarness(lane=>{lane.composition=settings.defaultCompositionSettings();lane.composition.desktop.table={width:1.27,x:0,y:.18};});
+  const h=standardHarness(lane=>{lane.composition=settings.defaultCompositionSettings();lane.composition.desktop.table={width:1.1,x:0,y:.05};});
   h.edit();h.render();assert.equal(h.edits.length,0,'own placement is not prefilled');
   const row=h.row();assert.equal(row.props.view.action,true);assert.equal(row.props.disabled,false);
-  assert.equal(row.props.view.note,'Kontaktraden sparas först när spelmotorn läser v48.');
+  assert.equal(row.props.view.note,null,'the olive placement has no contact row');
   row.props.onReset();
-  assert.equal(h.edits.length,1);assert.deepEqual(h.props.project.lanes[0].composition.desktop.table,{width:1,x:0,y:0});
-  assert.deepEqual(h.props.project.lanes[0].composition.blackjackTables.map(item=>item.tableId),[h.t2.id]);
+  assert.equal(h.edits.length,1);assert.deepEqual(h.props.project.lanes[0].composition.desktop.table,{width:1.27,x:0,y:.18});
+  assert.deepEqual(h.props.project.lanes[0].composition.blackjackTables.map(item=>item.tableId),[h.olive.id]);
 });
 
 test('an environment that already has the standard, rows in any order, is not offered Återställ till standarden',()=>{
-  const h=standardHarness((lane,{t2,olive})=>{lane.layers.table={enabled:true,default:t2.id,allowed:[t2.id,olive.id]};
-    const standard={tableId:t2.id,placement:T2_V2_MANIFEST.placements[0]};
+  const h=standardHarness((lane,{t2,olive})=>{lane.layers.table={enabled:true,default:olive.id,allowed:[olive.id,t2.id]};
+    const standard={tableId:olive.id,placement:OLIVE_MANIFEST.placements[0]};
     const composition=tableStandard.applyTableStandard(settings.defaultCompositionSettings(),standard);
-    lane.composition={...composition,blackjackTables:[settings.defaultBlackjackTableGeometry(olive.id),...composition.blackjackTables]};});
+    lane.composition={...composition,blackjackTables:[settings.defaultBlackjackTableGeometry(t2.id),...composition.blackjackTables]};});
   h.edit();h.render();assert.equal(h.edits.length,0);
   const view=h.row().props.view;assert.equal(view.action,false);assert.match(view.detail,/miljön använder standarden$/);
 });
 test('with an alternative open in the preview, the prefill still chooses the bank\'s standard table graphic',()=>{
-  const h=standardHarness(()=>{},{inView:'olive'});
-  assert.equal(h.row().props.view.detail,'Alternativ till Standardbordet: Kevins olivbord (olive-blackjack-v1, 2048×768)');
+  const h=standardHarness(()=>{},{inView:'t2'});
+  assert.equal(h.row().props.view.detail,'Alternativ till Standardbordet: bord-3d-v2 (valnöt och smaragd, 1920×1080)');
+  assert.equal(h.row().props.view.note,'Kontaktraden sparas först när spelmotorn läser v48.','bord-3d-v2\'s contact row waits for the engine');
   h.edit();h.render();
   assert.equal(h.edits.length,1);const lane=h.props.project.lanes[0];
-  assert.deepEqual(lane.layers.table,{enabled:true,default:h.t2.id,allowed:[h.t2.id]},'never the alternative');
-  assert.deepEqual(lane.composition.desktop.table,{width:1,x:0,y:0});
+  assert.deepEqual(lane.layers.table,{enabled:true,default:h.olive.id,allowed:[h.olive.id]},'never the alternative');
+  assert.deepEqual(lane.composition.desktop.table,{width:1.27,x:0,y:.18});
 });
