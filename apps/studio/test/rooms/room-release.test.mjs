@@ -924,3 +924,27 @@ test('only the choices the appearance draft changes are compared, and only valid
   assert.equal(isDraftValidationFailure(new StudioStorageError('studio_conflict',409)),false);
   assert.equal(isDraftValidationFailure(Object.assign(new Error('x'),{code:'partner_branding_rejected',statusCode:422})),false);
 });
+
+// Under låset kontrolleras varje fryst klipp mot registret (assertCapturedPresentationMedia). Det var ett SQL-anrop per
+// klipp och kontroll, så tiden under låset växte med klippen i bolagets alla miljöer (emils-spelbolag, 6 nov 2026).
+test('the publication rechecks its frozen clips with one SQL read per check, not one per clip',async t=>{
+  const f=await releaseFixture(t);
+  await f.saveDraft('north-a',{language:'sv',limitPreset:'prive'});
+  const view=await f.read();
+  assert.equal(view.ready,true,JSON.stringify(view.blockers));
+  assert.ok(f.source.records.length>=4,'the fixture freezes several clips');
+  const queries=[],connect=f.pool.connect;
+  f.pool.connect=async(...args)=>{
+    const client=await connect.apply(f.pool,args),query=client.query;
+    client.query=(sql,values)=>{queries.push(String(sql));return query(sql,values);};
+    return client;
+  };
+  t.after(()=>{f.pool.connect=connect;});
+  const before=await f.direct.getCurrentPackage('north');
+  const receipt=await f.publish(view);
+  assert.equal(receipt.packageRevision,before.revision+1);
+  const perClip=queries.filter(sql=>sql.includes('/* studio:read-media */')).length,batched=queries.filter(sql=>sql.includes('/* studio:read-media-many */')).length;
+  assert.equal(perClip,0,'no read per clip');
+  // Två kontroller: paketets frysta klipp och spelbordets material. Antalet följer inte antalet klipp.
+  assert.ok(batched>=1&&batched<=2,`batched reads: ${batched}`);
+});

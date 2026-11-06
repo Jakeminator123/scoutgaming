@@ -7,6 +7,9 @@ import { readRuntimeCatalog, capturedRuntimeCatalog } from './runtime-catalog.mj
 import { savedVideoDealerOwnership } from './video-dealer-registration.mjs';
 import {registeredDealerIds} from '../../presentation/contracts/dealer-identity.mjs';
 
+// How many captured clips verifyCapturedMedia checks at once (each check may download the whole clip).
+export const CAPTURED_MEDIA_CHECKS = 6;
+
 // The preserved immutable bank lives in the scoped Neon catalog. Review records/classification
 // come from Neon exclusively; an unavailable database never means an empty bank.
 export function createNeonVideoRegistry({ repository, scope, env = process.env, options = {}, reader, getPrivateMedia, isMediaConfigured = isCloudMediaConfigured } = {}) {
@@ -87,12 +90,26 @@ export function createNeonVideoRegistry({ repository, scope, env = process.env, 
     async verifyCapturedMedia(preconditions) {
       cloudRequired();
       const records = preconditions.map(item => validateStudioMedia(item.record));
-      for (const record of records) {
-        const response = await getPrivateMedia({provider:'vercel-blob', pathname:record.pathname,
-          sha256:record.sha256, size:record.size, contentType:record.contentType},
-          new Request('https://studio.invalid/api/captured-media', {method:'HEAD'}), checkedOptions);
-        if (response.status !== 200) throw new StudioStorageError('studio_media_storage_unavailable');
-      }
+      // Each check reads and hashes the clip's bytes (a cold server downloads them), so a package
+      // with hundreds of clips took one download after another. A few run at once; after the first
+      // refusal no new check starts, and the running ones finish before the refusal is thrown.
+      let next = 0, refused = false;
+      const worker = async () => {
+        while (!refused && next < records.length) {
+          const record = records[next++];
+          let response;
+          try {
+            response = await getPrivateMedia({provider:'vercel-blob', pathname:record.pathname,
+              sha256:record.sha256, size:record.size, contentType:record.contentType},
+              new Request('https://studio.invalid/api/captured-media', {method:'HEAD'}), checkedOptions);
+          } catch (error) { refused = true; throw error; }
+          if (response.status !== 200) refused = true;
+        }
+      };
+      const results = await Promise.allSettled(Array.from({length:Math.min(CAPTURED_MEDIA_CHECKS, records.length)}, worker));
+      const failure = results.find(result => result.status === 'rejected');
+      if (failure) throw failure.reason;
+      if (refused) throw new StudioStorageError('studio_media_storage_unavailable');
     },
     async response(id, request) {
       cloudRequired();
