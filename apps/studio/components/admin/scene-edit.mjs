@@ -18,6 +18,8 @@ const same = (a, b) => canonical(a) === canonical(b);
 const tableName = label => plain(label).split(' · ')[0];
 
 export const sceneHref = id => `${ADMIN_BASE}/scenes/${encodeURIComponent(id)}`;
+/** Bordets plats: gamla Admins placeringsverktyg för scenen, på en egen sida under scenen. */
+export const scenePlaceHref = id => `${sceneHref(id)}/plats`;
 
 /** Scenen för adressens id. Next kan lämna segmentet kodat, och ett trasigt segment är bara en okänd scen. */
 export function sceneFor(project, segment) {
