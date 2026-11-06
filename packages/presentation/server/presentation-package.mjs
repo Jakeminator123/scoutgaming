@@ -1,24 +1,26 @@
 import { createHash } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { EXTENDED_PRESENTATION_FORMAT, EXTENDED_PRESENTATION_DATA_LIMIT, EXTENDED_BRANDING_LIMIT, LARGE_BRANDING_LIMIT, LEGACY_BRANDING_LIMIT, isExtendedPresentationEnvelope, validatePresentationBranding } from './presentation-storage.mjs';
-import { PRESENTATION_PACKAGE_LIMIT, PRESENTATION_PACKAGE_TOO_LARGE } from '../contracts/presentation-package-size.mjs';
+import { PRESENTATION_PACKAGE_LIMIT, PRESENTATION_PACKAGE_NODE_LIMIT, PRESENTATION_PACKAGE_OUTPUT_LIMIT, PRESENTATION_PACKAGE_READ_LIMIT, PRESENTATION_PACKAGE_READ_OUTPUT_LIMIT, PRESENTATION_PACKAGE_TOO_LARGE } from '../contracts/presentation-package-size.mjs';
 import { OPERATOR_LIFECYCLE_KEY } from '../../operators/contracts/operator-lifecycle-key.mjs';
 import { gzipSync, gunzipSync, brotliCompressSync, brotliDecompressSync, constants } from 'node:zlib';
 import { validatePresentationPackage } from '../contracts/presentation-layers.mjs';
-import { canonicalStudioJson, StudioStorageError } from '../../studio-registry/server/document-contract.mjs';
+import { canonicalStudioJson, cloneStudioJson, StudioStorageError } from '../../studio-registry/server/document-contract.mjs';
 import { resolveRoomBranding } from '../../operators/contracts/branding.mjs';
 
 // A reserved, server-authored part of the existing immutable operator package.
 // Legacy encodings retain their exact bounds. The explicit extended envelope
 // requires optional storage version 020 and runtime capability 29 before writing;
 // over 30 720 characters also storage 026 and an engine that advertises packageLimit
-// (capability 50). Readers accept up to PRESENTATION_PACKAGE_LIMIT; the writers' gates are
-// presentation-runtime-readiness.mjs (engine) and assertExtendedPresentationStorage (storage).
+// (capability 50). Readers accept what capability 51 advertises: envelopes up to
+// PRESENTATION_PACKAGE_READ_LIMIT characters and up to PRESENTATION_PACKAGE_READ_OUTPUT_LIMIT bytes
+// of JSON. Writers stay at OUTPUT_LIMIT; their gates are presentation-runtime-readiness.mjs (engine)
+// and assertExtendedPresentationStorage (storage).
 export const PRESENTATION_PACKAGE_KEY = '_scoutPresentation';
 // Admins tilldelning till bolaget (apps/studio/lib/partner-assignment.mjs):
 // följer med paketet men aldrig i den publika brandingen.
 export const PARTNER_ASSIGNMENT_KEY = 'assignment';
-const GZIP_LIMIT = 6500, BROTLI_LIMIT = 7400, OUTPUT_LIMIT = 256 * 1024;
+const GZIP_LIMIT = 6500, BROTLI_LIMIT = 7400, OUTPUT_LIMIT = PRESENTATION_PACKAGE_OUTPUT_LIMIT;
 const fail = (status = 422) => { throw new StudioStorageError('studio_invalid_presentation', status); };
 // 413 names the limit that was exceeded, so Admin and scripts can show the size (presentation-package-size.mjs).
 const tooLarge = (size, limit, measure) => {
@@ -64,7 +66,8 @@ export function presentationRewriteLimits(branding) {
 export function encodePresentationPackage(value, {allowExtended=false, limit=presentationPackageWriteLimits().packageLimit} = {}) {
   if (!Number.isSafeInteger(limit) || limit < BROTLI_LIMIT || limit > PRESENTATION_PACKAGE_LIMIT) fail();
   const checked = validatePresentationPackage(value);
-  const bytes = Buffer.from(canonicalStudioJson(checked));
+  // The writer keeps the bounds every deployed reader has: 20 000 nodes and 262 144 bytes of JSON.
+  const bytes = Buffer.from(JSON.stringify(cloneStudioJson(checked, { maxNodes: PRESENTATION_PACKAGE_NODE_LIMIT })));
   if (bytes.length > OUTPUT_LIMIT) tooLarge(bytes.length, OUTPUT_LIMIT, 'uncompressed');
   // Preserve historical bytes for packages that already fit the gzip contract.
   let data = gzipSync(bytes).toString('base64url'), encoding = 'gzip-base64url', format = 'croupier-lanes-v1';
@@ -89,23 +92,27 @@ export function encodePresentationPackage(value, {allowExtended=false, limit=pre
   return Object.freeze({ format, encoding, sha256: digest(bytes), data });
 }
 export function decodePresentationPackage(value) {
+  return decodeEnvelope(value).presentation;
+}
+// {presentation, size}: size is the package's bytes of JSON, which bound the memo below.
+function decodeEnvelope(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)
     || Object.keys(value).sort().join(',') !== 'data,encoding,format,sha256'
     || !['croupier-lanes-v1',EXTENDED_PRESENTATION_FORMAT].includes(value.format) || !['gzip-base64url','br-base64url'].includes(value.encoding)
     || value.format === EXTENDED_PRESENTATION_FORMAT && value.encoding !== 'br-base64url'
-    || typeof value.data !== 'string' || !value.data.length || value.data.length > (value.format === EXTENDED_PRESENTATION_FORMAT ? PRESENTATION_PACKAGE_LIMIT : value.encoding === 'br-base64url' ? BROTLI_LIMIT : GZIP_LIMIT)
+    || typeof value.data !== 'string' || !value.data.length || value.data.length > (value.format === EXTENDED_PRESENTATION_FORMAT ? PRESENTATION_PACKAGE_READ_LIMIT : value.encoding === 'br-base64url' ? BROTLI_LIMIT : GZIP_LIMIT)
     || !/^[A-Za-z0-9_-]+$/.test(value.data) || !/^[a-f0-9]{64}$/.test(value.sha256)) fail(503);
   try {
     const zipped = Buffer.from(value.data, 'base64url');
     if (zipped.toString('base64url') !== value.data) fail(503);
     const decompress = value.encoding === 'br-base64url' ? brotliDecompressSync : gunzipSync;
-    const result = decompress(zipped, { maxOutputLength: OUTPUT_LIMIT, info: true });
+    const result = decompress(zipped, { maxOutputLength: PRESENTATION_PACKAGE_READ_OUTPUT_LIMIT, info: true });
     if (result.engine.bytesWritten !== zipped.length) fail(503);
     const bytes = result.buffer;
     if (digest(bytes) !== value.sha256) fail(503);
     const checked = validatePresentationPackage(JSON.parse(bytes.toString('utf8')));
     if (canonicalStudioJson(checked) !== bytes.toString('utf8')) fail(503);
-    return checked;
+    return { presentation: checked, size: bytes.length };
   } catch { fail(503); }
 }
 // A reader that walks every room and dealer of a package (Admin's catalogue) would otherwise decompress,
@@ -114,7 +121,8 @@ export function decodePresentationPackage(value) {
 // nothing here can go stale; a failed decode is not kept. Readers in the memo share one deep-frozen
 // presentation, so a reader that wrote to it would throw instead of changing what the next one sees.
 const presentationMemo = new AsyncLocalStorage();
-const PRESENTATION_MEMO_LIMIT = 32;
+// At most 32 packages and 16 MiB of their JSON: 32 packages of today's 256 KiB, or 16 of the 1 MiB that v51 reads.
+const PRESENTATION_MEMO_LIMIT = 32, PRESENTATION_MEMO_BYTES = 16 * 1024 * 1024;
 const deepFreeze = value => {
   if (value && typeof value === 'object' && !Object.isFrozen(value)) { Object.freeze(value); for (const item of Object.values(value)) deepFreeze(item); }
   return value;
@@ -136,10 +144,11 @@ function decodeOnce(envelope) {
   if (!memo) return decodePresentationPackage(envelope);
   const key = envelope?.sha256, kept = memo.get(key);
   if (kept && sameEnvelope(kept.envelope, envelope)) { memo.delete(key); memo.set(key, kept); return kept.presentation; }
-  const presentation = deepFreeze(decodePresentationPackage(envelope));
+  const decoded = decodeEnvelope(envelope), presentation = deepFreeze(decoded.presentation);
   canonicalTexts.set(presentation, null);
-  memo.delete(key); memo.set(key, { envelope, presentation });
-  if (memo.size > PRESENTATION_MEMO_LIMIT) memo.delete(memo.keys().next().value);
+  memo.delete(key); memo.set(key, { envelope, presentation, size: decoded.size });
+  const bytes = () => { let total = 0; for (const entry of memo.values()) total += Number.isSafeInteger(entry?.size) ? entry.size : 0; return total; };
+  while (memo.size > 1 && (memo.size > PRESENTATION_MEMO_LIMIT || bytes() > PRESENTATION_MEMO_BYTES)) memo.delete(memo.keys().next().value);
   return presentation;
 }
 /** Runs `work` with `memo` (a Map the caller owns and may keep between runs) behind readPackagePresentation. */

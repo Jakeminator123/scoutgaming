@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import test from 'node:test';
 import { jsxRequire } from '../fixtures/jsx-require.mjs';
 import * as companies from '../../components/admin/admin-companies.mjs';
+import { changeTableState, tableStateAction } from '../../components/admin/table-state.mjs';
 
 const { companyFor, companyHref, companyLinks, companyList, companyStatus, NEW_COMPANY_HREF, portalTableHref, tableCards, tablePublishHint, tablePublishable } = companies;
 const require = createRequire(import.meta.url);
@@ -60,11 +61,13 @@ test('the links stay in new Admin', () => {
 const FORBIDDEN = /milj[öo]|\blane\b|\brum\b|operatör|tilldelning|paket|version|release|utkast/i;
 function pageHtml(file, administration) {
   const ui = jsxRequire(import.meta.url)('../../components/portal/ui.tsx');
-  return jsxRequire(import.meta.url, { '@/components/portal/ui': ui, '@/components/admin/admin-companies.mjs': companies,
+  const overrides = { '@/components/portal/ui': ui, '@/components/admin/admin-companies.mjs': companies,
     '@/components/admin/new-table-button': jsxRequire(import.meta.url)('../../components/admin/new-table-button.tsx'),
-    '@/components/admin/table-publish-card': { TablePublish: ({ roomId }) => React.createElement('i', { 'data-publish': roomId }) },
+    './table-publish-card': { TablePublish: ({ roomId }) => React.createElement('i', { 'data-publish': roomId }) },
     '@/lib/admin-pages': { readAdminCatalog: async () => ({ administration }) },
-    'next/navigation': { notFound() { throw new Error('not-found'); } } })(file).default;
+    'next/navigation': { notFound() { throw new Error('not-found'); }, useRouter: () => ({ refresh() {} }) } };
+  overrides['@/components/admin/table-card-controls'] = jsxRequire(import.meta.url, overrides)('../../components/admin/table-card-controls.tsx');
+  return jsxRequire(import.meta.url, overrides)(file).default;
 }
 const render = async (file, administration, props) => renderToStaticMarkup(await pageHtml(file, administration)(props));
 const visible = html => html.replace(/<[^>]+>/g, ' ');
@@ -87,6 +90,8 @@ test('the company page renders a card per table and asks the server only for tho
   assert.match(html, /data-publish="b"/); assert.doesNotMatch(html, /data-publish="a"/);
   assert.match(html, /Öppet/); assert.match(html, /Pausat/); assert.match(html, /Ett pausat spelbord kan inte publiceras\./);
   assert.match(html, /href="\/partner\/alfa\/rooms\?room=b"/);
+  assert.equal(html.match(/Spelinställningar/g).length, 1, 'ett pausat spelbord har inga inställningar att läsa');
+  assert.match(html, />Pausa</); assert.match(html, />Öppna</);
   for (const label of ['Dealers och scener', 'Team', 'Inställningar']) assert.ok(html.includes(label), label);
   assert.doesNotMatch(html, /href="\/admin\/companies/, 'nothing on the company page leads back to old Admin');
   assert.doesNotMatch(visible(html), FORBIDDEN);
@@ -96,4 +101,23 @@ test('an unknown company is a real not-found and a company without tables says s
   await assert.rejects(render('../../app/admin/ny/companies/[id]/page.tsx', catalog, { params: Promise.resolve({ id: 'gamla' }) }), /not-found/);
   const html = await render('../../app/admin/ny/companies/[id]/page.tsx', { ...catalog, rooms: [] }, { params: Promise.resolve({ id: 'alfa' }) });
   assert.match(html, /Inga spelbord än/);
+});
+
+test('öppna och pausa skickar spelbordets revisioner och godtar bara ett bekräftat läge', async () => {
+  const reply = (status, body) => ({ ok: status < 400, status, json: async () => body });
+  const snapshot = { administrationRevision: 'rev-7', rooms: [{ id: 'bord', operatorId: 'alfa', published: true, packageRevision: 26, archivedAt: null }] };
+  const fetcher = answer => { const calls = []; return { calls, fetchImpl: async (url, init = {}) => { calls.push({ url, init }); return url.endsWith('resource-lifecycle') ? reply(200, snapshot) : answer; } }; };
+  const change = (answer, roomId = 'bord') => { const f = fetcher(answer); return { calls: f.calls, done: changeTableState({ operatorId: 'alfa', roomId, state: 'pending', fetchImpl: f.fetchImpl }) }; };
+  const good = change(reply(200, { ok: true, room: { id: 'bord', state: 'pending' } }));
+  await good.done;
+  assert.match(good.calls[1].url, /\/api\/admin\/room-state$/);
+  assert.deepEqual(JSON.parse(good.calls[1].init.body), { operatorId: 'alfa', roomId: 'bord', state: 'pending', expectedAdministrationRevision: 'rev-7', expectedPackageRevision: 26 });
+  await assert.rejects(change(reply(409, {})).done, /har ändrats/);
+  await assert.rejects(change(reply(403, {})).done, /saknar åtkomst/);
+  await assert.rejects(change(reply(422, { code: 'studio_presentation_runtime_update_required' })).done, /Spelmotorn/);
+  await assert.rejects(change(reply(200, { ok: true, room: { id: 'bord', state: 'live' } })).done, /bekräftas/, 'ett svar med fel läge räknas inte');
+  const missing = change(reply(200, {}), 'annat');
+  await assert.rejects(missing.done, /ingå i bolagets/);
+  assert.equal(missing.calls.length, 1, 'ett spelbord utanför bolaget skrivs aldrig');
+  assert.deepEqual([tableStateAction(true).state, tableStateAction(false).state], ['pending', 'live']);
 });
