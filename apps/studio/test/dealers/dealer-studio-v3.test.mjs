@@ -199,9 +199,9 @@ test('Ta bort: stoppen når användaren genom transaktionens felfilter, med kod,
   const refused=(code,statusCode,text)=>error=>error.code===code&&error.statusCode===statusCode&&text.test(error.detail);
   await assert.rejects(f.service.studio.removeVersion('paow',id,{token:'a'.repeat(64)},auth),refused('studio_forge_conflict',409,/har ändrats/));
   await assert.rejects(f.service.studio.removeVersion('paow',randomUUID(),{token:'a'.repeat(64)},auth),refused('studio_forge_version_missing',404,/finns inte/));
-  f.store.packageMentions=['jakobsspel'];
+  f.documents.set('administration',{revision:'adm-1',value:{rooms:[{id:'bord',source:id}]}});
   const {token}=await f.service.studio.removalCheck('paow',id);
-  await assert.rejects(f.service.studio.removeVersion('paow',id,{token},auth),refused('studio_forge_reference_conflict',409,/jakobsspel/));
+  await assert.rejects(f.service.studio.removeVersion('paow',id,{token},auth),refused('studio_forge_reference_conflict',409,/spelbord pekar/));
 });
 
 test('Ta bort: en gammal kontroll räknas inte när dealern eller projektet ändrats',async()=>{
@@ -216,17 +216,14 @@ test('Ta bort: en gammal kontroll räknas inte när dealern eller projektet änd
 
 test('Ta bort: det som pekar på versionen stoppar, och J3-placeringen i materialet räcker som reserv',async()=>{
   const f=fixture(),first=await f.service.studio.create('paow',draft({title:'Ett'}),{...auth,imageBytes:PNG,contentType:'image/png'}),id=first.version.id;
-  f.store.packageMentions=['jakobsspel'];
-  const inPackage=await f.service.studio.removalCheck('paow',id);
-  assert.deepEqual(inPackage.requires.map(row=>row.code),['version_in_package']);
-  await assert.rejects(f.service.studio.removeVersion('paow',id,{token:inPackage.token},auth),{code:'studio_forge_reference_conflict'});
-  f.store.packageMentions=[];
   f.documents.set('administration',{revision:'adm-1',value:{rooms:[{id:'bord',source:id}]}});
-  assert.deepEqual((await f.service.studio.removalCheck('paow',id)).requires.map(row=>row.code),['version_in_administration']);
+  const pointed=await f.service.studio.removalCheck('paow',id);
+  assert.deepEqual(pointed.requires.map(row=>row.code),['version_in_administration']);
+  await assert.rejects(f.service.studio.removeVersion('paow',id,{token:pointed.token},auth),{code:'studio_forge_reference_conflict'});
   f.documents.delete('administration');
   const stored=f.store.profiles.get('paow'),table={kind:'table',sha256:'c'.repeat(64),placements:[{}]};
   const holder=profile=>({...stored,profile});
-  const service=createDealerStudioService({repository:f.repository,packagesMentioning:async()=>[],ensureReady:async()=>{},project:async()=>f.documents.get('project'),dealerOf:(value,dealerId)=>value.dealers.find(row=>row.id===dealerId),
+  const service=createDealerStudioService({repository:f.repository,ensureReady:async()=>{},project:async()=>f.documents.get('project'),dealerOf:(value,dealerId)=>value.dealers.find(row=>row.id===dealerId),
     profileOf:async()=>holder(service.profile)});
   service.profile={...stored.profile,studioVersions:stored.profile.studioVersions.map(row=>({...row,manifests:{table}}))};
   assert.deepEqual((await service.removalCheck('paow',id)).requires.map(row=>row.code),['version_holds_placement'],'den enda placeringen får inte försvinna');

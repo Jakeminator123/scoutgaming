@@ -2,8 +2,9 @@
 // Servern skriver koden och `details` (presentation-package.mjs); läsarna här tolkar bara fasta fält.
 export const PRESENTATION_PACKAGE_TOO_LARGE = 'studio_presentation_package_too_large';
 // compressed: den komprimerade presentationen i tecken; uncompressed: uppackad JSON i byte;
-// branding: hela den publicerade versionens branding (bolagets val och presentationen) i byte.
-export const PRESENTATION_PACKAGE_MEASURES = Object.freeze(['compressed', 'uncompressed', 'branding']);
+// branding: hela den publicerade versionens branding (bolagets val och presentationen) i byte;
+// nodes: den uppackade JSON:ens värden (objekt, listor, texter, tal).
+export const PRESENTATION_PACKAGE_MEASURES = Object.freeze(['compressed', 'uncompressed', 'branding', 'nodes']);
 // Det utökade kuvertets gräns i tecken. 30 720 gäller en motor utan annonserad gräns och
 // Studio-lagringen med bara migrering 020. 122 880 läser motorn i dag och annonserar som
 // packageLimit (kapabilitet v50); Admin skriver så stort först med Studio-migrering 026.
@@ -33,7 +34,7 @@ export function presentationPackageSize(value) {
 }
 
 const grouped = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0');
-const units = Object.freeze({compressed:'tecken', uncompressed:'byte uppackat', branding:'byte med bolagets val'});
+const units = Object.freeze({compressed:'tecken', uncompressed:'byte uppackat', branding:'byte med bolagets val', nodes:'värden uppackat'});
 
 /** En mening för Admin: "Den publicerade versionen blir för stor: 30 812 av högst 30 720 tecken." */
 export function presentationPackageSizeText(value) {

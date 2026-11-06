@@ -5,7 +5,7 @@ import { PRESENTATION_CAPABILITY_VERSION_HEADER, validatePresentationCapabilitie
 import { BASE_DEALER_IDS } from '../../../packages/presentation/contracts/dealer-identity.mjs';
 import {extendedDealerMediaFeatures} from '../../../packages/presentation/contracts/dealer-media-features.mjs';
 import {maxVariantsForEvent} from '../../../packages/presentation/contracts/studio-model.mjs';
-import {encodePresentationPackage,runWithPresentationPackageLimits,LARGE_WRITE_LIMITS,LEGACY_WRITE_LIMITS} from '../../../packages/presentation/server/presentation-package.mjs';
+import {encodePresentationPackage,presentationPackageMeasure,runWithPresentationPackageLimits,LARGE_WRITE_LIMITS,LEGACY_WRITE_LIMITS,LEGACY_OUTPUT_LIMITS,WIDE_OUTPUT_LIMITS} from '../../../packages/presentation/server/presentation-package.mjs';
 import {EXTENDED_PRESENTATION_DATA_LIMIT,EXTENDED_PRESENTATION_FORMAT} from '../../../packages/presentation/server/presentation-storage.mjs';
 import {PRESENTATION_PACKAGE_LIMIT,PRESENTATION_PACKAGE_TOO_LARGE} from '../../../packages/presentation/contracts/presentation-package-size.mjs';
 import {normalizeMediaTiming} from '../../../packages/presentation/contracts/media-timing.mjs';
@@ -18,13 +18,21 @@ export const PRESENTATION_RUNTIME_UPDATE_REQUIRED = 'studio_presentation_runtime
 export const PRESENTATION_RUNTIME_UPDATE_MESSAGE = 'Spelservern beh\u00f6ver uppdateras innan presentationen kan sparas. Ditt utkast \u00e4r kvar.';
 const baseDealers = new Set(BASE_DEALER_IDS);
 const CAPABILITY_PATH = '/api/presentation/capabilities';
-// Bounds the capability read; v45 crossed 2048 bytes, the exact v45 to v50 representations are well below this limit.
+// Bounds the capability read; v45 crossed 2048 bytes, the exact v45 to v51 representations are well below this limit.
 const JSON_LIMIT = 4096;
 const fail = () => { throw new StudioStorageError(PRESENTATION_RUNTIME_UPDATE_REQUIRED, 503); };
 // 413 with the limit that applies to this publication (presentation-package-size.mjs).
-const tooLarge = (size, limit) => {
-  throw Object.assign(new StudioStorageError(PRESENTATION_PACKAGE_TOO_LARGE, 413), { details: { size, limit, measure: 'compressed' } });
+const tooLarge = (size, limit, measure = 'compressed') => {
+  throw Object.assign(new StudioStorageError(PRESENTATION_PACKAGE_TOO_LARGE, 413), { details: { size, limit, measure } });
 };
+// The unpacked package against output limits {outputLimit, nodeLimit}: 413 naming the one exceeded.
+function fitsOutput(features, limits) {
+  if (features.packageOutputSize > limits.outputLimit) tooLarge(features.packageOutputSize, limits.outputLimit, 'uncompressed');
+  if (features.packageNodeSize > limits.nodeLimit) tooLarge(features.packageNodeSize, limits.nodeLimit, 'nodes');
+}
+// v51's output limits, never above what this writer writes.
+const engineOutputLimits = capabilities => ({outputLimit:Math.min(capabilities.packageOutputLimit,WIDE_OUTPUT_LIMITS.outputLimit),
+  nodeLimit:Math.min(capabilities.packageNodeLimit,WIDE_OUTPUT_LIMITS.nodeLimit)});
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const extraDealer = value => typeof value === 'string' && !baseDealers.has(value);
 function packageRecords(value) {
@@ -34,23 +42,29 @@ const hasMediaTiming=records=>records.some(row=>object(row)&&Object.hasOwn(row,'
 // The real envelope up to the reader bound (122 880 characters). Over 30 720 it needs an engine
 // that advertises packageLimit (v50). An envelope over the reader bound keeps its size, so the
 // 413 from ready() names the limit that actually applies, never only the reader bound.
+// The unpacked JSON up to what v51 reads (1 048 576 bytes, 100 000 values): over 262 144 bytes or
+// 20 000 values it needs an engine that advertises v51 (packageOutput); past v51's bounds it is 413 here.
+const READER_BOUNDS = Object.freeze({allowExtended:true,limit:PRESENTATION_PACKAGE_LIMIT,...WIDE_OUTPUT_LIMITS});
 function packageFeatures(value) {
   let envelope = null, packageSize = null;
-  try { envelope = encodePresentationPackage(value,{allowExtended:true,limit:PRESENTATION_PACKAGE_LIMIT}); }
+  const measured = presentationPackageMeasure(value);
+  try { envelope = encodePresentationPackage(value,READER_BOUNDS); }
   catch (error) {
     if (error?.code !== PRESENTATION_PACKAGE_TOO_LARGE || error.details?.measure !== 'compressed') throw error;
     packageSize = error.details.size;
   }
   if (envelope?.format === EXTENDED_PRESENTATION_FORMAT && envelope.data.length > EXTENDED_PRESENTATION_DATA_LIMIT) packageSize = envelope.data.length;
   const records=packageRecords(value);
+  const packageOutput=measured.bytes>LEGACY_OUTPUT_LIMITS.outputLimit||measured.nodes>LEGACY_OUTPUT_LIMITS.nodeLimit;
   return {envelope,records,mediaTiming:hasMediaTiming(records),packageLimit:packageSize!==null,packageSize,
+    packageOutput,packageOutputSize:measured.bytes,packageNodeSize:measured.nodes,
     extendedPresentation:envelope===null||envelope.format===EXTENDED_PRESENTATION_FORMAT};
 }
 export function presentationPackageRequiresV29(value) {
   // Select the required version; validation still runs on the complete candidate
   // at preflight. Measured banks need no extra compression pass just to select v29.
   return hasMediaTiming(packageRecords(value))
-    || encodePresentationPackage(value,{allowExtended:true,limit:PRESENTATION_PACKAGE_LIMIT}).format===EXTENDED_PRESENTATION_FORMAT;
+    || encodePresentationPackage(value,READER_BOUNDS).format===EXTENDED_PRESENTATION_FORMAT;
 }
 export function presentationPackageRequiresV30(value) {
   // Version selection only; preflight validates the complete frozen candidate.
@@ -86,6 +100,8 @@ function documentFeatures(kind, value) {
   const mediaTiming=packed?.mediaTiming===true,extendedPresentation=packed?.extendedPresentation===true;
   // v50: an envelope over 30 720 characters (the engine's advertised packageLimit).
   const packageLimit=packed?.packageLimit===true,packageSize=packed?.packageSize??null;
+  // v51: unpacked JSON over 262 144 bytes or 20 000 values (the engine's packageOutputLimit and packageNodeLimit).
+  const packageOutput=packed?.packageOutput===true,packageOutputSize=packed?.packageOutputSize??null,packageNodeSize=packed?.packageNodeSize??null;
   const media=(packed?.records??[]).map(row=>extendedDealerMediaFeatures(row?.classification));
   const mediaAlpha=media.some(row=>row.mediaAlpha),rouletteMedia=media.some(row=>row.rouletteMedia),recordedSpeech=media.some(row=>row.recordedSpeech);
   const recordedEmbeddedAv=media.some(row=>row.recordedEmbeddedAv);
@@ -207,7 +223,7 @@ function documentFeatures(kind, value) {
     ||kind==='presentation-package'&&(value?.registeredDealers??[]).some(entry=>object(entry)&&Object.hasOwn(entry,'lobby'))
     ||['project','presentation-package'].includes(kind)&&[...(value?.layerAssets??[]),...(value?.assets??[]),...(value?.layerAssetTrash??[]).map(row=>row?.asset),...(value?.layerAssetDeletions??[]).map(row=>row?.asset)]
       .some(asset=>object(asset)&&asset.role==='portrait');
-  return { presentationRetirement,required: packageLimit || backgroundPan || dealerSplit || lobbyMedia || sceneTransitions || silentGesture || dealerSourceFit || chatClipConditions || filmedVariantPlanning || presentationRetirement || backgroundExperience || dealerRetirement || sceneRetirement || standardAppearance || layerAssetDeletion || laneIllustration || nativeFilmedPlanning || dealers.length > 0 || composition || rooms || frozen || lifecycle || resourceLifecycle || backgroundPlayback || dealerSets || materialTrash || mediaAlpha || rouletteMedia || tableGame || dealerCategoryTrash || rouletteIdle || rouletteStart || blackjackTableGeometry || blackjackBetMode || recordedSpeech || recordedEmbeddedAv || filmedDealVariants || presentationCompression || speechSlots || blackjackAnchors || clipPoses || roomGameConfigs || layerPlayback || blackjackAutoScale || blackjackCardView || blackjackGameUi || idleRotation || idleRotationOffers || mediaTiming || extendedPresentation || filmedProfiles,
+  return { presentationRetirement,packageOutput,packageOutputSize,packageNodeSize,required: packageOutput || packageLimit || backgroundPan || dealerSplit || lobbyMedia || sceneTransitions || silentGesture || dealerSourceFit || chatClipConditions || filmedVariantPlanning || presentationRetirement || backgroundExperience || dealerRetirement || sceneRetirement || standardAppearance || layerAssetDeletion || laneIllustration || nativeFilmedPlanning || dealers.length > 0 || composition || rooms || frozen || lifecycle || resourceLifecycle || backgroundPlayback || dealerSets || materialTrash || mediaAlpha || rouletteMedia || tableGame || dealerCategoryTrash || rouletteIdle || rouletteStart || blackjackTableGeometry || blackjackBetMode || recordedSpeech || recordedEmbeddedAv || filmedDealVariants || presentationCompression || speechSlots || blackjackAnchors || clipPoses || roomGameConfigs || layerPlayback || blackjackAutoScale || blackjackCardView || blackjackGameUi || idleRotation || idleRotationOffers || mediaTiming || extendedPresentation || filmedProfiles,
     packageLimit,packageSize,backgroundPan,dealerSplit,lobbyMedia,sceneTransitions,silentGesture,dealerSourceFit,chatClipConditions,filmedVariantPlanning,backgroundExperience,dealerRetirement,sceneRetirement,standardAppearance,layerAssetDeletion,filmedTakeSources, filmedProfiles, laneIllustration, nativeFilmedPlanning, dealers, composition, rooms, generic, frozen, frozenEvents, lifecycle, resourceLifecycle, cascade, backgroundPlayback, roulette, dealerSets, materialTrash,mediaAlpha,rouletteMedia,tableGame,dealerCategoryTrash,rouletteIdle,rouletteStart,blackjackTableGeometry,blackjackBetMode,recordedSpeech,recordedEmbeddedAv,filmedDealVariants,presentationCompression,speechSlots,blackjackAnchors,clipPoses,roomGameConfigs,layerPlayback,blackjackAutoScale,blackjackCardView,blackjackGameUi,idleRotation,idleRotationOffers,mediaTiming,extendedPresentation };
 }
 function mediaFeatures(metadata, hasTiming=false, timing) {
@@ -224,6 +240,9 @@ function mutationFeatures(input) {
     required: features.some(value => value.required),
     packageLimit:features.some(value=>value.packageLimit),
     packageSize:features.reduce((size,value)=>Math.max(size,value.packageSize??0),0)||null,
+    packageOutput:features.some(value=>value.packageOutput),
+    packageOutputSize:features.reduce((size,value)=>Math.max(size,value.packageOutputSize??0),0)||null,
+    packageNodeSize:features.reduce((size,value)=>Math.max(size,value.packageNodeSize??0),0)||null,
     backgroundPan:features.some(value=>value.backgroundPan),
     dealerSplit:features.some(value=>value.dealerSplit),
     lobbyMedia:features.some(value=>value.lobbyMedia),
@@ -314,7 +333,8 @@ async function boundedCapabilities(response, expectedVersion) {
  * material that then did not fit) are the limits that apply read from readiness
  * (repository.presentationWriteLimits) and the preparation run once more under them. Without
  * readiness, or when they are not larger, the first result stands: material is dropped with its
- * warning and an oversized envelope keeps its 413 naming 30 720.
+ * warning and an oversized envelope keeps its 413 naming 30 720. The unpacked JSON works the same
+ * way: over 262 144 bytes or 20 000 values the preparation runs again only under v51's limits.
  */
 export async function prepareWithinPackageLimit(repository, prepare) {
   const first = {limits: LEGACY_WRITE_LIMITS, overflowed: false};
@@ -323,7 +343,8 @@ export async function prepareWithinPackageLimit(repository, prepare) {
   const settle = () => { if (failed) throw error; return value; };
   if (!first.overflowed || typeof repository?.presentationWriteLimits !== 'function') return settle();
   const limits = await repository.presentationWriteLimits();
-  if (!(limits?.packageLimit > LEGACY_WRITE_LIMITS.packageLimit)) return settle();
+  if (!(limits?.packageLimit > LEGACY_WRITE_LIMITS.packageLimit || limits?.outputLimit > LEGACY_OUTPUT_LIMITS.outputLimit
+    || limits?.nodeLimit > LEGACY_OUTPUT_LIMITS.nodeLimit)) return settle();
   return runWithPresentationPackageLimits({limits, overflowed: false}, prepare);
 }
 // The engine's limits: v50 advertises packageLimit, and its reader takes branding up to 131 072.
@@ -339,6 +360,7 @@ export function wrapNativePresentationRepository(repository, { env = process.env
   function covered(features, active) {
     return !features.required || Boolean(active?.verified
       && (!features.packageLimit || Number.isSafeInteger(active.packageLimit) && active.packageLimit >= features.packageSize)
+      && (!features.packageOutput || active.outputLimit >= features.packageOutputSize && active.nodeLimit >= features.packageNodeSize)
       && (!features.backgroundPan || active.features.backgroundPan)
       && (!features.dealerSplit || active.features.dealerSplit)
       && (!features.lobbyMedia || active.features.lobbyMedia)
@@ -398,10 +420,11 @@ export function wrapNativePresentationRepository(repository, { env = process.env
   }
   // A verified context too small for this package names its own limit (413), not a runtime update.
   function coveredSize(features, active) {
+    if (features.packageOutput) fitsOutput(features, {outputLimit:active?.outputLimit ?? LEGACY_OUTPUT_LIMITS.outputLimit, nodeLimit:active?.nodeLimit ?? LEGACY_OUTPUT_LIMITS.nodeLimit});
     if (features.packageLimit && !(Number.isSafeInteger(active?.packageLimit) && active.packageLimit >= features.packageSize))
       tooLarge(features.packageSize, Number.isSafeInteger(active?.packageLimit) ? active.packageLimit : EXTENDED_PRESENTATION_DATA_LIMIT);
   }
-  // Returns the write limits that apply when the descriptor needs v50, otherwise null.
+  // Returns the write limits that apply when the descriptor needs v50 or v51, otherwise null.
   async function ready(features) {
     if (!features.required) return null;
     const active = mutationContext.getStore();
@@ -414,55 +437,69 @@ export function wrapNativePresentationRepository(repository, { env = process.env
     let response, engineLimits = null;
     try {
       const endpoint = origin + CAPABILITY_PATH;
-      const requiredVersion = features.packageLimit ? 50 : features.backgroundPan ? 49 : features.dealerSplit ? 48 : features.lobbyMedia ? 47 : features.sceneTransitions ? 46 : features.silentGesture ? 45 : features.dealerSourceFit ? 44 : features.filmedVariantPlanning ? 43 : features.chatClipConditions ? 42 : features.presentationRetirement ? 41 : features.backgroundExperience ? 40 : features.dealerRetirement ? 39 : features.sceneRetirement ? 38 : features.standardAppearance ? 37 : features.layerAssetDeletion ? 36 : features.filmedTakeSources ? 35 : features.filmedProfiles ? 34 : features.laneIllustration ? 33 : features.idleRotationOffers ? 32 : features.nativeFilmedPlanning ? 31 : features.recordedEmbeddedAv ? 30 : features.mediaTiming || features.extendedPresentation ? 29 : features.idleRotation ? 28 : features.blackjackGameUi ? 27 : features.blackjackCardView ? 26 : features.blackjackAutoScale ? 25 : features.layerPlayback ? 24 : features.roomGameConfigs ? 23 : features.clipPoses ? 22 : features.blackjackAnchors ? 21 : features.speechSlots ? 20 : features.blackjackBetMode ? 19 : features.presentationCompression ? 18 : features.recordedSpeech || features.filmedDealVariants ? 17 : features.blackjackTableGeometry ? 16 : features.rouletteStart || features.rouletteIdle ? 15 : features.dealerCategoryTrash ? 14 : features.tableGame ? 13 : features.mediaAlpha || features.rouletteMedia ? 12 : features.materialTrash ? 11 : features.dealerSets ? 10 : features.roulette ? 9 : features.backgroundPlayback ? 8 : features.cascade ? 7 : features.resourceLifecycle ? 6 : features.lifecycle ? 5 : features.frozenEvents ? 4 : features.generic || features.frozen ? 3 : undefined;
+      const requiredVersion = features.packageOutput ? 51 : features.packageLimit ? 50 : features.backgroundPan ? 49 : features.dealerSplit ? 48 : features.lobbyMedia ? 47 : features.sceneTransitions ? 46 : features.silentGesture ? 45 : features.dealerSourceFit ? 44 : features.filmedVariantPlanning ? 43 : features.chatClipConditions ? 42 : features.presentationRetirement ? 41 : features.backgroundExperience ? 40 : features.dealerRetirement ? 39 : features.sceneRetirement ? 38 : features.standardAppearance ? 37 : features.layerAssetDeletion ? 36 : features.filmedTakeSources ? 35 : features.filmedProfiles ? 34 : features.laneIllustration ? 33 : features.idleRotationOffers ? 32 : features.nativeFilmedPlanning ? 31 : features.recordedEmbeddedAv ? 30 : features.mediaTiming || features.extendedPresentation ? 29 : features.idleRotation ? 28 : features.blackjackGameUi ? 27 : features.blackjackCardView ? 26 : features.blackjackAutoScale ? 25 : features.layerPlayback ? 24 : features.roomGameConfigs ? 23 : features.clipPoses ? 22 : features.blackjackAnchors ? 21 : features.speechSlots ? 20 : features.blackjackBetMode ? 19 : features.presentationCompression ? 18 : features.recordedSpeech || features.filmedDealVariants ? 17 : features.blackjackTableGeometry ? 16 : features.rouletteStart || features.rouletteIdle ? 15 : features.dealerCategoryTrash ? 14 : features.tableGame ? 13 : features.mediaAlpha || features.rouletteMedia ? 12 : features.materialTrash ? 11 : features.dealerSets ? 10 : features.roulette ? 9 : features.backgroundPlayback ? 8 : features.cascade ? 7 : features.resourceLifecycle ? 6 : features.lifecycle ? 5 : features.frozenEvents ? 4 : features.generic || features.frozen ? 3 : undefined;
       response = await fetchImpl(endpoint, {
         method: 'GET', credentials: 'omit', redirect: 'error', cache: 'no-store',
         headers: { Accept: 'application/json', ...(requiredVersion ? { [PRESENTATION_CAPABILITY_VERSION_HEADER]: String(requiredVersion) } : {}) }, signal: AbortSignal.timeout(3000),
       });
       if (response.url && response.url !== endpoint) fail();
-      if (features.packageLimit && response.status === 406) {
-        // No announcement: an engine without v50 reads at most 30 720 characters, as before.
+      if ((features.packageLimit || features.packageOutput) && response.status === 406) {
+        // No announcement: an engine without v50 reads at most 30 720 characters, and one without
+        // v51 at most 262 144 bytes and 20 000 values of JSON, as before.
         try { await response.body?.cancel(); } catch { /* Nothing to read. */ }
-        engineLimits = LEGACY_WRITE_LIMITS;
+        engineLimits = {...LEGACY_WRITE_LIMITS,...LEGACY_OUTPUT_LIMITS};
       } else {
         const capabilities = await boundedCapabilities(response, requiredVersion);
         if (!requiredVersion && features.dealers.some(id => !capabilities.registeredDealerIds.includes(id))
           || features.rooms && capabilities.rooms !== 'operator-owned-v2') fail();
-        if (features.packageLimit) engineLimits = {packageLimit:capabilities.packageLimit, brandingLimit:LARGE_WRITE_LIMITS.brandingLimit};
+        if (features.packageLimit || features.packageOutput) engineLimits = {packageLimit:Math.min(capabilities.packageLimit,PRESENTATION_PACKAGE_LIMIT),
+          brandingLimit:LARGE_WRITE_LIMITS.brandingLimit,...(features.packageOutput ? engineOutputLimits(capabilities) : LEGACY_OUTPUT_LIMITS)};
       }
     } catch {
       try { await response?.body?.cancel(); } catch { /* Keep only the fixed public code. */ }
       fail();
     }
-    if (!features.packageLimit) return null;
+    if (!features.packageLimit && !features.packageOutput) return null;
+    // The unpacked package against the engine's limits (v51, otherwise 262 144 and 20 000): 413 before SQL.
+    if (features.packageOutput) fitsOutput(features, engineLimits);
+    const output = features.packageOutput ? {outputLimit:engineLimits.outputLimit, nodeLimit:engineLimits.nodeLimit} : {};
+    // An envelope within 30 720 characters needs nothing more of the storage than 020.
+    if (!features.packageLimit) return {...LEGACY_WRITE_LIMITS, ...output};
     // The limits that apply are the lower of the engine's and the storage's (020: 30 720, 026: 122 880).
     // The storage proof runs again on the write connection (assertExtendedPresentationStorage).
     let storage = null;
     try { storage = typeof presentationStorage === 'function' ? await presentationStorage() : null; } catch { storageUnavailable(); }
-    const limits = lowerLimits(engineLimits, storage);
+    const limits = {...lowerLimits(engineLimits, storage), ...output};
     if (features.packageSize > limits.packageLimit) tooLarge(features.packageSize, limits.packageLimit);
     return limits;
   }
   // The write limits for a preparation: the negotiated ones inside a verified context, otherwise
-  // the engine's v50 limits (406 or any failure: legacy) and the storage's, the lower of each.
+  // the engine's v51 limits (406 or any failure: its v50 limits, and failing those legacy) and the
+  // storage's, the lower of each. Only v51 adds {outputLimit, nodeLimit}; without it the unpacked JSON
+  // stays at 262 144 bytes and 20 000 values.
   async function presentationWriteLimits() {
     const active = mutationContext.getStore();
     if (active) return active.writeLimits ?? LEGACY_WRITE_LIMITS;
     if (!origin || typeof fetchImpl !== 'function') return LEGACY_WRITE_LIMITS;
     const endpoint = origin + CAPABILITY_PATH;
-    let response, engine;
-    try {
-      response = await fetchImpl(endpoint, { method: 'GET', credentials: 'omit', redirect: 'error', cache: 'no-store',
-        headers: { Accept: 'application/json', [PRESENTATION_CAPABILITY_VERSION_HEADER]: '50' }, signal: AbortSignal.timeout(3000) });
-      if (response.url && response.url !== endpoint || response.status === 406) throw new Error('no announcement');
-      engine = {packageLimit:(await boundedCapabilities(response, 50)).packageLimit, brandingLimit:LARGE_WRITE_LIMITS.brandingLimit};
-    } catch {
-      try { await response?.body?.cancel(); } catch { /* Nothing to read. */ }
-      return LEGACY_WRITE_LIMITS;
-    }
+    const announced = async version => {
+      let response;
+      try {
+        response = await fetchImpl(endpoint, { method: 'GET', credentials: 'omit', redirect: 'error', cache: 'no-store',
+          headers: { Accept: 'application/json', [PRESENTATION_CAPABILITY_VERSION_HEADER]: String(version) }, signal: AbortSignal.timeout(3000) });
+        if (response.url && response.url !== endpoint || response.status === 406) throw new Error('no announcement');
+        return await boundedCapabilities(response, version);
+      } catch {
+        try { await response?.body?.cancel(); } catch { /* Nothing to read. */ }
+        return null;
+      }
+    };
+    const v51 = await announced(51), capabilities = v51 ?? await announced(50);
+    if (!capabilities) return LEGACY_WRITE_LIMITS;
+    const engine = {packageLimit:Math.min(capabilities.packageLimit,PRESENTATION_PACKAGE_LIMIT), brandingLimit:LARGE_WRITE_LIMITS.brandingLimit};
     let storage = null;
     try { storage = typeof presentationStorage === 'function' ? await presentationStorage() : null; } catch { return LEGACY_WRITE_LIMITS; }
-    return lowerLimits(engine, storage);
+    return {...lowerLimits(engine, storage), ...(v51 ? engineOutputLimits(v51) : {})};
   }
   let wrapped;
   async function withMutationContext(work, descriptor) {
@@ -474,7 +511,8 @@ export function wrapNativePresentationRepository(repository, { env = process.env
       return work(wrapped);
     }
     const writeLimits = await ready(features);
-    const context={verified:features.required,features,measurementOpen:true,packageLimit:writeLimits?.packageLimit??null,writeLimits};
+    const context={verified:features.required,features,measurementOpen:true,packageLimit:writeLimits?.packageLimit??null,
+      outputLimit:writeLimits?.outputLimit??LEGACY_OUTPUT_LIMITS.outputLimit,nodeLimit:writeLimits?.nodeLimit??LEGACY_OUTPUT_LIMITS.nodeLimit,writeLimits};
     // Writers in this context encode against the negotiated limits, otherwise the legacy ones.
     const limits={limits:writeLimits??LEGACY_WRITE_LIMITS,overflowed:false};
     return runWithPresentationPackageLimits(limits,()=>withNativeFilmedPlanningReadiness(features.nativeFilmedPlanning,()=>mutationContext.run(context,async()=>{
