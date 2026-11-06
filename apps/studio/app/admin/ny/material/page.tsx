@@ -10,7 +10,7 @@ type MaterialRow = { key: string; name: string; dealer: string | null; measured:
 
 const MaterialCards = ({ rows, label, revision }: { rows: MaterialRow[]; label: string; revision: string }) => <CardGrid label={label}>{rows.map(row =>
   <ListCard key={row.key} title={row.name} lines={[row.dealer ? `Dealer: ${row.dealer}` : null, motionText(row.motion)]}
-    thumb={<MaterialThumb image={row.image} />} badge={<Badge tone={row.measured ? 'ok' : ''}>{row.measured ? 'Uppmätt' : 'Ej uppmätt'}</Badge>}
+    thumb={<MaterialThumb image={row.image} />} badge={row.measured ? <Badge tone="ok">Uppmätt</Badge> : undefined}
     foot={row.remove ? <MaterialRemove name={row.name} target={{ ...row.remove, expectedRevision: revision }} /> : null} />)}</CardGrid>;
 
 export default async function AdminMaterialPage({ searchParams }: { searchParams: Promise<{ filter?: string | string[] }> }) {
