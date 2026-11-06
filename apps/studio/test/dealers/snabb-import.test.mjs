@@ -397,7 +397,8 @@ test('lobbymedia: lobbybilden och lobbyloopen ur grundloopen sparas och binds p�
 test('till bord och från bord på grön skärm stannar i leveransen med en tydlig varning och läggs inte in i Admin', () => {
   const d = syntheticDelivery(), plan0 = planSnabbImport(planInput(d));
   const green = { file: 'snabb_scen_enter_01.mp4', folder: 'scen', slotId: 'transition.scene/enter', eventId: 'transition.scene', situation: 'enter', kind: 'transition',
-    startPose: 'TOM', endPose: 'VILA', role: 'standard', plane: 'dealer', width: 1080, height: 1920, fullScene: false, frivillig: true, v3Manifest: 'scen/snabb_scen_enter_01.mp4.v3.json',
+    // 16:9 som helscensklippet: det är fullScene false (grön skärm), inte måtten, som håller det utanför Admin.
+    startPose: 'TOM', endPose: 'VILA', role: 'standard', plane: 'dealer', width: 1920, height: 1080, fullScene: false, frivillig: true, v3Manifest: 'scen/snabb_scen_enter_01.mp4.v3.json',
     sha256: hash('grön entré'), size: 4096, frames: 120, fps: 24, hasAudio: false };
   d.klippkarta.clips.push(green); d.klippkarta.counts.clips = d.klippkarta.clips.length;
   d.leverans.klipp.push({ rel: 'scen/snabb_scen_enter_01.mp4', sha256: green.sha256, size: green.size, artifact: `${green.sha256}.mp4`, v3: `${green.sha256}.v3.json` });

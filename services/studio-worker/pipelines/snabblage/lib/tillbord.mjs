@@ -2,14 +2,22 @@
 // skärm i filmbankens inramning, som gesterna. Jakob 2026-11-06: klippen ska inte ha bakgrund eller bord inbakade, utan
 // läggas över scenen i dealerlagret, så att samma klipp fungerar i alla scener.
 //
-//   tom.png        VILA-bilden med dealern bortnycklad (grönt där siluetten var); kortskon står kvar (SKO)
-//   till bord      wan3 auto_1080p, 5 s, utan ljud: första ruta = tom.png, sista ruta = <namn>_vila.png
+//   format         16:9, 1920×1080. Kompositorns aktörsplan är 16:9 och dealerFrameRect ritar källan centrerad efter sin
+//                  egen bredd (packages/presentation/contracts/dealer-framing.mjs): ett stående klipp fyller bara mitten
+//                  av planet och dealern skulle försvinna tvärt vid dess kant, ett 16:9-klipp fyller hela planet. Därför
+//                  får VILA och tom.png grön kant åt båda sidor: dealerplanet (1080×1920) skalas till bildens höjd
+//                  (608×1080) och centreras (x 656–1264), så att dealern har exakt samma storlek och läge som i de
+//                  stående klippen när klippet ritas i planet.
+//   vila-16x9.png  VILA-bilden med grön kant (radens bakgrundsgrönt)
+//   tom.png        samma med dealern bortnycklad (grönt där siluetten var); kortskon står kvar (SKO)
+//   till bord      wan3 auto_1080p (16:9-ändbilder ger 1920×1080, 20 credits/s), 5 s, utan ljud: första = tom, sista = VILA
 //   från bord      samma med ändarna omvända: första = VILA, sista = tom
-//   urval          per riktning k kandidater; godkänd = siluett-IoU ≥ 0,94 mot VILA i VILA-änden, ≤ 0,5 % dealerpixlar i
-//                  den tomma änden, golvet ≤ 1 % och dealern passerar planets vänsterkant; bland godkända högst IoU
+//   urval          per riktning k kandidater; godkänd = siluett-IoU ≥ 0,94 mot VILA i VILA-änden, ≤ 0,16 % dealerpixlar
+//                  i den tomma änden över hela bilden (samma yta som 0,5 % av dealerplanet), golvet i dealerplanets
+//                  bredd ≤ 1 % och dealern går ut genom bildens vänsterkant; bland godkända högst IoU
 //   ankare         de 8 sista (till) respektive första (från) rutorna tonas mot VILA-bilden, så att VILA-änden är exakt
 //                  VILA och möter grundloopen utan skarv
-//   utdata         scen/<namn>_scen_enter_01.mp4 och _exit_01.mp4 (1080×1920, 24 fps, 120 rutor, -bf 0, utan ljud) + V3
+//   utdata         scen/<namn>_scen_enter_01.mp4 och _exit_01.mp4 (1920×1080, 24 fps, 120 rutor, -bf 0, utan ljud) + V3
 //
 // Klippen är frivilliga: ett underkänt eller misslyckat par stoppar aldrig dealern (steget dealer blir klart ändå), och
 // importen lägger dem inte in i Admin förrän spelklienten kan spela dealerklipp i facket (snabb-import-plan.mjs).
@@ -28,12 +36,17 @@ export const TILLBORD = Object.freeze({
   ]),
   // Kortskon i dealerplanets pixlar (1080×1920), som entre-utgang/prep.py --keep: den står kvar i den tomma bilden.
   sko: Object.freeze([800, 705, 920, 830]),
-  // Dealern går in och ut genom planets vänstra kant (bort från skon till höger).
+  // Klippets bild (16:9) och dealerplanet i den: 1080×1920 skalat till höjden 1080 är 607,5 px brett; 608 px vid x 656
+  // håller mitten exakt (960) och avviker 0,25 px per sida.
+  bild: Object.freeze({ w: 1920, h: 1080 }),
+  plan: Object.freeze({ x: 656, w: 608 }),
+  // Dealern går in och ut genom bildens vänstra kant (bort från skon till höger).
   kant: 'left',
   vidga: 8, ankareRutor: 8, rutor: 120,
-  krav: Object.freeze({ iouVila: 0.94, tomPct: 0.5, golvPct: 1 }),
+  // tomPct räknas över hela 16:9-bilden: 0,16 % av 1920×1080 är samma yta som 0,5 % av dealerplanet (608×1080).
+  krav: Object.freeze({ iouVila: 0.94, tomPct: 0.16, golvPct: 1 }),
 });
-export const TILLBORD_REGEL = 'IoU ≥ 0,94 mot VILA i VILA-änden, ≤ 0,5 % dealerpixlar i den tomma änden, golv ≤ 1 %, och dealern passerar planets vänsterkant; högst IoU vinner. '
+export const TILLBORD_REGEL = 'IoU ≥ 0,94 mot VILA i VILA-änden, ≤ 0,16 % dealerpixlar i den tomma änden över hela 16:9-bilden, golv ≤ 1 % i dealerplanets bredd, och dealern går ut genom bildens vänsterkant; högst IoU vinner. '
   + 'Klarar ingen kraven läggs inget klipp i facket (klippen är frivilliga) och kandidaterna sparas för omtag.';
 export const tillBordFil = (n, situation) => `${n}_scen_${situation}_01.mp4`;
 
@@ -42,8 +55,8 @@ export function tillBordPrompt(situation, dealerEn) {
   const lock = 'Static locked-off camera, no camera movement, no zoom. Plain bright green chroma-key background.';
   const keep = 'The green background, the green table edge and the card shoe stay exactly as they are; nothing else moves. The dealer stays behind the table the whole time. Smooth natural walking motion, photorealistic, no speech, no text.';
   return situation === 'enter'
-    ? `${lock} The frame starts empty. ${who} walks into the frame from the left edge behind the table, sits down, rests both hands on the table edge in exactly the resting pose of the last frame and holds completely still for the final second. ${keep}`
-    : `${lock} ${who} sits still with both hands resting on the table edge, then stands up, turns to the left and walks behind the table out of the frame through the left edge. The frame ends empty. ${keep}`;
+    ? `${lock} The wide frame starts empty. ${who} walks into the frame from the far left edge, crosses behind the table, sits down, rests both hands on the table edge in exactly the resting pose of the last frame and holds completely still for the final second. ${keep}`
+    : `${lock} ${who} sits still with both hands resting on the table edge, then stands up, turns to the left and walks behind the table and on out of the wide frame through the far left edge. The frame ends empty. ${keep}`;
 }
 
 /** Jobben som planen (planera.mjs) och steget planerar: k kandidater per riktning, wan3 5 s. prefix omgor<nr> i steget omgor. */
@@ -94,29 +107,61 @@ export function tomRgba(img, { sko = TILLBORD.sko, r = TILLBORD.vidga } = {}) {
   return { data: out, borttagetPct: r3(borta / (w * h) * 100) };
 }
 
-/** Skriver tom.png ur VILA-bilden (gratis). */
+const skrivPng = (ctx, data, w, h, ut) => run(ctx.tools.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${w}x${h}`, '-i', '-', '-frames:v', '1', ut], { input: data });
+
+/** Skriver den tomma bilden i dealerplanets mått (1080×1920) ur VILA-bilden (gratis). */
 export async function tomBild(ctx, vilaPng, ut) {
   const W = 1080, H = 1920;
   const { data, borttagetPct } = tomRgba(await decode(ctx, vilaPng, { width: W, height: H }));
-  await run(ctx.tools.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${W}x${H}`, '-i', '-', '-frames:v', '1', ut], { input: data });
+  await skrivPng(ctx, data, W, H, ut);
   return { fil: ut, borttagetPct, sko: TILLBORD.sko };
 }
 
 /**
- * Mätning av en kandidat (dealerplanet 1080×1920 på grönt, i 270×480): IoU mot VILA i VILA-änden, dealerpixlar i den
- * tomma änden utöver tom.png:s egna (kortet i skon), golvets största andel (y ≥ 1450) och hur många rutor där dealern
- * rör planets kant (x < 2 ovanför golvet). godkand enligt TILLBORD.krav.
+ * Dealerplanet (RGBA, redan skalat till TILLBORD.plan.w × bild.h) mitt i en 16:9-bild, med radens bakgrundsgrönt (medel
+ * av radens bortnycklade pixlar) åt båda sidor. Ren funktion; svarar med RGBA-bytes i bild.w × bild.h.
+ */
+export function breddaRgba(img, { bild = TILLBORD.bild, plan = TILLBORD.plan } = {}) {
+  const { w, h, data } = img;
+  if (w !== plan.w || h !== bild.h) throw new Error(`breddaRgba: väntade ${plan.w}×${bild.h}, fick ${w}×${h}`);
+  const m = siluett(img), out = Buffer.alloc(bild.w * bild.h * 4);
+  let fyll = [0, 255, 0];
+  for (let y = 0; y < h; y++) {
+    let rs = 0, gs = 0, bs = 0, n = 0;
+    for (let x = 0; x < w; x++) { const k = y * w + x; if (m[k]) continue; const i = k * 4; rs += data[i]; gs += data[i + 1]; bs += data[i + 2]; n++; }
+    if (n) fyll = [Math.round(rs / n), Math.round(gs / n), Math.round(bs / n)];
+    for (let x = 0; x < bild.w; x++) {
+      const o = (y * bild.w + x) * 4, px = x - plan.x;
+      if (px >= 0 && px < w) data.copy(out, o, (y * w + px) * 4, (y * w + px) * 4 + 4);
+      else { out[o] = fyll[0]; out[o + 1] = fyll[1]; out[o + 2] = fyll[2]; out[o + 3] = 255; }
+    }
+  }
+  return out;
+}
+
+/** Skriver en bild i dealerplanets mått som 16:9 med grön kant (gratis); dealern får samma storlek och läge i planet. */
+export async function bredBild(ctx, planPng, ut) {
+  const { bild, plan } = TILLBORD;
+  await skrivPng(ctx, breddaRgba(await decode(ctx, planPng, { width: plan.w, height: bild.h })), bild.w, bild.h, ut);
+  return ut;
+}
+
+/**
+ * Mätning av en kandidat (16:9 på grönt, i 480×270): IoU mot VILA i VILA-änden, dealerpixlar i den tomma änden utöver
+ * tom.png:s egna (kortet i skon) över hela bilden, golvets största andel (y ≥ 1450 av dealerplanets 1920, i planets
+ * bredd: utanför den finns inget bord i ändbilderna) och hur många rutor där dealern rör bildens kant (x < 2 ovanför
+ * golvet). godkand enligt TILLBORD.krav.
  */
 export async function tillBordMatt(ctx, mp4, { situation, vilaPng, tomPng }) {
-  const W = 270, H = 480;
+  const { bild, plan } = TILLBORD, W = 480, H = 270, sx = W / bild.w;
   const vila = siluett(await decode(ctx, vilaPng, { width: W, height: H }));
   const tom = siluett(await decode(ctx, tomPng, { width: W, height: H }));
   const { stdout: raw } = await run(ctx.tools.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-i', mp4, '-vf', `scale=${W}:${H}`, '-f', 'rawvideo', '-pix_fmt', 'rgba', '-'], { binary: true, maxBuffer: 1 << 30 });
   const n = Math.floor(raw.length / (W * H * 4));
   if (n < 2) throw new Error(`${mp4}: för få rutor (${n})`);
   const masks = Array.from({ length: n }, (_, i) => siluett(image(raw.subarray(i * W * H * 4, (i + 1) * W * H * 4), W, H)));
-  const floorY = Math.round(1450 / 1920 * H);
-  const golv = m => { let s = 0; for (let y = floorY; y < H; y++) for (let x = 0; x < W; x++) s += m[y * W + x]; return s / ((H - floorY) * W); };
+  const floorY = Math.round(1450 / 1920 * H), gx0 = Math.round(plan.x * sx), gx1 = Math.round((plan.x + plan.w) * sx);
+  const golv = m => { let s = 0; for (let y = floorY; y < H; y++) for (let x = gx0; x < gx1; x++) s += m[y * W + x]; return s / ((H - floorY) * (gx1 - gx0)); };
   const extra = m => { let s = 0; for (let k = 0; k < m.length; k++) s += m[k] & (tom[k] ^ 1); return s / m.length; };
   const kantX = TILLBORD.kant === 'left' ? [0, 1] : [W - 2, W - 1];
   const vidKant = m => { let s = 0; for (let y = 0; y < floorY; y++) for (const x of kantX) s += m[y * W + x]; return s >= 3; };
@@ -133,17 +178,34 @@ export function valjTillBord(rader) {
   return rader.filter(r => r.status === 'done' && r.godkand).sort((a, b) => b.iouVila - a.iouVila || a.tomPct - b.tomPct)[0] ?? null;
 }
 
-/** Tonar VILA-änden mot VILA-bilden: de ankareRutor sista (enter) eller första (exit) rutorna, sista/första exakt VILA. */
+/**
+ * Tonar VILA-änden mot VILA-bilden (16:9, vila-16x9.png): de ankareRutor sista (enter) eller första (exit) rutorna,
+ * sista/första exakt VILA.
+ */
 export async function ankra(ctx, src, vilaPng, ut, situation) {
-  const { ankareRutor: a, rutor } = TILLBORD;
+  const { ankareRutor: a, rutor, bild } = TILLBORD;
   const fade = situation === 'enter' ? `fade=t=in:st=${(rutor - 1 - a) / 24}:d=${a / 24}:alpha=1` : `fade=t=out:st=0:d=${a / 24}:alpha=1`;
   await run(ctx.tools.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-i', src, '-framerate', '24', '-loop', '1', '-i', vilaPng,
-    '-filter_complex', `[1:v]scale=1080:1920:flags=lanczos,setsar=1,format=rgba,${fade}[a];[0:v][a]overlay=shortest=1:format=yuv420,format=yuv420p[v]`,
+    '-filter_complex', `[0:v]scale=${bild.w}:${bild.h}:flags=lanczos,setsar=1[k];[1:v]scale=${bild.w}:${bild.h}:flags=lanczos,setsar=1,format=rgba,${fade}[a];[k][a]overlay=shortest=1:format=yuv420,format=yuv420p[v]`,
     '-map', '[v]', '-frames:v', String(rutor), '-r', '24', '-c:v', 'libx264', '-crf', '16', '-preset', 'medium', '-pix_fmt', 'yuv420p', '-bf', '0', '-an', '-movflags', '+faststart', ut]);
   return ut;
 }
 
-/** Planerar kandidaterna (gratis, idempotent). Kräver tom.png. */
+/**
+ * Ändbilderna i 16:9 (gratis): vila-16x9.png och tom.png i dir, ur VILA-bilden i dealerplanets mått. Görs om när en
+ * saknas eller inte är 1920×1080 (en stående tom.png från före 16:9). Svarar {vila, tom, tomInfo}.
+ */
+export async function andbilder(ctx, vilaPlan, dir) {
+  const vila = join(dir, 'vila-16x9.png'), tom = join(dir, 'tom.png'), { bild } = TILLBORD;
+  const bred = async f => existsSync(f) && (({ width, height }) => width === bild.w && height === bild.h)(await probe(ctx, f));
+  if (await bred(vila) && await bred(tom)) return { vila, tom, tomInfo: null };
+  const tomPlan = join(dir, 'tom-plan.png'), tomInfo = await tomBild(ctx, vilaPlan, tomPlan);
+  await bredBild(ctx, vilaPlan, vila);
+  await bredBild(ctx, tomPlan, tom);
+  return { vila, tom, tomInfo: { ...tomInfo, fil: tom, plan: tomPlan, bild: `${bild.w}×${bild.h}` } };
+}
+
+/** Planerar kandidaterna (gratis, idempotent). vila och tom är 16:9-ändbilderna (andbilder). */
 export async function planeraTillBord(ctx, { vila, tom, bokst, dealerEn, prefix = 'dealer' }) {
   for (const j of tillBordJobb(bokst, prefix)) {
     const r = j.riktning, refs = { vila, tom };
@@ -160,11 +222,10 @@ export async function planeraTillBord(ctx, { vila, tom, bokst, dealerEn, prefix 
  * Steget omgor ger prefix omgor<nr> (egna jobb-id) och byt(ny, fil): ett godkänt klipp ersätter då ett befintligt (det
  * gamla sparas av omgor); utan byt hoppas en riktning vars klipp redan finns över.
  */
-export async function tillBord(ctx, { plan, vila, bokst, till24, kor, prefix = 'dealer', byt = null }) {
+export async function tillBord(ctx, { plan, vila: vilaPlan, bokst, till24, kor, prefix = 'dealer', byt = null }) {
   const L = layout(ctx), n = ctx.namn, dir = await ensureDir(join(L.dealerSteg, 'tillbord'));
-  const tom = join(dir, 'tom.png'), namn = prefix === 'dealer' ? '' : `${prefix}-`;
-  let tomInfo = null;
-  if (!existsSync(tom)) tomInfo = await tomBild(ctx, vila, tom);
+  const namn = prefix === 'dealer' ? '' : `${prefix}-`, { bild } = TILLBORD;
+  const { vila, tom, tomInfo } = await andbilder(ctx, vilaPlan, dir);
   await planeraTillBord(ctx, { vila, tom, bokst, dealerEn: plan.tolkning?.dealer?.en ?? null, prefix });
   if (!ctx.send) return { status: 'planerad', tom: tomInfo };
   const ut = await ensureDir(join(L.dealer, 'scen'));
@@ -181,7 +242,7 @@ export async function tillBord(ctx, { plan, vila, bokst, till24, kor, prefix = '
         rader.push({ kandidat: c, status: j.status, ...(svar ? { svar } : {}) });
         continue;
       }
-      const raa = await till24(ctx, j.output, join(dir, `${namn}${r.id}-${c}.mp4`));
+      const raa = await till24(ctx, j.output, join(dir, `${namn}${r.id}-${c}.mp4`), { w: bild.w, h: bild.h });
       rader.push({ kandidat: c, status: 'done', fil: raa, ...(await tillBordMatt(ctx, raa, { situation: r.situation, vilaPng: vila, tomPng: tom })) });
     }
     const vald = valjTillBord(rader);
@@ -190,9 +251,9 @@ export async function tillBord(ctx, { plan, vila, bokst, till24, kor, prefix = '
     const ankrad = await ankra(ctx, vald.fil, vila, join(dir, `${namn}${r.id}-${vald.kandidat}-ankrad.mp4`), r.situation);
     const slut = await tillBordMatt(ctx, ankrad, { situation: r.situation, vilaPng: vila, tomPng: tom });
     const info = await probe(ctx, ankrad);
-    if (info.audioStreams || info.width !== 1080 || info.height !== 1920) { riktningar[r.situation].fel = 'det färdiga klippet är inte 1080×1920 utan ljud'; continue; }
+    if (info.audioStreams || info.width !== bild.w || info.height !== bild.h) { riktningar[r.situation].fel = `det färdiga klippet är inte ${bild.w}×${bild.h} utan ljud`; continue; }
     if (byt) await byt(ankrad, fil); else await copyInto(ankrad, fil);
-    await skrivV3(ctx, { kind: 'dealer-video', file: fil, recipeId: 'dealer-clip-i2v', sourceSha256: sha256File(vila), requireSilent: true });
+    await skrivV3(ctx, { kind: 'dealer-video', file: fil, recipeId: 'dealer-clip-i2v', sourceSha256: sha256File(vilaPlan), requireSilent: true });
     Object.assign(riktningar[r.situation], { fil, slut, sha256: sha256File(fil) });
   }
   await writeJson(join(dir, `${namn}val.json`), { riktningar, tom: tomInfo, at: new Date().toISOString() });

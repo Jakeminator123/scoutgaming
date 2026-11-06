@@ -228,7 +228,7 @@ export function planSnabbImport({ dealer, leverans, klippkarta, vila = null, fil
   for (const c of KK.clips) {
     if (!isSceneTransitionEvent(c.eventId) || fullSceneClip(c)) continue;
     warning(c.frivillig === true
-      ? `${c.file}: dealerplansversion (grön skärm) av ${c.slotId === 'transition.scene/enter' ? 'Till bord' : 'Från bord'} finns i leveransen men läggs inte in i Admin än: spelklienten spelar bara helscensklipp ${SCENE_TRANSITION_PLANE.width}×${SCENE_TRANSITION_PLANE.height} i facket`
+      ? `${c.file}: dealerplansversion (grön skärm) av ${c.slotId === 'transition.scene/enter' ? 'Till bord' : 'Från bord'} finns i leveransen men läggs inte in i Admin än: spelklienten spelar bara opaka helscensklipp i facket`
       : `${c.file}: dealerplansversion av ${c.slotId} (inte helscen ${SCENE_TRANSITION_PLANE.width}×${SCENE_TRANSITION_PLANE.height}); laddas inte upp`);
   }
   const KK_PLANNED = KK.clips.filter(c => c.eventId !== 'idle.ready' && (!isSceneTransitionEvent(c.eventId) || fullSceneClip(c))).map(kkPlan);

@@ -72,11 +72,14 @@ export async function kroppsmatt(ctx, png) {
     regioner: { ogon: [cx - 90, crown + 85, cx + 90, crown + 160], huvud: [cx - 220, Math.max(0, crown - 40), cx + 220, crown + 260], mun: [cx - 160, crown + 120, cx + 160, crown + 340], hander: [286, hand - 160, 769, hand + 40] } };
 }
 
-/** wan3 30 fps (150 rutor) → 24 fps 120 rutor med första och sista rutan kvar, 1080×1920, H.264 yuv420p, -bf 0, utan ljud. */
-async function till24(ctx, raw, out, { frames = 120 } = {}) {
+/**
+ * wan3 30 fps (150 rutor) → 24 fps 120 rutor med första och sista rutan kvar, 1080×1920 (dealerplanet; till och från
+ * bord ger w/h 1920×1080), H.264 yuv420p, -bf 0, utan ljud.
+ */
+async function till24(ctx, raw, out, { frames = 120, w = 1080, h = 1920 } = {}) {
   const fsp = await import('node:fs/promises');
   const tmp = await ensureDir(`${out}.rutor`);
-  await run(ctx.tools.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-i', raw, '-vf', 'scale=1080:1920:flags=lanczos,setsar=1', join(tmp, 'r%04d.png')]);
+  await run(ctx.tools.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-i', raw, '-vf', `scale=${w}:${h}:flags=lanczos,setsar=1`, join(tmp, 'r%04d.png')]);
   const all = readdirSync(tmp).filter(f => /^r\d{4}\.png$/.test(f)).sort();
   for (let i = 0; i < frames; i++) await fsp.copyFile(join(tmp, all[Math.round(i * (all.length - 1) / (frames - 1))]), join(tmp, `s${String(i + 1).padStart(4, '0')}.png`));
   await run(ctx.tools.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-framerate', '24', '-i', join(tmp, 's%04d.png'), '-frames:v', String(frames),

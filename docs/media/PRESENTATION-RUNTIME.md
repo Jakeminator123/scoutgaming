@@ -291,8 +291,10 @@ mannen i blått saknar båda.
   klassningen kräver v46 på Render. Äldre läsare nekar dem.
 - **Grön skärm från /snabb (på väg).** Jakob 6 november 2026: klippen ska vara
   dealerklipp på grön skärm i dealerlagret, så att samma klipp passar alla
-  scener. Snabbjobbets dealersteg gör dem (`tillbord.mjs` i workern: 1080 × 1920,
-  VILA i ena änden, tom grön ruta i den andra). Tills intaget godtar grön
+  scener. Snabbjobbets dealersteg gör dem (`tillbord.mjs` i workern: 16:9,
+  1920 × 1080, med dealerplanet centrerat i bildens höjd och grön kant åt båda
+  sidor, så att klippet fyller dealerns 16:9-plan och dealern går ut genom
+  bildens kant; VILA i ena änden, tom grön ruta i den andra). Tills intaget godtar grön
   nyckling i facket och spelaren ritar klippet genom dealerlagret i stället för
   kant i kant ligger de bara i leveransen och klippkartans JSON
   (`frivillig: true`); importen lägger inte in dem i Admin.

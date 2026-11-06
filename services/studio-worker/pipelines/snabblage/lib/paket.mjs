@@ -11,6 +11,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { TILLBORD } from './tillbord.mjs';
 import { copyInto, ensureDir, layout, readJson, run, setStep, sha256File, writeJson, writeText } from './util.mjs';
 
 export async function byggKlippkarta(ctx) {
@@ -42,8 +43,9 @@ export async function byggKlippkarta(ctx) {
   return k;
 }
 
-const TILLBORD_NOTE = 'Dealerklipp på grön skärm (dealerplanet 1080×1920, 24 fps, utan ljud) i filmbankens inramning, för dealerlagret över scenen. '
-  + 'Frivilligt: spelklienten spelar i dag bara opaka helscensklipp 1920×1080 i transition.scene, så importen lägger inte in klippet i Admin '
+const TILLBORD_NOTE = 'Dealerklipp på grön skärm i 16:9 (1920×1080, 24 fps, utan ljud): dealerplanet i filmbankens inramning mitt i bilden '
+  + 'och grön kant åt båda sidor, så att klippet fyller dealerns 16:9-plan och dealern går ut genom bildens kant. '
+  + 'Frivilligt: spelklienten spelar i dag bara opaka helscensklipp i transition.scene, så importen lägger inte in klippet i Admin '
   + 'förrän klienten kan rita det genom dealerlagret med grön nyckel. Inget spelbord påverkas.';
 /**
  * Till bord och från bord (tillbord.mjs) i klippkartan, när filerna finns: transition.scene/enter och /exit som
@@ -66,7 +68,7 @@ export async function laggTillBord(ctx, k) {
     if ((t.audio?.length ?? 0) > 0) throw new Error(`klippkarta: scen/${r.file} har ett ljudspår`);
     const slotId = `transition.scene/${r.situation}`, sha256 = sha256File(path), matt = delsteg.tillbord?.riktningar?.[r.situation]?.slut ?? null;
     k.clips.push({ file: r.file, folder: 'scen', slotId, eventId: 'transition.scene', situation: r.situation, kind: 'transition', startPose: r.startPose, endPose: r.endPose,
-      role: 'standard', plane: 'dealer', width: 1080, height: 1920, fullScene: false, frivillig: true, label: r.rubrik, v3Manifest: `scen/${r.file}.v3.json`,
+      role: 'standard', plane: 'dealer', width: TILLBORD.bild.w, height: TILLBORD.bild.h, fullScene: false, frivillig: true, label: r.rubrik, v3Manifest: `scen/${r.file}.v3.json`,
       poseCheck: matt ? `VILA-änden IoU ${matt.iouVila} mot VILA, tomma änden ${matt.tomPct} % dealerpixlar, golv ${matt.golvMaxPct} % (05-dealer/tillbord/val.json)` : null,
       note: TILLBORD_NOTE, sha256, size: bytes.length, frames: t.video.frameCount, fps: t.video.fps, hasAudio: false, seconds: +(t.video.frameCount / t.video.fps).toFixed(4) });
     (k.bySlot[slotId] ??= []).push({ file: r.file, folder: 'scen', variant: null, startPose: r.startPose, endPose: r.endPose, sha256, role: 'standard', frivillig: true });
