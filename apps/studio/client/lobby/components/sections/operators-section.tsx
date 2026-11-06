@@ -1,13 +1,21 @@
 "use client";
 
 import { ArrowRight, Check, RefreshCw } from 'lucide-react';
+import { useState } from 'react';
 import { STEP_IDS, scrollToSection, useLobby } from '@/components/lobby-provider';
 import { staffLobby } from '@/lib/catalog.mjs';
 import { pad } from '@/lib/lobby-data';
 import { cn } from '@/lib/utils';
 
+/** Bolagets bild bakom kortets text. En bild som inte går att läsa lämnar bokstaven kvar. */
+function useOperatorPictures() {
+  const [failed, setFailed] = useState<string[]>([]);
+  return { shown: (image?: string) => image && !failed.includes(image) ? image : undefined, fail: (image: string) => setFailed(current => current.includes(image) ? current : [...current, image]) };
+}
+
 export function OperatorsSection() {
   const { operators, operator, selectOperator, availableRooms, status, error, reload } = useLobby();
+  const pictures = useOperatorPictures();
   return <section id={STEP_IDS.operator} className="relative scroll-mt-16 border-t border-border bg-background py-20 md:py-28">
     <div className="px-5 md:px-10 lg:px-16">
       <div className="grid gap-8 border-b border-border pb-10 md:grid-cols-12 md:items-end">
@@ -27,12 +35,15 @@ export function OperatorsSection() {
           <button type="button" aria-pressed={operator?.id === op.id} onClick={() => selectOperator(op.id)}
             className={cn('group relative flex aspect-[3/4] w-full origin-left flex-col justify-between overflow-hidden rounded-lg border bg-card p-4 text-left transition-[transform,border-color,opacity] duration-500 hover:border-lime focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime',
               operator?.id === op.id ? 'border-lime' : 'border-border hover:[transform:rotateY(-6deg)_translateY(-4px)]', operator && operator.id !== op.id && 'opacity-60 hover:opacity-100')}>
+            {pictures.shown(op.image) ? <><img src={op.image} alt="" loading="lazy" decoding="async" onError={() => pictures.fail(op.image!)}
+              className="absolute inset-0 h-full w-full object-cover opacity-70 transition-opacity duration-500 group-hover:opacity-100 motion-reduce:transition-none" />
+              <span aria-hidden className="absolute inset-0 bg-gradient-to-t from-ink/95 via-ink/40 to-ink/30" /></> : null}
             <span aria-hidden className="absolute inset-x-0 top-0 h-0.5 bg-lime" />
-            <div className="flex items-center justify-between gap-2"><span className="font-mono text-[10px] text-muted-foreground">{pad(i + 1)}</span>
+            <div className="relative flex items-center justify-between gap-2"><span className="font-mono text-[10px] text-muted-foreground">{pad(i + 1)}</span>
               {operator?.id === op.id ? <Check className="h-4 w-4 text-lime" aria-label="Valt" /> : <span className="font-mono text-[9px] uppercase text-muted-foreground">{op.roomIds.length ? 'Publicerat' : 'Inga spelbord'}</span>}
             </div>
-            <span className="display text-6xl leading-none text-lime md:text-7xl" aria-hidden>{op.monogram}</span>
-            <div><p className="display break-words text-lg text-off md:text-xl">{op.name}</p>
+            {pictures.shown(op.image) ? <span aria-hidden /> : <span className="display text-6xl leading-none text-lime md:text-7xl" aria-hidden>{op.monogram}</span>}
+            <div className="relative"><p className="display break-words text-lg text-off md:text-xl">{op.name}</p>
               {staffLobby && <p className="mt-1 font-serif text-base italic text-muted-foreground">{op.id}</p>}
               <p className="mt-3 border-t border-border pt-3 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">{op.roomIds.length} spelbord · {op.dealerIds.length} dealers</p>
             </div>
