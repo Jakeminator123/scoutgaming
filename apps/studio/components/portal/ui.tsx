@@ -1,3 +1,5 @@
+'use client';
+
 // Partnerportalens primitiver med samma namn och props som Admins kit (client/admin/components/ui:
 // kit.tsx, hub.tsx, menu.tsx, dialog.tsx), så att en senare flytt in i Admin-klienten blir mekanisk.
 // Diagrammen ligger i charts.tsx, så att sidor utan siffror (bolagslistan) inte laddar recharts.
