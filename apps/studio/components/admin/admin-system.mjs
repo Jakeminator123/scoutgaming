@@ -1,0 +1,71 @@
+import { journalType } from '../../client/admin/lib/economy-journal.mjs';
+import { ADMIN_BASE, oldAdminHref } from './admin-menu.mjs';
+import { wholeNumber } from './admin-overview.mjs';
+
+// Drifts logik: läsande spelstatus, kortlekar och spelintegritet. Ett värde som inte går att läsa visas som saknat.
+export const systemHref = `${ADMIN_BASE}/system`;
+export const INTERNAL_LOBBY_HREF = oldAdminHref('lobby');
+export const proofDetailsHref = oldAdminHref('system?flik=drift');
+
+/** Verktygen som ligger kvar i gamla Admin. */
+export const oldSystemTools = Object.freeze([
+  { id: 'agents', title: 'AI-agenter', text: 'Nyckelns läge och modell per agent', href: oldAdminHref('system?flik=agenter') },
+  { id: 'integration', title: 'Integration', text: 'API-nycklar', href: oldAdminHref('system?flik=integration') },
+  { id: 'demo', title: 'Skapa demo', text: 'Demolänk steg för steg', href: oldAdminHref('demo') },
+  { id: 'dependencies', title: 'Beroenden', text: 'Vad som hänger ihop med vad', href: oldAdminHref('system?flik=beroenden') },
+]);
+
+const shown = value => wholeNumber(value) ?? '—';
+
+/**
+ * Spelstatus ur A:overview, eller null när svaret inte går att läsa.
+ * @returns {{ players: number | null, rooms: number | null, events: { label: string, count: number }[] } | null}
+ */
+export function gameStatus(payload) {
+  if (!payload || typeof payload !== 'object') return null;
+  // Samma räkning som Översikt: arkiverade spelbord räknas inte.
+  const players = wholeNumber(payload.players), rooms = Array.isArray(payload.rooms) ? payload.rooms.filter(row => row?.state !== 'archived').length : null;
+  if (players === null && rooms === null) return null;
+  const events = (Array.isArray(payload.tx) ? payload.tx : []).map(row => ({ type: String(row?.type ?? ''), count: wholeNumber(row?.n) }))
+    .filter(row => row.type && row.count).sort((a, b) => b.count - a.count).slice(0, 6).map(row => ({ label: journalType(row.type), count: row.count }));
+  return { players, rooms, events };
+}
+
+const time = new Intl.DateTimeFormat('sv-SE', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
+
+/**
+ * Kortlekarna ur A:shoes, eller null när svaret inte går att läsa.
+ * @returns {{ items: [string, string | number][], partial: string, observed: string } | null}
+ */
+export function shoeStatus(payload) {
+  if (!payload || typeof payload !== 'object' || wholeNumber(payload.tableCount) === null) return null;
+  const rules = payload.rules && typeof payload.rules === 'object' ? payload.rules : {};
+  const observed = new Date(payload.observedAt ?? NaN).getTime();
+  return { items: [['Sparade bord', shown(payload.tableCount)], ['Skor', shown(payload.shoes)], ['Pågående rundor', shown(payload.activeRounds)], ['Cut card nådd', shown(payload.cutReached)],
+    ['Kortlekar per sko', shown(rules.decks)], ['Kort per sko', shown(rules.total)]],
+    partial: payload.partial === true ? `Visar ${shown(payload.sampledTables)} av ${shown(payload.tableCount)} bord.` : '',
+    observed: Number.isFinite(observed) ? `${time.format(observed)} UTC` : '' };
+}
+
+/**
+ * Spelborden som har spelintegritet att läsa: publicerade blackjackbord som inte är arkiverade.
+ * @returns {{ id: string, name: string, company: string, href: string }[]}
+ */
+export function proofRooms({ operators, rooms }) {
+  return rooms.filter(row => row.game === 'blackjack' && row.published && row.state !== 'archived').map(row => ({ id: row.id, name: row.name,
+    company: operators.find(item => item.id === row.operatorId)?.name ?? 'Okänt bolag', href: `${systemHref}?spelbord=${encodeURIComponent(row.id)}#spelintegritet` }));
+}
+
+/**
+ * Spelintegriteten för ett spelbord ur A:shared-table-proof, eller null när svaret inte stämmer med spelbordet.
+ * @returns {{ tone: 'ok' | 'warn' | 'danger', label: string, checked: number, total: number, shoes: number, closed: number, open: number } | null}
+ */
+export function proofStatus(payload, roomId) {
+  if (!payload || payload.roomId !== roomId || !Array.isArray(payload.shoes) || typeof payload.chain?.ok !== 'boolean' || typeof payload.chain?.complete !== 'boolean') return null;
+  const checked = wholeNumber(payload.chain.count), total = wholeNumber(payload.chain.total);
+  if (checked === null || total === null) return null;
+  const { ok, complete } = payload.chain, closed = payload.shoes.filter(row => row?.closedAt != null).length;
+  return { tone: ok && complete ? 'ok' : !complete ? 'warn' : 'danger',
+    label: ok && complete ? 'Verifierad' : !complete ? 'Ofullständig' : 'Kunde inte verifieras',
+    checked, total, shoes: payload.shoes.length, closed, open: payload.shoes.length - closed };
+}
