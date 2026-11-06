@@ -25,12 +25,12 @@ export default async function AdminIntegrationPage() {
       {!list ? <Note tone="danger" role="alert">Nycklarna kunde inte läsas. Ladda om sidan.</Note>
         : !list.keys.length ? <Empty title="Inga nycklar ännu" text={permissions.canCreate ? 'Skapa en med Ny nyckel.' : undefined} />
         : <div className="scroll-x"><table className="table">
-          <thead><tr><th scope="col">Namn</th><th scope="col">Bolag</th><th scope="col">Rättigheter</th><th scope="col">Skapad</th><th scope="col">Senast använd</th><th scope="col">Status</th><th scope="col"><span className="sr-only">Åtgärder</span></th></tr></thead>
-          <tbody>{list.keys.map(key => <tr key={key.id}><td>{key.name}</td><td>{key.company}</td><td className="small">{key.rights}</td><td>{key.created}</td><td>{key.lastUsed}</td>
+          <thead><tr><th scope="col">Namn</th><th scope="col">Bolag</th><th scope="col">Rättigheter</th><th scope="col">Skapad</th><th scope="col">Senast använd</th><th scope="col">Egen plånbok</th><th scope="col">Status</th><th scope="col"><span className="sr-only">Åtgärder</span></th></tr></thead>
+          <tbody>{list.keys.map(key => <tr key={key.id}><td>{key.name}</td><td>{key.company}</td><td className="small">{key.rights}</td><td>{key.created}</td><td>{key.lastUsed}</td><td>{key.ownWallet ? 'Ja' : 'Nej'}</td>
             <td>{key.revoked ? <Badge>{key.revokedOn ? `Återkallad ${key.revokedOn}` : 'Återkallad'}</Badge> : <Badge tone="ok">Aktiv</Badge>}</td>
             <td><KeyActions keyRow={key} permissions={permissions} /></td></tr>)}</tbody>
         </table></div>}
-      <p className="small muted mt">Nyckel och hemlighet visas bara en gång, när nyckeln skapas.</p>
+      <p className="small muted mt">Nyckel och hemlighet visas bara en gång, när nyckeln skapas. En roterad hemlighet visas också bara en gång.</p>
     </Card>
   </Page>;
 }
