@@ -45,6 +45,7 @@ export function SnabbFlow() {
   const [poll, setPoll] = useState(0);
   const [planTry, setPlanTry] = useState(0);
   const fetched = useRef(new Map<string, number>());
+  const planFor = useRef<string | null>(null);
 
   useEffect(() => { setKedja(chainFromUrl()); setReady(true); }, []);
   useEffect(() => () => { if (draft.photo) URL.revokeObjectURL(draft.photo.url); }, [draft.photo]);
@@ -84,9 +85,13 @@ export function SnabbFlow() {
     if (!chain) return;
     const controller = new AbortController();
     let retry: ReturnType<typeof setTimeout> | undefined;
+    // Planen som visas hör till kedjans aktuella planjobb. Kontrollera igen köar ett nytt: den gamla planen (kostnad,
+    // det som saknades) tas bort direkt, så att Skapa dealern väntar tills den nya planen och dess kostnad har visats.
+    if (plan !== null && planFor.current !== chain.planJobb) { planFor.current = null; setPlan(null); return; }
     if (chain.planJobb && chain.steg[0].status === 'klart' && plan === null) {
       // Ett misslyckat försök att läsa planen görs om efter fem sekunder (kedjan läses inte om i läget redo).
-      readSnabbPlan(chain.planJobb, { signal: controller.signal }).then(setPlan, cause => {
+      const job = chain.planJobb;
+      readSnabbPlan(job, { signal: controller.signal }).then(value => { planFor.current = job; setPlan(value); }, cause => {
         if (controller.signal.aborted) return;
         setError(message(cause)); retry = setTimeout(() => setPlanTry(value => value + 1), 5_000);
       });
@@ -103,7 +108,7 @@ export function SnabbFlow() {
     return () => { controller.abort(); clearTimeout(retry); };
   }, [chain, plan, planTry]);
 
-  const open = useCallback((id: string | null) => { setUrl(id); setKedja(id); setPlan(null); setJournals({}); fetched.current.clear(); setError(''); }, []);
+  const open = useCallback((id: string | null) => { setUrl(id); setKedja(id); planFor.current = null; setPlan(null); setJournals({}); fetched.current.clear(); setError(''); }, []);
 
   async function start() {
     if (busy) return;
