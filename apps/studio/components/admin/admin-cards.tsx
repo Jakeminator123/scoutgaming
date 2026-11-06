@@ -1,0 +1,48 @@
+// Korten i nya Admins listor: server-komponenter på portalens .room-grid och .room-card. Bilderna är dekoration,
+// kortet säger namnet, och en bild som inte går att läsa lämnar bara ramen kvar.
+import type { CSSProperties, ReactNode } from 'react';
+import './admin-pages.css';
+
+export function CardGrid({ label, children }: { label: string; children: ReactNode }) {
+  return <ul className="room-grid" aria-label={label}>{children}</ul>;
+}
+
+export function ListCard({ href, thumb, title, lines, badge }: { href?: string; thumb: ReactNode; title: string; lines: (string | null)[]; badge?: ReactNode }) {
+  const body = <>{thumb}<div className="room-card-body">
+    <div className="room-card-text"><span className="strong ellipsis" title={title}>{title}</span>{lines.filter(Boolean).map(line => <span key={line} className="small muted">{line}</span>)}</div>
+    {badge ? <div className="room-card-chips">{badge}</div> : null}
+  </div></>;
+  return <li>{href ? <a href={href} className="room-card">{body}</a> : <div className="room-card">{body}</div>}</li>;
+}
+
+const Picture = ({ src, className, style }: { src: string; className?: string; style?: CSSProperties }) =>
+  <img src={src} alt="" loading="lazy" decoding="async" className={className} style={style} />;
+
+/** Dealerns lobbybild (vit bakgrund), annars initialerna. */
+export function DealerThumb({ image, initials }: { image: string | null; initials: string }) {
+  return <div className={image ? 'scene-thumb admin-portrait' : 'scene-thumb'} aria-hidden="true">
+    {image ? <Picture src={image} className="layer whole" /> : <span className="plate">{initials}</span>}
+  </div>;
+}
+
+export function MaterialThumb({ image }: { image: string | null }) {
+  return <div className="scene-thumb" aria-hidden="true">
+    {image ? <Picture src={image} className="layer whole" /> : <span className="admin-cover-caption">Video</span>}
+  </div>;
+}
+
+type Placed = { url: string; style?: CSSProperties | null };
+export type SceneCoverData = { picture: string | null; caption: string | null; background: Placed | null;
+  table: (Placed & { width?: number; height?: number; measured?: { canvas: number[]; transform: number[] } | null }) | null };
+
+/** Scenens bild: en färdig bild, eller bakgrund och bord på sina platser. Ett uppmätt bord ritas med sin mätta matris. */
+export function SceneCover({ cover: { picture, background, table, caption } }: { cover: SceneCoverData }) {
+  return <div className="scene-thumb admin-cover" aria-hidden="true">
+    {picture ? <Picture src={picture} className="fill" /> : null}
+    {background ? <Picture src={background.url} className={background.style ? undefined : 'fill'} style={background.style ?? undefined} /> : null}
+    {table?.measured
+      ? <svg viewBox={`0 0 ${table.measured.canvas.join(' ')}`} preserveAspectRatio="xMidYMid slice"><image href={table.url} width={table.width} height={table.height} transform={`matrix(${table.measured.transform.join(' ')})`} /></svg>
+      : table?.style ? <Picture src={table.url} style={table.style} /> : null}
+    {caption ? <span className="admin-cover-caption">{caption}</span> : null}
+  </div>;
+}
