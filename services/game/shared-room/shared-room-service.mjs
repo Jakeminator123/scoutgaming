@@ -26,6 +26,10 @@ const projectFaults = (rooms, blocked) => Object.freeze((Array.isArray(rooms) ? 
   .map(room => Object.freeze({ roomId: room.roomId, failures: Number.isSafeInteger(room.failures) ? room.failures : 0,
     ...(blocked ? { blocked: room.blocked === true } : {}),
     since: timestamp(room.since), lastErrorAt: timestamp(room.lastErrorAt), retryAt: timestamp(room.retryAt) })));
+// Turn budget (Jakob 6 Nov 2026: "wait 15-20 s after I got a hand"): the commands whose step can commit a
+// presentation plan, and how long one waits for its config's line lengths before the plan's allowance applies.
+const PLAN_OPS = new Set(['ready', 'act', 'insurance']);
+const PREPARE_SPEECH_MS = 1500;
 const projectContention = value => Object.freeze({ count: Number.isSafeInteger(value?.count) && value.count >= 0 ? value.count : 0,
   lastAt: timestamp(value?.lastAt) });
 
@@ -41,7 +45,7 @@ const projectContention = value => Object.freeze({ count: Number.isSafeInteger(v
  */
 export function createSharedRoomService({
   pool, walletMode, origin, engineOrigin, scope, auth, commandAuth, repository, privateMedia,
-  clock = { now: Date.now }, random, intervalMs, onError, onCommandTiming = null,
+  clock = { now: Date.now }, random, intervalMs, onError, onCommandTiming = null, onPlanBudgetFallback = null,
   lockTimeoutMs, statementTimeoutMs, readTimeoutMs, WebSocketServer,
 } = {}, {
   createAccess = createSharedRoomAccess, createChannel = createSharedRoomChannel,
@@ -61,6 +65,9 @@ export function createSharedRoomService({
   const runtime = createRuntime({ pool, walletMode, clock, random, intervalMs, onError,
     // The plan budget's line lengths: the filmed-step reader's memory of the config's package, never SQL.
     speechDurations: ({ roomId, configVersion }) => filmedSteps.speechDurations?.(roomId, configVersion) ?? null,
+    // Read ahead of a tick's own transaction (the pass knows the room's config version), bounded.
+    prepareTick: ({ roomId, configVersion }) => state === 'running' ? prepareSpeech(roomId, configVersion) : undefined,
+    ...(typeof onPlanBudgetFallback === 'function' ? { onBudgetFallback: onPlanBudgetFallback } : {}),
     ...(planReader ? {
       withTickTransaction: work => repository.sharedTransaction(work, { serialize: true }),
       prepareDealerPlaybackChoice: async (_tx, value) => {
@@ -132,10 +139,17 @@ export function createSharedRoomService({
       if (state !== 'running') return;
       channel.emitCommitted(roomId);
       channel.emitActorsCommitted(actors, { exceptRoom: roomId });
-    }, onRoomObserved: ({ roomId, version, presentationVer }) => {
+    }, onRoomObserved: ({ roomId, version, presentationVer, configVersion }) => {
       // F11: the runtime pass's own room read. Covers commits by another engine instance,
       // whose hints never reach this channel (Render overlap during deploy/restart).
-      if (state === 'running') channel.observeRoom(roomId, { version, presentationVer });
+      if (state !== 'running') return;
+      channel.observeRoom(roomId, { version, presentationVer });
+      // The same read starts the room's line lengths in the background, once per config version.
+      if (typeof configVersion === 'string') {
+        roomConfigs.delete(roomId); roomConfigs.set(roomId, configVersion);
+        if (roomConfigs.size > 1024) roomConfigs.delete(roomConfigs.keys().next().value);
+        try { Promise.resolve(filmedSteps.prepare?.(roomId, configVersion)).catch(() => {}); } catch { /* A hint only. */ }
+      }
     }, sink: async row => {
       // receiver.sink owns presentationForRow + the atomic receiver transaction.
       // Replayed 'applied' is only a reread hint, never a second application.
@@ -153,6 +167,26 @@ export function createSharedRoomService({
       rooms: projectFaults(current?.rooms, true), outbox: projectFaults(current?.outbox, false), contention: projectContention(current?.contention) });
   }
   function requireReady() { if (!health().ready) throw unavailable(); }
+  // Turn budget: the config's line lengths are read here, outside every game transaction, so the coordinator's
+  // plan can answer them from memory (speechDurations). Waits at most PREPARE_SPEECH_MS; never fails the caller.
+  const roomConfigs = new Map();
+  function prepareSpeech(roomId, configVersion) {
+    if (typeof filmedSteps?.prepare !== 'function' || typeof configVersion !== 'string') return Promise.resolve();
+    let timer;
+    const bound = new Promise(resolve => { timer = setTimeout(resolve, PREPARE_SPEECH_MS); timer.unref?.(); });
+    const work = Promise.resolve().then(() => filmedSteps.prepare(roomId, configVersion)).catch(() => {});
+    return Promise.race([work, bound]).finally(() => clearTimeout(timer));
+  }
+  // A round's config is its betting window's: ready reads the committed room (no lock); a decision in the
+  // round uses the version the runtime pass last saw, or reads the room once.
+  async function prepareCommandSpeech(roomId, op) {
+    if (!PLAN_OPS.has(op) || typeof filmedSteps?.prepare !== 'function') return;
+    let version = op === 'ready' ? undefined : roomConfigs.get(roomId);
+    if (version === undefined && typeof runtime.store?.read?.room === 'function') {
+      try { version = (await runtime.store.read.room(roomId))?.configVersion; } catch { version = null; }
+    }
+    await prepareSpeech(roomId, version);
+  }
   // A room fault never closes the service; only a room that keeps failing refuses commands.
   function requireRoomReady(roomId) {
     let fault = null;
@@ -188,6 +222,8 @@ export function createSharedRoomService({
       const binding = await access.authorize(request, { roomId, signal: active });
       const authorized = performance.now();
       active.throwIfAborted(); requireReady(); requireRoomReady(roomId);
+      await prepareCommandSpeech(roomId, parsed.op);
+      active.throwIfAborted(); requireReady();
       const admission = { binding, signal: active, presentationVer: 0 }, token = Object.freeze({});
       admissions.set(token, admission);
       try {

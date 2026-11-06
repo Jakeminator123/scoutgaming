@@ -51,7 +51,7 @@ const byRoom = ([a], [b]) => a < b ? -1 : a > b ? 1 : 0;
 export function createPostgresTableRuntime({
   pool, walletMode, clock = { now: Date.now }, random = secureRandom(), sink,
   intervalMs = 250, onError = error => process.emitWarning(error),
-  lockTimeoutMs, statementTimeoutMs, authorizeCommand, authorizeDealerPlayback, prepareDealerPlaybackChoice, speechDurations, withTickTransaction, onTickCommitted, onRoomObserved,
+  lockTimeoutMs, statementTimeoutMs, authorizeCommand, authorizeDealerPlayback, prepareDealerPlaybackChoice, speechDurations, onBudgetFallback, prepareTick, withTickTransaction, onTickCommitted, onRoomObserved,
   roomBackoffMaxMs = 30000, roomBlockAfter = 3, contentionReportMs = 10000,
 } = {}, {
   createStore = createPostgresTableStore, createCoordinator = createTableCoordinator,
@@ -65,7 +65,8 @@ export function createPostgresTableRuntime({
   if (typeof clock?.now !== 'function' || typeof onError !== 'function'
     || (sink !== undefined && typeof sink !== 'function')
     || (onTickCommitted !== undefined && typeof onTickCommitted !== 'function')
-    || (onRoomObserved !== undefined && typeof onRoomObserved !== 'function')) throw new TypeError('Invalid runtime ports');
+    || (onRoomObserved !== undefined && typeof onRoomObserved !== 'function')
+    || (prepareTick !== undefined && typeof prepareTick !== 'function')) throw new TypeError('Invalid runtime ports');
   if (withTickTransaction !== undefined && typeof withTickTransaction !== 'function') throw new TypeError('Invalid tick transaction');
   const checkedClock = { now() {
     const at = clock.now();
@@ -73,7 +74,7 @@ export function createPostgresTableRuntime({
     return at;
   } };
   const store = createStore({ pool, walletMode, lockTimeoutMs, statementTimeoutMs });
-  const coordinator = createCoordinator({ store, clock: checkedClock, random, authorizeCommand, authorizeDealerPlayback, prepareDealerPlaybackChoice, speechDurations });
+  const coordinator = createCoordinator({ store, clock: checkedClock, random, authorizeCommand, authorizeDealerPlayback, prepareDealerPlaybackChoice, speechDurations, onBudgetFallback });
   let state = 'stopped', timer = null, starting = null, stopping = null, inFlight = null, background = null;
   let lastSuccessAt = null, lastErrorAt = null, failed = false;
   // roomId -> { failures, since, lastErrorAt, retryAt }; no error details are kept.
@@ -137,10 +138,13 @@ export function createPostgresTableRuntime({
     // sockets without a hint, a second query or a poll. Observation never alters the pass.
     // They are handed over after this pass's own ticks and delivery, so a presentation this
     // instance committed is already at the receiver and its own hints have run first.
-    const observed = new Map();
+    // The same read names each room's config version, which prepareTick reads ahead of a tick's transaction.
+    const observed = new Map(), configs = new Map();
     const due = await coordinator.dueTicks(at, { onRoomError(roomId, error) { if (!tickFault(roomId, error)) throw error; },
-      ...(onRoomObserved ? { observeRoom(roomId, versions) {
-        observed.set(roomId, Object.freeze({ roomId, version: versions.version, presentationVer: versions.presentationVer }));
+      ...(onRoomObserved || prepareTick ? { observeRoom(roomId, versions) {
+        const configVersion = typeof versions.configVersion === 'string' ? versions.configVersion : null;
+        configs.set(roomId, configVersion);
+        if (onRoomObserved) observed.set(roomId, Object.freeze({ roomId, version: versions.version, presentationVer: versions.presentationVer, configVersion }));
       } } : {}) });
     // One snapshot, one attempt per descriptor. A failed transaction remains due;
     // only the coordinator can record a domain-level blocked receipt. A resting
@@ -149,6 +153,12 @@ export function createPostgresTableRuntime({
       const roomId = roomIdOf(descriptor?.roomId);
       if (roomId && (resting(roomFaults, roomId) || failedRooms.has(roomId) || contended.has(roomId))) continue;
       let actors, result;
+      // Turn budget (Jakob 6 Nov 2026): the tick's plan reads its line lengths from memory, so they are read
+      // here, outside its transaction. Preparation is best effort and bounded by its owner; it never fails a tick.
+      if (prepareTick) {
+        try { await prepareTick(Object.freeze({ roomId: descriptor.roomId, kind: descriptor.kind, configVersion: configs.get(descriptor.roomId) ?? null })); }
+        catch { /* The plan keeps its bounded allowance. */ }
+      }
       try {
         const work = () => coordinator.tick(descriptor, { captureActors: value => { actors = value; } });
         result = withTickTransaction ? await withTickTransaction(work) : await work();
