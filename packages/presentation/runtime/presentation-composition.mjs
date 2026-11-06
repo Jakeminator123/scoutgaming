@@ -1,5 +1,5 @@
 import {defaultCompositionSettings,validateCompositionSettings,sceneForComposition} from '../../../packages/presentation/contracts/composition-settings.mjs';
-import {drawDealerFrame,drawFullSceneFrame,validateDealerFraming} from '../../../packages/presentation/contracts/dealer-framing.mjs';
+import {drawDealerFrame,drawFullSceneFrame,filmRectOnFrame,validateDealerFraming} from '../../../packages/presentation/contracts/dealer-framing.mjs';
 import {validateDealerSourceFit,sourceFitFrame,sourceFitHolds} from '../../../packages/presentation/contracts/dealer-source-fit.mjs';
 import {effectiveDealerCompositing} from '../../../packages/presentation/contracts/dealer-compositing.mjs';
 import {validateLayerPlayback} from '../../../packages/presentation/contracts/background-playback-policy.mjs';
@@ -211,6 +211,7 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
       sourceAligned:!missing&&['scale','x','y'].every(name=>(referenceFraming?.[name]??(name==='scale'?1:0))===(framing?.[name]??(name==='scale'?1:0)))};
   }
   const actorFrame=document.createElement('canvas');
+  let propCard=null,actorSource=null;
   let movingSpeech=null,unpatchedFrame=null;
   function setMovingSpeechLayer(layer) {
     if(layer!==null&&(!layer||typeof layer.paint!=='function'||typeof layer.close!=='function'))throw Error('Invalid moving speech layer');
@@ -243,6 +244,7 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
     if(!compositor||!key||!actorFrame.width||closed)return;
     const scene=compositionScene(true);
     scene.dealerAspect=16/9;
+    if(propCard)scene.propCard=propCard;
     compositor.render(scene,actorFrame,assets(),[],null);
     placeZones(scene);
     const plane=referencePlane(),signature=JSON.stringify(plane);
@@ -376,7 +378,7 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
   // sourceFit is the clip's measured placement on its reference plane. It moves
   // only the dealer's pixels; framing, the card plane and every landing stay.
   async function prepareClip(compositing,sourceFraming,{kind,sourceFit:fit}={}) {
-    const revision=++preparation;stopAnimation();key=null;
+    const revision=++preparation;stopAnimation();key=null;propCard=null;
     // kind 'scene' (Dealer kommer in / går ut): no key, framing or fit; the stored opaque compositing is not a dealer key.
     const scene=kind==='scene';
     framing=!scene&&sourceFraming?validateDealerFraming(sourceFraming):null;
@@ -403,7 +405,7 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
     if(closed)return false;
     if(!key||!compositor){host.dataset.presentationClipMode='unavailable';if(compositor)compositor.canvas.style.visibility='hidden';throw Error('Dealer background removal unavailable');}
     if(!video.videoWidth||!video.videoHeight)throw Error('Dealer frame unavailable');
-    const targetWidth=1920,targetHeight=1080;
+    const targetWidth=1920,targetHeight=1080;actorSource={width:video.videoWidth,height:video.videoHeight};
     if(actorFrame.width!==targetWidth||actorFrame.height!==targetHeight){actorFrame.width=targetWidth;actorFrame.height=targetHeight;}
     if(fullScene){
       // The whole scene edge to edge: no key, dealer plane, hold or moving mouth.
@@ -437,8 +439,15 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
     if(raf===null&&view.requestAnimationFrame)raf=view.requestAnimationFrame(animate);
     return true;
   }
+  // The filmed card the game's own card stands in for, in the film's plane (local-card-overlay prop). It stays out of
+  // the dealer until the next clip is prepared, so the held last frame does not bring it back.
+  function setPropCard(value,plane,mediaTime) {
+    if(!value||!plane||!actorSource||fullScene){propCard=null;return;}
+    const frame=sourceFit?sourceFitFrame(sourceFit,mediaTime):0;
+    propCard=filmRectOnFrame(value,plane,actorSource.width,actorSource.height,1920,1080,framing??undefined,sourceFit,frame);
+  }
   if(current)replace(current);
-  return {setBackground:id=>set('background',id),setTable:id=>set('table',id),replace,prepareClip,renderFrame,setMovingSpeechLayer,
+  return {setBackground:id=>set('background',id),setTable:id=>set('table',id),replace,prepareClip,renderFrame,setPropCard,setMovingSpeechLayer,
     gameUi:()=>current?.settings?.[(compactQuery?.matches??host.clientWidth<=860)?'mobile':'desktop']?.gameUi,
     referencePlane,onGeometryChange(listener){geometryListeners.add(listener);return()=>geometryListeners.delete(listener);},
     backgroundEvent:(eventId,eventKey)=>players.get('background')?.event(eventId,eventKey)??false,
