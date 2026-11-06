@@ -29,11 +29,11 @@ test('väntelistan tar upp varje sak en gång, viktigast först, med länk dit d
   assert.deepEqual(rows.map(row => row.key), ['settings:settings', 'material:material', 'unpublished:draft', 'clips:d e', 'paused:paused', 'paused:quiet', 'company:b']);
   assert.equal(new Set(rows.map(row => row.key)).size, rows.length);
   const href = Object.fromEntries(rows.map(row => [row.key, row.href]));
-  assert.equal(href['settings:settings'], '/admin/ny/companies/a');
-  assert.equal(href['unpublished:draft'], '/admin/ny/companies/a');
-  assert.equal(href['clips:d e'], '/admin/ny/dealers/d%20e');
-  assert.equal(Object.values(href).filter(value => !value.startsWith('/admin/ny')).length, 0, 'ingen rad på väntelistan leder till gamla Admin');
-  assert.equal(href['company:b'], '/admin/ny/companies/b');
+  assert.equal(href['settings:settings'], '/admin/companies/a');
+  assert.equal(href['unpublished:draft'], '/admin/companies/a');
+  assert.equal(href['clips:d e'], '/admin/dealers/d%20e');
+  assert.equal(Object.values(href).filter(value => !value.startsWith('/admin')).length, 0, 'ingen rad på väntelistan leder till gamla Admin');
+  assert.equal(href['company:b'], '/admin/companies/b');
   assert.equal(rows.find(row => row.key === 'clips:d e').text, 'Giv 1/2 · tal 3/10 · vila 1/1');
 });
 
@@ -96,9 +96,9 @@ test('sökordet kapas och blir en vanlig adress', () => {
   assert.equal(searchTerm(['  a ', 'b']), 'a');
   assert.equal(searchTerm(undefined), '');
   assert.equal(searchTerm('x'.repeat(200)).length, 80);
-  assert.equal(searchHref('/admin/ny/accounts', ' Åsa B '), '/admin/ny/accounts?q=%C3%85sa%20B');
-  assert.equal(searchHref('/admin/ny/accounts', '   '), '/admin/ny/accounts');
-  assert.equal(searchHref('/admin/ny/accounts', null), '/admin/ny/accounts');
+  assert.equal(searchHref('/admin/accounts', ' Åsa B '), '/admin/accounts?q=%C3%85sa%20B');
+  assert.equal(searchHref('/admin/accounts', '   '), '/admin/accounts');
+  assert.equal(searchHref('/admin/accounts', null), '/admin/accounts');
 });
 
 test('personallistan visar namn och läge, aldrig e-post eller annat ur svaret', () => {
@@ -109,7 +109,7 @@ test('personallistan visar namn och läge, aldrig e-post eller annat ur svaret',
 });
 
 test('Konton markerar rätt flik', () => {
-  assert.deepEqual(accountTabs('staff').map(tab => [tab.href, tab.current]), [['/admin/ny/accounts', false], ['/admin/ny/accounts/personal', true]]);
+  assert.deepEqual(accountTabs('staff').map(tab => [tab.href, tab.current]), [['/admin/accounts', false], ['/admin/accounts/personal', true]]);
 });
 
 test('spelstatus läser spelare, spelbord och dagens händelser utan att gissa', () => {
@@ -133,7 +133,7 @@ test('kortlekarna visas som läst och en delvis läsning sägs', () => {
 
 test('spelintegriteten gäller publicerade blackjackbord och läser bara ett svar för rätt spelbord', () => {
   const rooms = proofRooms({ operators: [operator('a')], rooms: [room('b j'), room('r', { game: 'roulette' }), room('u', { published: false }), room('x', { state: 'archived' })] });
-  assert.deepEqual(rooms, [{ id: 'b j', name: 'Bord b j', company: 'Bolag a', href: '/admin/ny/system?spelbord=b%20j#spelintegritet' }]);
+  assert.deepEqual(rooms, [{ id: 'b j', name: 'Bord b j', company: 'Bolag a', href: '/admin/system?spelbord=b%20j#spelintegritet' }]);
   const chain = { ok: true, complete: true, count: 10, total: 10 };
   assert.deepEqual(proofStatus({ roomId: 'r', shoes: [{ closedAt: 1 }, { closedAt: null }, {}], chain }, 'r'), { tone: 'ok', label: 'Verifierad', checked: 10, total: 10, shoes: 3, closed: 1, open: 2 });
   const window = 'Audit exceeds the bounded verification window';
@@ -150,7 +150,7 @@ test('spelintegriteten gäller publicerade blackjackbord och läser bara ett sva
 test('skobevisen visas i nya Admin: skorna vid spelbordet, och en skos åtagande, bevis och rundor', () => {
   const commitment = 'ab'.repeat(32), chain = { ok: true, complete: true, count: 2, total: 2 };
   const payload = { roomId: 'r', chain, shoes: [{ shoeId: 'sko-2', commitment, closedAt: null }, { shoeId: 'sko-1', commitment, closedAt: 5 }, { shoeId: '../fel', commitment }] };
-  assert.deepEqual(proofShoes(payload, 'r'), [{ id: 'sko-2', open: true, href: '/admin/ny/system?spelbord=r&sko=sko-2#spelintegritet' }, { id: 'sko-1', open: false, href: '/admin/ny/system?spelbord=r&sko=sko-1#spelintegritet' }]);
+  assert.deepEqual(proofShoes(payload, 'r'), [{ id: 'sko-2', open: true, href: '/admin/system?spelbord=r&sko=sko-2#spelintegritet' }, { id: 'sko-1', open: false, href: '/admin/system?spelbord=r&sko=sko-1#spelintegritet' }]);
   assert.deepEqual(proofShoes(payload, 'annat'), []);
   const open = shoeProof({ ...payload, selected: { shoeId: 'sko-2', commitment, closedAt: null } }, 'r', 'sko-2');
   assert.deepEqual([open.open, open.status, open.download, open.rounds], [true, null, null, 'Kortordningen och beviset lämnas inte ut medan skon är öppen.']);
@@ -164,13 +164,12 @@ test('skobevisen visas i nya Admin: skorna vid spelbordet, och en skos åtagande
   assert.equal(shoeProof(payload, 'r', 'sko-1'), null);
 });
 
-test('System har AI-agenter som egen sida, och säger vilka verktyg som ännu öppnas i gamla Admin', () => {
+test('Systems verktyg ligger alla i Admin: AI-agenter, Integration och vägen till demolänken', () => {
   assert.equal(INTERNAL_LOBBY_HREF, '/admin/lobby');
-  assert.deepEqual(systemTools.map(tool => [tool.href, tool.old]),
-    [['/admin/ny/system/agenter', false], ['/admin/system?flik=integration', true], ['/admin/ny/companies', false]], 'Beroenden flyttas inte, och demolänken skapas på bolagets sida');
-  for (const tool of systemTools) assert.equal(tool.href.startsWith('/admin/ny/'), !tool.old, tool.id);
-  assert.equal(adminCurrent('/admin/ny/system/agenter'), 'system');
-  assert.match(readFileSync(new URL('../../app/admin/ny/system/agenter/page.tsx', import.meta.url), 'utf8'), /await adminSession\(\);/, 'sidan prövar sessionen på servern');
+  assert.deepEqual(systemTools.map(tool => tool.href), ['/admin/system/agenter', '/admin/system/integration', '/admin/companies'], 'Beroenden finns inte, och demolänken skapas på bolagets sida');
+  assert.match(readFileSync(new URL('../../app/admin/system/integration/page.tsx', import.meta.url), 'utf8'), /export default async function/, 'Integration har en egen sida');
+  assert.equal(adminCurrent('/admin/system/agenter'), 'system');
+  assert.match(readFileSync(new URL('../../app/admin/system/agenter/page.tsx', import.meta.url), 'utf8'), /await adminSession\(\);/, 'sidan prövar sessionen på servern');
 });
 
 // Portalens komponenter använder context, som inte finns i Reacts serverbygge: utan direktivet faller alla
@@ -181,9 +180,9 @@ test('portalens komponenter är en klientmodul, så att Admins server-sidor kan 
 
 const FORBIDDEN = /\b(?:miljö\w*|lane\w*|rum(?:met)?|operatör\w*|tilldelning\w*|paket\w*|version\w*|utkast\w*)\b/iu;
 test('sidornas text håller sig till de fasta orden', () => {
-  const pages = ['app/admin/ny/page.tsx', 'app/admin/ny/accounts/page.tsx', 'app/admin/ny/accounts/personal/page.tsx', 'app/admin/ny/system/page.tsx',
+  const pages = ['app/admin/page.tsx', 'app/admin/accounts/page.tsx', 'app/admin/accounts/personal/page.tsx', 'app/admin/system/page.tsx',
     'components/admin/admin-overview.mjs', 'components/admin/admin-accounts.mjs', 'components/admin/admin-system.mjs',
-    'components/admin/dealer-page.mjs', 'components/admin/dealer-clip-tool.tsx', 'components/admin/dealer-voice-tool.tsx', 'app/admin/ny/dealers/not-found.tsx', 'app/admin/ny/dealers/error.tsx'];
+    'components/admin/dealer-page.mjs', 'components/admin/dealer-clip-tool.tsx', 'components/admin/dealer-voice-tool.tsx', 'app/admin/dealers/not-found.tsx', 'app/admin/dealers/error.tsx'];
   for (const page of pages) {
     const source = readFileSync(new URL(`../../${page}`, import.meta.url), 'utf8');
     const strings = [...source.replace(/^\s*(?:\/\/|\/\*).*$/gmu, '').matchAll(/'([^'\n]*)'|`([^`\n]*)`|>([^<>{}\n]+)</gu)].map(match => match[1] ?? match[2] ?? match[3]);

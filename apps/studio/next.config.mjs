@@ -24,7 +24,7 @@ export default {
     '../../.croupier-inbox/**', '../../arkiv/**', '../../media/dealers/**',
     '../../media/layout.json', '../../media/blob-index.json', '../../media/catalog/**'] },
   outputFileTracingIncludes: appTraceRoutes({
-    ...Object.fromEntries(['/api/replies/**', '/api/layer-assets/**', '/', '/administration', '/partner/[[...path]]', '/partner/login', '/partner/set-password', '/api/partner-preview', '/api/partner/[...action]', '/admin/login', '/admin/set-password', '/admin/ny', '/admin/ny/**', '/api/assistant', '/api/openclaw/admin', '/api/admin/**', '/api/auth/**', '/api/project', '/api/videos/**', '/api/forge/**', '/api/dealers/**', '/api/jobs/**', '/api/zones/reference']
+    ...Object.fromEntries(['/api/replies/**', '/api/layer-assets/**', '/', '/administration', '/partner/[[...path]]', '/partner/login', '/partner/set-password', '/api/partner-preview', '/api/partner/[...action]', '/admin/login', '/admin/set-password', '/admin', '/admin/**', '/api/assistant', '/api/openclaw/admin', '/api/admin/**', '/api/auth/**', '/api/project', '/api/videos/**', '/api/forge/**', '/api/dealers/**', '/api/jobs/**', '/api/zones/reference']
       .map(route => [route, ['../../ops/neon-game/product-schema.sql', '../../ops/neon-studio/*.sql',
         // This worker runs as an unbundled Node module. Trace its runtime imports
         // explicitly, including Sharp's native binaries and transitive helpers.
@@ -36,7 +36,7 @@ export default {
           './node_modules/sharp/package.json','./node_modules/sharp/dist/**/*',
           './node_modules/@img/**/*','./node_modules/detect-libc/**/*','./node_modules/semver/**/*']:[])]])),
     '/preview/[...path]': ['./preview-build/**/*'],
-    '/admin/[[...path]]': ['./design-preview-build/**/*'],
+    '/admin/[...path]': ['./design-preview-build/**/*'],
     '/lobby/[[...path]]': ['./design-preview-build/public-lobby/**/*', './design-preview-build/fonts/**/*'],
   }),
   // Ett importfel ska fälla bygget. Som varning blev det en odefinierad komponent i produktion.

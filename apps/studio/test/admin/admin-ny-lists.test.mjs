@@ -28,7 +28,7 @@ test('Dealers visar bara de som inte är arkiverade, sorterade, med sina öppna 
   assert.equal(rows[1].image, '/studio/api/layer-assets/still-1/preview');
   assert.equal(rows[0].image, null, 'en borttagen lobbybild ger initialerna');
   assert.equal(rows[1].initials, 'NB');
-  assert.equal(rows[1].href, '/admin/ny/dealers/nora');
+  assert.equal(rows[1].href, '/admin/dealers/nora');
   assert.equal(rows[0].clips, null, 'en täckning som inte kan räknas ger inget märke');
   assert.equal(rows[1].clips.label, 'Klipp klara');
 });
@@ -48,7 +48,7 @@ test('Scener delas i miljöer vid spelbord, miljöer utan spelbord och ett arkiv
   });
   assert.deepEqual(used.map(row => row.name), ['Lounge']);
   assert.equal(used[0].lines[0], 'Spelbord: Privé, Pausat');
-  assert.equal(used[0].href, '/admin/ny/scenes/lounge');
+  assert.equal(used[0].href, '/admin/scenes/lounge');
   assert.deepEqual(unused.map(row => row.name), ['Anna', 'Stängd'], 'ett arkiverat spelbord håller inte kvar scenen');
   assert.equal(unused[0].cover.background.url, '/studio/api/layer-assets/bg/preview');
   assert.deepEqual(archive.map(row => row.name), ['Scen 2', 'Kevin · stabil vila']);
@@ -93,7 +93,7 @@ test('Material filtreras, och Bord motsvaras av gamla Admins bordsgrafik', () =>
   assert.equal(materialFilter(['bord', 'stol']).role, 'table');
   assert.equal(materialFilter('annat').id, 'bakgrund');
   assert.equal(materialFilter().id, 'bakgrund');
-  assert.equal(materialFilterHref(materialFilter('bord')), '/admin/ny/material?filter=bord');
+  assert.equal(materialFilterHref(materialFilter('bord')), '/admin/material?filter=bord');
   assert.deepEqual(['bakgrund', 'bord', 'stol', 'detaljer'].map(id => materialUploadRole(materialFilter(id))), ['background', 'table', null, 'detail'], 'stolar laddas inte upp');
 });
 
@@ -156,9 +156,9 @@ test('namn och texter: standardens beteckning syns inte och adresser får /studi
 test('dealerns flikar: Klipp, Röst och Används av är dealerns egna sidor', () => {
   const tabs = dealerTabs('d e', 'rost');
   assert.deepEqual(tabs.filter(tab => tab.current).map(tab => tab.id), ['rost']);
-  assert.equal(tabs.find(tab => tab.id === 'klipp').href, '/admin/ny/dealers/d%20e');
-  assert.equal(tabs.find(tab => tab.id === 'rost').href, '/admin/ny/dealers/d%20e/rost');
-  assert.equal(tabs.find(tab => tab.id === 'anvands').href, '/admin/ny/dealers/d%20e/anvands');
+  assert.equal(tabs.find(tab => tab.id === 'klipp').href, '/admin/dealers/d%20e');
+  assert.equal(tabs.find(tab => tab.id === 'rost').href, '/admin/dealers/d%20e/rost');
+  assert.equal(tabs.find(tab => tab.id === 'anvands').href, '/admin/dealers/d%20e/anvands');
 });
 
 test('raden under dealerns namn säger bolag, spelbord och scener', () => {

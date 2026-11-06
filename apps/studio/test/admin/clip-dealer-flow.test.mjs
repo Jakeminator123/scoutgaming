@@ -66,7 +66,7 @@ test('Skapa dealer sparar projektet med den nya dealern och går till klippuppla
   const state = s.flow.getState();
   assert.deepEqual(state.created, { id: 'asa', label: 'Åsa' });
   assert.equal(clipDealerView(state).href, `${dealerHref('asa')}?flik=klipp&panel=intake`);
-  assert.equal(clipIntakeHref('asa'), '/admin/ny/dealers/asa?flik=klipp&panel=intake');
+  assert.equal(clipIntakeHref('asa'), '/admin/dealers/asa?flik=klipp&panel=intake');
   await s.flow.create();
   assert.equal(s.writes.length, 1, 'en sparad dealer skapas aldrig igen');
 });

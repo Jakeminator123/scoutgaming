@@ -18,7 +18,7 @@ export type AdminDealer = { id: string; name: string; archived: boolean };
 export type AdminComposition = { id: string; name: string; dealerIds?: string[] };
 export type AdminCatalog = { administration: { revisions: { project: string; administration: string }; operators: AdminOperator[]; rooms: AdminRoom[]; dealers: AdminDealer[]; compositions: AdminComposition[] } };
 
-export const adminPagePath = cache(async () => (await headers()).get('x-admin-page') || '/admin/ny');
+export const adminPagePath = cache(async () => (await headers()).get('x-admin-page') || '/admin');
 
 export const adminSession = cache(async () => {
   const list = await headers();

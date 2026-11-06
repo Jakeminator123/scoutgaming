@@ -352,7 +352,7 @@ test('no standard means no start, and the dialog points at the settings', async 
   assert.equal(tableView(flow.getState(), company).canStart, false);
   await flow.start();
   assert.equal(flow.getState().result.ok, false);
-  assert.equal(tableView(flow.getState(), company).stop.link.href, '/admin/ny/companies/north/settings');
+  assert.equal(tableView(flow.getState(), company).stop.link.href, '/admin/companies/north/settings');
 });
 
 test('a load that fails says so and can be read again', async () => {
@@ -372,11 +372,11 @@ test('every stop in the chain is said with the words of the page and leads to th
     assert.doesNotMatch(stop.text, FORBIDDEN, code);
     assert.doesNotMatch(stop.link?.label ?? '', FORBIDDEN, code);
     assert.doesNotMatch(stop.actionLabel, FORBIDDEN, code);
-    assert.doesNotMatch(stop.link?.href ?? '', /^\/admin\/companies/, code);
   }
-  assert.equal(tableStop(stopView('studio_operator_package_missing', refs), company).link.href, '/admin/ny/companies/north/urval');
-  assert.equal(tableStop(stopView('standard_required', refs), company).link.href, '/admin/ny/companies/north/settings');
-  assert.match(tableStop(stopView('measure_failed', { ...refs, detail: 'Vera' }), company).link.label, /gamla Admin$/);
+  assert.equal(tableStop(stopView('studio_operator_package_missing', refs), company).link.href, '/admin/companies/north/urval');
+  assert.equal(tableStop(stopView('standard_required', refs), company).link.href, '/admin/companies/north/settings');
+  const measure = tableStop(stopView('measure_failed', { ...refs, detail: 'Vera' }), company).link;
+  assert.doesNotMatch(measure.label, /gamla Admin/); assert.ok(measure.href.startsWith('/admin/'), 'vägen vidare ligger i Admin');
   assert.equal(tableStop({ text: 'Servern godtar inte en koppling i utkastet.' }, company).text, 'Åtgärden kunde inte bekräftas. Läs in igen.');
   assert.deepEqual(TABLE_STEPS.map(([, label]) => label), ['Materialval', 'Godkända klipp', 'Spelbord och spelinställningar']);
   assert.equal(tableWords('Vera är öppet och publicerat (version 5).'), 'Vera är öppet och publicerat.');
@@ -409,21 +409,20 @@ const params = id => ({ params: Promise.resolve({ id }) });
 const teamRead = { operator: team(), standardRoles: roles };
 
 test('the pages render one primary button, the right words and honest states', async () => {
-  const pagesToRender = [['../../app/admin/ny/companies/new/page.tsx', {}, 'Skapa bolag'], ['../../app/admin/ny/companies/[id]/urval/page.tsx', params('north'), 'Spara'],
-    ['../../app/admin/ny/companies/[id]/team/page.tsx', params('north'), 'Bjud in'], ['../../app/admin/ny/companies/[id]/settings/page.tsx', params('north'), 'Spara']];
+  const pagesToRender = [['../../app/admin/companies/new/page.tsx', {}, 'Skapa bolag'], ['../../app/admin/companies/[id]/urval/page.tsx', params('north'), 'Spara'],
+    ['../../app/admin/companies/[id]/team/page.tsx', params('north'), 'Bjud in'], ['../../app/admin/companies/[id]/settings/page.tsx', params('north'), 'Spara']];
   for (const [file, props, button] of pagesToRender) {
     const html = await render(file, props, { teamRead });
     assert.equal(primaries(html), 1, file);
     assert.match(html, new RegExp(`class="btn primary[^"]*"[^>]*>${button}`), file);
     assert.doesNotMatch(visible(html), FORBIDDEN, file);
-    assert.doesNotMatch(html, /href="\/admin\/companies/, file);
   }
-  const selectionHtml = await render('../../app/admin/ny/companies/[id]/urval/page.tsx', params('north'));
+  const selectionHtml = await render('../../app/admin/companies/[id]/urval/page.tsx', params('north'));
   assert.match(selectionHtml, /Dealers och scener/); assert.match(selectionHtml, /Används av VIP/); assert.doesNotMatch(selectionHtml, /Publicera/);
-  assert.match(await render('../../app/admin/ny/companies/[id]/team/page.tsx', params('north'), { teamRead: null }), /Teamet kunde inte läsas/);
+  assert.match(await render('../../app/admin/companies/[id]/team/page.tsx', params('north'), { teamRead: null }), /Teamet kunde inte läsas/);
 });
 
 test('an unknown or archived company is a real not-found on every page', async () => {
   for (const file of ['urval', 'team', 'settings']) for (const id of ['gone', 'okand'])
-    await assert.rejects(render(`../../app/admin/ny/companies/[id]/${file}/page.tsx`, params(id), { teamRead }), /not-found/);
+    await assert.rejects(render(`../../app/admin/companies/[id]/${file}/page.tsx`, params(id), { teamRead }), /not-found/);
 });

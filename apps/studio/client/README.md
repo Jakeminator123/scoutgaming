@@ -20,7 +20,7 @@ postcss) står i `apps/studio/package.json`; Tailwind och postcss är samma som 
 
 `apps/studio/tools/prepare-design-preview.mjs` bygger klienten i Studios `dev`
 och `build` med verktygen från Studios `npm ci`; den installerar ingenting.
-`app/admin/[[...path]]/route.ts` skyddar Admin med personalbehörighet;
+`app/admin/[...path]/route.ts` skyddar Admin med personalbehörighet;
 `app/lobby/[[...path]]/route.ts` serverar det publika lobbybygget utan
 Admin-paketet. Den publika lobbyn läser bara publicerad katalogdata via
 `runtime/public-lobby-catalog.mjs` och `packages/player-catalog`.

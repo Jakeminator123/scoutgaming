@@ -70,3 +70,6 @@ export function tableCards({ rooms }, operator) {
     open: room.state === 'live', pausable: room.published === true, publishable: tablePublishable(room), hint: tablePublishHint(room), warnings: tableWarnings(room),
     portalHref: portalTableHref(operator.slug, room.id) }));
 }
+
+// Gamla val i adressen leder till sidans egen adress (old-links.mjs).
+export { movedPage } from './old-links.mjs';

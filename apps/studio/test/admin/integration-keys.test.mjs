@@ -205,7 +205,7 @@ test('en nyckel med egen plånbok kan inte fyllas på härifrån', async () => {
 });
 
 test('sidans och dialogernas text har inga förbjudna ord, och ingenting loggas', () => {
-  const files = ['components/admin/integration-keys.mjs', 'components/admin/integration-tools.tsx', 'app/admin/ny/system/integration/page.tsx']
+  const files = ['components/admin/integration-keys.mjs', 'components/admin/integration-tools.tsx', 'app/admin/system/integration/page.tsx']
     .map(path => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8'));
   for (const source of files) {
     const visible = source.split('\n').filter(line => !/^\s*(\/\/|\*|\/\*\*|import )/.test(line)).join('\n');

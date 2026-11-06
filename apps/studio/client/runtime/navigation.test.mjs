@@ -169,8 +169,10 @@ for(const route of ['/admin/accounts?flik=personal','/admin/system?flik=integrat
   });
 }
 
-test('a tool on a Next page changes only the query in place; another path is a document load through the same guards',()=>{
-  const page='/admin/ny/dealers/dragan';
+test('a tool on a Next page changes only the query in place; another path is a document load through the same guards',t=>{
+  // Nya Admins verktygsyta slår på att varje sida är ett eget dokument (components/admin/tool-surface.tsx).
+  routing.enableAdminDocuments();t.after(()=>routing.enableAdminDocuments(false));
+  const page='/admin/dealers/dragan';
   const h=harness(page);
   assert.equal(h.api.navigate(page+'?panel=intake'),true);
   assert.equal(h.location.search,'?panel=intake');
@@ -397,7 +399,7 @@ async function mountClipMap(h,{forms=false,onDraftControl,lobby,prepare,scenes}=
     environment:()=>({option:textWithoutControls(one(nodes(node=>node.type==='select'&&node.props['aria-label']==='Scen'),'Scen').props.children[0]),
       link:nodes(node=>typeof node.props?.href==='string'&&/^\/admin\/scenes/.test(node.props.href)).map(node=>textWithoutControls(node))}),
     // Nya Admin: länkarna till Scener i huvudet, och om spelbordsvalet är dolt.
-    plain:()=>({links:nodes(node=>node.type==='a'&&/^\/admin\/ny\/scenes/.test(node.props?.href??'')).map(node=>[textWithoutControls(node),node.props.href]),
+    plain:()=>({links:nodes(node=>node.type==='a'&&/^\/admin\/scenes/.test(node.props?.href??'')).map(node=>[textWithoutControls(node),node.props.href]),
       rooms:one(nodes(node=>node.type==='details'&&node.props.className==='studio-room-context'),'spelbordsvalet').props.hidden}),
     choose:async(label,value)=>{select(label).props.onChange({target:{value}});await settle();},
     unmount(){personaPanel?.unmount();speechPanel?.unmount();setPanel?.unmount();for(const cleanup of cleanups)cleanup?.();}};
@@ -525,13 +527,12 @@ test('a dealer opened after another gets its own environment and table, and its 
 });
 
 test('nya Admin: klippkartans huvud väljer bara scen, länkar till Scener och har inget spelbordsval',async()=>{
-  const h=harness('/admin/dealers/astrid?flik=klipp'),pane=await mountClipMap(h,{scenes:{list:'/admin/ny/scenes',scene:id=>'/admin/ny/scenes/'+id}});
+  const h=harness('/admin/dealers/astrid?flik=klipp'),pane=await mountClipMap(h,{scenes:{list:'/admin/scenes',scene:id=>'/admin/scenes/'+id}});
   try{
-    assert.deepEqual(pane.plain(),{links:[['Öppna scenen','/admin/ny/scenes/scene-a']],rooms:true},'Astrid har en scen: länken öppnar den');
+    assert.deepEqual(pane.plain(),{links:[['Öppna scenen','/admin/scenes/scene-a']],rooms:true},'Astrid har en scen: länken öppnar den');
     assert.deepEqual(pane.selection(),{operator:'',game:'blackjack',room:'',dealer:'astrid'},'inget spelbord väljs åt användaren, bara spelbordets scen');
-    assert.deepEqual(pane.environment().link,[],'inget i huvudet leder till gamla Admins Miljöer');
     await pane.dealer('nora');
-    assert.deepEqual(pane.plain(),{links:[['Till Scener','/admin/ny/scenes']],rooms:true});
+    assert.deepEqual(pane.plain(),{links:[['Till Scener','/admin/scenes']],rooms:true});
   }finally{pane.unmount();}
 });
 

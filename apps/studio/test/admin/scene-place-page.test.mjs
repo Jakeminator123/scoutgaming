@@ -16,7 +16,7 @@ function seed() {
 }
 
 test('adressen ligger under scenen', () => {
-  assert.equal(scenePlaceHref('a b'), '/admin/ny/scenes/a%20b/plats');
+  assert.equal(scenePlaceHref('a b'), '/admin/scenes/a%20b/plats');
   assert.equal(scenePlaceHref('x'), `${sceneHref('x')}/plats`);
 });
 
@@ -27,7 +27,7 @@ async function serverPage({ rows } = {}) {
     '@/components/admin/scene-place-loader': { ScenePlaceLoader: props => { seen.push(props); return React.createElement('i'); } },
     '@/lib/admin-pages': { readAdminCatalog: async () => ({ administration: { rooms: [] } }), readAdminSaved: async () => ({ project }), readAdminDealerStudios: async () => ({ states: [] }) },
     'next/navigation': { notFound() { throw new Error('not-found'); } } };
-  const Page = jsxRequire(import.meta.url, overrides)('../../app/admin/ny/scenes/[id]/plats/page.tsx').default;
+  const Page = jsxRequire(import.meta.url, overrides)('../../app/admin/scenes/[id]/plats/page.tsx').default;
   return { Page, seen };
 }
 
@@ -93,7 +93,7 @@ test('en scen som inte finns längre sägs, och verktyget ritas inte', () => {
 
 const FORBIDDEN = /\b(?:miljö\w*|lane\w*|rum(?:met)?|operatör\w*|tilldelning\w*|paket\w*|version\w*|utkast\w*)\b/iu;
 test('sidans egna texter håller sig till de fasta orden, och scenens sida leder hit', () => {
-  for (const page of ['app/admin/ny/scenes/[id]/plats/page.tsx', 'components/admin/scene-place-tool.tsx', 'components/admin/scene-place-loader.tsx']) {
+  for (const page of ['app/admin/scenes/[id]/plats/page.tsx', 'components/admin/scene-place-tool.tsx', 'components/admin/scene-place-loader.tsx']) {
     const source = readFileSync(new URL(`../../${page}`, import.meta.url), 'utf8').replace(/^\s*(?:\/\/|\/\*|\*).*$/gmu, '').replace(/^import .*$/gmu, '');
     const strings = [...source.matchAll(/'([^'\n]*)'|`([^`\n]*)`|>([^<>{}\n]+)</gu)].map(match => match[1] ?? match[2] ?? match[3]);
     for (const text of strings) if (text !== '^Utkastet är sparat') assert.doesNotMatch(text, FORBIDDEN, `${page}: ${text}`);

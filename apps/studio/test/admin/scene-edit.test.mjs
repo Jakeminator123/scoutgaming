@@ -28,7 +28,7 @@ function seed() {
 
 test('scenens adress och uppslag: ett trasigt eller okänt id är ingen scen', () => {
   const { project, lane } = seed();
-  assert.equal(sceneHref('a b'), '/admin/ny/scenes/a%20b');
+  assert.equal(sceneHref('a b'), '/admin/scenes/a%20b');
   assert.equal(sceneFor(project, encodeURIComponent(lane.id)).id, lane.id);
   assert.equal(sceneFor(project, 'saknas'), null);
   assert.equal(sceneFor(project, '%E0%A4%A'), null);
@@ -73,7 +73,7 @@ test('ett standardbord får sin uppmätta placering, också från ett eget bord'
 test('spelborden som visar scenen pekar till sitt bolag, och arkiverade räknas inte', () => {
   const catalog = { administration: { operators: [{ id: 'north', name: 'North' }], rooms: [{ id: 'r1', name: 'Bord 1', operatorId: 'north', compositionId: 's', state: 'live' },
     { id: 'r2', name: 'Gammalt', operatorId: 'north', compositionId: 's', state: 'archived' }, { id: 'r3', name: 'Annat', operatorId: 'north', compositionId: 't', state: 'live' }] } };
-  assert.deepEqual(sceneTablesInUse(catalog, 's'), [{ id: 'r1', name: 'Bord 1', company: 'North', href: '/admin/ny/companies/north' }]);
+  assert.deepEqual(sceneTablesInUse(catalog, 's'), [{ id: 'r1', name: 'Bord 1', company: 'North', href: '/admin/companies/north' }]);
   assert.deepEqual(sceneTablesInUse(null, 's'), []);
 });
 
@@ -87,7 +87,7 @@ test('listans kort leder till scenens sida, och sidan ritas med kortets märke',
     '@/components/admin/scene-editor': { SceneEditor: props => { seen.push(props); return React.createElement('i'); } },
     '@/lib/admin-pages': { readAdminCatalog: async () => ({ administration: { rooms: [] } }), readAdminSaved: async () => ({ project }), readAdminDealerStudios: async () => ({ states: [] }) },
     'next/navigation': { notFound() { throw new Error('not-found'); } } };
-  const Page = jsxRequire(import.meta.url, overrides)('../../app/admin/ny/scenes/[id]/page.tsx').default;
+  const Page = jsxRequire(import.meta.url, overrides)('../../app/admin/scenes/[id]/page.tsx').default;
   renderToStaticMarkup(await Page({ params: Promise.resolve({ id: lane.id }) }));
   assert.deepEqual([seen[0].sceneId, seen[0].name, seen[0].badge.label], [lane.id, 'Clown · Hall', 'Blandad'], 'utan manifest går placeringen inte att jämföra');
   assert.equal(seen[0].gaps, 'Avviker: bordets plats');

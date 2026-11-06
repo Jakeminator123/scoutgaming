@@ -63,3 +63,6 @@ export function staffList(payload, currentUser = '') {
   return payload.users.filter(row => row && typeof row === 'object' && typeof row.username === 'string')
     .map(row => ({ username: row.username.slice(0, 254), active: Boolean(row.active), self: Boolean(me) && row.username.trim().toLowerCase() === me }));
 }
+
+// Gamla val i adressen leder till sidans egen adress (old-links.mjs).
+export { movedPage } from './old-links.mjs';

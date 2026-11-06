@@ -239,7 +239,7 @@ test('unified Studio configuration needs no second UI origin and retains distinc
 });
 
 test('generated workspace chunks allow encoded bracket folders without widening encoded route access', () => {
-  for (const folder of ['partner/%5B%5B...path%5D%5D', 'admin/ny/%5B...rest%5D', 'admin/ny/companies/%5Bid%5D', 'admin/ny/companies/%5Bid%5D/team', 'admin/ny/dealers/%5Bid%5D', 'admin/ny/dealers/%5Bid%5D/rost']) {
+  for (const folder of ['partner/%5B%5B...path%5D%5D', 'admin/companies/%5Bid%5D', 'admin/companies/%5Bid%5D/team', 'admin/dealers/%5Bid%5D', 'admin/dealers/%5Bid%5D/rost', 'admin/dealers/%5Bid%5D/karta']) {
     const path = `/studio/_next/static/chunks/app/${folder}/page-99ec07720d222a1e.js`;
     assert.deepEqual(platformRoute(new URL(path + '?dpl=fixture', config.publicOrigin), config),
       {kind:'studio', destination:config.labUiOrigin + path + '?dpl=fixture'});
@@ -254,16 +254,16 @@ test('generated workspace chunks allow encoded bracket folders without widening 
     '/studio/api/%61dmin/users', '/partner/demo-north/%74eam',
     '/studio/_next/static/chunks/app/control/%5B%5B...path%5D%5D/page-a1.js',
     '/studio/_next/static/chunks/app/admin/%5B%5B...path%5D%5D/page-a1.js',
-    '/studio/_next/static/chunks/app/admin/ny/%255Bid%255D/page-a1.js',
-    '/studio/_next/static/chunks/app/admin/ny/%5Bid%5D%2Fpage-a1.js',
-    '/studio/_next/static/chunks/app/admin/ny/%5Bid%5D/page-a1.html',
-    '/studio/_next/static/chunks/app/admin/ny/%5B..%2F..%5D/page-a1.js',
+    '/studio/_next/static/chunks/app/admin/%255Bid%255D/page-a1.js',
+    '/studio/_next/static/chunks/app/admin/%5Bid%5D%2Fpage-a1.js',
+    '/studio/_next/static/chunks/app/admin/%5Bid%5D/page-a1.html',
+    '/studio/_next/static/chunks/app/admin/%5B..%2F..%5D/page-a1.js',
   ]) assert.equal(platformRoute(new URL(path, config.publicOrigin), config).kind, 'reject', path);
 });
 
 test('the new Admin pages reach the Next app as documents', () => {
   const native = platformConfiguration({...env});
-  for (const path of ['/admin/ny', '/admin/ny/dealers', '/admin/ny/dealers/dealer-1', '/admin/ny/dealers/dealer-1/rost', '/admin/ny/companies/operator-1']) {
+  for (const path of ['/admin', '/admin/dealers', '/admin/dealers/dealer-1', '/admin/dealers/dealer-1/rost', '/admin/companies/operator-1']) {
     assert.equal(platformRoute(new URL(path, native.publicOrigin), native).kind, 'studio', path);
   }
 });
