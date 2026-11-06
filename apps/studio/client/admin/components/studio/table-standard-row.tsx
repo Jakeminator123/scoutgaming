@@ -24,7 +24,7 @@ export function TableStandardRow({view,disabled,onReset}:{view:TableStandardView
   if(!view)return null;
   const tone=view.tone==='warn'?'bg-sg-warn-bg text-sg-warn':view.tone==='ok'?'bg-sg-ok-bg text-sg-ok':'bg-sg-surface-2 text-sg-muted';
   return <div role="status" data-table-standard="" className={'flex flex-wrap items-center justify-between gap-2 rounded-lg px-3.5 py-2.5 text-[13px] '+tone}>
-    <p className="m-0 grid gap-0.5"><span>{view.text}</span><small>{view.detail}</small>{view.note&&<small>{view.note}</small>}</p>
+    <p className="m-0 grid gap-0.5"><span>{view.text}</span><small>{view.detail}</small></p>
     {view.action&&<button type="button" className="studio-button" data-action="table-standard-reset" disabled={disabled} onClick={onReset}>{TABLE_STANDARD_RESET}</button>}
   </div>;
 }

@@ -572,7 +572,8 @@ lobbybilden, annars bakgrunden och bordsgrafiken på sin placering för dator.
   förvald bordsgrafik eller egen placering rörs inte. **Återställ till
   standarden** (sekundär) sätter standarden för bordsgrafiken i vyn igen och
   visas bara när något skiljer; placeringen gäller all bordsgrafik i miljön. Spara med **Spara utkast** som vanligt; placeringen
-  kan ändras efteråt. Kontaktraden sparas först när spelmotorn läser v48.
+  kan ändras efteråt. Bordets kontaktrad följer med, så att dealerns kropp står
+  bakom relingen och händerna ligger på filten.
 - Välj **Mobil** eller **Desktop**. Kortpunkter, marker, kortstorlek,
   kortvisning och spridning sparas per bordsgrafik och format. Dealer,
   bakgrund och bordsgrafikens storlek placeras en gång per format.

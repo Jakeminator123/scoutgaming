@@ -5,26 +5,26 @@ import {filmBankFor} from '../../../../packages/presentation/contracts/filmed-pr
 import {applyTableStandard,laneHasOwnPlacement,laneWithTableStandard,tableStandardFor,usesTableStandard} from '../../../../packages/presentation/contracts/table-standard.mjs';
 import {defaultCompositionSettings,defaultBlackjackTableGeometry,validateCompositionSettings} from '../../../../packages/presentation/contracts/composition-settings.mjs';
 import {addDealer,createSeedProject,defaultPresentationLane,validateProject} from '../../../../packages/presentation/contracts/studio-model.mjs';
-import {J3_PLACEMENT,NORDIC_J3_MANIFEST,OLIVE_J3_MANIFEST,PAOW_BANK,T2_PLACEMENT,T2_V2_MANIFEST,tableAssetFor} from '../fixtures/table-standard-manifests.mjs';
+import {J3_PLACEMENT,NORDIC_J3_MANIFEST,OLIVE_J3_MANIFEST,PRINTED_J3_MANIFEST,PAOW_BANK,T2_PLACEMENT,T2_V2_MANIFEST,tableAssetFor} from '../fixtures/table-standard-manifests.mjs';
 
 // Standardbord (Jakob 2026-11-05): the film bank names its table graphic by sha256; the image's V3 manifest
 // says how it is placed for the bank; the environment gets that placement when it has none of its own.
 // Jakob 2026-11-06: PAOW's standard is the deep wide olive table (J3); the deep Nordic table and bord-3d-v2 are alternatives.
 const T2_ID='11111111-1111-4111-8111-111111111111',OLIVE_ID='22222222-2222-4222-8222-222222222222',OTHER_ID='33333333-3333-4333-8333-333333333333';
-const NORDIC_ID='44444444-4444-4444-8444-444444444444',OLIVE_LABEL='Djupt olivbord J3 · oliv läder, valnöt, ben (2048×928)';
+const NORDIC_ID='44444444-4444-4444-8444-444444444444',OLIVE_LABEL='Djupt olivbord J3 med tryck · oliv läder, valnöt, ben (2048×928)';
 const other={...tableAssetFor({...T2_V2_MANIFEST,sha256:'d'.repeat(64)},OTHER_ID,'Annan bordsgrafik')};
-function project({assets=[tableAssetFor(T2_V2_MANIFEST,T2_ID,'Bord 3D v2'),tableAssetFor(OLIVE_J3_MANIFEST,OLIVE_ID,'Djupt olivbord J3'),
+function project({assets=[tableAssetFor(T2_V2_MANIFEST,T2_ID,'Bord 3D v2'),tableAssetFor(PRINTED_J3_MANIFEST,OLIVE_ID,'Djupt olivbord J3'),
   tableAssetFor(NORDIC_J3_MANIFEST,NORDIC_ID,'Djupt nordiskt bord J3'),other],lane=()=>{}}={}) {
   const value=addDealer(createSeedProject(),'orbit','Orbit'),row=defaultPresentationLane('orbit');
   row.id='orbit-standard';row.label='Orbit standard';lane(row);
   return validateProject({...value,layerAssets:assets,lanes:[row]});
 }
-const ready=(value,options={})=>tableStandardFor({dealerId:'orbit',project:value,manifests:[T2_V2_MANIFEST,OLIVE_J3_MANIFEST,NORDIC_J3_MANIFEST],...options});
+const ready=(value,options={})=>tableStandardFor({dealerId:'orbit',project:value,manifests:[T2_V2_MANIFEST,PRINTED_J3_MANIFEST,NORDIC_J3_MANIFEST],...options});
 
-test('the PAOW bank names the deep wide olive table by its bytes with the deep Nordic table and bord-3d-v2 as alternatives; Dragan has none',()=>{
+test('the PAOW bank names the printed deep table by its bytes with the unprinted one, the deep Nordic table and bord-3d-v2 as alternatives; Dragan has none',()=>{
   const standard=registeredTableStandard(PAOW_BANK);
-  assert.equal(standard.tableSha256,OLIVE_J3_MANIFEST.sha256);assert.equal(standard.label,OLIVE_LABEL);
-  assert.deepEqual(standard.alternatives,[{tableSha256:NORDIC_J3_MANIFEST.sha256,label:'Djupt nordiskt bord J3 · sandbeige läder, salvia, ljus ek (2048×928)'},
+  assert.equal(standard.tableSha256,PRINTED_J3_MANIFEST.sha256);assert.equal(standard.label,OLIVE_LABEL);
+  assert.deepEqual(standard.alternatives,[{tableSha256:OLIVE_J3_MANIFEST.sha256,label:'Djupt olivbord J3 · oliv läder, valnöt, ben (2048×928)'},{tableSha256:NORDIC_J3_MANIFEST.sha256,label:'Djupt nordiskt bord J3 · sandbeige läder, salvia, ljus ek (2048×928)'},
     {tableSha256:T2_V2_MANIFEST.sha256,label:'bord-3d-v2 (valnöt och smaragd, 1920×1080)'}]);
   assert.equal(filmBankLabel(PAOW_BANK),'PAOW');
   assert.equal(registeredTableStandard('kevin-dragan-f15b2af1'),null);assert.equal(registeredTableStandard('okänd'),null);
@@ -50,13 +50,19 @@ test('a dealer\'s film bank: its code profile, the base of its studio copy, PAOW
   assert.equal(filmBankFor('orbit',{registeredDealers:[{id:'orbit',filmedProfile:{...copy,kind:'copy',base:'okänd'}}]}),null);
   assert.equal(filmBankFor('',{project:value}),null);
 });
+test('a newer manifest of the same bytes corrects the placement: the last one wins',()=>{
+  const value=project(),older=structuredClone(PRINTED_J3_MANIFEST);delete older.placements[0].dealerSplit;
+  const read=manifests=>tableStandardFor({dealerId:'orbit',project:value,manifests}).placement.dealerSplit;
+  assert.deepEqual(read([older,PRINTED_J3_MANIFEST]),{y:.3925});assert.equal(read([PRINTED_J3_MANIFEST,older]),undefined);
+});
+
 test('the standard is found by sha256 in the library and by a manifest of exactly those bytes',()=>{
-  assert.deepEqual(ready(project({assets:[other]})),{filmBank:PAOW_BANK,filmBankLabel:'PAOW',table:{sha256:OLIVE_J3_MANIFEST.sha256,label:OLIVE_LABEL,alternative:false},status:'table-missing'});
+  assert.deepEqual(ready(project({assets:[other]})),{filmBank:PAOW_BANK,filmBankLabel:'PAOW',table:{sha256:PRINTED_J3_MANIFEST.sha256,label:OLIVE_LABEL,alternative:false},status:'table-missing'});
   const value=project();
   assert.equal(tableStandardFor({dealerId:'orbit',project:value}).status,'placement-missing','no manifest');
   // A manifest that declares other bytes (here a different size) describes another file and is ignored.
-  assert.equal(tableStandardFor({dealerId:'orbit',project:value,manifests:[{...OLIVE_J3_MANIFEST,size:OLIVE_J3_MANIFEST.size+1}]}).status,'placement-missing');
-  assert.equal(tableStandardFor({dealerId:'orbit',project:value,manifests:[{...OLIVE_J3_MANIFEST,placements:undefined},{bad:true}]}).status,'placement-missing');
+  assert.equal(tableStandardFor({dealerId:'orbit',project:value,manifests:[{...PRINTED_J3_MANIFEST,size:PRINTED_J3_MANIFEST.size+1}]}).status,'placement-missing');
+  assert.equal(tableStandardFor({dealerId:'orbit',project:value,manifests:[{...PRINTED_J3_MANIFEST,placements:undefined},{bad:true}]}).status,'placement-missing');
   const standard=ready(value);
   assert.equal(standard.status,'ready');assert.equal(standard.tableId,OLIVE_ID);assert.deepEqual(standard.placement,J3_PLACEMENT);
   assert.equal(standard.detail,'Uppmätt placering för filmbanken PAOW (2026-11-06).');
@@ -66,7 +72,7 @@ test('the standard is found by sha256 in the library and by a manifest of exactl
   const nordic=ready(value,{tableId:NORDIC_ID});
   assert.equal(nordic.status,'ready');assert.equal(nordic.tableId,NORDIC_ID);assert.equal(nordic.table.alternative,true);assert.deepEqual(nordic.placement,J3_PLACEMENT);
   assert.equal(ready(value,{tableId:OTHER_ID}).tableId,OLIVE_ID);
-  assert.equal(tableStandardFor({dealerId:'dragan',project:value,manifests:[OLIVE_J3_MANIFEST]}),null,'a bank without standard has none');
+  assert.equal(tableStandardFor({dealerId:'dragan',project:value,manifests:[PRINTED_J3_MANIFEST]}),null,'a bank without standard has none');
 });
 test('the standard sets both layouts\' planes and its own row; other rows, the background, game UI and dealerSplit stay',()=>{
   const value=project(),standard=ready(value),before=defaultCompositionSettings();
@@ -79,11 +85,15 @@ test('the standard sets both layouts\' planes and its own row; other rows, the b
   assert.deepEqual(after.blackjackTables.map(row=>row.tableId),[T2_ID,OLIVE_ID]);
   assert.deepEqual(after.blackjackTables[0],before.blackjackTables[0],'another table graphic\'s row stays');
   assert.deepEqual(after.blackjackTables[1].desktop,J3_PLACEMENT.geometry.desktop);assert.deepEqual(after.blackjackTables[1].mobile,J3_PLACEMENT.geometry.mobile);
-  // The J3 placement has no contact row; bord-3d-v2's (the alternative) has one, set only with the engine's v48.
-  assert.equal(Object.hasOwn(applyTableStandard(before,standard,{dealerSplit:true}),'dealerSplit'),false,'a placement without dealerSplit sets none');
+  // The contact row belongs to the table: taken with the standard, removed with a placement that has none, and it
+  // makes no difference to whether an environment counts as using the standard.
   const t2=ready(value,{tableId:T2_ID});
-  assert.equal(Object.hasOwn(applyTableStandard(before,t2),'dealerSplit'),false,'without the engine\'s v48 the contact row is left out');
+  assert.equal(Object.hasOwn(applyTableStandard(before,t2),'dealerSplit'),false,'left alone unless asked for');
+  assert.deepEqual(applyTableStandard(before,standard,{dealerSplit:true}).dealerSplit,{y:.3925});
   assert.deepEqual(applyTableStandard(before,t2,{dealerSplit:true}).dealerSplit,{y:.381});
+  const without={...standard,placement:{...standard.placement}};delete without.placement.dealerSplit;
+  assert.equal(Object.hasOwn(applyTableStandard({...before,dealerSplit:{y:.381}},without,{dealerSplit:true}),'dealerSplit'),false,'another table\'s row does not stay');
+  assert.equal(usesTableStandard({...after,dealerSplit:{y:.3925}},standard),true);
   assert.deepEqual(applyTableStandard(before,t2).blackjackTables[0].desktop.autoScale.adjust,{chips:{dx:0,dy:-.021123,scale:1}});
   assert.equal(usesTableStandard(after,standard),true);assert.equal(usesTableStandard(before,standard),false);
   assert.doesNotThrow(()=>validateCompositionSettings(after,{tableIds:[OLIVE_ID,T2_ID]}));
@@ -117,7 +127,7 @@ test('an environment with its own placement, another table or no measured standa
   assert.equal(none.reason,'table-missing');assert.equal(none.changed,false);assert.deepEqual(none.lane,missing.lanes[0]);
   const unmeasured=project();
   assert.equal(laneWithTableStandard({project:unmeasured,compositionId:'orbit-standard',dealerId:'orbit',standard:tableStandardFor({dealerId:'orbit',project:unmeasured})}).reason,'placement-missing');
-  const proposal=structuredClone(OLIVE_J3_MANIFEST);proposal.placements[0].method='förslag';
+  const proposal=structuredClone(PRINTED_J3_MANIFEST);proposal.placements[0].method='förslag';
   assert.equal(laneWithTableStandard({project:unmeasured,compositionId:'orbit-standard',dealerId:'orbit',standard:tableStandardFor({dealerId:'orbit',project:unmeasured,manifests:[proposal]})}).reason,'proposal');
   assert.equal(laneWithTableStandard({project:unmeasured,compositionId:'orbit-standard',dealerId:'paow',standard:ready(unmeasured)}).reason,'dealer-not-allowed');
   assert.equal(laneWithTableStandard({project:unmeasured,compositionId:'saknas',dealerId:'orbit',standard:ready(unmeasured)}).reason,'lane-missing');
@@ -126,7 +136,7 @@ test('an environment with its own placement, another table or no measured standa
 test('the standard keeps its row in place, so an environment that has it is recognized whatever the row order',()=>{
   const value=project(),standard=ready(value),base=defaultCompositionSettings();
   base.blackjackTables=[defaultBlackjackTableGeometry(OLIVE_ID),defaultBlackjackTableGeometry(T2_ID)];
-  const applied=applyTableStandard(base,standard);
+  const applied=applyTableStandard(base,standard,{dealerSplit:true});
   assert.deepEqual(applied.blackjackTables.map(row=>row.tableId),[OLIVE_ID,T2_ID],'the row keeps its place');
   assert.equal(usesTableStandard(applied,standard),true);
   const reordered={...applied,blackjackTables:[...applied.blackjackTables].reverse()};
