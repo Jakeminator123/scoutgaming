@@ -3023,3 +3023,144 @@ test(`no spoken line is warmed in the background on ${label}`, async t => {
   frame(); player.warming[0].finish(); for (let i = 0; i < 4; i++) await settle();
   assert.deepEqual(shas(player.warming), [ownIdle.sha256]);
 });
+
+// Klippgranskning UPPSPELNING.md (2026-11-06): the idle waited for 'ended' and made a new element for every loop,
+// 83 ms median between frames at the seam on a 39-frame idle (100 ms at six times slower CPU) against 33 ms with an
+// element made ready beforehand. Each idle film now prepares the next one and hands over on its last frame.
+test('an idle film hands over on its last frame when the next film is ready, and plays to ended otherwise', async t => {
+  const { media, host } = filmFixture(t);
+  for (const ready of [true, false, 'throws']) {
+    const receipts = [], asked = [];
+    const result = playLocalFilm({ host, src: '/idle', onReceipt: row => receipts.push(row),
+      handoverReady: () => { asked.push(true); if (ready === 'throws') throw Error('owner gone'); return ready; } });
+    const video = media.at(-1); video.duration = 39 / 24; video.emit('playing');
+    for (let i = 0; i < 38; i++) video.frame(i / 24);
+    assert.equal(asked.length, 0, 'not asked before the last frame');
+    video.frame(38 / 24);
+    if (ready !== true) { assert.equal(video.removed, undefined); video.ended = true; video.emit('ended'); }
+    assert.deepEqual(await result, { completed: true });
+    assert.equal(receipts.at(-1).state, 'end'); assert.equal(receipts.at(-1).handover, ready === true ? true : undefined);
+    assert.equal(video.removed, true);
+  }
+});
+
+const { PerformancePlayer: PerformancePlayerClass } = await import('../../../services/game/public/performance-player.mjs');
+function seamPlayer(t, { prepares = true, acquired = [] } = {}) {
+  const player = Object.assign(Object.create(PerformancePlayerClass.prototype), { host: { append() {} },
+    localBuffer: { acquire: async media => { acquired.push(media.sha256); return { src: 'blob:' + media.sha256.slice(0, 8), cached: true, release() {} }; }, observe: () => () => {} } });
+  if (!prepares) player.prepareIdleClip = undefined;
+  const originalWindow = globalThis.window; globalThis.window = new EventTarget(); t.after(() => { globalThis.window = originalWindow; });
+  return player;
+}
+// Fake video elements for the real player and film: load() makes a source playable at once.
+// loaded: the readyState a hidden element reaches (an iPhone that does not decode ahead stays at HAVE_METADATA).
+function seamVideos(frames, loaded = 4) {
+  const plain = globalThis.document.createElement, videos = [];
+  globalThis.document.createElement = name => {
+    if (name !== 'video') return plain(name);
+    const video = Object.assign(new Video(), { readyState: 0, duration: frames / 24 });
+    video.load = () => { video.readyState = video.src ? loaded : 0; };
+    video.removeAttribute = name => { if (name === 'src') video.src = ''; }; videos.push(video); return video;
+  };
+  return videos;
+}
+const idleFrozen = { id: 'linnea-frozen', fileName: 'idle.mp4', sha256: 'c'.repeat(64), src: '/frozen/linnea-idle' };
+async function measureIdleSeams(t, { prepares, loops = 6, frames = 39, entry = null, loaded = 4, onLoop = () => {} }) {
+  const player = seamPlayer(t, { prepares });
+  const f = await controllerFixture(t, { dealerId: 'linnea', ownIdle: idleFrozen, player, entry });
+  const videos = seamVideos(frames, loaded), configReads = () => f.requests.filter(row => String(row.url).startsWith('/api/presentation/config')).length;
+  f.controller.start(); await settle(); await settle();
+  let current = videos.at(-1), endedWaits = 0, seamElements = 0, seamReads = 0;
+  for (let loop = 0; loop < loops && current; loop++) {
+    current.emit('playing'); current.frame(0); await settle(); await settle(); onLoop(loop, f);
+    for (let i = 1; i < frames && !current.removed; i++) current.frame(i / 24);
+    if (!current.removed) { endedWaits++; current.ended = true; current.emit('ended'); }
+    const elements = videos.length, reads = configReads();
+    await settle(); await settle(); await settle();
+    seamElements += videos.length - elements; seamReads += configReads() - reads;
+    current = videos.find(video => video.playCalls > 0 && !video.removed);
+  }
+  return { f, player, endedWaits, seamElements, seamReads, configReads: configReads(), handovers: f.receipts.filter(row => row.event === 'idle' && row.handover).length };
+}
+
+// Each table runs in its own subtest, so its fixture is closed before the next one replaces the document.
+const measured = async (t, name, options) => { let value; await t.test(name, async st => { value = await measureIdleSeams(st, options); }); return value; };
+test('the idle loop no longer waits for ended or makes a new element in the seam', async t => {
+  const before = await measured(t, 'without a prepared idle', { prepares: false });
+  assert.deepEqual([before.endedWaits, before.seamElements, before.handovers], [6, 6, 0], 'as main before: ended, then a new element');
+  const after = await measured(t, 'with a prepared idle', { prepares: true });
+  assert.deepEqual([after.endedWaits, after.seamElements, after.handovers], [0, 0, 6], 'the prepared element plays from the last frame');
+  // A device whose hidden element is not ready in time keeps today's seam: it waits for ended, still without a new element.
+  const late = await measured(t, 'a prepared idle not ready in time', { prepares: true, loaded: 1 });
+  assert.deepEqual([late.endedWaits, late.seamElements, late.handovers], [6, 0, 0]);
+});
+
+test('a solo table still reads the package once per idle film, ahead of the seam, and a 409 still stops at the next film', async t => {
+  const entry = { operator: 'north', roomId: 'room-linnea', packageRevision: 7 };
+  const before = await measured(t, 'without a prepared idle', { prepares: false, entry }), after = await measured(t, 'with a prepared idle', { prepares: true, entry });
+  assert.equal(after.configReads, before.configReads, 'one read per film, as before');
+  assert.equal(before.seamReads, 6); assert.equal(after.seamReads, 0, 'no read waits in the seam');
+  await t.test('a changed package', async st => {
+    const changed = await measureIdleSeams(st, { prepares: true, entry, loops: 3, onLoop: (loop, f) => { if (loop === 1) f.setConfigStatus(409); } });
+    assert.match(changed.f.status.textContent, /Presentationspaketet har ändrats/);
+    assert.equal(changed.player.idlePrepared, null, 'the prepared element is released');
+  });
+});
+
+test('a step prepared for the plan goes before the idle: it frees the idle element and the idle waits for ended', async t => {
+  const original = globalThis.document; t.after(() => { globalThis.document = original; });
+  globalThis.document = { createElement: () => ({}) };
+  const player = seamPlayer(t), videos = seamVideos(39);
+  const take = sha => ({ media: { sha256: sha, src: '/' + sha.slice(0, 4) } });
+  assert.equal(player.prepareIdleClip(take('c'.repeat(64))), true); await settle();
+  const idleElement = videos.at(-1); assert.equal(player.idleClipReady('c'.repeat(64)), true);
+  player.prepareLocalClip(take('d'.repeat(64)));
+  assert.equal(player.idlePrepared, null); assert.equal(player.idleClipReady('c'.repeat(64)), false);
+  assert.equal(idleElement.readyState, 0, 'its element is emptied');
+  assert.equal(player.prepareIdleClip(take('c'.repeat(64))), false, 'refused while a step is prepared');
+  player.cancelLocalPreparation(); assert.equal(player.prepareIdleClip(take('c'.repeat(64))), true);
+});
+
+test('an accepted OpenClaw reaction is prepared at once and plays at the next seam without loading there', async t => {
+  const base = '00000000-0000-4000-8000-000000000083', alt = '00000000-0000-4000-8000-000000000084', familyId = 'linnea/idle.ready/ready';
+  const idlePolicy = { schemaVersion: 1, familyId, base: [{ videoId: base, weight: 100, durationMs: 1625 }],
+    variants: [{ videoId: alt, durationMs: 1625, use: 'openclaw', description: 'Nickar vid en vänlig hälsning.', automatic: null }] };
+  const videos = [base, alt].map((id, i) => ({ id, dealer: 'linnea', familyId, role: i ? 'variant' : 'standard', available: true, fileName: id + '.mp4', sha256: (i ? 'd' : 'c').repeat(64), src: '/frozen/' + id }));
+  const customInventory = { videos, families: [{ id: familyId, dealerId: 'linnea', playbackType: 'idle-pool', standardIds: [base], variantIds: [alt] }] };
+  const acquired = [], player = seamPlayer(t, { acquired });
+  const f = await controllerFixture(t, { dealerId: 'linnea', ownIdle: videos[0], idlePolicy, customInventory, openclaw: { idle: 'active' },
+    entry: { operator: 'north', roomId: 'room-a', packageRevision: 7 }, idleConfigRead: false, player });
+  const elements = seamVideos(39);
+  const value = { requestId: 'q-' + 'a'.repeat(24), videoId: alt, sha256: videos[1].sha256, expiresAt: Date.now() + 20000 };
+  f.controller.start(); await settle(); await settle();
+  const first = elements.at(-1); first.emit('playing'); first.frame(0); await settle(); await settle();
+  assert.equal(player.idlePrepared.key, videos[0].sha256, 'the standard follows the standard');
+  assert.equal(f.controller.offerChatReaction(value), true); await settle(); await settle();
+  assert.equal(player.idlePrepared.key, videos[1].sha256, 'the accepted reaction is made ready for the next seam');
+  const prepared = player.idlePrepared.video, count = elements.length, reads = acquired.length;
+  for (let i = 1; i < 39 && !first.removed; i++) first.frame(i / 24);
+  assert.equal(first.removed, true, 'handed over on the last frame');
+  await settle(); await settle(); await settle();
+  assert.equal(elements.length, count, 'no element is made in the seam');
+  assert.equal(prepared.playCalls, 1); assert.equal(prepared.src, 'blob:dddddddd');
+  assert.equal(acquired.length, reads, 'nothing is loaded in the seam');
+  assert.equal(f.receipts.filter(row => row.event === 'idle' && row.state === 'end').at(-1).handover, true);
+  prepared.emit('playing'); assert.equal(f.receipts.filter(row => row.event === 'idle' && row.state === 'start').at(-1).mediaId, alt);
+});
+
+test('a reaction accepted before the idle shows its first frame is fetched and verified at once', async t => {
+  const base = '00000000-0000-4000-8000-000000000083', alt = '00000000-0000-4000-8000-000000000084', familyId = 'linnea/idle.ready/ready';
+  const idlePolicy = { schemaVersion: 1, familyId, base: [{ videoId: base, weight: 100, durationMs: 1625 }],
+    variants: [{ videoId: alt, durationMs: 1625, use: 'openclaw', description: 'Nickar vid en vänlig hälsning.', automatic: null }] };
+  const videos = [base, alt].map((id, i) => ({ id, dealer: 'linnea', familyId, role: i ? 'variant' : 'standard', available: true, fileName: id + '.mp4', sha256: (i ? 'd' : 'c').repeat(64), src: '/frozen/' + id }));
+  const customInventory = { videos, families: [{ id: familyId, dealerId: 'linnea', playbackType: 'idle-pool', standardIds: [base], variantIds: [alt] }] };
+  const acquired = [], player = seamPlayer(t, { acquired });
+  player.warmLocalClip = take => { acquired.push('warm:' + take.media.sha256); };
+  const f = await controllerFixture(t, { dealerId: 'linnea', ownIdle: videos[0], idlePolicy, customInventory, openclaw: { idle: 'active' },
+    entry: { operator: 'north', roomId: 'room-a', packageRevision: 7 }, idleConfigRead: false, player });
+  seamVideos(39);
+  f.controller.start(); await settle(); await settle();
+  assert.equal(f.controller.offerChatReaction({ requestId: 'q-' + 'b'.repeat(24), videoId: alt, sha256: videos[1].sha256, expiresAt: Date.now() + 20000 }), true);
+  await settle();
+  assert.deepEqual(acquired.filter(row => row === 'warm:' + videos[1].sha256).length, 1);
+});

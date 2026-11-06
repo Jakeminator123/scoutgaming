@@ -58,7 +58,7 @@ function fakeJobBlob(d) {
   return { store, async get(key) { const bytes = store.get(key); return bytes ? { stream: new Response(bytes).body, size: bytes.length, contentType: 'application/octet-stream' } : null; } };
 }
 
-async function fixture(t, d = withPassning(syntheticDelivery())) {
+async function fixture(t, d = withPassning(syntheticDelivery()), { runtimePatch = {} } = {}) {
   const pool = await createPglitePool(); t.after(() => pool.end());
   const migrations = await planStudioMigrations({ pool }); await applyStudioMigrations({ pool, expectedTarget: migrations.target, confirm: true });
   const raw = createStudioRepository({ pool, scope });
@@ -91,11 +91,16 @@ async function fixture(t, d = withPassning(syntheticDelivery())) {
     async get(record) { return new Response(null, { status: blobs.get(record.pathname) && hash(blobs.get(record.pathname)) === record.sha256 ? 200 : 404 }); },
   };
   const runtime = { repository, gamePolicy, mutationTransaction, videoRegistry, validateProjectBindings: createStudioProjectBindings({ videoRegistry }),
-    inspectMediaTiming, config: { scope }, movingSpeechDealers: () => [] };
+    inspectMediaTiming, config: { scope }, movingSpeechDealers: () => [], ...runtimePatch };
   const jobBlob = fakeJobBlob(d);
   const importer = createSnabbImport({ runtime, jobBlob, now: () => clock.t, env: {}, privateMedia });
   const journal = async () => (await pool.query("SELECT action,actor FROM croupier_studio.audit_events WHERE environment_id=$1 AND action<>'initialize_document' ORDER BY at", [scope.environment])).rows;
-  return { d, raw, importer, jobBlob, blobs, measured, journal, clock, project: async () => (await raw.readDocument('project')) };
+  // En ny leverans i samma jobbmapp (steget omgor och en ny klippkarta): filerna byts och de nya klippens rutantal läggs till.
+  const deliver = next => {
+    for (const [key, bytes] of fakeJobBlob(next).store) jobBlob.store.set(key, bytes);
+    for (const c of next.klippkarta.clips) frames.set(c.sha256, c.frames);
+  };
+  return { d, raw, importer, jobBlob, blobs, measured, journal, clock, deliver, project: async () => (await raw.readDocument('project')) };
 }
 const run = (f, options = {}) => f.importer.run({ leveransJobId: JOB, dealer: DEALER, actor: 'Admin', ...options });
 
@@ -341,4 +346,73 @@ test('passningen: utan giltig mätning sparas ingen passning, så att Admin visa
   const read = snabbPassningFits(tampered, plan);
   assert.equal(read.fits.size, d.passning.klipp.length - 2); assert.equal(read.warnings.length, 2);
   assert.equal(snabbPassningFits({ schema: 'annat/1' }, plan).fits.size, 0);
+  // Dealerns ram läses (frånvaro = identitet); en orimlig ram gör att ingen passning läses.
+  assert.deepEqual(snabbPassningFits(d.passning, plan).ram, { s: 1, tx: 0, ty: 0 });
+  assert.deepEqual(snabbPassningFits({ ...d.passning, ram: { s: 1, tx: 0, ty: -60 } }, plan).ram, { s: 1, tx: 0, ty: -60 });
+  assert.equal(snabbPassningFits({ ...d.passning, ram: { s: 1, tx: 0, ty: 900 } }, plan).fits.size, 0);
+});
+
+test('omgjorda klipp: en ny leverans för kedjans egen dealer ersätter facken som utkast, i dealerns ram, och ett misslyckat byte lämnar klippkartan', async t => {
+  const finish = async (f, options) => { let result; for (let call = 0; call < 200 && !result?.done; call += 1) result = await run(f, { budgetMs: 50, ...options }); assert.equal(result.done, true); return result; };
+  // Kedjans bindning: anspråk före dealern skapas och bekräftelse efteråt (snabb-binding.mjs).
+  const memory = () => { let value = null; return { state: async () => value, claim: async () => { value = 'claimed'; }, confirm: async () => { value = 'created'; } }; };
+  const take = paow.takes.find(row => row.target === '5' && !row.variant), takeRel = `admin_export/klipp/snabb_${take.key.replace(':', '_')}.mp4`;
+  const omgjorda = ['vila/snabb_vila_andning_01.mp4', takeRel];
+  // Dealerns ram: grundloopen ligger 60 px lägre än filmbanken, så ramen flyttar den 60 px upp och klippen följer med.
+  const second = () => {
+    const d = withPassning(syntheticSnabbDelivery(DEALER, { omgjorda }), { change: row => ({ ...row, sourceFit: row.sourceFit.fits[0][0] === 1 ? fitOf(1, 0, -60) : fitOf(1.02, 4, -64) }) });
+    d.passning.ram = { s: 1, tx: 0, ty: -60 };
+    return d;
+  };
+  const f = await fixture(t), fb = memory();
+  await finish(f, { binding: fb });
+  const before = (await f.project()).value, oldPlan = planSnabbImport(planInput(f.d)), records0 = await f.raw.listMedia({ limit: 5000 });
+  const d2 = second(), plan2 = planSnabbImport(planInput(d2));
+  f.deliver(d2);
+  const revision = (await f.project()).revision;
+  await finish(f, { binding: fb });
+  assert.notEqual((await f.project()).revision, revision);
+  const saved = (await f.project()).value, records = await f.raw.listMedia({ limit: 5000 });
+  // De gamla posterna ligger kvar orörda (den publicerade miljön kan använda dem); två nya har lagts till.
+  assert.equal(records.length, records0.length + 2);
+  for (const rel of omgjorda) {
+    const old = records0.find(row => row.id === snabbMediaId(oldPlan.items.find(item => item.rel === rel)));
+    assert.equal(records.find(row => row.id === old.id).sha256, old.sha256, rel);
+  }
+  // Facken pekar på de nya posterna: givklippets bankkoppling, grundloopen och landningarna.
+  const slot = filmedTakePlacement(take), line = saved.lines.find(row => row.dealerId === DEALER.id && row.eventId === slot.eventId);
+  const newTake = plan2.items.find(item => item.rel === takeRel), newIdle = plan2.items.find(item => item.key === plan2.bases[0]);
+  assert.equal(line.variants.find(row => row.id === `${DEALER.id}.${slot.eventId}.filmed.${take.target}.base`).videoGenerationId, snabbMediaId(newTake));
+  const inventory = { videos: records.map(row => ({ ...row, dealer: row.classification.dealerId, bytes: row.size, available: true, integrity: 'verified' })) };
+  assert.equal(ownDealerIdle(saved, inventory, DEALER.id)?.id, snabbMediaId(newIdle));
+  const profile = JSON.stringify(saved.dealers.find(row => row.id === DEALER.id).filmedProfile);
+  assert.ok(profile.includes(newTake.sha256) && !profile.includes(oldPlan.items.find(item => item.rel === takeRel).sha256), 'landningarna pekar på det nya givklippet');
+  // Passningen: grundloopen bär ramen och varje mätt klipp har leveransens nya mätning, också de oförändrade klippen.
+  assert.deepEqual(records.find(row => row.id === snabbMediaId(newIdle)).classification.sourceFit, fitOf(1, 0, -60));
+  for (const row of d2.passning.klipp) assert.deepEqual(records.find(rec => rec.id === snabbMediaId(plan2.items.find(item => item.key === row.key))).classification.sourceFit, row.sourceFit, row.key);
+  // Bara dealerns egna linjer ändrades, och inga kopplingar tillkom eller försvann.
+  assert.deepEqual(saved.lines.filter(row => row.dealerId !== DEALER.id), before.lines.filter(row => row.dealerId !== DEALER.id));
+  assert.deepEqual(saved.lines.filter(row => row.dealerId === DEALER.id).map(row => row.variants.length), before.lines.filter(row => row.dealerId === DEALER.id).map(row => row.variants.length));
+  // Samma leverans igen: inget skrivs.
+  const again = await run(f, { binding: fb });
+  assert.deepEqual([again.done, again.counts.projekt, again.counts.passade, again.counts.landningar], [true, 0, 0, 0]);
+
+  // Ett misslyckat byte: sparningen av kopplingarna nekas. Landningarna och klippkartan står kvar som före.
+  const newSha = planSnabbImport(planInput(second())).items.find(item => item.rel === takeRel).sha256;
+  const refuse = async next => { if (next.dealers.some(row => JSON.stringify(row.filmedProfile ?? null).includes(newSha))) throw Object.assign(new Error('nej'), { code: 'studio_media_binding_invalid', statusCode: 422 }); };
+  const g = await fixture(t, withPassning(syntheticDelivery()), { runtimePatch: { validateProjectBindings: refuse } });
+  const gb = memory();
+  await finish(g, { binding: gb });
+  const kept = await g.project();
+  g.deliver(second());
+  await assert.rejects(finish(g, { binding: gb }), error => error.phase === 'bindings');
+  const after = await g.project();
+  assert.equal(after.revision, kept.revision);
+  assert.deepEqual(after.value, kept.value);
+
+  // Utan kedjans bekräftade bindning räknas posterna ur den tidigare leveransen som någon annans: nekas.
+  const h = await fixture(t);
+  await finish(h, { binding: memory() });
+  h.deliver(second());
+  await assert.rejects(run(h, { budgetMs: 50, binding: { state: async () => 'claimed', claim: async () => {}, confirm: async () => {} } }), error => error.code === 'studio_snabb_import_conflict');
 });

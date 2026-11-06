@@ -8,8 +8,10 @@ import {FILMED_CATCH_UP_S, FILMED_SEEK_END_MARGIN_S} from '../../../packages/pre
 // up after buffering and to end a step whose time is over (:180-185). Card motion still follows mediaTime.
 // onVideo(video): the owner's handle on the element while it plays, so a sound toggle changes video.muted without
 // stopping or restarting the line. The element is the film's own; the owner never replaces its source or playback.
+// handoverReady(): the idle's seam (K app.js:237-239). On a presented frame within 1.5 frames of the end the film hands
+// over when the owner's next film is ready; otherwise it plays to 'ended' as before.
 export function playLocalFilm({ host, src, video: preparedVideo, signal, muted = true, onReceipt = () => {}, onGestureWait = () => {}, onSoundBlocked = null, onFrame, renderFrame, hold = () => {},
-  startOffset = 0, handoverAt = null, playbackRate = null, clockTime = null, onVideo = null }) {
+  startOffset = 0, handoverAt = null, playbackRate = null, clockTime = null, onVideo = null, handoverReady = null }) {
   return new Promise((resolve, reject) => {
     const video = preparedVideo ?? document.createElement('video');
     video.className = 'local-presentation-film'; video.playsInline = true; video.muted = muted; video.preload = 'auto';
@@ -19,6 +21,8 @@ export function playLocalFilm({ host, src, video: preparedVideo, signal, muted =
     const clearRecovery = () => { recovery?.remove(); recovery = null; gestureWait(false); };
     const seekable = seconds => Number.isFinite(video.duration) && video.duration > 0 ? Math.min(seconds, Math.max(0, video.duration - FILMED_SEEK_END_MARGIN_S)) : seconds;
     let lastMediaTime = Number.isFinite(video.currentTime) ? video.currentTime : 0;
+    // The shortest step between presented frames; 24 fps until two frames were seen.
+    let frameStep = null, frameTime = null;
     const listeners = [];
     const listen = (target, type, callback) => {
       target.addEventListener(type, callback);
@@ -145,6 +149,13 @@ export function playLocalFilm({ host, src, video: preparedVideo, signal, muted =
         onFrame?.(metadata.mediaTime);
         // The successor is prepared: hand over on the last frames, the held frame covers the switch.
         if (handoverAt !== null && metadata.mediaTime + 1e-6 >= handoverAt) { handedOver = true; finish(); return; }
+        if (handoverReady) {
+          const time = metadata.mediaTime;
+          if (frameTime !== null && time > frameTime) frameStep = Math.min(frameStep ?? Infinity, time - frameTime);
+          frameTime = time;
+          if (Number.isFinite(video.duration) && video.duration > 0 && time + 1.5 * (frameStep ?? 1 / 24) >= video.duration
+            && (() => { try { return handoverReady() === true; } catch { return false; } })()) { handedOver = true; finish(); return; }
+        }
         if (clockTime) {
           const target = clockTime();
           if (Number.isFinite(target)) {
@@ -153,7 +164,7 @@ export function playLocalFilm({ host, src, video: preparedVideo, signal, muted =
           }
         }
       } catch (error) { finish(error); return; }
-      if (!terminal && (onFrame || renderFrame || handoverAt !== null || clockTime)) frame = video.requestVideoFrameCallback(presentedFrame);
+      if (!terminal && (onFrame || renderFrame || handoverAt !== null || clockTime || handoverReady)) frame = video.requestVideoFrameCallback(presentedFrame);
     };
     frame = video.requestVideoFrameCallback(presentedFrame);
     signal?.addEventListener('abort', abort, { once: true });

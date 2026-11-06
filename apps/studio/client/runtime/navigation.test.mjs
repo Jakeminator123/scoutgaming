@@ -528,6 +528,7 @@ test('nya Admin: klippkartans huvud väljer bara scen, länkar till Scener och h
   const h=harness('/admin/dealers/astrid?flik=klipp'),pane=await mountClipMap(h,{scenes:{list:'/admin/ny/scenes',scene:id=>'/admin/ny/scenes/'+id}});
   try{
     assert.deepEqual(pane.plain(),{links:[['Öppna scenen','/admin/ny/scenes/scene-a']],rooms:true},'Astrid har en scen: länken öppnar den');
+    assert.deepEqual(pane.selection(),{operator:'',game:'blackjack',room:'',dealer:'astrid'},'inget spelbord väljs åt användaren, bara spelbordets scen');
     assert.deepEqual(pane.environment().link,[],'inget i huvudet leder till gamla Admins Miljöer');
     await pane.dealer('nora');
     assert.deepEqual(pane.plain(),{links:[['Till Scener','/admin/ny/scenes']],rooms:true});

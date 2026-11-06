@@ -7,18 +7,19 @@ import { standardScene, standardBackgrounds } from '../../components/admin/deale
 import { dropsMotion, sceneBackgrounds, sceneChanged, sceneDetails, sceneFor, sceneHref, sceneTables, sceneTablesInUse, withBackground, withDetail, withScene, withTable } from '../../components/admin/scene-edit.mjs';
 import { sceneRows, standardFourGaps } from '../../components/admin/scene-list.mjs';
 import { jsxRequire } from '../fixtures/jsx-require.mjs';
-import { NORDIC_J3_MANIFEST, OLIVE_J3_MANIFEST, T2_V2_MANIFEST, tableAssetFor } from '../fixtures/table-standard-manifests.mjs';
+import { NORDIC_J3_MANIFEST, OLIVE_J3_MANIFEST, PRINTED_J3_MANIFEST, T2_V2_MANIFEST, tableAssetFor } from '../fixtures/table-standard-manifests.mjs';
 
 const OLIVE = '22222222-2222-4222-8222-222222222222', NORDIC = '44444444-4444-4444-8444-444444444444', T2 = '11111111-1111-4111-8111-111111111111';
 const HALL = '55555555-5555-4555-8555-555555555555', BAR = '66666666-6666-4666-8666-666666666666', OWN = '77777777-7777-4777-8777-777777777777';
-const manifests = [OLIVE_J3_MANIFEST, NORDIC_J3_MANIFEST, T2_V2_MANIFEST];
+const manifests = [PRINTED_J3_MANIFEST, NORDIC_J3_MANIFEST, T2_V2_MANIFEST];
 const backdrop = (id, label, extra = {}) => ({ schemaVersion: 1, id, role: 'background', label, sha256: 'b'.repeat(64), size: 48, contentType: 'image/png', pathname: `croupier/media/backgrounds/${id}/${'b'.repeat(64)}.png`, width: 1920, height: 1080, ...extra });
 const ownTable = { ...tableAssetFor({ ...OLIVE_J3_MANIFEST, sha256: 'd'.repeat(64) }, OWN, 'Marinblått bord (v2)'), width: 2046, height: 768 };
 
 /** Ett projekt med en dealer och en Standard 4-scen på olivbordet framför Hall. */
 function seed() {
   const base = { ...addDealer(createEmptyProject(), 'clown', 'Clown'), revision: 'p1',
-    layerAssets: [tableAssetFor(OLIVE_J3_MANIFEST, OLIVE, 'Djupt olivbord J3 · oliv läder (2048×928)'), tableAssetFor(NORDIC_J3_MANIFEST, NORDIC, 'Djupt nordiskt bord J3 (2048×928)'), tableAssetFor(T2_V2_MANIFEST, T2, 'Bord 3D'), ownTable,
+    // Bord A (#1094, the printed olive table) is the bank's standard, as in dealer-table-flow.test.mjs.
+    layerAssets: [tableAssetFor(PRINTED_J3_MANIFEST, OLIVE, 'Djupt olivbord J3 · oliv läder (2048×928)'), tableAssetFor(NORDIC_J3_MANIFEST, NORDIC, 'Djupt nordiskt bord J3 (2048×928)'), tableAssetFor(T2_V2_MANIFEST, T2, 'Bord 3D'), ownTable,
       backdrop(HALL, 'Hall (V3)'), backdrop(BAR, 'Bar')] };
   const standard = tableStandardFor({ dealerId: 'clown', project: base, manifests });
   const plan = standardScene({ project: base, dealerId: 'clown', dealerLabel: 'Clown', background: standardBackgrounds(base).find(row => row.id === HALL), standard, newKey: () => '00000000-0000-4000-8000-000000000001' });

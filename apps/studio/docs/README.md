@@ -5,6 +5,26 @@ motsvarar ett menyval och dess flikar. Orden förklaras i
 [ordlistan](../../../docs/TERMINOLOGI.md); Admins **Hjälp** (`/admin/guide`) är den korta
 versionen i produkten. Guiden citerar knapparna som de står i koden.
 
+## Nya Admin
+
+Nya Admin ligger på `/admin/ny` och ersätter sidorna nedan del för del; vad som är flyttat står i
+[planens läge](../../../docs/plans/ADMIN-NY.md#läget). Där gäller två ord: en **scen** är en dealer med en
+bakgrund och ett bord, och ett **spelbord** är en scen hos ett bolag, med språk och insats.
+
+Kortaste vägen från ingenting till ett spelbart spelbord:
+
+1. **Dealers** → **Ny dealer från foto**. Ladda upp ett foto eller skriv en beskrivning. Kedjan gör klippen och
+   lägger in dealern.
+2. Öppna dealern och tryck **Sätt vid bord**. Välj bolag och bakgrund. Scenen får standardbordet, och spelbordet
+   blir öppet och publicerat.
+3. **Bolag** → bolaget. På spelbordets kort ändrar du **Spelinställningar** (bordsspråk, insatsprofil), trycker
+   **Publicera** efter en ändring och **Pausa** eller **Öppna**.
+
+Byta bakgrund eller bord på en scen: **Scener** → scenen → välj → **Spara**, och publicera sedan spelbordet på
+bolagets sida. Ladda upp en ny bakgrund under **Material**.
+
+Resten av guiden beskriver gamla Admin (`/admin`), som finns kvar tills allt är flyttat.
+
 ## Menyn
 
 Menyn har fem grupper (Johns regel): **Översikt**, **Innehåll** (Dealers,
@@ -552,7 +572,8 @@ lobbybilden, annars bakgrunden och bordsgrafiken på sin placering för dator.
   förvald bordsgrafik eller egen placering rörs inte. **Återställ till
   standarden** (sekundär) sätter standarden för bordsgrafiken i vyn igen och
   visas bara när något skiljer; placeringen gäller all bordsgrafik i miljön. Spara med **Spara utkast** som vanligt; placeringen
-  kan ändras efteråt. Kontaktraden sparas först när spelmotorn läser v48.
+  kan ändras efteråt. Bordets kontaktrad följer med, så att dealerns kropp står
+  bakom relingen och händerna ligger på filten.
 - Välj **Mobil** eller **Desktop**. Kortpunkter, marker, kortstorlek,
   kortvisning och spridning sparas per bordsgrafik och format. Dealer,
   bakgrund och bordsgrafikens storlek placeras en gång per format.

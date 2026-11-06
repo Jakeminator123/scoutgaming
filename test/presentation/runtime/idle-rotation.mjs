@@ -325,3 +325,37 @@ test('a rotation idle plays a second chat clip 20 s after the first, not 5 s aft
   assert.equal(chat(second),true,'20 s after the first chat clip');
   const next=p.finish();assert.deepEqual([next.videoId,next.reason],[second,'openclaw']);
 });
+
+// The renderer prepares the next idle film while the current one plays (klippgranskning UPPSPELNING.md punkt 1):
+// upcoming() names the clip completed() starts, and asking for it does not change the sequence.
+test('upcoming names the clip completed starts; asking early leaves the sequence and its random draws unchanged',()=>{
+  for(const dealerId of IDLE_ROTATION_DEALERS) {
+    const plain=fixture(dealerId),peeked=fixture(dealerId);
+    for(let i=0;i<600;i++) {
+      const phase=i%200<120?'bets':'decide';plain.controller.updateScene({phase});peeked.controller.updateScene({phase});
+      const clip=peeked.controller.snapshot().clip;assert.equal(peeked.controller.upcoming(),null,'nothing is named before the clip starts');
+      peeked.controller.presented(clip.playId);
+      const named=peeked.controller.upcoming();assert.deepEqual(peeked.controller.upcoming(),named,'chosen once per clip');
+      const next=peeked.controller.completed(clip.playId).clip;assert.equal(next.videoId,named.videoId);
+      assert.equal(plain.finish().clip.videoId,next.videoId,`${dealerId} step ${i}`);
+    }
+  }
+});
+
+test('an accepted proposal is named as the next clip at rest; a changed scene or a failure chooses again',()=>{
+  const p=proposing(),target=p.id('djupandetag');p.atRest();
+  const current=p.c.snapshot().clip;p.c.presented(current.playId);
+  const planned=p.c.upcoming();assert.notEqual(planned.videoId,target);
+  assert.equal(p.c.offerVariant({videoId:target,requestId:'next-1',expiresAt:p.at()+30000}),true);
+  assert.deepEqual(p.c.upcoming(),{videoId:target});
+  const played=p.c.completed(current.playId).clip;assert.deepEqual([played.videoId,played.reason],[target,'openclaw']);
+  p.c.presented(played.playId);const after=p.c.upcoming();
+  assert.equal(p.c.updateScene({speechReady:true}).clip.playId,played.playId);
+  assert.deepEqual(p.c.upcoming(),{videoId:p.policy.base[0].videoId},'speech readiness names the standard pose');
+  assert.notEqual(after,null);
+  const standard=p.c.completed(played.playId).clip;assert.equal(standard.standardBase,true);
+  p.c.updateScene({speechReady:false});const again=p.c.snapshot().clip;p.c.presented(again.playId);
+  const named=p.c.upcoming();p.c.failed(again.playId);
+  assert.equal(p.c.upcoming(),null,'a failed clip names nothing until the next one starts');
+  assert.ok(named);
+});
