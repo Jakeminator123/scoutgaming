@@ -1,6 +1,6 @@
 # Nästa agent
 
-Aktuellt restarbete, uppdaterat kvällen 5 november 2026.
+Aktuellt restarbete, uppdaterat natten 6 november 2026.
 Kanonisk checkout: huvudcheckouten på den dator du kör på (`<mapp>/scoutgaming`; Jakob har två
 datorer, se [Ny dator](../START-HERE.md#ny-dator)). Börja i [START-HERE](../START-HERE.md)
 och [AGENTS](../AGENTS.md); kontrollera färsk branch, HEAD och uppdragsägare.
@@ -19,10 +19,11 @@ En daterad uppgift här är inte aktuell molnacceptans.
   Fas 4 (UI/UX och ord) pågår. Fas 5 är inte påbörjad: gamla `croupier_game` och
   `croupier-media-private` ligger kvar orörda; snapshot, spegling och kvitton finns i
   `<återställningsmappen>/2026-11-04/ren-produktion/`.
-- Motorn på Render `croupier-v3` kör `604fd98db` (#993, med #984 och #985) sedan deployen 15:43Z;
-  tidigare i dag `34e0968a6` (#973) 12:42Z och `eeb518156` (#995) 15:27Z. `origin/main` är `afc67a55c`
-  (#994, bara videostudion). **Deploy av senaste `main` väntar**; orkestratorsessionen deployar `main`
-  efter kvällens merges. Läs `/__cloud/version` mot `origin/main` före nästa deploy.
+- Motorn på Render `croupier-v3` kör `17e395e2b` (= `origin/main` 00:40Z 6 november, deployad av
+  INFRA-agenten); Vercel kör samma commit. Läs `/__cloud/version` mot `origin/main` före nästa deploy.
+- Studio-migreringarna 025 och 026 är applicerade i produktionen. Studio-workern
+  (`scoutgaming-studio-worker`, [guide](../services/studio-worker/README.md)) är i drift, men imagen kan
+  ännu bara snabblägets `plan` och `status`; PR:en för media pågår.
 - Arbetsfördelningen (Jakobs ord 2026-11-05) står i [ARBETSFÖRDELNING](plans/ARBETSFÖRDELNING.md):
   Jakob spelbackend och drift, Emil klipplogik, Kevin gränssnitt och allt annat.
 - `.env.local` på stationära har `RENDER_API_KEY`, `VERCEL_TOKEN_SCOUTGAMING`, `NEON_API_KEY` och
@@ -41,7 +42,7 @@ En daterad uppgift här är inte aktuell molnacceptans.
   Kretslopp och Miljöer ([Atlas-guiden](../tools/system-map/README.md#kretslopp)).
   `node tools/clean-worktrees.mjs` rapporterar; `--apply` städar bara bevisat avslutat.
 
-## Mergat 5 november
+## Mergat 5–6 november
 
 Natten, Ren produktion fas 0–2 och följder: #935 (START-HERE: ny dator), #936 (planen Ren produktion),
 #937 (alla Blob-lager i miljökontrollen och Atlas), #938 (fas 0 och 1 i dokumenten), #939 (rollfiler
@@ -80,23 +81,41 @@ granskningen), #945 (småfix), #946 (repot följer omkopplingen), #948 (Nexts ag
 | #985 | Admin nivå 2, PR B: dealerns Spara och publicera i ett steg, V3:s statusord på ett ställe |
 | #993 | Videostudion: nordisk miljö, och Vera i den (`nordisk-vera`) |
 | #994 | Videostudion: media strömmas direkt ur Blob |
+| #951 | Radera `services/astrid-gpu-worker` och allt som bara fanns för den |
+| #964 | G: lösa moduler i `services/game`-roten till 13 funktionsmappar |
+| #981 | OpenClaw som förval, inget AI-anrop utan kandidater, automatisk persona |
+| #983 | Admin nivå 2, PR C: spelbord, bolag och material |
+| #988 | Videostudion: Orbit i Jakobs bod, entré och utgång, Vera vid olivbordet, `bord-3d-v2` |
+| #989 | Panorering av bakgrunden (kapabilitet v49) |
+| #990 | Videostudion: export till MP4 i webbläsaren |
+| #996 | Dealerbyte i `/skapa` |
+| #997 | Klippassning: skalans dödzon 2 % till 2,5 % |
+| #998 | Dokument: läge kväll 5 november, arbetsfördelning, miljöregister |
+| #999 | Standardbord per filmbank: bordets V3-manifest bär placeringen, Admin förifyller nya miljöer |
+| #1000 | Delat bord: tomt fönster binds om till publicerad version vid join |
+| #1001 | Videostudion: loggrad per mediesvar, `Content-Length` på HEAD i prov |
+| #1002 | Studio-workern: jobbkö i Studios Postgres och worker för Render (echo, snabbläge) |
+| #1003 | Presentationspaketet: komprimerad upplevelse och felkod vid för stort paket |
+| #1004 | Videostudion: robotens REDO-sömmar, 20 klipp pekar på `_v2` |
+| #1005 | Presentationspaketet: större gräns med migrering och annonserad kapabilitet |
+| #1006 | Astrid tas bort: kamera, transkribering och basdealer, tal per dealer med persona |
+| #1007 | Spelkärnan: all slump via `game-rng`, importgräns i CI och `coreSha` i versionen |
+| #1008 | Videostudion: robotens VILA-sömmar (omgång 2), 13 klipp till slutfilerna |
+| #1009 | Standardbord: Återställ visas bara när något skiljer, förifyllning tar alltid bankens standard |
+| #1010 | Infra-natt: Studio-workern i drift (Render, 025, roll) och prestandarapport |
+| #1011 | Admin och lobbyn: radering av död kod och namn som följer koden |
+| #1014 | Ta bort papperskorgens rester efter Q7: arkivrutter och robotens arkivera/återställ |
 
 ## Öppna PR:er
 
-Lästa kvällen 5 november. CI körs om på flera efter #995; läs färsk status före merge.
+Lästa natten 6 november. Läs färsk status före merge.
 
 | PR | Vad | Väntar på |
 | --- | --- | --- |
-| #964 | G: lösa moduler i `services/game`-roten till 13 funktionsmappar | Mergas efter #981 och #984 (mergad), som ändrar filer den flyttar; därefter `origin/main` in och ny CI |
-| #981 | OpenClaw som förval, inget AI-anrop utan kandidater, automatisk persona | Grön CI och merge före #964 |
-| #997 | Klippassning: skalans dödzon 2 % till 2,5 % | Grön CI och merge |
-| #999 | Standardbord per filmbank: bordets V3-manifest bär placeringen, Admin förifyller nya miljöer | Grön CI och merge |
-| #983 | Admin nivå 2, PR C: spelbord, bolag och material | Grön CI och merge |
-| #988 | Videostudion: Orbit i Jakobs bod, entré och utgång, Vera vid olivbordet, `bord-3d-v2` | Grön CI och merge; robotens entré och utgång syns vid dealerplanets kant, nya klipp är inte genererade |
-| #989 | Panorering av bakgrunden (kapabilitet v49) | Merge och deploy av motorn; Admin skriver `experience.pan` först när motorn annonserar v49 |
-| #990 | Videostudion: export till MP4 i webbläsaren | Ny CI med två studioben |
-| #996 | Dealerbyte i `/skapa` | Ny CI med två studioben |
-| #951 | Radera `services/astrid-gpu-worker` | Efter G (#964); ändrar `.github/workflows` och kräver `--allow-workflow-change`; jobbet `moving-worker / build` var rött |
+| #1016 | Studio-workern: nedstängningsbudget, avbrytbar väntan och kasserad anslutning | Grön CI och merge |
+| #1015 | Lobbyn: radera död kod och dölj personaltext i den publika lobbyn | Grön CI och merge |
+| #1013 | Atlas: klickbar V3-karta med kontrollerade kodkopplingar | Grön CI och merge |
+| #1012 | Plan: generellt rörligt tal och skapa talklipp i Admin | Grön CI och merge |
 | #830 | Utkast (Codex): avslut av reservationer som aldrig skickats | Utkast; produktionsresolver och migrering saknas, ingen merge |
 
 ## Astrid (Jakobs beslut 2026-11-05)
