@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { pathToFileURL } from 'node:url';
 import vm from 'node:vm';
 import React from 'react';
 import { renderToString } from 'react-dom/server';
@@ -84,29 +84,6 @@ function browserBootstrap(props) {
   return '(() => { const require=(' + fixtureRequire.toString() + ')(' + JSON.stringify(browserSources()) + ');' +
     'window.fixtureHydrate=()=>require("react-dom/client").hydrateRoot(document.getElementById("root"),' +
     'require("react").createElement(require("component").StudioLogin,' + JSON.stringify(props) + ')); })();';
-}
-
-async function buildAdminBrowserFixture(root) {
-  const { build } = await import('esbuild'), { writeFile } = await import('node:fs/promises');
-  const source = fileURLToPath(new URL('../../client/', import.meta.url));
-  // An isolated worktree may read already-installed, identically locked modules.
-  // Compile its own real Admin source; never reuse a possibly stale app bundle.
-  // The client builds from Studio's npm package: its modules and lockfile are Studio's.
-  const studio = join(source, '..');
-  const modules = process.env.CROUPIER_DESIGN_FIXTURE_MODULES || join(studio,'node_modules');
-  assert.equal(readFileSync(join(dirname(modules),'package-lock.json'),'utf8') === readFileSync(join(studio,'package-lock.json'),'utf8'),true,
-    'Admin fixture dependencies must match this checkout lockfile');
-  const result = await build({entryPoints:[join(source,'admin/entry.tsx')],outfile:join(root,'admin/app.js'),
-    bundle:true,write:false,minify:true,platform:'browser',target:'es2022',jsx:'automatic',logLevel:'error',
-    nodePaths:[modules],external:['/composition-runtime/compositor.js'],
-    define:{'process.env.NODE_ENV':'"production"','process.env.NEXT_PUBLIC_ADMIN_WORKSPACE':'"1"','process.env.NEXT_PUBLIC_LAB_BASE_PATH':'"/studio"'},
-    alias:{react:join(modules,'react'),'react-dom':join(modules,'react-dom'),'@':join(source,'admin'),
-      'next/link':join(source,'runtime/navigation.tsx'),'next/navigation':join(source,'runtime/navigation.tsx'),'next/image':join(source,'runtime/image.ts')},
-  });
-  for (const output of result.outputFiles) await writeFile(output.path,output.contents);
-  // This is functional context acceptance, not a visual/CSS acceptance fixture.
-  await writeFile(join(root,'admin/index.html'),'<!doctype html><html lang="sv"><head><meta charset="utf-8"><link rel="stylesheet" href="/admin/_assets/admin/app.css">' +
-    '<style>.studio-canvas{height:480px}[hidden]{display:none!important}</style></head><body><div id="root"></div><script src="/admin/_assets/admin/app.js" defer></script></body></html>');
 }
 
 test('browser fixture loads the real login component and every return-path dependency without a browser', () => {

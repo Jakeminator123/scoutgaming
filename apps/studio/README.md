@@ -66,11 +66,10 @@ Next.js 16 skiljer sig från äldre Next-versioner; läs guiden i
 Next-API:er eller `next.config.mjs`. Där är `agentRules: false` satt, så
 `next dev` skriver ingen egen `AGENTS.md` i appen.
 
-Admin-UI:t kan provas lokalt mot den isolerade fixturen:
+Lobbyns klientbygge byggs om när källan ändras med:
 
 ```powershell
-node tools/admin-clips-fixture.mjs --ffmpeg <installerad-ffmpeg.exe>
-npm --prefix apps/studio run dev:client   # bygger om klienten när källan ändras
+npm --prefix apps/studio run dev:client
 ```
 
 `npm --prefix apps/studio run prepare:preview` kopierar renderarmodulerna

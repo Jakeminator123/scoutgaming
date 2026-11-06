@@ -519,7 +519,7 @@ test('focused selection includes the chat visibility test for chat control chang
 // test loads them may change; the fixture tests below pin the rules. Here only that
 // the repository still yields some consumers, and none of the measured false ones.
 test('focused selection finds registered tests that load a changed component from another folder', () => {
-  const components = ['apps/studio/client/admin/components/studio/dealer-directory.tsx',
+  const components = ['apps/studio/client/admin/components/studio/environment-workspace.tsx',
     'apps/studio/client/admin/components/studio/connected-clip-card.tsx', 'apps/studio/components/layer-asset-manager.tsx'];
   const selections = components.map(path => focusedTests([change(path)]));
   for (const [i, selected] of selections.entries()) {

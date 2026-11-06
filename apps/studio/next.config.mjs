@@ -36,7 +36,8 @@ export default {
           './node_modules/sharp/package.json','./node_modules/sharp/dist/**/*',
           './node_modules/@img/**/*','./node_modules/detect-libc/**/*','./node_modules/semver/**/*']:[])]])),
     '/preview/[...path]': ['./preview-build/**/*'],
-    '/admin/[...path]': ['./design-preview-build/**/*'],
+    // Rutten bär den interna lobbyn, assistentens chattimport (admin/chat-import.js) och typsnitten.
+    '/admin/[...path]': ['./design-preview-build/lobby/**/*', './design-preview-build/admin/**/*', './design-preview-build/fonts/**/*'],
     '/lobby/[[...path]]': ['./design-preview-build/public-lobby/**/*', './design-preview-build/fonts/**/*'],
   }),
   // Ett importfel ska fälla bygget. Som varning blev det en odefinierad komponent i produktion.

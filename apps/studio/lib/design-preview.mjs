@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { extname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { parseByteRange } from './preview-files.mjs';
-import { isDesignPreviewPage, designPreviewReturnTo } from './design-preview-paths.mjs';
+import { designPreviewReturnTo } from './design-preview-paths.mjs';
 import { adminDocumentHref } from '../../../packages/navigation/admin-workspace-routes.mjs';
 import { revalidatePrivateMedia } from '../../../packages/studio-registry/server/private-media-revalidation.mjs';
 import { restoreLobbyConditional } from './lobby-conditional-request.mjs';
@@ -18,8 +18,8 @@ const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 export function designPreviewFile(segments = []) {
   if (!Array.isArray(segments) || segments.length > 8
     || segments.some(part => typeof part !== 'string' || !/^[A-Za-z0-9_-][A-Za-z0-9._-]*$/.test(part) || part.includes('..'))) return null;
+  // Admins sidor är Next-sidor; här finns bara den interna lobbyns dokument och byggets filer.
   const path = segments.join('/');
-  if (isDesignPreviewPage(path)) return 'admin/index.html';
   if (path === 'lobby') return 'lobby/index.html';
   if (segments[0] !== '_assets' || !['admin', 'lobby', 'fonts'].includes(segments[1]) || segments.length < 3) return null;
   const file = segments.slice(1).join('/');
@@ -39,11 +39,6 @@ export const designPreviewHeaders = Object.freeze({
   'Cross-Origin-Resource-Policy': 'same-origin',
   'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; font-src 'self'; connect-src 'self'; frame-src 'none'; frame-ancestors 'self'; form-action 'none'; base-uri 'none'",
 });
-// Staff imports use the existing short-lived, path-bound private Blob grant.
-const adminDocumentHeaders = Object.freeze({ ...designPreviewHeaders,
-  'Content-Security-Policy': designPreviewHeaders['Content-Security-Policy']
-    .replace("connect-src 'self'", "connect-src 'self' https://vercel.com/api/blob https://vercel.com/api/blob/")
-    .replace("frame-src 'none'", "frame-src 'self'") });
 // Only the public lobby document embeds the existing D-ID avatar. Assets and
 // staff documents keep their own policies; no wildcard network access is added.
 const publicLobbyDocumentHeaders = Object.freeze({ ...designPreviewHeaders,
@@ -155,8 +150,7 @@ export async function serveDesignPreview(request, segments, { authorize, root = 
   if (lobbyMediaFile(path)) request = restoreLobbyConditional(request);
   const media = await readLobbyMedia(request, path, readMedia);
   if (media) return media;
-  return servePreviewFile(request, path, root, path === 'admin/index.html' ? adminDocumentHeaders
-    : lobbyMediaFile(path) ? lobbyMediaHeaders : designPreviewHeaders);
+  return servePreviewFile(request, path, root, lobbyMediaFile(path) ? lobbyMediaHeaders : designPreviewHeaders);
 }
 
 /** @param {Request} request

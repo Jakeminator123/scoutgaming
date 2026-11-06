@@ -1,7 +1,7 @@
 # Admin- och lobbyklienten
 
-`apps/studio/client` innehåller UI-källan för Admin (`/admin`) och den publika
-lobbyn (`/lobby`). Klienten hör till Studios npm-paket (`apps/studio/package.json`
+`apps/studio/client` innehåller lobbyns UI-källa (den interna `/admin/lobby` och den publika
+`/lobby`) och de Admin-delar som Admins Next-sidor (`apps/studio/app/admin`) lånar. Klienten hör till Studios npm-paket (`apps/studio/package.json`
 och dess låsfil) men har ett eget esbuild-bygge; Studio äger rutter, inloggning
 och server-API:er.
 
@@ -13,14 +13,14 @@ postcss) står i `apps/studio/package.json`; Tailwind och postcss är samma som 
 
 | Del | Ansvar |
 | --- | --- |
-| `admin/` | Admin: Studio-sidorna (sceneditor, klippkarta, dealers, bord och bakgrunder), bolag, rum, konton, drift och ekonomi |
+| `admin/` | Delar som Admins Next-sidor lånar: klippkartan, dialogerna, kitet (`components/ui`) och modulerna i `lib`. Gamla Admins egen bunt (`entry.tsx` och dess sidor) är borttagen. |
 | `lobby/` | Lobbyn, med skilda katalogadaptrar för intern visning och publik spelaringång |
 | `runtime/` | Navigations- och bildadaptrar, gemensam CSS och den publika lobbykatalogen |
-| `build.mjs` | Typkontrollerar admin och lobby och bygger tre browserpaket till `apps/studio/design-preview-build/` |
+| `build.mjs` | Typkontrollerar lobbyn och bygger de två lobbypaketen och assistentens chattimport (`admin/chat-import.js`) till `apps/studio/design-preview-build/` |
 
 `apps/studio/tools/prepare-design-preview.mjs` bygger klienten i Studios `dev`
 och `build` med verktygen från Studios `npm ci`; den installerar ingenting.
-`app/admin/[...path]/route.ts` skyddar Admin med personalbehörighet;
+`app/admin/[...path]/route.ts` serverar den interna lobbyn och byggets filer med personalbehörighet;
 `app/lobby/[[...path]]/route.ts` serverar det publika lobbybygget utan
 Admin-paketet. Den publika lobbyn läser bara publicerad katalogdata via
 `runtime/public-lobby-catalog.mjs` och `packages/player-catalog`.
@@ -40,7 +40,7 @@ ligger fortsatt i `admin/components/studio/`.
 
 Admin och lobbyn byggs med Tailwind 4. Delade färger och typsnitt definieras i
 [tokens.css](../../../packages/ui/tokens.css). Studios Next-layout, webbens layout och
-klientbygget (Admin och båda lobbybyggena, som laddar `theme-mode.js` före stilmallen)
+klientbygget (båda lobbybyggena, som laddar `theme-mode.js` före stilmallen)
 använder samma [temastart](../../../packages/ui/theme-mode.mjs): sparat `sg-theme`, annars mörkt
 läge. Partnerportalens CSS, lobbyns `lobby/app/globals.css` och webbens
 `apps/web/app/globals.css` mappar sina befintliga namn (shadcn-namnen och `--scout-*`)
@@ -63,7 +63,7 @@ och komponentnamn är inte låsningar av nästa design.
 Behåll tangentbordsåtkomst, synligt fokus, kontrast och begripliga tom-/feltillstånd.
 Status ska kunna förstås utan enbart färg. Relevanta prov är
 [kitets beteenden](../test/admin/admin-ui-kit.test.mjs), [valda menyposters fokus](../test/admin/css-focus-ring.test.mjs),
-[knappars och diagrams fokus](../test/admin/admin-chart-focus.test.mjs) och [tokens](../../../test/presentation/theme/ui-tokens.mjs).
+[knappars fokus](../test/admin/admin-chart-focus.test.mjs) och [tokens](../../../test/presentation/theme/ui-tokens.mjs).
 Browserproven mäter tangentbordsfokus och kontrast i båda teman och högkontrastläge.
 Ett provkvitto gäller den provade versionen;
 en dokumentlänk är inget nytt godkännande av layout eller produktbeteende.
@@ -87,17 +87,16 @@ node apps/studio/tools/prepare-design-preview.mjs
 
 ### Bygg om när du sparar
 
-Admin serverar klientbygget från disk; Nexts omladdning bygger inte om det.
-Starta den isolerade fixturen och bevakningen i två terminaler:
+Lobbyn serveras från klientbygget på disk; Nexts omladdning bygger inte om det.
+Starta bevakningen i en egen terminal:
 
 ```powershell
-node tools/admin-clips-fixture.mjs --ffmpeg <installerad-ffmpeg.exe>
 npm --prefix apps/studio run dev:client
 ```
 
 Bevakningen bygger om när klientens källfiler eller återanvända komponenter
 och kontrakt ändras, kör högst ett bygge åt gången och visar byggfel i
-terminalen. Ladda om Adminfliken när bygget lyckats; osparade utkast laddas
+terminalen. Ladda om lobbyfliken när bygget lyckats; osparade utkast laddas
 inte om automatiskt. Ändras Studios paketmanifest eller låsfil: stoppa
 bevakningen, kör `npm ci` i `apps/studio` och starta igen. Scenförhandsvisningens
 `/preview/`-resurser byggs med `npm --prefix apps/studio run prepare:preview`.
