@@ -34,7 +34,7 @@ import {PortalShell} from './components/portal/portal-shell';
 import {DealerClipTool} from './components/admin/dealer-clip-tool';
 import {DealerVoiceTool} from './components/admin/dealer-voice-tool';
 const Tool=location.pathname.endsWith('/rost')?DealerVoiceTool:DealerClipTool;
-createRoot(document.getElementById('root')).render(<PortalShell surface="admin" name="Scoutgaming" sub="Admin" navLabel="Admin" nav={[{id:'dealers',href:'/admin/ny/dealers',label:'Dealers',current:true},{id:'scenes',href:'/admin/ny/scenes',label:'Scener'}]}><Tool dealerId="jakob" name="Jakob"/></PortalShell>);`,
+createRoot(document.getElementById('root')).render(<PortalShell surface="admin" name="Scoutgaming" sub="Admin" navLabel="Admin" nav={[{id:'dealers',href:'/admin/dealers',label:'Dealers',current:true},{id:'scenes',href:'/admin/scenes',label:'Scener'}]}><Tool dealerId="jakob" name="Jakob"/></PortalShell>);`,
   resolveDir: studio, loader: 'tsx' }, bundle: true, write: false, outfile: resolve(studio, 'fixture.js'), platform: 'browser', format: 'iife', jsx: 'automatic', logLevel: 'silent',
   define: { 'process.env.NODE_ENV': '"production"', 'process.env.NEXT_PUBLIC_LAB_BASE_PATH': '"/studio"', 'process.env.NEXT_PUBLIC_ADMIN_WORKSPACE': '"0"' },
   alias: { react: resolve(studio, 'node_modules/react'), 'react-dom': resolve(studio, 'node_modules/react-dom') },
@@ -68,7 +68,7 @@ async function withPage(path, run, { writes = {}, viewport = { width: 1440, heig
       if (url.origin !== origin) { failures.push(Error('left the fixture: ' + url.href)); return route.abort(); }
       if (method !== 'GET') { sent.push({ path: url.pathname, body: request.postDataJSON?.() ?? null }); return route.fulfill(writes[url.pathname]?.() ?? { status: 503, json: { error: 'isolated_fixture' } }); }
       if (request.isNavigationRequest()) { documents.push(url.pathname + url.search); return route.fulfill({ contentType: 'text/html',
-        body: url.pathname.startsWith('/admin/ny/dealers/jakob') ? '<!doctype html><html lang="sv" class="dark"><head><meta charset="utf-8"><link rel="stylesheet" href="/fixture.css"></head><body><div id="root"></div><script src="/fixture.js"></script></body></html>' : '<!doctype html><title>Annan sida</title><h1>Annan sida</h1>' }); }
+        body: url.pathname.startsWith('/admin/dealers/jakob') ? '<!doctype html><html lang="sv" class="dark"><head><meta charset="utf-8"><link rel="stylesheet" href="/fixture.css"></head><body><div id="root"></div><script src="/fixture.js"></script></body></html>' : '<!doctype html><title>Annan sida</title><h1>Annan sida</h1>' }); }
       if (url.pathname === '/fixture.js') return route.fulfill({ contentType: 'text/javascript', body: script });
       if (url.pathname === '/fixture.css') return route.fulfill({ contentType: 'text/css', body: styles });
       if (url.pathname === '/admin/_data/catalog') return route.fulfill({ json: catalog });
@@ -88,7 +88,7 @@ async function withPage(path, run, { writes = {}, viewport = { width: 1440, heig
 const clipMapReady = page => page.locator('.studio-save-actions').getByText('Projektutkast sparat', { exact: true }).waitFor();
 const background = locator => locator.evaluate(node => getComputedStyle(node).backgroundColor);
 
-for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) test(`Klipp at ${viewport.width} px shows the whole clip map in the shell, with Spara och publicera as a styled primary`, { skip }, () => withPage('/admin/ny/dealers/jakob', async page => {
+for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) test(`Klipp at ${viewport.width} px shows the whole clip map in the shell, with Spara och publicera as a styled primary`, { skip }, () => withPage('/admin/dealers/jakob', async page => {
   await clipMapReady(page);
   await page.getByRole('heading', { level: 1, name: /Jakob/ }).waitFor();
   const release = page.getByRole('button', { name: 'Spara och publicera' });
@@ -97,7 +97,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
   assert.equal(await release.evaluate(node => getComputedStyle(node).paddingLeft), '16px', 'the portal reset no longer removes its padding');
   assert.equal(await page.getByRole('link', { name: 'Klipp', exact: true }).getAttribute('aria-current'), 'page');
   assert.ok((await page.locator('.studio-clip-workspace').boundingBox()).height > 300, 'the clip map has its height');
-  assert.equal(await page.getByRole('link', { name: 'Röst och persona' }).getAttribute('href'), '/admin/ny/dealers/jakob/rost');
+  assert.equal(await page.getByRole('link', { name: 'Röst och persona' }).getAttribute('href'), '/admin/dealers/jakob/rost');
   if (viewport.width > 900) assert.equal(await page.locator('.side').evaluate(node => getComputedStyle(node).position), 'sticky', 'the shell keeps its own layout');
   for (const node of await page.locator('.studio-clip-workspace *').filter({ hasText: /\S/ }).all()) {
     const font = await node.evaluate(element => getComputedStyle(element).fontFamily);
@@ -107,18 +107,18 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
   assert.ok(width.page <= width.window, `the page does not scroll sideways (${width.page} > ${width.window})`);
 }, { viewport }));
 
-test('Lägg till klipp and Importera mapp stay on the page; only the query changes', { skip }, () => withPage('/admin/ny/dealers/jakob', async (page, { documents }) => {
+test('Lägg till klipp and Importera mapp stay on the page; only the query changes', { skip }, () => withPage('/admin/dealers/jakob', async (page, { documents }) => {
   await clipMapReady(page);
   await page.getByRole('link', { name: 'Lägg till klipp' }).click();
   await page.waitForFunction(() => new URLSearchParams(location.search).get('panel') === 'intake');
-  assert.equal(new URL(page.url()).pathname, '/admin/ny/dealers/jakob');
+  assert.equal(new URL(page.url()).pathname, '/admin/dealers/jakob');
   await page.locator('aside#studio-clip-inspector').getByText('Importera mapp').first().click();
   await page.waitForFunction(() => new URLSearchParams(location.search).get('tool') === 'import');
-  assert.equal(new URL(page.url()).pathname, '/admin/ny/dealers/jakob');
-  assert.deepEqual(documents, ['/admin/ny/dealers/jakob'], 'no new document was loaded');
+  assert.equal(new URL(page.url()).pathname, '/admin/dealers/jakob');
+  assert.deepEqual(documents, ['/admin/dealers/jakob'], 'no new document was loaded');
 }));
 
-test('unsaved work on Klipp stops a link to another page until the person agrees, and asks only once', { skip }, () => withPage('/admin/ny/dealers/jakob?panel=intake', async (page, { documents }) => {
+test('unsaved work on Klipp stops a link to another page until the person agrees, and asks only once', { skip }, () => withPage('/admin/dealers/jakob?panel=intake', async (page, { documents }) => {
   await clipMapReady(page);
   await page.locator('input[type=file]').first().setInputFiles({ name: 'klipp.mp4', mimeType: 'video/mp4', buffer: Buffer.from('fixture') });
   await page.getByText('Osparat', { exact: false }).first().waitFor();
@@ -127,17 +127,17 @@ test('unsaved work on Klipp stops a link to another page until the person agrees
   page.on('dialog', dialog => { dialogs.push(dialog.type()); return accept ? dialog.accept() : dialog.dismiss(); });
   await page.getByLabel('Admin').getByRole('link', { name: 'Scener', exact: true }).click();
   assert.deepEqual(dialogs, ['confirm']);
-  assert.equal(new URL(page.url()).pathname, '/admin/ny/dealers/jakob', 'a refusal stays on the page');
+  assert.equal(new URL(page.url()).pathname, '/admin/dealers/jakob', 'a refusal stays on the page');
   accept = true;
   await page.getByLabel('Admin').getByRole('link', { name: 'Scener', exact: true }).click();
   await page.getByRole('heading', { name: 'Annan sida' }).waitFor();
   assert.deepEqual(dialogs, ['confirm', 'confirm'], 'the browser does not ask a second time');
-  assert.equal(documents.at(-1), '/admin/ny/scenes');
+  assert.equal(documents.at(-1), '/admin/scenes');
 }));
 
 test('Röst och persona saves a voice through the same route and shows the paused tools without function', { skip }, () => {
   const saved = structuredClone(project);
-  return withPage('/admin/ny/dealers/jakob/rost', async (page, { sent }) => {
+  return withPage('/admin/dealers/jakob/rost', async (page, { sent }) => {
     await page.getByRole('heading', { name: 'Persona' }).waitFor();
     await page.getByRole('button', { name: 'Spara och publicera' }).click();
     await page.getByText('Röst och persona är redan sparade.').waitFor();
@@ -149,7 +149,7 @@ test('Röst och persona saves a voice through the same route and shows the pause
     await page.locator('textarea').first().fill('Lugn och tydlig.');
     await page.getByRole('link', { name: 'Klipp', exact: true }).click();
     assert.deepEqual(dialogs, ['confirm'], 'an open persona stops a link to another page');
-    assert.equal(new URL(page.url()).pathname, '/admin/ny/dealers/jakob/rost');
+    assert.equal(new URL(page.url()).pathname, '/admin/dealers/jakob/rost');
     await page.getByRole('button', { name: 'Avbryt' }).click();
     for (const name of ['Taldrift', 'Svarsbibliotek', 'Dialogtest']) {
       const row = page.locator('.row').filter({ hasText: name });

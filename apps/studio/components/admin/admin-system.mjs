@@ -1,10 +1,10 @@
 import { journalType } from '../../client/admin/lib/economy-journal.mjs';
-import { ADMIN_BASE, oldAdminHref } from './admin-menu.mjs';
+import { ADMIN_BASE } from './admin-menu.mjs';
 import { plural, wholeNumber } from './admin-overview.mjs';
 
 // Drifts logik: läsande spelstatus, kortlekar och spelintegritet. Ett värde som inte går att läsa visas som saknat.
 export const systemHref = `${ADMIN_BASE}/system`;
-export const INTERNAL_LOBBY_HREF = oldAdminHref('lobby');
+export const INTERNAL_LOBBY_HREF = `${ADMIN_BASE}/lobby`;
 
 export const systemAgentsHref = `${systemHref}/agenter`;
 
@@ -21,13 +21,13 @@ export function agentWords(id) {
   return { name, text };
 }
 /**
- * Systems verktyg. `old` säger att verktyget ännu öppnas i gamla Admin. Gamla Admins Beroenden flyttas inte:
- * dealerns Används av, scenens sida och Ta bort-kontrollerna svarar på samma sak där frågan uppstår.
+ * Systems verktyg. Gamla Admins Beroenden finns inte här: dealerns Används av, scenens sida och Ta bort-kontrollerna
+ * svarar på samma sak där frågan uppstår.
  */
 export const systemTools = Object.freeze([
-  { id: 'agents', title: 'AI-agenter', text: 'Vilken modell varje agent använder', href: systemAgentsHref, old: false },
-  { id: 'integration', title: 'Integration', text: 'API-nycklar', href: oldAdminHref('system?flik=integration'), old: true },
-  { id: 'demo', title: 'Demolänk', text: 'Skapas på bolagets sida, med knappen Demolänk', href: `${ADMIN_BASE}/companies`, old: false },
+  { id: 'agents', title: 'AI-agenter', text: 'Vilken modell varje agent använder', href: systemAgentsHref },
+  { id: 'integration', title: 'Integration', text: 'API-nycklar för bolagens egna system', href: `${systemHref}/integration` },
+  { id: 'demo', title: 'Demolänk', text: 'Skapas på bolagets sida, med knappen Demolänk', href: `${ADMIN_BASE}/companies` },
 ]);
 
 const shown = value => wholeNumber(value) ?? '—';
@@ -119,3 +119,6 @@ export function shoeProof(payload, roomId, shoeId) {
   return { id: shoeId, open: false, commitment: selected.commitment, status: selected.verification?.status === 'verified' ? { tone: 'ok', label: 'Verifierat' } : { tone: 'danger', label: 'Inte verifierat' }, rounds,
     download: typeof selected.rawProof === 'string' ? `data:application/json;charset=utf-8,${encodeURIComponent(selected.rawProof)}` : null };
 }
+
+// Gamla val i adressen leder till sidans egen adress (old-links.mjs).
+export { movedPage } from './old-links.mjs';

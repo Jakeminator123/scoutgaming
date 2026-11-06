@@ -8,7 +8,7 @@ import type { SceneChoice, SelectionStart } from './company-pages.mjs';
 import { useLeaveGuard } from './leave-guard';
 import './admin-companies.css';
 
-const SCENES_HREF = '/admin/ny/scenes';
+const SCENES_HREF = '/admin/scenes';
 
 function Choice({ checked, disabled, onChange, children }: { checked: boolean; disabled?: boolean; onChange: (on: boolean) => void; children: ReactNode }) {
   return <label className="choice"><input type="checkbox" checked={checked} disabled={disabled} onChange={event => onChange(event.target.checked)} /><span className="choice-text">{children}</span></label>;

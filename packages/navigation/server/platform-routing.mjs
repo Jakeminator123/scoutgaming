@@ -101,8 +101,8 @@ export function platformRoute(url, config, request) {
   }
   // Next encodes the literal catch-all folder in the remaining Partner chunk.
   // Allow only their hashed JS assets; encoded document/API paths stay rejected.
-  // Nya Admins sidor med dynamiska adresser (/admin/ny/...) får samma undantag: bara hashade JS-filer under just den mappen.
-  if (/^\/studio\/_next\/static\/chunks\/app\/(?:partner\/%5B%5B\.\.\.path%5D%5D|admin\/ny(?:\/[a-z-]+|\/%5B(?:\.\.\.)?[a-z]+%5D)+)\/page-[0-9a-f]+\.js$/i.test(url.pathname)) {
+  // Nya Admins sidor med dynamiska adresser (/admin/...) får samma undantag: bara hashade JS-filer under just den mappen.
+  if (/^\/studio\/_next\/static\/chunks\/app\/(?:partner\/%5B%5B\.\.\.path%5D%5D|admin(?:\/[a-z-]+|\/%5B(?:\.\.\.)?[a-z]+%5D)+)\/page-[0-9a-f]+\.js$/i.test(url.pathname)) {
     return { kind: 'studio', destination: `${config.labUiOrigin}${url.pathname}${url.search}` };
   }
   const path = canonicalPlatformPath(url.pathname);

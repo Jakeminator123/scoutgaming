@@ -62,7 +62,7 @@ test('the build check names a page outside Admin that loads the tool stylesheet'
   const manifest = (route, files) => `globalThis.__RSC_MANIFEST=(globalThis.__RSC_MANIFEST||{});globalThis.__RSC_MANIFEST[${JSON.stringify(route)}]=${JSON.stringify({ entryCSSFiles: { layout: files.map(path => ({ path: `static/css/${path}` })) } })};`;
   await write('static/css/tool.css', ':where(.admin-tool) button{padding:0}');
   await write('static/css/base.css', 'button:where(:not(.admin-tool *)){color:red}');
-  await write('server/app/admin/ny/dealers/page_client-reference-manifest.js', manifest('/admin/ny/dealers/[id]/page', ['base.css', 'tool.css']));
+  await write('server/app/admin/dealers/page_client-reference-manifest.js', manifest('/admin/dealers/[id]/page', ['base.css', 'tool.css']));
   await write('server/app/partner/page_client-reference-manifest.js', manifest('/partner/login/page', ['base.css']));
   assert.equal(checkToolStylesheetRoutes(dist).length, 1);
   await write('server/app/partner/page_client-reference-manifest.js', manifest('/partner/login/page', ['base.css', 'tool.css']));

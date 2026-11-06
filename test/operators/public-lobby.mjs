@@ -90,7 +90,7 @@ test('native lobby and Admin routes bind media lazily and keep anonymous Admin a
   };
   for (const surface of ['admin', 'lobby']) {
     const { outputFiles } = await require('esbuild').build({
-      entryPoints: [fileURLToPath(new URL(`../../apps/studio/app/${surface}/[[...path]]/route.ts`, import.meta.url))],
+      entryPoints: [fileURLToPath(new URL(`../../apps/studio/app/${surface}/${surface === 'admin' ? '[...path]' : '[[...path]]'}/route.ts`, import.meta.url))],
       bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent', external: Object.keys(dependencies),
     });
     const module = { exports: {} };

@@ -12,7 +12,7 @@ export default async function AdminCompanyTeamPage({ params }: { params: Promise
   const { administration } = await readAdminCatalog();
   const company = companyFor(administration, (await params).id);
   if (!company) notFound();
-  const team = await tryAdminRead('admin/ny company-team', () => readAdminCompanyTeam(company.id));
+  const team = await tryAdminRead('admin company-team', () => readAdminCompanyTeam(company.id));
   return <Page eyebrow={<Crumbs items={companyCrumbs(company, 'Team')} />} title="Team" intro="Medlemmar, roller och inbjudningar. Den sista administratören kan inte stängas av.">
     {team ? <CompanyTeamPanel operator={team.operator} standardRoles={team.standardRoles} /> : <Note tone="danger" role="alert">Teamet kunde inte läsas. Ladda om sidan.</Note>}
   </Page>;

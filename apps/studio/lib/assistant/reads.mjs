@@ -15,7 +15,7 @@ function personaRead(dealer){
   catch{return {source:'invalid'};}
 }
 // Admins sidor. Beroenden och AI-agenter finns bara i gamla Admin än; de pekas ut med sin riktiga adress där.
-export const ASSISTANT_PAGES = {studio:'/admin/ny/dealers',import:'/admin/ny/dealers',materials:'/admin/ny/material',structure:'/admin/system?flik=beroenden',operations:'/admin/ny/system',models:'/admin/system?flik=agenter',companies:'/admin/ny/companies',audit:'/admin/ny/companies'};
+export const ASSISTANT_PAGES = {studio:'/admin/dealers',import:'/admin/dealers',materials:'/admin/material',structure:'/admin/system',operations:'/admin/system',models:'/admin/system/agenter',companies:'/admin/companies',audit:'/admin/companies'};
 const scalar = value => typeof value === 'string' ? value.slice(0,500) : typeof value === 'boolean' || Number.isFinite(value) ? value : null;
 const pick = (row, keys) => Object.fromEntries(keys.filter(key => row?.[key] !== undefined).map(key => [key, scalar(row[key])]));
 export function validateAssistantRead(value) {

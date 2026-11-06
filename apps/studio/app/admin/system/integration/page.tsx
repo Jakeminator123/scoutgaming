@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic';
 export default async function AdminIntegrationPage() {
   const { native, session } = await adminSession();
   const permissions = integrationPermissions({ availableActions: native.api.availableActions(session), gameOrigin: native.config.allowedOrigins[0] });
-  const list = integrationKeys(await tryAdminRead('admin/ny apikeys', () => readAdminApi('apikeys')));
+  const list = integrationKeys(await tryAdminRead('admin apikeys', () => readAdminApi('apikeys')));
   const hinder = createHinder(list, permissions);
   const notes = [!list || list.binding === 'pending' ? '' : hinder,permissions.launchHinder && list?.keys.some(key => key.launch) ? permissions.launchHinder : '',
     permissions.canRevoke ? '' : 'Din inloggning får inte återkalla nycklar.'].filter(Boolean);

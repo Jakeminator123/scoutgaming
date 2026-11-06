@@ -424,7 +424,7 @@ export async function mountSharedRoomPresentation({ document, window, selection,
     // The dealer's landings come with the room's locked configuration (its frozen material or package row), so a
     // new dealer with its own (copied) landings lays out cards and the phone's three boxes like PAOW, not the row.
     filmedProfile=frozenFilmedProfile(dealer.id,{filmedMaterial:media.filmedMaterial,filmedProfile:media.filmedProfile});
-    cards=createLocalCardOverlay(host,{dealerLabel:dealer.label,filmedProfile,
+    cards=createLocalCardOverlay(host,{dealerLabel:dealer.label,filmedProfile,onProp:(rect,plane,time)=>composition?.setPropCard?.(rect,plane,time),
       filmedVariants:frozenFilmedVariants(dealer.id,{filmedMaterial:media.filmedMaterial})});
     // Apply only this server binding's N2 values. Shared tables never read a
     // personal dealer/colour override or query-string choice here.

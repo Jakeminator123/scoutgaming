@@ -21,7 +21,7 @@ const catalog = { operators: [operator('zeta', 'Zeta'), operator('alfa', 'Alfa')
 test('the company list leaves out archived companies and says name, tables and status', () => {
   assert.deepEqual(companyList(catalog).map(row => [row.name, row.tables, row.status.label]), [['Alfa', '2 spelbord', 'Aktivt'], ['Zeta', '1 spelbord', 'Aktivt']]);
   assert.deepEqual(companyStatus(), { label: 'Aktivt', tone: 'ok' });
-  assert.equal(companyList(catalog)[0].href, '/admin/ny/companies/alfa');
+  assert.equal(companyList(catalog)[0].href, '/admin/companies/alfa');
   assert.deepEqual(companyList({ operators: [], rooms: [] }), []);
 });
 
@@ -52,10 +52,10 @@ test('only an open, published blackjack table asks the server, and the others sa
 });
 
 test('the links stay in new Admin', () => {
-  assert.equal(NEW_COMPANY_HREF, '/admin/ny/companies/new');
-  assert.deepEqual(companyLinks('a b').map(link => [link.label, link.href]), [['Dealers och scener', '/admin/ny/companies/a%20b/urval'], ['Team', '/admin/ny/companies/a%20b/team'], ['Inställningar', '/admin/ny/companies/a%20b/settings']]);
+  assert.equal(NEW_COMPANY_HREF, '/admin/companies/new');
+  assert.deepEqual(companyLinks('a b').map(link => [link.label, link.href]), [['Dealers och scener', '/admin/companies/a%20b/urval'], ['Team', '/admin/companies/a%20b/team'], ['Inställningar', '/admin/companies/a%20b/settings']]);
   assert.equal(portalTableHref('a b', 'c/d'), '/partner/a%20b/rooms?room=c%2Fd');
-  assert.equal(companyHref('a:b'), '/admin/ny/companies/a%3Ab');
+  assert.equal(companyHref('a:b'), '/admin/companies/a%3Ab');
 });
 
 // Sidorna som servern ritar dem, med katalogen utbytt. Publicera provas i table-publish.test.mjs.
@@ -77,16 +77,16 @@ const visible = html => html.replace(/<[^>]+>/g, ' ');
 const primaries = html => html.match(/class="btn primary[^"]*"/g)?.length ?? 0;
 
 test('the company list renders one primary button and an honest empty state', async () => {
-  const html = await render('../../app/admin/ny/companies/page.tsx', catalog, {});
+  const html = await render('../../app/admin/companies/page.tsx', catalog, {});
   assert.equal(primaries(html), 1);
-  assert.match(html, /href="\/admin\/ny\/companies\/new"[^>]*>Nytt bolag/);
-  assert.match(html, /Alfa/); assert.doesNotMatch(html, /href="\/admin\/ny\/companies\/gamla"/, 'ett arkiverat bolag går inte att öppna'); assert.doesNotMatch(visible(html), FORBIDDEN);
-  assert.match(await render('../../app/admin/ny/companies/page.tsx', { operators: [], rooms: [] }, {}), /Inga bolag än/);
+  assert.match(html, /href="\/admin\/companies\/new"[^>]*>Nytt bolag/);
+  assert.match(html, /Alfa/); assert.doesNotMatch(html, /href="\/admin\/companies\/gamla"/, 'ett arkiverat bolag går inte att öppna'); assert.doesNotMatch(visible(html), FORBIDDEN);
+  assert.match(await render('../../app/admin/companies/page.tsx', { operators: [], rooms: [] }, {}), /Inga bolag än/);
 });
 
 test('the company page renders a card per table and asks the server only for those it can compare', async () => {
   const params = Promise.resolve({ id: 'alfa' });
-  const html = await render('../../app/admin/ny/companies/[id]/page.tsx', catalog, { params });
+  const html = await render('../../app/admin/companies/[id]/page.tsx', catalog, { params });
   assert.equal(primaries(html), 1);
   assert.match(html, /Nytt spelbord/); assert.match(html, />Demolänk</, 'demolänken skapas på bolagets sida');
   assert.equal(html.match(/room-card"/g).length, 2);
@@ -97,13 +97,12 @@ test('the company page renders a card per table and asks the server only for tho
   assert.match(html, />Pausa</); assert.match(html, />Öppna</);
   assert.equal(html.match(/data-action="delete"/g).length, 2, 'varje spelbord kan tas bort, också ett pausat');
   for (const label of ['Dealers och scener', 'Team', 'Inställningar']) assert.ok(html.includes(label), label);
-  assert.doesNotMatch(html, /href="\/admin\/companies/, 'nothing on the company page leads back to old Admin');
   assert.doesNotMatch(visible(html), FORBIDDEN);
 });
 
 test('an unknown company is a real not-found and a company without tables says so', async () => {
-  await assert.rejects(render('../../app/admin/ny/companies/[id]/page.tsx', catalog, { params: Promise.resolve({ id: 'gamla' }) }), /not-found/);
-  const html = await render('../../app/admin/ny/companies/[id]/page.tsx', { ...catalog, rooms: [] }, { params: Promise.resolve({ id: 'alfa' }) });
+  await assert.rejects(render('../../app/admin/companies/[id]/page.tsx', catalog, { params: Promise.resolve({ id: 'gamla' }) }), /not-found/);
+  const html = await render('../../app/admin/companies/[id]/page.tsx', { ...catalog, rooms: [] }, { params: Promise.resolve({ id: 'alfa' }) });
   assert.match(html, /Inga spelbord än/);
 });
 

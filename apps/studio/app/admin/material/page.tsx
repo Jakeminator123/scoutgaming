@@ -1,5 +1,6 @@
+import { redirect } from 'next/navigation';
 import { CardGrid, ListCard, MaterialThumb } from '@/components/admin/admin-cards';
-import { CHAIR_NOTE, materialFilter, materialFilterHref, materialFilters, materialRows, materialUploadRole, motionText } from '@/components/admin/material-list.mjs';
+import { CHAIR_NOTE, materialFilter, movedPage, materialFilterHref, materialFilters, materialRows, materialUploadRole, motionText } from '@/components/admin/material-list.mjs';
 import { MaterialRemove, MaterialUpload } from '@/components/admin/material-tools';
 import { Badge, Btn, Empty, Note, Page, TechnicalDetails } from '@/components/portal/ui';
 import { MaterialReplace } from '@/components/admin/material-replace-tool';
@@ -16,6 +17,8 @@ const MaterialCards = ({ rows, label, revision }: { rows: MaterialRow[]; label: 
       <MaterialRemove name={row.name} target={{ ...row.remove, expectedRevision: revision }} /></> : null} />)}</CardGrid>;
 
 export default async function AdminMaterialPage({ searchParams }: { searchParams: Promise<{ filter?: string | string[] }> }) {
+  const moved = movedPage('material', await searchParams);
+  if (moved) redirect(moved);
   const filter = materialFilter((await searchParams).filter);
   const [{ project, projectRevision }, { states, failed }] = await Promise.all([readAdminSaved(), readAdminDealerStudios()]);
   const uploadRole = materialUploadRole(filter);

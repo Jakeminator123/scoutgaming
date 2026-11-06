@@ -16,6 +16,6 @@ export function AdminShell({ user, path, children }: { user: string; path: strin
   return <PortalShell surface="admin" name="Scoutgaming" sub="Admin" eyebrow="Admin" navLabel="Admin" nav={nav} foot={<>
     <PortalUser user={user} role="Scoutgamings personal" />
     <PartnerSessionActions apiBase="/studio/api/partner/snapshot" accessClass="internal-admin" language="sv" returnTo={path} />
-    <nav className="prefs" aria-label="Andra ytor"><a href="/admin">Gamla Admin<span aria-hidden="true"> ↗</span></a><a href="/partner">Partnerportalen<span aria-hidden="true"> ↗</span></a><a href="/lobby">Lobbyn<span aria-hidden="true"> ↗</span></a></nav>
+    <nav className="prefs" aria-label="Andra ytor"><a href="/partner">Partnerportalen<span aria-hidden="true"> ↗</span></a><a href="/lobby">Lobbyn<span aria-hidden="true"> ↗</span></a></nav>
   </>}>{children}</PortalShell>;
 }

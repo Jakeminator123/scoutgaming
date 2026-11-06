@@ -84,7 +84,7 @@ test('Sätt vid bord gör scenen och sedan spelbordet med den scenen, inte bolag
   assert.deepEqual(f.calls.creates[0].gameConfig, { language: 'en', limitPreset: 'prive' });
   assert.equal(f.calls.creates[0].name, 'Clown');
   assert.deepEqual([state.steps.scen.status, state.steps.spelbord.status], ['done', 'done']);
-  assert.equal(dealerTableView(state).tableHref, '/admin/ny/companies/north');
+  assert.equal(dealerTableView(state).tableHref, '/admin/companies/north');
 });
 
 test('paketgränsen stoppar i klartext med storleken, och nästa försök använder samma scen', async () => {

@@ -363,9 +363,11 @@ test('actual Admin middleware preserves document access with Node transport befo
   const guard = load('../../lib/ui-server.ts', {'./studio-native-runtime.mjs':runtime});
   const root = await mkdtemp(join(tmpdir(),'croupier-admin-document-'));
   t.after(()=>rm(root,{recursive:true,force:true}));
-  await mkdir(join(root,'admin'));
-  await writeFile(join(root,'admin/index.html'),'<!doctype html><html><body>Authorized Admin fixture</body></html>');
-  const admin = load('../../app/admin/[[...path]]/route.ts', {
+  // Rutten bär den interna lobbyns dokument och filerna. En gammal Admin-adress har inget dokument längre: den skickas
+  // till sin nya sida, efter samma behörighetsprövning.
+  await mkdir(join(root,'lobby'));
+  await writeFile(join(root,'lobby/index.html'),'<!doctype html><html><body>Authorized Admin fixture</body></html>');
+  const admin = load('../../app/admin/[...path]/route.ts', {
     '../../../lib/ui-server':guard,'../../../lib/studio-native-runtime.mjs':runtime,
     '../../../lib/design-preview.mjs':{...preview,serveDesignPreview:(request,path,options)=>preview.serveDesignPreview(request,path,{...options,root})},
   });
@@ -388,7 +390,7 @@ test('actual Admin middleware preserves document access with Node transport befo
     }
     return transported;
   };
-  for (const position of ['before','after']) for (const path of ['/admin','/admin/dealers','/studio/admin','/studio/admin/dealers','/admin/rooms?operator=north&room=room-1&composition=portrait&game=roulette','/studio/admin/companies?operator=north','/admin/compositions?dealer=dragan&composition=portrait&operator=north&table=room-1&game=roulette','/studio/admin/rehearsal?dealer=astrid&composition=portrait&operator=north&table=room-1&game=roulette','/admin/events?dealer=dragan','/studio/admin/events?dealer=astrid&event=idle.ready&tab=triggers&variant=take-1&operator=north&table=room-1&composition=portrait','/admin/guide?dealer=dragan','/studio/admin/videos?dealer=dragan&event=idle.ready&variant=take-2&composition=portrait','/admin/probe?dealer=dragan&event=idle.ready','/studio/admin/probe?dealer=astrid&operator=north&table=room-1&composition=portrait','/admin/replies?dealer=dragan&category=greeting','/studio/admin/replies?dealer=astrid&operator=north&table=room-1&composition=portrait','/admin/ai/models?operator=north&dealer=dragan','/studio/admin/ai/models','/admin/clips?dealer=dragan','/studio/admin/clips','/admin/clips?dealer=dragan&view=clips&event=idle.ready&category=speech&game=roulette','/studio/admin/clips?dealer=astrid&composition=portrait&operator=north&table=room-1','/admin/dealer-agent?dealer=dragan&event=idle.ready','/studio/admin/dealer-agent?dealer=astrid&composition=portrait&operator=north&table=room-1'].map(adminDocumentHref)) {
+  for (const position of ['before','after']) for (const path of ['/admin/lobby','/studio/admin/lobby','/admin','/admin/dealers','/studio/admin','/studio/admin/dealers','/admin/rooms?operator=north&room=room-1&composition=portrait&game=roulette','/studio/admin/companies?operator=north','/admin/compositions?dealer=dragan&composition=portrait&operator=north&table=room-1&game=roulette','/studio/admin/rehearsal?dealer=astrid&composition=portrait&operator=north&table=room-1&game=roulette','/admin/events?dealer=dragan','/studio/admin/events?dealer=astrid&event=idle.ready&tab=triggers&variant=take-1&operator=north&table=room-1&composition=portrait','/admin/guide?dealer=dragan','/studio/admin/videos?dealer=dragan&event=idle.ready&variant=take-2&composition=portrait','/admin/probe?dealer=dragan&event=idle.ready','/studio/admin/probe?dealer=astrid&operator=north&table=room-1&composition=portrait','/admin/replies?dealer=dragan&category=greeting','/studio/admin/replies?dealer=astrid&operator=north&table=room-1&composition=portrait','/admin/ai/models?operator=north&dealer=dragan','/studio/admin/ai/models','/admin/clips?dealer=dragan','/studio/admin/clips','/admin/clips?dealer=dragan&view=clips&event=idle.ready&category=speech&game=roulette','/studio/admin/clips?dealer=astrid&composition=portrait&operator=north&table=room-1','/admin/dealer-agent?dealer=dragan&event=idle.ready','/studio/admin/dealer-agent?dealer=astrid&composition=portrait&operator=north&table=room-1'].map(adminDocumentHref)) {
     let incoming = new Headers({host:new URL(publicOrigin).host,cookie:f.auth.admin,
       'sec-fetch-site':'cross-site','sec-fetch-mode':'navigate','sec-fetch-dest':'document'});
     if(position==='before') incoming = await throughTransport(incoming);
@@ -404,8 +406,13 @@ test('actual Admin middleware preserves document access with Node transport befo
     const destination = routed.headers.get('x-middleware-rewrite') ?? publicOrigin+path;
     const segments = new URL(destination).pathname.replace(/^\/(?:studio\/)?admin\/?/,'').split('/').filter(Boolean);
     const response = await admin.GET(new Request(destination,{headers}),{params:Promise.resolve({path:segments})});
-    assert.equal(response.status,200,position+' middleware: '+path+' must authorize the unchanged synthetic admin cookie after the proxy hop');
-    assert.match(await response.text(),/Authorized Admin fixture/);
+    if(segments[0]==='lobby'){
+      assert.equal(response.status,200,position+' middleware: '+path+' must authorize the unchanged synthetic admin cookie after the proxy hop');
+      assert.match(await response.text(),/Authorized Admin fixture/);
+    }else{
+      assert.equal(response.status,307,position+' middleware: '+path+' is an old Admin address: the authorized cookie is sent on to its new page');
+      assert.match(response.headers.get('location'),/^\/admin(?:\/[a-z-]+)*$/,path+' stays inside Admin');
+    }
     const anonymous = new Headers(headers);anonymous.delete('cookie');
     const login = await admin.GET(new Request(destination,{headers:anonymous}),{params:Promise.resolve({path:segments})});
     assert.equal(login.status,307,'document normalization never grants a session');

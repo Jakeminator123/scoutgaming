@@ -5,7 +5,7 @@ import {assertRuntimeObjectsAvailable} from './runtime-object-lifecycle.mjs';
 
 const fail=()=>{throw new StudioStorageError('studio_layer_asset_deletion_pending',409);};
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
-const path=/croupier\/media\/(?:backgrounds|tables|illustrations|background-audio|portraits)\/[a-f0-9-]{36}\/[a-f0-9]{64}\.(?:png|jpg|webp|mp4|webm|wav)/g;
+const path=/croupier\/media\/(?:backgrounds|tables|illustrations|background-audio|portraits|details)\/[a-f0-9-]{36}\/[a-f0-9]{64}\.(?:png|jpg|webp|mp4|webm|wav)/g;
 export function layerAssetReferences(value){
  const ids=new Set(),paths=new Set();
  function visit(item){

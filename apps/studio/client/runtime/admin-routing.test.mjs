@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {adminHref,adminPathname,hasAdminContext,isInternalAdminPathname,isStudioAdminRoute,leavesAdminNextPage,withAdminContext,parseAdminPath} from './admin-routing.mjs';
+import {adminHref,adminPathname,enableAdminDocuments,hasAdminContext,isInternalAdminPathname,isStudioAdminRoute,leavesAdminNextPage,withAdminContext,parseAdminPath} from './admin-routing.mjs';
 
 test('the eight menu pages and the three navs parse from the path; anything else is unknown',()=>{
   assert.deepEqual(parseAdminPath('/admin'),{page:'home',id:''});
@@ -13,16 +13,21 @@ test('the eight menu pages and the three navs parse from the path; anything else
 });
 
 test('a dealer page in Next is the same route for the clip map, and a new path there is a new document',()=>{
-  assert.deepEqual(parseAdminPath('/admin/ny/dealers/dragan'),{page:'dealer',id:'dragan'});
-  assert.deepEqual(parseAdminPath('/studio/admin/ny/dealers/dragan'),{page:'dealer',id:'dragan'});
-  assert.equal(isStudioAdminRoute('/admin/ny/dealers/dragan'),true);
-  assert.equal(parseAdminPath('/admin/ny/dealers/dragan/rost').page,'unknown');
-  assert.equal(new URL(withAdminContext('/admin/ny/dealers/dragan?panel=intake','?table=room-one','/admin/ny/dealers/dragan'),'https://a.invalid').searchParams.get('table'),'room-one');
-  assert.equal(leavesAdminNextPage('/admin/ny/dealers/dragan','/admin/ny/dealers/dragan'),false);
-  assert.equal(leavesAdminNextPage('/studio/admin/ny/dealers/dragan','/admin/ny/dealers/dragan'),false);
-  assert.equal(leavesAdminNextPage('/admin/ny/dealers/dragan','/admin/ny/dealers/dragan/rost'),true);
-  assert.equal(leavesAdminNextPage('/admin/ny/dealers/dragan','/admin/scenes'),true);
-  assert.equal(leavesAdminNextPage('/admin/dealers/dragan','/admin/scenes'),false,'old Admin keeps its own page changes');
+  assert.deepEqual(parseAdminPath('/admin/dealers/dragan'),{page:'dealer',id:'dragan'});
+  assert.deepEqual(parseAdminPath('/studio/admin/dealers/dragan'),{page:'dealer',id:'dragan'});
+  assert.equal(isStudioAdminRoute('/admin/dealers/dragan'),true);
+  assert.equal(parseAdminPath('/admin/dealers/dragan/rost').page,'unknown');
+  assert.equal(new URL(withAdminContext('/admin/dealers/dragan?panel=intake','?table=room-one','/admin/dealers/dragan'),'https://a.invalid').searchParams.get('table'),'room-one');
+  assert.equal(leavesAdminNextPage('/admin/dealers/dragan','/admin/scenes'),false,'old Admin keeps its own page changes until the tool surface says otherwise');
+  // Nya Admins verktygsyta slår på att varje sida är ett eget dokument.
+  enableAdminDocuments();
+  try{
+    assert.equal(leavesAdminNextPage('/admin/dealers/dragan','/admin/dealers/dragan'),false);
+    assert.equal(leavesAdminNextPage('/studio/admin/dealers/dragan','/admin/dealers/dragan'),false);
+    assert.equal(leavesAdminNextPage('/admin/dealers/dragan','/admin/dealers/dragan/rost'),true);
+    assert.equal(leavesAdminNextPage('/admin/dealers/dragan','/admin/scenes'),true);
+    assert.equal(leavesAdminNextPage('/admin/lobby','/admin/scenes'),false,'the internal lobby is not one of Admin\'s pages');
+  }finally{enableAdminDocuments(false);}
 });
 
 test('the clip map is a Studio route only under the dealer nav; Miljöer has its own editor',()=>{

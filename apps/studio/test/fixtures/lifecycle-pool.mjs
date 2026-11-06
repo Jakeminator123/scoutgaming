@@ -97,6 +97,7 @@ export function combinedPool(scope,{extendedPresentationReady=false}={}) {
         return result([...working.documents.values()].filter(row=>sameScope(row,values)&&contains(row.value)).map(row=>({kind:row.kind,revision:row.revision,historical:false})));
       }
       if (marker === 'read-media') return result(working.media.has(values[2]) ? [working.media.get(values[2])] : []);
+      if (marker === 'read-media-many') return result(values[2].filter(id => working.media.has(id)).map(id => working.media.get(id)));
       if (marker === 'read-document') return result(working.documents.has(documentKey(values)) ? [working.documents.get(documentKey(values))] : []);
       if (marker === 'insert-document') {
         const row = { environment_id: values[0], workspace_id: values[1], kind: values[2], revision: values[3], value: JSON.parse(values[4]), updated_at: new Date(1700000000000 + ++tick).toISOString() };

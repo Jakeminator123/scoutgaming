@@ -22,7 +22,7 @@ async function page(filter) {
     '@/components/admin/material-tools': { MaterialUpload: () => null, MaterialRemove: ({ target }) => { seen.removes.push(target.id); return null; } },
     '@/components/admin/material-replace-tool': { MaterialReplace: props => { seen.replaces.push(props); return React.createElement('i', { 'data-replace': props.id }); } },
     '@/lib/admin-pages': { readAdminSaved: async () => ({ project, projectRevision: 'rev-9' }), readAdminDealerStudios: async () => ({ states: [], failed: [] }) } };
-  const Page = jsxRequire(import.meta.url, overrides)('../../app/admin/ny/material/page.tsx').default;
+  const Page = jsxRequire(import.meta.url, overrides)('../../app/admin/material/page.tsx').default;
   return { html: renderToStaticMarkup(await Page({ searchParams: Promise.resolve({ filter }) })), seen };
 }
 
@@ -37,7 +37,7 @@ test('Ersätt står bredvid Ta bort på bakgrunder och bord som gamla Admin kan 
   assert.deepEqual(detail.seen.removes, ['lampa']);
   for (const filter of ['bakgrund', 'bord', 'detaljer']) {
     const { html } = await page(filter);
-    assert.doesNotMatch(html, /href="\/admin(?!\/ny)/, `${filter}: inget leder till gamla Admin`);
+    assert.doesNotMatch(html, /gamla Admin/, `${filter}: inget leder till gamla Admin`);
     assert.doesNotMatch(html, /gamla Admin/);
   }
 });

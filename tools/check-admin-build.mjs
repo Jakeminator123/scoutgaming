@@ -103,7 +103,7 @@ export function checkToolStylesheetRoutes(dist = resolve(repo, 'apps/studio/.nex
     for (const [route, manifest] of Object.entries(sandbox.__RSC_MANIFEST ?? {})) {
       const sheets = Object.values(manifest.entryCSSFiles ?? {}).flat().map(item => item.path ?? item);
       if (!sheets.some(isToolSheet)) continue;
-      assert.match(route, /^\/admin\/ny\//, `${route} loads the tool stylesheet`);
+      assert.match(route, /^\/admin\//, `${route} loads the tool stylesheet`);
       toolRoutes.push(route);
     }
   }

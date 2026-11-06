@@ -2,7 +2,6 @@ import { createStudioClient } from '../../client/admin/lib/connected-studio.mjs'
 import { dealerChoices, defaultLanguage, laneChoices, newLaneText, QUICK_CREATE_NO_DEALER, QUICK_CREATE_STEPS, quickCreateDefaults, roomName, runQuickCreate } from '../../client/admin/lib/room-quick-create.mjs';
 import { roomLimitProfiles } from '../../lib/rooms/room-limit-profiles.mjs';
 import { companyPageHref, portalTableHref } from './admin-companies.mjs';
-import { ADMIN_BASE } from './admin-menu.mjs';
 import { sceneName } from './company-pages.mjs';
 import { plainText } from './company-rules.mjs';
 import { publishWords } from './table-publish.mjs';
@@ -28,13 +27,13 @@ export const TABLE_STEPS = Object.freeze(QUICK_CREATE_STEPS.map(([id, label]) =>
 export const NO_DEALER_TEXT = tableWords(QUICK_CREATE_NO_DEALER);
 export const LIMIT_OPTIONS = Object.freeze(roomLimitProfiles().map(row => [row.id, row.label]));
 
-/** Var ett hinder åtgärdas: bolagets egna sidor här, övrigt finns än så länge bara i gamla Admin. */
+/** Var ett hinder åtgärdas: bolagets egna sidor, annars den sida kedjan pekar på (dealern, scenen, materialet). */
 function stopLink({ href, label }, { id }) {
   if (!href) return null;
   const text = tableWords(label);
   if (/^\/admin\/companies\/[^?]+\?flik=versioner$/.test(href)) return { href: companyPageHref(id, 'urval'), label: text };
   if (/^\/admin\/companies(?:$|\/[^?]+\?flik=)/.test(href)) return { href: companyPageHref(id, 'settings'), label: text };
-  return { href, label: href.startsWith(ADMIN_BASE) ? text : `${text} i gamla Admin` };
+  return { href, label: text };
 }
 
 /** Ett stopp som en mening och en väg vidare. */

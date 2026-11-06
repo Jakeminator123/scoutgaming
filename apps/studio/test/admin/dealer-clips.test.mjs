@@ -89,14 +89,14 @@ test('svepet går in, vila, redo, giv, dealerns kort, tal och ut, och Spela alla
   assert.ok(play.some(row => row.label === 'Plats 6' && !row.clip), 'en lucka som krävs för spel visas');
   assert.ok(!play.some(row => /enter|exit/.test(row.key)), 'en frivillig lucka visas inte');
   assert.equal(nextInReel(play, 0), 1); assert.equal(nextInReel(play, play.length - 1), -1);
-  assert.equal(dealerMapHref('vera v1'), '/admin/ny/dealers/vera%20v1/karta');
+  assert.equal(dealerMapHref('vera v1'), '/admin/dealers/vera%20v1/karta');
 });
 
 test('vyn ritar stegen med klippen som knappar, märker luckorna och visar inget klipp förrän ett är valt', () => {
   const require = createRequire(import.meta.url), React = require('react'), { renderToStaticMarkup } = require('react-dom/server');
   const { ClipFlowView } = jsxRequire(import.meta.url)('../../components/admin/dealer-clip-flow.tsx');
   const { project, inventory } = workspace(slot => /^(?:deal|reveal)/.test(slot.eventId) && slot.situation !== 'box5');
-  const html = renderToStaticMarkup(React.createElement(ClipFlowView, { flow: dealerClipFlow(project, inventory, DEALER), mapHref: '/admin/ny/dealers/nora/karta' }));
+  const html = renderToStaticMarkup(React.createElement(ClipFlowView, { flow: dealerClipFlow(project, inventory, DEALER), mapHref: '/admin/dealers/nora/karta' }));
   assert.equal(html.match(/<ol class="clip-round"/g).length, 1);
   assert.equal(html.match(/class="clip-step"/g).length, 6);
   assert.match(html, /<button type="button" class="clip-chip" data-state="ok" aria-pressed="false" title="Plats 1"/);

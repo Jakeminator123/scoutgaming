@@ -66,7 +66,7 @@ async function page(payload) {
     '@/components/admin/admin-tabs': jsxRequire(import.meta.url)('../../components/admin/admin-tabs.tsx'), '@/components/admin/admin-search': { AdminSearch: () => React.createElement('i') },
     '@/components/admin/account-tools': { NewPlayerButton: () => { seen.create += 1; return React.createElement('i'); }, PlayerActions: props => { seen.actions.push(props); return React.createElement('i'); } },
     '@/lib/admin-pages': { adminSession: async () => ({}) }, '@/lib/admin-reads': { readAdminApi: async () => payload, tryAdminRead: async (route, read) => read() } };
-  const Page = jsxRequire(import.meta.url, overrides)('../../app/admin/ny/accounts/page.tsx').default;
+  const Page = jsxRequire(import.meta.url, overrides)('../../app/admin/accounts/page.tsx').default;
   return { html: renderToStaticMarkup(await Page({ searchParams: Promise.resolve({}) })), seen };
 }
 const players = [{ id: 'p-1', name: 'Åsa', balance: 10, currency: 'SEK', status: 'active', passwordChangeAllowed: true }, { id: 'p-2', name: 'Bo', balance: 5, currency: 'EUR', status: 'closed' }];
@@ -112,7 +112,7 @@ test('Personal ritas med åtgärder per rad, och det egna kontot pekas ut', asyn
     '@/components/admin/account-tools': { InviteStaffButton: () => { seen.invite += 1; return React.createElement('i'); }, StaffActions: props => { seen.rows.push(props); return React.createElement('i'); } },
     '@/lib/admin-pages': { adminSession: async () => ({ session: { user: 'jakob' } }) },
     '@/lib/admin-reads': { readAdminApi: async () => ({ users: [{ username: 'jakob', email: 'hemlig@example.test', active: 1 }, { username: 'ny@example.test', active: 0 }] }), tryAdminRead: async (route, read) => read() } };
-  const Page = jsxRequire(import.meta.url, overrides)('../../app/admin/ny/accounts/personal/page.tsx').default;
+  const Page = jsxRequire(import.meta.url, overrides)('../../app/admin/accounts/personal/page.tsx').default;
   const html = renderToStaticMarkup(await Page());
   assert.equal(seen.invite, 1);
   assert.deepEqual(seen.rows, [{ username: 'jakob', active: true, self: true }, { username: 'ny@example.test', active: false, self: false }]);

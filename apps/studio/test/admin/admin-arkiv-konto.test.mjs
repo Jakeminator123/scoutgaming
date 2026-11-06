@@ -108,7 +108,7 @@ test('ett nej från servern står kvar i dialogen, och ett svar som inte kom fra
 test('Konton leder inte längre till gamla Admin', async () => {
   const accounts = await import('../../components/admin/admin-accounts.mjs');
   assert.equal('closePlayerHref' in accounts, false);
-  const source = require('node:fs').readFileSync(new URL('../../app/admin/ny/accounts/page.tsx', import.meta.url), 'utf8');
+  const source = require('node:fs').readFileSync(new URL('../../app/admin/accounts/page.tsx', import.meta.url), 'utf8');
   assert.doesNotMatch(source, /gamla Admin|oldAdminHref|closePlayerHref/);
 });
 
@@ -127,18 +127,18 @@ function companiesPage(administration, remove) {
   const overrides = { '@/components/portal/ui': jsxRequire(import.meta.url)('../../components/portal/ui.tsx'), '@/components/admin/admin-companies.mjs': companies,
     '@/components/admin/archived-company-remove': { ArchivedCompanyRemove: ({ company }) => { remove.push(company); return React.createElement('i', { 'data-remove': company.id }); } },
     '@/lib/admin-pages': { readAdminCatalog: async () => ({ administration }) } };
-  return jsxRequire(import.meta.url, overrides)('../../app/admin/ny/companies/page.tsx').default;
+  return jsxRequire(import.meta.url, overrides)('../../app/admin/companies/page.tsx').default;
 }
 
 test('bolagslistan har en hopfälld sektion Arkiverade med Ta bort per bolag, och ingen sektion utan arkiverade', async () => {
   const remove = [];
-  const html = renderToStaticMarkup(await companiesPage(catalog, remove)());
+  const html = renderToStaticMarkup(await companiesPage(catalog, remove)({}));
   assert.match(html, /<details class="tech"><summary>Arkiverade \(2\)<\/summary>/);
   assert.deepEqual(remove, [{ id: 'gamla', name: 'Gamla' }, { id: 'ost', name: 'Öst' }]);
   assert.match(html, /Arkiverat 12 okt\. 2026/);
-  assert.doesNotMatch(html, /href="\/admin\/ny\/companies\/(ost|gamla)"/, 'ett arkiverat bolag går inte att öppna');
+  assert.doesNotMatch(html, /href="\/admin\/companies\/(ost|gamla)"/, 'ett arkiverat bolag går inte att öppna');
   assert.doesNotMatch(html, /Återställ/); assert.doesNotMatch(html.replace(/<[^>]+>/g, ' '), FORBIDDEN);
-  assert.doesNotMatch(renderToStaticMarkup(await companiesPage({ ...catalog, operators: [operator('zeta', 'Zeta')] }, [])()), /Arkiverade/);
+  assert.doesNotMatch(renderToStaticMarkup(await companiesPage({ ...catalog, operators: [operator('zeta', 'Zeta')] }, [])({})), /Arkiverade/);
 });
 
 test('Ta bort för ett arkiverat bolag: serverns kontroll först, token efter ja, och ett nej upprepas aldrig av sig självt', async () => {

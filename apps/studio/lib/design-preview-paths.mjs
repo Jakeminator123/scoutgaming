@@ -5,10 +5,12 @@ export const designPreviewPages = new Set([...Object.keys(ADMIN_RETIRED_DOCUMENT
   'admin/accounts', 'admin/players', 'admin/payments', 'admin/api', 'admin/log', 'ai/models', 'ai/chat', 'openclaw', 'players']);
 // The three navs carry one identity in the path: /admin/dealers/<dealer>, /admin/companies/<bolag>, /admin/rooms/<spelbord>.
 const navPages=/^(?:dealers|companies|rooms)\/[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/;
-// Nya Admin (Next-sidor under /admin/ny): en utloggad användare ska komma tillbaka hit efter inloggningen.
-const nextPages=/^ny(?:\/[A-Za-z0-9][A-Za-z0-9._:-]{0,99}){0,3}$/;
-// Sidorna val i adressen. Sidan är det viktiga: en okänd eller ogiltig parameter tas bort, den skickar aldrig användaren till gamla Admin.
-const nextQuery=new Set(['filter','q','spelbord']);
+// Admins sidor (Next-sidor under /admin): en utloggad användare ska komma tillbaka hit efter inloggningen. Listan är
+// sidorna som finns: en ny sida läggs till här (provet i test/admin/admin-pages.test.mjs går igenom app/admin).
+const ID='[A-Za-z0-9][A-Za-z0-9._:-]{0,99}';
+const nextPages=new RegExp('^(?:material|accounts|accounts/personal|system|system/(?:agenter|integration)|scenes|scenes/'+ID+'(?:/plats)?|companies|companies/new|companies/'+ID+'(?:/(?:settings|team|urval))?|dealers/'+ID+'/(?:karta|rost|anvands))$');
+// Sidornas egna val i adressen. Sidan är det viktiga: ett okänt eller ogiltigt val tas bort, det fäller aldrig returen.
+const nextQuery=new Set(['filter','q','spelbord','sko','flik','panel','tool','operator','table','composition','lane','dealer','game']);
 function nextPageReturn(path,search) {
   const kept=new URLSearchParams();
   for(const [key,item] of new URLSearchParams(search))if(nextQuery.has(key)&&!kept.has(key)&&item&&item.length<=120&&!/[\x00-\x1f\x7f]/.test(item))kept.set(key,item);
@@ -20,6 +22,8 @@ export function designPreviewReturnTo(value) {
   const target=value.startsWith('/studio/')?value.slice(7):value;
   const [path,search]=target.split('?');
   if(target.split('?').length>2||!(path==='/admin'||path==='/admin/lobby'||path==='/admin/material-library'||path.startsWith('/admin/')&&isDesignPreviewPage(path.slice(7))))return null;
+  // Admins sidor behåller sina egna val. Dealerns sida och dealerlistan (/admin/dealers, /admin/dealers/<id>) och de
+  // pensionerade adresserna går genom den gamla kartan nedan, som bär klippkartans sammanhang vidare och är sträng.
   if(nextPages.test(path.slice(7)))return nextPageReturn(path,search);
   const allowed=new Set(['operator','room','table','composition','lane','dealer','game','event','variant','situation','view','tab','tool','role','category','panel','family','flik','verktyg','filter']);
   const query=new URLSearchParams(search),seen=new Set();
