@@ -338,6 +338,15 @@ export function createStudioRepository({ pool, scope, contract, policy, runtimeC
     getMedia(id) {
       return operation(() => validateMediaId(id), checked => loadMedia(checked), true);
     },
+    // The same rows as getMedia, for many ids in one read: a publication rechecks every frozen
+    // clip under its lock, and one query per clip grew with the package. Missing ids are absent.
+    getMediaMany(ids) {
+      return operation(() => {
+        if (!Array.isArray(ids) || ids.length > 5000) fail('studio_invalid_data', 422);
+        return [...new Set(ids.map(id => validateMediaId(id)))];
+      }, async checked => checked.length ? (await query(`/* studio:read-media-many */ SELECT id,revision,record,updated_at
+        FROM croupier_studio.media_records WHERE environment_id=$1 AND workspace_id=$2 AND id=ANY($3::uuid[])`, [checked])).rows.map(row => media(row)) : [], true);
+    },
     listMedia({ limit = 1000 } = {}) {
       return operation(() => {
         if (!Number.isSafeInteger(limit) || limit < 1 || limit > 5000) fail('studio_invalid_data', 422);

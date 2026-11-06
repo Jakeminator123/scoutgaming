@@ -44,6 +44,15 @@ export function selectedRegisteredIdleDefaults(project, selectedLaneIds) {
 /** Call only after project/admin/package CAS, on the same bound write client. */
 export async function assertCapturedPresentationMedia(repository, mediaPreconditions) {
   if (typeof repository?.getMedia !== 'function') fail();
+  // One read for every row when the repository has it (Studio's does): the check is the same, but the
+  // number of SQL calls under the publication's lock no longer grows with the clips in the package.
+  if (typeof repository.getMediaMany === 'function') {
+    const ids = Array.isArray(mediaPreconditions) ? mediaPreconditions.map(expected => expected?.id) : [];
+    const rows = ids.length ? await repository.getMediaMany(ids) : [];
+    if (!Array.isArray(rows)) fail();
+    assertFrozenMediaPreconditions(mediaPreconditions, rows);
+    return;
+  }
   const rows = [];
   for (const expected of mediaPreconditions) {
     const row = await repository.getMedia(expected.id);

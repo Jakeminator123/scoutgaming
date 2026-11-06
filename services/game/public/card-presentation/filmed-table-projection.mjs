@@ -31,6 +31,7 @@ export function filmedTransferTiming(profile, take) {
     || !Number.isFinite(profile?.plane?.fps) || profile.plane.fps <= 0) return null;
   // clearFrame is Kevin's runtime landing cue, not visual approval of fingers
   // releasing the prop. Acceptance must inspect that cue in the exact film.
+  // The card stands in its place at release; end only closes the step, a few frames later.
   return {release, end: Math.min(take.frames - 1, release + 8), fps: profile.plane.fps};
 }
 
@@ -78,7 +79,12 @@ function trackTravel(track) {
 }
 export function filmedTrackLean(profile, take, time) {
   const timing = filmedTransferTiming(profile, take), track = profile?.tracks?.[take?.track];
-  if (!timing || !track?.frames?.length || !Number.isFinite(time)) return 1;
+  if (!timing || !Number.isFinite(time)) return 1;
+  // A measured landing has no track, only its own frames: nothing moves before the card touches down.
+  if (!track?.frames?.length) {
+    const from = take.contactFrame ?? take.landFrame, to = take.landFrame, now = Math.floor(time * timing.fps + 1e-5);
+    return to > from ? Math.max(0, Math.min(1, (now - from) / (to - from))) : now >= to ? 1 : 0;
+  }
   const start = (take.offsetFrames ?? 0) + track.firstFrame, sums = trackTravel(track), at = frame => sums[Math.max(0, Math.min(frame - start, sums.length - 1))];
   const total = at(timing.release), frame = Math.floor(time * timing.fps + 1e-5);
   if (frame <= start) return 0;
