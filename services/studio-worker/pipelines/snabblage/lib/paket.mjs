@@ -8,7 +8,10 @@
 // Klippkartan byggs med de befintliga skripten (robot/skript/build_klippkarta_robot.mjs, add_roles.mjs, add_scene.mjs);
 // standardvilan sätts sedan till andningsklippet som standardvila-andning.mjs gjorde för roboten.
 import { existsSync, readdirSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { TILLBORD } from './tillbord.mjs';
 import { copyInto, ensureDir, layout, readJson, run, setStep, sha256File, writeJson, writeText } from './util.mjs';
 
 export async function byggKlippkarta(ctx) {
@@ -35,8 +38,44 @@ export async function byggKlippkarta(ctx) {
     k.counts.behaviours = k.behaviours.length;
   }
   if (k.gesture) k.gesture.poseCheck = 'wan3 med första och sista ruta = VILA-bilden; siluett-IoU mot VILA mätt i 05-dealer/delsteg.json (beteenden.gest)';
+  await laggTillBord(ctx, k);
   await writeJson(out, k);
   return k;
+}
+
+const TILLBORD_NOTE = 'Dealerklipp på grön skärm i 16:9 (1920×1080, 24 fps, utan ljud): dealerplanet i filmbankens inramning mitt i bilden '
+  + 'och grön kant åt båda sidor, så att klippet fyller dealerns 16:9-plan och dealern går ut genom bildens kant. '
+  + 'Frivilligt: spelklienten spelar i dag bara opaka helscensklipp i transition.scene, så importen lägger inte in klippet i Admin '
+  + 'förrän klienten kan rita det genom dealerlagret med grön nyckel. Inget spelbord påverkas.';
+/**
+ * Till bord och från bord (tillbord.mjs) i klippkartan, när filerna finns: transition.scene/enter och /exit som
+ * dealerplansklipp (plane dealer, fullScene false, frivillig), med V3-manifest. Tidigare rader för samma filer ersätts.
+ */
+export async function laggTillBord(ctx, k) {
+  const L = layout(ctx), n = ctx.namn;
+  const rows = [['enter', 'TOM', 'VILA', 'Till bord'], ['exit', 'VILA', 'TOM', 'Från bord']]
+    .map(([situation, startPose, endPose, rubrik]) => ({ situation, startPose, endPose, rubrik, file: `${n}_scen_${situation}_01.mp4` }))
+    .filter(r => existsSync(join(L.dealer, 'scen', r.file)) && existsSync(join(L.dealer, 'scen', `${r.file}.v3.json`)));
+  if (!rows.length) return;
+  const { inspectMp4Timing } = await import(pathToFileURL(join(ctx.roots.repo, 'apps', 'studio', 'lib', 'mp4-media-timing.mjs')).href);
+  const files = new Set(rows.map(r => r.file));
+  k.clips = k.clips.filter(c => !files.has(c.file));
+  for (const [slot, list] of Object.entries(k.bySlot ?? {})) { k.bySlot[slot] = list.filter(r => !files.has(r.file)); if (!k.bySlot[slot].length) delete k.bySlot[slot]; }
+  const delsteg = await readJson(join(L.dealerSteg, 'delsteg.json'), {});
+  for (const r of rows) {
+    const path = join(L.dealer, 'scen', r.file), bytes = await readFile(path);
+    const t = inspectMp4Timing((a, b) => bytes.subarray(a, b), bytes.length);
+    if ((t.audio?.length ?? 0) > 0) throw new Error(`klippkarta: scen/${r.file} har ett ljudspår`);
+    const slotId = `transition.scene/${r.situation}`, sha256 = sha256File(path), matt = delsteg.tillbord?.riktningar?.[r.situation]?.slut ?? null;
+    k.clips.push({ file: r.file, folder: 'scen', slotId, eventId: 'transition.scene', situation: r.situation, kind: 'transition', startPose: r.startPose, endPose: r.endPose,
+      role: 'standard', plane: 'dealer', width: TILLBORD.bild.w, height: TILLBORD.bild.h, fullScene: false, frivillig: true, label: r.rubrik, v3Manifest: `scen/${r.file}.v3.json`,
+      poseCheck: matt ? `VILA-änden IoU ${matt.iouVila} mot VILA, tomma änden ${matt.tomPct} % dealerpixlar, golv ${matt.golvMaxPct} % (05-dealer/tillbord/val.json)` : null,
+      note: TILLBORD_NOTE, sha256, size: bytes.length, frames: t.video.frameCount, fps: t.video.fps, hasAudio: false, seconds: +(t.video.frameCount / t.video.fps).toFixed(4) });
+    (k.bySlot[slotId] ??= []).push({ file: r.file, folder: 'scen', variant: null, startPose: r.startPose, endPose: r.endPose, sha256, role: 'standard', frivillig: true });
+  }
+  k.sceneTransitions = { ...Object.fromEntries(rows.map(r => [r.situation, `scen/${r.file}`])), plane: 'dealer', frivillig: true, note: TILLBORD_NOTE };
+  k.counts = { ...(k.counts ?? {}), clips: k.clips.length, byKind: k.clips.reduce((a, c) => (a[c.kind] = (a[c.kind] ?? 0) + 1, a), {}), slots: Object.keys(k.bySlot).length, sceneTransitions: rows.length };
+  if (k.roles) k.roles.standard = k.clips.filter(c => c.role === 'standard').length + (k.gesture ? 1 : 0);
 }
 
 const MATERIAL_FILER = [['bakgrund', 'bakgrund.png'], ['bord', 'bord.png'], ['stol', 'stol-alfa.png']];

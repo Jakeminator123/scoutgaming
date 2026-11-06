@@ -1,13 +1,12 @@
 import { formatJournalAmount } from '../../client/admin/lib/economy-journal.mjs';
 import { ADMIN_BASE, oldAdminHref } from './admin-menu.mjs';
 
-// Kontons logik. Spelarnas åtgärder finns på sidan (account-tools.tsx); personalens ligger kvar i gamla Admin.
+// Kontons logik. Åtgärderna för spelare och personal finns på sidorna (account-tools.tsx).
 // Bara det sidan visar plockas ur svaren.
 export const PLAYER_LIST_LIMIT = 500;
 export const accountsHref = `${ADMIN_BASE}/accounts`;
 /** Det som bara finns i gamla Admin för spelare: stänga ett konto för gott. */
 export const closePlayerHref = oldAdminHref('accounts?flik=spelare');
-export const inviteStaffHref = oldAdminHref('accounts?flik=personal');
 
 export const accountTabs = current => [
   { id: 'players', label: 'Spelare', href: accountsHref, current: current === 'players' },
@@ -57,10 +56,12 @@ export function playerList(payload, term = '') {
 
 /**
  * Scoutgamings konton, eller null när svaret inte går att läsa.
- * @returns {{ username: string, active: boolean }[] | null}
+ * `self` är den inloggades eget konto, som inte kan tas bort härifrån.
+ * @returns {{ username: string, active: boolean, self: boolean }[] | null}
  */
-export function staffList(payload) {
+export function staffList(payload, currentUser = '') {
   if (!Array.isArray(payload?.users)) return null;
+  const me = String(currentUser).trim().toLowerCase();
   return payload.users.filter(row => row && typeof row === 'object' && typeof row.username === 'string')
-    .map(row => ({ username: row.username.slice(0, 254), active: Boolean(row.active) }));
+    .map(row => ({ username: row.username.slice(0, 254), active: Boolean(row.active), self: Boolean(me) && row.username.trim().toLowerCase() === me }));
 }

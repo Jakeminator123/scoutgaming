@@ -15,7 +15,7 @@ import { layout, readJson, writeJson, writeText } from './lib/util.mjs';
 
 const emit = value => process.stdout.write(`${JSON.stringify(value)}\n`);
 const request = JSON.parse(readFileSync(0, 'utf8'));
-const { namn, steg, send = false, indata: raw = null, val = {}, tvinga = [], klipp = [], roots, tools } = request;
+const { namn, steg, send = false, indata: raw = null, val = {}, tvinga = [], klipp = [], hoppa = [], roots, tools } = request;
 
 function runwayKey() {
   const key = process.env.RUNWAY_API_KEY?.trim();
@@ -39,6 +39,8 @@ const ctx = {
   journal: { plan: rad => emit({ type: 'plan', rad }), betalt: rad => emit({ type: 'betalt', rad }), rad: text => emit({ type: 'rad', text: String(text) }) },
   log: text => emit({ type: 'log', text: String(text) }),
   send: send === true, worktree: false, val, tvinga, klipp,
+  // Frivilliga delar som steget hoppar över (['tillbord'] när snabbjobbets kostnadstak inte rymmer dem).
+  hoppa: Array.isArray(hoppa) ? hoppa.map(String) : [],
 };
 const L = layout(ctx);
 // Ett nytt val gör stegen efter inaktuella (samma tabell som CLI:t). Betalda steg görs aldrig om av sig själva.
@@ -65,7 +67,8 @@ async function main() {
     const { leveransRam } = await import('./lib/leverans.mjs');
     const kk = await byggKlippkarta(ctx);
     return { files: { 'status.json': L.status }, steg: { status: 'klar' }, leverans: leveransFiler(ctx, kk, { label: plan.indata?.etikett ?? indata.etikett ?? namn }), ram: await leveransRam(ctx),
-      klippkarta: { klipp: kk.counts?.clips ?? kk.clips?.length ?? 0, vila: kk.vila?.[0] ?? null, varianter: kk.behaviours?.length ?? 0, talfack: kk.speechSlots?.length ?? 0 } };
+      klippkarta: { klipp: kk.counts?.clips ?? kk.clips?.length ?? 0, vila: kk.vila?.[0] ?? null, varianter: kk.behaviours?.length ?? 0, talfack: kk.speechSlots?.length ?? 0,
+        tillbord: (kk.clips ?? []).filter(c => c.frivillig === true && c.eventId === 'transition.scene').length } };
   }
   const fn = S.STEGFUNKTION[steg];
   if (!fn) throw new Error(`okänt steg ${steg}`);

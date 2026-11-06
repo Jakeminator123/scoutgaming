@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import test from 'node:test';
-import { accountCommand, newPlayerBody, newPlayerProblem, passwordProblem, playerStateAction, reasonProblem } from '../../components/admin/account-actions.mjs';
+import { accountCommand, INVITE_REFUSED, inviteBody, inviteProblem, mailNotice, newPlayerBody, newPlayerProblem, passwordProblem, playerStateAction, reasonProblem, REMOVE_REFUSED } from '../../components/admin/account-actions.mjs';
 import * as accounts from '../../components/admin/admin-accounts.mjs';
 import { jsxRequire } from '../fixtures/jsx-require.mjs';
 
@@ -90,4 +90,40 @@ test('åtgärderna själva ritas: knapparna för ett aktivt konto, och inget fö
   assert.doesNotMatch(renderToStaticMarkup(React.createElement(tools.PlayerActions, { playerId: 'p', name: 'Åsa', status: 'blocked', passwordAllowed: false })), /Byt lösenord/);
   assert.equal(renderToStaticMarkup(React.createElement(tools.PlayerActions, { playerId: 'p', name: 'Bo', status: 'closed', passwordAllowed: true })), '');
   assert.match(renderToStaticMarkup(React.createElement(tools.NewPlayerButton)), />Ny spelare</);
+});
+
+test('personal: e-posten prövas, behörigheten är alltid administratör och åtgärdens egna nej sägs i klartext', async () => {
+  assert.equal(inviteProblem(' Anna@Example.test '), '');
+  for (const bad of ['', 'anna', 'anna@', 'a b@example.test', 'x'.repeat(250) + '@a.se']) assert.match(inviteProblem(bad), /giltig e-postadress/, bad);
+  assert.deepEqual(inviteBody(' Anna@Example.test '), { email: 'anna@example.test', role: 'admin' });
+  const refuse = status => async () => reply(status, {});
+  await assert.rejects(accountCommand('users/invite', {}, refuse(404), INVITE_REFUSED), /e-post för Admin är inställd/);
+  await assert.rejects(accountCommand('users/invite', {}, refuse(409), INVITE_REFUSED), /redan ett konto/);
+  await assert.rejects(accountCommand('users/remove', {}, refuse(409), REMOVE_REFUSED), /sista administratören/);
+  await assert.rejects(accountCommand('users/remove', {}, refuse(403), REMOVE_REFUSED), /ditt eget konto/);
+  await assert.rejects(accountCommand('users/remove', {}, refuse(401), REMOVE_REFUSED), /Logga in igen/, 'utan egen mening gäller den allmänna');
+  assert.deepEqual([mailNotice({ ok: true, emailSent: true }, 'ja', 'nej'), mailNotice({ ok: true, emailSent: false }, 'ja', 'nej'), mailNotice({ ok: true }, 'ja', 'nej')], ['ja', 'nej', 'nej'], 'bara ett uttryckligt ja räknas som skickat');
+});
+
+test('Personal ritas med åtgärder per rad, och det egna kontot pekas ut', async () => {
+  const seen = { rows: [], invite: 0 };
+  const overrides = { '@/components/portal/ui': jsxRequire(import.meta.url)('../../components/portal/ui.tsx'), '@/components/admin/admin-accounts.mjs': accounts, '@/components/admin/admin-overview.css': {},
+    '@/components/admin/admin-overview.mjs': await import('../../components/admin/admin-overview.mjs'), '@/components/admin/admin-tabs': jsxRequire(import.meta.url)('../../components/admin/admin-tabs.tsx'),
+    '@/components/admin/account-tools': { InviteStaffButton: () => { seen.invite += 1; return React.createElement('i'); }, StaffActions: props => { seen.rows.push(props); return React.createElement('i'); } },
+    '@/lib/admin-pages': { adminSession: async () => ({ session: { user: 'jakob' } }) },
+    '@/lib/admin-reads': { readAdminApi: async () => ({ users: [{ username: 'jakob', email: 'hemlig@example.test', active: 1 }, { username: 'ny@example.test', active: 0 }] }), tryAdminRead: async (route, read) => read() } };
+  const Page = jsxRequire(import.meta.url, overrides)('../../app/admin/ny/accounts/personal/page.tsx').default;
+  const html = renderToStaticMarkup(await Page());
+  assert.equal(seen.invite, 1);
+  assert.deepEqual(seen.rows, [{ username: 'jakob', active: true, self: true }, { username: 'ny@example.test', active: false, self: false }]);
+  assert.match(html, /Ditt konto/); assert.doesNotMatch(html, /hemlig@example\.test/, 'e-posten ur svaret når aldrig sidan'); assert.doesNotMatch(html, /gamla Admin/);
+});
+
+test('personalens åtgärder ritas: det egna kontot har ingen Ta bort', () => {
+  const tools = jsxRequire(import.meta.url, { 'next/navigation': { useRouter: () => ({ refresh() {} }) } })('../../components/admin/account-tools.tsx');
+  const other = renderToStaticMarkup(React.createElement(tools.StaffActions, { username: 'ny@example.test', active: false, self: false }));
+  assert.match(other, />Skicka inbjudan igen</); assert.match(other, />Ta bort</);
+  const mine = renderToStaticMarkup(React.createElement(tools.StaffActions, { username: 'jakob', active: true, self: true }));
+  assert.match(mine, />Skicka lösenordsmejl</); assert.doesNotMatch(mine, />Ta bort</);
+  assert.match(renderToStaticMarkup(React.createElement(tools.InviteStaffButton)), />Bjud in</);
 });

@@ -34,17 +34,19 @@ import { movingSpeechBanksAllowed } from '../../../../packages/presentation/cont
 import { ownDealerIdle } from '../../../../packages/presentation/runtime/registered-idle.mjs';
 import { createRegisteredIdlePolicy } from '../../../../packages/presentation/runtime/registered-idle-policy.mjs';
 import { validateIdlePolicy } from '../../../../packages/presentation/runtime/idle-policy.mjs';
-import { getPrivateMedia, mediaBlobPath, putPrivateMedia, validatePrivateMedia } from '../cloud-media-store.mjs';
+import { deletePrivateMedia, getPrivateMedia, mediaBlobPath, putPrivateMedia, validatePrivateMedia } from '../cloud-media-store.mjs';
 import { assertNativeMediaReadiness } from '../native-media-readiness.mjs';
 import { PRESENTATION_RUNTIME_UPDATE_REQUIRED } from '../presentation-runtime-readiness.mjs';
 import { createDealerForgeService, ForgeError } from './dealer-forge-service.mjs';
 import { changeDealerFilmedProfile, importedFilmedProfile } from './dealer-filmed-profile.mjs';
 import { SNABB_LEVERANS_JSON, SNABB_LEVERANS_SCHEMA, SNABB_PASSNING_JSON, SnabbImportError, JSON_LIMIT, checkedDealer, clone, conflict, invalid, listText, missing, planSnabbImport, same, sha256Of,
-  snabbLeveransIndex, snabbMediaId, snabbPassningFits } from './snabb-import-plan.mjs';
+  snabbLeveransIndex, snabbLobbyMedia, snabbMediaId, snabbPassningFits, SNABB_LOBBY_JSON } from './snabb-import-plan.mjs';
+import { createLobbyMediaBinder, LobbyMediaError } from './dealer-lobby-media-api.mjs';
+import { inspectLayerMedia } from '../layer-media-inspection.mjs';
 export { SNABB_LEVERANS_JSON, SNABB_LEVERANS_SCHEMA, SnabbImportError, planSnabbImport, snabbLeveransIndex, snabbMediaId } from './snabb-import-plan.mjs';
 
-export const SNABB_IMPORT_PHASES = Object.freeze(['dealer', 'clips', 'timing', 'bindings', 'fit', 'klar']);
-const PHASE_LABEL = Object.freeze({ dealer: 'dealern', clips: 'klippen', timing: 'speltiden', bindings: 'kopplingarna', fit: 'passningen', klar: 'klar', leverans: 'leveransen' });
+export const SNABB_IMPORT_PHASES = Object.freeze(['dealer', 'clips', 'timing', 'bindings', 'fit', 'lobby', 'klar']);
+const PHASE_LABEL = Object.freeze({ dealer: 'dealern', clips: 'klippen', timing: 'speltiden', bindings: 'kopplingarna', fit: 'passningen', lobby: 'lobbymedia', klar: 'klar', leverans: 'leveransen' });
 
 // Inom Admins transaktioner överlever bara StudioStorageError reposets sanering (samma som handlers).
 const fail = (code, statusCode = 503) => { throw new StudioStorageError(code, statusCode); };
@@ -262,7 +264,8 @@ function publicError(error, phase) {
  * inspectMediaTiming, config, movingSpeechDealers). jobBlob: createStudioJobBlob(...). env och privateMedia: Blob-lagret
  * för produktens media (cloud-media-store.mjs); tester ersätter dem.
  */
-export function createSnabbImport({ runtime, jobBlob, now = () => Date.now(), env = process.env, privateMedia = { get: getPrivateMedia, put: putPrivateMedia } } = {}) {
+export function createSnabbImport({ runtime, jobBlob, now = () => Date.now(), env = process.env, privateMedia = { get: getPrivateMedia, put: putPrivateMedia, delete: deletePrivateMedia },
+  inspectMedia = inspectLayerMedia } = {}) {
   const unavailable = () => { throw new SnabbImportError('studio_snabb_import_unavailable', 503, 'Snabbimporten saknar Admins serverfunktioner.'); };
   const repository = runtime?.repository;
   if (!['readDocument', 'listMedia', 'getMedia', 'registerMedia', 'classifyMedia', 'saveMediaTiming', 'transaction'].every(name => typeof repository?.[name] === 'function')
@@ -309,8 +312,19 @@ export function createSnabbImport({ runtime, jobBlob, now = () => Date.now(), en
       return value;
     };
     return { leverans, klippkarta: await json('klippkarta.json'), vila: await json('vila.json'),
-      filmedProfile: await json('admin_export/filmed_profile.json'), dealerManifest: await json('dealer_manifest.json'), passning: await json(SNABB_PASSNING_JSON) };
+      filmedProfile: await json('admin_export/filmed_profile.json'), dealerManifest: await json('dealer_manifest.json'), passning: await json(SNABB_PASSNING_JSON),
+      lobbymedia: await json(SNABB_LOBBY_JSON) };
   }
+  /** En lobbyfil ur jobbets mapp med exakt lobbymedia.json:s storlek och sha256, annars null. */
+  async function lobbyFile(jobId, row) {
+    const file = await jobBlob.get(studioJobBlobKey(jobId, `artifacts/${row.artifact}`));
+    if (!file) return null;
+    const bytes = await readStream(file.stream, row.size);
+    return bytes && bytes.length === row.size && sha256Of(bytes) === row.sha256 ? bytes : null;
+  }
+  // Lobbymedia sparas och binds med Admins egen väg (dealer-lobby-media-api.mjs), med kedjans aktör i stället för en session.
+  let lobbyBinder = null;
+  const binder = () => (lobbyBinder ??= createLobbyMediaBinder({ repository, mutationTransaction, env, inspectMedia, privateMedia }));
 
   return Object.freeze({
     /**
@@ -339,14 +353,16 @@ export function createSnabbImport({ runtime, jobBlob, now = () => Date.now(), en
         let units = 0;
         // Det första skrivande arbetet i ett anrop startar alltid; därefter bara medan budgeten räcker.
         const mayStart = () => { checkSignal(); if (units > 0 && !timeLeft()) return false; units += 1; return true; };
-        const { passning, ...delivery } = await readDelivery(leveransJobId);
+        const { passning, lobbymedia, ...delivery } = await readDelivery(leveransJobId);
         const plan = planSnabbImport({ dealer: checkedDealer(dealer), ...delivery });
         const D = plan.dealer;
         const measuredFits = snabbPassningFits(passning, plan);
         const warnings = [...plan.warnings, ...measuredFits.warnings.slice(0, 10)];
-        const counts = { klipp: plan.items.length, dealer: 0, nyaKlipp: 0, matta: 0, landningar: 0, projekt: 0, passade: 0, omatta: 0, kvar: 0 };
+        const counts = { klipp: plan.items.length, dealer: 0, nyaKlipp: 0, matta: 0, landningar: 0, projekt: 0, passade: 0, omatta: 0, lobby: 0, kvar: 0 };
         const result = (done, at, summary) => ({ done, phase: at, counts: { ...counts }, summary, warnings: [...new Set(warnings)].slice(0, 40) });
-        const lobbyWarning = 'Lobbymedia skapas inte av importen; Admin tar fram dem senare.';
+        // Lobbymedia ur workerns lobbymedia.json (lobbybild och lobbyloop ur grundloopen), eller en varning om varför inte.
+        const lobby = snabbLobbyMedia(lobbymedia, plan);
+        if (lobby.warning) warnings.push(lobby.warning);
 
         // Gemensamma läsningar; ogiltigförklaras efter varje skrivning.
         let records = null, inventory = null;
@@ -508,8 +524,8 @@ export function createSnabbImport({ runtime, jobBlob, now = () => Date.now(), en
             .filter(([, row]) => clipFitEligible(row.classification) && !row.classification.sourceFit).map(([item, row]) => [row.id, item]));
           counts.passade = [...unfitted.values()].filter(item => measuredFits.fits.has(item.key)).length;
           counts.omatta = unfitted.size - counts.passade;
-          warnings.push(lobbyWarning);
-          return result(true, 'klar', `Provkörning: leveransen för ${D.label} (${D.id}) håller. ${plan.items.length} klipp, ${counts.nyaKlipp} nya, ${counts.matta} att mäta, ${counts.passade} med uppmätt passning${counts.omatta ? `, ${counts.omatta} utan mätning (Admin mäter dem)` : ''}; dealern ${counts.dealer ? 'skapas' : 'finns'}, landningar ${counts.landningar ? 'sparas' : 'oförändrade'}, kopplingar ${counts.projekt ? 'sparas' : 'oförändrade'}. Inget skrevs.`);
+          counts.lobby = !lobby.warning && !saved.value.dealers.find(row => row.id === D.id)?.lobby ? 1 : 0;
+          return result(true, 'klar', `Provkörning: leveransen för ${D.label} (${D.id}) håller. ${plan.items.length} klipp, ${counts.nyaKlipp} nya, ${counts.matta} att mäta, ${counts.passade} med uppmätt passning${counts.omatta ? `, ${counts.omatta} utan mätning (Admin mäter dem)` : ''}; dealern ${counts.dealer ? 'skapas' : 'finns'}, landningar ${counts.landningar ? 'sparas' : 'oförändrade'}, kopplingar ${counts.projekt ? 'sparas' : 'oförändrade'}, lobbymedia ${counts.lobby ? 'sparas' : lobby.warning ? 'saknas' : 'finns'}. Inget skrevs.`);
         }
 
         // 1. Dealern (Forges createDealer). En dealer i papperskorgen återställs inte härifrån.
@@ -627,7 +643,6 @@ export function createSnabbImport({ runtime, jobBlob, now = () => Date.now(), en
             await mutationTransaction(async () => { await authorized(); return store.save(next, project.revision); }, { presentationMutation: { kind: 'project', value: next } });
             counts.projekt = 1; changed();
           }
-          warnings.push(lobbyWarning);
         }
 
         // 5. Uppmätt passning (workerns passning.json) på varje vilo-, hand- och gestklipp som saknar passning, grundloopen
@@ -669,9 +684,37 @@ export function createSnabbImport({ runtime, jobBlob, now = () => Date.now(), en
           if (counts.omatta) warnings.push(`${counts.omatta} klipp saknar uppmätt passning och ritas i sin egen ram tills de mäts: Admin, dealerns klippkarta, Mät passning.`);
           if (stale.size) warnings.push(`${stale.size} klipp behåller en passning som är mätt mot en tidigare grundloop (den nya mätningen gick inte att använda): mät om dem i Admin, dealerns klippkarta, Mät passning.`);
         }
+        // 6. Lobbymedia: workerns lobbybild och lobbyloop ur grundloopen, sparade och bundna med Admins egen väg
+        // (createLobbyMediaBinder, samma kontroller som Admins knapp och den automatiska vägen) när dealern saknar dem. Källan
+        // ska vara dealerns sparade grundloop. Ett fel här stoppar aldrig importen: dealern är klar, och Admin tar fram
+        // lobbymedia när grundloopen sparas nästa gång (eller med tools/lobby-media-auto.mjs).
+        phase = 'lobby';
+        let lobbyBound = false;
+        if (!lobby.warning) {
+          const saved = await projectDocument();
+          if (!saved.value.dealers.find(row => row.id === D.id)?.lobby) {
+            if (!mayStart()) return result(false, phase, 'Pågår: lobbymedia sparas i nästa anrop. Anropa igen.');
+            const base = prodFor(itemsOf(plan, [plan.bases[0]])[0], await recordsNow());
+            const [still, loop] = await Promise.all([lobbyFile(leveransJobId, lobby.still), lobby.loop ? lobbyFile(leveransJobId, lobby.loop) : null]);
+            if (!base || !still || (lobby.loop && !loop)) warnings.push('Lobbymedia: filerna saknas i jobbets mapp eller har ändrats; Admin tar fram dem när grundloopen sparas.');
+            else {
+              try {
+                await binder().bind({ actor, signal, onlyMissing: true, stillAuthorized: authorized,
+                  input: { dealerId: D.id, expectedRevision: saved.revision, source: { id: base.id, sha256: base.sha256 },
+                    still: { bytes: still, contentType: lobby.still.contentType }, loop: loop ? { bytes: loop, contentType: lobby.loop.contentType } : null } });
+                counts.lobby = 1; lobbyBound = true; changed();
+              } catch (error) {
+                // Ett samtidigt sparande: nästa anrop försöker igen mot det nya projektet. Behörighet och avbrott stoppar som annars.
+                if (['lobby_media_stale', 'studio_conflict'].includes(error?.code)) return result(false, phase, 'Pågår: projektet ändrades medan lobbymedia sparades. Anropa igen.');
+                if (signal?.aborted || error?.statusCode === 403) throw error;
+                if (error?.code !== 'lobby_media_exists') warnings.push(`Lobbymedia kunde inte sparas (${error instanceof LobbyMediaError || typeof error?.code === 'string' ? error.code : 'okänt fel'}); Admin tar fram dem när grundloopen sparas.`);
+              }
+            }
+          }
+        }
         phase = 'klar';
-        const wrote = counts.dealer + counts.nyaKlipp + counts.matta + counts.landningar + counts.projekt + counts.passade;
-        return result(true, 'klar', `Klart: ${D.label} (${D.id}) har ${plan.items.length} klipp med speltid, landningar, vila, sko, givbank, tysta gester och uppmätt passning${counts.omatta ? ` (${counts.omatta} klipp utan mätning; mät dem i Admin)` : ''}${wrote ? '' : ' (inget nytt att skriva)'}.`);
+        const wrote = counts.dealer + counts.nyaKlipp + counts.matta + counts.landningar + counts.projekt + counts.passade + counts.lobby;
+        return result(true, 'klar', `Klart: ${D.label} (${D.id}) har ${plan.items.length} klipp med speltid, landningar, vila, sko, givbank, tysta gester och uppmätt passning${counts.omatta ? ` (${counts.omatta} klipp utan mätning; mät dem i Admin)` : ''}${lobbyBound ? ', och lobbymedia ur grundloopen' : ''}${wrote ? '' : ' (inget nytt att skriva)'}.`);
       } catch (error) {
         throw publicError(error, phase);
       }

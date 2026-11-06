@@ -187,8 +187,11 @@ export function createStepRunner({ roots = defaultRoots(), tools = defaultTools(
       }
     });
   }
-  /** Ett steg i bibliotekets process; svarar med processens resultat ({files, steg, …}). */
-  function run({ namn, steg, send = false, indata = null, val = {}, tvinga = [], klipp = [] }, { journal, signal, workDir, env = {}, stepId = steg, label = LABELS[steg] ?? steg }) {
+  /**
+   * Ett steg i bibliotekets process; svarar med processens resultat ({files, steg, …}). hoppa är frivilliga delar som
+   * steget hoppar över (['tillbord'] när snabbjobbets kostnadstak inte rymmer till och från bord, kinds/snabb.mjs).
+   */
+  function run({ namn, steg, send = false, indata = null, val = {}, tvinga = [], klipp = [], hoppa = [] }, { journal, signal, workDir, env = {}, stepId = steg, label = LABELS[steg] ?? steg }) {
     const logs = [];
     const paid = send === true && PAID.has(steg);
     return journal.step(stepId, label, () => new Promise((resolveRun, reject) => {
@@ -234,7 +237,7 @@ export function createStepRunner({ roots = defaultRoots(), tools = defaultTools(
         else if (outcome?.type === 'error') reject(failure('snabblage_step_failed', outcome.message));
         else reject(failure('snabblage_step_crashed', `processen slutade med ${exit}`));
       });
-      child.stdin.end(`${JSON.stringify({ namn, steg, send: send === true, indata: indata ?? null, val, tvinga, klipp, roots, tools })}\n`);
+      child.stdin.end(`${JSON.stringify({ namn, steg, send: send === true, indata: indata ?? null, val, tvinga, klipp, hoppa, roots, tools })}\n`);
     }).finally(async () => {
       if (logs.length) await journal.artifact(`${stepId === steg ? 'snabblage' : stepId}-logg.txt`, `${logs.join('\n').slice(-262_144)}\n`, { contentType: 'text/plain; charset=utf-8' }).catch(() => {});
     }));
