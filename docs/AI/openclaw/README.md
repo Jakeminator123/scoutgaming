@@ -39,8 +39,11 @@ i Admins körregler; utan den deltar klippet inte i chatturvalet. En beskrivning
 som bara upprepar klippets etikett, filnamn eller UUID räknas inte. Persona styr
 ton bland tillåtna alternativ. Vid osäkerhet väljer Director ingen reaktion.
 Rådet får högst 8 s, räknat från dealerns svar (rumsläsning och paket ungefär 1,5 s,
-Directorn 1,5–3,2 s). Svaret och talet väntar högst 4 s på reaktionen. En senare
+Directorn 1,5–3,2 s). Rumsläsningen tas ur sessionens läsrätt när den finns, utan SQL.
+Svaret och talet väntar bara på ett klipp som en träffad fras valt, och högst 4 s;
+utan frasträff går svaret direkt och Directorns råd följer efter. En senare
 reaktion kontrolleras mot ett färskt läge och skickas sedan till bordets uttag.
+Motorn loggar `shared_room_chat_timing` per svar: tid per steg, aldrig text.
 Ett frasvillkor (Admins ”Spelaren säger”) är spelarens begäran: träffar spelarens
 rad en fras för ett tillåtet `openclaw`-klipp väljer servern klippet direkt, utan
 modellen (`provider: phrase_match`; vid flera träffar högst bindningsprioritet).

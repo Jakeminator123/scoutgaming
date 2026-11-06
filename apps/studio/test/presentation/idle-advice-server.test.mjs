@@ -177,6 +177,16 @@ test('Veras phrases: every hair phrase picks its hair clip, hej picks the nod, o
   assert.equal(g.calls.length,1,'without a phrase gate the model chooses freely');assert.equal(chosen.videoId,variant);assert.equal(chosen.provider,'responded');
 });
 
+test('onModelAdvice marks the step where no phrase chose the clip: once, before the model, never on a phrase match',async()=>{
+  const matched=phraseBody(),m=fixture(),marks=[];
+  assert.equal((await m.advise(matched,{committedChat:true,onModelAdvice:()=>marks.push(m.calls.length)})).provider,'phrase_match');
+  assert.deepEqual(marks,[],'a matched phrase never reports a model step');
+  const free=body();free.sourceRef.kind='room-chat';free.observedChat.messages=[{role:'user',text:'Hur mår du idag?',at:iso(EPOCH)}];
+  policy(free.project).variants.find(row=>row.videoId===variant).description='Ler och nickar vänligt mot spelaren.';
+  const g=fixture(),seen=[];
+  const chosen=await g.advise(free,{committedChat:true,onModelAdvice:()=>{seen.push(g.calls.length);throw Error('a failing listener changes nothing');}});
+  assert.deepEqual(seen,[0],'reported once, before the provider was contacted');assert.equal(chosen.provider,'responded');assert.equal(chosen.videoId,variant);
+});
 test('history, generated reply and untrusted renderer observation cannot satisfy played or current player conditions',async()=>{
   for(const mode of ['played','latest','renderer']){
     const value=phraseBody(mode==='played'?CHAT_CLIP_PATHS.playedDealer:CHAT_CLIP_PATHS.player),f=fixture();
