@@ -1076,6 +1076,7 @@ if (sharedRoomsEnabled) {
     remoteToken:process.env.CROUPIER_PRESENTATION_DIRECTOR_TOKEN||'',adviceTimeoutMs:2200}});
   sharedRoomChat = createSharedRoomChat({service:sharedRoomService,origin:roomOrigins.origin,engineOrigin:roomOrigins.engineOrigin,
     react:createSharedRoomChatReactions({service:sharedRoomService,adviseIdle:sharedIdleAdvice}),
+    onTiming:entry=>console.info(JSON.stringify({event:'shared_room_chat_timing',...entry})),
     speech:()=>({movingSpeech:movingSpeechService,speechStream:speechStreamService,dealerSpeech:dealerSpeechRuntime,stillSpeechDisabled})});
   gameUpgradeDispatcher = createGameUpgradeDispatcher(server);
   gameUpgradeDispatcher.port('room').on('upgrade',sharedRoomService.handleUpgrade);
