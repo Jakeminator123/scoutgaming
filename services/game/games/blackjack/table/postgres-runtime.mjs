@@ -264,9 +264,10 @@ export function createPostgresTableRuntime({
     return stopping;
   }
 
-  async function withLockedRead({ rooms, players }, work) {
-    if (typeof work !== 'function') throw new TypeError('Locked reader callback required');
-    return store.runLocked({ rooms, players }, async tx => {
+  // A room and its frozen config inside the caller's shared read snapshot: no G/S/R/P/A, no row lock (store.readSnapshot).
+  async function withSnapshotRead({ rooms, players }, work) {
+    if (typeof work !== 'function') throw new TypeError('Snapshot reader callback required');
+    return store.readSnapshot({ rooms, players }, async tx => {
       let open = true;
       const check = () => { if (!open) throw new Error('Shared table read is closed'); };
       const reader = Object.freeze({
@@ -276,5 +277,5 @@ export function createPostgresTableRuntime({
       try { return await work(reader); } finally { open = false; }
     });
   }
-  return { start, stop, pump, health, roomHealth, coordinator, store, withLockedRead };
+  return { start, stop, pump, health, roomHealth, coordinator, store, withSnapshotRead };
 }

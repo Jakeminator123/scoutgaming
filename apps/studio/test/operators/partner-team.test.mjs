@@ -42,7 +42,7 @@ test('a choice in the ⋯ menu only opens the confirmation; the call runs on con
   const kit = Object.fromEntries(['ActionMenu', 'Badge', 'Card', 'ConfirmDialog', 'Page', 'Rows', 'Tip'].map(name => [name, Object.defineProperty(() => null, 'name', { value: name })]));
   const state = []; let slot = 0;
   const useState = initial => { const index = slot++; if (!(index in state)) state[index] = typeof initial === 'function' ? initial() : initial; return [state[index], next => { state[index] = typeof next === 'function' ? next(state[index]) : next; }]; };
-  const { TeamView: View } = jsxRequire(import.meta.url, { 'react': { ...React, useState }, './ui.tsx': kit })('../../components/partner/views/team.jsx');
+  const { TeamView: View } = jsxRequire(import.meta.url, { 'react': { ...React, useState }, '../../portal/ui.tsx': kit })('../../components/partner/views/team.jsx');
   const operator = { id: 'op-1', name: 'Nordic Bet' };
   const snapshot = { operator, roles: [{ id: 'partner-admin', label: 'Partner administrator', permissions: ['team.roles.assign'] }, { id: 'partner-viewer', label: 'Partner viewer', permissions: ['team.read'] }],
     team: [{ id: 'user-22', operatorId: 'op-1', name: 'Karin Berg', roleId: 'partner-admin', status: 'active' },

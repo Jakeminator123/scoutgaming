@@ -395,8 +395,10 @@ export function createRoomRelease({pool, scope, repository, videoRegistry, store
     const livePresentation = readPackagePresentation(state.current);
     const liveAreas = releaseAreas(state.current, livePresentation, state.room, live?.gameConfig ?? null);
     const nextAreas = built && gameConfig ? releaseAreas(built.candidate, built.presentation, state.room, gameConfig) : null;
+    // Hashen binder previewToken och bär projektrevisionen. Ändring räknas utan den: en sparning utan innehållsändring är ingen ändring.
     const presentationSha256 = {live:livePresentation ? sha256(livePresentation) : null, candidate:built ? sha256(built.presentation) : null};
-    const changes = releaseChanges(liveAreas, nextAreas, presentationSha256.live !== presentationSha256.candidate);
+    const presentationChanged = !samePresentation(livePresentation, built?.presentation);
+    const changes = releaseChanges(liveAreas, nextAreas, presentationChanged);
     // Utkastet är ett eget ändrat område: Utseendes granskningsrader (bolaget och varje spelbord).
     const appearance = state.includeDraft ? {revision:state.brandingDraft.revision, branding:state.brandingDraft.branding} : null;
     if (nextAreas && appearance && review) changes.push({area:'appearance', draftRevision:appearance.revision,
@@ -405,7 +407,7 @@ export function createRoomRelease({pool, scope, repository, videoRegistry, store
     const previewToken = sha256({contract:'room-release/1', scope, operatorId:state.room.operatorId, roomId:state.room.id, revisions,
       configVersion:live?.configVersion ?? null, presentationSha256, gameConfig:gameConfig ?? null, live:liveAreas, candidate:nextAreas,
       materialFingerprint:built?.materialFingerprint ?? null, appearance, brandingDraft:state.brandingDraft?.revision ?? null});
-    return {liveAreas, nextAreas, changes, changed:Boolean(nextAreas) && (changes.length > 0 || !live), revisions, presentationSha256, previewToken};
+    return {liveAreas, nextAreas, changes, changed:Boolean(nextAreas) && (changes.length > 0 || !live), revisions, presentationChanged, presentationSha256, previewToken};
   }
   function blockerOf(error, area) {
     if (error?.code === 'ai_table_misfit') return {code:'ai_table_misfit', area:'placement', compositionId:error.compositionId ?? null,
@@ -448,11 +450,15 @@ export function createRoomRelease({pool, scope, repository, videoRegistry, store
     }
     // Andra öppna spelbord i paketet: deras spelinställningar binds om när presentationen
     // ändras. Inställningarna står kvar; nativt material ska gå att lösa mot kandidaten.
+    // J08 låter grannen stå kvar när dess effekt är oförändrad, och effekten räknas utan projektrevisionen
+    // (roomPresentationEffect). Bara utkastet kan ändra effekten utan att innehållet ändras; då prövar J08
+    // icke-nativt material mot hela hashen, så med utkastet avgör hashen.
+    const presentationMoves = state.includeDraft ? view.presentationSha256.live !== view.presentationSha256.candidate : view.presentationChanged;
     const affectedRooms = [];
     for (const room of listPackageRooms({administration:state.administration, package:state.current, operatorId})) {
       if (room.id === roomId || room.state !== 'live' || roomGame(room) !== 'blackjack') continue;
       const bound = Object.hasOwn(state.current.branding?.roomGameConfigVersions ?? {}, room.id);
-      const rebinds = Boolean(bound && built) && (view.presentationSha256.live !== view.presentationSha256.candidate
+      const rebinds = Boolean(bound && built) && (presentationMoves
         || resolvePackageRoomDealer(state.current, room) !== resolvePackageRoomDealer(built.candidate, room));
       affectedRooms.push({id:room.id, name:room.name, bound, rebinds});
       if (!rebinds || !storage) continue;

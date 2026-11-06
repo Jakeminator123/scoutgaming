@@ -9,7 +9,7 @@ import { workspaceSurfacePath } from '../../../../../packages/navigation/workspa
 import { displayLabel } from '../../partner-preview-media.mjs';
 import { availablePartnerRooms } from '../../../lib/rooms/partner-room-selection.mjs';
 import { SceneThumb, shownPartnerRooms } from './rooms.jsx';
-import { Badge, Btn, Empty, Page } from './ui.tsx';
+import { Badge, Btn, Empty, Page } from '../../portal/ui.tsx';
 
 const isOpen = room => room.state === 'live' || room.status === 'active';
 

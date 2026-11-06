@@ -9,7 +9,7 @@ import { availablePartnerRooms, initialPartnerRoomSelection } from '../../../lib
 import { partnerLaneState } from '../../../lib/partner-package-view.mjs';
 import { resolveRoomBranding } from '../../../../../packages/operators/contracts/branding.mjs';
 import { workspaceSurfacePath } from '../../../../../packages/navigation/workspace-surfaces.mjs';
-import { Btn, Badge, Crumbs, Empty, Note, Page, Tip } from './ui.tsx';
+import { Btn, Badge, Crumbs, Empty, Note, Page, Tip } from '../../portal/ui.tsx';
 
 const PRESETS = { casual: 'Casual', prive: 'Privé', high: 'High' };
 const languageWord = (value, en) => value === 'sv' ? (en ? 'Swedish' : 'svenska') : value === 'en' ? (en ? 'English' : 'engelska') : value;

@@ -127,11 +127,13 @@ export function createPostgresStore({ pool, readProductSchema } = {}) {
     }
     return {
       backend: 'postgres', schema, transaction,
-      assertSharedTransaction({ studioScope, serialize = false } = {}) {
+      // snapshot:true requires the shared read snapshot (REPEATABLE READ READ ONLY, no G or scope lock).
+      assertSharedTransaction({ studioScope, serialize = false, snapshot = false } = {}) {
         const shared = sharedPostgresTransaction(pool);
         try {
           if (!shared || studioScope === undefined || shared.scopeKey !== JSON.stringify(validateStudioScope(studioScope))
-            || typeof serialize !== 'boolean' || serialize && !shared.serialize) throw new Error('Required shared PostgreSQL authority transaction is absent');
+            || typeof serialize !== 'boolean' || typeof snapshot !== 'boolean' || serialize && !shared.serialize
+            || snapshot !== (shared.snapshot === true)) throw new Error('Required shared PostgreSQL authority transaction is absent');
         } catch (error) { throw poisonSharedPostgresTransaction(error, shared); }
       },
       async exec(sql) {

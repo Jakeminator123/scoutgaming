@@ -2,7 +2,7 @@
 // kontrollerar players.read för menyvalet och adressen.
 import React from 'react';
 import { Users } from 'lucide-react';
-import { Empty, Page } from './ui.tsx';
+import { Empty, Page } from '../../portal/ui.tsx';
 
 export function PartnerPlayers({ copy, language = 'sv' }) {
   const en = language === 'en', t = (sv, english) => en ? english : sv;

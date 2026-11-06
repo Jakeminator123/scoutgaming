@@ -1,0 +1,70 @@
+'use client';
+
+// Portalens skal: rot, sidomeny (brand, navigationslista, fot) och main, med portal.css och tokens
+// ur packages/ui/tokens.css. Partnerportalen använder det för bolagslistan och bolagsvyn, nya
+// Admin-sidor med egna menyval och egen undertext. Bara presentation: historik, lämna-vakt, sök och
+// preferenser ligger hos anroparen och kommer in via props. Menyvalen är vanliga <a href>.
+import React, { type ComponentType, type MouseEventHandler, type ReactNode } from 'react';
+import { PageEyebrow, PortalRoot } from './ui';
+import './portal.css';
+
+export type PortalNavItem = {
+  /** Nyckel i listan: stabil när adressen byter frågeparametrar, så att fokus stannar på länken. */
+  id: string;
+  href?: string | null;
+  label: ReactNode;
+  icon?: ComponentType<{ size?: number; className?: string; 'aria-hidden'?: 'true' }>;
+  /** Siffran till höger; 0 och tomt visas inte. */
+  count?: ReactNode;
+  current?: boolean;
+  onClick?: MouseEventHandler<HTMLAnchorElement>;
+};
+
+export type PortalShellProps = {
+  /** `data-surface` på roten. */
+  surface: string;
+  /** Namnet i sidomenyn; dess första bokstav blir märket. */
+  name: string;
+  /** Undertexten under namnet. */
+  sub: ReactNode;
+  /** Sidmallens eyebrow för alla sidor i skalet. */
+  eyebrow?: ReactNode;
+  navLabel: string;
+  nav: PortalNavItem[];
+  /** Mellan brand och meny (bolagsvyns tilldelning och sökknapp). */
+  beforeNav?: ReactNode;
+  foot?: ReactNode;
+  /** Efter `.shell` i roten: dialoger och toasts. */
+  overlays?: ReactNode;
+  theme?: string;
+  language?: string;
+  /** Klick på roten, för anropare som fångar länkar. */
+  onClick?: MouseEventHandler<HTMLDivElement>;
+  /** Sidans innehåll i `main`. */
+  children?: ReactNode;
+};
+
+export function PortalShell({ surface, name, sub, eyebrow = null, navLabel, nav, beforeNav, foot, overlays, theme, language, onClick, children }: PortalShellProps) {
+  const [portalRoot, setPortalRoot] = React.useState<HTMLDivElement | null>(null);
+  return <div className="partner-portal" onClick={onClick} data-surface={surface} data-theme={theme} lang={language} ref={setPortalRoot}>
+    <PortalRoot.Provider value={portalRoot}><PageEyebrow.Provider value={eyebrow}>
+      <div className="shell">
+        <aside className="side">
+          <div className="brand"><span className="mark" aria-hidden="true">{name.slice(0, 1).toUpperCase()}</span><div><div className="name">{name}</div><div className="sub">{sub}</div></div></div>
+          {beforeNav}
+          <nav aria-label={navLabel}>{nav.map(({ id, href, label, icon: Icon, count, current, onClick: follow }) => <a href={href ?? undefined} key={id} className="nav" aria-current={current ? 'page' : undefined} onClick={follow}>
+            {Icon ? <Icon size={16} aria-hidden="true" className="nav-icon" /> : null}<span className="label">{label}</span>{count ? <span className="count">{count}</span> : null}</a>)}</nav>
+          <div className="foot">{foot}</div>
+        </aside>
+        <main className="main">{children}</main>
+      </div>
+      {overlays}
+    </PageEyebrow.Provider></PortalRoot.Provider>
+  </div>;
+}
+
+/** Kontoraden i foten: initialer, namn och roll; `children` står till höger (preferenser). */
+export function PortalUser({ user, role, children }: { user: string; role: ReactNode; children?: ReactNode }) {
+  return <div className="who"><span className="avatar" aria-hidden="true">{user.slice(0, 2).toUpperCase()}</span><div><div><b>{user}</b></div><div className="small">{role}</div></div>
+    {children}</div>;
+}
