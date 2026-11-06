@@ -19,7 +19,7 @@ import { createStudioProjectBindings } from '../../../../packages/presentation/s
 import { wrapNativePresentationRepository } from '../../lib/presentation-runtime-readiness.mjs';
 import { createNativePresentationMutationTransaction } from '../../lib/studio-native-runtime.mjs';
 import { createSnabbImport, planSnabbImport, snabbMediaId, SnabbImportError } from '../../lib/dealers/snabb-import.mjs';
-import { SNABB_PASSNING_SCHEMA, snabbPassningFits, snabbPassningTargets } from '../../lib/dealers/snabb-import-plan.mjs';
+import { SNABB_LOBBY_SCHEMA, SNABB_PASSNING_SCHEMA, snabbLobbyMedia, snabbPassningFits, snabbPassningTargets } from '../../lib/dealers/snabb-import-plan.mjs';
 import { syntheticSnabbDelivery } from '../../../../test/fixtures/snabb-delivery.mjs';
 
 // Snabbimporten (dealerns del av robot-import.mjs) på riktig PostgreSQL-SQL (PGlite med Studios migreringar) och
@@ -45,6 +45,17 @@ function withPassning(d, { skip = [UNMEASURED], change = row => row } = {}) {
   d.leverans.json.push({ rel: 'passning.json', artifact: 'passning.json' });
   return d;
 }
+/** Workerns lobbymedia (kinds/snabb.mjs): lobbybild och lobbyloop ur leveransens grundloop, med lobbymedia.json. */
+function withLobby(d, change = value => value) {
+  const plan = planSnabbImport(planInput(d)), base = plan.items.find(item => item.key === plan.bases[0]);
+  const still = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from('syntetisk lobbybild')]), loop = mp4('lobbyloop');
+  d.lobbyFiles = new Map([['lobby-still.jpg', still], ['lobby-loop.mp4', loop]]);
+  d.lobbymedia = change({ schema: SNABB_LOBBY_SCHEMA, namn: DEALER.id, source: { rel: base.rel, sha256: base.sha256 },
+    still: { artifact: 'lobby-still.jpg', contentType: 'image/jpeg', sha256: hash(still), size: still.length, width: 720, height: 720 },
+    loop: { artifact: 'lobby-loop.mp4', contentType: 'video/mp4', sha256: hash(loop), size: loop.length, width: 540, height: 540 }, warnings: [] });
+  d.leverans.json.push({ rel: 'lobbymedia.json', artifact: 'lobbymedia.json' });
+  return d;
+}
 const refused = (work, pattern) => assert.throws(work, error => error instanceof SnabbImportError && error.code === 'studio_snabb_import_invalid' && pattern.test(error.detail), String(pattern));
 
 /** Jobbets mapp i privat Blob (createStudioJobBlob.get): leverans.json, JSON-filerna och klippen som <sha256>.mp4. */
@@ -54,6 +65,8 @@ function fakeJobBlob(d) {
   put('klippkarta.json', JSON.stringify(d.klippkarta)); put('vila.json', JSON.stringify(d.vila));
   put('filmed-profile.json', JSON.stringify(d.filmedProfile)); put('dealer-manifest.json', JSON.stringify(d.dealerManifest));
   if (d.passning) put('passning.json', JSON.stringify(d.passning));
+  if (d.lobbymedia) put('lobbymedia.json', JSON.stringify(d.lobbymedia));
+  for (const [name, bytes] of d.lobbyFiles ?? []) put(name, bytes);
   for (const bytes of d.files.values()) put(`${hash(bytes)}.mp4`, bytes);
   return { store, async get(key) { const bytes = store.get(key); return bytes ? { stream: new Response(bytes).body, size: bytes.length, contentType: 'application/octet-stream' } : null; } };
 }
@@ -85,15 +98,19 @@ async function fixture(t, d = withPassning(syntheticDelivery())) {
   const privateMedia = {
     async put(pathname, bytes, { sha256, size, contentType }) {
       if (blobs.has(pathname)) throw new Error('finns redan');
-      assert.equal(contentType, 'video/mp4'); assert.equal(bytes.length, size); assert.equal(hash(bytes), sha256);
+      assert.ok(['video/mp4', 'image/jpeg'].includes(contentType)); assert.equal(bytes.length, size); assert.equal(hash(bytes), sha256);
       blobs.set(pathname, Buffer.from(bytes));
     },
+    async delete(record) { blobs.delete(record.pathname); },
     async get(record) { return new Response(null, { status: blobs.get(record.pathname) && hash(blobs.get(record.pathname)) === record.sha256 ? 200 : 404 }); },
   };
   const runtime = { repository, gamePolicy, mutationTransaction, videoRegistry, validateProjectBindings: createStudioProjectBindings({ videoRegistry }),
     inspectMediaTiming, config: { scope }, movingSpeechDealers: () => [] };
   const jobBlob = fakeJobBlob(d);
-  const importer = createSnabbImport({ runtime, jobBlob, now: () => clock.t, env: {}, privateMedia });
+  // Lobbyfilerna mäts av Admins inspektör ur privat Blob; här ur innehållstypen (samma mått som workerns härledning).
+  const inspectMedia = async record => (record.contentType.startsWith('video/') ? { contentType: record.contentType, width: 540, height: 540, video: { fps: 24, frames: 96, durationMs: 4000, hasAudio: false } }
+    : { contentType: record.contentType, width: 720, height: 720 });
+  const importer = createSnabbImport({ runtime, jobBlob, now: () => clock.t, env: {}, privateMedia, inspectMedia });
   const journal = async () => (await pool.query("SELECT action,actor FROM croupier_studio.audit_events WHERE environment_id=$1 AND action<>'initialize_document' ORDER BY at", [scope.environment])).rows;
   return { d, raw, importer, jobBlob, blobs, measured, journal, clock, project: async () => (await raw.readDocument('project')) };
 }
@@ -173,7 +190,7 @@ test('provkörningen läser och simulerar allt men skriver ingenting', async t =
   const result = await run(f, { dryRun: true });
   assert.equal(result.done, true); assert.equal(result.phase, 'klar'); assert.match(result.summary, /^Provkörning: /);
   const items = planSnabbImport(planInput(f.d)).items.length;
-  assert.deepEqual(result.counts, { klipp: items, dealer: 1, nyaKlipp: items, matta: items, landningar: 1, projekt: 1, passade: items - 2, omatta: 1, kvar: 0 });
+  assert.deepEqual(result.counts, { klipp: items, dealer: 1, nyaKlipp: items, matta: items, landningar: 1, projekt: 1, passade: items - 2, omatta: 1, lobby: 0, kvar: 0 });
   assert.deepEqual(await f.project(), before);
   assert.deepEqual(await f.raw.listMedia({ limit: 5000 }), []);
   assert.equal(f.blobs.size, 0); assert.deepEqual(f.measured, []); assert.deepEqual(await f.journal(), []);
@@ -189,7 +206,7 @@ test('provkörningen läser och simulerar allt men skriver ingenting', async t =
 
 test('importen skapar dealern, registrerar, mäter, kopplar och passar i omgångar inom budgeten, och en omkörning skriver inget', async t => {
   const f = await fixture(t), plan = planSnabbImport(planInput(f.d));
-  const phases = [], order = ['dealer', 'clips', 'timing', 'bindings', 'fit', 'klar'];
+  const phases = [], order = ['dealer', 'clips', 'timing', 'bindings', 'fit', 'lobby', 'klar'];
   let result;
   for (let call = 0; call < 200; call += 1) {
     result = await run(f, { budgetMs: 20 });
@@ -250,7 +267,7 @@ test('importen skapar dealern, registrerar, mäter, kopplar och passar i omgång
   const revision = (await f.project()).revision, revisions = records.map(row => row.revision), blobCount = f.blobs.size, measuredCount = f.measured.length;
   const again = await run(f);
   assert.equal(again.done, true); assert.equal(again.phase, 'klar');
-  assert.deepEqual(again.counts, { klipp: plan.items.length, dealer: 0, nyaKlipp: 0, matta: 0, landningar: 0, projekt: 0, passade: 0, omatta: 1, kvar: 0 });
+  assert.deepEqual(again.counts, { klipp: plan.items.length, dealer: 0, nyaKlipp: 0, matta: 0, landningar: 0, projekt: 0, passade: 0, omatta: 1, lobby: 0, kvar: 0 });
   assert.match(again.summary, /inget nytt att skriva/);
   assert.equal((await f.project()).revision, revision);
   assert.deepEqual((await f.raw.listMedia({ limit: 5000 })).map(row => row.revision), revisions);
@@ -341,4 +358,50 @@ test('passningen: utan giltig mätning sparas ingen passning, så att Admin visa
   const read = snabbPassningFits(tampered, plan);
   assert.equal(read.fits.size, d.passning.klipp.length - 2); assert.equal(read.warnings.length, 2);
   assert.equal(snabbPassningFits({ schema: 'annat/1' }, plan).fits.size, 0);
+});
+
+test('lobbymedia: lobbybilden och lobbyloopen ur grundloopen sparas och binds på dealern, en gång, och fel lobbymedia stoppar aldrig importen', async t => {
+  const finish = async (f, options = {}) => { let result; for (let call = 0; call < 100 && !result?.done; call += 1) result = await run(f, { budgetMs: 50, ...options }); assert.equal(result.done, true); return result; };
+  const f = await fixture(t, withLobby(withPassning(syntheticDelivery())));
+  assert.equal((await run(f, { dryRun: true })).counts.lobby, 1, 'provkörningen säger att lobbymedia sparas');
+  const result = await finish(f);
+  assert.equal(result.counts.lobby, 1); assert.match(result.summary, /lobbymedia ur grundloopen/);
+  assert.ok(!result.warnings.some(text => /Lobbymedia/.test(text)), result.warnings.join(' | '));
+  const saved = (await f.project()).value, dealer = saved.dealers.find(row => row.id === DEALER.id);
+  const plan = planSnabbImport(planInput(f.d)), base = plan.items.find(item => item.key === plan.bases[0]);
+  assert.deepEqual(dealer.lobby.source, { id: snabbMediaId(base), sha256: base.sha256 }, 'källan är den sparade grundloopen');
+  const assets = saved.layerAssets.filter(row => [dealer.lobby.still, dealer.lobby.loop].includes(row.id));
+  assert.deepEqual(assets.map(row => [row.role, row.label, row.sha256]).sort(), [
+    ['portrait', 'Snabbtest · lobbybild v1', f.d.lobbymedia.still.sha256], ['portrait', 'Snabbtest · lobbyloop v1', f.d.lobbymedia.loop.sha256]].sort());
+  assert.ok((await f.journal()).every(row => row.actor === 'Admin'), 'kedjans aktör, ingen session');
+  // Omkörning: dealern har lobbymedia, inget skrivs.
+  const revision = (await f.project()).revision;
+  const again = await finish(f);
+  assert.equal(again.counts.lobby, 0); assert.equal((await f.project()).revision, revision);
+
+  // lobbymedia.json ur en annan grundloop eller med ändrade filer: ingen lobbymedia, en varning, och dealern blir ändå klar.
+  const g = await fixture(t, withLobby(withPassning(syntheticDelivery()), value => ({ ...value, source: { ...value.source, sha256: hash('annan grundloop') } })));
+  const other = await finish(g);
+  assert.equal(other.counts.lobby, 0); assert.ok(other.warnings.some(text => /Lobbymedia: lobbymedia\.json är gjord ur en annan grundloop/.test(text)));
+  assert.equal((await g.project()).value.dealers.find(row => row.id === DEALER.id).lobby ?? null, null);
+  const h = withLobby(withPassning(syntheticDelivery()));
+  h.lobbyFiles.set('lobby-still.jpg', Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from('ändrad')]));
+  const changed = await finish(await fixture(t, h));
+  assert.equal(changed.counts.lobby, 0); assert.ok(changed.warnings.some(text => /Lobbymedia: filerna saknas i jobbets mapp eller har ändrats/.test(text)));
+  // Utan lobbymedia.json (en äldre leverans): en varning, som förut.
+  const plain = planSnabbImport(planInput(syntheticDelivery()));
+  assert.match(snabbLobbyMedia(null, plain).warning, /^Lobbymedia saknas i leveransen/);
+  assert.match(snabbLobbyMedia({ schema: SNABB_LOBBY_SCHEMA, source: {}, still: {} }, plain).warning, /annan grundloop/);
+});
+
+test('till bord och från bord på grön skärm stannar i leveransen med en tydlig varning och läggs inte in i Admin', () => {
+  const d = syntheticDelivery(), plan0 = planSnabbImport(planInput(d));
+  const green = { file: 'snabb_scen_enter_01.mp4', folder: 'scen', slotId: 'transition.scene/enter', eventId: 'transition.scene', situation: 'enter', kind: 'transition',
+    startPose: 'TOM', endPose: 'VILA', role: 'standard', plane: 'dealer', width: 1080, height: 1920, fullScene: false, frivillig: true, v3Manifest: 'scen/snabb_scen_enter_01.mp4.v3.json',
+    sha256: hash('grön entré'), size: 4096, frames: 120, fps: 24, hasAudio: false };
+  d.klippkarta.clips.push(green); d.klippkarta.counts.clips = d.klippkarta.clips.length;
+  d.leverans.klipp.push({ rel: 'scen/snabb_scen_enter_01.mp4', sha256: green.sha256, size: green.size, artifact: `${green.sha256}.mp4`, v3: `${green.sha256}.v3.json` });
+  const plan = planSnabbImport(planInput(d));
+  assert.equal(plan.items.length, plan0.items.length, 'inget nytt klipp registreras');
+  assert.ok(plan.warnings.some(text => /snabb_scen_enter_01\.mp4: dealerplansversion \(grön skärm\) av Till bord finns i leveransen men läggs inte in i Admin än/.test(text)), plan.warnings.join(' | '));
 });

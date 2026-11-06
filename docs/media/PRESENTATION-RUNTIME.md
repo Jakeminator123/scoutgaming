@@ -289,6 +289,13 @@ mannen i blått saknar båda.
   helscensklipp.
 - **Kapabilitet.** Händelsen, linjerna (aktiva, arkiverade och frysta) och
   klassningen kräver v46 på Render. Äldre läsare nekar dem.
+- **Grön skärm från /snabb (på väg).** Jakob 6 november 2026: klippen ska vara
+  dealerklipp på grön skärm i dealerlagret, så att samma klipp passar alla
+  scener. Snabbjobbets dealersteg gör dem (`tillbord.mjs` i workern: 1080 × 1920,
+  VILA i ena änden, tom grön ruta i den andra). Tills intaget godtar grön
+  nyckling i facket och spelaren ritar klippet genom dealerlagret i stället för
+  kant i kant ligger de bara i leveransen och klippkartans JSON
+  (`frivillig: true`); importen lägger inte in dem i Admin.
 
 ## Lobbymedia (lobbyns dealerkort)
 
@@ -327,6 +334,13 @@ Härledningen är ingen visuell acceptans.
   Saknad eller inaktuell lobbymedia skapas en gång per dealer och grundloop
   utan att någon frågar när kartan öppnas med sparat utkast; ett osparat
   utkast väntar (bindningen görs med CAS på den sparade revisionen).
+- **Snabbjobbet.** En dealer från /snabb får lobbymedia redan vid importen:
+  workern härleder dem ur leveransens grundloop med samma
+  `deriveLobbyMediaFiles` (steget klippkarta, `lobbymedia.json` i jobbets mapp),
+  och importen (`snabb-import.mjs`, fasen `lobby`) lagrar och binder dem med
+  `createLobbyMediaBinder` i `dealer-lobby-media-api.mjs`: samma källprov,
+  inspektion, CAS och städning, med kedjans aktör i stället för en session.
+  Saknas eller nekas filerna blir importen ändå klar med en varning.
 - **Automatiskt på servern.** En dealer som får sin grundloop och saknar
   lobbymedia får dem utan att någon trycker eller har klippkartan öppen. När
   en projektsparning (`PUT /studio/api/project`) ger en dealer en ny

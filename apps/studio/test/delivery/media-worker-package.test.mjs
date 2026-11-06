@@ -14,7 +14,7 @@ const limits={fileBytes:40*1024*1024,pixels:64_000_000,videoReadBytes:16*1024*10
 
 // Execute the unbundled worker using only the application's explicitly traced
 // modules. Linking SDK dependencies cannot supply missing repository imports.
-for(const prefix of ['', '/app'])for(const route of ['/api/forge/**','/api/videos/**','/api/layer-assets/**','/api/dealers/**','/api/project']){
+for(const prefix of ['', '/app'])for(const route of ['/api/forge/**','/api/videos/**','/api/layer-assets/**','/api/dealers/**','/api/project','/api/jobs/**']){
   test(`packaged media worker inspects a silent MP4 for ${prefix}${route}`,async()=>{
     const temporary=await mkdtemp(join(tmpdir(),'studio-worker-package-'));
     const packagedApp=join(temporary,'apps','studio');

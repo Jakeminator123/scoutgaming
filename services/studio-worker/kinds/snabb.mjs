@@ -6,9 +6,11 @@
 //   plan        gratis: hämtar fotot ur planjobbets mapp, kör bibliotekets plan och skriver snabb-plan.json med
 //               kedjans kostnad (porträtt och dealer), ungefärlig tid och det som saknas i drift för en riktig körning
 //   portratt    fotot som identitetsbild, eller ett porträtt ur beskrivningen (betalt utan foto)
-//   dealer      Dealer Factory, standardvilan, varianter och gest (betalt); bara status klar räknas som lyckat
+//   dealer      Dealer Factory, standardvilan, varianter, gest och till/från bord (betalt); bara status klar räknas som
+//               lyckat (till/från bord är frivilliga och stoppar aldrig steget)
 //   klippkarta  klippkartan utan scenens material, klippens passning mot grundloopen (passning.json, samma mätning som
-//               Admins Mät passning) och leveransen till jobbets mapp (JSON och klippen som <sha256>.mp4)
+//               Admins Mät passning), lobbybild och lobbyloop ur grundloopen (lobbymedia.json, spelmotorns härledning)
+//               och leveransen till jobbets mapp (JSON, lobbyfilerna och klippen som <sha256>.mp4)
 //   import      dealern i Admin: workern anropar Admins importväg (POST /studio/api/jobs/<id>/import, Bearer
 //               STUDIO_WORKER_ADMIN_TOKEN) tills den svarar done; Admin-servern gör importen med sina egna funktioner
 //
@@ -24,7 +26,8 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { studioJobBlobKey } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
 import { SNABB_BETALDA, SNABB_PLAN_SCHEMA } from '../../../packages/studio-registry/server/snabb-chain.mjs';
 import { REQUIREMENTS, REQUIREMENT_TEXT, createStepRunner, failure } from './snabblage.mjs';
-import { SNABB_PASSNING_JSON, planSnabbImport, snabbImportPreflight } from '../../../apps/studio/lib/dealers/snabb-import-plan.mjs';
+import { SNABB_LOBBY_FILES, SNABB_LOBBY_JSON, SNABB_LOBBY_SCHEMA, SNABB_PASSNING_JSON, planSnabbImport, snabbImportPreflight } from '../../../apps/studio/lib/dealers/snabb-import-plan.mjs';
+import { deriveLobbyMediaFiles } from '../../../packages/presentation/server/lobby-media-derivation.mjs';
 import { matPassning } from '../pipelines/snabblage/lib/passning.mjs';
 import { snabbStepState, stepReservation } from './snabb-cap.mjs';
 
@@ -39,15 +42,15 @@ export const SNABB_KLADSEL = 'vit skjorta och svart väst';
 const PLAGG = /skjorta|blus|kavaj|blazer|väst|tröja|klänning|kostym|t-shirt|pikétröja/i;
 /** Vad varje steg kräver i en riktig körning (bibliotekets krav; klippkartan som paketets utan material). */
 export const SNABB_REQUIREMENTS = Object.freeze({ portratt: [...REQUIREMENTS.portratt], dealer: [...REQUIREMENTS.dealer], klippkarta: ['ffprobe', 'repo', 'skript'] });
-/** Ungefärlig tid i minuter som sidan visar (dealern: fem aleph2-block, vila, sex wan3-klipp och efterarbetet). */
-export const SNABB_TID = Object.freeze({ riktig: { min: 30, max: 60 }, prov: { min: 1, max: 5 } });
+/** Ungefärlig tid i minuter som sidan visar (dealern: fem aleph2-block, tolv wan3-klipp och efterarbetet). */
+export const SNABB_TID = Object.freeze({ riktig: { min: 40, max: 75 }, prov: { min: 1, max: 5 } });
 const LABEL = Object.freeze({ plan: 'Plan och kostnad', portratt: 'Porträtt', dealer: 'Dealerns klipp', klippkarta: 'Klippkarta och leverans' });
 const TEXT = Object.freeze({ runway: 'Runway-nyckeln (RUNWAY_API_KEY) i jobbtjänsten',
   admin: 'Importen till Admin: STUDIO_WORKER_ADMIN_TOKEN och CROUPIER_PUBLIC_ORIGIN i jobbtjänsten (nyckeln också i Admin)' });
 /** Importvägen i Admin för ett jobb (apps/studio/lib/snabb-import-route.mjs). */
 export const snabbImportUrl = (origin, jobId) => `${origin}/studio/api/jobs/${jobId}/import`;
 const IMPORT_TEXT = Object.freeze({ dealer: 'Dealern skapas', clips: 'Klippen läggs in', timing: 'Speltiden mäts', bindings: 'Facken, landningarna och vilan ställs in',
-  fit: 'Den uppmätta passningen sparas', klar: 'Klart' });
+  fit: 'Den uppmätta passningen sparas', lobby: 'Lobbymedia sparas', klar: 'Klart' });
 /** Ett anrop till Admins import får som mest så här lång tid (Admin arbetar 45 s per anrop). */
 const IMPORT_CALL_MS = 150_000, IMPORT_CALLS = 400, IMPORT_RETRIES = 5;
 const STOPP = Object.freeze({
@@ -96,7 +99,7 @@ export function paidInJournals(journals, { jobPrice, stepPrice }) {
 }
 
 export function createSnabbKind({ jobBlob = null, chainJobs = null, stepState = snabbStepState, pauseMs = 400, fetchImpl = (...args) => fetch(...args), retryMs = 10_000, dropRetryMs = 120_000,
-  passning = matPassning, ...options } = {}) {
+  passning = matPassning, lobbymedia = deriveLobbyMediaFiles, ...options } = {}) {
   const runner = createStepRunner(options);
   const paths = namn => {
     const dealer = join(runner.roots.nyDealer, namn), s = join(dealer, 'snabblage');
@@ -108,9 +111,15 @@ export function createSnabbKind({ jobBlob = null, chainJobs = null, stepState = 
     try { return JSON.parse(await readFile(paths(namn).plan, 'utf8')); }
     catch { throw failure('snabb_plan_saknas', 'planen för dealern finns inte i jobbtjänsten; gör om från början'); }
   }
+  // Kostnaden per betalt steg, och dealerstegets delar (raden Till och från bord är frivillig men räknas fullt i taket).
+  const DELAR = Object.freeze([['tillbord', 'Till och från bord', /^dealer-(?:tillbord|franbord)-/]]);
   const chainCost = plan => SNABB_BETALDA.map(steg => {
     const row = plan.steg?.find(item => item.id === steg);
-    return { steg, hogst: Number(row?.ovre ?? 0), forvantat: Number(row?.forvantat ?? 0) };
+    const delar = DELAR.map(([del, rubrik, id]) => {
+      const jobb = (row?.jobb ?? []).filter(job => id.test(job.id));
+      return { del, rubrik, jobb: jobb.length, hogst: jobb.reduce((sum, job) => sum + Number(job.ovre ?? 0), 0), forvantat: jobb.reduce((sum, job) => sum + Number(job.forvantat ?? 0), 0) };
+    }).filter(del => del.jobb);
+    return { steg, hogst: Number(row?.ovre ?? 0), forvantat: Number(row?.forvantat ?? 0), ...(delar.length ? { delar } : {}) };
   });
   // Kostnadstaket (payload.tak) är kedjans godkända tak, satt av Admin-servern. Före varje betalt steg
   // räknas det som faktiskt har dragits i hela kedjan (BETALT i kedjans journaler, alla försök, osäkra utfall med
@@ -238,7 +247,11 @@ export function createSnabbKind({ jobBlob = null, chainJobs = null, stepState = 
       await journal.step('visa', 'Spara referensbild och vila för förhandsvisning', async () => {
         await upload(journal, 'referensbild.png', join(where.dealer, 'generated', 'pose', `${p.namn}_vila.png`), 'image/png');
         await upload(journal, 'vila.mp4', join(where.dealer, 'vila', `${p.namn}_vila_andning_01.mp4`), 'video/mp4');
+        await upload(journal, 'till-bord.mp4', join(where.dealer, 'scen', `${p.namn}_scen_enter_01.mp4`), 'video/mp4');
+        await upload(journal, 'fran-bord.mp4', join(where.dealer, 'scen', `${p.namn}_scen_exit_01.mp4`), 'video/mp4');
       });
+      const tb = result?.steg?.tillbord;
+      if (tb && tb.status !== 'klar') await journal.note(`Till och från bord: ${tb.klara?.length ? `bara ${tb.klara.map(s => (s === 'enter' ? 'till bord' : 'från bord')).join(' och ')}` : 'inget klipp godkändes'}; de är frivilliga och dealern påverkas inte (05-dealer/tillbord/val.json).`);
     }
     return { summary: send ? `Dealerns klipp för ${p.etikett} är klara${utan.length ? ` (utan ${utan.join(' och ')})` : ''}.` : `Provläge: dealerns klipp för ${p.etikett} är planerade (${status}), inget skickat.` };
   }
@@ -254,23 +267,49 @@ export function createSnabbKind({ jobBlob = null, chainJobs = null, stepState = 
     const result = await runner.run({ namn: p.namn, steg: 'klippkarta' }, { journal, signal, workDir, env, label: LABEL.klippkarta });
     const leverans = result.leverans;
     if (!leverans?.klipp?.length) throw failure('snabb_steg_ej_klart', 'klippkartan gav ingen leverans');
+    // Importens plan för leveransen (samma som Admin gör): passningen och lobbymedia utgår från dess grundloop.
+    const paths = new Map(leverans.klipp.map(row => [row.rel, row.path]));
+    const importPlan = async () => {
+      const json = new Map();
+      for (const row of leverans.json) json.set(row.rel, JSON.parse(await readFile(row.path, 'utf8')));
+      const index = { schema: leverans.schema, namn: leverans.namn, prov: false, json: leverans.json.map(({ rel, artifact }) => ({ rel, artifact })),
+        klipp: leverans.klipp.map(({ rel, sha256: sha, size, artifact, v3Artifact }) => ({ rel, sha256: sha, size, artifact, ...(v3Artifact ? { v3: v3Artifact } : {}) })) };
+      return planSnabbImport({ dealer: { id: p.namn, label: p.etikett }, leverans: index, klippkarta: json.get('klippkarta.json'), vila: json.get('vila.json') ?? null,
+        filmedProfile: json.get('admin_export/filmed_profile.json'), dealerManifest: json.get('dealer_manifest.json') ?? null });
+    };
     // Passningen mäts här, på leveransens filer, med spelmotorns mätning. Går den inte att mäta blir leveransen ändå
     // klar: importen lämnar då klippen utan passning och Admin visar dem som inte mätta.
     const fit = await journal.step('passning', 'Mät klippens passning mot grundloopen', async () => {
       try {
-        const json = new Map();
-        for (const row of leverans.json) json.set(row.rel, JSON.parse(await readFile(row.path, 'utf8')));
-        const index = { schema: leverans.schema, namn: leverans.namn, prov: false, json: leverans.json.map(({ rel, artifact }) => ({ rel, artifact })),
-          klipp: leverans.klipp.map(({ rel, sha256: sha, size, artifact, v3Artifact }) => ({ rel, sha256: sha, size, artifact, ...(v3Artifact ? { v3: v3Artifact } : {}) })) };
-        const plan = planSnabbImport({ dealer: { id: p.namn, label: p.etikett }, leverans: index, klippkarta: json.get('klippkarta.json'), vila: json.get('vila.json') ?? null,
-          filmedProfile: json.get('admin_export/filmed_profile.json'), dealerManifest: json.get('dealer_manifest.json') ?? null });
-        const paths = new Map(leverans.klipp.map(row => [row.rel, row.path]));
+        const plan = await importPlan();
         const value = await passning({ plan, pathOf: rel => paths.get(rel), ffmpeg: runner.tools?.ffmpeg, ffprobe: runner.tools?.ffprobe, signal });
         if (value) await journal.note(`Passning: ${value.klipp.length} klipp mätta mot grundloopen${value.omatta.length ? `, ${value.omatta.length} gick inte att mäta (${[...new Set(value.omatta.map(row => row.code))].join(', ')})` : ''}.`);
         return value;
       } catch (error) {
         if (signal.aborted) throw error;
         await journal.note(`Passningen kunde inte mätas (${String(error?.code ?? error?.message ?? error).slice(0, 120)}); klippen importeras utan passning och mäts i Admin.`);
+        return null;
+      }
+    });
+    // Lobbybild (720² JPEG) och lobbyloop (540² MP4 utan ljud) ur grundloopen med spelmotorns egen härledning, samma som
+    // Admins automatiska lobbymedia. Importen sparar och binder dem; går det inte blir dealern ändå klar, och Admin tar
+    // fram dem när grundloopen sparas.
+    const lobby = await journal.step('lobbymedia', 'Ta fram lobbybild och lobbyloop ur grundloopen', async () => {
+      try {
+        const plan = await importPlan();
+        const base = plan.items.find(item => item.key === plan.bases[0]);
+        const basePath = base ? paths.get(base.rel) : null;
+        if (!basePath) throw failure('snabb_lobbymedia', 'grundloopen saknas i leveransen');
+        const files = await lobbymedia({ basePath, metadata: base.classification, ffmpeg: runner.tools?.ffmpeg, ffprobe: runner.tools?.ffprobe, signal });
+        const row = (part, kind) => ({ artifact: SNABB_LOBBY_FILES[kind].artifact, contentType: SNABB_LOBBY_FILES[kind].contentType, sha256: sha256(part.bytes), size: part.bytes.length,
+          width: part.width, height: part.height, ...(part.video ? { video: part.video } : {}) });
+        const value = { schema: SNABB_LOBBY_SCHEMA, namn: p.namn, source: { rel: base.rel, sha256: base.sha256 }, still: row(files.still, 'still'), loop: files.loop ? row(files.loop, 'loop') : null,
+          crop: files.crop ?? null, measure: files.measure ?? null, warnings: files.warnings ?? [] };
+        await journal.note(`Lobbymedia: lobbybild ${value.still.width}×${value.still.height}${value.loop ? ` och lobbyloop ${value.loop.width}×${value.loop.height}` : ''} ur grundloopen${value.warnings.length ? ` (${value.warnings.join(', ')})` : ''}.`);
+        return { value, still: files.still.bytes, loop: files.loop?.bytes ?? null };
+      } catch (error) {
+        if (signal.aborted) throw error;
+        await journal.note(`Lobbymedia kunde inte tas fram (${String(error?.code ?? error?.message ?? error).slice(0, 120)}); Admin tar fram dem när grundloopen sparas.`);
         return null;
       }
     });
@@ -287,13 +326,19 @@ export function createSnabbKind({ jobBlob = null, chainJobs = null, stepState = 
         if (row.v3) await journal.artifact(row.v3Artifact, await readFile(row.v3), { contentType: 'application/json' });
       }
       if (fit) await journal.artifact(SNABB_PASSNING_JSON, `${JSON.stringify(fit, null, 2)}\n`, { contentType: 'application/json' });
+      if (lobby) {
+        await journal.artifact(lobby.value.still.artifact, lobby.still, { contentType: lobby.value.still.contentType });
+        if (lobby.loop) await journal.artifact(lobby.value.loop.artifact, lobby.loop, { contentType: lobby.value.loop.contentType });
+        await journal.artifact(SNABB_LOBBY_JSON, `${JSON.stringify(lobby.value, null, 2)}\n`, { contentType: 'application/json' });
+      }
       const index = { schema: leverans.schema, namn: leverans.namn, prov: false,
-        json: [...leverans.json.map(({ rel, artifact }) => ({ rel, artifact })), ...(fit ? [{ rel: SNABB_PASSNING_JSON, artifact: SNABB_PASSNING_JSON }] : [])],
+        json: [...leverans.json.map(({ rel, artifact }) => ({ rel, artifact })), ...(fit ? [{ rel: SNABB_PASSNING_JSON, artifact: SNABB_PASSNING_JSON }] : []),
+          ...(lobby ? [{ rel: SNABB_LOBBY_JSON, artifact: SNABB_LOBBY_JSON }] : [])],
         klipp: leverans.klipp.map(({ rel, sha256: sha, size, artifact, v3Artifact }) => ({ rel, sha256: sha, size, artifact, ...(v3Artifact ? { v3: v3Artifact } : {}) })) };
       await journal.artifact('leverans.json', `${JSON.stringify(index, null, 2)}\n`, { contentType: 'application/json' });
     });
     const counts = result.klippkarta ?? {};
-    return { summary: `Klippkartan för ${p.etikett}: ${counts.klipp ?? leverans.klipp.length} klipp i facken, standardvila ${counts.vila ?? '–'}, ${counts.varianter ?? 0} varianter och ${counts.talfack ?? 0} talfack. Leveransen ligger i jobbets mapp.` };
+    return { summary: `Klippkartan för ${p.etikett}: ${counts.klipp ?? leverans.klipp.length} klipp i facken, standardvila ${counts.vila ?? '–'}, ${counts.varianter ?? 0} varianter och ${counts.talfack ?? 0} talfack${counts.tillbord ? `, ${counts.tillbord === 2 ? 'till och från bord' : 'ett av till och från bord'} (grön skärm, frivilliga)` : ''}${lobby ? ', lobbymedia ur grundloopen' : ''}. Leveransen ligger i jobbets mapp.` };
   }
 
   // Importen till Admin: workern anropar Admins importväg tills den svarar done. Varje anrop gör en begränsad del,

@@ -28,8 +28,9 @@ export default {
       .map(route => [route, ['../../ops/neon-game/product-schema.sql', '../../ops/neon-studio/*.sql',
         // This worker runs as an unbundled Node module. Trace its runtime imports
         // explicitly, including Sharp's native binaries and transitive helpers.
-        // Lobbymedia inspects its stored files in the dealer routes and, after a save, in the project route.
-        ...(['/api/layer-assets/**','/api/videos/**','/api/forge/**','/api/dealers/**','/api/project'].includes(route)?['./lib/layer-media-inspection-worker.mjs','./lib/mp4-media-timing.mjs',
+        // Lobbymedia inspects its stored files in the dealer routes, after a save in the project route, and in the
+        // snabb import (/api/jobs/<id>/import, apps/studio/lib/dealers/snabb-import.mjs).
+        ...(['/api/layer-assets/**','/api/videos/**','/api/forge/**','/api/dealers/**','/api/project','/api/jobs/**'].includes(route)?['./lib/layer-media-inspection-worker.mjs','./lib/mp4-media-timing.mjs',
           '../../packages/presentation/contracts/background-audio.mjs',
           './node_modules/mediabunny/package.json','./node_modules/mediabunny/dist/modules/**/*.js',
           './node_modules/sharp/package.json','./node_modules/sharp/dist/**/*',

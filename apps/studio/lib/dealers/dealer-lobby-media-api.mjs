@@ -132,21 +132,16 @@ export const LOBBY_MEDIA_AUTO_TIMING=Object.freeze({delayMs:10_000,busyRetryMs:2
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const codeOf=error=>typeof error?.code==='string'&&/^[a-z][a-z0-9_]{0,99}$/.test(error.code)?error.code:'lobby_media_unavailable';
 
-export function createDealerLobbyMediaApi({authorize,config,repository,mutationTransaction,env=process.env,inspectMedia=inspectLayerMedia,
-  privateMedia={get:getPrivateMedia,put:putPrivateMedia,delete:deletePrivateMedia},newId=randomUUID,now=()=>new Date().toISOString(),
-  deriver,sleep=wait,log=message=>console.warn(message)}={}) {
-  if (typeof authorize!=='function'||!config||!['/api/admin','/studio/api/admin'].includes(config.apiBase)
-    ||!repository?.readDocument||!repository?.saveDocument||!repository?.getMedia||typeof mutationTransaction!=='function') throw new StudioStorageError('studio_invalid_configuration',503);
-  const scope=validateStudioScope(config.scope),path=`${config.apiBase==='/api/admin'?'/api':'/studio/api'}/dealers/lobby-media`,autoPath=`${path}/auto`;
+/**
+ * Admins väg för att spara och binda en dealers lobbymedia, utan session: aktören och omprövningen kommer från den som
+ * anropar. Routen nedan ger sessionens administratör; snabbimporten (snabb-import.mjs) ger kedjans aktör och jobbets
+ * omprövning. Samma kontroller i båda: källan är dealerns sparade grundloop, filerna mäts efter lagringen, och bindningen
+ * görs med CAS på projektets revision.
+ */
+export function createLobbyMediaBinder({repository,mutationTransaction,env=process.env,inspectMedia=inspectLayerMedia,
+  privateMedia={get:getPrivateMedia,put:putPrivateMedia,delete:deletePrivateMedia},newId=randomUUID,now=()=>new Date().toISOString()}={}) {
+  if (!repository?.readDocument||!repository?.saveDocument||!repository?.getMedia||typeof mutationTransaction!=='function') throw new StudioStorageError('studio_invalid_configuration',503);
   const mediaOptions={env:Object.freeze({...env}),cacheDir:join(tmpdir(),'croupier-private-media')};
-  const engine=deriver??createEngineLobbyMediaDeriver({env});
-  // The same staff gate as the layer-asset upload and the scene export: admin or superadmin in this scope.
-  async function staff(request) {
-    const session=await authorize(request);
-    if (!session||!['admin','superadmin'].includes(session.role)
-      ||canonicalStudioJson(validateStudioScope(session.scope))!==canonicalStudioJson(scope)) throw new StudioStorageError('studio_request_rejected',403);
-    return Object.freeze({user:validateActor(session.user),role:session.role});
-  }
   /** The source must be the dealer's saved base loop: the lobby shows the dealer as the table does. */
   async function assertSource(project,dealerId,source) {
     const record=await repository.getMedia(source.id),metadata=record?.classification;
@@ -172,10 +167,12 @@ export function createDealerLobbyMediaApi({authorize,config,repository,mutationT
   }
   /**
    * Stores the files as `portrait` materials and binds them on the dealer with CAS on input.expectedRevision; the one
-   * path for the manual route and the automatic one. `onlyMissing` refuses a dealer that already has lobbymedia
-   * (lobby_media_exists). What was stored is removed again when the binding does not commit: no half-bound post.
+   * path for the manual route, the automatic one and the snabb import. `onlyMissing` refuses a dealer that already has
+   * lobbymedia (lobby_media_exists). `stillAuthorized()` runs before anything is stored and again inside the commit; it
+   * throws to refuse. What was stored is removed again when the binding does not commit: no half-bound post.
    */
-  async function bind({principal,request,input,signal,onlyMissing=false}) {
+  async function bind({actor,stillAuthorized,input,signal,onlyMissing=false}) {
+    if (typeof stillAuthorized!=='function') throw new StudioStorageError('studio_request_rejected',403);
     const stored=[];
     try {
       const captured=await repository.readDocument('project');
@@ -187,7 +184,6 @@ export function createDealerLobbyMediaApi({authorize,config,repository,mutationT
       if (onlyMissing&&dealer.lobby) lobbyFail('lobby_media_exists');
       await assertSource(project,input.dealerId,input.source);
       // Re-authorize right before anything is stored, as the upload does before its commit.
-      const stillAuthorized=async()=>{ const current=await staff(request);if (current.user!==principal.user||current.role!==principal.role) throw new StudioStorageError('studio_request_rejected',403);return true; };
       await stillAuthorized();
       // The game server must read the material role and the dealer binding before any byte is stored (capability v47).
       if (typeof repository.withMutationContext==='function') await repository.withMutationContext(()=>{},{kind:'project',value:{layerAssets:[{schemaVersion:1,role:LOBBY_MEDIA_ROLE}],dealers:[{id:input.dealerId,lobby:null}]}});
@@ -200,14 +196,14 @@ export function createDealerLobbyMediaApi({authorize,config,repository,mutationT
       const replaced=value=>withLobbyMedia(value,input.dealerId,{records,lobby},archivedAt,{archive});
       const presentationMutation={kind:'project',value:replaced(project)};
       // The save is the receipt: the project journal (document_history, audit_events save_document) keeps the
-      // previous value with this administrator as actor, and the materials carry "<Dealer> · lobbybild v<n>".
+      // previous value with this actor, and the materials carry "<Dealer> · lobbybild v<n>".
       const saved=await mutationTransaction(async()=>{
         await stillAuthorized();
         return repository.transaction(async()=>{
           const current=await repository.readDocument('project');
           if (!current) throw new StudioStorageError('studio_document_missing',404);
           if (current.revision!==captured.revision) throw new StudioStorageError('studio_conflict',409);
-          const next=replaced(current.value),options={expectedRevision:current.revision,actor:principal.user,layerMeasurementAuthority};
+          const next=replaced(current.value),options={expectedRevision:current.revision,actor,layerMeasurementAuthority};
           return (next.layerAssetTrash??[]).length!==(current.value.layerAssetTrash??[]).length
             ?repository.saveDealerLifecycle(next,options):repository.saveDocument('project',{...options,value:next});
         },{presentationMutation});
@@ -224,6 +220,30 @@ export function createDealerLobbyMediaApi({authorize,config,repository,mutationT
       }
       throw error;
     }
+  }
+  return Object.freeze({bind,assertSource,configured:()=>isCloudMediaConfigured(mediaOptions.env)});
+}
+
+export function createDealerLobbyMediaApi({authorize,config,repository,mutationTransaction,env=process.env,inspectMedia=inspectLayerMedia,
+  privateMedia={get:getPrivateMedia,put:putPrivateMedia,delete:deletePrivateMedia},newId=randomUUID,now=()=>new Date().toISOString(),
+  deriver,sleep=wait,log=message=>console.warn(message)}={}) {
+  if (typeof authorize!=='function'||!config||!['/api/admin','/studio/api/admin'].includes(config.apiBase)
+    ||!repository?.readDocument||!repository?.saveDocument||!repository?.getMedia||typeof mutationTransaction!=='function') throw new StudioStorageError('studio_invalid_configuration',503);
+  const scope=validateStudioScope(config.scope),path=`${config.apiBase==='/api/admin'?'/api':'/studio/api'}/dealers/lobby-media`,autoPath=`${path}/auto`;
+  const mediaOptions={env:Object.freeze({...env})};
+  const engine=deriver??createEngineLobbyMediaDeriver({env});
+  const binder=createLobbyMediaBinder({repository,mutationTransaction,env,inspectMedia,privateMedia,newId,now}),assertSource=binder.assertSource;
+  // The same staff gate as the layer-asset upload and the scene export: admin or superadmin in this scope.
+  async function staff(request) {
+    const session=await authorize(request);
+    if (!session||!['admin','superadmin'].includes(session.role)
+      ||canonicalStudioJson(validateStudioScope(session.scope))!==canonicalStudioJson(scope)) throw new StudioStorageError('studio_request_rejected',403);
+    return Object.freeze({user:validateActor(session.user),role:session.role});
+  }
+  /** The session's administrator binds; the same administrator must still be signed in before the store and the commit. */
+  function bind({principal,request,input,signal,onlyMissing=false}) {
+    const stillAuthorized=async()=>{ const current=await staff(request);if (current.user!==principal.user||current.role!==principal.role) throw new StudioStorageError('studio_request_rejected',403);return true; };
+    return binder.bind({actor:principal.user,stillAuthorized,input,signal,onlyMissing});
   }
   /** The dealer's saved base loop record when it is a valid source, otherwise null. */
   async function baseRecord(project,dealerId) {

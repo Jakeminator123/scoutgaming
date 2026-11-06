@@ -64,7 +64,8 @@ async function main() {
     const { leveransFiler } = await import('./lib/leverans.mjs');
     const kk = await byggKlippkarta(ctx);
     return { files: { 'status.json': L.status }, steg: { status: 'klar' }, leverans: leveransFiler(ctx, kk, { label: plan.indata?.etikett ?? indata.etikett ?? namn }),
-      klippkarta: { klipp: kk.counts?.clips ?? kk.clips?.length ?? 0, vila: kk.vila?.[0] ?? null, varianter: kk.behaviours?.length ?? 0, talfack: kk.speechSlots?.length ?? 0 } };
+      klippkarta: { klipp: kk.counts?.clips ?? kk.clips?.length ?? 0, vila: kk.vila?.[0] ?? null, varianter: kk.behaviours?.length ?? 0, talfack: kk.speechSlots?.length ?? 0,
+        tillbord: (kk.clips ?? []).filter(c => c.frivillig === true && c.eventId === 'transition.scene').length } };
   }
   const fn = S.STEGFUNKTION[steg];
   if (!fn) throw new Error(`okänt steg ${steg}`);

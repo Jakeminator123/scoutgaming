@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { bakgrundPrompt, portrattPrompt, stolPrompt, tolkaBord, tolkaDealer, tolkaRum, tolkaStol } from './beskrivning.mjs';
 import { BLOCK, PRIS, aleph2, usd, wan3 } from './kostnad.mjs';
+import { tillBordJobb, TILLBORD_REGEL } from './tillbord.mjs';
 import { sha256, sha256File } from './util.mjs';
 
 export const STEG = ['portratt', 'bakgrund', 'bord', 'stol', 'dealer', 'placering', 'scen', 'entre', 'loopar', 'lobbymedia', 'paket', 'publicera'];
@@ -50,6 +51,7 @@ export function normaliseraIndata(raw) {
     adminId: raw.adminId ?? namn, etikett: raw.etikett ?? namn.split('-').map(s => s.charAt(0).toUpperCase() + s.slice(1)).join(' '),
     rumsnamn: raw.rumsnamn ?? null,
     kandidater, zonerMax: raw.zonerMax ?? FORVAL.zonerMax, beteenden: raw.beteenden ?? FORVAL.beteenden, gest: raw.gest !== false, vilaCykler: raw.vilaCykler ?? FORVAL.vilaCykler,
+    tillBord: raw.tillBord !== false,
   };
 }
 export const indataSha = indata => sha256(Buffer.from(JSON.stringify({ ...indata, skapad: undefined })));
@@ -107,6 +109,10 @@ export function planera(indata, { roots = {} } = {}) {
     ...letters(k.beteende).map(c => job(`dealer-andning-${c}`, 'wan3 (auto_1080p)', '/v1/image_to_video', wan3(5), 'standardvilan (grundloopen, bara andas), första = sista ruta = VILA')),
     ...indata.beteenden.flatMap(b => letters(k.beteende).map(c => job(`dealer-${b}-${c}`, 'wan3 (auto_1080p)', '/v1/image_to_video', wan3(5), `beteendevariant "${b}", första = sista ruta = VILA`))),
     ...(indata.gest ? letters(k.beteende).map(c => job(`dealer-gest-${c}`, 'wan3 (auto_1080p)', '/v1/image_to_video', wan3(5), 'tyst gest (pekar på munnen) för de tio talfacken, första = sista ruta = VILA')) : []),
+    // Till bord och från bord (transition.scene/enter, /exit): dealerklipp på grön skärm, frivilliga. En indata från före
+    // 2026-11-06 saknar fältet (undefined) och får dem inte, så att en redan godkänd plan behåller sin kostnad.
+    ...(indata.tillBord === true ? tillBordJobb(letters(k.entre)).map(t => job(t.id, 'wan3 (auto_1080p)', '/v1/image_to_video', t.credits,
+      t.riktning.situation === 'enter' ? 'till bord (Dealer kommer in): första = tom grön ruta, sista = VILA' : 'från bord (Dealer går ut): första = VILA, sista = tom grön ruta')) : []),
   ];
   steg.push({ nr: 5, id: 'dealer', rubrik: 'Dealer (Dealer Factory v1.7.0 + vila, varianter, gest)', betalt: true, jobb: dealerJobs,
     indata: { beskrivning: dealerEn, klader: D.kladerEn, harfarg: D.harfarg, kladfarg: D.kladfarg, bank: 'bank/paow-v1 (5 block, VILA.png, plan.json, Kevins profil)', vilaKalla: '<namn>_vila.png (ruta 0 ur block_01) som första och sista ruta' },
@@ -117,10 +123,12 @@ export function planera(indata, { roots = {} } = {}) {
       `Grundloopen: av ${k.beteende} wan3-kandidater väljs den med lägst söm (MAD sista→första) bland dem som börjar och slutar i VILA (siluett-IoU ≥ 0,94), har golvet ≤ 0,5 % och står still med händerna (siluettändring < 1 % och luma < 1,5 % mot ruta 0, vila-matning.md).`,
       'Varianter och gest: siluett-IoU mot VILA ≥ 0,94 i första och sista rutan, golvet ≤ 0,5 %, och rörelse i målregionen (ögon för blinkar, huvud/hand för kliar-huvud, hand vid munnen för gesten). Högst rörelse bland godkända vinner.',
       'Fabrikens vila (fingrar) blir varianten ror-handerna (gratis).',
+      ...(indata.tillBord === true ? [`Till bord och från bord (frivilliga, ${k.entre} kandidater per riktning): ${TILLBORD_REGEL}`] : []),
     ],
-    utdata: ['admin_export/klipp/ (38)', 'admin_export/filmed_profile.json', `vila/${n}_vila_andning_01.mp4 (standard)`, `vila/${n}_vila_{ror-handerna,${indata.beteenden.join(',')}}_01.mp4 (variant)`, `gest/${n}_gest_mun_01.mp4`, 'klippkarta.json', 'vila.json'] });
+    utdata: ['admin_export/klipp/ (38)', 'admin_export/filmed_profile.json', `vila/${n}_vila_andning_01.mp4 (standard)`, `vila/${n}_vila_{ror-handerna,${indata.beteenden.join(',')}}_01.mp4 (variant)`, `gest/${n}_gest_mun_01.mp4`, ...(indata.tillBord === true ? [`scen/${n}_scen_{enter,exit}_01.mp4 (grön skärm, frivilliga)`] : []), 'klippkarta.json', 'vila.json'] });
   antaganden.push('Beteendevarianter och gest görs med wan3 auto_1080p (20 credits/s) med låst första och sista ruta = VILA i stället för gen4_turbo (720p, bara första rutan): klippen börjar och slutar då garanterat i vilan och behöver ingen fram-och-tillbaka-klippning. Det är klientens högsta kvalitet för bild till video (skript/entre-utgang/README.md).');
   antaganden.push('Standardvilan (grundloopen) görs som gesterna: wan3 auto_1080p, 5 s, med VILA som första och sista ruta. Då får den samma inramning som varianterna, gesten och blockens VILA-rutor och en sömlös skarv. Med aleph2 på paow_andas och bara referensbilden vid sekund 0 placerade modellen dealern fritt (Arga Clownen 2026-11-06: cirka 65 px högre och mindre än VILA).');
+  if (indata.tillBord === true) antaganden.push('Till bord och från bord görs som dealerklipp på grön skärm (Jakob 2026-11-06: ingen inbakad bakgrund), wan3 auto_1080p med en tom grön ruta (VILA-bilden utan dealern, kortskon kvar) i ena änden och VILA i den andra. Samma klipp passar då alla scener. De är frivilliga: ett underkänt par stoppar inte dealern, och importen lägger dem i Admin först när spelklienten kan spela dealerklipp i facket.');
   antaganden.push('Fabrikens 38 klipp görs exakt som Vera/Orbit (alla fem block, PAOW-banken). Talklipp, ElevenLabs och läppsynk ingår inte: de tio talfacken får den tysta gesten (capability v45).');
 
   // 6 placering
