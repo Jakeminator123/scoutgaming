@@ -1,0 +1,102 @@
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import test from 'node:test';
+import { addDealer, createEmptyProject, validateProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
+import { tableStandardFor } from '../../../../packages/presentation/contracts/table-standard.mjs';
+import { standardScene, standardBackgrounds } from '../../components/admin/dealer-table-flow.mjs';
+import { dropsMotion, sceneBackgrounds, sceneChanged, sceneFor, sceneHref, sceneTables, sceneTablesInUse, withBackground, withScene, withTable } from '../../components/admin/scene-edit.mjs';
+import { sceneRows, standardFourGaps } from '../../components/admin/scene-list.mjs';
+import { jsxRequire } from '../fixtures/jsx-require.mjs';
+import { NORDIC_J3_MANIFEST, OLIVE_J3_MANIFEST, T2_V2_MANIFEST, tableAssetFor } from '../fixtures/table-standard-manifests.mjs';
+
+const OLIVE = '22222222-2222-4222-8222-222222222222', NORDIC = '44444444-4444-4444-8444-444444444444', T2 = '11111111-1111-4111-8111-111111111111';
+const HALL = '55555555-5555-4555-8555-555555555555', BAR = '66666666-6666-4666-8666-666666666666', OWN = '77777777-7777-4777-8777-777777777777';
+const manifests = [OLIVE_J3_MANIFEST, NORDIC_J3_MANIFEST, T2_V2_MANIFEST];
+const backdrop = (id, label, extra = {}) => ({ schemaVersion: 1, id, role: 'background', label, sha256: 'b'.repeat(64), size: 48, contentType: 'image/png', pathname: `croupier/media/backgrounds/${id}/${'b'.repeat(64)}.png`, width: 1920, height: 1080, ...extra });
+const ownTable = { ...tableAssetFor({ ...OLIVE_J3_MANIFEST, sha256: 'd'.repeat(64) }, OWN, 'Marinblått bord (v2)'), width: 2046, height: 768 };
+
+/** Ett projekt med en dealer och en Standard 4-scen på olivbordet framför Hall. */
+function seed() {
+  const base = { ...addDealer(createEmptyProject(), 'clown', 'Clown'), revision: 'p1',
+    layerAssets: [tableAssetFor(OLIVE_J3_MANIFEST, OLIVE, 'Djupt olivbord J3 · oliv läder (2048×928)'), tableAssetFor(NORDIC_J3_MANIFEST, NORDIC, 'Djupt nordiskt bord J3 (2048×928)'), tableAssetFor(T2_V2_MANIFEST, T2, 'Bord 3D'), ownTable,
+      backdrop(HALL, 'Hall (V3)'), backdrop(BAR, 'Bar')] };
+  const standard = tableStandardFor({ dealerId: 'clown', project: base, manifests });
+  const plan = standardScene({ project: base, dealerId: 'clown', dealerLabel: 'Clown', background: standardBackgrounds(base).find(row => row.id === HALL), standard, newKey: () => '00000000-0000-4000-8000-000000000001' });
+  return { project: plan.project, lane: plan.project.lanes.at(-1) };
+}
+
+test('scenens adress och uppslag: ett trasigt eller okänt id är ingen scen', () => {
+  const { project, lane } = seed();
+  assert.equal(sceneHref('a b'), '/admin/ny/scenes/a%20b');
+  assert.equal(sceneFor(project, encodeURIComponent(lane.id)).id, lane.id);
+  assert.equal(sceneFor(project, 'saknas'), null);
+  assert.equal(sceneFor(project, '%E0%A4%A'), null);
+});
+
+test('borden att välja är de djupa breda standardborden, och scenens eget bord när det är ett annat', () => {
+  const { project, lane } = seed();
+  assert.deepEqual(sceneTables(project, lane), [{ id: OLIVE, name: 'Djupt olivbord J3', own: false }, { id: NORDIC, name: 'Djupt nordiskt bord J3', own: false }], '3D-bordet är inte djupt brett');
+  const custom = structuredClone(lane); custom.layers.table = { enabled: true, default: OWN, allowed: [OWN] };
+  assert.deepEqual(sceneTables(project, custom)[0], { id: OWN, name: 'Marinblått bord', own: true });
+});
+
+test('en annan bakgrund håller scenen fast och Standard 4, och rörelsen följer inte med', () => {
+  const { project, lane } = seed();
+  const moving = { ...structuredClone(lane), backgroundExperience: { backgroundId: HALL, media: [] } };
+  assert.deepEqual(sceneBackgrounds(project, moving).map(row => row.name), ['Bar', 'Hall']);
+  const next = withBackground(moving, moving, BAR);
+  assert.deepEqual(next.layers.background, { enabled: true, mode: 'image', default: BAR, allowed: [BAR] });
+  assert.equal(dropsMotion(moving, next), true);
+  assert.equal(sceneChanged(moving, next), true);
+  assert.deepEqual(standardFourGaps(next, project, manifests), []);
+  assert.doesNotThrow(() => validateProject(withScene(project, next)));
+  const back = withBackground(moving, next, HALL);
+  assert.deepEqual(Object.keys(back).at(-1), 'backgroundExperience', 'nycklarnas ordning skiljer, innehållet inte');
+  assert.equal(sceneChanged(moving, back), false, 'den sparade bakgrunden ger tillbaka rörelsen');
+});
+
+test('ett standardbord får sin uppmätta placering, också från ett eget bord', () => {
+  const { project, lane } = seed();
+  const custom = structuredClone(lane); custom.layers.table = { enabled: true, default: OWN, allowed: [OWN] }; custom.composition.desktop.table.y += .05;
+  custom.composition.blackjackTables = custom.composition.blackjackTables.map(row => ({ ...row, tableId: OWN }));
+  const start = withScene(project, custom);
+  assert.deepEqual(standardFourGaps(custom, start, manifests), ['bord', 'placering']);
+  const standard = tableStandardFor({ dealerId: 'clown', project: start, manifests, tableId: NORDIC });
+  const next = withTable(start, custom, NORDIC, standard);
+  assert.equal(next.layers.table.default, NORDIC);
+  assert.deepEqual(standardFourGaps(next, withScene(start, next), manifests), []);
+  assert.doesNotThrow(() => validateProject(withScene(start, next)));
+  assert.equal(withTable(start, custom, NORDIC, { ...standard, status: 'placement-missing' }), null, 'utan uppmätt placering byts inget');
+});
+
+test('spelborden som visar scenen pekar till sitt bolag, och arkiverade räknas inte', () => {
+  const catalog = { administration: { operators: [{ id: 'north', name: 'North' }], rooms: [{ id: 'r1', name: 'Bord 1', operatorId: 'north', compositionId: 's', state: 'live' },
+    { id: 'r2', name: 'Gammalt', operatorId: 'north', compositionId: 's', state: 'archived' }, { id: 'r3', name: 'Annat', operatorId: 'north', compositionId: 't', state: 'live' }] } };
+  assert.deepEqual(sceneTablesInUse(catalog, 's'), [{ id: 'r1', name: 'Bord 1', company: 'North', href: '/admin/ny/companies/north' }]);
+  assert.deepEqual(sceneTablesInUse(null, 's'), []);
+});
+
+test('listans kort leder till scenens sida, och sidan ritas med kortets märke', async () => {
+  const { project, lane } = seed();
+  const rows = sceneRows({ states: [], project, rooms: [] });
+  assert.equal(rows.unused[0].href, sceneHref(lane.id));
+  const require = createRequire(import.meta.url), React = require('react'), { renderToStaticMarkup } = require('react-dom/server');
+  const seen = [];
+  const overrides = { '@/components/admin/scene-edit.mjs': await import('../../components/admin/scene-edit.mjs'), '@/components/admin/scene-list.mjs': await import('../../components/admin/scene-list.mjs'),
+    '@/components/admin/scene-editor': { SceneEditor: props => { seen.push(props); return React.createElement('i'); } },
+    '@/lib/admin-pages': { readAdminCatalog: async () => ({ administration: { rooms: [] } }), readAdminSaved: async () => ({ project }), readAdminDealerStudios: async () => ({ states: [] }) },
+    'next/navigation': { notFound() { throw new Error('not-found'); } } };
+  const Page = jsxRequire(import.meta.url, overrides)('../../app/admin/ny/scenes/[id]/page.tsx').default;
+  renderToStaticMarkup(await Page({ params: Promise.resolve({ id: lane.id }) }));
+  assert.deepEqual([seen[0].sceneId, seen[0].name, seen[0].badge.label], [lane.id, 'Clown · Hall', 'Blandad'], 'utan manifest går placeringen inte att jämföra');
+  assert.equal(seen[0].gaps, 'Avviker: placering');
+  await assert.rejects(Page({ params: Promise.resolve({ id: 'saknas' }) }), /not-found/);
+});
+
+test('sidans verktyg ritas innan scenen är läst, med Spara avstängd', () => {
+  const require = createRequire(import.meta.url), React = require('react'), { renderToStaticMarkup } = require('react-dom/server');
+  const { SceneEditor } = jsxRequire(import.meta.url, { 'next/navigation': { useRouter: () => ({ refresh() {} }) } })('../../components/admin/scene-editor.tsx');
+  const html = renderToStaticMarkup(React.createElement(SceneEditor, { sceneId: 's', name: 'Clown · Hall', badge: { label: 'Standard 4', tone: 'ok' }, gaps: null }));
+  assert.match(html, /Clown · Hall/); assert.match(html, /Standard 4/); assert.match(html, /Läser scenen/);
+  assert.match(html, /<button[^>]*disabled=""[^>]*>Spara</);
+});

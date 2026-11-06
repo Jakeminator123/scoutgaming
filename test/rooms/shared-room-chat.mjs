@@ -39,7 +39,7 @@ const snapshot = (over = {}) => ({ contract: 'blackjack-table/1', roomId: 'room-
 const binding = { actorId: 'player-a', sessionId: 'player-' + 'f'.repeat(64), operatorId: 'operator-a', roomId: 'room-a', packageRevision: 2, expiresAt: Date.now() + 60000 };
 
 const roomContext = Object.freeze({ operatorSlug: 'kasino', roomId: 'room-a', packageRevision: 2, dealerId: 'paow' });
-async function fixture(t, { settings = { speechUrl: 'https://director.invalid', speechToken: 'token' }, read = () => snapshot(), decide, now, speech = null, react = null, reactionWaitMs, onTiming, others = {}, contextOverride = () => ({}), acknowledgeDealerPlayback } = {}) {
+async function fixture(t, { settings = { speechUrl: 'https://director.invalid', speechToken: 'token' }, read = () => snapshot(), decide, now, speech = null, react = null, reactionWaitMs, onTiming, others = {}, contextOverride = () => ({}), acknowledgeDealerPlayback, memory = null, playerName = null, onMemoryProblem = null, who = binding } = {}) {
   const emitted = [], decided = [], contexts = [], members = [], spoken = [], reactions = [];
   let engineOrigin, clock = 1000;
   // chatMember is the unlocked admission read; chatContext stands for the locked read (room lock,
@@ -52,12 +52,12 @@ async function fixture(t, { settings = { speechUrl: 'https://director.invalid', 
       const other = others[request.headers.get('cookie')];
       if (other) return { binding: other, snapshot: read('member', members.length) };
       if (request.headers.get('cookie') !== cookie) throw Object.assign(Error('private'), { statusCode: 401 });
-      return { binding, snapshot: read('member', members.length) };
+      return { binding: who, snapshot: read('member', members.length) };
     },
     async chatContext(request, { roomId }) {
       contexts.push(roomId);
       if (request.headers.get('cookie') !== cookie) throw Object.assign(Error('private'), { statusCode: 401 });
-      return { binding, dealerId: 'paow', presentationContext: roomContext, snapshot: read('locked', contexts.length), ...contextOverride(contexts.length) };
+      return { binding: who, dealerId: 'paow', presentationContext: roomContext, snapshot: read('locked', contexts.length), ...contextOverride(contexts.length) };
     },
     emitChat: (roomId, entry) => emitted.push({ roomId, ...entry }),
     emitReaction: (roomId, reaction) => reactions.push({ roomId, reaction }),
@@ -75,7 +75,7 @@ async function fixture(t, { settings = { speechUrl: 'https://director.invalid', 
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   engineOrigin = `http://127.0.0.1:${server.address().port}`;
   chat = createSharedRoomChat({ service, origin, engineOrigin, settingsProvider: () => settings, now: now ?? (() => clock), speech, react, ...(reactionWaitMs === undefined ? {} : { reactionWaitMs }),
-    ...(onTiming ? { onTiming } : {}),
+    ...(onTiming ? { onTiming } : {}), memory, playerName, onMemoryProblem,
     decide: decide ?? (async (request, status) => { decided.push({ request, status });
       return { kind: 'generatedText', requestId: request.requestId, exactText: 'Du har sexton, jag skulle stanna.' }; }) });
   t.after(() => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); }));
@@ -146,6 +146,17 @@ test('a reaction slower than the answer wait reaches the room after the answer i
   const stale = await fixture(t, { reactionWaitMs: 20, react: async value => { await pause(120); return { ...reaction(value), configVersion: 'old-config' }; } });
   await frames(await stale.post(ask(), { headers: { accept: CHAT_REACTION_ACCEPT } })); await pause(250);
   assert.equal(stale.reactions.length, 0, 'a late reaction that is no longer current is discarded');
+});
+
+test('room chat advice that answers 4 s after the reply still reaches the room as a late reaction', async t => {
+  // The reaction's own advice time (shared-room-chat-reactions.mjs) is longer than the answer's wait; nothing here cuts it.
+  const h = await fixture(t, { react: async value => { value.onNoPhrase(); await pause(4000);
+    return { requestId: value.questionLineId, videoId: '20000000-0000-4000-8000-000000000002', sha256: '2'.repeat(64),
+      presentationContext: roomContext, configVersion: 'config-a', windowId: 'window-a', roundRevision: 'shared-room-a-round-4', expiresAt: 20000 }; } });
+  const result = (await frames(await h.post(ask(), { headers: { accept: CHAT_REACTION_ACCEPT } }))).at(-1);
+  assert.equal(result.decision.kind, 'generatedText'); assert.equal(result.decision.reaction, undefined);
+  await pause(4200);
+  assert.equal(h.reactions.length, 1); assert.equal(h.reactions[0].reaction.videoId, '20000000-0000-4000-8000-000000000002');
 });
 
 test('a member question streams NDJSON and reaches the room as question and dealer answer', async t => {
@@ -536,4 +547,100 @@ test('a listener who left the table or is in a new round cannot redeem the spoke
   state = 'left'; await assert.rejects(bob.check(req), /stale_round_revision/, 'left the table with the socket still open');
   state = 'next'; await assert.rejects(bob.check(req), /stale_round_revision/, 'a new round');
   state = 'seated'; await bob.check(req);
+});
+
+// Chat memory at the company's table (6 Nov 2026): the solo table's Postgres history and fact memory,
+// keyed by company, player and dealer. Real storage on PGlite; a new chat instance stands in for a deploy.
+async function memoryStorage(t) {
+  const [{ createPglitePool }, { createPostgresStore }, { createPlayerChatMemory }, { createPlayerProbeStore }, { createDefaultProbePolicy }] = await Promise.all([
+    import('../fixtures/pglite-pool.mjs'), import('../../services/game/storage/postgres-store.mjs'),
+    import('../../services/game/storage/async-player-chat-memory.mjs'), import('../../services/game/storage/async-player-probe-store.mjs'),
+    import('../../packages/presentation/contracts/probe-policy.mjs')]);
+  const pool = await createPglitePool(); t.after(() => pool.end());
+  const db = createPostgresStore({ pool }).db, chatMemory = await createPlayerChatMemory(db), probeStore = await createPlayerProbeStore(db, chatMemory);
+  const policy = createDefaultProbePolicy(), remembered = [];
+  const port = { begin: (scope, turn) => chatMemory.begin({ ...scope, ...turn }),
+    conversation: scope => probeStore.conversation(scope, policy), current: (scope, value) => probeStore.conversationCurrent(scope, value),
+    remember: async (scope, requestId, message) => { remembered.push({ scope, requestId, message }); } };
+  // One saved fact for a scope, through the store's own extraction commit.
+  const fact = async (scope, quote) => {
+    const source = { id: 'src-' + scope.playerId, text: quote, createdAt: Date.now() };
+    await probeStore.message(scope, source.id, source.text);
+    await probeStore.saveExtraction(scope, { generation: await probeStore.generation(scope), epoch: 0, sources: [source] },
+      [{ sourceId: source.id, topicId: 'name', quote, content: quote }], policy);
+  };
+  return { port, remembered, chatMemory, fact, settle: () => pause(150) };
+}
+const otherPlayer = { ...binding, actorId: 'player-b', sessionId: 'player-' + 'b'.repeat(64) };
+const otherCompany = { ...binding, operatorId: 'operator-b' };
+const answered = 'Du har sexton, jag skulle stanna.';
+
+test('memory: history survives a new instance and a publication; another player or company never sees it', async t => {
+  const storage = await memoryStorage(t);
+  const first = await fixture(t, { memory: storage.port });
+  await frames(await first.post(ask({ message: 'Jag heter Jakob.' }))); await storage.settle();
+  // Deploy (new chat instance, no process memory) and a publication (new configVersion).
+  const later = await fixture(t, { memory: storage.port, read: () => snapshot({ configVersion: 'config-b' }) });
+  await frames(await later.post(ask({ requestId: 'chat-2', message: 'Vem är jag?' }))); await storage.settle();
+  assert.deepEqual(later.decided[0].request.history, [{ role: 'user', text: 'Jag heter Jakob.' }, { role: 'assistant', text: answered }]);
+  // Negative: another player at the same company's table, and the same player at another company's table.
+  for (const who of [otherPlayer, otherCompany]) {
+    const other = await fixture(t, { memory: storage.port, who });
+    await frames(await other.post(ask({ requestId: 'chat-3', message: 'Vad heter jag?' })));
+    assert.deepEqual(other.decided[0].request.history, [], who.actorId + '@' + who.operatorId);
+    assert.equal(JSON.stringify(other.decided[0]).includes('Jakob'), false);
+  }
+  await storage.settle();
+  // Each scope kept only its own rows.
+  const rows = async scope => (await storage.chatMemory.profile({ dealerId: 'paow', ...scope })).history.length;
+  assert.equal(await rows({ playerId: 'player-a', operatorId: 'operator-a' }), 4);
+  assert.equal(await rows({ playerId: 'player-a', operatorId: 'operator-b' }), 2);
+  assert.equal(await rows({ playerId: 'player-b', operatorId: 'operator-a' }), 2);
+  assert.equal(await rows({ playerId: 'player-a' }), 0, 'the solo table is separate');
+});
+
+test('memory: a dealer with a persona gets its own facts and extraction; no persona, no facts; nothing leaks', async t => {
+  const storage = await memoryStorage(t);
+  const persona = createDealerPersonaContext({ label: 'Orbit', personaProfile: dealerPersonaProfileView({ id: 'paow' }).profile }, ['operator-a', 'room-a', 2, 'config-a']);
+  await storage.fact({ playerId: 'player-a', dealerId: 'paow', operatorId: 'operator-a' }, 'Jag heter Jakob');
+  const own = await fixture(t, { memory: storage.port, contextOverride: () => ({ persona }) });
+  await frames(await own.post(ask())); await storage.settle();
+  const status = own.decided[0].status;
+  assert.deepEqual(status.conversationMemory.facts.map(row => row.quote), ['Jag heter Jakob']);
+  assert.deepEqual(projectOpenClawGameStatus(status).conversationMemory.facts.map(row => row.quote), ['Jag heter Jakob'], 'the projection forwards it for a persona');
+  assert.deepEqual(storage.remembered.map(row => row.scope), [{ playerId: 'player-a', dealerId: 'paow', operatorId: 'operator-a' }]);
+  assert.match(storage.remembered[0].requestId, /^room-[a-f0-9]{24}$/, 'the server thread, not the client requestId');
+  for (const who of [otherPlayer, otherCompany]) {
+    const other = await fixture(t, { memory: storage.port, who, contextOverride: () => ({ persona }) });
+    await frames(await other.post(ask()));
+    assert.deepEqual(other.decided[0].status.conversationMemory.facts, [], who.actorId + '@' + who.operatorId);
+  }
+  const plain = await fixture(t, { memory: storage.port, who: { ...binding, operatorId: 'operator-c' } });
+  await frames(await plain.post(ask())); await storage.settle();
+  assert.equal(plain.decided[0].status.conversationMemory, undefined, 'no persona: no fact memory');
+  assert.equal(storage.remembered.filter(row => row.scope.operatorId === 'operator-c').length, 0, 'and no extraction');
+});
+
+test('memory: the chosen display name reaches the dealer; failures answer without history; a forgotten fact blocks the answer', async t => {
+  const problems = [];
+  const failing = { begin: async () => { throw Object.assign(Error('x'), { code: 'player_memory_registry_unavailable' }); },
+    conversation: async () => assert.fail('no conversation without a turn'), current: async () => true, remember: async () => {} };
+  const named = await fixture(t, { memory: failing, playerName: async value => value.actorId === 'player-a' ? 'Jakob' : null, onMemoryProblem: code => problems.push(code) });
+  const result = (await frames(await named.post(ask()))).at(-1);
+  assert.equal(result.decision.exactText, answered);
+  assert.equal(named.decided[0].status.displayName, 'Jakob'); assert.deepEqual(named.decided[0].request.history, []);
+  assert.deepEqual(problems, ['player_memory_registry_unavailable']);
+  const unnamed = await fixture(t, { playerName: async () => { throw Error('db'); } });
+  await frames(await unnamed.post(ask()));
+  assert.equal(unnamed.decided[0].status.displayName, 'spelaren');
+  // Forget during the question: the stale facts are never published, and the reservation fails.
+  const persona = createDealerPersonaContext({ label: 'Orbit', personaProfile: dealerPersonaProfileView({ id: 'paow' }).profile }, ['operator-a']);
+  const settled = [];
+  const turn = { history: [], commit: async value => settled.push(['commit', value]), fail: async () => settled.push(['fail']), cancel: async () => settled.push(['cancel']) };
+  const forgotten = await fixture(t, { contextOverride: () => ({ persona }), memory: { begin: async () => turn,
+    conversation: async () => ({ context: { asOf: Date.now(), facts: [] } }), current: async () => false, remember: async () => assert.fail('no extraction') } });
+  const body = await frames(await forgotten.post(ask()));
+  assert.deepEqual(body.at(-1), { type: 'error', error: 'shared_room_chat_memory_changed' });
+  assert.equal(forgotten.emitted.length, 1, 'only the question reached the room');
+  await pause(20); assert.deepEqual(settled, [['fail']]);
 });

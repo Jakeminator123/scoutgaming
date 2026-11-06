@@ -79,6 +79,9 @@ test('saved memories reach a persona dealer as a separate evidence channel, not 
   assert.match(body.messages[0].content,/CURRENT player's correction takes precedence/);
   assert.match(body.messages[0].content,/reported win as a verified payout/);
   assert.equal(projectOpenClawGameStatus({...state,dealerId:'vera'}).conversationMemory,undefined);
+  // 6 Nov 2026: a persona in the status (saved in Admin, a company's shared table) carries facts too.
+  const persona=createDealerPersonaContext({label:'Vera',personaProfile:dealerPersonaProfileView({id:'paow'}).profile},['operator-a','room-a']);
+  assert.deepEqual(projectOpenClawGameStatus({...state,dealerId:'vera',persona}).conversationMemory,state.conversationMemory);
 });
 
 test('authoritative projection allowlists public facts and removes identity, money, future shoe and hidden hole', () => {

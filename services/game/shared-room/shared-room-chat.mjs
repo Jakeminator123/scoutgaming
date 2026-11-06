@@ -16,7 +16,7 @@ const statuses = Object.freeze({ shared_room_invalid_request: 400, shared_room_m
   shared_room_invalid_origin: 403, shared_room_json_required: 415, shared_room_body_too_large: 413,
   shared_room_chat_not_member: 403, stale_round_revision: 409, shared_room_chat_busy: 429, shared_room_chat_too_soon: 429,
   shared_room_chat_dealer_unavailable: 503, openclaw_not_configured: 503, product_speech_relay_not_configured: 503,
-  shared_room_chat_cancelled: 503 });
+  shared_room_chat_cancelled: 503, shared_room_chat_memory_changed: 409 });
 const fail = code => { throw Object.assign(new Error(code), { code, statusCode: statuses[code] ?? 503 }); };
 const digest = value => createHash('sha256').update(value).digest('hex').slice(0, 24);
 const headers = { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store',
@@ -32,15 +32,16 @@ export function openClawChatReadiness(settings) {
 }
 
 /** Explicit public status for OpenClaw, built from the client snapshot (already without the hole
- * card). Never spreads the snapshot; room/session ids reach the gateway only as digests. */
-export function sharedRoomChatStatus({ dealerId, binding, snapshot, persona }) {
+ * card). Never spreads the snapshot; room/session ids reach the gateway only as digests.
+ * displayName is the player's chosen display name or null (then 'spelaren'), never a login name. */
+export function sharedRoomChatStatus({ dealerId, binding, snapshot, persona, displayName = null }) {
   const round = snapshot.round ?? null, hole = round?.phase !== 'settled' ? round?.holeDraw : null;
   const card = value => ({ r: value?.r ?? null, s: value?.s ?? null });
   return {
     ...(persona ? {persona:normalizeDealerPersonaContext(persona)} : {}),
     dealerId, sessionRevision: 's' + digest(binding.sessionId),
     roundRevision: 'r' + digest(binding.roomId + '\n' + sharedRoomChatRound(snapshot)),
-    displayName: 'spelaren', roundPhase: snapshot.phase,
+    displayName: displayName ?? 'spelaren', roundPhase: snapshot.phase,
     round: round && { phase: round.phase ?? snapshot.phase,
       hands: (round.hands ?? []).map((hand, handIndex) => ({ box: hand.box, handIndex, cards: (hand.cards ?? []).map(card) })),
       dealer: (round.dealer ?? []).filter(value => hole == null || value?.shoeDraw !== hole).map(card) },
@@ -126,16 +127,27 @@ function rejection(error, aborted) {
 }
 
 export function createSharedRoomChat({ service, origin, engineOrigin = origin, settingsProvider = null, decide = openClawChat,
-  fetchImpl = fetch, now = Date.now, cooldownMs = 10000, maxBodyBytes = 8192, historyChars = 8000, speech = null, react = null, reactionWaitMs = 4000,
-  onTiming = null } = {}) {
+  fetchImpl = fetch, now = Date.now, cooldownMs = 10000, maxBodyBytes = 8192, speech = null, react = null, reactionWaitMs = 4000,
+  onTiming = null, memory = null, playerName = null, onMemoryProblem = null } = {}) {
   const exact = value => { try { return new URL(value).origin === value; } catch { return false; } };
   if (!exact(origin) || !exact(engineOrigin) || typeof service?.chatMember !== 'function' || typeof service?.chatContext !== 'function' || typeof service?.emitChat !== 'function'
     || !Number.isSafeInteger(reactionWaitMs) || reactionWaitMs < 0 || reactionWaitMs > 30000
     || typeof decide !== 'function' || (settingsProvider !== null && typeof settingsProvider !== 'function')
-    || (speech !== null && typeof speech !== 'function') || (react !== null && typeof react !== 'function') || (onTiming !== null && typeof onTiming !== 'function')) {
+    || (speech !== null && typeof speech !== 'function') || (react !== null && typeof react !== 'function') || (onTiming !== null && typeof onTiming !== 'function')
+    || (memory !== null && ['begin', 'conversation', 'current', 'remember'].some(key => typeof memory[key] !== 'function'))
+    || (playerName !== null && typeof playerName !== 'function') || (onMemoryProblem !== null && typeof onMemoryProblem !== 'function')) {
     throw new TypeError('Explicit shared room chat service and origins required');
   }
-  const origins = new Set([origin, engineOrigin]), limits = new Map(), turns = new Map(), open = new Set();
+  const origins = new Set([origin, engineOrigin]), limits = new Map(), open = new Set();
+  // Chat memory (6 Nov 2026): history lives in the engine's Postgres (player_chat_memory, 30 replies,
+  // 8000 characters, 30 days from last use), keyed by company, player and dealer, never by
+  // configVersion or persona: it survives hands, reconnects, publications and deploys. A memory
+  // failure never fails the question: the dealer answers without history and one closed code is logged.
+  const memoryProblem = error => {
+    const code = typeof error?.code === 'string' && /^[a-z][a-z0-9_]{0,63}$/.test(error.code) ? error.code : 'memory_unavailable';
+    if (onMemoryProblem) try { onMemoryProblem(code); } catch {}
+    return null;
+  };
   let settings = settingsProvider;
   const remember = (map, key, value) => { map.delete(key); map.set(key, value); if (map.size > 4096) map.delete(map.keys().next().value); };
   // speech() is read per request: server.mjs creates the speech services after the room service.
@@ -149,7 +161,7 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
     const disconnected = () => { if (!res.writableEnded) controller.abort(); };
     res.once('close', disconnected); open.add(controller);
     const stream = createChatResponseStream(res, { signal });
-    let limit, owner, ports, delivered = false, reactionPromise, releaseReaction;
+    let limit, owner, ports, delivered = false, reactionPromise, releaseReaction, memoryTurn = null, memorySettled = false, settleMemory = () => {};
     // Chat latency (6 Nov 2026): one closed log line per delivered answer splits its time by step; durations only,
     // never text, ids or provider detail. Steps that did not run are absent.
     const started = performance.now(), timing = {};
@@ -197,7 +209,31 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
       service.emitChat(roomId, { lineId: questionLineId, requestId: input.requestId, actorId, seat, text: input.message, at });
       stream.frame({ type: 'progress', stage: 'text', elapsedMs: 0 });
       const profileReceipt=context.persona?dealerPersonaReceipt(context.persona):null;
-      const key = JSON.stringify([context.binding.operatorId,roomId,actorId,context.presentationContext,snapshot.configVersion,profileReceipt]), history = turns.get(key) ?? [];
+      // The asker's own memory: company (the room's operator), player and dealer. Another player or
+      // another company's table never shares it. The ledger id is the server's thread, not the client's.
+      const memoryScope = { playerId: actorId, dealerId: context.dealerId, operatorId: context.binding.operatorId };
+      const memoryRequestId = 'room-' + thread;
+      let history = [], conversation = null;
+      await timed('memoryMs', async () => {
+        if (playerName) status.displayName = (await Promise.resolve().then(() => playerName(context.binding)).catch(() => null)) ?? 'spelaren';
+        if (!memory) return;
+        memoryTurn = await Promise.resolve().then(() => memory.begin(memoryScope, { requestId: memoryRequestId, message: input.message })).catch(memoryProblem);
+        if (memoryTurn) history = memoryTurn.history;
+        // Fact memory for a dealer with a persona in the status (registered, saved in Admin or automatic).
+        if (memoryTurn && status.persona) conversation = await Promise.resolve().then(() => memory.conversation(memoryScope)).catch(memoryProblem);
+        if (conversation) status.conversationMemory = conversation.context;
+      });
+      // Once per question: commit after publication (or silence), otherwise fail/cancel the reservation.
+      // Never awaited by the answer. Fact extraction follows a committed turn for a dealer with a persona.
+      settleMemory = result => {
+        if (!memoryTurn || memorySettled) return;
+        memorySettled = true;
+        // Read now: the finally below aborts the controller of every undelivered question.
+        const turn = memoryTurn, cancelled = signal.aborted;
+        void Promise.resolve().then(() => result ? turn.commit(result) : cancelled ? turn.cancel() : turn.fail())
+          .then(() => { if (result && status.persona) return memory.remember(memoryScope, memoryRequestId, input.message); })
+          .catch(memoryProblem);
+      };
       // The answer and its speech are for this round and this member only (review fix: the room lock
       // is global, pg_advisory_xact_lock in studio-registry). 'start' reuses the locked read above;
       // only the publication check after the answer locks again. Speech preparation and every
@@ -214,6 +250,8 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
           || (stage === 'answer' && (after.dealerId !== context.dealerId || after.snapshot.configVersion !== snapshot.configVersion
             || JSON.stringify(after.presentationContext) !== JSON.stringify(context.presentationContext)
             || (after.persona?dealerPersonaReceipt(after.persona):null)!==profileReceipt)) || sharedRoomChatRound(after.snapshot) !== input.roundRevision) fail('stale_round_revision');
+        // Forget or a corrected fact during the question wins: the answer is not published.
+        if (stage === 'answer' && conversation && !(await memory.current(memoryScope, conversation).catch(() => false))) fail('shared_room_chat_memory_changed');
         return after;
       };
       let published = null, speechStarted = null;
@@ -231,9 +269,8 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
             published = text;
             stream.frame({ type: 'preview', exactText: text });
             service.emitChat(roomId, { lineId, requestId: input.requestId, actorId: null, seat: null, text, at: now() });
-            const next = [...history, { role: 'user', text: input.message }, { role: 'assistant', text }];
-            while (next.length > 30 || next.reduce((sum, turn) => sum + turn.text.length, 0) > historyChars) next.shift();
-            remember(turns, key, next);
+            // The answer reached the room: only the asker's own row is written, off the answer's path.
+            settleMemory({ kind: 'generatedText', exactText: text });
             // One server-owned observation, never one model call per listener.
             if (input.acceptsReactions && react && !reactionPromise) reactionPromise = Promise.resolve().then(() => react({
               request, context, questionLineId, message: input.message, reply: text, signal, onNoPhrase: () => releaseReaction(),
@@ -248,6 +285,8 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
       }
       if (signal.aborted) fail('shared_room_chat_cancelled');
       const text = decision?.kind === 'generatedText' && typeof decision.exactText === 'string' ? decision.exactText : null;
+      // Silence stores the question without a fabricated answer, as on the solo table.
+      if (!text) settleMemory({ kind: 'silence' });
       const speechStream = text && decision.speechStream ? decision.speechStream : null;
       const confirmReaction = async value => {
         if (!value) return null;
@@ -300,6 +339,7 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
       if (reaction) { try { service.emitReaction?.(roomId, reaction); } catch {} }
       else if (lateReaction) void lateReaction.then(confirmReaction).then(value => { if (value) service.emitReaction?.(roomId, value); }).catch(() => {});
     } catch (error) {
+      settleMemory(null);
       if (owner && !delivered) cancelSpeech(ports, owner);
       const [status, code] = rejection(error, signal.aborted);
       if (res.destroyed) return;

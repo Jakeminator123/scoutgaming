@@ -21,6 +21,7 @@ import { installBoAuthEpoch } from '../../packages/studio-access/server/bo-auth-
 import { readPlayerResults } from './storage/async-player-results.mjs';
 import { createPlayerChatMemory } from './storage/async-player-chat-memory.mjs';
 import { createPlayerProbeStore } from './storage/async-player-probe-store.mjs';
+import { readChatDisplayName } from './player/player-profile.mjs';
 import { installPartnerApi } from './storage/async-partner-api.mjs';
 import { createPostgresStore } from './storage/postgres-store.mjs';
 import { depositAmount } from './storage/deposit-amount.mjs';
@@ -739,7 +740,11 @@ const server = createServer(async (req, res) => {
       try {
         (await chatSessionOwner(req, authenticated));
         const {dealerId}=await authorizeChatDealer({dealerId:incoming?.dealer,presentationContext:incoming?.presentationContext});
-        const scope = { playerId: authenticated, dealerId };
+        // A company's shared table keeps its memory under the company (operatorId); without it, the solo
+        // table's memory. Either way only the authenticated player's own memory is read or forgotten.
+        const operatorId = incoming?.operatorId;
+        if (operatorId !== undefined && (typeof operatorId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(operatorId))) throw Object.assign(Error('invalid_chat_context'), { statusCode: 400 });
+        const scope = { playerId: authenticated, dealerId, ...(operatorId === undefined ? {} : { operatorId }) };
         if (pathname.endsWith('/forget')) {
           const key = JSON.stringify([authenticated, dealerId]);
           activePlayerChats.get(key)?.abort('chat_memory_changed');
@@ -752,9 +757,10 @@ const server = createServer(async (req, res) => {
     if (pathname === '/api/chat/memory' && req.method === 'GET') {
       try {
         const query=new URL(req.url,'http://local').searchParams,raw=query.get('presentationContext');
-        if(query.getAll('dealer').length!==1||query.getAll('presentationContext').length>1
+        if(query.getAll('dealer').length!==1||query.getAll('presentationContext').length>1||query.getAll('operatorId').length>1
           ||raw!==null&&raw.length>1024)throw Error('invalid');
-        await handle({dealer:query.get('dealer'),...(raw!==null?{presentationContext:JSON.parse(raw)}:{})});
+        await handle({dealer:query.get('dealer'),...(raw!==null?{presentationContext:JSON.parse(raw)}:{}),
+          ...(query.has('operatorId')?{operatorId:query.get('operatorId')}:{})});
       } catch {respond(400,{error:'invalid_chat_context'});}
     }
     else if (pathname.endsWith('/forget') && req.method === 'POST') {
@@ -1076,8 +1082,19 @@ if (sharedRoomsEnabled) {
   sharedIdleAdvice=createIdleAdviceServer({settings:{remoteUrl:process.env.CROUPIER_PRESENTATION_DIRECTOR_URL||'',
     remoteToken:process.env.CROUPIER_PRESENTATION_DIRECTOR_TOKEN||'',adviceTimeoutMs:2200}});
   sharedRoomChat = createSharedRoomChat({service:sharedRoomService,origin:roomOrigins.origin,engineOrigin:roomOrigins.engineOrigin,
-    react:createSharedRoomChatReactions({service:sharedRoomService,adviseIdle:sharedIdleAdvice}),
+    react:createSharedRoomChatReactions({service:sharedRoomService,adviseIdle:sharedIdleAdvice,
+      log:entry=>console.info(JSON.stringify({event:'shared_room_chat_reaction',...entry}))}),
     onTiming:entry=>console.info(JSON.stringify({event:'shared_room_chat_timing',...entry})),
+    // Chat memory at the company's table (6 Nov 2026): the solo table's Postgres history and fact memory,
+    // scoped {playerId, dealerId, operatorId}. The name is only a chosen display name (Profil, partner launch).
+    memory:{
+      begin:(scope,turn)=>playerChatMemory.begin({...scope,...turn}),
+      conversation:async scope=>probeStore.conversation(scope,(await probeRuntime.config()).policy),
+      current:(scope,snapshot)=>probeStore.conversationCurrent(scope,snapshot),
+      remember:(scope,requestId,message)=>probeRuntime.rememberMessage(scope,requestId,message),
+    },
+    playerName:binding=>readChatDisplayName(db,{playerId:binding.actorId,sessionId:binding.sessionId}),
+    onMemoryProblem:code=>console.warn(JSON.stringify({event:'shared_room_chat_memory_unavailable',code})),
     speech:()=>({movingSpeech:movingSpeechService,speechStream:speechStreamService,dealerSpeech:dealerSpeechRuntime,stillSpeechDisabled})});
   gameUpgradeDispatcher = createGameUpgradeDispatcher(server);
   gameUpgradeDispatcher.port('room').on('upgrade',sharedRoomService.handleUpgrade);
