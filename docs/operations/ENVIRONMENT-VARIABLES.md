@@ -229,7 +229,7 @@ För spelmotorn krävs dessutom `CROUPIER_MOVING_SPEECH_ENABLED=1` och exakt en 
 
 ## Studio-workern `scoutgaming-studio-worker`
 
-Registerposten är `render-studio-worker`; inställningarna står i `services/studio-worker/render.yaml`. Tjänsten `srv-dbmgohdbedkc73e2lc90` skapades 2026-11-06 via Renders API med de fem krävda namnen; `RUNWAY_API_KEY` är inte satt. Guide: [workerns README](../../services/studio-worker/README.md).
+Registerposten är `render-studio-worker`; inställningarna står i `services/studio-worker/render.yaml`. Tjänsten `srv-dbmgohdbedkc73e2lc90` skapades 2026-11-06 via Renders API med de fem krävda namnen; `RUNWAY_API_KEY` sattes 2026-11-06 på Jakobs ja. Guide: [workerns README](../../services/studio-worker/README.md).
 
 | Namn | Krav | Syfte |
 | --- | --- | --- |
@@ -237,7 +237,7 @@ Registerposten är `render-studio-worker`; inställningarna står i `services/st
 | `CROUPIER_STUDIO_ENVIRONMENT_ID`, `CROUPIER_STUDIO_WORKSPACE_ID` | krävs | Studios scope, samma som Vercel och `croupier-v3` (`production`/`croupier`) |
 | `BLOB_READ_WRITE_TOKEN` | krävs, sätts privat | Miljöns privata lager (`scoutgaming-main-media`): journal och artefakter under `croupier/jobs/<id>/`, filmbanken läses ur `croupier/bank/<bank>/` |
 | `STUDIO_WORKER_TOKEN` | krävs, sätts privat | Bearer-token för `/status` och `/wake`, minst 32 tecken (slumpat 2026-11-06, läses i Render vid behov); `/healthz` är öppen och visar bara läge och version |
-| `RUNWAY_API_KEY` | villkorlig, sätts privat | Betalda jobbtyper: snabbläget ger den till sin stegprocess bara för ett betalt steg med `send`. Eko-jobbet behöver ingen. Inte satt 2026-11-06 |
+| `RUNWAY_API_KEY` | villkorlig, sätts privat | Betalda jobbtyper: snabbläget ger den till sin stegprocess bara för ett betalt steg med `send`. Eko-jobbet behöver ingen. Satt 2026-11-06 (Jakobs ja) |
 | `PORT`, `RENDER_GIT_COMMIT` | värdhanterad | Lyssningsport och versionen i `/healthz` |
 | `RUNWAY_API_KEY_DESKTOP` | nekas | Stoppar starten |
 
