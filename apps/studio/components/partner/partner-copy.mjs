@@ -6,7 +6,7 @@ import { applyThemeMode, defaultThemeMode, readThemeMode, themeModes } from '../
 export { PARTNER_ROLE_WORDS, partnerRoleWord } from '../../lib/partner-words.mjs';
 
 // Orden följer docs/TERMINOLOGI.md: Partnerportalen, bolag, spelbord,
-// bordsgrafik, materialval, miljö, tilldelning, version, utkast/publicerad,
+// bordsgrafik, materialval, scen, publicering, utkast/publicerad,
 // administratör/redaktör/läsare. Menyvalens namn kommer ur packages/navigation/partner-navigation.mjs.
 const viewLabels = language => Object.fromEntries(partnerNavigationItems.map(item => [item.id, item.label[language]]));
 const COPY = Object.freeze({
@@ -24,7 +24,7 @@ const COPY = Object.freeze({
     directoryNote: 'Listan hämtas från registrerade bolag. Inga exempeldata visas här.',
     theme: 'Tema', light: 'Ljust', dark: 'Mörkt', language: 'Språk', menu: 'Meny',
     ...viewLabels('sv'),
-    assignmentFrom: 'Tilldelning från Scoutgaming', revision: 'Version', packageMissing: 'Ingen publicerad tilldelning',
+    assignmentFrom: 'Dealers och scener', revision: 'Publicering', packageMissing: 'Inget publicerat ännu',
     // Räkneorden i sidomenyns sammanfattning; menyvalens namn (t.ex. dealers) kommer ur viewLabels.
     countDealer: 'dealer', countDealers: 'dealers', countBackground: 'bakgrund', countBackgrounds: 'bakgrunder', countTable: 'bordsgrafik', countTables: 'bordsgrafik', switchCompany: 'Byt bolag',
     find: 'Sök', findHint: 'Sök sidor och spelbord', findEmpty: 'Inget matchar.', pages: 'Sidor', settings: 'Inställningar', companyDefault: 'Bolagets standard',
@@ -49,7 +49,7 @@ const COPY = Object.freeze({
     directoryNote: 'This list comes from registered companies. No sample data is shown here.',
     theme: 'Theme', light: 'Light', dark: 'Dark', language: 'Language', menu: 'Menu',
     ...viewLabels('en'),
-    assignmentFrom: 'Assignment from Scoutgaming', revision: 'Version', packageMissing: 'No published assignment',
+    assignmentFrom: 'Dealers and scenes', revision: 'Publication', packageMissing: 'Nothing published yet',
     countDealer: 'dealer', countDealers: 'dealers', countBackground: 'background', countBackgrounds: 'backgrounds', countTable: 'table graphic', countTables: 'table graphics', switchCompany: 'Switch company',
     find: 'Search', findHint: 'Search pages and tables', findEmpty: 'Nothing matches.', pages: 'Pages', settings: 'Settings', companyDefault: 'Company default',
     notConnected: 'Not connected',

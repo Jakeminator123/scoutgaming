@@ -55,7 +55,7 @@ export function partnerTeamMessage(action, status, reason, language = 'sv') {
     if (reason === 'last-admin') return 'Ändringen skulle lämna bolaget utan administratör.';
     return 'Medlemskapet ändrades av någon annan. Listan är uppdaterad; försök igen.';
   }
-  if (status === 422) return action === 'invite' ? 'Det finns inget partnerkonto med den e-postadressen.' : 'Rollprofilen finns inte.';
+  if (status === 422) return action === 'invite' ? 'Det finns inget konto med den e-postadressen.' : 'Rollprofilen finns inte.';
   if (status === 403) return 'Du saknar behörighet för den ändringen.';
   if (status === 404) return 'Medlemmen finns inte längre i teamet.';
   if (status === 401) return 'Sessionen har gått ut. Logga in igen.';
@@ -110,8 +110,8 @@ export function createPartnerTeamAdapter({ team, client, notify, onTeam, guard =
   return Object.freeze({
     inviteRoles: Object.freeze([...team.inviteRoles]),
     note: language === 'en'
-      ? (manages ? 'New addresses receive an activation email. Existing partner accounts are linked without email. Only authorized actions are available.' : 'You can view the team. Changes require the relevant administrator permissions.')
-      : (manages ? 'En ny adress får ett aktiveringsmejl. Ett befintligt partnerkonto kopplas utan mejl. Endast tillåtna åtgärder visas.' : 'Du kan se teamet. Ändringar kräver rätt administratörsbehörighet.'),
+      ? (manages ? 'New addresses receive an activation email. Existing accounts are linked without email. Only authorized actions are available.' : 'You can view the team. Changes require the relevant administrator permissions.')
+      : (manages ? 'En ny adress får ett aktiveringsmejl. Ett befintligt konto kopplas utan mejl. Endast tillåtna åtgärder visas.' : 'Du kan se teamet. Ändringar kräver rätt administratörsbehörighet.'),
     assignable: member => members.get(member?.id)?.allowed.role ?? [],
     canSuspend: member => members.get(member?.id)?.allowed.suspend === true,
     canReactivate: member => members.get(member?.id)?.allowed.reactivate === true,
