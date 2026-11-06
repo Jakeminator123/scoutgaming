@@ -1,0 +1,146 @@
+// Klippkontrollen i snabbläget: varje levererat dealerklipp prövas för en påhittad bakgrund (Arga Clownens röda draperier
+// i pos5 och pos6) och för en bordskant som glider i klippet (pos3-i 801→777, pos7-iv 800→785) eller ligger fel mot VILA.
+// Klippen är syntetiska (ffmpeg kodar rutor som provet ritar); inget betalt, ingen Dealer Factory, inga klipp i repot.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { BAKGRUND_GRANS, GLID_GRANS, bakgrundAndel, bedomKlipp, klippNamn, kontrolleraKlipp, kontrolleraLeverans, vilaReling } from '../pipelines/snabblage/lib/klippkontroll.mjs';
+import { klippkontrollNote } from '../pipelines/snabblage/lib/dealer.mjs';
+import { validateStudioJobRequest } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
+
+const hasFfmpeg = spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status === 0;
+const skip = !hasFfmpeg && 'ffmpeg saknas';
+const ctx = { tools: { ffmpeg: 'ffmpeg', ffprobe: 'ffprobe' } };
+const W = 1080, H = 1920;
+const GRON = [40, 200, 70], RELING = [90, 235, 110], TOPP = [100, 250, 120], ROD = [170, 30, 40], HUD = [200, 150, 120], MORK = [30, 30, 30];
+
+/**
+ * En ruta i filmbankens pose på grönskärm: ett relingsband (18 rader från `rail`) med en ljusaste rad som kan ligga var som
+ * helst i bandet (`topp`, rader från överkanten), en mörk kropp i mitten, och valfritt röda fält i vänster kantremsa
+ * (draperier) eller en arm som når vänster kant under bordskanten.
+ */
+function ruta({ rail = 740, topp = 3, draperi = false, arm = false } = {}) {
+  const rgb = Buffer.alloc(W * H * 3);
+  const fill = (x0, y0, x1, y1, c) => { const rad = Buffer.alloc((x1 - x0) * 3); for (let x = 0; x < x1 - x0; x++) rad.set(c, x * 3); for (let y = y0; y < y1; y++) rad.copy(rgb, (y * W + x0) * 3); };
+  fill(0, 0, W, H, GRON);
+  fill(0, rail, W, rail + 18, RELING);
+  fill(0, rail + topp, W, rail + topp + 3, TOPP);
+  fill(300, 150, 780, rail, MORK);
+  // Draperierna: vänster remsa utom relingens rader (cirka 56 % av kantremsorna, som clownens 53–57 %).
+  if (draperi) { fill(0, 0, 200, 560, ROD); fill(0, 1040, 200, H, ROD); }
+  // Armen vid utdelningen till plats 1: från kroppen ut till kanten under relingen (cirka 6 % av kantremsorna).
+  if (arm) fill(0, 1000, 300, 1150, HUD);
+  return rgb;
+}
+/** Kodar rutorna som en mp4 (24 fps, H.264 yuv420p, som fabrikens klipp). */
+function klipp(file, rutor) {
+  const r = spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${W}x${H}`, '-r', '24', '-i', '-', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '12', '-pix_fmt', 'yuv420p', '-bf', '0', file],
+    { input: Buffer.concat(rutor.map(o => ruta(o))), maxBuffer: 1 << 26 });
+  assert.equal(r.status, 0, String(r.stderr));
+  return file;
+}
+function bild(file, opts) {
+  const r = spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${W}x${H}`, '-i', '-', '-frames:v', '1', file], { input: ruta(opts) });
+  assert.equal(r.status, 0, String(r.stderr));
+  return file;
+}
+
+test('bakgrunden: draperier i kanten faller, en arm som når kanten (cirka 6 %) klarar sig, och gränsen ligger mellan dem', { skip }, () => {
+  const liten = opts => { const r = spawnSync('ffmpeg', ['-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${W}x${H}`, '-i', '-', '-vf', 'scale=270:480:flags=area', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { input: ruta(opts), maxBuffer: 1 << 24 }); return r.stdout; };
+  const gron = bakgrundAndel(liten()), arm = bakgrundAndel(liten({ arm: true })), draperi = bakgrundAndel(liten({ draperi: true }));
+  assert.ok(gron < 0.005, `grönt ${gron}`);
+  assert.ok(arm > 0.04 && arm < 0.08, `armen ${arm}`);
+  assert.ok(draperi > 0.5 && draperi < 0.6, `draperierna ${draperi}`);
+  assert.ok(arm < BAKGRUND_GRANS && draperi > BAKGRUND_GRANS);
+  // Clownens mätta värden: pos1 5,8 %, draperierna 53–57 %, Vera och Orbit under 5 %.
+  for (const [pct, ok] of [[5.8, true], [4.3, true], [53, false], [57, false]]) {
+    assert.equal(bedomKlipp({ bakgrund: [0.001, pct / 100, 0.002], reling: [{ ruta: 0, y: 801 }] }).godkand, ok, `${pct} %`);
+  }
+});
+
+test('glidningen: spännvidden inom klippet och avståndet till VILA, högst 4 px', () => {
+  const rel = ys => ys.map((y, i) => ({ ruta: i * 4, y }));
+  assert.equal(GLID_GRANS, 4);
+  // Clownens ror-handerna: 800–801 i alla rutor, VILA 801.
+  assert.equal(bedomKlipp({ bakgrund: [0], reling: rel([801, 800, 801, 801]), vila: 801 }).godkand, true);
+  // pos3-i: 802 → 778 (24 px), pos7-iv: 800 → 786.
+  const pos3 = bedomKlipp({ bakgrund: [0], reling: rel([802, 801, 790, 778, 778]), vila: 801 });
+  assert.equal(pos3.godkand, false); assert.equal(pos3.reling.spann, 24);
+  assert.match(pos3.fel.join('; '), /glider 24 px i klippet \(802 i ruta 0 → 778 i ruta 12/);
+  // pos4-i: stilla på 778 men 23 px från VILA: hoppar vid klippbytet.
+  const pos4 = bedomKlipp({ bakgrund: [0], reling: rel([778, 778, 778]), vila: 801 });
+  assert.equal(pos4.godkand, false); assert.equal(pos4.reling.spann, 0); assert.match(pos4.fel[0], /23 px från VILA/);
+  // Exakt på gränsen klarar sig (Orbits kliar-huvud: 738–742 mot VILA 738).
+  assert.equal(bedomKlipp({ bakgrund: [0], reling: rel([738, 742, 740]), vila: 738 }).godkand, true);
+  // En ruta utan bordskant underkänns.
+  assert.match(bedomKlipp({ bakgrund: [0], reling: [{ ruta: 0, y: 801 }, { ruta: 4, y: null }], vila: 801 }).fel[0], /ingen bordskant i ruta 4/);
+});
+
+test('syntetiska klipp: draperier faller på bakgrunden, en bordskant som vandrar 15 px faller på glidningen, en stabil och en arm i kanten klarar sig', { skip, timeout: 120_000 }, async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'snabb-klippkontroll-'));
+  const vila = await vilaReling(ctx, bild(join(dir, 'vila.png'), { rail: 740 }));
+  assert.ok(Math.abs(vila - 740) <= 1, `VILA ${vila}`);
+  const fem = o => Array.from({ length: 5 }, (_, i) => ({ rail: 740, ...o(i) }));
+  // Stabil: den ljusaste raden flyttar sig 10 rader inom bandet (clownens 804/814), överkanten ligger stilla.
+  const stabil = await kontrolleraKlipp(ctx, klipp(join(dir, 'stabil.mp4'), fem(i => ({ topp: i % 2 ? 13 : 2 }))), { vila });
+  assert.equal(stabil.godkand, true, stabil.fel?.join('; '));
+  assert.ok(stabil.reling.spann <= 1, JSON.stringify(stabil.reling));
+  const arm = await kontrolleraKlipp(ctx, klipp(join(dir, 'arm.mp4'), fem(i => ({ arm: i >= 2 }))), { vila });
+  assert.equal(arm.godkand, true, arm.fel?.join('; '));
+  assert.ok(arm.bakgrundMaxPct > 4 && arm.bakgrundMaxPct < 8, String(arm.bakgrundMaxPct));
+  const draperi = await kontrolleraKlipp(ctx, klipp(join(dir, 'draperi.mp4'), fem(() => ({ draperi: true }))), { vila });
+  assert.equal(draperi.godkand, false);
+  assert.match(draperi.fel.join('; '), /bakgrunden är inte grön: 5\d(\.\d)? % av kantremsorna/);
+  assert.equal(draperi.bakgrundRutorOver, 5);
+  // 13 rutor: bordskanten 740 → 755 (var 4:e ruta mäts: 0, 4, 8, 12).
+  const glider = await kontrolleraKlipp(ctx, klipp(join(dir, 'glider.mp4'), Array.from({ length: 13 }, (_, i) => ({ rail: 740 + Math.round(i * 15 / 12) }))), { vila });
+  assert.equal(glider.godkand, false);
+  assert.ok(Math.abs(glider.reling.spann - 15) <= 1, JSON.stringify(glider.reling));
+  assert.match(glider.fel.join('; '), /bordskanten glider 1[456] px i klippet/);
+  assert.equal(glider.bakgrundMaxPct < 1, true);
+});
+
+test('leveransen: varje klipp mäts en gång per innehåll, och ett underkänt klipp ger en rad som säger vad som ska göras', { skip, timeout: 120_000 }, async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'snabb-leverans-kontroll-'));
+  const dealer = join(dir, 'kalle');
+  for (const d of ['admin_export/klipp', 'vila', 'gest', 'scen', 'generated/pose']) await mkdir(join(dealer, ...d.split('/')), { recursive: true });
+  const vilaPng = bild(join(dealer, 'generated', 'pose', 'kalle_vila.png'), { rail: 740 });
+  const fem = o => Array.from({ length: 5 }, () => ({ rail: 740, ...o }));
+  klipp(join(dealer, 'admin_export', 'klipp', 'kalle_pos2.mp4'), fem({}));
+  klipp(join(dealer, 'admin_export', 'klipp', 'kalle_pos5.mp4'), fem({ draperi: true }));
+  klipp(join(dealer, 'vila', 'kalle_vila_andning_01.mp4'), fem({ rail: 752 }));
+  klipp(join(dealer, 'gest', 'kalle_gest_mun_01.mp4'), fem({}));
+  await writeFile(join(dealer, 'scen', 'kalle_scen_enter_01.mp4'), 'till bord importeras inte och mäts inte');
+  const a = await kontrolleraLeverans(ctx, { dealerDir: dealer, vilaPng });
+  assert.deepEqual(Object.keys(a.klipp).sort(), ['admin_export/klipp/kalle_pos2.mp4', 'admin_export/klipp/kalle_pos5.mp4', 'gest/kalle_gest_mun_01.mp4', 'vila/kalle_vila_andning_01.mp4']);
+  assert.deepEqual(a.underkanda.sort(), ['admin_export/klipp/kalle_pos5.mp4', 'vila/kalle_vila_andning_01.mp4']);
+  assert.match(a.rader.join('\n'), /^pos5: bakgrunden är inte grön/m);
+  assert.match(a.rader.join('\n'), /^grundloop: bordskanten ligger 1[123] px från VILA/m);
+  // Ett nytt försök (efter omgor) mäter bara klipp som ändrats: pos5 görs om och klarar sig, resten återanvänds.
+  klipp(join(dealer, 'admin_export', 'klipp', 'kalle_pos5.mp4'), fem({}));
+  const b = await kontrolleraLeverans(ctx, { dealerDir: dealer, vilaPng, tidigare: a });
+  assert.equal(b.klipp['admin_export/klipp/kalle_pos2.mp4'], a.klipp['admin_export/klipp/kalle_pos2.mp4'], 'oförändrat klipp återanvänds');
+  assert.notEqual(b.klipp['admin_export/klipp/kalle_pos5.mp4'], a.klipp['admin_export/klipp/kalle_pos5.mp4']);
+  assert.deepEqual(b.underkanda, ['vila/kalle_vila_andning_01.mp4']);
+  const note = klippkontrollNote(a);
+  assert.match(note, /^klippkontrollen underkände 2 klipp; gör om pos5, grundloop med steget omgor, och tryck sedan Försök igen\./);
+});
+
+test('tvinga klippkontroll är ett uttryckligt undantag som jobbkontraktet tar emot', () => {
+  const payload = { namn: 'kalle', steg: 'dealer', send: true, val: {}, tvinga: ['klippkontroll'] };
+  assert.deepEqual(validateStudioJobRequest({ kind: 'snabblage', payload }).payload, payload);
+});
+
+test('klippens namn som omgor tar dem', () => {
+  assert.equal(klippNamn('admin_export/klipp/arga-clownen_pos5-iv.mp4'), 'pos5-iv');
+  assert.equal(klippNamn('admin_export/klipp/arga-clownen_posdealer.mp4'), 'posdealer');
+  assert.equal(klippNamn('admin_export/klipp/arga-clownen_vila_till_redo.mp4'), 'vila_till_redo');
+  assert.equal(klippNamn('admin_export/klipp/arga-clownen_idle.mp4'), 'idle');
+  assert.equal(klippNamn('vila/arga-clownen_vila_andning_01.mp4'), 'grundloop');
+  assert.equal(klippNamn('vila/arga-clownen_vila_blinkar_01.mp4'), 'arga-clownen_vila_blinkar_01');
+  const note = klippkontrollNote({ underkanda: ['admin_export/klipp/a_idle.mp4', 'vila/a_vila_blinkar_01.mp4'], rader: ['idle: x', 'a_vila_blinkar_01: y'] });
+  assert.match(note, /idle, a_vila_blinkar_01 kan inte göras om med omgor/);
+});
