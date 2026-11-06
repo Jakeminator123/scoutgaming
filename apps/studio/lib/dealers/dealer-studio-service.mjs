@@ -101,7 +101,6 @@ export function createDealerStudioService({repository,profileOf,saveProfile,proj
      * alternative uses its own placement), `bankStandard` the bank's own standard table graphic. `prefill` is
      * the environment as it would be prefilled (no default table graphic and no placement of its own; always
      * with bankStandard), `reset` with Återställ till standarden for the table in view. Nothing is written: Admin applies either to its own draft and saves it as usual.
-     * dealerSplit is left out until the engine's capability is known here (v48); `dealerSplit` names it.
      */
     async tableStandard(dealerId,{compositionId=null,tableId=null}={}){
       if(compositionId!==null&&!LANE_ID.test(compositionId)||tableId!==null&&(compositionId===null||!uuid.test(tableId)))fail('Ogiltig miljö eller bordsgrafik.');
@@ -124,8 +123,7 @@ export function createDealerStudioService({repository,profileOf,saveProfile,proj
       return {standard,bankStandard,revision:saved.revision,
         prefill:prefill&&prefill.reason===null&&prefill.changed?prefill.lane:null,prefillReason:prefill?.reason??null,
         reset:reset&&reset.reason===null?reset.lane:null,resetReason:reset?.reason??null,
-        inUse:Boolean(lane&&usesTableStandard(lane.composition,standard)),
-        dealerSplit:standard?.placement?.dealerSplit?{...standard.placement.dealerSplit,applied:false}:null};
+        inUse:Boolean(lane&&usesTableStandard(lane.composition,standard))};
     },
     async materialImage(dealerId,materialId,request){
       const {current}=await context(dealerId),material=current.profile.studioMaterials?.find(row=>row.id===materialId);
