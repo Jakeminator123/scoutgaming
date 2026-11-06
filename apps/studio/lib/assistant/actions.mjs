@@ -46,16 +46,8 @@ export async function prepareAssistantAction(runtime,request,proposal,{services=
       if(label===value.trim())fail('assistant_no_change',409);
       path='/videos/classify';body={id:targetId,sha256:row.sha256,previous:row.classification,metadata:{...row.classification,label:value.trim()}};
       impact={before:label,after:value.trim(),notice:'Byter klippets namn i det sparade mediaregistret. Filens bytes och placering bevaras.'};
-    }else{
-      const archived=action==='media.archive';
-      if(Boolean(row.classification.archived)===archived)fail('assistant_no_change',409);
-      const usage=await runtime.repository.findMediaReferences(targetId);
-      if(!Array.isArray(usage?.references))fail('assistant_dependency_unavailable',503);
-      if(archived&&usage.references.some(item=>!item.historical))fail('assistant_media_in_use',409);
-      path='/videos/archive';body={id:targetId,sha256:row.sha256,previous:row.classification,archived};
-      impact={dealerId:row.classification.dealerId,notice:archived?'Flyttar det oanvända klippet till papperskorgen. Fil och historik finns kvar.':'Återställer klippet till biblioteket. Ingen placering i spel väljs automatiskt.'};
     }
-  }else if(action.startsWith('dealer.')||action.startsWith('material.')||action==='resource.rename'){
+  }else if(action.startsWith('dealer.')||action==='resource.rename'){
     const saved=required(await runtime.repository.readDocument('project')),p=saved.value;
     if(action==='dealer.create'){
       if(typeof value!=='string'||!value.trim()||value.trim().length>100)fail('assistant_invalid_proposal');
@@ -72,55 +64,24 @@ export async function prepareAssistantAction(runtime,request,proposal,{services=
       [...(next.dealers??[]),...(next.layerAssets??[]),...(next.lanes??[])].find(row=>row.id===targetId).label=value.trim();
       kind='document';path='/project';method='PUT';body={project:next,expectedRevision:saved.revision};
       impact={before:label,after:value.trim(),notice:'Ändrar endast namnet på den valda dealern, det valda materialet eller miljön. Sparas som en ny granskad projektversion.'};
-    }else if(action.startsWith('dealer.')){
-      const restore=action==='dealer.restore';permanent=action==='dealer.delete';
-      const row=required(restore||permanent?p.dealerTrash?.find(row=>row.dealer.id===targetId)?.dealer:p.dealers?.find(row=>row.id===targetId));
-      label=name(row);kind='dealer';body={dealerId:targetId,expectedRevision:saved.revision};
-      const api=createStudioDealerApi(runtime);
-      if(permanent){
-        const check=await assistantRead(await api.handle(assistantRequest(request,runtime,'/dealers/delete-check','POST',body)));
-        if(check.allowed!==true)fail('assistant_delete_blocked',409);
-        mediaSignature=await dealerMediaSignature(runtime,targetId);
-        path='/dealers/delete';impact={...check,notice:'Permanent radering av dealer och dess raderbara filer. Kan inte ångras. Publicerad historik och skyddade filer får inte raderas.'};
-      }else{
-        let check;
-        if(!restore)check=await assistantRead(await api.handle(assistantRequest(request,runtime,'/dealers/archive-check','POST',body)));
-        body={...body,archived:!restore,...(!restore?{impactToken:check.impact.token}:{})};
-        path='/dealers/archive';
-        const compositions=restore?p.dealerTrash?.find(entry=>entry.dealer.id===targetId)?.compositions??[]:[];
-        impact=restore?{notice:`Dealern, materialet och sparade miljöer återförs som utkast. Sparade miljöer (${compositions.length}): ${compositions.map(name).join(', ')||'inga'}. AI-tal förblir avstängt. Rum återställs eller öppnas inte automatiskt.`}:{...check.impact,notice:'Dealern och berörda kopplingar flyttas till papperskorgen. Se alla berörda rum och bolag nedan. Historik och källfiler bevaras.'};
-      }
     }else{
-      const archived=action==='material.archive';
-      const row=required(archived?p.layerAssets?.find(row=>row.id===targetId):p.layerAssetTrash?.find(row=>row.asset.id===targetId)?.asset);
-      label=name(row);body={id:targetId,archived,expectedRevision:saved.revision};
-      const check=await services.admin(request,'material-trash-check','POST',body);
-      path='/admin/material-trash';body={...body,impactToken:check.impact.token};
-      impact={...check.impact,notice:archived?'Flyttas till papperskorgen och lossas från aktiva rum/miljöer. Källfil och publicerad historik bevaras.':'Återställs som ett fristående materialval. Tidigare kopplingar återställs inte automatiskt.'};
+      // Ta bort (Q7) gäller en aktiv dealer i ett steg; en gammal papperskorgspost raderas på samma sätt.
+      permanent=true;
+      const row=required(p.dealers?.find(row=>row.id===targetId)??p.dealerTrash?.find(row=>row.dealer.id===targetId)?.dealer);
+      label=name(row);kind='dealer';body={dealerId:targetId,expectedRevision:saved.revision};
+      const check=await assistantRead(await createStudioDealerApi(runtime).handle(assistantRequest(request,runtime,'/dealers/delete-check','POST',body)));
+      if(check.allowed!==true)fail('assistant_delete_blocked',409);
+      mediaSignature=await dealerMediaSignature(runtime,targetId);
+      path='/dealers/delete';impact={...check,notice:'Permanent radering av dealer och dess raderbara filer. Kan inte ångras. Publicerad historik och skyddade filer får inte raderas.'};
     }
   }else{
     const saved=await services.admin(request,'resource-lifecycle');
-    if(action.startsWith('company.')){
-      const row=required(saved.operators.find(row=>row.id===targetId)),archived=action==='company.archive';
-      if(archived?row.status!=='active':!row.archivedAt)fail('assistant_no_change',409);
-      label=name(row);path='/admin/operator-lifecycle';
-      body={operatorId:targetId,archived,expectedPackageRevision:row.packageRevision,expectedAdministrationRevision:saved.administrationRevision};
-      impact={rooms:saved.rooms.filter(room=>room.operatorId===targetId&&!room.archivedAt).map(({id,name})=>({id,name})),
-        notice:archived?'Bolaget stängs av och dess aktiva rum flyttas till papperskorgen.':'Bolaget återställs. Dess rum förblir stängda tills de återställs separat.'};
-    }else{
-      const row=required(saved.rooms.find(row=>row.id===targetId));label=name(row);
-      body={operatorId:row.operatorId,roomId:targetId,expectedPackageRevision:row.packageRevision,expectedAdministrationRevision:saved.administrationRevision};
-      if(['room.open','room.pause'].includes(action)){
-        if(row.archivedAt)fail('assistant_target_unavailable',409);
-        const state=action==='room.open'?'live':'pending';if(row.state===state)fail('assistant_no_change',409);
-        path='/admin/room-state';body={...body,state};impact={before:row.state,after:state,notice:state==='live'?'Öppnar det publicerade rummet för spelare. Befintliga publiceringskontroller gäller.':'Stänger rummet för nya spelstarter.'};
-      }else{
-        const archived=action==='room.archive';
-        if(archived?!row.canArchive:!row.canRestore)fail('assistant_target_unavailable',409);
-        path='/admin/room-lifecycle';body={...body,archived};
-        impact={operatorId:row.operatorId,notice:archived?'Rummet flyttas till papperskorgen och tas bort från aktiva publiceringar.':'Rummet återställs stängt; öppning kräver en separat åtgärd.'};
-      }
-    }
+    const row=required(saved.rooms.find(row=>row.id===targetId));label=name(row);
+    if(row.archivedAt)fail('assistant_target_unavailable',409);
+    const state=action==='room.open'?'live':'pending';if(row.state===state)fail('assistant_no_change',409);
+    path='/admin/room-state';
+    body={operatorId:row.operatorId,roomId:targetId,expectedPackageRevision:row.packageRevision,expectedAdministrationRevision:saved.administrationRevision,state};
+    impact={before:row.state,after:state,notice:state==='live'?'Öppnar det publicerade rummet för spelare. Befintliga publiceringskontroller gäller.':'Stänger rummet för nya spelstarter.'};
   }
   // No secret or executable content in the review UI; fingerprint binds the
   // FULL command and impact, including every current dependency/revision.
@@ -128,7 +89,7 @@ export async function prepareAssistantAction(runtime,request,proposal,{services=
   const visibleImpact=structuredClone(impact);delete visibleImpact.token;
   return {plan,review:{action,targetId,label,permanent,impact:visibleImpact,
     confirmation:permanent?'RADERA '+targetId:targetId,
-    question:`Är du säker på att du vill ${action==='dealer.create'?'skapa dealern':action==='resource.rename'||action==='media.rename'?'byta namn på':action==='openclaw.model'?'byta modell för':action.endsWith('.restore')?'återställa':action.endsWith('.open')?'öppna':action.endsWith('.pause')?'stänga':permanent?'permanent radera':'flytta till papperskorgen'} "${label}"?`},
+    question:`Är du säker på att du vill ${action==='dealer.create'?'skapa dealern':action==='resource.rename'||action==='media.rename'?'byta namn på':action==='openclaw.model'?'byta modell för':action.endsWith('.open')?'öppna':action.endsWith('.pause')?'stänga':'permanent radera'} "${label}"?`},
     fingerprint:assistantDigest(plan)};
 }
 export async function executeAssistantAction(runtime,request,prepared,{services=assistantServices(runtime)}={}){
