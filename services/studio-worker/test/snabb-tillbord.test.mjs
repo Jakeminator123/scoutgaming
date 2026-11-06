@@ -11,6 +11,7 @@ import { TILLBORD, andbilder, ankra, breddaRgba, tillBordJobb, tillBordMatt, til
 import { decode, image, probe } from '../pipelines/snabblage/lib/matning.mjs';
 import { dealerFrameRect } from '../../../packages/presentation/contracts/dealer-framing.mjs';
 import { run } from '../pipelines/snabblage/lib/util.mjs';
+import { frivilligaTillBord } from '../pipelines/snabblage/lib/dealer.mjs';
 
 const indata = { rum: 'ljus nordisk sommarstuga med ribbvägg i ljus ek, två fönster mot granskog och sjö', bord: 'ask och salvia, bricka',
   stol: 'rostfärgad ull', dealer: 'man 40 år, ljust kort hår, ljusblå randig skjorta, leende' };
@@ -24,16 +25,29 @@ test('the dealer step plans till bord and från bord as wan3 green-screen clips,
   assert.deepEqual(tb.map(j => [j.id, j.modell, j.endpoint, j.ovre, j.forvantat]), [
     ['dealer-tillbord-a', 'wan3 (auto_1080p)', '/v1/image_to_video', 100, 100], ['dealer-tillbord-b', 'wan3 (auto_1080p)', '/v1/image_to_video', 100, 100],
     ['dealer-franbord-a', 'wan3 (auto_1080p)', '/v1/image_to_video', 100, 100], ['dealer-franbord-b', 'wan3 (auto_1080p)', '/v1/image_to_video', 100, 100]]);
-  assert.deepEqual([dealer.ovre, dealer.forvantat], [2330, 2242]);
-  // Kedjans betalda steg (porträtt med foto är gratis): högst 2 330 ≤ taket 2 500.
+  assert.deepEqual([dealer.ovre, dealer.forvantat], [2370, 2242]);
+  // Kedjans betalda steg (porträtt med foto är gratis): högst 2 370 ≤ taket 2 500 (paret körs bara när taket rymmer det).
   assert.ok(plan.steg.filter(s => ['portratt', 'dealer'].includes(s.id)).reduce((sum, s) => sum + s.ovre, 0) <= 2500);
   assert.ok(plan.antaganden.some(text => /grön skärm/.test(text)));
   // En indata från före ändringen (utan fältet) behåller sin plan och sin kostnad.
   const { tillBord: _bort, ...gammal } = normaliseraIndata({ namn: 'arga-clownen', ...indata, foto: 'foto.jpg' });
   const old = planera(gammal).steg.find(s => s.id === 'dealer');
   assert.equal(old.jobb.some(j => /tillbord|franbord/.test(j.id)), false);
-  assert.equal(old.ovre, 1930);
-  assert.equal(planera(normaliseraIndata({ namn: 'arga-clownen', ...indata, foto: 'foto.jpg', tillBord: false })).steg.find(s => s.id === 'dealer').ovre, 1930);
+  assert.equal(old.ovre, 1970);
+  assert.equal(planera(normaliseraIndata({ namn: 'arga-clownen', ...indata, foto: 'foto.jpg', tillBord: false })).steg.find(s => s.id === 'dealer').ovre, 1970);
+});
+
+test('the dealer step skips till bord and från bord when the cap has no room for them, and runs them otherwise', async () => {
+  // Rött före rättelsen: steget körde alltid paret (och taket stoppade i stället hela dealersteget).
+  const tidigare = { riktningar: { enter: { slut: { iouVila: 0.97 } } }, status: 'delvis', klara: ['enter'] };
+  const never = async () => { throw new Error('paret får inte köras när taket inte rymmer det'); };
+  assert.deepEqual(await frivilligaTillBord({ hoppa: ['tillbord'] }, { tidigare, kor: never }),
+    { ...tidigare, status: 'overhoppad', klara: [], orsak: 'kostnadstaket rymmer inte till och från bord efter det som redan betalats och resten av dealersteget' });
+  // Grönt: med utrymme körs paret, och ett fel där blir en rad i stället för att fälla dealern.
+  let calls = 0;
+  assert.deepEqual(await frivilligaTillBord({ hoppa: [] }, { kor: async () => { calls += 1; return { status: 'klar', klara: ['enter', 'exit'] }; } }), { status: 'klar', klara: ['enter', 'exit'] });
+  assert.deepEqual(await frivilligaTillBord({}, { kor: async () => { calls += 1; throw new Error('okänt utfall'); } }), { status: 'fel', fel: 'okänt utfall' });
+  assert.equal(calls, 2);
 });
 
 test('each direction locks the VILA end and the empty green end, and the prompt keeps the green background', () => {

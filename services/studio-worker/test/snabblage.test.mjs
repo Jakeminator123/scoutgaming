@@ -189,12 +189,16 @@ test('omgor redoes named clips of an existing dealer: only omgor takes klipp, th
   assert.deepEqual(rows.map(r => [r.klipp, r.ovre, r.forvantat]), [['grundloop', 200, 200], ['pos5', 46, 28], ['pos6', 46, 28]]);
 });
 
-test('the dealer plan makes the grundloop like the gestures: wan3 with VILA first and last, no aleph2 on paow_andas, and the dealer step costs 2 330 at most with till and från bord', async () => {
+test('the dealer plan makes the grundloop like the gestures, plans up to six reference images for the gate, and the dealer step costs 2 370 at most with till and från bord', async () => {
   const { planera, normaliseraIndata } = await import('../pipelines/snabblage/lib/planera.mjs');
   const plan = planera(normaliseraIndata({ namn: 'arga-clownen', ...indata, foto: 'foto.jpg' }));
   const dealer = plan.steg.find(s => s.id === 'dealer');
   const andning = dealer.jobb.filter(j => j.id.startsWith('dealer-andning-'));
   assert.deepEqual(andning.map(j => [j.id, j.modell, j.endpoint, j.ovre]), [['dealer-andning-a', 'wan3 (auto_1080p)', '/v1/image_to_video', 100], ['dealer-andning-b', 'wan3 (auto_1080p)', '/v1/image_to_video', 100]]);
   assert.equal(dealer.jobb.some(j => j.id === 'dealer-vila-andas'), false);
-  assert.deepEqual([dealer.ovre, dealer.forvantat], [2330, 2242]);
+  // Spärren före blocken: den första referensbilden och fem omförsök (8 credits högst, förväntat 0 för omförsöken).
+  const bilder = dealer.jobb.filter(j => j.id.startsWith('dealer-referensbild'));
+  assert.deepEqual(bilder.map(j => [j.id, j.ovre, j.forvantat]), [['dealer-referensbild', 8, 6], ...[2, 3, 4, 5, 6].map(n => [`dealer-referensbild-${n}`, 8, 0])]);
+  // Till och från bord: fyra wan3-jobb à 100 (frivilliga; körs bara när taket rymmer dem, kinds/snabb.mjs).
+  assert.deepEqual([dealer.ovre, dealer.forvantat], [2370, 2242]);
 });

@@ -26,7 +26,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { studioJobBlobKey } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
 import { SNABB_BETALDA, SNABB_PLAN_SCHEMA } from '../../../packages/studio-registry/server/snabb-chain.mjs';
 import { REQUIREMENTS, REQUIREMENT_TEXT, createStepRunner, failure } from './snabblage.mjs';
-import { SNABB_LOBBY_FILES, SNABB_LOBBY_JSON, SNABB_LOBBY_SCHEMA, SNABB_PASSNING_JSON, planSnabbImport, snabbImportPreflight } from '../../../apps/studio/lib/dealers/snabb-import-plan.mjs';
+import { SNABB_LOBBY_JSON, SNABB_LOBBY_SCHEMA, SNABB_PASSNING_JSON, planSnabbImport, snabbImportPreflight, snabbLobbyArtifact } from '../../../apps/studio/lib/dealers/snabb-import-plan.mjs';
 import { deriveLobbyMediaFiles } from '../../../packages/presentation/server/lobby-media-derivation.mjs';
 import { matPassning } from '../pipelines/snabblage/lib/passning.mjs';
 import { snabbStepState, stepReservation } from './snabb-cap.mjs';
@@ -146,13 +146,21 @@ export function createSnabbKind({ jobBlob = null, chainJobs = null, stepState = 
       stepPrice: stepName => (stepPrices.get(stepName) > 0 ? stepPrices.get(stepName) : dearest) });
     // Allt steget kan skicka (och betala) vid nästa körning enligt tillståndet på disk, även block som skickas om
     // (misslyckade eller inaktuella efter en ny referensbild): snabb-cap.mjs. Ett jobb som redan kostat reserveras
-    // bara när det kan kosta igen.
-    const remaining = stepReservation({ plan, steg, counted: paid.jobs, state: stepState({ roots: runner.roots, namn: payload.namn }) });
+    // bara när det kan kosta igen. Till och från bord (frivilliga) räknas för sig: de stoppar aldrig steget.
+    const state = stepState({ roots: runner.roots, namn: payload.namn });
+    const remaining = stepReservation({ plan, steg, counted: paid.jobs, state });
     // Skrivet så att ett ogiltigt tal (NaN) nekar i stället för att släppa igenom.
     if (!(paid.credits + remaining <= payload.tak)) {
       throw failure('snabb_kostnadstak', `redan betalt ${paid.credits} credits och steget kan kosta högst ${remaining} till; det godkända taket är ${payload.tak}`);
     }
-    await journal.note(`Kostnadstak ${payload.tak} credits: betalt hittills ${paid.credits}, steget kan kosta högst ${remaining} till.`);
+    // Paret körs bara när betalt + resten + paret ryms under taket; annars hoppar biblioteket över det (hoppa: tillbord)
+    // och dealern blir klar utan det. Ett ogiltigt tal hoppar över.
+    const frivilliga = stepReservation({ plan, steg, counted: paid.jobs, state, frivilliga: true });
+    const tillBord = frivilliga === 0 || paid.credits + remaining + frivilliga <= payload.tak;
+    await journal.note(`Kostnadstak ${payload.tak} credits: betalt hittills ${paid.credits}, steget kan kosta högst ${remaining} till.${frivilliga === 0 ? ''
+      : tillBord ? ` Till och från bord (frivilliga) kan kosta högst ${frivilliga} till och ryms.`
+        : ` Till och från bord (frivilliga, högst ${frivilliga}) ryms inte under taket och hoppas över; dealern blir klar utan dem.`}`);
+    return { hoppa: tillBord ? [] : ['tillbord'] };
   }
   const outcome = (result, label, { accept = ['klar'] } = {}) => {
     const status = result?.steg?.status ?? 'okänt';
@@ -235,14 +243,15 @@ export function createSnabbKind({ jobBlob = null, chainJobs = null, stepState = 
       await journal.note('Provläge utan foto: porträttet skapas bara i en riktig körning, så dealerns klipp planeras inte här.');
       return { summary: `Provläge: dealerns klipp för ${p.etikett} hoppades över (inget foto).` };
     }
-    if (send) await capCheck(p, journal, job.id, 'dealer');
+    const cap = send ? await capCheck(p, journal, job.id, 'dealer') : null;
     // Filmbanken hämtas i krav (första gången läses den ur Blob); ett fel där blir en läsbar mening på sidan.
     await runner.require(runner.requirementsFor('dealer', send), { journal, env });
-    const result = await runner.run({ namn: p.namn, steg: 'dealer', send }, { journal, signal, workDir, env, label: LABEL.dealer });
+    const result = await runner.run({ namn: p.namn, steg: 'dealer', send, hoppa: cap?.hoppa ?? [] }, { journal, signal, workDir, env, label: LABEL.dealer });
     const status = outcome(result, LABEL.dealer, { accept: send ? ['klar'] : ['planerad', 'delvis', 'klar'] });
     // En beteendevariant som Runway inte gjorde (avvisad två gånger eller misslyckad) utelämnas: en tydlig rad om vad som saknas.
     const utan = Array.isArray(result?.steg?.utan) ? result.steg.utan.map(String) : [];
     if (utan.length) await journal.note(`Dealern är klar utan ${utan.join(' och ')}${result.steg.note ? `: ${String(result.steg.note).slice(0, 240)}` : ''}`);
+    const tb = result?.steg?.tillbord;
     if (send) {
       await journal.step('visa', 'Spara referensbild och vila för förhandsvisning', async () => {
         await upload(journal, 'referensbild.png', join(where.dealer, 'generated', 'pose', `${p.namn}_vila.png`), 'image/png');
@@ -250,10 +259,10 @@ export function createSnabbKind({ jobBlob = null, chainJobs = null, stepState = 
         await upload(journal, 'till-bord.mp4', join(where.dealer, 'scen', `${p.namn}_scen_enter_01.mp4`), 'video/mp4');
         await upload(journal, 'fran-bord.mp4', join(where.dealer, 'scen', `${p.namn}_scen_exit_01.mp4`), 'video/mp4');
       });
-      const tb = result?.steg?.tillbord;
-      if (tb && tb.status !== 'klar') await journal.note(`Till och från bord: ${tb.klara?.length ? `bara ${tb.klara.map(s => (s === 'enter' ? 'till bord' : 'från bord')).join(' och ')}` : 'inget klipp godkändes'}; de är frivilliga och dealern påverkas inte (05-dealer/tillbord/val.json).`);
+      if (tb?.status === 'overhoppad') await journal.note('Till och från bord hoppades över: kostnadstaket rymmer dem inte efter det som redan betalats och resten av dealersteget. De är frivilliga; dealern är klar utan dem.');
+      else if (tb && tb.status !== 'klar') await journal.note(`Till och från bord: ${tb.klara?.length ? `bara ${tb.klara.map(s => (s === 'enter' ? 'till bord' : 'från bord')).join(' och ')}` : 'inget klipp godkändes'}; de är frivilliga och dealern påverkas inte (05-dealer/tillbord/val.json).`);
     }
-    return { summary: send ? `Dealerns klipp för ${p.etikett} är klara${utan.length ? ` (utan ${utan.join(' och ')})` : ''}.` : `Provläge: dealerns klipp för ${p.etikett} är planerade (${status}), inget skickat.` };
+    return { summary: send ? `Dealerns klipp för ${p.etikett} är klara${utan.length ? ` (utan ${utan.join(' och ')})` : ''}.${tb?.status === 'overhoppad' ? ' Till och från bord hoppades över (kostnadstaket).' : ''}` : `Provläge: dealerns klipp för ${p.etikett} är planerade (${status}), inget skickat.` };
   }
 
   async function klippkarta({ job, journal, signal, workDir, env }) {
@@ -282,7 +291,10 @@ export function createSnabbKind({ jobBlob = null, chainJobs = null, stepState = 
     const fit = await journal.step('passning', 'Mät klippens passning mot grundloopen', async () => {
       try {
         const plan = await importPlan();
-        const value = await passning({ plan, pathOf: rel => paths.get(rel), ffmpeg: runner.tools?.ffmpeg, ffprobe: runner.tools?.ffprobe, signal });
+        // Dealerns ram: grundloopens lodräta rest mot filmbankens bordskant (identitet när den ligger rätt).
+        const ram = result.ram && Number.isFinite(result.ram.ty) ? { s: result.ram.s, tx: result.ram.tx, ty: result.ram.ty } : { s: 1, tx: 0, ty: 0 };
+        if (ram.ty !== 0) await journal.note(`Grundloopens bordskant ligger ${result.ram.rest} px från filmbankens; dealerns ram flyttar dealern ${-result.ram.rest} px.`);
+        const value = await passning({ plan, pathOf: rel => paths.get(rel), frame: ram, ffmpeg: runner.tools?.ffmpeg, ffprobe: runner.tools?.ffprobe, signal });
         if (value) await journal.note(`Passning: ${value.klipp.length} klipp mätta mot grundloopen${value.omatta.length ? `, ${value.omatta.length} gick inte att mäta (${[...new Set(value.omatta.map(row => row.code))].join(', ')})` : ''}.`);
         return value;
       } catch (error) {
@@ -291,7 +303,7 @@ export function createSnabbKind({ jobBlob = null, chainJobs = null, stepState = 
         return null;
       }
     });
-    // Lobbybild (720² JPEG) och lobbyloop (540² MP4 utan ljud) ur grundloopen med spelmotorns egen härledning, samma som
+    // Lobbybild (720², JPEG eller PNG med alfa, som härledningen ger) och lobbyloop (540² MP4 utan ljud) ur grundloopen med spelmotorns egen härledning, samma som
     // Admins automatiska lobbymedia. Importen sparar och binder dem; går det inte blir dealern ändå klar, och Admin tar
     // fram dem när grundloopen sparas.
     const lobby = await journal.step('lobbymedia', 'Ta fram lobbybild och lobbyloop ur grundloopen', async () => {
@@ -301,8 +313,12 @@ export function createSnabbKind({ jobBlob = null, chainJobs = null, stepState = 
         const basePath = base ? paths.get(base.rel) : null;
         if (!basePath) throw failure('snabb_lobbymedia', 'grundloopen saknas i leveransen');
         const files = await lobbymedia({ basePath, metadata: base.classification, ffmpeg: runner.tools?.ffmpeg, ffprobe: runner.tools?.ffprobe, signal });
-        const row = (part, kind) => ({ artifact: SNABB_LOBBY_FILES[kind].artifact, contentType: SNABB_LOBBY_FILES[kind].contentType, sha256: sha256(part.bytes), size: part.bytes.length,
-          width: part.width, height: part.height, ...(part.video ? { video: part.video } : {}) });
+        // Typen och filändelsen följer härledningen (JPEG, eller PNG med alfa efter #1111), aldrig en fast typ.
+        const row = (part, kind) => {
+          const artifact = snabbLobbyArtifact(kind, part.contentType);
+          if (!artifact) throw failure('snabb_lobbymedia', `härledningen gav typen ${String(part.contentType).slice(0, 40)}, som importen inte tar emot`);
+          return { artifact, contentType: part.contentType, sha256: sha256(part.bytes), size: part.bytes.length, width: part.width, height: part.height, ...(part.video ? { video: part.video } : {}) };
+        };
         const value = { schema: SNABB_LOBBY_SCHEMA, namn: p.namn, source: { rel: base.rel, sha256: base.sha256 }, still: row(files.still, 'still'), loop: files.loop ? row(files.loop, 'loop') : null,
           crop: files.crop ?? null, measure: files.measure ?? null, warnings: files.warnings ?? [] };
         await journal.note(`Lobbymedia: lobbybild ${value.still.width}×${value.still.height}${value.loop ? ` och lobbyloop ${value.loop.width}×${value.loop.height}` : ''} ur grundloopen${value.warnings.length ? ` (${value.warnings.join(', ')})` : ''}.`);

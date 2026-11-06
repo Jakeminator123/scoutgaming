@@ -11,7 +11,7 @@
 //   send: boolean,                          får betalda anrop göras (CLI: --send eller --kör)
 //   worktree: boolean,                      steg 7 lägger koordinatfilerna i en worktree (CLI: --worktree eller --kör)
 //   val: { <steg>: <kandidat> },            tvingade val (CLI: --val bakgrund=b)
-//   tvinga: [ ... ],                        uttryckliga undantag (nyckelprov, block, df-omstart)
+//   tvinga: [ ... ],                        uttryckliga undantag (nyckelprov, inramning, block, df-omstart)
 //   klipp: [ ... ],                         steget omgor: klippen som görs om (grundloop, pos5, …)
 //   farger: { harfarg, kladfarg },          dealerns uppmätta färger (sätts av steg 1)
 // }

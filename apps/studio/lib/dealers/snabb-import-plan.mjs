@@ -385,10 +385,17 @@ export function snabbPassningTargets(plan) {
  */
 export function snabbPassningFits(passning, plan) {
   const fits = new Map(), warnings = [];
-  if (passning === null || passning === undefined) return { fits, warnings: ['Leveransen saknar uppmätt passning (passning.json); klippen lämnas utan passning och mäts i Admin (Mät passning).'] };
+  let ram = { s: 1, tx: 0, ty: 0 };
+  if (passning === null || passning === undefined) return { fits, ram, warnings: ['Leveransen saknar uppmätt passning (passning.json); klippen lämnas utan passning och mäts i Admin (Mät passning).'] };
   const base = plan.items.find(item => item.key === plan.bases[0]);
-  if (!isObject(passning) || passning.schema !== SNABB_PASSNING_SCHEMA || !Array.isArray(passning.klipp) || passning.klipp.length > 500) return { fits, warnings: ['passning.json har inte schemat snabb-passning/1; klippen lämnas utan passning.'] };
-  if (!base || passning.bas?.key !== base.key || passning.bas?.sha256 !== base.sha256) return { fits, warnings: ['passning.json är mätt mot en annan grundloop; klippen lämnas utan passning.'] };
+  if (!isObject(passning) || passning.schema !== SNABB_PASSNING_SCHEMA || !Array.isArray(passning.klipp) || passning.klipp.length > 500) return { fits, ram, warnings: ['passning.json har inte schemat snabb-passning/1; klippen lämnas utan passning.'] };
+  if (!base || passning.bas?.key !== base.key || passning.bas?.sha256 !== base.sha256) return { fits, ram, warnings: ['passning.json är mätt mot en annan grundloop; klippen lämnas utan passning.'] };
+  // Dealerns ram (valfri; frånvaro = identitet): grundloopens lodräta rest mot filmbanken, som passningen är mätt i.
+  if (passning.ram !== undefined) {
+    const r = passning.ram;
+    if (!isObject(r) || !(r.s >= 0.7 && r.s <= 1.45) || ![r.tx, r.ty].every(v => Number.isFinite(v) && Math.abs(v) <= 200)) return { fits, ram, warnings: ['passning.json har en ogiltig ram; klippen lämnas utan passning.'] };
+    ram = { s: r.s, tx: r.tx, ty: r.ty };
+  }
   const byKey = new Map(plan.items.map(item => [item.key, item]));
   for (const row of passning.klipp) {
     const item = isObject(row) ? byKey.get(row.key) : null;
@@ -396,20 +403,27 @@ export function snabbPassningFits(passning, plan) {
     try { fits.set(item.key, validateDealerSourceFit(row.sourceFit)); }
     catch { warnings.push(`passning.json: ${item.rel} har en ogiltig passning`); }
   }
-  return { fits, warnings };
+  return { fits, ram, warnings };
 }
 
 // --- Lobbymedia (lobbymedia.json) ----------------------------------------------------------------------
-// Workern tar fram dealerns lobbybild (720² JPEG) och lobbyloop (540² MP4 utan ljud) ur leveransens grundloop med
-// spelmotorns egen härledning (deriveLobbyMediaFiles i packages/presentation/server/lobby-media-derivation.mjs, samma som
-// Admins automatiska lobbymedia ur grundloopen) och lägger filerna i jobbets mapp. Importen sparar och binder dem med
-// Admins egen väg (createLobbyMediaBinder i dealer-lobby-media-api.mjs) när dealern saknar lobbymedia.
+// Workern tar fram dealerns lobbybild (720², JPEG eller PNG med alfa) och lobbyloop (540² MP4 utan ljud) ur leveransens
+// grundloop med spelmotorns egen härledning (deriveLobbyMediaFiles i packages/presentation/server/lobby-media-derivation.mjs,
+// samma som Admins automatiska lobbymedia ur grundloopen) och lägger filerna i jobbets mapp. Importen sparar och binder dem
+// med Admins egen väg (createLobbyMediaBinder i dealer-lobby-media-api.mjs) när dealern saknar lobbymedia.
 export const SNABB_LOBBY_JSON = 'lobbymedia.json';
 export const SNABB_LOBBY_SCHEMA = 'snabb-lobbymedia/1';
+// Typen följer härledningen (files.still.contentType): JPEG före lobbybilden med genomskinlig kant (#1111), PNG efter.
+// Filens namn i jobbets mapp har typens ändelse.
 export const SNABB_LOBBY_FILES = Object.freeze({
-  still: Object.freeze({ artifact: 'lobby-still.jpg', contentType: 'image/jpeg', limit: 1_000_000 }),
-  loop: Object.freeze({ artifact: 'lobby-loop.mp4', contentType: 'video/mp4', limit: 2_000_000 }),
+  still: Object.freeze({ types: Object.freeze({ 'image/jpeg': 'lobby-still.jpg', 'image/png': 'lobby-still.png' }), limit: 1_000_000 }),
+  loop: Object.freeze({ types: Object.freeze({ 'video/mp4': 'lobby-loop.mp4' }), limit: 2_000_000 }),
 });
+/** Lobbyfilens namn i jobbets mapp för typen (kind still eller loop), eller null för en typ som inte tas emot. */
+export function snabbLobbyArtifact(kind, contentType) {
+  const types = SNABB_LOBBY_FILES[kind]?.types ?? {};
+  return typeof contentType === 'string' && Object.hasOwn(types, contentType) ? types[contentType] : null;
+}
 /**
  * lobbymedia.json mot planen: {still, loop|null} (artefakt, sha256, storlek) när filen gäller planens grundloop, annars
  * {warning}. Kastar aldrig: utan giltiga lobbymedia blir dealern ändå klar, och Admin tar fram dem senare.
@@ -418,9 +432,9 @@ export function snabbLobbyMedia(value, plan) {
   if (value === null || value === undefined) return { warning: 'Lobbymedia saknas i leveransen (lobbymedia.json); Admin tar fram dem när grundloopen sparas.' };
   const base = plan.items.find(item => item.key === plan.bases[0]);
   const file = (row, kind) => {
-    const want = SNABB_LOBBY_FILES[kind];
-    return isObject(row) && row.artifact === want.artifact && row.contentType === want.contentType && SHA.test(row.sha256 ?? '')
-      && Number.isSafeInteger(row.size) && row.size >= 16 && row.size <= want.limit ? Object.freeze({ artifact: row.artifact, contentType: row.contentType, sha256: row.sha256, size: row.size }) : null;
+    const artifact = isObject(row) ? snabbLobbyArtifact(kind, row.contentType) : null;
+    return artifact && row.artifact === artifact && SHA.test(row.sha256 ?? '')
+      && Number.isSafeInteger(row.size) && row.size >= 16 && row.size <= SNABB_LOBBY_FILES[kind].limit ?Object.freeze({ artifact: row.artifact, contentType: row.contentType, sha256: row.sha256, size: row.size }) : null;
   };
   if (!isObject(value) || value.schema !== SNABB_LOBBY_SCHEMA || !isObject(value.source)) return { warning: `Lobbymedia: lobbymedia.json har inte schemat ${SNABB_LOBBY_SCHEMA}; lobbymedia sparas inte.` };
   if (!base || value.source.rel !== base.rel || value.source.sha256 !== base.sha256) return { warning: 'Lobbymedia: lobbymedia.json är gjord ur en annan grundloop; lobbymedia sparas inte.' };

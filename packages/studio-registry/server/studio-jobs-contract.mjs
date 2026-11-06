@@ -171,7 +171,7 @@ const snabbFoto = value => exactKeys(value, ['jobb', 'sha256', 'size', 'typ']) &
 export const SNABBLAGE_STEPS = Object.freeze(['plan', 'status', 'portratt', 'bakgrund', 'bord', 'stol', 'dealer', 'omgor', 'placering', 'scen', 'entre', 'loopar', 'lobbymedia', 'paket']);
 /** Klippen som steget omgor tar (pipelines/snabblage/lib/dealer.mjs OMGOR_KLIPP). */
 const SNABBLAGE_KLIPP = /^(grundloop|tillbord|(pos[1-7]|posdealer)(-(i|v|iv))?|hole|hole-i|flip|vila_till_redo|redo_till_vila)$/;
-const SNABBLAGE_FORCE = Object.freeze(['nyckelprov', 'block', 'df-omstart']);
+const SNABBLAGE_FORCE = Object.freeze(['nyckelprov', 'inramning', 'block', 'df-omstart']);
 const SNABBLAGE_CANDIDATES = Object.freeze(['portratt', 'bakgrund', 'stol', 'entre', 'loop', 'beteende']);
 // Beskrivningarna på svenska (och valfri engelsk prompt). Foto och färdiga filer (CLI:ts --foto,
 // --bakgrund-fil, --stol-fil, --bord-fil) tas inte emot här ännu: de kräver uppladdning till jobbets mapp.

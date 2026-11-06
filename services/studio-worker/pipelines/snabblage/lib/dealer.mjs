@@ -1,5 +1,8 @@
 // Steg 5: dealern. Dealer Factory v1.7.0 (Python, venv) gör referensbilden och de fem aleph2-blocken på PAOW-banken
 // (38 klipp + filmad profil), sedan efterarbetet som Vera/Orbit (golvfix, -bf 0, Admin-export, verify-admin-import).
+// Spärren före blocken (inramning.mjs): referensbilden styr inramningen, så den mäts mot filmbankens VILA (bordskant
+// 740 ± 4, skons ände ± 8) och görs om, högst sex bilder, innan blocken beställs. Grundloopen mäts mot filmbanken
+// (slutkontrollen) och dess rest blir dealerns ram i leveransen.
 // Därefter tre saker utanför fabriken, direkt mot Runway (jobb.mjs):
 //   - standardvilan (grundloopen, bara andas) med wan3, första = sista ruta = VILA, som gesterna,
 //   - beteendevarianterna (blinkar, kliar-huvud) och den tysta gesten med wan3, första = sista ruta = VILA,
@@ -16,8 +19,9 @@ import { existsSync, readdirSync } from 'node:fs';
 import { cp, readFile, rename } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { decode, dealerklipp, rorelse, siluett } from './matning.mjs';
+import { decode, dealerklipp, probe, rorelse, siluett } from './matning.mjs';
 import { aleph2, BLOCK, PRIS, wan3 } from './kostnad.mjs';
+import { BORDSKANT_TOLERANS, REFERENS_FORSOK, SKO_TOLERANS, filmbankensLage, matBild, matKlipp, ramForRest } from './inramning.mjs';
 import { felText, hamtaJobb, jobbStatus, planeraJobb, skickaJobb } from './jobb.mjs';
 import { skrivV3 } from './v3.mjs';
 import { tillBord, tillBordJobb } from './tillbord.mjs';
@@ -110,7 +114,7 @@ async function kor(ctx, id) {
   return j;
 }
 
-const GRUNDLOOP_REGEL = 'IoU ≥ 0,94 mot VILA i första och sista rutan, golv ≤ 0,5 %, händerna stilla (siluettändring < 1 %, luma < 1,5 % mot ruta 0); lägst söm (MAD sista→första, hela bilden) vinner';
+const GRUNDLOOP_REGEL = 'IoU ≥ 0,94 mot VILA i första och sista rutan, golv ≤ 0,5 %, händerna stilla (siluettändring < 1 %, luma < 1,5 % mot ruta 0), relingen mätbar och vandrar högst 4 px (första, mittersta, sista rutan); minst rest mot filmbankens bordskant, sedan lägst söm (MAD sista→första, hela bilden), vinner';
 /** Planerar grundloopens kandidater: wan3 auto_1080p, 5 s, utan ljud, första = sista ruta = VILA (gratis, idempotent). */
 async function planeraGrundloop(ctx, { prefix, vila, bokst }) {
   for (const c of bokst) {
@@ -119,7 +123,7 @@ async function planeraGrundloop(ctx, { prefix, vila, bokst }) {
   }
 }
 /** Skickar (om planerat), hämtar och mäter grundloopens kandidater. Svarar { rader, vald, regel }; vald är den bästa godkända eller null. */
-async function valjGrundloop(ctx, { prefix, vila, bokst, kropp }) {
+async function valjGrundloop(ctx, { prefix, vila, bokst, kropp, bank }) {
   const L = layout(ctx), h = kropp.regioner.hander, crop = [h[0], h[1], h[2] - h[0], h[3] - h[1]];
   const rader = [];
   for (const c of bokst) {
@@ -132,12 +136,93 @@ async function valjGrundloop(ctx, { prefix, vila, bokst, kropp }) {
     const fil = await till24(ctx, j.output, join(L.dealerSteg, `${prefix}-${c}.mp4`));
     const m = await dealerklipp(ctx, fil, vila, { regions: { hander: h } });
     const hand = await rorelse(ctx, fil, { crop }), hel = await rorelse(ctx, fil);
+    // Slutkontrollen mot filmbanken (inte mot blocken eller VILA, som bär referensbildens fel): relingen i första, mittersta
+    // och sista rutan. Vandrar den mer än toleransen underkänns kandidaten; en jämn rest bärs av dealerns ram.
+    const inr = await matKlipp(ctx, fil, 120, bank);
     const rad = { kandidat: c, fil, status: 'done', iouForsta: m.iouForstaVila, iouSista: m.iouSistaVila, golvMaxPct: m.golvMaxPct,
-      handSiluettPct: m.siluettAndringPct.hander, handLumaMaxPct: r3(hand.motion / 2.55), somMad: hel.seam };
-    rad.godkand = rad.iouForsta >= 0.94 && rad.iouSista >= 0.94 && rad.golvMaxPct <= 0.5 && rad.handSiluettPct < 1 && rad.handLumaMaxPct < 1.5;
+      handSiluettPct: m.siluettAndringPct.hander, handLumaMaxPct: r3(hand.motion / 2.55), somMad: hel.seam, inramning: inr };
+    rad.godkand = rad.iouForsta >= 0.94 && rad.iouSista >= 0.94 && rad.golvMaxPct <= 0.5 && rad.handSiluettPct < 1 && rad.handLumaMaxPct < 1.5
+      && inr.rest !== null && inr.vandring <= BORDSKANT_TOLERANS && !inr.rutor.some(r => r.bordskant === null);
     rader.push(rad);
   }
-  return { rader, vald: rader.filter(r => r.godkand).sort((a, b) => a.somMad - b.somMad)[0] ?? null, regel: GRUNDLOOP_REGEL };
+  return { rader, vald: rader.filter(r => r.godkand).sort((a, b) => Math.abs(a.inramning.rest) - Math.abs(b.inramning.rest) || a.somMad - b.somMad)[0] ?? null, regel: GRUNDLOOP_REGEL };
+}
+/** Grundloopens inramning för leveransen (steget klippkarta läser den): resten mot filmbanken och dealerns ram. */
+async function sparaGrundloop(ctx, fil, rad) {
+  const rest = rad?.inramning?.rest ?? null;
+  await sub(ctx, { grundloop: { sha256: sha256File(fil), rest, ram: ramForRest(rest), inramning: rad?.inramning ?? null, at: new Date().toISOString() } });
+  if (Math.abs(rest ?? 0) > BORDSKANT_TOLERANS) ctx.log(`dealer: grundloopens bordskant ligger ${rest} px från filmbankens; dealerns ram i leveransen flyttar den ${-rest} px.`);
+}
+
+/** Jobb-id för referensbild nummer nr (1 = den första, som tidigare). */
+export const referensJobb = nr => (nr === 1 ? 'dealer-referensbild' : `dealer-referensbild-${nr}`);
+const SPARR_REGEL = `nyckelprovet (torso ≥ 95 % opak, bakgrund ≥ 98 % bortnycklad) och inramningen mot filmbanken (bordskant ± ${BORDSKANT_TOLERANS} px, skons ände ± ${SKO_TOLERANS} px); högst ${REFERENS_FORSOK} bilder`;
+
+/**
+ * Referensbilden med spärren. Svarar {stopp} (stegets status när inget mer ska göras nu) eller {sha256}. Varje bild sparas
+ * i 05-dealer/referensbilder/ och mäts i delsteg.json (referensbild.forsok). Idempotent: en redan bedömd bild bedöms inte
+ * om, och en avbruten beställning (sending utan fil) beställs aldrig om automatiskt.
+ */
+async function referensbild(ctx, { F, n, portratt, plan }) {
+  const L = layout(ctx);
+  let st = await subState(ctx), s = await F.state();
+  const forsok = () => st.referensbild?.forsok ?? [];
+  const blocksStartade = Object.values(s?.blocks ?? {}).some(b => b?.taskId);
+  const bank = await filmbankensLage(ctx);
+  for (;;) {
+    if (!s?.keyframe?.sha256) {
+      const nr = forsok().length + 1;
+      if (s?.keyframe?.taskId || st.referensbild?.status === 'sending') throw new Error(`dealer: referensbilden har ett skickat jobb (${s?.keyframe?.taskId ?? 'okänt task-id'}) utan fil. Kontrollera Runway-portalen; hämta bilden och kör "python cli.py split --name ${n} --keyframe <bild>" i Dealer Factory. Ingen ny beställning görs automatiskt.`);
+      if (!ctx.send) { ctx.log(`dealer: referensbild ${nr} är planerad (inget skickat). Kör med --send.`); return { stopp: await setStep(ctx, 'dealer', { status: 'planerad' }) }; }
+      await bestallReferensbild(ctx, { F, n, portratt, plan, nr });
+      s = await F.state(); st = await subState(ctx);
+    }
+    const sha = s.keyframe.sha256;
+    // Ett försök är bilden och dess beställning (två beställningar kan i princip ge samma bytes).
+    let rad = forsok().find(r => r.sha256 === sha && (r.taskId ?? null) === (s.keyframe.taskId ?? null));
+    if (!rad) {
+      const keyframe = join(F.out, 'generated', 'dealer_keyframe.png');
+      const nr = forsok().length + 1;
+      const kopia = await copyInto(keyframe, join(L.dealerSteg, 'referensbilder', `${nr}-${sha.slice(0, 12)}.png`));
+      const nyckel = await nyckelprov(ctx, keyframe), inr = await matBild(ctx, keyframe, bank);
+      rad = { nr, jobb: referensJobb(nr), sha256: sha, taskId: s.keyframe.taskId ?? null, fil: basename(kopia), nyckelprov: nyckel, inramning: inr,
+        godkand: nyckel.godkand && inr.godkand, at: new Date().toISOString() };
+      st = await sub(ctx, { referensbild: { ...(st.referensbild ?? {}), status: 'bedömd', forsok: [...forsok(), rad], regel: SPARR_REGEL },
+        nyckelprov: { ...nyckel, sha256: sha } });
+      ctx.log(`dealer: referensbild ${nr}: bordskant ${inr.rutor[0].bordskant ?? '–'} (filmbanken ${bank.bordskant}), sko ${inr.rutor[0].sko ?? '–'}, nyckelprov ${nyckel.godkand ? 'ok' : 'underkänt'} → ${rad.godkand ? 'godkänd' : 'underkänd'}`);
+    }
+    const tvingad = (!rad.nyckelprov.godkand ? ['nyckelprov'] : []).concat(!rad.inramning.godkand ? ['inramning'] : []).every(t => ctx.tvinga?.includes(t));
+    if (rad.godkand || tvingad) return { sha256: sha };
+    // Blocken finns redan med en bild: ingen ny bild (det skulle göra blocken inaktuella). Bara nyckelprovet stoppar då.
+    if (blocksStartade) {
+      if (!rad.nyckelprov.godkand && !ctx.tvinga?.includes('nyckelprov')) return { stopp: await setStep(ctx, 'dealer', { status: 'stoppad', note: 'nyckelprov underkänt (--tvinga nyckelprov för att ändå köra)' }) };
+      ctx.log(`dealer: referensbilden ligger utanför filmbankens inramning (${rad.inramning.fel.join('; ')}), men blocken är redan beställda; resten bärs av dealerns ram.`);
+      return { sha256: sha };
+    }
+    if (forsok().length >= REFERENS_FORSOK) {
+      const lista = forsok().map(r => `${r.nr}: ${r.inramning.rutor[0].bordskant ?? 'ingen reling'}${r.nyckelprov.godkand ? '' : ' (nyckelprov)'}`).join(', ');
+      const note = `Referensbilden hamnade fel mot bordet i alla ${forsok().length} försök (bordskant ${lista}; filmbanken ${bank.bordskant} ± ${BORDSKANT_TOLERANS}). Inga block är beställda. Prova ett annat foto: rakt framifrån, hela överkroppen, armarna synliga.`;
+      ctx.log(`dealer: ${note}`);
+      return { stopp: await setStep(ctx, 'dealer', { status: 'stoppad', note, inramning: { forsok: forsok().length, bank: bank.bordskant } }) };
+    }
+    if (!ctx.send) { ctx.log(`dealer: referensbild ${rad.nr} underkänd (${[...rad.inramning.fel, ...(rad.nyckelprov.godkand ? [] : ['nyckelprov'])].join('; ')}); bild ${forsok().length + 1} är planerad (inget skickat).`); return { stopp: await setStep(ctx, 'dealer', { status: 'planerad', note: `referensbild ${rad.nr} underkänd` }) }; }
+    await bestallReferensbild(ctx, { F, n, portratt, plan, nr: forsok().length + 1 });
+    s = await F.state(); st = await subState(ctx);
+  }
+}
+
+async function bestallReferensbild(ctx, { F, n, portratt, plan, nr }) {
+  const jobb = referensJobb(nr);
+  const st = await subState(ctx);
+  await sub(ctx, { referensbild: { ...(st.referensbild ?? {}), status: 'sending', nr, at: new Date().toISOString() } });
+  await ctx.journal.plan({ steg: 'dealer', jobb, modell: 'gpt_image_2_5_flare', endpoint: '/v1/text_to_image (Dealer Factory)', planerat: PRIS.gpt_image_2_5_flare.credits, forvantat: PRIS.gpt_image_2_5_flare.forvantat, text: `cli.py keyframe --identity ${basename(portratt)} (bild ${nr} av högst ${REFERENS_FORSOK})` });
+  const desc = `Dress the person as a calm professional blackjack dealer in a ${plan.tolkning.dealer.klader}.`;
+  let s;
+  try { await F.cli(['keyframe', '--name', n, '--identity', portratt, '--description', desc, '--yes'], { paid: true }); }
+  catch (error) { s = await F.state(); await sub(ctx, { referensbild: { ...(await subState(ctx)).referensbild, status: s?.keyframe?.taskId ? 'submitted' : 'unknown', fel: error.message.slice(0, 400) } }); await ctx.journal.betalt({ steg: 'dealer', jobb, modell: 'gpt_image_2_5_flare', planerat: 8, utfall: 'OKÄNT UTFALL (fabriken avbröt; skickas inte om)', taskId: s?.keyframe?.taskId ?? null }); throw error; }
+  s = await F.state();
+  await sub(ctx, { referensbild: { ...(await subState(ctx)).referensbild, status: 'done', taskId: s.keyframe.taskId, credits: s.keyframe.credits, sha256: s.keyframe.sha256 } });
+  await ctx.journal.betalt({ steg: 'dealer', jobb, modell: 'gpt_image_2_5_flare', planerat: 8, faktiskt: s.keyframe.credits, taskId: s.keyframe.taskId, utfall: 'BETALT', fil: s.keyframe.file });
 }
 
 export async function dealer(ctx, { plan }) {
@@ -147,32 +232,17 @@ export async function dealer(ctx, { plan }) {
   const portratt = join(L.portratt, existsSync(join(L.portratt, 'portratt.png')) ? 'portratt.png' : 'portratt.jpg');
   if (!existsSync(portratt)) throw new Error('dealer: porträttet saknas (kör steg 1 först)');
 
-  // a. Referensbild (betald, ~6–8 cr). Fabriken beställer ALLTID en ny bild vid "keyframe", så den körs bara en gång.
+  // a–b. Referensbilden och spärren före blocken. Fabriken beställer ALLTID en ny bild vid "keyframe". Varje bild prövas
+  // gratis: nyckelprovet (färg) och inramningen mot filmbanken (bordskant 740 ± 4 och skons ände, inramning.mjs).
+  // Underkänd bild = en ny bild (högst REFERENS_FORSOK bilder, 6–8 credits styck) i stället för fem block på en bild som
+  // blocken sedan förstärker (cirka 1 100 credits). Är blocken redan beställda görs ingen ny bild: spärren mäter bara,
+  // och resten bärs av dealerns ram i leveransen (grundloopens slutkontroll nedan).
+  const kf = await referensbild(ctx, { F, n, portratt, plan });
+  if (kf.stopp) return kf.stopp;
   let s = await F.state();
-  if (!s?.keyframe?.sha256) {
-    if (s?.keyframe?.taskId || st.referensbild?.status === 'sending') throw new Error(`dealer: referensbilden har ett skickat jobb (${s?.keyframe?.taskId ?? 'okänt task-id'}) utan fil. Kontrollera Runway-portalen; hämta bilden och kör "python cli.py split --name ${n} --keyframe <bild>" i Dealer Factory. Ingen ny beställning görs automatiskt.`);
-    if (!ctx.send) { ctx.log('dealer: referensbilden är planerad (inget skickat). Kör med --send.'); return setStep(ctx, 'dealer', { status: 'planerad' }); }
-    await sub(ctx, { referensbild: { status: 'sending', at: new Date().toISOString() } });
-    await ctx.journal.plan({ steg: 'dealer', jobb: 'dealer-referensbild', modell: 'gpt_image_2_5_flare', endpoint: '/v1/text_to_image (Dealer Factory)', planerat: PRIS.gpt_image_2_5_flare.credits, forvantat: PRIS.gpt_image_2_5_flare.forvantat, text: `cli.py keyframe --identity ${basename(portratt)}` });
-    const desc = `Dress the person as a calm professional blackjack dealer in a ${plan.tolkning.dealer.klader}.`;
-    try { await F.cli(['keyframe', '--name', n, '--identity', portratt, '--description', desc, '--yes'], { paid: true }); }
-    catch (error) { s = await F.state(); await sub(ctx, { referensbild: { status: s?.keyframe?.taskId ? 'submitted' : 'unknown', fel: error.message.slice(0, 400) } }); await ctx.journal.betalt({ steg: 'dealer', jobb: 'dealer-referensbild', modell: 'gpt_image_2_5_flare', planerat: 8, utfall: 'OKÄNT UTFALL (fabriken avbröt; skickas inte om)', taskId: s?.keyframe?.taskId ?? null }); throw error; }
-    s = await F.state();
-    await sub(ctx, { referensbild: { status: 'done', taskId: s.keyframe.taskId, credits: s.keyframe.credits, sha256: s.keyframe.sha256 } });
-    await ctx.journal.betalt({ steg: 'dealer', jobb: 'dealer-referensbild', modell: 'gpt_image_2_5_flare', planerat: 8, faktiskt: s.keyframe.credits, taskId: s.keyframe.taskId, utfall: 'BETALT', fil: s.keyframe.file });
-  }
-  const keyframe = join(F.out, 'generated', 'dealer_keyframe.png');
-
-  // b. Nyckelprov före blocken (gratis). Underkänt = stopp, ingen ny bild beställs automatiskt.
   st = await subState(ctx);
-  if (!st.nyckelprov || st.nyckelprov.sha256 !== s.keyframe.sha256) {
-    const prov = { ...(await nyckelprov(ctx, keyframe)), sha256: s.keyframe.sha256 };
-    await sub(ctx, { nyckelprov: prov });
-    if (!prov.godkand) { ctx.log(`dealer: nyckelprovet underkänt (${JSON.stringify(prov)}); inga block beställs.`); return setStep(ctx, 'dealer', { status: 'stoppad', note: 'nyckelprov underkänt', prov }); }
-  } else if (!st.nyckelprov.godkand && !ctx.tvinga?.includes('nyckelprov')) return setStep(ctx, 'dealer', { status: 'stoppad', note: 'nyckelprov underkänt (--tvinga nyckelprov för att ändå köra)' });
 
   // c. Fem block (betalt, ~1 036–1 122 cr). Fabriken återupptar väntande jobb ur state.json utan ny debitering.
-  s = await F.state();
   const blocks = s.blocks ?? {};
   const kfSha = s.keyframe.sha256;
   const stale = Object.entries(blocks).filter(([, b]) => b.keyframeSha256 && b.keyframeSha256 !== kfSha).map(([k]) => k);
@@ -224,7 +294,17 @@ export async function dealer(ctx, { plan }) {
     await F.script(skr.exportAdmin, [n, ind.adminId]);
     const ver = await run('node', [skr.verify, ctx.roots.repo, F.out, ind.adminId], { allowFail: true });
     const verifyOk = ver.code === 0 && !/^FEL /m.test(ver.stdout + ver.stderr);
-    await sub(ctx, { efterarbete: { blockSig, golv, golvLagade: lagas, bf0: fel, verifyAdminImport: verifyOk ? 'OK' : 'FEL', verifyUtdrag: (ver.stdout + ver.stderr).slice(-1200), at: new Date().toISOString() } });
+    // Blockens inramning mot filmbanken (gratis, bara mätning: blocken är betalda). Ett block vars reling vandrar eller
+    // ligger fel står i delsteg.json och loggen; dess klipp görs om med steget omgor.
+    const bank = await filmbankensLage(ctx), blockInramning = {};
+    for (const b of BLOCK) {
+      const file = join(F.out, 'generated', 'blocks', `${b.block}.mp4`);
+      try { const info = await probe(ctx, file); blockInramning[b.block] = await matKlipp(ctx, file, info.frames ?? 2, bank); }
+      catch (error) { blockInramning[b.block] = { godkand: false, fel: [`omätbar: ${String(error.message).slice(0, 120)}`] }; }
+    }
+    const fela = Object.entries(blockInramning).filter(([, v]) => !v.godkand);
+    if (fela.length) ctx.log(`dealer: blockens inramning mot filmbanken: ${fela.map(([k, v]) => `${k} ${v.fel.join(', ')}`).join('; ')}. Gör om klippen med steget omgor.`);
+    await sub(ctx, { efterarbete: { blockSig, golv, golvLagade: lagas, bf0: fel, verifyAdminImport: verifyOk ? 'OK' : 'FEL', verifyUtdrag: (ver.stdout + ver.stderr).slice(-1200), blockInramning, at: new Date().toISOString() } });
     if (!verifyOk) { ctx.log('dealer: verify-admin-import underkände exporten; se 05-dealer/delsteg.json'); return setStep(ctx, 'dealer', { status: 'stoppad', note: 'verify-admin-import FEL' }); }
     // Leveransen i Orbit-format: hela verktygsmappen till ny-dealer/<namn>/.
     for (const d of ['admin_export', 'generated', 'qa']) if (existsSync(join(F.out, d))) await cp(join(F.out, d), join(L.dealer, d), { recursive: true, force: true });
@@ -264,11 +344,12 @@ export async function dealer(ctx, { plan }) {
   const andasStd = join(L.dealer, 'vila', `${n}_vila_andning_01.mp4`);
   let vilaSvar = null;
   if (!existsSync(andasStd)) {
-    const g = await valjGrundloop(ctx, { prefix: 'dealer-andning', vila, bokst, kropp });
+    const g = await valjGrundloop(ctx, { prefix: 'dealer-andning', vila, bokst, kropp, bank: await filmbankensLage(ctx) });
     const vald = g.vald ?? g.rader.filter(r => r.status === 'done').sort((a, b) => a.somMad - b.somMad)[0];
     if (vald) {
       await copyInto(vald.fil, andasStd);
       await skrivV3(ctx, { kind: 'dealer-video', file: andasStd, recipeId: 'dealer-clip-i2v', sourceSha256: sha256File(vila), requireSilent: true });
+      await sparaGrundloop(ctx, andasStd, vald);
     } else vilaSvar = `vila: ${g.rader.map(r => `${r.kandidat}: ${r.svar ?? r.status}`).join(', ')}`;
     await sub(ctx, { vila: { rader: g.rader, vald: vald?.kandidat ?? null, godkand: Boolean(vald && vald === g.vald), regel: g.regel } });
   }
@@ -304,14 +385,12 @@ export async function dealer(ctx, { plan }) {
   }
   await sub(ctx, { beteenden: { ...(st.beteenden ?? {}), ...resultat } });
 
-  // Till bord och från bord efter gesterna: de är frivilliga och påverkar aldrig om dealern är klar. Ett fel här (ett
-  // jobb med okänt utfall, en ändrad payload) blir en rad; jobbens status står kvar och kostnadstaket räknar dem.
+  // Till bord och från bord efter gesterna: de är frivilliga och påverkar aldrig om dealern är klar.
   let tb = null;
   if (tbBokst.length) {
-    try { tb = await tillBord(ctx, { plan, vila, bokst: tbBokst, till24, kor }); }
-    catch (error) { tb = { status: 'fel', fel: String(error?.message ?? error).slice(0, 300) }; }
+    tb = await frivilligaTillBord(ctx, { tidigare: st.tillbord ?? null, kor: () => tillBord(ctx, { plan, vila, bokst: tbBokst, till24, kor }) });
     await sub(ctx, { tillbord: tb });
-    if (tb.status !== 'klar') ctx.log(`dealer: till/från bord ${tb.status}${tb.fel ? `: ${tb.fel}` : ''} (frivilliga; dealern påverkas inte)`);
+    if (tb.status !== 'klar') ctx.log(`dealer: till/från bord ${tb.status}${tb.fel ? `: ${tb.fel}` : tb.orsak ? `: ${tb.orsak}` : ''} (frivilliga; dealern påverkas inte)`);
   }
 
   // vila.json (importens schema per variant).
@@ -338,6 +417,20 @@ export async function dealer(ctx, { plan }) {
   const note = [vilaSvar, ...saknas.filter(t => !utan.includes(t)).map(t => `${t}: ${varfor(t)}`)].filter(Boolean).join('; ');
   if (note) ctx.log(`dealer: saknas ${note}`);
   return setStep(ctx, 'dealer', { status: 'delvis', kropp: kroppMatt, utan, note: note || null, tillbord });
+}
+
+/**
+ * Till bord och från bord i steget dealer (frivilliga). Med ctx.hoppa ['tillbord'] (snabbjobbets kostnadstak rymmer inte
+ * paret efter det som redan betalats och resten av steget, kinds/snabb.mjs) skickas inget och paret blir overhoppad;
+ * det som en tidigare körning mätt står kvar. Annars körs kor(); ett fel där (ett jobb med okänt utfall, en ändrad
+ * payload) blir status fel, och jobbens status står kvar så att kostnadstaket räknar dem.
+ */
+export async function frivilligaTillBord(ctx, { tidigare = null, kor: korPar }) {
+  if ((ctx.hoppa ?? []).includes('tillbord')) {
+    return { ...(tidigare ?? {}), status: 'overhoppad', klara: [], orsak: 'kostnadstaket rymmer inte till och från bord efter det som redan betalats och resten av dealersteget' };
+  }
+  try { return await korPar(); }
+  catch (error) { return { status: 'fel', fel: String(error?.message ?? error).slice(0, 300) }; }
 }
 
 // ---- omgor: gör om enskilda klipp för en dealer som redan finns ------------------------------------------------
@@ -384,8 +477,8 @@ export async function omgor(ctx, { plan }) {
   const bokst = Array.from({ length: ind.kandidater.beteende }, (_, i) => String.fromCharCode(97 + i));
 
   // Planera (gratis). Blockklippen: segmentet ur bankens block, posebilden för startposen vid sekund 0.
-  const bank = await readJson(join(ctx.roots.bank, 'plan.json'), null);
-  const segment = name => { for (const b of bank?.blocks ?? []) for (const s of b.segments ?? []) if (s.name === name && s.write !== false) return { block: b, seg: s }; return null; };
+  const bankPlan = await readJson(join(ctx.roots.bank, 'plan.json'), null);
+  const segment = name => { for (const b of bankPlan?.blocks ?? []) for (const s of b.segments ?? []) if (s.name === name && s.write !== false) return { block: b, seg: s }; return null; };
   const spec = {};
   const tbBokst = Array.from({ length: OMGOR_TILLBORD_KANDIDATER }, (_, i) => String.fromCharCode(97 + i));
   for (const k of klippLista) {
@@ -407,15 +500,17 @@ export async function omgor(ctx, { plan }) {
   if (!ctx.send) { ctx.log(`omgor ${korning.nr}: ${klippLista.join(', ')} planerade (inget skickat), högst ${kostnad.reduce((a, r) => a + r.ovre, 0)} credits. Kör med send.`); return setStep(ctx, 'omgor', { status: 'planerad', nr: korning.nr, klipp: klippLista, kostnad }); }
 
   const resultat = {}, nya = [], ersatt = await ensureDir(join(L.dealerSteg, 'ersatt', pfx));
+  const bank = await filmbankensLage(ctx);
   const byt = async (ny, gammal) => { if (existsSync(gammal) && !existsSync(join(ersatt, basename(gammal)))) await rename(gammal, join(ersatt, basename(gammal))); await copyInto(ny, gammal); nya.push(gammal); };
   if (klippLista.includes('grundloop')) {
-    const g = await valjGrundloop(ctx, { prefix: `${pfx}-andning`, vila, bokst, kropp });
+    const g = await valjGrundloop(ctx, { prefix: `${pfx}-andning`, vila, bokst, kropp, bank });
     resultat.grundloop = { rader: g.rader, vald: g.vald?.kandidat ?? null, godkand: Boolean(g.vald), regel: g.regel };
     if (g.vald) {
       const ut = join(L.dealer, 'vila', `${n}_vila_andning_01.mp4`);
       if (existsSync(`${ut}.v3.json`)) await rename(`${ut}.v3.json`, join(ersatt, `${basename(ut)}.v3.json`));
       await byt(g.vald.fil, ut);
       await skrivV3(ctx, { kind: 'dealer-video', file: ut, recipeId: 'dealer-clip-i2v', sourceSha256: sha256File(vila), requireSilent: true });
+      await sparaGrundloop(ctx, ut, g.vald);
     }
   }
   if (klippLista.includes('tillbord')) {
@@ -425,15 +520,24 @@ export async function omgor(ctx, { plan }) {
     resultat.tillbord = { ...tb, godkand: tb.klara.length === 2 };
     if (tb.klara.length) { const tidigare = (await subState(ctx)).tillbord ?? {}; await sub(ctx, { tillbord: { ...tidigare, riktningar: { ...(tidigare.riktningar ?? {}), ...Object.fromEntries(tb.klara.map(s => [s, tb.riktningar[s]])) } } }); }
   }
+  // Ett omgjort blockklipp ska ligga i dealerns ram: relingen och skon på filmbankens läge plus grundloopens rest (som
+  // ramen flyttar bort), och relingen får inte vandra i klippet. Utan sparad rest mäts den nuvarande grundloopen.
+  let dealerRest = null;
+  if (Object.keys(spec).length) {
+    const g = (await subState(ctx)).grundloop, andas = join(L.dealer, 'vila', `${n}_vila_andning_01.mp4`);
+    dealerRest = existsSync(andas) && g?.sha256 === sha256File(andas) ? g.rest : existsSync(andas) ? (await matKlipp(ctx, andas, 120, bank)).rest : null;
+  }
+  const iRam = dealerRest === null ? bank : { bordskant: bank.bordskant + dealerRest, sko: bank.sko ? { ...bank.sko, y: bank.sko.y + dealerRest } : null };
   const fabrik = [];
   for (const [k, s] of Object.entries(spec)) {
     const j = await kor(ctx, `${pfx}-${k}`);
     if (j.status !== 'done') { resultat[k] = { status: j.status, svar: felText(j.senasteAvvisning ?? j.fel) || (j.failure ? String(j.failure).slice(0, 300) : null) }; continue; }
     const fil = await till24(ctx, j.output, join(L.dealerSteg, `${pfx}-${k}.mp4`), { frames: s.rutor });
     const a = await dealerklipp(ctx, fil, s.startBild), b = s.slutBild === s.startBild ? a : await dealerklipp(ctx, fil, s.slutBild);
-    const rad = { status: 'done', fil, rutor: s.rutor, start: s.start, slut: s.slut, iouForsta: a.iouForstaVila, iouSista: b.iouSistaVila, golvMaxPct: a.golvMaxPct };
-    rad.godkand = rad.iouForsta >= 0.94 && rad.iouSista >= 0.94 && rad.golvMaxPct <= 0.5;
-    rad.regel = 'IoU ≥ 0,94 mot posebilden i första och sista rutan, golv ≤ 0,5 % (grönskärmen kvar)';
+    const inr = await matKlipp(ctx, fil, s.rutor, iRam);
+    const rad = { status: 'done', fil, rutor: s.rutor, start: s.start, slut: s.slut, iouForsta: a.iouForstaVila, iouSista: b.iouSistaVila, golvMaxPct: a.golvMaxPct, inramning: { ...inr, dealerRest } };
+    rad.godkand = rad.iouForsta >= 0.94 && rad.iouSista >= 0.94 && rad.golvMaxPct <= 0.5 && inr.godkand;
+    rad.regel = `IoU ≥ 0,94 mot posebilden i första och sista rutan, golv ≤ 0,5 % (grönskärmen kvar), relingen ± ${BORDSKANT_TOLERANS} px och skon ± ${SKO_TOLERANS} px mot filmbanken i dealerns ram (grundloopens rest ${dealerRest ?? 'okänd'}) i första, mittersta och sista rutan`;
     resultat[k] = rad;
     if (rad.godkand) { await byt(fil, join(F.out, 'generated', 'assets', `${n}_${k}.mp4`)); fabrik.push(k); }
   }
@@ -465,4 +569,4 @@ export async function omgor(ctx, { plan }) {
   return setStep(ctx, 'omgor', { status: underkanda.length ? 'delvis' : 'klar', nr: korning.nr, klipp: klippLista, nya: nya.map(f => f.slice(L.dealer.length + 1).replace(/\\/g, '/')), note });
 }
 
-export const _intern = { till24, klipp, readFile };
+export const _intern = { till24, klipp, readFile, referensbild };

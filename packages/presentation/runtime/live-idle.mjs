@@ -112,6 +112,9 @@ export function createLiveIdleController({ policy, inventory, dealerId = policyD
     scene: sceneValue({ ...sceneDefaults, ...initialScene }), sceneValue, blocked, validate: validateIdlePolicy });
   let currentPolicy, allowed = new Set(), signature, scene = sceneValue({ ...sceneDefaults, ...initialScene });
   let clip = null, serial = 0, closed = false, lastTime = -Infinity, offered = null, adviceStarts = [], chatStarts = [];
+  // upcoming(): the clip that follows the playing one, chosen once while it plays so the renderer can
+  // prepare that file before the seam (K app.js:152-163). completed() plays it unless the scene changed.
+  let planned = null;
   const history = new Map(), failed = new Set(), offersSeen = new Set();
   function time() {
     const value = now();
@@ -132,7 +135,7 @@ export function createLiveIdleController({ policy, inventory, dealerId = policyD
     next.variants = next.variants.filter(item => nextAllowed.has(item.videoId) && items.get(item.videoId)?.role === 'variant');
     const key = JSON.stringify(next);
     if (!reset && key === signature) return false;
-    currentPolicy = next; allowed = nextAllowed; signature = key; failed.clear(); clip = null; offered = null;
+    currentPolicy = next; allowed = nextAllowed; signature = key; failed.clear(); clip = null; offered = null; planned = null;
     const retained = new Set(next.variants.map(item => item.videoId));
     for (const id of history.keys()) if (reset || !retained.has(id)) history.delete(id);
     for (const item of next.variants) {
@@ -146,18 +149,21 @@ export function createLiveIdleController({ policy, inventory, dealerId = policyD
   }
   function bases() { return currentPolicy.base.filter(item => allowed.has(item.videoId) && !failed.has(item.videoId)); }
   function primary() { return bases()[0] ?? null; }
-  function selectBase(reason = 'weighted-base') {
+  // A chosen clip without its play id; adopt() gives it one when it becomes the current clip.
+  function baseChoice(reason) {
     const pool = bases(), first = pool[0];
-    if (!first) { clip = null; return; }
+    if (!first) return null;
     let selected = first;
     if (!scene.speechReady) {
       let weight = random() * pool.reduce((sum, item) => sum + item.weight, 0);
       selected = pool.at(-1);
       for (const item of pool) { weight -= item.weight; if (weight < 0) { selected = item; break; } }
     }
-    clip = { playId: ++serial, kind: 'base', videoId: selected.videoId, reason,
+    return { kind: 'base', videoId: selected.videoId, reason,
       repeat: scene.speechReady, standardBase: selected.videoId === first.videoId, started: false, presented: false };
   }
+  function adopt(choice) { clip = choice ? { playId: ++serial, ...choice } : null; }
+  function selectBase(reason = 'weighted-base') { adopt(baseChoice(reason)); }
   function missed(at) {
     for (const item of currentPolicy.variants) if (item.use === 'automatic') {
       const record = history.get(item.videoId);
@@ -176,7 +182,23 @@ export function createLiveIdleController({ policy, inventory, dealerId = policyD
     if (at - record.last < SAME_CLIP_INTERVAL_MS) return false;
     return offer.chat ? chatStarts.length < 1 : record.starts.length < 1 && adviceStarts.length < 1;
   }
-  function selectNext(at, forceBase = false) {
+  // The scheduled variant or weighted base that follows a clip (offers aside).
+  function sequenceChoice(at, forceBase) {
+    const due = forceBase ? null : currentPolicy.variants.filter(item => {
+      if (item.use !== 'automatic' || failed.has(item.videoId)) return false;
+      const record = history.get(item.videoId);
+      record.starts = record.starts.filter(start => at - start < 60000);
+      return record.next <= at && at - record.last >= item.automatic.cooldownMs && record.starts.length < item.automatic.maxPerMinute;
+    }).sort((a, b) => history.get(a.videoId).next - history.get(b.videoId).next)[0];
+    if (due && primary()) return { kind: 'variant', videoId: due.videoId,
+      reason: 'scheduled', repeat: false, standardBase: false, started: false, presented: false };
+    return baseChoice(forceBase ? 'base-resumed' : 'weighted-base');
+  }
+  // An accepted proposal that would start at the next boundary, without taking it.
+  const offerAtBoundary = (at, forceBase) => !forceBase && offered && offered.expiresAt > at && primary()
+    && !failed.has(offered.videoId) && offerOpen(offered, at) ? offered : null;
+  // plan: the choice upcoming() already made for this boundary (undefined when none was made).
+  function selectNext(at, forceBase = false, plan = undefined) {
     if (blocked(scene) || closed) { clip = null; return; }
     if (scene.speechReady) { selectBase('speech-ready'); return; }
     if (offered && offered.expiresAt <= at) offered = null;
@@ -189,15 +211,8 @@ export function createLiveIdleController({ policy, inventory, dealerId = policyD
         return;
       }
     }
-    const due = forceBase ? null : currentPolicy.variants.filter(item => {
-      if (item.use !== 'automatic' || failed.has(item.videoId)) return false;
-      const record = history.get(item.videoId);
-      record.starts = record.starts.filter(start => at - start < 60000);
-      return record.next <= at && at - record.last >= item.automatic.cooldownMs && record.starts.length < item.automatic.maxPerMinute;
-    }).sort((a, b) => history.get(a.videoId).next - history.get(b.videoId).next)[0];
-    if (due && primary()) clip = { playId: ++serial, kind: 'variant', videoId: due.videoId,
-      reason: 'scheduled', repeat: false, standardBase: false, started: false, presented: false };
-    else selectBase(forceBase ? 'base-resumed' : 'weighted-base');
+    if (plan !== undefined && (plan === null || (allowed.has(plan.videoId) && !failed.has(plan.videoId)))) { adopt(plan); return; }
+    adopt(sequenceChoice(at, forceBase));
   }
   function snapshot() {
     const publicClip = clip ? { playId: clip.playId, kind: clip.kind, videoId: clip.videoId, reason: clip.reason,
@@ -209,7 +224,7 @@ export function createLiveIdleController({ policy, inventory, dealerId = policyD
     const at = time();
     if (!clip || clip.playId !== playId || clip.started || blocked(scene) || closed) return snapshot();
     if (contextual(clip) && clip.expiresAt <= at) { clip = null; selectBase('base-resumed'); return snapshot(); }
-    clip.started = true;
+    clip.started = true; clip.startedAt = at;
     if (clip.kind === 'variant') {
       const record = history.get(clip.videoId), item = currentPolicy.variants.find(item => item.videoId === clip.videoId);
       record.starts = record.starts.filter(start => at - start < 60000); record.starts.push(at); record.last = at;
@@ -225,7 +240,7 @@ export function createLiveIdleController({ policy, inventory, dealerId = policyD
     updateScene(patch) {
       const at = time(); if (closed) return snapshot();
       const previous = scene, next = sceneValue({ ...scene, ...patch }); scene = next;
-      if (Object.keys(sceneDefaults).some(key => previous[key] !== next[key])) offered = null;
+      if (Object.keys(sceneDefaults).some(key => previous[key] !== next[key])) { offered = null; planned = null; }
       if (next.revision !== previous.revision && contextual(clip)) clip = null;
       if (next.identity !== previous.identity) {
         history.clear(); failed.clear(); clip = null; adviceStarts = []; chatStarts = [];
@@ -275,16 +290,33 @@ export function createLiveIdleController({ policy, inventory, dealerId = policyD
       if (clip?.playId === playId && !blocked(scene) && !closed) clip.presented = true;
       return snapshot();
     },
+    // The clip completed() will start after the playing one ({ videoId } or null), chosen once per playing clip.
+    // An accepted proposal is named while it would still start; the choice is otherwise kept for completed().
+    upcoming() {
+      const at = time();
+      if (!clip || !clip.started || blocked(scene) || closed) return null;
+      if (clip.repeat) return { videoId: clip.videoId };
+      const forceBase = clip.kind === 'variant', offer = scene.speechReady ? null : offerAtBoundary(at, forceBase);
+      if (offer) return { videoId: offer.videoId };
+      if (planned?.after !== clip.playId) {
+        // The schedule is read at the clip's expected end (its policy length), as completed() would read it then.
+        const length = [...currentPolicy.base, ...currentPolicy.variants].find(item => item.videoId === clip.videoId)?.durationMs;
+        const boundary = Number.isFinite(length) && Number.isFinite(clip.startedAt) ? Math.max(at, clip.startedAt + length) : at;
+        planned = { after: clip.playId, choice: scene.speechReady ? baseChoice('speech-ready') : sequenceChoice(boundary, forceBase) };
+      }
+      return planned.choice ? { videoId: planned.choice.videoId } : null;
+    },
     completed(playId) {
       const at = time();
       if (!clip || clip.playId !== playId || !clip.started || clip.repeat || blocked(scene) || closed) return snapshot();
-      const wasVariant = clip.kind === 'variant'; clip = null; selectNext(at, wasVariant); return snapshot();
+      const plan = planned?.after === playId && !scene.speechReady ? planned.choice : undefined; planned = null;
+      const wasVariant = clip.kind === 'variant'; clip = null; selectNext(at, wasVariant, plan); return snapshot();
     },
     failed(playId) {
       const at = time();
       if (!clip || clip.playId !== playId || blocked(scene) || closed) return snapshot();
-      failed.add(clip.videoId); clip = null; missed(at); selectBase(scene.speechReady ? 'speech-ready' : 'base-resumed'); return snapshot();
+      planned = null; failed.add(clip.videoId); clip = null; missed(at); selectBase(scene.speechReady ? 'speech-ready' : 'base-resumed'); return snapshot();
     },
-    close() { closed = true; clip = null; offered = null; return snapshot(); },
+    close() { closed = true; clip = null; offered = null; planned = null; return snapshot(); },
   });
 }

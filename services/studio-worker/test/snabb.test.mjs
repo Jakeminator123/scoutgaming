@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { STUDIO_JOB_KINDS, SNABB_STEPS, StudioJobError, validateStudioJobRequest } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
 import { SNABB_STEG, readSnabbPlan, snabbChainView, snabbContinuation, snabbDealerId, snabbJobId, snabbPlanPayload } from '../../../packages/studio-registry/server/snabb-chain.mjs';
 import { createSnabbKind, paidInJournals } from '../kinds/snabb.mjs';
-import { snabbStepState, stepReservation } from '../kinds/snabb-cap.mjs';
+import { SNABB_FRIVILLIGA, snabbStepState, stepReservation } from '../kinds/snabb-cap.mjs';
 
 /** Dealer Factorys tillstånd på disken: referensbilden och blocken (done, failed eller stale mot en tidigare bild). */
 async function factoryState(state, namn, { keyframe = null, blocks = {}, oldKeyframe = 'gammal-bild' } = {}) {
@@ -165,9 +165,15 @@ test('a paid step over the approved cap is refused before anything runs, and the
   await factoryState(state, 'anna', { keyframe: 'referensbild-1', blocks: { block_01: 'done' } });
   journals.set(earlier[2].id, journalOf([{ type: 'BETALT', step: 'dealer', job: 'dealer-referensbild', note: 'dealer-referensbild BETALT', credits: 6 },
     { type: 'BETALT', step: 'dealer', job: 'dealer-block_01', note: 'dealer-block_01 BETALT', credits: price('dealer-block_01') }]));
+  // Blocken är beställda: ingen ny referensbild beställs längre, så spärrens omförsök (dealer-referensbild-2 …) reserveras inte.
+  const referensbilder = library.steg.find(row => row.id === 'dealer').jobb.filter(row => /^dealer-referensbild(-\d+)?$/.test(row.id)).reduce((sum, row) => sum + row.ovre, 0);
+  assert.equal(referensbilder, 48, 'sex referensbilder à 8 credits');
   const within = run(kindWith(), step, { workDir: work, env: { RUNWAY_API_KEY: 'key_fixture' } });
   await assert.rejects(within.result, error => error.code !== 'snabb_kostnadstak', 'past the cap: the next thing is the requirements and the bank');
-  assert.ok(within.calls.notes.some(text => text.startsWith(`Kostnadstak ${hogst} credits: betalt hittills ${6 + price('dealer-block_01')}, steget kan kosta högst ${hogst - price('dealer-referensbild') - price('dealer-block_01') - library.steg.find(row => row.id === 'portratt').ovre} till.`)), within.calls.notes.join(' | '));
+  // Till och från bord (frivilliga, 4 × 100) räknas för sig och ryms här.
+  const tillbord = dealerJobs.filter(row => SNABB_FRIVILLIGA.test(row.id)).reduce((sum, row) => sum + row.ovre, 0);
+  assert.equal(tillbord, 400);
+  assert.ok(within.calls.notes.some(text => text === `Kostnadstak ${hogst} credits: betalt hittills ${6 + price('dealer-block_01')}, steget kan kosta högst ${hogst - referensbilder - price('dealer-block_01') - library.steg.find(row => row.id === 'portratt').ovre - tillbord} till. Till och från bord (frivilliga) kan kosta högst ${tillbord} till och ryms.`), within.calls.notes.join(' | '));
   // Utan kedjans journaler startar inget betalt.
   await assert.rejects(run(createSnabbKind({ roots: defaultRoots({ state }), checks, script: never }), step, { workDir: work }).result, error => error.code === 'snabb_kostnadstak');
   // Rött före rättelsen: jobbet lästes som sista ordet i anteckningen, som kortas till 300 tecken med utfallet först;
@@ -213,6 +219,62 @@ process.stdout.write(JSON.stringify({ type: 'result', files: {}, steg: { status:
   assert.ok(real.calls.notes.some(text => /Filmbanken paow/.test(text)), 'the film bank is read in the requirements step');
   const prov = run(kind, { ...step, prov: true, tak: 0 }, { workDir: dir, env: { RUNWAY_API_KEY: 'key_fixture' } });
   assert.match((await prov.result).summary, /^Provläge: dealerns klipp för Anna är planerade \(planerad\), inget skickat\./);
+});
+
+test('till bord and från bord are optional under the cap: a dealer whose reruns ate the margin finishes with the pair skipped, and the pair runs when there is room', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'snabb-tillbord-tak-'));
+  const script = join(dir, 'step.mjs');
+  // Bibliotekets dealersteg som stand-in: det svarar klar, och hoppar över paret när adaptern säger hoppa: tillbord.
+  await writeFile(script, `import { readFileSync } from 'node:fs';
+const request = JSON.parse(readFileSync(0, 'utf8'));
+const skip = (request.hoppa ?? []).includes('tillbord');
+process.stdout.write(JSON.stringify({ type: 'result', files: {}, hoppa: request.hoppa, steg: { status: 'klar', utan: [], tillbord: skip ? { status: 'overhoppad', klara: [] } : { status: 'klar', klara: ['enter', 'exit'] } } }) + '\\n');
+`);
+  await mkdir(join(dir, 'anna', 'snabblage', '01-portratt'), { recursive: true });
+  await writeFile(join(dir, 'anna', 'snabblage', '01-portratt', 'portratt.jpg'), 'jpg');
+  // Dealersteget: referensbild, block, grundloopen (två wan3 à 100) och till och från bord (fyra wan3 à 100), 2 270 i allt.
+  const dealerJobs = [{ id: 'dealer-referensbild', ovre: 8 }, { id: 'dealer-block_01', ovre: 1662 }, { id: 'dealer-andning-a', ovre: 100 }, { id: 'dealer-andning-b', ovre: 100 },
+    ...['dealer-tillbord-a', 'dealer-tillbord-b', 'dealer-franbord-a', 'dealer-franbord-b'].map(id => ({ id, ovre: 100 }))];
+  await writeFile(join(dir, 'anna', 'snabblage', 'plan.json'), JSON.stringify({ steg: [{ id: 'portratt', ovre: 0, forvantat: 0, jobb: [] }, { id: 'dealer', ovre: 2270, forvantat: 2270, jobb: dealerJobs }] }));
+  const checks = Object.fromEntries(['ffmpeg', 'ffprobe', 'python', 'dealerFactory', 'studioApp', 'repo', 'skript', 'runway'].map(name => [name, () => true]));
+  const kindFor = earlier => {
+    const journals = new Map(earlier.map(row => [row.id, { entries: row.entries }]));
+    return createSnabbKind({ roots: defaultRoots({ state: dir }), checks, script, bank: { hydrate: async (name, target) => ({ dir: target, files: ['plan.json'], fetched: 0 }) }, prepare: async () => ({}),
+      chainJobs: async () => earlier.map(({ id }) => ({ id })),
+      jobBlob: { async get(key) { const id = key.split('/')[2]; return journals.has(id) ? { stream: new Blob([JSON.stringify(journals.get(id))]).stream(), size: null } : null; } } });
+  };
+  const step = { kedja: K, nr: 4, efter: randomUUID(), steg: 'dealer', namn: 'anna', etikett: 'Anna', prov: false, tak: 2500 };
+  const env = { RUNWAY_API_KEY: 'key_fixture' };
+
+  // Utrymme finns: betalt 0 + resten 1 870 + paret 400 = 2 270 ≤ 2 500, så paret körs.
+  const room = run(kindFor([]), step, { workDir: dir, env });
+  const roomResult = await room.result;
+  assert.equal(roomResult.summary, 'Dealerns klipp för Anna är klara.');
+  assert.ok(room.calls.notes.includes('Kostnadstak 2500 credits: betalt hittills 0, steget kan kosta högst 1870 till. Till och från bord (frivilliga) kan kosta högst 400 till och ryms.'), room.calls.notes.join(' | '));
+  assert.ok(!room.calls.notes.some(text => /hoppades över/.test(text)));
+
+  // Rött före rättelsen: två tidigare försök som vardera körde om grundloopen (2 × 200) åt marginalen. Dealersteget
+  // reserverade paret som vanliga jobb, 400 + 1 870 + 400 = 2 670 > 2 500, och hela steget (och kedjan) stoppades med
+  // snabb_kostnadstak. Nu ryms steget utan paret (400 + 1 870 = 2 270), paret hoppas över och dealern blir klar.
+  const rerun = id => ({ id, entries: [{ type: 'BETALT', step: 'dealer', job: 'dealer-andning-a', credits: 100 }, { type: 'BETALT', step: 'dealer', job: 'dealer-andning-b', credits: 100 }] });
+  const eaten = run(kindFor([rerun(randomUUID()), rerun(randomUUID())]), step, { workDir: dir, env });
+  const eatenResult = await eaten.result;
+  assert.equal(eatenResult.summary, 'Dealerns klipp för Anna är klara. Till och från bord hoppades över (kostnadstaket).');
+  assert.ok(eaten.calls.notes.includes('Kostnadstak 2500 credits: betalt hittills 400, steget kan kosta högst 1870 till. Till och från bord (frivilliga, högst 400) ryms inte under taket och hoppas över; dealern blir klar utan dem.'), eaten.calls.notes.join(' | '));
+  assert.ok(eaten.calls.notes.some(text => /^Till och från bord hoppades över: kostnadstaket rymmer dem inte/.test(text)), eaten.calls.notes.join(' | '));
+
+  // Resten av steget över taket stoppar fortfarande innan något körs.
+  const over = run(kindFor([rerun(randomUUID()), rerun(randomUUID()), rerun(randomUUID()), rerun(randomUUID())]), step, { workDir: dir, env });
+  await assert.rejects(over.result, error => error.code === 'snabb_kostnadstak' && /redan betalt 800 credits och steget kan kosta högst 1870 till/.test(error.detail));
+});
+
+test('the cap reserves the optional pair apart from the rest of the dealer step', async () => {
+  const state = await mkdtemp(join(tmpdir(), 'snabb-cap-frivilliga-'));
+  const plan = { steg: [{ id: 'dealer', jobb: [{ id: 'dealer-andning-a', ovre: 100 }, { id: 'dealer-tillbord-a', ovre: 100 }, { id: 'dealer-franbord-a', ovre: 100 }] }] };
+  const stateOf = snabbStepState({ roots: defaultRoots({ state }), namn: 'anna' });
+  assert.equal(stepReservation({ plan, steg: 'dealer', counted: new Set(), state: stateOf }), 100, 'the required part leaves the optional pair out');
+  assert.equal(stepReservation({ plan, steg: 'dealer', counted: new Set(), state: stateOf, frivilliga: true }), 200, 'the optional pair on its own');
+  assert.ok(SNABB_FRIVILLIGA.test('dealer-franbord-b') && !SNABB_FRIVILLIGA.test('omgor1-tillbord-a') && !SNABB_FRIVILLIGA.test('dealer-andning-a'));
 });
 
 test('the import step calls Admin with the server key until done, retries a dropped call and says clearly when the key is missing', async () => {
@@ -299,6 +361,28 @@ test('the delivery holds exactly what the import reads and is tried with the imp
   await assert.rejects(async () => leveransFiler(await write(d, { drop: ['vila/snabb_vila_andning_01.mp4.v3.json'] }), d.klippkarta, { label: DEALER.label }), /V3-manifestet .* saknas/);
   const noSlot = { ...d.klippkarta, speechSlots: d.klippkarta.speechSlots.slice(1) };
   await assert.rejects(async () => leveransFiler(await write({ ...d, klippkarta: noSlot }), noSlot, { label: DEALER.label }), /importen skulle neka leveransen: .*talfacket/);
+
+  // Lobbybilden: typen och filändelsen följer härledningen (files.still.contentType). Rött före rättelsen: typen var
+  // hårdkodad som image/jpeg, så PNG-bytes ur härledningen efter #1111 sparades som lobby-still.jpg med typen image/jpeg.
+  const fresh = syntheticSnabbDelivery(DEALER);
+  const leverans = leveransFiler(await write(fresh), fresh.klippkarta, { label: DEALER.label });
+  const dir = await mkdtemp(join(tmpdir(), 'snabb-lobby-')), script = join(dir, 'step.mjs');
+  await writeFile(script, `process.stdout.write(${JSON.stringify(`${JSON.stringify({ type: 'result', files: {}, steg: { status: 'klar' }, leverans, klippkarta: {} })}\n`)});\n`);
+  const checks = Object.fromEntries(['ffmpeg', 'ffprobe', 'python', 'dealerFactory', 'studioApp', 'repo', 'skript', 'runway'].map(name => [name, () => true]));
+  const STILL = { 'image/jpeg': [0xff, 0xd8, 0xff, 0xe0], 'image/png': [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] };
+  for (const [contentType, artifact] of [['image/jpeg', 'lobby-still.jpg'], ['image/png', 'lobby-still.png']]) {
+    const still = Buffer.concat([Buffer.from(STILL[contentType]), Buffer.from('syntetisk lobbybild')]);
+    const kind = createSnabbKind({ roots: defaultRoots({ state: dir }), checks, script, passning: async () => null,
+      lobbymedia: async () => ({ still: { bytes: still, contentType, width: 720, height: 720 }, loop: null, crop: null, measure: null, warnings: [] }) });
+    const map = run(kind, { kedja: K, nr: 5, efter: randomUUID(), steg: 'klippkarta', namn: DEALER.id, etikett: DEALER.label, prov: false, tak: 2500 }, { workDir: dir });
+    assert.match((await map.result).summary, /lobbymedia ur grundloopen/);
+    const saved = map.calls.artifacts.get(artifact);
+    assert.ok(saved, `${contentType}: ${[...map.calls.artifacts.keys()].join(', ')}`);
+    assert.deepEqual([saved.contentType, saved.bytes.equals(still)], [contentType, true]);
+    assert.equal(map.calls.artifacts.has(contentType === 'image/png' ? 'lobby-still.jpg' : 'lobby-still.png'), false);
+    const record = JSON.parse(map.calls.artifacts.get('lobbymedia.json').bytes.toString('utf8'));
+    assert.deepEqual([record.still.artifact, record.still.contentType, record.still.size], [artifact, contentType, still.length]);
+  }
 });
 
 test('the cap holds over retries: a block that is sent again and every block made stale by a new reference image are reserved in full', async () => {
