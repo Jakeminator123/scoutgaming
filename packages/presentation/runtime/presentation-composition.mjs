@@ -8,6 +8,7 @@ import {projectGamePlane,projectTableGamePlane,BLACKJACK_COMPACT_QUERY} from '..
 import {compositionAnchorFrames,projectAnchorRects} from './composition-anchors.mjs';
 import {validateBackgroundExperience,backgroundExperienceAssetIds} from '../../../packages/presentation/contracts/background-experience.mjs';
 import {validateLayerAsset,layerAssetPath} from '../../../packages/presentation/contracts/layer-asset-contract.mjs';
+import {detailAssetIds} from '../../../packages/presentation/contracts/scene-details.mjs';
 import {createBackgroundExperience} from '../../../packages/presentation/runtime/background-experience.mjs';
 import {activeBackgroundPan} from '../../../packages/presentation/contracts/background-pan.mjs';
 import {createBackgroundPan} from '../../../packages/presentation/runtime/background-pan.mjs';
@@ -65,7 +66,7 @@ export function validateComposition(value) {
   if(value.backgroundExperience){
     validateBackgroundExperience(value.backgroundExperience,{assets:value.assets,allowed:value.background.allowed});
     if(!value.background.enabled)fail();
-    const used=new Set([...value.background.allowed,...value.table.allowed,...backgroundExperienceAssetIds(value.backgroundExperience)]);
+    const used=new Set([...value.background.allowed,...value.table.allowed,...detailAssetIds(value.settings),...backgroundExperienceAssetIds(value.backgroundExperience)]);
     if(value.assets.some(asset=>!used.has(asset.id)))fail();
   }
   return structuredClone(value);

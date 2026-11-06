@@ -8,6 +8,7 @@ import {gamePresentationForDealer, gameChoicesForLane} from '../../../packages/p
 import {isGameLaneId} from '../../../packages/presentation/contracts/game-lane-id.mjs';
 import {decorateGameEntryHtml} from '../public/game-entry-contract.mjs';
 import {defaultCompositionSettings} from '../../../packages/presentation/contracts/composition-settings.mjs';
+import {detailAssetIds} from '../../../packages/presentation/contracts/scene-details.mjs';
 import {validateLayerAsset} from '../../../packages/presentation/contracts/presentation-layers.mjs';
 import {normalizeProject} from '../../../packages/presentation/contracts/studio-model.mjs';
 import {ownDealerIdle} from '../../../packages/presentation/runtime/registered-idle.mjs';
@@ -102,7 +103,9 @@ export function createStudioPreview({authorize,scope,repository,registryLoader,p
       ...(lane.backgroundPlayback?{backgroundPlayback:structuredClone(lane.backgroundPlayback)}:{}),
       ...(lane.tablePlayback?{tablePlayback:structuredClone(lane.tablePlayback)}:{}),
       ...(lane.backgroundExperience?{backgroundExperience:structuredClone(lane.backgroundExperience)}:{}),
-      assets:s.assets.filter(asset=>asset.role!=='background-audio'||lane.backgroundExperience?.media.some(row=>row.assetId===asset.id)).map(asset=>({id:asset.id,role:asset.role,label:asset.label,contentType:asset.contentType,src:`/api/studio-preview/${s.id}/layers/${asset.id}`,
+      // The whole library is tried as backgrounds and tables; a detail goes with the scene that places it, and lobby media never does.
+      assets:s.assets.filter(asset=>['background','table'].includes(asset.role)||asset.role==='detail'&&detailAssetIds(lane.composition).includes(asset.id)
+        ||asset.role==='background-audio'&&lane.backgroundExperience?.media.some(row=>row.assetId===asset.id)).map(asset=>({id:asset.id,role:asset.role,label:asset.label,contentType:asset.contentType,src:`/api/studio-preview/${s.id}/layers/${asset.id}`,
         ...(lane.backgroundExperience?Object.fromEntries(['sha256','size','width','height','video','audio'].filter(key=>Object.hasOwn(asset,key)).map(key=>[key,asset[key]])):{} )}))};
     const value={lane:lane.id,dealer,presentation,...(presentation==='local'?{localDealer:dealer}:{}),registeredDealers:registry,choices,composition};
     return s.availability?availableMaterialSelection(value,{...s.availability,dealerAvailable:s.availability.dealers.has(dealer)}):value;

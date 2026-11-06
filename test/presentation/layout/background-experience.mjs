@@ -7,6 +7,7 @@ import {layerAssetPath,buildPresentationPackage} from '../../../packages/present
 import {createSeedProject,defaultPresentationLane,validateProject} from '../../../packages/presentation/contracts/studio-model.mjs';
 import {layerAssetReferences} from '../../../apps/studio/lib/layer-asset-removal.mjs';
 import {validateComposition} from '../../../packages/presentation/runtime/presentation-composition.mjs';
+import {defaultCompositionSettings} from '../../../packages/presentation/contracts/composition-settings.mjs';
 import {createBackgroundExperience} from '../../../packages/presentation/runtime/background-experience.mjs';
 import {changeMaterialTrash} from '../../../apps/studio/lib/material-trash.mjs';
 import {replacePresentationMaterial} from '../../../apps/studio/lib/material-replacement.mjs';
@@ -71,6 +72,20 @@ test('browser composition permits only the scoped media URLs with the complete f
     value=>value.assets[0].sha256='c'.repeat(64),value=>value.background.allowed.push(assets[1].id)]){
     const value=structuredClone(composition);mutate(value);assert.throws(()=>validateComposition(value));
   }
+});
+
+test('a scene with a background experience keeps its detail, and only the detail it places',()=>{
+  const {experience,assets,source}=fixture(),detailId=id(9);
+  const draft={id:detailId,role:'detail',label:'Sko',sha256:'d'.repeat(64),size:1000,contentType:'image/png',width:960,height:550};
+  const settings=defaultCompositionSettings();
+  const composition={schemaVersion:1,background:{enabled:true,mode:'image',default:source.id,allowed:[source.id]},
+    table:{enabled:false,default:null,allowed:[]},dealer:{enabled:true,compatibility:'per-clip'},backgroundExperience:experience,
+    settings:{...settings,details:[{kind:'sko',assetId:detailId,x:.68,y:.3,width:.44}]},
+    assets:[...assets.map(({pathname,schemaVersion,...asset})=>({...asset,src:'/api/presentation/layers/demo/'+asset.id})),
+      {...draft,src:'/api/presentation/layers/demo/'+detailId}]};
+  assert.doesNotThrow(()=>validateComposition(composition));
+  const unplaced=structuredClone(composition);unplaced.settings=settings;
+  assert.throws(()=>validateComposition(unplaced));
 });
 
 for(const removedRole of ['source','audio','motion'])test(`retiring V3 ${removedRole} leaves a valid scoped browser composition`,()=>{
