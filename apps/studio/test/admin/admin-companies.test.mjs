@@ -92,6 +92,7 @@ test('the company page renders a card per table and asks the server only for tho
   assert.match(html, /href="\/partner\/alfa\/rooms\?room=b"/);
   assert.equal(html.match(/Spelinställningar/g).length, 1, 'ett pausat spelbord har inga inställningar att läsa');
   assert.match(html, />Pausa</); assert.match(html, />Öppna</);
+  assert.equal(html.match(/data-action="delete"/g).length, 2, 'varje spelbord kan tas bort, också ett pausat');
   for (const label of ['Dealers och scener', 'Team', 'Inställningar']) assert.ok(html.includes(label), label);
   assert.doesNotMatch(html, /href="\/admin\/companies/, 'nothing on the company page leads back to old Admin');
   assert.doesNotMatch(visible(html), FORBIDDEN);
