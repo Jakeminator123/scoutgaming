@@ -4,7 +4,8 @@ import { existsSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { bakgrundPrompt, portrattPrompt, stolPrompt, tolkaBord, tolkaDealer, tolkaRum, tolkaStol } from './beskrivning.mjs';
 import { BLOCK, PRIS, aleph2, usd, wan3 } from './kostnad.mjs';
-import { BORDSKANT_TOLERANS, REFERENS_FORSOK, SKO_TOLERANS } from './inramning.mjs';
+import { BORDSKANT_TOLERANS, FILMBANK_BORDSKANT, REFERENS_FORSOK, SKO_TOLERANS } from './inramning.mjs';
+import { BAKGRUND_GRANS, GLID_GRANS, GLID_STEG } from './klippkontroll.mjs';
 import { tillBordJobb, TILLBORD_REGEL } from './tillbord.mjs';
 import { sha256, sha256File } from './util.mjs';
 
@@ -119,7 +120,8 @@ export function planera(indata, { roots = {} } = {}) {
   steg.push({ nr: 5, id: 'dealer', rubrik: 'Dealer (Dealer Factory v1.7.0 + vila, varianter, gest)', betalt: true, jobb: dealerJobs,
     indata: { beskrivning: dealerEn, klader: D.kladerEn, harfarg: D.harfarg, kladfarg: D.kladfarg, bank: 'bank/paow-v1 (5 block, VILA.png, plan.json, Kevins profil)', vilaKalla: '<namn>_vila.png (ruta 0 ur block_01) som första och sista ruta' },
     autoVal: [
-      `Spärr på referensbilden FÖRE blocken: nyckelprovet (torson ≥ 95 % opak, bakgrunden ≥ 98 % bortnycklad med standardnyckeln 0,23/0,15) och inramningen mot filmbanken med spelets mätning (bordskanten på filmbankens rad 740 ± ${BORDSKANT_TOLERANS} px, skons ände ± ${SKO_TOLERANS} px). Underkänd bild = en ny bild, högst ${REFERENS_FORSOK}; underkänns alla stoppas dealern utan block.`,
+      `Spärr på referensbilden FÖRE blocken: nyckelprovet (torson ≥ 95 % opak, bakgrunden ≥ 98 % bortnycklad med standardnyckeln 0,23/0,15) och inramningen mot filmbanken (relingsbandets överkant på filmbankens rad ${FILMBANK_BORDSKANT} ± ${BORDSKANT_TOLERANS} px, skons ände ± ${SKO_TOLERANS} px). Underkänd bild = en ny bild, högst ${REFERENS_FORSOK}; underkänns alla stoppas dealern utan block.`,
+      `Klippkontrollen efter split och Admin-exporten och på varje kandidat (gratis, ffmpeg och pixelmätning): kantremsorna högst ${BAKGRUND_GRANS * 100} % icke-grönt i varje bildruta, och bordskanten var ${GLID_STEG}:e ruta högst ${GLID_GRANS} px spännvidd och högst ${GLID_GRANS} px från VILA. Ett underkänt levererat klipp ger status delvis; kedjan stannar före importen och klippet görs om med omgor.`,
       'Golvet under y 1450 efter blocken: > 0,5 % kvar → patch_floor.py ur PAOW-blocket (gratis, som Vera), sedan cli.py split igen.',
       'MP4-läsaren (timing_check.mjs): underkända klipp kodas om med -bf 0 (reencode_bf0.py). verify-admin-import ska ge OK i alla tre stegen.',
       `Grundloopen: av ${k.beteende} wan3-kandidater väljs den med minst rest mot filmbankens bordskant och sedan lägst söm (MAD sista→första) bland dem som börjar och slutar i VILA (siluett-IoU ≥ 0,94), har golvet ≤ 0,5 %, står still med händerna (siluettändring < 1 % och luma < 1,5 % mot ruta 0, vila-matning.md) och vars reling inte vandrar (± ${BORDSKANT_TOLERANS} px). En kvarvarande lodrät rest mot filmbanken bärs av dealerns ram i leveransen (grundloopens passning).`,
