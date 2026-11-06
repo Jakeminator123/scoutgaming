@@ -61,7 +61,7 @@
   },
   "eventTypes": {
     "speak": {
-      "publicFields": ["type", "line", "blocking", "family", "speechTake"],
+      "publicFields": ["type", "line", "blocking", "family", "silent", "speechTake"],
       "mediaSlot": true,
       "slotRule": "speak.<line> när line är goodluck, insurance eller double; annars speak.other",
       "situation": "line"

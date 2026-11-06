@@ -22,7 +22,7 @@ const smooth = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1
 export function keyAlpha(r, g, b, threshold = 0.23, softness = 0.15) {
   const R = r / 255, G = g / 255, B = b / 255;
   const dominance = (G - Math.max(R, B)) / Math.max(G, 0.001);
-  const k = smooth(threshold, threshold + softness, dominance) * smooth(0.012, 0.065, G);
+  const k = smooth(threshold, threshold + softness, dominance) * smooth(0.18, 0.32, G);
   return Math.min(1, Math.max(0, (1 - k - 0.04) / 0.92));
 }
 export const median = values => { const v = values.filter(Number.isFinite).sort((a, b) => a - b); return v.length ? (v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2) : NaN; };
