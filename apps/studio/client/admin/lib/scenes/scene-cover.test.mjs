@@ -31,7 +31,7 @@ const styleOf=(html,role)=>Object.fromEntries([...new RegExp(`data-cover="${role
 
 test('an environment with a miljöbild shows only that picture',()=>{
   const html=render(lane({illustration:picture.id}));
-  assert.match(html,new RegExp(`src="/studio/api/layer-assets/${picture.id}"[^>]*data-cover="illustration"`));
+  assert.match(html,new RegExp(`src="/studio/api/layer-assets/${picture.id}/preview"[^>]*loading="lazy"[^>]*decoding="async"[^>]*data-cover="illustration"`));
   assert.doesNotMatch(html,/data-cover="(background|table)"/);
   assert.doesNotMatch(html,/Bakgrund i dealerfilmen|Ingen bakgrund vald/);
 });

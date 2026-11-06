@@ -3,6 +3,7 @@ import {canonicalStudioJson,validateActor} from '../../../../packages/studio-reg
 import {validatePrivateMedia} from '../cloud-media-store.mjs';
 import {studioText,validateStudioFraming,validateStudioVersions} from './dealer-studio-versions.mjs';
 import {STUDIO_MATERIAL_ROLES,validateStudioMaterial} from './studio-material-versions.mjs';
+import {adminMediaPreview,adminMediaResponse} from '../admin-media-response.mjs';
 import {filmBankFor} from '../../../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';
 import {laneWithTableStandard,tableStandardFor,usesTableStandard} from '../../../../packages/presentation/contracts/table-standard.mjs';
 
@@ -28,6 +29,11 @@ export function createDealerStudioService({repository,profileOf,saveProfile,proj
     if(existing.some(old=>old?.assetVersion===manifest.assetVersion&&canonicalStudioJson(old)!==canonicalStudioJson(manifest)))
       fail('Materialversionen finns redan med ett annat manifest. Skapa en ny materialversion för ändrade bytes eller bindningar.');
   }
+  const mediaResponse=(row,request,{preview=false}={})=>{
+    const record=validatePrivateMedia({provider:'vercel-blob',...Object.fromEntries(['pathname','sha256','size','contentType'].map(key=>[key,row[key]]))});
+    const read=lookup=>privateMedia.get(record,lookup,mediaOptions);
+    return preview?adminMediaPreview(read,request,record):adminMediaResponse(read,request,record);
+  };
   const materials=({saved,current})=>[...(saved.value.layerAssets??[]).filter(row=>['background','table'].includes(row.role)),...(current.profile.studioMaterials??[])];
   async function sourceMedia(dealerId,id) {
     const row=await repository.getMedia(id);
@@ -99,7 +105,7 @@ export function createDealerStudioService({repository,profileOf,saveProfile,proj
     async materialImage(dealerId,materialId,request){
       const {current}=await context(dealerId),material=current.profile.studioMaterials?.find(row=>row.id===materialId);
       if(!material)fail('Materialversionen finns inte.','forge_version_missing',404);
-      return privateMedia.get(validatePrivateMedia({provider:'vercel-blob',...Object.fromEntries(['pathname','sha256','size','contentType'].map(key=>[key,material[key]]))}),request,mediaOptions);
+      return mediaResponse(material,request);
     },
     async create(dealerId,body,{actor,stillAuthorized,imageBytes,contentType}={}) {
       actor=validateActor(actor);
@@ -180,13 +186,13 @@ export function createDealerStudioService({repository,profileOf,saveProfile,proj
     async image(dealerId,versionId,request) {
       const {current}=await context(dealerId),source=current.profile.studioVersions?.find(row=>row.id===versionId)?.source;
       if(source?.kind!=='image')fail('Bilden finns inte.','forge_version_missing',404);
-      return privateMedia.get(validatePrivateMedia({provider:'vercel-blob',...Object.fromEntries(['pathname','sha256','size','contentType'].map(key=>[key,source[key]]))}),request,mediaOptions);
+      return mediaResponse(source,request);
     },
-    async material(dealerId,versionId,role,request) {
+    async material(dealerId,versionId,role,request,{preview=false}={}) {
       const {current}=await context(dealerId),version=current.profile.studioVersions?.find(row=>row.id===versionId);
       const material=STUDIO_MATERIAL_ROLES.includes(role)?version?.[role]:null;
       if(!material)fail('Materialet finns inte i versionen.','forge_version_missing',404);
-      return privateMedia.get(validatePrivateMedia({provider:'vercel-blob',...Object.fromEntries(['pathname','sha256','size','contentType'].map(key=>[key,material[key]]))}),request,mediaOptions);
+      return mediaResponse(material,request,{preview});
     },
   };
 }
