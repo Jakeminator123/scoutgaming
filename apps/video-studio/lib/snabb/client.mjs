@@ -88,7 +88,7 @@ export async function readSnabbChain(kedja, { fetchImpl = fetch, signal } = {}) 
 export async function listSnabbChains({ fetchImpl = fetch, signal } = {}) {
   const result = await call(fetchImpl, SNABB_URL, { signal });
   if (!Array.isArray(result?.kedjor)) throw new SnabbRequestError('Svaret saknade listan.');
-  return { kedjor: result.kedjor, riktigOppen: result.riktigOppen === true };
+  return { kedjor: result.kedjor, riktigOppen: result.riktigOppen === true, takMinst: Number.isSafeInteger(result.takMinst) ? result.takMinst : null };
 }
 /** Skapa dealern och Försök igen: servern köar stegen efter det sista som lyckats. */
 export async function proceedSnabbChain(kedja, { fetchImpl = fetch, signal } = {}) {

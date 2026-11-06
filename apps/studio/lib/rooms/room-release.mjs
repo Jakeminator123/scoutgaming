@@ -29,6 +29,7 @@ import {resolveNativeRoomGameMaterial} from '../../../../packages/presentation/s
 import {isNativeRoomMaterial,nativeRoomMaterialVersion} from '../../../../packages/presentation/contracts/native-room-filmed-planning.mjs';
 import {validateRoomGameConfig,validateRoomGameDrafts,validateRoomGameMaterial} from '../../../../packages/presentation/contracts/room-game-config.mjs';
 import {speechSlotClipAdmitted} from '../../../../packages/presentation/contracts/speech-slot-bindings.mjs';
+import {withoutFrozenMediaNotes} from '../../../../packages/presentation/contracts/frozen-dealer-playback.mjs';
 import {resolveRoomBranding} from '../../../../packages/operators/contracts/branding.mjs';
 import {assertAiTablesFit} from '../ai-table-publication-guard.mjs';
 import {prepareWithinPackageLimit,presentationPackageRequiresV29,PRESENTATION_RUNTIME_UPDATE_REQUIRED,NATIVE_FILMED_PLANNING_MUTATION} from '../presentation-runtime-readiness.mjs';
@@ -168,8 +169,9 @@ export function adoptRoomMaterialIntent(body) {
   catch { return invalid(); }
 }
 // Live och kandidat utan projektrevisionen: lika betyder att inget annat sparat väntar.
+// Media notes are not a change: a package frozen with them equals a new capture without them.
 const samePresentation = (live, next) => Boolean(live && next)
-  && canonicalStudioJson({...live, projectRevision:null}) === canonicalStudioJson({...next, projectRevision:null});
+  && canonicalStudioJson(withoutFrozenMediaNotes({...live, projectRevision:null})) === canonicalStudioJson(withoutFrozenMediaNotes({...next, projectRevision:null}));
 
 /** Spelbordet ska vara bolagets, öppet, blackjack och ingå i bolagets nuvarande paket. */
 function liveRoom(administration, pack, operatorId, roomId) {
@@ -377,7 +379,9 @@ export function createRoomRelease({pool, scope, repository, videoRegistry, store
         const registered = snapshot.mediaRows?.find(row => row.id === ref.id);
         if (!frozen || !registered) refuse('studio_room_game_material_unavailable', 422);
         const {revision, updatedAt, ...input} = registered, record = validateStudioMedia(input);
-        if (record.deletion || record.classification.archived === true || canonicalStudioJson(record) !== canonicalStudioJson(validateStudioMedia(frozen)))
+        // Media notes are not frozen in new packages; the registry row keeps its own.
+        if (record.deletion || record.classification.archived === true
+          || canonicalStudioJson(withoutFrozenMediaNotes(record)) !== canonicalStudioJson(withoutFrozenMediaNotes(validateStudioMedia(frozen))))
           refuse('studio_room_game_material_unavailable', 422);
         if (record.classification.kind === 'speech' && !speechSlotClipAdmitted(record, {dealerId:value.dealerId, language:gameConfig.language,
           lineId:frozen.classification.situation, takeId:frozen.classification.recordedSpeech?.takeId})) refuse('studio_room_game_material_unavailable', 422);

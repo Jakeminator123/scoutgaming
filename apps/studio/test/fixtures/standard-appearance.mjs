@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {createHash} from 'node:crypto';
+import {incompressibleTake,incompressibleText} from './large-package.mjs';
 import {createPglitePool} from '../../../../test/fixtures/pglite-pool.mjs';
 import {planStudioMigrations,applyStudioMigrations} from '../../../../ops/neon-studio/migrations.mjs';
 import {createStudioRepository} from '../../../../packages/studio-registry/server/document-repository.mjs';
@@ -20,7 +20,7 @@ import {createSharedRoomAccess} from '../../../../services/game/shared-room/shar
 
 const origin='https://fallback.invalid',settings={language:'sv',limitPreset:'prive'};
 let sequence=0;
-// large: every published package is over 30 720 characters (incompressible notes on the bank's own
+// large: every published package is over 30 720 characters (incompressible labels, framing and spoken lines on the bank's own
 // takes); it needs an engine that advertises v50 (runtimeVersion 50) and the fixture's Studio 026.
 export async function fixture(t,role='background',{neighbour=false,uncalibrated=false,runtimeVersion=null,differentDealer=false,large=false}={}){
  const pool=await createPglitePool();t.after(()=>pool.end());
@@ -34,10 +34,8 @@ export async function fixture(t,role='background',{neighbour=false,uncalibrated=
  const catalog=readRuntimeCatalogFixture();
  await pool.query('INSERT INTO croupier_studio.runtime_media_catalogs(environment_id,workspace_id,revision,value) VALUES($1,$2,$3,$4::jsonb)',
   [scope.environment,scope.workspaceId,runtimeCatalogRevision(catalog),runtimeCatalogJson(catalog)]);
- const bank=nativeRoomMaterialFixture({capture:false,dealerId:'paow',...(large?{allSpeechSlots:true}:{})});
- if(large)bank.records.filter(row=>row.classification.kind==='action').forEach((row,index)=>{
-  row.classification.notes=Array.from({length:16},(_,part)=>createHash('sha256').update(`scene-large:${index}:${part}`).digest('hex')).join(' ');
- });
+ const bank=nativeRoomMaterialFixture({capture:false,dealerId:'paow',...(large?{allSpeechSlots:true,speechText:incompressibleText('scene-large')}:{})});
+ if(large)bank.records.filter(row=>row.classification.kind==='action').forEach((row,index)=>incompressibleTake(row,`scene-large:${index}`));
  const asset=n=>{const value={schemaVersion:1,id:`00000000-0000-4000-8000-00000000000${n}`,role,label:'Material '+n,
   sha256:String(n).repeat(64),size:128,contentType:'image/png',width:1920,height:1080};value.pathname=layerAssetPath(value);return value;};
  const original=asset(1),replacement=asset(2);

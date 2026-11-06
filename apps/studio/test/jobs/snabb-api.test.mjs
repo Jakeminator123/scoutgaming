@@ -115,7 +115,7 @@ test('the general jobs route refuses the chain kind: only the snabb route choose
   assert.equal(f.rows.size, 0);
 });
 
-test('Skapa dealern queues the rest only after the plan, with the plan cap; a running chain and a finished one refuse', async () => {
+test('Skapa dealern queues the rest only after the plan, with the cap; a running chain and a finished one refuse', async () => {
   const f = fixture({ riktigOppen: true });
   const { body: { kedja: { kedja } } } = await f.call('POST', '', { etikett: 'Bo', beskrivning: 'man 40 år, kort hår', prov: false });
   assert.equal((await f.call('POST', `/${kedja}/fortsatt`, {})).body.error, 'snabb_pagar');
@@ -135,7 +135,7 @@ test('Skapa dealern queues the rest only after the plan, with the plan cap; a ru
   assert.equal(started.status, 202, JSON.stringify(started.body));
   assert.equal(started.body.kedja.lage, 'pagar');
   const queued = [...f.rows.values()].filter(row => row.payload.steg !== 'plan');
-  assert.deepEqual(queued.map(row => [row.payload.steg, row.payload.tak, row.payload.prov]), [['portratt', 1867, false], ['dealer', 1867, false], ['klippkarta', 1867, false], ['import', 1867, false]]);
+  assert.deepEqual(queued.map(row => [row.payload.steg, row.payload.tak, row.payload.prov]), [['portratt', 2500, false], ['dealer', 2500, false], ['klippkarta', 2500, false], ['import', 2500, false]]);
   assert.equal((await f.call('POST', `/${kedja}/fortsatt`, {})).body.error, 'snabb_pagar');
   // Avbryt asks the queue to cancel every unfinished job of the chain.
   const cancelled = await f.call('POST', `/${kedja}/cancel`, {});
@@ -145,7 +145,16 @@ test('Skapa dealern queues the rest only after the plan, with the plan cap; a ru
   assert.equal((await f.call('GET', `/${kedja}`)).body.kedja.lage, 'klar');
   assert.equal((await f.call('POST', `/${kedja}/fortsatt`, {})).body.error, 'snabb_klar');
   const listed = await f.call('GET');
-  assert.deepEqual([listed.body.riktigOppen, listed.body.kedjor.map(row => row.kedja)], [true, [kedja]]);
+  assert.deepEqual([listed.body.riktigOppen, listed.body.takMinst, listed.body.kedjor.map(row => row.kedja)], [true, 2500, [kedja]]);
+});
+
+test('the cap is the plan when the plan costs more than the minimum', async () => {
+  const f = fixture({ riktigOppen: true });
+  const { body: { kedja: { kedja } } } = await f.call('POST', '', { etikett: 'Bo', beskrivning: 'man 40 år, kort hår', prov: false });
+  f.finish('plan');
+  f.planFile(kedja, planValue({ kostnad: { hogst: 3000, forvantat: 2800 } }));
+  assert.equal((await f.call('POST', `/${kedja}/fortsatt`, {})).status, 202);
+  assert.deepEqual([...new Set([...f.rows.values()].filter(row => row.payload.steg !== 'plan').map(row => row.payload.tak))], [3000]);
 });
 
 test('a prov chain starts without a cap and while real runs are closed; unknown chains are 404 and the session rules hold', async () => {

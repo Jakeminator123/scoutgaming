@@ -46,5 +46,11 @@ export function filmedPresentationFixture(){
   const {presentation}=captureFrozenPresentation({snapshot:{projectDocument:{kind:'project',revision:project.revision,value:project},
     administrationDocument:{kind:'administration',revision:'admin-fixture',value:{rooms:[]}},mediaRows:media.map(row=>({...row,revision:'media-fixture'}))},
     inventory,selectedLaneIds:[lane.id],requiredIdleDealerIds:['dragan']});
-  return structuredClone(presentation);
+  // The codec fixture keeps its historical bytes: a package frozen before captures dropped media notes.
+  const notes=new Map(media.map(row=>[row.id,row.classification.notes]));
+  const restore=value=>{if(!value||typeof value!=='object')return;
+    if(typeof value.sha256==='string'&&value.classification&&notes.has(value.id))value.classification.notes=notes.get(value.id);
+    Object.values(value).forEach(restore);};
+  const historical=structuredClone(presentation);restore(historical);
+  return historical;
 }

@@ -129,7 +129,7 @@ test('native material publishes through the captured current-record and frozen-p
 
   const changed=fixture({native:true,resolver:resolveNativeRoomGameMaterial});
   const prepared=await changed.save({language:'sv',limitPreset:'casual'});
-  changed.changeCapture(snapshot=>{snapshot.mediaRows[0].classification.notes='Changed after frozen publication';});
+  changed.changeCapture(snapshot=>{snapshot.mediaRows[0].classification.label='Changed after frozen publication';});
   const before=changed.snapshot();await assert.rejects(changed.publish(prepared),{code:'studio_room_game_material_unavailable'});
   assert.deepEqual(changed.snapshot(),before,'changed current material never publishes a config or new package');
 });
