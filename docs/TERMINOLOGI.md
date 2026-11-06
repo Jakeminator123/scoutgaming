@@ -132,8 +132,9 @@ Ett nytt nummer skapas automatiskt vid varje publicerande ändring: publicering,
 | Ord i UI | Ord i kod/databas | Betydelse | Hör ihop med | Gamla ord som inte används |
 | --- | --- | --- | --- | --- |
 | Jobb | `croupier_studio.studio_jobs` (Studio 025), `/studio/api/jobs`, `kind` och `payload` | Ett arbete som Admin eller /skapa köar och som körs utanför webben, till exempel ett steg i snabbläget. Status: *Köat*, *Körs*, *Klart*, *Misslyckades*, *Avbrutet*; *Avbryts* medan en begärd avbrytning väntar. | Journalen och filerna i `croupier/jobs/<id>/` ([lagringsguiden](storage/BLOB-NEON.md#studio-jobben-under-croupierjobs-och-filmbanken-under-croupierbank)) | worker (i UI), task (i UI) |
-| Jobbtyp | `kind`: `echo` (prov), `snabblage` | Vad jobbet gör; varje typ har egen validering, egna försök och egen tidsgräns i `studio-jobs-contract.mjs`. Ett betalt jobb startas aldrig om av sig självt. | Snabbläget | – |
+| Jobbtyp | `kind`: `echo` (prov), `snabblage`, `snabb` | Vad jobbet gör; varje typ har egen validering, egna försök och egen tidsgräns i `studio-jobs-contract.mjs`. Ett betalt jobb startas aldrig om av sig självt. | Snabbläget | – |
 | Snabbläge | jobbtypen `snabblage`, ett steg per jobb | En beskrivning av dealer, rum, bord och stol blir ett dealer-rum-paket. Planen visar alla jobb och kostnaden innan något betalt skickas. | PLAN och BETALT i jobbets journal | – |
+| Ny dealer (snabbjobb) | jobbtypen `snabb`, sidan `/skapa/snabb` (kort adress `/snabb`), `/studio/api/jobs/snabb`; kedjan i `snabb-chain.mjs` (`kedja`, `nr`, `efter`, `tak`) | Ett foto och/eller en beskrivning blir en dealer: en kedja av jobb med ett steg per jobb (*Kontroll och kostnad*, *Porträtt*, *Dealerns klipp*, *Klippkartan*, *Dealern i Admin*). Ett steg startar först när steget före lyckats. *Skapa dealern* köar de betalda stegen med planens högsta kostnad som tak; *Provkörning* kör kedjan utan kostnad. Steg på sidan: *Väntar*, *Pågår*, *Klart*, *Fel*, *Avbrutet*. | Jobb, Dealer, Klipp och klippkarta | – |
 
 ## Interna begrepp
 

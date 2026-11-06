@@ -1,8 +1,9 @@
-// V3 table manifests with the PAOW bank's measured placements (2026-11-05), the same values as the
-// recovery folder's examples (<återställningsmappen>/2026-11-05/ny-dealer/material/33-bord-3d-v2/
-// manifest.v3.placements.json and olive-blackjack-v1.manifest.v3.placements.json). Sources: bord-3d-v2's
-// coordinates (apps/video-studio/coordinates/tables/bord-3d-v2.json in the VIDEO worktree; landings
-// RMS 0,003 px) with T2's marker adjustment, and robot/placering-v3.json (variant olive-blackjack, Vera's values).
+// V3 table manifests with the PAOW bank's measured placements, the same values as the recovery folder's
+// manifests (<återställningsmappen>/2026-11-05/ny-dealer/material/). bord-3d-v2 (2026-11-05, 33-bord-3d-v2/
+// manifest.v3.placements.json): bord-3d-v2's coordinates (apps/video-studio/coordinates/tables/bord-3d-v2.json
+// in the VIDEO worktree; landings RMS 0,003 px) with T2's marker adjustment and a contact row. The deep wide
+// tables J3 (2026-11-06, 41-djupt-brett-bord/djupt-olivbord-J3.png.v3.json and djupt-nordiskt-bord-J3.png.v3.json):
+// the olive and Nordic tables share geometry, alpha and placement, which has no contact row.
 import {MEDIA_STANDARD_V3} from '../../../../packages/presentation/contracts/media-standard-v3.mjs';
 
 export const PAOW_BANK='kevin-paow-c7138759';
@@ -22,18 +23,21 @@ export const T2_V2_MANIFEST=Object.freeze({schemaVersion:1,standard:{...MEDIA_ST
   sha256:'c917dcd3b17b708abed9062b43390f70f67a64245a975e4e573c4128c6f4ae1c',size:1076789,contentType:'image/png',width:1920,height:1080,
   binding:{sceneCanvas:{width:1920,height:1080}},provenance:{recipeId:'three-render-table',recipeVersion:1},placements:[T2_PLACEMENT]});
 
-const OLIVE_DESKTOP=[[.400806,.417938,.489911],[.433794,.448696,.520669],[.466781,.467151,.539124],[.5,.473302,.545276],
-  [.533219,.467151,.539124],[.566206,.448696,.520669],[.599194,.417938,.489911]];
-const OLIVE_MOBILE=[[.460199,.517266,.603501],[.5,.524636,.610872],[.539801,.517266,.603501]];
-export const OLIVE_PLACEMENT=Object.freeze({filmBank:PAOW_BANK,
-  desktop:{table:{width:1.27,x:0,y:.18},dealer:identity()},mobile:{table:{width:3.35,x:0,y:.21},dealer:identity()},
-  geometry:{desktop:{cardWidth:.02,dealer:{x:.5,y:.337968},seats:seats(OLIVE_DESKTOP),autoScale:auto(false)},
-    mobile:{cardWidth:.021559,dealer:{x:.5,y:.362484},seats:seats(OLIVE_MOBILE),autoScale:auto(false)}},
-  measuredAt:'2026-11-05',method:'uppmätt',
-  note:'Veras värden; robotens landningar ger samma rad. Stäng inte av autoScale: cardWidth är kontraktets minsta. Ingen visuell acceptans.'});
-export const OLIVE_MANIFEST=Object.freeze({schemaVersion:1,standard:{...MEDIA_STANDARD_V3},kind:'table',assetVersion:'olive-blackjack-v1-4dca31a10e29',
-  sha256:'4dca31a10e2940648c51571cfa11c4cc0633b25056cc120c5b6390ab28f33f33',size:229550,contentType:'image/webp',width:2048,height:768,
-  binding:{sceneCanvas:{width:1920,height:1080}},placements:[OLIVE_PLACEMENT]});
+const J3_DESKTOP=[[.352581,.415856,.501815],[.401606,.453686,.539645],[.450632,.476384,.562343],[.5,.483951,.569909],
+  [.549368,.476384,.562343],[.598394,.453686,.539645],[.647419,.415856,.501815]];
+const J3_MOBILE=[[.460199,.428082,.499449],[.5,.434182,.505549],[.539801,.428082,.499449]];
+export const J3_PLACEMENT=Object.freeze({filmBank:PAOW_BANK,
+  desktop:{table:{width:.94,x:0,y:.3276},dealer:{scale:1.1,x:0,y:.105256}},mobile:{table:{width:3.35,x:0,y:.21},dealer:identity()},
+  geometry:{desktop:{cardWidth:.02,dealer:{x:.5,y:.317498},seats:seats(J3_DESKTOP),autoScale:auto(false)},
+    mobile:{cardWidth:.021559,dealer:{x:.5,y:.299987},seats:seats(J3_MOBILE),autoScale:auto(false)}},
+  contactY:.197198,measuredAt:'2026-11-06',method:'uppmätt',
+  note:'J3: dealern låst vid kontaktraden (rad 183), landningar ur PAOW (Vera = Orbit). Studions exportvy, ruta 0. Ingen visuell acceptans i spelet.'});
+const J3_SOURCE='e1f8913655734cc854e62887947f63f14d968809cf98a5d306c4904fd52748f0';
+const j3Manifest=(assetVersion,sha256,size,recipeId)=>Object.freeze({schemaVersion:1,standard:{...MEDIA_STANDARD_V3},kind:'table',assetVersion,
+  sha256,size,contentType:'image/png',width:2048,height:928,binding:{sceneCanvas:{width:1920,height:1080}},
+  provenance:{recipeId,recipeVersion:1,sourceSha256:J3_SOURCE},placements:[J3_PLACEMENT]});
+export const OLIVE_J3_MANIFEST=j3Manifest('djupt-olivbord-j3-6501728786a6','6501728786a68b1e1ab0b968edac3abcec7acea81f4be8452cf735aa8e340406',2098848,'djup-bord-k16');
+export const NORDIC_J3_MANIFEST=j3Manifest('djupt-nordiskt-bord-j3-89f65828e76e','89f65828e76e46ba082b31d85394ec5e893598d0c4d40d60ca249f1032a65abf',1699464,'djup-bord-k16-nordisk-ek');
 
 /** The uploaded table graphic (project.layerAssets) with a manifest's exact bytes. */
 export function tableAssetFor(manifest,id,label='Bordsgrafik'){

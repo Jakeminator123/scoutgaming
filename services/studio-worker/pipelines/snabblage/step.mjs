@@ -58,6 +58,14 @@ async function main() {
   const plan = await readJson(L.plan);
   if (S.planera(indata, { roots }).indataSha256 !== plan.indataSha256) throw new Error('plan.json är inaktuell: köa steget plan igen och läs plan.md');
   ctx.adminId = plan.indata?.adminId ?? indata.adminId;
+  // Snabbjobbets klippkarta (kinds/snabb.mjs): klippkartan utan scenens material, och leveransens filer.
+  if (steg === 'klippkarta') {
+    const { byggKlippkarta } = await import('./lib/paket.mjs');
+    const { leveransFiler } = await import('./lib/leverans.mjs');
+    const kk = await byggKlippkarta(ctx);
+    return { files: { 'status.json': L.status }, steg: { status: 'klar' }, leverans: leveransFiler(ctx, kk, { label: plan.indata?.etikett ?? indata.etikett ?? namn }),
+      klippkarta: { klipp: kk.counts?.clips ?? kk.clips?.length ?? 0, vila: kk.vila?.[0] ?? null, varianter: kk.behaviours?.length ?? 0, talfack: kk.speechSlots?.length ?? 0 } };
+  }
   const fn = S.STEGFUNKTION[steg];
   if (!fn) throw new Error(`okänt steg ${steg}`);
   ctx.farger = (await S.stepState(ctx)).portratt?.farger ?? null;

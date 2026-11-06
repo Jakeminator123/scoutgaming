@@ -34,7 +34,8 @@ async function main() {
   const blob = createStudioJobBlob({ env: config.blobEnv, client });
   const queue = createStudioJobQueue({ pool, scope: config.scope, workerId: workerId() });
   // Filmbankens läsare får lagrets token; jobbtypernas egen miljö (kindEnv) bär bara RUNWAY_API_KEY.
-  const kinds = createWorkerKinds({ blobEnv: config.blobEnv, client });
+  // Snabbjobbets kostnadstak läser kedjans jobb (workerns egen roll: SELECT på studio_jobs) och deras journaler.
+  const kinds = createWorkerKinds({ blobEnv: config.blobEnv, client, snabb: { chainJobs: kedja => queue.chainJobs('snabb', kedja) } });
   const worker = createStudioWorker({ queue, blob, kinds, env: config.kindEnv, log, graceMs: SHUTDOWN.graceMs, finishBudgetMs: SHUTDOWN.finishBudgetMs });
   const server = await startWorkerServer({ port: config.port, worker, token: config.token, version: config.version });
   log('worker_started', { state: 'starting', kinds: Object.keys(kinds).join(','), database: role.database });

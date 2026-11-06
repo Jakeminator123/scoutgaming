@@ -123,7 +123,7 @@ export function CompaniesPage({page,id,active,disabled,onChanged}:Props) {
       </>}
       {tab==='spelbord'&&<>
         {create&&!createOperator&&<Empty chip={null} title="Inget aktivt bolag" text="Skapa ett bolag först."/>}
-        <CreateRoomDialog open={create&&Boolean(createOperator)} operators={operators.filter(row=>row.status==='active'&&!row.archivedAt)} initialOperator={createOperator?.id??''} disabled={disabled} onChanged={changed}
+        <CreateRoomDialog open={create&&Boolean(createOperator)} operators={operators.filter(row=>row.status==='active'&&!row.archivedAt)} initialOperator={createOperator?.id??''} initialDealer={query.get('dealer')??''} disabled={disabled} onChanged={changed}
           onClose={()=>navigate('/admin/companies?tab=spelbord'+(filter?'&operator='+encodeURIComponent(filter):''))}/>
         {catalog&&<Card><DataTable label="Spelbord" rows={list} rowKey={row=>row.id} columns={roomColumns(true)} filter={{placeholder:'Sök spelbord, bolag eller dealer',text:room=>[room.name,operatorName(room.operatorId),...room.dealers.map(dealer=>dealer.name),laneLabel(room.compositionId)].join(' ')}} empty={`Inga spelbord${filter?' hos bolaget':''}.`}/></Card>}
         {catalog&&archivedRooms(filter?archived.filter(room=>room.operatorId===filter):archived,true)}
@@ -153,7 +153,7 @@ export function CompaniesPage({page,id,active,disabled,onChanged}:Props) {
       </div>
       {operator&&<>
         {tab==='spelbord'&&<Card title="Bolagets spelbord" aside={plural(own.length,'spelbord','spelbord')}>
-          <CreateRoomDialog open={create} operators={[operator]} initialOperator={operator.id} fixedOperator disabled={disabled} onChanged={changed} onClose={()=>navigate(companyHref(operator,'spelbord'))}/>
+          <CreateRoomDialog open={create} operators={[operator]} initialOperator={operator.id} initialDealer={query.get('dealer')??''} fixedOperator disabled={disabled} onChanged={changed} onClose={()=>navigate(companyHref(operator,'spelbord'))}/>
           {own.length?<DataTable label="Bolagets spelbord" rows={own} rowKey={row=>row.id} columns={roomColumns(false)}/>:<Empty chip={null} title="Inga spelbord" text="Nytt spelbord väljer dealer, miljö och språk åt dig och publicerar allt i ett steg."/>}
           <Footnote>Materialval, dealer, spelinställningar och publicering ändras på varje spelbord. Öppna spelbordet i listan.</Footnote>
         </Card>}
@@ -238,7 +238,8 @@ const stepChip:Record<QuickStepStatus,ReactNode>={running:<Chip tone="info">påg
 type QuickResult=Awaited<ReturnType<typeof runQuickCreate>>;
 // The page's own fetch, read at call time (tests run the page with a stubbed one).
 const request:typeof fetch=(input,init)=>fetch(input,init);
-export function CreateRoomDialog({open,operators,initialOperator,fixedOperator=false,disabled,onChanged,onClose}:{open:boolean;operators:Operator[];initialOperator:string;fixedOperator?:boolean;disabled:boolean;onChanged:()=>void;onClose:()=>void}) {
+// initialDealer (adressens dealer=, till exempel från /skapa/snabb): den dealern väljs i stället för standardens när den finns.
+export function CreateRoomDialog({open,operators,initialOperator,initialDealer='',fixedOperator=false,disabled,onChanged,onClose}:{open:boolean;operators:Operator[];initialOperator:string;initialDealer?:string;fixedOperator?:boolean;disabled:boolean;onChanged:()=>void;onClose:()=>void}) {
   const [operatorId,setOperatorId]=useState(initialOperator),[workspace,setWorkspace]=useState<Workspace|null>(null),[loadError,setLoadError]=useState(''),[reload,setReload]=useState(0);
   const [choice,setChoice]=useState<QuickChoice|null>(null),[steps,setSteps]=useState<Partial<Record<QuickStepId,{status:QuickStepStatus;text:string}>>>({});
   const [result,setResult]=useState<QuickResult|null>(null),[busy,setBusy]=useState(false);
@@ -259,13 +260,17 @@ export function CreateRoomDialog({open,operators,initialOperator,fixedOperator=f
     if(!open||!workspace||!operatorId)return;
     // Påbörjad kedja: valen står kvar (miljön finns redan); standardvalen räknas inte om.
     if(memo.current.laneId||memo.current.uncertain)return;
-    const picked=quickCreateDefaults({catalog:workspace.catalog,project:workspace.project,inventory:workspace.inventory,operatorId});
+    let picked=quickCreateDefaults({catalog:workspace.catalog,project:workspace.project,inventory:workspace.inventory,operatorId});
+    const wanted=initialDealer&&initialDealer!==picked.dealerId?workspace.project.dealers.find(row=>row.id===initialDealer):null;
+    // Samma följd som när dealern väljs i dialogen: dealerns miljö (eller en ny) och ett nytt namn.
+    if(wanted)picked={...picked,dealerId:wanted.id,laneId:laneChoices({catalog:workspace.catalog,project:workspace.project,operatorId,dealerId:wanted.id})[0]?.id??'',
+      name:roomName({catalog:workspace.catalog,operatorId,dealerId:wanted.id,dealerLabel:wanted.label,game:picked.game})};
     setChoice(null);languageOwner.current='';memo.current={};
     const controller=new AbortController();
     // Exponera inget övergångsspråk: användaren kan välja och starta först när hela förvalet är klart.
     void defaultLanguage({catalog:workspace.catalog,operatorId},{fetchImpl:request,signal:controller.signal}).then(language=>{if(!controller.signal.aborted){languageOwner.current=operatorId;setChoice({...picked,language});}});
     return()=>controller.abort();
-  },[open,workspace,operatorId]);
+  },[open,workspace,operatorId,initialDealer]);
   const operator=workspace?.catalog.administration.operators.find(row=>row.id===operatorId)??operators.find(row=>row.id===operatorId);
   const dealers=workspace?dealerChoices(workspace.project,workspace.inventory):[];
   const dealerLabel=(id:string)=>dealers.find(row=>row.id===id)?.label??id;

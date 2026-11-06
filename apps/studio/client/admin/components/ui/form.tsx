@@ -4,7 +4,7 @@ import * as SelectPrimitive from '@radix-ui/react-select';
 import * as CheckboxPrimitive from '@radix-ui/react-checkbox';
 import * as SwitchPrimitive from '@radix-ui/react-switch';
 import {Check,ChevronDown} from 'lucide-react';
-import {cn,focusRing} from './kit';
+import {cn,focusRing,toolPortalRoot} from './kit';
 
 // Form controls: Input, Textarea, Select (Radix, with a hidden native select for forms), Checkbox,
 // Switch, Label and Field (label, hint and error wired to the control). Borders that carry the state
@@ -41,7 +41,7 @@ export function SelectTrigger({className,children,...props}:ComponentProps<typeo
   </SelectPrimitive.Trigger>;
 }
 export function SelectContent({className,children,position='popper',...props}:ComponentProps<typeof SelectPrimitive.Content>) {
-  return <SelectPrimitive.Portal><SelectPrimitive.Content position={position} sideOffset={4} collisionPadding={12}
+  return <SelectPrimitive.Portal container={toolPortalRoot()}><SelectPrimitive.Content position={position} sideOffset={4} collisionPadding={12}
     className={cn('z-50 max-h-80 min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-lg border border-sg-border bg-sg-surface text-sg-text shadow-sg data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95',className)} {...props}>
     <SelectPrimitive.Viewport className="p-1">{children}</SelectPrimitive.Viewport>
   </SelectPrimitive.Content></SelectPrimitive.Portal>;

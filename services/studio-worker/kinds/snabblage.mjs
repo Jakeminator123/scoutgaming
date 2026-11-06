@@ -33,8 +33,8 @@ export const STATE_ROOT = existsSync('/var/data') ? '/var/data/snabblage' : join
 export const IMAGE = Object.freeze({ dealerFactory: '/opt/dealer-factory', dealerFactoryPython: '/opt/dealer-factory/.venv/bin/python', python: '/opt/snabblage-py/bin/python' });
 /** Filmbanken (Dealer Factorys PAOW-indata och paow_andas.mp4) och materialbanken (ny-dealers material 31, 36, 37 och 38) i Blob. */
 export const BANKS = Object.freeze({ bank: 'paow', material: 'snabblage-material' });
-const PAID = new Set(['portratt', 'bakgrund', 'stol', 'dealer', 'entre', 'loopar']);
-const LABELS = Object.freeze({ plan: 'Plan', status: 'Status', portratt: 'Porträtt', bakgrund: 'Bakgrund', bord: 'Bord', stol: 'Stol', dealer: 'Dealer',
+export const PAID = new Set(['portratt', 'bakgrund', 'stol', 'dealer', 'entre', 'loopar']);
+export const LABELS = Object.freeze({ plan: 'Plan', status: 'Status', portratt: 'Porträtt', bakgrund: 'Bakgrund', bord: 'Bord', stol: 'Stol', dealer: 'Dealer',
   placering: 'Placering', scen: 'Scen', entre: 'Entré och utgång', loopar: 'Zonloopar', lobbymedia: 'Lobbymedia', paket: 'Paket' });
 
 // Vad varje steg kräver: bibliotekets README, KRAVER i lib/planera.mjs och det stegets kod faktiskt laddar och startar.
@@ -55,7 +55,7 @@ export const REQUIREMENTS = Object.freeze({
   lobbymedia: ['ffmpeg', 'studioServer', 'chromium'],
   paket: ['ffprobe', 'repo', 'skript'],
 });
-const REQUIREMENT_TEXT = Object.freeze({
+export const REQUIREMENT_TEXT = Object.freeze({
   ffmpeg: 'ffmpeg', ffprobe: 'ffprobe', python: 'Python med numpy, Pillow, scipy',
   dealerFactory: 'Dealer Factory (cli.py, venv)', studioApp: 'videostudions lib',
   repo: 'repots kontrakt och Studios lib (med sharp)', skript: 'ny-dealers skript',
@@ -63,7 +63,7 @@ const REQUIREMENT_TEXT = Object.freeze({
   studioServer: 'videostudions server (next start i en worktree)',
   chromium: 'headless Chromium', runway: 'RUNWAY_API_KEY och Runway-klienten',
 });
-const HYDRATED = new Set(['bank', 'material']);
+export const HYDRATED = new Set(['bank', 'material']);
 
 export function defaultRoots({ repo = resolve(HERE, '..', '..', '..'), state = STATE_ROOT, image = IMAGE } = {}) {
   return Object.freeze({
@@ -74,7 +74,8 @@ export function defaultRoots({ repo = resolve(HERE, '..', '..', '..'), state = S
 export function defaultTools(image = IMAGE) {
   return Object.freeze({ ffmpeg: 'ffmpeg', ffprobe: 'ffprobe', python: image.python, dealerFactoryPython: image.dealerFactoryPython });
 }
-const tool = (command, args) => { try { return spawnSync(command, args, { stdio: 'ignore', timeout: 20_000, windowsHide: true }).status === 0; } catch { return false; } };
+// Kontrollerna startar verktygen med samma minimala miljö som steget (childEnv): aldrig workerns hemligheter.
+const tool = (command, args) => { try { return spawnSync(command, args, { stdio: 'ignore', timeout: 20_000, windowsHide: true, env: childEnv({}, false) }).status === 0; } catch { return false; } };
 const resolvable = (from, name) => { try { createRequire(from).resolve(name); return true; } catch { return false; } };
 const STUDIO_APP_FILES = ['lib/runway/jobs.mjs', 'lib/v3/manifest.mjs', 'lib/coordinates/validate.mjs', 'lib/clipmap/timeline.mjs', 'scene/geometry.mjs'];
 const REPO_FILES = ['packages/presentation/contracts/background-experience.mjs', 'packages/presentation/compositor/geometry.js',
@@ -139,7 +140,7 @@ export async function prepareState(roots, { skript = SKRIPT_ROOT, dealerFactory 
   return done;
 }
 
-const failure = (code, detail, extra = {}) => Object.assign(new Error(code), { code, detail: String(detail ?? '').slice(0, 300), ...extra });
+export const failure = (code, detail, extra = {}) => Object.assign(new Error(code), { code, detail: String(detail ?? '').slice(0, 300), ...extra });
 // Bara det verktygen behöver för att starta; aldrig workerns hemligheter.
 function childEnv(env, send) {
   const keep = ['PATH', 'HOME', 'LANG', 'SystemRoot', 'SYSTEMROOT', 'WINDIR', 'TEMP', 'TMP'];
@@ -147,14 +148,28 @@ function childEnv(env, send) {
   return { ...base, TMPDIR: tmpdir(), NODE_ENV: 'production', ...(send && env.RUNWAY_API_KEY ? { RUNWAY_API_KEY: env.RUNWAY_API_KEY } : {}) };
 }
 
-export function createSnabblageKind({ roots = defaultRoots(), tools = defaultTools(), checks = defaultChecks(roots, tools), bank = null, prepare = prepareState,
+/**
+ * Kör bibliotekets steg åt en jobbtyp (snabblage här, snabb i kinds/snabb.mjs): förutsättningarna i journalens
+ * steg krav (nekar innan något körs eller betalas, hämtar banker, förbereder tillståndet) och själva steget i en
+ * egen Node-process med en minimal miljö. Bibliotekets PLAN och BETALT går till jobbets journal.
+ */
+export function createStepRunner({ roots = defaultRoots(), tools = defaultTools(), checks = defaultChecks(roots, tools), bank = null, prepare = prepareState,
   script = STEP_SCRIPT, killAfterMs = SHUTDOWN.stepKillMs } = {}) {
-  return async function runSnabblage({ job, journal, signal, workDir, env = {} }) {
-    const { namn, steg, send, indata, val, tvinga } = job.payload;
-    const required = [...REQUIREMENTS[steg], ...(send && PAID.has(steg) ? ['runway'] : [])];
+  /** Kraven som inte är uppfyllda, utan att hämta något (bankerna kontrolleras med bank.exists). */
+  async function missing(names, env = {}) {
+    const result = [];
+    for (const name of [...new Set(names)]) {
+      if (HYDRATED.has(name)) {
+        const present = typeof bank?.exists === 'function' ? await bank.exists(BANKS[name]).catch(() => false) : false;
+        if (!present) result.push(name);
+      } else if (!checks[name]?.(env)) result.push(name);
+    }
+    return result;
+  }
+  async function require(required, { journal, env = {} }) {
     await journal.step('krav', 'Kontrollera förutsättningar', async () => {
-      const missing = required.filter(name => !HYDRATED.has(name) && !checks[name]?.(env));
-      if (missing.length) throw failure('snabblage_requirements_missing', `saknas: ${missing.map(name => REQUIREMENT_TEXT[name]).join(', ')}`);
+      const lacking = required.filter(name => !HYDRATED.has(name) && !checks[name]?.(env));
+      if (lacking.length) throw failure('snabblage_requirements_missing', `saknas: ${lacking.map(name => REQUIREMENT_TEXT[name]).join(', ')}`);
       const banks = required.filter(name => HYDRATED.has(name));
       if (banks.length) {
         // Läsaren byggs med lagrets token (createWorkerKinds i kinds/index.mjs), aldrig ur stegets
@@ -170,10 +185,13 @@ export function createSnabblageKind({ roots = defaultRoots(), tools = defaultToo
         catch (error) { throw failure('snabblage_state_unavailable', `tillståndet ${roots.nyDealer} kunde inte förberedas: ${error?.code ?? error?.message ?? error}`); }
       }
     });
-    if (PAID.has(steg) && !send) await journal.note(`${LABELS[steg]} är betalt: utan send planeras jobben bara (request.json), inget skickas.`);
-    const lines = [], logs = [];
-    const result = await journal.step(steg, LABELS[steg], () => new Promise((resolveRun, reject) => {
-      const child = spawn(process.execPath, [script], { cwd: workDir, env: childEnv(env, send && PAID.has(steg)), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+  }
+  /** Ett steg i bibliotekets process; svarar med processens resultat ({files, steg, …}). */
+  function run({ namn, steg, send = false, indata = null, val = {}, tvinga = [] }, { journal, signal, workDir, env = {}, stepId = steg, label = LABELS[steg] ?? steg }) {
+    const logs = [];
+    const paid = send === true && PAID.has(steg);
+    return journal.step(stepId, label, () => new Promise((resolveRun, reject) => {
+      const child = spawn(process.execPath, [script], { cwd: workDir, env: childEnv(env, paid), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
       let buffer = '', stderr = '', outcome = null, chain = Promise.resolve(), killer = null, journalError = null;
       const abort = () => { if (killer) return; child.kill('SIGTERM'); killer = setTimeout(() => child.kill('SIGKILL'), killAfterMs); killer.unref?.(); };
       if (signal.aborted) abort(); else signal.addEventListener('abort', abort, { once: true });
@@ -186,10 +204,10 @@ export function createSnabblageKind({ roots = defaultRoots(), tools = defaultToo
       };
       const handle = line => {
         let message; try { message = JSON.parse(line); } catch { logs.push(line); return; }
-        lines.push(message.type);
         const rad = message.rad ?? {};
-        if (message.type === 'plan') record(() => journal.plan({ step: rad.steg, model: rad.modell, credits: rad.planerat, note: [rad.jobb, rad.endpoint].filter(Boolean).join(' ') }));
-        else if (message.type === 'betalt') record(() => journal.paid({ step: rad.steg, model: rad.modell, credits: rad.faktiskt, taskId: rad.taskId, note: [rad.utfall, rad.jobb].filter(Boolean).join(' ') }));
+        // Bibliotekets jobb-id går i ett eget fält (job): kostnadstaket läser det, aldrig anteckningen.
+        if (message.type === 'plan') record(() => journal.plan({ step: rad.steg, model: rad.modell, credits: rad.planerat, job: rad.jobb, note: [rad.jobb, rad.endpoint].filter(Boolean).join(' ') }));
+        else if (message.type === 'betalt') record(() => journal.paid({ step: rad.steg, model: rad.modell, credits: rad.faktiskt, taskId: rad.taskId, job: rad.jobb, note: [rad.jobb, rad.utfall].filter(Boolean).join(' ') }));
         else if (message.type === 'rad' || message.type === 'log') logs.push(String(message.text ?? ''));
         else if (message.type === 'result' || message.type === 'error') outcome = message;
       };
@@ -211,8 +229,21 @@ export function createSnabblageKind({ roots = defaultRoots(), tools = defaultToo
       });
       child.stdin.end(`${JSON.stringify({ namn, steg, send: send === true, indata: indata ?? null, val, tvinga, roots, tools })}\n`);
     }).finally(async () => {
-      if (logs.length) await journal.artifact('snabblage-logg.txt', `${logs.join('\n').slice(-262_144)}\n`, { contentType: 'text/plain; charset=utf-8' }).catch(() => {});
+      if (logs.length) await journal.artifact(`${stepId === steg ? 'snabblage' : stepId}-logg.txt`, `${logs.join('\n').slice(-262_144)}\n`, { contentType: 'text/plain; charset=utf-8' }).catch(() => {});
     }));
+  }
+  /** Det steget kräver: REQUIREMENTS, och runway när ett betalt steg får skicka. */
+  const requirementsFor = (steg, send) => [...(REQUIREMENTS[steg] ?? []), ...(send && PAID.has(steg) ? ['runway'] : [])];
+  return Object.freeze({ roots, tools, missing, require, run, requirementsFor });
+}
+
+export function createSnabblageKind(options = {}) {
+  const runner = createStepRunner(options);
+  return async function runSnabblage({ job, journal, signal, workDir, env = {} }) {
+    const { namn, steg, send, indata, val, tvinga } = job.payload;
+    await runner.require(runner.requirementsFor(steg, send), { journal, env });
+    if (PAID.has(steg) && !send) await journal.note(`${LABELS[steg]} är betalt: utan send planeras jobben bara (request.json), inget skickas.`);
+    const result = await runner.run({ namn, steg, send, indata, val, tvinga }, { journal, signal, workDir, env });
     await journal.step('filer', 'Spara plan och status', async () => {
       for (const [name, path] of Object.entries(result.files ?? {})) {
         if (!existsSync(path) || (await stat(path)).size > 10 * 1024 * 1024) continue;

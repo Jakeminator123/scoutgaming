@@ -75,6 +75,16 @@ De syns aldrig i gränssnittet och används inte i nya filnamn. [TERMINOLOGI.md]
 - Först av allt: en sidkarta som Jakob godkänner. En rad per sida: vad man gör där, vilka API-rutter som används,
   vilket befintligt verktyg som flyttas över, vad som raderas.
 
+Verktyg som flyttas oförändrat från `client/admin` står i verktygsytan (`components/admin/tool-surface.tsx`):
+
+- Ytans stilmall är gamla Admins, kompilerad av `tools/admin-tool-css.cjs`. Den laddas bara av sidor som använder ytan;
+  `tools/check-admin-build.mjs` fäller bygget om en sida utanför `/admin/ny` gör det.
+- Allt utan klass i första ledet, som förflygningen, gäller bara inne i ytan. Elementreglerna i `portal.css` och
+  `app/globals.css` gäller inte där: de bär `:where(:not(.admin-tool *))`, som inte ändrar deras specificitet.
+- Ett verktyg som ska synas i portalens sidmall läggs i en egen yta, till exempel knappen i sidans åtgärder.
+- Verktyget laddas med `next/dynamic` och `ssr: false`: koden läser `location` och är inte byggd för servern.
+- `client/runtime/navigation.tsx` byter bara frågeparametrar i samma dokument. Allt annat är en ny sidladdning.
+
 ### Steg 3: det gamla bort
 
 - `client/admin`, de 38 Admin-komponenterna i `components/`, de 25 klientmodulerna i `lib/` och Admins del av

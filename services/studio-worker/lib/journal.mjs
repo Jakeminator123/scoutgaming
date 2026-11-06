@@ -49,13 +49,15 @@ export function createJobJournal({ job, blob, queue, kindLabel = job?.kind, now 
       }
     },
     /** PLAN: planerad kostnad före ett betalt anrop. */
-    plan({ step, model, credits: planned, note } = {}) {
-      state.entries.push({ at: at(), type: 'PLAN', step: line(step, 60), model: line(model, 80), credits: credits(planned), note: line(note) });
+    // job: leverantörsjobbets eget id (till exempel snabblägets dealer-block_01), ett eget fält så att det aldrig
+    // behöver läsas ur anteckningen (som kortas till 300 tecken).
+    plan({ step, model, credits: planned, note, job } = {}) {
+      state.entries.push({ at: at(), type: 'PLAN', step: line(step, 60), model: line(model, 80), credits: credits(planned), note: line(note), ...(job ? { job: line(job, 80) } : {}) });
       return write();
     },
     /** BETALT: vad anropet faktiskt kostade, med leverantörens uppgift (till exempel task-id). */
-    paid({ step, model, credits: actual, taskId, note } = {}) {
-      state.entries.push({ at: at(), type: 'BETALT', step: line(step, 60), model: line(model, 80), credits: credits(actual), taskId: line(taskId, 120), note: line(note) });
+    paid({ step, model, credits: actual, taskId, note, job } = {}) {
+      state.entries.push({ at: at(), type: 'BETALT', step: line(step, 60), model: line(model, 80), credits: credits(actual), taskId: line(taskId, 120), note: line(note), ...(job ? { job: line(job, 80) } : {}) });
       return write();
     },
     note(text) { state.entries.push({ at: at(), type: 'NOTERING', note: line(text) }); return write(); },
