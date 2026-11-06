@@ -7,12 +7,13 @@ export const systemHref = `${ADMIN_BASE}/system`;
 export const INTERNAL_LOBBY_HREF = oldAdminHref('lobby');
 export const proofDetailsHref = oldAdminHref('system?flik=drift');
 
-/** Verktygen som ligger kvar i gamla Admin. */
-export const oldSystemTools = Object.freeze([
-  { id: 'agents', title: 'AI-agenter', text: 'Nyckelns läge och modell per agent', href: oldAdminHref('system?flik=agenter') },
-  { id: 'integration', title: 'Integration', text: 'API-nycklar', href: oldAdminHref('system?flik=integration') },
-  { id: 'demo', title: 'Skapa demo', text: 'Demolänk steg för steg', href: oldAdminHref('demo') },
-  { id: 'dependencies', title: 'Beroenden', text: 'Vad som hänger ihop med vad', href: oldAdminHref('system?flik=beroenden') },
+export const systemAgentsHref = `${systemHref}/agenter`;
+/** Systems verktyg. `old` säger att verktyget ännu öppnas i gamla Admin. */
+export const systemTools = Object.freeze([
+  { id: 'agents', title: 'AI-agenter', text: 'Nyckelns läge och modell per agent', href: systemAgentsHref, old: false },
+  { id: 'integration', title: 'Integration', text: 'API-nycklar', href: oldAdminHref('system?flik=integration'), old: true },
+  { id: 'demo', title: 'Skapa demo', text: 'Demolänk steg för steg', href: oldAdminHref('demo'), old: true },
+  { id: 'dependencies', title: 'Beroenden', text: 'Vad som hänger ihop med vad', href: oldAdminHref('system?flik=beroenden'), old: true },
 ]);
 
 const shown = value => wholeNumber(value) ?? '—';
