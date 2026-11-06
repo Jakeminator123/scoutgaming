@@ -13,8 +13,8 @@
 //
 // Provläget (payload.prov) kör samma kedja utan att något betalt skickas: planen på riktigt, porträttet och dealern
 // som bibliotekets obetalda steg (med foto läses filmbanken då också), och klippkartan som ett gratis ersättningssteg.
-// Ett betalt steg nekas när planens högsta kostnad för kedjans betalda steg är större än payload.tak (det belopp
-// användaren godkände). Betalt skickas aldrig om: biblioteket skickar bara från status planned, och jobbet har ett försök.
+// Ett betalt steg nekas när planens högsta kostnad för kedjans betalda steg är större än payload.tak (kedjans
+// godkända tak). Betalt skickas aldrig om: biblioteket skickar bara från status planned, och jobbet har ett försök.
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
@@ -109,7 +109,7 @@ export function createSnabbKind({ jobBlob = null, chainJobs = null, stepState = 
     const row = plan.steg?.find(item => item.id === steg);
     return { steg, hogst: Number(row?.ovre ?? 0), forvantat: Number(row?.forvantat ?? 0) };
   });
-  // Kostnadstaket (payload.tak) är planens högsta kostnad, det belopp användaren godkände. Före varje betalt steg
+  // Kostnadstaket (payload.tak) är kedjans godkända tak, satt av Admin-servern. Före varje betalt steg
   // räknas det som faktiskt har dragits i hela kedjan (BETALT i kedjans journaler, alla försök, osäkra utfall med
   // planens pris) plus det steget högst kan kosta till: planens pris för stegets biblioteksjobb som ännu inte kostat
   // något. Blir summan större än taket nekas steget innan något anrop görs. Kan journalerna inte läsas startar inget.
