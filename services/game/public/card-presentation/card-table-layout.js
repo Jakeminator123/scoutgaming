@@ -24,6 +24,9 @@ export const DEAL_CONTACT = Object.freeze({
 export const FELT_DEPTH = 1;
 
 export const SLIDE_SECONDS = .38;
+// A filmed card's face shows for only the last frames of its throw, too short a move to read as a glide on its own: the
+// cards already on the table start a little before it touches down and take longer to make room.
+export const FILMED_GLIDE = Object.freeze({lead: .25, seconds: .5});
 // Contact gives the stack an immediate push; friction eases it to a stop.
 const slideEase = t => { const p = Math.max(0, Math.min(1, t)); return 1 - (1 - p) ** 3; };
 
@@ -59,13 +62,13 @@ function splitFanOffset(index, count, splitCount) {
 
 // Reserve the landing position as the new card makes contact. The old nodes
 // move once; revealing the new card does not restart or double their movement.
-export function cardPose({ index, count, anchor, width = 63, incomingIndex = -1, time = 0, contact = 0, splitCount = 1, seat, depth=1, fanSpread=1 }) {
+export function cardPose({ index, count, anchor, width = 63, incomingIndex = -1, time = 0, contact = 0, splitCount = 1, seat, depth=1, fanSpread=1, lead = 0, seconds = SLIDE_SECONDS, progress }) {
   const offset = (i,n) => seat === 'dealer' ? dealerFanOffset(i,n)
     : splitCount > 1 ? splitFanOffset(i,n,splitCount) : fanOffset(i,n,width);
   const to = offset(index, count);
   const oldCount = incomingIndex < 0 ? count : count - 1;
   const from = incomingIndex < 0 || index === incomingIndex ? to : offset(index, oldCount);
-  const p = incomingIndex < 0 ? 1 : slideEase((time - contact) / SLIDE_SECONDS);
+  const p = incomingIndex < 0 ? 1 : Number.isFinite(progress) ? progress : slideEase((time - contact + lead) / seconds);
   return { x: anchor.cx + (from.x + (to.x - from.x) * p) * fanSpread,
     y: anchor.cy + (from.y + (to.y - from.y) * p) * depth * fanSpread };
 }

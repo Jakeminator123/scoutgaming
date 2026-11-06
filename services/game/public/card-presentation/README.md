@@ -81,3 +81,10 @@ uses the frozen package's registered dealer, filmed profile and per-media
 `mediaTiming` through `packages/presentation/server/native-room-game-material.mjs`.
 The historical K04 catalogue, revision helper and timing fixtures have been removed;
 they had no product consumer. These tests do not approve real production media.
+
+## The landing
+
+The game's card leans from the filmed card into its own place as far as the filmed card has travelled
+(`filmedTrackLean`), so it stands in its place at the release cue. Cards already on the table start to make room a
+quarter of a second before contact and take half a second (`FILMED_GLIDE`). The dealer's upcard steps aside as far as her
+incoming card has travelled. A deal without film keeps the plain glide from contact.
