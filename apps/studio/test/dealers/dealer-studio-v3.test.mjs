@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {fixture,PNG,MP4,sha} from '../fixtures/dealer-forge-fixture.mjs';
 import {validateProfile} from '../../lib/dealers/dealer-forge-catalog.mjs';
+import {createDealerStudioService} from '../../lib/dealers/dealer-studio-service.mjs';
 import {validateStudioVersions} from '../../lib/dealers/dealer-studio-versions.mjs';
 import {createSeedProject} from '../../../../packages/presentation/contracts/studio-model.mjs';
 import {studioVersionCompatibility} from '../../lib/dealers/dealer-studio-versions.mjs';
 import {MEDIA_STANDARD_V3} from '../../../../packages/presentation/contracts/media-standard-v3.mjs';
+import {studioStorageFailure} from '../../../../packages/studio-registry/server/storage-contract.mjs';
 
 const auth={actor:'tester',stillAuthorized:async()=>true};
 const draft=(patch={})=>({requestId:randomUUID(),expectedRevision:null,title:'Kevin',description:'Vit skjorta, lugnt uttryck',...patch});
@@ -169,4 +171,65 @@ test('video measurements are immutable snapshot facts and copy must still pass s
   audible=true;
   await assert.rejects(f.service.studio.create('paow',draft({expectedRevision:1,sourceVersionId:first.version.id}),auth),{code:'forge_video_has_audio'});
   assert.equal((await f.service.studio.state('paow')).versions.length,1);
+});
+
+test('Ta bort: kontrollen listar det som blir kvar och raderingen tar bara versionen, med token och nya löpnummer',async()=>{
+  const f=fixture(),first=await f.service.studio.create('paow',draft({title:'Ett'}),{...auth,imageBytes:PNG,contentType:'image/png'});
+  const second=await f.service.studio.create('paow',draft({expectedRevision:first.revision,title:'Två',sourceVersionId:first.version.id}),auth);
+  const third=await f.service.studio.create('paow',draft({expectedRevision:second.revision,title:'Tre',sourceVersionId:first.version.id}),auth);
+  const plan=await f.service.studio.removalCheck('paow',second.version.id);
+  assert.deepEqual([plan.version.title,plan.requires,plan.source],['Två',[],'image']);
+  await assert.rejects(f.service.studio.removeVersion('paow',second.version.id,{token:'a'.repeat(64)},auth),{code:'studio_forge_conflict'},'en påhittad token stoppas');
+  await assert.rejects(f.service.studio.removeVersion('paow',second.version.id,{token:plan.token,extra:1},auth),{code:'forge_invalid_version'});
+  await assert.rejects(f.service.studio.removeVersion('paow',second.version.id,{token:plan.token},{actor:'tester',stillAuthorized:async()=>false}),{code:'studio_request_rejected'});
+  const done=await f.service.studio.removeVersion('paow',second.version.id,{token:plan.token},auth);
+  assert.equal(done.removed,second.version.id);
+  const state=await f.service.studio.state('paow');
+  assert.deepEqual(state.versions.map(row=>[row.id,row.title,row.sequence]),[[first.version.id,'Ett',1],[third.version.id,'Tre',2]]);
+  assert.deepEqual(state.versions[1].source,first.version.source,'en version som delar källan behåller den');
+  assert.equal(f.blobs.has(first.version.source.pathname),true,'filen i Blob rörs inte');
+  await assert.rejects(f.service.studio.removeVersion('paow',second.version.id,{token:plan.token},auth),{code:'studio_forge_version_missing'});
+  const next=await f.service.studio.create('paow',draft({expectedRevision:done.revision,title:'Fyra',sourceVersionId:first.version.id}),auth);
+  assert.equal(next.version.sequence,3,'nästa version får nästa lediga nummer');
+});
+
+test('Ta bort: stoppen når användaren genom transaktionens felfilter, med kod, status och text',async()=>{
+  const f=fixture(),first=await f.service.studio.create('paow',draft({title:'Ett'}),{...auth,imageBytes:PNG,contentType:'image/png'}),id=first.version.id,real=f.repository.transaction;
+  f.repository.transaction=async work=>{try{return await real(work);}catch(error){throw studioStorageFailure(error);}};
+  const refused=(code,statusCode,text)=>error=>error.code===code&&error.statusCode===statusCode&&text.test(error.detail);
+  await assert.rejects(f.service.studio.removeVersion('paow',id,{token:'a'.repeat(64)},auth),refused('studio_forge_conflict',409,/har ändrats/));
+  await assert.rejects(f.service.studio.removeVersion('paow',randomUUID(),{token:'a'.repeat(64)},auth),refused('studio_forge_version_missing',404,/finns inte/));
+  f.store.packageMentions=['jakobsspel'];
+  const {token}=await f.service.studio.removalCheck('paow',id);
+  await assert.rejects(f.service.studio.removeVersion('paow',id,{token},auth),refused('studio_forge_reference_conflict',409,/jakobsspel/));
+});
+
+test('Ta bort: en gammal kontroll räknas inte när dealern eller projektet ändrats',async()=>{
+  const f=fixture(),first=await f.service.studio.create('paow',draft({title:'Ett'}),{...auth,imageBytes:PNG,contentType:'image/png'});
+  const plan=await f.service.studio.removalCheck('paow',first.version.id);
+  await f.service.studio.create('paow',draft({expectedRevision:first.revision,title:'Två',sourceVersionId:first.version.id}),auth);
+  await assert.rejects(f.service.studio.removeVersion('paow',first.version.id,{token:plan.token},auth),{code:'studio_forge_conflict'});
+  const fresh=await f.service.studio.removalCheck('paow',first.version.id);
+  f.documents.set('project',{...f.documents.get('project'),revision:'rev-2'});
+  await assert.rejects(f.service.studio.removeVersion('paow',first.version.id,{token:fresh.token},auth),{code:'studio_forge_conflict'});
+});
+
+test('Ta bort: det som pekar på versionen stoppar, och J3-placeringen i materialet räcker som reserv',async()=>{
+  const f=fixture(),first=await f.service.studio.create('paow',draft({title:'Ett'}),{...auth,imageBytes:PNG,contentType:'image/png'}),id=first.version.id;
+  f.store.packageMentions=['jakobsspel'];
+  const inPackage=await f.service.studio.removalCheck('paow',id);
+  assert.deepEqual(inPackage.requires.map(row=>row.code),['version_in_package']);
+  await assert.rejects(f.service.studio.removeVersion('paow',id,{token:inPackage.token},auth),{code:'studio_forge_reference_conflict'});
+  f.store.packageMentions=[];
+  f.documents.set('administration',{revision:'adm-1',value:{rooms:[{id:'bord',source:id}]}});
+  assert.deepEqual((await f.service.studio.removalCheck('paow',id)).requires.map(row=>row.code),['version_in_administration']);
+  f.documents.delete('administration');
+  const stored=f.store.profiles.get('paow'),table={kind:'table',sha256:'c'.repeat(64),placements:[{}]};
+  const holder=profile=>({...stored,profile});
+  const service=createDealerStudioService({repository:f.repository,packagesMentioning:async()=>[],ensureReady:async()=>{},project:async()=>f.documents.get('project'),dealerOf:(value,dealerId)=>value.dealers.find(row=>row.id===dealerId),
+    profileOf:async()=>holder(service.profile)});
+  service.profile={...stored.profile,studioVersions:stored.profile.studioVersions.map(row=>({...row,manifests:{table}}))};
+  assert.deepEqual((await service.removalCheck('paow',id)).requires.map(row=>row.code),['version_holds_placement'],'den enda placeringen får inte försvinna');
+  service.profile={...service.profile,studioMaterials:[{id:'j3',role:'table',manifest:table}]};
+  assert.deepEqual((await service.removalCheck('paow',id)).requires,[],'materialet bär placeringen och rörs inte');
 });

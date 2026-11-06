@@ -4,6 +4,7 @@ import { dealerStudioStates, displayName, studioPath, tablesText } from '../../c
 import { clipBadge, dealerRows } from '../../components/admin/dealer-list.mjs';
 import { dealerIntro, dealerTabs } from '../../components/admin/dealer-page.mjs';
 import { materialFilter, materialFilterHref, materialRows, materialUploadHref } from '../../components/admin/material-list.mjs';
+import { checkSceneRemoval, removalConsequences, removeScene } from '../../components/admin/scene-archive.mjs';
 import { laneCover, sceneRows, standardFourGaps } from '../../components/admin/scene-list.mjs';
 import { createDealerForgeStore } from '../../lib/dealers/dealer-forge-store.mjs';
 import { applyTableStandard } from '../../../../packages/presentation/contracts/table-standard.mjs';
@@ -52,6 +53,8 @@ test('Scener delas i miljöer vid spelbord, miljöer utan spelbord och ett arkiv
   assert.equal(unused[0].cover.background.url, '/studio/api/layer-assets/bg/preview');
   assert.deepEqual(archive.map(row => row.name), ['Scen 2', 'Kevin · stabil vila']);
   assert.deepEqual(archive[1].lines, ['Dealer: Kevin'], 'en version kan inte ha spelbord och säger inget om det');
+  assert.deepEqual(archive[1].remove, { dealerId: 'kevin', versionId: 'v1' });
+  assert.equal(used[0].remove, undefined, 'en miljö tas inte bort från arkivets knapp');
   assert.equal(archive[1].href, '/admin/dealers/kevin?flik=miljo&version=v1');
   assert.equal(archive[1].cover.background.url, '/studio/api/forge/kevin/studio/v1/background/preview');
 });
@@ -149,4 +152,19 @@ test('dealerns flikar: Klipp och Röst är nya sidor, resten leder till gamla Ad
 test('raden under dealerns namn säger bolag, spelbord och scener', () => {
   assert.equal(dealerIntro({ operators: [{ name: 'Norr' }, { name: 'Syd' }], rooms: 3, scenes: 1 }), 'Används av Norr, Syd · 3 spelbord · 1 scen');
   assert.equal(dealerIntro({ operators: [], rooms: 0, scenes: 2 }), 'Inget bolag använder dealern · 0 spelbord · 2 scener');
+});
+
+test('Ta bort i arkivet: kontrollen och raderingen går till dealerns adress, och serverns text visas', async () => {
+  const calls = [], reply = (ok, body) => ({ ok, json: async () => body });
+  const fetchImpl = answer => async (url, init) => { calls.push({ url, body: JSON.parse(init.body) }); return answer; };
+  const scene = { dealerId: 'vera v1', versionId: 'v1' };
+  assert.equal((await checkSceneRemoval(scene, fetchImpl(reply(true, { token: 't' })))).token, 't');
+  await removeScene(scene, 't', fetchImpl(reply(true, { removed: 'v1' })));
+  assert.match(calls[0].url, /\/api\/forge\/vera%20v1\/studio\/v1\/delete-check$/);
+  assert.match(calls[1].url, /\/api\/forge\/vera%20v1\/studio\/v1\/delete$/);
+  assert.deepEqual(calls[1].body, { token: 't' });
+  await assert.rejects(removeScene(scene, 't', fetchImpl(reply(false, { message: 'Uppgifterna har ändrats. Kontrollera igen.' }))), /har ändrats/);
+  await assert.rejects(removeScene(scene, 't', fetchImpl({ ok: false, json: async () => { throw Error('inte json'); } })), /kunde inte tas bort/);
+  assert.deepEqual(removalConsequences({ keeps: ['Stol', 'Bord'], source: 'video' }), ['Materialet ligger kvar: Stol, Bord.', 'Filmen ligger kvar bland dealerns klipp.', 'Dealerns övriga scener i arkivet får nya nummer.']);
+  assert.deepEqual(removalConsequences({ keeps: [], source: 'image' }), ['Dealerns övriga scener i arkivet får nya nummer.']);
 });

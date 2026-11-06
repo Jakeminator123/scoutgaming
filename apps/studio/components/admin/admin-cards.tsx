@@ -7,12 +7,12 @@ export function CardGrid({ label, children }: { label: string; children: ReactNo
   return <ul className="room-grid" aria-label={label}>{children}</ul>;
 }
 
-export function ListCard({ href, thumb, title, lines, badge }: { href?: string; thumb: ReactNode; title: string; lines: (string | null)[]; badge?: ReactNode }) {
+export function ListCard({ href, thumb, title, lines, badge, foot }: { href?: string; thumb: ReactNode; title: string; lines: (string | null)[]; badge?: ReactNode; foot?: ReactNode }) {
   const body = <>{thumb}<div className="room-card-body">
     <div className="room-card-text"><span className="strong ellipsis" title={title}>{title}</span>{lines.filter(Boolean).map(line => <span key={line} className="small muted">{line}</span>)}</div>
     {badge ? <div className="room-card-chips">{badge}</div> : null}
   </div></>;
-  return <li>{href ? <a href={href} className="room-card">{body}</a> : <div className="room-card">{body}</div>}</li>;
+  return <li>{href ? <a href={href} className="room-card">{body}</a> : <div className="room-card">{body}</div>}{foot ? <div className="room-card-foot">{foot}</div> : null}</li>;
 }
 
 const Picture = ({ src, className, style }: { src: string; className?: string; style?: CSSProperties }) =>

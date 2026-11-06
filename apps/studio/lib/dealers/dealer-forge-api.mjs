@@ -85,6 +85,12 @@ export function createDealerForgeApi(runtime, { service } = {}) {
       if (['GET', 'HEAD'].includes(request.method) && rest.length === 0) return json(await forge.state(dealerId));
       if (['GET', 'HEAD'].includes(request.method) && rest.length === 2 && rest[0] === 'anchor' && ['vila', 'redo'].includes(rest[1])) return forge.anchorResponse(dealerId, rest[1], request);
       if (request.method !== 'POST') return new Response(null, { status: 405, headers: { ...headers, Allow: 'GET, POST' } });
+      // Ta bort en version: kontrollen först, raderingen med kontrollens token.
+      if(rest.length===3&&rest[0]==='studio'&&uuid.test(rest[1])&&['delete-check','delete'].includes(rest[2])) {
+        const body=await readStudioDocumentJson(request);
+        await stillAuthorized();
+        return json(rest[2]==='delete'?await forge.studio.removeVersion(dealerId,rest[1],body,{actor,stillAuthorized}):await forge.studio.removalCheck(dealerId,rest[1]));
+      }
       if(rest[0]==='studio'&&(rest.length===1||rest.length===2&&rest[1]==='materials')) {
         let body,imageBytes,contentType;
         if((request.headers.get('content-type')??'').startsWith('multipart/form-data;')) {

@@ -207,6 +207,24 @@ test('Forge reads restore Next basePath through direct and public requests befor
   assert.equal(reads,7);
 });
 
+test('Ta bort en version har samma session, ursprung och behörighet som övriga skrivningar',async()=>{
+  const versionId='11111111-1111-4111-8111-111111111111',calls=[];
+  let session={user:'fixture',role:'admin',scope};
+  const service={studio:{removalCheck:async(id,version)=>{calls.push(['check',id,version]);return {token:'t'};},
+    removeVersion:async(id,version,body,options)=>{await options.stillAuthorized();calls.push(['delete',id,version,body]);return {removed:version};}}};
+  const api=createDealerForgeApi({config,authorize:async()=>session},{service});
+  const post=(action,body={},site='same-origin')=>new Request(labOrigin+`/studio/api/forge/paow/studio/${versionId}/${action}`,{method:'POST',headers:{origin:labOrigin,'sec-fetch-site':site,'content-type':'application/json'},body:JSON.stringify(body)});
+  assert.equal((await api.handle(post('delete-check'))).status,200);
+  assert.equal((await api.handle(post('delete',{token:'t'}))).status,200);
+  assert.deepEqual(calls,[['check','paow',versionId],['delete','paow',versionId,{token:'t'}]]);
+  assert.equal((await api.handle(post('delete',{token:'t'},'cross-site'))).status,403);
+  assert.equal((await api.handle(new Request(labOrigin+`/studio/api/forge/paow/studio/${versionId}/delete`))).status,405,'en läsning raderar aldrig');
+  for(const denied of [null,{...session,role:'reader'},{...session,scope:{...scope,workspaceId:'foreign'}}]){
+    session=denied;assert.equal((await api.handle(post('delete-check'))).status,403);assert.equal((await api.handle(post('delete',{token:'t'}))).status,403);
+  }
+  assert.equal(calls.length,2);
+});
+
 test('V3 version endpoints preserve scope, CSRF, multipart bytes and authorization rechecks',async()=>{
   const versionId='11111111-1111-4111-8111-111111111111',calls=[];
   let session={user:'fixture',role:'admin',scope};

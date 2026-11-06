@@ -307,7 +307,7 @@ export function createDealerForgeService({ repository, scope, env = process.env,
   }
 
   const api = Object.freeze({
-    studio: createDealerStudioService({repository,profileOf,saveProfile,project,dealerOf,ensureReady,putImmutable,privateMedia,mediaOptions,
+    studio: createDealerStudioService({repository,profileOf,saveProfile,packagesMentioning:id=>store.packagesMentioning(id),project,dealerOf,ensureReady,putImmutable,privateMedia,mediaOptions,
       inspectImage:images.inspectStudioImage,inspectVideo,now}),
     async status() { return { migrationReady: await store.ready(), runwayConfigured: runwayConfigured(env), priceChecked: '2026-10-12' }; },
 
