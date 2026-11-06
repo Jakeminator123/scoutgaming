@@ -87,6 +87,8 @@ if(process.argv[3]==='--illustrated'){
     }
     document.querySelector('#edge-filter').change('http');
     assert.equal(document.querySelectorAll('[data-edge]').length,0);
+    document.querySelector('#edge-filter').change('data');
+    assert.equal(document.querySelectorAll('[data-edge]').length,graph.edges.length);
     document.querySelector('#edge-filter').change('all');
     assert.equal(document.querySelectorAll('[data-edge]').length,graph.edges.length);
   }

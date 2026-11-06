@@ -396,7 +396,7 @@ def semantic_graphs(root, manifest, sources, revision, dirty):
         for edge in graph["edges"]:
             edge["level"] = "semantic"
             kind = edge["kind"]
-            edge["type"] = ("http" if kind in {"HTTP", "WebSocket"} else "data" if kind in {"SQL", "Media", "Provideranrop"}
+            edge["type"] = ("http" if kind in {"HTTP", "WebSocket"} else "data" if kind in {"SQL", "Media", "Provideranrop", "Data"}
                             else "import" if "import" in kind.lower() else "call")
             edge["status"] = "anchored"
             for proof in edge["evidence"]:

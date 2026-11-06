@@ -666,6 +666,7 @@ await import(`./${choice}.mjs`);
         manifest = self.relation_fixture()
         graph = manifest['graphs'][0]
         graph['presentation'] = 'illustrated'
+        graph['edges'][0]['kind'] = 'Data'
         for node in graph['nodes']:
             node.update(runtime='Fixture process', isolation='Code boundary',
                         description='Hand-reviewed explanation', illustration='service')

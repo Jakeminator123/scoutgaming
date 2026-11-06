@@ -345,7 +345,8 @@
       if(node.status==='needs-review')d.append(note('Minst en koppling behöver granskas. Beskrivningen är inte ett aktuellt verifierat besked.','warn'));
     }
     const ins=state.graph.edges.filter(e=>e.target===node.id),outs=state.graph.edges.filter(e=>e.source===node.id);
-    for(const [heading,list] of [['Konsumenter',ins],['Anropar / använder',outs]]){d.append(el('h3','',heading+' · '+list.length));for(const edge of list)d.append(button(edge.label,()=>selectEdge(edge),typeNames[edge.type]+' · '+(edge.status==='anchored'?'kodankare matchar':'behöver granskas')));}
+    const headings=state.graph.presentation==='illustrated'?['Inkommande samband','Utgående samband']:['Konsumenter','Anropar / använder'];
+    for(const [heading,list] of [[headings[0],ins],[headings[1],outs]]){d.append(el('h3','',heading+' · '+list.length));for(const edge of list)d.append(button(edge.label,()=>selectEdge(edge),typeNames[edge.type]+' · '+(edge.status==='anchored'?'kodankare matchar':'behöver granskas')));}
     d.append(el('h3','','Filer i berörda kodbevis'));
     pagedList(d,node.files||[],path=>button(path,()=>openPath(path),'Visa konsumenter, kontrollreferenser och prov'),8);
     d.append(note('Kodankaren stödjer den handskrivna tolkningen. Generatorn avgör inte anropssemantik, aktiva flaggor eller driftsstatus.'));

@@ -143,7 +143,7 @@
           "id": "presentation-overlay",
           "source": "presentation",
           "target": "overlay",
-          "kind": "Anrop",
+          "kind": "Data",
           "label": "Plan → kortvisning",
           "conditional": false,
           "explanation": "Servern sparar en plan i outbox. Klientens presentationskod synkar kort från snapshot och använder separat overlay-layout; kortcursorn anropar en renderer i webbläsaren.",
