@@ -9,6 +9,19 @@ export const PRESENTATION_PACKAGE_MEASURES = Object.freeze(['compressed', 'uncom
 // packageLimit (kapabilitet v50); Admin skriver så stort först med Studio-migrering 026.
 export const LEGACY_PRESENTATION_PACKAGE_LIMIT = 30 * 1024;
 export const PRESENTATION_PACKAGE_LIMIT = 120 * 1024;
+// Läsarnas gränser från kapabilitet v51. Gränserna för uppackad JSON skyddar varje läsare mot
+// minne och avkodningstid (Brotlis maxOutputLength, och noderna i den kanoniska texten som varje
+// läsare jämför och hashar); de har ingen lagrings- eller transportgräns bakom sig, eftersom
+// paketet lagras komprimerat och aldrig skickas helt till en klient.
+// 262 144 byte och 20 000 noder läser alla motorer och skriver Admin utan annonsering; 1 048 576
+// byte och 100 000 noder läser en motor som annonserar packageOutputLimit och packageNodeLimit (v51).
+// Kuvertet läser samma motor upp till 262 144 tecken (v51 packageLimit); skrivaren stannar ändå vid
+// lagringens gräns (026: 122 880).
+export const PRESENTATION_PACKAGE_OUTPUT_LIMIT = 256 * 1024;
+export const PRESENTATION_PACKAGE_NODE_LIMIT = 20000;
+export const PRESENTATION_PACKAGE_READ_OUTPUT_LIMIT = 1024 * 1024;
+export const PRESENTATION_PACKAGE_READ_NODE_LIMIT = 100000;
+export const PRESENTATION_PACKAGE_READ_LIMIT = 256 * 1024;
 
 const count = value => Number.isSafeInteger(value) && value > 0;
 

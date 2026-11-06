@@ -1,6 +1,6 @@
 // Portable feature metadata shared by the endpoint, native preflight and UI.
 // It grants no dealer registration, media ownership or package authorization.
-import { PRESENTATION_PACKAGE_LIMIT } from './contracts/presentation-package-size.mjs';
+import { PRESENTATION_PACKAGE_LIMIT, PRESENTATION_PACKAGE_READ_LIMIT, PRESENTATION_PACKAGE_READ_NODE_LIMIT, PRESENTATION_PACKAGE_READ_OUTPUT_LIMIT } from './contracts/presentation-package-size.mjs';
 export const PRESENTATION_CAPABILITY_VERSION_HEADER = 'X-Presentation-Capability-Version';
 export const PRESENTATION_CAPABILITY_DEFAULT_VERSION = 2;
 const legacyDealerIds = Object.freeze(['nora']);
@@ -104,18 +104,23 @@ const dealerSplitContract=Object.freeze({...lobbyMediaContract,schemaVersion:48,
 const backgroundPanContract=Object.freeze({...dealerSplitContract,schemaVersion:49,backgroundPan:'drag-look-v1'});
 // v50 reads an extended presentation envelope up to packageLimit characters (a number, 122 880). Older
 // engines reject an envelope over 30 720 characters, so Admin writes one only after the engine advertises v50.
+const packageLimitContract=Object.freeze({...backgroundPanContract,schemaVersion:50,packageLimit:PRESENTATION_PACKAGE_LIMIT});
+// v51 reads a package of up to packageOutputLimit bytes of JSON (a number, 1 048 576) and packageNodeLimit JSON
+// values (100 000) in an envelope of up to packageLimit characters (262 144). Older engines refuse a package over
+// 262 144 bytes or 20 000 values (503 for every room of the company), so Admin writes one only after the engine
+// advertises v51. v50 keeps its exact value.
 const contracts=Object.freeze({...earlierContracts,42:chatClipContract,43:variantContract,44:sourceFitContract,45:silentGestureContract,
-  46:sceneTransitionContract,47:lobbyMediaContract,48:dealerSplitContract,49:backgroundPanContract,
-  50:Object.freeze({...backgroundPanContract,schemaVersion:50,packageLimit:PRESENTATION_PACKAGE_LIMIT})});
+  46:sceneTransitionContract,47:lobbyMediaContract,48:dealerSplitContract,49:backgroundPanContract,50:packageLimitContract,
+  51:Object.freeze({...packageLimitContract,schemaVersion:51,packageLimit:PRESENTATION_PACKAGE_READ_LIMIT,packageOutputLimit:PRESENTATION_PACKAGE_READ_OUTPUT_LIMIT,packageNodeLimit:PRESENTATION_PACKAGE_READ_NODE_LIMIT})});
 function failure(code, statusCode) { return Object.assign(new Error(code), { code, statusCode }); }
 const invalid = () => { throw failure('presentation_capability_invalid', 503); };
 function version(value) {
-  if (!Number.isInteger(value) || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50].includes(value)) invalid();
+  if (!Number.isInteger(value) || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51].includes(value)) invalid();
   return value;
 }
 
 // v1 is read compatibility for older deployments. The current endpoint keeps
-// its v2 representation unless a caller explicitly negotiates v3-v50. Malformed,
+// its v2 representation unless a caller explicitly negotiates v3-v51. Malformed,
 // duplicate or unsupported version headers never silently choose another version.
 export function negotiatePresentationCapabilityVersion(header) {
   if (header === null || header === undefined) return PRESENTATION_CAPABILITY_DEFAULT_VERSION;
@@ -168,6 +173,7 @@ export function negotiatePresentationCapabilityVersion(header) {
   if (header === '48') return 48;
   if (header === '49') return 49;
   if (header === '50') return 50;
+  if (header === '51') return 51;
   throw failure('presentation_capability_version_unsupported', 406);
 }
 export function presentationCapabilitiesForVersion(requestedVersion) {
