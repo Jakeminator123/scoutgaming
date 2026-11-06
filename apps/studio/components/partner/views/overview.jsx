@@ -4,8 +4,8 @@ import React, { useState } from 'react';
 import { ArrowUpRight, Coins, Inbox, Spade, TrendingUp, Activity } from 'lucide-react';
 import { workspaceSurfacePath } from '../../../../../packages/navigation/workspace-surfaces.mjs';
 import { displayLabel } from '../../partner-preview-media.mjs';
-import { Btn, Card, Badge, KV, Note, Page, Row, Rows, Stat, Tip, fmtDate, fmtInt } from './ui.tsx';
-import { Bars, TrendChart } from './charts.tsx';
+import { Btn, Card, Badge, KV, Note, Page, Row, Rows, Stat, Tip, fmtDate, fmtInt } from '../../portal/ui.tsx';
+import { Bars, TrendChart } from '../../portal/charts.tsx';
 import { amountIn, formatMoney, reportCurrency, reportDays, reportFigures, reportsTruncatedNotice } from './report-figures.mjs';
 
 const PRESETS = { casual: 'Casual', prive: 'Privé', high: 'High' };

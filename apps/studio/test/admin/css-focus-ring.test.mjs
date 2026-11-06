@@ -49,7 +49,7 @@ test('selected Admin and partner menu entries retain keyboard focus contrast in 
   const globals = new URL('../../client/admin/app/globals.css', import.meta.url);
   const css = (await postcss([tailwind({ base: fileURLToPath(new URL('../../client/admin/', import.meta.url)) })])
     .process(await readFile(globals, 'utf8'), { from: fileURLToPath(globals) })).css
-    + await readFile(new URL('../../components/partner/partner-portal.css', import.meta.url), 'utf8');
+    + await readFile(new URL('../../components/portal/portal.css', import.meta.url), 'utf8');
   const html = menus();
   const { chromium } = await import(pathToFileURL(browserModule).href);
   const browser = await chromium.launch({ headless: true, ...(process.env.CROUPIER_BROWSER_FIXTURE_CHANNEL ? { channel: process.env.CROUPIER_BROWSER_FIXTURE_CHANNEL } : {}) });

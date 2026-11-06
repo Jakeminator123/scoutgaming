@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import vm from 'node:vm';
@@ -18,8 +18,10 @@ export function jsxRequire(fromUrl, overrides = {}) {
   return function require(name) {
     if (Object.hasOwn(overrides, name)) return overrides[name];
     if (name.endsWith('.css')) return {};
-    if (!name.endsWith('.jsx') && !name.endsWith('.tsx')) return local(name);
-    const file = local.resolve(name);
+    // TypeScript sources import each other without the extension.
+    const source = name.startsWith('.') && !/\.[cm]?[jt]sx?$/.test(name) && existsSync(new URL(`${name}.tsx`, fromUrl)) ? `${name}.tsx` : name;
+    if (!source.endsWith('.jsx') && !source.endsWith('.tsx')) return local(name);
+    const file = local.resolve(source);
     if (cache.has(file)) return cache.get(file).exports;
     const typescript = file.endsWith('.tsx');
     const { code } = transformSync(readFileSync(file, 'utf8'), { filename: file,

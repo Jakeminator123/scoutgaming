@@ -5,7 +5,7 @@
 import React from 'react';
 import { ArrowUpRight, Copy, KeyRound } from 'lucide-react';
 import { workspaceSurfacePath } from '../../../../../packages/navigation/workspace-surfaces.mjs';
-import { Btn, Card, Badge, KV, Page, Row, Rows, fmtDate } from './ui.tsx';
+import { Btn, Card, Badge, KV, Page, Row, Rows, fmtDate } from '../../portal/ui.tsx';
 
 const dateOf = (value, language) => typeof value === 'string' && Number.isFinite(Date.parse(value)) ? fmtDate(Date.parse(value), language) : null;
 
