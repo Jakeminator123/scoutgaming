@@ -3,8 +3,9 @@
 // nekar steget innan något anrop görs om summan är större än taket. Reservationen räknar per biblioteksjobb i planen:
 //
 //   - snabblägets egna jobb (porträtt, vila, beteenden, gest; pipelines/snabblage/lib/jobb.mjs) skickas bara från
-//     status planned. Allt som inte är avslutat (saknas, planned, sending, submitted) reserveras; ett avslutat jobb
-//     reserveras bara om dess kostnad ännu inte står i en journal (avvisat med 4xx kostar inget).
+//     status planned. Allt som inte är avslutat (saknas, planned, sending, submitted) reserveras, och avvisade jobb
+//     (rejected, 4xx: kostade inget) också, eftersom nästa körning planerar om dem och skickar dem igen. Ett avslutat
+//     jobb reserveras bara om dess kostnad ännu inte står i en journal.
 //   - Dealer Factorys referensbild beställs bara när ingen bild finns; den reserveras tills bilden finns och har kostat.
 //   - Dealer Factorys block skickas igen när de inte är klara med den nuvarande referensbilden (misslyckade, inaktuella
 //     efter en ny referensbild, eller aldrig skickade; dealer_factory/pipeline.py step_blocks och block_status_of). Ett
@@ -14,7 +15,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const OPEN = new Set(['saknas', 'planned', 'sending', 'submitted']);
+const OPEN = new Set(['saknas', 'planned', 'sending', 'submitted', 'rejected', 'väntar-på-indata']);
 const BLOCK = /^dealer-(block_\d+)$/;
 const sha256File = path => createHash('sha256').update(readFileSync(path)).digest('hex');
 const readJson = path => { try { return JSON.parse(readFileSync(path, 'utf8')); } catch { return null; } };
@@ -34,7 +35,7 @@ export function stepReservation({ plan, steg, counted, state }) {
     else if (BLOCK.test(job.id)) reserve = !state.factory.blockDone(BLOCK.exec(job.id)[1]) || !counted.has(job.id);
     else {
       const status = state.libraryStatus(job.id);
-      reserve = OPEN.has(status) || (status !== 'rejected' && !counted.has(job.id));
+      reserve = OPEN.has(status) || !counted.has(job.id);
     }
     if (reserve) credits += price;
   }

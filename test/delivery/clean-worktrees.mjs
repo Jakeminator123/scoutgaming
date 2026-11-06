@@ -42,6 +42,7 @@ function world({ worktrees = [], branches = [], removeFails = {}, leftovers = []
     if (cmd === 'for-each-ref') return result(branches.filter(b => b.merged).map(b => b.name).join('\n'));
     if (cmd === 'worktree' && sub === 'remove') return removeFails[resolve(args[2])] ? result('', 128, removeFails[resolve(args[2])]) : result();
     if (cmd === 'branch') return result();
+    if (cmd === 'merge' && sub === '--ff-only') return result();
     assert.fail(`unexpected git ${args.join(' ')}`);
   };
   const gh = args => {
@@ -311,6 +312,57 @@ test('detached worktrees under .worktrees/ and bisect or rebase in progress are 
   assert.equal(row(fixture, unreadable.path).reason, 'gitdir oläsbar');
 });
 
+test('a detached copy named with --finished goes only when its HEAD is in origin/main', () => {
+  const copy = (name, extra) => ({ path: join(MAIN, '.worktrees', name), branch: null, head: sha(name), dirty: 0, ageHours: 5 / 60, unpushed: 0, ...extra });
+  const inMain = copy('merge-in-main', { merged: true }), ahead = copy('merge-ahead', { merged: false }), midMerge = copy('merge-mid', { merged: true, inProgress: 'MERGE_HEAD' });
+  const fixture = world({ worktrees: [inMain, ahead, midMerge] });
+  assert.equal(fixture.run(['--apply', '--json', '--finished', 'merge-in-main', '--finished', 'merge-ahead', '--finished', 'merge-mid']), 0);
+  assert.deepEqual(removed(fixture), [resolve(inMain.path)]);
+  assert.match(row(fixture, ahead.path).reason, /^detached under/);
+  assert.equal(row(fixture, midMerge.path).reason, 'pågående merge');
+});
+
+test('after a merge only that PR\'s worktree, branch and merge copy are touched', () => {
+  const copy = (name, extra) => ({ path: join(MAIN, '.worktrees', name), branch: null, head: sha(name), dirty: 0, ageHours: 5 / 60, unpushed: 0, merged: true, ...extra });
+  const pr = merged('pr', { ageHours: 5 / 60 }), other = merged('other');
+  const own = copy('merge-7-1106'), reused = copy('merge-7-b', { merged: false }), longer = copy('merge-70-1106');
+  const worktrees = [pr, other, own, reused, longer];
+  const branches = [pr, other].map(w => ({ name: w.branch, upstream: `origin/${w.branch}`, gone: true, merged: true }));
+  const rests = [{ path: join(MAIN, '.worktrees', 'rest'), scan: { files: 0, links: [], truncated: false } }];
+  const args = ['--json', '--merged-pr', '7', '--merged-branch', pr.branch];
+  const fixture = world({ worktrees, branches, rests });
+  assert.equal(fixture.run(['--apply', ...args]), 0);
+  assert.deepEqual(removed(fixture).sort(), [pr.path, own.path].map(path => resolve(path)).sort(), 'fresh, because a merge just happened');
+  assert.deepEqual(deletedBranches(fixture), [pr.branch]);
+  assert.deepEqual(fixture.removedRests, []);
+  assert.equal(row(fixture, other.path).reason, 'rörs inte efter merge: PR #901 mergad', 'a full run would take it');
+  assert.match(row(fixture, reused.path).reason, /^detached under/, 'the copy has moved on to work that is not in main');
+  assert.match(row(fixture, longer.path).reason, /^detached under/, 'merge-70 is not merge-7');
+  const forward = fixture.writes().filter(call => call.args[0] === 'merge');
+  assert.deepEqual(forward.map(call => [call.args, resolve(call.cwd)]), [[['merge', '--ff-only', 'refs/remotes/origin/main'], MAIN]]);
+  assert.ok(fixture.gitCalls().findIndex(call => call.args[0] === 'merge') < fixture.gitCalls().findIndex(call => call.args[0] === 'branch'), 'main moves before git branch -d compares with it');
+  // Without --apply it writes nothing.
+  const report = world({ worktrees, branches, rests });
+  assert.equal(report.run(args), 0);
+  assert.deepEqual(report.writes(), []);
+  // The other rules stand: changes, unpushed commits, an open PR and an unfinished handoff keep the worktree and its branch.
+  for (const [extra, handoffs] of [[{ dirty: 1 }, {}], [{ unpushed: 2, merged: false }, {}], [{ pr: { state: 'OPEN', number: 7 } }, {}], [{}, { 'pr.json': json({ status: 'active', next: 'fortsätter' }) }]]) {
+    const held = merged('pr', { ageHours: 5 / 60, ...extra });
+    const guarded = world({ worktrees: [held], branches: [{ name: held.branch, upstream: `origin/${held.branch}`, gone: true, merged: true }], handoffs });
+    assert.equal(guarded.run(['--apply', ...args]), 0);
+    assert.deepEqual(removed(guarded), [], JSON.stringify(extra));
+    assert.deepEqual(deletedBranches(guarded), []);
+    assert.deepEqual(guarded.writes().filter(call => call.args[0] === 'merge'), []);
+  }
+  // Nothing to do for a PR without a worktree here.
+  const nothing = world({ worktrees: [other], branches });
+  assert.equal(nothing.run(['--apply', '--json', '--merged-pr', '8', '--merged-branch', 'jakob/claude-elsewhere']), 0);
+  assert.deepEqual(removed(nothing), []);
+  for (const bad of [['--merged-pr', '7'], ['--merged-branch', 'x'], ['--merged-pr', 'abc', '--merged-branch', 'x'], ['--merged-pr', '0', '--merged-branch', 'x']]) {
+    assert.equal(world().run(bad), 2, bad.join(' '));
+  }
+});
+
 test('the main checkout is never removed and worktrees outside the allowed roots are only listed', () => {
   const outside = agent('outside', { path: OUTSIDE, merged: true, remote: false, pr: { state: 'MERGED', number: 904 } });
   const fixture = world({ worktrees: [outside], branches: [{ name: 'main', upstream: 'origin/main', merged: true }, { name: outside.branch, merged: true }] });
@@ -435,9 +487,7 @@ test('unknown arguments print usage and exit 2 without touching git', () => {
 
 // ---- End to end: real git, real file system, a bare origin; only gh is faked ------------------
 
-test('end to end: active and paused worktrees survive --apply, .cache is moved, only finished work goes', t => {
-  const root = mkdtempSync(join(tmpdir(), 'clean-worktrees-e2e-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+function realGit(root) {
   const hooks = join(root, 'no-hooks');
   mkdirSync(hooks);
   const env = { ...process.env, GIT_AUTHOR_NAME: 'Prov', GIT_AUTHOR_EMAIL: 'prov@example.invalid', GIT_COMMITTER_NAME: 'Prov',
@@ -448,6 +498,62 @@ test('end to end: active and paused worktrees survive --apply, .cache is moved, 
     return { status: result.status, stdout: result.stdout ?? '', stderr: result.stderr ?? '', error: result.error ?? null };
   };
   const must = (args, cwd) => { const result = git(args, { cwd }); assert.equal(result.status, 0, `git ${args.join(' ')}: ${result.stderr}`); return result.stdout.trim(); };
+  return { git, must };
+}
+
+test('end to end after a merge: the PR\'s worktree, branch and merge copy go at once, and nothing else does', t => {
+  const root = mkdtempSync(join(tmpdir(), 'clean-worktrees-merged-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { git, must } = realGit(root);
+  const origin = join(root, 'origin.git'), repo = join(root, 'repo'), github = join(root, 'github');
+  const wt = name => join(repo, '.worktrees', name);
+  must(['init', '-q', '--bare', '-b', 'main', origin], root);
+  must(['clone', '-q', origin, repo], root);
+  writeFileSync(join(repo, '.gitignore'), '.worktrees/\nnode_modules\n');
+  must(['add', '.gitignore'], repo);
+  must(['commit', '-q', '-m', 'start'], repo);
+  must(['push', '-q', 'origin', 'HEAD:main'], repo);
+  for (const name of ['pr', 'other']) {
+    must(['worktree', 'add', '-q', '-b', `jakob/claude-${name}`, wt(name), 'origin/main'], repo);
+    writeFileSync(join(wt(name), `${name}.txt`), name);
+    must(['add', '.'], wt(name));
+    must(['commit', '-q', '-m', name], wt(name));
+    must(['push', '-q', '-u', 'origin', `jakob/claude-${name}`], wt(name));
+  }
+  must(['worktree', 'add', '-q', '--detach', wt('merge-7-1106'), 'jakob/claude-pr'], repo);
+  // Shared dependencies stay when the worktree goes.
+  const shared = join(root, 'shared-deps');
+  mkdirSync(shared);
+  writeFileSync(join(shared, 'sentinel.txt'), 'delad');
+  symlinkSync(shared, join(wt('pr'), 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
+  mkdirSync(join(repo, '.worktrees', 'rest-empty'));
+  // GitHub's side of the merge: main moves and the branches are deleted, while the local main stays behind.
+  must(['clone', '-q', origin, github], root);
+  for (const name of ['pr', 'other']) must(['merge', '-q', '--no-ff', '--no-edit', `origin/jakob/claude-${name}`], github);
+  must(['push', '-q', 'origin', 'main'], github);
+  must(['push', '-q', 'origin', '--delete', 'jakob/claude-pr', 'jakob/claude-other'], github);
+  const gh = args => ({ status: 0, stderr: '', error: null, stdout: JSON.stringify([{ number: 7, state: 'MERGED', headRefOid: null, isCrossRepository: false }]) });
+  const logs = [];
+  // Two hours on, a full run would take `other` and the empty folder; this one must not.
+  const later = Date.now() + 2 * 3600_000;
+  const code = main({ argv: ['--apply', '--json', '--merged-pr', '7', '--merged-branch', 'jakob/claude-pr', '--recovery-dir', join(root, 'recovery')],
+    git, gh, fs: realFs, cwd: repo, temp: join(root, 'no-temp'), now: () => later, policy: POLICY, log: line => logs.push(line), error: line => logs.push(line) });
+  assert.equal(code, 0, logs.join('\n'));
+  const plan = JSON.parse(logs.at(-1));
+  assert.ok(!existsSync(wt('pr')), JSON.stringify(plan.worktrees.map(w => [w.display, w.action, w.reason, w.result])));
+  assert.ok(!existsSync(wt('merge-7-1106')));
+  assert.ok(existsSync(join(shared, 'sentinel.txt')), 'the junction was unlinked, not followed');
+  assert.notEqual(git(['rev-parse', '--verify', '--quiet', 'refs/heads/jakob/claude-pr'], { cwd: repo }).status, 0, 'the local branch is gone');
+  assert.equal(must(['rev-parse', 'HEAD'], repo), must(['rev-parse', 'origin/main'], repo), 'the main checkout followed the merge');
+  assert.ok(existsSync(wt('other')));
+  assert.equal(must(['rev-parse', '--abbrev-ref', 'HEAD'], wt('other')), 'jakob/claude-other');
+  assert.ok(existsSync(join(repo, '.worktrees', 'rest-empty')));
+});
+
+test('end to end: active and paused worktrees survive --apply, .cache is moved, only finished work goes', t => {
+  const root = mkdtempSync(join(tmpdir(), 'clean-worktrees-e2e-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { git, must } = realGit(root);
   const origin = join(root, 'origin.git'), repo = join(root, 'repo'), recovery = join(root, 'recovery'), outside = join(root, 'outside-wt');
   must(['init', '-q', '--bare', '-b', 'main', origin], root);
   must(['clone', '-q', origin, repo], root);

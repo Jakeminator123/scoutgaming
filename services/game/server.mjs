@@ -1066,6 +1066,7 @@ if (sharedRoomsEnabled) {
     engineOrigin:roomOrigins.engineOrigin,
     origin:roomOrigins.origin,
     onError:()=>console.warn(JSON.stringify({event:'shared_room_runtime_unavailable'})),
+    onCommandTiming:entry=>console.info(JSON.stringify({event:'shared_room_command_timing',...entry})),
   });
   sharedRoomCommand = createSharedRoomCommand({service:sharedRoomService,origin:roomOrigins.origin,
     engineOrigin:roomOrigins.engineOrigin});

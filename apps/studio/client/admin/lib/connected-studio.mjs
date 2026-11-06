@@ -335,6 +335,8 @@ export function createStudioClient({ fetchImpl = fetch, uploadImpl = uploadNativ
     if (!response.ok || !data) {
       const errorCode = [data?.code, data?.error].find(value => typeof value === 'string' && /^[a-z][a-z0-9_]{0,100}$/.test(value));
       const error = new Error(errorCode === 'studio_presentation_runtime_update_required' ? 'Spelmotorn behöver uppdateras för uppsättningskategorier innan de kan sparas. Ditt utkast finns kvar.'
+        // Ett pågående snabbjobb (Ny dealer från foto) har reserverat dealerns id (apps/studio/lib/snabb-reservation.mjs).
+        : errorCode === 'studio_dealer_reserved' ? 'Dealer-id:t är reserverat av ett pågående snabbjobb (Ny dealer från foto). Ditt utkast finns kvar; välj ett annat namn.'
         : response.status === 409 ? 'En annan ändring har sparats. Ditt utkast finns kvar; läs in den senast sparade versionen innan du sparar igen.'
         : [401, 403].includes(response.status) ? 'N1-behörigheten saknas eller har gått ut. Logga in igen.'
         // Servern tar emot högst 1 MB per sparning (STUDIO_JSON_LIMIT).

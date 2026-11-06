@@ -754,3 +754,37 @@ test('fault sweep: any single failure in a job, retried with the same requestId,
   }
   assert.ok(scenarios > 60, `sweep covered ${scenarios} scenarios`);
 });
+
+// Snabbjobbets reservation (apps/studio/lib/snabb-reservation.mjs): medan en riktig kedja har köat sina betalda steg nekar
+// Admins vanliga skapa-vägar dealerns id, så att ingen kan ta det medan stegen körs; bara kedjans egen import får skapa.
+test('a dealer id reserved by a snabb chain is refused by Ny dealer and by a project save that adds it, and only the chain creates it', async () => {
+  const kedja = '6f1c2b3a-4d5e-4f60-8a71-000000000801';
+  const reservations = { reserved: async ids => new Map(ids.filter(id => id === 'anna').map(id => [id, kedja])) };
+  const { service, projectSaves } = fixture({ reservations });
+  await assert.rejects(service.createDealer({ dealerId: 'anna', label: 'Anna' }, { actor: 'tester', stillAuthorized: async () => true }),
+    error => error instanceof ForgeError && error.code === 'studio_dealer_reserved' && error.statusCode === 409);
+  await assert.rejects(service.createDealer({ dealerId: 'anna', label: 'Anna' }, { actor: 'tester', stillAuthorized: async () => true, snabbKedja: '6f1c2b3a-4d5e-4f60-8a71-000000000802' }),
+    error => error.code === 'studio_dealer_reserved', 'another chain cannot take it either');
+  assert.equal(projectSaves.length, 0);
+  assert.deepEqual((await service.createDealer({ dealerId: 'anna', label: 'Anna' }, { actor: 'tester', stillAuthorized: async () => true, snabbKedja: kedja })).dealer, { id: 'anna', label: 'Anna' });
+  assert.deepEqual((await service.createDealer({ dealerId: 'bo', label: 'Bo' }, { actor: 'tester', stillAuthorized: async () => true })).dealer.id, 'bo', 'an id no chain reserved is free');
+
+  // Projektsparningen: att lägga till den reserverade dealern nekas; en sparning där den redan finns går igenom.
+  const pool = createStudioMemoryPool(), repository = createStudioRepository({ pool, scope });
+  await repository.initializeDocument('project', { value: addDealer(createSeedProject(), 'paow', 'Paow'), ...actor });
+  const origin = 'https://studio.example.invalid', config = { scope, apiBase: '/studio/api/admin', authBase: '/studio/api/auth',
+    allowedOrigins: ['https://public.example.invalid', origin], publicHosts: ['public.example.invalid', 'studio.example.invalid'] };
+  const api = createStudioDocumentApi({ repository, config, authorize: async () => ({ user: actor.actor, role: 'admin', scope }), reservations,
+    validateProjectBindings: async () => {}, mutationTransaction: work => repository.transaction(work) });
+  const put = async project => {
+    const saved = await repository.readDocument('project');
+    const response = await api.handle(new Request(`${origin}/studio/api/project`, { method: 'PUT', headers: { 'content-type': 'application/json', origin, 'sec-fetch-site': 'same-origin' },
+      body: JSON.stringify({ expectedRevision: saved.revision, project: project(saved.value) }) }));
+    return { status: response.status, body: await response.json() };
+  };
+  const refused = await put(value => addDealer(value, 'anna', 'Anna'));
+  assert.deepEqual([refused.status, refused.body.error], [409, 'studio_dealer_reserved']);
+  assert.equal((await put(value => addDealer(value, 'bo', 'Bo'))).status, 200, 'another new dealer saves');
+  await repository.saveDocument('project', { value: addDealer((await repository.readDocument('project')).value, 'anna', 'Anna'), expectedRevision: (await repository.readDocument('project')).revision, ...actor });
+  assert.equal((await put(value => value)).status, 200, 'the chain\'s own dealer, already saved, does not block later saves');
+});

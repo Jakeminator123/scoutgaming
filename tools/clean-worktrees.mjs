@@ -14,9 +14,13 @@
 // An upstream that is another branch (borrowed from another agent) proves nothing: that branch's merge
 // says nothing about this worktree. `--finished <name>` (the owner's explicit word) lifts the 60-minute
 // and own-name rules for .worktrees/<name> only, and then also removes a never pushed branch whose HEAD
-// is in origin/main; it never lifts the other conditions.
+// is in origin/main or a detached copy whose HEAD is in origin/main; it never lifts the other conditions.
+// `--merged-pr <nr> --merged-branch <branch>` (tools/merge-pr.mjs, right after a merge) counts as --finished
+// for the worktree on that branch and the merger's detached copy merge-<nr>-*, and touches nothing else: no
+// other worktree, branch or leftover folder. With --apply it also fast-forwards the main checkout, because
+// `git branch -d` compares with its HEAD once the upstream is gone.
 // Kept with a reason: the main checkout, worktrees elsewhere (only listed), never pushed branches,
-// detached worktrees under .worktrees/, open PRs, protected and environment branches.
+// detached worktrees under .worktrees/ not named so, open PRs, protected and environment branches.
 // Untracked empty files whose names are shell fragments (parentheses, quotes, |, <, >, ;, &, `, $) are
 // leftovers of a broken shell line: they do not count as changes and are unlinked before removal.
 // Folders directly under .worktrees/ that no worktree registration owns are listed; one that holds no
@@ -57,16 +61,20 @@ const GITDIR_ACTIVITY = Object.freeze(['HEAD', 'index', 'ORIG_HEAD', join('logs'
 const IN_PROGRESS = Object.freeze([['BISECT_LOG', 'bisect'], ['rebase-merge', 'rebase'], ['rebase-apply', 'rebase'],
   ['MERGE_HEAD', 'merge'], ['CHERRY_PICK_HEAD', 'cherry-pick'], ['REVERT_HEAD', 'revert']]);
 const LOCKED = /permission denied|access is denied|resource busy|used by another process/i;
-const USAGE = 'usage: node tools/clean-worktrees.mjs [--apply] [--json] [--recovery-dir <path>] [--finished <name>]...';
+const USAGE = 'usage: node tools/clean-worktrees.mjs [--apply] [--json] [--recovery-dir <path>] [--finished <name>]... [--merged-pr <nr> --merged-branch <branch>]';
 
 export function parseCommand(argv) {
   const { values } = parseArgs({ args: argv, strict: true, allowPositionals: false, options: {
     apply: { type: 'boolean', default: false }, json: { type: 'boolean', default: false }, help: { type: 'boolean', default: false },
     'recovery-dir': { type: 'string' }, finished: { type: 'string', multiple: true },
+    'merged-pr': { type: 'string' }, 'merged-branch': { type: 'string' },
   } });
   const finished = values.finished ?? [];
   if (finished.some(name => !/^[\w.-]+$/.test(name) || name.startsWith('.'))) throw new Error('--finished takes a folder name under .worktrees/');
-  return { apply: values.apply, json: values.json, help: values.help, recoveryDir: values['recovery-dir'] ?? null, finished };
+  const number = values['merged-pr'], branch = values['merged-branch'];
+  if ((number === undefined) !== (branch === undefined) || (number !== undefined && !/^[1-9]\d*$/.test(number))) throw new Error('--merged-pr <nr> and --merged-branch <branch> go together');
+  return { apply: values.apply, json: values.json, help: values.help, recoveryDir: values['recovery-dir'] ?? null, finished,
+    afterMerge: number === undefined ? null : { number, branch } };
 }
 
 // `git status --porcelain -z`: entries "XY path"; a rename or copy carries its old path as the next field.
@@ -189,7 +197,8 @@ export function decideWorktree(info, { policy, maxAgeMs = DETACHED_MAX_AGE_MS, r
   if (info.dirty === null) return keep('git status oläsbar');
   if (info.dirty > 0) return keep(`ocommittade ändringar: ${plural(info.dirty, 'fil', 'filer')}`);
   if (info.detached || !info.branch) {
-    if (info.root === 'worktrees') return keep('detached under .worktrees/ (bisect, rebase eller switch --detach): behålls alltid');
+    if (info.root === 'worktrees') return info.explicit && info.merged === true ? finished('uttryckligen klar: detached kopia vars HEAD finns i origin/main')
+      : keep('detached under .worktrees/ (bisect, rebase eller switch --detach): behålls alltid');
     if (info.ageMs === null) return keep('detached, ålder oläsbar');
     if (info.ageMs < maxAgeMs) return keep('detached, aktiv senaste 6 timmarna');
     if (info.unpushed !== 0) return keep(info.unpushed === null ? 'detached, kan inte avgöra om HEAD finns på origin' : `detached, ${plural(info.unpushed, 'commit', 'commits')} finns inte på origin`);
@@ -404,7 +413,7 @@ function handoffsFor(path, root, handoffs) {
     || (record.worktree && comparable(resolve(record.worktree)) === comparable(path))));
 }
 
-export function inspect({ git, gh, fs, now, cwd, temp, policy, apply, finished = [] }) {
+export function inspect({ git, gh, fs, now, cwd, temp, policy, apply, finished = [], afterMerge = null }) {
   const listed = git(['worktree', 'list', '--porcelain'], { cwd });
   if (!ok(listed)) throw new Error(`git worktree list misslyckades: ${firstLine(listed)}`);
   const entries = parseWorktrees(listed.stdout);
@@ -443,6 +452,9 @@ export function inspect({ git, gh, fs, now, cwd, temp, policy, apply, finished =
   const explicit = new Set(finished.map(name => comparable(join(worktreesDir, name))));
   const missing = finished.filter(name => !entries.some(entry => comparable(resolve(entry.path)) === comparable(join(worktreesDir, name))));
   if (missing.length) throw Object.assign(new Error(`--finished: ingen worktree ${missing.map(name => `.worktrees/${name}`).join(', ')}`), { usage: true });
+  // The just merged PR's own work: the worktree on its branch and the merger's detached copy.
+  const mergedCopy = afterMerge ? new RegExp(`^merge-${afterMerge.number}(-|$)`) : null;
+  const mergedWork = (entry, path) => Boolean(afterMerge) && (entry.branch === afterMerge.branch || (!entry.branch && mergedCopy.test(basename(path))));
 
   const prCache = new Map();
   const prFor = branch => {
@@ -479,7 +491,7 @@ export function inspect({ git, gh, fs, now, cwd, temp, policy, apply, finished =
       locked: entry.locked, prunable: entry.prunable, root: entry.main ? null : allowedRoot(path, { mainRoot, temp }),
       current: !entry.main && isSameOrInside(cwd, path), gitdir: null, inProgress: null, gone: false, borrowed: null, dirty: null, ageMs: null,
       cache: null, handoff: null, remote: null, merged: null, pr: null, unpushed: null, strays: [], explicit: false };
-    info.explicit = info.root === 'worktrees' && explicit.has(comparable(path));
+    info.explicit = info.root === 'worktrees' && (explicit.has(comparable(path)) || mergedWork(entry, path));
     if (!entry.main && info.root && !entry.prunable) {
       info.gitdir = gitdirOf(path, fs);
       if (info.gitdir) info.inProgress = IN_PROGRESS.find(([name]) => fs.exists(join(info.gitdir, name)))?.[1] ?? null;
@@ -504,7 +516,7 @@ export function inspect({ git, gh, fs, now, cwd, temp, policy, apply, finished =
         info.remote = remoteBranches.has(info.branch);
         info.merged = mergedIntoMain(entry.head);
         info.pr = protectedBranch(info.branch, policy) ? null : prFor(info.branch);
-      }
+      } else if (info.explicit) info.merged = mergedIntoMain(entry.head);
       info.unpushed = unpushedCount(entry.head, info.pr?.heads);
     }
     return { ...info, ...decideWorktree(info, { policy }) };
@@ -532,6 +544,15 @@ export function inspect({ git, gh, fs, now, cwd, temp, policy, apply, finished =
 
   return { mainRoot, apply, fetched, fetchAgeMs: fetchMtime === null ? null : Math.max(0, now() - fetchMtime),
     originMain, mainCheckout, worktrees, branches, rests };
+}
+
+// After a merge only the PR's own work is touched; everything else waits for a full run, whatever its state.
+export function limitToMergedWork(plan) {
+  const hold = item => ({ ...item, action: 'keep', reason: `rörs inte efter merge: ${item.reason}` });
+  const targets = new Set(plan.worktrees.filter(w => w.explicit && w.action === 'remove').map(w => w.display));
+  return { ...plan, worktrees: plan.worktrees.map(w => (['remove', 'prune'].includes(w.action) && !w.explicit ? hold(w) : w)),
+    branches: plan.branches.map(b => (b.action === 'delete' && !targets.has(b.worktree) ? hold(b) : b)),
+    rests: plan.rests.map(r => (r.action === 'remove' ? hold(r) : r)) };
 }
 
 // ---- Apply ----------------------------------------------------------------------------------
@@ -705,12 +726,19 @@ export function main({ argv = process.argv.slice(2), git = runner('git'), gh = r
   if (command.help) { log(USAGE); return 0; }
   policy ??= JSON.parse(readFileSync(new URL('./repository-policy.json', import.meta.url), 'utf8'));
   let plan;
-  try { plan = inspect({ git, gh, fs, now, cwd, temp, policy, apply: command.apply, finished: command.finished }); }
+  try { plan = inspect({ git, gh, fs, now, cwd, temp, policy, apply: command.apply, finished: command.finished, afterMerge: command.afterMerge }); }
   catch (failure) { error(`clean-worktrees: ${failure.message}`); return command.apply && !failure.usage ? 1 : 2; }
+  if (command.afterMerge) plan = limitToMergedWork(plan);
   // Default: the sibling folder START-HERE names (<parent-of-repo>/scoutgaming-recovery, per machine), never inside the repo.
   plan.recoveryDir = resolve(cwd, command.recoveryDir ?? join(plan.mainRoot, '..', 'scoutgaming-recovery'));
   if (isSameOrInside(plan.recoveryDir, plan.mainRoot)) { error(`clean-worktrees: --recovery-dir måste ligga utanför repot: ${plan.recoveryDir}`); return 2; }
-  if (command.apply) plan.failures = applyPlan(plan, { git, fs, recoveryDir: plan.recoveryDir, now }).failures;
+  if (command.apply) {
+    // A failed fast-forward is reported by `git branch -d` below; the worktree still goes.
+    if (command.afterMerge && !plan.mainCheckout && plan.branches.some(branch => branch.action === 'delete')) {
+      git(['merge', '--ff-only', `refs/remotes/origin/${policy?.branch ?? 'main'}`], { cwd: plan.mainRoot });
+    }
+    plan.failures = applyPlan(plan, { git, fs, recoveryDir: plan.recoveryDir, now }).failures;
+  }
   log(command.json ? toJson(plan) : formatReport(plan));
   return command.apply && plan.failures.length ? 1 : 0;
 }

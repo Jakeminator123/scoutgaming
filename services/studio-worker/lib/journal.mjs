@@ -56,8 +56,9 @@ export function createJobJournal({ job, blob, queue, kindLabel = job?.kind, now 
       return write();
     },
     /** BETALT: vad anropet faktiskt kostade, med leverantörens uppgift (till exempel task-id). */
-    paid({ step, model, credits: actual, taskId, note, job } = {}) {
-      state.entries.push({ at: at(), type: 'BETALT', step: line(step, 60), model: line(model, 80), credits: credits(actual), taskId: line(taskId, 120), note: line(note), ...(job ? { job: line(job, 80) } : {}) });
+    // error: leverantörens svar när anropet avvisades eller utfallet är osäkert (HTTP-status och meddelande, aldrig nycklar).
+    paid({ step, model, credits: actual, taskId, note, job, error } = {}) {
+      state.entries.push({ at: at(), type: 'BETALT', step: line(step, 60), model: line(model, 80), credits: credits(actual), taskId: line(taskId, 120), note: line(note), ...(job ? { job: line(job, 80) } : {}), ...(error ? { error: line(error, 1000) } : {}) });
       return write();
     },
     note(text) { state.entries.push({ at: at(), type: 'NOTERING', note: line(text) }); return write(); },
@@ -102,7 +103,7 @@ export function packageText(state, kindLabel = state.kind) {
   const money = state.entries.filter(entry => entry.type === 'PLAN' || entry.type === 'BETALT');
   if (money.length) {
     rows.push('', '## PLAN och BETALT', '');
-    for (const entry of money) rows.push(`- ${entry.at} | ${entry.type} | ${entry.step} | ${entry.model} | ${entry.credits ?? '?'} credits${entry.taskId ? ` | ${entry.taskId}` : ''}${entry.note ? ` | ${entry.note}` : ''}`);
+    for (const entry of money) rows.push(`- ${entry.at} | ${entry.type} | ${entry.step} | ${entry.model} | ${entry.credits ?? '?'} credits${entry.taskId ? ` | ${entry.taskId}` : ''}${entry.note ? ` | ${entry.note}` : ''}${entry.error && !String(entry.note ?? '').includes(entry.error) ? ` | svar: ${entry.error}` : ''}`);
   }
   rows.push('', '## Filer', '');
   if (state.artifacts.length) for (const file of state.artifacts) rows.push(`- \`artifacts/${file.name}\` (${file.size} byte, sha256 ${file.sha256})`);

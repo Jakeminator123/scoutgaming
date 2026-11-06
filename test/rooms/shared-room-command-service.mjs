@@ -198,13 +198,13 @@ test('shutdown aborts and drains a shared presentation selection and refuses lat
 // Real service, coordinator, scheduler and read channel; only persistence/auth,
 // the presentation receiver and websocket carrier are isolated fixture ports.
 // This is no PostgreSQL, publication-policy or real media acceptance.
-async function walletFixture(t,{betMs=20000}={}) {
+async function walletFixture(t,{betMs=20000,onCommandTiming=null}={}) {
   const store=createMemoryTableStore(),revoked=new Set(),reads=[];let at=100000,n=0,runtime;
   store.assertInstalled=async()=>{};store.test.fund('alice',100);store.test.fund('bob',100);store.test.publish('wallet-config',{betMs});
   const origin='https://wallet.invalid';
   const valid=b=>!revoked.has(`${b.actorId}:${b.roomId}`);
   const service=createSharedRoomService({pool:{connect(){assert.fail('memory fixture must not use SQL');},query(){}},
-    walletMode:'demo',origin,engineOrigin:origin,scope:{environment:'test',workspaceId:'wallet'},
+    walletMode:'demo',origin,engineOrigin:origin,scope:{environment:'test',workspaceId:'wallet'},onCommandTiming,
     clock:{now:()=>at},random:deterministicRandom('wallet-fanout'),
     repository:{async sharedTransaction(work){return work();}}}, {
     createAccess:()=>({
@@ -237,6 +237,19 @@ async function walletFixture(t,{betMs=20000}={}) {
 async function walletUntil(check){for(let i=0;i<200;i++){if(check())return;await turn();}assert.fail('wallet refresh did not arrive');}
 const lastAvailable=socket=>socket.frames.at(-1)?.snapshot.me.available;
 
+test('a command that opens a presentation wakes its delivery at once; one that does not leaves the pump alone; timing names no player',async t=>{
+  const timing=[],h=await walletFixture(t,{onCommandTiming:entry=>timing.push(entry)});await h.join();
+  const pump=t.mock.method(h.runtime,'pump',h.runtime.pump);
+  await h.bet();assert.equal(pump.mock.callCount(),0,'a bet opens no presentation');
+  const {windowId}=await h.runtime.coordinator.snapshot('room-a','alice');
+  await h.send('ready',{windowId});assert.equal(pump.mock.callCount(),1,'the plan goes out now, not at the next pass');
+  assert.deepEqual(timing.map(row=>row.op),['join','bet','ready']);
+  for(const row of timing){assert.deepEqual(Object.keys(row),['op','authorizeMs','transactionMs','replay']);assert.ok(row.authorizeMs>=0&&row.transactionMs>=0);}
+  await h.send('refill');
+  const broken=await walletFixture(t,{onCommandTiming(){throw Error('a measurement');}});
+  assert.equal((await broken.join()).replay,false,'a broken measurement changes nothing');
+});
+
 test('real command reserve/refill in A refreshes inactive bootstrap B for the same actor only',async t=>{
   const h=await walletFixture(t);await h.join();
   const a=await h.attach('room-a'),b=await h.attach('room-b'),other=await h.attach('room-b','bob');
@@ -257,6 +270,7 @@ test('real payout tick refreshes actor B even when no socket observes source roo
   let s=await h.runtime.coordinator.snapshot('room-a','alice');h.at=s.deadline;await h.runtime.pump();
   s=await h.runtime.coordinator.snapshot('room-a','alice');assert.equal(s.phase,'round');h.at=s.plan.turnAt;
   await h.send('act',{action:'stand',roundId:s.roundId,turnSeq:s.turnSeq,box:0,handIndex:s.round.active});
+  await h.runtime.pump(); // The command woke a pass; it ran before the clock moves.
   s=await h.runtime.coordinator.snapshot('room-a','alice');h.at=s.plan.endAt;await h.runtime.pump();
   await walletUntil(()=>lastAvailable(b)===125);assert.equal(h.store.test.balance('alice'),125);
   assert.ok(h.store.test.ledger().some(row=>row.kind==='payout'&&row.amountCents===5000));
