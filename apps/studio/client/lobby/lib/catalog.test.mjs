@@ -52,6 +52,8 @@ test('room artwork comes from the published background the game starts with, nev
   assert.equal(first.environmentFixed, true);
   assert.equal(first.environmentLabel, 'Salongen');
   assert.equal(first.image, '/api/presentation/layers/alpha/' + background.id);
+  assert.equal(parseLobbyCatalog(payload([source])).operators[0].image, first.image, 'bolagets kort visar sitt första spelbords publicerade bild');
+  assert.equal('image' in parseLobbyCatalog(payload([publication('beta', 'nora', 'Nora Studio')])).operators[0], false, 'utan bild på något spelbord visas bokstaven');
   const lounge = { id: '22222222-2222-2222-2222-222222222222', label: 'Lounge' };
   source.rooms[0].dealers[0].background.allowed.push(lounge);
   const multiple = parseLobbyCatalog(payload([source])).rooms[0];
