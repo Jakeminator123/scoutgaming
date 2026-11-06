@@ -4,7 +4,7 @@ import { DEAL_CONTACT } from './card-presentation/card-table-layout.js';
 import { calibration } from '../../../packages/presentation/contracts/calibration.mjs';
 import { svgNode } from './card-presentation/renderer-support.js';
 import { resolveFilmedDealTake } from '../../../packages/presentation/contracts/filmed-profile.mjs';
-import { filmedTableBinding, filmedTransferTiming } from './card-presentation/filmed-table-projection.mjs';
+import { filmedPropRect, filmedTableBinding, filmedTransferTiming } from './card-presentation/filmed-table-projection.mjs';
 
 // Render only server-issued cards. Visibility is a separate presentation cursor:
 // a committed round may already contain cards that have not been dealt on screen.
@@ -70,6 +70,12 @@ export function createCardCursor(renderer, {canTrack=()=>true, filmedProfile=nul
       renderer.advanceDeal(time);
       const complete = pending.filmed ? pending.filmed.timing.end / pending.filmed.timing.fps : DEAL_CONTACT[pending.track].contact;
       if (time + 1e-6 >= complete) pending.framed = true;
+    },
+    // What the game's card replaces in this frame of the film: {rect, plane} in the film's plane, or null.
+    prop(token, time) {
+      const filmed = pending?.token === token && pending.calibrated ? pending.filmed : null;
+      const rect = filmed && filmedPropRect(filmed.profile, filmed.take, time, {measuredLanding: filmed.measuredLanding === true});
+      return rect ? {rect, plane: filmed.profile.plane} : null;
     },
     finish(token, draw, completed) {
       if (pending?.token !== token) return false;

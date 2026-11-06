@@ -360,6 +360,18 @@ test('explicit Kevin film follows the dealer through contact and then lands on t
   assert.equal(all(svg).find(n=>n.attrs.class==='card-layer').attrs['clip-path'],'none');
 });
 
+test('the cursor names the filmed card only for its own running film',()=>{
+  const {overlay}=filmedSetup(),take=DRAGAN_KEVIN_PROFILE.takes.find(t=>t.key==='4:i'),end=(take.frames-1)/24;
+  overlay.sync(fixture());
+  const token=overlay.begin(filmedVideo(take),{type:'deal',to:'box',box:3,shoeDraw:1,handIndex:0});
+  assert.equal(overlay.prop(token,0),null);
+  const prop=overlay.prop(token,end);
+  assert.deepEqual(prop.plane,DRAGAN_KEVIN_PROFILE.plane);assert.ok(prop.rect.width>DRAGAN_KEVIN_PROFILE.card.width);
+  assert.equal(overlay.prop(token+1,end),null,'another film never cuts this card');
+  overlay.frame(token,end);overlay.finish(token,1,true);
+  assert.equal(overlay.prop(token,end),null,'a finished film names nothing');
+});
+
 test('unregistered hashes, malformed profiles, absent source planes and hole without tracks retain static authoritative cards',()=>{
   const take=DRAGAN_KEVIN_PROFILE.takes.find(t=>t.key==='4:base');
   for(const mode of ['hash','profile','plane','seat','missing-descriptor','wrong-profile','wrong-take']){

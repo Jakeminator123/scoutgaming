@@ -78,6 +78,7 @@ test('callback failure restores base and closed controllers never replay events'
 });
 
 function compositionFixture({videoBase=false,dealerEnabled=true,table=false,otherTable=false,tableEvents=false,board=false}={}){
+  const scenes=[];
   const timer=clock(),nodes=new Set(),appended=[],renders=[],tableRenders=[],released=[];
   class Node extends EventTarget{constructor(tag){super();Object.assign(this,{tagName:tag.toUpperCase(),dataset:{},style:{setProperty(){}},complete:true,naturalWidth:720,naturalHeight:1280,
     videoWidth:720,videoHeight:1280,readyState:2,paused:false,playCount:0,pauseCount:0});}
@@ -98,13 +99,24 @@ function compositionFixture({videoBase=false,dealerEnabled=true,table=false,othe
     ...(table?{tablePlayback:{schemaVersion:1,rules:[rule({id:'living',assetId:tableClipId,trigger:{everyMs:5000},maxDurationMs:5000}),
       ...(tableEvents?[rule({id:'table-celebrate',assetId:tableClipId})]:[])]}}:{}),
     ...(board?{settings:{...defaultCompositionSettings(),blackjackTables:[defaultBlackjackTableGeometry(tableId)]}}:{})};
-  class Compositor{constructor(canvas){this.canvas=canvas;}dispose(){}release(source){released.push(source);}render(scene,actor,assets){renders.push(assets.get('background')?.el);tableRenders.push(assets.get('table')?.el);}}
+  class Compositor{constructor(canvas){this.canvas=canvas;}dispose(){}release(source){released.push(source);}render(scene,actor,assets){scenes.push(scene);renders.push(assets.get('background')?.el);tableRenders.push(assets.get('table')?.el);}}
   // Board fixtures use the shared stage/table geometry, as the real compositor does.
   class BoardCompositor extends Compositor{geometry(scene){return stageGeometry(scene);}tableGeometry(scene,image){return tableRect(scene,image,stageGeometry(scene));}}
   const composition=createLayerComposition(document,descriptor,{loadRuntime:async()=>({Compositor:board?BoardCompositor:Compositor}),backgroundPlaybackOptions:timer});
-  return{composition,descriptor,nodes,appended,renders,tableRenders,released,timer,base:[...nodes].find(node=>node.dataset.layerAsset===baseId),
+  return{composition,descriptor,nodes,appended,scenes,renders,tableRenders,released,timer,base:[...nodes].find(node=>node.dataset.layerAsset===baseId),
     tableBase:[...nodes].find(node=>node.dataset.layerAsset===tableId)};
 }
+
+test('the filmed card stays out of a held frame until the next clip is prepared',async()=>{
+  const f=compositionFixture(),frame={videoWidth:1080,videoHeight:1920};
+  await f.composition.prepareClip();f.composition.renderFrame(frame);
+  assert.equal(f.scenes.at(-1).propCard,undefined);
+  f.composition.setPropCard({x:500,y:800,width:80,height:120},{width:1080,height:1920},1);f.composition.hold();
+  assert.deepEqual(f.scenes.at(-1).propCard,{x:656.25+500*.5625,y:800*.5625,width:45,height:67.5});
+  await f.composition.prepareClip();f.composition.renderFrame(frame);
+  assert.equal(f.scenes.at(-1).propCard,undefined);
+  f.composition.close();
+});
 
 test('runtime validates exact background grants and requires an enabled base',()=>{
   const f=compositionFixture();assert.doesNotThrow(()=>validateComposition(f.descriptor));

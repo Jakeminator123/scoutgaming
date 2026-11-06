@@ -29,6 +29,12 @@ export function drawDealerFrame(context,video,width,height,framing,green=false,s
   const rect=dealerFrameRect(sourceWidth,sourceHeight,width,height,framing);
   context.drawImage(video,...(sourceFitMatches(sourceFit,sourceWidth,sourceHeight)?fittedDealerRect(rect,sourceFit,frame,sourceWidth,sourceHeight):rect));
 }
+// A rectangle in the film's own plane as drawDealerFrame lands it on the frame: the same framing and klippassning.
+export function filmRectOnFrame(value,plane,sourceWidth,sourceHeight,width,height,framing,sourceFit=null,frame=0) {
+  const rect=dealerFrameRect(sourceWidth,sourceHeight,width,height,framing);
+  const [x,y,w,h]=sourceFitMatches(sourceFit,sourceWidth,sourceHeight)?fittedDealerRect(rect,sourceFit,frame,sourceWidth,sourceHeight):rect;
+  return {x:x+value.x*w/plane.width,y:y+value.y*h/plane.height,width:value.width*w/plane.width,height:value.height*h/plane.height};
+}
 // A whole-scene clip (Dealer kommer in / går ut) fills the actor frame edge to edge:
 // cover-fit, centred, no framing, key, placement or hold. A 16:9 source fills it exactly.
 export function drawFullSceneFrame(context,video,width,height) {
