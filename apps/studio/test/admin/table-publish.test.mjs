@@ -43,6 +43,10 @@ async function within(work, ms = 1000) {
   const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('still waiting')), ms); });
   try { return await Promise.race([work, late]); } finally { clearTimeout(timer); }
 }
+async function until(check, ms = 1000) {
+  const end = Date.now() + ms;
+  while (!check()) { assert.ok(Date.now() < end, 'still waiting'); await new Promise(resolve => setTimeout(resolve, 1)); }
+}
 const viewOf = flow => publishView(flow.getState());
 
 test('changed: Publicera is offered, nothing is written until the click, and the exact server body goes out', async () => {
@@ -150,9 +154,9 @@ test('a refusal is gone too when someone else has published in the meantime', as
   assert.equal(viewOf(flow).kind, 'published');
 });
 
-const cardIn = (cards, roomId, reads, { operatorId = 'north', writes = [] } = {}) => {
+const cardIn = (cards, roomId, reads, { operatorId = 'north', writes = [], turns = work => work() } = {}) => {
   const server = fakeServer({ reads, writes });
-  return { server, flow: createTablePublish({ operatorId, roomId, fetchImpl: server.fetchImpl, turns: work => work(), cards }) };
+  return { server, flow: createTablePublish({ operatorId, roomId, fetchImpl: server.fetchImpl, turns, cards }) };
 };
 const other = (extra = {}) => preview({ roomId: 'bar', ...extra });
 
@@ -170,14 +174,17 @@ test('a publication reads the other cards of the company again, and only reads',
   assert.equal(foreign.server.gets().length, 1);
 });
 
-test('a refused publication leaves the other cards alone', async () => {
-  const cards = new Set();
-  const own = cardIn(cards, 'vip', [() => json(preview()), () => json(preview())], { writes: [() => json({ error: 'studio_conflict', code: 'studio_conflict', step: 'project' }, 409)] });
-  const sibling = cardIn(cards, 'bar', [() => json(other())]);
-  await Promise.all([own.flow.load(), sibling.flow.load()]);
-  await own.flow.publish();
-  assert.equal(sibling.server.gets().length, 1);
-});
+for (const [name, refusal, status] of [['a conflict', { error: 'studio_conflict', code: 'studio_conflict', step: 'project' }, 409], ['nothing to publish', { error: 'studio_release_invalid', code: 'studio_release_invalid', reason: 'studio_release_unchanged' }, 422]]) {
+  test(`a refusal over ${name} leaves the other cards alone, whatever the card reads next`, async () => {
+    const cards = new Set();
+    const own = cardIn(cards, 'vip', [() => json(preview()), () => json(unchanged())], { writes: [() => json(refusal, status)] });
+    const sibling = cardIn(cards, 'bar', [() => json(other())]);
+    await Promise.all([own.flow.load(), sibling.flow.load()]);
+    await own.flow.publish();
+    await new Promise(resolve => setTimeout(resolve, 5));
+    assert.equal(sibling.server.gets().length, 1);
+  });
+}
 
 test('an unknown outcome that turns out published reads the other cards too, also on a later read', async () => {
   const cards = new Set();
@@ -187,7 +194,79 @@ test('an unknown outcome that turns out published reads the other cards too, als
   await own.flow.publish();
   assert.equal(sibling.server.gets().length, 1);
   await own.flow.read();
-  assert.equal(sibling.flow.getState().preview.previewToken, token('d'));
+  await until(() => sibling.flow.getState().preview?.previewToken === token('d'));
+});
+
+test('cards that settle an unknown outcome together never lock the turns of the page', async () => {
+  const turns = createReadTurns(2);
+  const cards = new Set();
+  const settled = room => [...Array(6)].map(() => () => json(unchanged({ roomId: room })));
+  const unknown = room => cardIn(cards, room, [() => json(preview({ roomId: room })), () => json(preview({ roomId: room })), ...settled(room)], { turns, writes: [() => json({}, 500)] });
+  const [first, second] = [unknown('a'), unknown('b')];
+  const own = cardIn(cards, 'vip', [() => json(preview()), () => json(unchanged()), ...settled('vip')], { turns, writes: [() => json(receipt)] });
+  await Promise.all([first.flow.load(), second.flow.load(), own.flow.load()]);
+  await Promise.all([first.flow.publish(), second.flow.publish()]);
+  await within(own.flow.publish());
+  const next = cardIn(new Set(), 'next', [() => json(unchanged({ roomId: 'next' }))], { turns });
+  await within(next.flow.load());
+  assert.equal(viewOf(next.flow).kind, 'published');
+});
+
+test('a read asked for by someone still counts when another card takes over the reading', async () => {
+  const cards = new Set();
+  let release;
+  const own = cardIn(cards, 'vip', [() => json(preview()), () => json(preview()), () => new Promise(resolve => { release = () => resolve(json(preview())); }), () => json(preview({ previewToken: token('c') }))], { writes: [() => json({}, 500)] });
+  const sibling = cardIn(cards, 'bar', [() => json(other()), () => json(other({ changes: [], changed: false, ready: false }))], { writes: [() => json({ ...receipt, roomId: 'bar' })] });
+  await Promise.all([own.flow.load(), sibling.flow.load()]);
+  await own.flow.publish();
+  assert.match(own.flow.getState().error, UNKNOWN);
+  const asked = own.flow.read();
+  await sibling.flow.publish();
+  release();
+  await asked;
+  assert.equal(own.flow.getState().preview.previewToken, token('c'));
+  assert.equal(own.flow.getState().error, '');
+});
+
+test('a card read again by another card drops its old notice', async () => {
+  const cards = new Set();
+  const own = cardIn(cards, 'vip', [() => json(preview()), () => json(unchanged()), () => json(preview())], { writes: [() => json(receipt)] });
+  const sibling = cardIn(cards, 'bar', [() => json(other()), () => json(other()), () => json(other({ changes: [], changed: false, ready: false }))], { writes: [() => json({ ...receipt, roomId: 'bar' })] });
+  await Promise.all([own.flow.load(), sibling.flow.load()]);
+  await own.flow.publish();
+  assert.equal(own.flow.getState().notice, 'Publicerat.');
+  await sibling.flow.publish();
+  assert.equal(viewOf(own.flow).kind, 'changed');
+  assert.equal(own.flow.getState().notice, '');
+});
+
+test('a card that leaves the page while waiting for its turn reads nothing', async () => {
+  const cards = new Set();
+  const held = [];
+  const own = cardIn(cards, 'vip', [() => json(preview()), () => json(unchanged())], { writes: [() => json(receipt)] });
+  const sibling = cardIn(cards, 'bar', [() => json(other())], { turns: work => new Promise(resolve => held.push(() => resolve(work()))) });
+  const loading = sibling.flow.load();
+  held.shift()();
+  await Promise.all([own.flow.load(), loading]);
+  const sending = own.flow.publish();
+  await until(() => held.length === 1);
+  sibling.flow.stop();
+  held.shift()();
+  await sending;
+  assert.equal(sibling.server.gets().length, 1);
+});
+
+test('a publication keeps the page at two comparisons at a time', async () => {
+  const cards = new Set();
+  const turns = createReadTurns(2);
+  let running = 0, most = 0;
+  const slow = reply => async () => { running += 1; most = Math.max(most, running); await new Promise(resolve => setTimeout(resolve, 2)); running -= 1; return reply(); };
+  const own = cardIn(cards, 'vip', [slow(() => json(preview())), slow(() => json(unchanged()))], { turns, writes: [() => json(receipt)] });
+  const others = ['a', 'b', 'c'].map(room => cardIn(cards, room, [slow(() => json(preview({ roomId: room }))), slow(() => json(unchanged({ roomId: room })))], { turns }));
+  await Promise.all([own, ...others].map(card => card.flow.load()));
+  await own.flow.publish();
+  assert.equal(most, 2);
+  assert.ok(others.every(card => card.server.gets().length === 2));
 });
 
 test('a card that left the page is not read again, and one that is publishing reads for itself afterwards', async () => {
