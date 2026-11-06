@@ -209,6 +209,55 @@ export async function createLocalPresentation({ player, host, dealerId, version,
   // Dealer går ut (capability v46): after an exit clip the empty scene stays held; no idle until the dealer
   // enters again or a game step needs the dealer at the table.
   let departed = false, scene = null;
+  // The idle's seam (klippgranskning UPPSPELNING.md 2026-11-06, punkt 1 and 3; K app.js:152-163, 237-239). Measured on a
+  // 39-frame idle: a new element after 'ended' left 83 ms median (117 ms max) between frames, 100 ms at six times
+  // slower CPU; an element made ready beforehand 33 ms. When an idle film shows its first frame, the next idle film
+  // (idle.upcoming(), the same loop without a policy) is prepared in the player's idle slot, and its package read, where
+  // the film reads one, starts at once. The playing film hands over on its last frame when that element can play on;
+  // otherwise it ends at 'ended' and the next film still takes the prepared element. A step's prepared file goes first
+  // and frees the slot (performance-player.mjs), and a plan's lookahead files go before it (K04 F7).
+  let idleNext = null;
+  const idleSeamOpen = () => typeof player.prepareIdleClip === 'function' && !closed && !packageChanged && !document.hidden && !departed
+    && !(action && !idleDuringAction) && !speech && lookaheadOpen() && !ahead;
+  const idleVideo = videoId => config.inventory.videos.find(item => item.id === videoId && item.dealer === dealerId) ?? null;
+  const upcomingIdle = () => {
+    if (!idle) return config.dealerIdle?.[dealerId] ?? null;
+    const next = idle.upcoming?.();
+    return next ? idleVideo(next.videoId) : null;
+  };
+  const dropIdleNext = () => { idleNext?.controller.abort(); idleNext = null; player.cancelIdlePreparation?.(); };
+  function prepareNextIdle() {
+    if (!idleSeamOpen()) return;
+    const video = upcomingIdle();
+    if (!/^[a-f0-9]{64}$/.test(video?.sha256 ?? '')) return;
+    const phase = idle?.mode === 'rotation' ? readIdlePhase() : null;
+    if (!player.prepareIdleClip({ media: { src: mediaUrl(video), sha256: video.sha256 } })) return;
+    if (idleNext?.sha256 === video.sha256 && idleNext.version === version()) { idleNext.phase = phase; return; }
+    idleNext?.controller.abort();
+    const controller = new AbortController(), read = preview || (context && idleConfigRead) ? request(configUrl, { signal: controller.signal, cache: 'no-store' }) : null;
+    read?.catch(() => {});
+    idleNext = { sha256: video.sha256, version: version(), phase, read, controller };
+  }
+  // The film that starts now takes its read ahead when it is the prepared one; any later film reads again.
+  const takeIdleRead = video => {
+    const next = idleNext; idleNext = null;
+    return next?.sha256 === video.sha256 && next.version === version() ? next.read : null;
+  };
+  // Hand over only to the clip the controller will start, prepared for this table version and phase.
+  const idleHandover = () => {
+    const next = idleNext;
+    if (!next || next.version !== version() || (next.phase !== null && readIdlePhase() !== next.phase)) return false;
+    return upcomingIdle()?.sha256 === next.sha256 && player.idleClipReady?.(next.sha256) === true;
+  };
+  // An accepted OpenClaw or rule proposal plays at the next boundary: its file is fetched and verified now, and prepared
+  // as the next idle film when it is that boundary's clip, so it does not load in the seam.
+  function acceptedIdleOffer(videoId) {
+    prepareNextIdle();
+    const video = idleVideo(videoId);
+    if (!video || idleNext?.sha256 === video.sha256 || typeof player.warmLocalClip !== 'function' || closed || !lookaheadOpen() || ahead
+      || !/^[a-f0-9]{64}$/.test(video.sha256 ?? '')) return;
+    Promise.resolve().then(() => player.warmLocalClip({ media: { src: mediaUrl(video), sha256: video.sha256 } })).catch(() => {});
+  }
   // Chrome rejects play() for video-only media in a hidden tab with "paused to
   // save power". That interrupts a healthy clip; it is not a broken file. On
   // 19 October 2026 it blacklisted the only base loop, so the dealer had no
@@ -323,7 +372,8 @@ export async function createLocalPresentation({ player, host, dealerId, version,
       const result = await response.json();
       if (controller.signal.aborted || closed || mode !== startedMode || version() !== revision) return;
       receipt({ event: 'idle-advice', state: 'selected', result, projectRevision: result.projectRevision, configurationSource });
-      if (mode === 'active' && result.videoId) idle.offerVariant({ videoId: result.videoId, requestId, expiresAt: performance.now() + Math.max(0, Math.min(30000, Date.parse(at) + 30000 - Date.now())) }, { chat: true });
+      if (mode === 'active' && result.videoId && idle.offerVariant({ videoId: result.videoId, requestId, expiresAt: performance.now() + Math.max(0, Math.min(30000, Date.parse(at) + 30000 - Date.now())) }, { chat: true }))
+        acceptedIdleOffer(result.videoId);
     } catch { /* Advice is optional; automatic idle and gameplay continue. */ }
     finally { if (adviceController === controller) adviceController = null; }
   }
@@ -452,7 +502,9 @@ export async function createLocalPresentation({ player, host, dealerId, version,
   // already checked the frozen package (published rooms resolve the context after selecting; a shared room checks
   // its committed receipt and context), so the film does not read the configuration a second time. Idle films and
   // Studio rehearsal keep their own per-play read, except on a shared table (idleConfigRead=false).
-  async function film(video, { signal, kind, details = {}, onPrepared, onFrame, onMediaFrame, onEvent, onProgress, timing = {}, selected = false } = {}) {
+  // readAhead: this idle film's package read, started while the previous idle played (prepareNextIdle).
+  // handoverReady: the idle's seam, passed to playLocalFilm.
+  async function film(video, { signal, kind, details = {}, onPrepared, onFrame, onMediaFrame, onEvent, onProgress, timing = {}, selected = false, readAhead = null, handoverReady = null } = {}) {
     const own = new AbortController(); active = own;
     if (kind === 'idle') idleFirstFor(video);
     const ownSerial = serial, ownVersion = version();
@@ -467,7 +519,7 @@ export async function createLocalPresentation({ player, host, dealerId, version,
       onProgress?.({phase:'prepare'});
       // idleConfigRead=false: a shared table, whose server-confirmed binding stands for its package (see its option).
       if (preview || (context && !selected && idleConfigRead)) {
-        const current = await request(configUrl, { signal: own.signal, cache: 'no-store' });
+        const current = await (readAhead ? untilAborted(readAhead, own.signal) : request(configUrl, { signal: own.signal, cache: 'no-store' }));
         if (current.status === 409) throw await configurationConflict(current);
         if (!current.ok) throw new Error('Dealerns film är inte längre tillgänglig');
       }
@@ -478,7 +530,7 @@ export async function createLocalPresentation({ player, host, dealerId, version,
       onProgress?.({phase:'play'});
       const audible = kind === 'speech' && !muted() && !silentOf(video);
       await player.playLocalClip({ media: { src: mediaUrl(video), sha256: video.sha256 } }, {
-        signal: own.signal, muted: !audible, hold, ...timing,
+        signal: own.signal, muted: !audible, hold, ...timing, ...(handoverReady ? { handoverReady } : {}),
         onVideo: element => { if (stillCurrent()) playing = { own, kind, video: element, silent: silentOf(video) }; },
         // Arriving bytes are progress: a slow download is never cut by a whole-file limit.
         ...(onProgress ? { onDownloadProgress: value => onProgress({ phase: 'download', received: value?.received }) } : {}),
@@ -516,12 +568,12 @@ export async function createLocalPresentation({ player, host, dealerId, version,
   function offerPendingRule() {
     if (!pendingRule || action || speech || ready || document.hidden || pendingRule.sourceType==='settle'&&!pendingRule.collected) return;
     const rule = pendingRule; pendingRule = null;
-    if (mode === rule.mode && rule.version === version() && rule.expiresAt > performance.now())
-      idle?.offerVariant({videoId:rule.videoId,requestId:rule.requestId,expiresAt:rule.expiresAt},{use:rule.use});
+    if (mode === rule.mode && rule.version === version() && rule.expiresAt > performance.now()
+      && idle?.offerVariant({videoId:rule.videoId,requestId:rule.requestId,expiresAt:rule.expiresAt},{use:rule.use})) acceptedIdleOffer(rule.videoId);
   }
   function requireReload(error) {
     if (error.code !== 'studio_presentation_idle_package_changed' && !(preview && error.code?.startsWith('studio_preview_'))) return false;
-    pendingRule = null; packageChanged = true; ++serial; stop(); idle?.close(); control.disabled = true; soundRetry = null; removeSoundButton(); status.textContent = error.message + ' ';
+    pendingRule = null; packageChanged = true; ++serial; stop(); dropIdleNext(); idle?.close(); control.disabled = true; soundRetry = null; removeSoundButton(); status.textContent = error.message + ' ';
     const button = document.createElement('button'); button.type = 'button'; button.textContent = 'Ladda om';
     button.onclick = () => globalThis.location?.reload(); status.append(button);
     return true;
@@ -534,10 +586,11 @@ export async function createLocalPresentation({ player, host, dealerId, version,
     const epoch = ++serial; idleRun = epoch;
     void film(video, { kind: 'idle', details: { idleKind: 'standard', standardBase: true,
       reason: 'saved_exact_baseline', projectRevision: config.projectRevision || config.revision, configurationSource },
+      readAhead: takeIdleRead(video), ...(typeof player.prepareIdleClip === 'function' ? { handoverReady: idleHandover } : {}),
       onFrame: () => { if (epoch !== serial || closed) return;
         idleTransientRetries = 0; idleServerRetries = 0;
         if (idleError !== null && status.textContent === idleError) { status.textContent = ''; idleError = null; }
-        recoveredIdle(video); seenDealer(); onIdle(); },
+        recoveredIdle(video); seenDealer(); onIdle(); if (epoch === serial) prepareNextIdle(); },
     }).then(() => { if (epoch !== serial || closed) return; idleRetries = 0; idleRun = 0; resumeOwnIdle(); })
       .catch(error => { if (epoch !== serial || closed) return;
         if (staleRoom(error)) { idleRun = 0; return; }
@@ -574,11 +627,12 @@ export async function createLocalPresentation({ player, host, dealerId, version,
     if (!video) { status.textContent = 'Ingen lokal idlefilm.'; return; }
     void film(video, { kind: 'idle', details: { idleKind: clip.kind, standardBase: clip.standardBase, reason: clip.reason, projectRevision: config.projectRevision || config.revision, configurationSource },
       timing: idle.mode === 'rotation' ? { startOffset: clip.startOffset } : {},
+      readAhead: takeIdleRead(video), ...(typeof player.prepareIdleClip === 'function' ? { handoverReady: idleHandover } : {}),
       onMediaFrame: idle.mode === 'rotation' ? seconds => { if (epoch === serial && !closed) idle.progress(clip.playId, seconds); } : undefined,
       onFrame: () => { if (epoch !== serial || closed) return;
         idleTransientRetries = 0;
         if (idleError !== null && status.textContent === idleError) { status.textContent = ''; idleError = null; }
-        recoveredIdle(video); idle.presented(clip.playId); seenDealer(); if (clip.standardBase) onIdle(); },
+        recoveredIdle(video); idle.presented(clip.playId); seenDealer(); if (clip.standardBase) onIdle(); if (epoch === serial) prepareNextIdle(); },
       onEvent: event => { if (epoch === serial && event.state === 'start') idle.started(clip.playId); },
     }).then(() => { if (epoch !== serial) return; if (idle.mode === 'rotation') idle.updateScene({phase:readIdlePhase()}); idle.completed(clip.playId); if (clip.repeat) idleRun = 0; resumeIdle(); })
       .catch(error => { if (epoch !== serial || closed) return;
@@ -604,10 +658,11 @@ export async function createLocalPresentation({ player, host, dealerId, version,
     // Chat can finish generating, or finish cancelling, during a deal. Neither
     // may revoke the current card's owner. Apply those flags on action release.
     if (action && ['deal', 'reveal', 'scene'].includes(presentationKind) && !Object.hasOwn(patch, 'action') && !document.hidden) return;
-    if (action || speech || document.hidden) adviceController?.abort();
+    if (action || speech || document.hidden) { adviceController?.abort(); dropIdleNext(); }
     if (idle?.mode === 'rotation' && Object.hasOwn(patch, 'ready') && !Object.hasOwn(patch, 'action')
       && !Object.hasOwn(patch, 'speech') && !document.hidden) {
       idle.updateScene({speechReady:ready,phase:readIdlePhase(),revision:`${version()}:${mode}`});
+      prepareNextIdle(); // The changed scene may name another next clip.
       return; // Finish the current pose and its exit before presenting the speech-ready base.
     }
     if (document.hidden) { pendingRule = null; ++behaviourRequest; upcoming = []; dropAhead(); player.cancelLocalPreparation?.(); }
@@ -624,7 +679,7 @@ export async function createLocalPresentation({ player, host, dealerId, version,
     const kind = event.type === 'speak' ? 'speech' : event.type;
     presentationKind = kind; departed = false; scene = null; // a game step needs the dealer at the table
     const requestVersion = version();
-    pauseSpeechWarm();
+    pauseSpeechWarm(); dropIdleNext();
     ++serial; stop(); onBusy();
     if (Date.now() >= failureUntil) status.textContent = '';
     const token = serial;
@@ -749,8 +804,10 @@ export async function createLocalPresentation({ player, host, dealerId, version,
       if (preview || closed || packageChanged || document.hidden || mode !== 'active' || action || speech) return false;
       const row = config.idlePolicy?.variants.find(item => item.videoId === value.videoId && item.use === 'openclaw' && item.description?.trim());
       const video = row && config.inventory?.videos.find(item => item.id === row.videoId && item.dealer === dealerId && item.sha256 === value.sha256);
-      return Boolean(video && idle?.offerVariant({ videoId: row.videoId, requestId: value.requestId,
+      const accepted = Boolean(video && idle?.offerVariant({ videoId: row.videoId, requestId: value.requestId,
         expiresAt: performance.now() + Math.max(0, Math.min(30000, value.expiresAt - Date.now())) }, { chat: true }));
+      if (accepted) acceptedIdleOffer(row.videoId);
+      return accepted;
     },
     get filmedMaterial() { return config.filmedMaterial?structuredClone(config.filmedMaterial):null; },
     // The package row's frozen landings (frozen-dealer-presentation.mjs configuration), when the dealer has its own.
@@ -777,7 +834,7 @@ export async function createLocalPresentation({ player, host, dealerId, version,
       const ref = config.sceneTransitions?.[direction];
       const video = ref && (config.inventory?.videos ?? []).find(row => row.id === ref.id && row.sha256 === ref.sha256 && row.available === true && owned(row));
       if (!video || document.hidden) { if (direction === 'enter' && departed) { departed = false; state({}); } return false; }
-      presentationKind = 'scene'; action = true; departed = false; pauseSpeechWarm();
+      presentationKind = 'scene'; action = true; departed = false; pauseSpeechWarm(); dropIdleNext();
       const token = ++serial, owner = {}; scene = owner; stop(); onBusy();
       let played = false;
       try {
@@ -802,5 +859,5 @@ export async function createLocalPresentation({ player, host, dealerId, version,
     // video.muted changes, inside the player's click, so the line is never stopped, restarted or selected again.
     // Every other film, a silent gesture included, stays muted, and the next line reads muted() when it starts.
     sound() { if (!closed && playing?.kind === 'speech' && !playing.silent && playing.video && !playing.own.signal.aborted) playing.video.muted = muted(); },
-    close() { pendingRule = null; closed = true; pauseSpeechWarm(); upcoming = []; dropAhead(); idleFirst?.controller.abort(); deferredPrepare = null; player.cancelLocalPreparation?.(); adviceController?.abort(); ++serial; stop(); idle?.close(); document.removeEventListener('visibilitychange', visibility); status.remove(); control.remove(); still.remove(); soundRetry = null; removeSoundButton(); } };
+    close() { pendingRule = null; closed = true; pauseSpeechWarm(); upcoming = []; dropAhead(); idleFirst?.controller.abort(); deferredPrepare = null; player.cancelLocalPreparation?.(); dropIdleNext(); adviceController?.abort(); ++serial; stop(); idle?.close(); document.removeEventListener('visibilitychange', visibility); status.remove(); control.remove(); still.remove(); soundRetry = null; removeSoundButton(); } };
 }
