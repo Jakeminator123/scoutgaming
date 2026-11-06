@@ -1365,7 +1365,7 @@
           "evidence": [
             {
               "path": "apps/studio/app/admin/companies/[id]/team/page.tsx",
-              "match": "<CompanyTeamPanel operator={team.operator} standardRoles={team.standardRoles} />"
+              "match": "{team ? <CompanyTeamPanel operator={team.operator} standardRoles={team.standardRoles} /> : <Note tone=\"danger\" role=\"alert\">Teamet kunde inte läsas. Ladda om sidan.</Note>}"
             }
           ]
         },
