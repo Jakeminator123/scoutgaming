@@ -5,13 +5,16 @@ import { currentChatReaction, chatReactionRound } from '../../../packages/presen
 const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 // Called only after an authenticated chat question has produced a validated reply.
 // The caller's server context is checked again around advice; no SQL lock spans AI.
-export function createSharedRoomChatReactions({ service, adviseIdle, now = Date.now } = {}) {
+// budgetMs bounds the whole reaction: the room read and package resolution (about 1.5 s in production) plus
+// the Director's advice (1.5–3.2 s measured 2026-11-06; the remote request itself is capped by the advice
+// timeout). 4 s cut half of the advice calls off mid-answer. The chat no longer holds the answer for this.
+export function createSharedRoomChatReactions({ service, adviseIdle, now = Date.now, budgetMs = 8000 } = {}) {
   if (typeof service?.withActiveRoomPresentation !== 'function' || typeof service?.chatMember !== 'function'
-    || typeof adviseIdle !== 'function') throw new TypeError('Shared room reaction ports required');
+    || typeof adviseIdle !== 'function' || !Number.isSafeInteger(budgetMs) || budgetMs < 1 || budgetMs > 30000) throw new TypeError('Shared room reaction ports required');
   return async function react({ request, context, questionLineId, message, reply, signal }) {
     // Never choose from a clipped sentence: a missing negation can reverse meaning.
     if (signal?.aborted || typeof message !== 'string' || typeof reply !== 'string' || message.length > 600 || reply.length > 600) return null;
-    signal = AbortSignal.any([...(signal ? [signal] : []), AbortSignal.timeout(4000)]);
+    signal = AbortSignal.any([...(signal ? [signal] : []), AbortSignal.timeout(budgetMs)]);
     const { binding, snapshot, presentationContext } = context;
     const at = now(), scope = digest([binding.operatorId, binding.roomId]);
     try {
