@@ -17,6 +17,9 @@ services:
     # SIGTERM: workern ger pågående försök 20 s; Render väntar upp till 60 s före SIGKILL.
     maxShutdownDelaySeconds: 60
     healthCheckPath: /healthz
+    # Fönstret mellan SIGTERM och SIGKILL; workerns tvingade avslutning (SHUTDOWN.forcedExitMs i
+    # lib/config.mjs) ligger före det, så ett avbrutet jobb hinner köas om.
+    maxShutdownDelaySeconds: 60
     # Snabblägets tillstånd mellan stegjobben ligger på /var/data/snabblage när tjänsten har en disk;
     # utan disk bara tills instansen byts. Lägg till disken (5 GB, 0,25 USD/GB och månad) när
     # snabblägets betalda steg ska köras här:
