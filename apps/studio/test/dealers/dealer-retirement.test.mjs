@@ -36,6 +36,14 @@ async function fixture({active=false,restore=false,draft=false,standard=null,unp
  });
  const inventory={videos:rows.map(record=>({id:record.id,dealer:record.classification.dealerId,sha256:record.sha256,bytes:record.size,available:true,integrity:'verified',kind:record.classification.kind,playback:'once',classification:structuredClone(record.classification)})),families:[],summary:{readable:true,snapshotReadable:true}};
  if(active)cloud.presentation=structuredClone(captureFrozenPresentation({snapshot:{projectDocument:{kind:'project',revision:cloud.project.revision,value:cloud.project},administrationDocument:{kind:'administration',revision:'admin-fixture-1',value:{rooms:[]}},mediaRows:rows.map(record=>({...record,revision:'media-fixture-1'}))},selectedLaneIds:cloud.project.lanes.map(row=>row.id),inventory,requiredIdleDealerIds:['dragan','paow']}).presentation);
+ // New captures freeze media without notes: the large package is one published before that, with its notes.
+ if(active&&large){
+  const notes=new Map(rows.map(row=>[row.id,row.classification.notes]));
+  const restore=value=>{if(!value||typeof value!=='object')return;
+   if(typeof value.sha256==='string'&&value.classification&&notes.has(value.id))value.classification.notes=notes.get(value.id);
+   Object.values(value).forEach(restore);};
+  restore(cloud.presentation);
+ }
  let project=await repository.initializeDocument('project',{value:cloud.project,actor:'fixture'});
  await repository.initializeDocument('administration',{value:{rooms:[],gameLanes:[adapter('dragan'),adapter('paow')],gameLane:'room-lane-paow'},actor:'fixture'});
  for(const record of rows)pool.setMedia(record,'media-fixture-1');
@@ -126,7 +134,10 @@ test('retirement of a dealer in a published package over 30720 characters checks
  const plan=await f.read({replacementDealerId:'paow'});assert.deepEqual(plan.impact.blockers,[]);
  const result=await f.apply(plan.impact,{replacementDealerId:'paow'}),next=await f.pack();
  assert.ok(!result.project.dealers.some(row=>row.id==='dragan'));assert.equal(next.revision>original.revision,true);
- assert.ok(next.branding._scoutPresentation.data.length>30720);assert.ok(readPackagePresentation(next));
+ // The replacement's rows come from the new capture, without notes: the rewrite is smaller and still readable.
+ assert.ok(next.branding._scoutPresentation.data.length<original.branding._scoutPresentation.data.length);assert.ok(readPackagePresentation(next));
+ const old=readPackagePresentation(original),kept=readPackagePresentation(next);
+ assert.ok(old.playback.media.some(row=>row.classification.notes)&&kept.playback.media.every(row=>row.classification.notes===''));
 });
 
 test('actual old dealer game pin does not block retirement or rewrite its frozen configuration',async()=>{

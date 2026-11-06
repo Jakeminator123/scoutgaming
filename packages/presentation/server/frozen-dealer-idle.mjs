@@ -4,7 +4,7 @@ import { dealerPersonaRevision } from '../../director/engine.mjs';
 // contract. Do not import this module into presentation-layers/studio-model.
 import { MAX_DEALERS, isDealerId, isActiveDealerId } from '../contracts/dealer-identity.mjs';
 import { validateRegisteredIdlePolicies, registeredIdlePolicy } from '../runtime/registered-idle-policy.mjs';
-import { validateFrozenDealerPlayback } from '../contracts/frozen-dealer-playback.mjs';
+import { validateFrozenDealerPlayback, frozenMediaWithoutNotes } from '../contracts/frozen-dealer-playback.mjs';
 import { videoFitsLine } from '../contracts/video-intake.mjs';
 import { ownDealerIdle } from '../runtime/registered-idle.mjs';
 import {validateFrozenRegisteredDealers as validatePortableRegistry} from '../contracts/presentation-layers.mjs';
@@ -98,7 +98,8 @@ export function captureFrozenRegisteredDealers({ project, selectedLaneIds, inven
       ||canonicalStudioJson(captured.record.classification)!==canonicalStudioJson(video.classification)) fail('studio_media_binding_invalid');
     const record=captured.record;
     if(!used.has(record.id)){used.add(record.id);mediaPreconditions.push({id:record.id,revision:captured.revision,record});}
-    return record;
+    // The precondition keeps the whole registry row; the package freezes it without its editorial note.
+    return frozenMediaWithoutNotes(record);
   }
   const registeredDealers = extras.map(id => {
     const dealer = saved.dealers.find(row => row.id === id);
@@ -185,7 +186,7 @@ export function captureFrozenDealerPlayback({ project, inventory, mediaRows, reg
     // Verified sources awaiting review remain available for rehearsal.
     const speech=captured.record.classification.recordedSpeech;
     if (speech&&!recordedSpeechSourceVerified(speech)) return false;
-    media.set(captured.record.id, captured.record);
+    media.set(captured.record.id, frozenMediaWithoutNotes(captured.record));
     return true;
   }
   for (const line of lines) {

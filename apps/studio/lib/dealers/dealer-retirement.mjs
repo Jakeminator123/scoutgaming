@@ -7,7 +7,7 @@ import {defaultPresentationLane,validateProject} from '../../../../packages/pres
 import {gameLaneConfiguration} from '../../../../packages/presentation/contracts/game-lanes.mjs';
 import {isPresentationRoom,roomGame} from '../../../../packages/presentation/contracts/presentation-room.mjs';
 import {filmedProfileFor} from '../../../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';
-import {mergeFrozenDealerPlayback} from '../../../../packages/presentation/contracts/frozen-dealer-playback.mjs';
+import {mergeFrozenDealerPlayback,withoutFrozenMediaNotes} from '../../../../packages/presentation/contracts/frozen-dealer-playback.mjs';
 import {withoutPresentationLanes} from '../../../../packages/presentation/contracts/retained-presentation.mjs';
 import {captureFrozenPresentation} from '../../../../packages/presentation/server/frozen-presentation-capture.mjs';
 import {readPackagePresentation,withPackagePresentation,resolvePackageRoomDealer,PRESENTATION_PACKAGE_KEY} from '../../../../packages/presentation/server/presentation-package.mjs';
@@ -54,8 +54,10 @@ function changedPresentation(presentation,dealerId,replacementId,mediaIds,captur
  next.registeredDealers=(next.registeredDealers??[]).filter(row=>row.id!==dealerId);
  if(captured&&next.lanes.some(lane=>uses(lane,replacementId))){
   const candidate=captured.registeredDealers.find(row=>row.id===replacementId),existing=next.registeredDealers.find(row=>row.id===replacementId);
-  if(existing&&!same(existing,candidate))fail('studio_dealer_replacement_frozen_conflict');
-  if(!existing)next.registeredDealers.push(candidate);
+  // A row frozen with media notes and the new capture without them are the same dealer. The playback below
+  // takes the new capture, so the row does too: the idle record must equal its playback record.
+  if(existing&&!same(withoutFrozenMediaNotes(existing),withoutFrozenMediaNotes(candidate)))fail('studio_dealer_replacement_frozen_conflict');
+  next.registeredDealers=existing?next.registeredDealers.map(row=>row.id===replacementId?candidate:row):[...next.registeredDealers,candidate];
   next.playback=mergeFrozenDealerPlayback(presentation,captured,{registeredDealers:next.registeredDealers,
    preservedDealerIds:(presentation.registeredDealers??[]).filter(row=>row.id!==dealerId).map(row=>row.id)});
   next.schemaVersion=3;
