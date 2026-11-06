@@ -226,13 +226,12 @@ html[data-presentation-standard="three-layer"] .seat-shared .seat-shared-inner {
    betting window the ring and its chip say enough. */
 .seat-shared-state { position: absolute; left: 50%; top: calc(100% - 7px); translate: -50% 0; z-index: 2; padding: 2px 6px; border-radius: 999px;
   background: rgba(10,11,13,.82); color: #dce9e3; font: 600 10px/12px 'Space Grotesk', sans-serif; letter-spacing: .02em; pointer-events: none; }
-#scene[data-shared-phase="bets"]:not(.shared-places-crowded) :is(.seat-shared-state, .seat-shared-number) { display: none; }
-@media (max-height: 560px) and (orientation: landscape) {
-  #scene[data-shared-phase="bets"]:not(.shared-places-crowded) .seat-shared-state { display: block; }
-  #scene[data-shared-phase="bets"]:not(.shared-places-crowded) .seat-shared-number { display: grid; } }
+@media not all and (max-height: 560px) and (orientation: landscape) {
+  #scene[data-shared-phase="bets"]:not(.shared-places-crowded) :is(.seat-shared-state, .seat-shared-number) { display: none; } }
 #scene:not([data-shared-phase="bets"]) .seat-shared-state { display: none; }
-/* A stake is a chip: the colours of the largest rack chip it holds (shared-room-view.mjs adds that chip's class). */
-.seat-shared.staked .seat-shared-amount { width: 36px; min-width: 36px; height: 36px; padding: 0 2px; border: 3px dashed rgba(255,255,255,.92);
+/* A stake is a chip: the colours of the largest rack chip it holds (shared-room-view.mjs adds that chip's class). A
+   long amount ("1 250,5") widens the chip into a pill instead of being cut. */
+.seat-shared.staked .seat-shared-amount { width: auto; min-width: 36px; height: 36px; padding: 0 4px; border-radius: 18px; border: 3px dashed rgba(255,255,255,.92);
   background: radial-gradient(circle at 50% 32%, var(--chip-c, #666), var(--chip-d, #333) 78%);
   box-shadow: inset 0 0 0 2px rgba(0,0,0,.25), 0 2px 4px rgba(0,0,0,.45); color: #fff; font-size: 11px; font-weight: 700; }
 .seat-shared.staked .seat-shared-join::before { display: none; }
@@ -240,15 +239,16 @@ html[data-presentation-standard="three-layer"] .seat-shared .seat-shared-inner {
 .seat-shared.occupied .seat-shared-join { border-color: rgba(242,241,237,.5); }
 .seat.seat-shared.primary .seat-shared-join { border: 2px solid #d6ff3a; box-shadow: 0 0 0 1px rgba(10,11,13,.35), 0 0 0 4px rgba(214,255,58,.22); }
 .seat-shared.primary .seat-shared-state { color: #d6ff3a; }
-.seat-shared.pending .seat-shared-join { border-style: dashed; border-color: #d6ff3a; }
 .seat-shared .seat-shared-join:not(:disabled):hover { border-color: #d6ff3a; background: radial-gradient(circle, rgba(214,255,58,.12) 0 56%, rgba(10,16,18,.42)); }
-/* Keyboard focus: an ivory ring with a dark halo, visible on both felts. */
-.seat-shared .seat-shared-join:focus-visible { outline: 2px solid #f2f1ed; outline-offset: 3px; box-shadow: 0 0 0 7px rgba(10,11,13,.6); }
 .seat-shared .seat-shared-join:disabled { cursor: default; }
 /* The chosen box's spot takes the chip: lime edge and ring. */
 .seat-shared.placing .seat-shared-join:not(:disabled) { border: 2px solid #d6ff3a; cursor: copy; background: radial-gradient(circle, rgba(214,255,58,.14) 0 56%, rgba(10,16,18,.4)); }
 .seat-shared.placing .seat-shared-join::before { border-color: rgba(214,255,58,.8); }
 .seat-shared.placing:not(.staked) .seat-shared-amount, .seat-shared.placing .seat-shared-state { color: #d6ff3a; }
+/* A join still on its way keeps a dashed edge, also on the chosen box; keyboard focus (an ivory ring with a dark halo,
+   visible on both felts) wins over every state. Both follow the state rules above on purpose. */
+.seat.seat-shared.pending .seat-shared-join { border-style: dashed; border-color: #d6ff3a; }
+.seat.seat-shared .seat-shared-join:focus-visible { outline: 2px solid #f2f1ed; outline-offset: 3px; box-shadow: 0 0 0 7px rgba(10,11,13,.6); }
 /* During a round and after it an empty box has nothing to choose, so it leaves the felt: only boxes with chips stay. */
 .seat-shared.seat-shared-closed .seat-shared-join { visibility: hidden; }
 .seat-shared-bets { display: contents; }
@@ -297,7 +297,7 @@ html[data-presentation-standard="three-layer"] .seat-shared .seat-shared-inner {
 .seat-shared.primary .seat-shared-place, .seat-shared .seat-shared-place[aria-pressed="true"] { border: 2px solid #d6ff3a; background: rgba(214,255,58,.1); color: #d6ff3a; }
 .seat-shared.primary .seat-shared-place-number, .seat-shared .seat-shared-place[aria-pressed="true"] .seat-shared-place-number { background: #d6ff3a; color: #0a0b0d; }
 @media (prefers-reduced-motion: no-preference) {
-  .seat-shared .seat-shared-join, .seat-shared .seat-shared-place { transition: border-color .15s, background-color .15s, opacity .2s; }
+  .seat-shared .seat-shared-join, .seat-shared .seat-shared-place { transition: border-color .15s, opacity .2s; }
 }
 .spot {
   position: absolute; left: var(--spot-x); top: var(--spot-y); width: var(--spot-w); height: var(--spot-h); border-radius: 50%;

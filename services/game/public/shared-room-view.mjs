@@ -363,8 +363,8 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
         // G7: the chosen box's betting spot places the chip; every other spot, and the place marker, chooses a box.
         const placing=betsHere(i);
         slot.root.classList.toggle('pending',pending);slot.root.classList.toggle('staked',s.bets[i].main>0);slot.root.classList.toggle('placing',placing);
-        // An empty box outside the betting window has nothing to choose; its spot fades (styles.css).
-        slot.root.classList.toggle('seat-shared-closed',state==='Stängd');
+        // Outside the betting window a box without a stake has nothing to choose; its spot leaves the felt (styles.css).
+        slot.root.classList.toggle('seat-shared-closed',!betting&&!['main','pp','tp'].some(field=>s.bets[i][field]>0));
         const chip=chipOf(s.bets[i].main);slot.amount.className=chip===null?'seat-shared-amount':`seat-shared-amount c${chip}`;
         // The place marker shows in the betting window only (styles.css), when no card lies on the landing.
         const take=!s.me.active&&betting&&availableBettingSeat(s,i)&&can.join&&!pending;
