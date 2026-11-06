@@ -41,8 +41,8 @@ Ett ord per sak, i gränssnitt, nya filnamn, dokument och Atlas.
 | Ordet | Betyder | Ersätter |
 | --- | --- | --- |
 | Dealer | den som delar ut: klipp, röst, persona | profil |
-| Scen | hur det ser ut runt dealern: bakgrund, bord, stol och placering | miljö, lane, composition, environment, lounge som typnamn |
-| Spelbord | det spelaren sätter sig vid: en dealer, en scen, spel och insatsgränser | rum, room, spelrum |
+| Scen | en dealer med en bakgrund och ett bord (stolen och bordets plats hör till) | miljö, lane, composition, environment, lounge som typnamn |
+| Spelbord | en scen hos ett bolag, med spel, språk och insats; det spelaren sätter sig vid | rum, room, spelrum |
 | Bolag | operatören som äger spelbord | operator, company, partner (utom i portalens namn) |
 | Material | uppladdade bilder och klipp: bakgrunder, bord, stolar, loopar | lager, layer, asset |
 | Publicera | gör spelbordets ändringar synliga för spelare | paket, release, version |
@@ -94,6 +94,33 @@ Verktyg som flyttas oförändrat från `client/admin` står i verktygsytan (`com
 - Lobbyn (nivå 3) behåller sitt utseende.
 - Mappen `apps/studio` och adressen `/studio` byter namn sist och först efter Jakobs ja, eftersom de rör Vercel,
   kakor och länkar.
+
+## Läget
+
+Nya Admin ligger på `/admin/ny` (`apps/studio/app/admin/ny`, `apps/studio/components/admin`). Gamla Admin står kvar på
+`/admin` tills allt nedan är flyttat. Tabellen är nuläget; ändra den i samma PR som flyttar en del.
+
+| Del | Finns i nya Admin | Finns bara i gamla Admin |
+| --- | --- | --- |
+| Översikt | Väntelistan, med rader som leder till nya sidor | |
+| Dealers | Listan, Klipp, Röst och persona, Används av (spelbord, scener, krav för spel, klipp och kategorier, Ta bort), Ny dealer från foto (`/snabb`), Sätt vid bord | Ny dealer utan foto |
+| Scener | Listan med märket Standard 4 eller Blandad, scenens sida (namn, bakgrund, bord, förhandsbild, Ta bort), Arkiv med Ta bort | Ny scen utan dealer; placeringsverktyget för finjustering |
+| Material | Listan, Ladda upp och Ta bort för bakgrund och bord | Skapa med AI, Ersätt, stolar, bord för roulette |
+| Bolag | Listan, Nytt bolag, Nytt spelbord, Publicera, spelinställningar (språk, insats), öppna och pausa, Ta bort spelbord, Dealers och scener, Team, Inställningar | Arkiverade bolag |
+| Konton | Läsning | Allt som ändrar: ny spelare, spärra, byt lösenord, bjud in och ändra personal |
+| System | Läsning av drift | AI-agenter, Integration (API-nycklar), Skapa demo, Beroenden, skobevisens detaljer, interna lobbyn |
+
+Avsteg från sidkartan, beslutade av Jakob 6 november: språk, insatsprofil och öppna eller pausa ändras på bolagets
+spelbordskort i Admin, inte i Partnerportalen. Talverktygens kod ligger kvar oanvänd tills talet är beslutat.
+
+Före raderingen i steg 3 återstår också, utöver tabellen:
+
+- Flytta det nya Admin lånar ur `client/admin` (klippkartan, raderingsdialogen, uppladdningsrutan och deras moduler),
+  verktygsytans stilmall och proven som hör till.
+- Flytta assistentens chattimport och dess byggsteg (`client/build.mjs`, `public/assistant-widget.js`).
+- Byta adressen till `/admin` (`ADMIN_BASE` i `components/admin/admin-menu.mjs`) och krympa den gamla rutten till
+  `_data`, `_assets` och `lobby`.
+- Rätta Atlas-ankarna i `tools/system-map/relations.json` som pekar in i `client/admin`, i samma PR som flyttar filen.
 
 ## Kända fel att inte bygga in igen
 
