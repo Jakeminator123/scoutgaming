@@ -69,6 +69,12 @@ export function createBankReader({ env = {}, client }) {
     return Buffer.concat(chunks);
   }
   return Object.freeze({
+    /** Sant när bankens BANK.json finns och är giltig (snabbjobbets plan visar annars vad som saknas); hämtar inga filer. */
+    async exists(bank) {
+      const manifest = await read(bankKey(bank, BANK_MANIFEST), 1024 * 1024);
+      if (!manifest) return false;
+      try { manifestFiles(JSON.parse(manifest.toString('utf8')), bank); return true; } catch { return false; }
+    },
     async hydrate(bank, dir) {
       const manifest = await read(bankKey(bank, BANK_MANIFEST), 1024 * 1024);
       if (!manifest) throw new BankError('studio_bank_missing', bank);

@@ -32,12 +32,19 @@ Samma Admin-session, scope och ursprungsregler som övriga Admin-vägar: rollen 
 | `GET /studio/api/jobs/<id>` | `{job}` med status, försök, steg (`progress`), fel och `files` (adresserna nedan); 404 `studio_job_not_found` |
 | `GET /studio/api/jobs/<id>/files/<namn>` | `journal.json`, `PAKET.md` eller `artifacts/<fil>` ur jobbets mapp, med `Content-Security-Policy: sandbox`; lagrets privata adress lämnar aldrig servern |
 | `POST /studio/api/jobs/<id>/cancel` | 202 `{job}` med `cancelRequestedAt`; 409 `studio_job_finished` |
+| `POST /studio/api/jobs/snabb/foto` | snabbjobbets foto som rå JPEG eller PNG (högst 4 MB, typen kontrolleras ur filens första byte) → 201 `{foto}` i en ny jobbmapp |
+| `POST /studio/api/jobs/snabb` | `{etikett, beskrivning?, foto?, prov}` → 201 `{kedja}`; köar bara planen, med ett ledigt dealer-id ur namnet |
+| `GET /studio/api/jobs/snabb[/<kedja>]` | de senaste kedjorna (`{kedjor, riktigOppen}`) eller en kedja med stegen, deras status, jobb och filadresser |
+| `POST /studio/api/jobs/snabb/<kedja>/fortsatt` | *Skapa dealern* och *Försök igen*: köar stegen efter det sista som lyckats → 202; 409 `snabb_pagar`/`snabb_klar`, 422 `snabb_riktig_stangd`/`snabb_saknas_i_drift` |
+| `POST /studio/api/jobs/snabb/<kedja>/cancel` | begär avbrytning av kedjans oavslutade jobb → 202 |
+| `POST /studio/api/jobs/<id>/import` | bara workern, med `Authorization: Bearer <STUDIO_WORKER_ADMIN_TOKEN>` och ingen session: snabbjobbets import för ett körande importsteg vars föregående jobb är kedjans lyckade klippkarta → `{done, phase, counts, summary, warnings}`; 401 med fel nyckel, 503 `studio_snabb_import_unconfigured` utan nyckel i Admin |
 
 Approllen ändrar aldrig status: en avbrytning är en rad i `studio_job_cancellations`, och workern stoppar jobbet. Klienten visar *Avbryts* tills dess.
 
 ## Kön
 
 - **Hämtning.** Workern tar det äldsta köade jobbet av en typ den kör, med `FOR UPDATE SKIP LOCKED` i samma sats som raden blir `running` och `attempts` räknas upp. Två workers får aldrig samma jobb. En typ som workern inte känner till ligger kvar köad.
+- **Kedjor.** Ett jobb med `efter` i payload (snabbjobbet) hämtas först när det jobbet har lyckats; städningen avbryter köade jobb vars föregående jobb misslyckats, avbrutits eller inte finns, led för led i samma varv.
 - **Livstecken.** Var 30:e sekund uppdateras `heartbeat_at` och `progress` (stegen). Varje skrivning efter hämtningen är inhägnad med `worker_id`, försöksnumret och `running`, så en worker vars jobb redan tagits över inte kan skriva över det.
 - **Avbrutet försök.** Ett körande jobb utan livstecken i `lease_seconds` köas igen när försök finns kvar (med väntan 30 s, 60 s, 120 s … högst 15 min) och blir annars `failed`; en begärd avbrytning vinner. Samma väntan gäller ett fel som får ett nytt försök: lagringsfel, tidsgränsen och nedstängning.
 - **Typernas gränser** står i kontraktet: `echo` har tre försök, lease 300 s och tidsgräns 120 s; `snabblage` är betalt och har **ett** försök, lease 900 s och tidsgräns 4 h. Ett betalt jobb startas aldrig om av sig självt; journalens PLAN och BETALT visar vad som redan har betalats innan någon köar steget igen.
@@ -91,8 +98,26 @@ node services/studio-worker/tools/upload-bank.mjs --bank snabblage-material --so
 | --- | --- | --- |
 | `echo` | Gratis rökprov för hela kedjan: stegen, artefakten `artifacts/echo.txt`, PAKET.md | `{message, steps?: 1–5, delayMs?: 0–10000}` |
 | `snabblage` | Snabbläget, ett steg per jobb | `{namn, steg, send?, indata?, val?, tvinga?}` |
+| `snabb` | Snabbjobbet (`/skapa/snabb`): en dealer ur foto och/eller beskrivning, en kedja med ett steg per jobb | `{kedja, nr, efter, steg, namn, etikett, prov, beskrivning?, foto?, tak?}`, byggd av Studio |
 
 En ny typ är en rad i kontraktet (validering, försök, lease, tidsgräns, betald) och en modul i [`kinds/`](kinds/index.mjs) med `run({job, journal, signal, workDir, env, log})`. Nästa typer enligt [motorkärnans plan](../../docs/plans/MOTORKARNA.md) (steg 12) är klippmätning och lobbymedia ur spelmotorn.
+
+### Snabbjobbet (en ny dealer)
+
+Sidan [`/skapa/snabb`](../../apps/video-studio/app/snabb/page.tsx) (kort adress `/snabb`) skickar namn, beskrivning och foto till `/studio/api/jobs/snabb` ([`snabb-api.mjs`](../../apps/studio/lib/snabb-api.mjs)); Studio bygger kedjan ([`snabb-chain.mjs`](../../packages/studio-registry/server/snabb-chain.mjs)) och köar den som jobb av typen `snabb` ([`kinds/snabb.mjs`](kinds/snabb.mjs)). Webbläsaren väljer aldrig stegen eller taket: den allmänna `POST /studio/api/jobs` nekar typen (`studio_job_kind_chain`). Läget ligger i kön, så sidan kan stängas. Dealer-id:t (`namn`, också kedjans mapp i tillståndet) reserveras i samma transaktion som planen köas, under ett rådgivande lås, bland alla `snabb`- och `snabblage`-jobb.
+
+| Steg | Kostar | Gör |
+| --- | --- | --- |
+| `plan` | 0 | Hämtar fotot ur planjobbets mapp (`artifacts/foto.jpg`, skrivet av Studio), kör bibliotekets plan och skriver `artifacts/snabb-plan.json`: kedjans kostnad (porträtt och dealer), ungefärlig tid och det som saknas för en riktig körning (verktyg, filmbanken, `RUNWAY_API_KEY`) utan att något hämtas. Scenens beskrivningar som biblioteket kräver är fasta förval; bakgrund, bord och stol körs inte. |
+| `portratt` | 0 med foto, annars gen4_image | Bibliotekets steg; porträttet sparas som `artifacts/portratt.png` (eller `.jpg`). |
+| `dealer` | högst ≈ 1 867 credits | Bibliotekets steg; bara status `klar` räknas som lyckat (`stoppad`, till exempel ett underkänt nyckelprov, och `delvis` blir ett fel med en läsbar mening). Referensbilden och standardvilan sparas för förhandsvisning. |
+| `klippkarta` | 0 | `byggKlippkarta` utan scenens material och leveransen till jobbets mapp ([`lib/leverans.mjs`](pipelines/snabblage/lib/leverans.mjs)): `klippkarta.json`, `vila.json`, `filmed-profile.json`, `dealer-manifest.json`, klippen som `<sha256>.mp4` (med `<sha256>.v3.json`) och förteckningen `leverans.json`. |
+| `import` | 0 | Workern anropar Admins importväg (`POST /studio/api/jobs/<id>/import`, Bearer `STUDIO_WORKER_ADMIN_TOKEN`, ursprung `CROUPIER_PUBLIC_ORIGIN`) tills den svarar `done`. Admin-servern ([`snabb-import.mjs`](../../apps/studio/lib/dealers/snabb-import.mjs)) gör det `robot-import.mjs` gjorde för dealern, med sina egna funktioner i stället för HTTP: skapar dealern, registrerar klippen ur leveransen (Blob till Blob, deterministiska id, så ett nytt försök aldrig ger kopior), mäter speltid, importerar landningarna, sätter vilopolicyn (grundloop och varianter), skons övergångar, givbanken och talfackens tysta gest, och sätter identitetspassning. Varje anrop arbetar högst 45 s och fortsätter där förra slutade. Lobbybild och lobbyloop begärs av sidan när dealern är klar (Admins automatiska väg behöver sessionen). |
+
+- **Ordningen.** Varje jobb bär `efter` (föregående jobb). Workern hämtar ett jobb först när det i `efter` har lyckats, och städningen avbryter de köade stegen efter ett steg som misslyckats eller avbrutits (`studio_job_chain_stopped`). En worker utan typen `snabb` lämnar jobben köade.
+- **Kostnadstak.** *Skapa dealern* köar stegen efter planen med `tak` = planens högsta kostnad, det belopp sidan visade. Före varje betalt steg räknar workern det som faktiskt har dragits i hela kedjan (BETALT i kedjans journaler, alla försök och även misslyckade jobb; ett osäkert utfall räknas med planens pris) plus det steget högst kan kosta till (planens pris för stegets biblioteksjobb som ännu inte kostat något), och nekar (`snabb_kostnadstak`) innan något anrop görs om summan är större än taket eller journalerna inte går att läsa. Saknades något i drift när planen gjordes köar *Kontrollera igen* (samma väg) en ny plan i stället för de betalda stegen.
+- **Försök igen** köar nya jobb för stegen efter det sista som lyckats (deterministiska id, så samma begäran två gånger ger 409). Ett lyckat steg köas aldrig igen, och biblioteket skickar aldrig om ett Runway-anrop: ett avbrutet dealersteg återupptas utan ny kostnad för det som redan är klart.
+- **Provkörning** (`prov: true`) kör samma kedja utan att något betalt skickas: planen på riktigt, porträttet och dealern som bibliotekets obetalda steg (med foto läses filmbanken då också) och klippkartan som ett gratis ersättningssteg. Importsteget skapar då inget i Admin: Admin svarar bara att vägen och nyckeln fungerar. Riktiga körningar är öppna (`SNABB_RIKTIG_OPPEN` i `snabb-chain.mjs`; med false nekar Studio dem med `snabb_riktig_stangd`).
 
 ### Snabbläget
 
