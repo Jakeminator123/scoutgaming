@@ -101,7 +101,10 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
       if (lip && kr?.andrad != null) lip.omkarta(key, kr.andrad);
       // her lines to the whole table (said with voice and lip sync from startAt; the page shows the text then), and the
       // shared chat (the lines, whom she is answering, a reply on its way: the page polls faster)
-      json(res, 200, { ...s, ...(kr ? { kropp: kr.kedja } : {}), ...(lip ? { tal: lip.bordTal(key) } : {}), chatt: bord.lage(key, g) }); return true;
+      // gpu: whether the lip sync's worker is connected and approved (the page's loading screen waits for it, Emil 6 Nov);
+      // ?vantar=1 from a page waiting behind it (the worker's test is then looked at every 3 s)
+      const vantar = new URL(req.url, "http://x").searchParams.get("vantar") === "1";
+      json(res, 200, { ...s, ...(kr ? { kropp: kr.kedja } : {}), ...(lip ? { tal: lip.bordTal(key), gpu: lip.gpu(vantar) } : {}), chatt: bord.lage(key, g) }); return true;
     }
     if (req.method !== "POST") { json(res, 405, { error: "Use POST" }); return true; }
     if (!sameOrigin(req)) { json(res, 403, { error: "Invalid origin" }); return true; }
@@ -216,7 +219,7 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
         const [key] = roomOf(input.table);
         prat.valkommen(key, g, String(input.namn ?? "").slice(0, 18) || null, { lang: tables.get(key)?.lang ?? "en" }).catch(() => {});
       }
-      json(res, 200, { ready: lip.ready() }); return true;
+      json(res, 200, { ready: lip.ready(), gpu: lip.gpu() }); return true;
     }
     if (route === "roulette/lip/status") { json(res, 200, { on: lip.ready(), status: lip.status() }); return true; }
     const m = /^roulette\/lip\/([0-9a-f-]{36})(?:\/(ljud|\d+))?$/.exec(route);

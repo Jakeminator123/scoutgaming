@@ -35,6 +35,8 @@ export function monster(h) {
 export function createRoulettePrat({ chat, lip, log = console.log, random = Math.random, now = Date.now }) {
   if (!chat?.prat || !lip?.tal) return null;
   const bord = new Map();
+  // the worker connected and approved (roulette-lipsync.mjs redo, the loading screen's test); a lip without it: connected
+  const redo = () => (lip.redo ? lip.redo() : lip.ready());
   const tab = (key) => bord.get(key) ?? bord.set(key, { sedda: new Map(), chatt: 0, nasta: now() + 30_000, gjorda: new Set(), igang: false }).get(key);
 
   // the slowest active player's time per mouth piece (ms, their pages measure it)
@@ -84,9 +86,11 @@ export function createRoulettePrat({ chat, lip, log = console.log, random = Math
       B.halsade ??= new Map();
       if (t - (B.halsade.get(guest) ?? 0) < 600_000) return;
       B.halsade.set(guest, t);
-      for (let i = 0; i < 50 && !lip.ready(); i++) await new Promise((r) => setTimeout(r, 2000));   // a cold worker: ~1 min
+      // a cold worker: ~1 min (the page's loading screen, Emil 6 Nov, sends this when the player sits down: the worker is
+      // then approved already)
+      for (let i = 0; i < 50 && !redo(); i++) await new Promise((r) => setTimeout(r, 2000));
       const da = B.sedda.get(guest);
-      if (!lip.ready() || !da || now() - da.at > 15_000) return;                   // no worker, or the player left
+      if (!redo() || !da || now() - da.at > 15_000) return;                       // no worker, or the player left
       while (B.igang) await new Promise((r) => setTimeout(r, 300));                 // another line is being made
       await sag(key, "valkommen", { namn: da.namn, fraga: da.namn, fragaGast: guest }, opt);
       B.nasta = Math.max(B.nasta, now() + 45_000);                                 // no small talk right on top of a welcome
@@ -98,7 +102,7 @@ export function createRoulettePrat({ chat, lip, log = console.log, random = Math
       for (const [g, v] of B.sedda) if (t - v.at > 60_000 && t - (v.aktiv ?? 0) > AKTIV_MS) B.sedda.delete(g);
       // active players: here now (a poll within 12 s) and a bet or a chat message within 5 min
       const aktiva = [...B.sedda.values()].filter((v) => t - v.at < 12_000 && t - (v.aktiv ?? 0) < AKTIV_MS);
-      if (!aktiva.length || !lip.ready() || B.igang) return;
+      if (!aktiva.length || !redo() || B.igang) return;
       const [forra, cur] = [s.rundor.find((r) => r.mal != null && r.spelas), s.rundor.at(-1)];
       // the round that just spun: once, as soon as its number is known (said ~21 s after its throw started)
       if (forra && !B.gjorda.has(forra.nr)) {

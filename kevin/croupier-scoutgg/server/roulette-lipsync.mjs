@@ -241,7 +241,9 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
   // (DELETE /v1/pods/<id>: RunPod then starts another; the session ends with it and the next activity orders a new one),
   // at most once per 10 min, so a bad stretch never turns into a loop of cold starts. GET roulette/lip/status shows it
   // (vakt). Off with ROULETTE_VAKT=0 and in the local bridge.
-  const vakt = { arbetare: new Map(), byttVid: 0, logg: [], fel: null };
+  // antal: the endpoint's running workers at the last look; vantar: when a page last waited behind the loading screen for a
+  // worker (gpu(), Emil 6 Nov); kor: the look under way (never two at once)
+  const vakt = { arbetare: new Map(), byttVid: 0, logg: [], fel: null, antal: 0, vantar: 0, kor: null };
   async function rp(url, init = {}) {
     const r = await fetchImpl(url, { ...init, headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", ...(init.headers ?? {}) }, signal: AbortSignal.timeout(15_000) });
     if (!r.ok) throw Error(`${url.replace(/^https:\/\/[^/]+/, "")}: ${r.status}`);
@@ -263,7 +265,12 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
       log(`roulette läppsynk vakt: arbetare ${w.id} i ${m.dataCenterId ?? "?"} (${m.gpuDisplayName ?? "?"}, ${w.costPerHr ?? "?"} USD/h)`);
     }
     for (const id of [...vakt.arbetare.keys()]) if (!igang.some((w) => w.id === id)) vakt.arbetare.delete(id);
+    vakt.antal = igang.length;
     const ensam = igang.length === 1 ? vakt.arbetare.get(igang[0].id) : null;
+    // players waiting behind the loading screen (Emil 6 Nov): a poor worker is replaced after 45 s, not 10 min; after two
+    // replacements in 15 min the next one is kept (behallen) so the wait never turns into a loop of cold starts
+    const nu = Date.now(), vantar = nu - vakt.vantar < 10_000;
+    const nyligen = vakt.logg.filter((x) => nu - Date.parse(x.at) < 900_000).length;
     for (const a of vakt.arbetare.values()) {
       // a new worker that is alone and connected: the test line first (once)
       if (a === ensam && !a.prov && rorlig.ready(AVATAR)) provTest(a);
@@ -271,8 +278,12 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
       const skal = b.skal;
       if (b.matt) a.matt = b.matt;
       a.betyg = skal.length ? skal.join(", ") : "ok";
+      if (skal.length && a === ensam && a.prov?.status === "klar" && nyligen >= 2) {
+        if (!a.behallen) { a.behallen = true; log(`roulette läppsynk vakt: ${a.id} (${a.dc}, ${a.gpu}) behålls, två bytta på 15 min: ${a.betyg}`); alert?.fail?.("vakt", AVATAR, `arbetaren behålls under gränsen (${a.dc}: ${a.betyg})`); }
+        continue;
+      }
       // (while a warm worker is being tested, its tries replace it, not the vakt)
-      if (!skal.length || (a !== ensam && EUROPA.has(a.dc)) || Date.now() - vakt.byttVid < 600_000 || (varm.pa && !["godkänd", "behållen"].includes(varm.status))) continue;
+      if (!skal.length || (a !== ensam && EUROPA.has(a.dc)) || Date.now() - vakt.byttVid < (vantar ? 45_000 : 600_000) || (varm.pa && !["godkänd", "behållen"].includes(varm.status))) continue;
       vakt.byttVid = Date.now();
       log(`roulette läppsynk vakt: arbetaren ${a.id} (${a.dc}, ${a.gpu}) byts ut: ${a.betyg}`);
       vakt.logg.unshift({ at: new Date().toISOString(), id: a.id, dc: a.dc, gpu: a.gpu, varfor: a.betyg }); vakt.logg.length = Math.min(vakt.logg.length, 10);
@@ -366,8 +377,44 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
   const vaktPa = process.env.ROULETTE_VAKT !== "0" && process.env.ROULETTE_BRYGGA !== "1";
   // at the start of this server: no warm worker left on from before (a deploy, a restart)
   if (vaktPa && apiKey) setTimeout(() => endpointConf().then((e) => (e?.workersMin > 0 ? sattMin(0).then(() => log("roulette läppsynk varm: en varm arbetare från förut stängd")) : null)).catch(() => {}), 5000).unref?.();
-  const vaktTimer = vaktPa ? setInterval(() => vakta().then(() => { vakt.fel = null; }, (e) => { vakt.fel = e.message; }), 20_000) : null;
+  const vaktaEn = () => (vakt.kor ??= vakta().then(() => { vakt.fel = null; }, (e) => { vakt.fel = e.message; }).finally(() => { vakt.kor = null; }));
+  const vaktTimer = vaktPa ? setInterval(vaktaEn, 20_000) : null;
   vaktTimer?.unref?.();
+  // someone waiting behind the loading screen with a worker connected but not yet approved: a look every 3 s (its test
+  // starts at once, not up to 20 s later)
+  const vaktSnabb = vaktPa ? setInterval(() => { if (Date.now() - vakt.vantar < 10_000 && rorlig.ready(AVATAR) && !godkand()) vaktaEn(); }, 3000) : null;
+  vaktSnabb?.unref?.();
+
+  // The loading screen (Emil 6 Nov: "visitors never see the game with a poor GPU or none"): the game opens only when a
+  // worker is connected AND approved: the vakt's test line passed (alone on the endpoint), the warm worker approved, or
+  // kept after two poor ones. Without the vakt (the local bridge) or when the vakt cannot reach RunPod: connected is
+  // enough (never a screen that waits for ever). Two workers running at once (no test possible): both in Europe.
+  function godkand() {
+    if (!rorlig.ready(AVATAR)) return false;
+    if (!vaktPa || vakt.fel) return true;
+    if (varm.pa && ["godkänd", "behållen"].includes(varm.status)) return true;
+    const alla = [...vakt.arbetare.values()];
+    if (!alla.length) return false;                                // connected, the vakt has not looked yet
+    if (vakt.antal > 1) return alla.every((a) => !a.dc || EUROPA.has(a.dc));
+    const a = alla[0];
+    return a.prov?.status === "klar" && (a.betyg === "ok" || Boolean(a.behallen));
+  }
+  /** Steps for the loading screen: vilar (no worker wanted: nobody active, the page shows a button), hyr (ordered from
+   *  RunPod), ansluter (connected, measuring itself), provar (the test line), byter (a poor one replaced), redo. */
+  function gpuLage() {
+    if (!on()) return { redo: true, av: true };
+    if (godkand()) return { redo: true, steg: "redo", varm: varm.pa };
+    const s = rorlig.s.get(AVATAR), nu = Date.now();
+    const vill = Boolean(s?.active && nu - s.active < AKTIV_MS) || varm.pa;
+    const bytt = vakt.logg[0] && nu - Date.parse(vakt.logg[0].at) < 180_000;
+    if (rorlig.ready(AVATAR)) {
+      const a = vakt.antal === 1 ? [...vakt.arbetare.values()][0] : null;
+      return { redo: false, steg: a?.prov?.status === "klar" ? "byter" : "provar" };
+    }
+    if (!vill) return { redo: false, steg: "vilar" };
+    if (s?.workers?.length) return { redo: false, steg: "ansluter" };
+    return { redo: false, steg: bytt ? "byter" : "hyr" };
+  }
   const d = katalog.dealers[katalog.standard.dealer];
   const idle = d.idle.klipp.filter((f) => !Object.hasOwn(d.idle.uteslutna ?? {}, f));
   const kastJson = [].concat(d.kast).map((u) => JSON.parse(readFileSync(path.join(publicDir, u), "utf8")));
@@ -468,7 +515,11 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
     /** Someone has the game open (a round poll): without any for 3 min the worker is sent away at once. */
     narvaro() { sistaNarvaro = Date.now(); },
     ready: () => on() && rorlig.ready(AVATAR),
-    status: () => ({ ...rorlig.status()[AVATAR], vakt: { pa: vaktPa, europa: [...EUROPA], grans: GRANS, fel: vakt.fel,
+    /** Connected and approved (the loading screen opens on this; her welcome and small talk wait for it). */
+    redo: () => on() && godkand(),
+    /** The loading screen's state (gpuLage); vantar: the asking page is waiting behind it (the vakt looks every 3 s). */
+    gpu(vantar = false) { if (vantar) vakt.vantar = Date.now(); return gpuLage(); },
+    status: () => ({ ...rorlig.status()[AVATAR], gpu: gpuLage(), vakt: { pa: vaktPa, europa: [...EUROPA], grans: GRANS, fel: vakt.fel,
       arbetare: [...vakt.arbetare.values()].map(({ fore, ...a }) => a), bytta: vakt.logg },
       varm: { pa: varm.pa, status: varm.status, kvarMin: varm.pa ? Math.max(0, Math.round((varm.tills - Date.now()) / 60000)) : 0,
         kvarMs: varm.pa ? Math.max(0, varm.tills - Date.now()) : 0, totaltMs: varm.pa ? varm.tills - varm.fran : 0, takMin: VARM_TAK, forsok: varm.forsok, fel: varm.fel } }),
@@ -601,6 +652,6 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
       const w = rorlig.wav(id);
       return w ? { data: w, type: "audio/wav" } : null;
     },
-    _rorlig: rorlig, _talks: talks, _rutaVid: rutaVid, _utropVid: utropVid, _senSpann: senSpann, _kropp: kropp,   // (prov)
+    _rorlig: rorlig, _vakt: vakt, _talks: talks, _rutaVid: rutaVid, _utropVid: utropVid, _senSpann: senSpann, _kropp: kropp,   // (prov)
   };
 }

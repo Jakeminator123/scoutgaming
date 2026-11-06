@@ -277,3 +277,44 @@ test("a reply is a line to the whole table, on the table's own clips; a round de
     assert.equal(sagt.length, 2, 'nothing new: no new map');
   } finally { mock.timers.reset(); }
 });
+
+test('the loading screen opens only on an approved worker (Emil 6 Nov): resting, ordered, connected, tested, replaced, ready', async () => {
+  mock.timers.enable({ apis: ['Date', 'setInterval', 'setTimeout'], now: 9_000_000 });
+  try {
+    const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
+    const katalog = JSON.parse(readFileSync(path.join(PUBLIC, 'roulette', 'katalog.json'), 'utf8'));
+    let pa = true;
+    const lip = createRouletteLipsync({ apiKey: 'k', endpointId: 'e', publicBase: () => 'https://x', publicDir: PUBLIC, katalog, voice: async () => Buffer.alloc(0),
+      log: () => {}, on: () => pa, fetchImpl: async () => ({ ok: true, json: async () => ({ id: 'jobb' }) }) });
+    const R = lip._rorlig, V = lip._vakt;
+    assert.deepEqual(lip.gpu(), { redo: false, steg: 'vilar' }, 'nobody active: she rests (the page shows a button)');
+    lip.warm();
+    assert.equal(lip.gpu().steg, 'hyr', 'ordered from RunPod');
+    R.s.get('astrid2r').workers.push({ ws: null, info: null, at: Date.now() });
+    assert.equal(lip.gpu().steg, 'ansluter', 'a worker dialed in, measuring itself');
+    R.ready = () => true;
+    assert.equal(lip.gpu().steg, 'provar', 'connected, the vakt has not looked yet');
+    assert.equal(lip.redo(), false);
+    V.antal = 1; V.arbetare.set('w1', { id: 'w1', dc: 'EU-RO-1', prov: { status: 'pågår' }, betyg: 'ok' });
+    assert.equal(lip.gpu().steg, 'provar', 'the test line is running (ok before the test does not count)');
+    V.arbetare.get('w1').prov = { status: 'klar', forsta: 2400 }; V.arbetare.get('w1').betyg = 'provet: första biten 2400 ms';
+    assert.equal(lip.gpu().steg, 'byter', 'a poor worker: replaced, the screen waits');
+    V.arbetare.get('w1').behallen = true;
+    assert.deepEqual(lip.gpu(), { redo: true, steg: 'redo', varm: false }, 'kept after two poor ones: open');
+    V.arbetare.set('w1', { id: 'w1', dc: 'EU-RO-1', prov: { status: 'klar', forsta: 600 }, betyg: 'ok' });
+    assert.equal(lip.redo(), true, 'tested and approved');
+    V.antal = 2; V.arbetare.set('w2', { id: 'w2', dc: 'US-TX-3', betyg: 'utanför Europa (US-TX-3)' });
+    assert.equal(lip.redo(), false, 'two running (no test possible): one outside Europe is not approved');
+    V.arbetare.get('w2').dc = 'EUR-IS-1';
+    assert.equal(lip.redo(), true, 'two in Europe');
+    V.fel = 'rest.runpod.io: 503';
+    V.arbetare.clear(); V.antal = 0;
+    assert.equal(lip.redo(), true, 'the vakt cannot reach RunPod: connected is enough (never a screen that waits for ever)');
+    V.fel = null;
+    R.ready = () => false;
+    assert.equal(lip.gpu(true).steg, 'ansluter');
+    assert.ok(Date.now() - V.vantar < 1000, 'a waiting page marks it (the vakt looks every 3 s)');
+    pa = false;
+    assert.deepEqual(lip.gpu(), { redo: true, av: true }, 'lip sync off: no loading screen');
+  } finally { mock.timers.reset(); }
+});

@@ -31,6 +31,7 @@ import { styrka } from "./ljudbank.mjs";
 import { renderaPjas } from "./pjas.mjs";
 import { skapaChatt } from "./chatt.mjs";
 import { skapaUI } from "./ui.mjs";
+import { skapaGrind } from "./grind.mjs";
 import { dra, WHEEL } from "./regler.mjs";
 
 const Q = new URLSearchParams(location.search);
@@ -65,9 +66,9 @@ function skala() {
 addEventListener("resize", () => { skala(); ui?.passa(); });
 skala();
 const laddText = document.querySelector("#laddar .txt"), laddStapel = document.querySelector("#laddar .stapel i");
-const laddSteg = { rum: 0, astrid: 0, klipp: 0, hjul: 0 }, VIKT_STEG = { rum: 10, astrid: 15, klipp: 35, hjul: 40 };
+const laddSteg = { rum: 0, astrid: 0, klipp: 0, hjul: 0, gpu: 0 }, VIKT_STEG = { rum: 8, astrid: 12, klipp: 30, hjul: 30, gpu: 20 };
 function steg(namn, del, txt) {                                        // del 0..1; listan på laddningsskärmen bockas av
-  laddSteg[namn] = Math.max(laddSteg[namn], del);
+  laddSteg[namn] = namn === "gpu" ? del : Math.max(laddSteg[namn], del);   // (GPU-väntan börjar om vid Restart, js/grind.mjs)
   const e = document.querySelector(`#laddar [data-steg="${namn}"]`);
   if (e) { e.classList.toggle("pagar", laddSteg[namn] > 0 && laddSteg[namn] < 1); e.classList.toggle("klar", laddSteg[namn] >= 1); }
   laddStapel.style.width = Object.entries(VIKT_STEG).reduce((a, [k, v]) => a + v * laddSteg[k], 0) + "%";
@@ -86,7 +87,11 @@ document.title = `${BORD.namn} · ${BORD.dealer.namn}`;
 console.log("bord:", JSON.stringify(BORD.val), BORD.slug ?? "(inget sparat bord)");
 // det delade bordet: läget hämtas medan resten laddas; svarar inte servern spelar sidan ensam (SPELA-knappen)
 const SOLO = INSPELNING || Q.has("solo") || Q.has("mal");
-const bordet = SOLO ? null : skapaBordet({ table: Q.get("table") ?? "", namn: () => chatt?.namn() ?? null, vidLage: (s) => nyttLage(s),
+// laddningsskärmen väntar på en godkänd GPU för läppsynken (Emil 6 nov, js/grind.mjs); en arbetare beställs redan nu.
+// Spelet öppnas av sig självt när den är godkänd, och då hälsar Astrid välkommen
+const grind = skapaGrind({ av: SOLO || Q.get("grind") === "0", steg, sitt: () => valkommen() });
+const bordet = SOLO ? null : skapaBordet({ table: Q.get("table") ?? "", namn: () => chatt?.namn() ?? null, vidLage: (s) => { grind.lage(s.gpu); nyttLage(s); },
+  vantar: () => grind.vantar,
   styck: () => { try { return lips?.styck() ?? 0; } catch { return 0; } } });   // (lips skapas längre ned)
 const bordetKlart = bordet ? bordet.starta().catch((e) => { console.warn("det delade bordet svarar inte, spelar ensam:", e.message); bordet.stoppa(); return null; }) : Promise.resolve(null);
 // kastklippen: dealern har en lista (Emil 1 nov: tre klipp som slumpas per runda); ?kast=<json> provar ett enda klipp
@@ -288,6 +293,7 @@ const ljud = skapaLjud({ inspelning: INSPELNING, klocka });
 const pjasBild = renderaPjas(THREE, { rum: H.rumS1 });                  // guldpjäsen renderas en gång till en bild
 let chatt = null;                                                      // chatten (nedan) äger spelarens namn
 const LAGE0 = await bordetKlart, DELAD = !!LAGE0;
+if (!DELAD) grind.lage(undefined);                                      // inget delat bord (solo): ingen GPU att vänta på
 const START_HISTORIK = DELAD ? LAGE0.historik : K.START_HISTORIK;
 ui = skapaUI(ROT, { namn: () => chatt?.namn() ?? null, saldo: BORD.limit.balance, historik: START_HISTORIK, nar, klocka, ljud, pjasBild, spela: (insatser) => starta(insatser),
   delad: DELAD, vidInsatser: (lista) => bordet.skicka(lista, bordet.aktuell?.stangerAt),
@@ -467,7 +473,6 @@ const valkommen = () => { if (!DELAD) return; varmVid = performance.now();
 if (!INSPELNING) chatt = skapaChatt(ROT, { dealer: BORD.dealer.namn, bord: Q.get("table") ?? "",
   lage: () => ({ phase: ui.S.fas, last: ui.S.historik.slice(0, 8), result: ui.S.utfall ?? "none" }),
   aktiv: () => { varmVid = 0; varm(); }, fraga: () => bordet?.fragaNu() });
-if (!INSPELNING) valkommen();
 await document.fonts.ready;
 ui.passa();
 
@@ -889,8 +894,8 @@ window.__spel = {
     }
   },
 };
-laddStapel.style.width = "100%"; laddText.textContent = "Welcome";
-document.getElementById("laddar").classList.add("klar");
+laddText.textContent = "Welcome";
+grind.klart();                                                          // öppnas nu, eller när GPU:n är godkänd (js/grind.mjs)
 document.body.dataset.spel = "klar";
 if (!INSPELNING) {
   let forr = performance.now(), n = 0, acc = 0;

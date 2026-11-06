@@ -8,9 +8,10 @@
 //                   för alla, Emil 5 nov), tal (hennes repliker till bordet), chatt (den delade chatten) }
 //   runda(nr)       en runda ur senaste svaret
 //   skicka(lista, stanger)   insatserna till den öppna rundan (efter 150 ms utan ny ändring)
+// vantar(): sidan väntar bakom laddningsskärmen på en godkänd GPU (js/grind.mjs; servern provar då arbetaren direkt)
 // styck(): ms den här spelaren behöver för att hämta och avkoda en munbit (segt internet), följer med varje fråga: servern
 // räknar försprånget för hennes repliker till bordet ur den långsammaste spelarens
-export function skapaBordet({ table = "", namn = () => null, vidLage = () => {}, styck = () => 0 } = {}) {
+export function skapaBordet({ table = "", namn = () => null, vidLage = () => {}, styck = () => 0, vantar = () => false } = {}) {
   const prov = [];                                                   // [rtt, offset] för de senaste svaren
   let offset = 0, lage = null, timer = null, stoppad = false, fel = 0;
   const nu = () => Date.now() + offset;
@@ -18,7 +19,7 @@ export function skapaBordet({ table = "", namn = () => null, vidLage = () => {},
   async function hamta() {
     const t0 = Date.now();
     const b = Math.round(styck() || 0);
-    const r = await fetch(`/api/roulette/round?table=${encodeURIComponent(table)}${b ? `&styck=${b}` : ""}`, { cache: "no-store", credentials: "same-origin" });
+    const r = await fetch(`/api/roulette/round?table=${encodeURIComponent(table)}${b ? `&styck=${b}` : ""}${vantar() ? "&vantar=1" : ""}`, { cache: "no-store", credentials: "same-origin" });
     if (!r.ok) throw Error(`round ${r.status}`);
     const s = await r.json(), t1 = Date.now();
     prov.push([t1 - t0, s.nu - (t0 + t1) / 2]); if (prov.length > 10) prov.shift();
