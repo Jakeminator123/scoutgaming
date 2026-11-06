@@ -4,7 +4,7 @@ import test from 'node:test';
 import { addDealer, createEmptyProject, validateProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
 import { tableStandardFor } from '../../../../packages/presentation/contracts/table-standard.mjs';
 import { standardScene, standardBackgrounds } from '../../components/admin/dealer-table-flow.mjs';
-import { dropsMotion, sceneBackgrounds, sceneChanged, sceneFor, sceneHref, sceneTables, sceneTablesInUse, withBackground, withScene, withTable } from '../../components/admin/scene-edit.mjs';
+import { dropsMotion, sceneBackgrounds, sceneChanged, sceneDetails, sceneFor, sceneHref, sceneTables, sceneTablesInUse, withBackground, withDetail, withScene, withTable } from '../../components/admin/scene-edit.mjs';
 import { sceneRows, standardFourGaps } from '../../components/admin/scene-list.mjs';
 import { jsxRequire } from '../fixtures/jsx-require.mjs';
 import { NORDIC_J3_MANIFEST, OLIVE_J3_MANIFEST, PRINTED_J3_MANIFEST, T2_V2_MANIFEST, tableAssetFor } from '../fixtures/table-standard-manifests.mjs';
@@ -100,4 +100,17 @@ test('sidans verktyg ritas innan scenen är läst, med Spara avstängd', () => {
   const html = renderToStaticMarkup(React.createElement(SceneEditor, { sceneId: 's', name: 'Clown · Hall', badge: { label: 'Standard 4', tone: 'ok' }, gaps: null }));
   assert.match(html, /Clown · Hall/); assert.match(html, /Standard 4/); assert.match(html, /Läser scenen/);
   assert.match(html, /<button[^>]*disabled=""[^>]*>Spara</);
+});
+
+test('Detaljer: scenen erbjuder det filmbanken har plats för, och valet lägger detaljen på bankens plats', () => {
+  const asset = { id: '22222222-2222-4222-8222-222222222222', role: 'detail', label: 'Sko (V3)' };
+  const lane = { id: 'scen', layers: { dealer: { default: 'orbit', allowed: ['orbit'] } }, composition: { tableFront: false } };
+  const project = { dealers: [], layerAssets: [asset, { id: 'x', role: 'table', label: 'Bord' }], lanes: [lane] };
+  const [detail] = sceneDetails(project, lane);
+  assert.deepEqual([detail.kind, detail.label, detail.assetId, detail.assets], ['sko', 'Sko', '', [{ id: asset.id, name: 'Sko' }]]);
+  const chosen = withDetail(lane, detail, asset.id);
+  assert.deepEqual(chosen.composition.details, [{ kind: 'sko', assetId: asset.id, ...detail.place }]);
+  assert.equal(sceneDetails(project, chosen)[0].assetId, asset.id);
+  assert.equal(Object.hasOwn(withDetail(chosen, detail, '').composition, 'details'), false, 'Ingen tar bort den');
+  assert.deepEqual(sceneDetails(project, { ...lane, composition: undefined }), [], 'en scen utan placering har ingen plats för detaljen');
 });
