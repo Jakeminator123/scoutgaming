@@ -291,7 +291,9 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
   }
   function applyDealerContext(id:string,value:ReturnType<typeof dealerContextFor>){
     contextDealer.current=id;
-    setOperatorId(value?.operatorId??'');setRoomId(value?.roomId??'');setCompositionId(value?.compositionId??'');
+    // Nya Admin väljer aldrig spelbord i kartan: där dealern står vid ett spelbord väljs spelbordets scen i stället.
+    const scene=plainScenes&&value?.roomId?data?.catalog.administration.rooms.find(row=>row.id===value.roomId)?.compositionId??'':value?.compositionId??'';
+    setOperatorId(plainScenes?'':value?.operatorId??'');setRoomId(plainScenes?'':value?.roomId??'');setCompositionId(scene);
     setGame(value?.game??'blackjack');setGameExplicit(Boolean(value?.gameExplicit));setContextChosen(Boolean(value?.chosen));
   }
   async function work<T>(action:(signal:AbortSignal)=>Promise<T>, revalidateSession=false):Promise<Outcome<T>> {
@@ -561,7 +563,7 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
       {conflictPaths.length>0&&<div className="studio-error" role="alert"><p>Samtidiga ändringar: {conflictPaths.join(', ')}. Ditt utkast är kvar; sparande är spärrat tills du väljer.</p><button type="button" className={control()} disabled={held} onClick={()=>setConflictPaths([])}>Behåll mitt utkast för dessa fält</button></div>}
       {data&&!dealer&&<p role="alert" className="studio-error">{dealerRoute?`Dealern ${dealerRoute.dealerId} finns inte bland de aktiva dealers.`:'Det finns ingen aktiv dealer i biblioteket.'} <Link href="/admin/dealers">Till Dealers</Link></p>}
       {data&&dealer&&game==='blackjack'&&!loading&&!dealerHasClips&&<p role="note" className="studio-intake-empty">{dealer.label} har inga klipp ännu. Dra in filer eller en hel mapp på kartan, eller välj <button type="button" className={control()} disabled={locked} onClick={()=>togglePanel('intake')}><Upload aria-hidden="true"/>Lägg till klipp</button>. Du får förslag på fack och godkänner innan något sparas.</p>}
-      {dealer&&room&&contextChosen&&!lane?.layers.dealer.allowed.includes(dealer.id)&&<p role="note">Du redigerar {dealer.label}s klippbank. Dealern är ännu inte tillåten i det valda spelbordets scen. Lägg till dealern i scenen under <Link href={scenesHref}>Miljöer</Link> när materialet är klart.</p>}
+      {dealer&&room&&contextChosen&&!lane?.layers.dealer.allowed.includes(dealer.id)&&<p role="note">Du redigerar {dealer.label}s klippbank. Dealern är ännu inte tillåten i det valda spelbordets scen. Lägg till dealern i scenen under {plainScenes?<a href={plainScenes.list}>Scener</a>:<Link href={scenesHref}>Miljöer</Link>} när materialet är klart.</p>}
       {room?.materialWarning&&<p role="note">Fryst spelåtkomst behålls. Materialet har en annan katalogtagg; granska spelbordets bordsgrafik och spel före nästa publicering.</p>}
     </header>
     {/* The page's one <h1> is the dealer's name (dealer-hub.tsx); the map is a section under it. */}
