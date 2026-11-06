@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { adminCurrent } from '../../components/admin/admin-menu.mjs';
-import { accountTabs, closePlayerHref, playerList, PLAYER_LIST_LIMIT, searchHref, searchTerm, staffList } from '../../components/admin/admin-accounts.mjs';
+import { accountTabs, playerList, PLAYER_LIST_LIMIT, searchHref, searchTerm, staffList } from '../../components/admin/admin-accounts.mjs';
 import { clipGaps, overviewCounts, plural, waitingRows, wholeNumber } from '../../components/admin/admin-overview.mjs';
 import { gameStatus, INTERNAL_LOBBY_HREF, proofRooms, proofShoes, proofStatus, shoeProof, shoeStatus, systemTools } from '../../components/admin/admin-system.mjs';
 import { dealerCoverage } from '../../client/admin/lib/dealers/dealer-coverage.mjs';
@@ -108,8 +108,7 @@ test('personallistan visar namn och läge, aldrig e-post eller annat ur svaret',
   assert.equal(staffList({}), null);
 });
 
-test('Konton pekar på gamla Admin för åtgärder och markerar rätt flik', () => {
-  assert.equal(closePlayerHref, '/admin/accounts?flik=spelare');
+test('Konton markerar rätt flik', () => {
   assert.deepEqual(accountTabs('staff').map(tab => [tab.href, tab.current]), [['/admin/ny/accounts', false], ['/admin/ny/accounts/personal', true]]);
 });
 

@@ -52,20 +52,25 @@ function JournalCard({ company }: { company: Company }) {
 }
 
 function RemovalCard({ flow, company }: { flow: ReturnType<typeof createCompanyRemoval>; company: Company }) {
-  const state = useSyncExternalStore(flow.subscribe, flow.getState, flow.getState);
-  const view = state.check ? removalView(state.check, company.id) : null;
   return <Card title="Ta bort bolaget" aside={<Btn tone="danger" small aria-haspopup="dialog" onClick={() => void flow.open()}>Ta bort</Btn>}>
     <p className="small muted">Bolaget stängs och går inte att återställa. Du ser vad som påverkas innan du bekräftar.</p>
-    <ConfirmDialog open={state.open} title={`Ta bort ${company.name}?`} description={view?.summary} consequences={view?.consequences ?? []} cancelLabel={view ? 'Avbryt' : 'Stäng'}
-      confirmLabel={view ? (state.busy ? 'Tar bort…' : 'Ta bort') : undefined} confirmDisabled={!view?.ready || state.busy} onConfirm={() => void flow.confirm()} onCancel={() => flow.close()}>
-      {state.checking ? <p className="small muted" role="status">Kontrollerar vad som påverkas…</p> : null}
-      {view?.requires.map(row => <Note tone="warn" key={row.code}>{row.text}{row.items.length ? ` ${row.items.join(', ')}.` : ''}</Note>)}
-      {view?.coverage ? <Note tone="warn">{view.coverage}</Note> : null}
-      {view?.keeps ? <p className="small muted">{view.keeps}</p> : null}
-      {view?.cleanup ? <p className="small muted">{view.cleanup}</p> : null}
-      {state.error ? <Note tone="danger" role="alert">{state.error} <Btn small disabled={state.checking} onClick={() => void flow.check()}>Kontrollera igen</Btn></Note> : null}
-    </ConfirmDialog>
+    <CompanyRemovalDialog flow={flow} company={company} />
   </Card>;
+}
+
+/** Ta bort-dialogen med serverns kontroll. Används också för arkiverade bolag i bolagslistan. */
+export function CompanyRemovalDialog({ flow, company }: { flow: ReturnType<typeof createCompanyRemoval>; company: Pick<Company, 'id' | 'name'> }) {
+  const state = useSyncExternalStore(flow.subscribe, flow.getState, flow.getState);
+  const view = state.check ? removalView(state.check, company.id) : null;
+  return <ConfirmDialog open={state.open} title={`Ta bort ${company.name}?`} description={view?.summary} consequences={view?.consequences ?? []} cancelLabel={view ? 'Avbryt' : 'Stäng'}
+    confirmLabel={view ? (state.busy ? 'Tar bort…' : 'Ta bort') : undefined} confirmDisabled={!view?.ready || state.busy} onConfirm={() => void flow.confirm()} onCancel={() => flow.close()}>
+    {state.checking ? <p className="small muted" role="status">Kontrollerar vad som påverkas…</p> : null}
+    {view?.requires.map(row => <Note tone="warn" key={row.code}>{row.text}{row.items.length ? ` ${row.items.join(', ')}.` : ''}</Note>)}
+    {view?.coverage ? <Note tone="warn">{view.coverage}</Note> : null}
+    {view?.keeps ? <p className="small muted">{view.keeps}</p> : null}
+    {view?.cleanup ? <p className="small muted">{view.cleanup}</p> : null}
+    {state.error ? <Note tone="danger" role="alert">{state.error} <Btn small disabled={state.checking} onClick={() => void flow.check()}>Kontrollera igen</Btn></Note> : null}
+  </ConfirmDialog>;
 }
 
 export function CompanySettingsCards({ company, tables }: { company: Company; tables: Table[] }) {

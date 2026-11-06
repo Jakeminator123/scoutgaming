@@ -1,12 +1,12 @@
 'use client';
 
-// Kontons åtgärder. Spelare: Ny spelare, Spärra eller Öppna, Byt lösenord. Personal: Bjud in, Skicka nytt mejl, Ta bort.
+// Kontons åtgärder. Spelare: Ny spelare, Spärra eller Öppna, Byt lösenord, Stäng för gott. Personal: Bjud in, Skicka nytt mejl, Ta bort.
 // Logiken ligger i account-actions.mjs.
 // Lösenord hålls bara i dialogens fält och töms när dialogen stängs.
 import { useRouter } from 'next/navigation';
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Btn, ConfirmDialog, Note } from '../portal/ui';
-import { accountCommand, INVITE_REFUSED, inviteBody, inviteProblem, mailNotice, newPlayerBody, newPlayerProblem, passwordProblem, PLAYER_CURRENCIES, playerStateAction, reasonProblem, REMOVE_REFUSED, RESEND_REFUSED } from './account-actions.mjs';
+import { accountCommand, CLOSE_CONSEQUENCE, CLOSE_REFUSED, closeAllowed, closeBody, INVITE_REFUSED, inviteBody, inviteProblem, mailNotice, newPlayerBody, newPlayerProblem, passwordProblem, PLAYER_CURRENCIES, playerStateAction, reasonProblem, REMOVE_REFUSED, RESEND_REFUSED } from './account-actions.mjs';
 
 type FieldProps = { id: string; label: string; value: string; onChange: (value: string) => void; type?: string; disabled?: boolean; hint?: string; autoComplete?: string; maxLength?: number };
 function Field({ id, label, value, onChange, type = 'text', disabled, hint, autoComplete = 'off', maxLength }: FieldProps) {
@@ -19,13 +19,15 @@ function Field({ id, label, value, onChange, type = 'text', disabled, hint, auto
 function useCommand(onDone: (result: Record<string, unknown>) => void) {
   const router = useRouter();
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
+  // Ett dubbeltryck hinner före nästa ritning: spärren sitter i en ref, inte bara i busy.
+  const flight = useRef(false);
   async function run(problem: string, action: string, body: () => Record<string, unknown>, refused: Record<number, string> = {}) {
-    if (busy) return;
+    if (busy || flight.current) return;
     if (problem) { setError(problem); return; }
-    setBusy(true); setError('');
+    flight.current = true; setBusy(true); setError('');
     try { const result = await accountCommand(action, body(), fetch, refused); onDone(result); router.refresh(); }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Åtgärden gick inte att göra.'); }
-    finally { setBusy(false); }
+    finally { flight.current = false; setBusy(false); }
   }
   return { busy, error, run, clear: () => setError('') };
 }
@@ -56,23 +58,30 @@ export function NewPlayerButton() {
   </>;
 }
 
-/** Radens åtgärder. `status` är kontots läge; ett stängt konto har inga åtgärder. */
+/** Radens åtgärder. `status` är kontots läge; ett stängt konto har inga åtgärder. Dialogen stängs inte medan en begäran pågår. */
 export function PlayerActions({ playerId, name, status, passwordAllowed }: { playerId: string; name: string; status: string; passwordAllowed: boolean }) {
   const action = playerStateAction(status);
-  const [dialog, setDialog] = useState<'state' | 'password' | null>(null), [reason, setReason] = useState(''), [password, setPassword] = useState(''), [repeat, setRepeat] = useState('');
+  const [dialog, setDialog] = useState<'state' | 'password' | 'close' | null>(null), [reason, setReason] = useState(''), [password, setPassword] = useState(''), [repeat, setRepeat] = useState('');
   const close = () => { setDialog(null); setReason(''); setPassword(''); setRepeat(''); command.clear(); };
   const command = useCommand(close);
+  const cancel = () => { if (!command.busy) close(); };
   if (!action) return null;
   return <div className="actions">
     <Btn small onClick={() => setDialog('state')}>{action.label}</Btn>
     {passwordAllowed ? <Btn small onClick={() => setDialog('password')}>Byt lösenord</Btn> : null}
+    {closeAllowed(status) ? <Btn small tone="ghost" onClick={() => setDialog('close')}>Stäng för gott</Btn> : null}
+    <ConfirmDialog open={dialog === 'close'} title={`Stäng ${name} för gott`} description={CLOSE_CONSEQUENCE}
+      confirmLabel={command.busy ? 'Stänger…' : 'Stäng för gott'} confirmDisabled={command.busy} onCancel={cancel}
+      onConfirm={() => void command.run(reasonProblem(reason), 'players/status', () => closeBody(playerId, reason), CLOSE_REFUSED)}>
+      <div className="stack"><Field id={`close-reason-${playerId}`} label="Orsak" value={reason} onChange={setReason} disabled={command.busy} maxLength={500} hint="Sparas med stängningen." />{failure(command.error)}</div>
+    </ConfirmDialog>
     <ConfirmDialog open={dialog === 'state'} danger={action.status === 'blocked'} title={`${action.label} ${name}`} description={action.consequence}
-      confirmLabel={command.busy ? 'Vänta…' : action.label} confirmDisabled={command.busy} onCancel={close}
+      confirmLabel={command.busy ? 'Vänta…' : action.label} confirmDisabled={command.busy} onCancel={cancel}
       onConfirm={() => void command.run(reasonProblem(reason), 'players/status', () => ({ playerId, status: action.status, reason: reason.trim() }))}>
       <div className="stack"><Field id={`reason-${playerId}`} label="Orsak" value={reason} onChange={setReason} disabled={command.busy} maxLength={500} hint="Sparas med ändringen." />{failure(command.error)}</div>
     </ConfirmDialog>
     <ConfirmDialog open={dialog === 'password'} danger={false} title={`Byt lösenord för ${name}`} description="Det gamla lösenordet slutar gälla direkt."
-      confirmLabel={command.busy ? 'Vänta…' : 'Byt lösenord'} confirmDisabled={command.busy} onCancel={close}
+      confirmLabel={command.busy ? 'Vänta…' : 'Byt lösenord'} confirmDisabled={command.busy} onCancel={cancel}
       onConfirm={() => void command.run(passwordProblem(password, repeat) || reasonProblem(reason), 'players/password', () => ({ playerId, password, reason: reason.trim() }))}>
       <div className="stack">
         <Field id={`password-${playerId}`} label="Nytt lösenord" type="password" value={password} onChange={setPassword} disabled={command.busy} maxLength={128} autoComplete="new-password" hint="12–128 tecken." />

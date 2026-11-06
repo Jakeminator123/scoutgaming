@@ -66,6 +66,7 @@ function pageHtml(file, administration) {
     '@/components/admin/new-table-button': jsxRequire(import.meta.url)('../../components/admin/new-table-button.tsx'),
     '@/components/admin/demo-link-button': jsxRequire(import.meta.url)('../../components/admin/demo-link-button.tsx'), '@/components/admin/demo-link-flow.mjs': demoLink,
     './table-publish-card': { TablePublish: ({ roomId }) => React.createElement('i', { 'data-publish': roomId }) },
+    '@/components/admin/archived-company-remove': { ArchivedCompanyRemove: ({ company }) => React.createElement('i', { 'data-remove': company.id }) },
     '@/lib/admin-pages': { readAdminCatalog: async () => ({ administration }) },
     'next/navigation': { notFound() { throw new Error('not-found'); }, useRouter: () => ({ refresh() {} }) } };
   overrides['@/components/admin/table-card-controls'] = jsxRequire(import.meta.url, overrides)('../../components/admin/table-card-controls.tsx');
@@ -79,7 +80,7 @@ test('the company list renders one primary button and an honest empty state', as
   const html = await render('../../app/admin/ny/companies/page.tsx', catalog, {});
   assert.equal(primaries(html), 1);
   assert.match(html, /href="\/admin\/ny\/companies\/new"[^>]*>Nytt bolag/);
-  assert.match(html, /Alfa/); assert.doesNotMatch(html, /Gamla/); assert.doesNotMatch(visible(html), FORBIDDEN);
+  assert.match(html, /Alfa/); assert.doesNotMatch(html, /href="\/admin\/ny\/companies\/gamla"/, 'ett arkiverat bolag går inte att öppna'); assert.doesNotMatch(visible(html), FORBIDDEN);
   assert.match(await render('../../app/admin/ny/companies/page.tsx', { operators: [], rooms: [] }, {}), /Inga bolag än/);
 });
 
