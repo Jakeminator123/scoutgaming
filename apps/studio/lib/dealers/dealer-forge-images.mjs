@@ -109,7 +109,7 @@ export async function tableLayerFromMagenta(bytes, profile, { size = [1080, 1920
 export async function backgroundLayer(bytes, { size = [1920, 1080] } = {}) {
   const sharp = await sharpModule();
   const [width, height] = size;
-  const webp = await sharp(bytes, { limitInputPixels: 64_000_000 }).resize(width, height, { fit: 'cover', kernel: 'lanczos3' }).removeAlpha().webp({ quality: 92 }).toBuffer();
+  const webp = await sharp(bytes, { limitInputPixels: 64_000_000 }).resize(width, height, { fit: 'cover', kernel: 'lanczos3' }).removeAlpha().webp({ quality: 95, smartSubsample: true }).toBuffer();
   return { bytes: webp, width, height, contentType: 'image/webp', sha256: sha256(webp), size: webp.byteLength };
 }
 

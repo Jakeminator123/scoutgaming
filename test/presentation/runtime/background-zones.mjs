@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {normalizeBackgroundAnimationProfile} from '../../../packages/presentation/contracts/background-animation-profile.mjs';
-import {BACKGROUND_PAN_DEFAULTS} from '../../../packages/presentation/contracts/background-pan.mjs';
 import {layerAssetPath} from '../../../packages/presentation/contracts/layer-asset-contract.mjs';
 import {defaultCompositionSettings} from '../../../packages/presentation/contracts/composition-settings.mjs';
 import {createBackgroundExperience} from '../../../packages/presentation/runtime/background-experience.mjs';
@@ -87,7 +86,7 @@ test('a press that travels the drag threshold is a drag, not a click; a short pr
 });
 
 test('in the game the zones follow the panned background, never move the reference plane, and a drag from a zone pans instead of clicking',async()=>{
-  const pan={...BACKGROUND_PAN_DEFAULTS},{experience,asset}=experienceFixture({pan}),d=dom(),host=d.element('div');
+  const pan={enabled:true,rangeDesktop:.055,rangeMobile:.72,recenterMs:6000,zoom:1.14},{experience,asset}=experienceFixture({pan}),d=dom(),host=d.element('div');
   Object.assign(host,{clientWidth:1920,clientHeight:1080,getBoundingClientRect:()=>({left:0,top:0,width:1920,height:1080}),setPointerCapture(){},releasePointerCapture(){}});
   const listeners=new Map();host.addEventListener=(name,listener,capture)=>listeners.set(name+(capture?':capture':''),[...(listeners.get(name+(capture?':capture':''))??[]),listener]);
   host.removeEventListener=(name,listener,capture)=>listeners.set(name+(capture?':capture':''),(listeners.get(name+(capture?':capture':''))??[]).filter(row=>row!==listener));

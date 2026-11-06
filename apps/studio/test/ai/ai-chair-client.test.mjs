@@ -24,11 +24,13 @@ async function proposal(id,{tableId=null}={}) {
 const env={OPENAI_API_KEY:'sk-fixture-not-real',CROUPIER_AI_IMAGE_ENABLED:'1'};
 
 test('model and price come from the server before anything is ordered; only filmed dealers can get a chair',async()=>{
-  const settings=aiImageConfiguration(env);assert.ok(settings,'the fixture configuration is valid');
+  const settings=aiImageConfiguration({...env,CROUPIER_AI_IMAGE_QUALITY:'high'});assert.ok(settings,'the fixture configuration is valid');
   const status=await readAiImageStatus({fetchImpl:async()=>Response.json({enabled:true,configured:true,problem:null,dailyLimit:20,remaining:19,models:aiImageModels(settings)})});
   assert.deepEqual(status.models.chair,{model:'gpt-6.1-sol',renderer:'gpt-image-2.5-sunburst',reasoning:'xhigh',estimateUsd:.21});
   assert.deepEqual(chair.aiChairOffer(status,2),{model:'gpt-6.1-sol',renderer:'gpt-image-2.5-sunburst',reasoning:'xhigh',estimateUsd:.21,totalUsd:.42});
-  // An unknown renderer has no estimate: the dialog says so instead of inventing a price.
+  // The default top quality has no stated price, and an unknown renderer no estimate: the dialog says so instead of inventing one.
+  const top=await readAiImageStatus({fetchImpl:async()=>Response.json({enabled:true,configured:true,dailyLimit:20,remaining:20,models:aiImageModels(aiImageConfiguration(env))})});
+  assert.equal(chair.aiChairOffer(top,2).totalUsd,null);
   const unpriced=await readAiImageStatus({fetchImpl:async()=>Response.json({enabled:true,configured:true,dailyLimit:20,remaining:20,models:{chair:{model:'gpt-6.1-sol',renderer:'egen-renderare',reasoning:'high',estimateUsd:null}}})});
   assert.equal(chair.aiChairOffer(unpriced,3).totalUsd,null);
   // Off, unconfigured or without a chair model: no offer, so no order button.

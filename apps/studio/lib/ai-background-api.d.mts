@@ -7,7 +7,10 @@ import type {MediaStandardV3} from '../../../packages/presentation/contracts/med
 export type AiImageConfiguration={readonly apiKey:string;readonly endpoint:string;readonly model:string;readonly renderer:string;
   readonly renderers:Readonly<Record<AiImageRequestRole,string>>;readonly reasoning:string;readonly dailyLimit:number};
 // What a role orders, shown before ordering ("modell · pris"); estimateUsd is approximate, null for an unknown renderer.
-export type AiImageRoleModel={model:string;renderer:string;reasoning:string;quality:'high';estimateUsd:number|null};
+export type AiImageRoleModel={model:string;renderer:string;reasoning:string;quality:'high'|'xhigh'|'max';estimateUsd:number|null};
+export const AI_IMAGE_QUALITIES:readonly ['high','xhigh','max'];
+export function aiImageQuality(renderer:string,chosen?:'high'|'xhigh'|'max'):'high'|'xhigh'|'max';
+export function aiRenderSize(size:{width:number;height:number}):{width:number;height:number};
 export type AiImageRequest={readonly role:AiImageRequestRole;readonly prompt:string;readonly preset:AiImagePresetId;readonly count:number;readonly dealerId:string|null;
   readonly sceneTemplate:{readonly id:string;readonly composition:CompositionSettings|null}|null;
   readonly reference:{contentType:string;bytes:Uint8Array}|null;readonly tableId:string|null};
