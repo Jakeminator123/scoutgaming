@@ -369,7 +369,7 @@ function DoneView({ chain, journals, onNew }: { chain: SnabbChain; journals: Rec
     <div className={styles.actions}>
       {chain.prov
         ? <button type="button" className={styles.primary} onClick={onNew}>Gör en ny dealer</button>
-        : <><a className={styles.primary} href={links.spelbord}>Sätt dealern på ett spelbord</a>
+        : <><a className={styles.primary} href={links.spelbord}>Sätt dealern vid ett bord</a>
           <a className={styles.link} href={links.dealer}>Öppna dealern i Admin</a>
           <button type="button" className={styles.link} onClick={onNew}>Gör en ny dealer</button></>}
     </div>

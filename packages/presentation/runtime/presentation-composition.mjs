@@ -12,7 +12,7 @@ import {createBackgroundExperience} from '../../../packages/presentation/runtime
 import {activeBackgroundPan} from '../../../packages/presentation/contracts/background-pan.mjs';
 import {createBackgroundPan} from '../../../packages/presentation/runtime/background-pan.mjs';
 import {mountBackgroundZones} from '../../../packages/presentation/runtime/background-zones.mjs';
-import {backgroundRect,backgroundTravel,tableRect} from '../../../packages/presentation/compositor/geometry.js';
+import {backgroundRect,backgroundTravel,sceneShift,tableRect} from '../../../packages/presentation/compositor/geometry.js';
 const idPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 // K04 (rerun 4 and the production measure, 28 Oct 2026): a film waits at most LAYER_WAIT_MS for its background and
 // table (layersSettled); the layers still loading then stop holding films and show whenever they arrive. Without a
@@ -126,7 +126,7 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
       scene.show.background=false;scene.show.table=false;scene.show.dealer=true;scene.layerMode='full';
       const plane={scale:1,x:0,y:0};scene.stage={mobile:plane,desktop:{...plane}};
     }
-    // Only the painted background moves; referencePlane() and every card, seat and table rect ignore the view.
+    // The view moves the painted scene; referencePlane() and every measured card, seat and table rect ignore it.
     if(presented&&panControl&&scene.show.background&&panApplies())scene.backgroundView={...panControl.view(),pan:backgroundPan};
     return scene;
   }
@@ -138,7 +138,14 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
     const scale=Math.min(host.clientWidth/dims[0],host.clientHeight/dims[1]);
     return Number.isFinite(scale)&&scale>0?{x:travel.x*scale,y:travel.y*scale}:{x:0,y:0};
   }
-  function repaintPan(){if(raf===null)paintHeld();}
+  function repaintPan(){movePanOverlay();if(raf===null)paintHeld();}
+  // The seats and cards are DOM above the film: one variable moves them with the painted table (styles.css).
+  function movePanOverlay(){
+    const asset=mountedAsset('background');if(!compositor?.geometry||!asset||!backgroundPan||!panControl)return;
+    const scene=compositionScene(),{dims}=compositor.geometry(scene),scale=Math.min(host.clientWidth/dims[0],host.clientHeight/dims[1]);
+    const [x,y]=panApplies()&&Number.isFinite(scale)?sceneShift(scene,asset,dims,{...panControl.view(),pan:backgroundPan}):[0,0];
+    host.style?.setProperty?.('--scene-pan-x',`${x*scale}px`);host.style?.setProperty?.('--scene-pan-y',`${y*scale}px`);
+  }
   // As assets() runs the experience's clock: its own background, effects on, no background event clip over it.
   function experienceShown(){return Boolean(experiencePlayer&&key&&!fullScene&&current?.background.enabled&&experienceEnabled&&backgroundVisible
     &&selected.get('background')===experiencePlayer.backgroundId&&mounts.has('background')&&!events.has('background'));}
@@ -159,7 +166,8 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
     try{
       const scene=zoneScene;if(!scene||!compositor?.geometry)return true;
       const geometry=compositor.geometry(scene),{dims,s,y}=geometry,{scale,ox,oy}=stageFit(dims),box=host.getBoundingClientRect?.()??{left:0,top:0};
-      const sx=(clientX-box.left-ox)/scale,sy=(clientY-box.top-oy)/scale;
+      // The table and dealer stand where the camera has moved them, the point is read on their plane.
+      const [shiftX,shiftY]=sceneShift(scene,mountedAsset('background'),dims),sx=(clientX-box.left-ox)/scale-shiftX,sy=(clientY-box.top-oy)/scale-shiftY;
       const at=([rx,ry,rw,rh],source,width,height)=>sx>=rx&&sx<rx+rw&&sy>=ry&&sy<ry+rh?pixelAt(source,(sx-rx)/rw*width,(sy-ry)/rh*height):null;
       const table=mountedAsset('table');
       if(scene.show.table&&table){const pixel=at(tableRect(scene,table,geometry),table.el,table.width,table.height);if(pixel&&pixel[3]>=128)return false;}
@@ -337,7 +345,7 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
     setMovingSpeechLayer(null);
     closePlayers();
     if(experiencePlayer){compositor?.release?.(experiencePlayer.canvas);experiencePlayer.close();experiencePlayer=null;}
-    panControl?.close();panControl=null;backgroundPan=null;zoneButtons?.close();zoneButtons=null;
+    panControl?.close();panControl=null;backgroundPan=null;for(const name of ['--scene-pan-x','--scene-pan-y'])host.style?.removeProperty?.(name);zoneButtons?.close();zoneButtons=null;
     ++preparation;current=validateComposition(value);key=null;referenceFraming=null;lastGeometry='';stopAnimation();compositor?.canvas?.style.setProperty('visibility','hidden');
     if(current.backgroundExperience){
       experiencePlayer=createBackgroundExperience(document,current.backgroundExperience,current.assets);

@@ -1,4 +1,4 @@
-import {stageGeometry,backgroundRect,tableRect} from './geometry.js';
+import {stageGeometry,backgroundRect,sceneShift,tableRect} from './geometry.js';
 /* One WebGL compositor, one decoded dealer frame, multiple complementary passes.
  * No AI segmentation; split mask is an explicit authoring aid.
  * Green-screen clips get Kevin's matte refinement (kevin/.../public/dealer-layer.js @ 5aa7ed10):
@@ -186,9 +186,10 @@ precision mediump float;
     const scale=heldScale(this,dims);const width=Math.round(dims[0]*scale),height=Math.round(dims[1]*scale);
     if(this.canvas.width!==width||this.canvas.height!==height){this.canvas.width=width;this.canvas.height=height;}
     gl.viewport(0,0,width,height);gl.clearColor(.018,.025,.04,1);gl.clear(gl.COLOR_BUFFER_BIT);
-    const rect=[x,y,1080*s,1920*s],dealerRect=scene.dealerAspect?[(dims[0]-1920*s*scene.dealerAspect)/2+scene.stage[scene.layout].x*dims[0],y,1920*s*scene.dealerAspect,1920*s]:rect,get=role=>assets.get(scene[role]);
-    const sceneRect=(a,t)=>[x+t.x*1080*s,y+t.y*1920*s,t.width*1080*s,t.width*1080*s*(a.height/a.width)];
-    const background=get('background');if(scene.show.background&&background?.el)this.draw(background.el,backgroundRect(scene,background,dims));
+    const get=role=>assets.get(scene[role]),background=get('background'),[shiftX,shiftY]=sceneShift(scene,background,dims),moved=([left,top,...rest])=>[left+shiftX,top+shiftY,...rest];
+    const rect=moved([x,y,1080*s,1920*s]),dealerRect=scene.dealerAspect?moved([(dims[0]-1920*s*scene.dealerAspect)/2+scene.stage[scene.layout].x*dims[0],y,1920*s*scene.dealerAspect,1920*s]):rect;
+    const sceneRect=(a,t)=>moved([x+t.x*1080*s,y+t.y*1920*s,t.width*1080*s,t.width*1080*s*(a.height/a.width)]);
+    if(scene.show.background&&background?.el)this.draw(background.el,backgroundRect(scene,background,dims));
     const mask=get('matte')?.el,hand=get('handmatte')?.el,propCard=scene.propCard??null;
     if(scene.key.mode!=='composite'){
       this.draw(actor,dealerRect,{key:{...scene.key,enabled:scene.key.enabled&&scene.key.mode==='alpha'},mask:scene.key.mode==='alpha'?mask:null,debug:scene.key.mode==='alpha'?2:0,propCard});return;
@@ -196,7 +197,7 @@ precision mediump float;
     const actorPass=p=>{if(scene.show.dealer)this.draw(actor,dealerRect,{key:scene.key,mask,hand,pass:p,splitY:scene.splitY,propCard});};
     if(scene.tableFront===true)actorPass(0);
     else if(scene.layerMode==='split')actorPass(1);
-    const table=get('table');if(scene.show.table&&table?.el)this.draw(table.el,tableRect(scene,table,{dims,s,x,y}));
+    const table=get('table');if(scene.show.table&&table?.el)this.draw(table.el,moved(tableRect(scene,table,{dims,s,x,y})));
     this.paintCards(cards,metadata,scene.anchors);if(scene.show.cards)this.draw(this.cardCanvas,rect);
     if(scene.tableFront!==true)actorPass(scene.layerMode==='split'?2:0);
     for(const [role,transform] of [['foreground','foregroundTransform'],['overlay','overlayTransform']]){
@@ -249,14 +250,15 @@ class CanvasFallback {
   render(scene,actor,assets,cards){const {dims,s,x,y}=stageGeometry(scene),width=dims[0]/3,height=dims[1]/3;
     if(this.canvas.width!==width||this.canvas.height!==height){this.canvas.width=width;this.canvas.height=height;}
     const ctx=this.ctx;ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#05070b';ctx.fillRect(0,0,width,height);ctx.scale(1/3,1/3);
-    const get=role=>assets.get(scene[role]),rect=(a,trans)=>[x+trans.x*1080*s,y+trans.y*1920*s,trans.width*1080*s,trans.width*1080*s*a.height/a.width];
+    const get=role=>assets.get(scene[role]),bg=get('background'),[shiftX,shiftY]=sceneShift(scene,bg,dims),moved=([left,top,...rest])=>[left+shiftX,top+shiftY,...rest];
+    const rect=(a,trans)=>moved([x+trans.x*1080*s,y+trans.y*1920*s,trans.width*1080*s,trans.width*1080*s*a.height/a.width]);
     const draw=(el,r)=>{if(el&&(!(el instanceof HTMLVideoElement)||el.readyState>=2))ctx.drawImage(el,...r);};
-    const bg=get('background');if(scene.show.background&&bg?.el)draw(bg.el,backgroundRect(scene,bg,dims));
-    const ready=this.prepare(actor,scene,assets),cardRect=[x,y,1080*s,1920*s],actorRect=scene.dealerAspect?[(dims[0]-1920*s*scene.dealerAspect)/2+scene.stage[scene.layout].x*dims[0],y,1920*s*scene.dealerAspect,1920*s]:cardRect;
+    if(scene.show.background&&bg?.el)draw(bg.el,backgroundRect(scene,bg,dims));
+    const ready=this.prepare(actor,scene,assets),cardRect=moved([x,y,1080*s,1920*s]),actorRect=scene.dealerAspect?moved([(dims[0]-1920*s*scene.dealerAspect)/2+scene.stage[scene.layout].x*dims[0],y,1920*s*scene.dealerAspect,1920*s]):cardRect;
     if(scene.key.mode!=='composite'){if(ready)draw(scene.key.mode==='alpha'?this.alpha:actor,actorRect);return;}
     if(ready&&scene.show.dealer&&scene.tableFront===true)draw(this.full,actorRect);
     else if(ready&&scene.show.dealer&&scene.layerMode==='split')draw(this.body,actorRect);
-    const table=get('table');if(scene.show.table&&table?.el)draw(table.el,tableRect(scene,table,{dims,s,x,y}));
+    const table=get('table');if(scene.show.table&&table?.el)draw(table.el,moved(tableRect(scene,table,{dims,s,x,y})));
     if(scene.show.cards)draw(cards,cardRect);
     if(ready&&scene.show.dealer&&scene.tableFront!==true)draw(scene.layerMode==='split'?this.hands:this.full,actorRect);
     for(const role of ['foreground','overlay']){const a=get(role);if(a?.el&&scene.show[role])draw(a.el,rect(a,scene[role+'Transform']));}

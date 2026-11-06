@@ -154,8 +154,8 @@ export async function requestSnabbLobbyMedia(dealerId, { fetchImpl = fetch, sign
   return call(fetchImpl, '/studio/api/dealers/lobby-media/auto', { method: 'POST', body: { dealerId }, signal });
 }
 
-/** Länkarna i Admin för en färdig dealer: dealerns klipp och Nytt spelbord med dealern vald. */
+/** Länkarna i Admin för en färdig dealer: dealerns klipp, och sidan där Sätt vid bord ger dealern ett spelbord. */
 export function snabbAdminLinks(namn) {
   const id = encodeURIComponent(namn);
-  return Object.freeze({ dealer: `/admin/dealers/${id}?flik=klipp`, spelbord: `/admin/companies?tab=spelbord&view=create&dealer=${id}` });
+  return Object.freeze({ dealer: `/admin/ny/dealers/${id}`, spelbord: `/admin/ny/dealers/${id}/anvands` });
 }

@@ -1,4 +1,4 @@
-import { ADMIN_BASE, oldAdminHref } from './admin-menu.mjs';
+import { ADMIN_BASE } from './admin-menu.mjs';
 
 // Översiktens logik: siffrorna och vad som väntar, ur katalogen och klippens täckning. Inga anrop här.
 const id = value => encodeURIComponent(value);
@@ -30,6 +30,8 @@ export function clipGaps(dealers, coverage) {
 }
 
 const share = ({ bound, total }) => `${bound}/${total}`;
+// Spelbordet åtgärdas på sitt kort på bolagets sida: spelinställningar, Publicera och öppna eller pausa.
+const tableHref = room => `${ADMIN_BASE}/companies/${id(room.operatorId)}`;
 
 /** Väntelistan, viktigast först. Varje rad har en länk dit det åtgärdas; `gaps` är null när klippen inte gick att läsa. */
 export function waitingRows({ operators, rooms }, gaps) {
@@ -37,19 +39,19 @@ export function waitingRows({ operators, rooms }, gaps) {
   const open = rooms.filter(activeRoom), rows = [];
   const add = (key, tone, type, title, text, href) => rows.push({ key, tone, type, title, text, href });
   for (const room of open) if (room.state === 'live' && room.settingsMissing === true) {
-    add(`settings:${room.id}`, 'danger', 'Saknar spelinställningar', room.name, `${company(room)} · Spelare kan inte sätta sig`, oldAdminHref(`rooms/${id(room.id)}?flik=spel`));
+    add(`settings:${room.id}`, 'danger', 'Saknar spelinställningar', room.name, `${company(room)} · Spelare kan inte sätta sig`, tableHref(room));
   }
   for (const room of open) if (room.materialWarning) {
-    add(`material:${room.id}`, 'warn', 'Material stämmer inte', room.name, `${company(room)} · Granska materialet före nästa publicering`, oldAdminHref(`rooms/${id(room.id)}`));
+    add(`material:${room.id}`, 'warn', 'Material stämmer inte', room.name, `${company(room)} · Granska materialet före nästa publicering`, tableHref(room));
   }
   for (const room of open) if (!room.published) {
-    add(`unpublished:${room.id}`, 'warn', 'Inte publicerat', room.name, `${company(room)} · Spelare ser inte spelbordet`, `${ADMIN_BASE}/companies/${id(room.operatorId)}`);
+    add(`unpublished:${room.id}`, 'warn', 'Inte publicerat', room.name, `${company(room)} · Spelare ser inte spelbordet`, tableHref(room));
   }
   for (const dealer of gaps ?? []) {
-    add(`clips:${dealer.id}`, 'warn', 'Klipp saknas', dealer.name, `Giv ${share(dealer.deal)} · tal ${share(dealer.speech)} · vila ${share(dealer.idle)}`, oldAdminHref(`dealers/${id(dealer.id)}?flik=klipp`));
+    add(`clips:${dealer.id}`, 'warn', 'Klipp saknas', dealer.name, `Giv ${share(dealer.deal)} · tal ${share(dealer.speech)} · vila ${share(dealer.idle)}`, `${ADMIN_BASE}/dealers/${id(dealer.id)}`);
   }
   for (const room of open) if (room.published && room.state === 'pending') {
-    add(`paused:${room.id}`, 'info', 'Pausat', room.name, `${company(room)} · Öppnas på spelbordet`, oldAdminHref(`rooms/${id(room.id)}?flik=tillganglighet`));
+    add(`paused:${room.id}`, 'info', 'Pausat', room.name, `${company(room)} · Öppnas på spelbordets kort`, tableHref(room));
   }
   for (const operator of operators.filter(row => activeOperator(row) && row.packageRevision === null)) {
     add(`company:${operator.id}`, 'accent', 'Inga dealers och scener', operator.name, 'Bolaget har inget att använda ännu', `${ADMIN_BASE}/companies/${id(operator.id)}`);
