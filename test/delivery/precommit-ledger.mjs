@@ -80,7 +80,8 @@ function hooked(run) {
   mkdirSync(join(other, 'tools'));
   mkdirSync(join(other, '.githooks'));
   for (const tool of TOOLS) writeFileSync(join(other, 'tools', tool), read(`tools/${tool}`));
-  for (const hook of ['pre-commit', 'pre-push', 'post-checkout']) writeFileSync(join(other, '.githooks', hook), read(`.githooks/${hook}`));
+  // Executable as in the repo: Git on Linux ignores a hook without the bit (CI); Windows runs it either way.
+  for (const hook of ['pre-commit', 'pre-push', 'post-checkout']) writeFileSync(join(other, '.githooks', hook), read(`.githooks/${hook}`), { mode: 0o755 });
   writeFileSync(join(other, 'tools', 'repository-policy.json'), JSON.stringify({ mode: 'github-only', repository: 'fixture/repo', branch: 'main',
     featureBranches: ['jakob/*'], environmentBranches: ['preview'], protectedBranches: ['kevin*'] }));
   writeFileSync(join(other, 'README.md'), 'fixtur\n');

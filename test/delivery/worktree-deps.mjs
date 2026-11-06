@@ -22,7 +22,8 @@ function fixture(run) {
   const write = (path, text) => { mkdirSync(join(path, '..'), { recursive: true }); writeFileSync(path, text); };
   const main = join(root, 'main');
   git(root, 'init', '-q', '-b', 'main', main);
-  write(join(main, '.gitignore'), 'node_modules/\n.worktrees/\n');
+  // As the repo's own .gitignore: node_modules without a slash also ignores the symlink (Linux CI), not only a junction.
+  write(join(main, '.gitignore'), 'node_modules\n.worktrees/\n');
   for (const app of ['x', 'y']) {
     write(join(main, 'apps', app, 'package-lock.json'), `{"name":"${app}"}\n`);
     write(join(main, 'apps', app, 'node_modules', 'dep', 'index.js'), `module.exports = '${app} från huvudcheckouten';\n`);
