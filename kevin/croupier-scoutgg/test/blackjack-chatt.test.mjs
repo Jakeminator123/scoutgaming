@@ -85,6 +85,8 @@ test('her talk goes first: a bust or blackjack call more than 2 s after its card
   assert.equal(at(2000, 'bust')[0].startAt, 2000, '1.4 s late: said');
   assert.deepEqual(at(3000, 'bust'), [], '2.4 s late: dropped');
   assert.deepEqual(at(3000, 'blackjack'), []);
-  assert.equal(at(3000, 'goodluck')[0].startAt, 3000, 'not a call: waits as before');
+  assert.deepEqual(at(3000, 'goodluck'), [], 'Emil 6 Nov: "No more bets, here come the cards" more than 2 s into the round: skipped');
+  assert.equal(at(2000, 'goodluck')[0].startAt, 2000, 'within 2 s it is still said');
+  assert.equal(at(3000, 'placebets')[0].startAt, 3000, 'not a call: waits as before');
   assert.equal(scheduleTalks([line('bust')], steps, { free: 3000 })[0].startAt, 3000, 'no late rule (other dealers): waits as before');
 });

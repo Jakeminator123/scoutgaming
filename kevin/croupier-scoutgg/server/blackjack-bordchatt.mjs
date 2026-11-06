@@ -15,7 +15,9 @@ import { total } from '../public/game-events.js';
 export const CHAT_DEALERS = (process.env.BJ_CHAT_DEALERS ?? 'astrid2').split(',').map(s => s.trim()).filter(Boolean);
 // Emil 6 Nov: "her talk may go over a bust or a blackjack; those calls may not be pushed more than 2 s, then she comments on
 // old events: better not commented"
-export const CALLS_LATE = Object.freeze({ ms: 2000, events: ['bust', 'dealerbust', 'blackjack', 'twentyone'] });
+// Emil 6 Nov, later: "No more bets, here come the cards" (goodluck) said when she had dealt almost every card, because she
+// was busy talking: skipped too unless it fits within 2 s of the round's start ("the flow of the talk matters more")
+export const CALLS_LATE = Object.freeze({ ms: 2000, events: ['bust', 'dealerbust', 'blackjack', 'twentyone', 'goodluck'] });
 
 const cardsText = (cards) => cards.filter((c) => c.r).map((c) => `${c.r}${c.s ?? ''}`).join(' ');
 /** The table now, from a shared-table view, in plain words for the model. */
