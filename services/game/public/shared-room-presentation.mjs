@@ -268,8 +268,7 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
                 // Repeated frozen frames do not prove a live clip. A new verified
                 // fallback may start at zero, but selection alone renews no lease.
                 if(Number.isFinite(time)&&time>=0&&time>lastFrame){lastFrame=time;shown=true;arm();}
-                if(token!==undefined&&!committed.has(index)){cards.frame(token,time);
-                  const prop=cards.prop?.(token,time);composition?.setPropCard?.(prop?.rect??null,prop?.plane,time);}}});})]);
+                if(token!==undefined&&!committed.has(index))cards.frame(token,time);}});})]);
             if(!left){
               clip.signal.throwIfAborted();completed=outcome;
               if(completed===false&&!soundUnavailable)onError('shared_room_media_unavailable');
@@ -425,7 +424,7 @@ export async function mountSharedRoomPresentation({ document, window, selection,
     // The dealer's landings come with the room's locked configuration (its frozen material or package row), so a
     // new dealer with its own (copied) landings lays out cards and the phone's three boxes like PAOW, not the row.
     filmedProfile=frozenFilmedProfile(dealer.id,{filmedMaterial:media.filmedMaterial,filmedProfile:media.filmedProfile});
-    cards=createLocalCardOverlay(host,{dealerLabel:dealer.label,filmedProfile,
+    cards=createLocalCardOverlay(host,{dealerLabel:dealer.label,filmedProfile,onProp:(rect,plane,time)=>composition?.setPropCard?.(rect,plane,time),
       filmedVariants:frozenFilmedVariants(dealer.id,{filmedMaterial:media.filmedMaterial})});
     // Apply only this server binding's N2 values. Shared tables never read a
     // personal dealer/colour override or query-string choice here.

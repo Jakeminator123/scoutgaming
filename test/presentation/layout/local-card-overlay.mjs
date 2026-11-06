@@ -82,7 +82,7 @@ test('a retried film hides its half-presented incoming face and ignores the old 
   assert.equal(cursor.finish(first, 1, true), false); assert.equal(cursor.finish(retry, 1, true), true);
 });
 import { createGameCards } from '../../../services/game/public/card-presentation/game-cards.js';
-import { DEAL_CONTACT } from '../../../services/game/public/card-presentation/card-table-layout.js';
+import { DEAL_CONTACT, FILMED_GLIDE, cardPose } from '../../../services/game/public/card-presentation/card-table-layout.js';
 import { dealerHandClip } from '../../../services/game/public/card-presentation/dealer-hand-occlusion.js';
 import { totalLabel } from '../../../services/game/public/card-presentation/renderer-support.js';
 
@@ -329,9 +329,9 @@ function splitFixture() {
   ] };
 }
 
-function filmedSetup({profile=DRAGAN_KEVIN_PROFILE,boxes=[2,3,4]}={}) {
+function filmedSetup({profile=DRAGAN_KEVIN_PROFILE,boxes=[2,3,4],onProp}={}) {
   const host=new Node('div');host.dataset={};
-  const overlay=createLocalCardOverlay(host,{dealerLabel:'Dragan',filmedProfile:profile});
+  const overlay=createLocalCardOverlay(host,{dealerLabel:'Dragan',filmedProfile:profile,onProp});
   const positions={dealer:{cx:600,cy:100},...Object.fromEntries(boxes.map((box,i)=>[String(box+1),{cx:200+i*200,cy:360}]))};
   const projection={x:40,y:300,scale:.4,positions,boxes,adjusted:true,
     filmedLayout:{profileId:DRAGAN_KEVIN_PROFILE.id,tableId:'oak',layout:boxes.length===3?'mobile':'desktop',sourcePlane:{x:120,y:20,scale:.7}}};
@@ -360,16 +360,27 @@ test('explicit Kevin film follows the dealer through contact and then lands on t
   assert.equal(all(svg).find(n=>n.attrs.class==='card-layer').attrs['clip-path'],'none');
 });
 
-test('the cursor names the filmed card only for its own running film',()=>{
-  const {overlay}=filmedSetup(),take=DRAGAN_KEVIN_PROFILE.takes.find(t=>t.key==='4:i'),end=(take.frames-1)/24;
+test('cards on the table start to make room before a filmed card touches down, the plain glide stays as it was',()=>{
+  const row={index:0,count:2,anchor:{cx:500,cy:500},incomingIndex:1,contact:1,seat:'4'},rest=cardPose({...row,time:0});
+  assert.deepEqual(cardPose({...row,time:.9}),rest,'no lead: nothing moves before contact');
+  assert.notDeepEqual(cardPose({...row,time:.9,...FILMED_GLIDE}),rest,'a filmed card: the glide has started');
+  assert.deepEqual(cardPose({...row,time:0,...FILMED_GLIDE}),rest);
+  assert.deepEqual(cardPose({...row,seat:'dealer',time:9,progress:0}),cardPose({...row,seat:'dealer',time:0}),'the upcard follows the card, not the clock');
+});
+
+test('the filmed card is handed on frame by frame, and a film left in the throw takes the cut back',()=>{
+  const take=DRAGAN_KEVIN_PROFILE.takes.find(t=>t.key==='4:i'),end=(take.frames-1)/24,calls=[];
+  const {overlay}=filmedSetup({onProp:(rect,plane,time)=>calls.push({rect,plane,time})});
   overlay.sync(fixture());
-  const token=overlay.begin(filmedVideo(take),{type:'deal',to:'box',box:3,shoeDraw:1,handIndex:0});
-  assert.equal(overlay.prop(token,0),null);
-  const prop=overlay.prop(token,end);
-  assert.deepEqual(prop.plane,DRAGAN_KEVIN_PROFILE.plane);assert.ok(prop.rect.width>DRAGAN_KEVIN_PROFILE.card.width);
-  assert.equal(overlay.prop(token+1,end),null,'another film never cuts this card');
-  overlay.frame(token,end);overlay.finish(token,1,true);
-  assert.equal(overlay.prop(token,end),null,'a finished film names nothing');
+  const event={type:'deal',to:'box',box:3,shoeDraw:1,handIndex:0},token=overlay.begin(filmedVideo(take),event);
+  overlay.frame(token,0);assert.equal(calls.at(-1).rect,null);
+  overlay.frame(token,end);
+  assert.deepEqual(calls.at(-1).plane,DRAGAN_KEVIN_PROFILE.plane);assert.ok(calls.at(-1).rect.width>DRAGAN_KEVIN_PROFILE.card.width);
+  const kept=calls.length;overlay.frame(token+1,end);assert.equal(calls.length,kept,'another film never cuts this card');
+  overlay.finish(token,1,true);assert.equal(calls.length,kept,'a landed card stays out of the held frame');
+  const left=overlay.begin(filmedVideo(take),{...event,shoeDraw:3});
+  overlay.frame(left,take.firstFaceFrame/24);overlay.finish(left,3,false);
+  assert.equal(calls.at(-1).rect,null,'the card in her hand comes back in the held frame');
 });
 
 test('unregistered hashes, malformed profiles, absent source planes and hole without tracks retain static authoritative cards',()=>{
@@ -397,9 +408,9 @@ test('unregistered hashes, malformed profiles, absent source planes and hole wit
 
 // autoScale (Kevin's model): the resting card is the prop at its filmed landing,
 // so the release blend has nothing to travel. Manual table points do.
-test('autoScale: a filmed Dragan card releases onto its resting card without a jump; manual table geometry jumps',()=>{
+test('a filmed Dragan card stands on its resting card at release, also on manual table geometry',()=>{
   const source={x:420,y:-200,scale:.7},rect={x:560,y:420,width:800,height:450},take=DRAGAN_KEVIN_PROFILE.takes.find(t=>t.key==='4:base');
-  const timing=filmedTransferTiming(DRAGAN_KEVIN_PROFILE,take),corners=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([x,y])=>[x*calibration.width/2,y*calibration.height/2]);
+  const timing=filmedTransferTiming(DRAGAN_KEVIN_PROFILE,take);
   function release(autoScale){
     const board=defaultBlackjackTableGeometry('00000000-0000-4000-8000-000000000002');if(autoScale)board.desktop.autoScale=defaultBlackjackAutoScale();
     const layout=layoutGameOverlay({tableGeometry:board,tableLayout:'desktop',rect,tableId:board.tableId,sourcePlane:source,...(autoScale?{dealerPlane:{...source}}:{})},
@@ -415,11 +426,12 @@ test('autoScale: a filmed Dragan card releases onto its resting card without a j
     const at=pose(),filmed=node.children[1].children[0].attrs.points.split(' ').map(p=>p.split(',').map(Number));
     overlay.frame(token,(take.frames-1)/24);assert.equal(overlay.finish(token,1,true),true);assert.equal(node.children[1].attrs.visibility,'hidden');
     // Largest corner travel from the filmed prop at release to the resting card, in plate px.
+    const depth=layout.cardView==='table'?.62:1,corners=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([x,y])=>[x*calibration.width/2,y*calibration.height/2*depth]);
     const rest=pose(),travel=Math.max(...filmed.map((q,i)=>Math.hypot(...[0,1].map(k=>(at[k]+q[k]-rest[k]-corners[i][k])*layout.scale))))/source.scale;
     overlay.close();return travel;
   }
   const filmed=release(true),manual=release(false);
-  assert.ok(filmed<2,`autoScale release moves the card ${filmed} plate px`);assert.ok(manual>50,`manual table geometry: ${manual} plate px`);
+  assert.ok(filmed<2,`autoScale release moves the card ${filmed} plate px`);assert.ok(manual<2,`manual table geometry: ${manual} plate px`);
 });
 
 test('Kevin resize, framing and A to B to legacy revoke a running film without reviving it after restoration',()=>{

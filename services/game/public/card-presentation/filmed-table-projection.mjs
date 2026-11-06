@@ -62,6 +62,30 @@ export function filmedPropRect(profile, take, time, {measuredLanding = false} = 
   return area > 0 && width * height <= area * PROP_MAX_SLACK ? tracked : null;
 }
 
+// How far the filmed card has travelled, 0 at its first face frame and 1 where it is released. The track's sub-pixel
+// jitter on a card at rest is no travel, so when the filmed card stands still the game's card does too.
+const travels = new WeakMap();
+function trackTravel(track) {
+  if (!travels.has(track)) {
+    let sum = 0;
+    const centre = q => q.reduce(([x, y], p) => [x + p[0] / 4, y + p[1] / 4], [0, 0]);
+    travels.set(track, track.frames.map((row, i) => {
+      if (i) sum += Math.max(0, Math.hypot(...centre(row.q).map((v, axis) => v - centre(track.frames[i - 1].q)[axis])) - .8);
+      return sum;
+    }));
+  }
+  return travels.get(track);
+}
+export function filmedTrackLean(profile, take, time) {
+  const timing = filmedTransferTiming(profile, take), track = profile?.tracks?.[take?.track];
+  if (!timing || !track?.frames?.length || !Number.isFinite(time)) return 1;
+  const start = (take.offsetFrames ?? 0) + track.firstFrame, sums = trackTravel(track), at = frame => sums[Math.max(0, Math.min(frame - start, sums.length - 1))];
+  const total = at(timing.release), frame = Math.floor(time * timing.fps + 1e-5);
+  if (frame <= start) return 0;
+  // A card that hardly moves on its track still has its frames to reach its place in.
+  return Math.min(1, total < 1 ? (frame - start) / Math.max(1, timing.release - start) : at(frame) / total);
+}
+
 // Track points are relative to the source manifest's landing centre. Translate
 // them through the actual composited dealer before expressing them relative to
 // the rendered card node. No table movement can drag ink away from the fingers.
@@ -79,11 +103,13 @@ export function projectFilmedFace(profile, take, face, binding, pose, time, widt
     (source.x + (origin.cx + x) * source.scale - destination.x) / destination.scale - pose.x,
     (source.y + (origin.cy + y) * source.scale - destination.y) / destination.scale - pose.y,
   ];
-  const q = face.q.map(project);
-  if (frame < timing.release) return {q, p: face.p.map(project), body: face.body.map(project), paper: face.paper};
-  const progress = (frame - timing.release) / (timing.end - timing.release);
-  const ease = 1 - (1 - progress) ** 3;
   const target = [[-width / 2, -height * depth / 2], [width / 2, -height * depth / 2], [width / 2, height * depth / 2], [-width / 2, height * depth / 2]];
-  const released = q.map((p, i) => p.map((v, axis) => v + (target[i][axis] - v) * ease));
-  return {q: released, p: released, body: released, paper: face.paper};
+  if (frame >= timing.release) return {q: target, p: target, body: target, paper: face.paper};
+  // The card leans from the filmed card into its own place as far as it has travelled, so it arrives there as the filmed
+  // card touches down. A move that starts after the landing reads as the card sliding on by itself.
+  const lean = filmedTrackLean(profile, take, time), rest = (filmedFaceAtTime(profile, take, timing.release / timing.fps)?.q ?? face.q).map(project);
+  const offset = target.map((p, i) => p.map((v, axis) => (v - rest[i][axis]) * lean));
+  const mean = [0, 1].map(axis => offset.reduce((sum, p) => sum + p[axis], 0) / 4);
+  const moved = points => points.map(project).map((p, i) => p.map((v, axis) => v + (points.length === 4 ? offset[i][axis] : mean[axis])));
+  return {q: moved(face.q), p: moved(face.p), body: moved(face.body), paper: face.paper};
 }

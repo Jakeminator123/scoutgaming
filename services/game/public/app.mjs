@@ -211,7 +211,7 @@ if (localPresentationEnabled) {
       onBusy: () => updatePoseState({ dealerPose: 'action', idlePresented: null }, 'local-film-owner'),
     });
     dealerFilmedProfile = frozenFilmedProfile(DEALER.key,{filmedMaterial:localPresentation.filmedMaterial,filmedProfile:localPresentation.filmedProfile});
-    localCards = cardOverlay.createLocalCardOverlay($('#scene'),{dealerLabel:DEALER.name,filmedProfile:dealerFilmedProfile,
+    localCards = cardOverlay.createLocalCardOverlay($('#scene'),{dealerLabel:DEALER.name,filmedProfile:dealerFilmedProfile,onProp:(rect,plane,time)=>layerComposition?.setPropCard?.(rect,plane,time),
       filmedVariants:frozenFilmedVariants(DEALER.key,{filmedMaterial:localPresentation.filmedMaterial})});
     localPresentation.start();
     window.addEventListener('pagehide', () => { localCards?.close(); localPresentation.close(); layerComposition?.close(); }, { once: true });
