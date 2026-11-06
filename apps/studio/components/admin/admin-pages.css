@@ -2,6 +2,11 @@
 .partner-portal ul.room-grid{list-style:none;margin:0;padding:0}
 .partner-portal a.room-card{height:100%;align-content:start}
 .partner-portal a.room-card:hover{border-color:var(--sg-faint);box-shadow:var(--sg-shadow-pop);transform:translateY(-1px)}
+/* Kort med en knapp i foten: ramen fyller raden, länken tar bilden och texten, foten står sist inne i ramen. */
+.partner-portal .room-card.with-foot{height:100%;grid-template-rows:1fr auto}
+.partner-portal .room-card.with-foot:hover{border-color:var(--sg-faint)}
+.partner-portal .room-card-link{display:grid;align-content:start;color:inherit}
+.partner-portal .room-card-foot{display:flex;justify-content:flex-end;padding:0 16px 14px}
 .partner-portal .admin-filters{margin-bottom:16px}
 /* Kortens bilder: scenens delar står på sina sparade platser, materialet och lobbybilden visas hela. */
 .partner-portal .admin-cover img{position:absolute;max-width:none}
