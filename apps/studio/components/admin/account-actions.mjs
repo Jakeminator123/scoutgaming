@@ -52,6 +52,18 @@ export function playerStateAction(status) {
   return null;
 }
 
+/**
+ * Stäng för gott. Samma begäran som gamla Admins "Stängt (slutgiltigt)": players/status med status closed och en orsak.
+ * Spelmotorn (packages/storage/server/player-administration.mjs) loggar ut spelaren, sparar orsaken och nekar att öppna
+ * kontot igen; saldot och spelhistoriken raderas inte. Bara ett aktivt eller spärrat konto kan stängas.
+ */
+export const closeAllowed = status => status === 'active' || status === 'blocked';
+export const CLOSE_CONSEQUENCE = 'Det går inte att ångra. Spelaren loggas ut och kan aldrig logga in eller spela igen. Saldot och spelhistoriken finns kvar; inget raderas.';
+export const closeBody = (playerId, reason) => ({ playerId, status: 'closed', reason: reason.trim() });
+/** Spelmotorn nekar med 400 när spelaren har en runda som inte är klar, och med 409 när kontot ändrats under tiden. */
+export const CLOSE_REFUSED = Object.freeze({ 400: 'Kontot stängdes inte. Har spelaren en pågående runda måste den spelas klart först. Ladda om sidan och försök igen.',
+  409: 'Kontot har ändrats. Ladda om sidan och kontrollera kontot innan du försöker igen.' });
+
 /** Orsaken sparas med ändringen: skriven text på högst 500 tecken. */
 export const reasonProblem = reason => reason.trim() && reason.trim().length <= 500 ? '' : 'Skriv en orsak på högst 500 tecken.';
 

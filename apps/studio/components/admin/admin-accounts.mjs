@@ -1,12 +1,10 @@
 import { formatJournalAmount } from '../../client/admin/lib/economy-journal.mjs';
-import { ADMIN_BASE, oldAdminHref } from './admin-menu.mjs';
+import { ADMIN_BASE } from './admin-menu.mjs';
 
 // Kontons logik. Åtgärderna för spelare och personal finns på sidorna (account-tools.tsx).
 // Bara det sidan visar plockas ur svaren.
 export const PLAYER_LIST_LIMIT = 500;
 export const accountsHref = `${ADMIN_BASE}/accounts`;
-/** Det som bara finns i gamla Admin för spelare: stänga ett konto för gott. */
-export const closePlayerHref = oldAdminHref('accounts?flik=spelare');
 
 export const accountTabs = current => [
   { id: 'players', label: 'Spelare', href: accountsHref, current: current === 'players' },

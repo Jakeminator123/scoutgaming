@@ -1,5 +1,5 @@
 import { NewPlayerButton, PlayerActions } from '@/components/admin/account-tools';
-import { accountTabs, accountsHref, closePlayerHref, playerList, PLAYER_LIST_LIMIT, searchTerm } from '@/components/admin/admin-accounts.mjs';
+import { accountTabs, accountsHref, playerList, PLAYER_LIST_LIMIT, searchTerm } from '@/components/admin/admin-accounts.mjs';
 import '@/components/admin/admin-overview.css';
 import { AdminSearch } from '@/components/admin/admin-search';
 import { AdminTabs } from '@/components/admin/admin-tabs';
@@ -14,9 +14,9 @@ export default async function AdminPlayersPage({ searchParams }: { searchParams:
   await adminSession();
   const term = searchTerm((await searchParams).q);
   const list = playerList(await tryAdminRead('admin/ny players', () => readAdminApi('players')), term);
-  return <Page title="Konton" intro="Spelarnas konton. Skapa en spelare, spärra eller öppna ett konto och byt lösenord." actions={list?.manage ? <NewPlayerButton /> : undefined}>
+  return <Page title="Konton" intro="Spelarnas konton. Skapa en spelare, spärra eller öppna ett konto, byt lösenord eller stäng ett konto för gott." actions={list?.manage ? <NewPlayerButton /> : undefined}>
     <AdminTabs label="Konton" items={accountTabs('players')} />
-    <Card title="Spelare" aside={list ? <a href={closePlayerHref}>Stäng ett konto för gott i gamla Admin<span aria-hidden="true"> ↗</span></a> : undefined}>
+    <Card title="Spelare">
       {!list ? <Note tone="danger" role="alert">Spelarna kunde inte läsas. Ladda om sidan.</Note> : <>
         <AdminSearch base={accountsHref} value={term} label="Sök spelare" placeholder="Namn eller spelar-ID" />
         {list.limited ? <Note className="admin-gap">Listan och sökningen gäller de {PLAYER_LIST_LIMIT} senaste spelarna.</Note> : null}
