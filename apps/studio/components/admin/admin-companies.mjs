@@ -55,6 +55,6 @@ function tableWarnings(room) {
 export function tableCards({ rooms }, operator) {
   return rooms.filter(room => room.operatorId === operator.id).sort(byName).map(room => ({ id: room.id, name: room.name,
     dealer: room.dealers.map(dealer => dealer.name).join(', ') || 'Ingen dealer', game: GAMES[room.game] ?? 'Spel',
-    open: room.state === 'live', publishable: tablePublishable(room), hint: tablePublishHint(room), warnings: tableWarnings(room),
+    open: room.state === 'live', pausable: room.published === true, publishable: tablePublishable(room), hint: tablePublishHint(room), warnings: tableWarnings(room),
     portalHref: portalTableHref(operator.slug, room.id) }));
 }

@@ -1,8 +1,8 @@
 import { notFound } from 'next/navigation';
-import { Badge, Btn, Card, Crumbs, Empty, Note, Page, Row, Rows } from '@/components/portal/ui';
+import { Badge, Card, Crumbs, Empty, Note, Page, Row, Rows } from '@/components/portal/ui';
 import { COMPANIES_HREF, companyFor, companyLinks, companyStatus, tableCards } from '@/components/admin/admin-companies.mjs';
 import { NewTableButton } from '@/components/admin/new-table-button';
-import { TablePublish } from '@/components/admin/table-publish-card';
+import { TableCardControls } from '@/components/admin/table-card-controls';
 import { readAdminCatalog } from '@/lib/admin-pages';
 
 export const dynamic = 'force-dynamic';
@@ -24,8 +24,7 @@ export default async function AdminCompanyPage({ params }: { params: Promise<{ i
       </div>
       <div className="table-card-foot">
         {table.warnings.map(warning => <Note tone="warn" key={warning}>{warning}</Note>)}
-        {table.publishable ? <TablePublish operatorId={company.id} roomId={table.id} roomName={table.name} dealerNames={dealerNames} rooms={rooms} /> : <p className="small muted">{table.hint}</p>}
-        <div><Btn href={table.portalHref} small>Öppna i Partnerportalen</Btn></div>
+        <TableCardControls table={table} operatorId={company.id} dealerNames={dealerNames} rooms={rooms} />
       </div>
     </article></div>)}</div> : <Empty title="Inga spelbord än" text="Spelbord som skapas syns här." />}
     <Card title="Bolaget"><Rows>{companyLinks(company.id).map(link => <Row key={link.label} href={link.href} title={link.label} text={link.text} action={<span aria-hidden="true">→</span>} />)}</Rows></Card>
