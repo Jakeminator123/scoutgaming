@@ -18,18 +18,20 @@ export function isInternalAdminPathname(pathname){
   return /^\/admin(?:\/|$)/.test(pathname)&&!/^\/admin\/lobby(?:\/|$)/.test(pathname);
 }
 
-// Admins Next-sidor ligger under /admin/ny medan bygget pågår (docs/plans/ADMIN-NY.md). Servern laddar varje sida, så en
-// ny sökväg är ett nytt dokument; i samma sökväg byts bara frågeparametrarna. Gamla Admin har inga sådana adresser.
-const ADMIN_NEXT_PAGE=/^\/admin\/ny(?=\/|$)/;
+// Admins sidor är Next-sidor (docs/plans/ADMIN-NY.md): servern laddar varje sida, så en ny sökväg är ett nytt dokument;
+// i samma sökväg byts bara frågeparametrarna. Verktygsytan (components/admin/tool-surface.tsx) slår på det. Gamla Admins
+// bunt, som ligger kvar tills den raderas, slår aldrig på det och byter sökväg i samma dokument som förut.
+let adminPagesAreDocuments=false;
+export function enableAdminDocuments(on=true){adminPagesAreDocuments=on;}
 export function leavesAdminNextPage(fromPathname,toPathname){
   const from=adminPathname(fromPathname);
-  return ADMIN_NEXT_PAGE.test(from)&&from!==adminPathname(toPathname);
+  return adminPagesAreDocuments&&isInternalAdminPathname(from)&&from!==adminPathname(toPathname);
 }
 
 // The eight menu pages, the three navs and Skapa demo (reached from Översikt). An unknown /admin path is 'unknown'.
-// A tool moved to a Next page keeps its route: /admin/ny/dealers/<id> is the dealer's page too.
+// A tool moved to a Next page keeps its route: /admin/dealers/<id> is the dealer's page too.
 export function parseAdminPath(pathname){
-  const match=adminPathname(pathname).replace(ADMIN_NEXT_PAGE,'/admin').match(/^\/admin(?:\/(dealers|scenes|material|companies|rooms|accounts|system|guide|lobby|demo)(?:\/([A-Za-z0-9][A-Za-z0-9._:-]{0,99}))?)?\/?$/);
+  const match=adminPathname(pathname).match(/^\/admin(?:\/(dealers|scenes|material|companies|rooms|accounts|system|guide|lobby|demo)(?:\/([A-Za-z0-9][A-Za-z0-9._:-]{0,99}))?)?\/?$/);
   if(!match)return {page:'unknown',id:''};
   const [,section,id='']=match;
   if(!section)return {page:'home',id:''};

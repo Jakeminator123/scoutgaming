@@ -5,10 +5,10 @@ motsvarar ett menyval och dess flikar. Orden förklaras i
 [ordlistan](../../../docs/TERMINOLOGI.md); Admins **Hjälp** (`/admin/guide`) är den korta
 versionen i produkten. Guiden citerar knapparna som de står i koden.
 
-## Nya Admin
+## Admin i dag
 
-Nya Admin ligger på `/admin/ny` och ersätter sidorna nedan del för del; vad som är flyttat står i
-[planens läge](../../../docs/plans/ADMIN-NY.md#läget). Där gäller två ord: en **scen** är en dealer med en
+Admin ligger på `/admin`. Vad som finns på varje sida står i
+[planens läge](../../../docs/plans/ADMIN-NY.md#läget). Två ord gäller överallt: en **scen** är en dealer med en
 bakgrund och ett bord, och ett **spelbord** är en scen hos ett bolag, med språk och insats.
 
 Kortaste vägen från ingenting till ett spelbart spelbord:
@@ -23,7 +23,8 @@ Kortaste vägen från ingenting till ett spelbart spelbord:
 Byta bakgrund eller bord på en scen: **Scener** → scenen → välj → **Spara**, och publicera sedan spelbordet på
 bolagets sida. Ladda upp en ny bakgrund under **Material**.
 
-Resten av guiden beskriver gamla Admin (`/admin`), som finns kvar tills allt är flyttat.
+Resten av guiden, från rubriken Menyn, beskriver gamla Admin, som inte längre nås. Avsnitten står kvar som underlag tills
+guiden är omskriven; adresserna i dem leder vidare till Admins sidor.
 
 ## Menyn
 

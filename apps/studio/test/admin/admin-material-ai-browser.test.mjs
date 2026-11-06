@@ -38,7 +38,7 @@ import {PortalShell} from './components/portal/portal-shell';
 import {MaterialUpload} from './components/admin/material-tools';
 import {MaterialReplace} from './components/admin/material-replace-tool';
 const role=location.search.includes('filter=bord')?'table':'background';
-createRoot(document.getElementById('root')).render(<PortalShell surface="admin" name="Scoutgaming" sub="Admin" navLabel="Admin" nav={[{id:'material',href:'/admin/ny/material',label:'Material',current:true}]}>
+createRoot(document.getElementById('root')).render(<PortalShell surface="admin" name="Scoutgaming" sub="Admin" navLabel="Admin" nav={[{id:'material',href:'/admin/material',label:'Material',current:true}]}>
   <MaterialUpload role={role}/><div className="room-card-foot"><MaterialReplace id="${HALL}" name="Hall" role="background"/></div></PortalShell>);`,
   resolveDir: studio, loader: 'tsx' }, bundle: true, write: false, outfile: resolve(studio, 'fixture.js'), platform: 'browser', format: 'iife', jsx: 'automatic', logLevel: 'silent',
   define: { 'process.env.NODE_ENV': '"production"', 'process.env.NEXT_PUBLIC_LAB_BASE_PATH': '"/studio"', 'process.env.NEXT_PUBLIC_ADMIN_WORKSPACE': '"0"' },
@@ -96,7 +96,7 @@ async function withPage(path, run) {
 
 const background = locator => locator.evaluate(node => getComputedStyle(node).backgroundColor);
 
-test('Skapa med AI opens the old dialog styled in the tool surface, with its cost line, and closes without a request', { skip }, () => withPage('/admin/ny/material', async (page, { sent }) => {
+test('Skapa med AI opens the old dialog styled in the tool surface, with its cost line, and closes without a request', { skip }, () => withPage('/admin/material', async (page, { sent }) => {
   const open = page.getByRole('button', { name: 'Skapa med AI' });
   await page.waitForFunction(() => [...document.querySelectorAll('button')].some(button => button.textContent?.includes('Skapa med AI') && !button.disabled));
   assert.equal(await open.evaluate(node => Boolean(node.closest('.admin-tool'))), true);
@@ -113,7 +113,7 @@ test('Skapa med AI opens the old dialog styled in the tool surface, with its cos
   assert.deepEqual(sent, [], 'opening and closing sends nothing');
 }));
 
-test('Ersätt shows the choice, then the server-checked plan, and Avbryt replaces nothing', { skip }, () => withPage('/admin/ny/material', async (page, { sent }) => {
+test('Ersätt shows the choice, then the server-checked plan, and Avbryt replaces nothing', { skip }, () => withPage('/admin/material', async (page, { sent }) => {
   await page.getByRole('button', { name: 'Ersätt' }).click();
   const choice = page.getByRole('dialog', { name: 'Ersätt Hall' });
   await choice.getByText('Scener som använder filen får den nya i stället.', { exact: false }).waitFor();
@@ -128,7 +128,7 @@ test('Ersätt shows the choice, then the server-checked plan, and Avbryt replace
   assert.equal(await page.locator('.material-replace h3').isVisible(), false, 'the library heading stays off the card');
 }));
 
-test('a table chooses Roulette before upload', { skip }, () => withPage('/admin/ny/material?filter=bord', async page => {
+test('a table chooses Roulette before upload', { skip }, () => withPage('/admin/material?filter=bord', async page => {
   await page.getByText('Bordsgrafiken registreras för Blackjack', { exact: false }).waitFor();
   assert.equal(await page.getByRole('button', { name: 'Skapa med AI' }).count(), 0, 'tables have no AI here');
   await page.getByRole('button', { name: 'Roulette' }).click();

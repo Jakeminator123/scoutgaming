@@ -19,3 +19,4 @@ export function companyFor(catalog: { operators: AdminOperator[] }, segment: str
 export function tablePublishable(room: AdminRoom): boolean;
 export function tablePublishHint(room: AdminRoom): string;
 export function tableCards(catalog: { rooms: AdminRoom[] }, operator: AdminOperator): TableCard[];
+export { movedPage } from './old-links.mjs';

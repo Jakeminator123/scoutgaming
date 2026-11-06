@@ -20,7 +20,7 @@ async function page(filter) {
     '@/components/admin/material-tools': { MaterialUpload: ({ role }) => { seen.uploads.push(role); return React.createElement('i', { 'data-upload': role }); },
       MaterialRemove: ({ name, target }) => { seen.removes.push({ name, target }); return React.createElement('i', { 'data-remove': target.id }); } },
     '@/lib/admin-pages': { readAdminSaved: async () => ({ project, projectRevision: 'rev-9' }), readAdminDealerStudios: async () => ({ states: [], failed: [] }) } };
-  const Page = jsxRequire(import.meta.url, overrides)('../../app/admin/ny/material/page.tsx').default;
+  const Page = jsxRequire(import.meta.url, overrides)('../../app/admin/material/page.tsx').default;
   return { html: renderToStaticMarkup(await Page({ searchParams: Promise.resolve({ filter }) })), seen };
 }
 
@@ -38,7 +38,7 @@ test('Bord laddas upp som bord, och Stol har ingen uppladdning och ingen väg ti
   assert.deepEqual((await page('bord')).seen.uploads, ['table']);
   const chair = await page('stol');
   assert.deepEqual(chair.seen.uploads, []);
-  assert.doesNotMatch(chair.html, /gamla Admin|href="\/admin\/material/);
+  assert.doesNotMatch(chair.html, /gamla Admin/);
   assert.match(chair.html, /Stolar laddas inte upp\. En scen har dealer, bakgrund, bord och detaljer, ingen stol\./);
 });
 

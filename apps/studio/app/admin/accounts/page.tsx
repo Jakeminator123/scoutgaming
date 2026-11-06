@@ -1,8 +1,9 @@
 import { NewPlayerButton, PlayerActions } from '@/components/admin/account-tools';
-import { accountTabs, accountsHref, playerList, PLAYER_LIST_LIMIT, searchTerm } from '@/components/admin/admin-accounts.mjs';
+import { accountTabs, accountsHref, movedPage, playerList, PLAYER_LIST_LIMIT, searchTerm } from '@/components/admin/admin-accounts.mjs';
 import '@/components/admin/admin-overview.css';
 import { AdminSearch } from '@/components/admin/admin-search';
 import { AdminTabs } from '@/components/admin/admin-tabs';
+import { redirect } from 'next/navigation';
 import { Badge, Card, Empty, Note, Page } from '@/components/portal/ui';
 import { adminSession } from '@/lib/admin-pages';
 import { readAdminApi, tryAdminRead } from '@/lib/admin-reads';
@@ -10,10 +11,12 @@ import { readAdminApi, tryAdminRead } from '@/lib/admin-reads';
 export const dynamic = 'force-dynamic';
 
 // Konton: Spelare. Listan läses och söks på servern; sökordet kommer ur adressen. Åtgärderna är klientdelar per rad.
-export default async function AdminPlayersPage({ searchParams }: { searchParams: Promise<{ q?: string | string[] }> }) {
+export default async function AdminPlayersPage({ searchParams }: { searchParams: Promise<{ q?: string | string[]; flik?: string | string[] }> }) {
+  const moved = movedPage('accounts', await searchParams);
+  if (moved) redirect(moved);
   await adminSession();
   const term = searchTerm((await searchParams).q);
-  const list = playerList(await tryAdminRead('admin/ny players', () => readAdminApi('players')), term);
+  const list = playerList(await tryAdminRead('admin players', () => readAdminApi('players')), term);
   return <Page title="Konton" intro="Spelarnas konton. Skapa en spelare, spärra eller öppna ett konto, byt lösenord eller stäng ett konto för gott." actions={list?.manage ? <NewPlayerButton /> : undefined}>
     <AdminTabs label="Konton" items={accountTabs('players')} />
     <Card title="Spelare">

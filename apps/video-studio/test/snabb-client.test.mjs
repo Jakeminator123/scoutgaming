@@ -56,5 +56,5 @@ test('error codes become Swedish sentences and a step error becomes one line for
   assert.match(snabbStepError('studio_bank_missing: paow'), /Filmbanken saknas/);
   assert.equal(snabbStepError(null), null);
   assert.equal(paidCredits([{ entries: [{ type: 'PLAN', credits: 8 }, { type: 'BETALT', credits: 8 }, { type: 'BETALT', credits: null }] }, null, { entries: [{ type: 'BETALT', credits: 252 }] }]), 260);
-  assert.deepEqual({ ...snabbAdminLinks('anna-2') }, { dealer: '/admin/ny/dealers/anna-2', spelbord: '/admin/ny/dealers/anna-2/anvands' });
+  assert.deepEqual({ ...snabbAdminLinks('anna-2') }, { dealer: '/admin/dealers/anna-2', spelbord: '/admin/dealers/anna-2/anvands' });
 });

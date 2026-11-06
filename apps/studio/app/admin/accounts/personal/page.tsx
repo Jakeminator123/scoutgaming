@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic';
 // Konton: Personal. Scoutgamings egna konton; bolagens medlemmar hör till Bolag.
 export default async function AdminStaffPage() {
   const session = await adminSession();
-  const staff = staffList(await tryAdminRead('admin/ny users', () => readAdminApi('users')), String(session.session.user ?? ''));
+  const staff = staffList(await tryAdminRead('admin users', () => readAdminApi('users')), String(session.session.user ?? ''));
   return <Page title="Konton" intro="Scoutgamings konton. Ett konto ger åtkomst till Admin, Partnerportalen och spelet. Bjud in med e-post; mottagaren väljer sitt lösenord via mejlet." actions={<InviteStaffButton />}>
     <AdminTabs label="Konton" items={accountTabs('staff')} />
     <Card title="Personal" aside={staff ? plural(staff.length, 'konto', 'konton') : undefined}>

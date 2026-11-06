@@ -1,6 +1,7 @@
-import { gameStatus, INTERNAL_LOBBY_HREF, proofRooms, proofShoes, proofStatus, shoeProof, shoeStatus, systemTools } from '@/components/admin/admin-system.mjs';
+import { gameStatus, INTERNAL_LOBBY_HREF, movedPage, proofRooms, proofShoes, proofStatus, shoeProof, shoeStatus, systemTools } from '@/components/admin/admin-system.mjs';
 import { plural } from '@/components/admin/admin-overview.mjs';
 import '@/components/admin/admin-overview.css';
+import { redirect } from 'next/navigation';
 import { Badge, Btn, Card, Empty, KV, Note, Page, Row, Rows } from '@/components/portal/ui';
 import { adminSession, readAdminCatalog } from '@/lib/admin-pages';
 import { readAdminApi, tryAdminRead } from '@/lib/admin-reads';
@@ -8,18 +9,20 @@ import { readAdminApi, tryAdminRead } from '@/lib/admin-reads';
 export const dynamic = 'force-dynamic';
 
 // System: Drift. Läsande. Spelintegriteten läser hela auditkedjan, så den hämtas först när ett spelbord väljs.
-export default async function AdminSystemPage({ searchParams }: { searchParams: Promise<{ spelbord?: string | string[]; sko?: string | string[] }> }) {
+export default async function AdminSystemPage({ searchParams }: { searchParams: Promise<{ spelbord?: string | string[]; sko?: string | string[]; flik?: string | string[] }> }) {
+  const moved = movedPage('system', await searchParams);
+  if (moved) redirect(moved);
   await adminSession();
   const [overview, shoes, catalog, query] = await Promise.all([
-    tryAdminRead('admin/ny overview', () => readAdminApi('overview')), tryAdminRead('admin/ny shoes', () => readAdminApi('shoes')),
-    tryAdminRead('admin/ny catalog', readAdminCatalog), searchParams,
+    tryAdminRead('admin overview', () => readAdminApi('overview')), tryAdminRead('admin shoes', () => readAdminApi('shoes')),
+    tryAdminRead('admin catalog', readAdminCatalog), searchParams,
   ]);
   const game = gameStatus(overview), deck = shoeStatus(shoes);
   const rooms = catalog ? proofRooms(catalog.administration) : null;
   const chosen = rooms?.find(room => room.id === query.spelbord) ?? null;
   // En läsning ger både kedjan, spelbordets skor och, när en sko är vald, skons bevis.
   const shoeId = chosen && typeof query.sko === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(query.sko) ? query.sko : '';
-  const reading = chosen ? await tryAdminRead('admin/ny shared-table-proof', () => readAdminApi(`shared-table-proof?roomId=${encodeURIComponent(chosen.id)}${shoeId ? `&shoeId=${encodeURIComponent(shoeId)}` : ''}`)) : null;
+  const reading = chosen ? await tryAdminRead('admin shared-table-proof', () => readAdminApi(`shared-table-proof?roomId=${encodeURIComponent(chosen.id)}${shoeId ? `&shoeId=${encodeURIComponent(shoeId)}` : ''}`)) : null;
   const proof = chosen ? proofStatus(reading, chosen.id) : null, shoeRows = chosen ? proofShoes(reading, chosen.id) : [], shoe = chosen && shoeId ? shoeProof(reading, chosen.id, shoeId) : null;
   return <Page title="System" intro="Spelstatus, kortlekar och spelintegritet." actions={<Btn href={INTERNAL_LOBBY_HREF}>Intern lobby</Btn>}>
     <div className="grid c2">
@@ -54,7 +57,7 @@ export default async function AdminSystemPage({ searchParams }: { searchParams: 
       </div> : null}
     </Card>
     <Card title="Verktyg">
-      <Rows className="admin-links">{systemTools.map(tool => <Row key={tool.id} title={tool.title} text={tool.text} href={tool.href} action={tool.old ? <span className="small muted">Gamla Admin<span aria-hidden="true"> ↗</span></span> : <span className="small muted">Öppna</span>} />)}</Rows>
+      <Rows className="admin-links">{systemTools.map(tool => <Row key={tool.id} title={tool.title} text={tool.text} href={tool.href} action={<span className="small muted">Öppna</span>} />)}</Rows>
     </Card>
   </Page>;
 }

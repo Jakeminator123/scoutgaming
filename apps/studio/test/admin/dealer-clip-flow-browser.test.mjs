@@ -23,7 +23,7 @@ const flow = [
 let bundle;
 const fixtureBundle = () => bundle ??= build({ stdin: { contents: `import React from 'react';import {createRoot} from 'react-dom/client';
 import {ClipFlowView} from './components/admin/dealer-clip-flow';
-createRoot(document.getElementById('root')).render(<div className="partner-portal"><ClipFlowView flow={${JSON.stringify(flow)}} mapHref="/admin/ny/dealers/nora/karta"/></div>);`,
+createRoot(document.getElementById('root')).render(<div className="partner-portal"><ClipFlowView flow={${JSON.stringify(flow)}} mapHref="/admin/dealers/nora/karta"/></div>);`,
   resolveDir: studio, loader: 'tsx' }, bundle: true, write: false, outfile: resolve(studio, 'fixture.js'), platform: 'browser', format: 'iife', jsx: 'automatic', logLevel: 'silent',
   define: { 'process.env.NODE_ENV': '"production"' }, alias: { react: resolve(studio, 'node_modules/react'), 'react-dom': resolve(studio, 'node_modules/react-dom') },
   plugins: [{ name: 'fixture-css', setup(builder) {
@@ -48,7 +48,7 @@ async function withPage(run) {
     });
     const page = await context.newPage();
     page.setDefaultTimeout(15000); page.on('pageerror', error => failures.push(error));
-    await page.goto(origin + '/admin/ny/dealers/nora');
+    await page.goto(origin + '/admin/dealers/nora');
     await run(page, { media });
     await context.close();
     assert.deepEqual(failures, []);
@@ -62,12 +62,12 @@ test('a click on a clip opens it to the right with one sentence about when it is
   const panel = page.getByRole('complementary', { name: 'Klipp: Plats 1' });
   await panel.getByText('När ett kort delas till spelarplats 1.').waitFor();
   await panel.getByRole('img', { name: 'Klippet kunde inte spelas' }).waitFor();
-  assert.equal(await panel.getByRole('link', { name: 'Byt eller ändra' }).getAttribute('href'), '/admin/ny/dealers/nora/karta');
+  assert.equal(await panel.getByRole('link', { name: 'Byt eller ändra' }).getAttribute('href'), '/admin/dealers/nora/karta');
   assert.equal(await page.getByRole('button', { name: 'Plats 1', exact: true }).getAttribute('aria-pressed'), 'true');
   await panel.getByRole('button', { name: 'Nästa klipp' }).click();
   const missing = page.getByRole('complementary', { name: 'Klipp: Plats 2' });
   await missing.getByRole('img', { name: 'Klipp saknas' }).waitFor();
-  assert.equal(await missing.getByRole('link', { name: 'Lägg till klipp' }).getAttribute('href'), '/admin/ny/dealers/nora/karta?flik=klipp&panel=intake');
+  assert.equal(await missing.getByRole('link', { name: 'Lägg till klipp' }).getAttribute('href'), '/admin/dealers/nora/karta?flik=klipp&panel=intake');
   await missing.getByRole('button', { name: 'Stäng' }).click();
   assert.equal(await page.getByRole('complementary').count(), 0);
   assert.ok(media.includes('/media/plats-1.mp4'));

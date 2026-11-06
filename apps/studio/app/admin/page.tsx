@@ -16,11 +16,11 @@ const hint = (text: string) => <span className="admin-hint">{text}</span>;
 export default async function AdminOverviewPage() {
   await adminSession();
   const [catalog, saved, videos, overview] = await Promise.all([
-    tryAdminRead('admin/ny catalog', readAdminCatalog), tryAdminRead('admin/ny project', readAdminSaved),
-    tryAdminRead('admin/ny videos', readAdminVideos), tryAdminRead('admin/ny overview', () => readAdminApi('overview')),
+    tryAdminRead('admin catalog', readAdminCatalog), tryAdminRead('admin project', readAdminSaved),
+    tryAdminRead('admin videos', readAdminVideos), tryAdminRead('admin overview', () => readAdminApi('overview')),
   ]);
   const administration = catalog?.administration ?? null;
-  const gaps = saved && videos ? await tryAdminRead('admin/ny coverage', async () => clipGaps(saved.project.dealers, (id: string) => dealerCoverage(saved.project, videos, id))) : null;
+  const gaps = saved && videos ? await tryAdminRead('admin coverage', async () => clipGaps(saved.project.dealers, (id: string) => dealerCoverage(saved.project, videos, id))) : null;
   const counts = administration ? overviewCounts(administration) : null;
   const players = wholeNumber(overview?.players);
   const waiting = administration ? waitingRows(administration, gaps) : [];

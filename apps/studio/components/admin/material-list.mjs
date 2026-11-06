@@ -63,3 +63,6 @@ export function materialRows({ filter, states, assets, lanes = [] }) {
 
 /** "4 rörelseklipp" på bakgrundens kort; inget när bakgrunden står still. */
 export const motionText = count => count ? `${count} rörelseklipp` : null;
+
+// Gamla val i adressen leder till sidans egen adress (old-links.mjs).
+export { movedPage } from './old-links.mjs';

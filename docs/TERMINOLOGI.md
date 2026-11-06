@@ -2,7 +2,7 @@
 
 Det här är repots enda ordlista. Samma sak ska heta samma sak i Admin, partnerportalen, lobbyn, dokumenten och koden. Listan beskriver orden som koden och UI faktiskt använder (Jakobs beslut 2026-11-05): ändras ett ord i koden ändras listan i samma leverans, och listan rättar inte koden. Kolumnen *Ord i UI* är orden UI visar. Kod och kommentarer får behålla sina kodnamn, men förklarar dem med samma ord. Ett kodnamn byts bara tillsammans med sina konsumenter och lagrade data.
 
-Ytor: Admin används av Scoutgamings personal (nya Admin på `/admin/ny`, gamla Admin på `/admin` tills den är ersatt), partnerportalen `/partner/<bolag>` av bolagets team, lobbyn `/lobby` och spelet `/game?game=…` av spelaren.
+Ytor: Admin används av Scoutgamings personal (nya Admin på `/admin`, gamla Admin på `/admin` tills den är ersatt), partnerportalen `/partner/<bolag>` av bolagets team, lobbyn `/lobby` och spelet `/game?game=…` av spelaren.
 
 Produkten har sju begrepp för användaren: **Bolag**, **Spelbord**, **Scen**, **Dealer**, **Material**, **Publicera** samt **Konto, team och spelare**. Allt annat är delar av dem eller interna begrepp.
 

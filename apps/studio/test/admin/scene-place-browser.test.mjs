@@ -25,7 +25,7 @@ const catalog = { schemaVersion: 1, source: 'registered', administration: { revi
 const fixtureBundle = () => build({ stdin: { contents: `import React from 'react';import {createRoot} from 'react-dom/client';
 import {PortalShell} from './components/portal/portal-shell';
 import {ScenePlaceTool} from './components/admin/scene-place-tool';
-createRoot(document.getElementById('root')).render(<PortalShell surface="admin" name="Scoutgaming" sub="Admin" navLabel="Admin" nav={[{id:'scenes',href:'/admin/ny/scenes',label:'Scener',current:true}]}><ScenePlaceTool sceneId="scene-a" name="Scene A" standard/></PortalShell>);`,
+createRoot(document.getElementById('root')).render(<PortalShell surface="admin" name="Scoutgaming" sub="Admin" navLabel="Admin" nav={[{id:'scenes',href:'/admin/scenes',label:'Scener',current:true}]}><ScenePlaceTool sceneId="scene-a" name="Scene A" standard/></PortalShell>);`,
   resolveDir: studio, loader: 'tsx' }, bundle: true, write: false, outfile: resolve(studio, 'fixture.js'), platform: 'browser', format: 'iife', jsx: 'automatic', logLevel: 'silent',
   define: { 'process.env.NODE_ENV': '"production"', 'process.env.NEXT_PUBLIC_LAB_BASE_PATH': '"/studio"', 'process.env.NEXT_PUBLIC_ADMIN_WORKSPACE': '"0"' },
   alias: { react: resolve(studio, 'node_modules/react'), 'react-dom': resolve(studio, 'node_modules/react-dom') },
@@ -64,7 +64,7 @@ test('Bordets plats visar gamla Admins placeringsverktyg i skalet, utan fel och 
     });
     const page = await context.newPage();
     page.setDefaultTimeout(15000); page.on('pageerror', error => failures.push(error));
-    await page.goto(origin + '/admin/ny/scenes/scene-a/plats');
+    await page.goto(origin + '/admin/scenes/scene-a/plats');
     await page.getByRole('heading', { level: 1, name: 'Bordets plats' }).waitFor();
     await page.getByText('Scenen följer Standard 4', { exact: false }).waitFor();
     const edit = page.locator('.admin-tool').getByRole('button', { name: /Redigera gemensam/ });
@@ -72,7 +72,7 @@ test('Bordets plats visar gamla Admins placeringsverktyg i skalet, utan fel och 
     assert.equal(await page.getByRole('button', { name: 'Spara', exact: true }).isDisabled(), true);
     await edit.click();
     await page.locator('.admin-tool').getByRole('button', { name: 'Avsluta redigering' }).waitFor();
-    assert.equal(await page.getByRole('link', { name: 'Scene A' }).getAttribute('href'), '/admin/ny/scenes/scene-a');
+    assert.equal(await page.getByRole('link', { name: 'Scene A' }).getAttribute('href'), '/admin/scenes/scene-a');
     await context.close();
     assert.deepEqual(sent, [], 'inget skickas utan Spara');
     assert.deepEqual(failures, []);

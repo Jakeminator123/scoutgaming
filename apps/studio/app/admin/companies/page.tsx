@@ -1,11 +1,14 @@
 import { Badge, Btn, Empty, Page, Row, Rows, TechnicalDetails } from '@/components/portal/ui';
-import { NEW_COMPANY_HREF, archivedCompanies, companyList } from '@/components/admin/admin-companies.mjs';
+import { NEW_COMPANY_HREF, archivedCompanies, companyList, movedPage } from '@/components/admin/admin-companies.mjs';
 import { ArchivedCompanyRemove } from '@/components/admin/archived-company-remove';
+import { redirect } from 'next/navigation';
 import { readAdminCatalog } from '@/lib/admin-pages';
 
 export const dynamic = 'force-dynamic';
 
-export default async function AdminCompaniesPage() {
+export default async function AdminCompaniesPage({ searchParams }: { searchParams?: Promise<{ view?: string | string[] }> }) {
+  const moved = movedPage('companies', await searchParams);
+  if (moved) redirect(moved);
   const { administration } = await readAdminCatalog();
   const companies = companyList(administration), archived = archivedCompanies(administration);
   return <Page title="Bolag" intro="Ett bolag har spelbord. Ett spelbord är en scen hos bolaget, med språk och insats. Öppna bolaget för att publicera, pausa eller ändra dess spelbord." actions={<Btn href={NEW_COMPANY_HREF} tone="primary">Nytt bolag</Btn>}>

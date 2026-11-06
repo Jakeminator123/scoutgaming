@@ -78,7 +78,7 @@ De syns aldrig i gränssnittet och används inte i nya filnamn. [TERMINOLOGI.md]
 Verktyg som flyttas oförändrat från `client/admin` står i verktygsytan (`components/admin/tool-surface.tsx`):
 
 - Ytans stilmall är gamla Admins, kompilerad av `tools/admin-tool-css.cjs`. Den laddas bara av sidor som använder ytan;
-  `tools/check-admin-build.mjs` fäller bygget om en sida utanför `/admin/ny` gör det.
+  `tools/check-admin-build.mjs` fäller bygget om en sida utanför `/admin` gör det.
 - Allt utan klass i första ledet, som förflygningen, gäller bara inne i ytan. Elementreglerna i `portal.css` och
   `app/globals.css` gäller inte där: de bär `:where(:not(.admin-tool *))`, som inte ändrar deras specificitet.
 - Ett verktyg som ska synas i portalens sidmall läggs i en egen yta, till exempel knappen i sidans åtgärder.
@@ -97,30 +97,38 @@ Verktyg som flyttas oförändrat från `client/admin` står i verktygsytan (`com
 
 ## Läget
 
-Nya Admin ligger på `/admin/ny` (`apps/studio/app/admin/ny`, `apps/studio/components/admin`). Gamla Admin står kvar på
-`/admin` tills allt nedan är flyttat. Tabellen är nuläget; ändra den i samma PR som flyttar en del.
+Admin ligger på `/admin` (`apps/studio/app/admin`, `apps/studio/components/admin`). Adressen under bygget,
+`/admin/ny/...`, och gamla Admins adresser leder vidare till sidorna (`apps/studio/lib/admin-old-addresses.mjs`,
+`apps/studio/components/admin/old-links.mjs`). Gamla Admins sidor nås inte längre. Rutten
+`apps/studio/app/admin/[...path]/route.ts` bär bara katalogen och filerna (`_data`, `_assets`) och den interna
+lobbyn (`/admin/lobby`).
 
-| Del | Finns i nya Admin | Finns bara i gamla Admin |
-| --- | --- | --- |
-| Översikt | Väntelistan, med rader som leder till nya sidor | |
-| Dealers | Listan, Klipp, Röst och persona, Används av (spelbord, scener, krav för spel, klipp och kategorier, Ta bort), Ny dealer från foto (`/snabb`), Sätt vid bord | Ny dealer utan foto |
-| Scener | Listan med märket Standard 4 eller Blandad, scenens sida (namn, bakgrund, bord, förhandsbild, Ta bort), Arkiv med Ta bort | Ny scen utan dealer; placeringsverktyget för finjustering |
-| Material | Listan, Ladda upp och Ta bort för bakgrund och bord | Skapa med AI, Ersätt, stolar, bord för roulette |
-| Bolag | Listan, Nytt bolag, Nytt spelbord, Publicera, spelinställningar (språk, insats), öppna och pausa, Ta bort spelbord, Dealers och scener, Team, Inställningar | Arkiverade bolag |
-| Konton | Läsning | Allt som ändrar: ny spelare, spärra, byt lösenord, bjud in och ändra personal |
-| System | Läsning av drift | AI-agenter, Integration (API-nycklar), Skapa demo, Beroenden, skobevisens detaljer, interna lobbyn |
+| Del | Finns i Admin |
+| --- | --- |
+| Översikt | Väntelistan, med rader som leder till sidorna |
+| Dealers | Listan; Klipp som spelets gång, med klippet till höger och Spela alla; Ändra klipp (klippkartan); Röst och persona; Används av (spelbord, scener, krav för spel, klipp och kategorier, Ta bort); Ny dealer från foto (`/snabb`); Ny dealer med egna klipp; Sätt vid bord |
+| Scener | Listan med märket Standard 4 eller Blandad; Ny scen; scenens sida (namn, bakgrund, bord, förhandsbild, Ta bort); Finjustera bordets plats; Arkiv med Ta bort |
+| Material | Listan; Ladda upp och Ta bort; Skapa med AI; Ersätt; bord för blackjack eller roulette |
+| Bolag | Listan; Nytt bolag; Nytt spelbord; Demolänk; Publicera; spelinställningar (språk, insats); öppna och pausa; Ta bort spelbord; Dealers och scener; Team; Inställningar; Arkiverade bolag med Ta bort |
+| Konton | Spelare: Ny spelare, Spärra eller Öppna, Byt lösenord, Stäng för gott. Personal: Bjud in, Skicka mejl, Ta bort |
+| System | Spelstatus, kortlekar och spelintegritet med skobevisen; AI-agenter; Integration (API-nycklar); den interna lobbyn |
+
+Det som inte flyttades, med flit: Beroenden (dealerns Används av, scenens sida och Ta bort-kontrollerna svarar på
+samma sak), en scen utan spelbord (Ny scen och Nytt spelbord skapar scenen i samma steg), Återställ för arkiverade
+bolag (Jakobs beslut 4 november: det arkiverade kan bara tas bort) och stolar (en scen har ingen stol).
 
 Avsteg från sidkartan, beslutade av Jakob 6 november: språk, insatsprofil och öppna eller pausa ändras på bolagets
 spelbordskort i Admin, inte i Partnerportalen. Talverktygens kod ligger kvar oanvänd tills talet är beslutat.
 
-Före raderingen i steg 3 återstår också, utöver tabellen:
+Kvar av steg 3:
 
-- Flytta det nya Admin lånar ur `client/admin` (klippkartan, raderingsdialogen, uppladdningsrutan och deras moduler),
-  verktygsytans stilmall och proven som hör till.
-- Flytta assistentens chattimport och dess byggsteg (`client/build.mjs`, `public/assistant-widget.js`).
-- Byta adressen till `/admin` (`ADMIN_BASE` i `components/admin/admin-menu.mjs`) och krympa den gamla rutten till
-  `_data`, `_assets` och `lobby`.
-- Rätta Atlas-ankarna i `tools/system-map/relations.json` som pekar in i `client/admin`, i samma PR som flyttar filen.
+- Flytta det Admin lånar ur `client/admin` (klippkartan, dialogerna, uppladdningen och deras moduler),
+  verktygsytans stilmall och proven som hör till, och rätta Atlas-ankarna i `tools/system-map/relations.json` i
+  samma PR.
+- Radera det bara gamla Admin använde: resten av `client/admin`, de gamla Admin-komponenterna i `components/`,
+  klientmodulerna i `lib/`, Admins del av esbuild-bygget och proven för dem. Assistentens chattimport och dess
+  byggsteg (`client/build.mjs`, `public/assistant-widget.js`) flyttas först.
+- Skriva om användarguiden (`apps/studio/docs/README.md`), som från rubriken Menyn fortfarande beskriver gamla Admin.
 
 ## Kända fel att inte bygga in igen
 
