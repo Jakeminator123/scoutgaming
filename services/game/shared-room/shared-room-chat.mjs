@@ -126,9 +126,10 @@ function rejection(error, aborted) {
 }
 
 export function createSharedRoomChat({ service, origin, engineOrigin = origin, settingsProvider = null, decide = openClawChat,
-  fetchImpl = fetch, now = Date.now, cooldownMs = 10000, maxBodyBytes = 8192, historyChars = 8000, speech = null, react = null } = {}) {
+  fetchImpl = fetch, now = Date.now, cooldownMs = 10000, maxBodyBytes = 8192, historyChars = 8000, speech = null, react = null, reactionWaitMs = 4000 } = {}) {
   const exact = value => { try { return new URL(value).origin === value; } catch { return false; } };
   if (!exact(origin) || !exact(engineOrigin) || typeof service?.chatMember !== 'function' || typeof service?.chatContext !== 'function' || typeof service?.emitChat !== 'function'
+    || !Number.isSafeInteger(reactionWaitMs) || reactionWaitMs < 0 || reactionWaitMs > 30000
     || typeof decide !== 'function' || (settingsProvider !== null && typeof settingsProvider !== 'function')
     || (speech !== null && typeof speech !== 'function') || (react !== null && typeof react !== 'function')) {
     throw new TypeError('Explicit shared room chat service and origins required');
@@ -238,13 +239,23 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
       if (signal.aborted) fail('shared_room_chat_cancelled');
       const text = decision?.kind === 'generatedText' && typeof decision.exactText === 'string' ? decision.exactText : null;
       const speechStream = text && decision.speechStream ? decision.speechStream : null;
-      let reaction = reactionPromise ? await reactionPromise : null;
-      if (reaction) {
+      const confirmReaction = async value => {
+        if (!value) return null;
         try {
           const fresh = await readStatus('reaction');
-          if (fresh.binding.packageRevision !== context.binding.packageRevision
-            || !currentChatReaction(reaction, fresh.snapshot, context.presentationContext, now())) reaction = null;
-        } catch { reaction = null; }
+          return fresh.binding.packageRevision === context.binding.packageRevision
+            && currentChatReaction(value, fresh.snapshot, context.presentationContext, now()) ? value : null;
+        } catch { return null; }
+      };
+      // The answer and its speech wait at most reactionWaitMs for the optional reaction. A slower reaction is
+      // confirmed against a fresh read and sent to the room's sockets (the asker's included) after the answer.
+      let reaction = null, lateReaction = null;
+      if (reactionPromise) {
+        let timer;
+        const settled = await Promise.race([reactionPromise.then(value => ({ value })),
+          new Promise(resolve => { timer = setTimeout(resolve, reactionWaitMs, null); })]);
+        clearTimeout(timer);
+        if (settled) reaction = await confirmReaction(settled.value); else lateReaction = reactionPromise;
       }
       if (signal.aborted) fail('shared_room_chat_cancelled');
       stream.frame({ type: 'result', decision: { kind: text ? 'generatedText' : 'silence', requestId: input.requestId,
@@ -269,7 +280,8 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
             recipient => selected.service.issue(speechStream, { ...recipient, check: fresh(recipient) }));
         } catch {}
       }
-      if (reaction) try { service.emitReaction?.(roomId, reaction); } catch {}
+      if (reaction) { try { service.emitReaction?.(roomId, reaction); } catch {} }
+      else if (lateReaction) void lateReaction.then(confirmReaction).then(value => { if (value) service.emitReaction?.(roomId, value); }).catch(() => {});
     } catch (error) {
       if (owner && !delivered) cancelSpeech(ports, owner);
       const [status, code] = rejection(error, signal.aborted);

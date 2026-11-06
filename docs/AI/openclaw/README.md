@@ -38,6 +38,9 @@ och en beskrivning av **vad klippet visar och när det passar**, exempelvis
 i Admins körregler; utan den deltar klippet inte i chatturvalet. En beskrivning
 som bara upprepar klippets etikett, filnamn eller UUID räknas inte. Persona styr
 ton bland tillåtna alternativ. Vid osäkerhet väljer Director ingen reaktion.
+Rådet får högst 8 s, räknat från dealerns svar (rumsläsning och paket ungefär 1,5 s,
+Directorn 1,5–3,2 s). Svaret och talet väntar högst 4 s på reaktionen. En senare
+reaktion kontrolleras mot ett färskt läge och skickas sedan till bordets uttag.
 
 Filnamn och namn som `v3` är inte instruktioner. Mediestandardens V3,
 `assetVersion`, JSON-formatets `schemaVersion`, dealer-ID och paketrevision
