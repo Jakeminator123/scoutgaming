@@ -662,6 +662,69 @@ await import(`./${choice}.mjs`);
         self.assertFalse(graph.safe_path(self.root, "apps/ui/link.mjs"))
         self.assertNotIn("apps/ui/link.mjs", {n["id"] for n in self.build()["nodes"]})
 
+    def illustrated_fixture(self):
+        manifest = self.relation_fixture()
+        graph = manifest['graphs'][0]
+        graph['presentation'] = 'illustrated'
+        graph['edges'][0]['kind'] = 'Data'
+        for node in graph['nodes']:
+            node.update(runtime='Fixture process', isolation='Code boundary',
+                        description='Hand-reviewed explanation', illustration='service')
+        other = deepcopy(graph)
+        other.update(id='another-illustration', title='Another illustration')
+        manifest['graphs'].append(other)
+        return manifest
+
+    def test_illustrated_navigation_tracks_relocated_and_broken_source_anchors(self):
+        manifest = self.illustrated_fixture()
+        self.add({'apps/ui/main.mjs': '// relocated\n\nrun();\n',
+                  'test/feature/caller.mjs': "import '../../apps/ui/main.mjs';\n",
+                  'tools/system-map/relations.json': json.dumps(manifest)})
+        self.command('-c', 'user.name=System Map Fixture', '-c', 'user.email=fixture@example.invalid',
+                     '-c', 'commit.gpgSign=false', 'commit', '--quiet', '-m', 'illustrated fixture')
+        for text, status, exit_code in [('// relocated\n\nrun();\n', 'anchored', 0),
+                                        ('different();', 'needs-review', 1),
+                                        ('run();\nrun();', 'needs-review', 1)]:
+            with self.subTest(status=status, text=text):
+                (self.root / 'apps/ui/main.mjs').write_text(text, encoding='utf-8')
+                self.assertEqual(self.invoke('--strict-anchors')[0], exit_code)
+                data = self.artifact_data()
+                for graph in data['graphs']:
+                    self.assertTrue(all(n['status'] == status for n in graph['nodes']))
+                    proof = graph['edges'][0]['evidence'][0]
+                    self.assertEqual(proof['line'], 3 if status == 'anchored' else None)
+                result = subprocess.run(['node', str(Path(__file__).with_name('fixtures') / 'ui.cjs'),
+                                         str(self.root / '.cache/system-map/index.html'), '--illustrated'],
+                                        capture_output=True, text=True, timeout=20)
+                self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_illustrated_manifest_rejects_unsupported_shapes_and_unbound_nodes(self):
+        for field, value in [('illustration', 'unknown'), ('illustration', []), ('runtime', ''),
+                             ('isolation', None), ('description', []), ('id', 'orphan')]:
+            manifest = self.illustrated_fixture()
+            manifest['graphs'][0]['nodes'][0][field] = value
+            self.write_relations(manifest)
+            status, _, error = self.invoke('--strict-anchors')
+            self.assertEqual(status, 2)
+            self.assertIn('relations.json:', error)
+        manifest = self.illustrated_fixture()
+        manifest['graphs'][0]['presentation'] = 'unknown'
+        self.write_relations(manifest)
+        self.assertEqual(self.invoke('--strict-anchors')[0], 2)
+
+    def test_hosting_configuration_anchors_are_read_from_tracked_bounded_sources(self):
+        manifest = self.relation_fixture()
+        manifest['graphs'][0]['edges'][0]['evidence'] = [
+            {'path': 'vercel.json', 'match': '"framework": "node"'},
+            {'path': 'ops/cloud/Dockerfile.game', 'match': 'CMD ["node", "server.mjs"]'}]
+        self.add({'vercel.json': '{\n"framework": "node"\n}',
+                  'ops/cloud/Dockerfile.game': 'CMD ["node", "server.mjs"]\n',
+                  'tools/system-map/relations.json': json.dumps(manifest)})
+        self.assertEqual(self.invoke('--strict-anchors')[0], 0)
+        self.assertEqual([p['line'] for p in self.artifact_data()['graphs'][0]['edges'][0]['evidence']], [2, 1])
+        (self.root / 'vercel.json').write_text('{}', encoding='utf-8')
+        self.assertEqual(self.invoke('--strict-anchors')[0], 1)
+
     def test_semantic_anchors_relocate_and_warn_or_fail_by_mode(self):
         manifest = self.relation_fixture()
         self.add({"apps/ui/main.mjs": "// moved\n\nrun();\n", "tools/system-map/relations.json": json.dumps(manifest)})

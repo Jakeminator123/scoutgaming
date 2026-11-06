@@ -52,6 +52,34 @@ generatorn med `--strict-anchors`. Brutna eller tvetydiga ankare stoppar kontrol
 förbrukade samband tas bort. Kontrollen låser inga produkter, filnamn eller
 antal samband och kräver inte att pensionerad implementation återinförs.
 
+### Spelkärna och drift
+
+Fliken **Spelkärna & drift** har två illustrerade kartor: V3:s regler,
+bordskoordinator, demo-wallet, presentation och overlay; samt webbläsare,
+Vercel, Render, Neon och Blob. Välj karta i listan och klicka på en del eller
+pil för fil/rad, förklaringen och befintliga provreferenser. Samma sök,
+relationsfilter, tangentbordsval och zoom används som i övriga Atlas.
+
+Kartorna byggs från `relations.json`, med `presentation: "illustrated"`.
+Varje nod har `runtime`, `isolation`, `description` och en tillåten
+`illustration`; varje nod måste ingå i ett samband med kodankare. SVG-formerna
+är bara illustrationer. Inga kopior av produktkod eller frysta radnummer
+läggs i gränssnittet. Även spårad `vercel.json` och Dockerfiles kan ge
+ankare som driftkonfiguration; sekretess- och storleksgränserna gäller även dem.
+
+Flyttade kodrader får nya länkar vid generering. Saknade eller tvetydiga
+ankare markerar både pilen och dess delar för granskning och stoppar strikt
+kontroll. Uppdatera eller pensionera sambandet tillsammans med kodändringen.
+Beskrivningarna är fortfarande handgranskade tolkningar: samma kodrad kan
+finnas kvar när beteendet runt den ändras. Ett matchande ankare betyder
+varken godkänt beteendetest eller observerad deploy. Befintliga prov visas
+som referenser, aldrig som gröna provresultat utan körbevis.
+
+**Isolering har flera betydelser:** den rena regelkärnan är ett kodansvar;
+koordinator, wallet och presentationsplan delar spelprocess. Overlayen kör
+i spelarens webbläsare även när källfilen ligger under `services/game/public`.
+Driftkartan visar repots konfiguration, inte vilka SHA:er som är live.
+
 ### Vad betyder varningarna, och kan de vara fel?
 
 Atlas är ett läs- och granskningsverktyg. **Det ersätter varken beteendetester,
