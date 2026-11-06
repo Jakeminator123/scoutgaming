@@ -3,6 +3,7 @@ import { createNeonProjectStore } from './neon-project-store.mjs';
 import { assertNativeStudioRequest, nativeStudioErrorResponse, studioNativeRuntime } from './studio-native-runtime.mjs';
 import { normalizeNativeStudioRequest } from './studio-native-request.mjs';
 import { movingSpeechBanksAllowed } from '../../../packages/presentation/contracts/dealer-speech-profile.mjs';
+import { SNABB_RESERVED_CODE, createSnabbReservations } from './snabb-reservation.mjs';
 
 const fail = (code, statusCode = 503) => { throw new StudioStorageError(code, statusCode); };
 const json = value => Response.json(value, { headers: {
@@ -44,9 +45,10 @@ function documentSession(session, scope) {
 // movingSpeechDealers: the dealers with a moving bank in this environment (movingDriftDealerIds); none when absent.
 // lobbyMediaAuto (lobbyMediaAutoScheduler, dealer-lobby-media-api.mjs): a dealer that gets its base loop in a save and
 // has no lobbymedia gets them after the response; absent, a save does nothing more.
-export function createStudioDocumentApi({ repository, authorize, config, validateProjectBindings, gamePolicy, mutationTransaction, movingSpeechDealers = () => [], lobbyMediaAuto } = {}) {
+export function createStudioDocumentApi({ repository, authorize, config, validateProjectBindings, gamePolicy, mutationTransaction, movingSpeechDealers = () => [], lobbyMediaAuto, reservations = null } = {}) {
   if (typeof authorize !== 'function' || !config) fail('studio_invalid_configuration');
   const scope = validateStudioScope(config.scope);
+  reservations ??= createSnabbReservations({ repository, scope });
   if (!['/api/admin', '/studio/api/admin'].includes(config.apiBase)) fail('studio_invalid_configuration');
   config = Object.freeze({ ...config, scope,
     allowedOrigins: Object.freeze([...config.allowedOrigins]), publicHosts: Object.freeze([...config.publicHosts]),
@@ -72,6 +74,15 @@ export function createStudioDocumentApi({ repository, authorize, config, validat
       // The active media adapter must validate exact IDs/families/hash bindings.
       if (typeof validateProjectBindings !== 'function') fail('studio_media_verifier_required');
       await validateProjectBindings(body.project);
+      // En dealer som läggs till får inte ha ett id som ett pågående snabbjobb har reserverat (snabb-reservation.mjs).
+      // Prövas inne i mutationen, efter spelmotorns kapabilitetskontroll (ingen SQL före den); det sparade projektet
+      // läses bara när utkastet innehåller ett reserverat id.
+      const assertReservations = async () => {
+        const reserved = await reservations.reserved((body.project?.dealers ?? []).map(row => row?.id));
+        if (!reserved.size) return;
+        const saved = new Set(((await store.load())?.dealers ?? []).map(row => row.id));
+        if ([...reserved.keys()].some(id => !saved.has(id))) fail(SNABB_RESERVED_CODE, 409);
+      };
       // The bank check is the server's, not only Admin's: the saved project is read only when a motion reference
       // would be refused without it, so an unchanged active profile (Dragan) stays saveable.
       const banks = movingSpeechDealers();
@@ -83,6 +94,7 @@ export function createStudioDocumentApi({ repository, authorize, config, validat
       const saved = await mutationTransaction(async () => {
         const current = await authorize(request);
         if (documentSession(current,scope) !== actor || current.role !== role) fail('studio_request_rejected',403);
+        await assertReservations();
         return store.save(body.project,body.expectedRevision);
       }, {presentationMutation:{kind:'project',value:body.project}});
       if (before) { try { lobbyMediaAuto.schedule({ request, dealerIds: lobbyMediaAuto.changes(before, saved) }); } catch { /* The save stands. */ } }

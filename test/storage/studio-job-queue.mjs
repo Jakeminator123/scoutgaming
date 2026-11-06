@@ -170,6 +170,9 @@ test('Studio queues a snabb chain in one transaction as the app role, lists it, 
   const listed = await store.listChain('snabb', kedja);
   assert.deepEqual(listed.map(row => row.payload.steg).sort(), ['dealer', 'import', 'klippkarta', 'plan', 'portratt']);
   assert.deepEqual(await store.listChainIds('snabb'), [kedja]);
+  // Provkedjan reserverar inget; en riktig kedja reserverar sitt dealer-id från Skapa dealern tills importen lyckats.
+  assert.deepEqual(await store.snabbReservations(['anna']), new Map());
+
   assert.deepEqual(await store.recentNames('snabb'), ['anna']);
   for (const steg of ['portratt', 'dealer', 'klippkarta', 'import']) {
     const job = await queue.claim(['snabb']);
@@ -178,6 +181,19 @@ test('Studio queues a snabb chain in one transaction as the app role, lists it, 
     await queue.finish(job, { status: 'succeeded' });
   }
   assert.equal(snabbChainView(await store.listChain('snabb', kedja), kedja).lage, 'klar');
+  // Den riktiga kedjan: bara planen reserverar inget; Skapa dealern köar resten, och id:t är reserverat tills importen lyckats.
+  const real = '6f1c2b3a-4d5e-4f60-8a71-000000000503';
+  const realPlan = { id: real, request: validateStudioJobRequest({ kind: 'snabb', payload: snabbPlanPayload({ kedja: real, namn: 'bea', etikett: 'Bea', prov: false, beskrivning: 'kvinna' }) }) };
+  await store.enqueueMany([realPlan], { actor: 'admin-qa' });
+  assert.deepEqual(await store.snabbReservations(['bea']), new Map(), 'only the plan: nothing paid is queued, nothing is reserved');
+  const planJob = await queue.claim(['snabb']);
+  assert.equal(planJob.id, real);
+  await queue.finish(planJob, { status: 'succeeded' });
+  const realSteps = snabbContinuation(await store.listChain('snabb', real), real, { tak: 1883 });
+  await store.enqueueMany(realSteps.map(({ id, payload }) => ({ id, request: validateStudioJobRequest({ kind: 'snabb', payload }) })), { actor: 'admin-qa' });
+  assert.deepEqual(await store.snabbReservations(['bea', 'anna']), new Map([['bea', real]]));
+  for (const steg of ['portratt', 'dealer', 'klippkarta', 'import']) { const job = await queue.claim(['snabb']); assert.equal(job.payload.steg, steg); await queue.finish(job, { status: 'succeeded' }); }
+  assert.deepEqual(await store.snabbReservations(['bea']), new Map(), 'released once the import succeeded');
   // The worker reads the chain's jobs as its own role (the cost cap reads their journals).
   assert.deepEqual((await queue.chainJobs('snabb', kedja)).map(row => [row.steg, row.status]).sort(), [['dealer', 'succeeded'], ['import', 'succeeded'], ['klippkarta', 'succeeded'], ['plan', 'succeeded'], ['portratt', 'succeeded']]);
 });

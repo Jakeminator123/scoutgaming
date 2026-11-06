@@ -102,6 +102,18 @@ export function createStudioJobStore({ repository, scope, newId = randomUUID } =
       return run(async client => (await query(client, `/* studio-jobs:recent-names */ SELECT DISTINCT j.payload->>'namn' AS namn FROM croupier_studio.studio_jobs j
         WHERE j.environment_id=$1 AND j.workspace_id=$2 AND j.kind = ANY($3::text[]) AND j.payload ? 'namn'`, [[].concat(kinds)])).rows.map(row => row.namn).filter(Boolean));
     },
+    /**
+     * Snabbjobbens reserverade dealer-id bland ids: en riktig kedja (prov false) som har köat steg efter planen och vars
+     * import inte har lyckats (snabb-reservation.mjs). Svarar med Map(dealer-id → kedja).
+     */
+    async snabbReservations(ids) {
+      return run(async client => new Map((await query(client, `/* studio-jobs:snabb-reservations */ SELECT DISTINCT j.payload->>'namn' AS namn, j.payload->>'kedja' AS kedja
+        FROM croupier_studio.studio_jobs j
+        WHERE j.environment_id=$1 AND j.workspace_id=$2 AND j.kind='snabb' AND j.payload->>'namn' = ANY($3::text[])
+          AND j.payload->>'prov' = 'false' AND j.payload->>'steg' <> 'plan'
+          AND NOT EXISTS (SELECT 1 FROM croupier_studio.studio_jobs i WHERE i.environment_id=j.environment_id AND i.workspace_id=j.workspace_id
+            AND i.kind='snabb' AND i.payload->>'kedja' = j.payload->>'kedja' AND i.payload->>'steg' = 'import' AND i.status = 'succeeded')`, [ids])).rows.map(row => [row.namn, row.kedja])));
+    },
     async get(id) {
       requireId(id);
       return run(async client => studioJobView(await read(client, id)));

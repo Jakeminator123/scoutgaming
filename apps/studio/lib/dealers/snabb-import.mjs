@@ -477,7 +477,8 @@ export function createSnabbImport({ runtime, jobBlob, now = () => Date.now(), en
             await verifyArtifacts({ hash: false });
             // Bindningen sparas före dealern: ett avbrott däremellan lämnar en bindning utan dealer, aldrig tvärtom.
             if (binding) { await authorized(); await binding.claim(); }
-            await forgeService().createDealer({ dealerId: D.id, label: D.label }, { actor, stillAuthorized: authorized });
+            // Dealer-id:t är reserverat för kedjan medan dess betalda steg körs; bara kedjans import får skapa dealern.
+            await forgeService().createDealer({ dealerId: D.id, label: D.label }, { actor, stillAuthorized: authorized, snabbKedja: binding?.kedja ?? null });
             // Först nu är dealern kedjans: ett avbrott före bekräftelsen ger ett säkert nej i nästa anrop, aldrig påfyllning.
             if (binding) await binding.confirm();
             counts.dealer = 1; changed();

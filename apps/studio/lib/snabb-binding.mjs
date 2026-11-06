@@ -20,6 +20,8 @@ export function snabbDealerBinding({ files, kedja, dealerId, now = () => new Dat
   const key = studioJobBlobKey(kedja, SNABB_BINDING_FILE);
   const write = state => files.put(key, `${JSON.stringify({ schema: SNABB_BINDING_SCHEMA, kedja, dealerId, state, at: now().toISOString() })}\n`, { contentType: 'application/json' });
   const binding = {
+    /** Kedjans id: importens createDealer skapar kedjans reserverade dealer med det (snabb-reservation.mjs). */
+    kedja,
     /**
      * Sant bara när kedjans bindning finns, gäller exakt den här dealern och är bekräftad (state created): kedjan har
      * skapat dealern. En bindning som bara gjorts anspråk på (claimed, createDealer lyckades aldrig eller avbröts)
