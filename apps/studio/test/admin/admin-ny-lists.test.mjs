@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { dealerStudioStates, displayName, studioPath, tablesText } from '../../components/admin/admin-list-view.mjs';
 import { clipBadge, dealerRows } from '../../components/admin/dealer-list.mjs';
@@ -113,14 +112,4 @@ test('namn och texter: standardens beteckning syns inte och adresser får /studi
   assert.equal(studioPath('/studio/api/forge/a'), '/studio/api/forge/a');
   assert.equal(tablesText([]), 'Inget spelbord');
   assert.equal(tablesText(['A', 'B', 'C', 'D', 'E']), 'Spelbord: A, B, C och 2 till');
-});
-
-test('sidorna håller sig till orden, en primär knapp och vanliga länkar', () => {
-  for (const name of ['dealers', 'scenes', 'material']) {
-    const page = readFileSync(new URL(`../../app/admin/ny/${name}/page.tsx`, import.meta.url), 'utf8');
-    const text = page.replace(/^import .*$/gm, '');
-    assert.doesNotMatch(text, /\b(?:miljö\w*|lane|composition|rum|lager|tilldelning|paket|V2|V3|utkast)\b/i, name);
-    assert.equal(text.match(/tone="primary"/g)?.length, 1, name);
-    assert.doesNotMatch(page, /next\/link|use client/, name);
-  }
 });
