@@ -138,11 +138,20 @@ def _ruta(args):
     return u8(ut).tobytes(), matt
 
 
-def arbetare():
+def arbetare(cpu_max='/sys/fs/cgroup/cpu.max'):
+    """Bildprocesser: containerns CPU-kvot (cgroup v2 cpu.max) före värdens kärnor, högst 4 (minnet på Renders Standard)."""
     try:
-        return max(1, min(8, len(os.sched_getaffinity(0))))
+        karnor = len(os.sched_getaffinity(0))
     except AttributeError:
-        return max(1, min(8, os.cpu_count() or 1))
+        karnor = os.cpu_count() or 1
+    try:
+        with open(cpu_max, encoding='ascii') as f:
+            kvot, period = f.read().split()[:2]
+        if kvot != 'max':
+            karnor = min(karnor, int(kvot) // int(period) or 1)
+    except (OSError, ValueError):
+        pass
+    return max(1, min(4, karnor))
 
 
 def klipp(ffmpeg, src, dst, w, h, fps, rutor, crf=16, skydd=True, nara=NARA):

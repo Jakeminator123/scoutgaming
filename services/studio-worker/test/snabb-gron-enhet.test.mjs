@@ -201,3 +201,18 @@ test('dealersteget kör grön enhet före split och före mätningarna, och omgo
     ['const gronRad = await gronKandidat(ctx, fil, gron);\n    const a = await dealerklipp', 'const kk = await kontrolleraKlipp(ctx, fil, { vila: vilaY });\n    const rad = { status']]) assert.ok(i(fore) < i(efter), fore);
   assert.match(src, /const gron = gronLage\(st\);/);
 });
+
+// Renders Standard har en CPU och 2 GB: antalet bildprocesser följer containerns CPU-kvot (cgroup cpu.max), inte värdens
+// kärnor, och är högst 4, så att åtta processer med numpy och scipy inte tar workerns minne mitt i ett betalt jobb.
+test('bildprocesserna följer CPU-kvoten och är högst fyra', { skip }, async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'gron-cpu-')), { writeFile } = await import('node:fs/promises');
+  const svar = async innehall => {
+    const f = join(dir, 'cpu.max'); await writeFile(f, innehall);
+    const r = spawnSync(python, ['-c', `import sys; sys.path.insert(0, ${JSON.stringify(join(GRON_ENHET_PY, '..'))}); import gron_enhet; print(gron_enhet.arbetare(${JSON.stringify(f)}))`], { encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr); return Number(r.stdout.trim());
+  };
+  assert.equal(await svar('100000 100000\n'), 1);
+  assert.equal(await svar('250000 100000\n'), 2);
+  assert.ok((await svar('max 100000\n')) <= 4);
+  assert.ok((await svar('trasig')) <= 4);
+});
