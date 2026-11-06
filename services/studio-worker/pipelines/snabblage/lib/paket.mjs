@@ -91,7 +91,7 @@ export async function paket(ctx, { plan }) {
     `${importBas} --dry-run --prod --session-cache`,
     `${importBas} --apply --all --session-cache`, '```', '',
     `Bakgrundshändelsen med zonerna: \`material/${dir}/bakgrundsupplevelse.json\` (ersätt \`<ny-uuid>\` och \`<material-id …>\` med materialens id efter uppladdningen), som för Orbit (\`material/34-bod-loopar/bakgrundsupplevelse-mall.json\`).`,
-    '`dealerSplit {y 0,381}` sätts först när Render kör v48.', '',
+    '`placering-v3.json` har standardplaceringens kontaktrad `dealerSplit {y 0,381}` i `composition`.', '',
   ].join('\n');
   await writeText(L.paketMd, `${md}\n`);
   // Offlinekontroll med importens egen validering (inget nätverk, ingen inloggning).

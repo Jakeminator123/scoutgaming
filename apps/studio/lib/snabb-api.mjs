@@ -82,7 +82,8 @@ const plainText = (value, max) => typeof value === 'string' && value.trim().leng
  * dealerIds de dealers som finns i projektet (ett nytt dealer-id får inte krocka med dem).
  */
 // Jakobs beslut 6 november: en riktig kedja får kosta minst så här mycket. Arga Clownen kom till 1 755 av planens
-// 1 867 credits, så en omkörning hade kunnat stoppa kedjan.
+// 1 867 credits, så en omkörning hade kunnat stoppa kedjan. Sedan grundloopen görs med wan3 (två kandidater) är planens
+// högsta 1 930 och det förväntade 1 842, så taket ligger kvar på 2 500 (570 credits marginal för omkörningar).
 export const SNABB_TAK_MINST = 2500;
 
 export function createSnabbApi({ jobs, files, dealerIds = async () => [], base = '/studio/api/jobs', newId = randomUUID, riktigOppen = SNABB_RIKTIG_OPPEN } = {}) {
