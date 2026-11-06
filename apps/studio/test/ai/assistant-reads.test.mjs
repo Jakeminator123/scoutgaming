@@ -47,11 +47,9 @@ test('clip rename binds exact prior metadata and bytes while preserving placemen
  const h=fixture(),prepared=await prepareAssistantAction(h.runtime,req(),{action:'media.rename',targetId:id,value:'New name'});
  assert.equal(prepared.plan.path,'/videos/classify');assert.equal(prepared.plan.body.previous.label,'First clip');assert.equal(prepared.plan.body.metadata.label,'New name');assert.equal(prepared.plan.body.metadata.dealerId,'astrid');assert.equal(prepared.plan.body.sha256,h.state.media.sha256);assert.equal(h.state.media.classification.label,'First clip');
 });
-test('archive preserves bytes, blocks active references and refuses immutable bank clips',async()=>{
- const h=fixture(),proposal={action:'media.archive',targetId:id,value:null};
- const prepared=await prepareAssistantAction(h.runtime,req(),proposal);assert.equal(prepared.plan.path,'/videos/archive');assert.equal(prepared.plan.body.archived,true);assert.equal(prepared.review.permanent,false);
- h.state.references=[{historical:false}];await assert.rejects(prepareAssistantAction(h.runtime,req(),proposal),{code:'assistant_media_in_use'});
- h.state.references=[];h.state.media.retainedBank=true;await assert.rejects(prepareAssistantAction(h.runtime,req(),proposal),{code:'assistant_target_unavailable'});
+test('clip archive and restore are no robot actions; Ta bort is the only removal (Q7)',async()=>{
+ const h=fixture();
+ for(const action of ['media.archive','media.restore'])await assert.rejects(prepareAssistantAction(h.runtime,req(),{action,targetId:id,value:null}),{code:'assistant_invalid_proposal'});
 });
 test('permanent clip deletion requires native eligibility and keeps byte identity through purge',async()=>{
  for(const changed of [false,true]){
