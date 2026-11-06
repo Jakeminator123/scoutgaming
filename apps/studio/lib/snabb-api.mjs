@@ -138,7 +138,8 @@ export function createSnabbApi({ jobs, files, dealerIds = async () => [], base =
       // högsta kostnad, den som sidan visade före Skapa dealern; workern räknar det som faktiskt betalats mot den.
       if (!chain.prov && !riktigOppen) fail('snabb_riktig_stangd', 422);
       // Kedjans dealer-id får inte ha tagits av en annan dealer sedan kedjan startade: då köas inget betalt alls.
-      if (!chain.prov && (await dealerIds()).includes(chain.namn) && !await snabbDealerBinding({ files, kedja, dealerId: chain.namn }).owned()) fail('snabb_dealer_upptagen', 409);
+      // Kedjans egen dealer (claimed eller created) får fortsätta; importen slutför claimed → created.
+      if (!chain.prov && (await dealerIds()).includes(chain.namn) && !await snabbDealerBinding({ files, kedja, dealerId: chain.namn }).ours()) fail('snabb_dealer_upptagen', 409);
       const value = await plan(chain);
       // Saknades något när planen gjordes görs kontrollen om (gratis) i stället för att kedjan fastnar: sidan visar
       // den nya planen, och Skapa dealern går när inget längre saknas.

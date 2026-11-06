@@ -199,24 +199,39 @@ const gameBody = (f, event, patch = {}) => ({ requestId: 'game-1', project: stru
   sourceRef: { kind: 'game-event', channel: 'room:a', revision: 4, messageId: 'event:1', at: new Date().toISOString(), event: idleGameEvent(event) },
   gameEvent: event, ...patch });
 
-function chatReactionFixture({ mode = 'active', change = () => {}, fresh = value => value, answer } = {}) {
+function chatReactionFixture({ mode = 'active', change = () => {}, fresh = value => value, answer, capture = { configVersion: 'config-a', windowId: 'window-a' } } = {}) {
   const f = adviceFixture({ answer });
   change(f);
   const context = { binding: { operatorId: 'company-a', roomId: 'room-a', actorId: 'alice', sessionId: 'session-a', packageRevision: 7 }, dealerId: 'linnea',
     presentationContext: { operatorSlug: 'north', roomId: 'room-a', packageRevision: 7, dealerId: 'linnea' },
     snapshot: { roomId: 'room-a', configVersion: 'config-a', windowId: 'window-a', roundId: 'round-a', presentationVer: 4, me: { active: true } } };
   const frozen = { project: f.project, projectRevision: 'frozen-7', idlePolicy: f.policy, idleInventory: f.idleInventory, lane: { openclaw: { idle: mode } } };
+  const reads = [], released = [];
   const service = {
     withActiveRoomPresentation: async (request, select) => {
-      assert.deepEqual(request.expected, { configVersion: 'config-a', windowId: 'window-a' });
+      reads.push(request);
+      // The session's grant answers without SQL when it has one; the config and window are checked in the selector.
+      assert.equal(request.reuseGrant, true); assert.equal(request.expected, undefined);
       assert.deepEqual(request.presentationContext, context.presentationContext);
-      return select({ configVersion: 'config-a', windowId: 'window-a' }, { signal: request.signal, frozenDealerContext: { resolve: async () => frozen } });
+      return select(capture, { signal: request.signal, frozenDealerContext: { resolve: async () => frozen } });
     }, chatMember: async () => fresh(structuredClone(context)),
   };
   const react = createSharedRoomChatReactions({ service, adviseIdle: f.service });
-  return { ...f, context, react, run: () => react({ request: {}, context, questionLineId: 'q-' + 'a'.repeat(24),
-    message: 'Hej Linnea!', reply: 'Hej, välkommen!', signal: new AbortController().signal }) };
+  return { ...f, context, react, reads, released, run: () => react({ request: {}, context, questionLineId: 'q-' + 'a'.repeat(24),
+    message: 'Hej Linnea!', reply: 'Hej, välkommen!', signal: new AbortController().signal, onNoPhrase: () => released.push(f.asked.length) }) };
 }
+
+test('a room chat reaction reads from the session grant, refuses another config or window, and reports a phrase miss before the model', async () => {
+  const f = chatReactionFixture();
+  assert.equal((await f.run()).videoId, uuid(2));
+  assert.equal(f.reads.length, 1); assert.deepEqual(f.released, [0], 'no phrase matched: released once, before the model was asked');
+  for (const capture of [{ configVersion: 'config-b', windowId: 'window-a' }, { configVersion: 'config-a', windowId: 'window-b' }]) {
+    const stale = chatReactionFixture({ capture });
+    assert.equal(await stale.run(), null); assert.equal(stale.asked.length, 0, 'a grant for another config or window asks nobody');
+    assert.deepEqual(stale.released, [0]);
+  }
+  const off = chatReactionFixture({ mode: 'off' }); assert.equal(await off.run(), null); assert.deepEqual(off.released, [0]);
+});
 
 test('admitted room chat selects exact frozen media by description, never by a versioned filename; game events share its budget', async () => {
   const f = chatReactionFixture();
