@@ -71,3 +71,25 @@ test('Chrome low seat row: a real click on box 4\'s betting spot places the chip
   }
   assert.deepEqual(fixture.unexpected, []); assert.deepEqual(fixture.pageErrors, []);
 });
+
+// Panorering is one camera: a press on the bare felt starts a drag, and the seats and cards above the film go with the
+// painted table and keep their clicks.
+test('Chrome panning: the seats and cards follow the table, and a betting spot still takes its click', { skip, timeout: 60000 }, async t => {
+  const fixture = await openLayoutFixture(browserModule, { channel });
+  t.after(() => fixture.close());
+  const { page, context, show, replyVersion } = await fixture.open({ width: 1440, height: 900 }, { plane: 'table' });
+  await show(tableSnapshot({ own: [3] }));
+  const left = () => page.evaluate(() => ['#seats .seat[data-seat="3"] button.spot', '#local-card-overlay'].map(selector => document.querySelector(selector).getBoundingClientRect().left));
+  const felt = await page.evaluate(async () => { const { PAN_CONTROLS } = await import('/packages/presentation/runtime/background-pan.mjs');
+    const hit = document.elementFromPoint(innerWidth * .3, innerHeight * .62); return { id: hit?.id, control: Boolean(hit?.closest(PAN_CONTROLS)) }; });
+  assert.equal(felt.control, false, `a press on the felt (#${felt.id}) drags the scene`);
+  const before = await left();
+  await page.evaluate(() => { const scene = document.getElementById('scene'); scene.dataset.backgroundPan = 'on'; scene.style.setProperty('--scene-pan-x', '-40px'); });
+  for (const [i, value] of (await left()).entries()) assert.ok(Math.abs(value - before[i] + 40) < .5, `layer ${i} follows the table`);
+  await replyVersion(2);
+  await page.getByRole('button', { name: 'Satsningsruta 4, huvudinsats, 0 USD', exact: true }).click({ timeout: 3000 });
+  await page.waitForFunction(() => window.fixture.sent.length === 1);
+  assert.equal((await page.evaluate(() => window.fixture.sent.at(-1))).op, 'bet');
+  await context.close();
+  assert.deepEqual(fixture.unexpected, []); assert.deepEqual(fixture.pageErrors, []);
+});

@@ -219,9 +219,15 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
       if(parent.hidden||style?.display==='none'||style?.visibility==='hidden'||style?.opacity==='0')return null;}
     const r=rect(node);return r&&r.width>0&&r.height>0?r:null;
   };
+  // A drag moves the seats and cards with the painted scene (styles.css --scene-pan-x/y); the layout measures them at rest.
+  function atRest(measure){
+    const style=scene.style,held=['--scene-pan-x','--scene-pan-y'].map(name=>[name,style?.getPropertyValue?.(name)]).filter(([,value])=>value);
+    for(const [name] of held)style.removeProperty(name);
+    try{measure();}finally{for(const [name,value] of held)style.setProperty(name,value);}
+  }
   function onScreen(){
     if(closed||!model?.snapshot)return;
-    fitScreen();
+    atRest(()=>{fitScreen();});
   }
   function fitScreen(){
     const {phone,primary}=arrange();
