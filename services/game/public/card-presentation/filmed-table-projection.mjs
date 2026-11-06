@@ -1,4 +1,5 @@
 import {normalizeCardView} from '../../../../packages/presentation/contracts/card-view.mjs';
+import {filmedFaceAtTime} from '../../../../packages/presentation/contracts/filmed-profile.mjs';
 // A measured face belongs to the dealer's source plane, never directly to a
 // movable table. Bind both planes for one take; resizing revokes that binding.
 const point = p => p && Number.isFinite(p.cx) && Number.isFinite(p.cy);
@@ -35,6 +36,31 @@ export function filmedTransferTiming(profile, take) {
 
 const polygon = (value, size) => Array.isArray(value) && (!size || value.length === size)
   && value.length >= 3 && value.every(p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite));
+
+// The filmed card keyed out of the dealer once the game's card stands in for it: a rectangle in the film's plane, or
+// null. Along the track it is the tracked card; from its landing frame the resting card too, grey edge and shadow
+// included. The compositor cuts a rectangle, so a card still tilted in the hand is left alone: its corners would take
+// the cuff with them, and the game's face covers it there anyway. A measured profile has no track, only its landing.
+const PROP_MARGIN = 5, PROP_MAX_SLACK = 1.35;
+const bounds = rects => {
+  const x = Math.min(...rects.map(r => r.x)), y = Math.min(...rects.map(r => r.y));
+  return {x, y, width: Math.max(...rects.map(r => r.x + r.width)) - x, height: Math.max(...rects.map(r => r.y + r.height)) - y};
+};
+export function filmedPropRect(profile, take, time, {measuredLanding = false} = {}) {
+  const origin = profile?.positions?.[['hole', 'flip'].includes(take?.target) ? 'dealer' : take?.target], card = profile?.card, fps = profile?.plane?.fps;
+  if (!point(origin) || !(card?.width > 0) || !(card?.height > 0) || !(fps > 0) || !Number.isFinite(time) || time < 0) return null;
+  const landed = Math.floor(time * fps + 1e-5) >= take.landFrame;
+  const rest = {x: origin.cx - card.width / 2 - PROP_MARGIN, y: origin.cy - card.height / 2 - PROP_MARGIN,
+    width: card.width + 2 * PROP_MARGIN, height: card.height + 2 * PROP_MARGIN};
+  const q = measuredLanding ? null : filmedFaceAtTime(profile, take, time)?.q;
+  if (!polygon(q, 4)) return landed ? rest : null;
+  const xs = q.map(p => p[0]), ys = q.map(p => p[1]), left = Math.min(...xs), top = Math.min(...ys);
+  const width = Math.max(...xs) - left, height = Math.max(...ys) - top;
+  const area = Math.abs(q.reduce((sum, [x, y], i) => sum + x * q[(i + 1) % 4][1] - q[(i + 1) % 4][0] * y, 0)) / 2;
+  const tracked = {x: origin.cx + left - PROP_MARGIN, y: origin.cy + top - PROP_MARGIN, width: width + 2 * PROP_MARGIN, height: height + 2 * PROP_MARGIN};
+  if (landed) return bounds([rest, tracked]);
+  return area > 0 && width * height <= area * PROP_MAX_SLACK ? tracked : null;
+}
 
 // Track points are relative to the source manifest's landing centre. Translate
 // them through the actual composited dealer before expressing them relative to
