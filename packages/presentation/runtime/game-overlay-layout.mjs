@@ -55,6 +55,13 @@ function layoutTableGameOverlay({rect,tableGeometry,tableLayout,tableId,sourcePl
     return {box,...(auto?.chips?{x:card.x+chips.dx*1080*dealerPlane.scale,y:card.y+betGap+chips.dy*1920*dealerPlane.scale}
       :followCards?{x:card.x,y:card.y+betGap}:screen(seat.bet,betsRect))};
   });
+  // adjust.spread: on a computer the boxes spread out from the dealer's middle across a wide table, and the cards go with
+  // them (offsets, as on a phone). The film's landings stand within the dealer's reach, a third of a deep table.
+  const offsets={};
+  if(!compact&&auto?.landing&&adjust.spread>1){
+    const middle=dealerPlane.x+540*dealerPlane.scale;
+    for(const seat of seats){const dx=(seat.x-middle)*(adjust.spread-1);seat.x+=dx;offsets[String(seat.box+1)]=dx/scale;}
+  }
   // Touch targets may spread independently; film contacts and server box IDs stay fixed.
   // Apply an explicit Admin offset after fitting, so it remains an actual override;
   // the fit leaves room for it on screen when the row allows.
@@ -82,13 +89,13 @@ function layoutTableGameOverlay({rect,tableGeometry,tableLayout,tableId,sourcePl
   const [hand,dealerHand]=auto?.landing?Array(2).fill([calibration.width/2,calibration.width/2,calibration.height/2,calibration.height/2])
     :[[84+60*fanSpread,90,120+110*fanSpread,55],[130+180*fanSpread,45,130,55]];
   const fits=seats.every((seat,index)=>{
-    const card=positions[String(seat.box+1)],x=origin.x+card.cx*scale,y=origin.y+card.cy*scale;
+    const id=String(seat.box+1),card=positions[id],x=origin.x+(card.cx+(offsets[id]??0))*scale,y=origin.y+card.cy*scale;
     return inside(seat.x,seat.y,49*touchScale,49*touchScale,45*controlScale,45*controlScale)
       &&inside(x,y,...hand.map(value=>value*scale))
       &&(!index||seat.x-seats[index-1].x>=98*touchScale-1e-6);
   });
   const dealer=cardAt('dealer',geometry.dealer);
-  return {x:origin.x,y:origin.y,scale,positions,offsets:{},boxes,seats,dealer,controlScale,adjusted:true,cardView,followCards,fanSpread,
+  return {x:origin.x,y:origin.y,scale,positions,offsets,boxes,seats,dealer,controlScale,adjusted:true,cardView,followCards,fanSpread,
     ...(sourcePlane&&tableId?{sourcePlane,tableId,tableLayout:layout}:{}),
     geometryWarning:fits&&inside(dealer.x,dealer.y,...dealerHand.map(value=>value*scale))?''
       :`Kort eller insatsplatser ryms inte. Justera ${auto?.landing?'dealerns':'bordets'} placering i Miljö.`};
