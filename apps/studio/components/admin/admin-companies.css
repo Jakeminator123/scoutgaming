@@ -20,3 +20,4 @@
 .partner-portal .invite-form .field{flex:1 1 200px}
 .partner-portal .table-steps{display:grid;gap:6px;margin:0;padding:0;list-style:none;font-size:13px}
 .partner-portal .table-steps li{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.partner-portal .dealer-table-preview{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:var(--sg-radius)}

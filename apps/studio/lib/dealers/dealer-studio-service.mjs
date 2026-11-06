@@ -17,7 +17,7 @@ const LANE_ID=/^[a-z][a-z0-9-]{0,63}$/;
 const MAX_BANK_DEALERS=64;
 
 /** The Forge profile owns candidates. Existing project/media registries own all playable material. */
-export function createDealerStudioService({repository,profileOf,saveProfile,packagesMentioning,project,dealerOf,ensureReady,putImmutable,privateMedia,mediaOptions,inspectImage,inspectVideo,now=Date.now}) {
+export function createDealerStudioService({repository,profileOf,saveProfile,project,dealerOf,ensureReady,putImmutable,privateMedia,mediaOptions,inspectImage,inspectVideo,now=Date.now}) {
   async function context(dealerId) {
     await ensureReady();
     const saved=await project(),dealer=dealerOf(saved.value,dealerId),current=await profileOf(dealerId);
@@ -45,21 +45,22 @@ export function createDealerStudioService({repository,profileOf,saveProfile,pack
   }
   /**
    * Ta bort (Jakobs beslut Q7): kontrollen visar konsekvensen och ger en token över allt den läste, raderingen kräver
-   * samma token. En version är en kandidat som inget spelbord kan använda, men id:t söks ändå i projektet, administrationen
-   * och alla publicerade paket. Bara versionen försvinner: klipp, material och filer i Blob rörs inte, och de övriga
-   * versionerna numreras om eftersom löpnumret är versionens plats i listan (validateStudioVersions).
+   * samma token. En version är en kandidat som inget spelbord kan använda, men id:t söks ändå i projektet och
+   * administrationen. Publicerade paket söks inte: de är frysta med egna referenser och presentationen ligger komprimerad,
+   * så en textsökning ser inget, och raderingen tar inga bytes som ett paket kunde sakna. Bara versionen försvinner:
+   * klipp, material och filer i Blob rörs inte, och de övriga versionerna numreras om eftersom löpnumret är versionens
+   * plats i listan (validateStudioVersions).
    */
   async function removalPlan(dealerId,versionId){
     const {saved,current}=await context(dealerId),versions=current.profile.studioVersions??[],version=versions.find(row=>row.id===versionId);
     if(!version)refuse('Versionen finns inte längre.','studio_forge_version_missing',404);
     const administration=await repository.readDocument('administration'),others=versions.filter(row=>row!==version);
     const named=value=>canonicalStudioJson(value??null).includes(JSON.stringify(versionId));
-    const operators=await packagesMentioning(versionId),placement=version.manifests?.table?.placements?.length>0;
+    const placement=version.manifests?.table?.placements?.length>0;
     // Standardbordet läser placeringen ur manifesten. Materialen rörs inte, men en version kan vara ensam om sitt manifest.
     const tables=[...others.map(row=>row.manifests?.table),...(current.profile.studioMaterials??[]).filter(row=>row.role==='table').map(row=>row.manifest)];
     const requires=[...(named(saved.value)?[{code:'version_in_project',text:'Projektet pekar på den här versionen.'}]:[]),
       ...(named(administration?.value)?[{code:'version_in_administration',text:'Ett spelbord pekar på den här versionen.'}]:[]),
-      ...(operators.length?[{code:'version_in_package',text:`Publicerat innehåll nämner versionen (${operators.join(', ')}).`}]:[]),
       ...(placement&&!tables.some(row=>row?.sha256===version.manifests.table.sha256&&row.placements?.length)?[{code:'version_holds_placement',text:'Versionen är ensam om bordets uppmätta placering.'}]:[])];
     const keeps=STUDIO_MATERIAL_ROLES.flatMap(role=>{const row=version[role];return row?.kind==='studio-material'&&!others.some(other=>other[role]?.id===row.id)?[row.label]:[];});
     return {version:{id:version.id,title:version.title,sequence:version.sequence},requires,keeps,source:version.source?.kind??null,
