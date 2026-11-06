@@ -357,11 +357,19 @@ def read_relations(root, manifest):
         here = f"graphs[{index}]"
         strings(graph, ("title", "category"), here)
         require(isinstance(graph.get("note", ""), str), f"{here}.note", "en sträng")
+        if "presentation" in graph:
+            require(graph["presentation"] == "illustrated", f"{here}.presentation", "illustrated")
         node_ids = members(graph.get("nodes"), f"{here}.nodes")
         members(graph.get("edges"), f"{here}.edges")
         for n, node in enumerate(graph["nodes"]):
             location = f"{here}.nodes[{n}]"
             strings(node, ("label", "place"), location)
+            if graph.get("presentation") == "illustrated":
+                strings(node, ("runtime", "isolation", "description"), location)
+                require(isinstance(node.get("illustration"), str) and node["illustration"] in {"cards", "service", "database", "film", "table", "browser"},
+                        f"{location}.illustration", "en stödd illustration")
+                require(any(node["id"] in (edge.get("source"), edge.get("target")) for edge in graph["edges"]),
+                        location, "kopplad till minst ett belagt samband")
             for coordinate in ("col", "row"):
                 require(type(node.get(coordinate)) is int, f"{location}.{coordinate}", "ett heltal")
         for e, edge in enumerate(graph["edges"]):
@@ -388,7 +396,7 @@ def semantic_graphs(root, manifest, sources, revision, dirty):
         for edge in graph["edges"]:
             edge["level"] = "semantic"
             kind = edge["kind"]
-            edge["type"] = ("http" if kind in {"HTTP", "WebSocket"} else "data" if kind in {"SQL", "Media", "Provideranrop"}
+            edge["type"] = ("http" if kind in {"HTTP", "WebSocket"} else "data" if kind in {"SQL", "Media", "Provideranrop", "Data"}
                             else "import" if "import" in kind.lower() else "call")
             edge["status"] = "anchored"
             for proof in edge["evidence"]:
@@ -404,6 +412,8 @@ def semantic_graphs(root, manifest, sources, revision, dirty):
         for node in graph["nodes"]:
             related = [edge for edge in graph["edges"] if node["id"] in {edge["source"], edge["target"]}]
             node["files"] = sorted({p["path"] for e in related for p in e["evidence"] if p["path"] in sources})
+            if graph.get("presentation") == "illustrated":
+                node["status"] = "needs-review" if any(edge["status"] != "anchored" for edge in related) else "anchored"
     return graphs, issues
 
 

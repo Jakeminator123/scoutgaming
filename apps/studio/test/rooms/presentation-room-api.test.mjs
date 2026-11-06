@@ -7,7 +7,7 @@ import { dealerPersonaProfileView } from '../../../../packages/presentation/cont
 import { dealerPersonaRevision } from '../../../../packages/director/engine.mjs';
 import {cloudPresentationFixture} from '../fixtures/cloud-presentation.mjs';
 import {nativeRoomMaterialFixture,studioCopyProfile} from '../../../../test/fixtures/native-room-game-material.mjs';
-import {EXTENDED_PRESENTATION_STORAGE_CHECKSUM} from '../../../../packages/presentation/server/presentation-storage.mjs';
+import {EXTENDED_PRESENTATION_DATA_LIMIT,EXTENDED_PRESENTATION_STORAGE_CHECKSUM} from '../../../../packages/presentation/server/presentation-storage.mjs';
 import { createPresentationRoomApi } from '../../lib/rooms/presentation-room-api.mjs';
 import { createStudioAdminApi } from '../../lib/studio-admin-api.mjs';
 import { nativeStudioAdminConfiguration, createNativeStudioRequestHandlers } from '../../lib/studio-native-runtime.mjs';
@@ -352,7 +352,8 @@ test('preparation is read-only and returns actual nullable package revision plus
 });
 
 test('room GET retains its published room when candidate encoding exceeds the publication limit', async () => {
-  let guarded, candidate;
+  // The engine advertises v50 (122 880); the storage reader decides: 020 keeps 30 720, 026 gives 122 880.
+  let guarded, candidate, storage = {brandingLimit:32768,packageLimit:30720};
   const f = await fixture({ runtimeCapabilities: presentation => {
     candidate = presentation;
     return guarded.withMutationContext(async () => capability4,
@@ -361,6 +362,7 @@ test('room GET retains its published room when candidate encoding exceeds the pu
   guarded = wrapNativePresentationRepository(f.repository, {
     env:{CROUPIER_BACKEND_ORIGIN:'https://engine.example.invalid'},
     fetchImpl:async (_url, options) => Response.json(presentationCapabilitiesForVersion(Number(options.headers['X-Presentation-Capability-Version']))),
+    presentationStorage:async () => storage,
   });
   let authorized = session;
   const api = createStudioAdminApi({ authorize:async () => authorized, handlers:f.roomApi.handlers,
@@ -389,11 +391,18 @@ test('room GET retains its published room when candidate encoding exceeds the pu
   const changed = await f.repository.saveDocument('project', {value:saved.value,expectedRevision:saved.revision,actor:session.user});
   const before = f.pool.snapshot(), response = await read(), blocked = await response.json();
   assert.ok(Buffer.byteLength(JSON.stringify(candidate)) > 32 * 1024);
-  assert.throws(() => encodePresentationPackage(candidate,{allowExtended:true}), status(413));
+  assert.throws(() => encodePresentationPackage(candidate,{allowExtended:true,limit:EXTENDED_PRESENTATION_DATA_LIMIT}), status(413));
   assert.equal(response.status, 200); assert.equal(blocked.ready, false);
   assert.equal(blocked.reason, 'presentation_package_too_large'); assert.equal(blocked.capabilities, null);
-  // The read names the size and the limit it exceeded, so Admin can show both.
+  // The read names the size and the limit that applies (the storage's 30 720 here), so Admin can show both.
   assert.deepEqual(presentationPackageSize(blocked.details), blocked.details);
+  assert.equal(blocked.details.limit, EXTENDED_PRESENTATION_DATA_LIMIT); assert.equal(blocked.details.measure, 'compressed');
+  // With Studio 026 the same candidate counts against the engine's advertised 122 880: the size no longer
+  // blocks (this stub's v4 contract then asks for a runtime update, as for any extended package).
+  storage = {brandingLimit:131072,packageLimit:122880};
+  const larger = await (await read()).json();
+  assert.notEqual(larger.reason, 'presentation_package_too_large'); assert.equal(larger.details, undefined);
+  storage = {brandingLimit:32768,packageLimit:30720};
   assert.deepEqual(blocked.rooms, valid.rooms); assert.equal(blocked.projectRevision, changed.revision);
   assert.equal(blocked.administrationRevision, valid.administrationRevision); assert.equal(blocked.packageRevision, valid.packageRevision);
   assert.doesNotMatch(JSON.stringify(blocked), /Isolated large candidate|pathname|sha256/);

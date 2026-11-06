@@ -154,7 +154,7 @@
     {
       "id": "probe",
       "label": "AI-småprat vid inaktivitet",
-      "definition": "Astrids frivilliga talinitiativ vid inaktivitet. Av, Textprov eller Automatiskt. Samma policy i labbet; spelmotorns event-ID:n är oförändrade."
+      "definition": "Dealerns frivilliga talinitiativ vid inaktivitet. Av, Textprov eller Automatiskt. Samma policy i labbet; spelmotorns event-ID:n är oförändrade."
     },
     {
       "id": "game-engine",

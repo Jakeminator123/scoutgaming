@@ -53,12 +53,13 @@ function world({ service = {}, created = () => json(deploy('created'), 201), sta
 const run = (argv, fixture) => runRenderDeploy(argv, fixture.adapters);
 const rejectsWith = (promise, code, exitCode) => assert.rejects(promise, error => error.code === code && error.exitCode === exitCode);
 
-test('the registry names the four Render services and refuses inconsistent entries', async () => {
+test('the registry names the five Render services and refuses inconsistent entries', async () => {
   const { readFile } = await import('node:fs/promises');
   const registry = loadRegistry(await readFile(new URL('../../tools/render-services.json', import.meta.url), 'utf8'));
   assert.deepEqual(Object.fromEntries(Object.entries(registry.services).map(([name, entry]) => [name, [entry.id, entry.branch, entry.production]])), {
     'croupier-v3': [ENGINE, 'main', true], 'scoutgaming-preview-engine': [PREVIEW, 'preview', false],
-    'croupier-lab-director': [DIRECTOR, 'main', true], 'croupier-lab-openclaw': ['srv-danhiv3tqb8s73burkq0', 'main', true] });
+    'croupier-lab-director': [DIRECTOR, 'main', true], 'croupier-lab-openclaw': ['srv-danhiv3tqb8s73burkq0', 'main', true],
+    'scoutgaming-studio-worker': ['srv-dbmgohdbedkc73e2lc90', 'main', true] });
   const base = JSON.parse(await readFile(new URL('../../tools/render-services.json', import.meta.url), 'utf8'));
   for (const change of [{ branch: 'preview' }, { production: false }, { origin: 'https://example.com' }, { id: 'srv-bad' }]) {
     const broken = structuredClone(base); Object.assign(broken.services['croupier-v3'], change);

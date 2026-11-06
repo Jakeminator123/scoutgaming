@@ -6,13 +6,6 @@ import type { ConnectionStatus, DirectorMode } from './studio-types';
 import { requestJson } from './studio-types';
 import styles from './gateway-panel.module.css';
 
-import { modeLabels, modeExplanations } from '../lib/director-modes.mjs';
-export { modeLabels, modeExplanations };
-
-export function ModeSelector({ mode, onChange, configured, compact = false }: { mode: DirectorMode; onChange: (mode: DirectorMode) => void; configured: boolean; compact?: boolean }) {
-  return <div className={`${styles.modeSelector} ${compact ? styles.compact : ''}`}><div className="mode-options" role="group" aria-label="Beslutsmodell">{(Object.keys(modeLabels) as DirectorMode[]).map(key => <button key={key} type="button" className={key === mode ? 'active' : ''} aria-pressed={key === mode} onClick={() => onChange(key)}><span>{modeLabels[key]}</span>{!compact ? <small>{modeExplanations[key]}</small> : null}</button>)}</div>{compact ? <p className="helper">{modeExplanations[mode]}</p> : null}{!configured && (mode === 'shadow' || mode === 'active') ? <p className="connection-warning">Ingen modellkoppling är konfigurerad. Testet använder säker standard och visar orsaken.</p> : null}</div>;
-}
-
 export function GatewayPanel({ status, mode, onModeChange, dealerId, dirty, onPlayerChat }: { status: ConnectionStatus; mode: DirectorMode; onModeChange: (mode: DirectorMode) => void; dealerId: string; dirty: boolean; onPlayerChat: () => void }) {
   const [message, setMessage] = useState('');
   const [conversationId, setConversationId] = useState('');

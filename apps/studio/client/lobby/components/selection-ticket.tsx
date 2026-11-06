@@ -11,7 +11,7 @@ export function SelectionTicket() {
   if (!operator) return null;
 
   const rows = [
-    { index: "01", label: "Bolag", value: operator.name, id: STEP_IDS.operator, accent: operator.accent },
+    { index: "01", label: "Bolag", value: operator.name, id: STEP_IDS.operator },
     { index: "02", label: "Spelbord", value: room?.name, id: STEP_IDS.room },
     { index: "03", label: "Dealer", value: dealer?.name, id: STEP_IDS.dealer },
   ];
@@ -46,9 +46,6 @@ export function SelectionTicket() {
                 <span className="hidden font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground sm:inline">
                   {row.label}
                 </span>
-                {row.accent && row.value && (
-                  <span className="h-2 w-2 rounded-full" style={{ backgroundColor: row.accent }} aria-hidden />
-                )}
                 <span className={cn("whitespace-nowrap text-sm", row.value ? "text-off" : "text-muted-foreground/60")}>
                   {row.value ?? "—"}
                 </span>

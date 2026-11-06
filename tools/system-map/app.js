@@ -12,6 +12,7 @@
   const kretslopp=data.kretslopp&&data.kretslopp.policyState==='read'?data.kretslopp:null;
   const kretsloppStatus=check=>check.unreadable?'Rapporten kunde inte läsas':check.status==='skipped'&&check.skipped?'Hoppad: '+(kretslopp?.skippedNames?.[check.skipped]||check.skipped):check.status==='warnings'?check.warnings+' varningar':(kretslopp?.statusNames?.[check.status]||check.status);
   const documents = new Set(data.catalogue.documents);
+  const illustratedGraphs = data.graphs.filter(graph=>graph.presentation==='illustrated');
   const referenceEdges = [...new Map([...data.controls.edges, ...data.catalogue.edges].map(e=>[[e.source,e.target,e.line].join('|'),e])).values()];
   const modules = new Map();
   const incoming = new Map(), outgoing = new Map();
@@ -27,7 +28,7 @@
   }
   const colors = ['#86abff', '#bd9df6', '#65d0c8', '#dfb77a', '#8dbcf2', '#e1a8ba'];
   const typeNames = {import:'Import', call:'Anrop', http:'HTTP / WS', data:'Data', test:'Test/fixtur', document:'Dokumentlänk', control:'Kontrollreferens'};
-  const state = {view:'overview', chain:'team', focus:null, selected:null, filter:'all', graph:null, transform:{x:0,y:0,k:1}};
+  const state = {view:'overview', chain:'team', illustrated:illustratedGraphs[0]?.id, focus:null, selected:null, filter:'all', graph:null, transform:{x:0,y:0,k:1}};
   let graphWidth = 1000, graphHeight = 720, graphBounds={x:0,y:0,width:1000,height:720};
   function el(tag, className, text) {
     const node = document.createElement(tag);
@@ -151,7 +152,11 @@
     document.querySelectorAll('.domain').forEach(b=>b.classList.remove('active'));
     const listing=['coverage','inventory','versions','review'].includes(view);
     $('#coverage').hidden=!listing;$('#canvas-wrap').hidden=listing;
-    $('#chain').hidden=view!=='chains';$('#back').hidden=true;$('#edge-filter').hidden=listing;
+    $('#chain').hidden=!['chains','illustrated'].includes(view);$('#back').hidden=true;$('#edge-filter').hidden=listing;
+    if(!$('#chain').hidden){
+      const graphs=view==='illustrated'?illustratedGraphs:data.graphs.filter(g=>['code','kretslopp','environments'].includes(g.category));
+      $('#chain').replaceChildren(...graphs.map(graph=>{const option=el('option','',graph.title);option.value=graph.id;return option;}));
+    }
     if(view==='overview'){
       title('Från spelare till serverbeslut','Följ anrop, gemensamma kontrakt och data genom produkten.','01 / SYSTEMÖVERSIKT');
       $('#crumb').textContent='Produktvägen · handgranskade samband';
@@ -161,6 +166,11 @@
       const graph=data.graphs.find(g=>g.id===state.chain)||data.graphs[0]||emptyGraph();
       title(graph.title,'En avgränsad kodkedja med riktning och återkontrollerade källankare.','02 / ANSVAR I KOD');
       $('#crumb').textContent='Handgranskad kodkedja';$('#chain').value=graph.id;setGraph(graph);showWelcome();
+    }else if(view==='illustrated'){
+      const graph=illustratedGraphs.find(g=>g.id===state.illustrated)||illustratedGraphs[0]||emptyGraph();
+      title(graph.title,'Välj en del eller pil för kodankare, beroenden och befintliga prov.','08 / SPELKÄRNA OCH DRIFT');
+      $('#crumb').textContent='Kodgräns ≠ processgräns · konfiguration ≠ observerad drift';
+      $('#chain').value=graph.id;setGraph(graph);closeDetail();
     }else if(view==='network'){
       title('Kodens beroenden','Börja i en modul. Öppna en fil för dess direkta konsumenter och imports.','03 / STATISK KODINVENTERING');
       $('#crumb').textContent='Moduler · grupperade filreferenser';setGraph(moduleGraph());showWelcome();
@@ -330,8 +340,13 @@
     if(state.graph.kind==='environments'){environmentsDetail(node);return;}
     const d=showDetail(node.label,'DEL I HANDGRANSKAD KEDJA',node.place);
     d.append(badge('Semantiskt samband','semantic'));
+    if(state.graph.presentation==='illustrated'){
+      d.append(badge(node.runtime),el('p','',node.isolation),el('p','',node.description));
+      if(node.status==='needs-review')d.append(note('Minst en koppling behöver granskas. Beskrivningen är inte ett aktuellt verifierat besked.','warn'));
+    }
     const ins=state.graph.edges.filter(e=>e.target===node.id),outs=state.graph.edges.filter(e=>e.source===node.id);
-    for(const [heading,list] of [['Konsumenter',ins],['Anropar / använder',outs]]){d.append(el('h3','',heading+' · '+list.length));for(const edge of list)d.append(button(edge.label,()=>selectEdge(edge),typeNames[edge.type]+' · '+(edge.status==='anchored'?'kodankare matchar':'behöver granskas')));}
+    const headings=state.graph.presentation==='illustrated'?['Inkommande samband','Utgående samband']:['Konsumenter','Anropar / använder'];
+    for(const [heading,list] of [[headings[0],ins],[headings[1],outs]]){d.append(el('h3','',heading+' · '+list.length));for(const edge of list)d.append(button(edge.label,()=>selectEdge(edge),typeNames[edge.type]+' · '+(edge.status==='anchored'?'kodankare matchar':'behöver granskas')));}
     d.append(el('h3','','Filer i berörda kodbevis'));
     pagedList(d,node.files||[],path=>button(path,()=>openPath(path),'Visa konsumenter, kontrollreferenser och prov'),8);
     d.append(note('Kodankaren stödjer den handskrivna tolkningen. Generatorn avgör inte anropssemantik, aktiva flaggor eller driftsstatus.'));
@@ -549,9 +564,49 @@
     }
     state.graph=graph;draw();fit();$('#graph-caption').textContent=graph.note||'';
   }
+  // Geometry only. Meaning, runtime and isolation come from the re-anchored graph,
+  // never a second architecture model or a hard-coded snapshot in the renderer.
+  function illustrate(group, kind, width){
+    const art=svg('g',{transform:`translate(${(width-160)/2},4)`,class:'atlas-illustration','aria-hidden':'true'});
+    const part=(tag,attrs)=>art.append(svg(tag,attrs));
+    if(kind==='database'){
+      part('path',{d:'M30 24C30 4 130 4 130 24V79C130 99 30 99 30 79Z',class:'illustration-face'});
+      part('ellipse',{cx:80,cy:24,rx:50,ry:14,class:'illustration-face'});
+      part('path',{d:'M30 46C30 65 130 65 130 46M30 66C30 85 130 85 130 66',class:'illustration-rule'});
+      part('rect',{x:57,y:50,width:46,height:23,rx:2,class:'illustration-accent'});
+    }else if(kind==='table'||kind==='browser'){
+      part('rect',{x:4,y:6,width:152,height:96,rx:4,class:'illustration-face'});
+      part('path',{d:'M4 20H156',class:'illustration-rule'});
+      if(kind==='table'){
+        part('circle',{cx:80,cy:36,r:9,class:'illustration-face'});
+        part('path',{d:'M60 57V53C60 39 100 39 100 53V57Z',class:'illustration-face'});
+        part('path',{d:'M15 61Q80 37 145 61L130 84Q80 101 30 84Z',class:'illustration-face'});
+        for(const x of [41,75,109]){part('rect',{x,y:64,width:12,height:18,rx:1,class:'illustration-accent'});part('circle',{cx:x+6,cy:89,r:3,class:'illustration-face'});}
+      }else{
+        part('rect',{x:13,y:29,width:35,height:64,class:'illustration-accent'});
+        part('path',{d:'M58 37H142M58 49H130M58 61H142M58 73H113M58 85H134',class:'illustration-rule'});
+      }
+    }else{
+      part('path',{d:'M40 9L151 37 113 101 2 73Z',class:'illustration-face'});
+      if(kind==='cards'){
+        part('rect',{x:29,y:30,width:28,height:43,rx:2,class:'illustration-face'});
+        part('rect',{x:40,y:38,width:28,height:43,rx:2,class:'illustration-accent'});
+        part('path',{d:'M81 43H122M81 54H114M81 65H108',class:'illustration-rule'});
+      }else if(kind==='film'){
+        for(const x of [26,61,96])part('rect',{x,y:39,width:27,height:31,class:x===61?'illustration-accent':'illustration-face'});
+        part('path',{d:'M25 31H130M25 78H120M34 27V35M61 27V35M88 27V35M115 27V35',class:'illustration-rule'});
+      }else{
+        part('path',{d:'M72 28V43M72 70V85M27 56H56M88 56H131',class:'illustration-rule'});
+        part('rect',{x:56,y:40,width:34,height:32,class:'illustration-accent'});
+        for(const [x,y] of [[64,21],[20,50],[122,50],[64,81]])part('rect',{x,y,width:16,height:10,class:'illustration-face'});
+      }
+    }
+    group.append(art);
+  }
   function draw(){
     const graph=state.graph,scene=$('#scene');scene.replaceChildren();
-    const size=graph.kind==='file'?{w:232,h:76,gx:312,gy:112}:graph.id==='runtime'?{w:226,h:86,gx:300,gy:135}:{w:226,h:92,gx:306,gy:145};
+    const illustrated=graph.presentation==='illustrated';
+    const size=illustrated?{w:246,h:196,gx:340,gy:290}:graph.kind==='file'?{w:232,h:76,gx:312,gy:112}:graph.id==='runtime'?{w:226,h:86,gx:300,gy:135}:{w:226,h:92,gx:306,gy:145};
     const positions=new Map(graph.nodes.map(n=>[n.id,{x:28+n.col*size.gx,y:38+n.row*size.gy,w:size.w,h:size.h}]));
     graphWidth=Math.max(600,...[...positions.values()].map(p=>p.x+p.w+50));graphHeight=Math.max(420,...[...positions.values()].map(p=>p.y+p.h+78));
     if(graph.id==='runtime'){
@@ -574,17 +629,27 @@
         path=`M ${ax} ${ay} C ${ax} ${mid}, ${bx} ${mid}, ${bx} ${by}`;lx=(ax+bx)/2;ly=mid-8;
       }
       const g=svg('g',{class:'edge-group','data-edge':edge.id,tabindex:'0',role:'button','aria-label':`${edge.source} → ${edge.target}: ${edge.label||typeNames[edge.type]}`});
-      g.append(svg('path',{d:path,class:'edge-path '+(edge.level==='semantic'?'semantic':'')}),svg('path',{d:path,class:'edge-hit'}));
-      if(graph.kind!=='modules'||visibleEdges.length<20){const label=shorten(edge.level==='semantic'?typeNames[edge.type]:edge.label||typeNames[edge.type],20),width=Math.max(64,label.length*6+20);g.append(svg('rect',{x:lx-width/2,y:ly-16,width,height:25,rx:5,fill:'transparent','pointer-events':'all',cursor:'pointer'}),svg('text',{x:lx,y:ly,class:'edge-label','text-anchor':'middle'},label));}
+      g.append(svg('path',{d:path,class:'edge-path '+(edge.level==='semantic'?'semantic':'')+(illustrated&&edge.status==='needs-review'?' needs-review':'')}),svg('path',{d:path,class:'edge-hit'}));
+      if(graph.kind!=='modules'||visibleEdges.length<20){const label=shorten(illustrated?edge.label:edge.level==='semantic'?typeNames[edge.type]:edge.label||typeNames[edge.type],illustrated?27:20),width=Math.max(64,label.length*6+20);g.append(svg('rect',{x:lx-width/2,y:ly-16,width,height:25,rx:5,fill:'transparent','pointer-events':'all',cursor:'pointer'}),svg('text',{x:lx,y:ly,class:'edge-label','text-anchor':'middle'},label));}
       g.onclick=event=>{event.stopPropagation();selectEdge(edge);};g.onkeydown=event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();selectEdge(edge);}};scene.append(g);
     }
     for(const [index,n] of graph.nodes.entries()){
       const p=positions.get(n.id);const group=svg('g',{transform:`translate(${p.x},${p.y})`,class:'graph-node','data-node':n.id,tabindex:'0',role:'button','aria-label':n.label+' · '+(n.place||n.module||'')});
+      if(illustrated){
+        group.classList.add('illustrated-node');
+        group.append(svg('rect',{width:p.w,height:p.h,rx:13,class:'illustrated-hit'}));
+        illustrate(group,n.illustration,p.w);
+        group.append(svg('text',{x:p.w/2,y:132,'text-anchor':'middle',class:'node-title'},shorten(n.label,30)),
+          svg('text',{x:p.w/2,y:153,'text-anchor':'middle',class:'node-subtitle'},shorten(n.runtime,38)),
+          svg('text',{x:p.w/2,y:174,'text-anchor':'middle',class:'node-number'},shorten(n.isolation,38)));
+        if(n.status==='needs-review')group.append(svg('text',{x:p.w/2,y:194,'text-anchor':'middle',class:'illustrated-warning'},'Koppling behöver granskas'));
+      }else{
       group.append(svg('rect',{width:p.w,height:p.h,rx:13,class:'node-bg'}),svg('rect',{x:0,y:18,width:3,height:p.h-36,rx:1.5,fill:n.test?'#bc9df4':colors[index%colors.length]}));
       group.append(svg('circle',{cx:23,cy:26,r:9,fill:'#2b3c59'}),svg('text',{x:23,y:30,'text-anchor':'middle',class:'node-icon'},n.test?'✓':n.id==='neon'?'▤':n.id==='blob'?'◇':'↗'));
       group.append(svg('text',{x:40,y:30,class:'node-title'},shorten(n.label,24)),svg('text',{x:17,y:54,class:'node-subtitle'},shorten(n.place||n.module||'',34)));
       if(p.h>80)group.append(svg('text',{x:17,y:77,class:'node-number'},n.count!==undefined?n.count+' filer':n.id==='engine'?'Kort · sko · saldo · utfall':n.id==='ingress'?'WebSocket · delat bord och tal':n.id==='director'||n.id==='gateway'?'Talväg · villkorad / pausad':'Välj för konsumenter och bevis'));
-      const title=svg('title',{},n.label+'\n'+(n.place||n.module||n.id));group.append(title);
+      }
+      const title=svg('title',{},[n.label,n.place||n.module||n.id,...(illustrated?[n.runtime,n.isolation,n.description]:[])].join('\n'));group.append(title);
       group.onclick=event=>{event.stopPropagation();selectNode(n);};group.onkeydown=event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();selectNode(n);}};scene.append(group);
     }
     if(!graph.nodes.length)scene.append(svg('text',{x:55,y:100,fill:'#a9b9d4'},'Inga relationer i detta underlag.'));
@@ -609,9 +674,9 @@
   $('#back').onclick=()=>setView('network');$('#help').onclick=showLimits;$('#home').onclick=event=>{event.preventDefault();setView('overview');};
   $('#edge-filter').onchange=event=>{state.filter=event.target.value;draw();};
   const reviewTab=el('button','','Granskning');reviewTab.setAttribute('data-view','review');reviewTab.setAttribute('aria-pressed','false');$('.views').append(reviewTab);
+  if(illustratedGraphs.length){const tab=el('button','','Spelkärna & drift');tab.setAttribute('data-view','illustrated');tab.setAttribute('aria-pressed','false');$('.views').append(tab);}
   document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>setView(b.dataset.view));
-  for(const graph of data.graphs.filter(g=>['code','kretslopp','environments'].includes(g.category))){const o=el('option','',graph.title);o.value=graph.id;$('#chain').append(o);}
-  $('#chain').onchange=event=>{state.chain=event.target.value;setView('chains');};
+  $('#chain').onchange=event=>{const illustrated=state.view==='illustrated';state[illustrated?'illustrated':'chain']=event.target.value;setView(illustrated?'illustrated':'chains');};
   $('#domain-count').textContent=String(data.contracts.length);
   data.contracts.forEach((c,i)=>{const b=el('button','domain');b.dataset.contract=c.id;const label=el('span');label.append(el('strong','',c.name),el('small','',c.files.length+' kodingångar · '+c.tests.length+' provlänkar'));b.append(el('span','index',String(i+1).padStart(2,'0')),label);b.onclick=()=>openContract(c);$('#domains').append(b);});
   let searchTimer;

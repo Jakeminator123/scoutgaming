@@ -36,7 +36,7 @@ export function createStudioJobQueue({ pool = null, client: owned = null, scope,
   const query = async (sql, values = []) => {
     if (owned) return owned.query(sql, [...base, ...values]);
     const client = await pool.connect();
-    let begun = false;
+    let begun = false, broken;
     try {
       await client.query('BEGIN'); begun = true;
       await client.query(`SET LOCAL statement_timeout = '${STATEMENT_TIMEOUT}'`);
@@ -45,9 +45,12 @@ export function createStudioJobQueue({ pool = null, client: owned = null, scope,
       await client.query('COMMIT'); begun = false;
       return result;
     } catch (error) {
-      if (begun) await client.query('ROLLBACK').catch(() => {});
+      // BEGIN som inte gick att köra, eller en ROLLBACK som misslyckas, betyder en anslutning i okänt
+      // läge: den lämnas tillbaka med felet så att pg kastar den i stället för att återanvända den.
+      if (!begun) broken = error;
+      else await client.query('ROLLBACK').catch(rollbackError => { broken = rollbackError; });
       throw error;
-    } finally { client.release(); }
+    } finally { client.release(broken); }
   };
   const fence = current => {
     if (!isStudioJobId(current?.id) || !Number.isSafeInteger(current?.attempt)) throw new TypeError('studio_worker_job_invalid');

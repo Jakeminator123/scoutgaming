@@ -70,13 +70,10 @@ fingerprints, cacheScope och rategränser är oförändrade.
 opt-in-scenarier för Studio-editor, game-probe och QA. De är inte riktiga
 spelardata och läggs inte till i den publika modulallowlisten.
 
-Genererat tals befintliga fullfile-tjänst, HTTP-provider och journal-lease ägs av
-`server/generated-speech-*.mjs` och `server/speech-journal-lease.mjs`. En kanonisk
-modul äger runtime, journalreferenser, config key och WeakMap för exakta providerfunktioner.
-Game och Studio tillför samma ursprungliga repository-root via varsin appkomposition;
-återhämtning av facaden återställer inget tillstånd. Skilda processer/modulgrafer har
-eget minne; ingen global eller HMR-persistens införs. Game behåller SQL-journal,
-Blob-artifacts och sessionsbootstrap. Studio skapar ingen alternativ journal.
+Genererat tals journal-lease ägs av `server/speech-journal-lease.mjs`. Helfilstalet
+(tjänst, HTTP-provider och runtime) är borttaget sedan Jakobs beslut 2026-11-05; det
+tjänade bara Astrids inbyggda avatar. Game behåller SQL-journalen och sessionsbootstrap,
+och journalens lagrade fullfilsrader ligger kvar som data. Studio skapar ingen alternativ journal.
 
 De två rena browserkontrakten `speech-package` och `astrid-voice-profile` ligger
 under `contracts/`; gamla publika URL:er och kanoniska paket-URL:er når samma källor.

@@ -9,7 +9,7 @@ import { approvedPartnerLaunchUrl } from '../lib/partner-launch-url.mjs';
 import { isStudioRole, normalizeStudioRole, meetsStudioAdminSectionRole, studioRoleMeetsMinimum, STUDIO_ROLES, type StudioRole } from '../lib/studio-access-policy.mjs';
 import { labUrl } from '../lib/lab-url.mjs';
 import { studioHistory } from '../lib/studio-history.mjs';
-import { PageTemplate, publishShellStatus } from './page-template.mjs';
+import { PageTemplate } from './page-template.mjs';
 import { journalType, formatJournalAmount, readEconomyJournal } from '../client/admin/lib/economy-journal.mjs';
 import styles from './studio-administration.module.css';
 
@@ -720,10 +720,6 @@ export function StudioAdministration(props: StudioAdministrationProps) {
   const pageTitle = activeGroup?.label ?? 'Administration';
   // A view limited to some sections sits under its page's own heading; an embedded view renders no template at all.
   const ownHeading = !props.sections;
-  useEffect(() => {
-    publishShellStatus(<span className={dirty ? 'sg-pill sg-pill-ej-sparad' : 'sg-pill sg-pill-sparad'}>{dirty ? 'Ej sparad' : 'Sparad'}</span>);
-    return () => publishShellStatus(null);
-  }, [dirty]);
   const signedIn = actor ? `${actor.username} · ${accountRole(actor.role)}` : fatal ? 'Administration kunde inte läsas in' : 'Hämtar session och serverdata…';
   return <div className={styles.administration} aria-busy={busy}>
     {props.embedded

@@ -1,7 +1,7 @@
 // DOM placement and lifecycle for the single-player / Studio preview client.
 // The server owns the round. This controller only reads it to place its controls.
 import { layoutGameOverlay, BLACKJACK_COMPACT_QUERY } from '../../../packages/presentation/runtime/game-overlay-layout.mjs';
-import { placeActions, placeDealControl, placeChat } from './action-placement.mjs';
+import { placeActions, placeDealControl } from './action-placement.mjs';
 
 const COMPACT_BOXES = [2, 3, 4];
 
@@ -78,7 +78,6 @@ export function createGameInterface({ document, viewport = globalThis, layerComp
 
   function layoutDealControl() {
     const { innerWidth } = viewport;
-    layoutChat();
     const control=$('#deal-now'),scene=$('#scene');
     let notice=$('#deal-placement-warning');
     if(scene.dataset.betPlacement!=='under-cards'){
@@ -99,25 +98,9 @@ export function createGameInterface({ document, viewport = globalThis, layerComp
     if(notice){notice.textContent='Givknappen ryms inte. Förstora spelytan eller justera bordsprofilen.';notice.hidden=!!placement;}
   }
 
-  function layoutChat(){
-    const { innerWidth, innerHeight } = viewport;
-    const chat=$('#chat');if(!chat||studioPreview||!document.body.classList.contains('astrid-voice-ui'))return;
-    const open=$('#chat-log').classList.contains('open'),ui=layerComposition?.gameUi?.();
-    const config=ui?.chat??{x:1,y:0,width:innerWidth<=860?.95:.28,height:.45};
-    const obstacles=[...document.querySelectorAll('#game-title,#sound-btn,#sign-out,#hud-bottom,#dealer-picker,#local-card-overlay .playing-card,#local-card-overlay .card-totals g[data-seat],.seat:not(.seat-off) .spot,.seat:not(.seat-off) .sidearcs')]
-      .filter(el=>el.getClientRects().length&&getComputedStyle(el).display!=='none'&&getComputedStyle(el).visibility!=='hidden'&&getComputedStyle(el).opacity!=='0')
-      .map(el=>el.getBoundingClientRect()).filter(r=>r.width>0&&r.height>0);
-    const placement=placeChat({width:open?Math.max(240,innerWidth*config.width):190,height:open?Math.max(62,innerHeight*config.height):Math.max(62,chat.scrollHeight+2),
-      viewport:{width:innerWidth,top:0,bottom:innerHeight},position:config,obstacles});
-    if(placement){
-      Object.assign(chat.style,{position:'fixed',left:placement.x+'px',top:placement.y+'px',right:'auto',bottom:'auto',width:placement.width+'px',maxHeight:placement.height+'px'});
-    }
-  }
-
   function showActions(seat) {
     const { round, balance } = state;
     const { innerWidth, innerHeight } = viewport;
-    layoutChat();
     const legal = round?.legal() ?? [];
     const bar = $('#actions');
     bar.hidden = legal.length === 0;
@@ -186,7 +169,7 @@ export function createGameInterface({ document, viewport = globalThis, layerComp
     interfaceFrame = viewport.requestAnimationFrame(() => {
       interfaceFrame = 0;
       if (closed) return;
-      layoutSeats(); layoutChat();
+      layoutSeats();
       if (state.round && !state.busy) activeBoxHighlight();
     });
   }
@@ -228,6 +211,6 @@ export function createGameInterface({ document, viewport = globalThis, layerComp
     tableImage?.removeEventListener('load', layoutSeats);
   }
 
-  return { start, close, playedBoxes, layoutSeats, layoutDealControl, layoutChat,
+  return { start, close, playedBoxes, layoutSeats, layoutDealControl,
     showActions, scheduleInterfaceLayout, get compactSeats() { return compactQuery.matches; } };
 }

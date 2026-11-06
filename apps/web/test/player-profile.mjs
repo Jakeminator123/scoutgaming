@@ -55,7 +55,8 @@ test('legacy stored choices remain readable while the lobby uses verified room a
   const stored = parseStoredChoices(JSON.stringify({ dealer: 'astrid', tableColor: '#112233', background: 'stad' }));
   assert.equal(choicesStorageKey('sg-test'), 'croupier.choices.sg-test');
   assert.equal(choicesStorageKey(''), 'croupier.choices.default');
-  assert.equal(lobbyChoiceText(stored), 'Dealer Astrid · bord #112233');
+  assert.equal(lobbyChoiceText(stored), 'bord #112233', 'a removed dealer is not offered as a remembered choice');
+  assert.equal(lobbyChoiceText(parseStoredChoices(JSON.stringify({ dealer: 'vera', tableColor: '#112233' }))), 'Dealer Vera · bord #112233');
   assert.equal(lobbyChoiceText(parseStoredChoices('{"dealer":"ghost"}')), '');
 });
 

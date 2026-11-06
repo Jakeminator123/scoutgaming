@@ -38,7 +38,7 @@ export function ScenesPage({compositionId,game,operator=null,table=null,dealer=n
     <Button variant={dirty?'secondary':'primary'} disabled={!project||blocked||workspace.busy} onClick={()=>setCreating('v3')}><Plus aria-hidden="true"/>Ny miljö</Button></>;
   const newOlder=<Button variant="secondary" disabled={!project||blocked||workspace.busy} onClick={()=>setCreating('v2')}><Plus aria-hidden="true"/>Ny äldre miljö</Button>;
   return <HubPage title="Miljöer" actions={actions}
-    intro="En miljö är en uppmätt uppsättning för en dealer: dealerversion, bakgrund, bordsgrafik och stol. Äldre miljöer placeras för hand; spelborden använder dem tills de flyttats till en uppmätt miljö och får en ändring när de publiceras."
+    intro="En miljö är dealerns underlag, bakgrund, bordsgrafik och stol, uppmätta mot standard V3. Äldre miljöer placeras för hand; spelborden använder dem tills de flyttats till en uppmätt miljö och får en ändring när de publiceras."
     note={dirty?'Osparat utkast. Spara innan du lämnar sidan.':<>Välj en miljö för att se den eller ändra lager, placering och lobbybild. Filerna laddas upp under <Link href={materialHref('bakgrund')} className="font-semibold text-inherit">Material</Link>{project?` (${plural(counts.material,'fil','filer')})`:''}.</>}>
     {status==='error'&&!data&&<Empty chip={null} title="Miljöerna kunde inte läsas" text={error||'Projektet svarade inte.'} action={<Button variant="secondary" onClick={()=>void workspace.load()}>Försök igen</Button>}/>}
     {!data&&status!=='error'&&<Loading label="Läser miljöerna…" rows={3}/>}

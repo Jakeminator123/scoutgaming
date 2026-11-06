@@ -47,7 +47,7 @@
     $('.links').hidden=access!=='n1';void clipImport?.refresh();
   }
   function working(value){busy=value;$('.send').disabled=value;$('.reset').disabled=value;select.disabled=value;input.disabled=value;}
-  const actionLabels={'dealer.create':'Skapa dealer','dealer.archive':'Arkivera dealer','dealer.restore':'Återställ dealer','dealer.delete':'Radera dealer permanent','material.archive':'Arkivera material','material.restore':'Återställ material','media.rename':'Byt klippets namn','media.archive':'Arkivera klipp','media.restore':'Återställ klipp','media.delete':'Radera klipp permanent','company.archive':'Arkivera bolag','company.restore':'Återställ bolag','room.archive':'Arkivera rum','room.restore':'Återställ rum','room.pause':'Stäng rum','room.open':'Öppna rum','resource.rename':'Byt namn','openclaw.model':'Byt agentmodell'};
+  const actionLabels={'dealer.create':'Skapa dealer','dealer.delete':'Radera dealer permanent','media.rename':'Byt klippets namn','media.delete':'Radera klipp permanent','room.pause':'Stäng rum','room.open':'Öppna rum','resource.rename':'Byt namn','openclaw.model':'Byt agentmodell'};
   const errors={
     assistant_invalid_dealer:'Dealer-id är upptaget, ogiltigt eller registret är fullt. Välj ett nytt id eller öppna Dealers.',assistant_media_immutable:'Det här klippet hör till en fryst klippfamilj. Namnet kan inte ändras med den här funktionen.',assistant_media_in_use:'Klippet används. Öppna Studio och lossa dess aktiva placeringar innan det arkiveras.',
     assistant_n1_required:'Logga in som nivå 1 för intern åtkomst.',assistant_access_changed:'Din inloggning ändrades. Öppna chatten igen.',
@@ -124,7 +124,7 @@
       $('#review-title').textContent=result.review.question;
       $('.expires').textContent='Gäller till '+new Date(result.review.expiresAt).toLocaleTimeString('sv-SE')+'. Ändrade beroenden kräver ny granskning.';
       // The preview is server-generated, never model HTML.
-      const labels={rooms:'Berörda rum',operators:'Berörda bolag',compositions:'Berörda sammansättningar',before:'Före',after:'Efter',notice:'Konsekvens',mediaCount:'Antal filer',count:'Antal filer',speechEnabled:'Tal aktiverat',operatorId:'Bolag',label:'Namn',role:'Materialtyp',archived:'I papperskorgen',dealerId:'Dealer',id:'Resurs',allowed:'Radering tillåten'};
+      const labels={rooms:'Berörda spelbord',operators:'Berörda bolag',compositions:'Berörda miljöer',before:'Före',after:'Efter',notice:'Konsekvens',mediaCount:'Antal filer',count:'Antal filer',speechEnabled:'Tal aktiverat',operatorId:'Bolag',label:'Namn',role:'Materialtyp',archived:'I papperskorgen',dealerId:'Dealer',id:'Resurs',allowed:'Radering tillåten'};
       const describe=value=>Array.isArray(value)?value.map(describe).join(', ')||'Inga':value&&typeof value==='object'?value.name??value.label??value.id??Object.entries(value).map(([key,item])=>(key==='primary'?'Modell':key==='fallbacks'?'Reservmodeller':key)+': '+describe(item)).join('; '):typeof value==='boolean'?(value?'Ja':'Nej'):String(value);
       $('.impact').textContent=Object.entries(result.review.impact).map(([key,value])=>(labels[key]??key)+': '+describe(value)).join('\n\n');
       $('.confirm-label').textContent='Skriv exakt: '+result.review.confirmation;

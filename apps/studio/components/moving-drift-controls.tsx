@@ -114,7 +114,7 @@ export function MovingDriftControls({client,expectedActor}:{client:MovingDriftTr
           <dl className={styles.facts}><div><dt>Faktisk GPU</dt><dd>{view?.fresh?status.actual.gpu??'Ej bekräftad':'Ej bekräftad'}</dd></div><div><dt>Timpris för nytt val</dt><dd>Okänt</dd></div></dl>
         </div>
         {status.desired.mode==='warm'&&status.desired.endsAtMs!==null&&<p>Sluttid: <time dateTime={new Date(status.desired.endsAtMs).toISOString()}>{time(status.desired.endsAtMs)}</time>{view?.expired?' · avstängning måste bekräftas':''}</p>}
-        {conflict&&<p className={styles.error} role="alert">Det sparade valet har ändrats. Dina fält har behållit sin tidigare revision.</p>}
+        {conflict&&<p className={styles.error} role="alert">Det sparade valet har ändrats. Dina fält har behållit sitt tidigare sparade läge.</p>}
         <div className={styles.actions}>
           <button className="studio-button primary" type="submit" disabled={!canApply}>{busy?'Skickar…':draft.mode==='off'&&!status.capabilities.connected?'Spara önskat Av':'Använd läge'}</button>
           {stopVisible&&<button className="studio-button" type="button" disabled={busy||!canWrite||!view?.recent} onClick={()=>void apply(true)}>{status.capabilities.connected?'Stoppa drift':'Spara önskat Av'}</button>}
@@ -122,7 +122,7 @@ export function MovingDriftControls({client,expectedActor}:{client:MovingDriftTr
         </div>
         <p className={styles.helper}>Läget gäller taldriften här. Ett sparat önskemål är inte en driftbekräftelse.</p>
         <details className={styles.details}><summary>Detaljer</summary><dl className={styles.facts}>
-          <div><dt>Revision</dt><dd>{status.revision}</dd></div><div><dt>Senast observerad</dt><dd>{status.observed.atMs===null?'Saknas':time(status.observed.atMs)}</dd></div>
+          <div><dt>Sparad version</dt><dd>{status.revision}</dd></div><div><dt>Senast observerad</dt><dd>{status.observed.atMs===null?'Saknas':time(status.observed.atMs)}</dd></div>
           <div><dt>Offert för sparad varmperiod</dt><dd>{view?.costLabel??'Okänd'}</dd></div>
           <div><dt>Observerad profil</dt><dd>{status.profiles.find(row=>row.id===status.actual.profileId)?.label??'Ej bekräftad'}</dd></div>
           <div><dt>Statuskod</dt><dd><code>{status.observed.reasonCode??status.capabilities.reasonCode??'Ingen'}</code></dd></div>

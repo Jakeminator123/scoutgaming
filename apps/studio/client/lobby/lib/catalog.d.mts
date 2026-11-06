@@ -14,10 +14,11 @@ export type Room = {
   preparing?: boolean;
 };
 export type Operator = {
-  id: string; name: string; monogram: string; accent: string; status: 'open' | 'empty';
+  id: string; name: string; monogram: string; status: 'open' | 'empty';
   roomIds: string[]; dealerIds: string[];
 };
 export type LobbyCatalog = { operators: Operator[]; rooms: Room[]; dealers: Dealer[] };
+export const staffLobby: boolean;
 export function roomIllustration(): RoomIllustration;
 export function roomDealerLine(dealers?: readonly { name: string }[]): string;
 export function parseLobbyCatalog(payload: unknown): LobbyCatalog;

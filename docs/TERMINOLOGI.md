@@ -1,8 +1,6 @@
 # Ordlista
 
-Det här är repots enda ordlista. Samma sak ska heta samma sak i Admin, partnerportalen, lobbyn, dokumenten och koden. UI och dokument använder orden i kolumnen *Ord i UI*. Kod och kommentarer får behålla sina kodnamn, men förklarar dem med samma ord. Ett kodnamn byts bara tillsammans med sina konsumenter och lagrade data.
-
-Där UI eller ett dokument ännu visar ett gammalt ord gäller ordet i den här listan.
+Det här är repots enda ordlista. Samma sak ska heta samma sak i Admin, partnerportalen, lobbyn, dokumenten och koden. Listan beskriver orden som koden och UI faktiskt använder (Jakobs beslut 2026-11-05): ändras ett ord i koden ändras listan i samma leverans, och listan rättar inte koden. Kolumnen *Ord i UI* är orden UI visar. Kod och kommentarer får behålla sina kodnamn, men förklarar dem med samma ord. Ett kodnamn byts bara tillsammans med sina konsumenter och lagrade data.
 
 Ytor: Admin `/admin` används av Scoutgamings personal, partnerportalen `/partner/<bolag>` av bolagets team, lobbyn `/lobby` och spelet `/game?game=…` av spelaren.
 
@@ -22,7 +20,7 @@ Produkten har sju begrepp för användaren: **Bolag**, **Spelbord**, **Miljö**,
 | Ord i UI | Ord i kod/databas | Betydelse | Hör ihop med | Gamla ord som inte längre används |
 | --- | --- | --- | --- | --- |
 | Spelbord | `room`: `administration.rooms[]`, `operator_packages.rooms` och `tables`; fälten `id`, `name`, `operatorId`, `presentationLaneId`, `gameLaneId`, `state`, `game` | Bolagets ingång till ett spel i lobbyn. Dealern är vid spelbordet: lobbykortet visar spelbordets namn, dess dealer (eller antal dealers) och miljön | Bolag, Dealer, Miljö, Publicerad version | rum, room |
-| Öppet / pausat | `room.state`: `live` är öppet, `preview` och `pending` visas som pausat | Om spelare kan välja spelbordet i lobbyn. Regeln mot *live* gäller Admin och partnerportalen; lobbyns märke *Live* är tillåtet, eftersom det betyder livedealer och inte öppet eller publicerat | Livscykel nedan | live (i UI) |
+| Öppet / pausat | `room.state`: `live` är öppet, `preview` och `pending` visas som pausat | Om spelare kan välja spelbordet i lobbyn. Regeln mot *live* gäller Admin, partnerportalen och lobbyn | Livscykel nedan | live (i UI) |
 | Spelinställningar | Utkast: `administration.roomGameConfigs`. Publicerat: `croupier_game.shared_table_configs` med huvudet `shared_table_config_heads`; versionen pekar ut dem med `roomGameConfigVersions` | Språk, tider, gränser och insatsprofil för just detta spelbord | Publicerad version | |
 | Insatsprofil | `limitPreset` | Casual, Privé eller High | Spelinställningar | |
 | Materialval | `branding.roomOverrides[<spelbordets id>]` med `background`, `table`, `dealer`, `color` | Spelbordets egna val ovanpå bolagets; ändrar inte den delade miljön. *Standardmaterialval* (`standardAppearance`) är det publicerade materialval som nya blackjackspel får från början; det ändrar inga befintliga spelbord | Material, Miljö | utseende, standardutseende, branding |
@@ -113,10 +111,10 @@ Bara V3-vägen är versionsbunden och servermätt. En miljö kan ändå välja m
 | --- | --- | --- | --- | --- |
 | Publicerad version | `croupier_studio.operator_packages` (`package_revision`, `lanes`, `games`, `tables`, `branding`, `rooms`) | Bolagets frysta innehåll med ett versionsnummer; spelet och lobbyn läser bara detta | Bolag, Spelbord | paket, paketrevision, operator package, presentation package, fryst paket |
 | (del av versionen) | `branding._scoutPresentation` i samma rad | Den frysta presentationen: miljöer, dealers och material som spelborden visar | Miljö, Dealer, Material | presentationspaket |
-| Utkast | `operator_branding_drafts`; projektdokumentet (`croupier_studio.documents`, `kind = 'project'`) | Sparat men inte publicerat | | |
+| Utkast och projektutkast | `operator_branding_drafts`; projektdokumentet (`croupier_studio.documents`, `kind = 'project'`) | Sparat men inte publicerat. *Projektutkast* är projektdokumentets utkast, som klippkartan och miljöerna sparar med **Spara utkast** och som alla dealers delar (klippkartan visar *Projektutkast sparat*) | | |
 | Senast sparade (sparad version) | `revision`, `expectedRevision`, `draft_revision` | Det senast sparade läget av ett utkast eller dokument. En sparning mot en äldre sparad version nekas som konflikt. | Utkast | revision (i UI) |
 
-En ny version skapas automatiskt vid varje publicerande ändring: publicering, spelinställningar, öppna eller pausa spelbord och Ta bort som rör ett publicerat spelbord (spelbordet, dess bolag eller en dealer eller miljö som det visar). Adminrobotens kvarvarande arkivering och återställning av spelbord och bolag (kodrest som tas bort, se Livscykel) skapar också en version. Ett sparat utkast skapar ingen version.
+En ny version skapas automatiskt vid varje publicerande ändring: publicering, spelinställningar, öppna eller pausa spelbord och Ta bort som rör ett publicerat spelbord (spelbordet, dess bolag eller en dealer eller miljö som det visar). Ett sparat utkast skapar ingen version.
 
 ## 7. Konto, team och spelare
 
@@ -157,7 +155,7 @@ Dessa ord visas aldrig i UI. UI beskriver i stället vad som händer.
 
 Dessutom finns ett utkasts *sparade version* (`revision`, se Senast sparade) och den interna capability-versionen ovan, som aldrig visas. Bara *Publicerad version* är bolagets version; ingen av de andra är det.
 
-**Två betydelser av "live".** I branding och utkast betyder `live` publicerat; i UI heter det *publicerat*. I `room.state` betyder `live` att spelbordet är öppet; i UI heter det *öppet*. Det gäller Admin och partnerportalen. Lobbyns märke *Live* betyder livedealer och får stå kvar.
+**Två betydelser av "live".** I branding och utkast betyder `live` publicerat; i UI heter det *publicerat*. I `room.state` betyder `live` att spelbordet är öppet; i UI heter det *öppet*. Det gäller Admin, partnerportalen och lobbyn.
 
 **Livscykel.** Ta bort är ett steg (Jakobs beslut Q7): ingen papperskorg, inget Ångra och ingen spärr utöver det servern behöver för att inte peka på något som saknas. Det som återstår av papperskorgen i koden står sist i tabellen.
 
@@ -167,8 +165,7 @@ Dessutom finns ett utkasts *sparade version* (`revision`, se Senast sparade) och
 | Raderas aldrig | `DELETION_KEEPS` i [deletion-contract.mjs](../apps/studio/lib/deletion-contract.mjs): `journal`, `ledger`, `publicationHistory` | Journalen, ledgern och publiceringshistoriken. |
 | Pausat | `room.state` är inte `live` | Spelbordet syns inte i lobbyn tills det öppnas igen. Admins sidor pausar inte ett helt bolag. |
 | Arkiverat | `project.dealerTrash`, `project.layerAssetTrash`, `archivedAt`; spelbord och bolag i `_scoutLifecycle` (komprimerat och hashat i den publicerade versionens branding) | Det som arkiverades före Ta bort. Admin visar det märkt arkiverat (till exempel *Arkiverade dealers* och *Arkiverade spelbord*) med bara Ta bort. |
-| (kodrest, tas bort) | servervägarna `material-trash`, `dealers/archive`, `dealers/retire`, `videos/archive`, `operator-lifecycle` och `room-lifecycle` (arkivera och återställa) | Papperskorgens arkivering och återställning. Admins sidor anropar dem inte, men adminroboten nedan kan fortfarande arkivera och återställa genom dem. Ta bort använder arkiveringen och avvecklingen (`retire*`) internt för att frikoppla en dealer. |
-| (kodrest, tas bort) | adminrobotens `*.archive` och `*.restore` i [actions.mjs](../apps/studio/lib/assistant/actions.mjs) | Adminrobotens arkivering och återställning av klipp, dealer, material, bolag och spelbord. Den bryter mot Q7 och tas bort tillsammans med servervägarna ovan. |
+| (kodrest, tas bort) | grenarna `dealers/archive(-check)`, `dealers/retire(-check)` och `videos/archive` i [studio-dealer-api.mjs](../apps/studio/lib/studio-dealer-api.mjs) och [studio-media-api.mjs](../apps/studio/lib/studio-media-api.mjs) (ingen HTTP-route), Admin-ändpunkterna `material-trash`, `operator-lifecycle` och `room-lifecycle` | Papperskorgens arkivering och återställning. Ingen sida och inte adminroboten anropar dem; proven använder dem för att skapa gammalt arkiverat läge. Ta bort använder arkiveringen och avvecklingen (`retire*`) internt för att frikoppla en dealer. |
 
 Ett borttaget bolag stängs (`operators.status = 'suspended'`) och får `deletedAt` i `_scoutLifecycle` i en sista version utan spelbord. Bolagsraden, spelarna och nycklarna finns kvar som historik, men bolaget kan inte återställas och visas inte i Admins listor. Ett bolag som arkiverades före Ta bort har `suspended` och `archivedAt` och visas som *arkiverat*; ett avstängt bolag utan arkivtid visas som *avstängt*.
 
@@ -194,7 +191,7 @@ Gamla projektnamn finns kvar i drift och kod. De byts bara med sina konsumenter,
 | Blob `croupier-media-private` | Gammal data, raderas i fas 5: produktionens medialager före 2026-11-05, frånkopplat |
 | `apps/studio`, basePath `/studio` | Admin, lobby och partnerportal i samma produkt |
 | `services/openclaw/lab`, `croupier-lab-director`, `croupier-lab-openclaw` | Talkedjans Director och Gateway |
-| `services/studio-worker`, Render `scoutgaming-studio-worker` (inte skapad än), roll `scoutgaming_main_worker` | Tjänsten som kör Jobb; i UI heter det Jobb, aldrig worker |
+| `services/studio-worker`, Render `scoutgaming-studio-worker`, roll `scoutgaming_main_worker` | Tjänsten som kör Jobb; i UI heter det Jobb, aldrig worker |
 | `/control`, `/lab` | Redirect till Admin |
 | `bo_*`, `bo_jwt` | Rester av den gamla backoffice-inloggningen; `/bo` är borta |
 | staging, `k06-k07` | Preview. K06 och K07 var arbetspaketen som skapade miljön. |

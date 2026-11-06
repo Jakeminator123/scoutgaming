@@ -49,7 +49,7 @@ export function EnvironmentEditor({workspace,laneId,game,visible,blocked,operato
     intro="Här placerar du bakgrund, dealer, bordsgrafik, kort och marker för hand, för mobil och desktop var för sig. Så gör du: tryck Redigera gemensam miljö, placera, tryck Spara utkast och publicera sedan från spelbordet under Används av. Spelborden med miljön får ändringen först när de publiceras.">
     <div className="grid gap-4" aria-busy={busy||undefined}>
       {blocked&&<Note tone="warn">Klippkartan har ett osparat utkast eller en pågående import. Spara eller avsluta där innan du ändrar miljön.</Note>}
-      {error&&<p role="alert" className="m-0 text-[13px] text-sg-danger">{error} {stale&&<Button variant="link" onClick={()=>void workspace.compare()}>Jämför senaste revision</Button>}</p>}
+      {error&&<p role="alert" className="m-0 text-[13px] text-sg-danger">{error} {stale&&<Button variant="link" onClick={()=>void workspace.compare()}>Jämför senast sparade</Button>}</p>}
       {conflicts.length>0&&<div role="alert" className="grid gap-2 text-[13px] text-sg-danger"><p className="m-0">Samtidiga ändringar: {conflicts.join(', ')}. Ditt utkast är kvar; sparande är spärrat tills du väljer.</p><Button variant="secondary" className="justify-self-start" onClick={workspace.keepDraft}>Behåll mitt utkast för dessa fält</Button></div>}
       {notice&&<p role="status" className="m-0 text-[13px] text-sg-muted">{notice}</p>}
       {context&&<Note tone={context.sameEnvironment?'':'warn'}>{context.room?<>Öppnad från spelbordet <strong>{context.room.name}</strong> ({context.operatorName}). </>:<>Öppnad för bolaget <strong>{context.operatorName}</strong>. </>}

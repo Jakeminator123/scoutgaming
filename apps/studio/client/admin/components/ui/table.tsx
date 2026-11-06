@@ -4,7 +4,6 @@ import {cn} from './kit';
 // Dense tables (13px): a hairline between rows, numbers right-aligned in mono with tabular figures.
 // DataTable (data-table.tsx) adds sorting and a filter on top of these parts.
 /** Put on a Table inside a flush Card, so the first and last cells line up with the card's title. */
-export const insetTableClass='[&_:is(th,td):first-child]:pl-5 [&_:is(th,td):last-child]:pr-5';
 export function Table({className,label,...props}:ComponentProps<'table'>&{label?:string}) {
   return <div className="relative w-full min-w-0 overflow-x-auto"><table aria-label={label} className={cn('w-full border-collapse text-[13px] leading-5 text-sg-text',className)} {...props}/></div>;
 }
@@ -19,4 +18,3 @@ export function TableHead({className,numeric,...props}:ComponentProps<'th'>&{num
 export function TableCell({className,numeric,...props}:ComponentProps<'td'>&{numeric?:boolean}) {
   return <td className={cn('px-3 py-2.5 align-middle',numeric&&'text-right font-mono text-[12.5px] tabular-nums',className)} {...props}/>;
 }
-export function TableCaption({className,...props}:ComponentProps<'caption'>) { return <caption className={cn('mt-3 caption-bottom text-[12.5px] text-sg-muted',className)} {...props}/>; }

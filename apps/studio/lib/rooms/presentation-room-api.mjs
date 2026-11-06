@@ -24,7 +24,7 @@ import { captureFrozenPresentation, selectedRegisteredIdleDefaults, assertCaptur
   isPresentationRoomLaneCompatible, assertPublishedRoomBindings } from '../../../../packages/presentation/server/frozen-presentation-capture.mjs';
 import { canonicalStudioJson, validateRevision, validateStudioScope, StudioStorageError } from '../../../../packages/studio-registry/server/document-contract.mjs';
 import { validatePresentationCapabilities } from '../../../../packages/presentation/capability-contract.mjs';
-import { NATIVE_FILMED_PLANNING_MUTATION, presentationPackageRequiresV29, presentationPackageRequiresV30, PRESENTATION_RUNTIME_UPDATE_REQUIRED } from '../presentation-runtime-readiness.mjs';
+import { NATIVE_FILMED_PLANNING_MUTATION, prepareWithinPackageLimit, presentationPackageRequiresV29, presentationPackageRequiresV30, PRESENTATION_RUNTIME_UPDATE_REQUIRED } from '../presentation-runtime-readiness.mjs';
 import {assertPresentationRoomMaterials} from '../../../../packages/presentation/contracts/presentation-material-game.mjs';
 import {withoutOperatorMaterials} from '../../../../packages/presentation/server/operator-material-merge.mjs';
 import {mergeOperatorMaterialsForPublication,operatorMaterialFingerprint,presentationFits,publicationRooms,readOperatorMaterialRows} from '../operator-material-publication.mjs';
@@ -286,7 +286,7 @@ export function createPresentationRoomApi({ repository, scope, runtimeCapabiliti
   async function capabilities(presentation, game = 'blackjack') {
     return validatePresentationCapabilities(await runtimeCapabilities(presentation,game));
   }
-  async function prepare(context) {
+  async function prepareUnbounded(context) {
     const body = intent(context.body); assertScope(context);
     const snapshotValue = await repository.readPresentationSnapshot();
     const existing = snapshotValue.administrationDocument.value.rooms?.find(room => room.id === roomIdentity(scope, body));
@@ -323,8 +323,11 @@ export function createPresentationRoomApi({ repository, scope, runtimeCapabiliti
       allowExtended:runtime.extendedPresentation==='bounded-envelope-v2', ...captured, ...company });
     preparedValues.add(value); return value;
   }
+  // Counts against the limit that applies: 30 720 until something does not fit (presentation-runtime-readiness.mjs).
+  const prepare = context => prepareWithinPackageLimit(repository, () => prepareUnbounded(context));
   preparations.set('POST /studio/api/admin/presentation-room', prepare);
-  handlers.set('GET /studio/api/admin/presentation-room', async context => {
+  handlers.set('GET /studio/api/admin/presentation-room', context => prepareWithinPackageLimit(repository, () => readRoom(context)));
+  async function readRoom(context) {
     assertScope(context);
     const url = new URL(context.request.url);
     if (!isPresentationRoomReadQuery(context.request.method, url)) fail(400);
@@ -375,7 +378,7 @@ export function createPresentationRoomApi({ repository, scope, runtimeCapabiliti
       rooms: saved.administration.rooms.filter(room => room.state === 'live' && room.presentationLaneId === id
         && resolvePackageRoom({ administration:saved.administration, package:saved.pack, operatorId:saved.operator.id, roomId:room.id }))
         .map(room => ({ id:room.id, name:room.name, playUrl:roomPlayPath(room,saved.operator.slug) })) };
-  });
+  }
   handlers.set('POST /studio/api/admin/presentation-room', async context => {
     const body = intent(context.body), roomId = roomIdentity(scope, body); assertScope(context);
     const prepared = context.prepared === undefined ? await prepare(context) : context.prepared;

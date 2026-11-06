@@ -24,7 +24,7 @@ class Element {
   querySelectorAll(selector){const found=[];for(const child of this.children){if(matches(child,selector))found.push(child);found.push(...child.querySelectorAll(selector));}return found;}
   querySelector(selector){return this.querySelectorAll(selector)[0]??null;}
   addEventListener(type,handler){this.events[type]=handler;}
-  click(){this.onclick?.({target:this});this.events.click?.({target:this});}
+  click(){const event={target:this,stopPropagation(){},preventDefault(){}};this.onclick?.(event);this.events.click?.(event);}
   input(value){this.value=value;this.oninput?.({target:this});this.events.input?.({target:this});}
   change(value){this.value=value;this.onchange?.({target:this});}
   getBBox(){return {x:0,y:0,width:900,height:650};}
@@ -56,6 +56,48 @@ vm.runInNewContext(script,{document,ResizeObserver:class{observe(){}},setTimeout
 const byText=(parent,tag,text)=>parent.querySelectorAll(tag).find(n=>n.textContent.includes(text));
 const view=name=>document.querySelectorAll('[data-view]').find(n=>n.dataset.view===name).click();
 const detail=()=>document.querySelector('#detail');
+if(process.argv[3]==='--illustrated'){
+  const data=JSON.parse(payload),graphs=data.graphs.filter(g=>g.presentation==='illustrated');
+  view('illustrated');
+  const select=document.querySelector('#chain');
+  assert.equal(select.hidden,false);
+  assert.deepEqual(select.children.map(option=>option.value),graphs.map(g=>g.id));
+  for(const graph of graphs){
+    select.change(graph.id);
+    assert.equal(document.querySelector('#title').textContent,graph.title);
+    for(const node of graph.nodes){
+      const item=document.querySelectorAll('[data-node]').find(n=>n.getAttribute('data-node')===node.id);
+      item.onkeydown({key:'Enter',preventDefault(){}});
+      for(const text of [node.runtime,node.isolation,node.description])assert.ok(detail().textContent.includes(text));
+      assert.equal(/Minst en koppling behöver granskas/.test(detail().textContent),node.status==='needs-review');
+    }
+    const edge=graph.edges[0],proof=edge.evidence[0];
+    document.querySelectorAll('[data-edge]').find(e=>e.getAttribute('data-edge')===edge.id).click();
+    assert.ok(detail().textContent.includes(edge.explanation));
+    const hrefs=detail().querySelectorAll('a').map(a=>a.href);
+    if(edge.status==='anchored'){
+      assert.ok(hrefs.includes(proof.local));
+      assert.ok(hrefs.includes(proof.url));
+      byText(detail(),'button',proof.path).click();
+      assert.ok(detail().textContent.includes('test/feature/caller.mjs'));
+      view('illustrated');
+    }else{
+      assert.match(detail().textContent,/saknas eller är tvetydigt/);
+      assert.ok(!hrefs.some(href=>href?.includes('#L')),'missing anchors must not manufacture line links');
+    }
+    document.querySelector('#edge-filter').change('http');
+    assert.equal(document.querySelectorAll('[data-edge]').length,0);
+    document.querySelector('#edge-filter').change('data');
+    assert.equal(document.querySelectorAll('[data-edge]').length,graph.edges.length);
+    document.querySelector('#edge-filter').change('all');
+    assert.equal(document.querySelectorAll('[data-edge]').length,graph.edges.length);
+  }
+  view('chains');view('illustrated');
+  assert.equal(select.value,graphs.at(-1).id);
+  assert.match(document.querySelector('#crumb').textContent,/konfiguration ≠ observerad drift/);
+  console.log('Illustrated navigation, evidence, test references and stale state passed');
+  process.exit(0);
+}
 if(process.argv[3]==='--overview'){
   // The overview's per-node status line, as rendered from the runtime graph.
   view('overview');

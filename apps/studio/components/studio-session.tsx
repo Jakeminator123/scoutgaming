@@ -50,7 +50,6 @@ import { loadActivities, saveActivities } from '../lib/activity-store.mjs';
 import { mediaExampleEvent, mediaLineForEvent } from '../../../packages/presentation/runtime/media-family-policy.mjs';
 import type { PresentationStep } from '../lib/presentation-sequence.mjs';
 import type { DealerId, StudioProject } from '../../../packages/presentation/contracts/studio-model.mjs';
-import { publishShellStatus } from './page-template.mjs';
 import { studioHistory } from '../lib/studio-history.mjs';
 import { studioNavigationContextFromQuery, studioNavigationHref } from '../lib/studio-navigation.mjs';
 import { stripLabBasePath } from '../lib/lab-url.mjs';
@@ -179,10 +178,6 @@ export function useStudioProjectSession(options: SessionOptions) {
     window.addEventListener('beforeunload', onBeforeUnload);
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }, [dirty, options.unsavedSocialRef]);
-  useEffect(() => {
-    publishShellStatus(<span className={dirty ? 'sg-pill sg-pill-ej-sparad' : 'sg-pill sg-pill-sparad'}>{dirty ? 'Ej sparad' : 'Sparad'}</span>);
-    return () => publishShellStatus(null);
-  }, [dirty]);
   useEffect(() => {
     setActivities(loadActivities());
     setActivitiesReady(true);

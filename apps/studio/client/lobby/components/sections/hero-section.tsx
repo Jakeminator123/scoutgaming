@@ -22,7 +22,7 @@ const sideImages = [
 export function HeroSection() {
   const { operators, dealers, rooms, status } = useLobby();
   const openOperators = operators.filter(op => op.status === "open").length;
-  const games = [...new Set(rooms.map(room => room.game))].map(game => ({ label: game === "roulette" ? "Roulette" : "Blackjack", active: true }));
+  const games = [...new Set(rooms.map(room => room.game))].map(game => game === "roulette" ? "Roulette" : "Blackjack");
   const sectionRef = useRef<HTMLElement>(null);
   const [scrollProgress, setScrollProgress] = useState(0);
   const isMobile = useIsMobile();
@@ -156,14 +156,10 @@ export function HeroSection() {
                     <ul className="flex flex-wrap gap-2" aria-label="Spel">
                       {games.map((game) => (
                         <li
-                          key={game.label}
-                          className={
-                            game.active
-                              ? "rounded-full border border-lime/60 bg-lime/10 px-3.5 py-1.5 text-xs font-semibold text-lime"
-                              : "rounded-full border border-border bg-background/40 px-3.5 py-1.5 text-xs text-muted-foreground backdrop-blur-sm"
-                          }
+                          key={game}
+                          className="rounded-full border border-lime/60 bg-lime/10 px-3.5 py-1.5 text-xs font-semibold text-lime"
                         >
-                          {game.label}
+                          {game}
                         </li>
                       ))}
                     </ul>
