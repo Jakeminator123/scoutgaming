@@ -149,14 +149,18 @@ export function createLipTracks() {
      * least half a second of its mouth here from this moment on (patches, or frames silent on purpose), and either all of
      * it or the pieces coming at least as fast as she speaks. False on a page that cannot draw a mouth at all.
      */
-    hinner(id, now = time()) {
+    // need: frames of mouth that must be here. A recorded call (bust, blackjack) is said on its card and cannot wait: its
+    // mouth only has to have begun (staging 6 Nov: the worker sends about in real time, the second piece just after the
+    // first word), else the call would mostly be silent.
+    hinner(id, now = time(), need = FPS / 2) {
       const t = talks.get(id);
       if (!t || !supported) return false;
       const k = Math.max(0, Math.floor((now - t.shift - t.kartaStart) * FPS / 1000)), last = Math.ceil((t.endAt - t.kartaStart) * FPS / 1000) - 1;
       let ahead = 0;
       while (k + ahead <= last && (t.frames[k + ahead] || t.silent.has(k + ahead))) ahead++;
       if (k + ahead > last) return true;                      // the whole rest of it is here
-      if (ahead < FPS / 2) return false;
+      if (ahead < need) return false;
+      if (need < FPS / 2) return true;
       const a = t.arr ?? [];
       if (a.length < 2) return ahead >= FPS;                   // one piece so far: a full second ahead will do
       const first = a[Math.max(0, a.length - 4)], newest = a[a.length - 1];

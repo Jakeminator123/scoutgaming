@@ -304,7 +304,7 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
       // (app.js settleIdleBy), and her voice never comes without her mouth: a talk whose mouth is not here in time is shown,
       // never heard (the roulette's rule)
       if(mouthFirst&&now<t.startAt)settle(t.startAt);
-      if(now>=t.startAt-40){spoken.set(t.id,0);const ok=!mouthFirst||lips?.hinner(t.id,Math.max(now,t.startAt))===true;
+      if(now>=t.startAt-40){spoken.set(t.id,0);const ok=!mouthFirst||lips?.hinner(t.id,Math.max(now,t.startAt),t.kind==='line'?1:12)===true;
         lips?.talk(t,speak(t,Math.max(0,now-t.startAt),t.endAt-now,{tyst:!ok})!==false&&ok);}
     }
     lips?.prune();

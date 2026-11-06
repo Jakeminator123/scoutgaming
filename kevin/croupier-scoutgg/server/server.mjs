@@ -257,14 +257,16 @@ async function speakOnTalkTrack(room, dealer, text, language) {
   const pcm = await draggeVoice(text, language, { dealer }), dur = pcm.length / 48000;
   // Emil 6 Nov (slow internet, the roulette's forsprang): at a chat dealer's table the voice starts late enough for the
   // slowest page at the table to have its mouth (pages report how long a piece takes them, {t:'nat'}), at most 10 s
-  const slow = CHAT_DEALERS.includes(dealer) ? Math.min(10_000, forsprang(dur, styckMax(room))) : 0;
+  // staging 6 Nov: the worker sends her mouth about in real time, ~0.5 s ahead of her voice: with the table's 1.6 s the page
+  // had 0.3 s of it at her first word and the reply became text. 2.5 s, as the roulette's LEAD for the same reason.
+  const slow = CHAT_DEALERS.includes(dealer) ? Math.max(CHAT_LEAD, Math.min(10_000, forsprang(dur, styckMax(room)))) : 0;
   const spoken = sendTalk(room, dealer, shared.addTalk(room, { text, lang: language, dur, lead: slow }), pcm);
   if (CHAT_DEALERS.includes(dealer)) voiceAac(spoken.id, pcm);
   return spoken;
 }
 // Slow internet (Emil 6 Nov, as at the roulette): her voice as AAC (~6 kB/s instead of the WAV's 48 kB/s, which took the
 // bandwidth her mouth needs), 32 kb/s for a page on the lowest level; mouth pieces coded again per level (NIVAER).
-const aacs = new Map(), lowered = new Map();
+const aacs = new Map(), lowered = new Map(), CHAT_LEAD = 2500;
 function voiceAac(id, pcm) {
   aacs.set(id, { at: Date.now(), pcm, k48: aac(pcm, 48), k32: null });
   for (const [k, v] of aacs) if (Date.now() - v.at > 600_000) aacs.delete(k);

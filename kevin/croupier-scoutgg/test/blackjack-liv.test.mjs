@@ -29,6 +29,7 @@ test('her voice starts only with her mouth: half a second ahead, and the pieces 
   assert.equal(lips.hinner('a'), false, 'no mouth yet');
   lips.push({ talk: 'a', del: 0, fran: 0, rutor: tags(0, 12) }, piece(12)); await settle();
   assert.equal(lips.hinner('a'), false, 'frames 0-11 at frame 5: under half a second ahead');
+  assert.equal(lips.hinner('a', undefined, 1), true, 'a recorded call on its card: its mouth has begun, that is enough');
   lips.push({ talk: 'a', del: 1, fran: 12, rutor: tags(12, 12) }, piece(12)); await settle();
   assert.equal(lips.hinner('a'), true, '19 frames ahead, the pieces came at once (a worker ahead of her voice)');
 
