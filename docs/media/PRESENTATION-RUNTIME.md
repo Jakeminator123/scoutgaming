@@ -603,6 +603,17 @@ spelbordet. Den nya passningen gäller i spelet först när spelbordet publicera
 bord får den direkt när någon sätter sig ([Delat bord](#delat-bord)). Andra ändrade fält, till exempel storlek, hash eller klippets plats, nekar
 fortfarande med 403.
 
+**Anteckningar fryses inte.** En ny fångst skriver `classification.notes` som `''`
+på varje fryst klipppost (`frozenMediaWithoutNotes` i `frozen-dealer-playback.mjs`);
+registret behåller anteckningen och publiceringens förvillkor jämför hela
+registerposten. Spelet läser aldrig anteckningen, och varje läsare tar `''`. Ett
+paket fryst med anteckningar och en ny fångst utan dem är samma uppspelning:
+delad dealer vid nytt spelbord, dealerbyte, rummets effekt
+(`roomPresentationEffect`, som behåller spelinställningarna), materialkontrollen
+mot registret och standardutseendet jämför utan anteckningar
+(`withoutFrozenMediaNotes`). En sammanslagning som bara skiljer i anteckningar
+behåller de publicerade byten; annars tappar hela paketet sina anteckningar.
+
 ### Bakgrund, borttagning och standardutseende (v37–v41)
 
 Nya bakgrundsfakta kräver v40 redan innan uppladdningstoken utfärdas och igen

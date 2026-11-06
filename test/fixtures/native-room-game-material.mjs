@@ -54,7 +54,7 @@ export function studioCopyProfile(dealerId,copyOf) {
  * slot with the same synthetic bytes, no recordedSpeech and no sound, gestureFrames long at 24 fps.
  * sceneTransitions: directions ('enter', 'exit') with a bound whole-scene clip (v46, Dealer kommer in / går ut):
  * an opaque 16:9 record sceneFrames long, silent unless sceneAudioEndUs is set, saved as the slot standard. */
-export function nativeRoomMaterialFixture({dealerId='dragan',copyOf=null,copyFrames={},language='sv',capture=true,allSpeechSlots=false,idOffset=0,speechSchemaVersion=1,silentGestureSlots=[],gestureFrames=48,sceneTransitions=[],sceneFrames=192,sceneAudioEndUs=null} = {}) {
+export function nativeRoomMaterialFixture({dealerId='dragan',copyOf=null,copyFrames={},language='sv',capture=true,allSpeechSlots=false,idOffset=0,speechSchemaVersion=1,silentGestureSlots=[],gestureFrames=48,sceneTransitions=[],sceneFrames=192,sceneAudioEndUs=null,speechText=() => 'Synthetic unit test line.'} = {}) {
   if (![1,2].includes(speechSchemaVersion)) throw new TypeError('Unsupported synthetic speech schema');
   const fixture = cloudPresentationFixture({lanes:[defaultPresentationLane(dealerId)]});
   const filmedProfile = copyOf ? studioCopyProfile(dealerId,copyOf) : null;
@@ -92,7 +92,7 @@ export function nativeRoomMaterialFixture({dealerId='dragan',copyOf=null,copyFra
       project = bindSpeechSlotStandard(project,{dealerId,eventId,situation:lineId,videoId:row.id});
       continue;
     }
-    const speech = {schemaVersion:speechSchemaVersion,dealerId,lineId,takeId:lineId+'_1',language,exactText:'Synthetic unit test line.',
+    const speech = {schemaVersion:speechSchemaVersion,dealerId,lineId,takeId:lineId+'_1',language,exactText:speechText(lineId),
       videoSha256:sha256,fps:24,frameCount:48,entryPose:'VILA',exitPose:'VILA',
       ...(speechSchemaVersion===2?{sourceKind:'embedded-mp4-av',videoTrackId:1,audioTrackId:2,source:{status:'pending'}}
         :{audioSha256:hash(`audio:${lineId}`),indexSha256:hash(`index:${lineId}`),audioDelayMs:0,calibrationRevision:'synthetic-fixture-1',recording:{status:'pending'}}),

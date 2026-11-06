@@ -121,7 +121,7 @@ export const STUDIO_JOB_KINDS = Object.freeze({
   // har lyckats, och städningen avbryter de köade stegen efter ett steg som misslyckats eller avbrutits
   // (services/studio-worker/lib/queue.mjs). En worker som inte känner typen lämnar jobben köade, så ordningen
   // håller även under en deploy. Betalt som snabbläget: ett försök, aldrig automatisk omstart. `tak` är
-  // planens högsta kostnad i credits, den som användaren godkände; workern nekar ett betalt steg över den.
+  // kedjans godkända tak i credits (lib/snabb-api.mjs); workern nekar ett betalt steg över det.
   snabb: Object.freeze({
     label: 'Snabbjobb',
     // Köas bara av snabbjobbets väg (apps/studio/lib/snabb-api.mjs), som bygger kedjan och taket själv;

@@ -10,7 +10,7 @@
 //   5 import      dealern i Admin: klippen, speltid, passning, landningar, vila och fack (Admin-servern kör importen)
 //
 // Planen köas när sidan går från "Vem är dealern?" till "Så här blir det"; resten köas först när användaren
-// trycker Skapa dealern (snabbContinuation), med tak = planens högsta kostnad. Ett steg som lyckats köas aldrig
+// trycker Skapa dealern (snabbContinuation), med det tak som API:t räknat ut. Ett steg som lyckats köas aldrig
 // igen, och Försök igen fortsätter från första steget som inte lyckats. Inga importer utöver
 // kontraktet och node:crypto: modulen följer med workerns image (packages/studio-registry/server/).
 import { createHash } from 'node:crypto';

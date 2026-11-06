@@ -377,14 +377,20 @@ test('room GET retains its published room when candidate encoding exceeds the pu
   const saved = await f.repository.readDocument('project');
   for (const line of saved.value.lines.filter(row => row.dealerId === 'astrid' && ['deal.player.left','deal.player.centre','deal.player.right','deal.dealer'].includes(row.eventId))) {
     const baseline = line.variants.find(row => row.id === line.baselineVariantId);
+    // Media notes are not frozen (frozen-dealer-idle.mjs): incompressible hashes, labels and variant ids make it large.
     for (let i = 0; i < 15; i++) {
       const hash = value => createHash('sha256').update(`${line.eventId}:${i}:${value}`).digest('hex');
+      const text = (value, length) => Array.from({length:3},(_,part)=>createHash('sha256').update(`${line.eventId}:${i}:${value}:${part}`).digest('base64url')).join('').slice(0,length);
       const identity = hash('id'), id = `${identity.slice(0,8)}-${identity.slice(8,12)}-4000-8000-${identity.slice(12,24)}`;
-      const record = idleRecord('astrid', id);
+      const record = idleRecord('astrid', id), sha256 = hash('sha256');
+      const fraction = value => parseInt(hash(value).slice(0,13),16) / 2 ** 52;
+      Object.assign(record, {sha256, pathname:`croupier/media/dealers/astrid/review/uploads/${id}/${sha256}.mp4`});
       record.classification = {...record.classification,eventId:line.eventId,kind:'action',role:'alternative',situation:line.eventId.endsWith('left')?'box0':line.eventId.endsWith('centre')?'box2':line.eventId.endsWith('right')?'box5':'dealer-up',
-        label:'Isolated large candidate',notes:Array.from({length:20},(_,part)=>hash(part)).join('')};
+        label:text('label',120),notes:Array.from({length:20},(_,part)=>hash(part)).join(''),
+        compositing:{mode:'green-screen',threshold:fraction('threshold'),softness:fraction('softness'),despill:fraction('despill')},
+        framing:{scale:1+fraction('scale'),x:fraction('x')-.5,y:fraction('y')-.5}};
       f.pool.setMedia(record);
-      line.variants.push({...clone(baseline),id:`astrid.${line.eventId}.large.${identity.slice(0,24)}`,videoGenerationId:id,
+      line.variants.push({...clone(baseline),id:`astrid.${line.eventId}.${text('variant',99).replace(/[^A-Za-z0-9]/g,'x')}`.slice(0,100),label:text('variant-label',120),videoGenerationId:id,
         selection:{rules:false,model:false,random:false}});
     }
   }
@@ -1102,7 +1108,8 @@ test('measured and embedded AV rooms accept cumulative capabilities and require 
       for(const media of presentation.playback.media){
         const original=source.records.find(row=>row.id===media.id);
         assert.equal(media.sha256,original.sha256);assert.equal(media.size,original.size);
-        assert.deepEqual(media.classification,original.classification);assert.deepEqual(media.mediaTiming,original.mediaTiming);
+        // The package freezes the record without its editorial note.
+        assert.deepEqual(media.classification,{...original.classification,notes:''});assert.deepEqual(media.mediaTiming,original.mediaTiming);
       }
       assert.equal((await f.create(body)).duplicate,true);
       assert.equal(f.pool.snapshot().packages.length,1);

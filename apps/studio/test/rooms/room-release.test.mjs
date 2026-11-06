@@ -28,7 +28,6 @@ import {isPresentationRoomReadQuery} from '../../lib/studio-admin-contract.mjs';
 import {StudioStorageError} from '../../../../packages/studio-registry/server/document-contract.mjs';
 import {draftReviewSurfaces,isDraftValidationFailure,lostDraftChoices,roomReleaseErrorBody,ROOM_RELEASE_CODES} from '../../lib/rooms/room-release.mjs';
 import {PRESENTATION_PACKAGE_TOO_LARGE,presentationPackageSize} from '../../../../packages/presentation/contracts/presentation-package-size.mjs';
-import {createHash} from 'node:crypto';
 import {withNativeFilmedPlanningReadiness} from '../../../../packages/presentation/server/native-filmed-readiness-context.mjs';
 import {publicEditableBranding} from '../../../../packages/operators/contracts/branding.mjs';
 import {defaultCompositionSettings} from '../../../../packages/presentation/contracts/composition-settings.mjs';
@@ -40,6 +39,7 @@ import {compactBackgroundExperience} from '../../../../packages/presentation/con
 import {canonicalStudioJson} from '../../../../packages/studio-registry/server/document-contract.mjs';
 import {fullBackgroundExperienceFixture} from '../../../../test/fixtures/background-experience-full.mjs';
 import {resolveNativeRoomGameMaterial} from '../../../../packages/presentation/server/native-room-game-material.mjs';
+import {incompressibleTake,incompressibleText} from '../fixtures/large-package.mjs';
 
 // Utan konto-id: en betrodd adapter utan rätt att publicera utseende (som före andra versionen).
 const actor={user:'release-admin',role:'admin'};
@@ -53,7 +53,7 @@ const code=(expected,status,extra={})=>error=>error?.code===expected&&error.stat
 // Scope och spelbords-id skiljer ändå fixturerna åt (spelinställningarnas tabeller saknar scope).
 // Delproven i samma fixtur körs i ordning och bygger vidare på varandras publiceringar.
 let fixtures=0;
-// largeNotes: okomprimerbara anteckningar på fixturens egna (mätta) tagningar, så att bolagets
+// largeNotes: okomprimerbara etiketter, inramningar och repliktexter på fixturens egna (mätta) tagningar (notiser fryses inte), så att bolagets
 // paket är över 30 720 tecken redan från början. limits.engineVersion: motorn svarar 406 över den
 // versionen (som en motor utan packageLimit). limits.storage: lagringens gräns i stället för databasens.
 async function releaseFixture(t,{without009=false,largeNotes=false,material={}}={}) {
@@ -62,10 +62,8 @@ async function releaseFixture(t,{without009=false,largeNotes=false,material={}}=
   const plan=await planStudioMigrations({pool});await applyStudioMigrations({pool,expectedTarget:plan.target,confirm:true});
   // Som en databas där 009 inte är applicerad: spelinställningarnas två tabeller saknas.
   if(without009)await pool.query('DROP TABLE croupier_game.shared_table_config_heads; DROP TABLE croupier_game.shared_table_configs');
-  const source=nativeRoomMaterialFixture({capture:false,...(largeNotes?{allSpeechSlots:true}:{}),...material}),lane=source.project.lanes[0].id,raw=createStudioRepository({pool,scope});
-  if(largeNotes)source.records.filter(row=>row.classification.kind==='action').forEach((row,index)=>{
-    row.classification.notes=Array.from({length:16},(_,part)=>createHash('sha256').update(`release-size:${n}:${index}:${part}`).digest('hex')).join(' ');
-  });
+  const source=nativeRoomMaterialFixture({capture:false,...(largeNotes?{allSpeechSlots:true,speechText:incompressibleText(`release-size:${n}`)}:{}),...material}),lane=source.project.lanes[0].id,raw=createStudioRepository({pool,scope});
+  if(largeNotes)source.records.filter(row=>row.classification.kind!=='idle').forEach((row,index)=>incompressibleTake(row,`release-size:${n}:${index}`));
   const io={fetches:0,verified:0},limits={engineVersion:null,storage:null};
   // Den nativa grinden frågar spelmotorn om förmåga; här svarar en fast fixtur på begärd version.
   // Som studio-native-runtime.mjs läses lagringens gräns före SQL för paket över 30 720 tecken.
@@ -224,7 +222,7 @@ test('room release on PostgreSQL with the 009 game-settings storage',async t=>{
     assert.equal(await binding('north-a'),receipt.configVersion);
     // A new frozen candidate (changed media metadata) rebinds B: same settings, new package revision.
     const idle=f.source.records[0],media=await f.raw.getMedia(idle.id);
-    await f.raw.classifyMedia(idle.id,{sha256:idle.sha256,expectedRevision:media.revision,metadata:{...media.classification,notes:'Ny anteckning'},actor:'fixture'});
+    await f.raw.classifyMedia(idle.id,{sha256:idle.sha256,expectedRevision:media.revision,metadata:{...media.classification,label:'Ny etikett'},actor:'fixture'});
     await f.saveDraft('north-a',{language:'sv',limitPreset:'prive'});
     const next=await f.read();
     assert.deepEqual(next.blockers,[]);assert.deepEqual(next.affectedRooms,[{id:room('north-b'),name:room('north-b'),bound:true,rebinds:true}]);
@@ -238,7 +236,7 @@ test('room release on PostgreSQL with the 009 game-settings storage',async t=>{
   await t.test('a neighbour whose material J08 cannot rebind blocks the preview and is a 422 with its material reason',async()=>{
     // En ny fryst kandidat (ändrad metadata) binder om grannrummet B.
     const idle=f.source.records[0],media=await f.raw.getMedia(idle.id);
-    await f.raw.classifyMedia(idle.id,{sha256:idle.sha256,expectedRevision:media.revision,metadata:{...media.classification,notes:'Grannrummet binds om'},actor:'fixture'});
+    await f.raw.classifyMedia(idle.id,{sha256:idle.sha256,expectedRevision:media.revision,metadata:{...media.classification,label:'Grannrummet binds om'},actor:'fixture'});
     const version=await binding('north-b'),[{body:original}]=await f.rows('SELECT body FROM croupier_game.shared_table_configs WHERE room_id=$1 AND version=$2',[room('north-b'),version]);
     const store=async change=>{const value=JSON.parse(original);change(value);
       await f.pool.query('UPDATE croupier_game.shared_table_configs SET body=$3 WHERE room_id=$1 AND version=$2',[room('north-b'),version,JSON.stringify(value)]);};
@@ -329,7 +327,7 @@ test('room release on PostgreSQL with the 009 game-settings storage',async t=>{
     // medieposterna svarar före materialkontrollen (som annars ger 422).
     const action=f.source.records.find(row=>row.classification.kind==='action');
     await late(async()=>{const media=await f.raw.getMedia(action.id);
-      await f.raw.classifyMedia(action.id,{sha256:action.sha256,expectedRevision:media.revision,metadata:{...media.classification,notes:'Ändrad efter förberedelsen'},actor:'fixture'});},
+      await f.raw.classifyMedia(action.id,{sha256:action.sha256,expectedRevision:media.revision,metadata:{...media.classification,label:'Ändrad efter förberedelsen'},actor:'fixture'});},
     code('studio_conflict',409,{step:'media'}));
     // Another writer moved room A's head without a package: the J08 head CAS refuses and nothing is written.
     await f.saveDraft('north-a',{language:'sv',limitPreset:'casual'});
@@ -900,7 +898,7 @@ test('a room material choice publishes against the frozen package when full publ
     await assert.rejects(command('publish-room-material',{roomId:a,reviewToken:review.reviewToken}),{statusCode:409});
     assert.deepEqual(await f.persisted(),stable);
     const media=await f.raw.getMedia(f.source.records.find(row=>row.classification.kind==='action').id);
-    await f.raw.classifyMedia(media.id,{sha256:media.sha256,expectedRevision:media.revision,metadata:{...media.classification,notes:'Changed after freeze'},actor:'fixture'});
+    await f.raw.classifyMedia(media.id,{sha256:media.sha256,expectedRevision:media.revision,metadata:{...media.classification,label:'Changed after freeze'},actor:'fixture'});
     stable=await f.persisted();
     await assert.rejects(freshPublish(),{statusCode:422});
     assert.deepEqual(await f.persisted(),stable);

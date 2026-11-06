@@ -866,7 +866,8 @@ test('rotation rechecks current scoped media rather than resurrecting an archive
     h => { h.sql.tables.media_records[0].workspace_id = south.workspaceId; },
     h => { h.sql.tables.media_records[0].record.classification.archived = true; },
     h => { h.sql.tables.media_records[0].record.sha256 = 'f'.repeat(64); },
-    h => { h.sql.tables.media_records[0].record.classification.notes = 'Changed after capture'; },
+    // A changed label still blocks; an edited note does not (media notes are not frozen).
+    h => { h.sql.tables.media_records[0].record.classification.label = 'Changed after capture'; },
     h => { h.sql.tables.media_records.find(row => row.record.classification.kind === 'speech').record.classification.recordedSpeech.review = { status: 'pending' }; },
   ];
   for (const change of changes) {
