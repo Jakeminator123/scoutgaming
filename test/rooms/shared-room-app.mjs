@@ -621,10 +621,9 @@ test('existing DOM receives server balances, native seat/chip controls, Swedish 
   const can={join:true,bet:true,leave:true,act:[],insurance:false};
   view.render({snapshot:seated(1,{owners:[actor,null,null,null,null,null,'bob'],bets:snapshot().bets.map((bet,i)=>i===6?{...bet,main:5}:bet),me:{...seated().me,available:17.5}}),chip:.5,can,notice:'Svaret saknas.',retry:true,busy:false,connected:true});
   assert.match(nodes.get('balance').textContent,/17,5 USD demo/);assert.equal(nodes.get('seats').children.length,7);
-  // G7: the chosen own box's betting spot places the chip; its place marker selects locally; its separate leave control writes membership.
-  const own=nodes.get('seats').children[0],join=own.children[0].children[0],leaveSeat=own.children[0].children[2],ownPlace=own.children[1];
+  // G7: the chosen own box's betting spot places the chip; its separate leave control writes membership.
+  const own=nodes.get('seats').children[0],join=own.children[0].children[0],leaveSeat=own.children[0].children[2];
   assert.equal(join.tagName,'BUTTON');assert.equal(join.getAttribute('aria-label'),'Satsningsruta 1, huvudinsats, 0 USD');assert.equal(join.disabled,false);join.click();assert.deepEqual(calls.pop(),['bet',{seat:0,field:'main'}]);
-  assert.equal(ownPlace.className,'seat-shared-place');assert.equal(ownPlace.getAttribute('aria-label'),'Satsningsruta 1, vald');ownPlace.click();assert.deepEqual(calls.pop(),['select',0]);
   assert.equal(leaveSeat.hidden,false);leaveSeat.click();assert.deepEqual(calls[0],['join',{seat:0}]);
   assert.equal(nodes.get('seats').children[1].children[0].children[2].hidden,true,'a free seat has no leave control');
   nodes.get('chips').children[1].disabled=false;nodes.get('chips').children[1].click();assert.deepEqual(calls[1],['chip',1]);
@@ -636,12 +635,12 @@ test('existing DOM receives server balances, native seat/chip controls, Swedish 
   assert.equal(own.children[0].children[1].hidden,false);assert.equal(nodes.get('seats').children[1].children[0].children[1].hidden,true);
   assert.equal(nodes.get('seats').children[1].children[0].children[1].style.display,'none');
   const free=nodes.get('seats').children[1].children[0].children[0],occupied=nodes.get('seats').children[6].children[0].children[0];
-  assert.equal(free.children[0].textContent,'+');assert.equal(free.attributes['aria-label'],'Välj satsningsruta 2');
+  assert.equal(free.children[0].textContent,'','a free box has no stake to show');assert.equal(free.attributes['aria-label'],'Välj satsningsruta 2');
   free.click();assert.deepEqual(calls[3],['select',1]);
   assert.equal(occupied.disabled,true);occupied.click();assert.equal(calls.length,4);
-  // A closed betting window still permits local selection (the place marker) but never enables the chosen box's main bet (its betting spot).
+  // A closed betting window still permits local selection of another box but never enables the chosen box's main bet.
   view.render({snapshot:seated(2),betSeat:1,chip:.5,can:{...can,bet:false},notice:'',connected:true});
-  assert.equal(nodes.get('seats').children[1].children[1].disabled,false);assert.equal(free.disabled,true);
+  assert.equal(nodes.get('seats').children[2].children[0].children[0].disabled,false);assert.equal(free.disabled,true);
   assert.equal(free.getAttribute('aria-label'),'Satsningsruta 2, huvudinsats, 0 USD');
   for(const id of ['chat','table-pick']){assert.equal(nodes.get(id).hidden,true);assert.equal(nodes.get(id).style.display,'none');}
   assert.match(nodes.get('limits').textContent,/^0,5 – 2\s?000 USD · demo$/);
