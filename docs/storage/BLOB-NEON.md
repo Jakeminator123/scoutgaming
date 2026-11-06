@@ -147,13 +147,14 @@ croupier/jobs/<jobb-id>/journal.json          steg, PLAN och BETALT, artefaktern
 croupier/jobs/<jobb-id>/PAKET.md              läsbar sammanfattning när försöket är slut
 croupier/jobs/<jobb-id>/artifacts/<fil>       jobbets utdata (till exempel plan.md för snabbläget)
 croupier/jobs/<jobb-id>/artifacts/foto.jpg    snabbjobbets foto, skrivet av Studio-API:t i planjobbets mapp innan planen köas
+croupier/jobs/<kedja>/artifacts/dealer-bindning.json   att kedjan skapar sin dealer, skrivet av Studios import innan dealern skapas
 croupier/bank/<bank>/BANK.json                filmbankens förteckning: sökväg, storlek, sha256
 croupier/bank/<bank>/<fil>                    bankens filer, till exempel croupier/bank/paow/ för Dealer Factory
 ```
 
 - Nycklarna valideras av `packages/studio-registry/server/studio-jobs-contract.mjs` och `services/studio-worker/lib/bank.mjs`. Neon (`croupier_studio.studio_jobs`, Studio 025) bär jobbets status; Blob bär bara filerna.
 - Inget här är produktens material: `validatePrivateMedia` godtar bara `croupier/media/`, så Studio och spelmotorn varken publicerar, spelar upp eller raderar objekten, och papperskorgen når dem aldrig. Det som ska användas laddas upp i Admin.
-- Studio skriver bara snabbjobbets foto (`POST /studio/api/jobs/snabb/foto`, JPEG eller PNG, högst 4 MB); allt annat i mappen skriver workern.
+- Studio skriver bara snabbjobbets foto (`POST /studio/api/jobs/snabb/foto`, JPEG eller PNG, högst 4 MB) och dealerns bindning till kedjan (`apps/studio/lib/snabb-binding.mjs`); allt annat i mappen skriver workern.
 - Admin läser jobbens filer bara genom `/studio/api/jobs/<id>/files/<namn>` bakom Admin-sessionen; lagrets privata adress (`journal_url`) lämnar aldrig servern.
 - Banken ligger utanför `croupier/jobs/`, så en jobbmapp alltid är ett jobb och en framtida gallring av gamla jobb aldrig når banken. Uppladdningen av banken är ett engångssteg för hand.
 - `tools/check-environments.mjs` räknar ännu inte prefixen som egna poster; deras objekt visas som utanför `croupier/media/` tills räkningen får dem.
