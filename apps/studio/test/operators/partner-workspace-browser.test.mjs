@@ -25,7 +25,7 @@ test('partner styles leave surrounding content unchanged and load no external re
       return Object.fromEntries(['display','position','color','backgroundColor','font','margin','padding','border','borderRadius','minHeight','width','height'].map(key=>[key,css[key]]));
     }));
     const before=await styles();
-    await page.addStyleTag({content:await readFile(new URL('../../components/partner/partner-portal.css',import.meta.url),'utf8')});
+    await page.addStyleTag({content:await readFile(new URL('../../components/portal/portal.css',import.meta.url),'utf8')});
     assert.deepEqual(await styles(),before,'portal CSS cannot change another workspace');
     await page.waitForTimeout(50);
     assert.deepEqual(requests,[]);

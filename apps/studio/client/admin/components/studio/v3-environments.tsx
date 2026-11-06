@@ -73,9 +73,9 @@ function VersionCover({cover}:{cover:V3Cover}) {
   const background=cover.background&&!failed.includes(cover.background.url)?cover.background:null,table=cover.table&&!failed.includes(cover.table.url)?cover.table:null;
   return <CoverFrame empty={!background&&!table} caption={background?null:cover.caption??'Ingen bakgrund vald'}>
     <span className={'absolute inset-0 '+coverMotion}>
-      {background&&<img src={labUrl(background.url)} alt="" loading="lazy" data-cover="background" onError={fail(background.url)} style={background.style??undefined} className={background.style?'absolute max-w-none':'absolute inset-0 size-full object-cover'}/>}
+      {background&&<img src={labUrl(background.url)} alt="" loading="lazy" decoding="async" data-cover="background" onError={fail(background.url)} style={background.style??undefined} className={background.style?'absolute max-w-none':'absolute inset-0 size-full object-cover'}/>}
       {table?.measured?<svg data-cover="table" viewBox={'0 0 '+table.measured.canvas.join(' ')} preserveAspectRatio="xMidYMid slice" className="absolute inset-0 size-full"><image href={labUrl(table.url)} width={table.width} height={table.height} transform={'matrix('+table.measured.transform.join(' ')+')'} onError={fail(table.url)}/></svg>
-        :table?.style?<img src={labUrl(table.url)} alt="" loading="lazy" data-cover="table" onError={fail(table.url)} style={table.style} className="absolute max-w-none"/>:null}
+        :table?.style?<img src={labUrl(table.url)} alt="" loading="lazy" decoding="async" data-cover="table" onError={fail(table.url)} style={table.style} className="absolute max-w-none"/>:null}
     </span>
   </CoverFrame>;
 }

@@ -24,29 +24,35 @@ CSS-modul), klickytor minst 40 px på pekskärm, fokusring i `--sg-mark` (lime i
 inga attrapper och bara ärliga tomlägen. Statusmärken (`Badge`, klassen `.chip`) är inga
 kontroller och behåller sin lilla höjd.
 
-- `partner-operator-workspace.jsx`: skalet (sidomeny, tilldelning, roll, 403-kort) och
+- `partner-operator-workspace.jsx`: skalets innehåll (menyval, tilldelning, roll, 403-kort) och
   vyväxlingen; navigering, rumsval och utkastvakt (`partner-navigation-guard.mjs`). En länk till
   Hjälp och kontakt med frågeparametern `?begar=<slag>` (`requestKindOf`; till exempel
   `?begar=dealer` från Begär annan dealer) öppnar vyn med den förfrågan vald.
 - `partner-copy.mjs`: orden (TERMINOLOGI), menyn per behörighet, rollorden, preferenser.
 - `partner-workspace-context.mjs`: validerar snapshoten mot fel bolag och fixturer.
 - `partner-workspace.tsx`: bolagslistan på `/partner`, i samma skal och sidmall som bolagsvyn
-  (`partner-portal.css`, `Page` och `PreferencesMenu` i `views/ui.tsx`).
+  (`PortalShell`, `Page` och `PreferencesMenu` i `components/portal/`).
 - `partner-login.tsx` och `partner-session-actions.tsx`: inloggning och sessionsknappar med
   sina lokala CSS-moduler.
 - `partner-team-loader.mjs`: kopplar teamvyn till det behörighetskontrollerade
   team-API:t och de delade utseende- och journaladaptrarna.
-- `partner-portal.css`: alla stilar, fästa under `.partner-portal`; färgerna är `--sg-*` ur
-  `packages/ui/tokens.css`, och de få egna namnen (diagram, mjuk lime, skugga) heter också `--sg-*`.
-  Typsnittet är `--sg-font-body` (`--sg-next-body`, annars Inter) och `--sg-font-mono`.
 - `views/`: `overview.jsx`, `rooms.jsx` (kort + `components/partner-appearance.tsx` i flikar),
   `dealers.jsx` (läsvy över tilldelade dealers och spelborden de står vid),
   `players.jsx` (tomläge till steg F), `reports.jsx` (Rapporter: aggregat ur `lib/partner-game-readout.mjs`),
-  `team.jsx`, `integration.jsx`, `help.jsx`, sifferhjälpare i `report-figures.mjs` och
-  primitiverna i `ui.tsx` med samma namn och props som Admins kit (`Card`, `Badge`, `Row`, `Rows`,
+  `team.jsx`, `integration.jsx`, `help.jsx` och sifferhjälpare i `report-figures.mjs`.
+
+Layoutdelarna ligger i `components/portal/`, så att nya Admin-sidor kan använda dem:
+
+- `portal-shell.tsx`: `PortalShell` (rot, `.shell`, sidomeny med brand, menyval som vanliga `<a href>`,
+  fot och `main`) och `PortalUser` (kontoraden i foten). Bara presentation; historik, lämna-vakt, sök
+  och preferenser ligger hos anroparen och kommer in via props.
+- `ui.tsx`: primitiverna med samma namn och props som Admins kit (`Card`, `Badge`, `Row`, `Rows`,
   `Empty`, `KV`, `Note`, `Stat`, `ActionMenu`, `ConfirmDialog`, `TechnicalDetails`), sidmallen
-  `Page` med `PageEyebrow` (bolagets namn, i listan Partnerportalen) och `PreferencesMenu`. Diagrammen
-  (`Bars`, `TrendChart`) ligger i `charts.tsx`, så att bolagslistan inte laddar recharts.
+  `Page` med `PageEyebrow` (bolagets namn, i listan Partnerportalen) och `PreferencesMenu`.
+- `charts.tsx`: diagrammen (`Bars`, `TrendChart`), så att bolagslistan inte laddar recharts.
+- `portal.css`: alla stilar, fästa under `.partner-portal`; färgerna är `--sg-*` ur
+  `packages/ui/tokens.css`, och de få egna namnen (diagram, mjuk lime, skugga) heter också `--sg-*`.
+  Typsnittet är `--sg-font-body` (`--sg-next-body`, annars Inter) och `--sg-font-mono`.
 
 Den gemensamma redigeraren (`components/partner-appearance*`) och journalen
 (`components/partner-journal-loader.mjs`) ligger utanför mappen eftersom Admin också använder dem.

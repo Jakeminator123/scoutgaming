@@ -3,7 +3,7 @@
 // körs bara genom den serverkontrollerade adaptern (partner-team-loader.mjs). Journalen renderas
 // av laddaren under vyn.
 import React, { useState } from 'react';
-import { ActionMenu, Badge, Card, ConfirmDialog, Page, Rows, Tip } from './ui.tsx';
+import { ActionMenu, Badge, Card, ConfirmDialog, Page, Rows, Tip } from '../../portal/ui.tsx';
 import { partnerRoleWord } from '../partner-copy.mjs';
 import { partnerPermissionWord } from '../../../lib/partner-words.mjs';
 

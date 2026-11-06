@@ -104,10 +104,11 @@ function loadComponent(relative, { hooks = React, context = {}, dependencies = {
 
 test('both live directory identities expose explicit localized auth buttons', () => {
   const actions = loadComponent('../../components/partner/partner-session-actions.tsx');
+  const ui = loadComponent('../../components/portal/ui.tsx'), shell = loadComponent('../../components/portal/portal-shell.tsx', { dependencies: { './ui': ui } });
   for (const language of ['sv', 'en']) {
     const preferences = { usePartnerPreferences: () => ({ language, theme: 'dark', copy: partnerCopy(language), setLanguage() {}, setTheme() {} }) };
     const { PartnerWorkspace } = loadComponent('../../components/partner/partner-workspace.tsx', { dependencies: {
-      './partner-session-actions': actions, './partner-copy.mjs': preferences, './views/ui': loadComponent('../../components/partner/views/ui.tsx'),
+      './partner-session-actions': actions, './partner-copy.mjs': preferences, '../portal/ui': ui, '../portal/portal-shell': shell,
     } });
     for (const accessClass of ['internal-admin', 'partner']) {
       const html = renderToStaticMarkup(React.createElement(PartnerWorkspace, { user: 'john', operators: [], accessClass, apiBase: defaults.apiBase }));
