@@ -10,7 +10,7 @@ import { laneMaterialIds, validatePresentationPackage } from '../../../../packag
 import { compactBackgroundExperience } from '../../../../packages/presentation/contracts/background-experience.mjs';
 import { presentationPackageSize } from '../../../../packages/presentation/contracts/presentation-package-size.mjs';
 import { lobbyMediaAssetIds } from '../../../../packages/presentation/contracts/lobby-media.mjs';
-import { mergeFrozenDealerPlayback } from '../../../../packages/presentation/contracts/frozen-dealer-playback.mjs';
+import { mergeFrozenDealerPlayback, withoutFrozenMediaNotes } from '../../../../packages/presentation/contracts/frozen-dealer-playback.mjs';
 
 import { gameLaneConfiguration } from '../../../../packages/presentation/contracts/game-lanes.mjs';
 import {isGameLaneId} from '../../../../packages/presentation/contracts/game-lane-id.mjs';
@@ -134,7 +134,7 @@ function preservePublishedRoomEnvironment(saved, id, captured, frozen = readPack
     for (const dealerId of previous.layers.dealer.allowed) {
       const before = frozen.registeredDealers?.find(row => row.id === dealerId)?.idle;
       const after = captured.registeredDealers?.find(row => row.id === dealerId)?.idle;
-      if (!before || !after || canonicalStudioJson(before) !== canonicalStudioJson(after))
+      if (!before || !after || canonicalStudioJson(withoutFrozenMediaNotes(before)) !== canonicalStudioJson(withoutFrozenMediaNotes(after)))
         fail(409, 'studio_presentation_room_environment_conflict');
     }
   }
@@ -186,8 +186,9 @@ export function mergePresentation(current, selected, old = current ? readPackage
     // Lobbymedia is lobby artwork, not playback: a new or renewed lobby still follows every lane's publication.
     const comparedPrevious=previous?{...previous}:previous;
     delete compared.lobby; if(comparedPrevious)delete comparedPrevious.lobby;
+    // A capture frozen with media notes and one without are the same dealer (withoutFrozenMediaNotes).
     if (preservedIds.has(entry.id) && previous
-      && canonicalStudioJson(comparedPrevious) !== canonicalStudioJson(compared)) fail(409, 'studio_presentation_shared_dealer_conflict');
+      && canonicalStudioJson(withoutFrozenMediaNotes(comparedPrevious)) !== canonicalStudioJson(withoutFrozenMediaNotes(compared))) fail(409, 'studio_presentation_shared_dealer_conflict');
     registry.set(entry.id, entry);
   }
   const ids = selectedDealerIds(lanes);
@@ -198,7 +199,12 @@ export function mergePresentation(current, selected, old = current ? readPackage
   let playback;
   try { playback = mergeFrozenDealerPlayback(old, selected, { registeredDealers, preservedDealerIds:[...preservedIds] }); }
   catch (error) { fail(409, error?.code === 'studio_shared_dealer_playback_conflict' ? 'studio_presentation_shared_dealer_conflict' : 'studio_presentation_room_rejected'); }
-  return validatePresentationPackage({ schemaVersion: playback ? 3 : 2, ...base, registeredDealers, ...(playback ? {playback} : {}) });
+  const merged = validatePresentationPackage({ schemaVersion: playback ? 3 : 2, ...base, registeredDealers, ...(playback ? {playback} : {}) });
+  // New captures freeze media without notes. A merge that changes nothing but notes keeps the published bytes
+  // (no head rotates); any other merge drops every frozen note, so the whole package shrinks at once.
+  const slim = withoutFrozenMediaNotes(merged);
+  if (canonicalStudioJson(slim) === canonicalStudioJson(withoutFrozenMediaNotes(old))) return validatePresentationPackage(structuredClone(old));
+  return validatePresentationPackage(slim);
 }
 function assertReplayBinding(saved, room) {
   const frozen = readPackagePresentation(saved.pack), presentation = frozen?.lanes.find(lane => lane.id === room.presentationLaneId);

@@ -18,6 +18,8 @@ import {Readable} from 'node:stream';
 import {EventEmitter} from 'node:events';
 import {dealerPersonaProfileView} from '../../../packages/presentation/contracts/dealer-chat-persona.mjs';
 import {dealerPersonaRevision} from '../../../packages/director/engine.mjs';
+import {mergePresentation} from '../../../apps/studio/lib/rooms/presentation-room-api.mjs';
+import {roomPresentationEffect} from '../../../packages/presentation/server/room-game-publication.mjs';
 
 test('published persona remains pinned through package encoding and frozen project reconstruction',async()=>{
   const input=fixture(),dealer=input.snapshot.projectDocument.value.dealers.find(d=>d.id==='linnea');
@@ -491,4 +493,71 @@ test('capture ignores retired global idle policy while explicit frozen dealer po
   assert.deepEqual(config.idlePolicy,explicit?before:null);
   assert.equal(config.inventory.videos.some(row=>row.id===media[1].id),explicit);
   }
+});
+
+// Media notes (classification.notes) are editorial and never read by the game. New captures freeze them as '',
+// the reader takes both, and a package frozen earlier with notes is the same playback as a new capture.
+function noted(input, lanes = 1) {
+  const notes = id => `Importförslag från källa-${id} · innehållet är inte visuellt godkänt. Språk i källan: sv. Tagning 2 enligt källan.`;
+  for (const row of input.snapshot.mediaRows) row.classification.notes = notes(row.id);
+  for (const video of input.inventory.videos) video.classification.notes = notes(video.id);
+  const project = input.snapshot.projectDocument.value;
+  for (let index = 1; index < lanes; index++) {
+    const lane = structuredClone(project.lanes[0]); lane.id = `johns-linnea-${index}`; lane.label = `Linnea ${index}`; project.lanes.push(lane);
+  }
+  input.selectedLaneIds = project.lanes.map(lane => lane.id);
+  return input;
+}
+// The package an earlier capture wrote: every frozen media record with its registry note.
+function withRegistryNotes(presentation, mediaRows) {
+  const notes = new Map(mediaRows.map(row => [row.id, row.classification.notes]));
+  const restore = value => {
+    if (Array.isArray(value)) return value.map(restore);
+    if (!value || typeof value !== 'object') return value;
+    const next = Object.fromEntries(Object.entries(value).map(([key, item]) => [key, restore(item)]));
+    if (typeof next.sha256 === 'string' && next.classification && notes.has(next.id)) next.classification = {...next.classification, notes: notes.get(next.id)};
+    return next;
+  };
+  return validatePresentationPackage(restore(structuredClone(presentation)));
+}
+const frozenNotes = presentation => [...presentation.playback.media, ...presentation.registeredDealers.flatMap(row => row.idle ? [row.idle] : [])].map(row => row.classification.notes);
+
+test('a new capture freezes media without notes: smaller package, same playback, and the reader takes old and new', async () => {
+  const input = noted(fixture()), captured = captureFrozenPresentation(input), slim = captured.presentation;
+  assert.ok(frozenNotes(slim).length > 0 && frozenNotes(slim).every(note => note === ''), 'the package freezes no note');
+  // The publication precondition still holds the whole registry row, notes included.
+  assert.ok(captured.mediaPreconditions.every(row => row.record.classification.notes.length > 0));
+  assert.doesNotThrow(() => assertFrozenMediaPreconditions(captured.mediaPreconditions, input.snapshot.mediaRows));
+  const old = withRegistryNotes(slim, input.snapshot.mediaRows);
+  assert.ok(frozenNotes(old).every(note => note.length > 0));
+  const bytes = value => Buffer.byteLength(JSON.stringify(decodePresentationPackage(encodePresentationPackage(value, {allowExtended:true}))));
+  assert.ok(bytes(slim) < bytes(old), 'the package is smaller');
+  // The reader (the engine) accepts both and serves the same configuration.
+  for (const value of [old, slim]) assert.deepEqual(decodePresentationPackage(encodePresentationPackage(value, {allowExtended:true})), value);
+  assert.deepEqual(await serviceFor(slim).service.configuration(context), await serviceFor(old).service.configuration(context));
+  // Merging the old package with the new capture is no shared-dealer conflict, either way round.
+  assert.doesNotThrow(() => mergeFrozenDealerPlayback(old, slim, {registeredDealers: slim.registeredDealers}));
+  assert.doesNotThrow(() => mergeFrozenDealerPlayback(slim, old, {registeredDealers: old.registeredDealers}));
+  // A real difference is still a conflict.
+  const changed = structuredClone(slim); changed.playback.lines.find(line => line.eventId === 'speak.goodluck').label = 'Ändrad';
+  assert.throws(() => mergeFrozenDealerPlayback(old, changed, {registeredDealers: changed.registeredDealers}), {code:'studio_shared_dealer_playback_conflict'});
+});
+
+test('adding a room next to a package frozen with notes is no 409, and only a real change rewrites it without notes', () => {
+  const input = noted(fixture({secondDealer: true}), 2), mediaRows = input.snapshot.mediaRows;
+  const old = withRegistryNotes(captureFrozenPresentation(input).presentation, mediaRows);
+  // The room's own lane, captured again: the preserved lane shares its dealers.
+  const selected = captureFrozenPresentation({...input, selectedLaneIds: ['johns-linnea']}).presentation;
+  const same = mergePresentation({marker: 'current'}, selected, old);
+  assert.equal(JSON.stringify(same), JSON.stringify(old), 'nothing but notes differs: the published bytes stay');
+  // A real change (here a renamed lane) rewrites the package, and the whole package drops its notes.
+  const renamed = structuredClone(selected); renamed.lanes[0].label = 'Linnea VIP';
+  const merged = mergePresentation({marker: 'current'}, renamed, old);
+  assert.equal(merged.lanes.find(lane => lane.id === 'johns-linnea').label, 'Linnea VIP');
+  assert.ok(frozenNotes(merged).every(note => note === ''));
+  assert.deepEqual(validatePresentationPackage(merged), merged);
+  // A room keeps its game configuration: its effect does not see the notes.
+  const room = {id: 'room-linnea', operatorId: 'north-id', presentationLaneId: 'johns-linnea-1', gameLaneId: 'portrait-linnea', schemaVersion: 2, state: 'live'};
+  const pack = presentation => ({operatorId: 'north-id', revision: 1, lanes: presentation.lanes.map(lane => lane.id), tables: [room.id], branding: {}});
+  assert.deepEqual(roomPresentationEffect(pack(old), room, old), roomPresentationEffect(pack(merged), room, merged));
 });
