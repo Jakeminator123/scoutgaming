@@ -148,6 +148,23 @@ test('interruptions resume the same presented frame; stale completion cannot adv
   c.presented(resumed.playId);assert.equal(f.row(c.completed(resumed.playId).clip).from,'clasped');
 });
 
+// Production 6 Nov 2026: a shared room's stale answer on an idle clip (local-presentation.mjs STALE_IDLE_RETRY_MS).
+test('a skipped clip at rest gives way to the primary clip without being marked failed; away from rest it stays',()=>{
+  const f=fixture(),c=f.controller;
+  let clip=c.snapshot().clip;
+  for(let i=0;i<200&&(clip.standardBase||f.row(clip).from!=='rest');i++)clip=f.finish().clip;
+  assert.equal(f.row(clip).from,'rest');assert.equal(clip.standardBase,false);
+  const next=c.skipped(clip.playId).clip;assert.equal(next.standardBase,true);assert.notEqual(next.playId,clip.playId);
+  let again=false;
+  for(let i=0;i<400&&!again;i++)again=f.finish().clip.videoId===clip.videoId;
+  assert.ok(again,'the skipped clip is chosen again later');
+  let away=c.snapshot().clip;
+  for(let i=0;i<400&&f.row(away).from==='rest';i++)away=f.finish().clip;
+  assert.notEqual(f.row(away).from,'rest');
+  assert.equal(c.skipped(away.playId).clip.playId,away.playId,'away from rest the clip is the only way back');
+  c.presented(away.playId);assert.equal(c.skipped(away.playId).clip.playId,away.playId,'a shown clip stays');
+});
+
 test('missing exits forbid entry; a partial failure holds its pose until a verified return',()=>{
   const f=fixture();const withoutExits=f.policy.rotation.clips.filter(row=>row.from!=='clasped'||row.to!=='rest');
   for(let i=0;i<100;i++)assert.equal(chooseRotationClip(withoutExits,{primaryId:f.base.base[0].videoId,random:()=>i/100}).to,'rest');

@@ -24,6 +24,14 @@ const SPEECH_WARM_ORDER = ['placebets', 'goodluck', 'lose', 'win', 'push', 'insu
 // buffer reports a download's server code in serverCode. Not a failure of the dealer.
 const STALE_ROOM = 'shared_room_presentation_stale';
 const staleRoom = error => error?.code === STALE_ROOM || error?.serverCode === STALE_ROOM;
+// Production 6 Nov 2026 (Arga Clownen, room 40d63078): 94 s into the room the room-video of the next idle clip (a
+// scheduled scratch) answered 409 stale. No snapshot followed, as the room had not moved, and the idle, which waited
+// for one, left the dealer still for 118 s until a hand was played. A stale answer is no proof that the room moved;
+// when it has, its WS snapshot rebinds the table and state() restarts the idle anyway. So the idle carries on by
+// itself: a stale clip of the policy gives way to the base loop at once, without being marked failed (its schedule
+// asks for it again later), and a stale base loop is asked for again after these waits. At most this many stale
+// answers in a row; a shown frame restores the budget, and a spent one waits for the room's next snapshot, as before.
+const STALE_IDLE_RETRY_MS = [2000, 5000, 15000, 30000];
 // Waits for work that this step does not own; leaving the step does not cancel it.
 const untilAborted = (work, signal) => !signal ? work : new Promise((resolve, reject) => {
   if (signal.aborted) { reject(signal.reason); return; }
@@ -282,6 +290,17 @@ export async function createLocalPresentation({ player, host, dealerId, version,
   };
   let idleTransientRetries = 0, idleServerRetries = 0;
   const retryIdleSoon = () => { clearTimeout(idleRetryTimer); idleRetryTimer = setTimeout(() => { idleRetryTimer = null; if (closed || document.hidden) return; idleRun = 0; resumeIdle(); }, 700); };
+  // A stale answer on an idle film (see STALE_IDLE_RETRY_MS). skip(): the controller moved past the clip, which
+  // then plays the next one now; otherwise the same film is asked for again after the wait. Silent either way.
+  let idleStaleRetries = 0;
+  const staleIdle = (epoch, resume, skip = () => false) => {
+    idleRun = 0;
+    if (idleStaleRetries >= STALE_IDLE_RETRY_MS.length) return;
+    const wait = STALE_IDLE_RETRY_MS[idleStaleRetries++];
+    if (skip()) { resume(); return; }
+    clearTimeout(idleRetryTimer);
+    idleRetryTimer = setTimeout(() => { idleRetryTimer = null; if (epoch !== serial || closed || document.hidden) return; idleRun = 0; resume(); }, wait);
+  };
   // The retry budget belongs to this configuration's exact idle, not a UI epoch.
   // Visibility/action changes must not turn a broken loop into endless retries.
   let gestureOwner = null;
@@ -588,12 +607,12 @@ export async function createLocalPresentation({ player, host, dealerId, version,
       reason: 'saved_exact_baseline', projectRevision: config.projectRevision || config.revision, configurationSource },
       readAhead: takeIdleRead(video), ...(typeof player.prepareIdleClip === 'function' ? { handoverReady: idleHandover } : {}),
       onFrame: () => { if (epoch !== serial || closed) return;
-        idleTransientRetries = 0; idleServerRetries = 0;
+        idleTransientRetries = 0; idleServerRetries = 0; idleStaleRetries = 0;
         if (idleError !== null && status.textContent === idleError) { status.textContent = ''; idleError = null; }
         recoveredIdle(video); seenDealer(); onIdle(); if (epoch === serial) prepareNextIdle(); },
     }).then(() => { if (epoch !== serial || closed) return; idleRetries = 0; idleRun = 0; resumeOwnIdle(); })
       .catch(error => { if (epoch !== serial || closed) return;
-        if (staleRoom(error)) { idleRun = 0; return; }
+        if (staleRoom(error)) { staleIdle(epoch, resumeOwnIdle); return; }
         if (requireReload(error)) return;
         onBusy();
         idleError = `Idle: ${error.message}`; status.textContent = idleError; failedIdle(error, video);
@@ -630,13 +649,14 @@ export async function createLocalPresentation({ player, host, dealerId, version,
       readAhead: takeIdleRead(video), ...(typeof player.prepareIdleClip === 'function' ? { handoverReady: idleHandover } : {}),
       onMediaFrame: idle.mode === 'rotation' ? seconds => { if (epoch === serial && !closed) idle.progress(clip.playId, seconds); } : undefined,
       onFrame: () => { if (epoch !== serial || closed) return;
-        idleTransientRetries = 0;
+        idleTransientRetries = 0; idleStaleRetries = 0;
         if (idleError !== null && status.textContent === idleError) { status.textContent = ''; idleError = null; }
         recoveredIdle(video); idle.presented(clip.playId); seenDealer(); if (clip.standardBase) onIdle(); if (epoch === serial) prepareNextIdle(); },
       onEvent: event => { if (epoch === serial && event.state === 'start') idle.started(clip.playId); },
     }).then(() => { if (epoch !== serial) return; if (idle.mode === 'rotation') idle.updateScene({phase:readIdlePhase()}); idle.completed(clip.playId); if (clip.repeat) idleRun = 0; resumeIdle(); })
       .catch(error => { if (epoch !== serial || closed) return;
-        if (staleRoom(error)) { idleRun = 0; return; }
+        if (staleRoom(error)) {
+          staleIdle(epoch, resumeIdle, () => clip.kind === 'variant' && idle.skipped?.(clip.playId)?.clip?.playId !== clip.playId); return; }
         if (requireReload(error)) return; idleError = `Idle: ${error.message}`; status.textContent = idleError; failedIdle(error, video);
         if (transientPlayback(error) && idleTransientRetries++ < 20) { retryIdleSoon(); return; }
         idle.failed(clip.playId); resumeIdle(); });

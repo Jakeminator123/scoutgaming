@@ -229,6 +229,12 @@ export function createRotationIdle({ policy, inventory, dealerId, random, scene,
       // expose failure rather than jumping to another take with incompatible hands.
       faulted = clip.presented || pose !== 'rest'; clip = null; suspended = null; choose(true); return snapshot();
     },
+    // A clip the server could not hand over just now (a shared room's stale answer): not marked failed. At rest the
+    // sequence goes on from the primary clip; away from rest (or once shown) the clip stays, as the only way back.
+    skipped(id) {
+      time(); if (!own(id) || clip.presented || pose !== 'rest') return snapshot();
+      planned = null; clip = null; suspended = null; choose(true); return snapshot();
+    },
     close() { closed = true; clip = suspended = null; offers.clear(); planned = null; return snapshot(); },
   });
 }

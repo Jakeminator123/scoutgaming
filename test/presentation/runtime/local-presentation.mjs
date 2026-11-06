@@ -2638,11 +2638,64 @@ test(`a stale room-idle download is silent and the next snapshot brings the same
   f.controller.start(); await settle(); await settle(); assert.equal(f.jobs.length, 1);
   f.jobs[0].reject(stale); await settle(); await settle();
   assert.equal(f.status.textContent ?? '', '', 'no raw "Idle: Local film unavailable"'); assert.deepEqual(errors, [], 'the dealer place is not marked as failed');
-  assert.equal(f.jobs.length, 1, 'the loop waits for the room\'s next snapshot');
+  assert.equal(f.jobs.length, 1, 'the same loop is not asked for again at once');
   f.controller.state({ action: false }); await settle(); await settle();
   assert.equal(f.jobs.length, 2, 'the next snapshot brings the dealer back without a reload'); assert.equal(f.jobs[1].take.media.sha256, video.sha256);
   f.jobs[1].reject(Object.assign(new Error('Local film unavailable'), { code: 'local_film_unavailable', status: 404, retryable: false })); await settle(); await settle();
   assert.match(f.status.textContent, /^Idle: /, 'a missing file is still reported'); assert.equal(errors.length, 1);
+});
+
+// Production 6 Nov 2026 (Arga Clownen, room 40d63078, 21:55:45): 94 s into the room the room-video of the scheduled
+// scratch answered 409 shared_room_presentation_stale. No snapshot followed, and the dealer stood still for 118 s.
+const staleRoomVideo = async id => createVerifiedVideoBufferFor(async () => Response.json({ error: 'shared_room_presentation_stale' }, { status: 409 }))
+  .then(buffer => buffer.acquire({ src: '/api/presentation/room-video/north/room-a/7/linnea/' + id, sha256: 'b'.repeat(64) })).catch(error => error);
+async function createVerifiedVideoBufferFor(fetchImpl) {
+  const { createVerifiedVideoBuffer } = await import('../../../services/game/public/verified-video-buffer.mjs');
+  return createVerifiedVideoBuffer({ fetchImpl });
+}
+test('a stale answer on a scheduled idle clip plays the base loop at once, and the clip comes again at its next time', async t => {
+  let now = 0; t.mock.method(performance, 'now', () => now);
+  const base = '00000000-0000-4000-8000-000000000094', scratch = '00000000-0000-4000-8000-000000000095', familyId = 'linnea/idle.ready/ready';
+  const idlePolicy = { schemaVersion: 1, familyId, base: [{ videoId: base, weight: 100, durationMs: 1000 }],
+    variants: [{ videoId: scratch, durationMs: 1000, use: 'automatic', automatic: { averageEveryMs: 5000, jitterMs: 0, cooldownMs: 5000, maxPerMinute: 12 } }] };
+  const videos = [base, scratch].map((id, i) => ({ id, dealer: 'linnea', familyId, role: i ? 'variant' : 'standard', available: true, fileName: id + '.mp4',
+    sha256: (i ? 'b' : 'a').repeat(64), src: '/api/presentation/room-video/north/room-a/7/linnea/' + id }));
+  const errors = [];
+  const f = await controllerFixture(t, { dealerId: 'linnea', ownIdle: videos[0], idlePolicy, entry: roomEntry, idleConfigRead: false, onError: error => errors.push(error),
+    customInventory: { videos, families: [{ id: familyId, dealerId: 'linnea', playbackType: 'idle-pool', standardIds: [base], variantIds: [scratch] }] } });
+  const played = () => f.jobs.map(job => job.take.media.sha256[0]).join('');
+  f.controller.start(); await settle();
+  f.jobs[0].options.onReceipt({ state: 'start' }); f.jobs[0].options.onReceipt({ state: 'presented' });
+  now = 6000; f.jobs[0].resolve(); await settle(); assert.equal(played(), 'ab', 'the scratch is due after the base');
+  const stale = await staleRoomVideo(scratch); assert.equal(stale.serverCode, 'shared_room_presentation_stale');
+  f.jobs[1].reject(stale); await settle(); await settle();
+  assert.equal(played(), 'aba', 'the base loop plays at once, the dealer is not left still');
+  assert.equal(f.status.textContent ?? '', ''); assert.deepEqual(errors, [], 'a stale answer is not a failed dealer');
+  f.jobs[2].options.onReceipt({ state: 'start' }); f.jobs[2].options.onReceipt({ state: 'presented' });
+  now = 9000; f.jobs[2].resolve(); await settle(); assert.equal(played(), 'abaa', 'no new ask for the scratch before its next time');
+  f.jobs[3].options.onReceipt({ state: 'start' }); f.jobs[3].options.onReceipt({ state: 'presented' });
+  now = 12000; f.jobs[3].resolve(); await settle(); assert.equal(played(), 'abaab', 'the scratch is not marked failed; it comes again at its next time');
+});
+
+test('a stale base loop is asked for again after 2, 5, 15 and 30 s, then waits for the room\'s next snapshot; a frame restores the budget', async t => {
+  const errors = [];
+  const f = await controllerFixture(t, { dealerId: 'nora', ownIdle: { id: 'own', fileName: 'own.mp4', sha256: 'a'.repeat(64) }, onError: error => errors.push(error) });
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const stale = () => Object.assign(new Error('Local film unavailable'), { code: 'local_film_unavailable', status: 409, retryable: false, serverCode: 'shared_room_presentation_stale' });
+  f.controller.start(); await flushIdle(); assert.equal(f.jobs.length, 1);
+  for (const [index, wait] of [2000, 5000, 15000, 30000].entries()) {
+    f.jobs.at(-1).reject(stale()); await flushIdle();
+    t.mock.timers.tick(wait - 1); await flushIdle(); assert.equal(f.jobs.length, index + 1, `not before ${wait} ms`);
+    t.mock.timers.tick(1); await flushIdle(); assert.equal(f.jobs.length, index + 2, `again after ${wait} ms`);
+    assert.deepEqual(f.jobs.at(-1).take, f.jobs[0].take, 'the same exact loop');
+  }
+  f.jobs.at(-1).reject(stale()); await flushIdle(); t.mock.timers.tick(120000); await flushIdle();
+  assert.equal(f.jobs.length, 5, 'a spent budget asks for nothing more');
+  assert.equal(f.status.textContent ?? '', ''); assert.deepEqual(errors, []);
+  f.controller.state({ action: false }); await flushIdle(); assert.equal(f.jobs.length, 6, 'the room\'s next snapshot brings the loop back');
+  f.jobs[5].options.onReceipt({ state: 'presented' });
+  f.jobs[5].reject(stale()); await flushIdle(); t.mock.timers.tick(2000); await flushIdle();
+  assert.equal(f.jobs.length, 7, 'a shown frame restores the budget');
 });
 
 // K04 F7 (rerun 4 on 6a158180, 400 kbit/s): the lookahead downloaded two 1.1-1.6 MB takes at a time, more at every
