@@ -1,7 +1,7 @@
 import {useEffect, useMemo, useState} from 'react';
 import {RefreshCw} from 'lucide-react';
 import {Area, AreaChart, Bar, BarChart, CartesianGrid, XAxis, YAxis} from 'recharts';
-import {ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent} from '@/components/ui/chart';
+import {ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent} from '../ui/chart';
 import {Button, Card, Stat, buttonVariants, cn} from '../ui/kit';
 import {createStudioAdminClient, studioAdminActor, StudioAdminUiError, type SharedStudioAdminRead} from '../../../../components/studio-administration';
 import {JOURNAL_LIMIT, journalType, formatJournalAmount, readEconomyJournal, summarizeEconomyJournal, type JournalRow} from '../../lib/economy-journal.mjs';

@@ -11,6 +11,9 @@ import {ChevronRight,Inbox} from 'lucide-react';
 // The rest of the kit: tabs.tsx, table.tsx, form.tsx, dropdown-menu.tsx, dialog.tsx (Dialog, Sheet),
 // page-header.tsx; hub.tsx composes the page layout. Nothing in the kit reads data.
 export function cn(...inputs:ClassValue[]) { return twMerge(clsx(inputs)); }
+/** Where the kit's Radix layers mount: inside the tool surface on Admin's Next pages (components/admin/tool-surface.tsx),
+ *  so a menu keeps the surface's styles. Old Admin has none, and Radix uses document.body as before. */
+export const toolPortalRoot=()=>globalThis.document?.querySelector?.<HTMLElement>('.admin-tool')??undefined;
 
 export const focusRing='focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sg-mark focus-visible:ring-offset-2 focus-visible:ring-offset-sg-surface';
 export const buttonVariants=cva(
@@ -123,7 +126,7 @@ export function Loading({label,rows=3}:{label:string;rows?:number}) {
 export function Tooltip({content,children,side='top'}:{content:ReactNode;children:ReactElement;side?:'top'|'bottom'|'left'|'right'}) {
   return <TooltipPrimitive.Provider delayDuration={250}><TooltipPrimitive.Root>
     <TooltipPrimitive.Trigger asChild>{children}</TooltipPrimitive.Trigger>
-    <TooltipPrimitive.Portal><TooltipPrimitive.Content side={side} sideOffset={6} collisionPadding={8}
+    <TooltipPrimitive.Portal container={toolPortalRoot()}><TooltipPrimitive.Content side={side} sideOffset={6} collisionPadding={8}
       className="z-50 max-w-64 rounded-md bg-sg-ink px-2.5 py-1.5 text-xs font-medium leading-snug text-sg-side-text shadow-sg data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=delayed-open]:animate-in data-[state=delayed-open]:fade-in-0">{content}</TooltipPrimitive.Content></TooltipPrimitive.Portal>
   </TooltipPrimitive.Root></TooltipPrimitive.Provider>;
 }

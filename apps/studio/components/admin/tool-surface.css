@@ -1,0 +1,4 @@
+/* Verktygsytan i portalens skal. Portalen sätter 14 px på sin rot; verktygen är byggda för dokumentets 16 px.
+   Klippkartans minsta höjd kommer från gamla Admins runtime/preview.css, som inte laddas här. */
+.admin-tool { min-width: 0; font-size: 1rem; text-align: start; }
+.admin-tool section[aria-label="Klippkarta"] { min-height: 440px; }
