@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { normaliseraIndata, planera } from '../pipelines/snabblage/lib/planera.mjs';
 import { TILLBORD, andbilder, ankra, breddaRgba, tillBordJobb, tillBordMatt, tillBordPrompt, tomRgba, valjTillBord, vidga } from '../pipelines/snabblage/lib/tillbord.mjs';
 import { decode, image, probe } from '../pipelines/snabblage/lib/matning.mjs';
@@ -171,7 +172,7 @@ test('a synthetic 16:9 entry is measured, approved and anchored to exactly VILA,
 test('the klippkarta lists till and från bord as optional dealer-plane clips in their slots, once', { skip: !hasFfmpeg && 'ffmpeg saknas' }, async () => {
   const { laggTillBord } = await import('../pipelines/snabblage/lib/paket.mjs');
   const { defaultRoots } = await import('../kinds/snabblage.mjs');
-  const state = await mkdtemp(join(tmpdir(), 'tillbord-kk-')), roots = { ...defaultRoots({ state }), repo: join(process.cwd(), '..', '..') }, namn = 'snabb';
+  const state = await mkdtemp(join(tmpdir(), 'tillbord-kk-')), roots = { ...defaultRoots({ state }), repo: fileURLToPath(new URL('../../../', import.meta.url)) }, namn = 'snabb';
   const scen = join(roots.nyDealer, namn, 'scen');
   await mkdir(scen, { recursive: true });
   for (const situation of ['enter', 'exit']) {
