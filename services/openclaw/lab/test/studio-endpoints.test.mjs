@@ -40,7 +40,7 @@ function stubGateway(captured = []) {
     const payload = JSON.parse(options.body);
     captured.push({ url: String(url), options, payload });
     if (payload.model === 'openclaw/croupier-chat') return completion('Studion använder ett tillfälligt, validerat eventträd.');
-    const opportunity = JSON.parse(payload.messages[1].content);
+    const opportunity = JSON.parse(payload.messages.at(-1).content);
     return completion(JSON.stringify({ requestId: opportunity.requestId, catalogRevision: opportunity.catalogRevision, variantId: opportunity.candidates[0].variantId }));
   };
 }
@@ -68,6 +68,24 @@ async function running(t, fetchImpl, overrides = {}) {
 
 const post = (base, path, body, headers = auth) => fetch(base + path, {
   method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body),
+});
+
+test('room chat advice gets its own model time whatever OPENCLAW_TIMEOUT_MS says; other advice keeps it', async t => {
+  // 300 ms model against a 50 ms setting: only the room-chat opportunity (node id room-chat.*) waits for it.
+  const gateway = stubGateway();
+  const slow = (url, options) => new Promise((resolve, reject) => {
+    const timer = setTimeout(() => resolve(gateway(url, options)), 300);
+    options.signal?.addEventListener('abort', () => { clearTimeout(timer); reject(options.signal.reason); }, { once: true });
+  });
+  const { base } = await running(t, slow, { adviceTimeoutMs: 50 });
+  const plain = await (await post(base, '/api/studio/advice', studioBody())).json();
+  assert.equal(plain.provider.status, 'openclaw_timeout');
+  const chat = studioBody();
+  chat.catalog.events[0].id = 'room-chat.linnea';
+  chat.input.requestId = 'studio-endpoint-room-chat';
+  const answered = await (await post(base, '/api/studio/advice', chat)).json();
+  assert.equal(answered.provider.status, 'responded');
+  assert.equal(answered.advice.requestId, 'studio-endpoint-room-chat');
 });
 
 test('both studio endpoints require the distinct lab Bearer token before issuing model requests', async t => {

@@ -125,11 +125,11 @@ test('unsaved work on Klipp stops a link to another page until the person agrees
   const dialogs = [];
   let accept = false;
   page.on('dialog', dialog => { dialogs.push(dialog.type()); return accept ? dialog.accept() : dialog.dismiss(); });
-  await page.getByRole('link', { name: 'Scener', exact: true }).click();
+  await page.getByLabel('Admin').getByRole('link', { name: 'Scener', exact: true }).click();
   assert.deepEqual(dialogs, ['confirm']);
   assert.equal(new URL(page.url()).pathname, '/admin/ny/dealers/jakob', 'a refusal stays on the page');
   accept = true;
-  await page.getByRole('link', { name: 'Scener', exact: true }).click();
+  await page.getByLabel('Admin').getByRole('link', { name: 'Scener', exact: true }).click();
   await page.getByRole('heading', { name: 'Annan sida' }).waitFor();
   assert.deepEqual(dialogs, ['confirm', 'confirm'], 'the browser does not ask a second time');
   assert.equal(documents.at(-1), '/admin/ny/scenes');

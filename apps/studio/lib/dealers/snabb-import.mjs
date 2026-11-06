@@ -1,11 +1,12 @@
 // Snabbimport: dealerns del av en snabbleverans in i Admin, på servern. Samma steg som robot-import.mjs
-// (services/studio-worker/pipelines/snabblage/skript/robot-import.mjs: dealers, clips, timing, bindings och fit med
-// --fit identity), men med Admins egna serverfunktioner i stället för HTTP med en webbläsarsession. Scenens material,
-// miljö, Forge, bolag och spelbord ingår inte.
+// (services/studio-worker/pipelines/snabblage/skript/robot-import.mjs: dealers, clips, timing, bindings och fit), men
+// med Admins egna serverfunktioner i stället för HTTP med en webbläsarsession. Passningen är workerns mätning av
+// leveransens klipp mot grundloopen (passning.json, samma mätning som Admins Mät passning); ett klipp utan giltig
+// mätning får ingen passning, så att Admin visar det som inte mätt. Scenens material, miljö, Forge, bolag och spelbord ingår inte.
 //
 // Leveransen ligger i jobbets mapp i privat Blob (croupier/jobs/<id>/artifacts/, skriven av workerns steg klippkarta,
 // services/studio-worker/pipelines/snabblage/lib/leverans.mjs): leverans.json (snabb-leverans/1), klippkarta.json,
-// vila.json (valfri), filmed-profile.json, dealer-manifest.json (valfri) och varje klipp som <sha256>.mp4.
+// vila.json (valfri), filmed-profile.json, dealer-manifest.json (valfri), passning.json (valfri) och varje klipp som <sha256>.mp4.
 //
 // En Admin-route anropar run() om och om igen tills done är sant. Varje anrop läser om leveransen och Admins läge och
 // fortsätter från första ofärdiga steg: dealer → clips → timing → bindings → fit → klar. Inget nytt arbete startas när
@@ -25,6 +26,8 @@ import { addDealer, validateProject } from '../../../../packages/presentation/co
 import { validateVideoMetadata } from '../../../../packages/presentation/contracts/video-intake.mjs';
 import { DEFAULT_DEALER_COMPOSITING } from '../../../../packages/presentation/contracts/dealer-compositing.mjs';
 import { clipFitEligible } from '../../../../packages/presentation/contracts/clip-fit-status.mjs';
+import { sourceFitFitsTiming } from '../../../../packages/presentation/contracts/dealer-source-fit.mjs';
+import { dealerFitFrame, IDENTITY_FIT } from '../../../../packages/presentation/contracts/clip-fit-measure.mjs';
 import { bindNativeFilmedBank } from '../../../../packages/presentation/contracts/filmed-bank-bindings.mjs';
 import { bindSpeechSlotStandard } from '../../../../packages/presentation/contracts/speech-slot-bindings.mjs';
 import { movingSpeechBanksAllowed } from '../../../../packages/presentation/contracts/dealer-speech-profile.mjs';
@@ -36,8 +39,8 @@ import { assertNativeMediaReadiness } from '../native-media-readiness.mjs';
 import { PRESENTATION_RUNTIME_UPDATE_REQUIRED } from '../presentation-runtime-readiness.mjs';
 import { createDealerForgeService, ForgeError } from './dealer-forge-service.mjs';
 import { changeDealerFilmedProfile, importedFilmedProfile } from './dealer-filmed-profile.mjs';
-import { SNABB_LEVERANS_JSON, SNABB_LEVERANS_SCHEMA, SnabbImportError, JSON_LIMIT, checkedDealer, clone, conflict, invalid, listText, missing, planSnabbImport, same, sha256Of,
-  snabbLeveransIndex, snabbMediaId } from './snabb-import-plan.mjs';
+import { SNABB_LEVERANS_JSON, SNABB_LEVERANS_SCHEMA, SNABB_PASSNING_JSON, SnabbImportError, JSON_LIMIT, checkedDealer, clone, conflict, invalid, listText, missing, planSnabbImport, same, sha256Of,
+  snabbLeveransIndex, snabbMediaId, snabbPassningFits } from './snabb-import-plan.mjs';
 export { SNABB_LEVERANS_JSON, SNABB_LEVERANS_SCHEMA, SnabbImportError, planSnabbImport, snabbLeveransIndex, snabbMediaId } from './snabb-import-plan.mjs';
 
 export const SNABB_IMPORT_PHASES = Object.freeze(['dealer', 'clips', 'timing', 'bindings', 'fit', 'klar']);
@@ -58,6 +61,18 @@ function prodFor(item, rows) {
 }
 const itemsOf = (plan, keys) => keys.map(key => plan.items.find(item => item.key === key));
 const durationOf = v => Math.round(v.mediaTiming.video.frameCount / v.mediaTiming.video.fps * 1000);
+/**
+ * Den uppmätta passningen som får sparas på posten: workerns mätning för klippet, på postens servermätta rutnät
+ * (sourceFitFitsTiming) och mätt i dealerns ram. Mätningen görs mot en grundloop utan passning (ramen identitet), så den
+ * gäller bara medan grundloopens sparade passning ger identitetsramen. Annars null: klippet lämnas utan passning.
+ */
+function measuredFitFor(item, record, fits, baseRecord) {
+  const fit = fits.get(item.key), timing = record?.mediaTiming?.video;
+  if (!fit || !timing || !sourceFitFitsTiming(fit, timing)) return null;
+  const frame = dealerFitFrame(baseRecord?.classification?.sourceFit);
+  if (frame.s !== IDENTITY_FIT.s || frame.tx !== IDENTITY_FIT.tx || frame.ty !== IDENTITY_FIT.ty) return null;
+  return fit;
+}
 
 // Vilopolicyn: grundlooparna som base (1–4 med vikter som summerar till 100), beteendeklippen som varianter.
 // Befintliga varianter som inte är importens behålls; en vilosekvens (rotation) ändras inte härifrån.
@@ -268,7 +283,7 @@ export function createSnabbImport({ runtime, jobBlob, now = () => Date.now(), en
       return value;
     };
     return { leverans, klippkarta: await json('klippkarta.json'), vila: await json('vila.json'),
-      filmedProfile: await json('admin_export/filmed_profile.json'), dealerManifest: await json('dealer_manifest.json') };
+      filmedProfile: await json('admin_export/filmed_profile.json'), dealerManifest: await json('dealer_manifest.json'), passning: await json(SNABB_PASSNING_JSON) };
   }
 
   return Object.freeze({
@@ -298,10 +313,12 @@ export function createSnabbImport({ runtime, jobBlob, now = () => Date.now(), en
         let units = 0;
         // Det första skrivande arbetet i ett anrop startar alltid; därefter bara medan budgeten räcker.
         const mayStart = () => { checkSignal(); if (units > 0 && !timeLeft()) return false; units += 1; return true; };
-        const plan = planSnabbImport({ dealer: checkedDealer(dealer), ...(await readDelivery(leveransJobId)) });
+        const { passning, ...delivery } = await readDelivery(leveransJobId);
+        const plan = planSnabbImport({ dealer: checkedDealer(dealer), ...delivery });
         const D = plan.dealer;
-        const warnings = [...plan.warnings];
-        const counts = { klipp: plan.items.length, dealer: 0, nyaKlipp: 0, matta: 0, landningar: 0, projekt: 0, passade: 0, kvar: 0 };
+        const measuredFits = snabbPassningFits(passning, plan);
+        const warnings = [...plan.warnings, ...measuredFits.warnings.slice(0, 10)];
+        const counts = { klipp: plan.items.length, dealer: 0, nyaKlipp: 0, matta: 0, landningar: 0, projekt: 0, passade: 0, omatta: 0, kvar: 0 };
         const result = (done, at, summary) => ({ done, phase: at, counts: { ...counts }, summary, warnings: [...new Set(warnings)].slice(0, 40) });
         const lobbyWarning = 'Lobbymedia skapas inte av importen; Admin tar fram dem senare.';
 
@@ -405,10 +422,10 @@ export function createSnabbImport({ runtime, jobBlob, now = () => Date.now(), en
           }, { presentationMutation });
         }
 
-        // Identitetspassning: samma vakter som classify (studio-media-api.mjs), föregående klassning som CAS.
-        async function classifyFit(record) {
+        // Uppmätt passning: samma vakter som classify (studio-media-api.mjs), föregående klassning som CAS.
+        async function classifyFit(record, sourceFit) {
           const previous = record.classification;
-          const metadata = { ...previous, sourceFit: clone(plan.identityFit) };
+          const metadata = { ...previous, sourceFit: clone(sourceFit) };
           const proposedMetadata = { ...metadata, ...(metadata.mediaType === 'audio' ? {} : { compositing: metadata.compositing ?? DEFAULT_DEALER_COMPOSITING }) };
           const writeMetadata = value => { try { return validateVideoMetadata(value, { forWrite: true }); } catch (error) { fail(error?.code === 'dealer_background_required' ? 'studio_dealer_background_required' : 'studio_invalid_media', 422); } };
           await assertNativeMediaReadiness(repository, proposedMetadata);
@@ -460,10 +477,13 @@ export function createSnabbImport({ runtime, jobBlob, now = () => Date.now(), en
           counts.matta = new Set(plan.items.filter(item => !prodFor(item, rows)?.mediaTiming).map(item => prodFor(item, rows)?.id ?? snabbMediaId(item))).size;
           counts.landningar = same(before, profile) ? 0 : 1;
           counts.projekt = same(next, sim) ? 0 : 1;
-          counts.passade = new Set(plan.items.map(item => prodFor(item, rows) ?? { id: snabbMediaId(item), classification: item.classification })
-            .filter(row => clipFitEligible(row.classification) && !row.classification.sourceFit).map(row => row.id)).size;
+          // Klipp utan passning: med workerns mätning passas de, utan blir de kvar som inte mätta (Admin mäter dem).
+          const unfitted = new Map(plan.items.map(item => [item, prodFor(item, rows) ?? { id: snabbMediaId(item), classification: item.classification }])
+            .filter(([, row]) => clipFitEligible(row.classification) && !row.classification.sourceFit).map(([item, row]) => [row.id, item]));
+          counts.passade = [...unfitted.values()].filter(item => measuredFits.fits.has(item.key)).length;
+          counts.omatta = unfitted.size - counts.passade;
           warnings.push(lobbyWarning);
-          return result(true, 'klar', `Provkörning: leveransen för ${D.label} (${D.id}) håller. ${plan.items.length} klipp, ${counts.nyaKlipp} nya, ${counts.matta} att mäta, ${counts.passade} att passa; dealern ${counts.dealer ? 'skapas' : 'finns'}, landningar ${counts.landningar ? 'sparas' : 'oförändrade'}, kopplingar ${counts.projekt ? 'sparas' : 'oförändrade'}. Inget skrevs.`);
+          return result(true, 'klar', `Provkörning: leveransen för ${D.label} (${D.id}) håller. ${plan.items.length} klipp, ${counts.nyaKlipp} nya, ${counts.matta} att mäta, ${counts.passade} med uppmätt passning${counts.omatta ? `, ${counts.omatta} utan mätning (Admin mäter dem)` : ''}; dealern ${counts.dealer ? 'skapas' : 'finns'}, landningar ${counts.landningar ? 'sparas' : 'oförändrade'}, kopplingar ${counts.projekt ? 'sparas' : 'oförändrade'}. Inget skrevs.`);
         }
 
         // 1. Dealern (Forges createDealer). En dealer i papperskorgen återställs inte härifrån.
@@ -573,7 +593,8 @@ export function createSnabbImport({ runtime, jobBlob, now = () => Date.now(), en
           warnings.push(lobbyWarning);
         }
 
-        // 5. Identitetspassning (fits [1,0,0]) på varje vilo-, hand- och gestklipp som saknar passning.
+        // 5. Uppmätt passning (workerns passning.json) på varje vilo-, hand- och gestklipp som saknar passning, grundloopen
+        // (ramen) först. Ett klipp utan giltig mätning får ingen passning: Admin visar det som inte mätt och Mät passning listar det.
         phase = 'fit';
         {
           const rows = await recordsNow();
@@ -581,23 +602,27 @@ export function createSnabbImport({ runtime, jobBlob, now = () => Date.now(), en
           const base = ownDealerIdle(project, await inventoryNow(), D.id);
           const idle = prodFor(itemsOf(plan, [plan.bases[0]])[0], rows);
           if (!base || base.id !== idle?.id) conflict('Grundloopen är inte kopplad som dealerns basloop. Kör importen igen.');
-          const pending = new Map();
+          const pending = new Map(), unmeasured = new Set();
           for (const item of plan.items) {
             const record = prodFor(item, rows);
             if (!record) conflict(`${item.rel} saknas i Admin. Kör importen igen.`);
-            if (clipFitEligible(record.classification) && !record.classification.sourceFit && !pending.has(record.id)) pending.set(record.id, record);
+            if (!clipFitEligible(record.classification) || record.classification.sourceFit || pending.has(record.id)) continue;
+            const fit = measuredFitFor(item, record, measuredFits.fits, idle);
+            if (fit) { pending.set(record.id, [record, fit]); unmeasured.delete(record.id); } else unmeasured.add(record.id);
           }
           let i = 0;
-          for (const record of pending.values()) {
+          for (const [record, fit] of pending.values()) {
             if (!mayStart()) { counts.kvar = pending.size - i; return result(false, phase, `Pågår: ${counts.passade} klipp passade i det här anropet, ${counts.kvar} kvar. Anropa igen.`); }
             i += 1;
-            await classifyFit(record);
+            await classifyFit(record, fit);
             counts.passade += 1; changed();
           }
+          counts.omatta = unmeasured.size;
+          if (counts.omatta) warnings.push(`${counts.omatta} klipp saknar uppmätt passning och ritas i sin egen ram tills de mäts: Admin, dealerns klippkarta, Mät passning.`);
         }
         phase = 'klar';
         const wrote = counts.dealer + counts.nyaKlipp + counts.matta + counts.landningar + counts.projekt + counts.passade;
-        return result(true, 'klar', `Klart: ${D.label} (${D.id}) har ${plan.items.length} klipp med speltid, landningar, vila, sko, givbank, tysta gester och identitetspassning${wrote ? '' : ' (inget nytt att skriva)'}.`);
+        return result(true, 'klar', `Klart: ${D.label} (${D.id}) har ${plan.items.length} klipp med speltid, landningar, vila, sko, givbank, tysta gester och uppmätt passning${counts.omatta ? ` (${counts.omatta} klipp utan mätning; mät dem i Admin)` : ''}${wrote ? '' : ' (inget nytt att skriva)'}.`);
       } catch (error) {
         throw publicError(error, phase);
       }

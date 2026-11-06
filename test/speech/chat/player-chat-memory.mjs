@@ -174,6 +174,39 @@ test('forget removes text only for the authenticated player/dealer scope', async
   assert.equal((await memory.profile({ ...subject, playerId: 'other-player' })).history.length, 2);
 });
 
+// Shared tables (6 Nov 2026): the room's company is part of the reference, so one Scout account
+// at two companies' tables (same dealer id) and the solo table keep three separate memories.
+test('company scope: memory never leaks between companies, players or the solo table; forget takes the company', async t => {
+  const { db, memory } = await fixture(t);
+  const at = (operatorId, extras = {}) => ({ ...subject, operatorId, ...extras });
+  await (await memory.begin(request('solo'))).commit(reply('Solo text.'));
+  await (await memory.begin({ ...request('a-1'), operatorId: 'operator-a', message: 'Jag heter Jakob.' })).commit(reply('Hej Jakob, välkommen.'));
+  await (await memory.begin({ ...request('b-1'), operatorId: 'operator-b', message: 'Hemligt hos B.' })).commit(reply('Bolag B svarar.'));
+  const a = await memory.profile(at('operator-a')), b = await memory.profile(at('operator-b')), solo = await memory.profile(subject);
+  assert.equal(new Set([a.playerRef, b.playerRef, solo.playerRef]).size, 3);
+  assert.deepEqual(a.history.map(row => row.text), ['Jag heter Jakob.', 'Hej Jakob, välkommen.']);
+  assert.equal(JSON.stringify(b.history).includes('Jakob'), false, 'company B never sees company A');
+  assert.equal(JSON.stringify(solo.history).includes('Jakob'), false, 'the solo table never sees a company table');
+  assert.equal(Object.hasOwn(a, 'operatorId'), false, 'snapshots carry no raw company id');
+  // Another player at the same company's table starts empty.
+  assert.deepEqual((await memory.begin({ ...request('a-2', { playerId: 'server-player-bob' }), operatorId: 'operator-a' })).history, []);
+  // The next question at company A's table continues A's own conversation only.
+  assert.deepEqual((await memory.begin({ ...request('a-3'), operatorId: 'operator-a' })).history.map(row => row.text), ['Jag heter Jakob.', 'Hej Jakob, välkommen.']);
+  // Forget with a company clears only that company's memory.
+  const freshDb = await fixture(t);
+  await (await freshDb.memory.begin({ ...request('a'), operatorId: 'operator-a' })).commit(reply('A glöms.'));
+  await (await freshDb.memory.begin({ ...request('b'), operatorId: 'operator-b' })).commit(reply('B finns kvar.'));
+  await (await freshDb.memory.begin(request('s'))).commit(reply('Solo finns kvar.'));
+  await freshDb.memory.forget(at('operator-a'));
+  const rows = JSON.stringify(await freshDb.db.prepare('SELECT * FROM player_chat_memory_profiles').all());
+  assert.equal(rows.includes('A glöms.'), false);
+  assert.ok(rows.includes('B finns kvar.') && rows.includes('Solo finns kvar.'));
+  for (const operatorId of ['', ' operator', 'a'.repeat(129), 7, null, 'bad\nid']) {
+    await assert.rejects(memory.profile(at(operatorId)), code('player_memory_invalid_identity'), String(operatorId));
+  }
+  assert.ok(db);
+});
+
 test('ten-minute pending expiry rejects late writes and allows a new request, not an old retry', async t => {
   const { memory, advance } = await fixture(t);
   const old = await memory.begin(request());

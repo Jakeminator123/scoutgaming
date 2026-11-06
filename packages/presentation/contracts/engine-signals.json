@@ -154,10 +154,13 @@
       "sources": ["packages/presentation/contracts/filmed-profile.mjs", "packages/presentation/contracts/filmed-profiles/studio-profile.mjs", "packages/presentation/runtime/filmed-deal-sequence.mjs", "services/game/presentation/filmed-deal-selection.mjs", "services/game/presentation/filmed-deal-variant.mjs", "packages/presentation/contracts/native-room-filmed-choices.mjs"]
     },
     "idle-policy": {
-      "description": "Vilan spelar dealerns idlePolicy: basklippet och en vilosekvens. Ett klipp med use openclaw eller rules kan föreslås en gång (högst 30 s giltighet) efter en committad tur eller avräkning eller ett chattsvar.",
+      "description": "Vilan spelar dealerns idlePolicy: basklippet och en vilosekvens. Ett klipp med use openclaw eller rules kan föreslås en gång (högst 30 s giltighet) efter en committad tur eller avräkning eller ett chattsvar. Förslag efter tur eller avräkning startar högst ett per 60 s; ett chattutlöst klipp har en egen spärr på 15 s mellan chattklipp; samma klipp föreslås högst en gång per 30 s.",
       "uses": ["rotation", "openclaw", "rules"],
       "offerUses": ["openclaw", "rules"],
       "offerTtlMs": 30000,
+      "offerIntervalMs": 60000,
+      "chatOfferIntervalMs": 15000,
+      "sameClipIntervalMs": 30000,
       "offerKeys": ["videoId", "requestId", "expiresAt"],
       "sources": ["packages/presentation/runtime/idle-rotation.mjs", "packages/presentation/server/idle-advice.mjs", "packages/presentation/server/registered-idle-rules.mjs"]
     },
