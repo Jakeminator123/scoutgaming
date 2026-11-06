@@ -8,6 +8,9 @@ export function sceneTables(project: StudioProject, lane: StudioLane): { id: str
 export function withBackground(saved: StudioLane, draft: StudioLane, backgroundId: string): StudioLane;
 export function dropsMotion(saved: StudioLane, draft: StudioLane): boolean;
 export function withTable(project: StudioProject, draft: StudioLane, tableId: string, standard: unknown): StudioLane | null;
+export type SceneDetailChoice = { kind: string; label: string; place: { x: number; y: number; width: number }; assets: { id: string; name: string }[]; assetId: string };
+export function sceneDetails(project: StudioProject, lane: StudioLane): SceneDetailChoice[];
+export function withDetail(draft: StudioLane, detail: Pick<SceneDetailChoice, 'kind' | 'place'>, assetId: string): StudioLane;
 export function sceneChanged(saved: StudioLane, draft: StudioLane): boolean;
 export function withScene(project: StudioProject, lane: StudioLane): StudioProject;
 export function sceneTablesInUse(catalog: Catalog | null | undefined, laneId: string): { id: string; name: string; company: string; href: string }[];

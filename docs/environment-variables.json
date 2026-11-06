@@ -854,7 +854,7 @@
         "services/studio-worker/dealer-factory/cli.py",
         "services/studio-worker/dealer-factory/dealer_factory/speech.py"
       ],
-      "note": "Dealer Factory's speech commands, run in Jakob's terminal with the factory's gitignored .env (never CI, Vercel or Render). ELEVENLABS_API_KEY and ELEVENLABS_VOICE_ID make the line audio (cli.py speech and speech-runpod); OPENAI_API_KEY, when set, transcribes it against the exact text. RUNPOD_API_KEY is read only by speech-runpod with --endpoint, to submit one bake job to a RunPod Serverless endpoint running services/moving-gpu-worker and read its status; --job-out needs no RunPod key. Values are never written to the journal, declarations or job files.",
+      "note": "Dealer Factory's speech commands, run in Jakob's terminal with the factory's gitignored .env (never CI, Vercel or Render). ELEVENLABS_API_KEY and ELEVENLABS_VOICE_ID make the line audio (cli.py speech, speech-runpod and speech-series); OPENAI_API_KEY, when set, transcribes it against the exact text. RUNPOD_API_KEY is read only by speech-runpod and speech-series with --endpoint, to submit bake jobs to a RunPod Serverless endpoint running services/moving-gpu-worker and read its status; --job-out needs no RunPod key. Values are never written to the journal, declarations or job files.",
       "required": [],
       "firstBoot": [],
       "conditional": [

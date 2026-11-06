@@ -63,26 +63,48 @@ const itemsOf = (plan, keys) => keys.map(key => plan.items.find(item => item.key
 const durationOf = v => Math.round(v.mediaTiming.video.frameCount / v.mediaTiming.video.fps * 1000);
 /**
  * Den uppmätta passningen som får sparas på posten: workerns mätning för klippet, på postens servermätta rutnät
- * (sourceFitFitsTiming) och mätt i dealerns ram. Mätningen görs mot en grundloop utan passning (ramen identitet), så den
- * gäller bara medan grundloopens sparade passning ger identitetsramen. Annars null: klippet lämnas utan passning.
+ * (sourceFitFitsTiming) och mätt i dealerns ram. Workern mäter i leveransens ram (passning.json ram, identitet när
+ * grundloopen ligger på filmbankens bordskant), så mätningen gäller bara medan grundloopens sparade passning ger samma
+ * ram, eller medan grundloopen ännu saknar passning (den får ramen först). Annars null: klippet lämnas utan passning.
  */
-function measuredFitFor(item, record, fits, baseRecord) {
+function measuredFitFor(item, record, fits, baseRecord, ram = IDENTITY_FIT, isBase = false) {
   const fit = fits.get(item.key), timing = record?.mediaTiming?.video;
   if (!fit || !timing || !sourceFitFitsTiming(fit, timing)) return null;
-  const frame = dealerFitFrame(baseRecord?.classification?.sourceFit);
-  if (frame.s !== IDENTITY_FIT.s || frame.tx !== IDENTITY_FIT.tx || frame.ty !== IDENTITY_FIT.ty) return null;
+  if (isBase || !baseRecord?.classification?.sourceFit) return fit;
+  const frame = dealerFitFrame(baseRecord.classification.sourceFit);
+  if (frame.s !== ram.s || frame.tx !== ram.tx || frame.ty !== ram.ty) return null;
   return fit;
+}
+
+// Ett omgjort klipp (steget omgor i workern) kommer i en ny leverans med nya bytes och därmed en ny post. Den gamla posten
+// är en tidigare snabbimports post för samma dealer (id:t är snabbMediaId av dess egen klassning), med samma händelse,
+// situation, typ och klippnamn (etiketten utan sha-prefixet). Kopplingarna flyttas från den gamla posten till den nya;
+// den gamla ligger kvar orörd (den publicerade miljön kan använda den tills nästa publicering).
+const labelStem = label => String(label ?? '').replace(/ · [0-9a-f]{8}$/, '');
+export const fromEarlierSnabbImport = row => { try { return snabbMediaId({ classification: row.classification, sha256: row.sha256 }) === row.id; } catch { return false; } };
+const slotOf = c => canonicalStudioJson([c?.dealerId ?? null, c?.eventId ?? null, c?.situation ?? '', c?.kind ?? null, labelStem(c?.label)]);
+/** Gamla postens id → nya postens id för leveransens klipp som ersätter en tidigare snabbimports post. */
+function replacedVideos(rows, plan) {
+  const planned = new Map();
+  for (const item of plan.items) { const v = prodFor(item, rows); if (v) planned.set(slotOf(item.classification), v.id); }
+  const ids = new Set(planned.values()), remap = new Map();
+  for (const row of rows) {
+    if (row.deletion || row.classification?.archived || row.classification?.dealerId !== plan.dealer.id || ids.has(row.id) || !fromEarlierSnabbImport(row)) continue;
+    const next = planned.get(slotOf(row.classification));
+    if (next) remap.set(row.id, next);
+  }
+  return remap;
 }
 
 // Vilopolicyn: grundlooparna som base (1–4 med vikter som summerar till 100), beteendeklippen som varianter.
 // Befintliga varianter som inte är importens behålls; en vilosekvens (rotation) ändras inte härifrån.
-function buildIdlePolicy(dealerId, old, baseVideos, variantVideos) {
+function buildIdlePolicy(dealerId, old, baseVideos, variantVideos, replaced = new Map()) {
   if (old?.rotation) throw new Error('dealern har en vilosekvens (rotation); ändra viloklippen i Admin');
   const [[, primary]] = baseVideos;
   const policy = createRegisteredIdlePolicy({ dealerId, baselineVideoId: primary.id, durationMs: durationOf(primary) });
   policy.base = baseVideos.map(([p, v]) => ({ videoId: v.id, weight: p.weight ?? 100, durationMs: durationOf(v) }));
   const ours = new Set(variantVideos.map(([, v]) => v.id)), bases = new Set(baseVideos.map(([, v]) => v.id));
-  const kept = (old?.variants ?? []).filter(row => !ours.has(row.videoId) && !bases.has(row.videoId));
+  const kept = (old?.variants ?? []).filter(row => !ours.has(row.videoId) && !bases.has(row.videoId) && !replaced.has(row.videoId));
   policy.variants = [...clone(kept), ...variantVideos.map(([p, v]) => ({ videoId: v.id, durationMs: durationOf(v), use: p.use, automatic: p.use === 'automatic' ? { ...p.automatic } : null,
     ...(p.description ? { description: p.description } : {}) }))];
   return validateIdlePolicy(policy);
@@ -98,7 +120,11 @@ function buildBindings(project, inventory, plan) {
   const bases = itemsOf(plan, plan.bases).map(timed), [[, idle]] = bases;
   const variants = itemsOf(plan, plan.variants).map(timed);
   const old = (next.dealerIdlePolicies ?? []).find(r => r.dealerId === D)?.policy;
-  const policy = buildIdlePolicy(D, old, bases, variants);
+  // Omgjorda klipp: varje koppling i dealerns linjer som pekar på en ersatt post pekar nu på den nya (givbanken nekar annars
+  // en ändrad givkoppling). Bara dealerns egna linjer; inget annat i projektet rörs.
+  const replaced = replacedVideos(inventory.videos ?? [], plan);
+  for (const line of next.lines) if (line.dealerId === D) for (const variant of line.variants) if (replaced.has(variant.videoGenerationId)) variant.videoGenerationId = replaced.get(variant.videoGenerationId);
+  const policy = buildIdlePolicy(D, old, bases, variants, replaced);
   next.dealerIdlePolicies = [...(next.dealerIdlePolicies ?? []).filter(r => r.dealerId !== D), { dealerId: D, policy }];
   const idleLine = lineOf('idle.ready');
   const idleBase = idleLine.variants.find(v => v.id === idleLine.baselineVariantId);
@@ -512,8 +538,11 @@ export function createSnabbImport({ runtime, jobBlob, now = () => Date.now(), en
             }
             // En dealer med kedjans id tas bara över om den saknar klipp eller bara har klipp ur den här leveransen
             // (ett tidigare försök av samma import). En dealer som någon annan gjort i Admin under tiden rörs inte.
+            // Kedjans egen dealer (bindningen created) får också ha poster ur kedjans tidigare leveranser: en ny leverans
+            // efter steget omgor ersätter dem (replacedVideos). Klipp som någon annan lagt in stoppar fortfarande.
             const planned = new Set(plan.items.map(item => snabbMediaId(item)));
-            const foreign = (await recordsNow()).filter(row => row.classification?.dealerId === D.id && !row.deletion && !planned.has(row.id));
+            const ours = binding ? await binding.state() === 'created' : false;
+            const foreign = (await recordsNow()).filter(row => row.classification?.dealerId === D.id && !row.deletion && !planned.has(row.id) && !(ours && fromEarlierSnabbImport(row)));
             if (foreign.length) conflict(`Dealern ${D.id} finns redan i Admin med andra klipp (${foreign.length}); snabbjobbet tar inte över den.`);
           }
         }
@@ -570,7 +599,10 @@ export function createSnabbImport({ runtime, jobBlob, now = () => Date.now(), en
           let wanted;
           try { wanted = importedFilmedProfile({ dealerId: D.id, profile: clone(plan.profile), records: rows }); }
           catch (error) { throw publicError(error, phase); }
-          if (!same(current.filmedProfile, wanted)) {
+          // En dealer som redan har landningar (en ny leverans efter steget omgor): landningarna och kopplingarna sparas i
+          // samma projektsparning nedan, så att ett misslyckat byte lämnar dealerns klippkarta som den var.
+          const swap = Boolean(current.filmedProfile) && !same(current.filmedProfile, wanted);
+          if (!swap && !same(current.filmedProfile, wanted)) {
             if (!mayStart()) return result(false, phase, 'Pågår: landningarna sparas i nästa anrop. Anropa igen.');
             await changeDealerFilmedProfile({ repository, gamePolicy, mutationTransaction, dealerId: D.id,
               stillAuthorized: async () => { await authorized(); return actor; }, body: { expectedRevision: saved.revision, profile: clone(plan.profile) } });
@@ -579,8 +611,13 @@ export function createSnabbImport({ runtime, jobBlob, now = () => Date.now(), en
           const store = gamePolicy.projectStore({ actor });
           const project = await store.load();
           let next;
-          try { next = buildBindings(project, await inventoryNow(), plan); }
+          try {
+            let base = project;
+            if (swap) { base = clone(project); base.dealers = base.dealers.map(row => (row.id === D.id ? { ...row, filmedProfile: clone(wanted) } : row)); base = validateProject(base, { allowIncompatibleAnimations: true }); }
+            next = buildBindings(base, await inventoryNow(), plan);
+          }
           catch (error) { invalid(`Kopplingarna kunde inte byggas: ${contractText(error)}`); }
+          if (swap) counts.landningar = 1;
           if (!same(next, project)) {
             if (!mayStart()) return result(false, phase, 'Pågår: kopplingarna sparas i nästa anrop. Anropa igen.');
             // Samma kontroller som projektets PUT (studio-document-api.mjs).
@@ -602,13 +639,24 @@ export function createSnabbImport({ runtime, jobBlob, now = () => Date.now(), en
           const base = ownDealerIdle(project, await inventoryNow(), D.id);
           const idle = prodFor(itemsOf(plan, [plan.bases[0]])[0], rows);
           if (!base || base.id !== idle?.id) conflict('Grundloopen är inte kopplad som dealerns basloop. Kör importen igen.');
-          const pending = new Map(), unmeasured = new Set();
-          for (const item of plan.items) {
+          // Grundloopen först (den bär dealerns ram). Ett klipp vars sparade passning skiljer sig från leveransens mätning
+          // (en omgjord grundloop eller en ny ram) får den nya; samma mätning två gånger skriver inget.
+          const pending = new Map(), unmeasured = new Set(), stale = new Set();
+          const baseKey = plan.bases[0], ram = measuredFits.ram ?? IDENTITY_FIT;
+          const ramIdentity = ram.s === 1 && ram.tx === 0 && ram.ty === 0;
+          const ordered = [...plan.items.filter(item => item.key === baseKey), ...plan.items.filter(item => item.key !== baseKey)];
+          for (const item of ordered) {
             const record = prodFor(item, rows);
             if (!record) conflict(`${item.rel} saknas i Admin. Kör importen igen.`);
-            if (!clipFitEligible(record.classification) || record.classification.sourceFit || pending.has(record.id)) continue;
-            const fit = measuredFitFor(item, record, measuredFits.fits, idle);
-            if (fit) { pending.set(record.id, [record, fit]); unmeasured.delete(record.id); } else unmeasured.add(record.id);
+            if (!clipFitEligible(record.classification) || pending.has(record.id)) continue;
+            const isBase = item.key === baseKey;
+            // Med en ram får inget klipp passning förrän grundloopen har (eller får) ramen.
+            const fit = !isBase && !ramIdentity && !idle?.classification?.sourceFit && !measuredFits.fits.has(baseKey) ? null
+              : measuredFitFor(item, record, measuredFits.fits, pending.has(idle?.id) ? null : idle, ram, isBase);
+            const saved = record.classification.sourceFit;
+            if (fit && !same(saved, fit)) { pending.set(record.id, [record, fit]); unmeasured.delete(record.id); stale.delete(record.id); }
+            else if (!fit && !saved) unmeasured.add(record.id);
+            else if (!fit && saved && !measuredFits.fits.has(item.key) && measuredFits.fits.has(baseKey)) stale.add(record.id);
           }
           let i = 0;
           for (const [record, fit] of pending.values()) {
@@ -619,6 +667,7 @@ export function createSnabbImport({ runtime, jobBlob, now = () => Date.now(), en
           }
           counts.omatta = unmeasured.size;
           if (counts.omatta) warnings.push(`${counts.omatta} klipp saknar uppmätt passning och ritas i sin egen ram tills de mäts: Admin, dealerns klippkarta, Mät passning.`);
+          if (stale.size) warnings.push(`${stale.size} klipp behåller en passning som är mätt mot en tidigare grundloop (den nya mätningen gick inte att använda): mät om dem i Admin, dealerns klippkarta, Mät passning.`);
         }
         phase = 'klar';
         const wrote = counts.dealer + counts.nyaKlipp + counts.matta + counts.landningar + counts.projekt + counts.passade;

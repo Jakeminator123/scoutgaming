@@ -143,6 +143,10 @@ den här filmbanken*. Inget av detta är visuell acceptans.
 
 I Admin: **Miljöer och material → öppna miljön → Redigera gemensam miljö → Kort och marker**. [Placeringseditorn](../../apps/studio/components/blackjack-scene-placement-editor.tsx) redigerar kort- och insatsplatser, skala och ankare; [kompositionspanelen](../../apps/studio/client/admin/components/studio/studio-composition-panel.tsx) sparar `composition.blackjackTables` per bord-ID, separat för mobil och dator.
 
+**Spridning (v53).** Filmens landningar ligger inom dealerns räckvidd, ungefär en tredjedel av ett djupt bord. `autoScale.adjust.spread` (1–3, utan fältet 1) flyttar på dator rutorna utåt från dealerns mitt, och korten följer med på samma sätt som på mobil, så ytterkorten hamnar längre ut än där handen stannar. Mobilen har egna rutor och påverkas inte.
+
+**Detaljer (v52).** En scen kan ha små föremål som hör till filmen, i dag skon. Materialet har rollen `detail` och väljs på scenens sida. `composition.details` är `[{kind, assetId, x, y, width}]`, en rad per typ, och x, y och bredd är andelar av dealerplanet, så detaljen står rätt mot filmen i båda format. Kompositören ritar den över bordet och under dealerns händer. Platsen kommer ur filmbanken ([registry.mjs](../../packages/presentation/contracts/filmed-profiles/registry.mjs)) och typerna ur [scene-details.mjs](../../packages/presentation/contracts/scene-details.mjs), så nästa detalj är en rad i varje register. Filmens egen sko är nyckelfärgad och försvinner, och dealerklippet är stående, så det ser aldrig skons bakre del. Skons bild ritar därför hela skon. Scenbilder och lobbyn ritar inga detaljer.
+
 **Dealerns kontaktrad (v48).** Valfria `composition.dealerSplit: {y}` (0 < y < 1) är raden där dealerns midja möter bordskanten, som andel av hennes 16:9-aktörsplan uppifrån efter inramningen (med standardinramning källraden genom källhöjden, Vera 739/1920 = 0,385): kompositören ritar då kroppen ovanför raden bakom bordet och händerna under den framför, och lobbybildens export delar dealern på samma rad, medan `tableFront: true` och roulettens handregion går före och en miljö utan fältet ritar hela dealern framför bordet som tidigare. Bordets placering bär raden, och den gäller dealers vars film har filmbankens inramning: de djupa J3-borden har 0,3925, relingens underkant mot filten, så allt av dealern ovanför relingen står bakom bordet och händerna ligger på filten. En dealer vars film står annorlunda (genererad film kan driva) behöver egen plan och egen rad i sin miljö; Admin har ännu inget reglage för raden.
 
 [Den gemensamma layoutmotorn](../../packages/presentation/runtime/game-overlay-layout.mjs) beräknar positionerna. [Enspelarens gränssnitt](../../services/game/public/game-interface.mjs) och [det delade bordets presentation](../../services/game/public/shared-room-presentation.mjs) använder dem för klientens kort/marker och klickytor. Filmens landningsprofil och serverns kort-/insatstillstånd är separata underlag; CSS är inte ensam källa för koordinaterna.
@@ -304,12 +308,21 @@ Härledningen är ingen visuell acceptans.
   (`packages/presentation/server/lobby-media-derivation.mjs`, ffmpeg) läser
   dealerns kopplade grundloop, mäter första rutan (`measureFrame`: hjässa och
   hals) och tar ett kvadratiskt utsnitt kring huvud och skuldror
-  (`lobbyCropFor`, 62 % av kortsidan). Den gröna nyckeln ersätts med lobbyns
-  vita duk med produktens egen nyckel (`keyAlpha` som `lut2`, despill som i
-  kompositören), så dealern ser ut som vid bordet; lobbyn nycklar vitt
-  (`dealer-key-filter.tsx`). Stillbilden är JPEG 720 × 720, loopen MP4
-  540 × 540, högst 4 s, utan ljudspår. Motorn skriver inget: filerna svaras
-  som base64 med mått och fakta.
+  (`lobbyCropFor`, 62 % av kortsidan). Friläggningen är produktens egen nyckel
+  (`keyAlpha` som `lut2`) med kompositörens kantbehandling, så dealern ser ut
+  som vid bordet: masken i full utsnittsupplösning mjukad med kompositörens
+  femtappskors, 30 % choke inom 3 px från skärmen, kantfärgen uppblandad ur
+  skärmens färg (annars blir håret brunt i kanten) och grönt spill klämt
+  (G högst max(R, B) + 0,02 inne i dealern, högst medelvärdet av R och B där
+  hon är genomskinlig). Stillbilden är PNG 720 × 720 med alfa, så lobbyns
+  miljö syns genom håret utan vit eller grön rand. Loopen är MP4 540 × 540,
+  högst 4 s, utan ljudspår, med dealern över vit duk och hård kant; lobbyn
+  nycklar duken vitt (`dealer-key-filter.tsx`, en pixels choke, ingen
+  stängning som fyller hårglipor med vita block). Dealerns egna färger går
+  mjukt ned under nyckelns tröskel (`LOBBY_WHITE_KNEE`: högst 240 av 255), så
+  en vit skjorta skärs aldrig bort. Motorn skriver inget: filerna svaras som
+  base64 med mått och fakta. Lobbymedia som skapades före ändringen har JPEG
+  över vitt och grön kant kvar tills någon trycker **Skapa om lobbymedia**.
 - **Lagring.** Admin (`POST /studio/api/dealers/lobby-media`,
   `apps/studio/lib/dealers/dealer-lobby-media-api.mjs`) kontrollerar att källan
   är dealerns kopplade grundloop, lagrar filerna i privat Blob under
@@ -495,6 +508,8 @@ Vercel (Admin) och Render (spelmotorn) uppdateras vid olika tidpunkter, och spel
 | 48 | `dealerSplit: 'contact-row-v1'` (kompositionens `dealerSplit`, dealerns kontaktrad, i aktiva, arkiverade och frysta miljöer) |
 | 49 | `backgroundPan: 'drag-look-v1'` (bakgrundsprofilens `experience.pan`, Panorering, i aktiva, arkiverade och frysta miljöer; en äldre motor nekar hela bakgrundsupplevelsen, så Admin sparar fältet först när motorn annonserar v49) |
 | 50 | `packageLimit: 122880` (en siffra, inte en sträng: det längsta presentationskuvert motorn läser, i tecken; se [presentationskuvert](#publicerad-version-och-presentationskuvert)) |
+| 53 | `seatSpread: 'desktop-spread-v1'` (`autoScale.adjust.spread` i aktiva, arkiverade och frysta miljöer) |
+| 52 | `sceneDetails: 'dealer-plane-v1'` (kompositionens `details` och materialrollen `detail` i aktiva, arkiverade och frysta miljöer) |
 | 51 | `packageLimit: 262144`, `packageOutputLimit: 1048576`, `packageNodeLimit: 100000` (siffror: kuvertets tecken, den uppackade JSON:ens byte och dess värden som motorn läser; v50 behåller exakt 122880) |
 
 Chattvillkoren `context.chat.playerPhrases` och `context.chat.playedDealerPhrases`

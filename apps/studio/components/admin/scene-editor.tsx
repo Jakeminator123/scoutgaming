@@ -13,7 +13,7 @@ import { Badge, Btn, Card, Crumbs, Note, Page, Row, Rows, type Tone } from '../p
 import { SceneCover } from './admin-cards';
 import { SCENES_HREF } from './dealer-page.mjs';
 import { Pick } from './new-table-button';
-import { dropsMotion, sceneBackgrounds, sceneChanged, sceneTables, sceneTablesInUse, withBackground, withScene, withTable } from './scene-edit.mjs';
+import { dropsMotion, sceneBackgrounds, sceneChanged, sceneDetails, sceneTables, sceneTablesInUse, withBackground, withDetail, withScene, withTable } from './scene-edit.mjs';
 import { laneCover } from './scene-list.mjs';
 import { ToolSurface } from './tool-surface';
 
@@ -88,6 +88,8 @@ export function SceneEditor({ sceneId, name, badge, gaps }: { sceneId: string; n
           options={[...(chosen(draft.layers.table) ? [] : [['', 'Inget bord valt'] as const]), ...tables.map(row => [row.id, row.own ? `${row.name} · egen plats` : row.name] as const)]}
           onChange={value => { if (value) void chooseTable(value); }} />
         <p className="small muted">Ett standardbord hamnar på sin uppmätta plats, och dealern får standardens plats.</p>
+        {sceneDetails(project, draft).map(detail => <Pick key={detail.kind} id={`scene-detail-${detail.kind}`} label={detail.label} value={detail.assetId} disabled={locked}
+          options={[['', 'Ingen'] as const, ...detail.assets.map(row => [row.id, row.name] as const)]} onChange={value => setDraft(withDetail(draft, detail, value))} />)}
         {changed ? <div><Btn small tone="ghost" disabled={busy} onClick={() => { setDraft(structuredClone(saved)); setNotice(''); setError(''); }}>Ångra ändringar</Btn></div> : null}
       </div></Card>
     </div> : null}

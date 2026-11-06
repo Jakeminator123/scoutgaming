@@ -1,15 +1,16 @@
 // Lobbymedia: the engine derives a dealer's lobby still and silent lobby loop from the dealer's base loop (a
 // 1080×1920 green-screen take) with ffmpeg on PATH. The square is placed with the clip-fit measure of the first
-// frame (contracts/clip-fit-measure.mjs), and the green is replaced by the lobby's white sheet because the lobby
-// keys white (client/lobby/components/dealer-key-filter.tsx). Saving the files as materials and binding them to
-// the dealer is the caller's; nothing here approves a picture.
+// frame (contracts/clip-fit-measure.mjs). The still is cut out with transparency (RGBA PNG); the loop, which no
+// browser plays with alpha everywhere, has the dealer over the lobby's white sheet with a hard edge, and the lobby
+// keys that white (client/lobby/components/dealer-key-filter.tsx). Saving the files as materials and binding them
+// to the dealer is the caller's; nothing here approves a picture.
 import { spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { createWriteStream } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { measureFrame } from '../contracts/clip-fit-measure.mjs';
+import { keyAlpha, measureFrame } from '../contracts/clip-fit-measure.mjs';
 import { effectiveDealerCompositing } from '../contracts/dealer-compositing.mjs';
 import { LOBBY_MEDIA_PLANE } from '../contracts/lobby-media.mjs';
 
@@ -79,30 +80,101 @@ export function lobbyKeyParameters(compositing) {
 
 const num = value => String(Math.round(value * 1e6) / 1e6);
 /**
- * The ffmpeg filter graph for one input: crop, scale, the product key and spill, over white. ffmpeg's chromakey
- * measures distance in the UV plane, where every neutral colour (black suit, white shirt) sits about .38 from pure
- * green, so the threshold's band would leave the dealer half transparent. The product key is a function of G and
- * max(R, B) alone, which lut2 tabulates once per graph: the per-pixel cost stays at table look-ups (geq with the
- * same maths is ~100× slower). extractplanes emits r, g, b in that order whatever the list says.
+ * The dealer's own colours stop below the lobby's white key (dealer-key-filter.tsx keys a pixel only when every
+ * channel is at least .955, 243.5 of 255): a soft knee from 224 tops out at 239.5, so a white shirt or a
+ * highlight in a lobby file is never cut out, and only the sheet itself (255) is. Below 224 nothing changes.
  */
-export function lobbyFilterGraph({ crop, side, compositing, pixelFormat = 'yuv420p' }) {
+export const LOBBY_WHITE_KNEE = Object.freeze({ from: 224, ratio: 0.5 });
+const knee = value => `if(lte(${value},${LOBBY_WHITE_KNEE.from}),${value},${LOBBY_WHITE_KNEE.from}+(${value}-${LOBBY_WHITE_KNEE.from})*${LOBBY_WHITE_KNEE.ratio})`;
+/**
+ * The ffmpeg filter graph for one input: crop, scale, the product key with the table's matte refinement, and either
+ * the dealer over the lobby's white sheet (`background: 'white'`, the loop) or with real transparency
+ * (`background: 'alpha'`, the still, RGBA). The table's compositor (compositor/compositor.js) is the reference, so
+ * a dealer looks the same in the lobby as at the table:
+ *
+ * - the key: keyAlpha's dominance band (a function of G and max(R, B), which lut2 tabulates once per graph; geq
+ *   with the same maths is ~100× slower), clipped to `solid` like Keylight;
+ * - the soft matte: `solid` averaged over the compositor's 5-tap cross at 1.5 px (.4 centre, .15 per arm, the
+ *   arms bilinear between 1 and 2 px), so hair blends instead of stair-stepping;
+ * - the choke: a pixel within 3 px of the screen (green excess above .1) keeps 70 % of its opacity;
+ * - the spill: the stored despill on keyed pixels, then G at most max(R, B) + .02 inside the dealer and at most
+ *   (R + B) / 2 where the matte is see-through, so no green or yellow-green fringe survives in hair.
+ *
+ * Not carried over: the compositor's hue shift of surviving green toward the skin tone and its 6 px inward colour
+ * pick at the rim; the clamp above already removes the green, and both need per-pixel geq.
+ * ffmpeg's chromakey is not used: it measures distance in the UV plane, where every neutral colour (black suit,
+ * white shirt) sits about .38 from pure green. extractplanes emits r, g, b in that order whatever the list says.
+ */
+export function lobbyFilterGraph({ crop, side, compositing, screen = null, background = 'white', pixelFormat = background === 'alpha' ? 'rgba' : 'yuv420p' }) {
+  if (background !== 'white' && background !== 'alpha') throw new TypeError('background must be white or alpha');
   const { threshold, softness, despill } = lobbyKeyParameters(compositing);
   const target = even(side);
   // x = G, y = max(R, B), both 0–255: ld(2) is keyAlpha's green coverage k (dominance band × not-black).
   // Quoted expressions keep their commas and semicolons away from the graph parser.
   const keyed = `st(0,clip(((x-y)/max(x,0.255)-${num(threshold)})/${num(softness)},0,1));st(1,clip((x-45.9)/35.7,0,1));st(2,ld(0)*ld(0)*(3-2*ld(0))*ld(1)*ld(1)*(3-2*ld(1)))`;
-  const opacity = `${keyed};255*clip((0.96-ld(2))/0.92,0,1)`;
+  const solid = `${keyed};255*clip((0.96-ld(2))/0.92,0,1)`;
   const spill = `${keyed};x+(min(x,y)-x)*${num(despill)}*ld(2)`;
-  const overWhite = 'x*y/255+255-y';
-  return [
+  // 5×5 cross: centre 16/40 = .4, each of the eight arm taps 3/40 (= .15 split over 1 and 2 px).
+  const cross = '0 0 3 0 0 0 0 3 0 0 3 3 16 3 3 0 0 3 0 0 0 0 3 0 0';
+  // edgeW = 1 − smoothstep(.75, 1, a): 1 where the dealer is see-through, 0 where solid.
+  const edge = 'st(0,clip((y/255-0.75)/0.25,0,1));1-ld(0)*ld(0)*(3-2*ld(0))';
+  // Un-mixing: a see-through hair pixel is C = a·F + (1 − a)·S over the screen colour S, so its own colour is
+  // F = (C − (1 − a)·S) / a. Without it the screen's dark red and blue stay in the fringe as a brown rim (the
+  // compositor's inward colour pick does the same job at the table). a is the unsoftened matte, floored at .25 so
+  // noise in nearly clear pixels is not amplified.
+  const unmix = value => `st(0,max(y/255,0.25));clip((x-(1-ld(0))*${num(value)})/ld(0),0,255)`;
+  if (screen !== null && !(Array.isArray(screen) && screen.length === 3 && screen.every(value => Number.isFinite(value) && value >= 0 && value <= 255))) throw new TypeError('screen must be null or [r, g, b]');
+  const [sr, sg, sb] = screen ?? [null, null, null];
+  const unmixed = (plane, value, name) => value === null ? `[${plane}]null[${name}]` : `[${plane}][s${name}]lut2=c0='${unmix(value)}'[${name}]`;
+  const shared = [
     `crop=${crop.size}:${crop.size}:${crop.x}:${crop.y},scale=${target}:${target}:flags=bicubic,setsar=1,format=gbrp,extractplanes=r+g+b[r][g][b]`,
-    '[r]split[r0][r1]', '[g]split[g0][g1]', '[b]split[b0][b1]',
-    `[r0][b0]lut2=c0='max(x,y)',split[m0][m1]`,
-    `[g0][m0]lut2=c0='${opacity}',split=3[a0][a1][a2]`,
-    `[g1][m1]lut2=c0='${spill}'[gd]`,
-    `[gd][a0]lut2=c0='${overWhite}'[G]`, `[b1][a1]lut2=c0='${overWhite}'[B]`, `[r1][a2]lut2=c0='${overWhite}'[R]`,
-    `[G][B][R]mergeplanes=0x001020:gbrp,format=${pixelFormat}`,
-  ].join(';');
+    '[r]split[r0][r1]', '[g]split=3[g0][g1][g2]', '[b]split[b0][b1]',
+    // The key and the 3 px screen test read the source as filmed.
+    `[r0][b0]lut2=c0='max(x,y)',split[k0][k1]`,
+    `[g0][k0]lut2=c0='${solid}',${sr === null ? 'null[s0]' : 'split=4[s0][sur][sug][sub]'}`,
+    `[s0]convolution=0m='${cross}':0rdiv=0.025,split[soft][sf]`,
+    `[g1][k1]lut2=c0='255*gt(x-y,25.5)',dilation,dilation,dilation[near]`,
+    background === 'alpha' ? `[soft][near]lut2=c0='x*(1-0.3*y/255)',split=4[a1][a2][a3][a4]`
+      // Over white the lobby keys the sheet back out, and a key on white cannot tell a see-through orange hair from
+      // a pale one: a soft edge would stay as a pale halo. The white file's edge is therefore hard (smoothstep over
+      // .35–.65 of the matte), with un-mixed colours on it, and the sheet around it is exactly 255.
+      : `[soft][near]lut2=c0='st(0,clip((x*(1-0.3*y/255)/255-0.35)/0.3,0,1));255*ld(0)*ld(0)*(3-2*ld(0))',split=3[a1][a2][a3]`,
+    // Colour: un-mixed from the screen, then the spill clean-up.
+    unmixed('r1', sr, 'ur'), unmixed('g2', sg, 'ug'), unmixed('b1', sb, 'ub'),
+    '[ur]split=3[ur0][ur1][R0]', '[ub]split=3[ub0][ub1][B0]',
+    `[ur0][ub0]lut2=c0='max(x,y)',split=3[m0][m1][m2]`,
+    `[ur1][ub1]lut2=c0='(x+y)/2'[h]`,
+    `[ug][m0]lut2=c0='${spill}'[gs]`,
+    // cap = mix(max(R, B) + 5.1, (R + B) / 2, edgeW) as max + 5.1 − (max + 5.1 − mean)·edgeW, in two-input steps.
+    `[m1][h]lut2=c0='clip(x+5.1-y,0,255)'[d]`,
+    // edgeW reads the softened matte before the choke, as the compositor does.
+    `[d][sf]lut2=c0='x*(${edge})'[e]`,
+    `[m2][e]lut2=c0='clip(x+5.1-y,0,255)'[cap]`,
+    `[gs][cap]lut2=c0='min(x,y)'[G0]`,
+  ];
+  if (background === 'alpha') {
+    // Colour where the matte is fully clear is zeroed: invisible, and the PNG compresses better.
+    const own = `if(gt(y,0),${knee('x')},0)`;
+    return [...shared, `[G0][a1]lut2=c0='${own}'[G]`, `[B0][a2]lut2=c0='${own}'[B]`, `[R0][a3]lut2=c0='${own}'[R]`,
+      `[G][B][R][a4]mergeplanes=0x00102030:gbrap,format=${pixelFormat}`].join(';');
+  }
+  const overWhite = `${knee('x')}*y/255+255-y`;
+  return [...shared, `[G0][a1]lut2=c0='${overWhite}'[G]`, `[B0][a2]lut2=c0='${overWhite}'[B]`, `[R0][a3]lut2=c0='${overWhite}'[R]`,
+    `[G][B][R]mergeplanes=0x001020:gbrp,format=${pixelFormat}`].join(';');
+}
+
+/**
+ * The screen colour behind the dealer in one RGB frame: the per-channel median of the pixels the product key clears
+ * completely (sampled every 7th pixel), or null when fewer than 500 are found (no screen to un-mix from).
+ */
+export function screenColour(rgb, width, height, compositing) {
+  const { threshold, softness } = lobbyKeyParameters(compositing), channels = [[], [], []];
+  for (let p = 0; p < width * height * 3; p += 21) {
+    if (keyAlpha(rgb[p], rgb[p + 1], rgb[p + 2], threshold, softness) > 0) continue;
+    channels[0].push(rgb[p]); channels[1].push(rgb[p + 1]); channels[2].push(rgb[p + 2]);
+  }
+  if (channels[0].length < 500) return null;
+  return channels.map(values => values.sort((a, b) => a - b)[values.length >> 1]);
 }
 
 async function readLimited(path, max, code) {
@@ -111,7 +183,7 @@ async function readLimited(path, max, code) {
 }
 
 /**
- * Derive the lobby still (720² JPEG) and loop (540² silent H.264, ≤ 4 s) from a base loop file. `metadata` is the
+ * Derive the lobby still (720² RGBA PNG) and loop (540² silent H.264, ≤ 4 s) from a base loop file. `metadata` is the
  * base loop's classification. Temporary files go in `dir` (the caller's) or in a directory of its own that is
  * removed afterwards. Returns {still, loop, crop, measure, warnings}; throws coded errors.
  */
@@ -128,12 +200,15 @@ export async function deriveLobbyMediaFiles({ basePath, metadata, ffmpeg = 'ffmp
     const measured = measureFrame(first, base.width, base.height), warnings = [];
     if (!measured.ok) warnings.push('lobby_media_crop_fallback');
     const crop = lobbyCropFor({ width: base.width, height: base.height, ...(measured.ok ? { crown: measured.crown, neckX: measured.neckX } : {}) });
-    const stillPath = join(work, 'lobby-still.jpg'), loopPath = join(work, 'lobby-loop.mp4');
+    const screen = screenColour(first, base.width, base.height, compositing);
+    const stillPath = join(work, 'lobby-still.png'), loopPath = join(work, 'lobby-loop.mp4');
     const { still: stillSide, loop: loopSide, loopMaxMs } = LOBBY_MEDIA_PLANE;
-    // The mjpeg encoder picks its own full-range YUV from RGB; asking for a yuvj format directly warns on ffmpeg ≥ 6.
-    await run(ffmpeg, ['-y', '-loglevel', 'error', '-i', basePath, '-frames:v', '1', '-vf', lobbyFilterGraph({ crop, side: stillSide, compositing, pixelFormat: 'rgb24' }), '-c:v', 'mjpeg', '-q:v', '3', stillPath], { signal });
+    // The still carries its matte (RGBA PNG, lossless): the lobby paints its room behind the dealer, so the hair edge
+    // must be transparency, not white, and no JPEG 4:2:0 chroma block may sit on it.
+    await run(ffmpeg, ['-y', '-loglevel', 'error', '-i', basePath, '-frames:v', '1', '-vf', lobbyFilterGraph({ crop, side: stillSide, compositing, screen, background: 'alpha' }),
+      '-c:v', 'png', '-pred', 'mixed', '-compression_level', '9', stillPath], { signal });
     const seconds = Number.isFinite(base.durationS) && base.durationS > 0 ? Math.min(loopMaxMs / 1000, base.durationS) : loopMaxMs / 1000;
-    await run(ffmpeg, ['-y', '-loglevel', 'error', '-i', basePath, '-t', num(seconds), '-an', '-vf', lobbyFilterGraph({ crop, side: loopSide, compositing }),
+    await run(ffmpeg, ['-y', '-loglevel', 'error', '-i', basePath, '-t', num(seconds), '-an', '-vf', lobbyFilterGraph({ crop, side: loopSide, compositing, screen }),
       '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '24', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', loopPath], { signal });
     const stillBytes = await readLimited(stillPath, LOBBY_MEDIA_DERIVE_LIMITS.maxStillBytes, 'lobby_media_still_too_large');
     const loopBytes = await readLimited(loopPath, LOBBY_MEDIA_DERIVE_LIMITS.maxLoopBytes, 'lobby_media_loop_too_large');
@@ -141,7 +216,7 @@ export async function deriveLobbyMediaFiles({ basePath, metadata, ffmpeg = 'ffmp
     const loop = await probe(loopPath, { ffprobe, signal, count: true });
     if (loop.hasAudio || loop.width !== loopSide || loop.height !== loopSide || !(loop.fps > 0) || !Number.isSafeInteger(loop.frames) || loop.frames < 1) fail('lobby_media_probe_failed');
     return {
-      still: { bytes: stillBytes, contentType: 'image/jpeg', width: stillSide, height: stillSide },
+      still: { bytes: stillBytes, contentType: 'image/png', width: stillSide, height: stillSide },
       loop: { bytes: loopBytes, contentType: 'video/mp4', width: loopSide, height: loopSide, video: { fps: loop.fps, frames: loop.frames, durationMs: loop.frames / loop.fps * 1000, hasAudio: false } },
       crop, measure: { ok: measured.ok, crown: measured.crown ?? null, neckX: measured.ok ? measured.neckX : null }, warnings,
     };

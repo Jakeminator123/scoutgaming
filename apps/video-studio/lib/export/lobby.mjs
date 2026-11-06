@@ -1,7 +1,7 @@
-// Lobbymedia (capability v47) i exakt produktens format: dealerns lobbybild (JPEG 720×720) och tysta
+// Lobbymedia (capability v47) i exakt produktens format: dealerns lobbybild (PNG 720×720 med alfa) och tysta
 // lobbyloop (MP4 540×540, högst 4 s) härleds ur grundloopen med motorns egen kod
 // (packages/presentation/server/lobby-media-derivation.mjs: measureFrame på första rutan, lobbyCropFor,
-// produktens nyckel som lut2 över vit duk). Studion kopierar ingen matematik; den anropar samma funktion
+// produktens nyckel som lut2, stillbilden friställd med alfa och loopen över vit duk). Studion kopierar ingen matematik; den anropar samma funktion
 // och skriver filerna till workspace/exports/lobbymedia/<dealerId>/. Härledningen är ingen visuell acceptans.
 import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -12,7 +12,7 @@ import { clipRole } from '../clipmap/timeline.mjs';
 import { sha256Bytes, sha256File } from '../v3/measure.mjs';
 
 export const LOBBY_MEDIA_CAPABILITY = 47;
-export const LOBBY_MEDIA_FILES = Object.freeze({ still: 'lobbybild.jpg', loop: 'lobbyloop.mp4', record: 'lobbymedia.json' });
+export const LOBBY_MEDIA_FILES = Object.freeze({ still: 'lobbybild.png', loop: 'lobbyloop.mp4', record: 'lobbymedia.json' });
 export const LOBBY_MEDIA_SCHEMA = 'scoutgaming-video-studio-lobby-media/1';
 export { LOBBY_MEDIA_PLANE, lobbyCropFor };
 const ID = /^[a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?$/;

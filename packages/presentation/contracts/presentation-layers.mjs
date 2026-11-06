@@ -11,6 +11,7 @@ import {validateStudioFilmedProfile} from './filmed-profiles/studio-profile.mjs'
 // Portable presentation data. No game outcomes, provider tokens or mutable URLs.
 export {LAYER_ASSET_ROLES, LAYER_ASSET_TYPES, MAX_LAYER_ASSET_BYTES, layerAssetPath, validateLayerAsset} from './layer-asset-contract.mjs';
 import {LAYER_ASSET_ROLES, validateLayerAsset} from './layer-asset-contract.mjs';
+import {detailAssetIds} from './scene-details.mjs';
 import {dealerLobbyAssets, lobbyMediaAssetIds, validateDealerLobbyMedia} from './lobby-media.mjs';
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const token = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
@@ -56,9 +57,9 @@ function layer(value, role, authorisedDealers = dealers) {
   if (value.colors !== undefined) list(value.colors, color => typeof color === 'string' && /^#[a-f0-9]{6}$/.test(color));
   return structuredClone(value);
 }
-/** Every material a frozen lane references: its background and table choices and its miljöbild. */
+/** Every material a frozen lane references: its background and table choices, its details and its miljöbild. */
 export function laneMaterialIds(lane) {
-  return [...new Set([...LAYER_ASSET_ROLES.flatMap(role => lane.layers[role].allowed), ...(typeof lane.illustration === 'string' ? [lane.illustration] : []),...backgroundExperienceAssetIds(lane.backgroundExperience)])];
+  return [...new Set([...LAYER_ASSET_ROLES.flatMap(role => lane.layers[role].allowed), ...detailAssetIds(lane.composition), ...(typeof lane.illustration === 'string' ? [lane.illustration] : []),...backgroundExperienceAssetIds(lane.backgroundExperience)])];
 }
 export function validatePresentationLane(value, {dealerIds = [...dealers]} = {}) {
   const authorisedDealers = new Set(list(dealerIds, isDealerId, MAX_DEALERS));
@@ -178,6 +179,10 @@ export function validatePresentationPackage(value) {
       if (byId.get(id)?.role !== role) reject();
       used.add(id);
     }
+  }
+  for (const lane of lanes) for (const id of detailAssetIds(lane.composition)) {
+    if (byId.get(id)?.role !== 'detail') reject();
+    used.add(id);
   }
   // The miljöbild travels with its lane for the lobby; it is never one of the lane's layers.
   for (const lane of lanes) if (lane.illustration !== undefined) {

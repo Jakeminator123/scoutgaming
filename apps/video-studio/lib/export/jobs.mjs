@@ -172,7 +172,7 @@ export async function listLobbyMedia(root) {
     try {
       const record = JSON.parse(await readFile(join(base, dealerId, 'lobbymedia.json'), 'utf8'));
       out.push({
-        dealerId, createdAt: record.createdAt ?? null, still: `lobbymedia/${dealerId}/${record.still?.file ?? 'lobbybild.jpg'}`, loop: `lobbymedia/${dealerId}/${record.loop?.file ?? 'lobbyloop.mp4'}`,
+        dealerId, createdAt: record.createdAt ?? null, still: `lobbymedia/${dealerId}/${record.still?.file ?? 'lobbybild.png'}`, loop: `lobbymedia/${dealerId}/${record.loop?.file ?? 'lobbyloop.mp4'}`,
         record: `lobbymedia/${dealerId}/lobbymedia.json`, source: record.source ?? null, crop: record.crop ?? null, measure: record.measure ?? null,
         loopVideo: record.loop?.video ?? null, warnings: record.warnings ?? [],
       });

@@ -43,7 +43,7 @@ Utgå från den levande [moving-workern](../../services/moving-gpu-worker/README
 
 ### Skapade talklipp
 
-Läge 6 nov 2026: filadaptern finns i workern (`op:"bake"`, [README](../../services/moving-gpu-worker/README.md#bakat-talklipp-fil-operation)) med en lokal anropare i Dealer Factory (`cli.py speech-runpod`, en replik åt gången). Ingen image med den är publicerad, ingen GPU-körning är gjord och Admin-jobbet nedan saknas.
+Läge 6 nov 2026 kväll: filadaptern finns i workern (`op:"bake"`, [README](../../services/moving-gpu-worker/README.md#bakat-talklipp-fil-operation)) och imagen är publicerad. Veras `placebets` på svenska är bakad lokalt (RTX 3060 i Docker, cirka 110 s per replik). Dealer Factory har en replik åt gången (`cli.py speech-runpod`) och hela serien per dealer och språk (`cli.py speech-bank` en gång, sedan `cli.py speech-series`, lokalt eller mot en endpoint). Ingen endpoint finns, och Admin-jobbet nedan saknas: /snabb kan inte baka tal själv eftersom studio-workern på Render saknar GPU.
 
 - Återanvänd samma renderer och bildrute-/ljudkontrakt för liveström och sparad tagning, med en tunn jobbadapter för filutdata där den behövs. Kopiera inte hela livekedjan eller dess sessioner till en ny tjänst.
 - En bakgrundsrendering ska fungera utan att en spelare eller webbläsarflik hålls ansluten. Admin visar köad, pågående, klar, misslyckad och avbruten status från serverns journal.

@@ -2,10 +2,11 @@ import {validateProject} from '../../../packages/presentation/contracts/studio-m
 import {compositionLabel} from '../../../packages/navigation/control-flow.mjs';
 import {backgroundExperienceAssetIds} from '../../../packages/presentation/contracts/background-experience.mjs';
 import {retainAvailableLaneMaterials} from '../../../packages/presentation/contracts/material-availability.mjs';
+import {detailAssetIds} from '../../../packages/presentation/contracts/scene-details.mjs';
 export function layerAssetReferences(project,id){
   const lanes=[...(project.lanes??[]),...(project.dealerTrash??[]).flatMap(entry=>entry.compositions??[])];
   return lanes.filter(lane=>['background','table'].some(role=>lane.layers[role].default===id||lane.layers[role].allowed.includes(id))
-    ||lane.composition?.blackjackTables?.some(row=>row.tableId===id)||lane.illustration===id
+    ||lane.composition?.blackjackTables?.some(row=>row.tableId===id)||detailAssetIds(lane.composition).includes(id)||lane.illustration===id
     ||backgroundExperienceAssetIds(lane.backgroundExperience).includes(id)).map(lane=>({id:lane.id,label:compositionLabel(lane.label)}));
 }
 export function removeLayerAsset(project,id){
