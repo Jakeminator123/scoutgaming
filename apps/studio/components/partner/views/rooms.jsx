@@ -98,7 +98,7 @@ export function PartnerRoomWorkspace({ snapshot, copy, language = 'sv', apiBase,
       <div><Btn href={listHref}>{t('Till spelborden', 'To the tables')}</Btn></div></> : null}
     {editor}
   </div>;
-  return <Page title={copy.rooms} intro={t('Välj ett spelbord för att byta dealer, bakgrund eller bordsgrafik. Ni sparar ett utkast, granskar och publicerar; spelarna får den nya versionen vid nästa runda; ett tomt bord får den direkt när någon sätter sig.', 'Choose a table to change dealer, background or table graphics. You save a draft, review and publish; players get the new version at the next round; an empty table gets it as soon as someone sits down.')}
+  return <Page title={copy.rooms} intro={t('Välj ett spelbord för att byta dealer, bakgrund eller bordsgrafik. Ni sparar ett utkast, granskar och publicerar; spelarna får ändringarna vid nästa runda; ett tomt spelbord får dem direkt när någon sätter sig.', 'Choose a table to change dealer, background or table graphics. You save a draft, review and publish; players get the changes at the next round; an empty table gets them as soon as someone sits down.')}
     actions={<Btn href={helpHref + '?begar=room'}><Plus size={15} aria-hidden="true" />{t('Begär ett spelbord till', 'Request another table')}</Btn>}>
     {all.length ? <div className="room-grid" role="list" aria-label={copy.rooms}>{all.map(room => <div role="listitem" key={room.id}>{card(room)}</div>)}</div>
       : <Empty chip={null} icon={<Spade size={20} />} title={t('Inga spelbord ännu', 'No tables yet')} text={t('Scoutgaming skapar och publicerar bolagets spelbord.', 'Scoutgaming creates and publishes the company tables.')} />}

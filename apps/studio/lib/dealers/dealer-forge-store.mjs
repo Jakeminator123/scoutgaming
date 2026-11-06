@@ -17,6 +17,7 @@ const rowToJob = row => row && ({
   request: row.request, result: row.result, error: row.error, actor: row.actor_id, createdAt: Number(row.created_at_ms), updatedAt: Number(row.updated_at_ms),
 });
 
+/** @param {{ repository?: any, scope?: any, now?: () => number }} [options] */
 export function createDealerForgeStore({ repository, scope, now = Date.now } = {}) {
   if (!repository?.transaction || !repository?.withTransactionClient || !scope?.environment || !scope?.workspaceId) fail('Forge-lagret saknar repository eller scope.', 503, 'studio_forge_store_configuration');
   const base = [scope.environment, scope.workspaceId];
@@ -60,6 +61,14 @@ export function createDealerForgeStore({ repository, scope, now = Date.now } = {
         const result = await query(client, `/* forge:ready */ SELECT to_regclass('croupier_studio.forge_jobs') IS NOT NULL AND to_regclass('croupier_studio.forge_dealers') IS NOT NULL AS ready
           WHERE $1::text IS NOT NULL AND $2::text IS NOT NULL`);
         return result.rows[0]?.ready === true;
+      });
+    },
+    /** Alla dealers profiler i en läsning, för Admins listor. */
+    async listProfiles() {
+      return run(async client => {
+        const result = await query(client, `/* forge:profiles */ SELECT dealer_id,revision,profile FROM croupier_studio.forge_dealers
+          WHERE environment_id=$1 AND workspace_id=$2`);
+        return result.rows.map(row => ({ dealerId: row.dealer_id, revision: Number(row.revision), profile: row.profile }));
       });
     },
     async getProfile(dealerId) {

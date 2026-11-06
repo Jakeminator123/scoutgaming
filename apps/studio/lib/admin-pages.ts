@@ -1,5 +1,8 @@
 import { cache } from 'react';
 import { headers } from 'next/headers';
+import { dealerStudioStates } from '../components/admin/admin-list-view.mjs';
+import { validateProfile } from './dealers/dealer-forge-catalog.mjs';
+import { createDealerForgeStore } from './dealers/dealer-forge-store.mjs';
 import { authorizedUiSession } from './ui-server';
 
 // Serverdelen för Admins Next-sidor. Varje läsning går genom adminSession, som kör samma behörighet som gamla
@@ -30,4 +33,18 @@ export const readAdminVideos = cache(async () => {
   const { native } = await adminSession();
   if (typeof native.videoRegistry !== 'function') throw Object.assign(new Error('studio_media_registry_unavailable'), { statusCode: 503 });
   return native.videoRegistry();
+});
+
+/** Dealernas uppmätta scener och material: samma poster som GET /api/forge/<dealer>/studio, men i en läsning och
+ *  utan att läsa om projektet per dealer. Går lagret inte att läsa står alla dealers i `failed` och sidan visar det. */
+export const readAdminDealerStudios = cache(async () => {
+  const { native } = await adminSession();
+  const dealers: { id: string; label: string }[] = (await readAdminSaved()).project.dealers;
+  try {
+    const store = createDealerForgeStore({ repository: native.repository, scope: native.config.scope });
+    return dealerStudioStates(dealers, await store.listProfiles(), validateProfile);
+  } catch (error) {
+    console.warn('admin_dealer_studios_unavailable', { code: (error as { code?: string })?.code });
+    return { states: [], failed: dealers.map(({ id, label }) => ({ id, label })) };
+  }
 });

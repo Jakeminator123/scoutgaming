@@ -266,7 +266,7 @@ Studion ritar bakifrån och fram:
 2. **Stol**: bakom dealern. Spelets kompositör har ingen stol; studion lägger den här, som Dealer Studios underlagsvy.
 3. **Bord**: bordsgrafiken med alfa.
 4. **Kort**: motorns kort i spelet. I studion visas bara platsmarkeringar.
-5. **Dealer**: grönnycklad med `sourceFit`. Ordningen gäller `tableFront: false`, spelets standard (`compositor.js`).
+5. **Dealer**: grönnycklad med `sourceFit`. Ordningen gäller `tableFront: false`, spelets standard (`compositor.js`). När klockan står still (paus, spelhuvudet, stegning ruta för ruta) och i exporten seekas exakt bildruta. Med Spela sekvensen spelas klippen i stället med `play()` mot sekvensens klocka och ritas per videoruta som live, med nästa steg förladdat i det andra videoelementet; glider videon mer än en ruta från klockan rättas den med uppspelningshastigheten, en större glidning med en enstaka spolning (`scene/playback.mjs`). Klippen har en enda nyckelbildruta, så en spolning per ruta skulle avkoda om från klippets början.
 6. **Bordsremsa**: bordets kant ritas igen över dealerns midja (Palma Lounge), så att händerna ser ut att vila på bordet.
 7. **Förgrund**: om scenen har någon.
 

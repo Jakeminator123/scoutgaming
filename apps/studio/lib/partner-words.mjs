@@ -13,11 +13,11 @@ export function partnerRoleWord(roleId, fallback = '', language = 'sv') {
 
 // Behörigheterna med vanliga ord (kodens namn står i TERMINOLOGI och i verktygstips).
 export const PARTNER_PERMISSION_WORDS = Object.freeze({
-  sv: Object.freeze({ 'overview.read': 'se översikten', 'tables.read': 'se spelborden', 'tables.configure': 'ändra spelbordens inställningar', 'presentations.read': 'se dealers, miljöer och materialval',
+  sv: Object.freeze({ 'overview.read': 'se översikten', 'tables.read': 'se spelborden', 'tables.configure': 'ändra spelbordens inställningar', 'presentations.read': 'se dealers, scener och materialval',
     'presentations.configure': 'ändra spelbordets materialval och publicera', 'players.read': 'se spelare', 'reports.read': 'se rapporter', 'integrations.read': 'se integration',
     'team.read': 'se teamet', 'team.invite': 'bjuda in medlemmar', 'team.roles.assign': 'byta roll på medlemmar', 'team.suspend': 'stänga av och återaktivera medlemmar',
     'material.request': 'begära material', 'integration.request': 'begära nyckelrotation' }),
-  en: Object.freeze({ 'overview.read': 'see the overview', 'tables.read': 'see the tables', 'tables.configure': 'change table settings', 'presentations.read': 'see dealers, environments and material choices',
+  en: Object.freeze({ 'overview.read': 'see the overview', 'tables.read': 'see the tables', 'tables.configure': 'change table settings', 'presentations.read': 'see dealers, scenes and material choices',
     'presentations.configure': 'change table material choices and publish', 'players.read': 'see players', 'reports.read': 'see reports', 'integrations.read': 'see integration',
     'team.read': 'see the team', 'team.invite': 'invite members', 'team.roles.assign': 'change member roles', 'team.suspend': 'suspend and reactivate members',
     'material.request': 'request material', 'integration.request': 'request key rotation' }),

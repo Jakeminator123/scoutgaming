@@ -112,7 +112,7 @@ test('Admin material choices save, review and publish only the selected room in 
       assert.match(await dialog.textContent(),/Bara detta spelbords bakgrund och bordsgrafik publiceras/);
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,'actions stay inside the viewport');
       await dialog.getByRole('button',{name:'Publicera nu',exact:true}).click();
-      await page.getByRole('dialog',{name:'Publicerat · version 8'}).waitFor();
+      await page.getByRole('dialog',{name:'Publicering 8 är klar'}).waitFor();
       assert.deepEqual(f.writes.map(row=>row.action),['save-draft','review','publish-room-material']);
       assert.deepEqual(f.writes[0].branding,{lane:fixtureState().initial.presentation.lanes[0].id,roomOverrides:{'room-vip':{background:'bg-blue'}}});
       assert.deepEqual(f.writes[2],{action:'publish-room-material',expectedDraftRevision:1,expectedPackageRevision:7,reviewToken:'fixture-review',roomId:'room-vip'});
@@ -147,7 +147,7 @@ test('the styled table editor fits narrow screens and keeps actions, tabs and ma
       await focusOn(page,()=>document.activeElement?.textContent?.trim()==='Historik');
       const history=await page.getByRole('tab',{name:'Historik'}).boundingBox();
       assert.ok(history.x>=0&&history.x+history.width<=bounds.viewport+1,`${width}px: last tab is reachable`);
-      await page.keyboard.press('Enter');await page.getByRole('heading',{name:'Publicerade versioner'}).waitFor();
+      await page.keyboard.press('Enter');await page.getByRole('heading',{name:'Publiceringshistorik'}).waitFor();
       await page.getByRole('tab',{name:'Dealer'}).click();
       const disclosure=page.locator('fieldset[data-kind="dealer"] summary');
       await disclosure.press('Enter');await page.getByRole('radiogroup',{name:'Dealer'}).waitFor();
@@ -177,7 +177,7 @@ test('the table editor works with the keyboard: tabs, card choices, review dialo
     await page.getByRole('tab',{name:'Dealer'}).focus();
     await page.keyboard.press('End');
     await focusOn(page,()=>document.activeElement?.textContent?.trim()==='Historik');await page.keyboard.press('Enter');
-    await page.getByRole('heading',{name:'Publicerade versioner'}).waitFor();assert.equal(await dealers.isVisible(),false);
+    await page.getByRole('heading',{name:'Publiceringshistorik'}).waitFor();assert.equal(await dealers.isVisible(),false);
     // Game settings and availability are read-only until the partner API can change them.
     await page.getByRole('tab',{name:'Spelinställningar'}).click();
     await page.getByRole('heading',{name:'Spelinställningar'}).waitFor();await page.getByText('Låst av Scoutgaming.').first().waitFor();
@@ -207,7 +207,7 @@ test('the table editor works with the keyboard: tabs, card choices, review dialo
     await page.keyboard.press('Escape');await menu.waitFor({state:'hidden'});await hasFocus(more,'focus returns to the actions button');
     // Publish from the dialog: the receipt replaces the step.
     await review.click();await dialog.waitFor();await page.locator('[data-action="publish"]').click();
-    await page.getByRole('dialog',{name:'Publicerat · version 8'}).waitFor();
+    await page.getByRole('dialog',{name:'Publicering 8 är klar'}).waitFor();
     // Reopening the dialog reviews again; the order is always save → review → publish and publish carries the last review.
     assert.deepEqual(f.writes.map(row=>row.action),['save-draft','review','review','publish']);
     assert.deepEqual(f.writes[0].branding,{lane:fixtureState().initial.presentation.lanes[0].id,roomOverrides:{'room-vip':{dealer:'elin'}}});
