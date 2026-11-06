@@ -133,7 +133,11 @@ test('spelintegriteten gäller publicerade blackjackbord och läser bara ett sva
   assert.deepEqual(rooms, [{ id: 'b j', name: 'Bord b j', company: 'Bolag a', href: '/admin/ny/system?spelbord=b%20j#spelintegritet' }]);
   const chain = { ok: true, complete: true, count: 10, total: 10 };
   assert.deepEqual(proofStatus({ roomId: 'r', shoes: [{ closedAt: 1 }, { closedAt: null }, {}], chain }, 'r'), { tone: 'ok', label: 'Verifierad', checked: 10, total: 10, shoes: 3, closed: 1, open: 2 });
-  assert.equal(proofStatus({ roomId: 'r', shoes: [], chain: { ...chain, ok: false, complete: false } }, 'r').label, 'Ofullständig');
+  const window = 'Audit exceeds the bounded verification window';
+  assert.equal(proofStatus({ roomId: 'r', shoes: [], chain: { ...chain, ok: false, complete: false, reason: window } }, 'r').label, 'Ofullständig');
+  // A break inside the checked window stays a failure also when the log is longer than the window (readout: reason = the break).
+  assert.deepEqual(Object.values(proofStatus({ roomId: 'r', shoes: [], chain: { ...chain, ok: false, complete: false, reason: 'hash mismatch at 7' } }, 'r')).slice(0, 2), ['danger', 'Kunde inte verifieras']);
+  assert.equal(proofStatus({ roomId: 'r', shoes: [], chain: { ...chain, ok: false, complete: false } }, 'r').label, 'Kunde inte verifieras');
   assert.equal(proofStatus({ roomId: 'r', shoes: [], chain: { ...chain, ok: false } }, 'r').label, 'Kunde inte verifieras');
   assert.equal(proofStatus({ roomId: 'annat', shoes: [], chain }, 'r'), null);
   assert.equal(proofStatus({ roomId: 'r', shoes: [], chain: { ok: true, complete: true } }, 'r'), null);
@@ -154,7 +158,8 @@ test('portalens komponenter är en klientmodul, så att Admins server-sidor kan 
 const FORBIDDEN = /\b(?:miljö\w*|lane\w*|rum(?:met)?|operatör\w*|tilldelning\w*|paket\w*|version\w*|utkast\w*)\b/iu;
 test('sidornas text håller sig till de fasta orden', () => {
   const pages = ['app/admin/ny/page.tsx', 'app/admin/ny/accounts/page.tsx', 'app/admin/ny/accounts/personal/page.tsx', 'app/admin/ny/system/page.tsx',
-    'components/admin/admin-overview.mjs', 'components/admin/admin-accounts.mjs', 'components/admin/admin-system.mjs'];
+    'components/admin/admin-overview.mjs', 'components/admin/admin-accounts.mjs', 'components/admin/admin-system.mjs',
+    'components/admin/dealer-page.mjs', 'components/admin/dealer-clip-tool.tsx', 'components/admin/dealer-voice-tool.tsx', 'app/admin/ny/dealers/not-found.tsx', 'app/admin/ny/dealers/error.tsx'];
   for (const page of pages) {
     const source = readFileSync(new URL(`../../${page}`, import.meta.url), 'utf8');
     const strings = [...source.replace(/^\s*(?:\/\/|\/\*).*$/gmu, '').matchAll(/'([^'\n]*)'|`([^`\n]*)`|>([^<>{}\n]+)</gu)].map(match => match[1] ?? match[2] ?? match[3]);

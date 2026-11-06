@@ -90,7 +90,7 @@ export function lobbyFilterGraph({ crop, side, compositing, pixelFormat = 'yuv42
   const target = even(side);
   // x = G, y = max(R, B), both 0–255: ld(2) is keyAlpha's green coverage k (dominance band × not-black).
   // Quoted expressions keep their commas and semicolons away from the graph parser.
-  const keyed = `st(0,clip(((x-y)/max(x,0.255)-${num(threshold)})/${num(softness)},0,1));st(1,clip((x-3.06)/13.515,0,1));st(2,ld(0)*ld(0)*(3-2*ld(0))*ld(1)*ld(1)*(3-2*ld(1)))`;
+  const keyed = `st(0,clip(((x-y)/max(x,0.255)-${num(threshold)})/${num(softness)},0,1));st(1,clip((x-45.9)/35.7,0,1));st(2,ld(0)*ld(0)*(3-2*ld(0))*ld(1)*ld(1)*(3-2*ld(1)))`;
   const opacity = `${keyed};255*clip((0.96-ld(2))/0.92,0,1)`;
   const spill = `${keyed};x+(min(x,y)-x)*${num(despill)}*ld(2)`;
   const overWhite = 'x*y/255+255-y';

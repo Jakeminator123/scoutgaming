@@ -1,7 +1,7 @@
 'use client';
 import type {ComponentProps} from 'react';
 import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu';
-import {cn} from './kit';
+import {cn,toolPortalRoot} from './kit';
 
 // shadcn-style dropdown menu on Radix: menu roles, arrow keys, typeahead and Esc. ActionMenu (menu.tsx)
 // is the ⋯ menu per object built from these parts.
@@ -9,7 +9,7 @@ export const DropdownMenu=DropdownMenuPrimitive.Root;
 export const DropdownMenuTrigger=DropdownMenuPrimitive.Trigger;
 export const DropdownMenuGroup=DropdownMenuPrimitive.Group;
 export function DropdownMenuContent({className,sideOffset=6,align='end',...props}:ComponentProps<typeof DropdownMenuPrimitive.Content>) {
-  return <DropdownMenuPrimitive.Portal><DropdownMenuPrimitive.Content sideOffset={sideOffset} align={align} collisionPadding={12}
+  return <DropdownMenuPrimitive.Portal container={toolPortalRoot()}><DropdownMenuPrimitive.Content sideOffset={sideOffset} align={align} collisionPadding={12}
     className={cn('z-50 min-w-[220px] max-w-[320px] rounded-[10px] border border-sg-border bg-sg-surface p-1 text-sg-text shadow-sg data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-1',className)} {...props}/></DropdownMenuPrimitive.Portal>;
 }
 export function DropdownMenuItem({className,tone,...props}:ComponentProps<typeof DropdownMenuPrimitive.Item>&{tone?:'danger'|''}) {

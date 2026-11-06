@@ -14,7 +14,8 @@ const fail = () => { throw Object.assign(Error('native_room_sequence_unsupported
 // shoe transition): a line plays whole from its first frame, so its select, file
 // and start latency are not absorbed by the table clock as a late take's are.
 export const NATIVE_ROOM_CLIP_MARGIN_MS = 400;
-const measuredLine = value => Number.isSafeInteger(value) && value > 0 && value <= 60000;
+// 0 is a line that holds no plan: its standard is a silent gesture (nativeRoomSpeechDurations).
+const measuredLine = value => Number.isSafeInteger(value) && value >= 0 && value <= 60000;
 function spokenLengths(steps, speechMs) {
   if (!speechMs || typeof speechMs !== 'object') return null;
   const lengths = steps.filter(event => event.type === 'speak')
@@ -41,12 +42,13 @@ export function nativeRoomSequenceDurationMs(material, steps, filmedChoices, { s
   if (!planning) return null;
   const timeline = planFilmedTimeline({ ...planning, events: steps, filmedChoices });
   if (!timeline.complete) fail();
-  if(spoken) {
-    const clips=spoken.length+timeline.steps.reduce((sum,step)=>sum+1+(step.beforeMs>0?1:0)+(step.afterMs>0?1:0),0);
+  const heard=spoken?.filter(ms=>ms>0)??[];
+  if(heard.length) {
+    const clips=heard.length+timeline.steps.reduce((sum,step)=>sum+1+(step.beforeMs>0?1:0)+(step.afterMs>0?1:0),0);
     // A plan without film (a line only) has no opening lead to keep.
-    return Math.ceil((timeline.steps.length?timeline.realEndMs:0)+spoken.reduce((sum,ms)=>sum+ms,0)+clips*clipMarginMs);
+    return Math.ceil((timeline.steps.length?timeline.realEndMs:0)+heard.reduce((sum,ms)=>sum+ms,0)+clips*clipMarginMs);
   }
-  if(speech) {
+  if(speech&&!spoken) {
     const baseline=planFilmedTimeline({...planning,events:steps,filmedChoices:[]});
     if(!baseline.complete)fail();
     // Preserve the frozen worst-case speech allowance; a longer selected take
@@ -54,9 +56,17 @@ export function nativeRoomSequenceDurationMs(material, steps, filmedChoices, { s
     return material.leadMs+steps.filter(event=>event.type==='deal').length*material.cardMs
       +Math.ceil(Math.max(0,timeline.realEndMs-baseline.realEndMs));
   }
-  // A turn-only Stand has no media to await. The committed snapshot already
-  // names the next active hand; the full action window starts immediately.
+  // Only silent gestures (Jakob 6 Nov 2026: two 5 s gestures were half a hand's wait): the plan is not held by
+  // them (nativeRoomSilentLines), so it is the speech-free chain on the table clock. A turn-only Stand has no media
+  // to await: the committed snapshot already names the next active hand and the full action window starts at once.
   return timeline.steps.length ? Math.ceil(timeline.realEndMs) : 0;
+}
+
+/** The lines this plan skips: each answers 0, and every spoken line has a length. Otherwise the plan keeps its
+ * gestures, and the reserve that has time for them. The coordinator stores this with the plan's budget. */
+export function nativeRoomSilentLines(steps, speechMs) {
+  const spoken = spokenLengths(steps, speechMs);
+  return spoken ? steps.filter(event => event.type === 'speak').filter((_, index) => spoken[index] === 0).map(event => event.line) : [];
 }
 
 // Invoke on the actual complete public instruction list before committing a

@@ -17,7 +17,7 @@ Inget nytt databasfält behövs: kontraktet pekar på de rader som redan finns (
 
 | Typ | Publika fält (delade bordets kanal släpper inte igenom något annat) | Fack |
 | --- | --- | --- |
-| `speak` | `type line blocking family speechTake` | `speak.goodluck`, `speak.insurance`, `speak.double`; alla andra repliker i `speak.other` med repliken som situation |
+| `speak` | `type line blocking family silent speechTake` | `speak.goodluck`, `speak.insurance`, `speak.double`; alla andra repliker i `speak.other` med repliken som situation |
 | `deal` | `type to box handIndex faceDown shoeDraw family card clip filmedTake filmedTransitions` | `deal.dealer` (`dealer-up`/`dealer-hole`), `deal.player.left` (box 0–1), `centre` (2–4), `right` (5–6) med `box<n>` |
 | `reveal` | `type to shoeDraw family card filmedTake filmedTransitions` | `reveal.dealer/dealer-hole` |
 | `idle` | `type family` | `idle.ready/ready` |
@@ -54,7 +54,7 @@ Vilareaktioner på delat bord skickas som `sourceRef.kind: 'game-event'` med hä
 import { ENGINE_SIGNALS, engineSlotFor, engineSignalFields } from '../../packages/presentation/contracts/engine-signals.mjs';
 engineSlotFor({ type: 'deal', to: 'box', box: 3 });   // { eventId: 'deal.player.centre', situation: 'box3', family: 'deal.player.centre/box3', clipChoice: 'filmed-profile' }
 engineSlotFor({ type: 'settle' });                     // null: spelfakta, inget fack
-engineSignalFields('speak');                           // ['type', 'line', 'blocking', 'family', 'speechTake']
+engineSignalFields('speak');                           // ['type', 'line', 'blocking', 'family', 'silent', 'speechTake']
 ```
 
 Ändra en signal så här: ändra koden, uppdatera `engine-signals.json` i samma PR, kör `node --test test/presentation/runtime/engine-signals.mjs` och Atlas (`python tools/system-map.py --strict-anchors`). Kartan visar kedjan motor → kontrakt → presentation/OpenClaw i grafen **Motorns signaler**.

@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { runInNewContext } from 'node:vm';
 import { themeModeBootstrap } from '../packages/ui/theme-mode.mjs';
 
 const repo = fileURLToPath(new URL('../', import.meta.url));
@@ -82,7 +83,36 @@ export function checkAdminBuild(directory = resolve(repo, 'apps/studio/design-pr
     tokens: readFileSync(resolve(repo, 'packages/ui/tokens.css'), 'utf8') });
 }
 
+// Verktygens stilmall (components/admin/tool-surface.tsx) laddas bara av Admins Next-sidor, aldrig av
+// Partnerportalen eller inloggningen. Nexts manifest säger vilka stilmallar varje sida får.
+export function checkToolStylesheetRoutes(dist = resolve(repo, 'apps/studio/.next')) {
+  const manifests = [];
+  const walk = directory => {
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      const path = resolve(directory, entry.name);
+      if (entry.isDirectory()) walk(path);
+      else if (entry.name.endsWith('_client-reference-manifest.js')) manifests.push(path);
+    }
+  };
+  walk(resolve(dist, 'server/app'));
+  const isToolSheet = path => { const file = resolve(dist, path); return existsSync(file) && readFileSync(file, 'utf8').includes(':where(.admin-tool)'); };
+  const toolRoutes = [];
+  for (const file of manifests) {
+    const sandbox = {}; sandbox.globalThis = sandbox;
+    runInNewContext(readFileSync(file, 'utf8'), sandbox);
+    for (const [route, manifest] of Object.entries(sandbox.__RSC_MANIFEST ?? {})) {
+      const sheets = Object.values(manifest.entryCSSFiles ?? {}).flat().map(item => item.path ?? item);
+      if (!sheets.some(isToolSheet)) continue;
+      assert.match(route, /^\/admin\/ny\//, `${route} loads the tool stylesheet`);
+      toolRoutes.push(route);
+    }
+  }
+  assert.ok(manifests.length, 'Next build has no page manifests');
+  return toolRoutes;
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   checkAdminBuild(process.argv[2]);
-  console.log('Admin build: linked CSS and saved-theme delivery verified');
+  const toolRoutes = checkToolStylesheetRoutes(process.argv[3]);
+  console.log(`Admin build: linked CSS, saved-theme delivery and tool stylesheet on ${toolRoutes.length} Admin page(s) verified`);
 }

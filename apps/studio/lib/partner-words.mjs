@@ -25,3 +25,13 @@ export const PARTNER_PERMISSION_WORDS = Object.freeze({
 export function partnerPermissionWord(permission, language = 'sv') {
   return PARTNER_PERMISSION_WORDS[language === 'en' ? 'en' : 'sv'][permission] ?? permission;
 }
+
+// Medlemmens status: ett ord och en ton, för portalens Team och Admins Team.
+export const PARTNER_MEMBER_STATUS_WORDS = Object.freeze({
+  sv: Object.freeze({ active: 'aktiv', suspended: 'avstängd', invited: 'inbjuden' }),
+  en: Object.freeze({ active: 'active', suspended: 'suspended', invited: 'invited' }),
+});
+export const PARTNER_MEMBER_STATUS_TONES = Object.freeze({ active: 'ok', invited: 'warn', suspended: 'danger' });
+export function partnerMemberStatusWord(status, language = 'sv') {
+  return PARTNER_MEMBER_STATUS_WORDS[language === 'en' ? 'en' : 'sv'][status] ?? status ?? '—';
+}

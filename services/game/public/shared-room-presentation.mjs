@@ -162,7 +162,7 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
       // time on the table clock, and a step whose answer is still missing at the end of its time is left.
       media.prepareSequence?.(presentation.events.map((event,index)=>{const step=timeline?.eventIndex.get(index);
         // A plan that already carries the server's choice for the step (K04 F5c, #506) keeps it.
-        return step&&!event.filmedTake?{...event,filmedTake:{profileId:timeline.profileId,takeKey:step.takeKey,sha256:step.sha256}}:event;}),{selectAhead:!turnPassed(),...(['en','sv'].includes(presentation.language)?{language:presentation.language}:{})});
+        return step&&!event.filmedTake?{...event,filmedTake:{profileId:timeline.profileId,takeKey:step.takeKey,sha256:step.sha256}}:event;}).filter(event=>event.silent!==true),{selectAhead:!turnPassed(),...(['en','sv'].includes(presentation.language)?{language:presentation.language}:{})});
       media.state({action:true,speech:false});
       void Promise.resolve(media.observeEvents?.([...presentation.events],{signal})).catch(()=>onError('shared_room_media_unavailable'));
       // unavailable: a step's exact media was missing (404/410) or declared
@@ -193,11 +193,14 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
         if(wait<=0)fastForward();else supersedeTimer=setTimeout(fastForward,Math.min(MAX_TIMER_MS,wait));
       };
       if(superseded?.aborted)onSuperseded();else superseded?.addEventListener('abort',onSuperseded,{once:true});
+      const layerEvents=event=>{for(const layerEvent of ['backgroundEvent','tableEvent'])composition?.[layerEvent]?.(event.type==='speak'?'speak.'+event.line:event.type,`${presentation.talkId}:${presentation.ver}:${event.shoeDraw??event.line}`);};
       playing=true;
       try {
         for(const [index,event] of presentation.events.entries()){
           signal?.throwIfAborted();if(closed)return;cursor=index;
           if(event.type==='idle'||event.type==='turn'||event.type==='settle')continue;
+          // A silent gesture has no time in this plan (nativeRoomSilentLines): the cards go on, its layer events still fire.
+          if(event.silent===true){layerEvents(event);continue;}
           if(unavailable||skipRest||turnPassed()){commit(index);continue;}
           const step=timeline?.eventIndex.get(index)??null;let timing={},dueAt=Math.min(turnAt??Infinity,replayDueAt);
           if(step){
@@ -218,7 +221,7 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
             timing={startOffset:step.beforeMs?0:phase.seekS,handoverAt:step.handoverMs/1000,...(fitted?{playbackRate:phase.rate}:{}),clockTime:()=>Math.max(0,(elapsed()-startMs)*phase.rate/1000)};
             dueAt=Math.min(dueAt,presentation.startAt+shiftMs+(placed.playbackEndMs??placed.endMs));
           } else inRun=false;
-          for(const layerEvent of ['backgroundEvent','tableEvent'])composition?.[layerEvent]?.(event.type==='speak'?'speak.'+event.line:event.type,`${presentation.talkId}:${presentation.ver}:${event.shoeDraw??event.line}`);
+          layerEvents(event);
           let token,completed=false,timer,lastFrame=-1,selectedId,accepting=true,progressClip=0,progressPhase,lastProgressFrame=-1,lastReceived=0,soundUnavailable=false;
           // shown: the current film part has presented a frame. due: the step's time is over.
           let shown=false,due=false,left=false,dueTimer,resolveLeft;
@@ -446,10 +449,14 @@ export async function mountSharedRoomPresentation({ document, window, selection,
     // the desktop hand. Only the fixed-size seat circles remain on the felt.
     // The bottom controls change height with the phase (a phone's dock and chips belong to the betting window). The
     // plane keeps the tallest seen at this screen size, so cards never move between phases; a resize measures anew.
-    const hud=document.getElementById('hud-bottom')?.getBoundingClientRect?.(),size=`${Math.round(width)}x${Math.round(height)}`;
-    if(size!==floorSize){floorSize=size;floorTop=undefined;}
-    if(hud?.height>0)floorTop=Math.min(floorTop??Infinity,height,height-hud.height);
-    const floor=floorTop??height-150,below=28;
+    if(compact){const hud=document.getElementById('hud-bottom')?.getBoundingClientRect?.(),size=`${Math.round(width)}x${Math.round(height)}`;
+      if(size!==floorSize){floorSize=size;floorTop=undefined;}
+      if(hud?.height>0)floorTop=Math.min(floorTop??Infinity,height,height-hud.height);}
+    // On a wide screen the bottom controls give way to the boxes (shared-room-view.mjs fitScreen: below the lowest box,
+    // else beside the row), so the boxes are bounded by the scene's edge, not by the controls' height; bounded by the
+    // controls, a lower placement (J3, 6 Nov 2026) drew "Kort eller insatsplatser ryms inte" although nothing covered
+    // it. A phone keeps its controls in place and reserves their height.
+    const floor=compact?floorTop??height-150:height+4,below=28;
     let projected;
     // The seats stand on the same boxes as the cards (layoutGameOverlay): centred under each box, the circle just
     // below the hand total at a fixed pixel size, in every window shape. A phone moves its three touch targets apart

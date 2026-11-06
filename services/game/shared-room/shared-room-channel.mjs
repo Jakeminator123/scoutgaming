@@ -44,7 +44,7 @@ const clipRef = fields('id sha256');
 const filmed = {filmedTake:fields('profileId takeKey id sha256'),filmedTransitions:{before:clipRef,after:clipRef}};
 // Speech lag (28 Oct 2026): a spoken line's standard clip (shared-room-filmed-steps.mjs withSpeechTakes).
 const eventShapes = {
-  speak:{...fields('type line blocking family'),speechTake:clipRef},idle:fields('type family'),
+  speak:{...fields('type line blocking family silent'),speechTake:clipRef},idle:fields('type family'),
   deal:{...fields('type to box handIndex faceDown shoeDraw family'),card,clip:fields('action prefer fallback'),...filmed},
   reveal:{...fields('type to shoeDraw family'),card,...filmed},
   settle:{...fields('type dealerTotal dealerBlackjack'),hands:list(fields('box stake returned outcome'),28)},

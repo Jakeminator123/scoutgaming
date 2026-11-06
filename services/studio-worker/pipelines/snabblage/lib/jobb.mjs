@@ -84,13 +84,14 @@ export async function skickaJobb(ctx, id) {
     // Fel som uppstår innan något skickats (ingen nyckel, okänd endpoint, okodbar body): jobbet är fortfarande bara planerat.
     if (['runway_key_missing', 'runway_bad_endpoint', 'runway_bad_body'].includes(error?.code)) {
       await writeJson(join(dir, 'status.json'), { ...status, status: 'planned', senasteFel: fel });
-      await ctx.journal.betalt({ steg: request.steg, jobb: id, modell: request.model, planerat: planned, utfall: 'EJ SKICKAT (inget anrop gjordes)', fel });
+      await ctx.journal.betalt({ steg: request.steg, jobb: id, modell: request.model, planerat: planned, faktiskt: 0, utfall: 'EJ SKICKAT (inget anrop gjordes)', fel });
       throw new Error(`${id}: inte skickat: ${fel.message}`);
     }
     const rejected = !error?.submitUnknown && error?.httpStatus >= 400 && error?.httpStatus < 500;
     next = { ...status, status: rejected ? 'rejected' : 'unknown', fel, at: new Date().toISOString() };
     await writeJson(join(dir, 'submit.json'), { status: next.status, ...fel, at: next.at });
-    await ctx.journal.betalt({ steg: request.steg, jobb: id, modell: request.model, planerat: planned, utfall: rejected ? 'AVVISAD (4xx, inget debiterat)' : 'OKÄNT UTFALL (räknas som betalt, skickas inte om; kontrollera Runway-portalen)', fel });
+    // AVVISAD (4xx) debiteras inte: 0 credits. OKÄNT UTFALL har inget belopp och räknas med jobbets högsta pris.
+    await ctx.journal.betalt({ steg: request.steg, jobb: id, modell: request.model, planerat: planned, ...(rejected ? { faktiskt: 0 } : {}), utfall: rejected ? 'AVVISAD (4xx, inget debiterat)' : 'OKÄNT UTFALL (räknas som betalt, skickas inte om; kontrollera Runway-portalen)', fel });
   }
   await writeJson(join(dir, 'status.json'), next);
   return next;
