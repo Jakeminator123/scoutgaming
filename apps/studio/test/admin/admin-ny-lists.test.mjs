@@ -72,12 +72,12 @@ test('Standard 4 kräver djupt brett bord, bakgrund i 1920 × 1080 och bordets u
   assert.deepEqual(standardFourGaps(scene(OLIVE), project, manifests), []);
   assert.deepEqual(standardFourGaps(scene(NORDIC), project, manifests), [], 'det nordiska bordet har samma mått och placering');
   assert.deepEqual(standardFourGaps(scene(OLIVE, { backgroundId: 'small' }), project, manifests), ['bakgrund']);
-  assert.deepEqual(standardFourGaps(scene(OLIVE, { shift: .01 }), project, manifests), ['placering']);
+  assert.deepEqual(standardFourGaps(scene(OLIVE, { shift: .01 }), project, manifests), ['bordets plats']);
   assert.deepEqual(standardFourGaps(scene(T2, { placement: T2_PLACEMENT }), project, manifests), ['bord'], '3D-bordet är ett alternativ men inte djupt brett');
-  assert.deepEqual(standardFourGaps(scene(OLIVE), project, []), ['placering'], 'utan manifest går placeringen inte att jämföra');
+  assert.deepEqual(standardFourGaps(scene(OLIVE), project, []), ['bordets plats'], 'utan manifest går placeringen inte att jämföra');
   const { used } = sceneRows({ states: [], rooms: [{ name: 'A', state: 'open', compositionId: 's' }], project: { ...project, lanes: [scene(T2, { backgroundId: 'small' })] } });
   assert.equal(used[0].badge.label, 'Blandad');
-  assert.equal(used[0].lines[1], 'Avviker: bord, bakgrund och placering', 'utan manifest räknas placeringen också');
+  assert.equal(used[0].lines[1], 'Avviker: bord, bakgrund och bordets plats', 'utan manifest räknas placeringen också');
 });
 
 test('en äldre scens bild: sparad bild före delarna, och en ärlig text när bakgrunden saknas', () => {

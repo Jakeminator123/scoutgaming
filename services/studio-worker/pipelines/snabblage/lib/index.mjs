@@ -3,7 +3,7 @@
 //
 // ctx = {
 //   namn,                                   dealerns id (mappnamn och Admin-id om inget annat anges)
-//   roots: { nyDealer, bank, studioApp, dealerFactory, repo, paowAndas },
+//   roots: { nyDealer, bank, studioApp, dealerFactory, repo },
 //   tools: { ffmpeg, ffprobe, python, dealerFactoryPython },
 //   runway: { keyProvider(): string, client(): Promise<{ asset, task, download, submit(path, body) }> },
 //   journal: { plan(rad), betalt(rad) },     PLAN före varje betalt anrop, BETALT (task-id, faktiska credits) efter
@@ -12,6 +12,7 @@
 //   worktree: boolean,                      steg 7 lägger koordinatfilerna i en worktree (CLI: --worktree eller --kör)
 //   val: { <steg>: <kandidat> },            tvingade val (CLI: --val bakgrund=b)
 //   tvinga: [ ... ],                        uttryckliga undantag (nyckelprov, block, df-omstart)
+//   klipp: [ ... ],                         steget omgor: klippen som görs om (grundloop, pos5, …)
 //   farger: { harfarg, kladfarg },          dealerns uppmätta färger (sätts av steg 1)
 // }
 export { STEG, BETALDA, FORVAL, normaliseraIndata, planera, planMarkdown, indataSha } from './planera.mjs';
@@ -19,7 +20,7 @@ export { portratt } from './portratt.mjs';
 export { bakgrund } from './bakgrund.mjs';
 export { bord } from './bord.mjs';
 export { stol } from './stol.mjs';
-export { dealer } from './dealer.mjs';
+export { dealer, omgor } from './dealer.mjs';
 export { placering } from './placering.mjs';
 export { scen } from './scen.mjs';
 export { entreUtgang } from './entreUtgang.mjs';
@@ -33,7 +34,7 @@ import { portratt } from './portratt.mjs';
 import { bakgrund } from './bakgrund.mjs';
 import { bord } from './bord.mjs';
 import { stol } from './stol.mjs';
-import { dealer } from './dealer.mjs';
+import { dealer, omgor } from './dealer.mjs';
 import { placering } from './placering.mjs';
 import { scen } from './scen.mjs';
 import { entreUtgang } from './entreUtgang.mjs';
@@ -42,4 +43,4 @@ import { lobbymedia } from './lobbymedia.mjs';
 import { paket } from './paket.mjs';
 
 /** Stegnamn → funktion. "publicera" körs aldrig av snabbläget (bara kommandot i PAKET.md). */
-export const STEGFUNKTION = Object.freeze({ portratt, bakgrund, bord, stol, dealer, placering, scen, entre: entreUtgang, loopar, lobbymedia, paket });
+export const STEGFUNKTION = Object.freeze({ portratt, bakgrund, bord, stol, dealer, omgor, placering, scen, entre: entreUtgang, loopar, lobbymedia, paket });

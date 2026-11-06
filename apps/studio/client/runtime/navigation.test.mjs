@@ -289,7 +289,7 @@ function mountDealerForm(file,exportName,fetch){
 
 // The clip map under the dealer nav. The environment (layers and placement) has its own editor under Miljöer since
 // 2026-11-04 (scenes-page.test.mjs); the map keeps the clip, speech and settings panels.
-async function mountClipMap(h,{forms=false,onDraftControl,lobby,prepare}={}){
+async function mountClipMap(h,{forms=false,onDraftControl,lobby,prepare,scenes}={}){
   const React=require('react'),componentUrl=new URL('../admin/components/studio/connected-clip-map.tsx',import.meta.url),componentRequire=createRequire(componentUrl);
   const {createSeedProject,defaultPresentationLane,addDealer}=componentRequire('../../../../../../packages/presentation/contracts/studio-model.mjs');
   const project=addDealer(createSeedProject(),'nora','Nora');
@@ -331,7 +331,7 @@ async function mountClipMap(h,{forms=false,onDraftControl,lobby,prepare}={}){
   // entry.tsx keeps the last map route while another page is shown; the route object changes only with its kind or dealer.
   let route=null;
   const mapRoute=()=>{const {page,id}=routing.parseAdminPath(h.location.pathname);
-    const next=page==='dealer'?{kind:'dealer',dealerId:id,base:'/admin/dealers/'+encodeURIComponent(id)}:null;
+    const next=page==='dealer'?{kind:'dealer',dealerId:id,base:'/admin/dealers/'+encodeURIComponent(id),...(scenes?{scenes}:{})}:null;
     if(next&&(next.kind!==route?.kind||next.dealerId!==route?.dealerId))route=next;return route;};
   let speechPanel=null,personaPanel=null,setPanel=null,formDealer='';
   const personaRequests=[];
@@ -394,8 +394,11 @@ async function mountClipMap(h,{forms=false,onDraftControl,lobby,prepare}={}){
     },
     hasDraft:()=>nodes(node=>(node.type==='option'||node.type==='strong')&&node.props.children==='Nora draft').length>0,
     note:()=>nodes(node=>node.type==='p'&&node.props.role==='note').map(node=>textWithoutControls(node)).filter(text=>/tillåten/.test(text)).join(' | '),
-    environment:()=>({option:textWithoutControls(one(nodes(node=>node.type==='select'&&node.props['aria-label']==='Miljö'),'Miljö').props.children[0]),
+    environment:()=>({option:textWithoutControls(one(nodes(node=>node.type==='select'&&node.props['aria-label']==='Scen'),'Scen').props.children[0]),
       link:nodes(node=>typeof node.props?.href==='string'&&/^\/admin\/scenes/.test(node.props.href)).map(node=>textWithoutControls(node))}),
+    // Nya Admin: länkarna till Scener i huvudet, och om spelbordsvalet är dolt.
+    plain:()=>({links:nodes(node=>node.type==='a'&&/^\/admin\/ny\/scenes/.test(node.props?.href??'')).map(node=>[textWithoutControls(node),node.props.href]),
+      rooms:one(nodes(node=>node.type==='details'&&node.props.className==='studio-room-context'),'spelbordsvalet').props.hidden}),
     choose:async(label,value)=>{select(label).props.onChange({target:{value}});await settle();},
     unmount(){personaPanel?.unmount();speechPanel?.unmount();setPanel?.unmount();for(const cleanup of cleanups)cleanup?.();}};
 }
@@ -521,15 +524,25 @@ test('a dealer opened after another gets its own environment and table, and its 
   }finally{pane.unmount();}
 });
 
-test('a dealer without an environment says Ingen miljö än; only a chosen environment that does not allow the dealer warns',async()=>{
+test('nya Admin: klippkartans huvud väljer bara scen, länkar till Scener och har inget spelbordsval',async()=>{
+  const h=harness('/admin/dealers/astrid?flik=klipp'),pane=await mountClipMap(h,{scenes:{list:'/admin/ny/scenes',scene:id=>'/admin/ny/scenes/'+id}});
+  try{
+    assert.deepEqual(pane.plain(),{links:[['Öppna scenen','/admin/ny/scenes/scene-a']],rooms:true},'Astrid har en scen: länken öppnar den');
+    assert.deepEqual(pane.environment().link,[],'inget i huvudet leder till gamla Admins Miljöer');
+    await pane.dealer('nora');
+    assert.deepEqual(pane.plain(),{links:[['Till Scener','/admin/ny/scenes']],rooms:true});
+  }finally{pane.unmount();}
+});
+
+test('a dealer without an environment says Ingen scen än; only a chosen environment that does not allow the dealer warns',async()=>{
   const h=harness('/admin/dealers/astrid?flik=klipp'),pane=await mountClipMap(h);
   try{
     await pane.dealer('nora');
     assert.deepEqual(pane.selection(),{operator:'',game:'blackjack',room:'',dealer:'nora'});
-    assert.deepEqual(pane.environment(),{option:'Ingen miljö än',link:['Till Miljöer']});
+    assert.deepEqual(pane.environment(),{option:'Ingen scen än',link:['Till Miljöer']});
     assert.equal(pane.note(),'');
     await pane.choose('Bolag','b');await pane.choose('Spelbord','room-b');
-    assert.match(pane.note(),/Dealern är ännu inte tillåten i det valda spelbordets miljö/,'the person chose it: the warning says so');
+    assert.match(pane.note(),/Dealern är ännu inte tillåten i det valda spelbordets scen/,'the person chose it: the warning says so');
   }finally{pane.unmount();}
 });
 

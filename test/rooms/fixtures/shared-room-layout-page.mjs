@@ -199,12 +199,12 @@ export function measureLayout() {
   const banner = document.getElementById('banner');
   if (banner && shown(banner)) for (const { rect, label } of controls) if (overlap(banner.getBoundingClientRect(), rect)) findings.push(`statusraden täcker ${label}`);
   // The bottom controls (status line, Nästa runda, wallet, chips, table buttons, dock, decisions) cover no visible part
-  // of a box: its betting spot, number and state, place marker, cards or hand total, wherever the placement put them.
+  // of a box: its betting spot, number and state, cards or hand total, wherever the placement put them.
   const visible = selector => [...document.querySelectorAll(selector)].filter(node => shown(node))
     .map(node => ({ node, rect: node.getBoundingClientRect() })).filter(item => item.rect.width > 0 && item.rect.height > 0);
   const hud = visible('#hud-bottom button, #hud-bottom select, #hud-bottom summary, #banner, #wallet, #shared-room-timer');
-  const boxes = visible('#seats .seat:not([hidden]) :is(.seat-shared-join, .seat-shared-number, .seat-shared-state, .seat-shared-place), #local-card-overlay .playing-card, #local-card-overlay .card-totals [data-seat]');
-  const parts = { 'seat-shared-join': 'insatsring', 'seat-shared-number': 'nummer', 'seat-shared-state': 'status', 'seat-shared-place': 'platsmarkör' };
+  const boxes = visible('#seats .seat:not([hidden]) :is(.seat-shared-join, .seat-shared-number, .seat-shared-state), #local-card-overlay .playing-card, #local-card-overlay .card-totals [data-seat]');
+  const parts = { 'seat-shared-join': 'insatsring', 'seat-shared-number': 'nummer', 'seat-shared-state': 'status' };
   const part = node => node.closest('.seat') ? `ruta ${Number(node.closest('.seat').dataset.seat) + 1} ${parts[[...node.classList].find(c => parts[c])]}`
     : node.matches('.playing-card') ? 'kort' : `summa ${node.dataset.seat}`;
   const bar = node => ({ banner: 'statusraden', wallet: 'saldoraden', 'shared-room-timer': 'tiden' })[node.id] ?? name(node);

@@ -22,7 +22,7 @@ export function dealerTableHinder({ complete, standard, companies, backgrounds }
   if (!complete) return 'Dealern saknar klipp. Fyll klippkartan innan dealern sätts vid ett bord.';
   if (!standard) return 'Dealern har inget standardbord, eftersom den saknar filmbank.';
   if (standard.status === 'table-missing') return 'Standardbordet finns inte i materialet.';
-  if (standard.status !== 'ready' || standard.placement?.method !== 'uppmätt') return 'Standardbordet saknar uppmätt placering.';
+  if (standard.status !== 'ready' || standard.placement?.method !== 'uppmätt') return 'Standardbordet är inte uppmätt för dealern.';
   if (!companies.length) return 'Det finns inget aktivt bolag.';
   if (!backgrounds.length) return 'Det finns ingen bakgrund i 1920 × 1080 i materialet.';
   return null;
