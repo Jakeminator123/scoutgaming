@@ -133,7 +133,11 @@ test('spelintegriteten gäller publicerade blackjackbord och läser bara ett sva
   assert.deepEqual(rooms, [{ id: 'b j', name: 'Bord b j', company: 'Bolag a', href: '/admin/ny/system?spelbord=b%20j#spelintegritet' }]);
   const chain = { ok: true, complete: true, count: 10, total: 10 };
   assert.deepEqual(proofStatus({ roomId: 'r', shoes: [{ closedAt: 1 }, { closedAt: null }, {}], chain }, 'r'), { tone: 'ok', label: 'Verifierad', checked: 10, total: 10, shoes: 3, closed: 1, open: 2 });
-  assert.equal(proofStatus({ roomId: 'r', shoes: [], chain: { ...chain, ok: false, complete: false } }, 'r').label, 'Ofullständig');
+  const window = 'Audit exceeds the bounded verification window';
+  assert.equal(proofStatus({ roomId: 'r', shoes: [], chain: { ...chain, ok: false, complete: false, reason: window } }, 'r').label, 'Ofullständig');
+  // A break inside the checked window stays a failure also when the log is longer than the window (readout: reason = the break).
+  assert.deepEqual(Object.values(proofStatus({ roomId: 'r', shoes: [], chain: { ...chain, ok: false, complete: false, reason: 'hash mismatch at 7' } }, 'r')).slice(0, 2), ['danger', 'Kunde inte verifieras']);
+  assert.equal(proofStatus({ roomId: 'r', shoes: [], chain: { ...chain, ok: false, complete: false } }, 'r').label, 'Kunde inte verifieras');
   assert.equal(proofStatus({ roomId: 'r', shoes: [], chain: { ...chain, ok: false } }, 'r').label, 'Kunde inte verifieras');
   assert.equal(proofStatus({ roomId: 'annat', shoes: [], chain }, 'r'), null);
   assert.equal(proofStatus({ roomId: 'r', shoes: [], chain: { ok: true, complete: true } }, 'r'), null);
