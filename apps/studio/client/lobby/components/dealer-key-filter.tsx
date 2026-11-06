@@ -32,10 +32,16 @@ const PROTECT_ZONE =
  *    and arithmetic feComposites multiply them: white = tR × tG × tB × allow,
  *    where allow = 1 − PROTECT_ZONE.
  * 3. feColorMatrix flips that into alpha = 1 − white.
- * 4. feMorphology dilate + erode close speck-sized holes (compressed video pushes
- *    isolated highlight pixels to pure white), with one extra pixel of erode as the
- *    edge choke that drops the pale anti-aliased fringe. feGaussianBlur feathers it
- *    and the final feComposite "in" applies that alpha to the original colours.
+ * 4. One pixel of feMorphology erode chokes the edge and drops the pale anti-aliased
+ *    fringe. feGaussianBlur feathers it and the final feComposite "in" applies that
+ *    alpha to the original colours.
+ *
+ * There is no dilate-then-erode closing: its square kernel filled every gap of white
+ * sheet narrower than ~6 px between hair strands and left it as white rectangles
+ * around the hair. Lobbymedia no longer needs it: the still carries its own
+ * transparency (RGBA PNG, which this filter leaves alone), and the loop's colours
+ * stop below this key's threshold (packages/presentation/server/lobby-media-derivation.mjs,
+ * LOBBY_WHITE_KNEE), so only the sheet itself is ever cut out.
  */
 export function DealerKeyFilter() {
   return (
@@ -65,8 +71,7 @@ export function DealerKeyFilter() {
 
           <feColorMatrix in="white" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -1 0 0 0 1" result="mask" />
 
-          <feMorphology in="mask" operator="dilate" radius="3" result="closed" />
-          <feMorphology in="closed" operator="erode" radius="4" result="choked" />
+          <feMorphology in="mask" operator="erode" radius="1" result="choked" />
           <feGaussianBlur in="choked" stdDeviation="0.6" result="soft" />
           <feComposite in="SourceGraphic" in2="soft" operator="in" />
         </filter>

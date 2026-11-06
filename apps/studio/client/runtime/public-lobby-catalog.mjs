@@ -4,7 +4,7 @@ import { validatePublicOperatorRooms } from '../../../../packages/presentation/c
 import { parseLobbyCatalog } from '../lobby/lib/catalog.mjs';
 /** Players see no staff wording (administration hints, technical slugs). */
 export const staffLobby = false;
-export { lobbySelection, lobbyQuerySelection, playUrlFor, roomDealerLine } from '../lobby/lib/catalog.mjs';
+export { lobbySelection, lobbyQuerySelection, operatorTint, playUrlFor, roomDealerLine } from '../lobby/lib/catalog.mjs';
 
 const { loadOperatorCatalogue, loadRoomCatalogue } = createPlayerCatalog({
   isOperatorSlug, validatePublicOperatorRooms,
