@@ -62,7 +62,7 @@ const canonical=value=>JSON.stringify(value,(_key,item)=>object(item)?Object.fro
 // appears with its first verified frame. Every film keeps its exact hash,
 // package and identity checks; a media error never grants or revokes controls.
 function boundPresentation({document,window,roomId,signal,fetchImpl,createPresentation,transport,startupFor,onError,onRecovered,retryDelaysMs}){
-  let current=null,job=null,generation=0,closed=false;
+  let current=null,job=null,generation=0,closed=false,confirming=null;
   const pending=new Set();
   function dispose(owned){
     if(!owned||owned.closed)return;
@@ -108,6 +108,18 @@ function boundPresentation({document,window,roomId,signal,fetchImpl,createPresen
       }
     }
   }
+  // Production 6 Nov 2026: this read took 3-6 s and the view, the cards and every control waited for it, so the window
+  // after a round opened 8-10 s after the result instead of 4. The same configuration names the same dealer and media,
+  // and the server decides every command, so a new window of it opens at once and is confirmed behind the view. A read
+  // that fails or names anything else leaves the binding unconfirmed: the next snapshot reads it first and stops there.
+  function confirmWindow(owned,snapshot){
+    confirming?.abort();
+    const own=new AbortController();confirming=own;
+    const live=()=>!closed&&!own.signal.aborted&&current===owned;
+    read(snapshot,combineAbortSignals([signal,own.signal])).then(binding=>{
+      if(live()&&canonical({presentationContext:binding.presentationContext,selection:binding.selection})!==owned.key)owned.configVersion=null;
+    },()=>{if(live())owned.configVersion=null;}).finally(()=>{if(confirming===own)confirming=null;});
+  }
   return Object.freeze({
     async restoreSnapshot(snapshot,{signal:connection,receivedAt=Date.now()}={}){
       signal.throwIfAborted();connection?.throwIfAborted();if(closed)throw abortError();
@@ -119,10 +131,16 @@ function boundPresentation({document,window,roomId,signal,fetchImpl,createPresen
       try{
         // K04 F5b: a binding the server already confirmed for this exact window and configuration is reused.
         // Reading it again before every plan held each snapshot for one more request (1-2.5 s in staging).
-        // A new window, another configuration or an unconfirmed binding is still read before media or controls.
+        // Another configuration or an unconfirmed binding is still read before media or controls.
         if(current?.authorized&&!current.closed&&current.configVersion===snapshot.configVersion&&current.windowId===snapshot.windowId){
           await current.port.restoreSnapshot(snapshot,{signal:connection,receivedAt});check();return;
         }
+        if(current?.authorized&&!current.closed&&current.configVersion===snapshot.configVersion){
+          const owned=current;
+          await owned.port.restoreSnapshot(snapshot,{signal:connection,receivedAt});check();
+          owned.windowId=snapshot.windowId;confirmWindow(owned,snapshot);return;
+        }
+        confirming?.abort();
         const binding=await read(snapshot,active);check();
         const key=canonical({presentationContext:binding.presentationContext,selection:binding.selection});
         if(current?.key===key){
@@ -165,7 +183,7 @@ function boundPresentation({document,window,roomId,signal,fetchImpl,createPresen
     react(value){return !closed&&current?.authorized?current.port.react?.(value)===true:false;},
     enableSound(){if(!closed&&current?.authorized)current.port.enableSound?.();},
     layout(value){current?.port.layout?.(value);},
-    close(){if(closed)return;closed=true;++generation;job?.abort();for(const owned of pending)dispose(owned);dispose(current);current=null;},
+    close(){if(closed)return;closed=true;++generation;job?.abort();confirming?.abort();for(const owned of pending)dispose(owned);dispose(current);current=null;},
   });
 }
 

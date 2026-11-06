@@ -42,7 +42,7 @@ export function fakeStore(now = () => 1_700_000_000_000) {
     async listJobs(dealerId) { return [...jobs.values()].filter(job => job.dealerId === dealerId).map(job => structuredClone(job)).reverse(); } };
 }
 
-export function fixture({ runway: runwayOverrides = {}, project, images = fakeImages(),inspectVideo = async()=>({width:720,height:1280,contentType:'video/mp4',video:{hasAudio:false,fps:24,frames:120,durationMs:5000}}) } = {}) {
+export function fixture({ runway: runwayOverrides = {}, project, reservations, images = fakeImages(),inspectVideo = async()=>({width:720,height:1280,contentType:'video/mp4',video:{hasAudio:false,fps:24,frames:120,durationMs:5000}}) } = {}) {
   const value = project ?? addDealer(createSeedProject(), 'paow', 'Paow');
   const documents = new Map([['project', { revision: 'rev-1', value: structuredClone(value) }]]);
   const media = new Map(), blobs = new Map(), registered = [];
@@ -87,7 +87,8 @@ export function fixture({ runway: runwayOverrides = {}, project, images = fakeIm
   const clock = { now: 1_700_000_000_000 };
   const store = fakeStore(() => clock.now);
   const service = createDealerForgeService({ repository, scope, env: { RUNWAY_API_KEY: 'test-key-0123456789abcdef', BLOB_READ_WRITE_TOKEN: 'x' }, mutationTransaction: async work => work(),
-    gamePolicy, videoRegistry, validateProjectBindings: async () => {}, now: () => clock.now, runwayFactory: () => runway, store, images, privateMedia,inspectVideo });
+    gamePolicy, videoRegistry, validateProjectBindings: async () => {}, now: () => clock.now, runwayFactory: () => runway, store, images, privateMedia,inspectVideo,
+    ...(reservations ? { reservations } : {}) });
   return { service, store, repository, runway, tasks, submitted, registered, blobs, documents, projectSaves, media, failPut, clock, privateMedia };
 }
 

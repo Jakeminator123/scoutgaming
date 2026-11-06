@@ -2293,6 +2293,29 @@ test('playSceneTransition never cuts an action film short: it plays nothing whil
   const job = f.jobs.at(-1); assert.equal(job.take.media.src, '/api/presentation/videos/scene-enter');
   job.resolve(); assert.equal(await played, true);
 });
+// The shared table starts these clips (shared-room-scene-transitions.mjs): a room with only an exit clip still gets its
+// dealer back for the first player, and a tab hidden mid-clip gets its idle back with the tab.
+test('playSceneTransition: an entry without a clip brings a departed dealer back, and a hidden tab releases a cut scene', async t => {
+  const inventory = await loadVideoRegistry();
+  const exit = { id: 'scene-exit', dealer: 'astrid', fileName: 'kevin-exit-palma.mp4', sha256: 'e'.repeat(64), available: true, src: '/api/presentation/videos/scene-exit',
+    classification: { dealerId: 'astrid', eventId: 'transition.scene', situation: 'exit', kind: 'action', role: 'standard', label: 'Kevin går ut', notes: '', playback: 'once', compositing: { mode: 'opaque' } } };
+  const f = await controllerFixture(t, { customInventory: { ...inventory, videos: [...inventory.videos, exit] },
+    configExtra: { sceneTransitions: { enter: null, exit: { id: exit.id, sha256: exit.sha256 } } } });
+  f.controller.start(); await settle();
+  const left = f.controller.playSceneTransition('exit'); await settle(); f.jobs.at(-1).resolve(); assert.equal(await left, true); await settle();
+  const afterExit = f.jobs.length; f.controller.state({}); await settle();
+  assert.equal(f.jobs.length, afterExit, 'the scene stays empty after the exit');
+  assert.equal(await f.controller.playSceneTransition('enter'), false, 'the empty entry slot plays nothing');
+  await settle(); assert.ok(f.jobs.length > afterExit, 'the dealer is back at idle without an entry clip');
+  // Hidden mid-clip: state() stops the clip; once visible again the idle resumes instead of waiting for the scene.
+  const cut = f.controller.playSceneTransition('exit'); await settle(); const job = f.jobs.at(-1);
+  assert.equal(job.take.media.src, '/api/presentation/videos/scene-exit');
+  f.setHidden(true); await settle(); job.reject(new DOMException('stopped', 'AbortError'));
+  assert.equal(await cut, false, 'the cut exit did not play'); await settle();
+  assert.equal(await f.controller.playSceneTransition('exit'), false, 'a hidden tab starts no scene clip');
+  const hidden = f.jobs.length; f.setHidden(false); await settle();
+  assert.ok(f.jobs.length > hidden, 'the idle returns with the tab');
+});
 test('playSceneTransition plays nothing when the configured hash does not match the inventory', async t => {
   const inventory = await loadVideoRegistry();
   const enter = { id: 'scene-enter', dealer: 'astrid', fileName: 'kevin-enter-palma.mp4', sha256: 'd'.repeat(64), available: true, src: '/api/presentation/videos/scene-enter',

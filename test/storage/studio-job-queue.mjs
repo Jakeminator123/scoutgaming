@@ -170,6 +170,9 @@ test('Studio queues a snabb chain in one transaction as the app role, lists it, 
   const listed = await store.listChain('snabb', kedja);
   assert.deepEqual(listed.map(row => row.payload.steg).sort(), ['dealer', 'import', 'klippkarta', 'plan', 'portratt']);
   assert.deepEqual(await store.listChainIds('snabb'), [kedja]);
+  // Provkedjan reserverar inget; en riktig kedja reserverar sitt dealer-id från Skapa dealern tills importen lyckats.
+  assert.deepEqual(await store.snabbReservations(['anna']), new Map());
+
   assert.deepEqual(await store.recentNames('snabb'), ['anna']);
   for (const steg of ['portratt', 'dealer', 'klippkarta', 'import']) {
     const job = await queue.claim(['snabb']);
@@ -178,6 +181,44 @@ test('Studio queues a snabb chain in one transaction as the app role, lists it, 
     await queue.finish(job, { status: 'succeeded' });
   }
   assert.equal(snabbChainView(await store.listChain('snabb', kedja), kedja).lage, 'klar');
+  // Den riktiga kedjan: bara planen reserverar inget; Skapa dealern köar resten, och id:t är reserverat tills importen lyckats.
+  const real = '6f1c2b3a-4d5e-4f60-8a71-000000000503';
+  const realPlan = { id: real, request: validateStudioJobRequest({ kind: 'snabb', payload: snabbPlanPayload({ kedja: real, namn: 'bea', etikett: 'Bea', prov: false, beskrivning: 'kvinna' }) }) };
+  await store.enqueueMany([realPlan], { actor: 'admin-qa' });
+  assert.deepEqual(await store.snabbReservations(['bea']), new Map(), 'only the plan: nothing paid is queued, nothing is reserved');
+  const planJob = await queue.claim(['snabb']);
+  assert.equal(planJob.id, real);
+  await queue.finish(planJob, { status: 'succeeded' });
+  const realSteps = snabbContinuation(await store.listChain('snabb', real), real, { tak: 1883 });
+  await store.enqueueMany(realSteps.map(({ id, payload }) => ({ id, request: validateStudioJobRequest({ kind: 'snabb', payload }) })), { actor: 'admin-qa' });
+  assert.deepEqual(await store.snabbReservations(['bea', 'anna']), new Map([['bea', real]]));
+  for (const steg of ['portratt', 'dealer', 'klippkarta', 'import']) { const job = await queue.claim(['snabb']); assert.equal(job.payload.steg, steg); await queue.finish(job, { status: 'succeeded' }); }
+  assert.deepEqual(await store.snabbReservations(['bea']), new Map(), 'released once the import succeeded');
+
+  // Vägen ut ur reservationen: en avbruten kedja släpper id:t direkt, en misslyckad kedja håller det i 24 timmar (så att
+  // Försök igen behåller id:t) och släpper det sedan, och en pågående kedja håller det.
+  const chain = async (kedja, namn) => {
+    await store.enqueueMany([{ id: kedja, request: validateStudioJobRequest({ kind: 'snabb', payload: snabbPlanPayload({ kedja, namn, etikett: namn, prov: false, beskrivning: 'kvinna' }) }) }], { actor: 'admin-qa' });
+    const plan = await queue.claim(['snabb']); assert.equal(plan.id, kedja); await queue.finish(plan, { status: 'succeeded' });
+    const rest = snabbContinuation(await store.listChain('snabb', kedja), kedja, { tak: 1883 });
+    await store.enqueueMany(rest.map(({ id, payload }) => ({ id, request: validateStudioJobRequest({ kind: 'snabb', payload }) })), { actor: 'admin-qa' });
+    return rest;
+  };
+  const cancelled = '6f1c2b3a-4d5e-4f60-8a71-000000000504', failed = '6f1c2b3a-4d5e-4f60-8a71-000000000505';
+  await chain(cancelled, 'cecilia');
+  assert.deepEqual(await store.snabbReservations(['cecilia']), new Map([['cecilia', cancelled]]), 'a running chain holds its id');
+  for (const job of (await store.listChain('snabb', cancelled)).filter(row => row.status === 'queued')) await store.requestCancel(job.id, { actor: 'admin-qa' });
+  await queue.maintain();
+  assert.deepEqual(await store.snabbReservations(['cecilia']), new Map(), 'a cancelled chain releases its id at once');
+  await chain(failed, 'disa');
+  const portrait = await queue.claim(['snabb']); assert.equal(portrait.payload.steg, 'portratt');
+  await queue.finish(portrait, { status: 'failed', code: 'snabb_steg_ej_klart' });
+  await queue.maintain();
+  assert.ok((await store.listChain('snabb', failed)).every(row => ['succeeded', 'failed', 'cancelled'].includes(row.status)), 'the failed chain has stopped');
+  assert.deepEqual(await store.snabbReservations(['disa']), new Map([['disa', failed]]), 'a failed chain keeps its id within the time limit (Försök igen)');
+  await env.migrator.query(`UPDATE croupier_studio.studio_jobs SET finished_at = now() - interval '25 hours', created_at = now() - interval '26 hours'
+    WHERE environment_id=$1 AND workspace_id=$2 AND payload->>'kedja' = $3`, [scope.environment, scope.workspaceId, failed]);
+  assert.deepEqual(await store.snabbReservations(['disa']), new Map(), 'and releases it after the time limit');
   // The worker reads the chain's jobs as its own role (the cost cap reads their journals).
   assert.deepEqual((await queue.chainJobs('snabb', kedja)).map(row => [row.steg, row.status]).sort(), [['dealer', 'succeeded'], ['import', 'succeeded'], ['klippkarta', 'succeeded'], ['plan', 'succeeded'], ['portratt', 'succeeded']]);
 });

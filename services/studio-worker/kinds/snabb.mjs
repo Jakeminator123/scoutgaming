@@ -228,13 +228,16 @@ export function createSnabbKind({ jobBlob = null, chainJobs = null, stepState = 
     await runner.require(runner.requirementsFor('dealer', send), { journal, env });
     const result = await runner.run({ namn: p.namn, steg: 'dealer', send }, { journal, signal, workDir, env, label: LABEL.dealer });
     const status = outcome(result, LABEL.dealer, { accept: send ? ['klar'] : ['planerad', 'delvis', 'klar'] });
+    // En beteendevariant som Runway inte gjorde (avvisad två gånger eller misslyckad) utelämnas: en tydlig rad om vad som saknas.
+    const utan = Array.isArray(result?.steg?.utan) ? result.steg.utan.map(String) : [];
+    if (utan.length) await journal.note(`Dealern är klar utan ${utan.join(' och ')}${result.steg.note ? `: ${String(result.steg.note).slice(0, 240)}` : ''}`);
     if (send) {
       await journal.step('visa', 'Spara referensbild och vila för förhandsvisning', async () => {
         await upload(journal, 'referensbild.png', join(where.dealer, 'generated', 'pose', `${p.namn}_vila.png`), 'image/png');
         await upload(journal, 'vila.mp4', join(where.dealer, 'vila', `${p.namn}_vila_andning_01.mp4`), 'video/mp4');
       });
     }
-    return { summary: send ? `Dealerns klipp för ${p.etikett} är klara.` : `Provläge: dealerns klipp för ${p.etikett} är planerade (${status}), inget skickat.` };
+    return { summary: send ? `Dealerns klipp för ${p.etikett} är klara${utan.length ? ` (utan ${utan.join(' och ')})` : ''}.` : `Provläge: dealerns klipp för ${p.etikett} är planerade (${status}), inget skickat.` };
   }
 
   async function klippkarta({ job, journal, signal, workDir, env }) {

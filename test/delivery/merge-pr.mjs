@@ -627,8 +627,9 @@ test('the REST file list is read as JSON lines and fails closed', () => {
 function harness({ pr = goodPr(), view = null, files = goodFiles, merge = { status: 0, stdout: '' }, fetch = { status: 0, stdout: '' },
   onMain = true, trusted = { 'inbox/people.json': people, 'tools/repository-policy.json': policy },
   securityResults = [cleanSecurity], testedMain = OLD_MAIN, mainChanged = ['tools/merge-pr.mjs'], sharedWithPreview = [], sharedWithDev = [],
-  remoteEnvironments = ['preview', 'dev'], headRules = [{ type: 'deletion' }, { type: 'non_fast_forward' }] } = {}) {
-  const calls = { gh: [], git: [], security: 0, securityHeads: [], sleeps: [] }, lines = [];
+  remoteEnvironments = ['preview', 'dev'], headRules = [{ type: 'deletion' }, { type: 'non_fast_forward' }],
+  clean = () => ({ status: 0, stdout: JSON.stringify({ worktrees: [], branches: [] }) }) } = {}) {
+  const calls = { gh: [], git: [], security: 0, securityHeads: [], sleeps: [], clean: [] }, lines = [];
   const ci = ciGh().gh;
   return {
     calls, lines,
@@ -659,6 +660,7 @@ function harness({ pr = goodPr(), view = null, files = goodFiles, merge = { stat
       },
       security: head => { calls.securityHeads.push(head); return securityResults[Math.min(calls.security++, securityResults.length - 1)]; },
       sleep: ms => { calls.sleeps.push(ms); },
+      clean: argv => { calls.clean.push(argv); return clean(argv); },
     }),
   };
 }
@@ -697,7 +699,7 @@ test('main fetches main, then merges with gh, the exact head and no admin or aut
   assert.deepEqual(h.calls.securityHeads, [HEAD], 'security-status reads the exact PR head, never the main tip');
   assert.ok(h.lines.some(line => /^ok  security: GitGuardian Security Checks success på head/.test(line)), h.lines.join('\n'));
   assert.ok(h.lines.some(line => /^ok  ci: CI SUCCESS/.test(line)));
-  assert.match(h.lines.at(-1), /^mergad: PR #42/);
+  assert.ok(h.lines.includes(`mergad: PR #42 på ${HEAD}`), h.lines.join('\n'));
   // The repository is the trusted policy's: a moved repository changes every gh call, with no constant left behind.
   const moved = harness({ trusted: { 'inbox/people.json': people, 'tools/repository-policy.json': { ...policy, repository: 'Moved-owner/moved-repo' } },
     securityResults: [securityReport({ repository: 'Moved-owner/moved-repo' })] });
@@ -790,6 +792,54 @@ test('main refuses without merging, and dry-run never merges', () => {
   assert.throws(() => harness({ fetch: { status: 128, stdout: '' } }).run(['42', '--head', HEAD]), /fetch/);
   assert.throws(() => harness({ trusted: {} }).run(['42', '--head', HEAD]), /origin\/main/);
   assert.equal(harness().run(['42']), 2);
+});
+
+test('a merge into main cleans the PR\'s own work and logs each outcome', () => {
+  const plan = { worktrees: [
+    { display: '.worktrees/merge-guard', explicit: true, action: 'remove', reason: 'PR #42 mergad', result: 'borttagen' },
+    { display: '.worktrees/merge-42-1106', explicit: true, action: 'keep', reason: 'pågående merge' },
+    { display: '.worktrees/other', explicit: false, action: 'keep', reason: 'öppen PR #7' }],
+  branches: [{ name: 'jakob/claude-merge-guard', action: 'delete', result: 'borttagen' }, { name: 'jakob/other', action: 'keep', reason: 'utcheckad' }] };
+  const h = harness({ clean: () => ({ status: 0, stdout: JSON.stringify(plan) }) });
+  assert.equal(h.run(['42', '--head', HEAD]), 0, h.lines.join('\n'));
+  assert.deepEqual(h.calls.clean, [['--apply', '--json', '--merged-pr', '42', '--merged-branch', 'jakob/claude-merge-guard']]);
+  assert.deepEqual(h.lines.slice(h.lines.indexOf(`mergad: PR #42 på ${HEAD}`) + 1), ['städning: .worktrees/merge-guard: borttagen',
+    'städning: .worktrees/merge-42-1106: behålls, pågående merge', 'städning: branch jakob/claude-merge-guard: borttagen']);
+  const none = harness();
+  assert.equal(none.run(['42', '--head', HEAD]), 0);
+  assert.equal(none.lines.at(-1), 'städning: PR #42 har ingen worktree här');
+});
+
+test('a failed cleanup never fails the merge', () => {
+  const reports = [() => ({ status: 1, stdout: '' }), () => ({ status: 2, stdout: 'usage' }), () => ({ status: null, stdout: null, error: Error('spawn') }),
+    () => { throw Error('kraschade'); }];
+  for (const clean of reports) {
+    const h = harness({ clean });
+    assert.equal(h.run(['42', '--head', HEAD]), 0, h.lines.join('\n'));
+    assert.ok(h.lines.includes(`mergad: PR #42 på ${HEAD}`));
+    assert.equal(h.lines.at(-1), 'städning: kunde inte köras; kör node tools/clean-worktrees.mjs');
+  }
+  // Removal that failed is exit 1 from the tool and still only a logged line here.
+  const locked = harness({ clean: () => ({ status: 1, stdout: JSON.stringify({ worktrees: [{ display: '.worktrees/x', explicit: true, action: 'remove', result: 'misslyckades: mappen är låst' }], branches: [] }) }) });
+  assert.equal(locked.run(['42', '--head', HEAD]), 0);
+  assert.equal(locked.lines.at(-1), 'städning: .worktrees/x: misslyckades: mappen är låst');
+});
+
+test('nothing is cleaned without a merge into main', () => {
+  const dry = harness();
+  assert.equal(dry.run(['42', '--head', HEAD, '--dry-run']), 0);
+  assert.deepEqual(dry.calls.clean, []);
+  const refused = harness({ pr: goodPr({ headRefName: 'kevin/port' }) });
+  assert.equal(refused.run(['42', '--head', HEAD]), 1);
+  assert.deepEqual(refused.calls.clean, []);
+  const failed = harness({ merge: { status: 1, stdout: '' } });
+  assert.equal(failed.run(['42', '--head', HEAD]), 1);
+  assert.deepEqual(failed.calls.clean, []);
+  // A PR into preview is not in main: its worktree is still in use.
+  const preview = harness({ pr: goodPr({ baseRefName: 'preview' }) });
+  assert.equal(preview.run(['42', '--head', HEAD, '--base', 'preview']), 0, preview.lines.join('\n'));
+  assert.ok(preview.lines.includes(`mergad: PR #42 på ${HEAD}`));
+  assert.deepEqual(preview.calls.clean, []);
 });
 
 test('an unreadable security-status is retried once after ~10 s; attention codes are never retried', () => {
