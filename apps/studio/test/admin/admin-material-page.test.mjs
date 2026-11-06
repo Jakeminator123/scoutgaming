@@ -30,6 +30,7 @@ test('Bakgrund har uppladdningen på sidan och Ta bort på varje kort, med filen
   assert.deepEqual(seen.removes[0].target, { id: 'hall', pathname: 'croupier/media/hall.png', sha256: 'a'.repeat(64), size: 48, expectedRevision: 'rev-9' });
   assert.doesNotMatch(html, /gamla Admin/, 'inget på sidan leder till gamla Admin');
   assert.match(html, /Filmer utan scen \(1\)/);
+  assert.doesNotMatch(html, /Ej uppmätt/, 'ett kort utan mätning bär inget märke');
 });
 
 test('Bord laddas upp som bord, och Stol hänvisar till gamla Admin tills stolarna flyttats', async () => {

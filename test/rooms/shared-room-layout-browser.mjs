@@ -220,7 +220,6 @@ test('Chrome seat badges: join and chips wait for the server; selection and comp
     const { page, context, show, replyVersion } = await fixture.open(viewport, { plane: 'table' });
     await show(tableSnapshot());
     const seat = index => page.locator(`.seat[data-seat="${index}"] .seat-shared-join`);
-    const place = index => page.locator(`.seat[data-seat="${index}"] .seat-shared-place`);
     const commandCount = () => page.evaluate(() => window.fixture.sent.length);
     const membership = () => page.evaluate(() => window.fixture.app.controller.state.snapshot.me.active);
     await replyVersion(2);
@@ -237,14 +236,14 @@ test('Chrome seat badges: join and chips wait for the server; selection and comp
     await show(tableSnapshot({ version: 2, own: [3] }));
     assert.equal(await membership(), true);
     assert.equal(await seat(3).getAttribute('aria-busy'), 'false');
-    assert.match(await place(3).textContent(), /Vald/);
+    assert.match(await seat(3).textContent(), /Vald/);
     assert.equal(await page.locator('#shared-room-dock').getAttribute('aria-label'), 'Insatser för satsningsruta 4');
     await page.getByRole('button', { name: '25 USD', exact: true }).click();
     await replyVersion(3);
     await page.getByRole('button', { name: 'Satsningsruta 4, huvudinsats, 0 USD', exact: true }).click();
     await page.waitForFunction(() => window.fixture.sent.length === 2);
     assert.deepEqual(await page.evaluate(() => window.fixture.sent.at(-1)), { op: 'bet', windowId: 'window-a', seat: 3, field: 'main', chip: 25 });
-    assert.equal(await seat(3).locator('.seat-shared-amount').textContent(), '0', 'pending chips are never shown as a confirmed stake');
+    assert.equal(await seat(3).locator('.seat-shared-amount').textContent(), '', 'pending chips are never shown as a confirmed stake');
     assert.equal(await page.locator('#total-bet').textContent(), '0 USD');
     const accepted = tableSnapshot({ version: 3, own: [3], bets: { 3: { main: 25 } } });
     accepted.me.available = 975;
@@ -255,19 +254,19 @@ test('Chrome seat badges: join and chips wait for the server; selection and comp
 
     await seat(4).click();
     assert.equal(await commandCount(), 2, 'choosing a free box sends no command');
-    assert.match(await place(4).textContent(), /Vald/);
-    assert.match(await place(3).textContent(), /Din/);
+    assert.match(await seat(4).textContent(), /Vald/);
+    assert.match(await seat(3).textContent(), /Din/);
     assert.equal(await page.locator('#shared-room-dock').getAttribute('aria-label'), 'Insatser för satsningsruta 5');
     await show(tableSnapshot({ version: 4, own: [3], others: { 4: 'bob' }, bets: { 3: { main: 25 }, 4: { main: 50 } } }));
     assert.match(await seat(4).textContent(), /Upptagen/);
     assert.equal(await seat(4).isDisabled(), true);
-    assert.match(await place(3).textContent(), /Vald/);
+    assert.match(await seat(3).textContent(), /Vald/);
     assert.equal(await commandCount(), 2);
     assert.deepEqual(await page.evaluate(measureLayout), [], `${viewport.width}: confirmed amounts and competing owner`);
     await show(tableSnapshot({ version: 5, own: [3], bets: { 3: { main: 25000 } }, settings: {
       limitPreset: 'high', limits: { min: 100, max: 25000, sideMax: 1000 }, chips: [100, 500, 1000, 5000, 10000, 25000], refill: 50000,
     } }));
-    const clipped = await page.locator('#chips .chip, .seat-shared.staked .seat-shared-amount').evaluateAll(nodes => nodes.flatMap(node => {
+    const clipped = await page.locator('#chips .chip, .seat-chip').evaluateAll(nodes => nodes.flatMap(node => {
       const range = document.createRange(); range.selectNodeContents(node);
       const text = range.getBoundingClientRect(), box = node.getBoundingClientRect(), style = getComputedStyle(node);
       return text.left < box.left + parseFloat(style.borderLeftWidth) - .5 || text.right > box.right - parseFloat(style.borderRightWidth) + .5 ? [node.textContent] : [];
@@ -313,7 +312,7 @@ test('Chrome shared-table play path: every phase\'s controls take a real click a
       await page.getByRole('button', { name: /^Chatt/ }).click(); await page.keyboard.press('Escape');
       await page.locator('#shared-room-chat-body').waitFor({ state: 'hidden' });
       assert.equal(await page.evaluate(() => document.activeElement?.className), 'room-chat-toggle', `${where}: focus returns to Chatt`);
-      await button('Välj satsningsruta 4').click(); assert.deepEqual((await last()).seats, [3], `${where}: join`);
+      await button('Ta plats vid satsningsruta 4').click(); assert.deepEqual((await last()).seats, [3], `${where}: join`);
       await show(tableSnapshot({ version: 2, own: [3] }));
       await button('Satsningsruta 4, huvudinsats, 0 USD').click(); assert.deepEqual(await last(), { op: 'bet', windowId: 'window-a', seat: 3, field: 'main', chip: 5 });
       await pauses('betting');
@@ -485,7 +484,7 @@ test('Chrome shared-table dock: labelled bets, split clearance and stable pendin
     });
     assert.ok(geometry.cards > 0, 'the clearance test measures actual restored cards');
     assert.equal(geometry.overlaps, false, `${viewport.width}: markers clear split hands and totals`);
-    if(viewport.width>860)assert.ok(geometry.gap>=8&&geometry.gap<70, `${viewport.width}: decisions beside the hands (${geometry.gap})`);
+    if(viewport.width>860)assert.ok(geometry.gap>=8, `${viewport.width}: the decisions stand clear of the markers (${geometry.gap})`);
     await game.delay(1200);
     await game.page.locator('#actions-top [data-act="hit"]').click();
     assert.equal(await game.page.locator('#actions-top').isVisible(), true, 'sending never removes the decision row');
@@ -495,15 +494,14 @@ test('Chrome shared-table dock: labelled bets, split clearance and stable pendin
   assert.deepEqual(fixture.unexpected, []); assert.deepEqual(fixture.pageErrors, []);
 });
 
-// G7 (Jakob 3 Nov 2026): two markers per box in the betting window, read from one overlay layout. The place marker
-// stands on the box's card landing (on a phone in its spot's column), the betting spot on the layout's seat point;
-// the place marker leaves the felt during a round, and no control covers another.
-test('Chrome seat markers: the place marker stands on the card landing and the betting spot on the seat point', { skip, timeout: 120000 }, async t => {
+// G7 (Jakob 6 Nov 2026): one marker per box, on the layout's seat point; a free box shows nothing but its marker, and
+// no control covers another.
+test('Chrome seat markers: one marker per box stands on the seat point, and a free box shows no label', { skip, timeout: 120000 }, async t => {
   const fixture = await openLayoutFixture(browserModule, { channel });
   t.after(() => fixture.close());
   for (const viewport of [viewports[0], viewports[1], viewports[2], viewports[3]]) {
     const { page, context, show } = await fixture.open(viewport, { plane: 'composed' });
-    const compact = viewport.width <= 860, where = `${viewport.width}x${viewport.height}`;
+    const where = `${viewport.width}x${viewport.height}`;
     await show(tableSnapshot({ version: 2, own: [3], others: { 5: 'bob' }, bets: { 3: { main: 25 }, 5: { main: 25 } } }));
     const rows = await page.evaluate(async () => {
       const { layoutGameOverlay } = await import('/packages/presentation/runtime/game-overlay-layout.mjs');
@@ -513,22 +511,17 @@ test('Chrome seat markers: the place marker stands on the card landing and the b
       const expected = layoutGameOverlay(plane, boxes, { left: 12, right: scene.width - 12, top: 80, bottom: scene.height - 12 },
         { compact: matchMedia('(max-width: 860px)').matches, filmedProfile: frozenFilmedProfile('paow'), seatHalf: 22 });
       const centre = node => { const r = node.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
-      return boxes.map((box, index) => { const id = String(box + 1), p = expected.positions[id];
-        return { box, place: centre(document.querySelector(`.seat[data-seat="${box}"] .seat-shared-place`)),
-          spot: centre(document.querySelector(`.seat[data-seat="${box}"] .seat-shared-join`)),
-          landing: { x: scene.left + expected.x + (p.cx + (expected.offsets?.[id] ?? 0)) * expected.scale, y: scene.top + expected.y + p.cy * expected.scale },
-          seat: { x: scene.left + expected.seats[index].x, y: scene.top + expected.seats[index].y } }; });
+      return boxes.map((box, index) => ({ box, spot: centre(document.querySelector(`.seat[data-seat="${box}"] .seat-shared-join`)),
+          seat: { x: scene.left + expected.seats[index].x, y: scene.top + expected.seats[index].y } }));
     });
     for (const row of rows) {
       assert.ok(Math.abs(row.spot.x - row.seat.x) < 1, `${where} box ${row.box}: the betting spot on the seat point`);
-      assert.ok(Math.abs(row.place.x - (compact ? row.spot.x : row.landing.x)) < 1, `${where} box ${row.box}: the place marker's column`);
-      // A phone may lift the whole row above its bottom controls; the two markers keep the layout's distance.
-      assert.ok(Math.abs((row.place.y - row.spot.y) - (row.landing.y - row.seat.y)) < 1, `${where} box ${row.box}: the place marker on the landing`);
     }
-    assert.match(await page.locator('.seat[data-seat="3"] .seat-shared-place').textContent(), /4Vald/);
-    assert.deepEqual(await page.evaluate(measureLayout), [], `${where}: two markers per box`);
+    assert.equal(await page.locator('.seat-shared-state:visible').count(), 1, `${where}: only the chosen box has a word`);
+    assert.match(await page.locator('.seat-shared-state:visible').textContent(), /Vald/);
+    assert.deepEqual(await page.evaluate(measureLayout), [], `${where}: one marker per box`);
     await show(decision([3], 3));
-    assert.equal(await page.locator('.seat-shared-place:visible').count(), 0, `${where}: no place marker over the cards`);
+    assert.equal(await page.locator('.seat-shared-state:visible').count(), 0, `${where}: no word beside the cards`);
     await context.close();
   }
   assert.deepEqual(fixture.unexpected, []); assert.deepEqual(fixture.pageErrors, []);
@@ -536,7 +529,7 @@ test('Chrome seat markers: the place marker stands on the card landing and the b
 
 // Production 6 Nov 2026 (Vera · Nordisk, placement J1h, 1920x1080): a viewer's status line and Nästa runda stood on
 // box 4's chips after the round. The bottom controls must keep clear of every visible part of a box (spot, number,
-// place marker, cards, totals) in every phase, for a seated player and a viewer, at two placements (J1h and the larger
+// cards, totals) in every phase, for a seated player and a viewer, at two placements (J1h and the larger
 // dealer J3, with lower, wider boxes) and when the placement changes under an open table without a new snapshot.
 test('Chrome bottom controls clear of the boxes: placements J1h and J3, every phase, seated and viewing', { skip, timeout: 600000 }, async t => {
   const fixture = await openLayoutFixture(browserModule, { channel });

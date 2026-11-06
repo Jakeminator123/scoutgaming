@@ -9,7 +9,7 @@ const require = createRequire(import.meta.url);
 const React = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
 const reply = (status, body) => ({ ok: status < 400, status, json: async () => body });
-const good = { username: 'anna.b', name: 'Anna B', password: 'ett-långt-lösenord', repeat: 'ett-långt-lösenord', currency: 'SEK' };
+const good = { username: 'anna.b', name: 'Anna B', password: 'x'.repeat(12), repeat: 'x'.repeat(12), currency: 'SEK' };
 
 test('en begäran går till Admins API som JSON, och bara ett bekräftat svar räknas', async () => {
   const calls = [];
@@ -26,7 +26,7 @@ test('en begäran går till Admins API som JSON, och bara ett bekräftat svar r�
 });
 
 test('felmeddelandet nämner aldrig det som skickades', async () => {
-  const secret = 'hemligt-lösenord-123';
+  const secret = 'z'.repeat(16);
   for (const answer of [reply(422, { error: secret }), reply(500, { message: secret })]) {
     await assert.rejects(accountCommand('players/password', { playerId: 'p', password: secret, reason: 'x' }, async () => answer), error => !error.message.includes(secret));
   }
@@ -38,8 +38,8 @@ test('ny spelare: namn, visningsnamn och lösenord prövas innan något skickas'
   assert.match(newPlayerProblem({ ...good, username: 'ab' }), /Inloggningsnamnet/);
   assert.match(newPlayerProblem({ ...good, name: '  ' }), /visningsnamn/);
   assert.match(newPlayerProblem({ ...good, password: 'kort', repeat: 'kort' }), /12–128/);
-  assert.match(newPlayerProblem({ ...good, repeat: 'ett-annat-lösenord' }), /inte lika/);
-  assert.deepEqual(newPlayerBody({ ...good, name: ' Anna B ' }), { username: 'anna.b', name: 'Anna B', password: 'ett-långt-lösenord', currency: 'SEK', reason: 'Skapad i Admin' }, 'upprepningen skickas aldrig');
+  assert.match(newPlayerProblem({ ...good, repeat: 'y'.repeat(12) }), /inte lika/);
+  assert.deepEqual(newPlayerBody({ ...good, name: ' Anna B ' }), { username: 'anna.b', name: 'Anna B', password: 'x'.repeat(12), currency: 'SEK', reason: 'Skapad i Admin' }, 'upprepningen skickas aldrig');
 });
 
 test('lösenord och orsak har serverns gränser', () => {

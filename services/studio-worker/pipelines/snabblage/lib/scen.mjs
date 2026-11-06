@@ -63,7 +63,7 @@ export async function byggKoordinater(ctx, { plan }) {
   }
   const vila = join(L.dealer, 'generated', 'pose', `${n}_vila.png`), redo = join(L.dealer, 'generated', 'pose', `${n}_redo.png`);
   const ddoc = { schemaVersion: 1, kind: 'dealer', id: I.dealer, label: `${plan.indata.etikett} · Dealer Factory (snabbläget)`,
-    origin: { source: `nydealer:${n}`, tool: 'Dealer Factory v1.7.0 (aleph2 på PAOW-banken); standardvila aleph2 ur paow_andas; varianter och gest wan3', adminDealerId: plan.indata.adminId, notes: ['Byggt av snabbläget ur klippkarta.json; ingen visuell acceptans.'] },
+    origin: { source: `nydealer:${n}`, tool: 'Dealer Factory v1.7.0 (aleph2 på PAOW-banken); standardvila, varianter och gest wan3 med VILA först och sist', adminDealerId: plan.indata.adminId, notes: ['Byggt av snabbläget ur klippkarta.json; ingen visuell acceptans.'] },
     plane: { width: 1080, height: 1920, fps: 24 },
     chroma: { color: '#00FF00', threshold: 0.23, softness: 0.15, despill: 0, propCut: { x: 0.745, y: 0.425 }, from: 'standardnyckeln (05-dealer/delsteg.json nyckelprov)', propCutEstimated: true },
     body: { crownY: kropp.crownY, handY: kropp.handY, waistY: kropp.waistY, cropHeight: kropp.cropHeight, estimated: true, method: 'snabbläget: översta/nedersta icke-gröna rad (x < 756, y < 1400, ≥ 3 px) i VILA-bilden med studions nyckel; waistY = handY − 100, cropHeight = handY + 75 (som vera och robot).' },
