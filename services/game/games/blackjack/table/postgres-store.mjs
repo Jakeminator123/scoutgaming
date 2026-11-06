@@ -33,6 +33,8 @@ export function createPostgresTableStore({ pool, walletMode, lockTimeoutMs = 500
     const shared = sharedPostgresTransaction(pool);
     if (shared) {
       if (shared.readOnly) throw poisonSharedPostgresTransaction(new Error('Shared table transaction must be writable'), shared);
+      // A read snapshot has no G/S and PostgreSQL refuses its writes: no locked unit may start in it.
+      if (shared.snapshot && lockPlan) throw poisonSharedPostgresTransaction(new Error('Shared table snapshot cannot take write locks'), shared);
       const before = shared.tablePlan ?? null;
       if (lockPlan && (lockPlan.global && !shared.serialize
         || before && (lockPlan.global && !before.global || lockPlan.rooms.some(id => !before.rooms.includes(id))
@@ -117,13 +119,40 @@ export function createPostgresTableStore({ pool, walletMode, lockTimeoutMs = 500
   // operations are only exposed on tx, whose declared P locks have been taken.
   const readWallet = () => createPostgresTableWallet({ client: queryClient, assertPlayer() {}, assertRoom() {} });
 
-  async function runLocked(input, work) {
-    let plan;
+  function declared(input) {
     try {
       if (!input || !Array.isArray(input.rooms) || !Array.isArray(input.players)) throw new TypeError('Declared lock plan required');
-      plan = { global: Boolean(input.global), rooms: sorted(input.rooms), players: sorted(input.players) };
+      const plan = { global: Boolean(input.global), rooms: sorted(input.rooms), players: sorted(input.players) };
       if ([...plan.rooms, ...plan.players].some(id => typeof id !== 'string' || !id)) throw new TypeError('Invalid lock identity');
+      return plan;
     } catch (error) { throw poisonSharedPostgresTransaction(error); }
+  }
+  // Read side of runLocked (production 5 Nov 2026: 81 % of the app role's database time was lock waits, most of
+  // them reads). Only inside the caller's shared read snapshot (repository sharedTransaction snapshot:true, REPEATABLE
+  // READ READ ONLY, no G/S): the declared rooms and players are read in that one committed state without R/P/A or
+  // row locks. A player that no longer exists fails as under the locks. No write port exists here, PostgreSQL
+  // refuses writes in the snapshot, and the snapshot's plan is fixed: a second read or a locked unit is refused.
+  async function readSnapshot(input, work) {
+    const plan = declared(input), shared = sharedPostgresTransaction(pool);
+    if (!shared?.snapshot || shared.readOnly || plan.global || shared.tablePlan || shared.snapshotPlan) {
+      throw poisonSharedPostgresTransaction(new Error('Shared table snapshot read requires its own shared snapshot'), shared);
+    }
+    shared.snapshotPlan = Object.freeze({ rooms: Object.freeze(plan.rooms), players: Object.freeze(plan.players) });
+    const client = sharedPostgresClient(pool);
+    for (const id of plan.players) {
+      if (!await first(client, `SELECT id FROM ${schema}.players WHERE id=$1`, [id])) {
+        throw poisonSharedPostgresTransaction(new Error('Authenticated player no longer exists'), shared);
+      }
+    }
+    const assertRoom = id => { if (!plan.rooms.includes(id)) throw poisonSharedPostgresTransaction(new LockSetExceeded({ rooms: [id] }), shared); };
+    return work(Object.freeze({
+      rooms: Object.freeze({ read: id => { assertRoom(id); return readRoom(client, id); } }),
+      config: Object.freeze({ frozen: (room, version) => { assertRoom(room); return frozenConfig(client, room, version); } }),
+    }));
+  }
+
+  async function runLocked(input, work) {
+    const plan = declared(input);
     return transaction(async client => {
       // In a shared unit S (and optional G) already precedes these locks.
       const shared = sharedPostgresTransaction(pool);
@@ -238,7 +267,7 @@ export function createPostgresTableStore({ pool, walletMode, lockTimeoutMs = 500
   }
 
   return {
-    runLocked,
+    runLocked, readSnapshot,
     async assertInstalled() {
       const tables = ['rooms','members','presence','receipts','ticks','pauses','configs','config_heads','audit','shoes','outbox','delivery'];
       const names = [...tables.map(name => 'croupier_game.shared_table_' + name), 'croupier_game.shared_wallet_reservations','croupier_game.shared_wallet_hands'];

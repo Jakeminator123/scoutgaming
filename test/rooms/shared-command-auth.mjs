@@ -34,9 +34,10 @@ function fixture({ source = 'local', playerAccounts = true, onRead } = {}) {
     return {
       assertSharedTransaction(options) {
         guards.push({ schema, options });
-        if (!state.active || !state.serialized || schema === 'auth' && !state.boJoined
+        if (!state.active || schema === 'auth' && !state.boJoined
           || JSON.stringify(options.studioScope) !== JSON.stringify(state.scope)
-          || options.serialize !== true) throw failure;
+          || (options.snapshot === true ? !state.snapshot || options.serialize !== undefined
+            : !state.serialized || state.snapshot || options.serialize !== true)) throw failure;
       },
       prepare(sql) {
         const table = /\bFROM (\w+)/.exec(sql)?.[1];
@@ -277,4 +278,23 @@ test('a wrong stamp, revoked, external-wallet, other or company-less key and a m
   }
   const corrupt = fixture({ source: 'partner' }); corrupt.state.key.operator_id = 'bad company';
   await assert.rejects(corrupt.bind(), { code: 'partner_key_operator_invalid', statusCode: 503 });
+});
+
+// A presentation read revalidates in its shared read snapshot (REPEATABLE READ READ ONLY, no G/S): the same reads and
+// result, no FOR SHARE (PostgreSQL refuses row locks there), and never inside a serialized command unit or vice versa.
+test('snapshot binding reads the same rows without FOR SHARE only inside a shared read snapshot', async () => {
+  for (const source of ['local', 'credential', 'partner']) {
+    const locked = fixture({ source }), h = fixture({ source });
+    const expected = await locked.bind();
+    h.state.serialized = false; h.state.snapshot = true;
+    assert.deepEqual(await h.auth.bindingById(sessionId, { actorId, snapshot: true }), expected);
+    assert.deepEqual(h.queries.map(q => q.table), locked.queries.map(q => q.table));
+    assert.equal(h.queries.some(q => q.locked || /FOR (SHARE|UPDATE)/.test(q.sql)), false);
+    assert.ok(h.guards.every(guard => guard.options.snapshot === true && guard.options.serialize === undefined));
+    await assert.rejects(h.bind(), error => error === h.failure, 'a command binding never runs in a read snapshot');
+    locked.queries.length = 0;
+    await assert.rejects(locked.auth.bindingById(sessionId, { actorId, snapshot: true }), error => error === locked.failure);
+    assert.equal(locked.queries.length, 0, 'a snapshot read never runs in a serialized unit');
+  }
+  await assert.rejects(fixture().auth.bindingById(sessionId, { actorId, snapshot: 'yes' }), TypeError);
 });

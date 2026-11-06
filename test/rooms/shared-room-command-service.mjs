@@ -36,10 +36,10 @@ function fixture(t, hooks = {}) {
         return actual;
       },
     }),
-    createReceiver: () => ({ async assertInstalled() {}, async current() { return null; }, async currentLocked() { return null; }, async sink() { return 'applied'; } }),
+    createReceiver: () => ({ async assertInstalled() {}, async current() { return null; }, async currentSnapshot() { return null; }, async sink() { return 'applied'; } }),
     createRuntime(options) {
       runtimeOptions = options;
-      return { async start() { running = true; }, async stop() { running = false; }, withLockedRead() { assert.fail('Unexpected direct reader'); },
+      return { async start() { running = true; }, async stop() { running = false; }, withSnapshotRead() { assert.fail('Unexpected direct reader'); },
         health: () => ({running, failed:false, rooms:hooks.roomFaults??[], outbox:hooks.outbox??[], contention:hooks.contention}), roomHealth: room => (hooks.roomFaults??[]).find(fault => fault.roomId===room) ?? null,
         coordinator: { async command(context, input) {
           assert.equal(state.active, true); assert.equal(input.roomId, 'room-a');
@@ -54,7 +54,7 @@ function fixture(t, hooks = {}) {
       };
     },
     createPresentationAccess: ports => ({ async withSharedCommittedReceipt(args,select) {
-      assert.equal(typeof ports.withLockedRead,'function'); assert.equal(typeof ports.readPresentationLocked,'function');
+      assert.equal(typeof ports.withSnapshotRead,'function'); assert.equal(typeof ports.readPresentationSnapshot,'function');
       return hooks.presentation(args,select);
     } }),
     createChannel: () => ({ emitCommitted(room) { assert.equal(state.active, false); trace.push('hint'); hinted.push(room); },
