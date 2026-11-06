@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url';
 import {
   ALLOWLIST, MAX_FILE_BYTES, allowlistErrors, checkRepoLimits, inspectChanges, inspectCi, inspectPush, inspectTree, parseArgs,
 } from '../../tools/check-repo-limits.mjs';
+import { appendLedger, ledgerFile } from '../../tools/precommit-checks.mjs';
 
 const entry = (path, maxBytes, reason = 'fixture') => ({ path, maxBytes, reason });
 const big = MAX_FILE_BYTES + 10;
@@ -461,16 +462,23 @@ test('real pre-push hook feeds both guards the full batch and retains ownership 
   repository(({ root, git, put, commit, env }) => {
     put('tools/check-repo-limits.mjs', readFileSync(new URL('../../tools/check-repo-limits.mjs', import.meta.url)));
     put('tools/check-push-target.mjs', hookSource('tools/check-push-target.mjs'));
+    // The third pre-push guard (every pushed commit was checked by pre-commit) and its one import.
+    put('tools/precommit-checks.mjs', hookSource('tools/precommit-checks.mjs'));
+    put('tools/documentation-paths.mjs', hookSource('tools/documentation-paths.mjs'));
     put('tools/repository-policy.json', JSON.stringify({ repository: 'fixture/repo', branch: 'main', featureBranches: ['jakob/*'], protectedBranches: ['kevin*'] }));
     put(ALLOWLIST, '[]'); const base = commit('base');
     put('small.txt', 'small'); const small = commit('small');
     put('large.bin', binary(big)); const large = commit('large');
+    // These fixture commits were made without hooks; record them as checked so only the size guard decides here.
+
+    for (const sha of [small, large]) appendLedger(ledgerFile(join(root, '.git')), { tree: git('rev-parse', `${sha}^{tree}`), base: `${sha}^`, mode: 'focused', hook: 'fixture', trusted: true });
     const hook = join(root, '.git', 'fixture-pre-push'); writeFileSync(hook, hookSource('.githooks/pre-push'));
     const shell = process.platform === 'win32' ? join(git('--exec-path'), '..', '..', '..', 'bin', 'sh.exe') : 'sh';
     const run = input => spawnSync(shell, [hook, 'origin', 'https://github.com/fixture/repo.git'], { cwd: root, env, input, encoding: 'utf8' });
     const clean = run(pushLine(small, base) + pushLine(small, base, 'two'));
     assert.equal(clean.status, 0, clean.stderr || clean.error?.message);
     assert.match(clean.stdout, /2 referenser kontrollerade/);
+    assert.match(clean.stdout, /Pushkontroll: alla nya commits är kontrollerade av pre-commit/);
     const refused = run(pushLine(small, base) + pushLine(large, small, 'two'));
     assert.equal(refused.status, 1, refused.stderr);
     assert.match(refused.stderr, /large\.bin: 1\.00 MB/);

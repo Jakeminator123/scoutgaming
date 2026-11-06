@@ -69,3 +69,6 @@ __pycache__/
 /services/openclaw/lab/data/
 /services/openclaw/lab/media/*
 !/services/openclaw/lab/media/README.md
+
+# Återställningsmappen hör hemma bredvid repot (START-HERE, Lokala mappar); en kopia här committas aldrig.
+/scoutgaming-recovery/

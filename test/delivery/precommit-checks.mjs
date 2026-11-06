@@ -87,7 +87,7 @@ test('--pr-diff plans targeted checks on the committed merge diff, never the ful
     assert.ok(plan.every(args => !args.includes('--cached')), 'no index reads on a committed range');
     assert.ok(plan.some(args => args.includes('--check') && args.includes('apps/studio/lib/room.mjs')));
     assert.ok(plan.every(args => !args.includes('.githooks/pre-commit-full')));
-    assert.equal(runChecks(plan, { cwd: root }), 0);
+    assert.equal(await runChecks(plan, { cwd: root, log: () => {} }), 0);
     const unreadable = await mkdtemp(join(tmpdir(), 'croupier-hook-nocommit-'));
     try { assert.throws(() => readCommittedChanges(unreadable), /Cannot inspect committed changes/); }
     finally { await rm(unreadable, { recursive: true, force: true }); }
@@ -219,7 +219,7 @@ test('hook Git environment cannot redirect fixtures or staged reads into the inv
         git(root, ['add', '--', 'owned.md']);
         assert.deepEqual(readStagedChanges(root), [change('owned.md', 'A')]);
         const child = "const {spawnSync}=require('node:child_process');const r=spawnSync('git',['diff','--cached','--name-only'],{encoding:'utf8'});process.exit(r.status===0&&r.stdout.trim()==='owned.md'?0:1);";
-        assert.equal(runChecks([[process.execPath, '-e', child]], { cwd: root }), 0);
+        assert.equal(await runChecks([[process.execPath, '-e', child]], { cwd: root, log: () => {} }), 0);
         // A non-repository cwd must not inherit the parent's staged files.
         const invalid = await mkdtemp(join(tmpdir(), 'croupier-hook-poisoned-'));
         try { assert.throws(() => readStagedChanges(invalid), /Cannot inspect staged changes/); }
@@ -284,12 +284,17 @@ test('the hook inspects its own commit index while child checks remain isolated'
   });
 });
 
-test('failed, unstartable or interrupted check stops subsequent checks', () => {
+test('a failed, unstartable or interrupted check fails the hook; every check runs and every failure is shown with the command to rerun', async () => {
   for (const result of [{ status: 7 }, { error: Error('unavailable') }, { status: null, signal: 'SIGTERM' }]) {
     let calls = 0;
-    const exit = runChecks([['one'], ['two']], { run: () => { calls++; return result; } });
+    const out = [];
+    const exit = await runChecks([['one'], ['two']], { run: () => { calls++; return result; }, log: (...items) => out.push(...items) });
     assert.ok(exit > 0);
-    assert.equal(calls, 1);
+    assert.equal(calls, 2, 'one failure does not hide another');
+    assert.equal(out.filter(line => /^FEL /.test(line)).length, 2);
+    assert.equal(out.filter(line => line.startsWith('--- FEL:')).length, 2);
+    assert.ok(out.includes('Kör om: one') && out.includes('Kör om: two'));
+    assert.match(out.at(-1), /^2 av 2 kontroller föll/);
   }
 });
 
@@ -315,7 +320,7 @@ test('focused selection follows changed and deleted sources without running unre
       assert.equal(result.status, 0, result.stdout + result.stderr);
       return result;
     };
-    assert.equal(runChecks(plan, { cwd: root, run }), 0);
+    assert.equal(await runChecks(plan, { cwd: root, run, log: () => {} }), 0);
     assert.equal(await readFile(join(root, 'apps/studio/test/executed.txt'), 'utf8'), 'ran');
     for(const testWorkers of [0,5,-1,1.5,'2',null])assert.throws(()=>checkPlan('focused',{changes,root,testWorkers}),/integer from 1 to 4/);
     await rm(join(root, 'apps', 'studio', 'lib', 'room.mjs'));
@@ -408,11 +413,11 @@ test('a source change still runs its nested basename test when the import path i
       assert.deepEqual(focusedTests(changes, root), expected);
       const command = checkPlan('focused', { changes, root, testWorkers: 2 }).find(args => args.includes('--test'));
       assert.deepEqual(command, [process.execPath, '--test', '--test-concurrency=2', ...expected]);
-      assert.equal(runChecks([command], { cwd: root, run }), 0);
+      assert.equal(await runChecks([command], { cwd: root, run, log: () => {} }), 0);
       const helperChange = [change('test/feature/__fixtures__/helper-only.mjs')];
       assert.deepEqual(focusedTests(helperChange, root), ['test/feature/deep/consumer.mjs']);
       const helperCommand = checkPlan('focused', { changes: helperChange, root, testWorkers: 2 }).find(args => args.includes('--test'));
-      assert.equal(runChecks([helperCommand], { cwd: root, run }), 0);
+      assert.equal(await runChecks([helperCommand], { cwd: root, run, log: () => {} }), 0);
       await rm(join(root, 'test/feature/__fixtures__/helper-only.mjs'));
       assert.deepEqual(focusedTests([change('test/feature/__fixtures__/helper-only.mjs', 'D')], root),
         ['test/feature/deep/consumer.mjs'], 'deleting the helper still selects its actual test consumer');
@@ -689,23 +694,23 @@ test('documentation and focused commits both run the repo-limit guard on the sta
   assert.ok(checkPlan('documentation', { changes: [] }).every(command => !command.includes('tools/check-repo-limits.mjs')));
 });
 
-test('cached checks keep the commit index while test subprocesses lose repository overrides', () => {
+test('cached checks keep the commit index while test subprocesses lose repository overrides', async () => {
   const saved = process.env.GIT_INDEX_FILE;
   process.env.GIT_INDEX_FILE = 'temporary-commit-index';
-  const seen = [];
+  const seen = new Map();
   try {
-    assert.equal(runChecks([['git', 'diff', '--cached', '--check'], [process.execPath, '--test', 'fixture.mjs'],
+    assert.equal(await runChecks([['git', 'diff', '--cached', '--check'], [process.execPath, '--test', 'fixture.mjs'],
       [process.execPath, 'tools/check-repo-limits.mjs', '--cached'], [process.execPath, 'other.mjs', '--cached'],
         [process.execPath, 'tools/check-documentation.mjs', '--cached'],
         [process.execPath, 'tools/check-orphan-tests.mjs', '--cached']], {
-      run(command, args, options) { seen.push(options.env); return {status: 0}; },
+      run(command, args, options) { seen.set(command === 'git' ? 'git' : args[0], options.env); return {status: 0}; }, log() {},
     }), 0);
-    assert.equal(seen[0].GIT_INDEX_FILE, 'temporary-commit-index');
-    assert.equal(seen[1].GIT_INDEX_FILE, undefined);
-    assert.equal(seen[2].GIT_INDEX_FILE, 'temporary-commit-index', 'the repo-limit guard judges the commit index');
-    assert.equal(seen[3].GIT_INDEX_FILE, undefined);
-    assert.equal(seen[4].GIT_INDEX_FILE, 'temporary-commit-index', 'documentation judges the commit index');
-      assert.equal(seen[5].GIT_INDEX_FILE, 'temporary-commit-index', 'test registrations judge the commit index');
+    assert.equal(seen.get('git').GIT_INDEX_FILE, 'temporary-commit-index');
+    assert.equal(seen.get('--test').GIT_INDEX_FILE, undefined);
+    assert.equal(seen.get('tools/check-repo-limits.mjs').GIT_INDEX_FILE, 'temporary-commit-index', 'the repo-limit guard judges the commit index');
+    assert.equal(seen.get('other.mjs').GIT_INDEX_FILE, undefined);
+    assert.equal(seen.get('tools/check-documentation.mjs').GIT_INDEX_FILE, 'temporary-commit-index', 'documentation judges the commit index');
+    assert.equal(seen.get('tools/check-orphan-tests.mjs').GIT_INDEX_FILE, 'temporary-commit-index', 'test registrations judge the commit index');
   } finally {
     if (saved === undefined) delete process.env.GIT_INDEX_FILE;
     else process.env.GIT_INDEX_FILE = saved;
