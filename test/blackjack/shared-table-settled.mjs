@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPglitePool } from '../fixtures/pglite-pool.mjs';
 import { createPostgresTableStore } from '../../services/game/games/blackjack/table/postgres-store.mjs';
-import { createTableCoordinator } from '../../services/game/games/blackjack/table/coordinator.mjs';
+import { RESULT_HOLD_MS, createTableCoordinator } from '../../services/game/games/blackjack/table/coordinator.mjs';
 import { LockSetExceeded, TableError } from '../../services/game/games/blackjack/table/ports.mjs';
 import { DEFAULT_CONFIG } from '../fixtures/blackjack/table-memory-store.mjs';
 import { deterministicRandom } from '../fixtures/blackjack/deterministic-random.mjs';
@@ -12,7 +12,8 @@ import { deterministicRandom } from '../fixtures/blackjack/deterministic-random.
 // player without a box could not take one there (the client offers join only in a betting window) and his
 // Nästa runda got 409 NOT_SEATED. The republish 17 -> 18 meanwhile waited for the next window, so the room
 // kept the old table. A finished round must never wait for one particular player: anyone at the table may
-// open the next window, and that window binds the newest published configuration (O02 V6).
+// open the next window, and that window binds the newest published configuration (O02 V6). Since 6 Nov 2026 the
+// round.next tick also opens it by itself RESULT_HOLD_MS after the result, so no click is needed at all.
 const ROOM = 'settled-room', T0 = 1_800_000_000_000;
 
 async function setup(t, players = ['alice', 'bob']) {
@@ -73,11 +74,69 @@ async function settledWithIdleOwner(h) {
   await h.send('alice', 'ready', { windowId: s.windowId });
   const settled = await h.standAll();
   assert.equal(settled.phase, 'settled');
-  // Her socket keeps her present (shared-room-channel.mjs touch), so no absence tick ever releases her boxes.
-  for (let i = 0; i < 6; i++) { h.time += 60_000; await h.table.seen(ROOM, 'alice'); await h.drain(); }
-  assert.equal((await h.snap()).phase, 'settled', 'nothing time-driven leaves a settled round while its owner is present');
   return settled;
 }
+
+test('a settled round opens the next window by itself after the result hold, whoever is present', async t => {
+  const h = await setup(t);
+  const settled = await settledWithIdleOwner(h);
+  const room = await h.store.read.room(ROOM);
+  h.time = room.settledAt + RESULT_HOLD_MS - 1;
+  await h.table.seen(ROOM, 'alice'); await h.drain();
+  assert.equal((await h.snap()).phase, 'settled', 'the result shows for the whole hold');
+  await h.store.config.publish(ROOM, 'v2', { ...structuredClone(DEFAULT_CONFIG), chips: [5, 10, 25] });
+  h.time += 1;
+  const plansBefore = h.plans.length;
+  await h.drain();
+  const s = await h.snap();
+  assert.equal(s.phase, 'bets');
+  assert.notEqual(s.windowId, settled.windowId);
+  assert.equal(s.configVersion, 'v2', 'the same reset, so the window binds the newest publication');
+  assert.deepEqual(s.owners, [null, null, null, 'alice', null, 'alice', null], 'she keeps the boxes she played; the unplayed box 4 is free');
+  assert.deepEqual((await h.audit('seat.release')).map(({ playerId, boxes, reason }) => ({ playerId, boxes, reason })),
+    [{ playerId: 'alice', boxes: [4], reason: 'unplayed' }]);
+  assert.deepEqual((await h.audit('table.tick')).filter(row => row.kind === 'round.next').length, 1);
+  assert.deepEqual((await h.audit('presentation.window')).at(-1), { windowId: s.windowId, configVersion: 'v2' });
+  assert.equal(h.exceeded, 0);
+  assert.ok(h.plans.slice(plansBefore).some(plan => plan.rooms.includes(ROOM)));
+  // A click that was on its way when the tick won changes nothing, writes nothing and is no error.
+  const before = await h.store.read.room(ROOM), audited = (await h.audit('player.next')).length;
+  const reply = await h.send('alice', 'next', { roundId: settled.roundId });
+  assert.equal(reply.replay, false);
+  assert.deepEqual(await h.store.read.room(ROOM), before);
+  assert.equal((await h.audit('player.next')).length, audited);
+  assert.equal(await h.rejection('bob', 'next', { roundId: 'another-round' }), 'ROUND_IN_PROGRESS', 'another round is still refused');
+});
+
+test('the tick ends a membership the reset takes the last box from, inside its lock plan', async t => {
+  const h = await setup(t);
+  await h.join('alice', [0]); await h.join('bob', [1]);
+  const open = await h.snap();
+  await h.send('alice', 'bet', { seat: 0, field: 'main', chip: 5, windowId: open.windowId });
+  await h.send('alice', 'ready', { windowId: open.windowId });
+  if ((await h.snap()).phase === 'bets') { h.time = (await h.snap()).deadline; await h.drain(); }
+  await h.standAll();
+  h.time = (await h.store.read.room(ROOM)).settledAt + RESULT_HOLD_MS;
+  await h.drain();
+  const s = await h.snap();
+  assert.equal(s.phase, 'bets');
+  assert.deepEqual(s.owners, ['alice', null, null, null, null, null, null], 'bob never bet, so his box goes with the round');
+  assert.equal((await h.member('bob')).active, false);
+  assert.equal((await h.member('alice')).active, true);
+  assert.deepEqual((await h.audit('seat.release')).map(({ playerId, memberEnded }) => ({ playerId, memberEnded })), [{ playerId: 'bob', memberEnded: true }]);
+  assert.equal(h.exceeded, 0);
+});
+
+test('Nästa runda before the hold is over opens the window at once and supersedes the tick', async t => {
+  const h = await setup(t);
+  await settledWithIdleOwner(h);
+  await h.next('alice');
+  const s = await h.snap();
+  assert.equal(s.phase, 'bets');
+  h.time += RESULT_HOLD_MS; await h.drain();
+  assert.equal((await h.snap()).windowId, s.windowId, 'no second window');
+  assert.deepEqual((await h.audit('table.tick')).filter(row => row.kind === 'round.next'), []);
+});
 
 test('a player without a box opens the next window of a settled round that a present, idle owner holds', async t => {
   const h = await setup(t);
