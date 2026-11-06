@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button"
 import { useFantasyMode, type SiteMode } from "./fantasy-mode"
 import { LandingLogo } from "./landing-experience"
 
-// Plain text links. "Välj bolag" below is an outline shortcut; the page's one filled primary is in the hero (R1).
+// Plain text links. "Spela" below is an outline shortcut; the page's one filled primary is in the hero (R1).
 const PRIMARY: { label: string; href: string; mode: SiteMode; external?: boolean }[] = [
   { label: "Scout Gaming", href: "https://scoutgaminggroup.com/", mode: "fantasy", external: true },
   { label: "Blackjack", href: "/lobby", mode: "live" },
@@ -45,6 +45,7 @@ export function SiteNav() {
                 </a>
               </li>
             ))}
+            <li><a href="/snabb" className={`text-base font-bold tracking-[0.15em] text-off uppercase ${glow}`}>Skapa dealer</a></li>
             <li><Link href="/about" className={`text-base font-bold tracking-[0.15em] text-off uppercase ${glow}`}>Om oss</Link></li>
           </ul>
 
@@ -57,11 +58,14 @@ export function SiteNav() {
           className="min-h-11 shrink-0 rounded-md border border-lime bg-transparent px-4 font-semibold text-lime transition-all duration-300 hover:bg-off/10 hover:text-lime focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime"
         >
           <a href="/lobby">
-            Välj bolag <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            Spela <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </a>
         </Button>
       </nav>
-      <div className="mt-4 text-right lg:hidden"><Link href="/about" className="inline-flex min-h-11 items-center text-sm text-off/80 hover:text-lime">Om Scout <ArrowRight className="ml-2 h-3 w-3" aria-hidden="true" /></Link></div>
+      <div className="mt-4 flex justify-end gap-6 lg:hidden">
+        <a href="/snabb" className="inline-flex min-h-11 items-center text-sm text-off/80 hover:text-lime">Skapa dealer</a>
+        <Link href="/about" className="inline-flex min-h-11 items-center text-sm text-off/80 hover:text-lime">Om oss</Link>
+      </div>
     </header>
   )
 }

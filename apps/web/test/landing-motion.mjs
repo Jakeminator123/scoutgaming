@@ -65,31 +65,28 @@ test('server-rendered landing exposes lobby actions without decorative playback'
   const html = renderToStaticMarkup(React.createElement(Home));
   assert.match(html, /<h1\b[^>]*>[\s\S]*?\S[\s\S]*?<\/h1>/);
   const entries = [...html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)]
-    .filter(([,attrs,body]) => /Välj bolag|Blackjack/.test(body) || /aria-label="Välj bolag/.test(attrs));
+    .filter(([,attrs,body]) => /Spela|Blackjack/.test(body) || /aria-label="Välj bolag/.test(attrs));
   assert.ok(entries.length > 0, 'a lobby action remains available before hydration');
   for (const [,attrs] of entries) assert.match(attrs, /href="\/lobby"/);
   assert.doesNotMatch(html, /href="\/play"/);
   assert.doesNotMatch(html, /<video\b|<canvas\b/);
-  assert.match(html, /Hitta ditt spelbord/);
+  assert.match(html, /Möt din dealer/);
   assert.match(html, /Live blackjack/);
   // Only what exists: no roulette claim without a published roulette spelbord, and no "Ny" badge.
   assert.doesNotMatch(html, /roulette/i);
   assert.doesNotMatch(html, />Ny</);
-  // Exactly one filled primary action on the page (R1): the hero's Välj bolag to the lobby; the nav's is an outline.
+  // Exactly one filled primary action on the page (R1): the hero's Spela blackjack to the lobby; the nav's is an outline.
   const filled = [...html.matchAll(/<a\b([^>]*\bbg-lime\b[^>]*)>([\s\S]*?)<\/a>/g)];
   assert.equal(filled.length, 1);
-  for (const [, attrs, body] of filled) { assert.match(attrs, /href="\/lobby"/); assert.match(body, /Välj bolag/); }
-  const film = /<a\b([^>]*)>Se videon([\s\S]*?)<\/a>/.exec(html);
-  assert.ok(film, 'the film stays a secondary link');
-  assert.doesNotMatch(film[1], /\bbg-lime\b/);
-  assert.match(film[1], /rel="noopener noreferrer"/);
-  assert.match(film[2], /sr-only[^>]*> \(öppnas i en ny flik\)/);
+  for (const [, attrs, body] of filled) { assert.match(attrs, /href="\/lobby"/); assert.match(body, /Spela blackjack/); }
+  const create = /<a\b([^>]*href="\/snabb"[^>]*)>Skapa din egen dealer<\/a>/.exec(html);
+  assert.ok(create, 'creating a dealer stays a secondary link to /snabb');
+  assert.doesNotMatch(create[1], /\bbg-lime\b/);
   const scout = /<a\b([^>]*href="https:\/\/scoutgaminggroup\.com\/"[^>]*)>([\s\S]*?)<\/a>/.exec(html);
   assert.ok(scout, 'the Scout Gaming link remains');
   assert.doesNotMatch(scout[1], /\bbg-lime\b/);
   assert.match(scout[1], /rel="noopener noreferrer"/);
   assert.match(scout[2], /annan webbplats/);
-  assert.doesNotMatch(html, /Sätt på ljudet|Spela videon igen/);
 });
 
 test('late hydration requires actual visibility before creating decorative playback', () => {
@@ -145,7 +142,7 @@ test('history pagehide stops playback and pageshow rechecks current media before
 });
 
 
-test('hydrated landing keeps casino navigation, fantasy playback and still mobile/reduced-motion modes', { skip: !process.env.CROUPIER_BROWSER_FIXTURE_MODULE }, async () => {
+test('hydrated landing keeps casino navigation, fantasy playback on request and still mobile/reduced-motion modes', { skip: !process.env.CROUPIER_BROWSER_FIXTURE_MODULE }, async () => {
   const { outputFiles } = await build({ stdin: { resolveDir: root, loader: 'tsx', contents: `
     import {createRoot} from 'react-dom/client';import {useEffect} from 'react';import Home from './app/page';
     function Fixture(){useEffect(()=>{document.documentElement.dataset.fixtureReady='true'},[]);return <Home/>}
@@ -181,28 +178,17 @@ test('hydrated landing keeps casino navigation, fantasy playback and still mobil
       await page.locator(`[data-landing-motion="${desktop ? 'desktop' : 'static'}"]`).waitFor();
       const casino = page.getByRole('link', { name: 'Välj bolag, spelrum och dealer', exact: true });
       assert.equal(await casino.getAttribute('href'), '/lobby');
-      assert.match(await casino.innerText(), /Hitta ditt spelbord/);
-      assert.equal(await page.getByRole('button', { name: 'Sätt på ljudet i videon' }).count(), 0);
+      assert.match(await casino.innerText(), /Möt din dealer/);
       if (desktop) {
-        await page.clock.fastForward(12001);
-        const fantasy = page.getByRole('link', { name: 'Besök Scout Gaming Group', exact: true });
-        await fantasy.waitFor();
-        assert.equal(await fantasy.getAttribute('href'), 'https://scoutgaminggroup.com/');
+        await page.clock.fastForward(30000);
+        await casino.waitFor(); // The card stays on the dealer until a visitor asks for Scout Gaming.
+        await page.getByRole('navigation', { name: 'Huvudmeny' }).getByRole('link', { name: /annan webbplats/ }).hover();
         const film = page.locator('video[src="/videos/fantasy-card.mp4"]');
-        assert.equal(await film.getAttribute('src'), '/videos/fantasy-card.mp4');
+        await page.locator('[data-mode="fantasy"]').waitFor({ state: 'attached' });
         assert.equal(await film.getAttribute('data-playing'), 'true');
-        await page.getByRole('button', { name: 'Sätt på ljudet i videon' }).click();
-        assert.equal(await film.evaluate(video => video.muted), false);
-        await film.dispatchEvent('ended');
-        await page.getByRole('button', { name: 'Spela videon igen' }).click();
-        assert.equal(await film.getAttribute('data-playing'), 'true');
-        await film.dispatchEvent('ended');
         await page.mouse.move(0, 0);
-        await page.locator('h1').click(); // Release keyboard focus so the card may turn automatically.
-        await page.clock.runFor(4100);
-        await casino.waitFor();
+        await page.locator('[data-mode="casino"]').waitFor({ state: 'attached' });
         assert.equal(await film.getAttribute('data-playing'), 'false');
-        assert.equal(await page.getByRole('button', { name: 'Stäng av ljudet i videon' }).count(), 0);
       } else {
         assert.equal(await page.locator('video, canvas').count(), 0);
       }
