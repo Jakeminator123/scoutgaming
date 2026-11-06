@@ -1,14 +1,13 @@
 // Material i nya Admin: filtren och korten. Uppmätt material sparas per dealer, äldre ligger i biblioteket.
-import { materialHref } from '../../../../packages/navigation/admin-navigation.mjs';
 import { v3Materials } from '../../client/admin/lib/scenes/v3-environments.mjs';
 import { byName, displayName, isImage, layerAssetImage, studioPath } from './admin-list-view.mjs';
 import { ADMIN_BASE } from './admin-menu.mjs';
 
 export const materialFilters = Object.freeze([
-  { id: 'bakgrund', label: 'Bakgrund', role: 'background', oldFilter: 'bakgrund', none: 'Inga bakgrunder än' },
-  { id: 'bord', label: 'Bord', role: 'table', oldFilter: 'bordsgrafik', none: 'Inga bord än' },
-  { id: 'stol', label: 'Stol', role: 'chair', oldFilter: 'stol', none: 'Inga stolar än' },
-  { id: 'detaljer', label: 'Detaljer', role: 'detail', oldFilter: 'bakgrund', none: 'Inga detaljer än' },
+  { id: 'bakgrund', label: 'Bakgrund', role: 'background', none: 'Inga bakgrunder än', first: 'Ladda upp den första.' },
+  { id: 'bord', label: 'Bord', role: 'table', none: 'Inga bord än', first: 'Ladda upp det första.' },
+  { id: 'stol', label: 'Stol', role: 'chair', none: 'Inga stolar', first: 'En scen har ingen stol.' },
+  { id: 'detaljer', label: 'Detaljer', role: 'detail', none: 'Inga detaljer än', first: 'Ladda upp den första.' },
 ]);
 
 /** Filtret i adressen; okänt eller saknat värde ger det första. */
@@ -17,9 +16,12 @@ export function materialFilter(value) {
   return materialFilters.find(row => row.id === id) ?? materialFilters[0];
 }
 export const materialFilterHref = filter => `${ADMIN_BASE}/material?filter=${filter.id}`;
-export const materialUploadHref = filter => materialHref(filter.oldFilter);
-/** Bakgrunder och bord laddas upp på sidan. Stolar är uppmätt material per dealer och laddas upp i gamla Admin än så länge. */
+/**
+ * Det som laddas upp på sidan. Stolar laddas inte upp: en scen byggs av dealer, bakgrund, bord och detaljer, och de
+ * stolar som finns hör till äldre scener i Arkivet. Filtret står kvar så att de går att se och ta bort.
+ */
 export const materialUploadRole = filter => filter.role === 'chair' ? null : filter.role;
+export const CHAIR_NOTE = 'Stolar laddas inte upp. En scen har dealer, bakgrund, bord och detaljer, ingen stol. Stolarna här hör till äldre scener i Arkivet.';
 
 /** Kortstorlek finns genom scenen som använder filen; annars originalet, som sidan laddar först när det syns. */
 function measuredImage(row) {
@@ -51,7 +53,7 @@ export function materialRows({ filter, states, assets, lanes = [] }) {
   const motion = motionClips(lanes), attached = new Set([...motion.values()].flatMap(clips => [...clips]));
   const chosen = new Set(lanes.flatMap(lane => [lane.layers.background.default, ...lane.layers.background.allowed]));
   // remove är filens identitet som Ta bort skickar till serverns kontroll (client/admin/lib/deletion.mjs).
-  const card = row => ({ key: row.id, name: materialName(row.label), dealer: null, measured: false, image: isImage(row) ? layerAssetImage(row.id) : null,
+  const card = row => ({ key: row.id, name: materialName(row.label), dealer: null, measured: false, image: isImage(row) ? layerAssetImage(row.id) : null, role: row.role,
     motion: motion.get(row.id)?.size ?? 0, remove: { id: row.id, pathname: row.pathname, sha256: row.sha256, size: row.size } });
   const measured = v3Materials(states, filter.role).map(row => ({ key: `${row.dealerId}:${row.id}`, name: materialName(row.label), dealer: row.dealerLabel,
     measured: true, image: measuredImage(row), motion: 0 })).sort(byName);

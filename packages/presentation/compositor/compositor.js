@@ -96,9 +96,10 @@ precision mediump float;
             c.rgb=mix(c.rgb,inner,near*(1.-smoothstep(.02,.08,gx(iuv))));a*=1.-.3*near;}
           // A contact shadow on the filmed table is dark and led by green, so the dark floor above keeps it as a restless rim
           // round hands and cuffs (Jakob 6 Nov 2026, Vera). Orbit's waist needs that floor, so only a pixel beside the screen is shadow.
-          vec3 raw=texture2D(image,uv).rgb;float shade=smoothstep(.3,.5,gx(uv)/max(raw.g,.001))*(1.-smoothstep(.25,.42,raw.g)),wide=step(.001,near);
-          for(int i=0;i<4;i++){float an=.7853982+float(i)*1.570796;wide=max(wide,step(.1,gx(uv+vec2(cos(an),sin(an))*6.*sourcePx)));}
-          a*=1.-.9*shade*wide;
+          // Hands pass only: a dark garment's green fringe has the same colour, and this bit Arga Clownen's black vest above the table.
+          if(pass>1.5){vec3 raw=texture2D(image,uv).rgb;float shade=smoothstep(.3,.5,gx(uv)/max(raw.g,.001))*(1.-smoothstep(.25,.42,raw.g)),wide=step(.001,near);
+            for(int i=0;i<4;i++){float an=.7853982+float(i)*1.570796;wide=max(wide,step(.1,gx(uv+vec2(cos(an),sin(an))*6.*sourcePx)));}
+            a*=1.-.9*shade*wide;}
           // His filmed prop card goes where the game draws its own card; his fingers in front of it stay (dealer-layer.js:96-98).
           if(propCardOn>.5){vec2 q=(uv-propCard.xy)/propCard.zw;float inCard=step(0.,q.x)*step(q.x,1.)*step(0.,q.y)*step(q.y,1.);
             a*=1.-inCard*(1.-skinPx);}

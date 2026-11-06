@@ -86,7 +86,9 @@ const plainText = (value, max) => typeof value === 'string' && value.trim().leng
 // Jakobs beslut 6 november: en riktig kedja får kosta minst så här mycket. Arga Clownen kom till 1 755 av planens
 // 1 867 credits, så en omkörning hade kunnat stoppa kedjan. Med grundloopen i wan3 (två kandidater) och spärrens fem
 // omförsök på referensbilden (8 credits styck, bara vid behov) är planens högsta 1 970 och det förväntade 1 842, så taket
-// ligger kvar på 2 500 (530 credits marginal för omkörningar).
+// ligger kvar på 2 500 (530 credits marginal för omkörningar). Till och från bord (wan3, två kandidater per riktning, 400)
+// höjer planens högsta till 2 370 och det förväntade till 2 242, men de är frivilliga: workern kör dem bara när taket
+// rymmer dem efter det som redan betalats och resten av dealersteget, och annars blir dealern klar utan dem.
 export const SNABB_TAK_MINST = 2500;
 
 /**

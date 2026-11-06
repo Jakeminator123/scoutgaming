@@ -3,12 +3,12 @@ import test from 'node:test';
 import { dealerStudioStates, displayName, studioPath, tablesText } from '../../components/admin/admin-list-view.mjs';
 import { clipBadge, dealerRows } from '../../components/admin/dealer-list.mjs';
 import { dealerIntro, dealerTabs } from '../../components/admin/dealer-page.mjs';
-import { materialFilter, materialFilterHref, materialName, materialRows, materialUploadHref, motionText } from '../../components/admin/material-list.mjs';
+import { materialFilter, materialFilterHref, materialName, materialRows, materialUploadRole, motionText } from '../../components/admin/material-list.mjs';
 import { checkSceneRemoval, removalConsequences, removeScene } from '../../components/admin/scene-archive.mjs';
 import { laneCover, sceneDealers, sceneRows, standardFourGaps } from '../../components/admin/scene-list.mjs';
 import { createDealerForgeStore } from '../../lib/dealers/dealer-forge-store.mjs';
 import { applyTableStandard } from '../../../../packages/presentation/contracts/table-standard.mjs';
-import { J3_PLACEMENT, NORDIC_J3_MANIFEST, PRINTED_J3_MANIFEST, T2_PLACEMENT, T2_V2_MANIFEST, tableAssetFor } from '../fixtures/table-standard-manifests.mjs';
+import { J3_PLACEMENT, NORDIC_J3_MANIFEST, STANDARD_J3_MANIFEST, T2_PLACEMENT, T2_V2_MANIFEST, tableAssetFor } from '../fixtures/table-standard-manifests.mjs';
 
 const lane = (id, label, extra = {}) => ({ id, label, composition: null, layers: { background: { mode: 'image', default: null, allowed: [] }, table: { default: null, allowed: [] }, dealer: { default: null, allowed: ['orbit'] } }, ...extra });
 const image = (id, role, label = id) => ({ id, role, label, contentType: 'image/png', width: 1920, height: 1080 });
@@ -62,8 +62,8 @@ test('Scener delas i miljöer vid spelbord, miljöer utan spelbord och ett arkiv
 test('Standard 4 kräver djupt brett bord, bakgrund i 1920 × 1080 och bordets uppmätta placering', () => {
   const OLIVE = '22222222-2222-4222-8222-222222222222', NORDIC = '44444444-4444-4444-8444-444444444444', T2 = '11111111-1111-4111-8111-111111111111';
   const wide = image('wide', 'background'), small = { ...image('small', 'background'), width: 1280, height: 720 };
-  const project = { dealers: [], layerAssets: [wide, small, tableAssetFor(PRINTED_J3_MANIFEST, OLIVE), tableAssetFor(NORDIC_J3_MANIFEST, NORDIC), tableAssetFor(T2_V2_MANIFEST, T2)] };
-  const manifests = [PRINTED_J3_MANIFEST, NORDIC_J3_MANIFEST, T2_V2_MANIFEST];
+  const project = { dealers: [], layerAssets: [wide, small, tableAssetFor(STANDARD_J3_MANIFEST, OLIVE), tableAssetFor(NORDIC_J3_MANIFEST, NORDIC), tableAssetFor(T2_V2_MANIFEST, T2)] };
+  const manifests = [STANDARD_J3_MANIFEST, NORDIC_J3_MANIFEST, T2_V2_MANIFEST];
   const scene = (tableId, { backgroundId = 'wide', placement = J3_PLACEMENT, shift = 0 } = {}) => {
     const composition = applyTableStandard(null, { tableId, placement });
     composition.desktop.table.y += shift;
@@ -94,8 +94,7 @@ test('Material filtreras, och Bord motsvaras av gamla Admins bordsgrafik', () =>
   assert.equal(materialFilter('annat').id, 'bakgrund');
   assert.equal(materialFilter().id, 'bakgrund');
   assert.equal(materialFilterHref(materialFilter('bord')), '/admin/ny/material?filter=bord');
-  assert.equal(materialUploadHref(materialFilter('bord')), '/admin/material?filter=bordsgrafik');
-  assert.equal(materialUploadHref(materialFilter('stol')), '/admin/material?filter=stol');
+  assert.deepEqual(['bakgrund', 'bord', 'stol', 'detaljer'].map(id => materialUploadRole(materialFilter(id))), ['background', 'table', null, 'detail'], 'stolar laddas inte upp');
 });
 
 test('Material visar uppmätt före äldre och kortstorlek när en scen använder filen', () => {

@@ -66,7 +66,7 @@ export const MEDIA_PREFIX = 'croupier/media/';
 // and the Runway journal. They are not product media (validatePrivateMedia refuses them), so they are
 // counted as their own entry, never as outside the contract and never under a media role.
 export const SKAPA_PREFIX = 'croupier/skapa/';
-export const MEDIA_ROLES = ['dealers', 'backgrounds', 'tables', 'illustrations', 'background-audio', 'portraits', 'site', 'game'];
+export const MEDIA_ROLES = ['dealers', 'backgrounds', 'tables', 'illustrations', 'background-audio', 'portraits', 'details', 'site', 'game'];
 export const STAGED_ROLES = ['game', 'site'];
 const OUTSIDE_EXAMPLES = 3;
 const USAGE = 'Usage: node tools/check-environments.mjs [--environment <id>] [--json] [--report <path>] [--env-file <path>] [--keyless]';

@@ -4,7 +4,6 @@
 // Sparningen är projektets vanliga (connected-studio.mjs); spelborden får ändringen när de publiceras.
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { environmentHref } from '../../../../packages/navigation/admin-navigation.mjs';
 import type { StudioLane, StudioProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
 import { DeleteButton } from '../../client/admin/components/studio/delete-dialog';
 import { createStudioClient, type Workspace } from '../../client/admin/lib/connected-studio.mjs';
@@ -13,7 +12,7 @@ import { Badge, Btn, Card, Crumbs, Note, Page, Row, Rows, type Tone } from '../p
 import { SceneCover } from './admin-cards';
 import { SCENES_HREF } from './dealer-page.mjs';
 import { Pick } from './new-table-button';
-import { dropsMotion, sceneBackgrounds, sceneChanged, sceneDetails, sceneTables, sceneTablesInUse, withBackground, withDetail, withScene, withTable } from './scene-edit.mjs';
+import { dropsMotion, sceneBackgrounds, sceneChanged, sceneDetails, scenePlaceHref, sceneTables, sceneTablesInUse, withBackground, withDetail, withScene, withTable } from './scene-edit.mjs';
 import { laneCover } from './scene-list.mjs';
 import { ToolSurface } from './tool-surface';
 
@@ -96,7 +95,7 @@ export function SceneEditor({ sceneId, name, badge, gaps }: { sceneId: string; n
     {draft ? <Card title="Spelbord">{inUse.length ? <Rows>{inUse.map(room => <Row key={room.id} href={room.href} title={room.name} text={`${room.company} · publiceras på bolagets sida`} action={<span aria-hidden="true">→</span>} />)}</Rows>
       : <p className="small muted">Inget spelbord använder scenen. Sätt en dealer vid bord från dealerns sida.</p>}</Card> : null}
     {draft ? <Card title="Mer"><div className="actions">
-      <Btn small href={environmentHref(sceneId)}>Finjustera bordets plats i gamla Admin</Btn>
+      <Btn small href={scenePlaceHref(sceneId)}>Finjustera bordets plats</Btn>
       <ToolSurface><DeleteButton kind="composition" name={name} target={{ id: sceneId }} disabled={busy || changed} onDeleted={() => { window.location.assign(SCENES_HREF); }} /></ToolSurface>
     </div></Card> : null}
   </Page>;

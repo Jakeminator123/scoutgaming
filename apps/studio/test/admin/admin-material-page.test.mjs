@@ -16,6 +16,7 @@ async function page(filter) {
   const seen = { uploads: [], removes: [] };
   const overrides = { '@/components/portal/ui': jsxRequire(import.meta.url)('../../components/portal/ui.tsx'), '@/components/admin/material-list.mjs': list,
     '@/components/admin/admin-cards': jsxRequire(import.meta.url)('../../components/admin/admin-cards.tsx'),
+    '@/components/admin/material-replace-tool': { MaterialReplace: () => null }, // Ersätt provas i admin-material-ai.test.mjs
     '@/components/admin/material-tools': { MaterialUpload: ({ role }) => { seen.uploads.push(role); return React.createElement('i', { 'data-upload': role }); },
       MaterialRemove: ({ name, target }) => { seen.removes.push({ name, target }); return React.createElement('i', { 'data-remove': target.id }); } },
     '@/lib/admin-pages': { readAdminSaved: async () => ({ project, projectRevision: 'rev-9' }), readAdminDealerStudios: async () => ({ states: [], failed: [] }) } };
@@ -33,11 +34,12 @@ test('Bakgrund har uppladdningen på sidan och Ta bort på varje kort, med filen
   assert.doesNotMatch(html, /Ej uppmätt/, 'ett kort utan mätning bär inget märke');
 });
 
-test('Bord laddas upp som bord, och Stol hänvisar till gamla Admin tills stolarna flyttats', async () => {
+test('Bord laddas upp som bord, och Stol har ingen uppladdning och ingen väg till gamla Admin', async () => {
   assert.deepEqual((await page('bord')).seen.uploads, ['table']);
   const chair = await page('stol');
   assert.deepEqual(chair.seen.uploads, []);
-  assert.match(chair.html, /Ladda upp i gamla Admin/);
+  assert.doesNotMatch(chair.html, /gamla Admin|href="\/admin\/material/);
+  assert.match(chair.html, /Stolar laddas inte upp\. En scen har dealer, bakgrund, bord och detaljer, ingen stol\./);
 });
 
 test('verktygen själva ritas: uppladdningsrutan och knappen Ta bort', () => {

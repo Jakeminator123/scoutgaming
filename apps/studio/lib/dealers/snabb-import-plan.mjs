@@ -66,8 +66,8 @@ export function snabbLeveransIndex(leverans) {
   if (leverans.prov !== false || !Array.isArray(leverans.json) || !Array.isArray(leverans.klipp) || leverans.json.length > 8 || leverans.klipp.length > 500) invalid('leverans.json har inte fälten prov, json och klipp.');
   const json = new Map(), klipp = new Map();
   for (const row of leverans.json) {
-    // passning.json är workerns mätning (inte bibliotekets fil): den står i förteckningen när den finns.
-    const known = Object.hasOwn(SNABB_LEVERANS_JSON, row?.rel) ? SNABB_LEVERANS_JSON[row.rel] : row?.rel === SNABB_PASSNING_JSON ? SNABB_PASSNING_JSON : null;
+    // passning.json och lobbymedia.json är workerns (inte bibliotekets filer): de står i förteckningen när de finns.
+    const known = Object.hasOwn(SNABB_LEVERANS_JSON, row?.rel) ? SNABB_LEVERANS_JSON[row.rel] : [SNABB_PASSNING_JSON, SNABB_LOBBY_JSON].includes(row?.rel) ? row.rel : null;
     if (!isObject(row) || known === null || row.artifact !== known || json.has(row.rel)) invalid('leverans.json: okänd eller dubblerad JSON-fil.');
     json.set(row.rel, row.artifact);
   }
@@ -220,8 +220,17 @@ export function planSnabbImport({ dealer, leverans, klippkarta, vila = null, fil
   const kkPlan = c => ({ key: `clip:${c.file}`, rel: clipRel(c), sha256: c.sha256, size: c.size, frames: c.frames, fps: c.fps, slotId: c.slotId, variant: c.variant ?? null,
     v3Manifest: c.v3Manifest ?? null, classification: clipClassification(c), ...(isSceneTransitionEvent(c.eventId) ? { fullScene: true } : {}) });
   // Helscen binds bara som det opaka helscensklippet 1920×1080; klippkartans dealerplansversion laddas inte upp.
+  // Till bord / från bord på grön skärm (snabbläget, tillbord.mjs) är sådana dealerplansklipp: intaget skriver varje
+  // transition.scene-klipp som opakt och spelklienten ritar det kant i kant över scenen, så ett grönt klipp i facket skulle
+  // täcka bordet med grönt om någon band det. De stannar därför i leveransen och klippkartan (frivillig: true) tills
+  // klienten kan rita dem genom dealerlagret; inget spelbord påverkas.
   const fullSceneClip = c => c.fullScene === true && c.width === SCENE_TRANSITION_PLANE.width && c.height === SCENE_TRANSITION_PLANE.height;
-  for (const c of KK.clips) if (isSceneTransitionEvent(c.eventId) && !fullSceneClip(c)) warning(`${c.file}: dealerplansversion av ${c.slotId} (inte helscen ${SCENE_TRANSITION_PLANE.width}×${SCENE_TRANSITION_PLANE.height}); laddas inte upp`);
+  for (const c of KK.clips) {
+    if (!isSceneTransitionEvent(c.eventId) || fullSceneClip(c)) continue;
+    warning(c.frivillig === true
+      ? `${c.file}: dealerplansversion (grön skärm) av ${c.slotId === 'transition.scene/enter' ? 'Till bord' : 'Från bord'} finns i leveransen men läggs inte in i Admin än: spelklienten spelar bara opaka helscensklipp i facket`
+      : `${c.file}: dealerplansversion av ${c.slotId} (inte helscen ${SCENE_TRANSITION_PLANE.width}×${SCENE_TRANSITION_PLANE.height}); laddas inte upp`);
+  }
   const KK_PLANNED = KK.clips.filter(c => c.eventId !== 'idle.ready' && (!isSceneTransitionEvent(c.eventId) || fullSceneClip(c))).map(kkPlan);
   const basePlan = (c, row = {}, weight) => ({ ...(c && !c.folder ? kkPlan(c) : vilaItem({ file: row.file ?? c.file, rel: c ? clipRel(c) : `vila/${row.file}`,
     sha256: c?.sha256 ?? row.sha256, size: c?.size ?? row.size, frames: c?.frames ?? row.frames, role: 'base', row, at: `base ${row.file ?? c.file}`, v3Manifest: c?.v3Manifest ?? null })), vila: 'base', weight });
@@ -395,6 +404,43 @@ export function snabbPassningFits(passning, plan) {
     catch { warnings.push(`passning.json: ${item.rel} har en ogiltig passning`); }
   }
   return { fits, ram, warnings };
+}
+
+// --- Lobbymedia (lobbymedia.json) ----------------------------------------------------------------------
+// Workern tar fram dealerns lobbybild (720², JPEG eller PNG med alfa) och lobbyloop (540² MP4 utan ljud) ur leveransens
+// grundloop med spelmotorns egen härledning (deriveLobbyMediaFiles i packages/presentation/server/lobby-media-derivation.mjs,
+// samma som Admins automatiska lobbymedia ur grundloopen) och lägger filerna i jobbets mapp. Importen sparar och binder dem
+// med Admins egen väg (createLobbyMediaBinder i dealer-lobby-media-api.mjs) när dealern saknar lobbymedia.
+export const SNABB_LOBBY_JSON = 'lobbymedia.json';
+export const SNABB_LOBBY_SCHEMA = 'snabb-lobbymedia/1';
+// Typen följer härledningen (files.still.contentType): JPEG före lobbybilden med genomskinlig kant (#1111), PNG efter.
+// Filens namn i jobbets mapp har typens ändelse.
+export const SNABB_LOBBY_FILES = Object.freeze({
+  still: Object.freeze({ types: Object.freeze({ 'image/jpeg': 'lobby-still.jpg', 'image/png': 'lobby-still.png' }), limit: 1_000_000 }),
+  loop: Object.freeze({ types: Object.freeze({ 'video/mp4': 'lobby-loop.mp4' }), limit: 2_000_000 }),
+});
+/** Lobbyfilens namn i jobbets mapp för typen (kind still eller loop), eller null för en typ som inte tas emot. */
+export function snabbLobbyArtifact(kind, contentType) {
+  const types = SNABB_LOBBY_FILES[kind]?.types ?? {};
+  return typeof contentType === 'string' && Object.hasOwn(types, contentType) ? types[contentType] : null;
+}
+/**
+ * lobbymedia.json mot planen: {still, loop|null} (artefakt, sha256, storlek) när filen gäller planens grundloop, annars
+ * {warning}. Kastar aldrig: utan giltiga lobbymedia blir dealern ändå klar, och Admin tar fram dem senare.
+ */
+export function snabbLobbyMedia(value, plan) {
+  if (value === null || value === undefined) return { warning: 'Lobbymedia saknas i leveransen (lobbymedia.json); Admin tar fram dem när grundloopen sparas.' };
+  const base = plan.items.find(item => item.key === plan.bases[0]);
+  const file = (row, kind) => {
+    const artifact = isObject(row) ? snabbLobbyArtifact(kind, row.contentType) : null;
+    return artifact && row.artifact === artifact && SHA.test(row.sha256 ?? '')
+      && Number.isSafeInteger(row.size) && row.size >= 16 && row.size <= SNABB_LOBBY_FILES[kind].limit ?Object.freeze({ artifact: row.artifact, contentType: row.contentType, sha256: row.sha256, size: row.size }) : null;
+  };
+  if (!isObject(value) || value.schema !== SNABB_LOBBY_SCHEMA || !isObject(value.source)) return { warning: `Lobbymedia: lobbymedia.json har inte schemat ${SNABB_LOBBY_SCHEMA}; lobbymedia sparas inte.` };
+  if (!base || value.source.rel !== base.rel || value.source.sha256 !== base.sha256) return { warning: 'Lobbymedia: lobbymedia.json är gjord ur en annan grundloop; lobbymedia sparas inte.' };
+  const still = file(value.still, 'still'), loop = value.loop === null ? null : file(value.loop, 'loop');
+  if (!still || (value.loop !== null && !loop)) return { warning: 'Lobbymedia: lobbymedia.json har ogiltiga filer; lobbymedia sparas inte.' };
+  return { still, loop, source: Object.freeze({ rel: base.rel, sha256: base.sha256 }) };
 }
 
 // --- Kravlistan för workern (samma källa som planen ovan) ---------------------------------------------

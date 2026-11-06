@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { openClawDashboardUrl } from '../lib/openclaw-dashboard.mjs';
 import { studioHistory } from '../lib/studio-history.mjs';
 import { labUrl } from '../lib/lab-url.mjs';
@@ -73,11 +73,22 @@ export const OPENCLAW_RUNTIME_TEXT = {
   unknown: 'AI-agenterna är nåbara. Det går inte att bekräfta vilka inställningar som används i körningen.',
 } as const;
 type RuntimeKey = keyof typeof OPENCLAW_RUNTIME_TEXT;
+/** Läget och åtgärderna som en egen vy får (`view`). Logiken, anropen och kontrollerna är komponentens egna. */
+export type OpenClawViewState = { data: (Snapshot & { openaiKeyConfigured?: unknown }) | null; drafts: Record<string, string>; busy: string | null; error: string; notice: string; needsRefresh: boolean;
+  runtime: RuntimeKey; dirty: boolean; dashboard: boolean; load(): void; save(agent: Agent): void; openDashboard(): void; setDraft(agentId: string, model: string): void; dropDraft(agentId: string): void };
+/** En agents val i en vy: det valda, om det är ändrat och om Spara får tryckas. Samma villkor som save(). */
+export function openClawChoice(state: Pick<OpenClawViewState, 'data' | 'drafts' | 'busy' | 'needsRefresh'>, agent: Agent) {
+  const primary = state.drafts[agent.id] ?? agent.model.primary, changed = primary !== agent.model.primary;
+  const inCatalog = Boolean(state.data?.models.some(item => item.id === primary));
+  return { primary, changed, inCatalog, canSave: changed && inCatalog && !agent.model.fallbacks.includes(primary) && !state.busy && !state.needsRefresh && Boolean(state.data?.gateway.connected) };
+}
 function runtimeKey(needsRefresh: boolean, applied: boolean | null): RuntimeKey {
   return needsRefresh ? 'stale' : applied === true ? 'active' : applied === false ? 'saved' : 'unknown';
 }
 
-export function OpenClawWorkspace({ dashboardUrl,navigation,embedded=false }: { dashboardUrl?: unknown;navigation?:{models:string;chat:string;studio:string};embedded?:boolean }) {
+export function OpenClawWorkspace({ dashboardUrl,navigation,embedded=false,view }: { dashboardUrl?: unknown;navigation?:{models:string;chat:string;studio:string};embedded?:boolean;
+  /** Ritar sidan själv med komponentens läge (nya Admin). Utan den ritas gamla Admins vy. */
+  view?:(state:OpenClawViewState)=>ReactNode }) {
   const url = openClawDashboardUrl(dashboardUrl);
   const [data, setData] = useState<Snapshot | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -215,6 +226,9 @@ export function OpenClawWorkspace({ dashboardUrl,navigation,embedded=false }: { 
     setDrafts({});
     setNotice('');
   }
+  if (view) return view({ data, drafts, busy, error, notice, needsRefresh, runtime, dirty, dashboard: Boolean(url), load: () => void load(), save: agent => void save(agent), openDashboard: () => void openDashboard(),
+    setDraft: (agentId, next) => { setDrafts(previous => ({ ...previous, [agentId]: next })); setNotice(''); },
+    dropDraft: agentId => { setDrafts(previous => { const next = { ...previous }; delete next[agentId]; return next; }); setNotice(''); } });
   const Shell = embedded ? 'section' : 'main';
   const intro = 'Välj modell och spara en agent i taget. Du använder din Admin-inloggning.';
   // Embedded, this is a section under System's page template (R6): no second heading and no own primary;

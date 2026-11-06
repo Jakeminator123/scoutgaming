@@ -40,9 +40,9 @@ Bildens stabila adress, roulette-CSP, `private, no-store` och same-origin-kontro
 
 ## Webbmedier med oförändrade URL:er
 
-Startsidan och Om-sidan använder fyra exakta [webbalias](../../packages/studio-registry/web-media-aliases.mjs):
+Startsidan och Om-sidan har fyra exakta [webbalias](../../packages/studio-registry/web-media-aliases.mjs):
 `/about/scout-lounge.png`, `/about/scout-lounge.mp4`, `/videos/ai-casino-demo.mp4`
-och `/videos/fantasy-card.mp4`. [Plattformsroutingen](../../packages/navigation/server/platform-routing.mjs)
+och `/videos/fantasy-card.mp4`. Startsidan länkar inte längre till `ai-casino-demo.mp4`, som visar Astrid. [Plattformsroutingen](../../packages/navigation/server/platform-routing.mjs)
 väljer deras signerade backendväg under `/media/site/runtime/web` utan att ändra
 webbläsarens URL. Bildens OpenGraph-URL, mått och Om-sidans klickytor är kvar.
 Det finns ingen generell `/about`- eller `/videos`-proxy och ingen publik Blob-URL.

@@ -13,6 +13,9 @@
 //     efter en ny referensbild, eller aldrig skickade; dealer_factory/pipeline.py step_blocks och block_status_of). Ett
 //     block reserveras alltså tills det är klart med samma referensbild och har kostat, även när det redan har en
 //     BETALT-rad: ett block som skickas om reserveras fullt varje gång.
+//   - Till bord och från bord (dealer-tillbord-*, dealer-franbord-*; pipelines/snabblage/lib/tillbord.mjs) är frivilliga
+//     och reserveras för sig (frivilliga: true), med samma regel som snabblägets egna jobb: capCheck kör dem bara när
+//     taket rymmer dem utöver resten av steget, och annars hoppar dealersteget över paret i stället för att stoppas.
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -20,6 +23,8 @@ import { join } from 'node:path';
 const OPEN = new Set(['saknas', 'planned', 'sending', 'submitted', 'rejected', 'väntar-på-indata']);
 const BLOCK = /^dealer-(block_\d+)$/;
 const REFERENS = /^dealer-referensbild(-\d+)?$/;
+/** Dealerstegets frivilliga jobb: till bord och från bord. */
+export const SNABB_FRIVILLIGA = /^dealer-(?:tillbord|franbord)-[a-z]$/;
 const sha256File = path => createHash('sha256').update(readFileSync(path)).digest('hex');
 const readJson = path => { try { return JSON.parse(readFileSync(path, 'utf8')); } catch { return null; } };
 
@@ -27,12 +32,13 @@ const readJson = path => { try { return JSON.parse(readFileSync(path, 'utf8')); 
  * Det steget högst kan kosta vid nästa körning, i credits. plan är snabblägets plan.json; counted är biblioteksjobben
  * vars kostnad redan står i en journal (credits > 0 eller okänt belopp); state svarar för tillståndet på disk:
  * libraryStatus(jobb) → status, factory.keyframe (sant när referensbilden finns), factory.blockDone(block).
+ * Utan frivilliga räknas stegets nödvändiga jobb; med frivilliga: true bara de frivilliga (SNABB_FRIVILLIGA).
  */
-export function stepReservation({ plan, steg, counted, state }) {
+export function stepReservation({ plan, steg, counted, state, frivilliga = false }) {
   let credits = 0;
   for (const job of plan?.steg?.find(row => row?.id === steg)?.jobb ?? []) {
     const price = Number(job?.ovre ?? 0);
-    if (!(price > 0)) continue;
+    if (!(price > 0) || SNABB_FRIVILLIGA.test(String(job?.id ?? '')) !== (frivilliga === true)) continue;
     let reserve;
     if (REFERENS.test(job.id)) reserve = !counted.has(job.id) && !state.factory.blocksStarted;
     else if (BLOCK.test(job.id)) reserve = !state.factory.blockDone(BLOCK.exec(job.id)[1]) || !counted.has(job.id);

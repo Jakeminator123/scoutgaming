@@ -4,7 +4,8 @@ import test from 'node:test';
 import { jsxRequire } from '../fixtures/jsx-require.mjs';
 import { BLOCKER_CODES, MATERIAL_REASONS, RELEASE_REASONS } from '../../client/admin/lib/blocker-view.mjs';
 import { roomReleaseBlocker, roomReleaseErrorMessage } from '../../client/admin/lib/room-release.mjs';
-import { createReadTurns, createTablePublish, publishBlockers, publishChanges, publishView, publishWords } from '../../components/admin/table-publish.mjs';
+import { readFile } from 'node:fs/promises';
+import { READ_TIMEOUT_MS, createReadTurns, createTablePublish, publishBlockers, publishChanges, publishView, publishWords } from '../../components/admin/table-publish.mjs';
 
 process.env.NEXT_PUBLIC_LAB_BASE_PATH = '/studio';
 const require = createRequire(import.meta.url);
@@ -404,6 +405,28 @@ test('a body that hangs after the headers times out too', async () => {
   const flow = flowFor(server, { readTimeoutMs: 5 });
   await within(flow.load());
   assert.match(viewOf(flow).text, /tog för lång tid/);
+});
+
+test('the comparison waits as long as the server may work, and a publication waits for the server answer', async () => {
+  // Routens gräns (maxDuration) och klientens: läsningen ger aldrig upp före servern.
+  const route = await readFile(new URL('../../app/api/admin/[...action]/route.ts', import.meta.url), 'utf8');
+  const seconds = Number(/export const maxDuration\s*=\s*(\d+)\s*;/.exec(route)?.[1]);
+  assert.ok(Number.isSafeInteger(seconds) && seconds > 0, 'route.ts names its maxDuration');
+  assert.ok(READ_TIMEOUT_MS > seconds * 1000, `the read waits ${READ_TIMEOUT_MS} ms, the server may work ${seconds} s`);
+  // Publiceringen har ingen egen gräns: ett svar som kommer efter läsningens gräns är ett kvitto, inte "kunde inte bekräfta".
+  let answer;
+  const server = fakeServer({ reads: [() => json(preview()), () => json(unchanged())], writes: [() => new Promise(resolve => { answer = () => resolve(json(receipt)); })] });
+  const flow = flowFor(server, { readTimeoutMs: 5 });
+  await flow.load();
+  const publishing = flow.publish();
+  await until(() => answer);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(flow.getState().publishing, true);
+  assert.equal(flow.getState().error, '');
+  answer();
+  await within(publishing);
+  assert.equal(flow.getState().notice, 'Publicerat.');
+  assert.equal(flow.getState().error, '');
 });
 
 test('a blocker about the company links to that company, and a blocker that lost its table does not', () => {

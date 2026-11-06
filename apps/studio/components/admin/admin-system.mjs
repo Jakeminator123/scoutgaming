@@ -1,19 +1,33 @@
 import { journalType } from '../../client/admin/lib/economy-journal.mjs';
 import { ADMIN_BASE, oldAdminHref } from './admin-menu.mjs';
-import { wholeNumber } from './admin-overview.mjs';
+import { plural, wholeNumber } from './admin-overview.mjs';
 
 // Drifts logik: läsande spelstatus, kortlekar och spelintegritet. Ett värde som inte går att läsa visas som saknat.
 export const systemHref = `${ADMIN_BASE}/system`;
 export const INTERNAL_LOBBY_HREF = oldAdminHref('lobby');
-export const proofDetailsHref = oldAdminHref('system?flik=drift');
 
 export const systemAgentsHref = `${systemHref}/agenter`;
-/** Systems verktyg. `old` säger att verktyget ännu öppnas i gamla Admin. */
+
+// AI-agenterna med namn och uppgift i klartext. Agentens id står bara under Tekniska detaljer.
+const AGENTS = Object.freeze({
+  'croupier-director': ['Regissören', 'Väljer klipp och tal åt dealern vid spelhändelser, när rådgivning är påslagen.'],
+  'croupier-speech': ['Talet', 'Skriver dealerns repliker. Ett enskilt anrop kan välja en annan modell.'],
+  'croupier-chat': ['Projektchatten', 'Äldre frågechatt om det sparade projektet.'],
+  'croupier-operator': ['Dashboardens agent', 'Agenten i AI-tjänstens egen dashboard. Inte Adminroboten.'],
+});
+/** @returns {{ name: string, text: string }} */
+export function agentWords(id) {
+  const [name, text] = AGENTS[id] ?? [id, 'Registrerad AI-agent.'];
+  return { name, text };
+}
+/**
+ * Systems verktyg. `old` säger att verktyget ännu öppnas i gamla Admin. Gamla Admins Beroenden flyttas inte:
+ * dealerns Används av, scenens sida och Ta bort-kontrollerna svarar på samma sak där frågan uppstår.
+ */
 export const systemTools = Object.freeze([
-  { id: 'agents', title: 'AI-agenter', text: 'Nyckelns läge och modell per agent', href: systemAgentsHref, old: false },
+  { id: 'agents', title: 'AI-agenter', text: 'Vilken modell varje agent använder', href: systemAgentsHref, old: false },
   { id: 'integration', title: 'Integration', text: 'API-nycklar', href: oldAdminHref('system?flik=integration'), old: true },
-  { id: 'demo', title: 'Skapa demo', text: 'Demolänk steg för steg', href: oldAdminHref('demo'), old: true },
-  { id: 'dependencies', title: 'Beroenden', text: 'Vad som hänger ihop med vad', href: oldAdminHref('system?flik=beroenden'), old: true },
+  { id: 'demo', title: 'Demolänk', text: 'Skapas på bolagets sida, med knappen Demolänk', href: `${ADMIN_BASE}/companies`, old: false },
 ]);
 
 const shown = value => wholeNumber(value) ?? '—';
@@ -75,4 +89,33 @@ export function proofStatus(payload, roomId) {
   return { tone: verified ? 'ok' : incomplete ? 'warn' : 'danger',
     label: verified ? 'Verifierad' : incomplete ? 'Ofullständig' : 'Kunde inte verifieras',
     checked, total, shoes: payload.shoes.length, closed, open: payload.shoes.length - closed };
+}
+
+const SHOE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
+const shoeHref = (roomId, shoeId) => `${systemHref}?spelbord=${encodeURIComponent(roomId)}&sko=${encodeURIComponent(shoeId)}#spelintegritet`;
+
+/**
+ * Skorna vid spelbordet ur A:shared-table-proof, i serverns ordning (nyast först). Tom lista när svaret inte gäller spelbordet.
+ * @returns {{ id: string, open: boolean, href: string }[]}
+ */
+export function proofShoes(payload, roomId) {
+  if (!payload || payload.roomId !== roomId || !Array.isArray(payload.shoes)) return [];
+  return payload.shoes.filter(row => typeof row?.shoeId === 'string' && SHOE_ID.test(row.shoeId)).map(row => ({ id: row.shoeId, open: row.closedAt == null, href: shoeHref(roomId, row.shoeId) }));
+}
+
+/**
+ * En skos bevis ur samma läsning med shoeId, eller null när svaret inte gäller skon. En öppen sko visar bara sitt
+ * åtagande: kortordningen lämnas ut först när skon är stängd.
+ * @returns {{ id: string, open: boolean, commitment: string, status: { tone: 'ok' | 'danger', label: string } | null, rounds: string, download: string | null } | null}
+ */
+export function shoeProof(payload, roomId, shoeId) {
+  const selected = payload?.selected;
+  if (!payload || payload.roomId !== roomId || !selected || selected.shoeId !== shoeId || !/^[a-f0-9]{64}$/.test(selected.commitment ?? '')) return null;
+  if (selected.closedAt == null) return { id: shoeId, open: true, commitment: selected.commitment, status: null, rounds: 'Kortordningen och beviset lämnas inte ut medan skon är öppen.', download: null };
+  const trace = selected.traceability;
+  const rounds = trace?.status === 'verified' && Array.isArray(trace.references) ? `${plural(trace.references.length, 'runda är verifierad', 'rundor är verifierade')} mot auditkedjan.`
+    : trace?.status === 'failed' ? 'Kopplingen till rundorna kunde inte verifieras.'
+    : trace?.reason === 'audit_incomplete' ? 'Rundorna kan inte visas eftersom auditkedjan är ofullständig.' : 'Kopplingen till rundorna saknas i det sparade underlaget.';
+  return { id: shoeId, open: false, commitment: selected.commitment, status: selected.verification?.status === 'verified' ? { tone: 'ok', label: 'Verifierat' } : { tone: 'danger', label: 'Inte verifierat' }, rounds,
+    download: typeof selected.rawProof === 'string' ? `data:application/json;charset=utf-8,${encodeURIComponent(selected.rawProof)}` : null };
 }

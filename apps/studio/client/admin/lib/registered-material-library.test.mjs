@@ -29,9 +29,11 @@ async function harness(search='?tab=bordsgrafik&game=roulette',role='table',room
   const LayerLibrary=()=>null,LayerAssetManager=()=>null,AiBackgroundDialog=()=>null,module={exports:{}};
   // The kit's menu and dialogs stay unexpanded elements; tests read their props (actions, open, children).
   const ActionMenu=()=>null,Dialog=()=>null,Sheet=()=>null,ConfirmDialog=()=>null,Badge=()=>null,AssetCard=()=>null,Button=props=>React.createElement('button',props);
-  const source=readFileSync(new URL('../components/studio/registered-material-library.tsx',import.meta.url),'utf8');
-  runInNewContext(require('esbuild').transformSync(source,{loader:'tsx',format:'cjs',jsx:'automatic'}).code,{module,exports:module.exports,URLSearchParams,AbortController,document:doc,location:{search},window:{addEventListener(){},removeEventListener(){}},require:name=>{
+  const compile=file=>require('esbuild').transformSync(readFileSync(new URL('../components/studio/'+file,import.meta.url),'utf8'),{loader:'tsx',format:'cjs',jsx:'automatic'}).code;
+  const load=name=>{
     if(name==='react')return hooks;
+    // Ersätt-stegen (material-replace.tsx) läses med samma utbytta kit och dialoger.
+    if(name==='./material-replace'){const shared={exports:{}};runInNewContext(compile('material-replace.tsx'),{module:shared,exports:shared.exports,require:load});return shared.exports;}
     if(name.endsWith('/studio-types'))return {requestJson:async()=>({})};
     if(name.endsWith('/runtime/navigation'))return {__esModule:true,default:'a',useSearchParams:()=>new URLSearchParams(search),navigate:href=>{navigated.push(href);search=new URL(href,'https://fixture.invalid').search;}};
     if(name==='../../lib/admin-navigation')return {environmentHref,materialHref};
@@ -48,7 +50,8 @@ async function harness(search='?tab=bordsgrafik&game=roulette',role='table',room
     if(name==='lucide-react')return new Proxy({},{get:()=>()=>null});
     if(name.includes('connected-studio.mjs'))return {createStudioClient:()=>({load:async()=>({project,catalog:{administration:{rooms}}})})};
     return require(name);
-  }});
+  };
+  runInNewContext(compile('registered-material-library.tsx'),{module,exports:module.exports,URLSearchParams,AbortController,document:doc,location:{search},window:{addEventListener(){},removeEventListener(){}},require:load});
   const props={role,base:'/admin/material',visible:true,disabled:false,refreshKey:'1',onChanged:()=>changed++};
   const renderWith=(store,Component,props)=>{current=store;store.cursor=0;const tree=Component(props);while(store.queue.length)store.queue.shift()();return tree;};
   const render=()=>renderWith(parent,module.exports.RegisteredMaterialLibrary,props);

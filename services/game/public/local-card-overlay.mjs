@@ -4,11 +4,12 @@ import { DEAL_CONTACT } from './card-presentation/card-table-layout.js';
 import { calibration } from '../../../packages/presentation/contracts/calibration.mjs';
 import { svgNode } from './card-presentation/renderer-support.js';
 import { resolveFilmedDealTake } from '../../../packages/presentation/contracts/filmed-profile.mjs';
-import { filmedTableBinding, filmedTransferTiming } from './card-presentation/filmed-table-projection.mjs';
+import { filmedPropRect, filmedTableBinding, filmedTransferTiming } from './card-presentation/filmed-table-projection.mjs';
 
 // Render only server-issued cards. Visibility is a separate presentation cursor:
 // a committed round may already contain cards that have not been dealt on screen.
-export function createCardCursor(renderer, {canTrack=()=>true, filmedProfile=null, filmedVariants=[], filmedBinding=()=>null}={}) {
+// onProp(rect, plane, time): the part of the film the game's card stands in for in this frame, in the film's plane, or null.
+export function createCardCursor(renderer, {canTrack=()=>true, filmedProfile=null, filmedVariants=[], filmedBinding=()=>null, onProp=()=>{}}={}) {
   let round = null, revealed = false, focus, pending = null, serial = 0;
   const visible = new Set();
   const render = () => renderer.render(round, visible, revealed, focus);
@@ -59,7 +60,7 @@ export function createCardCursor(renderer, {canTrack=()=>true, filmedProfile=nul
     },
     frame(token, time) {
       if(pending?.token===token&&pending.calibrated&&!tracking()){
-        pending.calibrated=false;renderer.endDeal();
+        pending.calibrated=false;renderer.endDeal();onProp(null);
       }
       if (pending?.token !== token || !pending.calibrated || !Number.isFinite(time) || time < 0) return;
       const first = pending.filmed ? (pending.filmed.measuredLanding?pending.filmed.take.landFrame:pending.filmed.take.firstFaceFrame) / pending.filmed.timing.fps : firstFaceTime(pending.track);
@@ -68,6 +69,9 @@ export function createCardCursor(renderer, {canTrack=()=>true, filmedProfile=nul
         visible.add(pending.draw); render();
       }
       renderer.advanceDeal(time);
+      const filmed = pending.filmed, prop = filmed && filmedPropRect(filmed.profile, filmed.take, time, {measuredLanding: filmed.measuredLanding === true});
+      if (filmed) pending.landed = Math.floor(time * filmed.timing.fps + 1e-5) >= filmed.take.landFrame;
+      onProp(prop || null, filmed?.profile.plane, time);
       const complete = pending.filmed ? pending.filmed.timing.end / pending.filmed.timing.fps : DEAL_CONTACT[pending.track].contact;
       if (time + 1e-6 >= complete) pending.framed = true;
     },
@@ -76,6 +80,8 @@ export function createCardCursor(renderer, {canTrack=()=>true, filmedProfile=nul
       const calibrated = Boolean(completed && pending.calibrated && pending.framed && tracking());
       if (known(draw)) visible.add(draw);
       if (pending.track === 'flip') revealed = true;
+      // A film left in the throw: the held frame keeps the card in her hand, the game's card goes to the table.
+      if (!pending.landed) onProp(null);
       pending = null; renderer.endDeal(); render();
       return calibrated;
     },
@@ -87,7 +93,7 @@ export function createCardCursor(renderer, {canTrack=()=>true, filmedProfile=nul
   };
 }
 
-export function createLocalCardOverlay(host,{dealerLabel='Dealer',filmedProfile=null,filmedVariants=[]}={}) {
+export function createLocalCardOverlay(host,{dealerLabel='Dealer',filmedProfile=null,filmedVariants=[],onProp}={}) {
   const svg = svgNode('svg', { id: 'local-card-overlay', class: 'local-card-overlay', viewBox: '0 0 1080 1920',
     preserveAspectRatio: 'xMidYMid meet', 'aria-label': `Kort på bordet · ${dealerLabel}` });
   const plane=svgNode('g',{id:'local-card-plane'}),visibility=svgNode('style');svg.append(visibility,plane);
@@ -97,7 +103,7 @@ export function createLocalCardOverlay(host,{dealerLabel='Dealer',filmedProfile=
   },{dealerLabel,filmedProfile});
   host.append(svg); host.dataset.localCardOverlay = 'true';
   let projection=null;
-  const cursor = createCardCursor(renderer,{filmedProfile,filmedVariants,
+  const cursor = createCardCursor(renderer,{filmedProfile,filmedVariants,...(onProp?{onProp}:{}),
     filmedBinding:(profile=filmedProfile)=>{
       // The native reader verified identical plane/card/landing geometry. Bind
       // the selected profile's own timing to that same current table placement.

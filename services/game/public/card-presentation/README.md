@@ -31,6 +31,13 @@ fallback. These must not be reported as calibrated hand contact. No filmed
 collection/pickup integration is claimed. Visual approval requires browser review;
 passing these tests alone does not establish that approval.
 
+## The filmed card
+
+A dealer clip carries its own prop: a white card, and a black one for the hole card. `filmedPropRect` names the part of
+the film the game's card stands in for, and `local-card-overlay` hands it to the composition, which keys it out with
+the dealer's skin left in place (`scene.propCard`). Along the track that is the tracked card, from its landing frame also
+the resting card. The rectangle stays out until the next clip is prepared, so a held last frame does not bring it back.
+
 ## Hole/flip and preparation — 2026-09-29
 
 Source `public/media/deal/hole.mp4` and `flip.mp4` copied byte-for-byte into
@@ -74,3 +81,10 @@ uses the frozen package's registered dealer, filmed profile and per-media
 `mediaTiming` through `packages/presentation/server/native-room-game-material.mjs`.
 The historical K04 catalogue, revision helper and timing fixtures have been removed;
 they had no product consumer. These tests do not approve real production media.
+
+## The landing
+
+The game's card leans from the filmed card into its own place as far as the filmed card has travelled
+(`filmedTrackLean`), so it stands in its place at the release cue. Cards already on the table start to make room a
+quarter of a second before contact and take half a second (`FILMED_GLIDE`). The dealer's upcard steps aside as far as her
+incoming card has travelled. A deal without film keeps the plain glide from contact.

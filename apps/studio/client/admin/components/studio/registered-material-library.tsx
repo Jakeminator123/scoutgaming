@@ -3,12 +3,14 @@ import Link,{navigate,useSearchParams} from '../../../runtime/navigation';
 import type {StudioProject,LayerAsset} from '../../../../../../packages/presentation/contracts/studio-model.mjs';
 import {validateProject} from '../../../../../../packages/presentation/contracts/studio-model.mjs';
 import {LayerLibrary} from '../../../../components/layer-library';
-import {LayerAssetManager,type MaterialAssetActions,type MaterialReplacePlanView} from '../../../../components/layer-asset-manager';
+import {LayerAssetManager,type MaterialAssetActions} from '../../../../components/layer-asset-manager';
 import {Play} from 'lucide-react';
 import {ActionMenu} from '../ui/hub';
-import {AssetCard,Badge,Button,buttonVariants,chipVariants,cn,focusRing,plural} from '../ui/kit';
+import {AssetCard,Badge,Button,buttonVariants,chipVariants,cn,focusRing} from '../ui/kit';
 import {AiBackgroundDialog} from './ai-background-dialog';
-import {ConfirmDialog,Dialog,Sheet} from '../ui/dialog';
+import {Sheet} from '../ui/dialog';
+// Ersätt: valet och bekräftelsen delas med nya Admins Material (material-replace.tsx).
+import {replaceChoiceDialog,replacePlanDialog} from './material-replace';
 import {layerAssetReferences} from '../../../../lib/layer-asset-removal.mjs';
 import {materialLabel} from '../../../../../../packages/presentation/contracts/material-catalog.mjs';
 import {layerAssetFitsGame} from '../../../../../../packages/presentation/contracts/layer-asset-contract.mjs';
@@ -75,17 +77,6 @@ export function RegisteredMaterialLibrary({role,base='/admin/material',disabled,
   function registered(remote:StudioProject,id:string){
     if(!remote.layerAssets?.some(asset=>asset.id===id&&asset.role===role&&layerAssetFitsGame(asset,game))){setError('Registreringen kunde inte bekräftas för valt spel. Läs om innan du fortsätter.');return;}saved(remote);
   }
-  const planDialog=(plan:MaterialReplacePlanView)=>{const impact=plan.impact,rooms=impact.rooms.map(room=>`${room.name} · ${impact.operators.find(operator=>operator.id===room.operatorId)?.name??'okänt bolag'}`);
-    return <ConfirmDialog open title={`Ersätt ${impact.label}?`} busy={plan.busy} busyLabel="Sparar…"
-      description={`Aktiva val ersätts med ${impact.replacement?.label??'ersättaren'}. Originalet finns kvar och kan tas bort separat. Historiken behålls.`}
-      consequences={[`Ersätts i ${plural(impact.compositions.length,'miljö','miljöer')}${impact.compositions.length?': '+impact.compositions.map(row=>row.label).join(', '):''}`,
-        rooms.length?`${plural(rooms.length,'publicerat spelbord','publicerade spelbord')} får ersättaren: ${rooms.join(', ')}`:'Inga publicerade spelbord påverkas',
-        'Händelsestyrda klipp för den gamla filen tas bort från de nya valen. Arkiverade dealerutkast behålls.',
-        ...(impact.standardAppearance?[`Standardmaterialvalets ${impact.role==='table'?'bordsgrafik':'bakgrund'} används. ${impact.retainedWindows??0} låsta spelfönster behåller originalet.`]:[]),
-        ...(impact.operators.length?[`Publiceringen ändras hos ${impact.operators.map(row=>row.name).join(', ')}`]:[])]}
-      confirmLabel="Ersätt" confirmDisabled={impact.archiveBlocked} danger={false} onConfirm={plan.onConfirm} onCancel={plan.onCancel}>
-      {plan.replacementControl}
-    </ConfirmDialog>;};
   return <section className="grid gap-5" aria-label={role==='background'?'Bakgrunder':'Bordsgrafik'} onPlayCapture={event=>{const media=event.target as HTMLMediaElement;if(preview.current!==media)preview.current?.pause();preview.current=media;if(!visible||document.hidden)media.pause();}}>
     {<p className="m-0 max-w-[72ch] text-sg-muted">{role==='background'?'Bakgrunder':'Bordsgrafik'} är delat material: ladda upp här, tillåt i en miljö och välj per spelbord.</p>}
     {disabled&&<p role="status" className="m-0 rounded-lg bg-sg-warn-bg px-3.5 py-2.5 text-[13px] text-sg-warn">Spara klippkartans utkast innan du ändrar biblioteket.</p>}
@@ -102,7 +93,7 @@ export function RegisteredMaterialLibrary({role,base='/admin/material',disabled,
             saveProject={(next,signal)=>client.save(next,signal)} disabled={blocked} onBusyChange={value=>operation('ai',value)} onRegistered={registered}/>
           <span className="text-xs text-sg-faint">{role==='background'?'Förslag efter din beskrivning':'Ritas efter dealerns landningar'}</span></div>}/>}
       <div className="material-library"><LayerAssetManager key={role+game} project={project} role={role} disabled={blocked} expanded
-        filterAsset={asset=>layerAssetFitsGame(asset,game)} onBusyChange={value=>operation('material',value)} onSaved={saved} renderPlan={planDialog}
+        filterAsset={asset=>layerAssetFitsGame(asset,game)} onBusyChange={value=>operation('material',value)} onSaved={saved} renderPlan={replacePlanDialog}
         renderAsset={(asset,actions)=><MaterialCard asset={asset} references={layerAssetReferences(project,asset.id).map(reference)}
           replacements={(project.layerAssets??[]).filter(row=>row.role===role&&row.id!==asset.id&&layerAssetFitsGame(row,game)).map(row=>({id:row.id,label:materialLabel(row)}))}
           standard={Boolean(project.standardAppearance)} {...actions}/>}/></div>
@@ -159,12 +150,7 @@ function MaterialCard({asset,references,replacements,standard,disabled,onReplace
         <ul className="m-0 grid list-none gap-2 p-0">{references.map(row=><li key={row.id} className="rounded-lg bg-sg-surface-2 px-3 py-2">{row.href?<Link href={row.href} className="flex min-h-10 flex-wrap items-center justify-between gap-2 font-semibold text-inherit no-underline hover:underline"><span>{row.label}</span><span className="text-xs text-sg-accent-text">Byt material</span></Link>:<span>{row.label} · Arkiverad miljö</span>}</li>)}</ul></div>
         :<p className="m-0 text-[13.5px] text-sg-muted">Filen är inte vald i någon miljö. Ta bort visar först om ett publicerat spelbord fortfarande använder den.</p>}
     </Sheet>
-    <Dialog open={panel==='replace'} title={'Ersätt '+label} description="Alla aktiva val av filen flyttas till ersättaren. Originalet finns kvar." onClose={()=>setPanel('')}
-      footer={<><Button onClick={()=>setPanel('')}>Avbryt</Button><Button disabled={disabled||!choice} onClick={()=>{setPanel('');onReplace(choice);}}>Visa vad som ändras</Button></>}>
-      <label className="grid gap-1.5 text-[13.5px] font-semibold">Ersättare<select className="h-10 rounded-lg border border-sg-border bg-sg-surface px-3 font-normal" value={choice} onChange={event=>setChoice(event.target.value)}>
-        <option value="">Välj material</option>{standard&&<option value="@standard">Standardmaterialvalets {asset.role==='table'?'bordsgrafik':'bakgrund'}</option>}
-        {replacements.map(row=><option key={row.id} value={row.id}>{row.label}</option>)}</select></label>
-    </Dialog>
+    {replaceChoiceDialog({open:panel==='replace',label,role:asset.role,standard,replacements,choice,disabled,onChoice:setChoice,onClose:()=>setPanel(''),onReplace})}
     <Sheet open={panel==='details'} title="Tekniska detaljer" description={label} onClose={()=>setPanel('')}>
       <dl className="m-0 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-5 gap-y-1.5 text-[13px]">
         <dt className="text-sg-muted">Filnamn</dt><dd className="m-0 break-all">{asset.label}</dd>
