@@ -28,9 +28,10 @@ test('väntelistan tar upp varje sak en gång, viktigast först, med länk dit d
   assert.deepEqual(rows.map(row => row.key), ['settings:settings', 'material:material', 'unpublished:draft', 'clips:d e', 'paused:paused', 'paused:quiet', 'company:b']);
   assert.equal(new Set(rows.map(row => row.key)).size, rows.length);
   const href = Object.fromEntries(rows.map(row => [row.key, row.href]));
-  assert.equal(href['settings:settings'], '/admin/rooms/settings?flik=spel');
+  assert.equal(href['settings:settings'], '/admin/ny/companies/a');
   assert.equal(href['unpublished:draft'], '/admin/ny/companies/a');
-  assert.equal(href['clips:d e'], '/admin/dealers/d%20e?flik=klipp');
+  assert.equal(href['clips:d e'], '/admin/ny/dealers/d%20e');
+  assert.equal(Object.values(href).filter(value => !value.startsWith('/admin/ny')).length, 0, 'ingen rad på väntelistan leder till gamla Admin');
   assert.equal(href['company:b'], '/admin/ny/companies/b');
   assert.equal(rows.find(row => row.key === 'clips:d e').text, 'Giv 1/2 · tal 3/10 · vila 1/1');
 });
