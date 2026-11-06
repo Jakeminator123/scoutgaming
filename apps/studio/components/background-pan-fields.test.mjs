@@ -14,10 +14,10 @@ test('Panorering has exactly three fields: on/off, Räckvidd (computer and phone
   const html=renderToStaticMarkup(React.createElement(BackgroundPanFields,{pan:BACKGROUND_PAN_DEFAULTS,onChange(){}}));
   assert.match(html,/<legend>Panorering<\/legend>/);
   for(const label of ['Aktiverad','Räckvidd på dator, %','Räckvidd i mobil, %','Återcentrering, sekunder'])assert.ok(html.includes(label),label);
-  assert.match(html,/förstoras 1,14 gånger/);
+  assert.match(html,/förstoras 1,20 gånger/);assert.match(html,/fjädrar den tillbaka direkt/);
   const tree=BackgroundPanFields({pan:BACKGROUND_PAN_DEFAULTS,onChange(){}}),fields=inputs(tree);
   assert.deepEqual(fields.map(row=>[row.props.type,row.props.type==='checkbox'?row.props.checked:row.props.value,row.props.min,row.props.max]),
-    [['checkbox',true,undefined,undefined],['number',5.5,0,20],['number',72,0,80],['number',6,'0',30]]);
+    [['checkbox',true,undefined,undefined],['number',9,0,20],['number',72,0,80],['number',6,'0',30]]);
   assert.equal(fields.some(row=>/zoom/i.test(JSON.stringify(row.props))),false,'no zoom field');
 });
 

@@ -20,7 +20,7 @@ export function BackgroundPanFields({pan,disabled=false,onChange}:Props){
     </div>
     <label className="studio-field">Återcentrering, sekunder<input type="number" min="0" max={BACKGROUND_PAN_LIMITS.recenterMs[1]/1000} step="1"
       value={fields.recenterSeconds} disabled={off} onChange={number('recenterSeconds')}/></label>
-    <p>Räckvidden är hur långt bilden flyttas åt varje håll, som andel av bredden. Vid 0 sekunder stannar bilden där spelaren släpper den.
+    <p>Räckvidden är hur långt bilden flyttas åt varje håll, som andel av bredden. Släpper spelaren bilden fjädrar den tillbaka direkt; återcentreringen gäller piltangenterna. Vid 0 sekunder stannar bilden där spelaren släpper den.
       Bilden förstoras {decimal(fields.zoom)} gånger så att den räcker till panoreringen.</p>
   </fieldset>;
 }
