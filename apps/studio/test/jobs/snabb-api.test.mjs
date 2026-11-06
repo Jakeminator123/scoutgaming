@@ -192,3 +192,33 @@ test('Skapa dealern refuses a dealer id another dealer took meanwhile, and goes 
   binding('claimed');
   assert.equal((await f.call('POST', `/${kedja}/fortsatt`, {})).status, 202);
 });
+
+test('omgjorda klipp: en klar kedja får en ny klippkarta och en ny import för sin egen dealer, och inget annat', async () => {
+  const f = fixture({ riktigOppen: true });
+  const { body: { kedja: { kedja, namn } } } = await f.call('POST', '', { etikett: 'Bo', beskrivning: 'man 40 år, kort hår', prov: false });
+  // Medan kedjan inte är klar: nekas.
+  assert.deepEqual([(await f.call('POST', `/${kedja}/omgjorda`, {})).status, (await f.call('POST', `/${kedja}/omgjorda`, {})).body.error], [409, 'snabb_pagar']);
+  f.finish('plan');
+  f.planFile(kedja, planValue());
+  assert.equal((await f.call('POST', `/${kedja}/fortsatt`, {})).status, 202);
+  for (const steg of ['portratt', 'dealer', 'klippkarta', 'import']) f.finish(steg);
+  const binding = state => f.files.set(`croupier/jobs/${kedja}/artifacts/dealer-bindning.json`, { body: Buffer.from(JSON.stringify({ schema: 'snabb-dealer-bindning/1', kedja, dealerId: namn, state })), type: 'application/json' });
+  // Bara kedjans bekräftade dealer (created) får omgjorda klipp.
+  binding('claimed');
+  assert.equal((await f.call('POST', `/${kedja}/omgjorda`, {})).body.error, 'snabb_dealer_upptagen');
+  binding('created');
+  const before = [...f.rows.values()].length;
+  const queued = await f.call('POST', `/${kedja}/omgjorda`, {});
+  assert.equal(queued.status, 202, JSON.stringify(queued.body));
+  const rows = [...f.rows.values()].slice(before);
+  assert.deepEqual(rows.map(row => [row.payload.steg, row.payload.prov, row.payload.tak]), [['klippkarta', false, 2500], ['import', false, 2500]]);
+  const lastImport = [...f.rows.values()].find(row => row.payload.steg === 'import');
+  assert.equal(rows[0].payload.efter, lastImport.id); assert.equal(rows[1].payload.efter, rows[0].id);
+  assert.equal(queued.body.kedja.lage, 'pagar');
+  assert.equal((await f.call('POST', `/${kedja}/omgjorda`, {})).body.error, 'snabb_pagar');
+  for (const steg of ['klippkarta', 'import']) f.finish(steg);
+  assert.equal((await f.call('GET', `/${kedja}`)).body.kedja.lage, 'klar');
+  // En provkedja har ingen dealer i Admin.
+  const prov = await f.call('POST', '', { etikett: 'Prov', beskrivning: 'kvinna', prov: true });
+  assert.equal((await f.call('POST', `/${prov.body.kedja.kedja}/omgjorda`, {})).body.error, 'snabb_prov');
+});

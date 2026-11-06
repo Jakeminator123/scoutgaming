@@ -165,9 +165,12 @@ test('a paid step over the approved cap is refused before anything runs, and the
   await factoryState(state, 'anna', { keyframe: 'referensbild-1', blocks: { block_01: 'done' } });
   journals.set(earlier[2].id, journalOf([{ type: 'BETALT', step: 'dealer', job: 'dealer-referensbild', note: 'dealer-referensbild BETALT', credits: 6 },
     { type: 'BETALT', step: 'dealer', job: 'dealer-block_01', note: 'dealer-block_01 BETALT', credits: price('dealer-block_01') }]));
+  // Blocken är beställda: ingen ny referensbild beställs längre, så spärrens omförsök (dealer-referensbild-2 …) reserveras inte.
+  const referensbilder = library.steg.find(row => row.id === 'dealer').jobb.filter(row => /^dealer-referensbild(-\d+)?$/.test(row.id)).reduce((sum, row) => sum + row.ovre, 0);
+  assert.equal(referensbilder, 48, 'sex referensbilder à 8 credits');
   const within = run(kindWith(), step, { workDir: work, env: { RUNWAY_API_KEY: 'key_fixture' } });
   await assert.rejects(within.result, error => error.code !== 'snabb_kostnadstak', 'past the cap: the next thing is the requirements and the bank');
-  assert.ok(within.calls.notes.some(text => text.startsWith(`Kostnadstak ${hogst} credits: betalt hittills ${6 + price('dealer-block_01')}, steget kan kosta högst ${hogst - price('dealer-referensbild') - price('dealer-block_01') - library.steg.find(row => row.id === 'portratt').ovre} till.`)), within.calls.notes.join(' | '));
+  assert.ok(within.calls.notes.some(text => text.startsWith(`Kostnadstak ${hogst} credits: betalt hittills ${6 + price('dealer-block_01')}, steget kan kosta högst ${hogst - referensbilder - price('dealer-block_01') - library.steg.find(row => row.id === 'portratt').ovre} till.`)), within.calls.notes.join(' | '));
   // Utan kedjans journaler startar inget betalt.
   await assert.rejects(run(createSnabbKind({ roots: defaultRoots({ state }), checks, script: never }), step, { workDir: work }).result, error => error.code === 'snabb_kostnadstak');
   // Rött före rättelsen: jobbet lästes som sista ordet i anteckningen, som kortas till 300 tecken med utfallet först;

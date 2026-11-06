@@ -36,6 +36,8 @@ isolation:isolate;min-height:100vh;background:var(--sg-bg);color:var(--sg-text);
 .partner-portal .find:hover{color:var(--sg-side-text);background:var(--sg-side-2)}
 .partner-portal .find kbd{margin-left:auto}
 .partner-portal .side nav{display:grid;gap:2px}
+.partner-portal .side .nav-group{display:grid;gap:2px;margin-top:14px}
+.partner-portal .side .nav-heading{margin:0;padding:0 10px 4px;color:var(--sg-side-muted);font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase}
 .partner-portal .side a.nav{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:8px;color:var(--sg-side-text);font-weight:500;font-size:13.5px;min-width:0}
 .partner-portal .side a.nav .nav-icon{color:var(--sg-side-muted)}
 .partner-portal .side a.nav .label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -281,6 +283,8 @@ isolation:isolate;min-height:100vh;background:var(--sg-bg);color:var(--sg-text);
   .partner-portal .side{position:static;height:auto;padding:10px 12px}
   .partner-portal .side .context,.partner-portal .side .find{display:none}
   .partner-portal .side nav{display:flex;gap:4px;overflow-x:auto;padding-bottom:4px}
+  .partner-portal .side .nav-group{display:flex;align-items:center;gap:4px;flex:none;margin:0 0 0 10px}
+  .partner-portal .side .nav-heading{padding:0 2px;white-space:nowrap}
   .partner-portal .side a.nav{white-space:nowrap;padding:7px 10px;font-size:13px;flex:none}
   .partner-portal .side a.nav .nav-icon{display:none}
   .partner-portal .side .foot{margin-top:8px;padding-top:8px;grid-template-columns:1fr;gap:8px}

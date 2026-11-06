@@ -38,3 +38,23 @@ test('the written declaration is an embedded MP4 take pending source check and r
   assert.deepEqual([normalized.videoTrackId, normalized.audioTrackId, normalized.entryPose, normalized.exitPose], [1, 2, 'VILA', 'VILA']);
   assert.equal(normalized.exactText, 'Lägg era insatser, tack.');
 });
+
+// Admins Mät speltid nekade workerns MP4 6 nov (ljudspårets tkhd en tick längre än edit-listan). Anroparen skriver om
+// behållaren; den omskrivna filen ska passera Admins egen mätning med samma rutor och spår.
+const ffmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
+test('the written take passes Admin speech timing (Mät speltid)', { skip: skip || (!ffmpeg && 'ffmpeg saknas') }, async () => {
+  const { mkdtempSync, readFileSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { inspectMp4Timing } = await import('../../../apps/studio/lib/mp4-media-timing.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'normalize-'));
+  try {
+    const run = spawnSync(python, ['-B', 'services/studio-worker/test/python/normalize_sample.py', dir],
+      { cwd: root, encoding: 'utf8', timeout: 120_000 });
+    assert.equal(run.status, 0, run.stderr);
+    const bytes = readFileSync(run.stdout.trim());
+    const timing = inspectMp4Timing((start, end) => bytes.subarray(start, end), bytes.length);
+    assert.deepEqual([timing.video.trackId, timing.video.frameCount, timing.video.fps], [1, 49, 24]);
+    assert.deepEqual(timing.audio.map((track) => track.trackId), [2]);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

@@ -22,8 +22,12 @@ export class PerformancePlayer {
   // exact file loads, also when a prepared lookahead already started it.
   async playLocalClip(take, { signal, onDownloadProgress, ...options } = {}) {
     signal?.throwIfAborted();
-    const started = performance.now(), slot = this.localPrepared;
-    this.localPrepared = null;
+    const started = performance.now(), idleSlot = this.idlePrepared?.key === take.media.sha256 ? this.idlePrepared : null;
+    // The next idle film's element, made ready while the previous one played: no new element at the seam.
+    // Any other film takes the step slot as before and frees the idle one.
+    let slot = idleSlot;
+    if (idleSlot) this.idlePrepared = null;
+    else { this.cancelIdlePreparation(); slot = this.localPrepared; this.localPrepared = null; }
     let lease, video, unobserve = () => {};
     const prepared = slot?.key === take.media.sha256;
     const abortPrepared = () => slot?.cancel();
@@ -49,24 +53,46 @@ export class PerformancePlayer {
     const lease = await (this.localBuffer ??= createVerifiedVideoBuffer()).acquire(take.media, signal);
     lease.release();
   }
+  // A step's file goes before the idle: preparing it frees the idle element, so at most one hidden element
+  // decodes beside the film on screen (two decoders on a phone, as with the step slot alone).
   prepareLocalClip(take) {
     if (this.localPrepared?.key === take.media.sha256) return;
-    this.cancelLocalPreparation();
+    this.cancelLocalPreparation(); this.cancelIdlePreparation();
+    this.localPrepared = this.preparedSlot(take, 'localPrepared');
+  }
+  // The next idle film, while the current one plays (K app.js:152-163). Refused while a step is prepared;
+  // true when this exact file has the idle slot.
+  prepareIdleClip(take) {
+    if (this.localPrepared) return false;
+    if (this.idlePrepared?.key === take.media.sha256) return true;
+    this.cancelIdlePreparation();
+    this.idlePrepared = this.preparedSlot(take, 'idlePrepared');
+    return true;
+  }
+  // The idle slot holds this file, verified, and its element can play on (HAVE_FUTURE_DATA, K app.js:237-239).
+  idleClipReady(sha256) {
+    const slot = this.idlePrepared;
+    return slot?.key === sha256 && slot.loaded === true && slot.video.readyState >= 3;
+  }
+  preparedSlot(take, field) {
     const controller = new AbortController(), video = document.createElement('video');
     video.preload = 'auto'; video.muted = true; video.playsInline = true;
     let lease;
-    const slot = { key: take.media.sha256, video,
+    const slot = { key: take.media.sha256, video, loaded: false,
       cancel: () => { controller.abort(); video.pause(); video.removeAttribute('src'); video.load(); lease?.release(); } };
-    this.localPrepared = slot;
     slot.job = (this.localBuffer ??= createVerifiedVideoBuffer()).acquire(take.media, controller.signal).then(value => {
       lease = value;
       if (controller.signal.aborted) { lease.release(); throw new DOMException('Preparation replaced', 'AbortError'); }
-      video.src = lease.src; video.load(); return lease;
+      video.src = lease.src; video.load(); slot.loaded = true; return lease;
     });
-    void slot.job.catch(() => { if (this.localPrepared === slot) this.localPrepared = null; slot.cancel(); });
+    void slot.job.catch(() => { if (this[field] === slot) this[field] = null; slot.cancel(); });
+    return slot;
   }
   cancelLocalPreparation() {
     this.localPrepared?.cancel(); this.localPrepared = null;
+  }
+  cancelIdlePreparation() {
+    this.idlePrepared?.cancel(); this.idlePrepared = null;
   }
   cancel() { this.active?.abort(); }
   beginSequence() {this.sequence=true;}
@@ -345,7 +371,7 @@ export class PerformancePlayer {
       this.active=null;this.host.classList.remove('performance-active');
     }
   }
-  dispose(){this.cancelLocalPreparation();this.localBuffer?.close();this.cancel();this.release();window.removeEventListener('resize',this.resize);for(const url of this.assets.values())URL.revokeObjectURL(url);this.assets.clear();}
+  dispose(){this.cancelLocalPreparation();this.cancelIdlePreparation();this.localBuffer?.close();this.cancel();this.release();window.removeEventListener('resize',this.resize);for(const url of this.assets.values())URL.revokeObjectURL(url);this.assets.clear();}
 }
 
 function createContactVisual(canvas,width,height,card,faceDown,video,colourGain=[1,1,1]) {

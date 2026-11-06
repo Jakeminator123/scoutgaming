@@ -71,3 +71,11 @@ test('a page in the menu is marked current and a subpage belongs to its parent',
   assert.equal(adminCurrent('/admin/ny/okand'), 'overview');
   assert.equal(oldAdminHref('/dealers/vera'), '/admin/dealers/vera');
 });
+
+test('menyn har Översikt överst och sedan grupperna Studio och Admin, och ingen sida leder till gamla Admin för att skapa', async () => {
+  assert.deepEqual(adminMenu.map(item => [item.label, item.group ?? null]),
+    [['Översikt', null], ['Dealers', 'Studio'], ['Scener', 'Studio'], ['Material', 'Studio'], ['Bolag', 'Admin'], ['Konton', 'Admin'], ['System', 'Admin']]);
+  const { readFile } = await import('node:fs/promises');
+  for (const page of ['dealers', 'scenes']) assert.doesNotMatch(await readFile(new URL(`../../app/admin/ny/${page}/page.tsx`, import.meta.url), 'utf8'), /oldAdminHref|gamla Admin/, page);
+  assert.match(await readFile(new URL('../../app/admin/ny/dealers/page.tsx', import.meta.url), 'utf8'), /<Btn href="\/snabb" tone="primary">Ny dealer<\/Btn>/);
+});

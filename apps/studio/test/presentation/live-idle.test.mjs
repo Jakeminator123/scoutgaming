@@ -277,3 +277,34 @@ test('a clip asked for in chat has its own 15 s spacing; turn and result proposa
   h.at(40000); assert.equal(chat(second, 'chat-3-same'), false, 'the same clip waits 30 s');
   assert.equal(chat(first, 'chat-3'), true, 'another clip 18 s after the last chat clip');
 });
+
+// The renderer prepares the next idle film while the current one plays (klippgranskning UPPSPELNING.md punkt 1).
+test('upcoming names the clip completed starts, and asking for it leaves the weighted and scheduled sequence unchanged', () => {
+  const configure = p => { p.base = createDefaultIdlePolicy().base.map(item => ({ ...item, durationMs: 1000, weight: 50 })); };
+  const a = fixture(configure), b = fixture(configure), early = fixture(configure);
+  for (let i = 0; i < 150; i++) {
+    a.finish();
+    const current = b.start(); b.at(b.now() + 1000);
+    const named = b.controller.upcoming(); assert.deepEqual(b.controller.upcoming(), named, 'chosen once per clip');
+    assert.equal(b.controller.completed(current.playId).clip.videoId, named.videoId);
+    // Asked at the first frame, as the renderer does: the schedule is read at the clip's policy end.
+    const first = early.start(), ahead = early.controller.upcoming(); early.at(early.now() + 1000);
+    assert.equal(early.controller.completed(first.playId).clip.videoId, ahead.videoId);
+  }
+  assert.deepEqual(a.starts.map(row => [row.at, row.videoId, row.kind]), b.starts.map(row => [row.at, row.videoId, row.kind]));
+  assert.ok(a.starts.some(row => row.kind === 'variant') && new Set(a.starts.map(row => row.videoId)).size > 2);
+  assert.deepEqual(early.starts.map(row => [row.at, row.videoId, row.kind]), a.starts.map(row => [row.at, row.videoId, row.kind]));
+});
+
+test('an accepted offer is named as the next clip; a ready speech names the repeated standard', () => {
+  const h = fixture(), c = h.controller, id = h.policy.variants[3].videoId;
+  assert.equal(c.upcoming(), null, 'nothing is named before the clip starts');
+  const base = h.start(); assert.notEqual(c.upcoming()?.videoId, id);
+  assert.equal(c.offerVariant({ videoId: id, requestId: 'next-1', expiresAt: 30000 }), true);
+  assert.deepEqual(c.upcoming(), { videoId: id });
+  h.at(1000); const played = c.completed(base.playId).clip; assert.deepEqual([played.videoId, played.reason], [id, 'openclaw']);
+  c.started(played.playId); assert.equal(c.upcoming().videoId, h.policy.base[0].videoId, 'a variant returns to the base');
+  c.updateScene({ speechReady: true }); const ready = c.snapshot().clip; c.started(ready.playId);
+  assert.deepEqual(c.upcoming(), { videoId: ready.videoId });
+  c.close(); assert.equal(c.upcoming(), null);
+});
