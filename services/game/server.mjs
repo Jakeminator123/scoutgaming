@@ -1073,6 +1073,9 @@ if (sharedRoomsEnabled) {
     origin:roomOrigins.origin,
     onError:()=>console.warn(JSON.stringify({event:'shared_room_runtime_unavailable'})),
     onCommandTiming:entry=>console.info(JSON.stringify({event:'shared_room_command_timing',...entry})),
+    // A plan timed without its lines' measured lengths: code unmeasured_lines or frozen_reserve, the room, lines and budget.
+    onPlanBudgetFallback:({code,roomId,configVersion,lines,budgetMs})=>console.warn(JSON.stringify({event:'shared_room_plan_budget_fallback',
+      code,roomId,configVersion,lines,budgetMs})),
   });
   sharedRoomCommand = createSharedRoomCommand({service:sharedRoomService,origin:roomOrigins.origin,
     engineOrigin:roomOrigins.engineOrigin});
