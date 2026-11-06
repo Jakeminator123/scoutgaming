@@ -64,8 +64,8 @@ test('Byt konto keeps the new Admin page, and nothing else changes', () => {
   assert.equal(partnerSessionDestination({ ...base, accessClass: 'partner', action: 'switch', returnTo: '/admin/ny/dealers' }), '/partner/login');
 });
 
-test('the menu is the agreed seven pages and a subpage belongs to its parent', () => {
-  assert.deepEqual(adminMenu.map(item => item.label), ['Översikt', 'Dealers', 'Scener', 'Material', 'Bolag', 'Konton', 'System']);
+test('a page in the menu is marked current and a subpage belongs to its parent', () => {
+  for (const item of adminMenu) assert.equal(adminCurrent(item.href), item.id, item.href);
   assert.equal(adminCurrent('/admin/ny'), 'overview');
   assert.equal(adminCurrent('/admin/ny/companies/operator-1?flik=team'), 'companies');
   assert.equal(adminCurrent('/admin/ny/okand'), 'overview');

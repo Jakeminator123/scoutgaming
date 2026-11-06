@@ -60,7 +60,7 @@ const FORBIDDEN = /milj[öo]|\blane\b|\brum\b|operatör|tilldelning|paket|versio
 function pageHtml(file, administration) {
   const ui = jsxRequire(import.meta.url)('../../components/portal/ui.tsx');
   return jsxRequire(import.meta.url, { '@/components/portal/ui': ui, '@/components/admin/admin-companies.mjs': companies,
-    '@/components/admin/table-publish': { TablePublish: ({ roomId }) => React.createElement('i', { 'data-publish': roomId }) },
+    '@/components/admin/table-publish-card': { TablePublish: ({ roomId }) => React.createElement('i', { 'data-publish': roomId }) },
     '@/lib/admin-pages': { readAdminCatalog: async () => ({ administration }) },
     'next/navigation': { notFound() { throw new Error('not-found'); } } })(file).default;
 }

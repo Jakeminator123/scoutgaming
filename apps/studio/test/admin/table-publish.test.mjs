@@ -10,7 +10,7 @@ process.env.NEXT_PUBLIC_LAB_BASE_PATH = '/studio';
 const require = createRequire(import.meta.url);
 const React = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
-const { TablePublishStatus } = jsxRequire(import.meta.url)('../../components/admin/table-publish.tsx');
+const { TablePublishStatus } = jsxRequire(import.meta.url)('../../components/admin/table-publish-card.tsx');
 
 const READ = '/studio/api/admin/room-release?operatorId=north&roomId=vip';
 const WRITE = '/studio/api/admin/operator-package';
