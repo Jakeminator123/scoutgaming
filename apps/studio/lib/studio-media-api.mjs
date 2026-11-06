@@ -243,9 +243,11 @@ export function createStudioMediaApi({repository, authorize, config, videoRegist
       }
       if (request.method === 'POST' && path === base) fail('studio_media_upload_not_ready');
       const id = path.startsWith(`${base}/`) ? path.slice(base.length+1) : null;
-      if (id && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id) && ['GET','HEAD'].includes(request.method)) {
+      // <id>/preview: a layer asset's card-sized picture (admin-media-response.mjs). Videos have none.
+      const media = id && /^([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})(\/preview)?$/.exec(id);
+      if (media && (!media[2] || baseOverride !== undefined) && ['GET','HEAD'].includes(request.method)) {
         if (typeof videoResponse !== 'function') fail('studio_media_registry_unavailable');
-        return await videoResponse(id,request);
+        return await videoResponse(media[1],request,{preview:Boolean(media[2])});
       }
       fail('studio_media_unknown',404);
     } catch (error) {
