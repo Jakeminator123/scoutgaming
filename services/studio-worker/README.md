@@ -43,7 +43,7 @@ Approllen ändrar aldrig status: en avbrytning är en rad i `studio_job_cancella
 ## Kön
 
 - **Hämtning.** Workern tar det äldsta köade jobbet av en typ den kör, med `FOR UPDATE SKIP LOCKED` i samma sats som raden blir `running` och `attempts` räknas upp. Två workers får aldrig samma jobb. En typ som workern inte känner till ligger kvar köad.
-- **Kedjor.** Ett jobb med `efter` i payload (snabbjobbet) hämtas först när det jobbet har lyckats; städningen avbryter köade jobb vars föregående jobb misslyckats eller avbrutits, led för led i samma varv.
+- **Kedjor.** Ett jobb med `efter` i payload (snabbjobbet) hämtas först när det jobbet har lyckats; städningen avbryter köade jobb vars föregående jobb misslyckats, avbrutits eller inte finns, led för led i samma varv.
 - **Livstecken.** Var 30:e sekund uppdateras `heartbeat_at` och `progress` (stegen). Varje skrivning efter hämtningen är inhägnad med `worker_id`, försöksnumret och `running`, så en worker vars jobb redan tagits över inte kan skriva över det.
 - **Avbrutet försök.** Ett körande jobb utan livstecken i `lease_seconds` köas igen när försök finns kvar (med väntan 30 s, 60 s, 120 s … högst 15 min) och blir annars `failed`; en begärd avbrytning vinner. Samma väntan gäller ett fel som får ett nytt försök: lagringsfel, tidsgränsen och nedstängning.
 - **Typernas gränser** står i kontraktet: `echo` har tre försök, lease 300 s och tidsgräns 120 s; `snabblage` är betalt och har **ett** försök, lease 900 s och tidsgräns 4 h. Ett betalt jobb startas aldrig om av sig självt; journalens PLAN och BETALT visar vad som redan har betalats innan någon köar steget igen.
