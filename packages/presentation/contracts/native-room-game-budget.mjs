@@ -14,13 +14,31 @@ const fail = () => { throw Object.assign(Error('native_room_sequence_unsupported
 // shoe transition): a line plays whole from its first frame, so its select, file
 // and start latency are not absorbed by the table clock as a late take's are.
 export const NATIVE_ROOM_CLIP_MARGIN_MS = 400;
+// Turn budget (Jakob 6 Nov 2026: "wait 15-20 s after I got a hand"): a spoken line whose measured length the
+// server does not hold is allowed this much, never the frozen reserve's two longest lines and placebets per
+// plan plus both shoe clips per card (34.5 s for four cards). The engine reads the lengths before each game
+// transaction, so this is a last resort, and the coordinator reports each use (onBudgetFallback).
+export const NATIVE_ROOM_UNMEASURED_LINE_MS = 5000;
 // 0 is a line that holds no plan: its standard is a silent gesture (nativeRoomSpeechDurations).
 const measuredLine = value => Number.isSafeInteger(value) && value >= 0 && value <= 60000;
+const lineLengths = (steps, speechMs) => steps.filter(event => event.type === 'speak')
+  .map(event => speechMs && typeof speechMs === 'object' && typeof event.line === 'string' && Object.hasOwn(speechMs, event.line) ? speechMs[event.line] : null);
 function spokenLengths(steps, speechMs) {
   if (!speechMs || typeof speechMs !== 'object') return null;
-  const lengths = steps.filter(event => event.type === 'speak')
-    .map(event => typeof event.line === 'string' && Object.hasOwn(speechMs, event.line) ? speechMs[event.line] : null);
+  const lengths = lineLengths(steps, speechMs);
   return lengths.every(measuredLine) ? lengths : null;
+}
+/** The spoken lines of this plan without a measured length: the plan is timed by the fallback allowance. */
+export function nativeRoomUnmeasuredLines(steps, speechMs) {
+  if (!Array.isArray(steps)) return [];
+  const spoken = steps.filter(event => event?.type === 'speak'), lengths = lineLengths(spoken, speechMs);
+  return spoken.filter((_, index) => !measuredLine(lengths[index])).map(event => event.line);
+}
+// The chain a speech plan plays: its film, each heard line once and clipMarginMs per clip.
+function spokenChainMs(timeline, heard, clipMarginMs) {
+  const clips = heard.length + timeline.steps.reduce((sum, step) => sum + 1 + (step.beforeMs > 0 ? 1 : 0) + (step.afterMs > 0 ? 1 : 0), 0);
+  // A plan without film (a line only) has no opening lead to keep.
+  return Math.ceil((timeline.steps.length ? timeline.realEndMs : 0) + heard.reduce((sum, ms) => sum + ms, 0) + clips * clipMarginMs);
 }
 
 // After the sequence guard, a speech-free v2 plan can use the same exact chain
@@ -31,42 +49,43 @@ function spokenLengths(steps, speechMs) {
 // config's own frozen package): that exact chain, each line once and
 // clipMarginMs per clip. Production 5 Nov 2026 (Vera, Orbit): the frozen reserve
 // leadMs + draws*cardMs counts two longest lines and placebets per plan and both
-// shoe clips per card, so a deal plan held 34.6 s for about 13 s of film. The
-// reserve stays the fallback for speech without measured lengths and older material.
+// shoe clips per card, so a deal plan held 34.6 s for about 13 s of film.
+// A line without a measured length (Jakob 6 Nov 2026: the first hand after an
+// engine restart waited about 20 s with every card down) gets the same chain
+// with NATIVE_ROOM_UNMEASURED_LINE_MS for that line, never more than the frozen
+// reserve. The reserve itself stays for older material without a film plan.
 export function nativeRoomSequenceDurationMs(material, steps, filmedChoices, { speechMs = null, clipMarginMs = NATIVE_ROOM_CLIP_MARGIN_MS } = {}) {
   if (!isNativeRoomMaterial(material)) return null;
   if (!Number.isSafeInteger(clipMarginMs) || clipMarginMs < 0 || clipMarginMs > 5000) throw new TypeError('Invalid clip margin');
   const speech=steps.some(event=>event.type==='speak'),spoken=speech?spokenLengths(steps,speechMs):null;
-  if(speech&&!spoken&&!filmedChoices?.length)return null;
   const planning = nativeRoomFilmedPlanning(material);
   if (!planning) return null;
+  const reserve=()=>material.leadMs+steps.filter(event=>event.type==='deal').length*material.cardMs;
   const timeline = planFilmedTimeline({ ...planning, events: steps, filmedChoices });
+  if(speech&&!spoken) {
+    // An incomplete chain was the frozen reserve's before; a selected take still has to plan whole.
+    if(!timeline.complete) { if(filmedChoices?.length)fail(); return reserve(); }
+    const baseline=filmedChoices?.length?planFilmedTimeline({...planning,events:steps,filmedChoices:[]}):timeline;
+    if(!baseline.complete)fail();
+    // The frozen worst case, plus a longer selected take's exact delta, stays the ceiling.
+    const ceiling=reserve()+Math.ceil(Math.max(0,timeline.realEndMs-baseline.realEndMs));
+    const heard=lineLengths(steps,speechMs).map(ms=>measuredLine(ms)?ms:NATIVE_ROOM_UNMEASURED_LINE_MS).filter(ms=>ms>0);
+    return Math.min(ceiling,spokenChainMs(timeline,heard,clipMarginMs));
+  }
   if (!timeline.complete) fail();
   const heard=spoken?.filter(ms=>ms>0)??[];
-  if(heard.length) {
-    const clips=heard.length+timeline.steps.reduce((sum,step)=>sum+1+(step.beforeMs>0?1:0)+(step.afterMs>0?1:0),0);
-    // A plan without film (a line only) has no opening lead to keep.
-    return Math.ceil((timeline.steps.length?timeline.realEndMs:0)+heard.reduce((sum,ms)=>sum+ms,0)+clips*clipMarginMs);
-  }
-  if(speech&&!spoken) {
-    const baseline=planFilmedTimeline({...planning,events:steps,filmedChoices:[]});
-    if(!baseline.complete)fail();
-    // Preserve the frozen worst-case speech allowance; a longer selected take
-    // adds its exact delta. A shorter style never shrinks that speech budget.
-    return material.leadMs+steps.filter(event=>event.type==='deal').length*material.cardMs
-      +Math.ceil(Math.max(0,timeline.realEndMs-baseline.realEndMs));
-  }
+  if(heard.length) return spokenChainMs(timeline,heard,clipMarginMs);
   // Only silent gestures (Jakob 6 Nov 2026: two 5 s gestures were half a hand's wait): the plan is not held by
   // them (nativeRoomSilentLines), so it is the speech-free chain on the table clock. A turn-only Stand has no media
   // to await: the committed snapshot already names the next active hand and the full action window starts at once.
   return timeline.steps.length ? Math.ceil(timeline.realEndMs) : 0;
 }
 
-/** The lines this plan skips: each answers 0, and every spoken line has a length. Otherwise the plan keeps its
- * gestures, and the reserve that has time for them. The coordinator stores this with the plan's budget. */
+/** The lines this plan skips: each answers 0, so its budget gave it no time, also beside a line timed by the
+ * unmeasured allowance. The coordinator stores this with the plan's budget. */
 export function nativeRoomSilentLines(steps, speechMs) {
-  const spoken = spokenLengths(steps, speechMs);
-  return spoken ? steps.filter(event => event.type === 'speak').filter((_, index) => spoken[index] === 0).map(event => event.line) : [];
+  const lengths = lineLengths(steps, speechMs);
+  return steps.filter(event => event.type === 'speak').filter((_, index) => lengths[index] === 0).map(event => event.line);
 }
 
 // Invoke on the actual complete public instruction list before committing a

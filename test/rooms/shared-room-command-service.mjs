@@ -7,6 +7,14 @@ import { EventEmitter } from 'node:events';
 import { createPostgresTableRuntime } from '../../services/game/games/blackjack/table/postgres-runtime.mjs';
 import { createMemoryTableStore } from '../fixtures/blackjack/table-memory-store.mjs';
 import { deterministicRandom } from '../fixtures/blackjack/deterministic-random.mjs';
+import { createHash } from 'node:crypto';
+import { nativeRoomMaterialFixture, withNativeFilmTransitions } from '../fixtures/native-room-game-material.mjs';
+import { resolveNativeRoomGameMaterial } from '../../packages/presentation/server/native-room-game-material.mjs';
+import { readPackagePresentation } from '../../packages/presentation/server/presentation-package.mjs';
+import { canonicalStudioJson } from '../../packages/studio-registry/server/document-contract.mjs';
+import { nativeRoomSpeechDurations } from '../../packages/presentation/server/native-room-speech-clips.mjs';
+import { NATIVE_ROOM_SPEECH_SLOTS, nativeRoomSequenceDurationMs } from '../../packages/presentation/contracts/native-room-game-budget.mjs';
+import { presentationForRow } from '../../services/game/games/blackjack/presentation/outbox-presentation.mjs';
 
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
 function fixture(t, hooks = {}) {
@@ -198,20 +206,21 @@ test('shutdown aborts and drains a shared presentation selection and refuses lat
 // Real service, coordinator, scheduler and read channel; only persistence/auth,
 // the presentation receiver and websocket carrier are isolated fixture ports.
 // This is no PostgreSQL, publication-policy or real media acceptance.
-async function walletFixture(t,{betMs=20000,onCommandTiming=null}={}) {
+async function walletFixture(t,{betMs=20000,onCommandTiming=null,config={},readPackage=null,onPlanBudgetFallback=null,transaction={inside:false}}={}) {
   const store=createMemoryTableStore(),revoked=new Set(),reads=[];let at=100000,n=0,runtime;
-  store.assertInstalled=async()=>{};store.test.fund('alice',100);store.test.fund('bob',100);store.test.publish('wallet-config',{betMs});
+  store.assertInstalled=async()=>{};store.test.fund('alice',100);store.test.fund('bob',100);store.test.publish('wallet-config',{betMs,...config});
   const origin='https://wallet.invalid';
   const valid=b=>!revoked.has(`${b.actorId}:${b.roomId}`);
   const service=createSharedRoomService({pool:{connect(){assert.fail('memory fixture must not use SQL');},query(){}},
-    walletMode:'demo',origin,engineOrigin:origin,scope:{environment:'test',workspaceId:'wallet'},onCommandTiming,
+    walletMode:'demo',origin,engineOrigin:origin,scope:{environment:'test',workspaceId:'wallet'},onCommandTiming,onPlanBudgetFallback,
     clock:{now:()=>at},random:deterministicRandom('wallet-fanout'),
-    repository:{async sharedTransaction(work){return work();}}}, {
+    repository:{async sharedTransaction(work){transaction.inside=true;try{return await work();}finally{transaction.inside=false;}}}}, {
     createAccess:()=>({
       async authorize(req,{roomId}) {const b={actorId:req.headers.get('cookie'),roomId,sessionId:'session-'+req.headers.get('cookie'),
         operatorId:'operator-a',packageRevision:1,expiresAt:Date.now()+60000};if(!valid(b))throw Object.assign(Error('revoked'),{statusCode:403});return b;},
       async revalidate(b) {reads.push([b.actorId,b.roomId]);return valid(b)?b:null;},
       async revalidateLocked(b) {if(!valid(b))throw Object.assign(Error('revoked'),{statusCode:403});return b;},
+      ...(readPackage?{readPackage}:{}),
     }),
     createReceiver:()=>({async assertInstalled(){},async sink(){return 'applied';},async current(roomId){
       const room=await store.read.room(roomId);return room?{roomId,ver:room.presentationVer,talkId:'talk-'+room.presentationVer,
@@ -302,4 +311,61 @@ test('an isolated room fault keeps the service ready; only a blocked room refuse
   await assert.rejects(h.command(undefined, { commandId: 'refill-2' }), { statusCode: 503, code: 'shared_room_unavailable' });
   assert.equal(h.state.writes, 1); assert.equal(h.trace.filter(step => step === 'begin').length, 1);
   assert.equal(h.service.health().ready, true, 'one blocked room never closes readiness for the other rooms');
+});
+
+// Turn budget (Jakob 6 Nov 2026: "a strange thing that one waits 15-20 s after I got a hand"). The lengths of a room's
+// lines lived only in the memory a socket's window read had filled, so a fresh engine (a restart or deploy, or a window
+// another instance delivered) timed the first plan on the frozen reserve: 34.6 s for four cards against 8.2 s of film.
+// This replica of Vera (every line a silent gesture) is read before the game transaction, by the command and the tick.
+function veraRoom() {
+  const f=withNativeFilmTransitions(nativeRoomMaterialFixture({dealerId:'vera-v1',copyOf:'paow',silentGestureSlots:[...NATIVE_ROOM_SPEECH_SLOTS],gestureFrames:121}),
+    {frames:{toShoe:21,fromShoe:21}});
+  const material=resolveNativeRoomGameMaterial(f.input,{version:2}),pack=f.input.package;
+  const config={roomId:'room-a',operatorId:pack.operatorId,packageRevision:pack.revision,language:material.language,material,leadMs:material.leadMs,cardMs:material.cardMs,
+    presentationHash:createHash('sha256').update(canonicalStudioJson(readPackagePresentation(pack))).digest('hex')};
+  return {material,pack,config,durations:nativeRoomSpeechDurations({package:pack,config:{...config,configVersion:'wallet-config'}})};
+}
+async function coldDeal(t,{start,failing=false}) {
+  const room=veraRoom(),transaction={inside:false},packageReads=[],fallbacks=[];
+  const h=await walletFixture(t,{config:room.config,transaction,onPlanBudgetFallback:entry=>fallbacks.push(entry),
+    readPackage:async(operatorId,revision)=>{packageReads.push({operatorId,revision,inside:transaction.inside});
+      if(failing)throw Error('package read down');return room.pack;}});
+  await h.join();await h.bet();
+  h.store.test.mutateRoom('room-a',r=>{const ranks=['10','7','10','10'];r.game.shoe.cards.splice(-ranks.length,ranks.length,
+    ...ranks.map((r,i)=>({r,s:['♠','♦','♥','♣'][i%4],serial:900+i})).reverse());});
+  let s=await h.runtime.coordinator.snapshot('room-a','alice');
+  if(start==='ready')await h.send('ready',{windowId:s.windowId});
+  else{h.at=s.deadline;await h.runtime.pump();}
+  s=await h.runtime.coordinator.snapshot('room-a','alice');
+  const plan=presentationForRow(h.store.test.outbox().filter(row=>row.payload.presentation.kind==='plan').at(-1));
+  return {...room,h,s,plan,packageReads,fallbacks};
+}
+
+test('a fresh engine times the first hand on the room\'s real line lengths, from Redo and from the betting deadline alike',async t=>{
+  for(const start of ['ready','deadline']) {
+    const {s,plan,material,durations,pack,packageReads,fallbacks}=await coldDeal(t,{start});
+    assert.equal(s.phase,'round',start);
+    assert.deepEqual(plan.events.map(event=>event.type+(event.line?':'+event.line:'')).join(),'speak:goodluck,deal,deal,deal,deal,turn');
+    // Warm: the budget the same plan gets when the lengths are already in memory (a socket read the window first).
+    const warm=nativeRoomSequenceDurationMs(material,plan.events,undefined,{speechMs:durations});
+    assert.equal(warm,8155,'the film alone: goodluck is a silent gesture');
+    assert.equal(s.plan.turnAt-s.plan.startAt,warm,start+': the cold engine opens the decision with the last card, as a warm one does');
+    assert.equal(s.actionDeadline,s.plan.turnAt+15000,'the decision window is unchanged');
+    assert.deepEqual(plan.events.filter(event=>event.type==='speak').map(event=>[event.line,event.silent??false]),[['goodluck',true]],'the gesture is skipped');
+    assert.ok(packageReads.length>=1&&packageReads.every(read=>read.inside===false&&read.operatorId===pack.operatorId&&read.revision===pack.revision),
+      start+': the package is read outside the game transaction');
+    assert.deepEqual(fallbacks,[],'no plan fell back');
+  }
+});
+
+test('without the package the first hand gets the bounded allowance, never the 34.6 s reserve, and the fallback is logged with a closed code',async t=>{
+  for(const start of ['ready','deadline']) {
+    const {s,plan,material,fallbacks}=await coldDeal(t,{start,failing:true});
+    const reserve=material.leadMs+4*material.cardMs,budget=s.plan.turnAt-s.plan.startAt;
+    assert.equal(reserve,34610);
+    assert.equal(budget,nativeRoomSequenceDurationMs(material,plan.events),start);
+    assert.ok(budget<reserve/2,start+': '+budget);
+    assert.deepEqual(fallbacks.map(({code,roomId,configVersion,lines,budgetMs})=>({code,roomId,configVersion,lines:[...lines],budgetMs})),
+      [{code:'unmeasured_lines',roomId:'room-a',configVersion:'wallet-config',lines:['goodluck'],budgetMs:budget}]);
+  }
 });
