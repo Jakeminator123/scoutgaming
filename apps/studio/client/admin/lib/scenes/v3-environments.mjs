@@ -57,12 +57,12 @@ const percent = rect => { const box = stillRectPercent(rect); return {left:box.l
  * A version's card picture, drawn as the older environments' cards (scene-cover.tsx) with the compositor's still geometry:
  * its background cover-fitted on a computer screen and its table graphics at the measured binding (the table manifest's
  * transform on its scene canvas, as Dealer Studio's preview draws it), else at the default placement. Images only, read
- * through the version (GET /api/forge/<dealer>/studio/<version>/<role>); Dealer Studio keeps no picture of its preview.
+ * through the version at card size (GET /api/forge/<dealer>/studio/<version>/<role>/preview); Dealer Studio keeps no picture of its preview.
  */
 export function versionCover(dealerId, version) {
   const image = role => { const material = version?.[role]; return material && String(material.contentType ?? '').startsWith('image/') ? material : null; };
   const background = image('background'), table = image('table');
-  const url = role => '/api/forge/' + encodeURIComponent(dealerId) + '/studio/' + encodeURIComponent(version.id) + '/' + role;
+  const url = role => '/api/forge/' + encodeURIComponent(dealerId) + '/studio/' + encodeURIComponent(version.id) + '/' + role + '/preview';
   const still = desktopSceneStill({background, table}), rect = role => still.layers.find(layer => layer.role === role)?.rect;
   const binding = version?.manifests?.table?.binding, transform = Array.isArray(binding?.transform) && binding.transform.length === 6 ? [...binding.transform] : null;
   const canvas = [binding?.sceneCanvas?.width, binding?.sceneCanvas?.height].every(n => Number.isFinite(n) && n > 0) ? [binding.sceneCanvas.width, binding.sceneCanvas.height] : [1920, 1080];

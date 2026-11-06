@@ -3,6 +3,7 @@ import { studioNativeRuntime, nativeStudioErrorResponse } from './studio-native-
 import { getPrivateMedia } from './cloud-media-store.mjs';
 import { validateLayerAsset } from '../../../packages/presentation/contracts/presentation-layers.mjs';
 import {createLayerAssetDeletion} from './layer-asset-deletion.mjs';
+import {adminMediaPreview,adminMediaResponse} from './admin-media-response.mjs';
 
 // Reuse the native media endpoint's session, scope, origin, bounded body and
 // re-authorization checks. No unauthenticated path can expose the private library.
@@ -11,11 +12,12 @@ export function createLayerAssetApi(runtime, {privateMedia = getPrivateMedia} = 
   const media = createStudioMediaApi({...runtime, uploads:runtime.layerUploads,
     layerDeletion:runtime.layerDeletion??createLayerAssetDeletion({repository:runtime.repository,mutationTransaction:runtime.mutationTransaction}),
     videoRegistry: async () => ({assets:(await runtime.repository.readDocument('project'))?.value.layerAssets ?? []}),
-    videoResponse: async (id, request) => {
+    videoResponse: async (id, request, {preview = false} = {}) => {
       const asset = (await runtime.repository.readDocument('project'))?.value.layerAssets?.find(row => row.id === id);
-      if (!asset) return new Response(null,{status:404});
+      if (!asset) return new Response(null,{status:404,headers:{'Cache-Control':'private, no-store','Vary':'Cookie'}});
       const {pathname,sha256,size,contentType} = validateLayerAsset(asset);
-      return privateMedia({provider:'vercel-blob',pathname,sha256,size,contentType},request);
+      const record = {provider:'vercel-blob',pathname,sha256,size,contentType}, read = lookup => privateMedia(record,lookup);
+      return preview ? adminMediaPreview(read,request,record) : adminMediaResponse(read,request,record);
     }, baseOverride:`${base}/layer-assets`});
   return media;
 }

@@ -7,7 +7,7 @@ import type { LobbyMediaAutoHook } from './dealers/dealer-lobby-media-api.mjs';
 export function createStudioMediaApi(options: {
   repository?: any; authorize(request: Request): Promise<NativeStudioSession>;
   config: NativeStudioConfiguration; videoRegistry?(): Promise<VideoRegistry>;
-  videoResponse?(id: string, request: Request): Promise<Response>;
+  videoResponse?(id: string, request: Request, options?: {preview: boolean}): Promise<Response>;
   uploads?: StudioUploads;
   mediaDeletion?: {check(body:any):Promise<any>;remove(body:any,context:any):Promise<any>};
   inspectMediaTiming?(record: any, options: {signal: AbortSignal}): Promise<MediaTiming>;
