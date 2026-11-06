@@ -3,10 +3,10 @@ import {suitColor} from './renderer-support.js';
 import { svgNode } from './renderer-support.js';
 import { total, totalLabel } from './renderer-support.js';
 import { faceAtTime, triangleMatrices } from './card-face-projection.js';
-import { DEAL_CONTACT, cardPose, feltMatrix, dealerFanOffset, splitHandAnchor } from './card-table-layout.js';
+import { DEAL_CONTACT, FILMED_GLIDE, cardPose, feltMatrix, dealerFanOffset, splitHandAnchor } from './card-table-layout.js';
 import { dealerHandClip } from './dealer-hand-occlusion.js';
 import { filmedFaceAtTime } from '../../../../packages/presentation/contracts/filmed-profile.mjs';
-import { projectFilmedFace } from './filmed-table-projection.mjs';
+import { filmedTrackLean, projectFilmedFace } from './filmed-table-projection.mjs';
 
 // One stable SVG node per server-issued draw. Motion is driven by source frames.
 export function createGameCards(svg, manifest, {dealerLabel='Dealer',filmedProfile=null}={}) {
@@ -67,10 +67,12 @@ export function createGameCards(svg, manifest, {dealerLabel='Dealer',filmedProfi
       const incoming = deal ? hand.cards.findIndex(c => c.shoeDraw === deal.draw) : -1;
       // Before the incoming card becomes visible, reserve its eventual last slot.
       const count = hand.cards.length + (deal && incoming < 0 ? 1 : 0);
+      // A filmed card moves the others by its own clock: the dealer's upcard steps aside as far as her card has travelled.
+      const glide = deal?.filmed ? {...FILMED_GLIDE, ...(hand.seat === 'dealer' ? {progress: filmedTrackLean(deal.filmed.profile, deal.filmed.take, deal.time)} : {})} : {};
       hand.cards.forEach((card, index) => {
         const pose = cardPose({ index, count, anchor, width,
           incomingIndex: deal ? (incoming < 0 ? count - 1 : incoming) : -1,
-          time: deal?.time, contact: deal?.contact, splitCount: hand.splitCount, seat: hand.seat, depth:cardViewDepth(cardView),fanSpread });
+          time: deal?.time, contact: deal?.contact, splitCount: hand.splitCount, seat: hand.seat, depth:cardViewDepth(cardView),fanSpread, ...glide });
         const entry = nodes.get(card.shoeDraw);
         // Layout anchors belong to the current parent plane. Interpolating an
         // old local pose after that plane changes moves a settled card away

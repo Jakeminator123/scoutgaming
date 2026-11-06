@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DRAGAN_KEVIN_PROFILE as profile } from '../../../packages/presentation/contracts/filmed-profiles/kevin-dragan-f15b2af1.mjs';
 import { filmedFaceAtTime } from '../../../packages/presentation/contracts/filmed-profile.mjs';
-import { filmedTableBinding, filmedTransferTiming, projectFilmedFace } from '../../../services/game/public/card-presentation/filmed-table-projection.mjs';
+import { filmRectOnFrame } from '../../../packages/presentation/contracts/dealer-framing.mjs';
+import { filmedPropRect, filmedTableBinding, filmedTrackLean, filmedTransferTiming, projectFilmedFace } from '../../../services/game/public/card-presentation/filmed-table-projection.mjs';
 
 function projection(boxes = [0,1,2,3,4,5,6]) {
   return {x:40,y:320,scale:.4,adjusted:true,boxes,
@@ -46,28 +47,65 @@ test('every exact tracked take stays on dealer film before release even when boa
   }
 });
 
-test('release cue freezes the final source quad and settles at the selected table card by the exact final frame',()=>{
+test('the card leans into its place along the track and stands there at the release cue',()=>{
   const take=profile.takes.find(t=>t.key==='4:base'),binding=filmedTableBinding(profile,projection()),pose={x:640,y:350};
-  const timing=filmedTransferTiming(profile,take),face=filmedFaceAtTime(profile,take,timing.release/24);
-  const start=projectFilmedFace(profile,take,face,binding,pose,timing.release/24,63,85);
-  const almost=projectFilmedFace(profile,take,face,binding,pose,(timing.end-1)/24,63,85);
-  const target=[[-31.5,-42.5],[31.5,-42.5],[31.5,42.5],[-31.5,42.5]];
-  assert.deepEqual(start.q,start.p);assert.deepEqual(start.q,start.body);
-  for(let i=0;i<4;i++)for(let axis=0;axis<2;axis++)assert.ok(Math.abs(almost.q[i][axis]-target[i][axis])<Math.abs(start.q[i][axis]-target[i][axis]));
+  const timing=filmedTransferTiming(profile,take),target=[[-31.5,-42.5],[31.5,-42.5],[31.5,42.5],[-31.5,42.5]];
+  const at=frame=>projectFilmedFace(profile,take,filmedFaceAtTime(profile,take,frame/24),binding,pose,frame/24,63,85);
+  const gap=frame=>Math.max(...at(frame).q.flatMap((p,i)=>p.map((v,axis)=>Math.abs(v-target[i][axis]))));
+  assert.deepEqual(at(timing.release).q,target);assert.deepEqual(at(timing.release).p,target);assert.deepEqual(at(timing.release).body,target);
+  assert.deepEqual(at(timing.end-1).q,target);
+  assert.ok(gap(timing.release-1)<gap(take.firstFaceFrame),'it comes closer on the way');
+  const face=filmedFaceAtTime(profile,take,timing.release/24);
   assert.equal(projectFilmedFace(profile,take,face,binding,pose,timing.end/24,63,85),null);
   assert.equal(filmedTransferTiming(profile,{...take,clearFrame:take.frames-1}),null);
   assert.equal(projectFilmedFace(profile,take,{...face,q:[[NaN,0]]},binding,pose,1,63,85),null);
 });
 
-test('card view invalidates a filmed binding and flattens only the post-release destination',()=>{
+test('the lean is the track travelled: nothing at the first face, all at the release, and it never goes back',()=>{
+  for(const take of profile.takes.filter(t=>profile.tracks[t.track]&&filmedTransferTiming(profile,t))){
+    const timing=filmedTransferTiming(profile,take),values=[];
+    for(let frame=0;frame<=timing.release;frame++)values.push(filmedTrackLean(profile,take,frame/24));
+    assert.equal(values[0],0,take.key);assert.equal(values.at(-1),1,take.key);
+    values.forEach((v,i)=>assert.ok(!i||v>=values[i-1],take.key));
+  }
+  assert.equal(filmedTrackLean(profile,{key:'none'},1),1,'without a track nothing is left to wait for');
+});
+
+test('card view invalidates a filmed binding and sets the shape the card leans into',()=>{
   const p=projection(),raised=filmedTableBinding(profile,p);p.cardView='table';const flat=filmedTableBinding(profile,p);
   assert.notEqual(flat.key,raised.key);
   const take=profile.takes.find(t=>t.key==='4:base'),timing=filmedTransferTiming(profile,take),pose={x:640,y:350};
-  const face=filmedFaceAtTime(profile,take,timing.release/24);
-  const before=projectFilmedFace(profile,take,face,flat,pose,(timing.release-1)/24,63,85,.62);
-  assert.deepEqual(before,projectFilmedFace(profile,take,face,flat,pose,(timing.release-1)/24,63,85,1));
-  const almost=projectFilmedFace(profile,take,face,flat,pose,(timing.end-1)/24,63,85,.62);
-  const initial=projectFilmedFace(profile,take,face,flat,pose,timing.release/24,63,85,.62);
-  const target=[[-31.5,-26.35],[31.5,-26.35],[31.5,26.35],[-31.5,26.35]];
-  for(let i=0;i<4;i++)for(let axis=0;axis<2;axis++)assert.ok(Math.abs(almost.q[i][axis]-target[i][axis])<Math.abs(initial.q[i][axis]-target[i][axis]));
+  const face=filmedFaceAtTime(profile,take,take.firstFaceFrame/24);
+  assert.deepEqual(projectFilmedFace(profile,take,face,flat,pose,take.firstFaceFrame/24,63,85,.62),projectFilmedFace(profile,take,face,flat,pose,take.firstFaceFrame/24,63,85,1));
+  assert.deepEqual(projectFilmedFace(profile,take,face,flat,pose,timing.release/24,63,85,.62).q,[[-31.5,-26.35],[31.5,-26.35],[31.5,26.35],[-31.5,26.35]]);
+});
+
+test('the filmed card is cut on its track and at rest, never before the game face takes over',()=>{
+  const take=profile.takes.find(t=>t.key==='4:i'),{fps}=profile.plane,origin=profile.positions['4'],{width,height}=profile.card;
+  assert.equal(filmedPropRect(profile,take,0),null);
+  const rest=filmedPropRect(profile,take,(take.frames-1)/fps);
+  assert.ok(rest.x<origin.cx-width/2&&rest.x+rest.width>origin.cx+width/2&&rest.y<origin.cy-height/2&&rest.y+rest.height>origin.cy+height/2);
+  for(const key of ['hole:base','flip:base']){
+    const row=profile.takes.find(t=>t.key===key);if(!row)continue;
+    const spot=filmedPropRect(profile,row,(row.frames-1)/fps),dealer=profile.positions.dealer;
+    assert.ok(spot.x<dealer.cx&&spot.x+spot.width>dealer.cx&&spot.y<dealer.cy&&spot.y+spot.height>dealer.cy,key);
+  }
+});
+
+test('a card still tilted in the hand is left alone, and a measured profile has only its landing',()=>{
+  const take=profile.takes.find(t=>t.key==='4:base'),{fps}=profile.plane,frame=take.offsetFrames;
+  const tilted=[[0,-50],[50,0],[0,50],[-50,0]],flat=[[-40,-50],[40,-50],[40,50],[-40,50]];
+  const withQuad=q=>({...profile,tracks:{...profile.tracks,[take.track]:{firstFrame:0,frames:[{q,p:q,body:q,paper:[235,235,235]}]}}});
+  const early={...take,landFrame:frame+5};
+  assert.equal(filmedPropRect(withQuad(tilted),early,frame/fps),null);
+  assert.deepEqual(filmedPropRect(withQuad(flat),early,frame/fps),{x:profile.positions['4'].cx-45,y:profile.positions['4'].cy-55,width:90,height:110});
+  assert.equal(filmedPropRect(profile,take,(take.landFrame-1)/fps,{measuredLanding:true}),null);
+  assert.equal(filmedPropRect(profile,take,take.landFrame/fps,{measuredLanding:true}).width,profile.card.width+10);
+});
+
+test('a rectangle in the film plane lands where the frame draws the film, klippassning included',()=>{
+  const plane={width:1080,height:1920},box={x:500,y:800,width:80,height:120};
+  assert.deepEqual(filmRectOnFrame(box,plane,1080,1920,1920,1080),{x:656.25+500*.5625,y:800*.5625,width:45,height:67.5});
+  const fit={schemaVersion:1,plane:{...plane,fps:24},lead:0,cuts:[],fits:[[2,0,0]]};
+  assert.deepEqual(filmRectOnFrame(box,plane,1080,1920,1920,1080,undefined,fit,0),{x:656.25+500*1.125,y:800*1.125,width:90,height:135});
 });
