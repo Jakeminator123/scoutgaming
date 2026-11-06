@@ -10,6 +10,8 @@ import type { BackgroundDoc, ChairDoc, CoordinateDoc, CoordinateLists, DealerDoc
 import { KINDS } from '../lib/coordinates/validate.mjs';
 import { buildEventSchedule, chairMoving, eventAt, hashSeed, interactiveState, withManualEvent, type ScheduledEvent } from './clock.mjs';
 import { StudioScene, LAYERS, computeGeometry, type LayerName } from './StudioScene';
+import type { DealerPlayback } from './DealerLayer';
+import { msToFrame } from './timeline.mjs';
 import type { Selection } from './EditHandles';
 import type { InteractAction } from './PhotoBackground';
 import { Library, type LibraryTab } from './panels/Library';
@@ -122,14 +124,24 @@ export function StudioWorkspace({ lists, index, initialScene, dock, links, runwa
     const timer = moving ? 0 : window.setInterval(() => setLiveMs(liveNow()), 1000);
     return () => { cancelAnimationFrame(frame); clearInterval(timer); };
   }, [mode, moving, liveNow]);
-  // Fast tid med Spela: spelhuvudet följer verklig tid, varvar vid slutet.
+  // Fast tid med Spela: spelhuvudet följer verklig tid, varvar vid slutet. Klockan är läget `ms` vid
+  // performance-tiden `at`; dealern läser den direkt (dealerPlayback) och spelar klippen mot den,
+  // scenen ritas om när rutan byts (24 gånger/s). Ett flyttat spelhuvud sätter om klockan.
+  const playClock = useRef({ at: 0, ms: 0 });
+  const fixedNow = useRef(fixedMs);
+  fixedNow.current = fixedMs;
+  const durationMs = Math.max(1, timeline.durationMs);
+  const clockMs = useCallback(() => { const c = playClock.current; return ((c.ms + performance.now() - c.at) % durationMs + durationMs) % durationMs; }, [durationMs]);
+  const setTime = (ms: number) => { setFixedMs(ms); playClock.current = { at: performance.now(), ms }; };
   useEffect(() => {
     if (mode !== 'fixed' || !playing) return;
-    let frame = 0, last = performance.now();
-    const tick = (now: number) => { const dt = now - last; last = now; setFixedMs(ms => (ms + dt) % Math.max(1, timeline.durationMs)); frame = requestAnimationFrame(tick); };
+    playClock.current = { at: performance.now(), ms: fixedNow.current };
+    let frame = 0, shown = -1;
+    const tick = () => { const ms = clockMs(), f = msToFrame(ms, timeline.fps); if (f !== shown) { shown = f; setFixedMs(ms); } frame = requestAnimationFrame(tick); };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [mode, playing, timeline.durationMs]);
+  }, [mode, playing, clockMs, timeline.fps]);
+  const dealerPlayback = useMemo<DealerPlayback | null>(() => mode === 'fixed' && playing ? { timeline, clock: clockMs } : null, [mode, playing, timeline, clockMs]);
   // Ett valt block som inte längre finns (annan dealer eller scen) släpps.
   useEffect(() => { if (block !== null && block >= timeline.items.length) setBlock(null); }, [block, timeline.items.length]);
   // Efter Använd för ett dealerklipp: välj blocket med klippet, annars ett block i samma fack.
@@ -161,7 +173,7 @@ export function StudioWorkspace({ lists, index, initialScene, dock, links, runwa
     setIds({ background: s.background, table: s.table, chair: s.chair ?? null, dealer: s.dealer ?? null });
     setLayout(s.view ?? 'desktop'); setTableFront(s.tableFront ?? false);
     setEvents(s.events ? { ...s.events, ids: s.events.ids ?? [] } : { auto: false, pace: 'calm', ids: [] });
-    setInteractive(interactiveState(s.interactive)); setFixedMs(0); setManual([]);
+    setInteractive(interactiveState(s.interactive)); setTime(0); setManual([]);
   };
   const pick = (kind: Exclude<LibraryTab, 'scene'>, id: string | null) => { setIds(value => ({ ...value, [kind]: id })); setSelection(kind); if (kind === 'dealer') setBlock(null); };
 
@@ -318,7 +330,7 @@ export function StudioWorkspace({ lists, index, initialScene, dock, links, runwa
         </div>
         <div className="vs-stage" data-layout={layout}>
           {background || table ? <StudioScene background={background} table={table} chair={chair} dealer={dealer} layout={layout} tableFront={tableFront} mode={mode}
-            timeMs={timeMs} schedule={schedule} interactive={interactive} onInteract={onInteract} dealerFixed={dealerFixed} dealerFit={activeFit} measure={measure}
+            timeMs={timeMs} schedule={schedule} interactive={interactive} onInteract={onInteract} dealerFixed={dealerFixed} dealerPlayback={dealerPlayback} dealerFit={activeFit} measure={measure}
             hidden={hidden} paused={reduced} selection={selection} selectedSeat={selection === 'table' ? seat : null}
             edits={{ onTable: edit<TableDoc>('table'), onChair: edit<ChairDoc>('chair'), onDealer: edit<DealerDoc>('dealer'), onSeat: setSeat }} />
             : <p className="vs-empty">Ingen bakgrund eller bordsgrafik finns i coordinates/.</p>}
@@ -335,7 +347,7 @@ export function StudioWorkspace({ lists, index, initialScene, dock, links, runwa
           <label className="vs-check"><input type="checkbox" checked={tableFront} onChange={event => setTableFront(event.target.checked)} /> Bordet framför dealern</label>
         </div>
         <TimelinePanel timeline={timeline} schedule={schedule} labels={background?.eventLabels} mode={mode} onMode={value => { setMode(value); if (value === 'live') { setPlaying(false); setLiveMs(liveNow()); } }}
-          timeMs={timeMs} onTime={ms => { setFixedMs(ms); }} playing={playing} onPlaying={setPlaying} hasDealer={Boolean(dealer)}
+          timeMs={timeMs} onTime={setTime} playing={playing} onPlaying={setPlaying} hasDealer={Boolean(dealer)}
           selected={block} onSelect={index => { setBlock(index); if (index !== null) setSelection('dealer'); }} />
         <EventsPanel background={background} settings={events} onSettings={setEvents} onPlay={playEvent} current={currentEvent?.id ?? null} />
         {dock}
