@@ -56,11 +56,12 @@ export function proofRooms({ operators, rooms }) {
     company: operators.find(item => item.id === row.operatorId)?.name ?? 'Okänt bolag', href: `${systemHref}?spelbord=${encodeURIComponent(row.id)}#spelintegritet` }));
 }
 
+// Läsarens orsak när bara det begränsade fönstret överskrids och den kontrollerade delen är hel.
+const WINDOW_ONLY = 'Audit exceeds the bounded verification window';
 /**
  * Spelintegriteten för ett spelbord ur A:shared-table-proof, eller null när svaret inte stämmer med spelbordet.
  * @returns {{ tone: 'ok' | 'warn' | 'danger', label: string, checked: number, total: number, shoes: number, closed: number, open: number } | null}
  */
-const WINDOW_ONLY = 'Audit exceeds the bounded verification window';
 export function proofStatus(payload, roomId) {
   if (!payload || payload.roomId !== roomId || !Array.isArray(payload.shoes) || typeof payload.chain?.ok !== 'boolean' || typeof payload.chain?.complete !== 'boolean') return null;
   const checked = wholeNumber(payload.chain.count), total = wholeNumber(payload.chain.total);
