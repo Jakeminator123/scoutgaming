@@ -38,7 +38,8 @@ export function TimelinePanel({ timeline, schedule, labels, mode, onMode, timeMs
       <button type="button" className="vs-play" aria-label={mode === 'fixed' && playing ? 'Pausa sekvensen' : 'Spela sekvensen'} aria-pressed={mode === 'fixed' && playing} onClick={play} disabled={!timeline.items.length}>
         {mode === 'fixed' && playing ? <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M7 5h4v14H7zM13 5h4v14h-4z" /></svg> : <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M7 5l12 7-12 7z" /></svg>}
       </button>
-      <span className="vs-timeline-title">Tidslinje · klippkartan</span>
+      <span className="vs-timecode">{mode === 'live' ? <><span className="vs-tally" aria-hidden="true" />Live</> : formatTime(timeMs)}</span>
+      <span className="vs-timeline-title">Tidslinje</span>
       <span className="vs-muted vs-small-text">{timeline.items.length} klipp · {timeline.fps} fps{timeline.blendFrames ? ` · övergång ${timeline.blendFrames} rutor` : ''}</span>
       {breaks.length > 0 && <span className="vs-chain-warning" role="status"><span aria-hidden="true">!</span>Poskedjan bryts {breaks.length === 1 ? 'på ett ställe' : `på ${breaks.length} ställen`}</span>}
       <span className="vs-grow" />

@@ -23,7 +23,7 @@
 .header { display: grid; gap: 4px; }
 .eyebrow { margin: 0; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--gp-muted); }
 .titleRow { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.title { margin: 0; font-family: var(--sg-font-display, inherit); font-size: 28px; }
+.title { margin: 0; font-family: var(--sg-font-display, inherit); font-size: 64px; font-weight: 800; line-height: 1; letter-spacing: .01em; text-transform: uppercase; }
 .compactTitle { margin: 0; font-size: 16px; }
 .intro { margin: 0; color: var(--gp-muted); max-width: 70ch; }
 

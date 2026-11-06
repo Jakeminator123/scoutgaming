@@ -1,0 +1,70 @@
+/* Startsidan: scenen i helbild med titeln över, sedan vägarna in i studion. Tokens i scene/studio.css. */
+.page { position: relative; isolation: isolate; min-height: 100vh; color: var(--vs-text); font-family: var(--vs-font-text); }
+.page :focus-visible { outline: 2px solid var(--vs-focus); outline-offset: 2px; }
+
+.hero { position: relative; height: 100dvh; min-height: 640px; overflow: hidden; display: flex; flex-direction: column; }
+/* Scenen täcker rutan som en bild med object-fit: cover och går inte att klicka i här. */
+.stage { position: absolute; inset: 0; overflow: hidden; pointer-events: none; animation: lift 1.6s cubic-bezier(.2, .7, .2, 1) both; }
+.frame { position: absolute; left: 50%; top: 50%; width: max(100%, calc(100dvh * 16 / 9)); aspect-ratio: 16 / 9; transform: translate(-50%, -50%); }
+@keyframes lift { from { opacity: 0; transform: scale(1.04); } }
+.shade { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, rgba(8, 8, 11, .9) 0, rgba(8, 8, 11, .55) 30%, transparent 56%), linear-gradient(0deg, var(--vs-bg) 0, rgba(8, 8, 11, .75) 18%, transparent 46%), linear-gradient(180deg, rgba(8, 8, 11, .75) 0, transparent 16%); }
+.top { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 16px clamp(20px, 3vw, 44px); }
+
+.copy { position: relative; margin-top: auto; padding: 0 clamp(20px, 3vw, 44px) 22px; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
+.kicker { display: inline-flex; align-items: center; gap: 8px; margin: 0; font: 500 12px var(--vs-font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--vs-text); text-shadow: 0 1px 6px #000; }
+.title { margin: 0; font: 900 clamp(84px, 15.5vh, 190px)/.84 var(--vs-font-display); letter-spacing: .005em; text-transform: uppercase; text-shadow: 0 6px 40px rgba(0, 0, 0, .55); }
+.lead { margin: 0; max-width: 430px; font-size: 18px; line-height: 1.45; color: var(--vs-text); text-shadow: 0 1px 10px #000; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
+.primary, .ghost { display: inline-flex; align-items: center; gap: 10px; min-height: 50px; padding: 0 22px; box-sizing: border-box; border-radius: var(--vs-radius); font-size: 16px; font-weight: 700; text-decoration: none; transition: transform .15s, background-color .15s, box-shadow .2s; }
+.primary { background: var(--vs-accent); color: var(--vs-on-accent); }
+.primary:hover { background: var(--vs-accent-hover); color: var(--vs-on-accent); box-shadow: 0 0 34px -6px var(--vs-accent); transform: translateY(-1px); }
+.ghost { border: 1px solid rgba(255, 255, 255, .34); background: rgba(8, 8, 11, .35); color: var(--vs-text); }
+.ghost:hover { background: rgba(255, 255, 255, .14); color: var(--vs-text); }
+
+.reel { position: relative; display: flex; gap: 10px; margin: 0; padding: 4px clamp(20px, 3vw, 44px) 20px; list-style: none; overflow-x: auto; scrollbar-width: none; }
+.reel li { flex: 0 0 auto; }
+.poster { display: flex; flex-direction: column; gap: 7px; width: clamp(150px, 13vw, 214px); padding: 0; border: 0; background: none; color: var(--vs-muted); font: inherit; text-align: left; cursor: pointer; }
+.posterImage { position: relative; display: block; aspect-ratio: 16 / 9; border-radius: var(--vs-radius); overflow: hidden; background: #0C0C10; box-shadow: inset 0 0 0 1px var(--vs-line); transition: transform .25s cubic-bezier(.2, .7, .2, 1), box-shadow .2s; }
+.posterImage svg { display: block; width: 100%; height: 100%; }
+.poster:hover { color: var(--vs-text); }
+.poster:hover .posterImage { transform: translateY(-3px); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .4), 0 12px 30px -10px #000; }
+.poster[aria-pressed="true"] { color: var(--vs-text); }
+.poster[aria-pressed="true"] .posterImage { box-shadow: 0 0 0 2px var(--vs-accent), 0 0 26px -4px var(--vs-accent); }
+.posterTitle { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Vägarna in: stora rader som affischtext. */
+.doors { position: relative; padding: 40px clamp(20px, 3vw, 44px) 24px; background: var(--vs-bg); }
+.door { display: grid; grid-template-columns: 64px minmax(0, 1.1fr) minmax(0, 1fr) 40px; align-items: center; gap: 16px; padding: 18px 0; border-top: 1px solid var(--vs-line-soft); color: var(--vs-text); text-decoration: none; transition: color .15s, padding-left .25s cubic-bezier(.2, .7, .2, 1); }
+.door:last-child { border-bottom: 1px solid var(--vs-line-soft); }
+.door:hover { color: var(--vs-accent); padding-left: 14px; }
+.doorNo { font: 500 12px var(--vs-font-mono); letter-spacing: .1em; color: var(--vs-faint); }
+.doorName { font: 800 clamp(44px, 6.4vw, 92px)/.95 var(--vs-font-display); letter-spacing: .01em; text-transform: uppercase; }
+.doorText { color: var(--vs-muted); font-size: 16px; line-height: 1.45; max-width: 460px; }
+.doorArrow { font-size: 26px; text-align: right; }
+
+.facts { position: relative; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 0; padding: 24px clamp(20px, 3vw, 44px); background: var(--vs-bg); }
+.facts div { display: flex; flex-direction: column-reverse; gap: 2px; }
+.facts dt { font: 500 11px var(--vs-font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--vs-muted); }
+.facts dd { margin: 0; font: 800 54px/1 var(--vs-font-display); font-variant-numeric: tabular-nums; }
+
+/* Filerna: för den som behöver koordinatfilernas läge. */
+.files { position: relative; padding: 8px clamp(20px, 3vw, 44px) 56px; background: var(--vs-bg); }
+.files > details { border-top: 1px solid var(--vs-line-soft); padding-top: 12px; }
+.files summary { cursor: pointer; min-height: 40px; display: flex; align-items: center; font-size: 14px; font-weight: 600; color: var(--vs-muted); }
+.files summary:hover { color: var(--vs-text); }
+.files h2 { margin: 28px 0 8px; font: 800 28px/1 var(--vs-font-display); letter-spacing: .02em; text-transform: uppercase; }
+.files table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.files th, .files td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--vs-line-soft); vertical-align: top; }
+.files th { color: var(--vs-muted); font-weight: 500; }
+.files :global(.vs-card-status) { margin-right: 8px; }
+.notice { position: relative; margin: 0; padding: 14px clamp(20px, 3vw, 44px); background: var(--vs-danger-bg); color: var(--vs-danger); font-size: 14px; }
+
+@media (max-width: 720px) {
+  .door { grid-template-columns: minmax(0, 1fr) 28px; }
+  .doorNo { display: none; }
+  .doorText { grid-column: 1 / -1; grid-row: 2; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stage { animation: none; }
+  .primary, .ghost, .door, .posterImage { transition: none; }
+}

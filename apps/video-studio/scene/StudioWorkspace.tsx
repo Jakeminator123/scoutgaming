@@ -14,6 +14,8 @@ import type { DealerPlayback } from './DealerLayer';
 import { msToFrame } from './timeline.mjs';
 import type { Selection } from './EditHandles';
 import type { InteractAction } from './PhotoBackground';
+import { Ambient, Logo, Status } from './chrome';
+import { backgroundImage } from './ScenePoster';
 import { Library, type LibraryTab } from './panels/Library';
 import { Inspector, type CalibrationView, type SaveState } from './panels/Inspector';
 import { TimelinePanel, formatTime } from './panels/Timeline';
@@ -78,7 +80,7 @@ export function StudioWorkspace({ lists, index, initialScene, dock, links, runwa
   const [measure, setMeasure] = useState(false);
   const [hidden, setHidden] = useState<Set<LayerName>>(new Set());
   const [selection, setSelection] = useState<Selection>('table');
-  const [tab, setTab] = useState<LibraryTab>('table');
+  const [tab, setTab] = useState<LibraryTab>('scene');
   const [seat, setSeat] = useState<number | null>(null);
   const [events, setEvents] = useState<EventSettings>(() => scene?.events ? { ...scene.events, ids: scene.events.ids ?? [] } : { auto: false, pace: 'calm', ids: [] });
   const [interactive, setInteractive] = useState<InteractiveState>(() => interactiveState(scene?.interactive));
@@ -300,13 +302,14 @@ export function StudioWorkspace({ lists, index, initialScene, dock, links, runwa
   const frame = Math.round(timeMs / (1000 / timeline.fps));
   const exportHref = links.export && sceneId ? `${links.export}?scene=${encodeURIComponent(sceneId)}` : null;
 
-  return <div className="vs-studio">
+  return <div className="vs-studio vs-app">
+    <Ambient src={backgroundImage(background, index)} />
     <header className="vs-topbar">
-      <a className="vs-logo" href={skapaUrl('/')}><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12.5" fill="none" stroke="currentColor" strokeWidth="1.5" /><circle cx="14" cy="14" r="7" fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray="3 2.5" /><circle cx="14" cy="14" r="2.5" fill="currentColor" /></svg><span>Dealer Studio</span></a>
+      <Logo />
       <label className="vs-scene-picker"><span className="vs-muted">Scen</span>
         <select value={sceneId ?? ''} onChange={event => pickScene(event.target.value || null)} aria-label="Scen">
           <option value="">Fria delar</option>
-          {docs.scene.map(s => <option key={s.id} value={s.id}>{s.id}</option>)}
+          {docs.scene.map(s => <option key={s.id} value={s.id}>{s.label ?? s.id}</option>)}
         </select>
       </label>
       <div className="vs-segmented vs-view" role="group" aria-label="Vy">
@@ -316,30 +319,33 @@ export function StudioWorkspace({ lists, index, initialScene, dock, links, runwa
         <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M3 7h18M3 7v10M21 7v10M7 7v4M11 7v6M15 7v4M19 7v6" /></svg>Visa mått
       </button>
       <span className="vs-grow" />
-      <span className="vs-status-local"><span className="vs-dot" aria-hidden="true" />{web ? 'Webben · sparas i lagret' : 'Lokal · 127.0.0.1:64690'}</span>
-      {runway && <span className="vs-pill">Runway: {runway.configured ? 'nyckel finns' : 'nyckel saknas'}</span>}
+      <Status title={web ? 'Det du sparar hamnar i studions lager' : 'Studion körs på den här datorn'}>{web ? 'Webben' : 'Lokal'}</Status>
+      {runway && <Status off={!runway.configured} title={runway.configured ? 'Runway-nyckeln finns' : 'Runway-nyckeln saknas'}>{runway.configured ? 'Runway' : 'Runway saknar nyckel'}</Status>}
       {links.catalog && <a className="vs-btn" href={links.catalog}>Katalog</a>}
       {links.generate && <button ref={generateButton} type="button" className="vs-btn vs-btn-outline" aria-expanded={dockOpen} aria-controls="vs-generate-dock" onClick={() => (dockOpen ? closeDock() : setDockOpen(true))}><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6" /></svg>Generera</button>}
-      {exportHref && <a className="vs-btn vs-btn-brass" href={exportHref}><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg>Exportera video</a>}
+      {exportHref && <a className="vs-btn vs-btn-primary" href={exportHref}><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg>Exportera video</a>}
     </header>
     <div className="vs-body" data-dock={dockOpen || undefined}>
       <Library lists={lists} index={index} ids={ids} sceneId={sceneId} onPick={pick} onScene={id => pickScene(id)} tab={tab} onTab={setTab} newHref={links.generate}
         onNew={links.generate ? kind => openDockFor(kind) : undefined} />
       <main className="vs-main">
-        <div className="vs-stage-head">
-          <span className="vs-muted">Scen {W} × {H} · {timeline.fps} fps · {layout === 'mobile' ? `mobil · ${table?.layouts.mobile.anchors.seats.length ?? 3} platser` : tableFront ? 'bordet framför dealern' : 'dealern framför bordet'}</span>
-          <span className="vs-muted vs-mono">{mode === 'live' ? 'live' : `ruta ${frame} · ${formatTime(timeMs)}`}{dealerFixed?.blend ? ` · övertoning ${Math.round(dealerFixed.blend.weight * 100)} %` : ''}</span>
-        </div>
+        <div className="vs-stage-wrap">
         <div className="vs-stage" data-layout={layout}>
           {background || table ? <StudioScene background={background} table={table} chair={chair} dealer={dealer} layout={layout} tableFront={tableFront} mode={mode}
             timeMs={timeMs} schedule={schedule} interactive={interactive} onInteract={onInteract} dealerFixed={dealerFixed} dealerPlayback={dealerPlayback} dealerFit={activeFit} measure={measure}
             hidden={hidden} paused={reduced} selection={selection} selectedSeat={selection === 'table' ? seat : null}
             edits={{ onTable: edit<TableDoc>('table'), onChair: edit<ChairDoc>('chair'), onDealer: edit<DealerDoc>('dealer'), onSeat: setSeat }} />
             : <p className="vs-empty">Ingen bakgrund eller bordsgrafik finns i coordinates/.</p>}
+          <div className="vs-hud">
+            <span className="vs-hud-tl"><span className="vs-tally" data-off={mode === 'live' ? undefined : ''} aria-hidden="true" />{mode === 'live' ? 'LIVE' : 'FAST TID'}</span>
+            {mode === 'fixed' && <span className="vs-hud-tr">ruta {frame} · {formatTime(timeMs)}{dealerFixed?.blend ? ` · övertoning ${Math.round(dealerFixed.blend.weight * 100)} %` : ''}</span>}
+            <span className="vs-hud-bl">{W} × {H} · {timeline.fps} fps</span>
+            <span className="vs-hud-br">{layout === 'mobile' ? `mobil · ${table?.layouts.mobile.anchors.seats.length ?? 3} platser` : tableFront ? 'bordet framför dealern' : 'dealern framför bordet'}</span>
+          </div>
           {currentEvent && <div className="vs-event-playing" role="status">{background?.eventLabels?.[currentEvent.id] ?? eventById(currentEvent.id)?.label}</div>}
         </div>
+        </div>
         <div className="vs-layers" role="group" aria-label="Lager">
-          <div className="vs-layer" data-empty=""><span className="vs-layer-eye" aria-hidden="true" /><span className="vs-layer-text"><span>Förgrund</span><span className="vs-mono vs-muted">tom</span></span></div>
           {LAYERS.map(layer => { const visible = !hidden.has(layer.id); return <div key={layer.id} className="vs-layer" data-hidden={!visible || undefined} data-selected={layerSelection[layer.id] === selection && layer.id !== 'strip' || undefined}>
             <button type="button" className="vs-layer-eye" aria-pressed={visible} aria-label={`${visible ? 'Dölj' : 'Visa'} ${layer.label}`} onClick={() => toggleLayer(layer.id)}>
               <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{visible ? <><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></> : <path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a10 10 0 0 0 5.4-1.6" />}</svg>
@@ -348,17 +354,19 @@ export function StudioWorkspace({ lists, index, initialScene, dock, links, runwa
           </div>; })}
           <label className="vs-check"><input type="checkbox" checked={tableFront} onChange={event => setTableFront(event.target.checked)} /> Bordet framför dealern</label>
         </div>
-        <TimelinePanel timeline={timeline} schedule={schedule} labels={background?.eventLabels} mode={mode} onMode={value => { setMode(value); if (value === 'live') { setPlaying(false); setLiveMs(liveNow()); } }}
-          timeMs={timeMs} onTime={setTime} playing={playing} onPlaying={setPlaying} hasDealer={Boolean(dealer)}
-          selected={block} onSelect={index => { setBlock(index); if (index !== null) setSelection('dealer'); }} />
-        <EventsPanel background={background} settings={events} onSettings={setEvents} onPlay={playEvent} current={currentEvent?.id ?? null} />
-        {dock}
       </main>
       <Inspector selection={selection} layout={layout} geometry={geometry} index={index} background={background} table={table} chair={chair} dealer={dealer}
         onTable={edit<TableDoc>('table')} onChair={edit<ChairDoc>('chair')} onDealer={edit<DealerDoc>('dealer')}
         save={{ table: saveState('table'), chair: saveState('chair'), dealer: saveState('dealer') }} onSave={kind => void save(kind)} onRevert={revert}
         interactive={interactive} onInteract={onInteract} onNeon={() => setInteractive(state => ({ ...state, neon: (state.neon + 1) % 3 }))} seat={seat} onSeat={setSeat}
         calibration={dealer && table ? calibration : null} web={web} onUploaded={() => router.refresh()} />
+      <div className="vs-deck">
+        <TimelinePanel timeline={timeline} schedule={schedule} labels={background?.eventLabels} mode={mode} onMode={value => { setMode(value); if (value === 'live') { setPlaying(false); setLiveMs(liveNow()); } }}
+          timeMs={timeMs} onTime={setTime} playing={playing} onPlaying={setPlaying} hasDealer={Boolean(dealer)}
+          selected={block} onSelect={index => { setBlock(index); if (index !== null) setSelection('dealer'); }} />
+        <EventsPanel background={background} settings={events} onSettings={setEvents} onPlay={playEvent} current={currentEvent?.id ?? null} />
+        {dock}
+      </div>
       {dockOpen && <GenerateDock context={context} bgMode={bgMode} onBgMode={setBgMode} dealerMethod={dealerMethod} onDealerMethod={setDealerMethod}
         onClose={closeDock} onUse={draft => void onUsed(draft)} standalone={links.generate} web={web} />}
     </div>

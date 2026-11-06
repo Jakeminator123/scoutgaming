@@ -23,6 +23,7 @@ import {
 import { ExportView } from '../../scene/ExportView';
 import { mediaUrl } from '../../scene/barrier';
 import { docsOf, find, type Parts } from '../../scene/model';
+import { Ambient, SiteBar, Status } from '../../scene/chrome';
 import styles from './export.module.css';
 
 type View = 'desktop' | 'mobile';
@@ -347,14 +348,13 @@ export function WebExportPanel({ lists, index, initialScene, canSave, serverExpo
   const pct = progress.frames ? Math.round(progress.frame / progress.frames * 100) : 0;
 
   return <div className="vs-studio">
-    <header className="vs-topbar">
-      <a className="vs-logo" href={skapaUrl('/')}><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12.5" fill="none" stroke="currentColor" strokeWidth="1.5" /><circle cx="14" cy="14" r="7" fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray="3 2.5" /><circle cx="14" cy="14" r="2.5" fill="currentColor" /></svg><span>Dealer Studio</span></a>
-      <span className={styles.title}>Exportera video i webbläsaren</span>
-      <span className="vs-grow" />
-      <span className="vs-status-local"><span className="vs-dot" aria-hidden="true" />{canSave ? 'Webben · sparas i lagret' : 'Lokal · bara nedladdning'}</span>
+    <Ambient />
+    <SiteBar current="export" web={canSave}>
+      <Status title={canSave ? 'Exporten sparas i lagret' : 'Exporten laddas ned'}>{canSave ? 'Webben' : 'Lokal'}</Status>
       {serverExportHref && <a className="vs-btn" href={serverExportHref}>Med Chromium och ffmpeg</a>}
       <a className="vs-btn" href={skapaUrl(scene ? `/scen?scene=${encodeURIComponent(scene.id)}` : '/scen')}>Till studion</a>
-    </header>
+    </SiteBar>
+    <h1 className={styles.pageTitle}>Exportera i webbläsaren</h1>
     <main className={styles.main}>
       <section className={`vs-box ${styles.form}`} aria-labelledby="web-export-new">
         <h2 id="web-export-new" className={styles.heading}>Ny export</h2>
@@ -383,7 +383,7 @@ export function WebExportPanel({ lists, index, initialScene, canSave, serverExpo
         {fit && plan && <p className="vs-note">{fit.upscaled
           ? `Fönstret rymmer just nu scenen i ${fit.physical.width} × ${fit.physical.height} bildpunkter (${Math.round(fit.scale * 100)} %), så videon skalas upp till ${plan.width} × ${plan.height} och blir mjukare. Full skärpa kräver ett större fönster eller helskärm (F11).`
           : `Fönstret rymmer just nu scenen i full storlek (${fit.physical.width} × ${fit.physical.height} bildpunkter).`}</p>}
-        <button type="button" className="vs-btn vs-btn-brass vs-btn-wide" onClick={() => void start()} disabled={!plan || !support?.ok || running}>
+        <button type="button" className="vs-btn vs-btn-primary vs-btn-wide" onClick={() => void start()} disabled={!plan || !support?.ok || running}>
           <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg>
           {running ? 'Exporten kör …' : 'Exportera i webbläsaren'}
         </button>

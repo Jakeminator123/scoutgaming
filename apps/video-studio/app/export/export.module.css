@@ -1,5 +1,5 @@
 /* Exportsidan i studions stil: bara --vs-* från scene/studio.css. */
-.title { font-size: 15px; font-weight: 600; color: var(--vs-muted); }
+.pageTitle { margin: 22px 20px 0; font: 800 clamp(44px, 6vw, 72px)/1 var(--vs-font-display); letter-spacing: .01em; text-transform: uppercase; }
 .main {
   display: grid; gap: 16px; padding: 16px 20px 32px;
   grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);
@@ -14,36 +14,36 @@
 .player { grid-area: player; }
 .list { grid-area: list; }
 .lobby { grid-area: lobby; }
-.heading { margin: 0 0 4px; font-size: 15px; font-weight: 700; color: var(--vs-text); }
+.heading { margin: 0 0 4px; font: 500 11px var(--vs-font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--vs-muted); }
 .row { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; }
 .narrow { width: 72px; }
 .jobHead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.bar { width: 100%; height: 12px; accent-color: var(--vs-brass); }
-.video { display: block; width: 100%; max-height: 70vh; background: #000; border-radius: var(--vs-radius); border: 1px solid var(--vs-line); }
+.bar { width: 100%; height: 12px; accent-color: var(--vs-accent); }
+.video { display: block; width: 100%; max-height: 70vh; background: #000; border-radius: var(--vs-radius); box-shadow: 0 0 0 1px var(--vs-line-soft), 0 24px 70px -24px #000; }
 .rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 420px; overflow: auto; }
 .rowButton {
   display: flex; flex-direction: column; gap: 3px; width: 100%; min-height: 44px; padding: 8px 10px; text-align: left;
-  border-radius: var(--vs-radius); border: 1px solid var(--vs-line); background: var(--vs-panel); color: var(--vs-text); font: inherit; cursor: pointer;
+  border-radius: var(--vs-radius); border: 1px solid var(--vs-line-soft); background: var(--vs-panel-2); color: var(--vs-text); font: inherit; cursor: pointer;
 }
-.rowButton:hover { border-color: var(--vs-brass-line); }
-.rowButton[aria-pressed="true"] { background: var(--vs-panel-3); border-color: var(--vs-brass); }
+.rowButton:hover { border-color: var(--vs-line); }
+.rowButton[aria-pressed="true"] { background: var(--vs-selected); border-color: var(--vs-accent); }
 .rowTitle { font-size: 13px; font-weight: 600; font-family: var(--vs-font-mono); overflow-wrap: anywhere; }
 .rowMeta { font-size: 12px; line-height: 1.45; color: var(--vs-muted); }
 .lobbyGrid { display: flex; flex-direction: column; gap: 12px; }
 .lobbyItem { margin: 0; padding: 10px; border-radius: var(--vs-radius); border: 1px solid var(--vs-line-soft); }
-.lobbyItem[data-current] { border-color: var(--vs-brass-line); }
+.lobbyItem[data-current] { border-color: var(--vs-accent-line); }
 .lobbyMedia { display: flex; flex-wrap: wrap; gap: 8px; }
 .lobbyMedia img, .lobbyMedia video { width: 160px; height: 160px; object-fit: cover; border-radius: 6px; border: 1px solid var(--vs-line); background: #fff; }
-.main a { color: var(--vs-brass); }
-.main a:hover { color: var(--vs-brass-hover); }
+.main a { color: var(--vs-accent); }
+.main a:hover { color: var(--vs-accent-hover); }
 .main code { font-family: var(--vs-font-mono); font-size: 12px; }
 .warnings { margin: 6px 0 0; padding-left: 18px; overflow-wrap: anywhere; }
-.storedRow { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px; border-radius: var(--vs-radius); border: 1px solid var(--vs-line); background: var(--vs-panel); }
+.storedRow { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px; border-radius: var(--vs-radius); border: 1px solid var(--vs-line-soft); background: var(--vs-panel-2); }
 /* Webbläsarens export: scenen över sidan medan fliken fångas. Bara scenen och märket ligger i det
    som fångas (.capture); stegraden ligger ovanför och kommer aldrig med i videon. */
 .stage { position: fixed; inset: 0; z-index: 100; background: var(--vs-bg); overflow: hidden; }
-.stageBar { position: absolute; inset: 0 0 auto 0; display: flex; align-items: center; gap: 12px; padding: 0 16px; border-bottom: 1px solid var(--vs-line); background: var(--vs-panel); color: var(--vs-text); }
-.stageProgress { width: min(240px, 30vw); height: 10px; accent-color: var(--vs-brass); }
+.stageBar { position: absolute; inset: 0 0 auto 0; display: flex; align-items: center; gap: 12px; padding: 0 16px; border-bottom: 1px solid var(--vs-line); background: var(--vs-solid); color: var(--vs-text); }
+.stageProgress { width: min(240px, 30vw); height: 10px; accent-color: var(--vs-accent); }
 .capture { position: fixed; overflow: hidden; background: #000; }
 /* Rutmärket är en maskinläsbar remsa (rent svart och vitt, inga tema-färger); Gray-koden byter bara
    två block per ruta, så remsan blinkar inte. */

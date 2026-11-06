@@ -67,7 +67,7 @@ apps/video-studio/
 ├── package.json              Next 16.4.5, React 19.3.0, three, @react-three/fiber (repots versionsmatris); @vercel/blob, @neondatabase/serverless, mediabunny och sharp i Studios versioner
 ├── proxy.ts                  skyddet för varje sida och route (lib/request-guard.mjs)
 ├── app/                      sidorna och serverns routes
-│   ├── page.tsx              Ingång till studion
+│   ├── page.tsx              Startsidan: en levande scen, vägarna in och koordinatfilernas läge
 │   ├── scen/                 Studion: bibliotek, scen med lager, inspektör, tidslinje, dockad generering
 │   ├── generera/             Genereringspanelen fristående; `anvand/` lägger ett dealerklipp i rätt fack
 │   ├── katalog/              Dealers och miljöpaket som en köpare ser dem
@@ -77,7 +77,7 @@ apps/video-studio/
 │       ├── coordinates/      läser och sparar koordinatfiler
 │       ├── runway/           plan, skicka, status, hämta
 │       └── export/           lokala exportjobb (Chromium och ffmpeg); 503 på webben
-├── scene/                    2,5D- och 3D-scenen (från Palma Lounge) och lagren
+├── scene/                    2,5D- och 3D-scenen (från Palma Lounge) och lagren; studio.css (utseendet, --vs-*), chrome.tsx (märket, menyn, scenens ljus), Cutout.tsx och key.mjs (dealern nycklad som stillbild), ScenePoster.tsx (scenen som stillbild)
 ├── lib/
 │   ├── runway/               recept, payloadbyggare, jobbjournal (server); space-local/space-web: var journal, media och verktyg finns
 │   ├── v3/                   V3-manifest för det studion skapar

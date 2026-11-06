@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ExportJob, ExportSummary, ExportView, LobbyMediaSummary } from '../../lib/export/jobs.mjs';
 import { skapaUrl } from '../../lib/base-path.mjs';
+import { Ambient, SiteBar, Status } from '../../scene/chrome';
 import styles from './export.module.css';
 
 export type SceneOption = {
@@ -91,14 +92,13 @@ export function ExportPanel({ scenes, initialScene, initialExports, initialLobby
   const outSize = half ? size.split(' × ').map(n => Math.round(Number(n) / 2)).join(' × ') : size;
 
   return <div className="vs-studio">
-    <header className="vs-topbar">
-      <a className="vs-logo" href={skapaUrl('/')}><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12.5" fill="none" stroke="currentColor" strokeWidth="1.5" /><circle cx="14" cy="14" r="7" fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray="3 2.5" /><circle cx="14" cy="14" r="2.5" fill="currentColor" /></svg><span>Dealer Studio</span></a>
-      <span className={styles.title}>Exportera video</span>
-      <span className="vs-grow" />
-      <span className="vs-status-local"><span className="vs-dot" aria-hidden="true" />Lokal</span>
+    <Ambient />
+    <SiteBar current="export" web={false}>
+      <Status>Lokal</Status>
       {browserExportHref && <a className="vs-btn" href={scene ? `${browserExportHref}&scene=${encodeURIComponent(scene.id)}` : browserExportHref}>I webbläsaren</a>}
       <a className="vs-btn" href={skapaUrl(scene ? `/scen?scene=${encodeURIComponent(scene.id)}` : '/scen')}>Till studion</a>
-    </header>
+    </SiteBar>
+    <h1 className={styles.pageTitle}>Exportera video</h1>
     <main className={styles.main}>
       <section className={`vs-box ${styles.form}`} aria-labelledby="export-new">
         <h2 id="export-new" className={styles.heading}>Ny export</h2>
@@ -127,7 +127,7 @@ export function ExportPanel({ scenes, initialScene, initialExports, initialLobby
           <label className={`vs-field ${styles.narrow}`}><span className="vs-sr">Tid i sekunder</span><input value={envAt} onChange={event => setEnvAt(event.target.value)} inputMode="decimal" disabled={running || !envStill} /></label>
           <span className="vs-note">s · inget kontrakt än</span>
         </div>
-        <button type="button" className="vs-btn vs-btn-brass vs-btn-wide" onClick={start} disabled={!scene || running || busy}>
+        <button type="button" className="vs-btn vs-btn-primary vs-btn-wide" onClick={start} disabled={!scene || running || busy}>
           <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg>
           {running ? 'Exporten kör …' : 'Starta export'}
         </button>

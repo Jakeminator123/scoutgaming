@@ -62,3 +62,12 @@ export function mediaStatus(index: MediaIndex | null, path: string | undefined, 
   return entry.status;
 }
 export const STATUS_LABEL: Record<MediaStatus, string> = { ok: 'Importerad', missing: 'Saknas', 'sha-mismatch': 'Fel sha256', 'source-missing': 'Källa saknas', unknown: 'Ej importerad' };
+
+/** Dealerns stillbild: VILA-bilden om den finns, annars grundloopens första ruta. Båda är gröna tills de nycklas. */
+export type DealerStill = { path: string; sha256?: string; video: boolean };
+export function dealerStill(dealer: Pick<DealerDoc, 'reference' | 'clips'>, index: MediaIndex | null): DealerStill | null {
+  const ref = dealer.reference;
+  if (ref?.path && mediaStatus(index, ref.path, ref.sha256) === 'ok') return { path: ref.path, sha256: ref.sha256, video: false };
+  const clip = dealer.clips.find(item => item.slot.startsWith('idle.') && mediaStatus(index, item.path, item.sha256) === 'ok');
+  return clip ? { path: clip.path, sha256: clip.sha256, video: true } : null;
+}

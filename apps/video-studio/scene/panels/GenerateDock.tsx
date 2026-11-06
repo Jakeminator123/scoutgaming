@@ -17,7 +17,7 @@ export function GenerateDock({ context, bgMode, onBgMode, dealerMethod, onDealer
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { heading.current?.focus(); }, []);
   const k = context.keyframes;
-  return <aside className="vs-dock" id="vs-generate-dock" aria-labelledby="vs-dock-title" data-recipe={context.recipeId}
+  return <aside className="vs-dock vs-sg" id="vs-generate-dock" aria-labelledby="vs-dock-title" data-recipe={context.recipeId}
     onKeyDown={event => { if (event.key === 'Escape' && !(event.target as HTMLElement).closest('dialog')) { event.stopPropagation(); onClose(); } }}>
     <header className="vs-dock-head">
       <div className="vs-dock-heading">

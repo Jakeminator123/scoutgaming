@@ -60,7 +60,7 @@ function Manifest({ media, index, placement }: { media: MediaRef & { width?: num
 
 function SaveBar({ kind, state, onSave, onRevert, file }: { kind: Kind; state: SaveState; onSave: Props['onSave']; onRevert: Props['onRevert']; file: string }) {
   return <div className="vs-savebar">
-    <button type="button" className="vs-btn vs-btn-brass vs-btn-wide" disabled={!state.dirty || state.saving} onClick={() => onSave(kind)}>{state.saving ? 'Sparar…' : 'Spara koordinater'}</button>
+    <button type="button" className="vs-btn vs-btn-primary vs-btn-wide" disabled={!state.dirty || state.saving} onClick={() => onSave(kind)}>{state.saving ? 'Sparar…' : 'Spara koordinater'}</button>
     {state.dirty && !state.saving && <button type="button" className="vs-btn" onClick={() => onRevert(kind)}>Ångra ändringar</button>}
     <span className="vs-mono vs-faint vs-path">{file}</span>
     {state.message && <p className="vs-note" role="status" data-error={state.error || undefined}>{state.message}</p>}
@@ -145,8 +145,9 @@ function TableInspector({ table, layout, geometry, onTable, save, onSave, onReve
     <div className="vs-section">
       <div className="vs-section-head"><span className="vs-section-title">Var korten landar</span><span className="vs-muted">{l.anchors.seats.length} platser</span></div>
       <div className="vs-seats" role="list">
-        {l.anchors.seats.map((s, i) => <button key={i} type="button" role="listitem" className="vs-seat" aria-pressed={chosen === i} onClick={() => onSeat(chosen === i ? null : i)}>
-          <span className="vs-seat-n">Plats {i + 1}</span><span className="vs-mono">kort {decimal(s.card.x)} · {decimal(s.card.y)}</span><span className="vs-mono vs-muted">ins. {decimal(s.bet.x)} · {decimal(s.bet.y)}</span>
+        <div className="vs-seat-head" aria-hidden="true"><span /><span>Kort</span><span>Insats</span></div>
+        {l.anchors.seats.map((s, i) => <button key={i} type="button" role="listitem" className="vs-seat" aria-pressed={chosen === i} aria-label={`Plats ${i + 1}, kort ${decimal(s.card.x)} och ${decimal(s.card.y)}, insats ${decimal(s.bet.x)} och ${decimal(s.bet.y)}`} onClick={() => onSeat(chosen === i ? null : i)}>
+          <span className="vs-seat-n">Plats {i + 1}</span><span className="vs-mono">{decimal(s.card.x)} · {decimal(s.card.y)}</span><span className="vs-mono vs-muted">{decimal(s.bet.x)} · {decimal(s.bet.y)}</span>
         </button>)}
       </div>
       {chosen !== null && <div className="vs-grid2 vs-seat-edit">

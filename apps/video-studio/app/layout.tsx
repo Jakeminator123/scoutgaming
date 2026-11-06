@@ -1,18 +1,18 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
-import { JetBrains_Mono, Manrope, Playfair_Display } from 'next/font/google';
+import { Big_Shoulders, Geist, Geist_Mono } from 'next/font/google';
 import './globals.css';
 import '../scene/studio.css';
 
 // Typsnitten hämtas vid bygget och serveras lokalt av Next (next/font); utan nät gäller systemreserverna i studio.css.
-const manrope = Manrope({ subsets: ['latin', 'latin-ext'], weight: ['400', '500', '600', '700'], variable: '--font-manrope', display: 'swap' });
-const mono = JetBrains_Mono({ subsets: ['latin', 'latin-ext'], weight: ['400', '500'], variable: '--font-jetbrains', display: 'swap' });
-const playfair = Playfair_Display({ subsets: ['latin', 'latin-ext'], weight: ['600', '700'], variable: '--font-playfair', display: 'swap' });
+const display = Big_Shoulders({ subsets: ['latin', 'latin-ext'], axes: ['opsz'], variable: '--font-display', display: 'swap' });
+const text = Geist({ subsets: ['latin', 'latin-ext'], variable: '--font-text', display: 'swap' });
+const mono = Geist_Mono({ subsets: ['latin', 'latin-ext'], variable: '--font-mono', display: 'swap' });
 
-export const metadata: Metadata = { title: 'Dealer Studio · Scoutgaming', description: 'Lokal videostudio för dealerklipp och scener' };
+export const metadata: Metadata = { title: 'Dealer Studio · Scoutgaming', description: 'Videostudio för dealerklipp och scener' };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
-  return <html lang="sv" className={`${manrope.variable} ${mono.variable} ${playfair.variable}`}>
+  return <html lang="sv" className={`${display.variable} ${text.variable} ${mono.variable}`}>
     <body>{children}</body>
   </html>;
 }

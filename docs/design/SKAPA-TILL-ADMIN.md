@@ -1,8 +1,8 @@
 # Från /skapa till Admin: designöverlämning
 
-Skriven 2026-11-05 av VIDEO-uppdraget för UI/UX-uppdraget. Jakob har godkänt studions design ([canvas](https://claude.ai/artifact/SGogHYjgNjFSbzucB7QAst), privat) och bett att Admin, särskilt Miljöer, tar in det som är bra i `/skapa`. Det här dokumentet är underlaget: tokens, mönster och fem regler. Det ändrar inte [designguiden](README.md); R3, R5 och R10 gäller som förut. Ett byte av Admins palett är Jakobs beslut, inte dokumentets.
+Skriven 2026-11-05 av VIDEO-uppdraget för UI/UX-uppdraget. Sedan 2026-11-06 har `/skapa` ett eget utseende (bläcksvart, lime och scenens ljus bakom panelerna, tokens i `apps/video-studio/scene/studio.css`); tokentabellen nedan beskriver paletten som lever kvar i Admin som temat Skapa, och mönstren i avsnitt 2 gäller fortfarande. Jakob godkände då studions design ([canvas](https://claude.ai/artifact/SGogHYjgNjFSbzucB7QAst), privat) och bett att Admin, särskilt Miljöer, tar in det som är bra i `/skapa`. Det här dokumentet är underlaget: tokens, mönster och fem regler. Det ändrar inte [designguiden](README.md); R3, R5 och R10 gäller som förut. Ett byte av Admins palett är Jakobs beslut, inte dokumentets.
 
-Skärmbilder (bytes ligger utanför repot): `<förälder-till-repot>/scoutgaming-recovery/2026-11-05/skapa-design/01–07*.png`. Källan till tokens: `apps/video-studio/scene/studio.css` (`--vs-*`).
+Skärmbilder (bytes ligger utanför repot): `<förälder-till-repot>/scoutgaming-recovery/2026-11-05/skapa-design/01–07*.png`. Källan till temats värden: `:root.skapa` i `packages/ui/tokens.css`.
 
 ## 1. Tokens
 
