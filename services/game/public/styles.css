@@ -1422,3 +1422,27 @@ html[data-shared-room="1"] .background-experience-controls .choice-row button:fo
   html[data-shared-room="1"] #scene:not([data-shared-phase="bets"]) #wallet { justify-self: end; flex-wrap: wrap; }
   html[data-shared-room="1"] #scene:not([data-shared-phase="bets"]) .shared-room-actions { max-width: 248px; }
 }
+
+/* ---------- Shared table: the edge controls read on any scene (Vera · Nordisk, 6 Nov 2026) ----------
+   A light room (sky, curtains, a pale floor) showed through the top row and the bottom buttons: the title floated on
+   the sky and a disabled button faded with its own plate. Every edge control now stands on its own dark plate, and a
+   disabled one keeps that plate while only its text and edge dim. Plates add no size: the title's plate is a pseudo
+   element behind it, the buttons keep their measures. Text on a plate holds WCAG AA (4.5:1) over a white scene. */
+html[data-shared-room="1"] #game-title { position: relative; isolation: isolate; }
+html[data-shared-room="1"] #game-title::before { content: ''; position: absolute; inset: -8px -14px -7px -10px; z-index: -1; pointer-events: none;
+  border-radius: 14px; background: rgba(10,11,13,.72); box-shadow: 0 6px 18px rgba(0,0,0,.18); }
+html[data-shared-room="1"] #game-title .sub { color: #c9cbd2; }
+html[data-shared-room="1"] .shared-room-controls .shared-room-lobby { background: rgba(10,11,13,.82); border-color: rgba(214,255,58,.45);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+html[data-shared-room="1"] :is(#bottom-right button, #undo-btn, #double-btn, .shared-room-button:not(.shared-room-primary), .shared-room-select) { background-color: rgba(10,11,13,.84); }
+html[data-shared-room="1"] :is(#bottom-right button, #undo-btn, #double-btn, .shared-room-button:not(.shared-room-primary), .shared-room-select):not(:disabled):hover { background-color: #1c2113; }
+html[data-shared-room="1"] #all-sides.on { background: linear-gradient(rgba(214,255,58,.1), rgba(214,255,58,.1)), rgba(10,11,13,.84); }
+/* Upprepa keeps its lime tint, laid over the same dark plate. */
+html[data-shared-room="1"] #max-btn { background: linear-gradient(rgba(214,255,58,.12), rgba(214,255,58,.12)), rgba(10,11,13,.84); }
+html[data-shared-room="1"] .background-experience-controls > summary { background: rgba(10,11,13,.82); border: 1px solid rgba(242,241,237,.16); color: #dfe1e6; }
+/* Disabled: the plate stays, the text dims and the edge turns dashed (#9a9ea6 on the plate is still 4.5:1 or more);
+   an enabled button's text is brighter, so the two stay apart. */
+html[data-shared-room="1"] #bottom-right button:not(:disabled) { color: #e6e7eb; }
+html[data-shared-room="1"] :is(#bottom-right button, #undo-btn, #double-btn, #max-btn, .shared-room-button:not(.shared-room-primary), .shared-room-select):disabled {
+  opacity: 1; color: #9a9ea6; border: 1px dashed rgba(242,241,237,.24); background: rgba(10,11,13,.84); box-shadow: none; }
+html[data-shared-room="1"] .shared-room-select:disabled { background-image: none; }
