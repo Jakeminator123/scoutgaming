@@ -3,6 +3,380 @@
   "origin": "Handgranskade kodrelationer; varje kodankare återkontrolleras vid generering. Textens innebörd kräver mänsklig granskning.",
   "graphs": [
     {
+      "id": "v3-game-boundaries",
+      "category": "code",
+      "presentation": "illustrated",
+      "title": "V3 · spelkärna, pengar och spelbord",
+      "note": "Handgranskad tolkning av koden. Klicka på del eller pil för återkontrollerade kodankare och provreferenser. Matchande ankare bevisar inte testresultat eller aktuell drift. Render/Vercel avser repots konfiguration.",
+      "nodes": [
+        {
+          "id": "rules",
+          "label": "Regler och kort",
+          "place": "Render · spelprocess",
+          "col": 0,
+          "row": 0,
+          "illustration": "cards",
+          "runtime": "Render · spelprocess",
+          "isolation": "Separat kodansvar",
+          "description": "core.mjs och round.mjs beräknar regler, händer, kort och belopp. RNG kommer genom en uttrycklig port. Kärnan lämnar ekonomiska effekter; den ritar inget spelbord och bokför inget saldo."
+        },
+        {
+          "id": "coordinator",
+          "label": "Bordskoordinator",
+          "place": "Render · spelprocess",
+          "col": 1,
+          "row": 0,
+          "illustration": "service",
+          "runtime": "Render · spelprocess",
+          "isolation": "Delar process med kärnan",
+          "description": "Samordnar kommandon, turer, deadlines, wallet, audit och presentationsplan i transaktionen. Den större V3-servern innehåller därför mer än blackjackregler."
+        },
+        {
+          "id": "wallet",
+          "label": "Saldo och bokföring",
+          "place": "Render → Neon",
+          "col": 2,
+          "row": 0,
+          "illustration": "database",
+          "runtime": "Render → Neon",
+          "isolation": "Adapter i samma transaktion",
+          "description": "Wallet reserverar och bokför belopp i PostgreSQL. Denna väg kräver uttryckligen demo-wallet. Den rena kärnans beloppsberäkning är skild från sparandet av spelarens saldo."
+        },
+        {
+          "id": "presentation",
+          "label": "Presentation och tid",
+          "place": "Render · spelprocess",
+          "col": 1,
+          "row": 1,
+          "illustration": "film",
+          "runtime": "Render · spelprocess",
+          "isolation": "Kopplad till koordinatorn",
+          "description": "Servern validerar presentationssekvensen före commit och bestämmer planens start, slut och beslutstid. Klipplängd kan påverka när spelaren får agera. Detta är inte ett helt frikopplat lager."
+        },
+        {
+          "id": "overlay",
+          "label": "Overlay på spelbordet",
+          "place": "Spelarens webbläsare",
+          "col": 2,
+          "row": 1,
+          "illustration": "table",
+          "runtime": "Spelarens webbläsare",
+          "isolation": "Egen körmiljö från servern",
+          "description": "Kort, saldo, knappar och positioner ritas i klienten från serverns snapshot och plan. Filer under services/game/public är klientkod trots mappnamnet. Vercel levererar byggda klientresurser."
+        }
+      ],
+      "edges": [
+        {
+          "id": "coordinator-rules",
+          "source": "coordinator",
+          "target": "rules",
+          "kind": "Anrop",
+          "label": "Spelkommando → resultat",
+          "conditional": false,
+          "explanation": "Koordinatorn anropar kärnans step. Kärnan använder Round för reglerna och returnerar bland annat utbetalningseffekter.",
+          "evidence": [
+            {
+              "path": "services/game/games/blackjack/table/coordinator.mjs",
+              "match": "try { out = step(r.game, command, { limits: cfg.limits }, { random, funding }); }"
+            },
+            {
+              "path": "services/game/games/blackjack/core.mjs",
+              "match": "import { Round, RANKS, SUITS } from './round.mjs';"
+            },
+            {
+              "path": "services/game/games/blackjack/core.mjs",
+              "match": "r.live().forEach((h, i) => effects.push({ kind: 'payout', direction: 'credit', box: h.box, hand: i, amount: h.result + h.sideReturn }));"
+            }
+          ]
+        },
+        {
+          "id": "coordinator-wallet",
+          "source": "coordinator",
+          "target": "wallet",
+          "kind": "Anrop",
+          "label": "Reservera / bokför",
+          "conditional": false,
+          "explanation": "Koordinatorn använder wallet-porten för insatser och debiteringar. PostgreSQL-adaptern skriver saldot; butiken nekar annan walletMode än demo.",
+          "evidence": [
+            {
+              "path": "services/game/games/blackjack/table/coordinator.mjs",
+              "match": "try { await tx.wallet.reserve(actorId, { reservationId: stakeReservation(r, actorId), roomId, kind: 'stake', amount: total }); }"
+            },
+            {
+              "path": "services/game/games/blackjack/table/coordinator.mjs",
+              "match": "try { ids.push((await tx.wallet.debit(actorId, { amount: e.amount, kind: e.kind, key: ledgerKey({ ...origin, roomId, playerId: actorId, effect: `debit:${e.kind}` }) })).ledgerId); }"
+            },
+            {
+              "path": "services/game/games/blackjack/table/postgres-wallet.mjs",
+              "match": "await client.query('UPDATE croupier_game.players SET balance=balance+$2::numeric WHERE id=$1', [p, decimal(pennies)]);"
+            },
+            {
+              "path": "services/game/games/blackjack/table/postgres-store.mjs",
+              "match": "if (walletMode !== 'demo') throw new Error('Shared PostgreSQL tables require the explicit demo wallet');"
+            }
+          ]
+        },
+        {
+          "id": "coordinator-presentation",
+          "source": "coordinator",
+          "target": "presentation",
+          "kind": "Anrop",
+          "label": "Validera och tidsätt",
+          "conditional": false,
+          "explanation": "Koordinatorn bygger presentationssteg, validerar materialets budget och låter planens sluttid styra actionDeadline. Valideringen ligger före durable commit.",
+          "evidence": [
+            {
+              "path": "services/game/games/blackjack/table/coordinator.mjs",
+              "match": "assertNativeRoomSequenceBudget({ material: cfg.material, steps, draws, presentationContract: presentation.contract, kind: presentation.kind });"
+            },
+            {
+              "path": "services/game/games/blackjack/table/coordinator.mjs",
+              "match": "const startAt = now(), endAt = startAt + (durationMs ?? cfg.leadMs + draws * cfg.cardMs);"
+            },
+            {
+              "path": "services/game/games/blackjack/table/coordinator.mjs",
+              "match": "r.actionDeadline = ['decisions', 'insurance'].includes(r.roundPhase) ? endAt + cfg.actionMs : null;"
+            }
+          ]
+        },
+        {
+          "id": "presentation-overlay",
+          "source": "presentation",
+          "target": "overlay",
+          "kind": "Data",
+          "label": "Plan → kortvisning",
+          "conditional": false,
+          "explanation": "Servern sparar en plan i outbox. Klientens presentationskod synkar kort från snapshot och använder separat overlay-layout; kortcursorn anropar en renderer i webbläsaren.",
+          "evidence": [
+            {
+              "path": "services/game/games/blackjack/table/coordinator.mjs",
+              "match": "await tx.outbox.put({ roomId: r.roomId, auditSeq: seq, talkId: plan.id, ver,"
+            },
+            {
+              "path": "services/game/public/shared-room-presentation.mjs",
+              "match": "else cards.sync(snapshot.round);"
+            },
+            {
+              "path": "services/game/public/shared-room-presentation.mjs",
+              "match": "import { layoutGameOverlay, BLACKJACK_COMPACT_QUERY } from '../../../packages/presentation/runtime/game-overlay-layout.mjs';"
+            },
+            {
+              "path": "services/game/public/local-card-overlay.mjs",
+              "match": "const render = () => renderer.render(round, visible, revealed, focus);"
+            }
+          ]
+        },
+        {
+          "id": "wallet-overlay",
+          "source": "wallet",
+          "target": "overlay",
+          "kind": "Data",
+          "label": "Saldo → saldotext",
+          "conditional": false,
+          "explanation": "Det tillgängliga beloppet räknas i wallet och visas i klienten från serverns me.available. Pilen är ett dataflöde via snapshot, inte en direkt databasanslutning från webbläsaren.",
+          "evidence": [
+            {
+              "path": "services/game/games/blackjack/table/postgres-wallet.mjs",
+              "match": "p.balance-COALESCE((SELECT sum(r.amount) FROM croupier_game.shared_wallet_reservations r WHERE r.player_id=p.id),0) AS available"
+            },
+            {
+              "path": "services/game/public/shared-room-view.mjs",
+              "match": "$(document,'balance').textContent=money(s.me.available,s.me.currency)+' demo';"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v3-hosting-boundaries",
+      "category": "code",
+      "presentation": "illustrated",
+      "title": "V3 · Render, Vercel och isolering",
+      "note": "Handgranskad tolkning av koden. Klicka på del eller pil för återkontrollerade kodankare och provreferenser. Matchande ankare bevisar inte testresultat eller aktuell drift. Render/Vercel avser repots konfiguration.",
+      "nodes": [
+        {
+          "id": "browser",
+          "label": "Spelarens webbläsare",
+          "place": "Klient",
+          "col": 1,
+          "row": 0,
+          "illustration": "table",
+          "runtime": "Klient",
+          "isolation": "Separat från båda molnen",
+          "description": "Spelar videon och ritar overlay, kort och saldo. Webbläsaren är en egen körmiljö; leverans från Vercel betyder inte att bildritningen körs på Vercels server."
+        },
+        {
+          "id": "vercel",
+          "label": "Webb och ingress",
+          "place": "Vercel",
+          "col": 0,
+          "row": 1,
+          "illustration": "browser",
+          "runtime": "Vercel",
+          "isolation": "Separat från spelservern",
+          "description": "vercel.json delar web, studio, speech och skapa i tjänster. Studio tar admin/lobby. Web levererar klientresurser och hämtar spelstartens HTML från Render; speech är bland annat transport för shared-room."
+        },
+        {
+          "id": "render",
+          "label": "V3-spelserver",
+          "place": "Render",
+          "col": 2,
+          "row": 1,
+          "illustration": "service",
+          "runtime": "Render",
+          "isolation": "Kärna och adapters i spelprocess",
+          "description": "Game-imagen startar cloud-launchern med gateway och ett game-barn. Kärna, koordinator, wallet och presentationsplan kör i spelbarnet. De är kodmoduler, inte varsin drifttjänst."
+        },
+        {
+          "id": "neon",
+          "label": "Tillstånd och saldo",
+          "place": "Neon · PostgreSQL",
+          "col": 0,
+          "row": 2,
+          "illustration": "database",
+          "runtime": "Neon · PostgreSQL",
+          "isolation": "Extern lagring",
+          "description": "Neon är separat lagring. Spelets state, reservationer, saldo och journal sparas från serverkod. Vercels Studio har också databasåtkomst; plattformsgränsen är inte en ensam databasgräns."
+        },
+        {
+          "id": "blob",
+          "label": "Mediafiler",
+          "place": "Privat Blob",
+          "col": 2,
+          "row": 2,
+          "illustration": "film",
+          "runtime": "Privat Blob",
+          "isolation": "Extern lagring",
+          "description": "Videor och andra mediebytes ligger i Blob. Containerkonfigurationen kräver privat Blob och Neon. En fil i Blob är inte en del av den rena blackjackkärnan."
+        }
+      ],
+      "edges": [
+        {
+          "id": "browser-vercel",
+          "source": "browser",
+          "target": "vercel",
+          "kind": "HTTP",
+          "label": "Hämtar UI / ansluter",
+          "conditional": false,
+          "explanation": "Vercel publicerar byggda klientresurser från services/game/public. /shared-room dirigeras till speech-tjänsten. Själva renderingen av kort sker i klienten.",
+          "evidence": [
+            {
+              "path": "apps/web/tools/prepare-platform-ui.mjs",
+              "match": "const target = join(output, 'public', name);"
+            },
+            {
+              "path": "apps/web/tools/prepare-platform-ui.mjs",
+              "match": "await writeFile(join(runtime, target), await readFile(join(repo, 'services/game/public', source)));"
+            },
+            {
+              "path": "vercel.json",
+              "match": "{ \"source\": \"/shared-room/:path*\", \"destination\": { \"service\": \"speech\" } },"
+            },
+            {
+              "path": "services/game/public/local-card-overlay.mjs",
+              "match": "const render = () => renderer.render(round, visible, revealed, focus);"
+            }
+          ]
+        },
+        {
+          "id": "vercel-render",
+          "source": "vercel",
+          "target": "render",
+          "kind": "HTTP",
+          "label": "Spelstart / transport",
+          "conditional": false,
+          "explanation": "Web hämtar autentiserad blackjack-HTML från backendOrigin. Speech registrerar shared-room-transporten som ansluter en upstream WebSocket; Render äger spelbesluten.",
+          "evidence": [
+            {
+              "path": "apps/web/lib/server-ui.mjs",
+              "match": "upstream = await fetchImpl(`${config.backendOrigin}/blackjack${query ? `?${query}` : ''}`,{method:request.method,headers:upstreamHeaders,"
+            },
+            {
+              "path": "apps/speech/service.mjs",
+              "match": "[path, createPlatformNativeWebSocketServer(path, options)]));"
+            },
+            {
+              "path": "packages/server-transport/node-server.mjs",
+              "match": "const upstream = new WebSocketImpl(input.url, input.protocols, {headers: input.headers,"
+            },
+            {
+              "path": "ops/cloud/config.mjs",
+              "match": "web: { command: process.execPath, args: [join(REPOSITORY, 'services/game/server.mjs')], cwd: REPOSITORY,"
+            },
+            {
+              "path": "ops/cloud/Dockerfile.game",
+              "match": "CMD [\"node\", \"ops/cloud/container-entry.mjs\"]"
+            }
+          ]
+        },
+        {
+          "id": "render-neon",
+          "source": "render",
+          "target": "neon",
+          "kind": "SQL",
+          "label": "Speltillstånd / wallet",
+          "conditional": false,
+          "explanation": "Game-barnet får databasanslutningen från cloud-konfigurationen. Containern kräver Neon över TLS. Wallet gör saldoändringen i PostgreSQL.",
+          "evidence": [
+            {
+              "path": "ops/cloud/config.mjs",
+              "match": "CROUPIER_GAME_DATABASE_URL: config.gameDatabaseUrl,"
+            },
+            {
+              "path": "ops/cloud/container-entry.mjs",
+              "match": "&& gameDatabase && ['postgres:', 'postgresql:'].includes(gameDatabase.protocol) && gameDatabase.hostname.endsWith('.neon.tech')"
+            },
+            {
+              "path": "services/game/games/blackjack/table/postgres-wallet.mjs",
+              "match": "await client.query('UPDATE croupier_game.players SET balance=balance+$2::numeric WHERE id=$1', [p, decimal(pennies)]);"
+            }
+          ]
+        },
+        {
+          "id": "render-blob",
+          "source": "render",
+          "target": "blob",
+          "kind": "Media",
+          "label": "Medietillgång",
+          "conditional": false,
+          "explanation": "Game-barnet får Blob-konfiguration, och produktformen kräver privat Blob. Det är ett lagringsberoende; ankaren är inte kvitto på att en viss video har spelats.",
+          "evidence": [
+            {
+              "path": "ops/cloud/config.mjs",
+              "match": "BLOB_READ_WRITE_TOKEN: config.blobToken,"
+            },
+            {
+              "path": "ops/cloud/container-entry.mjs",
+              "match": "if (!productShape) throw new Error('Container requires Neon over TLS and private Blob, with no disk or maintenance configuration.');"
+            }
+          ]
+        },
+        {
+          "id": "vercel-neon",
+          "source": "vercel",
+          "target": "neon",
+          "kind": "SQL",
+          "label": "Studio-data",
+          "conditional": false,
+          "explanation": "Studio skapar en PostgreSQL-pool och använder scoped repository för sina data. Både Vercel och Render har lagringsberoenden; denna bild bevisar inte separata databaskonton eller databaser.",
+          "evidence": [
+            {
+              "path": "apps/studio/lib/studio-native-runtime.mjs",
+              "match": "return new Pool({ connectionString, max: 4, connectionTimeoutMillis: 10_000, idleTimeoutMillis: 15_000 });"
+            },
+            {
+              "path": "apps/studio/lib/studio-native-runtime.mjs",
+              "match": "const repository = wrapNativePresentationRepository(repositoryFactory({ pool, scope: config.scope }), { env, fetchImpl, presentationStorage });"
+            },
+            {
+              "path": "packages/studio-registry/server/repository.mjs",
+              "match": "try { return await current.client.query(sql, [...parameters, ...values]); }"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id":"scene-standard-retirement", "category":"code", "title":"Byt scen till standard och radera katalogmallen",
       "note":"Logisk katalogradering med nya paket; frysta konfigurationer och mediebytes bevaras. Aktuell åtkomst kan fortfarande återkallas. Dealer- och filradering är separata flöden.",
       "nodes":[
@@ -25,7 +399,7 @@
           "evidence":[{"path":"apps/studio/lib/permanent-deletion-api.mjs","match":"for(const change of value.changes)await operators.publishPackage({...change,actor,audit});"},{"path":"packages/presentation/server/room-game-publication.mjs","symbol":"prepareRoomGamePublication","match":"body=configBody({room,pack:next,presentation,gameConfig:{language:existing.language,limitPreset:existing.limitPreset},material});"}]},
         {"id":"head-access","source":"head","target":"access","kind":"Anrop","label":"Motorns configVersion väljer gamla bytes","conditional":true,
           "explanation":"Endast det låsta motorfönstret väljer gammal konfiguration. Det frysta källpaketet levererar scen/adapter; dagens bolag, rum och session äger fortsatt åtkomsten. Återkallad dealer, media eller lager nekas.",
-          "evidence":[{"path":"services/game/shared-room/shared-room-access.mjs","symbol":"readPresentationContextLocked","match":"await revalidateLocked(binding,{signal});aborted(signal);"},{"path":"packages/presentation/server/package-rooms.mjs","symbol":"packageRoomAuthority","match":"return source&&(source.game??'blackjack')===(current.game??'blackjack')?[{...source,state:current.state}]:[];"}]},
+          "evidence":[{"path":"services/game/shared-room/shared-room-access.mjs","symbol":"readPresentationContextLocked","match":"await revalidateLocked(binding,{signal,snapshot});aborted(signal);"},{"path":"packages/presentation/server/package-rooms.mjs","symbol":"packageRoomAuthority","match":"return source&&(source.game??'blackjack')===(current.game??'blackjack')?[{...source,state:current.state}]:[];"}]},
         {"id":"gate-plan","source":"gate","target":"plan","kind":"HTTP","label":"sceneRetirement: frozen-room-binding-v1","conditional":true,
           "explanation":"Förhandlad runtime v38 krävs innan ett scenbyte tillåts; en äldre läsare får inte ta emot de nya rumsbindningarna.",
           "evidence":[{"path":"apps/studio/lib/presentation-runtime-readiness.mjs","match":"const sceneRetirement=kind==='scene-retirement';"}]}

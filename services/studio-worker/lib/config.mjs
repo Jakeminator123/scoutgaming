@@ -42,6 +42,15 @@ export function readWorkerConfig(env = process.env) {
  * Poolens inställningar. Bara klientsidans gränser: Neons pooler (PgBouncer) nekar okända startparametrar
  * som statement_timeout, så servertidsgränsen sätts med SET LOCAL i varje transaktion (lib/queue.mjs).
  */
+/**
+ * Nedstängningens tidsbudget, i ordning efter SIGTERM: pågående försök får graceMs att bli klart; sedan
+ * avbryts det, och ett snabblägessteg dödas inom stepKillMs; journalens sista skrivning får finishBudgetMs;
+ * omköningen är en sats som högst tar poolens query_timeout. forcedExitMs ligger efter allt det och före
+ * Renders fönster (maxShutdownDelaySeconds i render.yaml), så ett avbrutet jobb är köat igen innan
+ * processen avslutas. test/shutdown-budget.test.mjs kontrollerar ordningen.
+ */
+export const SHUTDOWN = Object.freeze({ graceMs: 15_000, stepKillMs: 5_000, finishBudgetMs: 3_000, forcedExitMs: 50_000, renderDelaySeconds: 60 });
+
 export function workerPoolOptions(config) {
   return Object.freeze({ connectionString: config.connectionString, max: 3, connectionTimeoutMillis: 10_000, idleTimeoutMillis: 30_000, query_timeout: 20_000 });
 }

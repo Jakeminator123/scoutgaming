@@ -45,5 +45,5 @@ export function createPlayerCatalog({ isOperatorSlug, validatePublicOperatorRoom
     } catch {return {status:'unavailable'};}
   }
 
-  return { operatorPublicView, loadOperatorCatalogue, loadRoomCatalogue };
+  return { loadOperatorCatalogue, loadRoomCatalogue };
 }

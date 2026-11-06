@@ -42,7 +42,7 @@ Approllen ändrar aldrig status: en avbrytning är en rad i `studio_job_cancella
 - **Avbrutet försök.** Ett körande jobb utan livstecken i `lease_seconds` köas igen när försök finns kvar (med väntan 30 s, 60 s, 120 s … högst 15 min) och blir annars `failed`; en begärd avbrytning vinner. Samma väntan gäller ett fel som får ett nytt försök: lagringsfel, tidsgränsen och nedstängning.
 - **Typernas gränser** står i kontraktet: `echo` har tre försök, lease 300 s och tidsgräns 120 s; `snabblage` är betalt och har **ett** försök, lease 900 s och tidsgräns 4 h. Ett betalt jobb startas aldrig om av sig självt; journalens PLAN och BETALT visar vad som redan har betalats innan någon köar steget igen.
 - **Slingan.** Utan jobb glesas hämtningen ut från 5 s till 60 s; efter databas- eller lagringsfel väntar den upp till 5 min. Saknas 025 väntar den 60 s åt gången. `POST /wake` väcker den direkt.
-- **SIGTERM.** Pågående försök får 20 s att bli klart, avbryts annars och köas om när typen tillåter det. Ett jobb som hämtas medan workern stängs startar aldrig: det lämnas tillbaka till kön med försöket avräknat. Render väntar upp till 60 s före SIGKILL (`maxShutdownDelaySeconds`). Ett ohanterat fel loggas med kod (`worker_crashed`) och stänger ner på samma sätt.
+- **SIGTERM.** Pågående försök får 15 s att bli klart och avbryts annars; ett snabblägessteg dödas inom 5 s, journalens sista skrivning får 3 s och sedan köas jobbet om när typen tillåter det. Workern avslutar senast efter 50 s, och `render.yaml` ber Render om 60 s (`maxShutdownDelaySeconds`) före SIGKILL; budgeten står i `SHUTDOWN` i `lib/config.mjs`. Varje väntan i slingan avbryts av stoppet, även när SIGTERM kommer mitt i ett databasanrop. Ett jobb som hämtas medan workern stängs startar aldrig: det lämnas tillbaka till kön med försöket avräknat. Ett ohanterat fel loggas med kod (`worker_crashed`) och stänger ner på samma sätt.
 - **Databasen.** Neons pooler (PgBouncer) godtar inga startparametrar som `statement_timeout`, så poolen skickar inga; varje sats i kön körs i en egen transaktion med `SET LOCAL statement_timeout` och `lock_timeout`.
 
 ## Journal och filer i Blob
@@ -55,7 +55,7 @@ croupier/jobs/<jobb-id>/artifacts/<fil>      jobbets utdata (kända typer: json,
 
 Inget under `croupier/jobs/` är produktens material: `validatePrivateMedia` godtar det inte, så Studio och spelmotorn varken publicerar, spelar upp eller raderar filerna. Det som ska användas laddas upp i Admin. Se [lagringsguiden](../../docs/storage/BLOB-NEON.md#studio-jobben-under-croupierjobs-och-filmbanken-under-croupierbank).
 
-## Filmbanken
+## Filmbanken och materialbanken
 
 Huvudagentens beslut 2026-11-05: filmbanken (PAOW-bankens indata till Dealer Factory, `paow_andas.mp4` med mera) ligger i miljöns privata lager under **`croupier/bank/<bank>/…`**, till exempel `croupier/bank/paow/`, inte under `croupier/jobs/`. Då är varje jobbmapp ett jobb, och en gallring av gamla jobb kan aldrig radera banken.
 
@@ -67,11 +67,23 @@ croupier/bank/paow/pose_references/VILA.png
 croupier/bank/paow/reference/paow_filmed_profile_kevin-c7138759.json
 croupier/bank/paow/manifest.json                               valfri
 croupier/bank/paow/paow_andas.mp4                              Kevins PAOW andas (912 188 byte, sha256 f5aa88aa…2795581)
+croupier/bank/snabblage-material/BANK.json                     samma format; ny-dealers material som stegen läser (28 filer, 9,4 MB):
+croupier/bank/snabblage-material/36-nordisk-bakgrund/layout/…  layout-info.json och L1–L4 (bakgrund)
+croupier/bank/snabblage-material/37-nordiskt-bord/…            N1–N6 och N2R: -bord.png, -bord.png.v3.json, -matt.json (bord)
+croupier/bank/snabblage-material/38-nordisk-stol/skript/s1-siluett-gra-pa-gront.png, 31-stolskandidater/S1-stol-alfa.png (stol)
 ```
 
 Workern läser banken när ett jobb behöver den ([`lib/bank.mjs`](lib/bank.mjs)), med lagrets token från workerns egen konfiguration (`createWorkerKinds` i `kinds/index.mjs`), aldrig ur stegets miljö: varje fil i `BANK.json` kontrolleras mot storlek och sha256, skrivs atomiskt till `/var/data/snabblage/bank/paow/` och hämtas inte igen när den redan stämmer. Workern skriver aldrig i banken.
 
-**Uppladdningen är ett engångssteg för hand** (inte gjort, ingen agent kör det utan Jakobs ja): ladda upp filerna ur Dealer Factorys `bank/paow-v1/` (de ≈ 47 MB som snabblägets README listar, inte `originals/` eller `storyboards/`) och `paow_andas.mp4` till exakt nycklarna ovan i `scoutgaming-main-media`, privat och utan slumpad ändelse, och sist `BANK.json` med varje fils sökväg, storlek och sha256. Kontrollera sha256 mot källan före uppladdningen.
+Materialbilderna är media och ligger därför i Blob, inte i Git (repot är publikt); skripten de kom med ligger i Git ([`pipelines/snabblage/skript/`](pipelines/snabblage/skript/SOURCE.md)). Materialbanken hämtas till `/var/data/snabblage/material/` av stegen `bakgrund`, `bord` och `stol`.
+
+**Uppladdningen är ett engångssteg för hand** (inte gjort, ingen agent kör det utan Jakobs ja) med [`tools/upload-bank.mjs`](tools/upload-bank.mjs). Skriptet har filernas storlek och sha256 låsta (paow också mot fabrikens `SHA256SUMS.txt`), torrkör som förval (bara lokal kontroll, inget nätverk), laddar med `--apply` upp privat utan slumpad ändelse, hoppar över en fil som redan finns med samma sha256 (läst ur lagret) och skriver `BANK.json` sist. Kräver `npm --prefix services/studio-worker ci` för `@vercel/blob`:
+
+```powershell
+node services/studio-worker/tools/upload-bank.mjs --bank paow --source <barbar-raddning>\feature-scoutgaming\video-klipps-gen\dealer-factory --andas <återställningsmappen>\2026-11-05\ny-dealer\skript\vila-andning\bank-andas-x1\motion_blocks\paow_andas.mp4
+node services/studio-worker/tools/upload-bank.mjs --bank snabblage-material --source <återställningsmappen>\2026-11-05\ny-dealer\material
+# sedan samma två med: --apply --env-file .env.local --token-env BLOB_READ_WRITE_TOKEN --expect-store store_2JzgrF9f6fNlHVTZ
+```
 
 ## Jobbtyperna
 
@@ -93,20 +105,24 @@ Biblioteket är kopierat oförändrat från VIDEO-sessionens portabla bibliotek 
 - **Avskalad miljö.** Steget körs i en egen Node-process ([`pipelines/snabblage/step.mjs`](pipelines/snabblage/step.mjs)) med bara `PATH`, `HOME` och tmp, och `RUNWAY_API_KEY` bara för ett betalt steg med `send`. Workerns databasadress, Blob-token och styrtoken når aldrig biblioteket eller verktygen det startar. Bibliotekets PLAN- och BETALT-rader går till jobbets journal; loggen sparas som `artifacts/snabblage-logg.txt`.
 - **Tillståndet** (bibliotekets `<namn>/snabblage/` med plan, stegstatus och jobbmappar) ligger under `/var/data/snabblage` när tjänsten har en Render-disk, annars i tmp tills instansen byts.
 
-**Det som kör i dagens image:** `plan` och `status`. Alla andra steg nekas med en lista över vad som saknas:
+**Det som kör i imagen** (2026-11-06): `plan`, `status`, `portratt`, `bakgrund`, `bord` (en färdig 37-kandidat), `stol`, `dealer`, `placering`, `scen` (koordinatfilerna i `07-scen/koordinater`, ingen worktree), `loopar` och `paket`. `entre` och `lobbymedia` nekas med `snabblage_requirements_missing` och listan nedan. Adaptern speglar före steget ny-dealers skript ([källa](pipelines/snabblage/skript/SOURCE.md)) och Dealer Factorys kod ([källa](dealer-factory/SOURCE.md)) till tillståndet; fabrikens `bank/paow-v1` är en länk till den hämtade filmbanken.
 
 | Krav | Steg | Läge i imagen |
 | --- | --- | --- |
-| ffmpeg/ffprobe | nästan alla | finns |
-| Python 3 med numpy, Pillow och scipy | stol, dealer, entre | Python finns, modulerna saknas |
-| Dealer Factory v1.7.0 med venv (`/opt/dealer-factory`) | dealer | saknas |
-| Videostudions lib (`apps/video-studio/lib/runway`, `v3`, `coordinates`, `export`) och Runway-klienten (`apps/studio/lib/runway-client.mjs`) | bakgrund, stol, scen, entre, loopar, lobbymedia, alla betalda med `send` | saknas |
-| Repots kontrakt (`packages/presentation/…`) och robotskripten | bakgrund, dealer, placering, scen, loopar, paket | saknas |
-| Materialmapparna 36–39 och robotens skript (ur `ny-dealer/material`) | bakgrund, bord, stol, placering, paket | saknas; behöver ett eget hem i Blob som banken |
+| ffmpeg/ffprobe | nästan alla | finns (Debian bookworm) |
+| Python med numpy, Pillow och scipy (`/opt/snabblage-py`, låsta i [`requirements.txt`](pipelines/snabblage/requirements.txt)) | stol, dealer, entre | finns |
+| Dealer Factory v1.7.0 med venv (`/opt/dealer-factory`, låst i [`constraints.txt`](dealer-factory/constraints.txt)) | dealer | finns |
+| Videostudions lib och scen (`apps/video-studio/lib`, `scene`) och Runway-klienten (`apps/studio/lib/runway-client.mjs`) | bakgrund, bord, stol, dealer, scen, loopar, alla betalda med `send` | finns |
+| Repots kontrakt (`packages/presentation` m.fl.), Studios lib och `sharp`/`mediabunny` (`/app/node_modules` → workerns låsta beroenden) | bakgrund, dealer, placering, scen, loopar, paket | finns |
+| ny-dealers skript (`robot/skript`, `vera-stopp2`, `robot-import.mjs`, `skript/entre-utgang`) med Linux-rättningar | dealer, scen, paket, entre | finns |
+| Materialbanken `croupier/bank/snabblage-material/` | bakgrund, bord, stol | läsaren finns, banken är inte uppladdad |
 | Filmbanken `croupier/bank/paow/` | dealer | läsaren finns, banken är inte uppladdad |
-| git, headless Chromium, `next start` | scen, entre, lobbymedia | saknas |
-| Linux-rättning av återanvända skript (`entre-utgang/prep.py`, `finish.py`, `write_v3_full.mjs`, 37-mappens kedja) | entre, ny bordsstil | inte gjord |
-| Render-disk `/var/data` | alla steg efter plan | inte tillagd (kommentar i `render.yaml`) |
+| Render-disk `/var/data` (5 GB) | alla steg efter plan | i `render.yaml`; läggs till i Render av INFRA |
+| `RUNWAY_API_KEY` | betalda steg med `send` | inte satt |
+| Videostudions server (`next start` i en worktree med `apps/video-studio` och dess beroenden) och headless Chromium | entre (stillbilder), lobbymedia (export) | saknas: kräver en byggd Next-app (next, react, three) och Chromium, långt mer än resten av imagen |
+| Ny bordsstil (37-mappens kedja: three.js, headless Chrome och Meshy-GLB) | bord med en stil som inte finns renderad | saknas; steget stannar med `03-bord/stil.json` som på Jakobs dator |
+
+`placering` före `dealer` läser Veras VILA-bild ur `ny-dealer/vera/`, som inte finns i workern: kör stegen i ordning.
 
 ## Drift
 
@@ -114,7 +130,9 @@ Biblioteket är kopierat oförändrat från VIDEO-sessionens portabla bibliotek 
 - **Före första start** (gjort i produktionen 2026-11-06): rollen och Studio 025 i [rollguidens ordning](../../docs/operations/DATABASE-ROLES.md#studio-workerns-roll), sedan miljövariablerna. Workern startar bara som sin egen roll och nekar `RUNWAY_API_KEY_DESKTOP`.
 - **Kontroll efter start:** `GET /healthz` ska svara `{ok: true, state: 'idle'}`; `GET /status` med `Authorization: Bearer <STUDIO_WORKER_TOKEN>` visar läge och räknare. Köa sedan ett eko-jobb i Admin (`POST /studio/api/jobs` med `{"kind":"echo","payload":{"message":"hej","steps":2}}`) och läs `GET /studio/api/jobs/<id>` tills status är `succeeded` och `files/PAKET.md` finns. Första rökprovet 2026-11-06: eko-jobbet köades 23:09:50Z, hämtades efter 20 s och var klart på 6 s med `PAKET.md` och `artifacts/echo.txt`.
 - **Loggar** är en rad JSON per händelse med fasta fält (händelse, jobbets id, typ, försök, status, felkod); aldrig payload, nycklar eller adresser.
-- **Kostnad** (Renders prislista som den sett ut till och med 2025; kontrollera i panelen före skapandet): Starter 7 USD/månad (512 MB, 0,5 CPU) räcker för kön, eko-jobbet och snabblägets plan. Standard 25 USD/månad (2 GB, 1 CPU) behövs när ffmpeg-, Python- eller Dealer Factory-steg körs här. En disk kostar 0,25 USD per GB och månad. Runway-kostnaden per snabblägessteg står i stegets plan.
+- **Plan: Standard krävs** för snabblägets mediesteg (Renders prislista som den sett ut till och med 2025; kontrollera i panelen): Starter 7 USD/månad (512 MB, 0,5 CPU) räcker bara för kön, eko-jobbet och `plan`/`status`. Standard 25 USD/månad (2 GB, 1 CPU). Uppskattat minne per steg (workern ≈ 80 MB plus stegets Node-process ≈ 100 MB): portratt, bord, placering ≈ 200–300 MB; bakgrund, loopar ≈ 300–400 MB (bildavkodning 1920×1080 RGBA, utsnitt); stol ≈ 400 MB (numpy/scipy på 1088×1456); paket ≈ 400–600 MB (`robot-import.mjs` med sharp och arbetstrådar); dealer ≈ 1–1,5 GB i topp (Dealer Factory, ffmpeg libx264 1080×1920 med `-preset slow`, golvfix med numpy, upp till tre parallella block). entre (`finish.py` håller 120 rutor 1920×1080 som flyttal, ≈ 3 GB) skulle kräva Pro (4 GB) men körs inte här ännu. En disk kostar 0,25 USD per GB och månad; en dealer tar ≈ 0,5–1 GB (fabrikens `dealer_outputs` och leveransen), banker och skript ≈ 60 MB. Runway-kostnaden per snabblägessteg står i stegets plan.
+- **Disken** `studio-worker-data` på `/var/data` (5 GB) håller tillståndet mellan stegjobben. Render monterar den ägd av root; imagens [`entrypoint.sh`](entrypoint.sh) skapar `/var/data/snabblage`, ger den till `node` och släpper rättigheterna med `setpriv` innan workern startar, så workern kör som `node` (uid 1000). En tjänst med disk deployas med kort nedtid (ingen nolltidsdeploy) och kan bara ha en instans. En deploy under ett pågående betalt steg avbryter det (SIGTERM, 20 s); betalda steg körs inte om av sig själva. Repots moduler som imagen kopierar (`packages/presentation`, `apps/studio/lib`, `apps/video-studio/lib` m.fl.) ligger avsiktligt utanför `buildFilter`, så att en ändring där inte startar om workern mitt i ett jobb; de når workern vid nästa deploy av den.
+- **Imagen** är ≈ 0,9–1 GB okomprimerad (uppskattning: bas och ffmpeg ≈ 450 MB, numpy/scipy/Pillow ≈ 170 MB, imageio-ffmpeg med eget ffmpeg ≈ 70 MB, sharp ≈ 30 MB, repots kod ≈ 5 MB); den rådgivande workflowen skriver ut den faktiska storleken.
 
 ## Prov
 

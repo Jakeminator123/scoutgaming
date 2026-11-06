@@ -2,7 +2,7 @@
 import { RoomChoices } from '../room-choices';
 
 import { useRef, useState } from 'react';
-import { ArrowRight, Check, Lock } from 'lucide-react';
+import { ArrowRight, Check } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DealerPlaceholder, DealerPortrait } from '@/components/dealer-portrait';
 import { LockedOverlay } from '@/components/locked-overlay';
@@ -14,8 +14,8 @@ import { cn } from '@/lib/utils';
 /** The card picture: the dealer's published lobbymedia from the catalogue (capability v47, a still and a
  * silent loop derived from the base loop), always for exactly this dealer ID; every other dealer, or a picture
  * that fails to load, gets the name placeholder. */
-function DealerArtwork({ dealer, selected = false, available = false, detail = false }: {
-  dealer: Dealer; selected?: boolean; available?: boolean; detail?: boolean;
+function DealerArtwork({ dealer, selected = false, detail = false }: {
+  dealer: Dealer; selected?: boolean; detail?: boolean;
 }) {
   const portrait = portraitFor(dealer);
   const [failed, setFailed] = useState<string | null>(null);
@@ -24,7 +24,7 @@ function DealerArtwork({ dealer, selected = false, available = false, detail = f
     onImageError={() => setFailed(portrait.image)}
     dealer={portrait}
     backdrop={portraitBackdrop}
-    interactive={available && !detail}
+    interactive={!detail}
     painted={selected || detail}
     colored={selected || detail}
     playOnMount={detail}
@@ -40,7 +40,7 @@ export function DealersSection() {
   const dialogTrigger = useRef<HTMLButtonElement | null>(null);
   const locked = status !== 'ready' || !operator || !room;
   // Only the chosen spelbord's published dealers; before that choice the step shows nothing but the lock.
-  const cards = locked ? [] : availableDealers.map(item => ({ ...item, available: true }));
+  const cards = locked ? [] : availableDealers;
   const selectionKey = operator && room && dealer ? `${room.key}:${dealer.id}` : null;
   const playUrl = operator && room && dealer ? playUrlFor({ operator, room, dealer }) : undefined;
 
@@ -65,28 +65,24 @@ export function DealersSection() {
           locked && 'pointer-events-none select-none opacity-40 blur-[2px]',
         )}>
           {cards.map((item, i) => {
-            const available = !locked && item.available;
-            const selected = available && dealer?.id === item.id;
+            const selected = dealer?.id === item.id;
             return <li key={item.id}>
-              <button type="button" disabled={!available} aria-pressed={selected}
-                aria-label={available ? `Välj ${item.name}` : `${item.name} – inte tillgänglig vid valt spelbord`}
+              <button type="button" aria-pressed={selected} aria-label={`Välj ${item.name}`}
                 onClick={event => {
-                  if (!available || !room) return;
+                  if (!room) return;
                   dialogTrigger.current = event.currentTarget;
                   selectDealer(item.id);
                   setOpenFor(`${room.key}:${item.id}`);
                 }}
-                className={cn('group w-full rounded-lg text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime', !available && 'cursor-not-allowed')}>
+                className="group w-full rounded-lg text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime">
                 <div className={cn('relative overflow-hidden rounded-lg border transition-[border-color,transform] motion-reduce:transition-none',
-                  selected ? 'border-lime' : 'border-border', available && 'group-hover:-translate-y-1 group-hover:border-lime',
-                  !available && !locked && 'opacity-50 grayscale')}>
-                  <DealerArtwork dealer={item} available={available} selected={selected} />
+                  selected ? 'border-lime' : 'border-border', 'group-hover:-translate-y-1 group-hover:border-lime')}>
+                  <DealerArtwork dealer={item} selected={selected} />
                   <span className="absolute left-3 top-3 rounded-sm bg-ink/80 px-2 py-1 font-mono text-[10px] uppercase text-off">Dealer {pad(i + 1)}</span>
-                  {selected ? <span className="absolute right-3 top-3 rounded-full bg-lime p-2 text-ink"><Check size={16} aria-label="Vald" /></span>
-                    : !available && !locked ? <span className="absolute right-3 top-3 rounded-full bg-ink/80 p-2 text-off"><Lock size={16} aria-hidden /></span> : null}
+                  {selected && <span className="absolute right-3 top-3 rounded-full bg-lime p-2 text-ink"><Check size={16} aria-label="Vald" /></span>}
                   <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-ink/90 to-transparent px-4 pb-4 pt-12">
                     <h3 className="display text-2xl text-off md:text-3xl">{item.name}</h3>
-                    <p className="mt-1 font-mono text-[10px] uppercase tracking-wider text-off/70">{locked ? 'Dealer' : available ? 'Tillgänglig vid ditt spelbord' : 'Ej vid detta spelbord'}</p>
+                    <p className="mt-1 font-mono text-[10px] uppercase tracking-wider text-off/70">Tillgänglig vid ditt spelbord</p>
                   </div>
                 </div>
               </button>

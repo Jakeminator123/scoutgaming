@@ -8,6 +8,9 @@ import { gameStartPath } from '../../../../../packages/navigation/game-entry.mjs
 // lobby image (client/build.mjs).
 const lobbyImages = '/admin/_assets/lobby/images/lobby/';
 const fallbackIllustration = Object.freeze({ image: lobbyImages + 'room-salongen.png', alt: 'Klassiskt blackjackrum i valnöt och mässing' });
+/** The internal lobby (/admin/lobby) is staff-facing; the public build's catalog (runtime/public-lobby-catalog.mjs) exports false. */
+export const staffLobby = true;
+
 export function roomIllustration() {
   return { ...fallbackIllustration };
 }
@@ -60,7 +63,7 @@ export function parseLobbyCatalog(payload) {
     }
     operators.push({
       id: slug, name, monogram: Array.from(name)[0]?.toLocaleUpperCase('sv') ?? '',
-      accent: '#D6EF7C', status: catalog.rooms.length ? 'open' : 'empty',
+      status: catalog.rooms.length ? 'open' : 'empty',
       roomIds: catalog.rooms.map(room => `${slug}:${room.id}`), dealerIds: [...dealerIds],
     });
   }

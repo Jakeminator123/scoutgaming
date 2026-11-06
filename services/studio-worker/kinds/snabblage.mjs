@@ -2,69 +2,143 @@
 // Ett jobb är ett steg (CLI:ts --steg): 'plan' skriver planen ur beskrivningarna, övriga steg kör mot en
 // aktuell plan, och betalda steg skickar bara med send: true. Adaptern
 //   1. kontrollerar stegets förutsättningar (verktyg, Python-moduler, Dealer Factory, videostudions
-//      lib, repots kontrakt, material, banken) och nekar innan något körs eller betalas,
-//   2. hämtar filmbanken ur croupier/bank/<bank>/ när steget behöver den (lib/bank.mjs),
-//   3. kör steget i en egen Node-process (pipelines/snabblage/step.mjs) med en minimal miljö: workerns
+//      lib, repots kontrakt, ny-dealers skript) och nekar innan något körs eller betalas,
+//   2. hämtar filmbanken och materialbanken ur croupier/bank/<bank>/ när steget behöver dem (lib/bank.mjs),
+//   3. speglar ny-dealers skript och Dealer Factorys kod till tillståndet (prepareState),
+//   4. kör steget i en egen Node-process (pipelines/snabblage/step.mjs) med en minimal miljö: workerns
 //      databasadress, Blob-token och styrtoken når aldrig biblioteket, och RUNWAY_API_KEY bara med send,
-//   4. för över bibliotekets PLAN- och BETALT-rader till jobbets journal och sparar plan, status och logg
+//   5. för över bibliotekets PLAN- och BETALT-rader till jobbets journal och sparar plan, status och logg
 //      som artefakter under croupier/jobs/<id>/artifacts/.
-// Stegets tillstånd (bibliotekets ny-dealer/<namn>/snabblage/) ligger under STATE_ROOT, som behöver
-// Render-disken (/var/data) för att överleva en omstart; utan den gäller det bara tills instansen byts.
+// Stegets tillstånd (bibliotekets ny-dealer/<namn>/snabblage/, fabrikens dealer_outputs/, banker och skript)
+// ligger under STATE_ROOT, som behöver Render-disken (/var/data) för att överleva en omstart; utan den gäller
+// det bara tills instansen byts.
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { readFile, stat } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { existsSync, readdirSync } from 'node:fs';
+import { copyFile, lstat, mkdir, readFile, readlink, rename, rm, stat, symlink } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { SHUTDOWN } from '../lib/config.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const STEP_SCRIPT = join(HERE, '..', 'pipelines', 'snabblage', 'step.mjs');
+const PIPELINE = join(HERE, '..', 'pipelines', 'snabblage');
+const STEP_SCRIPT = join(PIPELINE, 'step.mjs');
+/** ny-dealers återanvända skript (källa: pipelines/snabblage/skript/SOURCE.md), speglade till tillståndets rot före steget. */
+export const SKRIPT_ROOT = join(PIPELINE, 'skript');
 /** Render-disken när tjänsten har en (render.yaml), annars tmp (inte beständigt). */
 export const STATE_ROOT = existsSync('/var/data') ? '/var/data/snabblage' : join(tmpdir(), 'studio-worker-snabblage');
+/** Det imagen installerar (Dockerfile): Dealer Factorys kod och venv, och Python med numpy, Pillow och scipy. */
+export const IMAGE = Object.freeze({ dealerFactory: '/opt/dealer-factory', dealerFactoryPython: '/opt/dealer-factory/.venv/bin/python', python: '/opt/snabblage-py/bin/python' });
+/** Filmbanken (Dealer Factorys PAOW-indata och paow_andas.mp4) och materialbanken (ny-dealers material 31, 36, 37 och 38) i Blob. */
+export const BANKS = Object.freeze({ bank: 'paow', material: 'snabblage-material' });
 const PAID = new Set(['portratt', 'bakgrund', 'stol', 'dealer', 'entre', 'loopar']);
 const LABELS = Object.freeze({ plan: 'Plan', status: 'Status', portratt: 'Porträtt', bakgrund: 'Bakgrund', bord: 'Bord', stol: 'Stol', dealer: 'Dealer',
   placering: 'Placering', scen: 'Scen', entre: 'Entré och utgång', loopar: 'Zonloopar', lobbymedia: 'Lobbymedia', paket: 'Paket' });
 
-// Vad varje steg kräver (bibliotekets README och KRAVER i lib/planera.mjs). runway läggs till när
-// steget får skicka betalda jobb.
+// Vad varje steg kräver: bibliotekets README, KRAVER i lib/planera.mjs och det stegets kod faktiskt laddar och startar.
+// runway läggs till när steget får skicka betalda jobb; bank och material hämtas ur Blob när allt annat finns.
+// scen bygger koordinatfilerna (07-scen/koordinater) men skapar aldrig worktreen med studions server, så entre och
+// lobbymedia (stillbilder och export ur en körande videostudio med headless Chromium) nekas i workern.
 export const REQUIREMENTS = Object.freeze({
   plan: [], status: [],
   portratt: ['ffmpeg'],
-  bakgrund: ['ffmpeg', 'studioApp', 'repo', 'material'],
-  bord: ['ffmpeg', 'material'],
-  stol: ['ffmpeg', 'python', 'studioApp', 'material'],
-  dealer: ['ffmpeg', 'python', 'dealerFactory', 'repo', 'bank'],
-  placering: ['ffmpeg', 'repo', 'material'],
-  scen: ['ffprobe', 'studioApp', 'repo', 'git'],
-  entre: ['ffmpeg', 'python', 'studioApp', 'chromium'],
-  loopar: ['ffmpeg', 'studioApp', 'repo'],
-  lobbymedia: ['ffmpeg', 'studioApp', 'chromium'],
-  paket: ['ffprobe', 'repo', 'material'],
+  bakgrund: ['ffmpeg', 'ffprobe', 'studioApp', 'repo', 'material'],
+  bord: ['ffmpeg', 'ffprobe', 'studioApp', 'material'],
+  stol: ['ffmpeg', 'ffprobe', 'python', 'studioApp', 'material'],
+  dealer: ['ffmpeg', 'ffprobe', 'python', 'dealerFactory', 'studioApp', 'repo', 'skript', 'bank'],
+  placering: ['ffmpeg', 'repo'],
+  scen: ['ffprobe', 'studioApp', 'repo', 'skript'],
+  entre: ['ffmpeg', 'python', 'studioApp', 'skript', 'studioServer', 'chromium'],
+  loopar: ['ffmpeg', 'ffprobe', 'studioApp', 'repo'],
+  lobbymedia: ['ffmpeg', 'studioServer', 'chromium'],
+  paket: ['ffprobe', 'repo', 'skript'],
 });
 const REQUIREMENT_TEXT = Object.freeze({
-  ffmpeg: 'ffmpeg', ffprobe: 'ffprobe', python: 'Python 3 med numpy, Pillow och scipy', dealerFactory: 'Dealer Factory (cli.py och dess venv)',
-  studioApp: 'videostudions lib (apps/video-studio)', repo: 'repots kontrakt (packages/presentation)', material: 'materialmapparna (36–39 och robotskripten)',
-  bank: 'filmbanken croupier/bank/paow/', git: 'git', chromium: 'headless Chromium', runway: 'RUNWAY_API_KEY och Runway-klienten',
+  ffmpeg: 'ffmpeg', ffprobe: 'ffprobe', python: 'Python med numpy, Pillow, scipy',
+  dealerFactory: 'Dealer Factory (cli.py, venv)', studioApp: 'videostudions lib',
+  repo: 'repots kontrakt och Studios lib (med sharp)', skript: 'ny-dealers skript',
+  material: `materialbanken croupier/bank/${BANKS.material}/`, bank: `filmbanken croupier/bank/${BANKS.bank}/`,
+  studioServer: 'videostudions server (next start i en worktree)',
+  chromium: 'headless Chromium', runway: 'RUNWAY_API_KEY och Runway-klienten',
 });
+const HYDRATED = new Set(['bank', 'material']);
 
-export function defaultRoots({ repo = resolve(HERE, '..', '..', '..'), state = STATE_ROOT } = {}) {
+export function defaultRoots({ repo = resolve(HERE, '..', '..', '..'), state = STATE_ROOT, image = IMAGE } = {}) {
   return Object.freeze({
-    nyDealer: state, repo, studioApp: join(repo, 'apps', 'video-studio'), dealerFactory: '/opt/dealer-factory',
-    bank: join(state, 'bank', 'paow'), paowAndas: join(state, 'bank', 'paow', 'paow_andas.mp4'),
+    nyDealer: state, repo, studioApp: join(repo, 'apps', 'video-studio'), dealerFactory: join(state, 'dealer-factory'), dealerFactoryImage: image.dealerFactory,
+    bank: join(state, 'bank', BANKS.bank), material: join(state, 'material'), paowAndas: join(state, 'bank', BANKS.bank, 'paow_andas.mp4'),
   });
 }
+export function defaultTools(image = IMAGE) {
+  return Object.freeze({ ffmpeg: 'ffmpeg', ffprobe: 'ffprobe', python: image.python, dealerFactoryPython: image.dealerFactoryPython });
+}
 const tool = (command, args) => { try { return spawnSync(command, args, { stdio: 'ignore', timeout: 20_000, windowsHide: true }).status === 0; } catch { return false; } };
-export function defaultChecks(roots) {
+const resolvable = (from, name) => { try { createRequire(from).resolve(name); return true; } catch { return false; } };
+const STUDIO_APP_FILES = ['lib/runway/jobs.mjs', 'lib/v3/manifest.mjs', 'lib/coordinates/validate.mjs', 'lib/clipmap/timeline.mjs', 'scene/geometry.mjs'];
+const REPO_FILES = ['packages/presentation/contracts/background-experience.mjs', 'packages/presentation/compositor/geometry.js',
+  'apps/studio/lib/dealers/dealer-filmed-profile.mjs', 'apps/studio/lib/mp4-media-timing.mjs'];
+export function defaultChecks(roots, tools = defaultTools()) {
   return Object.freeze({
-    ffmpeg: () => tool('ffmpeg', ['-version']), ffprobe: () => tool('ffprobe', ['-version']), git: () => tool('git', ['--version']),
-    python: () => tool('python3', ['-c', 'import numpy, PIL, scipy']), chromium: () => tool('chromium', ['--version']),
-    dealerFactory: () => existsSync(join(roots.dealerFactory, 'cli.py')) && existsSync(join(roots.dealerFactory, '.venv', 'bin', 'python')),
-    studioApp: () => existsSync(join(roots.studioApp, 'lib', 'runway', 'jobs.mjs')),
-    repo: () => existsSync(join(roots.repo, 'packages', 'presentation', 'contracts', 'background-experience.mjs')),
-    material: () => existsSync(join(roots.nyDealer, 'material', '37-nordiskt-bord')),
+    ffmpeg: () => tool(tools.ffmpeg, ['-version']), ffprobe: () => tool(tools.ffprobe, ['-version']),
+    python: () => tool(tools.python, ['-I', '-c', 'import numpy, PIL, scipy']), chromium: () => tool('chromium', ['--version']),
+    dealerFactory: () => existsSync(join(roots.dealerFactoryImage, 'cli.py')) && existsSync(join(roots.dealerFactoryImage, 'dealer_factory', 'pipeline.py'))
+      && tool(tools.dealerFactoryPython, ['-c', 'import requests, dotenv, imageio_ffmpeg']),
+    studioApp: () => STUDIO_APP_FILES.every(file => existsSync(join(roots.studioApp, file))),
+    // robot-import.mjs laddar sharp ur apps/studio (createRequire); imagen länkar /app/node_modules till workerns beroenden.
+    repo: () => REPO_FILES.every(file => existsSync(join(roots.repo, file))) && resolvable(join(roots.repo, 'apps', 'studio', 'package.json'), 'sharp'),
+    skript: () => existsSync(join(SKRIPT_ROOT, 'robot-import.mjs')) && existsSync(join(SKRIPT_ROOT, 'robot', 'skript', 'build_klippkarta_robot.mjs')),
+    // Stillbilder och export kräver en körande videostudio i en worktree med alla dess beroenden; den finns aldrig i workern.
+    studioServer: () => false,
     runway: env => Boolean(env.RUNWAY_API_KEY) && existsSync(join(roots.repo, 'apps', 'studio', 'lib', 'runway-client.mjs')) && existsSync(join(roots.studioApp, 'lib', 'runway', 'submit.mjs')),
   });
 }
+
+const digest = async path => createHash('sha256').update(await readFile(path)).digest('hex');
+async function sameFile(a, b) {
+  try { return (await stat(a)).size === (await stat(b)).size && await digest(a) === await digest(b); } catch { return false; }
+}
+const filesUnder = dir => readdirSync(dir, { withFileTypes: true })
+  .flatMap(entry => (entry.isDirectory() ? filesUnder(join(dir, entry.name)).map(file => `${entry.name}/${file}`) : [entry.name]));
+async function mirror(from, to, files) {
+  let copied = 0;
+  for (const file of files) {
+    const source = join(from, ...file.split('/')), target = join(to, ...file.split('/'));
+    if (await sameFile(source, target)) continue;
+    await mkdir(dirname(target), { recursive: true });
+    const temporary = `${target}.${process.pid}.tmp`;
+    try { await copyFile(source, temporary); await rename(temporary, target); } finally { await rm(temporary, { force: true }); }
+    copied += 1;
+  }
+  return copied;
+}
+/**
+ * Lägger det steget startar på tillståndets disk. ny-dealers skript speglas till tillståndets rot (biblioteket hittar dem
+ * under roots.nyDealer, och robot-import.mjs läser <namn>/ och material/ bredvid sig). Dealer Factorys kod kopieras till
+ * roots.dealerFactory med bank/paow-v1 som länk till den hämtade filmbanken och dealer_outputs/ bredvid: fabriken räknar sin
+ * rot ur sin egen fils upplösta sökväg, så en länkad kod skulle skriva i imagen. Imagen är källan; en ändrad fil skrivs över.
+ */
+export async function prepareState(roots, { skript = SKRIPT_ROOT, dealerFactory = false } = {}) {
+  const done = { skript: 0, dealerFactory: 0 };
+  if (existsSync(skript)) done.skript = await mirror(skript, roots.nyDealer, filesUnder(skript).filter(file => file !== 'SOURCE.md'));
+  if (dealerFactory && existsSync(join(roots.dealerFactoryImage, 'cli.py'))) {
+    const code = ['cli.py', ...readdirSync(join(roots.dealerFactoryImage, 'dealer_factory')).filter(name => name.endsWith('.py')).map(name => `dealer_factory/${name}`)];
+    done.dealerFactory = await mirror(roots.dealerFactoryImage, roots.dealerFactory, code);
+    await mkdir(join(roots.dealerFactory, 'dealer_outputs'), { recursive: true });
+    await mkdir(join(roots.dealerFactory, 'bank'), { recursive: true });
+    await mkdir(roots.bank, { recursive: true });
+    const link = join(roots.dealerFactory, 'bank', 'paow-v1');
+    const current = await lstat(link).then(info => (info.isSymbolicLink() ? readlink(link) : ''), () => null);
+    const right = typeof current === 'string' && current !== '' && resolve(dirname(link), current) === resolve(roots.bank);
+    if (!right) {
+      if (current !== null) await rm(link, { recursive: true, force: true });
+      await symlink(roots.bank, link, 'junction');
+    }
+  }
+  return done;
+}
+
 const failure = (code, detail, extra = {}) => Object.assign(new Error(code), { code, detail: String(detail ?? '').slice(0, 300), ...extra });
 // Bara det verktygen behöver för att starta; aldrig workerns hemligheter.
 function childEnv(env, send) {
@@ -73,19 +147,27 @@ function childEnv(env, send) {
   return { ...base, TMPDIR: tmpdir(), NODE_ENV: 'production', ...(send && env.RUNWAY_API_KEY ? { RUNWAY_API_KEY: env.RUNWAY_API_KEY } : {}) };
 }
 
-export function createSnabblageKind({ roots = defaultRoots(), checks = defaultChecks(roots), bank = null, script = STEP_SCRIPT, killAfterMs = 10_000 } = {}) {
+export function createSnabblageKind({ roots = defaultRoots(), tools = defaultTools(), checks = defaultChecks(roots, tools), bank = null, prepare = prepareState,
+  script = STEP_SCRIPT, killAfterMs = SHUTDOWN.stepKillMs } = {}) {
   return async function runSnabblage({ job, journal, signal, workDir, env = {} }) {
     const { namn, steg, send, indata, val, tvinga } = job.payload;
     const required = [...REQUIREMENTS[steg], ...(send && PAID.has(steg) ? ['runway'] : [])];
     await journal.step('krav', 'Kontrollera förutsättningar', async () => {
-      const missing = required.filter(name => name !== 'bank' && !checks[name]?.(env));
+      const missing = required.filter(name => !HYDRATED.has(name) && !checks[name]?.(env));
       if (missing.length) throw failure('snabblage_requirements_missing', `saknas: ${missing.map(name => REQUIREMENT_TEXT[name]).join(', ')}`);
-      if (required.includes('bank')) {
+      const banks = required.filter(name => HYDRATED.has(name));
+      if (banks.length) {
         // Läsaren byggs med lagrets token (createWorkerKinds i kinds/index.mjs), aldrig ur stegets
         // miljö: den bär bara RUNWAY_API_KEY och ska aldrig få Blob-token.
         if (typeof bank?.hydrate !== 'function') throw failure('studio_bank_storage_unavailable', 'filmbankens läsare saknas i workern');
-        const hydrated = await bank.hydrate('paow', roots.bank);
-        await journal.note(`Filmbanken paow: ${hydrated.files.length} filer, ${hydrated.fetched} hämtade ur Blob.`);
+        for (const name of banks) {
+          const hydrated = await bank.hydrate(BANKS[name], roots[name]);
+          await journal.note(`${name === 'bank' ? 'Filmbanken' : 'Materialbanken'} ${BANKS[name]}: ${hydrated.files.length} filer, ${hydrated.fetched} hämtade ur Blob.`);
+        }
+      }
+      if (required.includes('skript') || required.includes('dealerFactory')) {
+        try { await prepare(roots, { dealerFactory: required.includes('dealerFactory') }); }
+        catch (error) { throw failure('snabblage_state_unavailable', `tillståndet ${roots.nyDealer} kunde inte förberedas: ${error?.code ?? error?.message ?? error}`); }
       }
     });
     if (PAID.has(steg) && !send) await journal.note(`${LABELS[steg]} är betalt: utan send planeras jobben bara (request.json), inget skickas.`);
@@ -127,8 +209,7 @@ export function createSnabblageKind({ roots = defaultRoots(), checks = defaultCh
         else if (outcome?.type === 'error') reject(failure('snabblage_step_failed', outcome.message));
         else reject(failure('snabblage_step_crashed', `processen slutade med ${exit}`));
       });
-      child.stdin.end(`${JSON.stringify({ namn, steg, send: send === true, indata: indata ?? null, val, tvinga, roots,
-        tools: { ffmpeg: 'ffmpeg', ffprobe: 'ffprobe', python: 'python3', dealerFactoryPython: join(roots.dealerFactory, '.venv', 'bin', 'python') } })}\n`);
+      child.stdin.end(`${JSON.stringify({ namn, steg, send: send === true, indata: indata ?? null, val, tvinga, roots, tools })}\n`);
     }).finally(async () => {
       if (logs.length) await journal.artifact('snabblage-logg.txt', `${logs.join('\n').slice(-262_144)}\n`, { contentType: 'text/plain; charset=utf-8' }).catch(() => {});
     }));

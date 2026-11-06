@@ -17,6 +17,7 @@ Börja i [START-HERE](../START-HERE.md); arbetsreglerna står i [AGENTS](../AGEN
 | Fråga | Dokument | Uppdateras |
 | --- | --- | --- |
 | Vad orden betyder i UI, dokument och kod | [ordlistan](TERMINOLOGI.md), repots enda | När ett begrepp eller dess kodnamn ändras |
+| Ny Admin i tre steg: nivå 2 som förlaga, nivå 1 byggd på den, det gamla raderas; de sex orden | [ADMIN-NY](plans/ADMIN-NY.md) | Aktivt uppdrag: per levererat steg; raderas när steg 3 är klart |
 | Arbetssteg i Admin | [användarguiden](../apps/studio/docs/README.md) och Admins Hjälp `/admin/guide` | När flöde eller betydelse ändras |
 | Lagring och uppspelning av dealermedia | [runtimeguiden](media/PRESENTATION-RUNTIME.md) | När kodens kontrakt ändras |
 | Blackjack, roulette, slumpgeneratorn och Partner-API | [games/](games/README.md) | När regler, format eller API ändras |
@@ -43,7 +44,7 @@ Kontrollera kvarvarande delar mot aktuell kod före start. Genomförda steg och 
 | Område | Dokument | Varför det finns kvar |
 | --- | --- | --- |
 | Bolagsbindning för nycklar och spelare | [API-kontraktet](games/partner-api.md#company-binding), [restarbetet](plans/organisation/KORPLAN-v2.md#bolagsbindning-kvarvarande-leverans) | 012/014 och skapvägarna är ännu inte fullt kravhöjda. Kontrakt och arbete har varsin befintlig hemvist. |
-| Tal, röst och läppsynk | [TALKEDJA](plans/TALKEDJA.md), [RunPod-underlag](media/TALKEDJA-RUNPOD.md) | Pausat uppdrag. Daterade prov är underlag, inte aktuell molnstatus eller godkänd läppsynk. |
+| Tal, röst och läppsynk | [Rörligt tal och talklipp i Admin](plans/RORLIGT-TAL-ADMIN.md), [tidigare TALKEDJA](plans/TALKEDJA.md), [RunPod-underlag](media/TALKEDJA-RUNPOD.md) | Aktivt uppdrag: generell dealerförberedelse, isolerad taldrift och skapade talklipp. Tidigare pausade delmål omprövas mot aktuell kod; daterade prov är inte aktuell drift- eller läppsynkacceptans. |
 | Kontrollerad avveckling av data och media | [Lagringsguiden](storage/BLOB-NEON.md#avveckling-av-produktdata-och-original), [uppdragets avgränsning](plans/organisation/KORPLAN-v2.md#data-och-medieavveckling) | Aktuella konsumenter, frysta revisioner och verifierbar återgång före den avgränsade dataåtgärden. |
 | Beställd Git-utredning och möjligt repo-byte | [historikmätning](incidents/2026-10-31-repository-history.md), [övergångsplan](incidents/2026-10-31-clean-repository-plan.md) | Beslutsunderlag för ett fortfarande separat repo-byte, inte en utförd flytt. |
 | Ren produktion på `main`: nystart av produktdata, läckan i previewprojektet, uppladdning från noll, UI/UX och ord, avveckling | [REN-PRODUKTION](plans/REN-PRODUKTION.md) | Jakobs beslut 2026-11-04. Gäller före MILJOER; inget steg är genomfört i molnet förrän kvittot finns och START-HERE uppdaterats. |
