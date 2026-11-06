@@ -2,7 +2,7 @@
 import { activeBackgroundPan } from '../../../../packages/presentation/contracts/background-pan.mjs';
 import { tableStandardFor, usesTableStandard } from '../../../../packages/presentation/contracts/table-standard.mjs';
 import { desktopSceneStill, stillRectPercent } from '../../../../packages/presentation/runtime/scene-still.mjs';
-import { environmentHref } from '../../../../packages/navigation/admin-navigation.mjs';
+import { sceneHref } from './scene-edit.mjs';
 import { V3_STATUS, v3Environments } from '../../client/admin/lib/scenes/v3-environments.mjs';
 import { byName, displayName, isImage, layerAssetImage, studioPath, tablesText } from './admin-list-view.mjs';
 
@@ -52,7 +52,7 @@ export function sceneRows({ states, project, rooms }) {
   const open = rooms.filter(room => room.state !== 'archived'), manifests = tableManifests(states);
   const environments = (project.lanes ?? []).map(lane => {
     const tables = open.filter(room => room.compositionId === lane.id).map(room => room.name), gaps = standardFourGaps(lane, project, manifests);
-    return { key: lane.id, name: displayName(lane.label, lane.id), href: environmentHref(lane.id), cover: laneCover(lane, project.layerAssets ?? []),
+    return { key: lane.id, name: displayName(lane.label, lane.id), href: sceneHref(lane.id), cover: laneCover(lane, project.layerAssets ?? []),
       badge: gaps.length ? { label: 'Blandad', tone: '' } : { label: 'Standard 4', tone: 'ok' },
       lines: [tablesText(tables), gaps.length ? `Avviker: ${listed(gaps)}` : null], used: tables.length > 0 };
   }).sort(byName);
