@@ -271,6 +271,28 @@ test('retired initiative requests reject before policy, memory, model or voice w
   }
 });
 
+// 6 Nov 2026: mode governs only the retired initiatives. The seed policy (mode off, memoryEnabled) extracts
+// facts for a dealer with a persona, under the company of a shared table, and never for another company.
+test('seed policy (mode off) still extracts facts; memoryEnabled false does not; a company scope stays its own', async t => {
+  const f = await fixture(t), calls = [];
+  const atCompany = { ...scope, operatorId: 'operator-a' }, otherCompany = { ...scope, operatorId: 'operator-b' };
+  const decide = async input => { calls.push(input);
+    const source = input.context.sources.find(row => row.text.startsWith('Jag heter'));
+    return { facts: [{ sourceId: source.id, topicId: 'name', quote: 'Jag heter Jakob', content: 'Player is called Jakob.' }] }; };
+  const runtime = createProbeRuntime({ store: f.store, projectStore: { load: async () => ({ revision: 'r1' }) }, settingsProvider: () => ({}), decide, now: f.now });
+  assert.equal((await runtime.config()).policy.mode, 'off');
+  for (let i = 0; i < 8; i++) await runtime.rememberMessage(atCompany, 'message-' + i, i ? 'Ett vanligt meddelande ' + i : 'Jag heter Jakob.');
+  assert.equal(calls.length, 1, 'the eighth message starts one extraction');
+  const policy = createDefaultProbePolicy();
+  assert.deepEqual((await f.store.conversation(atCompany, policy)).context.facts.map(row => row.quote), ['Jag heter Jakob']);
+  assert.deepEqual((await f.store.conversation(otherCompany, policy)).context.facts, [], 'another company never sees it');
+  assert.deepEqual((await f.store.conversation(scope, policy)).context.facts, [], 'nor the solo table');
+  const off = createProbeRuntime({ store: f.store, projectStore: { load: async () => ({ revision: 'r2', probePolicy: { ...policy, memoryEnabled: false } }) },
+    settingsProvider: () => ({}), decide: () => assert.fail('no extraction without memoryEnabled'), now: f.now });
+  for (let i = 0; i < 9; i++) await off.rememberMessage(otherCompany, 'off-' + i, 'Jag heter Bob.');
+  assert.deepEqual((await f.store.conversation(otherCompany, policy)).context.facts, []);
+});
+
 test('shared camera and chat policy remains readable without starting an initiative', async () => {
   const policy = createDefaultProbePolicy();
   const runtime = createProbeRuntime({ projectStore: { load: async () => ({ revision: 'saved-1', probePolicy: policy }) } });
