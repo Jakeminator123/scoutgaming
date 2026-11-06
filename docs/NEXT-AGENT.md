@@ -128,7 +128,7 @@ Lästa natten 6 november. Läs färsk status före merge.
   `CROUPIER_SPEECH_FULLFILE_RESERVE_USD` togs bort ur `croupier-v3` 2026-11-06 (API, efter deploy av #1006);
   previews motor har kvar `CROUPIER_ASTRID_CAMERA`. Jakob återkallar OpenAI-nyckeln. Materialet är
   arkiverat lokalt hos Jakob.
-- Borttagnings-PR:en (kamera, transkribering, basdealer, tal per dealer med persona) väntar på CI och merge; #951 tar GPU-workern.
+- Borttagnings-PR:en (kamera, transkribering, basdealer, tal per dealer med persona) är mergad (#1006), och #951 har tagit bort GPU-workern.
 
 ## Leveranser i produktion 5 november
 
@@ -158,7 +158,7 @@ Underlaget ligger i Jakobs lokala leveransmapp.
 | Område | Kvar och nästa underlag |
 | --- | --- |
 | Ren produktion | [REN-PRODUKTION](plans/REN-PRODUKTION.md): fas 0–3 klara, fas 4 (UI/UX och ord) pågår, fas 5 (säkerhet och avveckling) är inte påbörjad. Bootstrap-variablerna `CROUPIER_CLOUD_BOOTSTRAP_ADMIN_USER/PASSWORD` tas bort ur `croupier-v3` efter första inloggningen. Kvitton i `<återställningsmappen>/<datum>/ren-produktion/`. |
-| Motorkärna | [MOTORKARNA](plans/MOTORKARNA.md): #964 mergad; importgränsen i CI, all spelslump via `packages/game-rng` med kvitton per dragning, utfallslogg per runda och `coreSha` i `/__cloud/version` är gjorda ([Fasstatus](plans/MOTORKARNA.md#fasstatus), [RNG](games/RNG.md)). Kvar i fas 0: #951, död kod och lat laddning. Nio öppna beslut för Jakob. |
+| Motorkärna | [MOTORKARNA](plans/MOTORKARNA.md): #964 mergad; importgränsen i CI, all spelslump via `packages/game-rng` med kvitton per dragning, utfallslogg per runda och `coreSha` i `/__cloud/version` är gjorda ([Fasstatus](plans/MOTORKARNA.md#fasstatus), [RNG](games/RNG.md)). Kvar i fas 0: död kod och lat laddning (#951 är klar). Nio öppna beslut för Jakob. |
 | Dealerflöde | Lobbymedia skapas automatiskt ur grundloopen (#982). Kvar: provspelsyta (grön bakgrund), mobilgeometri med låsta fältnamn (`seat {x,y}`, `bet`, `marker`/`betBox`) och bord och stol i V3. Ompubliceringen efter klippmätningen (#928) faller bort, eftersom spelborden publicerades nya i fas 3. |
 | UI/UX | PR 3 (#954), 4a (#959) och 8 (#947, #958) är mergade, liksom Admin nivå 1 (#980). Kvar: 4c (egen biljettnyckel, server och env; se [planen](plans/UI-UX.md#4-pr-ordning)) och Admin nivå 2 PR C (#983); PR B är mergad (#985). Webbens Om oss har kvar egna hårdkodade färger och är mörk även i ljust läge. |
 | Ord | Dokumenten (#942), serverns texter (#957) och Admin-UI (#954, #977) är tvättade; kvar är kodens identifierare, bara när modulen ändå rörs. |
