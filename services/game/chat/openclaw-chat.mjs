@@ -154,7 +154,9 @@ export function projectOpenClawGameStatus(authoritative) {
     displayName, publishedEvents: eventsSource.map(projectPublishedEvent),
     visibleCards: { hands, dealer: { cards: dealerCards, publicTotal: publicTotal(dealerCards) } },
     occupiedBoxes,
-    ...(dealerChatPersona(authoritative.dealerId) && authoritative.conversationMemory !== undefined
+    // Faktaminne: a registered chat persona or a persona in the status (a company's shared table).
+    // The director's reader accepts the latter since the tolerant-reader PR (deployed first).
+    ...((dealerChatPersona(authoritative.dealerId) || authoritative.persona !== undefined) && authoritative.conversationMemory !== undefined
       ? { conversationMemory: normalizeConversationMemory(authoritative.conversationMemory) } : {}),
     // Explicit server-owned summary; never copy arbitrary wallet/state fields.
     ...(authoritative.playResults ? { playResults: {

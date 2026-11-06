@@ -32,7 +32,7 @@ export interface PresentationRoomPreflight {
   environment?: { kind: 'baked' | 'image' | 'video' | 'variable'; fixed: boolean; label: string } | null;
   conflictCode?: PresentationRoomConflictCode | null;
   /** Storlek och gräns när reason är presentation_package_too_large och servern skickar dem. */
-  details?: { size: number; limit: number; measure: 'compressed' | 'uncompressed' | 'branding' };
+  details?: { size: number; limit: number; measure: 'compressed' | 'uncompressed' | 'branding' | 'nodes' };
   capabilities: PresentationRoomCapability | null;
   rooms: readonly { id: string; name: string; playUrl: string }[];
 }

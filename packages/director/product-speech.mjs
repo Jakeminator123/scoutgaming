@@ -128,8 +128,10 @@ function status(value) {
     publishedEvents: value.publishedEvents.map(publishedEvent),
     visibleCards: { hands: visible.hands.map(hand), dealer: { cards: visible.dealer.cards.map(card), publicTotal: visible.dealer.publicTotal } },
     occupiedBoxes: [...value.occupiedBoxes],
-    // Faktaminne: only a dealer with a registered chat persona carries its own fact memory.
-    ...(value.conversationMemory === undefined ? {} : { conversationMemory: dealerChatPersona(value.dealerId)
+    // Faktaminne: a dealer with a persona carries its own fact memory, either a registered chat
+    // persona or a persona in the status (saved in Admin or automatic, at a company's shared table).
+    // Tolerant reader first (6 Nov 2026): the engine sends it for status.persona only after this is deployed.
+    ...(value.conversationMemory === undefined ? {} : { conversationMemory: dealerChatPersona(value.dealerId) || value.persona !== undefined
       ? normalizeConversationMemory(value.conversationMemory) : fail('invalid_conversation_memory') }),
     ...(value.playResults === undefined ? {} : { playResults: playResults(value.playResults) }),
     allowedSpeech: { recordedLines, generatedText: allowed.generatedText, silence: allowed.silence, mediaFamilies },

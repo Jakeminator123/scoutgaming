@@ -3,7 +3,7 @@ import test from 'node:test';
 import { dealerStudioStates, displayName, studioPath, tablesText } from '../../components/admin/admin-list-view.mjs';
 import { clipBadge, dealerRows } from '../../components/admin/dealer-list.mjs';
 import { dealerIntro, dealerTabs } from '../../components/admin/dealer-page.mjs';
-import { materialFilter, materialFilterHref, materialRows, materialUploadHref } from '../../components/admin/material-list.mjs';
+import { materialFilter, materialFilterHref, materialName, materialRows, materialUploadHref, motionText } from '../../components/admin/material-list.mjs';
 import { checkSceneRemoval, removalConsequences, removeScene } from '../../components/admin/scene-archive.mjs';
 import { laneCover, sceneRows, standardFourGaps } from '../../components/admin/scene-list.mjs';
 import { createDealerForgeStore } from '../../lib/dealers/dealer-forge-store.mjs';
@@ -102,13 +102,27 @@ test('Material visar uppmätt före äldre och kortstorlek när en scen använde
   const used = material('m1', 'background', 'Salong V3'), unused = material('m2', 'background', 'Terrass');
   const states = [{ dealer: { id: 'kevin', label: 'Kevin' }, materials: [used, unused, material('m3', 'chair', 'Stol')], versions: [version('v1', 1, 'A', { background: used })] }];
   const assets = [image('a1', 'background', 'Hall'), { ...image('a2', 'background', 'Film'), contentType: 'video/mp4' }, image('a3', 'table', 'Filt')];
-  const rows = materialRows({ filter: materialFilter('bakgrund'), states, assets });
-  assert.deepEqual(rows.map(row => [row.name, row.measured]), [['Salong', true], ['Terrass', true], ['Film', false], ['Hall', false]]);
+  const { rows, loose } = materialRows({ filter: materialFilter('bakgrund'), states, assets });
+  assert.deepEqual(rows.map(row => [row.name, row.measured]), [['Salong', true], ['Terrass', true], ['Hall', false]]);
+  assert.deepEqual(loose.map(row => row.name), ['Film'], 'en film som ingen scen använder är inget kort i förvalet');
   assert.equal(rows[0].image, '/studio/api/forge/kevin/studio/v1/background/preview');
   assert.equal(rows[1].image, '/studio/api/forge/kevin/studio/materials/m2', 'utan scen finns bara originalet');
-  assert.equal(rows[2].image, null, 'en video har ingen miniatyr');
-  assert.equal(rows[3].image, '/studio/api/layer-assets/a1/preview');
-  assert.deepEqual(materialRows({ filter: materialFilter('stol'), states, assets }).map(row => row.name), ['Stol']);
+  assert.equal(loose[0].image, null, 'en video har ingen miniatyr');
+  assert.equal(rows[2].image, '/studio/api/layer-assets/a1/preview');
+  assert.deepEqual(materialRows({ filter: materialFilter('stol'), states, assets }).rows.map(row => row.name), ['Stol']);
+});
+
+test('rörelseklipp räknas på sin bakgrund, och en film som är en scens bakgrund är ett eget kort', () => {
+  const video = (id, label) => ({ ...image(id, 'background', label), contentType: 'video/mp4' });
+  const assets = [image('hall', 'background', 'Hall'), image('bar', 'background', 'Bar'), video('gardin', 'Gardin'), video('flakt', 'Fläkt'), video('helfilm', 'Helfilm'), video('rest', 'Rest')];
+  const scene = (id, background, clips) => lane(id, id, { layers: { ...lane().layers, background: { mode: 'image', default: background, allowed: [background] } },
+    ...(clips ? { backgroundExperience: { backgroundId: background, media: clips.map(assetId => ({ assetId })) } } : {}) });
+  const lanes = [scene('a', 'hall', ['gardin', 'flakt']), scene('b', 'hall', ['gardin']), scene('c', 'helfilm')];
+  const { rows, loose } = materialRows({ filter: materialFilter('bakgrund'), states: [], assets, lanes });
+  assert.deepEqual(rows.map(row => [row.name, row.motion]), [['Bar', 0], ['Hall', 2], ['Helfilm', 0]], 'samma klipp i två scener räknas en gång');
+  assert.deepEqual(loose.map(row => row.name), ['Rest']);
+  assert.deepEqual([motionText(2), motionText(0)], ['2 rörelseklipp', null]);
+  assert.deepEqual(['Palma · bod (V3, förlustfri WebP)', 'Rum (d035a3be)', 'Hall', '(V3)'].map(materialName), ['Palma · bod', 'Rum', 'Hall', 'Namnlöst material']);
 });
 
 test('dealernas uppmätta underlag: en trasig profil hör till failed, en dealer utan profil är tom', () => {
@@ -166,4 +180,14 @@ test('Ta bort i arkivet: kontrollen och raderingen går till dealerns adress, oc
   await assert.rejects(removeScene(scene, 't', fetchImpl({ ok: false, json: async () => { throw Error('inte json'); } })), /kunde inte tas bort/);
   assert.deepEqual(removalConsequences({ keeps: ['Stol', 'Bord'], source: 'video' }), ['Materialet ligger kvar: Stol, Bord.', 'Filmen ligger kvar bland dealerns klipp.', 'Dealerns övriga scener i arkivet får nya nummer.']);
   assert.deepEqual(removalConsequences({ keeps: [], source: 'image' }), ['Dealerns övriga scener i arkivet får nya nummer.']);
+});
+
+test('en knapp i kortets fot ligger inne i kortets ram och utanför länken', async () => {
+  const { createRequire } = await import('node:module'), { jsxRequire } = await import('../fixtures/jsx-require.mjs');
+  const require = createRequire(import.meta.url), React = require('react'), { renderToStaticMarkup } = require('react-dom/server');
+  const { ListCard } = jsxRequire(import.meta.url)('../../components/admin/admin-cards.tsx');
+  const card = props => renderToStaticMarkup(React.createElement(ListCard, { href: '/x', thumb: null, title: 'Scen', lines: [], ...props }));
+  const html = card({ foot: React.createElement('button', null, 'Ta bort') });
+  assert.match(html, /^<li><div class="room-card with-foot"><a href="\/x" class="room-card-link">.*<\/a><div class="room-card-foot"><button>Ta bort<\/button><\/div><\/div><\/li>$/);
+  assert.match(card({}), /^<li><a href="\/x" class="room-card">/, 'utan fot är hela kortet länken som förut');
 });

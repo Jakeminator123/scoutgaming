@@ -23,6 +23,7 @@ const safeText = value => typeof value === 'string' && value.length > 0
   && value.length <= PLAYER_CHAT_MEMORY_LIMITS.message && value.trim() === value
   && !/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/.test(value);
 const safeRequestId = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/.test(value);
+const operatorId = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value);
 
 // Callers must obtain playerId from authenticated server state, never a browser
 // field or displayName. This module does not authenticate sessions. It stores no
@@ -63,13 +64,18 @@ export async function createPlayerChatMemory(db, { now = Date.now, studioScope }
   function identity(input) {
     if (!object(input) || typeof input.playerId !== 'string' || !input.playerId.length
       || input.playerId.length > 256 || input.playerId.trim() !== input.playerId
-      || /[\u0000-\u001f\u007f-\u009f]/.test(input.playerId) || !isDealerId(input.dealerId)) {
+      || /[\u0000-\u001f\u007f-\u009f]/.test(input.playerId) || !isDealerId(input.dealerId)
+      || (input.operatorId !== undefined && !operatorId(input.operatorId))) {
       reject('player_memory_invalid_identity', 400);
     }
     // Canonical player IDs are already globally separated by server-owned
     // Partner/Craig mappings. Login-cookie and Partner-key rotation do not alter
     // this reference. Different dealers have separate profiles under the ref.
-    return { playerRef: digest('native-player-memory-v1', input.playerId), dealerId: input.dealerId };
+    // A company's shared table (6 Nov 2026) adds the company: one Scout account at two
+    // companies' tables with the same dealer id gets two separate references (v2), and
+    // the solo table keeps its v1 reference. No schema change: the reference is opaque.
+    return { playerRef: input.operatorId === undefined ? digest('native-player-memory-v1', input.playerId)
+      : digest('native-player-memory-v2', input.operatorId, input.playerId), dealerId: input.dealerId };
   }
   async function prune(at) {
     (await db.prepare('DELETE FROM player_chat_memory_requests WHERE started<=?').run(at - PLAYER_CHAT_MEMORY_LIMITS.requestRetentionMs));
