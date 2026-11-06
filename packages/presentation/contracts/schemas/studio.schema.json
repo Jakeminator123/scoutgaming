@@ -1030,6 +1030,22 @@
         "tableFront": {
           "type": "boolean"
         },
+        "details": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind", "assetId", "x", "y", "width"],
+            "properties": {
+              "kind": { "type": "string" },
+              "assetId": { "type": "string" },
+              "x": { "type": "number" },
+              "y": { "type": "number" },
+              "width": { "type": "number" }
+            }
+          }
+        },
         "dealerSplit": {
           "type": "object",
           "additionalProperties": false,

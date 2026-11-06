@@ -9,6 +9,9 @@
   python cli.py speech    --name palma-man [--lines goodluck win] [--all-lines] [--voice-id ID] [--regenerate] --yes
   python cli.py speech-runpod --name vera --line placebets --admin-id vera-v1 --bank-dir <förberedd bank> \
                           --voice-id ID [--endpoint ID | --job-out job.json] [--talbas pingpong|vila] --yes
+  python cli.py speech-bank   --name vera --admin-id vera-v1 --idle vila.mp4 --idle-video-id <uuid> [--rest-frame 0]
+  python cli.py speech-series --name vera --admin-id vera-v1 --language sv --voice-id ID \
+                          [--endpoint ID] [--pay-elevenlabs] [--pay-runpod] [--clear-uncertain LINE ...]
 """
 from __future__ import annotations
 
@@ -82,11 +85,46 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("--job-out", default=None, help="Skriv jobbet hit i stället för att anropa RunPod (körs i workerns image)")
     sp.add_argument("--result-in", default=None, help="Slutför med ett sparat svar (efter --job-out)")
     sp.add_argument("--yes", action="store_true", help="Fråga inte innan betalda anrop")
+    sp = sub.add_parser("speech-series", help="Alla repliker i talfacken för en dealer och ett språk: ljud, bakning, MP4 + deklaration")
+    sp.add_argument("--out", default=str(project_root() / "dealer_outputs"), help="Utdatarot")
+    sp.add_argument("--name", required=True, help="Dealerns mappnamn")
+    sp.add_argument("--admin-id", required=True, help="Dealerns id i Admin (t.ex. vera-v1)")
+    sp.add_argument("--language", default="sv", choices=("sv", "en"))
+    sp.add_argument("--lines", nargs="*", default=None, help="Bara dessa repliker (standard: de 10 i talfacken)")
+    sp.add_argument("--bank-dir", default=None, help="GPU-förberedd bank (standard: <dealer>/generated/speech-bank/<admin-id>)")
+    sp.add_argument("--voice-id", default=None, help="ElevenLabs röst-id (annars ELEVENLABS_VOICE_ID i .env)")
+    sp.add_argument("--model-id", default="eleven_multilingual_v2")
+    sp.add_argument("--voice-settings", default=None, help="Röstinställningar som JSON (standard: talprovets 0.6/0.8/0/boost)")
+    sp.add_argument("--talbas", choices=("pingpong", "vila"), default="pingpong")
+    sp.add_argument("--endpoint", default=None, help="RunPod-endpoint (annars lokal Docker-GPU)")
+    sp.add_argument("--worker-image", default=None, help="Worker-imagen för lokal Docker (standard: 6 novembers digest)")
+    sp.add_argument("--wsl-distro", default="Ubuntu", help="WSL-distribution på Windows")
+    sp.add_argument("--release-sha256", default=None, help="Workerns releaseSha256 (standard: repots release.json)")
+    sp.add_argument("--pay-elevenlabs", action="store_true", help="Tillåt ElevenLabs-anrop (betalt, tecken)")
+    sp.add_argument("--pay-runpod", action="store_true", help="Tillåt RunPod-jobb (betalt, GPU-sekunder)")
+    sp.add_argument("--clear-uncertain", nargs="*", default=[], help="Repliker vars osäkra anrop är kontrollerade för hand")
+    sp = sub.add_parser("speech-bank", help="Förbered dealerns bank för talbakning en gång (lokal Docker-GPU, gratis)")
+    sp.add_argument("--out", default=str(project_root() / "dealer_outputs"), help="Utdatarot")
+    sp.add_argument("--name", required=True, help="Dealerns mappnamn")
+    sp.add_argument("--admin-id", required=True, help="Dealerns id i Admin (blir bankens dealerId och workerAvatar)")
+    src = sp.add_mutually_exclusive_group(required=True)
+    src.add_argument("--pool-dir", default=None, help="Färdig CPU-pool (bank-receipt.json med status pool-only)")
+    src.add_argument("--sources-dir", default=None, help="Källset (sources.json + sources/<videoId>.mp4)")
+    src.add_argument("--idle", default=None, help="Dealerns viloklipp (MP4, samma bytes som i Admin)")
+    sp.add_argument("--idle-video-id", default=None, help="Viloklippets UUID i Admin (med --idle)")
+    sp.add_argument("--rest-frame", type=int, default=0, help="VILA-rutan i viloklippet (med --idle)")
+    sp.add_argument("--prep-image", default=None, help="Prep-imagen (standard: 6 novembers digest)")
+    sp.add_argument("--wsl-distro", default="Ubuntu")
     args = parser.parse_args(argv)
 
     if args.cmd == "speech-runpod":
         load_env_files()
         return _speech_runpod(args)
+    if args.cmd == "speech-series":
+        load_env_files()
+        return _speech_series(args)
+    if args.cmd == "speech-bank":
+        return _speech_bank(args)
 
     env_files = load_env_files()
     key, key_source = resolve_api_key(args.api_key)
@@ -236,6 +274,75 @@ def _speech_runpod(args: argparse.Namespace) -> int:
                        submit=submit, job_out=Path(args.job_out) if args.job_out else None,
                        result_in=Path(args.result_in) if args.result_in else None)
     print(json.dumps({key: value for key, value in result.items() if key != "declaration"}, ensure_ascii=False))
+    return 0
+
+
+def _speech_series(args: argparse.Namespace) -> int:
+    import json
+    from dealer_factory import speech_series as ss
+    from dealer_factory.runpod_bake import OUTPUT_DIR, PROVEN_VOICE_SETTINGS, default_release_sha256
+    from dealer_factory.speech import REQUIRED_SPEECH_LINES, elevenlabs_settings_from_env
+    dealer_dir = Path(args.out) / args.name
+    dealer_dir.mkdir(parents=True, exist_ok=True)
+    el_key, el_voice = elevenlabs_settings_from_env()
+    voice_id = args.voice_id or el_voice
+    if not voice_id:
+        print("Ange --voice-id (ElevenLabs röst-id) eller ELEVENLABS_VOICE_ID i .env.", file=sys.stderr)
+        return 2
+    voice = {"provider": "elevenlabs", "voiceId": voice_id, "modelId": args.model_id,
+             "settings": json.loads(args.voice_settings) if args.voice_settings else dict(PROVEN_VOICE_SETTINGS)}
+    release = args.release_sha256 or default_release_sha256()
+    if not release:
+        print("Workerns release saknas: ange --release-sha256.", file=sys.stderr)
+        return 2
+    bank_dir = Path(args.bank_dir) if args.bank_dir else ss.bank_dir_for(dealer_dir, args.admin_id)
+    if not (bank_dir / "bank-receipt.json").is_file():
+        print(f"Ingen förberedd bank i {bank_dir}. Kör först: python cli.py speech-bank --name {args.name} "
+              f"--admin-id {args.admin_id} --idle <viloklipp.mp4> --idle-video-id <uuid i Admin>", file=sys.stderr)
+        return 2
+    journal = ss.Journal(dealer_dir / OUTPUT_DIR / ss.JOURNAL_NAME)
+    if args.endpoint:
+        baker = ss.RunPodEndpoint(args.endpoint, os.environ.get("RUNPOD_API_KEY", "").strip(), journal)
+    else:
+        baker = ss.LocalDocker(dealer_dir / OUTPUT_DIR / "_work", image=args.worker_image or ss.DEFAULT_WORKER_IMAGE,
+                               distro=args.wsl_distro)
+    lines = list(dict.fromkeys(args.lines or REQUIRED_SPEECH_LINES))
+    print(f"Talserie: {args.name} ({args.admin_id}) · {args.language} · röst {voice_id} {args.model_id} · bank {bank_dir}")
+    try:
+        result = ss.run_series(dealer_dir=dealer_dir, name=args.name, admin_id=args.admin_id, language=args.language,
+                               lines=lines, bank_dir=bank_dir, release_sha256=release, voice=voice, elevenlabs_key=el_key,
+                               baker=baker, pay_elevenlabs=args.pay_elevenlabs, pay_runpod=args.pay_runpod,
+                               talbas=args.talbas, clear_uncertain=args.clear_uncertain)
+    except ss.NoGpu as exc:
+        print(f"STOPP: ingen GPU att baka på. {exc} Ange --endpoint <RunPod-endpoint> eller kör på en maskin med "
+              f"NVIDIA-GPU och Docker. Inget betalt anrop är gjort.", file=sys.stderr)
+        return 3
+    print(json.dumps(result, ensure_ascii=False))
+    if result["status"] == "plan":
+        print(f"Bara plan: {result['reason']}.")
+    return 0 if result["status"] in ("klar", "plan") else 1
+
+
+def _speech_bank(args: argparse.Namespace) -> int:
+    from dealer_factory import speech_series as ss
+    from dealer_factory.runpod_bake import OUTPUT_DIR
+    dealer_dir = Path(args.out) / args.name
+    dealer_dir.mkdir(parents=True, exist_ok=True)
+    docker = ss.LocalDocker(dealer_dir / OUTPUT_DIR / "_work", distro=args.wsl_distro)
+    sources = Path(args.sources_dir) if args.sources_dir else None
+    if args.idle:
+        if not args.idle_video_id:
+            print("--idle kräver --idle-video-id (klippets UUID i Admin).", file=sys.stderr)
+            return 2
+        sources = ss.make_sources(Path(args.idle), args.idle_video_id, args.admin_id, args.rest_frame,
+                                  dealer_dir / ss.BANK_DIR / f"{args.admin_id}-sources")
+    try:
+        ss.prepare_bank(dealer_dir=dealer_dir, admin_id=args.admin_id, docker=docker,
+                        pool_dir=Path(args.pool_dir) if args.pool_dir else None, sources_dir=sources,
+                        prep_image=args.prep_image or ss.DEFAULT_PREP_IMAGE)
+    except ss.NoGpu as exc:
+        print(f"STOPP: ingen GPU för bankförberedelsen. {exc}", file=sys.stderr)
+        return 3
     return 0
 
 

@@ -12,4 +12,5 @@ export function filmedProfileOrPaow(dealerId:string): (RegisteredFilmedProfile &
 export type TableStandard = {tableSha256:string;label:string;alternatives?:{tableSha256:string;label:string}[]};
 export function validateTableStandard(value:unknown): TableStandard;
 export function filmBankLabel(bankId:string): string;
+export function registeredDetails(bankId:string): Readonly<Record<string,Readonly<{x:number;y:number;width:number}>>>;
 export function registeredTableStandard(bankId:string): Readonly<TableStandard>|null;

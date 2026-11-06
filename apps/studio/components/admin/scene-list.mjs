@@ -48,6 +48,9 @@ export function standardFourGaps(lane, project, manifests) {
 }
 
 /** Sidans tre delar: miljöerna spelbord använder, övriga miljöer och arkivet. Bara miljöer kan användas av spelbord (sidkartans beslut 1). */
+/** Dealers att välja i Ny scen: de som inte är arkiverade, i namnordning. */
+export const sceneDealers = dealers => dealers.filter(dealer => !dealer.archived).map(dealer => ({ id: dealer.id, name: dealer.name })).sort(byName);
+
 export function sceneRows({ states, project, rooms }) {
   const open = rooms.filter(room => room.state !== 'archived'), manifests = tableManifests(states);
   const environments = (project.lanes ?? []).map(lane => {

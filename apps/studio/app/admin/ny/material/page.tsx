@@ -10,7 +10,7 @@ type MaterialRow = { key: string; name: string; dealer: string | null; measured:
 
 const MaterialCards = ({ rows, label, revision }: { rows: MaterialRow[]; label: string; revision: string }) => <CardGrid label={label}>{rows.map(row =>
   <ListCard key={row.key} title={row.name} lines={[row.dealer ? `Dealer: ${row.dealer}` : null, motionText(row.motion)]}
-    thumb={<MaterialThumb image={row.image} />} badge={<Badge tone={row.measured ? 'ok' : ''}>{row.measured ? 'Uppmätt' : 'Ej uppmätt'}</Badge>}
+    thumb={<MaterialThumb image={row.image} />} badge={row.measured ? <Badge tone="ok">Uppmätt</Badge> : undefined}
     foot={row.remove ? <MaterialRemove name={row.name} target={{ ...row.remove, expectedRevision: revision }} /> : null} />)}</CardGrid>;
 
 export default async function AdminMaterialPage({ searchParams }: { searchParams: Promise<{ filter?: string | string[] }> }) {
@@ -18,7 +18,7 @@ export default async function AdminMaterialPage({ searchParams }: { searchParams
   const [{ project, projectRevision }, { states, failed }] = await Promise.all([readAdminSaved(), readAdminDealerStudios()]);
   const uploadRole = materialUploadRole(filter);
   const { rows, loose } = materialRows({ filter, states, assets: project.layerAssets ?? [], lanes: project.lanes ?? [] });
-  return <Page title="Material" intro="Material är filerna en scen byggs av: bakgrunder, bord och stolar. Ladda upp en bakgrund här och välj den sedan på scenen. Rörelseklipp räknas på sin bakgrund." actions={uploadRole ? undefined : <Btn href={materialUploadHref(filter)} tone="primary">Ladda upp i gamla Admin</Btn>}>
+  return <Page title="Material" intro="Material är filerna en scen byggs av: bakgrunder, bord, stolar och detaljer. Ladda upp en bakgrund här och välj den sedan på scenen. Rörelseklipp räknas på sin bakgrund." actions={uploadRole ? undefined : <Btn href={materialUploadHref(filter)} tone="primary">Ladda upp i gamla Admin</Btn>}>
     <nav className="actions admin-filters" aria-label="Filtrera material">{materialFilters.map(row => <Btn key={row.id} href={materialFilterHref(row)} small
       tone={row.id === filter.id ? 'ink' : 'default'} aria-current={row.id === filter.id ? 'page' : undefined}>{row.label}</Btn>)}</nav>
     {uploadRole ? <MaterialUpload key={uploadRole} role={uploadRole} /> : null}

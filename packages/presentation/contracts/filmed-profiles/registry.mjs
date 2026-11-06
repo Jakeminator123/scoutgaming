@@ -51,12 +51,16 @@ export function validateTableStandard(value) {
 const freeze = value => Object.freeze({ ...value, ...(value.alternatives ? { alternatives: Object.freeze(value.alternatives.map(row => Object.freeze({ ...row }))) } : {}) });
 const BANKS = new Map([
   [PAOW_KEVIN_PROFILE.id, Object.freeze({ label: 'PAOW',
+    // Measured 2026-11-06: the film's shoe, end plate at column 817, row 768 in every clip of Orbit and Vera.
+    details: Object.freeze({ sko: Object.freeze({ x: .680556, y: .304688, width: .444444 }) }),
     // Jakob 2026-11-06: the wide table is the standard, in its deep variant J3 so that the dealer can be shown
-    // larger (djupt-olivbord-j3-6501728786a6, measured 2026-11-06). Alternatives: the deep Nordic table (same
-    // geometry and placement) and bord-3d-v2 (bord-3d-v2-c917dcd3b17b, its own placement with a contact row).
-    tableStandard: freeze(validateTableStandard({ tableSha256: '6501728786a68b1e1ab0b968edac3abcec7acea81f4be8452cf735aa8e340406',
-      label: 'Djupt olivbord J3 · oliv läder, valnöt, ben (2048×928)',
+    // larger, and with the printed felt he chose as bord A (djupt-olivbord-tryckt-j3-dd38731ee539). Alternatives: the
+    // unprinted J3 and the deep Nordic table (same geometry and placement) and bord-3d-v2 (bord-3d-v2-c917dcd3b17b,
+    // its own placement and contact row).
+    tableStandard: freeze(validateTableStandard({ tableSha256: 'dd38731ee53958f01f1ab7ddc480bb64a803815b505cadb8c7291fcaa052787a',
+      label: 'Djupt olivbord J3 med tryck · oliv läder, valnöt, ben (2048×928)',
       alternatives: [
+        { tableSha256: '6501728786a68b1e1ab0b968edac3abcec7acea81f4be8452cf735aa8e340406', label: 'Djupt olivbord J3 · oliv läder, valnöt, ben (2048×928)' },
         { tableSha256: '89f65828e76e46ba082b31d85394ec5e893598d0c4d40d60ca249f1032a65abf', label: 'Djupt nordiskt bord J3 · sandbeige läder, salvia, ljus ek (2048×928)' },
         { tableSha256: 'c917dcd3b17b708abed9062b43390f70f67a64245a975e4e573c4128c6f4ae1c', label: 'bord-3d-v2 (valnöt och smaragd, 1920×1080)' }] })) })],
   [DRAGAN_KEVIN_PROFILE.id, Object.freeze({ label: 'Dragan', tableStandard: null })],
@@ -64,6 +68,10 @@ const BANKS = new Map([
 /** A bank's name in Admin ("PAOW"), else its profile id. */
 export function filmBankLabel(bankId) {
   return BANKS.get(bankId)?.label ?? (typeof bankId === 'string' ? bankId : '');
+}
+/** Where the bank's film wants each detail, on the dealer plane (scene-details.mjs); empty without any. */
+export function registeredDetails(bankId) {
+  return BANKS.get(bankId)?.details ?? Object.freeze({});
 }
 /** The bank's table standard, or null. */
 export function registeredTableStandard(bankId) {

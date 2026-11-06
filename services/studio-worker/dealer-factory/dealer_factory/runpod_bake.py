@@ -241,18 +241,43 @@ def declaration(*, admin_id: str, line: str, text: str, video_sha256: str, frame
                                        video_track_id=VIDEO_TRACK_ID, audio_track_id=AUDIO_TRACK_ID)
 
 
+def normalize_container(data: bytes, work: Path) -> bytes:
+    """Workerns MP4 med samma spår (stream copy, inget omkodas) men en filmklocka som Admins speltidsmätning godtar.
+
+    Workerimagens ffmpeg skriver ljudspårets edit-lista avrundad i filmklockan 1000: tkhd blir en tick längre än
+    edit-listan, och Admins Mät speltid (apps/studio/lib/mp4-media-timing.mjs) nekar klippet med
+    studio_media_timing_unsupported (Veras placebets 6 nov: tkhd 2042 mot edit 2041). Med filmklockan 48 000
+    (ljudets egen takt, och 1/24 s = 2 000 tick) blir båda spårens längder exakta. Rutor, ljudsampel, spår-ID
+    och tidsstämplar är oförändrade; bara behållarens rubriker skrivs om, så SHA-256 ändras och deklarationen
+    binds till den nya filen."""
+    from .media import run_ffmpeg
+    work.mkdir(parents=True, exist_ok=True)
+    src, dst = work / "worker-take.mp4", work / "take-normalized.mp4"
+    src.write_bytes(data)
+    dst.unlink(missing_ok=True)
+    r = run_ffmpeg(["-y", "-v", "error", "-nostdin", "-i", str(src), "-map", "0:v:0", "-map", "0:a:0", "-c", "copy",
+                    "-movie_timescale", str(AUDIO_RATE), "-movflags", "+faststart", str(dst)])
+    if r.returncode != 0 or not dst.is_file():
+        raise RuntimeError(f"Kunde inte skriva om klippets behållare:\n{r.stderr[-600:]}")
+    return dst.read_bytes()
+
+
 def write_take(dealer_dir: Path, name: str, line: str, language: str, data: bytes, video: dict[str, Any], *,
                admin_id: str, text: str, journal: dict[str, Any]) -> dict[str, Any]:
     from .speech import speech_file_name
     out = Path(dealer_dir) / OUTPUT_DIR
     out.mkdir(parents=True, exist_ok=True)
     dst = out / speech_file_name(name, line, language)
+    normalized = normalize_container(data, out / "_work" / line)
+    file_sha256 = hashlib.sha256(normalized).hexdigest()
     tmp = dst.with_name(dst.stem + ".tmp.mp4")
-    tmp.write_bytes(data)
-    if sha256_file(tmp) != video["sha256"]:
+    tmp.write_bytes(normalized)
+    if sha256_file(tmp) != file_sha256:
         tmp.unlink(missing_ok=True)
         raise RuntimeError("Klippet ändrades när det skrevs till disk.")
     os.replace(tmp, dst)
+    journal = {**journal, "workerSha256": video["sha256"], "workerBytes": video["bytes"]}
+    video = {**video, "sha256": file_sha256, "bytes": len(normalized)}
     decl = declaration(admin_id=admin_id, line=line, text=text, video_sha256=video["sha256"],
                        frame_count=video["frameCount"], language=language)
     declarations_path = out / "speech_declarations.json"
@@ -264,7 +289,7 @@ def write_take(dealer_dir: Path, name: str, line: str, language: str, data: byte
     entries.append({**journal, "file": dst.name, "sha256": video["sha256"], "frameCount": video["frameCount"],
                     "seconds": round(video["frameCount"] / FPS, 4), "at": _now()})
     save_json(journal_path, entries)
-    return {"file": str(dst), "declaration": decl}
+    return {"file": str(dst), "declaration": decl, "sha256": video["sha256"], "bytes": video["bytes"]}
 
 
 def check_local(path: Path, total: int) -> None:

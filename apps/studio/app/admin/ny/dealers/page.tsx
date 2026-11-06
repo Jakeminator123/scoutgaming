@@ -1,6 +1,5 @@
 import { dealerCoverage } from '@/client/admin/lib/dealers/dealer-coverage.mjs';
 import { CardGrid, DealerThumb, ListCard } from '@/components/admin/admin-cards';
-import { oldAdminHref } from '@/components/admin/admin-menu.mjs';
 import { dealerRows } from '@/components/admin/dealer-list.mjs';
 import { Badge, Btn, Empty, Note, Page, type Tone } from '@/components/portal/ui';
 import { readAdminCatalog, readAdminSaved, readAdminVideos } from '@/lib/admin-pages';
@@ -13,10 +12,10 @@ export default async function AdminDealersPage() {
   const [{ administration }, { project }, videos] = await Promise.all([readAdminCatalog(), readAdminSaved(), readAdminVideos().catch(() => null)]);
   const rows: DealerRow[] = dealerRows({ dealers: administration.dealers, rooms: administration.rooms, project, coverageOf: videos ? (id: string) => dealerCoverage(project, videos, id) : null });
   return <Page title="Dealers" intro="En dealer är personen i bild, med sina klipp och sin röst. Öppna en dealer och tryck Sätt vid bord för att ge den ett spelbord."
-    actions={<><Btn href={oldAdminHref('/dealers')}>Ny dealer</Btn><Btn href="/snabb" tone="primary">Ny dealer från foto</Btn></>}>
+    actions={<Btn href="/snabb" tone="primary">Ny dealer</Btn>}>
     {videos ? null : <Note tone="warn" role="status">Klippen kunde inte läsas. Märkena för klipp saknas just nu.</Note>}
     {rows.length ? <CardGrid label="Dealers">{rows.map(row => <ListCard key={row.id} href={row.href} title={row.name} lines={[row.tables]}
       thumb={<DealerThumb image={row.image} initials={row.initials} />} badge={row.clips ? <Badge tone={row.clips.tone}>{row.clips.label}</Badge> : null} />)}</CardGrid>
-      : <Empty title="Inga dealers än" text="Skapa den första med Ny dealer från foto." />}
+      : <Empty title="Inga dealers än" text="Skapa den första med Ny dealer: ett foto räcker." />}
   </Page>;
 }

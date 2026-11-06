@@ -9,6 +9,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { planSnabbImport, snabbLeveransFiles } from '../../../../../apps/studio/lib/dealers/snabb-import-plan.mjs';
 import { layout, sha256File } from './util.mjs';
+import { ramForRest } from './inramning.mjs';
 
 export const LEVERANS_SCHEMA = 'snabb-leverans/1';
 
@@ -49,4 +50,17 @@ export function leveransFiler(ctx, kk, { label = ctx.namn } = {}) {
     throw new Error(`leverans: importen skulle neka leveransen: ${error?.detail ?? error?.message ?? error}`);
   }
   return { schema: LEVERANS_SCHEMA, namn: ctx.namn, json, klipp };
+}
+
+/**
+ * Dealerns ram för leveransen: grundloopens lodräta rest mot filmbanken (delsteg.json grundloop, skriven av stegen dealer
+ * och omgor) som en passning {s, tx, ty}. Bara när mätningen gäller exakt den grundloop som levereras; annars identitet.
+ * Passningen mäts sedan i ramen (passning.mjs), så grundloopen och varje klipp hamnar på filmbankens bordskant.
+ */
+export async function leveransRam(ctx) {
+  const L = layout(ctx), fil = join(L.dealer, 'vila', `${ctx.namn}_vila_andning_01.mp4`);
+  const path = join(L.dealerSteg, 'delsteg.json');
+  const g = existsSync(path) ? readJson(path).grundloop : null;
+  if (!g || !existsSync(fil) || g.sha256 !== sha256File(fil)) return { s: 1, tx: 0, ty: 0, rest: null };
+  return { ...ramForRest(g.rest), rest: g.rest };
 }

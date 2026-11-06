@@ -301,6 +301,16 @@ test('lobbymedia (dealers[].lobby and portrait materials) gates project, archive
   await h.wrapped.saveDocument('project',{value:{dealers:[{id:'astrid',label:'Astrid'}],layerAssets:[{...still,role:'illustration',contentType:'image/webp'}]}});
   assert.equal(h.writes.length,1);
 });
+test('a detail gates a composition that uses it and a library that holds it on v52 before SQL',async()=>{
+  const composition={...defaultCompositionSettings(),details:[{kind:'sko',assetId:'11111111-1111-4111-8111-111111111111',x:.68,y:.3,width:.44}]};
+  for(const value of [{lanes:[{composition}]},{dealerTrash:[{compositions:[{composition}]}]},{layerAssets:[{role:'detail'}]}])for(const version of [51,52]){
+    const g=fixture({fetcher:async(_url,{headers})=>{assert.equal(headers['X-Presentation-Capability-Version'],'52');return Response.json(presentationCapabilitiesForVersion(version));}});
+    const save=()=>g.wrapped.saveDocument('project',{value});
+    if(version===51)await assert.rejects(save,blocked);else await save();
+    assert.equal(g.writes.length,version===52?1:0);
+  }
+});
+
 test('a dealerSplit contact row gates active, archived and frozen compositions on v48 before SQL',async()=>{
   const composition={...defaultCompositionSettings(),dealerSplit:{y:.385}};
   const frozen=frozenPackage(value=>{value.lanes[0].composition=structuredClone(composition);});

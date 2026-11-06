@@ -38,7 +38,7 @@ export function validateComposition(value) {
   for(const asset of value.assets) {
     const extra=value.backgroundExperience?['sha256','size','width','height','video','audio']:[];
     if(Object.keys(asset).filter(key=>!extra.includes(key)).sort().join(',')!=='contentType,id,label,role,src' || !idPattern.test(asset.id)||ids.has(asset.id)
-      || !['background','table',...(value.backgroundExperience?['background-audio']:[])].includes(asset.role)||typeof asset.label!=='string'||asset.label.length>80
+      || !['background','table','detail',...(value.backgroundExperience?['background-audio']:[])].includes(asset.role)||typeof asset.label!=='string'||asset.label.length>80
       || !['image/png','image/jpeg','image/webp','video/mp4','video/webm',...(value.backgroundExperience?['audio/wav']:[])].includes(asset.contentType)
       || !(new RegExp(`^/api/presentation/layers/[a-z][a-z0-9-]{0,62}/${asset.id}$`).test(asset.src)
         || roomLayerSource(asset.src,asset.id)
@@ -307,6 +307,15 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
       if(backgroundVisible)Promise.resolve(node.play?.()).catch(()=>{});});return;}
     load(role,node,asset,{hold:true});
   }
+  // A detail is one still image per kind: no film waits for it, and it shows on the frame after it has loaded.
+  function renderDetails(){
+    for(const role of [...mounts.keys()])if(role.startsWith('detail:'))releaseLayer(role);
+    for(const row of current.settings?.details??[]){
+      const asset=current.assets.find(item=>item.id===row.assetId&&item.role==='detail');if(!asset)continue;
+      const role=`detail:${row.kind}`,node=document.createElement('img');node.className='presentation-plane presentation-detail';node.dataset.layerAsset=asset.id;
+      node.setAttribute('aria-hidden','true');node.alt='';if(node.style)node.style.visibility='hidden';host.append(node);mounts.set(role,node);load(role,node,asset,{hold:false});
+    }
+  }
   // hold: a film may wait (LAYER_WAIT_MS) for this layer. A deferred background never holds one.
   function load(role,node,asset,{hold}){
     node.src=asset.src;if(!node.addEventListener)return;
@@ -360,6 +369,7 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
       if(experiencePlayer.zones().length&&typeof host.append==='function')zoneButtons=mountBackgroundZones(document,host,experiencePlayer,{onTrigger:repaintPan,uncovered:zoneUncovered});
     }
     for(const role of ['background','table'])render(role,current[role].default);
+    renderDetails();
     host.dataset.dealerLayerEnabled=String(current.dealer.enabled);host.dataset.presentationClipMode='pending';
     for(const role of PLAYBACK_ROLES)configureLayerPlayback(role);
   }
