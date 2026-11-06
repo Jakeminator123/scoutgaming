@@ -13,10 +13,10 @@ export default async function AdminDealersPage() {
   const [{ administration }, { project }, videos] = await Promise.all([readAdminCatalog(), readAdminSaved(), readAdminVideos().catch(() => null)]);
   const rows: DealerRow[] = dealerRows({ dealers: administration.dealers, rooms: administration.rooms, project, coverageOf: videos ? (id: string) => dealerCoverage(project, videos, id) : null });
   return <Page title="Dealers" intro="Alla dealers och vid hur många spelbord de står."
-    actions={<><Btn href="/snabb">Ny dealer, snabbläge</Btn><Btn href={oldAdminHref('/dealers')} tone="primary">Ny dealer</Btn></>}>
+    actions={<><Btn href={oldAdminHref('/dealers')}>Ny dealer</Btn><Btn href="/snabb" tone="primary">Ny dealer från foto</Btn></>}>
     {videos ? null : <Note tone="warn" role="status">Klippen kunde inte läsas. Märkena för klipp saknas just nu.</Note>}
     {rows.length ? <CardGrid label="Dealers">{rows.map(row => <ListCard key={row.id} href={row.href} title={row.name} lines={[row.tables]}
       thumb={<DealerThumb image={row.image} initials={row.initials} />} badge={row.clips ? <Badge tone={row.clips.tone}>{row.clips.label}</Badge> : null} />)}</CardGrid>
-      : <Empty title="Inga dealers än" text="Skapa den första med Ny dealer." />}
+      : <Empty title="Inga dealers än" text="Skapa den första med Ny dealer från foto." />}
   </Page>;
 }

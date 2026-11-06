@@ -56,6 +56,8 @@ export function proofRooms({ operators, rooms }) {
     company: operators.find(item => item.id === row.operatorId)?.name ?? 'Okänt bolag', href: `${systemHref}?spelbord=${encodeURIComponent(row.id)}#spelintegritet` }));
 }
 
+// Läsarens orsak när bara det begränsade fönstret överskrids och den kontrollerade delen är hel.
+const WINDOW_ONLY = 'Audit exceeds the bounded verification window';
 /**
  * Spelintegriteten för ett spelbord ur A:shared-table-proof, eller null när svaret inte stämmer med spelbordet.
  * @returns {{ tone: 'ok' | 'warn' | 'danger', label: string, checked: number, total: number, shoes: number, closed: number, open: number } | null}
@@ -64,8 +66,12 @@ export function proofStatus(payload, roomId) {
   if (!payload || payload.roomId !== roomId || !Array.isArray(payload.shoes) || typeof payload.chain?.ok !== 'boolean' || typeof payload.chain?.complete !== 'boolean') return null;
   const checked = wholeNumber(payload.chain.count), total = wholeNumber(payload.chain.total);
   if (checked === null || total === null) return null;
+  // Ofullständig bara när det kontrollerade fönstret är helt och loggen är längre: läsaren (lib/shared-table-proof-
+  // readout.mjs) anger då exakt WINDOW_ONLY. Ett brott i den kontrollerade delen, eller en okänd orsak, är aldrig
+  // bara ofullständigt, också när loggen är längre än fönstret.
   const { ok, complete } = payload.chain, closed = payload.shoes.filter(row => row?.closedAt != null).length;
-  return { tone: ok && complete ? 'ok' : !complete ? 'warn' : 'danger',
-    label: ok && complete ? 'Verifierad' : !complete ? 'Ofullständig' : 'Kunde inte verifieras',
+  const verified = ok && complete, incomplete = !verified && !complete && payload.chain.reason === WINDOW_ONLY;
+  return { tone: verified ? 'ok' : incomplete ? 'warn' : 'danger',
+    label: verified ? 'Verifierad' : incomplete ? 'Ofullständig' : 'Kunde inte verifieras',
     checked, total, shoes: payload.shoes.length, closed, open: payload.shoes.length - closed };
 }
