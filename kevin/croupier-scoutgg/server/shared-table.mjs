@@ -10,7 +10,7 @@ import { planDraws, outcomeSpeech, total } from '../public/game-events.js';
 import {dealerLanguage,availableLanguages,speechForEvent,RETIRED_LINES} from '../public/dealer-language.js';
 import {personalizedGreeting} from './dealer-responses-localized.mjs';
 import {DEFAULT_LIMITS} from './studio-tables.mjs';
-import {scheduleTalks,LJUD_FORE,idleFrom,idleChain} from './rorlig-lipsync.mjs';
+import {scheduleTalks,alignCall,LJUD_FORE,idleFrom,idleChain} from './rorlig-lipsync.mjs';
 import {waitClips,waitBoundary,phasePool} from '../public/idle-chain.js';
 
 const emptyBets = () => Array.from({length:7},()=>({main:0,pp:0,tp:0}));
@@ -45,6 +45,34 @@ const keyFor=token=>createHash('sha256').update(token).digest('hex');
 const IDLE_SEAT_MS=90000;
 // Kevin 24 Oct (full table): while someone waits for a place a player keeps at most this many boxes after a round
 const MAX_BOXES_WHEN_WAITING=3,WAITING_MS=30000;
+// A ready dealer's takes join (REDO to REDO): he reaches for the shoe once, deals the run of cards back to back
+// and returns to rest after the last. Each card gets its own take length, not Astrid's filmed slot, and the
+// step says which variant ('i' opens a run, 'u' closes it) so every viewer plays the same frames.
+// tempo (Emil 28 Oct, a studio table's Slow 1 / Normal 1.5 / Fast 2 / Turbo 2.5): his deal takes play that much faster
+// (the client's playbackRate = step.rate). A take's frames stay its own (clip.dur, card tracks, the lip-sync map count
+// them in media time); only the wall-clock slot shrinks. Speech, idles and the waits for the other players do not.
+export function readyTimeline(steps,ready,tempo=1) {
+  const dealing=s=>s?.clip&&(s.kind==='deal'||s.kind==='reveal');
+  // Some takes start or end at REST instead of REDO (Paow's hole card ends at rest, her filmed turn goes rest to
+  // rest): meta lists them, so a take after one reaches for the shoe again and none jumps between the two poses.
+  const take=s=>s.track??s.seat,restEnd=s=>(ready.restEnd??[]).includes(take(s)),restStart=s=>(ready.restStart??[]).includes(take(s));
+  const joined=(a,b)=>dealing(a)&&dealing(b)&&!restEnd(a)&&!restStart(b);
+  let at=steps[0].startAt;
+  steps.forEach((s,i)=>{
+    const length=s.endAt-s.startAt;s.startAt=at;
+    if(dealing(s)){
+      s.variant=(joined(steps[i-1],s)||restStart(s)?'':'i')+(joined(s,steps[i+1])||restEnd(s)?'':'u');
+      // Emil's rest takes (deal_pos<p>vila): a card that ends the run (a hit, the last card) lets go of the shoe on
+      // film and lands at rest, instead of the REDO take plus the walk back. Its own card track is '<take>v'.
+      const t=take(s),rest=s.variant.endsWith('u')&&ready.frames[t]?.[`-${s.variant.slice(0,-1)}v`];
+      if(rest){s.variant=s.variant.slice(0,-1)+'v';s.track=`${t}v`;}
+      const frames=ready.frames[t]?.[`-${s.variant}`];
+      if(frames){s.endAt=at+frames/24/tempo*1000;s.clip={...s.clip,dur:frames/24};s.frames=frames;if(tempo!==1)s.rate=tempo;}else s.endAt=at+length;
+    }else s.endAt=at+length;
+    at=s.endAt+(s.clip&&!joined(s,steps[i+1])?80:0);
+  });
+  return at;
+}
 // callsLate(room) (Emil 6 Nov, Astrid with the roulette's chat): {ms, events}: her talk may go first, but a call of these
 // events (bust, blackjack) is said at most ms after its card, else not at all (rorlig-lipsync.mjs scheduleTalks); null:
 // a call waits for the talk, however long (the other dealers, as before)
@@ -133,34 +161,6 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
     context.engine=audit.event(context.id,r.roundId,`engine.${op}`,{...extra,cause:context.parent?{eventId:context.parent,source:'player request'}:{source:'automatic table progression'},shoeId:r.game.shoe.id,version:r.game.version,draws:r.game.shoe.proof?.draws.filter(d=>d.position>(prior===r.game.shoe.id?drawn:1))??[],phase:result.round?.phase??'collected'},context.parent);
     return result;
   };
-  // A ready dealer's takes join (REDO to REDO): he reaches for the shoe once, deals the run of cards back to back
-  // and returns to rest after the last. Each card gets its own take length, not Astrid's filmed slot, and the
-  // step says which variant ('i' opens a run, 'u' closes it) so every viewer plays the same frames.
-  // tempo (Emil 28 Oct, a studio table's Slow 1 / Normal 1.5 / Fast 2 / Turbo 2.5): his deal takes play that much faster
-  // (the client's playbackRate = step.rate). A take's frames stay its own (clip.dur, card tracks, the lip-sync map count
-  // them in media time); only the wall-clock slot shrinks. Speech, idles and the waits for the other players do not.
-  function readyTimeline(steps,ready,tempo=1) {
-    const dealing=s=>s?.clip&&(s.kind==='deal'||s.kind==='reveal');
-    // Some takes start or end at REST instead of REDO (Paow's hole card ends at rest, her filmed turn goes rest to
-    // rest): meta lists them, so a take after one reaches for the shoe again and none jumps between the two poses.
-    const take=s=>s.track??s.seat,restEnd=s=>(ready.restEnd??[]).includes(take(s)),restStart=s=>(ready.restStart??[]).includes(take(s));
-    const joined=(a,b)=>dealing(a)&&dealing(b)&&!restEnd(a)&&!restStart(b);
-    let at=steps[0].startAt;
-    steps.forEach((s,i)=>{
-      const length=s.endAt-s.startAt;s.startAt=at;
-      if(dealing(s)){
-        s.variant=(joined(steps[i-1],s)||restStart(s)?'':'i')+(joined(s,steps[i+1])||restEnd(s)?'':'u');
-        // Emil's rest takes (deal_pos<p>vila): a card that ends the run (a hit, the last card) lets go of the shoe on
-        // film and lands at rest, instead of the REDO take plus the walk back. Its own card track is '<take>v'.
-        const t=take(s),rest=s.variant.endsWith('u')&&ready.frames[t]?.[`-${s.variant.slice(0,-1)}v`];
-        if(rest){s.variant=s.variant.slice(0,-1)+'v';s.track=`${t}v`;}
-        const frames=ready.frames[t]?.[`-${s.variant}`];
-        if(frames){s.endAt=at+frames/24/tempo*1000;s.clip={...s.clip,dur:frames/24};s.frames=frames;if(tempo!==1)s.rate=tempo;}else s.endAt=at+length;
-      }else s.endAt=at+length;
-      at=s.endAt+(s.clip&&!joined(s,steps[i+1])?80:0);
-    });
-    return at;
-  }
   function sequence(r,before,{opening=false,prefix=[]}={}) {
     // The dealer's turn opens on the hole-card flip with nothing before it. The other players learn of a plan on
     // their next poll (700 ms), so a 700 ms lead would start the flip before they have it and they would join it
@@ -222,7 +222,13 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
     for(const step of steps){step.catalogEventId=catalogEventForStep(step);step.catalogCommit=CATALOG_COMMIT;}
     if(ready&&steps.length)at=readyTimeline(steps,ready,tempo);
     // due: when a call was meant to start (its card landed), so a talk that pushes it later can tell how late it is (addTalk)
-    const spoken=[];for(const t of talks.length?scheduleTalks(talks,steps,{free:Math.max(r.talkUntil??0,now()+1200),end:at,late:callsLate(roomId)}):[])spoken.push(withIdle(r,ready,{id:randomUUID(),kind:'line',...t,due:t.startAt},[...(r.plan?.steps??[]),...steps],talker,[...(r.talk??[]),...spoken]));
+    // Emil 6 Nov: a call the table keeps the mouth of (callsLate's events) starts on its take's frame grid and rests on his
+    // still after the take, no idle chain: the same map every time, so its mouth comes from the cache (rorlig-lipsync.mjs)
+    const late=callsLate(roomId),spoken=[];
+    for(const s of talks.length?scheduleTalks(talks,steps,{free:Math.max(r.talkUntil??0,now()+1200),end:at,late}):[]){
+      const fixed=Boolean(late?.events.includes(s.event)),t=fixed?alignCall(s,steps[s.after-1]):s,talk={id:randomUUID(),kind:'line',...t,due:t.startAt};
+      spoken.push(fixed?talk:withIdle(r,ready,talk,[...(r.plan?.steps??[]),...steps],talker,[...(r.talk??[]),...spoken]));
+    }
     if(spoken.length)r.talkUntil=spoken.at(-1).endAt+250;
     const firstFrame=steps.find(x=>x.clip)?.startAt??Infinity;
     const live=(r.talk??[]).filter(t=>t.endAt>now()),omplanera=live.filter(t=>t.endAt+600>firstFrame);

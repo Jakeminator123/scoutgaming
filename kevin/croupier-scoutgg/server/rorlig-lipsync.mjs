@@ -134,6 +134,19 @@ export function scheduleTalks(talks, steps, { free = 0, end = 0, gap = 250, late
 }
 
 /**
+ * Emil 6 Nov (recorded calls without the GPU's queue): a call said after a card starts on a whole frame of that card's take,
+ * so its map (kartaFor) is the same every time the same call is said over the same take at the same tempo, and its mouth
+ * can be kept and sent again at once (RorligLipsync cache). Moves it at most half a frame (<= 21 ms). prev: the step it
+ * follows. → the talk with its times on the take's frame grid.
+ */
+export function alignCall(talk, prev) {
+  if (!prev?.clip || !Number.isFinite(prev.startAt)) return talk;
+  const period = 1000 / (FPS * (prev.rate ?? 1)), j = Math.round((talk.kartaStart - prev.startAt) / period);
+  const kartaStart = prev.startAt + j * period, startAt = kartaStart + LJUD_FORE * 1000;
+  return { ...talk, kartaStart, startAt, endAt: startAt + (talk.endAt - talk.startAt) };
+}
+
+/**
  * Workers per dealer (avatar), plus the patches they send. publicBase() gives this server's public https origin (the
  * worker dials it); dealers lists the avatars the image carries.
  *
@@ -149,7 +162,7 @@ const MIN_FPS = 30;
 export class RorligLipsync {
   constructor({ endpointId, apiKey, publicBase, publicDir, dealers = ['paow'], log = console.log, fetchImpl = fetch,
     onPiece = () => {}, inactivityMs = 480_000, ttlS = 3300, horizonMs = 3000, urgentMs = 2500, maxLanes = 1,
-    podToken = null, podGraceMs = 20_000, alert = null, sessionWaitMs = 90_000 }) {
+    podToken = null, podGraceMs = 20_000, alert = null, sessionWaitMs = 90_000, cache = null }) {
     // ttlS: one session per ~55 min (the endpoint allows jobs of 1 h). Every renewal can land on a cold or slow machine,
     // and with 9 min sessions that happened every 6.5 min of play; a session still ends 8 min after the table goes quiet
     // horizonMs: a line is made no earlier than this before it is needed (a line takes ~1.5 s, its first patch ~0.5 s).
@@ -163,6 +176,9 @@ export class RorligLipsync {
     // gone about 20 s, never next to it
     Object.assign(this, { endpointId, apiKey, publicBase, publicDir, dealers, log, fetchImpl, onPiece, inactivityMs, ttlS, horizonMs, urgentMs, maxLanes, podGraceMs });
     this.fixedPodToken = podToken;
+    // cache (Emil 6 Nov): the mouth of a recorded call kept by its map ({wants(dealer, talk), get(key), put(key, pieces)}),
+    // sent again at once instead of queueing behind an answer on a slow worker
+    this.cache = cache;
     // alert: server/alerts.mjs (Kevin 23 Oct: every failure in the lip sync or a worker's callback goes to the webhook)
     this.alert = alert ?? { fail() {}, ok() {} }; this.sessionWaitMs = sessionWaitMs;
     this.token = randomBytes(24).toString('hex');   // per process: only the sessions we ordered can dial in
@@ -278,6 +294,18 @@ export class RorligLipsync {
     old?.abort?.();   // the worker stops making the version this map replaces
     const rec = { room, ver: (old?.ver ?? 0) + 1, pieces: [], done: false, error: null, at: Date.now(), pcm: pcm ?? old?.pcm ?? null, pcmWs: old?.pcmWs ?? null, talk };
     this.talks.set(talk.id, rec);
+    // Emil 6 Nov: a recorded call whose map was made before is sent from the cache at once, no worker and no queue; a new
+    // one is kept when the worker is done with it (the key: the dealer, the worker's engine, the line and the map)
+    const key = this.cacheKey(dealer, talk, karta, { pcm, fran });
+    const kept = key ? this.cache.get(key) : null;
+    if (kept?.length) {
+      for (const p of kept) rec.pieces.push({ meta: { ...p.meta, ver: rec.ver }, bytes: p.bytes });
+      rec.done = true; rec.cached = true;
+      s?.recent.unshift({ what: talk.event ?? talk.kind, ver: rec.ver, fran, worker: 'lager', queue: 0, first: 0, total: 0, spare: null, steg: null, error: null });
+      if (s) s.recent.length = Math.min(s.recent.length, 20);
+      queueMicrotask(() => { for (const p of rec.pieces) this.onPiece(room, talk.id, p.meta, p.bytes); });
+      return Promise.resolve();
+    }
     const base = this.publicBase();
     const run = (w, map) => new Promise(resolve => {
       const ws = w.ws;
@@ -308,7 +336,7 @@ export class RorligLipsync {
         let m; try { m = JSON.parse(String(data)); } catch { return; }
         if (m.id !== jid) return;
         if (m.t === 'lapp') pending = { del: m.del, fran: m.fran, till: m.till, rutor: m.rutor };
-        else if (m.t === 'done') { tm.steg = m.steg ?? null; this.log(`läppsynk rörlig [${dealer}${w.pod ? ' ' + w.pod : ''}]: ${talk.event ?? 'replik'} klar, första bit ${m.forsta_bit_ms} ms, ${m.ms} ms`); this.alert.ok('timeout', dealer); this.alert.ok('fel_i_worker', dealer); finish(null); }
+        else if (m.t === 'done') { tm.steg = m.steg ?? null; this.log(`läppsynk rörlig [${dealer}${w.pod ? ' ' + w.pod : ''}]: ${talk.event ?? 'replik'} klar, första bit ${m.forsta_bit_ms} ms, ${m.ms} ms`); this.alert.ok('timeout', dealer); this.alert.ok('fel_i_worker', dealer); if (key && !job.retried && rec === this.talks.get(talk.id) && rec.pieces.length) this.cache.put(key, rec.pieces); finish(null); }
         else if (m.t === 'error') { if (m.reason !== 'avbruten') { this.log(`läppsynk rörlig [${dealer}]: fel ${m.reason}`); this.alert.fail('fel_i_worker', dealer, `${talk.event ?? talk.kind}: ${m.reason}`); } finish(m.reason); }
       };
       // a worker that goes away mid-line (terminated, its machine lost) ends the line at once: the queue behind it waited
@@ -376,6 +404,17 @@ export class RorligLipsync {
 
   // the worker has no line in hand (lines still waiting go to whichever worker is free when their time comes)
   #idle(w) { return !w.running ? Promise.resolve() : new Promise(r => w.waiters.push(r)); }
+
+  /** A line of this dealer's is queued or being made (the warm-up of his calls waits for it: lapp-forvarm.mjs). */
+  busy(dealer) { const s = this.s.get(dealer); return Boolean(s && (s.jobs.length || s.workers.some(w => w.running))); }
+
+  /** The cache key of a recorded call's mouth (Emil 6 Nov), or null: an answer (its own voice), a remap, a dealer or line
+   *  the cache does not want, or no worker to name the engine the mouth was made with. */
+  cacheKey(dealer, talk, karta, { pcm = null, fran = 0 } = {}) {
+    if (!this.cache || pcm || fran || !talk.line || !this.cache.wants(dealer, talk)) return null;
+    const motor = this.s.get(dealer)?.workers.find(w => w.info?.motor)?.info.motor;
+    return motor ? createHash('sha1').update(JSON.stringify([dealer, motor, talk.line, karta])).digest('hex') : null;
+  }
 
   piece(talkId, del, ver) { const t = this.talks.get(talkId); return t && (!ver || t.ver === ver) ? t.pieces.find(p => p.meta.del === del) ?? null : null; }
   index(talkId) {

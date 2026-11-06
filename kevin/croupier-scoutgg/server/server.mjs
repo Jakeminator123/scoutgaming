@@ -41,6 +41,8 @@ import {OpenClaw} from './openclaw.mjs';
 import {integrationIndex,eventEvidence} from './integration-index.mjs';
 import { classifyManifest, mediaInventory } from './media-registry.mjs';
 import { RorligLipsync, kartaFor, mp4Duration } from './rorlig-lipsync.mjs';
+import { createLappLager } from './lapp-lager.mjs';
+import { createForvarm } from './lapp-forvarm.mjs';
 import { _aac as aac, _koda as koda, NIVAER, forsprang } from './roulette-lipsync.mjs';   // slow internet (Emil 6 Nov): the roulette's voice and levels
 import { createAlerts } from './alerts.mjs';
 // Kevin 23 Oct: lip-sync and callback failures to the webhook in ALERT_WEBHOOK_URL (server/alerts.mjs), else to the log
@@ -127,7 +129,12 @@ const KEY_ENV = { runpod: "DRAGGE_RUNPOD_API_KEY", elevenlabs: "ELEVENLABS_VIDEO
 const savedKeys = () => { try { return existsSync(RORLIG_KEYS) ? JSON.parse(readFileSync(RORLIG_KEYS, "utf8")) : {}; } catch { return {}; } };
 for (const [k, name] of Object.entries(KEY_ENV)) { const v = savedKeys()[k]; if (v && !process.env[name]) process.env[name] = v; }
 const rorligOn = () => process.env.RORLIG !== "0" && Boolean(process.env.RORLIG_ENDPOINT_ID || process.env.RORLIG === "1" || /(^|\/\/|\.)staging\./.test(publicOrigin));
+// Emil 6 Nov: the mouths of Astrid's recorded calls kept and sent again at once (lapp-lager.mjs), and made ahead for every
+// hit at every seat, language and tempo while her tables are quiet (lapp-forvarm.mjs)
+const lappLager = createLappLager(path.join(path.dirname(tableDb), "lapp-lager"), { wants: (dealer, talk) => CHAT_DEALERS.includes(dealer) && talk.kind === "line" && CALLS_LATE.events.includes(talk.event) });
+const lastLive = new Map(), live = dealer => lastLive.set(dealer, Date.now());   // a table of his played (the warm-up waits)
 const makeRorlig = apiKey => new RorligLipsync({
+  cache: lappLager,
   alert: alerts,
   endpointId: process.env.RORLIG_ENDPOINT_ID ?? "mq7eiwanda72fg",
   apiKey,
@@ -148,12 +155,20 @@ const makeRorlig = apiKey => new RorligLipsync({
 });
 // the key Paow's voice already uses (local QA disables only Astrid's); given later on /studio/lipsync.html it starts then
 let rorlig = runpodKey() ? makeRorlig(runpodKey()) : null;
+// the warm-up of Astrid's calls starts once her lip sync is on (a key given later on /studio/lipsync.html too)
+let forvarm = null;
+setInterval(() => {
+  if (forvarm || !rorlig || !rorligOn()) return;
+  const d = CHAT_DEALERS.find(x => READY_TAKES[x]);
+  if (d) forvarm = createForvarm({ rorlig, lager: lappLager, dealer: d, ready: READY_TAKES[d], langs: Object.keys(READY_TAKES[d].texts ?? {}).length ? Object.keys(READY_TAKES[d].texts) : ["en"],
+    quiet: x => Date.now() - (lastLive.get(x) ?? 0) > 20_000 });
+}, 30_000).unref?.();
 const shared = createSharedTable(tableDb, {manifest:MANIFEST,onWelcome:welcomeGuest,callsLate:room=>CHAT_DEALERS.includes(dealerOf(room))?CALLS_LATE:null,limitsFor:room=>studioTables.limitsFor(room),languageFor:room=>studioTables.get(room)?.lang,readyFor:room=>READY_TAKES[studioTables.get(room)?.dealer??room]??null,tempoFor:room=>TEMPO_DEALERS.includes(studioTables.get(room)?.dealer)?studioTables.tempoFor(room):1,
   talk:room=>{const d=dealerOf(room);stillCheck(d);return rorlig&&rorligOn()&&rorlig.ready(d)?{line:(clip,language)=>rorlig.line(d,clip.url,language),idle:rorlig.idleTakes(d)}:null;},   // idle: the idle takes a connected worker can map (the chain at rest is laid from these)
   // the winners of a round by name, live in his voice over whatever he shows (Emil 14 Oct); without a warm worker the table
   // plays his recorded "congratulations to the winners" instead
   winners:room=>{const d=dealerOf(room);return rorlig&&rorligOn()&&rorlig.ready(d)&&hasVoice(d)&&draggeVoiceReady(d)?(names,language,notBefore)=>{cheerWinners(room,d,names,language,notBefore).catch(e=>console.log(`vinnarna: ${e.message}`));}:null;},
-  onPlan:(room,plan,ready,{nya,omplanera,steg})=>{if(!rorlig)return;const d=dealerOf(room);rorlig.activity(d);
+  onPlan:(room,plan,ready,{nya,omplanera,steg})=>{if(!rorlig)return;const d=dealerOf(room);rorlig.activity(d);live(d);
     const karta=t=>kartaFor(steg,t.kartaStart,Math.ceil((t.endAt-t.kartaStart)*24/1000)+20,{restEnd:ready?.restEnd??[],idle:t.idle??[]});
     // a line or answer still speaking when this plan's cards come: its frames changed, so it gets a map over the new takes,
     // FIRST (it is on screen now) and only from the frame where the new cards start (the frames before are with the viewers)
@@ -247,7 +262,7 @@ const VOICE_WAIT_MS = 12000;
 // syncs his mouth to those very frames (rorlig-lipsync.mjs). Recorded lines pushed back by it are re-sent.
 const canTalkMoving = dealer => Boolean(rorlig && rorligOn() && rorlig.ready(dealer) && hasVoice(dealer) && draggeVoiceReady(dealer));
 function sendTalk(room, dealer, { talk: spoken, moved, steg, ready }, pcm = null) {
-  rorlig.activity(dealer);
+  rorlig.activity(dealer); live(dealer);
   const karta = t => kartaFor(steg, t.kartaStart, Math.ceil((t.endAt - t.kartaStart) * 24 / 1000) + 20, { restEnd: ready?.restEnd ?? [], idle: t.idle ?? [] });
   rorlig.speak(dealer, room, spoken, karta(spoken), pcm ? { pcm } : {});
   for (const t of moved) rorlig.speak(dealer, room, t, karta(t));   // recorded lines that now come after it
@@ -621,7 +636,7 @@ async function api(req, res, route) {
     res.writeHead(200, { "Content-Type": "application/octet-stream", "Cache-Control": "private, max-age=600" });
     return res.end(piece.bytes);
   }
-  if (req.method === "GET" && route === "lipsync-status") return json(res, 200, { rorlig: rorlig ? { on: rorligOn(), origin: publicOrigin || null, dealers: rorlig.status() } : null, ...(rorlig ? {} : { orsak: "ingen RunPod-nyckel" }) });
+  if (req.method === "GET" && route === "lipsync-status") return json(res, 200, { rorlig: rorlig ? { on: rorligOn(), origin: publicOrigin || null, dealers: rorlig.status(), lager: lappLager.size(), forvarm: forvarm?.status() ?? null } : null, ...(rorlig ? {} : { orsak: "ingen RunPod-nyckel" }) });
   if (req.method === "GET" && route === "health") {
     return json(res, 200, { ok: true, demo: true });
   }
