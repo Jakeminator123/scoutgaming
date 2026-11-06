@@ -153,7 +153,7 @@ export function createSharedRoomController({ roomId, commands, view, presentatio
       const next = checked(raw,roomId);
       if (snapshot && (next.me.id !== snapshot.me.id || next.version < snapshot.version || next.presentationVer < snapshot.presentationVer)) fail();
       const generation = ++restoreGeneration;
-      // An active socket is not authority to act while its new window's media
+      // An active socket is not authority to act while a new configuration's media
       // binding is loading and being checked again by the server.
       connected = false; restoring = true; clearTimeout(clockTimer); draw();
       try { await presentation.restoreSnapshot(next,{signal,receivedAt}); signal?.throwIfAborted(); }
