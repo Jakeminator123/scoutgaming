@@ -60,6 +60,10 @@ const nodeTypes = { registeredClip: ConnectedClipCard };
 const control = (variant:'primary'|'secondary'|'ghost'='secondary',extra?:string)=>cn(buttonVariants({variant}),extra);
 const field = 'h-10 min-w-0 rounded-lg border border-sg-border bg-sg-surface px-3 text-[13px] text-sg-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sg-mark';
 type Outcome<T>={ok:true;value:T}|{ok:false;error:string;status:number;code?:string};
+// Key order is not content: bindClip rebuilds a base loop's policy in its own key order, so binding the original clip
+// back must read as unchanged (no Osparat utkast, nothing to save). Arrays keep their order.
+const projectKey=(project:StudioProject)=>JSON.stringify(project,(_key,value)=>value&&typeof value==='object'&&!Array.isArray(value)
+  ?Object.fromEntries(Object.keys(value).sort().map(key=>[key,(value as Record<string,unknown>)[key]])):value);
 // The first read's notice is not shown: an ordinary page load is no news.
 const LOADED='Registret och det senast sparade utkastet är inlästa.';
 
@@ -160,7 +164,10 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
   const busyRef = useRef(false);
   const observedRefresh=useRef(refreshKey);
   const childOperation = useCallback((value:boolean)=>{busyRef.current=value;setChildBusy(value);},[]);
-  const dirty = Boolean(data && base && JSON.stringify(data.project) !== JSON.stringify(base));
+  // Compared once per project, not on every render (zoom, hover, panel changes).
+  const savedKey=useMemo(()=>base?projectKey(base):'',[base]);
+  const draftKey=useMemo(()=>data?projectKey(data.project):'',[data?.project]);
+  const dirty = Boolean(data && base && draftKey !== savedKey);
   useEffect(()=>{onDirtyChange?.(dirty||configDirty||Boolean(pending)||locked);},[dirty,configDirty,pending,locked,onDirtyChange]);
   useEffect(()=>{if(base)onRevisionChange?.(base.revision);},[base?.revision,onRevisionChange]);
   // The dealer nav reads the same workspace the map loaded; no second load.
@@ -294,7 +301,7 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
     finally { busyRef.current = false; setBusy(false); }
   }
   // Speech applies its own form to the project; other panels must wait for that form.
-  function edit(project:StudioProject, fromSpeech=false) { if(speechDraft.current&&!fromSpeech)return;setData(current => current && ({...current,project})); setError(''); setNotice(base&&JSON.stringify(project)===JSON.stringify(base)?'Alla lokala ändringar är återställda.':'Ändringen finns i utkastet. Spara när du har granskat berörda spelbord.'); }
+  function edit(project:StudioProject, fromSpeech=false) { if(speechDraft.current&&!fromSpeech)return;setData(current => current && ({...current,project})); setError(''); setNotice(base&&projectKey(project)===savedKey?'Alla lokala ändringar är återställda.':'Ändringen finns i utkastet. Spara när du har granskat berörda spelbord.'); }
   const updateInventory=useCallback((inventory:VideoInventory)=>setData(current=>current&&({...current,inventory})),[]);
   // One registry row replaced by the server's newer copy (a measured speltid or fit), without reloading the inventory.
   const replaceVideo=useCallback((video:VideoEntry)=>setData(current=>current&&({...current,inventory:{...current.inventory,videos:current.inventory.videos.map(row=>row.id===video.id?video:row)}})),[]);

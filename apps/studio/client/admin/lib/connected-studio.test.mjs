@@ -93,6 +93,17 @@ test('idle binding requires its exact metadata duration and preserves variant po
   assert.equal(next.dealerIdlePolicies[0].policy.base[0].durationMs,4042);
   assert.equal(next.lines.find(row=>row.dealerId==='astrid'&&row.eventId==='idle.ready').variants[0].videoGenerationId,id1);
 });
+test('binding a dealer\'s original base loop back keeps its place among the dealers\' idle policies',()=>{
+  const f=fixture(),idle=dealerId=>({...f.video.classification,dealerId,eventId:'idle.ready',kind:'idle',situation:''});
+  f.inventory.videos=[{...f.video,id:id1,classification:idle('astrid')},{...f.video,id:id2,classification:idle('dragan')}];
+  const slot=dealerId=>clipSlots(project,f.inventory,dealerId).find(row=>row.eventId==='idle.ready');
+  let project=addDealer(f.project,'dragan','Dragan');
+  project=bindClip(project,f.inventory,'astrid',slot('astrid'),id1,{durationMs:4042});
+  project=bindClip(project,f.inventory,'dragan',slot('dragan'),id2,{durationMs:5000});
+  const again=bindClip(project,f.inventory,'astrid',slot('astrid'),id1,{durationMs:4042});
+  assert.deepEqual(again.dealerIdlePolicies.map(row=>row.dealerId),['astrid','dragan']);
+  assert.deepEqual(again.dealerIdlePolicies,project.dealerIdlePolicies);
+});
 test('upload metadata remains exact and rejects speech sets and unsupported files',()=>{
   const f=fixture(),file=new File([new Uint8Array(20)],'own.mp4',{type:'video/mp4'});
   const metadata=uploadMetadata(f.project,'astrid',f.slot,file,f.video.classification.compositing);
