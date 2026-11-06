@@ -249,8 +249,9 @@ html[data-presentation-standard="three-layer"] .seat-shared .seat-shared-inner {
    visible on both felts) wins over every state. Both follow the state rules above on purpose. */
 .seat.seat-shared.pending .seat-shared-join { border-style: dashed; border-color: #d6ff3a; }
 .seat.seat-shared .seat-shared-join:focus-visible { outline: 2px solid #f2f1ed; outline-offset: 3px; box-shadow: 0 0 0 7px rgba(10,11,13,.6); }
-/* During a round and after it an empty box has nothing to choose, so it leaves the felt: only boxes with chips stay. */
-.seat-shared.seat-shared-closed .seat-shared-join { visibility: hidden; }
+/* During a round and after it an empty box has nothing to choose, so it leaves the felt: only boxes with chips stay.
+   It leaves the layout too (display, not visibility), so no unseen spot stays where a split hand or its total lands. */
+.seat-shared.seat-shared-closed .seat-shared-join { display: none; }
 .seat-shared-bets { display: contents; }
 .seat-shared-bets[hidden] { display: none; }
 #seats .seat-shared-bets, #seats .seat-shared-leave { display: none; }
