@@ -47,8 +47,12 @@ Motorn loggar `shared_room_chat_timing` per svar: tid per steg, aldrig text.
 Ett frasvillkor (Admins ”Spelaren säger”) är spelarens begäran: träffar spelarens
 rad en fras för ett tillåtet `openclaw`-klipp väljer servern klippet direkt, utan
 modellen (`provider: phrase_match`; vid flera träffar högst bindningsprioritet).
-Spelvyns spärrar gäller som förut: klippet börjar när pågående loop är slut och
-högst ett chattklipp spelas per minut. Dealerns textsvar avböjer aldrig små
+Utan träff är samma klipp en fri kandidat för modellen: frasvillkoret ändrar inte
+klippets urvalsläge. Kopior av samma film (samma medie-ID eller sha256) och klipp
+med samma beskrivning visas för modellen en gång. Spelvyns spärrar: klippet börjar
+när pågående loop är slut, ett chattklipp högst var 15:e sekund och samma klipp
+högst var 30:e sekund; förslag efter tur och resultat startar högst ett per minut
+(`CHAT_CLIP_INTERVAL_MS` m.fl. i `packages/presentation/runtime/idle-rotation.mjs`). Dealerns textsvar avböjer aldrig små
 gester (`PRODUCT_SPEECH_SYSTEM` i `packages/director/product-speech.mjs`).
 
 Filnamn och namn som `v3` är inte instruktioner. Mediestandardens V3,
