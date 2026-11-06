@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { adminCurrent } from '../../components/admin/admin-menu.mjs';
-import { accountTabs, closePlayerHref, inviteStaffHref, playerList, PLAYER_LIST_LIMIT, searchHref, searchTerm, staffList } from '../../components/admin/admin-accounts.mjs';
+import { accountTabs, closePlayerHref, playerList, PLAYER_LIST_LIMIT, searchHref, searchTerm, staffList } from '../../components/admin/admin-accounts.mjs';
 import { clipGaps, overviewCounts, plural, waitingRows, wholeNumber } from '../../components/admin/admin-overview.mjs';
 import { gameStatus, INTERNAL_LOBBY_HREF, proofRooms, proofStatus, shoeStatus, systemTools } from '../../components/admin/admin-system.mjs';
 import { dealerCoverage } from '../../client/admin/lib/dealers/dealer-coverage.mjs';
@@ -103,13 +103,13 @@ test('sökordet kapas och blir en vanlig adress', () => {
 
 test('personallistan visar namn och läge, aldrig e-post eller annat ur svaret', () => {
   const rows = staffList({ users: [{ username: 'jakob', email: 'hemlig@example.test', role: 'admin', created_at: 'x', active: 1 }, { username: 'ny', active: 0 }, { email: 'utan-namn@example.test' }] });
-  assert.deepEqual(rows, [{ username: 'jakob', active: true }, { username: 'ny', active: false }]);
+  assert.deepEqual(rows, [{ username: 'jakob', active: true, self: false }, { username: 'ny', active: false, self: false }]);
+  assert.deepEqual(staffList({ users: [{ username: 'Jakob', active: 1 }, { username: 'ny', active: 0 }] }, ' jakob ').map(row => row.self), [true, false], 'det egna kontot pekas ut oavsett skiftläge');
   assert.equal(staffList({}), null);
 });
 
 test('Konton pekar på gamla Admin för åtgärder och markerar rätt flik', () => {
   assert.equal(closePlayerHref, '/admin/accounts?flik=spelare');
-  assert.equal(inviteStaffHref, '/admin/accounts?flik=personal');
   assert.deepEqual(accountTabs('staff').map(tab => [tab.href, tab.current]), [['/admin/ny/accounts', false], ['/admin/ny/accounts/personal', true]]);
 });
 
