@@ -23,6 +23,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { studioJobBlobKey } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
 import { SNABB_BETALDA, SNABB_PLAN_SCHEMA } from '../../../packages/studio-registry/server/snabb-chain.mjs';
 import { REQUIREMENTS, REQUIREMENT_TEXT, createStepRunner, failure } from './snabblage.mjs';
+import { snabbImportPreflight } from '../../../apps/studio/lib/dealers/snabb-import-plan.mjs';
 
 /**
  * Scenens beskrivningar som biblioteket kräver i planen men som dealerkedjan aldrig kör (bakgrund, bord och stol
@@ -69,16 +70,22 @@ async function streamBytes(stream, limit) {
  */
 /**
  * Det som faktiskt har betalats i kedjan: BETALT-raderna i kedjans journaler (även misslyckade och avbrutna jobb, alla
- * försök). En rad utan faktiskt belopp (osäkert utfall) räknas med planens högsta pris för det biblioteksjobbet.
- * Svarar med {credits, jobs}, där jobs är biblioteksjobben (portratt-a, dealer-block_01 …) som redan har kostat.
+ * försök). Kopplingen till biblioteksjobbet är radens eget fält job, aldrig anteckningens text. En rad utan läsbart
+ * belopp (osäkert utfall, saknat eller negativt värde) räknas aldrig som 0: med det jobbets högsta pris enligt planen
+ * (jobPrice(job)), och med hela stegets pris (stepPrice(steg), det dyraste för ett okänt steg) när jobbet inte går att
+ * identifiera i planen. Utfall som bevisligen inte kostat (inte skickat, avvisat med 4xx) skrivs med 0 av biblioteket.
+ * Svarar med {credits, jobs}, där jobs är biblioteksjobben som redan har en BETALT-rad.
  */
-export function paidInJournals(journals, planned = () => 0) {
+export function paidInJournals(journals, { jobPrice, stepPrice }) {
+  if (typeof jobPrice !== 'function' || typeof stepPrice !== 'function') throw new TypeError('paidInJournals kräver jobbens och stegens pris');
   let credits = 0;
   const jobs = new Set();
   for (const journal of journals) for (const entry of journal?.entries ?? []) {
     if (entry?.type !== 'BETALT') continue;
-    const job = /([a-z0-9][a-z0-9_-]*)$/.exec(String(entry.note ?? '').trim())?.[1] ?? null;
-    credits += Number.isFinite(entry.credits) ? entry.credits : planned(job);
+    const job = typeof entry.job === 'string' && /^[a-z0-9][a-z0-9_-]{0,79}$/.test(entry.job) ? entry.job : null;
+    const known = Number.isFinite(entry.credits) && entry.credits >= 0;
+    const price = job === null ? null : jobPrice(job);
+    credits += known ? entry.credits : Number.isFinite(price) && price > 0 ? price : stepPrice(entry.step);
     if (job) jobs.add(job);
   }
   return { credits: Math.round(credits * 1000) / 1000, jobs };
@@ -114,13 +121,18 @@ export function createSnabbKind({ jobBlob = null, chainJobs = null, pauseMs = 40
   async function capCheck(payload, journal, jobId, steg) {
     if (typeof chainJobs !== 'function' || typeof jobBlob?.get !== 'function') throw failure('snabb_kostnadstak', 'jobbtjänsten kan inte läsa kedjans journaler; inget betalt startas');
     const plan = await readPlan(payload.namn);
-    const prices = new Map((plan.steg ?? []).flatMap(row => (row.jobb ?? []).map(job => [job.id, Number(job.ovre ?? 0)])));
+    // Jobbets och stegets högsta pris enligt planen; ett okänt steg räknas med det dyraste.
+    const jobPrices = new Map((plan.steg ?? []).flatMap(row => (row.jobb ?? []).map(job => [job.id, Number(job.ovre ?? 0)])));
+    const stepPrices = new Map((plan.steg ?? []).map(row => [row.id, (row.jobb ?? []).reduce((sum, job) => sum + Number(job.ovre ?? 0), 0)]));
+    const dearest = Math.max(0, ...stepPrices.values());
     let journals;
     try { journals = await Promise.all((await chainJobs(payload.kedja)).filter(row => row.id !== jobId).map(row => readJournal(row.id))); }
     catch (error) { if (error?.code === 'snabb_kostnadstak') throw error; throw failure('snabb_kostnadstak', 'kedjans journaler kunde inte läsas; inget betalt startas'); }
-    const paid = paidInJournals(journals.filter(Boolean), job => prices.get(job) ?? 0);
+    const paid = paidInJournals(journals.filter(Boolean), { jobPrice: job => jobPrices.get(job) ?? null,
+      stepPrice: stepName => (stepPrices.get(stepName) > 0 ? stepPrices.get(stepName) : dearest) });
     const remaining = (plan.steg?.find(row => row.id === steg)?.jobb ?? []).filter(job => !paid.jobs.has(job.id)).reduce((sum, job) => sum + Number(job.ovre ?? 0), 0);
-    if (paid.credits + remaining > payload.tak) {
+    // Skrivet så att ett ogiltigt tal (NaN) nekar i stället för att släppa igenom.
+    if (!(paid.credits + remaining <= payload.tak)) {
       throw failure('snabb_kostnadstak', `redan betalt ${paid.credits} credits och steget kan kosta högst ${remaining} till; det godkända taket är ${payload.tak}`);
     }
     await journal.note(`Kostnadstak ${payload.tak} credits: betalt hittills ${paid.credits}, steget kan kosta högst ${remaining} till.`);
@@ -164,6 +176,9 @@ export function createSnabbKind({ jobBlob = null, chainJobs = null, pauseMs = 40
     const indata = { ...SNABB_SCEN_FORVAL, dealer, etikett: p.etikett, adminId: p.namn, ...(foto ? { foto: foto.path, fotoSha256: foto.sha256 } : {}) };
     const result = await runner.run({ namn: p.namn, steg: 'plan', indata }, { journal, signal, workDir, env, label: LABEL.plan });
     const library = await readPlan(p.namn);
+    // Det importen kräver och som går att pröva redan nu (samma kravlista som importen): saknas det blir kedjan inte
+    // startbar, och inget betalt körs för en dealer som importen sedan skulle neka.
+    for (const text of snabbImportPreflight({ dealer: { id: p.namn, label: p.etikett }, libraryPlan: library })) saknas.push(`Importen: ${text}`);
     const steg = chainCost(library);
     const value = {
       schema: SNABB_PLAN_SCHEMA, namn: p.namn, etikett: p.etikett, prov: p.prov, foto: Boolean(foto),

@@ -99,8 +99,9 @@ emit({ type: 'result', files: {}, steg: { status: 'klar' }, env: Object.keys(pro
       const { calls, journal } = fakeJournal();
       const result = await run({ job: job(payload), journal, signal: new AbortController().signal, workDir: dir, env: { RUNWAY_API_KEY: 'key_fixture' } });
       assert.match(result.summary, /: klar\.$/);
-      assert.deepEqual(calls.plan, [{ step: payload.steg, model: 'gen4_image', credits: 8, note: 'portratt-a /v1/text_to_image' }]);
-      assert.deepEqual(calls.paid, [{ step: payload.steg, model: 'gen4_image', credits: 8, taskId: 'task-1', note: 'BETALT portratt-a' }]);
+      // Biblioteksjobbet går i ett eget fält (job), som kostnadstaket läser; anteckningen börjar med jobbet.
+      assert.deepEqual(calls.plan, [{ step: payload.steg, model: 'gen4_image', credits: 8, job: 'portratt-a', note: 'portratt-a /v1/text_to_image' }]);
+      assert.deepEqual(calls.paid, [{ step: payload.steg, model: 'gen4_image', credits: 8, taskId: 'task-1', job: 'portratt-a', note: 'portratt-a BETALT' }]);
       assert.match(calls.artifacts.get('snabblage-logg.txt').text, /loggrad/);
       assert.equal(calls.artifacts.get('snabblage-logg.txt').text.includes('"type"'), false, 'protocol lines are not logged');
       void key;

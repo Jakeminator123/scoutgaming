@@ -63,7 +63,7 @@ async function main() {
     const { byggKlippkarta } = await import('./lib/paket.mjs');
     const { leveransFiler } = await import('./lib/leverans.mjs');
     const kk = await byggKlippkarta(ctx);
-    return { files: { 'status.json': L.status }, steg: { status: 'klar' }, leverans: leveransFiler(ctx, kk),
+    return { files: { 'status.json': L.status }, steg: { status: 'klar' }, leverans: leveransFiler(ctx, kk, { label: plan.indata?.etikett ?? indata.etikett ?? namn }),
       klippkarta: { klipp: kk.counts?.clips ?? kk.clips?.length ?? 0, vila: kk.vila?.[0] ?? null, varianter: kk.behaviours?.length ?? 0, talfack: kk.speechSlots?.length ?? 0 } };
   }
   const fn = S.STEGFUNKTION[steg];

@@ -205,8 +205,9 @@ export function createStepRunner({ roots = defaultRoots(), tools = defaultTools(
       const handle = line => {
         let message; try { message = JSON.parse(line); } catch { logs.push(line); return; }
         const rad = message.rad ?? {};
-        if (message.type === 'plan') record(() => journal.plan({ step: rad.steg, model: rad.modell, credits: rad.planerat, note: [rad.jobb, rad.endpoint].filter(Boolean).join(' ') }));
-        else if (message.type === 'betalt') record(() => journal.paid({ step: rad.steg, model: rad.modell, credits: rad.faktiskt, taskId: rad.taskId, note: [rad.utfall, rad.jobb].filter(Boolean).join(' ') }));
+        // Bibliotekets jobb-id går i ett eget fält (job): kostnadstaket läser det, aldrig anteckningen.
+        if (message.type === 'plan') record(() => journal.plan({ step: rad.steg, model: rad.modell, credits: rad.planerat, job: rad.jobb, note: [rad.jobb, rad.endpoint].filter(Boolean).join(' ') }));
+        else if (message.type === 'betalt') record(() => journal.paid({ step: rad.steg, model: rad.modell, credits: rad.faktiskt, taskId: rad.taskId, job: rad.jobb, note: [rad.jobb, rad.utfall].filter(Boolean).join(' ') }));
         else if (message.type === 'rad' || message.type === 'log') logs.push(String(message.text ?? ''));
         else if (message.type === 'result' || message.type === 'error') outcome = message;
       };

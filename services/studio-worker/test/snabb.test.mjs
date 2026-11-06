@@ -137,21 +137,33 @@ test('a paid step over the approved cap is refused before anything runs, and the
   // Rött före rättelsen: taket jämförde planen med sig själv och släppte igenom ett försök vars föregångare kostat mer än planerat.
   journals.set(earlier[2].id, journalOf([
     { type: 'PLAN', note: 'dealer-referensbild', credits: 8 },
-    { type: 'BETALT', note: 'BETALT dealer-referensbild', credits: 6 },
-    { type: 'BETALT', note: 'BETALT dealer-block_01', credits: price('dealer-block_01') + 600 },
-    { type: 'BETALT', note: 'OKÄNT UTFALL (fabriken avbröt utan task-id; skickas inte om automatiskt) dealer-block_02', credits: null },
+    { type: 'BETALT', step: 'dealer', job: 'dealer-referensbild', note: 'dealer-referensbild BETALT', credits: 6 },
+    { type: 'BETALT', step: 'dealer', job: 'dealer-block_01', note: 'dealer-block_01 BETALT', credits: price('dealer-block_01') + 600 },
   ]));
   const over = run(kindWith(), step, { workDir: work, env: { RUNWAY_API_KEY: 'key_fixture' } });
   await assert.rejects(over.result, error => error.code === 'snabb_kostnadstak' && /redan betalt \d+/.test(error.detail));
   assert.deepEqual(over.calls.steps, [], 'refused before the requirements, the bank or the library');
   // Grönt: samma försök när det som kostat stämmer med planen får fortsätta; det som redan är betalt räknas inte två gånger.
-  journals.set(earlier[2].id, journalOf([{ type: 'BETALT', note: 'BETALT dealer-referensbild', credits: 6 }, { type: 'BETALT', note: 'BETALT dealer-block_01', credits: price('dealer-block_01') }]));
+  journals.set(earlier[2].id, journalOf([{ type: 'BETALT', step: 'dealer', job: 'dealer-referensbild', note: 'dealer-referensbild BETALT', credits: 6 },
+    { type: 'BETALT', step: 'dealer', job: 'dealer-block_01', note: 'dealer-block_01 BETALT', credits: price('dealer-block_01') }]));
   const within = run(kindWith(), step, { workDir: work, env: { RUNWAY_API_KEY: 'key_fixture' } });
   await assert.rejects(within.result, error => error.code !== 'snabb_kostnadstak', 'past the cap: the next thing is the requirements and the bank');
   assert.ok(within.calls.notes.some(text => text.startsWith(`Kostnadstak ${hogst} credits: betalt hittills ${6 + price('dealer-block_01')}, steget kan kosta högst ${hogst - price('dealer-referensbild') - price('dealer-block_01') - library.steg.find(row => row.id === 'portratt').ovre} till.`)), within.calls.notes.join(' | '));
   // Utan kedjans journaler startar inget betalt.
   await assert.rejects(run(createSnabbKind({ roots: defaultRoots({ state }), checks, script: never }), step, { workDir: work }).result, error => error.code === 'snabb_kostnadstak');
-  assert.deepEqual(paidInJournals([{ entries: [{ type: 'BETALT', note: 'OKÄNT UTFALL x dealer-gest-a', credits: null }] }], job => (job === 'dealer-gest-a' ? 100 : 0)), { credits: 100, jobs: new Set(['dealer-gest-a']) });
+  // Rött före rättelsen: jobbet lästes som sista ordet i anteckningen, som kortas till 300 tecken med utfallet först;
+  // ett osäkert belopp räknades då som 0. Nu bär raden jobbet i ett eget fält, och ett okänt belopp räknas aldrig som 0:
+  // med jobbets högsta pris enligt planen, och med hela stegets pris när jobbet inte går att identifiera.
+  const prices = { jobPrice: job => ({ 'dealer-block_02': 229, 'portratt-a': 8, 'portratt-b': 8 })[job] ?? null, stepPrice: steg => (steg === 'portratt' ? 16 : 1867) };
+  const long = { type: 'BETALT', step: 'dealer', job: 'dealer-block_02', credits: null, note: `OKÄNT UTFALL ${'(fabriken avbröt) '.repeat(30)}`.slice(0, 300) };
+  assert.deepEqual(paidInJournals([{ entries: [long] }], prices), { credits: 229, jobs: new Set(['dealer-block_02']) });
+  assert.equal(paidInJournals([{ entries: [{ type: 'BETALT', step: 'dealer', job: 'okant-jobb', credits: null }] }], prices).credits, 1867, 'a job the plan does not know is priced as its whole step');
+  assert.equal(paidInJournals([{ entries: [{ type: 'BETALT', step: 'okänt', credits: -5 }] }], prices).credits, 1867, 'an unreadable amount is never 0');
+  assert.equal(paidInJournals([{ entries: [{ type: 'BETALT', step: 'dealer', job: 'dealer-block_01', credits: 252, note: 'x' }] }], prices).credits, 252);
+  // Ett porträtt utan foto där kandidat b avvisades (4xx, 0) och a saknar belopp i Runways svar: a räknas med sitt pris,
+  // b med 0, så dealersteget ryms fortfarande under taket (planens porträtt 16 + dealer).
+  assert.equal(paidInJournals([{ entries: [{ type: 'BETALT', step: 'portratt', job: 'portratt-a', credits: null }, { type: 'BETALT', step: 'portratt', job: 'portratt-b', credits: 0 }] }], prices).credits, 8);
+  assert.throws(() => paidInJournals([], {}), TypeError);
   // Prov without a photo: the dealer step is a free stand-in, and the clip map writes an empty delivery.
   const prov = createSnabbKind({ roots: defaultRoots({ state }), checks, script: never, pauseMs: 1 });
   const stand = run(prov, { ...step, prov: true, tak: 0, namn: 'prov-anna' }, { workDir: work });
@@ -214,4 +226,53 @@ test('the worker reads the import key and origin only into the kinds environment
     { STUDIO_WORKER_ADMIN_TOKEN: 'a'.repeat(40), CROUPIER_PUBLIC_ORIGIN: 'https://www.example.invalid' });
   assert.throws(() => readWorkerConfig({ ...base, STUDIO_WORKER_ADMIN_TOKEN: 'short' }), error => error.code === 'studio_worker_admin_token_invalid');
   assert.throws(() => readWorkerConfig({ ...base, CROUPIER_PUBLIC_ORIGIN: 'http://www.example.invalid' }), error => error.code === 'studio_worker_public_origin_invalid');
+});
+
+test('the plan tries what the import requires before anything paid, from the import\'s own list', async () => {
+  const { snabbImportPreflight } = await import('../../../apps/studio/lib/dealers/snabb-import-plan.mjs');
+  const library = { indata: { gest: true, beteenden: ['blinkar', 'kliar-huvud'], vilaCykler: 3 }, steg: [{ id: 'portratt' }, { id: 'dealer' }] };
+  assert.deepEqual(snabbImportPreflight({ dealer: { id: 'anna', label: 'Anna' }, libraryPlan: library }), []);
+  const problems = snabbImportPreflight({ dealer: { id: 'vera', label: 'Vera' }, libraryPlan: { indata: { gest: false, beteenden: Array(500).fill('x'), vilaCykler: 0 }, steg: [] } });
+  assert.equal(problems.length, 5, problems.join(' | '));
+  // The plan step puts them in saknas, so a real chain cannot start (Kontrollera igen); a good plan lacks nothing.
+  const state = await mkdtemp(join(tmpdir(), 'snabb-state-')), work = await mkdtemp(join(tmpdir(), 'snabb-work-'));
+  const checks = Object.fromEntries(['ffmpeg', 'ffprobe', 'python', 'dealerFactory', 'studioApp', 'repo', 'skript', 'runway'].map(name => [name, () => true]));
+  const kind = createSnabbKind({ roots: defaultRoots({ state }), checks, bank: { exists: async () => true } });
+  const env = { RUNWAY_API_KEY: 'k', STUDIO_WORKER_ADMIN_TOKEN: 'a'.repeat(40), CROUPIER_PUBLIC_ORIGIN: 'https://www.example.invalid' };
+  const ok = run(kind, plan(), { workDir: work, env });
+  await ok.result;
+  assert.deepEqual(JSON.parse(ok.calls.artifacts.get('snabb-plan.json').bytes.toString('utf8')).saknas, []);
+  const retired = run(kind, { ...plan(), namn: 'vera', etikett: 'Vera' }, { workDir: work, env });
+  await retired.result;
+  assert.deepEqual(JSON.parse(retired.calls.artifacts.get('snabb-plan.json').bytes.toString('utf8')).saknas, ['Importen: dealer-id "vera" godtas inte för en ny dealer']);
+});
+
+test('the delivery holds exactly what the import reads and is tried with the import\'s own plan before it is uploaded', async () => {
+  const { syntheticSnabbDelivery } = await import('../../../test/fixtures/snabb-delivery.mjs');
+  const { leveransFiler } = await import('../pipelines/snabblage/lib/leverans.mjs');
+  const DEALER = { id: 'snabbtest', label: 'Snabbtest' };
+  const write = async (d, { drop = [] } = {}) => {
+    const root = await mkdtemp(join(tmpdir(), 'snabb-leverans-')), dir = join(root, 'snabb');
+    for (const [rel, bytes] of d.files) if (!drop.includes(rel)) { await mkdir(join(dir, ...rel.split('/').slice(0, -1)), { recursive: true }); await writeFile(join(dir, ...rel.split('/')), bytes); }
+    for (const rel of d.v3) if (!drop.includes(`${rel}.v3.json`)) await writeFile(join(dir, ...`${rel}.v3.json`.split('/')), '{"schema":"scoutgaming-media-v3"}');
+    await mkdir(join(dir, 'admin_export'), { recursive: true });
+    await writeFile(join(dir, 'klippkarta.json'), JSON.stringify(d.klippkarta)); await writeFile(join(dir, 'vila.json'), JSON.stringify(d.vila));
+    await writeFile(join(dir, 'admin_export', 'filmed_profile.json'), JSON.stringify(d.filmedProfile)); await writeFile(join(dir, 'dealer_manifest.json'), JSON.stringify(d.dealerManifest));
+    return { namn: 'snabb', adminId: DEALER.id, roots: { nyDealer: root } };
+  };
+  const d = syntheticSnabbDelivery(DEALER);
+  // Rött före rättelsen: en vila.json-rad utanför klippkartan (vila/<fil>) laddades inte upp, och importen nekade först efter de betalda stegen.
+  const bytes = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypisom'), Buffer.from('extra vilovariant')]);
+  d.files.set('vila/snabb_vila_extra_01.mp4', bytes);
+  d.vila.variants.push({ file: 'snabb_vila_extra_01.mp4', sha256: createHash('sha256').update(bytes).digest('hex'), size: bytes.length, frames: 24 });
+  const delivery = leveransFiler(await write(d), d.klippkarta, { label: DEALER.label });
+  const rels = delivery.klipp.map(row => row.rel);
+  assert.ok(rels.includes('vila/snabb_vila_extra_01.mp4') && rels.includes('scen/snabb_scen_exit_full.mp4') && rels.includes('gest/snabb_gest_mun_01.mp4'), rels.join(', '));
+  assert.ok(delivery.klipp.find(row => row.rel === 'vila/snabb_vila_andning_01.mp4').v3Artifact, 'the V3 manifest the klippkarta names goes with the clip');
+  assert.deepEqual(delivery.json.map(row => row.artifact).sort(), ['dealer-manifest.json', 'filmed-profile.json', 'klippkarta.json', 'vila.json']);
+  // What the import would refuse stops here, before the import step: a missing file, a missing V3 manifest, a missing talfack.
+  await assert.rejects(async () => leveransFiler(await write(d, { drop: ['vila/snabb_vila_extra_01.mp4'] }), d.klippkarta, { label: DEALER.label }), /klippet vila\/snabb_vila_extra_01\.mp4 saknas/);
+  await assert.rejects(async () => leveransFiler(await write(d, { drop: ['vila/snabb_vila_andning_01.mp4.v3.json'] }), d.klippkarta, { label: DEALER.label }), /V3-manifestet .* saknas/);
+  const noSlot = { ...d.klippkarta, speechSlots: d.klippkarta.speechSlots.slice(1) };
+  await assert.rejects(async () => leveransFiler(await write({ ...d, klippkarta: noSlot }), noSlot, { label: DEALER.label }), /importen skulle neka leveransen: .*talfacket/);
 });
