@@ -207,7 +207,13 @@ export function createStepRunner({ roots = defaultRoots(), tools = defaultTools(
         const rad = message.rad ?? {};
         // Bibliotekets jobb-id går i ett eget fält (job): kostnadstaket läser det, aldrig anteckningen.
         if (message.type === 'plan') record(() => journal.plan({ step: rad.steg, model: rad.modell, credits: rad.planerat, job: rad.jobb, note: [rad.jobb, rad.endpoint].filter(Boolean).join(' ') }));
-        else if (message.type === 'betalt') record(() => journal.paid({ step: rad.steg, model: rad.modell, credits: rad.faktiskt, taskId: rad.taskId, job: rad.jobb, note: [rad.jobb, rad.utfall].filter(Boolean).join(' ') }));
+        // Leverantörens svar vid en avvisning eller ett osäkert utfall (HTTP-status och meddelande, aldrig nycklar) går
+        // med i raden: i anteckningen (kortas till 300 tecken) och helt i fältet error.
+        else if (message.type === 'betalt') {
+          const fallback = typeof rad.fel === 'string' ? rad.fel : typeof rad.fel?.message === 'string' ? [rad.fel.http ? `HTTP ${rad.fel.http}` : '', rad.fel.message].filter(Boolean).join(': ') : '';
+          const error = (typeof rad.felText === 'string' && rad.felText) || fallback.replace(/data:[^\s"',\]}]{16,}/g, 'data:…') || null;
+          record(() => journal.paid({ step: rad.steg, model: rad.modell, credits: rad.faktiskt, taskId: rad.taskId, job: rad.jobb, note: [rad.jobb, rad.utfall, error].filter(Boolean).join(' '), ...(error ? { error } : {}) }));
+        }
         else if (message.type === 'rad' || message.type === 'log') logs.push(String(message.text ?? ''));
         else if (message.type === 'result' || message.type === 'error') outcome = message;
       };
