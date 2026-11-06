@@ -4,7 +4,7 @@ import test from 'node:test';
 import { adminCurrent } from '../../components/admin/admin-menu.mjs';
 import { accountTabs, playerList, PLAYER_LIST_LIMIT, searchHref, searchTerm, staffList } from '../../components/admin/admin-accounts.mjs';
 import { clipGaps, overviewCounts, plural, waitingRows, wholeNumber } from '../../components/admin/admin-overview.mjs';
-import { gameStatus, INTERNAL_LOBBY_HREF, proofRooms, proofStatus, shoeStatus, systemTools } from '../../components/admin/admin-system.mjs';
+import { gameStatus, INTERNAL_LOBBY_HREF, proofRooms, proofShoes, proofStatus, shoeProof, shoeStatus, systemTools } from '../../components/admin/admin-system.mjs';
 import { dealerCoverage } from '../../client/admin/lib/dealers/dealer-coverage.mjs';
 import { addDealer, createEmptyProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
 
@@ -147,10 +147,27 @@ test('spelintegriteten gäller publicerade blackjackbord och läser bara ett sva
   assert.equal(proofStatus(null, 'r'), null);
 });
 
+test('skobevisen visas i nya Admin: skorna vid spelbordet, och en skos åtagande, bevis och rundor', () => {
+  const commitment = 'ab'.repeat(32), chain = { ok: true, complete: true, count: 2, total: 2 };
+  const payload = { roomId: 'r', chain, shoes: [{ shoeId: 'sko-2', commitment, closedAt: null }, { shoeId: 'sko-1', commitment, closedAt: 5 }, { shoeId: '../fel', commitment }] };
+  assert.deepEqual(proofShoes(payload, 'r'), [{ id: 'sko-2', open: true, href: '/admin/ny/system?spelbord=r&sko=sko-2#spelintegritet' }, { id: 'sko-1', open: false, href: '/admin/ny/system?spelbord=r&sko=sko-1#spelintegritet' }]);
+  assert.deepEqual(proofShoes(payload, 'annat'), []);
+  const open = shoeProof({ ...payload, selected: { shoeId: 'sko-2', commitment, closedAt: null } }, 'r', 'sko-2');
+  assert.deepEqual([open.open, open.status, open.download, open.rounds], [true, null, null, 'Kortordningen och beviset lämnas inte ut medan skon är öppen.']);
+  const closed = shoeProof({ ...payload, selected: { shoeId: 'sko-1', commitment, closedAt: 5, rawProof: '{"a":1}', verification: { status: 'verified' },
+    traceability: { status: 'verified', references: [{ roundId: 'a' }, { roundId: 'b' }] } } }, 'r', 'sko-1');
+  assert.deepEqual([closed.status, closed.rounds, closed.download], [{ tone: 'ok', label: 'Verifierat' }, '2 rundor är verifierade mot auditkedjan.', 'data:application/json;charset=utf-8,%7B%22a%22%3A1%7D']);
+  const unverified = shoeProof({ ...payload, selected: { shoeId: 'sko-1', commitment, closedAt: 5, traceability: { status: 'unavailable', reason: 'audit_incomplete' } } }, 'r', 'sko-1');
+  assert.deepEqual([unverified.status.label, unverified.download, unverified.rounds], ['Inte verifierat', null, 'Rundorna kan inte visas eftersom auditkedjan är ofullständig.']);
+  assert.equal(shoeProof({ ...payload, selected: { shoeId: 'sko-1', commitment: 'kort', closedAt: 5 } }, 'r', 'sko-1'), null, 'ett åtagande som inte är en hash visas inte');
+  assert.equal(shoeProof({ ...payload, selected: { shoeId: 'sko-1', commitment, closedAt: 5 } }, 'r', 'sko-2'), null, 'svaret gäller en annan sko');
+  assert.equal(shoeProof(payload, 'r', 'sko-1'), null);
+});
+
 test('System har AI-agenter som egen sida, och säger vilka verktyg som ännu öppnas i gamla Admin', () => {
   assert.equal(INTERNAL_LOBBY_HREF, '/admin/lobby');
   assert.deepEqual(systemTools.map(tool => [tool.href, tool.old]),
-    [['/admin/ny/system/agenter', false], ['/admin/system?flik=integration', true], ['/admin/demo', true]], 'Beroenden flyttas inte: Används av och Ta bort-kontrollerna svarar på samma sak');
+    [['/admin/ny/system/agenter', false], ['/admin/system?flik=integration', true], ['/admin/ny/companies', false]], 'Beroenden flyttas inte, och demolänken skapas på bolagets sida');
   for (const tool of systemTools) assert.equal(tool.href.startsWith('/admin/ny/'), !tool.old, tool.id);
   assert.equal(adminCurrent('/admin/ny/system/agenter'), 'system');
   assert.match(readFileSync(new URL('../../app/admin/ny/system/agenter/page.tsx', import.meta.url), 'utf8'), /await adminSession\(\);/, 'sidan prövar sessionen på servern');
