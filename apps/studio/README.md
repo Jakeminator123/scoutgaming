@@ -100,7 +100,7 @@ Repot bygger ingen presentationsbank: katalogbygget skriver alltid den tomma pre
 ```text
 app/          Next.js-sidor och API-rutter (app/api/…)
 client/       Admin- och lobbyklienten (eget bygge)
-components/   delade React-komponenter, bland annat Partnerportalens arbetsyta (partner/)
+components/   delade React-komponenter, bland annat Partnerportalens arbetsyta (partner/) och layoutdelar (portal/)
 lib/          serveradaptrar: lagring, behörighet, observation, tal
 policies/     guide till projektets gemensamma startregler
 schemas/      appens videomanifestschema

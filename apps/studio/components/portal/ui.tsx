@@ -1,7 +1,7 @@
 // Partnerportalens primitiver med samma namn och props som Admins kit (client/admin/components/ui:
 // kit.tsx, hub.tsx, menu.tsx, dialog.tsx), så att en senare flytt in i Admin-klienten blir mekanisk.
 // Diagrammen ligger i charts.tsx, så att sidor utan siffror (bolagslistan) inte laddar recharts.
-// Samma bibliotek (Radix, cva, lucide), stylade av partner-portal.css med --sg-* ur
+// Samma bibliotek (Radix, cva, lucide), stylade av portal.css med --sg-* ur
 // packages/ui/tokens.css. Inga data och inga anrop här; komponenterna laddas bara bakom skalets
 // 'use client'.
 import React, { type ReactNode } from 'react';

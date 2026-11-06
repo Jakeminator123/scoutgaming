@@ -26,7 +26,7 @@ Admin (appen i `apps/studio`) har varit svår att arbeta i hela projektet. Orsak
    - **Nivå 2, Partnerportalen:** bolaget. Sätter ihop sina spelbord av det de fått, väljer spel och gränser, publicerar.
    - **Nivå 3, Lobbyn:** spelaren. Ser spelborden och spelar.
 3. **Nivå 2 är förlagan.** Partnerportalens layout och utseende bevaras så långt det går. Den byggs redan av Next
-   (`app/partner/[[...path]]/page.tsx`, `components/partner/**`, `components/partner/partner-portal.css`).
+   (`app/partner/[[...path]]/page.tsx`, `components/partner/**`, `components/portal/**`).
    Mallen som kom in senare i Admin (sidmallen från videostudion) är inte förlaga.
 4. Nivå 1 ska fungera men vara mycket enklare än i dag, utan de lager som finns i dagens Admin.
 5. Bygg nytt och rädda det som går: serverdelen (`lib/`: lagring, publicering, uppladdning, API-rutterna i

@@ -1,0 +1,63 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { jsxRequire } from '../fixtures/jsx-require.mjs';
+import before from '../fixtures/portal-shell-markup.json' with { type: 'json' };
+
+// The fixture is the markup both portal files rendered before the shell moved to components/portal
+// (commit 79aebeea9), with the same stubs. The words are the copy's own keys, so a changed word never
+// reads as a changed shell. useId values follow the position in the tree and are opaque.
+const copy = new Proxy({}, { get: (_, key) => String(key) });
+const menu = [{ id: 'overview', label: 'overview', icon: 'layout-dashboard' }, { id: 'rooms', label: 'rooms', icon: 'spade' }, { id: 'team', label: 'team', icon: 'users-round' }];
+const words = { partnerNavigation: () => menu, usePartnerPreferences: () => ({ language: 'sv', theme: 'dark', copy, setLanguage() {}, setTheme() {} }) };
+const session = { PartnerSessionActions: () => React.createElement('div', { 'data-session': 'stub' }) };
+const stub = name => () => React.createElement('section', { 'data-view': name });
+const markup = element => renderToStaticMarkup(element).replace(/_R_[0-9a-zA-Z]+_/g, 'ID').replace(/<svg\b[^>]*\bclass="([^"]*)"[^>]*>.*?<\/svg>/g, '<svg class="$1"/>');
+
+const directoryUrl = new URL('../../components/partner/partner-workspace.tsx', import.meta.url);
+const operatorUrl = new URL('../../components/partner/partner-operator-workspace.jsx', import.meta.url);
+const shellUrl = new URL('../../components/portal/portal-shell.tsx', import.meta.url);
+
+test('the company list renders the same shell as before the move', () => {
+  const { PartnerWorkspace } = jsxRequire(directoryUrl, { './partner-copy.mjs': words, './partner-session-actions': session })('./partner-workspace.tsx');
+  assert.equal(markup(React.createElement(PartnerWorkspace, { user: 'jakob', accessClass: 'internal-admin', operators: [{ slug: 'prov-bet', name: 'Prov Bet' }] })), before.directory);
+});
+
+test('the company view renders the same shell as before the move', () => {
+  const { PartnerOperatorWorkspace } = jsxRequire(operatorUrl, { './partner-copy.mjs': words, './partner-session-actions': session,
+    './views/overview.jsx': { PartnerOverview: stub('overview') }, './views/team.jsx': { TeamView: stub('team') } })('./partner-operator-workspace.jsx');
+  const operator = { id: 'prov', slug: 'prov-bet', name: 'Prov Bet', packageRevision: '7' };
+  const initialSnapshot = { schemaVersion: 2, preview: false, accessClass: 'internal-admin', operator, operators: [operator, { id: 'annat', slug: 'annat-bet', name: 'Annat Bet' }], role: { id: 'partner-admin', label: 'rollen' },
+    permissions: ['overview.read', 'team.read'], packageRevision: '7', generatedAt: '2026-10-28T12:00:00Z', tables: [], team: [], invitations: 2, draft: null, publications: [],
+    assignment: { games: [], dealers: [{ id: 'paow', label: 'PAOW' }], lanes: [], backgrounds: [], tables: [] } };
+  assert.equal(markup(React.createElement(PartnerOperatorWorkspace, { surface: 'partner', user: 'jakob', apiBase: '/fixture/snapshot', initialSnapshot })), before.operator);
+});
+
+test('a client page gives the shell its own plain links, subtext and page eyebrow', async () => {
+  const load = jsxRequire(shellUrl);
+  const { PortalShell, PortalUser } = load('./portal-shell.tsx'), { Page } = load('./ui.tsx');
+  const Icon = props => React.createElement('svg', props);
+  const html = markup(React.createElement(PortalShell, {
+    surface: 'admin', name: 'scoutgaming', sub: 'Egen undertext', eyebrow: 'Överst', navLabel: 'Meny', theme: 'light', language: 'sv',
+    nav: [{ id: 'dealers', href: '/admin/dealers', label: 'Dealers', icon: Icon, count: 3, current: true }, { id: 'bolag', href: '/admin/bolag', label: 'Bolag', count: 0 }],
+    foot: React.createElement(PortalUser, { user: 'anna', role: 'Personal' }), overlays: React.createElement('aside', { 'data-overlay': 'stub' }),
+  }, React.createElement(Page, { title: 'Dealers' })));
+  assert.equal(html, '<div class="partner-portal" data-surface="admin" data-theme="light" lang="sv"><div class="shell"><aside class="side">'
+    + '<div class="brand"><span class="mark" aria-hidden="true">S</span><div><div class="name">scoutgaming</div><div class="sub">Egen undertext</div></div></div>'
+    + '<nav aria-label="Meny"><a href="/admin/dealers" class="nav" aria-current="page"><svg class="nav-icon"/><span class="label">Dealers</span><span class="count">3</span></a>'
+    + '<a href="/admin/bolag" class="nav"><span class="label">Bolag</span></a></nav>'
+    + '<div class="foot"><div class="who"><span class="avatar" aria-hidden="true">AN</span><div><div><b>anna</b></div><div class="small">Personal</div></div></div></div></aside>'
+    + '<main class="main"><div class="page"><div class="page-head"><div class="page-title"><div class="eyebrow">Överst</div><h1>Dealers</h1></div></div></div></main></div>'
+    + '<aside data-overlay="stub"></aside></div>');
+  assert.doesNotMatch(await readFile(shellUrl, 'utf8'), /next\/link/);
+});
+
+test('the shell and its stylesheet are written once', async () => {
+  for (const url of [directoryUrl, operatorUrl]) {
+    const source = await readFile(url, 'utf8');
+    assert.match(source, /<PortalShell\b/);
+    assert.doesNotMatch(source, /className="(?:partner-portal|shell|side|main|brand|foot|who)"|\.css'/);
+  }
+});

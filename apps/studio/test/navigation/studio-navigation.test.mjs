@@ -33,10 +33,10 @@ function loadComponent(file, overrides = {}, browser) {
   return module.exports;
 }
 
-// The partner directory shares the portal's shell and primitives (views/ui.tsx), compiled like the portal's views.
+// The partner directory shares the portal's shell and primitives (components/portal), compiled like the portal's views.
 function loadPartnerDirectory() {
   const source = new URL('../../components/partner/partner-workspace.tsx', import.meta.url), load = jsxRequire(source);
-  return jsxRequire(source, { './views/ui': load('./views/ui.tsx'), './partner-session-actions': load('./partner-session-actions.tsx') })('./partner-workspace.tsx');
+  return jsxRequire(source, { './partner-session-actions': load('./partner-session-actions.tsx') })('./partner-workspace.tsx');
 }
 
 test('level-two entrance lists real supplied partners and preserves the administrator login', () => {
