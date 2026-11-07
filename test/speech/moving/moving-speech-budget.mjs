@@ -69,7 +69,7 @@ test('technical capacity permits funded amendments beyond 15 USD without grantin
  assert.equal(MOVING_BUDGET_MAX_MICRO_USD,150000000);
  assert.equal(DRAGAN_BUDGET.totalBudgetMicroUsd,MOVING_BUDGET_MAX_MICRO_USD);
   assert.equal(DRAGAN_BUDGET.initialBudgetMicroUsd,13200000);
- assert.equal(DRAGAN_BUDGET.currentDailyBudgetMicroUsd,60000000);
+ assert.equal(DRAGAN_BUDGET.currentDailyBudgetMicroUsd,80000000);
  assert.equal(DRAGAN_BUDGET.reserveMicroUsd,1200000);
  const funded={...input,authorizationId:DECISION.d4,globalLimitMicroUsd:40000000,
   expectedLimitMicroUsd:13200000,expectedReservedMicroUsd:13200000,expectedReservationCount:11,

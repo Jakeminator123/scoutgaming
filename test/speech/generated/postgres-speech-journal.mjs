@@ -131,20 +131,23 @@ test('budget is never implicit; confirmed empty-only bootstrap does not increase
   assert.equal(occupied.pool.state.policies.size, 0);
 });
 
-test('an explicit daily-policy amendment needs its confirmation, an existing policy and the 60 USD code ceiling', async () => {
+test('an explicit daily-policy amendment needs its confirmation, an existing policy and the 80 USD code ceiling', async () => {
   const { journal, pool } = await fixture();
   const amend = (dailyBudgetMicroUsd, confirmation = 'apply-explicit-daily-budget-amendment') => journal.amendBudgetPolicy({ dailyBudgetMicroUsd, confirmation });
   await assert.rejects(amend(30000000), rejection('generated_speech_budget_policy_missing', 409));
   assert.equal(pool.state.policies.size, 0);
   await initPolicy(journal, 20000000);
   await assert.rejects(amend(30000000, 'verified-new-empty-cost-journal'), rejection('generated_speech_budget_amendment_unauthorized', 409));
-  await assert.rejects(amend(60000001), rejection('invalid_generated_speech_budget', 422));
+  // Code ceiling 80 USD (Jakob 2026-11-07): 80.000001 and 80.01 are refused, 80 is accepted.
+  for (const over of [80000001, 80010000]) await assert.rejects(amend(over), rejection('invalid_generated_speech_budget', 422));
   await assert.rejects(amend(0), rejection('invalid_generated_speech_budget', 422));
   assert.deepEqual(await amend(60000000), { previousDailyBudgetMicroUsd: 20000000, dailyBudgetMicroUsd: 60000000, changed: true });
-  assert.deepEqual(await amend(60000000), { previousDailyBudgetMicroUsd: 60000000, dailyBudgetMicroUsd: 60000000, changed: false });
+  assert.deepEqual(await amend(80000000), { previousDailyBudgetMicroUsd: 60000000, dailyBudgetMicroUsd: 80000000, changed: true });
+  assert.deepEqual(await amend(80000000), { previousDailyBudgetMicroUsd: 80000000, dailyBudgetMicroUsd: 80000000, changed: false });
   // The runtime still applies min(persisted, configured) on every read.
-  assert.deepEqual(await journal.getBudgetPolicy({ currentBudgetMicroUsd: 25000000 }), { dailyBudgetMicroUsd: 25000000, savedBudgetMicroUsd: 60000000 });
-  assert.deepEqual(await journal.getBudgetPolicy({ currentBudgetMicroUsd: 60000000 }), { dailyBudgetMicroUsd: 60000000, savedBudgetMicroUsd: 60000000 });
+  assert.deepEqual(await journal.getBudgetPolicy({ currentBudgetMicroUsd: 25000000 }), { dailyBudgetMicroUsd: 25000000, savedBudgetMicroUsd: 80000000 });
+  assert.deepEqual(await journal.getBudgetPolicy({ currentBudgetMicroUsd: 80000000 }), { dailyBudgetMicroUsd: 80000000, savedBudgetMicroUsd: 80000000 });
+  await assert.rejects(journal.getBudgetPolicy({ currentBudgetMicroUsd: 80000001 }), rejection('invalid_generated_speech_budget', 422));
 });
 
 test('midnight reserves whole cost on both UTC days, no refund after terminal/cancel; min current/saved budget', async () => {
@@ -435,19 +438,23 @@ test('lost fullfile COMMIT and uncertain/cancelled jobs keep reserved cost after
   assert.equal(f.pool.trace.filter(t=>t==='insert_file_reservation').length,1);
 });
 
- test('the 60 USD daily ceiling retains the environment minimum and 10 USD per-job ceiling', async()=>{
+ // Ceilings 80 USD per day and 18 USD per session (Jakob 2026-11-07).
+ test('the 80 USD daily ceiling retains the environment minimum and 18 USD per-job ceiling', async()=>{
    const {journal,pool}=await fixture();
    await initPolicy(journal,20000000);
    const lease=await streamLease(journal);
-   await assert.rejects(reserve(journal,lease,sessionId,{reserveMicroUsd:10000001,currentBudgetMicroUsd:20000000}),rejection('invalid_generated_speech_budget',422));
-   await assert.rejects(reserve(journal,lease,sessionId,{currentBudgetMicroUsd:60000001}),rejection('invalid_generated_speech_budget',422));
-   await reserve(journal,lease,sessionId,{reserveMicroUsd:500000,currentBudgetMicroUsd:20000000});
+   for (const reserveMicroUsd of [18000001,18010000])
+     await assert.rejects(reserve(journal,lease,sessionId,{reserveMicroUsd,currentBudgetMicroUsd:20000000}),rejection('invalid_generated_speech_budget',422));
+   for (const currentBudgetMicroUsd of [80000001,80010000])
+     await assert.rejects(reserve(journal,lease,sessionId,{currentBudgetMicroUsd}),rejection('invalid_generated_speech_budget',422));
+   await reserve(journal,lease,sessionId,{reserveMicroUsd:18000000,currentBudgetMicroUsd:80000000});
    await journal.markSubmissionStarted({sessionId,lease});
    await journal.attachJob({sessionId,lease,jobId:'job-'+sessionId});
    await finish(journal,lease);
    await assert.rejects(reserve(journal,lease,sessionId2,{reserveMicroUsd:500000,currentBudgetMicroUsd:500000}),rejection('generated_speech_daily_budget_exhausted',429));
    await reserve(journal,lease,sessionId2,{reserveMicroUsd:500000,currentBudgetMicroUsd:20000000});
    assert.equal(pool.state.reservations.size,2);
+   assert.deepEqual([...pool.state.reservations.values()].map(row=>Number(row.reserved_micro_usd)).sort((a,b)=>a-b),[500000,18000000]);
  });
 
 
