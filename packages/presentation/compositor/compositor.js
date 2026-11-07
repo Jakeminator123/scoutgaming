@@ -4,7 +4,7 @@ export {belowRail,MAX_CONTOUR_POINTS};
  * No AI segmentation; split mask is an explicit authoring aid.
  * Green-screen clips get Kevin's matte refinement (kevin/.../public/dealer-layer.js @ 5aa7ed10):
  * stored threshold/softness/despill stay the only tunables; unspill toward the dealer's
- * skin tone, edge cleaning with choke and skin in front of the prop card are runtime behaviour. */
+ * skin tone, edge cleaning, the kantbehandling (EDGE) and skin in front of the prop card are runtime behaviour. */
 export const DEFAULT_SKIN=Object.freeze([.07,.45]);
 // Like the eyedropper on normal skin (dealer-layer.js:105-118): median hue and saturation of the
 // RGBA pixels the shader calls skin (warm, red above green, not the greenish ones).
@@ -124,17 +124,110 @@ function heldScale(owner,dims){
   owner.scaleAt=now;owner.scaleWidth=dims[0];return owner.scale=renderScale(owner.canvas,dims);
 }
 // Kevin's room grade (dealer-layer.js roomGrade, 131-143): the keyed dealer takes the room's black point (the darkest 2%
-// of the room) on his blacks, and the room's mean colour nudges his white balance at the same brightness, ROOM_GRADE of
-// the way. Read from the background the scene shows, above the table (the upper ROOM_ROWS of the picture). RGBA bytes in.
-export const ROOM_GRADE=.2,ROOM_ROWS=.62;
-export function roomGradeFromPixels(data,{strength=ROOM_GRADE}={}){
+// of the room) on her blacks. Read from the background the scene shows, above the table (the upper ROOM_ROWS of the
+// picture). RGBA bytes in. Her light and colour follow the scene's tone instead (toneGain): the room's mean colour no
+// longer nudges her white balance on its own (Jakob 7 Nov 2026: one pull, with a ceiling).
+export const ROOM_ROWS=.62;
+export function roomGradeFromPixels(data){
   const all=[];for(let i=0;i+3<data.length;i+=4)if(data[i+3]>200)all.push([data[i]/255,data[i+1]/255,data[i+2]/255]);
   if(all.length<16)return null;
   const lum=c=>.2126*c[0]+.7152*c[1]+.0722*c[2],avg=list=>[0,1,2].map(k=>list.reduce((t,c)=>t+c[k],0)/list.length);
-  const dark=[...all].sort((p,q)=>lum(p)-lum(q)).slice(0,Math.max(1,Math.round(all.length*.02))),mean=avg(all),light=Math.max(lum(mean),.02);
-  // A black point above a fifth would wash a dark suit grey, and the gain stays within a fifth of the film's own.
-  const lift=avg(dark).map(v=>Math.min(v,.2));
-  return {lift,gain:mean.map(v=>Math.max(.8,Math.min(1.2,1+strength*(v/light-1))))};
+  const dark=[...all].sort((p,q)=>lum(p)-lum(q)).slice(0,Math.max(1,Math.round(all.length*.02)));
+  // A black point above a fifth would wash a dark suit grey.
+  return {lift:avg(dark).map(v=>Math.min(v,.2))};
+}
+// Scenton (Jakob 7 Nov 2026: every background and table carries its darkness or lightness, and the dealer is matched to
+// the scene chosen). A picture's tone is the mean light (Rec. 709 luma, 0..1) and warmth ((R-B)/(R+G+B) of the mean
+// colour) of the opaque pixels in a region. The scene's tone is read where the dealer stands: the middle of the background
+// (SCENE_REGION) and the far third of the table (TABLE_REGION: the far rail and felt), two parts to one. The dealer's own
+// tone is read on her keyed frame, green left out. toneGain() turns the two into her gain: her light toward NEUTRAL times
+// the scene's (a studio-lit dealer stands out from the room about that much), LIGHT_PULL of the way in log, her warmth
+// WARMTH_PULL of the gap, and never past TONE_LIMITS (light ±15 %, warmth ±10 %), whatever the pictures are.
+export const TONE_LIMITS=Object.freeze({light:.15,warmth:.1}),DEALER_TONE_STEP=.1;
+export const TONE=Object.freeze({neutral:2.2,lightPull:.4,warmthPull:.6});
+export const SCENE_REGION=Object.freeze({x:[.2,.8],y:[.15,.85]}),TABLE_REGION=Object.freeze({x:[.2,.8],y:[0,1/3]});
+const luma=([r,g,b])=>.2126*r+.7152*g+.0722*b;
+/** Mean light, warmth and colour of the opaque RGBA pixels in a region (fractions of width and height); null under 64. */
+export function toneOf(data,width,height,{x=[0,1],y=[0,1],skip=null}={}){
+  let n=0,light=0;const sum=[0,0,0];
+  for(let row=Math.floor(height*y[0]);row<Math.min(height,Math.ceil(height*y[1]));row++)for(let col=Math.floor(width*x[0]);col<Math.min(width,Math.ceil(width*x[1]));col++){
+    const i=4*(row*width+col);if(!(data[i+3]>200))continue;
+    const c=[data[i]/255,data[i+1]/255,data[i+2]/255];if(skip?.(c))continue;
+    n++;light+=luma(c);for(let k=0;k<3;k++)sum[k]+=c[k];
+  }
+  if(n<64)return null;
+  const colour=sum.map(v=>v/n),total=colour[0]+colour[1]+colour[2];
+  return {light:light/n,warmth:total>1e-6?(colour[0]-colour[2])/total:0,colour};
+}
+/** The scene's tone from its background and table pictures ({data,width,height} or null); null when neither reads.
+ * background and table keep each part's own colour: the colour behind her body and behind her arms (edgeSpill). */
+export function sceneToneFromPixels(background,table){
+  const room=background?toneOf(background.data,background.width,background.height,SCENE_REGION):null;
+  const rail=table?toneOf(table.data,table.width,table.height,TABLE_REGION):null;
+  const parts=[[room,2],[rail,1]].filter(([tone])=>tone);
+  if(!parts.length)return null;
+  const total=parts.reduce((t,[,w])=>t+w,0),mean=f=>parts.reduce((t,[tone,w])=>t+f(tone)*w,0)/total;
+  const colour=[0,1,2].map(k=>mean(tone=>tone.colour[k])),sum=colour[0]+colour[1]+colour[2];
+  return {light:mean(tone=>tone.light),warmth:sum>1e-6?(colour[0]-colour[2])/sum:0,colour,background:room?.colour??null,table:rail?.colour??null};
+}
+/** The dealer's own tone on her frame: the stored key's green and the near-black (an empty frame) are left out. */
+export function dealerToneFromPixels(data,width,height,key={}){
+  const threshold=Number.isFinite(key?.threshold)?key.threshold:.23;
+  return toneOf(data,width,height,{skip:([r,g,b])=>Math.max(r,g,b)<.06||(g-Math.max(r,b))/Math.max(g,.001)>=threshold});
+}
+const clampTo=(value,limit)=>Math.max(-limit,Math.min(limit,value));
+/** The dealer's RGB gain toward the scene's tone: her light ×(1±TONE_LIMITS.light) at most, her warmth ±TONE_LIMITS.warmth. */
+export function toneGain(scene,dealer,{neutral=TONE.neutral,lightPull=TONE.lightPull,warmthPull=TONE.warmthPull}={}){
+  if(!scene||!dealer||!(scene.light>0)||!(dealer.light>0))return [1,1,1];
+  const light=1+clampTo((scene.light*neutral/dealer.light)**lightPull-1,TONE_LIMITS.light);
+  const warm=clampTo(warmthPull*(scene.warmth-dealer.warmth),TONE_LIMITS.warmth),base=[1+warm,1,1-warm],scale=light/luma(base);
+  return base.map(v=>v*scale);
+}
+// Kantbehandling (Jakob 7 Nov 2026, Maud on Kasinohallen: "det sprakar lite i övergångarna"): the keyed matte is blurred
+// over `soft` source px in nine taps (EDGE_TAPS) and eroded by `erode` px (edgeAlpha), and a pixel at the edge with green
+// in it takes up to `spill` of the colour behind it (edgeSpill: the background's for her body, the table's for her arms)
+// instead of a skin-pink or grey rim. Inner pixels (alpha 1, no green) keep their colour. The defaults hold for every
+// green-screen dealer; key.edge {erode,soft,spill} overrides them for one dealer when her compositing carries it.
+export const EDGE=Object.freeze({erode:1,soft:2,spill:.6});
+const EDGE_BOUNDS=Object.freeze({erode:[0,3],soft:[.5,4],spill:[0,1]});
+export function edgeSettings(key){
+  const own=key?.edge&&typeof key.edge==='object'?key.edge:{};
+  return Object.fromEntries(Object.entries(EDGE).map(([name,fallback])=>{const value=own[name],[lo,hi]=EDGE_BOUNDS[name];return [name,Number.isFinite(value)&&value>=lo&&value<=hi?value:fallback];}));
+}
+/** [dx, dy, weight] in units of `soft`: the centre, four along the axes and four on the diagonals at the same distance. */
+export const EDGE_TAPS=Object.freeze([[0,0,.2],[1,0,.12],[-1,0,.12],[0,1,.12],[0,-1,.12],[.7071,.7071,.08],[-.7071,-.7071,.08],[.7071,-.7071,.08],[-.7071,.7071,.08]]);
+/** The eroded alpha of a blurred matte value: below erode/(2·soft) (at most .6) it goes, above it is stretched to 0..1. */
+export function edgeAlpha(blurred,{erode=EDGE.erode,soft=EDGE.soft}=EDGE){const k=Math.min(.6,erode/(2*soft));return Math.max(0,Math.min(1,(blurred-k)/(1-k)));}
+const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
+/** The stored key's solid matte for one 0..1 pixel: the band with its dark floor, then the black/white clip (shader solid()). */
+export function solidMatte(r,g,b,key){const green=smooth(key.threshold,key.threshold+key.softness,(g-Math.max(r,b))/Math.max(g,.001))*smooth(.18,.32,g);return Math.max(0,Math.min(1,(1-green-.04)/.92));}
+/** A pixel at the edge (alpha under 1, or `near` the screen: screenNear) with green in its raw colour leans toward
+ * `behind`; inside her (alpha 1, away from the screen) or without green it keeps its colour. */
+export function edgeSpill(rgb,raw,alpha,behind,amount=EDGE.spill,near=0){
+  if(!behind)return rgb;
+  const t=amount*Math.max(1-smooth(.75,1,alpha),near)*smooth(0,.06,raw[1]-Math.max(raw[0],raw[2]));
+  return rgb.map((v,k)=>v+(behind[k]-v)*t);
+}
+/** How near the screen a pixel is (the shader's `near`): the green excess read 3 source px away in eight directions, each
+ * a soft 0..1 (.06 to .14), summed as directions; a straight edge beside her gives 1, a pixel inside her 0. */
+export function screenNear(excessAt){
+  let x=0,y=0;
+  for(let i=0;i<8;i++){const an=i*Math.PI/4,w=smooth(.06,.14,excessAt(Math.cos(an),Math.sin(an)));x+=Math.cos(an)*w;y+=Math.sin(an)*w;}
+  return Math.min(1,Math.hypot(x,y)/2);
+}
+/** The kantbehandling on RGBA bytes `width` wide (the CPU copy): each pixel's solidMatte blurred with EDGE_TAPS at `soft`
+ * source px (dx, dy: one source px in pixels of this copy, read bilinearly, the borders held) and eroded (edgeAlpha), and
+ * how near the screen it is (screenNear at 3 source px). */
+export function edgeMatte(data,width,key,edge,dx,dy){
+  const n=data.length>>2,height=Math.max(1,Math.ceil(n/width)),solid=new Float32Array(n),excess=new Float32Array(n),alpha=new Float32Array(n),near=new Float32Array(n);
+  for(let p=0;p<n;p++){const r=data[4*p]/255,g=data[4*p+1]/255,b=data[4*p+2]/255;solid[p]=solidMatte(r,g,b,key);excess[p]=g-Math.max(r,b);}
+  const index=(x,y)=>Math.min(n-1,Math.max(0,Math.min(height-1,y))*width+Math.max(0,Math.min(width-1,x)));
+  const sample=(field,x,y)=>{const x0=Math.floor(x),y0=Math.floor(y),fx=x-x0,fy=y-y0,at=(i,j)=>field[index(i,j)];
+    return (at(x0,y0)*(1-fx)+at(x0+1,y0)*fx)*(1-fy)+(at(x0,y0+1)*(1-fx)+at(x0+1,y0+1)*fx)*fy;};
+  for(let p=0;p<n;p++){const x=p%width,y=(p-x)/width;let blurred=0;
+    for(const [tx,ty,w] of EDGE_TAPS)blurred+=w*sample(solid,x+tx*edge.soft*dx,y+ty*edge.soft*dy);
+    alpha[p]=edgeAlpha(blurred,edge);near[p]=screenNear((ux,uy)=>sample(excess,x+3*ux*dx,y+3*uy*dy));}
+  return {alpha,near};
 }
 // The felt's own colour in a table image (bord A's PNG): the median hue and saturation of the saturated, lit pixels in
 // the middle of the table, where the felt is. The shader recolours pixels near that hue only, so rail, wood, print
@@ -192,6 +285,7 @@ precision mediump float;
       uniform vec2 contour[16];uniform float contourCount;  // the table's rail on this texture (contourOnDealer); 0: the straight splitY
       uniform float gradeOn;uniform vec3 lift,gain;  // the room's grade on the keyed dealer (roomGradeFromPixels)
       uniform float toneOn;uniform vec3 tone;uniform vec2 feltRef;  // the felt's new colour and its own hue and saturation (feltReference)
+      uniform vec3 edge;uniform vec3 behind;  // kantbehandling: erode px, soft px, spill (edgeSettings); the colour behind this pass's edge
       // contourRow() in GLSL: the last segment that starts left of u decides; the ends hold.
       float railRow(float u){float y=contour[0].y;
         for(int i=1;i<16;i++){if(float(i)>=contourCount)break;vec2 a=contour[i-1],b=contour[i];
@@ -234,9 +328,13 @@ precision mediump float;
         // The hands pass's contact-shadow clip on the matte; the body reads it too where the hands pass covers it.
         float keep=1.;
         if(keyOn>.5){float green=keyed(uv);
-          // The matte is softened ~1.5 px (a 5-tap cross) so edges blend instead of stair-stepping (dealer-layer.js:50-52).
-          vec2 d=1.5*sourcePx;
-          float a=.4*solid(uv)+.15*(solid(uv+vec2(d.x,0.))+solid(uv-vec2(d.x,0.))+solid(uv+vec2(0.,d.y))+solid(uv-vec2(0.,d.y)));
+          // Kantbehandling (EDGE_TAPS, edgeAlpha): the matte blurred over edge.y px in nine taps so edges blend instead of
+          // stair-stepping or flickering (Kevin's 5-tap cross at 1.5 px, dealer-layer.js:50-52, with the diagonals), then
+          // eroded by edge.x px: the outermost pixel, where the screen's noise lives, goes; inside, a stays 1.
+          vec2 d=edge.y*sourcePx;vec2 e=.7071*d;
+          float a=.2*solid(uv)+.12*(solid(uv+vec2(d.x,0.))+solid(uv-vec2(d.x,0.))+solid(uv+vec2(0.,d.y))+solid(uv-vec2(0.,d.y)))
+            +.08*(solid(uv+e)+solid(uv-e)+solid(uv+vec2(e.x,-e.y))+solid(uv-vec2(e.x,-e.y)));
+          float k=min(.6,edge.x/(2.*max(edge.y,.001)));a=clamp((a-k)/(1.-k),0.,1.);
           // The stored despill keeps its old meaning on keyed pixels; the clean-up below runs on every green-screen clip.
           c.g=mix(c.g,min(c.g,max(c.r,c.b)),despill*green);
           // Skin (his fingers) is read before the colour clean-up and stays in front of the prop card (dealer-layer.js:54).
@@ -247,12 +345,18 @@ precision mediump float;
           c.g=min(c.g,mix(max(c.r,c.b)+.02,(c.r+c.b)*.5,edgeW));
           // Edge decontamination (dealer-layer.js:63-80): plates carry a 1-3 px dark rim between hair and green with no
           // green in it, so no key removes it. Any pixel within 3 px of the screen takes the colour from 6 px further
-          // inside instead, and the outermost pixel is choked a little, like Keylight's screen shrink.
+          // inside instead. The screen is read with a soft ramp, not a step, so the film's noise does not switch the rim on and
+          // off from frame to frame; the erosion above took over Keylight's screen shrink (the old choke of .3 by the screen).
           vec2 rim=vec2(0.);
-          for(int i=0;i<8;i++){float an=float(i)*.7853982;vec2 dir=vec2(cos(an),sin(an));rim+=dir*step(.1,gx(uv+dir*3.*sourcePx));}
+          for(int i=0;i<8;i++){float an=float(i)*.7853982;vec2 dir=vec2(cos(an),sin(an));rim+=dir*smoothstep(.06,.14,gx(uv+dir*3.*sourcePx));}
           float near=clamp(length(rim)/2.,0.,1.);
           if(a>.01&&near>0.){vec2 inward=-normalize(rim);vec2 iuv=uv+inward*6.*sourcePx;vec3 inner=unspill(texture2D(image,iuv).rgb);
-            c.rgb=mix(c.rgb,inner,near*(1.-smoothstep(.02,.08,gx(iuv))));a*=1.-.3*near;}
+            c.rgb=mix(c.rgb,inner,near*(1.-smoothstep(.02,.08,gx(iuv))));}
+          // Kantbehandling's despill (edgeSpill): a pixel at the edge (see-through, or within 3 px of the screen) with green in
+          // the film takes up to edge.z of the colour behind it (the room behind her body, the table behind her arms) instead
+          // of the pink rim unspill gives a light sleeve over green; inside her, or without green, the colour stays.
+          vec3 film=texture2D(image,uv).rgb;
+          c.rgb=mix(c.rgb,behind,edge.z*max(edgeW,near)*smoothstep(0.,.06,film.g-max(film.r,film.b)));
           // A contact shadow on the filmed table is dark and led by green, so the dark floor above keeps it as a restless rim
           // round hands and cuffs (Jakob 6 Nov 2026, Vera). Orbit's waist needs that floor, so only a pixel beside the screen is shadow.
           // Hands pass only: a dark garment's green fringe has the same colour, and this bit Arga Clownen's black vest above the table.
@@ -286,7 +390,7 @@ precision mediump float;
     const vs=compile(gl.VERTEX_SHADER,vertex),fs=compile(gl.FRAGMENT_SHADER,fragment),p=gl.createProgram();
     gl.attachShader(p,vs);gl.attachShader(p,fs);gl.linkProgram(p);gl.deleteShader(vs);gl.deleteShader(fs);
     if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));this.program=p;gl.useProgram(p);
-    this.u={};for(const n of ['rect','res','image','mask','hand','keyOn','threshold','softness','despill','debugMode','pass','splitY','hasHand','hasMask','opacity','skin','sourcePx','propCard','propCardOn','propQuad','propQuadOn','propSize','contour','contourCount','gradeOn','lift','gain','toneOn','tone','feltRef'])this.u[n]=gl.getUniformLocation(p,n);
+    this.u={};for(const n of ['rect','res','image','mask','hand','keyOn','threshold','softness','despill','debugMode','pass','splitY','hasHand','hasMask','opacity','skin','sourcePx','propCard','propCardOn','propQuad','propQuadOn','propSize','contour','contourCount','gradeOn','lift','gain','toneOn','tone','feltRef','edge','behind'])this.u[n]=gl.getUniformLocation(p,n);
     const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([0,0,1,0,0,1,0,1,1,0,1,1]),gl.STATIC_DRAW);
     const attr=gl.getAttribLocation(p,'a');gl.enableVertexAttribArray(attr);gl.vertexAttribPointer(attr,2,gl.FLOAT,false,0,0);
     gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
@@ -309,7 +413,9 @@ precision mediump float;
   }
   // Kevin picked the skin from the rest image; this flow has only the keyed frame itself, so the
   // eyedropper reads a quarter-size copy of it at most once a second and keeps the last good pick.
-  skinTone(source,width,height){
+  // The same copy gives her own tone (dealerToneFromPixels): the first reading holds at once, later ones move it a tenth
+  // of the way (DEALER_TONE_STEP), so a clip with her arms elsewhere never makes her visibly lighter or darker.
+  skinTone(source,width,height,key=null){
     const now=Date.now();if(this.skin&&now-this.skinAt<1000)return this.skin;
     this.skinAt=now;
     try{
@@ -318,7 +424,10 @@ precision mediump float;
       if(this.skinCanvas.width!==w||this.skinCanvas.height!==h){this.skinCanvas.width=w;this.skinCanvas.height=h;}
       const context=this.skinCanvas.getContext('2d',{willReadFrequently:true});
       context.clearRect(0,0,w,h);context.drawImage(source,0,0,w,h);
-      this.skin=pickSkin(context.getImageData(0,0,w,h).data,this.skin??DEFAULT_SKIN);
+      const data=context.getImageData(0,0,w,h).data;
+      this.skin=pickSkin(data,this.skin??DEFAULT_SKIN);
+      const own=dealerToneFromPixels(data,w,h,key??{}),held=this.dealerTone;
+      if(own)this.dealerTone=held?{light:held.light+(own.light-held.light)*DEALER_TONE_STEP,warmth:held.warmth+(own.warmth-held.warmth)*DEALER_TONE_STEP}:{light:own.light,warmth:own.warmth};
     }catch{this.skin??=[...DEFAULT_SKIN];}
     return this.skin;
   }
@@ -339,6 +448,30 @@ precision mediump float;
     const value=data?roomGradeFromPixels(data):held?.key===key?held.value:null;
     this.grade={key,at:now,value};return value;
   }
+  // The scene's tone (sceneToneFromPixels) from the background and the table it shows: once per pair of pictures, a film
+  // background at most every two seconds, like the room grade.
+  sceneTone(background,table){
+    const now=Date.now(),key=`${background?.currentSrc||background?.src||''}|${table?.currentSrc||table?.src||''}`,film=background instanceof HTMLVideoElement,held=this.tone;
+    if(held?.key===key&&(!film||now-held.at<2000)&&(held.value||now-held.at<1000))return held.value;
+    const read=(source,width,height)=>{const data=source?this.samplePixels(source,width,height):null;return data?{data,width,height}:null;};
+    const value=sceneToneFromPixels(read(background,64,48),read(table,64,32))??(held?.key===key?held.value:null);
+    this.tone={key,at:now,value};return value;
+  }
+  // The dealer's look in this scene: the room's black point and the scene's tone as her grade, the colours behind her body
+  // and her arms for the edge's despill, and the edge settings. Without colour matching (roomMatch false), a shown
+  // background or a keyed dealer: no grade and no colour behind, the edge alone.
+  look(scene,actor,background,table){
+    const edge=edgeSettings(scene.key);
+    if(scene.roomMatch===false||!scene.show.background||!background?.el||!scene.key.enabled)return {grade:null,behind:null,edge};
+    const width=actor?.videoWidth||actor?.naturalWidth||actor?.width||0,height=actor?.videoHeight||actor?.naturalHeight||actor?.height||0;
+    if(actor&&width&&height&&!(actor instanceof HTMLVideoElement&&actor.readyState<2))this.skinTone(actor,width,height,scene.key);
+    const room=this.roomGrade(background.el),tone=this.sceneTone(background.el,scene.show.table?table?.el:null);
+    if(!room&&!tone)return {grade:null,behind:null,edge};
+    const gain=toneGain(tone,this.dealerTone);
+    // data-room-grade (presentation-composition.mjs) publishes the grade she gets.
+    if(room)room.gain=gain;
+    return {grade:{lift:room?.lift??[0,0,0],gain},behind:tone?{body:tone.background??tone.colour,hands:tone.table??tone.colour}:null,edge};
+  }
   // The felt's reference hue of a table image, once per picture; the colour is the player's or the room's.
   feltTone(source,colour){
     const rgb=toneColour(colour);if(!rgb)return null;
@@ -350,8 +483,10 @@ precision mediump float;
   // presentation runtime), and/or `quad`, the filmed card's four corners in the same pixels (propQuad). Keyed out, skin
   // excepted, only while given. skin: [hue,saturation] override of the eyedropper.
   // contour: the table's rail on this texture's uv (contourOnDealer), or null for the straight splitY.
-  // grade: the room's {lift,gain} on a keyed dealer (roomGrade); tone: the felt's {colour,ref} on the table (feltTone).
-  draw(source,rect,{key=null,pass=0,mask=null,hand=null,splitY=.4,opacity=1,debug=0,propCard=null,skin=null,contour=null,grade=null,tone=null}={}){
+  // grade: the dealer's {lift,gain} on a keyed dealer (look); tone: the felt's {colour,ref} on the table (feltTone).
+  // edge: the kantbehandling {erode,soft,spill} (edgeSettings of the key when not given); behind: the colour behind this
+  // pass's edge, without which the edge keeps its own colour.
+  draw(source,rect,{key=null,pass=0,mask=null,hand=null,splitY=.4,opacity=1,debug=0,propCard=null,skin=null,contour=null,grade=null,tone=null,edge=null,behind=null}={}){
     if(!source)return;const gl=this.gl,u=this.u;gl.useProgram(this.program);
     this.texture(source,0);this.texture(mask,1);this.texture(hand,2);
     gl.uniform1i(u.image,0);gl.uniform1i(u.mask,1);gl.uniform1i(u.hand,2);
@@ -359,7 +494,9 @@ precision mediump float;
     const keyOn=Boolean(key?.enabled),width=source.videoWidth||source.naturalWidth||source.width||1,height=source.videoHeight||source.naturalHeight||source.height||1;
     gl.uniform1f(u.keyOn,keyOn?1:0);gl.uniform1f(u.threshold,key?.threshold??.23);gl.uniform1f(u.softness,key?.softness??.15);
     gl.uniform1f(u.despill,key?.despill??0);gl.uniform1f(u.debugMode,debug);gl.uniform1f(u.pass,pass);gl.uniform1f(u.splitY,splitY);
-    gl.uniform2f(u.skin,...(keyOn?skin??this.skinTone(source,width,height):DEFAULT_SKIN));
+    gl.uniform2f(u.skin,...(keyOn?skin??this.skinTone(source,width,height,key):DEFAULT_SKIN));
+    const settings=edge??edgeSettings(key);
+    gl.uniform3f(u.edge,settings.erode,settings.soft,behind?settings.spill:0);gl.uniform3f(u.behind,...(behind??[0,0,0]));
     gl.uniform2f(u.sourcePx,(height/1920)/width,1/1920);
     const card=keyOn&&propCard&&[propCard.x,propCard.y,propCard.width,propCard.height].every(Number.isFinite)&&propCard.width>0&&propCard.height>0;
     gl.uniform4f(u.propCard,...(card?[propCard.x/width,propCard.y/height,propCard.width/width,propCard.height/height]:[0,0,0,0]));gl.uniform1f(u.propCardOn,card?1:0);
@@ -398,7 +535,7 @@ precision mediump float;
   // (dealer-layer.js:3-7, 150) and the cards still lie over the table, the felt and her body behind the rail.
   // inFront false (a whole baked scene, which would cover the cards) clears the front and keeps the old order here.
   render(scene,actor,assets,cards,metadata,{front=null,inFront:useFront=true}={}){
-    if(!this.ready)return; if(this.cpu){paintFront(front,null,front?.width??0,front?.height??0);this.paintCards(cards,metadata,scene.anchors);this.cpu.render(scene,actor,assets,this.cardCanvas);return;} const gl=this.gl,{dims,s,x,y}=this.geometry(scene);this.logical=dims;
+    if(!this.ready)return; if(this.cpu){paintFront(front,null,front?.width??0,front?.height??0);this.paintCards(cards,metadata,scene.anchors);this.cpu.render(scene,actor,assets,this.cardCanvas,this.look(scene,actor,assets.get(scene.background),assets.get(scene.table)));return;} const gl=this.gl,{dims,s,x,y}=this.geometry(scene);this.logical=dims;
     const scale=heldScale(this,dims);const width=Math.round(dims[0]*scale),height=Math.round(dims[1]*scale);
     if(this.canvas.width!==width||this.canvas.height!==height){this.canvas.width=width;this.canvas.height=height;}
     // Only a canvas with alpha can hand over a transparent frame; an opaque one keeps the old order and clears the front.
@@ -410,7 +547,7 @@ precision mediump float;
     const sceneRect=(a,t)=>moved([x+t.x*1080*s,y+t.y*1920*s,t.width*1080*s,t.width*1080*s*(a.height/a.width)]);
     const mask=get('matte')?.el,hand=get('handmatte')?.el,propCard=scene.propCard??null;
     // The keyed dealer matches the room he is shown in, unless the scene turns it off (scene.roomMatch false).
-    const grade=scene.roomMatch!==false&&scene.show.background&&background?.el&&scene.key.enabled?this.roomGrade(background.el):null;
+    const {grade,behind,edge}=Compositor.prototype.look.call(this,scene,actor,background,get('table'));
     const drawBackground=()=>{if(scene.show.background&&background?.el)this.draw(background.el,backgroundRect(scene,background,dims));};
     if(scene.key.mode!=='composite'){
       if(front)paintFront(front,null,width,height);clear();drawBackground();
@@ -419,7 +556,8 @@ precision mediump float;
     // The split follows the shown table's rail when its row has a contour, else the straight contact row.
     const table=get('table'),tableAt=scene.show.table&&table?.el?moved(tableRect(scene,table,this.geometry(scene))):null;
     const contour=scene.layerMode==='split'?handsContour(scene,tableAt,dealerRect):null;
-    const actorPass=p=>{if(scene.show.dealer)this.draw(actor,dealerRect,{key:scene.key,mask,hand,pass:p,splitY:scene.splitY,propCard,contour,grade});};
+    // The room behind her body (passes 0 and 1), the table behind her arms (pass 2).
+    const actorPass=p=>{if(scene.show.dealer)this.draw(actor,dealerRect,{key:scene.key,mask,hand,pass:p,splitY:scene.splitY,propCard,contour,grade,edge,behind:behind?(p===2?behind.hands:behind.body):null});};
     // Everything in front of the cards, in draw order.
     const inFront=()=>{
       if(scene.tableFront!==true)actorPass(scene.layerMode==='split'?2:0);
@@ -451,7 +589,8 @@ precision mediump float;
 
 /* Deliberately slower compatibility path. A preview, not a performance benchmark.
  * In particular: the distributed source/export resolutions are NOT reduced.
- * It keeps the plain stored key; Kevin's matte refinement lives in the WebGL shader only. */
+ * It keeps the stored key with the kantbehandling and the dealer's grade (look), as the shader; Kevin's further matte
+ * refinement (unspill toward skin, rim colour from inside, contact shadows, the prop card) lives in the WebGL shader only. */
 class CanvasFallback {
   constructor(canvas){this.canvas=canvas;this.ctx=canvas.getContext('2d');this.cacheKey=null;this.maskCache=new WeakMap();
     this.raw=document.createElement('canvas');this.raw.width=360;this.raw.height=640;this.rawctx=this.raw.getContext('2d',{willReadFrequently:true});
@@ -469,28 +608,36 @@ class CanvasFallback {
     record.ctx.clearRect(0,0,360,640);record.ctx.drawImage(el,0,0,360,640);
     const data=record.ctx.getImageData(0,0,360,640).data;
     Object.assign(record,{version,width,height,data});this.maskCache.set(el,record);return data;}
-  // contour: the table's rail on the actor's uv (contourOnDealer), or null for the straight splitY.
-  prepare(actor,scene,assets,contour=null){if(!actor)return false;if(actor instanceof HTMLVideoElement&&actor.readyState<2)return false;
-    const key=(actor.currentSrc||actor.src||'')+'@'+(actor.currentTime||0)+'/'+JSON.stringify([scene.key,scene.matte,scene.handmatte,scene.splitY,scene.layerMode,contour]);
+  // contour: the table's rail on the actor's uv (contourOnDealer), or null for the straight splitY. look: the dealer's
+  // grade, the colours behind her and the edge settings (Compositor.look), the same as the shader's.
+  prepare(actor,scene,assets,contour=null,look=null){if(!actor)return false;if(actor instanceof HTMLVideoElement&&actor.readyState<2)return false;
+    const key=(actor.currentSrc||actor.src||'')+'@'+(actor.currentTime||0)+'/'+JSON.stringify([scene.key,scene.matte,scene.handmatte,scene.splitY,scene.layerMode,contour,look]);
     const mask=this.mask(assets.get(scene.matte)?.el),hand=this.mask(assets.get(scene.handmatte)?.el);
     if(this.cacheKey===key&&this.lastMask===mask&&this.lastHand===hand)return true;
     this.rawctx.clearRect(0,0,360,640);this.rawctx.drawImage(actor,0,0,360,640);const raw=this.rawctx.getImageData(0,0,360,640),src=raw.data;
     const full=new ImageData(new Uint8ClampedArray(src),360,640),body=new ImageData(new Uint8ClampedArray(src),360,640),hands=new ImageData(new Uint8ClampedArray(src),360,640),alpha=new ImageData(360,640);
     const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
     const rows=Array.from({length:360},(_,column)=>contour?contourRow(contour,(column+.5)/360):scene.splitY);
+    // Kantbehandling at the shader's distances: one source px of the 1920-high dealer plane in this 360 x 640 copy.
+    const keyOn=Boolean(scene.key.enabled),width=actor.videoWidth||actor.naturalWidth||actor.width||1,height=actor.videoHeight||actor.naturalHeight||actor.height||1;
+    const matte=keyOn?edgeMatte(src,360,scene.key,look?.edge??edgeSettings(scene.key),360*(height/1920)/width,640/1920):null;
+    const grade=look?.grade,behind=look?.behind,spill=(look?.edge??EDGE).spill;
+    const finish=(rgb,film,a,colour,near)=>{let c=behind?edgeSpill(rgb,film,a,colour,spill,near):rgb;if(grade)c=c.map((v,k)=>grade.lift[k]+v*(grade.gain[k]-grade.lift[k]));return c.map(v=>v*255);};
     for(let i=0;i<src.length;i+=4){const r=src[i]/255,g=src[i+1]/255,b=src[i+2]/255;let a=src[i+3]/255,green=0;
-      if(scene.key.enabled){green=smooth(scene.key.threshold,scene.key.threshold+scene.key.softness,(g-Math.max(r,b))/Math.max(g,.001))*smooth(.18,.32,g);a*=1-green;}
+      if(keyOn){green=smooth(scene.key.threshold,scene.key.threshold+scene.key.softness,(g-Math.max(r,b))/Math.max(g,.001))*smooth(.18,.32,g);a*=matte.alpha[i/4];}
       if(mask)a*=mask[i]/255;
       const y=Math.floor(i/4/360)/640,row=rows[(i/4)%360],h=hand?hand[i]/255:smooth(row-.002,row+.002,y);
-      const despilled=255*(g+(Math.min(g,Math.max(r,b))-g)*scene.key.despill*green);
-      full.data[i+1]=body.data[i+1]=hands.data[i+1]=despilled;
+      const despilled=g+(Math.min(g,Math.max(r,b))-g)*scene.key.despill*green;
+      if(keyOn&&(behind||grade)){const film=[r,g,b],rgb=[r,despilled,b],near=matte.near[i/4],front=finish(rgb,film,a,behind?.body,near),arms=finish(rgb,film,a,behind?.hands,near);
+        for(let k=0;k<3;k++){full.data[i+k]=body.data[i+k]=front[k];hands.data[i+k]=arms[k];}}
+      else full.data[i+1]=body.data[i+1]=hands.data[i+1]=255*despilled;
       full.data[i+3]=a*255;body.data[i+3]=splitBodyAlpha(a,h)*255;hands.data[i+3]=a*h*255;
       alpha.data[i]=alpha.data[i+1]=alpha.data[i+2]=a*255;alpha.data[i+3]=255;
     }
     this.full.getContext('2d').putImageData(full,0,0);this.body.getContext('2d').putImageData(body,0,0);this.hands.getContext('2d').putImageData(hands,0,0);this.alpha.getContext('2d').putImageData(alpha,0,0);
     this.cacheKey=key;this.lastMask=mask;this.lastHand=hand;return true;
   }
-  render(scene,actor,assets,cards){const {dims,s,x,y}=stageGeometry(scene),width=dims[0]/3,height=dims[1]/3;
+  render(scene,actor,assets,cards,look=null){const {dims,s,x,y}=stageGeometry(scene),width=dims[0]/3,height=dims[1]/3;
     if(this.canvas.width!==width||this.canvas.height!==height){this.canvas.width=width;this.canvas.height=height;}
     const ctx=this.ctx;ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#05070b';ctx.fillRect(0,0,width,height);ctx.scale(1/3,1/3);
     const get=role=>assets.get(scene[role]),bg=get('background'),[shiftX,shiftY]=sceneShift(scene,bg,dims),moved=([left,top,...rest])=>[left+shiftX,top+shiftY,...rest];
@@ -499,7 +646,7 @@ class CanvasFallback {
     if(scene.show.background&&bg?.el)draw(bg.el,backgroundRect(scene,bg,dims));
     const cardRect=moved([x,y,1080*s,1920*s]),actorRect=scene.dealerAspect?moved([(dims[0]-1920*s*scene.dealerAspect)/2+scene.stage[scene.layout].x*dims[0],y,1920*s*scene.dealerAspect,1920*s]):cardRect;
     const table=get('table'),tableAt=scene.show.table&&table?.el?moved(tableRect(scene,table,stageGeometry(scene))):null;
-    const ready=this.prepare(actor,scene,assets,scene.layerMode==='split'?handsContour(scene,tableAt,actorRect):null);
+    const ready=this.prepare(actor,scene,assets,scene.layerMode==='split'?handsContour(scene,tableAt,actorRect):null,look);
     if(scene.key.mode!=='composite'){if(ready)draw(scene.key.mode==='alpha'?this.alpha:actor,actorRect);return;}
     const details=scene.show.table?detailPasses(scene):{beforeDealer:[],afterTable:[]},detail=row=>assets.get(`detail:${row.kind}`);
     for(const row of details.beforeDealer){const a=detail(row);if(a?.el)draw(a.el,rect(a,row));}
