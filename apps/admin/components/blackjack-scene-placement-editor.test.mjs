@@ -118,8 +118,11 @@ test('Admin uses the player film calibration and published card depth for each d
     return nodes(scene.type(scene.props),n=>n.type==='rect')[0].props;};
   const generic=rect();h.props.scene.dealerId='dragan';const dragan=rect();
   assert.ok(Math.abs(dragan.width/generic.width-78/63)<1e-8,'Dragan has a 78px prop, not the 63px default');
+  // The film's landing draws its prop card raised (its own proportions) unless Kortvisning says otherwise.
   h.props.value.desktop.cardView='raised';const raised=rect();
-  assert.equal(raised.width,dragan.width);assert.ok(Math.abs(dragan.height/raised.height-.62)<1e-8);
+  assert.deepEqual(raised,dragan);
+  h.props.value.desktop.cardView='table';const flat=rect();
+  assert.equal(flat.width,dragan.width);assert.ok(Math.abs(flat.height/dragan.height-.62)<1e-8);
 });
 
 test('Admin projects the same reference framing as the player and exposes unresolved geometry warnings',()=>{

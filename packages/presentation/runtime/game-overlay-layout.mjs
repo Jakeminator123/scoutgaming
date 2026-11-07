@@ -51,6 +51,10 @@ function layoutTableGameOverlay({rect,tableGeometry,tableLayout,tableId,sourcePl
   // filmed landing, the resting card size (the dealer's prop card) and the
   // chips. Absent, or without a dealer plane, the table geometry is unchanged.
   const auto=dealerPlane?geometry.autoScale:undefined,adjust=auto?.adjust??{},chips=adjust.chips??{dx:0,dy:0,scale:1};
+  // The film's landing lays the dealer's prop card, already seen at the camera's angle: the game's card takes its
+  // proportions (raised, depth 1). Flattened to the 'table' view's 62 % it would shrink as it lands. An explicit
+  // Kortvisning (geometry.cardView) still decides.
+  if(auto?.landing&&!Object.hasOwn(geometry,'cardView'))cardView='raised';
   const film=filmedProfile?.positions??calibration.positions,prop=filmedProfile?.card?.width??calibration.width;
   const scale=auto?.cardSize?dealerPlane.scale*prop/calibration.width*(adjust.cards?.scale??1):cardsRect.width*geometry.cardWidth/calibration.width;
   const origin=auto?.landing?dealerPlane:cardsRect;
@@ -107,10 +111,13 @@ function layoutTableGameOverlay({rect,tableGeometry,tableLayout,tableId,sourcePl
       &&(!index||seat.x-seats[index-1].x>=2*half-1e-6);
   });
   const dealer=cardAt('dealer',geometry.dealer);
+  const geometryWarning=fits&&inside(dealer.x,dealer.y,...dealerHand.map(value=>value*scale))?''
+    :`Kort eller insatsplatser ryms inte. Justera ${auto?.landing?'dealerns':'bordets'} placering i Miljö.`;
+  // The dealer's film and this table share one plane, so the game's card may follow her filmed card
+  // (filmedTableBinding). The single-player and the shared table take the same binding from here.
+  const filmed=filmedProfile&&sourcePlane&&tableId&&!geometryWarning?{filmedLayout:{profileId:filmedProfile.id,tableId,layout,sourcePlane}}:{};
   return {x:origin.x,y:origin.y,scale,positions,offsets,boxes,seats,dealer,controlScale,touchSize:2*half,adjusted:true,cardView,followCards,fanSpread,
-    ...(sourcePlane&&tableId?{sourcePlane,tableId,tableLayout:layout}:{}),
-    geometryWarning:fits&&inside(dealer.x,dealer.y,...dealerHand.map(value=>value*scale))?''
-      :`Kort eller insatsplatser ryms inte. Justera ${auto?.landing?'dealerns':'bordets'} placering i Miljö.`};
+    ...(sourcePlane&&tableId?{sourcePlane,tableId,tableLayout:layout}:{}),...filmed,geometryWarning};
 }
 
 // Keep server seat identities and card anchors together, including a resumed

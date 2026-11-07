@@ -329,12 +329,13 @@ function splitFixture() {
   ] };
 }
 
-function filmedSetup({profile=DRAGAN_KEVIN_PROFILE,boxes=[2,3,4],onProp}={}) {
+// A phone shows all seven boxes (Bordsstandarden) and the filmed binding covers them all.
+function filmedSetup({profile=DRAGAN_KEVIN_PROFILE,boxes=[0,1,2,3,4,5,6],layout='mobile',onProp}={}) {
   const host=new Node('div');host.dataset={};
   const overlay=createLocalCardOverlay(host,{dealerLabel:'Dragan',filmedProfile:profile,onProp});
-  const positions={dealer:{cx:600,cy:100},...Object.fromEntries(boxes.map((box,i)=>[String(box+1),{cx:200+i*200,cy:360}]))};
+  const positions={dealer:{cx:600,cy:100},...Object.fromEntries(boxes.map(box=>[String(box+1),{cx:200+(box-2)*200,cy:360}]))};
   const projection={x:40,y:300,scale:.4,positions,boxes,adjusted:true,
-    filmedLayout:{profileId:DRAGAN_KEVIN_PROFILE.id,tableId:'oak',layout:boxes.length===3?'mobile':'desktop',sourcePlane:{x:120,y:20,scale:.7}}};
+    filmedLayout:{profileId:DRAGAN_KEVIN_PROFILE.id,tableId:'oak',layout,sourcePlane:{x:120,y:20,scale:.7}}};
   overlay.setProjection(projection,390,844);
   return {overlay,svg:host.children[0],projection};
 }
@@ -416,7 +417,9 @@ test('a filmed Dragan card stands on its resting card at release, also on manual
     const layout=layoutGameOverlay({tableGeometry:board,tableLayout:'desktop',rect,tableId:board.tableId,sourcePlane:source,...(autoScale?{dealerPlane:{...source}}:{})},
       [0,1,2,3,4,5,6],{left:0,right:1920,top:0,bottom:1080},{filmedProfile:DRAGAN_KEVIN_PROFILE});
     assert.equal(layout.geometryWarning,'');
-    layout.filmedLayout={profileId:DRAGAN_KEVIN_PROFILE.id,tableId:layout.tableId,layout:'desktop',sourcePlane:layout.sourcePlane};
+    // The layout itself binds the film (both tables read it), and a filmed landing draws the prop card raised.
+    assert.deepEqual(layout.filmedLayout,{profileId:DRAGAN_KEVIN_PROFILE.id,tableId:board.tableId,layout:'desktop',sourcePlane:source});
+    assert.equal(layout.cardView,autoScale?'raised':'table');
     const host=new Node('div');host.dataset={};const overlay=createLocalCardOverlay(host,{dealerLabel:'Dragan',filmedProfile:DRAGAN_KEVIN_PROFILE});
     overlay.setProjection(layout,1920,1080);overlay.sync({phase:'decisions',active:0,holeDraw:null,dealer:[],hands:[{box:3,cards:[card('K','♥',1)]}]});
     const token=overlay.begin(filmedVideo(take),{type:'deal',to:'box',box:3,shoeDraw:1,handIndex:0});
@@ -434,6 +437,28 @@ test('a filmed Dragan card stands on its resting card at release, also on manual
   assert.ok(filmed<2,`autoScale release moves the card ${filmed} plate px`);assert.ok(manual<2,`manual table geometry: ${manual} plate px`);
 });
 
+test('a layout without the dealer film or with a geometry warning gives no filmed binding; an explicit card view stays',()=>{
+  const source={x:420,y:-200,scale:.7},rect={x:560,y:420,width:800,height:450};
+  const board=defaultBlackjackTableGeometry('00000000-0000-4000-8000-000000000002');board.desktop.autoScale=defaultBlackjackAutoScale();
+  const plane={tableGeometry:board,tableLayout:'desktop',rect,tableId:board.tableId,sourcePlane:source,dealerPlane:{...source}};
+  const bounds={left:0,right:1920,top:0,bottom:1080};
+  assert.equal(layoutGameOverlay(plane,[0,1,2,3,4,5,6],bounds,{}).filmedLayout,undefined);
+  assert.equal(layoutGameOverlay(plane,[0,1,2,3,4,5,6],{...bounds,right:200},{filmedProfile:DRAGAN_KEVIN_PROFILE}).filmedLayout,undefined);
+  board.desktop.cardView='table';assert.equal(layoutGameOverlay(plane,[0,1,2,3,4,5,6],bounds,{filmedProfile:DRAGAN_KEVIN_PROFILE}).cardView,'table');
+});
+
+test('a hand total counts a filmed card from its landing frame, not while it is in the air',()=>{
+  const {overlay,svg}=filmedSetup(),take=DRAGAN_KEVIN_PROFILE.takes.find(t=>t.key==='4:i');
+  const round=fixture();overlay.sync(round);
+  const total=()=>all(svg).find(n=>n.attrs.class==='card-totals').children.find(n=>n.attrs['data-seat']==='4');
+  const token=overlay.begin(filmedVideo(take),{type:'deal',to:'box',box:3,shoeDraw:1,handIndex:0});
+  overlay.frame(token,take.firstFaceFrame/24);assert.ok(draw(svg,1),'the card shows in her hand');
+  assert.equal(total(),undefined,'no total while the only card is in the air');
+  overlay.frame(token,(take.landFrame-1)/24);assert.equal(total(),undefined);
+  overlay.frame(token,take.landFrame/24);assert.ok(total(),'the total appears as the card lands');
+  overlay.finish(token,1,true);assert.ok(total());overlay.close();
+});
+
 test('Kevin resize, framing and A to B to legacy revoke a running film without reviving it after restoration',()=>{
   const take=DRAGAN_KEVIN_PROFILE.takes.find(t=>t.key==='4:base');
   for(const change of [p=>p.filmedLayout.tableId='other',p=>p.filmedLayout.sourcePlane.x++,p=>p.scale*=2,p=>delete p.filmedLayout]){
@@ -448,7 +473,7 @@ test('Kevin resize, framing and A to B to legacy revoke a running film without r
 });
 
 test('Kevin flip retains dealer upcard and hidden value until first face; split and resumed server seat IDs stay authoritative',()=>{
-  const {overlay,svg}=filmedSetup({boxes:[4,5,6]}),round=splitFixture();
+  const {overlay,svg}=filmedSetup(),round=splitFixture();
   for(const hand of round.hands)hand.box=5;
   overlay.restore(round);const old=draw(svg,1),other=draw(svg,3);
   const take=DRAGAN_KEVIN_PROFILE.takes.find(t=>t.key==='6:iv');overlay.sync(round,0);
