@@ -154,7 +154,6 @@ const VOICE_LINES = Object.keys(LINES);
 // they overlap at round settle and the captions stomp each other.
 const speechQueue = createSpeechQueue({
   canPlay: () => !voice.muted && !document.hidden,
-  beforePlay: () => { if(!performancePlayer?.ready)performancePlayer?.cancel(); },
 });
 const rawSpeechTurn = fn => speechQueue.enqueue(fn);
 const speechTurn = fn => rawSpeechTurn(async signal => {

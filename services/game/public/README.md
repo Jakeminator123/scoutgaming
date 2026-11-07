@@ -31,7 +31,6 @@ Kassan med testkort och dealerväljaren finns bara i den individuella klienten, 
 | [player-chat-controller.mjs](player-chat-controller.mjs), [blackjack-feedback.mjs](blackjack-feedback.mjs) | Köad utdelningschatt, begärans livscykel och tal/ljud/markering utifrån serverns avräkning. |
 | [roulette/round-controller.mjs](roulette/round-controller.mjs), [roulette/wheel.mjs](roulette/wheel.mjs) | Sparat insatskommando och bekräftat kvitto; bildfel får inte skicka en ny insats. Hjulet får serverns utfall och den europeiska fickordningen från scenen. |
 | `performance-player.mjs`, `local-film-player.mjs`, `speech-*` | Filmuppspelning och tal för vald dealer. |
-| `vendor/three/` | Versionsbundna Three.js-resurser som speluppspelning och kompositorer importerar direkt. De behövs i leveransen. |
 | `roulette/` | Spelklienten för roulette. |
 
 [Placeringsproven](../../../test/presentation/layout/action-placement.mjs),
@@ -60,9 +59,7 @@ regelalias, men kör scenmodulen med ersatta media-/rendererportar för att prö
 publicerad bolags-, dealer- och lagerisolering. Dessa prov är inte förbrukade;
 en senare extraktion behöver behålla deras scope-, start- och återhämtningsfall.
 
-Filmens kantshader används av `performance-player.mjs`; ljuskanterna följer
-fasta vägg- och filtfärger samt bordets bakre kant. En saknad eller misslyckad
-film startar ingen 2D-renderare. Filmkvittot anger då `renderer: 'none'`;
+En saknad eller misslyckad film startar ingen 2D-renderare. Filmkvittot anger då `renderer: 'none'`;
 serverns kort visas separat av kortpresentationen och DOM-kontrollerna behålls.
 
 Den fristående BO-tal-QA-ytan är avvecklad. `/api/bo/*` har inget skrivundantag;

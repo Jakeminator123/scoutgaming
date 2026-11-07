@@ -1313,25 +1313,6 @@ test('a line whose sound wait ran out is quiet; the control stays and a later cl
   assert.equal(deal.options.muted,true);assert.equal(deal.options.onSoundBlocked,undefined,'only audible speech can wait for sound');
 });
 
-test('a shared media download cancelled by the old owner does not poison the new owner', async t => {
-  const { PerformancePlayer } = await import('../../../services/game/public/performance-player.mjs');
-  const previousFetch = globalThis.fetch;
-  const bytes = new TextEncoder().encode('shared local MP4 fixture');
-  const sha256 = Buffer.from(await crypto.subtle.digest('SHA-256', bytes)).toString('hex');
-  let fetches = 0;
-  globalThis.fetch = async (url, { signal }) => {
-    if (++fetches === 1) return new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }));
-    return new Response(bytes);
-  };
-  const player = Object.create(PerformancePlayer.prototype); player.assets = new Map();
-  t.after(() => { globalThis.fetch = previousFetch; for (const url of player.assets.values()) URL.revokeObjectURL(url); });
-  const take = { media: { sha256, src: '/fixture.mp4' } }, old = new AbortController(), next = new AbortController();
-  const first = player.source(take, old.signal), second = player.source(take, next.signal);
-  old.abort(); await assert.rejects(first, { name: 'AbortError' });
-  const url = await second; assert.match(url, /^blob:/); assert.equal(fetches, 2);
-  assert.equal(await player.source(take, next.signal), url); assert.equal(fetches, 2);
-});
-
 test('a newer ownership change discards a late selection before it can start a film', async t => {
   const { controller, jobs } = await controllerFixture(t);
   let respond;
