@@ -30,6 +30,9 @@ import {isNativeRoomMaterial,nativeRoomMaterialVersion} from '../../../../packag
 import {validateRoomGameConfig,validateRoomGameDrafts,validateRoomGameMaterial} from '../../../../packages/presentation/contracts/room-game-config.mjs';
 import {speechSlotClipAdmitted} from '../../../../packages/presentation/contracts/speech-slot-bindings.mjs';
 import {withoutFrozenMediaNotes} from '../../../../packages/presentation/contracts/frozen-dealer-playback.mjs';
+import {laneMaterialIds} from '../../../../packages/presentation/contracts/presentation-layers.mjs';
+import {lobbyMediaAssetIds} from '../../../../packages/presentation/contracts/lobby-media.mjs';
+import {roomPresentationEffect} from '../../../../packages/presentation/server/room-game-publication.mjs';
 import {resolveRoomBranding} from '../../../../packages/operators/contracts/branding.mjs';
 import {assertAiTablesFit} from '../ai-table-publication-guard.mjs';
 import {prepareWithinPackageLimit,presentationPackageRequiresV29,PRESENTATION_RUNTIME_UPDATE_REQUIRED,NATIVE_FILMED_PLANNING_MUTATION} from '../presentation-runtime-readiness.mjs';
@@ -209,7 +212,61 @@ function publicAreas(areas) {
   return areas ? {...structuredClone(areas), clips:{count:areas.clips.length},
     speech:areas.speech.map(({mediaId, ...row}) => row)} : null;
 }
-function releaseChanges(live, next, presentationChanged) {
+// Vad i bolagets version som ändras, per miljö och per dealer, med fasta delkoder som Admin översätter
+// (room-release.mjs i klienten). Ordningen i paketet är inget innehåll, och mediernas anteckningar fryses inte.
+// Allt i en fryst presentation hör till en miljö eller en dealer; finns ändå ingen rad är skillnaden bara teknisk.
+const LANE_PARTS = Object.freeze({label:'name', dealers:'dealer', composition:'placement', idle:'idle',
+  backgroundExperience:'background', backgroundPlayback:'background', tablePlayback:'table'});
+const DEALER_PARTS = Object.freeze({label:'name', idle:'idle', rouletteIdle:'idle', rouletteStart:'idle', filmedProfile:'recording',
+  personaProfile:'persona', personaRevision:'persona', lobby:'lobby'});
+const LAYER_ROLES = Object.freeze(['background', 'table', 'dealer']);
+export function packageChangeDetail(live, next) {
+  const text = value => canonicalStudioJson(withoutFrozenMediaNotes(value ?? null));
+  const sorted = rows => rows.map(text).sort();
+  const assetTexts = presentation => new Map((presentation?.assets ?? []).map(row => [row.id, text(row)]));
+  const liveAssets = assetTexts(live), nextAssets = assetTexts(next);
+  const assetChanged = id => liveAssets.get(id) !== nextAssets.get(id);
+  const lanes = [], dealers = [];
+  const ids = rows => (rows ?? []).map(row => row.id);
+  for (const id of [...new Set([...ids(live?.lanes), ...ids(next?.lanes)])].sort()) {
+    const was = live?.lanes.find(row => row.id === id), now = next?.lanes.find(row => row.id === id), parts = new Set();
+    if (!was) parts.add('added');
+    else if (!now) parts.add('removed');
+    else {
+      for (const key of new Set([...Object.keys(was), ...Object.keys(now)])) {
+        if (text(was[key]) === text(now[key])) continue;
+        if (key !== 'layers') { parts.add(LANE_PARTS[key] ?? 'other'); continue; }
+        for (const role of new Set([...Object.keys(was.layers ?? {}), ...Object.keys(now.layers ?? {})]))
+          if (text(was.layers?.[role]) !== text(now.layers?.[role])) parts.add(LAYER_ROLES.includes(role) ? role : 'other');
+      }
+      if (laneMaterialIds(now).some(assetChanged)) parts.add('material');
+    }
+    if (parts.size) lanes.push({id, label:(now ?? was).label, parts:[...parts].sort()});
+  }
+  const dealerOf = (presentation, id) => {
+    const registered = presentation?.registeredDealers?.find(row => row.id === id) ?? null, playback = presentation?.playback;
+    const lines = (playback?.lines ?? []).filter(row => row.dealerId === id), variants = lines.flatMap(row => row.variants ?? []);
+    const assets = new Set(variants.map(row => row.assetId)), triggers = new Set(variants.flatMap(row => row.triggerIds ?? []));
+    return {registered, clips:text([sorted(lines), sorted((playback?.media ?? []).filter(row => row.classification?.dealerId === id)),
+      sorted((playback?.assets ?? []).filter(row => assets.has(row.id))), sorted((playback?.triggers ?? []).filter(row => triggers.has(row.id)))]),
+    idle:text(sorted((playback?.dealerIdlePolicies ?? []).filter(row => row.dealerId === id))), lobby:lobbyMediaAssetIds(registered?.lobby)};
+  };
+  const dealerIds = presentation => [...ids(presentation?.registeredDealers), ...(presentation?.playback?.lines ?? []).map(row => row.dealerId),
+    ...(presentation?.playback?.media ?? []).map(row => row.classification?.dealerId)].filter(id => typeof id === 'string');
+  for (const id of [...new Set([...dealerIds(live), ...dealerIds(next)])].sort()) {
+    const was = dealerOf(live, id), now = dealerOf(next, id), parts = new Set();
+    if (!was.registered && now.registered) parts.add('added');
+    else if (was.registered && !now.registered) parts.add('removed');
+    else for (const key of new Set([...Object.keys(was.registered ?? {}), ...Object.keys(now.registered ?? {})]))
+      if (text(was.registered?.[key]) !== text(now.registered?.[key])) parts.add(DEALER_PARTS[key] ?? 'other');
+    if (was.clips !== now.clips) parts.add('clips');
+    if (was.idle !== now.idle) parts.add('idle');
+    if (now.lobby.some(assetChanged)) parts.add('lobby');
+    if (parts.size) dealers.push({id, label:(now.registered ?? was.registered)?.label ?? id, parts:[...parts].sort()});
+  }
+  return {lanes, dealers};
+}
+function releaseChanges(live, next, presentationChanged, detail = null, own = {}) {
   const changes = [];
   if (!next) return changes;
   const key = row => `${row.lineId}\0${row.language}`;
@@ -230,8 +287,17 @@ function releaseChanges(live, next, presentationChanged) {
     const was = live?.roomChoices[role] ?? null, now = next.roomChoices[role];
     if (was !== now) changes.push({area:'roomChoices', key:role, before:was, after:now});
   }
-  // Annat i paketet (andra miljöer, andra dealers) som inte syns i områdena ovan.
-  if (presentationChanged && !changes.some(row => row.area !== 'settings')) changes.push({area:'package'});
+  // Det som följer med i bolagets version utöver områdena ovan: andra miljöer och dealers, och delar av spelbordets
+  // egen miljö och dealer som områdena inte visar. Raden står där även när annat har ändrats, så att inget följer med tyst.
+  if (presentationChanged) {
+    const shown = new Set(changes.map(row => row.area));
+    const covered = {placement:shown.has('placement'), clips:shown.has('speech') || shown.has('clips'), idle:shown.has('idle')};
+    const keep = (rows, ownId, hidden) => (rows ?? []).map(row => row.id === ownId ? {...row, own:true, parts:row.parts.filter(part => !hidden.includes(part))} : row)
+      .filter(row => row.parts.length);
+    const lanes = keep(detail?.lanes, own.laneId, covered.placement ? ['placement'] : []);
+    const dealers = keep(detail?.dealers, own.dealerId, [...(covered.clips ? ['clips'] : []), ...(covered.idle ? ['idle'] : [])]);
+    if (lanes.length || dealers.length || !changes.some(row => row.area !== 'settings')) changes.push({area:'package', lanes, dealers});
+  }
   return changes;
 }
 
@@ -405,7 +471,9 @@ export function createRoomRelease({pool, scope, repository, videoRegistry, store
     // Hashen binder previewToken och bär projektrevisionen. Ändring räknas utan den: en sparning utan innehållsändring är ingen ändring.
     const presentationSha256 = {live:livePresentation ? sha256(livePresentation) : null, candidate:built ? sha256(built.presentation) : null};
     const presentationChanged = !samePresentation(livePresentation, built?.presentation);
-    const changes = releaseChanges(liveAreas, nextAreas, presentationChanged);
+    const detail = presentationChanged && livePresentation && built ? packageChangeDetail(livePresentation, built.presentation) : null;
+    const changes = releaseChanges(liveAreas, nextAreas, presentationChanged, detail,
+      {laneId:state.room.presentationLaneId, dealerId:nextAreas?.dealerId ?? liveAreas?.dealerId ?? null});
     // Utkastet är ett eget ändrat område: Utseendes granskningsrader (bolaget och varje spelbord).
     const appearance = state.includeDraft ? {revision:state.brandingDraft.revision, branding:state.brandingDraft.branding} : null;
     if (nextAreas && appearance && review) changes.push({area:'appearance', draftRevision:appearance.revision,
@@ -455,29 +523,45 @@ export function createRoomRelease({pool, scope, repository, videoRegistry, store
       try { await roomMaterial({snapshot:state.snapshot, candidate:built.candidate, presentation:built.presentation, room:state.room, gameConfig}); }
       catch (error) { blockers.push(blockerOf(error, 'speech')); }
     }
-    // Andra öppna spelbord i paketet: deras spelinställningar binds om när presentationen
-    // ändras. Inställningarna står kvar; nativt material ska gå att lösa mot kandidaten.
-    // J08 låter grannen stå kvar när dess effekt är oförändrad, och effekten räknas utan projektrevisionen
-    // (roomPresentationEffect). Bara utkastet kan ändra effekten utan att innehållet ändras; då prövar J08
-    // icke-nativt material mot hela hashen, så med utkastet avgör hashen.
-    const presentationMoves = state.includeDraft ? view.presentationSha256.live !== view.presentationSha256.candidate : view.presentationChanged;
-    const affectedRooms = [];
+    // Andra öppna spelbord i paketet, med J08:s egen regel (room-game-publication.mjs): ett spelbord får en ny
+    // configVersion bara när dess effekt ändras (roomPresentationEffect: dess egen miljö och dealer, dess val, utan
+    // projektrevisionen), räknat mot paketet dess nuvarande inställningar publicerades i. Ett spelbord vars effekt är
+    // oförändrad står kvar på sin version och visas inte som ändrat. Inställningarna står kvar; nativt material ska
+    // gå att lösa mot kandidaten.
+    const affectedRooms = [], sources = new Map([[state.current.revision, state.current]]);
+    const effectOf = (pack, room, presentation) => { try { return canonicalStudioJson(roomPresentationEffect(pack, room, presentation)); } catch { return null; } };
     for (const room of listPackageRooms({administration:state.administration, package:state.current, operatorId})) {
       if (room.id === roomId || room.state !== 'live' || roomGame(room) !== 'blackjack') continue;
       const bound = Object.hasOwn(state.current.branding?.roomGameConfigVersions ?? {}, room.id);
-      const rebinds = Boolean(bound && built) && (presentationMoves
-        || resolvePackageRoomDealer(state.current, room) !== resolvePackageRoomDealer(built.candidate, room));
+      let config = null, configError = null, rebinds = false, source = state.current, sourceRoom = room;
+      const nextRoom = built?.candidate.rooms?.find(row => row.id === room.id) ?? room;
+      if (bound && built) {
+        // En trasig grannpost stoppar förhandsvisningen bara när grannen binds om (som förut).
+        if (storage) try { config = await publishedConfig(pool, state.current, room); } catch (error) { configError = error; }
+        if (config && config.packageRevision !== state.current.revision) {
+          if (!sources.has(config.packageRevision)) sources.set(config.packageRevision, await state.operators.getPackage(operatorId, config.packageRevision));
+          source = sources.get(config.packageRevision);
+          sourceRoom = source?.rooms?.find(row => row.id === room.id) ?? (source && source.rooms == null ? state.current.rooms?.find(row => row.id === room.id) ?? room : null);
+        }
+        const before = source && sourceRoom ? effectOf(source, sourceRoom, readPackagePresentation(source)) : null;
+        rebinds = before === null || before !== effectOf(built.candidate, nextRoom, built.presentation);
+      }
       affectedRooms.push({id:room.id, name:room.name, bound, rebinds});
       if (!rebinds || !storage) continue;
-      const config = await publishedConfig(pool, state.current, room);
-      // J08 binder om icke-nativt material bara med oförändrad presentation och dealer
-      // (room-game-publication.mjs): en ändrad kandidat blir annars 422 vid publiceringen.
+      if (configError) throw configError;
+      const nextDealer = resolvePackageRoomDealer(built.candidate, nextRoom, built.presentation);
+      // J08 binder om icke-nativt material bara med samma dealer och samma hela presentation som källan:
+      // en ändrad kandidat blir annars 422 vid publiceringen.
       if (!isNativeRoomMaterial(config?.material)) {
-        blockers.push({area:'rooms', code:'studio_room_game_material_unavailable', roomId:room.id});
+        const sourcePresentation = source ? readPackagePresentation(source) : null;
+        if (!sourcePresentation || resolvePackageRoomDealer(source, sourceRoom, sourcePresentation) !== nextDealer
+          || canonicalStudioJson(sourcePresentation) !== canonicalStudioJson(built.presentation))
+          blockers.push({area:'rooms', code:'studio_room_game_material_unavailable', roomId:room.id});
         continue;
       }
-      try { resolveNativeRoomGameMaterial({package:structuredClone(built.candidate), room:structuredClone(room), language:config.gameConfig.language},
-        {version:nativeRoomMaterialVersion(config.material)}); }
+      // Samma version som J08 löser om med: en dealer med filmad profil får version 2.
+      const version = built.presentation.registeredDealers?.find(row => row.id === nextDealer)?.filmedProfile ? 2 : nativeRoomMaterialVersion(config.material);
+      try { resolveNativeRoomGameMaterial({package:structuredClone(built.candidate), room:structuredClone(nextRoom), language:config.gameConfig.language}, {version}); }
       catch (error) {
         if (error?.code !== 'studio_room_game_material_unavailable' || error.statusCode !== 422) throw error;
         blockers.push({area:'rooms', code:error.code, roomId:room.id, ...(isRoomGameMaterialReason(error.reason) ? {materialReason:error.reason} : {})});

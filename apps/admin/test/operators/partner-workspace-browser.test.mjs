@@ -109,7 +109,7 @@ test('Admin material choices save, review and publish only the selected room in 
       await page.locator('[data-action="save-draft"]').click();
       await page.getByRole('button',{name:'Publicera materialval',exact:true}).click();
       const dialog=page.getByRole('dialog',{name:'Granska och publicera'});await dialog.waitFor();
-      assert.match(await dialog.textContent(),/Bara detta spelbords bakgrund och bordsgrafik publiceras/);
+      assert.match(await dialog.textContent(),/Bara detta spelbords bakgrund, bordsgrafik och dealer publiceras/);
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,'actions stay inside the viewport');
       await dialog.getByRole('button',{name:'Publicera nu',exact:true}).click();
       await page.getByRole('dialog',{name:'Publicering 8 är klar'}).waitFor();
