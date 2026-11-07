@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { MANIFEST, ensureLinks, describeLinks, locate, unlinkRecorded } from '../../tools/worktree-deps.mjs';
+import { MANIFEST, ensureLinks, describeLinks, locate, main as runTool, unlinkRecorded } from '../../tools/worktree-deps.mjs';
 
 function fixture(run) {
   const root = mkdtempSync(join(tmpdir(), 'worktree-deps-'));
@@ -72,4 +72,24 @@ test('a dangling link is unlinked, a hand-made link is adopted, and the main che
   const inMain = ensureLinks({ root: main });
   assert.equal(inMain.main, true);
   assert.deepEqual(describeLinks(inMain), []);
+}));
+
+test('a broken manifest stops link and unlink, stays on disk, and leaves the links in place', () => fixture(({ main, wt }) => {
+  assert.deepEqual(ensureLinks({ root: wt }).linked, ['apps/x', 'apps/y']);
+  const file = join(locate(wt).gitDir, MANIFEST);
+  for (const broken of ['{"version":1,"links":[{"path":"apps/x/node_modules"', '{"version":1}', '{"links":[{"path":1}]}']) {
+    writeFileSync(file, broken);
+    assert.throws(() => unlinkRecorded({ root: wt }), /är trasig; filen lämnas/);
+    assert.throws(() => runTool(['unlink'], { root: wt, log: () => {} }), /är trasig/);
+    assert.throws(() => ensureLinks({ root: wt }), /är trasig/);
+    assert.equal(readFileSync(file, 'utf8'), broken, 'the manifest is kept as it was');
+    for (const app of ['x', 'y']) assert.ok(lstatSync(join(wt, 'apps', app, 'node_modules')).isSymbolicLink(), `apps/${app} still linked`);
+  }
+  assert.ok(existsSync(join(main, 'apps', 'x', 'node_modules', 'dep', 'index.js')));
+  // A missing manifest is still "no links": nothing recorded, nothing removed.
+  rmSync(file);
+  assert.deepEqual(unlinkRecorded({ root: wt }), { removed: [], left: [] });
+  // The next link run adopts the links again, so unlink can remove them.
+  assert.deepEqual(ensureLinks({ root: wt }).recorded, ['apps/x', 'apps/y']);
+  assert.deepEqual(unlinkRecorded({ root: wt }).removed.sort(), ['apps/x/node_modules', 'apps/y/node_modules']);
 }));
