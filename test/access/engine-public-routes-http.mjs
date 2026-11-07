@@ -61,6 +61,13 @@ test('engine without a published presentation refuses dealer queries, retired lo
     const read = await get(path, { headers: { Cookie: cookie } });
     assert.equal(read.status, 410, path); assert.deepEqual(await read.json(), { error: 'legacy generation catalog retired' });
   }
+  // /api/v1/generations was removed 2026-11-08: the engine answers it like any unknown /api/v1/ path.
+  for (const path of ['/api/v1/generations', '/api/v1/generations/mapping', `/api/v1/generations/${known}/video`]) {
+    const read = await get(path);
+    assert.equal(read.status, 405, path); assert.deepEqual(await read.json(), { error: 'POST only' });
+    const write = await get(path, { method: 'POST' });
+    assert.equal(write.status, 401, path); assert.deepEqual(await write.json(), { error: 'missing auth headers' });
+  }
   const rooms = await get('/api/operators/sg-test/rooms');
   // The operator store is Neon's (fixed); a company without a published package is unknown.
   assert.equal(rooms.status, 404); assert.equal(typeof (await rooms.json()).error, 'string');

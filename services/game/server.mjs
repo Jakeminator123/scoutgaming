@@ -451,9 +451,9 @@ const roomOrigins=sharedRoomOrigins({qaOrigin:sharedRoomQa?.publicOrigin,fronten
 // Registration budgets count per client network. In the cloud only the gateway reaches this
 // process (loopback), after signed Vercel ingress; Vercel's own client address header crosses it.
 const playerClientAddress=cloudRuntime ? req => req.headers['x-vercel-forwarded-for'] : req => req.socket?.remoteAddress;
-// Admin and the game share the one public origin (no separate BO host), so player logout
-// also revokes the administrator session.
-const auth=(await playerAuth(db,apiPlayer,scoutIdentity,{playerAccounts,gameOrigin,frontendOrigin,administratorSession:administratorGameSession,sharedBackofficeOrigin:true,backofficeLogout:backofficeGameLogout,
+// Admin and the game share the one public origin, so player logout also revokes the
+// administrator session (async-player-auth.mjs, /api/auth/logout).
+const auth=(await playerAuth(db,apiPlayer,scoutIdentity,{playerAccounts,gameOrigin,frontendOrigin,administratorSession:administratorGameSession,backofficeLogout:backofficeGameLogout,
   clientAddress:playerClientAddress,
   // The key's company reads as null until migration 012 adds the column (docs/games/partner-api.md#company-binding).
   partnerAuthority: async partnerKeyId => boDb.prepare("SELECT id,secret,revoked_at,wallet_url,to_jsonb(k)->>'operator_id' AS operator_id FROM api_keys k WHERE id=?").get(partnerKeyId)}));
