@@ -84,6 +84,15 @@ export async function runMovingBudgetMigrationSqlChecks({pool}) {
       await assert.rejects(insert(previous,limit),error=>error.code==='23514');
       await client.query('ROLLBACK TO SAVEPOINT invalid_capacity150');
     }
+    // 027 (7 November 2026): daily ceiling 80 USD and per-session reservation 18 USD, data untouched.
+    const before027=await snapshot();
+    await client.query(migrations.find(row=>row.version==='027').sql);
+    assert.deepEqual(await snapshot(),before027,'027 changes no grant, reservation, policy, data or ledger row');
+    const lifted=await client.query(`SELECT co.conname AS name,pg_get_constraintdef(co.oid,true) AS definition FROM pg_constraint co
+      JOIN pg_class c ON c.oid=co.conrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='croupier_studio'
+      AND co.conname IN ('gpu_budget_policies_daily_budget_micro_usd_check','gpu_reservations_reserved_micro_usd_check') ORDER BY co.conname`);
+    assert.deepEqual(lifted.rows.map(row=>row.definition),['CHECK (daily_budget_micro_usd >= 1 AND daily_budget_micro_usd <= 80000000)',
+      'CHECK (reserved_micro_usd >= 1 AND reserved_micro_usd <= 18000000)']);
   } finally {try{await client.query('ROLLBACK');}finally{client.release();}}
 }
 
