@@ -47,8 +47,7 @@ const LOOK_ROWS: readonly {key: LookKey; choices: readonly {id: string; label: s
   {key: 'console', choices: CONSOLE_THEMES, fallback: DEFAULT_CONSOLE_THEME},
   {key: 'chips', choices: CHIP_SKINS, fallback: DEFAULT_CHIP_SKIN},
 ];
-const LOOK_LISTS: Record<string, readonly {id: string; label: string}[]> = {console: CONSOLE_THEMES, chips: CHIP_SKINS};
-const lookLabel = (key: string, value: string|null) => value === null ? null : LOOK_LISTS[key]?.find(row => row.id === value)?.label ?? null;
+const lookLabel = (key: string, value: string|null) => value === null ? null : LOOK_ROWS.find(row => row.key === key)?.choices.find(choice => choice.id === value)?.label ?? null;
 
 export function PartnerAppearance({initial, apiBase, operatorSlug, language = 'sv', onSaved, roomId, onRoomChange, onDirtyChange, onBusyChange, onStatus, onNotice, disabled = false, roomLayout = false, adminChoices = false, publication = 'inline', active: visible = true, roomState, settings, history, header, children}: {
   initial: PartnerAppearanceInitial; apiBase: string; operatorSlug: string; language?: string;

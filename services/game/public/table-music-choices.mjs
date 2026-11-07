@@ -1,8 +1,8 @@
 // Musik i spelkonsolen (Jakob 7 november 2026): tio svaga, loopande spår med kasinokänsla som spelaren väljer bredvid
 // Utseende. Musiken görs i webbläsaren (table-music.mjs, inga ljudfiler) och är spelarens eget val: den sparas i den här
 // webbläsaren, startar aldrig utan ett tryck och rör varken dealerns ljud, spelet eller servern.
-// Utseende (player-choices.mjs mountAppearanceChoices) och Musik bildar en grupp i bottenfältet; båda öppnas som en
-// panel ovanför konsolen (table-console.css), så fältet blir aldrig högre när en av dem öppnas.
+// Utseende (player-choices.mjs mountAppearanceChoices, med panelClass 'tc-popover') och Musik bildar en grupp i
+// bottenfältet; båda öppnas som en panel ovanför konsolen (table-console.css), så fältet blir aldrig högre när en av dem öppnas.
 import { DEFAULT_MUSIC_VOLUME, MUSIC_TRACKS, createTableMusic, isMusicTrack } from './table-music.mjs';
 
 export const MUSIC_STORAGE_KEY = 'croupier.table-music';
@@ -27,15 +27,6 @@ function writeChoice(storage, choice) {
 // One player per page: a republished package mounts the console anew while the music plays on.
 let shared = null;
 export function sharedTableMusic(create = createTableMusic) { return shared ??= create(); }
-
-// Utseende's rows move into one panel element, so the disclosure opens above the console like Musik.
-function panelOf(document, details) {
-  const existing = [...details.children].find(node => node.classList?.contains('tc-popover'));
-  if (existing) return existing;
-  const panel = document.createElement('div'); panel.className = 'tc-popover';
-  panel.append(...[...details.children].filter(node => node.tagName !== 'SUMMARY'));
-  details.append(panel); return panel;
-}
 
 function trackButton(document, track, pressed, onChoose) {
   const button = document.createElement('button'); button.type = 'button'; button.dataset.track = track.id;
@@ -73,7 +64,7 @@ export function mountConsoleSettings(document, { storage = null, music = null, t
   const on = (target, type, handler, options) => { target?.addEventListener?.(type, handler, options); cleanups.push(() => target?.removeEventListener?.(type, handler, options)); };
   const group = document.createElement('div'); group.className = 'tc-settings';
   const appearance = [...(hud.children ?? [])].find(node => node.classList?.contains('appearance-controls'));
-  if (appearance) { panelOf(document, appearance); group.append(appearance); }
+  if (appearance) group.append(appearance);
 
   const choice = readChoice(storage);
   music.setVolume(choice.volume);
@@ -98,12 +89,13 @@ export function mountConsoleSettings(document, { storage = null, music = null, t
   const bar = document.getElementById?.('shared-room-controls'), toggle = bar ? toggleButton(document) : null;
   if (toggle) { const chat = [...(bar.children ?? [])].find(node => node.classList?.contains('room-chat'));
     if (chat && typeof bar.insertBefore === 'function') bar.insertBefore(toggle, chat); else bar.append(toggle);
-    on(toggle, 'click', () => choose(music.current ?? wanted ? '' : last ?? tracks[0]?.id ?? FIRST_MUSIC_TRACK)); }
+    on(toggle, 'click', () => choose(music.current ? '' : last ?? tracks[0]?.id ?? FIRST_MUSIC_TRACK)); }
 
-  // The playing track (or the stored one that waits for a tap) is pressed; the summary and the button name it.
+  // Only the track that plays is pressed, and the summary and the button name it; a stored track that waits for a tap
+  // shows as Av until it starts.
   let wanted = choice.track, last = choice.last;
   function paint() {
-    const current = music.current ?? wanted ?? '';
+    const current = music.current ?? '';
     for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.track === current));
     now.textContent = tracks.find(track => track.id === current)?.label ?? 'Av';
     summary.setAttribute('aria-label', `Musik: ${now.textContent}`);
@@ -117,9 +109,10 @@ export function mountConsoleSettings(document, { storage = null, music = null, t
     save(); paint();
   }
   on(volume, 'input', () => { music.setVolume(Number(volume.value) / 100); save(); });
-  // A stored track starts with the player's first tap or key on the page: a browser plays sound only after one.
+  // A stored track starts with the player's first tap or key on the page: a browser plays sound only after one. A tap
+  // on the on/off button or a track decides itself, so the first tap never starts the music only for the button to stop it.
   if (wanted && music.current !== wanted) {
-    const start = () => { if (wanted && music.current !== wanted) music.play(wanted); paint(); for (const type of ['click', 'keydown']) document.removeEventListener?.(type, start, true); };
+    const start = event => { if (toggle?.contains?.(event?.target) || row.contains?.(event?.target)) return; if (wanted && music.current !== wanted) music.play(wanted); paint(); for (const type of ['click', 'keydown']) document.removeEventListener?.(type, start, true); };
     for (const type of ['click', 'keydown']) on(document, type, start, true);
   }
   // A hidden tab is silent; the music comes back with the tab.

@@ -516,7 +516,7 @@ export async function mountSharedRoomPresentation({ document, window, selection,
   // (player-choices.mjs), and the background's effects and sound.
   const remember=patch=>{const storage=appearanceStorage(window);if(!storage)return;
     writeChoices(storage,selection.operator,{...readChoices(storage,selection.operator),...patch});};
-  const clearBackgroundControls=composition?mountAppearanceChoices(document,{options:appearanceOptions(selection.composition),...appearance,
+  const clearBackgroundControls=composition?mountAppearanceChoices(document,{options:appearanceOptions(selection.composition),...appearance,panelClass:'tc-popover',
     experience:selection.composition?.backgroundExperience??null,
     onBackground:id=>{composition.setBackground(id);remember({background:id});},
     onTable:id=>{composition.setTable(id);remember({tableAsset:id});},
