@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { calibration } from '../../packages/presentation/contracts/calibration.mjs';
 import { ROOM_LIMIT_PRESETS } from '../../packages/presentation/contracts/room-game-config.mjs';
 import { STANDARD_FILM_BANK_ID, registeredFilmedProfileById } from '../../packages/presentation/contracts/filmed-profiles/registry.mjs';
-import { LEAVING_TEXT, SEAT_HALF_PX, SEAT_SPOT_WIDTH, STACK_LAYERS, bettingSeat, chipStack, fallbackSeatLayout, primarySeat, SEAT_BOXES, seatSpotWidth, tableProfileName } from '../../services/game/public/shared-room-layout.mjs';
+import { LEAVING_TEXT, PAYOUT_LAYERS, SEAT_HALF_PX, SEAT_SPOT_WIDTH, STACK_LAYERS, bettingSeat, boxOutcomes, chipStack, fallbackSeatLayout, outcomeShown, payoutStack, primarySeat, SEAT_BOXES, seatSpotWidth, sideOutcomes, sideShown, tableProfileName } from '../../services/game/public/shared-room-layout.mjs';
 import { compositionAnchorFrames, projectAnchorRects } from '../../packages/presentation/runtime/composition-anchors.mjs';
 import { projectTableGamePlane } from '../../packages/presentation/runtime/game-overlay-layout.mjs';
 import { defaultBlackjackAutoScale, defaultBlackjackTableGeometry, defaultCompositionSettings } from '../../packages/presentation/contracts/composition-settings.mjs';
@@ -291,10 +291,9 @@ test('the seat controls are labelled for a phone, Sluta spela shows only when se
   const { document, nodes } = viewDocument(), calls = [];
   const view = createSharedRoomView({ document }); view.bind({ dispatch: (...args) => calls.push(args), focusSeat: seat => calls.push(['focus', seat]), selectBetSeat: seat => calls.push(['select', seat]) });
   const controls = nodes.get('top-right').children.find(node => node.id === 'shared-room-controls');
-  const selects = controls.children.filter(node => node.tagName === 'SELECT'), [picker] = selects;
+  const selects = controls.children.filter(node => node.tagName === 'SELECT');
   const leave = controls.children.find(node => node.textContent === 'Sluta spela');
-  assert.equal(selects.length, 1, 'no table view chooser: every format shows all seven boxes');
-  assert.equal(picker.attributes['aria-label'], 'Välj satsningsruta');
+  assert.equal(selects.length, 0, 'no menu repeats the boxes: a place is chosen on the table (Jakob 7 Nov 2026)');
   assert.equal(nodes.get('table-profile').textContent, 'Blackjack', 'no stake profile is named before the first snapshot');
   view.render({ snapshot: snapshot(), can: everything, notice: '', connected: true });
   assert.equal(leave.hidden, true, 'nothing to leave');
@@ -302,7 +301,7 @@ test('the seat controls are labelled for a phone, Sluta spela shows only when se
     can: everything, notice: '', connected: true });
   assert.equal(leave.hidden, false);
   assert.equal(nodes.get('table-profile').textContent, 'Casual Blackjack');
-  picker.value = '2'; picker.dispatchEvent(new Event('change')); assert.deepEqual(calls.at(-1), ['select', 2], 'choosing a betting box sends no join or bet');
+  nodes.get('seats').children[2].children[0].children[0].click(); assert.deepEqual(calls.at(-1), ['select', 2], 'choosing a betting box sends no join or bet');
   assert.equal(controls.children.includes(nodes.get('sound-btn')), true, 'the sound button wraps with the seat controls');
   view.close();
   assert.equal(tableProfileName(snapshot().settings), 'Privé Blackjack');
@@ -543,5 +542,85 @@ test('the side bets show once the box has a main bet, with what they are and wha
   staked.bets[3].pp = 5;
   view.render({ snapshot: staked, betSeat: 3, chip: 5, can: everything, notice: '', connected: true });
   assert.equal(dock().children[0].textContent, 'Perfekta par5', 'a stake takes the place of the odds');
+  view.close();
+});
+
+// Kevin's outcome on the felt, written for the rack (Jakob 7 Nov 2026): the server's `returned` decides; nothing is computed.
+const rack = [5, 10, 25, 50, 100, 500];
+const settledRound = (hands, dealer = [{ r: '10', shoeDraw: 2 }, { r: '9', shoeDraw: 4 }]) => ({ phase: 'settled', active: 0, dealer, hands });
+const hand = (box, extra = {}) => ({ box, splitFrom: null, stake: 25, pp: 0, tp: 0, insured: 0, result: 0, sideReturn: 0, cards: [], ...extra });
+test('a win is paid as its own stack in the stake s chips; a box keeps one verdict for its split hands; insurance stays out', () => {
+  assert.deepEqual(payoutStack(25, 50, rack), { profit: 25, unit: 25, chips: [25] });
+  assert.deepEqual(payoutStack(50, 125, rack), { profit: 75, unit: 50, chips: [50, 25] }, 'a 3:2 blackjack on one 50 pays a 50 and the half from the rack below');
+  assert.deepEqual(payoutStack(75, 187.5, rack).chips, [25, 25, 25, 25, 10], 'a stake of 50+25 pays in its smallest chip, 25s');
+  assert.deepEqual(payoutStack(10, 25, rack), { profit: 15, unit: 10, chips: [10, 5] }, 'the half that fills no 10 comes from the rack below');
+  assert.equal(payoutStack(25, 25, rack), null); assert.equal(payoutStack(25, 0, rack), null);
+  assert.equal(payoutStack(5, 5 + 5 * 40, rack).chips.length, PAYOUT_LAYERS);
+  const round = settledRound([hand(1, { result: 50 }), hand(3, { result: 25 }), hand(5, { result: 0 }),
+    hand(6, { stake: 25, result: 50 }), hand(6, { splitFrom: 0, stake: 25, result: 0 })]);
+  assert.deepEqual(boxOutcomes(round).map(({ box, outcome, stake, returned }) => [box, outcome, stake, returned]),
+    [[1, 'win', 25, 50], [3, 'push', 25, 25], [5, 'lose', 25, 0], [6, 'push', 50, 50]]);
+  // Dealer blackjack: an insured hand's result is three times the insurance; the main bet itself is lost.
+  const insured = settledRound([hand(2, { insured: 12.5, result: 37.5 })], [{ r: 'A', shoeDraw: 2 }, { r: 'K', shoeDraw: 4 }]);
+  assert.deepEqual(boxOutcomes(insured).map(row => [row.outcome, row.returned]), [['lose', 0]]);
+});
+
+test('a result shows on the server clock: the main bet after the last plan, a side bet once its cards show', () => {
+  const sides = { pp: { stake: 5, returned: 35, profit: 30, label: 'Mixed pair', draws: [1, 3] }, tp: { stake: 5, returned: 0, profit: -5, label: '21+3 lost', draws: [1, 3, 2] } };
+  const round = settledRound([hand(4, { pp: 5, tp: 5, sideResults: sides, result: 50 })]);
+  assert.deepEqual(sideOutcomes(round).map(row => [row.box, row.field, row.outcome]), [[4, 'pp', 'win'], [4, 'tp', 'lose']]);
+  const s = seatedAt([4], { phase: 'settled', roundId: 'r1', round, plan: { id: 'p', startAt: 0, endAt: 5000, turnAt: 5000 } });
+  assert.equal(outcomeShown(s, 4999), false, 'the dealer s cards are still being dealt'); assert.equal(outcomeShown(s, 5000), true);
+  assert.equal(outcomeShown({ ...s, phase: 'round' }, 9000), false);
+  const dealing = { ...s, phase: 'round', round: { ...round, phase: 'decisions' }, plan: { id: 'p', startAt: 0, endAt: 3000, turnAt: 3000 } };
+  assert.equal(sideShown(dealing, 2999)(sideOutcomes(round)[0]), false); assert.equal(sideShown(dealing, 3000)(sideOutcomes(round)[0]), true);
+  const shown = sideShown(dealing, 0, new Set([1, 3]));
+  assert.deepEqual(sideOutcomes(round).map(shown), [true, false], 'with the card cursor: every draw the result was read from is on the felt');
+});
+
+test('the felt shows the outcome per box: the profit s own stack, a lost stake leaving, side stacks and a word', () => {
+  const { document, nodes } = viewDocument();
+  const view = createSharedRoomView({ document }); view.bind({ dispatch() {} });
+  const sides = { pp: { stake: 5, returned: 35, profit: 30, label: 'Mixed pair', draws: [1, 3] }, tp: { stake: 5, returned: 0, profit: -5, label: '21+3 lost', draws: [1, 3, 2] } };
+  const round = settledRound([hand(1, { result: 50, pp: 5, tp: 5, sideResults: sides }), hand(2, { result: 0 }), hand(5, { result: 25 })]);
+  const bets = Array.from({ length: 7 }, (_, i) => ({ main: [1, 2, 5].includes(i) ? 25 : 0, pp: i === 1 ? 5 : 0, tp: i === 1 ? 5 : 0 }));
+  const s = seatedAt([1, 2, 5], { phase: 'settled', roundId: 'r1', round, bets, plan: { id: 'p', startAt: 0, endAt: 5000, turnAt: 5000 } });
+  const seat = i => nodes.get('seats').children[i], join = i => seat(i).children[0].children[0];
+  const payout = i => join(i).children[1], side = (i, field) => join(i).children[field === 'pp' ? 2 : 3];
+  view.render({ snapshot: s, serverNow: 4000, can: everything, chip: 5, notice: '', connected: true });
+  assert.equal(payout(1).children.length, 0, 'no result before the dealer s last card'); assert.equal(seat(2).classes.has('seat-shared-lost'), false);
+  assert.equal(side(1, 'pp').dataset.outcome, 'win', 'a side bet shows once its cards do, before the main bet');
+  view.render({ snapshot: s, serverNow: 5200, can: everything, chip: 5, notice: '', connected: true });
+  assert.deepEqual(payout(1).children.map(node => node.className), ['seat-chip c25'], 'the win s profit stacks beside the stake in its chips');
+  assert.equal(payout(1).children[0].textContent, '+25'); assert.equal(payout(1).children[0].classes?.has?.('seat-chip-drop') ?? true, true);
+  assert.equal(seat(1).dataset.outcome, 'win'); assert.equal(join(1).children[5].textContent, 'Vinst');
+  assert.equal(seat(2).classes.has('seat-shared-lost'), true, 'a lost stake is collected towards the dealer'); assert.equal(join(2).children[5].textContent, 'Förlust');
+  assert.equal(seat(5).dataset.outcome, 'push'); assert.equal(payout(5).children.length, 0, 'a push stays as it is');
+  assert.equal(side(1, 'pp').dataset.outcome, 'win'); assert.equal(side(1, 'pp').children.at(-1).textContent, '+30');
+  assert.equal(side(1, 'tp').dataset.outcome, 'lose');
+  assert.match(join(1).getAttribute('aria-description'), /^Vinst · huvudinsats 25 .*· tillbaka 50 .*· Perfekta par tillbaka 35 .*· 21\+3 förlorad$/);
+  // A new round clears the felt's results.
+  view.render({ snapshot: seatedAt([1, 2, 5], { phase: 'bets', roundId: null, round: null }), serverNow: 9000, can: everything, chip: 5, notice: '', connected: true });
+  assert.equal(payout(1).children.length, 0); assert.equal(seat(2).classes.has('seat-shared-lost'), false); assert.equal(side(1, 'pp').hidden, true);
+  view.close();
+});
+
+test('an own bet flies from the chosen chip to its box, and Ångra sends it back; other players chips do not fly', () => {
+  const { document, nodes } = viewDocument(), flown = [];
+  const make = document.createElement;
+  document.createElement = tag => { const node = make(tag); node.getBoundingClientRect = () => ({ left: 10, top: 10, width: 40, height: 40 });
+    node.animate = (frames, options) => { flown.push({ node, frames, options }); return {}; }; return node; };
+  document.body = new Element('body');
+  const view = createSharedRoomView({ document }); view.bind({ dispatch() {} });
+  const bets = main => Array.from({ length: 7 }, (_, i) => ({ main: i === 0 ? main : i === 4 ? main : 0, pp: 0, tp: 0 }));
+  const at = main => seatedAt([0], { bets: bets(main), owners: [actor, null, null, null, 'bob', null, null] });
+  view.render({ snapshot: at(0), can: everything, chip: 10, notice: '', connected: true });
+  assert.equal(flown.length, 0, 'the first drawing moves nothing');
+  view.render({ snapshot: at(10), can: everything, chip: 10, notice: '', connected: true });
+  assert.equal(flown.length, 1, 'one chip, to the own box only'); assert.equal(flown[0].node.className, 'seat-chip-fly c10');
+  assert.match(flown[0].frames.at(-1).transform, /translate\(calc\(-50% \+ 0px\),calc\(-50% \+ 0px\)\)/);
+  assert.equal(nodes.get('seats').children[0].children[0].children[0].children[0].children.at(-1).classes.has('seat-chip-landing'), true, 'the top chip waits for it');
+  view.render({ snapshot: at(0), can: everything, chip: 10, notice: '', connected: true });
+  assert.equal(flown.length, 2, 'Ångra sends it back'); assert.equal(flown[1].node.className, 'seat-chip-fly c10'); assert.equal(document.body.children.filter(node => node.className.startsWith('seat-chip-fly')).length, 2);
   view.close();
 });

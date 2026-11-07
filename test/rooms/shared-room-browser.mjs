@@ -222,9 +222,10 @@ test('Chrome built shared-room mount: desktop/mobile DOM, HTTP intent/retry, WS 
     assert.equal(await page.locator('#balance').textContent(), '1 000 USD demo');
     assert.ok(imported.has('/packages/presentation/contracts/shared-room-replay.mjs'), 'actual built canonical replay import loaded');
     assert.equal(imported.has('/app.mjs'), false, 'legacy writer is never imported by shared mount');
-    const picker = page.getByLabel('Välj satsningsruta', { exact: true });
+    // A place is chosen on the table itself (Jakob 7 Nov 2026): the box takes the place or chooses where the chip goes.
+    const box = seat => page.locator(`.seat[data-seat="${seat}"] .seat-shared-join`);
     for (const seat of [0, 6]) {
-      const received = nextRequest(); await picker.selectOption(String(seat));
+      const received = nextRequest(); await box(seat).click();
       if (seat === 6) await page.getByRole('button', { name: 'Satsningsruta 7, huvudinsats, 0 USD', exact: true }).click();
       await received;
       await page.waitForFunction(() => window.fixture.app.controller.state.waiting !== null);
@@ -233,7 +234,7 @@ test('Chrome built shared-room mount: desktop/mobile DOM, HTTP intent/retry, WS 
         && window.fixture.app.controller.state.waiting === null, snapshot.version);
     }
     loseBet = true;
-    await picker.selectOption('0');
+    await box(0).click();
     assert.deepEqual(await page.evaluate(() => window.fixture.app.controller.state.snapshot.me.seats), [0, 6]);
     // Chat panel: folded by default, a missing OpenClaw key is a notice only, the answer reaches the log.
     chatSettings = {}; chatAsked.length = 0;

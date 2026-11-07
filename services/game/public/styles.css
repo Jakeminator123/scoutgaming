@@ -512,7 +512,7 @@ body.in-round .sideresult { top:148px; }
 }
 #chips { display: flex; justify-content: center; gap: clamp(4px, .7vw, 10px); min-width: 0; }
 /* One chip for the rack and the felt: edge spots, a darker rim and an inlay line around the face. */
-.chip, .seat-chip {
+.chip, .seat-chip, .seat-chip-fly {
   --chip-face:
     radial-gradient(closest-side, transparent 0 56%, rgba(255,255,255,.6) 57% 59%, transparent 60%),
     radial-gradient(closest-side, var(--chip-c, #666) 0 71%, var(--chip-d, #333) 72% 75%, transparent 76%),
@@ -1302,14 +1302,12 @@ html[data-shared-room="1"] .shared-room-controls #pitboss { display: inline-flex
 .shared-room-menu-panel #sound-btn { order: 0; }
 @media (max-width: 860px) {
   .shared-room-controls { flex-wrap: nowrap; width: 100%; }
-  #shared-room-seat-picker { flex: 1 1 110px; width: 110px; min-width: 0; order: 0; }
   .shared-room-controls #sound-btn { flex: 0 0 44px; order: 1; }
   .shared-room-controls .room-chat { flex: 0 0 auto; order: 2; }
   .shared-room-controls .shared-room-menu { flex: 0 0 48px; order: 3; }
   .shared-room-menu-toggle { padding: 0 8px; }
 }
 @media (max-width: 360px) {
-  .shared-room-controls #shared-room-seat-picker { flex: 0 0 106px; width: 106px; margin-right: auto; padding-left: 8px; }
   .shared-room-controls .room-chat-toggle { width: 44px; padding: 0; font-size: 0; }
   .shared-room-controls .room-chat-toggle::before { content: ''; display: block; width: 20px; height: 20px; margin: auto;
     background: center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23d6ff3a' stroke-width='1.8'%3E%3Cpath d='M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4V6a2 2 0 0 1 2-2Z'/%3E%3C/svg%3E"); }
@@ -1514,3 +1512,55 @@ html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) .background-exper
   html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) #wallet span { font-size: 12px; }
   html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) #wallet .wallet-lastwin { display: none; }
 }
+
+/* ---------- Shared table: the bottom field is docked (Jakob 7 Nov 2026) ----------
+   The field lies along the screen's lower edge and the scene ends above it, so the controls never cover the rail, the
+   cards or a box. Its height is measured (shared-room-view.mjs dockField, --shared-dock-h) and kept per window size, so
+   the scene does not move between phases; the field fills that height. The scene's pan (--scene-pan-x/y) moves the
+   seats and cards inside the scene only, so the field never moves with it.
+   A phone keeps its sheet over the scene's lower edge, as before: its portrait scene has room there, and a scene cut
+   short by the sheet would turn wide and lose the seven boxes' width (the presentation reserves the sheet's height). */
+@media (min-width: 861px) {
+  html[data-shared-room="1"] #scene { height: calc(100vh - var(--shared-dock-h, 0px)); height: calc(100dvh - var(--shared-dock-h, 0px)); }
+  html[data-shared-room="1"] #hud-bottom, html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) { position: fixed; left: 0; right: 0; bottom: 0; top: auto;
+    translate: none; width: auto; max-width: none; min-height: var(--shared-dock-h, 0px); box-sizing: border-box; border-radius: 0; border-width: 1px 0 0;
+    justify-content: center; align-content: center; }
+}
+
+/* ---------- Shared table: own boxes, the outcome on the felt and chips in flight (Jakob 7 Nov 2026) ----------
+   An own box has a lime edge and a dot at its top: the player finds his boxes also without colour. */
+.seat.seat-shared.active .seat-shared-join::before { border: 2px solid rgba(214,255,58,.85); }
+.seat-shared.active .seat-shared-join::after { content: ''; position: absolute; left: 50%; top: calc(50% - var(--seat-spot) * .31 - 3px); width: 7px; height: 7px;
+  translate: -50% 0; border-radius: 50%; background: #d6ff3a; box-shadow: 0 0 0 1.5px rgba(10,11,13,.7); pointer-events: none; z-index: 2; }
+.seat-shared.active.staked .seat-shared-join::after { display: none; }
+/* A win's profit is a stack of its own beside the stake, in the stake's chips; the amount stands on its top chip. */
+/* A phone's boxes stand close: there the profit's stack rests on the stake instead, as dropped onto it. */
+.seat-shared-payout { position: absolute; inset: 0; z-index: 1; pointer-events: none; translate: calc(var(--seat-chip-w) * .62) -4px; }
+@media (max-width: 860px) { .seat-shared-payout { translate: calc(var(--seat-chip-w) * .12) calc(var(--seat-chip-w) * -.3 - 4px); } }
+.seat-shared-payout .seat-chip { color: #d6ff3a; }
+/* A side bet's small stack below the marker: Par to the left, 21+3 to the right. */
+.seat-shared-side { position: absolute; left: 50%; top: 100%; width: 0; height: 0; z-index: 1; pointer-events: none; --seat-chip-w: max(24px, calc(var(--seat-spot) * .4)); }
+.seat-shared-side[hidden] { display: none; }
+.seat-shared-side-pp { translate: calc(var(--seat-spot) * -.3) 2px; }
+.seat-shared-side-tp { translate: calc(var(--seat-spot) * .3) 2px; }
+.seat-chip.seat-chip-side { font-size: 9px; translate: -50% calc(-50% - var(--layer, 0) * 2.5px); }
+.seat-shared-side[data-outcome="win"] .seat-chip { color: #d6ff3a; }
+/* The outcome word replaces the box's state after the round, for every box that had a stake. */
+#scene[data-shared-phase="settled"] .seat-shared:is([data-outcome="win"], [data-outcome="push"], [data-outcome="lose"]) .seat-shared-state { display: block; }
+.seat-shared.seat-shared-sided[data-outcome] .seat-shared-state { top: calc(100% + 14px); }
+.seat-shared[data-outcome="lose"] .seat-shared-state { color: #e6e7eb; }
+@media (prefers-reduced-motion: no-preference) {
+  /* A lost stake is collected towards the dealer; the next round's stake comes back in place. */
+  .seat-shared-amount, .seat-shared-side .seat-chip { transition: translate .7s cubic-bezier(.5,0,.75,0), opacity .7s ease-in; }
+  .seat-shared-still :is(.seat-shared-amount, .seat-shared-side .seat-chip) { transition: none; }
+  /* The profit's chips fall onto their stack one at a time. */
+  .seat-chip-drop { animation: seat-chip-drop .32s cubic-bezier(.2,.8,.3,1.2) both; animation-delay: var(--drop-delay, 0ms); }
+  /* A bet's top chip shows when the chip from the rack lands on it. */
+  .seat-chip-landing { animation: seat-chip-land .16s .3s both; }
+}
+.seat-shared-lost .seat-shared-amount { translate: 0 -140px; opacity: 0; }
+.seat-shared-side[data-outcome="lose"] .seat-chip { translate: -50% -110px; opacity: 0; }
+@keyframes seat-chip-drop { from { opacity: 0; margin-top: -38px; } to { opacity: 1; margin-top: 0; } }
+@keyframes seat-chip-land { from { opacity: 0; } to { opacity: 1; } }
+.seat-chip-fly { position: fixed; z-index: 70; width: 34px; height: 34px; border-radius: 50%; pointer-events: none; background: var(--chip-face);
+  box-shadow: 0 2px 0 var(--chip-d, #333), 0 6px 12px rgba(0,0,0,.5); translate: none; transform: translate(-50%, -50%); }
