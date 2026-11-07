@@ -54,7 +54,7 @@ test('opt-in preview includes game/login text dependencies, internal navigation,
     const names = await files(directory);
     for (const required of [
       'frontend-preview/blackjack/index.html', 'frontend-preview/game/index.html',
-      'blackjack-entry.mjs', 'app.mjs', 'styles.css', 'vendor/three/three.module.js',
+      'blackjack-entry.mjs', 'app.mjs', 'styles.css', 'table-console.css', 'vendor/three/three.module.js',
       'vendor/three/three.core.min.js',
       'presentation-runtime/live-idle.mjs',
       'dealer-identity.mjs',
