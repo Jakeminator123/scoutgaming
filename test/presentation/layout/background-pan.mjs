@@ -244,6 +244,35 @@ test('a released picture springs home at once, past the centre and back; 0 keeps
   assert.equal(reduced.timers.size,0);reduced.fire('pointermove',{pointerType:'mouse',clientX:0,clientY:0});assert.equal(reduced.control.view().lookX,.6,'no mouse look');
 });
 
+// Panorama (Jakob 7 Nov 2026): sideways the travel is many times the look-around (geometry.js panoramaExcess), and the look is
+// the spring's unit, so the spring runs in time stretched by √(travel / look-around): the wide room glides home instead of whipping.
+test('a panorama glides home: sideways the spring is stretched by the square root of travel over look-around; the height and a 16:9 picture are as before',()=>{
+  const wide=harness({travel:{x:770,y:40,lookAround:100}}),plain=harness({travel:{x:100,y:40,lookAround:100}}),studio=harness({travel:{x:770,y:40}});
+  // The same look, .6 both ways, released by a finger that had stopped, in all three.
+  for(const [h,px] of [[wide,-462],[plain,-60],[studio,-462]]){
+    h.fire('pointerdown');h.fire('pointermove',{clientX:px,clientY:-24});h.advance(500);h.fire('pointerup',{clientX:px,clientY:-24});
+    close(h.control.view().lookX,.6,'the look at the release');close(h.control.view().lookY,.6,'and up');
+  }
+  const rows=[];for(let at=0;at<5000;at+=16){wide.advance(16);plain.advance(16);studio.advance(16);rows.push([wide.control.view(),plain.control.view(),studio.control.view()]);}
+  const crossing=column=>rows.findIndex(row=>row[column].lookX<0)*16;
+  assert.ok(crossing(1)>200&&crossing(1)<340,`a 16:9 picture crosses the centre after about 270 ms: ${crossing(1)}`);
+  assert.ok(crossing(0)>2.4*crossing(1)&&crossing(0)<3.2*crossing(1),`the panorama after about √7.7 times that: ${crossing(0)} against ${crossing(1)}`);
+  assert.equal(crossing(2),crossing(1),'a travel without lookAround (the video studio) springs as before');
+  for(const [a,b] of rows.slice(0,60))close(a.lookY,b.lookY,'the height springs exactly as before');
+  const lowest=Math.min(...rows.map(row=>row[0].lookX));assert.ok(lowest<-.01&&lowest>-.2,`the same small overshoot in looks: ${lowest}`);
+  assert.deepEqual(rows.at(-1)[0],{lookX:0,lookY:0},'home');
+  // A range of 0 leaves no look-around to compare with: the stretch is capped, and the picture still comes home.
+  const alone=harness({travel:{x:1152,y:40,lookAround:0}});alone.fire('pointerdown');alone.fire('pointermove',{clientX:-691.2});alone.advance(500);alone.fire('pointerup',{clientX:-691.2});
+  close(alone.control.view().lookX,.6,'the whole extra width alone');alone.advance(8000);assert.deepEqual(alone.control.view(),{lookX:0,lookY:0},'home within seconds');
+  // The release cap follows the stretch: the same flick (to .3 of the look, faster than the cap) launches a panorama about
+  // √7.7 times as far in pixels in the first frame, not 7.7 times as the unstretched cap would.
+  const flick=travel=>{const h=harness({travel});h.fire('pointerdown');for(const share of [.1,.2,.3])h.fire('pointermove',{clientX:-share*travel.x});h.fire('pointerup',{clientX:-.3*travel.x});
+    const start=h.control.view().lookX;close(start,.3,'released at .3');h.advance(16);return (h.control.view().lookX-start)*travel.x;};
+  const plainPx=flick({x:100,y:40,lookAround:100}),widePx=flick({x:770,y:40,lookAround:100});
+  assert.ok(plainPx>10&&plainPx<20,`a 16:9 picture is launched at the cap: ${plainPx} px in a frame`);
+  assert.ok(widePx>plainPx*2.4&&widePx<plainPx*3.6,`the panorama about √7.7 times as far, not 7.7: ${widePx} against ${plainPx}`);
+});
+
 test('arrow keys and Home work on the focused film; mouse look is optional and leaves the centre on leave',()=>{
   const h=harness(),keys={attributes:{},listeners:{},setAttribute(name,value){this.attributes[name]=value;},removeAttribute(name){delete this.attributes[name];},
     addEventListener(name,listener){this.listeners[name]=listener;},removeEventListener(name){delete this.listeners[name];}};
