@@ -32,7 +32,7 @@ Inga miljögrupper eller secret files används. Render-konfiguration kopieras al
 
 ## Vercel `scoutgaming`: web, studio och speech
 
-Ett projekt med fyra tjänster (`vercel.json`). Registret delar upp dem som `vercel-frontend-production` (web och speech), `vercel-lab-ui` (studio), `vercel-skapa` (videostudion, [nedan](#skapa)) och `vercel-entry` (spelarbygget). Produktens värden sätts i Production. Den separata testmiljön är projektet `scoutgaming-preview`, som också använder sitt Production-scope; `scoutgaming`s Preview-scope är inte den miljön. AI-bildnamnen får finnas i flera scope enligt Jakobs beslut. Aktuell namnförteckning är `environment-variables.json`; antal panelposter är inte ett kontrakt.
+Ett projekt med fyra tjänster (`vercel.json`). Registret delar upp dem som `vercel-frontend-production` (web och speech), `vercel-lab-ui` (studio), `vercel-skapa` (`/skapa`, [nedan](#skapa)) och `vercel-entry` (spelarbygget). Produktens värden sätts i Production. Den separata testmiljön är projektet `scoutgaming-preview`, som också använder sitt Production-scope; `scoutgaming`s Preview-scope är inte den miljön. AI-bildnamnen får finnas i flera scope enligt Jakobs beslut. Aktuell namnförteckning är `environment-variables.json`; antal panelposter är inte ett kontrakt.
 
 | Namn | Krav | Tjänst | Syfte |
 | --- | --- | --- | --- |
@@ -103,21 +103,19 @@ Läskontroll 2026-10-30: `ELEVENLABS_API_KEY` på Render `croupier-v3` listar Ja
 
 ## Skapa
 
-Videostudion (`apps/video-studio`) är tjänsten `skapa` i projektet `scoutgaming` (`vercel.json`: omskrivningen `/skapa/:path*`, fast basePath `/skapa`). Samma `vercel.json` gäller projektet `scoutgaming-preview`, så preview får tjänsten från branchen `preview`. Registerposten är `vercel-skapa`. Tjänsten läser värden som projektet redan har för web och studio; den enda egna posten, `SKAPA_RUNWAY_DAILY_CREDITS`, är valfri och inte satt. Inget värde ändrades i panelen för detta.
+`/skapa` (`apps/video-studio`) är tjänsten `skapa` i projektet `scoutgaming` (`vercel.json`: omskrivningen `/skapa/:path*`, fast basePath `/skapa`). Samma `vercel.json` gäller projektet `scoutgaming-preview`, så preview får tjänsten från branchen `preview`. Registerposten är `vercel-skapa`. Sedan 7 november 2026 serverar tjänsten bara sidan Ny dealer (`/skapa/snabb`) och medievägen; den manuella videostudion är borttagen ([appens guide](../../apps/video-studio/README.md)). Tjänsten läser värden som projektet redan har för web och studio; den enda egna posten, `SKAPA_RUNWAY_DAILY_CREDITS`, är valfri och inte satt. Inget värde ändrades i panelen för detta.
 
 | Namn | Krav | Syfte |
 | --- | --- | --- |
-| `VERCEL` | värdhanterad | Enda väljaren av läge. Satt: Admin-session krävs och lagringen är privat Blob. Osatt: den lokala studion på 127.0.0.1, som tidigare. Ingen egen variabel väljer läge, lagring eller skydd (`lib/platform.mjs`) |
+| `VERCEL` | värdhanterad | Enda väljaren av läge. Satt: Admin-session krävs och lagringen är privat Blob. Osatt: den lokala appen på 127.0.0.1 (exportläget som snabblägets skript öppnar). Ingen egen variabel väljer läge, lagring eller skydd (`lib/platform.mjs`) |
 | `CROUPIER_PUBLIC_ORIGIN` | villkorlig | Exakt https-origin som routerna kräver i `Origin`; ogiltig eller saknad ger 503 (`lib/auth/admin-session.mjs`) |
 | `CROUPIER_GAME_DATABASE_URL` | villkorlig, Sensitive | Neon med TLS på `.neon.tech`, för att kontrollera Admin-sessionen (`bo_jwt` eller `lab_session`, rollen admin) med `packages/studio-access/studio-native-auth.mjs`. Poolen har högst två anslutningar och skapas vid första kontrollen |
 | `CROUPIER_STUDIO_ENVIRONMENT_ID`, `CROUPIER_STUDIO_WORKSPACE_ID` | villkorlig | Studios serverägda scope, samma värden som studio |
-| `BLOB_READ_WRITE_TOKEN` | villkorlig, Sensitive | Projektets privata Blob. Studion läser och skriver bara under `croupier/skapa/` (verktygsutkast, [lagringsguiden](../storage/BLOB-NEON.md#videostudions-utkast-under-croupierskapa)); utan token svarar lagret 503 |
-| `RUNWAY_API_KEY` | villkorlig, Sensitive | Runway-genereringen (`lib/env.mjs`, `apps/studio/lib/runway-client.mjs`). Samma post som studio redan har i projektet. På Vercel läses den bara ur tjänstens miljö, aldrig ur en fil; lokalt även ur `.env.local`. `RUNWAY_API_KEY_DESKTOP` läses aldrig. Utan nyckel går det att planera men inte skicka |
-| `SKAPA_RUNWAY_DAILY_CREDITS` | valfri, inte satt | Dagligt tak i Runway-credits för betalda anrop från www.scoutgaming.tech/skapa (`lib/runway/budget.mjs`, UTC-dygn). Osatt: inget tak. Satt till ett heltal ≥ 0: ett anrop som skulle passera taket svarar 429 `runway_daily_budget` och skickas inte. Satt men ogiltigt: inga betalda anrop (503 `runway_budget_invalid`). Att sätta eller höja taket är Jakobs beslut. Dagens förbrukning journalförs alltid i lagret (`croupier/skapa/runway/<datum>/usage.json`) och visas i genereringspanelen |
+| `BLOB_READ_WRITE_TOKEN` | villkorlig, Sensitive | Projektets privata Blob. Appens lager (`lib/storage`) läser och skriver bara under `croupier/skapa/` (verktygsutkast, [lagringsguiden](../storage/BLOB-NEON.md#utkasten-under-croupierskapa)); på Vercel läser bara medievägen där sedan editorn togs bort. Utan token svarar lagret 503 |
+| `RUNWAY_API_KEY` | villkorlig, Sensitive | Runway-klienten i `lib/runway` (`lib/env.mjs`, `apps/studio/lib/runway-client.mjs`), som snabblägets steg i Studio-workern laddar ur den här appmappen; ingen route på Vercel anropar Runway längre. Samma post som studio redan har i projektet. På Vercel läses den bara ur tjänstens miljö, aldrig ur en fil; lokalt även ur `.env.local`. `RUNWAY_API_KEY_DESKTOP` läses aldrig |
+| `SKAPA_RUNWAY_DAILY_CREDITS` | valfri, inte satt | Dagligt tak i Runway-credits för betalda anrop i webbläget (`lib/runway/budget.mjs`, UTC-dygn). Osatt: inget tak. Satt till ett heltal ≥ 0: ett anrop som skulle passera taket svarar 429 `runway_daily_budget` och skickas inte. Satt men ogiltigt: inga betalda anrop (503 `runway_budget_invalid`). Att sätta eller höja taket är Jakobs beslut |
 | `VIDEO_STUDIO_ROOT` | valfri, bara lokalt | Appmappen när den inte hittas från arbetskatalogen; sätts aldrig på Vercel |
 | `NODE_ENV`, `CI` | värdhanterad | Vercel sätter dem; `CI` styr bara antalet byggarbetare lokalt (`next.config.mjs`) |
-
-Det lokala skriptet `apps/video-studio/scripts/push-media.mjs` (registerposten `local-skapa-push-media`) läser `BLOB_READ_WRITE_TOKEN` bara ur processens miljö när Jakob lägger upp `workspace/media`; utan den gör det en torrkörning. Nyckeln skrivs aldrig ut, bara lagrets id.
 
 ## Fasta värden
 

@@ -1,6 +1,6 @@
-// Studions lager. Lokalt repots filer som tidigare; på Vercel privat Blob under croupier/skapa/ med
-// etag för JSON, oföränderliga media, en verifierad cache och klienttokens för exakt en fil. Blob är en
-// fejk i minnet: inget anrop når Vercel.
+// Lagret (lib/storage, som snabblägets Runway-steg i services/studio-worker använder). Lokalt appens filer;
+// på Vercel privat Blob under croupier/skapa/ med etag för JSON, oföränderliga media, en verifierad cache
+// och klienttokens för exakt en fil. Blob är en fejk i minnet: inget anrop når Vercel.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -13,11 +13,9 @@ import { createBlobStorage, createLocalStorage } from '../lib/storage/index.mjs'
 import { blobTokenStore } from '../lib/storage/blob.mjs';
 import { listCoordinates, readCoordinateEntry, sameEtag, saveCoordinateEntry } from '../lib/coordinates/store.mjs';
 import { readMediaIndex, serveMedia, writeMediaIndexEntries } from '../lib/coordinates/media.mjs';
-import { commitUpload, prepareUpload } from '../lib/media/uploads.mjs';
-import { uploadMedia } from '../lib/media/upload-client.mjs';
-import { planPush, pushMedia } from '../scripts/push-media.mjs';
 
-const app = fileURLToPath(new URL('..', import.meta.url));
+// Koordinatfilerna som provet utgår från ligger som fixtur (test/fixtures/studio-root), inte i appen.
+const fixtures = fileURLToPath(new URL('./fixtures/studio-root/', import.meta.url));
 const TOKEN = 'vercel_blob_rw_abc123_EXAMPLEsecret';
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(56, 7)]);
@@ -143,7 +141,7 @@ test('Blob-JSON: get svarar med svag etag (komprimerat svar); lagret lämnar ut 
   assert.deepEqual((await storage.readJson(key)).value, { id: 'prov-v1', n: 2 });
 });
 
-test('medieindexet skrivs när get svarar med svag etag (push-media fick 409 i alla tre försöken)', async t => {
+test('medieindexet skrivs när get svarar med svag etag (en skrivare fick 409 i alla tre försöken 2026-11-06)', async t => {
   const blob = fakeBlob({ compressed: true }), storage = blobStorage(t, blob);
   const hash = 'a'.repeat(64), entry = { sha256: hash, expectedSha256: hash, bytes: 10, status: 'ok', source: null, coordinates: [] };
   const indexPuts = () => blob.calls.filter(([name, key]) => name === 'put' && key === MEDIA_INDEX_KEY);
@@ -230,7 +228,7 @@ function repo(t) {
   writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'scoutgaming-video-studio' }));
   for (const [folder, id] of [['tables', 'olive-blackjack-v1'], ['backgrounds', 'palma-photo-front-v1']]) {
     mkdirSync(join(root, 'coordinates', folder), { recursive: true });
-    cpSync(join(app, 'coordinates', folder, `${id}.json`), join(root, 'coordinates', folder, `${id}.json`));
+    cpSync(join(fixtures, 'coordinates', folder, `${id}.json`), join(root, 'coordinates', folder, `${id}.json`));
   }
   return root;
 }
@@ -305,86 +303,4 @@ test('koordinater lokalt: repots fil skrivs som tidigare, och en skickad etag so
   assert.equal((await listCoordinates('table', options))[0].etag === saved.etag, false);
   assert.equal(await readMediaIndex(options), null, 'inget index lokalt i provmappen');
   await assert.rejects(storage.uploadGrant({}), error => error.statusCode === 503);
-});
-
-test('uppladdning: klienttoken, återläsning med sha256 och första byten, och indexet med klientens mätning', async t => {
-  const blob = fakeBlob(), storage = blobStorage(t, blob), started = Date.now(), now = () => started;
-  const bytes = Buffer.concat([PNG, Buffer.from('bild')]), hash = sha(bytes), target = { path: 'backgrounds/ny-v1.png', sha256: hash, size: bytes.length, contentType: 'image/png' };
-  const grant = await prepareUpload(target, { storage, now });
-  assert.deepEqual(grant, { key: mediaKey(hash, 'png'), exists: false, clientToken: 'client-token', validUntil: now() + 15 * 60_000 });
-  for (const body of [{ ...target, contentType: 'image/webp' }, { ...target, path: '../x.png' }, { ...target, path: 'x.svg', contentType: 'image/svg+xml' }, { ...target, sha256: 'x' }, { ...target, size: 1 }, { ...target, extra: 1 }]) {
-    await assert.rejects(prepareUpload(body, { storage, now }), error => error.statusCode >= 400 && error.statusCode < 500, JSON.stringify(body));
-  }
-  await assert.rejects(commitUpload({ ...target, measured: {} }, { storage, now }), error => error.statusCode === 404, 'inget objekt uppladdat');
-  blob.objects.set(grant.key, { bytes, contentType: 'image/png', etag: '"u1"' });
-  const committed = await commitUpload({ ...target, measured: { width: 1920, height: 1080, fps: 'x', frames: -1 } }, { storage, now });
-  assert.equal(committed.entry.measuredBy, 'client');
-  assert.deepEqual([committed.entry.width, committed.entry.height, committed.entry.fps, committed.entry.frames, committed.entry.key], [1920, 1080, null, null, grant.key]);
-  assert.equal((await readMediaIndex({ storage })).files['backgrounds/ny-v1.png'].sha256, hash);
-  assert.deepEqual(await prepareUpload(target, { storage, now }), { key: grant.key, exists: true, clientToken: null, validUntil: null });
-  // Samma sökväg med en annan fil skrivs inte över.
-  const other = Buffer.concat([PNG, Buffer.from('annan')]), otherTarget = { ...target, sha256: sha(other), size: other.length };
-  blob.objects.set(mediaKey(otherTarget.sha256, 'png'), { bytes: other, contentType: 'image/png', etag: '"u2"' });
-  await assert.rejects(commitUpload({ ...otherTarget, measured: {} }, { storage, now }), error => error.statusCode === 409 && error.code === 'upload_path_taken');
-  // Rätt sha256 men fel innehåll för typen nekas (415) och kommer aldrig in i indexet.
-  const text = Buffer.from('det här är ingen png-bild alls, bara text'), textTarget = { path: 'backgrounds/falsk.png', sha256: sha(text), size: text.length, contentType: 'image/png' };
-  blob.objects.set(mediaKey(textTarget.sha256, 'png'), { bytes: text, contentType: 'image/png', etag: '"u3"' });
-  await assert.rejects(commitUpload({ ...textTarget, measured: {} }, { storage, now }), error => error.statusCode === 415);
-  assert.equal((await readMediaIndex({ storage })).files['backgrounds/falsk.png'], undefined);
-  // En post som ffprobe redan mätt behåller sin mätning.
-  await writeMediaIndexEntries({ 'backgrounds/ny-v1.png': { ...committed.entry, width: 1919, measuredBy: 'ffprobe' } }, { storage });
-  assert.equal((await commitUpload({ ...target, measured: { width: 1 } }, { storage, now })).entry.width, 1919);
-  // Lokalt finns ingen uppladdning.
-  await assert.rejects(prepareUpload(target, { storage: createLocalStorage({ root: app }) }), error => error.statusCode === 503 && error.code === 'upload_web_only');
-});
-
-test('webbläsarens uppladdning: fel fil nekas innan något skickas; annars token, put direkt till Blob och commit', async () => {
-  const file = new File([Buffer.concat([PNG, Buffer.from('bild')])], 'ny-v1.png', { type: 'image/png' });
-  const hash = sha(Buffer.from(await file.arrayBuffer()));
-  const measure = async () => ({ sha256: hash, size: file.size, contentType: 'image/png', width: 10, height: 20, fps: null, frames: null, durationMs: null, hasAudio: null });
-  const calls = [];
-  const fetchImpl = async (url, init) => {
-    calls.push([url, JSON.parse(init.body)]);
-    const body = url.endsWith('/commit') ? { path: 'backgrounds/ny-v1.png', entry: { sha256: hash } } : { key: mediaKey(hash, 'png'), exists: false, clientToken: 'client-token' };
-    return Response.json(body);
-  };
-  const puts = [];
-  const putImpl = async (pathname, body, options) => { puts.push([pathname, options.token, options.access, options.contentType]); return { pathname }; };
-  await assert.rejects(uploadMedia({ file, path: 'backgrounds/ny-v1.png', contentType: 'image/png', expectedSha256: 'c'.repeat(64) }, { measure, fetchImpl, putImpl }), /sha256/);
-  assert.equal(calls.length, 0);
-  const done = await uploadMedia({ file, path: 'backgrounds/ny-v1.png', contentType: 'image/png', expectedSha256: hash }, { measure, fetchImpl, putImpl });
-  assert.equal(done.entry.sha256, hash);
-  assert.deepEqual(calls.map(([url]) => url), ['/skapa/api/media/uploads', '/skapa/api/media/uploads/commit']);
-  assert.deepEqual(calls[1][1].measured, { width: 10, height: 20, fps: null, frames: null, durationMs: null, hasAudio: null });
-  assert.deepEqual(puts, [[mediaKey(hash, 'png'), 'client-token', 'private', 'image/png']]);
-  // Ett mål med en annan nyckel än filens sha256 godtas inte.
-  const wrong = async url => Response.json(url.endsWith('/commit') ? {} : { key: mediaKey('d'.repeat(64), 'png'), exists: false, clientToken: 't' });
-  await assert.rejects(uploadMedia({ file, path: 'backgrounds/ny-v1.png', contentType: 'image/png' }, { measure, fetchImpl: wrong, putImpl }), /verifieras/);
-});
-
-test('push-media: planen kontrollerar sha256 och mäter med ffprobe; uppladdningen skriver indexet med measuredBy ffprobe', async t => {
-  const root = temporary(t, 'skapa-push-');
-  const media = join(root, 'workspace', 'media');
-  mkdirSync(join(media, 'backgrounds'), { recursive: true });
-  const good = Buffer.concat([PNG, Buffer.from('ok')]), stale = Buffer.concat([PNG, Buffer.from('ändrad')]);
-  writeFileSync(join(media, 'backgrounds', 'a.png'), good);
-  writeFileSync(join(media, 'backgrounds', 'b.png'), stale);
-  writeFileSync(join(media, 'backgrounds', 'c.svg'), '<svg/>');
-  writeFileSync(join(media, 'index.json'), JSON.stringify({ schemaVersion: 1, generatedAt: 'x', files: {
-    'backgrounds/a.png': { sha256: sha(good), expectedSha256: sha(good), bytes: good.length, status: 'ok', source: 'palma:x', coordinates: ['backgrounds/a#media'] },
-    'backgrounds/b.png': { sha256: sha(good), expectedSha256: sha(good), bytes: good.length, status: 'ok', source: null, coordinates: [] },
-    'backgrounds/c.svg': { sha256: sha(Buffer.from('<svg/>')), status: 'ok', coordinates: [] },
-    'backgrounds/d.png': { sha256: 'e'.repeat(64), status: 'missing', coordinates: [] },
-  } }));
-  const probe = async () => ({ streams: [{ codec_type: 'video', width: 1672, height: 941 }], format: {} });
-  const plan = await planPush({ root, tools: { ffprobe: 'ffprobe' }, probe });
-  assert.deepEqual(plan.rows.map(row => [row.path, row.key, row.entry.width, row.entry.measuredBy]), [['backgrounds/a.png', mediaKey(sha(good), 'png'), 1672, 'ffprobe']]);
-  assert.deepEqual(plan.skipped.map(row => row.path).sort(), ['backgrounds/b.png', 'backgrounds/c.svg', 'backgrounds/d.png']);
-  assert.equal((await planPush({ root, tools: {}, probe })).skipped.find(row => row.path === 'backgrounds/a.png').reason, 'ffprobe saknas i studio.local.json (tools.ffprobe)');
-  const blob = fakeBlob(), storage = blobStorage(t, blob);
-  const result = await pushMedia(plan, { storage, now: () => new Date('2026-11-05T12:00:00Z') });
-  assert.deepEqual(result, { created: 1, existing: 0, indexed: 1, files: 1 });
-  const index = await readMediaIndex({ storage });
-  assert.deepEqual([index.files['backgrounds/a.png'].source, index.files['backgrounds/a.png'].coordinates, index.files['backgrounds/a.png'].measuredBy], ['palma:x', ['backgrounds/a#media'], 'ffprobe']);
-  assert.deepEqual((await pushMedia(plan, { storage })).existing, 1, 'en andra körning laddar inte upp igen');
 });

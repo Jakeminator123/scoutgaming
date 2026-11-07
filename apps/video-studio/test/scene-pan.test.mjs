@@ -12,7 +12,7 @@ import { backgroundRect, sceneShift } from '../../../packages/presentation/compo
 import { normalizeBackgroundPan } from '../../../packages/presentation/contracts/background-pan.mjs';
 
 const app = fileURLToPath(new URL('..', import.meta.url));
-const read = id => JSON.parse(readFileSync(join(app, 'coordinates', 'backgrounds', `${id}.json`), 'utf8'));
+const read = id => JSON.parse(readFileSync(join(app, 'test', 'fixtures', 'studio-root', 'coordinates', 'backgrounds', `${id}.json`), 'utf8'));
 const close = (a, b, message) => assert.ok(Math.abs(a - b) < 1e-6, `${message}: ${a} != ${b}`);
 
 test('bakgrundsfilens pan har exakt spelets form och valideras med spelets normalisering', () => {

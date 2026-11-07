@@ -1,12 +1,13 @@
-// Skyddet för studions sidor och routes. Två lägen, valda av VERCEL (lib/platform.mjs):
+// Skyddet för /skapa: sidorna (Ny dealer, exportläget) och medievägen. Två lägen, valda av VERCEL (lib/platform.mjs):
 //
-// Lokalt (utan VERCEL), som i dag: servern lyssnar bara på 127.0.0.1, och varje anrop ska ha lokal
-// värd, lokal klientadress och lokalt ursprung (isLocalRequest). Runways routes kräver dessutom
-// vidarebefordrad klientadress och exakt samma ursprung (assertLocalRequest). Skrivningar kräver JSON.
+// Lokalt (utan VERCEL): servern lyssnar bara på 127.0.0.1, och varje anrop ska ha lokal värd, lokal
+// klientadress och lokalt ursprung (isLocalRequest). Den strängare regeln (assertLocalRequest: vidare-
+// befordrad klientadress och exakt samma ursprung, JSON för skrivningar) finns kvar för en route som
+// vill kräva den. Skrivningar kräver JSON.
 //
 // På Vercel: proxy.ts kräver en giltig Admin-session för varje sida och route (401 med ärlig sida
-// eller JSON, 503 utan konfiguration). Routerna kräver dessutom att anropet kommer från studions egen
-// sida: Origin är CROUPIER_PUBLIC_ORIGIN, sec-fetch-site är same-origin, ingen next-action, och
+// eller JSON, 503 utan konfiguration). Routerna kräver dessutom att anropet kommer från sidans eget
+// ursprung: Origin är CROUPIER_PUBLIC_ORIGIN, sec-fetch-site är same-origin, ingen next-action, och
 // skrivningar är JSON. Skrivande och betalda anrop verifierar sessionen igen mot Neon. Server only.
 import { ADMIN_LOGIN_URL, SkapaAccessError, adminSession } from './auth/admin-session.mjs';
 import { isLocalRequest } from './coordinates/local-request.mjs';
@@ -25,7 +26,7 @@ export function fromAccessError(cause) {
   if (cause instanceof SkapaAccessError) {
     return new StudioRequestError(cause.message, cause.statusCode, cause.code, cause.statusCode === 401 ? { login: ADMIN_LOGIN_URL } : {});
   }
-  return new StudioRequestError('Videostudion är inte konfigurerad här.', 503, 'skapa_unavailable');
+  return new StudioRequestError('Sidan är inte konfigurerad här.', 503, 'skapa_unavailable');
 }
 
 /** Svaret för ett fel från skyddet, eller null för andra fel (routen hanterar dem). */
@@ -34,7 +35,7 @@ export function guardErrorResponse(error) {
 }
 
 // --- Lokalt -------------------------------------------------------------------------------------
-// Runways regel (lib/runway/routes.mjs): Host och klientadress ska vara 127.0.0.1 eller localhost. Next
+// Den strängare lokala regeln: Host och klientadress ska vara 127.0.0.1 eller localhost. Next
 // sätter x-forwarded-for från socketadressen (base-server.js: `x-forwarded-for ??= socket.remoteAddress`);
 // eftersom `??=` behåller en rubrik som klienten skickat själv är den verkliga garantin att servern bara
 // lyssnar på 127.0.0.1 (`next dev/start --hostname 127.0.0.1`).
@@ -96,7 +97,7 @@ export async function assertStudioRequest(request, { write = false, paid = false
   catch (cause) { throw fromAccessError(cause); }
 }
 
-/** Funktioner som bara finns i den lokala studion svarar 503 med en egen kod på webben (R3). */
+/** Funktioner som bara finns lokalt svarar 503 med en egen kod på webben (R3). */
 export function assertLocalFeature(code, message, { env = process.env } = {}) {
   if (runsOnVercel(env)) throw new StudioRequestError(message, 503, code);
 }
@@ -107,11 +108,11 @@ const PAGE_STYLE = 'body{margin:0;min-height:100vh;display:grid;place-items:cent
   + '@media (prefers-reduced-motion:reduce){*{transition:none!important}}';
 function page(status, title, text, link) {
   const body = `<!doctype html><html lang="sv"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">`
-    + `<meta name="robots" content="noindex"><title>${title} · Videostudion</title><style>${PAGE_STYLE}</style></head>`
+    + `<meta name="robots" content="noindex"><title>${title} · Skapa</title><style>${PAGE_STYLE}</style></head>`
     + `<body><main><h1>${title}</h1><p>${text}</p>${link ? `<p><a href="${link.href}">${link.label}</a></p>` : ''}</main></body></html>`;
   return new Response(body, { status, headers: { 'content-type': 'text/html; charset=utf-8', ...HEADERS } });
 }
-const isApi = (request, pathname) => request.method !== 'GET' && request.method !== 'HEAD' || /^(?:\/skapa)?\/(?:api|generera\/anvand)(?:\/|$)/.test(pathname);
+const isApi = (request, pathname) => request.method !== 'GET' && request.method !== 'HEAD' || /^(?:\/skapa)?\/api(?:\/|$)/.test(pathname);
 
 /**
  * Proxyns beslut: null släpper igenom, annars svaret. Lokalt som i dag (bara lokala anrop, 403 annars).
@@ -122,17 +123,17 @@ export async function proxyDecision(request, { env = process.env, session = admi
   if (!runsOnVercel(env)) {
     if (isLocalRequest(request)) return null;
     return api ? Response.json({ error: 'Bara lokalt (127.0.0.1).', code: 'local_only' }, { status: 403, headers: HEADERS })
-      : page(403, 'Bara lokalt', 'Den lokala videostudion svarar bara på 127.0.0.1.');
+      : page(403, 'Bara lokalt', 'Den lokala sidan svarar bara på 127.0.0.1.');
   }
   try { await session.authorize(request); return null; }
   catch (cause) {
     const failure = fromAccessError(cause);
     if (api) return failure.toResponse();
     if (failure.statusCode === 401) {
-      return page(401, 'Logga in i Admin', 'Videostudion är bara för administratörer. Logga in i Admin och öppna sedan www.scoutgaming.tech/skapa igen.',
+      return page(401, 'Logga in i Admin', 'Sidan är bara för administratörer. Logga in i Admin och öppna sedan www.scoutgaming.tech/skapa igen.',
         { href: ADMIN_LOGIN_URL, label: 'Logga in i Admin' });
     }
-    if (failure.statusCode === 403) return page(403, 'Ingen behörighet', 'Videostudion kräver rollen admin. Kontot du är inloggad med har den inte.', { href: '/admin', label: 'Till Admin' });
-    return page(503, 'Inte tillgänglig', 'Videostudion är inte konfigurerad i den här miljön. Inget har sparats eller ändrats.');
+    if (failure.statusCode === 403) return page(403, 'Ingen behörighet', 'Sidan kräver rollen admin. Kontot du är inloggad med har den inte.', { href: '/admin', label: 'Till Admin' });
+    return page(503, 'Inte tillgänglig', 'Sidan är inte konfigurerad i den här miljön. Inget har sparats eller ändrats.');
   }
 }

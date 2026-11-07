@@ -6,7 +6,7 @@
 //   false) eller ifMatch. En krock blir 409. Varje etag som lämnas ut är den starka formen (etag.mjs):
 //   get() kan svara med W/"…" när svaret komprimeras, och put({ifMatch}) godtar bara "…".
 // - Media är oföränderliga (en nyckel per sha256, allowOverwrite: false; sha256 kontrolleras när filen
-//   kommer in: push-media.mjs, uploads.mjs commit och Runway-resultaten). /api/media strömmar intervallet
+//   kommer in: Runway-resultaten). /api/media strömmar intervallet
 //   direkt ur Blob (Range vidarebefordras) och kontrollerar storleken mot indexet innan första byten;
 //   ingen hash per begäran och ingen /tmp-cache i den vägen. Svaret bär ETag "sha256-<sha>"; med
 //   ?v=<sha> som stämmer med indexet cachar webbläsaren det ett år (immutable), annars revalideras det.
@@ -40,7 +40,7 @@ const MEDIA_HEADERS_MS = 30_000;
 const INDEX_STALE_FACTOR = 6;
 // En adress med ?v=<sha256> som stämmer med indexet pekar på exakt de byten: webbläsaren behöver aldrig
 // fråga igen. Utan (eller med en annan) version revalideras adressen med ETag, eftersom en sökväg kan få
-// nya byte (push-media.mjs skriver över indexposten). Vary: Cookie, eftersom sessionen är en kaka.
+// nya byte (en ny indexpost för samma sökväg). Vary: Cookie, eftersom sessionen är en kaka.
 const IMMUTABLE = 'private, max-age=31536000, immutable';
 const REVALIDATE = 'private, no-cache';
 
@@ -165,7 +165,7 @@ export function createBlobStorage({
     return { key, sha256, size, contentType, ext: parsed.ext };
   }
 
-  /** Oföränderliga bytes (scripts/push-media.mjs). Finns nyckeln redan med samma storlek räknas det som klart. */
+  /** Oföränderliga bytes. Finns nyckeln redan med samma storlek räknas det som klart. */
   async function putImmutable(key, body, { sha256, size, contentType } = {}) {
     const record = mediaRecord({ key, sha256, size, contentType });
     if (!(body instanceof Uint8Array) || body.byteLength !== size || sha256Of(body) !== sha256) throw error('Filens hash eller storlek stämmer inte.', 409, 'media_hash_mismatch');

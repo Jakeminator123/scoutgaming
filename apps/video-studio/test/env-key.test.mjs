@@ -7,7 +7,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { parseRunwayKey, readRunwayKey, runwayStatus } from '../lib/env.mjs';
-import { handleStatus } from '../lib/runway/routes.mjs';
 
 const APP_KEY = 'key_app_0123456789abcdef0123';
 const REPO_KEY = 'key_repo_0123456789abcdef012';
@@ -43,19 +42,13 @@ test('order: process env, then the app file, then the repo file', async t => {
   assert.deepEqual(readRunwayKey({ env: { RUNWAY_API_KEY_DESKTOP: DESKTOP_KEY }, appDir: app, repoEnvPath: null }), { key: null, source: null });
 });
 
-test('status and the status route carry no value', async t => {
+test('status carries no value', async t => {
   const { app, repoFile } = await folders(t);
   await writeFile(join(app, '.env.local'), `RUNWAY_API_KEY=${APP_KEY}\n`);
   const status = runwayStatus({ env: {}, appDir: app, repoEnvPath: repoFile });
   assert.deepEqual(status, { configured: true, source: 'app' });
   assert.equal(JSON.stringify(status).includes(APP_KEY), false);
   assert.deepEqual(runwayStatus({ env: {}, appDir: app + '-missing', repoEnvPath: null }), { configured: false, source: null });
-  const studio = { status: () => ({ ...runwayStatus({ env: {}, appDir: app, repoEnvPath: null }), tools: { ffmpeg: false, ffprobe: false } }) };
-  const response = await handleStatus(new Request('http://127.0.0.1:64690/api/runway/status', { headers: { host: '127.0.0.1:64690', 'x-forwarded-for': '127.0.0.1' } }), studio);
-  const text = await response.text();
-  assert.equal(response.status, 200);
-  assert.deepEqual(JSON.parse(text), { configured: true, source: 'app', tools: { ffmpeg: false, ffprobe: false } });
-  assert.equal(text.includes(APP_KEY), false);
 });
 
 test('an unreadable env file is just "not configured", without the value in any error', async t => {

@@ -16,6 +16,8 @@ import { skapaUrl } from '../lib/base-path.mjs';
 const root = fileURLToPath(new URL('..', import.meta.url));
 
 async function reason() {
+  // Appen har inga koordinatfiler i Git; scenen finns bara när snabblägets steg 7 (eller någon för hand) lagt den i coordinates/.
+  if (!existsSync(join(root, 'coordinates', 'scenes', 'palma-man-boden.json'))) return 'scenen palma-man-boden saknas i coordinates/';
   const tools = exportTools(root);
   if (!tools.ffmpeg || !tools.ffprobe) return 'ffmpeg/ffprobe saknas i studio.local.json (tools)';
   if (!existsSync(join(root, 'workspace', 'media', 'index.json'))) return 'workspace/media saknas (kör npm run media:import)';
