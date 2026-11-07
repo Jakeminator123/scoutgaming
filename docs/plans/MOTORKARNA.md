@@ -149,7 +149,7 @@ underkänner.
     raderas `speech/moving`, `speech/generated`, `dealer-speech-*`, journal och drift, och Kevin
     tar bort `speech-queue` och `moving-speech-sequence` i klienten.
 12. **Admin-jobb till Vercel.** `studio-clip-fit` och `studio-lobby-media` blir en route i
-    `apps/admin` eller `apps/video-studio` med Blob-URL som indata; läsningen av bolagspaketet
+    `apps/admin` eller `apps/studio` med Blob-URL som indata; läsningen av bolagspaketet
     (`/api/operators*`, `/api/operator/appearance`) flyttas till `apps/web`;
     `/api/presentation/capabilities` cachas per deploy-SHA. `studio-preview` och
     `studio-game/command` stannar, eftersom de driver kärnans bord.
@@ -214,7 +214,7 @@ läser dem via `apps/admin/lib/partner-observer.mjs:44` och `partner-reference.m
 - **Spelloggen** ger något längre transaktioner för roulette och nativebordet; index och retention planeras.
 - **Bevisläget.** Loggen omfattar ett dygn testtrafik; tyst betyder inte dött. Allt som raderas
   bygger också på statisk sökning och prov.
-- **Samtidigt arbete.** #964, #951, `/skapa` och Admin arbetar på `main`; allt sker efter #964.
+- **Samtidigt arbete.** #964, #951, `/studio` och Admin arbetar på `main`; allt sker efter #964.
 - **Produktion.** Flaggbyten och borttagna variabler i Render är skrivningar mot produktionen.
   `speechFail` kan ge fel hälsostatus om den inte ändras samtidigt.
 - **ffmpeg** delar event-loop med tick-loopen tills steg 12 är gjort.

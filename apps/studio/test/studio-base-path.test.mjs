@@ -1,0 +1,127 @@
+// Studio ligger under den fasta basePath /studio lokalt och på www.scoutgaming.tech/studio. vercel.json
+// skickar /studio/* och den gamla adressen /skapa/* till tjänsten studio; med en annan basePath skulle sidorna
+// svara 404 medan bygget är grönt. Next prefixar bara <Link>, inte fetch, <a href> eller <img src>, så varje
+// sådan väg i källan ska gå via studioUrl(). Omdirigeringarna prövas med Nexts egen path-to-regexp.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import config, { STUDIO_OWN_PATHS } from '../next.config.mjs';
+import { STUDIO_BASE_PATH, studioUrl, withoutBasePath } from '../lib/base-path.mjs';
+
+const app = fileURLToPath(new URL('..', import.meta.url));
+const vercel = JSON.parse(readFileSync(new URL('../../../vercel.json', import.meta.url), 'utf8'));
+const { pathToRegexp, compile } = createRequire(new URL('../package.json', import.meta.url))('next/dist/compiled/path-to-regexp');
+
+test('Studio har den fasta basePath /studio som vercel.json skickar till tjänsten studio, och /skapa följer med', () => {
+  assert.equal(STUDIO_BASE_PATH, '/studio');
+  assert.equal(config.basePath, STUDIO_BASE_PATH);
+  assert.deepEqual(vercel.services.studio, { root: 'apps/studio', framework: 'nextjs', installCommand: 'npm ci --ignore-scripts', buildCommand: 'npm run build' });
+  assert.equal(vercel.services.skapa, undefined, 'tjänsten heter studio');
+  // Den offentliga vägen är basePath: inga routes eller transforms skriver om sökvägen.
+  assert.equal(vercel.services.studio.routes, undefined);
+  const sources = vercel.rewrites.map(rule => rule.source);
+  for (const source of ['/studio/:path*', '/skapa/:path*']) {
+    const at = sources.indexOf(source);
+    assert.ok(at >= 0, `omskrivningen ${source} finns`);
+    assert.deepEqual(vercel.rewrites[at].destination, { service: 'studio' }, source);
+    assert.ok(at < sources.indexOf('/') && at < sources.indexOf('/(.*)'), `${source} före webbens / och /(.*)`);
+  }
+  assert.equal(sources.filter(source => source === '/studio/:path*').length, 1, 'en enda omskrivning för /studio');
+  // Admins tjänst skriver inte längre om /studio till sin montering: /studio är Studio sedan 2026-11-07.
+  for (const rule of vercel.services.admin.routes) {
+    for (const path of ['/studio', '/studio/api/jobs/snabb', '/studio/snabb']) assert.equal(new RegExp(rule.src).test(path), false, `${rule.src} träffar inte ${path}`);
+  }
+  // Leveransen styr fortfarande bara main och preview.
+  assert.deepEqual(vercel.git.deploymentEnabled, { '**': false, '*': false, main: true, preview: true });
+});
+
+test('bygget tar med package.json, aldrig workspace eller lokala sökvägar', () => {
+  assert.deepEqual(config.outputFileTracingIncludes['/*'], ['./package.json']);
+  for (const excluded of ['./workspace/**', './studio.local.json', '../../.env*', './.env*']) assert.ok(config.outputFileTracingExcludes['/*'].includes(excluded), excluded);
+});
+
+// Nexts egen matchning: källan som path-to-regexp och destinationen med dess parametrar (som prepareDestination).
+function redirectOf(redirects, path) {
+  for (const rule of redirects) {
+    const keys = [];
+    const match = pathToRegexp(rule.source, keys, { delimiter: '/', sensitive: false, strict: false }).exec(path);
+    if (!match) continue;
+    const params = Object.fromEntries(keys.map((key, index) => [key.name, match[index + 1]]));
+    return { ...rule, to: compile(rule.destination, { validate: false })(params) };
+  }
+  return null;
+}
+
+test('omdirigeringarna: roten lokalt, den gamla adressen /skapa och Admins gamla basväg under /studio', async () => {
+  const before = process.env.VERCEL;
+  try {
+    delete process.env.VERCEL;
+    assert.deepEqual(redirectOf(await config.redirects(), '/')?.to, '/studio', 'lokalt leder roten till /studio');
+    process.env.VERCEL = '1';
+    const redirects = await config.redirects();
+    assert.equal(redirectOf(redirects, '/'), null, 'på Vercel hör / till webben');
+    for (const rule of redirects) {
+      assert.equal(rule.permanent, false, `${rule.source} är tillfällig (307), så metod och body följer med`);
+      assert.equal(rule.basePath, false, `${rule.source} skrivs utan basePath`);
+      assert.ok(rule.destination.startsWith('/'), `${rule.source} stannar på samma ursprung`);
+    }
+    // /skapa var adressen till 2026-11-07.
+    for (const [path, to] of [['/skapa', '/studio'], ['/skapa/snabb', '/studio/snabb'], ['/skapa/api/media/tables/x.webp', '/studio/api/media/tables/x.webp']]) {
+      assert.equal(redirectOf(redirects, path)?.to, to, path);
+    }
+    // Allt under /studio som inte är Studios eget var Admins tekniska basväg: dit leder /admin-app.
+    assert.deepEqual([...STUDIO_OWN_PATHS], ['snabb', 'scen', 'api/media', '_next', 'favicon.ico']);
+    for (const [path, to] of [['/studio/api/jobs/snabb', '/admin-app/api/jobs/snabb'], ['/studio/api/project', '/admin-app/api/project'],
+      ['/studio/admin', '/admin-app/admin'], ['/studio/admin/dealers/paow', '/admin-app/admin/dealers/paow'], ['/studio/lobby', '/admin-app/lobby'],
+      ['/studio/partner/login', '/admin-app/partner/login'], ['/studio/assistant-widget.js', '/admin-app/assistant-widget.js'],
+      ['/studio/activity', '/admin-app/activity'], ['/studio/administration', '/admin-app/administration'], ['/studio/snabbare', '/admin-app/snabbare']]) {
+      assert.equal(redirectOf(redirects, path)?.to, to, path);
+    }
+    // Studios egna sidor, medievägen och Nexts filer leder ingenstans.
+    for (const path of ['/studio', '/studio/snabb', '/studio/scen', '/studio/api/media/tables/x.webp', '/studio/_next/static/chunk.js', '/studio/favicon.ico', '/admin', '/api/admin/jobs']) {
+      assert.equal(redirectOf(redirects, path), null, path);
+    }
+  } finally { if (before === undefined) delete process.env.VERCEL; else process.env.VERCEL = before; }
+});
+
+test('studioUrl prefixar bara Studios egna absoluta sökvägar', () => {
+  assert.equal(studioUrl('/api/media/a/b.webp'), '/studio/api/media/a/b.webp');
+  assert.equal(studioUrl('/scen?scene=x'), '/studio/scen?scene=x');
+  assert.equal(studioUrl('/'), '/studio');
+  for (const bad of ['api/x', '//evil.example/x', 'https://evil.example/', '/studio/api/x', '/studio', '\\x', '/a\\b', null, 1]) assert.throws(() => studioUrl(bad), TypeError, String(bad));
+  assert.equal(withoutBasePath('/studio/api/x'), '/api/x');
+  assert.equal(withoutBasePath('/studio'), '/');
+  assert.equal(withoutBasePath('/studios/x'), null);
+  assert.equal(withoutBasePath('/skapa/api/x'), null, 'den gamla adressen är ingen basePath; den omdirigeras');
+  assert.equal(withoutBasePath('/api/x'), null);
+});
+
+function sources(directory, out = []) {
+  for (const name of readdirSync(directory)) {
+    if (['node_modules', '.next', 'workspace', 'test'].includes(name)) continue;
+    const path = join(directory, name);
+    if (statSync(path).isDirectory()) sources(path, out);
+    else if (/\.(?:mjs|ts|tsx)$/.test(name) && !name.endsWith('.d.mts') && !name.endsWith('.d.ts')) out.push(path);
+  }
+  return out;
+}
+
+test("ingen källfil har '/api/ eller en studiolänk utan studioUrl", () => {
+  // lib/base-path.mjs är själva hjälparen och beskriver vägarna i sina kommentarer.
+  const files = sources(app).filter(file => relative(app, file).split(/[\\/]/).join('/') !== 'lib/base-path.mjs');
+  assert.ok(files.length > 30, `${files.length} källfiler`);
+  const offenders = [];
+  for (const file of files) {
+    const text = readFileSync(file, 'utf8');
+    // En sträng som börjar med /api/ ska vara argumentet till studioUrl(.
+    for (const match of text.matchAll(/(['"`])\/api\//g)) {
+      if (!text.slice(Math.max(0, match.index - 10), match.index).endsWith('studioUrl(')) offenders.push(`${relative(app, file)}: ${text.slice(match.index, match.index + 40)}`);
+    }
+    // Absoluta länkar i JSX (<a href="/scen">) prefixas inte av Next.
+    for (const match of text.matchAll(/\b(?:href|src)=(?:"\/|\{\s*['"`]\/)/g)) offenders.push(`${relative(app, file)}: ${text.slice(match.index, match.index + 40)}`);
+  }
+  assert.deepEqual(offenders, []);
+});

@@ -51,12 +51,16 @@ test('actual unified Studio proxy preserves auth transport and rejects encoded d
       assert.equal(response.headers.get('x-middleware-request-forwarded'), null);
       assert.equal(response.headers.get('cdn-cache-control'), 'no-store');
     }
-    // The API address and the former mount reach the same routes: platformRoute rewrites them to the mount
-    // (vercel.json sets the path the same way before Next sees it).
-    for (const [alias, mounted] of [['/api/admin/project', '/admin-app/api/project'], ['/studio/api/project', '/admin-app/api/project'], ['/studio/admin', '/admin-app/admin']]) {
-      const response = module.exports.proxy(new NextRequest(config.publicOrigin + alias, {headers}));
-      assert.equal(response.headers.get('x-middleware-rewrite'), config.publicOrigin + mounted, alias);
-      assert.equal(response.headers.get('x-middleware-request-x-croupier-vercel-secret'), null, alias);
+    // The API address reaches the same routes: platformRoute rewrites it to the mount (vercel.json sets the
+    // path the same way before Next sees it).
+    const aliased = module.exports.proxy(new NextRequest(config.publicOrigin + '/api/admin/project', {headers}));
+    assert.equal(aliased.headers.get('x-middleware-rewrite'), config.publicOrigin + '/admin-app/api/project');
+    assert.equal(aliased.headers.get('x-middleware-request-x-croupier-vercel-secret'), null);
+    // Admin's mount before 2026-11-07, /studio, is Studio's address now (apps/studio, routed there by vercel.json):
+    // the Admin proxy no longer rewrites it to the mount.
+    for (const path of ['/studio/api/project', '/studio/admin']) {
+      const response = module.exports.proxy(new NextRequest(config.publicOrigin + path, {headers}));
+      assert.notEqual(response.headers.get('x-middleware-rewrite'), config.publicOrigin + path.replace('/studio', '/admin-app'), path);
     }
     for (const prefix of ['', '/admin-app']) for (const old of ['/login','/control/login']) {
       const response = module.exports.proxy(new NextRequest(config.publicOrigin+prefix+old+'?returnTo='+encodeURIComponent('/admin?room=room-7'),{nextConfig:{basePath:'/admin-app'}}));

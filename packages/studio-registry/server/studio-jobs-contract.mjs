@@ -123,7 +123,7 @@ export const STUDIO_JOB_KINDS = Object.freeze({
       return result;
     },
   }),
-  // Snabbjobbet (/skapa/snabb): en dealer ur ett foto och/eller en beskrivning, som en kedja av jobb med ett
+  // Snabbjobbet (/studio/snabb): en dealer ur ett foto och/eller en beskrivning, som en kedja av jobb med ett
   // steg per jobb (packages/studio-registry/server/snabb-chain.mjs). Bara Studio-servern köar kedjan. Varje jobb
   // bär kedjans id, sitt nummer och `efter` (föregående jobb): workern hämtar ett jobb först när det i `efter`
   // har lyckats, och städningen avbryter de köade stegen efter ett steg som misslyckats eller avbrutits

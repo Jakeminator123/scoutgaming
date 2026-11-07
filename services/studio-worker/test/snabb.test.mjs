@@ -1,4 +1,4 @@
-// Jobbtypen snabb (snabbjobbet, /skapa/snabb): kontraktet för stegens payload, kedjans vy och fortsättning
+// Jobbtypen snabb (snabbjobbet, /studio/snabb): kontraktet för stegens payload, kedjans vy och fortsättning
 // (packages/studio-registry/server/snabb-chain.mjs) och stegen i workern (kinds/snabb.mjs): planen kör bibliotekets
 // plan på riktigt med fotot ur planjobbets mapp, ett betalt steg nekas över kostnadstaket innan något körs, och
 // provläget kör kedjan utan att något betalt skickas. Köns ordning (efter) provas i test/storage/studio-job-queue.mjs.

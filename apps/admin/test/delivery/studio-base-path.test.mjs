@@ -3,40 +3,45 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import config from '../../next.config.mjs';
 import { surfaceBundleOptions } from '../../client/surface-bundle.mjs';
-import { ADMIN_API_PATH, ADMIN_MOUNT, RETIRED_ADMIN_MOUNT, adminMountPath } from '../../../../packages/navigation/server/platform-routing.mjs';
+import { ADMIN_API_PATH, ADMIN_MOUNT, adminMountPath } from '../../../../packages/navigation/server/platform-routing.mjs';
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
 const vercel = () => JSON.parse(read('../../../../vercel.json'));
 // vercel.json sets the request path to the mount before Next sees it: a public document (/admin, /lobby,
-// /partner), the API address (/api/admin/…) or the mount before 2026-11-07 (/studio/…). With another
-// basePath those documents would 404 while the build stays green.
+// /partner) or the API address (/api/admin/…). With another basePath those documents would 404 while the
+// build stays green.
 const transformed = path => {
   const rule = vercel().services.admin.routes.find(row => new RegExp(row.src).test(path));
   return rule ? path.replace(new RegExp(rule.src), rule.transforms[0].args) : null;
 };
 
-test('Admin is mounted at the fixed /admin-app basePath that vercel.json and the routing aliases lead to', () => {
+test('Admin is mounted at the fixed /admin-app basePath that vercel.json and the routing alias lead to', () => {
   assert.equal(config.basePath, ADMIN_MOUNT);
   assert.equal(config.basePath, '/admin-app');
   assert.equal(config.env.NEXT_PUBLIC_LAB_BASE_PATH, config.basePath);
   for (const [path, mounted] of [['/admin', '/admin-app/admin'], ['/admin/dealers/paow', '/admin-app/admin/dealers/paow'], ['/lobby', '/admin-app/lobby'],
     ['/partner/login', '/admin-app/partner/login'], ['/api/admin', '/admin-app/api'], ['/api/admin/jobs', '/admin-app/api/jobs'],
-    ['/api/admin/admin/presentation-room', '/admin-app/api/admin/presentation-room'], ['/studio', '/admin-app'],
-    ['/studio/api/jobs/snabb', '/admin-app/api/jobs/snabb'], ['/studio/assistant-widget.js', '/admin-app/assistant-widget.js']]) {
+    ['/api/admin/admin/presentation-room', '/admin-app/api/admin/presentation-room']]) {
     assert.equal(transformed(path), mounted, path);
-    if (path.startsWith(ADMIN_API_PATH) || path.startsWith(RETIRED_ADMIN_MOUNT)) assert.equal(adminMountPath(path), mounted, `platformRoute alias ${path}`);
+    if (path.startsWith(ADMIN_API_PATH)) assert.equal(adminMountPath(path), mounted, `platformRoute alias ${path}`);
     else assert.equal(adminMountPath(path), path, `no alias for ${path}`);
   }
-  for (const path of ['/admin-app/admin', '/api/adminx', '/api/admins/jobs', '/studios', '/studio-preview/x', '/game', '/control/rooms']) {
+  // /studio is Studio (apps/studio) since 2026-11-07: neither vercel.json nor platformRoute treats Admin's former
+  // mount as Admin; the Studio app redirects Admin's old paths under /studio to /admin-app itself.
+  for (const path of ['/admin-app/admin', '/api/adminx', '/api/admins/jobs', '/studio', '/studio/api/jobs/snabb', '/studio/assistant-widget.js',
+    '/studios', '/studio-preview/x', '/game', '/control/rooms']) {
     assert.equal(transformed(path), null, path);
     assert.equal(adminMountPath(path), path, path);
   }
-  // The mount, the API address and the former mount are all routed to the admin service before the web catch-all.
+  // The mount, the API address and the public documents are routed to the admin service before the web catch-all;
+  // /studio goes to the studio service.
   const rewrites = vercel().rewrites, index = source => rewrites.findIndex(row => row.source === source);
-  for (const source of ['/admin-app/:path*', '/api/admin/:path*', '/studio/:path*', '/admin/:path*', '/lobby/:path*', '/partner/:path*']) {
+  for (const source of ['/admin-app/:path*', '/api/admin/:path*', '/admin/:path*', '/lobby/:path*', '/partner/:path*']) {
     assert.ok(index(source) >= 0 && index(source) < index('/(.*)'), source);
     assert.equal(rewrites[index(source)].destination.service, 'admin', source);
   }
+  assert.equal(rewrites.filter(row => row.source === '/studio/:path*').length, 1);
+  assert.equal(rewrites[index('/studio/:path*')].destination.service, 'studio');
 });
 
 test('the client bundles and the documents the build writes use the same /admin-app basePath', () => {

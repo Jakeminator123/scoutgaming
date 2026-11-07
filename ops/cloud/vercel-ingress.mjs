@@ -67,7 +67,8 @@ export function vercelIngressRequest(request, ingress) {
       ['/roulette','/play/roulette'],['/play/roulette','/play/roulette'],
       ['/bo','/admin/system?flik=drift'],['/bo/','/admin/system?flik=drift'],['/bo/index.html','/admin/system?flik=drift'],
       ['/bo/login.html','/admin/login'],['/bo/set-password.html','/admin/set-password'],
-      ['/studio','/studio'],['/studio/','/studio'],['/studio/activity','/studio/activity'],['/studio/administration','/studio/administration'],['/lab','/admin']]);
+      // Admin's mount before 2026-11-07; /studio on the public origin is Studio (apps/studio) now.
+      ['/studio','/admin'],['/studio/','/admin'],['/studio/activity','/admin-app/activity'],['/studio/administration','/admin-app/administration'],['/lab','/admin']]);
     const destination=documents.get(rawPath);
     if(destination){
       const target=new URL(destination,ingress.publicOrigin),source=new URL(request.url,ingress.transportOrigin);

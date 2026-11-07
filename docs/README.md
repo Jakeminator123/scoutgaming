@@ -19,7 +19,7 @@ Börja i [START-HERE](../START-HERE.md); arbetsreglerna står i [AGENTS](../AGEN
 | Vad orden betyder i UI, dokument och kod | [ordlistan](TERMINOLOGI.md), repots enda | När ett begrepp eller dess kodnamn ändras |
 | Ny Admin i tre steg: nivå 2 som förlaga, nivå 1 byggd på den, det gamla raderas; de sex orden | [ADMIN-NY](plans/ADMIN-NY.md) | Aktivt uppdrag: per levererat steg; raderas när steg 3 är klart |
 | Arbetssteg i Admin | [användarguiden](../apps/admin/docs/README.md) och Admins Hjälp `/admin/guide` | När flöde eller betydelse ändras |
-| `/skapa`: sidan Ny dealer, biblioteket för snabblägets steg och vad som revs ur videostudion | [appens guide](../apps/video-studio/README.md) | När sidan, biblioteket eller exportläget ändras; adressen blir `/studio` i ett senare steg |
+| Studio (`/studio`, skapandeytan): sidan Ny dealer, biblioteket för snabblägets steg och vad som revs ur videostudion | [appens guide](../apps/studio/README.md) | När sidan, biblioteket eller exportläget ändras |
 | Lagring och uppspelning av dealermedia | [runtimeguiden](media/PRESENTATION-RUNTIME.md) | När kodens kontrakt ändras |
 | Blackjack, roulette, slumpgeneratorn och Partner-API | [games/](games/README.md) | När regler, format eller API ändras |
 | Admins klientbygge, UI-kit och tema | [klientguiden](../apps/admin/client/README.md#ui-tema-och-kontrakt), [partnerguiden](../apps/admin/components/partner/README.md) | I samma PR som implementationen ändras |

@@ -14,7 +14,7 @@
         "target": "production",
         "gitBranch": null,
         "domains": ["www.scoutgaming.tech"],
-        "registryServices": ["vercel-frontend-production", "vercel-lab-ui", "vercel-entry", "vercel-skapa"]
+        "registryServices": ["vercel-frontend-production", "vercel-lab-ui", "vercel-entry", "vercel-studio"]
       },
       "render": {
         "engine": { "name": "croupier-v3", "id": "srv-dbd6nfon74is73aiblf0", "url": "https://croupier-v3.onrender.com", "registryService": "render-game", "dockerfile": "ops/cloud/Dockerfile.game" },
@@ -44,7 +44,7 @@
         "target": "production",
         "gitBranch": null,
         "domains": ["preview.scoutgaming.tech"],
-        "registryServices": ["vercel-frontend-production", "vercel-lab-ui", "vercel-entry", "vercel-skapa"]
+        "registryServices": ["vercel-frontend-production", "vercel-lab-ui", "vercel-entry", "vercel-studio"]
       },
       "render": {
         "engine": { "name": "scoutgaming-preview-engine", "id": "srv-dbf61l0m7kps73ft7mk0", "url": "https://croupier-k06-k07-staging.onrender.com", "registryService": "render-game", "dockerfile": "ops/cloud/Dockerfile.game" },

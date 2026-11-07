@@ -28,8 +28,8 @@ runs:
           services/game/node_modules
           apps/speech/node_modules
           apps/web/node_modules
-          apps/video-studio/node_modules
-        key: ${{ runner.os }}-${{ runner.arch }}-locked-trees-v1-abi${{ steps.node.outputs.abi }}-${{ hashFiles('apps/admin/package-lock.json', 'apps/admin/package.json', 'services/game/package-lock.json', 'services/game/package.json', 'apps/speech/package-lock.json', 'apps/speech/package.json', 'apps/speech/.npmrc', 'apps/web/package-lock.json', 'apps/web/package.json', 'apps/web/.npmrc', 'apps/video-studio/package-lock.json', 'apps/video-studio/package.json', 'packages/server-transport/**') }}
+          apps/studio/node_modules
+        key: ${{ runner.os }}-${{ runner.arch }}-locked-trees-v1-abi${{ steps.node.outputs.abi }}-${{ hashFiles('apps/admin/package-lock.json', 'apps/admin/package.json', 'services/game/package-lock.json', 'services/game/package.json', 'apps/speech/package-lock.json', 'apps/speech/package.json', 'apps/speech/.npmrc', 'apps/web/package-lock.json', 'apps/web/package.json', 'apps/web/.npmrc', 'apps/studio/package-lock.json', 'apps/studio/package.json', 'packages/server-transport/**') }}
     - name: Install every locked package tree
       if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
@@ -40,8 +40,8 @@ runs:
         npm --prefix apps/speech ci --ignore-scripts
         # The frontend tree with the real Next proxy used by frontend regression tests.
         npm --prefix apps/web ci --ignore-scripts
-        # The video studio's own tree (Next, React, TypeScript) for its tests and typecheck.
-        npm --prefix apps/video-studio ci --ignore-scripts
+        # Studio's own tree (apps/studio: Next, React, TypeScript) for its tests and typecheck.
+        npm --prefix apps/studio ci --ignore-scripts
     # Saved right after a clean install, before any test or build can write into the trees.
     - name: Save installed package trees
       if: steps.cache.outputs.cache-hit != 'true'
@@ -53,5 +53,5 @@ runs:
           services/game/node_modules
           apps/speech/node_modules
           apps/web/node_modules
-          apps/video-studio/node_modules
+          apps/studio/node_modules
         key: ${{ steps.cache.outputs.cache-primary-key }}

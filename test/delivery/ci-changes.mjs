@@ -500,7 +500,7 @@ test('the shared package-tree cache is keyed on every installed lockfile and man
   // One package manager: every tree is an npm lockfile installed with npm ci.
   assert.doesNotMatch(action, /pnpm|yarn/);
   const installs = [...action.matchAll(/npm --prefix (\S+) ci\b/g)].map(match => ({ dir: match[1], lock: 'package-lock.json' }));
-  assert.deepEqual(installs.map(({ dir }) => dir).sort(), ['apps/admin', 'apps/speech', 'apps/video-studio', 'apps/web',
+  assert.deepEqual(installs.map(({ dir }) => dir).sort(), ['apps/admin', 'apps/speech', 'apps/studio', 'apps/web',
     'services/game']);
   const key = action.match(/\n        key: (.+)\n/)?.[1];
   assert.match(key, /runner\.os.*runner\.arch.*steps\.node\.outputs\.abi.*hashFiles\(/, 'OS, architecture and Node ABI are part of the key');

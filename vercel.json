@@ -28,8 +28,8 @@
         "api/platform-moving-speech-stream.mjs": { "maxDuration": 300 }
       }
     },
-    "skapa": {
-      "root": "apps/video-studio",
+    "studio": {
+      "root": "apps/studio",
       "framework": "nextjs",
       "installCommand": "npm ci --ignore-scripts",
       "buildCommand": "npm run build"
@@ -62,18 +62,6 @@
           "dest": "/admin-app/api/$1",
           "transforms": [{ "type": "request.path", "op": "set", "args": "/admin-app/api/$1" }],
           "continue": true
-        },
-        {
-          "src": "^/studio$",
-          "dest": "/admin-app",
-          "transforms": [{ "type": "request.path", "op": "set", "args": "/admin-app" }],
-          "continue": true
-        },
-        {
-          "src": "^/studio/(.*)$",
-          "dest": "/admin-app/$1",
-          "transforms": [{ "type": "request.path", "op": "set", "args": "/admin-app/$1" }],
-          "continue": true
         }
       ]
     }
@@ -86,11 +74,11 @@
     { "source": "/shared-room/:path*", "destination": { "service": "speech" } },
     { "source": "/admin-app/:path*", "destination": { "service": "admin" } },
     { "source": "/api/admin/:path*", "destination": { "service": "admin" } },
-    { "source": "/studio/:path*", "destination": { "service": "admin" } },
     { "source": "/partner/:path*", "destination": { "service": "admin" } },
     { "source": "/admin/:path*", "destination": { "service": "admin" } },
     { "source": "/lobby/:path*", "destination": { "service": "admin" } },
-    { "source": "/skapa/:path*", "destination": { "service": "skapa" } },
+    { "source": "/studio/:path*", "destination": { "service": "studio" } },
+    { "source": "/skapa/:path*", "destination": { "service": "studio" } },
     { "source": "/", "destination": { "service": "web", "path": "/" } },
     { "source": "/(.*)", "destination": { "service": "web" } }
   ]

@@ -68,7 +68,7 @@ export const HYDRATED = new Set(['bank', 'material']);
 
 export function defaultRoots({ repo = resolve(HERE, '..', '..', '..'), state = STATE_ROOT, image = IMAGE } = {}) {
   return Object.freeze({
-    nyDealer: state, repo, studioApp: join(repo, 'apps', 'video-studio'), dealerFactory: join(state, 'dealer-factory'), dealerFactoryImage: image.dealerFactory,
+    nyDealer: state, repo, studioApp: join(repo, 'apps', 'studio'), dealerFactory: join(state, 'dealer-factory'), dealerFactoryImage: image.dealerFactory,
     bank: join(state, 'bank', BANKS.bank), material: join(state, 'material'),
   });
 }

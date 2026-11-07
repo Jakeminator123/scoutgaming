@@ -1,7 +1,7 @@
 // V3 table manifests with the standard bank's measured placements, the same values as the recovery folder's
 // manifests (<återställningsmappen>/2026-11-05/ny-dealer/material/). bord-3d-v2 (2026-11-05, 33-bord-3d-v2/
-// manifest.v3.placements.json): bord-3d-v2's coordinates (apps/video-studio/coordinates/tables/bord-3d-v2.json
-// in the VIDEO worktree; landings RMS 0,003 px) with T2's marker adjustment and a contact row. The deep wide
+// manifest.v3.placements.json): bord-3d-v2's coordinates (the former apps/video-studio/coordinates/tables/bord-3d-v2.json
+// in the VIDEO worktree, removed with the manual studio; landings RMS 0,003 px) with T2's marker adjustment and a contact row. The deep wide
 // tables J3 (2026-11-06, 41-djupt-brett-bord/djupt-olivbord-J3.png.v3.json and djupt-nordiskt-bord-J3.png.v3.json,
 // 43-djupt-bord-tryckt/A-oliv-tryckt.png.v3.json): the printed, olive and Nordic tables share geometry, alpha and
 // placement. Its contact row is the rail's lower edge on the felt: everything of the dealer above it stands behind the table.

@@ -87,7 +87,7 @@ jobs:
             services/game/package.json
             apps/speech/package.json
             apps/web/package.json
-            apps/video-studio/package.json
+            apps/studio/package.json
       # Same function as the classifier (tools/ci-changes.mjs), read before any step can fail.
       - name: Read the draft state
         id: draft

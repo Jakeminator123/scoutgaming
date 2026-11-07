@@ -53,8 +53,8 @@ services:
         - packages/director/**
         - packages/studio-registry/server/**
         - apps/admin/lib/**
-        - apps/video-studio/lib/**
-        - apps/video-studio/scene/**
+        - apps/studio/lib/**
+        - apps/studio/scene/**
       ignoredPaths:
         - services/studio-worker/test/**
         - services/studio-worker/README.md

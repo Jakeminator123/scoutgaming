@@ -8,7 +8,7 @@
 //   GET  /admin-app/api/jobs/<id>                   status, steg och filadresserna nedan
 //   GET  /admin-app/api/jobs/<id>/files/<namn>      journal.json, PAKET.md eller artifacts/<fil>, ur privat Blob
 //   POST /admin-app/api/jobs/<id>/cancel            begär avbrytning → 202 {job}
-//   /admin-app/api/jobs/snabb/…                     snabbjobbet (/skapa/snabb): kedjan av jobb, se snabb-api.mjs
+//   /admin-app/api/jobs/snabb/…                     snabbjobbet (/studio/snabb): kedjan av jobb, se snabb-api.mjs
 //   POST /admin-app/api/jobs/<id>/import            bara jobbtjänsten, med servernyckeln: snabbjobbets import (snabb-import-route.mjs)
 import { canonicalStudioJson, StudioStorageError, validateActor, validateStudioScope } from '../../../packages/studio-registry/server/document-contract.mjs';
 import { STUDIO_JOB_KINDS, StudioJobError, isStudioJobFileName, isStudioJobId, studioJobBlobKey, validateStudioJobRequest } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
@@ -48,7 +48,7 @@ function jobsErrorResponse(error) {
   return nativeStudioErrorResponse(error);
 }
 
-/** Adresserna som Admin och /skapa läser jobbets filer genom; aldrig lagrets privata URL. */
+/** Adresserna som Admin och /studio läser jobbets filer genom; aldrig lagrets privata URL. */
 export function studioJobFiles(base, job) {
   return Object.freeze({ journal: `${base}/${job.id}/files/journal.json`, package: `${base}/${job.id}/files/PAKET.md` });
 }

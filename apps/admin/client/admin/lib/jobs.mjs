@@ -1,6 +1,6 @@
 // Studio-jobb från webbläsaren: köa, läsa och avbryta via /admin-app/api/jobs med den inloggade
-// Admin-sessionen (kakan bo_jwt, samma ursprung). Används av Admin och av videostudion (/skapa,
-// apps/video-studio/lib/jobs/client.mjs). Inga importer, så modulen fungerar i båda byggena.
+// Admin-sessionen (kakan bo_jwt, samma ursprung). Används av Admin; Studio (/studio) har sin egen klient för
+// snabbjobbet med samma regler (apps/studio/lib/snabb/client.mjs). Inga importer, så modulen fungerar i båda byggena.
 // Orden följer ordlistan: Jobb, Köat, Körs, Klart, Misslyckades, Avbrutet.
 
 export const STUDIO_JOBS_URL = '/admin-app/api/jobs';

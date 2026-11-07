@@ -1,5 +1,5 @@
 // Snabbjobbet över HTTP (/admin-app/api/jobs/snabb), under samma Admin-session, scope och ursprungsregler som
-// övriga jobbvägar (studio-jobs-api.mjs gör kontrollerna innan anropet når hit). Sidan /skapa/snabb skickar
+// övriga jobbvägar (studio-jobs-api.mjs gör kontrollerna innan anropet når hit). Sidan /studio/snabb skickar
 // namn, beskrivning och foto; servern bygger kedjan (packages/studio-registry/server/snabb-chain.mjs) och
 // köar den som Studio-jobb av typen snabb. Webbläsaren väljer aldrig stegen, och läget ligger i kön.
 //

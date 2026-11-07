@@ -123,7 +123,7 @@ croupier/media/tables/<lager-id>/<sha256>.<format>
 
 ### Utkasten under `croupier/skapa/`
 
-`/skapa` (`apps/video-studio`, www.scoutgaming.tech/skapa) har ett eget prefix i samma privata lager. Den manuella videostudion som skrev dit är borttagen sedan 7 november 2026; prefixet bär de utkast den sparade, och appens lager (`lib/storage`) kan fortfarande läsa och skriva det:
+Studio (`apps/studio`, www.scoutgaming.tech/studio; till 7 november 2026 `/skapa`) har ett eget prefix i samma privata lager. Prefixet behåller ytans gamla namn, eftersom nycklarna är lagrade data. Den manuella videostudion som skrev dit är borttagen sedan 7 november 2026; prefixet bär de utkast den sparade, och appens lager (`lib/storage`) kan fortfarande läsa och skriva det:
 
 ```text
 croupier/skapa/media/<sha256>.<format>                 mediebytes, oföränderliga, en nyckel per innehåll
@@ -136,7 +136,7 @@ croupier/skapa/runway/<ÅÅÅÅ-MM-DD>/usage.json          dagens Runway-förbru
 - Allt under prefixet är verktygsutkast, aldrig produktens register: Neon är fortfarande registret, och inget här publiceras, spelas upp i lobbyn eller räknas som godkänt material. Material når produkten bara genom uppladdning i Admin. Inget på Vercel skriver dit längre (medievägen bara läser); en gallring av utkasten är ett eget beslut med eget mandat.
 - Sökvägskontraktet för produkten (`validatePrivateMedia` i `packages/studio-registry/server/private-media-contract.mjs`) godtar bara `croupier/media/`. Studio och spelmotorn kan därför varken läsa, publicera eller radera studions objekt, och papperskorgen och raderingsflödena når dem aldrig. Studion använder `@vercel/blob` direkt med samma regler: privat åtkomst, ingen slumpad ändelse, ingen överskrivning av media och etag (`ifMatch`) för JSON.
 - `tools/check-environments.mjs` räknar prefixet som en egen post bredvid rollerna, inte som utanför kontraktet. `tools/blob-mirror.mjs` speglar det som allt annat i lagret.
-- Nycklarna och skrivreglerna står i `apps/video-studio/lib/storage/keys.mjs` och [appens README](../../apps/video-studio/README.md#3-lagret-under-croupierskapa).
+- Nycklarna och skrivreglerna står i `apps/studio/lib/storage/keys.mjs` och [appens README](../../apps/studio/README.md#3-lagret-under-croupierskapa).
 
 ### Studio-jobben under `croupier/jobs/` och filmbanken under `croupier/bank/`
 

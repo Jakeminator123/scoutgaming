@@ -6,8 +6,8 @@ import { standardbordsfil } from '../pipelines/snabblage/lib/scen.mjs';
 import { applyTableStandard, TABLE_STANDARD, tableContourFor } from '../../../packages/presentation/contracts/table-standard.mjs';
 import { defaultCompositionSettings } from '../../../packages/presentation/contracts/composition-settings.mjs';
 import { stageGeometry, tableRect } from '../../../packages/presentation/compositor/geometry.js';
-import { getTableGeometry } from '../../../apps/video-studio/lib/coordinates/table-geometry.mjs';
-import { validateTable } from '../../../apps/video-studio/lib/coordinates/validate.mjs';
+import { getTableGeometry } from '../../../apps/studio/lib/coordinates/table-geometry.mjs';
+import { validateTable } from '../../../apps/studio/lib/coordinates/validate.mjs';
 import { J3_PLACEMENT } from '../../../apps/admin/test/fixtures/table-standard-manifests.mjs';
 
 const ID = '00000000-0000-0000-0000-000000000000', media = { width: 2048, height: 928 };

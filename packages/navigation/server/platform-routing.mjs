@@ -10,16 +10,15 @@ import {canonicalPlatformPath, PLATFORM_SOCKET_ENDPOINTS, movingWorkerSocketPath
 export {canonicalPlatformPath, PLATFORM_SOCKET_ENDPOINTS} from '../../server-transport/paths.mjs';
 export {exactPlatformOrigin, platformConfiguration} from '../../server-transport/configuration.mjs';
 
-// Admin's technical mount and its two aliases on the public origin: the API address /api/admin/<rest> and
-// the mount before 2026-11-07, /studio/<rest>. vercel.json sets the request path to the mount before Next
-// sees it (services.admin.routes); routing accepts the aliases too, so one table applies to every spelling
-// (docs/operations/CLOUD-DELIVERY.md, Admins adresser).
+// Admin's technical mount and its alias on the public origin: the API address /api/admin/<rest>. vercel.json
+// sets the request path to the mount before Next sees it (services.admin.routes); routing accepts the alias
+// too, so one table applies to both spellings (docs/operations/CLOUD-DELIVERY.md, Admins adresser). The mount
+// before 2026-11-07, /studio, is no alias any more: /studio is Studio (apps/studio), and the Studio app itself
+// redirects Admin's old paths under it to /admin-app.
 export const ADMIN_MOUNT = '/admin-app';
 export const ADMIN_API_PATH = '/api/admin';
-export const RETIRED_ADMIN_MOUNT = '/studio';
 export function adminMountPath(pathname) {
   if (typeof pathname !== 'string') return pathname;
-  if (pathname === RETIRED_ADMIN_MOUNT || pathname.startsWith(`${RETIRED_ADMIN_MOUNT}/`)) return ADMIN_MOUNT + pathname.slice(RETIRED_ADMIN_MOUNT.length);
   if (pathname === ADMIN_API_PATH || pathname.startsWith(`${ADMIN_API_PATH}/`)) return `${ADMIN_MOUNT}/api${pathname.slice(ADMIN_API_PATH.length)}`;
   return pathname;
 }

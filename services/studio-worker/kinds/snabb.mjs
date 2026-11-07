@@ -1,4 +1,4 @@
-// Jobbtypen snabb: ett steg i ett snabbjobb (/skapa/snabb), en dealer ur ett foto och/eller en beskrivning.
+// Jobbtypen snabb: ett steg i ett snabbjobb (/studio/snabb), en dealer ur ett foto och/eller en beskrivning.
 // Studio köar kedjan (packages/studio-registry/server/snabb-chain.mjs) och kön kör stegen i ordning
 // (lib/queue.mjs: ett jobb hämtas först när jobbet i `efter` har lyckats). Stegen kör snabblägets bibliotek
 // genom samma stegprocess och förutsättningar som jobbtypen snabblage (createStepRunner i kinds/snabblage.mjs):

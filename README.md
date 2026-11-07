@@ -14,7 +14,7 @@ documentation starts in [START-HERE.md](START-HERE.md); current state is in
 | Address | For | Served by |
 | --- | --- | --- |
 | `/admin` | Staff: dealers, clips, templates, companies, rooms, operations | `apps/admin` on Vercel (`/admin-app` is its technical basePath) |
-| `/skapa` | Staff: Ny dealer (a dealer from a photo or a description); the manual video studio is removed | `apps/video-studio` on Vercel (service `skapa`) |
+| `/studio` | Staff: Studio, the creation surface: Ny dealer (a dealer from a photo or a description); the manual video studio is removed; `/skapa` and `/snabb` redirect here | `apps/studio` on Vercel (service `studio`) |
 | `/partner` | A company's own staff and rooms | `apps/admin` |
 | `/lobby`, `/game?game=…`, `/play/{game}` | Players | `apps/admin` (lobby) and `apps/web` (game shell) |
 | Game engine, `/api/table` | Rules, cards, wallet | `services/game` on Render `croupier-v3` |
@@ -31,7 +31,7 @@ what Render (and the GPU hosts) run, `packages/` is code both sides import.
 | --- | --- | --- |
 | [`apps/admin/`](apps/admin/README.md) | Admin, partner portal, lobby and their APIs (Next.js, basePath `/admin-app`) | Vercel service `admin` in `vercel.json` |
 | [`apps/web/`](apps/web/README.md) | Landing page, game shell `/game` and the ingress middleware to the engine | Vercel service `web` |
-| [`apps/video-studio/`](apps/video-studio/README.md) | `/skapa`: the Ny dealer page and the library (Runway recipes, V3 manifests, geometry, storage) the snabblage steps in `services/studio-worker` load; the manual video studio is removed | Vercel service `skapa` in `vercel.json` |
+| [`apps/studio/`](apps/studio/README.md) | Studio on `/studio`: the Ny dealer page and the library (Runway recipes, V3 manifests, geometry, storage) the snabblage steps in `services/studio-worker` load; the manual video studio is removed | Vercel service `studio` in `vercel.json` |
 | `apps/speech/` | Speech/WebSocket ingress (one Node entrypoint) | Vercel service `speech` |
 | [`services/game/`](services/game/README.md) | Authoritative game engine; `public/` is the game client source the web build copies | Render `croupier-v3`, built by `ops/cloud/Dockerfile.game` |
 | [`services/openclaw/`](services/openclaw/README.md) | Director service and OpenClaw Gateway image (speech chain, paused) | Render `croupier-lab-director`, `croupier-lab-openclaw` |

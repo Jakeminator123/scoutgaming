@@ -98,7 +98,10 @@ test('the four public web media reads allow anonymous crawlers only through auth
 test('old Render document bookmarks redirect to canonical UI without forwarding credentials or accepting APIs', () => {
   const direct=url=>({url,method:'GET',headers:{host:'isolated.onrender.com'}});
   assert.equal(vercelIngressRequest(direct('/blackjack?dealer=astrid&presentation=local&launch=private&token=secret'),ingress).redirect,'https://preview.example.test/game?dealer=astrid&presentation=local');
-  assert.equal(vercelIngressRequest(direct('/studio/activity'),ingress).redirect,'https://preview.example.test/studio/activity');
+  // Admin's mount before 2026-11-07 leads to Admin's mount, never to Studio on /studio.
+  assert.equal(vercelIngressRequest(direct('/studio/activity'),ingress).redirect,'https://preview.example.test/admin-app/activity');
+  assert.equal(vercelIngressRequest(direct('/studio/administration'),ingress).redirect,'https://preview.example.test/admin-app/administration');
+  for(const path of ['/studio','/studio/'])assert.equal(vercelIngressRequest(direct(path),ingress).redirect,'https://preview.example.test/admin',path);
   assert.equal(vercelIngressRequest(direct('/v2?dealer=amira&rehearsal=1'),ingress).redirect,'https://preview.example.test/v2?dealer=amira&rehearsal=1');
   assert.equal(vercelIngressRequest(direct('/casino.html?dealer=astrid&rehearsal=1&operator=sg-test'),ingress).redirect,'https://preview.example.test/play?dealer=astrid&rehearsal=1');
   for(const path of ['/bo','/bo/','/bo/index.html'])assert.equal(vercelIngressRequest(direct(`${path}?token=secret`),ingress).redirect,'https://preview.example.test/admin/system?flik=drift');
@@ -359,7 +362,7 @@ test('game-only gateway keeps the Web-backed Vercel session check and misdirects
       const req = httpRequest({ host: '127.0.0.1', port: gateway.address().port, method: 'GET', path: '/studio', headers: { host: 'isolated.onrender.com' } }, res => { res.resume(); res.on('end', () => resolve(res)); });
       req.on('error', reject); req.end();
     });
-    assert.equal(direct.statusCode, 307); assert.equal(direct.headers.location, 'https://preview.example.test/studio', 'old Render bookmarks still lead to the canonical UI');
+    assert.equal(direct.statusCode, 307); assert.equal(direct.headers.location, 'https://preview.example.test/admin', 'old Render bookmarks still lead to the canonical UI (Admin, not Studio on /studio)');
   } finally {
     for (const server of servers.reverse()) { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
   }
