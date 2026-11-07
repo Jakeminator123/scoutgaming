@@ -26,18 +26,20 @@
 // lutning är inte orsaken: filmbankens egen block_03 mäter 1,000 i alla VILA- och REDO-rutor (hjässa→reling 583–587), och
 // mittrutorna mäts inte längre (där vrids huvudet och huvudmåtten avviker upp till 5 % också hos Vera och Robot).
 //
-// Version 4 (Empa 2026-11-07, granskningen i scoutgaming-recovery/2026-11-07/ny-dealer/empa/README.md): varje ände mäts
-// mot den pose klippet ska ha där (klippPoser: -iv VILA→VILA, -i VILA→REDO, bas REDO→REDO, -v REDO→VILA, vilor och gest
-// VILA→VILA, till/från bord bara VILA-änden), inte mot den av VILA och REDO som råkar ligga närmast. I VILA-änden prövas
-// också axlarnas bredd och hjässans rad (inramning.mjs andeMot): aleph2 låser bara blockets första ruta, och ett klipp som
-// börjar eller slutar mitt i ett block har en smalare VILA (Empa: axlarna −3 till −9 %, hjässan upp till 9 px fel) fast
-// scaleBetween och hjässa→reling ligger inom 2 %. Vilorna, gesten, talkroppen, till/från bord och blockens första rutor
-// ligger inom ±0,6 % och 4 px.
+// Version 4 (Empa 2026-11-07): varje ände mäts mot den pose klippet ska ha där (klippPoser: -iv VILA→VILA, -i VILA→REDO,
+// bas REDO→REDO, -v REDO→VILA, vilor och gest VILA→VILA, till/från bord bara VILA-änden), inte mot den av VILA och REDO
+// som råkar ligga närmast, och efter spelets passning (inramning.mjs passningSkala, andeMot): skalan mäts i klippets
+// första VILA-ände och är konstant i klippet (REDO→REDO lånar -v-syskonets), identitet inom dödzonen och omätt utanför
+// 0,95–1,05. Det som fälls är det passningen inte kan rätta: hjässa→reling mer än 2,5 % eller hjässans rad mer än 10 px
+// fel i en ände efter passningen, och en passning som spelet inte tar. Kalibrerat på Empas klipp i spelet (inga
+// storleks- eller lägeshopp, scoutgaming-recovery/2026-11-07/ny-dealer/empa/spel/README.md): alla 45 friade, Veras 37
+// och Robots 70 också; hennes första block_03 (växte 4–7 %) fälls i pos5-iv och pos5-i. Axelbredden (armbågarnas
+// läge) står bara som upplysning.
 import { existsSync, readdirSync } from 'node:fs';
 import { rename, rm } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { keyAlpha } from '../../../../../packages/presentation/contracts/clip-fit-measure.mjs';
-import { FILMBANK_BORDSKANT, KORRIGERING_TAK, RELING_FONSTER, SKALA_GRANS, andeMot, flyttaRutor, fyllReling, kroppAv, kroppIBild, relingAv, relingsKorrigering, skalaMot } from './inramning.mjs';
+import { FILMBANK_BORDSKANT, KORRIGERING_TAK, RELING_FONSTER, PASSNING_SKALA, SKALA_GRANS, andeMot, flyttaRutor, fyllReling, passningSkala, kroppAv, kroppIBild, relingAv, relingsKorrigering, skalaMot } from './inramning.mjs';
 import { TILLBORD } from './tillbord.mjs';
 import { copyInto, r1, run, sha256File } from './util.mjs';
 
@@ -180,11 +182,15 @@ export function klippPoser(fil) {
  * den sämsta änden avgör. Svarar { skala, avvikelse, hjassaReling?, ruta (den sämsta änden), rutor (mätta ändar),
  * andar: [{ruta, skala, avvikelse, hjassaReling?}] } eller null när ingen ände gick att mäta.
  */
-export function skalaIAndar(kroppar, andar, { posRef = null } = {}) {
-  // En ände med känd pose (VILA eller REDO) och en referens för den mäts mot just den posen (version 4, andeMot); 'tom'
-  // (till/från bords tomma ände) mäts inte; annars mot den närmaste av referenserna (version 3, skalaMot).
+export function skalaIAndar(kroppar, andar, { posRef = null, lanad = null } = {}) {
+  // Spelets passning (version 4, passningSkala): mätt i klippets första VILA-ände och konstant i klippet. Ett klipp utan
+  // VILA-ände (REDO→REDO) lånar som i spelet ett syskons (lanad: -v-klippets passning, kontrolleraLeverans), annars
+  // identitet. Ändarna mäts efter passningen, var och en mot sin pose (andeMot); 'tom' (till/från bords tomma ände) mäts
+  // inte; en ände utan känd pose eller referens mäts mot den närmaste av referenserna (version 3, skalaMot).
+  const passAnde = posRef?.VILA ? andar.find(a => a.pose === 'VILA' && a.kropp) : null;
+  const pass = passAnde ? passningSkala(posRef.VILA, passAnde.kropp) : lanad?.skala ? { ...lanad } : null;
   const matta = andar.filter(a => a.pose !== 'tom').map(a => {
-    if (a.pose && posRef?.[a.pose]) { const m = andeMot(posRef[a.pose], a.kropp, a.pose); return m && { ruta: a.ruta, ...m }; }
+    if (a.pose && posRef?.[a.pose]) { const m = andeMot(posRef[a.pose], a.kropp, a.pose, { skala: pass?.skala ?? 1 }); return m && { ruta: a.ruta, ...m }; }
     const s = skalaMot(kroppar, [a.kropp]);
     if (!s) return null;
     const { rutor: _, ...rest } = s;
@@ -197,40 +203,48 @@ export function skalaIAndar(kroppar, andar, { posRef = null } = {}) {
   // Ändar mätta mot sin pose: felen per ände, och bedomKlipp fäller på dem.
   // En ände utan referens för sin pose (mätt som i version 3) fälls på skalan som förut.
   if (matta.some(a => Array.isArray(a.fel))) {
-    ut.fel = matta.flatMap(a => (Array.isArray(a.fel) ? (a.fel.length ? [`${a.pose}-änden i ruta ${a.ruta} avviker från ${a.pose}: ${a.fel.join(', ')}`] : [])
-      : a.avvikelse > SKALA_GRANS ? [skalaText(a, SKALA_GRANS)] : []));
+    // En passning som spelet inte tar (skalan utanför 0,95–1,05): klippet spelas opassat.
+    ut.fel = [...(pass?.omatt && passAnde ? [`passningen mäter skalan ${pass.matt} i VILA-änden i ruta ${passAnde.ruta}, utanför ${PASSNING_SKALA.join('–')}: spelet passar inte klippet`] : []),
+      ...matta.flatMap(a => (Array.isArray(a.fel) ? (a.fel.length ? [`${a.pose}-änden i ruta ${a.ruta} avviker från ${a.pose}: ${a.fel.join(', ')}`] : [])
+        : a.avvikelse > SKALA_GRANS ? [skalaText(a, SKALA_GRANS)] : []))];
   }
+  if (pass) ut.passning = { ...pass, ...(passAnde ? { ruta: passAnde.ruta } : { lanad: true }) };
   return ut;
 }
 
 /** Skalan i klippets första och sista ruta, varje ände mot sin pose när den är känd (null utan referenser eller utan mätbar dealer). */
-async function skalaIKlipp(ctx, file, rutor, kroppar, nara, { posRef = null, poser = null } = {}) {
+async function skalaIKlipp(ctx, file, rutor, kroppar, nara, { posRef = null, poser = null, lanad = null } = {}) {
   if (!kroppar?.length || !rutor) return null;
-  if (rutor === 1) return skalaIAndar(kroppar, [{ ruta: 0, pose: poser?.[0] ?? null, kropp: await kroppIBild(ctx, file, { nara }).catch(() => null) }], { posRef });
+  if (rutor === 1) return skalaIAndar(kroppar, [{ ruta: 0, pose: poser?.[0] ?? null, kropp: await kroppIBild(ctx, file, { nara }).catch(() => null) }], { posRef, lanad });
   // Ändarna i ett avkodningspass (full upplösning, som spelets mätning).
   const at = [0, rutor - 1], ruta = W * H * 3;
   const { stdout } = await run(ctx.tools.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-i', file, '-vf', `select=${at.map(n => `eq(n\\,${n})`).join('+')},scale=${W}:${H}:flags=area`,
     '-fps_mode', 'passthrough', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { binary: true, maxBuffer: ruta * at.length + 1024 });
-  return skalaIAndar(kroppar, at.slice(0, Math.floor(stdout.length / ruta)).map((n, i) => ({ ruta: n, pose: poser?.[i] ?? null, kropp: kroppAv(stdout.subarray(i * ruta, (i + 1) * ruta), { nara }) })), { posRef });
+  return skalaIAndar(kroppar, at.slice(0, Math.floor(stdout.length / ruta)).map((n, i) => ({ ruta: n, pose: poser?.[i] ?? null, kropp: kroppAv(stdout.subarray(i * ruta, (i + 1) * ruta), { nara }) })), { posRef, lanad });
 }
 
 /**
  * Mätningarna i ett klipp: bakgrunden per ruta, bordskanten var GLID_STEG:e ruta och skalan mot referenserna. poser:
  * klippets start- och slutpose (förval ur filnamnet, klippPoser; omgörningens kandidater anger dem själva).
  */
-async function matKlippet(ctx, file, { vila = null, kroppar = [], posRef = null, poser = klippPoser(file) } = {}) {
+async function matKlippet(ctx, file, { vila = null, kroppar = [], posRef = null, poser = klippPoser(file), lanad = null, utanSkala = false } = {}) {
   const nara = vila ?? FILMBANK_BORDSKANT;
   const bakgrund = await bakgrundPerRuta(ctx, file);
   const reling = await relingPerRuta(ctx, file, { nara });
   // Skalan är ett tillägg: går den inte att avkoda prövas den inte (bakgrunden och bordskanten avgör då ensamma).
-  const skala = await skalaIKlipp(ctx, file, bakgrund.length, kroppar, nara, { posRef, poser }).catch(() => null);
+  const skala = utanSkala ? null : await skalaIKlipp(ctx, file, bakgrund.length, kroppar, nara, { posRef, poser, lanad }).catch(() => null);
   return { bakgrund, reling, skala };
 }
+/** REDO→REDO: klippets passning lånas av ett syskon i spelet, så korrigeringen (som inte ser syskonen) prövar inte skalan. */
+const redoRedo = poser => poser?.[0] === 'REDO' && poser?.[1] === 'REDO';
 
-/** Ett klipp (mp4) eller en bild (png): mätt och bedömt. vila = VILA:s bordskant (null = bara inom klippet), kroppar = skalans referenser. */
-export async function kontrolleraKlipp(ctx, file, { vila = null, kroppar = [], posRef = null, poser = klippPoser(file), ...opts } = {}) {
+/**
+ * Ett klipp (mp4) eller en bild (png): mätt och bedömt. vila = VILA:s bordskant (null = bara inom klippet), kroppar och
+ * posRef = skalans referenser, lanad = ett syskons passning för ett klipp utan VILA-ände (kontrolleraLeverans).
+ */
+export async function kontrolleraKlipp(ctx, file, { vila = null, kroppar = [], posRef = null, poser = klippPoser(file), lanad = null, ...opts } = {}) {
   try {
-    return { version: KLIPPKONTROLL_VERSION, ...bedomKlipp({ ...(await matKlippet(ctx, file, { vila, kroppar, posRef, poser })), vila }, opts) };
+    return { version: KLIPPKONTROLL_VERSION, ...bedomKlipp({ ...(await matKlippet(ctx, file, { vila, kroppar, posRef, poser, lanad })), vila }, opts) };
   } catch (error) {
     return { version: KLIPPKONTROLL_VERSION, godkand: false, matfel: true, fel: [`gick inte att mäta: ${String(error?.message ?? error).slice(0, 160)}`] };
   }
@@ -246,7 +260,7 @@ export async function kontrolleraKlipp(ctx, file, { vila = null, kroppar = [], p
 export async function korrigeraKlipp(ctx, fil, { vila = null, kroppar = [], posRef = null, poser = klippPoser(fil), original = null, tak = KORRIGERING_TAK } = {}) {
   const sha256Fore = sha256File(fil), bas = { fil: basename(fil), version: KORRIGERING_VERSION, vila, sha256Fore };
   let matt;
-  try { matt = await matKlippet(ctx, fil, { vila, kroppar, posRef, poser }); }
+  try { matt = await matKlippet(ctx, fil, { vila, kroppar, posRef, poser, utanSkala: redoRedo(poser) }); }
   catch (error) { return { ...bas, status: 'nekad', orsak: `gick inte att mäta: ${String(error?.message ?? error).slice(0, 160)}`, kontroll: null, sha256: sha256Fore }; }
   const fore = bedomKlipp({ ...matt, vila });
   const kontroll = { version: KLIPPKONTROLL_VERSION, ...fore };
@@ -260,7 +274,8 @@ export async function korrigeraKlipp(ctx, fil, { vila = null, kroppar = [], posR
   const tmp = `${fil}.korr.mp4`;
   try {
     await flyttaRutor(ctx, fil, tmp, k.ty);
-    const efter = await kontrolleraKlipp(ctx, tmp, { vila, kroppar, posRef, poser });
+    const efter = redoRedo(poser) ? { version: KLIPPKONTROLL_VERSION, ...bedomKlipp({ ...(await matKlippet(ctx, tmp, { vila, kroppar, utanSkala: true })), vila }) }
+      : await kontrolleraKlipp(ctx, tmp, { vila, kroppar, posRef, poser });
     if (!efter.matfel && efter.rutor !== matt.bakgrund.length) throw new Error(`omkodningen gav ${efter.rutor} rutor, inte ${matt.bakgrund.length}`);
     if (!efter.godkand) { await rm(tmp, { force: true }); return nekad(`flyttad ${k.min}…${k.max} px men underkänd ändå: ${efter.fel.join('; ')}`); }
     if (original && !existsSync(original)) await copyInto(fil, original);
@@ -366,18 +381,29 @@ export function leveransKlipp(dealerDir, dirs = ['admin_export/klipp', 'vila', '
  * Kontrollen över dealerns levererade klipp. Ett klipp mäts en gång per innehåll (sha256) och VILA-rad: tidigare
  * (delsteg.json klippkontroll.klipp) återanvänds, så ett nytt försök efter omgor mäter bara de omgjorda klippen. Ett
  * mätfel (ffmpeg) sparas inte som resultat utan mäts om nästa gång. referens: vilaReferens (annars mäts VILA här).
+ * Ett klipp utan VILA-ände (REDO→REDO, pos5) mäts efter sitt -v-syskons passning (pos5-v, som spelet lånar den av;
+ * clip-fit-measurement.mjs borrowFromSiblings), och dess rad återanvänds bara när syskonet är detsamma (lanadSha).
  * Svarar { vila, klipp: {rel: {sha256, …bedömning}}, underkanda: [rel], rader: [text] }.
  */
 export async function kontrolleraLeverans(ctx, { dealerDir, vilaPng, tidigare = null, nara = FILMBANK_BORDSKANT, referens = null }) {
   const ref = referens ?? await vilaReferens(ctx, vilaPng, { nara });
   const vila = ref.vila;
-  const klipp = {};
-  for (const { rel, fil } of leveransKlipp(dealerDir)) {
-    const sha256 = sha256File(fil), gammal = tidigare?.klipp?.[rel];
+  const klipp = {}, filer = leveransKlipp(dealerDir), shaAv = {};
+  // Först klippen med en VILA-ände, sedan REDO→REDO (som lånar ett syskons passning).
+  const ordning = [...filer.filter(f => !redoRedo(klippPoser(f.rel))), ...filer.filter(f => redoRedo(klippPoser(f.rel)))];
+  for (const { rel, fil } of ordning) {
+    const sha256 = shaAv[rel] = sha256File(fil), gammal = tidigare?.klipp?.[rel];
     const scen = rel.startsWith('scen/');
-    klipp[rel] = gammal && !gammal.matfel && gammal.sha256 === sha256 && gammal.version === KLIPPKONTROLL_VERSION && tidigare.vila === vila && Boolean(gammal.scen) === scen ? gammal
-      : { sha256, ...await (scen ? kontrolleraScenklipp(ctx, fil, ref) : kontrolleraKlipp(ctx, fil, ref)) };
+    const syskon = redoRedo(klippPoser(rel)) ? rel.replace(/\.mp4$/, '-v.mp4') : null;
+    const lanad = syskon && klipp[syskon]?.skala?.passning?.ruta !== undefined ? klipp[syskon].skala.passning : null;
+    const lanadSha = lanad ? shaAv[syskon] : null;
+    const samma = gammal && !gammal.matfel && gammal.sha256 === sha256 && gammal.version === KLIPPKONTROLL_VERSION && tidigare.vila === vila && Boolean(gammal.scen) === scen
+      && (!syskon || (Object.hasOwn(gammal, 'lanadSha') && gammal.lanadSha === lanadSha));
+    klipp[rel] = samma ? gammal
+      : { sha256, ...(syskon ? { lanadSha } : {}), ...await (scen ? kontrolleraScenklipp(ctx, fil, ref) : kontrolleraKlipp(ctx, fil, { ...ref, lanad })) };
   }
+  // Leveransens ordning tillbaka (raderna och de underkända i samma ordning som filerna).
+  for (const { rel } of filer) { const rad = klipp[rel]; delete klipp[rel]; klipp[rel] = rad; }
   const underkanda = Object.keys(klipp).filter(rel => !klipp[rel].godkand);
   return { vila, klipp, underkanda, rader: underkanda.map(rel => `${klippNamn(rel)}: ${klipp[rel].fel.join('; ')}`), at: new Date().toISOString() };
 }

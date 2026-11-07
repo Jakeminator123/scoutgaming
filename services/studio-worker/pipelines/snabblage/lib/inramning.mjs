@@ -245,22 +245,25 @@ export function kroppAv(rgb, { nara = FILMBANK_BORDSKANT } = {}) {
   return { ...m, rail, crownToRail: rail === null ? null : rail - m.crown, axlar: kroppsbredd(rgb, m.crown + AXEL_RAD) };
 }
 
-// ---- Klippens ändar mot sin pose (klippkontroll v4, Empa 2026-11-07) ------------------------------------------------
-// aleph2 låser bara blockets första ruta till VILA. Ett klipp som börjar eller slutar mitt i ett block hamnar i blockets
-// egen, smalare VILA (Empas granskning, scoutgaming-recovery/2026-11-07/ny-dealer/empa/README.md): axlarna 3–9 % smalare
-// och hjässan upp till 10 px fel, medan spelets scaleBetween och hjässa→reling ligger inom 2 %. Axlarnas bredd och hjässans
-// rad är därför med i VILA-ändarna. I REDO (dealern vid skon) når armen in i axelraden och huvudet är vridet mot skon, så
-// där prövas bara hjässa→reling.
-/** Axlarnas rad, i källpixlar under hjässan (Empas granskning: huvudet 130 px under, axlarna 330 px under). */
+// ---- Klippens ändar mot sin pose, efter spelets passning (klippkontroll v4, Empa 2026-11-07) ------------------------
+// Spelet passar varje klipp mot grundloopen (passning.mjs, packages/presentation clip-fit-measure.mjs): skalan
+// (scaleBetween) och förskjutningen mäts i klippets VILA-ände (VILA först: i starten, annars i slutet), är konstanta i
+// klippet och blir identitet inom dödzonen (FIT_DEAD_ZONE, 2,5 %); utanför PASSNING_SKALA (0,95–1,05) blir klippet omätt
+// och spelas utan passning. Kontrollen räknar därför med den passningen och mäter det den inte kan rätta: avvikelsen som
+// blir kvar i klippets ändar (restavvikelsen) mot den pose klippet ska ha där, och en passning som spelet inte tar.
+// Empas klipp i spelet (scoutgaming-recovery/2026-11-07/ny-dealer/empa/spel/README.md): inga storleks- eller lägeshopp
+// vid klippbytena, huvudet på samma plats ± 5 px (i en scen på 1080 rader, 9 källpixlar). Axelbredden mäter armarnas och
+// armbågarnas läge (Empas VILA har armbågarna utåt; kroppens bredd 200–330 px under hjässan avviker 2–20 % i ändar som
+// ser rätt ut i spelet) och står bara som upplysning.
+/** Axlarnas rad, i källpixlar under hjässan (Empas granskning: huvudet 130 px under, axlarna 330 px under). Upplysning. */
 export const AXEL_RAD = 330;
+/** Skalan som spelets passning godtar (passning.mjs PASSNING_GRANS.skala); utanför blir klippet omätt i spelet. */
+export const PASSNING_SKALA = Object.freeze([0.95, 1.05]);
 /**
- * Axlarnas bredd mot VILA: högst 3 %. Empas rena ändar (vilor, gest, talkropp, till/från bord, blockens första rutor) ligger
- * inom ±0,6 % och hennes ändar med synliga hopp på −3,2 till −8,8 %; Veras godkända och publicerade klipp når −2,6 % (flip,
- * pos1–pos2), så 2,5 % (skalans gräns) skulle fälla sex av dem.
+ * Hjässans rad över relingen efter passningen, i källpixlar: högst 10. Empas klipp som ser rätt ut i spelet har högst 9
+ * (pos6-iv och pos6-v slut, flip start), vilket är 5 px i spelets scen på 1080 rader.
  */
-export const AXEL_GRANS = 0.03;
-/** Hjässans rad mot posen, i källpixlar: Empas rena ändar högst 4 px, de med hopp 6–12 px. */
-export const HJASSA_GRANS = 6;
+export const HJASSA_GRANS = 10;
 /**
  * Kroppens bredd vid en rad: dealerns längsta förgrundssträcka (spelets nyckel, alfa > 0,5; glapp högst 3 px) i bildens
  * mitt (18,5–81,5 % av bredden, som measureFrame), i medel över raden ± 5. null utanför bilden.
@@ -280,27 +283,34 @@ export function kroppsbredd(rgb, rad, { w = W, h = H } = {}) {
   return Math.round(summa / 11 * 10) / 10;
 }
 /**
- * En klippände mot den pose klippet ska ha där (VILA eller REDO; ref = posens kroppAv, k = ändens). VILA: spelets
- * scaleBetween, hjässa→reling och axlarnas bredd inom 2,5 % och hjässans rad inom HJASSA_GRANS px. REDO: hjässa→reling
- * inom 2,5 %. Svarar { pose, skala, hjassaReling, axlar (kvot), hjassaPx (positiv = lägre över relingen), avvikelse (största kvoten), fel:
- * [text] } eller null utan mått.
+ * Spelets passning för ett klipp, ur kroppsmåtten i dess VILA-ände mot VILA (grundloopens första ruta): { matt (scaleBetween),
+ * skala (den som spelet sätter: 1 inom dödzonen), omatt (utanför PASSNING_SKALA: spelet passar inte klippet) }, eller
+ * identitet när ingen VILA-ände är mätt (REDO→REDO: spelet lånar ett syskons, som kontrollen inte ser).
  */
-export function andeMot(ref, k, pose, { skalaGrans = SKALA_GRANS, axelGrans = AXEL_GRANS, hjassaGrans = HJASSA_GRANS } = {}) {
+export function passningSkala(vila, k, { dodzon = FIT_DEAD_ZONE.scale, grans = PASSNING_SKALA } = {}) {
+  const s = vila && k ? scaleBetween(vila, k).scale : NaN;
+  if (!Number.isFinite(s)) return { matt: null, skala: 1, omatt: false };
+  const omatt = s < grans[0] || s > grans[1];
+  return { matt: Math.round(s * 10000) / 10000, skala: omatt || Math.abs(s - 1) < dodzon ? 1 : Math.round(s * 10000) / 10000, omatt };
+}
+/**
+ * En klippände mot den pose klippet ska ha där (VILA eller REDO; ref = posens kroppAv, k = ändens), efter spelets passning
+ * med skalan `skala` (passningSkala; ankaret är relingen, så hjässans rad mäts över relingen). Fälls när hjässa→reling
+ * avviker mer än 2,5 % eller (i VILA) hjässans rad mer än HJASSA_GRANS px. Svarar { pose, skala (scaleBetween före
+ * passningen), passning, hjassaReling, axlar (upplysning), hjassaPx (positiv = lägre), avvikelse, fel: [text] } eller null.
+ */
+export function andeMot(ref, k, pose, { skala: passning = 1, skalaGrans = SKALA_GRANS, hjassaGrans = HJASSA_GRANS } = {}) {
   if (!ref || !k) return null;
-  const r4 = v => Math.round(v * 10000) / 10000, pct = v => `${v > 1 ? '+' : '−'}${(Math.abs(v - 1) * 100).toFixed(1).replace('.', ',')} %`;
-  const s = scaleBetween(ref, k).scale, h = ref.crownToRail > 0 && k.crownToRail > 0 ? ref.crownToRail / k.crownToRail : null;
-  // Hjässans rad mot relingen (så att en lodrät förskjutning, som korrigeringen tar, inte räknas två gånger); utan reling
-  // bildens rad.
-  const ax = ref.axlar > 0 && k.axlar > 0 ? k.axlar / ref.axlar : null;
-  const dy = ref.crownToRail > 0 && k.crownToRail > 0 ? ref.crownToRail - k.crownToRail : Number.isFinite(k.crown) && Number.isFinite(ref.crown) ? k.crown - ref.crown : null;
+  const r4 = v => Math.round(v * 10000) / 10000;
+  const s = scaleBetween(ref, k).scale, c2r = k.crownToRail > 0 ? k.crownToRail * passning : null;
+  const h = ref.crownToRail > 0 && c2r ? ref.crownToRail / c2r : null;
+  const ax = ref.axlar > 0 && k.axlar > 0 ? (k.axlar * passning) / ref.axlar : null;
+  const dy = ref.crownToRail > 0 && c2r ? Math.round(ref.crownToRail - c2r) : Number.isFinite(k.crown) && Number.isFinite(ref.crown) ? k.crown - ref.crown : null;
   const vila = pose === 'VILA', fel = [];
-  if (vila && Number.isFinite(s) && Math.abs(s - 1) > skalaGrans) fel.push(`skalan ${r4(s)} (högst ± ${r1p(skalaGrans)} %)`);
-  if (h !== null && Math.abs(h - 1) > skalaGrans) fel.push(`hjässa→reling ${r4(h)} (högst ± ${r1p(skalaGrans)} %)`);
-  if (vila && ax !== null && Math.abs(ax - 1) > axelGrans) fel.push(`axlarna ${pct(ax)} (högst ± ${r1p(axelGrans)} %)`);
-  if (vila && dy !== null && Math.abs(dy) > hjassaGrans) fel.push(`hjässan ${Math.abs(dy)} px ${dy > 0 ? 'lägre' : 'högre'} (högst ${hjassaGrans})`);
-  const avvikelse = Math.max(h === null ? 0 : Math.abs(h - 1), vila && Number.isFinite(s) ? Math.abs(s - 1) : 0, vila && ax !== null ? Math.abs(ax - 1) : 0);
-  return { pose, skala: Number.isFinite(s) ? r4(s) : null, ...(h === null ? {} : { hjassaReling: r4(h) }), ...(ax === null ? {} : { axlar: r4(ax) }),
-    ...(dy === null ? {} : { hjassaPx: dy }), avvikelse: r4(avvikelse), fel };
+  if (h !== null && Math.abs(h - 1) > skalaGrans) fel.push(`hjässa→reling ${r4(h)} efter passningen (högst ± ${r1p(skalaGrans)} %)`);
+  if (vila && dy !== null && Math.abs(dy) > hjassaGrans) fel.push(`hjässan ${Math.abs(dy)} px ${dy > 0 ? 'lägre' : 'högre'} efter passningen (högst ${hjassaGrans})`);
+  return { pose, skala: Number.isFinite(s) ? r4(s) : null, passning: r4(passning), ...(h === null ? {} : { hjassaReling: r4(h) }), ...(ax === null ? {} : { axlar: r4(ax) }),
+    ...(dy === null ? {} : { hjassaPx: dy }), avvikelse: r4(h === null ? 0 : Math.abs(h - 1)), fel };
 }
 const r1p = v => String(Math.round(v * 1000) / 10).replace('.', ',');
 /** En bild (eller en videoruta) → kroppAv. */
