@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {PAOW_KEVIN_PROFILE as bank} from '../../../packages/presentation/contracts/filmed-profiles/kevin-paow-c7138759.mjs';
-import {INHERITED_FILM_BANK_ID,STANDARD_FILM_BANK_ID,filmedProfileOrStandard,registeredDetails,registeredFilmedProfileById} from '../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
-import {dealerLandingsProfile,expandStudioFilmedProfile,inheritsStandardLandings} from '../../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';
+import {INHERITED_FILM_BANK_ID,STANDARD_FILM_BANK_ID,filmedProfileOrStandard,registeredDetails,registeredFilmedProfileById,registeredTableStandard} from '../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
+import {dealerLandingsProfile,expandStudioFilmedProfile,filmBankFor,inheritsStandardLandings} from '../../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';
 import {TABLE_STANDARD} from '../../../packages/presentation/contracts/table-standard.mjs';
-import {measuredFixtureRecord,studioCopyProfile} from '../../fixtures/native-room-game-material.mjs';
+import {bankOwnCopyProfile,measuredFixtureRecord,studioCopyProfile} from '../../fixtures/native-room-game-material.mjs';
 import {validateFilmedDealProfile,filmedFaceAtTime} from '../../../packages/presentation/contracts/filmed-profile.mjs';
 import {bindFilmedBank,bindNativeFilmedBank,nativeFilmedBankState,filmedBankState,hasEmbeddedShoeTransitions} from '../../../packages/presentation/contracts/filmed-bank-bindings.mjs';
 import {createEmptyProject,addDealer,validateProject,defaultPresentationLane} from '../../../packages/presentation/contracts/studio-model.mjs';
@@ -75,6 +75,24 @@ test('the PAOW reserve is explicit: frozen for what inherits it, never a new dea
  assert.deepEqual(dealerLandingsProfile(DEALER,{project}).positions,registeredFilmedProfileById(STANDARD_FILM_BANK_ID).positions);
  assert.equal(dealerLandingsProfile('ny-dealer',{project}),reserve);
  project.dealers.find(row=>row.id===DEALER).filmedProfile={};assert.equal(dealerLandingsProfile(DEALER,{project}),null);
+});
+
+test('Standard 2\'s own dealer (astrid-6) copies the bank: its tracks, landings and contact rows, its film bank and bord A',()=>{
+ const standard2=registeredFilmedProfileById(STANDARD_FILM_BANK_ID),project=addDealer(createEmptyProject(),'astrid-6','Astrid');
+ const row=project.dealers.find(item=>item.id==='astrid-6');row.filmedProfile=bankOwnCopyProfile('astrid-6',STANDARD_FILM_BANK_ID);
+ assert.ok(validateProject(project));
+ const full=expandStudioFilmedProfile(row.filmedProfile,{dealerId:'astrid-6'});
+ assert.equal(full.tracks,standard2.tracks,'the card follows the bank\'s tracks instead of appearing at the landing');
+ assert.equal(Object.keys(full.tracks).length,18);
+ assert.deepEqual(full.takes.map(({repositoryPath:_path,...take})=>take),standard2.takes.map(({repositoryPath:_path,...take})=>take),'the bank\'s bytes, landings and contact frames, take by take');
+ assert.deepEqual([full.positions,full.card,full.plane],[standard2.positions,standard2.card,standard2.plane]);
+ assert.equal(filmBankFor('astrid-6',{project}),STANDARD_FILM_BANK_ID);
+ assert.equal(dealerLandingsProfile('astrid-6',{project}).id,row.filmedProfile.id);
+ assert.equal(registeredTableStandard(filmBankFor('astrid-6',{project})).tableSha256,'dd38731ee53958f01f1ab7ddc480bb64a803815b505cadb8c7291fcaa052787a','bord A');
+ // The same copy under any other dealer is refused, so it has no bank either.
+ const other=addDealer(createEmptyProject(),'jakob-2','Jakob 2');
+ other.dealers.find(item=>item.id==='jakob-2').filmedProfile={...bankOwnCopyProfile('astrid-6',STANDARD_FILM_BANK_ID),id:'studio-jakob-2-0123abcd'};
+ assert.throws(()=>validateProject(other),/filmedProfile/);assert.equal(filmBankFor('jakob-2',{project:other}),null);
 });
 
 test('the saved bank is complete, idempotent and never random; other dealers remain unchanged',()=>{

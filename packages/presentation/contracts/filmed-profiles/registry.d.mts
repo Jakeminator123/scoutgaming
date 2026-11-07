@@ -18,4 +18,6 @@ export type TableStandard = {tableSha256:string;label:string};
 export function validateTableStandard(value:unknown): TableStandard;
 export function filmBankLabel(bankId:string): string;
 export function registeredDetails(bankId:string): Readonly<Record<string,Readonly<{x:number;y:number;width:number;behind?:true}>>>;
+/** The saved dealers whose own clips are the bank's film: they alone may bind its bytes, each to the same take. */
+export function filmBankOwnDealers(bankId:string): readonly string[];
 export function registeredTableStandard(bankId:string): Readonly<TableStandard>|null;
