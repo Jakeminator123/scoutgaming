@@ -13,6 +13,7 @@ import {adminLayerAdjustments, effectivePartnerAdjustments, partnerLayerChoices}
 import {compositionLabel} from '../../../packages/navigation/control-flow.mjs';
 import {partnerRoomTabs} from '../../../packages/navigation/partner-navigation.mjs';
 import {ROOM_LIMIT_PRESETS} from '../../../packages/presentation/contracts/room-game-config.mjs';
+import {CHIP_SKINS, CONSOLE_THEMES, DEFAULT_CHIP_SKIN, DEFAULT_CONSOLE_THEME} from '../../../packages/presentation/contracts/table-look.mjs';
 import {displayLabel, loadPreviewMedia, previewChoiceMedia} from './partner-preview-media.mjs';
 import {appearanceBranding, appearanceChangeCount, appearanceDraftBranding, appearanceDraftRevision, appearanceReceipt, appearanceReview, appearanceRoomStatus, changeAppearance, isRoomMaterialChange, resetAppearanceRoom, sameAppearance} from './partner-appearance-state.mjs';
 import type {AppearanceReview, EditableBranding, PartnerAppearanceInitial} from './partner-appearance-state.mjs';
@@ -40,6 +41,14 @@ const ordered = (value:unknown):unknown => Array.isArray(value) ? value.map(orde
   ? Object.fromEntries(Object.entries(value).sort(([left],[right])=>left.localeCompare(right)).map(([key,item])=>[key,ordered(item)])) : value;
 const sameValue = (left:unknown,right:unknown) => JSON.stringify(ordered(left))===JSON.stringify(ordered(right));
 const PRESET_NAMES: Record<string, string> = {casual: 'Casual', prive: 'Privé', high: 'High'};
+// Spelkonsolen (table-look.mjs): bottenpanelens tema och markernas utseende. Rent kosmetiska och inte lagerbundna.
+type LookKey = 'console'|'chips';
+const LOOK_ROWS: readonly {key: LookKey; choices: readonly {id: string; label: string; about: string; swatch?: readonly string[]}[]; fallback: string}[] = [
+  {key: 'console', choices: CONSOLE_THEMES, fallback: DEFAULT_CONSOLE_THEME},
+  {key: 'chips', choices: CHIP_SKINS, fallback: DEFAULT_CHIP_SKIN},
+];
+const LOOK_LISTS: Record<string, readonly {id: string; label: string}[]> = {console: CONSOLE_THEMES, chips: CHIP_SKINS};
+const lookLabel = (key: string, value: string|null) => value === null ? null : LOOK_LISTS[key]?.find(row => row.id === value)?.label ?? null;
 
 export function PartnerAppearance({initial, apiBase, operatorSlug, language = 'sv', onSaved, roomId, onRoomChange, onDirtyChange, onBusyChange, onStatus, onNotice, disabled = false, roomLayout = false, adminChoices = false, publication = 'inline', active: visible = true, roomState, settings, history, header, children}: {
   initial: PartnerAppearanceInitial; apiBase: string; operatorSlug: string; language?: string;
@@ -96,7 +105,7 @@ export function PartnerAppearance({initial, apiBase, operatorSlug, language = 's
   const inherited = room && laneId === (branding.lane ?? server.presentation?.lanes[0]?.id) ? branding : {};
   const unsaved=dirty;
   useEffect(() => { onDirtyChange?.(unsaved); return () => onDirtyChange?.(false); }, [unsaved, branding, onDirtyChange]);
-  const labels: Record<string, string> = {lane:t('Scen','Scene'),table:t('Bordsgrafik','Table graphics'),background:t('Bakgrund','Background'),dealer:'Dealer',color:t('Bordsfärg','Table colour')};
+  const labels: Record<string, string> = {lane:t('Scen','Scene'),table:t('Bordsgrafik','Table graphics'),background:t('Bakgrund','Background'),dealer:'Dealer',color:t('Bordsfärg','Table colour'),console:'Panel',chips:t('Marker','Chips')};
   const reviewValid = Boolean(review && server.draft && !dirty && !stale && review.draftRevision === draftRevision && review.packageRevision === server.packageRevision && sameAppearance(review.branding, branding));
   const canSave = editable && (dirty || stale);
   const canReview = editable && server.draft && !dirty && !stale;
@@ -115,6 +124,7 @@ export function PartnerAppearance({initial, apiBase, operatorSlug, language = 's
       ?? ((server.presentation?.schemaVersion === 2 || server.presentation?.schemaVersion === 3) ? server.presentation.registeredDealers.find(dealer => dealer.id === value)?.label : undefined)
       ?? (composition ? compositionLabel(composition.label, language) : value));
   };
+  const changeLabel = (key: string, value: string|null) => lookLabel(key.startsWith('roomOverrides.') ? key.slice(14) : key, value) ?? labelOf(value);
   const roomLabel = (id: string|null) => id === null ? t('Bolagets standard','Company default') : server.rooms?.find(row => row.id === id)?.label ?? id;
 
   function reportBusy(value: boolean) { busyRef.current = value; setBusy(value); onBusyChange?.(value); }
@@ -261,6 +271,25 @@ export function PartnerAppearance({initial, apiBase, operatorSlug, language = 's
   };
   // Admins rumsläge visar allt i en lista som förut; Partnerportalen delar upp det på flikarna.
   const quiet = roomLayout ? quietList(LAYERS, settingsLines) : null;
+  // Spelkonsolen: bolagets val ärvs av varje spelbord (oavsett miljö) tills spelbordet väljer eget.
+  const lookInherited = (key: LookKey, fallback: string) => (room ? branding[key] : undefined) ?? fallback;
+  // Det ärvda värdet tar bort det egna valet, så att spelbordet följer bolaget (och bolaget förvalet).
+  const pickLook = (key: LookKey, id: string, fallback: string) => change(key, id === lookInherited(key, fallback) ? '' : id);
+  const lookSection = <fieldset className={styles.look} disabled={!editable || busy} data-field="spelkonsol">
+    <legend>{t('Spelkonsol','Game console')}</legend>
+    {LOOK_ROWS.map(({key, choices, fallback}) => {
+      const current = selected[key] ?? lookInherited(key, fallback);
+      return <div key={key} className={styles.lookRow} role="group" aria-label={labels[key]}>
+        <span className={styles.lookName} aria-hidden="true">{labels[key]}</span>
+        <div className={styles.lookChoices}>{choices.map(choice => <button key={choice.id} type="button" className={styles.lookChoice} data-look={key} data-value={choice.id}
+          aria-pressed={current === choice.id} title={choice.about} onClick={() => pickLook(key, choice.id, fallback)}>
+          {key === 'console' ? <span className={styles.lookSwatch} aria-hidden="true" style={{background: choice.swatch?.[0], borderColor: choice.swatch?.[1]}}><span style={{background: choice.swatch?.[1]}}/></span>
+            : <span className={styles.lookChip} data-skin={choice.id} aria-hidden="true"/>}
+          {choice.label}</button>)}</div>
+      </div>;
+    })}
+    <p className={styles.hint}>{t('Syns i spelet efter publicering, från nästa runda.','Shows in the game after publishing, from the next round.')}</p>
+  </fieldset>;
   const resetLink = room && branding.roomOverrides?.[room.id] ? <button type="button" className={styles.linkButton} data-action="reset-room" disabled={!editable || busy} onClick={resetRoom}><RotateCcw size={13} aria-hidden="true"/>{t('Återställ spelbordet till bolagets standard','Reset the table to the company default')}</button> : null;
   const editorFor = (keys: readonly LayerKey[]) => {
     const fields = choiceFields.filter(field => keys.includes(field.props.kind));
@@ -280,6 +309,7 @@ export function PartnerAppearance({initial, apiBase, operatorSlug, language = 's
     <legend className={styles.srOnly}>{t('Spelbordets val','Table choices')}</legend>
     {lane && !lane.composition ? <p className={styles.hint}>{t('Miljön är en enda film; bakgrund och bordsgrafik ingår i den. Be Scoutgaming om separata lager om ni vill kunna byta dem.','The environment is a single video; background and table graphics are part of it. Ask Scoutgaming for separate layers if you want to change them.')}</p> : null}
     {choiceFields}
+    {lookSection}
     {!choiceFields.length && !roomLayout ? <p className={styles.hint}>{t('Scoutgaming har inte låst upp något val för det här spelbordet. Vill ni byta något: Hjälp och kontakt.','Scoutgaming has not unlocked any choice for this table. To change something: Help and contact.')}</p> : null}
     {quiet}
     {resetLink}
@@ -331,7 +361,7 @@ export function PartnerAppearance({initial, apiBase, operatorSlug, language = 's
           {materialPublication&&<p className={styles.hint}>{t('Bara detta spelbords bakgrund och bordsgrafik publiceras. Sparade ändringar i miljön väntar till spelbordets fullständiga publicering.','Only this table’s background and table graphics are published. Saved environment changes wait for the table’s full publication.')}</p>}
           <section className={styles.review} aria-label={t('Granskning före publicering','Review before publishing')}>
             {reviewValid && review ? <>
-              {review.changes.length ? <ul className={styles.changes}>{review.changes.map((row,index) => <li key={`${row.roomId}:${row.key}:${index}`}><b>{roomLabel(row.roomId)} · {row.key.startsWith('roomOverrides.') ? (labels[row.key.slice(14)] ?? row.key) + ' (' + t('spelbordsval','table choice') + ')' : labels[row.key] ?? row.key}</b><span>{labelOf(row.before)} <span aria-hidden="true">→</span> <strong>{labelOf(row.after)}</strong></span></li>)}</ul> : hiddenTableChanges ? null : <p>{t('Inga ändringar att publicera.','No changes to publish.')}</p>}
+              {review.changes.length ? <ul className={styles.changes}>{review.changes.map((row,index) => <li key={`${row.roomId}:${row.key}:${index}`}><b>{roomLabel(row.roomId)} · {row.key.startsWith('roomOverrides.') ? (labels[row.key.slice(14)] ?? row.key) + ' (' + t('spelbordsval','table choice') + ')' : labels[row.key] ?? row.key}</b><span>{changeLabel(row.key, row.before)} <span aria-hidden="true">→</span> <strong>{changeLabel(row.key, row.after)}</strong></span></li>)}</ul> : hiddenTableChanges ? null : <p>{t('Inga ändringar att publicera.','No changes to publish.')}</p>}
               {hiddenTableChanges ? <p>{hiddenTableChanges === 1 ? t('1 ändring på spelborden visas inte för din roll.','1 change to the tables is not shown for your role.') : t(`${hiddenTableChanges} ändringar på spelborden visas inte för din roll.`,`${hiddenTableChanges} changes to the tables are not shown for your role.`)}</p> : null}
               <p className={styles.hint}><strong>{t('Berörda spelbord','Affected tables')}:</strong> {review.tablesHidden ? t('Spelborden visas inte för din roll','Tables are not shown for your role') : review.affectedRooms.length ? review.affectedRooms.map(roomLabel).join(', ') : t('inga befintliga spelbord','no existing tables')}</p>
             </> : <p>{t('Spara utkastet och granska igen för att se skillnaden.','Save the draft and review again to see the difference.')}</p>}
@@ -396,7 +426,7 @@ export function PartnerAppearance({initial, apiBase, operatorSlug, language = 's
         <div className={styles.tabPanel} hidden={!TAB_LAYERS[tab]}>
           <div className={styles.workbench}><div className={styles.workChoices}>
             {scopeSelect}
-            <Tabs.Content forceMount value="utseende" hidden={tab !== 'utseende'}>{editorFor(TAB_LAYERS.utseende!)}</Tabs.Content>
+            <Tabs.Content forceMount value="utseende" hidden={tab !== 'utseende'}><div className={styles.editor}>{editorFor(TAB_LAYERS.utseende!)}{lookSection}</div></Tabs.Content>
             <Tabs.Content forceMount value="dealer" hidden={tab !== 'dealer'}>{editorFor(TAB_LAYERS.dealer!)}</Tabs.Content>
             {resetLink}
           </div><aside className={styles.workPreview}>{preview}</aside></div>
