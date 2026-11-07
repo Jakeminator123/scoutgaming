@@ -166,7 +166,9 @@ function next() {
   if (loading) return;
   // Emil 7 Nov: the chain that follows the plan's last take may go up while the plan still counts as busy (until its end):
   // it waits on its first frame for its time (upcomingChain never names one with a take of the plan still to come)
-  if(gameTable?.busy&&!(dealer.ready&&soonChain())) { running=false; return; }
+  // The wait chain also plays on while a plan's first take is still to come (a hit: up to a second, it ends on that take's
+  // boundary): before, a busy plan left him on the last wait clip's frame until the card (staging, 1.0 s after the button).
+  if(gameTable?.busy&&!(dealer.ready&&(gameTable?.idleChain||soonChain()))) { running=false; return; }
   // Mid-round only the dealer's own remarks may play, and only between deals (the plan has ended
   // while the player decides); everything else waits for the round to finish. A chat answer starts only when it
   // can end before the table may need the screen (Emil: answers were cut by the next deal), else it waits.
