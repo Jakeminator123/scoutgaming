@@ -22,6 +22,9 @@ const CHAIN_READY = `(jsonb_typeof(j.payload->'efter') IS DISTINCT FROM 'string'
 /** Hur många led städningen avbryter per varv (en kedja har högst 40 jobb). */
 const CHAIN_DEPTH = 40;
 export const STATEMENT_TIMEOUT = '15000ms', LOCK_TIMEOUT = '5000ms';
+/** Ett körande jobb från en död process på samma värd avslutas efter så här lång tid utan livstecken (maintain). */
+export const ORPHAN_SECONDS = 120;
+export const ORPHAN_ERROR = 'studio_worker_restarted: workern startade om under jobbet (processen dog, troligen slut på minne); inget livstecken sedan';
 // Väntan före nästa försök efter ett fel: 30 s, 60 s, 120 s … högst 15 minuter.
 export const retryDelaySeconds = attempts => Math.min(900, 30 * 2 ** Math.max(0, attempts - 1));
 
@@ -81,7 +84,8 @@ export function createStudioJobQueue({ pool = null, client: owned = null, scope,
     /**
      * Städning före varje hämtning: köade jobb med begärd avbrytning blir cancelled, köade jobb i en kedja vars
      * föregående jobb misslyckats eller avbrutits blir cancelled (led för led), och körande jobb utan
-     * livstecken i lease_seconds köas igen (försök kvar) eller blir failed; begärd avbrytning vinner.
+     * livstecken i lease_seconds köas igen (försök kvar) eller blir failed; begärd avbrytning vinner. Ett körande jobb
+     * från en död process på samma värd (orphaned) avslutas likadant redan efter ORPHAN_SECONDS.
      */
     async maintain() {
       const cancelled = await query(`/* studio-worker:cancel-queued */ UPDATE croupier_studio.studio_jobs j
@@ -110,7 +114,26 @@ export function createStudioJobQueue({ pool = null, client: owned = null, scope,
           last_error = CASE WHEN s.cancel_requested THEN 'studio_job_cancelled' ELSE 'studio_job_stale: inget livstecken från workern' END
         FROM stale s WHERE j.environment_id=$1 AND j.workspace_id=$2 AND j.id=s.id
         RETURNING j.id::text AS id, j.status`);
-      return Object.freeze({ cancelled: cancelled.rows.map(row => row.id), stale: stale.rows.map(row => ({ id: row.id, status: row.status })) });
+      // Ett jobb som en tidigare process på samma värd (samma del före första ':' i worker_id) körde och som saknat
+      // livstecken i ORPHAN_SECONDS: processen dog (Render startade om containern, t.ex. när minnet tog slut) och kan
+      // inte avsluta det. Det avslutas som efter leasen, men direkt och med orsaken, i stället för att stå i leasens 15
+      // minuter och bli stale. En levande process på samma värd har livstecken var 30:e sekund.
+      const orphaned = await query(`/* studio-worker:reap-orphaned */ WITH orphan AS (
+          SELECT j.id, EXISTS (${FROM_CANCEL}) AS cancel_requested FROM croupier_studio.studio_jobs j
+          WHERE j.environment_id=$1 AND j.workspace_id=$2 AND j.status='running'
+            AND j.worker_id IS DISTINCT FROM $3 AND split_part(j.worker_id, ':', 1) = split_part($3, ':', 1)
+            AND j.heartbeat_at < now() - make_interval(secs => $4::integer)
+          ORDER BY j.heartbeat_at, j.id LIMIT 20 FOR UPDATE OF j SKIP LOCKED)
+        UPDATE croupier_studio.studio_jobs j SET
+          status = CASE WHEN o.cancel_requested THEN 'cancelled' WHEN j.attempts < j.max_attempts THEN 'queued' ELSE 'failed' END,
+          finished_at = CASE WHEN o.cancel_requested OR j.attempts >= j.max_attempts THEN now() ELSE NULL END,
+          available_at = CASE WHEN o.cancel_requested OR j.attempts >= j.max_attempts THEN j.available_at
+            ELSE now() + make_interval(secs => LEAST(900, 30 * power(2, GREATEST(0, j.attempts - 1)))::integer) END,
+          last_error = CASE WHEN o.cancel_requested THEN 'studio_job_cancelled' ELSE $5::text END
+        FROM orphan o WHERE j.environment_id=$1 AND j.workspace_id=$2 AND j.id=o.id
+        RETURNING j.id::text AS id, j.status`, [ORPHAN_SECONDS, ORPHAN_ERROR]);
+      return Object.freeze({ cancelled: cancelled.rows.map(row => row.id), stale: stale.rows.map(row => ({ id: row.id, status: row.status })),
+        orphaned: orphaned.rows.map(row => ({ id: row.id, status: row.status })) });
     },
     /**
      * Hämtar det äldsta köade jobbet av en känd typ, eller null. Raden låses och markeras running i en sats.

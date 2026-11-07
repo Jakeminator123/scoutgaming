@@ -14,7 +14,7 @@
 // det bara tills instansen byts.
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { copyFile, lstat, mkdir, readFile, readlink, rename, rm, stat, symlink } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -160,6 +160,50 @@ export async function prepareState(roots, { skript = SKRIPT_ROOT, dealerFactory 
   return done;
 }
 
+/** "0-3,8" (Linux Cpus_allowed_list) → [0, 1, 2, 3, 8]. */
+export function cpuList(text) {
+  const out = [];
+  for (const part of String(text ?? '').trim().split(',').filter(Boolean)) {
+    const [a, b = a] = part.split('-').map(Number);
+    if (Number.isInteger(a) && Number.isInteger(b)) for (let c = a; c <= b && out.length < 4096; c++) out.push(c);
+  }
+  return out;
+}
+/**
+ * Kärnorna steget får (Render 2026-11-07, Empas gest): ffmpeg (x264, avkodaren, filtren), Pythons bildprocesser och Dealer
+ * Factory räknar trådar ur de kärnor processen ser, inte ur containerns CPU-kvot. På Renders Standard (1 CPU, 2 GB) ser
+ * processen värdens alla kärnor; en 1080×1920-omkodning tog då ~0,9 GB i x264:s trådar och grön enhet (avkodare, kodare och
+ * bildprocesser samtidigt) ~1,8 GB, så containern dog utan ett ord (minnet slut) mitt i steget och jobbet blev stale.
+ * Steget låses därför till kvotens antal kärnor (avrundat uppåt) och högst en kärna per GiB av containerns minne (utan
+ * kvot gäller minnet ensamt): samma beräkningstid som kvoten ger, en bråkdel av minnet (x264 på 2 trådar ~0,4 GB). null =
+ * varken kvot eller minnesgräns, eller inte fler kärnor än gränsen: steget körs som förut.
+ */
+export function stepCpus({ cpuMax = null, memoryMax = null, allowed = [] } = {}) {
+  const [quota, period] = String(cpuMax ?? '').trim().split(/\s+/);
+  const kvot = Number(quota) / Number(period), minne = Number(String(memoryMax ?? '').trim());
+  const granser = [...(Number.isFinite(kvot) && kvot > 0 ? [Math.ceil(kvot - 1e-9)] : []),
+    // En v1-gräns utan tak är ett enormt tal (≈ 2^63); allt över 1 TiB räknas som ingen gräns.
+    ...(Number.isFinite(minne) && minne > 0 && minne < 2 ** 40 ? [Math.floor(minne / 2 ** 30)] : [])];
+  if (!granser.length || !allowed.length) return null;
+  const n = Math.max(1, Math.min(...granser));
+  return n < allowed.length ? allowed.slice(0, n) : null;
+}
+const readText = path => { try { return readFileSync(path, 'utf8'); } catch { return null; } };
+/** Containerns CPU-kvot ("kvot period") och minnesgräns (byte) ur cgroup v2, annars v1; null där ingen finns. */
+export function cgroupLimits(read = readText) {
+  const v1 = read('/sys/fs/cgroup/cpu/cpu.cfs_quota_us'), v1p = read('/sys/fs/cgroup/cpu/cpu.cfs_period_us');
+  return { cpuMax: read('/sys/fs/cgroup/cpu.max') ?? (v1 && v1p && Number(v1) > 0 ? `${v1.trim()} ${v1p.trim()}` : null),
+    memoryMax: read('/sys/fs/cgroup/memory.max') ?? read('/sys/fs/cgroup/memory/memory.limit_in_bytes') };
+}
+/** Stegets kommando: node step.mjs, på Linux med taskset låst till stepCpus när containern har en CPU-kvot. */
+export function stepCommand(script, { platform = process.platform, read = readText, taskset = '/usr/bin/taskset', exists = existsSync } = {}) {
+  const plain = { command: process.execPath, args: [script], cpus: null };
+  if (platform !== 'linux' || !exists(taskset)) return plain;
+  const allowed = cpuList(/^Cpus_allowed_list:\s*(.+)$/m.exec(read('/proc/self/status') ?? '')?.[1]);
+  const cpus = stepCpus({ ...cgroupLimits(read), allowed });
+  return cpus ? { command: taskset, args: ['-c', cpus.join(','), process.execPath, script], cpus } : plain;
+}
+
 export const failure = (code, detail, extra = {}) => Object.assign(new Error(code), { code, detail: String(detail ?? '').slice(0, 300), ...extra });
 // Bara det verktygen behöver för att starta; aldrig workerns hemligheter.
 function childEnv(env, send) {
@@ -174,7 +218,7 @@ function childEnv(env, send) {
  * egen Node-process med en minimal miljö. Bibliotekets PLAN och BETALT går till jobbets journal.
  */
 export function createStepRunner({ roots = defaultRoots(), tools = defaultTools(), checks = defaultChecks(roots, tools), bank = null, prepare = prepareState,
-  script = STEP_SCRIPT, killAfterMs = SHUTDOWN.stepKillMs } = {}) {
+  script = STEP_SCRIPT, killAfterMs = SHUTDOWN.stepKillMs, command = stepCommand } = {}) {
   // Banken i Blob för ett krav: filmbanken är kedjans (filmbank), materialbanken alltid densamma.
   const blobBank = (name, filmbank) => (name === 'bank' ? filmbank ?? BANKS.bank : BANKS[name]);
   /** Kraven som inte är uppfyllda, utan att hämta något (bankerna kontrolleras med bank.exists). */
@@ -242,7 +286,10 @@ export function createStepRunner({ roots = defaultRoots(), tools = defaultTools(
     const logs = [];
     const paid = send === true && PAID.has(steg);
     return journal.step(stepId, label, () => new Promise((resolveRun, reject) => {
-      const child = spawn(process.execPath, [script], { cwd: workDir, env: childEnv(env, paid), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+      // Låst till containerns CPU-kvot (stepCommand; worker_started loggar kärnorna): verktygens trådar, och därmed
+      // minnet, följer kvoten.
+      const start = command(script);
+      const child = spawn(start.command, start.args, { cwd: workDir, env: childEnv(env, paid), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
       let buffer = '', stderr = '', outcome = null, chain = Promise.resolve(), killer = null, journalError = null;
       const abort = () => { if (killer) return; child.kill('SIGTERM'); killer = setTimeout(() => child.kill('SIGKILL'), killAfterMs); killer.unref?.(); };
       if (signal.aborted) abort(); else signal.addEventListener('abort', abort, { once: true });

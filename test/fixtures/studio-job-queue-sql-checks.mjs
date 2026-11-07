@@ -5,7 +5,7 @@
 // session och kan inte visa det). `pool` måste kunna skriva i croupier_studio (fixturens ägarroll).
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { createStudioJobQueue } from '../../services/studio-worker/lib/queue.mjs';
+import { ORPHAN_ERROR, ORPHAN_SECONDS, createStudioJobQueue } from '../../services/studio-worker/lib/queue.mjs';
 
 const suffix = () => randomBytes(6).toString('hex');
 
@@ -79,6 +79,32 @@ export async function runStudioJobQueueSqlChecks({ pool, concurrent = false } = 
     const last = await a.claim(['echo']);
     assert.equal(last.id, once);
     assert.equal(await a.finish(last, { status: 'failed', code: 'studio_job_timeout', retry: true }), 'failed', 'no attempts left: failed, not queued');
+  });
+
+  // Render 2026-11-07: containern dog (minnet slut) mitt i ett jobb, och det stod running i leasens 15 minuter. Ett jobb som
+  // en tidigare process på samma värd körde avslutas nu efter ORPHAN_SECONDS utan livstecken; en annan värds jobb och ett
+  // jobb med färska livstecken rörs inte.
+  await check('studio jobs: a running job of a dead process on the same host ends at once with the restart as its error', async () => {
+    const scope = { environment: `qa_jobs_${suffix()}`, workspaceId: 'integration' };
+    const old = createStudioJobQueue({ pool, scope, workerId: 'host-a:41:aaaaaa' }), other = createStudioJobQueue({ pool, scope, workerId: 'host-b:7:bbbbbb' });
+    const paid = await seed(pool, scope, { maxAttempts: 1, leaseSeconds: 900 }), retryable = await seed(pool, scope, { maxAttempts: 2, leaseSeconds: 900 });
+    const elsewhere = await seed(pool, scope, { maxAttempts: 1, leaseSeconds: 900 });
+    assert.equal((await old.claim(['echo'])).id, paid); assert.equal((await old.claim(['echo'])).id, retryable); assert.equal((await other.claim(['echo'])).id, elsewhere);
+    for (const id of [paid, retryable, elsewhere]) await age(pool, scope, id, ORPHAN_SECONDS + 1);
+    const restarted = createStudioJobQueue({ pool, scope, workerId: 'host-a:42:cccccc' });
+    const cleaned = await restarted.maintain();
+    assert.deepEqual(cleaned.stale, [], 'the lease has not run out');
+    assert.deepEqual(cleaned.orphaned.sort((a, b) => a.id.localeCompare(b.id)), [{ id: paid, status: 'failed' }, { id: retryable, status: 'queued' }].sort((a, b) => a.id.localeCompare(b.id)));
+    assert.deepEqual(await row(pool, scope, paid), { status: 'failed', attempts: 1, worker_id: 'host-a:41:aaaaaa', last_error: ORPHAN_ERROR, finished: true, delayed: false });
+    assert.deepEqual(await row(pool, scope, retryable), { status: 'queued', attempts: 1, worker_id: 'host-a:41:aaaaaa', last_error: ORPHAN_ERROR, finished: false, delayed: true });
+    assert.equal((await row(pool, scope, elsewhere)).status, 'running', 'another host\'s job waits for its lease');
+    // A live process on the same host (fresh heartbeat) keeps its job.
+    const live = await seed(pool, scope, { maxAttempts: 1, leaseSeconds: 900 });
+    const sibling = createStudioJobQueue({ pool, scope, workerId: 'host-a:43:dddddd' });
+    const own = await sibling.claim(['echo']); assert.equal(own.id, live);
+    await age(pool, scope, live, ORPHAN_SECONDS - 30);
+    assert.deepEqual((await restarted.maintain()).orphaned, []);
+    assert.deepEqual(await sibling.heartbeat(own), { lost: false, cancelRequested: false });
   });
 
   await check('studio jobs: a cancel request stops a queued job before it starts and is reported to the running worker', async () => {

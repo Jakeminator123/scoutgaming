@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { STUDIO_JOB_KINDS, SNABBLAGE_STEPS, StudioJobError, validateStudioJobRequest } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
 import { STEG } from '../pipelines/snabblage/lib/planera.mjs';
-import { REQUIREMENTS, createSnabblageKind, defaultRoots } from '../kinds/snabblage.mjs';
+import { REQUIREMENTS, cpuList, createSnabblageKind, defaultRoots, stepCommand, stepCpus } from '../kinds/snabblage.mjs';
 import { BankError, bankKey, createBankReader } from '../lib/bank.mjs';
 
 const indata = { rum: 'ljus nordisk sommarstuga med ribbvägg i ljus ek, två fönster mot granskog och sjö', bord: 'ask och salvia, bricka',
@@ -137,6 +137,37 @@ test('cancelling a running step stops the library process', async () => {
   setTimeout(() => controller.abort('studio_job_cancelled'), 100);
   await assert.rejects(run({ job: job({ namn: 'jakob-3', steg: 'portratt' }), journal: fakeJournal().journal, signal: controller.signal, workDir: dir, env: {} }), code('studio_job_aborted'));
   assert.ok(Date.now() - started < 5_000);
+});
+
+// Render 2026-11-07 (Empas gest, jobben 4535d071 och 4a3e9454): containern dog utan ett ord när minnet nådde 2 GB i
+// gestens efterarbete (till24 och grön enhet: ffmpeg och Pythons bildprocesser räknade trådar ur värdens alla kärnor, inte
+// ur Standard-planens 1 CPU). Steget låses till containerns CPU-kvot och högst en kärna per GiB minne.
+test('the step process is pinned to the container CPU quota (and at most one core per GiB of memory), so ffmpeg and Python threads follow it', async () => {
+  assert.deepEqual(cpuList('0-3,8'), [0, 1, 2, 3, 8]);
+  assert.deepEqual(cpuList(''), []);
+  const sexton = cpuList('0-15');
+  assert.deepEqual(stepCpus({ cpuMax: '100000 100000', memoryMax: String(2 * 2 ** 30), allowed: sexton }), [0], 'Render Standard: 1 CPU, 2 GiB');
+  assert.deepEqual(stepCpus({ cpuMax: '150000 100000', allowed: sexton }), [0, 1], 'a fractional quota rounds up');
+  assert.deepEqual(stepCpus({ cpuMax: 'max 100000', memoryMax: String(2 * 2 ** 30), allowed: sexton }), [0, 1], 'no quota: the memory limit alone');
+  assert.equal(stepCpus({ cpuMax: 'max 100000', memoryMax: 'max', allowed: sexton }), null, 'no limit: as before');
+  assert.equal(stepCpus({ memoryMax: '9223372036854771712', allowed: sexton }), null, 'cgroup v1 without a memory limit');
+  assert.equal(stepCpus({ cpuMax: '400000 100000', allowed: [2, 5] }), null, 'never more cores than the process already has');
+  assert.deepEqual(stepCpus({ cpuMax: '100000 100000', memoryMax: String(2 ** 29), allowed: [4, 6] }), [4], 'at least one core, from the allowed ones');
+  const files = { '/proc/self/status': 'Name:\tnode\nCpus_allowed_list:\t0-15\n', '/sys/fs/cgroup/cpu.max': '100000 100000\n', '/sys/fs/cgroup/memory.max': '2147483648\n' };
+  const linux = stepCommand('/app/step.mjs', { platform: 'linux', read: path => files[path] ?? null, exists: path => path === '/usr/bin/taskset' });
+  assert.deepEqual(linux, { command: '/usr/bin/taskset', args: ['-c', '0', process.execPath, '/app/step.mjs'], cpus: [0] });
+  assert.deepEqual(stepCommand('/app/step.mjs', { platform: 'linux', read: path => files[path] ?? null, exists: () => false }), { command: process.execPath, args: ['/app/step.mjs'], cpus: null }, 'without taskset: as before');
+  assert.deepEqual(stepCommand('C:/step.mjs', { platform: 'win32' }), { command: process.execPath, args: ['C:/step.mjs'], cpus: null });
+  // The runner starts the step with that command.
+  const dir = await mkdtemp(join(tmpdir(), 'snabblage-cpu-'));
+  const script = join(dir, 'step.mjs');
+  await writeFile(script, `process.stdout.write(JSON.stringify({ type: 'result', files: {}, steg: { status: 'klar', note: process.argv.slice(2).join(' ') } }) + '\\n');\n`);
+  const started = [];
+  const run = createSnabblageKind({ roots: defaultRoots({ state: dir }), checks: { ffmpeg: () => true }, script,
+    command: s => { started.push(s); return { command: process.execPath, args: [s, 'via-kommandot'], cpus: [0] }; } });
+  const result = await run({ job: job({ namn: 'jakob-3', steg: 'portratt' }), journal: fakeJournal().journal, signal: new AbortController().signal, workDir: dir, env: {} });
+  assert.deepEqual(started, [script]);
+  assert.equal(result.summary, 'Porträtt för jakob-3: klar (via-kommandot).');
 });
 
 test('the film bank is read from croupier/bank/<bank>/ with BANK.json, verified, cached and never from a job folder', async () => {
