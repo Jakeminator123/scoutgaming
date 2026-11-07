@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { BAKGRUND_GRANS, GLID_GRANS, SCEN_REMSA, bakgrundAndel, bedomKlipp, klippNamn, kontrolleraKlipp, kontrolleraLeverans, kontrolleraScenklipp, korrigeraFiler, korrigeraKlipp, korrigeringText, scenSituation, vilaReferens, vilaReling } from '../pipelines/snabblage/lib/klippkontroll.mjs';
+import { BAKGRUND_GRANS, GLID_GRANS, KLIPPKONTROLL_VERSION, SCEN_REMSA, bakgrundAndel, bedomKlipp, klippNamn, kontrolleraKlipp, kontrolleraLeverans, kontrolleraScenklipp, korrigeraFiler, korrigeraKlipp, korrigeringText, scenSituation, skalaIAndar, vilaReferens, vilaReling } from '../pipelines/snabblage/lib/klippkontroll.mjs';
 import { TILLBORD } from '../pipelines/snabblage/lib/tillbord.mjs';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -22,16 +22,17 @@ const GRON = [40, 200, 70], RELING = [90, 235, 110], TOPP = [100, 250, 120], ROD
 
 /**
  * En ruta i filmbankens pose på grönskärm: ett relingsband (18 rader från `rail`) med en ljusaste rad som kan ligga var som
- * helst i bandet (`topp`, rader från överkanten), en mörk kropp i mitten, och valfritt röda fält i vänster kantremsa
- * (draperier) eller en arm som når vänster kant under bordskanten.
+ * helst i bandet (`topp`, rader från överkanten), en mörk kropp i mitten som når 590 · `kropp` rader över relingen (hela
+ * bilden flyttar sig med relingen, som i en aleph2-glidning; kropp > 1 är en dealer som vuxit), och valfritt röda fält i
+ * vänster kantremsa (draperier) eller en arm som når vänster kant under bordskanten.
  */
-function ruta({ rail = 740, topp = 3, draperi = false, arm = false } = {}) {
+function ruta({ rail = 740, topp = 3, draperi = false, arm = false, kropp = 1 } = {}) {
   const rgb = Buffer.alloc(W * H * 3);
   const fill = (x0, y0, x1, y1, c) => { const rad = Buffer.alloc((x1 - x0) * 3); for (let x = 0; x < x1 - x0; x++) rad.set(c, x * 3); for (let y = y0; y < y1; y++) rad.copy(rgb, (y * W + x0) * 3); };
   fill(0, 0, W, H, GRON);
   fill(0, rail, W, rail + 18, RELING);
   fill(0, rail + topp, W, rail + topp + 3, TOPP);
-  fill(300, 150, 780, rail, MORK);
+  fill(300, rail - Math.round(590 * kropp), 780, rail, MORK);
   // Draperierna: vänster remsa utom relingens rader (cirka 56 % av kantremsorna, som clownens 53–57 %).
   if (draperi) { fill(0, 0, 200, 560, ROD); fill(0, 1040, 200, H, ROD); }
   // Armen vid utdelningen till plats 1: från kroppen ut till kanten under relingen (cirka 6 % av kantremsorna).
@@ -102,8 +103,36 @@ test('glidningen: spännvidden inom klippet och avståndet till VILA, högst 4 p
   assert.equal(pos4.godkand, false); assert.equal(pos4.reling.spann, 0); assert.match(pos4.fel[0], /23 px från VILA/);
   // Exakt på gränsen klarar sig (Orbits kliar-huvud: 738–742 mot VILA 738).
   assert.equal(bedomKlipp({ bakgrund: [0], reling: rel([738, 742, 740]), vila: 738 }).godkand, true);
-  // En ruta utan bordskant underkänns.
+  // En ruta utan bordskant i klippets sista mätpunkt underkänns (ingen granne efter den).
   assert.match(bedomKlipp({ bakgrund: [0], reling: [{ ruta: 0, y: 801 }, { ruta: 4, y: null }], vila: 801 }).fel[0], /ingen bordskant i ruta 4/);
+});
+
+// Empas omgjorda pos6-iv (2026-11-07): "ingen bordskant i ruta 12" när armen täckte mätkolumnen i en enda punkt, med 738
+// i ruta 8 och 16. En sådan punkt fylls mellan grannarna; två i rad, en ände utan band eller grannar som skiljer sig mer
+// än glidgränsen fäller fortfarande klippet.
+test('en enstaka mätpunkt utan bordskant mellan två mätta fylls, annars fäller den klippet', () => {
+  const rel = ys => ys.map((y, i) => ({ ruta: i * 4, y }));
+  const pos6iv = bedomKlipp({ bakgrund: [0], reling: rel([739, 738, 738, null, 738, 738]), vila: 739 });
+  assert.equal(pos6iv.godkand, true, pos6iv.fel.join('; '));
+  assert.deepEqual(pos6iv.reling.fyllda, [12]); assert.equal(pos6iv.reling.saknas, 0);
+  assert.match(bedomKlipp({ bakgrund: [0], reling: rel([738, null, null, 738]), vila: 738 }).fel[0], /^ingen bordskant i ruta 4, 8$/);
+  assert.match(bedomKlipp({ bakgrund: [0], reling: rel([null, 738, 738]), vila: 738 }).fel[0], /^ingen bordskant i ruta 0$/);
+  assert.match(bedomKlipp({ bakgrund: [0], reling: rel([738, null, 746]), vila: 738 }).fel.join('; '), /ingen bordskant i ruta 4/);
+  // En fylld punkt döljer ingen glidning: grannarna mäts som förut (Clownens pos3-i 802 → 778 med ett hål).
+  assert.match(bedomKlipp({ bakgrund: [0], reling: rel([802, 801, null, 790, 778]), vila: 801 }).fel.join('; '), /glider 24 px/);
+});
+
+test('syntetiska klipp: en dealer som växt 5 % i sista rutan fälls, en lutning mitt i klippet mäts inte', { skip, timeout: 120_000 }, async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'snabb-klippkontroll-skala-'));
+  const ref = await vilaReferens(ctx, bild(join(dir, 'kalle_vila.png'), { rail: 740 }));
+  // Som Empas pos5-iv: ruta 0 är VILA (nyckelbilden), sedan växer dealern. Version 2 tog ruta 0 och godkände.
+  const vaxer = await kontrolleraKlipp(ctx, klipp(join(dir, 'vaxer.mp4'), [{ rail: 740 }, { rail: 740, kropp: 1.03 }, { rail: 740, kropp: 1.05 }]), ref);
+  assert.equal(vaxer.godkand, false);
+  assert.equal(vaxer.skala.ruta, 2); assert.equal(vaxer.skala.rutor, 2);
+  assert.match(vaxer.fel.join('; '), /skalan avviker [45](\.\d)? % från VILA i ruta 2/);
+  // En lutning mitt i klippet mäts inte: bara ändarna avgör.
+  const lutar = await kontrolleraKlipp(ctx, klipp(join(dir, 'lutar.mp4'), [{ rail: 740 }, { rail: 740, kropp: 0.94 }, { rail: 740 }]), ref);
+  assert.equal(lutar.godkand, true, lutar.fel?.join('; '));
 });
 
 test('syntetiska klipp: draperier faller på bakgrunden, en bordskant som vandrar 15 px faller på glidningen, en stabil och en arm i kanten klarar sig', { skip, timeout: 120_000 }, async () => {
@@ -240,6 +269,50 @@ test('skalan: mer än 2,5 % från VILA nekas hårt, inom dödzonen godkänns, oc
   const fel = bedomKlipp({ ...bas, skala: { skala: 0.968, avvikelse: 0.032 } });
   assert.equal(fel.godkand, false); assert.match(fel.fel[0], /^skalan avviker 3\.2 % från VILA \(0\.968; högst 2\.5 %\)$/);
   assert.equal(bedomKlipp({ ...bas, skala: null }).godkand, true);
+  // Version 2:s fyra Empa-tal (bästa av första, mittersta och sista rutan) fäller fortfarande.
+  for (const [skala, pct] of [[0.9658, '3\\.4'], [0.9658, '3\\.4'], [0.9549, '4\\.5'], [0.9534, '4\\.7']]) {
+    const r = bedomKlipp({ ...bas, skala: { skala, avvikelse: Math.round(Math.abs(1 - skala) * 10000) / 10000 } });
+    assert.equal(r.godkand, false); assert.match(r.fel[0], new RegExp(`^skalan avviker ${pct} % från VILA \\(${skala}; högst 2\\.5 %\\)$`));
+  }
+});
+
+// Empas skarpa körning 2026-11-07 (kedja 7749d831, dealersteget b801ba68): version 2 underkände pos5-v, pos5, pos6-iv och
+// pos6-v ur aleph2-block_03 (0,9658, 0,9658, 0,9549, 0,9534) men släppte igenom pos5-iv, pos5-i, pos6-i och pos6. Måtten
+// nedan är kroppAv på Runways egna utdata (block_03, och block_01 ruta 0 och 60 för VILA och REDO) och på filmbankens
+// block_03 (PAOW, VILA.png och block_01 ruta 60), mätta 2026-11-07. Filmbanken ligger på 1,000 i varje VILA- och
+// REDO-ruta i block_03: givens lutning är inte orsaken. Empas block_03 har vuxit 4–7 % från ruta 21 (hjässa→reling 614–635
+// mot VILA:s 595) och fälls nu i båda ändarna, i alla åtta klipp; hennes övriga block och Vera och Robot håller sig under
+// 2,2 % (prövat på alla 38 segment per dealer med kontrolleraKlipp).
+test('skalan i ändarna: Empas åtta block_03-klipp fälls, filmbankens samma segment och de omgjorda klippen klarar sig', () => {
+  assert.equal(KLIPPKONTROLL_VERSION, 3);
+  const m = (crownToRail, headWidth, headHeight) => ({ crownToRail, headWidth, headHeight });
+  const empaRef = [m(595, 205, 202), m(594, 201, 210)];
+  const empa = { 0: m(595, 207, 204), 21: m(614, 195, 216), 59: m(626, 189, 212), 71: m(624, 194.6, 216), 72: m(626, 195, 222),
+    93: m(629, 197, 223), 131: m(631, 191, 214), 144: m(621, 194.6, 224) };
+  const paowRef = [m(585, 217.8, 256), m(583, 215, 246)];
+  const paow = { 0: m(585, 217.8, 256), 21: m(583, 215, 246), 59: m(583, 215, 245), 71: m(586, 217, 256), 72: m(586, 217.4, 256),
+    93: m(584, 215, 246), 131: m(583, 215, 245), 144: m(586, 217, 256) };
+  const segment = { 'pos5-iv': [0, 71], 'pos5-i': [0, 59], pos5: [21, 59], 'pos5-v': [21, 71], 'pos6-iv': [72, 144], 'pos6-i': [72, 131], pos6: [93, 131], 'pos6-v': [93, 144] };
+  const bas = { bakgrund: [0], reling: [{ ruta: 0, y: 738 }], vila: 738 };
+  for (const [namn, [a, z]] of Object.entries(segment)) {
+    const e = skalaIAndar(empaRef, [a, z].map(ruta => ({ ruta, kropp: empa[ruta] })));
+    assert.ok(e.avvikelse > 0.04, `${namn} ${JSON.stringify(e)}`);
+    assert.match(bedomKlipp({ ...bas, skala: e }).fel[0], /^skalan avviker [45](\.\d)? % från VILA i ruta \d+ \(0\.9\d+, hjässa→reling 0\.9\d+; högst 2\.5 %\)$/);
+    const p = skalaIAndar(paowRef, [a, z].map(ruta => ({ ruta, kropp: paow[ruta] })));
+    assert.ok(p.avvikelse <= 0.015, `filmbanken ${namn} ${JSON.stringify(p)}`);
+    assert.equal(bedomKlipp({ ...bas, skala: p }).godkand, true);
+  }
+  // Varför version 2 släppte igenom: pos5-i:s ruta 59 (REDO, huvudet vridet mot skon) ger spelets median 0,991 mot REDO,
+  // men hjässa→reling 0,949; och ruta 0 är blockets nyckelbild, alltså VILA.
+  const pos5i = skalaIAndar(empaRef, [{ ruta: 0, kropp: empa[0] }, { ruta: 59, kropp: empa[59] }]);
+  assert.equal(pos5i.ruta, 59); assert.ok(pos5i.hjassaReling < 0.952, JSON.stringify(pos5i)); assert.deepEqual(pos5i.andar.map(a => a.ruta), [0, 59]);
+  // De omgjorda klippen (omgor 5d0bbdac, aleph2 per segment med Empas posebild vid 0 s) ligger rätt: hjässa→reling 586–598.
+  const omgjord = { 'pos5-v': [m(592, 205, 204), m(588, 187, 215)], pos5: [m(592, 204.2, 207), m(592, 187, 212)], 'pos6-iv': [m(595, 209, 202), m(594, 195, 210)], 'pos6-v': [m(592, 203, 204), m(594, 179, 213)] };
+  for (const [namn, [a, z]] of Object.entries(omgjord)) {
+    const o = skalaIAndar(empaRef, [{ ruta: 0, kropp: a }, { ruta: 1, kropp: z }]);
+    assert.ok(o.avvikelse <= 0.025, `omgjord ${namn} ${JSON.stringify(o)}`);
+  }
+  assert.equal(skalaIAndar(empaRef, [{ ruta: 0, kropp: null }]), null);
 });
 
 // Till och från bord (scen/, 16:9): högra kanten utanför dealerplanet ska vara grön, den vänstra bär den gående dealern och

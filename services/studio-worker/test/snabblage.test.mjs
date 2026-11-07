@@ -190,6 +190,32 @@ test('omgor redoes named clips of an existing dealer: only omgor takes klipp, th
   assert.deepEqual(rows.map(r => [r.klipp, r.ovre, r.forvantat]), [['grundloop', 200, 200], ['pos5', 58, 56], ['pos6', 58, 56]]);
 });
 
+// Hela blocket (Empa 2026-11-07): block:block_01 … block:block_05 i kontraktet, i workern och på /skapa/snabb (facken under
+// Giv och kort), till blockets pris (kostnad.mjs BLOCK); samma pris och namn på sidan som i workern.
+test('omgor takes a whole block (block:block_03) in the contract, the worker and the page, at the block price', async () => {
+  const { OMGOR_KLIPP, omgorKostnad } = await import('../pipelines/snabblage/lib/dealer.mjs');
+  const { BLOCK } = await import('../pipelines/snabblage/lib/kostnad.mjs');
+  const sida = await import('../../../packages/studio-registry/server/snabb-omgor.mjs');
+  const payload = { namn: 'empa', steg: 'omgor', send: true, klipp: ['block:block_03'] };
+  assert.deepEqual(validateStudioJobRequest({ kind: 'snabblage', payload }).payload, { ...payload, val: {}, tvinga: [] });
+  for (const klipp of [['block:block_06'], ['block:03'], ['block_03'], ['block:block_03', 'block:block_03']]) {
+    assert.throws(() => validateStudioJobRequest({ kind: 'snabblage', payload: { ...payload, klipp } }), code('studio_job_invalid'), JSON.stringify(klipp));
+  }
+  for (const nr of [1, 2, 3, 4, 5]) {
+    const k = `block:block_0${nr}`, b = BLOCK.find(x => x.block === `block_0${nr}`);
+    assert.ok(OMGOR_KLIPP.test(k) && sida.OMGOR_KLIPP.test(k), k);
+    assert.deepEqual(omgorKostnad({ klipp: [k], kandidater: 2 }).map(r => [r.modell, r.ovre, r.forvantat]), [['aleph2', b.ovre, b.forvantat]], k);
+    assert.deepEqual([sida.omgorKostnad([k]).hogst, sida.omgorKostnad([k]).forvantat], [b.ovre, b.forvantat], `sidans pris för ${k}`);
+    assert.deepEqual(sida.OMGOR_FACK.filter(row => row.klipp === k).map(row => row.grupp), ['giv'], k);
+  }
+  assert.equal(sida.omgorRubrik('block:block_03'), 'Hela blocket 3: giv till plats 5–6');
+  assert.equal(sida.omgorRubrik('block:block_05'), 'Hela blocket 5: dolt kort och vändning');
+  assert.deepEqual(sida.omgorKlipp(['block:block_03']), ['block:block_03']);
+  assert.equal(sida.omgorKlipp(['block:block_09']), null);
+  // Empa: hela block_03 högst 215 credits, förväntat 196 (som block_03 kostade i dealersteget).
+  assert.deepEqual(sida.omgorKostnad(['block:block_03']).rader.map(r => [r.rubrik, r.hogst, r.forvantat]), [['Hela blocket 3: giv till plats 5–6', 215, 196]]);
+});
+
 test('the dealer plan makes the grundloop like the gestures, plans up to six reference images for the gate, and the dealer step costs 2 770 at most with till and från bord and the speaking body', async () => {
   const { planera, normaliseraIndata } = await import('../pipelines/snabblage/lib/planera.mjs');
   const plan = planera(normaliseraIndata({ namn: 'arga-clownen', ...indata, foto: 'foto.jpg' }));
