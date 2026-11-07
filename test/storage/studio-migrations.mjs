@@ -864,6 +864,11 @@ test('027 is optional, raises only the daily CHECK to 80 USD and the reservation
     const broken=await installed();broken.change(edit);
     await assert.rejects(planStudioMigrations({pool:broken}),refusal('studio_migration_structure_mismatch'));
   }
+  // Like 025/026, a ledgered 027 over a missing required 023 is an ambiguous ledger, not a pending 023.
+  const stale=await installed();stale.change(state=>{remove026(state);remove025(state);state.ledger=state.ledger.filter(row=>row.version!=='023');});
+  await assert.rejects(planStudioMigrations({pool:stale}),refusal('studio_migration_ambiguous_ledger'));
+  stale.change(remove023);
+  assert.deepEqual((await planStudioMigrations({pool:stale})).pending.map(row=>row.version),['023']);
   // 027 needs 019: --only 027 over a pending 019 refuses, and the runner fails closed without it.
   const gap=await installed();gap.change(state=>{remove016(state);remove018(state);});
   await applyStudioMigrations({pool:gap,expectedTarget:target,confirm:true,deferOptional:['016','018','019','021','022','027']});
