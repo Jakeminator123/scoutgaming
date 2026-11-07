@@ -1,7 +1,9 @@
 // Steg 5: dealern. Dealer Factory v1.7.0 (Python, venv) gör referensbilden och de fem aleph2-blocken på PAOW-banken
 // (38 klipp + filmad profil), sedan efterarbetet som Vera/Orbit (golvfix, -bf 0, Admin-export, verify-admin-import).
 // Spärren före blocken (inramning.mjs): referensbilden styr inramningen, så den mäts mot filmbankens VILA (bordskant
-// 737 ± 4, relingsbandets överkant; skons ände ± 16) och görs om, högst sex bilder, innan blocken beställs. Grundloopen
+// 737 ± 4, relingsbandets överkant; skons ände ± 16). En underkänd bild korrigeras först (skala och flytt lodrätt till
+// bankens inramning, inramning.mjs korrigeraReferensbild; gratis) och görs om bara när det inte går, högst sex bilder,
+// innan blocken beställs; när alla sex är beställda korrigeras den som låg närmast. Grundloopen
 // mäts mot filmbanken (slutkontrollen) och dess rest blir dealerns ram i leveransen, utom när VILA eller referensbilden
 // klarade spärren (då är ramen identitet). Klippkontrollen (klippkontroll.mjs) prövar varje levererat klipp för en
 // påhittad bakgrund, en bordskant som glider och fel skala; en glidning upp till 24 px korrigeras först på pixlarna
@@ -29,7 +31,7 @@ import { decode, dealerklipp, probe, rorelse, siluett } from './matning.mjs';
 import { aleph2, FILMBANKER, filmbankAv, PRIS, wan3 } from './kostnad.mjs';
 import { blockNyckelbilder, nyckelbildText, nyckelbilder } from './nyckelbilder.mjs';
 import { OMGOR_KLIPP, omgorBlockKrock } from '../../../../../packages/studio-registry/server/snabb-omgor.mjs';
-import { BORDSKANT_TOLERANS, REFERENS_FORSOK, SKO_TOLERANS, filmbankensLage, matBild, matKlipp, ramForRest, ramIdentitetSkal } from './inramning.mjs';
+import { BORDSKANT_TOLERANS, REFERENS_FORSOK, SKO_TOLERANS, filmbankensLage, korrigeraReferensbild, korrigeringsOrdning, matBild, matKlipp, ramForRest, ramIdentitetSkal, referensKorrigeringText } from './inramning.mjs';
 import { BAKGRUND_GRANS, GLID_GRANS, klippNamn, kontrolleraKlipp, kontrolleraLeverans, kontrolleraScenklipp, korrigeraFiler, korrigeraKlipp, korrigeringText, leveransKlipp, vilaReferens } from './klippkontroll.mjs';
 import { KORRIGERING_TAK, SKALA_GRANS } from './inramning.mjs';
 import { felText, hamtaJobb, jobbStatus, planeraJobb, skickaJobb } from './jobb.mjs';
@@ -291,6 +293,13 @@ async function referensbild(ctx, { F, n, portratt, plan }) {
       s = await F.state(); st = await subState(ctx);
     }
     const sha = s.keyframe.sha256;
+    // En korrigerad bild som redan är installerad (state.keyframe) är godkänd och korrigeras inte om.
+    const korrigerad = forsok().find(r => arInstallerad(r.korrigering, s.keyframe));
+    if (korrigerad) {
+      // Avbrott mellan fabrikens installation och bokföringen: bokför bildens sha256 nu.
+      if (korrigerad.korrigering.sha256 !== sha) await bokforKorrigering(ctx, korrigerad.nr, { ...korrigerad.korrigering, sha256: sha }, { status: 'korrigerad', sha256: sha, korrigerad: korrigerad.nr });
+      return { sha256: sha };
+    }
     // Ett försök är bilden och dess beställning (två beställningar kan i princip ge samma bytes).
     let rad = forsok().find(r => r.sha256 === sha && (r.taskId ?? null) === (s.keyframe.taskId ?? null));
     if (!rad) {
@@ -302,7 +311,7 @@ async function referensbild(ctx, { F, n, portratt, plan }) {
         godkand: nyckel.godkand && inr.godkand, at: new Date().toISOString() };
       st = await sub(ctx, { referensbild: { ...(st.referensbild ?? {}), status: 'bedömd', forsok: [...forsok(), rad], regel: SPARR_REGEL },
         nyckelprov: { ...nyckel, sha256: sha } });
-      ctx.log(`dealer: referensbild ${nr}: bordskant ${inr.rutor[0].bordskant ?? '–'} (filmbanken ${bank.bordskant}), sko ${inr.rutor[0].sko ?? '–'}, nyckelprov ${nyckel.godkand ? 'ok' : 'underkänt'} → ${rad.godkand ? 'godkänd' : 'underkänd'}`);
+      ctx.log(`dealer: referensbild ${nr}: bordskant ${inr.rutor[0].bordskant ?? '–'} (filmbanken ${bank.bordskant}), sko ${inr.rutor[0].sko ?? '–'}, hjässa ${inr.rutor[0].hjassa ?? '–'}, fingrar ${inr.rutor[0].fingrar ?? '–'}, nyckelprov ${nyckel.godkand ? 'ok' : 'underkänt'} → ${rad.godkand ? 'godkänd' : 'underkänd'}`);
     }
     const tvingad = (!rad.nyckelprov.godkand ? ['nyckelprov'] : []).concat(!rad.inramning.godkand ? ['inramning'] : []).every(t => ctx.tvinga?.includes(t));
     if (rad.godkand || tvingad) return { sha256: sha };
@@ -312,9 +321,21 @@ async function referensbild(ctx, { F, n, portratt, plan }) {
       ctx.log(`dealer: referensbilden ligger utanför filmbankens inramning (${rad.inramning.fel.join('; ')}), men blocken är redan beställda; resten bärs av dealerns ram.`);
       return { sha256: sha };
     }
+    // Korrigera före nästa beställning (Jakob 7 nov: korrigera i stället för att neka). Bilden som just underkändes, eller,
+    // när alla bilder är beställda, försöken som klarat nyckelprovet med minst |rest| först. Lyckas det installeras den
+    // korrigerade bilden i fabriken och blocken beställs på den, utan ny bild.
+    const kandidater = forsok().length >= REFERENS_FORSOK ? korrigeringsOrdning(forsok()) : rad.nyckelprov.godkand ? [rad] : [];
+    const nekade = [];
+    for (const kandidat of kandidater) {
+      const k = await korrigeraReferens(ctx, { F, n, rad: kandidat, bank });
+      if (k.sha256) return { sha256: k.sha256 };
+      nekade.push(`${kandidat.nr}: ${k.orsak}`);
+    }
+    st = await subState(ctx);
     if (forsok().length >= REFERENS_FORSOK) {
       const lista = forsok().map(r => `${r.nr}: ${r.inramning.rutor[0].bordskant ?? 'ingen reling'}${r.nyckelprov.godkand ? '' : ' (nyckelprov)'}`).join(', ');
-      const note = `Referensbilden hamnade fel mot bordet i alla ${forsok().length} försök (bordskant ${lista}; filmbanken ${bank.bordskant} ± ${BORDSKANT_TOLERANS}). Inga block är beställda. Prova ett annat foto: rakt framifrån, hela överkroppen, armarna synliga.`;
+      const varfor = nekade.length ? nekade.join('; ') : 'ingen bild klarade nyckelprovet';
+      const note = `Referensbilden hamnade fel mot bordet i alla ${forsok().length} försök (bordskant ${lista}; filmbanken ${bank.bordskant} ± ${BORDSKANT_TOLERANS}). Inga block är beställda. Korrigeringen gick inte (${varfor}). Prova ett annat foto: rakt framifrån, hela överkroppen, armarna synliga.`;
       ctx.log(`dealer: ${note}`);
       return { stopp: await setStep(ctx, 'dealer', { status: 'stoppad', note, inramning: { forsok: forsok().length, bank: bank.bordskant } }) };
     }
@@ -322,6 +343,61 @@ async function referensbild(ctx, { F, n, portratt, plan }) {
     await bestallReferensbild(ctx, { F, n, portratt, plan, nr: forsok().length + 1 });
     s = await F.state(); st = await subState(ctx);
   }
+}
+
+/**
+ * Om fabrikens referensbild (state.keyframe) är försökets korrigerade bild: samma sha256, eller (avbrott mellan
+ * installationen och bokföringen) inläst ur den korrigerade filen.
+ */
+export function arInstallerad(korrigering, keyframe) {
+  if (!korrigering?.godkand || !keyframe?.sha256) return false;
+  if (korrigering.sha256) return korrigering.sha256 === keyframe.sha256;
+  return keyframe.source === 'provided' && !!keyframe.providedFrom && basename(String(keyframe.providedFrom).replaceAll('\\', '/')) === korrigering.fil;
+}
+
+/** Skriver försök nr:s korrigering i delsteg.json (och, när den är installerad, referensbildens status och nyckelprov). */
+async function bokforKorrigering(ctx, nr, korrigering, referens = {}, extra = {}) {
+  const rb = (await subState(ctx)).referensbild ?? {};
+  return sub(ctx, { referensbild: { ...rb, ...referens, forsok: (rb.forsok ?? []).map(r => (r.nr === nr ? { ...r, korrigering } : r)) }, ...extra });
+}
+
+/**
+ * Korrigerar försök rad (05-dealer/referensbilder/<rad.fil>) till filmbankens inramning (inramning.mjs
+ * korrigeraReferensbild), prövar nyckelprovet på resultatet och installerar det i fabriken som referensbild
+ * (cli.py split --keyframe: use_keyframe läser in bilden utan beställning, och split hoppar över block som inte finns;
+ * "keyframe --keyframe" skulle också beställa en ny bild). Den korrigerade bilden sparas som <nr>-korrigerad-<sha12>.png
+ * bredvid originalet, och raden får korrigering: {godkand, ankare, skala, flytt, fran, fil, sha256 (fabrikens
+ * dealer_keyframe.png), …}. Svarar { sha256 } eller { orsak }. Gratis: inget skickas till Runway.
+ */
+async function korrigeraReferens(ctx, { F, n, rad, bank }) {
+  const dir = join(layout(ctx).dealerSteg, 'referensbilder'), kalla = join(dir, rad.fil ?? '');
+  const at = () => new Date().toISOString();
+  const neka = async (orsak, extra = {}) => {
+    await bokforKorrigering(ctx, rad.nr, { godkand: false, fran: rad.nr, orsak, ...extra, at: at() });
+    ctx.log(`dealer: referensbild ${rad.nr} kunde inte korrigeras: ${orsak}`);
+    return { orsak };
+  };
+  if (!rad.fil || !existsSync(kalla)) return neka('bilden saknas i 05-dealer/referensbilder');
+  const tmp = join(dir, `${rad.nr}-korrigerad.tmp.png`);
+  const k = await korrigeraReferensbild(ctx, kalla, tmp, bank);
+  const tal = k.ankare ? { ankare: k.ankare, skala: k.skala, flytt: k.flytt } : {};
+  if (!k.godkand) return neka(k.orsak, tal);
+  const nyckel = await nyckelprov(ctx, tmp);
+  if (!nyckel.godkand) { await rm(tmp, { force: true }); return neka(`nyckelprovet efter korrigeringen (torso ${nyckel.torsoOpakPct} % opak, bakgrund ${nyckel.bakgrundBortPct} % bortnycklad)`, tal); }
+  const filSha = sha256File(tmp), fil = `${rad.nr}-korrigerad-${filSha.slice(0, 12)}.png`;
+  await rename(tmp, join(dir, fil));
+  const korrigering = { godkand: true, fran: rad.nr, ...tal, relingsSkala: k.relingsSkala, fingerSkala: k.fingerSkala, fil, filSha256: filSha, sha256: null,
+    fore: k.fore, inramning: k.inramning, nyckelprov: nyckel, ...(k.provade?.length ? { provade: k.provade } : {}), at: at() };
+  // Bokförd före installationen: ett avbrott däremellan känns igen på fabrikens providedFrom (arInstallerad).
+  await bokforKorrigering(ctx, rad.nr, korrigering);
+  await F.cli(['split', '--name', n, '--keyframe', join(dir, fil)]);
+  const sha = (await F.state())?.keyframe?.sha256;
+  need(sha, `dealer: fabriken läste inte in den korrigerade referensbilden (${fil})`);
+  const text = `referensbild ${rad.nr} korrigerad: ${referensKorrigeringText(k)}`;
+  await bokforKorrigering(ctx, rad.nr, { ...korrigering, sha256: sha }, { status: 'korrigerad', sha256: sha, korrigerad: rad.nr }, { nyckelprov: { ...nyckel, sha256: sha } });
+  await setStep(ctx, 'dealer', { referenskorrigering: text });
+  ctx.log(`dealer: ${text}`);
+  return { sha256: sha };
 }
 
 async function bestallReferensbild(ctx, { F, n, portratt, plan, nr }) {
