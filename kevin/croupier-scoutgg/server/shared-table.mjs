@@ -65,10 +65,24 @@ export function waitTakesFor(ready,announced,tempo=1){
 // The wait is then laid from a seed of the call and the take it follows, so the call's map is the same every time and its
 // mouth is kept (lapp-lager.mjs) and warmed (lapp-forvarm.mjs) as before.
 export const callWaitSeed=(tempo,take,line)=>`utrop:${tempo}:${take}:${line}`;
-/** The call over the wait's clips (talk.idle), or the call as it was when the worker cannot map one of them. */
-export function callOverWait(t,wait,announced){
+// The takes a talk at rest runs over (withIdle): the announced ones from VILA to VILA; Astrid's (calmTalk) none that turn
+// her head or take a phase's pose (Emil 6 Nov).
+export function restTakesFor(ready,announced){
+  const a=(ready?.idle??[]).filter(i=>announced?.includes(i.take)&&!i.from&&!i.to);
+  const still=ready?.calmTalk?a.filter(i=>!i.head&&!i.fas):[];
+  return still.length?still:a;
+}
+/**
+ * A call said into the wait: {talk, wait}. Over the wait's clips when the worker can map them. Else (Emil 7 Nov: the worker
+ * on staging knows her calm idles but not her 1 s wait pieces, and she stood as a still for 1.7-2 s) over a chain of her
+ * calm idles from the wait's start, seeded by the wait (the same map every time), and the wait then starts after it (rest:
+ * a card asked for meanwhile starts at once).
+ */
+export function callOverWait(t,wait,announced,ready=null){
   const idle=waitClips(wait,t.kartaStart,t.endAt+600);
-  return idle.length&&idle.every(c=>announced?.includes(c.take))?{...t,idle}:t;
+  if(idle.length&&idle.every(c=>announced?.includes(c.take)))return {talk:{...t,idle},wait};
+  const own=ready?idleChain(restTakesFor(ready,announced),wait.from,t.endAt+600,wait.seed):[];
+  return own.length?{talk:{...t,idle:own},wait:{...wait,from:own.at(-1).endAt,rest:true}}:{talk:t,wait};
 }
 export function readyTimeline(steps,ready,tempo=1) {
   const dealing=s=>s?.clip&&(s.kind==='deal'||s.kind==='reveal');
@@ -129,7 +143,15 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
     // Kevin 20 Oct: during a wait for a player the talk runs over the wait's own chain, the body every viewer shows anyway.
     // Kevin 23 Oct: not over a wait clip the worker has not announced (the new idles): the talk then rests on his still
     const w=(r.waits??[]).find(w=>w.from<t.endAt+600&&(!w.until||w.until>t.kartaStart));
-    if(w){const idle=waitClips(w,t.kartaStart,t.endAt+600);return idle.length&&idle.every(c=>talker.idle.includes(c.take))?{...t,idle}:t;}
+    if(w){const idle=waitClips(w,t.kartaStart,t.endAt+600);if(idle.length&&idle.every(c=>talker.idle.includes(c.take)))return {...t,idle};
+      // Emil 7 Nov (Astrid, calmTalk): a worker without her wait pieces left her on her still for a whole answer while a
+      // player decided (4.6 s on staging). Her own chain of calm idles takes over from the wait's next clip boundary (the
+      // wait ends there), and the wait goes on after it from its first clip (rest: a card asked for meanwhile starts at once)
+      if(ready?.calmTalk&&!w.until){
+        const at=waitBoundary(w,Math.max(w.from,t.kartaStart,now()+400)),own=idleChain(takes,at,t.endAt+600,t.id);
+        if(own.length){const end=own.at(-1).endAt;w.until=at;r.waits=[...(r.waits??[]),{from:end,until:null,rest:true,seed:`${w.seed}:${Math.round(end)}`,takes:w.takes}];return {...t,idle:own};}
+      }
+      return t;}
     if(r.phase==='round'&&r.round?.phase!=='settled')return t;
     let from=idleFrom(steg,t,{restEnd:ready.restEnd??[]});
     if(from===null)return t;
@@ -269,7 +291,8 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
     if(ready?.calmTalk)r.waits=[...kept,...(wait?[wait]:[])];
     for(const {fixed,t} of laid){
       const talk={id:randomUUID(),kind:'line',...t,due:t.startAt};
-      spoken.push(fixed?(ready?.calmTalk&&wait&&talk.endAt+300>wait.from?callOverWait(talk,wait,talker?.idle):talk):withIdle(r,ready,talk,[...(r.plan?.steps??[]),...steps],talker,[...(r.talk??[]),...spoken]));
+      if(fixed&&ready?.calmTalk&&wait&&!wait.until&&talk.endAt+300>wait.from){const o=callOverWait(talk,wait,talker?.idle,ready);Object.assign(wait,o.wait);spoken.push(o.talk);continue;}
+      spoken.push(fixed?talk:withIdle(r,ready,talk,[...(r.plan?.steps??[]),...steps],talker,[...(r.talk??[]),...spoken]));
     }
     if(spoken.length)r.talkUntil=spoken.at(-1).endAt+250;
     const firstFrame=steps.find(x=>x.clip)?.startAt??Infinity;
@@ -287,8 +310,9 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
     // chain off until it ended (public/idle-chain.js restingTalk), and the chain then came up halfway into a clip. Her wait
     // then starts when that talk has ended, from its first clip; a card asked for before then starts at once (waitBoundary)
     const restUntil=ready?.calmTalk?Math.max(0,...r.talk.filter(t=>!t.idle?.length&&t.endAt>at).map(t=>Math.round(t.endAt+300))):0;
-    if(wait&&restUntil>at&&!spoken.some(t=>t.idle?.length&&t.idle.at(-1).endAt>at)){wait.from=restUntil;wait.rest=true;}   // never under a talk laid on this wait
-    r.waits=[...kept,...(wait?[wait]:[])];
+    if(!ready?.calmTalk)r.waits=[...kept,...(wait?[wait]:[])];
+    const last=(r.waits??[]).find(w=>!w.until);   // (calmTalk: laid before the talks, maybe split by one of them, withIdle)
+    if(last&&restUntil>last.from&&!spoken.some(t=>t.idle?.length&&t.idle.at(-1).endAt>at)){last.from=restUntil;last.rest=true;}   // never under a talk laid on this wait
     const context=contexts.get(r);audit.event(context.id,r.roundId,'presentation.plan',{planId:r.plan.id,language:r.plan.language,steps,status:'scheduled; not a playback acknowledgement'},context.engine);
     r.actionDeadline=at+actionMs;
     r.version++;

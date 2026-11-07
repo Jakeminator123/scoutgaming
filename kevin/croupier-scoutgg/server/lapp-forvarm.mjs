@@ -33,7 +33,7 @@ export function callPlans(ready, { line, langs, tempos = TEMPOS, seats = ['1', '
         // the same call when another hand waits after it: over the wait's clips from the card's end
         const takes = ready.calmTalk && announced?.length ? waitTakesFor(ready, announced, tempo) : [];
         if (takes.length && t.endAt + 300 > at) {
-          const w = callOverWait(t, { from: at, until: null, seed: callWaitSeed(tempo, takeOf(steps[0]) ?? '', t.line), takes }, announced);
+          const { talk: w } = callOverWait(t, { from: at, until: null, seed: callWaitSeed(tempo, takeOf(steps[0]) ?? '', t.line), takes }, announced, ready);
           if (w.idle) out.push({ talk: { ...w, id: `${t.id}-vanta` }, karta: kartaFor(steps, t.kartaStart, n, { restEnd: ready.restEnd ?? [], idle: w.idle }) });
         }
       }

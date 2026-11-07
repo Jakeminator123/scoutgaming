@@ -51,9 +51,11 @@ test('a call after a hit is laid by the table exactly as the warm-up lays it: th
   }
 });
 
-test('Emil 7 Nov: a call said into the wait for the next hand runs over the wait clips, laid as the warm-up lays it', () => {
-  const calm = { ...ready, calmTalk: true, idle: [{ take: 'vanta', frames: 25, calm: true, vikt: 1 }, { take: 'vantab', frames: 24, calm: true, vikt: 2 }] };
-  const announced = ['vanta', 'vantab'];
+for (const [name, idle, announced, body] of [
+  ['the wait clips (a worker that knows them)', [{ take: 'vanta', frames: 25, calm: true, vikt: 1 }, { take: 'vantab', frames: 24, calm: true, vikt: 2 }], ['vanta', 'vantab'], /^vanta/],
+  ['her calm idles, the wait after them (a worker without her wait pieces: staging)', [{ take: 'vanta', frames: 25, calm: true, fas: 'decide', vikt: 1 }, { take: 'vantab', frames: 24, calm: true, fas: 'decide', vikt: 2 }, { take: 'andas', frames: 73, calm: true, vikt: 1 }, { take: 'andasb', frames: 73, calm: true, vikt: 1 }], ['andas', 'andasb'], /^andas/],
+]) test(`Emil 7 Nov: a call said into the wait for the next hand runs over ${name}, laid as the warm-up lays it`, () => {
+  const calm = { ...ready, calmTalk: true, idle };
   for (const tempo of [1.5, 2]) {
     const plans = callPlans(calm, { line, langs: ['en'], tempos: [tempo], announced });
     let seen = 0;
@@ -75,17 +77,40 @@ test('Emil 7 Nov: a call said into the wait for the next hand runs over the wait
           const bust = maps.find((m) => m.t.event === 'bust' || m.t.event === 'twentyone'), after = st();
           if (!bust || maps.length > 1 || after.plan.steps.filter((x) => x.clip).length > 1 || after.round?.phase !== 'decisions') continue;
           assert.ok(bust.t.idle?.length, 'the call runs over the wait clips, not on her still');
+          assert.ok(bust.t.idle.every((c) => body.test(c.take)), JSON.stringify(bust.t.idle));
+          assert.ok(Math.abs(bust.t.idle[0].startAt - after.plan.endAt) < .1, 'her body moves from the end of the card');
           const wait = after.waits.find((w) => !w.until);
-          assert.equal(wait.from, after.plan.endAt, 'the wait starts where the card ends');
+          assert.equal(wait.from, body.source === '^vanta' ? after.plan.endAt : bust.t.idle.at(-1).endAt, 'the wait: from the card, or after her calm idles');
           const same = plans.find((p) => p.talk.id.endsWith('-vanta') && JSON.stringify(p.karta) === JSON.stringify(bust.karta));
           assert.ok(same, `the warm-up has the table's map (${tempo}x): ${JSON.stringify(bust.karta)}`);
-          assert.ok(bust.karta.some(([take]) => take === 'vanta' || take === 'vantab'), 'its map names the wait clips');
+          assert.ok(bust.karta.some(([take]) => body.test(take)), 'its map names the clips under her');
           seen++; break;
         }
       } finally { s.close(); rmSync(dir, { recursive: true, force: true }); }
     }
     assert.ok(seen, `a hit with a call into the wait came up at ${tempo}x`);
   }
+});
+
+test('Emil 7 Nov: an answer while a player decides runs over her calm idles from the next wait boundary when the worker lacks the wait pieces', () => {
+  const calm = { ...ready, calmTalk: true, idle: [{ take: 'vanta', frames: 25, calm: true, fas: 'decide', vikt: 1 }, { take: 'andas', frames: 73, calm: true, vikt: 1 }, { take: 'andasb', frames: 73, calm: true, vikt: 1 }] };
+  const dir = mkdtempSync(join(tmpdir(), 'lager-'));
+  let time = 100_000;
+  const s = createSharedTable(join(dir, 't.sqlite'), { manifest, now: () => time, readyFor: () => calm, tempoFor: () => 1.5, callsLate: () => CALLS_LATE,
+    talk: () => ({ line: (clip, lang) => line(clip.url, lang), idle: ['andas', 'andasb'] }) });
+  try {
+    const st = () => s.run('kevin', { session: 't', op: 'state' });
+    const send = (op, extra = {}) => s.run('kevin', { session: 't', op, version: st().version, requestId: crypto.randomUUID(), ...extra });
+    send('join', { name: 'Kevin', seats: [3, 5] }); send('bet', { seat: 3, field: 'main', chip: 5 }); send('bet', { seat: 5, field: 'main', chip: 5 }); send('ready');
+    const v = st();
+    if (v.round?.phase !== 'decisions') return;   // a dealt blackjack ended it: nothing to wait for
+    time = v.plan.endAt + 1500;
+    const { talk } = s.addTalk('t', { text: 'hej', dur: 3, lead: 0 });
+    assert.ok(talk.idle?.length && talk.idle.every((c) => /^andas/.test(c.take)), 'over her calm idles, not on her still');
+    const w = st().waits, old = w.find((x) => x.until), next = w.find((x) => !x.until);
+    assert.ok(old && Math.abs(old.until - talk.idle[0].startAt) < .1, 'the wait ends where her chain starts');
+    assert.ok(next && next.rest && Math.abs(next.from - talk.idle.at(-1).endAt) < .1, 'and goes on after it, from its first clip');
+  } finally { s.close(); rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('the warm-up covers every hit call: seven seats, bust and twentyone, every language and tempo', () => {
