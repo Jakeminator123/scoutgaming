@@ -117,7 +117,7 @@ export const STUDIO_JOB_KINDS = Object.freeze({
       if ((payload.steg === 'omgor') !== (payload.klipp !== undefined)) invalid('klipp hör till steget omgor, och omgor kräver klipp.');
       if (payload.klipp !== undefined) {
         if (!Array.isArray(payload.klipp) || payload.klipp.length < 1 || payload.klipp.length > 8 || new Set(payload.klipp).size !== payload.klipp.length
-          || payload.klipp.some(value => typeof value !== 'string' || !SNABBLAGE_KLIPP.test(value))) invalid('klipp ska vara 1–8 olika av grundloop, tillbord, pos1–pos7 och posdealer (med -i, -v eller -iv), hole, hole-i, flip, vila_till_redo, redo_till_vila och beteende:<blinkar, kliar-huvud, blick, nickar eller ler>.');
+          || payload.klipp.some(value => typeof value !== 'string' || !SNABBLAGE_KLIPP.test(value))) invalid('klipp ska vara 1–8 olika av grundloop, tillbord, pos1–pos7 och posdealer (med -i, -v eller -iv), hole, hole-i, flip, vila_till_redo, redo_till_vila, beteende:<blinkar, kliar-huvud, blick, nickar eller ler> och block:block_01–block:block_05.');
         result.klipp = [...payload.klipp];
       }
       return result;
@@ -201,8 +201,8 @@ const snabbFoto = value => exactKeys(value, ['jobb', 'sha256', 'size', 'typ']) &
 /** Snabblägets steg i ordning (biblioteket: pipelines/snabblage/lib/planera.mjs STEG, utom publicera, och omgor). */
 export const SNABBLAGE_STEPS = Object.freeze(['plan', 'status', 'portratt', 'bakgrund', 'bord', 'stol', 'dealer', 'omgor', 'placering', 'scen', 'entre', 'loopar', 'lobbymedia', 'paket']);
 /** Klippen som steget omgor tar (pipelines/snabblage/lib/dealer.mjs OMGOR_KLIPP och server/snabb-omgor.mjs OMGOR_KLIPP);
- *  beteende:<namn> gör om eller lägger till en vilovariant. */
-const SNABBLAGE_KLIPP = /^(grundloop|tillbord|(pos[1-7]|posdealer)(-(i|v|iv))?|hole|hole-i|flip|vila_till_redo|redo_till_vila|beteende:(blinkar|kliar-huvud|blick|nickar|ler))$/;
+ *  beteende:<namn> gör om eller lägger till en vilovariant, block:block_0N gör om ett helt block med alla dess klipp. */
+const SNABBLAGE_KLIPP = /^(grundloop|tillbord|(pos[1-7]|posdealer)(-(i|v|iv))?|hole|hole-i|flip|vila_till_redo|redo_till_vila|beteende:(blinkar|kliar-huvud|blick|nickar|ler)|block:block_0[1-5])$/;
 const SNABBLAGE_FORCE = Object.freeze(['nyckelprov', 'inramning', 'block', 'df-omstart', 'klippkontroll']);
 const SNABBLAGE_CANDIDATES = Object.freeze(['portratt', 'bakgrund', 'stol', 'entre', 'loop', 'beteende']);
 // Beskrivningarna på svenska (och valfri engelsk prompt). Foto och färdiga filer (CLI:ts --foto,
