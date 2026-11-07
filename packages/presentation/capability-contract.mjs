@@ -120,18 +120,23 @@ const seatSpreadContract=Object.freeze({...sceneDetailsContract,schemaVersion:53
 // Older strict readers reject all three (three phone seats, no contour key, only `sko`), so Admin writes them only after
 // the engine advertises v54. A row saved with three phone seats stays valid and is shown with seven.
 const tableStandardContract=Object.freeze({...seatSpreadContract,schemaVersion:54,tableStandard:'seven-seats-contour-tray-v1'});
+// v56 reads a background pan's depth (experience.pan.depth, scene-standard.mjs: the share of the background's move the table,
+// dealer, details and cards follow) in saved projects, archived environments and frozen packages. Older strict readers reject
+// the whole background experience (exact pan keys), so Admin writes the field only after the engine advertises v56. v55 is
+// another delivery's number.
+const sceneDepthContract=Object.freeze({...tableStandardContract,schemaVersion:56,sceneDepth:'pan-depth-v1'});
 const contracts=Object.freeze({...earlierContracts,42:chatClipContract,43:variantContract,44:sourceFitContract,45:silentGestureContract,
   46:sceneTransitionContract,47:lobbyMediaContract,48:dealerSplitContract,49:backgroundPanContract,50:packageLimitContract,
-  51:packageOutputContract,52:sceneDetailsContract,53:seatSpreadContract,54:tableStandardContract});
+  51:packageOutputContract,52:sceneDetailsContract,53:seatSpreadContract,54:tableStandardContract,56:sceneDepthContract});
 function failure(code, statusCode) { return Object.assign(new Error(code), { code, statusCode }); }
 const invalid = () => { throw failure('presentation_capability_invalid', 503); };
 function version(value) {
-  if (!Number.isInteger(value) || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54].includes(value)) invalid();
+  if (!Number.isInteger(value) || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 56].includes(value)) invalid();
   return value;
 }
 
 // v1 is read compatibility for older deployments. The current endpoint keeps
-// its v2 representation unless a caller explicitly negotiates v3-v54. Malformed,
+// its v2 representation unless a caller explicitly negotiates v3-v54 or v56. Malformed,
 // duplicate or unsupported version headers never silently choose another version.
 export function negotiatePresentationCapabilityVersion(header) {
   if (header === null || header === undefined) return PRESENTATION_CAPABILITY_DEFAULT_VERSION;
@@ -188,6 +193,7 @@ export function negotiatePresentationCapabilityVersion(header) {
   if (header === '52') return 52;
   if (header === '53') return 53;
   if (header === '54') return 54;
+  if (header === '56') return 56;
   throw failure('presentation_capability_version_unsupported', 406);
 }
 export function presentationCapabilitiesForVersion(requestedVersion) {

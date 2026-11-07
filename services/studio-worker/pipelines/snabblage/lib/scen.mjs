@@ -10,6 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { byggKlippkarta } from './paket.mjs';
 import { probe } from './matning.mjs';
 import { clone, ensureDir, layout, mmdd, r6, readJson, run, runNpm, setStep, sha256File, writeJson } from './util.mjs';
+import { TABLE_STANDARD } from '../../../../../packages/presentation/contracts/table-standard.mjs';
 
 const MALL = name => fileURLToPath(new URL(`../mallar/${name}`, import.meta.url));
 const SLOT_ORDER = ['idle.ready/', 'transition.shoe/to-shoe', 'transition.shoe/from-shoe', 'deal.player.left/box0', 'deal.player.left/box1', 'deal.player.centre/box2', 'deal.player.centre/box3', 'deal.player.centre/box4',
@@ -18,6 +19,26 @@ const SPEECH = ['speak.goodluck/goodluck', 'speak.insurance/insurance', 'speak.d
 
 export const ids = n => ({ bakgrund: `${n}-bakgrund-v1`, bord: `${n}-bord-v1`, stol: `${n}-stol-v1`, dealer: n, scen: `${n}-snabblage` });
 export const worktreeNamn = (n, d = new Date()) => `${n}-koordinater-${mmdd(d)}`;
+
+/**
+ * Bordsstandardens bord (J3, bord A, table-standard.mjs) som videostudions bordsfil, ur steget placerings placering-v3.json:
+ * bordets plan och blackjackTables-radens ankare (samma som Admin lägger på miljön), mobilens tre rutor (3–5) ur de sju och
+ * kontaktraden där dealern delas (delningen genom bordsrektangeln). Dealerns plan per layout blir scenens dealerFit.
+ * Null när placeringen saknar raden (en äldre körning): då gäller mallen för bord-3d-v2 som förut.
+ */
+export function standardbordsfil(pl, { id, label, media, origin }) {
+  const v = pl?.variants?.snabblage, comp = v?.composition, rad = v?.blackjackTablesRad, b = v?.berakning?.desktop;
+  if (!comp || !rad || !b) return null;
+  const anchors = l => { const g = rad[l], seats = l === 'mobile' && g.seats.length === TABLE_STANDARD.seats ? TABLE_STANDARD.legacyMobileBoxes.map(i => g.seats[i]) : g.seats;
+    return { cardWidth: g.cardWidth, dealer: { ...g.dealer }, seats: seats.map(s => ({ card: { ...s.card }, bet: { ...s.bet } })) }; };
+  // Kontaktraden: dealerns delning genom bordsbilden; utan delning konturens rad i mitten (relingen vid midjan).
+  const middle = TABLE_STANDARD.contour.reduce((best, p) => (Math.abs(p[0] - .5) < Math.abs(best[0] - .5) ? p : best))[1];
+  const contactFraction = Number.isFinite(b.delningPx) ? (b.delningPx - b.tableRectPx[1]) / b.tableRectPx[3] : middle;
+  return { schemaVersion: 1, kind: 'table', id, label, media, pivot: { x: 0.5, y: 0 }, contactFraction: r6(contactFraction),
+    layouts: Object.fromEntries(['desktop', 'mobile'].map(l => [l, { placement: { ...comp[l].table }, anchors: anchors(l) }])),
+    calibration: { status: 'standard', description: 'Bordsstandarden (packages/presentation/contracts/table-standard.mjs): bildens uppmätta placering för filmbanken, samma rad som Admin.' },
+    dealerFit: { desktop: { ...comp.desktop.dealer }, mobile: { ...comp.mobile.dealer } }, origin };
+}
 
 export async function byggKoordinater(ctx, { plan }) {
   const L = layout(ctx), n = ctx.namn, I = ids(n), app = ctx.roots.studioApp, rel = f => `nydealer:${relative(ctx.roots.nyDealer, f).replace(/\\/g, '/')}`;
@@ -31,13 +52,24 @@ export async function byggKoordinater(ctx, { plan }) {
   put('backgrounds', { schemaVersion: 1, kind: 'background', id: I.bakgrund, label: `${plan.indata.etikett} · bakgrund (snabbläget)`, renderer: 'image',
     media: { source: rel(bgFile), path: `backgrounds/${I.bakgrund}.png`, sha256: sha256File(bgFile) }, frame: { width: 1920, height: 1080 }, anchors: {},
     origin: `Snabbläget: ${plan.indata.rum}. Kandidat ${val.vald ?? '?'} (02-bakgrund/val.json). Zonerna står i 02-bakgrund/zoner-forslag.json.` });
-  // Bord: bord-3d-v2-geometrin (mallen = N2:s koordinatfil), bara media och etikett byts.
-  const bordFile = join(L.bord, 'bord.png'), tdoc = clone(await readJson(MALL('bord-3d-v2-n2.table.json')));
-  Object.assign(tdoc, { id: I.bord, label: `${plan.indata.etikett} · bord (${plan.tolkning.bord.tra}, ${plan.tolkning.bord.filt})`, media: { ...tdoc.media, source: rel(bordFile), path: `tables/${I.bord}.png`, sha256: sha256File(bordFile) },
-    origin: `Snabbläget: ${plan.indata.bord}. bord-3d-v2:s geometri och kamera (03-bord/val.json).` });
+  // Bord: Bordsstandardens bord med dess placering (placering-v3.json); en äldre placering utan rad får bord-3d-v2-mallen.
+  const bordFile = join(L.bord, 'bord.png'), pl = await readJson(join(L.dealer, 'placering-v3.json'));
+  const bordLabel = `${plan.indata.etikett} · bord (${plan.tolkning.bord.tra}, ${plan.tolkning.bord.filt})`;
+  const bordMan = await readJson(`${bordFile}.v3.json`, null);
+  const standard = bordMan && standardbordsfil(pl, { id: I.bord, label: bordLabel,
+    media: { source: rel(bordFile), path: `tables/${I.bord}.png`, sha256: sha256File(bordFile), width: bordMan.width, height: bordMan.height },
+    origin: `Snabbläget: ${plan.indata.bord}. Bordsstandardens bord och placering (03-bord/val.json, 05-dealer/placering-v3.json).` });
+  const { dealerFit: standardFit = null, ...standardDoc } = standard ?? {};
+  let tdoc;
+  if (standard) tdoc = standardDoc;
+  else {
+    tdoc = clone(await readJson(MALL('bord-3d-v2-n2.table.json')));
+    Object.assign(tdoc, { id: I.bord, label: bordLabel, media: { ...tdoc.media, source: rel(bordFile), path: `tables/${I.bord}.png`, sha256: sha256File(bordFile) },
+      origin: `Snabbläget: ${plan.indata.bord}. bord-3d-v2:s geometri och kamera (03-bord/val.json).` });
+  }
   put('tables', tdoc);
   // Stol: layouten ur placeringen (ryggen mitt bakom dealern).
-  const stolFile = join(L.stol, 'stol-alfa.png'), pl = await readJson(join(L.dealer, 'placering-v3.json'));
+  const stolFile = join(L.stol, 'stol-alfa.png');
   const cdoc = clone(await readJson(MALL('stol-sn4.chair.json')));
   Object.assign(cdoc, { id: I.stol, label: `${plan.indata.etikett} · stol (${plan.indata.stol})`, media: { source: rel(stolFile), path: `chairs/${I.stol}.png`, sha256: sha256File(stolFile), width: pl.chair.media.width, height: pl.chair.media.height },
     layouts: { desktop: pl.chair.studioLayout, mobile: pl.chair.studioLayoutMobile }, origin: `Snabbläget: ${plan.indata.stol} (04-stol/val.json).` });
@@ -76,11 +108,13 @@ export async function byggKoordinater(ctx, { plan }) {
   // Scenen: Vera-loungens sekvens utan låsta klipp (studion väljer standardklippen), dealerFit identitet.
   const sdoc = clone(await readJson(MALL('scen-nordisk-vera.scene.json')));
   const residual = {};
-  for (const l of ['desktop', 'mobile']) { const geo = g.getTableGeometry(tdoc, l); const p = g.dealerPlacement(ddoc, tdoc, geo, l, { scale: 1, x: 0, y: 0 }); const d = g.placementDeviations(p, g.calibrationPairs(ddoc, geo)); residual[l] = { rms: r6(d.rms), max: r6(d.max), points: d.rows.length }; }
+  const fit = l => standardFit?.[l] ?? { scale: 1, x: 0, y: 0 };
+  for (const l of ['desktop', 'mobile']) { const geo = g.getTableGeometry(tdoc, l); const p = g.dealerPlacement(ddoc, tdoc, geo, l, fit(l)); const d = g.placementDeviations(p, g.calibrationPairs(ddoc, geo)); residual[l] = { rms: r6(d.rms), max: r6(d.max), points: d.rows.length }; }
   const enter = clips.some(c => c.slot === 'transition.scene/enter'), exit = clips.some(c => c.slot === 'transition.scene/exit');
   Object.assign(sdoc, { id: I.scen, label: `${plan.indata.etikett} i sin miljö (snabbläget)`, background: I.bakgrund, table: I.bord, chair: I.stol, dealer: I.dealer, events: { auto: true, pace: 'calm', ids: [] },
     sequence: [...(enter ? [{ slot: 'transition.scene/enter' }] : []), ...sdoc.sequence.map(({ clip, variant, ...rest }) => rest), ...(exit ? [{ slot: 'transition.scene/exit' }] : [])],
-    dealerFit: { table: I.bord, dealer: I.dealer, desktop: { scale: 1, x: 0, y: 0 }, mobile: { scale: 1, x: 0, y: 0 }, residualPx: residual, method: 'Identitet: bord-3d-v2-geometrin och PAOW-landningarna.', fittedAt: new Date().toISOString() } });
+    dealerFit: { table: I.bord, dealer: I.dealer, desktop: fit('desktop'), mobile: fit('mobile'), residualPx: residual,
+      method: standardFit ? 'Bordsstandardens dealerplan för bordet (placering-v3.json) och PAOW-landningarna.' : 'Identitet: bord-3d-v2-geometrin och PAOW-landningarna.', fittedAt: new Date().toISOString() } });
   put('scenes', sdoc);
   const tl = buildTimeline(sdoc, ddoc);
   const stage = await ensureDir(join(L.scen, 'koordinater'));

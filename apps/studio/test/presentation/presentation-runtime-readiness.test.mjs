@@ -2074,3 +2074,17 @@ test('a preparation over 262144 bytes of JSON runs again only under v51 limits: 
   }
   assert.ok(JSON.stringify(presentationCapabilitiesForVersion(51)).length<4096,'the v51 representation fits the bounded capability read');
 });
+test('a pan with depth (scene-standard.mjs) gates active and archived environments on v56 before SQL; a pan without depth stays on v49',async()=>{
+  const pan={enabled:true,rangeDesktop:.09,rangeMobile:.72,recenterMs:6000,zoom:1.2};
+  const experience=value=>({schemaVersion:1,profile:{schemaVersion:3,experience:{timeline:{durationSeconds:120,start:0,autoplay:false,loop:false},audio:[],pan:value}}});
+  const descriptors=[['project',{lanes:[{backgroundExperience:experience({...pan,depth:.6})}]}],['dealer-archive',{dealerTrash:[{compositions:[{backgroundExperience:experience({...pan,enabled:false,depth:0})}]}]}]];
+  for(const [kind,value] of descriptors)for(const version of [54,56]){
+    const g=fixture({fetcher:async(_url,{headers})=>{assert.equal(headers['X-Presentation-Capability-Version'],'56');return Response.json(presentationCapabilitiesForVersion(version));}});
+    const save=()=>g.wrapped.saveDocument(kind,{value});
+    if(version===54)await assert.rejects(save,blocked,kind);else await save();
+    assert.equal(g.writes.length,version===56?1:0,kind);
+  }
+  const old=fixture({fetcher:async(_url,{headers})=>{assert.equal(headers['X-Presentation-Capability-Version'],'49');return Response.json(presentationCapabilitiesForVersion(49));}});
+  await old.wrapped.saveDocument('project',{value:{lanes:[{backgroundExperience:experience(pan)}]}});
+  assert.equal(old.writes.length,1);
+});

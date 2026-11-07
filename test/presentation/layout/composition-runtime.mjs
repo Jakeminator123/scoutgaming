@@ -15,7 +15,8 @@ import {zoomComposition} from '../../../apps/studio/lib/composition-zoom.mjs';
 import {keyAlpha} from '../../../packages/presentation/contracts/clip-fit-measure.mjs';
 import {keyGreenPixels} from '../../../packages/presentation/contracts/dealer-framing.mjs';
 import {lobbyFilterGraph} from '../../../packages/presentation/server/lobby-media-derivation.mjs';
-import {Compositor,renderScale,pickSkin,DEFAULT_SKIN,contourOnDealer,contourRow,MAX_CONTOUR_POINTS} from '../../../packages/presentation/compositor/compositor.js';
+import {Compositor,renderScale,pickSkin,DEFAULT_SKIN,contourOnDealer,contourRow,contactShadowOutline,MAX_CONTOUR_POINTS,SHADOW_CANVAS} from '../../../packages/presentation/compositor/compositor.js';
+import {SCENE_STANDARD} from '../../../packages/presentation/contracts/scene-standard.mjs';
 import {TABLE_STANDARD} from '../../../packages/presentation/contracts/table-standard.mjs';
 import {DETAIL_KINDS,detailsInDrawOrder} from '../../../packages/presentation/contracts/scene-details.mjs';
 import {createSeedProject,addDealer,defaultPresentationLane,validateProject} from '../../../packages/presentation/contracts/studio-model.mjs';
@@ -892,4 +893,37 @@ test('the tray (bricka) is a detail kind beside the shoe, drawn first so the sho
   const tray=detail({kind:'bricka',x:TABLE_STANDARD.tray.x,y:TABLE_STANDARD.tray.y,width:TABLE_STANDARD.tray.width});
   assert.deepEqual(validateCompositionSettings(tray).details,tray.details);
   assert.deepEqual(detailsInDrawOrder([{kind:'sko'},{kind:'bricka'}]).map(row=>row.kind),['bricka','sko']);
+});
+
+// Kontaktskugga (scene-standard.mjs): a soft shadow on the table where the dealer meets the rail, following its contour.
+test('the contact shadow follows the rail, stands on the table after the details and before the cards and her hands, and turns off',()=>{
+  const id=asset('table',2).id,settings=split(.3925,s=>{s.blackjackTables=[{...defaultBlackjackTableGeometry(id),contour:[[0,.2],[.5,.25],[1,.2]]}];
+    s.details=[{kind:'bricka',assetId:asset('detail',5).id,x:.08,y:.36,width:.83},{kind:'sko',assetId:asset('detail',6).id,x:.68,y:.3,width:.44}];});
+  const scene={...sceneForComposition(settings,'desktop',{background:false,cards:true},{enabled:true},{tableId:id}),contactShadow:SCENE_STANDARD.contactShadow};
+  const actor={},table={el:{table:true},width:2048,height:928},calls=[],detail=name=>({el:{name},width:960,height:550});
+  const painted=[],context={setTransform(){},clearRect(){},beginPath(){painted.length=0;},moveTo(x,y){painted.push([x,y]);},lineTo(x,y){painted.push([x,y]);},closePath(){},fill(){context.filled=true;}};
+  const shadowCanvas={name:'shadow',width:0,height:0,getContext:()=>context};
+  const compositor={ready:true,gl:{COLOR_BUFFER_BIT:1,viewport(){},clearColor(){},clear(){}},canvas:{},geometry:stageGeometry,paintCards(){},cardCanvas:{name:'cards'},shadowCanvas,
+    draw:(source,rect,options={})=>calls.push(source===actor?['actor',options.pass]:[source.table?'table':source.name,rect,options])};
+  const assets=new Map([['table',table],['detail:bricka',detail('bricka')],['detail:sko',detail('sko')]]);
+  Compositor.prototype.render.call(compositor,scene,actor,assets,[],null);
+  assert.deepEqual(calls.map(call=>call[0]==='actor'?`actor ${call[1]}`:call[0]),['actor 1','table','bricka','sko','shadow','cards','actor 2']);
+  const {dims,s,x,y}=stageGeometry(scene),plane=[x,y,1080*s,1920*s];
+  assert.deepEqual(calls[4][1],plane,'on the dealer plane');assert.deepEqual(calls[4][2],{},'opaque with its own alpha, no key');
+  for(const at of [2,3])assert.deepEqual(calls[at][2],{},`${calls[at][0]}: the detail is drawn opaque with its own alpha, on the table`);
+  assert.ok(context.filled&&context.shadowBlur>0&&/rgba\(8,6,4,0\.32\)/.test(context.shadowColor),'blurred by the canvas shadow, at the standard opacity');
+  assert.equal(shadowCanvas.src,'contact-shadow-1');
+  // The outline hugs the rail on the plane: deepest in the middle where the contour dips.
+  const rail=contourOnDealer([[0,.2],[.5,.25],[1,.2]],tableRect(scene,table,{dims,s,x,y}),plane),outline=contactShadowOutline(rail,SCENE_STANDARD.contactShadow);
+  const {from,to,offset,thickness}=SCENE_STANDARD.contactShadow,middle=outline[12];
+  assert.ok(Math.abs(outline[0][0]-from)<1e-12&&Math.abs(outline[24][0]-to)<1e-12,'from and to of the plane width');
+  assert.ok(Math.abs(middle[1]-(contourRow(rail,middle[0])+offset))<1e-12,'its top just below the rail');
+  assert.ok(Math.abs(outline[outline.length-13][1]-(contourRow(rail,middle[0])+offset+thickness))<1e-12,'thickest in the middle');
+  // The same rail paints once; another table repaints.
+  Compositor.prototype.render.call(compositor,scene,actor,assets,[],null);assert.equal(shadowCanvas.src,'contact-shadow-1');
+  // Off: no standard, no contact row or no table shown.
+  for(const off of [{...scene,contactShadow:undefined},{...scene,layerMode:'full'},{...scene,show:{...scene.show,table:false}}]){
+    calls.length=0;Compositor.prototype.render.call(compositor,off,actor,assets,[],null);assert.ok(!calls.some(call=>call[0]==='shadow'));
+  }
+  assert.equal(SHADOW_CANVAS[0]/SHADOW_CANVAS[1],1080/1920,'the canvas has the plane’s shape');
 });

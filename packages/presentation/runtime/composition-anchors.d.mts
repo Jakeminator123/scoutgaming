@@ -1,6 +1,6 @@
 import type {CompositionSettings,AnchorRect,AnchorTarget,TableAnchor,BlackjackTableGeometry,BlackjackTableLayout} from '../contracts/composition-settings.mjs';
 export type AnchorFrames=Record<AnchorTarget,AnchorRect>;
-export function compositionAnchorFrames(settings:CompositionSettings,layout:'mobile'|'desktop',asset:{width:number;height:number}):AnchorFrames;
+export function compositionAnchorFrames(settings:CompositionSettings,layout:'mobile'|'desktop',asset:{width:number;height:number},headroom?:number):AnchorFrames;
 export function resolveAnchorRect(anchor:TableAnchor|undefined,frames:AnchorFrames):AnchorRect;
 export function rebindAnchor(anchor:TableAnchor|undefined,target:AnchorTarget,frames:AnchorFrames):TableAnchor;
 export interface DealerPlane {x:number;y:number;scale:number}

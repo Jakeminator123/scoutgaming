@@ -78,19 +78,37 @@ export function withTable(project, draft, tableId, standard) {
   return result.reason ? null : result.lane;
 }
 
-/** Detaljerna scenen kan ha: de bordsstandarden har en plats för (skon ur filmbanken, brickan ur standardbordet), med materialet i rollen Detalj. Scenen behöver en egen placering. */
+/** Detaljerna scenen kan ha: de bordsstandarden har en plats för (skon ur filmbanken, brickan ur standardbordet), med materialet i rollen Detalj. Scenen behöver en egen placering.
+ * place: scenens egen plats för detaljen när den har en (justerad i Plats), annars standardens; standard: standardens. */
 export function sceneDetails(project, lane) {
   const bank = filmBankFor(chosen(lane.layers.dealer), { project }), places = bank && lane.composition ? standardDetails(bank) : {};
   const assets = (project.layerAssets ?? []).filter(row => row.role === 'detail').map(row => ({ id: row.id, name: plain(row.label) }));
-  return Object.entries(places).map(([kind, place]) => ({ kind, label: DETAIL_KINDS[kind].label, place, assets,
-    assetId: lane.composition.details?.find(row => row.kind === kind)?.assetId ?? '' }));
+  return Object.entries(places).map(([kind, standard]) => {
+    const row = lane.composition.details?.find(item => item.kind === kind);
+    return { kind, label: DETAIL_KINDS[kind].label, place: row ? { x: row.x, y: row.y, width: row.width } : { ...standard }, standard, assets, assetId: row?.assetId ?? '' };
+  });
 }
 
-/** Scenen med en detalj på standardens plats, eller utan den när inget material är valt. Detaljerna ritas i DETAIL_KINDS ordning. */
+/** Scenen med en detalj på sin plats (scenens egen eller standardens), eller utan den när inget material är valt. Detaljerna ritas i DETAIL_KINDS ordning. */
 export function withDetail(draft, { kind, place }, assetId) {
   const next = structuredClone(draft), rows = (next.composition.details ?? []).filter(row => row.kind !== kind);
   if (assetId) rows.push({ kind, assetId, ...place });
   if (rows.length) next.composition.details = detailsInDrawOrder(rows); else delete next.composition.details;
+  return next;
+}
+
+// Plats: vänsterkant, överkant och bredd i procent av dealerns bild, så att en ny bild (en ny sko) kan läggas rätt utan kodändring.
+export const DETAIL_PLACE_FIELDS = Object.freeze([['x', 'Vänster'], ['y', 'Uppifrån'], ['width', 'Bredd']]);
+const PLACE_LIMITS = { x: [-200, 200], y: [-200, 200], width: [.1, 300] };
+/** Detaljens plats i procent (en decimal) för fälten. */
+export const detailPlacePercent = place => Object.fromEntries(DETAIL_PLACE_FIELDS.map(([field]) => [field, Math.round(place[field] * 1000) / 10]));
+/** Scenen med detaljens plats ändrad i ett fält (procent), eller oförändrad när detaljen inte är vald eller värdet är ogiltigt. */
+export function withDetailPlace(draft, kind, field, percent) {
+  const [low, high] = PLACE_LIMITS[field] ?? [];
+  if (low === undefined || !Number.isFinite(percent) || percent < low || percent > high) return draft;
+  const next = structuredClone(draft), row = next.composition?.details?.find(item => item.kind === kind);
+  if (!row) return draft;
+  row[field] = Math.round(percent * 10) / 1000;
   return next;
 }
 

@@ -349,3 +349,15 @@ test('v54 adds Bordsstandarden (seven phone seats, a table contour, the tray det
   assert.deepEqual(validatePresentationCapabilities(structuredClone(v54), { expectedVersion: 54 }), v54);
   assert.throws(() => validatePresentationCapabilities({ ...structuredClone(v53) }, { expectedVersion: 54 }));
 });
+
+test('v56 adds the pan depth (scene-standard.mjs) on top of v54, which stays unchanged; v55 is not this delivery', () => {
+  const v54 = presentationCapabilitiesForVersion(54), v56 = presentationCapabilitiesForVersion(56);
+  assert.equal(v54.sceneDepth, undefined);
+  assert.deepEqual(v56, { ...v54, schemaVersion: 56, sceneDepth: 'pan-depth-v1' });
+  assert.equal(negotiatePresentationCapabilityVersion('56'), 56);
+  assert.deepEqual(validatePresentationCapabilities(structuredClone(v56), { expectedVersion: 56 }), v56);
+  assert.throws(() => validatePresentationCapabilities(structuredClone(v54), { expectedVersion: 56 }));
+  assert.throws(() => validatePresentationCapabilities({ ...structuredClone(v54), sceneDepth: 'pan-depth-v1' }));
+  for (const malformed of ['57', '056', '56, 56']) assert.throws(() => negotiatePresentationCapabilityVersion(malformed));
+  assert.ok(Buffer.byteLength(JSON.stringify(v56)) <= 4096);
+});

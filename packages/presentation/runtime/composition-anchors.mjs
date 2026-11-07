@@ -2,8 +2,9 @@ import {stageGeometry,tableRect} from '../../../packages/presentation/compositor
 import {validateCompositionSettings} from '../../../packages/presentation/contracts/composition-settings.mjs';
 import {projectGamePlane} from './game-overlay-layout.mjs';
 
-export function compositionAnchorFrames(settings,layout,asset){
-  const scene={layout,stage:{mobile:settings.mobile.dealer,desktop:settings.desktop.dealer},tablePlacement:settings[layout].table};
+// headroom: the scene's room above its band (geometry.js scene.headroom); the frames stand in the same taller scene.
+export function compositionAnchorFrames(settings,layout,asset,headroom=0){
+  const scene={layout,stage:{mobile:settings.mobile.dealer,desktop:settings.desktop.dealer},tablePlacement:settings[layout].table,headroom};
   const g=stageGeometry(scene),[x,y,width,height]=tableRect(scene,asset,g);
   return {table:{x,y,width,height},dealer:{x:g.x,y:g.y,width:1080*g.s,height:1920*g.s},
     scene:{x:0,y:0,width:g.dims[0],height:g.dims[1]}};
