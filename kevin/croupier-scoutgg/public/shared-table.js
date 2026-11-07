@@ -9,6 +9,9 @@ import { DEAL_CONTACT } from './card-table-layout.js';
 import { dealer,dealerRoom,readyVariant,variantOffset } from './dealers.js';
 import { boxLabel } from './box-label.js';
 const $=s=>document.querySelector(s);
+// Emil 7 Nov: how long before her body is needed for a talk her own idles stop (a 3 s idle that just began lands on VILA
+// in this at 2.5x, app.js settleIdleBy)
+const HOLD_LEAD=1300;
 const money=n=>`$${Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}`;
 export const tableSession=new URLSearchParams(location.search).get('session')||dealerRoom(dealer.id);
 
@@ -288,7 +291,11 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
       if(!warmed.has(t.id)){warmed.add(t.id);if(warmed.size>40)warmed.delete(warmed.values().next().value);if(now<t.endAt)warmVoice(t);if(t.idle?.length)warmTakes([...new Set(t.idle.map(c=>c.take))]);}
       // every tick, not once: each clip of the plan clears the idle hold (playNow), and no idle may start under a line
       const shift=spoken.get(t.id)??0;
-      if(!t.flex&&now<t.endAt)hold(t.endAt-now+300);
+      // Emil 7 Nov (mouthFirst): a talk known seconds ahead (her answers 2.5 s, a round's line sooner) held every idle from
+      // then on, a still of 2-7 s before she spoke; her idles now play on until HOLD_LEAD before her body is needed (its
+      // chain or her first word), and the one still playing then is sped onto VILA in time (settle, at most 2.5x)
+      const needed=Math.min(t.startAt,t.kartaStart??t.startAt,t.idle?.[0]?.startAt??Infinity);
+      if(!t.flex&&now<t.endAt&&(!mouthFirst||now>=needed-HOLD_LEAD))hold(t.endAt-now+300);
       else if(t.flex&&spoken.has(t.id)&&now-shift<t.endAt)hold(t.endAt-(now-shift)+300);
       if(spoken.has(t.id))continue;
       if(t.flex){
@@ -303,7 +310,7 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
       // Emil 6 Nov (mouthFirst, a dealer with the shared chat): an idle gesture still playing lands on VILA before she speaks
       // (app.js settleIdleBy), and her voice never comes without her mouth: a talk whose mouth is not here in time is shown,
       // never heard (the roulette's rule)
-      if(mouthFirst&&now<t.startAt)settle(t.startAt);
+      if(mouthFirst&&now<needed)settle(needed);
       if(now>=t.startAt-40){spoken.set(t.id,0);const ok=!mouthFirst||lips?.hinner(t.id,Math.max(now,t.startAt),t.kind==='line'?1:12)===true;
         lips?.talk(t,speak(t,Math.max(0,now-t.startAt),t.endAt-now,{tyst:!ok})!==false&&ok);}
     }

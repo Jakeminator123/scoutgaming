@@ -181,7 +181,7 @@ function next() {
     // short idles from rest to rest that may finish before a card, the take then catching up.)
     // Kevin 20 Oct: while he speaks at rest the table names the idle take on screen (gameTable.idleChain, the same for
     // every viewer and the lip-sync worker): that take plays on the table clock instead of a random idle or his still.
-    const c = dealer.ready ? gameTable?.idleChain : null;
+    const c = dealer.ready ? gameTable?.idleChain ?? soonChain() : null;
     // the idle prepared in the hidden video while the last one played (prepareNextIdle): used when it is still the right one
     const prepared = nextIdle && nextIdle.video === (cur === A ? B : A) && nextIdle.video.dataset.source === nextIdle.item.url ? nextIdle.item : null;
     nextIdle = null;
@@ -385,9 +385,15 @@ setInterval(() => {
     const u = gameTable?.upcomingChain;
     if (u && !(nextIdle && nextIdle.item.startAt === u.startAt)) { const other = cur === A ? B : A, n = chainItem(u); nextIdle = { item: n, video: other }; videoPreloader.prepare(other, n.url).catch(() => { if (nextIdle?.item === n) nextIdle = null; }); }
   }
-  if (!running && (chain || Date.now() >= holdUntil)) next();
+  if (!running && (chain || (dealer.ready && soonChain()) || Date.now() >= holdUntil)) next();
   else recoverPlayback();
 }, 400);
+// Emil 7 Nov ("Too many", then a still for over a second): a chain due within SOON_MS goes up now, waiting on its first
+// frame (VILA, the end of the take before it) until its time (play: untilStart). Before, the take ending a few ms ahead of
+// its chain found none yet, left him on his still until the next 400 ms tick, and the chain then came up late and had to
+// seek into its clip (AV1: over a second at readyState 1 on staging, desktop).
+const SOON_MS = 600;
+function soonChain() { const u = gameTable?.upcomingChain; return u && u.untilStart() < SOON_MS ? u : null; }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) recoverPlayback(); });
 
 let captionUntil = 0;   // a text-only line's caption stays this long (dealer without recorded lines)
