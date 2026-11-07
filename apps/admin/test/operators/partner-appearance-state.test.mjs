@@ -63,3 +63,9 @@ test('choice cards get plain labels and initials; previews are never read outsid
   assert.deepEqual(previewChoiceMedia(payload, 'table', 't'), {src: '/t', contentType: 'image/png'});
   assert.equal(previewChoiceMedia(payload, 'background', 'x'), null); assert.equal(previewChoiceMedia(null, 'dealer'), null);
 });
+test('spelkonsolen is part of the editable surface and survives a company scene change',()=>{
+  assert.deepEqual(appearanceBranding({console:'noir',chips:'',roomOverrides:{vip:{chips:'neon'}}}),{console:'noir',roomOverrides:{vip:{chips:'neon'}}});
+  assert.deepEqual(changeAppearance({lane:'first',dealer:'vera',console:'noir',chips:'lyx'},{key:'lane',selection:'next'}),{lane:'next',console:'noir',chips:'lyx'});
+  const expected={draftRevision:1,packageRevision:2,branding:{console:'noir'}};
+  assert.equal(appearanceReview({...expected,reviewToken:'t',affectedRooms:[],changes:[{roomId:null,key:'console',before:null,after:'noir'},{roomId:'vip',key:'roomOverrides.chips',before:null,after:'neon'}]},expected),true);
+});
