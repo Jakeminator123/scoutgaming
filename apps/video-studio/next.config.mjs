@@ -21,12 +21,19 @@ export default {
   // package.json låter lib/platform.mjs studioRoot hitta appmappen i Vercels funktion.
   outputFileTracingIncludes: { '/*': ['./package.json'] },
   // Lokalt leder roten till /skapa. På Vercel når / aldrig den här tjänsten (vercel.json skickar den till web).
-  // Den manuella studions adresser (Katalog, Generera, Exportera video, stolens editor) är borttagna;
-  // gamla bokmärken leder till startsidan /skapa (307) i stället för en tom 404.
+  // Den manuella studions adresser (Scen, Katalog, Generera, Exportera video, stolens editor) är borttagna;
+  // gamla bokmärken leder till startsidan /skapa (307) i stället för en tom 404. /scen?export=1 är
+  // exportläget som snabblägets lokala steg öppnar och leds aldrig om lokalt; på Vercel finns det inte,
+  // så där leder hela /scen till /skapa.
   async redirects() {
+    const to = { destination: SKAPA_BASE_PATH, basePath: false, permanent: false };
+    const scene = process.env.VERCEL
+      ? { source: `${SKAPA_BASE_PATH}/scen`, ...to }
+      : { source: `${SKAPA_BASE_PATH}/scen`, missing: [{ type: 'query', key: 'export', value: '1' }], ...to };
     const retired = [
-      { source: `${SKAPA_BASE_PATH}/:old(katalog|generera|export)/:rest*`, destination: SKAPA_BASE_PATH, basePath: false, permanent: false },
-      { source: `${SKAPA_BASE_PATH}/scen/stol/:rest*`, destination: SKAPA_BASE_PATH, basePath: false, permanent: false },
+      { source: `${SKAPA_BASE_PATH}/:old(katalog|generera|export)/:rest*`, ...to },
+      { source: `${SKAPA_BASE_PATH}/scen/stol/:rest*`, ...to },
+      scene,
     ];
     return process.env.VERCEL ? retired : [{ source: '/', destination: SKAPA_BASE_PATH, basePath: false, permanent: false }, ...retired];
   },
