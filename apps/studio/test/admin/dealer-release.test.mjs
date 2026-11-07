@@ -1,18 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
-import {runInNewContext} from 'node:vm';
-import * as release from './room-release.mjs';
-import * as dealerRelease from './dealer-release.mjs';
-import * as blockers from './blocker-view.mjs';
-import {addDealer,createEmptyProject} from '../../../../../packages/presentation/contracts/studio-model.mjs';
-import {createStudioClient} from './connected-studio.mjs';
-import {createLobbyMedia,dealerLobbyBase} from './lobby-media.mjs';
-import {roomReleaseBlocker,roomReleaseBody} from './room-release.mjs';
-import {dealerReleaseFailureScope,dealerReleaseRooms,planDealerRelease,prepareDealerRelease,runDealerRelease} from './dealer-release.mjs';
+import * as release from '../../client/admin/lib/room-release.mjs';
+import * as dealerRelease from '../../components/admin/dealer-release.mjs';
+import {addDealer,createEmptyProject} from '../../../../packages/presentation/contracts/studio-model.mjs';
+import {createStudioClient} from '../../client/admin/lib/connected-studio.mjs';
+import {createLobbyMedia,dealerLobbyBase} from '../../client/admin/lib/lobby-media.mjs';
+import {roomReleaseBlocker,roomReleaseBody} from '../../client/admin/lib/room-release.mjs';
+import {dealerPublishState,dealerReleaseFailureScope,dealerReleaseRooms,planDealerRelease,prepareDealerRelease,runDealerRelease} from '../../components/admin/dealer-release.mjs';
+import {jsxRequire} from '../fixtures/jsx-require.mjs';
 
-// Spara och publicera på dealerns sida: klippkartans PUT, lobbymedia, en förhandsvisning per spelbord och en
+// Spara och publicera på dealerns sida: projektets PUT, lobbymedia, en förhandsvisning per spelbord och en
 // publicering per bolag, i den ordningen och med exakt de kroppar spelbordets egen Publicera skickar. Allt mot en
 // fejkad fetch; inget nätverk.
 const dealer='nora',baseId='70000000-0000-4000-8000-000000000001',sha='a'.repeat(64);
@@ -57,8 +55,8 @@ function defaults(call,published) {
   if(call.path.endsWith('/api/admin/operator-package')){published.add(call.body.operatorId);return {status:200,body:receipt(call.body)};}
   return {status:500,body:{error:'unexpected'}};
 }
-// The map's part of the work (connected-clip-map.tsx saveForPublish), with the real request builders: the clip map's
-// client for the PUT and the lobby media module for the two lobby requests.
+// The page's part of the work (saveForPublish), with the real request builders: the studio client for the PUT and
+// the lobby media module for the two lobby requests.
 function control(fetchImpl,{dirty=true,lobby=true}={}) {
   const draft=project(),holds=[];
   return {holds,value:{dealerId:dealer,dirty,revision:draft.revision,blockedBy:'',hold:value=>holds.push(value),compareRevision:async()=>{},
@@ -206,31 +204,38 @@ test('a table with its own changes is no target; the company\'s next ready table
   assert.equal(blocked.operators[0].rooms[0].state,'blocked');assert.equal(blocked.ready,0);
 });
 
-// The button in the dealer page's header (components/studio/dealer-release.tsx), rendered with the real kit.
-test('the header button: hidden without a publishable table (R3), primary or secondary, and inactive with its reason',()=>{
-  const require=createRequire(import.meta.url),React=require('react'),{renderToStaticMarkup}=require('react-dom/server'),{transformSync}=require('esbuild');
-  const tsx=path=>transformSync(readFileSync(new URL(path,import.meta.url),'utf8'),{loader:'tsx',format:'cjs',jsx:'automatic'}).code;
-  const load=(path,extra={})=>{const module={exports:{}};
-    runInNewContext(tsx(path),{module,exports:module.exports,require:dep=>Object.hasOwn(extra,dep)?extra[dep]:require(dep)});return module.exports;};
-  const kit=load('../components/ui/kit.tsx');
-  const navigation={__esModule:true,default:props=>React.createElement('a',props)};
-  const {DealerRelease}=load('../components/studio/dealer-release.tsx',{'../ui/kit':kit,'../ui/dialog':load('../components/ui/dialog.tsx',{'./kit':kit}),
-    '../ui/hub':{Chip:({children})=>React.createElement('span',null,children)},'../../../runtime/navigation':navigation,
-    '../../lib/dealer-release.mjs':dealerRelease,'../../lib/room-release.mjs':release,'../../lib/blocker-view.mjs':blockers});
-  const workspace={catalog,project:project(),inventory};
-  const ready={dealerId:dealer,dirty:true,revision:'project-1',blockedBy:'',saveForPublish:async()=>({ok:false,error:'',status:0}),hold:()=>{},compareRevision:async()=>{}};
-  const html=props=>renderToStaticMarkup(React.createElement(DealerRelease,{dealerId:dealer,dealerName:'Nora',workspace,control:ready,...props}));
+// Jakob 7 november: Spara och publicera syns alltid, aktiv när något finns att publicera, annars gråad med orsaken.
+test('the button state: greyed with a short reason unless something can be saved or published',()=>{
+  const read=(state)=>({room:eligible()[0],read:state==='error'?{ok:false,status:500,error:'x'}:{ok:true,preview:preview('north','north-a',12,state==='changed'?{}:{changed:false})}});
+  assert.deepEqual(dealerPublishState({eligible:0}),{enabled:false,reason:'Inget öppet spelbord använder dealern.'});
+  assert.deepEqual(dealerPublishState({eligible:2,reads:null}),{enabled:false,reason:'Jämför med det publicerade…'});
+  assert.deepEqual(dealerPublishState({eligible:1,reads:[read('same')]}),{enabled:false,reason:'Allt är publicerat.'});
+  assert.deepEqual(dealerPublishState({eligible:1,reads:[read('same'),read('changed')]}),{enabled:true,reason:''});
+  assert.deepEqual(dealerPublishState({eligible:1,reads:[read('error')]}),{enabled:true,reason:''},'a table that could not be compared opens the dialog, which says why');
+  assert.deepEqual(dealerPublishState({eligible:1,reads:null,lobby:true}),{enabled:true,reason:''},'a lobby picture to make is something to save');
+  assert.deepEqual(dealerPublishState({eligible:1,reads:[read('changed')],blockedBy:'Vänta.'}),{enabled:false,reason:'Vänta.'});
+});
+
+// The button in every dealer tab's header (components/admin/dealer-publish.tsx), rendered with the real kit. The
+// comparison is read in an effect, so the first render says it is comparing.
+test('the header button is always there: greyed with its reason while nothing can be published',()=>{
+  const require=createRequire(import.meta.url),React=require('react'),{renderToStaticMarkup}=require('react-dom/server');
+  const {DealerPublish}=jsxRequire(import.meta.url)('../../components/admin/dealer-publish.tsx');
+  const workspace={catalog,project:project({bound:false}),inventory};
+  const html=props=>renderToStaticMarkup(React.createElement(DealerPublish,{dealerId:dealer,dealerName:'Nora',workspace,...props}));
   const button=out=>out.match(/<button[^>]*data-action="dealer-release"[^>]*>([^<]*)</);
-  assert.equal(html({dealerId:'nobody'}),'','no open table uses the dealer: no button');
-  assert.equal(html({workspace:null}),'');
-  const primary=button(html({}));
-  assert.equal(primary[1],'Spara och publicera');assert.match(primary[0],/bg-sg-lime/);assert.doesNotMatch(primary[0],/ disabled=""/);
+  for(const [props,reason] of [[{workspace:null},'Läser dealern…'],[{dealerId:'nobody'},'Dealern finns inte i projektet.'],[{},'Jämför med det publicerade…'],
+    [{blockedBy:'Vänta tills uppladdningen eller sparningen är klar.'},'Vänta tills uppladdningen eller sparningen är klar.']]){
+    const out=html(props),found=button(out);
+    assert.equal(found?.[1],'Spara och publicera',reason);
+    assert.match(found[0],/disabled=""/,reason);assert.match(found[0],/aria-describedby="/,reason);
+    assert.ok(out.includes(reason),reason);
+  }
+  const lonely={...workspace,catalog:{...catalog,administration:{...catalog.administration,rooms:[]}}};
+  assert.match(html({workspace:lonely}),/Inget öppet spelbord använder dealern\./);
   assert.doesNotMatch(html({}),/Publicera 3 spelbord/,'the dialog is closed until the button is used');
-  assert.doesNotMatch(button(html({primary:false}))[0],/bg-sg-lime/,'secondary on Miljö');
-  const blocked=html({control:{...ready,blockedBy:'Spara eller avbryt formuläret under Röst och persona först.'}});
-  assert.match(button(blocked)[0],/disabled=""/);assert.match(blocked,/Röst och persona först./);assert.match(button(blocked)[0],/aria-describedby="/);
-  assert.match(button(html({control:{...ready,dealerId:'someone-else'}}))[0],/disabled=""/,'the map of another dealer is never used');
-  assert.match(html({importBusy:true}),/Importen pågår/);
+  const lobby=button(html({workspace:{...workspace,project:project()}}));
+  assert.doesNotMatch(lobby[0],/disabled=""/,'a base loop without its lobby picture is something to save');assert.match(lobby[0],/primary/);
 });
 
 test('a receipt that cannot be confirmed is an unknown outcome; a stopped read leaves nothing to publish; a row without game is blackjack',async()=>{
@@ -246,15 +251,7 @@ test('a receipt that cannot be confirmed is an unknown outcome; a stopped read l
   assert.deepEqual(dealerReleaseRooms(legacy,dealer).eligible.map(row=>row.roomId),['old']);
 });
 
-// Jakobs fynd på fliken Miljö (2026-11-05): ett utkast i klippkartan och en ändrad miljöversion är två olika utkast.
-// Sidhuvudet säger vilket som är osparat, och Spara och publicera sparar båda eller säger exakt varför versionen inte sparas.
-test('one unsaved indicator names what is unsaved and where',()=>{
-  assert.equal(dealerRelease.dealerUnsavedLabel({}),'');
-  assert.equal(dealerRelease.dealerUnsavedLabel({clipMap:true}),'Osparat: klippkartan');
-  assert.equal(dealerRelease.dealerUnsavedLabel({version:true}),'Osparat: ny miljöversion');
-  assert.equal(dealerRelease.dealerUnsavedLabel({clipMap:true,version:true}),'Osparat: klippkartan och ny miljöversion');
-});
-
+// En ändrad miljöversion sparas också före jämförelsen, eller så sägs exakt varför den inte sparas.
 test('Spara och publicera saves a changed, valid version after the draft and before the comparison; an invalid one is named, not saved',async()=>{
   const order=[];
   const s=server(call=>{order.push(call.method+' '+call.path.replace(/^\/studio/,''));return undefined;});

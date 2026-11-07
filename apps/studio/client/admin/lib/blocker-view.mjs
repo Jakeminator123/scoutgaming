@@ -11,7 +11,8 @@ const id = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,
 const code = value => typeof value === 'string' && /^[a-z][a-z0-9_]{0,100}$/.test(value);
 const enc = encodeURIComponent;
 const roomHref = (roomId, flik) => id(roomId) ? '/admin/rooms/' + enc(roomId) + '?flik=' + flik : '/admin/companies';
-const dealerHref = (dealerId, flik) => id(dealerId) ? '/admin/dealers/' + enc(dealerId) + '?flik=' + flik : '/admin/dealers';
+// Dealerns sida Klipp: facken, tagningarna, talets bedömning och uppladdningen (gamla klippkartans flikar är borta).
+const dealerHref = dealerId => id(dealerId) ? '/admin/dealers/' + enc(dealerId) : '/admin/dealers';
 const sceneHref = compositionId => environmentHref(id(compositionId) ? compositionId : undefined);
 const companyHref = (operatorId, flik) => id(operatorId) ? '/admin/companies/' + enc(operatorId) + '?flik=' + flik : '/admin/companies';
 const assignmentHref = operatorId => companyHref(operatorId, 'versioner');
@@ -20,7 +21,7 @@ const environment = ctx => ({label:'Öppna miljön', href:sceneHref(ctx.composit
 const environments = Object.freeze({label:'Öppna Miljöer', href:'/admin/scenes'});
 // Materialval (the glossary's word for the table's own choices) keeps its tab id `utseende` in the address.
 const appearance = ctx => ({label:'Öppna Materialval', href:roomHref(ctx.roomId, 'utseende')});
-const clipMap = ctx => ({label:'Öppna Klippkartan', href:dealerHref(ctx.dealerId, 'klipp')});
+const clipMap = ctx => ({label:'Öppna klippen', href:dealerHref(ctx.dealerId)});
 
 // Materialskälen (room-game-config-api.mjs) i fyra texter: mätning, tal, klippbank och tekniskt fel.
 const SPEECH = ['native_material_speech_slot_missing','native_material_speech_unbound','native_material_take_unrecognized'];
@@ -42,11 +43,11 @@ const language = value => ({sv:'svenska', en:'engelska'})[value] ?? 'valt språk
 
 function material(reason, ctx) {
   const dealer = typeof ctx.dealerName === 'string' && ctx.dealerName.trim() ? ctx.dealerName.trim() : 'Dealern';
-  if (MEASURE.includes(reason)) return {title:'Tidsmätning', text:'Klippen saknar aktuell tidsmätning.', action:{label:'Mät omätta klipp', href:dealerHref(ctx.dealerId, 'klipp'), run:'measure'}};
-  if (SPEECH.includes(reason)) return {title:'Röst och persona', text:'En replik saknar godkänt tal på ' + language(ctx.language) + '.', action:{label:'Öppna Röst och persona', href:dealerHref(ctx.dealerId, 'tal')}};
+  if (MEASURE.includes(reason)) return {title:'Tidsmätning', text:'Klippen saknar aktuell tidsmätning.', action:{label:'Mät omätta klipp', href:dealerHref(ctx.dealerId), run:'measure'}};
+  if (SPEECH.includes(reason)) return {title:'Tal', text:'En replik saknar godkänt tal på ' + language(ctx.language) + '.', action:{label:'Öppna klippen', href:dealerHref(ctx.dealerId)}};
   if (BANK.includes(reason)) return {title:'Klipp', text:dealer + ' saknar klipp för ett fack.', action:clipMap(ctx)};
   // En dealer utan egen filmad profil ärver PAOW:s (#657).
-  if (reason === 'native_material_profile_missing') return {title:'Landningar', text:'Dealern saknar filmad profil (landningar). Välj Använd PAOW:s landningar för dealers från dealer-fabriken, eller mät.', action:{label:'Öppna Landningar', href:dealerHref(ctx.dealerId, 'landningar')}};
+  if (reason === 'native_material_profile_missing') return {title:'Landningar', text:'Dealern saknar filmad profil (landningar). Välj Använd PAOW:s landningar för dealers från dealer-fabriken, eller mät.', action:{label:'Öppna klippen', href:dealerHref(ctx.dealerId)}};
   if (reason === 'native_material_dealer_missing') return {title:'Miljö', text:'Dealern finns inte i miljön.', action:{label:'Öppna miljön', href:sceneHref(ctx.compositionId)}};
   return {title:'Klipp', text:'Ett klipp är tekniskt fel' + (technical[reason] ? ': ' + technical[reason] : '') + '.', action:clipMap(ctx)};
 }

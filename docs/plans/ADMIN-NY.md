@@ -107,7 +107,7 @@ lobbyn (`/admin/lobby`).
 | Del | Finns i Admin |
 | --- | --- |
 | Översikt | Väntelistan, med rader som leder till sidorna |
-| Dealers | Listan; Klipp som spelets gång, med klippet till höger och Spela alla; Ändra klipp (klippkartan); Röst och persona; Används av (spelbord, scener, krav för spel, klipp och kategorier, Ta bort); Ny dealer från foto (`/snabb`); Ny dealer med egna klipp; Sätt vid bord |
+| Dealers | Listan; Klipp som spelets gång, med facket till höger (tagningarna med högsta nummer först, spela, Godkänn tal, Underkänn, Ta bort bedömning, Sätt som standard i facket, Ladda upp klipp, Ta bort) och Spela alla; Röst och persona med ett röstformulär; Används av (spelbord, scener, krav för spel, Ta bort); Spara och publicera överst på alla dealerns flikar; Ny dealer från foto (`/snabb`); Ny dealer med egna klipp; Sätt vid bord |
 | Scener | Listan med märket Standard 4 eller Blandad; Ny scen; scenens sida (namn, bakgrund, bord, förhandsbild, Ta bort); Finjustera bordets plats; Arkiv med Ta bort |
 | Material | Listan; Ladda upp och Ta bort; Skapa med AI; Ersätt; bord för blackjack eller roulette |
 | Bolag | Listan; Nytt bolag; Nytt spelbord; Demolänk; Publicera; spelinställningar (språk, insats); öppna och pausa; Ta bort spelbord; Dealers och scener; Team; Inställningar; Arkiverade bolag med Ta bort |
@@ -121,9 +121,15 @@ bolag (Jakobs beslut 4 november: det arkiverade kan bara tas bort) och stolar (e
 Avsteg från sidkartan, beslutade av Jakob 6 november: språk, insatsprofil och öppna eller pausa ändras på bolagets
 spelbordskort i Admin, inte i Partnerportalen. Talverktygens kod ligger kvar oanvänd tills talet är beslutat.
 
+Gamla klippkartan är borttagen (7 november): dess adress (`/admin/dealers/<id>/karta`) och gamla val i frågan
+(`?flik=`, `?panel=`, `?tool=`) leder till dealerns sidor (`components/admin/old-links.mjs`). Det som inte flyttades
+med kartan: vilans schema och körregler, mätning per klipp (Mät omätta klipp finns kvar i Spara och publicera),
+klippassning per klipp, uppsättningskategorier, Importera mapp och intaget med förslag på fack, roulettens klipp,
+realtidstalets referens och förhandsvisningen av scenen. Spelbordets kort visar alltid Publicera, gråad med orsak.
+
 Kvar av steg 3:
 
-- Flytta det Admin lånar ur `client/admin` (klippkartan, dialogerna, uppladdningen och deras moduler),
+- Flytta det Admin lånar ur `client/admin` (dialogerna, uppladdningens moduler, kitet och libs),
   verktygsytans stilmall och proven som hör till, och rätta Atlas-ankarna i `tools/system-map/relations.json` i
   samma PR.
 - Talverktygens kod (Taldrift, Svarsbibliotek, Dialogtest och det de bär: `components/studio-administration.tsx`,

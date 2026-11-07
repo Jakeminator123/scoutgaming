@@ -1,8 +1,9 @@
-import {publishRoomRelease,readRoomRelease,roomReleaseAreas,roomReleaseCanPublish,roomReleaseReceiptText} from './room-release.mjs';
-import {dealerUses} from './dealers/dealer-coverage.mjs';
+import {publishRoomRelease,readRoomRelease,roomReleaseAreas,roomReleaseCanPublish,roomReleaseReceiptText} from '../../client/admin/lib/room-release.mjs';
+import {dealerUses} from '../../client/admin/lib/dealers/dealer-coverage.mjs';
 
 // "Spara och publicera" på dealerns sida (Jakob 2026-11-05: en handling i stället för Spara utkast
-// och sedan Publicera per spelbord). Inga nya serveranrop: klippkartans sparning (PUT /studio/api/project),
+// och sedan Publicera per spelbord). Knappen står på alla dealerns flikar (dealer-publish.tsx).
+// Inga nya serveranrop: projektets sparning (PUT /studio/api/project),
 // lobbymedia ur grundloopen, spelbordets förhandsvisning (GET room-release) och publicering
 // (POST operator-package {action:'publish-room'}) i den ordningen.
 //
@@ -36,17 +37,6 @@ export function dealerReleaseRooms(catalog, dealerId) {
     skipped.push({...row, reason, href:roomHref(room.id)});
   }
   return {eligible, skipped};
-}
-
-/**
- * Dealerns enda osparat-indikator (sidhuvudets chip): vad som är osparat och var. Klippkartans projektutkast och
- * en ändrad miljöversion under fliken Miljö är två olika utkast; chipet säger vilket.
- */
-export function dealerUnsavedLabel({clipMap = false, version = false} = {}) {
-  if (clipMap && version) return 'Osparat: klippkartan och ny miljöversion';
-  if (clipMap) return 'Osparat: klippkartan';
-  if (version) return 'Osparat: ny miljöversion';
-  return '';
 }
 
 /** Okänt utfall vid publicering: inget svar, 5xx eller ett kvitto som inte kunde bekräftas. */
@@ -228,4 +218,20 @@ export async function runDealerRelease({plan, read = readRoomRelease, publish = 
     }
   }
   return {ok:!stopped, results, published, ...(stopped ? {error:stopped} : {})};
+}
+
+/**
+ * Knappens läge innan den trycks: aktiv när något finns att spara eller publicera, annars gråad med en kort orsak.
+ * `reads` är spelbordens jämförelser ({room, read}), null medan de läses. `lobby` säger att lobbybilden behöver göras
+ * om (den görs i samma tryck). `blockedBy` är sidans eget hinder (ett öppet formulär, en pågående åtgärd).
+ * @returns {{enabled: boolean, reason: string}}
+ */
+export function dealerPublishState({eligible = 0, reads = null, lobby = false, blockedBy = ''} = {}) {
+  if (blockedBy) return {enabled:false, reason:blockedBy};
+  if (!eligible) return {enabled:false, reason:'Inget öppet spelbord använder dealern.'};
+  if (lobby) return {enabled:true, reason:''};
+  if (!reads) return {enabled:false, reason:'Jämför med det publicerade…'};
+  // Ett spelbord som inte gick att jämföra, har hinder eller egna ändringar: rutan säger vad som gäller.
+  if (reads.some(({read}) => dealerReleaseRoomState(read) !== 'unchanged')) return {enabled:true, reason:''};
+  return {enabled:false, reason:'Allt är publicerat.'};
 }

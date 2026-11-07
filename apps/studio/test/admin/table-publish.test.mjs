@@ -476,20 +476,24 @@ test('the confirmation lists what changes, once per change, in the same words', 
 const html = props => renderToStaticMarkup(React.createElement(TablePublishStatus, props));
 const view = (kind, text, canPublish = false) => ({ kind, text, canPublish });
 
-test('the card shows Publicera as primary only when there is something to publish', () => {
+test('the card always shows Publicera: primary when there is something to publish, otherwise greyed with the reason', () => {
   const changed = html({ view: view('changed', '2 ändringar väntar på publicering', true) });
   assert.match(changed, /class="btn primary small"[^>]*>Publicera</);
+  assert.doesNotMatch(changed, /<button[^>]*disabled=""[^>]*>Publicera</);
   assert.match(changed, /2 ändringar väntar på publicering/);
-  for (const [kind, text] of [['published', 'Publicerat'], ['blocked', 'Ett hinder före publicering'], ['loading', 'Jämför med det publicerade…'], ['error', 'Kunde inte läsas.']]) {
+  for (const [kind, text, reason] of [['published', 'Publicerat', 'Inget skiljer från det publicerade.'], ['blocked', 'Ett hinder före publicering', 'Åtgärda hindret först.'],
+    ['loading', 'Jämför med det publicerade…', 'Jämför först.'], ['error', 'Kunde inte läsas.', 'Jämförelsen saknas.']]) {
     const markup = html({ view: view(kind, text) });
     assert.doesNotMatch(markup, /primary/, kind);
+    assert.match(markup, /<button[^>]*disabled=""[^>]*aria-describedby="[^"]+"[^>]*>Publicera</, kind);
     assert.ok(markup.includes(text), kind);
+    assert.ok(markup.includes(reason), kind);
   }
 });
 
-test('the card spells out blockers, links them to old Admin and keeps reading available', () => {
+test('the card spells out blockers, links them to where they are fixed and keeps reading available', () => {
   const markup = html({ view: view('blocked', 'Ett hinder före publicering'), blockers: [{ code: 'x', text: 'Spelbordet saknar spelinställningar.', href: '/admin/rooms/vip?flik=spel' }, { code: 'y', text: 'Försök igen.', href: null }] });
-  assert.match(markup, /Spelbordet saknar spelinställningar\. <a href="\/admin\/rooms\/vip\?flik=spel">Öppna i gamla Admin<\/a>/);
+  assert.match(markup, /Spelbordet saknar spelinställningar\. <a href="\/admin\/rooms\/vip\?flik=spel">Öppna<\/a>/);
   assert.equal(markup.match(/<a /g).length, 1);
   assert.match(markup, /Läs in igen/);
 });

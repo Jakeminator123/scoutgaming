@@ -8,8 +8,8 @@ import { dealerHref } from './dealer-page.mjs';
 // projektets PUT. Servern nekar ett id som ett pågående snabbjobb har reserverat (lib/snabb-reservation.mjs).
 // Ett osäkert svar läses om och prövas mot registret; ett andra försök skapar aldrig en andra dealer.
 
-/** Klippuppladdningen på dealerns sida, dit dialogen går när dealern är sparad. */
-export const clipIntakeHref = id => `${dealerHref(id)}?flik=klipp&panel=intake`;
+/** Dealerns sida Klipp, dit dialogen går när dealern är sparad: tryck på ett fack och Ladda upp klipp. */
+export const clipIntakeHref = id => dealerHref(id);
 
 const sameName = (a, b) => String(a ?? '').trim().toLocaleLowerCase('sv') === String(b ?? '').trim().toLocaleLowerCase('sv');
 

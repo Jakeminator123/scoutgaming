@@ -1,0 +1,20 @@
+import type { ClipSlot, VideoInventory, createStudioClient } from '../../client/admin/lib/connected-studio.mjs';
+import type { StudioProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
+import type { StudioRecordedSpeech, StudioRecordedSpeechVerdict } from '../../../../packages/presentation/contracts/studio-speech.mjs';
+import type { measureClipFit } from '../../client/admin/lib/clip-fit.mjs';
+import type { uploadNativeVideo } from '../../lib/upload-native-video.mjs';
+
+export type SlotTake = { id: string; label: string; take: number | null; language: string; url: string; image: boolean; audio: boolean; available: boolean;
+  standard: boolean; speech: StudioRecordedSpeech | null; review: { label: string; tone: string } | null };
+export function findSlot(project: StudioProject, inventory: VideoInventory, dealerId: string, slotId: string | undefined): ClipSlot | null;
+export function slotStandard(project: StudioProject, inventory: VideoInventory, dealerId: string, slot: ClipSlot): string;
+export function slotTakes(project: StudioProject, inventory: VideoInventory, dealerId: string, slot: ClipSlot | null): SlotTake[];
+export function takeName(take: Pick<SlotTake, 'take' | 'label'>): string;
+export function standardBlocker(inventory: VideoInventory, dealerId: string, slot: ClipSlot | null, take: SlotTake | null | undefined): string;
+export function saveSlotStandard(input: { client: ReturnType<typeof createStudioClient>; project: StudioProject; inventory: VideoInventory; dealerId: string; slot: ClipSlot; videoId: string;
+  signal?: AbortSignal; readDuration?: (src: string, options?: { signal?: AbortSignal }) => Promise<number> }): Promise<StudioProject>;
+export function saveErrorText(cause: unknown): string;
+export function reviewSpeechTake(input: { speech: StudioRecordedSpeech; dealerId: string; verdict: StudioRecordedSpeechVerdict; fetchImpl?: typeof fetch }): Promise<VideoInventory>;
+export function reviewChoices(take: SlotTake | null | undefined): { approve: boolean; reject: boolean; clear: boolean } | null;
+export function uploadToSlot(input: { file: File; project: StudioProject; dealerId: string; slot: ClipSlot; signal?: AbortSignal; fetchImpl?: typeof fetch;
+  upload?: typeof uploadNativeVideo; measure?: typeof measureClipFit }): Promise<{ videoId: string; inventory: VideoInventory; fit: string }>;

@@ -44,7 +44,7 @@ test('every material reason the server may send has an explained recovery action
   assert.ok(server.length > 0, 'the server reason list was found');
   for (const reason of server) assert.ok(MATERIAL_REASONS.includes(reason), reason);
   assert.deepEqual(blockerView('studio_room_game_material_unavailable', {...ctx, materialReason:'native_material_measurement_missing'}).action,
-    {label:'Mät omätta klipp', href:'/admin/dealers/paow?flik=klipp', run:'measure'});
+    {label:'Mät omätta klipp', href:'/admin/dealers/paow', run:'measure'});
   assert.equal(blockerView('native_material_speech_unbound', ctx).text, 'En replik saknar godkänt tal på svenska.');
   assert.equal(blockerView('native_material_idle_missing', ctx).text, 'PAOW saknar klipp för ett fack.');
   assert.equal(blockerView('native_material_size_mismatch', ctx).text, 'Ett klipp är tekniskt fel: storleken stämmer inte.');
@@ -63,7 +63,7 @@ test('every release reason the server may send has a line and a button, in the w
     assert.equal(view.detail, 'studio_release_invalid · ' + reason);
   }
   assert.deepEqual(blockerView('studio_release_invalid', {...ctx, reason:'ai_adopt_room_choice'}).action, {label:'Öppna Materialval', href:'/admin/rooms/north-a?flik=utseende'});
-  assert.deepEqual(blockerView('studio_release_invalid', {...ctx, reason:'studio_dealer_idle_required'}).action, {label:'Öppna Klippkartan', href:'/admin/dealers/paow?flik=klipp'});
+  assert.deepEqual(blockerView('studio_release_invalid', {...ctx, reason:'studio_dealer_idle_required'}).action, {label:'Öppna klippen', href:'/admin/dealers/paow'});
   assert.equal(blockerView('studio_release_invalid', {...ctx, reason:'ai_adopt_template_missing'}).action.href, '/admin/scenes');
   assert.equal(blockerView('studio_release_invalid', {...ctx, reason:'studio_release_unchanged'}).tone, 'info');
   assert.equal(blockerView('studio_release_invalid', {...ctx, reason:'studio_secret_reason'}).text, 'Publiceringen kan inte göras med de sparade valen.');

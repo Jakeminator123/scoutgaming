@@ -1,28 +1,36 @@
-import {useEffect,useId,useRef,useState} from 'react';
-import Link from '../../../runtime/navigation';
-import {Button,cn,focusRing} from '../ui/kit';
-import {Chip} from '../ui/hub';
-import {Dialog} from '../ui/dialog';
-import type {Tone} from '../ui/kit';
-import type {Workspace} from '../../lib/connected-studio.mjs';
-import {dealerReleaseRooms,dealerReleaseUnknownOutcome,prepareDealerRelease,runDealerRelease,type DealerDraftControl,type DealerVersionDraft,type DealerReleaseFailure,type DealerReleasePlan,
-  type DealerReleasePlanRoom,type DealerReleaseResult,type DealerReleaseStep} from '../../lib/dealer-release.mjs';
-import {roomReleaseAreas,roomReleaseBlocker} from '../../lib/room-release.mjs';
-import {runBlockerAction} from '../../lib/blocker-view.mjs';
+'use client';
 
-// Spara och publicera on the dealer's page (lib/dealer-release.mjs): one action that saves the draft, waits for
-// the lobby picture and publishes every open table that uses the dealer, company by company. Saving needs no
-// confirmation; publishing shows its consequence first (R9). The button is not shown without a table it can
-// publish (R3); the clip map's Spara utkast is then the page's primary.
+// Spara och publicera på dealerns alla flikar (dealer-release.mjs): en handling som gör om lobbybilden när
+// grundloopen bytts och publicerar varje öppet spelbord som använder dealern, bolag för bolag. Dealerns sidor sparar
+// varje ändring direkt, så knappen har inget eget utkast att spara. Knappen syns alltid: aktiv när något finns att
+// publicera, annars gråad med orsaken (R3). Publiceringen visar konsekvensen först (R9). Dialogen är kitets och
+// står i verktygsytan.
+import {useCallback,useEffect,useId,useMemo,useRef,useState} from 'react';
+import Link from '../../client/runtime/navigation';
+import {Button,cn,focusRing} from '../../client/admin/components/ui/kit';
+import {Chip} from '../../client/admin/components/ui/hub';
+import {Dialog} from '../../client/admin/components/ui/dialog';
+import type {Tone} from '../../client/admin/components/ui/kit';
+import {createStudioClient,type Workspace} from '../../client/admin/lib/connected-studio.mjs';
+import {createLobbyMedia,describeLobbyMedia} from '../../client/admin/lib/lobby-media.mjs';
+import {readRoomRelease,roomReleaseAreas,roomReleaseBlocker} from '../../client/admin/lib/room-release.mjs';
+import {runBlockerAction} from '../../client/admin/lib/blocker-view.mjs';
+import type {StudioProject} from '../../../../packages/presentation/contracts/studio-model.mjs';
+import {Btn} from '../portal/ui';
+import {dealerPublishState,dealerReleaseRooms,dealerReleaseUnknownOutcome,prepareDealerRelease,runDealerRelease,type DealerDraftControl,type DealerReleaseFailure,type DealerReleasePlan,
+  type DealerReleasePlanRoom,type DealerReleaseRead,type DealerReleaseResult,type DealerReleaseRoom,type DealerReleaseStep} from './dealer-release.mjs';
+import {ToolSurface} from './tool-surface';
+import './admin-overview.css';
+
 type Phase='preparing'|'failed'|'review'|'publishing'|'done';
-type Props={dealerId:string;dealerName:string;workspace:Workspace|null;control:DealerDraftControl|null;
-  /** The Miljö tab's changed version: saved too when valid, otherwise the dialog says why. */
-  version?:DealerVersionDraft|null;
-  /** Lägg till klipp › Importera mapp is running (entry.tsx). */
-  importBusy?:boolean;
-  /** Primary on Klipp, Röst och persona, Inställningar and Används av; secondary on Miljö (its own Spara ny version). */
-  primary?:boolean;
-  /** Something was saved, measured or published: the page reads the register again after the dialog closes. */
+export type DealerPublishProps={dealerId:string;dealerName:string;workspace:Workspace|null;
+  /** Sidans eget hinder (ett öppet formulär, en pågående åtgärd); tomt när knappen kan användas. */
+  blockedBy?:string;
+  /** Lobbybilden gjordes om: sidans projekt byts mot det nya. */
+  onProject?:(project:StudioProject)=>void;
+  /** Medan dialogen jämför och publicerar tar sidan inga ändringar. */
+  onHold?:(held:boolean)=>void;
+  /** Något mättes eller publicerades: sidan läser registret igen när dialogen stängs. */
   onChanged?:()=>void};
 
 const linkClass=cn('inline-flex items-center gap-0.5 rounded font-semibold text-sg-accent-text no-underline hover:underline',focusRing);
@@ -30,47 +38,97 @@ const stateChip:Record<DealerReleasePlanRoom['state'],[string,Tone]>={ready:['Re
 const resultChip:Record<DealerReleaseResult['state'],[string,Tone]>={publishing:['Publicerar…','info'],reading:['Läser…','info'],published:['Publicerat','ok'],live:['Publicerat','ok'],
   own:['Egna ändringar kvar','warn'],pending:['Inte publicerat','warn'],failed:['Inget publicerades','danger'],changed:['Ändrat','warn'],stopped:['Stoppat','']};
 const unknownOutcome=(result?:DealerReleaseResult)=>result?.state==='failed'&&dealerReleaseUnknownOutcome(result.failure);
+/** Lobbybilden behöver göras om när grundloopen saknar en, eller har bytts sedan den gjordes. */
+function lobbyStale(workspace:Workspace|null,dealerId:string){
+  if(!workspace)return null;
+  const media=describeLobbyMedia(workspace.project,workspace.inventory,dealerId);
+  return media.base&&['missing','stale'].includes(media.status)?media:null;
+}
 
-export function DealerRelease({dealerId,dealerName,workspace,control,version=null,importBusy=false,primary=true,onChanged}:Props) {
+/** Spelbordens jämförelse med det publicerade, läst igen när projektet ändras. Null medan den läses. */
+function usePublishedReads(rooms:DealerReleaseRoom[],revision:string,refresh:number){
+  const [reads,setReads]=useState<{room:DealerReleaseRoom;read:DealerReleaseRead}[]|null>(null);
+  const key=JSON.stringify([revision,refresh,rooms.map(row=>row.roomId)]);
+  const latest=useRef(rooms);latest.current=rooms;
+  useEffect(()=>{
+    setReads(null);
+    const list=latest.current;
+    if(!revision||!list.length)return;
+    const controller=new AbortController();
+    void (async()=>{
+      const rows:{room:DealerReleaseRoom;read:DealerReleaseRead}[]=[];
+      for(const room of list){
+        if(controller.signal.aborted)return;
+        try{rows.push({room,read:await readRoomRelease({operatorId:room.operatorId,roomId:room.roomId,signal:controller.signal})});}
+        catch{if(controller.signal.aborted)return;rows.push({room,read:{ok:false,status:0,error:'Jämförelsen kunde inte läsas.'}});}
+      }
+      if(!controller.signal.aborted)setReads(rows);
+    })();
+    return()=>controller.abort();
+  },[key,revision]);
+  return reads;
+}
+
+/** Dialogens kontroll: allt är redan sparat, så det enda som kan vänta är lobbybilden ur den sparade grundloopen. */
+function savedControl({dealerId,workspace,blockedBy,onProject,hold}:{dealerId:string;workspace:Workspace;blockedBy:string;onProject?:(project:StudioProject)=>void;hold:(value:boolean)=>void}):DealerDraftControl{
+  const project=workspace.project;
+  return {dealerId,dirty:false,unsaved:false,revision:project.revision,blockedBy,hold,compareRevision:async()=>{},
+    saveForPublish:async({signal,onStep=()=>{}})=>{
+      onStep({step:'save',state:'done',text:'Allt är sparat.'});
+      const media=lobbyStale(workspace,dealerId);
+      if(!media?.base)return {ok:true,saved:false,revision:project.revision,lobby:{state:'current',text:''}};
+      onStep({step:'lobby',state:'running',text:'Gör lobbybilden ur grundloopen… (upp till cirka 2 minuter)'});
+      try{
+        const result=await createLobbyMedia(project,media.base,{signal});
+        onProject?.(result.project);
+        onStep({step:'lobby',state:'done',text:'Lobbybilden är klar.'});
+        return {ok:true,saved:false,revision:result.project.revision,lobby:{state:'created',text:'Lobbybilden är klar.'}};
+      }catch(cause){
+        if(signal?.aborted)throw cause;
+        const text=cause instanceof Error?cause.message:'Lobbybilden kunde inte göras.';
+        onStep({step:'lobby',state:'warning',text:'Lobbybilden kunde inte göras: '+text+' Publiceringen fortsätter; lobbyn visar dealerns namn.'});
+        return {ok:true,saved:false,revision:project.revision,lobby:{state:'failed',text}};
+      }
+    }};
+}
+
+export function DealerPublish({dealerId,dealerName,workspace,blockedBy='',onProject,onHold,onChanged}:DealerPublishProps) {
   const [open,setOpen]=useState(false),[phase,setPhase]=useState<Phase>('preparing');
   const [steps,setSteps]=useState<Partial<Record<DealerReleaseStep['step'],DealerReleaseStep>>>({});
   const [plan,setPlan]=useState<DealerReleasePlan|null>(null),[stopped,setStopped]=useState('');
   const [failure,setFailure]=useState<DealerReleaseFailure|null>(null);
   const [results,setResults]=useState<Record<string,DealerReleaseResult>>({}),[runError,setRunError]=useState('');
-  const [fixing,setFixing]=useState('');
+  const [fixing,setFixing]=useState(''),[refresh,setRefresh]=useState(0);
   const lock=useRef(false),abort=useRef<AbortController|null>(null),held=useRef(false),touched=useRef(false);
-  const controlRef=useRef(control);controlRef.current=control;
+  const holdRef=useRef(onHold);holdRef.current=onHold;
   const hint=useId();
-  // Leaving the page (or another dealer) releases the map's hold.
-  useEffect(()=>()=>{abort.current?.abort();if(held.current)controlRef.current?.hold(false);},[]);
-  const {eligible,skipped}=dealerReleaseRooms(workspace?.catalog,dealerId);
-  if(!workspace||!eligible.length)return null;
-  const own=control&&control.dealerId===dealerId?control:null;
-  const blockedBy=!own?'Läser klippkartan…':importBusy?'Importen pågår. Vänta tills den är klar.':own.blockedBy;
-  const rooms=workspace.catalog.administration.rooms.map(row=>({id:row.id,name:row.name}));
-  const nameOf=(id:string)=>workspace.project.dealers.find(row=>row.id===id)?.label??id;
+  const hold=useCallback((value:boolean)=>{held.current=value;holdRef.current?.(value);},[]);
+  // Leaving the page releases the page's hold.
+  useEffect(()=>()=>{abort.current?.abort();if(held.current)holdRef.current?.(false);},[]);
+  const {eligible,skipped}=useMemo(()=>dealerReleaseRooms(workspace?.catalog,dealerId),[workspace?.catalog,dealerId]);
+  const reads=usePublishedReads(eligible,workspace?.project.revision??'',refresh);
+  const known=Boolean(workspace?.project.dealers.some(row=>row.id===dealerId));
+  const button=!workspace?{enabled:false,reason:'Läser dealern…'}:!known?{enabled:false,reason:'Dealern finns inte i projektet.'}
+    :dealerPublishState({eligible:eligible.length,reads,lobby:Boolean(lobbyStale(workspace,dealerId)),blockedBy});
+  const rooms=workspace?.catalog.administration.rooms.map(row=>({id:row.id,name:row.name}))??[];
+  const nameOf=(id:string)=>workspace?.project.dealers.find(row=>row.id===id)?.label??id;
 
-  function release(){if(held.current){controlRef.current?.hold(false);held.current=false;}}
+  function release(){if(held.current)hold(false);}
   async function start(){
-    if(lock.current||!own)return;
+    if(lock.current||!workspace)return;
     lock.current=true;release();
     setOpen(true);setPhase('preparing');setSteps({});setPlan(null);setStopped('');setFailure(null);setResults({});setRunError('');setFixing('');
     const controller=new AbortController();abort.current=controller;
-    // The lib holds the map once the draft is saved; the dialog releases it when it closes.
-    const tracked:DealerDraftControl={...own,hold:value=>{held.current=value;own.hold(value);}};
+    const control=savedControl({dealerId,workspace,blockedBy,onProject,hold});
     try{
-      // The map's own reason (another save, a conflict, a logout) is read again on every start, also from the dialog.
-      if(own.blockedBy){setFailure({ok:false,scope:'all',status:0,error:own.blockedBy,failure:null});setPhase('failed');return;}
-      const result=await prepareDealerRelease({control:tracked,version,rooms:eligible,signal:controller.signal,onStep:step=>setSteps(current=>({...current,[step.step]:step}))});
-      if(controller.signal.aborted){
-        // Closed while saving: what was saved is read again now that the map's work is over.
-        const saved=result.saved;
-        if(saved?.ok&&(saved.saved||saved.lobby.state==='created')||result.versionSaved)onChanged?.();
-        return;
-      }
+      if(blockedBy){setFailure({ok:false,scope:'all',status:0,error:blockedBy,failure:null});setPhase('failed');return;}
+      const result=await prepareDealerRelease({control,rooms:eligible,signal:controller.signal,onStep:step=>setSteps(current=>({...current,[step.step]:step}))});
+      if(controller.signal.aborted){if(!result.ok&&result.saved?.ok&&result.saved.lobby.state==='created')onChanged?.();return;}
       if(!result.ok){setFailure(result);setPhase('failed');return;}
-      if(result.saved.saved||result.saved.lobby.state==='created'||result.versionSaved)touched.current=true;
+      if(result.saved.lobby.state==='created')touched.current=true;
       setPlan(result.plan);setStopped(result.stopped??'');setPhase('review');
+    }catch(cause){
+      if(!controller.signal.aborted){setFailure({ok:false,scope:'all',status:0,error:cause instanceof Error?cause.message:'Jämförelsen kunde inte göras.',failure:null});setPhase('failed');}
     }finally{lock.current=false;}
   }
   async function publish(){
@@ -94,30 +152,27 @@ export function DealerRelease({dealerId,dealerName,workspace,control,version=nul
   }
   function close(){
     if(phase==='publishing')return;
-    abort.current?.abort();setOpen(false);release();
+    abort.current?.abort();setOpen(false);release();setRefresh(value=>value+1);
     if(touched.current){touched.current=false;onChanged?.();}
   }
-  const compare=async()=>{close();await own?.compareRevision();};
 
   const ready=plan?.ready??0;
   const readStep=steps.read;
   const stepRows:{key:string;state:DealerReleaseStep['state'];text:string}[]=[
-    ...(steps.save?[{key:'save',state:steps.save.state,text:steps.save.text??''}]:[{key:'save',state:'running' as const,text:'Sparar utkastet…'}]),
+    ...(steps.save?[{key:'save',state:steps.save.state,text:steps.save.text??''}]:[{key:'save',state:'running' as const,text:'Sparar…'}]),
     // The lobby row is shown only when the dealer's base loop needs new lobby media (R3).
     ...(steps.lobby?[{key:'lobby',state:steps.lobby.state,text:steps.lobby.text??''}]:[]),
-    ...(steps.version?[{key:'version',state:steps.version.state,text:steps.version.text??''}]:[]),
     ...(readStep?[{key:'read',state:readStep.state,text:readStep.state==='done'?`${readStep.total} spelbord jämförda med den publicerade versionen.`
       :readStep.state==='failed'?readStep.text??'Jämförelsen stoppades.':`Jämför ${readStep.done??0} av ${readStep.total??eligible.length} spelbord med den publicerade versionen…`}]:[]),
   ];
 
-  return <>
-    <Button variant={primary?'primary':'secondary'} data-action="dealer-release" disabled={Boolean(blockedBy)||open} aria-describedby={blockedBy?hint:undefined} onClick={()=>void start()}>Spara och publicera</Button>
-    {blockedBy&&<span id={hint} className="max-w-[240px] text-[12.5px] leading-snug text-sg-muted">{blockedBy}</span>}
-    <Dialog open={open} size="lg" busy={phase==='publishing'} ariaBusy={phase==='preparing'||phase==='publishing'} onClose={close}
+  return <span className="dealer-publish">
+    <Btn tone={button.enabled?'primary':'default'} data-action="dealer-release" disabled={!button.enabled||open} aria-describedby={button.reason?hint:undefined} onClick={()=>void start()}>Spara och publicera</Btn>
+    {button.reason?<span id={hint} className="small muted dealer-publish-reason">{button.reason}</span>:null}
+    {open?<ToolSurface><Dialog open={open} size="lg" busy={phase==='publishing'} ariaBusy={phase==='preparing'||phase==='publishing'} onClose={close}
       title="Spara och publicera" description={`${dealerName} · ${eligible.length===1?'1 öppet spelbord':eligible.length+' öppna spelbord'} använder dealern`}
       footer={<>
-        {(phase==='review'||phase==='publishing')&&<span className="mr-auto text-[12.5px] text-sg-muted">{phase==='review'?'Utkastet är sparat. Inget är publicerat än.':'Publicerar bolag för bolag…'}</span>}
-        {phase==='failed'&&failure?.status===409&&<Button onClick={()=>void compare()}>Jämför med senast sparade</Button>}
+        {(phase==='review'||phase==='publishing')&&<span className="mr-auto text-[12.5px] text-sg-muted">{phase==='review'?'Allt är sparat. Inget är publicerat än.':'Publicerar bolag för bolag…'}</span>}
         <Button onClick={close} disabled={phase==='publishing'}>{phase==='done'||phase==='failed'?'Stäng':'Avbryt'}</Button>
         {(phase==='review'||phase==='done')&&<Button onClick={()=>void start()} disabled={Boolean(fixing.endsWith('…'))}>Läs in igen</Button>}
         {(phase==='review'||phase==='publishing')&&<Button variant="primary" data-action="dealer-release-confirm" disabled={phase!=='review'||!ready} onClick={()=>void publish()}>
@@ -149,10 +204,10 @@ export function DealerRelease({dealerId,dealerName,workspace,control,version=nul
           <h3 className="m-0 text-[13px] font-semibold text-sg-muted">Publiceras inte här</h3>
           <ul className="m-0 grid list-none gap-1 p-0 text-[13px]">{skipped.map(room=><li key={room.roomId} className="flex flex-wrap items-baseline gap-x-2"><span className="font-semibold">{room.roomName}</span><span className="text-sg-muted">{room.operatorName} · {room.reason}</span><Link className={linkClass} href={room.href} onClick={close}>Öppna spelbordet</Link></li>)}</ul>
         </section>}
-        {plan&&<p className="m-0 text-[12.5px] text-sg-muted">Publiceringen tar med det sparade utkastet: klipp, vila, tal och körregler. Miljöversionerna under fliken Miljö är kandidater och publiceras inte här.</p>}
+        {plan&&<p className="m-0 text-[12.5px] text-sg-muted">Publiceringen tar med dealerns sparade klipp, vila och tal.</p>}
       </div>
-    </Dialog>
-  </>;
+    </Dialog></ToolSurface>:null}
+  </span>;
 }
 
 function RoomRow({room,result,dealerId,dealerName,rooms,busy,onMeasure,onReload,onLeave}:{room:DealerReleasePlanRoom;result?:DealerReleaseResult;dealerId:string;
@@ -180,4 +235,18 @@ function RoomRow({room,result,dealerId,dealerName,rooms,busy,onMeasure,onReload,
       {material&&material.run!=='measure'&&material.href&&<> <Link className={linkClass} href={material.href} onClick={onLeave}>{material.linkLabel}</Link></>}
       {result.href&&<> <Link className={linkClass} href={result.href} onClick={onLeave}>Öppna spelbordet</Link></>}</p>}
   </li>;
+}
+
+const client=createStudioClient();
+
+/** Knappen på en sida som inte läser dealerns arbetsyta själv (Används av): den läser den här. */
+export function DealerPublishSelf({dealerId,dealerName}:{dealerId:string;dealerName:string}) {
+  const [workspace,setWorkspace]=useState<Workspace|null>(null),[attempt,setAttempt]=useState(0);
+  useEffect(()=>{
+    const controller=new AbortController();
+    client.load(controller.signal).then(value=>{if(!controller.signal.aborted)setWorkspace(value);},()=>{});
+    return()=>controller.abort();
+  },[attempt]);
+  return <DealerPublish dealerId={dealerId} dealerName={dealerName} workspace={workspace}
+    onProject={project=>setWorkspace(current=>current&&{...current,project})} onChanged={()=>setAttempt(value=>value+1)}/>;
 }

@@ -1,4 +1,4 @@
-import { dealerReleaseUnknownOutcome } from '../../client/admin/lib/dealer-release.mjs';
+import { dealerReleaseUnknownOutcome } from './dealer-release.mjs';
 import { publishRoomRelease, readRoomRelease, roomReleaseAreas, roomReleaseBlocker, roomReleaseCanPublish, roomReleaseChangeCount, roomReleaseNotice } from '../../client/admin/lib/room-release.mjs';
 
 // Publicera på spelbordets kort i nya Admin. Gamla Admins flöde utan ändring: room-release.mjs läser jämförelsen, bygger

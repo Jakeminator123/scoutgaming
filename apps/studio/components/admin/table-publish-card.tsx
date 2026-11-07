@@ -1,7 +1,7 @@
 'use client';
 
 // Publicera på spelbordets kort: läget, knappen och bekräftelsen. Logiken ligger i table-publish.mjs.
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useId, useState, useSyncExternalStore } from 'react';
 import { Badge, Btn, ConfirmDialog, Note } from '../portal/ui';
 import { createTablePublish, publishBlockers, publishChanges, publishView } from './table-publish.mjs';
 import './admin-companies.css';
@@ -13,21 +13,29 @@ export type TablePublishProps = Names & { operatorId: string; roomId: string; ro
 
 function BlockerList({ blockers }: { blockers: Blocker[] }) {
   return <Note tone="warn"><ul className="table-publish-list">{blockers.map((blocker, index) => <li key={index} data-blocker={blocker.code}>
-    {blocker.text}{blocker.href ? <> <a href={blocker.href}>Öppna i gamla Admin</a></> : null}
+    {blocker.text}{blocker.href ? <> <a href={blocker.href}>Öppna</a></> : null}
   </li>)}</ul></Note>;
 }
 
-/** Kortets rad: Publicera bara när det finns något att publicera, annars läget eller hindret i klartext. */
+/** Varför Publicera är gråad: tom när det finns något att publicera. */
+export function publishReason(kind: View['kind'], publishing = false) {
+  if (publishing) return '';
+  return kind === 'published' ? 'Inget skiljer från det publicerade.' : kind === 'blocked' ? 'Åtgärda hindret först.' : kind === 'loading' ? 'Jämför först.' : kind === 'error' ? 'Jämförelsen saknas.' : '';
+}
+
+/** Kortets rad: Publicera syns alltid, aktiv när det finns något att publicera, annars gråad med orsaken. */
 export function TablePublishStatus({ view, blockers = [], error = '', notice = '', publishing = false, onOpen, onReload }:
   { view: View; blockers?: Blocker[]; error?: string; notice?: string; publishing?: boolean; onOpen?: () => void; onReload?: () => void }) {
   const reload = <Btn tone="ghost" small onClick={onReload}>Läs in igen</Btn>;
+  const hint = useId(), reason = publishReason(view.kind, publishing), ready = view.kind === 'changed';
   return <div className="table-publish" data-publish-state={view.kind}>
     <div className="table-publish-row">
       <span role="status">{view.kind === 'published' ? <Badge tone="ok" dot>{view.text}</Badge>
         : view.kind === 'changed' ? <Badge tone="accent" dot>{view.text}</Badge>
           : view.kind === 'blocked' ? <Badge tone="warn" dot>{view.text}</Badge>
             : view.kind === 'loading' ? <span className="small muted">{view.text}</span> : null}</span>
-      {view.kind === 'changed' ? <Btn tone="primary" small disabled={publishing} onClick={onOpen}>{publishing ? 'Publicerar…' : 'Publicera'}</Btn> : null}
+      <Btn tone={ready ? 'primary' : 'default'} small disabled={publishing || !ready} onClick={onOpen} aria-describedby={reason ? hint : undefined}>{publishing ? 'Publicerar…' : 'Publicera'}</Btn>
+      {reason && view.kind !== 'loading' ? <span id={hint} className="small muted">{reason}</span> : reason ? <span id={hint} hidden>{reason}</span> : null}
       {view.kind === 'blocked' || view.kind === 'published' || (view.kind === 'changed' && error) ? reload : null}
     </div>
     {view.kind === 'blocked' && blockers.length ? <BlockerList blockers={blockers} /> : null}

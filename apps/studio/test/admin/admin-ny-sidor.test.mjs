@@ -182,7 +182,8 @@ const FORBIDDEN = /\b(?:miljö\w*|lane\w*|rum(?:met)?|operatör\w*|tilldelning\w
 test('sidornas text håller sig till de fasta orden', () => {
   const pages = ['app/admin/page.tsx', 'app/admin/accounts/page.tsx', 'app/admin/accounts/personal/page.tsx', 'app/admin/system/page.tsx',
     'components/admin/admin-overview.mjs', 'components/admin/admin-accounts.mjs', 'components/admin/admin-system.mjs',
-    'components/admin/dealer-page.mjs', 'components/admin/dealer-clip-tool.tsx', 'components/admin/dealer-voice-tool.tsx', 'app/admin/dealers/not-found.tsx', 'app/admin/dealers/error.tsx'];
+    'components/admin/dealer-page.mjs', 'components/admin/dealer-clip-overview.tsx', 'components/admin/dealer-slot-panel.tsx', 'components/admin/dealer-slot.mjs',
+    'components/admin/dealer-voice-tool.tsx', 'components/admin/dealer-voice.mjs', 'app/admin/dealers/not-found.tsx', 'app/admin/dealers/error.tsx'];
   for (const page of pages) {
     const source = readFileSync(new URL(`../../${page}`, import.meta.url), 'utf8');
     const strings = [...source.replace(/^\s*(?:\/\/|\/\*).*$/gmu, '').matchAll(/'([^'\n]*)'|`([^`\n]*)`|>([^<>{}\n]+)</gu)].map(match => match[1] ?? match[2] ?? match[3]);

@@ -520,7 +520,7 @@ test('focused selection includes the chat visibility test for chat control chang
 // the repository still yields some consumers, and none of the measured false ones.
 test('focused selection finds registered tests that load a changed component from another folder', () => {
   const components = ['apps/studio/client/admin/components/studio/environment-workspace.tsx',
-    'apps/studio/client/admin/components/studio/connected-clip-card.tsx', 'apps/studio/components/layer-asset-manager.tsx'];
+    'apps/studio/client/admin/components/studio/ai-background-dialog.tsx', 'apps/studio/components/layer-asset-manager.tsx'];
   const selections = components.map(path => focusedTests([change(path)]));
   for (const [i, selected] of selections.entries()) {
     assert.ok(selected.length > 0 && selected.length <= SOURCE_CONSUMER_LIMIT, components[i]);
