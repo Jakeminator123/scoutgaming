@@ -84,7 +84,7 @@ Vanlig paketpublicering fryser normaliserat innehåll och SHA-256 över namn +
 innehåll i `registeredDealers`, även när dealern använder standardförslaget.
 Delad blackjackchatt och Director/idle läser den frysta kopian. Utkastet får
 inte ändra ett publicerat spelbords personlighet. Äldre publicerade versioner utan fält och äldre
-solo-/provspelschatt behåller de statiska standarderna i
+solochatt behåller de statiska standarderna i
 [dealer-chat-persona.mjs](../../../packages/presentation/contracts/dealer-chat-persona.mjs).
 
 Personan är begränsad data i modellens användarmeddelande, aldrig systemtext.

@@ -61,7 +61,7 @@ export function describeClipFit(video, { isBase = false } = {}) {
   if (deviation.scale > CLIP_FIT_DEVIATION.scale || deviation.shiftPx > CLIP_FIT_DEVIATION.shiftPx) return { state: 'deviating', verified, deviation,
     summary: `Avviker från dealerns ram: skala ${percent(worst.s - 1)}, ${worst.shiftPx} px ${direction(worst.dx, worst.dy)}`,
     warning: `Klippets kameraram avviker från dealerns ram${worst.from ? ` från ruta ${worst.from}` : ''}: skala ${percent(worst.s - 1)} och ${worst.shiftPx} px förskjutning ${direction(worst.dx, worst.dy)} (${detail}). Passningen korrigerar dealerns pixlar i spelet; landningar och kort flyttas inte.`,
-    advice: 'Kontrollera skarven i Provspel. Är avvikelsen oväntad: filma eller generera om klippet i dealerns ram, annars behövs ingen åtgärd.' };
+    advice: 'Kontrollera skarven i spelet. Är avvikelsen oväntad: filma eller generera om klippet i dealerns ram, annars behövs ingen åtgärd.' };
   return { state: 'ok', verified, deviation, summary: `Passning uppmätt · ${detail}${verified ? '' : ' · speltid ej mätt'}` };
 }
 

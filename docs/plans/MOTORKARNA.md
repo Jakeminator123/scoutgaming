@@ -36,14 +36,14 @@ allt laddas i samma process och databaspool som plånboken och styrs av flaggor.
 | Kluster | Filer | Rader | Status | Kom in när/varför | Bevis |
 | --- | --- | ---: | --- | --- | --- |
 | Blackjack V3 (kärna) | `games/blackjack/{core,round,secure-random,shoe-proof}.mjs`, `table/*` | 2 527 | Kärna | #332/#334, 2dd4e4369 och d0086f5fc, 2026-10-22: ren kärna för delat bord | `core.mjs:1-5` (ingen SQL, klocka eller ambient slump); `shoe-proof.mjs:75` |
-| Nativebordet | `shoe-game.mjs`, `postgres-native-table.mjs`, `preview-table.mjs` | 222 | Kärna, svagare bevis | 9b6a4b63e, 2026-09-08; slumpen i `public/blackjack.mjs:10-15` sedan v0 | Inget skobevis eller hashkedja; `/api/table` på `server.mjs:261` |
+| Nativebordet | `shoe-game.mjs`, `postgres-native-table.mjs` (Provspelets `preview-table.mjs` raderad 7 nov 2026) | 222 | Kärna, svagare bevis | 9b6a4b63e, 2026-09-08; slumpen i `public/blackjack.mjs:10-15` sedan v0 | Inget skobevis eller hashkedja; `/api/table` på `server.mjs:261` |
 | Roulette | `games/roulette/*` | 570 | Kärna, svagare bevis | 81775a9f6, #28/#35, 2026-10-12 | `crypto.randomInt` direkt på `index.mjs:45`; utfall bara i `transactions.meta` |
 | Storage-kärnan | `postgres-store`, `async-player-auth`, resultat, insättning | 528 | Kärna | b79a0b3a6, 2026-09-08 | |
 | Enspelarplånboken | inuti `server.mjs:207-261` | ca 60 | Kärna i fel fil | 26dc754c1 (v0), 2026-08-22 | `RATES`, `logTx`, `getPlayer`, API-tabellen |
 | Presentationsplan i kärnmappen | `games/blackjack/presentation/` | 131 | Presentation | Outbox och mottagare | Ligger i kärnmappen men är inte kärna |
 | Delat bord | `shared-room-*` server och klient | 2 717 + 2 192 | Används, nära kärnan | #336, 2026-10-22 | WS-rum och kommandon |
 | Presentation | `presentation-*`, klient | 627 + 2 177 | Används | ae8e1af44, 2026-09-25 | Cirka 67 % av Render-trafiken |
-| Studio-ytor | `studio-clip-fit`, `studio-lobby-media`, `studio-preview`, `studio-game-commands` | 510 | Används av Admin | 00c11b517 (10-03), efcc27155 (10-11), #928/#932 (11-04) | 146 POST clip-fit per dygn; ffmpeg delar event-loop med tick-loopen |
+| Studio-ytor | `studio-clip-fit`, `studio-lobby-media`, `studio-game-commands` (Provspelets `studio-preview` raderad 7 nov 2026) | 510 | Används av Admin | 00c11b517 (10-03), efcc27155 (10-11), #928/#932 (11-04) | 146 POST clip-fit per dygn; ffmpeg delar event-loop med tick-loopen |
 | Bolag och spelare | `public-operators`, `operator-*`, `player-*` | 288 + 206 | Används | d5e3ffd5a (10-08), 727b34539 (11-05) | Cirka 200 läsningar per dygn |
 | Chatt | `openclaw-chat`, chatminne, klient | 516 + 522 | Används | 6695ec73a (09-25), rumschatt #646/#648/#653 (10-29) | Rumschatten går via samma WS-rum |
 | Spelvy | `public/` (blackjack-klient, insatser, roulette) | ca 5 400 | Används, hör inte hemma | v0 och framåt | Byggs redan också på Vercel (`apps/web/tools/player-ui-build.mjs:57-58`) |
@@ -151,8 +151,8 @@ underkänner.
 12. **Admin-jobb till Vercel.** `studio-clip-fit` och `studio-lobby-media` blir en route i
     `apps/admin` eller `apps/studio` med Blob-URL som indata; läsningen av bolagspaketet
     (`/api/operators*`, `/api/operator/appearance`) flyttas till `apps/web`;
-    `/api/presentation/capabilities` cachas per deploy-SHA. `studio-preview` och
-    `studio-game/command` stannar, eftersom de driver kärnans bord.
+    `/api/presentation/capabilities` cachas per deploy-SHA. `studio-game/command`
+    stannar, eftersom det driver kärnans bord.
 13. **Spelvyn ut ur motorn (Kevin).** `/game` och `/play/roulette` serveras från Vercel ur ett
     eget paket, till exempel `packages/player-ui`. Valfritt: WS för delat bord direkt till Render
     med signerad biljett i stället för reläet i `apps/speech` (`vercel.json:18`, 600 s).
@@ -190,7 +190,7 @@ läser dem via `apps/admin/lib/partner-observer.mjs:44` och `partner-reference.m
 - Presentationsplanen (`turnAt`, `endAt`) läggs inte i ett nätverkshopp utanför transaktionen.
 - Pausad kod (tal, moving, Astrid) flyttas inte till nya mappar eller tjänster; den laddas lat och raderas efter beslut.
 - Inga filer i `services/game` flyttas innan #964 landat.
-- `/api/v1/*`, `probeStore`/`probeRuntime`, `studio-preview` och `studio-game/command` raderas inte.
+- `/api/v1/*`, `probeStore`/`probeRuntime` och `studio-game/command` raderas inte. Provspelet (`studio-preview`) raderades 7 nov 2026 (Jakobs beslut).
 - Ingen slumpfunktion får ligga kvar under `public/`.
 - Ingen ny `croupier-core`-tjänst byggs innan gränsen och RNG-porten finns.
 - Inga flaggor eller variabler ändras i Render utan Jakobs uttryckliga ja.
@@ -239,7 +239,7 @@ som V3-bord med en plats (Jakob 5, Kevin 2).
 
 ## Öppna beslut för Jakob
 
-1. **Nativebordet** (`/api/table`, partnerbordet, Admins Provspel): certifiera med hashkedjad spellogg och skobevis, föra över till V3 som bord med en plats, eller märka som demo? Utfallsloggen per runda finns redan ([Fasstatus](#fasstatus) steg 8).
+1. **Nativebordet** (`/api/table`, partnerbordet och solostarten; Admins Provspel raderat 7 nov 2026): certifiera med hashkedjad spellogg och skobevis, föra över till V3 som bord med en plats, eller märka som demo? Utfallsloggen per runda finns redan ([Fasstatus](#fasstatus) steg 8).
 2. **Partner-API v1:** behålla med plånbok och launch inom kärnans gräns, eller ta bort och koppla bort Studios `partner-observer` och `partner-reference`?
 3. **Talet:** permanent paus (radera, steg 11) eller tillfällig (bara lat laddning)? Ja eller nej till talflaggorna 0 i Render.
 4. **Astrid-kameran:** beslutat 2026-11-05, bort (kamera, mikrofon och transkribering för alla dealers).

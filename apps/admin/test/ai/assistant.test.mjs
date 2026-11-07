@@ -244,7 +244,7 @@ async function bootAssistantWidget(html,pathname){
 }
 
 test('actual blackjack and roulette documents never install a floating assistant or request access',async()=>{
- for(const [file,paths] of [['index.html',['/play/blackjack','/game','/studio-preview/fixture']],['roulette/index.html',['/play/roulette','/roulette/']]]){
+ for(const [file,paths] of [['index.html',['/play/blackjack','/game']],['roulette/index.html',['/play/roulette','/roulette/']]]){
   const html=await readFile(new URL('../../../../services/game/public/'+file,import.meta.url),'utf8');
   assert.match(html,/<body\b[^>]*data-scout-assistant="disabled"/);
   for(const path of paths){

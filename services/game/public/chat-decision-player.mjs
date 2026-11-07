@@ -23,7 +23,6 @@ export function cancelChatDecision(runtime, job, reason) {
 }
 
 export async function playChatDecision(runtime, decision, signal, jobId) {
-  if (runtime.studioPreview) throw Error('Genererat tal är avstängt i provspel.');
   if (decision.kind === 'silence') return;
   const dealSpeech = runtime.pendingChatReplies.get(jobId)?.dealSpeech;
   runtime.localPresentation?.state({ speech: true, ready: false });

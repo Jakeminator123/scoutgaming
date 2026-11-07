@@ -204,11 +204,11 @@ test('frozen recorded speech preserves complete exact metadata and cannot select
     const {service}=serviceFor(captureFrozenPresentation(input).presentation),frozen=await service.resolve(context);
     const projected=service.publicVideo(frozen,row.id);assert.deepEqual(projected.recordedSpeech,metadata);
     projected.recordedSpeech.exactText='Changed';assert.equal(service.publicVideo(frozen,row.id).recordedSpeech.exactText,'Lycka till.');
-    const api=createPresentationApi({db:{prepare:()=>({get:()=>undefined})},env:{},frozenDealerContext:service,recordedSpeechPreview:true});
+    const api=createPresentationApi({db:{prepare:()=>({get:()=>undefined})},env:{},frozenDealerContext:service});
     const req=Readable.from([JSON.stringify({dealerId:'linnea',mode:'rules',version:1,event:{type:'speak',line:'goodluck'},presentationContext:context,recordedSpeechPreview:true})]);
     req.method='POST';req.headers={};req.url='/api/presentation/select?rehearsal=1';
     const res=new EventEmitter();res.writableEnded=false;res.writeHead=code=>res.status=code;res.end=raw=>{res.body=JSON.parse(raw);res.writableEnded=true;};
-    await api(req,res,'/api/presentation/select','studio-preview:10000000-0000-4000-8000-000000000001');assert.equal(res.status,200,JSON.stringify(res.body));
+    await api(req,res,'/api/presentation/select','player-a');assert.equal(res.status,200,JSON.stringify(res.body));
     if(status==='approved'){
       assert.equal(res.body.video.id,row.id);assert.deepEqual(res.body.video.recordedSpeech,metadata);assert.equal(res.body.standard.id,row.id);
     }else{

@@ -223,11 +223,9 @@ test('composition accepts exact room-scoped layer routes without widening the ex
     assets:[background,table].map(({id,role,label,contentType})=>({id,role,label,contentType,src:`/api/presentation/room-layers/north/room-a/12/${id}`}))};
   assert.deepEqual(validateComposition(descriptor),descriptor);
   const mutate=src=>({...descriptor,assets:[{...descriptor.assets[0],src},descriptor.assets[1]]});
+  assert.doesNotThrow(()=>validateComposition(mutate(`/api/presentation/layers/north/${background.id}`)));
   for(const src of [
-    `/api/presentation/layers/north/${background.id}`,
     `/api/studio-preview/00000000-0000-4000-8000-000000000009/layers/${background.id}`,
-  ])assert.doesNotThrow(()=>validateComposition(mutate(src)));
-  for(const src of [
     `/api/presentation/room-layers/North/room-a/12/${background.id}`,
     `/api/presentation/room-layers/north/room%2Fa/12/${background.id}`,
     `/api/presentation/room-layers/north/room-a/0/${background.id}`,

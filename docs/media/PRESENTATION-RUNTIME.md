@@ -24,7 +24,7 @@ Samma dealer kan förekomma på flera ytor med olika material. Ett porträttklip
 | --- | --- |
 | Startsida | [Hero](../../apps/web/components/landing/hero-card.tsx) visar ett neutralt casinokort med länk till lobbyn och en separat fantasysida med uttryckligt vald marknadsföringsfilm. Dekorationen är inte en spelprofil. |
 | Lobby | [Porträttkartan](../../apps/admin/client/lobby/lib/dealer-portraits.mjs) visar dealerns publicerade lobbymedia ur katalogen; annars visas namnet. Lobbyn visar bara katalogens dealers, inga handgjorda dealerbilder eller låsta teasers. |
-| Admin: miljö och Provspel | [Scenförhandsvisningen](../../apps/admin/client/admin/lib/scenes/scene-preview-media.mjs) läser sparat viloklipp och lager. Provspel ([startklienten](../../apps/admin/lib/studio-preview-client.mjs)) binder den sparade projektrevisionen till en isolerad session; Admins vy för det försvann med gamla klippkartan. |
+| Admin: miljö | [Scenförhandsvisningen](../../apps/admin/client/admin/lib/scenes/scene-preview-media.mjs) läser sparat viloklipp och lager. |
 | Blackjack | [Profilvalet](../../services/game/public/dealer-filmed-profiles.mjs) använder spelbordets frysta filmprofil och publicerade version, med kodregistrets profil som reserv. [Serverns filmval](../../services/game/presentation/filmed-deal-selection.mjs) binder den committade spelhändelsen till exakt tagning och klipphash. |
 | Bord och bakgrund | [Lagertillgångar](../../packages/presentation/contracts/layer-asset-contract.mjs) har egna identiteter och roller. [Kompositionen](../../packages/presentation/runtime/presentation-composition.mjs) väljer bland annat geometri för det monterade bordets ID. Den publicerade versionen fryser kombinationen. |
 
@@ -637,8 +637,8 @@ webbläsaren och på servern) och `packages/presentation/server/clip-fit-measure
 i full upplösning). Mätningen är ingen visuell acceptans.
 
 **Vägen.** Admin anropar `POST /api/studio-clip-fit` med `id`, `sha256` och
-`expectedRevision` (samma signerade transport och administratörssession som
-Provspel, `platform-routing.mjs`); spelmotorn (`services/game/studio/studio-clip-fit.mjs`)
+`expectedRevision` (signerad transport och administratörssession,
+`platform-routing.mjs`); spelmotorn (`services/game/studio/studio-clip-fit.mjs`)
 läser registrets ögonblicksbild, kräver klippets `mediaTiming` (rutnätet),
 hittar basloopen (`ownDealerIdle`) och syskonen, mäter ett klipp i taget
 (`studio_clip_fit_busy` annars) och svarar med `sourceFit`, segment, lånade

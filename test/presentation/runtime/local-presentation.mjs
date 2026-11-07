@@ -1313,25 +1313,6 @@ test('a line whose sound wait ran out is quiet; the control stays and a later cl
   assert.equal(deal.options.muted,true);assert.equal(deal.options.onSoundBlocked,undefined,'only audible speech can wait for sound');
 });
 
-test('a shared media download cancelled by the old owner does not poison the new owner', async t => {
-  const { PerformancePlayer } = await import('../../../services/game/public/performance-player.mjs');
-  const previousFetch = globalThis.fetch;
-  const bytes = new TextEncoder().encode('shared local MP4 fixture');
-  const sha256 = Buffer.from(await crypto.subtle.digest('SHA-256', bytes)).toString('hex');
-  let fetches = 0;
-  globalThis.fetch = async (url, { signal }) => {
-    if (++fetches === 1) return new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }));
-    return new Response(bytes);
-  };
-  const player = Object.create(PerformancePlayer.prototype); player.assets = new Map();
-  t.after(() => { globalThis.fetch = previousFetch; for (const url of player.assets.values()) URL.revokeObjectURL(url); });
-  const take = { media: { sha256, src: '/fixture.mp4' } }, old = new AbortController(), next = new AbortController();
-  const first = player.source(take, old.signal), second = player.source(take, next.signal);
-  old.abort(); await assert.rejects(first, { name: 'AbortError' });
-  const url = await second; assert.match(url, /^blob:/); assert.equal(fetches, 2);
-  assert.equal(await player.source(take, next.signal), url); assert.equal(fetches, 2);
-});
-
 test('a newer ownership change discards a late selection before it can start a film', async t => {
   const { controller, jobs } = await controllerFixture(t);
   let respond;
@@ -1808,47 +1789,6 @@ test('an idle film still reads the frozen package before every play while select
   assert.deepEqual(paths().slice(2),['/api/presentation/select']);f.jobs.at(-1).resolve();assert.equal(await played,true);
   f.controller.state({action:false});await settle();
   assert.deepEqual(paths().slice(3),['/api/presentation/config'],'the next idle play reads the package again');
-});
-
-test('configuration requires explicit identity and each dealer uses only its saved idle policy',async()=>{
-  const project=addDealer(createSeedProject(),'linnea','Linnea'),id='00000000-0000-4000-8000-000000000096';
-  project.lines.find(row=>row.dealerId==='linnea'&&row.eventId==='idle.ready').variants[0].videoGenerationId=id;
-  const policy={schemaVersion:1,familyId:'linnea/idle.ready/ready',base:[{videoId:id,weight:100,durationMs:1000}],variants:[]};
-  project.dealerIdlePolicies=[{dealerId:'linnea',policy}];
-  const inventory={families:[],videos:[{id,dealer:'linnea',available:true,sha256:'c'.repeat(64),fileName:id+'.mp4',
-    classification:{dealerId:'linnea',eventId:'idle.ready',kind:'idle',role:'standard',situation:'',playback:'once',label:'Grundloop',notes:''}}]};
-  const handler=createPresentationApi({env:{},store:{load:async()=>project},registryLoader:async()=>inventory,savedDealerConfiguration:true});
-  async function get(query){
-    const req=Readable.from([]);req.method='GET';req.url='/api/presentation/config'+query;req.headers={};
-    const res={writeHead(status){this.status=status;},end(raw){this.body=JSON.parse(raw);}};
-    await handler(req,res,'/api/presentation/config','fixture');return res;
-  }
-  const own=await get('?dealerId=linnea');assert.equal(own.status,200);assert.deepEqual(own.body.idlePolicy,policy);
-  assert.equal(own.body.idleInventory.families[0].dealerId,'linnea');assert.equal(own.body.idleInventory.videos[0].id,id);
-  assert.equal((await get('')).status,400);
-  const astridLine=project.lines.find(row=>row.dealerId==='astrid'&&row.eventId==='idle.ready');
-  astridLine.variants.find(row=>row.id===astridLine.baselineVariantId).videoGenerationId=project.idlePolicy.base[0].videoId;
-  const legacy=await get('?dealerId=astrid');
-  assert.equal(legacy.status,200);
-  assert.equal(legacy.body.idlePolicy,null,'a matching global baseline cannot reactivate the retired policy or borrow Linnea\'s');
-  assert.equal(legacy.body.idleInventory,undefined);
-  assert.deepEqual(Object.keys(legacy.body.dealerIdle),['astrid']);
-  const astridId='00000000-0000-4000-8000-000000000095';
-  const astridPolicy={...structuredClone(policy),familyId:'astrid/idle.ready/ready',base:[{...policy.base[0],videoId:astridId}]};
-  astridLine.variants.find(row=>row.id===astridLine.baselineVariantId).videoGenerationId=astridId;
-  project.dealerIdlePolicies.push({dealerId:'astrid',policy:astridPolicy});
-  inventory.videos.push({...structuredClone(inventory.videos[0]),id:astridId,dealer:'astrid',fileName:astridId+'.mp4',
-    classification:{...inventory.videos[0].classification,dealerId:'astrid'}});
-  for(const [dealerId,expectedPolicy,videoId] of [['astrid',astridPolicy,astridId],['linnea',policy,id]]) {
-    const response=await get('?dealerId='+dealerId);
-    assert.equal(response.status,200);assert.deepEqual(response.body.idlePolicy,expectedPolicy);
-    assert.deepEqual(Object.keys(response.body.dealerIdle),[dealerId]);
-    assert.deepEqual(response.body.idleInventory.families.map(row=>row.dealerId),[dealerId]);
-    assert.deepEqual(response.body.idleInventory.videos.map(row=>row.id),[videoId],'the other dealer\'s saved media cannot leak');
-  }
-  assert.equal((await get('?dealerId=unknown')).status,400);
-  assert.equal((await get('?dealerId=linnea&dealerId=linnea')).status,400);
-  assert.equal((await get('?dealerId=linnea&dealerId=astrid')).status,400);
 });
 
 test('saved idle rules cross the API with committed event and exact package ownership',async()=>{

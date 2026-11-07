@@ -37,7 +37,7 @@ bedöma efter verkliga konsumenter.
 - **Förutsättningar:** aktiv nyckel måste nå vald röst. Den 30 oktober gav Paow `voice_not_found`; den befintliga endpointen `zsudl8tmzcmiv1` har ännu inte verifierad image/protokollkedja. Varken röst-ID, flaggor eller health HTTP 200 räcker som driftbevis.
 - **Mandat:** inget DDL-behov fastställt; eventuell nyckeländring följer T7 och miljöförteckningen.
 - **Prov:** Dialogtest mot Paow: text → röst → läppsynk från stillbild. Kontrollera att sessionsjournalen tar svaret (`generated-speech-stream.mjs` kräver dealerns profil och en profilbunden session för varje dealer) och att reservationen räknas mot `CROUPIER_SPEECH_RUNPOD_*`.
-- **Preview:** först efter verifierad provideruppsättning. `/studio-preview` har AI och tal avstängda och kan inte utgöra detta prov. Ingen tidigare planerad produktionskörning är genomförd acceptans.
+- **Preview:** först efter verifierad provideruppsättning. Ingen tidigare planerad produktionskörning är genomförd acceptans.
 - **Driftprov:** verifiera aktuella workerinställningar, kallstart, grön kant från padden i `dealer-speech-reference.mjs` och teckenkvot; gamla inställningar och health HTTP 200 bevisar inte svarstid.
 
 ### T2. Preview får verifierad taluppsättning

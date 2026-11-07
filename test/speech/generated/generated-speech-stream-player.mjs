@@ -5,7 +5,6 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { playGeneratedSpeech, validateGeneratedSpeechStream } from '../../../packages/presentation/runtime/generated-speech-player.mjs';
 import { createChatPlaybackDiagnostic } from '../../../services/game/public/chat-playback-diagnostic.mjs';
 import { requestPlayerChat, createLinkedChatSubmit } from '../../../services/game/public/chat-requests.mjs';
-import { createStudioPreviewClient } from '../../../services/game/public/studio-preview-client.mjs';
 
 const text = 'Good evening. Your next hand is ready.';
 const hash = value => createHash('sha256').update(value).digest('hex');
@@ -273,11 +272,11 @@ test('player chat posts stream capability through the game API and reads JSON or
     const signal = new AbortController().signal, progress = [], previews = [], calls = [];
     const frames = [{ type: 'progress', stage: 'voice', elapsedMs: 42 }, { type: 'preview', exactText: text },
       { type: 'result', decision: chatDecision }];
-    const request = createStudioPreviewClient({ fetchImpl: async (url, init) => {
+    const request = async (url, init) => {
       calls.push({ url, ...init, body: JSON.parse(init.body) });
       return progressEvents ? new Response(frames.map(frame => JSON.stringify(frame)).join('\n') + '\n',
         { headers: { 'Content-Type': 'application/x-ndjson' } }) : Response.json(chatDecision);
-    } }).request;
+    };
     assert.deepEqual(await requestPlayerChat({ request, requestId: 'request-a', message: 'Hello',
       history: [{ role: 'user', text: 'Earlier' }], dealer: 'nova', entrySelection: progressEvents ? chatEntry : {}, identity: chatIdentity,
       signal, progressEvents, ...(progressEvents ? { presentationVersion: 9 } : {}),
@@ -309,9 +308,9 @@ function linkedChatFixture(overrides = {}) {
   const onSubmit = createLinkedChatSubmit({ tableReady: Promise.resolve(), isBusy: () => state.busy,
     setBusy: value => { state.busy = value; busyStates.push(value); }, getIdentity: () => state.identity,
     getContext: () => ({ dealer: 'nova', entrySelection: chatEntry }), onChat: value => observed.push(value),
-    onReady: value => ready.push(value), request: createStudioPreviewClient({ fetchImpl: async (url, init) => {
+    onReady: value => ready.push(value), request: async (url, init) => {
       calls.push({ url, ...init, body: JSON.parse(init.body) }); return Response.json(chatDecision);
-    } }).request, ...overrides });
+    }, ...overrides });
   return { state, calls, ready, observed, busyStates, onSubmit };
 }
 
