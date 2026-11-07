@@ -52,7 +52,10 @@ export function createSharedRoomChatPanel({ document, roomId, state, fetchImpl, 
   const observer = header && typeof globalThis.ResizeObserver === 'function' ? new globalThis.ResizeObserver(place) : null;
   observer?.observe(header); place();
   const seen = new Set(), spoken = new Set();
-  let open = false, unread = 0, pending = null, closed = false;
+  // pending: the question that holds Skicka. latest: the newest question, the one the status line speaks for.
+  // requests: every open POST, so close() can stop them.
+  let open = false, unread = 0, pending = null, latest = null, closed = false;
+  const requests = new Set();
   // One playback per answer line: the asker's NDJSON result and this socket's frame carry the same lineId.
   function play(key, descriptor) {
     if (!speak || !key || !descriptor || spoken.has(key)) return;
@@ -90,24 +93,37 @@ export function createSharedRoomChatPanel({ document, roomId, state, fetchImpl, 
     if (closed || pending || !message) return;
     if (!snapshot) { status.textContent = 'Bordet laddas fortfarande.'; return; }
     const controller = new AbortController(), requestId = 'chat-' + randomId();
-    pending = controller; send.disabled = true; status.textContent = CHAT_STAGES.text;
+    pending = latest = controller; requests.add(controller); send.disabled = true; status.textContent = CHAT_STAGES.text;
+    let shown = false;
+    const release = () => { if (pending === controller) { pending = null; if (!closed) send.disabled = false; } };
+    // The server sends the answer's text to the asker (preview) as it publishes the line to the room, before the
+    // speech is prepared: Skicka opens then. The server still holds one open question per player and answers
+    // another one with its 429 (shared_room_chat_busy), shown below like any refusal.
+    const onPreview = () => {
+      if (closed || shown) return;
+      shown = true; input.value = input.value.trim() === message ? '' : input.value;
+      if (latest === controller) status.textContent = '';
+      release();
+    };
     try {
       const response = await fetchImpl(`/api/shared-room/${roomId}/chat`, { method: 'POST', credentials: 'same-origin', mode: 'same-origin',
         redirect: 'error', cache: 'no-store', signal: controller.signal,
         headers: { 'Content-Type': 'application/json', Accept: react ? CHAT_REACTION_ACCEPT : 'application/x-ndjson' },
         body: JSON.stringify({ requestId, message, roundRevision: round(snapshot), acceptsSpeechStream: Boolean(speak) }) });
-      const decision = await readChatResponse(response);
+      const decision = await readChatResponse(response, () => {}, onPreview);
       if (closed) return;
-      input.value = ''; status.textContent = '';
+      // After the preview the field and the status line may already belong to the next question.
+      if (!shown) input.value = '';
+      if (latest === controller) status.textContent = '';
       receive({ lineId: decision?.questionLineId, requestId, who: 'you', seat: null, text: message });
       if (decision?.kind === 'generatedText' && typeof decision.exactText === 'string') receive({ lineId: decision.lineId, requestId, who: 'dealer', seat: null, text: decision.exactText,
         ...(decision.speechStream ? { speech: decision.speechStream } : {}) });
-      else status.textContent = 'Dealern lät frågan vara.';
+      else if (latest === controller) status.textContent = 'Dealern lät frågan vara.';
       if (react && decision?.reaction) try { react(decision.reaction); } catch { /* Optional presentation cannot fail the answer. */ }
     } catch (error) {
-      if (!closed && !controller.signal.aborted) status.textContent = notices[error?.message] ?? failure;
+      if (!closed && !controller.signal.aborted && latest === controller) status.textContent = notices[error?.message] ?? failure;
     } finally {
-      if (pending === controller) { pending = null; if (!closed) send.disabled = false; }
+      requests.delete(controller); release();
     }
   }
   toggle.addEventListener('click', onToggle); form.addEventListener('submit', onSubmit); sound.addEventListener('click', onSound);
@@ -116,7 +132,7 @@ export function createSharedRoomChatPanel({ document, roomId, state, fetchImpl, 
     receive,
     close() {
       if (closed) return;
-      closed = true; pending?.abort(); pending = null; observer?.disconnect();
+      closed = true; for (const request of requests) request.abort(); requests.clear(); pending = latest = null; observer?.disconnect();
       toggle.removeEventListener('click', onToggle); form.removeEventListener('submit', onSubmit); sound.removeEventListener('click', onSound);
       shut.removeEventListener('click', onClose); body.removeEventListener('keydown', onKey); panel.remove();
     },
