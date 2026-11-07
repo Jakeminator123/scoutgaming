@@ -376,9 +376,9 @@ async function mountClipMap(h,{forms=false,onDraftControl,lobby,prepare,scenes}=
     forms:{persona:()=>personaPanel,speech:()=>speechPanel,sets:()=>setPanel,requests:personaRequests,
       panel:name=>nodes(node=>node.type===name)[0],button,
       async tab(name){const query=new URLSearchParams(h.location.search);query.set('flik',name);query.delete('panel');assert.equal(h.api.navigate('/admin/dealers/nora?'+query),true);await settle();},
-      async answerPersona(ok=true){const request=personaRequests.at(-1),body=JSON.parse(request.init.body);
+      async answerPersona(ok=true,code='studio_conflict'){const request=personaRequests.at(-1),body=JSON.parse(request.init.body);
         if(ok){workspace.project=structuredClone(workspace.project);workspace.project.dealers.find(row=>row.id===body.dealerId).personaProfile=body.personaProfile;workspace.project.revision='fixture.persona.saved';}
-        request.resolve({ok,json:async()=>ok?{project:structuredClone(workspace.project)}:{code:'studio_conflict'}});await settle();},
+        request.resolve({ok,json:async()=>ok?{project:structuredClone(workspace.project)}:{code}});await settle();},
       saved:()=>structuredClone(workspace.project),loads:()=>loadCount},
     registeredRooms:()=>structuredClone(workspace.catalog.administration.rooms),saves:()=>saveAttempts.length,
     draft:{async save(){const save=button('Spara utkast'),before=saveAttempts.length;assert.equal(Boolean(save.props.disabled),false,'draft save is enabled');
@@ -437,8 +437,14 @@ for(const outcome of ['saved','failed','cancelled'])test(`persona draft survives
     ui.persona().nodes(node=>node.type==='form')[0].props.onSubmit({preventDefault(){}});await map.settle();
     assert.equal(ui.requests.length,1);assert.equal(ui.button('Spara utkast').props.disabled,true);
     const before=h.location.href;const target=new URL(before);target.searchParams.set('flik','installningar');assert.equal(h.api.navigate(target.pathname+target.search),false);assert.equal(h.location.href,before,'pending save prevents navigation');
+    const loadsBefore=ui.loads();
     await ui.answerPersona(outcome==='saved');
     if(outcome==='failed'){
+      // A stale revision is re-read in place (the form stays open) and the save repeated; the repeat is refused.
+      assert.equal(ui.loads(),loadsBefore+1,'a revision conflict re-reads the saved project without leaving the form');
+      assert.equal(ui.requests.length,2,'and repeats the save');assert.equal(JSON.parse(ui.requests[1].init.body).expectedRevision,ui.saved().revision);
+      assert.equal(ui.persona().nodes(node=>node.type==='textarea')[0].props.value,draft);
+      await ui.answerPersona(false,'studio_request_rejected');
       assert.equal(ui.persona().nodes(node=>node.type==='textarea')[0].props.value,draft);
       assert.equal(ui.persona().button('Spara personlighet').props.disabled,false,'a failed request leaves retry available');
       await ui.tab('installningar');assert.equal(ui.panel('StudioLifecyclePanel').props.editBlocked,true);
