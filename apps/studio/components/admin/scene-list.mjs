@@ -4,7 +4,7 @@ import { tableStandardFor, usesTableStandard } from '../../../../packages/presen
 import { desktopSceneStill, stillRectPercent } from '../../../../packages/presentation/runtime/scene-still.mjs';
 import { sceneHref } from './scene-edit.mjs';
 import { V3_STATUS, v3Environments } from '../../client/admin/lib/scenes/v3-environments.mjs';
-import { byName, displayName, isImage, layerAssetImage, studioPath, tablesText } from './admin-list-view.mjs';
+import { backgroundFitsBand, byName, displayName, isImage, layerAssetImage, studioPath, tablesText } from './admin-list-view.mjs';
 
 const asset = (assets, id, role) => { const row = id ? assets.find(item => item.id === id && item.role === role) : null; return isImage(row) ? row : null; };
 const percent = rect => { const box = stillRectPercent(rect); return { left: `${box.left}%`, top: `${box.top}%`, width: `${box.width}%`, height: `${box.height}%` }; };
@@ -35,15 +35,16 @@ const tableManifests = states => states.flatMap(({ materials, versions }) => [
   ...versions.map(row => row.manifests?.table).filter(Boolean)]);
 
 /**
- * Det som skiljer miljön från Standard 4: ett djupt brett bord (2048 × 928) ur filmbankens Standardbord, bakgrund i
- * 1920 × 1080 och bordets uppmätta placering. Ett bord utan läsbart manifest går inte att jämföra och räknas som avvikelse.
+ * Det som skiljer miljön från Standard 4: ett djupt brett bord (2048 × 928) ur filmbankens Standardbord, bakgrund i minst
+ * 1920 × 1080 (16:9, 4:3-ramen eller ett panorama) och bordets uppmätta placering. Ett bord utan läsbart manifest går
+ * inte att jämföra och räknas som avvikelse.
  */
 export function standardFourGaps(lane, project, manifests) {
   const { background, table, dealer } = lane.layers, tableId = chosen(table);
   const byId = id => (project.layerAssets ?? []).find(row => row.id === id);
   const standard = tableStandardFor({ dealerId: chosen(dealer), project, manifests, tableId });
   return [standard?.tableId === tableId && sized(byId(tableId), 2048, 928) ? null : 'bord',
-    sized(byId(chosen(background)), 1920, 1080) ? null : 'bakgrund',
+    backgroundFitsBand(byId(chosen(background))) ? null : 'bakgrund',
     usesTableStandard(lane.composition, standard) ? null : 'bordets plats'].filter(Boolean);
 }
 

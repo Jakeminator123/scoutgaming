@@ -1,6 +1,6 @@
 // Material i nya Admin: filtren och korten. Uppmätt material sparas per dealer, äldre ligger i biblioteket.
 import { v3Materials } from '../../client/admin/lib/scenes/v3-environments.mjs';
-import { byName, displayName, isImage, layerAssetImage, studioPath } from './admin-list-view.mjs';
+import { backgroundSizeGap, byName, displayName, isImage, layerAssetImage, studioPath } from './admin-list-view.mjs';
 import { ADMIN_BASE } from './admin-menu.mjs';
 
 export const materialFilters = Object.freeze([
@@ -48,13 +48,14 @@ function motionClips(lanes) {
 /**
  * Korten och filmerna utan scen. Ett rörelseklipp är inget eget kort: det räknas på sin bakgrund. En film som en scen har
  * som bakgrund är ett kort, och en film som ingen scen använder hamnar i `loose`. Stolar finns bara som uppmätt material.
+ * En bakgrundsbild mindre än spelbilden får etiketten `gap` (admin-list-view.mjs) i stället för att gömmas.
  */
 export function materialRows({ filter, states, assets, lanes = [] }) {
   const motion = motionClips(lanes), attached = new Set([...motion.values()].flatMap(clips => [...clips]));
   const chosen = new Set(lanes.flatMap(lane => [lane.layers.background.default, ...lane.layers.background.allowed]));
   // remove är filens identitet som Ta bort skickar till serverns kontroll (client/admin/lib/deletion.mjs).
   const card = row => ({ key: row.id, name: materialName(row.label), dealer: null, measured: false, image: isImage(row) ? layerAssetImage(row.id) : null, role: row.role,
-    motion: motion.get(row.id)?.size ?? 0, remove: { id: row.id, pathname: row.pathname, sha256: row.sha256, size: row.size } });
+    motion: motion.get(row.id)?.size ?? 0, gap: backgroundSizeGap(row), remove: { id: row.id, pathname: row.pathname, sha256: row.sha256, size: row.size } });
   const measured = v3Materials(states, filter.role).map(row => ({ key: `${row.dealerId}:${row.id}`, name: materialName(row.label), dealer: row.dealerLabel,
     measured: true, image: measuredImage(row), motion: 0 })).sort(byName);
   const own = assets.filter(row => row.role === filter.role && !attached.has(row.id)), film = row => !isImage(row) && !chosen.has(row.id);

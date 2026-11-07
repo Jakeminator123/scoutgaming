@@ -21,7 +21,10 @@ Kortaste vägen från ingenting till ett spelbart spelbord:
    **Publicera** efter en ändring och **Pausa** eller **Öppna**.
 
 Byta bakgrund eller bord på en scen: **Scener** → scenen → välj → **Spara**, och publicera sedan spelbordet på
-bolagets sida. Ladda upp en ny bakgrund under **Material**.
+bolagets sida. Ladda upp en ny bakgrund under **Material**. En bakgrund ska vara minst 1920 × 1080 px oavsett bredd
+(16:9, 4:3-ramen eller ett panorama); en mindre bild märks *Avviker: för liten* och går inte att välja. Ett panorama
+som spelaren kan dra i sidled laddas upp i minst 3840 × 1080 px, gärna 3840 × 1440: spelet visar det i bandets höjd,
+beskär det centrerat och låter panoreringen gå över hela den extra bredden (en högre bild visar inte mer ovanför dealern).
 
 Resten av guiden, från rubriken Menyn, beskriver gamla Admin, som inte längre nås. Avsnitten står kvar som underlag tills
 guiden är omskriven; adresserna i dem leder vidare till Admins sidor.
@@ -681,7 +684,9 @@ procent av bredden; förval 9 % och 72 %) och **Återcentrering** i sekunder
 (förval 6, väntetiden efter piltangenterna; 0 betyder att bilden stannar där
 spelaren släppte den). Släpper spelaren bilden fjädrar den tillbaka direkt.
 Bilden förstoras 1,2 gånger så att den räcker till panoreringen; förhandsvisningen
-och lobbybilden visar mitten. Panoreringen kräver att spelservern läser den
+och lobbybilden visar mitten. Ett panorama (bakgrund bredare än 16:9, minst
+3840 × 1080) dras dessutom över hela sin extra bredd; bordet och dealern följer
+bara räckvidden. Panoreringen kräver att spelservern läser den
 (kapabilitet v49) innan miljön kan sparas.
 
 Välj **Använd i miljöutkast**, prova reglagen i förhandsvisningen och spara

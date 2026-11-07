@@ -9,7 +9,8 @@ const React = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
 
 const asset = (id, role, label, extra = {}) => ({ id, role, label, contentType: 'image/png', width: 1920, height: 1080, pathname: `croupier/media/${id}.png`, sha256: 'a'.repeat(64), size: 48, ...extra });
-const project = { dealers: [], lanes: [], layerAssets: [asset('hall', 'background', 'Hall (V3)'), asset('film', 'background', 'Film', { contentType: 'video/mp4' }), asset('filt', 'table', 'Filt')] };
+const project = { dealers: [], lanes: [], layerAssets: [asset('hall', 'background', 'Hall (V3)'), asset('film', 'background', 'Film', { contentType: 'video/mp4' }), asset('filt', 'table', 'Filt'),
+  asset('la', 'background', 'La panorama', { width: 1774, height: 887 })] };
 
 // Sidan som servern ritar den. Verktygen är utbytta: uppladdningen och Ta bort provas i sina egna prov.
 async function page(filter) {
@@ -27,11 +28,15 @@ async function page(filter) {
 test('Bakgrund har uppladdningen på sidan och Ta bort på varje kort, med filens identitet och projektets revision', async () => {
   const { html, seen } = await page('bakgrund');
   assert.deepEqual(seen.uploads, ['background']);
-  assert.deepEqual(seen.removes.map(row => row.name), ['Hall', 'Film'], 'filmen utan scen kan också tas bort');
+  assert.deepEqual(seen.removes.map(row => row.name), ['Hall', 'La panorama', 'Film'], 'filmen utan scen kan också tas bort');
   assert.deepEqual(seen.removes[0].target, { id: 'hall', pathname: 'croupier/media/hall.png', sha256: 'a'.repeat(64), size: 48, expectedRevision: 'rev-9' });
   assert.doesNotMatch(html, /gamla Admin/, 'inget på sidan leder till gamla Admin');
   assert.match(html, /Filmer utan scen \(1\)/);
   assert.doesNotMatch(html, /Ej uppmätt/, 'ett kort utan mätning bär inget märke');
+  // En bakgrund mindre än spelbilden visas med sin etikett i stället för att gömmas; den passande bär ingen.
+  assert.equal(html.match(/Avviker: för liten \(minst 1920 × 1080\)/g)?.length, 1, 'etiketten står på ett kort: La panorama');
+  assert.match(html, /La panorama<\/span>[\s\S]*?Avviker: för liten/);
+  assert.doesNotMatch(html, /Hall<\/span>(?:(?!<\/li>)[\s\S])*?Avviker/, 'Hall bär ingen etikett');
 });
 
 test('Bord laddas upp som bord, och Stol har ingen uppladdning och ingen väg till gamla Admin', async () => {

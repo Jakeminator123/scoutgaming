@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {backgroundHeadroom,backgroundRect,backgroundTravel,clampLook,framedBackground,panDepth,sceneHeadroom,sceneShift,stageGeometry,tableRect,BACKGROUND_PAN_VERTICAL,SCENE_FRAME_ASPECT} from '../../../packages/presentation/compositor/geometry.js';
-import {SCENE_STANDARD,SCENE_HEADROOM,wallInFrame,contactShadowStandard} from '../../../packages/presentation/contracts/scene-standard.mjs';
+import {backgroundHeadroom,backgroundRect,backgroundTravel,clampLook,framedBackground,panDepth,panoramaExcess,sceneHeadroom,sceneShift,stageGeometry,tableRect,BACKGROUND_PAN_VERTICAL,SCENE_FRAME_ASPECT} from '../../../packages/presentation/compositor/geometry.js';
+import {SCENE_STANDARD,SCENE_HEADROOM,backgroundFitsBand,wallInFrame,contactShadowStandard} from '../../../packages/presentation/contracts/scene-standard.mjs';
 import {compositionAnchorFrames,projectAnchorRects} from '../../../packages/presentation/runtime/composition-anchors.mjs';
 import {projectGamePlane} from '../../../packages/presentation/runtime/game-overlay-layout.mjs';
 import {normalizeBackgroundAnimationProfile,backgroundAnimationReviewKey} from '../../../packages/presentation/contracts/background-animation-profile.mjs';
@@ -43,7 +43,42 @@ test('the look moves only the zoomed background, within the range, the vertical 
   const scene={layout:'desktop',backgroundFit:'contain'},rect=backgroundRect(scene,{width:1080,height:1920},DIMS.desktop,null);
   assert.equal(backgroundTravel(rect,DIMS.desktop,'desktop',pan).x,0,'a contained background never moves across the side it does not cover');
   const covered=backgroundRect({layout:'desktop',backgroundFit:'cover'},{width:1672,height:941},DIMS.desktop,null);
-  assert.deepEqual(backgroundTravel(covered,DIMS.desktop,'desktop',{...pan,rangeDesktop:0}),{x:0,y:59.4},'a range of 0 keeps it sideways; the vertical limit is fixed');
+  assert.deepEqual(backgroundTravel(covered,DIMS.desktop,'desktop',{...pan,rangeDesktop:0}),{x:0,y:59.4,lookAround:0},'a range of 0 keeps it sideways; the vertical limit is fixed');
+});
+
+// Panorama (Jakob 7 Nov 2026): a background wider than 16:9 pans across its whole extra width; the table plane follows the look-around alone.
+test('a panorama is cut centred and pans across its whole extra width; the table plane follows only the look-around',()=>{
+  const wide={width:3840,height:1080},tall={width:3840,height:1440},plain={width:1920,height:1080},framed={width:1920,height:1440};
+  assert.equal(panoramaExcess([0,0,3840,1080]),960);assert.equal(panoramaExcess([0,0,1920,1080]),0);assert.equal(panoramaExcess([0,0,1920,1440]),0,'the 4:3 frame has none');
+  const desktop={layout:'desktop',backgroundFit:'cover'},view={...pan,rangeDesktop:.09,zoom:1.2},deep={...view,depth:.6};
+  // Cut centred like any cover fit: 960 scene units beyond the stage on each side, at the band's height.
+  assert.deepEqual(backgroundRect(desktop,wide,DIMS.desktop,null),[-960,0,3840,1080]);
+  const travel=backgroundTravel(backgroundRect(desktop,wide,DIMS.desktop,null),DIMS.desktop,'desktop',view),same=backgroundTravel(backgroundRect(desktop,plain,DIMS.desktop,null),DIMS.desktop,'desktop',view);
+  close(same.x,172.8,'a 16:9 picture moves the pan share of the width');close(same.lookAround,same.x,'and that is its whole travel');
+  close(travel.lookAround,172.8,'the panorama has the same look-around');close(travel.x,172.8+960*1.2,'plus its whole extra width, zoomed');
+  close(travel.x,1344-19.2,'which brings the picture edge one percent past the stage edge');close(travel.y,same.y,'the height is not a panorama');
+  const moved=backgroundRect(desktop,wide,DIMS.desktop,{pan:view,lookX:-1,lookY:0});close(moved[0],-19.2,'looking left shows the left end');assert.ok(covers(moved,DIMS.desktop));
+  // The table plane follows the look-around by the depth, exactly as for a 16:9 scene: the room sweeps behind a table that keeps its place.
+  const shift=sceneShift(desktop,wide,DIMS.desktop,{pan:deep,lookX:1,lookY:0});
+  assert.deepEqual(shift,sceneShift(desktop,plain,DIMS.desktop,{pan:deep,lookX:1,lookY:0}));close(shift[0],-172.8*.6,'0.6 of the look-around');
+  // A range of 0 leaves no look-around: the table stands still while the panorama still shows its extra width.
+  const still=backgroundTravel(backgroundRect(desktop,wide,DIMS.desktop,null),DIMS.desktop,'desktop',{...view,rangeDesktop:0});
+  assert.equal(still.lookAround,0);close(still.x,1152,'the extra width alone');assert.deepEqual(sceneShift(desktop,wide,DIMS.desktop,{pan:{...view,rangeDesktop:0},lookX:1,lookY:0}).map(Math.abs),[0,0]);
+  // Phone: the same look-around as a 16:9 picture (72 %), plus the extra width at the phone's scale.
+  const mobile={layout:'mobile',backgroundFit:'cover'},phone=backgroundTravel(backgroundRect(mobile,wide,DIMS.mobile,null),DIMS.mobile,'mobile',view),phonePlain=backgroundTravel(backgroundRect(mobile,plain,DIMS.mobile,null),DIMS.mobile,'mobile',view);
+  close(phonePlain.x,777.6,'16:9 on a phone as before');close(phone.lookAround,777.6,'phone look-around');close(phone.x,777.6+(3840-1920)*(1920/1080)/2*1.2,'plus the extra width');
+  // A taller panorama (3840 × 1440) is shown at the band's height, 2880 wide: a shorter pan and no room above the dealer.
+  assert.deepEqual(backgroundRect(desktop,tall,DIMS.desktop,null),[-480,0,2880,1080]);assert.equal(backgroundHeadroom(tall,'desktop'),0);
+  close(backgroundTravel(backgroundRect(desktop,tall,DIMS.desktop,null),DIMS.desktop,'desktop',view).x,172.8+480*1.2,'3840 × 1440');
+  // 16:9 (also 4K) and the 4:3 frame have no extra width and move exactly as before, on both layouts.
+  for(const asset of [plain,framed,{width:3840,height:2160},{width:1672,height:941}])for(const layout of ['desktop','mobile']){
+    const t=backgroundTravel(backgroundRect({layout,backgroundFit:'cover'},asset,DIMS[layout],null),DIMS[layout],layout,view);close(t.x,t.lookAround,`${layout} ${asset.width}x${asset.height}`);
+  }
+  // Contained, the panorama already shows its whole width: only the zoom's room is left, as before.
+  const contained=backgroundTravel(backgroundRect({layout:'desktop',backgroundFit:'contain'},wide,DIMS.desktop,null),DIMS.desktop,'desktop',view);close(contained.x,contained.lookAround,'contained');
+  // Admin's rule (scene-standard.mjs): at least the band both ways, whatever the width.
+  for(const asset of [plain,framed,wide,tall,{width:3840,height:2160}])assert.ok(backgroundFitsBand(asset),`${asset.width}x${asset.height} fits`);
+  for(const asset of [{width:1774,height:887},{width:1280,height:720},{width:1920,height:1079},{width:1919,height:1080},{width:'1920',height:1080},null,undefined,{}])assert.ok(!backgroundFitsBand(asset),`${JSON.stringify(asset)} does not`);
 });
 
 test('without an enabled pan every caller keeps the previous rect; looks are clamped and NaN is the centre',()=>{

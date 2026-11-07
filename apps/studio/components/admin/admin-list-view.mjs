@@ -1,4 +1,6 @@
 // Vylogik som nya Admins listor delar: bildadresser, namn och dealernas uppmätta underlag. Inga anrop här.
+import { backgroundFitsBand, SCENE_STANDARD } from '../../../../packages/presentation/contracts/scene-standard.mjs';
+
 const STUDIO = '/studio';
 
 /** Admin ligger alltid under /studio; gamla Admins vylogik ger adressen utan den. */
@@ -8,6 +10,13 @@ export const studioPath = path => path.startsWith(`${STUDIO}/`) ? path : STUDIO 
 export const layerAssetImage = id => `${STUDIO}/api/layer-assets/${encodeURIComponent(id)}/preview`;
 
 export const isImage = asset => String(asset?.contentType ?? '').startsWith('image/');
+
+// En bakgrundsbild ska vara minst spelbildens 1920 × 1080 (16:9, 4:3-ramen eller ett bredare panorama, scene-standard.mjs);
+// en mindre bild blir suddig i spelet. Den visas med etiketten i stället för att filtreras bort tyst.
+export { backgroundFitsBand };
+export const SMALL_BACKGROUND = `Avviker: för liten (minst ${SCENE_STANDARD.frame.band.width} × ${SCENE_STANDARD.frame.band.height})`;
+/** Etiketten för en bakgrundsbild som är för liten, annars null. Filmer och andra roller bedöms inte här. */
+export const backgroundSizeGap = row => isImage(row) && row.role === 'background' && !backgroundFitsBand(row) ? SMALL_BACKGROUND : null;
 
 export const byName = (a, b) => a.name.localeCompare(b.name, 'sv');
 

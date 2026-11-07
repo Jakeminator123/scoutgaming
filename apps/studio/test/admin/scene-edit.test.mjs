@@ -10,7 +10,7 @@ import { jsxRequire } from '../fixtures/jsx-require.mjs';
 import { NORDIC_J3_MANIFEST, OLIVE_J3_MANIFEST, STANDARD_J3_MANIFEST, T2_V2_MANIFEST, tableAssetFor } from '../fixtures/table-standard-manifests.mjs';
 
 const OLIVE = '22222222-2222-4222-8222-222222222222', NORDIC = '44444444-4444-4444-8444-444444444444', T2 = '11111111-1111-4111-8111-111111111111';
-const HALL = '55555555-5555-4555-8555-555555555555', BAR = '66666666-6666-4666-8666-666666666666', OWN = '77777777-7777-4777-8777-777777777777';
+const HALL = '55555555-5555-4555-8555-555555555555', BAR = '66666666-6666-4666-8666-666666666666', OWN = '77777777-7777-4777-8777-777777777777', LA = '88888888-8888-4888-8888-888888888888';
 const manifests = [STANDARD_J3_MANIFEST, NORDIC_J3_MANIFEST, T2_V2_MANIFEST];
 const backdrop = (id, label, extra = {}) => ({ schemaVersion: 1, id, role: 'background', label, sha256: 'b'.repeat(64), size: 48, contentType: 'image/png', pathname: `croupier/media/backgrounds/${id}/${'b'.repeat(64)}.png`, width: 1920, height: 1080, ...extra });
 const ownTable = { ...tableAssetFor({ ...OLIVE_J3_MANIFEST, sha256: 'd'.repeat(64) }, OWN, 'Marinblått bord (v2)'), width: 2046, height: 768 };
@@ -20,7 +20,7 @@ function seed() {
   const base = { ...addDealer(createEmptyProject(), 'clown', 'Clown'), revision: 'p1',
     // Bord A (#1094, the printed olive table) is the bank's standard, as in dealer-table-flow.test.mjs.
     layerAssets: [tableAssetFor(STANDARD_J3_MANIFEST, OLIVE, 'Djupt olivbord J3 · oliv läder (2048×928)'), tableAssetFor(NORDIC_J3_MANIFEST, NORDIC, 'Djupt nordiskt bord J3 (2048×928)'), tableAssetFor(T2_V2_MANIFEST, T2, 'Bord 3D'), ownTable,
-      backdrop(HALL, 'Hall (V3)'), backdrop(BAR, 'Bar')] };
+      backdrop(HALL, 'Hall (V3)'), backdrop(BAR, 'Bar'), backdrop(LA, 'La panorama', { width: 1774, height: 887 })] };
   const standard = tableStandardFor({ dealerId: 'clown', project: base, manifests });
   const plan = standardScene({ project: base, dealerId: 'clown', dealerLabel: 'Clown', background: standardBackgrounds(base).find(row => row.id === HALL), standard, newKey: () => '00000000-0000-4000-8000-000000000001' });
   return { project: plan.project, lane: plan.project.lanes.at(-1) };
@@ -44,7 +44,10 @@ test('borden att välja är de djupa breda standardborden, och scenens eget bord
 test('en annan bakgrund håller scenen fast och Standard 4, och rörelsen följer inte med', () => {
   const { project, lane } = seed();
   const moving = { ...structuredClone(lane), backgroundExperience: { backgroundId: HALL, media: [] } };
-  assert.deepEqual(sceneBackgrounds(project, moving).map(row => row.name), ['Bar', 'Hall']);
+  const small = 'Avviker: för liten (minst 1920 × 1080)';
+  assert.deepEqual(sceneBackgrounds(project, moving).map(row => [row.name, row.gap ?? null]), [['Bar', null], ['Hall', null], ['La panorama', small]], 'den för lilla visas sist med sin etikett');
+  const onSmall = structuredClone(lane); onSmall.layers.background = { enabled: true, mode: 'image', default: LA, allowed: [LA] };
+  assert.deepEqual(sceneBackgrounds(project, onSmall).map(row => [row.name, row.gap ?? null]), [['La panorama', small], ['Bar', null], ['Hall', null]], 'scenens egen står först, med etiketten, och bara en gång');
   const next = withBackground(moving, moving, BAR);
   assert.deepEqual(next.layers.background, { enabled: true, mode: 'image', default: BAR, allowed: [BAR] });
   assert.equal(dropsMotion(moving, next), true);

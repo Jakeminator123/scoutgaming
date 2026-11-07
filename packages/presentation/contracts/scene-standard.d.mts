@@ -10,4 +10,5 @@ export const SCENE_STANDARD: Readonly<{
 }>;
 export const SCENE_HEADROOM: number;
 export function wallInFrame(): [number, number, number, number];
+export function backgroundFitsBand(asset: { width?: unknown; height?: unknown } | null | undefined): boolean;
 export function contactShadowStandard(): Readonly<ContactShadow> | null;
