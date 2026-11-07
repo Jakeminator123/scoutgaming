@@ -142,13 +142,19 @@ export async function prepareState(roots, { skript = SKRIPT_ROOT, dealerFactory 
     done.dealerFactory = await mirror(roots.dealerFactoryImage, roots.dealerFactory, code);
     await mkdir(join(roots.dealerFactory, 'dealer_outputs'), { recursive: true });
     await mkdir(join(roots.dealerFactory, 'bank'), { recursive: true });
-    await mkdir(roots.bank, { recursive: true });
-    const link = join(roots.dealerFactory, 'bank', 'paow-v1');
-    const current = await lstat(link).then(info => (info.isSymbolicLink() ? readlink(link) : ''), () => null);
-    const right = typeof current === 'string' && current !== '' && resolve(dirname(link), current) === resolve(roots.bank);
-    if (!right) {
-      if (current !== null) await rm(link, { recursive: true, force: true });
-      await symlink(roots.bank, link, 'junction');
+    // Varje filmbank får sin fabriksmapp: bank/paow-v1 → <tillstånd>/bank/paow, bank/astrid2-v1 → <tillstånd>/bank/astrid2. Kedjans
+    // bank ges dessutom med --bank och DEALER_FACTORY_BANK (dealer.mjs), så fabrikens förval bank/paow-v1 används aldrig för
+    // en annan bank.
+    for (const [namn, bank] of Object.entries(FILMBANKER)) {
+      const target = bankRoots(roots, namn).bank;
+      await mkdir(target, { recursive: true });
+      const link = join(roots.dealerFactory, 'bank', bank.dir);
+      const current = await lstat(link).then(info => (info.isSymbolicLink() ? readlink(link) : ''), () => null);
+      const right = typeof current === 'string' && current !== '' && resolve(dirname(link), current) === resolve(target);
+      if (!right) {
+        if (current !== null) await rm(link, { recursive: true, force: true });
+        await symlink(target, link, 'junction');
+      }
     }
   }
   return done;
@@ -188,10 +194,23 @@ export function createStepRunner({ roots = defaultRoots(), tools = defaultTools(
    * dessutom fabrikens state.json). Utan sparad indata: PAOW (steget nekar ändå utan plan).
    */
   async function filmbankFor(namn) {
+    return (await savedFilmbank(namn)) ?? BANKS.bank;
+  }
+  /** Den bank som dealerns sparade indata har (PAOW när fältet saknas), eller null när ingen plan är gjord. */
+  async function savedFilmbank(namn) {
     const indata = await readFile(join(roots.nyDealer, String(namn), 'snabblage', 'indata.json'), 'utf8').then(JSON.parse, () => null);
-    const value = indata?.filmbank ?? BANKS.bank;
+    if (!indata) return null;
+    const value = indata.filmbank ?? BANKS.bank;
     bankRoots(roots, value);
     return value;
+  }
+  /**
+   * Banken en ny plan görs på: den angivna (indata.filmbank), annars den som en tidigare plan för samma dealer sparade (en
+   * omplanering byter aldrig bank), annars standardbanken.
+   */
+  async function planFilmbank(namn, angiven) {
+    if (angiven !== undefined) { bankRoots(roots, angiven); return angiven; }
+    return (await savedFilmbank(namn)) ?? STANDARD_FILMBANK;
   }
   async function require(required, { journal, env = {}, filmbank }) {
     await journal.step('krav', 'Kontrollera förutsättningar', async () => {
@@ -272,16 +291,17 @@ export function createStepRunner({ roots = defaultRoots(), tools = defaultTools(
   }
   /** Det steget kräver: REQUIREMENTS, och runway när ett betalt steg får skicka. */
   const requirementsFor = (steg, send) => [...(REQUIREMENTS[steg] ?? []), ...(send && PAID.has(steg) ? ['runway'] : [])];
-  return Object.freeze({ roots, tools, missing, require, run, requirementsFor, filmbankFor });
+  return Object.freeze({ roots, tools, missing, require, run, requirementsFor, filmbankFor, planFilmbank });
 }
 
 export function createSnabblageKind(options = {}) {
   const runner = createStepRunner(options);
   return async function runSnabblage({ job, journal, signal, workDir, env = {} }) {
     const { namn, steg, send, val, tvinga, klipp = [] } = job.payload;
-    // En ny plan görs på standardbanken (eller den bank indata anger); övriga steg på den bank kedjans plan sparade.
-    const indata = steg === 'plan' && job.payload.indata ? { ...job.payload.indata, filmbank: job.payload.indata.filmbank ?? STANDARD_FILMBANK } : job.payload.indata;
-    const filmbank = steg === 'plan' ? indata?.filmbank ?? STANDARD_FILMBANK : await runner.filmbankFor(namn);
+    // En plan görs på den bank indata anger, annars dealerns sparade (en omplanering byter aldrig bank), annars standardbanken;
+    // övriga steg på den bank kedjans plan sparade.
+    const filmbank = steg === 'plan' ? await runner.planFilmbank(namn, job.payload.indata?.filmbank) : await runner.filmbankFor(namn);
+    const indata = steg === 'plan' && job.payload.indata ? { ...job.payload.indata, filmbank } : job.payload.indata;
     // En omgörning bär den bank som Admin prövade klippen mot (utan fältet PAOW); kedjans sparade bank gäller, och en annan nekas.
     if (steg === 'omgor' && (job.payload.filmbank ?? BANKS.bank) !== filmbank) throw failure('snabblage_filmbank_avviker', `omgörningen gäller filmbanken ${job.payload.filmbank ?? BANKS.bank}, men kedjans plan har ${filmbank}`);
     await runner.require(runner.requirementsFor(steg, send), { journal, env, filmbank });

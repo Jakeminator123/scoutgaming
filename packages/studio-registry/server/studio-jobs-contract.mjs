@@ -123,7 +123,7 @@ export const STUDIO_JOB_KINDS = Object.freeze({
       if (payload.filmbank !== undefined && (payload.steg !== 'omgor' || !omgorFilmbank(payload.filmbank) || payload.filmbank === 'paow')) invalid('filmbank hör till steget omgor och är astrid2 (utan fältet: paow).');
       if (payload.klipp !== undefined) {
         // snabb-omgor.mjs omgorKlipp: 1–8 olika kända klipp, och inget helt block tillsammans med ett av dess egna klipp.
-        if (!omgorKlipp(payload.klipp, { filmbank: payload.filmbank ?? 'paow' })) invalid('klipp ska vara 1–8 olika av grundloop, tillbord, pos1–pos7 och posdealer (med -i, -v eller -iv), hole, hole-i, flip, vila_till_redo, redo_till_vila, beteende:<blinkar, kliar-huvud, blick, nickar eller ler> och block:block_01–block:block_05, och ett helt block inte tillsammans med ett av dess egna klipp.');
+        if (!omgorKlipp(payload.klipp, { filmbank: payload.filmbank ?? 'paow' })) invalid('klipp ska vara 1–8 olika av grundloop, tillbord, pos1–pos7 och posdealer (med -i, -v eller -iv), hole, hole-i, flip, vila_till_redo, redo_till_vila, beteende:<blinkar, kliar-huvud, blick, nickar eller ler> och ett av filmbankens block (block:block_01–05 i PAOW, block:block_01–10 i Standard 2), och ett helt block inte tillsammans med ett av dess egna klipp.');
         result.klipp = [...payload.klipp];
         if (payload.filmbank !== undefined) result.filmbank = payload.filmbank;
       }
@@ -213,7 +213,7 @@ const SNABBLAGE_CANDIDATES = Object.freeze(['portratt', 'bakgrund', 'stol', 'ent
 // --bakgrund-fil, --stol-fil, --bord-fil) tas inte emot här ännu: de kräver uppladdning till jobbets mapp.
 function snabblageIndata(indata) {
   const texts = ['rum', 'bord', 'stol', 'dealer'], optionalTexts = ['rumEn', 'dealerEn', 'stolEn'], labels = ['etikett', 'rumsnamn'];
-  if (!exactKeys(indata, texts, [...optionalTexts, ...labels, 'adminId', 'kandidater', 'zonerMax'])) invalid('indata tar rum, bord, stol och dealer (och valfria fält).');
+  if (!exactKeys(indata, texts, [...optionalTexts, ...labels, 'adminId', 'kandidater', 'zonerMax', 'filmbank'])) invalid('indata tar rum, bord, stol och dealer (och valfria fält).');
   const result = {};
   for (const key of texts) { if (!text(indata[key], 2000)) invalid(`indata.${key} ska vara 1–2000 tecken.`); result[key] = indata[key]; }
   for (const key of optionalTexts) if (indata[key] !== undefined) { if (!text(indata[key], 2000)) invalid(`indata.${key} ska vara 1–2000 tecken.`); result[key] = indata[key]; }
@@ -224,6 +224,9 @@ function snabblageIndata(indata) {
     result.kandidater = { ...indata.kandidater };
   }
   if (indata.zonerMax !== undefined) { if (!integer(indata.zonerMax, 1, 8)) invalid('indata.zonerMax ska vara 1–8.'); result.zonerMax = indata.zonerMax; }
+  // filmbank: banken dealern görs ur (paow eller astrid2, snabb-omgor.mjs SNABB_BLOCKBANKER). Utan fältet behåller en befintlig
+  // kedja sin sparade bank och en ny får standardbanken (workern, kinds/snabblage.mjs).
+  if (indata.filmbank !== undefined) { if (!omgorFilmbank(indata.filmbank)) invalid('indata.filmbank ska vara paow eller astrid2.'); result.filmbank = indata.filmbank; }
   return result;
 }
 

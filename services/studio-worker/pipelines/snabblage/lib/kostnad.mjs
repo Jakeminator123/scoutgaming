@@ -25,11 +25,12 @@ export const BLOCK_ASTRID2 = Object.freeze(SNABB_BLOCK_STANDARD_2.map(({ block, 
 /**
  * Filmbankerna som Dealer Factory gör dealrar ur, per namn i Blob (croupier/bank/<bank>/) och kedjans indata (filmbank).
  * dir är fabrikens bankmapp, bankId plan.json:s bankId (fabrikens state.json sparar det per dealer), profil registrets
- * profil-id (filmed-profiles/registry.mjs). En kedja utan filmbank i sin indata är gjord före Standard 2 och är PAOW.
+ * profil-id (filmed-profiles/registry.mjs), reling bankens relingsrad (plan.json reling.rad, som inramning.mjs bankensRelingsrad
+ * läser ur den hämtade banken; PAOW har inget fält och FILMBANK_BORDSKANT 737). En kedja utan filmbank i sin indata är PAOW.
  */
 export const FILMBANKER = Object.freeze({
-  paow: Object.freeze({ bank: 'paow', dir: 'paow-v1', bankId: 'paow-motion-reference-v1', profil: 'kevin-paow-c7138759', namn: 'PAOW-banken', block: BLOCK }),
-  astrid2: Object.freeze({ bank: 'astrid2', dir: 'astrid2-v1', bankId: 'astrid2-motion-reference-v1', profil: 'kevin-astrid2-99d6447b', namn: 'Standard 2 (astrid2-v1)', block: BLOCK_ASTRID2 }),
+  paow: Object.freeze({ bank: 'paow', dir: 'paow-v1', bankId: 'paow-motion-reference-v1', profil: 'kevin-paow-c7138759', namn: 'PAOW-banken', block: BLOCK, reling: 737 }),
+  astrid2: Object.freeze({ bank: 'astrid2', dir: 'astrid2-v1', bankId: 'astrid2-motion-reference-v1', profil: 'kevin-astrid2-99d6447b', namn: 'Standard 2 (astrid2-v1)', block: BLOCK_ASTRID2, reling: 737 }),
 });
 /** Banken som nya dealrar görs ur (registrets STANDARD_FILM_BANK_ID). */
 export const STANDARD_FILMBANK = 'astrid2';
@@ -40,7 +41,7 @@ export function filmbankAv(indata) {
   return bank;
 }
 // Grundloopen, varianterna, gesten och till/från bord: wan3(5) = 100 per kandidat. Tal-kroppen (talkropp.mjs): wan3(10) = 200
-// per kandidat, två kandidater = 400 per dealer; dealerstegets högsta blir då 2 770 (förväntat 2 642) på PAOW och 2 665
-// (förväntat 2 558) på Standard 2, vars block är kortare (1 017 i stället för 1 122).
+// per kandidat, två kandidater = 400 per dealer; dealerstegets högsta blir då 2 770 (förväntat 2 642) på PAOW och 2 710
+// (förväntat 2 502) på Standard 2, vars tio block är kortare (1 062 i stället för 1 122).
 export const wan3 = (sekunder = 5) => ({ ovre: 20 * sekunder, forvantat: 20 * sekunder });
 export const usd = credits => (credits * USD_PER_CREDIT).toFixed(2).replace('.', ',');

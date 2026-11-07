@@ -21,15 +21,19 @@ test('the standard bank is Standard 2 and every film bank names its registered p
   assert.equal(FILMBANKER.paow.profil, INHERITED_FILM_BANK_ID, 'PAOW stays the bank a dealer without a profile inherits');
   for (const bank of Object.values(FILMBANKER)) {
     assert.ok(registeredFilmedProfileById(bank.profil), bank.profil);
-    assert.deepEqual(bank.block.map(row => row.block), ['block_01', 'block_02', 'block_03', 'block_04', 'block_05']);
   }
+  assert.deepEqual(FILMBANKER.paow.block.map(row => row.block), ['block_01', 'block_02', 'block_03', 'block_04', 'block_05']);
+  assert.deepEqual(FILMBANKER.astrid2.block.map(row => row.block), ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10'].map(n => `block_${n}`), 'Standard 2: ett block per -iu-tagning');
   assert.equal(filmbankAv({}), FILMBANKER.paow, 'an input from before Standard 2 is PAOW');
   assert.equal(filmbankAv({ filmbank: 'astrid2' }), FILMBANKER.astrid2);
   assert.throws(() => filmbankAv({ filmbank: 'okand' }), /okänd filmbank/);
-  // Standard 2:s block: 160, 174, 174, 174 och 189 rutor à 28 credits/s (uppåt), förväntat hela sekunder nedåt.
-  assert.deepEqual(BLOCK_ASTRID2.map(row => row.rutor), [160, 174, 174, 174, 189]);
-  assert.deepEqual(BLOCK_ASTRID2.map(row => [row.ovre, row.forvantat]), [[187, 168], [203, 196], [203, 196], [203, 196], [221, 196]]);
-  assert.deepEqual(BLOCK_ASTRID2[0], { block: 'block_01', rutor: 160, ...aleph2(160 / 24) });
+  // Standard 2:s block: pos1 + 25 vilorutor (112), pos2–pos7 och posdealer (87), hole + 10 vilorutor (73), flip + fingrar (112),
+  // à 28 credits/s (uppåt), förväntat hela sekunder nedåt. Varje block minst 2 s (Runways minsta aleph2-källa, 49 rutor).
+  assert.deepEqual(BLOCK_ASTRID2.map(row => row.rutor), [112, 87, 87, 87, 87, 87, 87, 87, 73, 112]);
+  assert.deepEqual(BLOCK_ASTRID2.map(row => [row.ovre, row.forvantat]), [[131, 112], ...Array(7).fill([102, 84]), [86, 84], [131, 112]]);
+  assert.deepEqual(BLOCK_ASTRID2[0], { block: 'block_01', rutor: 112, ...aleph2(112 / 24) });
+  assert.ok(BLOCK_ASTRID2.every(row => row.rutor >= 49));
+  assert.deepEqual([BLOCK_ASTRID2.reduce((s, r) => s + r.ovre, 0), BLOCK_ASTRID2.reduce((s, r) => s + r.forvantat, 0)], [1062, 896]);
   assert.equal(BLOCK.reduce((sum, row) => sum + row.ovre, 0), 1122, 'PAOW unchanged');
 });
 
@@ -41,13 +45,14 @@ test('a new plan saves its film bank; a plan from before Standard 2 keeps its in
   assert.equal(ny.filmbank, 'astrid2');
   assert.notEqual(planera(ny).indataSha256, planera(gammal).indataSha256);
   assert.throws(() => indata({ filmbank: 'okand' }), /okänd filmbank/);
-  // Dealersteget: PAOW högst 2 770 (förväntat 2 642), Standard 2 högst 2 665 (förväntat 2 558); bara blocken skiljer.
+  // Dealersteget: PAOW högst 2 770 (förväntat 2 642), Standard 2 högst 2 710 (förväntat 2 502); bara blocken skiljer.
   const [d0, d1] = [planera(gammal), planera(ny)].map(dealerSteg);
   assert.deepEqual([d0.ovre, d0.forvantat], [2770, 2642]);
-  assert.deepEqual([d1.ovre, d1.forvantat], [2665, 2558]);
-  assert.deepEqual(d1.jobb.filter(job => /^dealer-block_/.test(job.id)).map(job => job.ovre), [187, 203, 203, 203, 221]);
+  assert.deepEqual([d1.ovre, d1.forvantat], [2710, 2502]);
+  assert.deepEqual(d1.jobb.filter(job => /^dealer-block_/.test(job.id)).map(job => job.ovre), [131, ...Array(7).fill(102), 86, 131]);
   assert.equal(d0.indata.filmbank, 'paow'); assert.equal(d1.indata.filmbank, 'astrid2');
-  assert.match(d1.indata.bank, /^bank\/astrid2-v1 \(5 block/);
+  assert.match(d1.indata.bank, /^bank\/astrid2-v1 \(10 block/);
+  assert.equal(d1.indata.filmbankProfil, STANDARD_FILM_BANK_ID); assert.equal(d0.indata.filmbankProfil, INHERITED_FILM_BANK_ID);
 });
 
 test('the dealer step refuses before anything is sent when the fetched bank or the started dealer has another bank', async () => {
@@ -79,23 +84,34 @@ test('omgörningen följer kedjans filmbank: blockens innehåll och pris är ban
   assert.equal(FILMBANKER.astrid2.block, BLOCK_ASTRID2); assert.equal(sida.SNABB_BLOCKBANKER.paow, sida.SNABB_BLOCK);
   const blockklipp = ['pos1', 'pos2', 'pos3', 'pos4', 'pos5', 'pos6', 'pos7', 'posdealer'].flatMap(p => ['', '-i', '-v', '-iv'].map(s => `${p}${s}`)).concat(['hole', 'hole-i', 'flip', 'vila_till_redo', 'redo_till_vila']);
   assert.deepEqual(sida.SNABB_BLOCK_STANDARD_2.flatMap(b => b.klipp).sort(), blockklipp.sort(), 'varje blockklipp hör till precis ett block i Standard 2');
-  // Standard 2:s block_02 är pos2–3 (PAOW:s pos3–4): pos4 krockar bara i PAOW.
+  // Standard 2:s block_02 är pos2 (PAOW:s pos3–4): pos4 krockar bara i PAOW. Block 06–10 finns bara i Standard 2.
   assert.deepEqual(sida.omgorBlockKrock(['block:block_02', 'pos4'], 'astrid2'), []);
   assert.ok(sida.omgorBlockKrock(['block:block_02', 'pos4']).length);
   assert.deepEqual(sida.omgorKlipp(['block:block_02', 'pos4'], { filmbank: 'astrid2' }), ['block:block_02', 'pos4']);
-  assert.equal(sida.omgorKlipp(['block:block_05', 'posdealer'], { filmbank: 'astrid2' }), null);
+  assert.equal(sida.omgorKlipp(['block:block_08', 'posdealer'], { filmbank: 'astrid2' }), null);
+  assert.deepEqual(sida.omgorKlipp(['block:block_10'], { filmbank: 'astrid2' }), ['block:block_10']);
+  assert.equal(sida.omgorKlipp(['block:block_10']), null, 'PAOW har fem block');
+  assert.equal(sida.omgorKlipp(['block:block_11'], { filmbank: 'astrid2' }), null);
   assert.equal(sida.omgorKlipp(['pos1'], { filmbank: 'okand' }), null);
-  assert.equal(sida.omgorRubrik('block:block_05', 'astrid2'), 'Hela blocket 5: dolt kort, vändning och giv till dealern');
-  assert.equal(sida.omgorFack('astrid2').find(row => row.klipp === 'block:block_02').rubrik, 'Hela blocket 2: giv till plats 2–3');
+  assert.equal(sida.omgorRubrik('block:block_10', 'astrid2'), 'Hela blocket 10: vändning av det dolda kortet');
+  assert.deepEqual(sida.omgorFack('astrid2').filter(row => row.klipp.startsWith('block:')).map(row => row.klipp), ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10'].map(n => `block:block_${n}`));
+  assert.equal(sida.omgorFack('astrid2').find(row => row.klipp === 'block:block_02').rubrik, 'Hela blocket 2: giv till plats 2');
   assert.equal(sida.OMGOR_FACK.find(row => row.klipp === 'block:block_02').rubrik, 'Hela blocket 2: giv till plats 3–4');
-  // Priset: hela block_05 högst 221 (189 rutor) på Standard 2, 182 på PAOW; ett -iv-klipp 87 rutor = 102 mot PAOW:s 81 = 95.
-  assert.deepEqual([sida.omgorKostnad(['block:block_05'], { filmbank: 'astrid2' }).hogst, sida.omgorKostnad(['block:block_05']).hogst], [221, 182]);
+  assert.equal(sida.OMGOR_FACK.filter(row => row.klipp.startsWith('block:')).length, 5);
+  // Priset: hela block_08 (posdealer, 87 rutor) högst 102 på Standard 2, PAOW:s block_05 182; ett -iv-klipp 87 rutor = 102 mot 95.
+  assert.deepEqual([sida.omgorKostnad(['block:block_08'], { filmbank: 'astrid2' }).hogst, sida.omgorKostnad(['block:block_05']).hogst], [102, 182]);
   assert.deepEqual([sida.omgorKostnad(['pos1-iv'], { filmbank: 'astrid2' }).hogst, sida.omgorKostnad(['pos1-iv']).hogst], [102, 95]);
-  assert.deepEqual(omgorKostnad({ klipp: ['block:block_05'], kandidater: 2, block: FILMBANKER.astrid2.block }).map(r => [r.ovre, r.forvantat]), [[221, 196]]);
+  assert.deepEqual(omgorKostnad({ klipp: ['block:block_10'], kandidater: 2, block: FILMBANKER.astrid2.block }).map(r => [r.ovre, r.forvantat]), [[131, 112]]);
   // Kontraktet: omgörningen bär kedjans bank (bara astrid2; utan fältet PAOW) och prövar blocken mot den.
   const payload = { namn: 'ny-dealer', steg: 'omgor', send: true, klipp: ['block:block_02', 'pos4'] };
   assert.throws(() => validateStudioJobRequest({ kind: 'snabblage', payload }), error => error?.code === 'studio_job_invalid');
   assert.deepEqual(validateStudioJobRequest({ kind: 'snabblage', payload: { ...payload, filmbank: 'astrid2' } }).payload.filmbank, 'astrid2');
+  assert.deepEqual(validateStudioJobRequest({ kind: 'snabblage', payload: { ...payload, klipp: ['block:block_10'], filmbank: 'astrid2' } }).payload.klipp, ['block:block_10']);
+  assert.throws(() => validateStudioJobRequest({ kind: 'snabblage', payload: { ...payload, klipp: ['block:block_10'] } }), error => error?.code === 'studio_job_invalid');
+  // Planens indata får namnge banken (en omplanering byter den aldrig utan att be om det).
+  const indata = { rum: 'r', bord: 'b', stol: 's', dealer: 'd' };
+  assert.equal(validateStudioJobRequest({ kind: 'snabblage', payload: { namn: 'ny-dealer', steg: 'plan', indata: { ...indata, filmbank: 'paow' } } }).payload.indata.filmbank, 'paow');
+  assert.throws(() => validateStudioJobRequest({ kind: 'snabblage', payload: { namn: 'ny-dealer', steg: 'plan', indata: { ...indata, filmbank: 'okand' } } }), error => error?.code === 'studio_job_invalid');
   for (const bad of [{ ...payload, filmbank: 'paow' }, { ...payload, filmbank: 'okand' }, { namn: 'ny-dealer', steg: 'dealer', filmbank: 'astrid2' }])
     assert.throws(() => validateStudioJobRequest({ kind: 'snabblage', payload: bad }), error => error?.code === 'studio_job_invalid', JSON.stringify(bad));
 });

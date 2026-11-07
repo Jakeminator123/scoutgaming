@@ -191,16 +191,18 @@ export function createSnabbKind({ jobBlob = null, chainJobs = null, stepState = 
     }
     // Det som en riktig körning kräver, utan att något hämtas: sidan visar listan, och servern startar inte
     // en riktig kedja förrän den är tom.
+    // Kedjans bank: den som en tidigare plan för dealern sparade (Kontrollera igen byter aldrig bank), annars standardbanken.
+    const filmbank = await runner.planFilmbank(p.namn);
     const saknas = await journal.step('krav', 'Kontrollera vad som behövs', async () => {
       const names = [...SNABB_REQUIREMENTS.portratt, ...SNABB_REQUIREMENTS.dealer, ...SNABB_REQUIREMENTS.klippkarta, 'runway'];
       // En ny plan görs på standardbanken (Standard 2); det är den banken en riktig körning hämtar.
-      const lacking = (await runner.missing(names, env, { filmbank: STANDARD_FILMBANK })).map(name => TEXT[name] ?? REQUIREMENT_TEXT[name] ?? name);
+      const lacking = (await runner.missing(names, env, { filmbank })).map(name => TEXT[name] ?? REQUIREMENT_TEXT[name] ?? name);
       return env.STUDIO_WORKER_ADMIN_TOKEN && env.CROUPIER_PUBLIC_ORIGIN ? lacking : [...lacking, TEXT.admin];
     });
     const beskrivning = p.beskrivning ?? null;
     const dealer = beskrivning ? (PLAGG.test(beskrivning) ? beskrivning : `${beskrivning}, ${SNABB_KLADSEL}`) : `${SNABB_KLADSEL}, lugnt leende`;
     // filmbank: kedjans filmbank sparas i bibliotekets indata, så att dealersteget (och Försök igen) alltid använder den.
-    const indata = { ...SNABB_SCEN_FORVAL, dealer, etikett: p.etikett, adminId: p.namn, filmbank: STANDARD_FILMBANK, ...(foto ? { foto: foto.path, fotoSha256: foto.sha256 } : {}) };
+    const indata = { ...SNABB_SCEN_FORVAL, dealer, etikett: p.etikett, adminId: p.namn, filmbank, ...(foto ? { foto: foto.path, fotoSha256: foto.sha256 } : {}) };
     const result = await runner.run({ namn: p.namn, steg: 'plan', indata }, { journal, signal, workDir, env, label: LABEL.plan });
     const library = await readPlan(p.namn);
     // Det importen kräver och som går att pröva redan nu (samma kravlista som importen): saknas det blir kedjan inte

@@ -119,15 +119,18 @@ test('the plan step fetches the photo from the plan job folder, runs the library
   assert.deepEqual(saved.steg.map(row => row.steg), ['portratt', 'dealer']);
   assert.equal(saved.steg[0].hogst, 0, 'with a photo the portrait costs nothing');
   assert.ok(saved.kostnad.hogst > 1000 && saved.kostnad.hogst < 3000, String(saved.kostnad.hogst));
-  assert.deepEqual(saved.saknas, ['Runway-nyckeln (RUNWAY_API_KEY) i jobbtjänsten', 'Importen till Admin: STUDIO_WORKER_ADMIN_TOKEN och CROUPIER_PUBLIC_ORIGIN i jobbtjänsten (nyckeln också i Admin)']);
+  // En ny kedja på Standard 2 kan inte starta förrän bord A har en uppmätt placering för banken i Admin (registret speglar det).
+  assert.deepEqual(saved.saknas, ['Runway-nyckeln (RUNWAY_API_KEY) i jobbtjänsten', 'Importen till Admin: STUDIO_WORKER_ADMIN_TOKEN och CROUPIER_PUBLIC_ORIGIN i jobbtjänsten (nyckeln också i Admin)',
+    'Importen: bordsstandarden har ingen uppmätt placering för filmbanken Standard 2 i Admin']);
+  assert.equal(saved.filmbank, 'astrid2');
   assert.equal(saved.foto, true);
   assert.ok(calls.artifacts.has('plan.md'));
   assert.match(value.summary, /^Plan för Anna: högst \d+ credits, förväntat \d+\. Saknas för en riktig körning: Runway-nyckeln/);
   const library = JSON.parse(await readFile(join(state, 'anna', 'snabblage', 'plan.json'), 'utf8'));
   assert.equal(library.indata.foto, join(state, 'anna', 'snabb', 'foto.jpg'));
   assert.equal(library.indata.filmbank, 'astrid2', 'the chain saves its film bank in the library input');
-  assert.deepEqual(library.steg.find(row => row.id === 'dealer').jobb.filter(job => /^dealer-block_/.test(job.id)).map(job => job.ovre), [187, 203, 203, 203, 221],
-    'the five blocks are priced from Standard 2 (160, 174, 174, 174 and 189 frames)');  assert.match(library.indata.dealer, /kvinna 35 år, mörkt hår, vit skjorta och svart väst/, 'a description without a garment gets the dealer outfit');
+  assert.deepEqual(library.steg.find(row => row.id === 'dealer').jobb.filter(job => /^dealer-block_/.test(job.id)).map(job => job.ovre), [131, 102, 102, 102, 102, 102, 102, 102, 86, 131],
+    'the ten blocks are priced from Standard 2');  assert.match(library.indata.dealer, /kvinna 35 år, mörkt hår, vit skjorta och svart väst/, 'a description without a garment gets the dealer outfit');
   assert.deepEqual(calls.plan, [], 'planning pays nothing');
 
   // Without a photo the portrait is paid, and a changed photo in the folder is refused.
@@ -340,12 +343,20 @@ test('the plan tries what the import requires before anything paid, from the imp
   const checks = Object.fromEntries(['ffmpeg', 'ffprobe', 'python', 'dealerFactory', 'studioApp', 'repo', 'skript', 'runway'].map(name => [name, () => true]));
   const kind = createSnabbKind({ roots: defaultRoots({ state }), checks, bank: { exists: async () => true } });
   const env = { RUNWAY_API_KEY: 'k', STUDIO_WORKER_ADMIN_TOKEN: 'a'.repeat(40), CROUPIER_PUBLIC_ORIGIN: 'https://www.example.invalid' };
+  // En kedja som redan har en plan på PAOW (indata utan filmbank) behåller banken vid Kontrollera igen och saknar inget;
+  // en ny kedja på Standard 2 saknar bara bordets placering för banken.
+  await mkdir(join(state, 'anna', 'snabblage'), { recursive: true });
+  await writeFile(join(state, 'anna', 'snabblage', 'indata.json'), JSON.stringify({ namn: 'anna' }));
   const ok = run(kind, plan(), { workDir: work, env });
   await ok.result;
   assert.deepEqual(JSON.parse(ok.calls.artifacts.get('snabb-plan.json').bytes.toString('utf8')).saknas, []);
+  assert.equal(JSON.parse(ok.calls.artifacts.get('snabb-plan.json').bytes.toString('utf8')).filmbank, 'paow', 'Kontrollera igen byter aldrig bank');
+  assert.deepEqual(snabbImportPreflight({ dealer: { id: 'anna', label: 'Anna' }, libraryPlan: { ...library, steg: [{ id: 'portratt' }, { id: 'dealer', indata: { filmbankProfil: 'kevin-astrid2-99d6447b' } }] } }),
+    ['bordsstandarden har ingen uppmätt placering för filmbanken Standard 2 i Admin']);
   const retired = run(kind, { ...plan(), namn: 'vera', etikett: 'Vera' }, { workDir: work, env });
   await retired.result;
-  assert.deepEqual(JSON.parse(retired.calls.artifacts.get('snabb-plan.json').bytes.toString('utf8')).saknas, ['Importen: dealer-id "vera" godtas inte för en ny dealer']);
+  assert.deepEqual(JSON.parse(retired.calls.artifacts.get('snabb-plan.json').bytes.toString('utf8')).saknas, ['Importen: dealer-id "vera" godtas inte för en ny dealer',
+    'Importen: bordsstandarden har ingen uppmätt placering för filmbanken Standard 2 i Admin']);
 });
 
 test('the delivery holds exactly what the import reads and is tried with the import\'s own plan before it is uploaded', async () => {

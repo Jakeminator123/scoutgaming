@@ -100,7 +100,7 @@ const plainText = (value, max) => typeof value === 'string' && value.trim().leng
 // rymmer dem efter det som redan betalats och resten av dealersteget, och annars blir dealern klar utan dem. Tal-kroppen
 // (2026-11-07, två wan3-kandidater à 200) höjer dealerstegets högsta till 2 770 och kedjans (porträtt + dealer) till 2 770
 // med foto och 2 786 utan (porträttets två gen4_image-bilder à 8), så taket blir planens högsta för nya kedjor. Standard 2
-// (filmbanken astrid2-v1, 2026-11-07) har kortare block: kedjans högsta blir 2 665 med foto och 2 681 utan.
+// (filmbanken astrid2-v1, 2026-11-07, ett block per -iu-tagning) har kortare block: kedjans högsta blir 2 710 med foto och 2 726 utan.
 export const SNABB_TAK_MINST = 2500;
 
 /**
@@ -155,8 +155,12 @@ export function snabbOmgorJobs(jobs, kedja, klipp, { filmbank = 'paow' } = {}) {
 
 export function createSnabbApi({ jobs, files, dealerIds = async () => [], base = '/studio/api/jobs', newId = randomUUID, riktigOppen = SNABB_RIKTIG_OPPEN } = {}) {
   const withFiles = job => ({ ...job, files: { journal: `${base}/${job.id}/files/journal.json`, package: `${base}/${job.id}/files/PAKET.md`, artifacts: `${base}/${job.id}/files/artifacts/` } });
-  async function view(kedja) {
-    const rows = await jobs.listChain(SNABB_KIND, kedja);
+  /**
+   * Kedjans vy. rows (kedjans snabb-jobb) och omgorJob (den senaste omgörningen) kan ges av den som redan har dem, och
+   * filmbank av den som redan läst planen (omgorKlippen), så att varken kön eller planens fil läses två gånger.
+   */
+  async function view(kedja, { rows: given = null, omgorJob = null, filmbank: known } = {}) {
+    const rows = given ?? await jobs.listChain(SNABB_KIND, kedja);
     const chain = snabbChainView(rows.map(withFiles), kedja);
     if (!chain) fail('snabb_not_found', 404);
     if (chain.prov) return chain;
@@ -166,21 +170,27 @@ export function createSnabbApi({ jobs, files, dealerIds = async () => [], base =
     const efter = latest?.payload?.efter;
     let omgor = null;
     if (isStudioJobId(efter ?? '') && !rows.some(row => row.id === efter)) {
-      const job = await jobs.get(efter);
+      const job = omgorJob?.id === efter ? omgorJob : await jobs.get(efter);
       if (job?.kind === OMGOR_KIND && job.payload?.steg === 'omgor' && job.payload?.namn === chain.namn && Array.isArray(job.payload.klipp)) {
         omgor = { id: job.id, status: job.status, lastError: job.lastError ?? null, startedAt: job.startedAt ?? null, finishedAt: job.finishedAt ?? null,
           klipp: job.payload.klipp.map(klipp => ({ klipp, rubrik: omgorRubrik(klipp, job.payload.filmbank ?? 'paow') })), files: withFiles(job).files };
       }
     }
-    // Facken med rubrikerna för kedjans filmbank (blockens innehåll skiljer mellan PAOW och Standard 2), när den kan göras om.
-    const filmbank = chain.lage === 'klar' ? await kedjansFilmbank(chain) : 'paow';
-    return { ...chain, omgor, filmbank, omgorFack: omgorFack(filmbank), omgorGrupper: OMGOR_GRUPPER };
+    // Facken med rubrikerna för kedjans filmbank (blockens innehåll skiljer mellan PAOW och Standard 2), i varje läge.
+    // Utan läsbar plan (planen inte klar, eller lagret svarar inte) är banken okänd: inga fack, och omgor svarar 503.
+    const filmbank = known !== undefined ? known : await kedjansFilmbank(chain);
+    return { ...chain, omgor, filmbank, omgorFack: filmbank ? omgorFack(filmbank) : [], omgorGrupper: OMGOR_GRUPPER };
   }
-  /** Kedjans filmbank ur planens fil (snabb-plan.json filmbank); en plan från före Standard 2 saknar fältet och är PAOW. */
+  /**
+   * Kedjans filmbank ur planens fil (snabb-plan.json filmbank; en plan från före Standard 2 saknar fältet och är PAOW), eller
+   * null när planen inte går att läsa. Gissar aldrig PAOW för en plan som inte lästes: då vore en Standard 2-kedjas pris,
+   * fack och omgörning fel bank.
+   */
   async function kedjansFilmbank(chain) {
+    if (chain.steg[0].job?.status !== 'succeeded') return null;
     let value = null;
-    try { value = await plan(chain); } catch { return 'paow'; }
-    return omgorFilmbank(value.filmbank ?? 'paow') ?? 'paow';
+    try { value = await plan(chain); } catch { return null; }
+    return omgorFilmbank(value.filmbank ?? 'paow');
   }
   async function plan(chain) {
     const id = chain.steg[0].job?.id;
@@ -268,18 +278,23 @@ export function createSnabbApi({ jobs, files, dealerIds = async () => [], base =
     const form = Array.isArray(body?.klipp) && body.klipp.length >= 1 && body.klipp.length <= OMGOR_MAX && new Set(body.klipp).size === body.klipp.length
       && body.klipp.every(k => typeof k === 'string' && OMGOR_KLIPP.test(k));
     if (!form || (body.send !== undefined && typeof body.send !== 'boolean') || Object.keys(body).some(key => !['klipp', 'send'].includes(key))) fail('snabb_omgor_ogiltig', 400);
-    const chain = await view(kedja);
+    const rows = await jobs.listChain(SNABB_KIND, kedja), chain = await view(kedja, { rows });
     if (chain.prov) fail('snabb_prov', 409);
     if (chain.lage !== 'klar') fail(['kontroll', 'pagar'].includes(chain.lage) ? 'snabb_pagar' : 'snabb_inte_klar', 409);
     if (!await snabbDealerBinding({ files, kedja, dealerId: chain.namn }).owned()) fail('snabb_dealer_upptagen', 409);
-    const filmbank = chain.filmbank ?? 'paow', klipp = omgorKlipp(body.klipp, { filmbank });
+    // Kedjans bank ur planen: går den inte att läsa nekas omgörningen (aldrig PAOW som gissning för en Standard 2-kedja).
+    const filmbank = chain.filmbank;
+    if (!filmbank) fail('snabb_plan_saknas', 503);
+    const klipp = omgorKlipp(body.klipp, { filmbank });
     if (!klipp) fail('snabb_omgor_ogiltig', 400);
     const kostnad = omgorKostnad(klipp, { filmbank });
     if (body.send !== true) return json({ klipp, kostnad });
-    const entries = snabbOmgorJobs(await jobs.listChain(SNABB_KIND, kedja), kedja, klipp, { filmbank });
+    const entries = snabbOmgorJobs(rows, kedja, klipp, { filmbank });
     if (entries.some(row => row.kind === SNABB_KIND && row.payload.nr > 40)) fail('snabb_for_manga_forsok', 409);
-    await jobs.enqueueMany(entries.map(({ id, kind, payload }) => ({ id, request: validateStudioJobRequest({ kind, payload }) })), { actor });
-    return json({ kedja: await view(kedja), klipp, kostnad }, 202);
+    const queued = await jobs.enqueueMany(entries.map(({ id, kind, payload }) => ({ id, request: validateStudioJobRequest({ kind, payload }) })), { actor });
+    // Svaret ur det som redan är läst och det som just köades: ingen ny läsning av kön eller planen.
+    const after = [...rows, ...queued.filter(job => job.kind === SNABB_KIND)];
+    return json({ kedja: await view(kedja, { rows: after, omgorJob: queued.find(job => job.kind === OMGOR_KIND) ?? null, filmbank }), klipp, kostnad }, 202);
   }
 
   // POST /snabb/<kedja>/tal: talkedjans jobb (dealerns bakade talklipp) för en klar riktig kedja och kedjans egen dealer.

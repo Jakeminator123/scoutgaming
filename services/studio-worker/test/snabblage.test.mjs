@@ -296,12 +296,12 @@ test('a candidate that fails the requirements: the grundloop is never delivered,
   assert.match(svar, /^grundloop: ingen kandidat klarar kraven \(a: golv 0\.8 % \(högst 0,5\); b: relingen vandrar 7 px \(högst 4\); c: Runway: failed\); standardvilan levereras aldrig underkänd\. Gör om den med steget omgor \(klipp grundloop\)/);
 });
 
-test('the chain cap without a photo is 2 786 (two portrait images at 8) and 2 770 with one on PAOW, and 2 681 and 2 665 on Standard 2', async () => {
+test('the chain cap without a photo is 2 786 (two portrait images at 8) and 2 770 with one on PAOW, and 2 726 and 2 710 on Standard 2', async () => {
   const { planera, normaliseraIndata } = await import('../pipelines/snabblage/lib/planera.mjs');
   const kedja = (foto, filmbank) => planera(normaliseraIndata({ namn: 'kalle', ...indata, ...(foto ? { foto } : {}), ...(filmbank ? { filmbank } : {}) })).steg.filter(s => ['portratt', 'dealer'].includes(s.id)).reduce((sum, s) => sum + s.ovre, 0);
   assert.equal(kedja('foto.jpg'), 2770);
   assert.equal(kedja(null), 2786);
-  // Standard 2 (astrid2-v1): blocken kostar högst 1 017 i stället för 1 122.
-  assert.equal(kedja('foto.jpg', 'astrid2'), 2665);
-  assert.equal(kedja(null, 'astrid2'), 2681);
+  // Standard 2 (astrid2-v1, ett block per -iu-tagning): blocken kostar högst 1 062 i stället för 1 122.
+  assert.equal(kedja('foto.jpg', 'astrid2'), 2710);
+  assert.equal(kedja(null, 'astrid2'), 2726);
 });

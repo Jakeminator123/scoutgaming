@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { bakgrundPrompt, portrattPrompt, stolPrompt, tolkaBord, tolkaDealer, tolkaRum, tolkaStol } from './beskrivning.mjs';
 import { PRIS, aleph2, filmbankAv, usd, wan3 } from './kostnad.mjs';
-import { BORDSKANT_TOLERANS, FILMBANK_BORDSKANT, REFERENS_FORSOK, SKO_TOLERANS } from './inramning.mjs';
+import { BORDSKANT_TOLERANS, REFERENS_FORSOK, SKO_TOLERANS } from './inramning.mjs';
 import { BAKGRUND_GRANS, GLID_GRANS, GLID_STEG } from './klippkontroll.mjs';
 import { tillBordJobb, TILLBORD_REGEL } from './tillbord.mjs';
 import { TALKROPP_REGEL, TALKROPP_SEKUNDER, talkroppJobb } from './talkropp.mjs';
@@ -131,9 +131,9 @@ export function planera(indata, { roots = {} } = {}) {
       `tal-kropp ${TALKROPP_SEKUNDER} s (underlag för bakat tal: lugn dealer, läpparna stängda, blick i kameran), första = sista ruta = VILA`)) : []),
   ];
   steg.push({ nr: 5, id: 'dealer', rubrik: 'Dealer (Dealer Factory v1.7.0 + vila, varianter, gest)', betalt: true, jobb: dealerJobs,
-    indata: { beskrivning: dealerEn, klader: D.kladerEn, harfarg: D.harfarg, kladfarg: D.kladfarg, bank: `bank/${FB.dir} (${FB.block.length} block, VILA.png, plan.json, ${FB.bank === 'paow' ? 'Kevins profil' : `profilen ${FB.profil}`})`, filmbank: FB.bank, vilaKalla: '<namn>_vila.png (ruta 0 ur block_01) som första och sista ruta' },
+    indata: { beskrivning: dealerEn, klader: D.kladerEn, harfarg: D.harfarg, kladfarg: D.kladfarg, bank: `bank/${FB.dir} (${FB.block.length} block, VILA.png, plan.json, ${FB.bank === 'paow' ? 'Kevins profil' : `profilen ${FB.profil}`})`, filmbank: FB.bank, filmbankProfil: FB.profil, vilaKalla: '<namn>_vila.png (ruta 0 ur block_01) som första och sista ruta' },
     autoVal: [
-      `Spärr på referensbilden FÖRE blocken: nyckelprovet (torson ≥ 95 % opak, bakgrunden ≥ 98 % bortnycklad med standardnyckeln 0,23/0,15) och inramningen mot filmbanken (relingsbandets överkant på filmbankens rad ${FILMBANK_BORDSKANT} ± ${BORDSKANT_TOLERANS} px, skons ände ± ${SKO_TOLERANS} px). Underkänd bild = en ny bild, högst ${REFERENS_FORSOK}; underkänns alla stoppas dealern utan block.`,
+      `Spärr på referensbilden FÖRE blocken: nyckelprovet (torson ≥ 95 % opak, bakgrunden ≥ 98 % bortnycklad med standardnyckeln 0,23/0,15) och inramningen mot filmbanken (relingsbandets överkant på bankens rad ${FB.reling} ± ${BORDSKANT_TOLERANS} px, skons ände ± ${SKO_TOLERANS} px). Underkänd bild = en ny bild, högst ${REFERENS_FORSOK}; underkänns alla stoppas dealern utan block.`,
       `Klippkontrollen efter split och Admin-exporten och på varje kandidat (gratis, ffmpeg och pixelmätning): kantremsorna högst ${BAKGRUND_GRANS * 100} % icke-grönt i varje bildruta, och bordskanten var ${GLID_STEG}:e ruta högst ${GLID_GRANS} px spännvidd och högst ${GLID_GRANS} px från VILA. Ett underkänt levererat klipp ger status delvis; kedjan stannar före importen och klippet görs om med omgor.`,
       `Golvet under y 1450 efter blocken: > 0,5 % kvar → patch_floor.py ur ${FB.bank === 'paow' ? 'PAOW-blocket' : `blocket i ${FB.namn}`} (gratis, som Vera), sedan cli.py split igen.`,
       'MP4-läsaren (timing_check.mjs): underkända klipp kodas om med -bf 0 (reencode_bf0.py). verify-admin-import ska ge OK i alla tre stegen.',

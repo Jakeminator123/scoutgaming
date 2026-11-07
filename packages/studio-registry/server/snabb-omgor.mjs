@@ -4,8 +4,12 @@
 
 /** Vilovarianter som kan läggas till eller göras om (wan3, VILA först och sist; dealer.mjs BETEENDE). */
 export const OMGOR_BETEENDEN = Object.freeze(['blinkar', 'kliar-huvud', 'blick', 'nickar', 'ler']);
-/** Klippen som steget omgor tar: den enda definitionen (dealer.mjs och kontraktet studio-jobs-contract.mjs läser den härifrån). */
-export const OMGOR_KLIPP = /^(grundloop|tillbord|(pos[1-7]|posdealer)(-(i|v|iv))?|hole|hole-i|flip|vila_till_redo|redo_till_vila|beteende:(blinkar|kliar-huvud|blick|nickar|ler)|block:block_0[1-5])$/;
+/**
+ * Klippen som steget omgor tar: den enda definitionen (dealer.mjs och kontraktet studio-jobs-contract.mjs läser den härifrån).
+ * Ett helt block är block:block_NN; vilka block som finns avgör kedjans filmbank (SNABB_BLOCKBANKER: PAOW 5, Standard 2 10),
+ * och omgorKlipp nekar ett block som banken inte har.
+ */
+export const OMGOR_KLIPP = /^(grundloop|tillbord|(pos[1-7]|posdealer)(-(i|v|iv))?|hole|hole-i|flip|vila_till_redo|redo_till_vila|beteende:(blinkar|kliar-huvud|blick|nickar|ler)|block:block_(?:0[1-9]|[1-9][0-9]))$/;
 /** Högst så många klipp i en omgörning (kontraktet). */
 export const OMGOR_MAX = 8;
 
@@ -41,17 +45,18 @@ export const SNABB_BLOCK = Object.freeze([
     klipp: ['pos7-iv', 'pos7-i', 'pos7', 'pos7-v', 'posdealer-iv', 'posdealer-i', 'posdealer', 'posdealer-v'] },
   { block: 'block_05', ovre: 182, forvantat: 168, innehall: 'dolt kort och vändning', klipp: ['hole-i', 'hole', 'flip'] },
 ].map(row => Object.freeze({ ...row, klipp: Object.freeze(row.klipp) })));
-// Standard 2 (astrid2-v1 plan.json, 2026-11-07): varje giv är en -iu-tagning (87 rutor), block_01 160 rutor, block_02–04
-// 174 och block_05 189. Pris ur prislistan (aleph2 28 credits/s uppåt, förväntat hela sekunder nedåt, som PAOW debiterades);
-// inget block är debiterat ännu.
+// Standard 2 (astrid2-v1 plan.json, 2026-11-07): ett block per -iu-tagning (ledarens beslut efter Empas klipp: aleph2 låser
+// bara blockets ruta 0, så VILA mitt i ett långt block drev). pos1 112 rutor (25 rutor andning efter, för redo_till_vila),
+// pos2–pos7 och posdealer 87, hole 73 (10 rutor andning efter, för hole) och flip med vilan fingrar 112. Pris ur prislistan
+// (aleph2 28 credits/s uppåt, förväntat hela sekunder nedåt, som PAOW debiterades); inget block är debiterat ännu.
 const aleph2Block = rutor => ({ ovre: Math.ceil(rutor / 24 * 28), forvantat: Math.floor(rutor / 24) * 28 });
 const giv = p => [`${p}-iv`, `${p}-i`, p, `${p}-v`];
 export const SNABB_BLOCK_STANDARD_2 = Object.freeze([
-  { block: 'block_01', rutor: 160, innehall: 'giv till plats 1 och till och från skon', klipp: [...giv('pos1'), 'vila_till_redo', 'redo_till_vila'] },
-  { block: 'block_02', rutor: 174, innehall: 'giv till plats 2–3', klipp: [...giv('pos2'), ...giv('pos3')] },
-  { block: 'block_03', rutor: 174, innehall: 'giv till plats 4–5', klipp: [...giv('pos4'), ...giv('pos5')] },
-  { block: 'block_04', rutor: 174, innehall: 'giv till plats 6–7', klipp: [...giv('pos6'), ...giv('pos7')] },
-  { block: 'block_05', rutor: 189, innehall: 'dolt kort, vändning och giv till dealern', klipp: ['hole-i', 'hole', 'flip', ...giv('posdealer')] },
+  { block: 'block_01', rutor: 112, innehall: 'giv till plats 1 och till och från skon', klipp: [...giv('pos1'), 'vila_till_redo', 'redo_till_vila'] },
+  ...[2, 3, 4, 5, 6, 7].map(n => ({ block: `block_0${n}`, rutor: 87, innehall: `giv till plats ${n}`, klipp: giv(`pos${n}`) })),
+  { block: 'block_08', rutor: 87, innehall: 'giv till dealern', klipp: giv('posdealer') },
+  { block: 'block_09', rutor: 73, innehall: 'dolt kort', klipp: ['hole-i', 'hole'] },
+  { block: 'block_10', rutor: 112, innehall: 'vändning av det dolda kortet', klipp: ['flip'] },
 ].map(row => Object.freeze({ ...row, ...aleph2Block(row.rutor), klipp: Object.freeze(row.klipp) })));
 /**
  * Blocktabellen per filmbank (kedjans indata filmbank; snabblagets kostnad.mjs FILMBANKER läser den härifrån). En kedja
@@ -63,7 +68,7 @@ export const omgorFilmbank = (filmbank = 'paow') => (typeof filmbank === 'string
 const tabell = filmbank => SNABB_BLOCKBANKER[omgorFilmbank(filmbank) ?? 'paow'];
 const blockRad = (block, filmbank) => tabell(filmbank).find(row => row.block === block) ?? null;
 /** Blocket i ett klippnamn block:<block>, annars null. */
-export const omgorBlock = klipp => /^block:(block_0[1-5])$/.exec(klipp)?.[1] ?? null;
+export const omgorBlock = klipp => /^block:(block_(?:0[1-9]|[1-9][0-9]))$/.exec(klipp)?.[1] ?? null;
 /** Ett helt block och ett av dess egna klipp i samma lista: [[block:<block>, klipp], …] (tomt när listan går ihop). */
 export function omgorBlockKrock(klipp, filmbank = 'paow') {
   return klipp.filter(omgorBlock).flatMap(k => klipp.filter(x => blockRad(omgorBlock(k), filmbank)?.klipp.includes(x)).map(x => [k, x]));
@@ -87,7 +92,7 @@ export function omgorRubrik(klipp, filmbank = 'paow') {
   if (klipp === 'vila_till_redo') return 'Från vila till redo';
   if (klipp === 'redo_till_vila') return 'Från redo till vila';
   const block = omgorBlock(klipp);
-  if (block) return `Hela blocket ${Number(block.slice(-2))}: ${blockRad(block, filmbank).innehall}`;
+  if (block) return `Hela blocket ${Number(block.slice(-2))}: ${blockRad(block, filmbank)?.innehall ?? "finns inte i filmbanken"}`;
   const m = /^(pos([1-7])|posdealer)(?:-(i|v|iv))?$/.exec(klipp);
   if (!m) return klipp;
   const mal = m[2] ? `Giv till plats ${m[2]}` : 'Giv till dealern';
@@ -101,7 +106,7 @@ export const omgorFack = (filmbank = 'paow') => Object.freeze([
   ...[...[1, 2, 3, 4, 5, 6, 7].map(n => `pos${n}`), 'posdealer'].flatMap(p => ['', '-i', '-v', '-iv'].map(s => ({ klipp: `${p}${s}`, grupp: 'giv' }))),
   ...['hole', 'hole-i', 'flip', 'vila_till_redo', 'redo_till_vila'].map(klipp => ({ klipp, grupp: 'giv' })),
   // Ett helt block gör om alla dess klipp i en tagning (när blocket som helhet blev fel, till exempel en dealer som växt).
-  ...[1, 2, 3, 4, 5].map(nr => ({ klipp: `block:block_0${nr}`, grupp: 'giv' })),
+  ...tabell(filmbank).map(row => ({ klipp: `block:${row.block}`, grupp: 'giv' })),
 ].map(row => Object.freeze({ ...row, rubrik: omgorRubrik(row.klipp, filmbank) })));
 /** PAOW-kedjans fack (en kedja från före Standard 2). */
 export const OMGOR_FACK = omgorFack('paow');
@@ -114,7 +119,8 @@ export const OMGOR_GRUPPER = Object.freeze({ vila: 'Vila och gester', bordet: 'T
  */
 export function omgorKlipp(value, { filmbank = 'paow' } = {}) {
   if (!omgorFilmbank(filmbank) || !Array.isArray(value) || value.length < 1 || value.length > OMGOR_MAX || new Set(value).size !== value.length
-    || value.some(klipp => typeof klipp !== 'string' || !OMGOR_KLIPP.test(klipp)) || omgorBlockKrock(value, filmbank).length) return null;
+    || value.some(klipp => typeof klipp !== 'string' || !OMGOR_KLIPP.test(klipp) || (omgorBlock(klipp) && !blockRad(omgorBlock(klipp), filmbank)))
+    || omgorBlockKrock(value, filmbank).length) return null;
   return [...value];
 }
 

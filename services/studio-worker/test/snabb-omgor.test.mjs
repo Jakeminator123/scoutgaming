@@ -192,7 +192,8 @@ test('a whole block (block:block_03) is planned as Dealer Factory makes it, with
   assert.deepEqual(dealer._intern.omgorJobb('omgor1', ['pos5', 'block:block_03'], ['a', 'b'], ['a']), ['omgor1-pos5', 'omgor1-block_03']);
   assert.equal(dealer.omgorBlock('block:block_03'), 'block_03'); assert.equal(dealer.omgorBlock('pos5'), null);
   for (const k of ['block:block_01', 'block:block_05']) assert.ok(dealer.OMGOR_KLIPP.test(k), k);
-  for (const k of ['block:block_06', 'block:block_3', 'block_03']) assert.equal(dealer.OMGOR_KLIPP.test(k), false, k);
+  // block_06–block_10 finns bara i Standard 2 (mönstret tar dem, kedjans banktabell avgör); fel form nekas alltid.
+  for (const k of ['block:block_3', 'block_03', 'block:block_100', 'block:block_00']) assert.equal(dealer.OMGOR_KLIPP.test(k), false, k);
   // Ett av blockets klipp i samma omgörning: stoppas i planeringen, inget planerat.
   const u = await dealerOchBank();
   await mkdir(join(u.roots.dealerFactory, 'dealer_outputs', namn, 'generated'), { recursive: true });

@@ -40,7 +40,7 @@ test('the bank upload writes the BANK.json the worker reads, checks sha256, skip
   assert.ok(FILMBANKS.includes(BANKS.bank) && FILMBANKS.includes(STANDARD_FILMBANK) && STANDARD_FILMBANK === 'astrid2');
   // Standard 2 is a whole bank in paow-v1's format: plan, five blocks, VILA, the registered profile and the manifest.
   const astrid2 = UPLOAD_BANKS.astrid2.map(([path]) => path);
-  assert.deepEqual(astrid2.filter(path => path.startsWith('motion_blocks/')), ['01', '02', '03', '04', '05'].map(n => `motion_blocks/block_${n}.mp4`));
+  assert.deepEqual(astrid2.filter(path => path.startsWith('motion_blocks/')), ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10'].map(n => `motion_blocks/block_${n}.mp4`), 'ett block per -iu-tagning');
   for (const path of ['plan.json', 'pose_references/VILA.png', 'reference/astrid2_filmed_profile_kevin-99d6447b.json', 'manifest.json']) assert.ok(astrid2.includes(path), path);
   assert.ok(UPLOAD_BANKS.astrid2.every(([path, from, size, hash]) => path === from && size > 0 && /^[a-f0-9]{64}$/.test(hash)));
   assert.deepEqual(parseSums(`${'a'.repeat(64)}  motion_blocks/block_01.mp4\r\n`), new Map([['motion_blocks/block_01.mp4', 'a'.repeat(64)]]));
@@ -98,5 +98,7 @@ test('the image steps hydrate the material bank, mirror the reused scripts and r
   assert.equal(await readFile(join(roots.dealerFactory, 'dealer_factory', 'bank.py'), 'utf8'), 'X = 1\n');
   assert.ok(existsSync(join(roots.dealerFactory, 'dealer_outputs')));
   assert.equal(readlinkSync(join(roots.dealerFactory, 'bank', 'paow-v1')).replace(/[\\/]+$/, '').toLowerCase(), roots.bank.toLowerCase());
+  // Varje filmbank har sin fabriksmapp: bank/astrid2-v1 pekar på Standard 2:s hämtade bank, aldrig på PAOW.
+  assert.equal(readlinkSync(join(roots.dealerFactory, 'bank', 'astrid2-v1')).replace(/[\\/]+$/, '').toLowerCase(), join(roots.bank, '..', 'astrid2').toLowerCase());
   assert.deepEqual(await prepareState(dfRoots, { dealerFactory: true }), { skript: 0, dealerFactory: 0 }, 'unchanged files are not copied again');
 });

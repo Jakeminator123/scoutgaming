@@ -35,14 +35,20 @@ export const BANKS = Object.freeze({
   // Standard 2 (2026-11-07): Astrid 2.0:s gröna tagningar i paow-v1:s format, byggda med bygg-bank.mjs i
   // <återställningsmappen>/2026-11-07/standard-2/astrid2-v1/ (README där: källa, kommandon, sha256). Ingen andningsfil:
   // grundloopen görs med wan3 sedan 2026-11-06, och paow_andas.mp4 läses inte av någon kod. Blocken har PAOW-blockens
-  // codecprofil (H.264 Constrained Baseline, nivå 4.0, yuv420p, bt709/iec61966-2-1, inga B-rutor, en I-ruta per block).
+  // codecprofil (H.264 Constrained Baseline, nivå 4.0, yuv420p, bt709/iec61966-2-1, inga B-rutor, en I-ruta per block), ett block
+  // per -iu-tagning (tio block).
   astrid2: [
-    ['plan.json', 19156, '7a030f7fefecc7b7c68a9b8336e6b27151588c20e1caffcc7b522a70217749ad'],
-    ['motion_blocks/block_01.mp4', 9125842, 'b19e95944e4435299132f58f2ce4700cb4ffe6de8c55472200f49b0b5720afb3'],
-    ['motion_blocks/block_02.mp4', 10863652, '6fdef6504015c9e1dfc3fa4a4ffbca9c4075fc59673d0b9612b7b4fff9efbebd'],
-    ['motion_blocks/block_03.mp4', 10809829, 'cac58fa25b4f5797d3594b9034ad3cc4a43a7123a5bb8712c0b189c39844639c'],
-    ['motion_blocks/block_04.mp4', 10779285, 'b98776896e70f41f428790186309da99682955884164a6bfc17e7cdff43a37de'],
-    ['motion_blocks/block_05.mp4', 11596115, 'ec16eec292475bca2323afc33ad5eac440c443290369e214323ceea880fe3bdc'],
+    ['plan.json', 21632, '25bd5d1f39045e6f8445887e390fea00d7eccf5496e7ae5fecb493ea64dc5de3'],
+    ['motion_blocks/block_01.mp4', 6843656, '0534f8ff23b17afb15c4293e1d5462f5753798e25cd801f93162b5d888df6300'],
+    ['motion_blocks/block_02.mp4', 5443924, 'd429ba6c836a0518486c81a5daa469cb5245b77f67d1636516ba824d8d6b436f'],
+    ['motion_blocks/block_03.mp4', 5430167, '85fe4eaf067684a41aeb0733b47968948372597cfe59e2ae9ee09ab4a921f193'],
+    ['motion_blocks/block_04.mp4', 5382834, '49c208e5096e484b2e2c3b84398c02d4ba57802412a09a5c9daf2ab75781e9b8'],
+    ['motion_blocks/block_05.mp4', 5438469, '185d93f9fc8d1e61fe850cb7a3e66c0a42285eecc0604dcf75f831bb359ebe82'],
+    ['motion_blocks/block_06.mp4', 5414300, '8710031cf649e29eb2c89203556192cf6671b233a63f7c856a968c93be03969a'],
+    ['motion_blocks/block_07.mp4', 5378110, '7084b81dd6b459507dac3702aea184ebcf20e74d69ffae75882b3dd8c68ff063'],
+    ['motion_blocks/block_08.mp4', 5305544, 'c1ff7ba03dd9457fba6025cb94a800622c43da2be1b3a313e6087b6a52d62584'],
+    ['motion_blocks/block_09.mp4', 4631735, '019c85ba408eafdcd16521e3324906e74935b7124a48f71ece0e7f886cb9a903'],
+    ['motion_blocks/block_10.mp4', 6103049, '4def9624118b4fa92bf3371d93027a1fa0b2835cafe8a3bc9a3edb37701d055b'],
     ['pose_references/VILA.png', 845513, '667ca81dd2d54dfa09957d68011ae490fe22e1f4cfa98a52828dce5b7dea4a5f'],
     ['pose_references/REDO.png', 1305455, '1c88d59fe4d6c7244fe456abea05a223eccb287d9334c93f7bd693bf91a2fc7c'],
     ['reference/astrid2_filmed_profile_kevin-99d6447b.json', 265982, 'f3b3ebee677e6110ea33841e2cd75ba98659a7fee975842aad3668bb7ede2cd4'],

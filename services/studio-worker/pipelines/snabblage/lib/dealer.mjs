@@ -68,7 +68,8 @@ function df(ctx) {
   const env = () => ({ RUNWAY_API_KEY: ctx.runway.keyProvider(), RUNWAY_API_KEY_DESKTOP: '', PYTHONIOENCODING: 'utf-8', ...bank });
   return {
     root, out: join(root, 'dealer_outputs', ctx.namn),
-    cli: (args, { paid = false } = {}) => run(py, ['cli.py', ...args], { cwd: root, env: paid ? env() : { RUNWAY_API_KEY: '', RUNWAY_API_KEY_DESKTOP: '', PYTHONIOENCODING: 'utf-8', ...bank }, log: ctx.log }),
+    // --bank: kedjans bank uttryckligen (fabrikens förval är bank/paow-v1); alla tre underkommandon som används tar den.
+    cli: (args, { paid = false } = {}) => run(py, ['cli.py', ...args, '--bank', ctx.roots.bank], { cwd: root, env: paid ? env() : { RUNWAY_API_KEY: '', RUNWAY_API_KEY_DESKTOP: '', PYTHONIOENCODING: 'utf-8', ...bank }, log: ctx.log }),
     script: (file, args) => run(py, [file, ...args], { cwd: root, env: { PYTHONIOENCODING: 'utf-8', ...bank }, log: ctx.log }),
     state: () => readJson(join(root, 'dealer_outputs', ctx.namn, 'state.json'), null),
   };
@@ -331,7 +332,7 @@ export async function kedjansFilmbank(ctx, F, ind) {
 
 export async function dealer(ctx, { plan }) {
   const L = layout(ctx), F = df(ctx), n = ctx.namn, ind = plan.indata;
-  // Blocken ur kedjans filmbank (samma namn block_01–05 i båda bankerna; längd och pris är bankens).
+  // Blocken ur kedjans filmbank (PAOW block_01–05, Standard 2 block_01–10; längd och pris är bankens).
   const BLOCK = (await kedjansFilmbank(ctx, F, ind)).block;
   await ensureDir(L.dealerSteg);
   let st = await subState(ctx);
@@ -812,7 +813,7 @@ export { OMGOR_KLIPP };
 /** Vilovarianten i ett klippnamn beteende:<namn>, annars null. */
 export const omgorBeteende = k => (typeof k === 'string' && k.startsWith('beteende:') ? k.slice('beteende:'.length) : null);
 /** Blocket i ett klippnamn block:<block>, annars null. */
-export const omgorBlock = k => (typeof k === 'string' ? /^block:(block_0[1-5])$/.exec(k)?.[1] ?? null : null);
+export const omgorBlock = k => (typeof k === 'string' ? /^block:(block_(?:0[1-9]|[1-9][0-9]))$/.exec(k)?.[1] ?? null : null);
 /** Seedet för ett omgjort block: nytt för varje omgörning, samma när samma omgörning återupptas (request.json ändras inte). */
 export const blockSeed = nr => 7000 + nr;
 const blockklipp = k => k !== 'grundloop' && k !== 'tillbord' && !omgorBeteende(k) && !omgorBlock(k);
@@ -1052,8 +1053,10 @@ export async function omgor(ctx, { plan }) {
   need(klippLista.length > 0 && klippLista.every(k => OMGOR_KLIPP.test(k)), `omgor: ange klipp (grundloop, tillbord, pos1 … pos7, posdealer med -i/-v/-iv, hole, hole-i, flip, vila_till_redo, redo_till_vila, beteende:<${Object.keys(BETEENDE).filter(b => b !== 'gest').join('|')}>, block:block_01 … block:block_05); fick ${JSON.stringify(ctx.klipp ?? [])}`);
   for (const k of klippLista) if (omgorBeteende(k)) need(BETEENDE[omgorBeteende(k)] && omgorBeteende(k) !== 'gest', `omgor: ${k} är ingen vilovariant`);
   // Kontraktet nekar redan ett helt block tillsammans med ett av dess egna klipp (snabb-omgor.mjs omgorBlockKrock).
-  // Blockens innehåll är kedjans filmbanks (Standard 2:s block_02 är pos2–3, PAOW:s pos3–4).
+  // Blockens innehåll är kedjans filmbanks (Standard 2:s block_02 är pos2, PAOW:s pos3–4), och bara bankens block finns.
   const FB = filmbankAv(ind), krock = omgorBlockKrock(klippLista, FB.bank);
+  const okanda = klippLista.filter(k => omgorBlock(k) && !FB.block.some(b => b.block === omgorBlock(k)));
+  need(!okanda.length, `omgor: ${okanda.join(', ')} finns inte i ${FB.namn} (block_01–${FB.block.at(-1).block.slice(-2)}); inget planerat`);
   need(!krock.length, `omgor: ${krock.map(([b, k]) => `${k} ingår i ${b}`).join(', ')}; ange antingen hela blocket eller klippen; inget planerat`);
   const vila = join(L.dealer, 'generated', 'pose', `${n}_vila.png`), redo = join(L.dealer, 'generated', 'pose', `${n}_redo.png`);
   need(existsSync(vila) && existsSync(join(L.dealer, 'admin_export', 'filmed_profile.json')), `omgor: dealern ${n} finns inte färdig i tillståndet (steget dealer först)`);
