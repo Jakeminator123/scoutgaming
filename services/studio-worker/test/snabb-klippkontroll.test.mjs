@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { BAKGRUND_GRANS, GLID_GRANS, KLIPPKONTROLL_VERSION, SCEN_REMSA, bakgrundAndel, bedomKlipp, klippNamn, kontrolleraKlipp, kontrolleraLeverans, kontrolleraScenklipp, korrigeraFiler, korrigeraKlipp, korrigeringText, scenSituation, skalaIAndar, vilaReferens, vilaReling } from '../pipelines/snabblage/lib/klippkontroll.mjs';
+import { BAKGRUND_GRANS, GLID_GRANS, KLIPPKONTROLL_VERSION, SCEN_REMSA, bakgrundAndel, bedomKlipp, klippNamn, klippPoser, kontrolleraKlipp, kontrolleraLeverans, kontrolleraScenklipp, korrigeraFiler, korrigeraKlipp, korrigeringText, scenSituation, skalaIAndar, vilaReferens, vilaReling } from '../pipelines/snabblage/lib/klippkontroll.mjs';
 import { TILLBORD } from '../pipelines/snabblage/lib/tillbord.mjs';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -226,7 +226,8 @@ test('korrigera före neka: 9 px förskjutning och 20 px glidning blir godkända
   assert.equal(a.status, 'korrigerad', a.orsak);
   assert.equal(a.px.max, ref.vila - 749); assert.equal(a.px.min, a.px.max);
   assert.equal(a.kontroll.godkand, true); assert.equal(a.kontroll.rutor, 9);
-  assert.ok(a.kontroll.skala && a.kontroll.skala.avvikelse <= 0.025, JSON.stringify(a.kontroll.skala));
+  // pos2 är REDO→REDO: korrigeringen prövar inte skalan (spelet lånar passningen av pos2-v; leveranskontrollen gör det).
+  assert.equal(a.kontroll.skala, null);
   assert.ok(a.kontroll.reling.motVila <= 1, JSON.stringify(a.kontroll.reling));
   assert.equal(sha(original), fore); assert.notEqual(sha(nio), fore); assert.equal(a.sha256, sha(nio));
   assert.equal((await kontrolleraKlipp(ctx, nio, ref)).godkand, true);
@@ -284,7 +285,7 @@ test('skalan: mer än 2,5 % från VILA nekas hårt, inom dödzonen godkänns, oc
 // mot VILA:s 595) och fälls nu i båda ändarna, i alla åtta klipp; hennes övriga block och Vera och Robot håller sig under
 // 2,2 % (prövat på alla 38 segment per dealer med kontrolleraKlipp).
 test('skalan i ändarna: Empas åtta block_03-klipp fälls, filmbankens samma segment och de omgjorda klippen klarar sig', () => {
-  assert.equal(KLIPPKONTROLL_VERSION, 3);
+  assert.equal(KLIPPKONTROLL_VERSION, 4);
   const m = (crownToRail, headWidth, headHeight) => ({ crownToRail, headWidth, headHeight });
   const empaRef = [m(595, 205, 202), m(594, 201, 210)];
   const empa = { 0: m(595, 207, 204), 21: m(614, 195, 216), 59: m(626, 189, 212), 71: m(624, 194.6, 216), 72: m(626, 195, 222),
@@ -344,4 +345,74 @@ test('till och från bord: högra kanten prövas, den gående dealern i vänster
   assert.deepEqual(delad.kontroll.rader, ['pos5: bakgrunden är inte grön: 55 %']);
   assert.deepEqual(delad.scen.map(r => r.rel), ['scen/kalle_scen_exit_01.mp4']);
   assert.equal(delaUnderkanda({ underkanda: ['scen/kalle_scen_enter_01.mp4'], klipp: { 'scen/kalle_scen_enter_01.mp4': exit } }).kontroll.underkanda.length, 0);
+});
+
+// Version 4 (Empa 2026-11-07): varje ände mot den pose klippet ska ha där, efter spelets passning (mätt i klippets
+// första VILA-ände, konstant i klippet, identitet inom dödzonen 2,5 %, omätt utanför 0,95–1,05). Måtten är kroppAv på
+// Empas klipp: [hjässa, hjässa→reling, huvudbredd, huvudhöjd, axlar]. Empas levererade klipp ser rätt ut i spelet
+// (scoutgaming-recovery/2026-11-07/ny-dealer/empa/spel/README.md) och v4 friar alla 45, Veras 37 och Robots 70; i hennes
+// första block_03 (som växte 4–7 %) fäller v4 pos5-iv och pos5-i, där passningen mäts i nyckelbilden och slutet blir 5 %
+// för stort, medan passningen rättar pos5-v, pos5 och pos6-klippen.
+test('klippkontroll v4: each end against its own pose after the game\'s clip fit (Empa\'s measurements)', () => {
+  assert.equal(KLIPPKONTROLL_VERSION, 4);
+  const k = ([crown, crownToRail, headWidth, headHeight, axlar = null]) => ({ crown, crownToRail, headWidth, headHeight, axlar });
+  const posRef = { VILA: k([144, 595, 205, 202, 494.4]), REDO: k([144, 594, 201, 210, 560.3]) }, kroppar = [posRef.VILA, posRef.REDO];
+  const pruva = (poser, start, slut, rutor = 60, lanad = null) => skalaIAndar(kroppar, [{ ruta: 0, pose: poser[0], kropp: k(start) }, { ruta: rutor - 1, pose: poser[1], kropp: k(slut) }], { posRef, lanad });
+  const bas = { bakgrund: [0], reling: [{ ruta: 0, y: 738 }], vila: 738 };
+  // Empas levererade klipp, också de med smalare axlar i VILA-änden (armbågarna; upplysning): godkända.
+  const levererade = {
+    'pos5-iv': [['VILA', 'VILA'], [144, 596, 207, 203, 493], [150, 588, 184.6, 210, 450.8], 72],
+    'pos6-iv': [['VILA', 'VILA'], [150, 588, 185, 210, 450.8], [152, 586, 183, 207, 455.7], 73],
+    'pos6-v': [['REDO', 'VILA'], [148, 590, 194.6, 207, 490.6], [152, 586, 183, 207, 455.7], 52],
+    'pos1-iv': [['VILA', 'VILA'], [146, 593, 199, 201, 493.9], [140, 598, 193, 207, 465.7], 81],
+    'pos2-i': [['VILA', 'REDO'], [140, 598, 193, 207, 466.5], [142, 596, 199, 202, 531.4], 60],
+    hole: [['REDO', 'VILA'], [150, 587, 213, 206, 550.1], [134, 603, 197, 226, 473.7], 39],
+    flip: [['VILA', 'VILA'], [134, 604, 197, 224, 473.7], [136, 601, 191.8, 216, 470.1], 56],
+    vila_andning_01: [['VILA', 'VILA'], [146, 594, 203, 203, 493.5], [146, 594, 203, 203, 493.7], 120],
+    gest_mun_01: [['VILA', 'VILA'], [146, 594, 203, 203, 493.2], [146, 594, 201, 203, 493], 120],
+    'pos5-i': [['VILA', 'REDO'], [144, 596, 207, 203, 493], [152, 586, 191, 202, 489], 60],
+  };
+  for (const [namn, [poser, start, slut, rutor]] of Object.entries(levererade)) {
+    const fil = namn.startsWith('vila') ? `vila/empa_${namn}.mp4` : namn.startsWith('gest') ? `gest/empa_${namn}.mp4` : `admin_export/klipp/empa_${namn}.mp4`;
+    assert.deepEqual(klippPoser(fil), poser, namn);
+    const s = pruva(poser, start, slut, rutor), r = bedomKlipp({ ...bas, skala: s });
+    assert.equal(r.godkand, true, `${namn}: ${r.fel.join('; ')}`);
+    assert.ok(Math.abs(s.passning.skala - 1) < 1e-9 && s.andar.every(a => Math.abs(a.hjassaPx) <= 9), namn);
+  }
+  // Empas pos5-iv:s smala slut står som upplysning (axlarna 0,9118), inte som fel.
+  assert.equal(pruva(['VILA', 'VILA'], [144, 596, 207, 203, 493], [150, 588, 184.6, 210, 450.8], 72).andar[1].axlar, 0.9118);
+  // Hennes första block_03 (Runways svar, före omgörningen): ruta 0 är nyckelbilden (VILA), sedan växer dealern.
+  const b03 = { 0: [144, 595, 207, 204], 21: [124, 614, 195, 216], 59: [112, 626, 189, 212], 71: [114, 624, 194.6, 216], 72: [112, 626, 195, 222], 93: [108, 629, 197, 223], 131: [106, 631, 191, 214], 144: [116, 621, 194.6, 224] };
+  const gammal = (poser, a, z) => pruva(poser, b03[a], b03[z], z - a + 1);
+  // pos5-iv och pos5-i: passningen mäts i nyckelbilden (identitet), och slutet är 5 % för stort: fälls.
+  const iv = bedomKlipp({ ...bas, skala: gammal(['VILA', 'VILA'], 0, 71) });
+  assert.equal(iv.godkand, false);
+  assert.match(iv.fel.join('; '), /VILA-änden i ruta 71 avviker från VILA: hjässa→reling 0\.9535 efter passningen .*hjässan 29 px högre efter passningen \(högst 10\)/);
+  assert.match(bedomKlipp({ ...bas, skala: gammal(['VILA', 'REDO'], 0, 59) }).fel.join('; '), /REDO-änden i ruta 59 avviker från REDO: hjässa→reling 0\.9489/);
+  // pos5-v, pos6-iv, pos6-i, pos6-v: passningen (0,9535 … 0,9581) rättar dem; pos5 och pos6 lånar -v-syskonets.
+  for (const [poser, a, z] of [[['REDO', 'VILA'], 21, 71], [['VILA', 'VILA'], 72, 144], [['VILA', 'REDO'], 72, 131], [['REDO', 'VILA'], 93, 144]]) {
+    const s = gammal(poser, a, z);
+    assert.ok(s.passning.skala < 0.96 && !s.passning.omatt, JSON.stringify(s.passning));
+    assert.equal(bedomKlipp({ ...bas, skala: s }).godkand, true, `${a}–${z}: ${s.fel.join('; ')}`);
+  }
+  const pos5v = gammal(['REDO', 'VILA'], 21, 71);
+  assert.equal(bedomKlipp({ ...bas, skala: pruva(['REDO', 'REDO'], b03[21], b03[59], 39, pos5v.passning) }).godkand, true, 'pos5 med pos5-v:s passning');
+  assert.equal(bedomKlipp({ ...bas, skala: pruva(['REDO', 'REDO'], b03[21], b03[59], 39) }).godkand, false, 'pos5 utan syskon: identitet');
+  // En passning som spelet inte tar (skalan under 0,95 i VILA-änden): klippet spelas opassat, fälls.
+  const omatt = pruva(['VILA', 'VILA'], [104, 640, 215, 220], [104, 640, 215, 220]);
+  assert.equal(omatt.passning.omatt, true);
+  assert.match(bedomKlipp({ ...bas, skala: omatt }).fel[0], /^passningen mäter skalan 0\.9297 i VILA-änden i ruta 0, utanför 0\.95–1\.05: spelet passar inte klippet$/);
+  // Till och från bord: bara VILA-änden (den tomma änden mäts inte).
+  assert.deepEqual(klippPoser('scen/empa_scen_enter_01.mp4'), ['tom', 'VILA']);
+  assert.deepEqual(klippPoser('scen/empa_scen_exit_01.mp4'), ['VILA', 'tom']);
+  const enter = skalaIAndar(kroppar, [{ ruta: 0, pose: 'tom', kropp: null }, { ruta: 119, pose: 'VILA', kropp: k([145, 594, 205, 202, 495.1]) }], { posRef });
+  assert.deepEqual([enter.rutor, enter.fel], [1, []]);
+  // Posen ur namnet, också kandidaternas (omgörning, grundloop, varianter, talkropp); okänt namn: mäts som i version 3.
+  for (const [fil, poser] of [['omgor2-pos5-iv.mp4', ['VILA', 'VILA']], ['empa_pos5.mp4', ['REDO', 'REDO']], ['empa_pos5-v.mp4', ['REDO', 'VILA']], ['empa_hole-i.mp4', ['VILA', 'VILA']],
+    ['empa_vila_till_redo.mp4', ['VILA', 'REDO']], ['empa_redo_till_vila.mp4', ['REDO', 'VILA']], ['empa_idle.mp4', ['VILA', 'VILA']], ['dealer-andning-a.mp4', ['VILA', 'VILA']],
+    ['kliar-huvud-b.mp4', ['VILA', 'VILA']], ['gest-a.mp4', ['VILA', 'VILA']], ['talkropp-a.mp4', ['VILA', 'VILA']], ['omgor1-beteende-ler.mp4', ['VILA', 'VILA']],
+    ['vila/empa_vila_ror-handerna_01.mp4', ['VILA', 'VILA']], ['vaxer.mp4', null], ['empa_flip-i.mp4', null]]) assert.deepEqual(klippPoser(fil), poser, fil);
+  // Utan referens för posen (ingen REDO-bild): den änden mäts som i version 3, och fälls på skalan som förut.
+  const blandat = skalaIAndar(kroppar, [{ ruta: 0, pose: 'VILA', kropp: k([146, 594, 203, 203, 493.5]) }, { ruta: 59, pose: 'REDO', kropp: k([114, 624, 195, 216, 490]) }], { posRef: { VILA: posRef.VILA } });
+  assert.match(bedomKlipp({ ...bas, skala: blandat }).fel.join('; '), /^skalan avviker [45](\.\d)? % från VILA i ruta 59/);
 });

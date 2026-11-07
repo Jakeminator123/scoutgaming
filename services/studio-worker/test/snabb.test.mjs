@@ -129,7 +129,7 @@ test('the plan step fetches the photo from the plan job folder, runs the library
   const library = JSON.parse(await readFile(join(state, 'anna', 'snabblage', 'plan.json'), 'utf8'));
   assert.equal(library.indata.foto, join(state, 'anna', 'snabb', 'foto.jpg'));
   assert.equal(library.indata.filmbank, 'astrid2', 'the chain saves its film bank in the library input');
-  assert.deepEqual(library.steg.find(row => row.id === 'dealer').jobb.filter(job => /^dealer-block_/.test(job.id)).map(job => job.ovre), [131, 102, 102, 102, 102, 102, 102, 102, 86, 131],
+  assert.deepEqual(library.steg.find(row => row.id === 'dealer').jobb.filter(job => /^dealer-block_/.test(job.id)).map(job => job.ovre), [140, 112, 112, 112, 112, 112, 112, 112, 86, 140],
     'the ten blocks are priced from Standard 2');  assert.match(library.indata.dealer, /kvinna 35 år, mörkt hår, vit skjorta och svart väst/, 'a description without a garment gets the dealer outfit');
   assert.deepEqual(calls.plan, [], 'planning pays nothing');
 

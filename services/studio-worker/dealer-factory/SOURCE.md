@@ -24,7 +24,7 @@ imageio-ffmpeg saknas) och `dealer_factory/profile.py` (konstanten för bankens 
 oförändrat). 2026-11-07 (Standard 2, filmbanken astrid2-v1): `config.py`/`bank.py` (standardbanken ur miljöns
 `DEALER_FACTORY_BANK`, annars `bank/paow-v1` som förut; snabbläget sätter den till kedjans bank) och `profile.py` (bankens profil
 ur `plan.json` `referenceProfile` under `reference/`, annars PAOW:s fil; `footage` och `method` namnger banken när den inte är PAOW,
-PAOW:s profil oförändrad). Tabellen nedan gäller fortfarande källmappens filer.
+PAOW:s profil oförändrad). 2026-11-07 (nyckelbilder i par): `cli.py generate --keyframes <plan.json>` och `pipeline.py` `use_keyframe_plan`/`_run_block` skickar snabblagets plan (`pipelines/snabblage/lib/nyckelbilder.mjs`): referensbilden vid 0 s och vid varje VILA-gräns, ett par 0,25 s före och på gränsen; källan förlängs med sin sista ruta (`media.py` `pad_frames`) när den sista nyckelbilden ligger bortom Runways gräns (källans längd i hela sekunder nedåt), och svaret skärs tillbaka till blockets rutor före QA. `runway_dev.py` `create_video_edit` tar hela nyckelbildslistan. Regeln: poserna låses med nyckelbilder i par (Empas prov, `scoutgaming-recovery/2026-11-07/ny-dealer/empa/nyckelbild-prov/README.md`). Utan plan är anropet som förut. Tabellen nedan gäller fortfarande källmappens filer.
 
 sha256 för filerna som de låg i källmappen vid kopieringen (Git normaliserar radsluten till LF):
 

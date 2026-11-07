@@ -40,6 +40,7 @@ def _job_args(p: argparse.ArgumentParser, need_description: bool) -> None:
     p.add_argument("--blocks", nargs="*", default=None, help="Bara dessa block, t.ex. block_02 block_03")
     p.add_argument("--regenerate", action="store_true", help="Kör om valda block även om de är klara")
     p.add_argument("--seed", type=int, default=None, help="Seed för videojobben (aleph2)")
+    p.add_argument("--keyframes", default=None, help="Nyckelbilderna i par per block (JSON, snabblagets nyckelbilder.mjs); annars bara referensbilden vid 0 s")
     p.add_argument("--parallel", type=int, default=3)
     p.add_argument("--force-split", action="store_true", help="Klipp även om ruteantalet avviker")
     p.add_argument("--yes", action="store_true", help="Fråga inte innan krediter dras")
@@ -193,6 +194,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Block som körs: {', '.join(to_run)} ≈ {est['videoCredits']} krediter (~{est['videoCredits'] / 100:.2f} USD)")
             if not args.yes and not _ask("Fortsätt och dra krediter?"):
                 return 1
+            if getattr(args, "keyframes", None):
+                job.use_keyframe_plan(args.keyframes)
             job.step_blocks(args.blocks, regenerate=args.regenerate, seed=args.seed)
 
     if args.cmd in ("split", "all", "generate"):

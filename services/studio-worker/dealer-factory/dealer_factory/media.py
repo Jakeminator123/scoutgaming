@@ -77,6 +77,22 @@ def probe(path: str | Path) -> VideoInfo:
     return VideoInfo(width=w, height=h, fps=fps, frames=frames[-1] if frames else 0, has_audio=has_audio, codec=codec)
 
 
+def pad_frames(src: str | Path, dst: str | Path, fps: int, extra: int) -> VideoInfo:
+    """Förlänger en video med `extra` kopior av sista rutan (stilla i posen), omkodad som cut_frames. Nyckelbilderna i par
+    (snabblagets nyckelbilder.mjs): Runway tar en nyckelbild bara inom källans längd i hela sekunder nedåt."""
+    dst = Path(dst)
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    want = probe(src).frames + int(extra)
+    r = _run(["-y", "-i", str(src), "-vf", f"tpad=stop_mode=clone:stop={int(extra)},setpts=N/{fps}/TB", "-r", str(fps),
+              "-an", "-c:v", "libx264", "-preset", "slow", "-crf", "12", "-pix_fmt", "yuv420p", "-bf", "0", "-movflags", "+faststart", str(dst)])
+    if r.returncode != 0:
+        raise RuntimeError(f"ffmpeg misslyckades för {dst.name}:\n{r.stderr[-1200:]}")
+    info = probe(dst)
+    if info.frames != want:
+        raise RuntimeError(f"{dst.name}: fick {info.frames} rutor, väntade {want}")
+    return info
+
+
 def cut_frames(src: str | Path, dst: str | Path, fps: int, start_frame: int, end_frame_exclusive: int) -> VideoInfo:
     """Klipper ut [start_frame, end_frame_exclusive) ruteexakt genom omkodning
     (H.264, yuv420p, tyst, faststart). Verifierar ruteantalet efteråt."""
