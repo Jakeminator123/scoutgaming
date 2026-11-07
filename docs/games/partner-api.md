@@ -157,7 +157,7 @@ External wallet support requires a separate implementation and verification of r
 ## 4. Engine boundaries
 
 - Game engine and AI dealer are separate. The dealer layer has no write access to shoe, outcomes, payouts or balances.
-- RNG: cryptographic OS random (`crypto.getRandomValues`), Fisher-Yates shuffle without modulo bias, 8 decks, cut card at 312, one burn card, no mid-round shuffle.
+- RNG: cryptographic OS random (`crypto.randomFillSync` via `packages/game-rng`), Fisher-Yates shuffle without modulo bias, 8 decks, cut card at 312, one burn card, no mid-round shuffle.
 - This API guide does not establish certification or real-money acceptance.
 
 ## 5. Support

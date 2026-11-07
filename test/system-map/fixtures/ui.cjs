@@ -161,8 +161,10 @@ if(process.argv[3]==='--smoke'){
     const query=document.querySelector('[aria-label="Sök tillgång, revision eller hash"]');
     assert.ok(query);query.input(asset.sha256);
     const candidates=document.querySelector('#coverage').querySelectorAll('button').filter(b=>b.textContent.includes(asset.id));
-    const found=candidates.find(b=>b.textContent.includes(asset.projectRevision??asset.recordRevision))??candidates[0];
-    assert.ok(found);found.click();
+    // No fallback to the first id match: the button must carry this asset's own revisions and hash prefix.
+    const versionKey=[asset.recordRevision,asset.projectRevision,asset.sha256?.slice(0,16)].filter(Boolean);
+    const found=candidates.find(b=>versionKey.every(part=>b.textContent.includes(part)));
+    assert.ok(found,'no search result with the exact version key '+versionKey.join(' / ')+' among '+candidates.length+' buttons for '+asset.id);found.click();
     byText(detail(),'button',asset.id+' → '+consumer.id).click();
     assert.match(detail().textContent,/Varför versionen ingår/);
     assert.ok(detail().textContent.includes(consumer.configVersion));

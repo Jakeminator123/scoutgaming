@@ -554,7 +554,7 @@ test('prepared player uses the actual shared player and redirects retired BO doc
     assert.ok(prepared.files.every(path => !path.startsWith('/bo/')));
     assert.equal(prepared.files.includes('/casino.mjs'), false);
     assert.equal(prepared.files.includes('/casino-navigation.mjs'), false);
-    await assert.rejects(readFile(join(directory, 'runtime-ui/casino.html'), 'utf8'));
+    await assert.rejects(readFile(join(directory, 'runtime-ui/casino.html'), 'utf8'), {code:'ENOENT'});
     assert.ok(prepared.files.every(path => !/\.(mp4|webm|png|jpg|wav|mp3)$/.test(path)));
     assert.equal(await readFile(join(directory, 'public/blackjack-entry.mjs'), 'utf8'),await readFile(new URL('../../../services/game/public/blackjack-entry.mjs',import.meta.url),'utf8'));
     // The canonical game entry is fixed: the start asks the engine for the session and
