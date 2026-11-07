@@ -74,13 +74,15 @@ async function setup(t, options = {}) {
     } },
     sessions: { async admit(args) {
       trace.push('admit'); admitted = args; await options.onAdmit?.(args,state); await args.beforeCostly();
+      // dedupe: the journal refuses a second reservation for one owner and request id.
+      if (options.dedupe) { const key = args.ownerHash + '/' + args.requestId; if ((state.requests ??= new Set()).has(key)) throw Object.assign(Error('generated_speech_request_already_attempted'), { code: 'generated_speech_request_already_attempted' }); state.requests.add(key); }
       // busy: the real session's one-attempt-per-dealer rule (generated_speech_session_busy).
       if (options.busy && state.active) throw Object.assign(Error('generated_speech_session_busy'), { code: 'generated_speech_session_busy', statusCode: 429 });
       state.active = (state.active ?? 0) + 1;
       const id = options.uniqueSessions ? (state.sessions = (state.sessions ?? 0) + 1).toString(16).padStart(32, '0') : sessionId;
       const binding = { ...args.binding, schemaVersion: 1, sessionId: id, attemptId: 'attempt-1', nonce: '2'.repeat(64) };
       return { sessionId: id, binding, warm: options.warm === true, async assertCurrent(admissionOptions){await options.assertSessionCurrent?.(state,admissionOptions);},
-        async submit() { trace.push('submit'); state.submitting=true;
+        async submit() { trace.push('submit'); await options.onSubmit?.(state); state.submitting=true;
           try {await args.beforeCostly();} finally {state.submitting=false;} },
         async ready() { trace.push('ready'); await options.onReady?.(state); }, handleUpgrade() { return false; },
         async cancel() { trace.push('cancel'); state.cancelled++; if(options.cancelFails)throw Error('journal_unavailable');
@@ -174,14 +176,14 @@ test('throwing, rejecting or pending preparation loggers cannot prevent cancella
     const f=await setup(t,{onReady:()=>{throw error;},onPreparationFailure,cancelFails:true});
     await assert.rejects(f.prepare(),actual=>actual===error);
     assert.equal(f.state.cancelled,1);assert.equal(f.admitted.signal.aborted,true);
-    assert.equal(f.trace.includes('cleanup-recovery'),true);assert.equal(f.state.dispatched,0);
+    assert.equal(f.trace.includes('cleanup-recovery'),true);assert.equal(f.trace.includes('tts'),false);
     assert.deepEqual(f.preparationFailures,[{event:'moving_speech_preparation_failed',code:error.message,phase:'worker-ready',streamId:sessionId,requestId:f.input.requestId}]);
   }
 });
 
-test('admission and submit precede TTS; exact descriptor and plan survive real HTTP/WS credit flow and graceful done', async t => {
+test('bank-ready admission precedes TTS; exact descriptor and plan survive real HTTP/WS credit flow and graceful done', async t => {
   const f = await setup(t), d = await f.prepare();
-  assert.ok(f.trace.indexOf('admit') < f.trace.indexOf('submit')); assert.ok(f.trace.indexOf('submit') < f.trace.indexOf('tts'));
+  assert.ok(f.trace.indexOf('admit') < f.trace.indexOf('submit')); assert.ok(f.trace.indexOf('ready') < f.trace.indexOf('tts'));
   assert.equal((await validateMovingSpeechStream(d, { dealerId: 'dragan', requestId: f.input.requestId, exactText: f.input.text, now: f.state.now })).id, sessionId);
   assert.equal(f.admitted.ownerHash, digest('owner-one'));
   const rest = await fetch(f.base + `/api/moving-speech/${d.id}/rest`, { headers: { cookie: 'owner=one' } });
@@ -502,10 +504,10 @@ test('a replay is rejected while the first socket owns the prepared session', as
   assert.equal(f.state.chunks, 0);
 });
 
-test('failed ready/profile/publication checks render nothing and cancel admitted work, even with the voice already running', async t => {
+test('failed ready/profile/publication checks never start TTS and cancel admitted work', async t => {
   for (const onReady of [() => { throw Error('bank_unverified'); }, state => { state.profileChanged = true; }, state => { state.projectRevision++; }]) {
     const f = await setup(t, { onReady }); await assert.rejects(f.prepare(), /bank_unverified|profile_changed|context_changed/);
-    assert.equal(f.state.dispatched, 0); assert.equal(f.state.cancelled, 1);
+    assert.equal(f.trace.includes('tts'), false); assert.equal(f.state.cancelled, 1);
   }
 });
 
@@ -560,7 +562,7 @@ test('failed cancellation on disconnect or ticket expiry is contained and requir
 });
 
 
-test('296 second cold wait: the voice is made during the cold start, nothing renders before ready; bank transfer remains bound to the session abort',async t=>{
+test('296 second cold wait generates no TTS; bank transfer remains bound to the session abort',async t=>{
   t.mock.timers.enable({apis:['setTimeout','Date'],now:1000000});
   let attest;const attestation=new Promise(resolve=>attest=resolve);
   const f=await setup(t,{onReady:()=>attestation,bankRead:async record=>new Response(new Uint8Array(record.size),
@@ -569,21 +571,21 @@ test('296 second cold wait: the voice is made during the cold start, nothing ren
   for(let i=0;i<100&&!f.trace.includes('ready');i++)await new Promise(setImmediate);
   assert.ok(f.trace.includes('ready'));const session=new AbortController();
   const bank=await f.admitted.bankDownload({sessionSignal:session.signal,ttlMs:480000});
-  t.mock.timers.tick(296000);f.state.now+=296000;assert.equal(f.trace.includes('tts'),true);assert.equal(f.state.dispatched,0);
+  t.mock.timers.tick(296000);f.state.now+=296000;assert.equal(f.trace.includes('tts'),false);
   const local=path=>f.base+new URL(path).pathname;
   const late=await fetch(local(bank.archive.url));assert.equal(late.status,200);await late.arrayBuffer();
   session.abort();assert.equal((await fetch(local(bank.receipt.url))).status,403);
   attest();await prepared;assert.equal(f.trace.filter(x=>x==='tts').length,1);
 });
 
-test('owner abort during cold wait stops the voice and a late attestation renders nothing',async t=>{
+test('owner abort during cold wait prevents late attestation from starting paid voice',async t=>{
   t.mock.timers.enable({apis:['setTimeout','Date'],now:1000000});
   let attest;const attestation=new Promise(resolve=>attest=resolve),abort=new AbortController();
   const f=await setup(t,{onReady:()=>attestation});const prepared=f.prepare({signal:abort.signal});
   const rejected=assert.rejects(prepared,/abort|cancel/i);
   for(let i=0;i<100&&!f.trace.includes('ready');i++)await new Promise(setImmediate);
   t.mock.timers.tick(296000);abort.abort();attest();await rejected;
-  assert.equal(f.state.dispatched,0);assert.ok(f.state.cancelled>0);
+  assert.equal(f.trace.includes('tts'),false);assert.ok(f.state.cancelled>0);
 });
 
 test('Off gates ordinary moving preparation before voice, and cancelActive preserves the service for later Saving',async t=>{
@@ -606,7 +608,7 @@ test('beforeCostly uses the pinned session check before voice source after a lat
   const f=await setup(t,{onReady:()=>{valid=false;},
     assertSessionCurrent:async()=>{if(!valid)throw Error('drift_not_admitting');}});
   await assert.rejects(f.prepare(),/drift_not_admitting/);
-  assert.equal(f.state.dispatched,0);assert.equal(f.state.cancelled,1);
+  assert.equal(f.trace.includes('tts'),false);assert.equal(f.state.cancelled,1);
 });
 
 test('product freshness inside submit does not reenter the ordinary reserved/running session check',async t=>{
@@ -634,8 +636,7 @@ test('private bank read keeps the pinned SQL fence while permitting submission_s
   const f=await setup(t,{onReady:()=>ready,
     bankRead:async record=>new Response(new Uint8Array(record.size),{headers:{'content-length':String(record.size)}}),
     assertSessionCurrent:async(_state,options)=>{
-      if(!options?.submissionPhase)return; // The voice's own freshness check runs in parallel with ready.
-      checks++;
+      checks++;assert.equal(options.submissionPhase,true);
       if(!allowed)throw Error('drift_not_admitting');
     }});
   t.after(()=>finish());
@@ -735,21 +736,20 @@ test('two dealers are two lanes: each attempt uses only its own bank, sessions, 
 const room4 = Object.freeze({ operatorSlug: 'kasino', roomId: 'room-a', packageRevision: 2, dealerId: 'dragan' });
 const roomPrepare = (f, overrides = {}) => f.runtime.forContext(room4, undefined, 's-room', { room: true }).prepare({ ...f.input, context: undefined, ...overrides });
 
-test('room: the voice runs during a 296 s cold wait and stops with it; a TTS failure never meets a running submit', async t => {
+test('room: 296 s cold wait generates no TTS; voice starts after ready as in solo, and a warm TTS failure never meets a running submit', async t => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1000000 });
   let attest; const attestation = new Promise(resolve => attest = resolve), abort = new AbortController();
   const f = await setup(t, { onReady: () => attestation });
   const rejected = assert.rejects(roomPrepare(f, { signal: abort.signal }), /abort|cancel/i);
   for (let i = 0; i < 100 && !f.trace.includes('ready'); i++) await new Promise(setImmediate);
   assert.ok(f.trace.includes('ready'));
-  for (let i = 0; i < 100 && !f.trace.includes('tts'); i++) await new Promise(setImmediate);
-  t.mock.timers.tick(296000); assert.equal(f.trace.includes('tts'), true, 'the voice is made while the worker starts');
+  t.mock.timers.tick(296000); assert.equal(f.trace.includes('tts'), false, 'cold admission: no voice during the cold start');
   abort.abort(); attest(); await rejected;
-  assert.equal(f.state.dispatched, 0); assert.ok(f.state.cancelled > 0);
+  assert.equal(f.trace.includes('tts'), false); assert.ok(f.state.cancelled > 0);
   t.mock.timers.reset();
-  // Cold but completed: TTS right after submit, as solo.
+  // Cold but completed: TTS after ready, exactly like solo.
   const cold = await setup(t); await roomPrepare(cold);
-  assert.deepEqual(cold.trace.filter(x => ['submit', 'tts'].includes(x)).slice(0, 2), ['submit', 'tts']);
+  assert.deepEqual([...new Set(cold.trace.filter(x => ['submit', 'ready', 'tts'].includes(x)))].slice(0, 3), ['submit', 'ready', 'tts']);
   // Warm: a TTS failure starts only after submit has finished and keeps its own code.
   const error = Object.assign(Error('private'), { code: 'generated_speech_voice_unavailable' });
   const warm = await setup(t, { warm: true, onTts: state => { assert.equal(state.submitting, false); throw error; } });
@@ -883,7 +883,7 @@ const settle = async (check, rounds = 200) => { for (let i = 0; i < rounds && !c
 
 test('prewarm: the GPU job is admitted and submitted before the text exists; prepare adopts it and binds the text into plan and descriptor', async t => {
   const timings = []; let release; const ready = new Promise(resolve => release = resolve);
-  const f = await setup(t, { onReady: () => ready }), service = f.runtime.forContext(room4, undefined, 's-room', { room: true });
+  const f = await setup(t, { warm: true, onReady: () => ready }), service = f.runtime.forContext(room4, undefined, 's-room', { room: true });
   const q = { ...question(f), onTiming: (stage, ms) => timings.push([stage, ms]) };
   assert.equal(await service.prewarm(q), true);
   assert.deepEqual(f.trace.filter(x => ['admit', 'submit', 'tts'].includes(x)), ['admit', 'submit'], 'admission and submit run while the model answers');
@@ -899,6 +899,7 @@ test('prewarm: the GPU job is admitted and submitted before the text exists; pre
   for (const stage of ['prewarm_ms', 'warm_hit', 'worker_ready_ms', 'tts_first_byte_ms', 'first_frame_ms']) assert.ok(stages.includes(stage), stage);
   assert.deepEqual(timings.find(([stage]) => stage === 'warm_hit'), ['warm_hit', 1]);
   assert.ok(stages.indexOf('tts_first_byte_ms') < stages.indexOf('worker_ready_ms'), 'first PCM byte before the worker was ready');
+  assert.deepEqual(timings.find(([stage]) => stage === 'tts_started_before_ready'), ['tts_started_before_ready', 1], 'warm admission: the voice risk is booked');
   assert.ok(timings.every(([, ms]) => Number.isSafeInteger(ms) && ms >= 0));
 });
 
@@ -944,8 +945,8 @@ test('one prewarmed job per dealer: another owner never replaces it, and no prew
   await f.prepare({ requestId: 'request-3' }); assert.equal(f.state.active, 1);
   assert.equal(await service.prewarm({ ...other, requestId: 'request-4' }), false);
   assert.equal(f.state.active, 1, 'never a second GPU beside a running answer');
-  assert.deepEqual({ ...f.preparationFailures.at(-1), code: undefined }, { event: 'moving_speech_preparation_failed', code: undefined,
-    phase: 'admission', streamId: null, requestId: 'request-4', prewarm: true });
+  assert.equal(f.trace.filter(x => x === 'admit').length, 2, 'the prewarm beside a running answer makes no admission attempt');
+  assert.deepEqual(f.preparationFailures, [], 'and no failure receipt: the question\'s prepare makes the one attempt');
 });
 
 test('a new question first lets the owner\'s cancelled answer release the dealer, then prewarms', async t => {
@@ -964,6 +965,7 @@ test('a prewarm that never submitted falls back to an ordinary admission when th
   assert.equal(await service.prewarm(q), false);
   const d = await service.prepare({ ...q, text: f.input.text });
   assert.equal(admits, 2); assert.equal(d.exactText, f.input.text);
+  assert.deepEqual(f.preparationFailures, [], 'a busy prewarm leaves no receipt');
   assert.deepEqual(timings.find(([stage]) => stage === 'warm_hit'), ['warm_hit', 0]);
 });
 
@@ -976,4 +978,53 @@ test('PCM chunks are hashed as they arrive; the plan follows the final length an
   const [ready, meta, pcm] = client.messages;
   assert.equal(ready.plan.binding.audioSha256, digest(whole)); assert.deepEqual(pcm, whole);
   assert.equal(meta.byteLength, whole.length); assert.equal(ready.plan.timeline.length, movingSpeechPcmFrameCount(whole.length));
+});
+
+test('cold admission never pays for voice before ready, unless the prewarm already made its worker ready', async t => {
+  let release; const ready = new Promise(resolve => release = resolve), timings = [];
+  const cold = await setup(t, { onReady: () => ready }), service = cold.runtime.forContext(room4, undefined, 's-room', { room: true });
+  const q = { ...question(cold), onTiming: (stage, ms) => timings.push([stage, ms]) };
+  assert.equal(await service.prewarm(q), true);
+  const prepared = service.prepare({ ...q, text: cold.input.text });
+  await settle(() => false, 50); assert.equal(cold.trace.includes('tts'), false, 'a cold worker that has not attested: no voice yet');
+  release(); await prepared;
+  assert.deepEqual(timings.find(([stage]) => stage === 'tts_started_before_ready'), ['tts_started_before_ready', 0]);
+  // Ready during the model (the prewarm's worker attested): voice starts at once when the text arrives.
+  const early = await setup(t), warmed = early.runtime.forContext(room4, undefined, 's-room', { room: true }), marks = [];
+  const q2 = { ...question(early), onTiming: stage => marks.push(stage) };
+  assert.equal(await warmed.prewarm(q2), true); await settle(() => marks.includes('worker_ready_ms'));
+  await warmed.prepare({ ...q2, text: early.input.text });
+  assert.ok(marks.indexOf('worker_ready_ms') < marks.indexOf('tts_first_byte_ms'));
+});
+
+test('a prewarm that reserved and then failed: the fallback is a new attempt with its own journal key; a solo deal window is given back', async t => {
+  let submits = 0;
+  const f = await setup(t, { deal: true, dedupe: true, onSubmit: () => { if (submits++ === 0) throw Error('generated_speech_moving_submission_unknown'); } });
+  const service = f.runtime.forContext(f.input.context, 7, 'browser-1'), { text, ...q } = f.input;
+  assert.equal(await service.prewarm(q), false);
+  const d = await service.prepare({ ...q, text });
+  assert.equal(f.admitted.requestId, q.requestId + ':p', 'the journal sees a new attempt');
+  assert.equal(d.requestId, q.requestId); assert.equal(d.presentationVersion, 7, 'the deal window was released by the failed prewarm and claimed again');
+  assert.equal(f.preparationFailures.length, 1); assert.equal(f.preparationFailures[0].prewarm, true);
+});
+
+test('a discarded or failed prewarm never ends the question\'s timing early', async t => {
+  const f = await setup(t), service = f.runtime.forContext(room4, undefined, 's-room', { room: true }), stages = [];
+  const q = { ...question(f), onTiming: stage => stages.push(stage) };
+  assert.equal(await service.prewarm(q), true);
+  await service.discardPrewarm({ dealerId: 'dragan', owner: q.owner, requestId: q.requestId });
+  assert.equal(stages.includes('speech_end_ms'), false);
+  await service.prepare({ ...q, requestId: 'request-2', text: f.input.text }); await until(() => f.state.chunks === 3);
+  await f.runtime.cancelOwner(q.owner);
+  assert.equal(stages.filter(stage => stage === 'speech_end_ms').length, 1, 'the answer\'s own record ends the timing');
+  assert.ok(stages.indexOf('first_frame_ms') < stages.indexOf('speech_end_ms'));
+});
+
+test('drift Off: the prewarm starts no admission and leaves no receipt; the question\'s prepare reports the one refusal', async t => {
+  const f = await setup(t, { admissionCheck: async () => { throw Error('drift_not_admitting'); } });
+  const service = f.runtime.forContext(room4, undefined, 's-room', { room: true }), q = question(f);
+  assert.equal(await service.prewarm(q), false);
+  assert.equal(f.trace.includes('admit'), false); assert.deepEqual(f.preparationFailures, []);
+  await assert.rejects(service.prepare({ ...q, text: f.input.text }), /drift_not_admitting/);
+  assert.equal(f.preparationFailures.length, 1); assert.equal(f.preparationFailures[0].prewarm, undefined);
 });

@@ -51,7 +51,7 @@ reaktion kontrolleras mot ett färskt läge och skickas sedan till bordets uttag
 Motorn loggar `shared_room_chat_timing` per svar: tid per steg, aldrig text. Med rörligt
 tal har raden också `prewarmMs` (GPU-jobbets antagning och start medan modellen svarar),
 `workerReadyMs`, `ttsFirstByteMs` och `firstFrameMs` (räknat från frågan) och `warmHit`
-(svaret använde förvärmningen); raden skrivs när första rutan finns. Varje
+(svaret använde förvärmningen) och `ttsStartedBeforeReady` (rösten betalades innan workern attesterats, bara med varm worker); raden skrivs när första rutan finns. Varje
 chattreaktion ger dessutom en rad `shared_room_chat_reaction` med en sluten
 `outcome` (`candidate`, `baseline`, `timeout`, `shadow`, `off`, `stale-config`,
 `stale-recipient`, `not-permitted`, `incomplete`, `unavailable`, `error`),

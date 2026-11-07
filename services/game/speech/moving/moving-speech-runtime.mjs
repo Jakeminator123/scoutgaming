@@ -101,9 +101,11 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
   if (dealers.size !== lanes.length) fail('moving_speech_configuration');
   // warm: dealerId -> one prewarmed attempt (A, 7 Nov 2026). Its record is in pending until a prepare adopts or discards it.
   const records = new Map(), pending = new Set(), warm = new Map();
+  // A prewarm that reached the journal and then stopped unused: its question's fallback is a new attempt (own key).
+  const spent = new Map(), spentKey = record => JSON.stringify([record.dealerId, digest(record.owner), record.requestId]);
   // Timing marks for the chat's timing line: durations only, never text or ids. A caller's sink never fails speech.
   const since = record => Math.max(0, Math.round(performance.now() - record.startedAt));
-  const mark = (record, stage, ms) => { try { if (typeof record.onTiming === 'function') record.onTiming(stage, ms); } catch {} };
+  const mark = (record, stage, ms) => { try { if (!record.discarded && typeof record.onTiming === 'function') record.onTiming(stage, ms); } catch {} };
   // PR 4: a room answer is one GPU session with one buffer that every listener at the table reads (room relay).
   const relay = createMovingSpeechRoomRelay({ticketSecret,resolveOwner,now,ticketMs:connectionMs,lifetimeMs:connectionMs+TRANSPORT_MS});
   const deals=createMovingDealReservations({now});
@@ -128,12 +130,17 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
       if (warm.get(record.dealerId)?.record === record) warm.delete(record.dealerId);
       if (!record.delivered) record.ws?.terminate();
       if (!record.delivered) record.broadcast?.fail();
-      record.reservation?.finish();
+      if(record.prewarm&&!record.adopted)record.reservation?.release();else record.reservation?.finish();
       return await releaseProducer(record);
     }).catch(()=>{
       try {onCleanupError();} catch {}
       return {cancelled:false,recoveryRequired:true};
-    }).finally(()=>{records.delete(record.id);pending.delete(record);mark(record,'speech_end_ms',since(record));});
+    }).finally(()=>{records.delete(record.id);pending.delete(record);
+      if(record.prewarm&&!record.adopted&&record.admitting){
+        for(const [key,until] of spent)if(until<=now()||spent.size>=256)spent.delete(key);
+        spent.set(spentKey(record),now()+PREWARM_ADOPT_MS);
+      }
+      if(!record.prewarm||record.adopted)mark(record,'speech_end_ms',since(record));});
     return record.cancelled;
   }
   // asker:false (room pump only): the answer belongs to the table, not to the asker, so the asker's own chat freshness
@@ -348,7 +355,8 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
   function createRecord(input) {
     const controller=new AbortController();
     const signal=input.room?controller.signal:AbortSignal.any([controller.signal,...(input.signal ? [input.signal]:[])]);
-    const record={...input,lane:dealers.get(input.dealerId),controller,signal,state:'preparing',startedAt:performance.now(),unfollows:[]};
+    const record={...input,lane:dealers.get(input.dealerId),controller,signal,state:'preparing',startedAt:performance.now(),unfollows:[],
+      inputSignal:input.signal};
     if(input.room)follow(record,input.signal);
     pending.add(record);
     return record;
@@ -399,8 +407,8 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
     at('source');
     const expected=bank.sourceSet.clips.find(c=>c.videoId===bank.sourceSet.rest.videoId);
     assertMovingSpeechSource((await readRegistry()).videos.find(v=>v.id===expected.videoId),record.dealerId,expected);
-    at('admission');
-    record.session=await sessions.admit({ownerHash:digest(record.owner),userId:digest(record.owner),requestId:record.requestId,
+    at('admission');record.admitting=true;
+    record.session=await sessions.admit({ownerHash:digest(record.owner),userId:digest(record.owner),requestId:record.journalRequestId??record.requestId,
       fingerprint:digest(JSON.stringify([record.dealerId,record.context,record.voice.profileRevision,bank.archive.sha256,record.deal?.fingerprint??record.idle?.fingerprint??null])),
       binding:{releaseSha256,dealerId:record.dealerId,workerAvatar:bank.sourceSet.workerAvatar,profileRevision:record.voice.profileRevision,
         sourceSetSha256:bank.sourceSet.sourceSetSha256,avatarSha256:bank.archive.sha256,bankReceiptSha256:bank.receipt.sha256},
@@ -415,7 +423,7 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
     record.id=record.session.sessionId;record.binding=record.session.binding; records.set(record.id,record);
     at('submit'); await record.session.submit();
     // Cold start and attestation overlap the model and the voice. ready() is memoized: finish awaits the same promise.
-    record.readying=Promise.resolve().then(()=>record.session.ready()).then(value=>{mark(record,'worker_ready_ms',since(record));return value;});
+    record.readying=Promise.resolve().then(()=>record.session.ready()).then(value=>{record.workerReady=true;mark(record,'worker_ready_ms',since(record));return value;});
     record.readying.catch(()=>{});
   }
   // The text-dependent half. Voice starts as soon as the text exists and the job is submitted, in parallel with
@@ -442,13 +450,19 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
       }
       const pcm=Buffer.concat(chunks);chunks.forEach(chunk=>chunk.fill(0));return {pcm,sha256:hash.digest('hex')};
     };
-    const speaking=collect().catch(error=>{record.voiceFailure=error;record.controller.abort();throw error;});speaking.catch(()=>{});
+    const voice=()=>{const work=collect().catch(error=>{record.voiceFailure=error;record.controller.abort();throw error;});work.catch(()=>{});return work;};
+    // A cold admission never pays for voice: TTS starts at once only when admission saw a running worker
+    // (capacity proof, session.warm) or this job's worker has already attested and been bound (the prewarm made it
+    // ready while the model answered). Otherwise it waits for ready, as before. ttsStartedBeforeReady books the risk.
+    const early=record.session.warm===true||record.workerReady===true;
+    mark(record,'tts_started_before_ready',early&&!record.workerReady?1:0);
+    let speaking=early?voice():null;
     try {
       at('worker-ready'); await record.session.ready();
       at('current'); await current(record);
     } catch(error) {if(record.voiceFailure){at('voice');throw record.voiceFailure;}throw error;}
     at('voice');
-    const voiced=await speaking;record.pcm=voiced.pcm;
+    const voiced=await (speaking??=voice());record.pcm=voiced.pcm;
     const frameCount=movingSpeechPcmFrameCount(record.pcm.length);
     if(record.idle)record.sequence=prepareMovingIdlePlan(record.idle,frameCount);
     const frames=Array.from({length:frameCount},(_,k)=>record.idle
@@ -534,7 +548,10 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
       const existing=warm.get(input.dealerId);
       if(existing&&existing.record.owner!==input.owner)return Promise.resolve(false);
       if(existing){warm.delete(input.dealerId);void discard(existing.record);}
-      const record=createRecord(input),entry={record};let phase='guard';
+      // 5/6: no GPU job beside an answer that still holds this dealer's worker (or is being admitted); the
+      // session's busy rule would refuse it anyway, and the question then makes its one attempt with the text.
+      if(active().some(other=>other.dealerId===input.dealerId&&!other.cancelled&&(!other.session||!other.released)))return Promise.resolve(false);
+      const record=createRecord(input),entry={record};let phase='guard';record.prewarm=true;
       warm.set(input.dealerId,entry);
       // Unused for too long, or its question was cancelled (request ended, owner superseded): stop the job.
       const expire=()=>{if(warm.get(record.dealerId)===entry){warm.delete(record.dealerId);void discard(record);}};
@@ -547,7 +564,9 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
           record.readying.catch(expire); // A worker that never becomes ready is released before the text arrives.
           return true;
         } catch(error) {
-          if(!record.discarded&&!record.signal.aborted)reportPreparation(error,phase,record,{prewarm:true});
+          // Before the admission, or busy beside another answer, the prepare's own single attempt reports it.
+          if(!record.discarded&&!record.signal.aborted&&record.admitting&&error?.code!=='generated_speech_session_busy')
+            reportPreparation(error,phase,record,{prewarm:true});
           await cancel(record);return false;
         }
       })();
@@ -567,19 +586,24 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
       else entry=null;
       try {validate(input,true);} catch(error) {if(entry)await discard(entry.record);throw error;}
       if(entry&&!sameRequest(entry.record,input)){await discard(entry.record);entry=null;}
-      let record=null,phase='guard';const at=value=>{phase=value;};
+      let record=null,phase='guard',fallbackKey=null;const at=value=>{phase=value;};
       try {
         if(entry){
           // A prewarm that never got its job submitted is gone; this question then admits as before.
           if(await entry.admitted&&!entry.record.cancelled&&!entry.record.signal.aborted){
-            record=entry.record;pending.add(record);
+            record=entry.record;pending.add(record);record.adopted=true;
             record.text=input.text;record.beforeCostly=input.beforeCostly;
             if(typeof input.onTiming==='function')record.onTiming=input.onTiming;
-            if(input.signal!==record.signal)follow(record,input.signal);
+            if(input.signal&&input.signal!==record.inputSignal)follow(record,input.signal);
           } else await discard(entry.record);
         }
+        // This question's prewarm reached the journal with its request id and stopped unused: the fallback is a new
+        // attempt (its own reservation, budget permitting) under a derived key; plan and descriptor keep the request id.
+        const key=spentKey(input);
+        if(!record&&(spent.get(key)??0)>now()&&ID.test(input.requestId+':p'))fallbackKey=input.requestId+':p';
+        spent.delete(key);
         mark(record??input,'warm_hit',record?1:0);
-        if(!record){record=createRecord(input);await admitRecord(record,at);}
+        if(!record){record=createRecord(input);if(fallbackKey)record.journalRequestId=fallbackKey;await admitRecord(record,at);}
         return await finishRecord(record,at);
       } catch(error) {
         reportPreparation(error,phase,record??{requestId:input.requestId});

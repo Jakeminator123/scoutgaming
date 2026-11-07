@@ -30,6 +30,8 @@ export async function completeChatWithSpeech({ request, status, owner, playerId,
   // Prepared while the model answers. The still-image stream reads only voice permissions and the dealer
   // reference. Moving speech (7 Nov 2026) also admits and submits its GPU job here, without text, so the
   // cold start overlaps the model; every paid step still passes fresh(). The text is bound by prepare.
+  // streamService exists only for a question that can get speech (acceptsSpeechStream, a registered profile and
+  // a lane); the runtime itself skips the prewarm when drift is Off or another answer holds the dealer's GPU.
   const warmKey = { dealerId: status.dealerId, owner, requestId: request.requestId };
   const warming = typeof streamService?.prewarm === 'function'
     ? Promise.resolve().then(() => streamService.prewarm({ ...warmKey, playerId, signal, beforeCostly: () => fresh(), onTiming })).catch(() => {}) : null;

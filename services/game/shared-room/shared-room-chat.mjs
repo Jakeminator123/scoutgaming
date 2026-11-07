@@ -170,13 +170,15 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
     // Chat latency (6 Nov 2026): one closed log line per delivered answer splits its time by step; durations only,
     // never text, ids or provider detail. Steps that did not run are absent.
     // Parallel speech (7 Nov 2026): prewarmMs is the GPU job's admission and submit while the model answers;
-    // workerReadyMs, ttsFirstByteMs and firstFrameMs count from the question's arrival; warmHit: the answer used the prewarm.
+    // workerReadyMs, ttsFirstByteMs and firstFrameMs count from the question's arrival; warmHit: the answer used the prewarm;
+    // ttsStartedBeforeReady: voice was paid for before the worker had attested (a warm worker only).
     const started = performance.now(), timing = {};
     let speechSettled; const speechDone = new Promise(resolve => { speechSettled = resolve; });
     const since = () => Math.round(performance.now() - started);
     const speechTiming = (stage, ms) => {
       if (stage === 'prewarm_ms' && Number.isSafeInteger(ms) && ms >= 0) timing.prewarmMs = ms;
       else if (stage === 'warm_hit') timing.warmHit = ms === 1;
+      else if (stage === 'tts_started_before_ready') timing.ttsStartedBeforeReady = ms === 1;
       else if (stage === 'worker_ready_ms') timing.workerReadyMs ??= since();
       else if (stage === 'tts_first_byte_ms') timing.ttsFirstByteMs ??= since();
       else if (stage === 'first_frame_ms') { timing.firstFrameMs ??= since(); speechSettled(); }

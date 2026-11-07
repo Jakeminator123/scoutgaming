@@ -705,3 +705,9 @@ test('parallel speech: the timing line carries prewarm, worker-ready, first PCM 
   assert.ok(line.firstFrameMs >= line.ttsFirstByteMs);
   assert.deepEqual(Object.keys(line).filter(key => !/Ms$/.test(key)).sort(), ['reaction', 'speech', 'warmHit'], 'durations and closed labels only');
 });
+
+test('parallel speech: a question that cannot get speech (no acceptsSpeechStream) never prewarms a GPU job', async t => {
+  const ports = speechPorts({ prewarm: true }), h = await fixture(t, { speech: ports.speech });
+  await frames(await h.post(ask())); await pause(10);
+  assert.equal(ports.calls.forContext.length, 0); assert.deepEqual(ports.calls.prewarm, []);
+});
