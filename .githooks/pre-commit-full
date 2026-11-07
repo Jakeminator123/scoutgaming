@@ -138,6 +138,7 @@ run_node_tests gameplay dealer-playback-variant test/rooms/dealer-playback-condi
 run_node_tests gameplay factory-filmed-profile test/presentation/filmed/factory-filmed-profile.mjs
 run_node_tests gameplay performance-contact test/presentation/runtime/performance-contact.mjs test/presentation/runtime/performance-player-source.mjs test/presentation/layout/actor-edge-blend.mjs test/presentation/runtime/table-audio.mjs
 run_node_tests gameplay dealer-reach test/presentation/layout/dealer-reach.mjs
+run_node_tests gameplay table-music test/presentation/runtime/table-music.mjs
 run_node_tests gameplay action-placement test/presentation/layout/action-placement.mjs
 run_node_tests gameplay generations-api test/media/generations-api.mjs
 run_node_tests gameplay native-partner-events test/presentation/runtime/native-partner-events.mjs test/presentation/runtime/native-observation-publisher.mjs
