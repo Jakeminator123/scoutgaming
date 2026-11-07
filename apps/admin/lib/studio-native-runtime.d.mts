@@ -9,7 +9,6 @@ export interface NativeStudioConfiguration {
 export function nativeStudioAdminConfiguration(env?: Record<string,string | undefined>): NativeStudioConfiguration | null;
 export function assertNativeStudioRequest(request: Request, config: NativeStudioConfiguration | null): void;
 export function withMovingSpeechDealers<T extends object>(readCatalog: () => Promise<T>, env: Record<string,string | undefined>): () => Promise<T & {movingSpeech:{dealerIds:string[]}}>;
-export function readAssistantDatabaseInventory(pool: {query(sql: string): Promise<{rows: {table_schema:string;table_name:string}[]}>}): ReturnType<NativeStudioRuntime['assistantDatabaseInventory']>;
 export interface NativeStudioRuntime {
   /** Server-only derived signer; never include in a client payload. */
   readonly speechReceiptKey: Uint8Array;
@@ -21,7 +20,6 @@ export interface NativeStudioRuntime {
   publicMediaResponse: PublicMediaResponse;
   /** Dealers with a moving bank here (movingDriftDealerIds); the project save refuses a new motion reference for others. */
   movingSpeechDealers(): string[];
-  assistantDatabaseInventory(): Promise<{source:string;partial:boolean;tables:{schema:string;name:string}[]}>;
   mutationTransaction<T>(work: () => Promise<T>): Promise<T>;
   validateProjectBindings?: (project: any) => Promise<void>;
   videoRegistry?: () => Promise<any>;

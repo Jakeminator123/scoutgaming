@@ -119,7 +119,7 @@ export function tableSnapshot({ version = 1, own = [], active = own.length > 0, 
 export function sharedRoomFixtureHtml(originalHtml, pageSelection) {
   let html = withSharedRoomEntry(decorateGameEntryHtml(originalHtml, pageSelection, { offline: true }), { enabled: true, selection: pageSelection })
     .replace(/<link\b[^>]*href="https?:\/\/[^>]*>/g, '');
-  for (const [from, to] of [['<script src="/admin-app/assistant-widget.js" defer></script>', ''], ['src="/shared-room-app.mjs"', 'src="/fixture.mjs"']]) {
+  for (const [from, to] of [['src="/shared-room-app.mjs"', 'src="/fixture.mjs"']]) {
     if (!html.includes(from)) throw Error(`shared-room fixture page: the game page no longer contains ${from}`);
     html = html.replace(from, to);
   }

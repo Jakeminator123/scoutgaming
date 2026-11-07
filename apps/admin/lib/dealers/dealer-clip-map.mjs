@@ -2,7 +2,7 @@
 // in the clip map's own words (fack, klippnamn, variant, längd, passning,
 // körregel, beskrivning och taggar). Read-only projection of the saved project
 // draft and the media registry: no URL, path, Blob key, hash or bytes, and
-// nothing here binds, publishes or plays a clip. Adminroboten reads it.
+// nothing here binds, publishes or plays a clip. The snabb chain's robot import (services/studio-worker) reads it.
 import { dealerMediaSlots, mediaUsage } from './dealer-media-library.mjs';
 import { DEALER_IMPORT_GROUPS, slotPresentation, supportedDealerImportSlots, dealerSlotStandard } from './dealer-import-catalog.mjs';
 import { registeredDealerIds } from '../../../../packages/presentation/contracts/dealer-identity.mjs';

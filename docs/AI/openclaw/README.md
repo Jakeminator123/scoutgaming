@@ -141,12 +141,12 @@ Jakobs beslut 2026-11-05: OpenClaw ska kunna ställas in i Admin
   dem. Publiceringen fryser profilen. Director får den som `context.persona`
   och talrollen som `status.persona`, alltid som data och aldrig som
   systemtext ([produkttalet](PRODUCT-SPEECH-DEPLOYMENT-SV.md#dealerpersona)).
-- **Systemförståelse.** Adminrobotens läskälla `clips`
+- **Systemförståelse.** Klippkartans läsning
   ([dealer-clip-map.mjs](../../../apps/admin/lib/dealers/dealer-clip-map.mjs))
   ger en rad per aktivt blackjackklipp: fack, klippnamn, standard eller variant,
   valsätt, körregel, uppmätt längd, passning, sparad beskrivning och taggar.
-  Läskällan `dealers` bär personligheten. OpenClaw-läget får läsa just de två
-  källorna; inga filvägar, hashar eller URL:er lämnas ut.
+  Adminroboten som läste den togs bort 7 november 2026; i dag läser snabbkedjans
+  import den. Inga filvägar, hashar eller URL:er lämnas ut.
 - **Styrning efter beskrivning.**
   [clip-direction.mjs](../../../packages/presentation/contracts/clip-direction.mjs)
   tolkar ord som "lugn", "glad" eller "snabb giv" mot sparade fakta: taggar ur
@@ -180,9 +180,9 @@ ordningen tolerant läsare → deploy → skrivare
    Spelmotorns och Director-tjänstens profilläsare
    (`normalizeDealerPersonaProfile`) måste vara toleranta och deployade före
    Admins skrivare. Fasta regler går fortsatt först.
-3. **Granskade förslag från Adminroboten.** Åtgärder för personlighet och
-   klippbeskrivning med samma förhandsgranskning, separata bekräftelse och CAS
-   som övriga åtgärder; värdet behöver ett längre fält än dagens 180 tecken.
+3. **Granskade förslag för personlighet och klippbeskrivning.** Adminroboten,
+   som skulle bära dem, togs bort 7 november 2026; förslagen behöver en ny
+   ingång med förhandsgranskning, separat bekräftelse och CAS.
 4. **Taggar i spelbordets urval.** Körregelns taggar i vilans
    kandidatetikett först efter visuell acceptans i preview. I dag får Director
    bara den sparade beskrivningen.

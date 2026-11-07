@@ -163,7 +163,7 @@ test('retired AI documents reach their resource across flags and mounts without 
       assert.equal(legacyStudioDocumentHref(bodyRequest,{basePath}),null);
       assert.equal(middleware(bodyRequest).headers.has('location'),false);
     }
-    for (const section of ['/openclaw/extra','/operator-chat/extra','/api/openclaw/admin','/api/assistant']) {
+    for (const section of ['/openclaw/extra','/operator-chat/extra','/api/openclaw/admin']) {
       assert.equal(middleware(new Request(config.publicOrigin+basePath+section,{headers})).headers.has('location'),false);
     }
   }
