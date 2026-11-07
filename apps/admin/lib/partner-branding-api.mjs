@@ -17,6 +17,8 @@ import { partnerAllow } from './partner-assignment.mjs';
 import { mergeOperatorMaterialsForPublication, operatorMaterialFingerprint, presentationFits, publicationRooms } from './operator-material-publication.mjs';
 import { encodePresentationPackage } from '../../../packages/presentation/server/presentation-package.mjs';
 import { isExtendedPresentationEnvelope } from '../../../packages/presentation/server/presentation-storage.mjs';
+import { retainedRoomGameMaterial } from '../../../packages/presentation/server/room-game-publication.mjs';
+import { isNativeRoomMaterial } from '../../../packages/presentation/contracts/native-room-filmed-planning.mjs';
 
 // canonicalBranding in operator-store accepts any plain object within
 // 8000 bytes, 200 nodes and depth 6. It has no key whitelist.
@@ -84,7 +86,7 @@ export async function cleanBrandingDraft(draft,pack,source) {
 // materials: optional store of the company's own material (Bolagets eget
 // material), read before SQL; the write context supplies the same store on its
 // locked client. Without it every branding publication keeps the frozen package.
-export function createPartnerBrandingApi({ store, readProject, readAdministration, withWriteContext, materials } = {}) {
+export function createPartnerBrandingApi({ store, readProject, readAdministration, withWriteContext, materials, roomGameConfigs } = {}) {
   if (typeof store?.getCurrentPackage !== 'function' || typeof store?.publishPackage !== 'function' || typeof readProject !== 'function') fail(503);
   async function savedProject() {
     try {
@@ -129,16 +131,49 @@ export function createPartnerBrandingApi({ store, readProject, readAdministratio
   // or the package rooms would no longer match `tables` and read as a corrupt package (503).
   const roomPackage=(pack,room)=>({...pack,tables:[room.id],rooms:pack.rooms?.filter(row=>row.id===room.id)??null});
   const cleanDraft=(draft,pack,source=store)=>cleanBrandingDraft(draft,pack,source);
+  // The dealers "Publicera materialval" can switch a room to: J08's own rule (retainedRoomGameMaterial) against the
+  // room's published settings, with only the dealer changed. It needs native material that re-resolves from the frozen
+  // version (the dealer's clips and approved speech). Without the settings reader, or when anything cannot be read,
+  // no dealer is offered and a dealer change goes to the full publication.
+  async function materialDealers(pack,rooms,dealerChoices,source) {
+    const bound=rooms.filter(room=>roomGame(room)==='blackjack'&&typeof pack.branding?.roomGameConfigVersions?.[room.id]==='string'
+      &&(dealerChoices[room.id]??[]).length>1);
+    if(typeof roomGameConfigs!=='function'||!bound.length)return {};
+    let bodies;
+    try{bodies=await roomGameConfigs(bound.map(room=>[room.id,pack.branding.roomGameConfigVersions[room.id]]));}catch{return {};}
+    const presentation=readPackagePresentation(pack),sources=new Map([[pack.revision,pack]]),result={};
+    const loadSource=async revision=>{if(!sources.has(revision))sources.set(revision,await source.getPackage(pack.operatorId,revision)??null);return sources.get(revision);};
+    for(const room of bound){
+      const existing=bodies?.get?.(room.id),nextRoom=pack.rooms?.find(row=>row.id===room.id)??room,dealers=[];
+      if(!isNativeRoomMaterial(existing?.material))continue;
+      for(const dealer of dealerChoices[room.id]){
+        const overrides=plainObject(pack.branding.roomOverrides)?pack.branding.roomOverrides:{};
+        const next={...pack,branding:{...pack.branding,roomOverrides:{...overrides,[room.id]:{...(overrides[room.id]??{}),dealer}}}};
+        try{
+          // null (the dealer it already plays) keeps its settings: also publishable.
+          await retainedRoomGameMaterial({id:room.id,version:pack.branding.roomGameConfigVersions[room.id],existing,loadSource,current:pack,
+            next,room:nextRoom,presentation});
+          dealers.push(dealer);
+        }catch{/* J08 would refuse this dealer here. */}
+      }
+      result[room.id]=dealers;
+    }
+    return result;
+  }
   async function state(operatorId,source=store,document=null) {
     requireDraftStore(source);
     const pack=await load(operatorId,source),draft=await source.getBrandingDraft(operatorId);
     document??=await administrationSnapshot();
     const history=await source.listPackages(operatorId,{limit:20});
+    const rooms=roomList(pack,document);
+    const roomDealerChoices=Object.fromEntries(rooms.map(room=>[room.id,choices(roomPackage(pack,room),readPackagePresentation(pack),document)[room.presentationLaneId]]));
+    const dealers=await materialDealers(pack,rooms,roomDealerChoices,source);
     return {...await present(pack,document),branding:publicEditableBranding(pack.branding),draft:await cleanDraft(draft,pack,source),
       draftRevision:draft?.revision??0,history:history.map(row=>({revision:row.revision,publishedAt:row.publishedAtMs,branding:publicEditableBranding(row.branding)})),
-      roomDealerChoices:Object.fromEntries(roomList(pack,document).map(room=>[room.id,choices(roomPackage(pack,room),readPackagePresentation(pack),document)[room.presentationLaneId]])),
-      rooms:roomList(pack,document).map(room=>({id:room.id,label:room.name,presentationLaneId:room.presentationLaneId,game:roomGame(room),
-        ...(roomGame(room)==='blackjack'&&typeof pack.branding?.roomGameConfigVersions?.[room.id]==='string'?{materialPublishable:true}:{})}))};
+      roomDealerChoices,
+      rooms:rooms.map(room=>({id:room.id,label:room.name,presentationLaneId:room.presentationLaneId,game:roomGame(room),
+        ...(roomGame(room)==='blackjack'&&typeof pack.branding?.roomGameConfigVersions?.[room.id]==='string'?{materialPublishable:true}:{}),
+        ...(dealers[room.id]?.length?{materialDealers:dealers[room.id]}:{})}))};
   }
   function assertEditable(branding) {
     if(!plainObject(branding)||Object.keys(branding).some(key=>!PARTNER_BRANDING_FIELDS.includes(key)&&key!=='roomOverrides'))fail(422);
@@ -342,7 +377,8 @@ export function createPartnerBrandingApi({ store, readProject, readAdministratio
           const room=roomList(pack,document).find(row=>row.id===input.roomId&&roomGame(row)==='blackjack');
           if(!room)fail(404);
           if(typeof pack.branding?.roomGameConfigVersions?.[room.id]!=='string')fail(409);
-          if(!isRoomMaterialChange(pack.branding,draft.branding,room.id))fail(422);
+          // J08 under the lock decides whether the new dealer's material re-resolves (422 otherwise).
+          if(!isRoomMaterialChange(pack.branding,draft.branding,room.id,{dealers:true}))fail(422);
         }
         const brandingFor=source=>validateDraft(source,draft.branding,document,adminChoices);
         const branding=input.action==='publish'

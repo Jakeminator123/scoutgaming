@@ -114,8 +114,11 @@ export function PartnerAppearance({initial, apiBase, operatorSlug, language = 's
   const canPublish = editable && reviewValid && Boolean(review?.changes.length || hiddenTableChanges);
   // What the primary action would publish: the saved draft against live, or the local edits against live.
   const pending = appearanceChangeCount(dirty ? branding : appearanceDraftBranding(server), server.branding);
-  const materialPublication = publication === 'room' && adminChoices && room?.materialPublishable === true
-    && isRoomMaterialChange(server.branding, dirty ? branding : server.draft?.branding ?? server.branding, roomId);
+  const materialDraft = dirty ? branding : server.draft?.branding ?? server.branding;
+  const materialRoom = publication === 'room' && adminChoices && room?.materialPublishable === true;
+  // A dealer change is narrow only for dealers the server found J08 can switch to (materialDealers).
+  const materialPublication = materialRoom && isRoomMaterialChange(server.branding, materialDraft, roomId, {dealers: room?.materialDealers ?? []});
+  const dealerNeedsFull = materialRoom && !materialPublication && isRoomMaterialChange(server.branding, materialDraft, roomId, {dealers: true});
   const endpoint = `${apiBase}/branding?operator=${encodeURIComponent(operatorSlug)}`;
   const labelOf = (value: string|null) => {
     if (value === null) return t('Standard','Default');
@@ -447,6 +450,7 @@ export function PartnerAppearance({initial, apiBase, operatorSlug, language = 's
     {workbench}
     {publication==='room'&&<p className={styles.hint}>{materialPublication
       ?t('Spara och publicera materialvalen här. De gäller bara detta spelbord.','Save and publish the material choices here. They apply only to this table.')
+      :dealerNeedsFull?t('Den nya dealern publiceras med spelbordets fullständiga publicering, eftersom det inte är bekräftat att dealerns klipp och godkända tal finns i den publicerade versionen. Spara här och publicera spelbordet i raden under flikarna.','The new dealer is published with the table’s full publication, because it is not confirmed that the dealer’s clips and approved speech are in the published version. Save here and publish the table in the row below the tabs.')
       :t('Spara dina val här. Publicera spelbordet i raden under flikarna när det är klart.','Save your choices here. Publish the table in the row below the tabs when it is ready.')}</p>}
     <div className={styles.saveBar}><p className={styles.statusLine} role="status" aria-live="polite">{statusText}</p>{actions}</div>
     {children ? <details className={styles.gameSettings}><summary>{t('Spelinställningar','Game settings')}</summary>{children}</details> : null}
