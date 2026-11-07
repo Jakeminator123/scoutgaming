@@ -25,7 +25,7 @@ const ready=(value,options={})=>tableStandardFor({dealerId:'orbit',project:value
 
 test('the standard bank names bord A by its bytes and nothing beside it; Dragan has none',()=>{
   const standard=registeredTableStandard(STANDARD_BANK);
-  assert.deepEqual(standard,{tableSha256:'dd38731ee53958f01f1ab7ddc480bb64a803815b505cadb8c7291fcaa052787a',label:OLIVE_LABEL});
+  assert.deepEqual(standard,{tableSha256:'9b5cd545387065a3a13559eaf41d90aba30963a805b5bc1b48753b07dd0ac0c8',label:OLIVE_LABEL});
   assert.equal(standard.tableSha256,STANDARD_J3_MANIFEST.sha256);
   assert.equal(filmBankLabel(STANDARD_BANK),'Standard');
   assert.equal(registeredTableStandard('kevin-dragan-f15b2af1'),null);assert.equal(registeredTableStandard('okänd'),null);

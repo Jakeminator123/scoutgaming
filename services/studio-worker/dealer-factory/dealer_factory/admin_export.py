@@ -94,7 +94,7 @@ def readme_text(name: str, admin_id: str, clips: int, speech: list[str], has_pro
         ("  6. Landningar: välj filmed_profile.json och klicka Importera profil (kräver spelmotor med capability v35)." if has_profile else
          "  6. Filmad profil saknas: kör Bara split/QA och exportera om före import av landningar."),
         "     Koppla för delat bord på Klippkarta och spara. Importen ger inget visuellt godkännande.",
-        ("  7. Godkänn tal ×10 (Röst & tal) och välj standard per replik i talfacken." if declarations else "  7. (Tal: efter talklippen.)"),
+        ("  7. Talen godkänns automatiskt vid Mät speltid; välj standard per replik i talfacken." if declarations else "  7. (Tal: efter talklippen.)"),
         "  8. Kontrollera spelbordets dealer och utseende, granska uppspelningen och publicera spelbordet i Admin.",
         "",
         "Kontroll före Admin (valfri, kräver node + scoutgaming-repot): appens knapp 'Kontrollera mot repot'.",

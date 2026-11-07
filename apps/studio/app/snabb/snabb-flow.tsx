@@ -4,7 +4,7 @@
 import { type ChangeEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import styles from './snabb.module.css';
 import {
-  SNABB_STATUS_TEXT, SnabbRequestError, cancelSnabbChain, createSnabbChain, listSnabbChains, omgorSnabbKlipp, paidCredits, proceedSnabbChain, readSnabbChain,
+  SNABB_STATUS_TEXT, SnabbRequestError, cancelSnabbChain, createSnabbChain, listSnabbChains, omgorSnabbKlipp, paidCredits, tillbordSaknas, proceedSnabbChain, readSnabbChain,
   readSnabbJournal, readSnabbPlan, requestSnabbLobbyMedia, snabbAdminLinks, snabbArtifactBlob, snabbArtifactUrl, snabbStepError, uploadSnabbPhoto,
   type SnabbChain, type SnabbJournal, type SnabbOmgorFack, type SnabbOmgorKostnad, type SnabbPlan, type SnabbStep,
 } from '../../lib/snabb/client.mjs';
@@ -302,10 +302,13 @@ function Previews({ chain, journals }: { chain: SnabbChain; journals: Record<str
   const dealer = chain.steg[2].job, files = dealer ? journals[dealer.id]?.artifacts ?? [] : [];
   const reference = dealer && files.some(row => row.name === 'referensbild.png');
   const rest = dealer && files.some(row => row.name === 'vila.mp4');
+  // Dealer kommer in / går ut i helfigur (grön skärm, 16:9): visas när dealersteget levererade dem.
+  const scen = (['till-bord.mp4', 'fran-bord.mp4'] as const).filter(name => files.some(row => row.name === name));
   return <div className={styles.previews}>
     <Portrait chain={chain} journals={journals} />
     {reference && dealer && <img className={styles.portrait} src={snabbArtifactUrl(dealer.id, 'referensbild.png')} alt={`${chain.etikett} vid bordet`} />}
     {rest && dealer && <VideoPreview jobId={dealer.id} name="vila.mp4" label={`${chain.etikett} i vila`} />}
+    {dealer && scen.map(name => <VideoPreview key={name} jobId={dealer.id} name={name} label={`${chain.etikett} ${name === 'till-bord.mp4' ? 'kommer in' : 'går ut'}`} />)}
   </div>;
 }
 
@@ -357,12 +360,14 @@ function OmgorStatus({ chain }: { chain: SnabbChain }) {
 }
 
 // Gör om eller lägg till ett klipp i taget: välj fack, se kostnaden, skicka. Inget betalt startar före Skicka.
-function OmgorPanel({ chain, onQueued }: { chain: SnabbChain; onQueued: (chain: SnabbChain) => void }) {
+function OmgorPanel({ chain, journals, onQueued }: { chain: SnabbChain; journals: Record<string, SnabbJournal>; onQueued: (chain: SnabbChain) => void }) {
   const [valt, setValt] = useState<SnabbOmgorFack | null>(null);
   const [kostnad, setKostnad] = useState<SnabbOmgorKostnad | null>(null);
   const [busy, setBusy] = useState('');
   const [fel, setFel] = useState('');
   const fack = chain.omgorFack ?? [];
+  // Dealer kommer in / går ut är alltid med; ett par som inte godkändes visas som saknat och kan göras om här.
+  const dealerJob = chain.steg[2]?.job, saknas = dealerJob ? tillbordSaknas(journals[dealerJob.id]) : null;
   if (!fack.length) return null;
   const grupper = chain.omgorGrupper ?? { vila: 'Vila och gester', bordet: 'Till och från bordet', giv: 'Giv och kort' };
   async function choose(row: SnabbOmgorFack) {
@@ -380,6 +385,7 @@ function OmgorPanel({ chain, onQueued }: { chain: SnabbChain; onQueued: (chain: 
   return <section className={styles.recent} aria-label="Gör om ett klipp">
     <h2>Gör om ett klipp</h2>
     <p className={styles.hint}>Välj ett klipp. Bara det klippet görs om, och resten av dealern är kvar som den är. En gest som saknas läggs till.</p>
+    {saknas?.length ? <p className={styles.alert} role="status">Dealern {saknas.length === 2 ? 'kommer in och går ut' : saknas[0] === 'till bord' ? 'kommer in' : 'går ut'} saknas. Gör om det under Till och från bordet.</p> : null}
     {valt && <div className={styles.confirm} role="group" aria-label="Bekräfta">
       <p>{valt.rubrik}: {kostnad ? `kostar högst ${nf(kostnad.hogst)} credits (${usd(kostnad.hogst)})` : 'räknar kostnaden…'}</p>
       <button type="button" className={styles.primary} disabled={!kostnad || Boolean(busy)} onClick={send}>{busy === 'skicka' ? 'Skickar…' : 'Skicka'}</button>
@@ -392,7 +398,7 @@ function OmgorPanel({ chain, onQueued }: { chain: SnabbChain; onQueued: (chain: 
         <summary>{grupper[grupp]}</summary>
         <ul>{rows.map(row => <li key={row.klipp}>
           <button type="button" className={styles.recentRow} disabled={Boolean(busy)} aria-pressed={valt?.klipp === row.klipp} onClick={() => choose(row)}>
-            <span>{row.rubrik}</span><span className={styles.chip}>Gör om</span>
+            <span>{row.rubrik}</span>{row.klipp === 'tillbord' && saknas?.length ? <span className={styles.chip} data-status="fel">Saknas</span> : null}<span className={styles.chip}>Gör om</span>
           </button>
         </li>)}</ul>
       </details> : null;
@@ -427,7 +433,7 @@ function DoneView({ chain, journals, onNew, onQueued }: { chain: SnabbChain; jou
     {!chain.prov && lobby && <p className={styles.hint}>{lobby === 'klar' ? 'Lobbybild och lobbyloop är gjorda ur vilan.' : 'Lobbybild och lobbyloop kunde inte göras nu; de görs när dealern sparas i Admin.'}</p>}
     <OmgorStatus chain={chain} />
     <ol className={styles.steps}>{chain.steg.map(step => <StepRow key={step.steg} step={step} journal={step.job ? journals[step.job.id] : undefined} />)}</ol>
-    {!chain.prov && <OmgorPanel chain={chain} onQueued={onQueued} />}
+    {!chain.prov && <OmgorPanel chain={chain} journals={journals} onQueued={onQueued} />}
     <div className={styles.actions}>
       {chain.prov
         ? <button type="button" className={styles.primary} onClick={onNew}>Gör en ny dealer</button>

@@ -3224,3 +3224,94 @@ test('a taken place warms the deal takes of a studio copy whose profile keys its
   player.loading()[0].finish(); assert.equal(await ready, true);
   assert.equal(shas(player.warming).includes(other.sha256), false, 'a box not taken loads nothing');
 });
+
+// Kevin's landing (K app.js:138-148, :419-431 on kevin-staging): an idle film near its VILA end runs to its last frame,
+// a little faster, before the deal or the line; the next film starts on that frame. Further from the end, or on a hard
+// event (a disconnect, a hidden tab, the table released again), it is cut as before.
+const landingTick = (ms = 0) => new Promise(resolve => setTimeout(resolve, ms));
+const landingIdle = { id: 'bound', fileName: 'idle.mp4', sha256: 'a'.repeat(64) };
+const landingElement = currentTime => ({ duration: 2, currentTime, playbackRate: 1, paused: false, ended: false, seeking: false });
+for (const patch of [{ action: true }, { speech: true, ready: false }])
+  test(`an idle film near its VILA end lands faster before the next film, which starts on its last frame (${Object.keys(patch)[0]})`, async t => {
+    const f = await controllerFixture(t, { dealerId: 'dragan', ownIdle: landingIdle });
+    f.controller.start(); await landingTick(5);
+    const idle = f.jobs[0], element = landingElement(1.5); idle.options.onVideo(element);
+    f.controller.state(patch);
+    assert.equal(idle.options.signal.aborted, false, 'the gesture is not cut');
+    assert.equal(element.playbackRate, 1.5, '0.5 s left: 1.5x, so it lands in 333 ms');
+    const result = f.controller.present(patch.action ? source : { type: 'speak', line: 'goodluck' }); await landingTick(20);
+    assert.equal(f.jobs.length, 1, 'the next film waits for the idle film\'s last frame');
+    idle.resolve(); await landingTick(10);
+    assert.equal(f.jobs.length, 2); assert.notEqual(f.jobs[1].take.media.sha256, landingIdle.sha256);
+    assert.equal(idle.options.signal.aborted, false, 'it ended on its own last frame');
+    f.jobs[1].resolve(); assert.equal(await result, true);
+  });
+
+test('an idle film too far from its VILA end is cut as before', async t => {
+  const far = await controllerFixture(t, { dealerId: 'dragan', ownIdle: landingIdle });
+  far.controller.start(); await landingTick(5);
+  const element = landingElement(.5); far.jobs[0].options.onVideo(element);
+  far.controller.state({ action: true });
+  assert.equal(far.jobs[0].options.signal.aborted, true, '1.5 s left would need 750 ms at 2x: cut');
+  assert.equal(element.playbackRate, 1);
+});
+
+test('a landing never holds the next film past its limit', async t => {
+  const stuck = await controllerFixture(t, { dealerId: 'dragan', ownIdle: landingIdle });
+  stuck.controller.start(); await landingTick(5);
+  stuck.jobs[0].options.onVideo(landingElement(1.95)); stuck.controller.state({ action: true });
+  const started = Date.now(), result = stuck.controller.present(source); await landingTick(20);
+  assert.equal(stuck.jobs.length, 1);
+  while (stuck.jobs.length < 2 && Date.now() - started < 1000) await landingTick(10);
+  assert.equal(stuck.jobs[0].options.signal.aborted, true, 'the missing end is cut at the hard limit');
+  assert.ok(Date.now() - started < 400, 'the planned 33 ms plus the 100 ms grace, never the 8 s watchdog');
+  assert.equal(stuck.jobs.length, 2); stuck.jobs[1].resolve(); assert.equal(await result, true);
+});
+
+for (const [name, cut] of [['a disconnect', f => f.controller.state({ action: true, speech: false, command: 'shared-disconnect' })],
+  ['a hidden tab', f => { f.controller.state({ action: true }); f.setHidden(true); }],
+  ['the table released again', f => { f.controller.state({ action: true }); f.controller.state({ action: false }); }]])
+  test(`a hard event cuts a landing idle film at once: ${name}`, async t => {
+    const f = await controllerFixture(t, { dealerId: 'dragan', ownIdle: landingIdle });
+    f.controller.start(); await landingTick(5);
+    f.jobs[0].options.onVideo(landingElement(1.8)); cut(f);
+    assert.equal(f.jobs[0].options.signal.aborted, true);
+  });
+
+// A film waiting for the landing belongs to the serial it was asked under: a hard stop while it waits ends the wait,
+// and the waiting film never starts under the newer serial.
+for (const [name, cut] of [['a hidden tab', f => f.setHidden(true)],
+  ['a disconnect', f => f.controller.state({ action: true, speech: false, command: 'shared-disconnect' })]])
+  test(`a hard stop while the next film waits for the landing starts no film: ${name}`, async t => {
+    const f = await controllerFixture(t, { dealerId: 'dragan', ownIdle: landingIdle });
+    f.controller.start(); await landingTick(5);
+    const idle = f.jobs[0]; idle.options.onVideo(landingElement(1.5));
+    f.controller.state({ action: true });
+    const result = f.controller.present(source); await landingTick(20);
+    assert.equal(f.jobs.length, 1, 'the next film waits for the landing');
+    cut(f); await landingTick(20);
+    assert.equal(idle.options.signal.aborted, true, 'the hard stop cuts the landing');
+    assert.equal(f.jobs.length, 1, 'the waiting film does not start');
+    await result;
+    assert.equal(f.jobs.length, 1);
+  });
+
+// Kevin's glide (K app.js:236-249, :300-307 on kevin-staging): a take a little behind the table clock plays faster until
+// it is in phase instead of seeking (a held picture, then a jump). The rate is set when the glide begins and when it is
+// in phase, never on every frame. Far behind it still seeks.
+test('a take a little behind the table clock glides into phase by its contact frame; far behind it still seeks', async t => {
+  const { media, host } = filmFixture(t); let clock = 0;
+  const result = playLocalFilm({ host, src: '/glide', playbackRate: 1.2, clockTime: () => clock, contactTime: 2, onFrame() {} });
+  const video = media[0]; video.duration = 2.75; video.emit('playing');
+  let rate = video.playbackRate, sets = 0;
+  Object.defineProperty(video, 'playbackRate', { get: () => rate, set: value => { rate = value; sets++; } });
+  assert.equal(rate, 1.2);
+  clock = .3; video.frame(0);
+  assert.equal(video.currentTime, 0, 'no seek: no held picture, no jump');
+  const glide = rate / 1.2; assert.ok(glide > 1 && glide <= 1.25, String(glide));
+  assert.ok(Math.abs(2 / glide - (2 - .3)) < 1e-9, 'in phase when the clock reaches the contact frame');
+  clock = .5; video.frame(.25); clock = .7; video.frame(.5); assert.equal(sets, 1, 'the rate is set once, not every frame');
+  clock = 1; video.frame(.99); assert.equal(rate, 1.2, 'in phase: the take\'s own rate again'); assert.equal(sets, 2);
+  clock = 2; video.frame(1.2); assert.equal(video.currentTime, 2, '0.8 s behind: seek as before'); assert.equal(sets, 2);
+  clock = 3; video.frame(2.1); assert.deepEqual(await result, { completed: true });
+});

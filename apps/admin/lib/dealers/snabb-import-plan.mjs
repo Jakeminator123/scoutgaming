@@ -14,7 +14,7 @@ import { validateDealerSourceFit } from '../../../../packages/presentation/contr
 import { SCENE_TRANSITION_COMPOSITING, SCENE_TRANSITION_PLANE, SCENE_TRANSITION_SITUATIONS, isSceneTransitionEvent } from '../../../../packages/presentation/contracts/scene-transitions.mjs';
 import { filmedTakePlacement } from '../../../../packages/presentation/contracts/filmed-bank-bindings.mjs';
 import { NATIVE_ROOM_SPEECH_SLOTS } from '../../../../packages/presentation/contracts/native-room-game-budget.mjs';
-import { MAX_IDLE_VARIANTS } from '../../../../packages/presentation/runtime/idle-policy.mjs';
+import { MAX_IDLE_VARIANTS, validateIdlePolicy } from '../../../../packages/presentation/runtime/idle-policy.mjs';
 
 export const SNABB_LEVERANS_SCHEMA = 'snabb-leverans/1';
 /** Leveransens JSON-filer: relativ sökväg i dealerns mapp → namn i jobbets mapp (samma tabell som workerns leverans.mjs). */
@@ -86,6 +86,25 @@ export function snabbLeveransIndex(leverans) {
 // --- Planen (ren funktion; samma regler som robot-import.mjs) ----------------------------------------
 const ADMIN_AUTOMATIC = Object.freeze({ averageEveryMs: 25000, jitterMs: 5000, cooldownMs: 15000, maxPerMinute: 3 });
 const VILA_USES = ['automatic', 'manual', 'openclaw'];
+/**
+ * Vilosekvensen (vila.json rotation, workerns dealer.mjs VILA_SEKVENS): med rotation överst blir vilopolicyn en rotation
+ * (packages/presentation/runtime/idle-rotation.mjs: viktat urval, aldrig samma två gånger, huvudrörelser sällan,
+ * variationsminne) i stället för grundloop plus schemalagda varianter. Varje rad bär sin plats: vikt 1–100, fas (any,
+ * bets eller decide; decide = väntbit medan spelaren bestämmer sig), head (rör huvudet) och calm (lugn nog för beslutet).
+ * Alla viloklipp går från VILA till VILA. En automatisk rad utan plats får SEKVENS_REST; en manuell rad står utanför
+ * sekvensen (registreras men spelas aldrig av sig själv).
+ */
+const SEKVENS_FALT = ['weight', 'phase', 'head', 'calm'];
+export const SEKVENS_REST = Object.freeze({ weight: 5, phase: 'any', head: false, calm: false });
+function sekvensRad(value, at, problem) {
+  if (!isObject(value) || Object.keys(value).some(key => !SEKVENS_FALT.includes(key)) || !SEKVENS_FALT.every(key => Object.hasOwn(value, key))
+    || !Number.isFinite(value.weight) || value.weight <= 0 || value.weight > 100 || !['any', 'bets', 'decide'].includes(value.phase)
+    || typeof value.head !== 'boolean' || typeof value.calm !== 'boolean' || (value.head && (value.phase !== 'any' || value.calm))) {
+    problem(`vila.json ${at}: rotation ska vara {weight 1–100, phase any|bets|decide, head, calm}; en huvudrörelse har fasen any och är inte lugn`);
+    return null;
+  }
+  return { weight: value.weight, phase: value.phase, head: value.head, calm: value.calm };
+}
 
 export function checkedDealer(dealer) {
   if (!isObject(dealer) || !isDealerId(dealer.id)) invalid('Dealer-id ska vara små bokstäver/siffror med bindestreck, högst 40 tecken.');
@@ -133,6 +152,10 @@ export function planSnabbImport({ dealer, leverans, klippkarta, vila = null, fil
 
   const factoryVersion = String(dealerManifest?.tool ?? '').match(/(\d+\.\d+\.\d+)/)?.[1] ?? '?';
   const NOTES = `Dealer Factory v${factoryVersion}, profil ${KK.profileId}. Ingen visuell acceptans.`;
+  // Ankarbilder (snabbläget, studio-worker lib/ankare.mjs): klippkartans ankrad: true på klipp vars ruta 0 och sista ruta är
+  // dealerns ankarbild för sin pose. Upplysning i klippets anteckning; binder inget.
+  const ANKRADE = new Set([...KK.clips.filter(c => c?.ankrad === true).map(c => c.sha256), ...(KK.gesture?.ankrad === true ? [KK.gesture.sha256] : [])]);
+  const notesFor = sha256 => (ANKRADE.has(sha256) ? `${NOTES} Ankrad: börjar och slutar i dealerns ankarbild.` : NOTES);
   const prefix = new RegExp(`^${String(KK.dealer ?? D.id).replace(/[^a-z0-9-]/gi, '')}_`);
   const clipName = file => file.replace(prefix, '').replace(/\.mp4$/, '');
   // Utan mapp ligger klippet i admin_export/klipp/, annars i <folder>/; gesterna i gest/ (samma som leverans.mjs).
@@ -148,7 +171,7 @@ export function planSnabbImport({ dealer, leverans, klippkarta, vila = null, fil
     // Dealer kommer in / går ut (transition.scene) har ingen poskedja: ett helscensklipp är opakt, ett dealerplansklipp
     // på grön skärm har dealerns gröna nyckel.
     const scene = isSceneTransitionEvent(c.eventId);
-    return { label: `${D.label} · ${clipName(c.file)} · ${c.sha256.slice(0, 8)}`.slice(0, 120), notes: NOTES, dealerId: D.id, kind, eventId: c.eventId,
+    return { label: `${D.label} · ${clipName(c.file)} · ${c.sha256.slice(0, 8)}`.slice(0, 120), notes: notesFor(c.sha256), dealerId: D.id, kind, eventId: c.eventId,
       situation: c.situation ?? '', role: ['i', 'v', 'iv'].includes(c.variant) ? 'alternative' : 'standard', playback: 'once',
       compositing: scene && !scenePlaneClip(c) ? { ...SCENE_TRANSITION_COMPOSITING } : { ...DEFAULT_DEALER_COMPOSITING }, ...(kind === 'action' && !scene ? { startPose: c.startPose, endPose: c.endPose } : {}) };
   }
@@ -159,6 +182,10 @@ export function planSnabbImport({ dealer, leverans, klippkarta, vila = null, fil
   const behaviourWords = file => clipName(file).replace(/^(?:vila|idle)_/, '').replace(/_\d+$/, '').replace(/[-_]+/g, ' ').trim().slice(0, 80);
   function vilaItem({ file, rel, sha256, size, frames, role, row = {}, at, v3Manifest = null }) {
     const use = role === 'variant' ? (row.use ?? 'automatic') : null;
+    // Platsen i vilosekvensen (bara när vila.json har rotation): radens egen, en automatisk rad utan plats SEKVENS_REST.
+    const rotation = !VILA.rotation || role !== 'variant' || use === 'manual' ? null
+      : row.rotation !== undefined ? sekvensRad(row.rotation, at, problem) : { ...SEKVENS_REST };
+    if (row.rotation !== undefined && !VILA.rotation) warning(`vila ${at}: rotation gäller bara när vila.json har rotation och läses inte`);
     if (role === 'variant' && !VILA_USES.includes(use)) problem(`vila ${at}: use ${use}; importen binder automatic, manual eller openclaw`);
     const description = String(row.description ?? (role === 'variant' ? behaviourWords(file) : '')).trim();
     if (description.length > 80 || /[\u0000-\u001f\u007f-\u009f]/.test(description)) problem(`vila ${at}: description högst 80 tecken utan kontrolltecken`);
@@ -167,20 +194,26 @@ export function planSnabbImport({ dealer, leverans, klippkarta, vila = null, fil
     if (row.automatic !== undefined && use !== 'automatic') warning(`vila ${at}: automatic gäller bara use "automatic" och läses inte`);
     for (const key of ['startPose', 'endPose']) if (row[key] !== undefined && row[key] !== 'VILA') problem(`vila ${at}: ${key} ska vara VILA`);
     const sha = SHA.test(sha256 ?? '') ? sha256 : '0'.repeat(64);
-    return { key: `vila:${file}`, rel, sha256: sha, size, frames, fps: 24, slotId: 'idle.ready/', variant: null, vila: role, use, automatic, description, v3Manifest,
+    return { key: `vila:${file}`, rel, sha256: sha, size, frames, fps: 24, slotId: 'idle.ready/', variant: null, vila: role, use, automatic, description, v3Manifest, rotation,
       classification: { label: `${D.label} · ${clipName(file)} · ${sha.slice(0, 8)}`.slice(0, 120),
-        notes: `${NOTES}${description ? ` Vila: ${description}` : ''}`.slice(0, 1500), dealerId: D.id, kind: 'idle', eventId: 'idle.ready',
+        notes: `${notesFor(sha256)}${description ? ` Vila: ${description}` : ''}`.slice(0, 1500), dealerId: D.id, kind: 'idle', eventId: 'idle.ready',
         situation: '', role: role === 'base' ? 'standard' : 'alternative', playback: 'once', compositing: { ...DEFAULT_DEALER_COMPOSITING } } };
   }
   function readVila() {
-    const out = { base: [], overrides: new Map(), extra: [] };
+    const out = { base: [], overrides: new Map(), extra: [], rotation: null };
     if (!vila) return out;
     const doc = vila;
     if (doc.schemaVersion !== 1) problem('vila.json: schemaVersion ska vara 1');
-    for (const key of Object.keys(doc)) if (!['schemaVersion', 'dealer', 'base', 'variants', 'note'].includes(key)) warning(`vila.json: okänt fält ${key} läses inte`);
+    for (const key of Object.keys(doc)) if (!['schemaVersion', 'dealer', 'base', 'variants', 'note', 'rotation'].includes(key)) warning(`vila.json: okänt fält ${key} läses inte`);
+    if (doc.rotation !== undefined) {
+      const weight = doc.rotation?.base?.weight;
+      if (!isObject(doc.rotation) || Object.keys(doc.rotation).join(',') !== 'base' || !isObject(doc.rotation.base) || Object.keys(doc.rotation.base).join(',') !== 'weight'
+        || !Number.isFinite(weight) || weight <= 0 || weight > 100) problem('vila.json: rotation ska vara {base: {weight 1–100}} (grundloopens vikt i vilosekvensen)');
+      else out.rotation = { base: { weight } };
+    }
     if (doc.dealer !== undefined && doc.dealer !== KK.dealer) warning(`vila.json: dealer "${doc.dealer}", klippkartans "${KK.dealer}"`);
     if (doc.variants !== undefined && !Array.isArray(doc.variants)) { problem('vila.json: variants ska vara en lista'); return out; }
-    const allowed = ['file', 'weight', 'sha256', 'size', 'frames', 'fps', 'width', 'height', 'hasAudio', 'startPose', 'endPose', 'description', 'use', 'automatic'];
+    const allowed = ['file', 'weight', 'sha256', 'size', 'frames', 'fps', 'width', 'height', 'hasAudio', 'startPose', 'endPose', 'description', 'use', 'automatic', 'rotation'];
     const inKK = new Map(KK.clips.map(c => [c.file, c]));
     const check = (row, at) => {
       if (!isObject(row) || typeof row.file !== 'string' || !MP4_FILE.test(row.file)) { problem(`vila.json ${at}: ett objekt med file (MP4-filnamn utan mappar)`); return false; }
@@ -267,13 +300,22 @@ export function planSnabbImport({ dealer, leverans, klippkarta, vila = null, fil
     }
     if (VARIANT_ITEMS.length > MAX_IDLE_VARIANTS) problem(`högst ${MAX_IDLE_VARIANTS} beteendeklipp i en vilopolicy`);
   }
+  // Vilosekvensen prövas som vilopolicyn den blir (samma validering som Admin och spelet), med platshållar-id.
+  if (VILA.rotation) {
+    if (BASES.length !== 1) problem(`vilosekvensen tar en grundloop (leveransen har ${BASES.length})`);
+    else {
+      const ids = new Map([...BASES, ...VARIANT_ITEMS].map((p, i) => [p.key, `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`]));
+      try { validateIdlePolicy(snabbSekvensPolicy(D.id, { base: [[BASES[0], { id: ids.get(BASES[0].key) }]], variants: VARIANT_ITEMS.map(p => [p, { id: ids.get(p.key) }]), rotation: VILA.rotation, durationMs: (_v, p) => Math.max(200, Math.round(p.frames * 1000 / 24)) })); }
+      catch (error) { problem(`vilosekvensen nekas (${String(error?.message ?? '').slice(0, 160)})`); }
+    }
+  }
   const PLANNED = [
     ...BASES,
     ...KK_PLANNED,
     ...SCENE_PLANNED,
     ...VARIANT_ITEMS,
     ...KK.speechSlots.map(s => ({ key: `speech:${s.slotId}`, rel: gestRel(s.file), sha256: s.sha256, size: G?.size, frames: G?.frames, fps: G?.fps, slotId: s.slotId, gesture: true, source: s,
-      classification: { label: `${D.label} · tyst gest · ${s.situation}`.slice(0, 120), notes: String(s.classification?.notes ?? '').slice(0, 300), dealerId: D.id,
+      classification: { label: `${D.label} · tyst gest · ${s.situation}`.slice(0, 120), notes: `${String(s.classification?.notes ?? '')}${ANKRADE.has(s.sha256) ? ' Ankrad: börjar och slutar i dealerns ankarbild.' : ''}`.trim().slice(0, 300), dealerId: D.id,
         kind: 'speech', eventId: s.eventId, situation: s.situation, role: 'standard', playback: 'once', silentGesture: true, compositing: { ...DEFAULT_DEALER_COMPOSITING } } })),
   ];
   const keys = new Set();
@@ -340,19 +382,39 @@ export function planSnabbImport({ dealer, leverans, klippkarta, vila = null, fil
     (p.scenePlane ? sceneItems : items).push({ key: p.key, rel: p.rel, artifact: row?.artifact ?? `${p.sha256}.mp4`, sha256: p.sha256, size: p.size, frames: p.frames,
       fps: Number.isFinite(p.fps) ? p.fps : 24, slotId: p.slotId, vila: p.vila ?? null,
       ...(p.vila === 'base' ? { weight: p.weight } : {}),
-      ...(p.vila === 'variant' ? { use: p.use, automatic: p.automatic, description: p.description } : {}),
+      ...(p.vila === 'variant' ? { use: p.use, automatic: p.automatic, description: p.description, ...(p.rotation ? { rotation: p.rotation } : {}) } : {}),
       gesture: Boolean(p.gesture), fullScene: Boolean(p.fullScene), classification: written ?? p.classification });
   }
   if (problems.length) invalid(`Leveransen håller inte: ${listText(problems)}.`, problems);
   return Object.freeze({
     dealer: D, namn: index.namn, items,
     bases: BASES.map(p => p.key), variants: VARIANT_ITEMS.map(p => p.key),
+    // Vilosekvensen ({base: {weight}}) när vila.json har den; importen gör då vilopolicyns rotation (snabbSekvensPolicy).
+    rotation: VILA.rotation,
     shoe: { 'to-shoe': SHOE['to-shoe']?.key ?? null, 'from-shoe': SHOE['from-shoe']?.key ?? null },
     speech: PLANNED.filter(p => p.gesture).map(p => p.key),
     // Till bord / från bord på grön skärm: läggs in och binds sist, frivilligt (snabb-import.mjs steget scene).
     scene: sceneItems,
+    // Ankarbilderna (klippkartans ankare: filerna och antalet ankrade klipp), när leveransen har dem.
+    ankare: isObject(KK.ankare) ? clone(KK.ankare) : null,
     profile: clone(FP), warnings,
   });
+}
+
+/**
+ * Vilopolicyn med vilosekvens ur planen: grundloopen som base (vikt 100) och första klipp i rotationen, varje variant med
+ * en plats (item.rotation) som use rotation (openclaw behåller sin use och föreslås också), manuella utanför policyn.
+ * base och variants är [[planens rad, {id}]] (Admins post), durationMs(rad eller post) klippets längd. kept: tidigare
+ * rader i sekvensen som inte är importens ([{variant, clip}]), som behålls. Ren funktion; validateIdlePolicy prövar den.
+ */
+export function snabbSekvensPolicy(dealerId, { base, variants, rotation, durationMs, kept = [] }) {
+  const [[basePlan, baseVideo]] = base, ordered = variants.filter(([p]) => p.rotation);
+  return { schemaVersion: 1, familyId: `${dealerId}/idle.ready/ready`,
+    base: [{ videoId: baseVideo.id, weight: 100, durationMs: durationMs(baseVideo, basePlan) }],
+    variants: [...kept.map(row => structuredClone(row.variant)), ...ordered.map(([p, v]) => ({ videoId: v.id, durationMs: durationMs(v, p), use: p.use === 'openclaw' ? 'openclaw' : 'rotation', automatic: null,
+      ...(p.description ? { description: p.description } : {}) }))],
+    rotation: { clips: [{ videoId: baseVideo.id, phase: 'any', from: 'rest', to: 'rest', weight: rotation.base.weight, head: false, calm: true },
+      ...kept.map(row => structuredClone(row.clip)), ...ordered.map(([p, v]) => ({ videoId: v.id, phase: p.rotation.phase, from: 'rest', to: 'rest', weight: p.rotation.weight, head: p.rotation.head, calm: p.rotation.calm }))] } };
 }
 
 // --- Klippassningen (passning.json) ------------------------------------------------------------------
@@ -494,7 +556,7 @@ export function snabbImportPreflight({ dealer, libraryPlan }) {
   const indata = libraryPlan?.indata ?? {};
   if (indata.gest !== true && NATIVE_ROOM_SPEECH_SLOTS.length) problems.push(`den tysta gesten måste göras: spelbordet kräver ${NATIVE_ROOM_SPEECH_SLOTS.length} talfack`);
   if (!Array.isArray(libraryPlan?.steg) || !libraryPlan.steg.some(row => row?.id === 'dealer')) problems.push('planen saknar dealersteget (givbanken, skon och landningarna)');
-  const variants = 1 + (Array.isArray(indata.beteenden) ? indata.beteenden.length : 0);
+  const variants = 1 + (Array.isArray(indata.beteenden) ? indata.beteenden.length : 0) + (Number.isInteger(indata.vantbitar) ? indata.vantbitar : 0);
   if (variants > MAX_IDLE_VARIANTS) problems.push(`högst ${MAX_IDLE_VARIANTS} vilovarianter (planen ger ${variants})`);
   if (!Number.isInteger(indata.vilaCykler) || indata.vilaCykler < 1) problems.push('planen saknar standardvilan');
   // Bordsstandardens placering för kedjans filmbank prövas inte här (workern ser inte Admins manifest) utan levande av Admin

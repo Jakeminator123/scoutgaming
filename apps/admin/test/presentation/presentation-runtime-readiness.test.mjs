@@ -327,6 +327,21 @@ test('a detail gates a composition that uses it and a library that holds it on v
   }
 });
 
+test('a detail behind the dealer gates active and archived compositions on v57 before SQL; a detail in front stays on v52',async()=>{
+  const row={kind:'sko',assetId:'11111111-1111-4111-8111-111111111111',x:.68,y:.3,width:.44};
+  const composition={...defaultCompositionSettings(),details:[{...row,behind:true}]};
+  const descriptors=[['project',{lanes:[{composition}]}],['project',{dealerTrash:[{compositions:[{composition}]}]}],['dealer-archive',{dealerTrash:[{compositions:[{composition}]}]}]];
+  for(const [kind,value] of descriptors)for(const version of [56,57]){
+    const g=fixture({fetcher:async(_url,{headers})=>{assert.equal(headers['X-Presentation-Capability-Version'],'57');return Response.json(presentationCapabilitiesForVersion(version));}});
+    const save=()=>g.wrapped.saveDocument(kind,{value});
+    if(version===56)await assert.rejects(save,blocked,kind);else await save();
+    assert.equal(g.writes.length,version===57?1:0,kind);
+  }
+  const front=fixture({fetcher:async(_url,{headers})=>{assert.equal(headers['X-Presentation-Capability-Version'],'52');return Response.json(presentationCapabilitiesForVersion(52));}});
+  await front.wrapped.saveDocument('project',{value:{lanes:[{composition:{...defaultCompositionSettings(),details:[row]}}]}});
+  assert.equal(front.writes.length,1);
+});
+
 test('a table row with spread gates the project on v53 before SQL',async()=>{
   const composition={...defaultCompositionSettings(),blackjackTables:[{desktop:{autoScale:{adjust:{spread:1.7}}}}]};
   for(const version of [52,53]){

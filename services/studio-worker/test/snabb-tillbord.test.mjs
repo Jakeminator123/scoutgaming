@@ -1,4 +1,5 @@
-// Till bord och från bord (tillbord.mjs): planens jobb och kostnad, den tomma bilden, urvalet och ankaret. Inga betalda
+// Till bord och från bord (tillbord.mjs, helfigur.mjs): planens jobb och kostnad, helfigur-ankaret, den tomma bilden, urvalet,
+// sammansättningen och ankaret. Inga betalda
 // anrop: klippen är syntetiska (ffmpeg lavfi), och provet med ffmpeg hoppas över där ffmpeg saknas.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,7 +9,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { normaliseraIndata, planera } from '../pipelines/snabblage/lib/planera.mjs';
-import { TILLBORD, andbilder, ankra, breddaRgba, tillBordJobb, tillBordMatt, tillBordPrompt, tomRgba, valjTillBord, vidga } from '../pipelines/snabblage/lib/tillbord.mjs';
+import { TILLBORD, andbilder, breddaRgba, doldBild, planMask, planMaskRgba, sammanfoga, tillBordJobb, tillBordMatt, tillBordPrompt, tomRgba, utanforFigur, valjTillBord, vidga } from '../pipelines/snabblage/lib/tillbord.mjs';
+import { HELFIGUR, figurProfil, helfigurBild, helfigurMatt, valjHelfigur, vilaProfil } from '../pipelines/snabblage/lib/helfigur.mjs';
 import { decode, image, probe } from '../pipelines/snabblage/lib/matning.mjs';
 import { dealerFrameRect } from '../../../packages/presentation/contracts/dealer-framing.mjs';
 import { run } from '../pipelines/snabblage/lib/util.mjs';
@@ -19,25 +21,25 @@ const indata = { rum: 'ljus nordisk sommarstuga med ribbvägg i ljus ek, två f�
 const hasFfmpeg = spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status === 0;
 const ctx = { tools: { ffmpeg: 'ffmpeg', ffprobe: 'ffprobe' } };
 
-test('the dealer step plans till bord and från bord as wan3 green-screen clips, two candidates each, within the cap', () => {
+test('every new plan has till bord and från bord: the helfigur anchor and two wan3 parts per direction and candidate', () => {
   const plan = planera(normaliseraIndata({ namn: 'arga-clownen', ...indata, foto: 'foto.jpg' }));
   const dealer = plan.steg.find(s => s.id === 'dealer');
-  const tb = dealer.jobb.filter(j => /^dealer-(tillbord|franbord)-/.test(j.id));
-  assert.deepEqual(tb.map(j => [j.id, j.modell, j.endpoint, j.ovre, j.forvantat]), [
-    ['dealer-tillbord-a', 'wan3 (auto_1080p)', '/v1/image_to_video', 100, 100], ['dealer-tillbord-b', 'wan3 (auto_1080p)', '/v1/image_to_video', 100, 100],
-    ['dealer-franbord-a', 'wan3 (auto_1080p)', '/v1/image_to_video', 100, 100], ['dealer-franbord-b', 'wan3 (auto_1080p)', '/v1/image_to_video', 100, 100]]);
-  // Med tal-kroppen (två wan3-kandidater à 200, talkropp.mjs) är dealerstegets högsta 2 770.
-  assert.deepEqual([dealer.ovre, dealer.forvantat], [2824, 2782]);
-  // Kedjans betalda steg (porträtt med foto är gratis): högst 2 770, över SNABB_TAK_MINST 2 500, så taket blir planens
-  // högsta (snabb-api.mjs: max(2 500, planens högsta)) och rymmer paret när inget har betalats om.
-  assert.equal(plan.steg.filter(s => ['portratt', 'dealer'].includes(s.id)).reduce((sum, s) => sum + s.ovre, 0), 2824);
-  assert.ok(plan.antaganden.some(text => /grön skärm/.test(text)));
+  const tb = dealer.jobb.filter(j => /^dealer-(tillbord|franbord|helfigur)-/.test(j.id));
+  assert.deepEqual(tb.map(j => [j.id, j.modell, j.ovre, j.forvantat]), [
+    ['dealer-helfigur-a', 'gpt_image_2_5_flare', 8, 6], ['dealer-helfigur-b', 'gpt_image_2_5_flare', 8, 6],
+    ...['tillbord', 'franbord'].flatMap(r => ['1', '2'].flatMap(del => ['a', 'b'].map(c => [`dealer-${r}-${c}-${del}`, 'wan3 (auto_1080p)', 100, 100])))]);
+  // Två riktningar × två delar × två kandidater à 100 och två ankarbilder: 816 (förväntat 812) av dealerstegets högsta.
+  assert.deepEqual([dealer.ovre, dealer.forvantat], [3540, 3494]);
+  assert.ok(plan.antaganden.some(text => /hela dealerns figur/.test(text)));
+  assert.ok(dealer.autoVal.some(text => /Helfigur-ankaret/.test(text) && /alltid med/.test(text)));
+  // Alltid med (Jakob 2026-11-07): tillBord: false räknas inte längre.
+  const utan = planera(normaliseraIndata({ namn: 'arga-clownen', ...indata, foto: 'foto.jpg', tillBord: false })).steg.find(s => s.id === 'dealer');
+  assert.equal(utan.jobb.filter(j => /^dealer-(tillbord|franbord|helfigur)-/.test(j.id)).length, 10);
   // En indata från före ändringarna (utan fälten) behåller sin plan och sin kostnad.
-  const { tillBord: _bort, talkropp: _tal, ...gammal } = normaliseraIndata({ namn: 'arga-clownen', ...indata, foto: 'foto.jpg' });
+  const { tillBord: _bort, talkropp: _tal, vantbitar: _vb, ...gammal } = normaliseraIndata({ namn: 'arga-clownen', ...indata, foto: 'foto.jpg' });
   const old = planera(gammal).steg.find(s => s.id === 'dealer');
-  assert.equal(old.jobb.some(j => /tillbord|franbord|talkropp/.test(j.id)), false);
+  assert.equal(old.jobb.some(j => /tillbord|franbord|helfigur|talkropp|vantbit/.test(j.id)), false);
   assert.equal(old.ovre, 2024);
-  assert.equal(planera(normaliseraIndata({ namn: 'arga-clownen', ...indata, foto: 'foto.jpg', tillBord: false, talkropp: false })).steg.find(s => s.id === 'dealer').ovre, 2024);
 });
 
 test('the dealer step skips till bord and från bord when the cap has no room for them, and runs them otherwise', async () => {
@@ -53,15 +55,23 @@ test('the dealer step skips till bord and från bord when the cap has no room fo
   assert.equal(calls, 2);
 });
 
-test('each direction locks the VILA end and the empty green end, and the prompt keeps the green background', () => {
-  const jobb = tillBordJobb(['a', 'b']);
-  assert.deepEqual(jobb.map(j => [j.id, j.riktning.forsta, j.riktning.sista]), [
-    ['dealer-tillbord-a', 'tom', 'vila'], ['dealer-tillbord-b', 'tom', 'vila'], ['dealer-franbord-a', 'vila', 'tom'], ['dealer-franbord-b', 'vila', 'tom']]);
-  for (const situation of ['enter', 'exit']) {
-    const text = tillBordPrompt(situation, 'a calm dealer');
-    assert.match(text, /green chroma-key background/); assert.match(text, /left edge/); assert.match(text, /a calm dealer/);
+test('each direction is two parts locked in the shared anchor, and the prompts keep the camera still and the whole figure', () => {
+  const jobb = tillBordJobb(['a'], 'dealer', ['a']);
+  assert.deepEqual(jobb.map(j => (j.typ === 'helfigur' ? [j.id] : [j.id, j.riktning.delar[j.del].forsta, j.riktning.delar[j.del].sista])), [
+    ['dealer-helfigur-a'], ['dealer-tillbord-a-1', 'tom', 'helfigur'], ['dealer-tillbord-a-2', 'dold', 'vila'], ['dealer-franbord-a-1', 'vila', 'dold'], ['dealer-franbord-a-2', 'helfigur', 'tom']]);
+  // Ändarna: VILA och tom som förut, och delarna möts i ankaret (dold och helfigur är samma bild där klippet visar dem).
+  for (const r of TILLBORD.riktningar) {
+    assert.deepEqual([r.delar[0].forsta, r.delar[1].sista], [r.forsta, r.sista]);
+    assert.deepEqual([r.delar[0].sista, r.delar[1].forsta].sort(), ['dold', 'helfigur']);
+  }
+  for (const situation of ['enter', 'exit']) for (const del of [0, 1]) {
+    const text = tillBordPrompt(situation, del, 'a calm dealer');
+    assert.match(text, /green chroma-key background/); assert.match(text, /no zoom/); assert.match(text, /a calm dealer/); assert.match(text, /head to the shoes/);
+    assert.doesNotMatch(text.replace('Do not add any furniture, table', ''), /table/i, 'the word table makes wan3 draw one');
     assert.doesNotMatch(text, /room|scene|window/i, 'no environment is baked in');
   }
+  assert.match(tillBordPrompt('exit', 1), /far left edge/); assert.match(tillBordPrompt('enter', 0), /far left edge/);
+  assert.match(tillBordPrompt('exit', 0), /does not walk/); assert.match(tillBordPrompt('enter', 1), /does not walk/);
 });
 
 test('the empty frame removes the dealer and keeps the card in the shoe; dilation covers the fringe', () => {
@@ -110,65 +120,132 @@ test('drawn in the 16:9 actor plane, the 16:9 clip fills the plane and its deale
   assert.ok(stor[0] <= 0 && stor[0] + stor[2] >= 1920, String(stor));
 });
 
-test('the choice takes the approved candidate with the closest VILA end, and none when none is approved', () => {
-  const rader = [{ kandidat: 'a', status: 'done', godkand: true, iouVila: 0.95, tomPct: 0.1 }, { kandidat: 'b', status: 'done', godkand: true, iouVila: 0.97, tomPct: 0.3 },
-    { kandidat: 'c', status: 'failed' }];
-  assert.equal(valjTillBord(rader).kandidat, 'b');
-  assert.equal(valjTillBord([{ kandidat: 'a', status: 'done', godkand: false, iouVila: 0.99 }]), null, 'an unapproved clip never fills the slot');
+test('the choice takes the approved part with the closest anchored ends, and none when none is approved', () => {
+  const rader = [{ kandidat: 'a', status: 'done', godkand: true, forsta: { iouVila: 0.97 }, sista: { iouHelfigur: 0.93 } },
+    { kandidat: 'b', status: 'done', godkand: true, forsta: { iouVila: 0.95 }, sista: { iouHelfigur: 0.96 } }, { kandidat: 'c', status: 'failed' }];
+  assert.equal(valjTillBord(rader).kandidat, 'b', 'the weaker end decides');
+  const tomma = [{ kandidat: 'a', status: 'done', godkand: true, forsta: { iouHelfigur: 0.95 }, sista: { tomPct: 0.1 } }, { kandidat: 'b', status: 'done', godkand: true, forsta: { iouHelfigur: 0.95 }, sista: { tomPct: 0.01 } }];
+  assert.equal(valjTillBord(tomma).kandidat, 'b');
+  assert.equal(valjTillBord([{ kandidat: 'a', status: 'done', godkand: false, forsta: { iouVila: 0.99 }, sista: { iouHelfigur: 0.99 } }]), null, 'an unapproved clip never fills the slot');
 });
 
-// Dealerplanet (1080×1920) i 16:9-bilden: x' = 656 + x · 608/1080, y' = y · 1080/1920.
-const X = x => Math.round(TILLBORD.plan.x + x * TILLBORD.plan.w / 1080), Y = y => Math.round(y * 1080 / 1920);
-const box = ([x0, y0, x1, y1]) => ({ x: X(x0), y: Y(y0), w: X(x1) - X(x0), h: Y(y1) - Y(y0) });
-const DEALER = box([340, 300, 700, 1000]), KORT = box([820, 720, 880, 800]);
-const green16 = 'color=c=0x14D228:s=1920x1080:r=24:d=5';
-const kort16 = `drawbox=x=${KORT.x}:y=${KORT.y}:w=${KORT.w}:h=${KORT.h}:color=black:t=fill`;
-const dealerKlipp = async (file, x) => run('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-filter_complex',
-  `${green16},${kort16}[bg];color=c=0x3C281E:s=${DEALER.w}x${DEALER.h}:r=24:d=5[d];[bg][d]overlay=x='${x}':y=${DEALER.y}:eof_action=pass[v]`,
-  '-map', '[v]', '-frames:v', '120', '-pix_fmt', 'yuv420p', '-bf', '0', file]);
+test('outside the dealer figure: a separate object counts, the figure itself does not', () => {
+  const w = 40, h = 30, m = new Uint8Array(w * h), fill = (x0, y0, x1, y1) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) m[y * w + x] = 1; };
+  fill(5, 5, 15, 25); assert.equal(utanforFigur(m, w, h), 0);
+  fill(30, 20, 34, 23); assert.equal(utanforFigur(m, w, h), 12);
+});
 
-test('a synthetic 16:9 entry is measured, approved and anchored to exactly VILA, also where the plane is drawn', { skip: !hasFfmpeg && 'ffmpeg saknas' }, async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'tillbord-'));
-  const vilaPlan = join(dir, 'vila.png'), clip = join(dir, 'enter.mp4');
-  // VILA i dealerplanets mått: en mörk "dealer" mitt i planet och kortet i skon.
-  await run('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=0x14D228:s=1080x1920,drawbox=x=340:y=300:w=360:h=700:color=0x3C281E:t=fill,drawbox=x=820:y=720:w=60:h=80:color=black:t=fill', '-frames:v', '1', vilaPlan]);
-  const { vila, tom, tomInfo } = await andbilder(ctx, vilaPlan, dir);
-  assert.ok(tomInfo.borttagetPct > 12, String(tomInfo.borttagetPct));
-  for (const f of [vila, tom]) assert.deepEqual((({ width, height }) => [width, height])(await probe(ctx, f)), [1920, 1080], f);
-  assert.equal((await andbilder(ctx, vilaPlan, dir)).tomInfo, null, 'the end frames are made once');
-  // Dealern går in från bildens vänsterkant och stannar i VILA.
-  await dealerKlipp(clip, `-${DEALER.w}+${DEALER.x + DEALER.w}*min(1\\,t/3.5)`);
-  const raw = await tillBordMatt(ctx, clip, { situation: 'enter', vilaPng: vila, tomPng: tom });
-  assert.equal(raw.rutor, 120);
-  assert.ok(raw.iouVila >= 0.94, JSON.stringify(raw)); assert.ok(raw.tomPct <= TILLBORD.krav.tomPct, JSON.stringify(raw)); assert.ok(raw.kantRutor > 0, JSON.stringify(raw));
-  assert.equal(raw.godkand, true);
-  // Utgången åt fel håll (in i stället för ut) underkänns: den tomma änden har dealern kvar.
-  assert.equal((await tillBordMatt(ctx, clip, { situation: 'exit', vilaPng: vila, tomPng: tom })).godkand, false);
-  // En utgång som lämnar dealerplanet men stannar i bildens gröna kant: når aldrig bildens kant, och den tomma änden är
-  // inte tom över hela 16:9-bilden.
-  const kvar = join(dir, 'kvar.mp4');
-  await dealerKlipp(kvar, `${DEALER.x}-${DEALER.x - 120}*min(1\\,t/3.5)`);
-  const k = await tillBordMatt(ctx, kvar, { situation: 'exit', vilaPng: vila, tomPng: tom });
-  assert.equal(k.kantRutor, 0, JSON.stringify(k)); assert.ok(k.tomPct > TILLBORD.krav.tomPct, JSON.stringify(k)); assert.equal(k.godkand, false);
-  // Ankaret: ett klipp som slutar fel möter ändå VILA exakt i sista rutan, och bara de 8 sista tonas.
-  const fel = join(dir, 'fel.mp4');
-  await dealerKlipp(fel, String(DEALER.x + 25));
-  const ankrad = await ankra(ctx, fel, vila, join(dir, 'enter-ankrad.mp4'), 'enter');
-  const V = await decode(ctx, vila, { width: 480, height: 270 });
-  const diff = async (file, frame) => { const F = await decode(ctx, file, { width: 480, height: 270, frame }); let s = 0; for (let i = 0; i < V.data.length; i += 4) s += Math.abs(V.data[i] - F.data[i]); return s / (V.data.length / 4); };
-  assert.ok(await diff(fel, 119) > 1, 'the clip itself misses VILA');
-  assert.ok(await diff(ankrad, 119) < 1, 'the anchored last frame is VILA');
-  const [a100, f100] = [await diff(ankrad, 100), await diff(fel, 100)];
-  assert.ok(Math.abs(a100 - f100) < 0.5, `frames before the anchor are untouched (${a100} vs ${f100})`);
-  // I planet: sista rutans mittdel (dealerplanet, x 656–1264) är grundloopens VILA i 608×1080.
-  const { plan, bild } = TILLBORD;
-  const F = await decode(ctx, ankrad, { width: bild.w, height: bild.h, frame: 119 }), P = await decode(ctx, vilaPlan, { width: plan.w, height: bild.h });
-  let s = 0;
-  for (let y = 0; y < bild.h; y++) for (let x = 0; x < plan.w; x++) { const i = (y * plan.w + x) * 4, j = (y * bild.w + plan.x + x) * 4; for (let c = 0; c < 3; c++) s += Math.abs(P.data[i + c] - F.data[j + c]); }
-  assert.ok(s / (plan.w * bild.h * 3) < 2, `the plane part of the last frame is VILA (${s / (plan.w * bild.h * 3)})`);
-  const slut = await tillBordMatt(ctx, ankrad, { situation: 'enter', vilaPng: vila, tomPng: tom });
-  assert.equal(slut.rutor, TILLBORD.rutor);
-  assert.ok(slut.iouVila >= 0.99, JSON.stringify(slut));
+test('the plane mask covers the dealer plane below the rail with tom.png and fades out beside it', () => {
+  const { bild, plan, reling, maskKant } = TILLBORD, data = Buffer.alloc(bild.w * bild.h * 4);
+  for (let k = 0; k < bild.w * bild.h; k++) data.set([20, 210, 40, 255], k * 4);
+  const out = planMaskRgba(image(data, bild.w, bild.h)), a = (x, y) => out[(y * bild.w + x) * 4 + 3];
+  assert.equal(a(plan.x + 10, reling), 255); assert.equal(a(plan.x + plan.w - 1, bild.h - 1), 255);
+  assert.equal(a(plan.x + 10, reling - 1), 0, 'above the rail nothing is masked');
+  assert.ok(a(plan.x - maskKant / 2, 600) > 0 && a(plan.x - maskKant / 2, 600) < 255, 'a soft edge outside the plane');
+  assert.equal(a(plan.x - maskKant - 1, 600), 0); assert.equal(a(100, 900), 0, 'her legs beside the plane stay');
+  const i = (600 * bild.w + plan.x + 5) * 4;
+  assert.deepEqual([...out.subarray(i, i + 3)], [20, 210, 40]);
+});
+
+// Syntetiska bilder i dealerplanets mått (1080×1920): VILA med huvud, hals och bål (avskuren vid relingen) och kortet i
+// skon, och en helfigurskandidat (1088×1920) med samma huvud och bål och ben, så att skalan mot VILA blir 1.
+const BRUN = '0x3C281E', GRON = '0x14D228';
+const ruta = (x, y, w, h, c = BRUN) => `drawbox=x=${x}:y=${y}:w=${w}:h=${h}:color=${c}:t=fill`;
+const VILA_FIGUR = [ruta(440, 160, 200, 220), ruta(480, 380, 120, 50), ruta(320, 430, 440, 410), ruta(820, 720, 60, 80, 'black')];
+const HEL_FIGUR = [ruta(444, 100, 200, 220), ruta(484, 320, 120, 50), ruta(324, 370, 440, 730), ruta(384, 1100, 320, 700, '0x202020')];
+const bildAv = (ut, w, h, delar) => run('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', `color=c=${GRON}:s=${w}x${h},${delar.join(',')}`, '-frames:v', '1', ut]);
+const lopa = (png, sek = 5) => ['-loop', '1', '-framerate', '24', '-t', String(sek), '-i', png];
+/** Ett klipp som tonar från en bild till en annan över fyra sekunder (120 rutor). */
+const tona = (ut, fran, till) => run('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...lopa(fran), ...lopa(till), '-filter_complex', "[0:v][1:v]blend=all_expr='A*(1-min(1\\,T/4))+B*min(1\\,T/4)',format=yuv420p[v]",
+  '-map', '[v]', '-frames:v', '120', '-bf', '0', ut]);
+/** Ett klipp där figuren (kandidatens bål, x 324–764, i ankarets ruta i 16:9) går mellan sin plats och bildens vänsterkant över tom. */
+const ga = (ut, fig, tom, [r0], ut2in) => {
+  const x0 = Math.floor(r0 + 320 * HELFIGUR.plan16), w = Math.ceil(r0 + 768 * HELFIGUR.plan16) - x0, uttryck = ut2in ? `${x0}-${x0 + w}*min(1\\,max(0\\,(t-1)/3))` : `-${w}+${x0 + w}*min(1\\,t/3.5)`;
+  return run('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...lopa(tom), ...lopa(fig), '-filter_complex', `[1:v]crop=${w}:1080:${x0}:0[f];[0:v][f]overlay=x='${uttryck}':y=0,format=yuv420p[v]`,
+    '-map', '[v]', '-frames:v', '120', '-bf', '0', ut]);
+};
+/** Ankaret för en VILA (dealerplanets mått) i dir: mått, 16:9-bild och samma med benen dolda. */
+async function ankareAv(dir, vilaPlan, tom) {
+  const kandidat = join(dir, 'kandidat.png');
+  await bildAv(kandidat, 1088, 1920, HEL_FIGUR);
+  const profil = await vilaProfil(ctx, vilaPlan), matt = helfigurMatt(await decode(ctx, kandidat), profil);
+  const helfigur = join(dir, 'helfigur-16x9.png'), dold = join(dir, 'helfigur-dold-16x9.png');
+  const bild16 = await helfigurBild(ctx, kandidat, tom, profil, matt, helfigur, { x: TILLBORD.plan.x + profil.mitt * TILLBORD.plan.w / 1080 });
+  await doldBild(ctx, helfigur, tom, dold);
+  return { kandidat, profil, matt, bild16, helfigur, dold };
+}
+
+test('the helfigur anchor: a whole figure on green at VILA scale is approved; one cut by the frame, or of another scale, is not', { skip: !hasFfmpeg && 'ffmpeg saknas' }, async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'helfigur-')), vilaPlan = join(dir, 'vila.png');
+  await bildAv(vilaPlan, 1080, 1920, VILA_FIGUR);
+  const { vila: _v, tom } = await andbilder(ctx, vilaPlan, dir);
+  const { profil, matt, bild16 } = await ankareAv(dir, vilaPlan, tom);
+  assert.deepEqual([profil.krona, profil.huvudBredd, profil.axlar, profil.mitt], [160, 200, 430, 540], 'the shoe and the plane sides do not count');
+  assert.equal(matt.godkand, true, matt.fel.join('; ')); assert.equal(matt.skala, 1); assert.ok(matt.deltaE < 1, String(matt.deltaE));
+  assert.deepEqual([bild16.krona, bild16.ryms], [90, true], 'the crown on VILA\'s row, the feet inside the frame');
+  assert.ok(bild16.ruta[0] < TILLBORD.plan.x + 540 * TILLBORD.plan.w / 1080 && bild16.ruta[2] > TILLBORD.plan.x + 540 * TILLBORD.plan.w / 1080, 'standing on her own place');
+  const avskuren = join(dir, 'avskuren.png'), annan = join(dir, 'annan.png');
+  await bildAv(avskuren, 1088, 1920, [...HEL_FIGUR.slice(0, 3), ruta(384, 1100, 320, 820, '0x202020')]);
+  await bildAv(annan, 1088, 1920, [ruta(394, 100, 300, 150), ruta(484, 250, 120, 50), ruta(294, 300, 500, 800), ruta(384, 1100, 320, 700, '0x202020')]);
+  const a = helfigurMatt(await decode(ctx, avskuren), profil), b = helfigurMatt(await decode(ctx, annan), profil);
+  assert.equal(a.godkand, false); assert.match(a.fel.join(' '), /kant/);
+  assert.equal(b.godkand, false); assert.match(b.fel.join(' '), /skalan/);
+  assert.equal(valjHelfigur([{ kandidat: 'a', status: 'done', ...a }, { kandidat: 'b', status: 'done', ...matt }]).kandidat, 'b');
+  assert.equal(figurProfil(new Uint8Array(100), 10, 10), null);
+  assert.ok(HELFIGUR.krav.skalaAvvik > 0);
+});
+
+test('a part is measured at both ends and frame by frame: a cut, a foreign object or the wrong end is refused', { skip: !hasFfmpeg && 'ffmpeg saknas', timeout: 120_000 }, async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'tillbord-delar-')), vilaPlan = join(dir, 'vila.png');
+  await bildAv(vilaPlan, 1080, 1920, VILA_FIGUR);
+  const { vila, tom } = await andbilder(ctx, vilaPlan, dir);
+  const { helfigur, dold, bild16 } = await ankareAv(dir, vilaPlan, tom), bilder = { vila, tom, helfigur, dold };
+  // Från bord del 1: VILA → rätar på sig (benen dolda i planet).
+  const del1 = join(dir, 'del1.mp4'); await tona(del1, vila, dold);
+  const m1 = await tillBordMatt(ctx, del1, { andar: { forsta: 'vila', sista: 'dold' }, bilder });
+  assert.equal(m1.godkand, true, m1.fel.join('; ')); assert.ok(m1.forsta.iouVila > 0.97 && m1.sista.iouHelfigur > 0.97, JSON.stringify(m1));
+  // Del 2: ankaret → ut genom vänsterkanten, med benen bredvid planet.
+  const del2 = join(dir, 'del2.mp4'); await ga(del2, helfigur, tom, bild16.ruta, true);
+  const m2 = await tillBordMatt(ctx, del2, { andar: { forsta: 'helfigur', sista: 'tom' }, bilder });
+  assert.equal(m2.godkand, true, m2.fel.join('; ')); assert.ok(m2.kantRutor > 0 && m2.benRutor > 0, JSON.stringify(m2));
+  // Ett klipp i klippet (VILA, sedan står hon på en ruta) hoppar.
+  const klipp = join(dir, 'klipp.mp4');
+  await run('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...lopa(vila, 2.5), ...lopa(helfigur, 2.5), '-filter_complex', '[0:v][1:v]concat=n=2:v=1,format=yuv420p[v]', '-map', '[v]', '-frames:v', '120', '-bf', '0', klipp]);
+  const m3 = await tillBordMatt(ctx, klipp, { andar: { forsta: 'vila', sista: 'helfigur' }, bilder });
+  assert.equal(m3.godkand, false); assert.match(m3.fel.join(' '), /hoppar/);
+  // Ett påhittat föremål vid sidan om dealern.
+  const sak = join(dir, 'sak.mp4');
+  await run('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...lopa(vila), ...lopa(dold), '-filter_complex', `[0:v][1:v]blend=all_expr='A*(1-min(1\\,T/4))+B*min(1\\,T/4)',${ruta(1500, 600, 200, 200, 'black')},format=yuv420p[v]`, '-map', '[v]', '-frames:v', '120', '-bf', '0', sak]);
+  const m4 = await tillBordMatt(ctx, sak, { andar: { forsta: 'vila', sista: 'dold' }, bilder });
+  assert.equal(m4.godkand, false); assert.match(m4.fel.join(' '), /utanför dealerns figur/);
+  // Fel håll: delen som ska sluta tom har dealern kvar och når aldrig kanten.
+  const m5 = await tillBordMatt(ctx, del1, { andar: { forsta: 'vila', sista: 'tom' }, bilder });
+  assert.equal(m5.godkand, false); assert.match(m5.fel.join(' '), /dealerpixlar/); assert.match(m5.fel.join(' '), /vänsterkant/);
+});
+
+test('the two parts are put together at the shared frame: 239 frames from exactly VILA to exactly the empty scene, the plane empty below the rail', { skip: !hasFfmpeg && 'ffmpeg saknas', timeout: 120_000 }, async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'tillbord-sammanfoga-')), vilaPlan = join(dir, 'vila.png');
+  await bildAv(vilaPlan, 1080, 1920, VILA_FIGUR);
+  const { vila, tom } = await andbilder(ctx, vilaPlan, dir);
+  const { helfigur, dold, bild16 } = await ankareAv(dir, vilaPlan, tom), mask = await planMask(ctx, tom, join(dir, 'planmask.png'));
+  const del1 = join(dir, 'del1.mp4'), del2 = join(dir, 'del2.mp4');
+  await tona(del1, vila, dold); await ga(del2, helfigur, tom, bild16.ruta, true);
+  const ut = await sammanfoga(ctx, { del1, del2, situation: 'exit', bilder: { vila, tom, helfigur, dold, mask }, ut: join(dir, 'exit.mp4') });
+  assert.equal((await probe(ctx, ut)).frames, TILLBORD.rutor);
+  const W = 480, H = 270, skillnad = async (png, frame, [x0, y0, x1, y1] = [0, 0, W, H]) => {
+    const B = await decode(ctx, png, { width: W, height: H }), F = await decode(ctx, ut, { width: W, height: H, frame });
+    let s = 0, n = 0; for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const i = (y * W + x) * 4; for (let c = 0; c < 3; c++) s += Math.abs(B.data[i + c] - F.data[i + c]); n += 3; }
+    return s / n;
+  };
+  assert.ok(await skillnad(vila, 0) < 2, 'starts at exactly VILA');
+  assert.ok(await skillnad(tom, TILLBORD.rutor - 1) < 2, 'ends in exactly the empty scene');
+  assert.ok(await skillnad(dold, TILLBORD.delRutor - 1) < 2, 'the shared frame is the anchor');
+  // I planet under relingen är det färdiga klippet tom.png även när hon står där med ben (del 2:s början).
+  const { plan, reling } = TILLBORD, k = W / 1920, planRuta = [Math.round(plan.x * k), Math.ceil(reling * k), Math.round((plan.x + plan.w) * k), H];
+  assert.ok(await skillnad(tom, TILLBORD.delRutor + 10, planRuta) < 2, 'the plane is empty below the rail');
+  assert.ok(await skillnad(helfigur, TILLBORD.delRutor + 10, planRuta) > 5, 'where the anchor has her legs');
+  const slut = await tillBordMatt(ctx, ut, { andar: { forsta: 'vila', sista: 'tom' }, bilder: { vila, tom, helfigur, dold }, hoppKrav: false });
+  assert.equal(slut.godkand, true, slut.fel.join('; ')); assert.ok(slut.benRutor > 0, 'her legs show beside the plane');
 });
 
 test('the klippkarta lists till and från bord as optional dealer-plane clips in their slots, once', { skip: !hasFfmpeg && 'ffmpeg saknas' }, async () => {
@@ -195,61 +272,76 @@ test('the klippkarta lists till and från bord as optional dealer-plane clips in
   assert.equal(k.clips.length, 3);
 });
 
-test('omgor tillbord plans one candidate pair (200 credits) for a dealer that already exists, also with a plan from before till bord', { skip: !hasFfmpeg && 'ffmpeg saknas' }, async () => {
+test('omgor tillbord plans one anchor and one candidate per part (408 credits) for a dealer that already exists, also with a plan from before till bord', { skip: !hasFfmpeg && 'ffmpeg saknas' }, async () => {
   const { omgor, omgorKostnad, OMGOR_KLIPP } = await import('../pipelines/snabblage/lib/dealer.mjs');
   const { defaultRoots } = await import('../kinds/snabblage.mjs');
   const { validateStudioJobRequest } = await import('../../../packages/studio-registry/server/studio-jobs-contract.mjs');
+  const { omgorKostnad: sidansKostnad } = await import('../../../packages/studio-registry/server/snabb-omgor.mjs');
   assert.ok(OMGOR_KLIPP.test('tillbord'));
   assert.deepEqual(validateStudioJobRequest({ kind: 'snabblage', payload: { namn: 'arga-clownen', steg: 'omgor', send: true, klipp: ['tillbord'] } }).payload.klipp, ['tillbord']);
-  assert.deepEqual(omgorKostnad({ klipp: ['tillbord'], kandidater: 2 }).map(r => [r.klipp, r.modell, r.ovre, r.forvantat]), [['tillbord', 'wan3', 200, 200]]);
+  assert.deepEqual(omgorKostnad({ klipp: ['tillbord'], kandidater: 2 }).map(r => [r.klipp, r.ovre, r.forvantat]), [['tillbord', 408, 406]]);
+  assert.deepEqual([sidansKostnad(['tillbord']).hogst, sidansKostnad(['tillbord']).forvantat], [408, 406], 'the page prices it the same');
   const state = await mkdtemp(join(tmpdir(), 'tillbord-omgor-')), roots = defaultRoots({ state }), namn = 'arga-clownen';
   const dealer = join(roots.nyDealer, namn);
   await mkdir(join(dealer, 'generated', 'pose'), { recursive: true }); await mkdir(join(dealer, 'admin_export'), { recursive: true });
-  await run('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=0x14D228:s=1080x1920,drawbox=x=340:y=300:w=360:h=700:color=0x3C281E:t=fill', '-frames:v', '1', join(dealer, 'generated', 'pose', `${namn}_vila.png`)]);
+  await bildAv(join(dealer, 'generated', 'pose', `${namn}_vila.png`), 1080, 1920, VILA_FIGUR);
   await writeFile(join(dealer, 'admin_export', 'filmed_profile.json'), '{}');
   const { tillBord: _bort, ...gammal } = normaliseraIndata({ namn, ...indata, foto: 'foto.jpg' });
   const plan = planera(gammal), logs = [];
   const status = await omgor({ namn, roots, tools: ctx.tools, send: false, klipp: ['tillbord'], log: text => logs.push(text) }, { plan });
-  assert.equal(status.status, 'planerad'); assert.deepEqual(status.kostnad.map(r => r.ovre), [200]);
+  assert.equal(status.status, 'planerad'); assert.deepEqual(status.kostnad.map(r => r.ovre), [408]);
   const { readFile } = await import('node:fs/promises');
-  for (const [id, first, last] of [['omgor1-tillbord-a', 'tom', 'vila'], ['omgor1-franbord-a', 'vila', 'tom']]) {
-    const dir = join(dealer, 'snabblage', 'jobb', id), request = JSON.parse(await readFile(join(dir, 'request.json'), 'utf8'));
-    assert.equal(JSON.parse(await readFile(join(dir, 'status.json'), 'utf8')).status, 'planned', id);
+  const las = async id => { const dir = join(dealer, 'snabblage', 'jobb', id); return { request: JSON.parse(await readFile(join(dir, 'request.json'), 'utf8')), status: JSON.parse(await readFile(join(dir, 'status.json'), 'utf8')).status }; };
+  const ankare = await las('omgor1-helfigur-a');
+  assert.equal(ankare.status, 'planned');
+  assert.deepEqual([ankare.request.model, ankare.request.body.ratio, ankare.request.body.referenceImages.map(r => r.tag)], ['gpt_image_2_5_flare', '1088:1920', ['vila']], 'VILA as reference (no portrait in this state)');
+  for (const [id, first, last] of [['omgor1-tillbord-a-1', 'tom', 'helfigur'], ['omgor1-tillbord-a-2', 'dold', 'vila'], ['omgor1-franbord-a-1', 'vila', 'dold'], ['omgor1-franbord-a-2', 'helfigur', 'tom']]) {
+    const { request, status: st } = await las(id);
+    // Delarna väntar på ankaret, som väljs när bilderna är hämtade.
+    assert.equal(st, 'väntar-på-indata', id);
     assert.deepEqual([request.model, request.body.ratio, request.body.duration, request.body.audio], ['wan3', 'auto_1080p', 5, false]);
     assert.deepEqual(request.body.promptImage.map(row => [row.uri.$ref, row.position]), [[first, 'first'], [last, 'last']]);
-    assert.deepEqual([request.refs.vila.file, request.refs.tom.file], ['vila-16x9.png', 'tom.png'], 'the 16:9 end frames, not the portrait VILA');
-    for (const ref of ['vila', 'tom']) assert.deepEqual((({ width, height }) => [width, height])(await probe(ctx, request.refs[ref].path)), [1920, 1080], ref);
     assert.deepEqual(request.credits, { ovre: 100, forvantat: 100 });
   }
+  const { request } = await las('omgor1-franbord-a-1');
+  assert.equal(request.refs.vila.file, 'vila-16x9.png', 'the 16:9 end frame, not the portrait VILA');
+  assert.deepEqual((({ width, height }) => [width, height])(await probe(ctx, request.refs.vila.path)), [1920, 1080]);
 });
 
-// Klippkontrollen på det färdiga 16:9-klippet (klippkontroll.mjs kontrolleraScenklipp, given av dealer.mjs): ett klipp som
-// klarar urvalet men underkänns där läggs inte i facket, och paret är fortfarande frivilligt (status delvis, inget kastas).
-test('a finished till/från bord clip that the clip check fails is not delivered; the approved direction is', { skip: !hasFfmpeg && 'ffmpeg saknas', timeout: 180_000 }, async () => {
+// Hela flödet med syntetiska svar (kor ger ankarbilden och delarna): ankaret väljs, delarna mäts och sätts ihop, och
+// klippkontrollen prövar det färdiga 16:9-klippet. Ett klipp som klarar urvalet men underkänns där läggs inte i facket,
+// och paret stoppar aldrig dealern (status delvis, inget kastas).
+test('till and från bord end to end: anchor, parts, put together and checked; a direction the clip check fails is not delivered', { skip: !hasFfmpeg && 'ffmpeg saknas', timeout: 300_000 }, async () => {
   const { tillBord } = await import('../pipelines/snabblage/lib/tillbord.mjs');
   const { kontrolleraScenklipp } = await import('../pipelines/snabblage/lib/klippkontroll.mjs');
   const { defaultRoots } = await import('../kinds/snabblage.mjs');
   const { copyFile } = await import('node:fs/promises');
   const { existsSync } = await import('node:fs');
-  const state = await mkdtemp(join(tmpdir(), 'tillbord-kontroll-')), roots = defaultRoots({ state }), namn = 'kalle', dir = await mkdtemp(join(tmpdir(), 'tillbord-kontroll-klipp-'));
+  const state = await mkdtemp(join(tmpdir(), 'tillbord-flode-')), roots = defaultRoots({ state }), namn = 'kalle', dir = await mkdtemp(join(tmpdir(), 'tillbord-flode-klipp-'));
   const vilaPlan = join(dir, 'kalle_vila.png');
-  await run('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=0x14D228:s=1080x1920,drawbox=x=340:y=300:w=360:h=700:color=0x3C281E:t=fill,drawbox=x=820:y=720:w=60:h=80:color=black:t=fill', '-frames:v', '1', vilaPlan]);
-  // Rå klipp: in från vänster till VILA, och ut från VILA genom vänsterkanten.
-  const raa = { enter: join(dir, 'enter.mp4'), exit: join(dir, 'exit.mp4') };
-  await dealerKlipp(raa.enter, `-${DEALER.w}+${DEALER.x + DEALER.w}*min(1\,t/3.5)`);
-  await dealerKlipp(raa.exit, `${DEALER.x}-${DEALER.x + DEALER.w}*min(1\,t/3.5)`);
-  const kor = async (_ctx, id) => ({ status: 'done', output: /tillbord/.test(id) ? raa.enter : raa.exit });
+  await bildAv(vilaPlan, 1080, 1920, VILA_FIGUR);
+  // Svaren byggs på samma ändbilder som steget gör (andbilder är deterministiskt).
+  const { vila, tom } = await andbilder(ctx, vilaPlan, dir), { kandidat, helfigur, dold, bild16 } = await ankareAv(dir, vilaPlan, tom);
+  const svar = { 'tillbord-a-1': join(dir, 'in1.mp4'), 'tillbord-a-2': join(dir, 'in2.mp4'), 'franbord-a-1': join(dir, 'ut1.mp4'), 'franbord-a-2': join(dir, 'ut2.mp4') };
+  await ga(svar['tillbord-a-1'], helfigur, tom, bild16.ruta, false); await tona(svar['tillbord-a-2'], dold, vila);
+  await tona(svar['franbord-a-1'], vila, dold); await ga(svar['franbord-a-2'], helfigur, tom, bild16.ruta, true);
+  const kor = async (_ctx, id) => ({ status: 'done', output: id.endsWith('helfigur-a') ? kandidat : svar[id.replace(/^dealer-/, '')] });
   const till24 = async (_ctx, src, ut) => { await copyFile(src, ut); return ut; };
   const provade = [];
   const kontroll = async (fil, situation) => { provade.push(situation); return situation === 'exit' ? { godkand: false, fel: ['bakgrunden är inte grön: 70 % av kantremsorna i ruta 40'] } : kontrolleraScenklipp(ctx, fil, { situation }); };
   const plan = planera(normaliseraIndata({ namn, ...indata, foto: 'foto.jpg' }));
-  const tb = await tillBord({ namn, roots, tools: ctx.tools, send: true, log: () => {} }, { plan, vila: vilaPlan, bokst: ['a'], till24, kor, kontroll });
+  const tb = await tillBord({ namn, roots, tools: ctx.tools, send: true, log: () => {} }, { plan, vila: vilaPlan, bokst: ['a'], hbokst: ['a'], till24, kor, kontroll });
+  assert.equal(tb.ankare.vald, 'a');
   assert.deepEqual(provade, ['enter', 'exit'], 'both directions passed the choice and reached the clip check');
   assert.equal(tb.riktningar.enter.klippkontroll.godkand, true, tb.riktningar.enter.klippkontroll.fel?.join('; '));
-  assert.equal(tb.riktningar.enter.klippkontroll.scen, true);
+  assert.equal(tb.riktningar.enter.slut.rutor, TILLBORD.rutor);
   assert.match(tb.riktningar.exit.fel, /^klippkontrollen: bakgrunden är inte grön/);
   assert.deepEqual([tb.status, tb.klara], ['delvis', ['enter']]);
   const scen = join(roots.nyDealer, namn, 'scen');
   assert.equal(existsSync(join(scen, 'kalle_scen_enter_01.mp4')), true);
   assert.equal(existsSync(join(scen, 'kalle_scen_exit_01.mp4')), false, 'the failed clip is not in the slot');
+  // Utan ankare: inget klipp, och dealern påverkas inte (ett svar utan figur).
+  const tom2 = await mkdtemp(join(tmpdir(), 'tillbord-utan-')), roots2 = defaultRoots({ state: tom2 });
+  const ingen = await tillBord({ namn, roots: roots2, tools: ctx.tools, send: true, log: () => {} }, { plan, vila: vilaPlan, bokst: ['a'], hbokst: ['a'], till24, kor: async (_c, id) => (id.endsWith('helfigur-a') ? { status: 'done', output: tom } : kor(_c, id)) });
+  assert.equal(ingen.status, 'utan'); assert.match(ingen.riktningar.enter.fel, /helfigur-ankare/);
 });

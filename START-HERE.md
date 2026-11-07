@@ -171,7 +171,7 @@ Junctions till delade beroenden lossas utan att följas, även när de pekar på
 | `.gitattributes` | Ingen ignorering: LF för shell, hookar och `media/layout.json`; övriga bytes under `media/` normaliseras inte. |
 | `.gitguardian.yaml` | ggshields konfiguration; inga undantagna sökvägar. Dashboardens egna undantag styrs där. |
 
-Byggskript skriver bara till Git-ignorerade platser (`.gitignore` räknar upp dem). De som ligger inne i källmappar är `apps/web/public/` (allt utom `images/` och `videos/`, som är källa), `apps/web/runtime-ui/`, `apps/admin/preview-build/`, `apps/admin/design-preview-build/` och `apps/admin/public/assistant/`. Ny källa i `apps/web/public/` läggs i en egen mapp som avignoreras på samma sätt; en lös fil i roten där ignoreras tyst.
+Byggskript skriver bara till Git-ignorerade platser (`.gitignore` räknar upp dem). De som ligger inne i källmappar är `apps/web/public/` (allt utom `images/` och `videos/`, som är källa), `apps/web/runtime-ui/`, `apps/admin/preview-build/` och `apps/admin/design-preview-build/`. Ny källa i `apps/web/public/` läggs i en egen mapp som avignoreras på samma sätt; en lös fil i roten där ignoreras tyst.
 
 ### Överlämning med portable-workflows
 

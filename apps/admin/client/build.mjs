@@ -32,13 +32,11 @@ for (const surface of ['lobby', 'public-lobby']) {
     ? commonCss.replaceAll('/admin/_assets/fonts/', '/lobby/_assets/fonts/') : commonCss));
   // Lobbymedia comes from Neon/Blob; the build ships no media files of its own.
   const title = publicLobby ? 'Spellobby · Scoutgaming' : 'Spellobby · Arbetsversion · Scoutgaming';
-  await writeFile(resolve(outdir, 'index.html'), `<!doctype html><html lang="sv" class="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${title}</title><link rel="stylesheet" href="${assetBase}/_assets/${assetSurface}/theme.css"></head><body class="preview-${assetSurface} font-sans antialiased"><div id="root"></div><script src="${assetBase}/_assets/${assetSurface}/app.js" defer></script><script src="/admin-app/assistant-widget.js" defer></script></body></html>`);
+  await writeFile(resolve(outdir, 'index.html'), `<!doctype html><html lang="sv" class="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${title}</title><link rel="stylesheet" href="${assetBase}/_assets/${assetSurface}/theme.css"></head><body class="preview-${assetSurface} font-sans antialiased"><div id="root"></div><script src="${assetBase}/_assets/${assetSurface}/app.js" defer></script></body></html>`);
 }
-// Ur client/admin byggs bara assistentens chattimport (/admin/_assets/admin/chat-import.js). Gamla Admins bunt
-// (app.js, theme.css, index.html) byggs inte längre; en kvarliggande från ett äldre bygge tas bort.
+// Ur client/admin byggs inget längre (Adminrobotens chattimport togs bort 7 nov 2026); en kvarliggande mapp från ett
+// äldre bygge tas bort.
 await rm(resolve(output, 'admin'), { recursive: true, force: true });
-await build({entryPoints:[resolve(root,'admin/lib/dealers/dealer-chat-import.mjs')],outfile:resolve(output,'admin/chat-import.js'),bundle:true,minify:true,format:'esm',platform:'browser',target:'es2022',
-  define:{'process.env.NEXT_PUBLIC_ADMIN_WORKSPACE':'"1"','process.env.NEXT_PUBLIC_LAB_BASE_PATH':'"/admin-app"'}});
 // Lägesvalet (packages/ui/theme-mode.mjs) körs före stilmallen i båda lobbybyggena: samma sparade sg-theme
 // som i Admin. CSP:n tillåter inga inline-skript, så startskriptet är en egen fil som varje
 // dokument laddar direkt efter teckenkodningen.

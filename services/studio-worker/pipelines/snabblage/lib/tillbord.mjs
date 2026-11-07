@@ -1,6 +1,8 @@
 // Till bord och från bord (facken transition.scene/enter och /exit, "Dealer kommer in / går ut"): dealerklipp på grön
 // skärm i filmbankens inramning, som gesterna. Jakob 2026-11-06: klippen ska inte ha bakgrund eller bord inbakade, utan
-// läggas över scenen i dealerlagret, så att samma klipp fungerar i alla scener.
+// läggas över scenen i dealerlagret, så att samma klipp fungerar i alla scener. Jakob 2026-11-07: båda ska alltid vara
+// med, och de skiljer sig från resten av klippen genom att visa hela hennes figur, ben och fötter (bordet i scenen döljer
+// underkroppen där det står; bredvid bordet syns den på dator).
 //
 //   format         16:9, 1920×1080. Kompositorns aktörsplan är 16:9 och dealerFrameRect ritar källan centrerad efter sin
 //                  egen bredd (packages/presentation/contracts/dealer-framing.mjs): ett stående klipp fyller bara mitten
@@ -10,31 +12,51 @@
 //                  stående klippen när klippet ritas i planet.
 //   vila-16x9.png  VILA-bilden med grön kant (radens bakgrundsgrönt)
 //   tom.png        samma med dealern bortnycklad (grönt där siluetten var); kortskon står kvar (SKO)
-//   till bord      wan3 auto_1080p (16:9-ändbilder ger 1920×1080, 20 credits/s), 5 s, utan ljud: första = tom, sista = VILA
-//   från bord      samma med ändarna omvända: första = VILA, sista = tom
-//   urval          per riktning k kandidater; godkänd = siluett-IoU ≥ 0,94 mot VILA i VILA-änden, ≤ 0,16 % dealerpixlar
-//                  i den tomma änden över hela bilden (samma yta som 0,5 % av dealerplanet), golvet i dealerplanets
-//                  bredd ≤ 1 % och dealern går ut genom bildens vänsterkant; bland godkända högst IoU. Det färdiga
-//                  (ankrade) klippet prövas sedan av klippkontrollen (klippkontroll.mjs kontrolleraScenklipp)
-//   ankare         de 8 sista (till) respektive första (från) rutorna tonas mot VILA-bilden, så att VILA-änden är exakt
-//                  VILA och möter grundloopen utan skarv
-//   utdata         scen/<namn>_scen_enter_01.mp4 och _exit_01.mp4 (1920×1080, 24 fps, 120 rutor, -bf 0, utan ljud) + V3
+//   helfigur       helfigur-ankaret (helfigur.mjs): en stående helkroppsbild av dealern (gpt_image_2_5_flare med VILA och
+//                  fotot som referenser, k = TILLBORD.helfigurKandidater bilder à 8 credits), nycklad och lagd på tom.png
+//                  i VILA:s storlek med hjässan på VILA:s rad, mitt på VILA:s plats: helfigur-16x9.png. Samma bild med
+//                  dealerplanet under relingen tomt (doldBild) är helfigur-dold-16x9.png
+//   två delar      varje riktning är två wan3-klipp (auto_1080p, 5 s, 100 credits var), låsta i det gemensamma ankaret:
+//                  från bord = VILA → hon rätar på sig och står (sista = dold) + helfigur → går ut genom vänsterkanten
+//                  (sista = tom); till bord = tom → går in och ställer sig (sista = helfigur) + dold → VILA. Prov på Maud
+//                  2026-11-07 (scoutgaming-recovery/2026-11-07/helfigur-inut/README.md): ett enda 10 s-klipp VILA ↔ tom
+//                  ritade ett eget bord och zoomade, och en del mellan VILA och en helfigur med synliga ben zoomade eller
+//                  klippte (benen ska dyka upp ur VILA:s gröna underdel), både bredvid planet och på hennes plats. Med den
+//                  dolda bilden i delen mot VILA och hela figuren där hon går blev alla fyra delarna lugna och godkända
+//   urval          per del k kandidater (k = planens entre), och delarna väljs var för sig (de möts i samma ankare):
+//                  godkänd = siluett-IoU ≥ 0,94 mot VILA i VILA-änden, ≥ 0,90 mot ankaret i ankaränden, ≤ 0,16 % dealerpixlar
+//                  i den tomma änden över hela bilden, och i varje ruta grön enhet: högst 0,5 % förgrund utanför dealerns
+//                  största sammanhängande figur (inga påhittade bord, stolar eller lösa föremål) och förgrunden högst 1,35
+//                  gånger den största av VILA och ankaret (ingen zoom). Delen med den tomma änden ska dessutom gå ut genom
+//                  bildens vänsterkant. Ben och fötter under relingen är tillåtna; den gamla golvregeln gäller inte här
+//   sammansättning sammanfoga: del 1 och del 2 möts i den delade rutan (del 2:s första ruta, som är ankaret, tas bort), 8
+//                  rutor på var sida tonas mot ankaret; i dealerplanet (x 656–1264) är allt under relingen (rad 415 i
+//                  16:9) tom.png (bordet står alltid där, och kompositorn lägger bara händerna i planet framför bordet,
+//                  compositor.js contourInSpan); VILA-änden tonas mot vila-16x9.png och den tomma änden mot tom.png
+//                  (ankareRutor rutor), så att klippet börjar och slutar exakt i VILA respektive i den tomma scenen
+//   utdata         scen/<namn>_scen_enter_01.mp4 och _exit_01.mp4 (1920×1080, 24 fps, 239 rutor, -bf 0, utan ljud) + V3.
+//                  Det färdiga klippet prövas av tillBordMatt och klippkontrollen (klippkontroll.mjs kontrolleraScenklipp)
 //
-// Klippen är frivilliga: ett underkänt eller misslyckat par stoppar aldrig dealern (steget dealer blir klart ändå), och
-// importen lägger in och binder dem i ett eget steg efter resten, som aldrig stoppar dealern (capability v54,
-// snabb-import-plan.mjs plan.scene).
+// Klippen planeras för alla nya dealrar (planera.mjs), men ett underkänt eller misslyckat par stoppar aldrig dealern
+// (steget dealer blir klart ändå), och importen lägger in och binder dem i ett eget steg efter resten, som aldrig stoppar
+// dealern (capability v54, snabb-import-plan.mjs plan.scene). Saknas ett klipp visar /snabb och Admin det och erbjuder
+// omgörning (omgor tillbord).
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { decode, image, iou, probe, siluett } from './matning.mjs';
 import { felText, planeraJobb } from './jobb.mjs';
-import { wan3 } from './kostnad.mjs';
+import { PRIS, wan3 } from './kostnad.mjs';
+import { HELFIGUR, HELFIGUR_PROMPT, HELFIGUR_REGEL, helfigurBild, helfigurMatt, valjHelfigur, vilaProfil } from './helfigur.mjs';
 import { skrivV3 } from './v3.mjs';
+import { noteraAnkrad } from './ankare.mjs';
 import { copyInto, ensureDir, layout, r3, run, sha256File, writeJson } from './util.mjs';
 
 export const TILLBORD = Object.freeze({
   riktningar: Object.freeze([
-    Object.freeze({ id: 'tillbord', situation: 'enter', rubrik: 'Till bord', forsta: 'tom', sista: 'vila', start: 'TOM', slut: 'VILA' }),
-    Object.freeze({ id: 'franbord', situation: 'exit', rubrik: 'Från bord', forsta: 'vila', sista: 'tom', start: 'VILA', slut: 'TOM' }),
+    Object.freeze({ id: 'tillbord', situation: 'enter', rubrik: 'Till bord', forsta: 'tom', sista: 'vila', start: 'TOM', slut: 'VILA',
+      delar: Object.freeze([Object.freeze({ forsta: 'tom', sista: 'helfigur' }), Object.freeze({ forsta: 'dold', sista: 'vila' })]) }),
+    Object.freeze({ id: 'franbord', situation: 'exit', rubrik: 'Från bord', forsta: 'vila', sista: 'tom', start: 'VILA', slut: 'TOM',
+      delar: Object.freeze([Object.freeze({ forsta: 'vila', sista: 'dold' }), Object.freeze({ forsta: 'helfigur', sista: 'tom' })]) }),
   ]),
   // Kortskon i dealerplanets pixlar (1080×1920), som entre-utgang/prep.py --keep: den står kvar i den tomma bilden.
   sko: Object.freeze([800, 705, 920, 830]),
@@ -42,28 +64,53 @@ export const TILLBORD = Object.freeze({
   // håller mitten exakt (960) och avviker 0,25 px per sida.
   bild: Object.freeze({ w: 1920, h: 1080 }),
   plan: Object.freeze({ x: 656, w: 608 }),
+  // Filmbankens reling (rad 737 av dealerplanets 1920) i 16:9-bildens rader.
+  reling: Math.round(737 * 1080 / 1920),
   // Dealern går in och ut genom bildens vänstra kant (bort från skon till höger).
   kant: 'left',
-  vidga: 8, ankareRutor: 8, rutor: 120,
+  vidga: 8, ankareRutor: 8,
+  // Planmaskens mjuka kant utanför dealerplanet (16:9-pixlar): benen tonas in när hon går ut ur planet i stället för att
+  // dyka upp vid en lodrät linje under bordet.
+  maskKant: 48,
+  // En del är 5 s = 120 rutor; två delar som delar ankarrutan är 239.
+  delRutor: 120, rutor: 239,
+  // Helfigur-ankarets kandidater (gpt_image_2_5_flare à 8 credits) i steget dealer.
+  helfigurKandidater: 2,
   // tomPct räknas över hela 16:9-bilden: 0,16 % av 1920×1080 är samma yta som 0,5 % av dealerplanet (608×1080).
-  krav: Object.freeze({ iouVila: 0.94, tomPct: 0.16, golvPct: 1 }),
+  krav: Object.freeze({ iouVila: 0.94, iouHelfigur: 0.9, tomPct: 0.16, framandePct: 1, storlek: 1.35, hopp: 0.15 }),
 });
-export const TILLBORD_REGEL = 'IoU ≥ 0,94 mot VILA i VILA-änden, ≤ 0,16 % dealerpixlar i den tomma änden över hela 16:9-bilden, golv ≤ 1 % i dealerplanets bredd, och dealern går ut genom bildens vänsterkant; högst IoU vinner. '
-  + 'Klarar ingen kraven läggs inget klipp i facket (klippen är frivilliga) och kandidaterna sparas för omtag.';
+export const TILLBORD_REGEL = 'Två delar per riktning, låsta i helfigur-ankaret. Varje del: IoU ≥ 0,94 mot VILA i VILA-änden, ≥ 0,90 mot ankaret i ankaränden, ≤ 0,16 % dealerpixlar i den tomma änden över hela 16:9-bilden, '
+  + 'grön enhet i varje ruta (högst 0,5 % förgrund utanför dealerns figur, förgrunden högst 1,35 gånger VILA:s eller ankarets) och, för delen med den tomma änden, ut genom bildens vänsterkant; högst IoU vinner per del. '
+  + 'Ben och fötter får synas. Klarar ingen kandidat en del läggs inget klipp i facket (dealern blir klar ändå), och klippet görs om med omgor tillbord.';
 export const tillBordFil = (n, situation) => `${n}_scen_${situation}_01.mp4`;
+export { HELFIGUR_REGEL };
 
-export function tillBordPrompt(situation, dealerEn) {
-  const who = `The blackjack dealer${dealerEn ? ` (${dealerEn})` : ''}`;
-  const lock = 'Static locked-off camera, no camera movement, no zoom. Plain bright green chroma-key background.';
-  const keep = 'The green background, the green table edge and the card shoe stay exactly as they are; nothing else moves. The dealer stays behind the table the whole time. Smooth natural walking motion, photorealistic, no speech, no text.';
-  return situation === 'enter'
-    ? `${lock} The wide frame starts empty. ${who} walks into the frame from the far left edge, crosses behind the table, sits down, rests both hands on the table edge in exactly the resting pose of the last frame and holds completely still for the final second. ${keep}`
-    : `${lock} ${who} sits still with both hands resting on the table edge, then stands up, turns to the left and walks behind the table and on out of the wide frame through the far left edge. The frame ends empty. ${keep}`;
+const LAS = 'Static locked-off camera, no camera movement and no zoom: the framing and the size of the person stay exactly as in the first and last frame. Plain flat bright green chroma-key background.';
+const INGET = 'Do not add any furniture, table, cards, chips or other objects: only the plain green background and the small black card shoe, which stays where it is. Smooth natural motion, photorealistic, no speech, no text.';
+/** Prompten för en del (0 eller 1) av en riktning. Ordet "table" väcker ett påhittat bord i wan3 (Maud 2026-11-07) och används inte. */
+export function tillBordPrompt(situation, del, dealerEn) {
+  const who = `The dealer${dealerEn ? ` (${dealerEn})` : ''}`, hel = 'whole figure visible from the top of the head to the shoes';
+  const text = situation === 'enter'
+    ? [`The frame starts empty. ${who} walks into the wide frame from the far left edge with natural steps, ${hel}, and stops in the middle, standing upright facing the camera with the arms relaxed at the sides, exactly in the pose and place of the last frame.`,
+      `${who} stands upright facing the camera with the ${hel}, then raises the forearms forward and rests the hands at waist height exactly as in the last frame, and holds completely still for the final second. The dealer does not walk.`]
+    : [`${who} stands with the forearms resting forward at waist height, exactly as in the first frame, then lifts the hands, straightens up and lowers the arms to the sides, standing upright on the same spot facing the camera with the ${hel}, exactly as in the last frame. The dealer does not walk away.`,
+      `${who} stands upright facing the camera with the ${hel}, then turns to the left and walks with natural steps out of the wide frame through the far left edge; the whole figure stays visible while walking. The frame ends empty.`];
+  return `${LAS} ${text[del]} ${INGET}`;
 }
 
-/** Jobben som planen (planera.mjs) och steget planerar: k kandidater per riktning, wan3 5 s. prefix omgor<nr> i steget omgor. */
-export function tillBordJobb(bokst, prefix = 'dealer') {
-  return TILLBORD.riktningar.flatMap(r => bokst.map(c => ({ id: `${prefix}-${r.id}-${c}`, riktning: r, kandidat: c, credits: wan3(5) })));
+const delId = (prefix, r, c, del) => `${prefix}-${r.id}-${c}-${del + 1}`;
+/**
+ * Jobben som planen (planera.mjs) och steget planerar: helfigur-ankarets kandidater (hbokst, gpt_image_2_5_flare) och
+ * per riktning, kandidat och del ett wan3-klipp på 5 s. prefix omgor<nr> i steget omgor. Svarar rader med id, typ
+ * ('helfigur' | 'klipp'), modell, endpoint, credits ({ovre, forvantat}) och, för klippen, riktning, del och kandidat.
+ */
+export function tillBordJobb(bokst, prefix = 'dealer', hbokst = bokst.slice(0, TILLBORD.helfigurKandidater)) {
+  const bild = { ovre: PRIS.gpt_image_2_5_flare.credits, forvantat: PRIS.gpt_image_2_5_flare.forvantat };
+  return [
+    ...hbokst.map(c => ({ id: `${prefix}-helfigur-${c}`, typ: 'helfigur', kandidat: c, modell: 'gpt_image_2_5_flare', endpoint: '/v1/text_to_image', credits: bild })),
+    ...TILLBORD.riktningar.flatMap(r => r.delar.flatMap((d, del) => bokst.map(c => ({ id: delId(prefix, r, c, del), typ: 'klipp', riktning: r, del, kandidat: c,
+      modell: 'wan3 (auto_1080p)', endpoint: '/v1/image_to_video', credits: wan3(5) })))),
+  ];
 }
 
 /** Utvidgar en bitmask med en kvadrat med radien r (två genomgångar med löpande summor). */
@@ -149,47 +196,142 @@ export async function bredBild(ctx, planPng, ut) {
 }
 
 /**
- * Mätning av en kandidat (16:9 på grönt, i 480×270): IoU mot VILA i VILA-änden, dealerpixlar i den tomma änden utöver
- * tom.png:s egna (kortet i skon) över hela bilden, golvets största andel (y ≥ 1450 av dealerplanets 1920, i planets
- * bredd: utanför den finns inget bord i ändbilderna) och hur många rutor där dealern rör bildens kant (x < 2 ovanför
- * golvet). godkand enligt TILLBORD.krav.
+ * Förgrund utanför dealerns största sammanhängande figur (4-grannar), i en bitmask w×h: antalet pixlar. Ren funktion.
+ * Ett påhittat bord som hänger ihop med dealern räknas inte här, men fångas av storleken (tillBordMatt).
  */
-export async function tillBordMatt(ctx, mp4, { situation, vilaPng, tomPng }) {
-  const { bild, plan } = TILLBORD, W = 480, H = 270, sx = W / bild.w;
-  const vila = siluett(await decode(ctx, vilaPng, { width: W, height: H }));
-  const tom = siluett(await decode(ctx, tomPng, { width: W, height: H }));
-  const { stdout: raw } = await run(ctx.tools.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-i', mp4, '-vf', `scale=${W}:${H}`, '-f', 'rawvideo', '-pix_fmt', 'rgba', '-'], { binary: true, maxBuffer: 1 << 30 });
-  const n = Math.floor(raw.length / (W * H * 4));
-  if (n < 2) throw new Error(`${mp4}: för få rutor (${n})`);
-  const masks = Array.from({ length: n }, (_, i) => siluett(image(raw.subarray(i * W * H * 4, (i + 1) * W * H * 4), W, H)));
-  const floorY = Math.round(1450 / 1920 * H), gx0 = Math.round(plan.x * sx), gx1 = Math.round((plan.x + plan.w) * sx);
-  const golv = m => { let s = 0; for (let y = floorY; y < H; y++) for (let x = gx0; x < gx1; x++) s += m[y * W + x]; return s / ((H - floorY) * (gx1 - gx0)); };
-  const extra = m => { let s = 0; for (let k = 0; k < m.length; k++) s += m[k] & (tom[k] ^ 1); return s / m.length; };
-  const kantX = TILLBORD.kant === 'left' ? [0, 1] : [W - 2, W - 1];
-  const vidKant = m => { let s = 0; for (let y = 0; y < floorY; y++) for (const x of kantX) s += m[y * W + x]; return s >= 3; };
-  const [vilaRuta, tomRuta] = situation === 'enter' ? [n - 1, 0] : [0, n - 1];
-  const rad = { rutor: n, iouVila: r3(iou(masks[vilaRuta], vila)), tomPct: r3(extra(masks[tomRuta]) * 100), golvMaxPct: r3(Math.max(...masks.map(golv)) * 100),
-    kantRutor: masks.filter(vidKant).length };
-  const K = TILLBORD.krav;
-  rad.godkand = rad.iouVila >= K.iouVila && rad.tomPct <= K.tomPct && rad.golvMaxPct <= K.golvPct && rad.kantRutor > 0;
-  return rad;
-}
-
-/** Välj per riktning: högst IoU i VILA-änden bland de godkända, annars ingen (klippen är frivilliga). */
-export function valjTillBord(rader) {
-  return rader.filter(r => r.status === 'done' && r.godkand).sort((a, b) => b.iouVila - a.iouVila || a.tomPct - b.tomPct)[0] ?? null;
+export function utanforFigur(m, w, h) {
+  const lab = new Int32Array(w * h), stack = [];
+  let basta = 0, total = 0, nr = 0;
+  for (let k = 0; k < m.length; k++) {
+    if (!m[k] || lab[k]) continue;
+    nr++; let n = 0; lab[k] = nr; stack.push(k);
+    while (stack.length) {
+      const p = stack.pop(); n++;
+      const x = p % w;
+      for (const q of [p - w, p + w, x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1]) if (q >= 0 && q < m.length && m[q] && !lab[q]) { lab[q] = nr; stack.push(q); }
+    }
+    total += n; if (n > basta) basta = n;
+  }
+  return total - basta;
 }
 
 /**
- * Tonar VILA-änden mot VILA-bilden (16:9, vila-16x9.png): de ankareRutor sista (enter) eller första (exit) rutorna,
- * sista/första exakt VILA.
+ * Mätning av ett klipp (en del eller det färdiga, 16:9 på grönt, i 480×270): siluett-IoU i ändarna mot sina bilder
+ * (vila, helfigur) eller dealerpixlar i en tom ände utöver tom.png:s egna (kortet i skon), och i varje ruta förgrunden
+ * utöver tom.png:s: utanför dealerns största figur (framandePct, av hela bilden) och dess storlek mot den största av
+ * VILA:s och ankarets (storlekMax). kantRutor: rutor där dealern rör bildens vänsterkant (x < 2); benRutor: rutor med
+* dealerpixlar under relingen utanför dealerplanet (ben och fötter, bara för journalen); hoppMax: figurens nedre kants
+ * största språng mellan två rutor (andel av höjden; ett klipp i klippet, som när wan3 zoomar eller byter bild; hoppKrav
+ * false i det färdiga klippet). andar = {forsta, sista}
+ * ('vila' | 'helfigur' | 'dold' | 'tom'); bilder = {vila, tom, helfigur, dold} (png). godkand enligt TILLBORD.krav.
  */
-export async function ankra(ctx, src, vilaPng, ut, situation) {
-  const { ankareRutor: a, rutor, bild } = TILLBORD;
-  const fade = situation === 'enter' ? `fade=t=in:st=${(rutor - 1 - a) / 24}:d=${a / 24}:alpha=1` : `fade=t=out:st=0:d=${a / 24}:alpha=1`;
-  await run(ctx.tools.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-i', src, '-framerate', '24', '-loop', '1', '-i', vilaPng,
-    '-filter_complex', `[0:v]scale=${bild.w}:${bild.h}:flags=lanczos,setsar=1[k];[1:v]scale=${bild.w}:${bild.h}:flags=lanczos,setsar=1,format=rgba,${fade}[a];[k][a]overlay=shortest=1:format=yuv420,format=yuv420p[v]`,
-    '-map', '[v]', '-frames:v', String(rutor), '-r', '24', '-c:v', 'libx264', '-crf', '16', '-preset', 'medium', '-pix_fmt', 'yuv420p', '-bf', '0', '-an', '-movflags', '+faststart', ut]);
+export async function tillBordMatt(ctx, mp4, { andar, bilder, hoppKrav = true }) {
+  const { bild, plan, reling } = TILLBORD, W = 480, H = 270, sx = W / bild.w;
+  const mask = async png => (png && existsSync(png) ? siluett(await decode(ctx, png, { width: W, height: H })) : null);
+  const tom = await mask(bilder.tom), ref = { vila: await mask(bilder.vila), helfigur: await mask(bilder.helfigur), dold: await mask(bilder.dold) };
+  const { stdout: raw } = await run(ctx.tools.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-i', mp4, '-vf', `scale=${W}:${H}`, '-f', 'rawvideo', '-pix_fmt', 'rgba', '-'], { binary: true, maxBuffer: 1 << 30 });
+  const n = Math.floor(raw.length / (W * H * 4));
+  if (n < 2) throw new Error(`${mp4}: för få rutor (${n})`);
+  const egen = m => { const e = new Uint8Array(m.length); for (let k = 0; k < m.length; k++) e[k] = m[k] & (tom[k] ^ 1); return e; };
+  const yta = m => m.reduce((a, b) => a + b, 0);
+  const masks = Array.from({ length: n }, (_, i) => siluett(image(raw.subarray(i * W * H * 4, (i + 1) * W * H * 4), W, H)));
+  const storst = Math.max(...Object.values(ref).filter(Boolean).map(m => yta(egen(m))), 1);
+  const relingY = Math.round(reling * H / bild.h), px0 = Math.round(plan.x * sx), px1 = Math.round((plan.x + plan.w) * sx);
+  const ben = m => { for (let y = relingY; y < H; y++) for (let x = 0; x < W; x++) if ((x < px0 || x >= px1) && m[y * W + x] && !tom[y * W + x]) return true; return false; };
+  const vidKant = m => { let s = 0; for (let y = 0; y < H; y++) for (const x of [0, 1]) s += m[y * W + x]; return s >= 3; };
+  const ande = (namn, m) => (namn === 'tom' ? { tomPct: r3(yta(egen(m)) / m.length * 100) } : { [`iou${namn === 'vila' ? 'Vila' : 'Helfigur'}`]: r3(iou(m, ref[namn])) });
+  // Figurens nedersta rad per ruta: ett klipp som klipper (står → VILA på en ruta) hoppar. En figur under en fjärdedel av
+  // den största (på väg ut genom kanten, där en arm kan vara det sista som syns) räknas inte.
+  const botten = e => { if (yta(e) < Math.max(50, storst / 4)) return null; for (let y = H - 1; y >= 0; y--) for (let x = 0; x < W; x++) if (e[y * W + x]) return y; return null; };
+  let framande = 0, storlek = 0, hopp = 0, forra = null;
+  for (const m of masks) {
+    const e = egen(m), b = botten(e); framande = Math.max(framande, utanforFigur(e, W, H)); storlek = Math.max(storlek, yta(e) / storst);
+    if (b !== null && forra !== null) hopp = Math.max(hopp, Math.abs(b - forra) / H);
+    forra = b;
+  }
+  const forsta = ande(andar.forsta, masks[0]), sista = ande(andar.sista, masks[n - 1]);
+  const rad = { rutor: n, forsta, sista, framandePct: r3(framande / (W * H) * 100), storlekMax: r3(storlek), hoppMax: r3(hopp), kantRutor: masks.filter(vidKant).length, benRutor: masks.filter(ben).length };
+  const K = TILLBORD.krav, fel = [];
+  for (const [vilken, a] of [['första', forsta], ['sista', sista]]) {
+    if (a.iouVila !== undefined && a.iouVila < K.iouVila) fel.push(`${vilken} rutan IoU ${a.iouVila} mot VILA (minst ${K.iouVila})`);
+    if (a.iouHelfigur !== undefined && a.iouHelfigur < K.iouHelfigur) fel.push(`${vilken} rutan IoU ${a.iouHelfigur} mot helfigur-ankaret (minst ${K.iouHelfigur})`);
+    if (a.tomPct !== undefined && a.tomPct > K.tomPct) fel.push(`${vilken} rutan har ${a.tomPct} % dealerpixlar (högst ${K.tomPct})`);
+  }
+  if (rad.framandePct > K.framandePct) fel.push(`${rad.framandePct} % förgrund utanför dealerns figur (högst ${K.framandePct}): ett påhittat föremål`);
+  if (rad.storlekMax > K.storlek) fel.push(`förgrunden är ${rad.storlekMax} gånger dealerns (högst ${K.storlek}): zoom eller påhittat bord`);
+  if (hoppKrav && rad.hoppMax > K.hopp) fel.push(`figurens nedre kant hoppar ${r3(rad.hoppMax * 100)} % av bildens höjd mellan två rutor (högst ${K.hopp * 100}): ett klipp i klippet`);
+  if ((andar.forsta === 'tom' || andar.sista === 'tom') && rad.kantRutor === 0) fel.push('dealern går inte ut genom bildens vänsterkant');
+  return { ...rad, godkand: fel.length === 0, fel };
+}
+
+/** IoU i ändarna för urvalet: VILA- eller ankaränden (den tomma änden har ingen IoU). */
+const andIou = r => Math.min(...[r.forsta, r.sista].flatMap(a => [a?.iouVila, a?.iouHelfigur]).filter(v => v !== undefined));
+/** Välj per del: högst IoU i ändarna bland de godkända, sedan minst tomPct; annars ingen. */
+export function valjTillBord(rader) {
+  const tomPct = r => r.forsta?.tomPct ?? r.sista?.tomPct ?? 0;
+  return rader.filter(r => r.status === 'done' && r.godkand).sort((a, b) => andIou(b) - andIou(a) || tomPct(a) - tomPct(b))[0] ?? null;
+}
+
+const sek = rutor => (rutor / 24).toFixed(6);
+const tona = (slut, rutor, a) => (slut === 'borjan' ? `fade=t=out:st=0:d=${sek(a)}:alpha=1` : `fade=t=in:st=${sek(rutor - 1 - a)}:d=${sek(a)}:alpha=1`);
+
+/**
+ * Sätter ihop en riktnings två delar (gratis, en ffmpeg-körning): del 1:s sista och del 2:s första ankareRutor rutor
+ * tonas mot ankaret, del 2:s första ruta (ankaret, samma som del 1:s sista) tas bort, dealerplanet under relingen blir
+ * tom.png i varje ruta (bilder.mask, planMask), och klippets ändar tonas mot sina bilder (vila-16x9.png eller tom.png).
+ * Svarar ut (239 rutor).
+ */
+export async function sammanfoga(ctx, { del1, del2, situation, bilder, ut }) {
+  const { ankareRutor: a, delRutor: n, rutor: R, bild, plan, reling } = TILLBORD;
+  const r = TILLBORD.riktningar.find(x => x.situation === situation), sc = `scale=${bild.w}:${bild.h}:flags=lanczos,setsar=1`;
+  const loop = png => ['-framerate', '24', '-loop', '1', '-i', png];
+  const graf = [
+    `[0:v]${sc},trim=end_frame=${n},setpts=PTS-STARTPTS[a0]`,
+    `[2:v]${sc},format=rgba,${tona('slut', n, a)}[h1]`, '[a0][h1]overlay=shortest=1[a1]',
+    `[1:v]${sc},trim=end_frame=${n},setpts=PTS-STARTPTS[b0]`,
+    `[3:v]${sc},format=rgba,${tona('borjan', n, a)}[h2]`, '[b0][h2]overlay=shortest=1,trim=start_frame=1,setpts=PTS-STARTPTS[b1]',
+    '[a1][b1]concat=n=2:v=1:a=0[c]',
+    `[4:v]${sc},format=rgba[m]`, '[c][m]overlay=shortest=1[cm]',
+    `[5:v]${sc},format=rgba,${tona('borjan', R, a)}[s]`, '[cm][s]overlay=shortest=1[cs]',
+    `[6:v]${sc},format=rgba,${tona('slut', R, a)}[e]`, '[cs][e]overlay=shortest=1:format=yuv420,format=yuv420p[v]',
+  ].join(';');
+  await run(ctx.tools.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-i', del1, '-i', del2, ...loop(bilder[r.delar[0].sista]), ...loop(bilder[r.delar[1].forsta]), ...loop(bilder.mask),
+    ...loop(bilder[r.forsta]), ...loop(bilder[r.sista]), '-filter_complex', graf,
+    '-map', '[v]', '-frames:v', String(R), '-r', '24', '-c:v', 'libx264', '-crf', '16', '-preset', 'medium', '-pix_fmt', 'yuv420p', '-bf', '0', '-an', '-movflags', '+faststart', ut]);
+  return ut;
+}
+
+/**
+ * Planmasken (RGBA 1920×1080, ren funktion på tom.png:s RGBA): tom.png i dealerplanet under relingen (alfa 1), med en mjuk
+ * kant på maskKant pixlar utanför planet åt båda sidor, och genomskinlig i övrigt. Bordet står alltid där i spelet, och
+ * kompositorn lägger händerna framför bordet bara i planet (compositor.js contourInSpan); utan masken skulle låren hamna
+ * framför bordet när hon står upp. Svarar RGBA-bytes.
+ */
+export function planMaskRgba(tom, { plan = TILLBORD.plan, reling = TILLBORD.reling, kant = TILLBORD.maskKant } = {}) {
+  const out = Buffer.alloc(tom.w * tom.h * 4);
+  for (let y = reling; y < tom.h; y++) for (let x = Math.max(0, plan.x - kant); x < Math.min(tom.w, plan.x + plan.w + kant); x++) {
+    const ut = Math.max(plan.x - x, x - (plan.x + plan.w - 1), 0), a = ut ? Math.max(0, 1 - ut / (kant + 1)) : 1, i = (y * tom.w + x) * 4;
+    tom.data.copy(out, i, i, i + 3); out[i + 3] = Math.round(a * 255);
+  }
+  return out;
+}
+/** Skriver planmasken (planMaskRgba) ur tom.png (gratis). */
+export async function planMask(ctx, tomPng, ut) {
+  const { bild } = TILLBORD;
+  await skrivPng(ctx, planMaskRgba(await decode(ctx, tomPng, { width: bild.w, height: bild.h })), bild.w, bild.h, ut);
+  return ut;
+}
+
+/**
+ * Ankaret med benen dolda (gratis): helfigur-16x9.png där dealerplanet under relingen är tom.png, som i VILA (bankens
+ * bilder slutar vid relingen). Delen mot VILA görs mot den bilden: en övergång där benen ska dyka upp ur VILA:s gröna
+ * underdel fick wan3 att zooma eller klippa (Maud 2026-11-07), medan en dold underdel ger en lugn uppresning.
+ * Sammansättningen döljer samma yta i varje ruta, så de två ankarbilderna är lika i det färdiga klippet.
+ */
+export async function doldBild(ctx, helfigur, tom, ut) {
+  const { plan, bild, reling } = TILLBORD;
+  await run(ctx.tools.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-i', helfigur, '-i', tom, '-filter_complex',
+    `[1:v]crop=${plan.w}:${bild.h - reling}:${plan.x}:${reling}[m];[0:v][m]overlay=${plan.x}:${reling}`, '-frames:v', '1', ut]);
   return ut;
 }
 
@@ -207,14 +349,53 @@ export async function andbilder(ctx, vilaPlan, dir) {
   return { vila, tom, tomInfo: { ...tomInfo, fil: tom, plan: tomPlan, bild: `${bild.w}×${bild.h}` } };
 }
 
-/** Planerar kandidaterna (gratis, idempotent). vila och tom är 16:9-ändbilderna (andbilder). */
-export async function planeraTillBord(ctx, { vila, tom, bokst, dealerEn, prefix = 'dealer' }) {
-  for (const j of tillBordJobb(bokst, prefix)) {
-    const r = j.riktning, refs = { vila, tom };
-    await planeraJobb(ctx, { id: j.id, steg: 'dealer', endpoint: '/v1/image_to_video', model: 'wan3', credits: j.credits, text: `${r.rubrik.toLowerCase()} kandidat ${j.kandidat}`,
-      refs, body: { model: 'wan3', promptText: tillBordPrompt(r.situation, dealerEn), ratio: 'auto_1080p', duration: 5, audio: false,
-        promptImage: [{ uri: { $ref: r.forsta }, position: 'first' }, { uri: { $ref: r.sista }, position: 'last' }] } });
+/** Porträttet eller fotot (steget portratt) som helfigur-ankarets @identity, eller null. */
+export function identitetsbild(ctx) {
+  const dir = layout(ctx).portratt;
+  return ['portratt.png', 'portratt.jpg'].map(f => join(dir, f)).find(existsSync) ?? null;
+}
+
+/**
+ * Planerar kandidaterna (gratis, idempotent): ankarets bilder och delarnas klipp. vila och tom är 16:9-ändbilderna
+ * (andbilder), vilaPlan VILA i dealerplanets mått, helfigur och dold ankarets 16:9-bilder (dold: benen under relingen
+ * dolda, doldBild): finns de inte än väntar klippen på dem (planeraJobb: väntar-på-indata) och planeras om när ankaret är valt.
+ */
+export async function planeraTillBord(ctx, { vila, tom, vilaPlan, helfigur, dold, identitet, bokst, hbokst, dealerEn, prefix = 'dealer' }) {
+  for (const j of tillBordJobb(bokst, prefix, hbokst)) {
+    if (j.typ === 'helfigur') {
+      await planeraJobb(ctx, { id: j.id, steg: 'dealer', endpoint: j.endpoint, model: 'gpt_image_2_5_flare', credits: j.credits, text: `helfigur-ankare kandidat ${j.kandidat}`,
+        refs: { vila: vilaPlan, ...(identitet ? { identitet } : {}) }, body: { model: 'gpt_image_2_5_flare', promptText: HELFIGUR_PROMPT, ratio: '1088:1920', quality: 'high', background: 'opaque', outputCount: 1,
+          referenceImages: [{ uri: { $ref: 'vila' }, tag: 'vila' }, ...(identitet ? [{ uri: { $ref: 'identitet' }, tag: 'identity' }] : [])] } });
+      continue;
+    }
+    const r = j.riktning, d = r.delar[j.del], refs = { vila, tom, helfigur, dold };
+    await planeraJobb(ctx, { id: j.id, steg: 'dealer', endpoint: j.endpoint, model: 'wan3', credits: j.credits, text: `${r.rubrik.toLowerCase()} del ${j.del + 1} kandidat ${j.kandidat}`,
+      refs: { [d.forsta]: refs[d.forsta], [d.sista]: refs[d.sista] }, body: { model: 'wan3', promptText: tillBordPrompt(r.situation, j.del, dealerEn), ratio: 'auto_1080p', duration: 5, audio: false,
+        promptImage: [{ uri: { $ref: d.forsta }, position: 'first' }, { uri: { $ref: d.sista }, position: 'last' }] } });
   }
+}
+
+/**
+ * Helfigur-ankaret: mäter kandidaterna (kor hämtar dem) och lägger den valda på tom.png (helfigur-16x9.png i dir), och
+ * samma med benen dolda (helfigur-dold-16x9.png). Finns bilderna redan återanvänds de. Svarar {fil, dold, rader, vald}
+ * eller {fil: null, rader} när ingen klarar kraven.
+ */
+async function helfigurAnkare(ctx, { dir, vilaPlan, tom, hbokst, kor, prefix }) {
+  const fil = join(dir, 'helfigur-16x9.png'), dold = join(dir, 'helfigur-dold-16x9.png');
+  if (existsSync(fil) && existsSync(dold)) return { fil, dold, rader: [], vald: null, aterbrukad: true };
+  const profil = await vilaProfil(ctx, vilaPlan), rader = [];
+  for (const c of hbokst) {
+    const j = await kor(ctx, `${prefix}-helfigur-${c}`);
+    if (j.status !== 'done') { rader.push({ kandidat: c, status: j.status }); continue; }
+    rader.push({ kandidat: c, status: 'done', fil: j.output, ...helfigurMatt(await decode(ctx, j.output), profil) });
+  }
+  const vald = valjHelfigur(rader);
+  if (!vald) return { fil: null, rader, regel: HELFIGUR_REGEL };
+  // Mitt på VILA:s plats (planets mitt + VILA:s mitt i planet): hon står upp där hon stod.
+  const bild16 = await helfigurBild(ctx, vald.fil, tom, profil, vald, fil, { x: TILLBORD.plan.x + profil.mitt * TILLBORD.plan.w / 1080 });
+  if (!bild16.ryms) return { fil: null, rader, vald: vald.kandidat, fel: `fötterna hamnar på rad ${bild16.fotter} av 1080` };
+  await doldBild(ctx, fil, tom, dold);
+  return { fil, dold, rader, vald: vald.kandidat, bild16, regel: HELFIGUR_REGEL };
 }
 
 /**
@@ -225,47 +406,68 @@ export async function planeraTillBord(ctx, { vila, tom, bokst, dealerEn, prefix 
  * gamla sparas av omgor); utan byt hoppas en riktning vars klipp redan finns över. kontroll(fil, situation) är
  * klippkontrollen för 16:9-klippet ({godkand, fel}); ett färdigt klipp som den underkänner läggs inte i facket.
  */
-export async function tillBord(ctx, { plan, vila: vilaPlan, bokst, till24, kor, prefix = 'dealer', byt = null, kontroll = null }) {
-  const L = layout(ctx), n = ctx.namn, dir = await ensureDir(join(L.dealerSteg, 'tillbord'));
-  const namn = prefix === 'dealer' ? '' : `${prefix}-`, { bild } = TILLBORD;
+export async function tillBord(ctx, { plan, vila: vilaPlan, bokst, hbokst = bokst.slice(0, TILLBORD.helfigurKandidater), till24, kor, prefix = 'dealer', byt = null, kontroll = null }) {
+  const L = layout(ctx), n = ctx.namn, dir = await ensureDir(join(L.dealerSteg, 'tillbord', prefix === 'dealer' ? '' : prefix));
+  const { bild } = TILLBORD, ut = join(L.dealer, 'scen');
   const { vila, tom, tomInfo } = await andbilder(ctx, vilaPlan, dir);
-  await planeraTillBord(ctx, { vila, tom, bokst, dealerEn: plan.tolkning?.dealer?.en ?? null, prefix });
+  const fardiga = TILLBORD.riktningar.filter(r => existsSync(join(ut, tillBordFil(n, r.situation))) && !byt).map(r => r.situation);
+  const planeraAlla = (helfigur, dold) => planeraTillBord(ctx, { vila, tom, vilaPlan, helfigur, dold, identitet: identitetsbild(ctx), bokst, hbokst, dealerEn: plan.tolkning?.dealer?.en ?? null, prefix });
+  await planeraAlla(join(dir, 'helfigur-16x9.png'), join(dir, 'helfigur-dold-16x9.png'));
   if (!ctx.send) return { status: 'planerad', tom: tomInfo };
-  const ut = await ensureDir(join(L.dealer, 'scen'));
+  if (fardiga.length === 2) return { status: 'klar', klara: fardiga, riktningar: Object.fromEntries(fardiga.map(s => [s, { fil: join(ut, tillBordFil(n, s)), klar: true }])) };
+  await ensureDir(ut);
+  const ankare = await helfigurAnkare(ctx, { dir, vilaPlan, tom, hbokst, kor, prefix });
   const riktningar = {};
-  for (const r of TILLBORD.riktningar) {
-    const fil = join(ut, tillBordFil(n, r.situation));
-    if (existsSync(fil) && !byt) { riktningar[r.situation] = { fil, klar: true }; continue; }
-    const rader = [];
-    for (const c of bokst) {
-      const id = `${prefix}-${r.id}-${c}`;
-      const j = await kor(ctx, id);
-      if (j.status !== 'done') {
-        const svar = felText(j.senasteAvvisning ?? j.fel) || (j.failure ? String(j.failure).slice(0, 300) : '');
-        rader.push({ kandidat: c, status: j.status, ...(svar ? { svar } : {}) });
-        continue;
+  if (!ankare.fil) {
+    for (const r of TILLBORD.riktningar) riktningar[r.situation] = fardiga.includes(r.situation) ? { fil: join(ut, tillBordFil(n, r.situation)), klar: true } : { fel: `inget helfigur-ankare klarade kraven${ankare.fel ? ` (${ankare.fel})` : ''}`, ankare: ankare.rader };
+  } else {
+    // Ankaret finns: klippen som väntade på det planeras nu (samma payload för redan skickade jobb).
+    await planeraAlla(ankare.fil, ankare.dold);
+    const bilder = { vila, tom, helfigur: ankare.fil, dold: ankare.dold, mask: await planMask(ctx, tom, join(dir, 'planmask.png')) };
+    for (const r of TILLBORD.riktningar) {
+      const fil = join(ut, tillBordFil(n, r.situation));
+      if (fardiga.includes(r.situation)) { riktningar[r.situation] = { fil, klar: true }; continue; }
+      const delar = [];
+      for (const [del, d] of r.delar.entries()) {
+        const rader = [];
+        for (const c of bokst) {
+          const id = delId(prefix, r, c, del), j = await kor(ctx, id);
+          if (j.status !== 'done') {
+            const svar = felText(j.senasteAvvisning ?? j.fel) || (j.failure ? String(j.failure).slice(0, 300) : '');
+            rader.push({ kandidat: c, status: j.status, ...(svar ? { svar } : {}) });
+            continue;
+          }
+          const raa = await till24(ctx, j.output, join(dir, `${r.id}-${c}-${del + 1}.mp4`), { w: bild.w, h: bild.h });
+          rader.push({ kandidat: c, status: 'done', fil: raa, ...(await tillBordMatt(ctx, raa, { andar: d, bilder })) });
+        }
+        delar.push({ rader, vald: valjTillBord(rader) });
       }
-      const raa = await till24(ctx, j.output, join(dir, `${namn}${r.id}-${c}.mp4`), { w: bild.w, h: bild.h });
-      rader.push({ kandidat: c, status: 'done', fil: raa, ...(await tillBordMatt(ctx, raa, { situation: r.situation, vilaPng: vila, tomPng: tom })) });
+      riktningar[r.situation] = { delar: delar.map(d => ({ rader: d.rader, vald: d.vald?.kandidat ?? null })), regel: TILLBORD_REGEL };
+      if (delar.some(d => !d.vald)) { riktningar[r.situation].fel = `ingen kandidat klarade del ${delar.findIndex(d => !d.vald) + 1}`; continue; }
+      const klart = await sammanfoga(ctx, { del1: delar[0].vald.fil, del2: delar[1].vald.fil, situation: r.situation, bilder, ut: join(dir, `${r.id}-${delar.map(d => d.vald.kandidat).join('')}-klar.mp4`) });
+      // Hoppet prövas bara på delarna: i det färdiga klippet är dealerplanet under relingen tomt, så den nedre kanten hoppar
+      // med flit när benen går ut ur planet.
+      const slut = await tillBordMatt(ctx, klart, { andar: { forsta: r.forsta, sista: r.sista }, bilder, hoppKrav: false });
+      riktningar[r.situation].slut = slut;
+      const info = await probe(ctx, klart);
+      if (info.audioStreams || info.width !== bild.w || info.height !== bild.h) { riktningar[r.situation].fel = `det färdiga klippet är inte ${bild.w}×${bild.h} utan ljud`; continue; }
+      if (!slut.godkand) { riktningar[r.situation].fel = `det färdiga klippet: ${slut.fel.join('; ')}`; continue; }
+      // Klippkontrollen (klippkontroll.mjs kontrolleraScenklipp, given av dealer.mjs) på det färdiga klippet: underkänt läggs inget i facket.
+      if (kontroll) {
+        const kk = await kontroll(klart, r.situation);
+        riktningar[r.situation].klippkontroll = kk;
+        if (!kk.godkand) { riktningar[r.situation].fel = `klippkontrollen: ${kk.fel.join('; ')}`; continue; }
+      }
+      if (byt) await byt(klart, fil); else await copyInto(klart, fil);
+      await skrivV3(ctx, { kind: 'dealer-video', file: fil, recipeId: 'dealer-clip-i2v', sourceSha256: sha256File(vilaPlan), requireSilent: true });
+      Object.assign(riktningar[r.situation], { fil, sha256: sha256File(fil) });
+      // Klippkartans ankrad (ankare.mjs markeraAnkrade): bara de bytes som gick genom sammanfoga.
+      await noteraAnkrad(ctx, `scen/${tillBordFil(n, r.situation)}`, riktningar[r.situation].sha256, 'tillbord sammanfoga (VILA-änden)');
     }
-    const vald = valjTillBord(rader);
-    riktningar[r.situation] = { rader, vald: vald?.kandidat ?? null, regel: TILLBORD_REGEL };
-    if (!vald) continue;
-    const ankrad = await ankra(ctx, vald.fil, vila, join(dir, `${namn}${r.id}-${vald.kandidat}-ankrad.mp4`), r.situation);
-    const slut = await tillBordMatt(ctx, ankrad, { situation: r.situation, vilaPng: vila, tomPng: tom });
-    const info = await probe(ctx, ankrad);
-    if (info.audioStreams || info.width !== bild.w || info.height !== bild.h) { riktningar[r.situation].fel = `det färdiga klippet är inte ${bild.w}×${bild.h} utan ljud`; continue; }
-    // Klippkontrollen (klippkontroll.mjs kontrolleraScenklipp, given av dealer.mjs) på det färdiga klippet: underkänt läggs inget i facket.
-    if (kontroll) {
-      const kk = await kontroll(ankrad, r.situation);
-      riktningar[r.situation].klippkontroll = kk;
-      if (!kk.godkand) { riktningar[r.situation].fel = `klippkontrollen: ${kk.fel.join('; ')}`; continue; }
-    }
-    if (byt) await byt(ankrad, fil); else await copyInto(ankrad, fil);
-    await skrivV3(ctx, { kind: 'dealer-video', file: fil, recipeId: 'dealer-clip-i2v', sourceSha256: sha256File(vilaPlan), requireSilent: true });
-    Object.assign(riktningar[r.situation], { fil, slut, sha256: sha256File(fil) });
   }
-  await writeJson(join(dir, `${namn}val.json`), { riktningar, tom: tomInfo, at: new Date().toISOString() });
+  await writeJson(join(dir, 'val.json'), { riktningar, ankare, tom: tomInfo, at: new Date().toISOString() });
   const klara = TILLBORD.riktningar.filter(r => (byt ? riktningar[r.situation]?.sha256 : existsSync(join(ut, tillBordFil(n, r.situation))))).map(r => r.situation);
-  return { status: klara.length === 2 ? 'klar' : klara.length ? 'delvis' : 'utan', klara, riktningar };
+  return { status: klara.length === 2 ? 'klar' : klara.length ? 'delvis' : 'utan', klara, riktningar, ankare: { vald: ankare.vald ?? null, fil: ankare.fil } };
 }
+
+export { HELFIGUR };

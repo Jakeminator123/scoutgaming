@@ -11,6 +11,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { ankarVagar, markeraAnkrade } from './ankare.mjs';
 import { markeraForarbetade } from './gronenhet.mjs';
 import { TILLBORD } from './tillbord.mjs';
 import { copyInto, ensureDir, layout, readJson, run, setStep, sha256File, writeJson, writeText } from './util.mjs';
@@ -43,14 +44,23 @@ export async function byggKlippkarta(ctx) {
   // Grön enhet: forarbetad per klipp (på sha256) när dealern har en förteckning (nya dealers); annars oförändrad karta.
   const gron = join(L.dealer, 'gron-enhet.json');
   if (existsSync(gron)) markeraForarbetade(k, await readJson(gron));
+  // Ankarbilderna: ankrad: true per klipp (på sha256) och k.ankare med ankarfilerna, när dealern har dem.
+  const ankare = ankarVagar(ctx).json;
+  if (existsSync(ankare)) markeraAnkrade(k, await readJson(ankare));
   await writeJson(out, k);
   return k;
 }
 
 const TILLBORD_NOTE = 'Dealerklipp på grön skärm i 16:9 (1920×1080, 24 fps, utan ljud): dealerplanet i filmbankens inramning mitt i bilden '
-  + 'och grön kant åt båda sidor, så att klippet fyller dealerns 16:9-plan och dealern går ut genom bildens kant. '
+  + 'och grön kant åt båda sidor, så att klippet fyller dealerns 16:9-plan och dealern går ut genom bildens kant. Hela figuren syns '
+  + 'utanför dealerplanet (helfigur-ankaret); i planet är allt under relingen tomt grönt, och bordet i scenen döljer benen där det står. '
   + 'Frivilligt: importen lägger in klippet med dealerns gröna nyckel och binder det i transition.scene (spelmotorns capability v54 '
   + 'ritar det genom dealerlagret); en äldre spelmotor ger bara en varning, och dealern blir klar utan det.';
+/** Klippkartans poseCheck för till och från bord ur tillBordMatt på det färdiga klippet (05-dealer/tillbord/val.json). */
+export function scenPoseCheck(m) {
+  const ande = a => (a?.iouVila !== undefined ? `IoU ${a.iouVila} mot VILA` : a?.tomPct !== undefined ? `${a.tomPct} % dealerpixlar i den tomma änden` : null);
+  return [ande(m.forsta), ande(m.sista), `${m.benRutor ?? 0} rutor med ben utanför dealerplanet`].filter(Boolean).join(', ') + ' (05-dealer/tillbord/val.json)';
+}
 /**
  * Till bord och från bord (tillbord.mjs) i klippkartan, när filerna finns: transition.scene/enter och /exit som
  * dealerplansklipp (plane dealer, fullScene false, frivillig), med V3-manifest. Tidigare rader för samma filer ersätts.
@@ -73,7 +83,7 @@ export async function laggTillBord(ctx, k) {
     const slotId = `transition.scene/${r.situation}`, sha256 = sha256File(path), matt = delsteg.tillbord?.riktningar?.[r.situation]?.slut ?? null;
     k.clips.push({ file: r.file, folder: 'scen', slotId, eventId: 'transition.scene', situation: r.situation, kind: 'transition', startPose: r.startPose, endPose: r.endPose,
       role: 'standard', plane: 'dealer', width: TILLBORD.bild.w, height: TILLBORD.bild.h, fullScene: false, frivillig: true, label: r.rubrik, v3Manifest: `scen/${r.file}.v3.json`,
-      poseCheck: matt ? `VILA-änden IoU ${matt.iouVila} mot VILA, tomma änden ${matt.tomPct} % dealerpixlar, golv ${matt.golvMaxPct} % (05-dealer/tillbord/val.json)` : null,
+      poseCheck: matt ? scenPoseCheck(matt) : null,
       note: TILLBORD_NOTE, sha256, size: bytes.length, frames: t.video.frameCount, fps: t.video.fps, hasAudio: false, seconds: +(t.video.frameCount / t.video.fps).toFixed(4) });
     (k.bySlot[slotId] ??= []).push({ file: r.file, folder: 'scen', variant: null, startPose: r.startPose, endPose: r.endPose, sha256, role: 'standard', frivillig: true });
   }

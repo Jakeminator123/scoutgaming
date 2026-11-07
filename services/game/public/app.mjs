@@ -175,7 +175,9 @@ const voice = {
     // Living layers react to the same scoped speech event; each layer keeps its own budget.
     for(const layerEvent of ['backgroundEvent','tableEvent'])try{layerComposition?.[layerEvent]?.('speak.'+t,`${clientSessionRevision}:${entrySelection.roomId??entrySelection.lane}:${DEALER.key}:${tableVersion}:${t}`);}catch{}
     if (this.muted || speechQueue.pending > 0 && !force) return;
-    return speechTurn(signal => localPresentation?.present({ type: 'speak', line: t }, { signal }));
+    // Resolves true when the line was presented; a line the dealer's bank lacks is skipped and resolves false.
+    let heard = false;
+    return speechTurn(async signal => { heard = await localPresentation?.present({ type: 'speak', line: t }, { signal }) === true; }).then(() => heard);
   },
 };
 speechPoseGate = createSpeechPoseGate({
@@ -535,6 +537,7 @@ let bets = Array.from({ length: SEATS }, () => ({ main: 0, pp: 0, tp: 0 }));
 try { bets = consumeAppearanceBets(sessionStorage, entrySelection, SEATS) ?? bets; } catch { /* Browser storage can be unavailable; normal startup remains available. */ }
 let undoStack = []; // [{box, field, value}]
 let round = null;
+let bustHeard = false; // a bust line was presented this round (announceRound: lose is its reserve)
 let busy = true; // opens after the server table has loaded
 const operatorAppearanceBoundary = createOperatorAppearanceBoundary({
   entry:entrySelection,
@@ -1046,7 +1049,7 @@ async function dealSequence() {
     showShoe({...out.shoe,dealt:0,remaining:out.shoe.total,cutReached:false});
     await sleep(1800);
   }
-  round = roundView(out.round);
+  round = roundView(out.round); bustHeard = false;
   renderBets(); setBanner(null); clearTable();
   const queuedChat=nextDealChat;nextDealChat=null;refreshNextDealChat();
   let combined=false;
@@ -1177,7 +1180,7 @@ document.querySelectorAll('#actions button, #actions-top button').forEach(btn =>
       await deliverCard(boxContainer(liveIdx), hand.cards.at(-1));
       updateBadge(boxContainer(liveIdx), hand.cards);
       await endDealingTake();
-      if (handValue(hand.cards).total > 21) await voice.say('bust', { force:true });
+      if (handValue(hand.cards).total > 21 && await voice.say('bust', { force:true }) === true) bustHeard = true;
       await sleep(80);
     }
     renderBets();
@@ -1284,7 +1287,7 @@ async function finish() {
   if (win) toast('ROUND PROFIT', win.profit, win.blackjack || win.profit >= 500);
   syncBalance('settle');
   renderBets();
-  announceRound({live,dealer:round.dealer,anyPush,anyLose,voice,sfx,bjFlash});
+  announceRound({live,dealer:round.dealer,anyPush,anyLose,voice,sfx,bjFlash,bustHeard});
   await Promise.all([sleep(1800), speechQueue.idle]);
   await endDealingTake({ deferIdle: true });
   updatePoseState({ dealerPose: 'unknown', actionOwner: 'none', idlePresented: null }, 'table-cleared');

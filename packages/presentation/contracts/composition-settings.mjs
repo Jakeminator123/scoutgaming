@@ -33,10 +33,12 @@ export function validateCompositionSettings(value,{tableIds,assets}={}) {
     if (!Number.isFinite(value.dealerSplit.y) || value.dealerSplit.y <= 0 || value.dealerSplit.y >= 1) fail();
   }
   // details: one row per kind, in draw order. x, y and width are fractions of the dealer plane, like a film's own pixels.
+  // behind (v57, only true): the detail stands behind the dealer, between the table and her (scene-details.mjs); absent: in front.
   if (Object.hasOwn(value, 'details')) {
     if (!Array.isArray(value.details) || !value.details.length || new Set(value.details.map(row => row?.kind)).size !== value.details.length) fail();
     for (const row of value.details) {
-      exact(row, ['kind', 'assetId', 'x', 'y', 'width']);
+      exact(row, ['kind', 'assetId', 'x', 'y', 'width', ...(Object.hasOwn(row ?? {}, 'behind') ? ['behind'] : [])]);
+      if (Object.hasOwn(row, 'behind') && row.behind !== true) fail();
       if (!Object.hasOwn(DETAIL_KINDS, row.kind) || typeof row.assetId !== 'string' || !row.assetId
         || ![row.x, row.y, row.width].every(Number.isFinite) || Math.abs(row.x) > 2 || Math.abs(row.y) > 2 || row.width <= 0 || row.width > 3) fail();
       if (assets !== undefined && !assets.some(asset => asset.id === row.assetId && asset.role === 'detail')) fail();

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { createPglitePool } from '../../../../test/fixtures/pglite-pool.mjs';
 import { planStudioMigrations, applyStudioMigrations } from '../../../../ops/neon-studio/migrations.mjs';
 import { createStudioRepository } from '../../../../packages/studio-registry/server/document-repository.mjs';
@@ -10,16 +10,19 @@ import { createEmptyProject } from '../../../../packages/presentation/contracts/
 import { INHERITED_FILM_BANK_ID, STANDARD_FILM_BANK_ID, registeredFilmedProfileById } from '../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 import { inheritsStandardLandings } from '../../../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';
 import { filmedTakePlacement } from '../../../../packages/presentation/contracts/filmed-bank-bindings.mjs';
-import { speechSlotEventId, speechSlotStandard } from '../../../../packages/presentation/contracts/speech-slot-bindings.mjs';
+import { bindSpeechSlotStandard, speechSlotEventId, speechSlotStandard } from '../../../../packages/presentation/contracts/speech-slot-bindings.mjs';
+import { recordedSpeechIdentity } from '../../../../packages/presentation/contracts/recorded-speech.mjs';
+import { mediaTimingSpeechIdentity } from '../../../../packages/presentation/contracts/media-timing.mjs';
 import { NATIVE_ROOM_SPEECH_SLOTS } from '../../../../packages/presentation/contracts/native-room-game-budget.mjs';
 import { ownDealerIdle } from '../../../../packages/presentation/runtime/registered-idle.mjs';
+import { DEFAULT_DEALER_COMPOSITING } from '../../../../packages/presentation/contracts/dealer-compositing.mjs';
 import { clipFitEligible, clipsNeedingFit } from '../../../../packages/presentation/contracts/clip-fit-status.mjs';
 import { presentationCapabilitiesForVersion } from '../../../../packages/presentation/capability-contract.mjs';
 import { createSavedGamePolicy } from '../../../../packages/presentation/server/saved-game-policy.mjs';
 import { createStudioProjectBindings } from '../../../../packages/presentation/server/studio-project-bindings.mjs';
 import { wrapNativePresentationRepository } from '../../lib/presentation-runtime-readiness.mjs';
 import { createNativePresentationMutationTransaction } from '../../lib/studio-native-runtime.mjs';
-import { createSnabbImport, planSnabbImport, snabbMediaId, SnabbImportError } from '../../lib/dealers/snabb-import.mjs';
+import { createSnabbImport, planSnabbImport, recordedSpeechStandard, recordedSpeechTake, snabbMediaId, SnabbImportError } from '../../lib/dealers/snabb-import.mjs';
 import { SNABB_LOBBY_SCHEMA, SNABB_PASSNING_SCHEMA, snabbLobbyArtifact, snabbLobbyMedia, snabbPassningFits, snabbPassningTargets } from '../../lib/dealers/snabb-import-plan.mjs';
 import { syntheticSnabbDelivery } from '../../../../test/fixtures/snabb-delivery.mjs';
 
@@ -212,7 +215,7 @@ test('provkörningen läser och simulerar allt men skriver ingenting', async t =
   const result = await run(f, { dryRun: true });
   assert.equal(result.done, true); assert.equal(result.phase, 'klar'); assert.match(result.summary, /^Provkörning: /);
   const items = planSnabbImport(planInput(f.d)).items.length;
-  assert.deepEqual(result.counts, { klipp: items, dealer: 1, nyaKlipp: items, matta: items, landningar: 1, projekt: 1, passade: items - 2, omatta: 1, lobby: 0, kvar: 0 });
+  assert.deepEqual(result.counts, { klipp: items, dealer: 1, nyaKlipp: items, matta: items, landningar: 1, projekt: 1, passade: items - 2, omatta: 1, lobby: 0, kvar: 0, ankrade: 0 });
   assert.deepEqual(await f.project(), before);
   assert.deepEqual(await f.raw.listMedia({ limit: 5000 }), []);
   assert.equal(f.blobs.size, 0); assert.deepEqual(f.measured, []); assert.deepEqual(await f.journal(), []);
@@ -290,7 +293,7 @@ test('importen skapar dealern, registrerar, mäter, kopplar och passar i omgång
   const revision = (await f.project()).revision, revisions = records.map(row => row.revision), blobCount = f.blobs.size, measuredCount = f.measured.length;
   const again = await run(f);
   assert.equal(again.done, true); assert.equal(again.phase, 'klar');
-  assert.deepEqual(again.counts, { klipp: plan.items.length, dealer: 0, nyaKlipp: 0, matta: 0, landningar: 0, projekt: 0, passade: 0, omatta: 1, lobby: 0, kvar: 0 });
+  assert.deepEqual(again.counts, { klipp: plan.items.length, dealer: 0, nyaKlipp: 0, matta: 0, landningar: 0, projekt: 0, passade: 0, omatta: 1, lobby: 0, kvar: 0, ankrade: 0 });
   assert.match(again.summary, /inget nytt att skriva/);
   assert.equal((await f.project()).revision, revision);
   assert.deepEqual((await f.raw.listMedia({ limit: 5000 })).map(row => row.revision), revisions);
@@ -452,6 +455,102 @@ test('omgjorda klipp: en ny leverans för kedjans egen dealer ersätter facken s
   await assert.rejects(run(h, { budgetMs: 50, binding: { state: async () => 'claimed', claim: async () => {}, confirm: async () => {} } }), error => error.code === 'studio_snabb_import_conflict');
 });
 
+test('taltagningar: inspelat tal hos kedjans dealer (alla granskningslägen) stoppar inte omgörningens import och lämnas orört; ett främmande klipp stoppar som förut', async t => {
+  const finish = async (f, options) => { let result; for (let call = 0; call < 200 && !result?.done; call += 1) result = await run(f, { budgetMs: 50, ...options }); assert.equal(result.done, true); return result; };
+  const memory = () => { let value = null; return { state: async () => value, claim: async () => { value = 'claimed'; }, confirm: async () => { value = 'created'; } }; };
+  const omgjord = () => withPassning(syntheticSnabbDelivery(DEALER, { omgjorda: ['vila/snabb_vila_andning_01.mp4'] }));
+  // En tagning som talköraren laddar upp den (tal-upload.mjs): bakat tal, schemaVersion 2, i facket speak.<replik>.
+  const register = async (f, classification, bytes) => {
+    const id = randomUUID(), sha256 = hash(bytes);
+    await f.raw.registerMedia({ id, sha256, size: bytes.length, contentType: 'video/mp4', classification: classification(sha256),
+      pathname: `croupier/media/dealers/${DEALER.id}/review/uploads/${id}/${sha256}.mp4` }, { actor: 'tal-upload' });
+    return id;
+  };
+  const speech = (takeId, state) => sha256 => {
+    const identity = { sourceKind: 'embedded-mp4-av', dealerId: DEALER.id, lineId: 'goodluck', takeId, language: 'sv', exactText: 'Lycka till.', videoSha256: sha256,
+      fps: 25, frameCount: 50, videoTrackId: 1, audioTrackId: 2, entryPose: 'VILA', exitPose: 'VILA' };
+    const proof = status => ({ status, by: 'Jakob', at: '2026-11-07T19:47:00.000Z', identity: { ...identity } });
+    return { label: `Snabbtest · goodluck sv · ${takeId}`, notes: 'Bakat tal', dealerId: DEALER.id, kind: 'speech', eventId: 'speak.goodluck', situation: 'goodluck',
+      role: 'alternative', playback: 'once', compositing: { ...DEFAULT_DEALER_COMPOSITING },
+      recordedSpeech: { schemaVersion: 2, ...identity, source: state === 'approved' ? proof('verified-embedded-av') : { status: 'pending' }, review: state === 'pending' ? { status: 'pending' } : proof(state) } };
+  };
+  const f = await fixture(t), fb = memory();
+  await finish(f, { binding: fb });
+  const takes = [];
+  // Registreringen tar ingen speltid, så källan är pending här; en verifierad källa (Admins Mät speltid) prövas utan lagring.
+  for (const [i, state] of ['pending', 'rejected'].entries()) takes.push(await register(f, speech(`goodluck_${i + 1}`, state), mp4(`tal ${state}`)));
+  const before = (await f.raw.listMedia({ limit: 5000 })).filter(row => takes.includes(row.id));
+  assert.equal(before.length, 2);
+  assert.ok(before.every(row => recordedSpeechTake(row, DEALER.id)), 'tagningarna känns igen som inspelat tal');
+  assert.ok(!before.some(row => recordedSpeechTake(row, 'annan')), 'bara för sin egen dealer');
+  const approved = { sha256: hash('godkänd'), classification: speech('goodluck_3', 'approved')(hash('godkänd')) };
+  assert.ok(recordedSpeechTake(approved, DEALER.id), 'godkänd med verifierad källa');
+  assert.ok(!recordedSpeechTake({ ...approved, sha256: hash('andra bytes') }, DEALER.id), 'tagningen hör till postens egna bytes');
+  // Omgörningen: en ny leverans med ett omgjort klipp går hela vägen; tagningarna ligger kvar exakt som de var.
+  f.deliver(omgjord());
+  await finish(f, { binding: fb });
+  assert.deepEqual((await f.raw.listMedia({ limit: 5000 })).filter(row => takes.includes(row.id)), before);
+  assert.ok(!JSON.stringify((await f.project()).value.lines).match(new RegExp(takes.join('|'))), 'ingen tagning kopplades');
+
+  // Ett klipp som någon annan lagt in i Admin (ingen tidigare snabbimports post, inget inspelat tal) stoppar importen som förut.
+  const g = await fixture(t), gb = memory();
+  await finish(g, { binding: gb });
+  await register(g, speech('goodluck_1', 'pending'), mp4('tal'));
+  // Utan kedjans bekräftade bindning är tagningen någon annans post, som de tidigare leveransernas.
+  await assert.rejects(run(g, { budgetMs: 50 }), error => error.code === 'studio_snabb_import_conflict' && error.phase === 'dealer' && /andra klipp \(1\)/.test(error.detail));
+  const records = await g.raw.listMedia({ limit: 5000 }), idle = records.find(row => row.classification.eventId === 'idle.ready');
+  const other = structuredClone(idle.classification); delete other.sourceFit;
+  await register(g, () => ({ ...other, label: 'Någon annans vila' }), mp4('någon annans klipp'));
+  g.deliver(omgjord());
+  await assert.rejects(run(g, { budgetMs: 50, binding: gb }), error => error.code === 'studio_snabb_import_conflict' && error.phase === 'dealer' && /andra klipp \(1\)/.test(error.detail));
+  // En talvideo utan inspelat tal (en tyst gest någon annan lagt in) är också någon annans klipp.
+  const silent = records.find(row => row.classification.silentGesture === true);
+  assert.ok(silent && !recordedSpeechTake(silent, DEALER.id));
+});
+
+test('talfacken vid omimport: en inspelad taltagning som är standard står kvar; ett tomt fack och ett fack med en underkänd tagning får den tysta gesten', async t => {
+  const finish = async (f, options) => { let result; for (let call = 0; call < 200 && !result?.done; call += 1) result = await run(f, { budgetMs: 50, ...options }); assert.equal(result.done, true); return result; };
+  const memory = () => { let value = null; return { state: async () => value, claim: async () => { value = 'claimed'; }, confirm: async () => { value = 'created'; } }; };
+  const f = await fixture(t), fb = memory();
+  await finish(f, { binding: fb });
+  // En tagning som talköraren lägger in: registrerad pending, Mät speltid verifierar källan och servern godkänner (Talkedjan).
+  const take = async (lineId, verdict) => {
+    const bytes = mp4(`tal ${lineId}`), id = randomUUID(), sha256 = hash(bytes), eventId = speechSlotEventId(lineId);
+    const identity = { sourceKind: 'embedded-mp4-av', dealerId: DEALER.id, lineId, takeId: 'take-1', language: 'sv', exactText: 'En replik.', videoSha256: sha256,
+      fps: 25, frameCount: 50, videoTrackId: 1, audioTrackId: 2, entryPose: 'VILA', exitPose: 'VILA' };
+    const recordedSpeech = { schemaVersion: 2, ...identity, source: { status: 'pending' }, review: { status: 'pending' } };
+    let record = (await f.raw.registerMedia({ id, sha256, size: bytes.length, contentType: 'video/mp4', pathname: `croupier/media/dealers/${DEALER.id}/review/uploads/${id}/${sha256}.mp4`,
+      classification: { label: `Snabbtest · ${lineId} sv · take-1`, notes: 'Bakat tal', dealerId: DEALER.id, kind: 'speech', eventId, situation: lineId, role: 'alternative', playback: 'once',
+        compositing: { ...DEFAULT_DEALER_COMPOSITING }, recordedSpeech } }, { actor: 'tal-upload' })).media;
+    record = await f.raw.saveMediaTiming(id, { sha256, expectedRevision: record.revision, actor: 'jakob', mediaTiming: { schemaVersion: 1, mediaId: id, sha256, size: bytes.length,
+      recordedSpeechIdentitySha256: hash(mediaTimingSpeechIdentity(recordedSpeech)), video: { trackId: 1, frameCount: 50, fps: 25, firstPtsUs: 0, lastPtsUs: 1960000, endUs: 2000000 },
+      audio: [{ trackId: 2, firstPtsUs: 0, endUs: 2000000 }], endUs: 2000000, audioTailUs: 0 } });
+    await f.raw.transaction(() => f.raw.reviewRecordedSpeech(id, { sha256, expectedRevision: record.revision, expectedIdentity: recordedSpeechIdentity(record.classification.recordedSpeech),
+      actor: 'jakob', ...(verdict === 'approved' ? { verdict, automatic: true } : { verdict }) }));
+    return id;
+  };
+  const [kept, rejected, emptied] = ['goodluck', 'win', 'push'];
+  const approvedId = await take(kept, 'approved'), rejectedId = await take(rejected, 'rejected');
+  // Talköraren gör den godkända till standard; den underkända har någon satt som standard för hand; ett fack töms.
+  const saved = await f.project();
+  let next = bindSpeechSlotStandard(saved.value, { dealerId: DEALER.id, eventId: speechSlotEventId(kept), situation: kept, videoId: approvedId });
+  next = bindSpeechSlotStandard(next, { dealerId: DEALER.id, eventId: speechSlotEventId(rejected), situation: rejected, videoId: rejectedId });
+  next = bindSpeechSlotStandard(next, { dealerId: DEALER.id, eventId: speechSlotEventId(emptied), situation: emptied, videoId: null });
+  await f.raw.saveDocument('project', { value: next, expectedRevision: saved.revision, actor: 'jakob' });
+  const records = await f.raw.listMedia({ limit: 5000 });
+  assert.ok(recordedSpeechStandard(next, records, DEALER.id, speechSlotEventId(kept), kept));
+  assert.ok(!recordedSpeechStandard(next, records, DEALER.id, speechSlotEventId(rejected), rejected), 'en underkänd tagning håller inte facket');
+  // Omimporten (en ny leverans efter omgör): kopplingarna sparas igen.
+  f.deliver(withPassning(syntheticSnabbDelivery(DEALER, { omgjorda: ['vila/snabb_vila_andning_01.mp4'] })));
+  await finish(f, { binding: fb });
+  const after = (await f.project()).value, standardOf = lineId => speechSlotStandard(after, DEALER.id, speechSlotEventId(lineId), lineId)?.videoGenerationId;
+  const gestureOf = lineId => records.find(row => row.classification.silentGesture === true && row.classification.situation === lineId)?.id;
+  assert.equal(standardOf(kept), approvedId, 'den godkända tagningen står kvar som standard');
+  assert.equal(standardOf(rejected), gestureOf(rejected), 'den underkända ersätts av gesten');
+  assert.equal(standardOf(emptied), gestureOf(emptied), 'det tomma facket får gesten som förut');
+  assert.ok(gestureOf(kept), 'gesten för facket finns kvar i Admin');
+});
+
 test('lobbymedia: lobbybilden och lobbyloopen ur grundloopen sparas och binds på dealern, en gång, och fel lobbymedia stoppar aldrig importen', async t => {
   const finish = async (f, options = {}) => { let result; for (let call = 0; call < 100 && !result?.done; call += 1) result = await run(f, { budgetMs: 50, ...options }); assert.equal(result.done, true); return result; };
   const f = await fixture(t, withLobby(withPassning(syntheticDelivery())));
@@ -560,4 +659,68 @@ test('importen: till bord och från bord på grön skärm läggs in med nyckeln 
   assert.equal(result.done, true, JSON.stringify(result));
   assert.ok(result.warnings.some(text => /Till bord och från bord läggs in när spelservern är uppdaterad/.test(text)), result.warnings.join(' | '));
   assert.equal((await old.raw.listMedia({ limit: 5000 })).filter(row => row.classification.eventId === 'transition.scene' && row.classification.compositing?.mode === 'green-screen').length, 0);
+});
+
+// Vilosekvensen (Kevins viktade urval för alla dealers, 2026-11-07): workerns vila.json bär rotation och varje rads plats
+// (vikt, fas, huvud, lugn), och importen gör vilopolicyns rotation av dem. Väntbiten spelas bara medan spelaren bestämmer sig.
+test('vilosekvensen: vila.json med rotation planeras med varje rads plats, och en felaktig plats nekas', () => {
+  const plan = planSnabbImport(planInput(syntheticSnabbDelivery(DEALER, { vilosekvens: true })));
+  assert.deepEqual(plan.rotation, { base: { weight: 30 } });
+  const byKey = new Map(plan.items.map(item => [item.key, item]));
+  assert.deepEqual(plan.variants, ['vila:snabb_vila_blick_01.mp4', 'vila:snabb_vila_ler_01.mp4', 'vila:snabb_vila_vantbit-1_01.mp4']);
+  assert.deepEqual(byKey.get('vila:snabb_vila_blick_01.mp4').rotation, { weight: 8, phase: 'any', head: true, calm: false });
+  assert.deepEqual(byKey.get('vila:snabb_vila_vantbit-1_01.mp4').rotation, { weight: 10, phase: 'decide', head: false, calm: true });
+  assert.equal(byKey.get('vila:snabb_vila_vantbit-1_01.mp4').frames, 25);
+  assert.equal(Object.hasOwn(byKey.get('vila:snabb_vila_ler_01.mp4'), 'rotation'), false, 'en manuell rad står utanför sekvensen');
+  // Utan rotation överst (en leverans från före sekvensen) är planen som förut.
+  assert.equal(planSnabbImport(planInput(syntheticSnabbDelivery())).rotation, null);
+  const tamper = change => { const d = syntheticSnabbDelivery(DEALER, { vilosekvens: true }); change(d.vila); return planInput(d); };
+  refused(() => planSnabbImport(tamper(v => { v.variants[2].rotation = { weight: 10, phase: 'decide', head: true, calm: true }; })), /huvudrörelse har fasen any/);
+  refused(() => planSnabbImport(tamper(v => { v.variants[0].rotation.weight = 0; })), /rotation ska vara \{weight 1–100/);
+  refused(() => planSnabbImport(tamper(v => { v.rotation = { base: { weight: 30, extra: 1 } }; })), /grundloopens vikt i vilosekvensen/);
+  // Fasen är data: samma rad i fasen bets är en giltig plats.
+  assert.ok(planSnabbImport(tamper(v => { v.variants[2].rotation.phase = 'bets'; })).rotation);
+});
+
+test('vilosekvensen: importen gör vilopolicyn till en rotation (manuella utanför), och en tidigare dealer utan sekvens får den med nästa leverans', async t => {
+  const finish = async (f, options = {}) => { let result; for (let call = 0; call < 200 && !result?.done; call += 1) result = await run(f, { budgetMs: 50, ...options }); assert.equal(result.done, true); return result; };
+  const f = await fixture(t, withPassning(syntheticSnabbDelivery(DEALER, { vilosekvens: true })));
+  await finish(f);
+  const plan = planSnabbImport(planInput(f.d)), id = key => snabbMediaId(plan.items.find(item => item.key === key));
+  const policy = (await f.project()).value.dealerIdlePolicies.find(row => row.dealerId === DEALER.id).policy;
+  const base = id(plan.bases[0]), blick = id('vila:snabb_vila_blick_01.mp4'), vantbit = id('vila:snabb_vila_vantbit-1_01.mp4');
+  assert.deepEqual(policy.base, [{ videoId: base, weight: 100, durationMs: 2000 }]);
+  assert.deepEqual(policy.variants.map(row => [row.videoId, row.use, row.automatic, row.durationMs]), [[blick, 'rotation', null, 1500], [vantbit, 'rotation', null, 1042]]);
+  assert.deepEqual(policy.rotation.clips, [
+    { videoId: base, phase: 'any', from: 'rest', to: 'rest', weight: 30, head: false, calm: true },
+    { videoId: blick, phase: 'any', from: 'rest', to: 'rest', weight: 8, head: true, calm: false },
+    { videoId: vantbit, phase: 'decide', from: 'rest', to: 'rest', weight: 10, head: false, calm: true }]);
+  // Den manuella kandidaten är registrerad i Admin men står inte i policyn (spelas aldrig av sig själv).
+  assert.ok((await f.raw.listMedia({ limit: 5000 })).some(row => row.id === id('vila:snabb_vila_ler_01.mp4')));
+  // Omkörning: samma policy, inget skrivs.
+  const revision = (await f.project()).revision;
+  assert.match((await run(f)).summary, /inget nytt att skriva/);
+  assert.equal((await f.project()).revision, revision);
+
+  // En dealer importerad före sekvensen (grundloop plus schemalagda varianter) får den när en leverans med sekvensen kommer.
+  const g = await fixture(t);
+  await finish(g);
+  assert.equal(Object.hasOwn((await g.project()).value.dealerIdlePolicies.find(row => row.dealerId === DEALER.id).policy, 'rotation'), false);
+  g.deliver(withPassning(syntheticSnabbDelivery(DEALER, { vilosekvens: true })));
+  await finish(g);
+  const after = (await g.project()).value.dealerIdlePolicies.find(row => row.dealerId === DEALER.id).policy;
+  assert.deepEqual(after.rotation.clips.map(row => [row.videoId, row.phase, row.weight]), [[base, 'any', 30], [blick, 'any', 8], [vantbit, 'decide', 10]]);
+  assert.deepEqual(after.variants.map(row => row.use), ['rotation', 'rotation']);
+});
+
+test('ankarbilderna: ett klipp med ankrad: true får det i anteckningen, och planen bär klippkartans ankare', () => {
+  const d = syntheticDelivery(), plan0 = planSnabbImport(planInput(d));
+  assert.equal(plan0.ankare, null);
+  const pos1i = d.klippkarta.clips.find(c => c.file === 'snabb_1_i.mp4');
+  pos1i.ankrad = true;
+  d.klippkarta.ankare = { schema: 'snabb-ankare/1', version: 1, ankrade: 1, vila: { fil: 'ankare/snabb_vila.png', sha256: 'a'.repeat(64) }, redo: { fil: 'ankare/snabb_redo.png', sha256: 'b'.repeat(64) } };
+  const plan = planSnabbImport(planInput(d)), byKey = new Map(plan.items.map(item => [item.key, item]));
+  assert.match(byKey.get('clip:snabb_1_i.mp4').classification.notes, /Ankrad: börjar och slutar i dealerns ankarbild\.$/);
+  assert.doesNotMatch(byKey.get('clip:snabb_1_v.mp4').classification.notes, /Ankrad/);
+  assert.deepEqual([plan.ankare.ankrade, plan.ankare.redo.fil], [1, 'ankare/snabb_redo.png']);
 });

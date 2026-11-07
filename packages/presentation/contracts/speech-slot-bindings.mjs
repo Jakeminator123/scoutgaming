@@ -90,6 +90,35 @@ export function silentGestureForVideo(video, { dealerId, lineId } = {}) {
       && [video.dealer, video.dealerId].every(owner => owner === undefined || owner === dealerId));
   } catch { return false; }
 }
+// Talkedjans automatik (Jakob 7 nov 2026): om en godkänd inspelad tagning tar talfackets standard. Standarden är ett
+// klipp per dealer och replik, utan språk. Tagningen tar den när facket är tomt eller standarden är en tyst gest, en
+// underkänd, borttagen, oläsbar eller ogiltig tagning, eller en tagning på samma språk vars källa verifierades före den
+// nya (en äldre körning; en ej mätt tagning räknas som äldre). En standard på ett annat språk, en tagning från samma
+// eller en nyare körning, en filmad tagning (schemaVersion 1) och ett klipp utan talkvitto som någon valt för hand står
+// kvar. Svarar true när kopplingen ska göras (bindSpeechSlotStandard); videos är registrets rader.
+export function recordedTakeTakesSpeechSlot(project, videos, { dealerId, videoId } = {}) {
+  try {
+    const take = videos.find(video => video?.id === videoId), metadata = take?.classification;
+    if (!metadata || metadata.kind !== 'speech' || take.deletion) return false;
+    const lineId = metadata.situation, eventId = speechSlotEventId(lineId);
+    if (metadata.eventId !== eventId) return false;
+    const speech = recordedSpeechForVideo(take, { dealerId, lineId, language: metadata.recordedSpeech?.language, takeId: metadata.recordedSpeech?.takeId });
+    if (!speech) return false;
+    const current = speechSlotStandard(project, dealerId, eventId, lineId)?.videoGenerationId ?? null;
+    if (current === videoId) return false;
+    const held = current ? videos.find(video => video?.id === current) : null;
+    if (!held || held.deletion || held.available === false || held.archived === true || held.classification?.archived === true) return true;
+    if (silentGestureForVideo(held, { dealerId, lineId })) return true;
+    if (held.classification?.recordedSpeech === undefined) return false;
+    let theirs;
+    try { theirs = normalizeRecordedSpeech(held.classification.recordedSpeech, { dealerId, lineId, videoSha256: held.sha256 }); } catch { return true; }
+    if (theirs.review.status === 'rejected') return true;
+    if (theirs.language !== speech.language || theirs.schemaVersion !== 2 || speech.schemaVersion !== 2) return false;
+    if (theirs.source.status !== 'verified-embedded-av') return true;
+    return Date.parse(speech.source.at) > Date.parse(theirs.source.at);
+  } catch { return false; }
+}
+
 // A published speech-slot record: an approved exact take of the room's language,
 // or a silent gesture. Never a search, a translation or another slot's clip.
 export function speechSlotClipAdmitted(video, { dealerId, language, lineId, takeId }) {

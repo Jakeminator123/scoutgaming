@@ -42,7 +42,7 @@ test('stegen står i rundans ordning med ord i klartext, och varje klipp säger 
   assert.deepEqual(step(flow, 'ready').clips.map(row => [row.label, row.required]), [['Till skon', false], ['Från skon', false]]);
   const seat = step(flow, 'players').clips[0];
   assert.deepEqual(seat.clip, { id: 'deal-player-left-box0', name: 'Nora · deal-player-left-box0', url: '/admin-app/api/videos/deal-player-left-box0', image: false });
-  assert.equal(step(flow, 'stage').clips[0].when, 'Dealern kommer in och sätter sig.', 'bara första meningen, inte tekniken om helscen');
+  assert.equal(step(flow, 'stage').clips[0].when, 'Dealern kommer in från vänster och ställer sig vid bordet, med hela figuren bredvid det.', 'bara första meningen, inte tekniken om helscen');
   for (const row of flow.flatMap(part => part.clips)) assert.doesNotMatch(`${row.label} ${row.when}`, /fack|utkast|variant|\bidle\b|autoScale/i);
 });
 

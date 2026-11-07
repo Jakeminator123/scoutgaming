@@ -78,8 +78,7 @@ npm --prefix apps/admin run dev:client
 
 `npm --prefix apps/admin run prepare:preview` kopierar renderarmodulerna
 `compositor.js` och `geometry.js` till `/preview/`. `.next/`, `node_modules/`, `preview-build/`,
-`design-preview-build/` och `public/assistant/` (Scoutguidens bundle från `prepare-public-assistant.mjs`)
-är genererade och Git-ignorerade; i `public/` är bara `assistant-widget.js` källa.
+`design-preview-build/` är genererade och Git-ignorerade.
 
 ## Var saker ägs
 

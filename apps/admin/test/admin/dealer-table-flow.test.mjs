@@ -5,7 +5,9 @@ import { tableStandardFor } from '../../../../packages/presentation/contracts/ta
 import { createDealerTable, dealerTableHinder, dealerTableView, smallBackgrounds, standardBackgrounds, standardScene } from '../../components/admin/dealer-table-flow.mjs';
 import { standardFourGaps } from '../../components/admin/scene-list.mjs';
 import { laneEnvironmentFixed } from '../../client/admin/lib/room-quick-create.mjs';
-import { STANDARD_J3_MANIFEST, tableAssetFor } from '../fixtures/table-standard-manifests.mjs';
+import { J3_PLACEMENT, STANDARD_J3_MANIFEST, tableAssetFor } from '../fixtures/table-standard-manifests.mjs';
+import { STANDARD_FILM_BANK_ID, registeredFilmedProfileById } from '../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
+import { bankOwnCopyProfile } from '../../../../test/fixtures/native-room-game-material.mjs';
 
 const OLIVE = '22222222-2222-4222-8222-222222222222', BACKDROP = '55555555-5555-4555-8555-555555555555', uuid = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const backdrop = (id, label, extra = {}) => ({ schemaVersion: 1, id, role: 'background', label, sha256: 'b'.repeat(64), size: 48, contentType: 'image/png', pathname: `croupier/media/backgrounds/${id}/${'b'.repeat(64)}.png`, width: 1920, height: 1080, ...extra });
@@ -138,4 +140,26 @@ test('med flera bolag är inget förvalt, och knappen väntar på både bolag oc
   assert.equal(dealerTableView(f.flow.getState()).canStart, true);
   await f.flow.start();
   assert.equal(f.calls.creates[0].operatorId, 'north');
+});
+
+test('bankens egen dealer (Astrid, astrid-6, som kopia av Standard 2) får standardbordet och kan sättas vid bord; med egen mätning stoppas hon', () => {
+  const s2 = { ...STANDARD_J3_MANIFEST, assetVersion: 'bord-a-K1-9b5cd5453870-standard-2', placements: [{ ...J3_PLACEMENT, filmBank: STANDARD_FILM_BANK_ID, measuredAt: '2026-11-07' }] };
+  const project = { ...addDealer(createEmptyProject(), 'astrid-6', 'Astrid'), revision: 'p1', layerAssets: [tableAssetFor(STANDARD_J3_MANIFEST, OLIVE), backdrop(BACKDROP, 'Kasinohallen')] };
+  const astrid = project.dealers.find(row => row.id === 'astrid-6'), bank = bankOwnCopyProfile('astrid-6', STANDARD_FILM_BANK_ID);
+  const ready = { complete: true, companies: [{ id: 'a' }], backgrounds: standardBackgrounds(project) };
+  // Egen mätning (kind measured, som i produktionen före bytet): ingen filmbank, inget standardbord.
+  astrid.filmedProfile = { schemaVersion: 1, id: 'studio-astrid-6-fb12d1b9', kind: 'measured', plane: { width: 1080, height: 1920, fps: 24 }, card: { width: 79, height: 106 },
+    positions: structuredClone(registeredFilmedProfileById(STANDARD_FILM_BANK_ID).positions), measuredAt: '2026-11-07T12:00:00.000Z', takes: { '1:base': { sha256: bank.takes['1:base'].sha256, frames: 39, startPose: 'REDO', endPose: 'REDO', landFrame: 27 } } };
+  validateProject(project);
+  assert.equal(tableStandardFor({ dealerId: 'astrid-6', project, manifests: [s2] }), null);
+  assert.match(dealerTableHinder({ ...ready, standard: null }), /saknar filmbank/);
+  // Kopian av banken med bankens egna klipp: Standard 2:s placering av bord A, och inget stoppar.
+  astrid.filmedProfile = bank;
+  validateProject(project);
+  const standard = tableStandardFor({ dealerId: 'astrid-6', project, manifests: [s2] });
+  assert.deepEqual([standard.status, standard.filmBank, standard.filmBankLabel, standard.tableId, standard.placement.filmBank], ['ready', STANDARD_FILM_BANK_ID, 'Standard 2', OLIVE, STANDARD_FILM_BANK_ID]);
+  assert.equal(dealerTableHinder({ ...ready, standard }), null);
+  const plan = standardScene({ project, dealerId: 'astrid-6', dealerLabel: 'Astrid', background: ready.backgrounds[0], standard, newKey: keys() });
+  assert.equal(plan.project.lanes.at(-1).layers.table.default, OLIVE);
+  assert.doesNotThrow(() => validateProject(plan.project));
 });

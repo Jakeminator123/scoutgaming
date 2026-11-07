@@ -21,7 +21,7 @@ export function designPreviewFile(segments = []) {
   // Admins sidor är Next-sidor; här finns bara den interna lobbyns dokument och byggets filer.
   const path = segments.join('/');
   if (path === 'lobby') return 'lobby/index.html';
-  if (segments[0] !== '_assets' || !['admin', 'lobby', 'fonts'].includes(segments[1]) || segments.length < 3) return null;
+  if (segments[0] !== '_assets' || !['lobby', 'fonts'].includes(segments[1]) || segments.length < 3) return null;
   const file = segments.slice(1).join('/');
   return types[extname(file)] && extname(file) !== '.html' ? file : null;
 }

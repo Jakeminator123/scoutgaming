@@ -8,6 +8,7 @@ import { DEFAULT_DEALER_COMPOSITING } from '../../../../packages/presentation/co
 import { StudioStorageError } from '../../../../packages/studio-registry/server/document-contract.mjs';
 import { parseClipFilename, clipNamingGuide, clipIdleBehaviour, CLIP_POSE_VARIANTS } from '../../../../packages/presentation/contracts/clip-naming.mjs';
 import { speechSlotStandard } from '../../../../packages/presentation/contracts/speech-slot-bindings.mjs';
+import { SPEECH_LINE_USE } from './speech-line-use.mjs';
 import { frozenImportFileMatch, frozenImportProposal, frozenImportWarnings, frozenImportSourceForDealer } from './dealer-import-sources.mjs';
 import { SCENE_TRANSITION_CAPTIONS, SCENE_TRANSITION_COMPOSITING, isSceneTransitionEvent } from '../../../../packages/presentation/contracts/scene-transitions.mjs';
 
@@ -26,10 +27,6 @@ export const DEALER_IMPORT_GROUPS = Object.freeze([
 const SPEECH_CAPTIONS = { greeting: 'Välkommen', placebets: 'Lägg insatser', goodluck: 'Lycka till', insurance: 'Försäkring', double: 'Dubbling', peek: 'Kontrollera kort',
   blackjack: 'Blackjack', dealerblackjack: 'Dealerns blackjack', bust: 'Spelaren över 21', dealerbust: 'Dealern över 21', win: 'Vinst', push: 'Lika', lose: 'Förlust',
   sidebet: 'Sidospel', chatter1: 'Småprat 1', chatter2: 'Småprat 2', farewell: 'Tack för spelet' };
-const SPEECH_EXPLANATIONS = { goodluck: 'Startfras när insatserna är klara.', insurance: 'Tal när försäkring erbjuds.', double: 'Bekräftelse på spelarens dubbling.',
-  greeting: 'Välkomsthälsning vid bordet.', placebets: 'Uppmaning att lägga nästa insats.', peek: 'Tal medan dealern kontrollerar korten.', blackjack: 'Tal vid spelarens blackjack.',
-  dealerblackjack: 'Tal vid dealerns blackjack.', bust: 'Tal när spelaren går över 21.', dealerbust: 'Tal när dealern går över 21.', win: 'Tal vid vinst.', push: 'Tal vid oavgjort.',
-  lose: 'Tal vid förlust.', sidebet: 'Tal om ett sidospel.', chatter1: 'Småprat vid bordet.', chatter2: 'Småprat vid bordet.', farewell: 'Avslutande hälsning.' };
 // Plain-language placement for people who do not know the event model. Same
 // words as the clip map, so a proposal reads like the card it lands on.
 export function slotPresentation(slot) {
@@ -47,7 +44,7 @@ export function slotPresentation(slot) {
   if (eventId === 'deal.dealer') return { group: 'dealer', caption: situation === 'dealer-hole' ? 'Lägg dolt kort' : 'Dra öppet kort',
     explanation: situation === 'dealer-hole' ? 'När dealerns dolda kort delas.' : 'När dealern får ett öppet kort, även tredje och senare kort.' };
   if (eventId === 'reveal.dealer') return { group: 'dealer', caption: 'Vänd dolt kort', explanation: 'När dealerns dolda kort vänds upp.' };
-  if (kind === 'speech') return { group: 'speech', caption: SPEECH_CAPTIONS[situation] ?? slot.label ?? situation, explanation: SPEECH_EXPLANATIONS[situation] ?? 'Tal vid den valda spelsituationen.' };
+  if (kind === 'speech') return { group: 'speech', caption: SPEECH_CAPTIONS[situation] ?? slot.label ?? situation, explanation: SPEECH_LINE_USE[situation] ?? 'Tal vid den valda spelsituationen.' };
   return { group: null, caption: slot.label ?? eventId, explanation: '' };
 }
 // The saved standard clip per dealer and slot. A proposal into an empty slot is

@@ -25,7 +25,8 @@ export function slotStandard(project, inventory, dealerId, slot) {
 
 const takeNumber = value => { const match = typeof value === 'string' ? value.match(/(?:^|[_\-\s])(\d{1,3})(?:\.[a-z0-9]{2,4})?$/i) : null; return match ? Number(match[1]) : null; };
 const collator = new Intl.Collator('sv', { numeric: true });
-const REVIEW = Object.freeze({ approved: ['Godkänt', 'ok'], rejected: ['Underkänt', 'danger'], pending: ['Väntar på granskning', 'warn'] });
+// Talkedjans tagningar godkänns automatiskt (recorded-speech.mjs) och står som Klar; en människas godkännande likaså.
+const REVIEW = Object.freeze({ approved: ['Klar', 'ok'], rejected: ['Underkänt', 'danger'], pending: ['Väntar på granskning', 'warn'] });
 
 /**
  * Facket tagningar, högsta tagningsnummer först (svenska före engelska vid samma nummer). Tal har sin inspelning

@@ -164,11 +164,15 @@ test('Detaljens plats går att justera i scenen (en ny sko utan kodändring), oc
   const [detail] = sceneDetails(project, lane), chosen = withDetail(lane, detail, asset.id);
   assert.deepEqual(detail.place, detail.standard, 'först standardens plats');
   let moved = withDetailPlace(chosen, 'sko', 'x', 70.5);moved = withDetailPlace(moved, 'sko', 'width', 40);moved = withDetailPlace(moved, 'sko', 'y', -3.2);
-  assert.deepEqual(moved.composition.details[0], { kind: 'sko', assetId: asset.id, x: .705, y: -.032, width: .4 });
+  assert.deepEqual(moved.composition.details[0], { kind: 'sko', assetId: asset.id, x: .705, y: -.032, width: .4, behind: true }, 'skon står bakom dealern');
   const [now] = sceneDetails(project, moved);
-  assert.deepEqual(now.place, { x: .705, y: -.032, width: .4 });assert.deepEqual(now.standard, detail.standard);
+  assert.deepEqual(now.place, { x: .705, y: -.032, width: .4, behind: true });assert.deepEqual(now.standard, detail.standard);
   assert.deepEqual(detailPlacePercent(now.place), { x: 70.5, y: -3.2, width: 40 });
-  assert.deepEqual(withDetail(moved, now, other.id).composition.details[0], { kind: 'sko', assetId: other.id, x: .705, y: -.032, width: .4 }, 'ny bild, samma plats');
+  assert.deepEqual(withDetail(moved, now, other.id).composition.details[0], { kind: 'sko', assetId: other.id, x: .705, y: -.032, width: .4, behind: true }, 'ny bild, samma plats');
+  // En sko sparad före 7 nov (framför dealern) får standardens bakom när den väljs om.
+  const front = structuredClone(moved); delete front.composition.details[0].behind;
+  const [old] = sceneDetails(project, front);
+  assert.equal(old.place.behind, true); assert.equal(withDetail(front, old, asset.id).composition.details[0].behind, true);
   for (const [field, value] of [['width', 0], ['width', NaN], ['x', 250], ['z', 1]]) assert.equal(withDetailPlace(moved, 'sko', field, value), moved, `${field} ${value}`);
   assert.equal(withDetailPlace(lane, 'sko', 'x', 10), lane, 'utan vald detalj ändras inget');
 });

@@ -49,6 +49,12 @@ export function studioCopyProfile(dealerId,copyOf) {
   return {schemaVersion:1,id:`studio-${dealerId}-${hash('copy:'+dealerId).slice(0,8)}`,kind:'copy',base:base.id,
     takes:Object.fromEntries(base.takes.map(take=>[take.key,{sha256:hash(`synthetic ${dealerId} ${take.key}`)}]))};
 }
+/** The copy a bank's own dealer saves (registry.mjs ownDealerIds): every take bound to the bank's own bytes, as they are. */
+export function bankOwnCopyProfile(dealerId,bankId) {
+  const base=registeredFilmedProfileById(bankId);
+  return {schemaVersion:1,id:`studio-${dealerId}-${hash('own:'+dealerId).slice(0,8)}`,kind:'copy',base:base.id,
+    takes:Object.fromEntries(base.takes.map(take=>[take.key,{sha256:take.sha256}]))};
+}
 /** copyFrames: per take key, a longer own clip's frame count kept in the copy (dealer-fabriken's -iu takes).
  * silentGestureSlots: speech slots filled by a silent gesture (v45) instead of a recorded take: one record per
  * slot with the same synthetic bytes, no recordedSpeech and no sound, gestureFrames long at 24 fps.

@@ -18,7 +18,7 @@ export const STUDIO_OWN_PATHS = Object.freeze(['snabb', 'scen', 'api/media', '_n
 // skickar det till Admin); lokalt leds det hit.
 export const RETIRED_ADMIN_PATHS = Object.freeze(['admin', 'partner', 'lobby', 'control', 'login', 'set-password', 'administration',
   'activity', 'guide', 'lissabon', 'probe', 'tree', 'videos', 'zones', 'events', 'compositions', 'rehearsal', 'preview', 'openclaw',
-  'operator-chat', 'clips', 'replies', 'ops', 'assistant-widget.js']);
+  'operator-chat', 'clips', 'replies', 'ops']);
 const RETIRED_ADMIN_PATH = `${STUDIO_BASE_PATH}/:path((?:${RETIRED_ADMIN_PATHS.map(path => path.replaceAll('.', '\\.')).join('|')})(?:/.*)?|api(?:/(?!media(?:/|$)).*)?)`;
 
 export default {

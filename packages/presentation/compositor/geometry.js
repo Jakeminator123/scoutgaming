@@ -100,3 +100,38 @@ export function tableRect(scene, asset, geometry) {
   const transform = scene.tableTransform, width = transform.width * 1080 * s;
   return [x + transform.x * 1080 * s, y + transform.y * 1920 * s, width, width * asset.height / asset.width];
 }
+
+// Detaljer bakom dealern (scene-details.mjs, v57): a detail row with behind: true stands between the table and the dealer, as
+// the film's shoe does. With the dealer split at the rail (layerMode 'split', no tableFront) it is drawn whole before her
+// body, which covers it, and again below the rail after the table, in its place among the details: on the felt, under the
+// cards and her hands. Without the split the dealer is one pass after every detail, so a detail behind her is drawn like the
+// rest; with tableFront every detail stands on the table in front of her, as before. A row without behind is drawn as before.
+/** The scene's details in two passes: drawn whole before the dealer, and after the table (below: only below the rail). */
+export function detailPasses(scene) {
+  const rows=scene?.details??[],split=scene?.layerMode==='split'&&scene?.tableFront!==true,behind=row=>split&&row?.behind===true;
+  return {beforeDealer:rows.filter(behind),afterTable:rows.map(row=>({row,below:behind(row)}))};
+}
+/** The dealer's straight contact row (scene.splitY, a fraction of her plane `dealerRect`) as a fraction of `rect` from its top. */
+export const splitRowIn=(scene,dealerRect,rect)=>(dealerRect[1]+scene.splitY*dealerRect[3]-rect[1])/rect[3];
+// A table's contour has at most this many points in a scene (the shader's uniform array).
+export const MAX_CONTOUR_POINTS=16;
+/** The rail across `rect`, a polyline in scene units from left to right: the shown table's contour (scene.tableContour on
+ * `tableAt`, its ends held out to the rect's sides like contourRow), else the dealer's straight contact row. */
+export function railLine(scene,tableAt,dealerRect,rect){
+  const [left,,width]=rect,right=left+width;
+  const rail=Array.isArray(scene.tableContour)&&scene.tableContour.length>1&&tableAt
+    ?scene.tableContour.slice(0,MAX_CONTOUR_POINTS).map(([x,y])=>[tableAt[0]+x*tableAt[2],tableAt[1]+y*tableAt[3]])
+    :[[left,dealerRect[1]+scene.splitY*dealerRect[3]],[right,dealerRect[1]+scene.splitY*dealerRect[3]]];
+  return [[Math.min(left,rail[0][0]),rail[0][1]],...rail,[Math.max(right,rail.at(-1)[0]),rail.at(-1)[1]]];
+}
+/** The area of `rect` below the rail (railLine), a polygon in scene units. Canvas2D clips a detail behind the dealer to it. */
+export function belowRail(scene,tableAt,dealerRect,rect){
+  const line=railLine(scene,tableAt,dealerRect,rect),bottom=rect[1]+rect[3];
+  return [...line,[line.at(-1)[0],bottom],[line[0][0],bottom]];
+}
+/** The rail's y at x (a polyline from railLine, left to right; the ends hold). */
+export function railAt(line,x){
+  let y=line[0][1];
+  for(let i=1;i<line.length;i++){const [ax,ay]=line[i-1],[bx,by]=line[i];if(x>=ax)y=x>=bx?by:ay+(by-ay)*(x-ax)/Math.max(bx-ax,1e-6);}
+  return y;
+}

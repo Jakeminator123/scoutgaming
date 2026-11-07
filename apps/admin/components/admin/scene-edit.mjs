@@ -95,15 +95,18 @@ export function withTable(project, draft, tableId, standard) {
 /** Detaljerna scenen kan ha: de bordsstandarden har en plats för (skon ur filmbanken), med materialet i rollen Detalj. Scenen behöver en egen placering.
  * Markerbrickan ingår inte i standarden (Jakob 7 nov 2026). En scen som redan har en detalj utanför standarden får behålla, flytta
  * eller ta bort den; dess egen plats är då standarden.
- * place: scenens egen plats för detaljen när den har en (justerad i Plats), annars standardens; standard: standardens. Ritordningen. */
+ * place: scenens egen plats för detaljen när den har en (justerad i Plats), annars standardens; standard: standardens. Ritordningen.
+ * Bakom dealern (behind) följer standarden för dess detaljer (skon står bakom dealern sedan 7 nov 2026) och raden för övriga. */
 export function sceneDetails(project, lane) {
   const bank = filmBankFor(chosen(lane.layers.dealer), { project }), standardPlaces = bank && lane.composition ? standardDetails(bank) : {};
-  const own = (lane.composition?.details ?? []).filter(row => !Object.hasOwn(standardPlaces, row.kind)).map(row => [row.kind, { x: row.x, y: row.y, width: row.width }]);
+  const at = row => ({ x: row.x, y: row.y, width: row.width, ...(row.behind === true ? { behind: true } : {}) });
+  const own = (lane.composition?.details ?? []).filter(row => !Object.hasOwn(standardPlaces, row.kind)).map(row => [row.kind, at(row)]);
   const places = detailsInDrawOrder([...Object.entries(standardPlaces), ...own].map(([kind, place]) => ({ kind, place })));
   const assets = (project.layerAssets ?? []).filter(row => row.role === 'detail').map(row => ({ id: row.id, name: plain(row.label) }));
   return places.map(({ kind, place: standard }) => {
     const row = lane.composition.details?.find(item => item.kind === kind);
-    return { kind, label: DETAIL_KINDS[kind].label, place: row ? { x: row.x, y: row.y, width: row.width } : { ...standard }, standard, assets, assetId: row?.assetId ?? '' };
+    const place = row ? { x: row.x, y: row.y, width: row.width, ...(standard.behind === true ? { behind: true } : {}) } : { ...standard };
+    return { kind, label: DETAIL_KINDS[kind].label, place, standard, assets, assetId: row?.assetId ?? '' };
   });
 }
 

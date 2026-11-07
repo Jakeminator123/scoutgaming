@@ -1,8 +1,15 @@
+import {TABLE_LOOK_BRANDING_FIELDS} from '../../presentation/contracts/table-look.mjs';
 // Shared editable branding contract. N1 owns presentation data and room lanes.
-export const PARTNER_BRANDING_FIELDS = Object.freeze(['lane','table','background','dealer','color']);
-export const PARTNER_ROOM_BRANDING_FIELDS = Object.freeze(['table','background','dealer','color']);
+// Spelkonsolen (`console`, `chips`; packages/presentation/contracts/table-look.mjs) is cosmetic and lane-independent:
+// the company default reaches every room, also a room on another lane, and a room override wins.
+export const PARTNER_BRANDING_FIELDS = Object.freeze(['lane','table','background','dealer','color',...TABLE_LOOK_BRANDING_FIELDS]);
+export const PARTNER_ROOM_BRANDING_FIELDS = Object.freeze(['table','background','dealer','color',...TABLE_LOOK_BRANDING_FIELDS]);
 // The narrow publication can consume the whole draft only when its sole changes
-// are one room's material choices. Inheritance changes count even if today's image is equal.
+// are one room's material choices: background, table graphics or dealer. It keeps the
+// frozen presentation, so J08 gives only that room a new config when its effect changes
+// (a dealer change re-resolves the room's native material for the new dealer).
+// Inheritance changes count even if today's image is equal.
+const ROOM_MATERIAL_KEYS = Object.freeze(['background','table','dealer']);
 export function isRoomMaterialChange(live, draft, roomId) {
   if (typeof roomId !== 'string' || !/^[a-z][a-z0-9-]{0,63}$/.test(roomId)) return false;
   const before = publicEditableBranding(live), after = publicEditableBranding(draft);
@@ -12,7 +19,7 @@ export function isRoomMaterialChange(live, draft, roomId) {
     if (id !== roomId && Object.hasOwn(before.roomOverrides ?? {}, id) !== Object.hasOwn(after.roomOverrides ?? {}, id)) return false;
     for (const key of PARTNER_ROOM_BRANDING_FIELDS) {
       if (before.roomOverrides?.[id]?.[key] === after.roomOverrides?.[id]?.[key]) continue;
-      if (id !== roomId || !['background','table'].includes(key)) return false;
+      if (id !== roomId || !ROOM_MATERIAL_KEYS.includes(key)) return false;
       changed = true;
     }
   }
@@ -36,7 +43,7 @@ export function resolveRoomBranding(branding, roomId, laneId) {
   const result = publicEditableBranding(branding);
   const overrides = result.roomOverrides;
   delete result.roomOverrides;
-  if (laneId && result.lane && result.lane !== laneId) for (const key of PARTNER_ROOM_BRANDING_FIELDS) delete result[key];
+  if (laneId && result.lane && result.lane !== laneId) for (const key of PARTNER_ROOM_BRANDING_FIELDS) if (!TABLE_LOOK_BRANDING_FIELDS.includes(key)) delete result[key];
   if (roomId && Object.hasOwn(overrides ?? {},roomId)) Object.assign(result,overrides[roomId]);
   if (laneId) result.lane = laneId;
   return result;

@@ -1,8 +1,8 @@
 // Talkedjans jobb (typen tal, studio-jobs-contract.mjs) som talköraren (tal-korare.mjs) kör på en dator med NVIDIA-GPU.
 // Ett jobb är en klar snabbkedjas dealer: grundloopen och tal-kroppen ur kedjans leverans → Dealer Factorys bank
 // (cli.py speech-bank, lokal Docker-GPU, gratis) → talserien per språk (cli.py speech-series --talbas talkropp:
-// ElevenLabs-ljud, betalt, och MuseTalk-bakning lokalt) → tagningarna till Admin (tal-upload.mjs: alternativ, granskning
-// pending, Mät speltid) → kvitto i jobbets journal. Jobbet godkänner aldrig tal och sätter aldrig standard.
+// ElevenLabs-ljud, betalt, och MuseTalk-bakning lokalt) → tagningarna till Admin (tal-upload.mjs: alternativ, Mät speltid,
+// där servern godkänner tagningen automatiskt, och standard i talfacket enligt talkedjans regel) → kvitto i jobbets journal.
 //
 // Fabrikens arbetsmapp ligger utanför jobbets tillfälliga mapp (arbetsmapp/dealer_outputs/<dealer>/), så att talseriens
 // journal (series_journal.jsonl) överlever ett avbrutet försök: ett ElevenLabs-anrop med okänt utfall skickas aldrig om,
@@ -159,9 +159,9 @@ export function createTalKind({ jobBlob, chainJobs, client, contracts, python, d
       });
     }
 
-    // 5. Tagningarna till Admin: alternativ, granskning pending, speltid mätt. Inget godkänns, ingen standard sätts.
+    // 5. Tagningarna till Admin: alternativ, speltid mätt (servern godkänner automatiskt), standard i talfacket.
     const speechDir = path.join(dealerDir, 'generated', 'speech-runpod');
-    const uppladdat = await journal.step('uppladdning', 'Tagningarna till Admin (väntar på Godkänn tal)', async () => {
+    const uppladdat = await journal.step('uppladdning', 'Tagningarna till Admin (godkänns automatiskt och kopplas i talfacken)', async () => {
       const rows = [];
       for (const entry of takesInDir(speechDir)) {
         const d = entry.declaration;
@@ -187,7 +187,11 @@ export function createTalKind({ jobBlob, chainJobs, client, contracts, python, d
     }
     const klara = uppladdat.filter(row => row.status !== 'fel').length, fel = uppladdat.filter(row => row.status === 'fel');
     const ofullstandiga = Object.entries(serie).filter(([, s]) => s.status !== 'klar').map(([sprak, s]) => `${sprak}: ${Object.entries(s.results ?? {}).filter(([, v]) => !String(v).endsWith('.mp4')).map(([line, v]) => `${line} ${String(v).slice(0, 80)}`).join('; ') || s.status}`);
-    const summary = `${klara} tagningar för ${dealerId} ligger i Admin som alternativ och väntar på Godkänn tal (Röst & tal → Inspelat tal).`;
+    const godkanda = uppladdat.filter(row => row.review === 'approved'), standard = uppladdat.filter(row => ['satt', 'redan'].includes(row.standard)).length;
+    const vantar = klara - godkanda.length, ejKopplade = uppladdat.filter(row => row.standard === 'fel').length;
+    const summary = `${klara} tagningar för ${dealerId} ligger i Admin: ${godkanda.length} godkända automatiskt, ${standard} standard i talfacken.`
+      + (vantar ? ` ${vantar} väntar på granskning (Admin utan talkedjans automatik).` : '')
+      + (ejKopplade ? ` ${ejKopplade} kunde inte kopplas; Sätt som standard i Admin.` : '') + ' Spelborden får dem när spelbordet publiceras.';
     if (fel.length || ofullstandiga.length) {
       await journal.note(summary);
       fail('tal_delvis', [fel.length ? `uppladdning: ${fel.map(row => `${row.fil} ${row.fel}`).join('; ')}` : null, ofullstandiga.length ? `talserien: ${ofullstandiga.join(' · ')}` : null].filter(Boolean).join('. ').slice(0, 900));

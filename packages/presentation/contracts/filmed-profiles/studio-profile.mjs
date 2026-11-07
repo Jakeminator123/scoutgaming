@@ -1,4 +1,4 @@
-import {filmedProfileOrStandard,registeredFilmedProfile,registeredFilmedProfileById} from './registry.mjs';
+import {filmBankOwnDealers,filmedProfileOrStandard,registeredFilmedProfile,registeredFilmedProfileById} from './registry.mjs';
 import {validateFilmedDealProfile} from '../filmed-profile.mjs';
 
 // A dealer's own filmed profile (Admin › Dealers › Landningar), saved compactly
@@ -64,11 +64,14 @@ function checked(value,dealerId) {
   const takes=object(value.takes)?Object.entries(value.takes):[];
   if(value.kind==='copy') {
     const base=exact(value,['schemaVersion','id','kind','base','takes'])&&registeredFilmedProfileById(value.base);
-    // A copy binds the dealer's own clips: never the bank's own (Kevin's) media.
-    const own=new Set(base?base.takes.map(row=>row.sha256):[]);
+    // A copy binds the dealer's own clips: never the bank's own (Kevin's) media. The exception is a dealer the
+    // register names as the bank's own (registry.mjs ownDealerIds): her clips are the bank's film, so she binds a
+    // take's own bytes to that same take, as they are (no frames, no sourceTakeKey), and nothing else of the bank's.
+    const own=new Map(base?base.takes.map(row=>[row.sha256,row.key]):[]),ownDealer=Boolean(base)&&filmBankOwnDealers(base.id).includes(dealerId);
+    const foreign=(key,take)=>own.has(take.sha256)&&!(ownDealer&&own.get(take.sha256)===key&&exact(take,['sha256']));
     if(!base||!takes.length||takes.some(([key,take])=>{
       const row=copiedFilmedTake(base,key,take?.sourceTakeKey);
-      return !row||!exact(take,['sha256'],['frames','sourceTakeKey'])||own.has(take.sha256)
+      return !row||!exact(take,['sha256'],['frames','sourceTakeKey'])||foreign(key,take)
         ||Object.hasOwn(take,'sourceTakeKey')&&(!Object.hasOwn(take,'frames')||take.frames<=row.frames)
         ||Object.hasOwn(take,'frames')&&(take.frames===row.frames||copyTakeFrames(row,take.frames)===null);
     })) fail();

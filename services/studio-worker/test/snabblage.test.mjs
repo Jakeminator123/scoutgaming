@@ -335,7 +335,7 @@ test('the dealer plan makes the grundloop like the gestures, plans up to six ref
   // två wan3-jobb à 200 (10 s, talkropp.mjs).
   const tal = dealer.jobb.filter(j => j.id.startsWith('dealer-talkropp-'));
   assert.deepEqual(tal.map(j => [j.id, j.modell, j.endpoint, j.ovre]), [['dealer-talkropp-a', 'wan3 (auto_1080p)', '/v1/image_to_video', 200], ['dealer-talkropp-b', 'wan3 (auto_1080p)', '/v1/image_to_video', 200]]);
-  assert.deepEqual([dealer.ovre, dealer.forvantat], [2824, 2782]);
+  assert.deepEqual([dealer.ovre, dealer.forvantat], [3540, 3494]);
 });
 
 // Ledarens beslut 2026-11-07: standardvilan (grundloopen) levereras aldrig underkänd; en vilovariant som ingen kandidat
@@ -379,9 +379,45 @@ test('a candidate that fails the requirements: the grundloop is never delivered,
 test('the chain cap without a photo is 2 786 (two portrait images at 8) and 2 770 with one on PAOW, and 2 726 and 2 710 on Standard 2', async () => {
   const { planera, normaliseraIndata } = await import('../pipelines/snabblage/lib/planera.mjs');
   const kedja = (foto, filmbank) => planera(normaliseraIndata({ namn: 'kalle', ...indata, ...(foto ? { foto } : {}), ...(filmbank ? { filmbank } : {}) })).steg.filter(s => ['portratt', 'dealer'].includes(s.id)).reduce((sum, s) => sum + s.ovre, 0);
-  assert.equal(kedja('foto.jpg'), 2824);
-  assert.equal(kedja(null), 2840);
+  assert.equal(kedja('foto.jpg'), 3540);
+  assert.equal(kedja(null), 3556);
   // Standard 2 (astrid2-v1, ett block per -iu-tagning): blocken kostar högst 1 062 i stället för 1 122.
-  assert.equal(kedja('foto.jpg', 'astrid2'), 2798);
-  assert.equal(kedja(null, 'astrid2'), 2814);
+  assert.equal(kedja('foto.jpg', 'astrid2'), 3514);
+  assert.equal(kedja(null, 'astrid2'), 3530);
+});
+
+// Väntbitarna och vilosekvensen (Kevins vilor för alla dealers, 2026-11-07): kedjans förval är tre väntbitar à 100 credits
+// (en wan3-kandidat var), vila.json bär vilosekvensen, och omgor tar facket vantbit:<n>.
+test('the dealer step plans three wait pieces at 100 each, an input from before them plans none, and vila.json carries the sequence', async () => {
+  const { planera, normaliseraIndata, vantbitPlan } = await import('../pipelines/snabblage/lib/planera.mjs');
+  const { VANTBITAR, VILA_SEKVENS, VILA_ROTATION, vilaVariantRad, vilaMedSekvens } = await import('../pipelines/snabblage/lib/dealer.mjs');
+  const ny = normaliseraIndata({ namn: 'kalle', ...indata, foto: 'foto.jpg' });
+  assert.equal(ny.vantbitar, 3); assert.equal(ny.kandidater.vantbit, 1);
+  const dealer = planera(ny).steg.find(s => s.id === 'dealer');
+  assert.deepEqual(dealer.jobb.filter(j => /vantbit/.test(j.id)).map(j => [j.id, j.modell, j.endpoint, j.ovre, j.forvantat]),
+    [1, 2, 3].map(nr => [`dealer-vantbit-${nr}-a`, 'wan3 (auto_1080p)', '/v1/image_to_video', 100, 100]));
+  assert.ok(dealer.utdata.some(row => /vila\/kalle_vila_vantbit-\{1,2,3\}_01\.mp4/.test(row)));
+  assert.deepEqual(vantbitPlan({ ...ny, vantbitar: 1, kandidater: { ...ny.kandidater, vantbit: 2 } }).map(v => v.id), ['dealer-vantbit-1-a', 'dealer-vantbit-1-b']);
+  const { vantbitar: _vb, ...gammal } = ny;
+  assert.deepEqual(vantbitPlan(gammal), []);
+  // Utan väntbitar: 2 824 före till och från bord i helfigur, som är med i alla planer med fältet tillBord (+416, 2026-11-07).
+  assert.equal(planera(gammal).steg.find(s => s.id === 'dealer').ovre, 3240, 'en plan från före väntbitarna planerar inga väntbitar');
+  assert.throws(() => normaliseraIndata({ namn: 'kalle', ...indata, vantbitar: 4 }), /vantbitar ska vara 0–3/);
+  assert.equal(Object.keys(VANTBITAR).length, 3);
+  // vila.json: en godkänd variant bär sin plats i sekvensen; en underkänd kandidat står utanför; väntbiten i fasen decide.
+  assert.deepEqual(vilaVariantRad('blinkar', 'kalle_vila_blinkar_01.mp4').rotation, { weight: 25, phase: 'any', head: false, calm: true });
+  assert.deepEqual(vilaVariantRad('blick', 'kalle_vila_blick_01.mp4').rotation, { weight: 8, phase: 'any', head: true, calm: false });
+  assert.deepEqual(vilaVariantRad('vantbit-2', 'kalle_vila_vantbit-2_01.mp4').rotation, { weight: 10, phase: 'decide', head: false, calm: true });
+  assert.equal(vilaVariantRad('vantbit-2', 'kalle_vila_vantbit-2_01.mp4').description, 'Väntar: lutar huvudet lätt');
+  assert.equal(Object.hasOwn(vilaVariantRad('ler', 'kalle_vila_ler_01.mp4', { kandidat: true }), 'rotation'), false);
+  // Vikterna: andning och blink högst, huvudrörelserna mellan, kliar-huvud och ler lägst; huvudrörelser aldrig lugna.
+  const w = typ => VILA_SEKVENS[typ].weight;
+  assert.ok(w('andning') > w('blick') && w('blinkar') > w('nickar') && w('nickar') > w('ler') && w('ler') > w('kliar-huvud'));
+  assert.ok(Object.values(VILA_SEKVENS).every(row => !row.head || (row.phase === 'any' && !row.calm)));
+  assert.deepEqual(VILA_ROTATION, { base: { weight: w('andning') } });
+  // En dealer från före sekvensen: rotation överst och en plats på varje automatisk rad, manuella orörda.
+  const gammalVila = { schemaVersion: 1, dealer: 'kalle', variants: [{ file: 'kalle_vila_nickar_01.mp4', use: 'automatic', automatic: {} }, { file: 'kalle_vila_talkropp_01.mp4', use: 'manual' }] };
+  const medSekvens = vilaMedSekvens(gammalVila, 'kalle');
+  assert.deepEqual(medSekvens.rotation, { base: { weight: 30 } });
+  assert.deepEqual(medSekvens.variants.map(row => row.rotation ?? null), [{ weight: 6, phase: 'any', head: true, calm: false }, null]);
 });
