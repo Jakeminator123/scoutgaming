@@ -1,25 +1,21 @@
-// Pure layout rules of the shared table: which seats a phone shows, which own seat carries the full
-// bet controls, where a seat sits without Admin geometry, and the name of the room's stake profile.
+// Pure layout rules of the shared table: which own seat carries the full bet controls, where a seat sits
+// without Admin geometry, and the name of the room's stake profile. Every format shows all seven boxes
+// (Bordsstandarden, packages/presentation/contracts/table-standard.mjs); a phone only makes them smaller.
 // Nothing here reads or writes game state; every input is the server's snapshot or the dealer's film.
 import { calibration } from '../../../packages/presentation/contracts/calibration.mjs';
 import { ROOM_LIMIT_PRESETS } from '../../../packages/presentation/contracts/room-game-config.mjs';
 import { cardViewDepth } from '../../../packages/presentation/contracts/card-view.mjs';
+import { BLACKJACK_SEATS } from '../../../packages/presentation/contracts/composition-settings.mjs';
 
-export const SEAT_COUNT = 7, WINDOW_SIZE = 3;
+export const SEAT_COUNT = BLACKJACK_SEATS;
+/** The boxes every format shows: all seven. */
+export const SEAT_BOXES = Object.freeze(Array.from({ length: SEAT_COUNT }, (_, box) => box));
 // The seat circle ("Du" or the seat number) is 44 px tall at every scale (styles.css .seat-shared-join),
 // so its place below the box's hand total is measured from its fixed half height.
 export const SEAT_HALF_PX = 22;
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const seat = value => Number.isInteger(value) && value >= 0 && value < SEAT_COUNT;
 
-// A phone shows three boxes around the active hand, else the chosen seat, else the player's first seat.
-export function seatWindow(snapshot, focusSeat) {
-  const active = snapshot?.round?.hands?.[snapshot.round.active]?.box;
-  const centre = seat(active) ? active : seat(focusSeat) ? focusSeat : snapshot?.me?.seats?.[0] ?? 3;
-  const start = clamp(centre - 1, 0, SEAT_COUNT - WINDOW_SIZE);
-  return { centre, start, boxes: Array.from({ length: WINDOW_SIZE }, (_, i) => start + i) };
-}
-export const windowLabel = start => `Bordsvy ${start + 1}–${start + WINDOW_SIZE}`;
 // G6: a leaving player's hands stand on the server; the status line and a LEAVING refusal say so.
 export const LEAVING_TEXT = 'Dina händer står; du lämnar efter rundan.';
 
@@ -39,7 +35,7 @@ export function bettingSeat(snapshot, selected) {
 }
 
 // The own seat whose Par, 21+3 and Lämna show: the chosen one, else the first one on screen, else the first.
-// Other own seats keep their main bet (desktop) or their marker (phone).
+// Other own seats keep their main bet.
 export function primarySeat(snapshot, focusSeat, visible = null) {
   const own = snapshot?.me?.seats ?? [];
   if (own.includes(focusSeat)) return focusSeat;
@@ -50,8 +46,8 @@ export function primarySeat(snapshot, focusSeat, visible = null) {
 // the place where the dealer's film lays each card. A dealer without a profile keeps the calibrated row.
 // The seat's circle sits just below its landed card and hand total, as under-cards bets do on a table
 // (game-overlay-layout.mjs betGap), so it never covers the player's own cards.
-// A phone's three boxes are narrower on the film than one touch target, so they spread over the width with
-// their cards, as on a composition plane without table geometry (game-overlay-layout.mjs, compact).
+// On a phone the seven boxes spread over the width with their cards, as on a composition plane without table
+// geometry (game-overlay-layout.mjs, compact), so each keeps its touch target.
 export function fallbackSeatLayout({ width, height, boxes, filmedProfile = null, compact = false }) {
   const positions = filmedProfile?.positions ?? calibration.positions;
   const scale = Math.min(width / 1080, height / 1920), x = (width - 1080 * scale) / 2, y = (height - 1920 * scale) / 2;
@@ -61,7 +57,8 @@ export function fallbackSeatLayout({ width, height, boxes, filmedProfile = null,
   const seats = boxes.map(box => ({ box, x: x + positions[String(box + 1)].cx * scale, y: y + positions[String(box + 1)].cy * scale + below }));
   const offsets = {};
   if (compact && seats.length > 1) {
-    const left = 12 + Math.max(49, 144 * scale), right = width - 12 - Math.max(49, 90 * scale);
+    // Each touch target takes the row's share of the width, at least 44 px (game-overlay-layout.mjs MIN_TOUCH_PX).
+    const half = Math.max(22, Math.min(49, (width - 24) / seats.length / 2)), left = 12 + half, right = width - 12 - half;
     seats.forEach((seat, i) => { seat.x = left + (right - left) * i / (seats.length - 1); offsets[String(seat.box + 1)] = (seat.x - x) / scale - positions[String(seat.box + 1)].cx; });
   }
   return { x, y, scale, positions, offsets, cardView: 'table', followCards: true, boxes, source: filmedProfile ? 'filmed-profile' : 'calibration',

@@ -5,7 +5,11 @@
 // tables J3 (2026-11-06, 41-djupt-brett-bord/djupt-olivbord-J3.png.v3.json and djupt-nordiskt-bord-J3.png.v3.json,
 // 43-djupt-bord-tryckt/A-oliv-tryckt.png.v3.json): the printed, olive and Nordic tables share geometry, alpha and
 // placement. Its contact row is the rail's lower edge on the felt: everything of the dealer above it stands behind the table.
+// Bordsstandarden (2026-11-07): the manifests here write seven phone seats, as new manifests do; the measured ones in the
+// recovery folder have three (boxes 2–4), which stay valid and give the same seven (J3_PLACEMENT_THREE_SEATS).
 import {MEDIA_STANDARD_V3} from '../../../../packages/presentation/contracts/media-standard-v3.mjs';
+import {blackjackLayoutSeats} from '../../../../packages/presentation/contracts/composition-settings.mjs';
+import {TABLE_STANDARD} from '../../../../packages/presentation/contracts/table-standard.mjs';
 
 export const PAOW_BANK='kevin-paow-c7138759';
 const identity=()=>({scale:1,x:0,y:0});
@@ -15,9 +19,11 @@ const auto=adjust=>({landing:true,cardSize:true,chips:true,...(adjust?{adjust:{c
 const T2_SEATS=[[.374026,.533854,.573669],[.415917,.559896,.599711],[.457813,.575521,.615336],[.5,.580729,.620544],
   [.542188,.575521,.615336],[.584083,.559896,.599711],[.625979,.533854,.573669]];
 const t2Layout=rows=>({cardWidth:.022852,dealer:{x:.5,y:.466146},seats:seats(rows),autoScale:auto(true)});
+// The seven phone seats of a geometry measured with three.
+const sevenOnPhone=geometry=>({...geometry,mobile:{...geometry.mobile,seats:blackjackLayoutSeats(geometry,'mobile')}});
 export const T2_PLACEMENT=Object.freeze({filmBank:PAOW_BANK,
   desktop:{table:{width:1,x:0,y:0},dealer:identity()},mobile:{table:{width:3.160494,x:0,y:0},dealer:identity()},
-  geometry:{desktop:t2Layout(T2_SEATS),mobile:t2Layout(T2_SEATS.slice(2,5))},
+  geometry:{desktop:t2Layout(T2_SEATS),mobile:t2Layout(T2_SEATS)},
   dealerSplit:{y:.381},contactY:.384375,measuredAt:'2026-11-05',method:'uppmätt',
   note:'Robotens landningar (PAOW) mot bordets bild: RMS 0,003 px på dator och 0,001 px i mobil. Markerna flyttas upp som T2:s insatsrutor. Ingen visuell acceptans.'});
 export const T2_V2_MANIFEST=Object.freeze({schemaVersion:1,standard:{...MEDIA_STANDARD_V3},kind:'table',assetVersion:'bord-3d-v2-c917dcd3b17b',
@@ -27,12 +33,14 @@ export const T2_V2_MANIFEST=Object.freeze({schemaVersion:1,standard:{...MEDIA_ST
 const J3_DESKTOP=[[.352581,.415856,.501815],[.401606,.453686,.539645],[.450632,.476384,.562343],[.5,.483951,.569909],
   [.549368,.476384,.562343],[.598394,.453686,.539645],[.647419,.415856,.501815]];
 const J3_MOBILE=[[.460199,.428082,.499449],[.5,.434182,.505549],[.539801,.428082,.499449]];
-export const J3_PLACEMENT=Object.freeze({filmBank:PAOW_BANK,
+/** J3 as measured 2026-11-06: three phone seats (boxes 2–4), as the manifests in the recovery folder have them. */
+export const J3_PLACEMENT_THREE_SEATS=Object.freeze({filmBank:PAOW_BANK,
   desktop:{table:{width:.94,x:0,y:.3276},dealer:{scale:1.1,x:0,y:.105256}},mobile:{table:{width:3.35,x:0,y:.21},dealer:identity()},
-  geometry:{desktop:{cardWidth:.02,dealer:{x:.5,y:.317498},seats:seats(J3_DESKTOP),autoScale:{...auto(false),adjust:{spread:1.7}}},
+  geometry:{desktop:{cardWidth:.02,dealer:{x:.5,y:.317498},seats:seats(J3_DESKTOP),autoScale:{...auto(false),adjust:{spread:TABLE_STANDARD.spread}}},
     mobile:{cardWidth:.021559,dealer:{x:.5,y:.299987},seats:seats(J3_MOBILE),autoScale:auto(false)}},
-  dealerSplit:{y:.3925},contactY:.197198,measuredAt:'2026-11-06',method:'uppmätt',
+  dealerSplit:{y:TABLE_STANDARD.contactRow},contactY:.197198,measuredAt:'2026-11-06',method:'uppmätt',
   note:'J3: dealern låst vid kontaktraden (rad 183), landningar ur PAOW (Vera = Orbit). Delningen 0,3925 är relingens underkant mot filten. Spridning 1,7 på dator. Ingen visuell acceptans i spelet.'});
+export const J3_PLACEMENT=Object.freeze({...J3_PLACEMENT_THREE_SEATS,geometry:sevenOnPhone(J3_PLACEMENT_THREE_SEATS.geometry)});
 const J3_SOURCE='e1f8913655734cc854e62887947f63f14d968809cf98a5d306c4904fd52748f0';
 const j3Manifest=(assetVersion,sha256,size,recipeId,sourceSha256=J3_SOURCE)=>Object.freeze({schemaVersion:1,standard:{...MEDIA_STANDARD_V3},kind:'table',assetVersion,
   sha256,size,contentType:'image/png',width:2048,height:928,binding:{sceneCanvas:{width:1920,height:1080}},

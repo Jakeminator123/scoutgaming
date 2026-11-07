@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 import {addDealer,createSeedProject,defaultPresentationLane} from '../../packages/presentation/contracts/studio-model.mjs';
-import {defaultCompositionSettings,defaultBlackjackTableGeometry} from '../../packages/presentation/contracts/composition-settings.mjs';
+import {defaultCompositionSettings} from '../../packages/presentation/contracts/composition-settings.mjs';
+import {savedBlackjackTableGeometry} from './saved-table-geometry.mjs';
 import {layerAssetPath} from '../../packages/presentation/contracts/presentation-layers.mjs';
 import {captureFrozenPresentation} from '../../packages/presentation/server/frozen-presentation-capture.mjs';
 import {DRAGAN_KEVIN_PROFILE as profile} from '../../packages/presentation/contracts/filmed-profiles/kevin-dragan-f15b2af1.mjs';
@@ -20,7 +21,9 @@ export function filmedPresentationFixture(){
   });
   for(const asset of project.layerAssets)lane.layers[asset.role]={...lane.layers[asset.role],enabled:true,default:asset.id,allowed:[asset.id],...(asset.role==='background'?{mode:'image'}:{})};
   lane.composition=defaultCompositionSettings();
-  lane.composition.blackjackTables=[defaultBlackjackTableGeometry(project.layerAssets[1].id)];
+  // A table row saved before Bordsstandarden: three phone seats, byte for byte the old default (the package's size
+  // and its capability requirement stay those this fixture measures).
+  lane.composition.blackjackTables=[savedBlackjackTableGeometry(project.layerAssets[1].id)];
   const media=profile.takes.map(take=>{
     const seat=Number(take.target)-1;
     const eventId=take.target==='flip'?'reveal.dealer':['dealer','hole'].includes(take.target)?'deal.dealer':seat<2?'deal.player.left':seat<5?'deal.player.centre':'deal.player.right';

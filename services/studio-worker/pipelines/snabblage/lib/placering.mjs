@@ -16,7 +16,8 @@ import { clone, layout, r1, r2, r6, readJson, setStep, writeJson } from './util.
 export const PAOW = { positions: { 1: { cx: 110, cy: 1025 }, 2: { cx: 253, cy: 1075 }, 3: { cx: 396, cy: 1105 }, 4: { cx: 540, cy: 1115 }, 5: { cx: 684, cy: 1105 }, 6: { cx: 827, cy: 1075 }, 7: { cx: 970, cy: 1025 }, dealer: { cx: 540, cy: 895 } }, card: { width: 78, height: 106 } };
 const IDS = { table: 'ERSATT-MED-BORDETS-MATERIAL-ID', bg: 'ERSATT-MED-BAKGRUNDENS-MATERIAL-ID', chair: 'ERSATT-MED-STOLENS-MATERIAL-ID', calibration: 'ERSATT-MED-DEALERNS-PROFIL-ID' };
 const ZERO = '00000000-0000-0000-0000-000000000000';
-const SEATS = ['1', '2', '3', '4', '5', '6', '7'], MOBILE_SEATS = ['3', '4', '5'], REST_H = 65, IDENTITY = { scale: 1, x: 0, y: 0 };
+// Bordsstandarden: sju platser i båda layouterna, även mobilen (table-standard.mjs).
+const SEATS = ['1', '2', '3', '4', '5', '6', '7'], REST_H = 65, IDENTITY = { scale: 1, x: 0, y: 0 };
 
 /** Stolens layout ur bilden: bredd 0,36 av scenen, ryggens övre del centrerad på x 960, alfans nederkant på y 0,92 (som S-N4). */
 export async function stolLayout(ctx, file) {
@@ -37,7 +38,7 @@ export async function placering(ctx, { plan }) {
   const { stageGeometry, tableRect } = await imp('packages/presentation/compositor/geometry.js');
   const { defaultCompositionSettings, validateCompositionSettings } = await imp('packages/presentation/contracts/composition-settings.mjs');
   const { tablePlacementFor, validateMediaStandardV3 } = await imp('packages/presentation/contracts/media-standard-v3.mjs');
-  const { applyTableStandard } = await imp('packages/presentation/contracts/table-standard.mjs');
+  const { applyTableStandard, standardDetails, tableContourFor } = await imp('packages/presentation/contracts/table-standard.mjs');
   const { validateStudioFraming } = await imp('apps/studio/lib/dealers/dealer-studio-versions.mjs');
   const files = { bg: join(L.bakgrund, 'bakgrund.png'), table: join(L.bord, 'bord.png'), chair: join(L.stol, 'stol-alfa.png') };
   for (const [k, f] of Object.entries(files)) if (!existsSync(f) || !existsSync(`${f}.v3.json`)) throw new Error(`placering: ${k} saknas (${f}); kör stegen före`);
@@ -52,8 +53,10 @@ export async function placering(ctx, { plan }) {
   const kropp = delsteg.kropp ?? null, rest = delsteg.grundloop?.rest ?? null;
   const vilaPng = existsSync(join(L.dealer, 'generated', 'pose', `${n}_vila.png`)) ? join(L.dealer, 'generated', 'pose', `${n}_vila.png`) : join(ctx.roots.nyDealer, 'vera', 'generated', 'pose', 'vera_vila.png');
 
-  // Miljön som Admin lägger Standardbordet på den: dealer- och bordsplan, blackjackTables-raden och kontaktraden.
-  const applied = applyTableStandard({ ...defaultCompositionSettings(), tableFront: false }, { tableId: ZERO, placement }, { dealerSplit: true });
+  // Miljön som Admin lägger Standardbordet på den: dealer- och bordsplan, blackjackTables-raden med sju platser i båda
+  // layouterna och bordets kontur (J3-bordet, 2048 × 928), och kontaktraden.
+  const contour = tableContourFor(MAN.table);
+  const applied = applyTableStandard({ ...defaultCompositionSettings(), tableFront: false }, { tableId: ZERO, placement, ...(contour ? { contour } : {}) }, { dealerSplit: true });
   const composition = { ...clone(applied), blackjackTables: applied.blackjackTables.map(row => ({ ...clone(row), tableId: IDS.table })) };
   for (const l of ['desktop', 'mobile']) composition[l].background = { ...IDENTITY };
   validateCompositionSettings({ ...composition, blackjackTables: applied.blackjackTables });
@@ -105,7 +108,9 @@ export async function placering(ctx, { plan }) {
       delningPx: c[l].split === null ? null : r2(c[l].split), midjaPx: c[l].waist === null ? null : r2(c[l].waist),
       kontaktfelPx: c[l].waist === null || c[l].contact === null ? null : r2(c[l].contact - c[l].waist) }])),
     verifiering: { hander: { desktop: hands('desktop'), mobile: hands('mobile'), kalla: vilaPng }, vilokortPaFilt: { desktop: cards('desktop'), mobile: cards('mobile') } },
-    avvikelse: { enhet: 'scenpx: ankaret i blackjackTables minus dealerns landning via dealerplanet', desktop: dev('desktop', SEATS), mobile: dev('mobile', MOBILE_SEATS) },
+    avvikelse: { enhet: 'scenpx: ankaret i blackjackTables minus dealerns landning via dealerplanet', desktop: dev('desktop', SEATS), mobile: dev('mobile', SEATS) },
+    // Detaljernas platser på dealerplanet (sko och markerbricka): miljön får dem när materialet i rollen Detalj är valt i Admin.
+    detaljer: standardDetails(FILMBANK),
     lodratRest: { kallpx: rest, bars: 'dealerns ram (grundloopens passning i leveransen)', iMiljon: harRest ? placeringMedRest(placement, rest) : null },
   };
   const out = {

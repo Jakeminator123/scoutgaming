@@ -1,6 +1,6 @@
 // Existing table DOM; all visible money, seats and controls come from a server snapshot.
 import { BLACKJACK_COMPACT_QUERY } from '../../../packages/presentation/runtime/game-overlay-layout.mjs';
-import { LEAVING_TEXT, SEAT_COUNT, WINDOW_SIZE, availableBettingSeat, bettingSeat, chipStack, primarySeat, seatWindow, tableProfileName, windowLabel } from './shared-room-layout.mjs';
+import { LEAVING_TEXT, SEAT_BOXES, availableBettingSeat, bettingSeat, chipStack, primarySeat, tableProfileName } from './shared-room-layout.mjs';
 import { installDecisionShortcuts } from './shared-room-shortcuts.mjs';
 const number = value => new Intl.NumberFormat('sv-SE',{maximumFractionDigits:2}).format(value);
 const money = (value,currency) => `${number(value)} ${typeof currency==='string'&&/^[A-Z]{3}$/.test(currency)?currency:'· valuta saknas'}`;
@@ -39,7 +39,7 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
   const leave=button(document,'Sluta spela',()=>actions?.dispatch('leave'));leave.className='shared-room-button';leave.title='Släpp dina rutor och fortsätt titta på bordet';
   const next=button(document,'Nästa runda',()=>actions?.dispatch('next'));next.id='shared-room-next';next.className='shared-room-next';next.hidden=true;
   const picker=document.createElement('select');picker.id='shared-room-seat-picker';picker.setAttribute('aria-label','Välj satsningsruta');picker.className='shared-room-select';
-  picker.title='Du kan satsa på flera lediga rutor. Bordsvyn ändrar bara vad du ser.';
+  picker.title='Du kan satsa på flera lediga rutor.';
   const select=index=>{
     if(model?.snapshot?.me.active)return actions?.selectBetSeat(index);
     if(!model?.can.join)return;
@@ -47,11 +47,8 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
   };
   const choose=()=>{const selected=Number(picker.value);if(picker.value!==''&&Number.isInteger(selected))select(selected);};
   picker.addEventListener('change',choose);cleanups.push(()=>picker.removeEventListener('change',choose));
-  // A phone shows three boxes at a time; this chooses which three. A wide screen shows all seven and no chooser (styles.css).
-  const focus=document.createElement('select');focus.id='shared-room-window';focus.className='shared-room-select';focus.setAttribute('aria-label','Bordsvy, visa satsningsrutor');
-  for(let start=0;start<=SEAT_COUNT-WINDOW_SIZE;start++){const option=document.createElement('option');option.value=String(start);option.textContent=windowLabel(start);focus.append(option);}
-  const show=()=>{const start=Number(focus.value);if(Number.isInteger(start))actions?.focusSeat(start+1);};focus.addEventListener('change',show);cleanups.push(()=>focus.removeEventListener('change',show));
-  extra.append(picker,focus,leave);
+  // Every format shows all seven boxes (Bordsstandarden); a phone needs no chooser of which boxes to see.
+  extra.append(picker,leave);
   // The way back to the lobby joins the seat controls; the dealer rail below has no choice at a shared table,
   // whose dealer is the room's, so the bottom controls take its place (styles.css).
   const lobby=document.querySelector('#dealer-picker .casino-return');if(lobby){lobby.classList.add('shared-room-lobby');extra.prepend(lobby);}
@@ -109,14 +106,14 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
   const menuToggle=document.createElement('summary');menuToggle.id='shared-room-menu-toggle';menuToggle.className='shared-room-button shared-room-menu-toggle';
   menuToggle.textContent='Mer';menuToggle.setAttribute('aria-label','Fler bordskontroller');
   const menuPanel=document.createElement('div');menuPanel.className='shared-room-menu-panel';menu.append(menuToggle,menuPanel);extra.append(menu);
-  const secondary=[lobby,focus,leave,pause].filter(Boolean);let menuCompact=false,menuNarrow=false;
+  const secondary=[lobby,leave,pause].filter(Boolean);let menuCompact=false,menuNarrow=false;
   function syncMenu(){
     const phone=compact(),narrow=phone&&Boolean(view?.matchMedia?.('(max-width: 360px)').matches);
     if(phone===menuCompact&&narrow===menuNarrow)return;
     menuCompact=phone;menuNarrow=narrow;menu.open=false;menu.hidden=!phone;
     if(sound)extra.insertBefore(sound,menu);
     if(phone){menuPanel.append(...secondary);if(narrow&&sound)menuPanel.append(sound);}
-    else{if(lobby)extra.prepend(lobby);for(const node of [focus,leave,pause].filter(Boolean))extra.insertBefore(node,sound??menu);}
+    else{if(lobby)extra.prepend(lobby);for(const node of [leave,pause].filter(Boolean))extra.insertBefore(node,sound??menu);}
   }
   function closeMenu(returnFocus=false){if(!menuCompact||!menu.open)return;menu.open=false;if(returnFocus)menuToggle.focus?.();}
   const menuKey=event=>{if(event.key==='Escape'&&!event.defaultPrevented&&menu.open){event.preventDefault();event.stopPropagation();closeMenu(true);}};
@@ -214,7 +211,7 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
   const overlap=(a,b)=>Math.min(a.right,b.right)-Math.max(a.left,b.left)>1&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1;
   // Settle the dock before presentation measures the reserved control area.
   function arrange(){
-    const s=model.snapshot,phone=compact(),visible=phone?seatWindow(s,model.focusSeat).boxes:slots.map((_,i)=>i);
+    const s=model.snapshot,phone=compact(),visible=[...SEAT_BOXES];
     const primary=s.phase==='bets'?bettingSeat(s,model.betSeat):primarySeat(s,s.round?.hands?.[s.round.active]?.box,visible);
     dockSeat(s.phase==='bets'&&primary!==null?primary:null);
     return {s,phone,visible,primary};
@@ -383,7 +380,7 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
       $(document,'banner').title=$(document,'banner').textContent;
       const selected=bettingSeat(s,value.betSeat);
       picker.replaceChildren(...['Välj ruta',...s.owners.map((owner,i)=>`Ruta ${i+1} · ${['main','pp','tp'].some(field=>s.bets[i][field]>0)?owner===s.me.id?'din':'upptagen':s.phase==='bets'?'ledig':'utan insats'}`)].map((text,i)=>{const option=document.createElement('option');option.textContent=text;option.value=i===0?'':String(i-1);option.disabled=i>0&&!availableBettingSeat(s,i-1);return option;}));
-      picker.value=selected===null?'':String(selected);picker.disabled=s.me.active?s.phase!=='bets':!can.join;focus.value=String(seatWindow(s,value.focusSeat).start);
+      picker.value=selected===null?'':String(selected);picker.disabled=s.me.active?s.phase!=='bets':!can.join;
       const key=JSON.stringify([s.me.currency,s.settings.chips]);
       // K6: a viewer without a seat at a full table waits for one (shared-room-waiting.mjs renews the wait). The
       // status line's title follows its final text.

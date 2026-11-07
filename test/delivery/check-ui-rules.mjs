@@ -4,9 +4,9 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
   checkUiRules, cssHeightWarnings, isControlSelector, kitHeightWarnings, leavingGuardWarnings, navigationWarnings,
-  placeholderTextWarnings, primaryButtonWarnings, seatWindowWarnings, stripComments, tailwindHeightPx, UI_RULES,
+  placeholderTextWarnings, primaryButtonWarnings, seatRowWarnings, stripComments, tailwindHeightPx, UI_RULES,
 } from '../../tools/check-ui-rules.mjs';
-import { seatWindow } from '../../services/game/public/shared-room-layout.mjs';
+import { layoutGameOverlay } from '../../packages/presentation/runtime/game-overlay-layout.mjs';
 
 const repo = fileURLToPath(new URL('../../', import.meta.url));
 const lines = warnings => warnings.map(warning => [warning.category, warning.line]);
@@ -91,13 +91,15 @@ test('R4: more than five menu groups, or a group without links, warns at its lin
   assert.deepEqual(lines(navigationWarnings('nav.mjs', source, undefined)), [['R4', 1]]);
 });
 
-test('G1: the real phone window shows three seats in a row around its centre; a wrong window warns', () => {
-  const source = '// layout\nexport function seatWindow(snapshot, focusSeat) {}';
-  assert.deepEqual(seatWindowWarnings('layout.mjs', source, seatWindow), []);
-  assert.deepEqual(lines(seatWindowWarnings('layout.mjs', source, () => ({ boxes: [0, 1, 2, 3, 4, 5, 6] }))), [['G1', 2]]);
-  assert.deepEqual(lines(seatWindowWarnings('layout.mjs', source, () => ({ boxes: [0, 1, 2] }))), [['G1', 2]], 'a window that ignores the active hand');
-  assert.match(seatWindowWarnings('layout.mjs', source, () => { throw Error('trasig'); })[0].detail, /trasig/);
-  assert.deepEqual(lines(seatWindowWarnings('layout.mjs', source, undefined)), [['G1', 2]]);
+test('G1: the real phone layout shows all seven seats with 44 px touch targets; three seats or a cramped row warns', () => {
+  const source = '// layout\nexport function layoutGameOverlay(plane, boxes, bounds, options) {}';
+  assert.deepEqual(seatRowWarnings('layout.mjs', source, layoutGameOverlay), []);
+  const row = gap => () => ({ seats: Array.from({ length: 7 }, (_, box) => ({ box, x: 40 + box * gap, y: 500 })) });
+  assert.deepEqual(seatRowWarnings('layout.mjs', source, row(46)), [], 'seven targets 46 px apart fit a 360 px phone');
+  assert.deepEqual(lines(seatRowWarnings('layout.mjs', source, () => ({ seats: row(46)().seats.slice(2, 5) }))), [['G1', 2]], 'the old three-seat window');
+  assert.deepEqual(lines(seatRowWarnings('layout.mjs', source, row(40))), [['G1', 2]], 'targets under 44 px');
+  assert.match(seatRowWarnings('layout.mjs', source, () => { throw Error('trasig'); })[0].detail, /trasig/);
+  assert.deepEqual(lines(seatRowWarnings('layout.mjs', source, undefined)), [['G1', 2]]);
 });
 
 test('G6: act and insurance need a condition on leaving in their own statement, the if before it or an early return', () => {

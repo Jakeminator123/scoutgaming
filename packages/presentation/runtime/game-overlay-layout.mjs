@@ -1,6 +1,11 @@
 import {cardViewDepth,normalizeCardView} from '../../../packages/presentation/contracts/card-view.mjs';
 import { calibration } from '../../../packages/presentation/contracts/calibration.mjs';
+import { blackjackLayoutSeats } from '../../../packages/presentation/contracts/composition-settings.mjs';
+// A phone's controls (the bottom dock, chips and buttons). The table shows its seven boxes in every format
+// (Bordsstandarden, table-standard.mjs); a phone only makes their touch targets smaller.
 export const BLACKJACK_COMPACT_QUERY='(max-width: 860px)';
+// The smallest touch target of a box on a phone, in px (WCAG 2.5.5's 44 × 44), and the largest a box takes.
+export const MIN_TOUCH_PX=44,MAX_TOUCH_PX=98;
 
 // Reference coordinates are the same 1080 x 1920 plane as the card renderer.
 // Include both the source framing and the compositor's logical canvas/contain.
@@ -21,6 +26,24 @@ export function projectTableGamePlane(dims, rect, viewport, tableGeometry,tableL
   return {tableGeometry,...(tableLayout?{tableLayout}:{}),rect:{x:(viewport.width-dims[0]*fit)/2+rect[0]*fit,
     y:(viewport.height-dims[1]*fit)/2+rect[1]*fit,width:rect[2]*fit,height:rect[3]*fit}};
 }
+
+// Each target moves as little as it can from its box, evenly to both sides (pooled adjacent groups), so a middle box
+// keeps its own circle; then the row moves inside [left, right] as a whole. A row wider than that stays as it is.
+// dx: an explicit Admin offset, added after fitting so it remains an actual override; the fit leaves room for it
+// on screen when the row allows.
+function spreadTouchRow(seats,gap,left,right,dx=0){
+  const span=gap*(seats.length-1);
+  if(right-left<span-1e-6)return;
+  const lo=left-Math.min(0,dx),hi=right-Math.max(0,dx),[from,to]=hi-lo>=span-1e-6?[lo,hi]:[left,right];
+  const groups=[];
+  seats.forEach((seat,i)=>{groups.push({sum:seat.x-dx-i*gap,n:1});
+    while(groups.length>1&&groups.at(-2).sum/groups.at(-2).n>groups.at(-1).sum/groups.at(-1).n){const last=groups.pop();groups.at(-1).sum+=last.sum;groups.at(-1).n+=last.n;}});
+  let i=0;for(const group of groups)for(let k=0;k<group.n;k++,i++)seats[i].x=group.sum/group.n+i*gap;
+  const shift=Math.max(from-seats[0].x,Math.min(0,to-seats.at(-1).x));
+  seats.forEach(seat=>{seat.x+=shift+dx;});
+}
+/** Half a phone's touch target: the row's share of the width, from MIN_TOUCH_PX up to MAX_TOUCH_PX (times scale). */
+const touchHalf=(bounds,count,scale=1)=>Math.max(MIN_TOUCH_PX,Math.min(MAX_TOUCH_PX*scale,(bounds.right-bounds.left)/Math.max(1,count)))/2;
 
 function layoutTableGameOverlay({rect,tableGeometry,tableLayout,tableId,sourcePlane,dealerPlane,cardsRect=rect,betsRect=rect},boxes,bounds,compact,cardView,filmedProfile,seatHalf){
   const layout=tableLayout??(compact?'mobile':'desktop'),geometry=tableGeometry[layout];
@@ -48,8 +71,10 @@ function layoutTableGameOverlay({rect,tableGeometry,tableLayout,tableId,sourcePl
   // shared table's, seatHalf px) keeps the same few pixels below it at every
   // screen size, else the circle scales with controlScale.
   const betGap=(calibration.height/2*cardViewDepth(cardView)+38)*scale+(seatHalf??26*controlScale)+6;
-  const seats=boxes.map((box,index)=>{
-    const seat=geometry.seats[layout==='mobile'?index:box],id=String(box+1);
+  // Seven seats in both layouts; a phone row saved with three is derived (composition-settings.mjs blackjackLayoutSeats).
+  const layoutSeats=blackjackLayoutSeats(tableGeometry,layout);
+  const seats=boxes.map(box=>{
+    const seat=layoutSeats[box],id=String(box+1);
     positions[id]=local(id,seat.card);
     const card=cardAt(id,seat.card);
     return {box,...(auto?.chips?{x:card.x+chips.dx*1080*dealerPlane.scale,y:card.y+betGap+chips.dy*1920*dealerPlane.scale}
@@ -64,24 +89,11 @@ function layoutTableGameOverlay({rect,tableGeometry,tableLayout,tableId,sourcePl
   }
   // Touch targets may spread independently; film contacts and server box IDs stay fixed.
   // Apply an explicit Admin offset after fitting, so it remains an actual override;
-  // the fit leaves room for it on screen when the row allows.
+  // the fit leaves room for it on screen when the row allows. A phone's seven targets share the row's width:
+  // each takes what the row leaves, from MIN_TOUCH_PX up to MAX_TOUCH_PX.
   const touchScale=compact?Math.max(1,controlScale):controlScale;
-  if(compact&&auto?.chips){
-    const half=49*touchScale,gap=2*half,dx=chips.dx*1080*dealerPlane.scale;
-    const left=bounds.left+half,right=bounds.right-half,span=gap*(seats.length-1);
-    if(right-left>=span){
-      const lo=left-Math.min(0,dx),hi=right-Math.max(0,dx),[from,to]=hi-lo>=span?[lo,hi]:[left,right];
-      // Each target moves as little as it can from its box, evenly to both
-      // sides (pooled adjacent groups), so a middle box keeps its own circle;
-      // then the row moves inside the bounds as a whole.
-      const groups=[];
-      seats.forEach((seat,i)=>{groups.push({sum:seat.x-dx-i*gap,n:1});
-        while(groups.length>1&&groups.at(-2).sum/groups.at(-2).n>groups.at(-1).sum/groups.at(-1).n){const last=groups.pop();groups.at(-1).sum+=last.sum;groups.at(-1).n+=last.n;}});
-      let i=0;for(const group of groups)for(let k=0;k<group.n;k++,i++)seats[i].x=group.sum/group.n+i*gap;
-      const shift=Math.max(from-seats[0].x,Math.min(0,to-seats.at(-1).x));
-      seats.forEach(seat=>{seat.x+=shift+dx;});
-    }
-  }
+  const half=compact?touchHalf(bounds,seats.length,touchScale):MAX_TOUCH_PX/2*touchScale;
+  if(compact)spreadTouchRow(seats,2*half,bounds.left+half,bounds.right-half,auto?.chips?chips.dx*1080*dealerPlane.scale:0);
   const inside=(x,y,left,right,top,bottom)=>x-left>=bounds.left-1e-6&&x+right<=bounds.right+1e-6&&y-top>=bounds.top-1e-6&&y+bottom<=bounds.bottom+1e-6;
   // A filmed landing keeps the film's box spacing, which never leaves room for
   // a worst-case fan on a phone. Check the landed card and the touch row then.
@@ -90,12 +102,12 @@ function layoutTableGameOverlay({rect,tableGeometry,tableLayout,tableId,sourcePl
     :[[84+60*fanSpread,90,120+110*fanSpread,55],[130+180*fanSpread,45,130,55]];
   const fits=seats.every((seat,index)=>{
     const id=String(seat.box+1),card=positions[id],x=origin.x+(card.cx+(offsets[id]??0))*scale,y=origin.y+card.cy*scale;
-    return inside(seat.x,seat.y,49*touchScale,49*touchScale,45*controlScale,45*controlScale)
+    return inside(seat.x,seat.y,half,half,45*controlScale,45*controlScale)
       &&inside(x,y,...hand.map(value=>value*scale))
-      &&(!index||seat.x-seats[index-1].x>=98*touchScale-1e-6);
+      &&(!index||seat.x-seats[index-1].x>=2*half-1e-6);
   });
   const dealer=cardAt('dealer',geometry.dealer);
-  return {x:origin.x,y:origin.y,scale,positions,offsets,boxes,seats,dealer,controlScale,adjusted:true,cardView,followCards,fanSpread,
+  return {x:origin.x,y:origin.y,scale,positions,offsets,boxes,seats,dealer,controlScale,touchSize:2*half,adjusted:true,cardView,followCards,fanSpread,
     ...(sourcePlane&&tableId?{sourcePlane,tableId,tableLayout:layout}:{}),
     geometryWarning:fits&&inside(dealer.x,dealer.y,...dealerHand.map(value=>value*scale))?''
       :`Kort eller insatsplatser ryms inte. Justera ${auto?.landing?'dealerns':'bordets'} placering i Miljö.`};
@@ -119,7 +131,11 @@ export function layoutGameOverlay(plane, boxes, bounds, options={}) {
   const top = calibration.positions.dealer.cy - 130;
   const bottom = Math.max(...anchors.map(p => p.cy)) + 175;
   const availableWidth=Math.max(1,bounds.right-bounds.left);
-  const compactScale=compact?Math.max(.01,Math.min((availableWidth-196-49)/144,(availableWidth-196-49)/90,(availableWidth-196)/234)):Infinity;
+  // A phone showing a few boxes spreads them over the width as columns, the cards shrunk until every column keeps
+  // room for a split hand (144 left, 90 right of its anchor) beside 98 px targets. The seven boxes of the standard
+  // keep the film's row instead, fitted to the width, and only their touch targets (at least 44 px) spread.
+  const columns=compact&&anchors.length<=3;
+  const compactScale=columns?Math.max(.01,Math.min((availableWidth-196-49)/144,(availableWidth-196-49)/90,(availableWidth-196)/234)):Infinity;
   const scale = Math.min(plane.scale, compactScale, availableWidth / (right - left), Math.max(1,bounds.bottom - bounds.top) / (bottom - top));
   // Shrink about the original centre only when the playable group cannot fit.
   let x = plane.x + 540 * (plane.scale - scale), y = plane.y;
@@ -127,9 +143,10 @@ export function layoutGameOverlay(plane, boxes, bounds, options={}) {
   y = Math.max(bounds.top - top * scale, Math.min(bounds.bottom - bottom * scale, y));
   const columnLeft=bounds.left+Math.max(49,144*scale),columnRight=bounds.right-Math.max(49,90*scale);
   const seats=anchors.map((p,i)=>({box:p.box,
-    x:compact?columnLeft+(columnRight-columnLeft)*i/Math.max(1,anchors.length-1):x+p.cx*scale,
+    x:columns?columnLeft+(columnRight-columnLeft)*i/Math.max(1,anchors.length-1):x+p.cx*scale,
     y:y+(p.cy+108)*scale}));
   const offsets=Object.fromEntries(anchors.map((p,i)=>[String(p.box+1),(seats[i].x-x)/scale-p.cx]));
+  if(compact&&!columns){const half=touchHalf(bounds,seats.length);spreadTouchRow(seats,2*half,bounds.left+half,bounds.right-half);}
   const adjusted = plane.sourceAligned===false || Math.abs(scale - plane.scale) > .001 || Math.abs(x - plane.x) > .5 || Math.abs(y - plane.y) > .5
     || Object.values(offsets).some(dx=>Math.abs(dx)>.5);
   return { x, y, scale, adjusted,offsets,boxes,cardView,controlScale:compact?Math.min(1,availableWidth/330):scale,

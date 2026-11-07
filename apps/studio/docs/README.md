@@ -617,7 +617,7 @@ lobbybilden, annars bakgrunden och bordsgrafiken på sin placering för dator.
 - Dra en punkt i förhandsvisningen eller välj **Flytta punkt** (till exempel
   **Plats 3 · landning** eller **Plats 3 · insats**). **Återställ sparade
   landningar/insatser** gäller bara vald grupp i aktuellt format. Desktop har sju
-  platser och en dealerplats; mobil visar tre platser åt gången.
+  platser och en dealerplats; mobilen visar också alla sju, med mindre rutor.
 - **Kortvisning** väljer **På bordet** eller **Upplyfta**.
 - **Hämta kort och marker från** kopierar båda formatens placering från en
   annan tillåten bordsgrafik och ersätter den valda bordsgrafikens.

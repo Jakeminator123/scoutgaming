@@ -210,3 +210,10 @@ test('passningen mäts i dealerns ram, och en orimlig skala eller förskjutning 
   const read = snabbPassningFits(JSON.parse(JSON.stringify(out)), p);
   assert.deepEqual(read.ram, ram); assert.equal(read.fits.size, out.klipp.length);
 });
+
+test('bordsstandarden äger filmbankens reling: FILMBANK_BORDSKANT är standardens rad 737 av 1920', async () => {
+  const { TABLE_STANDARD } = await import('../../../packages/presentation/contracts/table-standard.mjs');
+  assert.equal(FILMBANK_BORDSKANT, TABLE_STANDARD.rail.row);
+  assert.equal(TABLE_STANDARD.rail.rows, 1920);
+  assert.ok(Math.abs(TABLE_STANDARD.rail.y - 737 / 1920) < 1e-6);
+});

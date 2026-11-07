@@ -2,7 +2,7 @@ import { createLayerComposition } from '../../../packages/presentation/runtime/p
 import {mountBackgroundExperienceControls} from '../../../packages/presentation/runtime/background-experience-controls.mjs';
 import { combineAbortSignals, combineTimedAbortSignals } from './abort-signals.mjs';
 import { layoutGameOverlay, BLACKJACK_COMPACT_QUERY } from '../../../packages/presentation/runtime/game-overlay-layout.mjs';
-import { SEAT_HALF_PX, fallbackSeatLayout, seatSpotWidth, seatWindow } from './shared-room-layout.mjs';
+import { SEAT_BOXES, SEAT_HALF_PX, fallbackSeatLayout, seatSpotWidth } from './shared-room-layout.mjs';
 import { frozenFilmedProfile, frozenFilmedVariants } from './dealer-filmed-profiles.mjs';
 import { planFilmedTimeline, filmedStepPhase } from '../../../packages/presentation/runtime/filmed-deal-timeline.mjs';
 import { nativeRoomFilmedPlanning } from '../../../packages/presentation/contracts/native-room-filmed-planning.mjs';
@@ -422,7 +422,7 @@ export async function mountSharedRoomPresentation({ document, window, selection,
       onError:error=>{if(!dealerShown){placeholder.textContent=DEALER_UNAVAILABLE;composition?.dealerUnavailable?.();}onError(error);},onRecovered});
     signal?.throwIfAborted();
     // The dealer's landings come with the room's locked configuration (its frozen material or package row), so a
-    // new dealer with its own (copied) landings lays out cards and the phone's three boxes like PAOW, not the row.
+    // new dealer with its own (copied) landings lays out cards and the boxes like PAOW, not the row.
     filmedProfile=frozenFilmedProfile(dealer.id,{filmedMaterial:media.filmedMaterial,filmedProfile:media.filmedProfile});
     cards=createLocalCardOverlay(host,{dealerLabel:dealer.label,filmedProfile,onProp:(rect,plane,time)=>composition?.setPropCard?.(rect,plane,time),
       filmedVariants:frozenFilmedVariants(dealer.id,{filmedMaterial:media.filmedMaterial})});
@@ -444,7 +444,8 @@ export async function mountSharedRoomPresentation({ document, window, selection,
     if(!value)return;lastLayout=value;
     const scene=host.getBoundingClientRect(),table=document.getElementById('table2d').getBoundingClientRect();
     const plane=composition?.referencePlane(),compact=window.matchMedia?.(BLACKJACK_COMPACT_QUERY).matches;
-    const boxes=compact?seatWindow(value.snapshot,value.focusSeat).boxes:[0,1,2,3,4,5,6];
+    // Every format shows the seven boxes (Bordsstandarden); a phone makes their touch targets smaller.
+    const boxes=[...SEAT_BOXES];
     const width=scene.width,height=scene.height;
     // Reserve the bottom dock's height, independent of its optional placement beside
     // the desktop hand. Only the fixed-size seat circles remain on the felt.
@@ -462,7 +463,7 @@ export async function mountSharedRoomPresentation({ document, window, selection,
     const floor=compact?floorTop??height-150:value.reserve?.size===size?height-value.reserve.height:height+4,below=28;
     let projected;
     // The seats stand on the same boxes as the cards (layoutGameOverlay): centred under each box, the circle just
-    // below the hand total at a fixed pixel size, in every window shape. A phone moves its three touch targets apart
+    // below the hand total at a fixed pixel size, in every window shape. A phone moves its seven touch targets apart
     // only as far as they need, evenly around the boxes.
     if(plane)projected=layoutGameOverlay(plane,boxes,{left:12,right:width-12,top:80,bottom:Math.max(200,floor-below+16)},{compact,filmedProfile,seatHalf:SEAT_HALF_PX});
     // Without a composition plane the seats stand on the dealer's filmed landings (shared-room-layout.mjs); the

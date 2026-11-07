@@ -111,17 +111,15 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
   // canvas at either orientation; the canvas sits in #scene exactly as every other scene does).
   // referencePlane() reads the unpainted scene, so cards keep their geometry.
   function compositionScene(presented=false){
-    // A board's three-anchor scene needs both portrait and compact controls.
-    // Landscape phones use the desktop scene; wider portraits still need all
-    // seven desktop anchors. Compositions without a board keep their orientation.
+    // Bordsstandarden (table-standard.mjs): both scenes have all seven boxes, so a portrait window shows the
+    // portrait scene and a landscape one the wide scene, whatever its width.
     const portrait=host.clientWidth<host.clientHeight;
-    const compact=compactQuery?.matches??host.clientWidth<=860;
-    const layout=portrait&&(!current?.settings?.blackjackTables?.length||compact)?'mobile':'desktop';
+    const layout=portrait?'mobile':'desktop';
     // A prepared alpha clip composes layers without chroma key or board anchors.
     const layersVisible=Boolean(key);
     const scene=sceneForComposition(current?.settings??defaultCompositionSettings(),layout,
       {dealer:current?.dealer.enabled??true,background:Boolean(layersVisible&&current?.background.enabled&&mounts.has('background')),
-        table:Boolean(layersVisible&&current?.table.enabled&&mounts.has('table'))},key??{});
+        table:Boolean(layersVisible&&current?.table.enabled&&mounts.has('table'))},key??{},{tableId:selected.get('table')});
     if(presented&&fullScene){
       // One pass: a dealerSplit seam would cut a line through the baked scene.
       scene.show.background=false;scene.show.table=false;scene.show.dealer=true;scene.layerMode='full';

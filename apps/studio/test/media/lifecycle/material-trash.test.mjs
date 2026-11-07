@@ -15,7 +15,8 @@ import {createHash} from 'node:crypto';
 import {EXTENDED_PRESENTATION_FORMAT} from '../../../../../packages/presentation/server/presentation-storage.mjs';
 import {nativeRoomMaterialFixture} from '../../../../../test/fixtures/native-room-game-material.mjs';
 import {layerAssetPath} from '../../../../../packages/presentation/contracts/presentation-layers.mjs';
-import {defaultCompositionSettings,defaultBlackjackTableGeometry} from '../../../../../packages/presentation/contracts/composition-settings.mjs';
+import {defaultCompositionSettings} from '../../../../../packages/presentation/contracts/composition-settings.mjs';
+import {savedBlackjackTableGeometry} from '../../../../../test/fixtures/saved-table-geometry.mjs';
 import {wrapNativePresentationRepository,PRESENTATION_RUNTIME_UPDATE_REQUIRED} from '../../../lib/presentation-runtime-readiness.mjs';
 import {createNativePresentationMutationTransaction} from '../../../lib/studio-native-runtime.mjs';
 import {presentationCapabilitiesForVersion} from '../../../../../packages/presentation/capability-contract.mjs';
@@ -36,7 +37,7 @@ function asset(n,role='background'){
 function withRetainedAnchors(input){
  const value=structuredClone(input),table=asset(3,'table');value.assets.push(table);
  const lane=value.lanes.find(row=>row.id==='other-composition');lane.layers.table={enabled:true,default:table.id,allowed:[table.id]};
- const geometry=defaultBlackjackTableGeometry(table.id);
+ const geometry=savedBlackjackTableGeometry(table.id);
  for(const layout of ['mobile','desktop'])geometry[layout].anchors={cards:{target:'scene',rect:{x:.1,y:.2,width:.4,height:.5}},bets:{target:'dealer',rect:{x:0,y:0,width:1,height:1}}};
  lane.composition={...defaultCompositionSettings(),blackjackTables:[geometry]};return value;
 }
@@ -219,11 +220,11 @@ test('replacement refuses missing, identical and cross-role assets and forged re
 test('table replacement uses its existing calibration and never copies the deleted table geometry',()=>{
  const source=asset(1,'table'),replacement=asset(2,'table'),lane=defaultPresentationLane('dragan');
  lane.layers.table={enabled:true,default:source.id,allowed:[source.id]};
- lane.composition={...defaultCompositionSettings(),blackjackTables:[defaultBlackjackTableGeometry(source.id)]};
+ lane.composition={...defaultCompositionSettings(),blackjackTables:[savedBlackjackTableGeometry(source.id)]};
  assert.throws(()=>replaceLaneMaterial(structuredClone(lane),source,replacement),{code:'studio_material_replacement_incompatible'});
  lane.layers.table.allowed.push(replacement.id);
  assert.throws(()=>replaceLaneMaterial(structuredClone(lane),source,replacement),{code:'studio_material_replacement_incompatible'});
- const geometry=defaultBlackjackTableGeometry(replacement.id);geometry.desktop.cardWidth=.11;lane.composition.blackjackTables.push(geometry);
+ const geometry=savedBlackjackTableGeometry(replacement.id);geometry.desktop.cardWidth=.11;lane.composition.blackjackTables.push(geometry);
  replaceLaneMaterial(lane,source,replacement);
  assert.deepEqual(lane.composition.blackjackTables,[geometry]);assert.equal(lane.layers.table.default,replacement.id);
  assert.throws(()=>replaceLaneMaterial(lane,replacement,{...source,game:'roulette'}),{code:'studio_material_replacement_incompatible'});
@@ -276,7 +277,7 @@ test('trashing a table video referenced by a table rule removes the rule; trashi
 test('table trash removes its saved anchors from active and archived compositions; restore never reconnects them',()=>{
  const project=createSeedProject(),target=asset(1,'table');project.lanes=[defaultPresentationLane('astrid')];project.layerAssets=[target];
  const lane=project.lanes[0];lane.layers.table={enabled:true,default:target.id,allowed:[target.id]};
- lane.composition={...defaultCompositionSettings(),blackjackTables:[defaultBlackjackTableGeometry(target.id)]};
+ lane.composition={...defaultCompositionSettings(),blackjackTables:[savedBlackjackTableGeometry(target.id)]};
  validateProject(project);
  for(const input of [project,lifecycleProject(project,{dealerId:'astrid',archived:true,records:[],now:new Date(now()).toISOString()})]){
   const removed=changeMaterialTrash(input,{id:target.id,archived:true,now});
