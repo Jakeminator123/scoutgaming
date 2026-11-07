@@ -160,6 +160,11 @@ test('replacement still refuses changed frozen bytes, storage, role, game or ren
  }
 });
 
+// Utseende (appearance-options.mjs): the frozen publication offers each scene the company's other standard 1920 × 1080
+// backgrounds as a player choice, so the neighbour scene here offered the replaced background too and loses that option.
+// Its room is therefore affected as well: the impact names it and its configuration rotates with the same unchanged game
+// settings. A room keeps its head only when its own frozen scene is unchanged (roomPresentationEffect), which the
+// retirement, standard-fallback and room-release tests cover with neighbours that never offered the material.
 test('replacement publishes new native configs with unchanged game settings and immutable old configs',async()=>{
  const f=await fixture({measuredBank:true}),rooms=(await f.repository.readDocument('administration')).value.rooms;
  for(const record of readPackagePresentation(await f.stored(store=>store.getCurrentPackage('north'))).playback.media)f.pool.setMedia(record);
@@ -168,14 +173,17 @@ test('replacement publishes new native configs with unchanged game settings and 
   await store.publishRoomGameConfig({actor:'fixture',operatorId:'north',expectedRevision:pack.revision,lanes:pack.lanes,games:pack.games,tables:pack.tables,branding:pack.branding},
    {roomId:room.id,gameConfig:{language:'sv',limitPreset:'prive'},material});
  });
+ const offered=async()=>readPackagePresentation(await f.stored(store=>store.getCurrentPackage('north'))).lanes.find(lane=>lane.id===f.retained.id).layers.background.allowed;
+ assert.deepEqual(await offered(),[f.kept.id,f.target.id],'the frozen neighbour scene offers the replaced background as a player choice');
  const before=f.pool.snapshot(),body=await f.replacementBody(),check=await f.post('material-replace-check',body);
- assert.equal(check.status,200);
+ assert.equal(check.status,200);assert.deepEqual(check.body.impact.rooms.map(row=>row.id),['room-affected','room-kept']);
  assert.equal((await f.post('material-replace',{...body,impactToken:check.body.impact.token})).status,200);
+ assert.deepEqual(await offered(),[f.kept.id],'the neighbour keeps only the substitute to choose from');
  const after=f.pool.snapshot();assert.deepEqual(after.roomConfigs.slice(0,before.roomConfigs.length),before.roomConfigs);
+ assert.deepEqual(after.roomConfigHeads.map(row=>row.room_id).sort(),['room-affected','room-kept']);
  for(const head of after.roomConfigHeads){
   const priorVersion=before.roomConfigHeads.find(row=>row.room_id===head.room_id).version;
-  if(head.room_id==='room-kept'){assert.equal(head.version,priorVersion,'unaffected neighbour keeps its configuration');continue;}
-  assert.notEqual(head.version,priorVersion);
+  assert.notEqual(head.version,priorVersion,`${head.room_id} is republished because its frozen scene changed`);
   const old=before.roomConfigs.find(row=>row.version===priorVersion).body,current=after.roomConfigs.find(row=>row.version===head.version).body;
   for(const key of ['operatorId','roomId','language','limitPreset','betMs','actionMs','limits','chips','refill'])assert.deepEqual(current[key],old[key]);
   assert.deepEqual(current.material.media,old.material.media);assert.notEqual(current.presentationHash,old.presentationHash);

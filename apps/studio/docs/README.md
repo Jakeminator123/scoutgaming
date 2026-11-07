@@ -31,6 +31,8 @@ avviker standardbordet på sin plats och sparar; bakgrunden ändras inte, och sp
 
 Spelaren väljer själv **Utseende** i spelet, bakgrund och bord, bland bolagets publicerade scener som följer
 standarden. Dealern hör till spelbordet. Publiceringen tar med alternativen, så spelet visar bara det som är publicerat.
+Ersätts en bakgrund eller ett bord i Material får därför också de spelbord som erbjöd det som val en ny konfiguration,
+med oförändrade spelinställningar; ett spelbord vars scen inte erbjöd materialet behåller sin.
 
 Resten av guiden, från rubriken Menyn, beskriver gamla Admin, som inte längre nås. Avsnitten står kvar som underlag tills
 guiden är omskriven; adresserna i dem leder vidare till Admins sidor.
