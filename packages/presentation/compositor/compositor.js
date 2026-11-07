@@ -42,7 +42,9 @@ export function contourRow(points,u){
 // the middle: a thin line of the room across a light shirt (Empa, 7 Nov 2026). The body therefore takes the coverage the
 // hands pass leaves, so the two together are exactly a; where the table stands in between, the table hides the body and
 // the hands fade in over it as before.
-export function splitBodyAlpha(alpha,hands){return alpha*(1-hands)/Math.max(1-alpha*hands,1e-4);}
+// alpha is the final alpha (opacity included); handsAlpha the hands pass's own, smaller where its contact-shadow clip
+// applies. Together the two passes cover alpha·(1-hands) + handsAlpha. Under 1/256 left the body is dropped, as in the shader.
+export function splitBodyAlpha(alpha,hands,handsAlpha=alpha*hands){const rest=1-handsAlpha;return rest<1/256?0:Math.min(1,alpha*(1-hands)/rest);}
 // Kontaktskugga (scene-standard.mjs contactShadow, passed as scene.contactShadow): a soft dark band on the table where the
 // dealer meets the rail, following the rail (the contour on the dealer plane, else the straight contact row) across
 // [from, to] of the plane's width, offset below the rail and thickest in the middle. Painted once per change on a small
@@ -178,6 +180,10 @@ precision mediump float;
         vec3 t=setLum(tone,lum(c));return mix(c,mix(t,softLight(t,tone),.55),key);}
       void main(){vec4 c=texture2D(image,uv);float alpha=c.a;
         if(toneOn>.5)c.rgb=feltTone(c.rgb);
+        float row=contourCount>1.5?railRow(uv.x):splitY;
+        float hands=hasHand>.5?texture2D(hand,uv).r:smoothstep(row-.002,row+.002,uv.y);
+        // The hands pass's contact-shadow clip on the matte; the body reads it too where the hands pass covers it.
+        float keep=1.;
         if(keyOn>.5){float green=keyed(uv);
           // The matte is softened ~1.5 px (a 5-tap cross) so edges blend instead of stair-stepping (dealer-layer.js:50-52).
           vec2 d=1.5*sourcePx;
@@ -201,23 +207,26 @@ precision mediump float;
           // A contact shadow on the filmed table is dark and led by green, so the dark floor above keeps it as a restless rim
           // round hands and cuffs (Jakob 6 Nov 2026, Vera). Orbit's waist needs that floor, so only a pixel beside the screen is shadow.
           // Hands pass only: a dark garment's green fringe has the same colour, and this bit Arga Clownen's black vest above the table.
-          if(pass>1.5){vec3 raw=texture2D(image,uv).rgb;float shade=smoothstep(.3,.5,gx(uv)/max(raw.g,.001))*(1.-smoothstep(.25,.42,raw.g)),wide=step(.001,near);
+          // The body pass reads it only inside the contact row's band, to leave exactly the coverage the hands pass leaves.
+          if(pass>1.5||(pass>.5&&hands>0.)){vec3 raw=texture2D(image,uv).rgb;float shade=smoothstep(.3,.5,gx(uv)/max(raw.g,.001))*(1.-smoothstep(.25,.42,raw.g)),wide=step(.001,near);
             for(int i=0;i<4;i++){float an=.7853982+float(i)*1.570796;wide=max(wide,step(.1,gx(uv+vec2(cos(an),sin(an))*6.*sourcePx)));}
-            a*=1.-.9*shade*wide;}
+            keep=1.-.9*shade*wide;}
           // His filmed prop card goes where the game draws its own card; his fingers in front of it stay (dealer-layer.js:96-98).
           if(propCardOn>.5){vec2 q=(uv-propCard.xy)/propCard.zw;float inCard=step(0.,q.x)*step(q.x,1.)*step(0.,q.y)*step(q.y,1.);
             a*=1.-inCard*(1.-skinPx);}
           alpha*=a;}
         if(hasMask>.5) alpha*=texture2D(mask,uv).r;
-        float row=contourCount>1.5?railRow(uv.x):splitY;
-        float hands=hasHand>.5?texture2D(hand,uv).r:smoothstep(row-.002,row+.002,uv.y);
+        // The split works on the final alpha (opacity included), so the two passes together are what one pass would be.
+        alpha*=opacity;float handsAlpha=alpha*keep*hands;
         // splitBodyAlpha() in GLSL: the body takes what the hands pass over it leaves, so the seam is never see-through.
-        if(pass>.5&&pass<1.5)alpha=alpha*(1.-hands)/max(1.-alpha*hands,1e-4);
-        if(pass>1.5)alpha*=hands;
+        // Below 1/256 left the body is under a byte and dropped: mediump would only add noise there.
+        if(pass>.5&&pass<1.5){float rest=1.-handsAlpha;alpha=rest<1./256.?0.:min(1.,alpha*(1.-hands)/rest);}
+        if(pass>1.5)alpha=handsAlpha;
         // The room's grade (dealer-layer.js:111): his blacks lift to the room's black point, his light leans to its colour.
         if(gradeOn>.5)c.rgb=lift+c.rgb*(gain-lift);
-        if(debugMode>1.5){c.rgb=vec3(alpha);alpha=1.;}
-        alpha*=opacity;gl_FragColor=vec4(c.rgb*alpha,alpha);
+        // The matte view shows this pass's matte (the body's own in pass 1), at the draw's opacity as before.
+        if(debugMode>1.5){c.rgb=vec3(alpha/max(opacity,1e-4));alpha=opacity;}
+        gl_FragColor=vec4(c.rgb*alpha,alpha);
       }`;
     const compile=(type,src)=>{const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s;};
     const vs=compile(gl.VERTEX_SHADER,vertex),fs=compile(gl.FRAGMENT_SHADER,fragment),p=gl.createProgram();
