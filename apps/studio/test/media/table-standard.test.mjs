@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {filmBankLabel,registeredFilmedProfileById,registeredTableStandard,validateTableStandard} from '../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
+import {INHERITED_FILM_BANK_ID,STANDARD_FILM_BANK_ID,filmBankLabel,registeredDetails,registeredFilmedProfileById,registeredTableStandard,validateTableStandard} from '../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 import {filmBankFor} from '../../../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';
 import {applyTableStandard,laneHasOwnPlacement,laneWithTableStandard,tableStandardFor,usesTableStandard} from '../../../../packages/presentation/contracts/table-standard.mjs';
 import {defaultCompositionSettings,defaultBlackjackTableGeometry,validateCompositionSettings} from '../../../../packages/presentation/contracts/composition-settings.mjs';
@@ -31,6 +31,17 @@ test('the standard bank names bord A by its bytes and nothing beside it; Dragan 
   assert.equal(registeredTableStandard('kevin-dragan-f15b2af1'),null);assert.equal(registeredTableStandard('okänd'),null);
   assert.ok(Object.isFrozen(standard));
 });
+test('Standard 2 (astrid2-v1) names the same bord A and shoe; it is the bank new dealers are made from, PAOW the inherited one',()=>{
+  assert.notEqual(STANDARD_FILM_BANK_ID,STANDARD_BANK);assert.equal(INHERITED_FILM_BANK_ID,STANDARD_BANK);
+  assert.deepEqual(registeredTableStandard(STANDARD_FILM_BANK_ID),registeredTableStandard(STANDARD_BANK),'bord A whatever the bank');
+  assert.deepEqual(registeredDetails(STANDARD_FILM_BANK_ID),registeredDetails(STANDARD_BANK),'filmed on the same plate: the same shoe');
+  assert.equal(filmBankLabel(STANDARD_FILM_BANK_ID),'Standard 2');
+  const bank=registeredFilmedProfileById(STANDARD_FILM_BANK_ID),paow=registeredFilmedProfileById(STANDARD_BANK);
+  assert.deepEqual([bank.positions,bank.card,bank.plane],[paow.positions,paow.card,paow.plane],'one landing template for dealers of both banks');
+  // Bord A's manifest is measured for PAOW only: a Standard 2 dealer gets no placement until one is measured for the bank.
+  assert.equal(STANDARD_J3_MANIFEST.placements.some(row=>row.filmBank===STANDARD_FILM_BANK_ID),false);
+});
+
 test('the table standard pointer is exact: one table, unknown keys (alternatives too) and bad hashes are refused',()=>{
   const value={tableSha256:'a'.repeat(64),label:'Bord'};
   assert.deepEqual(validateTableStandard(value),value);

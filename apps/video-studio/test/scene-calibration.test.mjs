@@ -10,7 +10,7 @@ import {
 } from '../scene/geometry.mjs';
 import { stageGeometry } from '../../../packages/presentation/compositor/geometry.js';
 import { validateCompositionSettings, defaultCompositionSettings } from '../../../packages/presentation/contracts/composition-settings.mjs';
-import { STANDARD_FILM_BANK_ID, registeredFilmedProfileById } from '../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
+import { INHERITED_FILM_BANK_ID, registeredFilmedProfileById } from '../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 
 const read = path => JSON.parse(readFileSync(fileURLToPath(new URL(`./fixtures/studio-root/coordinates/${path}.json`, import.meta.url)), 'utf8'));
 const near = (actual, expected, message, epsilon = 1e-6) => assert.ok(Math.abs(actual - expected) < epsilon, `${message}: ${actual} ≠ ${expected}`);
@@ -79,7 +79,7 @@ test('palma-man på olivbordet: avvikelsen per plats i px, och passningen minska
 
 test('Standardbankens bordsmall: dealern landar redan på platserna; passningen tar bara bort 3 px överlapp', () => {
   // Standardbankens egen film: profilens plan, kort och landningar, och kroppsmåttet bordsmallen mättes mot.
-  const bank = registeredFilmedProfileById(STANDARD_FILM_BANK_ID);
+  const bank = registeredFilmedProfileById(INHERITED_FILM_BANK_ID);
   const dealer = { plane: bank.plane, card: bank.card, positions: bank.positions, body: { crownY: 152, handY: 835, waistY: 735, cropHeight: 910 } }, table = read('tables/paow-gron-filt-v1');
   const geometry = getTableGeometry(table, 'desktop');
   const before = placementDeviations(dealerPlacement(dealer, table, geometry, 'desktop'), calibrationPairs(dealer, geometry));

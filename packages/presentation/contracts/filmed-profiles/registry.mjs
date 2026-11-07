@@ -1,9 +1,10 @@
+import {ASTRID2_KEVIN_PROFILE as STANDARD_BANK} from './kevin-astrid2-99d6447b.mjs';
 import {DRAGAN_KEVIN_PROFILE} from './kevin-dragan-f15b2af1.mjs';
-import {PAOW_KEVIN_PROFILE as STANDARD_BANK} from './kevin-paow-c7138759.mjs';
+import {PAOW_KEVIN_PROFILE as INHERITED_BANK} from './kevin-paow-c7138759.mjs';
 // Film banks by profile id: filmed geometry (table, shoe, landings, card tracks) that
 // dealers copy or inherit. A bank is not a dealer; its id is frozen in published
 // material and saved studio profiles, so it never changes.
-const BANK_PROFILES = [STANDARD_BANK, DRAGAN_KEVIN_PROFILE];
+const BANK_PROFILES = [STANDARD_BANK, INHERITED_BANK, DRAGAN_KEVIN_PROFILE];
 const BY_ID = new Map(BANK_PROFILES.map(profile => [profile.id, profile]));
 // Code dealers whose own film is a bank: they keep that profile as a seed and never get a
 // studio copy. Every other dealer copies a bank, measures its own or inherits the standard.
@@ -18,17 +19,23 @@ export function registeredFilmedProfile(dealerId){
 export function registeredFilmedProfileById(profileId){
   return typeof profileId === 'string' ? BY_ID.get(profileId) ?? null : null;
 }
-/** The standard film bank's profile id: the bank every dealer without a profile of its own inherits. */
+/**
+ * The standard film bank's profile id: the bank new dealers are made from (/snabb's Dealer Factory bank astrid2-v1,
+ * "Standard 2", 2026-11-07). A dealer's saved copy names its own bank (studio-profile.mjs base), so a dealer made from
+ * PAOW keeps PAOW; a later bank (a full-body recording) replaces this one the same way.
+ */
 export const STANDARD_FILM_BANK_ID = STANDARD_BANK.id;
-// Jakob 2026-10-29: a dealer without its own filmed profile uses the standard bank
+/** The bank a dealer without a profile of its own inherits: PAOW, frozen (published rooms digest it, see below). */
+export const INHERITED_FILM_BANK_ID = INHERITED_BANK.id;
+// Jakob 2026-10-29: a dealer without its own filmed profile uses the inherited bank
 // instead of being blocked. The copy keeps the bank's id and is marked inherited,
 // so nothing can pass it off as the dealer's own calibration. Its takes stay the
 // bank's exact sha256 files: they give landings and geometry, and a dealer's own
-// action clips still have to match them to count as takes. The marker's value is
-// frozen: published room material digests the whole profile (native-room-game-material.mjs
-// profileSha256), so a new value would invalidate every published inheriting room.
+// action clips still have to match them to count as takes. The bank and the marker's
+// value are frozen: published room material digests the whole profile (native-room-game-material.mjs
+// profileSha256), so another bank or value would invalidate every published inheriting room.
 const INHERITED_MARK = 'paow';
-const INHERITED_STANDARD = Object.freeze({...STANDARD_BANK, inherited: INHERITED_MARK});
+const INHERITED_STANDARD = Object.freeze({...INHERITED_BANK, inherited: INHERITED_MARK});
 export function filmedProfileOrStandard(dealerId){
   if (typeof dealerId !== 'string' || !/^[a-z0-9_-]{1,128}$/.test(dealerId)) return null;
   return registeredFilmedProfile(dealerId) ?? INHERITED_STANDARD;
@@ -51,17 +58,24 @@ export function validateTableStandard(value) {
   if (!exactKeys(value, ['tableSha256', 'label']) || !hash.test(value.tableSha256) || !tableLabel(value.label)) tableStandardError();
   return structuredClone(value);
 }
-// Measured 2026-11-06: the film's shoe, end plate at column 817, row 768 in every clip of Orbit and Vera.
+// Measured 2026-11-06: the film's shoe, end plate at column 817, row 768 in every clip of Orbit and Vera. Astrid 2.0
+// (Standard 2) is filmed on the same plate: rail 737 and the shoe's lower end 794 in her VILA as in PAOW's (2026-11-07).
 const SHOE = Object.freeze({ sko: Object.freeze({ x: .680556, y: .304688, width: .444444 }) });
 // Jakob 2026-11-07: one table standard, bord A (A-oliv-tryckt.png, the deep wide table J3 with the printed felt,
 // 2048 × 928), and no other table beside it: the deep table with the chip tray, the unprinted J3, the deep Nordic table
 // and bord-3d-v2 are no longer the bank's. The standard has no chip tray (it covered her arms and hands on the rail; the
-// player's chips are interface); the shoe stays as a detail on the dealer plane (SHOE). Standard 2, the next film bank
-// (full body, no rail), is planned; bord A is the standard whatever the bank.
+// player's chips are interface); the shoe stays as a detail on the dealer plane (SHOE). Standard 2 is Astrid 2.0's green
+// film (2026-11-07) until a full-body recording replaces it in the same format; bord A is the standard whatever the bank.
 const WIDE_TABLE = Object.freeze(validateTableStandard({ tableSha256: 'dd38731ee53958f01f1ab7ddc480bb64a803815b505cadb8c7291fcaa052787a',
   label: 'Djupt olivbord J3 med tryck · oliv läder, valnöt, ben (2048×928)' }));
+// placementMeasured: bord A:s V3-manifest i Admin har en uppmätt placering för banken (media-standard-v3.mjs placements).
+// Manifestet ligger i produktionen, inte i repot, så det här är dess spegel: snabbjobbets plan (snabbImportPreflight) startar
+// ingen riktig kedja på en bank utan placering, eftersom dealern annars inte går att sätta vid bord A. PAOW mättes
+// 2026-11-06. Standard 2 saknar placering tills den är inlagd i Admin (förslaget bord-a-placering-standard-2.json i
+// återställningsmappen); sätt då placementMeasured: true här i samma ändring.
 const BANKS = new Map([
-  [STANDARD_BANK.id, Object.freeze({ label: 'Standard', details: SHOE, tableStandard: WIDE_TABLE })],
+  [STANDARD_BANK.id, Object.freeze({ label: 'Standard 2', details: SHOE, tableStandard: WIDE_TABLE, placementMeasured: false })],
+  [INHERITED_BANK.id, Object.freeze({ label: 'Standard', details: SHOE, tableStandard: WIDE_TABLE, placementMeasured: true })],
   [DRAGAN_KEVIN_PROFILE.id, Object.freeze({ label: 'Dragan', tableStandard: null })],
 ]);
 /** A bank's name in Admin ("Standard"), else its profile id. */
@@ -71,6 +85,10 @@ export function filmBankLabel(bankId) {
 /** Where the bank's film wants each detail, on the dealer plane (scene-details.mjs); empty without any. */
 export function registeredDetails(bankId) {
   return BANKS.get(bankId)?.details ?? Object.freeze({});
+}
+/** Whether the bank's standard table has a measured placement for the bank in Admin (its V3 manifest), as mirrored above. */
+export function registeredStandardPlacement(bankId) {
+  return BANKS.get(bankId)?.placementMeasured === true;
 }
 /** The bank's table standard, or null. */
 export function registeredTableStandard(bankId) {

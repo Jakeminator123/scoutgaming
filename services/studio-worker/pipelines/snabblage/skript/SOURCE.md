@@ -9,7 +9,8 @@ Adaptern ([`kinds/snabblage.mjs`](../../../kinds/snabblage.mjs), `prepareState`)
 | Fil | Steg | Ändring |
 | --- | --- | --- |
 | `robot/skript/scan_key.py`, `vera-stopp2/patch_floor.py` | dealer (golvkontroll och golvfix, numpy) | oförändrade |
-| `robot/skript/timing_check.mjs`, `reencode_bf0.py`, `export_admin.py`, `verify-admin-import.scratch.mjs` | dealer (efterarbetet) | oförändrade |
+| `robot/skript/timing_check.mjs`, `export_admin.py`, `verify-admin-import.scratch.mjs` | dealer (efterarbetet) | oförändrade |
+| `robot/skript/reencode_bf0.py` | dealer (efterarbetet) | 2026-11-07: bankens `plan.json` ur `DEALER_FACTORY_BANK` (kedjans filmbank, paow-v1 eller astrid2-v1), annars `bank/paow-v1` som förut |
 | `robot/skript/build_klippkarta_robot.mjs`, `add_roles.mjs`, `add_scene.mjs` | scen, paket (klippkartan) | oförändrade |
 | `robot-import.mjs` | paket (`--validate`, offline) | oförändrad; `--repo` och `--ffprobe` ges av biblioteket |
 | `skript/entre-utgang/prep.py`, `finish.py` | entre | Linux: `os.path.join` i stället för `D + r'\fil'`, ffmpeg ur `FFMPEG` eller PATH |

@@ -4,9 +4,9 @@ import sharp from 'sharp';
 import {AI_TABLE_FILL,FILMED_TABLE_BOX_PAD,filmedTableBody,filmedTableFit,filmedTableReach,filmedTableRequestSize,filmedTableSvg,filmedTableTemplate} from '../../../lib/filmed-table-template.mjs';
 import {landingCheck,tableLandingZones} from '../../../lib/ai-table-landing-check.mjs';
 import {AI_TABLE_STYLES} from '../../../lib/ai-table-style.mjs';
-import {STANDARD_FILM_BANK_ID,registeredFilmedProfile,registeredFilmedProfileById} from '../../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
+import {INHERITED_FILM_BANK_ID,registeredFilmedProfile,registeredFilmedProfileById} from '../../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 // A dealer with the standard bank's landings (a studio copy or an inheriting dealer), beside Dragan's own.
-const standard=registeredFilmedProfileById(STANDARD_FILM_BANK_ID),profileFor=id=>id==='jakob-2'?standard:registeredFilmedProfile(id);
+const standard=registeredFilmedProfileById(INHERITED_FILM_BANK_ID),profileFor=id=>id==='jakob-2'?standard:registeredFilmedProfile(id);
 import {defaultCompositionSettings} from '../../../../../packages/presentation/contracts/composition-settings.mjs';
 import {stageGeometry,tableRect} from '../../../../../packages/presentation/compositor/geometry.js';
 
@@ -82,7 +82,7 @@ test('the same computation reproduces the standard bank table measurements (bord
 
 test('invalid dealer ids and impossible sizes get no template; a dealer without a profile inherits the standard bank',()=>{
   for (const dealerId of ['Ogiltig','',null,undefined]) assert.equal(filmedTableTemplate(dealerId),null);
-  for (const dealerId of ['astrid','ny-dealer']) assert.equal(filmedTableTemplate(dealerId).profileId,STANDARD_FILM_BANK_ID);
+  for (const dealerId of ['astrid','ny-dealer']) assert.equal(filmedTableTemplate(dealerId).profileId,INHERITED_FILM_BANK_ID);
   assert.equal(filmedTableTemplate('jakob-2',{profileFor,width:100}),null);assert.equal(filmedTableTemplate('jakob-2',{profileFor,width:5000}),null);
 });
 

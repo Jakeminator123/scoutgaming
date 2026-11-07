@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { calibration } from '../../packages/presentation/contracts/calibration.mjs';
 import { ROOM_LIMIT_PRESETS } from '../../packages/presentation/contracts/room-game-config.mjs';
-import { STANDARD_FILM_BANK_ID, registeredFilmedProfileById } from '../../packages/presentation/contracts/filmed-profiles/registry.mjs';
+import { INHERITED_FILM_BANK_ID, registeredFilmedProfileById } from '../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 import { LEAVING_TEXT, PAYOUT_LAYERS, SEAT_HALF_PX, SEAT_SPOT_WIDTH, STACK_LAYERS, bettingSeat, boxOutcomes, chipStack, fallbackSeatLayout, outcomeShown, payoutStack, primarySeat, SEAT_BOXES, seatSpotWidth, sideOutcomes, sideShown, tableProfileName } from '../../services/game/public/shared-room-layout.mjs';
 import { compositionAnchorFrames, projectAnchorRects } from '../../packages/presentation/runtime/composition-anchors.mjs';
 import { projectTableGamePlane } from '../../packages/presentation/runtime/game-overlay-layout.mjs';
@@ -19,7 +19,7 @@ import { createSharedRoomController } from '../../services/game/public/shared-ro
 
 const roomId = 'room-a', actor = 'alice';
 // The standard film bank is no dealer: a dealer (vera-v1) whose frozen studio profile copies the bank's landings stands for it.
-const standardBank = registeredFilmedProfileById(STANDARD_FILM_BANK_ID), bankDealer = 'vera-v1', bankMedia = { filmedProfile: studioCopyProfile(bankDealer, 'standard') };
+const standardBank = registeredFilmedProfileById(INHERITED_FILM_BANK_ID), bankDealer = 'vera-v1', bankMedia = { filmedProfile: studioCopyProfile(bankDealer, 'standard') };
 class Element extends EventTarget {
   constructor(tag = 'div') { super(); this.tagName = tag.toUpperCase(); this.children = []; this.dataset = {}; this.attributes = {}; this.hidden = false; this.disabled = false; this.className = ''; this._text = '';
     const styles = new Map(); this.style = { setProperty: (key, value) => styles.set(key, String(value)), getPropertyValue: key => styles.get(key) ?? '', removeProperty: key => styles.delete(key) };

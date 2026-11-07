@@ -15,7 +15,7 @@ import { SPEECH_SLOT_IDS, speechSlotEventId, speechSlotVariantId } from '../../.
 import { NATIVE_ROOM_SPEECH_SLOTS, NATIVE_ROOM_PRESENTATION_CONTRACT } from '../../../packages/presentation/contracts/native-room-game-budget.mjs';
 import { clipNamingGuide, CLIP_POSE_VARIANTS, clipPoseVariant } from '../../../packages/presentation/contracts/clip-naming.mjs';
 import { filmedDealTarget, validateFilmedDealProfile } from '../../../packages/presentation/contracts/filmed-profile.mjs';
-import { STANDARD_FILM_BANK_ID, registeredFilmedProfile, registeredFilmedProfileById } from '../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
+import { INHERITED_FILM_BANK_ID, STANDARD_FILM_BANK_ID, registeredFilmedProfile, registeredFilmedProfileById } from '../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 import { expandStudioFilmedProfile } from '../../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';
 import { planFilmedDealSequence } from '../../../packages/presentation/runtime/filmed-deal-sequence.mjs';
 import { CHAT_CLIP_INTERVAL_MS, IDLE_OFFER_TTL_MS, PROPOSED_CLIP_INTERVAL_MS, SAME_CLIP_INTERVAL_MS, createIdleOffers } from '../../../packages/presentation/runtime/idle-rotation.mjs';
@@ -339,7 +339,7 @@ test('(b) every speech slot a dealer version can hold is listed with its standar
 test('(b) every filmed take a dealer version can hold is a listed target and pose variant, chosen per slot', () => {
   const filmed = ENGINE_SIGNALS.clipChoices['filmed-profile'];
   const pattern = new RegExp(filmed.takeKeyPattern);
-  const registered = [registeredFilmedProfileById(STANDARD_FILM_BANK_ID), registeredFilmedProfile('dragan')];
+  const registered = [registeredFilmedProfileById(STANDARD_FILM_BANK_ID), registeredFilmedProfileById(INHERITED_FILM_BANK_ID), registeredFilmedProfile('dragan')];
   const targets = new Set(), variants = new Set();
   for (const profile of registered) for (const take of profile.takes) {
     assert.match(take.key, pattern, `${profile.id} ${take.key}`);
@@ -365,7 +365,7 @@ test('(b) every filmed take a dealer version can hold is a listed target and pos
   const expanded = studioTake('4:base');
   assert.throws(() => validateFilmedDealProfile({ ...expanded, takes: [{ ...expanded.takes[0], key: '4:x', variant: 'x' }] }), 'an unlisted variant is refused');
   // u/iu keep the base/i track (appended return, played below); v/iv have their own <target>v track except in a studio copy.
-  const standard = registeredFilmedProfileById(STANDARD_FILM_BANK_ID), base = standard.takes.find(take => take.key === '5:base');
+  const standard = registeredFilmedProfileById(INHERITED_FILM_BANK_ID), base = standard.takes.find(take => take.key === '5:base');
   const onBaseTrack = variant => ({ ...standard, takes: [...standard.takes.filter(take => take.key !== '5:v'), { ...base, key: `5:${variant}`, variant, endPose: 'VILA', sha256: 'c'.repeat(64) }] });
   assert.ok(accepts(() => validateFilmedDealProfile(onBaseTrack('u'))) && !accepts(() => validateFilmedDealProfile(onBaseTrack('v'))), filmed.appendedReturnRule);
   // The planner: a lone deal to box 3 needs VILA → VILA (iu/iv); box 3 then

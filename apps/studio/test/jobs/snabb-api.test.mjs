@@ -252,6 +252,25 @@ test('ett klipp i taget: utan send bara kostnaden, med send omgörningen och sed
   assert.equal(priced.status, 200, JSON.stringify(priced.body));
   assert.deepEqual(priced.body.kostnad.rader.map(row => [row.klipp, row.hogst]), [['pos1-iv', 95], ['pos5', 58], ['grundloop', 200], ['tillbord', 200], ['beteende:nickar', 100]]);
   assert.equal(priced.body.kostnad.hogst, 653);
+  assert.equal(shown.filmbank, 'paow', 'a plan from before Standard 2 has no filmbank: PAOW');
+  // En kedja på Standard 2 (planens filmbank astrid2): blockens innehåll, rubriker och pris är den bankens, och omgörningen bär banken.
+  f.planFile(kedja, planValue({ filmbank: 'astrid2' }));
+  const s2 = (await f.call('GET', `/${kedja}`)).body.kedja;
+  assert.equal(s2.filmbank, 'astrid2');
+  assert.equal(s2.omgorFack.find(row => row.klipp === 'block:block_02').rubrik, 'Hela blocket 2: giv till plats 2');
+  assert.equal(s2.omgorFack.filter(row => row.klipp.startsWith('block:')).length, 10);
+  const s2pris = await f.call('POST', `/${kedja}/omgor`, { klipp: ['pos1-iv', 'block:block_02', 'pos4', 'block:block_10'] });
+  assert.equal(s2pris.status, 200, JSON.stringify(s2pris.body));
+  assert.deepEqual(s2pris.body.kostnad.rader.map(row => [row.klipp, row.hogst]), [['pos1-iv', 102], ['block:block_02', 102], ['pos4', 58], ['block:block_10', 131]]);
+  assert.equal((await f.call('POST', `/${kedja}/omgor`, { klipp: ['block:block_02', 'pos2-v'] })).body.error, 'snabb_omgor_ogiltig', 'pos2-v ingår i Standard 2:s block_02');
+  // Planen går inte att läsa: banken gissas aldrig (PAOW vore fel för en Standard 2-kedja); 503 och inget köas, inga fack.
+  f.files.delete(`croupier/jobs/${kedja}/artifacts/snabb-plan.json`);
+  assert.deepEqual(await f.call('POST', `/${kedja}/omgor`, { klipp: ['pos5'], send: true }).then(r => [r.status, r.body.error]), [503, 'snabb_plan_saknas']);
+  const utan = (await f.call('GET', `/${kedja}`)).body.kedja;
+  assert.deepEqual([utan.filmbank, utan.omgorFack], [null, []]);
+  f.planFile(kedja, planValue());
+  assert.equal((await f.call('POST', `/${kedja}/omgor`, { klipp: ['block:block_02', 'pos4'] })).body.error, 'snabb_omgor_ogiltig', 'pos4 ingår i PAOW:s block_02');
+  assert.equal((await f.call('POST', `/${kedja}/omgor`, { klipp: ['block:block_10'] })).body.error, 'snabb_omgor_ogiltig', 'PAOW har fem block');
   assert.equal(f.rows.size, before);
   // send true: omgörningen (snabblaget, betald) först, klippkartan väntar på den, importen på klippkartan.
   const queued = await f.call('POST', `/${kedja}/omgor`, { klipp: ['pos5'], send: true });
@@ -262,6 +281,11 @@ test('ett klipp i taget: utan send bara kostnaden, med send omgörningen och sed
   assert.equal(rows[1].payload.efter, rows[0].id); assert.equal(rows[2].payload.efter, rows[1].id);
   assert.equal(queued.body.kedja.lage, 'pagar');
   assert.deepEqual(queued.body.kedja.omgor.klipp, [{ klipp: 'pos5', rubrik: 'Giv till plats 5' }]);
+  // Den pågående kedjan visar fortfarande sin bank och dess fack (planen läses i varje läge, inte bara när kedjan är klar).
+  f.planFile(kedja, planValue({ filmbank: 'astrid2' }));
+  const pagar = (await f.call('GET', `/${kedja}`)).body.kedja;
+  assert.deepEqual([pagar.lage, pagar.filmbank, pagar.omgorFack.find(row => row.klipp === 'block:block_02').rubrik], ['pagar', 'astrid2', 'Hela blocket 2: giv till plats 2']);
+  f.planFile(kedja, planValue());
   // Samma begäran igen medan den pågår: nekas.
   assert.equal((await f.call('POST', `/${kedja}/omgor`, { klipp: ['pos5'], send: true })).body.error, 'snabb_pagar');
   for (const row of rows) row.status = 'succeeded';

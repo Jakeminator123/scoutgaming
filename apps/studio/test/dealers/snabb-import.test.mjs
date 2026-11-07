@@ -7,7 +7,7 @@ import { createStudioRepository } from '../../../../packages/studio-registry/ser
 import * as documentContract from '../../../../packages/studio-registry/server/document-contract.mjs';
 import { studioJobBlobKey } from '../../../../packages/studio-registry/server/studio-jobs-contract.mjs';
 import { createEmptyProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
-import { STANDARD_FILM_BANK_ID, registeredFilmedProfileById } from '../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
+import { INHERITED_FILM_BANK_ID, STANDARD_FILM_BANK_ID, registeredFilmedProfileById } from '../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 import { filmedTakePlacement } from '../../../../packages/presentation/contracts/filmed-bank-bindings.mjs';
 import { speechSlotEventId, speechSlotStandard } from '../../../../packages/presentation/contracts/speech-slot-bindings.mjs';
 import { NATIVE_ROOM_SPEECH_SLOTS } from '../../../../packages/presentation/contracts/native-room-game-budget.mjs';
@@ -125,6 +125,13 @@ async function fixture(t, d = withPassning(syntheticDelivery()), { runtimePatch 
   return { d, raw, importer, jobBlob, blobs, measured, journal, clock, deliver, project: async () => (await raw.readDocument('project')) };
 }
 const run = (f, options = {}) => f.importer.run({ leveransJobId: JOB, dealer: DEALER, actor: 'Admin', ...options });
+
+test('en leverans ur en kedja från före Standard 2 (PAOW) planeras som förut, och den nya på Standard 2 bär sin bank', () => {
+  assert.equal(syntheticDelivery().filmedProfile.derivedFrom, STANDARD_FILM_BANK_ID);
+  const d = syntheticSnabbDelivery(DEALER, { bank: INHERITED_FILM_BANK_ID }), plan = planSnabbImport(planInput(d));
+  assert.equal(d.filmedProfile.derivedFrom, INHERITED_FILM_BANK_ID);
+  assert.equal(plan.items.length, registeredFilmedProfileById(INHERITED_FILM_BANK_ID).takes.length + 2 + 1 + 3 + NATIVE_ROOM_SPEECH_SLOTS.length);
+});
 
 test('planen: grundloop, vilovarianter, sko, givbank, tysta gester och helscen ur klippkartan, varje klipp mot sin artefakt', () => {
   const d = syntheticDelivery(), plan = planSnabbImport(planInput(d));
