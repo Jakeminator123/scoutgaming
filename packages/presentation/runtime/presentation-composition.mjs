@@ -84,14 +84,19 @@ export function clipCompositing(value) {
 }
 // Same exact decoded dealer frame and clock as local-film-player. The shared
 // Nora compositor only changes pixels; card, speech and clip selection stay owned.
+// dealerFront: her hands (the dealer pass drawn in front of the table) go on their own canvas above the game's cards
+// (.presentation-dealer-front, compositor.js render's front), so a dealt card lies under her fingers until she lets go.
 export function createLayerComposition(document, initial, {loadRuntime=()=>import(/* webpackIgnore: true */ '/composition-runtime/compositor.js'),backgroundPlaybackOptions={},
-  connection=globalThis.navigator?.connection??null}={}) {
+  connection=globalThis.navigator?.connection??null,dealerFront=true}={}) {
   const host=document.querySelector('#scene');if(!host)return null;
   document.documentElement.dataset.presentationStandard='three-layer';
   let current=initial?validateComposition(initial):null,compositor=null,runtime=null,key=null,framing=null,sourceFit=null,framePresented=false,frameNumber=0,preparation=0,raf=null,closed=false;
   // fullScene: the prepared clip is Dealer kommer in / går ut (kind 'scene'): a whole 16:9 scene with the
   // environment baked in, drawn edge to edge over background and table, without key, framing or sourceFit.
   let fullScene=false;
+  // The canvas above the cards that takes her hands (dealerFront); it shows and hides with the composed film.
+  let front=null;
+  function showFilm(visible){if(!compositor)return;const value=visible?'':'hidden';compositor.canvas.style.visibility=value;if(front?.style)front.style.visibility=value;}
   const mounts=new Map(),selected=new Map(),pending=new Map(),cancelLoads=new Map();
   // deferred: a background film that waits for the dealer's first frame on a slow link (dealerShown).
   const deferred=new Map();let dealerShown=false,deferredTimer;
@@ -266,7 +271,8 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
     const scene=compositionScene(true);
     scene.dealerAspect=16/9;
     if(propCard)scene.propCard=propCard;
-    compositor.render(scene,actorFrame,assets(),[],null);
+    // A whole baked scene (fullScene) is opaque edge to edge: it stays under the cards and the front is cleared.
+    compositor.render(scene,actorFrame,assets(),[],null,front?{front,inFront:!fullScene}:undefined);
     publishGrade(scene);
     placeZones(scene);
     const plane=referencePlane(),signature=JSON.stringify(plane);
@@ -379,7 +385,7 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
     closePlayers();
     if(experiencePlayer){compositor?.release?.(experiencePlayer.canvas);experiencePlayer.close();experiencePlayer=null;}
     panControl?.close();panControl=null;backgroundPan=null;for(const name of ['--scene-pan-x','--scene-pan-y'])host.style?.removeProperty?.(name);zoneButtons?.close();zoneButtons=null;
-    ++preparation;current=validateComposition(value);markColourMatch();key=null;referenceFraming=null;lastGeometry='';stopAnimation();compositor?.canvas?.style.setProperty('visibility','hidden');
+    ++preparation;current=validateComposition(value);markColourMatch();key=null;referenceFraming=null;lastGeometry='';stopAnimation();showFilm(false);
     if(current.backgroundExperience){
       experiencePlayer=createBackgroundExperience(document,current.backgroundExperience,current.assets);
       experiencePlayer.setMuted(experienceMuted);experiencePlayer.setAudioEnabled(experienceAudio);
@@ -411,7 +417,10 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
     await layersSettled();if(closed||revision!==preparation)return false;
     // The mode switch belongs to the preparation that survives: a superseded call never leaves the flag flipped.
     if(scene!==fullScene){fullScene=scene;actorFrame.width=actorFrame.height=0;framePresented=false;}
-    if(!compositor){const canvas=document.createElement('canvas');canvas.className='presentation-composed-film';host.append(canvas);compositor=new Compositor(canvas);panControl?.keyboard(canvas);}
+    if(!compositor){const canvas=document.createElement('canvas');canvas.className='presentation-composed-film';host.append(canvas);
+      compositor=new Compositor(canvas,undefined,{alpha:dealerFront});panControl?.keyboard(canvas);
+      if(dealerFront){front=document.createElement('canvas');front.className='presentation-dealer-front';front.setAttribute?.('aria-hidden','true');
+        if(front.style)front.style.visibility='hidden';host.append(front);}}
     // Talking/variant crops must not make bets and resting cards jump.
     if(referenceFraming===null&&(kind===undefined||kind==='idle'))referenceFraming=framing??{scale:1,x:0,y:0};
     key=nextKey;
@@ -425,7 +434,7 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
   // measured cut or lead hold applies to the exact source frame on screen.
   function renderFrame(video,presented,mediaTime) {
     if(closed)return false;
-    if(!key||!compositor){host.dataset.presentationClipMode='unavailable';if(compositor)compositor.canvas.style.visibility='hidden';throw Error('Dealer background removal unavailable');}
+    if(!key||!compositor){host.dataset.presentationClipMode='unavailable';showFilm(false);throw Error('Dealer background removal unavailable');}
     if(!video.videoWidth||!video.videoHeight)throw Error('Dealer frame unavailable');
     const targetWidth=1920,targetHeight=1080;actorSource={width:video.videoWidth,height:video.videoHeight};
     if(actorFrame.width!==targetWidth||actorFrame.height!==targetHeight){actorFrame.width=targetWidth;actorFrame.height=targetHeight;}
@@ -433,7 +442,7 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
       // The whole scene edge to edge: no key, dealer plane, hold or moving mouth.
       drawFullSceneFrame(actorFrame.getContext('2d'),video,targetWidth,targetHeight);framePresented=true;
       actorFrame.src=`presented-frame-${++frameNumber}`;
-      paintHeld();compositor.canvas.style.visibility='';host.dataset.presentationClipMode='full-scene';
+      paintHeld();showFilm(true);host.dataset.presentationClipMode='full-scene';
       if(!dealerShown){dealerShown=true;releaseDeferred();}
       if(raf===null&&view.requestAnimationFrame)raf=view.requestAnimationFrame(animate);
       return true;
@@ -441,7 +450,7 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
     const sourceFrame=sourceFit?sourceFitFrame(sourceFit,Number.isFinite(mediaTime)?mediaTime:video.currentTime):0;
     // A measured lead is never presented: keep the previous presented frame.
     if(sourceFitHolds(sourceFit,sourceFrame)&&framePresented&&!movingSpeech){
-      paintHeld();compositor.canvas.style.visibility='';host.dataset.presentationClipMode='green-screen';
+      paintHeld();showFilm(true);host.dataset.presentationClipMode='green-screen';
       if(raf===null&&view.requestAnimationFrame)raf=view.requestAnimationFrame(animate);
       return true;
     }
@@ -456,13 +465,14 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
     }else if(unpatchedFrame){unpatchedFrame.width=unpatchedFrame.height=0;unpatchedFrame=null;}
     drawDealerFrame(context,source,targetWidth,targetHeight,framing??undefined,false,sourceFit,sourceFrame);framePresented=true;
     actorFrame.src=`presented-frame-${++frameNumber}`;
-    paintHeld();compositor.canvas.style.visibility='';host.dataset.presentationClipMode='green-screen';
+    paintHeld();showFilm(true);host.dataset.presentationClipMode='green-screen';
     if(!dealerShown){dealerShown=true;releaseDeferred();}
     if(raf===null&&view.requestAnimationFrame)raf=view.requestAnimationFrame(animate);
     return true;
   }
-  // The filmed card the game's own card stands in for, in the film's plane (local-card-overlay prop). It stays out of
-  // the dealer until the next clip is prepared, so the held last frame does not bring it back.
+  // The filmed card the game's own card stands in for, in the film's plane (local-card-overlay prop): its resting
+  // rectangle and/or its four tracked corners (quad). It stays out of the dealer until the next clip is prepared, so the
+  // held last frame does not bring it back.
   function setPropCard(value,plane,mediaTime) {
     if(!value||!plane||!actorSource||fullScene){propCard=null;return;}
     const frame=sourceFit?sourceFitFrame(sourceFit,mediaTime):0;
@@ -488,5 +498,5 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
     hold:()=>{if(key)paintHeld();},
     dealerUnavailable:()=>{if(!closed)releaseDeferred();},
     close(){if(closed)return;closed=true;clearTimeout(deferredTimer);deferredTimer=undefined;setMovingSpeechLayer(null);geometryListeners.clear();closePlayers();++preparation;stopAnimation();
-      experiencePlayer?.close();experiencePlayer=null;panControl?.close();panControl=null;zoneButtons?.close();zoneButtons=null;for(const role of [...mounts.keys()])releaseLayer(role);compositor?.dispose();compositor?.canvas.remove();}};
+      experiencePlayer?.close();experiencePlayer=null;panControl?.close();panControl=null;zoneButtons?.close();zoneButtons=null;for(const role of [...mounts.keys()])releaseLayer(role);compositor?.dispose();compositor?.canvas.remove();front?.remove();front=null;}};
 }

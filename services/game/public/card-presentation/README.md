@@ -7,9 +7,11 @@ Adding or removing a scene must not delete these modules or shared calibration.
 Imported selectively from `scout-gg/croupier`, branch `codex/astrid-languages`,
 commit `0d12b7a559d328a333598b7e583b980e88d7925c` (Kevin review delivery).
 
-- `card-table-layout.js`, `card-face-projection.js`, `card-face-tracks.js`,
+- `card-table-layout.js`, `card-face-tracks.js`,
   `dealer-hand-occlusion.js`, `dealer-hand-tracks.js`: unchanged source files
   from `public/`. Includes hole/flip measurements, now activated with their exact source media.
+- `card-face-projection.js`: source `public/card-face-projection.js`; `triangleMatrices` is Kevin's later corner pin
+  (`origin/kevin-staging`, `GRID`, `squareToQuad`): a 3x3 mesh in perspective instead of two affine triangles.
 - `game-cards.js`: source `public/game-cards.js`; helper imports and back
   media URL adapted, with later presentation-only changes noted below.
   `back-scout.png` is the source `public/media/cards/` image. The browser loads
@@ -35,8 +37,10 @@ passing these tests alone does not establish that approval.
 
 A dealer clip carries its own prop: a white card, and a black one for the hole card. `filmedPropRect` names the part of
 the film the game's card stands in for, and `local-card-overlay` hands it to the compositor, which keys it out with
-the dealer's skin left in place (`scene.propCard`). Along the track that is the tracked card, from its landing frame also
-the resting card. The rectangle stays out until the next clip is prepared, so a held last frame does not bring it back.
+the dealer's skin left in place (`scene.propCard`). Along the track that is the tracked card's own four corners (`quad`,
+keyed with a soft edge for the whole movement, since her hands are drawn above the game's cards); from its landing frame
+also the resting card's rectangle. A profile without a track keeps the rectangle from the landing. The cut stays until
+the next clip is prepared, so a held last frame does not bring it back.
 
 ## Hole/flip and preparation — 2026-09-29
 

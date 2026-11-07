@@ -30,10 +30,13 @@ export function drawDealerFrame(context,video,width,height,framing,green=false,s
   context.drawImage(video,...(sourceFitMatches(sourceFit,sourceWidth,sourceHeight)?fittedDealerRect(rect,sourceFit,frame,sourceWidth,sourceHeight):rect));
 }
 // A rectangle in the film's own plane as drawDealerFrame lands it on the frame: the same framing and klippassning.
+// value.quad (optional, four [x, y] corners in the same plane) lands point by point; a value with only a quad has no rect.
 export function filmRectOnFrame(value,plane,sourceWidth,sourceHeight,width,height,framing,sourceFit=null,frame=0) {
   const rect=dealerFrameRect(sourceWidth,sourceHeight,width,height,framing);
   const [x,y,w,h]=sourceFitMatches(sourceFit,sourceWidth,sourceHeight)?fittedDealerRect(rect,sourceFit,frame,sourceWidth,sourceHeight):rect;
-  return {x:x+value.x*w/plane.width,y:y+value.y*h/plane.height,width:value.width*w/plane.width,height:value.height*h/plane.height};
+  const box=['x','y','width','height'].every(key=>Number.isFinite(value[key]))
+    ?{x:x+value.x*w/plane.width,y:y+value.y*h/plane.height,width:value.width*w/plane.width,height:value.height*h/plane.height}:{};
+  return Array.isArray(value.quad)?{...box,quad:value.quad.map(([px,py])=>[x+px*w/plane.width,y+py*h/plane.height])}:box;
 }
 // A whole-scene clip (Dealer kommer in / går ut) fills the actor frame edge to edge:
 // cover-fit, centred, no framing, key, placement or hold. A 16:9 source fills it exactly.

@@ -15,7 +15,7 @@ import {zoomComposition} from '../../../apps/admin/lib/composition-zoom.mjs';
 import {keyAlpha} from '../../../packages/presentation/contracts/clip-fit-measure.mjs';
 import {keyGreenPixels} from '../../../packages/presentation/contracts/dealer-framing.mjs';
 import {lobbyFilterGraph} from '../../../packages/presentation/server/lobby-media-derivation.mjs';
-import {Compositor,renderScale,pickSkin,DEFAULT_SKIN,contourOnDealer,contourRow,contactShadowOutline,splitBodyAlpha,MAX_CONTOUR_POINTS,SHADOW_CANVAS,roomGradeFromPixels,feltReference,toneColour} from '../../../packages/presentation/compositor/compositor.js';
+import {Compositor,renderScale,pickSkin,DEFAULT_SKIN,contourOnDealer,contourRow,contactShadowOutline,splitBodyAlpha,MAX_CONTOUR_POINTS,SHADOW_CANVAS,roomGradeFromPixels,feltReference,toneColour,propQuad,propQuadCoverage,PROP_QUAD_GROW,PROP_QUAD_SOFT} from '../../../packages/presentation/compositor/compositor.js';
 import {SCENE_STANDARD} from '../../../packages/presentation/contracts/scene-standard.mjs';
 import {TABLE_STANDARD} from '../../../packages/presentation/contracts/table-standard.mjs';
 import {DETAIL_KINDS,detailsInDrawOrder} from '../../../packages/presentation/contracts/scene-details.mjs';
@@ -420,7 +420,7 @@ test('WebGL shader keeps the stored key, its uniforms and the hand passes, and a
     'float hands=hasHand>.5?texture2D(hand,uv).r:smoothstep(row-.002,row+.002,uv.y);'])
     assert.ok(fragment.includes(expected),`fragment shader keeps ${expected}`);
   assert.ok(/#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif/.test(fragment),'preprocessor lines stand alone');
-  assert.deepEqual(Object.keys(f.compositor.u),['rect','res','image','mask','hand','keyOn','threshold','softness','despill','debugMode','pass','splitY','hasHand','hasMask','opacity','skin','sourcePx','propCard','propCardOn','contour','contourCount','gradeOn','lift','gain','toneOn','tone','feltRef']);
+  assert.deepEqual(Object.keys(f.compositor.u),['rect','res','image','mask','hand','keyOn','threshold','softness','despill','debugMode','pass','splitY','hasHand','hasMask','opacity','skin','sourcePx','propCard','propCardOn','propQuad','propQuadOn','propSize','contour','contourCount','gradeOn','lift','gain','toneOn','tone','feltRef']);
   assert.equal(MAX_CONTOUR_POINTS,16);
   // Kevin's room grade (dealer-layer.js:111) and felt tone (table-style.js:20-40), both off unless a draw asks for them.
   for(const expected of ['if(gradeOn>.5)c.rgb=lift+c.rgb*(gain-lift);','if(toneOn>.5)c.rgb=feltTone(c.rgb);','vec3 t=setLum(tone,lum(c));return mix(c,mix(t,softLight(t,tone),.55),key);'])
@@ -468,6 +468,72 @@ test('draw keys the prop card out only while a valid rect is given, in pixels of
   f.calls.length=0;f.compositor.draw(actor,[-1166,0,3413,1920],{key:{enabled:false,mode:'composite'},propCard:{x:870,y:416,width:191,height:68}});
   u=f.uniforms();assert.equal(u.keyOn,0);assert.equal(u.propCardOn,0);
 }));
+
+test('the filmed card is keyed out by its own four corners with a soft edge, skin kept; without corners the rectangle alone',()=>withGlCompositor(f=>{
+  const fragment=f.shaders.find(([type])=>type==='fragment')[1];
+  for(const expected of ['uniform vec2 propQuad[4];uniform float propQuadOn;','uniform vec2 propSize;',
+    'float quadEdge(vec2 p,vec2 a,vec2 b){vec2 e=b-a;return (e.x*(p.y-a.y)-e.y*(p.x-a.x))/max(length(e),1e-3);}',
+    `inCard=max(inCard,smoothstep(-${PROP_QUAD_GROW+PROP_QUAD_SOFT}.*k,-${PROP_QUAD_GROW}.*k,d));`,'a*=1.-inCard*(1.-skinPx);'])
+    assert.ok(fragment.includes(expected),`fragment shader has ${expected}`);
+  const actor={src:'frame-1',width:1920,height:1080},key={enabled:true,threshold:.23,softness:.15,despill:0};
+  // Counter-clockwise corners are turned clockwise for the shader; the rectangle stays off without its fields.
+  const quad=[[900,400],[900,500],[1000,500],[1000,400]];
+  f.calls.length=0;f.compositor.draw(actor,[-1166,0,3413,1920],{key,propCard:{quad}});
+  let u=f.uniforms();assert.equal(u.propQuadOn,1);assert.equal(u.propCardOn,0);
+  assert.deepEqual(u.propQuad,[1000,400,1000,500,900,500,900,400]);assert.deepEqual(u.propSize,[1920,1080]);
+  // Rectangle and corners together after the landing.
+  f.calls.length=0;f.compositor.draw(actor,[-1166,0,3413,1920],{key,propCard:{x:870,y:416,width:191,height:68,quad}});
+  u=f.uniforms();assert.equal(u.propQuadOn,1);assert.equal(u.propCardOn,1);
+  // Corners without area, too few or not numbers: off, and an alpha clip keys nothing.
+  for(const bad of [[[0,0],[10,10],[20,20],[30,30]],quad.slice(0,3),[[0,0],[1,0],[1,NaN],[0,1]],'quad']){
+    f.calls.length=0;f.compositor.draw(actor,[-1166,0,3413,1920],{key,propCard:{quad:bad}});
+    u=f.uniforms();assert.equal(u.propQuadOn,0,JSON.stringify(bad));assert.deepEqual(u.propQuad,[0,0,0,0,0,0,0,0]);}
+  f.calls.length=0;f.compositor.draw(actor,[-1166,0,3413,1920],{key:{enabled:false,mode:'composite'},propCard:{quad}});
+  assert.equal(f.uniforms().propQuadOn,0);
+}));
+
+test('the quad mask covers the card and a soft rim outside it, scaled with the frame, in the order the shader reads',()=>{
+  const card=[[100,100],[200,100],[200,250],[100,250]];
+  assert.deepEqual(propQuad(card),card);
+  assert.deepEqual(propQuad([...card].reverse()),card,'counter-clockwise turns clockwise');
+  for(const bad of [null,[],card.slice(0,3),[[0,0],[1,1],[2,2],[3,3]],[[0,0],[1,0],[1,Infinity],[0,1]]])assert.equal(propQuad(bad),null,JSON.stringify(bad));
+  assert.equal(propQuadCoverage(card,[150,175]),1,'inside');
+  assert.equal(propQuadCoverage(card,[200+PROP_QUAD_GROW,175]),1,'the white rim right outside the edge goes too');
+  assert.equal(propQuadCoverage(card,[200+PROP_QUAD_GROW+PROP_QUAD_SOFT,175]),0,'the cuff beside it stays');
+  assert.equal(propQuadCoverage(card,[150,100-PROP_QUAD_GROW-PROP_QUAD_SOFT/2]),.5,'a soft edge, not a cut');
+  assert.equal(propQuadCoverage([...card].reverse(),[150,175]),1,'either winding');
+  // A 2160-row frame measures the same rim in its own, twice as many pixels.
+  assert.equal(propQuadCoverage(card,[200+2*PROP_QUAD_GROW,175],2160),1);assert.equal(propQuadCoverage(card,[200+2*(PROP_QUAD_GROW+PROP_QUAD_SOFT),175],2160),0);
+  // A tilted card: a point beside its corner but inside its bounding box is no card.
+  const tilted=[[150,100],[200,150],[150,200],[100,150]];
+  assert.equal(propQuadCoverage(tilted,[110,110]),0);assert.equal(propQuadCoverage(tilted,[150,150]),1);
+  assert.equal(propQuadCoverage(null,[150,150]),0);
+});
+
+// A compositor with alpha and a front canvas: [what, detail] in call order across the WebGL canvas and the front.
+function frontPasses(scene,{alpha=true,inFront}={}){
+  const actor={},table={el:{table:true},width:720,height:1280},calls=[];
+  const compositor={ready:true,alpha,canvas:{},geometry:stageGeometry,paintCards(){},
+    gl:{COLOR_BUFFER_BIT:1,viewport(){},clearColor:(...rgba)=>calls.push(['clear',rgba[3]]),clear(){}},
+    draw:(source,rect,options)=>calls.push(source===actor?['actor',options?.pass??0]:['table'])};
+  const front={width:0,height:0,getContext:()=>({setTransform(){},clearRect:()=>calls.push(['front','clear']),drawImage:source=>calls.push(['front',source===compositor.canvas?'copy':'other'])})};
+  Compositor.prototype.render.call(compositor,scene,actor,new Map([['table',table]]),[],null,{front,...(inFront===undefined?{}:{inFront})});
+  assert.deepEqual([front.width,front.height],[compositor.canvas.width,compositor.canvas.height],'the front has the canvas size');
+  return calls;
+}
+test('dealerns händer över korten: what follows the cards is painted first on a transparent clear and copied to the front',()=>{
+  const splitScene=sceneForComposition(split(),'mobile',{background:false},{enabled:true});
+  assert.deepEqual(frontPasses(splitScene),[['clear',0],['actor',2],['front','clear'],['front','copy'],['clear',1],['actor',1],['table']],
+    'her hands on the front; body, table and the cards plane here');
+  const whole=sceneForComposition(defaultCompositionSettings(),'mobile',{background:false},{enabled:true});
+  assert.deepEqual(frontPasses(whole),[['clear',0],['actor',0],['front','clear'],['front','copy'],['clear',1],['table']],'without a split the whole dealer');
+  // The table in front of her (roulette): nothing of her goes above the cards.
+  const tableFront=sceneForComposition(split(.385,s=>{s.tableFront=true;}),'desktop',{background:false},{enabled:true});
+  assert.deepEqual(frontPasses(tableFront),[['clear',0],['front','clear'],['front','copy'],['clear',1],['actor',0],['table']]);
+  // A whole baked scene, or a canvas without alpha: the front is cleared and the old order stays here.
+  for(const options of [{inFront:false},{alpha:false}])
+    assert.deepEqual(frontPasses(splitScene,options),[['front','clear'],['clear',1],['actor',1],['table'],['actor',2]],JSON.stringify(options));
+});
 
 function withCpuCompositor(run) {
   const names=['document','HTMLVideoElement','ImageData'],previous=names.map(name=>Object.getOwnPropertyDescriptor(globalThis,name));

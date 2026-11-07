@@ -100,15 +100,35 @@ test('the filmed card is cut on its track and at rest, never before the game fac
   }
 });
 
-test('a card still tilted in the hand is left alone, and a measured profile has only its landing',()=>{
-  const take=profile.takes.find(t=>t.key==='4:base'),{fps}=profile.plane,frame=take.offsetFrames;
+test('the filmed card goes by its own four corners for the whole movement, tilted or flat; without corners only the landed rectangle',()=>{
+  const take=profile.takes.find(t=>t.key==='4:base'),{fps}=profile.plane,frame=take.offsetFrames,{cx,cy}=profile.positions['4'];
   const tilted=[[0,-50],[50,0],[0,50],[-50,0]],flat=[[-40,-50],[40,-50],[40,50],[-40,50]];
   const withQuad=q=>({...profile,tracks:{...profile.tracks,[take.track]:{firstFrame:0,frames:[{q,p:q,body:q,paper:[235,235,235]}]}}});
   const early={...take,landFrame:frame+5};
-  assert.equal(filmedPropRect(withQuad(tilted),early,frame/fps),null);
-  assert.deepEqual(filmedPropRect(withQuad(flat),early,frame/fps),{x:profile.positions['4'].cx-45,y:profile.positions['4'].cy-55,width:90,height:110});
+  // In the hand: the corners alone, no rectangle that would take the cuff beside a tilted card with it.
+  assert.deepEqual(filmedPropRect(withQuad(tilted),early,frame/fps),{quad:tilted.map(([x,y])=>[cx+x,cy+y])});
+  assert.deepEqual(filmedPropRect(withQuad(flat),early,frame/fps),{quad:flat.map(([x,y])=>[cx+x,cy+y])});
+  // Landed: the resting card's rectangle (grey edge and shadow) and the corners together.
+  assert.deepEqual(filmedPropRect(withQuad(tilted),early,(frame+5)/fps),{x:cx-profile.card.width/2-5,y:cy-profile.card.height/2-5,
+    width:profile.card.width+10,height:profile.card.height+10,quad:tilted.map(([x,y])=>[cx+x,cy+y])});
+  // Corners without area are no corners: fallback to the old rectangle from the landing.
+  const line=[[0,0],[10,10],[20,20],[30,30]];
+  assert.equal(filmedPropRect(withQuad(line),early,frame/fps),null);
+  assert.equal(Object.hasOwn(filmedPropRect(withQuad(line),early,(frame+5)/fps),'quad'),false);
+  // A measured profile has no track: only its landing, as a rectangle.
   assert.equal(filmedPropRect(profile,take,(take.landFrame-1)/fps,{measuredLanding:true}),null);
-  assert.equal(filmedPropRect(profile,take,take.landFrame/fps,{measuredLanding:true}).width,profile.card.width+10);
+  const measured=filmedPropRect(profile,take,take.landFrame/fps,{measuredLanding:true});
+  assert.equal(measured.width,profile.card.width+10);assert.equal(Object.hasOwn(measured,'quad'),false);
+});
+
+test('the tracked corners of a real take follow the card from its first face frame to its rest',()=>{
+  const take=profile.takes.find(t=>t.key==='4:base'),{fps}=profile.plane,{cx,cy}=profile.positions['4'];
+  assert.equal(filmedPropRect(profile,take,(take.firstFaceFrame-1)/fps),null,'before the game face takes over the film keeps its card');
+  for(let frame=take.firstFaceFrame;frame<take.frames;frame++){
+    const prop=filmedPropRect(profile,take,frame/fps),q=filmedFaceAtTime(profile,take,frame/fps).q;
+    assert.deepEqual(prop.quad,q.map(([x,y])=>[cx+x,cy+y]),`frame ${frame}`);
+    assert.equal(Number.isFinite(prop.x),frame>=take.landFrame,`frame ${frame}: the rectangle only from the landing`);
+  }
 });
 
 test('a rectangle in the film plane lands where the frame draws the film, klippassning included',()=>{
@@ -116,4 +136,27 @@ test('a rectangle in the film plane lands where the frame draws the film, klippa
   assert.deepEqual(filmRectOnFrame(box,plane,1080,1920,1920,1080),{x:656.25+500*.5625,y:800*.5625,width:45,height:67.5});
   const fit={schemaVersion:1,plane:{...plane,fps:24},lead:0,cuts:[],fits:[[2,0,0]]};
   assert.deepEqual(filmRectOnFrame(box,plane,1080,1920,1920,1080,undefined,fit,0),{x:656.25+500*1.125,y:800*1.125,width:90,height:135});
+  // The corners land point by point with the same framing and fit; a value with only corners has no rectangle.
+  const quad=[[500,800],[580,800],[580,920],[500,920]];
+  assert.deepEqual(filmRectOnFrame({...box,quad},plane,1080,1920,1920,1080),{x:656.25+500*.5625,y:800*.5625,width:45,height:67.5,
+    quad:quad.map(([x,y])=>[656.25+x*.5625,y*.5625])});
+  assert.deepEqual(filmRectOnFrame({quad},plane,1080,1920,1920,1080,undefined,fit,0),{quad:quad.map(([x,y])=>[656.25+x*1.125,y*1.125])});
+});
+
+test('the card face is pinned at its four corners in perspective as a 3x3 mesh, not bent along one diagonal',async()=>{
+  const {GRID,faceTriangles,squareToQuad,triangleMatrices}=await import('../../../services/game/public/card-presentation/card-face-projection.js');
+  const width=63,height=85,apply=([a,b,c,d,e,f],[x,y])=>[a*x+c*y+e,b*x+d*y+f];
+  const near=(p,q,where)=>assert.ok(Math.hypot(p[0]-q[0],p[1]-q[1])<1e-6,`${where}: ${p} != ${q}`);
+  assert.equal(GRID,3);assert.equal(faceTriangles(width,height).length,18);
+  // A card held in perspective: every mesh corner lands where the homography puts it, the outer ones on the measured corners.
+  const q=[[-30,-40],[34,-36],[40,46],[-38,40]],H=squareToQuad(q);
+  triangleMatrices(q,width,height).forEach((m,i)=>faceTriangles(width,height)[i].forEach(([x,y],k)=>near(apply(m,[x,y]),H(x/width+.5,y/height+.5),`triangle ${i} corner ${k}`)));
+  near(H(0,0),q[0],'tl');near(H(1,0),q[1],'tr');near(H(1,1),q[2],'br');near(H(0,1),q[3],'bl');
+  // The face's middle sits where the diagonals cross (perspective), which two affine triangles miss.
+  const cross=(()=>{const [a,b,c,d]=[q[0],q[2],q[1],q[3]],r=[b[0]-a[0],b[1]-a[1]],s=[d[0]-c[0],d[1]-c[1]],t=((c[0]-a[0])*s[1]-(c[1]-a[1])*s[0])/(r[0]*s[1]-r[1]*s[0]);return [a[0]+t*r[0],a[1]+t*r[1]];})();
+  near(H(.5,.5),cross,'middle');
+  // A flat card (a parallelogram) is one affine map: all eighteen pieces carry the same matrix.
+  const flat=[[-31.5,-42.5],[31.5,-42.5],[31.5,42.5],[-31.5,42.5]].map(([x,y])=>[x+.2*y+5,y+3]);
+  const pieces=triangleMatrices(flat,width,height);
+  for(const m of pieces)m.forEach((v,k)=>assert.ok(Math.abs(v-pieces[0][k])<1e-9));
 });
