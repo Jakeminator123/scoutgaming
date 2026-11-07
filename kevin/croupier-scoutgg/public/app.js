@@ -478,6 +478,9 @@ function render(m) {
 
 function setThinking(on, queued) {
   thinkingEl.textContent = on ? (queued ? `thinking · ${queued} queued` : "thinking...") : (queued ? `${queued} queued` : "");
+  // Emil 7 Nov (sharedChat, Astrid): her answer holds her idles itself, from 1.3 s before her body is needed (shared-table.js
+  // syncTalk); a hold here left her a still while she thought and after she spoke
+  if (dealer.sharedChat) return;
   if (on) holdUntil = Math.max(holdUntil, Date.now() + 8000);   // max 8 s stillbild, sedan idle igen
   else holdUntil = Date.now() + 600;                             // svaret är på väg (kommer strax efter)
 }
@@ -534,7 +537,7 @@ function connect() {
         // A dealer's own clip (Dragge) only plays for viewers who chose that dealer; others just read the text.
         if ((j.dealer ?? 'astrid') !== dealer.id) { render({ who: "astrid", text: j.text, ms: j.ms }); break; }
         // Spoken over his clips (state.talk): the words appear when he starts saying them (speak above); no idle starts first.
-        if (j.talk) { holdUntil = Math.max(holdUntil, Date.now() + 15000); break; }
+        if (j.talk) { if (!dealer.sharedChat) holdUntil = Math.max(holdUntil, Date.now() + 15000); break; }   // Astrid: her talk holds itself (15 s outlived it by ~6 s)
         // No clip (Paow, or his voice was not ready in time): show the words now, never behind a deal.
         if (isAlternative && !j.url) { render({ who: "astrid", text: j.text, ms: j.ms }); break; }
         // Its length decides when it may start (chat-priority.js); Astrid's answers carry it, the others' clips are read.
