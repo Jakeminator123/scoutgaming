@@ -562,7 +562,7 @@ export function readHeadProtection(gh, branch, repo) {
     : { ok: false, reason: `${branch} saknar en deletion-regel: GitHub raderar en mergad PR-head, så ett ruleset måste skydda miljöbranchen först` };
 }
 
-function readTrustedJson(git, path) {
+export function readTrustedJson(git, path) {
   const result = git(['show', `origin/main:${path}`]);
   if (result.error || result.status !== 0) throw Error(`Kan inte läsa ${path} från origin/main; kör git fetch origin main`);
   return JSON.parse(result.stdout);
