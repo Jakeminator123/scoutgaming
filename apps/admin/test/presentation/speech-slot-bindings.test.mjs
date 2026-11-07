@@ -4,7 +4,7 @@ import contract from '../../../../packages/presentation/contracts/policies/studi
 import { createEmptyProject, addDealer, addVariant, validateProject, normalizeProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
 import { createStudioProjectBindings } from '../../../../packages/presentation/server/studio-project-bindings.mjs';
 import { SPEECH_SLOT_IDS, OTHER_SPEECH_SLOT_IDS, speechSlotEventId, speechSlotVariantId, speechSlotStandard,
-  bindSpeechSlotStandard, speechSlotVideoFits } from '../../../../packages/presentation/contracts/speech-slot-bindings.mjs';
+  bindSpeechSlotStandard, speechSlotVideoFits, recordedTakeTakesSpeechSlot } from '../../../../packages/presentation/contracts/speech-slot-bindings.mjs';
 
 const id = n => `20000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const slot = situation => ({ dealerId: 'dragan', eventId: speechSlotEventId(situation), situation });
@@ -89,4 +89,35 @@ test('dedicated speech baselines keep legacy support but cannot persist an incor
     row.classification.situation = 'greeting';
     await assert.rejects(verify(draft), error => error.code === 'studio_media_binding_invalid');
   }
+});
+
+// Talkedjans automatik (Jakob 7 nov 2026): när en godkänd inspelad tagning tar talfackets standard.
+test('a baked take takes an empty slot, a silent gesture or an older run of its language; a newer take, another language and a hand pick stay', () => {
+  const at = minute => `2026-11-07T19:${String(minute).padStart(2, '0')}:00.000Z`;
+  const baked = (n, { language = 'sv', minute = 47, review = 'approved', lineId = 'greeting' } = {}) => {
+    const sha = String(n).repeat(64), identity = { sourceKind: 'embedded-mp4-av', dealerId: 'dragan', lineId, takeId: `take-${n}`, language,
+      exactText: 'En testreplik.', videoSha256: sha, fps: 24, frameCount: 72, videoTrackId: 1, audioTrackId: 2, entryPose: 'VILA', exitPose: 'VILA' };
+    const proof = status => (status === 'pending' ? { status } : { status, by: 'Talkedjan', at: at(minute), identity });
+    return { id: id(n), sha256: sha, size: 4096, available: true, contentType: 'video/mp4',
+      mediaTiming: { schemaVersion: 1, mediaId: id(n), sha256: sha, size: 4096, recordedSpeechIdentitySha256: 'f'.repeat(64),
+        video: { trackId: 1, frameCount: 72, fps: 24, firstPtsUs: 0, lastPtsUs: 2958333, endUs: 3000000 }, audio: [{ trackId: 2, firstPtsUs: 0, endUs: 3200000 }], endUs: 3200000, audioTailUs: 200000 },
+      classification: { ...slot(lineId), kind: 'speech', role: 'alternative', label: `take ${n}`, notes: '', playback: 'once',
+        recordedSpeech: { schemaVersion: 2, ...identity, source: proof('verified-embedded-av'), review: proof(review) } } };
+  };
+  const gesture = n => ({ id: id(n), sha256: String(n).repeat(64), available: true, contentType: 'video/mp4',
+    classification: { ...slot('greeting'), kind: 'speech', role: 'standard', label: 'gest', notes: '', playback: 'once', silentGesture: true } });
+  const hand = n => ({ id: id(n), sha256: String(n).repeat(64), available: true, contentType: 'video/mp4',
+    classification: { ...slot('greeting'), kind: 'speech', role: 'alternative', label: 'egen fil', notes: '', playback: 'once' } });
+  const standardOf = (videos, n) => (n ? bindSpeechSlotStandard(project(), { ...slot('greeting'), videoId: id(n) }) : project());
+  const takes = (videos, standard, n) => recordedTakeTakesSpeechSlot(standardOf(videos, standard), videos, { dealerId: 'dragan', videoId: id(n) });
+  assert.equal(takes([baked(2)], null, 2), true, 'an empty slot');
+  assert.equal(takes([gesture(1), baked(2)], 1, 2), true, 'the silent gesture from the chain');
+  assert.equal(takes([baked(1, { minute: 10 }), baked(2, { minute: 47 })], 1, 2), true, 'a newer run replaces an older take of the same language');
+  assert.equal(takes([baked(1, { minute: 47 }), baked(2, { minute: 10 })], 1, 2), false, 'an older run never replaces a newer take');
+  assert.equal(takes([baked(1, { minute: 10, language: 'en' }), baked(2)], 1, 2), false, 'a standard in another language stays');
+  assert.equal(takes([baked(1, { minute: 50, review: 'rejected' }), baked(2)], 1, 2), true, 'a rejected standard is replaced');
+  assert.equal(takes([hand(1), baked(2)], 1, 2), false, 'a clip someone picked by hand stays');
+  assert.equal(takes([gesture(1), baked(2, { review: 'pending' })], 1, 2), false, 'a take waiting for review never becomes standard');
+  assert.equal(takes([baked(2)], 2, 2), false, 'already the standard');
+  assert.equal(takes([baked(1, { minute: 10 })], 3, 1), true, 'a standard that is gone from the register');
 });

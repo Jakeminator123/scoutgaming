@@ -18,7 +18,8 @@ export function usesTableStandard(composition:CompositionSettings|null|undefined
 export function laneHasOwnPlacement(lane:Pick<StudioLane,'composition'>|null|undefined):boolean;
 export function laneWithTableStandard(options:{project:StudioProject;compositionId:string;dealerId:string;standard:TableStandard|null;mode?:'prefill'|'reset';tableId?:string|null}):
   {lane:StudioLane|null;changed:boolean;reason:TableStandardReason|null};
-export type DetailPlace={x:number;y:number;width:number};
+/** behind: the detail stands behind the dealer (scene-details.mjs). */
+export type DetailPlace={x:number;y:number;width:number;behind?:true};
 export const TABLE_STANDARD:Readonly<{seats:7;legacyMobileBoxes:readonly [2,3,4];contactRow:number;spread:number;
   rail:Readonly<{row:number;rows:number;y:number}>;table:Readonly<{width:number;height:number}>;contour:ReadonlyArray<readonly [number,number]>;
   shoe:Readonly<DetailPlace>}>;

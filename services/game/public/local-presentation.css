@@ -1,4 +1,4 @@
-/* Shared scene: base 1, film 2, generated speech 3, SVG cards 4, controls 20. */
+/* Shared scene: base 1, film 2, generated speech 3, SVG cards 4, the dealer's hands 5 (styles.css), controls 20. */
 html[data-presentation="local"] { --generated-speech-layer: 3; --generated-speech-label-top: auto; --generated-speech-label-bottom: calc(45% + 34px); }
 html[data-presentation="local"] #room,
 html[data-presentation="local"] #room2,

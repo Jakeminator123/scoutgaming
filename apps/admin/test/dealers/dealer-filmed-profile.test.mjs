@@ -6,7 +6,9 @@ import {measuredFixtureRecord,nativeRoomMaterialFixture} from '../../../../test/
 import {planStudioMigrations,applyStudioMigrations} from '../../../../ops/neon-studio/migrations.mjs';
 import {createStudioRepository} from '../../../../packages/studio-registry/server/document-repository.mjs';
 import {addDealer,createSeedProject,validateProject} from '../../../../packages/presentation/contracts/studio-model.mjs';
-import {INHERITED_FILM_BANK_ID,registeredFilmedProfileById} from '../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
+import {INHERITED_FILM_BANK_ID,STANDARD_FILM_BANK_ID,registeredFilmedProfileById} from '../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
+import {filmBankFor} from '../../../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';
+import {copyFilmedProfile,importedFilmedProfile} from '../../lib/dealers/dealer-filmed-profile.mjs';
 import {filmedTakePlacement} from '../../../../packages/presentation/contracts/filmed-bank-bindings.mjs';
 import {createStudioDealerApi} from '../../lib/studio-dealer-api.mjs';
 import {wrapNativePresentationRepository,PRESENTATION_RUNTIME_UPDATE_REQUIRED} from '../../lib/presentation-runtime-readiness.mjs';
@@ -33,7 +35,7 @@ function clips(dealerId='jakob-2',{frames=take=>take.frames}={}) {
         compositing:{mode:'green-screen',threshold:.2,softness:.1,despill:0}}},{frames:frames(take),fps:24});
   });
 }
-async function fixture(t,{role='admin',records=clips(),packages=[],sessionScope=scope,runtimeVersion=null}={}) {
+async function fixture(t,{role='admin',records=clips(),packages=[],sessionScope=scope,runtimeVersion=null,dealers=[]}={}) {
   const pool=await createPglitePool();t.after(()=>pool.end());
   const plan=await planStudioMigrations({pool});await applyStudioMigrations({pool,expectedTarget:plan.target,confirm:true});
   const stored=createStudioRepository({pool,scope});
@@ -45,7 +47,9 @@ async function fixture(t,{role='admin',records=clips(),packages=[],sessionScope=
       fetchImpl:async(url,init)=>{fetches.push(init.headers['X-Presentation-Capability-Version']);return Response.json(presentationCapabilitiesForVersion(Math.min(runtimeVersion,Number(init.headers['X-Presentation-Capability-Version']??2))));}});
     mutationTransaction=async(work,options={})=>repository.withMutationContext(work,options.presentationMutation===undefined?[]:[options.presentationMutation]);
   }
-  const project=addDealer(addDealer(addDealer(createSeedProject(),'orbit','Orbit'),'dragan','Dragan'),'jakob-2','Jakob 2');
+  let project=addDealer(addDealer(addDealer(createSeedProject(),'orbit','Orbit'),'dragan','Dragan'),'jakob-2','Jakob 2');
+  // dealers: further saved dealers, [id, label, filmedProfile?].
+  for(const [id,label,filmedProfile] of dealers){project=addDealer(project,id,label);if(filmedProfile)project.dealers.find(row=>row.id===id).filmedProfile=filmedProfile;}
   const saved=await stored.initializeDocument('project',{value:project,actor:'fixture'});
   const api=createStudioDealerApi({repository,config,mutationTransaction,videoRegistry:async()=>({videos:[]}),
     authorize:async()=>({user:'Admin',role,scope:sessionScope})});
@@ -313,4 +317,49 @@ test('PUT is held until Render reports v34 (filmed profiles on top of the v33 mi
   const f=await fixture(t,{runtimeVersion:34});
   assert.equal((await f.api.handle(req('jakob-2','PUT',{expectedRevision:f.revision,copyFrom:INHERITED_FILM_BANK_ID}))).status,200);
   assert.deepEqual(f.fetches,['34']);assert.deepEqual((await f.journal()).map(row=>row.action),['save_document']);
+});
+
+// Standard 2's own dealer (registry.mjs ownDealerIds): Astrid, astrid-6, imported with the bank's own takes byte for
+// byte and saved first with a measured profile (no tracks, no bank). Her copy of the bank binds those bytes.
+const standard2=registeredFilmedProfileById(STANDARD_FILM_BANK_ID);
+function bankClips(dealerId) {
+  return standard2.takes.map((take,index)=>{
+    const id=`30000000-0000-4000-8000-${String(index+1).padStart(12,'0')}`;
+    return measuredFixtureRecord({id,sha256:take.sha256,size:4096,contentType:'video/mp4',revision:'media-1',pathname:`croupier/media/dealers/${dealerId}/review/uploads/${id}/${take.sha256}.mp4`,
+      classification:{dealerId,kind:'action',role:'alternative',label:take.repositoryPath.split('/').at(-1).replace(/\.mp4$/,''),notes:'',...filmedTakePlacement(take),startPose:take.startPose,endPose:take.endPose,
+        compositing:{mode:'green-screen',threshold:.2,softness:.1,despill:0}}},{frames:take.frames,fps:24});
+  });
+}
+const astridMeasured=()=>({schemaVersion:1,id:'studio-astrid-6-fb12d1b9',kind:'measured',plane:{width:1080,height:1920,fps:24},card:{width:79,height:106},
+  positions:structuredClone(standard2.positions),measuredAt:'2026-11-07T12:00:00.000Z',
+  takes:Object.fromEntries(standard2.takes.map(take=>[take.key,{sha256:take.sha256,frames:take.frames,startPose:take.startPose,endPose:take.endPose,
+    landFrame:take.landFrame,contactFrame:take.contactFrame,clearFrame:take.clearFrame}]))});
+// The bank in dealer-fabriken's import form: its own geometry and takes, derivedFrom the bank.
+const bankAsImport=()=>{const {id:_id,source:_source,...rest}=structuredClone(standard2);return {...rest,id:'astrid-6-standard-2',derivedFrom:standard2.id};};
+
+test('the bank\'s own dealer swaps her measured landings for a copy of Standard 2 bound to the bank\'s own clips; another dealer cannot',async t=>{
+  for(const body of [{profile:bankAsImport()},{copyFrom:STANDARD_FILM_BANK_ID}]){
+    const f=await fixture(t,{records:bankClips('astrid-6'),dealers:[['astrid-6','Astrid',astridMeasured()]]});
+    assert.equal(filmBankFor('astrid-6',{project:(await f.repository.readDocument('project')).value}),null,'measured: no bank, no standard table');
+    const put=await json(await f.api.handle(req('astrid-6','PUT',{expectedRevision:f.revision,...body})));
+    assert.equal(put.status,200,JSON.stringify(put.body).slice(0,300));
+    const stored=(await f.repository.readDocument('project')).value,profile=stored.dealers.find(row=>row.id==='astrid-6').filmedProfile;
+    assert.ok(validateProject(stored));
+    assert.deepEqual([profile.kind,profile.base],['copy',STANDARD_FILM_BANK_ID]);assert.match(profile.id,/^studio-astrid-6-[a-f0-9]{8}$/);
+    assert.deepEqual(profile.takes,Object.fromEntries(standard2.takes.map(take=>[take.key,{sha256:take.sha256}])),'each take its own bytes, as they are');
+    assert.equal(filmBankFor('astrid-6',{project:stored}),STANDARD_FILM_BANK_ID);
+    const read=(await json(await f.api.handle(req('astrid-6','GET')))).body;
+    assert.ok(read.takes.length===35&&read.takes.every(take=>take.status==='bound'),'all 35 deal takes stay bound');
+    assert.deepEqual(read.positions,standard2.positions);
+    assert.deepEqual((await f.journal()).map(row=>row.action),['save_document']);
+  }
+  // The same bytes under another dealer are the bank's media, not that dealer's own clips: the contract refuses the copy.
+  for(const make of [()=>copyFilmedProfile({dealerId:'jakob-2',from:STANDARD_FILM_BANK_ID,records:bankClips('jakob-2')}),()=>importedFilmedProfile({dealerId:'jakob-2',profile:bankAsImport(),records:bankClips('jakob-2')})])
+    assert.throws(make,error=>error.code==='studio_filmed_profile_invalid'&&error.statusCode===422);
+  for(const body of [{profile:bankAsImport()},{copyFrom:STANDARD_FILM_BANK_ID}]){
+    const f=await fixture(t,{records:bankClips('jakob-2')});
+    const put=await json(await f.api.handle(req('jakob-2','PUT',{expectedRevision:f.revision,...body})));
+    assert.equal(put.status,422);assert.equal(put.body.project,undefined);
+    assert.deepEqual(await f.journal(),[]);
+  }
 });

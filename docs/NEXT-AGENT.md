@@ -39,7 +39,8 @@ En daterad uppgift här är inte aktuell molnacceptans.
   stället för en rak kontaktrad; skodetaljen togs bort ur alla scener i produktionen (koden har kvar `sko` i
   `standardDetails`). Scenstandarden: bakgrund 1920 × 1440 med huvudrum, djup per lager i panoreringen,
   kontaktskuggan av. Spelets meny Utseende låter spelaren välja bakgrund och bord; dealern är bordsgemensam.
-- Tal: Veras tio repliker (Louise) ligger som tagningar som väntar på Godkänn tal i Admin; rörligt tal via
+- Tal: talkedjans tagningar godkänns automatiskt och kopplas i talfacken (`jakob/claude-tal-auto-1107`); Veras
+  tio (Louise) och Mauds tio väntar på engångsskriptet efter deploy; rörligt tal via
   RunPod är i drift genom Jakobs andra agent (#1161–#1165, #1164 öppen). Talköraren för bakade tagningar körs
   lokalt på en dator med GPU ([Tal](../services/studio-worker/README.md#tal)).
 - v5 av miljö och bord (Jakob 7 november): förebilden är den fristående studien `Desktop\wow\blackjack-studio`
@@ -183,7 +184,8 @@ Lästa 7 november 16:00Z. Läs färsk status före merge.
 
 - Neon-integrationen i Vercel (16 `CROUPIER_NEON_*`) kopplas bort: Storage → `croupier-production` →
   Connected Projects ([MILJOER](plans/MILJOER.md) steg 8.5). Blob-delen är gjord.
-- Godkänn tal för Veras tio tagningar (Louise) i Admin, sätt standard och publicera.
+- Veras (Louise) och Mauds väntande tagningar: kör `tal-godkann.mjs` (återställningsmappen 2026-11-07) efter
+  deploy av talkedjans automatik, och publicera.
 - Jobbmotorns `buildFilter` i Render-panelen ska matcha `services/studio-worker/render.yaml` (apps/admin/lib,
   apps/studio/lib, apps/studio/scene sedan namnbytet); kontrollera i panelen.
 - Återställningsmappen `2026-11-07/video-studio-rester/` (den manuella videostudions lokala arbetsyta, 581 MB,
@@ -205,7 +207,7 @@ Lästa 7 november 16:00Z. Läs färsk status före merge.
 | Dealerflöde | Snabbkedjan gör en dealer ur foto (Empa 7 november); importen binder klipp, landningar, vila, givbank, tysta gester, passning, lobbymedia och till/från bord. Kvar: referensbildens korrigering för Standard 2 (`jakob/claude-referensbild-1107`), en riktig skodetalj i rätt perspektiv (Standard 2 har grön sko), dealerbyte vid rundgräns (A8 del 3: kontaktrad och skala ur dealerns egen profil, inte scenen), och att omgörningen kan göra om gesten utan att kedjan stannar på `delvis`. |
 | UI/UX | PR 3 (#954), 4a (#959) och 8 (#947, #958) är mergade, liksom Admin nivå 1 (#980). Kvar: 4c (egen biljettnyckel, server och env; se [planen](plans/UI-UX.md#4-pr-ordning)) och Admin nivå 2 PR C (#983); PR B är mergad (#985). Webbens Om oss har kvar egna hårdkodade färger och är mörk även i ljust läge. |
 | Ord | Dokumenten (#942), serverns texter (#957) och Admin-UI (#954, #977) är tvättade; kvar är kodens identifierare, bara när modulen ändå rörs. |
-| Mappstruktur | Studios interna assistentkluster finns i `apps/admin/lib/assistant/`; publik guide och OpenClaw-admin är separata ingångar. Bolagets livscykelnyckel hör till `packages/operators/contracts/`. `services/game`-roten flyttas till funktionsmappar i #964. Fortsatt funktionsgranskning av Admins `lib`, `components` och `tools` återstår; följ verkliga konsumenter. |
+| Mappstruktur | Adminroboten och Scoutguiden är borttagna (7 november 2026, scenkontrollen tog över); OpenClaw-admin är en egen ingång. Bolagets livscykelnyckel hör till `packages/operators/contracts/`. `services/game`-roten flyttas till funktionsmappar i #964. Fortsatt funktionsgranskning av Admins `lib`, `components` och `tools` återstår; följ verkliga konsumenter. |
 | Kod, release och lås | Ny radering följer granskad plan/revision → låst pending-tombstone → exakt Blob-objekt → återvaliderad deleted-markering. Referensgrinden får inte kringgås. Se [Atlas](../tools/system-map/README.md#aktuella-läsarvägar-och-livscykellås). |
 | Spelkärna och tjänstelager | Motorn byggs utan Astrid-gateway och talet resolveras ur `services/game/speech` (#919, #922). Bevara betreglage, serverauktoritet och aktiv outbox/återleverans; övriga lagerflyttar följer [MOTORKARNA](plans/MOTORKARNA.md). |
 | Tal | Två vägar i drift: bakade tagningar (ElevenLabs + MuseTalk på tal-kroppen, talköraren lokalt, Godkänn tal i Admin) och rörligt tal via RunPod (Jakobs andra agent, #1161–#1165). Kvar: Veras godkännande, Mauds tal efter importen, och #1164. Se [TALKEDJA](plans/TALKEDJA.md) och [RunPod-underlaget](media/TALKEDJA-RUNPOD.md). |

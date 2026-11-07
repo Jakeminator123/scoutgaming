@@ -119,7 +119,7 @@ export function createSnabbKind({ jobBlob = null, chainJobs = null, stepState = 
     catch { throw failure('snabb_plan_saknas', 'planen för dealern finns inte i jobbtjänsten; gör om från början'); }
   }
   // Kostnaden per betalt steg, och dealerstegets delar (raden Till och från bord är frivillig men räknas fullt i taket).
-  const DELAR = Object.freeze([['tillbord', 'Till och från bord', /^dealer-(?:tillbord|franbord)-/]]);
+  const DELAR = Object.freeze([['tillbord', 'Till och från bord', /^dealer-(?:tillbord|franbord|helfigur)-/]]);
   const chainCost = plan => SNABB_BETALDA.map(steg => {
     const row = plan.steg?.find(item => item.id === steg);
     const delar = DELAR.map(([del, rubrik, id]) => {

@@ -62,18 +62,26 @@ export function validateTableStandard(value) {
 }
 // Measured 2026-11-06: the film's shoe, end plate at column 817, row 768 in every clip of Orbit and Vera. Astrid 2.0
 // (Standard 2) is filmed on the same plate: rail 737 and the shoe's lower end 794 in her VILA as in PAOW's (2026-11-07).
-const SHOE = Object.freeze({ sko: Object.freeze({ x: .680556, y: .304688, width: .444444 }) });
+// The box (x 735, y 585, 480 wide on the 1080 × 1920 plane) holds the shoe of Astrid 2.0's VILA, which reaches from column 740
+// to past the frame's right edge and from row 613 to 848 (checked 2026-11-07). behind: the shoe stands behind the dealer, so
+// her arm passes in front of it when she draws a card (Jakob 2026-11-07, scene-details.mjs).
+const SHOE = Object.freeze({ sko: Object.freeze({ x: .680556, y: .304688, width: .444444, behind: true }) });
 // Jakob 2026-11-07: one table standard, bord A (A-oliv-tryckt.png, the deep wide table J3 with the printed felt,
 // 2048 × 928), and no other table beside it: the deep table with the chip tray, the unprinted J3, the deep Nordic table
 // and bord-3d-v2 are no longer the bank's. The standard has no chip tray (it covered her arms and hands on the rail; the
 // player's chips are interface); the shoe stays as a detail on the dealer plane (SHOE). Standard 2 is Astrid 2.0's green
 // film (2026-11-07) until a full-body recording replaces it in the same format; bord A is the standard whatever the bank.
-const WIDE_TABLE = Object.freeze(validateTableStandard({ tableSha256: 'dd38731ee53958f01f1ab7ddc480bb64a803815b505cadb8c7291fcaa052787a',
+// Bord A K1 (2026-11-07, evening): the same frame, contour and placement, with the far rail whole at the centre bar's
+// height (top row 180), the brass end caps gone, fully opaque, and the legs sheared 5° outward; dd38731e… was the first bord A.
+const WIDE_TABLE = Object.freeze(validateTableStandard({ tableSha256: '9b5cd545387065a3a13559eaf41d90aba30963a805b5bc1b48753b07dd0ac0c8',
   label: 'Djupt olivbord J3 med tryck · oliv läder, valnöt, ben (2048×928)' }));
 // Whether a bank's standard table has a placement for the bank is read live from the table manifests in Admin
 // (dealer-studio-service.mjs bankTableStandard; snabb-api.mjs refuses a real /snabb chain without one), never mirrored here.
+// ownDealerIds: the saved dealers whose own clips are this bank's film, byte for byte (Jakob 2026-11-07: Astrid,
+// astrid-6, imported straight from Standard 2's takes). Only they may bind the bank's own bytes in a studio copy, each
+// take's bytes to that same take (studio-profile.mjs); every other copy binds clips of its own. Never a code dealer.
 const BANKS = new Map([
-  [STANDARD_BANK.id, Object.freeze({ label: 'Standard 2', details: SHOE, tableStandard: WIDE_TABLE })],
+  [STANDARD_BANK.id, Object.freeze({ label: 'Standard 2', details: SHOE, tableStandard: WIDE_TABLE, ownDealerIds: Object.freeze(['astrid-6']) })],
   [INHERITED_BANK.id, Object.freeze({ label: 'Standard', details: SHOE, tableStandard: WIDE_TABLE })],
   [DRAGAN_KEVIN_PROFILE.id, Object.freeze({ label: 'Dragan', tableStandard: null })],
 ]);
@@ -85,6 +93,12 @@ export function filmBankLabel(bankId) {
 export function registeredDetails(bankId) {
   return BANKS.get(bankId)?.details ?? Object.freeze({});
 }
+/** The saved dealers whose own clips are the bank's film (ownDealerIds); empty for every other bank. */
+export function filmBankOwnDealers(bankId) {
+  return BANKS.get(bankId)?.ownDealerIds ?? Object.freeze([]);
+}
+if ([...BANKS.values()].some(bank => (bank.ownDealerIds ?? []).some(id => typeof id !== 'string' || !/^[a-z0-9_-]{1,128}$/.test(id) || PROFILES.has(id))))
+  throw Error('Invalid film bank dealers');
 /** The bank's table standard, or null. */
 export function registeredTableStandard(bankId) {
   return BANKS.get(bankId)?.tableStandard ?? null;

@@ -177,7 +177,6 @@ Att runtime, Vercel och GitHub-secrets byter till den nya databasen hör till pl
 
 - `TEMPORARY` på databasen ärvs från `PUBLIC`. Att ta bort det skulle påverka alla roller, så filerna ändrar det inte; tillfälliga tabeller når inga sparade data. `default_transaction_read_only` kan stängas av i en session och är bara ett skydd ovanpå rättigheterna.
 - I produktionen ligger tillägget `pg_stat_statements` i schemat `croupier_game`. Dess vyer är läsbara för `PUBLIC` och visas därför inte som avvikelser i `verify.sql`.
-- Admin-assistentens schemainventering läser `information_schema.tables`, som bara visar tabeller den anslutna rollen har rättigheter på. Efter bytet syns inte de oanvända `operator_qa_*` och `lissabon_*` där.
 
 ## Vad provet visar och inte visar
 

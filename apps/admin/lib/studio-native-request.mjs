@@ -42,22 +42,6 @@ export function studioDocumentNavigationHeaders(request) {
 
 const reject = () => { throw Object.assign(new Error('studio_request_rejected'), { statusCode: 403 }); };
 
-// Origins trusted by the assistant endpoints; the same rule as the native Admin
-// configuration. The one public origin (www) is the only trusted origin, so a legacy
-// alias host never becomes trusted; basePath is the fixed /admin-app. Returns null when
-// invalid (503).
-export function assistantRequestConfiguration(env = process.env) {
-  const origins = [env.CROUPIER_PUBLIC_ORIGIN];
-  for (const value of origins) {
-    let url; try { url = new URL(value); } catch { return null; }
-    if (url.origin !== value || url.protocol !== 'https:' || url.username || url.password
-      || ['localhost','127.0.0.1','[::1]'].includes(url.hostname)) return null;
-  }
-  return Object.freeze({ allowedOrigins: origins, unifiedUi: true,
-    publicHosts: origins.map(origin => new URL(origin).host),
-    apiBase: '/admin-app/api/admin', authBase: '/admin-app/api/auth' });
-}
-
 // Next's route Request may omit its configured basePath. Unified UI accepts
 // only its public origin. Separate deployments can retain the Lab transport
 // URL after a public frontend rewrite; only that configured pair is reconciled.

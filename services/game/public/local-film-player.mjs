@@ -1,17 +1,21 @@
 // Full-frame MP4 support for PerformancePlayer. Consumers may attach calibration
 // to the verified asset; motion must use presented mediaTime, never wall time.
 import {MAX_RECORDED_SPEECH_SECONDS} from '../../../packages/presentation/contracts/recorded-speech.mjs';
-import {FILMED_CATCH_UP_S, FILMED_SEEK_END_MARGIN_S} from '../../../packages/presentation/runtime/filmed-deal-timeline.mjs';
+import {FILMED_SEEK_END_MARGIN_S, filmedCatchUp} from '../../../packages/presentation/runtime/filmed-deal-timeline.mjs';
 // Kevin's timed playback (K public/app.js @ 5aa7ed10), per option: startOffset seeks a step reached late into
 // phase before its first frame (:234); handoverAt hands over on the last frames instead of 'ended' (:192);
 // playbackRate is the chain's fitted rate (:223-227); clockTime() is the table clock in take seconds, to catch
 // up after buffering and to end a step whose time is over (:180-185). Card motion still follows mediaTime.
+// A take a little behind the clock glides into phase instead of seeking (filmedCatchUp; K app.js:236-249 on
+// kevin-staging): the rate is set once when the glide begins and once when it is in phase, never on every frame
+// (a rate set every frame made Chrome drop frames, K app.js:233). contactTime: the card's contact frame in take
+// seconds, which the glide reaches in phase.
 // onVideo(video): the owner's handle on the element while it plays, so a sound toggle changes video.muted without
 // stopping or restarting the line. The element is the film's own; the owner never replaces its source or playback.
 // handoverReady(): the idle's seam (K app.js:237-239). On a presented frame within 1.5 frames of the end the film hands
 // over when the owner's next film is ready; otherwise it plays to 'ended' as before.
 export function playLocalFilm({ host, src, video: preparedVideo, signal, muted = true, onReceipt = () => {}, onGestureWait = () => {}, onSoundBlocked = null, onFrame, renderFrame, hold = () => {},
-  startOffset = 0, handoverAt = null, playbackRate = null, clockTime = null, onVideo = null, handoverReady = null }) {
+  startOffset = 0, handoverAt = null, playbackRate = null, clockTime = null, contactTime = null, onVideo = null, handoverReady = null }) {
   return new Promise((resolve, reject) => {
     const video = preparedVideo ?? document.createElement('video');
     video.className = 'local-presentation-film'; video.playsInline = true; video.muted = muted; video.preload = 'auto';
@@ -23,6 +27,9 @@ export function playLocalFilm({ host, src, video: preparedVideo, signal, muted =
     let lastMediaTime = Number.isFinite(video.currentTime) ? video.currentTime : 0;
     // The shortest step between presented frames; 24 fps until two frames were seen.
     let frameStep = null, frameTime = null;
+    const baseRate = Number.isFinite(playbackRate) && playbackRate > 0 ? playbackRate : 1;
+    let gliding = false;
+    const pace = rate => { if (Math.abs(video.playbackRate - rate) > 1e-3) video.playbackRate = rate; };
     const listeners = [];
     const listen = (target, type, callback) => {
       target.addEventListener(type, callback);
@@ -160,7 +167,12 @@ export function playLocalFilm({ host, src, video: preparedVideo, signal, muted =
           const target = clockTime();
           if (Number.isFinite(target)) {
             if (Number.isFinite(video.duration) && target >= video.duration) { handedOver = true; finish(); return; }
-            if (!video.seeking && Math.abs(metadata.mediaTime - target) > FILMED_CATCH_UP_S) video.currentTime = seekable(target);
+            if (!video.seeking) {
+              const step = filmedCatchUp({ mediaTime: metadata.mediaTime, target, duration: video.duration, contactTime, gliding });
+              if (step.action === 'seek') { video.currentTime = seekable(target); if (gliding) { gliding = false; pace(baseRate); } }
+              else if (step.action === 'glide') { gliding = true; pace(baseRate * step.rate); }
+              else if (step.action === 'phase') { gliding = false; pace(baseRate); }
+            }
           }
         }
       } catch (error) { finish(error); return; }

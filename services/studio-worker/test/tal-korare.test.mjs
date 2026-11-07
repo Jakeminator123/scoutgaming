@@ -1,7 +1,8 @@
 // Talkedjans jobb (typen tal, tools/tal-jobb.mjs) utan GPU, nät eller nycklar: Dealer Factorys cli.py, Admin och Blob är
 // stand-ins. Proven låser ordningen och spärrarna: källorna ur kedjans leverans prövas mot sha256 före allt annat, en dealer
 // utan tal-kropp stoppas innan något körs, PLAN står i journalen före det betalda svepet, ElevenLabs-nyckeln går bara
-// till det betalda svepet, talbasen är talkropp, och tagningarna laddas upp utan godkännande eller standard.
+// till det betalda svepet och talbasen är talkropp. Uppladdningen (tal-upload.mjs) mot ett Admin i minnet: servern
+// godkänner vid Mät speltid och tagningen blir talfackets standard enligt talkedjans regel.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -66,7 +67,7 @@ function fixture({ talkropp = true, uncertain = [] } = {}) {
     return createTalKind({ jobBlob, chainJobs: async (kind, kedja) => { assert.deepEqual([kind, kedja], ['snabb', KEDJA]); return [{ id: KK, steg: 'klippkarta', status: 'succeeded' }, { id: IMPORT, steg: 'import', status: 'succeeded' }]; },
       client, contracts: {}, python: 'python', dealerFactory: 'df', workRoot, rost: null, elevenlabsKey: 'el-secret', run,
       check: async ({ file, declaration }) => ({ file, sha256: sha(fs.readFileSync(file)), local: { frames: 42 }, declaration }),
-      upload: async ({ take }) => { uploads.push(take); order.push('upload'); return { id: `id-${take.declaration.lineId}`, status: 'uppladdad', frames: 42, source: 'verified-embedded-av', review: 'pending' }; } });
+      upload: async ({ take }) => { uploads.push(take); order.push('upload'); return { id: `id-${take.declaration.lineId}`, status: 'uppladdad', frames: 42, source: 'verified-embedded-av', review: 'approved', standard: 'satt' }; } });
   };
   const job = { id: JOBB, kind: 'tal', payload: validateStudioJobRequest({ kind: 'tal', payload: { kedja: KEDJA, efter: IMPORT, namn: 'bo', sprak: ['sv'], rost: 'AbCdEf0123456789' } }).payload };
   return { make, job, journal, order, runs, uploads, cleanup: () => (workRoot ? rm(workRoot, { recursive: true, force: true }) : null) };
@@ -79,7 +80,7 @@ test('the tal kind is paid, one attempt, GPU only and queued only by its chain r
   assert.throws(() => validateStudioJobRequest({ kind: 'tal', payload: { kedja: KEDJA, efter: IMPORT, namn: 'bo', sprak: ['sv'], godkann: true } }), /studio_job_invalid/);
 });
 
-test('a tal job bakes on the speaking body and uploads pending takes; PLAN comes before the paid sweep, the key only to it', async t => {
+test('a tal job bakes on the speaking body and uploads its takes; PLAN comes before the paid sweep, the key only to it', async t => {
   const f = fixture();
   t.after(f.cleanup);
   const runTal = await f.make();
@@ -99,8 +100,87 @@ test('a tal job bakes on the speaking body and uploads pending takes; PLAN comes
   assert.deepEqual(f.uploads.map(take => take.declaration.lineId).sort(), ['placebets', 'win']);
   assert.ok(f.uploads.every(take => take.declaration.review.status === 'pending'));
   const kvitto = JSON.parse(f.journal.artifacts.get('tal-resultat.json'));
-  assert.deepEqual([kvitto.talbas, kvitto.kallor.talkropp.videoId, kvitto.tagningar.map(row => row.review)], ['talkropp', BODY_ID, ['pending', 'pending']]);
-  assert.match(result.summary, /2 tagningar för bo ligger i Admin som alternativ och väntar på Godkänn tal/);
+  assert.deepEqual([kvitto.talbas, kvitto.kallor.talkropp.videoId, kvitto.tagningar.map(row => [row.review, row.standard])], ['talkropp', BODY_ID, [['approved', 'satt'], ['approved', 'satt']]]);
+  assert.match(result.summary, /^2 tagningar för bo ligger i Admin: 2 godkända automatiskt, 2 standard i talfacken\. Spelborden får dem när spelbordet publiceras\.$/);
+});
+
+// Admin i minnet: registret, projektet och servern som godkänner vid Mät speltid (approve: false = Admin före deployen).
+async function adminInMemory({ approve = true, videos = [], standard = null } = {}) {
+  const { addDealer, createEmptyProject } = await import('../../../packages/presentation/contracts/studio-model.mjs');
+  const { bindSpeechSlotStandard } = await import('../../../packages/presentation/contracts/speech-slot-bindings.mjs');
+  const { loadUploadContracts } = await import('../tools/tal-upload.mjs');
+  const contracts = { ...await loadUploadContracts(), blobClient: () => ({ put: async pathname => ({ pathname }) }) };
+  let project = { ...addDealer(createEmptyProject(), 'bo', 'Bo'), revision: 'rev-1' }, revision = 1, n = 0;
+  if (standard) project = bindSpeechSlotStandard(project, { dealerId: 'bo', eventId: 'speak.other', situation: 'greeting', videoId: standard });
+  const state = { videos: structuredClone(videos), puts: [], grants: new Map() };
+  const client = { apply: true,
+    async dealer(id) { return project.dealers.find(row => row.id === id) ?? null; },
+    async videos() { return structuredClone(state.videos); },
+    async get(p) { assert.equal(p, '/admin-app/api/project'); return { project: structuredClone(project) }; },
+    async put(p, body) {
+      assert.equal(p, '/admin-app/api/project');
+      if (body.expectedRevision !== project.revision) throw Object.assign(Error('409'), { status: 409 });
+      state.puts.push(body); project = { ...body.project, revision: `rev-${++revision}` }; return { project };
+    },
+    async post(p, body) {
+      if (p === '/admin-app/api/videos/upload' && body.operation === 'prepare') {
+        const id = `7${String(++n).padStart(7, '0')}-0000-4000-8000-000000000000`, pathname = `croupier/media/dealers/bo/review/uploads/${id}/${body.sha256}.mp4`;
+        state.grants.set(id, { id, sha256: body.sha256, size: body.size, contentType: 'video/mp4', available: true, revision: 'm1', classification: body.classification });
+        return { id, pathname, clientToken: 'token', ticket: id };
+      }
+      if (p === '/admin-app/api/videos/upload' && body.operation === 'commit') { state.videos.push(state.grants.get(body.ticket)); return { id: body.ticket }; }
+      if (p === '/admin-app/api/videos/measure-timing') {
+        const record = state.videos.find(row => row.id === body.id), speech = record.classification.recordedSpeech;
+        const identity = Object.fromEntries(Object.entries(speech).filter(([key]) => !['schemaVersion', 'source', 'review'].includes(key)));
+        const at = new Date().toISOString();
+        record.mediaTiming = { schemaVersion: 1, mediaId: record.id, sha256: record.sha256, size: record.size, recordedSpeechIdentitySha256: 'f'.repeat(64),
+          video: { trackId: 1, frameCount: 72, fps: 24, firstPtsUs: 0, lastPtsUs: 2958333, endUs: 3000000 }, audio: [{ trackId: 2, firstPtsUs: 0, endUs: 3200000 }], endUs: 3200000, audioTailUs: 200000 };
+        speech.source = { status: 'verified-embedded-av', by: 'jakob', at, identity };
+        if (approve) speech.review = { status: 'approved', by: 'Talkedjan', at, identity };
+        record.revision = 'm2';
+        return { media: structuredClone(record) };
+      }
+      throw Error(`oväntat anrop ${p}`);
+    } };
+  return { contracts, client, state, project: () => project };
+}
+function bakedTake(sha, takeId = 'take-1') {
+  const declaration = { schemaVersion: 2, sourceKind: 'embedded-mp4-av', dealerId: 'bo', lineId: 'greeting', takeId, language: 'sv', exactText: 'Välkommen till bordet.',
+    videoSha256: sha, fps: 24, frameCount: 72, videoTrackId: 1, audioTrackId: 2, entryPose: 'VILA', exitPose: 'VILA', source: { status: 'pending' }, review: { status: 'pending' } };
+  return { file: `bo_greeting-sv-${sha.slice(0, 4)}.mp4`, bytes: Buffer.alloc(4096), sha256: sha, declaration, speech: structuredClone(declaration), dealerId: 'bo', lineId: 'greeting',
+    eventId: 'speak.other', local: { frames: 72 } };
+}
+
+test('a new take is approved by the server and takes the silent gesture slot; a newer run gets the next take number and replaces the older take', async () => {
+  const { speechSlotStandard } = await import('../../../packages/presentation/contracts/speech-slot-bindings.mjs');
+  const { uploadTake } = await import('../tools/tal-upload.mjs');
+  const GEST = '60000000-0000-4000-8000-000000000001';
+  const gesture = { id: GEST, sha256: 'e'.repeat(64), size: 4096, available: true, contentType: 'video/mp4', revision: 'g1',
+    classification: { dealerId: 'bo', eventId: 'speak.other', kind: 'speech', situation: 'greeting', role: 'standard', label: 'gest', notes: '', playback: 'once', silentGesture: true } };
+  const admin = await adminInMemory({ videos: [gesture], standard: GEST });
+  const first = await uploadTake({ client: admin.client, contracts: admin.contracts, take: bakedTake('a'.repeat(64)) });
+  assert.deepEqual([first.status, first.review, first.standard], ['uppladdad', 'approved', 'satt']);
+  const standardId = () => speechSlotStandard(admin.project(), 'bo', 'speak.other', 'greeting').videoGenerationId;
+  assert.equal(standardId(), first.id, 'the take replaces the chain\'s silent gesture');
+  // Samma bytes igen (en omkörning): ingen ny post, standarden står.
+  const again = await uploadTake({ client: admin.client, contracts: admin.contracts, take: bakedTake('a'.repeat(64)) });
+  assert.deepEqual([again.status, again.id, again.standard], ['fanns', first.id, 'redan']);
+  // En nyare körning med nya bytes och samma takeId: take-2, godkänd och standard i stället för den äldre.
+  await new Promise(resolve => setTimeout(resolve, 5));
+  const newer = await uploadTake({ client: admin.client, contracts: admin.contracts, take: bakedTake('b'.repeat(64)) });
+  assert.deepEqual([newer.status, newer.review, newer.standard], ['uppladdad', 'approved', 'satt']);
+  assert.equal(admin.state.videos.find(row => row.id === newer.id).classification.recordedSpeech.takeId, 'take-2');
+  assert.equal(standardId(), newer.id);
+  assert.equal(admin.state.videos.find(row => row.id === first.id).classification.recordedSpeech.review.status, 'approved', 'the older take keeps its approval');
+  assert.equal(admin.state.puts.length, 2);
+});
+
+test('before the Admin deploy a take stays waiting and is never made standard', async () => {
+  const { uploadTake } = await import('../tools/tal-upload.mjs');
+  const admin = await adminInMemory({ approve: false });
+  const result = await uploadTake({ client: admin.client, contracts: admin.contracts, take: bakedTake('c'.repeat(64)) });
+  assert.deepEqual([result.status, result.review, result.standard], ['uppladdad', 'pending', null]);
+  assert.equal(admin.state.puts.length, 0);
 });
 
 test('a dealer without a speaking body stops before any process runs or anything is paid', async t => {

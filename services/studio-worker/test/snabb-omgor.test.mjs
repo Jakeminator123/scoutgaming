@@ -141,7 +141,7 @@ test('a rejected omgörning does not block a new one with other clips, but one w
   assert.deepEqual(d.omgor.klara[0].resultat, { pos5: { status: 'rejected' } });
   assert.ok(t.logs.some(line => /omgörning 1 .* avslutad utan fler anrop/.test(line)));
   // Jobben som hör till en omgörning (de som prövas innan den lämnas).
-  assert.deepEqual(dealer._intern.omgorJobb('omgor1', ['grundloop', 'pos5', 'tillbord'], ['a', 'b'], ['a']), ['omgor1-andning-a', 'omgor1-andning-b', 'omgor1-pos5', 'omgor1-tillbord-a', 'omgor1-franbord-a']);
+  assert.deepEqual(dealer._intern.omgorJobb('omgor1', ['grundloop', 'pos5', 'tillbord'], ['a', 'b'], ['a']), ['omgor1-andning-a', 'omgor1-andning-b', 'omgor1-pos5', 'omgor1-helfigur-a', 'omgor1-tillbord-a-1', 'omgor1-tillbord-a-2', 'omgor1-franbord-a-1', 'omgor1-franbord-a-2']);
 });
 
 test('a behaviour clip (beteende:<namn>) is planned as one wan3 candidate from VILA to VILA, also one the dealer does not have yet', { skip }, async () => {
@@ -430,4 +430,38 @@ test('a paid gesture redo whose answer is on disk is finished by the next run wi
   assert.equal((await probe({ tools }, rad.fil)).frames, 120, 'the answer is 24 fps, 120 frames');
   assert.equal(typeof rad.klippkontroll?.godkand, 'boolean', 'the clip check ran');
   assert.equal(delsteg.omgor.pagaende, null, 'the redo is finished and blocks nothing');
+});
+
+// Väntbitarna (2026-11-07): facket vantbit:<n> görs om eller läggs till som en wan3-kandidat från VILA till VILA (100
+// credits), och biten är kandidatens rutor 0–12 och tillbaka, så att den börjar och slutar i samma ruta.
+test('a wait piece (vantbit:<n>) is planned as one wan3 candidate from VILA to VILA, and its cut runs frames 0–12 and back', { skip }, async () => {
+  const t = await dealerOchBank();
+  const status = await dealer.omgor(t.ctx(['vantbit:2']), { plan: t.plan });
+  assert.equal(status.status, 'planerad');
+  const request = JSON.parse(await readFile(join(t.jobb('omgor1-vantbit-2'), 'request.json'), 'utf8'));
+  assert.deepEqual([request.endpoint, request.body.model, request.body.duration, request.body.promptImage.map(row => row.position)], ['/v1/image_to_video', 'wan3', 5, ['first', 'last']]);
+  assert.equal(request.body.promptText, dealer.VANTBITAR[2].prompt);
+  assert.deepEqual(request.credits, { ovre: 100, forvantat: 100 });
+  assert.deepEqual(status.kostnad.map(r => [r.klipp, r.modell, r.ovre]), [['vantbit:2', 'wan3', 100]]);
+  assert.deepEqual(dealer._intern.omgorJobb('omgor1', ['vantbit:2', 'pos5'], ['a', 'b'], ['a']), ['omgor1-pos5', 'omgor1-vantbit-2']);
+  for (const k of ['vantbit:1', 'vantbit:3']) assert.ok(dealer.OMGOR_KLIPP.test(k), k);
+  for (const k of ['vantbit:0', 'vantbit:4', 'vantbit:']) assert.equal(dealer.OMGOR_KLIPP.test(k), false, k);
+  // Biten: 25 rutor, rutorna 0–12 och sedan 11–0 ur kandidaten (ruta n har ljuset 20 + 3n i rampan).
+  const dir = await mkdtemp(join(tmpdir(), 'snabb-vantbit-')), raw = join(dir, 'kandidat.mp4'), out = join(dir, 'bit.mp4');
+  await rampa(raw, 120);
+  await dealer._intern.vantbitKlipp({ tools }, raw, out, { w: 96, h: 160 });
+  const l = ljus(out), kalla = ljus(raw);
+  assert.equal(l.length, dealer.VANTBIT_RUTOR); assert.equal(dealer.VANTBIT_RUTOR, 25);
+  const ordning = [...Array(13).keys(), ...[11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]];
+  for (const [i, r] of ordning.entries()) assert.ok(Math.abs(l[i] - kalla[r]) < 2, `ruta ${i} ska vara kandidatens ruta ${r} (${l[i]} mot ${kalla[r]})`);
+  assert.ok(Math.abs(l[0] - l.at(-1)) < 1, 'biten börjar och slutar i samma ruta');
+});
+
+test('the omgörning page lists the wait pieces under Vila with plain names and prices them as one wan3 candidate', async () => {
+  const sida = await import('../../../packages/studio-registry/server/snabb-omgor.mjs');
+  assert.deepEqual(sida.OMGOR_FACK.filter(row => row.klipp.startsWith('vantbit:')).map(row => [row.klipp, row.grupp, row.rubrik]),
+    [['vantbit:1', 'vila', 'Väntar: andas djupt'], ['vantbit:2', 'vila', 'Väntar: lutar huvudet'], ['vantbit:3', 'vila', 'Väntar: rör fingrarna']]);
+  assert.deepEqual([sida.omgorKostnad(['vantbit:1', 'vantbit:3']).hogst, sida.omgorKostnad(['vantbit:1']).forvantat], [200, 100]);
+  assert.deepEqual(sida.omgorKlipp(['vantbit:2', 'beteende:blinkar']), ['vantbit:2', 'beteende:blinkar']);
+  assert.equal(sida.omgorKlipp(['vantbit:4']), null);
 });

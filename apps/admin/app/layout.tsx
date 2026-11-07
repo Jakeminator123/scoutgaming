@@ -31,7 +31,6 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
     <body>
       <Script id="sg-history" nonce={nonce} strategy="beforeInteractive" dangerouslySetInnerHTML={{ __html: studioHistoryBootstrap }} />
       {children}
-      <Script src="/admin-app/assistant-widget.js" nonce={nonce} strategy="afterInteractive" />
     </body>
   </html>;
 }

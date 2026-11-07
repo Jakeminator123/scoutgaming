@@ -35,6 +35,10 @@ export type AiBackgroundDialogProps = {
   disabled?: boolean;
   onRegistered: (project: StudioProject, id: string) => void;
   onBusyChange?: (busy: boolean) => void;
+  /** The button's text (default Skapa med AI); the scene check opens the dialog as Nytt utkast. */
+  triggerLabel?: string;
+  /** A description filled in when the dialog opens with an empty one (the scene check's recipe). */
+  initialPrompt?: string;
 };
 
 type Phase = 'form' | 'generating' | 'results' | 'saving';
@@ -51,7 +55,7 @@ const share = (value: number) => Math.round(value * 100) + ' %';
 // Proposals are drafts in this dialog only. "Använd" registers the chosen ones through the existing
 // layer-asset upload and, when asked, allows them in the scene template as its defaults; from a
 // spelbord the server also publishes the room in the same transaction.
-export function AiBackgroundDialog({role = 'background', game = 'blackjack', dealers = [], templates = [], project = null, inventory = null, room = null, saveProject, disabled = false, onRegistered, onBusyChange}: AiBackgroundDialogProps) {
+export function AiBackgroundDialog({role = 'background', game = 'blackjack', dealers = [], templates = [], project = null, inventory = null, room = null, saveProject, disabled = false, onRegistered, onBusyChange, triggerLabel = 'Skapa med AI', initialPrompt = ''}: AiBackgroundDialogProps) {
   const table = role === 'table', filmed = aiTableDealers(dealers), unsupported = table && (game !== 'blackjack' || filmed.length === 0);
   const [open, setOpen] = useState(false), [phase, setPhase] = useState<Phase>('form');
   const [status, setStatus] = useState<AiImageStatus | null>(null), [statusError, setStatusError] = useState('');
@@ -108,7 +112,7 @@ export function AiBackgroundDialog({role = 'background', game = 'blackjack', dea
   const chosen = (kind: Role) => proposals[kind].find(row => row.id === selected[kind]) ?? null;
 
   function close(next: boolean) {
-    if (next) { setOpen(true); setConfirmation(''); return; }
+    if (next) { setOpen(true); setConfirmation(''); if (initialPrompt && !prompt.trim()) setPrompt(initialPrompt.slice(0, AI_IMAGE_PROMPT_LENGTH.max)); return; }
     request.current?.abort(); request.current = null;
     referenceRequest.current?.abort(); referenceRequest.current = null; setReferenceBusy(false);
     setOpen(false); setPhase('form'); setProposals({table: [], background: []}); setSelected({table: null, background: null}); setFit(null); setDrawn(null); setError(''); setProgress(null);
@@ -223,7 +227,7 @@ export function AiBackgroundDialog({role = 'background', game = 'blackjack', dea
 
   return <span className="inline-flex flex-col items-center gap-1">
     <Button variant="ink" aria-haspopup="dialog" disabled={disabled || unsupported} title={unsupported ? UNSUPPORTED : undefined} onClick={() => close(true)}>
-      <Sparkles aria-hidden="true" />Skapa med AI
+      <Sparkles aria-hidden="true" />{triggerLabel}
     </Button>
     <Dialog open={open} size="lg" busy={busy} ariaBusy={busy} onClose={() => close(false)} footer={footer} title={`Skapa ${noun} med AI`}
       description={<>AI tar fram förslag. Inget sparas förrän du väljer ett och klickar Använd. {PUBLICATION_NOTE}{table ? ' Insatsboxarna ritas av servern exakt där dealerns kort landar.' : ''}</>}>

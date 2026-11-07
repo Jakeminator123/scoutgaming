@@ -127,6 +127,8 @@ export function beskar(keyframes, { max = RUNWAY_NYCKELBILDER_MAX, samma = NYCKE
 /**
  * Planen för Dealer Factorys block (cli.py generate --keyframes): per block i bankens plan.json { padRutor, kallaRutor,
  * keyframes: [{ruta, sekunder, pose, roll}] }, och bilder (pose → bild; "referensbild" = fabrikens dealer_keyframe.png).
+ * Steget dealer ger REDO-blocket (block_01) bara { VILA: 'referensbild' } och övriga block dealerns ankarbilder
+ * { VILA: ankare/<namn>_vila.png, REDO: ankare/<namn>_redo.png } (ankare.mjs), som tas ur REDO-blocket.
  */
 export function blockNyckelbilder(bankPlan, bilder, { par = NYCKELBILD_PAR, padda = true, fps = bankPlan?.fps ?? FPS } = {}) {
   const block = {};

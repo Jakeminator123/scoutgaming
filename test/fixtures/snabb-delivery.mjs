@@ -15,8 +15,10 @@ const mp4 = (rel, omgjord = false) => Buffer.concat([Buffer.from([0, 0, 0, 24]),
 /**
  * {files: rel → bytes, v3: Set(rel med V3-manifest), leverans, klippkarta, vila, filmedProfile, dealerManifest}.
  * omgjorda: rel för klipp som har gjorts om (steget omgor): samma fack och namn, andra bytes.
+ * vilosekvens: leveransen som workern skriver den sedan 2026-11-07: vila.json med rotation (vikt, fas, huvud, lugn per
+ * rad) och en väntbit (25 rutor, fasen decide).
  */
-export function syntheticSnabbDelivery(DEALER = { id: 'snabbtest', label: 'Snabbtest' }, { omgjorda = [], bank = STANDARD_FILM_BANK_ID } = {}) {
+export function syntheticSnabbDelivery(DEALER = { id: 'snabbtest', label: 'Snabbtest' }, { omgjorda = [], bank = STANDARD_FILM_BANK_ID, vilosekvens = false } = {}) {
   const standard = registeredFilmedProfileById(bank);
   const files = new Map(), v3 = new Set();
   const add = rel => { const bytes = mp4(rel, omgjorda.includes(rel)); files.set(rel, bytes); return { sha256: hash(bytes), size: bytes.length }; };
@@ -35,6 +37,7 @@ export function syntheticSnabbDelivery(DEALER = { id: 'snabbtest', label: 'Snabb
   v3.add('vila/snabb_vila_andning_01.mp4');
   clips.push(idle('snabb_vila_blick_01.mp4', { frames: 36, role: 'variant', behaviour: true }));
   clips.push(idle('snabb_vila_ler_01.mp4', { frames: 30, role: 'variant', behaviour: true }));
+  if (vilosekvens) clips.push(idle('snabb_vila_vantbit-1_01.mp4', { frames: 25, role: 'variant', behaviour: true }));
   // Helscen: dealerplansversionen (grön, 1080×1920) laddas inte upp; helscensklippet 1920×1080 gör det.
   clips.push({ file: 'snabb_scen_enter_plan.mp4', slotId: 'transition.scene/enter', eventId: 'transition.scene', situation: 'enter', kind: 'transition', startPose: 'TOM', endPose: 'VILA',
     fullScene: false, width: 1080, height: 1920, ...add('admin_export/klipp/snabb_scen_enter_plan.mp4'), frames: 72, fps: 24 });
@@ -48,11 +51,15 @@ export function syntheticSnabbDelivery(DEALER = { id: 'snabbtest', label: 'Snabb
   });
   const filmedProfile = { version: standard.version, id: 'factory-snabb-0001', game: standard.game, derivedFrom: standard.id, plane: standard.plane, card: standard.card, positions: standard.positions, tracks: standard.tracks,
     takes: standard.takes.map(take => ({ ...take, sha256: takeSha.get(take.key), repositoryPath: `dealer-factory/snabb/snabb_${take.key.replace(':', '_')}.mp4` })) };
-  const klippkarta = { schemaVersion: 1, dealer: 'snabb', adminDealerId: DEALER.id, profileId: filmedProfile.id, derivedFrom: standard.id, counts: { clips: clips.length, behaviours: 2 },
-    vila: ['snabb_vila_andning_01.mp4'], behaviours: ['vila/snabb_vila_blick_01.mp4', 'vila/snabb_vila_ler_01.mp4'], clips, gesture, speechSlots };
-  const vila = { schemaVersion: 1, dealer: 'snabb', variants: [
-    { file: 'snabb_vila_blick_01.mp4', description: 'Blickar åt sidan', use: 'automatic', automatic: { averageEveryMs: 45000, jitterMs: 15000, cooldownMs: 30000, maxPerMinute: 1 } },
-    { file: 'snabb_vila_ler_01.mp4', use: 'manual' }] };
+  const behaviours = ['vila/snabb_vila_blick_01.mp4', 'vila/snabb_vila_ler_01.mp4', ...(vilosekvens ? ['vila/snabb_vila_vantbit-1_01.mp4'] : [])];
+  const klippkarta = { schemaVersion: 1, dealer: 'snabb', adminDealerId: DEALER.id, profileId: filmedProfile.id, derivedFrom: standard.id, counts: { clips: clips.length, behaviours: behaviours.length },
+    vila: ['snabb_vila_andning_01.mp4'], behaviours, clips, gesture, speechSlots };
+  const vila = { schemaVersion: 1, dealer: 'snabb', ...(vilosekvens ? { rotation: { base: { weight: 30 } } } : {}), variants: [
+    { file: 'snabb_vila_blick_01.mp4', description: 'Blickar åt sidan', use: 'automatic', automatic: { averageEveryMs: 45000, jitterMs: 15000, cooldownMs: 30000, maxPerMinute: 1 },
+      ...(vilosekvens ? { rotation: { weight: 8, phase: 'any', head: true, calm: false } } : {}) },
+    { file: 'snabb_vila_ler_01.mp4', use: 'manual' },
+    ...(vilosekvens ? [{ file: 'snabb_vila_vantbit-1_01.mp4', description: 'Väntar: andas djupt', use: 'automatic', automatic: { averageEveryMs: 30000, jitterMs: 10000, cooldownMs: 20000, maxPerMinute: 2 },
+      rotation: { weight: 10, phase: 'decide', head: false, calm: true } }] : [])] };
   const dealerManifest = { tool: 'dealer-factory 1.7.0' };
   const leverans = { schema: 'snabb-leverans/1', namn: 'snabb', prov: false,
     json: [['klippkarta.json', 'klippkarta.json'], ['vila.json', 'vila.json'], ['admin_export/filmed_profile.json', 'filmed-profile.json'], ['dealer_manifest.json', 'dealer-manifest.json']].map(([rel, artifact]) => ({ rel, artifact })),

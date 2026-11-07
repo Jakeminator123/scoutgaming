@@ -527,111 +527,6 @@
       "defaultEdge":"plan-pending"
     },
     {
-      "id": "assistant-read-path",
-      "category": "code",
-      "title": "Adminrobotens läsarväg",
-      "note": "Aktuell N1-session, begränsad läsloop och separata publika/OpenClaw-ingångar. Kodrelationer bevisar inte modell- eller molnanrop.",
-      "nodes": [
-        {
-          "id": "route",
-          "label": "Assistentens route",
-          "place": "/api/assistant",
-          "col": 0,
-          "row": 0
-        },
-        {
-          "id": "api",
-          "label": "Behörighet och läsloop",
-          "place": "apps/admin/lib/assistant/api.mjs",
-          "col": 1,
-          "row": 0
-        },
-        {
-          "id": "reads",
-          "label": "Paginerade registerläsningar",
-          "place": "apps/admin/lib/assistant/reads.mjs",
-          "col": 2,
-          "row": 0
-        },
-        {
-          "id": "context",
-          "label": "Avgränsade tjänsteadaptrar",
-          "place": "apps/admin/lib/assistant/context.mjs",
-          "col": 3,
-          "row": 0
-        },
-        {
-          "id": "response",
-          "label": "Gemensam bladmodul",
-          "place": "apps/admin/lib/assistant/response.mjs",
-          "col": 4,
-          "row": 0
-        }
-      ],
-      "edges": [
-        {
-          "id": "route-api",
-          "source": "route",
-          "target": "api",
-          "kind": "Anrop",
-          "label": "Publik serveringång",
-          "explanation": "Routen använder det interna API:t; dess befintliga auth/scope-kontroller gäller.",
-          "conditional": true,
-          "evidence": [
-            {
-              "path": "apps/admin/app/api/assistant/route.ts",
-              "match": "export const POST = assistantEndpoint;"
-            }
-          ]
-        },
-        {
-          "id": "api-read",
-          "source": "api",
-          "target": "reads",
-          "kind": "Anrop",
-          "label": "Högst tre läsförsök",
-          "explanation": "API:t validerar modellens läsbegäran och återför avgränsade observationer.",
-          "conditional": true,
-          "evidence": [
-            {
-              "path": "apps/admin/lib/assistant/api.mjs",
-              "match": "try{observations.push(await readData(native,request,answer.read));}"
-            }
-          ]
-        },
-        {
-          "id": "reads-services",
-          "source": "reads",
-          "target": "context",
-          "kind": "Import",
-          "label": "Läs via tjänsteadaptrar",
-          "explanation": "Registerläsningar använder kontextmodulens befintliga adaptrar; importen bevisar inte ett utfört anrop.",
-          "conditional": true,
-          "evidence": [
-            {
-              "path": "apps/admin/lib/assistant/reads.mjs",
-              "match": "import {assistantServices} from './context.mjs';"
-            }
-          ]
-        },
-        {
-          "id": "context-response",
-          "source": "context",
-          "target": "response",
-          "kind": "Anrop",
-          "label": "Gemensam JSON-gräns",
-          "explanation": "Svar läses med samma storleksgräns och felmodell utan beroende tillbaka till modellmodulen.",
-          "conditional": true,
-          "evidence": [
-            {
-              "path": "apps/admin/lib/assistant/context.mjs",
-              "match": "const value=await assistantJson(response);"
-            }
-          ]
-        }
-      ]
-    },
-    {
       "id": "layer-image-lifecycle",
       "category": "code",
       "title": "Lagers livscykel och delad skrivgrind",
@@ -2166,6 +2061,361 @@
           "evidence":[{"path":"test/presentation/runtime/engine-signals.mjs","match":"same(SOURCE_TYPES, director.sourceTypes);"},{"path":"test/presentation/runtime/engine-signals.mjs","match":"assert.deepEqual(CONDITION_PATHS.filter(path => path.startsWith('event.')).map(path => path.slice('event.'.length)), director.eventPaths);"}]}
       ],
       "defaultEdge":"storage-outbox"
+    },
+    {
+      "id": "dealerkedjan",
+      "category": "code",
+      "title": "Dealerkedjan: foto → dealer i spelet",
+      "note": "Ny dealer från foto till spelbord: vilken modell varje steg anropar (gen4_image, gpt_image_2_5_flare, aleph2, wan3, ElevenLabs, MuseTalk) och de gratis kontrollerna emellan. Sakguide i klartext: docs/media/DEALERKEDJAN.md (öppnas från första pilen). Väntbitarna och skon som detaljlager finns bara på Samling 16/17.",
+      "nodes": [
+        {
+          "id": "foto",
+          "label": "Foto och beskrivning · Studio /snabb",
+          "place": "apps/admin/lib/snabb-api.mjs",
+          "col": 0,
+          "row": 0
+        },
+        {
+          "id": "plan",
+          "label": "Plan och kostnad · jobbmotorn (gratis)",
+          "place": "kinds/snabb.mjs, lib/planera.mjs",
+          "col": 1,
+          "row": 0
+        },
+        {
+          "id": "portratt",
+          "label": "Porträtt · Runway gen4_image (bara utan foto)",
+          "place": "lib/portratt.mjs",
+          "col": 2,
+          "row": 0
+        },
+        {
+          "id": "referensbild",
+          "label": "Referensbild · Runway gpt_image_2_5_flare (Dealer Factory)",
+          "place": "lib/dealer.mjs referensbild",
+          "col": 3,
+          "row": 0
+        },
+        {
+          "id": "korrigering",
+          "label": "Inramning och korrigering · gratis mätning",
+          "place": "lib/inramning.mjs korrigeraReferensbild",
+          "col": 4,
+          "row": 0
+        },
+        {
+          "id": "block",
+          "label": "Block · Runway aleph2 + nyckelbilder i par",
+          "place": "lib/dealer.mjs, lib/nyckelbilder.mjs",
+          "col": 4,
+          "row": 1
+        },
+        {
+          "id": "gron",
+          "label": "Golvfix, grön enhet, split · ffmpeg och numpy",
+          "place": "lib/gronenhet.mjs",
+          "col": 3,
+          "row": 1
+        },
+        {
+          "id": "klippkontroll",
+          "label": "Klippkontroll · korrigering högst 24 px",
+          "place": "lib/klippkontroll.mjs",
+          "col": 2,
+          "row": 1
+        },
+        {
+          "id": "wan3",
+          "label": "Grundloop, vilor, gest, tal-kropp, till/från bord · Runway wan3",
+          "place": "lib/dealer.mjs, lib/talkropp.mjs, lib/tillbord.mjs",
+          "col": 1,
+          "row": 1
+        },
+        {
+          "id": "leverans",
+          "label": "Klippkarta, passning, lobbymedia · jobbmotorn",
+          "place": "lib/leverans.mjs, lib/passning.mjs",
+          "col": 0,
+          "row": 1
+        },
+        {
+          "id": "import",
+          "label": "Dealern i Admin · snabbimporten",
+          "place": "apps/admin/lib/dealers/snabb-import.mjs",
+          "col": 0,
+          "row": 2
+        },
+        {
+          "id": "tal",
+          "label": "Tal · ElevenLabs + MuseTalk på egen GPU",
+          "place": "tools/tal-jobb.mjs (talköraren)",
+          "col": 1,
+          "row": 2
+        },
+        {
+          "id": "scen",
+          "label": "Sätt vid bord · scen- och bordsstandard",
+          "place": "apps/admin/components/admin/dealer-table-flow.mjs",
+          "col": 2,
+          "row": 2
+        },
+        {
+          "id": "publicering",
+          "label": "Publicering och talfack · Admin",
+          "place": "room-quick-create.mjs, tal-upload.mjs",
+          "col": 3,
+          "row": 2
+        }
+      ],
+      "edges": [
+        {
+          "id": "foto-plan",
+          "source": "foto",
+          "target": "plan",
+          "kind": "HTTP",
+          "label": "POST /admin-app/api/jobs/snabb köar planen",
+          "explanation": "Sidan skickar namn, beskrivning och foto; Admin sparar fotot i jobbets mapp och köar planjobbet. Sakguiden docs/media/DEALERKEDJAN.md beskriver hela kedjan i klartext.",
+          "conditional": false,
+          "evidence": [
+            {
+              "path": "apps/admin/lib/snabb-api.mjs",
+              "match": "const job = validateStudioJobRequest({ kind: SNABB_KIND, payload: snabbPlanPayload({ kedja, namn, etikett, prov: body.prov, beskrivning, foto }) });"
+            },
+            {
+              "path": "docs/media/DEALERKEDJAN.md",
+              "match": "1. Du laddar upp ett foto (och/eller skriver en beskrivning) på **Ny dealer** (`/studio/snabb`)."
+            }
+          ]
+        },
+        {
+          "id": "plan-portratt",
+          "source": "plan",
+          "target": "portratt",
+          "kind": "Anrop",
+          "label": "Planen: filmbank, jobb och pris före allt betalt",
+          "explanation": "Jobbmotorn bygger bibliotekets indata med kedjans filmbank (Standard 2 för nya kedjor). Utan foto planeras två gen4_image-porträtt à 8 credits.",
+          "conditional": false,
+          "evidence": [
+            {
+              "path": "services/studio-worker/kinds/snabb.mjs",
+              "match": "const indata = { ...SNABB_SCEN_FORVAL, dealer, etikett: p.etikett, adminId: p.namn, filmbank, ...(foto ? { foto: foto.path, fotoSha256: foto.sha256 } : {}) };"
+            },
+            {
+              "path": "services/studio-worker/pipelines/snabblage/lib/planera.mjs",
+              "match": "jobb: foto ? [] : letters(k.portratt).map(c => job(`portratt-${c}`, 'gen4_image', '/v1/text_to_image', PRIS.gen4_image.credits, `porträtt 1080:1440 ur beskrivningen, seed ${7000 + c.charCodeAt(0)}`)),"
+            }
+          ]
+        },
+        {
+          "id": "portratt-referensbild",
+          "source": "portratt",
+          "target": "referensbild",
+          "kind": "Provideranrop",
+          "label": "gpt_image_2_5_flare: bankens VILA-pose + porträtt som identitet",
+          "explanation": "Dealer Factory (cli.py keyframe --identity) målar referensbilden 1088:1920 i filmbankens VILA-pose med porträttet eller fotot som identitet; 8 credits, inget seed. Porträttet utan foto kommer från gen4_image.",
+          "conditional": false,
+          "evidence": [
+            {
+              "path": "services/studio-worker/pipelines/snabblage/lib/dealer.mjs",
+              "match": "await ctx.journal.plan({ steg: 'dealer', jobb, modell: 'gpt_image_2_5_flare', endpoint: '/v1/text_to_image (Dealer Factory)', planerat: PRIS.gpt_image_2_5_flare.credits, forvantat: PRIS.gpt_image_2_5_flare.forvantat, text: `cli.py keyframe --identity ${basename(portratt)} (bild ${nr} av högst ${REFERENS_FORSOK})` });"
+            },
+            {
+              "path": "services/studio-worker/pipelines/snabblage/lib/portratt.mjs",
+              "match": "body: { model: 'gen4_image', promptText: portrattPrompt(plan.tolkning.dealer.en), ratio: '1080:1440', seed: 7097 + i } });"
+            }
+          ]
+        },
+        {
+          "id": "referensbild-korrigering",
+          "source": "referensbild",
+          "target": "korrigering",
+          "kind": "Anrop",
+          "label": "Mät mot bankens reling 737 ± 4; korrigera gratis",
+          "explanation": "Nyckelprovet och inramningen mot filmbanken. En bild som ligger fel skalas (0,85–1,15) och flyttas (högst 120 px) gratis; går det inte målas en ny, högst sex.",
+          "conditional": false,
+          "evidence": [
+            {
+              "path": "services/studio-worker/pipelines/snabblage/lib/dealer.mjs",
+              "match": "const k = await korrigeraReferensbild(ctx, kalla, tmp, bank);"
+            }
+          ]
+        },
+        {
+          "id": "korrigering-block",
+          "source": "korrigering",
+          "target": "block",
+          "kind": "Provideranrop",
+          "label": "aleph2 28 credits/s, högst fem nyckelbilder per anrop",
+          "explanation": "Fabriken skickar varje block ur filmbanken (tio i Standard 2) med referensbilden till aleph2 (video_to_video), högst tre samtidigt. Blocket med REDO-posen går först; övriga block får nyckelbilder i par med VILA-ankaret vid varje VILA-gräns och REDO-ankaret vid varje REDO-gräns. Alla block får samma seed per dealer (dealerSeed, ur namnet).",
+          "conditional": false,
+          "evidence": [
+            {
+              "path": "services/studio-worker/pipelines/snabblage/lib/dealer.mjs",
+              "match": "try { await F.cli(['generate', '--name', n, '--yes', '--keyframes', nbFil, '--seed', String(seed), '--blocks', ...lista.map(x => x.block)], { paid: true }); }"
+            },
+            {
+              "path": "services/studio-worker/pipelines/snabblage/lib/dealer.mjs",
+              "match": "const nbPlan = blockNyckelbilder(bankPlan, bilder), nbFil = join(F.out, 'nyckelbilder.json');"
+            },
+            {
+              "path": "services/studio-worker/pipelines/snabblage/lib/dealer.mjs",
+              "match": "const bankPlan = await readJson(join(ctx.roots.bank, 'plan.json'), null), seed = dealerSeed(n), V = ankarVagar(ctx);"
+            }
+          ]
+        },
+        {
+          "id": "block-gron",
+          "source": "block",
+          "target": "gron",
+          "kind": "Anrop",
+          "label": "Golvfix och grön enhet före split (gratis)",
+          "explanation": "Grönt under rad 1450 lagas ur bankens block; grön enhet gör det gröna närmast dealern till exakt nyckelgrönt (crf 16, -bf 0). Sedan klipper fabriken blocken till 38 givklipp.",
+          "conditional": false,
+          "evidence": [
+            {
+              "path": "services/studio-worker/pipelines/snabblage/lib/dealer.mjs",
+              "match": "gron[b.block] = await gronEnhet(ctx, join(F.out, 'generated', 'blocks', `${b.block}.mp4`), { skydd: gronSkydd,"
+            }
+          ]
+        },
+        {
+          "id": "gron-klippkontroll",
+          "source": "gron",
+          "target": "klippkontroll",
+          "kind": "Anrop",
+          "label": "Kantremsor, relingens glid och skala per klipp",
+          "explanation": "Ett klipp vars reling glider flyttas ruta för ruta, högst 24 px, och prövas igen. Ett underkänt klipp ger status delvis och kedjan stannar före importen.",
+          "conditional": false,
+          "evidence": [
+            {
+              "path": "services/studio-worker/pipelines/snabblage/lib/dealer.mjs",
+              "match": "await korrigeraFabriken(ctx, { F, ind, ref });"
+            },
+            {
+              "path": "services/studio-worker/pipelines/snabblage/lib/dealer.mjs",
+              "match": "const fabrikKontroll = await klippkontroll(ctx, { vila, bank, ref });"
+            }
+          ]
+        },
+        {
+          "id": "klippkontroll-wan3",
+          "source": "klippkontroll",
+          "target": "wan3",
+          "kind": "Provideranrop",
+          "label": "wan3 auto_1080p 20 credits/s, VILA först och sist",
+          "explanation": "Grundloop, vilovarianter, tyst gest, tal-kropp (10 s), väntbitar och till/från bord görs ur VILA-bilden (ruta 0 ur aleph2-block_01) med wan3; kandidaterna får grön enhet och klippkontrollen.",
+          "conditional": false,
+          "evidence": [
+            {
+              "path": "services/studio-worker/pipelines/snabblage/lib/dealer.mjs",
+              "match": "refs: { vila }, body: { model: 'wan3', promptText: ANDNING_PROMPT, ratio: 'auto_1080p', duration: 5, audio: false, promptImage: [{ uri: { $ref: 'vila' }, position: 'first' }, { uri: { $ref: 'vila' }, position: 'last' }] } });"
+            },
+            {
+              "path": "services/studio-worker/pipelines/snabblage/lib/talkropp.mjs",
+              "match": "export const talkroppJobb = bokst => bokst.map(c => ({ id: `dealer-talkropp-${c}`, credits: wan3(TALKROPP_SEKUNDER) }));"
+            }
+          ]
+        },
+        {
+          "id": "wan3-leverans",
+          "source": "wan3",
+          "target": "leverans",
+          "kind": "Anrop",
+          "label": "Klippkarta, passning mot grundloopen, importens prövning",
+          "explanation": "Steget Klippkartan bygger leveransen, mäter varje klipps passning (0,95–1,05, 40 px) i dealerns ram och prövar allt med importens plan innan det laddas upp.",
+          "conditional": false,
+          "evidence": [
+            {
+              "path": "services/studio-worker/pipelines/snabblage/lib/leverans.mjs",
+              "match": "export function leveransFiler(ctx, kk, { label = ctx.namn } = {}) {"
+            },
+            {
+              "path": "services/studio-worker/pipelines/snabblage/lib/passning.mjs",
+              "match": "export const PASSNING_GRANS = Object.freeze({ skala: [0.95, 1.05], px: 40 });"
+            }
+          ]
+        },
+        {
+          "id": "leverans-import",
+          "source": "leverans",
+          "target": "import",
+          "kind": "HTTP",
+          "label": "POST /admin-app/api/jobs/<id>/import tills done",
+          "explanation": "Admin skapar dealern, klippen, speltiden, kopplingarna, passningen, lobbymedia och till/från bord, som utkast. Inget publiceras.",
+          "conditional": false,
+          "evidence": [
+            {
+              "path": "apps/admin/lib/dealers/snabb-import.mjs",
+              "match": "export const SNABB_IMPORT_PHASES = Object.freeze(['dealer', 'clips', 'timing', 'bindings', 'fit', 'lobby', 'scene', 'klar']);"
+            }
+          ]
+        },
+        {
+          "id": "import-tal",
+          "source": "import",
+          "target": "tal",
+          "kind": "Provideranrop",
+          "label": "Talköraren: ElevenLabs-röst, MuseTalk på tal-kroppen",
+          "explanation": "Jobbtypen tal körs bara av talköraren på en dator med GPU. ElevenLabs läser replikerna; MuseTalk lägger munnen på tal-kroppen lokalt i Docker (gratis).",
+          "conditional": true,
+          "evidence": [
+            {
+              "path": "services/studio-worker/tools/tal-jobb.mjs",
+              "match": "const args = ['speech-series', '--out', outRoot, '--name', dealerId, '--admin-id', dealerId, '--language', sprak, '--voice-id', rost, '--talbas', 'talkropp',"
+            }
+          ]
+        },
+        {
+          "id": "import-scen",
+          "source": "import",
+          "target": "scen",
+          "kind": "Anrop",
+          "label": "Sätt vid bord: bord A, reling 737, vald bakgrund",
+          "explanation": "Sätt vid bord gör en scen med standardbordet (bord A 2048 × 928) och en bakgrund i minst 1920 × 1080; stoppas om standardbordet inte är uppmätt för dealerns filmbank.",
+          "conditional": true,
+          "evidence": [
+            {
+              "path": "apps/admin/components/admin/dealer-table-flow.mjs",
+              "match": "export const DEALER_TABLE_STEPS = Object.freeze([['scen', 'Scen med standardbordet'], ['spelbord', 'Spelbord och publicering']]);"
+            },
+            {
+              "path": "packages/presentation/contracts/table-standard.mjs",
+              "match": "rail:Object.freeze({row:737,rows:1920,y:r6(737/1920)}),"
+            }
+          ]
+        },
+        {
+          "id": "scen-publicering",
+          "source": "scen",
+          "target": "publicering",
+          "kind": "HTTP",
+          "label": "Spelbord och publicering i ett steg",
+          "explanation": "Nytt spelbords kedja gör spelbordet, bolagets urval, spelinställningarna och publiceringen på servern.",
+          "conditional": true,
+          "evidence": [
+            {
+              "path": "apps/admin/components/admin/dealer-table-flow.mjs",
+              "match": "import { defaultLanguage, newLaneId, roomName, runQuickCreate } from '../../client/admin/lib/room-quick-create.mjs';"
+            }
+          ]
+        },
+        {
+          "id": "tal-publicering",
+          "source": "tal",
+          "target": "publicering",
+          "kind": "Villkor",
+          "label": "Varje tagning godkänns automatiskt",
+          "explanation": "Admin godkänner en bakad tagning när Mät speltid verifierar källan, och talköraren gör den till standard i talfacket; spelborden får den när spelbordet publiceras. Underkänn och byte av tagning finns kvar i Admin.",
+          "conditional": true,
+          "evidence": [
+            {
+              "path": "apps/admin/lib/studio-media-api.mjs",
+              "match": "if (!recordedSpeechAutoApproves(current.classification.recordedSpeech)) return timed;"
+            }
+          ]
+        }
+      ],
+      "defaultEdge": "foto-plan"
     }
   ]
 }

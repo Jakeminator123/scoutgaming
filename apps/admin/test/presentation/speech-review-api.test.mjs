@@ -8,7 +8,7 @@ import {createStudioMediaApi} from '../../lib/studio-media-api.mjs';
 import {createStudioRepository} from '../../../../packages/studio-registry/server/document-repository.mjs';
 import {createStudioMemoryPool} from '../../../../test/fixtures/studio-memory-pool.mjs';
 import {addDealer,createEmptyProject} from '../../../../packages/presentation/contracts/studio-model.mjs';
-import {normalizeRecordedSpeech,recordedSpeechForVideo,recordedSpeechIdentity} from '../../../../packages/presentation/contracts/recorded-speech.mjs';
+import {normalizeRecordedSpeech,RECORDED_SPEECH_AUTO_REVIEWER,recordedSpeechAutoApproved,recordedSpeechForVideo,recordedSpeechIdentity} from '../../../../packages/presentation/contracts/recorded-speech.mjs';
 import {mediaTimingSpeechIdentity} from '../../../../packages/presentation/contracts/media-timing.mjs';
 import {wrapNativePresentationRepository} from '../../lib/presentation-runtime-readiness.mjs';
 import {presentationCapabilitiesForVersion,PRESENTATION_CAPABILITY_VERSION_HEADER} from '../../../../packages/presentation/capability-contract.mjs';
@@ -22,6 +22,9 @@ const request=(body,headers={},target=path)=>new Request(origin+target,{method:'
 const selection={dealerId:'paow',lineId:'goodluck',language:'sv'};
 const stable=record=>{const {revision,updatedAt,...rest}=record;return rest;};
 
+const timingOf=declared=>({schemaVersion:1,mediaId:id,sha256,size:4096,
+  recordedSpeechIdentitySha256:declared?createHash('sha256').update(mediaTimingSpeechIdentity(declared)).digest('hex'):null,
+  video:{trackId:1,frameCount:72,fps:24,firstPtsUs:0,lastPtsUs:2958333,endUs:3000000},audio:[{trackId:2,firstPtsUs:0,endUs:3200000}],endUs:3200000,audioTailUs:200000});
 async function fixture({measured=true,speech=true,authorize}={}) {
   const pool=createStudioMemoryPool(),repository=createStudioRepository({pool,scope}),descriptors=[];
   await repository.initializeDocument('project',{value:addDealer(createEmptyProject(),'paow','PAOW'),actor:'Fixture'});
@@ -32,14 +35,12 @@ async function fixture({measured=true,speech=true,authorize}={}) {
     situation:speech?'goodluck':'',label:'Synthetic take',notes:'',playback:'once',...(speech?{recordedSpeech:declared}:{})};
   let record=(await repository.registerMedia({id,sha256,size:4096,contentType:'video/mp4',
     pathname:`croupier/media/dealers/paow/review/uploads/${id}/${sha256}.mp4`,classification},{actor:'Uploader'})).media;
-  if(measured)record=await repository.saveMediaTiming(id,{sha256,expectedRevision:record.revision,actor:'Inspector',mediaTiming:{schemaVersion:1,mediaId:id,sha256,size:4096,
-    recordedSpeechIdentitySha256:speech?createHash('sha256').update(mediaTimingSpeechIdentity(declared)).digest('hex'):null,
-    video:{trackId:1,frameCount:72,fps:24,firstPtsUs:0,lastPtsUs:2958333,endUs:3000000},audio:[{trackId:2,firstPtsUs:0,endUs:3200000}],endUs:3200000,audioTailUs:200000}});
+  if(measured)record=await repository.saveMediaTiming(id,{sha256,expectedRevision:record.revision,actor:'Inspector',mediaTiming:timingOf(speech?declared:null)});
   // The real readiness wrapper probes a synthetic runtime before SQL admission.
   const native=wrapNativePresentationRepository(repository,{env:{CROUPIER_BACKEND_ORIGIN:'https://render.fixture.invalid'},
     fetchImpl:async(_url,init)=>Response.json(presentationCapabilitiesForVersion(Number(init.headers[PRESENTATION_CAPABILITY_VERSION_HEADER])))});
   const api=createStudioMediaApi({repository:native,config,authorize:authorize??(async()=>({user:'Jakob',role:'admin',scope})),
-    videoRegistry:async()=>({videos:await repository.listMedia()}),
+    videoRegistry:async()=>({videos:await repository.listMedia()}),inspectMediaTiming:async()=>timingOf(speech?declared:null),
     mutationTransaction:async(work,descriptor)=>{descriptors.push(structuredClone(descriptor));return native.withMutationContext(work,descriptor.presentationMutation);}});
   const body=verdict=>({id,sha256,...selection,expectedIdentity:speech?recordedSpeechIdentity(declared):null,verdict});
   return {pool,repository,api,record,descriptors,body};
@@ -154,6 +155,58 @@ test('ordinary classification can keep or clear a review but never mint or reatt
   saved=await f.repository.getMedia(id);
   assert.deepEqual(saved.classification.recordedSpeech.review,{status:'pending'});
   assert.deepEqual(saved.mediaTiming,f.record.mediaTiming);
+});
+
+// Talkedjans automatik (Jakob 7 nov 2026): Mät speltid godkänner en ny bakad tagning i samma transaktion.
+const measure=(f,record)=>f.api.handle(request({id,sha256,expectedRevision:record.revision},{},'/admin-app/api/videos/measure-timing'));
+
+test('the first measurement of a baked take approves it automatically as Talkedjan, in the same transaction',async()=>{
+  const f=await fixture({measured:false}),audits=f.pool.snapshot().audits.length,started=Date.now();
+  const response=await measure(f,f.record);
+  assert.equal(response.status,200);
+  const saved=await f.repository.getMedia(id),payload=await response.json(),speech=saved.classification.recordedSpeech;
+  assert.deepEqual(payload.media,saved);
+  assert.equal(speech.source.status,'verified-embedded-av');assert.equal(speech.source.by,'Jakob');
+  assert.equal(speech.review.status,'approved');assert.equal(speech.review.by,RECORDED_SPEECH_AUTO_REVIEWER);
+  assert.ok(Date.parse(speech.review.at)>=started);
+  assert.deepEqual(speech.review.identity,recordedSpeechIdentity(speech));
+  assert.ok(recordedSpeechAutoApproved(speech));
+  assert.ok(recordedSpeechForVideo(saved,selection),'the take is playable without a click');
+  const audit=f.pool.snapshot().audits.slice(audits);
+  assert.deepEqual(audit.map(row=>[row.action,row.actor]),[['classify_media','Jakob'],['classify_media','Jakob']],'timing and review, both by the signed-in actor');
+  assert.equal(f.descriptors.length,1,'one mutation');
+});
+
+test('a later measurement never approves a take a person has judged or cleared',async()=>{
+  const f=await fixture({measured:false});
+  assert.equal((await measure(f,f.record)).status,200);
+  // Ta bort bedömning: pending again with a verified source; a new measurement leaves it pending.
+  assert.equal((await f.api.handle(request(f.body(null)))).status,200);
+  let saved=await f.repository.getMedia(id);
+  assert.equal((await measure(f,saved)).status,200);
+  saved=await f.repository.getMedia(id);
+  assert.equal(saved.classification.recordedSpeech.review.status,'pending');
+  // Underkänn: a new measurement keeps the rejection.
+  assert.equal((await f.api.handle(request(f.body('rejected')))).status,200);
+  saved=await f.repository.getMedia(id);
+  assert.equal((await measure(f,saved)).status,200);
+  saved=await f.repository.getMedia(id);
+  assert.equal(saved.classification.recordedSpeech.review.status,'rejected');assert.equal(saved.classification.recordedSpeech.review.by,'Jakob');
+  // A clip without a speech receipt (a hand upload to a slot) is measured and nothing is approved.
+  const idle=await fixture({measured:false,speech:false});
+  assert.equal((await measure(idle,idle.record)).status,200);
+  assert.equal((await idle.repository.getMedia(id)).classification.recordedSpeech,undefined);
+});
+
+test('the automatic writer only approves a pending baked take and cannot reject or reattribute',async()=>{
+  const f=await fixture(),current=await f.repository.getMedia(id),identity=recordedSpeechIdentity(current.classification.recordedSpeech);
+  const write=options=>f.repository.transaction(()=>f.repository.reviewRecordedSpeech(id,{sha256,expectedRevision:current.revision,expectedIdentity:identity,actor:'Jakob',...options}));
+  await assert.rejects(write({verdict:'rejected',automatic:true}),error=>error.code==='studio_invalid_request');
+  await assert.rejects(write({verdict:'approved',automatic:'yes'}),error=>error.code==='studio_invalid_request');
+  assert.equal((await write({verdict:'approved',automatic:true})).classification.recordedSpeech.review.by,RECORDED_SPEECH_AUTO_REVIEWER);
+  const approved=await f.repository.getMedia(id);
+  await assert.rejects(f.repository.transaction(()=>f.repository.reviewRecordedSpeech(id,{sha256,expectedRevision:approved.revision,expectedIdentity:identity,
+    actor:'Jakob',verdict:'approved',automatic:true})),error=>error.code==='studio_conflict','an existing verdict is never overwritten automatically');
 });
 
 function nextReviewRoute(api) {

@@ -99,7 +99,7 @@ test('omdirigeringarna: roten lokalt, den gamla adressen /skapa och Admins gamla
     for (const path of RETIRED_ADMIN_PATHS) assert.equal(redirectOf(redirects, `/studio/${path}`)?.to, `/admin-app/${path}`, path);
     for (const [path, to] of [['/studio/api/jobs/snabb', '/admin-app/api/jobs/snabb'], ['/studio/api/project', '/admin-app/api/project'],
       ['/studio/admin', '/admin-app/admin'], ['/studio/admin/dealers/paow', '/admin-app/admin/dealers/paow'], ['/studio/lobby', '/admin-app/lobby'],
-      ['/studio/partner/login', '/admin-app/partner/login'], ['/studio/assistant-widget.js', '/admin-app/assistant-widget.js'],
+      ['/studio/partner/login', '/admin-app/partner/login'],
       ['/studio/activity', '/admin-app/activity'], ['/studio/administration', '/admin-app/administration'], ['/studio/api', '/admin-app/api'],
       ['/studio/control/clips', '/admin-app/control/clips'], ['/studio/login', '/admin-app/login']]) {
       assert.equal(redirectOf(redirects, path)?.to, to, path);
