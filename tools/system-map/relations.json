@@ -1013,7 +1013,7 @@
         },
         {
           "id": "skapa",
-          "label": "Videostudion /skapa",
+          "label": "/skapa: Ny dealer",
           "place": "Vercel · apps/video-studio",
           "col": 0,
           "row": 1
@@ -1179,7 +1179,7 @@
           "target": "neon",
           "kind": "SQL",
           "label": "Kontrollerar Admin-sessionen",
-          "explanation": "På webben skapar videostudion en liten pool mot spel-databasen och kontrollerar bo_jwt eller lab_session med Studios delade sessionskontroll. Den läser bara konto, roll och epok; inga register skrivs.",
+          "explanation": "På webben skapar /skapa-appen en liten pool mot spel-databasen och kontrollerar bo_jwt eller lab_session med Studios delade sessionskontroll. Den läser bara konto, roll och epok; inga register skrivs.",
           "conditional": false,
           "evidence": [
             {
@@ -1198,7 +1198,7 @@
           "target": "blob",
           "kind": "Media",
           "label": "Utkast under croupier/skapa/",
-          "explanation": "Videostudion läser och skriver bara sitt eget prefix i det privata lagret: koordinatfiler med etag, ett medieindex och oföränderliga mediebytes. Produktens sökvägskontrakt godtar inte prefixet, så Studio och spelmotorn når aldrig objekten.",
+          "explanation": "Appens lager (lib/storage, som snabblägets Runway-steg i Studio-workern använder) läser och skriver bara sitt eget prefix i det privata lagret: koordinatutkast med etag, ett medieindex och oföränderliga mediebytes. På Vercel läser bara medievägen där sedan den manuella studion togs bort. Produktens sökvägskontrakt godtar inte prefixet, så Studio och spelmotorn når aldrig objekten.",
           "conditional": false,
           "evidence": [
             {
@@ -1295,7 +1295,7 @@
             }
           ]
         },
-        {"id": "skapa-studio-jobs", "source": "skapa", "target": "studio", "kind": "HTTP", "label": "Köar jobb via /studio/api/jobs", "explanation": "Sidan Ny dealer (/skapa/snabb, kort adress /snabb) köar snabbjobbet hos Studio med Admin-sessionen. Studio kontrollerar roll, scope och ursprung; videostudion skriver ingen kö själv.", "conditional": false, "evidence": [{"path": "apps/video-studio/lib/snabb/client.mjs", "match": "export const SNABB_URL = '/studio/api/jobs/snabb';"}, {"path": "apps/video-studio/lib/snabb/client.mjs", "match": "return chainOf(await call(fetchImpl, SNABB_URL, { method: 'POST', body, signal }));", "symbol": "createSnabbChain"}]},
+        {"id": "skapa-studio-jobs", "source": "skapa", "target": "studio", "kind": "HTTP", "label": "Köar jobb via /studio/api/jobs", "explanation": "Sidan Ny dealer (/skapa/snabb, kort adress /snabb) köar snabbjobbet hos Studio med Admin-sessionen. Studio kontrollerar roll, scope och ursprung; /skapa skriver ingen kö själv.", "conditional": false, "evidence": [{"path": "apps/video-studio/lib/snabb/client.mjs", "match": "export const SNABB_URL = '/studio/api/jobs/snabb';"}, {"path": "apps/video-studio/lib/snabb/client.mjs", "match": "return chainOf(await call(fetchImpl, SNABB_URL, { method: 'POST', body, signal }));", "symbol": "createSnabbChain"}]},
         {"id": "studio-jobs-neon", "source": "studio", "target": "neon", "kind": "SQL", "label": "Köar jobb i studio_jobs", "explanation": "Studio-API:t lägger jobbet i kön croupier_studio.studio_jobs (Studio 025) med approllen. Approllen ändrar aldrig status; en avbrytning är en egen rad.", "conditional": false, "evidence": [{"path": "apps/studio/lib/studio-jobs-store.mjs", "match": "const inserted = await query(client, `/* studio-jobs:enqueue */ INSERT INTO croupier_studio.studio_jobs"}]},
         {"id": "worker-neon", "source": "worker", "target": "neon", "kind": "SQL", "label": "Hämtar jobb ur kön", "explanation": "Workern tar det äldsta köade jobbet av en typ den kör med FOR UPDATE SKIP LOCKED och markerar det running i samma sats. Workerns egen roll får bara läsa och uppdatera kön.", "conditional": false, "evidence": [{"path": "services/studio-worker/lib/queue.mjs", "match": "const { rows } = await query(`/* studio-worker:claim */ WITH next AS (", "symbol": "claim"}, {"path": "services/studio-worker/lib/queue.mjs", "match": "ORDER BY j.available_at, j.created_at, j.id LIMIT 1 FOR UPDATE OF j SKIP LOCKED)"}]},
         {"id": "worker-blob", "source": "worker", "target": "blob", "kind": "Media", "label": "Journal och filer under croupier/jobs/", "explanation": "Varje jobb skriver journal, PAKET.md och artefakter i sin egen mapp i det privata lagret. Inget där är produktens material; Studio och spelmotorn publicerar eller spelar aldrig upp det.", "conditional": false, "evidence": [{"path": "services/studio-worker/main.mjs", "match": "const blob = createStudioJobBlob({ env: config.blobEnv, client });"}, {"path": "services/studio-worker/lib/journal.mjs", "match": "await blob.put(studioJobBlobKey(job.id, STUDIO_JOB_PACKAGE), packageText(state, kindLabel), { contentType: 'text/markdown; charset=utf-8' });"}]},
@@ -1829,7 +1829,7 @@
           "row": 2
         },
         {"id": "web", "label": "Spelstart", "place": "apps/web", "col": 1, "row": 0},
-        {"id": "skapa", "label": "Videostudion", "place": "apps/video-studio", "col": 3, "row": 0},
+        {"id": "skapa", "label": "/skapa (Ny dealer)", "place": "apps/video-studio", "col": 3, "row": 0},
         {"id": "worker", "label": "Studio-workern", "place": "services/studio-worker", "col": 3, "row": 2},
         {"id": "navigation", "label": "Adresser och spelstart", "place": "packages/navigation", "col": 0, "row": 3},
         {"id": "rng", "label": "Spelslump", "place": "packages/game-rng", "col": 2, "row": 3}
@@ -1988,8 +1988,8 @@
         {"id": "web-navigation", "source": "web", "target": "navigation", "kind": "Import", "label": "Spelstartens adresser", "explanation": "Webbens spelstart läser godkända spel, inloggningsmål och bolagsingång ur det gemensamma navigationspaketet.", "conditional": false, "evidence": [{"path": "apps/web/lib/server-ui.mjs", "match": "import {gameEntryEnabled, approvedGameQuery, playerLoginDestination, requestedGame, rouletteDocumentPath, GAME_START_PATHS} from '../../../packages/navigation/game-entry.mjs';"}]},
         {"id": "studio-navigation", "source": "studio", "target": "navigation", "kind": "Import", "label": "Ytornas adresser", "explanation": "Studio använder samma paket för Admins och Partnerportalens adresser och bolagens slug.", "conditional": false, "evidence": [{"path": "apps/studio/lib/operator-admin-api.mjs", "match": "import { workspaceSurfacePath } from '../../../packages/navigation/workspace-surfaces.mjs';"}]},
         {"id": "engine-rng", "source": "engine", "target": "rng", "kind": "Import", "label": "All spelavgörande slump", "explanation": "Spelens slumpport tar sko, blandning och rouletteutfall ur game-rng i läget secure (Nodes CSPRNG) med kvitto per dragning. Kärnan får slumpen genom porten, aldrig direkt.", "conditional": false, "evidence": [{"path": "services/game/games/secure-random.mjs", "match": "import { RNG_VERSION, createRng, receiptOf, verifyJournal } from '../../../packages/game-rng/index.mjs';"}]},
-        {"id": "skapa-access", "source": "skapa", "target": "access", "kind": "Import", "label": "Samma Admin-session", "explanation": "Videostudion kontrollerar Admin-sessionen med Studios behörighetsfactory och släpper bara in rollen admin.", "conditional": false, "evidence": [{"path": "apps/video-studio/lib/auth/admin-session.mjs", "match": "import { createStudioNativeAuth } from '../../../../packages/studio-access/studio-native-auth.mjs';"}]},
-        {"id": "skapa-storage", "source": "skapa", "target": "storage", "kind": "Import", "label": "Läser konto och roll", "explanation": "Sessionskontrollen använder lagringskärnan mot spel-databasen; videostudion skriver inga register.", "conditional": false, "evidence": [{"path": "apps/video-studio/lib/auth/admin-session.mjs", "match": "import { createPostgresStore, validateGameConnection } from '../../../../packages/storage/server/postgres-store.mjs';"}]},
+        {"id": "skapa-access", "source": "skapa", "target": "access", "kind": "Import", "label": "Samma Admin-session", "explanation": "/skapa kontrollerar Admin-sessionen med Studios behörighetsfactory och släpper bara in rollen admin.", "conditional": false, "evidence": [{"path": "apps/video-studio/lib/auth/admin-session.mjs", "match": "import { createStudioNativeAuth } from '../../../../packages/studio-access/studio-native-auth.mjs';"}]},
+        {"id": "skapa-storage", "source": "skapa", "target": "storage", "kind": "Import", "label": "Läser konto och roll", "explanation": "Sessionskontrollen använder lagringskärnan mot spel-databasen; /skapa skriver inga register.", "conditional": false, "evidence": [{"path": "apps/video-studio/lib/auth/admin-session.mjs", "match": "import { createPostgresStore, validateGameConnection } from '../../../../packages/storage/server/postgres-store.mjs';"}]},
         {"id": "worker-registry", "source": "worker", "target": "registry", "kind": "Import", "label": "Jobbkontrakt och jobbens Blob", "explanation": "Workern delar jobbkontraktet och Blob-nycklarna under croupier/jobs/ med Studio-API:t.", "conditional": false, "evidence": [{"path": "services/studio-worker/main.mjs", "match": "import { createStudioJobBlob } from '../../packages/studio-registry/server/studio-job-blob.mjs';"}]}
       ],
       "defaultEdge": "studio-access"

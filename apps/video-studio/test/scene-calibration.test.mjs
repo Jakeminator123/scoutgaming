@@ -12,7 +12,7 @@ import { stageGeometry } from '../../../packages/presentation/compositor/geometr
 import { validateCompositionSettings, defaultCompositionSettings } from '../../../packages/presentation/contracts/composition-settings.mjs';
 import { INHERITED_FILM_BANK_ID, registeredFilmedProfileById } from '../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 
-const read = path => JSON.parse(readFileSync(fileURLToPath(new URL(`../coordinates/${path}.json`, import.meta.url)), 'utf8'));
+const read = path => JSON.parse(readFileSync(fileURLToPath(new URL(`./fixtures/studio-root/coordinates/${path}.json`, import.meta.url)), 'utf8'));
 const near = (actual, expected, message, epsilon = 1e-6) => assert.ok(Math.abs(actual - expected) < epsilon, `${message}: ${actual} ≠ ${expected}`);
 
 test('plats → dealerns position: dator 1–7, mobilens tre platser runt position 4', () => {

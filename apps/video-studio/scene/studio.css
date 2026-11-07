@@ -1,6 +1,7 @@
-/* Studions stil efter den godkända designen (Dealer Studio, Main.dc.html). Alla värden som går att
-   byta står som --vs-* här; komponenterna läser bara variablerna. Kontrast: text #ECE7DC och dämpad
-   #A3B3AB mot panelerna klarar 4,5:1, mässing #D1AE6A är fyllning med mörk text (#1A140A). */
+/* Tokens för /skapa (Ny dealer och exportläget). Alla värden som går att byta står som --vs-* här;
+   komponenterna läser bara variablerna. Kontrast: text #ECE7DC och dämpad #A3B3AB mot panelerna klarar
+   4,5:1, mässing #D1AE6A är fyllning med mörk text (#1A140A). Samma tokens speglas i packages/ui/tokens.css
+   (tillvalstemat skapa). */
 :root {
   --vs-bg: #0D1714; --vs-panel: #101C18; --vs-panel-2: #13211D; --vs-panel-3: #192B26; --vs-line: #2A3D37; --vs-line-soft: #22332E;
   --vs-text: #ECE7DC; --vs-muted: #A3B3AB; --vs-faint: #8A9C95; --vs-brass: #D1AE6A; --vs-brass-hover: #E6C98C; --vs-on-brass: #1A140A;
@@ -9,167 +10,20 @@
   --vs-font-text: var(--font-manrope, Manrope), system-ui, -apple-system, "Segoe UI", sans-serif;
   --vs-font-mono: var(--font-jetbrains, "JetBrains Mono"), ui-monospace, Consolas, monospace;
   --vs-font-logo: var(--font-playfair, "Playfair Display"), Georgia, serif;
-  --vs-radius: 8px; --vs-radius-lg: 12px; --vs-control: 40px; --vs-left: 280px; --vs-right: 320px; --vs-track-label: 74px;
+  --vs-radius: 8px; --vs-radius-lg: 12px; --vs-control: 40px;
   --vs-scene-empty: #16241F;
-  --vs-guide: #80e8c5; --vs-guide-text: #ECE7DC; --vs-mark-card: #D1AE6A; --vs-mark-bet: #ECE7DC; --vs-mark-dealer: #7FB0D9;
-  --vs-mark-position: #ff9ad5; --vs-mark-chair: #9db4ff; --vs-contact: #D1AE6A;
-  --vs-tone-vila: #1E3A31; --vs-tone-vila-line: #2F5546; --vs-tone-giv: #3A3222; --vs-tone-giv-line: #5C4D2E;
-  --vs-tone-vand: #3A2626; --vs-tone-vand-line: #5A3A3A; --vs-tone-tal: #232A42; --vs-tone-tal-line: #3A4466; --vs-tone-scen: #2C2C2C; --vs-tone-scen-line: #4A4A4A;
 }
-body:has(.vs-studio) { background: var(--vs-bg); }
-.vs-studio { min-height: 100vh; display: flex; flex-direction: column; background: var(--vs-bg); color: var(--vs-text); font-family: var(--vs-font-text); font-size: 14px; }
-.vs-studio :focus-visible { outline: 2px solid var(--vs-focus); outline-offset: 2px; }
-.vs-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.vs-mono { font-family: var(--vs-font-mono); }
-.vs-muted { color: var(--vs-muted); }
-.vs-faint { color: var(--vs-faint); }
-.vs-grow { flex: 1 1 auto; }
-.vs-small-text { font-size: 12px; }
-.vs-eyebrow { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--vs-muted); }
 .vs-note { font-size: 12px; color: var(--vs-muted); margin: 4px 0; line-height: 1.5; }
 .vs-note[data-error] { color: var(--vs-danger); }
-.vs-empty { font-size: 13px; color: var(--vs-muted); margin: 6px 0; }
-
-/* Översta raden */
-.vs-topbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding: 12px 20px; border-bottom: 1px solid var(--vs-line); background: var(--vs-panel); }
-.vs-logo { display: flex; align-items: center; gap: 10px; color: var(--vs-brass); text-decoration: none; }
-.vs-logo span { font-family: var(--vs-font-logo); font-size: 21px; font-weight: 700; letter-spacing: .01em; color: var(--vs-text); }
-.vs-scene-picker { display: flex; align-items: center; gap: 8px; min-height: var(--vs-control); padding: 0 6px 0 14px; border-radius: var(--vs-radius); border: 1px solid var(--vs-line); background: var(--vs-panel-2); }
-.vs-scene-picker select { background: transparent; color: var(--vs-text); border: 0; font-family: var(--vs-font-mono); font-size: 13px; min-height: 36px; }
-.vs-scene-picker select option { background: var(--vs-panel-2); }
-.vs-segmented { display: inline-flex; padding: 3px; gap: 3px; border-radius: 9px; background: var(--vs-panel-2); border: 1px solid var(--vs-line); }
-.vs-segmented button { min-height: 34px; padding: 0 14px; border-radius: 6px; border: 0; background: transparent; color: var(--vs-muted); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
-.vs-segmented button[aria-pressed="true"] { background: var(--vs-brass); color: var(--vs-on-brass); }
 .vs-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--vs-control); padding: 0 14px; border-radius: var(--vs-radius); border: 1px solid var(--vs-line); background: var(--vs-panel-2); color: var(--vs-text); font: inherit; font-size: 14px; font-weight: 600; text-decoration: none; cursor: pointer; }
 .vs-btn:hover { border-color: var(--vs-brass-line); }
-.vs-btn[aria-pressed="true"] { border-color: var(--vs-brass); }
 .vs-btn:disabled { opacity: .55; cursor: default; }
-.vs-btn-outline { border-color: var(--vs-brass); color: var(--vs-brass); background: transparent; }
 .vs-btn-brass { border: 0; background: var(--vs-brass); color: var(--vs-on-brass); font-weight: 700; }
 .vs-btn-brass:hover { background: var(--vs-brass-hover); }
-.vs-btn-wide { width: 100%; min-height: 44px; }
-.vs-btn-small { min-height: 34px; padding: 0 10px; font-size: 13px; }
-.vs-status-local { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--vs-muted); }
-.vs-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--vs-live); }
-.vs-pill { font-size: 13px; color: var(--vs-muted); padding: 6px 10px; border: 1px solid var(--vs-line); border-radius: 999px; }
 
-/* Tre kolumner */
-.vs-body { display: grid; grid-template-columns: var(--vs-left) minmax(0, 1fr) var(--vs-right); flex: 1 1 auto; min-height: 0; }
-@media (max-width: 1180px) { .vs-body { grid-template-columns: minmax(0, 1fr); } .vs-library, .vs-inspector { border: 0; border-top: 1px solid var(--vs-line); } .vs-library { order: 2; } .vs-inspector { order: 3; } }
-.vs-library { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-right: 1px solid var(--vs-line); background: var(--vs-panel); min-width: 0; }
-.vs-main { display: flex; flex-direction: column; gap: 14px; padding: 16px; min-width: 0; }
-.vs-inspector { display: flex; flex-direction: column; gap: 16px; padding: 16px; border-left: 1px solid var(--vs-line); background: var(--vs-panel); min-width: 0; }
-
-/* Bibliotek */
-.vs-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
-.vs-tab { min-height: 34px; padding: 0 10px; border-radius: 6px; border: 1px solid transparent; background: transparent; color: var(--vs-muted); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
-.vs-tab[aria-selected="true"] { background: var(--vs-selected); border-color: #3B554C; color: var(--vs-text); }
-.vs-cards { display: flex; flex-direction: column; gap: 8px; }
-.vs-card { display: flex; gap: 12px; align-items: center; width: 100%; text-align: left; padding: 10px; border-radius: 10px; border: 1px solid var(--vs-line); background: var(--vs-panel-2); color: var(--vs-text); font: inherit; cursor: pointer; }
-.vs-card[aria-pressed="true"] { background: var(--vs-panel-3); border-color: var(--vs-brass); }
-.vs-card:disabled { opacity: .6; cursor: default; }
-.vs-card-none { min-height: 44px; }
-.vs-thumb { flex: 0 0 auto; width: 56px; height: 40px; border-radius: 6px; border: 1px solid var(--vs-line); background: repeating-conic-gradient(#1a2a25 0 25%, #14231e 0 50%) 0 0 / 10px 10px; overflow: hidden; }
-.vs-thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
-.vs-card-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.vs-card-title { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.vs-card-meta { font-size: 12px; color: var(--vs-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.vs-card-tags { display: flex; gap: 6px; align-items: center; }
-.vs-v3 { font-size: 11px; font-weight: 700; color: var(--vs-brass); border: 1px solid var(--vs-brass-line); border-radius: 4px; padding: 1px 5px; }
-.vs-card-status { font-size: 11px; color: var(--vs-info); }
-.vs-card-status[data-status="ok"] { color: var(--vs-ok); }
-.vs-card-status[data-status="missing"], .vs-card-status[data-status="unknown"] { color: var(--vs-warn); }
-.vs-card-status[data-status="sha-mismatch"], .vs-card-status[data-status="source-missing"], .vs-card-status[data-status="error"] { color: var(--vs-danger); }
-.vs-new { display: flex; align-items: center; justify-content: center; min-height: 44px; border-radius: 10px; border: 1px dashed #3B554C; color: var(--vs-brass); font-size: 14px; font-weight: 600; text-decoration: none; }
-
-/* Scen */
-.vs-stage-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; font-size: 13px; }
-.vs-stage { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: var(--vs-radius-lg); overflow: hidden; background: var(--vs-scene-empty); border: 1px solid var(--vs-line); }
-.vs-stage[data-layout="mobile"] { aspect-ratio: 9 / 16; width: auto; height: min(72vh, 760px); margin: 0 auto; border-radius: 18px; }
+/* Scenen (exportläget): bilderna tar inga pekare, så panoreringens egen yta under fotot och klickytorna lyssnar. */
 .vs-scene-svg { display: block; width: 100%; height: 100%; user-select: none; }
 .vs-scene-svg image { pointer-events: none; }
-.vs-event-playing { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); padding: 4px 10px; border-radius: 999px; background: rgba(13, 23, 20, .82); border: 1px solid var(--vs-brass-line); color: var(--vs-text); font-size: 12px; pointer-events: none; }
-.vs-layers { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.vs-layer { display: flex; align-items: center; gap: 8px; padding: 4px 10px 4px 4px; border-radius: 10px; border: 1px solid var(--vs-line); background: var(--vs-panel-2); }
-.vs-layer[data-hidden] { opacity: .5; }
-.vs-layer[data-selected] { border-color: var(--vs-brass); }
-.vs-layer[data-empty] { opacity: .7; }
-.vs-layer-eye { width: 36px; height: 36px; border-radius: 8px; border: 0; background: var(--vs-panel-3); color: var(--vs-text); display: flex; align-items: center; justify-content: center; cursor: pointer; }
-span.vs-layer-eye { cursor: default; }
-.vs-layer-text { display: flex; flex-direction: column; align-items: flex-start; border: 0; background: transparent; color: var(--vs-text); font: inherit; font-size: 13px; font-weight: 600; padding: 0; cursor: pointer; min-height: 36px; justify-content: center; }
-.vs-layer-text .vs-mono { font-size: 11px; font-weight: 400; }
-.vs-check { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--vs-muted); min-height: var(--vs-control); }
-.vs-check input { width: 18px; height: 18px; accent-color: var(--vs-brass); }
-
-/* Tidslinje */
-.vs-timeline { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border-radius: var(--vs-radius-lg); border: 1px solid var(--vs-line); background: var(--vs-panel-2); }
-.vs-timeline-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.vs-play { width: 40px; height: 40px; border-radius: 50%; border: 0; background: var(--vs-brass); color: var(--vs-on-brass); display: flex; align-items: center; justify-content: center; cursor: pointer; }
-.vs-play:disabled { opacity: .5; cursor: default; }
-.vs-timeline-title { font-size: 14px; font-weight: 600; }
-.vs-ruler { position: relative; height: 14px; margin-left: var(--vs-track-label); font-size: 11px; color: var(--vs-faint); }
-.vs-ruler span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
-.vs-ruler span:first-child { transform: none; }
-.vs-tracks { position: relative; display: flex; flex-direction: column; gap: 6px; }
-.vs-track-row { display: flex; align-items: center; gap: 8px; }
-.vs-track-label { flex: 0 0 calc(var(--vs-track-label) - 8px); font-size: 12px; color: var(--vs-muted); }
-.vs-track { position: relative; flex: 1 1 auto; height: 40px; margin: 0; padding: 0; list-style: none; min-width: 0; }
-.vs-track-thin { height: 26px; border-radius: 6px; background: var(--vs-panel); border: 1px solid var(--vs-line-soft); }
-.vs-track-empty { position: absolute; inset: 0; display: flex; align-items: center; padding: 0 8px; font-size: 12px; color: var(--vs-muted); }
-.vs-block { position: absolute; top: 0; bottom: 0; padding-right: 3px; box-sizing: border-box; min-width: 3px; }
-.vs-block button { width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: center; text-align: left; overflow: hidden; border-radius: 6px; border: 1px solid var(--vs-tone-giv-line); background: var(--vs-tone-giv); color: var(--vs-text); font: inherit; padding: 2px 6px; cursor: pointer; }
-.vs-block[data-tone="vila"] button { background: var(--vs-tone-vila); border-color: var(--vs-tone-vila-line); }
-.vs-block[data-tone="vand"] button { background: var(--vs-tone-vand); border-color: var(--vs-tone-vand-line); }
-.vs-block[data-tone="tal"] button { background: var(--vs-tone-tal); border-color: var(--vs-tone-tal-line); }
-.vs-block[data-tone="scen"] button { background: var(--vs-tone-scen); border-color: var(--vs-tone-scen-line); }
-.vs-block[data-active] button { outline: 2px solid var(--vs-brass); outline-offset: -2px; }
-.vs-block-label { font-size: 11px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.vs-block-pose { font-size: 10px; color: var(--vs-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.vs-event-chip { position: absolute; top: 3px; padding: 2px 8px; border-radius: 4px; background: var(--vs-warn-bg); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.vs-playhead { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--vs-brass); pointer-events: none; }
-.vs-scrub { width: calc(100% - var(--vs-track-label)); margin-left: var(--vs-track-label); accent-color: var(--vs-brass); }
-.vs-warnings { margin: 0; padding-left: 18px; }
-
-/* Händelser */
-.vs-events { border-radius: var(--vs-radius-lg); border: 1px solid var(--vs-line); background: var(--vs-panel-2); padding: 10px 14px; }
-.vs-events summary { cursor: pointer; font-size: 14px; font-weight: 600; min-height: 28px; display: flex; align-items: center; }
-.vs-events .vs-actions { margin: 10px 0; }
-.vs-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: end; }
-
-/* Inspektör */
-.vs-inspector-head { display: flex; flex-direction: column; gap: 4px; }
-.vs-inspector-title { font-size: 18px; font-weight: 700; }
-.vs-inspector-head .vs-mono { font-size: 12px; overflow-wrap: anywhere; }
-.vs-fieldset { margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.vs-fieldset legend { padding: 0; margin-bottom: 8px; font-size: 13px; font-weight: 700; }
-.vs-grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.vs-grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.vs-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--vs-muted); min-width: 0; }
-.vs-field input, .vs-field select { min-height: 36px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--vs-line); background: var(--vs-panel-2); color: var(--vs-text); font-family: var(--vs-font-mono); font-size: 13px; min-width: 0; }
-.vs-section { display: flex; flex-direction: column; gap: 8px; }
-.vs-section-head { display: flex; align-items: baseline; justify-content: space-between; font-size: 12px; }
-.vs-section-title { font-size: 13px; font-weight: 700; color: var(--vs-text); }
-.vs-seats { display: flex; flex-direction: column; gap: 4px; }
-.vs-seat { display: grid; grid-template-columns: 54px minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 6px; min-height: 36px; padding: 0 10px; border-radius: var(--vs-radius); border: 1px solid var(--vs-line-soft); background: transparent; color: var(--vs-text); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
-.vs-seat[aria-pressed="true"] { background: var(--vs-selected); border-color: var(--vs-brass); }
-.vs-seat-n { font-weight: 700; }
-.vs-seat-edit { margin-top: 4px; }
-.vs-seat-edit .vs-fieldset legend, .vs-section > .vs-fieldset legend { font-size: 12px; font-weight: 600; color: var(--vs-muted); margin-bottom: 4px; }
-.vs-box { display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: 10px; border: 1px solid var(--vs-line); background: var(--vs-panel-2); }
-.vs-box-title { font-size: 13px; font-weight: 700; }
-.vs-chips { display: flex; flex-wrap: wrap; gap: 6px; font-size: 12px; }
-.vs-chip { padding: 3px 8px; border-radius: 999px; background: var(--vs-warn-bg); color: var(--vs-warn); }
-.vs-chip[data-tone="ok"] { background: var(--vs-ok-bg); color: var(--vs-ok); }
-.vs-savebar { display: flex; flex-direction: column; gap: 6px; margin-top: auto; }
-.vs-path { font-size: 11px; overflow-wrap: anywhere; }
-.vs-missing { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.vs-missing-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
-.vs-missing-row .vs-path { flex: 1 1 100%; }
-.vs-table { width: 100%; border-collapse: collapse; font-size: 12px; }
-.vs-table th, .vs-table td { padding: 3px; text-align: left; border-bottom: 1px solid var(--vs-line-soft); font-weight: 500; }
-.vs-table td .vs-field input { width: 100%; min-height: 30px; }
-
-/* Lager i scenen */
 .vs-hotspot-box { overflow: visible; }
 .vs-hotspot { appearance: none; display: flex; align-items: end; justify-content: center; width: 100%; height: 100%; border: 1px solid transparent; border-radius: 15px; background: transparent; color: var(--vs-text); cursor: pointer; padding: 10px; }
 .vs-hotspot span { opacity: 0; white-space: nowrap; background: rgba(13, 23, 20, .86); border: 1px solid var(--vs-brass-line); border-radius: 999px; padding: 8px 14px; font: 15px var(--vs-font-text); }
@@ -180,86 +34,7 @@ span.vs-layer-eye { cursor: default; }
 .vs-room3d { width: 100%; height: 100%; background: #140c18; }
 .vs-room3d canvas { width: 100% !important; height: 100% !important; }
 .vs-layer-status { position: absolute; inset: 20% 10% auto; background: rgba(13, 23, 20, .92); color: var(--vs-text); border: 1px solid var(--vs-brass-line); padding: 14px; text-align: center; font-size: 18px; border-radius: 10px; }
-.vs-guides, .vs-guide-anchor, .vs-guide-cards { fill: none; }
-.vs-guide-anchor { stroke: var(--vs-brass); }
-.vs-guide-anchor text, .vs-guide-text, .vs-mark-label { fill: var(--vs-guide-text); stroke: rgba(13, 23, 20, .9); stroke-width: 3px; font: 600 14px var(--vs-font-mono); paint-order: stroke; }
-.vs-guide-outline { fill: none; stroke: var(--vs-guide); stroke-width: 1.5; stroke-dasharray: 8 8; }
-.vs-guide-plane { fill: none; stroke: #b6daca; stroke-width: 1.5; stroke-dasharray: 12 12; }
-.vs-guide-line { stroke: #b6daca; stroke-width: 1.2; stroke-dasharray: 6 10; }
-.vs-guide-contact { stroke: var(--vs-contact); stroke-width: 2; stroke-dasharray: 10 6; }
-.vs-mark-card { fill: rgba(209, 174, 106, .18); stroke: var(--vs-mark-card); stroke-width: 2; }
-.vs-mark-card[data-selected] { fill: var(--vs-brass); }
-.vs-mark-seat { stroke: var(--vs-mark-card); stroke-width: 2; }
-.vs-mark-bet { fill: none; stroke: var(--vs-mark-bet); stroke-width: 2; opacity: .85; }
-.vs-mark-dealer { fill: none; stroke: var(--vs-mark-dealer); stroke-width: 3; }
-.vs-mark-position { fill: var(--vs-mark-position); stroke: #000; stroke-width: 1; }
-.vs-mark-chair { fill: var(--vs-mark-chair); stroke: #000; stroke-width: 1; }
-.vs-mark-callout rect { fill: var(--vs-brass); }
-.vs-mark-callout text { fill: var(--vs-on-brass); font: 700 15px var(--vs-font-text); }
-.vs-handle { fill: rgba(209, 174, 106, .12); stroke: var(--vs-brass); stroke-width: 2; cursor: grab; touch-action: none; }
-.vs-handle-position { stroke: var(--vs-mark-position); }
-.vs-handle-body { fill: rgba(209, 174, 106, .04); stroke: var(--vs-brass); stroke-width: 2; stroke-dasharray: 10 6; cursor: move; touch-action: none; }
-.vs-handle:active, .vs-handle-body:active { cursor: grabbing; }
-
-/* Biblioteket: + Ny … öppnar genereringen dockad. */
-button.vs-new { width: 100%; background: transparent; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
-
-/* Tidslinjen: variant, poskedja, valt block och brott i kedjan (text och form, inte bara färg). */
-.vs-block-variant { margin-left: 6px; padding: 0 4px; border-radius: 4px; border: 1px solid var(--vs-brass-line); color: var(--vs-brass); font-size: 10px; font-weight: 500; }
-/* Fackvariant (klippkartans role: variant): ett chip i blocket, inte bara en färg. */
-.vs-block-role { margin-left: 6px; padding: 0 6px; border-radius: 999px; background: var(--vs-info); color: var(--vs-bg); font-size: 10px; font-weight: 700; }
-.vs-block[data-role="variant"] button { border-style: dashed; }
-.vs-chip[data-tone="variant"] { background: var(--vs-info); color: var(--vs-bg); font-weight: 700; }
-.vs-role-list { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 4px; font-size: 12px; }
-.vs-block[data-selected] button { box-shadow: inset 0 0 0 2px var(--vs-text); }
-.vs-block[data-break] button { border-left: 3px solid var(--vs-danger); }
-.vs-block-break { position: absolute; top: -7px; left: -6px; width: 16px; height: 16px; border-radius: 50%; background: var(--vs-danger); color: #2a0d0a; font: 700 11px/16px var(--vs-font-text); text-align: center; pointer-events: none; }
-.vs-chain-warning { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--vs-danger); color: var(--vs-danger); font-size: 12px; font-weight: 600; }
-.vs-chain-warning span { display: inline-flex; width: 16px; height: 16px; border-radius: 50%; background: var(--vs-danger); color: #2a0d0a; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; }
-.vs-timeline-chosen { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--vs-text); }
-
-/* Kalibrering dealer ↔ bord. */
-.vs-guide-deviation { stroke: var(--vs-mark-position); stroke-width: 2; stroke-dasharray: 4 4; fill: none; }
-.vs-deviation td, .vs-deviation th { white-space: nowrap; }
-.vs-deviation tr[data-worst] th, .vs-deviation tr[data-worst] td { color: var(--vs-warn); font-weight: 700; }
-
-/* Genereringen dockad (Generate.dc.html): egen kolumn på breda skärmar, annars ett ark över inspektören.
-   Panelens --sg-* (lime/ink) mappas här till studions tokens, så att den följer studion. */
-:root { --vs-dock: 540px; }
-.vs-dock {
-  --sg-bg: var(--vs-panel); --sg-surface: var(--vs-panel-2); --sg-surface-2: var(--vs-panel-3); --sg-border: var(--vs-line); --sg-strong: #3B554C;
-  --sg-field: var(--vs-panel-2); --sg-field-line: var(--vs-line); --sg-text: var(--vs-text); --sg-muted: var(--vs-muted); --sg-chip-text: var(--vs-text);
-  --sg-lime: var(--vs-brass); --sg-lime-hover: var(--vs-brass-hover); --sg-on-accent: var(--vs-on-brass); --sg-mark: var(--vs-focus);
-  --sg-accent-line: var(--vs-brass); --sg-accent-bg: var(--vs-selected); --sg-ok: var(--vs-ok); --sg-ok-bg: var(--vs-ok-bg);
-  --sg-warning: var(--vs-warn); --sg-warn-text: var(--vs-warn); --sg-warn-bg: var(--vs-warn-bg); --sg-info-bg: var(--vs-panel-2); --sg-info-text: var(--vs-text);
-  --sg-danger-bg: #3A2626; --sg-danger-text: var(--vs-danger); --sg-danger-line: #5A3A3A; --sg-disabled-bg: var(--vs-panel-3); --sg-disabled-text: var(--vs-faint);
-  --sg-font-body: var(--vs-font-text); --sg-font-mono: var(--vs-font-mono);
-  display: flex; flex-direction: column; gap: 12px; padding: 16px; min-width: 0; background: var(--vs-panel); border-left: 1px solid var(--vs-line); color: var(--vs-text);
-  position: sticky; top: 0; align-self: start; max-height: 100vh; overflow-y: auto; box-sizing: border-box;
-}
-.vs-dock :focus-visible { outline: 2px solid var(--vs-focus); outline-offset: 2px; }
-.vs-body[data-dock] { grid-template-columns: var(--vs-left) minmax(0, 1fr) var(--vs-right) var(--vs-dock); }
-@media (max-width: 1799px) {
-  .vs-body[data-dock] { grid-template-columns: var(--vs-left) minmax(0, 1fr) var(--vs-right); }
-  .vs-dock { position: fixed; top: 0; right: 0; bottom: 0; width: min(var(--vs-dock), 100vw); max-height: none; z-index: 30; box-shadow: -18px 0 40px rgba(0, 0, 0, .45); }
-}
-@media (max-width: 1180px) { .vs-body[data-dock] { grid-template-columns: minmax(0, 1fr); } }
-.vs-dock-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-.vs-dock-heading { display: flex; flex-direction: column; gap: 2px; }
-.vs-dock-heading h2 { margin: 0; font-size: 19px; font-weight: 700; }
-.vs-dock-close { flex: 0 0 auto; width: 44px; height: 44px; border-radius: var(--vs-radius); border: 1px solid var(--vs-line); background: transparent; color: var(--vs-text); display: flex; align-items: center; justify-content: center; cursor: pointer; }
-.vs-dock-close:hover { border-color: var(--vs-brass-line); }
-.vs-dock-context { display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: 10px; border: 1px solid var(--vs-line); background: var(--vs-panel-2); }
-.vs-dock-title { font-size: 16px; font-weight: 700; }
-.vs-dock-context .vs-segmented { align-self: flex-start; }
-.vs-dock-keyframes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
-.vs-dock-keyframes li { display: flex; justify-content: space-between; gap: 8px; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--vs-line-soft); background: var(--vs-panel); }
-.vs-dock-keyframes li .vs-mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--vs-muted); }
-.vs-dock-keyframes li[data-missing] { border-color: var(--vs-danger); }
-.vs-dock-keyframes li[data-missing] .vs-mono { color: var(--vs-danger); }
 
 /* Exportläge: bara scenen, inget UI-krom. */
 .vs-export { position: fixed; inset: 0 auto auto 0; overflow: hidden; background: #000; }
 html:has([data-export-mode]) body { margin: 0; overflow: hidden; background: #000; }
-html:has([data-chair-render]), html:has([data-chair-render]) body { background: transparent; }
-@media (prefers-reduced-motion: reduce) { .vs-studio * { transition: none !important; scroll-behavior: auto !important; } }

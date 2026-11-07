@@ -1,6 +1,6 @@
 // RUNWAY_API_KEY for the local video studio. Server only.
 //
-// Order (README §6, Jakob's VIDEO brief):
+// Order (README §8, Jakob's VIDEO brief):
 //   1. process.env
 //   2. apps/video-studio/.env.local
 //   3. the main checkout's .env.local, i.e. the parent of

@@ -1,4 +1,4 @@
-// Klippkartans blackjackfack för videostudion (README §1). Webbläsarsäker: inga fs-anrop.
+// Klippkartans blackjackfack för biblioteket i apps/video-studio (README §5). Webbläsarsäker: inga fs-anrop.
 //
 // Facken läses ur produktens kontrakt, inte ur en egen lista:
 //   packages/presentation/contracts/policies/studio-contract.json (events: id + situations)
@@ -11,7 +11,7 @@ import { parseClipFilename, clipPosesForVariant, clipVariantForPoses, CLIP_POSE_
 import { SPEECH_LINES } from '../../../../packages/presentation/contracts/speech-lines.mjs';
 import { NATIVE_ROOM_SPEECH_SLOTS } from '../../../../packages/presentation/contracts/native-room-game-budget.mjs';
 
-/** Allt i klippkartan räknas i hela bildrutor med 24 fps (dealerplanet, README §4). */
+/** Allt i klippkartan räknas i hela bildrutor med 24 fps (dealerplanet, README §6). */
 export const CLIPMAP_FPS = 24;
 export const POSES = Object.freeze(['VILA', 'REDO']);
 export { CLIP_POSE_VARIANTS };
@@ -28,7 +28,7 @@ const SPEECH_LABELS = Object.freeze({
   chatter1: 'Prat 1', chatter2: 'Prat 2', farewell: 'Avsked',
 });
 const SCENE_LABELS = Object.freeze({ enter: 'Dealer kommer in', exit: 'Dealer går ut' });
-// Klippkartans ordning (README §1): vila, skon, givar plats 1–7, dealerns kort, vändning, tal, helscen.
+// Klippkartans ordning (README §5): vila, skon, givar plats 1–7, dealerns kort, vändning, tal, helscen.
 const KIND_ORDER = Object.freeze({ idle: 0, shoe: 1, deal: 2, reveal: 3, speech: 4, scene: 5 });
 
 function kindOf(eventId, sourceType) {
@@ -140,7 +140,7 @@ export function clipMode(clip) {
 /**
  * Filnamn → fack, med produktens parseClipFilename. Bara fack som finns i klippkartan behålls.
  * `slotId` är satt när namnet pekar ut exakt ett fack, annars null. Filnamnet är bara ett
- * förslag; facket i dealerfilen avgör (README §1).
+ * förslag; facket i dealerfilen avgör (README §5).
  */
 export function slotForFilename(name, { path = '', type = 'video/mp4' } = {}) {
   const parsed = parseClipFilename(name, { path, type });

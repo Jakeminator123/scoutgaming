@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Kopierar varje mediapost i coordinates/**/*.json från sin källa ("<rot>:<sökväg>", rötterna i den
 // gitignorerade studio.local.json) till workspace/media/<path>, kontrollerar sha256 och skriver
-// workspace/media/index.json (README §3). En post utan källa ska redan ligga i workspace/media.
+// workspace/media/index.json (README §2). En post utan källa ska redan ligga i workspace/media.
 // Läser källmapparna, skriver aldrig dit. Inga nätverksanrop.
 //
 //   node scripts/import-media.mjs            importera och skriv index

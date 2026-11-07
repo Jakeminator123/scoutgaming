@@ -14,7 +14,7 @@ import { SOURCE_H, SOURCE_W } from '../../../packages/presentation/contracts/cli
 import { syntheticDealer } from '../../../test/fixtures/synthetic-dealer.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const palma = JSON.parse(readFileSync(join(root, 'coordinates', 'dealers', 'palma-man.json'), 'utf8'));
+const palma = JSON.parse(readFileSync(join(root, 'test', 'fixtures', 'studio-root', 'coordinates', 'dealers', 'palma-man.json'), 'utf8'));
 const even = value => 2 * Math.round(value / 2);
 
 test('produktens plan: stillbild 720, loop 540, högst 4 s', () => {

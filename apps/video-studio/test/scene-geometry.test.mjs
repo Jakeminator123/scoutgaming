@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { backgroundLayout, chairRect, dealerDrawRect, dealerPlacement, getTableGeometry, planeToScene, sceneToPlane, tableStripRect } from '../scene/geometry.mjs';
 
-const read = path => JSON.parse(readFileSync(fileURLToPath(new URL(`../coordinates/${path}.json`, import.meta.url)), 'utf8'));
+const read = path => JSON.parse(readFileSync(fileURLToPath(new URL(`./fixtures/studio-root/coordinates/${path}.json`, import.meta.url)), 'utf8'));
 const near = (actual, expected, message, epsilon = 1e-6) => assert.ok(Math.abs(actual - expected) < epsilon, `${message}: ${actual} ≠ ${expected}`);
 // Palmas Jakob-profil (lounge-dealers.ts) i studions dealerform.
 const jakob = { plane: { width: 1080, height: 1920, fps: 24 }, body: { crownY: 165, handY: 915, waistY: 814, cropHeight: 990 }, card: { width: 79, height: 106 }, lounge: { desktop: { scale: 1.22 } } };

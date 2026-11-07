@@ -9,7 +9,8 @@ import { fileURLToPath } from 'node:url';
 import { MANIFEST_SCHEMA, buildManifest, ffmpegArgs, framePlan } from '../lib/export/plan.mjs';
 import { readSceneBundle, viewSize } from '../lib/export/render.mjs';
 
-const root = fileURLToPath(new URL('..', import.meta.url));
+// Scenen och dess delar ligger som fixtur (test/fixtures/studio-root); readSceneBundle tar roten som argument.
+const root = fileURLToPath(new URL('./fixtures/studio-root/', import.meta.url));
 const sha = text => createHash('sha256').update(text).digest('hex');
 
 test('koordinatfilerna i manifestet har sha256 för exakt JSON-texten', async () => {

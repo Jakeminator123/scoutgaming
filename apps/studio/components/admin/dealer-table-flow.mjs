@@ -6,25 +6,29 @@ import { defaultLanguage, newLaneId, roomName, runQuickCreate } from '../../clie
 import { labUrl } from '../../lib/lab-url.mjs';
 import { ROOM_GAME_DEFAULTS } from '../../lib/rooms/room-game-config-client.mjs';
 import { companyHref } from './admin-companies.mjs';
-import { byName, isImage, layerAssetImage } from './admin-list-view.mjs';
+import { backgroundFitsBand } from '../../../../packages/presentation/contracts/scene-standard.mjs';
+import { byName, isImage, layerAssetImage, SMALL_BACKGROUND } from './admin-list-view.mjs';
 import { tableStop, tableWords } from './new-table-flow.mjs';
 
 // Sätt vid bord på dealerns sida: bolag och bakgrund ger en Standard 4-scen, och Nytt spelbords kedja
 // (room-quick-create.mjs) gör spelbordet, bolagets urval, spelinställningarna och publiceringen i ett steg på servern.
 export const DEALER_TABLE_STEPS = Object.freeze([['scen', 'Scen med standardbordet'], ['spelbord', 'Spelbord och publicering']]);
 
-/** Bakgrunderna som passar Standard 4, utan märkningen inom parentes i materialets namn. */
-export const standardBackgrounds = project => (project.layerAssets ?? []).filter(row => row.role === 'background' && isImage(row) && row.width === 1920 && row.height === 1080)
-  .map(row => ({ id: row.id, name: row.label.replace(/\s*\([^)]*\)\s*$/, '') || row.label, image: layerAssetImage(row.id) })).sort(byName);
+const backgroundImages = project => (project.layerAssets ?? []).filter(row => row.role === 'background' && isImage(row));
+const backgroundRow = row => ({ id: row.id, name: row.label.replace(/\s*\([^)]*\)\s*$/, '') || row.label, image: layerAssetImage(row.id) });
+/** Bakgrunderna som passar Standard 4 (minst 1920 × 1080: 16:9, 4:3-ramen eller ett panorama), utan märkningen inom parentes i materialets namn. */
+export const standardBackgrounds = project => backgroundImages(project).filter(backgroundFitsBand).map(backgroundRow).sort(byName);
+/** Bakgrundsbilderna som är för små för spelbilden, med etiketten som säger varför de inte går att välja. */
+export const smallBackgrounds = project => backgroundImages(project).filter(row => !backgroundFitsBand(row)).map(row => ({ ...backgroundRow(row), gap: SMALL_BACKGROUND })).sort(byName);
 
 /** Det som stoppar innan något har gjorts, som en mening. Servern prövar materialet igen när spelbordet skapas. */
-export function dealerTableHinder({ complete, standard, companies, backgrounds }) {
+export function dealerTableHinder({ complete, standard, companies, backgrounds, small = [] }) {
   if (!complete) return 'Dealern saknar klipp. Fyll klippkartan innan dealern sätts vid ett bord.';
   if (!standard) return 'Dealern har inget standardbord, eftersom den saknar filmbank.';
   if (standard.status === 'table-missing') return 'Standardbordet finns inte i materialet.';
   if (standard.status !== 'ready' || standard.placement?.method !== 'uppmätt') return 'Standardbordet är inte uppmätt för dealern.';
   if (!companies.length) return 'Det finns inget aktivt bolag.';
-  if (!backgrounds.length) return 'Det finns ingen bakgrund i 1920 × 1080 i materialet.';
+  if (!backgrounds.length) return small.length ? 'Bakgrunderna i materialet är för små för spelbilden (minst 1920 × 1080). Ladda upp en större under Material.' : 'Det finns ingen bakgrund i minst 1920 × 1080 i materialet.';
   return null;
 }
 
@@ -60,7 +64,7 @@ export function dealerTableView(state) {
 // coverageOf är utbytbar som i dealer-list.mjs: proven räknar inte klippbanken.
 export function createDealerTable({ dealerId, dealerLabel, fetchImpl = (input, init) => fetch(input, init), studio = createStudioClient({ fetchImpl }), rooms, newKey = () => crypto.randomUUID(),
   coverageOf = (project, inventory) => { try { return dealerCoverage(project, inventory, dealerId); } catch { return { complete: false }; } } }) {
-  let state = Object.freeze({ open: false, loading: false, loadError: '', workspace: null, standard: null, companies: [], backgrounds: [], hinder: null, choice: null, steps: {}, result: null, busy: false, changed: false, uncertain: false });
+  let state = Object.freeze({ open: false, loading: false, loadError: '', workspace: null, standard: null, companies: [], backgrounds: [], small: [], hinder: null, choice: null, steps: {}, result: null, busy: false, changed: false, uncertain: false });
   let memo = {}, chain = null, reading = null, languageChosen = false;
   const listeners = new Set();
   const set = next => { state = Object.freeze({ ...state, ...next }); for (const listener of listeners) listener(); };
@@ -85,10 +89,10 @@ export function createDealerTable({ dealerId, dealerLabel, fetchImpl = (input, i
       if (mine !== reading) return;
       const companies = workspace.catalog.administration.operators.filter(row => row.status === 'active' && !row.archivedAt).sort(byName);
       // Bolaget väljs aldrig åt användaren när det finns flera: ett snabbt tryck ska inte sätta dealern hos fel bolag.
-      const backgrounds = standardBackgrounds(workspace.project), operatorId = state.choice?.operatorId ?? (companies.length === 1 ? companies[0].id : '');
+      const backgrounds = standardBackgrounds(workspace.project), small = smallBackgrounds(workspace.project), operatorId = state.choice?.operatorId ?? (companies.length === 1 ? companies[0].id : '');
       const language = operatorId ? await defaultLanguage({ catalog: workspace.catalog, operatorId }, { fetchImpl, signal: mine.signal }) : ROOM_GAME_DEFAULTS.language;
       if (mine !== reading) return;
-      set({ loading: false, workspace, standard, companies, backgrounds, hinder: dealerTableHinder({ complete: coverageOf(workspace.project, workspace.inventory).complete === true, standard, companies, backgrounds }),
+      set({ loading: false, workspace, standard, companies, backgrounds, small, hinder: dealerTableHinder({ complete: coverageOf(workspace.project, workspace.inventory).complete === true, standard, companies, backgrounds, small }),
         choice: state.choice ?? { operatorId, backgroundId: '', language, limitPreset: ROOM_GAME_DEFAULTS.limitPreset, name: tableName(workspace.catalog, operatorId, dealerId, dealerLabel) } });
     } catch (error) { if (mine === reading && !mine.signal.aborted) set({ loading: false, loadError: error?.message || 'Uppgifterna kunde inte läsas.' }); }
   }

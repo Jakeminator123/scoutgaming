@@ -152,12 +152,13 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
     return scene.show.background?sceneHeadroom(scene.layout,{width:host.clientWidth,height:host.clientHeight},mountedAsset('background')):0;
   }
   function panApplies(){return Boolean(backgroundPan&&key&&!fullScene&&current?.background.enabled&&selected.get('background')===current.backgroundExperience?.backgroundId);}
-  // The client px the picture moves at a full look: the scene's travel through the canvas's object-fit: contain.
+  // The client px the picture moves at a full look: the scene's travel through the canvas's object-fit: contain. lookAround
+  // is the share a 16:9 picture moves sideways; a panorama's longer travel slows its spring by the ratio (background-pan.mjs).
   function panTravelPixels(){
-    const asset=mountedAsset('background');if(!compositor?.geometry||!asset||!backgroundPan)return {x:0,y:0};
+    const asset=mountedAsset('background');if(!compositor?.geometry||!asset||!backgroundPan)return {x:0,y:0,lookAround:0};
     const scene=compositionScene(),{dims}=compositor.geometry(scene),travel=backgroundTravel(backgroundRect(scene,asset,dims,null),dims,scene.layout,backgroundPan);
     const scale=Math.min(host.clientWidth/dims[0],host.clientHeight/dims[1]);
-    return Number.isFinite(scale)&&scale>0?{x:travel.x*scale,y:travel.y*scale}:{x:0,y:0};
+    return Number.isFinite(scale)&&scale>0?{x:travel.x*scale,y:travel.y*scale,lookAround:travel.lookAround*scale}:{x:0,y:0,lookAround:0};
   }
   function repaintPan(){movePanOverlay();if(raf===null)paintHeld();}
   // The seats and cards are DOM above the film: one variable moves them with the painted table (styles.css).

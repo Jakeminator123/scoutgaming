@@ -9,9 +9,11 @@ import './admin-companies.css';
 
 const STEP_CHIPS: Record<string, [Tone, string]> = { running: ['info', 'Pågår'], done: ['ok', 'Klart'], skipped: ['', 'Behövs inte'], stopped: ['warn', 'Hinder'] };
 
-export function Pick({ id, label, value, disabled, options, onChange }: { id: string; label: string; value: string; disabled: boolean; options: readonly (readonly [string, string])[]; onChange: (value: string) => void }) {
+/** Ett val: [värde, text] eller [värde, text, true] för ett som visas men inte går att välja (en för liten bakgrund). */
+export type PickOption = readonly [string, string] | readonly [string, string, boolean];
+export function Pick({ id, label, value, disabled, options, onChange }: { id: string; label: string; value: string; disabled: boolean; options: readonly PickOption[]; onChange: (value: string) => void }) {
   return <div className="field"><label htmlFor={id}>{label}</label>
-    <select id={id} className="input" value={value} disabled={disabled} onChange={event => onChange(event.target.value)}>{options.map(([key, text]) => <option key={key} value={key}>{text}</option>)}</select></div>;
+    <select id={id} className="input" value={value} disabled={disabled} onChange={event => onChange(event.target.value)}>{options.map(([key, text, off]) => <option key={key} value={key} disabled={off || undefined}>{text}</option>)}</select></div>;
 }
 
 export function NewTableButton({ company }: { company: NewTableCompany & { status: string } }) {
