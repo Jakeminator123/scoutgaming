@@ -8,7 +8,7 @@ import {withoutFrozenMediaNotes} from '../../../packages/presentation/contracts/
 import {nativeRoomMaterialVersion} from '../../../packages/presentation/contracts/native-room-filmed-planning.mjs';
 import {validateStandardAppearance} from '../../../packages/presentation/contracts/standard-appearance.mjs';
 import {canonicalStudioJson,StudioStorageError,validateStudioScope,validateRevision} from '../../../packages/studio-registry/server/document-contract.mjs';
-import {isStudioRole} from './studio-access-policy.mjs';
+import {isStudioRole} from '../../../packages/studio-access/studio-access-policy.mjs';
 
 const fail=(code='studio_standard_appearance_unavailable',status=409)=>{throw new StudioStorageError(code,status);};
 const same=(a,b)=>canonicalStudioJson(a)===canonicalStudioJson(b);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { STUDIO_ADMIN_SECTIONS, STUDIO_ADMIN_ACTIONS, studioAdminActionPolicy } from '../../lib/studio-access-policy.mjs';
+import { STUDIO_ADMIN_SECTIONS, STUDIO_ADMIN_ACTIONS, studioAdminActionPolicy } from '../../../../packages/studio-access/studio-access-policy.mjs';
 import {
   STUDIO_ROUTES, STUDIO_ADMIN_ENDPOINTS, STUDIO_AUTH_ENDPOINTS,
   studioAdminSectionPath, studioAdminEndpoint, studioAuthEndpoint,
