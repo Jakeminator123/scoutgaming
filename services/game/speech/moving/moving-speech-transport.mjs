@@ -45,7 +45,9 @@ export function verifyMovingWorkerRelease(receipt, now = Date.now(), { requireWo
     || workers.workers.some(worker => !worker || typeof worker !== 'object' || (worker.state !== undefined && !WORKER_STATES.has(worker.state)))
     || (workers.workersMax !== undefined && (!Number.isSafeInteger(workers.workersMax) || workers.workersMax < 0))) fail('moving_worker_release_unverified');
   const active = workers.workers.filter(occupiesGpu);
-  if ((!OWN_IMAGE.test(expectedImage || '') || requireWorkers) && !active.length) fail('moving_worker_release_unverified');
+  // A v2 slot still starting (counted INITIALIZING) is capacity, not a worker ready for voice.
+  const started = active.filter(worker => worker.starting !== true);
+  if ((!OWN_IMAGE.test(expectedImage || '') && !active.length) || (requireWorkers && !started.length)) fail('moving_worker_release_unverified');
   if (workers.workersMax !== undefined && active.length > workers.workersMax) fail('moving_worker_release_unverified');
   if (endpoint.image !== expectedImage || active.some(worker => worker.image !== expectedImage
     || !movingWorkerVersionMatches(worker.version, workers.endpointVersion, worker.isStale) || worker.isStale !== false)) fail('moving_worker_release_mismatch');

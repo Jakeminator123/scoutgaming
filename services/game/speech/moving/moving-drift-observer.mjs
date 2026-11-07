@@ -68,9 +68,11 @@ export function createMovingDriftObserver({profile,provider,now=Date.now}={}) {
       requireEvidence((startingPods>=0||unlistedRunning===1)
         &&startingPods<=workers.initializing+workers.idle&&(jobs.inProgress===0||pods.length>0));
       // Initializing may include an unbilled cache slot (also recognized by the
-      // admission capacity contract). Subtract only corroborated cache slots (v1:
-      // fresh matching EXITED rows; v2: unlisted slots up to workersMax); never
-      // hide missing live pods, unhealthy capacity or unmatched counters.
+      // admission capacity contract). Subtract only corroborated cache slots
+      // (current-release v1 EXITED or v2 IDLE/uncounted INITIALIZING rows); v2
+      // INITIALIZING slots that health counts as starting are pods above and are
+      // release-checked. Never hide missing live pods, unhealthy capacity or
+      // unmatched counters.
       const currentCache=corroboration.cacheSlots;
       const initializingPods=Math.max(0,Math.min(startingPods,workers.initializing));
       const cachedInitializing=workers.initializing-initializingPods;
@@ -80,7 +82,7 @@ export function createMovingDriftObserver({profile,provider,now=Date.now}={}) {
         requireEvidence(pod&&id(pod.id)&&(entry.id===undefined||entry.id===pod.id)&&state===entryState&&occupies(pod)
           &&pod.image===release.image&&pod.isStale===false&&movingWorkerVersionMatches(pod.version,release.endpointVersion,pod.isStale));
         return {id:pod.id,profileId,state:state==='unknown'||workers.unhealthy>0||workers.throttled>0?'unknown':
-          startingPods>0?'initializing':'running',gpu:'',releaseDigest:null,bankHash:null,modelReady:false};
+          startingPods>0||pod.starting===true?'initializing':'running',gpu:'',releaseDigest:null,bankHash:null,modelReady:false};
       });
       return {observedAtMs,workers:observedWorkers,busyJobs:jobs.inProgress+unlistedRunning,queuedJobs:jobs.inQueue,
         workersMin:0,workersMax:1};
