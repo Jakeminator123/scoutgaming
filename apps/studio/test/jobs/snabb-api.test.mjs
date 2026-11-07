@@ -250,8 +250,8 @@ test('ett klipp i taget: utan send bara kostnaden, med send omgörningen och sed
   const before = f.rows.size;
   const priced = await f.call('POST', `/${kedja}/omgor`, { klipp: ['pos1-iv', 'pos5', 'grundloop', 'tillbord', 'beteende:nickar'] });
   assert.equal(priced.status, 200, JSON.stringify(priced.body));
-  assert.deepEqual(priced.body.kostnad.rader.map(row => [row.klipp, row.hogst]), [['pos1-iv', 95], ['pos5', 58], ['grundloop', 200], ['tillbord', 200], ['beteende:nickar', 100]]);
-  assert.equal(priced.body.kostnad.hogst, 653);
+  assert.deepEqual(priced.body.kostnad.rader.map(row => [row.klipp, row.hogst]), [['pos1-iv', 112], ['pos5', 58], ['grundloop', 200], ['tillbord', 200], ['beteende:nickar', 100]]);
+  assert.equal(priced.body.kostnad.hogst, 670);
   assert.equal(shown.filmbank, 'paow', 'a plan from before Standard 2 has no filmbank: PAOW');
   // En kedja på Standard 2 (planens filmbank astrid2): blockens innehåll, rubriker och pris är den bankens, och omgörningen bär banken.
   f.planFile(kedja, planValue({ filmbank: 'astrid2' }));
@@ -261,7 +261,7 @@ test('ett klipp i taget: utan send bara kostnaden, med send omgörningen och sed
   assert.equal(s2.omgorFack.filter(row => row.klipp.startsWith('block:')).length, 10);
   const s2pris = await f.call('POST', `/${kedja}/omgor`, { klipp: ['pos1-iv', 'block:block_02', 'pos4', 'block:block_10'] });
   assert.equal(s2pris.status, 200, JSON.stringify(s2pris.body));
-  assert.deepEqual(s2pris.body.kostnad.rader.map(row => [row.klipp, row.hogst]), [['pos1-iv', 102], ['block:block_02', 102], ['pos4', 58], ['block:block_10', 131]]);
+  assert.deepEqual(s2pris.body.kostnad.rader.map(row => [row.klipp, row.hogst]), [['pos1-iv', 112], ['block:block_02', 112], ['pos4', 58], ['block:block_10', 140]]);
   assert.equal((await f.call('POST', `/${kedja}/omgor`, { klipp: ['block:block_02', 'pos2-v'] })).body.error, 'snabb_omgor_ogiltig', 'pos2-v ingår i Standard 2:s block_02');
   // Planen går inte att läsa: banken gissas aldrig (PAOW vore fel för en Standard 2-kedja); 503 och inget köas, inga fack.
   f.files.delete(`croupier/jobs/${kedja}/artifacts/snabb-plan.json`);

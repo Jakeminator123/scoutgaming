@@ -30,11 +30,12 @@ test('the standard bank is Standard 2 and every film bank names its registered p
   // Standard 2:s block: pos1 + 25 vilorutor (112), pos2–pos7 och posdealer (87), hole + 10 vilorutor (73), flip + fingrar (112),
   // à 28 credits/s (uppåt), förväntat hela sekunder nedåt. Varje block minst 2 s (Runways minsta aleph2-källa, 49 rutor).
   assert.deepEqual(BLOCK_ASTRID2.map(row => row.rutor), [112, 87, 87, 87, 87, 87, 87, 87, 73, 112]);
-  assert.deepEqual(BLOCK_ASTRID2.map(row => [row.ovre, row.forvantat]), [[131, 112], ...Array(7).fill([102, 84]), [86, 84], [131, 112]]);
-  assert.deepEqual(BLOCK_ASTRID2[0], { block: 'block_01', rutor: 112, ...aleph2(112 / 24) });
+  // Källan förlängd till hela sekunder för nyckelbilderna (sista rutan är en VILA-gräns): 112 → 120, 87 → 96, 73 ryms (3 s).
+  assert.deepEqual(BLOCK_ASTRID2.map(row => [row.ovre, row.forvantat]), [[140, 140], ...Array(7).fill([112, 112]), [86, 84], [140, 140]]);
+  assert.deepEqual(BLOCK_ASTRID2[0], { block: 'block_01', rutor: 112, ...aleph2(120 / 24) });
   assert.ok(BLOCK_ASTRID2.every(row => row.rutor >= 49));
-  assert.deepEqual([BLOCK_ASTRID2.reduce((s, r) => s + r.ovre, 0), BLOCK_ASTRID2.reduce((s, r) => s + r.forvantat, 0)], [1062, 896]);
-  assert.equal(BLOCK.reduce((sum, row) => sum + row.ovre, 0), 1122, 'PAOW unchanged');
+  assert.deepEqual([BLOCK_ASTRID2.reduce((s, r) => s + r.ovre, 0), BLOCK_ASTRID2.reduce((s, r) => s + r.forvantat, 0)], [1150, 1148]);
+  assert.equal(BLOCK.reduce((sum, row) => sum + row.ovre, 0), 1176, 'PAOW: 240, 216, 192, 192 och 168 rutor');
 });
 
 test('a new plan saves its film bank; a plan from before Standard 2 keeps its input digest and stays on PAOW', () => {
@@ -47,9 +48,9 @@ test('a new plan saves its film bank; a plan from before Standard 2 keeps its in
   assert.throws(() => indata({ filmbank: 'okand' }), /okänd filmbank/);
   // Dealersteget: PAOW högst 2 770 (förväntat 2 642), Standard 2 högst 2 710 (förväntat 2 502); bara blocken skiljer.
   const [d0, d1] = [planera(gammal), planera(ny)].map(dealerSteg);
-  assert.deepEqual([d0.ovre, d0.forvantat], [2770, 2642]);
-  assert.deepEqual([d1.ovre, d1.forvantat], [2710, 2502]);
-  assert.deepEqual(d1.jobb.filter(job => /^dealer-block_/.test(job.id)).map(job => job.ovre), [131, ...Array(7).fill(102), 86, 131]);
+  assert.deepEqual([d0.ovre, d0.forvantat], [2824, 2782]);
+  assert.deepEqual([d1.ovre, d1.forvantat], [2798, 2754]);
+  assert.deepEqual(d1.jobb.filter(job => /^dealer-block_/.test(job.id)).map(job => job.ovre), [140, ...Array(7).fill(112), 86, 140]);
   assert.equal(d0.indata.filmbank, 'paow'); assert.equal(d1.indata.filmbank, 'astrid2');
   assert.match(d1.indata.bank, /^bank\/astrid2-v1 \(10 block/);
   assert.equal(d1.indata.filmbankProfil, STANDARD_FILM_BANK_ID); assert.equal(d0.indata.filmbankProfil, INHERITED_FILM_BANK_ID);
@@ -98,10 +99,11 @@ test('omgörningen följer kedjans filmbank: blockens innehåll och pris är ban
   assert.equal(sida.omgorFack('astrid2').find(row => row.klipp === 'block:block_02').rubrik, 'Hela blocket 2: giv till plats 2');
   assert.equal(sida.OMGOR_FACK.find(row => row.klipp === 'block:block_02').rubrik, 'Hela blocket 2: giv till plats 3–4');
   assert.equal(sida.OMGOR_FACK.filter(row => row.klipp.startsWith('block:')).length, 5);
-  // Priset: hela block_08 (posdealer, 87 rutor) högst 102 på Standard 2, PAOW:s block_05 182; ett -iv-klipp 87 rutor = 102 mot 95.
-  assert.deepEqual([sida.omgorKostnad(['block:block_08'], { filmbank: 'astrid2' }).hogst, sida.omgorKostnad(['block:block_05']).hogst], [102, 182]);
-  assert.deepEqual([sida.omgorKostnad(['pos1-iv'], { filmbank: 'astrid2' }).hogst, sida.omgorKostnad(['pos1-iv']).hogst], [102, 95]);
-  assert.deepEqual(omgorKostnad({ klipp: ['block:block_10'], kandidater: 2, block: FILMBANKER.astrid2.block }).map(r => [r.ovre, r.forvantat]), [[131, 112]]);
+  // Priset (källan förlängd till hela sekunder för nyckelbilderna): hela block_08 (posdealer, 87 → 96 rutor) högst 112 på
+  // Standard 2, PAOW:s block_05 (156 → 168) 196; ett -iv-klipp (87 respektive 81 rutor → 96) 112 i båda.
+  assert.deepEqual([sida.omgorKostnad(['block:block_08'], { filmbank: 'astrid2' }).hogst, sida.omgorKostnad(['block:block_05']).hogst], [112, 196]);
+  assert.deepEqual([sida.omgorKostnad(['pos1-iv'], { filmbank: 'astrid2' }).hogst, sida.omgorKostnad(['pos1-iv']).hogst], [112, 112]);
+  assert.deepEqual(omgorKostnad({ klipp: ['block:block_10'], kandidater: 2, block: FILMBANKER.astrid2.block }).map(r => [r.ovre, r.forvantat]), [[140, 140]]);
   // Kontraktet: omgörningen bär kedjans bank (bara astrid2; utan fältet PAOW) och prövar blocken mot den.
   const payload = { namn: 'ny-dealer', steg: 'omgor', send: true, klipp: ['block:block_02', 'pos4'] };
   assert.throws(() => validateStudioJobRequest({ kind: 'snabblage', payload }), error => error?.code === 'studio_job_invalid');

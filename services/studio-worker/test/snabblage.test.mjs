@@ -214,7 +214,7 @@ test('omgor takes a whole block (block:block_03) in the contract, the worker and
   assert.deepEqual(sida.omgorKlipp(['block:block_03']), ['block:block_03']);
   assert.equal(sida.omgorKlipp(['block:block_09']), null);
   // Empa: hela block_03 högst 215 credits, förväntat 196 (som block_03 kostade i dealersteget).
-  assert.deepEqual(sida.omgorKostnad(['block:block_03']).rader.map(r => [r.rubrik, r.hogst, r.forvantat]), [['Hela blocket 3: giv till plats 5–6', 215, 196]]);
+  assert.deepEqual(sida.omgorKostnad(['block:block_03']).rader.map(r => [r.rubrik, r.hogst, r.forvantat]), [['Hela blocket 3: giv till plats 5–6', 224, 224]]);
   // En tabell: workerns BLOCK är den delade SNABB_BLOCK (pris), och omgörningens klipp är en definition.
   assert.deepEqual(BLOCK, sida.SNABB_BLOCK.map(({ block, ovre, forvantat }) => ({ block, ovre, forvantat })));
   assert.equal(OMGOR_KLIPP, sida.OMGOR_KLIPP);
@@ -255,7 +255,7 @@ test('the dealer plan makes the grundloop like the gestures, plans up to six ref
   // två wan3-jobb à 200 (10 s, talkropp.mjs).
   const tal = dealer.jobb.filter(j => j.id.startsWith('dealer-talkropp-'));
   assert.deepEqual(tal.map(j => [j.id, j.modell, j.endpoint, j.ovre]), [['dealer-talkropp-a', 'wan3 (auto_1080p)', '/v1/image_to_video', 200], ['dealer-talkropp-b', 'wan3 (auto_1080p)', '/v1/image_to_video', 200]]);
-  assert.deepEqual([dealer.ovre, dealer.forvantat], [2770, 2642]);
+  assert.deepEqual([dealer.ovre, dealer.forvantat], [2824, 2782]);
 });
 
 // Ledarens beslut 2026-11-07: standardvilan (grundloopen) levereras aldrig underkänd; en vilovariant som ingen kandidat
@@ -299,9 +299,9 @@ test('a candidate that fails the requirements: the grundloop is never delivered,
 test('the chain cap without a photo is 2 786 (two portrait images at 8) and 2 770 with one on PAOW, and 2 726 and 2 710 on Standard 2', async () => {
   const { planera, normaliseraIndata } = await import('../pipelines/snabblage/lib/planera.mjs');
   const kedja = (foto, filmbank) => planera(normaliseraIndata({ namn: 'kalle', ...indata, ...(foto ? { foto } : {}), ...(filmbank ? { filmbank } : {}) })).steg.filter(s => ['portratt', 'dealer'].includes(s.id)).reduce((sum, s) => sum + s.ovre, 0);
-  assert.equal(kedja('foto.jpg'), 2770);
-  assert.equal(kedja(null), 2786);
+  assert.equal(kedja('foto.jpg'), 2824);
+  assert.equal(kedja(null), 2840);
   // Standard 2 (astrid2-v1, ett block per -iu-tagning): blocken kostar högst 1 062 i stället för 1 122.
-  assert.equal(kedja('foto.jpg', 'astrid2'), 2710);
-  assert.equal(kedja(null, 'astrid2'), 2726);
+  assert.equal(kedja('foto.jpg', 'astrid2'), 2798);
+  assert.equal(kedja(null, 'astrid2'), 2814);
 });

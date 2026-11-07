@@ -27,6 +27,7 @@ import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { decode, dealerklipp, probe, rorelse, siluett } from './matning.mjs';
 import { aleph2, FILMBANKER, filmbankAv, PRIS, wan3 } from './kostnad.mjs';
+import { blockNyckelbilder, nyckelbildText, nyckelbilder } from './nyckelbilder.mjs';
 import { OMGOR_KLIPP, omgorBlockKrock } from '../../../../../packages/studio-registry/server/snabb-omgor.mjs';
 import { BORDSKANT_TOLERANS, REFERENS_FORSOK, SKO_TOLERANS, filmbankensLage, matBild, matKlipp, ramForRest, ramIdentitetSkal } from './inramning.mjs';
 import { BAKGRUND_GRANS, GLID_GRANS, klippNamn, kontrolleraKlipp, kontrolleraLeverans, kontrolleraScenklipp, korrigeraFiler, korrigeraKlipp, korrigeringText, leveransKlipp, vilaReferens } from './klippkontroll.mjs';
@@ -119,6 +120,24 @@ async function klipp(ctx, src, out, a, n) {
     '-frames:v', String(n), '-r', '24', '-c:v', 'libx264', '-crf', '16', '-preset', 'medium', '-pix_fmt', 'yuv420p', '-bf', '0', '-an', '-movflags', '+faststart', out]);
   return out;
 }
+/** Förlänger en video på plats med `extra` kopior av sista rutan (nyckelbilderna: hela sekunder), kodad som klipp(). */
+async function forlang(ctx, fil, extra) {
+  const tmp = `${fil}.forlangd.mp4`;
+  await run(ctx.tools.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-i', fil, '-vf', `tpad=stop_mode=clone:stop=${extra},setpts=N/24/TB,scale=1080:1920:flags=lanczos,setsar=1`,
+    '-r', '24', '-c:v', 'libx264', '-crf', '16', '-preset', 'medium', '-pix_fmt', 'yuv420p', '-bf', '0', '-an', '-movflags', '+faststart', tmp]);
+  await rename(tmp, fil);
+  return fil;
+}
+/** Ett jobb som kan planeras (om): inte skickat ännu. Ett skickat jobb behåller sin payload och återupptas bara. */
+const PLANERBAR = new Set(['saknas', 'planned', 'väntar-på-indata', 'rejected']);
+/** Nyckelbildernas referenser (en per bild: vila, redo, keyframe för en egen startbild) och body-listan [{uri: {$ref}, seconds}]. */
+function nyckelbildNamn(nb) {
+  const namn = new Map();
+  for (const k of nb.keyframes) if (!namn.has(k.bild)) namn.set(k.bild, k.egen ? 'keyframe' : k.pose.toLowerCase());
+  return namn;
+}
+const nyckelbildRefs = nb => Object.fromEntries([...nyckelbildNamn(nb)].map(([bild, ref]) => [ref, bild]));
+const nyckelbildBody = nb => { const namn = nyckelbildNamn(nb); return nb.keyframes.map(k => ({ uri: { $ref: namn.get(k.bild) }, seconds: k.sekunder })); };
 
 /** ny-dealers efterarbetesskript (speglade till tillståndets rot). */
 const skriptVagar = ctx => { const nyD = ctx.roots.nyDealer; return { scanKey: join(nyD, 'robot', 'skript', 'scan_key.py'), patchFloor: join(nyD, 'vera-stopp2', 'patch_floor.py'), timing: join(nyD, 'robot', 'skript', 'timing_check.mjs'),
@@ -349,7 +368,7 @@ export async function dealer(ctx, { plan }) {
   let s = await F.state();
   st = await subState(ctx);
 
-  // c. Fem block (betalt, ~1 036–1 122 cr). Fabriken återupptar väntande jobb ur state.json utan ny debitering.
+  // c. Blocken (betalt, PAOW 1 176, Standard 2 högst 1 150 cr). Fabriken återupptar väntande jobb ur state.json utan ny debitering.
   const blocks = s.blocks ?? {};
   const kfSha = s.keyframe.sha256;
   const stale = Object.entries(blocks).filter(([, b]) => b.keyframeSha256 && b.keyframeSha256 !== kfSha).map(([k]) => k);
@@ -360,9 +379,19 @@ export async function dealer(ctx, { plan }) {
     const utanTask = kvar.filter(b => !blocks[b.block]?.taskId).map(b => b.block);
     if (st.block?.status === 'sending' && utanTask.length && !ctx.tvinga?.includes('df-omstart')) throw new Error(`dealer: en tidigare fabrikskörning avbröts och ${utanTask.join(', ')} saknar task-id. Kontrollera Runway-portalen innan något skickas igen (--tvinga df-omstart).`);
     if (!ctx.send) { ctx.log(`dealer: ${kvar.length} block väntar (inget skickat). Kör med --send.`); return setStep(ctx, 'dealer', { status: 'planerad' }); }
-    for (const b of kvar.filter(x => !blocks[x.block]?.taskId)) await ctx.journal.plan({ steg: 'dealer', jobb: `dealer-${b.block}`, modell: 'aleph2', endpoint: '/v1/video_to_video (Dealer Factory)', planerat: b.ovre, forvantat: b.forvantat, text: 'cli.py generate' });
-    await sub(ctx, { block: { status: 'sending', utanTask, at: new Date().toISOString() } });
-    try { await F.cli(['generate', '--name', n, '--yes'], { paid: true }); }
+    // Poserna låses med nyckelbilder i par (nyckelbilder.mjs): referensbilden (VILA) vid 0 s och vid varje VILA-gräns i
+    // blocket, ett par cirka 0,25 s före och på gränsen; REDO har ingen bild ännu (den tas ur block_01). Planen skrivs till
+    // fabrikens mapp och följer med anropet; journalen säger vilka nyckelbilder varje block fick.
+    const nbPlan = blockNyckelbilder(await readJson(join(ctx.roots.bank, 'plan.json'), null), { VILA: 'referensbild' });
+    const nbFil = join(F.out, 'nyckelbilder.json');
+    await writeJson(nbFil, nbPlan);
+    for (const b of kvar.filter(x => !blocks[x.block]?.taskId)) {
+      const nb = nbPlan.block[b.block];
+      await ctx.journal.plan({ steg: 'dealer', jobb: `dealer-${b.block}`, modell: 'aleph2', endpoint: '/v1/video_to_video (Dealer Factory)', planerat: b.ovre, forvantat: b.forvantat,
+        text: `cli.py generate --keyframes${nb ? `; nyckelbilder ${nyckelbildText(nb)}` : ''}` });
+    }
+    await sub(ctx, { block: { status: 'sending', utanTask, nyckelbilder: nbPlan, at: new Date().toISOString() } });
+    try { await F.cli(['generate', '--name', n, '--yes', '--keyframes', nbFil], { paid: true }); }
     catch (error) {
       const after = (await F.state()).blocks ?? {};
       for (const b of utanTask) if (!after[b]?.taskId) await ctx.journal.betalt({ steg: 'dealer', jobb: `dealer-${b}`, modell: 'aleph2', planerat: BLOCK.find(x => x.block === b).ovre, utfall: 'OKÄNT UTFALL (fabriken avbröt utan task-id; skickas inte om automatiskt)' });
@@ -986,6 +1015,12 @@ async function bytBlock(ctx, { F, s, j, pfx, ersatt, ref, gron, iRam = null, eft
   // Varje körning börjar om från Runways svar, så att en avbruten bearbetning aldrig bygger på en halvgjord fil.
   const ny = join(L.dealerSteg, `${pfx}-${s.block}.mp4`);
   await copyInto(j.output, ny);
+  // Ett block som skickades förlängt (nyckelbilderna i hela sekunder) skärs tillbaka till blockets rutor.
+  if (s.nb?.padRutor > 0) {
+    const kort = `${ny}.kort.mp4`;
+    await klipp(ctx, ny, kort, 0, (await probe(ctx, s.kalla)).frames);
+    await rename(kort, ny);
+  }
   const [kalla, info] = [await probe(ctx, s.kalla), await probe(ctx, ny)];
   if (info.frames !== kalla.frames || info.width !== 1080 || info.height !== 1920) {
     return { ...bas, godkand: false, orsak: `det nya blocket har ${info.frames} rutor ${info.width}×${info.height}, filmbankens ${kalla.frames} rutor 1080×1920; inget ersatt` };
@@ -1100,12 +1135,20 @@ export async function omgor(ctx, { plan }) {
     need(existsSync(bild[start]) && existsSync(bild[slut]), `omgor: posebilden för ${start}/${slut} saknas (${n}_${start.toLowerCase()}.png)`);
     const fonster = omgorKalla(block, seg);
     need(!fonster.fel, `omgor: ${fonster.fel}`);
-    // En källa från en tidigare planering med annan längd (före 2 s-gränsen: bara segmentet) skärs om.
+    // Poserna låses med nyckelbilder i par (nyckelbilder.mjs): startposens bild vid 0 s och varje posgräns i klippet, VILA
+    // med ett par före gränsen. Ryms inte klippets sista nyckelbild inom källans hela sekunder förlängs källan: med blockets
+    // egna följande rutor så långt de räcker, sedan med källans sista ruta.
+    const nb = nyckelbilder({ block, fran: seg.startFrame, till: seg.endFrameExclusive - 1, kallaRutor: fonster.rutor, bilder: bild, start });
+    const tillgang = (Number(block.frames) || Infinity) - fonster.start, skuret = Math.min(nb.kallaRutor, tillgang);
+    // En källa från en tidigare planering med annan längd (före 2 s-gränsen eller nyckelbilderna) skärs om.
     const kalla = join(await ensureDir(L.dealerSteg), `${pfx}-${k}-kalla.mp4`);
-    if (!existsSync(kalla) || (await probe(ctx, kalla)).frames !== fonster.rutor) await klipp(ctx, join(ctx.roots.bank, block.sourcePath), kalla, fonster.start, fonster.rutor);
+    if (!existsSync(kalla) || (await probe(ctx, kalla)).frames !== nb.kallaRutor) {
+      await klipp(ctx, join(ctx.roots.bank, block.sourcePath), kalla, fonster.start, skuret);
+      if (skuret < nb.kallaRutor) await forlang(ctx, kalla, nb.kallaRutor - skuret);
+    }
     const info = await probe(ctx, kalla), sek = (info.durationMs ?? 0) / 1000;
-    need(info.frames === fonster.rutor && sek >= ALEPH2_MIN_SEKUNDER, `omgor: källan för ${k} blev ${info.frames ?? '?'} rutor (${r3(sek)} s), under Runways minsta längd ${ALEPH2_MIN_SEKUNDER} s för aleph2 eller inte de ${fonster.rutor} rutor som planerades (${block.block} ${block.sourcePath}); inget planerat, inget skickat`);
-    spec[k] = { rutor: fonster.klipp, kallaRutor: fonster.rutor, kalla, start, slut, startBild: bild[start], slutBild: bild[slut], block: block.block, seg };
+    need(info.frames === nb.kallaRutor && sek >= ALEPH2_MIN_SEKUNDER, `omgor: källan för ${k} blev ${info.frames ?? '?'} rutor (${r3(sek)} s), under Runways minsta längd ${ALEPH2_MIN_SEKUNDER} s för aleph2 eller inte de ${nb.kallaRutor} rutor som planerades (${block.block} ${block.sourcePath}); inget planerat, inget skickat`);
+    spec[k] = { rutor: fonster.klipp, kallaRutor: nb.kallaRutor, kalla, start, slut, startBild: bild[start], slutBild: bild[slut], block: block.block, seg, nb };
   }
   // Hela block: blocket ur bankens plan.json, dealerns referensbild (fabrikens dealer_keyframe.png), och inget av blockets
   // egna klipp i samma omgörning (blocket gör om dem alla).
@@ -1119,14 +1162,23 @@ export async function omgor(ctx, { plan }) {
     const keyframe = join(F.out, 'generated', 'dealer_keyframe.png'), kalla = join(ctx.roots.bank, block.sourcePath);
     need(existsSync(keyframe), `omgor: dealerns referensbild saknas (${keyframe}); inget planerat`);
     need(existsSync(kalla), `omgor: filmbankens ${namnB} saknas (${kalla}); inget planerat`);
-    blockSpec[k] = { block: namnB, plan: block, segment: segs, keyframe, kalla, seed: blockSeed(korning.nr), pris: FB.block.find(b => b.block === namnB) };
+    // Nyckelbilderna i par som i steget dealer: referensbilden vid 0 s, dealerns VILA och REDO vid blockets posgränser.
+    // Ryms inte den sista inom blockets hela sekunder skickas blocket förlängt med sin sista ruta (svaret skärs tillbaka).
+    const nb = nyckelbilder({ block, bilder: { VILA: vila, REDO: redo }, startBild: keyframe });
+    let skickad = kalla;
+    if (nb.padRutor > 0) {
+      skickad = join(await ensureDir(L.dealerSteg), `${pfx}-${namnB}-kalla.mp4`);
+      if (!existsSync(skickad) || (await probe(ctx, skickad)).frames !== nb.kallaRutor) { await copyInto(kalla, skickad); await forlang(ctx, skickad, nb.padRutor); }
+    }
+    blockSpec[k] = { block: namnB, plan: block, segment: segs, keyframe, kalla, skickad, nb, seed: blockSeed(korning.nr), pris: FB.block.find(b => b.block === namnB) };
   }
   for (const k of klippLista) {
     if (omgorBlock(k)) {
       const s = blockSpec[k];
+      if (!PLANERBAR.has((await jobbStatus(ctx, `${pfx}-${s.block}`)).status)) continue;
       await planeraJobb(ctx, { id: `${pfx}-${s.block}`, steg: 'dealer', endpoint: '/v1/video_to_video', model: 'aleph2', credits: { ovre: s.pris.ovre, forvantat: s.pris.forvantat },
-        text: `omgörning ${korning.nr}: hela ${s.block} (${s.segment.join(', ')}) som Dealer Factory, referensbilden vid 0 s, seed ${s.seed}`,
-        refs: { video: s.kalla, keyframe: s.keyframe }, body: { model: 'aleph2', videoUri: { $ref: 'video' }, promptText: KLIPP_PROMPT, keyframes: [{ uri: { $ref: 'keyframe' }, seconds: 0 }], outputFormat: 'mp4', seed: s.seed } });
+        text: `omgörning ${korning.nr}: hela ${s.block} (${s.segment.join(', ')}) som Dealer Factory, seed ${s.seed}; nyckelbilder ${nyckelbildText(s.nb)}`,
+        refs: { video: s.skickad, ...nyckelbildRefs(s.nb) }, body: { model: 'aleph2', videoUri: { $ref: 'video' }, promptText: KLIPP_PROMPT, keyframes: nyckelbildBody(s.nb), outputFormat: 'mp4', seed: s.seed } });
       continue;
     }
     if (k === 'grundloop') { await planeraGrundloop(ctx, { prefix: `${pfx}-andning`, vila, bokst }); continue; }
@@ -1139,10 +1191,11 @@ export async function omgor(ctx, { plan }) {
       continue;
     }
     const s = spec[k], seg = s.seg, a = seg.startFrame, b = a + s.kallaRutor - 1;
-    // Ett segment på minst 49 rutor ger samma request.json som förut (ett redan skickat jobb återupptas utan ändrad payload).
-    const text = `omgörning ${korning.nr}: ${k} (${s.block} rutor ${a}–${seg.endFrameExclusive - 1}, ${s.start} vid 0 s${s.kallaRutor > s.rutor ? `; källa rutor ${a}–${b} = ${r3(s.kallaRutor / 24)} s, Runways minsta ${ALEPH2_MIN_SEKUNDER} s, klippet är dess första ${s.rutor}` : ''})`;
+    const text = `omgörning ${korning.nr}: ${k} (${s.block} rutor ${a}–${seg.endFrameExclusive - 1}${s.kallaRutor > s.rutor ? `; källa ${s.kallaRutor} rutor = ${r3(s.kallaRutor / 24)} s (Runways minsta ${ALEPH2_MIN_SEKUNDER} s och nyckelbildernas hela sekunder), klippet är dess första ${s.rutor}` : ''}; nyckelbilder ${nyckelbildText(s.nb)})`;
+    // Ett redan skickat jobb behåller sin payload (det återupptas bara).
+    if (!PLANERBAR.has((await jobbStatus(ctx, `${pfx}-${k}`)).status)) continue;
     await planeraJobb(ctx, { id: `${pfx}-${k}`, steg: 'dealer', endpoint: '/v1/video_to_video', model: 'aleph2', credits: aleph2(s.kallaRutor / 24), text,
-      refs: { video: s.kalla, keyframe: s.startBild }, body: { model: 'aleph2', videoUri: { $ref: 'video' }, promptText: KLIPP_PROMPT, keyframes: [{ uri: { $ref: 'keyframe' }, seconds: 0 }], outputFormat: 'mp4', seed: 4242 } });
+      refs: { video: s.kalla, ...nyckelbildRefs(s.nb) }, body: { model: 'aleph2', videoUri: { $ref: 'video' }, promptText: KLIPP_PROMPT, keyframes: nyckelbildBody(s.nb), outputFormat: 'mp4', seed: 4242 } });
   }
   const kostnad = omgorKostnad({ klipp: klippLista, kandidater: bokst.length, block: FB.block, rutor: Object.fromEntries(Object.entries(spec).map(([k, s]) => [k, s.kallaRutor])) });
   if (ny && ctx.send) await sub(ctx, { omgor: { ...((await subState(ctx)).omgor ?? {}), pagaende: korning } });

@@ -98,9 +98,9 @@ const plainText = (value, max) => typeof value === 'string' && value.trim().leng
 // ligger kvar på 2 500 (530 credits marginal för omkörningar). Till och från bord (wan3, två kandidater per riktning, 400)
 // höjer planens högsta till 2 370 och det förväntade till 2 242, men de är frivilliga: workern kör dem bara när taket
 // rymmer dem efter det som redan betalats och resten av dealersteget, och annars blir dealern klar utan dem. Tal-kroppen
-// (2026-11-07, två wan3-kandidater à 200) höjer dealerstegets högsta till 2 770 och kedjans (porträtt + dealer) till 2 770
-// med foto och 2 786 utan (porträttets två gen4_image-bilder à 8), så taket blir planens högsta för nya kedjor. Standard 2
-// (filmbanken astrid2-v1, 2026-11-07, ett block per -iu-tagning) har kortare block: kedjans högsta blir 2 710 med foto och 2 726 utan.
+// (2026-11-07, två wan3-kandidater à 200) och nyckelbilderna i par (blockens källa förlängd till hela sekunder) höjer
+// kedjans högsta (porträtt + dealer) till 2 824 med foto och 2 840 utan (porträttets två gen4_image-bilder à 8) på PAOW,
+// så taket blir planens högsta för nya kedjor. Standard 2 (filmbanken astrid2-v1, ett block per -iu-tagning): 2 798 och 2 814.
 export const SNABB_TAK_MINST = 2500;
 
 /**
