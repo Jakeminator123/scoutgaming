@@ -128,7 +128,7 @@ export function roomGradeFromPixels(data){
 // the scene's (a studio-lit dealer stands out from the room about that much), LIGHT_PULL of the way in log, her warmth
 // WARMTH_PULL of the gap, and never past TONE_LIMITS (light ±15 %, warmth ±10 %), whatever the pictures are.
 export const TONE_LIMITS=Object.freeze({light:.15,warmth:.1}),DEALER_TONE_STEP=.1;
-export const TONE=Object.freeze({neutral:2.2,lightPull:.4,warmthPull:.5});
+export const TONE=Object.freeze({neutral:2.2,lightPull:.4,warmthPull:.6});
 export const SCENE_REGION=Object.freeze({x:[.2,.8],y:[.15,.85]}),TABLE_REGION=Object.freeze({x:[.2,.8],y:[0,1/3]});
 const luma=([r,g,b])=>.2126*r+.7152*g+.0722*b;
 /** Mean light, warmth and colour of the opaque RGBA pixels in a region (fractions of width and height); null under 64. */
