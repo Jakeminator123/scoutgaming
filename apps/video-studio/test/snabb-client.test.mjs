@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  SnabbRequestError, cancelSnabbChain, createSnabbChain, listSnabbChains, paidCredits, proceedSnabbChain, readSnabbChain, readSnabbPlan,
+  SnabbRequestError, cancelSnabbChain, createSnabbChain, listSnabbChains, omgorSnabbKlipp, paidCredits, proceedSnabbChain, readSnabbChain, readSnabbPlan,
   snabbAdminLinks, snabbArtifactUrl, snabbStepError, uploadSnabbPhoto,
 } from '../lib/snabb/client.mjs';
 
@@ -41,6 +41,17 @@ test('the client calls the Studio jobs route on the same origin, with the photo 
   assert.deepEqual(JSON.parse(f.calls[1].body), { etikett: 'Anna', prov: true, foto }, 'an empty description is left out');
   assert.equal(snabbArtifactUrl(K, 'portratt.png'), `/studio/api/jobs/${K}/files/artifacts/portratt.png`);
   await assert.rejects(readSnabbChain('x', { fetchImpl: f.fetchImpl }), error => error instanceof SnabbRequestError && error.status === 404);
+});
+
+test('ett klipp i taget: utan send bara kostnaden, med send kedjan; en okänd felkod visar serverns mening', async () => {
+  const chain = { kedja: K, lage: 'pagar', steg: [] }, kostnad = { hogst: 58, forvantat: 56, rader: [] };
+  const f = stub([[200, { klipp: ['pos5'], kostnad }], [202, { kedja: chain, klipp: ['pos5'], kostnad }], [409, { error: 'snabb_inte_klar' }], [409, { error: 'okand_kod', message: 'Serverns mening.' }]]);
+  assert.deepEqual(await omgorSnabbKlipp(K, { klipp: ['pos5'] }, { fetchImpl: f.fetchImpl }), { klipp: ['pos5'], kostnad });
+  assert.equal((await omgorSnabbKlipp(K, { klipp: ['pos5'], send: true }, { fetchImpl: f.fetchImpl })).kedja.lage, 'pagar');
+  assert.deepEqual(f.calls.map(call => [call.method, call.url, JSON.parse(call.body)]), [
+    ['POST', `/studio/api/jobs/snabb/${K}/omgor`, { klipp: ['pos5'], send: false }], ['POST', `/studio/api/jobs/snabb/${K}/omgor`, { klipp: ['pos5'], send: true }]]);
+  await assert.rejects(omgorSnabbKlipp(K, { klipp: ['pos5'] }, { fetchImpl: f.fetchImpl }), error => error instanceof SnabbRequestError && /dealern är klar/.test(error.message));
+  await assert.rejects(omgorSnabbKlipp(K, { klipp: ['pos5'] }, { fetchImpl: f.fetchImpl }), error => error.message === 'Serverns mening.');
 });
 
 test('error codes become Swedish sentences and a step error becomes one line for the page', async () => {

@@ -2271,6 +2271,35 @@ test('playSceneTransition plays the configured whole-scene clip once, muted and 
   assert.ok(f.jobs.length > afterExit + 1, 'the entry brings the idle back');
   assert.equal(await f.controller.playSceneTransition('sideways'), false);
 });
+// Capability v54: a dealer-plane clip on green screen (snabbläget's Till bord / Från bord) carries the dealer's green key
+// and plays through the dealer layer (composition kind 'transition', keyed like the idle), never edge to edge; after
+// the exit its empty green end leaves the empty table held until the entry.
+test('playSceneTransition plays a green dealer-plane clip through the dealer layer with its key and holds the empty table after the exit', async t => {
+  const inventory = await loadVideoRegistry(), prepared = [];
+  const key = { mode: 'green-screen', threshold: 0.23, softness: 0.15, despill: 0 };
+  const enter = { id: 'scene-enter', dealer: 'astrid', fileName: 'astrid_scen_enter_01.mp4', sha256: 'd'.repeat(64), available: true, src: '/api/presentation/videos/scene-enter',
+    compositing: key, classification: { dealerId: 'astrid', eventId: 'transition.scene', situation: 'enter', kind: 'action', role: 'standard', label: 'Till bord', notes: '', playback: 'once', compositing: key } };
+  const exit = { ...enter, id: 'scene-exit', fileName: 'astrid_scen_exit_01.mp4', sha256: 'e'.repeat(64), src: '/api/presentation/videos/scene-exit',
+    classification: { ...enter.classification, situation: 'exit', label: 'Från bord' } };
+  const composition = { prepareClip: async (...args) => { prepared.push(args); return true; }, renderFrame: () => true, hold() {} };
+  const f = await controllerFixture(t, { composition, customInventory: { ...inventory, videos: [...inventory.videos, enter, exit] },
+    configExtra: { sceneTransitions: { enter: { id: enter.id, sha256: enter.sha256 }, exit: { id: exit.id, sha256: exit.sha256 } } } });
+  f.controller.start(); await settle();
+  const left = f.controller.playSceneTransition('exit'); await settle();
+  const exitJob = f.jobs.at(-1);
+  assert.equal(exitJob.take.media.src, '/api/presentation/videos/scene-exit');
+  assert.equal(exitJob.options.muted, true);
+  assert.deepEqual(prepared.at(-1)[0], key, 'the clip keeps its green key');
+  assert.equal(prepared.at(-1)[2].kind, 'transition', 'drawn through the dealer layer, not as a whole scene');
+  exitJob.resolve(); assert.equal(await left, true); await settle();
+  const afterExit = f.jobs.length;
+  f.controller.state({}); await settle();
+  assert.equal(f.jobs.length, afterExit, 'the empty table is held: no idle after the exit');
+  const back = f.controller.playSceneTransition('enter'); await settle();
+  assert.equal(prepared.at(-1)[2].kind, 'transition');
+  f.jobs.at(-1).resolve(); assert.equal(await back, true); await settle();
+  assert.ok(f.jobs.length > afterExit + 1, 'the entry brings the idle back');
+});
 test('playSceneTransition plays nothing for an empty slot', async t => {
   const inventory = await loadVideoRegistry();
   const f = await controllerFixture(t, { configExtra: { sceneTransitions: { enter: null, exit: null } } });

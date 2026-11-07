@@ -9,7 +9,8 @@
 // vila.json (valfri), filmed-profile.json, dealer-manifest.json (valfri), passning.json (valfri) och varje klipp som <sha256>.mp4.
 //
 // En Admin-route anropar run() om och om igen tills done är sant. Varje anrop läser om leveransen och Admins läge och
-// fortsätter från första ofärdiga steg: dealer → clips → timing → bindings → fit → klar. Inget nytt arbete startas när
+// fortsätter från första ofärdiga steg: dealer → clips → timing → bindings → fit → lobby → scene → klar. Steget scene
+// (Till bord / Från bord på grön skärm, frivilliga) stoppar aldrig dealern: ett fel där blir en varning. Inget nytt arbete startas när
 // budgeten är slut (det första skrivande arbetet i ett anrop startar alltid, så att varje anrop kommer framåt).
 // Varje skrivning har samma vakter som Admins handlers: scope, readiness, CAS, aktiv dealer och mutationslås.
 // Server only.
@@ -22,7 +23,8 @@ import { requireSavedVideoDealer } from '../../../../packages/studio-registry/se
 import { assertStudioMediaStorageType } from '../../../../packages/studio-registry/server/stored-media-types.mjs';
 import { mediaHeaderMatches } from '../../../../packages/shared/media-file-types.mjs';
 import { StudioError } from '../../../../packages/shared/studio-error.mjs';
-import { addDealer, validateProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
+import { addDealer, ensureSeedEvent, validateProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
+import { SCENE_TRANSITION_EVENT_ID, sceneTransitionVariantId } from '../../../../packages/presentation/contracts/scene-transitions.mjs';
 import { validateVideoMetadata } from '../../../../packages/presentation/contracts/video-intake.mjs';
 import { DEFAULT_DEALER_COMPOSITING } from '../../../../packages/presentation/contracts/dealer-compositing.mjs';
 import { clipFitEligible } from '../../../../packages/presentation/contracts/clip-fit-status.mjs';
@@ -45,8 +47,23 @@ import { createLobbyMediaBinder, LobbyMediaError } from './dealer-lobby-media-ap
 import { inspectLayerMedia } from '../layer-media-inspection.mjs';
 export { SNABB_LEVERANS_JSON, SNABB_LEVERANS_SCHEMA, SnabbImportError, planSnabbImport, snabbLeveransIndex, snabbMediaId } from './snabb-import-plan.mjs';
 
-export const SNABB_IMPORT_PHASES = Object.freeze(['dealer', 'clips', 'timing', 'bindings', 'fit', 'lobby', 'klar']);
-const PHASE_LABEL = Object.freeze({ dealer: 'dealern', clips: 'klippen', timing: 'speltiden', bindings: 'kopplingarna', fit: 'passningen', lobby: 'lobbymedia', klar: 'klar', leverans: 'leveransen' });
+export const SNABB_IMPORT_PHASES = Object.freeze(['dealer', 'clips', 'timing', 'bindings', 'fit', 'lobby', 'scene', 'klar']);
+const PHASE_LABEL = Object.freeze({ dealer: 'dealern', clips: 'klippen', timing: 'speltiden', bindings: 'kopplingarna', fit: 'passningen', lobby: 'lobbymedia', scene: 'till och från bord', klar: 'klar', leverans: 'leveransen' });
+const SCENE_LABEL = Object.freeze({ enter: 'Till bord', exit: 'Från bord' });
+/** Till bord / Från bord som fackstandard på dealerns transition.scene-linje (samma form som skons fack). */
+export function bindSceneTransitions(project, dealerId, videos) {
+  let next = project.events.some(event => event?.id === SCENE_TRANSITION_EVENT_ID) ? clone(project) : clone(ensureSeedEvent(project, SCENE_TRANSITION_EVENT_ID));
+  const line = next.lines.find(row => row.dealerId === dealerId && row.eventId === SCENE_TRANSITION_EVENT_ID);
+  const base = line?.variants.find(row => row.id === line.baselineVariantId);
+  if (!line || !base) throw new Error('linjen transition.scene saknas');
+  for (const [situation, video] of Object.entries(videos)) {
+    const id = sceneTransitionVariantId(dealerId, situation), existing = line.variants.find(row => row.id === id);
+    if (existing) existing.videoGenerationId = video.id;
+    else line.variants.push({ id, label: SCENE_LABEL[situation], priority: 0, triggerIds: [], assetId: base.assetId, videoGenerationId: video.id, selection: { rules: false, model: false, random: false } });
+  }
+  next = validateProject(next);
+  return next;
+}
 
 // Inom Admins transaktioner överlever bara StudioStorageError reposets sanering (samma som handlers).
 const fail = (code, statusCode = 503) => { throw new StudioStorageError(code, statusCode); };
@@ -556,7 +573,7 @@ export function createSnabbImport({ runtime, jobBlob, now = () => Date.now(), en
             // (ett tidigare försök av samma import). En dealer som någon annan gjort i Admin under tiden rörs inte.
             // Kedjans egen dealer (bindningen created) får också ha poster ur kedjans tidigare leveranser: en ny leverans
             // efter steget omgor ersätter dem (replacedVideos). Klipp som någon annan lagt in stoppar fortfarande.
-            const planned = new Set(plan.items.map(item => snabbMediaId(item)));
+            const planned = new Set([...plan.items, ...plan.scene].map(item => snabbMediaId(item)));
             const ours = binding ? await binding.state() === 'created' : false;
             const foreign = (await recordsNow()).filter(row => row.classification?.dealerId === D.id && !row.deletion && !planned.has(row.id) && !(ours && fromEarlierSnabbImport(row)));
             if (foreign.length) conflict(`Dealern ${D.id} finns redan i Admin med andra klipp (${foreign.length}); snabbjobbet tar inte över den.`);
@@ -712,9 +729,47 @@ export function createSnabbImport({ runtime, jobBlob, now = () => Date.now(), en
             }
           }
         }
+        // 7. Till bord / Från bord på grön skärm (plan.scene, frivilliga): registreras, mäts och binds som fackstandard på
+        // dealerns transition.scene-linje. En spelmotor före capability v54 nekar posten (studio_presentation_runtime_update_
+        // required): dealern är ändå klar, och nästa import (Gör om ett klipp, eller Försök igen) lägger in dem.
+        phase = 'scene';
+        let sceneBound = 0;
+        if (plan.scene.length) {
+          try {
+            let rows = await recordsNow();
+            for (const item of plan.scene) {
+              if (prodFor(item, rows)) continue;
+              if (!mayStart()) return result(false, phase, 'Pågår: till och från bord läggs in i nästa anrop. Anropa igen.');
+              await registerClip(item, await clipBytes(item)); changed(); rows = await recordsNow();
+            }
+            for (const item of plan.scene) {
+              const record = prodFor(item, rows);
+              if (!record) conflict(`${item.rel} saknas i Admin. Kör importen igen.`);
+              if (record.mediaTiming) continue;
+              if (!mayStart()) return result(false, phase, 'Pågår: till och från bord mäts i nästa anrop. Anropa igen.');
+              await measureClip(record); changed(); rows = await recordsNow();
+            }
+            const store = gamePolicy.projectStore({ actor });
+            const project = await store.load();
+            const next = bindSceneTransitions(project, D.id, Object.fromEntries(plan.scene.map(item => [item.classification.situation, prodFor(item, rows)])));
+            if (!same(next, project)) {
+              if (!mayStart()) return result(false, phase, 'Pågår: till och från bord kopplas i nästa anrop. Anropa igen.');
+              await validateProjectBindings(next);
+              await mutationTransaction(async () => { await authorized(); return store.save(next, project.revision); }, { presentationMutation: { kind: 'project', value: next } });
+              counts.projekt = 1; changed();
+            }
+            sceneBound = plan.scene.length;
+          } catch (error) {
+            if (signal?.aborted || error?.statusCode === 403) throw error;
+            if (error?.code === 'studio_conflict') return result(false, phase, 'Pågår: projektet ändrades medan till och från bord kopplades. Anropa igen.');
+            warnings.push(error?.code === PRESENTATION_RUNTIME_UPDATE_REQUIRED
+              ? 'Till bord och från bord läggs in när spelservern är uppdaterad: gör om dem på snabbsidan, eller kör importen igen.'
+              : `Till bord och från bord kunde inte läggas in (${typeof error?.code === 'string' ? error.code : 'okänt fel'}); dealern är klar utan dem.`);
+          }
+        }
         phase = 'klar';
         const wrote = counts.dealer + counts.nyaKlipp + counts.matta + counts.landningar + counts.projekt + counts.passade + counts.lobby;
-        return result(true, 'klar', `Klart: ${D.label} (${D.id}) har ${plan.items.length} klipp med speltid, landningar, vila, sko, givbank, tysta gester och uppmätt passning${counts.omatta ? ` (${counts.omatta} klipp utan mätning; mät dem i Admin)` : ''}${lobbyBound ? ', och lobbymedia ur grundloopen' : ''}${wrote ? '' : ' (inget nytt att skriva)'}.`);
+        return result(true, 'klar', `Klart: ${D.label} (${D.id}) har ${plan.items.length} klipp med speltid, landningar, vila, sko, givbank, tysta gester och uppmätt passning${counts.omatta ? ` (${counts.omatta} klipp utan mätning; mät dem i Admin)` : ''}${lobbyBound ? ', och lobbymedia ur grundloopen' : ''}${sceneBound ? `, ${sceneBound === 2 ? 'till och från bord' : 'ett av till och från bord'}` : ''}${wrote ? '' : ' (inget nytt att skriva)'}.`);
       } catch (error) {
         throw publicError(error, phase);
       }

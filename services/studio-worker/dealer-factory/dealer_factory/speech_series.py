@@ -378,6 +378,8 @@ def run_series(*, dealer_dir: Path, name: str, admin_id: str, language: str, lin
     bank = rb.read_bank(bank_dir)
     if bank["receipt"]["dealerId"] != admin_id:
         raise ValueError(f"Banken gäller {bank['receipt']['dealerId']}, inte {admin_id}")
+    if talbas == "talkropp":
+        rb.talkropp_clip(bank["sources"])  # före första betalda anropet: banken ska ha tal-kroppen
     results: dict[str, Any] = {}
     for row in todo:
         line, text = row["line"], row["text"]
@@ -449,25 +451,52 @@ def run_series(*, dealer_dir: Path, name: str, admin_id: str, language: str, lin
 
 
 # ---------------------------------------------------------------------------- bank (en gång per dealer)
-def bank_dir_for(dealer_dir: Path, admin_id: str) -> Path:
-    return Path(dealer_dir) / BANK_DIR / admin_id
+TALKROPP_SUFFIX = "-talkropp"
 
 
-def make_sources(idle_mp4: Path, video_id: str, admin_id: str, rest_frame: int, out_dir: Path) -> Path:
-    """Källset för banken ur dealerns viloklipp (samma klipp som i Admin, med Admins video-id)."""
-    from .media import probe
-    if not re.fullmatch(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}", video_id):
-        raise ValueError("--idle-video-id ska vara klippets UUID i Admin")
-    info = probe(idle_mp4)
+def bank_dir_for(dealer_dir: Path, admin_id: str, talkropp: bool = False) -> Path:
+    """Bankens mapp. En bank med tal-kropp (vila + tal-kropp) har en egen mapp, så att en äldre bank ur bara
+    viloklippet (talbas pingpong) ligger kvar orörd och aldrig återanvänds för talbas talkropp."""
+    return Path(dealer_dir) / BANK_DIR / (admin_id + (TALKROPP_SUFFIX if talkropp else ""))
+
+
+UUID = re.compile(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}")
+
+
+def _source_clip(mp4: Path, video_id: str, what: str, flag: str, probe: Callable[[Path], Any]) -> dict[str, Any]:
+    if not UUID.fullmatch(video_id or ""):
+        raise ValueError(f"{flag} ska vara klippets UUID i Admin")
+    info = probe(mp4)
     if (info.width, info.height) != (1080, 1920) or abs(info.fps - 24) > 1e-6 or not 1 <= info.frames <= 600:
-        raise ValueError(f"Viloklippet ska vara 1080x1920, 24 fps, högst 600 rutor (är {info})")
-    if not 0 <= rest_frame < info.frames:
+        raise ValueError(f"{what} ska vara 1080x1920, 24 fps, högst 600 rutor (är {info})")
+    return {"videoId": video_id, "take": f"clip-{video_id}", "sha256": sha256_file(mp4),
+            "bytes": Path(mp4).stat().st_size, "fps": 24, "frameCount": info.frames, "width": 1080, "height": 1920}
+
+
+def make_sources(idle_mp4: Path, video_id: str, admin_id: str, rest_frame: int, out_dir: Path,
+                 talkropp_mp4: Path | None = None, talkropp_video_id: str | None = None,
+                 probe: Callable[[Path], Any] | None = None) -> Path:
+    """Källset för banken ur dealerns viloklipp och, valfritt, tal-kroppen (samma klipp som i Admin, med Admins
+    video-id). VILA-rutan ligger alltid i viloklippet; tal-kroppen är bankens andra klipp (talbas talkropp)."""
+    if probe is None:
+        from .media import probe
+    rest_clip = _source_clip(idle_mp4, video_id, "Viloklippet", "--idle-video-id", probe)
+    if not 0 <= rest_frame < rest_clip["frameCount"]:
         raise ValueError("VILA-rutan ligger utanför klippet")
+    files = [(idle_mp4, rest_clip)]
+    if (talkropp_mp4 is None) != (talkropp_video_id is None):
+        raise ValueError("--talkropp kräver --talkropp-video-id (och tvärtom)")
+    if talkropp_mp4 is not None:
+        body = _source_clip(talkropp_mp4, talkropp_video_id, "Tal-kroppen", "--talkropp-video-id", probe)
+        if body["videoId"] == video_id or body["sha256"] == rest_clip["sha256"]:
+            raise ValueError("Tal-kroppen ska vara ett eget klipp med eget video-id")
+        files.append((talkropp_mp4, body))
     (out_dir / "sources").mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(idle_mp4, out_dir / "sources" / f"{video_id}.mp4")
-    clip = {"videoId": video_id, "take": f"clip-{video_id}", "sha256": sha256_file(idle_mp4),
-            "bytes": Path(idle_mp4).stat().st_size, "fps": 24, "frameCount": info.frames, "width": 1080, "height": 1920}
-    payload = {"schemaVersion": 1, "dealerId": admin_id, "workerAvatar": admin_id, "clips": [clip],
+    for mp4, clip in files:
+        shutil.copyfile(mp4, out_dir / "sources" / f"{clip['videoId']}.mp4")
+    # Bankbyggaren (tools/build-moving-speech-bank.py) kräver klippen sorterade på video-id.
+    clips = sorted((clip for _, clip in files), key=lambda c: c["videoId"])
+    payload = {"schemaVersion": 1, "dealerId": admin_id, "workerAvatar": admin_id, "clips": clips,
                "rest": {"videoId": video_id, "frame": rest_frame}}
     payload["sourceSetSha256"] = hashlib.sha256(rb.canonical(payload).encode()).hexdigest()
     save_json(out_dir / "sources.json", payload)
@@ -476,11 +505,17 @@ def make_sources(idle_mp4: Path, video_id: str, admin_id: str, rest_frame: int, 
 
 def prepare_bank(*, dealer_dir: Path, admin_id: str, docker: LocalDocker, pool_dir: Path | None = None,
                  sources_dir: Path | None = None, repo: Path | None = None, prep_image: str = DEFAULT_PREP_IMAGE,
-                 log: Callable[[str], None] = print) -> Path:
-    """Källset → CPU-pool (tools/build-moving-speech-bank.py) → GPU-förberedd bank (prep-imagen). Återanvänds."""
-    target = bank_dir_for(dealer_dir, admin_id)
+                 talkropp: bool = False, log: Callable[[str], None] = print) -> Path:
+    """Källset → CPU-pool (tools/build-moving-speech-bank.py) → GPU-förberedd bank (prep-imagen). Återanvänds
+    bara när den är gjord av exakt samma källset; en bank ur andra klipp skrivs aldrig över."""
+    target = bank_dir_for(dealer_dir, admin_id, talkropp)
     if (target / "bank-receipt.json").is_file():
-        rb.read_bank(target)
+        bank = rb.read_bank(target)
+        wanted = load_json(Path(sources_dir) / "sources.json")["sourceSetSha256"] if sources_dir else None
+        if wanted and bank["receipt"]["sourceSetSha256"] != wanted:
+            raise ValueError(f"Banken i {target} är gjord av andra klipp; flytta den åt sidan innan en ny görs")
+        if talkropp:
+            rb.talkropp_clip(bank["sources"])
         log(f"Banken finns redan och återanvänds: {target}")
         return target
     log(f"GPU: {docker.check(prep_image)}")
@@ -492,7 +527,7 @@ def prepare_bank(*, dealer_dir: Path, admin_id: str, docker: LocalDocker, pool_d
         if not builder.is_file():
             raise RuntimeError(f"{builder} saknas: CPU-poolen byggs med repots verktyg")
         from .media import ffmpeg_exe
-        pool_dir = Path(dealer_dir) / BANK_DIR / f"{admin_id}-pool"
+        pool_dir = Path(dealer_dir) / BANK_DIR / f"{target.name}-pool"
         if not (pool_dir / "bank-receipt.json").is_file():
             r = subprocess.run([sys.executable, str(builder), "--sources", str(sources_dir),
                                 "--output", str(pool_dir), "--ffmpeg", ffmpeg_exe()], capture_output=True, text=True)
@@ -501,6 +536,8 @@ def prepare_bank(*, dealer_dir: Path, admin_id: str, docker: LocalDocker, pool_d
     receipt = load_json(pool_dir / "bank-receipt.json")
     if receipt.get("status") != "pool-only" or receipt.get("dealerId") != admin_id:
         raise ValueError("Poolen ska ha status pool-only och gälla samma dealer")
+    if sources_dir and receipt.get("sourceSetSha256") != load_json(Path(sources_dir) / "sources.json")["sourceSetSha256"]:
+        raise ValueError(f"Poolen i {pool_dir} är gjord av andra klipp; flytta den åt sidan innan en ny görs")
     log(f"Förbereder banken på GPU:n ({receipt.get('poolFrames')} rutor)…")
     docker.prep(pool_dir, sha256_file(pool_dir / "bank-receipt.json"), target, prep_image)
     rb.read_bank(target)
@@ -514,4 +551,4 @@ def _now() -> str:
 
 __all__ = ["Journal", "LocalDocker", "NoGpu", "RunPodEndpoint", "UncertainCall", "line_texts", "make_sources",
            "plan_series", "prepare_bank", "run_series", "tts_once", "bank_dir_for", "DEFAULT_WORKER_IMAGE",
-           "DEFAULT_PREP_IMAGE"]
+           "DEFAULT_PREP_IMAGE", "TALKROPP_SUFFIX"]
