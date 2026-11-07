@@ -611,7 +611,10 @@ class CanvasFallback {
   // contour: the table's rail on the actor's uv (contourOnDealer), or null for the straight splitY. look: the dealer's
   // grade, the colours behind her and the edge settings (Compositor.look), the same as the shader's.
   prepare(actor,scene,assets,contour=null,look=null){if(!actor)return false;if(actor instanceof HTMLVideoElement&&actor.readyState<2)return false;
-    const key=(actor.currentSrc||actor.src||'')+'@'+(actor.currentTime||0)+'/'+JSON.stringify([scene.key,scene.matte,scene.handmatte,scene.splitY,scene.layerMode,contour,look]);
+    // The tone (grade, the colours behind her) follows the room and drifts a little every second (look()): the key holds
+    // it at two decimals, so a still frame is not prepared again (edgeMatte and the pixel pass) for a change no one sees.
+    const key=(actor.currentSrc||actor.src||'')+'@'+(actor.currentTime||0)+'/'+JSON.stringify([scene.key,scene.matte,scene.handmatte,scene.splitY,scene.layerMode,contour,look?.edge??null])
+      +'/'+JSON.stringify([look?.grade??null,look?.behind??null],(_,value)=>typeof value==='number'?Math.round(value*100)/100:value);
     const mask=this.mask(assets.get(scene.matte)?.el),hand=this.mask(assets.get(scene.handmatte)?.el);
     if(this.cacheKey===key&&this.lastMask===mask&&this.lastHand===hand)return true;
     this.rawctx.clearRect(0,0,360,640);this.rawctx.drawImage(actor,0,0,360,640);const raw=this.rawctx.getImageData(0,0,360,640),src=raw.data;

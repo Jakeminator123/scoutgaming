@@ -2246,16 +2246,20 @@
           "target": "block",
           "kind": "Provideranrop",
           "label": "aleph2 28 credits/s, högst fem nyckelbilder per anrop",
-          "explanation": "Fabriken skickar varje block ur filmbanken (tio i Standard 2) med referensbilden till aleph2 (video_to_video), högst tre samtidigt. Nyckelbilder i par låser VILA vid varje gräns. Inget seed skickas för blocken.",
+          "explanation": "Fabriken skickar varje block ur filmbanken (tio i Standard 2) med referensbilden till aleph2 (video_to_video), högst tre samtidigt. Blocket med REDO-posen går först; övriga block får nyckelbilder i par med VILA-ankaret vid varje VILA-gräns och REDO-ankaret vid varje REDO-gräns. Alla block får samma seed per dealer (dealerSeed, ur namnet).",
           "conditional": false,
           "evidence": [
             {
               "path": "services/studio-worker/pipelines/snabblage/lib/dealer.mjs",
-              "match": "try { await F.cli(['generate', '--name', n, '--yes', '--keyframes', nbFil], { paid: true }); }"
+              "match": "try { await F.cli(['generate', '--name', n, '--yes', '--keyframes', nbFil, '--seed', String(seed), '--blocks', ...lista.map(x => x.block)], { paid: true }); }"
             },
             {
               "path": "services/studio-worker/pipelines/snabblage/lib/dealer.mjs",
-              "match": "const nbPlan = blockNyckelbilder(await readJson(join(ctx.roots.bank, 'plan.json'), null), { VILA: 'referensbild' });"
+              "match": "const nbPlan = blockNyckelbilder(bankPlan, bilder), nbFil = join(F.out, 'nyckelbilder.json');"
+            },
+            {
+              "path": "services/studio-worker/pipelines/snabblage/lib/dealer.mjs",
+              "match": "const bankPlan = await readJson(join(ctx.roots.bank, 'plan.json'), null), seed = dealerSeed(n), V = ankarVagar(ctx);"
             }
           ]
         },

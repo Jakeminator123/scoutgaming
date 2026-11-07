@@ -94,10 +94,9 @@ function tableItems(project, lane, standard) {
 
 function backgroundItems(project, lane) {
   const baked = lane.layers.background?.mode === 'baked', background = baked ? null : assetOf(project, chosen(lane.layers.background), 'background');
-  if (!background) {
-    const text = baked ? 'Bakgrunden ligger i dealerns film.' : 'Ingen bakgrundsbild vald.';
-    return [item('bakgrund', 'Bakgrundens storlek', 'fynd', text), unknown('ram', 'Plats ovanför dealern', text)];
-  }
+  // En bakad bakgrund ligger i dealerns film: ingen bild att mäta, och inget fynd.
+  if (baked) { const text = 'Bakgrunden ligger i dealerns film.'; return [unknown('bakgrund', 'Bakgrundens storlek', text), unknown('ram', 'Plats ovanför dealern', text)]; }
+  if (!background) { const text = 'Ingen bakgrundsbild vald.'; return [item('bakgrund', 'Bakgrundens storlek', 'fynd', text), unknown('ram', 'Plats ovanför dealern', text)]; }
   const size = `${background.width} × ${background.height}`;
   const fits = backgroundFollowsStandard(background);
   const wide = background.width / background.height > 16 / 9 + .01;

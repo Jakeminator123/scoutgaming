@@ -3278,6 +3278,24 @@ for (const [name, cut] of [['a disconnect', f => f.controller.state({ action: tr
     assert.equal(f.jobs[0].options.signal.aborted, true);
   });
 
+// A film waiting for the landing belongs to the serial it was asked under: a hard stop while it waits ends the wait,
+// and the waiting film never starts under the newer serial.
+for (const [name, cut] of [['a hidden tab', f => f.setHidden(true)],
+  ['a disconnect', f => f.controller.state({ action: true, speech: false, command: 'shared-disconnect' })]])
+  test(`a hard stop while the next film waits for the landing starts no film: ${name}`, async t => {
+    const f = await controllerFixture(t, { dealerId: 'dragan', ownIdle: landingIdle });
+    f.controller.start(); await landingTick(5);
+    const idle = f.jobs[0]; idle.options.onVideo(landingElement(1.5));
+    f.controller.state({ action: true });
+    const result = f.controller.present(source); await landingTick(20);
+    assert.equal(f.jobs.length, 1, 'the next film waits for the landing');
+    cut(f); await landingTick(20);
+    assert.equal(idle.options.signal.aborted, true, 'the hard stop cuts the landing');
+    assert.equal(f.jobs.length, 1, 'the waiting film does not start');
+    await result;
+    assert.equal(f.jobs.length, 1);
+  });
+
 // Kevin's glide (K app.js:236-249, :300-307 on kevin-staging): a take a little behind the table clock plays faster until
 // it is in phase instead of seeking (a held picture, then a jump). The rate is set when the glide begins and when it is
 // in phase, never on every frame. Far behind it still seeks.

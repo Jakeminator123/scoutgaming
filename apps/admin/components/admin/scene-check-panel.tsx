@@ -31,34 +31,68 @@ async function pixels(source: CanvasImageSource & { width?: number; height?: num
   context.drawImage(source, 0, 0, canvas.width, canvas.height);
   return { data: context.getImageData(0, 0, canvas.width, canvas.height).data, width: canvas.width, height: canvas.height };
 }
-const withTimeout = <T,>(work: Promise<T>, ms = 8000) => Promise.race([work, new Promise<null>(resolve => setTimeout(() => resolve(null), ms))]);
-async function image(url: string) {
-  const element = new Image(); element.src = url; await element.decode(); return pixels(element);
+/**
+ * Ett läsarbete som får högst ms: vid tidsgränsen, eller när outer avbryts (kontrollen lämnas), avbryts det genom sin
+ * signal (bilden eller filmen släpps och slutar ladda) och svaret blir null.
+ */
+async function withTimeout<T>(work: (signal: AbortSignal) => Promise<T>, outer?: AbortSignal, ms = 8000): Promise<T | null> {
+  const controller = new AbortController(), stop = () => controller.abort();
+  const timer = setTimeout(stop, ms); outer?.addEventListener('abort', stop, { once: true });
+  if (outer?.aborted) stop();
+  const cut = new Promise<null>(resolve => { if (controller.signal.aborted) resolve(null); else controller.signal.addEventListener('abort', () => resolve(null), { once: true }); });
+  try { return await Promise.race([work(controller.signal), cut]); }
+  finally { clearTimeout(timer); outer?.removeEventListener('abort', stop); controller.abort(); }
 }
-async function videoFrame(url: string) {
+/** Väntar på en mediehändelse (setup kallar done eller fail) eller avbryts med signalen. */
+function until(signal: AbortSignal, setup: (done: () => void, fail: (error: unknown) => void) => void) {
+  return new Promise<void>((resolve, reject) => {
+    if (signal.aborted) { reject(signal.reason); return; }
+    const abort = () => reject(signal.reason);
+    signal.addEventListener('abort', abort, { once: true });
+    setup(() => { signal.removeEventListener('abort', abort); resolve(); }, error => { signal.removeEventListener('abort', abort); reject(error); });
+  });
+}
+async function image(url: string, signal: AbortSignal) {
+  const element = new Image(), release = () => { element.src = ''; };
+  signal.addEventListener('abort', release, { once: true });
+  try { element.src = url; await element.decode(); return signal.aborted ? null : pixels(element); }
+  finally { signal.removeEventListener('abort', release); }
+}
+async function videoFrame(url: string, signal: AbortSignal) {
   const element = document.createElement('video');
-  element.muted = true; element.preload = 'auto'; element.playsInline = true; element.src = url;
-  await new Promise((resolve, reject) => { element.onloadeddata = resolve; element.onerror = reject; });
-  element.currentTime = Math.min(1, (element.duration || 2) / 2);
-  await new Promise(resolve => { element.onseeked = resolve; });
-  const result = await pixels(element); element.removeAttribute('src'); element.load(); return result;
+  try {
+    element.muted = true; element.preload = 'auto'; element.playsInline = true; element.src = url;
+    await until(signal, (done, fail) => { element.onloadeddata = () => done(); element.onerror = fail; });
+    const target = Math.min(1, (element.duration || 2) / 2);
+    // Står filmen redan på rutan kommer inget seeked; annars seeked, med nästa visade ruta som reserv.
+    if (Math.abs(element.currentTime - target) > 1e-3) await until(signal, done => {
+      element.onseeked = () => done();
+      if ('requestVideoFrameCallback' in element) element.requestVideoFrameCallback(() => { if (!element.seeking) done(); });
+      element.currentTime = target;
+    });
+    return pixels(element);
+  } finally {
+    // Släpp filmen också vid tidsgräns och avbrott: den slutar ladda, och inget väntande löfte hålls kvar.
+    element.onloadeddata = element.onerror = element.onseeked = null; element.removeAttribute('src'); element.load();
+  }
 }
 
 /**
  * Ljuset i scenen (bakgrundens mitt två gånger, bordets bortre tredjedel en gång) och dealerns (vilans grundloop, utan
  * greenscreen). Tillfällig mätning tills scentonen (jakob/claude-dealerton-1107) finns; null när något inte går att läsa.
  */
-async function readTone(project: StudioProject, lane: StudioLane, inventory: VideoInventory | null): Promise<SceneTone | null> {
+async function readTone(project: StudioProject, lane: StudioLane, inventory: VideoInventory | null, leave?: AbortSignal): Promise<SceneTone | null> {
   try {
     const background = chosen(lane.layers.background), table = chosen(lane.layers.table);
-    const room = background ? await withTimeout(image(layerAssetImage(background))) : null, rail = table ? await withTimeout(image(layerAssetImage(table))) : null;
+    const room = background ? await withTimeout(signal => image(layerAssetImage(background), signal), leave) : null;
+    const rail = table ? await withTimeout(signal => image(layerAssetImage(table), signal), leave) : null;
     const parts = [[room && meanLight(room.data, room.width, room.height, { x: [.2, .8], y: [.15, .85] }), 2], [rail && meanLight(rail.data, rail.width, rail.height, { x: [.2, .8], y: [0, 1 / 3] }), 1]]
       .filter((row): row is [number, number] => typeof row[0] === 'number');
     if (!parts.length || !inventory) return null;
     const scene = parts.reduce((sum, [light, weight]) => sum + light * weight, 0) / parts.reduce((sum, [, weight]) => sum + weight, 0);
     const base = dealerClipFlow(project, inventory, chosen(lane.layers.dealer)).find(step => step.id === 'wait')?.clips.find(row => row.clip)?.clip;
     if (!base) return null;
-    const frame = await withTimeout(base.image ? image(base.url) : videoFrame(base.url));
+    const frame = await withTimeout(signal => base.image ? image(base.url, signal) : videoFrame(base.url, signal), leave);
     const dealer = frame ? meanLight(frame.data, frame.width, frame.height, { skip: notDealer }) : null;
     return dealer ? { scene: { light: scene }, dealer: { light: dealer } } : null;
   } catch { return null; }
@@ -94,7 +128,9 @@ export function SceneCheckPanel({ sceneId, project, lane, inventory, request, di
 }) {
   const [result, setResult] = useState<SceneCheck | null>(null), [standard, setStandard] = useState<unknown>(null);
   const [log, setLog] = useState<SceneLogRow[] | null>(null), [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
-  const handled = useRef(0);
+  const handled = useRef(0), leaving = useRef<AbortController | null>(null);
+  // Lämnas kontrollen avbryts en pågående ljusmätning (bilderna och filmen släpps).
+  useEffect(() => { const controller = new AbortController(); leaving.current = controller; return () => controller.abort(); }, []);
 
   useEffect(() => { let live = true; logRequest(sceneId).then(rows => { if (live) setLog(rows); }).catch(() => { if (live) setLog([]); }); return () => { live = false; }; }, [sceneId]);
 
@@ -104,7 +140,7 @@ export function SceneCheckPanel({ sceneId, project, lane, inventory, request, di
     setBusy(true); setError('');
     try {
       const read = await loadStandard(chosen(scene.layers.dealer), sceneId, chosen(scene.layers.table)).catch(() => null);
-      const tone = await readTone(current, scene, inventory);
+      const tone = await readTone(current, scene, inventory, leaving.current?.signal);
       const next = checkScene({ project: current, lane: scene, standard: read, inventory, tone });
       setStandard(read); setResult(next);
       try { setLog(await logRequest(sceneId, { method: 'POST', body: JSON.stringify({ entry: sceneLogEntry(next, { trigger, action: actionTaken }) }) })); }
