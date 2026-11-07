@@ -23,6 +23,20 @@ export function renderScale(canvas,dims){
   const shown=Math.min((canvas.clientWidth||0)/dims[0],(canvas.clientHeight||0)/dims[1])*Math.min(globalThis.devicePixelRatio||1,1.5);
   return Math.min(1,Math.max(1280/Math.max(...dims),shown));
 }
+// Bordsstandarden (table-standard.mjs): a table's contour is the top edge of its rail, [x, y] fractions of the table
+// image. On the dealer's texture (uv of rect) it is the row where her body goes behind the table: below it her arms and
+// hands lie on the rail, the tray and the felt and pass in front. Both rects are axis-aligned, so the polyline stays one.
+export const MAX_CONTOUR_POINTS=16;
+export function contourOnDealer(contour,tableRect,dealerRect){
+  if(!Array.isArray(contour)||contour.length<2||!tableRect||!dealerRect||!(dealerRect[2]>0&&dealerRect[3]>0))return null;
+  return contour.slice(0,MAX_CONTOUR_POINTS).map(([x,y])=>[(tableRect[0]+x*tableRect[2]-dealerRect[0])/dealerRect[2],(tableRect[1]+y*tableRect[3]-dealerRect[1])/dealerRect[3]]);
+}
+/** The contour's row at u (uv of the dealer's texture): the first and last points hold beyond the ends. */
+export function contourRow(points,u){
+  let y=points[0][1];
+  for(let i=1;i<points.length;i++){const [ax,ay]=points[i-1],[bx,by]=points[i];if(u>=ax)y=u>=bx?by:ay+(by-ay)*(u-ax)/Math.max(bx-ax,1e-6);}
+  return y;
+}
 // Layout is read twice a second at most, not on every frame.
 function heldScale(owner,dims){
   const now=Date.now();if(now-owner.scaleAt<500&&owner.scaleWidth===dims[0])return owner.scale;
@@ -55,6 +69,12 @@ precision mediump float;
       uniform vec2 sourcePx;  // one pixel of the 1920-high dealer plane in uv: Kevin's 1.5/3/6 px distances in this texture
       uniform vec4 propCard;  // x,y,width,height in uv of the filmed prop card to key out; only while propCardOn
       uniform float propCardOn;
+      uniform vec2 contour[16];uniform float contourCount;  // the table's rail on this texture (contourOnDealer); 0: the straight splitY
+      // contourRow() in GLSL: the last segment that starts left of u decides; the ends hold.
+      float railRow(float u){float y=contour[0].y;
+        for(int i=1;i<16;i++){if(float(i)>=contourCount)break;vec2 a=contour[i-1],b=contour[i];
+          if(u>=a.x)y=u>=b.x?b.y:mix(a.y,b.y,(u-a.x)/max(b.x-a.x,1e-6));}
+        return y;}
       // Green excess of a source texel (dealer-layer.js:18).
       float gx(vec2 t){vec3 k=texture2D(image,t).rgb;return k.g-max(k.r,k.b);}
       // The stored key: dominance band threshold..threshold+softness with a dark floor. Generated film tints dark
@@ -105,7 +125,8 @@ precision mediump float;
             a*=1.-inCard*(1.-skinPx);}
           alpha*=a;}
         if(hasMask>.5) alpha*=texture2D(mask,uv).r;
-        float hands=hasHand>.5?texture2D(hand,uv).r:smoothstep(splitY-.002,splitY+.002,uv.y);
+        float row=contourCount>1.5?railRow(uv.x):splitY;
+        float hands=hasHand>.5?texture2D(hand,uv).r:smoothstep(row-.002,row+.002,uv.y);
         if(pass>.5&&pass<1.5)alpha*=1.-hands;
         if(pass>1.5)alpha*=hands;
         if(debugMode>1.5){c.rgb=vec3(alpha);alpha=1.;}
@@ -115,7 +136,7 @@ precision mediump float;
     const vs=compile(gl.VERTEX_SHADER,vertex),fs=compile(gl.FRAGMENT_SHADER,fragment),p=gl.createProgram();
     gl.attachShader(p,vs);gl.attachShader(p,fs);gl.linkProgram(p);gl.deleteShader(vs);gl.deleteShader(fs);
     if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));this.program=p;gl.useProgram(p);
-    this.u={};for(const n of ['rect','res','image','mask','hand','keyOn','threshold','softness','despill','debugMode','pass','splitY','hasHand','hasMask','opacity','skin','sourcePx','propCard','propCardOn'])this.u[n]=gl.getUniformLocation(p,n);
+    this.u={};for(const n of ['rect','res','image','mask','hand','keyOn','threshold','softness','despill','debugMode','pass','splitY','hasHand','hasMask','opacity','skin','sourcePx','propCard','propCardOn','contour','contourCount'])this.u[n]=gl.getUniformLocation(p,n);
     const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([0,0,1,0,0,1,0,1,1,0,1,1]),gl.STATIC_DRAW);
     const attr=gl.getAttribLocation(p,'a');gl.enableVertexAttribArray(attr);gl.vertexAttribPointer(attr,2,gl.FLOAT,false,0,0);
     gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
@@ -153,7 +174,8 @@ precision mediump float;
   }
   // propCard: {x,y,width,height} in pixels of `source` (the decoded dealer frame handed here; 1920x1080 in the
   // presentation runtime). Keyed out, skin excepted, only while given. skin: [hue,saturation] override of the eyedropper.
-  draw(source,rect,{key=null,pass=0,mask=null,hand=null,splitY=.4,opacity=1,debug=0,propCard=null,skin=null}={}){
+  // contour: the table's rail on this texture's uv (contourOnDealer), or null for the straight splitY.
+  draw(source,rect,{key=null,pass=0,mask=null,hand=null,splitY=.4,opacity=1,debug=0,propCard=null,skin=null,contour=null}={}){
     if(!source)return;const gl=this.gl,u=this.u;gl.useProgram(this.program);
     this.texture(source,0);this.texture(mask,1);this.texture(hand,2);
     gl.uniform1i(u.image,0);gl.uniform1i(u.mask,1);gl.uniform1i(u.hand,2);
@@ -165,6 +187,9 @@ precision mediump float;
     gl.uniform2f(u.sourcePx,(height/1920)/width,1/1920);
     const card=keyOn&&propCard&&[propCard.x,propCard.y,propCard.width,propCard.height].every(Number.isFinite)&&propCard.width>0&&propCard.height>0;
     gl.uniform4f(u.propCard,...(card?[propCard.x/width,propCard.y/height,propCard.width/width,propCard.height/height]:[0,0,0,0]));gl.uniform1f(u.propCardOn,card?1:0);
+    const points=new Float32Array(2*MAX_CONTOUR_POINTS),count=contour?Math.min(contour.length,MAX_CONTOUR_POINTS):0;
+    for(let i=0;i<count;i++){points[2*i]=contour[i][0];points[2*i+1]=contour[i][1];}
+    gl.uniform2fv(u.contour,points);gl.uniform1f(u.contourCount,count);
     gl.uniform1f(u.hasMask,mask?1:0);gl.uniform1f(u.hasHand,hand?1:0);gl.uniform1f(u.opacity,opacity);gl.drawArrays(gl.TRIANGLES,0,6);
   }
   geometry(scene){return stageGeometry(scene);}
@@ -200,11 +225,14 @@ precision mediump float;
     if(scene.key.mode!=='composite'){
       this.draw(actor,dealerRect,{key:{...scene.key,enabled:scene.key.enabled&&scene.key.mode==='alpha'},mask:scene.key.mode==='alpha'?mask:null,debug:scene.key.mode==='alpha'?2:0,propCard});return;
     }
-    const actorPass=p=>{if(scene.show.dealer)this.draw(actor,dealerRect,{key:scene.key,mask,hand,pass:p,splitY:scene.splitY,propCard});};
+    // The split follows the shown table's rail when its row has a contour, else the straight contact row.
+    const table=get('table'),tableAt=scene.show.table&&table?.el?moved(tableRect(scene,table,{dims,s,x,y})):null;
+    const contour=scene.layerMode==='split'?contourOnDealer(scene.tableContour,tableAt,dealerRect):null;
+    const actorPass=p=>{if(scene.show.dealer)this.draw(actor,dealerRect,{key:scene.key,mask,hand,pass:p,splitY:scene.splitY,propCard,contour});};
     if(scene.tableFront===true)actorPass(0);
     else if(scene.layerMode==='split')actorPass(1);
-    const table=get('table');if(scene.show.table&&table?.el)this.draw(table.el,moved(tableRect(scene,table,{dims,s,x,y})));
-    // Detaljer stand on the dealer plane, over the table and under her hands (scene-details.mjs).
+    if(tableAt)this.draw(table.el,tableAt);
+    // Detaljer (the tray, the shoe) stand on the dealer plane, after the table and before her front pass (scene-details.mjs).
     if(scene.show.table)for(const row of scene.details??[]){const a=assets.get(`detail:${row.kind}`);if(a?.el)this.draw(a.el,sceneRect(a,row));}
     this.paintCards(cards,metadata,scene.anchors);if(scene.show.cards)this.draw(this.cardCanvas,rect);
     if(scene.tableFront!==true)actorPass(scene.layerMode==='split'?2:0);
@@ -236,17 +264,19 @@ class CanvasFallback {
     record.ctx.clearRect(0,0,360,640);record.ctx.drawImage(el,0,0,360,640);
     const data=record.ctx.getImageData(0,0,360,640).data;
     Object.assign(record,{version,width,height,data});this.maskCache.set(el,record);return data;}
-  prepare(actor,scene,assets){if(!actor)return false;if(actor instanceof HTMLVideoElement&&actor.readyState<2)return false;
-    const key=(actor.currentSrc||actor.src||'')+'@'+(actor.currentTime||0)+'/'+JSON.stringify([scene.key,scene.matte,scene.handmatte,scene.splitY,scene.layerMode]);
+  // contour: the table's rail on the actor's uv (contourOnDealer), or null for the straight splitY.
+  prepare(actor,scene,assets,contour=null){if(!actor)return false;if(actor instanceof HTMLVideoElement&&actor.readyState<2)return false;
+    const key=(actor.currentSrc||actor.src||'')+'@'+(actor.currentTime||0)+'/'+JSON.stringify([scene.key,scene.matte,scene.handmatte,scene.splitY,scene.layerMode,contour]);
     const mask=this.mask(assets.get(scene.matte)?.el),hand=this.mask(assets.get(scene.handmatte)?.el);
     if(this.cacheKey===key&&this.lastMask===mask&&this.lastHand===hand)return true;
     this.rawctx.clearRect(0,0,360,640);this.rawctx.drawImage(actor,0,0,360,640);const raw=this.rawctx.getImageData(0,0,360,640),src=raw.data;
     const full=new ImageData(new Uint8ClampedArray(src),360,640),body=new ImageData(new Uint8ClampedArray(src),360,640),hands=new ImageData(new Uint8ClampedArray(src),360,640),alpha=new ImageData(360,640);
     const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
+    const rows=Array.from({length:360},(_,column)=>contour?contourRow(contour,(column+.5)/360):scene.splitY);
     for(let i=0;i<src.length;i+=4){const r=src[i]/255,g=src[i+1]/255,b=src[i+2]/255;let a=src[i+3]/255,green=0;
       if(scene.key.enabled){green=smooth(scene.key.threshold,scene.key.threshold+scene.key.softness,(g-Math.max(r,b))/Math.max(g,.001))*smooth(.18,.32,g);a*=1-green;}
       if(mask)a*=mask[i]/255;
-      const y=Math.floor(i/4/360)/640,h=hand?hand[i]/255:smooth(scene.splitY-.002,scene.splitY+.002,y);
+      const y=Math.floor(i/4/360)/640,row=rows[(i/4)%360],h=hand?hand[i]/255:smooth(row-.002,row+.002,y);
       const despilled=255*(g+(Math.min(g,Math.max(r,b))-g)*scene.key.despill*green);
       full.data[i+1]=body.data[i+1]=hands.data[i+1]=despilled;
       full.data[i+3]=a*255;body.data[i+3]=a*(1-h)*255;hands.data[i+3]=a*h*255;
@@ -262,11 +292,13 @@ class CanvasFallback {
     const rect=(a,trans)=>moved([x+trans.x*1080*s,y+trans.y*1920*s,trans.width*1080*s,trans.width*1080*s*a.height/a.width]);
     const draw=(el,r)=>{if(el&&(!(el instanceof HTMLVideoElement)||el.readyState>=2))ctx.drawImage(el,...r);};
     if(scene.show.background&&bg?.el)draw(bg.el,backgroundRect(scene,bg,dims));
-    const ready=this.prepare(actor,scene,assets),cardRect=moved([x,y,1080*s,1920*s]),actorRect=scene.dealerAspect?moved([(dims[0]-1920*s*scene.dealerAspect)/2+scene.stage[scene.layout].x*dims[0],y,1920*s*scene.dealerAspect,1920*s]):cardRect;
+    const cardRect=moved([x,y,1080*s,1920*s]),actorRect=scene.dealerAspect?moved([(dims[0]-1920*s*scene.dealerAspect)/2+scene.stage[scene.layout].x*dims[0],y,1920*s*scene.dealerAspect,1920*s]):cardRect;
+    const table=get('table'),tableAt=scene.show.table&&table?.el?moved(tableRect(scene,table,{dims,s,x,y})):null;
+    const ready=this.prepare(actor,scene,assets,scene.layerMode==='split'?contourOnDealer(scene.tableContour,tableAt,actorRect):null);
     if(scene.key.mode!=='composite'){if(ready)draw(scene.key.mode==='alpha'?this.alpha:actor,actorRect);return;}
     if(ready&&scene.show.dealer&&scene.tableFront===true)draw(this.full,actorRect);
     else if(ready&&scene.show.dealer&&scene.layerMode==='split')draw(this.body,actorRect);
-    const table=get('table');if(scene.show.table&&table?.el)draw(table.el,moved(tableRect(scene,table,{dims,s,x,y})));
+    if(tableAt)draw(table.el,tableAt);
     if(scene.show.table)for(const row of scene.details??[]){const a=assets.get(`detail:${row.kind}`);if(a?.el)draw(a.el,rect(a,row));}
     if(scene.show.cards)draw(cards,cardRect);
     if(ready&&scene.show.dealer&&scene.tableFront!==true)draw(scene.layerMode==='split'?this.hands:this.full,actorRect);

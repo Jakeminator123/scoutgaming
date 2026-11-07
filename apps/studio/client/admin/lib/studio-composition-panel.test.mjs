@@ -410,7 +410,7 @@ test('an environment with its own placement keeps it; Återställ till standarde
 
 test('an environment that already has the standard, rows in any order, is not offered Återställ till standarden',()=>{
   const h=standardHarness((lane,{t2,olive})=>{lane.layers.table={enabled:true,default:olive.id,allowed:[olive.id,t2.id]};
-    const standard={tableId:olive.id,placement:STANDARD_J3_MANIFEST.placements[0]};
+    const standard={tableId:olive.id,placement:STANDARD_J3_MANIFEST.placements[0],contour:tableStandard.tableContourFor(olive)};
     const composition=tableStandard.applyTableStandard(settings.defaultCompositionSettings(),standard);
     lane.composition={...composition,blackjackTables:[settings.defaultBlackjackTableGeometry(t2.id),...composition.blackjackTables]};});
   h.edit();h.render();assert.equal(h.edits.length,0);

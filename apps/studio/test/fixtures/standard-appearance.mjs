@@ -6,7 +6,9 @@ import {createStudioRepository} from '../../../../packages/studio-registry/serve
 import {createOperatorStore} from '../../../../packages/operators/server/operator-store.mjs';
 import {nativeRoomMaterialFixture} from '../../../../test/fixtures/native-room-game-material.mjs';
 import {layerAssetPath} from '../../../../packages/presentation/contracts/presentation-layers.mjs';
-import {defaultCompositionSettings,defaultBlackjackTableGeometry} from '../../../../packages/presentation/contracts/composition-settings.mjs';
+import {defaultCompositionSettings} from '../../../../packages/presentation/contracts/composition-settings.mjs';
+// The engine here reads v41 by default: table rows as saved before Bordsstandarden (three phone seats).
+import {savedBlackjackTableGeometry} from '../../../../test/fixtures/saved-table-geometry.mjs';
 import {presentationCapabilitiesForVersion,PRESENTATION_CAPABILITY_VERSION_HEADER} from '../../../../packages/presentation/capability-contract.mjs';
 import {wrapNativePresentationRepository} from '../../lib/presentation-runtime-readiness.mjs';
 import {createNativeRoomApis,createNativePresentationMutationTransaction} from '../../lib/studio-native-runtime.mjs';
@@ -43,7 +45,7 @@ export async function fixture(t,role='background',{neighbour=false,uncalibrated=
  if(other){bank.project.dealers.push(...other.project.dealers.filter(row=>!bank.project.dealers.some(item=>item.id===row.id)));bank.project.lines.push(...other.project.lines);bank.records.push(...other.records);}
  const lane=(id,selected)=>{const value={...structuredClone(selected===original&&other?other.project.lanes[0]:bank.project.lanes[0]),id};
   value.layers[role]={enabled:true,default:selected.id,allowed:role==='table'&&selected===original?[original.id,replacement.id]:[selected.id],...(role==='background'?{mode:'image'}:{})};
-  if(role==='table')value.composition={...defaultCompositionSettings(),blackjackTables:(uncalibrated&&selected===original?[original.id]:value.layers.table.allowed).map(defaultBlackjackTableGeometry)};
+  if(role==='table')value.composition={...defaultCompositionSettings(),blackjackTables:(uncalibrated&&selected===original?[original.id]:value.layers.table.allowed).map(id=>savedBlackjackTableGeometry(id))};
   return value;};
  bank.project.lanes=[lane('target-lane',original),lane('standard-lane',replacement)];bank.project.layerAssets=[original,replacement];
  await raw.initializeDocument('project',{value:bank.project,actor:'fixture'});

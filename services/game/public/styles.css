@@ -1137,7 +1137,6 @@ html[data-shared-room="1"] #hud-bottom button, html[data-shared-room="1"] #hud-b
 .shared-room-button:disabled, .shared-room-select:disabled { opacity: .35; cursor: default; }
 .shared-room-primary { background: #D6FF3A; border-color: #D6FF3A; color: #0A0B0D; }
 .shared-room-primary:not(:disabled):hover { background: #e2ff66; color: #0A0B0D; }
-#shared-room-window { display: none; }
 /* K04 F8: the sign-in link after an expired session. */
 .shared-room-sign-in { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 999px; background: #d6ff3a; color: #101618;
   font: 700 13px 'Space Grotesk', sans-serif; text-decoration: none; }
@@ -1164,7 +1163,6 @@ html[data-shared-room="1"] #hud-bottom button, html[data-shared-room="1"] #hud-b
   .shared-room-controls { flex: 1 1 auto; gap: 6px; }
   .shared-room-button, .shared-room-select { padding: 0 12px; letter-spacing: .04em; text-transform: none; font-size: 12px; }
   .shared-room-select { padding-right: 28px; background-position: right 10px center; }
-  #shared-room-window { display: block; }
 }
 @media (max-height: 560px) and (orientation: landscape) {
   html[data-shared-room="1"] #hud-bottom { grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); grid-template-areas: "dock dock dock" "status status status" "wallet chips right"; }
@@ -1193,9 +1191,9 @@ html[data-shared-room="1"] #undo-btn, html[data-shared-room="1"] #double-btn { w
 /* The sound button is one of the seat controls' pills; on a wide screen it closes the row. */
 .shared-room-controls #sound-btn { min-width: 44px; min-height: 44px; border-radius: 999px; order: 3; }
 @media (max-width: 860px) {
-  /* Two whole rows on a phone: lobby, seat choice and sound, then the three boxes shown and leaving. */
+  /* Two whole rows on a phone: lobby, seat choice and sound, then leaving. */
   .shared-room-controls #sound-btn { order: 0; }
-  #shared-room-window, .shared-room-controls > .shared-room-button { order: 1; }
+  .shared-room-controls > .shared-room-button { order: 1; }
 }
 /* A narrow phone keeps the status line and the four decisions on one line: 44 px buttons, tighter glass. */
 @media (max-width: 400px) {
@@ -1301,7 +1299,7 @@ html[data-shared-room="1"] .shared-room-controls #pitboss { display: inline-flex
 .shared-room-menu:not([open]) .shared-room-menu-panel { display: none; }
 .shared-room-menu-panel > [hidden] { display: none; }
 .shared-room-menu-panel > * { min-width: 0; width: 100%; box-sizing: border-box; }
-.shared-room-menu-panel #shared-room-window, .shared-room-menu-panel #sound-btn { order: 0; }
+.shared-room-menu-panel #sound-btn { order: 0; }
 @media (max-width: 860px) {
   .shared-room-controls { flex-wrap: nowrap; width: 100%; }
   #shared-room-seat-picker { flex: 1 1 110px; width: 110px; min-width: 0; order: 0; }

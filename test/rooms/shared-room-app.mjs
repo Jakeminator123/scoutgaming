@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { setImmediate as turn, setTimeout as delay } from 'node:timers/promises';
 import { createSharedRoomController, ROOM_NOT_READY } from '../../services/game/public/shared-room-controller.mjs';
 import { createSharedRoomView } from '../../services/game/public/shared-room-view.mjs';
-import { seatWindow } from '../../services/game/public/shared-room-layout.mjs';
+import { SEAT_BOXES } from '../../services/game/public/shared-room-layout.mjs';
 import { createSharedRoomPresentationPorts, mountSharedRoomPresentation } from '../../services/game/public/shared-room-presentation.mjs';
 import { createSharedRoomCommandClient } from '../../services/game/public/shared-room-command-client.mjs';
 import { createSharedRoomClient } from '../../services/game/public/shared-room-client.mjs';
@@ -143,7 +143,7 @@ test('selecting a betting box focuses it locally; only the server claims it and 
     assert.equal(h.controller.state.snapshot,snapshotBefore,'HTTP cannot claim a box before its snapshot');
     await refresh();assert.ok(h.controller.state.snapshot.me.seats.includes(seat));
     assert.equal(h.controller.state.snapshot.bets[seat].main,5);
-    assert.equal(seatWindow(h.controller.state.snapshot,h.renders.at(-1).focusSeat).centre,seat,'the selected box stays visible after authoritative ownership');
+    assert.equal(h.renders.at(-1).focusSeat,seat,'the selected box stays the focus after authoritative ownership');
     h.controller.focusSeat(1);assert.equal(h.controller.state.betSeat,seat,'changing the camera cannot change the betting target');h.controller.focusSeat(3);
   }
   const count=h.calls.length;await h.controller.dispatch('bet',{seat:6,field:'main'});assert.equal(h.calls.length,count);
@@ -162,11 +162,10 @@ test('betting focus ignores unavailable selections and round selections; manual 
   await h.restore({...s,version:2});
   assert.equal(h.controller.state.focusSeat,1,'a new snapshot does not undo manual browsing');
   h.controller.selectBetSeat(5);
-  assert.ok(seatWindow(h.controller.state.snapshot,h.controller.state.focusSeat).boxes.includes(5),'reselecting the same box brings it back');
+  assert.equal(h.controller.state.focusSeat,5,'reselecting the same box brings the focus back');
   await h.restore({...s,version:3,phase:'round',roundId:'round-1',round:{active:0,hands:[{box:0}]}});
   h.controller.selectBetSeat(0);
   assert.equal(h.controller.state.focusSeat,5,'selection outside betting does not change the saved viewing focus');
-  assert.equal(seatWindow(h.controller.state.snapshot,h.controller.state.focusSeat).centre,0,'the active hand still controls the round view');
   assert.deepEqual(h.calls,[],'view choices send no commands');
   h.controller.stop();h.controller.selectBetSeat(0);
   assert.equal(h.controller.state.focusSeat,5);
@@ -880,8 +879,9 @@ test(`registered local presentation reuses exact media and card ports without Ab
   port.layout({snapshot:seated(),seats:Array.from({length:7},()=>new Element())});
   cards.setProjection=projection=>{shown=projection.boxes;};
   const multi=seated(20,{owners:[actor,null,null,null,null,null,actor],me:{...seated().me,seats:[0,6]}}),seats=Array.from({length:7},()=>new Element());
-  port.layout({snapshot:multi,focusSeat:6,seats});assert.deepEqual(shown,[4,5,6]);assert.equal(seats[6].hidden,false);
-  port.layout({snapshot:multi,focusSeat:0,seats});assert.deepEqual(shown,[0,1,2]);
+  // Every format shows all seven boxes (Bordsstandarden): the focus no longer chooses which.
+  port.layout({snapshot:multi,focusSeat:6,seats});assert.deepEqual(shown,SEAT_BOXES);assert.deepEqual(seats.map(seat=>seat.hidden),Array(7).fill(false));
+  port.layout({snapshot:multi,focusSeat:0,seats});assert.deepEqual(shown,SEAT_BOXES);
   assert.ok(events.includes('cards-restore'));assert.ok(events.includes('cards-setProjection'));port.close();
   assert.deepEqual(events.slice(-3),['media-close','cards-close','player-close']);
   await assert.rejects(mountSharedRoomPresentation({document,window,selection:{...selection,registeredDealers:[]},onReady(){},onError(){}}),/binding_missing/);

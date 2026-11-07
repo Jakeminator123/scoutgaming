@@ -12,13 +12,15 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { keyAlpha, measureFrame, median } from '../../../../../packages/presentation/contracts/clip-fit-measure.mjs';
+import { TABLE_STANDARD } from '../../../../../packages/presentation/contracts/table-standard.mjs';
 import { run } from './util.mjs';
 
 /**
  * Filmbankens bordskant (rad i 1080×1920) när bankens VILA-bild inte går att mäta: PAOW, relingsbandets överkant i
  * bankens VILA.png och i ruta 0 i block_01 (737; den ljusaste raden i bandet är 740). Vera mäter 737 och Orbit 738.
+ * Värdet hör till bordsstandarden (table-standard.mjs TABLE_STANDARD.rail).
  */
-export const FILMBANK_BORDSKANT = 737;
+export const FILMBANK_BORDSKANT = TABLE_STANDARD.rail.row;
 /**
  * Toleransen för bordskanten mot filmbanken, i källpixlar. Granskningen föreslog ± 4: dealrar med rätt bild ligger på
  * 740 i alla block, och fyra pixlar är under passningens dödzon (FIT_DEAD_ZONE 6 px). En vidare tolerans släpper igenom

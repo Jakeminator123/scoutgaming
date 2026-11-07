@@ -1,6 +1,6 @@
 'use client';
 import {useState,useRef,type ReactNode,type PointerEvent} from 'react';
-import {defaultBlackjackTableGeometry,defaultBlackjackAutoScale,type BlackjackTableGeometry,type BlackjackAutoScale,type TablePoint,type CompositionSettings,type AnchorTarget} from '../../../packages/presentation/contracts/composition-settings.mjs';
+import {BLACKJACK_SEATS,defaultBlackjackTableGeometry,defaultBlackjackAutoScale,withBlackjackSeats,type BlackjackTableGeometry,type BlackjackAutoScale,type TablePoint,type CompositionSettings,type AnchorTarget} from '../../../packages/presentation/contracts/composition-settings.mjs';
 import {compositionAnchorFrames,resolveAnchorRect,rebindAnchor,restoreGeometryGroup,projectAnchorRects,type AnchorFrames} from '../../../packages/presentation/runtime/composition-anchors.mjs';
 import {layoutGameOverlay} from '../../../packages/presentation/runtime/game-overlay-layout.mjs';
 import {cardViewDepth} from '../../../packages/presentation/contracts/card-view.mjs';
@@ -27,7 +27,8 @@ function SceneOverlay({dealerId,framing,value,layout,frames,selected,disabled,on
   // The canvas is a scaled device preview. Touch targets must be measured in
   // that device's space, not against the tiny thumbnail width in the editor.
   const viewport=layout==='mobile'?{width:390,height:390*16/9}:{width:960,height:540};
-  const planes=projectAnchorRects(value[layout],frames,viewport,framing),boxes=layout==='mobile'?[2,3,4]:[0,1,2,3,4,5,6];
+  // Seven boxes in both formats (Bordsstandarden, table-standard.mjs).
+  const planes=projectAnchorRects(value[layout],frames,viewport,framing),boxes=Array.from({length:BLACKJACK_SEATS},(_,box)=>box);
   const result=layoutGameOverlay({tableGeometry:value,tableLayout:layout,rect:planes.cardsRect,...planes},boxes,{left:0,right:viewport.width,top:0,bottom:viewport.height},{compact:layout==='mobile',filmedProfile:dealerId?registeredFilmedProfile(dealerId):null});
   // 63 = the calibration card width that the layout scale refers to.
   const cardWidth=result.scale*63,cardDepth=cardViewDepth(result.cardView);
@@ -53,11 +54,13 @@ function SceneOverlay({dealerId,framing,value,layout,frames,selected,disabled,on
   </svg>{result.geometryWarning&&<p className={styles.warning} role="status">{result.geometryWarning}</p>}</>;
 }
 
-export function BlackjackScenePlacementEditor({tableId,value,savedValue,layout,disabled,onChange,scene,renderPreview,children,showControls=true}:{tableId:string;value?:BlackjackTableGeometry;savedValue?:BlackjackTableGeometry;layout:Layout;disabled:boolean;onChange:(value?:BlackjackTableGeometry)=>void;scene:Scene;renderPreview:(overlay?:ReactNode)=>ReactNode;children?:ReactNode;showControls?:boolean}){
+export function BlackjackScenePlacementEditor({tableId,value:given,savedValue:savedGiven,layout,disabled,onChange,scene,renderPreview,children,showControls=true}:{tableId:string;value?:BlackjackTableGeometry;savedValue?:BlackjackTableGeometry;layout:Layout;disabled:boolean;onChange:(value?:BlackjackTableGeometry)=>void;scene:Scene;renderPreview:(overlay?:ReactNode)=>ReactNode;children?:ReactNode;showControls?:boolean}){
+  // A phone layout saved with three seats is shown and edited with its seven derived seats; an edit saves all seven.
+  const value=given&&withBlackjackSeats(given),savedValue=savedGiven&&withBlackjackSeats(savedGiven);
   const [target,setTarget]=useState('dealer'),[error,setError]=useState('');
   const geometry=value?.[layout],auto=geometry?.autoScale,followCards=geometry?.betMode==='under-cards'||!!auto?.chips,filmedCards=!!auto?.landing;
-  const seatLabel=(i:number)=>`${layout==='mobile'?'Synlig plats':'Plats'} ${i+1}`;
-  const targets=[...(filmedCards?[]:[{id:'dealer',label:'Dealer · landning'}]),...Array.from({length:layout==='mobile'?3:7},(_,i)=>[
+  const seatLabel=(i:number)=>`Plats ${i+1}`;
+  const targets=[...(filmedCards?[]:[{id:'dealer',label:'Dealer · landning'}]),...Array.from({length:BLACKJACK_SEATS},(_,i)=>[
     ...(filmedCards?[]:[{id:`card:${i}`,label:`${seatLabel(i)} · landning`}]),...(!followCards?[{id:`bet:${i}`,label:`${seatLabel(i)} · insats`}]:[])]).flat()];
   const selected=targets.find(row=>row.id===target)??targets[0],part=selected?.id.split(':')??[],seat=Number(part[1]);
   const point=geometry&&selected?(part[0]==='dealer'?geometry.dealer:geometry.seats[seat][part[0] as 'card'|'bet']):undefined;
@@ -80,7 +83,7 @@ export function BlackjackScenePlacementEditor({tableId,value,savedValue,layout,d
       // New geometry starts with autoScale in both formats.
       const next=defaultBlackjackTableGeometry(tableId);for(const format of ['mobile','desktop'] as const)next[format].autoScale=defaultBlackjackAutoScale();update(next);
     }}>Placera på detta bord</button></>:geometry?<>
-      <p>{layout==='mobile'?'Mobil · tre synliga platser, här visas plats 3–5':'Desktop · sju platser'}. Platser, insatser och landningar sparas för den här bordsgrafiken och det här formatet. Spelet ritar dem ovanpå bordsgrafiken i spelvyn.</p>
+      <p>{layout==='mobile'?'Mobil · sju platser':'Desktop · sju platser'}. Platser, insatser och landningar sparas för den här bordsgrafiken och det här formatet. Spelet ritar dem ovanpå bordsgrafiken i spelvyn.</p>
       <ul className={styles.legend} aria-label="Tre lager per plats">
         <li><strong>Plats</strong> – där spelaren sätter sig. I spelvyn står platsen där insatsen ligger och flyttas med Insats. Platsens nummer visas vid landningen.</li>
         <li><strong>Insats</strong> – där markerna läggs. Gul oval med platsens nummer i spelbilden.</li>

@@ -1,8 +1,8 @@
 // Scenens sida i Admin: vad som går att välja och hur ett val ändrar scenen. Inga anrop här.
-import { registeredDetails, registeredTableStandard } from '../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
-import { DETAIL_KINDS } from '../../../../packages/presentation/contracts/scene-details.mjs';
+import { registeredTableStandard } from '../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
+import { DETAIL_KINDS, detailsInDrawOrder } from '../../../../packages/presentation/contracts/scene-details.mjs';
 import { filmBankFor } from '../../../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';
-import { laneWithTableStandard } from '../../../../packages/presentation/contracts/table-standard.mjs';
+import { laneWithTableStandard, standardDetails } from '../../../../packages/presentation/contracts/table-standard.mjs';
 import { companyHref } from './admin-companies.mjs';
 import { layerAssetImage } from './admin-list-view.mjs';
 import { ADMIN_BASE } from './admin-menu.mjs';
@@ -78,19 +78,19 @@ export function withTable(project, draft, tableId, standard) {
   return result.reason ? null : result.lane;
 }
 
-/** Detaljerna scenen kan ha: de filmbanken har en plats för, med materialet i rollen Detalj. Scenen behöver en egen placering. */
+/** Detaljerna scenen kan ha: de bordsstandarden har en plats för (skon ur filmbanken, brickan ur standardbordet), med materialet i rollen Detalj. Scenen behöver en egen placering. */
 export function sceneDetails(project, lane) {
-  const bank = filmBankFor(chosen(lane.layers.dealer), { project }), places = bank && lane.composition ? registeredDetails(bank) : {};
+  const bank = filmBankFor(chosen(lane.layers.dealer), { project }), places = bank && lane.composition ? standardDetails(bank) : {};
   const assets = (project.layerAssets ?? []).filter(row => row.role === 'detail').map(row => ({ id: row.id, name: plain(row.label) }));
   return Object.entries(places).map(([kind, place]) => ({ kind, label: DETAIL_KINDS[kind].label, place, assets,
     assetId: lane.composition.details?.find(row => row.kind === kind)?.assetId ?? '' }));
 }
 
-/** Scenen med en detalj på filmbankens plats, eller utan den när inget material är valt. */
+/** Scenen med en detalj på standardens plats, eller utan den när inget material är valt. Detaljerna ritas i DETAIL_KINDS ordning. */
 export function withDetail(draft, { kind, place }, assetId) {
   const next = structuredClone(draft), rows = (next.composition.details ?? []).filter(row => row.kind !== kind);
   if (assetId) rows.push({ kind, assetId, ...place });
-  if (rows.length) next.composition.details = rows; else delete next.composition.details;
+  if (rows.length) next.composition.details = detailsInDrawOrder(rows); else delete next.composition.details;
   return next;
 }
 

@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createGameInterface} from '../../../services/game/public/game-interface.mjs';
-import {projectGamePlane,projectTableGamePlane,layoutGameOverlay,BLACKJACK_COMPACT_QUERY} from '../../../packages/presentation/runtime/game-overlay-layout.mjs';
+import {projectGamePlane,projectTableGamePlane,layoutGameOverlay,BLACKJACK_COMPACT_QUERY,MIN_TOUCH_PX} from '../../../packages/presentation/runtime/game-overlay-layout.mjs';
+const ALL=[0,1,2,3,4,5,6];
 import {stageGeometry,tableRect} from '../../../packages/presentation/compositor/geometry.js';
 import {sceneForComposition,defaultCompositionSettings,defaultBlackjackTableGeometry,defaultBlackjackAutoScale} from '../../../packages/presentation/contracts/composition-settings.mjs';
 import {calibration} from '../../../packages/presentation/contracts/calibration.mjs';
@@ -35,17 +36,19 @@ test('PAOW desktop crop retains all seven controls above the HUD and never claim
   for(const seat of layout.seats){assert.ok(seat.y<960);assert.ok(seat.x>12&&seat.x<1908);}
   assert.ok(layout.seats[6].x-layout.seats[0].x>900,'widescreen seats no longer trapped in a 450px portrait strip');
 });
-for(const boxes of [[0,1,2],[2,3,4],[4,5,6]])test(`phone keeps cards, bets and server box ids together: ${boxes}`,()=>{
+// Bordsstandarden: a phone shows all seven boxes, each with at least a 44 px touch target.
+test('phone keeps cards, bets and server box ids together for all seven boxes',()=>{
   const plane=projectGamePlane(stageGeometry(sceneForComposition(settings,'mobile')),{width:390,height:844});
-  const result=layoutGameOverlay(plane,boxes,{left:12,right:378,top:80,bottom:650},{compact:true});
-  assert.deepEqual(result.seats.map(s=>s.box),boxes);assert.equal(result.controlScale,1);
+  const result=layoutGameOverlay(plane,ALL,{left:12,right:378,top:80,bottom:650},{compact:true});
+  assert.deepEqual(result.seats.map(s=>s.box),ALL);assert.equal(result.controlScale,1);
   assert.equal(result.adjusted,true);
+  // The cards keep the film's row; only the touch targets spread, evenly round the middle box.
   result.seats.forEach((seat,i)=>{
-    const anchor=calibration.positions[String(seat.box+1)],offset=result.offsets[String(seat.box+1)];
-    close(result.x+(anchor.cx+offset)*result.scale,seat.x);
+    const anchor=calibration.positions[String(seat.box+1)];
+    assert.ok(Math.abs(result.offsets[String(seat.box+1)])<1e-9);
     close(result.y+anchor.cy*result.scale+108*result.scale,seat.y);
-    assert.ok(seat.x-49>=12&&seat.x+49<=378);
-    if(i)assert.ok(seat.x-result.seats[i-1].x>110);
+    assert.ok(seat.x-MIN_TOUCH_PX/2>=12-1e-6&&seat.x+MIN_TOUCH_PX/2<=378+1e-6);
+    if(i)assert.ok(seat.x-result.seats[i-1].x>=MIN_TOUCH_PX-1e-6);
   });
   assert.ok(result.dealer.x>=12&&result.dealer.x<=378);
 });
@@ -54,12 +57,17 @@ test('different source crop disables contact even if the plane fits',()=>{
   assert.equal(layoutGameOverlay(p,[0,1,2,3,4,5,6],{left:0,right:1920,top:0,bottom:1080}).adjusted,true);
 });
 test('compact reflow reserves split-hand space and nonoverlapping touch targets at small and large phone sizes',()=>{
-  for(const width of [320,390,768])for(const factor of [.5,1,1.4,3]){
+  for(const width of [360,390,768])for(const factor of [.5,1,1.4,3]){
     const p={x:-width/2,y:-100,scale:width/1080*factor};
-    const r=layoutGameOverlay(p,[0,1,2],{left:12,right:width-12,top:80,bottom:800},{compact:true});
-    for(const seat of r.seats){assert.ok(seat.x-144*r.scale>=12-.001);assert.ok(seat.x+90*r.scale<=width-12+.001);}
-    assert.ok(r.seats[1].x-r.seats[0].x>=98-.001);
+    const r=layoutGameOverlay(p,ALL,{left:12,right:width-12,top:80,bottom:800},{compact:true});
+    for(const box of ALL){const x=r.x+(calibration.positions[String(box+1)].cx+r.offsets[String(box+1)])*r.scale;
+      assert.ok(x-144*r.scale>=12-.001);assert.ok(x+90*r.scale<=width-12+.001);}
+    for(const seat of r.seats){assert.ok(seat.x-MIN_TOUCH_PX/2>=12-.001);assert.ok(seat.x+MIN_TOUCH_PX/2<=width-12+.001);}
+    for(let i=1;i<r.seats.length;i++)assert.ok(r.seats[i].x-r.seats[i-1].x>=MIN_TOUCH_PX-.001);
   }
+  // Three boxes (a caller that shows a few) keep the full 98 px targets.
+  const three=layoutGameOverlay({x:-195,y:-100,scale:390/1080},[0,1,2],{left:12,right:378,top:80,bottom:800},{compact:true});
+  assert.ok(three.seats[1].x-three.seats[0].x>=98-.001);
 });
 test('short landscape and temporarily collapsed HUD bounds never create negative scale',()=>{
   const p={x:0,y:0,scale:2};
@@ -69,7 +77,7 @@ test('short landscape and temporarily collapsed HUD bounds never create negative
   }
 });
 
-for(const [width,height,boxes]of [[390,844,[0,1,2]],[390,844,[2,3,4]],[390,844,[4,5,6]],[1920,1080,[0,1,2,3,4,5,6]]]){
+for(const [width,height,boxes]of [[390,844,ALL],[1920,1080,ALL]]){
   test(`saved board anchors follow image placement, not dealer crop, at ${width}x${height}: ${boxes}`,()=>{
     const s=defaultCompositionSettings(),layout=width<height?'mobile':'desktop';s[layout].table.y=.35;
     const board=defaultBlackjackTableGeometry('00000000-0000-4000-8000-000000000002');
@@ -79,10 +87,12 @@ for(const [width,height,boxes]of [[390,844,[0,1,2]],[390,844,[2,3,4]],[390,844,[
     assert.equal(result.adjusted,true);assert.equal(result.geometryWarning,'');
     assert.deepEqual(result.seats.map(row=>row.box),boxes);
     boxes.forEach((box,i)=>{
-      const slot=board[compact?'mobile':'desktop'].seats[compact?i:box],anchor=result.positions[String(box+1)];
+      const slot=board[compact?'mobile':'desktop'].seats[box],anchor=result.positions[String(box+1)];
       close(result.x+anchor.cx*result.scale,plane.rect.x+slot.card.x*plane.rect.width);
       close(result.y+anchor.cy*result.scale,plane.rect.y+slot.card.y*plane.rect.height);
-      close(result.seats[i].x,plane.rect.x+slot.bet.x*plane.rect.width);
+      // A phone spreads the seven touch targets evenly round the middle box; a computer keeps the saved bet.
+      if(!compact||box===3)close(result.seats[i].x,plane.rect.x+slot.bet.x*plane.rect.width);
+      if(compact&&i)assert.ok(result.seats[i].x-result.seats[i-1].x>=MIN_TOUCH_PX-1e-6);
       close(result.seats[i].y,plane.rect.y+slot.bet.y*plane.rect.height);
     });
     scene.stage[layout]={scale:3,x:.7,y:-1};const moved=stageGeometry(scene);
@@ -95,10 +105,12 @@ for(const [width,height,boxes]of [[390,844,[0,1,2]],[390,844,[2,3,4]],[390,844,[
 test('static geometry reports clipped or overlapping controls instead of silently moving them off the board',()=>{
   const board=defaultBlackjackTableGeometry('00000000-0000-4000-8000-000000000002');
   const plane={tableGeometry:board,rect:{x:0,y:700,width:390,height:220}};
-  const r=layoutGameOverlay(plane,[4,5,6],{left:12,right:378,top:80,bottom:650},{compact:true});
+  const r=layoutGameOverlay(plane,ALL,{left:12,right:378,top:80,bottom:650},{compact:true});
   assert.match(r.geometryWarning,/ryms inte/);close(r.y,700);
+  // Overlapping bets are spread on a phone; a row too narrow for seven 44 px targets is reported.
   plane.rect.y=300;board.mobile.seats[1].bet.x=board.mobile.seats[0].bet.x;
-  assert.match(layoutGameOverlay(plane,[2,3,4],{left:12,right:378,top:80,bottom:700},{compact:true}).geometryWarning,/ryms inte/);
+  assert.equal(layoutGameOverlay(plane,ALL,{left:12,right:378,top:80,bottom:700},{compact:true}).geometryWarning,'');
+  assert.match(layoutGameOverlay({...plane,rect:{...plane.rect,width:290}},ALL,{left:0,right:290,top:80,bottom:700},{compact:true}).geometryWarning,/ryms inte/);
 });
 
 test('actual seat layout handles compositor resize before the query change event and retains a resumed outer hand',()=>{
@@ -118,19 +130,19 @@ test('actual seat layout handles compositor resize before the query change event
   const seats=Array.from({length:7},node);
   const controls=createGameInterface({document:{querySelector:selector=>nodes[selector],createElement:node},viewport,state,
     seatEls:seats,layerComposition:{referencePlane:plane}});
-  controls.layoutSeats();assert.deepEqual(projection.boxes,[0,1,2,3,4,5,6]);
+  controls.layoutSeats();assert.deepEqual(projection.boxes,ALL);
   width=390;height=844;query.matches=true;state.round={active:0,live:()=>[{box:6}]};
-  // No change event has run yet; the current compositor format still wins.
-  controls.layoutSeats();assert.deepEqual(projection.boxes,[4,5,6]);assert.equal(controls.compactSeats,true);
-  state.round=null;controls.layoutSeats();assert.deepEqual(projection.boxes,[2,3,4]);
-  state.round={active:0,live:()=>[{box:0}]};controls.layoutSeats();assert.deepEqual(projection.boxes,[0,1,2]);
+  // No change event has run yet; the current compositor format still wins. A phone shows all seven boxes too,
+  // so a resumed outer hand is always on screen.
+  controls.layoutSeats();assert.deepEqual(projection.boxes,ALL);assert.equal(controls.compactSeats,true);
+  state.round=null;controls.layoutSeats();assert.deepEqual(projection.boxes,ALL);
   width=900;height=1200;query.matches=false;
-  controls.layoutSeats();assert.deepEqual(projection.boxes,[0,1,2,3,4,5,6]);assert.equal(controls.compactSeats,false);
+  controls.layoutSeats();assert.deepEqual(projection.boxes,ALL);assert.equal(controls.compactSeats,false);
 });
 
 for(const width of [320,390,768,1440])test('linked bets clear the resting cards and totals in either view at '+width,()=>{
   const board=defaultBlackjackTableGeometry('00000000-0000-4000-8000-000000000002');
-  const compact=width<=860,layout=compact?'mobile':'desktop',boxes=compact?[4,5,6]:[0,1,2,3,4,5,6];
+  const compact=width<=860,layout=compact?'mobile':'desktop',boxes=ALL;
   board[layout].betMode='under-cards';
   board[layout].seats.forEach(seat=>{seat.bet={x:0,y:0};});
   const plane={rect:{x:0,y:160,width,height:width*.56},tableGeometry:board,tableLayout:layout};
@@ -140,7 +152,7 @@ for(const width of [320,390,768,1440])test('linked bets clear the resting cards 
   for(let i=0;i<boxes.length;i++){
     for(const [result,depth]of [[raised,1],[flat,.62]]){
       const anchor=result.positions[String(boxes[i]+1)],seat=result.seats[i];
-      close(seat.x,result.x+anchor.cx*result.scale);
+      if(!compact)close(seat.x,result.x+anchor.cx*result.scale);
       assert.ok(seat.y-26*result.controlScale>result.y+(anchor.cy+85/2*depth+34)*result.scale,'chip clears card and total');
     }
     assert.ok(flat.seats[i].y<raised.seats[i].y,'flat view brings the target closer without moving its card anchor');
@@ -148,11 +160,13 @@ for(const width of [320,390,768,1440])test('linked bets clear the resting cards 
   assert.deepEqual(flat.positions,raised.positions);assert.deepEqual(flat.boxes,boxes);
 });
 
-test('compact collision check counts unscaled touch buttons even when graphics shrink',()=>{
+test('compact collision check counts unscaled 44 px touch targets even when graphics shrink',()=>{
   const board=defaultBlackjackTableGeometry('00000000-0000-4000-8000-000000000002');
-  board.mobile.seats.forEach((row,i)=>row.bet={x:(55+i*93)/320,y:.5});
-  const result=layoutGameOverlay({tableGeometry:board,rect:{x:0,y:100,width:320,height:180}},[2,3,4],{left:0,right:320,top:0,bottom:800},{compact:true});
-  assert.match(result.geometryWarning,/ryms inte/,'93px gaps overlap the actual 98px target row');
+  board.mobile.seats.forEach((row,i)=>row.bet={x:(22+i*41)/300,y:.5});
+  const result=layoutGameOverlay({tableGeometry:board,rect:{x:0,y:100,width:300,height:180}},ALL,{left:0,right:300,top:0,bottom:800},{compact:true});
+  assert.match(result.geometryWarning,/ryms inte/,'seven 44 px targets do not fit 300 px');
+  const wide=layoutGameOverlay({tableGeometry:board,rect:{x:0,y:100,width:300,height:180}},ALL,{left:0,right:330,top:0,bottom:800},{compact:true});
+  assert.equal(wide.geometryWarning,'','41 px bets spread to 44 px targets where the row has room');
 });
 
 test('autoScale parts are independent: landing, card size and chips each follow the dealer plane only when chosen',()=>{
@@ -175,32 +189,28 @@ test('autoScale parts are independent: landing, card size and chips each follow 
   chips.seats.forEach((seat,i)=>{const card=screen(chips,String(i+1));close(seat.x,card.x);assert.ok(seat.y>card.y);});
 });
 
-test('phone autoScale: three seats land on their own filmed boxes, resumed outer hands are reported, chip tiles keep a 0.8 minimum',()=>{
+test('phone autoScale: seven seats land on their own filmed boxes, hands outside a zoomed frame are reported, chip tiles keep a 0.8 minimum',()=>{
   const board=defaultBlackjackTableGeometry('00000000-0000-4000-8000-000000000002'),rect={x:0,y:420,width:390,height:220};
   board.mobile.autoScale=defaultBlackjackAutoScale();
   // The mobile dealer plane, centred on box 4 like an Admin dealer zoom.
   const plane=scale=>({x:195-540*scale,y:422-960*scale,scale});
   const run=(scale,boxes,adjust)=>{const b=structuredClone(board);if(adjust)b.mobile.autoScale.adjust=adjust;
     return layoutGameOverlay({tableGeometry:b,tableLayout:'mobile',rect,dealerPlane:plane(scale)},boxes,{left:12,right:378,top:80,bottom:800},{compact:true});};
-  for(const boxes of [[0,1,2],[2,3,4],[4,5,6]]){
-    const r=run(.8,boxes),d=plane(.8);assert.deepEqual(r.seats.map(s=>s.box),boxes);
-    boxes.forEach((box,i)=>{const seat=String(box+1),x=d.x+calibration.positions[seat].cx*d.scale;
-      close(r.x+r.positions[seat].cx*r.scale,x);close(r.y+r.positions[seat].cy*r.scale,d.y+calibration.positions[seat].cy*d.scale);if(boxes[0]===2)close(r.seats[i].x,x);});
-    // Never moved off its filmed box: a hand outside the zoomed phone frame is reported.
-    assert.equal(r.geometryWarning,boxes[0]===2?'':'Kort eller insatsplatser ryms inte. Justera dealerns placering i Miljö.');
-  }
-  // At the plate's own size the filmed boxes are 52 px apart: the touch row overlaps.
-  const small=run(.36,[2,3,4]);assert.equal(small.geometryWarning,'');
-  for(let i=1;i<small.seats.length;i++)assert.ok(small.seats[i].x-small.seats[i-1].x>=98);
-  // The middle box keeps its own circle; the outer two move apart evenly (not the whole row to one side).
-  close(small.seats[1].x,195);close(small.seats[1].x-small.seats[0].x,98);close(small.seats[2].x-small.seats[1].x,98);
-  const shifted=run(.36,[2,3,4],{chips:{dx:.05,dy:0,scale:1}});
-  small.seats.forEach((seat,i)=>close(shifted.seats[i].x-seat.x,.05*1080*.36));
-  // A larger Admin offset moves the row as a whole as far as the screen allows.
-  const far=run(.36,[2,3,4],{chips:{dx:.1,dy:0,scale:1}});
-  close(far.seats[2].x,378-49);far.seats.forEach((seat,i)=>close(seat.x-small.seats[i].x,far.seats[0].x-small.seats[0].x));
-  close(run(.36,[2,3,4]).controlScale,.8);close(run(1.2,[2,3,4]).controlScale,1.2);
-  close(run(1.2,[2,3,4],{chips:{dx:0,dy:0,scale:.5}}).controlScale,.8);close(run(1.2,[2,3,4],{chips:{dx:0,dy:0,scale:1.5}}).controlScale,1.8);
+  // Zoomed in on box 4, the outer boxes' hands leave the phone frame: reported, never moved off the filmed box.
+  const zoomed=run(.8,ALL),d=plane(.8);assert.deepEqual(zoomed.seats.map(s=>s.box),ALL);
+  ALL.forEach(box=>{const seat=String(box+1);close(zoomed.x+zoomed.positions[seat].cx*zoomed.scale,d.x+calibration.positions[seat].cx*d.scale);
+    close(zoomed.y+zoomed.positions[seat].cy*zoomed.scale,d.y+calibration.positions[seat].cy*d.scale);});
+  assert.equal(zoomed.geometryWarning,'Kort eller insatsplatser ryms inte. Justera dealerns placering i Miljö.');
+  // At the plate's own size the seven filmed boxes share the row: each target takes its share of the width.
+  const small=run(.36,ALL),share=366/7;assert.equal(small.geometryWarning,'');close(small.touchSize,share);
+  for(let i=1;i<small.seats.length;i++)assert.ok(small.seats[i].x-small.seats[i-1].x>=share-1e-6);
+  // The middle box keeps its own circle; the others move apart evenly (not the whole row to one side).
+  close(small.seats[3].x,195);close(small.seats[3].x-small.seats[2].x,share);close(small.seats[4].x-small.seats[3].x,share);
+  // An explicit Admin offset stays an override: with the row full it moves every target and is reported.
+  const far=run(.36,ALL,{chips:{dx:.1,dy:0,scale:1}});
+  far.seats.forEach((seat,i)=>close(seat.x-small.seats[i].x,.1*1080*.36));assert.match(far.geometryWarning,/ryms inte/);
+  close(run(.36,ALL).controlScale,.8);close(run(1.2,ALL).controlScale,1.2);
+  close(run(1.2,ALL,{chips:{dx:0,dy:0,scale:.5}}).controlScale,.8);close(run(1.2,ALL,{chips:{dx:0,dy:0,scale:1.5}}).controlScale,1.8);
 });
 
 test('published card display wins over a browser preference and stays format-specific',()=>{

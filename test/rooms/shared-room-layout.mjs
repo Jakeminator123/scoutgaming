@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { calibration } from '../../packages/presentation/contracts/calibration.mjs';
 import { ROOM_LIMIT_PRESETS } from '../../packages/presentation/contracts/room-game-config.mjs';
 import { PAOW_KEVIN_PROFILE as paow } from '../../packages/presentation/contracts/filmed-profiles/kevin-paow-c7138759.mjs';
-import { LEAVING_TEXT, SEAT_HALF_PX, SEAT_SPOT_WIDTH, STACK_LAYERS, bettingSeat, chipStack, fallbackSeatLayout, primarySeat, seatSpotWidth, seatWindow, tableProfileName, windowLabel } from '../../services/game/public/shared-room-layout.mjs';
+import { LEAVING_TEXT, SEAT_HALF_PX, SEAT_SPOT_WIDTH, STACK_LAYERS, bettingSeat, chipStack, fallbackSeatLayout, primarySeat, SEAT_BOXES, seatSpotWidth, tableProfileName } from '../../services/game/public/shared-room-layout.mjs';
 import { compositionAnchorFrames, projectAnchorRects } from '../../packages/presentation/runtime/composition-anchors.mjs';
 import { projectTableGamePlane } from '../../packages/presentation/runtime/game-overlay-layout.mjs';
 import { defaultBlackjackAutoScale, defaultBlackjackTableGeometry, defaultCompositionSettings } from '../../packages/presentation/contracts/composition-settings.mjs';
@@ -41,12 +41,8 @@ const seatedAt = (seats, extra = {}) => snapshot({ owners: Array.from({ length: 
   players: [{ id: actor, seats, ready: false, leaving: false }], me: { ...snapshot().me, seats, memberGen: 1, active: true }, ...extra });
 const everything = { join: true, leave: true, bet: true, undo: true, clear: true, doubleBets: true, allSeats: true, repeat: true, ready: true, insurance: false, next: true, refill: true, pause: true, act: [] };
 
-test('a seat window shows three boxes around the active hand, the chosen seat or the first own seat', () => {
-  assert.deepEqual(seatWindow(seatedAt([6]), null).boxes, [4, 5, 6]);
-  assert.deepEqual(seatWindow(seatedAt([0, 6]), 0).boxes, [0, 1, 2]);
-  assert.deepEqual(seatWindow(seatedAt([0, 6], { round: { active: 0, hands: [{ box: 3 }] } }), 0).boxes, [2, 3, 4], 'the active hand wins');
-  assert.deepEqual(seatWindow(snapshot(), null).boxes, [2, 3, 4]);
-  assert.equal(windowLabel(2), 'Bordsvy 3–5');
+test('every format shows all seven boxes; the primary own seat is the chosen one, else the first own seat on screen', () => {
+  assert.deepEqual(SEAT_BOXES, [0, 1, 2, 3, 4, 5, 6]);
   assert.equal(primarySeat(seatedAt([1, 5]), 5), 5);
   assert.equal(primarySeat(seatedAt([1, 5]), 3, [2, 3, 4, 5]), 5, 'the first own seat on screen when the chosen seat is not own');
   assert.equal(primarySeat(snapshot(), 2), null);
@@ -66,10 +62,11 @@ test('without a composition plane the seats stand below the filmed landings of t
   }
   for (const seat of row.seats) assert.ok(Math.abs(seat.x - (x + calibration.positions[String(seat.box + 1)].cx * scale)) < 1e-9);
   assert.deepEqual(filmed.positions, moved.positions, 'the cards land where the seats stand');
-  // A phone spreads its three boxes over the width and moves their cards with them.
-  const phone = fallbackSeatLayout({ width: 320, height: 568, boxes: [2, 3, 4], filmedProfile: paow, compact: true });
-  assert.ok(phone.seats[1].x - phone.seats[0].x >= 88 && phone.seats[2].x - phone.seats[1].x >= 88);
-  assert.deepEqual(Object.keys(phone.offsets), ['3', '4', '5']); assert.equal(phone.adjusted, true);
+  // A phone spreads its seven boxes over the width, each with at least a 44 px touch target, and moves their cards with them.
+  const phone = fallbackSeatLayout({ width: 360, height: 640, boxes: [...SEAT_BOXES], filmedProfile: paow, compact: true });
+  for (let i = 1; i < phone.seats.length; i++) assert.ok(phone.seats[i].x - phone.seats[i - 1].x >= 44 - 1e-9);
+  assert.ok(phone.seats[0].x - 22 >= 12 - 1e-9 && phone.seats[6].x + 22 <= 360 - 12 + 1e-9);
+  assert.deepEqual(Object.keys(phone.offsets), ['1', '2', '3', '4', '5', '6', '7']); assert.equal(phone.adjusted, true);
 });
 
 function presentationDocument({ width = 1440, height = 900 } = {}) {
@@ -91,6 +88,7 @@ async function mountLayout(dealer, composition = null, size, media = {}) {
   port.layout({ snapshot: seatedAt([3]), focusSeat: null, seats });
   return { port, seats, projection: () => projection, overlay: () => overlay };
 }
+// The phone row as saved before Bordsstandarden: three seats (boxes 2-4), shown as seven derived from the computer's.
 const tableGeometry = auto => ({ tableId: 'table-a', mobile: { cardWidth: .045, dealer: { x: .5, y: .2 }, seats: Array.from({ length: 3 }, (_, i) => ({ card: { x: .3 + .2 * i, y: .3 }, bet: { x: .3 + .2 * i, y: .45 } })), ...auto },
   desktop: { cardWidth: .045, dealer: { x: .5, y: .2 }, seats: Array.from({ length: 7 }, (_, i) => ({ card: { x: .22 + .093 * i, y: .3 }, bet: { x: .22 + .093 * i, y: .45 } })), ...auto } });
 const plane = auto => ({ referencePlane: () => ({ tableGeometry: tableGeometry(auto), rect: { x: 0, y: 450, width: 1440, height: 450 }, dealerPlane: { x: 420, y: -40, scale: .55 } }),
@@ -112,7 +110,7 @@ test('desktop seats stand on the filmed landings of an automatic table, on Admin
   assert.equal(filmed.seats.filter(node => node.hidden).length, 0, 'a wide screen shows all seven seats');
   filmed.port.close(); row.port.close();
   const phone = await mountLayout('paow', null, { width: 390, height: 844 });
-  assert.deepEqual(phone.seats.map(node => node.hidden), [true, true, false, false, false, true, true], 'a phone shows three boxes');
+  assert.deepEqual(phone.seats.map(node => node.hidden), Array(7).fill(false), 'a phone shows all seven boxes');
   phone.port.close();
 });
 
@@ -121,7 +119,7 @@ test('seat markers: the betting spot stands on the bet point and takes the width
   // Manual geometry: the card box at y .3 and the bet box at y .45 of the 450 px table rectangle that starts at y 450.
   for (const size of [undefined, { width: 390, height: 844 }]) {
     const manual = await mountLayout('paow', plane({}), size), shown = manual.seats.filter(node => !node.hidden);
-    assert.equal(shown.length, size ? 3 : 7);
+    assert.equal(shown.length, 7);
     for (const node of shown) {
       assert.ok(Math.abs(Number.parseFloat(node.style.top) - (450 + .45 * 450)) < 1e-6, 'the betting spot stands on the bet point');
       const width = Number.parseFloat(node.style.getPropertyValue('--seat-spot-w'));
@@ -218,8 +216,8 @@ test('Landningar: a dealer with copied PAOW landings lays out on PAOW\'s landing
 // Platsbrickorna (2026-10-29): the seat circle, hand total and bets stand on the same box as the cards, from the
 // published table geometry of each format, at every window shape. The composed canvas is contain-fitted, so a box
 // keeps its place on the table; the circle is a fixed 44 px and stays just below the hand total instead of drifting
-// into it on a small window. A phone's three touch targets move apart evenly around their boxes.
-test('platsbrickor: seat circles stand centred under the cards\' boxes at 16:9, 16:10, 21:9 and on a phone (3 of 7)', async () => {
+// into it on a small window. A phone's seven touch targets move apart evenly around their boxes.
+test('platsbrickor: seat circles stand centred under the cards\' boxes at 16:9, 16:10, 21:9 and on a phone (all 7)', async () => {
   const settings = defaultCompositionSettings();
   settings.desktop.table = { width: .5, x: 0, y: .35 }; settings.mobile.table = { width: 1.58, x: 0, y: .35 };
   const board = defaultBlackjackTableGeometry('00000000-0000-4000-8000-0000000000aa');
@@ -246,14 +244,14 @@ test('platsbrickor: seat circles stand centred under the cards\' boxes at 16:9, 
     mounted.port.close();
   }
   for (const value of relative) assert.ok(Math.abs(value - paow.positions['4'].cx) < 1e-6, 'every window shape keeps box 4 at the same place on the film');
-  // Phone: seated at box 4, the window shows boxes 3-5; the middle circle stays on box 4 and the others spread evenly.
+  // Phone: all seven boxes; the middle circle stays on box 4 and the others spread evenly, at least 44 px apart.
   const viewport = { width: 390, height: 844 }, phone = await mountLayout('paow', composition('mobile', viewport), viewport);
-  assert.deepEqual(phone.seats.map(node => node.hidden), [true, true, false, false, false, true, true]);
+  assert.deepEqual(phone.seats.map(node => node.hidden), Array(7).fill(false));
   const plane = composition('mobile', viewport).referencePlane().dealerPlane, at = box => plane.x + paow.positions[String(box + 1)].cx * plane.scale;
   const left = box => Number.parseFloat(phone.seats[box].style.left);
   assert.ok(Math.abs(left(3) - at(3)) < 1e-6, 'phone: the middle circle on its box');
-  assert.ok(Math.abs((left(2) - at(2)) + (left(4) - at(4))) < 1e-6, 'phone: the outer circles move apart evenly');
-  assert.ok(left(4) - left(3) >= 98 - 1e-6 && left(3) - left(2) >= 98 - 1e-6, 'phone: touch targets keep their spacing');
+  for (const [a, b] of [[2, 4], [1, 5], [0, 6]]) assert.ok(Math.abs((left(a) - at(a)) + (left(b) - at(b))) < 1e-6, 'phone: the outer circles move apart evenly');
+  for (let box = 1; box < 7; box++) assert.ok(left(box) - left(box - 1) >= 44 - 1e-6, 'phone: touch targets keep their spacing');
   phone.port.close();
 });
 
@@ -289,19 +287,17 @@ test('the seat controls are labelled for a phone, Sluta spela shows only when se
   const { document, nodes } = viewDocument(), calls = [];
   const view = createSharedRoomView({ document }); view.bind({ dispatch: (...args) => calls.push(args), focusSeat: seat => calls.push(['focus', seat]), selectBetSeat: seat => calls.push(['select', seat]) });
   const controls = nodes.get('top-right').children.find(node => node.id === 'shared-room-controls');
-  const [picker, windows] = controls.children.filter(node => node.tagName === 'SELECT');
+  const selects = controls.children.filter(node => node.tagName === 'SELECT'), [picker] = selects;
   const leave = controls.children.find(node => node.textContent === 'Sluta spela');
-  assert.deepEqual(windows.children.map(option => option.textContent), ['Bordsvy 1–3', 'Bordsvy 2–4', 'Bordsvy 3–5', 'Bordsvy 4–6', 'Bordsvy 5–7']);
-  assert.equal(windows.attributes['aria-label'], 'Bordsvy, visa satsningsrutor');
+  assert.equal(selects.length, 1, 'no table view chooser: every format shows all seven boxes');
+  assert.equal(picker.attributes['aria-label'], 'Välj satsningsruta');
   assert.equal(nodes.get('table-profile').textContent, 'Blackjack', 'no stake profile is named before the first snapshot');
   view.render({ snapshot: snapshot(), can: everything, notice: '', connected: true });
   assert.equal(leave.hidden, true, 'nothing to leave');
-  assert.equal(windows.value, '2');
   view.render({ snapshot: seatedAt([6], { settings: { ...snapshot().settings, ...ROOM_LIMIT_PRESETS.casual, limits: { min: 1, max: 500, sideMax: 50 }, chips: [...ROOM_LIMIT_PRESETS.casual.chips] } }),
     can: everything, notice: '', connected: true });
-  assert.equal(leave.hidden, false); assert.equal(windows.value, '4');
+  assert.equal(leave.hidden, false);
   assert.equal(nodes.get('table-profile').textContent, 'Casual Blackjack');
-  windows.value = '0'; windows.dispatchEvent(new Event('change')); assert.deepEqual(calls.at(-1), ['focus', 1]);
   picker.value = '2'; picker.dispatchEvent(new Event('change')); assert.deepEqual(calls.at(-1), ['select', 2], 'choosing a betting box sends no join or bet');
   assert.equal(controls.children.includes(nodes.get('sound-btn')), true, 'the sound button wraps with the seat controls');
   view.close();
@@ -395,7 +391,8 @@ test('a composition plane keeps its seat and card layout when the bottom control
   assert.ok(Math.max(...tall.seats.map(seat => seat.y)) <= 560 - 28 + 16, 'the seats sit above the tallest bottom controls');
   hudTop = 700;port.layout(value);
   assert.deepEqual(projections.at(-1), tall, 'a shorter bottom row (a round on a phone) moves no card or seat');
-  hudTop = 500;port.layout(value);
+  // Seven boxes fit low on a phone, so only a much taller row (a phone's betting dock) reaches them.
+  hudTop = 300;port.layout(value);
   assert.ok(projections.at(-1).y < tall.y || projections.at(-1).scale < tall.scale, 'a taller one is kept from then on');
   const kept = projections.at(-1);hudTop = 700;port.layout(value);assert.deepEqual(projections.at(-1), kept);
   for (const node of [nodes.get('scene'), nodes.get('table2d')]) node.getBoundingClientRect = () => ({ left: 0, top: 0, width: 390, height: 700, right: 390, bottom: 700 });

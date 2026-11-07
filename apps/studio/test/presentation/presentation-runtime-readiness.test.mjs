@@ -17,6 +17,8 @@ import {presentationCapabilitiesForVersion} from '../../../../packages/presentat
 import {cloudPresentationFixture} from '../fixtures/cloud-presentation.mjs';
 import {defaultPresentationLane,createSeedProject} from '../../../../packages/presentation/contracts/studio-model.mjs';
 import {defaultCompositionSettings,defaultBlackjackTableGeometry,defaultBlackjackAutoScale} from '../../../../packages/presentation/contracts/composition-settings.mjs';
+// A table row as saved before Bordsstandarden (three phone seats): the older contracts' own geometry, below v55.
+const savedBoard=id=>{const board=defaultBlackjackTableGeometry(id);board.mobile.seats=board.mobile.seats.slice(2,5);return board;};
 import {layerAssetPath,validatePresentationPackage} from '../../../../packages/presentation/contracts/presentation-layers.mjs';
 import {encodePresentationPackage} from '../../../../packages/presentation/server/presentation-package.mjs';
 import {extendedDealerMediaFeatures} from '../../../../packages/presentation/contracts/dealer-media-features.mjs';
@@ -186,7 +188,7 @@ test('anchor presence gates active, archived and frozen geometry on v21 before a
     const id='30000000-0000-4000-8000-000000000001',sha256='d'.repeat(64),contentType='image/png';
     value.assets.push({schemaVersion:1,id,sha256,contentType,size:4096,width:720,height:1280,role:'table',label:'Table',pathname:layerAssetPath({id,sha256,contentType,role:'table'})});
     Object.assign(value.lanes[0].layers.table,{enabled:true,allowed:[id],default:id});
-    const board=defaultBlackjackTableGeometry(id);board.desktop.anchors={cards:{target:'scene',rect:{x:.1,y:.2,width:.4,height:.5}}};
+    const board=savedBoard(id);board.desktop.anchors={cards:{target:'scene',rect:{x:.1,y:.2,width:.4,height:.5}}};
     value.lanes[0].composition={...defaultCompositionSettings(),blackjackTables:[board]};
   });
   let version=21;const f=fixture({fetcher:async()=>Response.json(presentationCapabilitiesForVersion(version))});
@@ -333,6 +335,20 @@ test('a table row with spread gates the project on v53 before SQL',async()=>{
     if(version===52)await assert.rejects(save,blocked);else await save();
     assert.equal(g.writes.length,version===53?1:0);
   }
+});
+
+test('Bordsstandarden gates seven phone seats, a table contour and the tray detail on v55 before SQL; three saved phone seats do not',async()=>{
+  const id='11111111-1111-4111-8111-111111111111',seven=defaultBlackjackTableGeometry(id),contour={...savedBoard(id),contour:[[0,.2],[1,.2]]};
+  const tray={...defaultCompositionSettings(),details:[{kind:'bricka',assetId:id,x:.08,y:.36,width:.83}]};
+  for(const composition of [{...defaultCompositionSettings(),blackjackTables:[seven]},{...defaultCompositionSettings(),blackjackTables:[contour]},tray])for(const version of [54,55]){
+    const g=fixture({fetcher:async(_url,{headers})=>{assert.equal(headers['X-Presentation-Capability-Version'],'55');return Response.json(presentationCapabilitiesForVersion(version));}});
+    const save=()=>g.wrapped.saveDocument('project',{value:{lanes:[{composition}]}});
+    if(version===54)await assert.rejects(save,blocked);else await save();
+    assert.equal(g.writes.length,version===55?1:0);
+  }
+  const old=fixture({fetcher:async(_url,{headers})=>{assert.notEqual(headers['X-Presentation-Capability-Version'],'55');return Response.json(presentationCapabilitiesForVersion(Number(headers['X-Presentation-Capability-Version'])));}});
+  await old.wrapped.saveDocument('project',{value:{lanes:[{composition:{...defaultCompositionSettings(),blackjackTables:[savedBoard(id)]}}]}});
+  assert.equal(old.writes.length,1);
 });
 
 test('a dealerSplit contact row gates active, archived and frozen compositions on v48 before SQL',async()=>{
@@ -716,7 +732,7 @@ test('complete frozen table bet modes require v19 and cannot survive a runtime r
       const id='30000000-0000-4000-8000-000000000001',sha256='d'.repeat(64),contentType='image/png';
       const asset={schemaVersion:1,id,sha256,contentType,size:4096,width:720,height:1280,role:'table',label:'Table fixture',pathname:layerAssetPath({id,sha256,contentType,role:'table'})};
       value.assets.push(asset);Object.assign(value.lanes[0].layers.table,{enabled:true,allowed:[id],default:id});
-      const board=defaultBlackjackTableGeometry(id);board[layout].betMode='under-cards';
+      const board=savedBoard(id);board[layout].betMode='under-cards';
       value.lanes[0].composition={...defaultCompositionSettings(),blackjackTables:[board]};
     });
     let version=19,begun=0;const f=fixture({fetcher:async()=>Response.json(presentationCapabilitiesForVersion(version))});
@@ -1350,7 +1366,7 @@ test('v25: dealer-following autoScale gates active, archived and frozen geometry
     const sha256='d'.repeat(64),contentType='image/png';
     value.assets.push({schemaVersion:1,id:tableId,sha256,contentType,size:4096,width:720,height:1280,role:'table',label:'Table',pathname:layerAssetPath({id:tableId,sha256,contentType,role:'table'})});
     Object.assign(value.lanes[0].layers.table,{enabled:true,allowed:[tableId],default:tableId});
-    const board=defaultBlackjackTableGeometry(tableId);if(autoScale)board.mobile.autoScale={...defaultBlackjackAutoScale(),adjust:{chips:{dx:0,dy:.01,scale:1.2}}};
+    const board=savedBoard(tableId);if(autoScale)board.mobile.autoScale={...defaultBlackjackAutoScale(),adjust:{chips:{dx:0,dy:.01,scale:1.2}}};
     value.lanes[0].composition={...defaultCompositionSettings(),blackjackTables:[board]};
   });
   let version=25;const f=fixture({fetcher:async()=>Response.json(presentationCapabilitiesForVersion(version))});
@@ -1386,7 +1402,7 @@ test('v26 checks a valid frozen card layout and cannot be acquired inside an old
   const sha256='d'.repeat(64),contentType='image/png';
   pack.assets.push({schemaVersion:1,id:tableId,sha256,contentType,size:4096,width:720,height:1280,role:'table',label:'Table',pathname:layerAssetPath({id:tableId,sha256,contentType,role:'table'})});
   Object.assign(pack.lanes[0].layers.table,{enabled:true,allowed:[tableId],default:tableId});
-  const board=defaultBlackjackTableGeometry(tableId);board.desktop.cardView='raised';
+  const board=savedBoard(tableId);board.desktop.cardView='raised';
   pack.lanes[0].composition={...defaultCompositionSettings(),blackjackTables:[board]};
  });
  assert.doesNotThrow(()=>validatePresentationPackage(value));
