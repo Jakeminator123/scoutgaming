@@ -7,7 +7,6 @@ import {once} from 'node:events';
 import {fileURLToPath} from 'node:url';
 import {createStudioMemoryPool} from '../fixtures/studio-memory-pool.mjs';
 import {readRuntimeCatalogFixture} from '../fixtures/runtime-media-catalog.mjs';
-import {withSyntheticBank} from '../fixtures/presentation-bank.mjs';
 import {createStudioRepository} from '../../packages/studio-registry/server/document-repository.mjs';
 import { createSavedGamePolicy, STUDIO_GAME_CONFIGURATION_SOURCE } from '../../packages/presentation/server/saved-game-policy.mjs';
 import {createStudioMediaRuntime} from '../../services/game/storage/studio-media-runtime.mjs';
@@ -240,8 +239,7 @@ async function neutralMediaFixture(){
   const bytes=Buffer.from('cloud-fixture:linnea'),record={...cloud.mediaRows[0],size:bytes.length};
   delete record.revision;delete record.updatedAt;
   await repository.registerMedia(record,{actor:'isolated-fixture'});
-  // The repository has no bank; the contract for a catalogue that still has one is kept.
-  const catalog=withSyntheticBank(readRuntimeCatalogFixture());pool.seedRuntimeCatalog(localScope,catalog);
+  const catalog=readRuntimeCatalogFixture();pool.seedRuntimeCatalog(localScope,catalog);
   const layout=createMediaLayout({repositoryRoot});
   let privateReads=0;
   const getPrivateMedia=async(storage,request)=>{
@@ -322,18 +320,15 @@ test('media runtime default preserves its original token truthiness independentl
   }
 });
 
-test('a partial local manifest grants only exact uploaded and bank storage tuples',async()=>{
-  const f=await neutralMediaFixture(),bank=f.catalog.presentation.items[0];
-  const bankStorage=f.catalog.blobIndex.files.find(row=>row.id===bank.id)?.storage;assert.ok(bankStorage);
+test('a partial local manifest grants only the exact uploaded storage tuple',async()=>{
+  const f=await neutralMediaFixture();
   const uploaded={provider:'vercel-blob',pathname:f.record.pathname,sha256:f.record.sha256,size:f.record.size,contentType:f.record.contentType};
-  const manifest=new Map([uploaded,bankStorage].map(row=>[row.pathname,{...row}]));
+  const manifest=new Map([uploaded].map(row=>[row.pathname,{...row}]));
   const configured=(_env,storage)=>storage===undefined || Boolean(manifest.has(storage?.pathname)
     && ['provider','pathname','sha256','size','contentType'].every(key=>manifest.get(storage.pathname)[key]===storage[key]));
   const {registry}=f.build(configured),loaded=await registry.load();
   assert.equal(loaded.videos.find(row=>row.id===f.record.id).available,true);
-  assert.equal(loaded.videos.find(row=>row.id===bank.id).available,true);
-  const omitted=loaded.videos.filter(row=>row.id!==f.record.id && row.id!==bank.id);
-  assert.ok(omitted.length>0);assert.ok(omitted.every(row=>row.available===false));
+  assert.deepEqual(loaded.families,[]);
   manifest.get(f.record.pathname).sha256='f'.repeat(64);
   assert.equal((await registry.load()).videos.find(row=>row.id===f.record.id).available,false);
   assert.equal(f.privateReads,0,'configuration cannot replace the later byte-verifying reader');

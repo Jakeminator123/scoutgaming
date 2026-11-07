@@ -1,4 +1,5 @@
-{
+// A valid project idle policy for idle-policy and live-idle tests. Its IDs are synthetic.
+const POLICY = {
   "schemaVersion": 1,
   "familyId": "astrid/idle.ready/ready",
   "base": [
@@ -45,7 +46,7 @@
       "durationMs": 3040,
       "use": "openclaw",
       "automatic": null,
-      "description": "Endast en tydlig, aktuell förolämpning riktad mot Astrid. Aldrig vanlig fråga."
+      "description": "Endast en tydlig, aktuell förolämpning riktad mot dealern. Aldrig vanlig fråga."
     },
     {
       "videoId": "57be6d81-6fdd-760b-dde8-b600d1e67c25",
@@ -111,4 +112,5 @@
       "description": ""
     }
   ]
-}
+};
+export const createIdlePolicyFixture = () => structuredClone(POLICY);

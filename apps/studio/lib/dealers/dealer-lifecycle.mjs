@@ -40,9 +40,8 @@ export function lifecycleProject(project,{dealerId,archived,records,now=new Date
       entry.mediaPolicy=next.mediaPolicy.map(row=>({...row,variants:row.variants.filter(variant=>mediaIds.has(variant.videoId))})).filter(row=>row.variants.length);
       next.mediaPolicy=next.mediaPolicy.map(row=>({...row,variants:row.variants.filter(variant=>!mediaIds.has(variant.videoId))})).filter(row=>row.variants.length);
     }
-    // The global policy is Astrid's legacy fallback; its bank IDs need not have
-    // media_records rows. Other dealers' own policies stay in dealerIdlePolicies.
-    if(next.idlePolicy&&(dealerId==='astrid'||owns(next.idlePolicy))){entry.globalIdlePolicy=next.idlePolicy;delete next.idlePolicy;}
+    // A project-level idle policy belongs to the dealer named by its family.
+    if(next.idlePolicy?.familyId===`${dealerId}/idle.ready/ready`){entry.globalIdlePolicy=next.idlePolicy;delete next.idlePolicy;}
     next.dealerTrash=[...(next.dealerTrash??[]),entry];
     next.dealers=next.dealers.filter(row=>row.id!==dealerId);
     next.lines=next.lines.filter(row=>row.dealerId!==dealerId);

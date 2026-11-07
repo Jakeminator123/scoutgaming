@@ -1,10 +1,10 @@
+import { createIdlePolicyFixture } from '../fixtures/idle-policy.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createLiveIdleController } from '../../../../packages/presentation/runtime/live-idle.mjs';
-import { createDefaultIdlePolicy } from '../../../../packages/presentation/runtime/idle-policy.mjs';
 
 function fixture(patch = () => {}, options = {}) {
-  const policy = createDefaultIdlePolicy();
+  const policy = createIdlePolicyFixture();
   policy.base = [{ ...policy.base[0], weight: 100, durationMs: 1000 }];
   for (const item of policy.variants) item.durationMs = 1000;
   policy.variants[0].automatic = { averageEveryMs: 5000, jitterMs: 0, cooldownMs: 0, maxPerMinute: 12 };
@@ -40,7 +40,7 @@ test('selection is not a presented standard pose; variants and alternate bases n
 });
 
 test('actual clip boundaries choose deterministic weighted bases, not duration timers', () => {
-  const configure = p => { p.base = createDefaultIdlePolicy().base.map(item => ({ ...item, durationMs: 1000, weight: 50 })); p.variants.forEach(item => { item.use = 'manual'; item.automatic = null; }); };
+  const configure = p => { p.base = createIdlePolicyFixture().base.map(item => ({ ...item, durationMs: 1000, weight: 50 })); p.variants.forEach(item => { item.use = 'manual'; item.automatic = null; }); };
   const a = fixture(configure), b = fixture(configure);
   for (let i = 0; i < 100; i++) { a.finish(); b.finish(); }
   assert.deepEqual(a.starts, b.starts);
@@ -147,7 +147,7 @@ test('policy updates preserve same-media recent starts and cannot sneak in wrong
 });
 
 test('failed variant falls back once to a real base; failed primary uses another known standard, never another family', () => {
-  const h = fixture(p => { p.base = createDefaultIdlePolicy().base; }), c = h.controller;
+  const h = fixture(p => { p.base = createIdlePolicyFixture().base; }), c = h.controller;
   let primary;
   c.updateScene({ speechReady: true }); primary = c.snapshot().clip;
   const fallback = c.failed(primary.playId); assert.equal(fallback.clip.standardBase, true); assert.notEqual(fallback.clip.videoId, primary.videoId);
@@ -280,7 +280,7 @@ test('a clip asked for in chat has its own 15 s spacing; turn and result proposa
 
 // The renderer prepares the next idle film while the current one plays (klippgranskning UPPSPELNING.md punkt 1).
 test('upcoming names the clip completed starts, and asking for it leaves the weighted and scheduled sequence unchanged', () => {
-  const configure = p => { p.base = createDefaultIdlePolicy().base.map(item => ({ ...item, durationMs: 1000, weight: 50 })); };
+  const configure = p => { p.base = createIdlePolicyFixture().base.map(item => ({ ...item, durationMs: 1000, weight: 50 })); };
   const a = fixture(configure), b = fixture(configure), early = fixture(configure);
   for (let i = 0; i < 150; i++) {
     a.finish();

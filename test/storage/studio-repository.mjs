@@ -12,7 +12,6 @@ import { createStudioRepository } from '../../packages/studio-registry/server/do
 import { StudioStorageError, cloneStudioJson, studioStorageFailure, validateStudioScope, STUDIO_JSON_LIMIT } from '../../packages/studio-registry/server/document-contract.mjs';
 import { createStudioMemoryPool } from '../fixtures/studio-memory-pool.mjs';
 import {readRuntimeCatalogFixture} from '../fixtures/runtime-media-catalog.mjs';
-import {RETAINED_BANK_VARIANTS,createRetainedStudioMedia} from '../../packages/studio-registry/server/document-contract.mjs';
 
 test('unsupported media MIME rejects before opening SQL and cannot be accepted by the memory pool',async()=>{
   for(const contentType of ['image/png','audio/wav','audio/mpeg']){
@@ -22,21 +21,6 @@ test('unsupported media MIME rejects before opening SQL and cannot be accepted b
     await assert.rejects(repo.registerMedia({id,sha256,size:32,contentType,classification,pathname:`croupier/media/dealers/astrid/review/uploads/${id}/${sha256}.${ext}`},{actor:'tester'}),e=>e.code==='studio_media_content_type_unsupported'&&e.statusCode===415);
     assert.equal(pool.calls.length,0);assert.equal(pool.snapshot().media.size,0);assert.equal(pool.snapshot().audits.length,0);
   }
-});
-
-test('explicit retained originals are scoped immutable records with audited idempotent registration',async()=>{
-  const pool=createStudioMemoryPool(),repo=repository(pool),other=createStudioRepository({pool,scope:{...scope,workspaceId:'other'}});
-  for(const tuple of RETAINED_BANK_VARIANTS){
-    const record=createRetainedStudioMedia(tuple.id),first=await repo.registerMedia(record,{actor:'explicit-retention-import'});
-    assert.deepEqual(await repo.registerMedia(record,{actor:'explicit-retention-import'}),{media:first.media,duplicate:true});
-    const before=pool.snapshot();
-    await assert.rejects(repo.classifyMedia(tuple.id,{sha256:record.sha256,expectedRevision:first.media.revision,metadata:record.classification,actor:'operator'}),error=>error.code==='studio_retained_media_immutable'&&error.statusCode===410);
-    assert.deepEqual(pool.snapshot(),before);
-    await assert.rejects(repo.registerMedia({...record,size:record.size+1},{actor:'operator'}),error=>error.code==='studio_invalid_retained_media');
-    assert.equal(await other.getMedia(tuple.id),null);
-  }
-  assert.equal((await repo.listMedia()).length,6);assert.equal((await other.listMedia()).length,0);
-  assert.equal(pool.snapshot().audits.length,6);assert.ok(pool.snapshot().audits.every(row=>row.actor==='explicit-retention-import'));
 });
 
 const scope = Object.freeze({ environment: 'test', workspaceId: 'workspace-1' });
@@ -279,7 +263,7 @@ test('timing CAS has one concurrent winner and update/audit failure rolls back t
   assert.equal(f.pool.connects, f.pool.releases);
 });
 
-test('timing requires current active ownership and cannot cross scope, trash, retained or deletion fences', async () => {
+test('timing requires current active ownership and cannot cross scope, trash or deletion fences', async () => {
   const missingProject = await timingFixture({ project: false });
   await assert.rejects(missingProject.save(), rejection('studio_dealer_inactive'));
   const f = await timingFixture(), other = createStudioRepository({ pool: f.pool, scope: { ...scope, workspaceId: 'other' } });
@@ -296,10 +280,6 @@ test('timing requires current active ownership and cannot cross scope, trash, re
   const deleted = await archived.repo.setMediaDeletion(archived.record.id, { expectedRevision: archived.registered.revision, sha256: archived.record.sha256,
     deletion: { state: 'pending', requestedAt: '2026-10-26T00:00:00.000Z' }, actor: 'Admin' });
   await assert.rejects(archived.save({ expectedRevision: deleted.revision }), rejection('studio_media_deletion_pending'));
-  const retained = createRetainedStudioMedia(RETAINED_BANK_VARIANTS[0].id), repo = repository(createStudioMemoryPool());
-  const saved = (await repo.registerMedia(retained, { actor: 'explicit-retention-import' })).media;
-  await assert.rejects(repo.saveMediaTiming(saved.id, { sha256: saved.sha256, expectedRevision: saved.revision, actor: 'Inspector',
-    mediaTiming: { ...f.mediaTiming, mediaId: saved.id, sha256: saved.sha256, size: saved.size } }), rejection('studio_retained_media_immutable', 410));
 });
 
 test('classification keeps timing for the same speech identity while review still controls runtime permission', async () => {

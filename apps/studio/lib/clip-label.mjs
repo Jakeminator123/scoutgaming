@@ -1,4 +1,3 @@
-import { MEDIA_FAMILY_DEFINITIONS } from '../../../packages/presentation/runtime/media-families.mjs';
 import { SCENE_TRANSITION_CAPTIONS } from '../../../packages/presentation/contracts/scene-transitions.mjs';
 
 // Display names only. Never rename files, hashes or family ids.
@@ -87,11 +86,6 @@ function labelFromPath(relativePath, role) {
   if (typeof relativePath !== 'string') return '';
   const path = relativePath.replace(/\\/g, '/').replace(/^\/+/, '');
   if (!path || path.length > 240 || path.split('/').some(part => !part || part === '.' || part === '..')) return '';
-  const definition = MEDIA_FAMILY_DEFINITIONS.find(item => item.standardPaths.includes(path) || path.startsWith(`${item.variantDirectory}/`));
-  if (definition) {
-    const inferred = role || (path.startsWith(`${definition.variantDirectory}/`) ? 'variant' : 'standard');
-    return labelFromFamily(definition.id, inferred);
-  }
   return withRole(path.split('/').at(-1), role);
 }
 
@@ -142,11 +136,6 @@ export function clipLabel(clip, overrides) {
   if (take && /\/(?:deal\.|reveal\.)/.test(clip?.familyId ?? '')) {
     const name = take.replace(/\.mp4$/, '');
     return `${labelFromFamily(clip.familyId)} · ${name}`;
-  }
-  if (clip?.familyId?.includes('/idle.ready/')) {
-    const path = clip?.relativePath ?? '';
-    if (/idle_breath/.test(path)) return 'Andas lugnt';
-    if (/idle_still/.test(path)) return 'Lugn blick';
   }
   const fromFamily = labelFromFamily(clip?.familyId, clip?.role);
   if (fromFamily) return fromFamily;

@@ -32,7 +32,7 @@ export async function prepareAssistantAction(runtime,request,proposal,{services=
     impact={before:agent.model,after:body.model,notice:'Byter agentens modell och tar bort reservmodeller. Gateway kan startas om. Övriga agenters modeller och verktygsbehörigheter ändras inte.'};
   }else if(action.startsWith('media.')){
     const row=required(await runtime.repository.getMedia(targetId));
-    if(row.retainedBank||row.deletion)fail('assistant_target_unavailable',409);
+    if(row.deletion)fail('assistant_target_unavailable',409);
     label=name(row.classification);kind='media';permanent=action==='media.delete';
     if(permanent){
       body={id:targetId,sha256:row.sha256,expectedRevision:row.revision};

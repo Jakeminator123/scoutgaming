@@ -9,7 +9,6 @@ import {createRequire} from 'node:module';
 import {writeMediaLayoutFixture} from '../../../../../test/fixtures/media-layout-files.mjs';
 import {getPublicMediaBlobResponse} from '../../../lib/media-blob-index.mjs';
 import { putPrivateMedia, getPrivateMedia, deletePrivateMedia, purgeManagedMedia, isCloudMediaConfigured, validatePrivateMedia, privateContentTypeMatches,mediaBlobPath,withVerifiedPrivateMediaFile } from '../../../lib/cloud-media-store.mjs';
-import {createRetainedStudioMedia,RETAINED_BANK_VARIANTS} from '../../../../../packages/studio-registry/server/document-contract.mjs';
 
 const bytes = Buffer.from('0000ftypisom00000private-video-fixture-exact-bytes');
 const sha256 = createHash('sha256').update(bytes).digest('hex');
@@ -63,12 +62,14 @@ test('actual Blob SDK retries replay the complete buffered upload without networ
   for(const body of replayable.calls)assert.deepEqual(body,bytes,'both actual SDK attempts send complete bytes');
 });
 
-test('retained purge requires an exact valid pending tombstone before calling Blob for that one pathname',async()=>{
-  const record=createRetainedStudioMedia(RETAINED_BANK_VARIANTS[0].id),calls=[];
+test('purge requires an exact valid pending tombstone before calling Blob for that one pathname',async()=>{
+  const id='00000000-0000-4000-8000-000000000301',sha256='b'.repeat(64),calls=[];
+  const record={id,sha256,size:32,contentType:'video/mp4',pathname:`croupier/media/dealers/nora/review/uploads/${id}/${sha256}.mp4`,
+    classification:{dealerId:'nora',eventId:'idle.ready',kind:'idle',role:'alternative',situation:'',label:'Klipp',notes:''}};
   const options={env,blobClient:{del:async path=>calls.push(path)}};
   const pending={...record,classification:{...record.classification,archived:true},deletion:{state:'pending',requestedAt:'2026-11-02T10:00:00.000Z'}};
   for(const value of [record,{...pending,deletion:null},{...pending,deletion:{...pending.deletion,extra:true}},
-    {...pending,classification:record.classification},{...pending,pathname:record.pathname.replace('/retained-bank/','/other/')},
+    {...pending,classification:record.classification},{...pending,pathname:record.pathname.replace('/review/uploads/','/other/')},
     {...pending,deletion:{...pending.deletion,state:'deleted',completedAt:'2026-11-02T10:00:01.000Z'}}])await assert.rejects(purgeManagedMedia(value,options));
   assert.deepEqual(calls,[]);
   await purgeManagedMedia(pending,options);assert.deepEqual(calls,[record.pathname]);

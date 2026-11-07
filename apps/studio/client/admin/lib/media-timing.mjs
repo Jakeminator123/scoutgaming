@@ -7,7 +7,7 @@ const SHA256 = /^[a-f0-9]{64}$/;
 export function timingMeasurable(video) {
   return Boolean(video && typeof video.id === 'string' && typeof video.revision === 'string' && SHA256.test(video.sha256 ?? '')
     && video.contentType === 'video/mp4' && video.classification && !video.classification.archived
-    && !video.retainedBank && !video.familyId && !video.deletion);
+    && !video.familyId && !video.deletion);
 }
 export const timingMeasured = video => Boolean(video?.mediaTiming);
 

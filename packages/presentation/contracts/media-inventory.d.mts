@@ -4,7 +4,6 @@ import type { MediaTiming } from './media-timing.mjs';
 export interface VideoEntry {
   revision?: string;
   contentType?: string;
-  retainedBank?: true;
   mediaTiming?: MediaTiming;
   deletion?: {state:'pending'|'deleted';requestedAt:string;completedAt?:string};
   classification?: VideoMetadata;
@@ -50,9 +49,7 @@ export interface VideoInventory {
     available: number;
     missing: number;
     unavailable: number;
-    configured: boolean;
     readable: boolean;
-    archiveSource?: string;
     intakeCounts: { want: number; no: number; unrated: number };
     notes: string[];
   };

@@ -2,7 +2,7 @@ import {readFileSync,lstatSync} from 'node:fs';
 import {resolve,join,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createMediaLayout,validateMediaLayout} from '../packages/studio-registry/server/media-layout.mjs';
-export {PRESENTATION_BANK_PATH,validateMediaLayout,validateMediaAliases} from '../packages/studio-registry/server/media-layout.mjs';
+export {validateMediaLayout,validateMediaAliases} from '../packages/studio-registry/server/media-layout.mjs';
 export const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 // readMediaLayout läser media/layout.json ur en checkout och är till för lokala verktyg och
 // prov. Modulen läser ingen fil när den importeras; läsningen sker först vid ett anrop. Studios
@@ -21,4 +21,4 @@ export function readMediaLayout(root = repositoryRoot) {
   const layout = validateMediaLayout(JSON.parse(readFileSync(file, 'utf8')));
   cache.set(file,{key,layout}); return layout;
 }
-export const {presentationBankRoot,resolveMediaAbsolutePath,resolveMediaPath,resolvePublicMedia,openPublicMedia} = createMediaLayout({repositoryRoot,readMediaLayout});
+export const {resolveMediaAbsolutePath,resolveMediaPath,resolvePublicMedia,openPublicMedia} = createMediaLayout({repositoryRoot,readMediaLayout});

@@ -1,5 +1,4 @@
 import { mediaSituationForEvent, resolveMediaFamily, resolveMediaFamilySelection } from './media-family-resolver.mjs';
-import { MEDIA_FAMILY_DEFINITIONS } from './media-families.mjs';
 
 export const manualMediaSelection = Object.freeze({ rules: false, model: false, random: false });
 const familyId = /^[a-z][a-z0-9_-]*\/[a-z][a-z0-9._-]*\/[a-z][a-z0-9_-]*$/;
@@ -23,7 +22,7 @@ export function validateMediaPolicy(policy, triggerIds = []) {
         || !Number.isInteger(variant.priority) || variant.priority < -100 || variant.priority > 100
         || !Array.isArray(variant.triggerIds) || variant.triggerIds.length > 16 || new Set(variant.triggerIds).size !== variant.triggerIds.length
         || variant.triggerIds.some(id => !triggerIds.includes(id))) fail();
-      if (hasFrequency && (!/^astrid\/deal\.(player\.(left|centre|right)|dealer)\//.test(row.familyId)
+      if (hasFrequency && (!/^[a-z][a-z0-9_-]*\/deal\.(player\.(left|centre|right)|dealer)\//.test(row.familyId)
         || !Number.isInteger(variant.frequencyPercent) || variant.frequencyPercent < 0 || variant.frequencyPercent > 100)) fail();
       ids.add(variant.videoId);
     }
@@ -34,16 +33,16 @@ export function validateMediaPolicy(policy, triggerIds = []) {
   return policy;
 }
 
-export const usesMediaFamilies = (inventory, dealerId) => Boolean(dealerId === 'astrid' && ['emil-default', 'environment'].includes(inventory?.summary?.archiveSource)) || (inventory?.families ?? []).some(family => family.dealerId === dealerId);
+export const usesMediaFamilies = (inventory, dealerId) => (inventory?.families ?? []).some(family => family.dealerId === dealerId);
 
 export function mediaVariantPolicy(project, family, id) {
   return project.mediaPolicy?.find(row => row.familyId === family.id)?.variants.find(row => row.videoId === id)
     ?? { videoId: id, priority: 10, triggerIds: [], selection: { ...manualMediaSelection } };
 }
 
-export const isAstridDealFamily = family => Boolean(family?.dealerId === 'astrid' && family.eventId.startsWith('deal.'));
+export const isDealFamily = family => Boolean(family?.eventId?.startsWith('deal.'));
 export function dealFrequencyPolicies(project, family) {
-  if (!isAstridDealFamily(family)) return null;
+  if (!isDealFamily(family)) return null;
   const variants = project.mediaPolicy?.find(row => row.familyId === family.id)?.variants ?? [];
   return variants.some(variant => Object.hasOwn(variant, 'frequencyPercent')) ? variants : null;
 }
@@ -111,10 +110,6 @@ export function mediaVideoForEvent(inventory, dealerId, eventId, event, id) {
   const family = resolveMediaFamily(inventory, { dealerId, eventId, event });
   if (!family || ![...family.standardIds, ...family.variantIds].includes(id)) return null;
   return inventory.videos.find(video => video.id === id && video.familyId === family.id && video.available) ?? null;
-}
-
-export function mediaFamilyFolder(family) {
-  return MEDIA_FAMILY_DEFINITIONS.find(row => row.id === family?.id)?.variantDirectory.replace(/\/variant$/, '') ?? null;
 }
 
 export function mediaSituationLabel(situation) {
