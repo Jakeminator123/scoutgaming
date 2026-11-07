@@ -42,7 +42,7 @@ export function newCompositionId(project: StudioProject, label: string, newKey: 
 export function replaceLane(project: StudioProject, id: string, lane: StudioLane) {
   const lanes = structuredClone(project.lanes ?? []);
   const index = lanes.findIndex(item => item.id === id);
-  if (index < 0) throw new Error(`lanes: miljön ${id} finns inte`);
+  if (index < 0) throw new Error(`Scenen ${id} finns inte`);
   lanes[index] = structuredClone(lane);
   return commitLanes(project, lanes);
 }

@@ -189,7 +189,7 @@ och är gråad med orsaken (**Inget skiljer från det publicerade.**,
 
 ### Miljö: dealerns versioner
 
-Fliken **Miljö** samlar dealerns uppmätta versioner (dealerunderlag, bakgrund,
+Fliken **Miljö** samlar dealerns uppmätta versioner (underlag, bakgrund,
 bordsgrafik och stol enligt standard V3), **Landningar** och de miljöer som
 tillåter dealern. Gamla adresser med `flik=studio` och `flik=landningar` öppnar
 den, och `version=<id>` (korten under **Miljöer**) öppnar den med versionen vald. Fliken visar
@@ -248,7 +248,7 @@ editorn versionens delar överst, med V3-kontrollen per del (**Uppmätt**,
 **Avvikelse** eller **Ej verifierad**) och var den äldre miljön avviker:
 annan fil, inget val eller stol, som äldre miljöer saknar. Placeringen i en
 äldre miljö sätts för hand och räknas alltid som avsteg från versionens
-uppmätta bindning. Sparning av en dealerversion beställer inga betalda
+uppmätta bindning. Sparning av en miljöversion beställer inga betalda
 AI-jobb. Versionerna ligger i den befintliga
 Forge-journalen; en miljö som saknar den visar ett lagringsfel och tillåter inte sparning.
 
@@ -525,7 +525,7 @@ Spelbord, bolag och miljöer som använder dealern, och **Alla kopplingar**
 
 ## Miljöer
 
-En miljö är en uppmätt uppsättning för en dealer: dealerversion, bakgrund,
+En miljöversion är en sparad V3-uppsättning för en dealer: underlag, bakgrund,
 bordsgrafik och stol (standard V3). Sidan visar först **Miljöer (V3,
 uppmätta)**, ett kort per sparad version, byggt som de äldre
 miljöernas kort: bild (versionens bakgrund och bordsgrafik, bordet på sin
@@ -567,7 +567,7 @@ lobbybilden, annars bakgrunden och bordsgrafiken på sin placering för dator.
 - **Lobbybild – visas i lobbyn och Admin, aldrig i spelet**: välj en av
   miljöns bilder eller **Ingen lobbybild**. **Exportera lobbybild** ritar den
   sparade miljön för dator (1920 × 1080: bakgrund, bordsgrafik och dealern på
-  sin placering) och sparar den som nytt material, "<Miljö> · miljöbild v2".
+  sin placering) och sparar den som nytt material, "<Miljö> · lobbybild v2".
   Spara utkastet först. Den nya bilden väljs i utkastet. Miljöns äldre
   exporterade bilder som ingen miljö visar läggs undan i registret (de
   räknas inte som bakgrund eller bordsgrafik); den bild miljön visar ligger kvar. Lobbyn visar lobbybilden, annars den publicerade bakgrunden, annars en

@@ -558,10 +558,6 @@
     if(data.issues.length){c.append(el('h3','','Källankare behöver översyn'));for(const issue of data.issues)c.append(button(issue.path,()=>{if(issue.graph==='organization'){setView('inventory');const file=data.organization.files.find(f=>f.rules.includes(issue.edge));if(file)openPlacement(file.id);return;}state.chain=issue.graph;setView(issue.graph==='runtime'?'overview':'chains');const edge=state.graph.edges.find(e=>e.id===issue.edge);if(edge)selectEdge(edge);},issue.graph+' · '+issue.reason));}
   }
   function setGraph(graph){
-    if(graph.id==='runtime'){
-      const positions={studio:[0,0],web:[1,0],ingress:[2,0],neon:[0,1],engine:[1,1],director:[2,1],blob:[0,2],gateway:[2,2]};
-      graph={...graph,nodes:graph.nodes.map(n=>({...n,col:positions[n.id]?.[0]??n.col,row:positions[n.id]?.[1]??n.row}))};
-    }
     state.graph=graph;draw();fit();$('#graph-caption').textContent=graph.note||'';
   }
   // Geometry only. Meaning, runtime and isolation come from the re-anchored graph,

@@ -17,7 +17,7 @@ const retiredFlags = ['--offline', '--skip-build', '--check', '--cloud-storage']
 export async function main(args = process.argv.slice(2), { open = openBrowser, log = console.log } = {}) {
   if (args.some(arg => retiredFlags.includes(arg))) throw new Error('Lokala serverpar (--offline, --skip-build och de anslutna lokallägena) är avvecklade. Kör node apps/admin/start.mjs för den publicerade produkten; isolerad prövning sker i staging eller CI. Sparade lokala data bevaras.');
   if (args.some(arg => !['--no-open', '--product'].includes(arg))) throw new Error('Använd node apps/admin/start.mjs [--no-open] för den publicerade produkten.');
-  log('Publicerad produkt: ' + publishedProductUrl + '\nBolag → spelrum → dealer. Inga lokala servrar eller externa genereringsanrop startas.');
+  log('Publicerad produkt: ' + publishedProductUrl + '\nBolag → spelbord → dealer. Inga lokala servrar eller externa genereringsanrop startas.');
   if (!args.includes('--no-open')) open(publishedProductUrl);
   return { mode: 'product', url: publishedProductUrl };
 }

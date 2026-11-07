@@ -1,7 +1,7 @@
 # Runtimekunskap – litet, versionsmärkt och utan hemligheter
 
 `manifest.json` väljer vilken text som hör till varje roll. Director och produkttal
-får sina korta, separata JSON-kontrakt. Chat och operator får även begreppsmodell
+får sina korta, separata JSON-kontrakt. Rollerna `croupier-chat` och `croupier-operator` får även begreppsmodell
 och ett kompakt källindex. Det är egna sammanfattningar och länkar, inte en kopia
 av hela OpenClaws dokumentation. Nya begrepp märks som förslag när de inte är kod.
 

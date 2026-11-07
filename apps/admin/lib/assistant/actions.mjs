@@ -53,7 +53,7 @@ export async function prepareAssistantAction(runtime,request,proposal,{services=
       if(typeof value!=='string'||!value.trim()||value.trim().length>100)fail('assistant_invalid_proposal');
       let next;try{next=addDealer(p,targetId,value.trim());}catch{fail('assistant_invalid_dealer',422);}
       label=value.trim();kind='document';path='/project';method='PUT';body={project:next,expectedRevision:saved.revision};
-      impact={after:label,dealerId:targetId,notice:'Registrerar en ny dealer med tomma klippfack. Kopierar inga filmer och lägger inte till dealern i något rum. Du kan sedan ladda upp filer.'};
+      impact={after:label,dealerId:targetId,notice:'Registrerar en ny dealer med tomma klippfack. Kopierar inga filmer och sätter inte dealern vid något spelbord. Du kan sedan ladda upp filer.'};
     }else if(action==='resource.rename'){
 
       if(typeof value!=='string'||!value.trim()||value.length>100)fail('assistant_invalid_proposal');
@@ -81,7 +81,7 @@ export async function prepareAssistantAction(runtime,request,proposal,{services=
     const state=action==='room.open'?'live':'pending';if(row.state===state)fail('assistant_no_change',409);
     path='/admin/room-state';
     body={operatorId:row.operatorId,roomId:targetId,expectedPackageRevision:row.packageRevision,expectedAdministrationRevision:saved.administrationRevision,state};
-    impact={before:row.state,after:state,notice:state==='live'?'Öppnar det publicerade rummet för spelare. Befintliga publiceringskontroller gäller.':'Stänger rummet för nya spelstarter.'};
+    impact={before:row.state,after:state,notice:state==='live'?'Öppnar det publicerade spelbordet för spelare. Befintliga publiceringskontroller gäller.':'Pausar spelbordet för nya spelstarter.'};
   }
   // No secret or executable content in the review UI; fingerprint binds the
   // FULL command and impact, including every current dependency/revision.

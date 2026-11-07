@@ -72,7 +72,7 @@ export function PartnerJournal({ base, operatorSlug, operatorId, language = 'sv'
   const title = publications ? (en ? 'Publications' : 'Publiceringar') : (en ? 'Change journal' : 'Ändringsjournal');
   const time = row => h('td', null, h('time', { dateTime: new Date(row.atMs).toISOString() }, new Date(row.atMs).toLocaleString(en ? 'en-GB' : 'sv-SE')));
   const versions = row => h('td', null, `${row.beforeRevision ?? '—'} → ${row.afterRevision ?? '—'}`);
-  const columns = publications ? (en ? ['Time', 'Publication'] : ['Tid', 'Publicering']) : (en ? ['Time', 'Actor', 'Change', 'Resource', 'Revision'] : ['Tid', 'Aktör', 'Ändring', 'Resurs', 'Revision']);
+  const columns = publications ? (en ? ['Time', 'Publication'] : ['Tid', 'Publicering']) : (en ? ['Time', 'Actor', 'Change', 'Resource', 'Saved state'] : ['Tid', 'Aktör', 'Ändring', 'Resurs', 'Sparat läge']);
   const cells = row => publications ? [time(row), versions(row)] : [time(row),
     h('td', null, row.actor, h('small', { style: { display: 'block' } }, row.accessClass === 'internal-admin' ? (en ? 'Internal administrator' : 'Intern administratör') : row.accessClass)),
     h('td', null, ACTIONS[row.action]?.[en ? 1 : 0] || row.action),
