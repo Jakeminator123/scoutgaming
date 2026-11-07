@@ -340,14 +340,17 @@ test('Emil 7 Nov: Astrid on her own serverless endpoint, a pod that dials for he
   const r=new RorligLipsync({endpointId:'x',apiKey:'k',publicBase:()=>'https://x',publicDir:'.',log:()=>{},dealers:['astrid2','paow'],
     endpoints:{astrid2:'h3'},noPods:['astrid2'],fetchImpl:async(u)=>{calls.push(u.split('/').slice(-2).join('/'));return {json:async()=>({id:'j'+calls.length})};}});
   clearInterval(r.timer); r.startedAt=0;
-  const dial=(token,dealer,pod)=>{const sent=[],h={};const ws={readyState:1,sent,closed:null,send(m){sent.push(JSON.parse(m).t);},once(ev,f){h[ev]=f;},on(ev,f){h['on'+ev]=f;},close(c){ws.closed=c;}};
-    r.adoptWorker(ws,new URL(`https://x/lipsync-rorlig?token=${token}&avatar=${dealer}${pod?'&pod='+pod:''}`));h.message?.(JSON.stringify({t:'pong',gpu:'5090',rutor_per_s:64}));return ws;};
+  const dial=(token,dealer,pod,takes=['andas','pos1'])=>{const sent=[],h={};const ws={readyState:1,sent,closed:null,send(m){sent.push(JSON.parse(m).t);},once(ev,f){h[ev]=f;},on(ev,f){h['on'+ev]=f;},close(c){ws.closed=c;}};
+    r.adoptWorker(ws,new URL(`https://x/lipsync-rorlig?token=${token}&avatar=${dealer}${pod?'&pod='+pod:''}`));h.message?.(JSON.stringify({t:'pong',gpu:'5090',rutor_per_s:64,...(takes?{takes}:{})}));return ws;};
   const pod=dial(r.podToken(),'astrid2','e2e');
   assert.equal(pod.closed,null,'kept connected (refused, it would dial again every 10 s)');
   assert.equal(r.workers('astrid2').length,0,'and never used');
   assert.equal(dial(r.podToken(),'paow','e2e').closed,null); assert.equal(r.workers('paow').length,1,'Paow keeps the pod');
   r.activity('astrid2','bord-1'); await new Promise(res=>setTimeout(res,5));
   assert.deepEqual(calls,['h3/run'],'her session on her endpoint, ordered next to the pod');
+  const gammal=dial(r.token,'astrid2',null,null);
+  assert.ok(gammal.sent.includes('bye')&&r.workers('astrid2').length===0,'a worker of an old image (no takes listed) is sent away');
+  r.s.get('astrid2').askedAt=Date.now()-61_000;
   const a=dial(r.token,'astrid2');
   r.activity('astrid2','bord-2'); r.s.get('astrid2').askedAt=Date.now()-61_000; r.tick(); await new Promise(res=>setTimeout(res,5));
   assert.deepEqual(calls,['h3/run','h3/run'],'a second table: a second session');

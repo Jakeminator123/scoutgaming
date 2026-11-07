@@ -493,6 +493,15 @@ export class RorligLipsync {
         if (!pod) s.askedAt = Date.now() - 225_000;
         return;
       }
+      // Emil 7 Nov: a serverless worker of an image that does not list its takes (an old one RunPod woke after the template
+      // changed) cannot have idle chains laid over it: she would stand still under every line for a whole session. Sent
+      // away like a slow one, and another is ordered in ~15 s
+      if (!pod && this.noPods.includes(dealer) && !(Array.isArray(m.takes) && m.takes.length)) {
+        this.log(`läppsynk rörlig [${name}]: arbetaren listar inga tagningar (gammal image) — skickas bort, ny beställs`);
+        try { ws.send(JSON.stringify({ t: 'bye' })); } catch {}
+        s.askedAt = Date.now() - 225_000; s.pendingAt = 0;
+        return;
+      }
       // a pod dialing for a dealer it no longer serves (noPods): kept connected, never used (refused, it dials again)
       if (pod && this.noPods.includes(dealer)) {
         if (!s.parked.has(pod)) this.log(`läppsynk rörlig [${name}]: podden används inte för ${dealer} (serverless) — kopplingen står kvar oanvänd`);
