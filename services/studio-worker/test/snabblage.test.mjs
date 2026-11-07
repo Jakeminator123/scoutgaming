@@ -3,6 +3,7 @@
 // biblioteket och filmbanken ur croupier/bank/<bank>/.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -10,7 +11,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { STUDIO_JOB_KINDS, SNABBLAGE_STEPS, StudioJobError, validateStudioJobRequest } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
 import { STEG } from '../pipelines/snabblage/lib/planera.mjs';
-import { REQUIREMENTS, createSnabblageKind, defaultRoots } from '../kinds/snabblage.mjs';
+import { REQUIREMENTS, cpuList, createSnabblageKind, defaultRoots, stepCommand, stepCpus, stepThreads, threadEnv } from '../kinds/snabblage.mjs';
+import { ffmpegTradar } from '../pipelines/snabblage/lib/util.mjs';
 import { BankError, bankKey, createBankReader } from '../lib/bank.mjs';
 
 const indata = { rum: 'ljus nordisk sommarstuga med ribbvägg i ljus ek, två fönster mot granskog och sjö', bord: 'ask och salvia, bricka',
@@ -137,6 +139,70 @@ test('cancelling a running step stops the library process', async () => {
   setTimeout(() => controller.abort('studio_job_cancelled'), 100);
   await assert.rejects(run({ job: job({ namn: 'jakob-3', steg: 'portratt' }), journal: fakeJournal().journal, signal: controller.signal, workDir: dir, env: {} }), code('studio_job_aborted'));
   assert.ok(Date.now() - started < 5_000);
+});
+
+// Render 2026-11-07 (Empas gest, jobben 4535d071 och 4a3e9454): containern dog utan ett ord när minnet nådde 2 GB i
+// gestens efterarbete (till24 och grön enhet: ffmpeg och Pythons bildprocesser räknade trådar ur värdens alla kärnor, inte
+// ur Standard-planens 1 CPU). Stegets trådar följer containerns CPU-kvot och högst en per GiB minne (granskningen av #1173:
+// trådarna begränsas, inte kärnorna; taskset är ett tillval med en förskjutning, så containrar inte trängs på kärna 0).
+test('the step threads follow the container CPU quota (and at most one per GiB of memory); pinning is opt-in and offset', async () => {
+  assert.deepEqual(cpuList('0-3,8'), [0, 1, 2, 3, 8]);
+  assert.deepEqual(cpuList(''), []);
+  assert.equal(stepThreads({ cpuMax: '100000 100000', memoryMax: String(2 * 2 ** 30), visible: 16 }), 1, 'Render Standard: 1 CPU, 2 GiB');
+  assert.equal(stepThreads({ cpuMax: '150000 100000', visible: 16 }), 2, 'a fractional quota rounds up');
+  assert.equal(stepThreads({ cpuMax: 'max 100000', memoryMax: String(2 * 2 ** 30), visible: 16 }), 2, 'no quota: the memory limit alone');
+  assert.equal(stepThreads({ cpuMax: 'max 100000', memoryMax: 'max', visible: 16 }), null, 'no limit: as before');
+  assert.equal(stepThreads({ memoryMax: '9223372036854771712', visible: 16 }), null, 'cgroup v1 without a memory limit');
+  assert.equal(stepThreads({ cpuMax: '400000 100000', visible: 2 }), null, 'never more threads than the cores the process sees');
+  assert.equal(stepThreads({ cpuMax: '100000 100000', memoryMax: String(2 ** 29), visible: 2 }), 1, 'at least one');
+  assert.deepEqual(threadEnv(1), { SNABBLAGE_TRADAR: '1', OMP_NUM_THREADS: '1', OPENBLAS_NUM_THREADS: '1', MKL_NUM_THREADS: '1', NUMEXPR_NUM_THREADS: '1', UV_THREADPOOL_SIZE: '1' });
+  assert.deepEqual(threadEnv(null), {});
+  // Låsningen (tillval) börjar på en förskjutning ur pid och stannar inom de tillåtna kärnorna.
+  assert.deepEqual(stepCpus({ threads: 2, allowed: cpuList('0-15'), offset: 4242 }), [2, 3]);
+  assert.deepEqual(stepCpus({ threads: 2, allowed: [4, 6, 9], offset: 2 }), [9, 4]);
+  assert.equal(stepCpus({ threads: 3, allowed: [4, 6, 9], offset: 0 }), null);
+  const files = { '/proc/self/status': 'Name:\tnode\nCpus_allowed_list:\t0-15\n', '/sys/fs/cgroup/cpu.max': '100000 100000\n', '/sys/fs/cgroup/memory.max': '2147483648\n' };
+  const read = path => files[path] ?? null, env = threadEnv(1);
+  assert.deepEqual(stepCommand('/app/step.mjs', { platform: 'linux', read, exists: () => true, pin: false }),
+    { command: process.execPath, args: ['/app/step.mjs'], threads: 1, cpus: null, env }, 'by default only the threads are limited');
+  assert.deepEqual(stepCommand('/app/step.mjs', { platform: 'linux', read, exists: path => path === '/usr/bin/taskset', pin: true, pid: 4243 }),
+    { command: '/usr/bin/taskset', args: ['-c', '3', process.execPath, '/app/step.mjs'], threads: 1, cpus: [3], env });
+  assert.equal(stepCommand('/app/step.mjs', { platform: 'linux', read, exists: () => false, pin: true }).cpus, null, 'without taskset: threads only');
+  assert.deepEqual(stepCommand('C:/step.mjs', { platform: 'win32' }), { command: process.execPath, args: ['C:/step.mjs'], threads: null, cpus: null, env: {} });
+  // ffmpeg: -threads före varje indata och före utdatat, filtrens trådar; ett läsande anrop och ett med -threads som de är.
+  assert.deepEqual(ffmpegTradar(['-y', '-i', 'a.mp4', '-c:v', 'libx264', 'b.mp4'], '1'),
+    ['-filter_threads', '1', '-filter_complex_threads', '1', '-y', '-threads', '1', '-i', 'a.mp4', '-c:v', 'libx264', '-threads', '1', 'b.mp4']);
+  assert.deepEqual(ffmpegTradar(['-i', 'a.mp4'], '2'), ['-filter_threads', '2', '-filter_complex_threads', '2', '-threads', '2', '-i', 'a.mp4']);
+  assert.deepEqual(ffmpegTradar(['-version'], '1'), ['-version']);
+  assert.deepEqual(ffmpegTradar(['-threads', '4', '-i', 'a', 'b'], '1'), ['-threads', '4', '-i', 'a', 'b']);
+  assert.deepEqual(ffmpegTradar(['-i', 'a', 'b'], undefined), ['-i', 'a', 'b']);
+  // The runner starts the step with that command and its thread environment.
+  const dir = await mkdtemp(join(tmpdir(), 'snabblage-cpu-'));
+  const script = join(dir, 'step.mjs');
+  await writeFile(script, `process.stdout.write(JSON.stringify({ type: 'result', files: {}, steg: { status: 'klar', note: process.argv.slice(2).join(' ') + ' ' + process.env.SNABBLAGE_TRADAR + ' ' + process.env.OMP_NUM_THREADS } }) + '\\n');\n`);
+  const started = [];
+  const run = createSnabblageKind({ roots: defaultRoots({ state: dir }), checks: { ffmpeg: () => true }, script,
+    command: s => { started.push(s); return { command: process.execPath, args: [s, 'via-kommandot'], threads: 1, cpus: null, env: threadEnv(1) }; } });
+  const result = await run({ job: job({ namn: 'jakob-3', steg: 'portratt' }), journal: fakeJournal().journal, signal: new AbortController().signal, workDir: dir, env: {} });
+  assert.deepEqual(started, [script]);
+  assert.equal(result.summary, 'Porträtt för jakob-3: klar (via-kommandot 1 1).');
+});
+
+// Pythons sida av samma gräns: grön enhets bildprocesser och ffmpeg, och Dealer Factorys ffmpeg (media.py).
+const hasPy = spawnSync('python', ['-c', 'import numpy, scipy'], { stdio: 'ignore' }).status === 0;
+test('Python reads the same thread limit: green unity workers and ffmpeg, and Dealer Factory ffmpeg', { skip: !hasPy && 'python med numpy och scipy saknas' }, () => {
+  const here = fileURLToPath(new URL('..', import.meta.url));
+  const script = `import json, sys
+sys.path.insert(0, sys.argv[1]); sys.path.insert(0, sys.argv[2])
+import gron_enhet
+from dealer_factory.media import med_tradar
+print(json.dumps([gron_enhet.arbetare(), gron_enhet.med_tradar(['-i', '-', 'o.mp4']), med_tradar(['-i', 'a.mp4']), med_tradar(['-y', '-i', 'a', '-c:v', 'libx264', 'b'])]))`;
+  const r = spawnSync('python', ['-c', script, join(here, 'pipelines', 'snabblage', 'lib', 'py'), join(here, 'dealer-factory')],
+    { encoding: 'utf8', env: { ...process.env, SNABBLAGE_TRADAR: '1', PYTHONDONTWRITEBYTECODE: '1' } });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout), [1, ['-filter_threads', '1', '-filter_complex_threads', '1', '-threads', '1', '-i', '-', '-threads', '1', 'o.mp4'],
+    ['-filter_threads', '1', '-filter_complex_threads', '1', '-threads', '1', '-i', 'a.mp4'],
+    ['-filter_threads', '1', '-filter_complex_threads', '1', '-y', '-threads', '1', '-i', 'a', '-c:v', 'libx264', '-threads', '1', 'b']]);
 });
 
 test('the film bank is read from croupier/bank/<bank>/ with BANK.json, verified, cached and never from a job folder', async () => {

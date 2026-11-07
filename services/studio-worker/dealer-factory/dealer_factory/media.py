@@ -4,6 +4,7 @@ Använder ffmpeg-binären från imageio-ffmpeg, annars ffmpeg på PATH (ingen ff
 """
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import subprocess
@@ -23,8 +24,28 @@ def ffmpeg_exe() -> str:
     return imageio_ffmpeg.get_ffmpeg_exe()
 
 
+def tradar() -> int | None:
+    """SNABBLAGE_TRADAR (studio-workerns stegmiljö, kinds/snabblage.mjs threadEnv): containerns kvot i trådar, annars None."""
+    t = os.environ.get("SNABBLAGE_TRADAR", "")
+    return int(t) if t.isdigit() and 0 < int(t) < 1000 else None
+
+
+def med_tradar(args: list[str]) -> list[str]:
+    """ffmpeg-argument (utan programmet) med trådarna begränsade till tradar(): -threads före varje indata och före utdatat,
+    och filtrens trådar (som snabblägets util.mjs ffmpegTradar). Utan gräns, utan indata eller med -threads: oförändrade."""
+    n = tradar()
+    if not n or "-i" not in args or "-threads" in args:
+        return list(args)
+    out: list[str] = []
+    for i, a in enumerate(args):
+        if a == "-i" or (i == len(args) - 1 and args[i - 1] != "-i"):
+            out += ["-threads", str(n)]
+        out.append(a)
+    return ["-filter_threads", str(n), "-filter_complex_threads", str(n), *out]
+
+
 def _run(args: list[str]) -> subprocess.CompletedProcess:
-    return subprocess.run([ffmpeg_exe(), "-hide_banner", *args], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    return subprocess.run([ffmpeg_exe(), "-hide_banner", *med_tradar(args)], capture_output=True, text=True, encoding="utf-8", errors="replace")
 
 
 run_ffmpeg = _run

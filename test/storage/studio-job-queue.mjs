@@ -130,7 +130,7 @@ test('Studio enqueues and cancels as the app role; the worker claims, heartbeats
   assert.equal(Object.hasOwn(queued, 'journalUrl'), false, 'the private journal URL never leaves the server');
   const queue = createStudioJobQueue({ pool: env.worker, scope, workerId: 'qa-role-worker' });
   assert.equal(await queue.ready(), true);
-  assert.deepEqual(await queue.maintain(), { cancelled: [], stale: [] });
+  assert.deepEqual(await queue.maintain(), { cancelled: [], stale: [], orphaned: [] });
   const job = await queue.claim(['echo']);
   assert.equal(job.id, queued.id); assert.equal(job.attempt, 1);
   assert.equal(await queue.setJournalUrl(job, `https://abc123.private.blob.vercel-storage.com/croupier/jobs/${job.id}/journal.json`), true);
@@ -226,7 +226,7 @@ test('Studio queues a snabb chain in one transaction as the app role, lists it, 
 test('queue semantics on PostgreSQL: claim order, retries, stale running jobs, cancellation, chains and the attempt fence', async () => {
   const env = await database();
   const { checks } = await runStudioJobQueueSqlChecks({ pool: env.migrator });
-  assert.equal(checks.length, 7);
+  assert.equal(checks.length, 8);
 });
 
 test('the worker role file refuses the old database and a console-created role', async () => {

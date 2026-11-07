@@ -36,6 +36,26 @@ SKYDD_STOR, SKYDD_MAX = .05, 20000   # P-spärren: pixlar per ruta där skyddet 
 RESERV_NYCKEL = np.array([.11, .77, .24], np.float32)
 
 
+def tradar():
+    """SNABBLAGE_TRADAR (workerns stegmiljö, kinds/snabblage.mjs threadEnv): containerns kvot i trådar, annars None."""
+    t = os.environ.get('SNABBLAGE_TRADAR', '')
+    return int(t) if t.isdigit() and 0 < int(t) < 1000 else None
+
+
+def med_tradar(args):
+    """ffmpeg-argument (utan programmet) med trådarna begränsade till tradar(): -threads före varje indata och före utdatat,
+    och filtrens trådar (som util.mjs ffmpegTradar). Utan gräns, utan indata eller med -threads redan: oförändrade."""
+    n = tradar()
+    if not n or '-i' not in args or '-threads' in args:
+        return list(args)
+    out = []
+    for i, a in enumerate(args):
+        if a == '-i' or (i == len(args) - 1 and args[i - 1] != '-i'):
+            out += ['-threads', str(n)]
+        out.append(a)
+    return ['-filter_threads', str(n), '-filter_complex_threads', str(n)] + out
+
+
 def ss(e0, e1, x):
     t = np.clip((x - e0) / (e1 - e0), 0, 1)
     return t * t * (3 - 2 * t)
@@ -139,7 +159,10 @@ def _ruta(args):
 
 
 def arbetare(cpu_max='/sys/fs/cgroup/cpu.max'):
-    """Bildprocesser: containerns CPU-kvot (cgroup v2 cpu.max) före värdens kärnor, högst 4 (minnet på Renders Standard)."""
+    """Bildprocesser: workerns trådgräns (SNABBLAGE_TRADAR), annars containerns CPU-kvot (cgroup v2 cpu.max) före värdens
+    kärnor, högst 4 (minnet på Renders Standard)."""
+    if tradar():
+        return max(1, min(4, tradar()))
     try:
         karnor = len(os.sched_getaffinity(0))
     except AttributeError:
@@ -157,12 +180,12 @@ def arbetare(cpu_max='/sys/fs/cgroup/cpu.max'):
 def klipp(ffmpeg, src, dst, w, h, fps, rutor, crf=16, skydd=True, nara=NARA):
     t0 = time.perf_counter()
     n = w * h * 3
-    dec = subprocess.Popen([ffmpeg, '-hide_banner', '-loglevel', 'error', '-i', src, '-vf', f'scale={w}:{h}:flags=lanczos,setsar=1',
-                            '-fps_mode', 'passthrough', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], stdout=subprocess.PIPE)
+    dec = subprocess.Popen([ffmpeg, *med_tradar(['-hide_banner', '-loglevel', 'error', '-i', src, '-vf', f'scale={w}:{h}:flags=lanczos,setsar=1',
+                            '-fps_mode', 'passthrough', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'])], stdout=subprocess.PIPE)
     tmp = dst + '.tmp.mp4'
-    enc = subprocess.Popen([ffmpeg, '-hide_banner', '-loglevel', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{w}x{h}',
+    enc = subprocess.Popen([ffmpeg, *med_tradar(['-hide_banner', '-loglevel', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{w}x{h}',
                             '-framerate', str(fps), '-i', '-', '-frames:v', str(rutor), '-c:v', 'libx264', '-crf', str(crf), '-preset', 'medium',
-                            '-pix_fmt', 'yuv420p', '-bf', '0', '-an', '-movflags', '+faststart', tmp], stdin=subprocess.PIPE)
+                            '-pix_fmt', 'yuv420p', '-bf', '0', '-an', '-movflags', '+faststart', tmp])], stdin=subprocess.PIPE)
     matt, fel, key = [], None, None
     pool = ProcessPoolExecutor(arbetare())
     try:

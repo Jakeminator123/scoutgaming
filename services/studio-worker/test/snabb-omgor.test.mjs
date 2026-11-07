@@ -406,3 +406,28 @@ test('a gesture redo needs no film bank, and a whole block without a REDO image 
   // Utan förlängning (sista nyckelbilden i ruta 0): blocket ur banken som det är, och priset för dess 70 rutor.
   assert.equal(request.refs.video.file, 'block_03.mp4');
 });
+
+// Render 2026-11-07 (Empa, jobben 4535d071 och 4a3e9454): gestens omgörning betalades (wan3 a8e56098, BETALT när svaret
+// hämtats) och containern dog sedan i efterarbetet. En ny körning med samma klipp skickar ingenting: jobbet står done med
+// svaret på disken, och efterarbetet (till 24 fps, korrigering, IoU och klippkontrollen) går hela vägen till ett avslut.
+test('a paid gesture redo whose answer is on disk is finished by the next run without any Runway call', { skip }, async () => {
+  const t = await dealerOchBank();
+  assert.equal((await dealer.omgor(t.ctx(['gest']), { plan: t.plan })).status, 'planerad');
+  // Det betalda svaret som hamtaJobb lämnade det: 30 fps, 150 rutor, VILA hela vägen (en gest utan rörelse räcker här).
+  const vila = join(t.dealer, 'generated', 'pose', `${namn}_vila.png`), svar = join(t.jobb('omgor1-gest'), 'output.mp4');
+  await run('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-loop', '1', '-framerate', '30', '-i', vila, '-frames:v', '150', '-vf', 'scale=270:480', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', svar]);
+  const status = JSON.parse(await readFile(join(t.jobb('omgor1-gest'), 'status.json'), 'utf8'));
+  await writeFile(join(t.jobb('omgor1-gest'), 'status.json'), JSON.stringify({ ...status, status: 'done', taskId: 'a8e56098-a13f-43c2-b3b8-2016302823a5', credits: 100, output: svar }));
+  const anrop = [];
+  const ctx = { ...t.ctx(['gest']), send: true, runway: { client: async () => { anrop.push('client'); throw new Error('inget anrop till Runway'); } },
+    journal: { betalt: async rad => anrop.push(['betalt', rad.jobb]), plan: async rad => anrop.push(['plan', rad.jobb]) } };
+  const steg = await dealer.omgor(ctx, { plan: t.plan });
+  assert.deepEqual(anrop, [], 'no Runway client, no new PLAN or BETALT');
+  assert.ok(['klar', 'delvis'].includes(steg.status), JSON.stringify(steg));
+  const delsteg = await t.delsteg();
+  const rad = delsteg.omgor.senaste.resultat.gest;
+  assert.equal(rad.status, 'done');
+  assert.equal((await probe({ tools }, rad.fil)).frames, 120, 'the answer is 24 fps, 120 frames');
+  assert.equal(typeof rad.klippkontroll?.godkand, 'boolean', 'the clip check ran');
+  assert.equal(delsteg.omgor.pagaende, null, 'the redo is finished and blocks nothing');
+});

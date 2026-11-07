@@ -72,7 +72,15 @@ export function workerPoolOptions(config) {
   return Object.freeze({ connectionString: config.connectionString, max: 3, connectionTimeoutMillis: 10_000, idleTimeoutMillis: 30_000, query_timeout: 20_000 });
 }
 
-/** Ett id per process: värd, pid och slump, i formatet som worker_id-kolumnen godtar. */
+/**
+ * Nyckeln först i worker_id: något som är detsamma efter en omstart. En Render-container som startas om efter att minnet tog
+ * slut kan få ett nytt värdnamn, men tjänsten (RENDER_SERVICE_ID) och oftast instansen är desamma; värdnamnet är reserven.
+ */
+export function workerKey(env = process.env, host = hostname()) {
+  const safe = value => (typeof value === 'string' && /^[A-Za-z0-9._-]{1,80}$/.test(value) ? value : null);
+  return safe(env.RENDER_SERVICE_ID) ?? safe(env.RENDER_INSTANCE_ID) ?? host;
+}
+/** Ett id per process: nyckeln (workerKey, annars värden), pid och slump, i formatet som worker_id-kolumnen godtar. */
 export function workerId({ host = hostname(), pid = process.pid, random = randomBytes(3).toString('hex') } = {}) {
   const safeHost = String(host).replace(/[^A-Za-z0-9._-]+/g, '-').slice(0, 80) || 'worker';
   return `${safeHost}:${pid}:${random}`;
