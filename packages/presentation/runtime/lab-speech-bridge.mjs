@@ -1,9 +1,6 @@
-import { validateSpeechPackage } from '../../../packages/presentation/contracts/speech-package.mjs';
-
 // Deliberately separate from the read-only native observation protocol. This
 // capability permits one chat request, never game commands or browser-owned state.
-export const LAB_SPEECH_BRIDGE_LIMITS = Object.freeze({ audioBytes: 2 * 1024 * 1024, videoBytes: 30 * 1024 * 1024,
-  textChars: 500, requestCount: 512, timeoutMs: 300000, maximumTimeoutMs: 360000 });
+export const LAB_SPEECH_BRIDGE_LIMITS = Object.freeze({ textChars: 500, requestCount: 512, timeoutMs: 300000, maximumTimeoutMs: 360000 });
 const TYPE = 'croupier-lab-speech';
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const exact = (value, keys) => object(value) && Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key));
@@ -13,7 +10,6 @@ const nonceId = value => typeof value === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-
 const text = value => typeof value === 'string' && value.length > 0 && value.length <= LAB_SPEECH_BRIDGE_LIMITS.textChars
   && value === value.trim() && !/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/.test(value);
 const revision = value => typeof value === 'string' && /^[A-Za-z0-9._:-]{1,100}$/.test(value);
-const sha = async value => [...new Uint8Array(await crypto.subtle.digest('SHA-256', value))].map(byte => byte.toString(16).padStart(2, '0')).join('');
 const safeCall = (callback, ...args) => { try { const result = callback?.(...args); if (result?.catch) void result.catch(() => {}); return result; } catch { return undefined; } };
 const loopbackOrigin = value => {
   try { const url = new URL(value); return value === url.origin && ['http:', 'https:'].includes(url.protocol)
@@ -41,10 +37,11 @@ function send(binding, nonce, kind, payload, transfer = []) {
 function decision(value) {
   if (!object(value) || !['generatedText', 'recordedLine', 'silence'].includes(value.kind) || !id(value.requestId)
     || !['astrid', 'vera', 'amira', 'mei'].includes(value.dealerId) || !revision(value.sessionRevision) || !revision(value.roundRevision)) throw Error('invalid-decision');
-  // This bridge transfers finalized media bytes between two local origins.
-  // A native-origin WebSocket ticket cannot be used by the lab-origin player.
-  // Reject unsupported delivery before projecting fields or loading media.
+  // This bridge carries text decisions between two local origins. A native-origin
+  // WebSocket ticket cannot be used by the lab-origin player, and the retired
+  // full-file lipsync package has no media left to transfer.
   if (value.speechStream != null || value.visualMode === 'generated-lipsync-stream-preview') throw Error('unsupported-speech-stream');
+  if (value.speechPackage != null) throw Error('unsupported-speech-package');
   const result = { kind: value.kind, requestId: value.requestId, dealerId: value.dealerId,
     sessionRevision: value.sessionRevision, roundRevision: value.roundRevision };
   if (value.kind === 'silence') return result;
@@ -54,37 +51,13 @@ function decision(value) {
     if (!id(value.lineId) || !id(value.familyId) || !(value.variantId === null || id(value.variantId))) throw Error('invalid-decision');
     return { ...result, lineId: value.lineId, familyId: value.familyId, variantId: value.variantId };
   }
-  if (value.speechPackage != null) {
-    const speech = validateSpeechPackage(value.speechPackage, { requireApproved: false });
-    if (speech.schemaVersion !== 2 || speech.dealerId !== result.dealerId || speech.exactText !== result.exactText
-      || speech.generation.requestId !== result.requestId) throw Error('invalid-decision');
-    return { ...result, visualMode: 'generated-lipsync-preview', speechPackage: speech };
-  }
   return { ...result, visualMode: 'neutral' };
-}
-
-async function mediaBytes(value, maximum) {
-  // Only byte material returned by the native loader is accepted, never URLs.
-  if (value instanceof Blob) {
-    if (!value.size || value.size > maximum) throw Error('invalid-media');
-    return value.arrayBuffer();
-  }
-  if (!(value instanceof ArrayBuffer) || !value.byteLength || value.byteLength > maximum) throw Error('invalid-media');
-  return value.slice(0);
-}
-
-async function checkedMedia(speech, value, buffersOnly = false) {
-  if (!object(value) || (buffersOnly && (!exact(value, ['audio', 'video']) || !(value.audio instanceof ArrayBuffer) || !(value.video instanceof ArrayBuffer)))) throw Error('invalid-media');
-  const [audio, video] = await Promise.all([mediaBytes(value.audio, LAB_SPEECH_BRIDGE_LIMITS.audioBytes), mediaBytes(value.video, LAB_SPEECH_BRIDGE_LIMITS.videoBytes)]);
-  const [audioHash, videoHash, textHash] = await Promise.all([sha(audio), sha(video), sha(new TextEncoder().encode(speech.exactText))]);
-  if (audioHash !== speech.audio.sha256 || videoHash !== speech.video.sha256 || textHash !== speech.generation.textSha256) throw Error('invalid-media');
-  return { audio, video };
 }
 
 /** Explicitly opt-in, loopback-only bridge. The host wires accept to its window
  * message listener and close to navigation/unload. onSubmit owns authenticated
  * /chat and must re-check the native session/round before any paid generation. */
-export function createNativeSpeechBridge({ href = '', opener = null, onSubmit, onCancel = () => {}, loadMedia, timeoutMs } = {}) {
+export function createNativeSpeechBridge({ href = '', opener = null, onSubmit, onCancel = () => {}, timeoutMs } = {}) {
   let binding = null;
   try {
     const url = new URL(href), origin = url.searchParams.get('labObserverOrigin'), channel = url.searchParams.get('labObserverChannel');
@@ -134,16 +107,10 @@ export function createNativeSpeechBridge({ href = '', opener = null, onSubmit, o
     job.state = 'preparing';
     try {
       const safe = decision(value);
-      let media = null;
-      if (safe.speechPackage) {
-        if (typeof loadMedia !== 'function') throw Error('missing-loader');
-        const loaded = await loadMedia(safe.speechPackage, { exactText: safe.exactText, dealerId: safe.dealerId, signal: job.controller.signal });
-        if (current !== job || job.controller.signal.aborted) return false;
-        media = await checkedMedia(safe.speechPackage, loaded);
-      }
       if (current !== job || job.controller.signal.aborted) return false;
       job.state = 'ready';
-      if (!send(binding, nonce, 'ready', { decision: safe, media }, media ? [media.audio, media.video] : [])) throw Error('closed-peer');
+      // The wire keeps its media field; it is always null since the full-file package was retired.
+      if (!send(binding, nonce, 'ready', { decision: safe, media: null })) throw Error('closed-peer');
       return true;
     } catch { if (current === job) end('failed'); return false; }
   }
@@ -193,11 +160,10 @@ export function createLabSpeechBridge({ source, origin, channel, onReady, onStat
     try {
       const safe = decision(payload.decision);
       if (JSON.stringify(safe) !== JSON.stringify(payload.decision)) throw Error('invalid-decision');
-      const media = safe.speechPackage ? await checkedMedia(safe.speechPackage, payload.media, true) : null;
-      if (!safe.speechPackage && payload.media !== null) throw Error('unexpected-media');
+      if (payload.media !== null) throw Error('unexpected-media');
       if (current !== job || job.controller.signal.aborted) return false;
       job.state = 'ready'; emitStatus('ready', job.requestId);
-      await onReady({ decision: safe, media, signal: job.controller.signal });
+      await onReady({ decision: safe, media: null, signal: job.controller.signal });
       return current === job && !job.controller.signal.aborted;
     } catch { if (current === job) cancel(job.requestId); return false; }
   }

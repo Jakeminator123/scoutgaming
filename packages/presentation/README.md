@@ -75,10 +75,11 @@ Genererat tals journal-lease ägs av `server/speech-journal-lease.mjs`. Helfilst
 tjänade bara Astrids inbyggda avatar. Game behåller SQL-journalen och sessionsbootstrap,
 och journalens lagrade fullfilsrader ligger kvar som data. Studio skapar ingen alternativ journal.
 
-De två rena browserkontrakten `speech-package` och `astrid-voice-profile` ligger
-under `contracts/`; gamla publika URL:er och kanoniska paket-URL:er når samma källor.
-Servermodulerna ingår aldrig i den publika allowlisten. Talidentiteter, originalmedia,
-godkännanden, tidsgränser, lease-/kostnadsregler och avbrottshantering är oförändrade.
+Standardrösten för genererat tal är det rena browserkontraktet
+`contracts/default-voice-profile.mjs`; Admin erbjuder samma röst som valet "Astrid ·
+Victoria". Läppsynkpaketet `speech-package`, som bara validerade Astrids helfilstal, är
+borttaget. Servermodulerna ingår aldrig i den publika allowlisten. Talidentiteter, originalmedia, godkännanden, tidsgränser,
+lease-/kostnadsregler och avbrottshantering är oförändrade.
 
 `server/speech-reply-library.mjs` och `speech-reply-repository.mjs` äger svarsbankens
 validering, scope/hash, CAS och rollback. Appar tillför sina befintliga Blob-metoder

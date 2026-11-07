@@ -10,12 +10,13 @@ import { createStudioPreviewClient } from '../../../services/game/public/studio-
 const text = 'Good evening. Your next hand is ready.';
 const hash = value => createHash('sha256').update(value).digest('hex');
 const mime = 'video/mp4; codecs="avc1.64002a, mp4a.40.2"';
-const options = extra => ({ exactText: text, dealerId: 'astrid', requestId: 'request-a',prepareRendering:async()=>{},renderFrame:()=>true,...extra });
+const options = extra => ({ exactText: text, dealerId: 'nova', requestId: 'request-a',prepareRendering:async()=>{},renderFrame:()=>true,...extra });
 function descriptor() {
   const id = 'a'.repeat(32), expiresAt = Date.now() + 30000;
   const body = Buffer.from(JSON.stringify({ sessionId: id, userId: 'owner', nonce: 'nonce', exp: expiresAt })).toString('base64url');
-  return { schemaVersion: 1, kind: 'generated-speech-stream', id, requestId: 'request-a', dealerId: 'astrid', exactText: text,
-    textSha256: hash(text), reviewStatus: 'pending', url: '/speech-stream', ticket: `${body}.${'s'.repeat(43)}`, expiresAt };
+  return { schemaVersion: 2, kind: 'generated-speech-stream', id, requestId: 'request-a', dealerId: 'nova', exactText: text,
+    textSha256: hash(text), reviewStatus: 'pending', url: '/speech-stream', ticket: `${body}.${'s'.repeat(43)}`, expiresAt,
+    profileRevision: 'b'.repeat(64), imageSha256: 'c'.repeat(64), compositing: null };
 }
 
 function browser(t, { play, autoDecode = true } = {}) {
@@ -87,7 +88,7 @@ test('stream descriptor binds exact text, dealer, request, ticket and relative a
     p => { p.requestId = 'other'; }, p => { p.id = 'b'.repeat(32); }, p => { p.reviewStatus = 'approved'; },
     p => { p.url = 'https://elsewhere.example/speech-stream'; }, p => { p.url = '//elsewhere.example/speech-stream'; },
     p => { p.url += '?ticket=secret'; }, p => { p.expiresAt = Date.now()-1; }, p => { p.ticket = 'secret\r\n'; },
-    p => { p.packageId = 'fake-finalized-media'; }, p => { p.schemaVersion = 2; },
+    p => { p.packageId = 'fake-finalized-media'; }, p => { p.schemaVersion = 1; },
   ]) {
     const value = descriptor(); change(value);
     await assert.rejects(validateGeneratedSpeechStream(value, options()));
@@ -262,9 +263,9 @@ test('abort during append or pending play prevents late start and frame reveal',
   }
 });
 
-const chatIdentity = { dealerId: 'astrid', sessionRevision: 'session-1', roundRevision: '7' };
-const chatEntry = { operator: 'sg-test', roomId: 'published-room', packageRevision: 15, dealer: 'astrid' };
-const chatContext = { operatorSlug: 'sg-test', roomId: 'published-room', packageRevision: 15, dealerId: 'astrid' };
+const chatIdentity = { dealerId: 'nova', sessionRevision: 'session-1', roundRevision: '7' };
+const chatEntry = { operator: 'sg-test', roomId: 'published-room', packageRevision: 15, dealer: 'nova' };
+const chatContext = { operatorSlug: 'sg-test', roomId: 'published-room', packageRevision: 15, dealerId: 'nova' };
 const chatDecision = { kind: 'generatedText', requestId: 'request-a', exactText: text };
 
 test('player chat posts stream capability through the game API and reads JSON or progress replies', async () => {
@@ -278,12 +279,12 @@ test('player chat posts stream capability through the game API and reads JSON or
         { headers: { 'Content-Type': 'application/x-ndjson' } }) : Response.json(chatDecision);
     } }).request;
     assert.deepEqual(await requestPlayerChat({ request, requestId: 'request-a', message: 'Hello',
-      history: [{ role: 'user', text: 'Earlier' }], dealer: 'astrid', entrySelection: progressEvents ? chatEntry : {}, identity: chatIdentity,
+      history: [{ role: 'user', text: 'Earlier' }], dealer: 'nova', entrySelection: progressEvents ? chatEntry : {}, identity: chatIdentity,
       signal, progressEvents, ...(progressEvents ? { presentationVersion: 9 } : {}),
       onProgress: value => progress.push(value), onPreview: value => previews.push(value) }), chatDecision);
     assert.deepEqual(calls, [{ url: '/chat', method: 'POST', signal,
       headers: { 'Content-Type': 'application/json', Accept: progressEvents ? 'application/x-ndjson' : 'application/json' },
-      body: { requestId: 'request-a', message: 'Hello', history: [{ role: 'user', text: 'Earlier' }], dealer: 'astrid',
+      body: { requestId: 'request-a', message: 'Hello', history: [{ role: 'user', text: 'Earlier' }], dealer: 'nova',
         sessionRevision: 'session-1', roundRevision: '7', acceptsSpeechStream: true,
         ...(progressEvents ? { presentationContext: chatContext, presentationVersion: 9 } : {}) } }]);
     assert.deepEqual(progress, progressEvents ? [frames[0]] : []);
@@ -292,7 +293,7 @@ test('player chat posts stream capability through the game API and reads JSON or
 });
 
 test('player chat preserves API rejection and aborts the same in-flight request', async () => {
-  const input = { requestId: 'request-a', message: 'Hello', history: [], dealer: 'astrid', identity: chatIdentity };
+  const input = { requestId: 'request-a', message: 'Hello', history: [], dealer: 'nova', identity: chatIdentity };
   await assert.rejects(requestPlayerChat({ ...input, request: async () => Response.json({ error: 'authentication_required' }, { status: 401 }) }), /authentication_required/);
   const controller = new AbortController();
   const pending = requestPlayerChat({ ...input, signal: controller.signal, request: (_url, { signal }) => new Promise((_resolve, reject) => {
@@ -307,7 +308,7 @@ function linkedChatFixture(overrides = {}) {
   const state = { busy: false, identity: chatIdentity }, calls = [], ready = [], observed = [], busyStates = [];
   const onSubmit = createLinkedChatSubmit({ tableReady: Promise.resolve(), isBusy: () => state.busy,
     setBusy: value => { state.busy = value; busyStates.push(value); }, getIdentity: () => state.identity,
-    getContext: () => ({ dealer: 'astrid', entrySelection: chatEntry }), onChat: value => observed.push(value),
+    getContext: () => ({ dealer: 'nova', entrySelection: chatEntry }), onChat: value => observed.push(value),
     onReady: value => ready.push(value), request: createStudioPreviewClient({ fetchImpl: async (url, init) => {
       calls.push({ url, ...init, body: JSON.parse(init.body) }); return Response.json(chatDecision);
     } }).request, ...overrides });
@@ -321,7 +322,7 @@ test('linked lab onSubmit posts only finalized-byte chat and holds ownership unt
   await until(() => h.ready.length);
   assert.equal(h.state.busy, true);
   assert.deepEqual(h.calls, [{ url: '/chat', method: 'POST', signal, headers: { 'Content-Type': 'application/json' },
-    body: { requestId: 'request-a', message: 'Hello', history: [], dealer: 'astrid', presentationContext: chatContext,
+    body: { requestId: 'request-a', message: 'Hello', history: [], dealer: 'nova', presentationContext: chatContext,
       sessionRevision: 'session-1', roundRevision: '7' } }]);
   assert.deepEqual(h.observed, [{ role: 'user', text: 'Hello', source: 'linked-lab-chat', requestId: 'request-a' }]);
   assert.deepEqual(h.ready, [chatDecision]);
@@ -366,12 +367,12 @@ test('linked chat rejects stale or cancelled results and always releases request
   }
 });
 
-test('registered stream requires v2 exact profile/image binding and cannot borrow legacy Astrid descriptor',async()=>{
-  const p={...descriptor(),schemaVersion:2,dealerId:'paow',profileRevision:'b'.repeat(64),imageSha256:'c'.repeat(64),compositing:null};
-  const opts=options({dealerId:'paow'});
+test('stream requires v2 exact profile/image binding; a descriptor without a dealer profile is rejected',async()=>{
+  const p=descriptor(),opts=options();
   assert.deepEqual(await validateGeneratedSpeechStream(p,opts),p);
-  for(const patch of [{schemaVersion:1},{dealerId:'astrid'},{profileRevision:'legacy'},{imageSha256:null},{reviewStatus:'approved'},{avatarUrl:'https://elsewhere.invalid'},{compositing:{mode:'green-screen',threshold:0,softness:0,despill:0}}])await assert.rejects(validateGeneratedSpeechStream({...p,...patch},opts));
-  await assert.rejects(validateGeneratedSpeechStream({...descriptor(),dealerId:'paow'},opts));
+  for(const patch of [{schemaVersion:1},{dealerId:'vera'},{profileRevision:'legacy'},{imageSha256:null},{reviewStatus:'approved'},{avatarUrl:'https://elsewhere.invalid'},{compositing:{mode:'green-screen',threshold:0,softness:0,despill:0}}])await assert.rejects(validateGeneratedSpeechStream({...p,...patch},opts));
+  const {profileRevision,imageSha256,compositing,...unbound}=p;
+  await assert.rejects(validateGeneratedSpeechStream({...unbound,schemaVersion:1},opts));
 });
 
 test('registered speech frames use the existing composition and preserve one audible clock',async t=>{
