@@ -11,7 +11,7 @@ Den här mappen samlar produktens integrations- och beteendeprov samt deras SQL-
 - `storage/`: PostgreSQL-lagring, schemauppgraderingar, migrering och databasfixturens kontrakt.
 - `media/`: medieregister, importer, exporter, bytes och kataloger.
 - `presentation/`: `layout/` för placering och komposition, `filmed/` för filmbindningar,
-  `runtime/` för uppspelning och händelser, `preview/` för Provspel och `theme/` för Admins tema.
+  `runtime/` för uppspelning och händelser, `preview/` för motorns Studio-verktyg (klippanpassning och lobbymedia) och `theme/` för Admins tema.
 - `speech/`: `moving/` för rörligt tal och driftstyrning, `generated/` för generering och strömmar,
   `chat/` för chatt, minne och chattpanelens synlighet och `playback/` för bundet tal.
 - `delivery/`: Git-/CI-kontroller, hookar, säkerhetsstatus, dokumentation och driftverktyg.

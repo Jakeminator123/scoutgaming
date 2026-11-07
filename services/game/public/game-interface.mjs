@@ -1,10 +1,10 @@
-// DOM placement and lifecycle for the single-player / Studio preview client.
+// DOM placement and lifecycle for the single-player client.
 // The server owns the round. This controller only reads it to place its controls.
 import { layoutGameOverlay, BLACKJACK_COMPACT_QUERY } from '../../../packages/presentation/runtime/game-overlay-layout.mjs';
 import { placeActions, placeDealControl } from './action-placement.mjs';
 
 export function createGameInterface({ document, viewport = globalThis, layerComposition,
-  studioPreview, seatEls, state, seatOfLive, activeBoxHighlight }) {
+  seatEls, state, seatOfLive, activeBoxHighlight }) {
   const $ = selector => document.querySelector(selector);
   const getComputedStyle = element => viewport.getComputedStyle(element);
   const compactQuery = viewport.matchMedia(BLACKJACK_COMPACT_QUERY);

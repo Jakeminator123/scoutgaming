@@ -25,10 +25,12 @@ export function registeredFilmedProfileById(profileId){
  * PAOW keeps PAOW; a later bank (a full-body recording) replaces this one the same way.
  */
 export const STANDARD_FILM_BANK_ID = STANDARD_BANK.id;
-/** The bank a dealer without a profile of its own inherits: PAOW, frozen (published rooms digest it, see below). */
+/** The reserve a dealer without a profile of its own inherits: PAOW, frozen (published rooms digest it, see below). It is
+ * not the standard for new dealers (STANDARD_FILM_BANK_ID): /snabb always saves a profile, and Admin names a dealer that
+ * inherits the reserve ("ärver Standard (PAOW)", studio-profile.mjs inheritsStandardLandings). */
 export const INHERITED_FILM_BANK_ID = INHERITED_BANK.id;
 // Jakob 2026-10-29: a dealer without its own filmed profile uses the inherited bank
-// instead of being blocked. The copy keeps the bank's id and is marked inherited,
+// instead of being blocked. That is a reserve for what was saved before, never the way a new dealer is made. The copy keeps the bank's id and is marked inherited,
 // so nothing can pass it off as the dealer's own calibration. Its takes stay the
 // bank's exact sha256 files: they give landings and geometry, and a dealer's own
 // action clips still have to match them to count as takes. The bank and the marker's

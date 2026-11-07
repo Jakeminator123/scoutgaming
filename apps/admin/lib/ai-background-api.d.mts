@@ -45,8 +45,9 @@ export function createAiBackgroundApi(options:{
   limiter?:AiImageDailyLimit;
   fetchImpl?:typeof fetch;
   imageLibrary?:()=>Promise<unknown>;
-  templateFor?:(dealerId:string,composition:CompositionSettings|null)=>FilmedTableTemplate|null;
-  chairTemplateFor?:(dealerId:string,composition:CompositionSettings|null)=>FilmedChairTemplate|null;
+  templateFor?:(dealerId:string,composition:CompositionSettings|null,profileFor?:(dealerId:string)=>unknown)=>FilmedTableTemplate|null;
+  chairTemplateFor?:(dealerId:string,composition:CompositionSettings|null,profileFor?:(dealerId:string)=>unknown)=>FilmedChairTemplate|null;
+  readProject?:(()=>Promise<{dealers:readonly {id:string;filmedProfile?:unknown}[]}|null>)|null;
   enabled?:()=>boolean;
   log?:(event:{status:number|null;code:string|null})=>void;
 }):{handle(request:Request):Promise<Response>};

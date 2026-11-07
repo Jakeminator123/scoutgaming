@@ -24,7 +24,7 @@ Dessa läser paketet:
 - `apps/web/tools/prepare-platform-ui.mjs` kopierar `compositor.js` och `geometry.js` till `apps/web/public/composition-runtime/`.
 - `services/game/presentation/composition-runtime.mjs` serverar `/composition-runtime/*`.
 - `apps/admin/tools/prepare-preview.mjs` kopierar `compositor.js` och `geometry.js` till `apps/admin/preview-build`, och Studio serverar bara dem under `/preview/*` (Admins sammansättningsförhandsvisning). Den fristående förhandsvisningssidan med katalog och medier är borttagen.
-- `apps/admin/lib`, `apps/admin/components`, `services/game/presentation/presentation-api.mjs`, `services/game/storage` och `services/game/studio/studio-preview.mjs` importerar `runtime/`.
+- `apps/admin/lib`, `apps/admin/components`, `services/game/presentation/presentation-api.mjs` och `services/game/storage` importerar `runtime/`.
 - `services/game/public/local-presentation.mjs` importerar `runtime/live-idle.mjs` direkt. Servern tillåter bara de exakta kontrakts-/runtimeadresserna i `public-modules.mjs`; de äldre `/presentation-runtime/*`-adresserna fungerar fortsatt. Den statiska frontendbyggaren genererar både kanoniska och äldre outputadresser och anpassar relativa importer för varje kopia.
 
 Flyttade browsermoduler använder relativa importer som når samma `/packages/...`-källa både från den gamla URL:en och från paketets kanoniska URL. Röstkatalogens JSON och filmprofilernas inbäddade proveniens behåller sina bytes. Rena spelval ligger i `contracts/game-selection.mjs`; definitioner och ID-predicate importeras direkt från `game-lanes.mjs` respektive `game-lane-id.mjs`.
@@ -75,10 +75,11 @@ Genererat tals journal-lease ägs av `server/speech-journal-lease.mjs`. Helfilst
 tjänade bara Astrids inbyggda avatar. Game behåller SQL-journalen och sessionsbootstrap,
 och journalens lagrade fullfilsrader ligger kvar som data. Studio skapar ingen alternativ journal.
 
-De två rena browserkontrakten `speech-package` och `astrid-voice-profile` ligger
-under `contracts/`; gamla publika URL:er och kanoniska paket-URL:er når samma källor.
-Servermodulerna ingår aldrig i den publika allowlisten. Talidentiteter, originalmedia,
-godkännanden, tidsgränser, lease-/kostnadsregler och avbrottshantering är oförändrade.
+Standardrösten för genererat tal är det rena browserkontraktet
+`contracts/default-voice-profile.mjs`; Admin erbjuder samma röst som valet "Astrid ·
+Victoria". Läppsynkpaketet `speech-package`, som bara validerade Astrids helfilstal, är
+borttaget. Servermodulerna ingår aldrig i den publika allowlisten. Talidentiteter, originalmedia, godkännanden, tidsgränser,
+lease-/kostnadsregler och avbrottshantering är oförändrade.
 
 `server/speech-reply-library.mjs` och `speech-reply-repository.mjs` äger svarsbankens
 validering, scope/hash, CAS och rollback. Appar tillför sina befintliga Blob-metoder

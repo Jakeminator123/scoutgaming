@@ -3,7 +3,7 @@ import {validateFrozenDealerPlayback} from './frozen-dealer-playback.mjs';
 import {validateCompositionSettings} from './composition-settings.mjs';
 import {validateBackgroundPlayback, validateLayerPlayback} from './background-playback-policy.mjs';
 import {validateBackgroundExperience,backgroundExperienceAssetIds,compactBackgroundExperience,sameBackgroundExperience} from './background-experience.mjs';
-import {BASE_DEALER_IDS, MAX_DEALERS, isDealerId} from './dealer-identity.mjs';
+import {BASE_DEALER_IDS, MAX_DEALERS, V1_PACKAGE_DEALER_IDS, isDealerId} from './dealer-identity.mjs';
 import {validateManagedStudioMedia} from '../../studio-registry/server/managed-media-contract.mjs';
 import {validateFrozenRouletteIdle} from './roulette-idle-contract.mjs';
 import {validateFrozenRouletteStart} from './roulette-start-contract.mjs';
@@ -15,7 +15,7 @@ import {detailAssetIds} from './scene-details.mjs';
 import {dealerLobbyAssets, lobbyMediaAssetIds, validateDealerLobbyMedia} from './lobby-media.mjs';
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const token = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
-const dealers = new Set(['astrid', 'vera', 'amira', 'mei', 'nora']);
+const dealers = new Set(V1_PACKAGE_DEALER_IDS);
 const reject = () => { throw Object.assign(new Error('studio_invalid_presentation'), { statusCode: 422 }); };
 const plain = value => value && typeof value === 'object' && !Array.isArray(value)
   && [Object.prototype, null].includes(Object.getPrototypeOf(value));

@@ -4,7 +4,7 @@
 import {labUrl} from '../../../lib/lab-url.mjs';
 import {uploadCompositionLayer} from '../../../lib/studio-composition.mjs';
 import {layerUploadResponseError} from '../../../../../packages/presentation/contracts/layer-upload-errors.mjs';
-import {filmedProfileOrStandard} from '../../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
+import {dealerLandingsProfile} from '../../../../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';
 import {AI_IMAGE_ERROR_CODES,AI_IMAGE_MAX_PROPOSALS,AI_IMAGE_PROMPT_LENGTH,AI_IMAGE_REFERENCE_FILE_MAX_BYTES,AI_IMAGE_REFERENCE_MAX_BYTES,AI_IMAGE_REFERENCE_MAX_EDGE,
   AI_IMAGE_REFERENCE_TYPES,AI_IMAGE_REQUEST_ROLES,aiImageLabel} from '../../../lib/ai-image-contract.mjs';
 // The fit guard lives in the shared contract so publication runs the same check.
@@ -79,13 +79,14 @@ export async function requestAiProposals({role,prompt,preset,count,dealerId,scen
   return {images,remaining:Number(value.remaining)||0,fit};
 }
 
-// Table graphics follow the dealer's filmed landings: a code dealer's own film or the
-// standard bank every other dealer inherits (filmedProfileOrStandard), as the server
-// draws them. A dealer with a studio profile of its own (a copy or measured) is not
-// offered: the route reads only those code landings.
+// Table graphics follow the dealer's filmed landings, as the server draws them: the dealer's saved studio profile (a
+// copy or measured), else a code dealer's own film or the inherited reserve (dealerLandingsProfile). A dealer whose
+// saved profile is invalid has no landings and is not offered.
 export function aiTableDealers(dealers) {
-  return (dealers??[]).filter(dealer=>typeof dealer?.id==='string'&&!Object.hasOwn(dealer,'filmedProfile')&&filmedProfileOrStandard(dealer.id));
+  return (dealers??[]).filter(dealer=>typeof dealer?.id==='string'&&dealerLandingsProfile(dealer.id,{registeredDealers:dealers}));
 }
+/** The landings lookup for one saved project (or its dealers), for the table helpers below. */
+export const aiLandingsFor=project=>dealerId=>dealerLandingsProfile(dealerId,{project:project??{dealers:[]}});
 // A table is drawn for one scene template: those that allow the dealer, first
 // one first. Its composition decides where the graphic sits under the cards.
 export function aiSceneTemplates(templates,dealerId) {
@@ -94,9 +95,9 @@ export function aiSceneTemplates(templates,dealerId) {
 
 // The same geometry and style as the server's edit source, before spending an
 // image request. This is a shape preview, never a generated or savable proposal.
-export function aiTableShapePreview(dealerId,composition,preset) {
+export function aiTableShapePreview(dealerId,composition,preset,{profileFor}={}) {
   try {
-    const template=filmedTableTemplate(dealerId,composition?{composition}:{});
+    const template=filmedTableTemplate(dealerId,{...(composition?{composition}:{}),...(profileFor?{profileFor}:{})});
     if (!template) return null;
     const {width,height}=template.canvas;
     const reference=filmedTableSvg(template,'reference',{look:aiTableStyle(preset).look??undefined});
@@ -209,7 +210,7 @@ export async function aiPackageMisfit({endpoint,lanes,fetchImpl=fetch,signal}) {
     const project=(await response.json())?.project;
     if (!Array.isArray(project?.lanes)) return null;
     const chosen=new Set(lanes);
-    return aiTableMisfits(project.lanes.filter(lane=>chosen.has(lane?.id)),project.layerAssets)[0]??null;
+    return aiTableMisfits(project.lanes.filter(lane=>chosen.has(lane?.id)),project.layerAssets,{profileFor:aiLandingsFor(project)})[0]??null;
   } catch { return null; }
 }
 
@@ -220,8 +221,8 @@ const percent=value=>Math.round(value*1000)/10;
  * the boxes' share of the table and both layouts' Bordsbredd % for the dialog.
  * Null without a filmed profile or a valid placement.
  */
-export function aiTableWidthSuggestion(dealerId,composition) {
-  const fit=filmedTableFit(dealerId,composition??undefined);
+export function aiTableWidthSuggestion(dealerId,composition,{profileFor}={}) {
+  const fit=filmedTableFit(dealerId,composition??undefined,profileFor?{profileFor}:{});
   if (!fit) return null;
   const widths=value=>({desktop:percent(value.desktop.table.width),mobile:percent(value.mobile.table.width)});
   return {changed:fit.changed,range:AI_TABLE_FILL,current:{share:fit.current.share,percent:widths(fit.current.composition)},

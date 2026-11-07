@@ -134,10 +134,8 @@ test('cached selection rechecks changed review and file hash without a project r
 
 test('request rehearsal and preview flags cannot authorize pending speech',async()=>{
   const f=fixture(speech('pending')),{request}=handlerFor(f);
-  const result=await request({recordedSpeechPreview:true,rehearsal:true,preview:true},'studio-preview:10000000-0000-4000-8000-000000000001','?rehearsal=1&recordedSpeechPreview=true');
+  const result=await request({recordedSpeechPreview:true,rehearsal:true,preview:true},undefined,'?rehearsal=1&recordedSpeechPreview=true');
   assert.equal(result.video,null);assert.equal(result.standard,null);
-  const serverOptionOnly=handlerFor(f,{recordedSpeechPreview:true});
-  assert.equal((await serverOptionOnly.request()).video,null,'option without isolated preview source and identity is insufficient');
 });
 
 test('embedded MP4 selection projects its measured source through the public player gate without changing v1 DTOs',async()=>{

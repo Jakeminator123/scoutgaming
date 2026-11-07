@@ -1,5 +1,6 @@
 import {createStudioMediaApi} from '../studio-media-api.mjs';
 import {addDealer} from '../../../../packages/presentation/contracts/studio-model.mjs';
+import {isNewDealerId} from '../../../../packages/presentation/contracts/dealer-identity.mjs';
 import {createHash} from 'node:crypto';
 import {canonicalStudioJson} from '../../../../packages/studio-registry/server/document-contract.mjs';
 import {createStudioDealerApi} from '../studio-dealer-api.mjs';
@@ -51,6 +52,7 @@ export async function prepareAssistantAction(runtime,request,proposal,{services=
     const saved=required(await runtime.repository.readDocument('project')),p=saved.value;
     if(action==='dealer.create'){
       if(typeof value!=='string'||!value.trim()||value.trim().length>100)fail('assistant_invalid_proposal');
+      if(!isNewDealerId(targetId))fail('assistant_invalid_dealer',422);
       let next;try{next=addDealer(p,targetId,value.trim());}catch{fail('assistant_invalid_dealer',422);}
       label=value.trim();kind='document';path='/project';method='PUT';body={project:next,expectedRevision:saved.revision};
       impact={after:label,dealerId:targetId,notice:'Registrerar en ny dealer med tomma klippfack. Kopierar inga filmer och sätter inte dealern vid något spelbord. Du kan sedan ladda upp filer.'};

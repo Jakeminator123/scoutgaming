@@ -36,8 +36,8 @@ bedöma efter verkliga konsumenter.
 - **Underlag:** vid godkänt änd-till-änd-prov dokumenteras profilrevision, referensklippets ID och sha256, journalrad, reservation och GPU-tid i `docs/<datum>-TALKEDJA-T1-ACCEPTANCE.json`. Nödvändiga kodrättningar avgränsas efter de verifierade spärrarna; inget sådant kvitto finns i denna uppdatering.
 - **Förutsättningar:** aktiv nyckel måste nå vald röst. Den 30 oktober gav Paow `voice_not_found`; den befintliga endpointen `zsudl8tmzcmiv1` har ännu inte verifierad image/protokollkedja. Varken röst-ID, flaggor eller health HTTP 200 räcker som driftbevis.
 - **Mandat:** inget DDL-behov fastställt; eventuell nyckeländring följer T7 och miljöförteckningen.
-- **Prov:** Dialogtest mot Paow: text → röst → läppsynk från stillbild. Kontrollera att sessionsjournalen tar svaret (`generated-speech-stream.mjs:239–243`: utan journal tas bara den gamla avataren emot) och att reservationen räknas mot `CROUPIER_SPEECH_RUNPOD_*`.
-- **Preview:** först efter verifierad provideruppsättning. `/studio-preview` har AI och tal avstängda och kan inte utgöra detta prov. Ingen tidigare planerad produktionskörning är genomförd acceptans.
+- **Prov:** Dialogtest mot Paow: text → röst → läppsynk från stillbild. Kontrollera att sessionsjournalen tar svaret (`generated-speech-stream.mjs` kräver dealerns profil och en profilbunden session för varje dealer) och att reservationen räknas mot `CROUPIER_SPEECH_RUNPOD_*`.
+- **Preview:** först efter verifierad provideruppsättning. Ingen tidigare planerad produktionskörning är genomförd acceptans.
 - **Driftprov:** verifiera aktuella workerinställningar, kallstart, grön kant från padden i `dealer-speech-reference.mjs` och teckenkvot; gamla inställningar och health HTTP 200 bevisar inte svarstid.
 
 ### T2. Preview får verifierad taluppsättning
@@ -81,7 +81,7 @@ dealer och budgettak. Jakob bedömer ljud och läppsynk. Produktionsaktivering
 ### T6. Dealerantaganden i aktiva talkedjor
 
 Följ de faktiska konsumenterna i `dealer-chat-persona.mjs`,
-`product-speech.mjs`, `speech-routing.mjs`, `speech-package.mjs`,
+`product-speech.mjs`, `speech-routing.mjs`,
 `generated-speech-stream.mjs` och motorns integration. Flytta eller ta bort
 hårdkodade specialfall när de ersätts av dealerdata; avveckla Astrid enligt
 [körplanens datauppdrag](organisation/KORPLAN-v2.md#data-och-medieavveckling). Behåll behörighet, tids-/revisionsbindning och

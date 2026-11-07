@@ -9,7 +9,7 @@ import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FPS, NYCKELBILD_PAR, blockNyckelbilder, nyckelbildText, nyckelbilder, posgranser } from '../pipelines/snabblage/lib/nyckelbilder.mjs';
+import { FPS, NYCKELBILD_PAR, RUNWAY_NYCKELBILDER_MAX, beskar, blockNyckelbilder, nyckelbildText, nyckelbilder, posgranser } from '../pipelines/snabblage/lib/nyckelbilder.mjs';
 import { SNABB_BLOCKBANKER, kallaForNyckelbild, nyckelbildRutor, omgorKallaRutor, omgorKostnad } from '../../../packages/studio-registry/server/snabb-omgor.mjs';
 import { PLAN_ASTRID2, PLAN_PAOW } from './fixtures/filmbank-planer.mjs';
 
@@ -27,20 +27,39 @@ test('the pose boundaries come from the bank plan: every segment\'s first and la
 
 test('PAOW block_03: the reference image at 0 s and a VILA pair at every VILA boundary; the source is lengthened to whole seconds', () => {
   const nb = nyckelbilder({ block: block(PLAN_PAOW, 'block_03'), bilder: { VILA: 'referensbild' } });
-  // Utan REDO-bild (den tas ur block_01) får REDO-gränserna ingen nyckelbild.
-  assert.equal(kort(nb), 'V0 V65* V71 V72 V138* V144 V145 V177* V183');
+  // Utan REDO-bild (den tas ur block_01) får REDO-gränserna ingen nyckelbild. Nio nyckelbilder före beskärningen
+  // (V0 V65* V71 V72 V138* V144 V145 V177* V183): skarvarna 71/72 och 144/145 blir en, och Runways tak 5 tar de två
+  // tidigaste "före"-bilderna; paret vid blockets slut (177*, 183) behålls.
+  assert.equal(kort(nb), 'V0 V71 V144 V177* V183');
+  assert.deepEqual(nb.beskurna.map(b => `${b.pose[0]}${b.ruta}${b.roll === 'före' ? '*' : ''}:${b.orsak.startsWith('Runways tak') ? 'tak' : 'skarv'}`), ['V72:skarv', 'V145:skarv', 'V65*:tak', 'V138*:tak']);
   // Sista nyckelbilden (ruta 183 = 7,625 s) ryms inte i 184 rutor (7 hela sekunder): 192 rutor (8 s).
   assert.deepEqual([nb.padRutor, nb.kallaRutor], [8, 192]);
   assert.ok(nb.keyframes.every(k => k.sekunder <= Math.floor(nb.kallaRutor / 24)));
-  assert.equal(nb.keyframes.find(k => k.ruta === 65).sekunder, 2.7083);
-  assert.match(nyckelbildText(nb), /^VILA 0 s, VILA 2,7083 s, VILA 2,9583 s, VILA 3 s, .* \(källan förlängd 8 rutor till hela sekunder\)$/);
+  assert.equal(nb.keyframes.find(k => k.ruta === 71).sekunder, 2.9583);
+  assert.match(nyckelbildText(nb), /^VILA 0 s, VILA 2,9583 s, VILA 6 s, VILA 7,375 s, VILA 7,625 s \(källan förlängd 8 rutor till hela sekunder\) \(2 nyckelbilder utelämnade för Runways tak 5: VILA ruta 65, VILA ruta 138\)$/);
+});
+
+test('Runway takes at most five keyframes: seams merge, then "före" images go, then inner boundaries; frame 0 and the last boundary stay', () => {
+  // Standard 2 block_01 med både VILA- och REDO-bild (omgörningen): tio nyckelbilder före beskärningen.
+  const nb = nyckelbilder({ block: block(PLAN_ASTRID2, 'block_01'), bilder });
+  assert.equal(kort(nb), 'V0 R23 R62 V86 V111');
+  assert.equal(nb.keyframes.length, RUNWAY_NYCKELBILDER_MAX);
+  assert.deepEqual(nb.beskurna.map(b => `${b.pose[0]}${b.ruta}${b.roll === 'före' ? '*' : ''}`), ['R24', 'R63', 'V87', 'V80*', 'V105*']);
+  // Ren funktion: när "före"-bilderna inte räcker tas inre gränser bort med den tidigaste först, aldrig rutan 0 eller den sista.
+  const lista = [0, 10, 20, 30, 40, 50, 60].map(ruta => ({ ruta, pose: 'VILA', roll: ruta === 0 ? 'start' : 'gräns' }));
+  const { kvar, beskurna } = beskar(lista, { max: 3 });
+  assert.deepEqual(kvar.map(k => k.ruta), [0, 50, 60]);
+  assert.deepEqual(beskurna.map(b => b.ruta), [10, 20, 30, 40]);
+  // Under taket ändras inget, och en lista utan skarvar lämnas orörd.
+  assert.deepEqual(beskar(lista.slice(0, 3)).kvar.map(k => k.ruta), [0, 10, 20]);
+  for (const plan of [PLAN_PAOW, PLAN_ASTRID2]) for (const b of plan.blocks) assert.ok(nyckelbilder({ block: b, bilder }).keyframes.length <= RUNWAY_NYCKELBILDER_MAX, `${plan.bankId} ${b.block}`);
 });
 
 test('Standard 2 block_01–10: one -iu take per block, a VILA pair at the end of every take, the source lengthened to whole seconds', () => {
   const p = blockNyckelbilder(PLAN_ASTRID2, { VILA: 'referensbild' });
   assert.equal(p.bankId, 'astrid2-motion-reference-v1');
   const vantat = {
-    block_01: ['V0 V80* V86 V87 V105* V111', 8, 120], block_09: ['V0 V56* V62 V63 V66* V72', 0, 73], block_10: ['V0 V32* V38 V39 V105* V111', 8, 120],
+    block_01: ['V0 V80* V86 V105* V111', 8, 120], block_09: ['V0 V56* V62 V66* V72', 0, 73], block_10: ['V0 V32* V38 V105* V111', 8, 120],
     ...Object.fromEntries(['02', '03', '04', '05', '06', '07', '08'].map(n => [`block_${n}`, ['V0 V80* V86', 9, 96]])),
   };
   for (const [namn, [nb, pad, rutor]] of Object.entries(vantat)) {
@@ -77,8 +96,10 @@ test('a redone clip gets its pose at 0 s and a pair at its VILA end; REDO pairs 
   // pos5 (REDO→REDO, 39 rutor, källan 49): REDO i båda ändar, inget par.
   const bas = nyckelbilder({ block: b, fran: 24, till: 62, kallaRutor: 49, bilder, start: 'REDO' });
   assert.deepEqual([kort(bas), bas.padRutor], ['R0 R38', 0]);
-  // Med REDO-par (samma rytm): ett REDO-par före REDO-gränsen, efter föregående gräns.
-  assert.equal(kort(nyckelbilder({ block: b, fran: 0, till: 86, kallaRutor: 87, bilder, start: 'VILA', par: { VILA: 6, REDO: 6 } })), 'V0 R18* R24 R56* R62 V80* V86');
+  // Med REDO-par (samma rytm): ett REDO-par före REDO-gränsen, efter föregående gräns – men Runways tak är fem, så de
+  // tidigaste "före"-bilderna (REDO-paren) beskärs igen; utan tak (max 7) syns de.
+  assert.equal(kort(nyckelbilder({ block: b, fran: 0, till: 86, kallaRutor: 87, bilder, start: 'VILA', par: { VILA: 6, REDO: 6 } })), 'V0 R24 R62 V80* V86');
+  assert.equal(kort(nyckelbilder({ block: b, fran: 0, till: 86, kallaRutor: 87, bilder, start: 'VILA', par: { VILA: 6, REDO: 6 }, max: 7 })), 'V0 R18* R24 R56* R62 V80* V86');
   // Omgörningens källa i prislistan: minst 49 rutor, förlängd till hela sekunder för nyckelbilderna.
   assert.deepEqual([omgorKallaRutor(39), omgorKallaRutor(60), omgorKallaRutor(87), omgorKallaRutor(73)], [49, 72, 96, 73]);
   // Ett helt block i omgörningen: referensbilden vid 0 s (egen bild), dealerns VILA och REDO vid gränserna.

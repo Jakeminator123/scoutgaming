@@ -22,6 +22,16 @@ import { kallaForNyckelbild } from '../../../../../packages/studio-registry/serv
 export const NYCKELBILD_PAR = Object.freeze({ VILA: 6, REDO: 0 });
 /** Bankernas bildtakt. */
 export const FPS = 24;
+/**
+ * Runway tar högst fem nyckelbilder per aleph2-anrop (HTTP 400 "Too big: expected array to have <=5 items"; Mauds
+ * block_01, block_09 och block_10 2026-11-07, som fick 10, 7 och 6). Listan beskärs i nyckelbilder(): två gränser med samma
+ * pose inom NYCKELBILD_SAMMA rutor (ett segments sista ruta och nästa segments första) är en nyckelbild, sedan tas
+ * "före"-bilderna bort med den tidigaste först, sedan inre gränser med den tidigaste först. Rutan 0 och sista gränsen
+ * behålls alltid; det som togs bort står i svarets `beskurna` och i journalen.
+ */
+export const RUNWAY_NYCKELBILDER_MAX = 5;
+/** Två gränser med samma pose högst så här många rutor isär räknas som en (segmentskarvar: 86/87, 62/63, 38/39). */
+export const NYCKELBILD_SAMMA = 2;
 
 const POSER = /VILA|REDO/g;
 /** Segmentets start- och slutpose (plan.json poses som text, lista eller {start, end}). */
@@ -54,7 +64,7 @@ export function posgranser(block) {
  * bild, roll: start | gräns | före}], padRutor (rutor som källan förlängs med, så att sista nyckelbilden ryms i hela
  * sekunder; 0 utan förlängning), kallaRutor (efter förlängningen), utelamnade: [ruta] (när padda är false) }.
  */
-export function nyckelbilder({ block, fran = 0, till = (block?.frames ?? 1) - 1, kallaRutor = till - fran + 1, bilder = {}, start = null, startBild = null, par = NYCKELBILD_PAR, fps = FPS, padda = true }) {
+export function nyckelbilder({ block, fran = 0, till = (block?.frames ?? 1) - 1, kallaRutor = till - fran + 1, bilder = {}, start = null, startBild = null, par = NYCKELBILD_PAR, fps = FPS, padda = true, max = RUNWAY_NYCKELBILDER_MAX, samma = NYCKELBILD_SAMMA }) {
   const granser = posgranser(block).filter(g => g.ruta >= fran && g.ruta <= till).map(g => ({ ...g, ruta: g.ruta - fran }));
   // Startposen: den angivna, annars gränsen i ruta 0, annars (en egen startbild utan gräns där) VILA. Rutan 0 får alltid
   // sin bild när en finns: den bär dealerns identitet i anropet.
@@ -70,6 +80,8 @@ export function nyckelbilder({ block, fran = 0, till = (block?.frames ?? 1) - 1,
     lagg(g.ruta, g.pose, 'gräns');
   });
   let keyframes = [...ut.values()].sort((a, b) => a.ruta - b.ruta);
+  const { kvar, beskurna } = beskar(keyframes, { max, samma });
+  keyframes = kvar;
   // Runway: tiden högst källans längd i hela sekunder nedåt. Förläng källan till nästa hela sekund när sista nyckelbilden
   // annars inte ryms; utan förlängning utelämnas de nyckelbilder som inte ryms.
   const sista = keyframes.length ? keyframes[keyframes.length - 1].ruta : 0;
@@ -78,7 +90,38 @@ export function nyckelbilder({ block, fran = 0, till = (block?.frames ?? 1) - 1,
     if (padda) padRutor = kallaForNyckelbild(sista, kallaRutor, fps) - kallaRutor;
     else { utelamnade = keyframes.filter(k => k.ruta / fps > Math.floor(kallaRutor / fps)).map(k => k.ruta); keyframes = keyframes.filter(k => !utelamnade.includes(k.ruta)); }
   }
-  return { keyframes: keyframes.map(k => ({ ...k, sekunder: Math.round(k.ruta / fps * 10000) / 10000 })), padRutor: Math.max(0, padRutor), kallaRutor: kallaRutor + Math.max(0, padRutor), utelamnade };
+  return { keyframes: keyframes.map(k => ({ ...k, sekunder: Math.round(k.ruta / fps * 10000) / 10000 })), padRutor: Math.max(0, padRutor), kallaRutor: kallaRutor + Math.max(0, padRutor), utelamnade, beskurna };
+}
+
+/**
+ * Beskär nyckelbilderna till Runways tak (RUNWAY_NYCKELBILDER_MAX): (1) två gränser med samma pose inom `samma` rutor blir
+ * en (den senare tas bort), (2) "före"-bilder tas bort med den tidigaste först, (3) inre gränser tas bort med den tidigaste
+ * först. Rutan 0 (dealerns identitet) och sista gränsen (klippets slutpose) behålls alltid. Ren funktion över en sorterad
+ * lista [{ruta, pose, roll, …}]; svarar { kvar, beskurna }.
+ */
+export function beskar(keyframes, { max = RUNWAY_NYCKELBILDER_MAX, samma = NYCKELBILD_SAMMA } = {}) {
+  const beskurna = [];
+  const ta = (lista, k, orsak) => { beskurna.push({ ruta: k.ruta, pose: k.pose, roll: k.roll, orsak }); return lista.filter(x => x !== k); };
+  let kvar = [...keyframes];
+  // (1) Segmentskarvar: samma pose på två rutor intill varandra.
+  for (let i = 1; i < kvar.length; i++) {
+    const a = kvar[i - 1], b = kvar[i];
+    if (a.pose === b.pose && a.roll === 'gräns' && b.roll === 'gräns' && b.ruta - a.ruta <= samma) { kvar = ta(kvar, b, 'samma pose som gränsen intill'); i--; }
+  }
+  const sistaRuta = () => kvar[kvar.length - 1]?.ruta;
+  // (2) "före"-bilderna, den tidigaste först.
+  while (kvar.length > max) {
+    const fore = kvar.find(k => k.roll === 'före');
+    if (!fore) break;
+    kvar = ta(kvar, fore, `Runways tak ${max} nyckelbilder`);
+  }
+  // (3) Inre gränser, den tidigaste först; aldrig rutan 0, aldrig den sista.
+  while (kvar.length > max) {
+    const inre = kvar.find(k => k.ruta !== 0 && k.ruta !== sistaRuta());
+    if (!inre) break;
+    kvar = ta(kvar, inre, `Runways tak ${max} nyckelbilder`);
+  }
+  return { kvar, beskurna };
 }
 
 /**
@@ -95,9 +138,10 @@ export function blockNyckelbilder(bankPlan, bilder, { par = NYCKELBILD_PAR, padd
 }
 
 /** Nyckelbilderna i ord för journalen: "VILA 0 s, REDO 1 s, VILA 3,333 s + 3,583 s (källan förlängd 9 rutor)". */
-export function nyckelbildText({ keyframes, padRutor }) {
+export function nyckelbildText({ keyframes, padRutor, beskurna = [] }) {
   const s = v => String(v).replace('.', ',');
-  return `${keyframes.map(k => `${k.pose} ${s(k.sekunder)} s`).join(', ')}${padRutor ? ` (källan förlängd ${padRutor} rutor till hela sekunder)` : ''}`;
+  const bort = beskurna.filter(b => b.orsak?.startsWith('Runways tak'));
+  return `${keyframes.map(k => `${k.pose} ${s(k.sekunder)} s`).join(', ')}${padRutor ? ` (källan förlängd ${padRutor} rutor till hela sekunder)` : ''}${bort.length ? ` (${bort.length} nyckelbilder utelämnade för Runways tak ${RUNWAY_NYCKELBILDER_MAX}: ${bort.map(b => `${b.pose} ruta ${b.ruta}`).join(', ')})` : ''}`;
 }
 
 /** Källans rutor efter förlängningen i sekunder (det aleph2 debiterar). */

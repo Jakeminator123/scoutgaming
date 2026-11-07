@@ -11,7 +11,7 @@ import { StudioStorageError, validateActor, canonicalStudioJson } from '../../..
 import { layerMeasurementAuthority } from '../../../../packages/studio-registry/server/layer-measurement-authority.mjs';
 import { validateLayerAsset, layerAssetPath } from '../../../../packages/presentation/contracts/layer-asset-contract.mjs';
 import { SPEECH_LINES } from '../../../../packages/presentation/contracts/speech-lines.mjs';
-import { isDealerId } from '../../../../packages/presentation/contracts/dealer-identity.mjs';
+import { NEW_DEALER_ID_TAKEN, isDealerId, isNewDealerId } from '../../../../packages/presentation/contracts/dealer-identity.mjs';
 import { getPrivateMedia, mediaBlobPath, putPrivateMedia, validatePrivateMedia } from '../cloud-media-store.mjs';
 import { mediaHeaderMatches } from '../../../../packages/shared/media-file-types.mjs';
 import { dealerLibraryVideos, mediaClassification, mediaMatchesSlot } from './dealer-media-library.mjs';
@@ -322,6 +322,7 @@ export function createDealerForgeService({ repository, scope, env = process.env,
     async createDealer({ dealerId, label }, { actor, stillAuthorized, snabbKedja = null }) {
       actor = validateActor(actor);
       if (!isDealerId(dealerId)) fail('Dealer-id ska vara små bokstäver/siffror med bindestreck, högst 40 tecken.', 422, 'forge_invalid_dealer');
+      if (!isNewDealerId(dealerId)) fail(NEW_DEALER_ID_TAKEN, 422, 'forge_invalid_dealer');
       if (typeof label !== 'string' || !label.trim() || label.length > 120) fail('Ange ett visningsnamn (1–120 tecken).', 422, 'forge_invalid_dealer');
       const owner = (await reservations.reserved([dealerId])).get(dealerId);
       if (owner && owner !== snabbKedja) fail(SNABB_RESERVED_MESSAGE, 409, SNABB_RESERVED_CODE);
