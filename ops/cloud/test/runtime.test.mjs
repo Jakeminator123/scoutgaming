@@ -696,7 +696,7 @@ test('Cloud always starts one game child and no Next build is needed', async () 
   await Promise.all([group.stop(), group.stop()]);
   assert.deepEqual(activity, ['ports:4173', 'start:web', 'wait:4173', 'stop:SIGTERM']);
   assert.equal(await group.ended, 'web-exit');
-  // Read-only --check succeeds without apps/studio/.next: no disk, database or Lab build is read.
+  // Read-only --check succeeds without apps/admin/.next: no disk, database or Lab build is read.
   assert.equal(await main(['--check'], gameOnly), 0);
 });
 

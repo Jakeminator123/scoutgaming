@@ -13,18 +13,18 @@ const commit = 'f15b2af16ea7113d451f5c5da14fda031901392a';
 const contract = "const contracts = { 1: Object.freeze({ schemaVersion: 1 }), 2: Object.freeze({ schemaVersion: 2 }) };\nconst latest = Object.freeze({ ...contracts[2], schemaVersion: 43 });\n";
 
 test('candidates are what the suite registry runs plus helpers in test directories; declarations and dependencies are not', () => {
-  for (const path of ['test/blackjack/core.mjs', 'test/fixtures/layer-media.mjs', 'apps/studio/test/admin/x.test.mjs', 'services/openclaw/lab/test/x.test.mjs', 'ops/cloud/test/version.test.mjs', 'apps/web/test/game-entry.mjs', 'packages/presentation/tests/x.mjs']) {
+  for (const path of ['test/blackjack/core.mjs', 'test/fixtures/layer-media.mjs', 'apps/admin/test/admin/x.test.mjs', 'services/openclaw/lab/test/x.test.mjs', 'ops/cloud/test/version.test.mjs', 'apps/web/test/game-entry.mjs', 'packages/presentation/tests/x.mjs']) {
     assert.equal(isTestTreeFile(path), true, path);
   }
-  for (const path of ['apps/studio/components/x.test.mjs', 'test/README.md', 'test/types.d.mts', 'tools/check-test-locks.mjs', 'test/node_modules/x/index.mjs', 'services/game/games/blackjack/core.mjs']) {
+  for (const path of ['apps/admin/components/x.test.mjs', 'test/README.md', 'test/types.d.mts', 'tools/check-test-locks.mjs', 'test/node_modules/x/index.mjs', 'services/game/games/blackjack/core.mjs']) {
     assert.equal(isTestTreeFile(path), false, path);
   }
   // A test beside the code counts once the hook registers it, by the same parser the orphan audit uses.
   // An unquoted ** depends on shell expansion; like the orphan audit, it registers nothing.
-  const files = ['apps/web/app/z.test.mjs', 'apps/studio/components/admin/a.test.mjs', 'apps/studio/components/admin/b.mjs', 'services/openclaw/lab/deploy/gateway.test.mjs', 'test/delivery/x.mjs', 'test/fixtures/helper.mjs', 'tools/check-test-locks.mjs', 'docs/a.md'];
-  const suite = "run_node_tests contracts admin 'apps/studio/components/**/*.test.mjs' test/delivery/x.mjs\nrun_node_tests contracts deploy services/openclaw/lab/deploy/*.test.mjs\nrun_node_tests contracts shell apps/web/**/*.test.mjs\n";
+  const files = ['apps/web/app/z.test.mjs', 'apps/admin/components/admin/a.test.mjs', 'apps/admin/components/admin/b.mjs', 'services/openclaw/lab/deploy/gateway.test.mjs', 'test/delivery/x.mjs', 'test/fixtures/helper.mjs', 'tools/check-test-locks.mjs', 'docs/a.md'];
+  const suite = "run_node_tests contracts admin 'apps/admin/components/**/*.test.mjs' test/delivery/x.mjs\nrun_node_tests contracts deploy services/openclaw/lab/deploy/*.test.mjs\nrun_node_tests contracts shell apps/web/**/*.test.mjs\n";
   assert.deepEqual(testCandidates(files, suite), {
-    candidates: ['apps/studio/components/admin/a.test.mjs', 'services/openclaw/lab/deploy/gateway.test.mjs', 'test/delivery/x.mjs', 'test/fixtures/helper.mjs'],
+    candidates: ['apps/admin/components/admin/a.test.mjs', 'services/openclaw/lab/deploy/gateway.test.mjs', 'test/delivery/x.mjs', 'test/fixtures/helper.mjs'],
     registered: 3, besideCode: 2,
   });
   assert.deepEqual(testCandidates(files, null).candidates, ['test/delivery/x.mjs', 'test/fixtures/helper.mjs'], 'without the registry only test directories are scanned');
@@ -104,9 +104,9 @@ test('the command scans the tracked tests of the repository it runs in; findings
   write('packages/presentation/capability-contract.mjs', contract);
   write('test/locks.mjs', `assert.equal(profile.commit, '${commit}');\ntest('requires v41 before writing', () => {});\n`);
   write('test/untracked.mjs', `const x = '${sha256}';\n`);
-  write('apps/studio/components/x.test.mjs', `assert.equal(row.sha, '${sha256}');\n`);
-  write('apps/studio/components/y.mjs', `const product = '${sha256}';\n`);
-  write('.githooks/pre-commit-full', "run_node_tests contracts studio 'apps/studio/components/**/*.test.mjs'\n");
+  write('apps/admin/components/x.test.mjs', `assert.equal(row.sha, '${sha256}');\n`);
+  write('apps/admin/components/y.mjs', `const product = '${sha256}';\n`);
+  write('.githooks/pre-commit-full', "run_node_tests contracts studio 'apps/admin/components/**/*.test.mjs'\n");
   write('tools/test-locks-exceptions.json', JSON.stringify([{ path: 'test/locks.mjs', categories: ['commit-sha'], reason: 'The frozen profile is identified by its source commit.' }]));
   git(['add', 'packages', 'test/locks.mjs', 'tools', 'apps', '.githooks']);
   const script = fileURLToPath(new URL('../../tools/check-test-locks.mjs', import.meta.url));
@@ -115,7 +115,7 @@ test('the command scans the tracked tests of the repository it runs in; findings
   assert.equal(json.status, 0, json.stderr);
   const result = JSON.parse(json.stdout);
   assert.equal(result.scanned, 2, 'the registered test beside the code and the test directory; product code is not scanned');
-  assert.deepEqual(result.warnings.map(item => `${item.file}:${item.line} ${item.category}`), ['apps/studio/components/x.test.mjs:1 content-hash', 'test/locks.mjs:2 version-gate']);
+  assert.deepEqual(result.warnings.map(item => `${item.file}:${item.line} ${item.category}`), ['apps/admin/components/x.test.mjs:1 content-hash', 'test/locks.mjs:2 version-gate']);
   assert.deepEqual([result.registered, result.besideCode], [1, 1]);
   assert.equal(result.suppressed, 1);
   const text = run();

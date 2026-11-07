@@ -214,7 +214,7 @@
           "illustration": "browser",
           "runtime": "Vercel",
           "isolation": "Separat från spelservern",
-          "description": "vercel.json delar web, studio, speech och skapa i tjänster. Studio tar admin/lobby. Web levererar klientresurser och hämtar spelstartens HTML från Render; speech är bland annat transport för shared-room."
+          "description": "vercel.json delar web, admin, studio och speech i tjänster. Admin tar admin/partner/lobby och /admin-app/api, Studio tar /studio. Web levererar klientresurser och hämtar spelstartens HTML från Render; speech är bland annat transport för shared-room."
         },
         {
           "id": "render",
@@ -236,7 +236,7 @@
           "illustration": "database",
           "runtime": "Neon · PostgreSQL",
           "isolation": "Extern lagring",
-          "description": "Neon är separat lagring. Spelets state, reservationer, saldo och journal sparas från serverkod. Vercels Studio har också databasåtkomst; plattformsgränsen är inte en ensam databasgräns."
+          "description": "Neon är separat lagring. Spelets state, reservationer, saldo och journal sparas från serverkod. Vercels Admin har också databasåtkomst; plattformsgränsen är inte en ensam databasgräns."
         },
         {
           "id": "blob",
@@ -356,16 +356,16 @@
           "source": "vercel",
           "target": "neon",
           "kind": "SQL",
-          "label": "Studio-data",
+          "label": "Admin-data",
           "conditional": false,
-          "explanation": "Studio skapar en PostgreSQL-pool och använder scoped repository för sina data. Både Vercel och Render har lagringsberoenden; denna bild bevisar inte separata databaskonton eller databaser.",
+          "explanation": "Admin skapar en PostgreSQL-pool och använder scoped repository för sina data. Både Vercel och Render har lagringsberoenden; denna bild bevisar inte separata databaskonton eller databaser.",
           "evidence": [
             {
-              "path": "apps/studio/lib/studio-native-runtime.mjs",
+              "path": "apps/admin/lib/studio-native-runtime.mjs",
               "match": "return new Pool({ connectionString, max: 4, connectionTimeoutMillis: 10_000, idleTimeoutMillis: 15_000 });"
             },
             {
-              "path": "apps/studio/lib/studio-native-runtime.mjs",
+              "path": "apps/admin/lib/studio-native-runtime.mjs",
               "match": "const repository = wrapNativePresentationRepository(repositoryFactory({ pool, scope: config.scope }), { env, fetchImpl, presentationStorage });"
             },
             {
@@ -390,19 +390,19 @@
       "edges":[
         {"id":"ui-plan","source":"ui","target":"plan","kind":"HTTP","label":"useStandard och granskad token","conditional":true,
           "explanation":"Ta bort-dialogen visar berörda spelbord. Vanlig borttagning och standardbyte har olika token; inget namn eller ersättar-id från klienten blir publiceringsauktoritet.",
-          "evidence":[{"path":"apps/studio/client/admin/lib/deletion.mjs","symbol":"deletionCheckRequest","match":"...(kind==='room'?{operatorId:target.operatorId}:{}),...(kind==='composition'&&choice.useStandard?{useStandard:true}:{})}};"},{"path":"apps/studio/lib/permanent-deletion-api.mjs","match":"const value=await sceneStandardRetirementPlan({repository,id:body.id});"}]},
+          "evidence":[{"path":"apps/admin/client/admin/lib/deletion.mjs","symbol":"deletionCheckRequest","match":"...(kind==='room'?{operatorId:target.operatorId}:{}),...(kind==='composition'&&choice.useStandard?{useStandard:true}:{})}};"},{"path":"apps/admin/lib/permanent-deletion-api.mjs","match":"const value=await sceneStandardRetirementPlan({repository,id:body.id});"}]},
         {"id":"plan-write","source":"plan","target":"write","kind":"Anrop","label":"Revalidera efter lås och CAS","conditional":true,
           "explanation":"Planen låser scope, bolag och spelbord, jämför färska bolagsversioner och läser standardkällan igen. Standardbolag, okända eller arkiverade beroenden och grannar utanför urvalet nekas.",
-          "evidence":[{"path":"apps/studio/lib/scene-standard-retirement.mjs","symbol":"sceneStandardRetirementPlan","match":"if(!same(locked,versions))fail();"},{"path":"apps/studio/lib/scene-standard-retirement.mjs","match":"if(targets.some(target=>!target.nativeMaterial))throw new StudioStorageError('studio_scene_replacement_material_incompatible',409);"},{"path":"apps/studio/lib/permanent-deletion-api.mjs","match":"if(body.token!==value.token)fail('studio_conflict');"}]},
+          "evidence":[{"path":"apps/admin/lib/scene-standard-retirement.mjs","symbol":"sceneStandardRetirementPlan","match":"if(!same(locked,versions))fail();"},{"path":"apps/admin/lib/scene-standard-retirement.mjs","match":"if(targets.some(target=>!target.nativeMaterial))throw new StudioStorageError('studio_scene_replacement_material_incompatible',409);"},{"path":"apps/admin/lib/permanent-deletion-api.mjs","match":"if(body.token!==value.token)fail('studio_conflict');"}]},
         {"id":"write-head","source":"write","target":"head","kind":"SQL","label":"Nya publiceringar och huvuden, bevarad historik","conditional":true,
           "explanation":"Administration, nya publiceringar och katalogradering sker i samma transaktion. Spelkonfigurationens språk, gränser och tider följer tidigare val; gamla publiceringar, konfigurationer och pins skrivs inte om.",
-          "evidence":[{"path":"apps/studio/lib/permanent-deletion-api.mjs","match":"for(const change of value.changes)await operators.publishPackage({...change,actor,audit});"},{"path":"packages/presentation/server/room-game-publication.mjs","symbol":"prepareRoomGamePublication","match":"body=configBody({room,pack:next,presentation,gameConfig:{language:existing.language,limitPreset:existing.limitPreset},material});"}]},
+          "evidence":[{"path":"apps/admin/lib/permanent-deletion-api.mjs","match":"for(const change of value.changes)await operators.publishPackage({...change,actor,audit});"},{"path":"packages/presentation/server/room-game-publication.mjs","symbol":"prepareRoomGamePublication","match":"body=configBody({room,pack:next,presentation,gameConfig:{language:existing.language,limitPreset:existing.limitPreset},material});"}]},
         {"id":"head-access","source":"head","target":"access","kind":"Anrop","label":"Motorns configVersion väljer gamla bytes","conditional":true,
           "explanation":"Endast det låsta motorfönstret väljer gammal konfiguration. Den frysta källpubliceringen levererar scen/adapter; dagens bolag, spelbord och session äger fortsatt åtkomsten. Återkallad dealer, media eller lager nekas.",
           "evidence":[{"path":"services/game/shared-room/shared-room-access.mjs","symbol":"readPresentationContextLocked","match":"await revalidateLocked(binding,{signal,snapshot});aborted(signal);"},{"path":"packages/presentation/server/package-rooms.mjs","symbol":"packageRoomAuthority","match":"return source&&(source.game??'blackjack')===(current.game??'blackjack')?[{...source,state:current.state}]:[];"}]},
         {"id":"gate-plan","source":"gate","target":"plan","kind":"HTTP","label":"sceneRetirement: frozen-room-binding-v1","conditional":true,
           "explanation":"Förhandlad runtime v38 krävs innan ett scenbyte tillåts; en äldre läsare får inte ta emot de nya spelbordsbindningarna.",
-          "evidence":[{"path":"apps/studio/lib/presentation-runtime-readiness.mjs","match":"const sceneRetirement=kind==='scene-retirement';"}]}
+          "evidence":[{"path":"apps/admin/lib/presentation-runtime-readiness.mjs","match":"const sceneRetirement=kind==='scene-retirement';"}]}
       ],
       "defaultEdge":"plan-write"
     },
@@ -418,13 +418,13 @@
       "edges":[
         {"id":"choice-check","source":"choice","target":"check","kind":"HTTP","label":"GET kontroll, POST med CAS","conditional":true,
           "explanation":"Admins val skickar referens, projektrevision och previewToken. Behörighet, aktuell källa, native-v2-material och v37-readiness kontrolleras på servern.",
-          "evidence":[{"path":"apps/studio/components/admin/company-settings-flow.mjs","match":"const response = await fetchImpl(STANDARD, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', accept: 'application/json' },"}]},
+          "evidence":[{"path":"apps/admin/components/admin/company-settings-flow.mjs","match":"const response = await fetchImpl(STANDARD, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', accept: 'application/json' },"}]},
         {"id":"check-pointer","source":"check","target":"pointer","kind":"Anrop","label":"Endast godkänt serverval","conditional":true,
           "explanation":"Källan läses igen under scope- och bolagslås före CAS. Vanlig projekt-PUT får inte ändra referensen. Ingen package/config eller mediabyte skrivs av standardvalet.",
-          "evidence":[{"path":"apps/studio/lib/standard-appearance.mjs","match":"const saved=await repository.saveStandardAppearance(reference,{expectedRevision:body.expectedRevision,actor:context.actor.user});"},{"path":"packages/studio-registry/server/repository.mjs","match":"fail('studio_standard_appearance_action_required');"}]},
+          "evidence":[{"path":"apps/admin/lib/standard-appearance.mjs","match":"const saved=await repository.saveStandardAppearance(reference,{expectedRevision:body.expectedRevision,actor:context.actor.user});"},{"path":"packages/studio-registry/server/repository.mjs","match":"fail('studio_standard_appearance_action_required');"}]},
         {"id":"pointer-new-game","source":"pointer","target":"new-game","kind":"Anrop","label":"Frys samma publicerade innehåll","conditional":true,
           "explanation":"Nytt blackjackspel återanvänder källans frysta presentation och kontrollerar aktuella medieposter och källa igen före skrivning. Ändrad, arkiverad eller saknad källa ger konflikt utan automatisk kopia.",
-          "evidence":[{"path":"apps/studio/lib/rooms/presentation-room-api.mjs","match":"const standard=await readStandardAppearance({repository,client,scope,reference:prepared.standardAppearance,project:saved.project});"}]}
+          "evidence":[{"path":"apps/admin/lib/rooms/presentation-room-api.mjs","match":"const standard=await readStandardAppearance({repository,client,scope,reference:prepared.standardAppearance,project:saved.project});"}]}
       ],
       "defaultEdge":"choice-check"
     },
@@ -442,19 +442,19 @@
       "edges":[
         {"id":"ui-api","source":"ui","target":"api","kind":"HTTP","label":"material-replace-check / material-replace","conditional":true,
           "explanation":"Materialvyn skiljer Ersätt från Ta bort. Admins mutation gör readiness före SQL; handlern kontrollerar projektrevision, plan och planToken.",
-          "evidence":[{"path":"apps/studio/components/layer-asset-manager.tsx","match":"const result=await requestJson<{impact:unknown;ok?:boolean;project?:StudioProject}>('/api/admin/material-replace'+(apply?'':'-check'),{method:'POST',body:JSON.stringify(body)});"},{"path":"apps/studio/lib/studio-admin-api.mjs","match":": ['material-trash-check','material-trash','material-replace-check','material-replace'].includes(endpoint.action)"}]},
+          "evidence":[{"path":"apps/admin/components/layer-asset-manager.tsx","match":"const result=await requestJson<{impact:unknown;ok?:boolean;project?:StudioProject}>('/api/admin/material-replace'+(apply?'':'-check'),{method:'POST',body:JSON.stringify(body)});"},{"path":"apps/admin/lib/studio-admin-api.mjs","match":": ['material-trash-check','material-trash','material-replace-check','material-replace'].includes(endpoint.action)"}]},
         {"id":"api-plan","source":"api","target":"plan","kind":"Anrop","label":"Färsk konsumentplan","conditional":true,
           "explanation":"Handlern anropar samma konsumentplan med explicit replacementId eller useStandard för kontroll och genomförande.",
-          "evidence":[{"path":"apps/studio/lib/resource-lifecycle-api.mjs","match":"const plan=await materialTrashPlan({repository,operators,id:body.id,archived:replacing?true:body.archived,replacementId:replacing?body.replacementId:undefined,useStandard,expectedRevision:body.expectedRevision,now});"}]},
+          "evidence":[{"path":"apps/admin/lib/resource-lifecycle-api.mjs","match":"const plan=await materialTrashPlan({repository,operators,id:body.id,archived:replacing?true:body.archived,replacementId:replacing?body.replacementId:undefined,useStandard,expectedRevision:body.expectedRevision,now});"}]},
         {"id":"plan-standard","source":"plan","target":"standard","kind":"Anrop","label":"Publicerad referens, scope och låsta fönster","conditional":true,
           "explanation":"Standardens förval, medierevisioner och målens verifierade konfigurationshuvuden binds i token. Okänd källa/pin, standardens eget bolag eller konfigurerade grannspel utanför urvalet nekar bytet före skrivning.",
-          "evidence":[{"path":"apps/studio/lib/material-trash.mjs","symbol":"materialTrashPlan","match":"standard=await repository.transaction(()=>repository.withTransactionClient(client=>readStandardAppearance({repository,client,scope:repository.scope,"},{"path":"apps/studio/lib/material-trash.mjs","match":"const pins=standard?await activeMaterialPins({repository,entries,assetId:id}):[];"},{"path":"apps/studio/lib/material-trash.mjs","match":"targetConfigs.push(...await standardTargetConfigurations(repository,operators,pack,selected));"}]},
+          "evidence":[{"path":"apps/admin/lib/material-trash.mjs","symbol":"materialTrashPlan","match":"standard=await repository.transaction(()=>repository.withTransactionClient(client=>readStandardAppearance({repository,client,scope:repository.scope,"},{"path":"apps/admin/lib/material-trash.mjs","match":"const pins=standard?await activeMaterialPins({repository,entries,assetId:id}):[];"},{"path":"apps/admin/lib/material-trash.mjs","match":"targetConfigs.push(...await standardTargetConfigurations(repository,operators,pack,selected));"}]},
         {"id":"plan-replace","source":"plan","target":"replace","kind":"Anrop","label":"Scen, fryst presentation och spelbordets val","conditional":true,
           "explanation":"Ersättaren måste passa rollen och befintlig bordskalibrering. Layer-default och tillåtna val samt bolagets roomOverrides uppdateras tillsammans.",
-          "evidence":[{"path":"apps/studio/lib/material-trash.mjs","match":"const replaced=replacePresentationMaterial(presentation,asset,replacement);"},{"path":"apps/studio/lib/material-replacement.mjs","symbol":"replaceLaneMaterial","match":"layer.default=replacement.id;"},{"path":"apps/studio/lib/material-replacement.mjs","symbol":"replaceMaterialBranding","match":"for(const override of Object.values(next.roomOverrides??{}))if(override[source.role]===source.id)override[source.role]=replacement.id;"}]},
+          "evidence":[{"path":"apps/admin/lib/material-trash.mjs","match":"const replaced=replacePresentationMaterial(presentation,asset,replacement);"},{"path":"apps/admin/lib/material-replacement.mjs","symbol":"replaceLaneMaterial","match":"layer.default=replacement.id;"},{"path":"apps/admin/lib/material-replacement.mjs","symbol":"replaceMaterialBranding","match":"for(const override of Object.values(next.roomOverrides??{}))if(override[source.role]===source.id)override[source.role]=replacement.id;"}]},
         {"id":"replace-publish","source":"replace","target":"publish","kind":"Anrop","label":"Ny revision inom samma transaktion","conditional":true,
           "explanation":"Endast planerade bolag får nya publiceringar. Den gamla källan och frysta konfigurationer finns kvar för äldre pins tills separat pensionering tillåts.",
-          "evidence":[{"path":"apps/studio/lib/resource-lifecycle-api.mjs","match":"for(const change of plan.changes)await operators.publishPackage({...change,actor:context.actor.user,audit:operatorAuditContext(context.actor)});"}]}
+          "evidence":[{"path":"apps/admin/lib/resource-lifecycle-api.mjs","match":"for(const change of plan.changes)await operators.publishPackage({...change,actor:context.actor.user,audit:operatorAuditContext(context.actor)});"}]}
       ],
       "defaultEdge":"ui-api"
     },
@@ -542,28 +542,28 @@
         {
           "id": "api",
           "label": "Behörighet och läsloop",
-          "place": "apps/studio/lib/assistant/api.mjs",
+          "place": "apps/admin/lib/assistant/api.mjs",
           "col": 1,
           "row": 0
         },
         {
           "id": "reads",
           "label": "Paginerade registerläsningar",
-          "place": "apps/studio/lib/assistant/reads.mjs",
+          "place": "apps/admin/lib/assistant/reads.mjs",
           "col": 2,
           "row": 0
         },
         {
           "id": "context",
           "label": "Avgränsade tjänsteadaptrar",
-          "place": "apps/studio/lib/assistant/context.mjs",
+          "place": "apps/admin/lib/assistant/context.mjs",
           "col": 3,
           "row": 0
         },
         {
           "id": "response",
           "label": "Gemensam bladmodul",
-          "place": "apps/studio/lib/assistant/response.mjs",
+          "place": "apps/admin/lib/assistant/response.mjs",
           "col": 4,
           "row": 0
         }
@@ -579,7 +579,7 @@
           "conditional": true,
           "evidence": [
             {
-              "path": "apps/studio/app/api/assistant/route.ts",
+              "path": "apps/admin/app/api/assistant/route.ts",
               "match": "export const POST = assistantEndpoint;"
             }
           ]
@@ -594,7 +594,7 @@
           "conditional": true,
           "evidence": [
             {
-              "path": "apps/studio/lib/assistant/api.mjs",
+              "path": "apps/admin/lib/assistant/api.mjs",
               "match": "try{observations.push(await readData(native,request,answer.read));}"
             }
           ]
@@ -609,7 +609,7 @@
           "conditional": true,
           "evidence": [
             {
-              "path": "apps/studio/lib/assistant/reads.mjs",
+              "path": "apps/admin/lib/assistant/reads.mjs",
               "match": "import {assistantServices} from './context.mjs';"
             }
           ]
@@ -624,7 +624,7 @@
           "conditional": true,
           "evidence": [
             {
-              "path": "apps/studio/lib/assistant/context.mjs",
+              "path": "apps/admin/lib/assistant/context.mjs",
               "match": "const value=await assistantJson(response);"
             }
           ]
@@ -705,7 +705,7 @@
           "conditional": true,
           "evidence": [
             {
-              "path": "apps/studio/lib/layer-asset-api.mjs",
+              "path": "apps/admin/lib/layer-asset-api.mjs",
               "match": "layerDeletion:runtime.layerDeletion??createLayerAssetDeletion({repository:runtime.repository,mutationTransaction:runtime.mutationTransaction}),"
             }
           ]
@@ -720,7 +720,7 @@
           "conditional": true,
           "evidence": [
             {
-              "path": "apps/studio/lib/layer-asset-deletion.mjs",
+              "path": "apps/admin/lib/layer-asset-deletion.mjs",
               "match": "await repository.saveLayerAssetDeletion(next,{expectedRevision:current.saved.revision,actor});"
             }
           ]
@@ -810,7 +810,7 @@
           "conditional": true,
           "evidence": [
             {
-              "path": "apps/studio/lib/layer-asset-deletion.mjs",
+              "path": "apps/admin/lib/layer-asset-deletion.mjs",
               "match": "try{await purge(current,mediaOptions);}catch{return {deleted:true,id:body.id,cleanupPending:true};}"
             }
           ]
@@ -917,27 +917,27 @@
         {
           "id":"client-archive","source":"client","target":"api","kind":"HTTP","label":"Ta bort exakt klipp",
           "explanation":"Admin skickar klippets id, hash och revision till delete-check och samma begäran till delete (Ta bort, Q7). Servern avgör referenserna; arkivflaggan sätts i samma transaktion.","conditional":true,
-          "evidence":[{"path":"apps/studio/client/admin/lib/deletion.mjs","symbol":"deletionCheckRequest","match":"if(kind==='clip')return {path:API+'videos/delete-check',body:{id:target.id,sha256:target.sha256,expectedRevision:target.expectedRevision}};"}]
+          "evidence":[{"path":"apps/admin/client/admin/lib/deletion.mjs","symbol":"deletionCheckRequest","match":"if(kind==='clip')return {path:API+'videos/delete-check',body:{id:target.id,sha256:target.sha256,expectedRevision:target.expectedRevision}};"}]
         },
         {
           "id":"api-classify","source":"api","target":"registry","kind":"Anrop","label":"CAS och arkivflagga",
           "explanation":"API:t kontrollerar origin, förnyad behörighet och referenser. Arkivering ändrar bara arkivflaggan; övrig klassificering valideras av repositoryt.","conditional":true,
-          "evidence":[{"path":"apps/studio/lib/studio-media-api.mjs","match":"await repository.classifyMedia(body.id,{sha256:body.sha256,expectedRevision:current.revision,metadata:body.archived?metadata:writeMetadata(metadata),actor});"}]
+          "evidence":[{"path":"apps/admin/lib/studio-media-api.mjs","match":"await repository.classifyMedia(body.id,{sha256:body.sha256,expectedRevision:current.revision,metadata:body.archived?metadata:writeMetadata(metadata),actor});"}]
         },
         {
           "id":"dealer-cascade","source":"dealer","target":"registry","kind":"Anrop","label":"Dokument + medier i samma transaktion",
           "explanation":"Arkivering flyttar dealerns bindningar och dealerns projektgemensamma grundloop. Tidigare aktiva medier återställs tillsammans; tal och spelbord öppnas inte automatiskt.","conditional":true,
-          "evidence":[{"path":"apps/studio/lib/dealers/dealer-lifecycle.mjs","match":"for(const row of owned)if(activeIds.has(row.id))await repository.classifyMedia(row.id,{sha256:row.sha256,expectedRevision:row.revision,metadata:{...row.classification,archived:body.archived},actor});"}]
+          "evidence":[{"path":"apps/admin/lib/dealers/dealer-lifecycle.mjs","match":"for(const row of owned)if(activeIds.has(row.id))await repository.classifyMedia(row.id,{sha256:row.sha256,expectedRevision:row.revision,metadata:{...row.classification,archived:body.archived},actor});"}]
         },
         {
           "id":"api-delete","source":"api","target":"deletion","kind":"Anrop","label":"Permanent radering",
           "explanation":"Den autentiserade begäran delegerar endast exakt angiven media; behörigheten kontrolleras igen före metadata- och providerstegen.","conditional":true,
-          "evidence":[{"path":"apps/studio/lib/studio-media-api.mjs","match":"const removed=await mediaDeletion.remove(body,{stillAuthorized:async()=>{await refresh();return actor;}});"}]
+          "evidence":[{"path":"apps/admin/lib/studio-media-api.mjs","match":"const removed=await mediaDeletion.remove(body,{stillAuthorized:async()=>{await refresh();return actor;}});"}]
         },
         {
           "id":"deletion-pending","source":"deletion","target":"registry","kind":"Anrop","label":"Durable pending före Blob",
           "explanation":"Referenser, andra scopes, jobb, leases och uppladdningsgrant måste vara avklarade innan tombstone och projektrevision sparas.","conditional":true,
-          "evidence":[{"path":"apps/studio/lib/studio-media-deletion.mjs","match":"const marked=await repository.setMediaDeletion(row.id,{sha256:row.sha256,expectedRevision:current.revision,actor,deletion:{state:'pending',requestedAt:new Date(now()).toISOString()}});"}]
+          "evidence":[{"path":"apps/admin/lib/studio-media-deletion.mjs","match":"const marked=await repository.setMediaDeletion(row.id,{sha256:row.sha256,expectedRevision:current.revision,actor,deletion:{state:'pending',requestedAt:new Date(now()).toISOString()}});"}]
         },
         {
           "id":"registry-catalog","source":"registry","target":"catalog","kind":"SQL","label":"Exakta aktiva katalogreferenser",
@@ -948,8 +948,8 @@
           "id":"deletion-blob","source":"deletion","target":"blob","kind":"Anrop","label":"Radera ett validerat pending-objekt",
           "explanation":"Provideranropet sker efter pending-commit. Fel lämnar en återupptagbar tombstone; slutförd radering markeras deleted i en ny låst transaktion.","conditional":true,
           "evidence":[
-            {"path":"apps/studio/lib/studio-media-deletion.mjs","match":"try{await purge(pending,mediaOptions);}catch{fail('studio_media_delete_failed',503);}"},
-            {"path":"apps/studio/lib/cloud-media-store.mjs","match":"if(checked.deletion?.state!=='pending')throw Error('studio_media_deletion_pending');"}
+            {"path":"apps/admin/lib/studio-media-deletion.mjs","match":"try{await purge(pending,mediaOptions);}catch{fail('studio_media_delete_failed',503);}"},
+            {"path":"apps/admin/lib/cloud-media-store.mjs","match":"if(checked.deletion?.state!=='pending')throw Error('studio_media_deletion_pending');"}
           ]
         }
       ],
@@ -972,8 +972,8 @@
           "label": "Publicera materialval", "conditional": true,
           "explanation": "Spara och granska går via befintlig branding-route. Admin skickar roomId och de granskade revisionerna för publish-room-material; routen avvisar extra fält och bestämmer actor/scope från sessionen.",
           "evidence": [
-            {"path": "apps/studio/components/partner-appearance.tsx", "match": "...(action === 'publish-room-material' ? {roomId} : {}),"},
-            {"path": "apps/studio/lib/partner-session.mjs", "match": "'publish-room-material':['action','roomId','expectedDraftRevision','expectedPackageRevision','reviewToken'],"}
+            {"path": "apps/admin/components/partner-appearance.tsx", "match": "...(action === 'publish-room-material' ? {roomId} : {}),"},
+            {"path": "apps/admin/lib/partner-session.mjs", "match": "'publish-room-material':['action','roomId','expectedDraftRevision','expectedPackageRevision','reviewToken'],"}
           ]
         },
         {
@@ -981,8 +981,8 @@
           "label": "Validerat utkast → fryst publicering", "conditional": true,
           "explanation": "Under samma skrivkontext återkontrolleras behörighet, publicerings-/utkastrevision och granskning. Hela utkastet måste ändra enbart A:s background/table. Tillåtna assets och dealer-/bordskompatibilitet prövas mot publiceringens befintliga presentation.",
           "evidence": [
-            {"path": "apps/studio/lib/partner-branding-api.mjs", "match": "if(!isRoomMaterialChange(pack.branding,draft.branding,room.id))fail(422);"},
-            {"path": "apps/studio/lib/partner-branding-api.mjs", "match": "await context.store.publishBrandingDraft({...input,branding});"}
+            {"path": "apps/admin/lib/partner-branding-api.mjs", "match": "if(!isRoomMaterialChange(pack.branding,draft.branding,room.id))fail(422);"},
+            {"path": "apps/admin/lib/partner-branding-api.mjs", "match": "await context.store.publishBrandingDraft({...input,branding});"}
           ]
         },
         {
@@ -1007,14 +1007,14 @@
         {
           "id": "studio",
           "label": "Admin / lobby",
-          "place": "Vercel · apps/studio",
+          "place": "Vercel · apps/admin",
           "col": 0,
           "row": 0
         },
         {
           "id": "skapa",
-          "label": "/skapa: Ny dealer",
-          "place": "Vercel · apps/video-studio",
+          "label": "Studio: Ny dealer",
+          "place": "Vercel · apps/studio (/studio)",
           "col": 0,
           "row": 1
         },
@@ -1114,15 +1114,15 @@
           "target": "neon",
           "kind": "SQL",
           "label": "Register och bolag",
-          "explanation": "Studio skapar poolen och injicerar den i registerlagringen. Anropen körs med serverns scope.",
+          "explanation": "Admin skapar poolen och injicerar den i registerlagringen. Anropen körs med serverns scope.",
           "conditional": false,
           "evidence": [
             {
-              "path": "apps/studio/lib/studio-native-runtime.mjs",
+              "path": "apps/admin/lib/studio-native-runtime.mjs",
               "match": "return new Pool({ connectionString, max: 4, connectionTimeoutMillis: 10_000, idleTimeoutMillis: 15_000 });"
             },
             {
-              "path": "apps/studio/lib/studio-native-runtime.mjs",
+              "path": "apps/admin/lib/studio-native-runtime.mjs",
               "match": "const repository = wrapNativePresentationRepository(repositoryFactory({ pool, scope: config.scope }), { env, fetchImpl, presentationStorage });"
             },
             {
@@ -1156,11 +1156,11 @@
           "target": "blob",
           "kind": "Media",
           "label": "Läser och skriver mediebytes",
-          "explanation": "Studio binder sin Blob-provider till den gemensamma medieläsaren. Registeridentitet och bytes är separata.",
+          "explanation": "Admin binder sin Blob-provider till den gemensamma medieläsaren. Registeridentitet och bytes är separata.",
           "conditional": false,
           "evidence": [
             {
-              "path": "apps/studio/lib/cloud-media-store.mjs",
+              "path": "apps/admin/lib/cloud-media-store.mjs",
               "match": "const mediaStore=createBlobMediaStore({clientFactory:()=>import('@vercel/blob'),defaultCacheDir:join(tmpdir(),'croupier-private-media')});"
             },
             {
@@ -1179,15 +1179,15 @@
           "target": "neon",
           "kind": "SQL",
           "label": "Kontrollerar Admin-sessionen",
-          "explanation": "På webben skapar /skapa-appen en liten pool mot spel-databasen och kontrollerar bo_jwt eller lab_session med Studios delade sessionskontroll. Den läser bara konto, roll och epok; inga register skrivs.",
+          "explanation": "På webben skapar Studio-appen (apps/studio) en liten pool mot spel-databasen och kontrollerar bo_jwt eller lab_session med Admins delade sessionskontroll. Den läser bara konto, roll och epok; inga register skrivs.",
           "conditional": false,
           "evidence": [
             {
-              "path": "apps/video-studio/lib/auth/admin-session.mjs",
+              "path": "apps/studio/lib/auth/admin-session.mjs",
               "match": "return new Pool({ connectionString, max: 2, connectionTimeoutMillis: 10_000, idleTimeoutMillis: 15_000 });"
             },
             {
-              "path": "apps/video-studio/lib/auth/admin-session.mjs",
+              "path": "apps/studio/lib/auth/admin-session.mjs",
               "match": "return authFactory({ boDb: storeFactory({ pool }).boDb, scope: config.scope });"
             }
           ]
@@ -1202,15 +1202,15 @@
           "conditional": false,
           "evidence": [
             {
-              "path": "apps/video-studio/lib/storage/blob.mjs",
+              "path": "apps/studio/lib/storage/blob.mjs",
               "match": "try { result = await client.get(key, { access: 'private', token: token(), useCache: false, abortSignal: AbortSignal.timeout(15_000) }); }"
             },
             {
-              "path": "apps/video-studio/lib/storage/blob.mjs",
+              "path": "apps/studio/lib/storage/blob.mjs",
               "match": "try { result = await client.put(key, text, options); }"
             },
             {
-              "path": "apps/video-studio/lib/storage/blob.mjs",
+              "path": "apps/studio/lib/storage/blob.mjs",
               "match": "const result = await client.put(key, body, { access: 'private', token: token(), addRandomSuffix: false, allowOverwrite: false,"
             }
           ]
@@ -1295,11 +1295,11 @@
             }
           ]
         },
-        {"id": "skapa-studio-jobs", "source": "skapa", "target": "studio", "kind": "HTTP", "label": "Köar jobb via /studio/api/jobs", "explanation": "Sidan Ny dealer (/skapa/snabb, kort adress /snabb) köar snabbjobbet hos Studio med Admin-sessionen. Studio kontrollerar roll, scope och ursprung; /skapa skriver ingen kö själv.", "conditional": false, "evidence": [{"path": "apps/video-studio/lib/snabb/client.mjs", "match": "export const SNABB_URL = '/studio/api/jobs/snabb';"}, {"path": "apps/video-studio/lib/snabb/client.mjs", "match": "return chainOf(await call(fetchImpl, SNABB_URL, { method: 'POST', body, signal }));", "symbol": "createSnabbChain"}]},
-        {"id": "studio-jobs-neon", "source": "studio", "target": "neon", "kind": "SQL", "label": "Köar jobb i studio_jobs", "explanation": "Studio-API:t lägger jobbet i kön croupier_studio.studio_jobs (Studio 025) med approllen. Approllen ändrar aldrig status; en avbrytning är en egen rad.", "conditional": false, "evidence": [{"path": "apps/studio/lib/studio-jobs-store.mjs", "match": "const inserted = await query(client, `/* studio-jobs:enqueue */ INSERT INTO croupier_studio.studio_jobs"}]},
+        {"id": "skapa-studio-jobs", "source": "skapa", "target": "studio", "kind": "HTTP", "label": "Köar jobb via /admin-app/api/jobs", "explanation": "Sidan Ny dealer (/studio/snabb, kort adress /snabb) köar snabbjobbet hos Admins API med Admin-sessionen. Admin kontrollerar roll, scope och ursprung; Studio-appen skriver ingen kö själv.", "conditional": false, "evidence": [{"path": "apps/studio/lib/snabb/client.mjs", "match": "export const SNABB_URL = '/admin-app/api/jobs/snabb';"}, {"path": "apps/studio/lib/snabb/client.mjs", "match": "return chainOf(await call(fetchImpl, SNABB_URL, { method: 'POST', body, signal }));", "symbol": "createSnabbChain"}]},
+        {"id": "studio-jobs-neon", "source": "studio", "target": "neon", "kind": "SQL", "label": "Köar jobb i studio_jobs", "explanation": "Admins jobb-API lägger jobbet i kön croupier_studio.studio_jobs (Studio 025) med approllen. Approllen ändrar aldrig status; en avbrytning är en egen rad.", "conditional": false, "evidence": [{"path": "apps/admin/lib/studio-jobs-store.mjs", "match": "const inserted = await query(client, `/* studio-jobs:enqueue */ INSERT INTO croupier_studio.studio_jobs"}]},
         {"id": "worker-neon", "source": "worker", "target": "neon", "kind": "SQL", "label": "Hämtar jobb ur kön", "explanation": "Workern tar det äldsta köade jobbet av en typ den kör med FOR UPDATE SKIP LOCKED och markerar det running i samma sats. Workerns egen roll får bara läsa och uppdatera kön.", "conditional": false, "evidence": [{"path": "services/studio-worker/lib/queue.mjs", "match": "const { rows } = await query(`/* studio-worker:claim */ WITH next AS (", "symbol": "claim"}, {"path": "services/studio-worker/lib/queue.mjs", "match": "ORDER BY j.available_at, j.created_at, j.id LIMIT 1 FOR UPDATE OF j SKIP LOCKED)"}]},
-        {"id": "worker-blob", "source": "worker", "target": "blob", "kind": "Media", "label": "Journal och filer under croupier/jobs/", "explanation": "Varje jobb skriver journal, PAKET.md och artefakter i sin egen mapp i det privata lagret. Inget där är produktens material; Studio och spelmotorn publicerar eller spelar aldrig upp det.", "conditional": false, "evidence": [{"path": "services/studio-worker/main.mjs", "match": "const blob = createStudioJobBlob({ env: config.blobEnv, client });"}, {"path": "services/studio-worker/lib/journal.mjs", "match": "await blob.put(studioJobBlobKey(job.id, STUDIO_JOB_PACKAGE), packageText(state, kindLabel), { contentType: 'text/markdown; charset=utf-8' });"}]},
-        {"id": "worker-studio", "source": "worker", "target": "studio", "kind": "HTTP", "label": "Snabbjobbets import till Admin", "explanation": "Snabbjobbets sista steg, Dealern i Admin, anropar Studios importväg med en egen nyckel i stället för en session. Utan nyckeln i Admin svarar vägen 503 och ingenting importeras.", "conditional": true, "evidence": [{"path": "services/studio-worker/kinds/snabb.mjs", "match": "response = await fetchImpl(url, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json' },"}, {"path": "apps/studio/lib/snabb-import-route.mjs", "match": "const expected = env.STUDIO_WORKER_ADMIN_TOKEN?.trim() ?? '';"}]}
+        {"id": "worker-blob", "source": "worker", "target": "blob", "kind": "Media", "label": "Journal och filer under croupier/jobs/", "explanation": "Varje jobb skriver journal, PAKET.md och artefakter i sin egen mapp i det privata lagret. Inget där är produktens material; Admin och spelmotorn publicerar eller spelar aldrig upp det.", "conditional": false, "evidence": [{"path": "services/studio-worker/main.mjs", "match": "const blob = createStudioJobBlob({ env: config.blobEnv, client });"}, {"path": "services/studio-worker/lib/journal.mjs", "match": "await blob.put(studioJobBlobKey(job.id, STUDIO_JOB_PACKAGE), packageText(state, kindLabel), { contentType: 'text/markdown; charset=utf-8' });"}]},
+        {"id": "worker-studio", "source": "worker", "target": "studio", "kind": "HTTP", "label": "Snabbjobbets import till Admin", "explanation": "Snabbjobbets sista steg, Dealern i Admin, anropar Admins importväg (/admin-app/api/jobs/<id>/import) med en egen nyckel i stället för en session. Utan nyckeln i Admin svarar vägen 503 och ingenting importeras.", "conditional": true, "evidence": [{"path": "services/studio-worker/kinds/snabb.mjs", "match": "response = await fetchImpl(url, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json' },"}, {"path": "apps/admin/lib/snabb-import-route.mjs", "match": "const expected = env.STUDIO_WORKER_ADMIN_TOKEN?.trim() ?? '';"}]}
       ],
       "defaultEdge": "web-engine"
     },
@@ -1370,7 +1370,7 @@
           "conditional": false,
           "evidence": [
             {
-              "path": "apps/studio/app/admin/companies/[id]/team/page.tsx",
+              "path": "apps/admin/app/admin/companies/[id]/team/page.tsx",
               "match": "{team ? <CompanyTeamPanel operator={team.operator} standardRoles={team.standardRoles} /> : <Note tone=\"danger\" role=\"alert\">Teamet kunde inte läsas. Ladda om sidan.</Note>}"
             }
           ]
@@ -1385,11 +1385,11 @@
           "conditional": false,
           "evidence": [
             {
-              "path": "apps/studio/lib/admin-pages.ts",
+              "path": "apps/admin/lib/admin-pages.ts",
               "match": "const [operator] = await native.listOperatorDirectory(operatorId);"
             },
             {
-              "path": "apps/studio/app/api/admin/workspace/[section]/route.ts",
+              "path": "apps/admin/app/api/admin/workspace/[section]/route.ts",
               "match": "return await serveAdminWorkspaceData(normalized, {"
             }
           ]
@@ -1404,15 +1404,15 @@
           "conditional": false,
           "evidence": [
             {
-              "path": "apps/studio/app/api/admin/workspace/[section]/route.ts",
+              "path": "apps/admin/app/api/admin/workspace/[section]/route.ts",
               "match": "assertNativeStudioRequest(normalized, config);"
             },
             {
-              "path": "apps/studio/lib/admin-workspace-data.mjs",
+              "path": "apps/admin/lib/admin-workspace-data.mjs",
               "match": "await authorize(request);"
             },
             {
-              "path": "apps/studio/app/api/admin/workspace/[section]/route.ts",
+              "path": "apps/admin/app/api/admin/workspace/[section]/route.ts",
               "match": "if (!['admin', 'superadmin'].includes(session.role)) throw Object.assign(new Error('studio_request_rejected'), {statusCode: 403});"
             }
           ]
@@ -1427,11 +1427,11 @@
           "conditional": false,
           "evidence": [
             {
-              "path": "apps/studio/lib/admin-workspace-data.mjs",
+              "path": "apps/admin/lib/admin-workspace-data.mjs",
               "match": "const [operator]=await native.listOperatorDirectory(operatorId);"
             },
             {
-              "path": "apps/studio/lib/studio-native-runtime.mjs",
+              "path": "apps/admin/lib/studio-native-runtime.mjs",
               "match": "listOperatorDirectory: operatorAdmin.listOperatorDirectory,"
             }
           ]
@@ -1446,11 +1446,11 @@
           "conditional": false,
           "evidence": [
             {
-              "path": "apps/studio/lib/operator-admin-api.mjs",
+              "path": "apps/admin/lib/operator-admin-api.mjs",
               "match": "const operator = await operators.getOperatorById(operatorId)"
             },
             {
-              "path": "apps/studio/lib/operator-admin-api.mjs",
+              "path": "apps/admin/lib/operator-admin-api.mjs",
               "match": "?? (isOperatorSlug(operatorId) ? await operators.getOperatorBySlug(operatorId) : null);"
             }
           ]
@@ -1678,8 +1678,8 @@
       "nodes": [
         {
           "id": "studio",
-          "label": "Studio-adapter",
-          "place": "apps/studio/lib/cloud-media-store",
+          "label": "Admin-adapter",
+          "place": "apps/admin/lib/cloud-media-store",
           "col": 0,
           "row": 0
         },
@@ -1711,16 +1711,16 @@
           "source": "studio",
           "target": "reader",
           "kind": "Import + anrop",
-          "label": "Skapar Studio-adaptern",
-          "explanation": "Studio importerar createBlobMediaStore och tillför @vercel/blob som provider.",
+          "label": "Skapar Admin-adaptern",
+          "explanation": "Admin importerar createBlobMediaStore och tillför @vercel/blob som provider.",
           "conditional": false,
           "evidence": [
             {
-              "path": "apps/studio/lib/cloud-media-store.mjs",
+              "path": "apps/admin/lib/cloud-media-store.mjs",
               "match": "import {createBlobMediaStore} from '../../../packages/studio-registry/server/blob-reader.mjs';"
             },
             {
-              "path": "apps/studio/lib/cloud-media-store.mjs",
+              "path": "apps/admin/lib/cloud-media-store.mjs",
               "match": "const mediaStore=createBlobMediaStore({clientFactory:()=>import('@vercel/blob'),defaultCacheDir:join(tmpdir(),'croupier-private-media')});"
             }
           ]
@@ -1774,8 +1774,8 @@
       "nodes": [
         {
           "id": "studio",
-          "label": "Studio",
-          "place": "apps/studio",
+          "label": "Admin",
+          "place": "apps/admin",
           "col": 0,
           "row": 0
         },
@@ -1829,7 +1829,7 @@
           "row": 2
         },
         {"id": "web", "label": "Spelstart", "place": "apps/web", "col": 1, "row": 0},
-        {"id": "skapa", "label": "/skapa (Ny dealer)", "place": "apps/video-studio", "col": 3, "row": 0},
+        {"id": "skapa", "label": "Studio (Ny dealer)", "place": "apps/studio", "col": 3, "row": 0},
         {"id": "worker", "label": "Studio-workern", "place": "services/studio-worker", "col": 3, "row": 2},
         {"id": "navigation", "label": "Adresser och spelstart", "place": "packages/navigation", "col": 0, "row": 3},
         {"id": "rng", "label": "Spelslump", "place": "packages/game-rng", "col": 2, "row": 3}
@@ -1841,11 +1841,11 @@
           "target": "access",
           "kind": "Import",
           "label": "Delad behörighet",
-          "explanation": "Studio importerar den gemensamma behörighetsfactoryn och tillför databas och scope.",
+          "explanation": "Admin importerar den gemensamma behörighetsfactoryn och tillför databas och scope.",
           "conditional": false,
           "evidence": [
             {
-              "path": "apps/studio/lib/studio-native-runtime.mjs",
+              "path": "apps/admin/lib/studio-native-runtime.mjs",
               "match": "import { createStudioNativeAuth } from '../../../packages/studio-access/studio-native-auth.mjs';"
             }
           ]
@@ -1856,11 +1856,11 @@
           "target": "storage",
           "kind": "Import",
           "label": "Delad SQL-kod",
-          "explanation": "Studio importerar lagringskärnan; appen äger poolen.",
+          "explanation": "Admin importerar lagringskärnan; appen äger poolen.",
           "conditional": false,
           "evidence": [
             {
-              "path": "apps/studio/lib/studio-native-runtime.mjs",
+              "path": "apps/admin/lib/studio-native-runtime.mjs",
               "match": "import { createPostgresStore, validateGameConnection } from '../../../packages/storage/server/postgres-store.mjs';"
             }
           ]
@@ -1886,11 +1886,11 @@
           "target": "operators",
           "kind": "Import",
           "label": "Bolagslager",
-          "explanation": "Studio importerar createOperatorStore.",
+          "explanation": "Admin importerar createOperatorStore.",
           "conditional": false,
           "evidence": [
             {
-              "path": "apps/studio/lib/studio-native-runtime.mjs",
+              "path": "apps/admin/lib/studio-native-runtime.mjs",
               "match": "import {createOperatorStore} from '../../../packages/operators/server/operator-store.mjs';"
             }
           ]
@@ -1901,7 +1901,7 @@
           "target": "operators",
           "kind": "Dynamisk import",
           "label": "Läser publicerade bolag",
-          "explanation": "Spelmotorn skapar bolagslagringen när Studio-policy finns.",
+          "explanation": "Spelmotorn skapar bolagslagringen när Admins policy (Studio-policy i koden) finns.",
           "conditional": true,
           "evidence": [
             {
@@ -1916,11 +1916,11 @@
           "target": "registry",
           "kind": "Import",
           "label": "Registerrepository",
-          "explanation": "Studio använder document-repository med appens pool och scope.",
+          "explanation": "Admin använder document-repository med appens pool och scope.",
           "conditional": false,
           "evidence": [
             {
-              "path": "apps/studio/lib/studio-native-runtime.mjs",
+              "path": "apps/admin/lib/studio-native-runtime.mjs",
               "match": "import { createStudioRepository } from '../../../packages/studio-registry/server/document-repository.mjs';"
             }
           ]
@@ -1946,11 +1946,11 @@
           "target": "presentation",
           "kind": "Import",
           "label": "Sparad spelpolicy",
-          "explanation": "Studio importerar presentationspaketets policy för sparade spel.",
+          "explanation": "Admin importerar presentationspaketets policy för sparade spel.",
           "conditional": false,
           "evidence": [
             {
-              "path": "apps/studio/lib/studio-native-runtime.mjs",
+              "path": "apps/admin/lib/studio-native-runtime.mjs",
               "match": "import { createSavedGamePolicy, studioGamePolicyConfiguration } from '../../../packages/presentation/server/saved-game-policy.mjs';"
             }
           ]
@@ -1986,11 +1986,11 @@
           ]
         },
         {"id": "web-navigation", "source": "web", "target": "navigation", "kind": "Import", "label": "Spelstartens adresser", "explanation": "Webbens spelstart läser godkända spel, inloggningsmål och bolagsingång ur det gemensamma navigationspaketet.", "conditional": false, "evidence": [{"path": "apps/web/lib/server-ui.mjs", "match": "import {gameEntryEnabled, approvedGameQuery, playerLoginDestination, requestedGame, rouletteDocumentPath, GAME_START_PATHS} from '../../../packages/navigation/game-entry.mjs';"}]},
-        {"id": "studio-navigation", "source": "studio", "target": "navigation", "kind": "Import", "label": "Ytornas adresser", "explanation": "Studio använder samma paket för Admins och Partnerportalens adresser och bolagens slug.", "conditional": false, "evidence": [{"path": "apps/studio/lib/operator-admin-api.mjs", "match": "import { workspaceSurfacePath } from '../../../packages/navigation/workspace-surfaces.mjs';"}]},
+        {"id": "studio-navigation", "source": "studio", "target": "navigation", "kind": "Import", "label": "Ytornas adresser", "explanation": "Admin använder samma paket för sina och Partnerportalens adresser och bolagens slug.", "conditional": false, "evidence": [{"path": "apps/admin/lib/operator-admin-api.mjs", "match": "import { workspaceSurfacePath } from '../../../packages/navigation/workspace-surfaces.mjs';"}]},
         {"id": "engine-rng", "source": "engine", "target": "rng", "kind": "Import", "label": "All spelavgörande slump", "explanation": "Spelens slumpport tar sko, blandning och rouletteutfall ur game-rng i läget secure (Nodes CSPRNG) med kvitto per dragning. Kärnan får slumpen genom porten, aldrig direkt.", "conditional": false, "evidence": [{"path": "services/game/games/secure-random.mjs", "match": "import { RNG_VERSION, createRng, receiptOf, verifyJournal } from '../../../packages/game-rng/index.mjs';"}]},
-        {"id": "skapa-access", "source": "skapa", "target": "access", "kind": "Import", "label": "Samma Admin-session", "explanation": "/skapa kontrollerar Admin-sessionen med Studios behörighetsfactory och släpper bara in rollen admin.", "conditional": false, "evidence": [{"path": "apps/video-studio/lib/auth/admin-session.mjs", "match": "import { createStudioNativeAuth } from '../../../../packages/studio-access/studio-native-auth.mjs';"}]},
-        {"id": "skapa-storage", "source": "skapa", "target": "storage", "kind": "Import", "label": "Läser konto och roll", "explanation": "Sessionskontrollen använder lagringskärnan mot spel-databasen; /skapa skriver inga register.", "conditional": false, "evidence": [{"path": "apps/video-studio/lib/auth/admin-session.mjs", "match": "import { createPostgresStore, validateGameConnection } from '../../../../packages/storage/server/postgres-store.mjs';"}]},
-        {"id": "worker-registry", "source": "worker", "target": "registry", "kind": "Import", "label": "Jobbkontrakt och jobbens Blob", "explanation": "Workern delar jobbkontraktet och Blob-nycklarna under croupier/jobs/ med Studio-API:t.", "conditional": false, "evidence": [{"path": "services/studio-worker/main.mjs", "match": "import { createStudioJobBlob } from '../../packages/studio-registry/server/studio-job-blob.mjs';"}]}
+        {"id": "skapa-access", "source": "skapa", "target": "access", "kind": "Import", "label": "Samma Admin-session", "explanation": "Studio-appen (apps/studio) kontrollerar Admin-sessionen med Admins behörighetsfactory och släpper bara in rollen admin.", "conditional": false, "evidence": [{"path": "apps/studio/lib/auth/admin-session.mjs", "match": "import { createStudioNativeAuth } from '../../../../packages/studio-access/studio-native-auth.mjs';"}]},
+        {"id": "skapa-storage", "source": "skapa", "target": "storage", "kind": "Import", "label": "Läser konto och roll", "explanation": "Sessionskontrollen använder lagringskärnan mot spel-databasen; Studio-appen skriver inga register.", "conditional": false, "evidence": [{"path": "apps/studio/lib/auth/admin-session.mjs", "match": "import { createPostgresStore, validateGameConnection } from '../../../../packages/storage/server/postgres-store.mjs';"}]},
+        {"id": "worker-registry", "source": "worker", "target": "registry", "kind": "Import", "label": "Jobbkontrakt och jobbens Blob", "explanation": "Workern delar jobbkontraktet och Blob-nycklarna under croupier/jobs/ med Admins jobb-API.", "conditional": false, "evidence": [{"path": "services/studio-worker/main.mjs", "match": "import { createStudioJobBlob } from '../../packages/studio-registry/server/studio-job-blob.mjs';"}]}
       ],
       "defaultEdge": "studio-access"
     },
@@ -2047,7 +2047,7 @@
           "conditional": false,
           "evidence": [
             {
-              "path": "apps/studio/components/admin/company-selection.mjs",
+              "path": "apps/admin/components/admin/company-selection.mjs",
               "match": "const result = await publishCompanyAssignment({ endpoint: ENDPOINT, operatorId, revision: editor.revision, lanes, draft: choicesChanged({ ...state, editor }) ? draft : null, fetchImpl });"
             }
           ]
@@ -2062,7 +2062,7 @@
           "conditional": true,
           "evidence": [
             {
-              "path": "apps/studio/lib/operator-assignment-client.mjs",
+              "path": "apps/admin/lib/operator-assignment-client.mjs",
               "match": "body:JSON.stringify({action:'publish-company-assignment',operatorId,expectedPackageRevision:revision,lanes,"
             }
           ]
@@ -2077,11 +2077,11 @@
           "conditional": false,
           "evidence": [
             {
-              "path": "apps/studio/lib/studio-admin-api.mjs",
+              "path": "apps/admin/lib/studio-admin-api.mjs",
               "match": "const assignment = endpoint.action === 'operator-package' && ['publish-assignment','publish-company-assignment'].includes(body?.action);"
             },
             {
-              "path": "apps/studio/lib/studio-admin-api.mjs",
+              "path": "apps/admin/lib/studio-admin-api.mjs",
               "match": "const result = localMutation ? await mutationTransaction(invoke, presentationOptions) : await invoke();"
             }
           ]
@@ -2096,7 +2096,7 @@
           "conditional": false,
           "evidence": [
             {
-              "path": "apps/studio/lib/operator-package-api.mjs",
+              "path": "apps/admin/lib/operator-package-api.mjs",
               "match": "const branding=companyIntent ? {...current.branding,[PARTNER_ASSIGNMENT_KEY]:validateAdminAssignment(companyIntent.assignment,prepared.presentation)} : current?.branding ?? {};"
             },
             {

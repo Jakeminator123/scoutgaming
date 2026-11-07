@@ -28,10 +28,10 @@ export const CONTROL_PREVIEW_VIEWS = Object.freeze([
 const controlAliases = Object.freeze({ overview: 'ops', integration: 'api' });
 // studioPath is the internal rewrite. legacyPath is the current public document.
 const legacyControl = Object.freeze({
-  studio: Object.freeze({ studioPath: '/studio', legacyPath: '/control' }),
-  admin: Object.freeze({ studioPath: '/studio/administration', legacyPath: '/control/administration' }),
-  ops: Object.freeze({ studioPath: '/studio/admin/openclaw', legacyPath: '/admin/openclaw' }),
-  lab: Object.freeze({ studioPath: '/studio', legacyPath: '/control' }),
+  studio: Object.freeze({ studioPath: '/admin-app', legacyPath: '/control' }),
+  admin: Object.freeze({ studioPath: '/admin-app/administration', legacyPath: '/control/administration' }),
+  ops: Object.freeze({ studioPath: '/admin-app/admin/openclaw', legacyPath: '/admin/openclaw' }),
+  lab: Object.freeze({ studioPath: '/admin-app', legacyPath: '/control' }),
 });
 const staffTools = new Set(['companies', 'rooms', 'compositions', 'rehearsal', 'library', 'replies', 'clips', 'dealer-forge', 'administration', 'tree', 'videos', 'openclaw', 'activity', 'guide', 'zones', 'events', 'probe', 'operator-chat', 'preview', 'lanes']);
 // `login` is the public partner page, not an operator. The App Router page
@@ -59,18 +59,18 @@ export function workspaceSurfacePath(surface, view, operator = null) {
 
 export function resolveWorkspaceSurfacePath(value) {
   if (typeof value !== 'string' || !value.startsWith('/') || /[%\\?#\x00-\x20]/.test(value) || value.includes('//')) return null;
-  const publicPath = value.startsWith('/studio/') ? value.slice('/studio'.length) : value;
+  const publicPath = value.startsWith('/admin-app/') ? value.slice('/admin-app'.length) : value;
   const parts = publicPath.slice(1).split('/');
   const surface = parts[0];
   if (surface !== 'control' && surface !== 'partner') return null;
   if (surface === 'partner') {
     if (parts.length === 1) return Object.freeze({ surface, operatorSlug: null, section: 'overview', view: 'overview', publicPath,
-      studioPath: '/studio' + publicPath, canonicalPath: '/partner', legacyPath: null });
+      studioPath: '/admin-app' + publicPath, canonicalPath: '/partner', legacyPath: null });
     if (![2, 3].includes(parts.length) || !isOperatorSlug(parts[1])) return null;
     const operator = parts[1], section = parts[2] ?? 'overview';
     const view = partnerView(section);
     if (!view) return null;
-    return Object.freeze({ surface, operatorSlug: operator, section, view, publicPath, studioPath: '/studio' + publicPath,
+    return Object.freeze({ surface, operatorSlug: operator, section, view, publicPath, studioPath: '/admin-app' + publicPath,
       canonicalPath: workspaceSurfacePath('partner', view, operator), legacyPath: null });
   }
   if (parts.length > 2 || (parts.length === 2 && !parts[1])) return null;
@@ -87,17 +87,17 @@ export function resolveWorkspaceSurfacePath(value) {
   if (!CONTROL_PREVIEW_VIEWS.includes(view)) {
     if (staffTools.has(section)) return Object.freeze({
       surface, operatorSlug: null, section, view: null, publicPath,
-      studioPath: '/studio' + publicPath, canonicalPath: publicPath, legacyPath: null,
+      studioPath: '/admin-app' + publicPath, canonicalPath: publicPath, legacyPath: null,
     });
     return null;
   }
   const canonicalPath = staffTools.has(section) ? publicPath : workspaceSurfacePath('control', view);
-  return Object.freeze({ surface, operatorSlug: null, section, view, publicPath, studioPath: '/studio' + publicPath,
+  return Object.freeze({ surface, operatorSlug: null, section, view, publicPath, studioPath: '/admin-app' + publicPath,
     canonicalPath, legacyPath: null });
 }
 
-// Next may report either the public rewrite or the native /studio route.
+// Next may report either the public rewrite or the native /admin-app route.
 // Hide the internal workspace header even on a partner not-found document.
 export function isPartnerSurfacePath(pathname) {
-  return typeof pathname === 'string' && /^\/(?:studio\/)?partner(?:\/|$)/.test(pathname);
+  return typeof pathname === 'string' && /^\/(?:admin-app\/)?partner(?:\/|$)/.test(pathname);
 }

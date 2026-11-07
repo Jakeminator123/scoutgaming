@@ -57,7 +57,7 @@ test('fixed Neon, Blob and Studio flags ignore stale panel values and are never 
   const {hardcodedNames}=JSON.parse(await readFile(new URL('../../docs/environment-variables.json',import.meta.url),'utf8'));
   assert.ok(hardcodedNames.names.length>0);
   const expected=children(base());
-  for(const value of ['0','','disk','/other','1','blob','/studio']){
+  for(const value of ['0','','disk','/other','1','blob','/admin-app']){
     const env={...base(),...Object.fromEntries(hardcodedNames.names.map(name=>[name,value]))};
     assert.deepEqual(children(env),expected,value);
     for(const name of hardcodedNames.names)assert.equal(Object.hasOwn(children(env).web.env,name),false,name);

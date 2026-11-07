@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { matPassning } from '../pipelines/snabblage/lib/passning.mjs';
-import { planSnabbImport, snabbPassningFits, snabbPassningTargets } from '../../../apps/studio/lib/dealers/snabb-import-plan.mjs';
+import { planSnabbImport, snabbPassningFits, snabbPassningTargets } from '../../../apps/admin/lib/dealers/snabb-import-plan.mjs';
 import { syntheticSnabbDelivery } from '../../../test/fixtures/snabb-delivery.mjs';
 
 // Workerns passning (steget klippkarta): spelmotorns mätning ersätts här av en fake, så provet går utan ffmpeg.

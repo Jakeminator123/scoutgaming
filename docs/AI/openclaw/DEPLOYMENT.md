@@ -21,7 +21,7 @@ identiteter i [START-HERE](../../../START-HERE.md#identiteter).
   kort, saldo och modellens svar.
 - Produkttalets token används av motorn och Director. Vercels serverkod
   för Admins modellhantering använder däremot `OPENCLAW_API_KEY` enligt
-  `apps/studio/lib/openclaw-admin.mjs` och variabelregistret; nyckeln når
+  `apps/admin/lib/openclaw-admin.mjs` och variabelregistret; nyckeln når
   aldrig webbläsaren.
 
 Kedjan: spelmotorn skickar en avgränsad projektion via Director till

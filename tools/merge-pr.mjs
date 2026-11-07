@@ -58,7 +58,7 @@ const CI_PATHS = ['.github/workflows/', '.github/actions/'];
 // The CI job that checks out the PR merge commit; its log names that commit's full SHA.
 export const CI_BASE_JOB = 'changes';
 // Shared roots where a change on main can break a PR that only touches other files in the same root.
-export const PACKAGE_ROOTS = Object.freeze(['services/game/', 'packages/<name>/', 'apps/studio/lib/', 'apps/web/']);
+export const PACKAGE_ROOTS = Object.freeze(['services/game/', 'packages/<name>/', 'apps/admin/lib/', 'apps/web/']);
 const fullSha = value => typeof value === 'string' && /^[a-f0-9]{40}$/.test(value);
 
 export function parseArgs(args) {

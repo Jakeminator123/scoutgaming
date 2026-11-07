@@ -26,8 +26,8 @@ export function hardcodedNames(registry) {
 let parser;
 function sourceParser() {
   if (!parser) {
-    try { parser = createRequire(new URL('../apps/studio/package.json', import.meta.url))('next/dist/compiled/babel/parser'); }
-    catch { throw Error('Environment check requires the locked Studio dependencies: npm --prefix apps/studio ci'); }
+    try { parser = createRequire(new URL('../apps/admin/package.json', import.meta.url))('next/dist/compiled/babel/parser'); }
+    catch { throw Error('Environment check requires the locked Studio dependencies: npm --prefix apps/admin ci'); }
   }
   return parser;
 }

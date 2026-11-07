@@ -275,7 +275,7 @@ def normalize_container(data: bytes, work: Path) -> bytes:
     """Workerns MP4 med samma spår (stream copy, inget omkodas) men en filmklocka som Admins speltidsmätning godtar.
 
     Workerimagens ffmpeg skriver ljudspårets edit-lista avrundad i filmklockan 1000: tkhd blir en tick längre än
-    edit-listan, och Admins Mät speltid (apps/studio/lib/mp4-media-timing.mjs) nekar klippet med
+    edit-listan, och Admins Mät speltid (apps/admin/lib/mp4-media-timing.mjs) nekar klippet med
     studio_media_timing_unsupported (Veras placebets 6 nov: tkhd 2042 mot edit 2041). Med filmklockan 48 000
     (ljudets egen takt, och 1/24 s = 2 000 tick) blir båda spårens längder exakta. Rutor, ljudsampel, spår-ID
     och tidsstämplar är oförändrade; bara behållarens rubriker skrivs om, så SHA-256 ändras och deklarationen

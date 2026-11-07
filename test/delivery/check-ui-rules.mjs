@@ -14,7 +14,7 @@ const lines = warnings => warnings.map(warning => [warning.category, warning.lin
 test('every rule the check reads has a register entry, and every warning has file, line, category and detail', async () => {
   assert.deepEqual(UI_RULES.map(rule => rule.id), ['R1', 'R2', 'R3', 'R4', 'G1', 'G6']);
   for (const rule of UI_RULES) assert.ok(rule.rule && rule.reads, rule.id);
-  const files = { 'apps/studio/client/admin/x.tsx': 'export function X(){return <><Button variant="primary"/>\n<Button variant="primary"/></>;}' };
+  const files = { 'apps/admin/client/admin/x.tsx': 'export function X(){return <><Button variant="primary"/>\n<Button variant="primary"/></>;}' };
   const result = await checkUiRules({ files: Object.keys(files), read: path => files[path], load: async () => ({}) });
   assert.equal(result.schemaVersion, 1);
   assert.ok(result.warnings.length > 0);

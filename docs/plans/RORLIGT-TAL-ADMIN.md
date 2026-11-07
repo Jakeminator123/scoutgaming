@@ -80,7 +80,7 @@ Varje implementations-PR uppdaterar de sakguider som dess beteende ändrar:
 
 | Ändring | Beständig dokumentation |
 | --- | --- |
-| Skapa, granska och använda talklipp | [Admins användarguide](../../apps/studio/docs/README.md) och Admins Hjälp |
+| Skapa, granska och använda talklipp | [Admins användarguide](../../apps/admin/docs/README.md) och Admins Hjälp |
 | Bildrutor, ljud, tagningar och bankidentitet | [PRESENTATION-RUNTIME](../media/PRESENTATION-RUNTIME.md) |
 | Bankberedning, GPU och endpointanslutning | [PAOW-BANK-KORNING](../media/PAOW-BANK-KORNING.md) samt berörda worker-README; gör körbeskrivningen generell när implementationen är generell |
 | Miljövariabler | [ENVIRONMENT-VARIABLES](../operations/ENVIRONMENT-VARIABLES.md) och [JSON-registret](../environment-variables.json), bara namn och betydelse |

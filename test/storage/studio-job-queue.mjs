@@ -16,7 +16,7 @@ import { planStudioMigrations, applyStudioMigrations } from '../../ops/neon-stud
 import { createStudioRepository } from '../../packages/studio-registry/server/document-repository.mjs';
 import { validateStudioJobRequest } from '../../packages/studio-registry/server/studio-jobs-contract.mjs';
 import { snabbChainView, snabbContinuation, snabbPlanPayload } from '../../packages/studio-registry/server/snabb-chain.mjs';
-import { createStudioJobStore } from '../../apps/studio/lib/studio-jobs-store.mjs';
+import { createStudioJobStore } from '../../apps/admin/lib/studio-jobs-store.mjs';
 import { createStudioJobQueue } from '../../services/studio-worker/lib/queue.mjs';
 import { WORKER_ROLES, assertWorkerRole } from '../../services/studio-worker/lib/config.mjs';
 

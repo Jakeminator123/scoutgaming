@@ -4,7 +4,7 @@
 // finns här, så en äldre worker lämnar en ny typ köad.
 //   echo        gratis rökprov för kedjan
 //   snabblage   snabbläget, ett steg per jobb (adapter runt pipelines/snabblage, källan i dess SOURCE.md)
-//   snabb       snabbjobbet (/skapa/snabb): en dealer ur foto och/eller beskrivning, en kedja med ett steg per jobb
+//   snabb       snabbjobbet (/studio/snabb): en dealer ur foto och/eller beskrivning, en kedja med ett steg per jobb
 // Senare typer enligt motorkärnans plan (docs/plans/MOTORKARNA.md, steg 12): klippmätning och lobbymedia.
 import { createStudioJobBlob } from '../../../packages/studio-registry/server/studio-job-blob.mjs';
 import { createBankReader } from '../lib/bank.mjs';

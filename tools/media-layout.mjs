@@ -6,12 +6,12 @@ export {validateMediaLayout,validateMediaAliases} from '../packages/studio-regis
 export const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 // readMediaLayout läser media/layout.json ur en checkout och är till för lokala verktyg och
 // prov. Modulen läser ingen fil när den importeras; läsningen sker först vid ett anrop. Studios
-// Vercel-bundle saknar filen (outputFileTracingExcludes i apps/studio/next.config.mjs), men dit
+// Vercel-bundle saknar filen (outputFileTracingExcludes i apps/admin/next.config.mjs), men dit
 // når inget: Studios nativa medievägar skickar alltid Neons runtimeCatalog
-// (packages/studio-registry/server/media-runtime.mjs, apps/studio/lib/studio-media-deletion.mjs),
+// (packages/studio-registry/server/media-runtime.mjs, apps/admin/lib/studio-media-deletion.mjs),
 // och resolveMediaPath tål en saknad fil (ENOENT). Legacy-klippinventeringen är avvecklad.
 // Verifieras av
-// apps/studio/test/media/registry/media-layout-bundle.test.mjs; lägg ingen läsning på modulnivå och ingen ny
+// apps/admin/test/media/registry/media-layout-bundle.test.mjs; lägg ingen läsning på modulnivå och ingen ny
 // Studio-anropare utan runtimeCatalog.
 const cache = new Map();
 export function readMediaLayout(root = repositoryRoot) {

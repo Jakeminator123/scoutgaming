@@ -1,4 +1,4 @@
-// Jobbtypen snabb: ett steg i ett snabbjobb (/skapa/snabb), en dealer ur ett foto och/eller en beskrivning.
+// Jobbtypen snabb: ett steg i ett snabbjobb (/studio/snabb), en dealer ur ett foto och/eller en beskrivning.
 // Studio köar kedjan (packages/studio-registry/server/snabb-chain.mjs) och kön kör stegen i ordning
 // (lib/queue.mjs: ett jobb hämtas först när jobbet i `efter` har lyckats). Stegen kör snabblägets bibliotek
 // genom samma stegprocess och förutsättningar som jobbtypen snabblage (createStepRunner i kinds/snabblage.mjs):
@@ -11,7 +11,7 @@
 //   klippkarta  klippkartan utan scenens material, klippens passning mot grundloopen (passning.json, samma mätning som
 //               Admins Mät passning), lobbybild och lobbyloop ur grundloopen (lobbymedia.json, spelmotorns härledning)
 //               och leveransen till jobbets mapp (JSON, lobbyfilerna och klippen som <sha256>.mp4)
-//   import      dealern i Admin: workern anropar Admins importväg (POST /studio/api/jobs/<id>/import, Bearer
+//   import      dealern i Admin: workern anropar Admins importväg (POST /admin-app/api/jobs/<id>/import, Bearer
 //               STUDIO_WORKER_ADMIN_TOKEN) tills den svarar done; Admin-servern gör importen med sina egna funktioner
 //
 // Provläget (payload.prov) kör samma kedja utan att något betalt skickas: planen på riktigt, porträttet och dealern
@@ -26,7 +26,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { studioJobBlobKey } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
 import { SNABB_BETALDA, SNABB_PLAN_SCHEMA } from '../../../packages/studio-registry/server/snabb-chain.mjs';
 import { REQUIREMENTS, REQUIREMENT_TEXT, STANDARD_FILMBANK, createStepRunner, failure } from './snabblage.mjs';
-import { SNABB_LOBBY_JSON, SNABB_LOBBY_SCHEMA, SNABB_PASSNING_JSON, planSnabbImport, snabbImportPreflight, snabbLobbyArtifact } from '../../../apps/studio/lib/dealers/snabb-import-plan.mjs';
+import { SNABB_LOBBY_JSON, SNABB_LOBBY_SCHEMA, SNABB_PASSNING_JSON, planSnabbImport, snabbImportPreflight, snabbLobbyArtifact } from '../../../apps/admin/lib/dealers/snabb-import-plan.mjs';
 import { deriveLobbyMediaFiles } from '../../../packages/presentation/server/lobby-media-derivation.mjs';
 import { matPassning } from '../pipelines/snabblage/lib/passning.mjs';
 import { snabbStepState, stepReservation } from './snabb-cap.mjs';
@@ -47,8 +47,15 @@ export const SNABB_TID = Object.freeze({ riktig: { min: 40, max: 75 }, prov: { m
 const LABEL = Object.freeze({ plan: 'Plan och kostnad', portratt: 'Porträtt', dealer: 'Dealerns klipp', klippkarta: 'Klippkarta och leverans' });
 const TEXT = Object.freeze({ runway: 'Runway-nyckeln (RUNWAY_API_KEY) i jobbtjänsten', bank: `filmbanken croupier/bank/${STANDARD_FILMBANK}/ (Standard 2)`,
   admin: 'Importen till Admin: STUDIO_WORKER_ADMIN_TOKEN och CROUPIER_PUBLIC_ORIGIN i jobbtjänsten (nyckeln också i Admin)' });
-/** Importvägen i Admin för ett jobb (apps/studio/lib/snabb-import-route.mjs). */
-export const snabbImportUrl = (origin, jobId) => `${origin}/studio/api/jobs/${jobId}/import`;
+/** Importvägen i Admin för ett jobb (apps/admin/lib/snabb-import-route.mjs) på Admins montering /admin-app sedan 2026-11-07. */
+export const snabbImportUrl = (origin, jobId) => `${origin}/admin-app/api/jobs/${jobId}/import`;
+/**
+ * Samma väg på Admins gamla API-adress. vercel.json skriver om /studio/api/<rest> till Admin (ingen omdirigering),
+ * och före Vercel-deployen av adressbytet var den Admins egen basväg: den svarar alltså både före och efter.
+ * Workern byter hit bara när stegets första svar är en 404 utan JSON (webbens catch-all: Vercel har ännu inte
+ * /admin-app). Admins importväg svarar alltid JSON, så en 404 från den är ett fel och byter aldrig adress.
+ */
+export const snabbLegacyImportUrl = (origin, jobId) => `${origin}/studio/api/jobs/${jobId}/import`;
 const IMPORT_TEXT = Object.freeze({ dealer: 'Dealern skapas', clips: 'Klippen läggs in', timing: 'Speltiden mäts', bindings: 'Facken, landningarna och vilan ställs in',
   fit: 'Den uppmätta passningen sparas', lobby: 'Lobbymedia sparas', klar: 'Klart' });
 /** Ett anrop till Admins import får som mest så här lång tid (Admin arbetar 45 s per anrop). */
@@ -382,7 +389,7 @@ export function createSnabbKind({ jobBlob = null, chainJobs = null, stepState = 
       return { summary: `Provläge: ${p.etikett} läggs inte in i Admin; importen hoppades över.` };
     }
     if (!origin || !token) throw failure('snabb_import_nyckel_saknas', 'STUDIO_WORKER_ADMIN_TOKEN och CROUPIER_PUBLIC_ORIGIN måste vara satta i jobbtjänsten, och nyckeln i Admin');
-    const url = snabbImportUrl(origin, job.id);
+    let url = snabbImportUrl(origin, job.id), answered = false;
     let last = null, phase = null, retries = 0;
     await journal.step('import', 'Till Admin', async () => {
       for (let call = 1; call <= IMPORT_CALLS && !last?.done; call += 1) {
@@ -393,6 +400,15 @@ export function createSnabbKind({ jobBlob = null, chainJobs = null, stepState = 
             body: '{}', redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(IMPORT_CALL_MS)]) });
           body = await response.json().catch(() => null);
         } catch (error) { if (signal.aborted) throw error; }
+        // Vercel har ännu inte /admin-app (stegets första svar är webbens 404 utan JSON): samma anrop direkt på den
+        // gamla adressen. Bara det första svaret avgör; därefter är varje 404 Admins egen.
+        const first = response !== null && !answered;
+        if (response) answered = true;
+        if (first && response.status === 404 && body === null) {
+          url = snabbLegacyImportUrl(origin, job.id); call -= 1;
+          await journal.note('Till Admin: /admin-app svarar inte ännu (Vercel), importen går via den gamla adressen /studio/api.');
+          continue;
+        }
         // Nätet, en omstart av Admin eller en tidsgräns: samma anrop igen efter en stund (importen är idempotent).
         // studio_snabb_import_retry: ett lås, en upptagen mätning eller en samtidig skrivning i Admin.
         const transient = !response || [502, 504].includes(response.status) || body?.error === 'studio_snabb_import_retry'

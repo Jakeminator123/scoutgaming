@@ -36,14 +36,14 @@ __pycache__/
 *.tsbuildinfo
 *.log
 
-# Studio build output (apps/studio/tools/prepare-*.mjs); never source. The
+# Studio build output (apps/admin/tools/prepare-*.mjs); never source. The
 # Scoutguide bundle lands in public/assistant/ so one line covers it.
-/apps/studio/preview-build/
-/apps/studio/design-preview-build/
-/apps/studio/public/assistant/
+/apps/admin/preview-build/
+/apps/admin/design-preview-build/
+/apps/admin/public/assistant/
 # Local Studio data: private migration receipts, local videos and
 # private platform files.
-/apps/studio/data/
+/apps/admin/data/
 
 # Web build output. apps/web/tools/prepare-platform-ui.mjs writes the player UI
 # into public/ (Next serves it at the site root, so it cannot move) and into

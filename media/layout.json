@@ -72,49 +72,49 @@
       "publicUrl": "/sfx/ambience.mp3"
     },
     {
-      "legacyPath": "apps/studio/client/lobby/public/images/lobby/detail-chips.png",
+      "legacyPath": "apps/admin/client/lobby/public/images/lobby/detail-chips.png",
       "path": "site/runtime/lobby/images/lobby/detail-chips.png",
       "size": 1480840,
       "sha256": "59ca96366ae6d176b23a9a66723225ee3e8b74ca00e21a5dd810133ed76595d9",
       "access": "public"
     },
     {
-      "legacyPath": "apps/studio/client/lobby/public/images/lobby/hero-end.png",
+      "legacyPath": "apps/admin/client/lobby/public/images/lobby/hero-end.png",
       "path": "site/runtime/lobby/images/lobby/hero-end.png",
       "size": 1623044,
       "sha256": "bb80aae1c6c8a4ae3b68b536e37bb1820f7218b95d818fbd7018eb33fb94d245",
       "access": "public"
     },
     {
-      "legacyPath": "apps/studio/client/lobby/public/images/lobby/hero-table.png",
+      "legacyPath": "apps/admin/client/lobby/public/images/lobby/hero-table.png",
       "path": "site/runtime/lobby/images/lobby/hero-table.png",
       "size": 1413905,
       "sha256": "d3f69ee8cf6a470c71679711c922c55d465cbc2a58669fd8b69c19ff33cc9898",
       "access": "public"
     },
     {
-      "legacyPath": "apps/studio/client/lobby/public/images/lobby/room-loungen.png",
+      "legacyPath": "apps/admin/client/lobby/public/images/lobby/room-loungen.png",
       "path": "site/runtime/lobby/images/lobby/room-loungen.png",
       "size": 1646529,
       "sha256": "c29f9938a2d286989b229806eed39c1499f0f6c79fff5fd9f2900b56934a3c7b",
       "access": "public"
     },
     {
-      "legacyPath": "apps/studio/client/lobby/public/images/lobby/room-salongen.png",
+      "legacyPath": "apps/admin/client/lobby/public/images/lobby/room-salongen.png",
       "path": "site/runtime/lobby/images/lobby/room-salongen.png",
       "size": 1615140,
       "sha256": "381beee90e0ffe11e918f133661ab2bf1b9afc8082486c6c9f36793d62bcd78e",
       "access": "public"
     },
     {
-      "legacyPath": "apps/studio/client/lobby/public/images/lobby/room-studion.png",
+      "legacyPath": "apps/admin/client/lobby/public/images/lobby/room-studion.png",
       "path": "site/runtime/lobby/images/lobby/room-studion.png",
       "size": 1612301,
       "sha256": "ee0e69af69cd29c5b9f37dea67dfc680c82776558ca7df045825a93f7e45a260",
       "access": "public"
     },
     {
-      "legacyPath": "apps/studio/client/lobby/public/videos/hero-end.mp4",
+      "legacyPath": "apps/admin/client/lobby/public/videos/hero-end.mp4",
       "path": "site/runtime/lobby/videos/hero-end.mp4",
       "size": 6441517,
       "sha256": "bd46a515007e438e4ae5ed28176c2217a9ce902733cd0df44c8bb014fd05b015",

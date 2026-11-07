@@ -1,4 +1,4 @@
-// Jobbtypen snabb (snabbjobbet, /skapa/snabb): kontraktet för stegens payload, kedjans vy och fortsättning
+// Jobbtypen snabb (snabbjobbet, /studio/snabb): kontraktet för stegens payload, kedjans vy och fortsättning
 // (packages/studio-registry/server/snabb-chain.mjs) och stegen i workern (kinds/snabb.mjs): planen kör bibliotekets
 // plan på riktigt med fotot ur planjobbets mapp, ett betalt steg nekas över kostnadstaket innan något körs, och
 // provläget kör kedjan utan att något betalt skickas. Köns ordning (efter) provas i test/storage/studio-job-queue.mjs.
@@ -304,7 +304,7 @@ test('the import step calls Admin with the server key until done, retries a drop
   const { calls: journal, result } = run(kind, step, { env });
   assert.equal((await result).summary, 'Anna finns i Admin.');
   assert.equal(calls.length, 4);
-  assert.ok(calls.every(call => call.url === `https://www.example.invalid/studio/api/jobs/${K}/import` && call.init.method === 'POST'
+  assert.ok(calls.every(call => call.url === `https://www.example.invalid/admin-app/api/jobs/${K}/import` && call.init.method === 'POST'
     && call.init.headers.authorization === `Bearer ${'k'.repeat(40)}` && call.init.redirect === 'error'));
   assert.deepEqual(journal.steps, ['import']);
   assert.deepEqual(journal.notes, ['Till Admin: Klippen läggs in.', 'Till Admin: Speltiden mäts.', 'Till Admin: Klart.', 'Till Admin: Lobbymedia härleds senare.']);
@@ -319,6 +319,47 @@ test('the import step calls Admin with the server key until done, retries a drop
   await assert.rejects(run(kind, step, { env }).result, error => error.code === 'snabb_import_misslyckades' && /saknar talfack\. \(leverans\)/.test(error.detail));
   replies.push([503, { error: 'studio_snabb_import_unconfigured', detail: 'STUDIO_WORKER_ADMIN_TOKEN saknas i Admin.' }]);
   await assert.rejects(run(kind, step, { env }).result, error => error.code === 'snabb_import_nyckel_saknas' && /saknas i Admin/.test(error.detail));
+  // Admins egen 404 (okänt jobb) är ett fel, ingen anledning att byta adress.
+  calls.length = 0;
+  replies.push([404, { error: 'studio_job_not_found' }]);
+  await assert.rejects(run(kind, step, { env }).result, error => error.code === 'snabb_import_misslyckades' && /studio_job_not_found/.test(error.detail));
+  assert.equal(calls.length, 1);
+  // Också en 404 med JSON utan studio_-kod är Admins (importvägen svarar alltid JSON): ett fel, ingen ny adress.
+  calls.length = 0;
+  replies.push([404, { error: 'not found' }]);
+  await assert.rejects(run(kind, step, { env }).result, error => error.code === 'snabb_import_misslyckades');
+  assert.deepEqual(calls.map(call => new URL(call.url).pathname), [`/admin-app/api/jobs/${K}/import`]);
+});
+
+test('a worker deployed before Vercel has /admin-app falls back to the old address /studio/api on the first non-JSON 404 only, without a redirect', async () => {
+  const calls = [];
+  // Webbens catch-all svarar 404 med HTML (inget Admin-fel); den gamla adressen svarar som Admin.
+  const fetchImpl = async (url, init) => {
+    calls.push({ url, init });
+    if (url.includes('/admin-app/api/')) return new Response('<!doctype html><title>404</title>', { status: 404, headers: { 'content-type': 'text/html' } });
+    return new Response(JSON.stringify({ done: true, phase: 'klar', summary: 'Anna finns i Admin.' }), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  const kind = createSnabbKind({ roots: defaultRoots({ state: await mkdtemp(join(tmpdir(), 'snabb-import-legacy-')) }), checks: {}, fetchImpl, retryMs: 1 });
+  const env = { STUDIO_WORKER_ADMIN_TOKEN: 'k'.repeat(40), CROUPIER_PUBLIC_ORIGIN: 'https://www.example.invalid' };
+  const step = { kedja: K, nr: 5, efter: randomUUID(), steg: 'import', namn: 'anna', etikett: 'Anna', prov: false, tak: 1867 };
+  const { calls: journal, result } = run(kind, step, { env });
+  assert.equal((await result).summary, 'Anna finns i Admin.');
+  assert.deepEqual(calls.map(call => call.url), [`https://www.example.invalid/admin-app/api/jobs/${K}/import`, `https://www.example.invalid/studio/api/jobs/${K}/import`]);
+  assert.ok(calls.every(call => call.init.redirect === 'error' && call.init.method === 'POST'));
+  assert.ok(journal.notes.includes('Till Admin: /admin-app svarar inte ännu (Vercel), importen går via den gamla adressen /studio/api.'), journal.notes.join(' | '));
+  // Svarar också den gamla adressen 404 utan Admins fel blir det ett fel, inte en loop.
+  calls.length = 0;
+  const lost = createSnabbKind({ roots: defaultRoots({ state: await mkdtemp(join(tmpdir(), 'snabb-import-lost-')) }), checks: {},
+    fetchImpl: async (url, init) => { calls.push({ url, init }); return new Response('nope', { status: 404 }); }, retryMs: 1 });
+  await assert.rejects(run(lost, step, { env }).result, error => error.code === 'snabb_import_misslyckades' && /404/.test(error.detail));
+  assert.equal(calls.length, 2);
+  // En 404 utan JSON efter stegets första svar byter inte adress: importen har redan svarat, felet är verkligt.
+  calls.length = 0;
+  const answers = [[200, JSON.stringify({ done: false, phase: 'clips' })], [404, '<!doctype html>']];
+  const later = createSnabbKind({ roots: defaultRoots({ state: await mkdtemp(join(tmpdir(), 'snabb-import-later-')) }), checks: {},
+    fetchImpl: async (url, init) => { calls.push({ url, init }); const [status, text] = answers.shift(); return new Response(text, { status }); }, retryMs: 1 });
+  await assert.rejects(run(later, step, { env }).result, error => error.code === 'snabb_import_misslyckades' && /404/.test(error.detail));
+  assert.deepEqual(calls.map(call => new URL(call.url).pathname), [`/admin-app/api/jobs/${K}/import`, `/admin-app/api/jobs/${K}/import`]);
 });
 
 test('the worker reads the import key and origin only into the kinds environment, never into a library step', async () => {
@@ -332,7 +373,7 @@ test('the worker reads the import key and origin only into the kinds environment
 });
 
 test('the plan tries what the import requires before anything paid, from the import\'s own list', async () => {
-  const { snabbImportPreflight } = await import('../../../apps/studio/lib/dealers/snabb-import-plan.mjs');
+  const { snabbImportPreflight } = await import('../../../apps/admin/lib/dealers/snabb-import-plan.mjs');
   const library = { indata: { gest: true, beteenden: ['blinkar', 'kliar-huvud'], vilaCykler: 3 }, steg: [{ id: 'portratt' }, { id: 'dealer' }] };
   assert.deepEqual(snabbImportPreflight({ dealer: { id: 'anna', label: 'Anna' }, libraryPlan: library }), []);
   const problems = snabbImportPreflight({ dealer: { id: 'vera', label: 'Vera' }, libraryPlan: { indata: { gest: false, beteenden: Array(500).fill('x'), vilaCykler: 0 }, steg: [] } });

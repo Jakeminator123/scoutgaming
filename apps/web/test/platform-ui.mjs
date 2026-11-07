@@ -23,7 +23,7 @@ const config = platformConfiguration(env);
 const webMediaUrls = ['/about/scout-lounge.png','/about/scout-lounge.mp4','/videos/ai-casino-demo.mp4','/videos/fantasy-card.mp4'];
 
 // The web build installs only apps/web, so this file loads only web's own proxy; Studio's
-// proxy is covered by apps/studio/test/access/studio-proxy-ingress.test.mjs.
+// proxy is covered by apps/admin/test/access/studio-proxy-ingress.test.mjs.
 test('the real web Next ingress function forwards only the original roulette validator',async()=>{
   const require=createRequire(new URL('../package.json',import.meta.url));
   const {transformSync}=require('esbuild');
@@ -240,24 +240,24 @@ test('unified Studio configuration needs no second UI origin and retains distinc
 
 test('generated workspace chunks allow encoded bracket folders without widening encoded route access', () => {
   for (const folder of ['partner/%5B%5B...path%5D%5D', 'admin/companies/%5Bid%5D', 'admin/companies/%5Bid%5D/team', 'admin/dealers/%5Bid%5D', 'admin/dealers/%5Bid%5D/rost', 'admin/dealers/%5Bid%5D/karta']) {
-    const path = `/studio/_next/static/chunks/app/${folder}/page-99ec07720d222a1e.js`;
+    const path = `/admin-app/_next/static/chunks/app/${folder}/page-99ec07720d222a1e.js`;
     assert.deepEqual(platformRoute(new URL(path + '?dpl=fixture', config.publicOrigin), config),
       {kind:'studio', destination:config.labUiOrigin + path + '?dpl=fixture'});
     assert.equal(backendPlatformPath(path), false);
   }
   for (const path of [
-    '/studio/_next/static/chunks/app/partner/%255B%255B...path%255D%255D/page-a1.js',
-    '/studio/_next/static/chunks/app/partner/%5B%5B...path%5D%5D%2Fpage-a1.js',
-    '/studio/_next/static/chunks/app/partner/%5B%5B...path%5D%5D/page-a1.js/extra',
-    '/studio/_next/static/chunks/app/other/%5B%5B...path%5D%5D/page-a1.js',
-    '/studio/_next/static/chunks/app/partner/%5B%5B...path%5D%5D/page-a1.html',
-    '/studio/api/%61dmin/users', '/partner/demo-north/%74eam',
-    '/studio/_next/static/chunks/app/control/%5B%5B...path%5D%5D/page-a1.js',
-    '/studio/_next/static/chunks/app/admin/%5B%5B...path%5D%5D/page-a1.js',
-    '/studio/_next/static/chunks/app/admin/%255Bid%255D/page-a1.js',
-    '/studio/_next/static/chunks/app/admin/%5Bid%5D%2Fpage-a1.js',
-    '/studio/_next/static/chunks/app/admin/%5Bid%5D/page-a1.html',
-    '/studio/_next/static/chunks/app/admin/%5B..%2F..%5D/page-a1.js',
+    '/admin-app/_next/static/chunks/app/partner/%255B%255B...path%255D%255D/page-a1.js',
+    '/admin-app/_next/static/chunks/app/partner/%5B%5B...path%5D%5D%2Fpage-a1.js',
+    '/admin-app/_next/static/chunks/app/partner/%5B%5B...path%5D%5D/page-a1.js/extra',
+    '/admin-app/_next/static/chunks/app/other/%5B%5B...path%5D%5D/page-a1.js',
+    '/admin-app/_next/static/chunks/app/partner/%5B%5B...path%5D%5D/page-a1.html',
+    '/admin-app/api/%61dmin/users', '/partner/demo-north/%74eam',
+    '/admin-app/_next/static/chunks/app/control/%5B%5B...path%5D%5D/page-a1.js',
+    '/admin-app/_next/static/chunks/app/admin/%5B%5B...path%5D%5D/page-a1.js',
+    '/admin-app/_next/static/chunks/app/admin/%255Bid%255D/page-a1.js',
+    '/admin-app/_next/static/chunks/app/admin/%5Bid%5D%2Fpage-a1.js',
+    '/admin-app/_next/static/chunks/app/admin/%5Bid%5D/page-a1.html',
+    '/admin-app/_next/static/chunks/app/admin/%5B..%2F..%5D/page-a1.js',
   ]) assert.equal(platformRoute(new URL(path, config.publicOrigin), config).kind, 'reject', path);
 });
 
@@ -276,7 +276,7 @@ test('unknown document paths cannot create customer or API aliases', () => {
     assert.equal(backendPlatformPath(path), false, path);
   }
   assert.equal(platformRoute(new URL('/partner/demo-north/%74eam', native.publicOrigin), native).kind, 'reject');
-  for (const path of ['/studio/api/admin/users', '/studio/api/partner-preview', '/studio/partner', '/studio/admin']) {
+  for (const path of ['/admin-app/api/admin/users', '/admin-app/api/partner-preview', '/admin-app/partner', '/admin-app/admin']) {
     assert.equal(platformRoute(new URL(path, native.publicOrigin), native).kind, 'studio', path);
   }
 });
@@ -455,10 +455,10 @@ test('lobby operator survives into the engine proxy, also on a partner launch; o
 
 test('native Studio routes use the Vercel data writer while game commands stay on Render', () => {
   const native = platformConfiguration({...env,});
-  for (const path of ['/studio/api/project','/studio/api/videos','/studio/api/videos/upload','/studio/api/videos/classify','/studio/api/videos/one']) {
+  for (const path of ['/admin-app/api/project','/admin-app/api/videos','/admin-app/api/videos/upload','/admin-app/api/videos/classify','/admin-app/api/videos/one']) {
     assert.equal(platformRoute(new URL(path,native.publicOrigin),native).kind,'studio',path);
   }
-  assert.equal(platformRoute(new URL('/studio/api/social/profile',native.publicOrigin),native).kind,'backend');
+  assert.equal(platformRoute(new URL('/admin-app/api/social/profile',native.publicOrigin),native).kind,'backend');
   for (const path of ['/api/studio-game/command','/api/table','/api/presentation/config']) assert.equal(platformRoute(new URL(path,native.publicOrigin),native).kind,'backend',path);
   assert.equal(backendPlatformPath('/api/studio-game/commands'),false);
 });
@@ -493,7 +493,7 @@ test('platform routes preserve exact backend boundaries, public origin and query
     assert.equal(platformRoute(new URL(path + '?requestId=a%20b', config.publicOrigin), config).kind, 'backend');
   }
   // Native Admin is fixed: Studio's own media API stays in Studio.
-  assert.equal(platformRoute(new URL('/studio/api/videos/id?requestId=a%20b', config.publicOrigin), config).kind, 'studio');
+  assert.equal(platformRoute(new URL('/admin-app/api/videos/id?requestId=a%20b', config.publicOrigin), config).kind, 'studio');
   // The retired Admin-to-player handoff and BO config have no backend ingress.
   for (const path of ['/api/bo/speech-qa', '/api/bo/config', `/api/bo/game-login?state=${'a'.repeat(64)}`, `/api/bo/lab-login?state=${'a'.repeat(64)}`]) {
     assert.equal(backendPlatformPath(new URL(path, config.publicOrigin).pathname), false, path);
@@ -505,8 +505,8 @@ test('platform routes preserve exact backend boundaries, public origin and query
     assert.equal(route.destination, config.publicOrigin + PLATFORM_SOCKET_ENDPOINTS[path]);
     assert.equal(platformRoute(new URL(PLATFORM_SOCKET_ENDPOINTS[path], config.publicOrigin), config).kind, 'reject');
   }
-  for (const path of ['/api/auth/lab/check', '/api/auth/access', '/__vercel/lab/session', '/api/internal', '/studio/api/unknown', '/studio/api/original-media', '/studio/api/original-media/player', '/api/bo/login', '/api/bo/users', '/api/bo/users/role', '/api/bo/%75sers', '/studio/api/../project', '//api/bo/users']) assert.equal(backendPlatformPath(path), false, path);
-  assert.equal(platformRoute(new URL('/studio/activity', config.publicOrigin), config).kind, 'studio');
+  for (const path of ['/api/auth/lab/check', '/api/auth/access', '/__vercel/lab/session', '/api/internal', '/admin-app/api/unknown', '/admin-app/api/original-media', '/admin-app/api/original-media/player', '/api/bo/login', '/api/bo/users', '/api/bo/users/role', '/api/bo/%75sers', '/admin-app/api/../project', '//api/bo/users']) assert.equal(backendPlatformPath(path), false, path);
+  assert.equal(platformRoute(new URL('/admin-app/activity', config.publicOrigin), config).kind, 'studio');
   // A bare start is a lobby entry (canonical game entry is fixed); a room start is the frontend route.
   assert.equal(platformRoute(new URL('/game', config.publicOrigin), config).kind, 'redirect');
   assert.equal(platformRoute(new URL('/game?operator=sg-test&table=room-1', config.publicOrigin), config).kind, 'frontend');
@@ -692,8 +692,8 @@ test('actual Next proxy disables rewrite caching for backend and authenticated S
   const previous = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]));
   Object.assign(process.env, env);
   try {
-    for (const path of ['/api/table', '/studio/api/project', '/studio/activity', '/api/presentation/select']) {
-      const studio = path.startsWith('/studio/');
+    for (const path of ['/api/table', '/admin-app/api/project', '/admin-app/activity', '/api/presentation/select']) {
+      const studio = path.startsWith('/admin-app/');
       const response = module.exports.proxy(new NextRequest(config.publicOrigin + path));
       assert.equal(response.headers.get('x-vercel-enable-rewrite-caching'), '0', path);
       assert.equal(response.headers.get('cdn-cache-control'), 'no-store', path);
@@ -738,7 +738,7 @@ test('actual Next proxy disables rewrite caching for backend and authenticated S
       const response = module.exports.proxy(new NextRequest(config.publicOrigin + path + '?_rsc=fixture', {headers:{
         cookie:'bo_session=isolated-admin-fixture', rsc:'1', 'x-croupier-vercel-secret':'spoof', 'x-croupier-lab-authorized':'spoof',
       }}));
-      assert.equal(response.headers.get('x-middleware-rewrite'), config.labUiOrigin + '/studio' + path + '?_rsc=fixture');
+      assert.equal(response.headers.get('x-middleware-rewrite'), config.labUiOrigin + '/admin-app' + path + '?_rsc=fixture');
       assert.equal(response.headers.get('x-middleware-request-cookie'), 'bo_session=isolated-admin-fixture');
       assert.equal(response.headers.get('x-middleware-request-rsc'), '1');
       assert.equal(response.headers.get('x-middleware-request-x-croupier-vercel-secret'), null);
@@ -903,7 +903,7 @@ test('anonymous room preview proxy has exact descriptor/media paths without a ge
 
 test('retired camera, transcription, Probe and full-file speech paths have no backend ingress; chat memory keeps its session',()=>{
   for(const path of ['/api/dealer/observation','/api/dealer/transcription','/api/astrid/observation','/api/astrid/transcription','/api/probe','/api/probe/presence','/api/probe/forget',
-    `/api/generated-speech/${'a'.repeat(32)}/audio`,`/studio/api/generated-speech/${'a'.repeat(32)}/video`]) {
+    `/api/generated-speech/${'a'.repeat(32)}/audio`,`/admin-app/api/generated-speech/${'a'.repeat(32)}/video`]) {
     assert.equal(backendPlatformPath(path),false,path);
     assert.notEqual(platformRoute(new URL(config.publicOrigin+path+'?dealer=vera-v1'),config).kind,'backend',path);
   }

@@ -98,7 +98,11 @@ test('the four public web media reads allow anonymous crawlers only through auth
 test('old Render document bookmarks redirect to canonical UI without forwarding credentials or accepting APIs', () => {
   const direct=url=>({url,method:'GET',headers:{host:'isolated.onrender.com'}});
   assert.equal(vercelIngressRequest(direct('/blackjack?dealer=astrid&presentation=local&launch=private&token=secret'),ingress).redirect,'https://preview.example.test/game?dealer=astrid&presentation=local');
-  assert.equal(vercelIngressRequest(direct('/studio/activity'),ingress).redirect,'https://preview.example.test/studio/activity');
+  // Admin's mount before 2026-11-07 leads to Admin's mount, never to Studio on /studio.
+  assert.equal(vercelIngressRequest(direct('/studio/activity'),ingress).redirect,'https://preview.example.test/admin-app/activity');
+  assert.equal(vercelIngressRequest(direct('/studio/administration'),ingress).redirect,'https://preview.example.test/admin-app/administration');
+  // /studio is Studio on both hosts since 2026-11-07.
+  for(const path of ['/studio','/studio/'])assert.equal(vercelIngressRequest(direct(path),ingress).redirect,'https://preview.example.test/studio',path);
   assert.equal(vercelIngressRequest(direct('/v2?dealer=amira&rehearsal=1'),ingress).redirect,'https://preview.example.test/v2?dealer=amira&rehearsal=1');
   assert.equal(vercelIngressRequest(direct('/casino.html?dealer=astrid&rehearsal=1&operator=sg-test'),ingress).redirect,'https://preview.example.test/play?dealer=astrid&rehearsal=1');
   for(const path of ['/bo','/bo/','/bo/index.html'])assert.equal(vercelIngressRequest(direct(`${path}?token=secret`),ingress).redirect,'https://preview.example.test/admin/system?flik=drift');
@@ -107,6 +111,7 @@ test('old Render document bookmarks redirect to canonical UI without forwarding 
   for(const path of ['/studio-astrid','/studio-lissabon'])assert.equal(vercelIngressRequest(direct(`${path}?dealer=amira`),ingress).accepted,false,path);
   const state='a'.repeat(64),token='b'.repeat(43);
   for(const kind of ['game','lab'])assert.equal(vercelIngressRequest(direct(`/bo/login.html?returnTo=${encodeURIComponent(`/api/bo/${kind}-login?state=${state}`)}&token=secret`),ingress).redirect,'https://preview.example.test/admin/login');
+  // A pass-through allowlist: Admin's login maps the old spellings once (studioLoginReturnTo).
   for(const path of ['/studio','/studio/administration','/control','/control/administration'])assert.equal(vercelIngressRequest(direct(`/bo/login.html?returnTo=${encodeURIComponent(path)}`),ingress).redirect,`https://preview.example.test/admin/login?returnTo=${encodeURIComponent(path)}`);
   assert.equal(vercelIngressRequest(direct(`/bo/set-password.html?t=${token}&next=https://evil.invalid`),ingress).redirect,
     `https://preview.example.test/admin/set-password?t=${token}`);
@@ -119,7 +124,7 @@ test('old Render document bookmarks redirect to canonical UI without forwarding 
 });
 
 test('WebSocket and SSE pass through the same authenticated ingress without replay or origin rewriting', () => {
-  for (const path of ['/speech-stream', '/lipsync-worker', '/studio/api/inputs/events']) {
+  for (const path of ['/speech-stream', '/lipsync-worker', '/admin-app/api/inputs/events']) {
     const input = {...request(path), method: 'GET'};
     input.headers.upgrade = 'websocket';
     const accepted = vercelIngressRequest(input, ingress);
@@ -169,7 +174,7 @@ test('real HTTP gateway preserves game media ranges and SSE while checking Verce
     assert.equal(sse.status, 200); assert.match(sse.body, /id: version-18/); assert.equal(eventRequests, 1);
     authorized = false;
     assert.equal((await get('/__vercel/lab/session')).status, 401);
-    assert.equal((await get('/studio/api/inputs/events', {'last-event-id': 'version-18'})).status, 421);
+    assert.equal((await get('/admin-app/api/inputs/events', {'last-event-id': 'version-18'})).status, 421);
     assert.equal(eventRequests, 1); assert.equal(checks, 2);
     assert.equal((await get('/api/table', {'x-croupier-vercel-secret': 'spoof'})).status, 421);
   } finally {
@@ -347,7 +352,7 @@ test('game-only gateway keeps the Web-backed Vercel session check and misdirects
       req.on('error', reject); req.setTimeout(2000, () => req.destroy(Error('Fixture timed out.'))); req.end();
     });
     assert.equal(await get('/__vercel/lab/session'), 200); assert.equal(checks, 1);
-    for (const path of ['/studio/api/inputs/events', '/studio/api/project', '/studio/api/videos']) assert.equal(await get(path), 421, path);
+    for (const path of ['/studio/api/inputs/events', '/studio/api/project', '/studio/api/videos', '/admin-app/api/inputs/events', '/admin-app/api/project', '/admin-app/api/videos']) assert.equal(await get(path), 421, path);
     assert.equal(await get('/api/table'), 401);
     // The retired Lab login is no longer an ingress path; it never reaches Web.
     assert.equal(await get('/api/auth/lab/start?next=%2Fstudio'), 421);
@@ -359,7 +364,7 @@ test('game-only gateway keeps the Web-backed Vercel session check and misdirects
       const req = httpRequest({ host: '127.0.0.1', port: gateway.address().port, method: 'GET', path: '/studio', headers: { host: 'isolated.onrender.com' } }, res => { res.resume(); res.on('end', () => resolve(res)); });
       req.on('error', reject); req.end();
     });
-    assert.equal(direct.statusCode, 307); assert.equal(direct.headers.location, 'https://preview.example.test/studio', 'old Render bookmarks still lead to the canonical UI');
+    assert.equal(direct.statusCode, 307); assert.equal(direct.headers.location, 'https://preview.example.test/studio', '/studio means Studio on both hosts');
   } finally {
     for (const server of servers.reverse()) { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
   }

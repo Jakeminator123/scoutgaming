@@ -130,7 +130,7 @@ export async function worktree(ctx, { stage }) {
     await run('git', ['-C', repo, 'fetch', 'origin', 'main'], { log: ctx.log });
     await run('git', ['-C', repo, 'worktree', 'add', '-b', branch, dir, 'origin/main'], { log: ctx.log });
   }
-  const app = join(dir, 'apps', 'video-studio');
+  const app = join(dir, 'apps', 'studio');
   await cp(stage, join(app, 'coordinates'), { recursive: true, force: true });
   const local = join(ctx.roots.studioApp, 'studio.local.json');
   if (existsSync(local) && !existsSync(join(app, 'studio.local.json'))) await cp(local, join(app, 'studio.local.json'));

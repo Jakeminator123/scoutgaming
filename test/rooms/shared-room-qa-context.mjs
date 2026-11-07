@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createStudioNativeAuthActions } from '../../apps/studio/lib/studio-native-auth-actions.mjs';
+import { createStudioNativeAuthActions } from '../../apps/admin/lib/studio-native-auth-actions.mjs';
 import { createF11Observer, validateF11Manifest, runF11EvidenceCli, F11_TARGET, F11_MONEY_SQL } from '../../tools/shared-room-f11-observer.mjs';
 import { prepareF11Fixture, runF11Preview, runF11PreviewCli, validateF11Plan, f11FixtureIdentity,
   nextF11Command, correlateF11Log } from '../../tools/run-f11-preview.mjs';
@@ -381,14 +381,14 @@ test('F11 common HTTP transport satisfies the actual Studio login CSRF gate; mis
     databaseUrl:`postgresql://fixture:synthetic@${plan.databaseHost}/${plan.database}?sslmode=require`},
     outputDirectory:join(temp,'output'),provenanceFile:join(temp,'provider.ndjson'),
     fetchImpl:async(url,init)=>{const request=new Request(url,init);requests.push(request.clone());
-      if(new URL(url).pathname==='/studio/api/auth/login')return actions.handle(request);
+      if(new URL(url).pathname==='/admin-app/api/auth/login')return actions.handle(request);
       assert.equal(request.headers.get('sec-fetch-site'),'same-origin');return Response.json({ok:true});}});
   t.after(()=>ports.close());
   await ports.adminLogin();assert.ok(dbCalls>0);
   const login=requests[0],headers=new Headers(login.headers);headers.delete('sec-fetch-site');const before=dbCalls;
   const denied=await actions.handle(new Request(login.url,{method:'POST',headers,body:await login.text()}));
   assert.equal(denied.status,403);assert.equal(dbCalls,before);
-  await ports.http('admin','POST','/studio/api/admin/operator-create',{slug:plan.runId,name:plan.runId});
+  await ports.http('admin','POST','/admin-app/api/admin/operator-create',{slug:plan.runId,name:plan.runId});
   assert.equal(requests.length,2);assert.match(requests[1].headers.get('cookie'),/^bo_jwt=/);
 });
 test('live F11 binds API UUIDs to absence checks, exact SQL readback and a durable creation receipt',async()=>{

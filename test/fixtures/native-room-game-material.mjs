@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { requiredNativeFilmedTakes } from '../../packages/presentation/runtime/filmed-deal-coverage.mjs';
-import { cloudPresentationFixture } from '../../apps/studio/test/fixtures/cloud-presentation.mjs';
+import { cloudPresentationFixture } from '../../apps/admin/test/fixtures/cloud-presentation.mjs';
 import { defaultPresentationLane, ensureSeedEvent } from '../../packages/presentation/contracts/studio-model.mjs';
 import { SCENE_TRANSITION_CAPTIONS, SCENE_TRANSITION_EVENT_ID, sceneTransitionVariantId } from '../../packages/presentation/contracts/scene-transitions.mjs';
 import { bindFilmedBank } from '../../packages/presentation/contracts/filmed-bank-bindings.mjs';

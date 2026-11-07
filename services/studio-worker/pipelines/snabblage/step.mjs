@@ -26,7 +26,7 @@ let client = null;
 async function runwayClient() {
   if (client) return client;
   const key = runwayKey();
-  const { createRunwayClient } = await import(pathToFileURL(join(roots.repo, 'apps', 'studio', 'lib', 'runway-client.mjs')).href);
+  const { createRunwayClient } = await import(pathToFileURL(join(roots.repo, 'apps', 'admin', 'lib', 'runway-client.mjs')).href);
   const { submitTask } = await import(pathToFileURL(join(roots.studioApp, 'lib', 'runway', 'submit.mjs')).href);
   const created = createRunwayClient({ env: { RUNWAY_API_KEY: key }, timeoutMs: 120_000 });
   client = { asset: created.asset, task: created.task, download: created.download, submit: (path, body) => submitTask(path, body, { key, timeoutMs: 120_000 }) };

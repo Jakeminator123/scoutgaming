@@ -46,7 +46,7 @@ test('the written take passes Admin speech timing (Mät speltid)', { skip: skip 
   const { mkdtempSync, readFileSync, rmSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
   const { join } = await import('node:path');
-  const { inspectMp4Timing } = await import('../../../apps/studio/lib/mp4-media-timing.mjs');
+  const { inspectMp4Timing } = await import('../../../apps/admin/lib/mp4-media-timing.mjs');
   const dir = mkdtempSync(join(tmpdir(), 'normalize-'));
   try {
     const run = spawnSync(python, ['-B', 'services/studio-worker/test/python/normalize_sample.py', dir],

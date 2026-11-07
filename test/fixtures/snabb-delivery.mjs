@@ -1,5 +1,5 @@
 // En syntetisk snabbleverans (klippkarta, vila.json, filmad profil och små byte-klipp) i exakt det format som workerns
-// leverans skriver och snabbimporten läser. Delas av importens prov (apps/studio/test/dealers/snabb-import.test.mjs) och
+// leverans skriver och snabbimporten läser. Delas av importens prov (apps/admin/test/dealers/snabb-import.test.mjs) och
 // workerns leveransprov (services/studio-worker/test/snabb.test.mjs). Ingen Neon, ingen Blob, inget nätverk.
 import { createHash } from 'node:crypto';
 import { STANDARD_FILM_BANK_ID, registeredFilmedProfileById } from '../../packages/presentation/contracts/filmed-profiles/registry.mjs';

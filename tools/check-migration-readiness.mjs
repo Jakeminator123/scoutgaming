@@ -6,7 +6,7 @@ import { applyStudioMigrations, loadStudioMigrations, planStudioMigrations } fro
 import { planGameMigrations } from '../ops/neon-game/migrations.mjs';
 import { loadRoleMatrix, readAppGrants } from '../ops/neon-game/roles/matrix.mjs';
 
-const requireLab = createRequire(new URL('../apps/studio/package.json', import.meta.url));
+const requireLab = createRequire(new URL('../apps/admin/package.json', import.meta.url));
 
 export function migrationDatabaseGuard(connectionString) {
   if (typeof connectionString !== 'string' || connectionString.length === 0 || connectionString.length > 4096) {

@@ -530,7 +530,7 @@ test('the store\'s content is listed page by page and counted per role, per deal
   assert.deepEqual([0, 999, 1000, 1283541464, 486652760, 999949, 999960, 999960000, 'x', -1, null].map(formatBytes), ['0 byte', '999 byte', '1,0 kB', '1,3 GB', '486,7 MB', '999,9 kB', '1,0 MB', '1,0 GB', 'okänd storlek', 'okänd storlek', 'okänd storlek']);
 });
 
-test('the video studio\'s drafts under croupier/skapa/ are their own entry, never outside the contract or under a media role', async () => {
+test('Studio\'s drafts under croupier/skapa/ are their own entry, never outside the contract or under a media role', async () => {
   assert.equal(SKAPA_PREFIX, 'croupier/skapa/');
   const drafts = [{ pathname: `croupier/skapa/media/${'a'.repeat(64)}.mp4`, size: 700 }, { pathname: 'croupier/skapa/media/index.json', size: 200 }, { pathname: 'croupier/skapa/coordinates/tables/olive-blackjack-v1.json', size: 100 }];
   const tally = tallyBlobObjects([...drafts, { pathname: 'croupier/media/backgrounds/layer-1/f.webp', size: 400 }, { pathname: 'croupier/skapad/x.png', size: 5 }]);
@@ -544,7 +544,7 @@ test('the video studio\'s drafts under croupier/skapa/ are their own entry, neve
   const { deps } = platform(prod, { [list]: { status: 200, body: { blobs: [...BLOB_OBJECTS, ...drafts], cursor: null, hasMore: false } } });
   const finding = byCheck(await checkEnvironment(prod, { ...context, observed, deps }), 'blob-contents');
   assert.equal(finding.status, 'ok');
-  assert.equal(finding.detail, `${prod.blob.store}: 9 objekt, 7,4 kB; ${CONTENT_ROLES}; videostudions utkast under croupier/skapa/: 3 objekt (1,0 kB); inget utanför croupier/media/`);
+  assert.equal(finding.detail, `${prod.blob.store}: 9 objekt, 7,4 kB; ${CONTENT_ROLES}; Studios utkast under croupier/skapa/: 3 objekt (1,0 kB); inget utanför croupier/media/`);
   assert.deepEqual(observed.blob.skapa, { objects: 3, bytes: 1000 });
   assert.deepEqual(observed.blob.outside, { objects: 0, bytes: 0, examples: [] });
 });

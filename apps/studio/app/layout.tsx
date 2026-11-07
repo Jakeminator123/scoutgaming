@@ -1,37 +1,19 @@
 import type { Metadata } from 'next';
-import { headers } from 'next/headers';
-import localFont from 'next/font/local';
-import Script from 'next/script';
-import {studioHistoryBootstrap} from '@/lib/studio-history.mjs';
-import {themeModeBootstrap} from '@/lib/theme-mode.mjs';
+import type { ReactNode } from 'react';
+import { JetBrains_Mono, Manrope, Playfair_Display } from 'next/font/google';
 import './globals.css';
-import './scout-theme.css';
+import '../scene/studio.css';
 
-// Local variable fonts (app/fonts/README.md). Builds no longer depend on fonts.googleapis.com.
-const display = localFont({ src: './fonts/space-grotesk-latin-wght-normal.woff2', weight: '300 700', variable: '--sg-next-display', display: 'swap' });
-const body = localFont({ src: './fonts/inter-latin-wght-normal.woff2', weight: '100 900', variable: '--sg-next-body', display: 'swap' });
-const mono = localFont({ src: './fonts/jetbrains-mono-latin-wght-normal.woff2', weight: '100 800', variable: '--sg-next-mono', display: 'swap' });
+// Rotlayouten för /studio: typsnitt och tokens (scene/studio.css, --vs-*). Typsnitten hämtas vid bygget och
+// serveras lokalt av Next (next/font); utan nät gäller systemreserverna i studio.css.
+const manrope = Manrope({ subsets: ['latin', 'latin-ext'], weight: ['400', '500', '600', '700'], variable: '--font-manrope', display: 'swap' });
+const mono = JetBrains_Mono({ subsets: ['latin', 'latin-ext'], weight: ['400', '500'], variable: '--font-jetbrains', display: 'swap' });
+const playfair = Playfair_Display({ subsets: ['latin', 'latin-ext'], weight: ['600', '700'], variable: '--font-playfair', display: 'swap' });
 
-export const metadata: Metadata = {
-  title: 'Scoutgaming',
-  description: 'Scoutgamings Admin och Partnerportalen.',
-  robots: { index: false, follow: false },
-};
+export const metadata: Metadata = { title: 'Studio · Scoutgaming', description: 'Ny dealer ur ett foto eller en beskrivning' };
 
-export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  // Bara Admins Next-sidor har en CSP med nonce (proxy.ts); på övriga sidor är värdet tomt.
-  const nonce = (await headers()).get('x-nonce') ?? undefined;
-  return <html lang="sv" data-scroll-behavior="smooth" className={`${display.variable} ${body.variable} ${mono.variable} dark`} suppressHydrationWarning>
-    <head>
-      {/* Mörkt är standard; startskriptet byter till light om det valet är sparat (lib/theme-mode.mjs).
-          Ett vanligt skript i <head> körs under HTML-tolkningen, före första målningen; next/script
-          beforeInteractive med inline-innehåll köas och körs först när Next startar. */}
-      <script id="sg-theme" nonce={nonce} dangerouslySetInnerHTML={{ __html: themeModeBootstrap }} />
-    </head>
-    <body>
-      <Script id="sg-history" nonce={nonce} strategy="beforeInteractive" dangerouslySetInnerHTML={{ __html: studioHistoryBootstrap }} />
-      {children}
-      <Script src="/studio/assistant-widget.js" nonce={nonce} strategy="afterInteractive" />
-    </body>
+export default function RootLayout({ children }: { children: ReactNode }) {
+  return <html lang="sv" className={`${manrope.variable} ${mono.variable} ${playfair.variable}`}>
+    <body>{children}</body>
   </html>;
 }

@@ -19,7 +19,7 @@ Den här mappen samlar produktens integrations- och beteendeprov samt deras SQL-
 - `fixtures/`: hjälpmoduler som delas mellan grupper. Rummens egen browserlayoutfixtur finns i `rooms/fixtures/`.
 
 Komponentnära prov finns även i egna `*.test.mjs`-filer bredvid källmodulen,
-exempelvis i `apps/studio/components/` och Admins `client/admin/lib/`.
+exempelvis i `apps/admin/components/` och Admins `client/admin/lib/`.
 De är testkod, inte del av komponentens vanliga körning. Båda placeringarna
 använder samma krav på upptäckt och relevant beteendetäckning. Vid flytt följer
 importer, runner/glob, fixturer och dokumentlänkar med i samma ändring.
@@ -32,7 +32,7 @@ i [undantagsregistret](../tools/orphan-tests-exceptions.json).
 Grupperna ändrar inte sviternas ansvar: [.githooks/pre-commit-full](../.githooks/pre-commit-full)
 är det enda fullständiga svitregistret. Varje prov behåller sin svit och körs en gång.
 
-Kör en vald fil med Node 24 enligt pinnad version i `apps/studio/package.json`:
+Kör en vald fil med Node 24 enligt pinnad version i `apps/admin/package.json`:
 
 ```text
 node --test --test-concurrency=2 test/blackjack/blackjack-core.mjs

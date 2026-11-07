@@ -13,8 +13,8 @@ import { applyThemeMode, readThemeMode, themeModeBootstrap, themeModes } from '.
 // theme). Keyboard focus of the kit is covered by the
 // existing css-focus-ring and admin-chart-focus browser suites.
 const browserModule = process.env.CROUPIER_BROWSER_FIXTURE_MODULE;
-const admin = fileURLToPath(new URL('../../../apps/studio/client/admin/', import.meta.url));
-const require = createRequire(new URL('../../../apps/studio/package.json', import.meta.url));
+const admin = fileURLToPath(new URL('../../../apps/admin/client/admin/', import.meta.url));
+const require = createRequire(new URL('../../../apps/admin/package.json', import.meta.url));
 
 // Runs in the page: the contrast of every visible text node (and input value) against the surface it
 // is drawn on, compositing translucent fills over their rendered ancestors.
@@ -112,7 +112,7 @@ test('rendered Admin text keeps WCAG AA contrast (4.5:1) on its actual surfaces 
 // drawn in: text 4.5:1 and marks (focus ring, lime edges) 3:1. The saved choice holds for the whole
 // domain, so the optional skapa theme reaches the lobby and the web too.
 const repoRoot = fileURLToPath(new URL('../../../', import.meta.url));
-const surfaces = { lobby: 'apps/studio/client/lobby/app/globals.css', web: 'apps/web/app/globals.css' };
+const surfaces = { lobby: 'apps/admin/client/lobby/app/globals.css', web: 'apps/web/app/globals.css' };
 function rootValues(css, selector) {
   const values = new Map();
   require('postcss').parse(css).walkRules(rule => {
@@ -224,7 +224,7 @@ test('the skapa theme keeps text 4.5:1 and marks 3:1 on every Admin surface, and
 
 test('rendered lobby text and marks keep their contrast in every theme, and photo labels stay light', { skip: !browserModule }, async () => {
   const postcss = require('postcss'), tailwind = require('@tailwindcss/postcss');
-  const lobby = resolve(repoRoot, 'apps/studio/client/lobby'), globals = resolve(lobby, 'app/globals.css');
+  const lobby = resolve(repoRoot, 'apps/admin/client/lobby'), globals = resolve(lobby, 'app/globals.css');
   // The same Tailwind input client/build.mjs compiles for the lobby.
   const source = (await readFile(globals, 'utf8')).replace("@import 'tailwindcss';", "@import 'tailwindcss' source(none);\n@source '../components';\n@source '../app';");
   const css = (await postcss([tailwind({ base: lobby })]).process(source, { from: globals })).css;

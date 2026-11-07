@@ -281,7 +281,7 @@ test('configuration: only the named variables, the worker role URL on Neon with 
   assert.deepEqual(readWorkerConfig({ ...env, RUNWAY_API_KEY: undefined }).kindEnv, {});
   assert.match(workerId({ host: 'srv-abc/def', pid: 7, random: 'a1b2c3' }), /^srv-abc-def:7:a1b2c3$/);
   // The key survives a restart with a new host name: Render's service, then its instance, then the host.
-  assert.equal(workerKey({ RENDER_SERVICE_ID: 'srv-dbmgohdbedkc73e2lc90', RENDER_INSTANCE_ID: 'srv-dbmgohdbedkc73e2lc90-pw6wh' }, 'host-1'), 'srv-dbmgohdbedkc73e2lc90');
+  assert.equal(workerKey({ RENDER_SERVICE_ID: 'srv-fixturtjanst', RENDER_INSTANCE_ID: 'srv-fixturtjanst-pw6wh' }, 'host-1'), 'srv-fixturtjanst');
   assert.equal(workerKey({ RENDER_INSTANCE_ID: 'srv-x-pw6wh' }, 'host-1'), 'srv-x-pw6wh');
   assert.equal(workerKey({ RENDER_SERVICE_ID: 'srv x;' }, 'host-1'), 'host-1');
   assert.equal(workerKey({}, 'host-1'), 'host-1');

@@ -40,7 +40,7 @@ Render MCP kan skriva env men inte läsa värden; en skrivning sammanfogar nyckl
    - loggen visar `Cloud pilot listening after local access checks`;
    - `GET https://croupier-v3.onrender.com/__cloud/health` ger `ok`;
    - `GET /__cloud/version` ger `{schemaVersion:1, provider:"render", commitSha, coreSha}` med rätt SHA;
-   - `/studio` ger 307 till `https://www.scoutgaming.tech/studio` (bokmärkesredirect, ingen Studio på Render);
+   - `/studio` ger 307 till `https://www.scoutgaming.tech/admin` (bokmärkesredirect för Admins basväg till 2026-11-07; på www är `/studio` sedan dess Studio, skapandeytan), och `/admin-app/…` ger 421 (ingen Admin på Render);
    - det ändrade flödet fungerar från www.
 4. Director (`srv-danhlpjtqb8s73bv530g`) och Gateway (`srv-danhiv3tqb8s73burkq0`) deployas om bara när `packages/director` eller `services/openclaw/lab` ändras.
 

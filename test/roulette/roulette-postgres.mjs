@@ -14,7 +14,7 @@ import {createOperatorStore} from '../../packages/operators/server/operator-stor
 import {createStudioRepository} from '../../packages/studio-registry/server/document-repository.mjs';
 import {withPackagePresentation} from '../../packages/presentation/server/presentation-package.mjs';
 import {defaultPresentationLane} from '../../packages/presentation/contracts/studio-model.mjs';
-import {cloudPresentationFixture} from '../../apps/studio/test/fixtures/cloud-presentation.mjs';
+import {cloudPresentationFixture} from '../../apps/admin/test/fixtures/cloud-presentation.mjs';
 
 // The pocket comes from the real game-rng draw; each generator replays the word number().
 const forced=(number,count=()=>{})=>{const random=replayRandom(()=>[number()],'roulette-postgres');return {...random,rng:options=>{count();return random.rng(options);}};};

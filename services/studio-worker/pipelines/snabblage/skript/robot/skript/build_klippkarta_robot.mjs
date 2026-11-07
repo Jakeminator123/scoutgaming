@@ -12,7 +12,7 @@ if(!repoArg||!exportArg||!adminId||!gestArg||!outArg){console.error('node build_
 const repo=resolve(repoArg),exp=resolve(exportArg);
 const load=rel=>import(pathToFileURL(join(repo,rel)).href);
 const {parseClipFilename}=await load('packages/presentation/contracts/clip-naming.mjs');
-const {inspectMp4Timing}=await load('apps/studio/lib/mp4-media-timing.mjs');
+const {inspectMp4Timing}=await load('apps/admin/lib/mp4-media-timing.mjs');
 const {NATIVE_ROOM_SPEECH_SLOTS}=await load('packages/presentation/contracts/native-room-game-budget.mjs');
 const {DEDICATED_SPEECH_LINES}=await load('packages/presentation/contracts/engine-signals.mjs');
 const profile=JSON.parse(readFileSync(join(exp,'filmed_profile.json'),'utf8'));

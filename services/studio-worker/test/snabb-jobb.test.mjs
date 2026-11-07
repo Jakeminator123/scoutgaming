@@ -1,6 +1,6 @@
 // Snabblägets betalda Runway-jobb (pipelines/snabblage/lib/jobb.mjs): begäran som går till Runway, Runways svar
 // vid en avvisning, Försök igen efter en avvisning och kostnadstaket för de omskickade jobben. Inget går mot Runway:
-// fetch är fejkad och Runways egna klient- och submit-kod (apps/studio, apps/video-studio) körs mot den.
+// fetch är fejkad och Runways egna klient- och submit-kod (apps/admin, apps/studio) körs mot den.
 //
 // Bakgrund (2026-11-06, kedjan Arga Clownen): vila, blinkar, kliar-huvud och gest avvisades alla sju med 4xx inom sju
 // sekunder. request.json bar referensen som {file, sha256, bytes} utan namnet, så den gick inte att byta mot en uri vid
@@ -11,8 +11,8 @@ import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createRunwayClient } from '../../../apps/studio/lib/runway-client.mjs';
-import { submitTask } from '../../../apps/video-studio/lib/runway/submit.mjs';
+import { createRunwayClient } from '../../../apps/admin/lib/runway-client.mjs';
+import { submitTask } from '../../../apps/studio/lib/runway/submit.mjs';
 import { jobbStatus, planeraJobb, skickaJobb } from '../pipelines/snabblage/lib/jobb.mjs';
 import { createJobJournal } from '../lib/journal.mjs';
 import { createSnabblageKind, defaultRoots } from '../kinds/snabblage.mjs';

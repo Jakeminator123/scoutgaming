@@ -20,8 +20,9 @@ const nextConfig = {
       {source: '/labb/filmer', destination: adminDocumentHref('/control/videos'), permanent: false},
       {source: '/labb/zoner', destination: adminDocumentHref('/control/zones'), permanent: false},
       {source: '/labb/guide', destination: adminDocumentHref('/control/guide'), permanent: false},
-      // Kort adress till snabbjobbet (en ny dealer ur foto eller beskrivning), sidan Ny dealer under /skapa.
-      {source: '/snabb', destination: '/skapa/snabb', permanent: false},
+      // Kort adress till Ny dealer (en dealer ur foto eller beskrivning) i Studio under /studio; den gamla
+      // adressen /skapa leder dit i Studios egen next.config.mjs (vercel.json skickar /skapa/* till tjänsten studio).
+      {source: '/snabb', destination: '/studio/snabb', permanent: false},
     ];
   },
   async headers() {
