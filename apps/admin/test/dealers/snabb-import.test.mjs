@@ -212,7 +212,7 @@ test('provkörningen läser och simulerar allt men skriver ingenting', async t =
   const result = await run(f, { dryRun: true });
   assert.equal(result.done, true); assert.equal(result.phase, 'klar'); assert.match(result.summary, /^Provkörning: /);
   const items = planSnabbImport(planInput(f.d)).items.length;
-  assert.deepEqual(result.counts, { klipp: items, dealer: 1, nyaKlipp: items, matta: items, landningar: 1, projekt: 1, passade: items - 2, omatta: 1, lobby: 0, kvar: 0 });
+  assert.deepEqual(result.counts, { klipp: items, dealer: 1, nyaKlipp: items, matta: items, landningar: 1, projekt: 1, passade: items - 2, omatta: 1, lobby: 0, kvar: 0, ankrade: 0 });
   assert.deepEqual(await f.project(), before);
   assert.deepEqual(await f.raw.listMedia({ limit: 5000 }), []);
   assert.equal(f.blobs.size, 0); assert.deepEqual(f.measured, []); assert.deepEqual(await f.journal(), []);
@@ -290,7 +290,7 @@ test('importen skapar dealern, registrerar, mäter, kopplar och passar i omgång
   const revision = (await f.project()).revision, revisions = records.map(row => row.revision), blobCount = f.blobs.size, measuredCount = f.measured.length;
   const again = await run(f);
   assert.equal(again.done, true); assert.equal(again.phase, 'klar');
-  assert.deepEqual(again.counts, { klipp: plan.items.length, dealer: 0, nyaKlipp: 0, matta: 0, landningar: 0, projekt: 0, passade: 0, omatta: 1, lobby: 0, kvar: 0 });
+  assert.deepEqual(again.counts, { klipp: plan.items.length, dealer: 0, nyaKlipp: 0, matta: 0, landningar: 0, projekt: 0, passade: 0, omatta: 1, lobby: 0, kvar: 0, ankrade: 0 });
   assert.match(again.summary, /inget nytt att skriva/);
   assert.equal((await f.project()).revision, revision);
   assert.deepEqual((await f.raw.listMedia({ limit: 5000 })).map(row => row.revision), revisions);
@@ -612,4 +612,16 @@ test('vilosekvensen: importen gör vilopolicyn till en rotation (manuella utanf�
   const after = (await g.project()).value.dealerIdlePolicies.find(row => row.dealerId === DEALER.id).policy;
   assert.deepEqual(after.rotation.clips.map(row => [row.videoId, row.phase, row.weight]), [[base, 'any', 30], [blick, 'any', 8], [vantbit, 'decide', 10]]);
   assert.deepEqual(after.variants.map(row => row.use), ['rotation', 'rotation']);
+});
+
+test('ankarbilderna: ett klipp med ankrad: true får det i anteckningen, och planen bär klippkartans ankare', () => {
+  const d = syntheticDelivery(), plan0 = planSnabbImport(planInput(d));
+  assert.equal(plan0.ankare, null);
+  const pos1i = d.klippkarta.clips.find(c => c.file === 'snabb_1_i.mp4');
+  pos1i.ankrad = true;
+  d.klippkarta.ankare = { schema: 'snabb-ankare/1', version: 1, ankrade: 1, vila: { fil: 'ankare/snabb_vila.png', sha256: 'a'.repeat(64) }, redo: { fil: 'ankare/snabb_redo.png', sha256: 'b'.repeat(64) } };
+  const plan = planSnabbImport(planInput(d)), byKey = new Map(plan.items.map(item => [item.key, item]));
+  assert.match(byKey.get('clip:snabb_1_i.mp4').classification.notes, /Ankrad: börjar och slutar i dealerns ankarbild\.$/);
+  assert.doesNotMatch(byKey.get('clip:snabb_1_v.mp4').classification.notes, /Ankrad/);
+  assert.deepEqual([plan.ankare.ankrade, plan.ankare.redo.fil], [1, 'ankare/snabb_redo.png']);
 });

@@ -14,7 +14,7 @@ Mer detaljer: [jobbmotorns guide](../../services/studio-worker/README.md) (avsni
 4. **gpt_image_2_5_flare** målar *referensbilden*: din person i filmbankens pose, vid bordet, på grön bakgrund.
 5. Referensbilden mäts mot filmbanken. Ligger den fel flyttas och skalas den gratis; går det inte målas en ny (högst sex).
 6. **aleph2** flyttar referensbildens utseende in i filmbankens rörelser, ett *block* i taget (tio block i Standard 2). Det är givklippen.
-7. Efterarbetet (gratis) gör det gröna jämnt, klipper blocken till 38 givklipp och mäter varje klipp. Ett klipp som glider rättas upp till 24 px.
+7. Efterarbetet (gratis) gör det gröna jämnt, klipper blocken till 38 givklipp och mäter varje klipp. Ett klipp som glider rättas upp till 24 px. Varje godkänt klipp börjar och slutar sedan exakt i dealerns *ankarbild* för sin pose **(gren)**.
 8. **wan3** gör resten ur dealerns vilobild: grundloopen (andas), vilovarianter, den tysta gesten, tal-kroppen, väntbitar **(gren)** och till och från bord.
 9. Leveransen mäts mot spelets regler och läggs i Admin som en ny dealer med klippkarta, Landningar och lobbymedia.
 10. Talet görs separat: **ElevenLabs** ger rösten, **MuseTalk** lägger munnen på tal-kroppen på Jakobs GPU. Varje tagning väntar på *Godkänn tal*.
@@ -31,7 +31,8 @@ En dealer tar 40–75 minuter (`SNABB_TID` i `services/studio-worker/kinds/snabb
 | VILA och REDO | Dealerns två viloställningar. VILA: händerna vilar på bordskanten. REDO: handen vid skon, redo att dra ett kort. Varje klipp börjar och slutar i en av dem, så att klippen kan skarvas. |
 | Reling | Bordskantens överkant. I filmbanken ligger den på rad 737 av bildens 1920 rader. Det är kedjans viktigaste mätpunkt: allt mäts mot den. |
 | Referensbild | En stillbild av den nya dealern i bankens VILA-pose. Allt utseende i givklippen kommer härifrån. |
-| Nyckelbild | En bild som modellen ska träffa vid en viss tidpunkt i klippet, så att posen hålls. |
+| Ankarbild | Dealerns bild för en pose, VILA eller REDO, som varje klipp börjar och slutar i (Emils och Kevins *startbild*). Det referensbilden blir när den binder: VILA-ankaret är referensbilden som aleph2 ritar den i block_01:s första ruta, REDO-ankaret dealerns egen bästa REDO-ruta. Filerna `ankare/<namn>_vila.png` och `_redo.png` **(gren)**. |
+| Nyckelbild | Ankarbilden (eller referensbilden) placerad vid en posgräns i ett aleph2-anrop: en bild som modellen ska träffa vid en viss tidpunkt i klippet, så att posen hålls. |
 | Nyckel (grönnyckel) | Spelet tar bort det gröna och lägger dealern över bakgrunden (`keyAlpha`). Mörka pixlar tas aldrig bort, hur gröna de än är ([runtimeguiden](PRESENTATION-RUNTIME.md#spelbild-och-lager)). |
 | Passning | Hur mycket ett klipp ska skalas och flyttas för att dealern ska ligga exakt som i grundloopen. Mäts per klipp. |
 | Credit | Runways betalenhet. 1 credit = 0,01 USD. |
@@ -72,9 +73,13 @@ Referensbilden styr var dealern hamnar i *alla* givklipp. Därför mäts den inn
 
 Fabriken skickar varje block i filmbanken och referensbilden till **aleph2** (`POST /v1/video_to_video`, `dealer_factory/runway_dev.py:133-147`) med prompten "byt bara ut dealern, behåll rörelsen, korten, bordet, skon och den gröna bakgrunden exakt" (`pipeline.py:50-55`). Högst tre block körs samtidigt. Pris 28 credits per sekund.
 
-**Nyckelbilder i par** (`lib/nyckelbilder.mjs`): aleph2 låser bara rutor som har en nyckelbild. Varje anrop får referensbilden vid 0 s och vid varje VILA-gräns i blocket, en gång på gränsen och en gång 6 rutor (0,25 s) före, så att posen landar mjukt. REDO får bara gränsen. Runway tar högst fem nyckelbilder per anrop; överskottet beskärs, aldrig rutan 0 eller sista gränsen (`RUNWAY_NYCKELBILDER_MAX`, `:22-37`). En nyckelbild får inte ligga efter källans längd i hela sekunder, så källan förlängs med sin sista ruta och svaret skärs tillbaka. Det kostar den påbörjade sekunden.
+**Nyckelbilder i par** (`lib/nyckelbilder.mjs`): aleph2 låser bara rutor som har en nyckelbild. Varje VILA-gräns i blocket får VILA-bilden en gång på gränsen och en gång 6 rutor (0,25 s) före, så att posen landar mjukt. REDO får bara gränsen.
 
-Anropet görs i `lib/dealer.mjs:563-584` (`cli.py generate --keyframes`). **Fabriken skickar inget seed** för blocken: varje block får en egen slumpad tolkning av referensbilden (se [Texturdrift](#texturdrift-mellan-klipp)).
+**Ankarbilderna först** **(gren)** (`lib/dealer.mjs`, blocken; `lib/ankare.mjs`): blocket med REDO-posen (bankens `redoPose.block`, block_01) görs först, med referensbilden vid 0 s och vid VILA-gränserna som förut. Ur det tas dealerns två ankarbilder, gratis: VILA = blockets ruta 0 (fabrikens `<namn>_vila.png`) och REDO = den av rutorna kring blockets REDO-gränser (± 2) som har högst siluett-IoU mot bankens `REDO.png`. Övriga block får VILA-ankaret vid varje VILA-gräns och REDO-ankaret vid varje REDO-gräns. Källans längd och priset ändras inte. Ankarna och valet står i `ny-dealer/<namn>/ankare/ankare.json`. Gpt_image_2_5_flare behövs inte för REDO: blocket finns alltid före de övriga. Priset är tiden: de nio övriga blocken startar först när block_01 är klart (några minuter).
+
+Runway tar högst fem nyckelbilder per anrop; överskottet beskärs, aldrig rutan 0 eller sista gränsen (`RUNWAY_NYCKELBILDER_MAX`, `:22-37`). En nyckelbild får inte ligga efter källans längd i hela sekunder, så källan förlängs med sin sista ruta och svaret skärs tillbaka. Det kostar den påbörjade sekunden.
+
+Anropet görs i `lib/dealer.mjs` (`cli.py generate --keyframes --seed --blocks`). **Ett seed per dealer** **(gren)**: alla block i en dealer får samma seed, `dealerSeed` (de fyra första byten av sha256 över dealerns namn, 0 … 2³² − 1, `lib/ankare.mjs`), och journalen säger vilket. Förut skickades inget seed, och varje block fick en egen slumpad tolkning av referensbilden (se [Texturdrift](#texturdrift-mellan-klipp)).
 
 ### 7. Efterarbetet (gratis)
 
@@ -85,6 +90,16 @@ I ordning (`lib/dealer.mjs:586-644`):
 3. **Split:** fabriken klipper blocken till 38 givklipp ruta för ruta (`cli.py split`).
 4. **MP4-läsaren:** spelets egen läsare prövar varje klipp; underkända kodas om utan B-rutor (`reencode_bf0.py`).
 5. **Admin-export** och `verify-admin-import`. Faller den stannar dealern (`stoppad`).
+6. **Ankarbilderna** **(gren)**: VILA och REDO ur de efterarbetade blocken till `ankare/` (`sakraAnkare`, `lib/ankare.mjs`). REDO behåller sin ruta när blocket ändras av grön enhet, så att ankaret är samma pose före och efter.
+
+**Ankarsnäppningen** **(gren)** (`ankraLeverans`, `lib/dealer.mjs`; `ankraKlipp`, `lib/ankare.mjs`) görs sist i steget, efter klippkontrollen, på varje klipp den godkänt: fabrikens givklipp, vilorna, gesten, tal-kroppen och väntbitarna (till och från bord är redan tonade i VILA-änden av `lib/tillbord.mjs`, med samma funktion). De 8 första och sista rutorna tonas mot ankarbilden för klippets start- respektive slutpose (`klippPoser`), så att ruta 0 och sista rutan är ankarbildens pixlar. Det betyder:
+
+- **Bara dealerns del.** Kortens landningsrutor ur dealerns filmade profil (kortet 78 × 106 plus 24 px, mjuk kant 12 px) tonas aldrig, så det givna kortet ligger kvar i givklippets slut.
+- **Täckning och färg tillsammans.** Toningen görs i spelets nyckel (`keyAlpha`): en pixel som är dealer i den ena bilden och grönt i den andra blir en blandning som nyckeln läser som den tonade täckningen. Armen tonar då ut genomskinligt i stället för att bli grönaktig. Grönt mot grönt förblir nyckelgrönt.
+- **Ingen fel pose döljs.** En ände vars siluett-IoU mot ankaret är under 0,82 (`POS_GOLV`; en fel pose ger 0,59–0,80) snäpps inte, och klippet stoppar dealern som klippkontrollen (`delvis`, gör om med omgor).
+- **En kodning.** Samma mått och rutantal, H.264 yuv420p crf 16, `-preset medium`, `-bf 0`, 24 fps, utan ljud, med exakt färgomvandling (`accurate_rnd`); de inre rutorna ändras bara med omkodningens brus (0,1 i luma).
+- **Spårbart.** Originalen ligger i `05-dealer/original_fore_ankring/`; `ankare.json` har per klipp siluett-IoU och bildskillnad i ändarna före och efter. Klippkontrollens, korrigeringens och grön enhets rader följer klippet till dess nya sha256, så att kontrollen gäller det som mättes före snäppningen. Omgörningens poskrav mäter originalen. Fabrikens snäppta klipp går genom Admin-exporten och `verify-admin-import` igen. Klippkartan får `ankrad: true` per klipp och `ankare` med filerna, och importen skriver det i klippets anteckning (*Ankrad*) och räknar `ankrade`.
+- **Omgörningen** gör samma sak med sina nya klipp, och dess REDO-posebild är REDO-ankaret.
 
 ### 8. Klippkontrollen (gratis)
 
@@ -99,7 +114,7 @@ Ett underkänt klipp ger status *delvis*, och kedjan stannar före importen. Gö
 
 ### 9. wan3-klippen
 
-Allt som inte är en giv görs med **wan3** (`POST /v1/image_to_video`, `auto_1080p`, utan ljud, 20 credits/s), med dealerns VILA-bild som *både första och sista ruta*, så att klippet börjar och slutar exakt i vilan. VILA-bilden är ruta 0 ur aleph2-block_01 (`planera.mjs:153`), inte referensbilden.
+Allt som inte är en giv görs med **wan3** (`POST /v1/image_to_video`, `auto_1080p`, utan ljud, 20 credits/s), med dealerns VILA-bild som *både första och sista ruta*, så att klippet börjar och slutar i vilan. VILA-bilden är ruta 0 ur aleph2-block_01 (`planera.mjs:153`), inte referensbilden; det är VILA-ankaret. wan3 lovar inte pixellika ändrutor, så ankarsnäppningen gör dem exakta **(gren)**. wan3 tar inget seed: Runways schema för wan3 har inget `seed`-fält och nekar okända fält (OpenAPI, kontrollerat 7 november).
 
 | Klipp | Längd | Kandidater | Väljs på |
 | --- | --- | --- | --- |
@@ -182,6 +197,7 @@ Källor: `services/studio-worker/pipelines/snabblage/lib/kostnad.mjs:31-36`, `pa
 | --- | --- | --- |
 | Dealerplanet (alla stående klipp) | 1080 × 1920, 24 rutor/s, H.264 yuv420p, utan ljud | `lib/dealer.mjs:150-175` |
 | Kodning i kedjan | crf 16, `-preset medium`, `-bf 0` (inga B-rutor) för wan3-klippen, grön enhet, korrigerade klipp och till och från bord | `lib/dealer.mjs:157`, `lib/gronenhet.mjs:9`, `lib/inramning.mjs:462` |
+| Ankarsnäppningen **(gren)** | samma, en kodning, och exakt färgomvandling (`-sws_flags accurate_rnd+full_chroma_int`) | `lib/ankare.mjs` |
 | Fabrikens givklipp (split) | crf 16, `-preset slow`, **med** B-rutor (ingen `-bf 0`); bara klipp som spelets MP4-läsare underkänner kodas om utan | `dealer_factory/media.py:140-141`, `lib/dealer.mjs:616-618` |
 | Filmbankens block | H.264 Constrained Baseline nivå 4.0, inga B-rutor, en I-ruta per block | [jobbmotorns guide](../../services/studio-worker/README.md#filmbanken-och-materialbanken) |
 | Bithastighet (ledarens mätning 7 november) | Mauds klipp 3,4–4,1 Mbit/s, bankens tagningar 5,7, Emils 7 | – |
@@ -202,6 +218,7 @@ Källor: `services/studio-worker/pipelines/snabblage/lib/kostnad.mjs:31-36`, `pa
 | Referensbildens nyckel och inramning | före blocken | korrigeras, annars ny bild (högst sex), annars stopp | `lib/inramning.mjs` |
 | Nyckelbilder i par | varje aleph2-anrop | högst fem; resten beskärs och står i journalen | `lib/nyckelbilder.mjs` |
 | Klippkontrollen | varje klipp | rättas upp till 24 px, annars *delvis* och stopp före importen | `lib/klippkontroll.mjs` |
+| Ankarbildens pose **(gren)** | varje godkänt klipp före snäppningen | ände under siluett-IoU 0,82 mot ankaret: snäpps inte, *delvis* | `lib/dealer.mjs` `ankraLeverans` |
 | Kandidaternas urval | wan3-klippen | sämsta kandidater väljs bort; grundloopen levereras aldrig underkänd | `lib/dealer.mjs` |
 | Passning i spelet | steget Klippkartan | klippet står som "inte mätt" i Admin | `lib/passning.mjs` |
 | Importens plan | före uppladdning | stoppar före importen | `lib/leverans.mjs:21` |
@@ -222,16 +239,18 @@ Jakobs fråga 7 november: varför ser tröjans stickning och nyans lite olika ut
 
 **Orsaken.** Varje block och varje wan3-klipp genereras för sig. Alla utgår från samma referensbild (eller VILA-bilden ur den), men modellen målar om tyget i varje anrop. I dag:
 
-- blocken skickas **utan seed**, alltså med ett nytt slumptal per block (`cli.py generate` utan `--seed`, `lib/dealer.mjs:573`; `runway_dev.py:144`),
-- wan3-anropen har inget seed alls,
+- blocken skickades **utan seed**, alltså med ett nytt slumptal per block; nu har alla block i en dealer samma seed **(gren)**,
+- wan3 tar inget seed (Runways schema),
 - givklippen kommer från aleph2 och vilorna från wan3: två modeller, två tolkningar,
 - inget jämför eller matchar färg och textur mellan klipp. Spelets färganpassning (`roomGrade`, `packages/presentation/compositor/compositor.js:110-114`) gäller hela dealern mot bakgrunden, inte klipp mot klipp.
 
-**Det som dämpar i dag:** samma referensbild för allt; nyckelbilder i par låser utseendet vid varje VILA-gräns; grön enhet gör det gröna lika i alla klipp.
+**Det som dämpar i dag:** samma referensbild för allt; nyckelbilder i par låser utseendet vid varje VILA-gräns, och **(gren)** ankarbilderna vid varje VILA- och REDO-gräns i blocken efter block_01; ankarsnäppningen gör varje godkänt klipps första och sista ruta till samma ankarbild, så att två klipp alltid möts i samma pixlar (texturen *mitt i* ett klipp är fortfarande modellens); ett seed per dealer för blocken; grön enhet gör det gröna lika i alla klipp.
+
+**Mätt på Empas klipp** (PAOW, 7 november, offline med hans posebilder som ankare; inget betalt): se [Ankarbilderna på Empa](#ankarbilderna-på-empa).
 
 **Det som skulle dämpa mer (inte beslutat, inte gjort):**
 
-1. Samma seed för alla aleph2-anrop i en dealer (block och omgörning).
+1. Omgörningen har kvar sitt eget seed (7000 + nummer, 4242): en omgörning ska ge ett annat utfall än det som underkändes.
 2. Färg- och texturmatchning per klipp mot grundloopen, på samma sätt som grön enhet gör för grönt: mät plaggets medelfärg och kontrast i VILA-rutan och dra varje klipp mot den.
 3. En modell för allt: aleph2 även för vilorna (se [Vägen till färre modeller](#modellerna-och-varför)).
 
@@ -269,7 +288,7 @@ Utan väntbitarna (som i `main`) är summan 2 798. En kedja på PAOW kostar 26 m
 
 Förslag, inte beslut. I prioritetsordning:
 
-1. **Ett seed per dealer.** Blocken skickas utan seed (`lib/dealer.mjs:573`, fabrikens `--seed` är tomt), och wan3-anropen har inget seed. Omgörningen använder däremot 7000 + nummer respektive 4242. Ett fast seed per dealer för alla aleph2-anrop är en rad i kedjan och dämpar texturdriften mellan block.
+1. **Färgomvandlingen i grön enhet.** `lib/py/gron_enhet.py` avkodar till RGB och kodar tillbaka utan `accurate_rnd`; ffmpegs förval mörkar då luman cirka 1,8 steg per varv (uppmätt på Empas pos2-iv: −1,84 i Y, med flaggan 0,01). Ankarsnäppningen har flaggan; grön enhet borde få den också (ett varv mindre mörkning, och skarven mot ett oförarbetat klipp försvinner). Ett seed per dealer för blocken är gjort **(gren)**.
 2. **Samma kodning för alla klipp.** Fabrikens split (`dealer_factory/media.py:140`) kodar givklippen med B-rutor och `-preset slow`, medan allt annat i kedjan kodas utan B-rutor. Bara de klipp spelets MP4-läsare underkänner kodas om (`reencode_bf0.py`). `-bf 0` i `cut_frames` ger en profil för alla klipp och tar bort ett omkodningssteg. Blocken kodas dessutom om tre till fyra gånger i crf 16 (Runway → ibland golvfix → grön enhet → split → ibland korrigering), vilket kostar skärpa i varje led.
 3. **Ett utseende i stället för två.** Vilorna, gesten och tal-kroppen görs av wan3 ur VILA-bilden, givklippen av aleph2 ur referensbilden, och inget matchar färg eller textur mellan dem. Antingen färgmatchning per klipp mot grundloopen (som grön enhet gör för grönt), eller aleph2 också för vilorna ur filmade vilor i banken.
 
@@ -285,6 +304,22 @@ På `jakob/claude-samling-16-1107` och `-17-1107`, inte i `main` (7 november kv�
 - Astrid (`astrid-6`) som Standard 2:s egen dealer,
 - kostnaden 3 098 (i `main` 2 798).
 
+På `jakob/claude-ankarbilder-1107` (bygger på Samling 17): ankarbilderna, REDO-blocket först, ankarsnäppningen och ett seed per dealer.
+
+## Ankarbilderna på Empa
+
+Offlineprov 7 november **(gren)**, gratis: ankarsnäppningen (`ankraKlipp`) på Empas 43 levererade dealerplansklipp (PAOW, `scoutgaming-recovery/2026-11-07/ny-dealer/empa/klipp`), med hans VILA- och REDO-posebild ur nyckelbildsprovet som ankare. Inget klipp låg under poskravet 0,82.
+
+| Mått | Före | Efter |
+| --- | --- | --- |
+| Siluett-IoU i klippets ändar mot ankaret (86 ändar) | 0,832–0,983, median 0,894 | 0,952–0,985, median 0,984 (kodningens golv; kortet står kvar i givändarna) |
+| Bildskillnad mellan två klipp i följd (medel-\|Δ\| i luma, 17 skarvar i givsekvensen och REDO-kedjor) | 0,25–7,39, median 2,31 | 0,36–1,12, median 0,56 |
+| Siluett-IoU över skarven | 0,848–0,998, median 0,94 | 0,965–0,999, median 0,995 |
+| Inre rutor mot originalet | | 0,1 (omkodningens brus) |
+| Tid per klipp | | cirka 2,4 s (hela dealern cirka 2 minuter) |
+
+De sämsta skarvarna efteråt (0,9–1,1, IoU 0,965) är REDO-skarvar där det givna kortet ligger i det ena klippets ände och inte i det andras (spelet ritar kortet själv) och vilan efter vändningen. Grön enhet går igenom på de snäppta klippen utan spärr. En ände långt från ankaret (IoU 0,83) tonar under åtta rutor med en genomskinlig arm: det är priset för att skarven blir exakt, och skälet till att nyckelbilderna i blocken ska föra ändarna nära ankaret först.
+
 ## Var koden ligger
 
 | Del | Fil |
@@ -297,6 +332,7 @@ På `jakob/claude-samling-16-1107` och `-17-1107`, inte i `main` (7 november kv�
 | Fabriken (referensbild, aleph2, split, export, tal) | `services/studio-worker/dealer-factory/dealer_factory/pipeline.py`, `runway_dev.py`, `media.py`, `speech_series.py` |
 | Inramning, korrigering, klippkontroll | `lib/inramning.mjs`, `lib/klippkontroll.mjs` |
 | Nyckelbilder, grön enhet | `lib/nyckelbilder.mjs`, `lib/gronenhet.mjs`, `lib/py/gron_enhet.py` |
+| Ankarbilder, ankarsnäppning, seed **(gren)** | `lib/ankare.mjs`, `lib/dealer.mjs` (`ankarna`, `ankraLeverans`, blocken) |
 | Tal-kropp, till och från bord | `lib/talkropp.mjs`, `lib/tillbord.mjs` |
 | Leverans och passning | `lib/leverans.mjs`, `lib/passning.mjs` |
 | Importen | `apps/admin/lib/dealers/snabb-import.mjs`, `snabb-import-plan.mjs` |

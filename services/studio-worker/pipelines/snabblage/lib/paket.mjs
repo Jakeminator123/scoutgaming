@@ -11,6 +11,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { ankarVagar, markeraAnkrade } from './ankare.mjs';
 import { markeraForarbetade } from './gronenhet.mjs';
 import { TILLBORD } from './tillbord.mjs';
 import { copyInto, ensureDir, layout, readJson, run, setStep, sha256File, writeJson, writeText } from './util.mjs';
@@ -43,6 +44,9 @@ export async function byggKlippkarta(ctx) {
   // Grön enhet: forarbetad per klipp (på sha256) när dealern har en förteckning (nya dealers); annars oförändrad karta.
   const gron = join(L.dealer, 'gron-enhet.json');
   if (existsSync(gron)) markeraForarbetade(k, await readJson(gron));
+  // Ankarbilderna: ankrad: true per klipp (på sha256) och k.ankare med ankarfilerna, när dealern har dem.
+  const ankare = ankarVagar(ctx).json;
+  if (existsSync(ankare)) markeraAnkrade(k, await readJson(ankare));
   await writeJson(out, k);
   return k;
 }

@@ -397,7 +397,8 @@ export function createSnabbImport({ runtime, jobBlob, now = () => Date.now(), en
         const D = plan.dealer;
         const measuredFits = snabbPassningFits(passning, plan);
         const warnings = [...plan.warnings, ...measuredFits.warnings.slice(0, 10)];
-        const counts = { klipp: plan.items.length, dealer: 0, nyaKlipp: 0, matta: 0, landningar: 0, projekt: 0, passade: 0, omatta: 0, lobby: 0, kvar: 0 };
+        // ankrade: klipp som börjar och slutar i dealerns ankarbild (klippkartans ankare, snabbläget lib/ankare.mjs).
+        const counts = { klipp: plan.items.length, dealer: 0, nyaKlipp: 0, matta: 0, landningar: 0, projekt: 0, passade: 0, omatta: 0, lobby: 0, kvar: 0, ankrade: plan.ankare?.ankrade ?? 0 };
         const result = (done, at, summary) => ({ done, phase: at, counts: { ...counts }, summary, warnings: [...new Set(warnings)].slice(0, 40) });
         // Lobbymedia ur workerns lobbymedia.json (lobbybild och lobbyloop ur grundloopen), eller en varning om varför inte.
         const lobby = snabbLobbyMedia(lobbymedia, plan);

@@ -32,9 +32,10 @@ import { fileURLToPath } from 'node:url';
 import { decode, dealerklipp, probe, rorelse, siluett } from './matning.mjs';
 import { aleph2, FILMBANKER, filmbankAv, PRIS, wan3 } from './kostnad.mjs';
 import { blockNyckelbilder, nyckelbildText, nyckelbilder } from './nyckelbilder.mjs';
+import { ANKARE_REGEL, ANKARE_VERSION, POS_GOLV, andeIou, ankarVagar, ankraKlipp, dealerSeed, kortskydd, sakraAnkare, skarv } from './ankare.mjs';
 import { OMGOR_KLIPP, OMGOR_VANTBITAR, omgorBlockKrock, omgorVantbit } from '../../../../../packages/studio-registry/server/snabb-omgor.mjs';
 import { BORDSKANT_TOLERANS, REFERENS_FORSOK, SKO_TOLERANS, filmbankensLage, korrigeraReferensbild, korrigeringsOrdning, matBild, matKlipp, ramForRest, ramIdentitetSkal, referensKorrigeringText } from './inramning.mjs';
-import { BAKGRUND_GRANS, GLID_GRANS, klippNamn, kontrolleraKlipp, kontrolleraLeverans, kontrolleraScenklipp, korrigeraFiler, korrigeraKlipp, korrigeringText, leveransKlipp, vilaReferens } from './klippkontroll.mjs';
+import { BAKGRUND_GRANS, GLID_GRANS, klippNamn, klippPoser, kontrolleraKlipp, kontrolleraLeverans, kontrolleraScenklipp, korrigeraFiler, korrigeraKlipp, korrigeringText, leveransKlipp, vilaReferens } from './klippkontroll.mjs';
 import { KORRIGERING_TAK, SKALA_GRANS } from './inramning.mjs';
 import { felText, hamtaJobb, jobbStatus, planeraJobb, skickaJobb } from './jobb.mjs';
 import { GRON_ENHET_REGEL, GRON_ENHET_VERSION, gronEnhet, gronLage, noteraGronEnhet } from './gronenhet.mjs';
@@ -558,27 +559,42 @@ export async function dealer(ctx, { plan }) {
     const utanTask = kvar.filter(b => !blocks[b.block]?.taskId).map(b => b.block);
     if (st.block?.status === 'sending' && utanTask.length && !ctx.tvinga?.includes('df-omstart')) throw new Error(`dealer: en tidigare fabrikskörning avbröts och ${utanTask.join(', ')} saknar task-id. Kontrollera Runway-portalen innan något skickas igen (--tvinga df-omstart).`);
     if (!ctx.send) { ctx.log(`dealer: ${kvar.length} block väntar (inget skickat). Kör med --send.`); return setStep(ctx, 'dealer', { status: 'planerad' }); }
-    // Poserna låses med nyckelbilder i par (nyckelbilder.mjs): referensbilden (VILA) vid 0 s och vid varje VILA-gräns i
-    // blocket, ett par cirka 0,25 s före och på gränsen; REDO har ingen bild ännu (den tas ur block_01). Planen skrivs till
-    // fabrikens mapp och följer med anropet; journalen säger vilka nyckelbilder varje block fick.
-    const nbPlan = blockNyckelbilder(await readJson(join(ctx.roots.bank, 'plan.json'), null), { VILA: 'referensbild' });
-    const nbFil = join(F.out, 'nyckelbilder.json');
-    await writeJson(nbFil, nbPlan);
-    for (const b of kvar.filter(x => !blocks[x.block]?.taskId)) {
-      const nb = nbPlan.block[b.block];
-      await ctx.journal.plan({ steg: 'dealer', jobb: `dealer-${b.block}`, modell: 'aleph2', endpoint: '/v1/video_to_video (Dealer Factory)', ...(nb ? { planerat: aleph2(nb.kallaRutor / 24).ovre, forvantat: aleph2(nb.kallaRutor / 24).forvantat } : { planerat: b.ovre, forvantat: b.forvantat }),
-        text: `cli.py generate --keyframes${nb ? `; nyckelbilder ${nyckelbildText(nb)}` : ''}` });
+    // Ankarbilderna (ankare.mjs) binder blocken: blocket med REDO-posen (bankens redoPose.block, block_01) görs först med
+    // referensbilden vid varje VILA-gräns, som förut. Ur det tas dealerns två ankarbilder (VILA = ruta 0, REDO = den bästa
+    // REDO-rutan), och övriga block får VILA-ankaret vid varje VILA-gräns och REDO-ankaret vid varje REDO-gräns
+    // (nyckelbilder i par, nyckelbilder.mjs; högst fem per anrop). Alla aleph2-anrop i dealern har samma seed (dealerSeed,
+    // ur namnet), så att blocken inte får var sin slumpad tolkning. Planen skrivs till fabrikens mapp och följer med
+    // anropet; journalen säger vilka nyckelbilder och vilket seed varje block fick.
+    const bankPlan = await readJson(join(ctx.roots.bank, 'plan.json'), null), seed = dealerSeed(n), V = ankarVagar(ctx);
+    const korBlock = async (lista, bilder) => {
+      const nbPlan = blockNyckelbilder(bankPlan, bilder), nbFil = join(F.out, 'nyckelbilder.json');
+      await writeJson(nbFil, nbPlan);
+      const utan = lista.filter(x => !blocks[x.block]?.taskId).map(x => x.block);
+      for (const b of lista.filter(x => !blocks[x.block]?.taskId)) {
+        const nb = nbPlan.block[b.block];
+        await ctx.journal.plan({ steg: 'dealer', jobb: `dealer-${b.block}`, modell: 'aleph2', endpoint: '/v1/video_to_video (Dealer Factory)', ...(nb ? { planerat: aleph2(nb.kallaRutor / 24).ovre, forvantat: aleph2(nb.kallaRutor / 24).forvantat } : { planerat: b.ovre, forvantat: b.forvantat }),
+          text: `cli.py generate --keyframes --seed ${seed}${nb ? `; nyckelbilder ${nyckelbildText(nb)}` : ''}` });
+      }
+      await sub(ctx, { block: { status: 'sending', utanTask: utan, nyckelbilder: nbPlan, seed, at: new Date().toISOString() } });
+      try { await F.cli(['generate', '--name', n, '--yes', '--keyframes', nbFil, '--seed', String(seed), '--blocks', ...lista.map(x => x.block)], { paid: true }); }
+      catch (error) {
+        const after = (await F.state()).blocks ?? {};
+        for (const b of utan) if (!after[b]?.taskId) await ctx.journal.betalt({ steg: 'dealer', jobb: `dealer-${b}`, modell: 'aleph2', planerat: BLOCK.find(x => x.block === b).ovre, utfall: 'OKÄNT UTFALL (fabriken avbröt utan task-id; skickas inte om automatiskt)' });
+        throw error;
+      }
+      const after = (await F.state()).blocks;
+      for (const b of lista) await ctx.journal.betalt({ steg: 'dealer', jobb: `dealer-${b.block}`, modell: 'aleph2', planerat: b.ovre, faktiskt: after[b.block]?.credits ?? null, taskId: after[b.block]?.taskId ?? null, utfall: after[b.block]?.status === 'SUCCEEDED' ? 'BETALT' : `BETALT? (${after[b.block]?.status})` });
+    };
+    const redoBlock = bankPlan?.redoPose?.block ?? 'block_01';
+    const forst = kvar.filter(b => b.block === redoBlock), sedan = kvar.filter(b => b.block !== redoBlock);
+    if (forst.length) await korBlock(forst, { VILA: 'referensbild' });
+    if (sedan.length) {
+      const ank = await sakraAnkare(ctx, { vilaPose: join(F.out, 'generated', 'pose', `${n}_vila.png`), blockDir: join(F.out, 'generated', 'blocks'), bankPlan, bankRoot: ctx.roots.bank, tidigare: await readJson(V.json, null) });
+      if (ank) await skrivAnkare(ctx, ank);
+      else ctx.log(`dealer: ankarbilderna saknas (${redoBlock} gav ingen VILA-posebild); blocken får referensbilden vid VILA-gränserna som förut`);
+      await korBlock(sedan, ank ? { VILA: V.VILA, ...(ank.redo ? { REDO: V.REDO } : {}) } : { VILA: 'referensbild' });
     }
-    await sub(ctx, { block: { status: 'sending', utanTask, nyckelbilder: nbPlan, at: new Date().toISOString() } });
-    try { await F.cli(['generate', '--name', n, '--yes', '--keyframes', nbFil], { paid: true }); }
-    catch (error) {
-      const after = (await F.state()).blocks ?? {};
-      for (const b of utanTask) if (!after[b]?.taskId) await ctx.journal.betalt({ steg: 'dealer', jobb: `dealer-${b}`, modell: 'aleph2', planerat: BLOCK.find(x => x.block === b).ovre, utfall: 'OKÄNT UTFALL (fabriken avbröt utan task-id; skickas inte om automatiskt)' });
-      throw error;
-    }
-    const after = (await F.state()).blocks;
-    for (const b of kvar) await ctx.journal.betalt({ steg: 'dealer', jobb: `dealer-${b.block}`, modell: 'aleph2', planerat: b.ovre, faktiskt: after[b.block]?.credits ?? null, taskId: after[b.block]?.taskId ?? null, utfall: after[b.block]?.status === 'SUCCEEDED' ? 'BETALT' : `BETALT? (${after[b.block]?.status})` });
-    await sub(ctx, { block: { status: 'done', at: new Date().toISOString() } });
+    await sub(ctx, { block: { status: 'done', seed, at: new Date().toISOString() } });
   }
 
   // d–g. Efterarbete (gratis), en gång per blockuppsättning. blockSigUt är blocken efter golvfixen och grön enhet, så att
@@ -644,6 +660,9 @@ export async function dealer(ctx, { plan }) {
   const gronDealer = gronLage(await subState(ctx));
 
   const vila = join(L.dealer, 'generated', 'pose', `${n}_vila.png`);
+  // Ankarbilderna (ankare.mjs, gratis): VILA och REDO ur de efterarbetade blocken, ny-dealer/<namn>/ankare/. Klippen
+  // snäpps mot dem i slutet av steget (ankraLeverans), när klippkontrollen har godkänt dem.
+  await ankarna(ctx, F, vila);
   // Klippkontrollen (gratis) på fabrikens klipp efter split och Admin-exporten: bakgrunden, glidningen och skalan i varje
   // klipp. Först korrigeras en glidning inom taket på pixlarna (korrigeraFabriken: generated/assets, sedan ny Admin-export
   // och verify-admin-import). Kontrollen görs om (för nya eller ändrade klipp) i slutet av steget, och ett underkänt klipp
@@ -826,6 +845,10 @@ export async function dealer(ctx, { plan }) {
   // 05-dealer/underkand-scen/) med en journalrad och stoppar aldrig dealern; paret görs om med omgor tillbord.
   const { kontroll, scen: scenUnderkanda } = delaUnderkanda(await klippkontroll(ctx, { vila, bank, ref }));
   const scenBorta = await flyttaUnderkandaScen(ctx, scenUnderkanda);
+  // Ankarsnäppningen (ankare.mjs) på de godkända klippen: ruta 0 och sista rutan blir ankarbilden för klippets pose. Ett
+  // klipp vars ände inte ligger i ankarets pose snäpps inte och stoppar dealern som klippkontrollen (gör om det med omgor).
+  const ankring = await ankraLeverans(ctx, { F, ind, rels: leveransKlipp(L.dealer, ['admin_export/klipp', 'vila', 'gest']).map(f => f.rel).filter(rel => !kontroll.underkanda.includes(rel)) });
+  if (ankring.felPose.length) { kontroll.underkanda.push(...ankring.felPose); kontroll.rader.push(...ankring.felRader); }
   const tillbord = tb ? { status: scenBorta.length && tillbordKlara().length < (tb.klara ?? []).length ? (tillbordKlara().length ? 'delvis' : 'utan') : tb.status, klara: tillbordKlara() } : null;
   const korrigering = korrigeringRader(await subState(ctx));
   const kontrollNote = kontroll.underkanda.length ? klippkontrollNote(kontroll) : null;
@@ -835,12 +858,133 @@ export async function dealer(ctx, { plan }) {
     const rad = [utan.length ? `dealern är klar utan ${utan.join(' och ')} (${utan.map(t => `${t}: ${varfor(t)}`).join('; ')})` : null,
       ...kandidatRader, ...vantbitRader, kontrollNote ? `${kontrollNote} (släppt med --tvinga klippkontroll)` : null].filter(Boolean).join('; ') || null;
     if (rad) ctx.log(`dealer: ${rad}`);
-    return setStep(ctx, 'dealer', { status: 'klar', kropp: kroppMatt, utan, note: rad, tillbord, talkropp: talkroppSteg, klippkontroll: kontroll.rader, korrigering });
+    return setStep(ctx, 'dealer', { status: 'klar', kropp: kroppMatt, utan, note: rad, tillbord, talkropp: talkroppSteg, klippkontroll: kontroll.rader, korrigering, ankring: { ankrade: ankring.ankrade.length, felPose: ankring.felPose } });
   }
   const saknasNote = [vilaSvar, ...saknas.filter(t => !utan.includes(t)).map(t => `${t}: ${varfor(t)}`)].filter(Boolean).join('; ');
   if (saknasNote) ctx.log(`dealer: saknas ${saknasNote}`);
   const note = [kontrollStoppar ? kontrollNote : null, saknasNote ? `saknas ${saknasNote}` : null].filter(Boolean).join('. ');
-  return setStep(ctx, 'dealer', { status: 'delvis', kropp: kroppMatt, utan, note: note || null, tillbord, talkropp: talkroppSteg, klippkontroll: kontroll.rader, korrigering });
+  return setStep(ctx, 'dealer', { status: 'delvis', kropp: kroppMatt, utan, note: note || null, tillbord, talkropp: talkroppSteg, klippkontroll: kontroll.rader, korrigering, ankring: { ankrade: ankring.ankrade.length, felPose: ankring.felPose } });
+}
+
+// --- Ankarbilderna och ankarsnäppningen (ankare.mjs) ------------------------------------------------------------------
+// ny-dealer/<namn>/ankare/: <namn>_vila.png, <namn>_redo.png och ankare.json (källa, sha256 och varje snäppt klipp:
+// {status ankrad | oforandrad | fel-pose | nekad, start, slut, shaFore, sha256, ankare (ankarnas sha256), fore och efter
+// (siluett-IoU och bildskillnad i ändarna), original}). Originalen före snäppningen sparas i 05-dealer/original_fore_ankring/.
+
+/** Skriver ankare.json: ankarna ur sakraAnkare och de snäppta klippen (behålls; ett klipp med andra ankare snäpps om). */
+async function skrivAnkare(ctx, doc, klipp = undefined) {
+  const V = ankarVagar(ctx), gammal = await readJson(V.json, null);
+  const ut = { ...doc, klipp: klipp ?? gammal?.klipp ?? {}, at: new Date().toISOString() };
+  await writeJson(V.json, ut);
+  return ut;
+}
+/** Ankarna (gratis) ur fabrikens efterarbetade block och VILA-posebilden; journalförs i delsteg.json ankare. */
+async function ankarna(ctx, F, vila) {
+  const V = ankarVagar(ctx);
+  const doc = await sakraAnkare(ctx, { vilaPose: vila, blockDir: join(F.out, 'generated', 'blocks'), bankPlan: await readJson(join(ctx.roots.bank, 'plan.json'), null), bankRoot: ctx.roots.bank, tidigare: await readJson(V.json, null) });
+  if (!doc) return null;
+  const ut = await skrivAnkare(ctx, doc);
+  await sub(ctx, { ankare: { vila: ut.vila, redo: ut.redo, regel: ut.regel, at: ut.at } });
+  return ut;
+}
+/** Ankarnas signatur: ett klipp snäppt mot andra ankare (eller en annan version) snäpps om ur sitt original. */
+const ankarSignatur = doc => `${ANKARE_VERSION}:${doc.vila?.sha256 ?? '-'}:${doc.redo?.sha256 ?? '-'}`;
+/** Originalets plats för ett levererat klipp (rel som i klippkontrollen: admin_export/klipp/…, vila/…, gest/…). */
+const ankarOriginal = (L, rel) => join(L.dealerSteg, 'original_fore_ankring', ...rel.split('/'));
+
+/**
+ * Ankarsnäppningen (gratis) över de godkända levererade klippen `rels` (fabrikens admin_export/klipp, vila/ och gest/;
+ * till och från bord är redan ankrade i VILA-änden av tillbord.mjs). Varje ände med en känd pose (klippPoser) tonas mot
+ * ankaret för posen (ankraKlipp), kortens landningsrutor ur dealerns filmade profil skyddas. En ände vars siluett-IoU mot
+ * ankaret är under POS_GOLV snäpps inte (fel pose; svaret felPose stoppar dealern som klippkontrollen). Fabrikens klipp
+ * snäpps i Dealer Factorys generated/assets och går sedan genom Admin-exporten och verify-admin-import (underkänt =
+ * originalen tillbaka). Ett snäppt klipp ärver klippkontrollens rad, korrigeringens rad och grön enhet på sin nya sha256,
+ * och vilo- och gestklippen får nya V3-manifest. Svarar { ankrade, felPose, nekade, rader }.
+ */
+async function ankraLeverans(ctx, { F, ind, rels }) {
+  const L = layout(ctx), V = ankarVagar(ctx), doc = await readJson(V.json, null);
+  if (!doc?.vila || !existsSync(V.VILA)) return { ankrade: [], felPose: [], nekade: [], rader: [], status: 'utan ankare' };
+  const bild = { VILA: V.VILA, REDO: doc.redo && existsSync(V.REDO) ? V.REDO : null };
+  const profil = await readJson(join(L.dealer, 'admin_export', 'filmed_profile.json'), null);
+  const skydd = kortskydd(1080, 1920, profil?.positions && profil?.card ? { profil } : {});
+  const sig = ankarSignatur(doc), klipp = { ...(doc.klipp ?? {}) }, nya = [], felPose = [];
+  for (const rel of rels) {
+    const fabrik = rel.startsWith('admin_export/klipp/');
+    const fil = fabrik ? join(F.out, 'generated', 'assets', basename(rel)) : join(L.dealer, ...rel.split('/'));
+    if (!existsSync(fil)) continue;
+    const poser = klippPoser(rel) ?? [null, null], start = bild[poser[0]] ?? null, slut = bild[poser[1]] ?? null;
+    const sha = sha256File(fil), gammal = klipp[rel], original = ankarOriginal(L, rel);
+    if (gammal?.status === 'ankrad' && gammal.sha256 === sha && gammal.ankare === sig) continue;
+    if (!start && !slut) { klipp[rel] = { status: 'oforandrad', orsak: `ingen ankarbild för klippets poser (${poser.join('→')})`, sha256: sha }; continue; }
+    // Ett klipp snäppt mot andra ankare snäpps om ur sitt original; ett nytt (omgjort) klipp är sitt eget original.
+    const omSnapp = gammal?.status === 'ankrad' && gammal.sha256 === sha && existsSync(original) && sha256File(original) === gammal.shaFore;
+    const kalla = omSnapp ? original : fil;
+    const shaFore = sha256File(kalla), n = (await probe(ctx, kalla)).frames;
+    const andar = async f => ({ iouForsta: start ? await andeIou(ctx, f, 0, start) : null, iouSista: slut ? await andeIou(ctx, f, n - 1, slut) : null,
+      skarvForsta: start ? await skarv(ctx, f, 0, start) : null, skarvSista: slut ? await skarv(ctx, f, n - 1, slut) : null });
+    const fore = await andar(kalla);
+    const rad = { start: poser[0], slut: poser[1], ankare: sig, shaFore, rutor: n, fore };
+    if ((start && fore.iouForsta < POS_GOLV) || (slut && fore.iouSista < POS_GOLV)) {
+      if (omSnapp) await copyInto(original, fil);
+      klipp[rel] = { ...rad, status: 'fel-pose', sha256: sha256File(fil), orsak: `siluett-IoU ${fore.iouForsta ?? '–'}/${fore.iouSista ?? '–'} mot ankaret (golv ${POS_GOLV}): inte klippets pose, snäpps inte` };
+      felPose.push(rel);
+      continue;
+    }
+    if (!omSnapp) await copyInto(fil, original);
+    try { await ankraKlipp(ctx, original, fil, { start, slut, skydd }); }
+    catch (error) { await copyInto(original, fil); klipp[rel] = { ...rad, status: 'nekad', sha256: shaFore, orsak: `snäppningen misslyckades: ${String(error?.message ?? error).slice(0, 200)}` }; continue; }
+    klipp[rel] = { ...rad, status: 'ankrad', sha256: sha256File(fil), efter: await andar(fil), original: `snabblage/05-dealer/original_fore_ankring/${rel}` };
+    nya.push(rel);
+  }
+  const fabrikNya = nya.filter(rel => rel.startsWith('admin_export/klipp/')), nekade = [];
+  if (fabrikNya.length) {
+    const skr = skriptVagar(ctx);
+    let fel = null;
+    try {
+      await F.script(skr.exportAdmin, [ctx.namn, ind.adminId]);
+      const ver = await run('node', [skr.verify, ctx.roots.repo, F.out, ind.adminId], { allowFail: true });
+      if (ver.code !== 0 || /^FEL /m.test(ver.stdout + ver.stderr)) fel = `verify-admin-import: ${(ver.stdout + ver.stderr).slice(-300)}`;
+    } catch (error) { fel = `Admin-exporten: ${String(error?.message ?? error).slice(0, 300)}`; }
+    if (fel) {
+      for (const rel of fabrikNya) {
+        await copyInto(ankarOriginal(L, rel), join(F.out, 'generated', 'assets', basename(rel)));
+        klipp[rel] = { ...klipp[rel], status: 'nekad', sha256: klipp[rel].shaFore, orsak: `de snäppta klippen underkändes av ${fel}; originalen är återställda` };
+        nekade.push(rel);
+      }
+      await F.script(skr.exportAdmin, [ctx.namn, ind.adminId]);
+      ctx.log(`dealer: ankarsnäppningen av fabrikens klipp återställd (${fel})`);
+    }
+    await cp(join(F.out, 'admin_export'), join(L.dealer, 'admin_export'), { recursive: true, force: true });
+    await cp(join(F.out, 'generated', 'assets'), join(L.dealer, 'generated', 'assets'), { recursive: true, force: true });
+    await copyInto(join(L.dealer, 'admin_export', 'filmed_profile.json'), join(L.dealer, 'filmed_profile.json'));
+    // Leveransens fil (admin_export/klipp) bär klippets sha256 i klippkartan.
+    for (const rel of fabrikNya.filter(r => !nekade.includes(r))) { const lev = join(L.dealer, ...rel.split('/')); if (existsSync(lev)) klipp[rel].sha256 = sha256File(lev); }
+  }
+  const ankrade = nya.filter(rel => !nekade.includes(rel));
+  for (const rel of ankrade.filter(r => !r.startsWith('admin_export/klipp/'))) {
+    const fil = join(L.dealer, ...rel.split('/')), gammalV3 = await readJson(`${fil}.v3.json`, null);
+    await skrivV3(ctx, { kind: 'dealer-video', file: fil, recipeId: gammalV3?.provenance?.recipeId ?? 'dealer-clip-i2v', sourceSha256: sha256File(V.VILA), requireSilent: true });
+  }
+  // Klippkontrollens, korrigeringens och grön enhets rader följer klippet till dess nya bytes (mätt före snäppningen).
+  if (ankrade.length) {
+    const st = await subState(ctx), kk = st.klippkontroll, korr = st.korrigering ?? {};
+    for (const rel of ankrade) {
+      const r = klipp[rel], fabrik = rel.startsWith('admin_export/klipp/');
+      if (kk?.klipp?.[rel]?.sha256 === r.shaFore) kk.klipp[rel] = { ...kk.klipp[rel], sha256: r.sha256, ankrad: true };
+      const [del, nyckel] = fabrik ? ['fabrik', `generated/assets/${basename(rel)}`] : ['leverans', rel];
+      const k = korr[del]?.klipp?.[nyckel];
+      if (k) korr[del].klipp[nyckel] = { ...k, ankradSha: fabrik ? sha256File(join(F.out, 'generated', 'assets', basename(rel))) : r.sha256 };
+    }
+    await sub(ctx, { ...(kk ? { klippkontroll: kk } : {}), korrigering: korr });
+    await gronForKorrigerade(ctx, ankrade.map(rel => [klipp[rel].shaFore, klipp[rel].sha256, rel]));
+  }
+  await skrivAnkare(ctx, doc, klipp);
+  const tal = (a, b) => `${a ?? '–'}/${b ?? '–'}`;
+  const rader = [...ankrade.map(rel => { const r = klipp[rel]; return `${klippNamn(rel)}: ankrad (IoU ${tal(r.fore.iouForsta, r.fore.iouSista)} → ${tal(r.efter.iouForsta, r.efter.iouSista)}, skarv ${tal(r.fore.skarvForsta, r.fore.skarvSista)} → ${tal(r.efter.skarvForsta, r.efter.skarvSista)})`; }),
+    ...felPose.map(rel => `${klippNamn(rel)}: ${klipp[rel].orsak}`), ...nekade.map(rel => `${klippNamn(rel)}: ${klipp[rel].orsak}`)];
+  await sub(ctx, { ankring: { version: ANKARE_VERSION, regel: ANKARE_REGEL, ankrade: ankrade.length, felPose, nekade, at: new Date().toISOString() } });
+  if (rader.length) ctx.log(`dealer: ankarsnäppningen: ${rader.join('; ')}`);
+  return { ankrade, felPose, nekade, rader, felRader: felPose.map(rel => `${klippNamn(rel)}: ${klipp[rel].orsak}`) };
 }
 
 // --- Korrigera före neka (klippkontroll.mjs korrigeraKlipp) -----------------------------------------------------------
@@ -1163,12 +1307,15 @@ export function omgjordaKlipp(st, n) {
  */
 async function levereradePosIou(ctx, { bankPlan, bild, utom = [], underkanda = [] }) {
   const L = layout(ctx), n = ctx.namn, st = await subState(ctx), cache = st.posIou ?? {}, nya = {}, rader = [];
-  const omgjorda = omgjordaKlipp(st, n);
+  const omgjorda = omgjordaKlipp(st, n), ankrade = (await readJson(ankarVagar(ctx).json, null))?.klipp ?? {};
   const bildSha = Object.fromEntries(Object.entries(bild).map(([pose, f]) => [pose, existsSync(f) ? sha256File(f) : null]));
   for (const b of bankPlan?.blocks ?? []) for (const seg of b.segments ?? []) {
     if (seg.write === false || utom.includes(seg.name) || omgjorda.includes(seg.name)) continue;
-    const rel = `admin_export/klipp/${n}_${seg.name}.mp4`, fil = join(L.dealer, ...rel.split('/'));
-    if (underkanda.includes(rel) || !existsSync(fil)) continue;
+    const rel = `admin_export/klipp/${n}_${seg.name}.mp4`, lev = join(L.dealer, ...rel.split('/'));
+    if (underkanda.includes(rel) || !existsSync(lev)) continue;
+    // Ett snäppt klipp mäts i sitt original: ändarna är annars ankaret självt (IoU 1) och kravet skulle hamna på taket.
+    const a = ankrade[rel], orig = ankarOriginal(L, rel);
+    const fil = a?.status === 'ankrad' && a.sha256 === sha256File(lev) && existsSync(orig) ? orig : lev;
     const [start, slut] = segmentPoser(seg);
     if (!bildSha[start] || !bildSha[slut]) continue;
     const sha256 = sha256File(fil), bilder = `${bildSha[start]}:${bildSha[slut]}`, gammal = cache[rel];
@@ -1310,7 +1457,10 @@ export async function omgor(ctx, { plan }) {
   const okanda = klippLista.filter(k => omgorBlock(k) && !FB.block.some(b => b.block === omgorBlock(k)));
   need(!okanda.length, `omgor: ${okanda.join(', ')} finns inte i ${FB.namn} (block_01–${FB.block.at(-1).block.slice(-2)}); inget planerat`);
   need(!krock.length, `omgor: ${krock.map(([b, k]) => `${k} ingår i ${b}`).join(', ')}; ange antingen hela blocket eller klippen; inget planerat`);
-  const vila = join(L.dealer, 'generated', 'pose', `${n}_vila.png`), redo = join(L.dealer, 'generated', 'pose', `${n}_redo.png`);
+  // REDO-posebilden är dealerns REDO-ankare när det finns (ankare.mjs), annars fabrikens REDO-ruta; VILA-ankaret är en kopia
+  // av fabrikens VILA-posebild.
+  const vila = join(L.dealer, 'generated', 'pose', `${n}_vila.png`), redoAnkare = ankarVagar(ctx).REDO;
+  const redo = existsSync(redoAnkare) ? redoAnkare : join(L.dealer, 'generated', 'pose', `${n}_redo.png`);
   need(existsSync(vila) && existsSync(join(L.dealer, 'admin_export', 'filmed_profile.json')), `omgor: dealern ${n} finns inte färdig i tillståndet (steget dealer först)`);
   // Blockklippen skärs ur bankens block: banken måste vara kedjans (vila, gester och till/från bord görs ur VILA).
   if (klippLista.some(k => blockklipp(k) || omgorBlock(k))) await kedjansFilmbank(ctx, F, ind);
@@ -1567,6 +1717,12 @@ export async function omgor(ctx, { plan }) {
     nya.push(...fabrik.map(k => join(L.dealer, 'admin_export', 'klipp', `${n}_${k}.mp4`)));
     if (nyaBlock.length) await noteraNyaBlock(ctx, { F, block: nyaBlock, tabell: FB.block });
   }
+  // De nya klippen (godkända) snäpps mot ankarbilderna som i steget dealer; fabrikens går genom exporten igen.
+  const nyaRel = nya.map(f => f.slice(L.dealer.length + 1).replace(/\\/g, '/')).filter(rel => /^(admin_export\/klipp|vila|gest)\//.test(rel));
+  if (nyaRel.length && existsSync(ankarVagar(ctx).json)) {
+    const a = await ankraLeverans(ctx, { F, ind, rels: nyaRel });
+    resultat.ankring = { ankrade: a.ankrade, felPose: a.felPose, nekade: a.nekade };
+  }
   // Avslutad när inget jobb kan bli klart av en ny körning; annars återupptas samma omgörning nästa gång (med samma
   // klipp; en ny omgörning med andra klipp avslutar den, när inget av dess jobb är skickat och ohämtat).
   const klar = (await Promise.all(omgorJobb(pfx, klippLista, bokst, tbBokst).map(id => jobbStatus(ctx, id)))).every(AVSLUTAD);
@@ -1580,4 +1736,4 @@ export async function omgor(ctx, { plan }) {
   return setStep(ctx, 'omgor', { status: underkanda.length ? 'delvis' : 'klar', nr: korning.nr, klipp: klippLista, nya: nya.map(f => f.slice(L.dealer.length + 1).replace(/\\/g, '/')), note });
 }
 
-export const _intern = { till24, klipp, readFile, referensbild, omgorJobb, bytBlock, levereradePosIou, noteraNyaBlock, vantbitKlipp };
+export const _intern = { till24, klipp, readFile, referensbild, omgorJobb, bytBlock, levereradePosIou, noteraNyaBlock, vantbitKlipp, ankarna, ankraLeverans };
