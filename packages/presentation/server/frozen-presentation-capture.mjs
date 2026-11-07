@@ -37,6 +37,18 @@ export function captureFrozenPresentation({snapshot, selectedLaneIds, inventory,
   };
   return freeze({presentation, mediaPreconditions, projectRevision, administrationRevision});
 }
+// The provider check before publication (videoRegistry.verifyCapturedMedia) is needed only for clips
+// the live package does not already carry: a frozen clip was checked when it was published, and its
+// Blob object cannot be overwritten. Same clip = same id, sha256, pathname, size and content type.
+// The SQL recheck under the publication lock (assertCapturedPresentationMedia) still gets every clip.
+export function unpublishedMediaPreconditions(mediaPreconditions, previous) {
+  const key = row => JSON.stringify([row?.id, row?.sha256, row?.pathname, row?.size, row?.contentType]);
+  const frozen = [...(Array.isArray(previous?.playback?.media) ? previous.playback.media : []),
+    ...(Array.isArray(previous?.registeredDealers) ? previous.registeredDealers : []).flatMap(row => [row?.idle, row?.rouletteIdle?.base,
+      ...(Array.isArray(row?.rouletteIdle?.variants) ? row.rouletteIdle.variants : []), row?.rouletteStart?.clip])];
+  const published = new Set(frozen.filter(row => row && typeof row.id === 'string' && typeof row.sha256 === 'string').map(key));
+  return mediaPreconditions.filter(({record}) => !published.has(key(record)));
+}
 export function selectedRegisteredIdleDefaults(project, selectedLaneIds) {
   return [...new Set(selectedLaneIds.map(id => project.lanes?.find(lane => lane.id === id)?.layers.dealer.default)
     .filter(isActiveDealerId))];

@@ -149,7 +149,7 @@ async function fixture({catalog=readRuntimeCatalogFixture(),empty=false,...optio
     tiers: { classic: 'vera', high: 'astrid', vip: 'amira' }, tournaments: [], pitboss: { payout10x: true, streak5: true, randomWalkMin: 45 } };
   await repository.initializeDocument('project', { value: project, revision: project.revision, actor: session.user });
   await repository.initializeDocument('administration', { value: administration, revision: 'admin-initial', actor: session.user });
-  const videoRegistry = { async loadCaptured(snapshot) { assert.equal(pool.currentActive(), 0, 'inventory loading outside this request SQL'); return { videos: snapshot.mediaRows.map(record => ({ id: record.id, dealer: record.classification.dealerId, sha256: record.sha256, bytes: record.size, classification: clone(record.classification), available: true, integrity: 'verified' })) }; }, async verifyCapturedMedia() { assert.equal(pool.currentActive(), 0, 'provider HEAD outside this request SQL'); } };
+  const videoRegistry = { async loadCaptured(snapshot) { assert.equal(pool.currentActive(), 0, 'inventory loading outside this request SQL'); return { videos: snapshot.mediaRows.map(record => ({ id: record.id, dealer: record.classification.dealerId, sha256: record.sha256, bytes: record.size, classification: clone(record.classification), available: true, integrity: 'verified' })) }; }, async verifyCapturedMedia() { assert.equal(pool.currentActive(), 0, 'provider metadata check outside this request SQL'); } };
   const roomApi = createPresentationRoomApi({ repository, scope, videoRegistry, runtimeCapabilities: async presentation => presentation?.schemaVersion === 3 ? capability4 : presentation?.schemaVersion === 2 ? { ...capability, schemaVersion: 3, registeredDealerMode: 'saved-registry-idle-v1', frozenDealerIdle: 'operator-package-v2' } : capability, now: () => 1700000000000, ...options });
   const context = body => ({ body, actor: session, scope });
   const prepare = (operatorId = 'north', presentationLaneId = defaultPresentationLaneId, game) => roomApi.handlers.get('GET /studio/api/admin/presentation-room')({ ...context(null), request: new Request(`${origin}/studio/api/admin/presentation-room?operatorId=${operatorId}&presentationLaneId=${presentationLaneId}${game?'&game='+game:''}`) });
@@ -864,14 +864,14 @@ test('adding Linnea cannot silently migrate an unrelated legacy Nora presentatio
 });
 
 test('the native room preparation map keeps provider and capability I/O outside both SQL transactions', async () => {
-  const f = await registeredFixture(); let productActive = false, engineVersion = 2, headChecks = 0, capabilityChecks = 0;
+  const f = await registeredFixture(); let productActive = false, engineVersion = 2, providerChecks = 0, capabilityChecks = 0;
   const guarded = wrapNativePresentationRepository(f.repository, { env: { CROUPIER_BACKEND_ORIGIN: 'https://engine.example.invalid' },
     fetchImpl: async (_url, options) => {
       assert.equal(productActive, false); assert.equal(f.pool.active, 0); capabilityChecks++;
       assert.equal(options.headers['X-Presentation-Capability-Version'], '4');
       return Response.json(engineVersion === 4 ? capability4 : capability);
     } });
-  f.videoRegistry.verifyCapturedMedia = async () => { assert.equal(productActive, false); assert.equal(f.pool.active, 0); headChecks++; };
+  f.videoRegistry.verifyCapturedMedia = async () => { assert.equal(productActive, false); assert.equal(f.pool.active, 0); providerChecks++; };
   const service = createPresentationRoomApi({ repository: guarded, scope, videoRegistry: f.videoRegistry,
     runtimeCapabilities: presentation => guarded.withMutationContext(async () => capability4,
       [{ kind: 'administration', value: { rooms: [{ schemaVersion: 2 }] } }, { kind: 'presentation-package', value: presentation }]) });
@@ -883,10 +883,10 @@ test('the native room preparation map keeps provider and capability I/O outside 
     } });
   const body = await f.registeredPayload(), request = () => new Request(origin + '/studio/api/admin/presentation-room', { method: 'POST',
     headers: { origin, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' }, body: JSON.stringify(body) });
-  const initialHeads = headChecks, before = f.pool.snapshot(); assert.equal((await api.handle(request())).status, 503); assert.deepEqual(f.pool.snapshot(), before);
+  const initialChecks = providerChecks, before = f.pool.snapshot(); assert.equal((await api.handle(request())).status, 503); assert.deepEqual(f.pool.snapshot(), before);
   engineVersion = 4; const response = await api.handle(request()); assert.equal(response.status, 200);
-  const receipt = await response.json(); assert.equal(receipt.duplicate, false); assert.equal(headChecks, initialHeads + 2);
-  const heads = headChecks; assert.equal((await api.handle(request())).status, 200); assert.equal(headChecks, heads, 'replay has no provider HEAD');
+  const receipt = await response.json(); assert.equal(receipt.duplicate, false); assert.equal(providerChecks, initialChecks + 2);
+  const checks = providerChecks; assert.equal((await api.handle(request())).status, 200); assert.equal(providerChecks, checks, 'replay has no provider check');
   assert.ok(capabilityChecks >= 3);
 });
 
