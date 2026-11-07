@@ -75,6 +75,33 @@ export function contactShadowCanvas(owner,scene,tableAt,plane){
   if(owner.shadowSignature!==signature){owner.shadowSignature=signature;paintContactShadow(owner.shadowCanvas,points,shadow);owner.shadowCanvas.src=`contact-shadow-${owner.shadowRevision=(owner.shadowRevision??0)+1}`;}
   return owner.shadowCanvas;
 }
+// The filmed prop card along its track (Kevin's dealer-layer.js:246-262): its own four corners in pixels of the dealer
+// frame, keyed out with a soft edge, fully PROP_QUAD_GROW px outside each edge and gone PROP_QUAD_GROW+PROP_QUAD_SOFT px
+// out (at 1080 rows; scaled with the frame's height), so its white rim goes and the cuff beside it stays.
+export const PROP_QUAD_GROW=3,PROP_QUAD_SOFT=2;
+/** Four finite corners with an area above one pixel, clockwise on screen (y down) as the shader reads them; else null. */
+export function propQuad(value){
+  if(!Array.isArray(value)||value.length!==4||value.some(p=>!Array.isArray(p)||p.length!==2||!p.every(Number.isFinite)))return null;
+  const area=value.reduce((sum,[x,y],i)=>sum+x*value[(i+1)%4][1]-value[(i+1)%4][0]*y,0)/2;
+  if(Math.abs(area)<1)return null;
+  return (area>0?value:[...value].reverse()).map(([x,y])=>[x,y]);
+}
+/** quadEdge() in JS: signed distance of p inside edge a->b of a clockwise quad, positive inside. */
+const quadEdge=(p,a,b)=>{const e=[b[0]-a[0],b[1]-a[1]];return (e[0]*(p[1]-a[1])-e[1]*(p[0]-a[0]))/Math.max(Math.hypot(...e),1e-3);};
+/** How much of the frame pixel at `point` the quad keys out (the shader's inQuad), 0..1; `rows` is the frame's height. */
+export function propQuadCoverage(quad,point,rows=1080){
+  const q=propQuad(quad);if(!q)return 0;
+  const d=Math.min(...q.map((a,i)=>quadEdge(point,a,q[(i+1)%4]))),k=rows/1080,t=Math.max(0,Math.min(1,(d+(PROP_QUAD_GROW+PROP_QUAD_SOFT)*k)/(PROP_QUAD_SOFT*k)));
+  return t*t*(3-2*t);
+}
+// Dealerns händer över korten: a 2D canvas laid over the game's own cards takes what is drawn after them (her hands
+// pass, the whole dealer without a split, foreground and overlay); null clears it.
+function paintFront(front,source,width,height){
+  if(!front)return;
+  if(front.width!==width||front.height!==height){front.width=width;front.height=height;}
+  const ctx=front.getContext?.('2d');if(!ctx)return;
+  ctx.setTransform?.(1,0,0,1,0,0);ctx.clearRect(0,0,width,height);if(source)ctx.drawImage(source,0,0);
+}
 // Layout is read twice a second at most, not on every frame.
 function heldScale(owner,dims){
   const now=Date.now();if(now-owner.scaleAt<500&&owner.scaleWidth===dims[0])return owner.scale;
@@ -116,11 +143,13 @@ export function toneColour(value){
   return match?match.slice(1).map(hex=>parseInt(hex,16)/255):null;
 }
 export class Compositor {
-  constructor(canvas, onError = console.error) {
+  // alpha: the game's compositor paints a transparent hands-only frame to copy above the cards (render's front); the
+  // frame it shows stays opaque (an opaque clear under every draw).
+  constructor(canvas, onError = console.error, {alpha = false} = {}) {
     this.canvas = canvas; this.onError = onError; this.images = new Map(); this.textures = new Map();
     this.cardCanvas = document.createElement('canvas'); this.cardCanvas.width=1080; this.cardCanvas.height=1920;
-    this.cardRevision=0; this.lastCards=''; this.ready=true; this.skin=null; this.skinAt=-Infinity;
-    this.gl=canvas.getContext('webgl',{alpha:false, antialias:false, premultipliedAlpha:true});
+    this.cardRevision=0; this.lastCards=''; this.ready=true; this.skin=null; this.skinAt=-Infinity; this.alpha=Boolean(alpha);
+    this.gl=canvas.getContext('webgl',{alpha:Boolean(alpha), antialias:false, premultipliedAlpha:true});
     if (!this.gl) { this.cpu=new CanvasFallback(canvas,this.cardCanvas); this.onError('WebGL är avstängt här. Reservvisning med CPU används – lägre förhandsupplösning, oförändrade exportfiler.'); return; }
     canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();this.ready=false;this.onError('Grafikkontexten tappades. Väntar på återställning.');});
     canvas.addEventListener('webglcontextrestored',()=>{this.textures.clear();this.init();this.ready=true;this.onError('Grafiken har återställts.');});
@@ -142,6 +171,8 @@ precision mediump float;
       uniform vec2 sourcePx;  // one pixel of the 1920-high dealer plane in uv: Kevin's 1.5/3/6 px distances in this texture
       uniform vec4 propCard;  // x,y,width,height in uv of the filmed prop card to key out; only while propCardOn
       uniform float propCardOn;
+      uniform vec2 propQuad[4];uniform float propQuadOn;  // the filmed card's four corners in pixels of the frame, clockwise (propQuad)
+      uniform vec2 propSize;  // the frame's width and height in pixels: the quad's edge is measured there
       uniform vec2 contour[16];uniform float contourCount;  // the table's rail on this texture (contourOnDealer); 0: the straight splitY
       uniform float gradeOn;uniform vec3 lift,gain;  // the room's grade on the keyed dealer (roomGradeFromPixels)
       uniform float toneOn;uniform vec3 tone;uniform vec2 feltRef;  // the felt's new colour and its own hue and saturation (feltReference)
@@ -150,6 +181,8 @@ precision mediump float;
         for(int i=1;i<16;i++){if(float(i)>=contourCount)break;vec2 a=contour[i-1],b=contour[i];
           if(u>=a.x)y=u>=b.x?b.y:mix(a.y,b.y,(u-a.x)/max(b.x-a.x,1e-6));}
         return y;}
+      // Signed distance of p inside edge a->b of a clockwise quad (screen, y down), positive inside (dealer-layer.js edge()).
+      float quadEdge(vec2 p,vec2 a,vec2 b){vec2 e=b-a;return (e.x*(p.y-a.y)-e.y*(p.x-a.x))/max(length(e),1e-3);}
       // Green excess of a source texel (dealer-layer.js:18).
       float gx(vec2 t){vec3 k=texture2D(image,t).rgb;return k.g-max(k.r,k.b);}
       // The stored key: dominance band threshold..threshold+softness with a dark floor. Generated film tints dark
@@ -212,8 +245,13 @@ precision mediump float;
             for(int i=0;i<4;i++){float an=.7853982+float(i)*1.570796;wide=max(wide,step(.1,gx(uv+vec2(cos(an),sin(an))*6.*sourcePx)));}
             keep=1.-.9*shade*wide;}
           // His filmed prop card goes where the game draws its own card; his fingers in front of it stay (dealer-layer.js:96-98).
-          if(propCardOn>.5){vec2 q=(uv-propCard.xy)/propCard.zw;float inCard=step(0.,q.x)*step(q.x,1.)*step(0.,q.y)*step(q.y,1.);
-            a*=1.-inCard*(1.-skinPx);}
+          float inCard=0.;
+          if(propCardOn>.5){vec2 q=(uv-propCard.xy)/propCard.zw;inCard=step(0.,q.x)*step(q.x,1.)*step(0.,q.y)*step(q.y,1.);}
+          // Along the track the card's own corners, with a soft edge (propQuadCoverage), for the whole movement.
+          if(propQuadOn>.5){vec2 p=uv*propSize;float k=propSize.y/1080.;
+            float d=min(min(quadEdge(p,propQuad[0],propQuad[1]),quadEdge(p,propQuad[1],propQuad[2])),min(quadEdge(p,propQuad[2],propQuad[3]),quadEdge(p,propQuad[3],propQuad[0])));
+            inCard=max(inCard,smoothstep(-${PROP_QUAD_GROW+PROP_QUAD_SOFT}.*k,-${PROP_QUAD_GROW}.*k,d));}
+          a*=1.-inCard*(1.-skinPx);
           alpha*=a;}
         if(hasMask>.5) alpha*=texture2D(mask,uv).r;
         // The split works on the final alpha (opacity included), so the two passes together are what one pass would be.
@@ -232,7 +270,7 @@ precision mediump float;
     const vs=compile(gl.VERTEX_SHADER,vertex),fs=compile(gl.FRAGMENT_SHADER,fragment),p=gl.createProgram();
     gl.attachShader(p,vs);gl.attachShader(p,fs);gl.linkProgram(p);gl.deleteShader(vs);gl.deleteShader(fs);
     if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));this.program=p;gl.useProgram(p);
-    this.u={};for(const n of ['rect','res','image','mask','hand','keyOn','threshold','softness','despill','debugMode','pass','splitY','hasHand','hasMask','opacity','skin','sourcePx','propCard','propCardOn','contour','contourCount','gradeOn','lift','gain','toneOn','tone','feltRef'])this.u[n]=gl.getUniformLocation(p,n);
+    this.u={};for(const n of ['rect','res','image','mask','hand','keyOn','threshold','softness','despill','debugMode','pass','splitY','hasHand','hasMask','opacity','skin','sourcePx','propCard','propCardOn','propQuad','propQuadOn','propSize','contour','contourCount','gradeOn','lift','gain','toneOn','tone','feltRef'])this.u[n]=gl.getUniformLocation(p,n);
     const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([0,0,1,0,0,1,0,1,1,0,1,1]),gl.STATIC_DRAW);
     const attr=gl.getAttribLocation(p,'a');gl.enableVertexAttribArray(attr);gl.vertexAttribPointer(attr,2,gl.FLOAT,false,0,0);
     gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
@@ -293,7 +331,8 @@ precision mediump float;
     return this.felt.ref?{colour:rgb,ref:this.felt.ref}:null;
   }
   // propCard: {x,y,width,height} in pixels of `source` (the decoded dealer frame handed here; 1920x1080 in the
-  // presentation runtime). Keyed out, skin excepted, only while given. skin: [hue,saturation] override of the eyedropper.
+  // presentation runtime), and/or `quad`, the filmed card's four corners in the same pixels (propQuad). Keyed out, skin
+  // excepted, only while given. skin: [hue,saturation] override of the eyedropper.
   // contour: the table's rail on this texture's uv (contourOnDealer), or null for the straight splitY.
   // grade: the room's {lift,gain} on a keyed dealer (roomGrade); tone: the felt's {colour,ref} on the table (feltTone).
   draw(source,rect,{key=null,pass=0,mask=null,hand=null,splitY=.4,opacity=1,debug=0,propCard=null,skin=null,contour=null,grade=null,tone=null}={}){
@@ -308,6 +347,8 @@ precision mediump float;
     gl.uniform2f(u.sourcePx,(height/1920)/width,1/1920);
     const card=keyOn&&propCard&&[propCard.x,propCard.y,propCard.width,propCard.height].every(Number.isFinite)&&propCard.width>0&&propCard.height>0;
     gl.uniform4f(u.propCard,...(card?[propCard.x/width,propCard.y/height,propCard.width/width,propCard.height/height]:[0,0,0,0]));gl.uniform1f(u.propCardOn,card?1:0);
+    const quad=keyOn?propQuad(propCard?.quad):null;
+    gl.uniform2fv(u.propQuad,new Float32Array(quad?quad.flat():8));gl.uniform1f(u.propQuadOn,quad?1:0);gl.uniform2f(u.propSize,width,height);
     const points=new Float32Array(2*MAX_CONTOUR_POINTS),count=contour?Math.min(contour.length,MAX_CONTOUR_POINTS):0;
     for(let i=0;i<count;i++){points[2*i]=contour[i][0];points[2*i+1]=contour[i][1];}
     gl.uniform2fv(u.contour,points);gl.uniform1f(u.contourCount,count);
@@ -335,25 +376,43 @@ precision mediump float;
     }
   }
   // scene.propCard (optional, per frame): the filmed prop card to key out, in pixels of the actor frame.
-  render(scene,actor,assets,cards,metadata){
-    if(!this.ready)return; if(this.cpu){this.paintCards(cards,metadata,scene.anchors);this.cpu.render(scene,actor,assets,this.cardCanvas);return;} const gl=this.gl,{dims,s,x,y}=this.geometry(scene);this.logical=dims;
+  // front (optional): a 2D canvas laid above the game's own cards (presentation-composition.mjs). What this canvas would
+  // draw after the cards (her hands pass, or the whole dealer without a split; foreground and overlay) is painted there
+  // instead, on a transparent frame, so her fingers and arms lie over every card as in Kevin's dealer layer
+  // (dealer-layer.js:3-7, 150) and the cards still lie over the table, the felt and her body behind the rail.
+  // inFront false (a whole baked scene, which would cover the cards) clears the front and keeps the old order here.
+  render(scene,actor,assets,cards,metadata,{front=null,inFront:useFront=true}={}){
+    if(!this.ready)return; if(this.cpu){paintFront(front,null,front?.width??0,front?.height??0);this.paintCards(cards,metadata,scene.anchors);this.cpu.render(scene,actor,assets,this.cardCanvas);return;} const gl=this.gl,{dims,s,x,y}=this.geometry(scene);this.logical=dims;
     const scale=heldScale(this,dims);const width=Math.round(dims[0]*scale),height=Math.round(dims[1]*scale);
     if(this.canvas.width!==width||this.canvas.height!==height){this.canvas.width=width;this.canvas.height=height;}
-    gl.viewport(0,0,width,height);gl.clearColor(.018,.025,.04,1);gl.clear(gl.COLOR_BUFFER_BIT);
+    // Only a canvas with alpha can hand over a transparent frame; an opaque one keeps the old order and clears the front.
+    if(front&&(!this.alpha||!useFront)){paintFront(front,null,width,height);front=null;}
+    gl.viewport(0,0,width,height);
+    const clear=(alpha=1)=>{gl.clearColor(.018*alpha,.025*alpha,.04*alpha,alpha);gl.clear(gl.COLOR_BUFFER_BIT);};
     const get=role=>assets.get(scene[role]),background=get('background'),[shiftX,shiftY]=sceneShift(scene,background,dims),moved=([left,top,...rest])=>[left+shiftX,top+shiftY,...rest];
     const rect=moved([x,y,1080*s,1920*s]),dealerRect=scene.dealerAspect?moved([(dims[0]-1920*s*scene.dealerAspect)/2+scene.stage[scene.layout].x*dims[0],y,1920*s*scene.dealerAspect,1920*s]):rect;
     const sceneRect=(a,t)=>moved([x+t.x*1080*s,y+t.y*1920*s,t.width*1080*s,t.width*1080*s*(a.height/a.width)]);
-    if(scene.show.background&&background?.el)this.draw(background.el,backgroundRect(scene,background,dims));
     const mask=get('matte')?.el,hand=get('handmatte')?.el,propCard=scene.propCard??null;
     // The keyed dealer matches the room he is shown in, unless the scene turns it off (scene.roomMatch false).
     const grade=scene.roomMatch!==false&&scene.show.background&&background?.el&&scene.key.enabled?this.roomGrade(background.el):null;
+    const drawBackground=()=>{if(scene.show.background&&background?.el)this.draw(background.el,backgroundRect(scene,background,dims));};
     if(scene.key.mode!=='composite'){
+      if(front)paintFront(front,null,width,height);clear();drawBackground();
       this.draw(actor,dealerRect,{key:{...scene.key,enabled:scene.key.enabled&&scene.key.mode==='alpha'},mask:scene.key.mode==='alpha'?mask:null,debug:scene.key.mode==='alpha'?2:0,propCard});return;
     }
     // The split follows the shown table's rail when its row has a contour, else the straight contact row.
     const table=get('table'),tableAt=scene.show.table&&table?.el?moved(tableRect(scene,table,{dims,s,x,y})):null;
     const contour=scene.layerMode==='split'?contourOnDealer(scene.tableContour,tableAt,dealerRect):null;
     const actorPass=p=>{if(scene.show.dealer)this.draw(actor,dealerRect,{key:scene.key,mask,hand,pass:p,splitY:scene.splitY,propCard,contour,grade});};
+    // Everything in front of the cards, in draw order.
+    const inFront=()=>{
+      if(scene.tableFront!==true)actorPass(scene.layerMode==='split'?2:0);
+      for(const [role,transform] of [['foreground','foregroundTransform'],['overlay','overlayTransform']]){
+        const a=get(role);if(scene.show[role]&&a?.el)this.draw(a.el,sceneRect(a,scene[transform]));}
+    };
+    // The front frame first, alone on a transparent clear, copied out before this canvas paints its own frame.
+    if(front){clear(0);inFront();paintFront(front,this.canvas,width,height);}
+    clear();drawBackground();
     if(scene.tableFront===true)actorPass(0);
     else if(scene.layerMode==='split')actorPass(1);
     if(tableAt)this.draw(table.el,tableAt,{tone:scene.feltTone?this.feltTone(table.el,scene.feltTone):null});
@@ -362,9 +421,7 @@ precision mediump float;
     if(scene.show.table)for(const row of scene.details??[]){const a=assets.get(`detail:${row.kind}`);if(a?.el)this.draw(a.el,sceneRect(a,row));}
     const shadow=contactShadowCanvas(this,scene,tableAt,rect);if(shadow)this.draw(shadow,rect);
     this.paintCards(cards,metadata,scene.anchors);if(scene.show.cards)this.draw(this.cardCanvas,rect);
-    if(scene.tableFront!==true)actorPass(scene.layerMode==='split'?2:0);
-    for(const [role,transform] of [['foreground','foregroundTransform'],['overlay','overlayTransform']]){
-      const a=get(role);if(scene.show[role]&&a?.el)this.draw(a.el,sceneRect(a,scene[transform]));}
+    if(!front)inFront();
   }
   release(source){const r=this.textures.get(source);if(r&&this.gl)this.gl.deleteTexture(r.tex);this.textures.delete(source);}
   dispose(){if(!this.gl)return;for(const r of this.textures.values())this.gl.deleteTexture(r.tex);this.textures.clear();this.gl.deleteProgram(this.program);}
