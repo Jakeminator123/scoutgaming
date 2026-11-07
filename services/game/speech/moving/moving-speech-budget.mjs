@@ -25,7 +25,8 @@ export function movingTrialBudget(dealerId) {
     // Daily ceiling 20 → 40 USD on 19 October 2026 (Jakob: run the trial evening
     // at test cost). Sixteen 1.20 USD reservations had filled the UTC day.
     // Daily ceiling 40 → 60 USD on 21 October 2026 (migration 019).
-    reserveMicroUsd: 1200000, currentDailyBudgetMicroUsd: 60000000,
+    // Daily ceiling 60 → 80 USD on 7 November 2026 (Jakob; migration 027).
+    reserveMicroUsd: 1200000, currentDailyBudgetMicroUsd: 80000000,
   });
 }
 const id = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
