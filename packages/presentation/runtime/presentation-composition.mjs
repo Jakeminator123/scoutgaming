@@ -45,8 +45,7 @@ export function validateComposition(value) {
       || !['background','table','detail',...(value.backgroundExperience?['background-audio']:[])].includes(asset.role)||typeof asset.label!=='string'||asset.label.length>80
       || !['image/png','image/jpeg','image/webp','video/mp4','video/webm',...(value.backgroundExperience?['audio/wav']:[])].includes(asset.contentType)
       || !(new RegExp(`^/api/presentation/layers/[a-z][a-z0-9-]{0,62}/${asset.id}$`).test(asset.src)
-        || roomLayerSource(asset.src,asset.id)
-        || new RegExp(`^/api/studio-preview/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}/layers/${asset.id}$`).test(asset.src)))fail();
+        || roomLayerSource(asset.src,asset.id)))fail();
     if(value.backgroundExperience){const {src,...record}=asset;validateLayerAsset({...record,schemaVersion:1,pathname:layerAssetPath(record)});}
     ids.add(asset.id);
   }

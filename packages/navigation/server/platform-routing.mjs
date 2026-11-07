@@ -49,12 +49,6 @@ const LAB_API = /^\/admin-app\/api\/(?:project|videos|dealers|layer-assets|voice
 const DEALER_SEGMENT = '[a-z][a-z0-9]*(?:-[a-z0-9]+)*';
 const PUBLIC_MEDIA = new RegExp('^/(?:assets|dealer|dealers/' + DEALER_SEGMENT + '|sfx|kevin-cards|review|media/(?:dealers/' + DEALER_SEGMENT + '|game|site)/runtime)(?:/|$)');
 
-// Preview documents and commands share the signed transport. The backend still
-// requires the current Studio administrator and the session owner on every call.
-const PREVIEW_UUID = '[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}';
-const STUDIO_PREVIEW = new RegExp('^(?:/studio-preview/' + PREVIEW_UUID
-  + '|/api/studio-preview(?:/' + PREVIEW_UUID
-  + '(?:/(?:player|table|session|presentation/(?:config|legacy-config|select|idle-advice)|(?:videos|layers)/' + PREVIEW_UUID + '))?)?)$');
 // The routing boundary deliberately has no general /api or /bo catch-all.
 // Every group retains the backend's own session, role and request validation.
 export function backendPlatformPath(value) {
@@ -67,8 +61,7 @@ export function backendPlatformPath(value) {
     || SHARED_ROOM_PRESENTATION.test(path) || roomPresentationMediaPath(path)
     || /^\/api\/moving-speech\/[a-f0-9]{32}\/rest$/.test(path)
     || /^\/api\/moving-speech\/bank\/[a-f0-9]{64}\/(?:archive|receipt)$/.test(path)
-    || STUDIO_PREVIEW.test(path)
-    // Klippassning: Admin's measurement request to the engine's ffmpeg, same Studio session as the preview.
+    // Klippassning: Admin's measurement request to the engine's ffmpeg, behind the Studio session.
     || path === '/api/studio-clip-fit'
     // Lobbymedia: Admin's request to derive a dealer's lobby still and loop from the base loop, same session.
     || path === '/api/studio-lobby-media'

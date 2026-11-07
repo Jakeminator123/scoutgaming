@@ -99,7 +99,7 @@ test('saving an exact standard grants no recording/review/hash approval and appr
   tuple.recording = proof('verified-recording');
   assert.equal(gateRecordedSpeechSelection({ video: row, standard: row }, context).blocked, true);
   tuple.review = proof('rejected');
-  assert.equal(gateRecordedSpeechSelection({ video: row, standard: row }, { ...context, preview: true }).blocked, true);
+  assert.equal(gateRecordedSpeechSelection({ video: row, standard: row }, context).blocked, true);
   tuple.review = proof('approved');
   assert.equal(gateRecordedSpeechSelection({ video: row, standard: row }, context).blocked, false);
   row.sha256 = 'd'.repeat(64);

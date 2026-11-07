@@ -1810,47 +1810,6 @@ test('an idle film still reads the frozen package before every play while select
   assert.deepEqual(paths().slice(3),['/api/presentation/config'],'the next idle play reads the package again');
 });
 
-test('configuration requires explicit identity and each dealer uses only its saved idle policy',async()=>{
-  const project=addDealer(createSeedProject(),'linnea','Linnea'),id='00000000-0000-4000-8000-000000000096';
-  project.lines.find(row=>row.dealerId==='linnea'&&row.eventId==='idle.ready').variants[0].videoGenerationId=id;
-  const policy={schemaVersion:1,familyId:'linnea/idle.ready/ready',base:[{videoId:id,weight:100,durationMs:1000}],variants:[]};
-  project.dealerIdlePolicies=[{dealerId:'linnea',policy}];
-  const inventory={families:[],videos:[{id,dealer:'linnea',available:true,sha256:'c'.repeat(64),fileName:id+'.mp4',
-    classification:{dealerId:'linnea',eventId:'idle.ready',kind:'idle',role:'standard',situation:'',playback:'once',label:'Grundloop',notes:''}}]};
-  const handler=createPresentationApi({env:{},store:{load:async()=>project},registryLoader:async()=>inventory,savedDealerConfiguration:true});
-  async function get(query){
-    const req=Readable.from([]);req.method='GET';req.url='/api/presentation/config'+query;req.headers={};
-    const res={writeHead(status){this.status=status;},end(raw){this.body=JSON.parse(raw);}};
-    await handler(req,res,'/api/presentation/config','fixture');return res;
-  }
-  const own=await get('?dealerId=linnea');assert.equal(own.status,200);assert.deepEqual(own.body.idlePolicy,policy);
-  assert.equal(own.body.idleInventory.families[0].dealerId,'linnea');assert.equal(own.body.idleInventory.videos[0].id,id);
-  assert.equal((await get('')).status,400);
-  const astridLine=project.lines.find(row=>row.dealerId==='astrid'&&row.eventId==='idle.ready');
-  astridLine.variants.find(row=>row.id===astridLine.baselineVariantId).videoGenerationId=project.idlePolicy.base[0].videoId;
-  const legacy=await get('?dealerId=astrid');
-  assert.equal(legacy.status,200);
-  assert.equal(legacy.body.idlePolicy,null,'a matching global baseline cannot reactivate the retired policy or borrow Linnea\'s');
-  assert.equal(legacy.body.idleInventory,undefined);
-  assert.deepEqual(Object.keys(legacy.body.dealerIdle),['astrid']);
-  const astridId='00000000-0000-4000-8000-000000000095';
-  const astridPolicy={...structuredClone(policy),familyId:'astrid/idle.ready/ready',base:[{...policy.base[0],videoId:astridId}]};
-  astridLine.variants.find(row=>row.id===astridLine.baselineVariantId).videoGenerationId=astridId;
-  project.dealerIdlePolicies.push({dealerId:'astrid',policy:astridPolicy});
-  inventory.videos.push({...structuredClone(inventory.videos[0]),id:astridId,dealer:'astrid',fileName:astridId+'.mp4',
-    classification:{...inventory.videos[0].classification,dealerId:'astrid'}});
-  for(const [dealerId,expectedPolicy,videoId] of [['astrid',astridPolicy,astridId],['linnea',policy,id]]) {
-    const response=await get('?dealerId='+dealerId);
-    assert.equal(response.status,200);assert.deepEqual(response.body.idlePolicy,expectedPolicy);
-    assert.deepEqual(Object.keys(response.body.dealerIdle),[dealerId]);
-    assert.deepEqual(response.body.idleInventory.families.map(row=>row.dealerId),[dealerId]);
-    assert.deepEqual(response.body.idleInventory.videos.map(row=>row.id),[videoId],'the other dealer\'s saved media cannot leak');
-  }
-  assert.equal((await get('?dealerId=unknown')).status,400);
-  assert.equal((await get('?dealerId=linnea&dealerId=linnea')).status,400);
-  assert.equal((await get('?dealerId=linnea&dealerId=astrid')).status,400);
-});
-
 test('saved idle rules cross the API with committed event and exact package ownership',async()=>{
   const project=addDealer(directorProject(),'linnea','Linnea'),base='00000000-0000-4000-8000-000000000097',alt='00000000-0000-4000-8000-000000000098';
   const line=project.lines.find(row=>row.dealerId==='linnea'&&row.eventId==='idle.ready');

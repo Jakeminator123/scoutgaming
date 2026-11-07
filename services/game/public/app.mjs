@@ -1,4 +1,4 @@
-import {initializePreviewControls,mountPlayerReturn} from './player-entry-controls.mjs';
+import {mountPlayerReturn} from './player-entry-controls.mjs';
 import {createBlackjackBetControls,CHIPS,LIMITS} from './blackjack-bet-controls.mjs';
 import {createBlackjackTableClient} from './blackjack-table-client.mjs';
 import {createFilmedActionControls} from './filmed-action-controls.mjs';
@@ -8,7 +8,6 @@ import {mountDealerRehearsal} from './dealer-rehearsal.mjs';
 import {createOperatorAppearanceBoundary, preserveAppearanceBets, consumeAppearanceBets} from './operator-appearance-boundary.mjs';
 import {chatPresentationContext} from './chat-presentation-context.mjs';
 import { createLinkedChatSubmit } from './chat-requests.mjs';
-import { createStudioPreviewClient, studioPreviewFromDocument } from './studio-preview-client.mjs';
 import {createLayerComposition} from '../../../packages/presentation/runtime/presentation-composition.mjs';
 import { createGameInterface } from './game-interface.mjs';
 import { dealerVersionPath } from './dealer-version-switcher.mjs';
@@ -74,16 +73,16 @@ let entrySelection;
 try { entrySelection = gameLaneFromDocument(document.documentElement.dataset); }
 catch (error) { presentationStartup.fail(); throw error; }
 window.addEventListener('pagehide', () => presentationStartup.close(), {once:true});
-const studioPreview = studioPreviewFromDocument(document.documentElement.dataset, location.pathname);
-const requestLogin=studioPreview?async()=>{throw Error('Starta provspel från Sammansättning.');}:(await import('./auth-modal.mjs')).requestLogin;
-const gameApi = createStudioPreviewClient({context:studioPreview});
-const apiFetch = gameApi.request;
-const previewSession = await initializePreviewControls({studioPreview,document,gameApi});
-const choiceStorage=studioPreview?sessionStorage:localStorage;
-const previewSessionId=studioPreview?.sessionId??null;
-const soundStorageKey=studioPreview?'croupier.studio-preview.'+studioPreview.sessionId+'.muted':'croupier-muted';
-const playableChoices=previewSession&&entrySelection.choices?{...entrySelection.choices,dealers:entrySelection.choices.dealers.filter(id=>previewSession.dealerAvailability.some(row=>row.id===id&&row.playable))}:entrySelection.choices;
-mountPlayerReturn({studioPreview,entrySelection,document,gameApi,choiceStorage,previewSessionId,soundStorageKey,location,window});
+const {requestLogin}=await import('./auth-modal.mjs');
+const apiFetch = (path, init) => fetch(path, init);
+async function readSession() {
+  const response = await apiFetch('/api/auth/session');
+  if (!response.ok) throw Error('Sessionen kunde inte läsas.');
+  return response.json();
+}
+const choiceStorage=localStorage;
+const soundStorageKey='croupier-muted';
+mountPlayerReturn({entrySelection,document});
 for (const {id,label} of entrySelection.registeredDealers ?? []) DEALERS[id] = {key:id,name:label,registered:true};
 const DEALER = DEALERS[entrySelection.dealer];
 if (!DEALER) { presentationStartup.fail(); throw new Error('Dealer is not registered'); }
@@ -107,19 +106,19 @@ let tableVersion = 0;
 let movingSpeechAvailable=false, nextDealChat=null, nextDealControls=null, activeDealSpeech=null;
 let speechPoseGate = null;
 let idlePresentationSequence = 0;
-const nativeObservation = createNativeObservation(studioPreview?{}:{href:location.href,opener:window.opener});
+const nativeObservation = createNativeObservation({href:location.href,opener:window.opener});
 nativeObservation.emit('status', { state: 'attached', dealer: DEALER.key, route: 'published', presentationOwner: localPresentationEnabled ? 'web-local' : 'indexed' });
 const layerComposition = createLayerComposition(document,entrySelection.composition);
 const playerChoice = entrySelection.choices ? resolvePlayerSelection({
-  choices: playableChoices,
+  choices: entrySelection.choices,
   search: location.search,
-  stored: readChoices(choiceStorage, entrySelection.operator, previewSessionId),
+  stored: readChoices(choiceStorage, entrySelection.operator),
   branding: entrySelection.branding,
   currentDealer: entrySelection.dealer,
   composition:entrySelection.composition,
 }) : null;
 if (playerChoice) {
-  writeChoices(choiceStorage, entrySelection.operator, playerChoice.nextStored, previewSessionId);
+  writeChoices(choiceStorage, entrySelection.operator, playerChoice.nextStored);
   // The felt itself takes the colour in the composed scene (compositor.js feltTone), the controls their accents.
   if (playerChoice.tableColor) { applyTableColor(document, playerChoice.tableColor); layerComposition?.setTableTone?.(playerChoice.feltColor); }
   if(playerChoice.backgroundValue)layerComposition?.setBackground(playerChoice.backgroundValue);
@@ -202,7 +201,7 @@ if (localPresentationEnabled) {
     ]);
     performancePlayer = new PerformancePlayer({ host: $('#scene') });
     localPresentation = await createLocalPresentation({
-      player: performancePlayer, host: $('#scene'), dealerId: DEALER.key, entry: entrySelection, transport: gameApi,
+      player: performancePlayer, host: $('#scene'), dealerId: DEALER.key, entry: entrySelection,
       version: () => tableVersion, muted: () => voice.muted, composition: layerComposition,
       idlePhase: () => ['decisions', 'insurance'].includes(round?.phase) ? 'decide' : 'bets',
       receipt: entry => nativeObservation.emit('playback', entry),
@@ -497,16 +496,15 @@ function roundView(data) {
 }
 async function ensureLogin(purpose) {
   await tableReady;
-  const session=await gameApi.session();
+  const session=await readSession();
   if((session.authenticated || session.guest) && player)return true;
   player=null;
-  if(studioPreview)throw Error('Starta ett nytt provspel från Sammansättning.');
   if(!session.authenticated && !session.guest && !await requestLogin(purpose))return false;
   await prepareTable();return !!player;
 }
 async function prepareTable() {
-  const session=await gameApi.session();
-  $('#sign-out').hidden=Boolean(studioPreview)||!session.authenticated;
+  const session=await readSession();
+  $('#sign-out').hidden=!session.authenticated;
   if(!session.authenticated && !session.guest){player=null;busy=false;renderBets();return null;}
   const out = await tableCommand('state'); showShoe(out.shoe);
   if (out.round) {
@@ -536,12 +534,12 @@ function showCaption(text, ms = 6500) {
 const ledger = (why, delta) => console.info('[ledger]', why, delta, '->', balance);
 let selected = 5;
 let bets = Array.from({ length: SEATS }, () => ({ main: 0, pp: 0, tp: 0 }));
-if (!studioPreview) { try { bets = consumeAppearanceBets(sessionStorage, entrySelection, SEATS) ?? bets; } catch { /* Browser storage can be unavailable; normal startup remains available. */ } }
+try { bets = consumeAppearanceBets(sessionStorage, entrySelection, SEATS) ?? bets; } catch { /* Browser storage can be unavailable; normal startup remains available. */ }
 let undoStack = []; // [{box, field, value}]
 let round = null;
 let busy = true; // opens after the server table has loaded
 const operatorAppearanceBoundary = createOperatorAppearanceBoundary({
-  entry:studioPreview ? null : entrySelection,
+  entry:entrySelection,
   request:apiFetch,
   isIdle:()=>!round,
   refresh:revision=>{
@@ -586,7 +584,7 @@ for (let i = 0; i < SEATS; i++) {
   seatsEl.appendChild(el);
   seatEls.push(el);
 }
-const gameInterface = createGameInterface({ document, viewport: window, layerComposition, studioPreview, seatEls,
+const gameInterface = createGameInterface({ document, viewport: window, layerComposition, seatEls,
   state: { get round() { return round; }, get balance() { return balance; }, get busy() { return busy; },
     get filmedProfile() { return dealerFilmedProfile ?? registeredFilmedProfile(DEALER.key); },
     get localCards() { return localCards; } }, seatOfLive, activeBoxHighlight });
@@ -762,7 +760,7 @@ const setDeposit = amt => {
   depositAmt = amt;
   $('#cashier-pay').textContent = Number.isFinite(amt) && amt >= 1 ? `Lägg till ${fmt(amt)}` : 'Lägg till demosaldo';
 };
-$('#add-funds').onclick = async () => { if(studioPreview)return; try { if(!await ensureLogin('Sign in to add demo funds.'))return; refreshCashierAmounts(); $('#cashier').hidden = false; } catch(e){hint('SIGN IN',e.message);} };
+$('#add-funds').onclick = async () => { try { if(!await ensureLogin('Sign in to add demo funds.'))return; refreshCashierAmounts(); $('#cashier').hidden = false; } catch(e){hint('SIGN IN',e.message);} };
 $('#cashier-close').onclick = () => { $('#cashier').hidden = true; };
 $('#cashier').onclick = e => { if (e.target.id === 'cashier') $('#cashier').hidden = true; };
 // Demo deposit presets use the supported betting limit.
@@ -799,7 +797,7 @@ function renderCurrency() {
 }
 document.querySelectorAll('#cashier .cur').forEach(b => {
   b.onclick = async () => {
-    if (studioPreview || b.dataset.cur === currency || round || busy) return;
+    if (b.dataset.cur === currency || round || busy) return;
     try {
       if (player) {
         const out = await api('/api/currency', { id: player.id, currency: b.dataset.cur });
@@ -816,7 +814,6 @@ $('#cc-num').addEventListener('input', e => {
   e.target.value = d.replace(/(.{4})/g, '$1 ').trim();
 });
 $('#cashier-pay').onclick = async () => {
-  if(studioPreview)return;
   try {if(!await ensureLogin('Sign in to add demo funds.'))return;}catch(e){hint('SIGN IN',e.message);return;}
   if ($('#cc-num').value.replace(/\D/g, '').length < 12) { $('#cc-num').classList.add('bad'); return; }
   const depositCap = Math.max(100000, LIMITS.max * 100);
@@ -1311,25 +1308,23 @@ const pendingChatReplies = new Map();
 const compactChat = () => matchMedia('(max-width: 860px)').matches;
 let chatToggle, chatStatus, chatElapsed;
 const chatPlaybackDiagnostic = createChatPlaybackDiagnostic(() => chatStatus);
-const { setChatOpen, noteChatMessage } = createDealerChatVisibility({ document, studioPreview,
+const { setChatOpen, noteChatMessage } = createDealerChatVisibility({ document,
   getToggle: () => chatToggle, scheduleInterfaceLayout });
 function setChatStatus(text) {
   if (!chatStatus) return;
   chatElapsed.textContent = '';
   chatStatus.replaceChildren(...(text ? [document.createTextNode(text), chatElapsed] : []));
 }
-if (!studioPreview) {
-  chatToggle = document.createElement('button'); chatToggle.id = 'chat-log-toggle';
-  chatToggle.type = 'button'; chatToggle.textContent = 'Chatt';
-  chatToggle.setAttribute('aria-label', 'Visa eller dölj chattloggen');
-  chatToggle.setAttribute('aria-controls', 'chat-log'); chatToggle.setAttribute('aria-expanded', 'false');
-  chatToggle.onclick = () => setChatOpen(!$('#chat-log').classList.contains('open'));
-  $('#chat').append(chatToggle);
-  chatStatus = document.createElement('span'); chatStatus.id = 'chat-status';
-  chatElapsed = document.createElement('span'); chatElapsed.setAttribute('aria-hidden', 'true');
-  chatStatus.setAttribute('role', 'status'); $('#chat').append(chatStatus);
-  $('#chat').addEventListener('keydown', event => { if (event.key === 'Escape') setChatOpen(false); });
-}
+chatToggle = document.createElement('button'); chatToggle.id = 'chat-log-toggle';
+chatToggle.type = 'button'; chatToggle.textContent = 'Chatt';
+chatToggle.setAttribute('aria-label', 'Visa eller dölj chattloggen');
+chatToggle.setAttribute('aria-controls', 'chat-log'); chatToggle.setAttribute('aria-expanded', 'false');
+chatToggle.onclick = () => setChatOpen(!$('#chat-log').classList.contains('open'));
+$('#chat').append(chatToggle);
+chatStatus = document.createElement('span'); chatStatus.id = 'chat-status';
+chatElapsed = document.createElement('span'); chatElapsed.setAttribute('aria-hidden', 'true');
+chatStatus.setAttribute('role', 'status'); $('#chat').append(chatStatus);
+$('#chat').addEventListener('keydown', event => { if (event.key === 'Escape') setChatOpen(false); });
 
 function chatLog(role, text, pending = false) {
   const panel = $('#chat-log');
@@ -1358,7 +1353,7 @@ async function playChatDecision(decision, signal, jobId) {
 // Read mutable client state when a callback runs, including after awaits.
 function chatDecisionRuntime() {
   return {
-    get studioPreview() { return studioPreview; }, get dealer() { return DEALER; },
+    get dealer() { return DEALER; },
     get pendingChatReplies() { return pendingChatReplies; }, get chatHistory() { return chatHistory; },
     get chatPlaybackDiagnostic() { return chatPlaybackDiagnostic; },
     get localPresentation() { return localPresentation; },
@@ -1375,11 +1370,11 @@ function chatDecisionRuntime() {
   };
 }
 
-const {sendChat,refreshNextDealChat,setMovingSpeechAvailable,cancelNextDealChat}=createPlayerChatController({state:clientState,studioPreview,$,DEALER,clientSessionRevision,entrySelection,compactChat,setChatStatus,localPresentationEnabled,nativeObservation,chatPlaybackDiagnostic,poseIdentity,chatLog,pendingChatReplies,apiFetch});
+const {sendChat,refreshNextDealChat,setMovingSpeechAvailable,cancelNextDealChat}=createPlayerChatController({state:clientState,$,DEALER,clientSessionRevision,entrySelection,compactChat,setChatStatus,localPresentationEnabled,nativeObservation,chatPlaybackDiagnostic,poseIdentity,chatLog,pendingChatReplies,apiFetch});
 
 $('#chat-send').onclick = () => void sendChat();
 $('#chat-input').addEventListener('keydown', e => { if (e.key === 'Enter') void sendChat(); });
-if(localPresentationEnabled&&!studioPreview){
+if(localPresentationEnabled){
   nextDealControls=document.createElement('div');nextDealControls.id='chat-next-deal-controls';nextDealControls.hidden=!movingSpeechAvailable;
   const label=document.createElement('label'),toggle=document.createElement('input'),cancel=document.createElement('button');
   toggle.type='checkbox';toggle.id='chat-next-deal';label.append(toggle,document.createTextNode(' Svara under nästa utdelning'));
@@ -1399,9 +1394,8 @@ const memoryStatus = document.createElement('p'); memoryStatus.setAttribute('rol
 const memoryForget = document.createElement('button'); memoryForget.type = 'button'; memoryForget.textContent = 'Radera mitt minne hos denna dealer';
 const memoryLimit = document.createElement('small'); memoryLimit.textContent = 'Raderar lokalt spelarchattminne, inte leverantörernas loggar. Stoppar ett pågående svar.';
 memoryPanel.append(memoryInfo, memoryStatus, memoryForget, memoryLimit); chatMemory.append(memorySummary, memoryPanel); $('#chat').append(chatMemory);
-if(studioPreview){chatMemory.hidden=true;memoryForget.disabled=true;}
 chatMemory.addEventListener('toggle', async () => {
-  if (studioPreview || !chatMemory.open) return;
+  if (!chatMemory.open) return;
   try {
     await tableReady;
     const context=chatPresentationContext(entrySelection,DEALER.key);
@@ -1413,7 +1407,6 @@ chatMemory.addEventListener('toggle', async () => {
   } catch { memoryStatus.textContent = 'Minnet kunde inte läsas.'; }
 });
 memoryForget.onclick = async () => {
-  if(studioPreview)return;
   memoryForget.disabled = true;
   try {
     const response = await apiFetch('/api/chat/memory/forget', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dealer: DEALER.key, ...(chatPresentationContext(entrySelection,DEALER.key)?{presentationContext:chatPresentationContext(entrySelection,DEALER.key)}:{}) }) });
@@ -1438,11 +1431,9 @@ $('#all-sides').onclick = () => {
 };
 
 if (playerChoice && entrySelection.choices) {
-  const remember = patch => writeChoices(choiceStorage, entrySelection.operator, { ...playerChoice.nextStored, ...patch }, previewSessionId);
+  const remember = patch => writeChoices(choiceStorage, entrySelection.operator, { ...playerChoice.nextStored, ...patch });
   mountPlayerChoices(document, {
     choices: entrySelection.choices,
-    dealerAvailability: previewSession?.dealerAvailability ?? null,
-    summaryLabel:studioPreview?'Bord och bakgrund':undefined,
     names: Object.fromEntries(Object.values(DEALERS).map(dealer => [dealer.key, dealer.name])),
     currentDealer: DEALER.key,
     tableColor: playerChoice.tableColor,
@@ -1475,7 +1466,7 @@ if (playerChoice && entrySelection.choices) {
 // Dealer tables are available in the main controls, without a rehearsal URL.
 // Every server-selected lane narrows the row, with or without an operator.
 // An unavailable dealer must not be advertised and then reopen another default dealer.
-mountDealerPicker({document,$,entrySelection,DEALERS,DEALER,previewSession,state:clientState,location});
+mountDealerPicker({document,$,entrySelection,DEALERS,DEALER,state:clientState,location});
 
 buildChips();
 $('#limits').textContent = `${fmt(LIMITS.min)} \u2013 ${fmt(LIMITS.max)}`;
@@ -1495,12 +1486,12 @@ const tableReady = prepareTable().catch(e=>{ tableError(e); throw e; });
 tableReady.catch(()=>{});
 const dealerRehearsal=mountDealerRehearsal({document,$,location,entrySelection,DEALERS,DEALER,VOICE_LINES,LINES,localPresentationEnabled,setMuted,speechTurn,playRecorded,state:clientState,tableReady,activeBoxHighlight});
 window.addEventListener('pagehide',()=>dealerRehearsal?.close(),{once:true});
-document.querySelector('#sign-out').onclick=async()=>{if(studioPreview)return;await api('/api/auth/logout',{});location.reload();};
+document.querySelector('#sign-out').onclick=async()=>{await api('/api/auth/logout',{});location.reload();};
 
 // Separate explicit chat capability for the bound local lab. It cannot issue
 // table commands or supply cards/identity. Only this authenticated native server
 // produces the response; the lab owns its own presentation/standard-idle gate.
-const labSpeechBridge = studioPreview?null:createNativeSpeechBridge({ href: location.href, opener: window.opener,
+const labSpeechBridge = createNativeSpeechBridge({ href: location.href, opener: window.opener,
   loadMedia: loadGeneratedSpeech,
   onSubmit: createLinkedChatSubmit({ request: apiFetch, tableReady, isBusy: () => chatBusy, setBusy: value => { chatBusy = value; },
     getIdentity: poseIdentity, getContext: () => ({ dealer: DEALER.key, entrySelection }),

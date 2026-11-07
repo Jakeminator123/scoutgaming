@@ -12,7 +12,7 @@ export function recordedSpeechProjection(video){
 
 // The authored line's saved UUID selects the language and take. Do not search
 // other registrations for a translation, similar duration or replacement take.
-function allowed(video,{project,dealerId,eventId,sourceEvent,preview=false}){
+function allowed(video,{project,dealerId,eventId,sourceEvent}){
   if(!video||!hasRecordedSpeech(video))return video??null;
   try{
     if(sourceEvent?.type!=='speak'||video.classification?.eventId!==eventId
@@ -20,7 +20,7 @@ function allowed(video,{project,dealerId,eventId,sourceEvent,preview=false}){
         &&line.variants.some(variant=>variant.videoGenerationId===video.id)))return null;
     const tuple=normalizeRecordedSpeech(video.recordedSpeech??video.classification.recordedSpeech,
       {dealerId,lineId:sourceEvent.line,videoSha256:video.sha256});
-    return selectRecordedSpeech([video],{dealerId,lineId:sourceEvent.line,language:tuple.language,takeId:tuple.takeId,requireApproved:!preview});
+    return selectRecordedSpeech([video],{dealerId,lineId:sourceEvent.line,language:tuple.language,takeId:tuple.takeId});
   }catch{return null;}
 }
 

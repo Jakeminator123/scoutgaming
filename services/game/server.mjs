@@ -534,17 +534,6 @@ const studioLabSession = studioPolicyRuntime && !sharedRoomQa ? createStudioLabS
   authorize: createStudioNativeAuth({boDb,scope:studioPolicyRuntime.scope}),
   publicOrigin:process.env.CROUPIER_PUBLIC_ORIGIN,labOrigin:process.env.LAB_PUBLIC_URL,
 }) : null;
-const studioPreview = studioPolicyRuntime ? await (async () => {
-  const { createStudioPreview } = await import('./studio/studio-preview.mjs');
-  const { getPrivateMedia } = await import('./storage/blob-media.mjs');
-  return createStudioPreview({ authorize:createStudioNativeAuth({boDb,scope:studioPolicyRuntime.scope}),
-    scope:studioPolicyRuntime.scope,repository:studioPolicyRuntime.repository,
-    registryLoader:studioMediaRuntime.videoRegistryCaptured,
-    privateMedia:sharedRoomQa?.privateMedia ?? ((record,request)=>getPrivateMedia(record,request,{repositoryRoot:mediaRepository})),
-    bankVideoResponse:(id,request,snapshot)=>studioMediaRuntime.videoResponseCaptured(id,request,snapshot),
-    readHtml:async()=>readSync(join(root,'index.html'),'utf8'),origin:process.env.CROUPIER_PUBLIC_ORIGIN||gameOrigin,
-  });
-})() : null;
 // Klippassning: Admin asks the engine (ffmpeg in this image) to measure one clip against its dealer's base loop.
 // The isolated QA start has no private Blob store, so the measurer is absent there and the route answers 503.
 const studioClipFit = studioPolicyRuntime && !sharedRoomQa ? await (async () => {
@@ -584,16 +573,6 @@ const server = createServer(async (req, res) => {
       ...(!['GET','HEAD'].includes(req.method)?{body:Readable.toWeb(req),duplex:'half'}:{})});
     const response=await route.handle(request);
     if(gone.signal.aborted)return;
-    res.writeHead(response.status,Object.fromEntries(response.headers));
-    if(response.body&&req.method!=='HEAD')Readable.fromWeb(response.body).on('error',()=>res.destroy()).pipe(res);else res.end();
-    return;
-  }
-  if (pathname==='/api/studio-preview'||pathname.startsWith('/api/studio-preview/')||pathname.startsWith('/studio-preview/')) {
-    if(!studioPreview){res.writeHead(503,{'Content-Type':'application/json','Cache-Control':'private, no-store'});res.end('{"error":"studio_preview_unavailable"}');return;}
-    const request=new Request((process.env.CROUPIER_PUBLIC_ORIGIN||gameOrigin)+req.url,{method:req.method,headers:req.headers,
-      ...(!['GET','HEAD'].includes(req.method)?{body:Readable.toWeb(req),duplex:'half'}:{})});
-    const response=await studioPreview.handle(request);
-    if(!response){res.writeHead(404,{'Cache-Control':'private, no-store'});res.end();return;}
     res.writeHead(response.status,Object.fromEntries(response.headers));
     if(response.body&&req.method!=='HEAD')Readable.fromWeb(response.body).on('error',()=>res.destroy()).pipe(res);else res.end();
     return;
@@ -1205,7 +1184,6 @@ if (!speechStartupDisabled && process.env.CROUPIER_MOVING_SPEECH_ENABLED === '1'
 if (speechStartupDisabled) console.warn(JSON.stringify({event:'speech_startup_unavailable',...speechStartupStatus}));
 const gameShutdown = installGracefulShutdown({ server, closeRuntime: async ({ signal }) => {
   gameUpgradeDispatcher?.close();
-  studioPreview?.close();
   // Persist cancellation/terminal receipts while the journal connection is open.
   const probeCancellations = [];
   for (const [key, controller] of activePlayerChats) {

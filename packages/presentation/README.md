@@ -24,7 +24,7 @@ Dessa läser paketet:
 - `apps/web/tools/prepare-platform-ui.mjs` kopierar `compositor.js` och `geometry.js` till `apps/web/public/composition-runtime/`.
 - `services/game/presentation/composition-runtime.mjs` serverar `/composition-runtime/*`.
 - `apps/admin/tools/prepare-preview.mjs` kopierar `compositor.js` och `geometry.js` till `apps/admin/preview-build`, och Studio serverar bara dem under `/preview/*` (Admins sammansättningsförhandsvisning). Den fristående förhandsvisningssidan med katalog och medier är borttagen.
-- `apps/admin/lib`, `apps/admin/components`, `services/game/presentation/presentation-api.mjs`, `services/game/storage` och `services/game/studio/studio-preview.mjs` importerar `runtime/`.
+- `apps/admin/lib`, `apps/admin/components`, `services/game/presentation/presentation-api.mjs` och `services/game/storage` importerar `runtime/`.
 - `services/game/public/local-presentation.mjs` importerar `runtime/live-idle.mjs` direkt. Servern tillåter bara de exakta kontrakts-/runtimeadresserna i `public-modules.mjs`; de äldre `/presentation-runtime/*`-adresserna fungerar fortsatt. Den statiska frontendbyggaren genererar både kanoniska och äldre outputadresser och anpassar relativa importer för varje kopia.
 
 Flyttade browsermoduler använder relativa importer som når samma `/packages/...`-källa både från den gamla URL:en och från paketets kanoniska URL. Röstkatalogens JSON och filmprofilernas inbäddade proveniens behåller sina bytes. Rena spelval ligger i `contracts/game-selection.mjs`; definitioner och ID-predicate importeras direkt från `game-lanes.mjs` respektive `game-lane-id.mjs`.
