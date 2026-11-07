@@ -123,7 +123,7 @@ export const STUDIO_JOB_KINDS = Object.freeze({
       if (payload.filmbank !== undefined && (payload.steg !== 'omgor' || !omgorFilmbank(payload.filmbank) || payload.filmbank === 'paow')) invalid('filmbank hör till steget omgor och är astrid2 (utan fältet: paow).');
       if (payload.klipp !== undefined) {
         // snabb-omgor.mjs omgorKlipp: 1–8 olika kända klipp, och inget helt block tillsammans med ett av dess egna klipp.
-        if (!omgorKlipp(payload.klipp, { filmbank: payload.filmbank ?? 'paow' })) invalid('klipp ska vara 1–8 olika av grundloop, tillbord, pos1–pos7 och posdealer (med -i, -v eller -iv), hole, hole-i, flip, vila_till_redo, redo_till_vila, beteende:<blinkar, kliar-huvud, blick, nickar eller ler> och ett av filmbankens block (block:block_01–05 i PAOW, block:block_01–10 i Standard 2), och ett helt block inte tillsammans med ett av dess egna klipp.');
+        if (!omgorKlipp(payload.klipp, { filmbank: payload.filmbank ?? 'paow' })) invalid('klipp ska vara 1–8 olika av grundloop, tillbord, gest, pos1–pos7 och posdealer (med -i, -v eller -iv), hole, hole-i, flip, vila_till_redo, redo_till_vila, beteende:<blinkar, kliar-huvud, blick, nickar eller ler> och ett av filmbankens block (block:block_01–05 i PAOW, block:block_01–10 i Standard 2), och ett helt block inte tillsammans med ett av dess egna klipp.');
         result.klipp = [...payload.klipp];
         if (payload.filmbank !== undefined) result.filmbank = payload.filmbank;
       }

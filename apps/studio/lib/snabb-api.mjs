@@ -18,6 +18,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { StudioJobError, SNABB_FOTO_LIMIT, SNABB_FOTO_TYPES, isStudioJobId, isStudioJobTerminal, studioJobBlobKey, validateStudioJobRequest } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
 import { SNABB_KIND, SNABB_PLAN_FILE, SNABB_RIKTIG_OPPEN, TAL_KIND, readSnabbPlan, snabbChainView, snabbContinuation, snabbDealerId, snabbJobId, snabbPlanPayload, snabbTalJob } from '../../../packages/studio-registry/server/snabb-chain.mjs';
 import { readStudioDocumentJson } from './studio-document-api.mjs';
+import { INHERITED_FILM_BANK_ID, STANDARD_FILM_BANK_ID } from '../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 import { isActiveDealerId } from '../../../packages/presentation/contracts/dealer-identity.mjs';
 import { snabbDealerBinding } from './snabb-binding.mjs';
 import { OMGOR_GRUPPER, OMGOR_KLIPP, OMGOR_MAX, omgorFack, omgorFilmbank, omgorKlipp, omgorKostnad, omgorRubrik } from '../../../packages/studio-registry/server/snabb-omgor.mjs';
@@ -33,6 +34,7 @@ export const SNABB_MESSAGES = Object.freeze({
   snabb_klar: 'Dealern är redan klar.',
   snabb_plan_saknas: 'Planen kunde inte läsas. Försök igen om en stund.',
   snabb_saknas_i_drift: 'Något som behövs saknas i drift. En riktig körning kan inte starta förrän det finns.',
+  snabb_bord_utan_placering: 'Standardbordet har ingen placering för dealerns filmbank i Admin. Lägg in bordets manifest med placeringen som material hos en dealer och försök igen.',
   studio_conflict: 'Någon startade samma steg nyss. Läs in sidan igen.',
   studio_job_name_taken: 'Namnet togs nyss av en annan dealer. Försök igen.',
   snabb_for_manga_forsok: 'Kedjan har gjorts om för många gånger. Börja om med en ny dealer.',
@@ -98,9 +100,9 @@ const plainText = (value, max) => typeof value === 'string' && value.trim().leng
 // ligger kvar på 2 500 (530 credits marginal för omkörningar). Till och från bord (wan3, två kandidater per riktning, 400)
 // höjer planens högsta till 2 370 och det förväntade till 2 242, men de är frivilliga: workern kör dem bara när taket
 // rymmer dem efter det som redan betalats och resten av dealersteget, och annars blir dealern klar utan dem. Tal-kroppen
-// (2026-11-07, två wan3-kandidater à 200) höjer dealerstegets högsta till 2 770 och kedjans (porträtt + dealer) till 2 770
-// med foto och 2 786 utan (porträttets två gen4_image-bilder à 8), så taket blir planens högsta för nya kedjor. Standard 2
-// (filmbanken astrid2-v1, 2026-11-07, ett block per -iu-tagning) har kortare block: kedjans högsta blir 2 710 med foto och 2 726 utan.
+// (2026-11-07, två wan3-kandidater à 200) och nyckelbilderna i par (blockens källa förlängd till hela sekunder) höjer
+// kedjans högsta (porträtt + dealer) till 2 824 med foto och 2 840 utan (porträttets två gen4_image-bilder à 8) på PAOW,
+// så taket blir planens högsta för nya kedjor. Standard 2 (filmbanken astrid2-v1, ett block per -iu-tagning): 2 798 och 2 814.
 export const SNABB_TAK_MINST = 2500;
 
 /**
@@ -153,7 +155,14 @@ export function snabbOmgorJobs(jobs, kedja, klipp, { filmbank = 'paow' } = {}) {
   ];
 }
 
-export function createSnabbApi({ jobs, files, dealerIds = async () => [], base = '/studio/api/jobs', newId = randomUUID, riktigOppen = SNABB_RIKTIG_OPPEN } = {}) {
+/** Planens filmbank (snabb-plan.json filmbank; utan fältet PAOW) som registrets profil-id. */
+const SNABB_BANK_PROFIL = Object.freeze({ paow: INHERITED_FILM_BANK_ID, astrid2: STANDARD_FILM_BANK_ID });
+
+/**
+ * standardPlacement(profilId): bordsstandarden för en filmbank, läst levande ur Admins bordsmanifest (dealer-studio-service.mjs
+ * bankTableStandard) som {status, …} eller null när banken inte har någon standard. Utan den prövas inget (prov och tester).
+ */
+export function createSnabbApi({ jobs, files, dealerIds = async () => [], base = '/studio/api/jobs', newId = randomUUID, riktigOppen = SNABB_RIKTIG_OPPEN, standardPlacement = null } = {}) {
   const withFiles = job => ({ ...job, files: { journal: `${base}/${job.id}/files/journal.json`, package: `${base}/${job.id}/files/PAKET.md`, artifacts: `${base}/${job.id}/files/artifacts/` } });
   /**
    * Kedjans vy. rows (kedjans snabb-jobb) och omgorJob (den senaste omgörningen) kan ges av den som redan har dem, och
@@ -249,6 +258,14 @@ export function createSnabbApi({ jobs, files, dealerIds = async () => [], base =
       // Saknades något när planen gjordes görs kontrollen om (gratis) i stället för att kedjan fastnar: sidan visar
       // den nya planen, och Skapa dealern går när inget längre saknas.
       if (!chain.prov && value.saknas.length && chain.lage === 'redo') planIgen = true;
+      // Dealern ska gå att sätta vid standardbordet: bordets manifest (hos vilken dealer som helst) måste ha en placering för
+      // kedjans filmbank. Prövas levande innan något betalt köas; saknas den köas inget.
+      if (!chain.prov && !planIgen && typeof standardPlacement === 'function') {
+        const bank = SNABB_BANK_PROFIL[value.filmbank ?? 'paow'];
+        if (!bank) fail('snabb_plan_saknas', 503);
+        const standard = await standardPlacement(bank);
+        if (standard && standard.status !== 'ready') fail('snabb_bord_utan_placering', 422);
+      }
       tak = chain.prov ? 0 : Math.max(SNABB_TAK_MINST, value.kostnad.hogst);
     }
     let entries;
