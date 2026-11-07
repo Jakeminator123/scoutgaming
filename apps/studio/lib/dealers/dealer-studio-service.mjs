@@ -114,8 +114,8 @@ export function createDealerStudioService({repository,profileOf,saveProfile,proj
             ...(profile.studioVersions??[]).map(version=>version.manifests?.table).filter(Boolean));
         }
       }
-      const standard=tableStandardFor({dealerId,project:value,manifests,tableId});
-      const bankStandard=tableId?tableStandardFor({dealerId,project:value,manifests}):standard;
+      // One standard table (bord A): the table in view chooses nothing, so the bank's standard is the same read.
+      const standard=tableStandardFor({dealerId,project:value,manifests}),bankStandard=standard;
       const lane=compositionId?value.lanes.find(row=>row.id===compositionId):null;
       if(compositionId&&!lane)fail('Miljön finns inte.','forge_version_missing',404);
       const plan=mode=>lane?laneWithTableStandard({project:value,compositionId,dealerId,standard:mode==='prefill'?bankStandard:standard,mode,tableId}):null;
