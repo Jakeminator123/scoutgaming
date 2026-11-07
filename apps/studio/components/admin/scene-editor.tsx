@@ -12,7 +12,7 @@ import { Badge, Btn, Card, Crumbs, Note, Page, Row, Rows, type Tone } from '../p
 import { SceneCover } from './admin-cards';
 import { SCENES_HREF } from './dealer-page.mjs';
 import { Pick } from './new-table-button';
-import { DETAIL_PLACE_FIELDS, detailPlacePercent, dropsMotion, sceneBackgrounds, sceneChanged, sceneDetails, scenePlaceHref, sceneTables, sceneTablesInUse, withBackground, withDetail, withDetailPlace, withScene, withTable } from './scene-edit.mjs';
+import { DETAIL_PLACE_FIELDS, detailPlacePercent, dropsMotion, sceneBackgroundOptions, sceneBackgrounds, sceneChanged, sceneDetails, scenePlaceHref, sceneTables, sceneTablesInUse, withBackground, withDetail, withDetailPlace, withScene, withTable } from './scene-edit.mjs';
 import { laneCover } from './scene-list.mjs';
 import { ToolSurface } from './tool-surface';
 
@@ -83,7 +83,7 @@ export function SceneEditor({ sceneId, name, badge, gaps }: { sceneId: string; n
           <input id="scene-name" className="input" value={draft.label} maxLength={80} disabled={locked} onChange={event => setDraft({ ...draft, label: event.target.value })} /></div>
         <Pick id="scene-background" label="Bakgrund" value={chosen(draft.layers.background)} disabled={locked}
           options={[...(chosen(draft.layers.background) ? [] : [['', 'Bakgrunden ligger i dealerns klipp'] as const]),
-            ...backgrounds.map(row => [row.id, row.gap ? `${row.name} · ${row.gap}` : row.name, Boolean(row.gap) && row.id !== chosen(draft.layers.background)] as const)]}
+            ...sceneBackgroundOptions(backgrounds, saved, draft)]}
           onChange={value => { if (value) setDraft(withBackground(saved, draft, value)); }} />
         {dropsMotion(saved, draft) ? <Note tone="warn" role="status">Rörelsen och panoreringen hör till den gamla bakgrunden och följer inte med. Välj den gamla bakgrunden igen för att behålla dem, eller slå på panoreringen igen under Bordets plats.</Note> : null}
         <Pick id="scene-table" label="Bord" value={chosen(draft.layers.table)} disabled={locked}

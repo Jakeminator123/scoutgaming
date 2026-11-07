@@ -11,9 +11,8 @@ export const layerAssetImage = id => `${STUDIO}/api/layer-assets/${encodeURIComp
 
 export const isImage = asset => String(asset?.contentType ?? '').startsWith('image/');
 
-// En bakgrundsbild ska vara minst spelbildens 1920 × 1080 (16:9, 4:3-ramen eller ett bredare panorama, scene-standard.mjs);
-// en mindre bild blir suddig i spelet. Den visas med etiketten i stället för att filtreras bort tyst.
-export { backgroundFitsBand };
+// En bakgrundsbild ska vara minst spelbildens 1920 × 1080 (16:9, 4:3-ramen eller ett bredare panorama, scene-standard.mjs
+// backgroundFitsBand); en mindre bild blir suddig i spelet. Den visas med etiketten i stället för att filtreras bort tyst.
 export const SMALL_BACKGROUND = `Avviker: för liten (minst ${SCENE_STANDARD.frame.band.width} × ${SCENE_STANDARD.frame.band.height})`;
 /** Etiketten för en bakgrundsbild som är för liten, annars null. Filmer och andra roller bedöms inte här. */
 export const backgroundSizeGap = row => isImage(row) && row.role === 'background' && !backgroundFitsBand(row) ? SMALL_BACKGROUND : null;

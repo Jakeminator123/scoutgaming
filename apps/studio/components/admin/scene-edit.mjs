@@ -40,6 +40,16 @@ export function sceneBackgrounds(project, lane) {
 }
 
 /**
+ * Valen i scenens bakgrundsväljare: [id, text, avstängd]. En för liten bakgrund (`gap`) går inte att välja, utom den
+ * sparade scenens egen och den som utkastet har nu: den egna ska alltid gå att välja tillbaka, så att rörelsen och
+ * panoreringen följer med igen (withBackground, dropsMotion).
+ */
+export function sceneBackgroundOptions(rows, saved, draft) {
+  const keep = new Set([chosen(saved.layers.background), chosen(draft.layers.background)].filter(Boolean));
+  return rows.map(row => [row.id, row.gap ? `${row.name} · ${row.gap}` : row.name, Boolean(row.gap) && !keep.has(row.id)]);
+}
+
+/**
  * Borden att välja bland: standardbordet (bord A, 2048 × 928, filmbankens Standardbord) och scenens eget när det är
  * ett annat. `own` säger att bordet har scenens egen placering och inte går att välja tillbaka efter ett byte.
  */
