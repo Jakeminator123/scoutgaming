@@ -16,6 +16,13 @@ export function dealerFrameRect(sourceWidth,sourceHeight,width,height,framing=DE
   const h=height*scale,w=h*sourceWidth/sourceHeight;
   return [(width-w)/2+x*height,(height-h)/2+y*height,w,h];
 }
+// The dealer's own 9:16 plane on a 16:9 frame of width × height drawn with this framing, as [u0, u1] of the frame's width:
+// where a 9:16 clip lands, and the middle of a 16:9 Dealer kommer in / går ut clip (its plane is 608 of 1920 columns at
+// x 656). Her hands on the rail lie inside it (compositor.js contourInSpan).
+export function dealerPlaneSpan(width=1920,height=1080,framing=DEFAULT_DEALER_FRAMING){
+  const [x,,w]=dealerFrameRect(9,16,width,height,framing);
+  return [x/width,(x+w)/width];
+}
 // sourceFit (validated) places this clip's pixels on its reference plane for
 // the given source frame. The framing rectangle, and so every card, is unchanged.
 // A rendition with another aspect is drawn unfitted rather than failing the clip.
@@ -30,10 +37,13 @@ export function drawDealerFrame(context,video,width,height,framing,green=false,s
   context.drawImage(video,...(sourceFitMatches(sourceFit,sourceWidth,sourceHeight)?fittedDealerRect(rect,sourceFit,frame,sourceWidth,sourceHeight):rect));
 }
 // A rectangle in the film's own plane as drawDealerFrame lands it on the frame: the same framing and klippassning.
+// value.quad (optional, four [x, y] corners in the same plane) lands point by point; a value with only a quad has no rect.
 export function filmRectOnFrame(value,plane,sourceWidth,sourceHeight,width,height,framing,sourceFit=null,frame=0) {
   const rect=dealerFrameRect(sourceWidth,sourceHeight,width,height,framing);
   const [x,y,w,h]=sourceFitMatches(sourceFit,sourceWidth,sourceHeight)?fittedDealerRect(rect,sourceFit,frame,sourceWidth,sourceHeight):rect;
-  return {x:x+value.x*w/plane.width,y:y+value.y*h/plane.height,width:value.width*w/plane.width,height:value.height*h/plane.height};
+  const box=['x','y','width','height'].every(key=>Number.isFinite(value[key]))
+    ?{x:x+value.x*w/plane.width,y:y+value.y*h/plane.height,width:value.width*w/plane.width,height:value.height*h/plane.height}:{};
+  return Array.isArray(value.quad)?{...box,quad:value.quad.map(([px,py])=>[x+px*w/plane.width,y+py*h/plane.height])}:box;
 }
 // A whole-scene clip (Dealer kommer in / går ut) fills the actor frame edge to edge:
 // cover-fit, centred, no framing, key, placement or hold. A 16:9 source fills it exactly.

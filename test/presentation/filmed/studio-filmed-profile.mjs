@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {validateStudioFilmedProfile,expandStudioFilmedProfile,filmedProfileFor} from '../../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';
-import {INHERITED_FILM_BANK_ID,STANDARD_FILM_BANK_ID,registeredFilmedProfile,registeredFilmedProfileById} from '../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
+import {INHERITED_FILM_BANK_ID,STANDARD_FILM_BANK_ID,filmBankOwnDealers,registeredFilmedProfile,registeredFilmedProfileById} from '../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 import {validateFilmedDealProfile} from '../../../packages/presentation/contracts/filmed-profile.mjs';
 import {addDealer,createSeedProject,validateProject} from '../../../packages/presentation/contracts/studio-model.mjs';
-import {studioCopyProfile} from '../../fixtures/native-room-game-material.mjs';
+import {bankOwnCopyProfile,studioCopyProfile} from '../../fixtures/native-room-game-material.mjs';
 
 // Contract of dealers[].filmedProfile: compact, browser-safe, tracks inherited
 // from a code profile, and never a replacement for the code seeds.
@@ -117,6 +117,27 @@ test('Standard 2 (astrid2-v1) is the bank new dealers copy: its factory clips (-
     assert.throws(()=>validateStudioFilmedProfile({...value,takes:{...takes,[key]:{sha256:takes[key].sha256,...row}}},{dealerId:'jakob-2'}),invalid,key);
   // A copy never binds the bank's own (Kevin's) media.
   assert.throws(()=>validateStudioFilmedProfile({...compact,takes:{...compact.takes,'1:base':{sha256:bank.takes.find(take=>take.key==='1:base').sha256}}},{dealerId:'jakob-2'}),invalid);
+});
+
+test('the bank\'s own dealer (ownDealerIds: Astrid, astrid-6, on Standard 2) binds the bank\'s bytes, each to the same take; nobody else may',()=>{
+  const bank=registeredFilmedProfileById(STANDARD_FILM_BANK_ID),compact=bankOwnCopyProfile('astrid-6',STANDARD_FILM_BANK_ID);
+  assert.deepEqual(filmBankOwnDealers(STANDARD_FILM_BANK_ID),['astrid-6']);
+  assert.deepEqual(filmBankOwnDealers(INHERITED_FILM_BANK_ID),[]);assert.deepEqual(filmBankOwnDealers('kevin-unknown-00000000'),[]);
+  assert.equal(Object.keys(compact.takes).length,35);
+  assert.deepEqual(validateStudioFilmedProfile(compact,{dealerId:'astrid-6'}),compact);
+  // Another dealer never binds these bytes, whatever its id says.
+  for(const dealerId of ['jakob-2','astrid','astrid-7'])
+    assert.throws(()=>validateStudioFilmedProfile({...compact,id:compact.id.replace('astrid-6',dealerId)},{dealerId}),invalid,dealerId);
+  // A take's bytes belong to that take: swapped, as a longer clip or as another take's appended return they are refused.
+  const sha=key=>bank.takes.find(take=>take.key===key).sha256;
+  for(const takes of [{'1:base':{sha256:sha('2:base')}},{'1:base':{sha256:sha('1:base'),frames:40}},{'1:v':{sha256:sha('1:v'),frames:63,sourceTakeKey:'1:base'}},{'1:v':{sha256:sha('1:base')}}])
+    assert.throws(()=>validateStudioFilmedProfile({...compact,takes:{...compact.takes,...takes}},{dealerId:'astrid-6'}),invalid,JSON.stringify(takes));
+  // PAOW stays protected for her: the exception is the bank's own dealer, not a licence for the dealer.
+  const paow=registeredFilmedProfileById(INHERITED_FILM_BANK_ID),borrowed=studioCopyProfile('astrid-6','standard');
+  assert.throws(()=>validateStudioFilmedProfile({...borrowed,takes:{...borrowed.takes,'1:base':{sha256:paow.takes.find(take=>take.key==='1:base').sha256}}},{dealerId:'astrid-6'}),invalid);
+  // Her own other clips still bind as for every dealer.
+  const mixed={...compact,takes:{...compact.takes,'1:base':{sha256:'c'.repeat(64)}}};
+  assert.deepEqual(validateStudioFilmedProfile(mixed,{dealerId:'astrid-6'}),mixed);
 });
 
 test('measured landings use Kevin\'s 1080×1920 plane at 24 fps and a card-sized card',()=>{

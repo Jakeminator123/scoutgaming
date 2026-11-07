@@ -1253,15 +1253,26 @@ test('joined takes chain back to back: an early handover waits for the boundary 
 test('a step reached late joins in phase and one whose time is over shows its committed card without film',async t=>{
   const late=timedPorts(t,{events:[filmedBox(0,9)]});
   t.mock.timers.tick(1100);const first=late.start();await flushRender();
-  assert.equal(late.seen.length,1);assert.equal(late.seen[0].at,2100);assert.ok(Math.abs(late.seen[0].options.startOffset-.4)<1e-9,'400 ms late: seek into phase');
+  // Kevin's glide (K app.js:300-307): 400 ms late starts on the first frame and plays faster until in phase by the card's
+  // contact frame (Dragan's 1:iv, frame 50), which the player is given in take seconds.
+  assert.equal(late.seen.length,1);assert.equal(late.seen[0].at,2100);assert.equal(late.seen[0].options.startOffset,0,'400 ms late: glide, no seek');
+  assert.ok(Math.abs(late.seen[0].options.contactTime-50/24)<1e-9);
   await first;
   const expired=timedPorts(t,{events:[filmedBox(0,9),{type:'reveal',to:'dealer',shoeDraw:8}],enableTimers:false});
   // 1:iv (66 frames) then the flip after an 80 ms gap: arrive 300 ms into the flip's time
   t.mock.timers.tick(700+frameMs(66)+80+300);const second=expired.start();await flushRender();
   assert.equal(expired.seen.length,1,'no film for the take whose time is over (K app.js:182); the reveal that follows plays');
   assert.deepEqual(expired.shown,[9],'the expired deal shows its committed card at once');
-  assert.equal(expired.seen[0].event.type,'reveal');assert.ok(Math.abs(expired.seen[0].options.startOffset-.3)<1e-9,'the reveal joins in phase');
+  assert.equal(expired.seen[0].event.type,'reveal');assert.equal(expired.seen[0].options.startOffset,0,'the reveal glides into phase from its first frame');
+  assert.ok(Number.isFinite(expired.seen[0].options.contactTime));
   await second;assert.equal(expired.revealed.length,1,'the committed reveal is applied once, by the step itself');
+});
+
+test('a step too late to glide into phase by its contact frame seeks into phase as before',async t=>{
+  const later=timedPorts(t,{events:[filmedBox(0,9)]});
+  t.mock.timers.tick(1400);const result=later.start();await flushRender();
+  assert.equal(later.seen.length,1);assert.ok(Math.abs(later.seen[0].options.startOffset-.7)<1e-9,'700 ms late: seek');
+  await result;
 });
 
 test('a filmed chain after speech anchors where it begins and keeps the clock inside the chain',async t=>{

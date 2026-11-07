@@ -78,6 +78,20 @@ export function normalizeRecordedSpeech(value,{dealerId,lineId,videoSha256}={}){
   if(review.status==='approved'&&recording.status!=='verified-recording')fail();
   return {schemaVersion:1,...bound,recording,review};
 }
+// Talkedjans automatik (Jakob 7 nov 2026: "Jag vill inte ha att man måste godkänna talklipp om talklipp finns"). En bakad
+// tagning (schemaVersion 2, embedded-mp4-av: talköraren, tal-upload och robotimporten; Admins egen uppladdning bär inget
+// talkvitto) godkänns av servern i samma transaktion som Mät speltid första gången verifierar källan: källa och bedömning
+// är då båda pending. Granskaren heter RECORDED_SPEECH_AUTO_REVIEWER. En människas Underkänn eller Ta bort bedömning
+// (källan är redan verifierad) ändras aldrig av en senare mätning, och filmade tagningar (schemaVersion 1) granskas för hand.
+export const RECORDED_SPEECH_AUTO_REVIEWER='Talkedjan';
+export function recordedSpeechAutoApproves(value){
+  try{const speech=normalizeRecordedSpeech(value);return speech.schemaVersion===2&&speech.source.status==='pending'&&speech.review.status==='pending';}
+  catch{return false;}
+}
+export function recordedSpeechAutoApproved(value){
+  try{const speech=normalizeRecordedSpeech(value);return speech.review.status==='approved'&&speech.review.by===RECORDED_SPEECH_AUTO_REVIEWER;}
+  catch{return false;}
+}
 function sourceVerified(value){
   return value.schemaVersion===2?value.source.status==='verified-embedded-av':value.recording.status==='verified-recording';
 }

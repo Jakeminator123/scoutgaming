@@ -2,7 +2,7 @@ import {cardViewDepth,normalizeCardView} from '../../../../packages/presentation
 import {suitColor} from './renderer-support.js';
 import { svgNode } from './renderer-support.js';
 import { total, totalLabel } from './renderer-support.js';
-import { faceAtTime, triangleMatrices } from './card-face-projection.js';
+import { faceAtTime, faceTriangles, triangleMatrices } from './card-face-projection.js';
 import { DEAL_CONTACT, FILMED_GLIDE, cardPose, feltMatrix, dealerFanOffset, splitHandAnchor } from './card-table-layout.js';
 import { dealerHandClip } from './dealer-hand-occlusion.js';
 import { filmedFaceAtTime } from '../../../../packages/presentation/contracts/filmed-profile.mjs';
@@ -18,11 +18,9 @@ export function createGameCards(svg, manifest, {dealerLabel='Dealer',filmedProfi
   const faceClip = svgNode('clipPath', {id: `${prefix}-face`, clipPathUnits:'userSpaceOnUse'});
   faceClip.append(svgNode('rect', {x:-width/2+1,y:-height/2+1,width:width-2,height:height-2,rx:3}));
   defs.append(faceClip);
-  // Local triangle clips are shared; per-card visible-paper clips exclude fingers.
-  for (const [i, points] of [
-    [[-width/2,-height/2],[width/2,-height/2],[width/2,height/2]],
-    [[-width/2,-height/2],[width/2,height/2],[-width/2,height/2]],
-  ].entries()) {
+  // Local triangle clips (the 3x3 corner-pin mesh, faceTriangles) are shared; per-card visible-paper clips exclude fingers.
+  const triangles = faceTriangles(width, height);
+  for (const [i, points] of triangles.entries()) {
     const clip = svgNode('clipPath', {id: `${prefix}-triangle-${i}`, clipPathUnits:'userSpaceOnUse'});
     clip.append(svgNode('polygon', {points: points.map(p=>p.join(',')).join(' ')})); defs.append(clip);
   }
@@ -132,7 +130,7 @@ export function createGameCards(svg, manifest, {dealerLabel='Dealer',filmedProfi
         }
         if (entry.signature !== signature) {
           entry.face = face(card); entry.signature = signature;
-          entry.pieces = [0,1].map(i=>{
+          entry.pieces = triangles.map((_,i)=>{
             const piece=svgNode('g'), local=svgNode('g',{'clip-path':`url(#${prefix}-triangle-${i})`});
             local.append(face(card,true));piece.append(local);return piece;
           });

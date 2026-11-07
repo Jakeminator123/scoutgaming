@@ -5,12 +5,18 @@
 /** Vilovarianter som kan läggas till eller göras om (wan3, VILA först och sist; dealer.mjs BETEENDE). */
 export const OMGOR_BETEENDEN = Object.freeze(['blinkar', 'kliar-huvud', 'blick', 'nickar', 'ler']);
 /**
+ * Väntbitarna (Kevin/Emil, dealers.js:95-103): korta vilor på cirka 1 s som spelas medan spelaren bestämmer sig (fasen
+ * decide), VILA först och sist. Steget dealer gör kedjans förval av dem (planera.mjs FORVAL.vantbitar) och omgor gör om
+ * eller lägger till en i taget som facket vantbit:<n> (wan3, en kandidat, 100 credits; dealer.mjs VANTBITAR).
+ */
+export const OMGOR_VANTBITAR = Object.freeze([1, 2, 3]);
+/**
  * Klippen som steget omgor tar: den enda definitionen (dealer.mjs och kontraktet studio-jobs-contract.mjs läser den härifrån).
  * Ett helt block är block:block_NN; vilka block som finns avgör kedjans filmbank (SNABB_BLOCKBANKER: PAOW 5, Standard 2 10),
  * och omgorKlipp nekar ett block som banken inte har. gest är den tysta gesten i talfacken (wan3, VILA först och sist,
  * 100 credits).
  */
-export const OMGOR_KLIPP = /^(grundloop|tillbord|gest|(pos[1-7]|posdealer)(-(i|v|iv))?|hole|hole-i|flip|vila_till_redo|redo_till_vila|beteende:(blinkar|kliar-huvud|blick|nickar|ler)|block:block_(?:0[1-9]|[1-9][0-9]))$/;
+export const OMGOR_KLIPP = /^(grundloop|tillbord|gest|(pos[1-7]|posdealer)(-(i|v|iv))?|hole|hole-i|flip|vila_till_redo|redo_till_vila|beteende:(blinkar|kliar-huvud|blick|nickar|ler)|vantbit:[1-3]|block:block_(?:0[1-9]|[1-9][0-9]))$/;
 /** Högst så många klipp i en omgörning (kontraktet). */
 export const OMGOR_MAX = 8;
 
@@ -100,12 +106,16 @@ const GRUNDLOOP_KANDIDATER = 2;
 
 const PLATS = { i: 'från vila', v: 'åter till vila', iv: 'från vila och åter' };
 const BETEENDE_NAMN = Object.freeze({ blinkar: 'Blinkar', 'kliar-huvud': 'Kliar sig i huvudet', blick: 'Tittar åt sidan', nickar: 'Nickar', ler: 'Ler' });
+const VANTBIT_NAMN = Object.freeze({ 1: 'Väntar: andas djupt', 2: 'Väntar: lutar huvudet', 3: 'Väntar: rör fingrarna' });
+/** Väntbitens nummer i ett klippnamn vantbit:<n>, annars null. */
+export const omgorVantbit = klipp => { const m = /^vantbit:([1-3])$/.exec(klipp ?? ''); return m ? Number(m[1]) : null; };
 /** Fackets namn på sidan, utan tekniska ord. */
 export function omgorRubrik(klipp, filmbank = 'paow') {
   if (klipp === 'grundloop') return 'Vila';
   if (klipp === 'tillbord') return 'Kommer till bordet och går därifrån';
   if (klipp === 'gest') return 'Gest när dealern talar';
   if (klipp.startsWith('beteende:')) return BETEENDE_NAMN[klipp.slice(9)] ?? klipp.slice(9);
+  if (omgorVantbit(klipp)) return VANTBIT_NAMN[omgorVantbit(klipp)];
   if (klipp === 'hole') return 'Dolt kort till dealern';
   if (klipp === 'hole-i') return `Dolt kort till dealern, ${PLATS.i}`;
   if (klipp === 'flip') return 'Vänder det dolda kortet';
@@ -121,7 +131,7 @@ export function omgorRubrik(klipp, filmbank = 'paow') {
 
 /** Facken i den ordning sidan visar dem, i tre grupper, med rubrikerna för kedjans filmbank (blockens innehåll skiljer). */
 export const omgorFack = (filmbank = 'paow') => Object.freeze([
-  ...['grundloop', ...OMGOR_BETEENDEN.map(b => `beteende:${b}`), 'gest'].map(klipp => ({ klipp, grupp: 'vila' })),
+  ...['grundloop', ...OMGOR_BETEENDEN.map(b => `beteende:${b}`), ...OMGOR_VANTBITAR.map(n => `vantbit:${n}`), 'gest'].map(klipp => ({ klipp, grupp: 'vila' })),
   { klipp: 'tillbord', grupp: 'bordet' },
   ...[...[1, 2, 3, 4, 5, 6, 7].map(n => `pos${n}`), 'posdealer'].flatMap(p => ['', '-i', '-v', '-iv'].map(s => ({ klipp: `${p}${s}`, grupp: 'giv' }))),
   ...['hole', 'hole-i', 'flip', 'vila_till_redo', 'redo_till_vila'].map(klipp => ({ klipp, grupp: 'giv' })),
@@ -148,8 +158,9 @@ export function omgorKlipp(value, { filmbank = 'paow' } = {}) {
 export function omgorKostnad(klipp, { filmbank = 'paow' } = {}) {
   const rader = klipp.map(k => {
     const pris = k === 'grundloop' ? { hogst: GRUNDLOOP_KANDIDATER * WAN3, forvantat: GRUNDLOOP_KANDIDATER * WAN3 }
-      : k === 'tillbord' ? { hogst: 2 * WAN3, forvantat: 2 * WAN3 }
-        : k.startsWith('beteende:') || k === 'gest' ? { hogst: WAN3, forvantat: WAN3 }
+      // Helfigur-ankaret (en gpt_image_2_5_flare-bild, 8 credits, uppmätt 6) och två wan3-delar per riktning (tillbord.mjs).
+      : k === 'tillbord' ? { hogst: 4 * WAN3 + 8, forvantat: 4 * WAN3 + 6 }
+        : k.startsWith('beteende:') || omgorVantbit(k) || k === 'gest' ? { hogst: WAN3, forvantat: WAN3 }
           : omgorBlock(k) ? { hogst: blockRad(omgorBlock(k), filmbank).ovre, forvantat: blockRad(omgorBlock(k), filmbank).forvantat }
           : aleph2(omgorKallaRutor(RUTOR[omgorFilmbank(filmbank) ?? 'paow'][k] ?? ALEPH2_MIN_RUTOR) / 24);
     return { klipp: k, rubrik: omgorRubrik(k, filmbank), ...pris };

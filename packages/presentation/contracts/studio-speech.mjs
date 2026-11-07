@@ -1,4 +1,4 @@
-import { normalizeRecordedSpeech, recordedSpeechForVideo, recordedSpeechIdentity, recordedSpeechSourceVerified } from '../../../packages/presentation/contracts/recorded-speech.mjs';
+import { normalizeRecordedSpeech, RECORDED_SPEECH_AUTO_REVIEWER, recordedSpeechForVideo, recordedSpeechIdentity, recordedSpeechSourceVerified } from '../../../packages/presentation/contracts/recorded-speech.mjs';
 import { SPEECH_LINES } from '../../../packages/presentation/contracts/speech-lines.mjs';
 import { normalizeDealerSpeechProfile, validateDealerSpeechReference } from '../../../packages/presentation/contracts/dealer-speech-profile.mjs';
 
@@ -85,7 +85,7 @@ export function studioRecordedSpeechPreferredTake(takes,standardId=null){
 const speechTime=at=>{const date=new Date(at);return Number.isFinite(date.getTime())?date.toLocaleString('sv-SE'):at;};
 export function studioRecordedSpeechStatus(row,formatTime=speechTime){
   const review=row.speech?.review;
-  if(row.review==='approved')return `Godkänd av ${review.by} · ${formatTime(review.at)}`;
+  if(row.review==='approved')return review.by===RECORDED_SPEECH_AUTO_REVIEWER?`Klar · godkänd automatiskt ${formatTime(review.at)}`:`Godkänd av ${review.by} · ${formatTime(review.at)}`;
   if(row.review==='rejected')return review?.by?`Underkänd av ${review.by} · ${formatTime(review.at)}`:'Underkänd';
   if(row.review==='pending')return 'Väntar på granskning';
   if(row.review==='missing-proof')return 'Saknar talkvitto';

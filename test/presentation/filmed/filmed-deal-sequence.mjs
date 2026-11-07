@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DRAGAN_KEVIN_PROFILE as profile} from '../../../packages/presentation/contracts/filmed-profiles/kevin-dragan-f15b2af1.mjs';
 import {planFilmedDealSequence,orderFilmedPresentationEvents} from '../../../packages/presentation/runtime/filmed-deal-sequence.mjs';
-import {timeFilmedDealSequence,planFilmedTimeline,filmedStepPhase,FILMED_TAKE_GAP_MS,FILMED_OPEN_LEAD_MS} from '../../../packages/presentation/runtime/filmed-deal-timeline.mjs';
+import {timeFilmedDealSequence,planFilmedTimeline,filmedStepPhase,filmedCatchUp,FILMED_TAKE_GAP_MS,FILMED_OPEN_LEAD_MS,FILMED_GLIDE_MAX_RATE} from '../../../packages/presentation/runtime/filmed-deal-timeline.mjs';
 import {presentationEvents} from '../../../services/game/presentation/partner-presentation.mjs';
 const inventory={videos:profile.takes.map(t=>({id:`video-${t.key}`,sha256:t.sha256,available:true,classification:{dealerId:'dragan',kind:'action'}}))};
 const box=(box,shoeDraw)=>({type:'deal',to:'box',box,shoeDraw});
@@ -173,11 +173,15 @@ test('a chain longer than the game window reports deviation and a fit rate inste
   assert.equal(timeline([box(0,9)],{startAt:1000}).windowMs,null,'no window, no deviation');
 });
 
-test('phase math: wait when early, seek into phase past 0.15 s, never into the last 0.04 s, never replay an expired step',()=>{
+test('phase math: wait when early, glide or seek into phase when late, never into the last 0.04 s, never replay an expired step',()=>{
   const [step]=timeline([box(0,9)],{startAt:0}).steps,duration=frameMs(66);
-  assert.deepEqual(filmedStepPhase(step,600),{waitMs:100,offsetMs:0,expired:false,seekS:0,rate:1,startMs:700,durationMs:duration});
-  assert.equal(filmedStepPhase(step,800).seekS,0,'100 ms late plays from the first frame (K video-preloader.js:19)');
-  assert.ok(Math.abs(filmedStepPhase(step,1100).seekS-.4)<1e-9);
+  assert.deepEqual(filmedStepPhase(step,600),{waitMs:100,offsetMs:0,expired:false,seekS:0,glide:false,rate:1,startMs:700,durationMs:duration});
+  assert.deepEqual([filmedStepPhase(step,760).seekS,filmedStepPhase(step,760).glide],[0,false],'60 ms late is in phase');
+  assert.deepEqual([filmedStepPhase(step,800).seekS,filmedStepPhase(step,800).glide],[0,true],'100 ms late starts on its first frame and glides');
+  // Dragan's 1:iv: contact at frame 50 (2.083 s). 0.4 s late reaches it in phase at 1.24x; 0.5 s would need 1.32x.
+  assert.deepEqual([filmedStepPhase(step,1100).seekS,filmedStepPhase(step,1100).glide],[0,true],'400 ms late glides: no frozen frame, no jump');
+  assert.equal(filmedStepPhase(step,1200).glide,false);assert.ok(Math.abs(filmedStepPhase(step,1200).seekS-.5)<1e-9,'past 0.4 s a glide that misses the contact frame seeks');
+  assert.ok(Math.abs(filmedStepPhase(step,1400).seekS-.7)<1e-9,'past 0.6 s it seeks as before');
   assert.ok(Math.abs(filmedStepPhase(step,700+duration-10).seekS-(duration/1000-.04))<1e-9);
   assert.equal(filmedStepPhase(step,700+duration-1).expired,false);assert.equal(filmedStepPhase(step,700+duration).expired,true);
   const fitted=timeline([box(0,9)],{startAt:0,endAt:2000}).steps[0],phase=filmedStepPhase(fitted,700+400,{fitted:true});
@@ -233,4 +237,27 @@ test('a fitted chain reserves the complete measured transitions and only compres
   assert.equal(step.fit.playbackEndMs-step.fit.endMs,1000);
   assert.equal(step.fit.durationMs,step.durationMs/result.fit.rate);
   assert.equal(result.endAt,4500);
+});
+
+// Kevin glides a late take into phase instead of seeking it (K app.js:236-249, :300-307 on kevin-staging): no held
+// picture and no jump in the pose. The contact frame is still reached in phase, so the card lands with the hand.
+test('a late take glides into phase by its contact frame, seeks only past the limits, and never sets a rate every frame',()=>{
+  const at=(mediaTime,target,extra={})=>filmedCatchUp({mediaTime,target,duration:2.75,contactTime:2.083,...extra});
+  assert.equal(at(1,1.05).action,'none','within two frames nothing changes');
+  const glide=at(0,.3);
+  assert.equal(glide.action,'glide');assert.ok(glide.rate<=FILMED_GLIDE_MAX_RATE);
+  // In phase at the contact frame: the media reaches 2.083 s when the clock does.
+  assert.ok(Math.abs((2.083-0)/glide.rate-(2.083-.3))<1e-9,'the glide ends in phase exactly at the contact frame');
+  assert.equal(at(0,.1).rate,1.08,'a small lag still glides at the unseen 8 % (K app.js:242)');
+  assert.equal(at(0,.5).action,'seek','more than 0.4 s behind and the contact frame out of reach at 1.25x: seek as before');
+  assert.equal(at(0,.65).action,'seek','past 0.6 s: seek');
+  // After the contact frame the take's end is the goal; out of reach at 1.25x it glides at most that fast.
+  const after=at(2.2,2.5);assert.deepEqual([after.action,after.rate],['glide',FILMED_GLIDE_MAX_RATE]);
+  assert.equal(at(1,.5).action,'seek','more than 0.4 s ahead of the clock seeks back as before');
+  assert.equal(at(1,.8).action,'none','a little ahead is left alone');
+  // While gliding: keep the rate, back to the take's rate in phase, seek if it falls further behind.
+  assert.equal(at(1,1.3,{gliding:true}).action,'keep');
+  assert.equal(at(1,1.01,{gliding:true}).action,'phase');
+  assert.equal(at(1,1.7,{gliding:true}).action,'seek');
+  assert.equal(filmedCatchUp({mediaTime:0,target:NaN}).action,'none');
 });

@@ -328,3 +328,22 @@ export function createLiveIdleController({ policy, inventory, dealerId = policyD
     close() { closed = true; clip = null; offered = null; planned = null; return snapshot(); },
   });
 }
+
+// An idle film lands on VILA before the next film (Kevin's settleIdleBy and landIdle, K app.js:138-148, :419-431 on
+// kevin-staging; Emil 6-7 Nov "never cut oddly"): when a deal, a reveal or a line asks for the dealer while an idle
+// film that ends on the resting pose still plays, it runs to its last frame a little faster and the next film starts
+// on that frame, instead of cutting it mid-gesture (a jump of the head and the hands). Kevin allows up to 2.5x and
+// 0.8 s; here at most 2x and 400 ms, so a deal is never held longer than that. Further from its end the film is cut
+// as before. Pure: the caller reads the playing element and sets the rate.
+export const IDLE_LAND_MIN_RATE = 1.5, IDLE_LAND_MAX_RATE = 2, IDLE_LAND_MAX_WAIT_MS = 400;
+// The caller's hard limit after the planned wait: a late 'ended' never holds the next film longer.
+export const IDLE_LAND_GRACE_MS = 100;
+
+// { rate, waitMs } when the film can land in time, else null (cut it). endsAtRest: the film's last frame is VILA.
+export function idleLanding({ duration, currentTime, playbackRate = 1, paused = false, ended = false, seeking = false, endsAtRest = false } = {}) {
+  if (endsAtRest !== true || paused || ended || seeking || !Number.isFinite(duration) || duration <= 0 || !Number.isFinite(currentTime)) return null;
+  const left = Math.max(0, duration - currentTime), playing = Number.isFinite(playbackRate) && playbackRate > 0 ? playbackRate : 1;
+  const rate = Math.max(playing, Math.min(IDLE_LAND_MAX_RATE, Math.max(IDLE_LAND_MIN_RATE, left * 1000 / IDLE_LAND_MAX_WAIT_MS)));
+  const waitMs = left * 1000 / rate;
+  return waitMs <= IDLE_LAND_MAX_WAIT_MS + 1e-6 ? { rate, waitMs } : null;
+}

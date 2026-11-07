@@ -23,8 +23,8 @@ import { join } from 'node:path';
 const OPEN = new Set(['saknas', 'planned', 'sending', 'submitted', 'rejected', 'väntar-på-indata']);
 const BLOCK = /^dealer-(block_\d+)$/;
 const REFERENS = /^dealer-referensbild(-\d+)?$/;
-/** Dealerstegets frivilliga jobb: till bord och från bord. */
-export const SNABB_FRIVILLIGA = /^dealer-(?:tillbord|franbord)-[a-z]$/;
+/** Dealerstegets frivilliga jobb: till bord och från bord (helfigur-ankaret och delarna; dealer-tillbord-a i äldre planer). */
+export const SNABB_FRIVILLIGA = /^dealer-(?:(?:tillbord|franbord)-[a-z](?:-[12])?|helfigur-[a-z])$/;
 const sha256File = path => createHash('sha256').update(readFileSync(path)).digest('hex');
 const readJson = path => { try { return JSON.parse(readFileSync(path, 'utf8')); } catch { return null; } };
 

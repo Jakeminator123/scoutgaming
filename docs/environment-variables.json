@@ -459,7 +459,6 @@
         "apps/admin/lib/http-guard.mjs",
         "apps/admin/lib/partner-reference.mjs",
         "apps/admin/lib/partner-observer.mjs",
-        "apps/admin/lib/public-assistant.mjs",
         "apps/admin/lib/lab-url.mjs",
         "apps/admin/lib/snabb-import-route.mjs",
         "packages/studio-registry/server/blob-reader.mjs"
@@ -474,8 +473,8 @@
         "CROUPIER_LAB_INTERNAL_SECRET": "Not set. Retired cloud-Lab boundary in apps/admin/lib/http-guard.mjs:19,30: with an https LAB_PUBLIC_URL and at least 32 bytes it admits x-croupier-lab-authorized requests to the local-only routes. Both are unset on Vercel, so those routes answer 403 there.",
         "BETTALOTTO_API": "Local only (process env, repository-root .env or apps/admin/.env.local). Generation token for the local-only diagnostic /api/inputs/reference (apps/admin/lib/partner-reference.mjs:13-19, guarded at :67).",
         "BETTALOTTO_PARTNER_*": "Local only. KEY_ID, SECRET, PLAYER_ID and BASE_URL for the same diagnostic (apps/admin/lib/partner-observer.mjs:3-15,41); legacy LAB_PARTNER_* aliases are read dynamically. CROUPIER_GAME_ORIGIN is the only accepted non-default origin there.",
-        "VERCEL": "Host-managed (Vercel sets it). apps/admin/lib/public-assistant.mjs:55 then keys the public assistant rate limit on x-vercel-forwarded-for.",
-        "NEXT_PUBLIC_ADMIN_WORKSPACE": "Never set: an esbuild define in apps/admin/client/build.mjs:42 and apps/admin/client/surface-bundle.mjs:19 (1 for admin, 0 otherwise), read by apps/admin/lib/lab-url.mjs:14. NEXT_PUBLIC_LAB_BASE_PATH is defined the same way, always /admin-app (also apps/admin/next.config.mjs)."
+        "VERCEL": "Host-managed (Vercel sets it). apps/admin/tools/prepare-design-preview.mjs:16 then treats the build like CI.",
+        "NEXT_PUBLIC_ADMIN_WORKSPACE": "Never set: an esbuild define in apps/admin/client/surface-bundle.mjs:24 (always 0), read by apps/admin/lib/lab-url.mjs:14. NEXT_PUBLIC_LAB_BASE_PATH is defined the same way, always /admin-app (also apps/admin/next.config.mjs)."
       },
       "required": [],
       "firstBoot": [],
@@ -614,7 +613,7 @@
           "scoutgaming CROUPIER_BACKEND_ORIGIN is Sensitive although it is a public URL; Plain is consistent with scoutgaming-preview."
         ],
         "nextChange": "The container workflow cleanup is merged in #689. Production and preview Render retired fixed flags are now removed after compatible deployments; other speech/provider and integration decisions remain separate.",
-        "verifyAfter": "/admin login, /lobby, /game with a played hand, /admin-app/api/assistant returns 200, Render /__cloud/health.",
+        "verifyAfter": "/admin login, /lobby, /game with a played hand, /admin-app/api/health returns 200, Render /__cloud/health.",
         "completed": [
           {
             "where": "vercel scoutgaming (production)",

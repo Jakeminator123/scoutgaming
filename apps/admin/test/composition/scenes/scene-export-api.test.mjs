@@ -261,3 +261,21 @@ test('labels stay within the material limit and count only this environment',()=
   assert.equal(illustrationLabel(long,{layerAssets:[{role:'illustration',label}]}).endsWith('v2'),true);
   assert.equal(illustrationLabel(long,{layerAssets:[{role:'illustration',label:label.replace('lobbybild','miljöbild')}]}).endsWith('lobbybild v2'),true);
 });
+
+test('the exported still draws a detail behind the dealer like the game: under her body, over the table below her contact row',async()=>{
+  const composition={...defaultCompositionSettings(),dealerSplit:{y:.3925}};
+  composition.desktop={...composition.desktop,table:{width:.6,x:0,y:.35}};
+  const shoe={kind:'sko',assetId:'11111111-1111-4111-8111-111111111111',x:.68,y:.3,width:.44};
+  // The dealer's actor plane: opaque white above her contact row (424 of 1080), nothing below it.
+  const data=Buffer.alloc(1920*1080*4);for(let row=0;row<424;row++)data.fill(255,row*1920*4,(row+1)*1920*4);
+  const dealer={data,info:{width:1920,height:1080,channels:4}};
+  const input={background:{bytes:await solid(1920,1080,{r:255,g:0,b:0,alpha:1})},table:{bytes:await solid(400,200,{r:0,g:0,b:255,alpha:1})},dealer,
+    details:{sko:{bytes:await solid(960,550,{r:0,g:255,b:0,alpha:1})}}};
+  const at=async(details,x,y)=>pixel((await renderSceneStill({composition:{...composition,details},...input},{sharp})).bytes,x,y);
+  // (1100, 350) lies in the shoe above her contact row, (1100, 450) in the shoe below it on the table.
+  const [over,under]=[await at([{...shoe,behind:true}],1100,350),await at([{...shoe,behind:true}],1100,450)];
+  assert.ok(over.every(value=>value>220),'her body covers the shoe: '+over);
+  assert.ok(under[1]>200&&under[2]<60,'the shoe stands on the table below the rail: '+under);
+  const front=await at([shoe],1100,350);
+  assert.ok(front[1]>200&&front[0]<60,'a shoe in front (saved before v57) still covers her: '+front);
+});

@@ -471,10 +471,6 @@ visar importerna till `packages/*`, bland annat `packages/navigation` och spelsl
 app, tjänst eller ett nytt paket saknar nod. En mapp som avsiktligt saknar nod registreras med motivering i provets
 `EXCEPTIONS`; ett undantag för en mapp som inte finns eller redan har nod fäller också.
 
-Grafen **Adminrobotens läsarväg** följer `/api/assistant` till det interna
-`lib/assistant/`-klustret. Kontext och paginerade läsningar använder den gemensamma
-bladmodulen för svar; publik guide och OpenClaw-admin har separata ingångar.
-
 Grafen **Lagers livscykel och delad skrivgrind** följer serverstödet för arkiverade
 bakgrunds-/bordslager: plan/revision → pending → Blob → deleted. Paketwriter och
 repository delar lås och kontrollerar tombstones. Det stänger inte automatiskt

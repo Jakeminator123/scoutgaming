@@ -225,7 +225,9 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
             // that clip, preserving the local chain without moving the deadline.
             if(step.beforeMs)shiftMs=Math.max(shiftMs,elapsed()-placed.playbackStartMs);
             const startMs=phase.startMs+shiftMs;stepRate=phase.rate;
-            timing={startOffset:step.beforeMs?0:phase.seekS,handoverAt:step.handoverMs/1000,...(fitted?{playbackRate:phase.rate}:{}),clockTime:()=>Math.max(0,(elapsed()-startMs)*phase.rate/1000)};
+            timing={startOffset:step.beforeMs?0:phase.seekS,handoverAt:step.handoverMs/1000,...(fitted?{playbackRate:phase.rate}:{}),clockTime:()=>Math.max(0,(elapsed()-startMs)*phase.rate/1000),
+              // A late take glides into phase by its contact frame (filmedCatchUp), so its card lands with the hand.
+              contactTime:step.contactMs/1000};
             dueAt=stepDue();
           } else inRun=false;
           layerEvents(event);
