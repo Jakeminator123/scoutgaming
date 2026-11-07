@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync, symlinkSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { importMedia, imageSize, resolveSource } from '../scripts/import-media.mjs';
@@ -66,20 +66,30 @@ test('källor stannar i sin rot', t => {
   assert.throws(() => resolveSource('okand:a.png', { paow: source }), /saknas i studio.local.json/);
 });
 
-test('mediasökvägar skyddas mot path traversal, även via länk', async t => {
-  const { app, root } = fixture(t);
+test('mediasökvägar skyddas mot path traversal', async t => {
+  const { app } = fixture(t);
   mkdirSync(join(app, 'workspace', 'media', 'tables'), { recursive: true });
   writeFileSync(join(app, 'workspace', 'media', 'tables', 'ok.png'), png(1, 1));
-  writeFileSync(join(root, 'secret.txt'), 'hemligt');
   assert.ok(resolveMediaPath('tables/ok.png', { root: app }).endsWith(join('workspace', 'media', 'tables', 'ok.png')));
   for (const path of ['../package.json', 'tables/../../package.json', '/etc/passwd', 'tables\\ok.png', 'C:/Windows/win.ini', '..', '', 'tables/%2e%2e/x']) {
     assert.equal(resolveMediaPath(path, { root: app }), null, path);
   }
   assert.ok(await resolveExistingMediaPath('tables/ok.png', { root: app }));
   assert.equal(await resolveExistingMediaPath('tables/none.png', { root: app }), null);
-  let linked = false;
-  try { symlinkSync(join(root, 'secret.txt'), join(app, 'workspace', 'media', 'tables', 'link.png')); linked = true; } catch {}
-  if (linked) assert.equal(await resolveExistingMediaPath('tables/link.png', { root: app }), null);
+});
+
+test('mediasökvägar skyddas mot path traversal via länk', async t => {
+  const { app, root } = fixture(t);
+  mkdirSync(join(app, 'workspace', 'media', 'tables'), { recursive: true });
+  writeFileSync(join(root, 'secret.txt'), 'hemligt');
+  try {
+    symlinkSync(join(root, 'secret.txt'), join(app, 'workspace', 'media', 'tables', 'link.png'));
+  } catch (error) {
+    // Windows utan utvecklarläge eller admin nekar symlänkar; där syns fallet som överhoppat. Överallt annars fäller felet provet.
+    if (process.platform === 'win32' && error.code === 'EPERM') return t.skip('Windows nekar symlänk (EPERM): länkfallet prövas i CI på Linux');
+    throw error;
+  }
+  assert.equal(await resolveExistingMediaPath('tables/link.png', { root: app }), null);
 });
 
 test('Range-huvudet tolkas för ett intervall, och Content-Type följer filändelsen', () => {
@@ -102,5 +112,4 @@ test('bildmått läses ur PNG- och WebP-huvuden', () => {
   vp8x.writeUIntLE(1919, 24, 3); vp8x.writeUIntLE(1079, 27, 3);
   assert.deepEqual(imageSize(vp8x), { width: 1920, height: 1080 });
   assert.equal(imageSize(Buffer.from('nope')), null);
-  assert.ok(!existsSync('nonexistent'));
 });

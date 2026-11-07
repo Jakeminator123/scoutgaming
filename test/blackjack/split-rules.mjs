@@ -62,10 +62,11 @@ function eq(label, actual, expected) {
   if (a === e) { pass++; console.log(`  ok    ${label} = ${a}`); }
   else { fail++; failures.push(label); console.log(`  FAIL  ${label} = ${a}   expected ${e}`); }
 }
-function throws(label, fn) {
-  let threw = false;
-  try { fn(); } catch { threw = true; }
-  ok(label, threw);
+// Only the engine's refusal counts: any other error (an exhausted stacked shoe, a TypeError) is a failure.
+function throws(label, fn, expected = /^illegal action /) {
+  let error = null;
+  try { fn(); } catch (caught) { error = caught; }
+  ok(error ? `${label} (${error.message})` : label, error !== null && expected.test(String(error?.message)));
 }
 function rule(n, text) { console.log(`\nRULE ${n} — ${text}`); }
 
