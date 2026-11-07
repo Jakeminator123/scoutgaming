@@ -16,7 +16,7 @@ import { createPostgresStore } from '../../services/game/storage/postgres-store.
 import { planGameMigrations } from '../../ops/neon-game/migrations.mjs';
 import { playerOperator, PLAYER_OPERATOR_VERSION as READ_VERSION } from '../../packages/storage/server/player-operator.mjs';
 import { playerAuth } from '../../services/game/storage/async-player-auth.mjs';
-import { createStudioAdminData } from '../../apps/studio/lib/studio-admin-data.mjs';
+import { createStudioAdminData } from '../../apps/admin/lib/studio-admin-data.mjs';
 
 const scope = Object.freeze({ environment: 'fixture', workspaceId: 'croupier' });
 const fixture = (patch = {}) => ({ database: 'postgres', role: 'postgres', environment: scope.environment, workspace: scope.workspaceId,
@@ -280,7 +280,7 @@ for (const migrated of [false, true]) {
 
     const admin = createStudioAdminData({ db: store.db, boDb: store.boDb, scope,
       repository: { readDocument: async () => null, saveDocument: async () => assert.fail('no document write') } });
-    const listed = await admin.handlers.get('GET /studio/api/admin/players')({ scope, actor: { user: 'operator', role: 'admin' } });
+    const listed = await admin.handlers.get('GET /admin-app/api/admin/players')({ scope, actor: { user: 'operator', role: 'admin' } });
     assert.equal(listed.operatorBinding, migrated ? 'ready' : 'pending');
     assert.deepEqual(listed.players.map(row => [row.id, row.operatorId]), [['p-shared', migrated ? 'north' : null], ['p-none', null]]);
     assert.equal(listed.players.some(row => Object.hasOwn(row, 'operator_id')), false);

@@ -28,27 +28,39 @@
         "api/platform-moving-speech-stream.mjs": { "maxDuration": 300 }
       }
     },
-    "skapa": {
-      "root": "apps/video-studio",
+    "studio": {
+      "root": "apps/studio",
       "framework": "nextjs",
       "installCommand": "npm ci --ignore-scripts",
       "buildCommand": "npm run build"
     },
-    "studio": {
-      "root": "apps/studio",
+    "admin": {
+      "root": "apps/admin",
       "framework": "nextjs",
       "buildCommand": "npm run build",
       "routes": [
         {
           "src": "^/(partner|admin|lobby)$",
-          "dest": "/studio/$1",
-          "transforms": [{ "type": "request.path", "op": "set", "args": "/studio/$1" }],
+          "dest": "/admin-app/$1",
+          "transforms": [{ "type": "request.path", "op": "set", "args": "/admin-app/$1" }],
           "continue": true
         },
         {
           "src": "^/(partner|admin|lobby)/(.*)$",
-          "dest": "/studio/$1/$2",
-          "transforms": [{ "type": "request.path", "op": "set", "args": "/studio/$1/$2" }],
+          "dest": "/admin-app/$1/$2",
+          "transforms": [{ "type": "request.path", "op": "set", "args": "/admin-app/$1/$2" }],
+          "continue": true
+        },
+        {
+          "src": "^/studio/api/?$",
+          "dest": "/admin-app/api/health",
+          "transforms": [{ "type": "request.path", "op": "set", "args": "/admin-app/api/health" }],
+          "continue": true
+        },
+        {
+          "src": "^/studio/api/(?!media(?:/|$))(.+)$",
+          "dest": "/admin-app/api/$1",
+          "transforms": [{ "type": "request.path", "op": "set", "args": "/admin-app/api/$1" }],
           "continue": true
         }
       ]
@@ -60,11 +72,14 @@
     { "source": "/moving-speech-stream", "destination": { "service": "speech" } },
     { "source": "/lipsync-moving/:path*", "destination": { "service": "speech" } },
     { "source": "/shared-room/:path*", "destination": { "service": "speech" } },
+    { "source": "/admin-app/:path*", "destination": { "service": "admin" } },
+    { "source": "/partner/:path*", "destination": { "service": "admin" } },
+    { "source": "/admin/:path*", "destination": { "service": "admin" } },
+    { "source": "/lobby/:path*", "destination": { "service": "admin" } },
+    { "source": "/studio/api/media/:path*", "destination": { "service": "studio" } },
+    { "source": "/studio/api/:path*", "destination": { "service": "admin" } },
     { "source": "/studio/:path*", "destination": { "service": "studio" } },
-    { "source": "/partner/:path*", "destination": { "service": "studio" } },
-    { "source": "/admin/:path*", "destination": { "service": "studio" } },
-    { "source": "/lobby/:path*", "destination": { "service": "studio" } },
-    { "source": "/skapa/:path*", "destination": { "service": "skapa" } },
+    { "source": "/skapa/:path*", "destination": { "service": "studio" } },
     { "source": "/", "destination": { "service": "web", "path": "/" } },
     { "source": "/(.*)", "destination": { "service": "web" } }
   ]

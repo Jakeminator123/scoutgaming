@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto';
 import { requiredNativeFilmedTakes } from '../../packages/presentation/runtime/filmed-deal-coverage.mjs';
-import { cloudPresentationFixture } from '../../apps/studio/test/fixtures/cloud-presentation.mjs';
+import { cloudPresentationFixture } from '../../apps/admin/test/fixtures/cloud-presentation.mjs';
 import { defaultPresentationLane, ensureSeedEvent } from '../../packages/presentation/contracts/studio-model.mjs';
 import { SCENE_TRANSITION_CAPTIONS, SCENE_TRANSITION_EVENT_ID, sceneTransitionVariantId } from '../../packages/presentation/contracts/scene-transitions.mjs';
 import { bindFilmedBank } from '../../packages/presentation/contracts/filmed-bank-bindings.mjs';
-import { STANDARD_FILM_BANK_ID, registeredFilmedProfile, registeredFilmedProfileById } from '../../packages/presentation/contracts/filmed-profiles/registry.mjs';
+import { INHERITED_FILM_BANK_ID, registeredFilmedProfile, registeredFilmedProfileById } from '../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 import { expandStudioFilmedProfile } from '../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';
 import { bindSpeechSlotStandard, speechSlotEventId, SPEECH_SLOT_IDS } from '../../packages/presentation/contracts/speech-slot-bindings.mjs';
 import { recordedSpeechIdentity } from '../../packages/presentation/contracts/recorded-speech.mjs';
@@ -42,10 +42,10 @@ export function measuredFixtureRecord(row,{frames=48,fps=24,audioEndUs=null} = {
 
 /** Synthetic declared unit-test records only: no files, databases or approvals
  * of real material. Profile hashes describe the checked-in source contract. */
-/** copyOf: 'standard' (the standard bank), a film bank's profile id or a code dealer (its own bank): a new dealer
+/** copyOf: 'standard' (PAOW, the bank today's dealers copy and a dealer without a profile inherits), a film bank's profile id or a code dealer (its own bank): a new dealer
  * whose frozen studio profile copies that bank's landings onto its own synthetic clips (same poses and frame counts). */
 export function studioCopyProfile(dealerId,copyOf) {
-  const base=registeredFilmedProfileById(copyOf==='standard'?STANDARD_FILM_BANK_ID:copyOf)??registeredFilmedProfile(copyOf);
+  const base=registeredFilmedProfileById(copyOf==='standard'?INHERITED_FILM_BANK_ID:copyOf)??registeredFilmedProfile(copyOf);
   return {schemaVersion:1,id:`studio-${dealerId}-${hash('copy:'+dealerId).slice(0,8)}`,kind:'copy',base:base.id,
     takes:Object.fromEntries(base.takes.map(take=>[take.key,{sha256:hash(`synthetic ${dealerId} ${take.key}`)}]))};
 }

@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {importedFilmedProfile} from '../../../apps/studio/lib/dealers/dealer-filmed-profile.mjs';
+import {importedFilmedProfile} from '../../../apps/admin/lib/dealers/dealer-filmed-profile.mjs';
 import {expandStudioFilmedProfile,validateStudioFilmedProfile} from '../../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';
-import { STANDARD_FILM_BANK_ID, registeredFilmedProfileById } from '../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
+import { INHERITED_FILM_BANK_ID, registeredFilmedProfileById } from '../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 import {filmedFaceAtTime} from '../../../packages/presentation/contracts/filmed-profile.mjs';
 import {bindNativeFilmedBank,filmedTakePlacement,nativeFilmedBankState} from '../../../packages/presentation/contracts/filmed-bank-bindings.mjs';
 import {nativeFilmedCoverageSequences} from '../../../packages/presentation/runtime/filmed-deal-coverage.mjs';
@@ -11,7 +11,7 @@ import {planFilmedDealSequences,orderFilmedPresentationEvents} from '../../../pa
 import {addDealer,createSeedProject} from '../../../packages/presentation/contracts/studio-model.mjs';
 import {measuredFixtureRecord} from '../../fixtures/native-room-game-material.mjs';
 
-const standard=registeredFilmedProfileById(STANDARD_FILM_BANK_ID),dealerId='factory-test';
+const standard=registeredFilmedProfileById(INHERITED_FILM_BANK_ID),dealerId='factory-test';
 const hash=value=>createHash('sha256').update(value).digest('hex');
 // The factory segments base/i footage and appends a return. These fixtures name
 // that footage explicitly; no frame numbers are inferred from the v/iv suffix.

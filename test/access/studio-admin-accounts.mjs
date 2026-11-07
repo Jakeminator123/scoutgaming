@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createStudioAdminAccounts } from '../../apps/studio/lib/studio-admin-accounts.mjs';
-import { createStudioAdminApi } from '../../apps/studio/lib/studio-admin-api.mjs';
-import { createStudioAdminData } from '../../apps/studio/lib/studio-admin-data.mjs';
+import { createStudioAdminAccounts } from '../../apps/admin/lib/studio-admin-accounts.mjs';
+import { createStudioAdminApi } from '../../apps/admin/lib/studio-admin-api.mjs';
+import { createStudioAdminData } from '../../apps/admin/lib/studio-admin-data.mjs';
 
 const scope = {environment:'fixture',workspaceId:'croupier'}, publicOrigin = 'https://studio.example.invalid';
 function fixture(overrides = {}) {
@@ -38,8 +38,8 @@ function fixture(overrides = {}) {
   const options = {boDb,gameDb,scope,publicOrigin,now:()=>2_000_000,mail:{send:async value=>{sent.push(value);return {sent:true};}},...overrides};
   const data = createStudioAdminAccounts(options);
   const context = (action,body,role='admin') => ({body,scope,actor:{user:'operator',role},endpoint:{action},
-    request:new Request(`${publicOrigin}/studio/api/admin/${action}`,{method:'POST',body:JSON.stringify(body)})});
-  const call = (action,body,role) => data.handlers.get(`POST /studio/api/admin/${action}`)(context(action,body,role));
+    request:new Request(`${publicOrigin}/admin-app/api/admin/${action}`,{method:'POST',body:JSON.stringify(body)})});
+  const call = (action,body,role) => data.handlers.get(`POST /admin-app/api/admin/${action}`)(context(action,body,role));
   return {get state(){return state;},writes,sent,requests,failure,boDb,data,options,context,call};
 }
 
@@ -66,7 +66,7 @@ test('native invitations send only after the outer product transaction commits',
   const api = createStudioAdminApi({ authorize: () => ({ user: 'operator', role: 'superadmin', scope }),
     handlers: f.data.handlers, gates: f.data.gates, allowedOrigins: [publicOrigin], publicHosts: [new URL(publicOrigin).host],
     mutationTransaction: async work => { locked = true; try { return await f.boDb.transaction(work); } finally { locked = false; } } });
-  const request = action => new Request(`${publicOrigin}/studio/api/admin/${action}`, { method: 'POST',
+  const request = action => new Request(`${publicOrigin}/admin-app/api/admin/${action}`, { method: 'POST',
     headers: { origin: publicOrigin, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' },
     body: JSON.stringify(action === 'users/invite' ? { email: 'new@example.invalid', role: 'admin' } : { username: 'new@example.invalid' }) });
   for (const action of ['users/invite', 'users/resend']) {
@@ -81,7 +81,7 @@ test('an outer transaction failure never delivers its otherwise minted invitatio
   const api = createStudioAdminApi({ authorize: () => ({ user: 'operator', role: 'superadmin', scope }),
     handlers: f.data.handlers, gates: f.data.gates, allowedOrigins: [publicOrigin], publicHosts: [new URL(publicOrigin).host],
     mutationTransaction: work => f.boDb.transaction(async () => { await work(); throw Error('PRIVATE COMMIT FAILURE'); }) });
-  const response = await api.handle(new Request(`${publicOrigin}/studio/api/admin/users/invite`, { method: 'POST',
+  const response = await api.handle(new Request(`${publicOrigin}/admin-app/api/admin/users/invite`, { method: 'POST',
     headers: { origin: publicOrigin, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' },
     body: JSON.stringify({ email: 'new@example.invalid', role: 'admin' }) }));
   assert.equal(response.status, 500); assert.doesNotMatch(await response.text(), /PRIVATE/);
@@ -109,11 +109,11 @@ test('role, server scope, unknown fields and missing mail are enforced before ac
     await assert.rejects(f.call('users/invite',body,role));
   }
   const context = f.context('users/invite',{email:'new@example.invalid',role:'admin'}); context.scope = {...scope,workspaceId:'other'};
-  await assert.rejects(f.data.handlers.get('POST /studio/api/admin/users/invite')(context));
+  await assert.rejects(f.data.handlers.get('POST /admin-app/api/admin/users/invite')(context));
   assert.equal(f.writes.length,0);
   const noMail = fixture({mail:undefined});
-  assert.equal(noMail.data.handlers.has('POST /studio/api/admin/users/invite'),false);
-  assert.equal(noMail.data.handlers.has('POST /studio/api/admin/users/resend'),false);
+  assert.equal(noMail.data.handlers.has('POST /admin-app/api/admin/users/invite'),false);
+  assert.equal(noMail.data.handlers.has('POST /admin-app/api/admin/users/resend'),false);
 });
 
 test('partner create validates exact scopes and creates one-time credentials in existing Neon domain', async () => {
@@ -158,7 +158,7 @@ test('Admin HTTP names the company and schema refusals of a partner create witho
     const f = fixture(); change(f);
     const api = createStudioAdminApi({ authorize: () => ({ user: 'operator', role: 'admin', scope }), handlers: f.data.handlers, gates: f.data.gates,
       allowedOrigins: [publicOrigin], publicHosts: [new URL(publicOrigin).host], mutationTransaction: work => f.boDb.transaction(work) });
-    const reply = await api.handle(new Request(`${publicOrigin}/studio/api/admin/apikeys/create`, { method: 'POST',
+    const reply = await api.handle(new Request(`${publicOrigin}/admin-app/api/admin/apikeys/create`, { method: 'POST',
       headers: { origin: publicOrigin, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' }, body: JSON.stringify(body) }));
     assert.equal(reply.status, status); assert.equal((await reply.json()).code, code);
     assert.deepEqual(f.state.apiKeys, []);
@@ -179,7 +179,7 @@ test('demo create (purpose demo) stores a demo- key but its reply, also over HTT
   assert.equal(f.state.apiKeys.length,1);
   const api = createStudioAdminApi({ authorize: () => ({ user: 'operator', role: 'admin', scope }), handlers: f.data.handlers, gates: f.data.gates,
     allowedOrigins: [publicOrigin], publicHosts: [new URL(publicOrigin).host], mutationTransaction: work => f.boDb.transaction(work) });
-  const reply = await api.handle(new Request(`${publicOrigin}/studio/api/admin/apikeys/create`, { method: 'POST',
+  const reply = await api.handle(new Request(`${publicOrigin}/admin-app/api/admin/apikeys/create`, { method: 'POST',
     headers: { origin: publicOrigin, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' },
     body: JSON.stringify({ name: 'demo-Acme', scopes: ['launch','play'], purpose: 'demo', operatorId: 'north' }) }));
   assert.equal(reply.status, 200);
@@ -213,7 +213,7 @@ test('create without purpose shows the secret exactly once, in its reply; the ke
     return { all: async () => [project()], get: async () => project(), run: async () => assert.fail('the key list never writes') };
   }, transaction: work => work() };
   const data = createStudioAdminData({ db: listDb, boDb: listDb, scope, repository: { readDocument: async () => null, saveDocument: async () => assert.fail('no writes') } });
-  const listed = await data.handlers.get('GET /studio/api/admin/apikeys')({ actor: { user: 'operator', role: 'admin' }, scope });
+  const listed = await data.handlers.get('GET /admin-app/api/admin/apikeys')({ actor: { user: 'operator', role: 'admin' }, scope });
   assert.deepEqual(listed.keys.map(key => [key.id, key.name, key.scopes, key.operatorId, key.operatorName]), [[stored[0], 'Partner AB', ['launch','wallet'], 'north', 'North']]);
   assert.deepEqual([listed.operatorBinding, listed.operators], ['ready', [{ id: 'north', name: 'North', status: 'active' }]]);
   for (const value of [stored[2], stored[3], 'ck_live_', 'cs_']) assert.equal(JSON.stringify(listed).includes(value), false, value);
@@ -233,7 +233,7 @@ test('wallet callback metadata rejects local addresses, credentials and malforme
 test('missing Render authority does not advertise or register player/runtime/partner mutations', () => {
   const f = fixture();
   for (const action of ['players/password','players/status','apikeys/revoke','apikeys/rotate','apikeys/launch','apikeys/credit']) {
-    assert.equal(f.data.handlers.has(`POST /studio/api/admin/${action}`),false);
+    assert.equal(f.data.handlers.has(`POST /admin-app/api/admin/${action}`),false);
   }
   const api = createStudioAdminApi({authorize:async()=>({user:'operator',role:'superadmin',scope}),mutationTransaction:work=>work(),handlers:f.data.handlers,gates:f.data.gates,
     allowedOrigins:[publicOrigin],publicHosts:[new URL(publicOrigin).host]});

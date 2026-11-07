@@ -81,7 +81,7 @@ async function main() {
       const connectionString=process.env.CROUPIER_GAME_DATABASE_URL,guard=migrationDatabaseGuard(connectionString);
       // Neon hosts only, exactly as the migration readiness check.
       if(!guard.ok)throw refuse(guard.code==='migration_check_host_rejected'?'runtime_import_host_rejected':'runtime_import_database_required');
-      const {Pool}=createRequire(new URL('../../apps/studio/package.json',import.meta.url))('@neondatabase/serverless');
+      const {Pool}=createRequire(new URL('../../apps/admin/package.json',import.meta.url))('@neondatabase/serverless');
       pool=new Pool({connectionString,max:1,connectionTimeoutMillis:10000});
     }
     const result=await runRuntimeMediaImport({...options,scope,pool,confirm:process.env.CROUPIER_RUNTIME_IMPORT_CONFIRM});

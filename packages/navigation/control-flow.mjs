@@ -12,7 +12,7 @@ export function canonicalControlHref(value) {
   const pathname = value.split(/[?#]/, 1)[0];
   if (/(?:^|\/)\.\.?(?:\/|$)|%2e|%2f|%5c|\/\//i.test(pathname)) throw new TypeError('Unambiguous local path required');
   const url = new URL(value, 'https://studio.invalid');
-  url.pathname = url.pathname.replace(/^\/studio(?=\/control(?:\/|$))/, '');
+  url.pathname = url.pathname.replace(/^\/admin-app(?=\/control(?:\/|$))/, '');
   if (url.pathname === '/control/lanes') {
     url.pathname = url.searchParams.get('tab') === 'companies' ? '/control/companies' : '/control/rooms';
     url.searchParams.delete('tab');

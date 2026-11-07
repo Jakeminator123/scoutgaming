@@ -14,14 +14,18 @@ export const MOVING_RUNPOD_CONTROL_APIS = Object.freeze(['v2','v1']);
  * process using that key. Read on 7 November 2026: v1 "minute";q=90,
  * "hour";q=1800 (30 a minute sustained); v2 "minute";q=180, "hour";q=7200
  * (120 a minute sustained). This hard ceiling covers every endpoint of one
- * process together; a read beyond it fails without a request. v2 uses a third
- * of its minute quota and half its sustained hour quota; v1 stays at 20. */
-export const MOVING_RUNPOD_CONTROL_BUDGET_PER_MINUTE = Object.freeze({v2:60,v1:20});
-/** Share of the ceiling planned for scheduled drift observations (8 v2
- * profiles every 12 s = 40 a minute). Every other read (admission, submit,
- * send, on-demand observation) is a demand read and may use only the rest of
- * the ceiling, so demand can never starve the schedule. */
-export const MOVING_RUNPOD_OBSERVATION_BUDGET_PER_MINUTE = Object.freeze({v2:40,v1:12});
+ * process together; a read beyond it fails without a request. v2 uses half
+ * its minute quota and three quarters of its sustained hour quota (48 of the 90
+ * reserved for the schedule leave 42 a minute, about 14 spoken replies, for
+ * admission, submit and send); v1 stays at 20. */
+export const MOVING_RUNPOD_CONTROL_BUDGET_PER_MINUTE = Object.freeze({v2:90,v1:20});
+/** The ceiling is split in two shares that never borrow from each other.
+ * Scheduled drift observations (with their one re-read and quick retries) may
+ * use this many a minute (8 v2 profiles every 10 s = 48; one v1 profile = 12);
+ * when it is used up they are refused and the observation fails. Every other
+ * read (admission, submit, send, on-demand observation) is a demand read and
+ * may use only the rest of the ceiling (v2 42, v1 8). */
+export const MOVING_RUNPOD_OBSERVATION_BUDGET_PER_MINUTE = Object.freeze({v2:48,v1:12});
 /** A shared release receipt is reused at most this long. It stays 5 s inside
  * the 15 s drift/capacity freshness contract so a reused receipt is still
  * fresh when the journal re-verifies the admission proof. */
@@ -206,12 +210,17 @@ export function createMovingRunPodControlPlane({apiKey, api = 'v2', fetchImpl = 
   };
   async function get(url, {signal, resource, priority = 'demand'}) {
     const startedAt = now();
-    if (startedAt < blockedUntilMs) fail('moving_runpod_unavailable');
+    // Blocked by a 429/RateLimit answer: no request, and no evidence was read.
+    if (startedAt < blockedUntilMs) throw Object.assign(Error('moving_runpod_unavailable'), {code:'moving_runpod_unavailable', rateLimited:true});
     while (sent.length && startedAt - sent[0].at >= 60000) sent.shift();
     const demand = priority !== 'scheduled', demandSent = sent.filter(entry => entry.demand);
     if (sent.length >= budgetPerMinute) budgetRefusal(resource, budgetPerMinute, sent[0].at, startedAt, demand);
     if (demand && demandSent.length >= budgetPerMinute - observationBudgetPerMinute) {
       budgetRefusal(resource, budgetPerMinute - observationBudgetPerMinute, demandSent[0]?.at ?? startedAt, startedAt, demand);
+    }
+    const scheduledSent = sent.filter(entry => !entry.demand);
+    if (!demand && scheduledSent.length >= observationBudgetPerMinute) {
+      budgetRefusal(resource, observationBudgetPerMinute, scheduledSent[0]?.at ?? startedAt, startedAt, demand);
     }
     overBudget = false;
     sent.push({at:startedAt, demand});
@@ -227,7 +236,7 @@ export function createMovingRunPodControlPlane({apiKey, api = 'v2', fetchImpl = 
       const waitMs = parseRunPodRetryAfterMs(header(response, 'retry-after'), now())
         ?? (reset.length ? Math.min(MAX_WAIT_MS, Math.max(...reset)) : 60000);
       block(startedAt, Math.max(1, waitMs), {event:'moving_runpod_rate_limited',status:429,resource,window,policy,remaining});
-      fail('moving_runpod_unavailable');
+      throw Object.assign(Error('moving_runpod_unavailable'), {code:'moving_runpod_unavailable', rateLimited:true});
     }
     // Slow down before the provider refuses: the minute window when nearly
     // empty, an hour/day window only when exhausted, each until its reset. An
@@ -396,7 +405,7 @@ export function createMovingRunPodControlPlane({apiKey, api = 'v2', fetchImpl = 
     try {return structuredClone(await pending);}
     finally {if (entry.pending === pending) entry.pending = null;}
   }
-  return Object.freeze({api, readsPerObservation:MOVING_RUNPOD_READS_PER_OBSERVATION[api], release});
+  return Object.freeze({api, release});
 }
 
 /** One owned endpoint, one bounded request, no automatic submission retry.
@@ -421,7 +430,6 @@ export function createMovingSpeechRunPod({endpointId, apiKey, expectedImage, fet
   }
   const base = `https://api.runpod.ai/v2/${endpointId}`;
   return Object.freeze({
-    controlApi:control.api, readsPerObservation:control.readsPerObservation,
     /** Shared receipt, see createMovingRunPodControlPlane().release. */
     release({signal, maxAgeMs = receiptMaxAgeMs, requireWorkers = false, priority = 'demand'}={}) {
       return control.release({endpointId, expectedImage, signal, maxAgeMs:Math.min(maxAgeMs, receiptMaxAgeMs), requireWorkers, priority});

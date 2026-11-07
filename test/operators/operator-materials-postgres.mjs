@@ -6,7 +6,7 @@ import { planStudioMigrations, applyStudioMigrations, isStudioMigrationPlanReady
 import { createOperatorStore } from '../../packages/operators/server/operator-store.mjs';
 import { createStudioRepository } from '../../packages/studio-registry/server/document-repository.mjs';
 import { StudioStorageError } from '../../packages/studio-registry/server/document-contract.mjs';
-import { createOperatorMaterialStore, MAX_OPERATOR_DAILY_AI_LIMIT } from '../../apps/studio/lib/operator-material-store.mjs';
+import { createOperatorMaterialStore, MAX_OPERATOR_DAILY_AI_LIMIT } from '../../apps/admin/lib/operator-material-store.mjs';
 
 // Bolagets eget material (021) on real PostgreSQL SQL (PGlite, one session):
 // the reviewed DDL, the tolerant reads and fixed write code without 021, the

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {PAOW_KEVIN_PROFILE as bank} from '../../../packages/presentation/contracts/filmed-profiles/kevin-paow-c7138759.mjs';
-import {STANDARD_FILM_BANK_ID,registeredFilmedProfileById} from '../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
+import {INHERITED_FILM_BANK_ID,registeredFilmedProfileById} from '../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 import {expandStudioFilmedProfile} from '../../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';
 import {measuredFixtureRecord,studioCopyProfile} from '../../fixtures/native-room-game-material.mjs';
 import {validateFilmedDealProfile,filmedFaceAtTime} from '../../../packages/presentation/contracts/filmed-profile.mjs';
@@ -11,8 +11,8 @@ import {captureFrozenPresentation} from '../../../packages/presentation/server/f
 import {createStudioProjectBindings} from '../../../packages/presentation/server/studio-project-bindings.mjs';
 import {planFilmedDealSequence,orderFilmedPresentationEvents} from '../../../packages/presentation/runtime/filmed-deal-sequence.mjs';
 import {filmedDealSelection} from '../../../services/game/presentation/filmed-deal-selection.mjs';
-import {bindClip,clipSlots,configuredClipIds} from '../../../apps/studio/client/admin/lib/connected-studio.mjs';
-import source from '../../../apps/studio/lib/dealers/dealer-import-kevin-source-paow.json' with {type:'json'};
+import {bindClip,clipSlots,configuredClipIds} from '../../../apps/admin/client/admin/lib/connected-studio.mjs';
+import source from '../../../apps/admin/lib/dealers/dealer-import-kevin-source-paow.json' with {type:'json'};
 
 // A generic dealer whose studio copy binds its own clips to the standard bank's takes (same keys, poses and frames).
 const DEALER='jakob-2',copy=studioCopyProfile(DEALER,'standard'),profile=expandStudioFilmedProfile(copy,{dealerId:DEALER});
@@ -31,7 +31,7 @@ const box=(shoeDraw,seat=0)=>({type:'deal',to:'box',box:seat,shoeDraw,faceDown:f
 const dealer=(shoeDraw,faceDown=false)=>({type:'deal',to:'dealer',shoeDraw,faceDown});
 
 test('the standard bank binds 35 original films and all 18 original tracks, including the hidden card',()=>{
- assert.equal(registeredFilmedProfileById(STANDARD_FILM_BANK_ID),bank);
+ assert.equal(registeredFilmedProfileById(INHERITED_FILM_BANK_ID),bank);
  assert.equal(validateFilmedDealProfile(bank),bank);
  assert.equal(bank.source.commit,source.ref);
  assert.equal(bank.takes.length,35);assert.equal(Object.keys(bank.tracks).length,18);

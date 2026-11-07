@@ -1,0 +1,439 @@
+'use client';
+// Snabbjobbets sida: fyra vyer med en primär knapp i varje. Läget kommer alltid ur kedjan i jobbkön
+// (lib/snabb/client.mjs → /admin-app/api/jobs/snabb); sidan håller bara utkastet till "Vem är dealern?".
+import { type ChangeEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import styles from './snabb.module.css';
+import {
+  SNABB_STATUS_TEXT, SnabbRequestError, cancelSnabbChain, createSnabbChain, listSnabbChains, omgorSnabbKlipp, paidCredits, proceedSnabbChain, readSnabbChain,
+  readSnabbJournal, readSnabbPlan, requestSnabbLobbyMedia, snabbAdminLinks, snabbArtifactBlob, snabbArtifactUrl, snabbStepError, uploadSnabbPhoto,
+  type SnabbChain, type SnabbJournal, type SnabbOmgorFack, type SnabbOmgorKostnad, type SnabbPlan, type SnabbStep,
+} from '../../lib/snabb/client.mjs';
+import { PhotoError, preparePhoto } from '../../lib/snabb/photo';
+
+type Draft = { etikett: string; beskrivning: string; photo: { blob: Blob; url: string; small: boolean } | null; prov: boolean };
+const EMPTY: Draft = { etikett: '', beskrivning: '', photo: null, prov: true };
+const ACTIVE = new Set(['kontroll', 'pagar']);
+const nf = (value: number) => new Intl.NumberFormat('sv-SE').format(value);
+const usd = (credits: number) => `≈ ${nf(Math.round(credits / 100))} USD`;
+const message = (cause: unknown) => (cause instanceof SnabbRequestError || cause instanceof PhotoError ? cause.message : 'Något gick fel. Försök igen.');
+const minutes = (from: string | null, to?: string | null) => {
+  if (!from) return null;
+  const ms = (to ? Date.parse(to) : Date.now()) - Date.parse(from);
+  return Number.isFinite(ms) && ms >= 0 ? Math.max(1, Math.round(ms / 60_000)) : null;
+};
+function chainFromUrl(): string | null {
+  const value = new URLSearchParams(window.location.search).get('kedja');
+  return value && /^[a-f0-9-]{36}$/.test(value) ? value : null;
+}
+function setUrl(kedja: string | null) {
+  const url = new URL(window.location.href);
+  if (kedja) url.searchParams.set('kedja', kedja); else url.searchParams.delete('kedja');
+  window.history.replaceState(null, '', url);
+}
+
+export function SnabbFlow() {
+  const [kedja, setKedja] = useState<string | null>(null);
+  const [chain, setChain] = useState<SnabbChain | null>(null);
+  const [plan, setPlan] = useState<SnabbPlan | null>(null);
+  const [journals, setJournals] = useState<Record<string, SnabbJournal>>({});
+  const [draft, setDraft] = useState<Draft>(EMPTY);
+  const [recent, setRecent] = useState<SnabbChain[]>([]);
+  const [riktigOppen, setRiktigOppen] = useState(false);
+  const [takMinst, setTakMinst] = useState<number | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState('');
+  const [ready, setReady] = useState(false);
+  const [poll, setPoll] = useState(0);
+  const [planTry, setPlanTry] = useState(0);
+  const fetched = useRef(new Map<string, number>());
+  const planFor = useRef<string | null>(null);
+
+  useEffect(() => { setKedja(chainFromUrl()); setReady(true); }, []);
+  useEffect(() => () => { if (draft.photo) URL.revokeObjectURL(draft.photo.url); }, [draft.photo]);
+
+  // Startvyn: de senaste kedjorna och om riktiga körningar är öppna.
+  useEffect(() => {
+    if (!ready || kedja) return;
+    const controller = new AbortController();
+    listSnabbChains({ signal: controller.signal }).then(value => { setRecent(value.kedjor.slice(0, 5)); setRiktigOppen(value.riktigOppen); setTakMinst(value.takMinst); setDraft(current => ({ ...current, prov: !value.riktigOppen || current.prov })); },
+      cause => { if (!controller.signal.aborted) setError(message(cause)); });
+    return () => controller.abort();
+  }, [ready, kedja]);
+
+  // Kedjan: läses om var tredje sekund medan något köas eller körs (glesare när fliken är dold).
+  useEffect(() => {
+    if (!kedja) { setChain(null); setPlan(null); setJournals({}); fetched.current.clear(); return; }
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const tick = async () => {
+      try {
+        const value = await readSnabbChain(kedja, { signal: controller.signal });
+        if (controller.signal.aborted) return;
+        setChain(value); setError('');
+        if (ACTIVE.has(value.lage) || value.avbryts) timer = setTimeout(tick, document.hidden ? 15_000 : 3_000);
+      } catch (cause) {
+        if (controller.signal.aborted) return;
+        setError(message(cause));
+        timer = setTimeout(tick, 10_000);
+      }
+    };
+    void tick();
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [kedja, poll]);
+
+  // Planen och journalerna: en gång per avslutat steg, och var 15:e sekund för steget som körs.
+  useEffect(() => {
+    if (!chain) return;
+    const controller = new AbortController();
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    // Planen som visas hör till kedjans aktuella planjobb. Kontrollera igen köar ett nytt: den gamla planen (kostnad,
+    // det som saknades) tas bort direkt, så att Skapa dealern väntar tills den nya planen och dess kostnad har visats.
+    if (plan !== null && planFor.current !== chain.planJobb) { planFor.current = null; setPlan(null); return; }
+    if (chain.planJobb && chain.steg[0].status === 'klart' && plan === null) {
+      // Ett misslyckat försök att läsa planen görs om efter fem sekunder (kedjan läses inte om i läget redo).
+      const job = chain.planJobb;
+      readSnabbPlan(job, { signal: controller.signal }).then(value => { planFor.current = job; setPlan(value); }, cause => {
+        if (controller.signal.aborted) return;
+        setError(message(cause)); retry = setTimeout(() => setPlanTry(value => value + 1), 5_000);
+      });
+    }
+    // Alla kedjans jobb, även tidigare försök, så att Betalt hittills räknar allt som kostat.
+    for (const job of chain.jobb ?? []) {
+      const key = `${job.id}:${job.status}`, last = fetched.current.get(key);
+      const running = job.status === 'running';
+      if (last !== undefined && (!running || Date.now() - last < 15_000)) continue;
+      if (!running && !['succeeded', 'failed', 'cancelled'].includes(job.status)) continue;
+      fetched.current.set(key, Date.now());
+      readSnabbJournal(job.id, { signal: controller.signal }).then(value => setJournals(current => ({ ...current, [job.id]: value })), () => fetched.current.delete(key));
+    }
+    return () => { controller.abort(); clearTimeout(retry); };
+  }, [chain, plan, planTry]);
+
+  const open = useCallback((id: string | null) => { setUrl(id); setKedja(id); planFor.current = null; setPlan(null); setJournals({}); fetched.current.clear(); setError(''); }, []);
+
+  async function start() {
+    if (busy) return;
+    setBusy('start'); setError('');
+    try {
+      const foto = draft.photo ? await uploadSnabbPhoto(draft.photo.blob) : undefined;
+      const created = await createSnabbChain({ etikett: draft.etikett.trim(), beskrivning: draft.beskrivning.trim() || undefined, foto, prov: draft.prov });
+      setDraft(EMPTY); open(created.kedja); setChain(created);
+    } catch (cause) { setError(message(cause)); } finally { setBusy(''); }
+  }
+  async function proceed() {
+    if (!kedja || busy) return;
+    setBusy('proceed'); setError('');
+    try { setChain(await proceedSnabbChain(kedja)); setPoll(value => value + 1); } catch (cause) { setError(message(cause)); } finally { setBusy(''); }
+  }
+  async function cancel() {
+    if (!kedja || busy) return;
+    setBusy('cancel'); setError('');
+    try { setChain(await cancelSnabbChain(kedja)); setPoll(value => value + 1); } catch (cause) { setError(message(cause)); } finally { setBusy(''); }
+  }
+
+  if (!ready) return null;
+  const alert = error ? <p className={styles.alert} role="alert">{error}</p> : null;
+  if (!kedja) return <WhoView draft={draft} setDraft={setDraft} riktigOppen={riktigOppen} busy={busy === 'start'} onStart={start} alert={alert} recent={recent} onOpen={open} />;
+  if (!chain) return <section className={styles.view} aria-busy="true"><p className={styles.lead}>Läser in…</p>{alert}</section>;
+  const planStopped = chain.steg[0].status !== 'klart' && chain.lage === 'stoppad';
+  if (chain.lage === 'kontroll' || chain.lage === 'redo' || planStopped) {
+    return <SummaryView chain={chain} plan={plan} takMinst={takMinst} busy={busy === 'proceed'} onProceed={proceed} onBack={() => open(null)} alert={alert} />;
+  }
+  if (chain.lage === 'klar') return <DoneView chain={chain} journals={journals} onNew={() => open(null)} onQueued={value => { setChain(value); setPoll(current => current + 1); }} />;
+  return <ProgressView chain={chain} journals={journals} busy={busy} onCancel={cancel} onRetry={proceed} onNew={() => open(null)} alert={alert} />;
+}
+
+function WhoView({ draft, setDraft, riktigOppen, busy, onStart, alert, recent, onOpen }: {
+  draft: Draft; setDraft: (update: (current: Draft) => Draft) => void; riktigOppen: boolean; busy: boolean; onStart: () => void; alert: ReactNode;
+  recent: SnabbChain[]; onOpen: (kedja: string) => void;
+}) {
+  const [photoError, setPhotoError] = useState('');
+  const input = useRef<HTMLInputElement>(null);
+  async function choose(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setPhotoError('');
+    try {
+      const prepared = await preparePhoto(file);
+      // Adressen skapas utanför uppdateringen (React kan köra den två gånger); den gamla släpps av SnabbFlows effekt.
+      const url = URL.createObjectURL(prepared.blob);
+      setDraft(current => ({ ...current, photo: { blob: prepared.blob, url, small: prepared.small } }));
+    } catch (cause) { setPhotoError(message(cause)); }
+  }
+  const canStart = draft.etikett.trim().length > 0 && (draft.photo !== null || draft.beskrivning.trim().length > 0) && !busy;
+  return <section className={styles.view}>
+    <p className={styles.eyebrow}>Steg 1 av 3</p>
+    <h1 className={styles.title}>Vem är dealern?</h1>
+    <p className={styles.lead}>Ladda upp ett foto, skriv några ord eller gör båda. Klippen görs åt dig och hamnar i dealerns fack.</p>
+    <form className={styles.form} onSubmit={event => { event.preventDefault(); if (canStart) onStart(); }}>
+      <label className={styles.field}><span>Namn</span>
+        <input value={draft.etikett} maxLength={80} autoComplete="off" placeholder="Till exempel Anna" onChange={event => { const value = event.target.value; setDraft(current => ({ ...current, etikett: value })); }} />
+      </label>
+      <div className={styles.field}>
+        <span>Foto</span>
+        <input ref={input} className={styles.hidden} type="file" accept="image/jpeg,image/png,image/*" onChange={choose} />
+        {draft.photo
+          ? <div className={styles.photoChosen}>
+            <img src={draft.photo.url} alt="Valt foto" />
+            <div>
+              <button type="button" className={styles.secondary} onClick={() => input.current?.click()}>Byt foto</button>
+              <button type="button" className={styles.link} onClick={() => setDraft(current => ({ ...current, photo: null }))}>Ta bort</button>
+              {draft.photo.small && <p className={styles.hint}>Fotot är litet. Ett större foto ger en bättre dealer.</p>}
+            </div>
+          </div>
+          : <button type="button" className={styles.dropzone} onClick={() => input.current?.click()}>
+            <span className={styles.dropTitle}>Välj ett foto</span>
+            <span className={styles.hint}>Rakt framifrån, huvud och axlar, jämnt ljus.</span>
+          </button>}
+        {photoError && <p className={styles.fieldError} role="alert">{photoError}</p>}
+      </div>
+      <label className={styles.field}><span>Beskrivning {draft.photo ? '(valfri)' : ''}</span>
+        <textarea rows={3} maxLength={2000} value={draft.beskrivning} placeholder="Till exempel: kvinna 35 år, mörkt hår i knut, vit skjorta, lugnt leende"
+          onChange={event => { const value = event.target.value; setDraft(current => ({ ...current, beskrivning: value })); }} />
+        <span className={styles.hint}>Utan foto skapas ett porträtt ur beskrivningen. Nämn gärna kläderna.</span>
+      </label>
+      {riktigOppen
+        ? <fieldset className={styles.choice}>
+          <legend>Körning</legend>
+          <label><input type="radio" name="prov" checked={draft.prov} onChange={() => setDraft(current => ({ ...current, prov: true }))} /> Provkörning (gratis, inget skapas i Admin)</label>
+          <label><input type="radio" name="prov" checked={!draft.prov} onChange={() => setDraft(current => ({ ...current, prov: false }))} /> Riktig dealer</label>
+        </fieldset>
+        : <p className={styles.note}>Provkörning: hela kedjan körs utan kostnad och inget skapas i Admin. Riktiga körningar öppnas när importen till Admin är klar.</p>}
+      {alert}
+      <button type="submit" className={styles.primary} disabled={!canStart}>{busy ? 'Skickar…' : 'Fortsätt'}</button>
+    </form>
+    {recent.length > 0 && <section className={styles.recent} aria-label="Tidigare">
+      <h2>Tidigare</h2>
+      <ul>{recent.map(row => <li key={row.kedja}>
+        <button type="button" className={styles.recentRow} onClick={() => onOpen(row.kedja)}>
+          <span>{row.etikett}{row.prov ? ' · prov' : ''}</span><span className={styles.chip} data-lage={row.lage}>{LAGE_TEXT[row.lage]}</span>
+        </button>
+      </li>)}</ul>
+    </section>}
+  </section>;
+}
+const LAGE_TEXT: Record<SnabbChain['lage'], string> = { kontroll: 'Kontrolleras', redo: 'Väntar på dig', pagar: 'Pågår', klar: 'Klar', stoppad: 'Stannade' };
+
+function Portrait({ chain, journals }: { chain: SnabbChain; journals: Record<string, SnabbJournal> }) {
+  const portrait = chain.steg[1].job, artifact = portrait ? journals[portrait.id]?.artifacts.find(row => /^portratt\.(png|jpg)$/.test(row.name)) : undefined;
+  const src = portrait && artifact ? snabbArtifactUrl(portrait.id, artifact.name) : chain.foto ? snabbArtifactUrl(chain.kedja, `foto.${chain.foto}`) : null;
+  return src ? <img className={styles.portrait} src={src} alt={`Porträtt av ${chain.etikett}`} /> : <div className={styles.portraitEmpty} aria-hidden="true">{chain.etikett.slice(0, 1).toUpperCase()}</div>;
+}
+
+function SummaryView({ chain, plan, takMinst, busy, onProceed, onBack, alert }: { chain: SnabbChain; plan: SnabbPlan | null; takMinst: number | null; busy: boolean; onProceed: () => void; onBack: () => void; alert: ReactNode }) {
+  const checking = chain.lage === 'kontroll';
+  const failed = chain.lage === 'stoppad';
+  const blocked = Boolean(plan && !chain.prov && plan.saknas.length);
+  return <section className={styles.view}>
+    <p className={styles.eyebrow}>Steg 2 av 3</p>
+    <h1 className={styles.title}>Så här blir det</h1>
+    <div className={styles.card}>
+      <Portrait chain={chain} journals={{}} />
+      <div>
+        <p className={styles.name}>{chain.etikett}</p>
+        {plan?.tolkning.dealer && <p className={styles.hint}>{plan.tolkning.dealer}</p>}
+        {chain.prov && <p className={styles.badge}>Provkörning</p>}
+      </div>
+    </div>
+    {checking && <p className={styles.lead} aria-live="polite"><span className={styles.spinner} aria-hidden="true" /> Kontrollerar och räknar kostnaden. Det kan ta upp till en minut.</p>}
+    {failed && <p className={styles.alert} role="alert">{snabbStepError(chain.steg[0].job?.lastError) ?? 'Kontrollen misslyckades.'}</p>}
+    {plan && <dl className={styles.facts}>
+      <div><dt>Kostnad</dt><dd>högst {nf(plan.kostnad.hogst)} credits ({usd(plan.kostnad.hogst)}), troligen {nf(plan.kostnad.forvantat)}{chain.prov ? '. Provkörningen kostar inget.' : takMinst ? `. Kedjan stoppas innan den går över ${nf(Math.max(takMinst, plan.kostnad.hogst))} credits.` : ''}</dd></div>
+      <div><dt>Tid</dt><dd>ungefär {plan.tid.min}–{plan.tid.max} minuter</dd></div>
+      <div><dt>Det här görs</dt><dd>
+        <ul className={styles.plain}>
+          <li>{chain.foto ? 'Fotot blir dealerns ansikte' : 'Ett porträtt skapas ur beskrivningen'}</li>
+          <li>Giv till platserna, dealerns kort, till och från skon</li>
+          <li>Vila som bara andas, med varianter och en gest</li>
+          <li>Klippen sorteras in i klippkartans fack</li>
+          <li>{chain.prov ? 'Provkörningen skapar ingen dealer i Admin' : 'Dealern läggs in i Admin, med speltid, passning och vila'}</li>
+          {!chain.prov && <li>Att sätta dealern på ett spelbord är nästa steg, i Admin</li>}
+        </ul>
+      </dd></div>
+    </dl>}
+    {plan && plan.saknas.length > 0 && <div className={styles.warn}>
+      <p>{chain.prov ? 'Det här saknas för en riktig körning (provkörningen går ändå):' : 'Det här saknas i drift, så en riktig körning kan inte starta än. När det finns: Kontrollera igen.'}</p>
+      <ul>{plan.saknas.map(text => <li key={text}>{text}</li>)}</ul>
+    </div>}
+    {alert}
+    <div className={styles.actions}>
+      {failed
+        ? <button type="button" className={styles.primary} disabled={busy} onClick={onProceed}>{busy ? 'Skickar…' : 'Försök igen'}</button>
+        : blocked
+          ? <button type="button" className={styles.primary} disabled={busy} onClick={onProceed}>{busy ? 'Kontrollerar…' : 'Kontrollera igen'}</button>
+          : <button type="button" className={styles.primary} disabled={busy || checking || !plan} onClick={onProceed}>{busy ? 'Startar…' : 'Skapa dealern'}</button>}
+      <button type="button" className={styles.link} onClick={onBack}>Börja om</button>
+    </div>
+    {!checking && plan && !chain.prov && !blocked && <p className={styles.hint}>Inget betalt startar förrän du trycker Skapa dealern.</p>}
+  </section>;
+}
+
+function StepRow({ step, journal }: { step: SnabbStep; journal: SnabbJournal | undefined }) {
+  const job = step.job, running = job?.status === 'running';
+  const now = running ? job?.progress?.steps.filter(row => row.status === 'running').at(-1)?.label : null;
+  const spent = minutes(job?.startedAt ?? null, running ? null : job?.finishedAt);
+  const failure = step.status === 'fel' || step.status === 'avbrutet' ? snabbStepError(job?.lastError) : null;
+  return <li className={styles.step} data-status={step.status}>
+    <span className={styles.dot} aria-hidden="true" />
+    <div className={styles.stepBody}>
+      <div className={styles.stepHead}><span className={styles.stepTitle}>{step.rubrik}</span>
+        <span className={styles.chip} data-status={step.status}>{step.avbryts ? 'Avbryts' : SNABB_STATUS_TEXT[step.status]}</span></div>
+      <p className={styles.hint}>{step.text}</p>
+      {running && <p className={styles.now}>{now ? `Nu: ${now}` : 'Startar'}{spent ? ` · ${spent} min` : ''}</p>}
+      {!running && step.status === 'klart' && journal?.summary && <p className={styles.hint}>{journal.summary}</p>}
+      {failure && <p className={styles.fieldError}>{failure}</p>}
+    </div>
+  </li>;
+}
+
+function VideoPreview({ jobId, name, label }: { jobId: string; name: string; label: string }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    let made: string | null = null;
+    snabbArtifactBlob(jobId, name, { signal: controller.signal }).then(blob => { made = URL.createObjectURL(blob); setUrl(made); }, () => {});
+    return () => { controller.abort(); if (made) URL.revokeObjectURL(made); };
+  }, [jobId, name]);
+  return url ? <video className={styles.clip} src={url} muted loop autoPlay playsInline aria-label={label} /> : null;
+}
+
+function Previews({ chain, journals }: { chain: SnabbChain; journals: Record<string, SnabbJournal> }) {
+  const dealer = chain.steg[2].job, files = dealer ? journals[dealer.id]?.artifacts ?? [] : [];
+  const reference = dealer && files.some(row => row.name === 'referensbild.png');
+  const rest = dealer && files.some(row => row.name === 'vila.mp4');
+  return <div className={styles.previews}>
+    <Portrait chain={chain} journals={journals} />
+    {reference && dealer && <img className={styles.portrait} src={snabbArtifactUrl(dealer.id, 'referensbild.png')} alt={`${chain.etikett} vid bordet`} />}
+    {rest && dealer && <VideoPreview jobId={dealer.id} name="vila.mp4" label={`${chain.etikett} i vila`} />}
+  </div>;
+}
+
+function ProgressView({ chain, journals, busy, onCancel, onRetry, onNew, alert }: {
+  chain: SnabbChain; journals: Record<string, SnabbJournal>; busy: string; onCancel: () => void; onRetry: () => void; onNew: () => void; alert: ReactNode;
+}) {
+  const [asking, setAsking] = useState(false);
+  const stopped = chain.lage === 'stoppad';
+  const paid = paidCredits(Object.values(journals));
+  const cancelled = chain.steg.some(row => row.status === 'avbrutet' && row.job?.lastError === 'studio_job_cancelled');
+  return <section className={styles.view}>
+    <p className={styles.eyebrow}>Steg 3 av 3{chain.prov ? ' · provkörning' : ''}</p>
+    <h1 className={styles.title}>{stopped ? (cancelled ? 'Avbrutet' : 'Stannade') : `${chain.etikett} skapas`}</h1>
+    <p className={styles.lead}>{stopped
+      ? 'Det som redan är klart finns kvar och betalas inte igen. Försök igen fortsätter från steget som stannade.'
+      : 'Du kan stänga sidan. Allt fortsätter i jobbtjänsten, och adressen tar dig tillbaka hit.'}</p>
+    <Previews chain={chain} journals={journals} />
+    <OmgorStatus chain={chain} />
+    <ol className={styles.steps}>{chain.steg.map(step => <StepRow key={step.steg} step={step} journal={step.job ? journals[step.job.id] : undefined} />)}</ol>
+    {!chain.prov && <p className={styles.hint}>Betalt hittills: {nf(paid)} credits{chain.tak ? ` av högst ${nf(chain.tak)}` : ''}.</p>}
+    {alert}
+    <div className={styles.actions}>
+      {stopped
+        ? <><button type="button" className={styles.primary} disabled={Boolean(busy)} onClick={onRetry}>{busy === 'proceed' ? 'Skickar…' : 'Försök igen'}</button>
+          <button type="button" className={styles.link} onClick={onNew}>Gör en ny dealer</button></>
+        : asking
+          ? <div className={styles.confirm} role="group" aria-label="Bekräfta avbrytning">
+            <p>Avbryta? Det som redan är betalt och klart finns kvar.</p>
+            <button type="button" className={styles.danger} disabled={Boolean(busy) || chain.avbryts} onClick={() => { setAsking(false); onCancel(); }}>Ja, avbryt</button>
+            <button type="button" className={styles.secondary} onClick={() => setAsking(false)}>Fortsätt</button>
+          </div>
+          : <button type="button" className={styles.secondary} disabled={Boolean(busy) || chain.avbryts} onClick={() => setAsking(true)}>{chain.avbryts ? 'Avbryts…' : 'Avbryt'}</button>}
+    </div>
+  </section>;
+}
+
+// Den senaste omgörningen (ett eller flera klipp): vad som görs om och hur det gick. Klippkartan och importen efter den
+// står i stegen nedanför.
+const OMGOR_STATUS: Record<string, string> = { queued: 'Väntar', running: 'Görs nu', succeeded: 'Klar', failed: 'Misslyckades', cancelled: 'Avbruten' };
+function OmgorStatus({ chain }: { chain: SnabbChain }) {
+  const omgor = chain.omgor;
+  if (!omgor) return null;
+  const failure = ['failed', 'cancelled'].includes(omgor.status) ? snabbStepError(omgor.lastError) : null;
+  return <div className={styles.note} aria-live="polite">
+    <p><strong>Görs om:</strong> {omgor.klipp.map(row => row.rubrik).join(', ')} · {OMGOR_STATUS[omgor.status] ?? omgor.status}</p>
+    {omgor.status === 'succeeded' && <p className={styles.hint}>Godkända klipp läggs in i dealerns klippkarta som utkast. Ett klipp som inte blev godkänt ligger kvar som förut.</p>}
+    {failure && <p className={styles.fieldError}>{failure}</p>}
+  </div>;
+}
+
+// Gör om eller lägg till ett klipp i taget: välj fack, se kostnaden, skicka. Inget betalt startar före Skicka.
+function OmgorPanel({ chain, onQueued }: { chain: SnabbChain; onQueued: (chain: SnabbChain) => void }) {
+  const [valt, setValt] = useState<SnabbOmgorFack | null>(null);
+  const [kostnad, setKostnad] = useState<SnabbOmgorKostnad | null>(null);
+  const [busy, setBusy] = useState('');
+  const [fel, setFel] = useState('');
+  const fack = chain.omgorFack ?? [];
+  if (!fack.length) return null;
+  const grupper = chain.omgorGrupper ?? { vila: 'Vila och gester', bordet: 'Till och från bordet', giv: 'Giv och kort' };
+  async function choose(row: SnabbOmgorFack) {
+    if (busy) return;
+    setValt(row); setKostnad(null); setFel(''); setBusy('pris');
+    try { setKostnad((await omgorSnabbKlipp(chain.kedja, { klipp: [row.klipp] })).kostnad); }
+    catch (cause) { setFel(message(cause)); setValt(null); } finally { setBusy(''); }
+  }
+  async function send() {
+    if (!valt || busy) return;
+    setBusy('skicka'); setFel('');
+    try { const result = await omgorSnabbKlipp(chain.kedja, { klipp: [valt.klipp], send: true }); setValt(null); setKostnad(null); if (result.kedja) onQueued(result.kedja); }
+    catch (cause) { setFel(message(cause)); } finally { setBusy(''); }
+  }
+  return <section className={styles.recent} aria-label="Gör om ett klipp">
+    <h2>Gör om ett klipp</h2>
+    <p className={styles.hint}>Välj ett klipp. Bara det klippet görs om, och resten av dealern är kvar som den är. En gest som saknas läggs till.</p>
+    {valt && <div className={styles.confirm} role="group" aria-label="Bekräfta">
+      <p>{valt.rubrik}: {kostnad ? `kostar högst ${nf(kostnad.hogst)} credits (${usd(kostnad.hogst)})` : 'räknar kostnaden…'}</p>
+      <button type="button" className={styles.primary} disabled={!kostnad || Boolean(busy)} onClick={send}>{busy === 'skicka' ? 'Skickar…' : 'Skicka'}</button>
+      <button type="button" className={styles.secondary} disabled={busy === 'skicka'} onClick={() => { setValt(null); setKostnad(null); }}>Avbryt</button>
+    </div>}
+    {fel && <p className={styles.alert} role="alert">{fel}</p>}
+    {(Object.keys(grupper) as SnabbOmgorFack['grupp'][]).map(grupp => {
+      const rows = fack.filter(row => row.grupp === grupp);
+      return rows.length ? <details key={grupp} open={grupp !== 'giv'}>
+        <summary>{grupper[grupp]}</summary>
+        <ul>{rows.map(row => <li key={row.klipp}>
+          <button type="button" className={styles.recentRow} disabled={Boolean(busy)} aria-pressed={valt?.klipp === row.klipp} onClick={() => choose(row)}>
+            <span>{row.rubrik}</span><span className={styles.chip}>Gör om</span>
+          </button>
+        </li>)}</ul>
+      </details> : null;
+    })}
+    <p className={styles.hint}>Ett klipp tar du bort i Admin, i dealerns klippkarta.</p>
+  </section>;
+}
+
+function DoneView({ chain, journals, onNew, onQueued }: { chain: SnabbChain; journals: Record<string, SnabbJournal>; onNew: () => void; onQueued: (chain: SnabbChain) => void }) {
+  const links = snabbAdminLinks(chain.namn);
+  const paid = paidCredits(Object.values(journals));
+  // Lobbybild och lobbyloop härleds ur grundloopen av Admins automatiska väg; den behöver sessionen, så sidan ber om det.
+  const [lobby, setLobby] = useState<'' | 'klar' | 'fel'>('');
+  useEffect(() => {
+    if (chain.prov) return;
+    const controller = new AbortController();
+    requestSnabbLobbyMedia(chain.namn, { signal: controller.signal })
+      .then(value => setLobby((value as { status?: string } | null)?.status === 'current' ? 'klar' : 'fel'), () => { if (!controller.signal.aborted) setLobby('fel'); });
+    return () => controller.abort();
+  }, [chain.namn, chain.prov]);
+  return <section className={styles.view}>
+    <p className={styles.eyebrow}>Klar{chain.prov ? ' · provkörning' : ''}</p>
+    <h1 className={styles.title}>{chain.prov ? 'Provkörningen gick igenom' : `${chain.etikett} är klar`}</h1>
+    <Previews chain={chain} journals={journals} />
+    {chain.prov
+      ? <p className={styles.lead}>Hela kedjan kördes utan kostnad. Ingen dealer skapades i Admin.</p>
+      : <>
+        <p className={styles.lead}>{chain.etikett} finns i Admin med alla klipp i klippkartans fack: giv till platserna, dealerns kort, till och från skon och vila med varianter. Kostnad: {nf(paid)} credits.</p>
+        {/* Importen ändrar inget bolags publicerade version; det gör spelbordet. Ett bolag nära versionens storleksgräns kan neka. */}
+        <p className={styles.hint}>Nästa steg är ett spelbord. Är bolagets publicerade version redan nära sin storleksgräns kan Nytt spelbord nekas; Admin säger då vad som behöver göras först.</p>
+      </>}
+    {!chain.prov && lobby && <p className={styles.hint}>{lobby === 'klar' ? 'Lobbybild och lobbyloop är gjorda ur vilan.' : 'Lobbybild och lobbyloop kunde inte göras nu; de görs när dealern sparas i Admin.'}</p>}
+    <OmgorStatus chain={chain} />
+    <ol className={styles.steps}>{chain.steg.map(step => <StepRow key={step.steg} step={step} journal={step.job ? journals[step.job.id] : undefined} />)}</ol>
+    {!chain.prov && <OmgorPanel chain={chain} onQueued={onQueued} />}
+    <div className={styles.actions}>
+      {chain.prov
+        ? <button type="button" className={styles.primary} onClick={onNew}>Gör en ny dealer</button>
+        : <><a className={styles.primary} href={links.spelbord}>Sätt dealern vid ett bord</a>
+          <a className={styles.link} href={links.dealer}>Öppna dealern i Admin</a>
+          <button type="button" className={styles.link} onClick={onNew}>Gör en ny dealer</button></>}
+    </div>
+  </section>;
+}

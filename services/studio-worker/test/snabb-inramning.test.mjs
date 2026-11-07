@@ -9,22 +9,22 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { BORDSKANT_TOLERANS, FILMBANK_BORDSKANT, KORRIGERING_TAK, REFERENS_FORSOK, SKALA_GRANS, SKO_TOLERANS, bedomInramning, cropUttryck, filmbankensLage, fyllReling, inramningAv, matBild, placeringMedRest, ramForRest, ramIdentitetSkal, relingAv, relingsKorrigering, skalaMot } from '../pipelines/snabblage/lib/inramning.mjs';
+import { AXEL_RAD, BORDSKANT_TOLERANS, FILMBANK_BORDSKANT, HJASSA_GRANS, KORRIGERING_TAK, PASSNING_SKALA, REFERENS_FORSOK, SKALA_GRANS, SKO_TOLERANS, andeMot, bankensRelingsrad, bedomInramning, cropUttryck, filmbankensLage, fyllReling, inramningAv, kroppsbredd, matBild, passningSkala, placeringMedRest, ramForRest, ramIdentitetSkal, relingAv, relingsKorrigering, skalaMot } from '../pipelines/snabblage/lib/inramning.mjs';
 import { _intern as dealerIntern } from '../pipelines/snabblage/lib/dealer.mjs';
 import { leveransRam } from '../pipelines/snabblage/lib/leverans.mjs';
 import { measureFrame } from '../../../packages/presentation/contracts/clip-fit-measure.mjs';
 import { matPassning, PASSNING_GRANS } from '../pipelines/snabblage/lib/passning.mjs';
-import { planSnabbImport, snabbPassningFits } from '../../../apps/studio/lib/dealers/snabb-import-plan.mjs';
+import { planSnabbImport, snabbPassningFits } from '../../../apps/admin/lib/dealers/snabb-import-plan.mjs';
 import { syntheticSnabbDelivery } from '../../../test/fixtures/snabb-delivery.mjs';
 
 const W = 1080, H = 1920;
 /** En grönskärmsbild i filmbankens pose: reling (ljusare grön rad) på rail, mörk kropp ovanför och skon som slutar på sko. */
-function pose({ rail = 740, sko = 768, dy = 0 } = {}) {
+function pose({ rail = 740, sko = 768, dy = 0, railColor = [90, 250, 110] } = {}) {
   const rgb = Buffer.alloc(W * H * 3);
   // dy flyttar hela bilden (dealer, reling och sko) lodrätt, som en tagning som glidit.
   const fill = (x0, y0, x1, y1, c) => { for (let y = Math.max(0, y0 + dy); y < Math.min(H, y1 + dy); y++) for (let x = x0; x < x1; x++) rgb.set(c, (y * W + x) * 3); };
   fill(0, -Math.abs(dy), W, H + Math.abs(dy), [40, 200, 70]);
-  fill(0, rail - 1, W, rail + 2, [90, 250, 110]);
+  fill(0, rail - 1, W, rail + 2, railColor);
   fill(460, 150, 620, 370, [70, 45, 35]);   // huvudet
   fill(510, 370, 570, 400, [70, 45, 35]);   // halsen
   fill(300, 400, 780, rail - 2, [30, 30, 30]);   // kroppen ned till relingen
@@ -71,6 +71,30 @@ test('inramningen mäts med spelets mätning: relingen, skon och vandringen mot 
   const b = await filmbankensLage(ctx);
   assert.ok(Math.abs(b.bordskant - 741) <= 1); assert.equal(b.sko.y, 768);
   assert.equal((await matBild(ctx, await png(join(dir, 'a.png'), { rail: 804, sko: 832 }), b)).godkand, false);
+});
+
+test('Standard 2: relingsraden är en bankparameter (plan.json reling.rad), och en grön reling mäts som ett ljusare grönt band', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'snabb-inramning-bank-'));
+  const ctx = ctxFor(dir);
+  // paow-v1 har inget reling-fält: FILMBANK_BORDSKANT som förut, även utan plan.json.
+  assert.equal(await bankensRelingsrad(ctx), FILMBANK_BORDSKANT);
+  await mkdir(join(ctx.roots.bank, 'pose_references'), { recursive: true });
+  await writeFile(join(ctx.roots.bank, 'plan.json'), JSON.stringify({ bankId: 'paow-motion-reference-v1', blocks: [] }));
+  assert.equal(await bankensRelingsrad(ctx), FILMBANK_BORDSKANT);
+  // En bank som anger sin rad: VILA söks närmast den, och utan VILA är det bankens rad som gäller.
+  await writeFile(join(ctx.roots.bank, 'plan.json'), JSON.stringify({ reling: { rad: 760 } }));
+  assert.equal(await bankensRelingsrad(ctx), 760);
+  assert.deepEqual(await filmbankensLage(ctx), { bordskant: 760, sko: null, kalla: 'bankens plan.json reling.rad (bankens VILA.png saknas)' });
+  await png(join(ctx.roots.bank, 'pose_references', 'VILA.png'), { rail: 761 });
+  const b = await filmbankensLage(ctx);
+  assert.ok(Math.abs(b.bordskant - 761) <= 1, String(b.bordskant)); assert.equal(b.kalla, 'pose_references/VILA.png');
+  // En rad utanför relingens sökfönster är inget mått: FILMBANK_BORDSKANT.
+  await writeFile(join(ctx.roots.bank, 'plan.json'), JSON.stringify({ reling: { rad: 2000 } }));
+  assert.equal(await bankensRelingsrad(ctx), FILMBANK_BORDSKANT);
+  // Astrid 2.0:s reling är grön och nycklas bort i spelet, men ljusare än duken: bandet mäts som PAOW:s vita (Standard 2:s
+  // VILA 737, styrka 20; varje 4:e ruta i blocken 737–738, styrka minst 15 mot RELING_MIN 12).
+  const gron = relingAv(pose({ rail: 737, railColor: [55, 222, 85] }));
+  assert.ok(gron.y !== null && Math.abs(gron.y - 737) <= 1 && gron.styrka >= 12, JSON.stringify(gron));
 });
 
 test('skons tolerans är 16 px: Vera (+7) och Orbit (+10) klarar spärren, Kevin V3 (+40) och Arga Clownen (+96) faller', () => {
@@ -308,4 +332,45 @@ test('passningen efter korrigeringen: ett klipp som låg 9 px fel mäts som iden
   const [, , fore] = (await mat(original)).sourceFit.fits[0], efter = (await mat(variant)).sourceFit.fits[0];
   assert.ok(Math.abs(fore) >= 6, `före: ty ${fore}`);
   assert.deepEqual(efter, [1, 0, 0]);
+});
+
+// Klippkontroll v4: kroppens bredd (upplysning), spelets passning och en klippände efter den (Empa 2026-11-07).
+test('the body width, the game\'s clip fit and an end after it: crown→rail and the crown row count, the shoulders are information', () => {
+  const W = 1080, H = 1920, rgb = Buffer.alloc(W * H * 3);
+  for (let i = 0; i < W * H; i++) rgb.set([40, 200, 70], i * 3);
+  // En mörk kropp x 300–779 från rad 150; en arm (x 780–799) med ett glapp på 2 px räknas med, ett glapp på 10 px inte.
+  for (let y = 150; y < 740; y++) for (let x = 300; x < 780; x++) rgb.set([30, 30, 30], (y * W + x) * 3);
+  for (let y = 470; y < 490; y++) for (let x = 782; x < 800; x++) rgb.set([30, 30, 30], (y * W + x) * 3);
+  for (let y = 600; y < 620; y++) for (let x = 790; x < 820; x++) rgb.set([30, 30, 30], (y * W + x) * 3);
+  assert.equal(kroppsbredd(rgb, 400), 479);
+  assert.equal(kroppsbredd(rgb, 480), 499);
+  assert.equal(kroppsbredd(rgb, 610), 479);
+  assert.equal(kroppsbredd(rgb, 3), null);
+  assert.deepEqual([AXEL_RAD, HJASSA_GRANS, [...PASSNING_SKALA]], [330, 10, [0.95, 1.05]]);
+  const vila = { crown: 144, crownToRail: 595, headWidth: 205, headHeight: 202, axlar: 494.4 };
+  // Passningen: identitet inom dödzonen, Empas första block_03 (0,9535) rättas, under 0,95 omätt.
+  assert.deepEqual(passningSkala(vila, { crownToRail: 596, headWidth: 207, headHeight: 203 }), { matt: 0.9951, skala: 1, omatt: false });
+  assert.deepEqual(passningSkala(vila, { crownToRail: 624, headWidth: 194.6, headHeight: 216 }), { matt: 0.9535, skala: 0.9535, omatt: false });
+  assert.equal(passningSkala(vila, { crownToRail: 640, headWidth: 215, headHeight: 220 }).omatt, true);
+  assert.deepEqual(passningSkala(null, null), { matt: null, skala: 1, omatt: false });
+  // Empas pos5-iv slut: inom gränserna (hjässan 7 px, hjässa→reling 1,2 %); axlarna 0,9118 står som upplysning.
+  const slut = andeMot(vila, { crown: 150, crownToRail: 588, headWidth: 184.6, headHeight: 210, axlar: 450.8 }, 'VILA');
+  assert.deepEqual([slut.axlar, slut.hjassaPx, slut.fel], [0.9118, 7, []]);
+  // Efter passningen 0,9535 ligger hennes första block_03:s slut rätt; utan den 5 % och 29 px fel.
+  const b03 = { crown: 114, crownToRail: 624, headWidth: 194.6, headHeight: 216 };
+  assert.deepEqual(andeMot(vila, b03, 'VILA', { skala: 0.9535 }).fel, []);
+  assert.deepEqual(andeMot(vila, b03, 'VILA').fel.map(t => t.split(' ')[0]), ['hjässa→reling', 'hjässan']);
+  // REDO: bara hjässa→reling (huvudet vridet mot skon, armen vid axelraden).
+  assert.deepEqual(andeMot(vila, { crown: 160, crownToRail: 582, headWidth: 185, headHeight: 222 }, 'REDO').fel, []);
+  assert.match(andeMot(vila, { crown: 120, crownToRail: 620, headWidth: 205, headHeight: 202, axlar: 494 }, 'REDO').fel[0], /^hjässa→reling 0\.9597 efter passningen/);
+  // En lodrät förskjutning (relingen och hjässan lika långt) är ingen hjässavvikelse: hjässans rad mäts mot relingen.
+  assert.equal(andeMot(vila, { ...vila, crown: 153 }, 'VILA').hjassaPx, 0);
+  assert.equal(andeMot(vila, null, 'VILA'), null);
+});
+
+test('the clip check simulates the same clip-fit limits as the delivery fit (passning.mjs)', async () => {
+  const { PASSNING_GRANS } = await import('../pipelines/snabblage/lib/passning.mjs');
+  const { FIT_DEAD_ZONE } = await import('../../../packages/presentation/contracts/clip-fit-measure.mjs');
+  assert.deepEqual([...PASSNING_SKALA], PASSNING_GRANS.skala);
+  assert.equal(SKALA_GRANS, FIT_DEAD_ZONE.scale);
 });

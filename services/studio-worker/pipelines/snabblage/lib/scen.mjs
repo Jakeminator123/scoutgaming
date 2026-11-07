@@ -11,6 +11,7 @@ import { byggKlippkarta } from './paket.mjs';
 import { probe } from './matning.mjs';
 import { clone, ensureDir, layout, mmdd, r6, readJson, run, runNpm, setStep, sha256File, writeJson } from './util.mjs';
 import { TABLE_STANDARD } from '../../../../../packages/presentation/contracts/table-standard.mjs';
+import { filmbankAv } from './kostnad.mjs';
 
 const MALL = name => fileURLToPath(new URL(`../mallar/${name}`, import.meta.url));
 const SLOT_ORDER = ['idle.ready/', 'transition.shoe/to-shoe', 'transition.shoe/from-shoe', 'deal.player.left/box0', 'deal.player.left/box1', 'deal.player.centre/box2', 'deal.player.centre/box3', 'deal.player.centre/box4',
@@ -95,12 +96,12 @@ export async function byggKoordinater(ctx, { plan }) {
   }
   const vila = join(L.dealer, 'generated', 'pose', `${n}_vila.png`), redo = join(L.dealer, 'generated', 'pose', `${n}_redo.png`);
   const ddoc = { schemaVersion: 1, kind: 'dealer', id: I.dealer, label: `${plan.indata.etikett} · Dealer Factory (snabbläget)`,
-    origin: { source: `nydealer:${n}`, tool: 'Dealer Factory v1.7.0 (aleph2 på PAOW-banken); standardvila, varianter och gest wan3 med VILA först och sist', adminDealerId: plan.indata.adminId, notes: ['Byggt av snabbläget ur klippkarta.json; ingen visuell acceptans.'] },
+    origin: { source: `nydealer:${n}`, tool: `Dealer Factory v1.7.0 (aleph2 på ${filmbankAv(plan.indata).namn}); standardvila, varianter och gest wan3 med VILA först och sist`, adminDealerId: plan.indata.adminId, notes: ['Byggt av snabbläget ur klippkarta.json; ingen visuell acceptans.'] },
     plane: { width: 1080, height: 1920, fps: 24 },
     chroma: { color: '#00FF00', threshold: 0.23, softness: 0.15, despill: 0, propCut: { x: 0.745, y: 0.425 }, from: 'standardnyckeln (05-dealer/delsteg.json nyckelprov)', propCutEstimated: true },
     body: { crownY: kropp.crownY, handY: kropp.handY, waistY: kropp.waistY, cropHeight: kropp.cropHeight, estimated: true, method: 'snabbläget: översta/nedersta icke-gröna rad (x < 756, y < 1400, ≥ 3 px) i VILA-bilden med studions nyckel; waistY = handY − 100, cropHeight = handY + 75 (som vera och robot).' },
     card: { width: prof.card.width, height: prof.card.height }, positions: prof.positions,
-    filmedProfile: { id: prof.id, derivedFrom: prof.derivedFrom, timingEvidence: prof.timingEvidence, takes: prof.takes.length, file: rel(join(L.dealer, 'filmed_profile.json')), fileSha256: sha256File(join(L.dealer, 'filmed_profile.json')), note: 'PAOW:s geometri med fabrikens sha256.' },
+    filmedProfile: { id: prof.id, derivedFrom: prof.derivedFrom, timingEvidence: prof.timingEvidence, takes: prof.takes.length, file: rel(join(L.dealer, 'filmed_profile.json')), fileSha256: sha256File(join(L.dealer, 'filmed_profile.json')), note: `${filmbankAv(plan.indata).namn}s geometri med fabrikens sha256.` },
     reference: { path: `dealers/${n}/reference/vila.png`, source: rel(vila), sha256: sha256File(vila), width: 1080, height: 1920 },
     ...(existsSync(redo) ? { redoReference: { path: `dealers/${n}/reference/redo.png`, source: rel(redo), sha256: sha256File(redo), width: 1080, height: 1920 } } : {}),
     clips };
@@ -129,7 +130,7 @@ export async function worktree(ctx, { stage }) {
     await run('git', ['-C', repo, 'fetch', 'origin', 'main'], { log: ctx.log });
     await run('git', ['-C', repo, 'worktree', 'add', '-b', branch, dir, 'origin/main'], { log: ctx.log });
   }
-  const app = join(dir, 'apps', 'video-studio');
+  const app = join(dir, 'apps', 'studio');
   await cp(stage, join(app, 'coordinates'), { recursive: true, force: true });
   const local = join(ctx.roots.studioApp, 'studio.local.json');
   if (existsSync(local) && !existsSync(join(app, 'studio.local.json'))) await cp(local, join(app, 'studio.local.json'));

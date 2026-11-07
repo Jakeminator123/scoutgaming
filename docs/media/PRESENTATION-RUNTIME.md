@@ -1,6 +1,6 @@
 # Scoutgaming: lagring och uppspelning av presentationen
 
-Det här är det tekniska kontraktet för hur dealerns media lagras, fryses vid publicering och spelas upp i spelet. Det beskriver vad koden på `main` gör i dag. Produktord står i [TERMINOLOGI](../TERMINOLOGI.md), användarsteg i [Studio-guiden](../../apps/studio/docs/README.md) och aktuellt restarbete i [NEXT-AGENT](../NEXT-AGENT.md). PR:er och nödvändiga driftkvitton bär daterade leveransbevis.
+Det här är det tekniska kontraktet för hur dealerns media lagras, fryses vid publicering och spelas upp i spelet. Det beskriver vad koden på `main` gör i dag. Produktord står i [TERMINOLOGI](../TERMINOLOGI.md), användarsteg i [Studio-guiden](../../apps/admin/docs/README.md) och aktuellt restarbete i [NEXT-AGENT](../NEXT-AGENT.md). PR:er och nödvändiga driftkvitton bär daterade leveransbevis.
 
 Kodens kontrakt går före texten. Källorna ligger i `packages/presentation/contracts/` (rena format och validering), `packages/presentation/server/` (publicering, frysning, urval), `packages/presentation/runtime/` (spelarens spelbild) och `services/game/` (spelmotorn och spelarens sida).
 
@@ -9,7 +9,7 @@ Kodens kontrakt går före texten. Källorna ligger i `packages/presentation/con
 | Del | Äger |
 | --- | --- |
 | Spelmotorn (Render `croupier-v3`, `services/game`) | Kort, sko, saldo, utfall, regler, tider och presentationsordningen. Den skriver presentationshändelser när ett spelsteg är committat. |
-| Admin (`apps/studio`, Vercel) | Dealers, klipp, miljöer, bolag, spelbord, publicerade versioner och spelinställningar. Skriver bara via server-API:er med revisionskontroll. |
+| Admin (`apps/admin`, Vercel) | Dealers, klipp, miljöer, bolag, spelbord, publicerade versioner och spelinställningar. Skriver bara via server-API:er med revisionskontroll. |
 | Neon | Register: medieposter, dokument (projekt och administration), publicerade versioner, spelinställningar, ledger och journaler. |
 | Vercel Blob (privat) | Mediebytes. Levereras bara via behöriga medierutter efter kontroll av ID, hash och storlek. |
 | Spelarens sida (`services/game/public`, `packages/presentation/runtime`) | Visar det spelmotorn har bestämt, med det material den publicerade versionen har fryst. |
@@ -23,8 +23,8 @@ Samma dealer kan förekomma på flera ytor med olika material. Ett porträttklip
 | Yta | Konsument och bindning |
 | --- | --- |
 | Startsida | [Hero](../../apps/web/components/landing/hero-card.tsx) visar ett neutralt casinokort med länk till lobbyn och en separat fantasysida med uttryckligt vald marknadsföringsfilm. Dekorationen är inte en spelprofil. |
-| Lobby | [Porträttkartan](../../apps/studio/client/lobby/lib/dealer-portraits.mjs) visar dealerns publicerade lobbymedia ur katalogen; annars visas namnet. Lobbyn visar bara katalogens dealers, inga handgjorda dealerbilder eller låsta teasers. |
-| Admin: miljö och Provspel | [Scenförhandsvisningen](../../apps/studio/client/admin/lib/scenes/scene-preview-media.mjs) läser sparat viloklipp och lager. Provspel ([startklienten](../../apps/studio/lib/studio-preview-client.mjs)) binder den sparade projektrevisionen till en isolerad session; Admins vy för det försvann med gamla klippkartan. |
+| Lobby | [Porträttkartan](../../apps/admin/client/lobby/lib/dealer-portraits.mjs) visar dealerns publicerade lobbymedia ur katalogen; annars visas namnet. Lobbyn visar bara katalogens dealers, inga handgjorda dealerbilder eller låsta teasers. |
+| Admin: miljö och Provspel | [Scenförhandsvisningen](../../apps/admin/client/admin/lib/scenes/scene-preview-media.mjs) läser sparat viloklipp och lager. Provspel ([startklienten](../../apps/admin/lib/studio-preview-client.mjs)) binder den sparade projektrevisionen till en isolerad session; Admins vy för det försvann med gamla klippkartan. |
 | Blackjack | [Profilvalet](../../services/game/public/dealer-filmed-profiles.mjs) använder spelbordets frysta filmprofil och publicerade version, med kodregistrets profil som reserv. [Serverns filmval](../../services/game/presentation/filmed-deal-selection.mjs) binder den committade spelhändelsen till exakt tagning och klipphash. |
 | Bord och bakgrund | [Lagertillgångar](../../packages/presentation/contracts/layer-asset-contract.mjs) har egna identiteter och roller. [Kompositionen](../../packages/presentation/runtime/presentation-composition.mjs) väljer bland annat geometri för det monterade bordets ID. Den publicerade versionen fryser kombinationen. |
 
@@ -83,9 +83,9 @@ serverns bildavkodning och hashkontroll. Samma materialversion får inte byta
 bytes eller manifest. En sparad miljöversion fryser valda material och deras
 manifest; stolens `tableId` jämförs med det valda bordets. Affina bildplan visas
 i ordningen bakgrund → stol → dealer → bord. En AI-ritad stol (`role: chair` i
-`POST /studio/api/layer-assets/generate`) får sitt manifest av servern över exakt
+`POST /admin-app/api/layer-assets/generate`) får sitt manifest av servern över exakt
 de WebP-bytes svaret bär; placeringen kommer från
-[stolmallen](../../apps/studio/lib/filmed-chair-template.mjs) ur dealerns filmade
+[stolmallen](../../apps/admin/lib/filmed-chair-template.mjs) ur dealerns filmade
 profil (`calibrationId` är profilens id) och `tableId` från anropet. Detta är underlagsvyn, inte
 runtimekalibrering eller godkänd fysisk passning. Privata material läggs inte
 automatiskt till i projektets spelbara `layerAssets`.
@@ -95,9 +95,12 @@ automatiskt till i projektets spelbara `layerAssets`.
 En filmbank är en registrerad filmad profil
 ([registry.mjs](../../packages/presentation/contracts/filmed-profiles/registry.mjs)): de
 landningar som flera dealers delar. `filmBankFor` ger en kodprofils eget id, en
-studiokopias (`kind: "copy"`) `base` och standardbankens (`kevin-paow-c7138759`) för en dealer
-utan profil; en uppmätt studioprofil (`kind: "measured"`) har ingen bank. Standardbanken delas av
-Vera, Orbit (robot) och kommande dealers ur samma tagningar; Kevins egna har egna.
+studiokopias (`kind: "copy"`) `base` och den ärvda bankens (`kevin-paow-c7138759`,
+`INHERITED_FILM_BANK_ID`) för en dealer utan profil; en uppmätt studioprofil (`kind: "measured"`) har
+ingen bank. PAOW-banken delas av Vera, Orbit (robot) och de andra dealrarna ur samma tagningar; Kevins
+egna har egna. Nya dealrar ur `/snabb` görs sedan 7 november på Standard 2 (`STANDARD_FILM_BANK_ID`,
+`kevin-astrid2-99d6447b`, filmbanken astrid2-v1 med samma landningspunkter, kort, sko och bord A), och
+deras kopia bär den banken som `base`.
 
 Banken pekar ut sitt **Standardbord** med exakt bild: `tableStandard:
 {tableSha256, label}` (exakt, okända nycklar nekas, även `alternatives`;
@@ -141,7 +144,7 @@ den här filmbanken*. Inget av detta är visuell acceptans.
 
 ## Kort, marker och placering
 
-I Admin: **Miljöer och material → öppna miljön → Redigera gemensam miljö → Kort och marker**. [Placeringseditorn](../../apps/studio/components/blackjack-scene-placement-editor.tsx) redigerar kort- och insatsplatser, skala och ankare; [kompositionspanelen](../../apps/studio/client/admin/components/studio/studio-composition-panel.tsx) sparar `composition.blackjackTables` per bord-ID, separat för mobil och dator.
+I Admin: **Miljöer och material → öppna miljön → Redigera gemensam miljö → Kort och marker**. [Placeringseditorn](../../apps/admin/components/blackjack-scene-placement-editor.tsx) redigerar kort- och insatsplatser, skala och ankare; [kompositionspanelen](../../apps/admin/client/admin/components/studio/studio-composition-panel.tsx) sparar `composition.blackjackTables` per bord-ID, separat för mobil och dator.
 
 **Bordsstandarden (v55, Jakob 7 november).** En standard, [table-standard.mjs](../../packages/presentation/contracts/table-standard.mjs) (`TABLE_STANDARD`), som Admin, spelet och /snabb läser: sju insatsrutor i alla format (även stående mobil), J3-borden kontaktrad 0,3925, spridningen 1,7, filmbankens reling (rad 737 av dealerns 1920, /snabbs `FILMBANK_BORDSKANT`), J3-bordets kontur och detaljens plats (skon ur filmbanken; ingen markerbricka, Jakob 7 november). En tabellrad sparad med tre mobilplatser (rutorna 3–5) godtas fortfarande och visas med sju: `blackjackLayoutSeats` i [composition-settings.mjs](../../packages/presentation/contracts/composition-settings.mjs) behåller de tre och härleder de fyra andra ur datorns sju med samma relativa lägen (minsta kvadrat över rutorna 3–5), så publicerade bord får sju utan ompublicering. Nya rader och manifest skriver sju, och en telefon ger varje ruta minst 44 px tryckyta (rutans del av bredden, högst 98 px). Väljaren *Bordsvy* är borta.
 
@@ -167,7 +170,7 @@ Registret tar bara emot `video/mp4` och `video/webm` (upp till 128 MiB). MP3, WA
 
 Uppladdning går via privat Blob-grant, återläsning av SHA-256 och autentiserad commit med revisionsskydd. En osäker commit körs inte om automatiskt; den stäms av mot biblioteket. Ändrade bytes är ett nytt klipp och ogiltigförklarar tidigare mätning, talgranskning och visuellt godkännande. Astrids presentationsbank, mediefamiljer och bevarade bankoriginal (`retainedBank`) är borttagna ur koden; registret godtar bara uppladdade medieposter.
 
-Runtime läser metadata enbart från Neon: `runtime_media_catalogs` (layout, Blob-index, presentationsmanifest och de publika JSON-originalens exakta text, under miljö och arbetsyta) och `speech_reply_records` (svarsbibliotekets metadata). Saknad eller felaktig katalog ger fel, aldrig ett tyst tomt register eller en lokal filreserv. Presentationsmanifestet är alltid den tomma presentationen (`source: 'scoutgaming-empty'`, inga familjer eller poster); en katalog som bär den gamla låsta banken är ogiltig. Uppladdade klipp läses bara från det sparade registret. Bara den helt tomma katalogen får sakna filer. `media/layout.json`, `media/blob-index.json` och `media/catalog/*.json` är källor för uttryckligt authoring- och importarbete (`ops/neon-studio/runtime-media-import.mjs` med förberedelse, läsande plan och uttrycklig apply); de är inte produktens register. Dekorativa lobbyfilmer under `apps/studio/client/lobby/public/videos/` är UI-resurser i Git, inte spelmedia.
+Runtime läser metadata enbart från Neon: `runtime_media_catalogs` (layout, Blob-index, presentationsmanifest och de publika JSON-originalens exakta text, under miljö och arbetsyta) och `speech_reply_records` (svarsbibliotekets metadata). Saknad eller felaktig katalog ger fel, aldrig ett tyst tomt register eller en lokal filreserv. Presentationsmanifestet är alltid den tomma presentationen (`source: 'scoutgaming-empty'`, inga familjer eller poster); en katalog som bär den gamla låsta banken är ogiltig. Uppladdade klipp läses bara från det sparade registret. Bara den helt tomma katalogen får sakna filer. `media/layout.json`, `media/blob-index.json` och `media/catalog/*.json` är källor för uttryckligt authoring- och importarbete (`ops/neon-studio/runtime-media-import.mjs` med förberedelse, läsande plan och uttrycklig apply); de är inte produktens register. Dekorativa lobbyfilmer under `apps/admin/client/lobby/public/videos/` är UI-resurser i Git, inte spelmedia.
 
 Webbbygget distribuerar spelarkod och stilar, aldrig den pensionerade lokala talförteckningen `/speech-media.json`. Inspelade repliker för aktiva dealers följer det sparade videoregistret och spelbordets låsta publicerade version.
 
@@ -353,8 +356,8 @@ Härledningen är ingen visuell acceptans.
   en vit skjorta skärs aldrig bort. Motorn skriver inget: filerna svaras som
   base64 med mått och fakta. Lobbymedia som skapades före ändringen har JPEG
   över vitt och grön kant kvar tills någon trycker **Skapa om lobbymedia**.
-- **Lagring.** Admin (`POST /studio/api/dealers/lobby-media`,
-  `apps/studio/lib/dealers/dealer-lobby-media-api.mjs`) kontrollerar att källan
+- **Lagring.** Admin (`POST /admin-app/api/dealers/lobby-media`,
+  `apps/admin/lib/dealers/dealer-lobby-media-api.mjs`) kontrollerar att källan
   är dealerns kopplade grundloop, lagrar filerna i privat Blob under
   `croupier/media/portraits/` som material med rollen `portrait`
   (`layer-asset-contract.mjs`; aldrig uppladdningsbar för hand, aldrig ett lager
@@ -379,13 +382,13 @@ Härledningen är ingen visuell acceptans.
   Saknas eller nekas filerna blir importen ändå klar med en varning.
 - **Automatiskt på servern.** En dealer som får sin grundloop och saknar
   lobbymedia får dem utan att någon trycker eller har klippkartan öppen. När
-  en projektsparning (`PUT /studio/api/project`) ger en dealer en ny
+  en projektsparning (`PUT /admin-app/api/project`) ger en dealer en ny
   grundloop (standardvarianten i `idle.ready`), eller en klassning
-  (`POST /studio/api/videos/classify`) gör ett klipp till dealerns
+  (`POST /admin-app/api/videos/classify`) gör ett klipp till dealerns
   `idle.ready`, kör Studio-servern samma väg som knappen efter svaret (Next
   `after()`). Den frågar spelmotorn med den sparande administratörens
   session över den privata ingången
-  (`apps/studio/lib/dealers/lobby-media-engine.mjs`: `CROUPIER_BACKEND_ORIGIN`
+  (`apps/admin/lib/dealers/lobby-media-engine.mjs`: `CROUPIER_BACKEND_ORIGIN`
   och ingångshemligheten, som `studio-game-authority.mjs`) och binder genom
   `dealer-lobby-media-api.mjs` med samma källprov, lagring, inspektion, CAS
   och städning. Körningen väntar 10 s så att en öppen klippkarta hinner
@@ -398,7 +401,7 @@ Härledningen är ingen visuell acceptans.
   som aktör, och materialen heter `<Dealer> · lobbybild v<n>` och
   `<Dealer> · lobbyloop v<n>`.
 - **På begäran och för befintliga dealers.**
-  `POST /studio/api/dealers/lobby-media/auto` med `{dealerId, dryRun?}`
+  `POST /admin-app/api/dealers/lobby-media/auto` med `{dealerId, dryRun?}`
   (samma Admin-session och origin som knappen) gör samma sak direkt och
   svarar med läget (`missing`, `current`, `stale`, `unavailable`) och, när
   något skapades, materialen; `dryRun` läser bara. Importskript och en
@@ -417,7 +420,7 @@ Härledningen är ingen visuell acceptans.
   eller grundloopens första ruta som referens. Runway (`runway-client.mjs`,
   `RUNWAY_API_KEY`) kan på samma sätt göra en kort lobbyloop av den valda
   bilden. När en person väljer **Använd** postar Admin förslaget till den
-  befintliga bindningen `POST /studio/api/dealers/lobby-media` med
+  befintliga bindningen `POST /admin-app/api/dealers/lobby-media` med
   grundloopen som `source`. Servern kontrollerar, lagrar, inspekterar och
   arkiverar då som för den härledda: stillbild JPEG, PNG eller WebP högst
   1 MB (helst kvadratisk 720 × 720 som den härledda) och loop MP4 eller
@@ -445,7 +448,7 @@ Härledningen är ingen visuell acceptans.
 
 ## Uppmätt tidslinje (`mediaTiming`)
 
-`POST /api/videos/measure-timing` tar bara `id`, `sha256` och `expectedRevision`. Servern läser oförändrade Blob-bytes utanför SQL-låset och sparar ett bytebundet kvitto med behörighet, scope, revision och audit (`packages/presentation/contracts/media-timing.mjs`, mätare `apps/studio/lib/mp4-media-timing.mjs`).
+`POST /api/videos/measure-timing` tar bara `id`, `sha256` och `expectedRevision`. Servern läser oförändrade Blob-bytes utanför SQL-låset och sparar ett bytebundet kvitto med behörighet, scope, revision och audit (`packages/presentation/contracts/media-timing.mjs`, mätare `apps/admin/lib/mp4-media-timing.mjs`).
 
 Kvittot (`schemaVersion: 1`) innehåller `mediaId`, `sha256`, `size`, `recordedSpeechIdentitySha256` (digest av talidentiteten, eller `null`), `video` (`trackId`, `frameCount`, `fps`, `firstPtsUs`, `lastPtsUs`, `endUs`), `audio`, `endUs` och `audioTailUs`. Bara progressiv MP4 med entydig tidslinje mäts; bildrutor, fps, sample- och edit-slut och alla ljudspårs slut måste stämma, annars nekas mätningen. Avbrott städar delvis hämtade filer.
 
@@ -477,7 +480,9 @@ i en ny revision, och återställning aktiverar inte ljud eller spelbord.
 
 **Panorering (v49).** Profilversion 3 kan bära `experience.pan` (`{enabled, rangeDesktop 0–0,2, rangeMobile 0–0,8, recenterMs 0 eller 1000–30000, zoom 1–1,3}`, [kontraktet](../../packages/presentation/contracts/background-pan.mjs)); utan fältet står bakgrunden still och äldre profiler och granskningsnycklar är oförändrade. Kompositören förstorar bakgrunden runt spelbildens mitt och flyttar den med en blick i [−1, 1] (`backgroundRect` med vy i [geometry.js](../../packages/presentation/compositor/geometry.js), som Palma Lounges `cameraTravel`): högst räckvidden av bredden (i mobil visas bildens sidor), 5,5 % av höjden och aldrig så långt att spelbildens kant blir tom. Panoreringen är en kamera över hela scenen: bord, dealer, detaljer, kort och platser flyttas med bakgrunden (`sceneShift`), lika långt utan djup och annars panoreringens djup av bakgrundens förflyttning (v56, nedan). De står kvar i dealerns ram, så landningar och mätningar är oförändrade, och platserna och korten följer med genom CSS-variablerna `--scene-pan-x` och `--scene-pan-y`. Bara bakgrunden är förstorad, också i vila: dess överskott är ytan att dra fram, medan bordet behåller sin marginal och ingen reling klipps i vila. Bottenkontrollerna står still, och zonernas effekter följer bilden eftersom de ritas i bakgrundens egna pixlar. I spelet ([background-pan.mjs](../../packages/presentation/runtime/background-pan.mjs)) dras scenen med pekare eller finger efter en tröskel på 8 px från en yta utan kontroller, också från filten, vänster-/högerpil flyttar och Home centrerar när den sammansatta filmen har fokus. Dragningen blir tyngre mot kanten i stället för att ta stopp, och vid släpp fjädrar bilden hem direkt med fingrets fart och en liten översväng; ett tryck fångar den på vägen. `recenterMs` 0 låter bilden stanna där den släpptes, annars är det väntetiden efter ett tangenttryck. Med reducerad rörelse rör sig inget av sig självt, men dragning fungerar. Lobbybilden och Admins förhandsvisning visar zoomen i mitten.
 
-**Djup (v56, Jakob 7 november).** `experience.pan` kan bära `depth` (0–1): hur stor del av bakgrundens förflyttning bordsplanet (bord, dealer, detaljer, kort och platser) följer, så att scenen får 2,5D-parallax mot bakgrunden. Utan fältet följer bordsplanet hela vägen som före v56; nya panoreringar i Admin börjar från scenstandardens 0,6 (`BACKGROUND_PAN_DEFAULTS`), och en panorering sparad före v56 får inget djup när den redigeras. Bakgrunden rör sig som förut. En äldre motor nekar hela bakgrundsupplevelsen (exakta nycklar), så Admins readiness kräver v56 före sparning. Videostudions förhandsvisning flyttar bordsplanet på samma sätt ([pan.mjs](../../apps/video-studio/scene/pan.mjs) `scenePanShift`).
+**Panorama (Jakob 7 november).** En bakgrund bredare än 16:9 (till exempel 3840 × 1080) beskärs centrerat i bandets höjd som förut, och blicken flyttar den över hela den extra bredden utöver räckvidden (`panoramaExcess` i geometry.js: bildens bredd utöver 16:9-formen på varje sida, i den förstorade bilden), fortfarande aldrig så långt att spelbildens kant blir tom. Bordsplanet följer bara räckvidden (`backgroundTravel(...).lookAround` i `sceneShift`), så omgivningen sveper bakom ett bord som står kvar; en 16:9- eller 4:3-bild har ingen extra bredd och rör sig exakt som förut. Återfjädringen räknas i blick, så sidledes går fjädern och släppfartens tak i tid sträckt med kvadratroten av räckvidden genom det en 16:9-bild rör sig (`stretchOf` i background-pan.mjs, högst 3; kompositionens `travelPixels` lämnar `lookAround`): ett panorama glider hem i stället för att svepa, medan höjden, en 16:9-bild och videostudions panorering fjädrar som förut. Admin godtar bakgrundsbilder i minst 1920 × 1080 oavsett bredd (`backgroundFitsBand` i scene-standard.mjs; samma regel ger scenens och materialets märke och spelarens bakgrundsval i `appearance-options.mjs`) och märker mindre bilder *Avviker: för liten (minst 1920 × 1080)*. Panoreringen är scenens `experience.pan`, bunden till den valda bakgrunden: ett panorama utan den visas stilla i mitten. Ingen kapabilitet: inget lagras, och en äldre motor visar samma panorama med räckvidden ensam.
+
+**Djup (v56, Jakob 7 november).** `experience.pan` kan bära `depth` (0–1): hur stor del av bakgrundens förflyttning bordsplanet (bord, dealer, detaljer, kort och platser) följer, så att scenen får 2,5D-parallax mot bakgrunden. Utan fältet följer bordsplanet hela vägen som före v56; nya panoreringar i Admin börjar från scenstandardens 0,6 (`BACKGROUND_PAN_DEFAULTS`), och en panorering sparad före v56 får inget djup när den redigeras. Bakgrunden rör sig som förut. En äldre motor nekar hela bakgrundsupplevelsen (exakta nycklar), så Admins readiness kräver v56 före sparning. Videostudions förhandsvisning flyttar bordsplanet på samma sätt ([pan.mjs](../../apps/studio/scene/pan.mjs) `scenePanShift`).
 
 **Scenram och scenstandard (Jakob 7 november).** [scene-standard.mjs](../../packages/presentation/contracts/scene-standard.mjs) (`SCENE_STANDARD`, utan beroenden) samlar scenramen, tomzonen bakom dealern (`wall`, i bandets px; /snabbs `VAGG_BAKOM_DEALERN`), boden, djupen, panoreringens förval och kontaktskuggan; bord, kontur och detaljernas platser är Bordsstandarden. Standardbakgrunden är 1920 × 1440 (4:3): dess nedre 1920 × 1080 är 16:9-bandet där bord, dealer, detaljer och kort står exakt som förut, ankrat i underkant, och de övre 360 raderna är rum ovanför dealern. Ett fönster högre än 16:9 visar så mycket av rummet som ryms (`sceneHeadroom` i [geometry.js](../../packages/presentation/compositor/geometry.js): 3:2 ger 200, 4:3 och högre alla 360; i mobil upp till 640) i stället för svarta band, och ett bredare fönster får band på sidorna som förut. Spelbilden blir då högre (`scene.headroom`), bandet och alla uppmätta platser behåller sina koordinater under rummet, och platserna följer genom samma projektion. En 16:9-bakgrund har inget rum och ritas exakt som förut, utan ompublicering; en bild med annan form än 4:3 behåller sin centrering. Helscensklipp (Dealer kommer in / går ut) är 16:9 och visas utan rum. Boden målas in i bakgrundsbilden och är ingen egen lagerroll; parallaxen ligger mellan bakgrunden (med boden) och bordsplanet. /snabb mäter en 4:3-bakgrund på dess band.
 
@@ -490,8 +495,8 @@ profilen tillsammans med exakt V3-metadata. Vid omkodad produktionsbild används
 den återbundna `background-production-<sha12>.json` och motsvarande sidecar,
 inte originalbildens profil. Tekniskt giltig import innebär inget mediegodkännande.
 
-En AI-bakgrundsloop ([ai-motion-loop.mjs](../../apps/studio/lib/ai-motion-loop.mjs),
-`POST /studio/api/layer-assets/motion-loop`) beställs från en bakgrundsbild i
+En AI-bakgrundsloop ([ai-motion-loop.mjs](../../apps/admin/lib/ai-motion-loop.mjs),
+`POST /admin-app/api/layer-assets/motion-loop`) beställs från en bakgrundsbild i
 biblioteket och registreras med samma prepare/Blob/commit som en importerad
 rörelsefil. Beställningen svarar med en signerad biljett som binder jobbet till
 bakgrundens exakta bytes, zonen, personen och scopet; hämtningen tar bara emot
@@ -508,7 +513,7 @@ Ett klipp med ljudspår eller fel bildformat registreras inte.
 Vercel (Admin) och Render (spelmotorn) uppdateras vid olika tidpunkter, och spelmotorns läsare är strikta: ett okänt fält i ett dokument eller en publicerad version gör att hela dokumentet nekas. Därför annonserar spelmotorn vilka format den läser (`packages/presentation/capability-contract.mjs`), och Admin skriver ett nytt fält först när kapabiliteten finns.
 
 - Förhandling sker med headern `X-Presentation-Capability-Version` (v1–v56). Utan header svarar endpointen med v2. En felaktig eller okänd version väljer aldrig tyst en annan.
-- Admins readiness (`apps/studio/lib/presentation-runtime-readiness.mjs`) kontrollerar kravet före SQL och igen under transaktionen; den gör inga provideranrop under SQL-lås och höjer inte generella startkrav.
+- Admins readiness (`apps/admin/lib/presentation-runtime-readiness.mjs`) kontrollerar kravet före SQL och igen under transaktionen; den gör inga provideranrop under SQL-lås och höjer inte generella startkrav.
 - Deploya kompatibla läsare före nya skrivningar. En äldre release som inte läser ett lagrat format är ingen giltig rollback när sådana poster eller publicerade versioner finns; då måste fältet först tas bort ur lagringen.
 
 | Version | Nytt format |
@@ -639,7 +644,7 @@ hittar basloopen (`ownDealerIdle`) och syskonen, mäter ett klipp i taget
 (`studio_clip_fit_busy` annars) och svarar med `sourceFit`, segment, lånade
 rutor och varningar utan att skriva något. Admin sparar passningen med den
 vanliga klassningsskrivningen (CAS på klippets revision,
-`apps/studio/client/admin/lib/clip-fit.mjs`), direkt efter uppladdning i
+`apps/admin/client/admin/lib/clip-fit.mjs`), direkt efter uppladdning i
 kartan och i intaget, med *Mät om passning* per klipp och *Mät passningar* /
 *Mät om alla* per dealer (`clip-fit.tsx`). Speltiden mäts först om den saknas.
 
@@ -690,7 +695,7 @@ Frysta spelkonfigurationer ändras inte och fysisk mediestädning kan vänta.
 
 Standardmaterialvalet (`standardAppearance`) lagras som `operatorId`, `roomId`, `packageRevision`, `configVersion`
 och `presentationLaneId` i det befintliga projektdokumentet. Ingen mediedefinition
-kopieras dit. `GET /studio/api/admin/standard-appearance?operatorId=…&roomId=…`
+kopieras dit. `GET /admin-app/api/admin/standard-appearance?operatorId=…&roomId=…`
 kontrollerar källan och lämnar `reference`, `expectedRevision`, `previewToken` och
 `writeReady`. `POST` med de tre första fälten kontrollerar samma underlag igen under
 scope- och bolagslåset; vanlig projekt-PUT får inte ändra referensen.
@@ -760,7 +765,7 @@ Gränsen som gäller för en publicering är den lägsta av motorns och lagringe
 
 - **Motorn** läser kuvert upp till 122 880 tecken (`PRESENTATION_PACKAGE_LIMIT` i `packages/presentation/contracts/presentation-package-size.mjs`; `isExtendedPresentationEnvelope` och `decodePresentationPackage`) och annonserar det som `packageLimit: 122880` i kapabilitet v50; sedan v51 läser den 262 144 (nedan). Gamla publicerade versioner läses som förut. En motor utan v50 svarar 406 och läser högst 30 720 tecken.
 - **Lagringen** ger 30 720 tecken med bara 020 och 122 880 med 026 (ovan).
-- **Admin** (`apps/studio/lib/presentation-runtime-readiness.mjs`) mäter kandidatens verkliga kuvert före SQL. Över 30 720 tecken begärs v50; utan annonsen (406) gäller 30 720 som tidigare, och med annonsen den lägsta av `packageLimit` och lagringens gräns (`presentationStorage` i `apps/studio/lib/studio-native-runtime.mjs`). Ryms kuvertet inte blir svaret 413 med den gräns som gäller i `details.limit`, innan någon transaktion börjar. Det gäller spelbordets publicering (förhandsvisningens hinder och publiceringen), Admin-API:ts publiceringar och Nytt spelbord. Under SQL kontrollerar skrivaren lagringen igen.
+- **Admin** (`apps/admin/lib/presentation-runtime-readiness.mjs`) mäter kandidatens verkliga kuvert före SQL. Över 30 720 tecken begärs v50; utan annonsen (406) gäller 30 720 som tidigare, och med annonsen den lägsta av `packageLimit` och lagringens gräns (`presentationStorage` i `apps/admin/lib/studio-native-runtime.mjs`). Ryms kuvertet inte blir svaret 413 med den gräns som gäller i `details.limit`, innan någon transaktion börjar. Det gäller spelbordets publicering (förhandsvisningens hinder och publiceringen), Admin-API:ts publiceringar och Nytt spelbord. Under SQL kontrollerar skrivaren lagringen igen.
 - **Skrivarna** har två gränser som hör ihop: kuvertet och hela `branding`. De är antingen de gamla (30 720 tecken och 32 768 byte) eller de stora (122 880 och 131 072), och de stora gäller bara när motorn annonserar v50 och lagringen har 026; `branding` blir aldrig större än lagringen tillåter. Utan annat besked gäller de gamla (`encodePresentationPackage`, `withPackagePresentation`). En verifierad readiness-transaktion skriver mot sina förhandlade gränser. En förberedelse (förhandsvisning, Admin-API:t, Nytt spelbord) körs först mot de gamla utan att fråga motorn; bara när kuvertet inte rymdes där, med eller utan bolagets material, läses gränserna som gäller och förberedelsen körs om en gång (`prepareWithinPackageLimit`). Utan v50 eller 026 släpps därför bolagets material som inte ryms med varningen `operator_material_package_full`, som tidigare, i stället för att publiceringen nekas. Ett publicerat paket över de gamla gränserna kan bara ha skrivits med v50 och 026, så det skrivs om med de stora gränserna var det än sker (`presentationRewriteLimits`): dealer- och scenpensionering, materialets papperskorg och bolagets egen publicering nekar det aldrig för en storlek det redan har. Motorn och lagringen kontrolleras ändå före och under SQL.
 
 Utrullningen följer *tolerant kod först*: den driftsatta koden nekar en okänd version i Studio-ledgern (`planStudioMigrations` vid start, i både Admin och motorn) och kräver exakt 020:s CHECK-text. Därför appliceras 026 först när koden som känner den kör överallt:
@@ -805,7 +810,7 @@ Spelinställningar (`room game config`, `packages/presentation/contracts/room-ga
 
 Tiderna är fasta: 20 s för insatser och 15 s per beslut.
 
-Flödet (`apps/studio/lib/rooms/room-game-config-api.mjs`, `GET`/`POST /studio/api/admin/room-game-config`):
+Flödet (`apps/admin/lib/rooms/room-game-config-api.mjs`, `GET`/`POST /admin-app/api/admin/room-game-config`):
 
 1. **Utkast.** `save-draft` sparar `{roomId, operatorId, revision: 'room-config-<uuid>', basePackageRevision, gameConfig}` i administrationsdokumentets `roomGameConfigs` (kräver v23) med revisionskontroll mot både dokument och publicerad version.
 2. **Materialprov.** Servern härleder materialet ur den publicerade versionen, inte ur Admins begäran: `{revision, dealerId, language, leadMs, cardMs, media: [{id, sha256}], film?}`. Varje medieport måste finnas fryst i den publicerade versionen för rätt dealer, vara oförändrad i registret, inte arkiverad eller raderad, och en talad replik måste ha godkänd tagning för rätt språk och replik. Saknat material blockerar publiceringen med en namngiven orsak (`native_material_*`), aldrig med fixturtider eller ett annat språk. Talfria native-v2-planer med film, till exempel Hit och Split, får serverns sluttid från den exakt valda filmkedjan: hela bildrutor i naturlig hastighet, valda skotransitioner, öppningsmarginal och mellanrum. En talfri turväxling utan film, som Stand till nästa hand, öppnar nästa beslut direkt med hela beslutsfönstret. Planer med tal räknas efter innehållet, se **Planens tidsbudget** nedan. Redan committade planer behåller sina lagrade sluttider även vid återanslutning.
@@ -897,14 +902,14 @@ Canvasen ritar det fönstret visar, aldrig under 1280 px på långsidan och aldr
 Grönnyckelns mörkergolv är G 0,18–0,32 (46–82 av 255). Under det nycklas inget bort, hur grönt det än är, eftersom
 genererad video tonar mörka kläder och metall grönt (Orbits midja, RGB 12/27/10), medan skärmen ligger över G 131.
 Samma golv står i kompositören, dess CPU-reserv, `keyAlpha`, `keyGreenPixels`, lobbyns filtergraf och
-videostudions `DealerLayer`. Snabblägets mätskript räknar kvar med det gamla golvet och är därför strängare.
+Studios `DealerLayer` (`apps/studio/scene/DealerLayer.tsx`). Snabblägets mätskript räknar kvar med det gamla golvet och är därför strängare.
 
 ### Klipp, vila och tal
 
 Grundloopen läses ur vald dealers `dealerIdlePolicies`; en global gammal Astrid-policy används inte som reserv. Publicerade versioner behåller sina egna policyer och exakta medieposter. Det proaktiva talinitiativet är pensionerat och vägarna `/api/probe*` är borttagna. Spelarens kamera, mikrofon och transkribering är borttagna (Jakobs beslut 2026-11-05): `/chat` nekar fältet `observation` med `410 observation_retired`. Generisk chatt, faktaminnet och partnerhändelser har egna levande konsumenter.
 
 - **Grundloop och vila.** Varje dealer har en grundloop och kan ha beteendeklipp i vila (`idlePolicy`, högst 30 beteenden). Grundloopen (`base[0]`, standardvilan) andas bara: bröstet rör sig och händerna ligger stilla (Jakobs beslut 2026-11-05). Klipp som rör händerna, kliar sig, blinkar, blickar eller reagerar är beteenden i `variants[]` och blir aldrig standard; samma klipp kan inte stå i båda (`validateIdlePolicy`). Grundloopen är också källan till lobbymedia och ramen för klippassningen. Klipp spelas hela till faktisk slutbild. Nästa viloklipp väljs och förbereds i ett dolt element medan klippet spelar (`upcoming()` i vilostyrningen, `prepareIdleClip` i spelaren); bytet sker på sista visade rutan när elementet kan spela vidare, annars efter `ended` som förut. Ett förberett givsteg går före och frigör viloelementet, så högst ett dolt element avkodar bredvid filmen. Ett godkänt OpenClaw- eller regelförslag hämtas och verifieras när det godkänns och förbereds som nästa klipp. Solobordets paketläsning för nästa viloklipp görs medan det föregående spelar, en gång per klipp. Valfri `rotation.clips` (v28) beskriver varje klipp med `from`/`to` (`rest`/`clasped`), fas (`any`/`bets`/`decide`), vikt och lugn eller huvudrörelse. Fasbyte eller färdigt tal tvingar utgång till standardklippet för talets bildbevis. Avbrott för osynlig flik återupptar samma klipp och senast presenterade medietid. Återställning i Admin: **Återgå till enbart basklippet**, spara och publicera; originalen behålls. Ett klipp i sekvensen som börjar och slutar i vila kan dessutom ha `use` `openclaw` eller `rules` (v32): det ingår i sekvensen som förut och kan föreslås av OpenClaw eller en spelregel. Förslaget spelas en gång vid nästa klippgräns i vila och sekvensen fortsätter sedan; det gäller högst 30 s, högst ett föreslaget klipp efter tur eller resultat startar per minut (ett klipp spelaren bett om i chatten har en egen spärr på 15 s mellan chattklipp), samma klipp högst var 30:e sekund, i spelarens beslut bara lugna klipp, aldrig samma klipp två gånger i rad och en huvudrörelse först fyra klipp efter den förra (`packages/presentation/runtime/idle-rotation.mjs`).
-- **Vilosekvens per dealer.** `apps/studio/lib/idle-rotation-sources/<dealer>-<ref>.json` fryser Kevins urval för en dealer vid en exakt ref: Git-blob, SHA-256, byteantal, bildrutor, fas, pose, vikt, huvudrörelse och lugn per klipp. I dag gäller `kevin@de31659c`: PAOW 21 klipp (utan `andasb`, `rakrygg6101` och `plattaxlar5101`, som Kevin valde bort 27 oktober) och Dragan 16 H3-klipp, varav sex med knäppta händer i insatsfasen och två i spelarens beslut; alla 39 bilder vid 24 fps. `apps/studio/lib/idle-rotation-sources.mjs` validerar källan och binder Admins valda delmängd till registrerade original med exakt SHA-256, byteantal, ägare och viloklassificering; befintliga UUID återanvänds. Basklippet `andas` ingår alltid, knäppta händer kräver både in- och utgång, och ett valt original som saknas namnges och spärrar kopplingen tills det laddats upp eller valts bort. Kevins `once` (Dragans `blickhoger` högst en gång per viloperiod) finns inte i main; klippet är markerat som huvudrörelse, så minst fyra andra klipp spelas mellan två blickar. Spelbordets **Publicera PAOWs viloklipp** (`refresh-dealer-idle`) fryser PAOWs policy och medieposter utan att ersätta den publicerade versionens övriga innehåll; andra dealers vilosekvens publiceras med bolagets version.
+- **Vilosekvens per dealer.** `apps/admin/lib/idle-rotation-sources/<dealer>-<ref>.json` fryser Kevins urval för en dealer vid en exakt ref: Git-blob, SHA-256, byteantal, bildrutor, fas, pose, vikt, huvudrörelse och lugn per klipp. I dag gäller `kevin@de31659c`: PAOW 21 klipp (utan `andasb`, `rakrygg6101` och `plattaxlar5101`, som Kevin valde bort 27 oktober) och Dragan 16 H3-klipp, varav sex med knäppta händer i insatsfasen och två i spelarens beslut; alla 39 bilder vid 24 fps. `apps/admin/lib/idle-rotation-sources.mjs` validerar källan och binder Admins valda delmängd till registrerade original med exakt SHA-256, byteantal, ägare och viloklassificering; befintliga UUID återanvänds. Basklippet `andas` ingår alltid, knäppta händer kräver både in- och utgång, och ett valt original som saknas namnges och spärrar kopplingen tills det laddats upp eller valts bort. Kevins `once` (Dragans `blickhoger` högst en gång per viloperiod) finns inte i main; klippet är markerat som huvudrörelse, så minst fyra andra klipp spelas mellan två blickar. Spelbordets **Publicera PAOWs viloklipp** (`refresh-dealer-idle`) fryser PAOWs policy och medieposter utan att ersätta den publicerade versionens övriga innehåll; andra dealers vilosekvens publiceras med bolagets version.
 - **Filmad utdelning.** `services/game/presentation/filmed-deal-selection.mjs` väljer den registrerade filmprofilens SHA-bundna tagningar för rätt box. Vid ett publicerat spelbord kommer både valen och filmhasharna från den publicerade versionen, så en klippändring måste publiceras. Planeraren lägger Till skon före en REDO-start och Från skon efter ett REDO-slut vid filmsekvensens gränser; utan sparad övergång behålls profilens tidigare tagningar. Bara kortfilmen får kortspårets callbacks, och avbrott stoppar hela kedjan.
 - **Talade repliker.** Inspelade repliker spelas från sin exakta MP4 med inbäddat ljud. Ett talpaket får förberedas under utdelning men spelas först efter en faktiskt renderad vila; en ny utdelning avbryter pågående tal. Sena chatt- eller vilocallbacks får inte avbryta en ny utdelning.
 - **Urval.** `packages/presentation/server/selection.mjs` väljer exakt familj och tillåten variant med samma triggers, regler och slump i Studio och spelmotorn. OpenClaw-rådgivning får bara föreslå redan tillåtna klipp; skuggläget spelar aldrig förslaget. Automatik ändrar aldrig spelhandlingen eller utdelningspositionen. Vilans OpenClaw-förslag utlöses av chatt eller, på delat bord, av spelhändelsen: när miljöns vila är `active` eller `shadow` frågar POST select vid tur och resultat OpenClaw om en tyst vilareaktion (`sourceRef.kind: 'game-event'`, `packages/presentation/server/idle-advice.mjs`). Händelsen namnges `turn`, `blackjack`, `dealer-bust`, `win-big` (nettovinst minst 3:2 på hela insatsen; jämn vinst är `win-small`), `win-small`, `push` eller `lose`; Director ser bara den publika händelsen och klassen, aldrig belopp. Ett svar per spelbord och händelse delas av alla spelare vid bordet (ett Director-anrop), och 30 s-gränsen räknas från planens publicering. Enspelarbord skickar ingen sådan fråga. Svaret `idleAdvice` spelas en gång i `active`; `shadow` loggas (`idle_game_event_advice`) men spelas aldrig, och övriga lägen frågar inte. Spelare som kommer eller går är ingen sådan händelse ännu.
@@ -992,9 +997,9 @@ Roulettens samma bild-URL går via Vercels externa rewrite och Renders privata i
 
 Posekedjan VILA/REDO (v22) är authoringmetadata på `deal.*`, `reveal.*` och `transition.shoe`: `-i`/`in` sätter starten till VILA, `-v`/`-u`/`ut` slutet, `-iv`/`-iu` båda; till skon är VILA → REDO och från skon REDO → VILA. Spelarens filmade utdelning läser fortfarande den verifierade profilens tagningar, inte dessa fält.
 
-Samma poser gör inte `-u` till `-v`. I Kevins material för plats 1–7 och dealerns öppna kort är `-u` grundtagningen med en påbyggd återgång till VILA (60–66 bildrutor mot grundtagningens 39), medan `-v` är en egen filmad tagning på 39 bildrutor med eget rörelseförlopp, eget kortspår (`<plats>v`) och egna landningsrutor; `-iu` och `-iv` skiljer sig på samma sätt (`poseMetadata.frames` i `apps/studio/lib/dealers/dealer-import-kevin-source*.json`, `track` och `landFrame` i profilerna). De filmade profilerna i `packages/presentation/contracts/filmed-profiles/` har därför bara `base`, `i`, `v` och `iv` för plats 1–7 och dealerns öppna kort, plus `hole:base`, `hole:i` och `flip:base`. `planFilmedDealSequence` byter `u` mot `v` när profilen har en v-tagning för platsen och binder varje steg till tagningens exakta SHA-256, och **Koppla hela givbanken** binder bara profilens tagningar. Den filmade utdelningen spelar alltså aldrig `-u` eller `-iu`. Ladda inte upp dem: importkällorna (`apps/studio/lib/dealers/dealer-import-sources.mjs`) märker dem bara som förladdning och reserv i Kevins egen klient, och för `hole` och `flip` är de samma bytes som filen utan suffix respektive `-i`.
+Samma poser gör inte `-u` till `-v`. I Kevins material för plats 1–7 och dealerns öppna kort är `-u` grundtagningen med en påbyggd återgång till VILA (60–66 bildrutor mot grundtagningens 39), medan `-v` är en egen filmad tagning på 39 bildrutor med eget rörelseförlopp, eget kortspår (`<plats>v`) och egna landningsrutor; `-iu` och `-iv` skiljer sig på samma sätt (`poseMetadata.frames` i `apps/admin/lib/dealers/dealer-import-kevin-source*.json`, `track` och `landFrame` i profilerna). De filmade profilerna i `packages/presentation/contracts/filmed-profiles/` har därför bara `base`, `i`, `v` och `iv` för plats 1–7 och dealerns öppna kort, plus `hole:base`, `hole:i` och `flip:base`. `planFilmedDealSequence` byter `u` mot `v` när profilen har en v-tagning för platsen och binder varje steg till tagningens exakta SHA-256, och **Koppla hela givbanken** binder bara profilens tagningar. Den filmade utdelningen spelar alltså aldrig `-u` eller `-iu`. Ladda inte upp dem: importkällorna (`apps/admin/lib/dealers/dealer-import-sources.mjs`) märker dem bara som förladdning och reserv i Kevins egen klient, och för `hole` och `flip` är de samma bytes som filen utan suffix respektive `-i`.
 
-Importassistenten på `/admin/clips?tool=import` registrerar högst 30 MP4/WebM-filer per gång som alternativ för en redan registrerad dealer; ingen standard, grundloop, miljö eller publicering byts automatiskt. Frysta Kevin-källor (`apps/studio/lib/dealers/dealer-import-sources.mjs`) ger fack, poskedja, språk och tagning med hög konfidens när filnamn och storlek matchar exakt. Rådgivaren (`/studio/api/dealers/import-proposal`, N1-session) får bara en begränsad projektion av dealer- och fackkatalogen; servern väljer modell, och svaret är råd, aldrig en sparad ändring. Se [ENVIRONMENT-VARIABLES](../operations/ENVIRONMENT-VARIABLES.md) för modellinställningarna.
+Importassistenten på `/admin/clips?tool=import` registrerar högst 30 MP4/WebM-filer per gång som alternativ för en redan registrerad dealer; ingen standard, grundloop, miljö eller publicering byts automatiskt. Frysta Kevin-källor (`apps/admin/lib/dealers/dealer-import-sources.mjs`) ger fack, poskedja, språk och tagning med hög konfidens när filnamn och storlek matchar exakt. Rådgivaren (`/admin-app/api/dealers/import-proposal`, N1-session) får bara en begränsad projektion av dealer- och fackkatalogen; servern väljer modell, och svaret är råd, aldrig en sparad ändring. Se [ENVIRONMENT-VARIABLES](../operations/ENVIRONMENT-VARIABLES.md) för modellinställningarna.
 
 ### Standard för exporterade dealerklipp
 
@@ -1016,7 +1021,7 @@ OpenClaw får fortsatt föreslå valbara uttrycks-, vilo- och talvarianter genom
 
 ## Livscykel
 
-- Arkivering av ett spelbord påverkar bara den spelbara ingången; dealer, miljö och delade filer raderas inte. Ett återställt bolag öppnar inga spelbord, och ett återställt spelbord blir `pending` tills det öppnas uttryckligen (`apps/studio/lib/resource-lifecycle-api.mjs`).
+- Arkivering av ett spelbord påverkar bara den spelbara ingången; dealer, miljö och delade filer raderas inte. Ett återställt bolag öppnar inga spelbord, och ett återställt spelbord blir `pending` tills det öppnas uttryckligen (`apps/admin/lib/resource-lifecycle-api.mjs`).
 - Dealer- och materialpapperskorgen kopplar loss levande val atomiskt. Frysta spelbord och historik behöver inte låsas upp. Återställning återöppnar inga spelbord eller betald talgenerering.
 - Permanent radering tar bort produktvalet direkt och köar exakt fysisk städning. Andra scopes och pågående byteägare kan skjuta upp filstädningen; Admin visar detta och återkontrollerar automatiskt. Historik, auth och spelutfall ändras inte.
 - Livscykeländringar som rör publicerade versioner kontrollerar versionernas faktiska fält mot runtimekapabiliteten före SQL och igen under låset.
@@ -1044,4 +1049,4 @@ Dealerpostens privata `speechProfile` (v2) sparar röstleverantör, `voiceId`, `
 
 `packages/presentation/contracts/moving-drift/moving-drift.mjs` definierar kommandot `expectedRevision`, `commandId`, `mode` (`off | saving | warm`), `profileId` (för saving och warm) och `durationSeconds` (bara warm: 1 800, 7 200 eller 86 400). Servern bestämmer sluttiden; klienten anger aldrig endpoint, pris, budget eller workerstatus. `services/game/speech/moving/moving-drift-controller.mjs` ger serverklocka, revision, önskat läge, observerad status, profil, release- och bankberedskap och skälkod; saknad eller gammal observation ger `unknown`. `nextAction` är en intern plan, aldrig ett kvitto. Lagringen (`services/game/speech/moving/postgres-moving-drift.mjs`, Studio-migrering 016 och 017) använder databasklockan och en rad per miljö med ett läge per dealer (`state.dealers.<dealerId>`). Varje dealer har en egen profil och endpoint, en egen executor och en egen bank; en dealers Av tömmer bara den dealerns försök och sessioner. Journalen tillåter fortfarande en öppen GPU-session åt gången i miljön.
 
-Admin registrerar `GET`/`POST /studio/api/admin/moving-drift` bakom N1, färsk session, exakt origin och CSRF. 200 bekräftar önskat läge, aldrig genomförd GPU-drift; konflikter ger 409 och saknad migrering 503. API:t är avstängt utan serverns opt-in och profilkonfiguration enligt [ENVIRONMENT-VARIABLES](../operations/ENVIRONMENT-VARIABLES.md#driftväljarens-api). Första runtimeetappen tillåter Av och Sparläge på en befintlig verifierad min0/max1-endpoint; varm drift och profilbyte är spärrade. Av kräver nekad antagning, färsk observerad Av, noll aktiva workers och öppna sessioner. Nekanden loggas som `moving_drift_guard_rejected` och läsvarvens tidsklass som `moving_drift_readback_timing` (`services/game/moving-drift-diagnostics.mjs`), utan token, UUID, hashar, URL:er eller råfel.
+Admin registrerar `GET`/`POST /admin-app/api/admin/moving-drift` bakom N1, färsk session, exakt origin och CSRF. 200 bekräftar önskat läge, aldrig genomförd GPU-drift; konflikter ger 409 och saknad migrering 503. API:t är avstängt utan serverns opt-in och profilkonfiguration enligt [ENVIRONMENT-VARIABLES](../operations/ENVIRONMENT-VARIABLES.md#driftväljarens-api). Första runtimeetappen tillåter Av och Sparläge på en befintlig verifierad min0/max1-endpoint; varm drift och profilbyte är spärrade. Av kräver nekad antagning, färsk observerad Av, noll aktiva workers och öppna sessioner. Nekanden loggas som `moving_drift_guard_rejected` och läsvarvens tidsklass som `moving_drift_readback_timing` (`services/game/moving-drift-diagnostics.mjs`), utan token, UUID, hashar, URL:er eller råfel.

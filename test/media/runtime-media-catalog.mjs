@@ -5,7 +5,7 @@ import {join,resolve,dirname} from 'node:path';
 import {tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {buildRuntimeMediaCatalog} from '../../tools/build-runtime-media-catalog.mjs';
-import {createStudioMediaRuntime} from '../../apps/studio/lib/studio-media-runtime.mjs';
+import {createStudioMediaRuntime} from '../../apps/admin/lib/studio-media-runtime.mjs';
 import {createRegisteredDealerIdle} from '../../packages/presentation/server/registered-dealer-idle.mjs';
 import {createStudioMemoryPool} from '../fixtures/studio-memory-pool.mjs';
 import {readRuntimeCatalogFixture} from '../fixtures/runtime-media-catalog.mjs';
@@ -131,7 +131,7 @@ test('the committed site rows are exactly the lobby, web and roulette media a li
  const requested=new Set(['/about/scout-lounge.png','/about/scout-lounge.mp4','/videos/ai-casino-demo.mp4','/videos/fantasy-card.mp4']
   .map(url=>webMediaPath(url).slice('/media/'.length)));
  // The lobby addresses its artwork as …/_assets/lobby/{images|videos}/… (literal or via an assets base).
- const lobbySources=tracked('apps/studio/client/lobby').filter(path=>/\.(?:tsx?|mjs)$/.test(path)&&!/\.test\.|\.d\.mts$/.test(path));
+ const lobbySources=tracked('apps/admin/client/lobby').filter(path=>/\.(?:tsx?|mjs)$/.test(path)&&!/\.test\.|\.d\.mts$/.test(path));
  for(const path of lobbySources)for(const match of (await readFile(join(source,path),'utf8')).matchAll(/(?<=['"`/}])((?:images|videos)\/(?:[\w-]+\/)*[\w-]+\.(?:png|jpe?g|webp|mp4))(?=['"`])/g))
   requested.add('site/runtime/lobby/'+match[1]);
  for(const path of tracked('services/game').filter(path=>/\.m?js$/.test(path)&&!path.includes('/public/vendor/')))

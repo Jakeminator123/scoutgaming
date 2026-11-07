@@ -1,4 +1,4 @@
-import {cloudPresentationFixture} from '../../apps/studio/test/fixtures/cloud-presentation.mjs';
+import {cloudPresentationFixture} from '../../apps/admin/test/fixtures/cloud-presentation.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, randomBytes, scryptSync } from 'node:crypto';
@@ -9,9 +9,9 @@ import { createOperatorStore } from '../../packages/operators/server/operator-st
 import { createStudioRepository } from '../../packages/studio-registry/server/document-repository.mjs';
 import { canonicalStudioJson } from '../../packages/studio-registry/server/document-contract.mjs';
 import { publicEditableBranding } from '../../packages/operators/contracts/branding.mjs';
-import { handlePartnerAuth } from '../../apps/studio/lib/partner-session.mjs';
-import { STANDARD_OPERATOR_ROLES } from '../../apps/studio/lib/operator-admin-api.mjs';
-import { createOperatorJournal } from '../../apps/studio/lib/operator-journal.mjs';
+import { handlePartnerAuth } from '../../apps/admin/lib/partner-session.mjs';
+import { STANDARD_OPERATOR_ROLES } from '../../apps/admin/lib/operator-admin-api.mjs';
+import { createOperatorJournal } from '../../apps/admin/lib/operator-journal.mjs';
 import { createFrozenDealerContextReader } from '../../packages/presentation/server/frozen-dealer-presentation.mjs';
 import { createGameEntrySelector } from '../../packages/presentation/server/game-entry-selector.mjs';
 import { createOperatorAppearanceApi } from '../../services/game/operators/operator-appearance-api.mjs';
@@ -128,7 +128,7 @@ export async function runPartnerBrandingPostgresChecks({ operatorPool, authPool,
   await store.upsertMembership({ actor: 'fixture', operatorId: 'draft-south', userId: '245', roleId: 'partner-admin', status: 'active' });
   const auth = createPostgresStore({ pool: authPool });
   let config = { pool: operatorPool, scope, boDb: auth.boDb, gameDb: auth.db, allowedOrigins: [origin, 'https://n2-branding-lab.example.invalid'],
-    publicHosts: [host, 'n2-branding-lab.example.invalid'], apiBase: '/studio/api/admin', authBase: '/studio/api/auth', publicOrigin: origin,
+    publicHosts: [host, 'n2-branding-lab.example.invalid'], apiBase: '/admin-app/api/admin', authBase: '/admin-app/api/auth', publicOrigin: origin,
     rateLimit: async () => true, clientAddress: () => '192.0.2.2', journal: createOperatorJournal({ log: () => {} }),
     readAdministration: async () => ({ revision: 'qa-administration-1', value: structuredClone(fixture.administration) }),
     readProject: () => assert.fail('draft API must validate the frozen package, not a mutable project'),
@@ -143,7 +143,7 @@ export async function runPartnerBrandingPostgresChecks({ operatorPool, authPool,
       return Response.json(presentationCapabilitiesForVersion(version));
     },
   };
-  const request = (path, { cookie, body } = {}) => new Request(`${origin}/studio/api/partner/${path}`, {
+  const request = (path, { cookie, body } = {}) => new Request(`${origin}/admin-app/api/partner/${path}`, {
     method: body ? 'POST' : 'GET', headers: { host, origin, 'sec-fetch-site': 'same-origin', ...(cookie ? { cookie } : {}),
       ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}),
   });

@@ -57,7 +57,7 @@ test('Chrome: a new player creates an account on the sign-in page and lands on t
     return { id };
   }, null, { playerAccounts: true });
   const page = decorateGameEntryHtml(await readFile(new URL('blackjack-entry.html', publicRoot), 'utf8'))
-    .replace('<script src="/studio/assistant-widget.js" defer></script>', '');
+    .replace('<script src="/admin-app/assistant-widget.js" defer></script>', '');
   const registrations = [], unexpected = [];
   const server = createServer(async (req, res) => {
     try {

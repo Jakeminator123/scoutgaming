@@ -150,7 +150,7 @@ export function republishLines(result) {
 }
 
 const createPool = connectionString => {
-  const { Pool } = createRequire(new URL('../apps/studio/package.json', import.meta.url))('@neondatabase/serverless');
+  const { Pool } = createRequire(new URL('../apps/admin/package.json', import.meta.url))('@neondatabase/serverless');
   return new Pool({ connectionString, max: 1, connectionTimeoutMillis: 10000 });
 };
 

@@ -4,12 +4,12 @@ import {readFileSync, readdirSync} from 'node:fs';
 import {posix} from 'node:path';
 import {spawnSync} from 'node:child_process';
 
-// En versionsmatris för hela repot (START-HERE, "Köra och testa"). apps/studio/package.json
+// En versionsmatris för hela repot (START-HERE, "Köra och testa"). apps/admin/package.json
 // är källan: dess Volta-pin väljer Node lokalt (övriga paket ärver den med volta.extends) och i
 // CI (node-version-file), Docker-imagerna pinnar samma patchversion och Vercel kör samma major
-// via engines. Admin-/lobbyklienten i apps/studio/client hör till Studios npm-paket och har
-// inget eget manifest; webben kör samma Next/React/TypeScript/Tailwind som Studio och
-// videostudion samma Next/React/TypeScript och lagringsklienter.
+// via engines. Admin-/lobbyklienten i apps/admin/client hör till Admins npm-paket och har
+// inget eget manifest; webben kör samma Next/React/TypeScript/Tailwind som Admin och
+// Studio (apps/studio) samma Next/React/TypeScript och lagringsklienter.
 const root = new URL('../../', import.meta.url);
 const read = path => readFileSync(new URL(path, root), 'utf8');
 const manifest = path => JSON.parse(read(path));
@@ -23,7 +23,7 @@ const files = (...patterns) => {
 };
 // Paket med namn; services/game/public/card-presentation/package.json anger bara modultyp.
 const packages = () => files('package.json', '*/package.json').filter(path => manifest(path).name);
-const STUDIO = 'apps/studio/package.json', WEB = 'apps/web/package.json', VIDEO = 'apps/video-studio/package.json';
+const STUDIO = 'apps/admin/package.json', WEB = 'apps/web/package.json', VIDEO = 'apps/studio/package.json';
 const studio = manifest(STUDIO), web = manifest(WEB), video = manifest(VIDEO);
 const NODE = studio.volta?.node;
 
@@ -38,17 +38,17 @@ function assertSame(source, sourcePath, target, targetPath, names) {
 test('Admin-klienten byggs ur Studios paket: inget eget manifest eller egen låsfil', () => {
   // Git-pathspecens * matchar även /, så */ täcker undermappar; **/ skulle missa client/package.json.
   assert.deepEqual(files(...['package.json', 'package-lock.json'].flatMap(name =>
-    [`apps/studio/client/${name}`, `apps/studio/client/*/${name}`])), []);
+    [`apps/admin/client/${name}`, `apps/admin/client/*/${name}`])), []);
 });
 
-test('webben kör samma Next, React, TypeScript, esbuild och Tailwind som Studio', () => {
+test('webben kör samma Next, React, TypeScript, esbuild och Tailwind som Admin', () => {
   assertSame(studio, STUDIO, web, WEB,
     ['next', 'react', 'react-dom', '@types/react', '@types/react-dom', '@types/node', 'esbuild', 'typescript',
       'tailwindcss', '@tailwindcss/postcss', 'postcss', 'tw-animate-css']);
 });
 
-test('videostudion kör samma Next, React, TypeScript, Blob, Neon och mediabunny som Studio', () => {
-  // /skapa delar Admins session och lagret i Blob/Neon med Studio.
+test('Studio (apps/studio) kör samma Next, React, TypeScript, Blob, Neon och mediabunny som Admin', () => {
+  // Studio delar Admins session och lagret i Blob/Neon med Admin.
   assertSame(studio, STUDIO, video, VIDEO,
     ['next', 'react', 'react-dom', '@types/react', '@types/react-dom', '@types/node', 'typescript',
       '@vercel/blob', '@neondatabase/serverless', 'mediabunny']);
@@ -87,7 +87,7 @@ test('CI väljer Node ur Studios Volta-pin och ingen annan version', () => {
     assert.equal(steps.length, yaml.match(/uses: actions\/setup-node@/g)?.length ?? 0, `${name}: varje setup-node-steg hittas`);
     for (const step of steps) {
       setups++;
-      assert.match(step, /\n\s+node-version-file: apps\/studio\/package\.json(?:\n|$)/, `${name}: setup-node`);
+      assert.match(step, /\n\s+node-version-file: apps\/admin\/package\.json(?:\n|$)/, `${name}: setup-node`);
     }
   }
   assert.ok(setups > 0);

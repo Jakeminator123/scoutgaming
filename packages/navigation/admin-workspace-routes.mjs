@@ -3,7 +3,7 @@
 // its company, room, dealer, revision and fragment kept. Two pseudo-targets resolve
 // against the query: `dealer:<flik>` opens the dealer's nav, `rooms` the room list or editor.
 // The Studio tools embedded in the navs, and the sections GET /api/admin/workspace/<section>
-// serves for them (apps/studio/lib/admin-workspace-data.mjs): Svarsbibliotek
+// serves for them (apps/admin/lib/admin-workspace-data.mjs): Svarsbibliotek
 // and Dialogtest under Dealers › Röst och persona. They have no pages of their own.
 export const ADMIN_WORKSPACE_TOOLS = Object.freeze({
   replies: Object.freeze({label:'Svarsbibliotek'}),
@@ -69,9 +69,9 @@ const accountTabs=new Set(['spelare','personal']);
 const single=values=>{const distinct=[...new Set(values)];return distinct.length===1&&ID.test(distinct[0])?distinct[0]:null;};
 
 export function adminDocumentHref(value) {
-  if(typeof value!=='string'||!/^\/(?:studio\/)?(?:control|admin)(?:[/?#]|$)/.test(value)||/[\\\r\n]/.test(value))return value;
+  if(typeof value!=='string'||!/^\/(?:admin-app\/)?(?:control|admin)(?:[/?#]|$)/.test(value)||/[\\\r\n]/.test(value))return value;
   const url=new URL(value,'https://workspace.invalid');
-  const path=url.pathname.replace(/^\/studio(?=\/)/,'');
+  const path=url.pathname.replace(/^\/admin-app(?=\/)/,'');
   const control=/^\/control(?:\/|$)/.test(path);
   const section=control?path.replace(/^\/control\/?/,'').replace(/\/$/,''):null;
   const query=url.searchParams,tab=query.get('tab'),view=query.get('view'),panel=query.get('panel'),flik=query.get('flik');

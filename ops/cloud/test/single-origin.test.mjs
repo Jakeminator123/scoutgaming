@@ -68,7 +68,8 @@ test('one-origin router closes Studio and the internal identity check and reject
   const config = validateCloudConfig(env);
   const route = (url, host = new URL(origin).host) => upstreamForRequest({ headers: { host }, method: 'GET', url }, config);
   for (const path of ['/', '/blackjack', '/api/table', '/bo/login.html', '/api/bo/users', '/api/auth/lab/start']) assert.equal(route(path), 4173, path);
-  for (const path of ['/studio', '/studio/openclaw', '/studio/api/project', '/studio/_next/static/example.js']) assert.equal(route(path), null, path);
+  for (const path of ['/studio', '/studio/openclaw', '/studio/api/project', '/studio/_next/static/example.js',
+    '/admin-app', '/admin-app/admin', '/admin-app/api/project', '/admin-app/_next/static/example.js']) assert.equal(route(path), null, path);
   for (const path of ['/api/auth/lab/check', '/api/auth/lab/%63heck', '/%73tudio/api/project', '/STUDIO/api/project', '/studio%2fapi/project', '//external.test/studio']) assert.equal(route(path), null, path);
   for (const host of [new URL(transport).host, 'bo.example.test', 'lab.example.test', `${new URL(origin).host}:443`]) {
     assert.equal(route('/api/table', host), null, host);

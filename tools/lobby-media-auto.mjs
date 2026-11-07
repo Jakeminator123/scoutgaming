@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Lobbymedia för befintliga dealers: listar ett bolags dealers och var deras lobbymedia står, och skapar de saknade
-// ur grundloopen med --apply. Allt går genom Admins automatiska väg (POST /studio/api/dealers/lobby-media/auto,
-// apps/studio/lib/dealers/dealer-lobby-media-api.mjs) med en Admin-session: samma källprov, lagring och bindning som
+// ur grundloopen med --apply. Allt går genom Admins automatiska väg (POST /admin-app/api/dealers/lobby-media/auto,
+// apps/admin/lib/dealers/dealer-lobby-media-api.mjs) med en Admin-session: samma källprov, lagring och bindning som
 // knappen i klippkartan, och en dealer som redan har lobbymedia rörs aldrig. Torrkörning är förval.
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -96,7 +96,7 @@ function adminSession(origin, fetchImpl) {
   }
   return Object.freeze({
     async login({ user, pass }) {
-      const result = await request('POST', '/studio/api/auth/login', { user, pass });
+      const result = await request('POST', '/admin-app/api/auth/login', { user, pass });
       if (result?.ok !== true || !cookie) throw refuse('lobby_media_auto_login_refused');
     },
     get: path => request('GET', path),
@@ -124,7 +124,7 @@ export async function runLobbyMediaAuto(options, credentials, { fetchImpl = fetc
   await admin.login(credentials);
   const dealers = options.operator ? catalogDealers(await admin.get(`/api/operators/${options.operator}/rooms`)) : [];
   for (const id of options.dealers) if (!dealers.some(row => row.id === id)) dealers.push({ id, label: id, rooms: [] });
-  const auto = body => admin.post('/studio/api/dealers/lobby-media/auto', body);
+  const auto = body => admin.post('/admin-app/api/dealers/lobby-media/auto', body);
   const rows = [];
   for (const dealer of dealers) {
     const row = { ...dealer, status: null, created: null, error: null };

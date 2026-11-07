@@ -1,4 +1,4 @@
-// Jobbtypen snabb (snabbjobbet, /skapa/snabb): kontraktet för stegens payload, kedjans vy och fortsättning
+// Jobbtypen snabb (snabbjobbet, /studio/snabb): kontraktet för stegens payload, kedjans vy och fortsättning
 // (packages/studio-registry/server/snabb-chain.mjs) och stegen i workern (kinds/snabb.mjs): planen kör bibliotekets
 // plan på riktigt med fotot ur planjobbets mapp, ett betalt steg nekas över kostnadstaket innan något körs, och
 // provläget kör kedjan utan att något betalt skickas. Köns ordning (efter) provas i test/storage/studio-job-queue.mjs.
@@ -107,7 +107,8 @@ test('the plan step fetches the photo from the plan job folder, runs the library
   const key = `croupier/jobs/${K}/artifacts/foto.jpg`;
   const jobBlob = { async get(name) { assert.equal(name, key); return { stream: new Blob([photo]).stream(), size: photo.length, contentType: 'image/jpeg' }; } };
   const checks = Object.fromEntries(['ffmpeg', 'ffprobe', 'python', 'dealerFactory', 'studioApp', 'repo', 'skript'].map(name => [name, () => true]));
-  const bank = { async exists(name) { return name === 'paow'; }, async hydrate() { throw new Error('the plan never hydrates a bank'); } };
+  // A new chain is planned on the standard film bank (Standard 2, astrid2): that is the bank a real run checks for.
+  const bank = { async exists(name) { return name === 'astrid2'; }, async hydrate() { throw new Error('the plan never hydrates a bank'); } };
   const kind = createSnabbKind({ roots: defaultRoots({ state }), checks: { ...checks, runway: () => false }, bank, jobBlob });
   const { calls, result } = run(kind, plan({ foto: { jobb: K, sha256: sha(photo), size: photo.length, typ: 'jpg' } }), { workDir: work });
   const value = await result;
@@ -118,13 +119,17 @@ test('the plan step fetches the photo from the plan job folder, runs the library
   assert.deepEqual(saved.steg.map(row => row.steg), ['portratt', 'dealer']);
   assert.equal(saved.steg[0].hogst, 0, 'with a photo the portrait costs nothing');
   assert.ok(saved.kostnad.hogst > 1000 && saved.kostnad.hogst < 3000, String(saved.kostnad.hogst));
+  // Bordets placering för kedjans bank prövas inte här (workern ser inte Admins manifest) utan levande av Admin vid Skapa dealern.
   assert.deepEqual(saved.saknas, ['Runway-nyckeln (RUNWAY_API_KEY) i jobbtjänsten', 'Importen till Admin: STUDIO_WORKER_ADMIN_TOKEN och CROUPIER_PUBLIC_ORIGIN i jobbtjänsten (nyckeln också i Admin)']);
+  assert.equal(saved.filmbank, 'astrid2');
   assert.equal(saved.foto, true);
   assert.ok(calls.artifacts.has('plan.md'));
   assert.match(value.summary, /^Plan för Anna: högst \d+ credits, förväntat \d+\. Saknas för en riktig körning: Runway-nyckeln/);
   const library = JSON.parse(await readFile(join(state, 'anna', 'snabblage', 'plan.json'), 'utf8'));
   assert.equal(library.indata.foto, join(state, 'anna', 'snabb', 'foto.jpg'));
-  assert.match(library.indata.dealer, /kvinna 35 år, mörkt hår, vit skjorta och svart väst/, 'a description without a garment gets the dealer outfit');
+  assert.equal(library.indata.filmbank, 'astrid2', 'the chain saves its film bank in the library input');
+  assert.deepEqual(library.steg.find(row => row.id === 'dealer').jobb.filter(job => /^dealer-block_/.test(job.id)).map(job => job.ovre), [140, 112, 112, 112, 112, 112, 112, 112, 86, 140],
+    'the ten blocks are priced from Standard 2');  assert.match(library.indata.dealer, /kvinna 35 år, mörkt hår, vit skjorta och svart väst/, 'a description without a garment gets the dealer outfit');
   assert.deepEqual(calls.plan, [], 'planning pays nothing');
 
   // Without a photo the portrait is paid, and a changed photo in the folder is refused.
@@ -204,7 +209,7 @@ test('a step the library did not finish fails the job with a readable reason, an
   const script = join(dir, 'step.mjs');
   await writeFile(script, `import { readFileSync } from 'node:fs';
 const request = JSON.parse(readFileSync(0, 'utf8'));
-process.stdout.write(JSON.stringify({ type: 'result', files: {}, steg: { status: request.send ? 'stoppad' : 'planerad', note: 'nyckelprov underkänt' }, key: process.env.RUNWAY_API_KEY ?? null }) + '\\n');
+process.stdout.write(JSON.stringify({ type: 'result', files: {}, steg: { status: request.send ? 'stoppad' : 'planerad', note: 'nyckelprov underkänt [' + request.roots.bank + ']' }, key: process.env.RUNWAY_API_KEY ?? null }) + '\\n');
 `);
   await mkdir(join(dir, 'anna', 'snabblage', '01-portratt'), { recursive: true });
   await writeFile(join(dir, 'anna', 'snabblage', '01-portratt', 'portratt.jpg'), 'jpg');
@@ -216,9 +221,21 @@ process.stdout.write(JSON.stringify({ type: 'result', files: {}, steg: { status:
   const real = run(kind, step, { workDir: dir, env: { RUNWAY_API_KEY: 'key_fixture' } });
   await assert.rejects(real.result, error => error.code === 'snabb_steg_ej_klart' && /Dealersteget stannade: nyckelprov underkänt/.test(error.detail));
   assert.ok(real.calls.notes.some(text => /Kostnadstak 1867 credits: betalt hittills 0, steget kan kosta högst 1867 till/.test(text)));
+  // A chain planned before Standard 2 (no filmbank in its input) stays on PAOW: an ongoing job never changes bank.
   assert.ok(real.calls.notes.some(text => /Filmbanken paow/.test(text)), 'the film bank is read in the requirements step');
   const prov = run(kind, { ...step, prov: true, tak: 0 }, { workDir: dir, env: { RUNWAY_API_KEY: 'key_fixture' } });
   assert.match((await prov.result).summary, /^Provläge: dealerns klipp för Anna är planerade \(planerad\), inget skickat\./);
+  // A chain planned on Standard 2 keeps it: the dealer step fetches astrid2 into its own folder and the library reads that.
+  await writeFile(join(dir, 'anna', 'snabblage', 'indata.json'), JSON.stringify({ namn: 'anna', filmbank: 'astrid2' }));
+  const hydrated = [];
+  const astrid = createSnabbKind({ roots: defaultRoots({ state: dir }), checks, script, prepare: async () => ({}), chainJobs: async () => [], jobBlob: { get: async () => null },
+    bank: { hydrate: async (name, target) => { hydrated.push([name, target]); return { dir: target, files: ['plan.json'], fetched: 0 }; } } });
+  const second = run(astrid, step, { workDir: dir, env: { RUNWAY_API_KEY: 'key_fixture' } });
+  await assert.rejects(second.result, error => error.code === 'snabb_steg_ej_klart' && error.detail.includes(`[${join(dir, 'bank', 'astrid2')}]`));
+  assert.deepEqual(hydrated, [['astrid2', join(dir, 'bank', 'astrid2')]]);
+  assert.ok(second.calls.notes.some(text => /Filmbanken astrid2/.test(text)));
+  await writeFile(join(dir, 'anna', 'snabblage', 'indata.json'), JSON.stringify({ namn: 'anna', filmbank: 'okand' }));
+  await assert.rejects(run(astrid, step, { workDir: dir, env: { RUNWAY_API_KEY: 'key_fixture' } }).result, error => error.code === 'snabblage_filmbank_okand');
 });
 
 test('till bord and från bord are optional under the cap: a dealer whose reruns ate the margin finishes with the pair skipped, and the pair runs when there is room', async () => {
@@ -287,7 +304,7 @@ test('the import step calls Admin with the server key until done, retries a drop
   const { calls: journal, result } = run(kind, step, { env });
   assert.equal((await result).summary, 'Anna finns i Admin.');
   assert.equal(calls.length, 4);
-  assert.ok(calls.every(call => call.url === `https://www.example.invalid/studio/api/jobs/${K}/import` && call.init.method === 'POST'
+  assert.ok(calls.every(call => call.url === `https://www.example.invalid/admin-app/api/jobs/${K}/import` && call.init.method === 'POST'
     && call.init.headers.authorization === `Bearer ${'k'.repeat(40)}` && call.init.redirect === 'error'));
   assert.deepEqual(journal.steps, ['import']);
   assert.deepEqual(journal.notes, ['Till Admin: Klippen läggs in.', 'Till Admin: Speltiden mäts.', 'Till Admin: Klart.', 'Till Admin: Lobbymedia härleds senare.']);
@@ -302,6 +319,47 @@ test('the import step calls Admin with the server key until done, retries a drop
   await assert.rejects(run(kind, step, { env }).result, error => error.code === 'snabb_import_misslyckades' && /saknar talfack\. \(leverans\)/.test(error.detail));
   replies.push([503, { error: 'studio_snabb_import_unconfigured', detail: 'STUDIO_WORKER_ADMIN_TOKEN saknas i Admin.' }]);
   await assert.rejects(run(kind, step, { env }).result, error => error.code === 'snabb_import_nyckel_saknas' && /saknas i Admin/.test(error.detail));
+  // Admins egen 404 (okänt jobb) är ett fel, ingen anledning att byta adress.
+  calls.length = 0;
+  replies.push([404, { error: 'studio_job_not_found' }]);
+  await assert.rejects(run(kind, step, { env }).result, error => error.code === 'snabb_import_misslyckades' && /studio_job_not_found/.test(error.detail));
+  assert.equal(calls.length, 1);
+  // Också en 404 med JSON utan studio_-kod är Admins (importvägen svarar alltid JSON): ett fel, ingen ny adress.
+  calls.length = 0;
+  replies.push([404, { error: 'not found' }]);
+  await assert.rejects(run(kind, step, { env }).result, error => error.code === 'snabb_import_misslyckades');
+  assert.deepEqual(calls.map(call => new URL(call.url).pathname), [`/admin-app/api/jobs/${K}/import`]);
+});
+
+test('a worker deployed before Vercel has /admin-app falls back to the old address /studio/api on the first non-JSON 404 only, without a redirect', async () => {
+  const calls = [];
+  // Webbens catch-all svarar 404 med HTML (inget Admin-fel); den gamla adressen svarar som Admin.
+  const fetchImpl = async (url, init) => {
+    calls.push({ url, init });
+    if (url.includes('/admin-app/api/')) return new Response('<!doctype html><title>404</title>', { status: 404, headers: { 'content-type': 'text/html' } });
+    return new Response(JSON.stringify({ done: true, phase: 'klar', summary: 'Anna finns i Admin.' }), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  const kind = createSnabbKind({ roots: defaultRoots({ state: await mkdtemp(join(tmpdir(), 'snabb-import-legacy-')) }), checks: {}, fetchImpl, retryMs: 1 });
+  const env = { STUDIO_WORKER_ADMIN_TOKEN: 'k'.repeat(40), CROUPIER_PUBLIC_ORIGIN: 'https://www.example.invalid' };
+  const step = { kedja: K, nr: 5, efter: randomUUID(), steg: 'import', namn: 'anna', etikett: 'Anna', prov: false, tak: 1867 };
+  const { calls: journal, result } = run(kind, step, { env });
+  assert.equal((await result).summary, 'Anna finns i Admin.');
+  assert.deepEqual(calls.map(call => call.url), [`https://www.example.invalid/admin-app/api/jobs/${K}/import`, `https://www.example.invalid/studio/api/jobs/${K}/import`]);
+  assert.ok(calls.every(call => call.init.redirect === 'error' && call.init.method === 'POST'));
+  assert.ok(journal.notes.includes('Till Admin: /admin-app svarar inte ännu (Vercel), importen går via den gamla adressen /studio/api.'), journal.notes.join(' | '));
+  // Svarar också den gamla adressen 404 utan Admins fel blir det ett fel, inte en loop.
+  calls.length = 0;
+  const lost = createSnabbKind({ roots: defaultRoots({ state: await mkdtemp(join(tmpdir(), 'snabb-import-lost-')) }), checks: {},
+    fetchImpl: async (url, init) => { calls.push({ url, init }); return new Response('nope', { status: 404 }); }, retryMs: 1 });
+  await assert.rejects(run(lost, step, { env }).result, error => error.code === 'snabb_import_misslyckades' && /404/.test(error.detail));
+  assert.equal(calls.length, 2);
+  // En 404 utan JSON efter stegets första svar byter inte adress: importen har redan svarat, felet är verkligt.
+  calls.length = 0;
+  const answers = [[200, JSON.stringify({ done: false, phase: 'clips' })], [404, '<!doctype html>']];
+  const later = createSnabbKind({ roots: defaultRoots({ state: await mkdtemp(join(tmpdir(), 'snabb-import-later-')) }), checks: {},
+    fetchImpl: async (url, init) => { calls.push({ url, init }); const [status, text] = answers.shift(); return new Response(text, { status }); }, retryMs: 1 });
+  await assert.rejects(run(later, step, { env }).result, error => error.code === 'snabb_import_misslyckades' && /404/.test(error.detail));
+  assert.deepEqual(calls.map(call => new URL(call.url).pathname), [`/admin-app/api/jobs/${K}/import`, `/admin-app/api/jobs/${K}/import`]);
 });
 
 test('the worker reads the import key and origin only into the kinds environment, never into a library step', async () => {
@@ -315,7 +373,7 @@ test('the worker reads the import key and origin only into the kinds environment
 });
 
 test('the plan tries what the import requires before anything paid, from the import\'s own list', async () => {
-  const { snabbImportPreflight } = await import('../../../apps/studio/lib/dealers/snabb-import-plan.mjs');
+  const { snabbImportPreflight } = await import('../../../apps/admin/lib/dealers/snabb-import-plan.mjs');
   const library = { indata: { gest: true, beteenden: ['blinkar', 'kliar-huvud'], vilaCykler: 3 }, steg: [{ id: 'portratt' }, { id: 'dealer' }] };
   assert.deepEqual(snabbImportPreflight({ dealer: { id: 'anna', label: 'Anna' }, libraryPlan: library }), []);
   const problems = snabbImportPreflight({ dealer: { id: 'vera', label: 'Vera' }, libraryPlan: { indata: { gest: false, beteenden: Array(500).fill('x'), vilaCykler: 0 }, steg: [] } });
@@ -325,9 +383,16 @@ test('the plan tries what the import requires before anything paid, from the imp
   const checks = Object.fromEntries(['ffmpeg', 'ffprobe', 'python', 'dealerFactory', 'studioApp', 'repo', 'skript', 'runway'].map(name => [name, () => true]));
   const kind = createSnabbKind({ roots: defaultRoots({ state }), checks, bank: { exists: async () => true } });
   const env = { RUNWAY_API_KEY: 'k', STUDIO_WORKER_ADMIN_TOKEN: 'a'.repeat(40), CROUPIER_PUBLIC_ORIGIN: 'https://www.example.invalid' };
+  // En kedja som redan har en plan på PAOW (indata utan filmbank) behåller banken vid Kontrollera igen och saknar inget;
+  // en ny kedja på Standard 2 saknar bara bordets placering för banken.
+  await mkdir(join(state, 'anna', 'snabblage'), { recursive: true });
+  await writeFile(join(state, 'anna', 'snabblage', 'indata.json'), JSON.stringify({ namn: 'anna' }));
   const ok = run(kind, plan(), { workDir: work, env });
   await ok.result;
   assert.deepEqual(JSON.parse(ok.calls.artifacts.get('snabb-plan.json').bytes.toString('utf8')).saknas, []);
+  assert.equal(JSON.parse(ok.calls.artifacts.get('snabb-plan.json').bytes.toString('utf8')).filmbank, 'paow', 'Kontrollera igen byter aldrig bank');
+  assert.deepEqual(snabbImportPreflight({ dealer: { id: 'anna', label: 'Anna' }, libraryPlan: { ...library, steg: [{ id: 'portratt' }, { id: 'dealer', indata: { filmbankProfil: 'kevin-astrid2-99d6447b' } }] } }), [],
+    'ingen statisk spegel av bordets placering: Admin prövar den levande');
   const retired = run(kind, { ...plan(), namn: 'vera', etikett: 'Vera' }, { workDir: work, env });
   await retired.result;
   assert.deepEqual(JSON.parse(retired.calls.artifacts.get('snabb-plan.json').bytes.toString('utf8')).saknas, ['Importen: dealer-id "vera" godtas inte för en ny dealer']);

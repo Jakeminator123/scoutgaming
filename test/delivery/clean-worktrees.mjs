@@ -434,10 +434,10 @@ test('report mode runs only read-only git commands: no fetch, lock-taking status
 test('external links are unlinked before removal, links inside the worktree are left to git', () => {
   const done = merged('linked');
   const fixture = world({ worktrees: [done], links: { [resolve(done.path)]: [
-    { path: join(done.path, 'apps/studio/node_modules'), target: resolve('/repo/apps/studio/node_modules') },
+    { path: join(done.path, 'apps/admin/node_modules'), target: resolve('/repo/apps/admin/node_modules') },
     { path: join(done.path, 'packages/link'), target: join(done.path, 'packages/real') }] } });
   assert.equal(fixture.run(['--apply', '--json']), 0);
-  assert.deepEqual(fixture.unlinked, [resolve(done.path, 'apps/studio/node_modules')]);
+  assert.deepEqual(fixture.unlinked, [resolve(done.path, 'apps/admin/node_modules')]);
   assert.deepEqual(removed(fixture), [resolve(done.path)]);
 });
 

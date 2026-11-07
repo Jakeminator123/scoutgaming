@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {once} from 'node:events';
 import {createSeedProject,addDealer,defaultPresentationLane,normalizeProject} from '../../../packages/presentation/contracts/studio-model.mjs';
-import {createNeonProjectStore} from '../../../apps/studio/lib/neon-project-store.mjs';
+import {createNeonProjectStore} from '../../../apps/admin/lib/neon-project-store.mjs';
 import {createStudioRepository} from '../../../packages/studio-registry/server/document-repository.mjs';
 import {createStudioMemoryPool} from '../../fixtures/studio-memory-pool.mjs';
 import {nativeReceipts} from '../../fixtures/native-receipts.mjs';
@@ -14,7 +14,7 @@ import {createPresentationApi,presentationInput} from '../../../services/game/pr
 import {filmedDealSelection} from '../../../services/game/presentation/filmed-deal-selection.mjs';
 import {presentationEvents} from '../../../services/game/presentation/partner-presentation.mjs';
 import {DRAGAN_KEVIN_PROFILE as profile} from '../../../packages/presentation/contracts/filmed-profiles/kevin-dragan-f15b2af1.mjs';
-import {STANDARD_FILM_BANK_ID,registeredFilmedProfileById} from '../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
+import {INHERITED_FILM_BANK_ID,registeredFilmedProfileById} from '../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 import {nativeRoomMaterialFixture} from '../../fixtures/native-room-game-material.mjs';
 const uuid=n=>'71000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const box=(shoeDraw,seat=0)=>({type:'deal',to:'box',box:seat,shoeDraw,faceDown:false,card:{r:'6',s:'S'}});
@@ -211,7 +211,7 @@ test('Landningar: the frozen context carries a new dealer\'s copied standard ban
     readPresentation:pack=>pack.frozen,privateMedia:async()=>{throw Error('selection must not fetch private bytes');}});
   const f=nativeRoomMaterialFixture({dealerId:'jakob-2',copyOf:'standard'}),row=f.presentation.registeredDealers[0];
   const frozen=await service(f).resolve(context('jakob-2'));
-  assert.equal(frozen.filmedProfile.id,row.filmedProfile.id);assert.deepEqual(frozen.filmedProfile.positions,registeredFilmedProfileById(STANDARD_FILM_BANK_ID).positions);
+  assert.equal(frozen.filmedProfile.id,row.filmedProfile.id);assert.deepEqual(frozen.filmedProfile.positions,registeredFilmedProfileById(INHERITED_FILM_BANK_ID).positions);
   assert.deepEqual((await service(f).configuration(context('jakob-2'))).filmedProfile,row.filmedProfile,'the room\'s locked config carries it');
   const events=[box(1)],choose=profile=>filmedDealSelection({project:frozen.project,inventory:frozen.inventory,dealerId:'jakob-2',sourceEvent:events[0],published:events,profile});
   const chosen=choose(frozen.filmedProfile);

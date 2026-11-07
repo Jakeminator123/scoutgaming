@@ -4,7 +4,7 @@ import {mkdtemp,writeFile,open,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {measureBackgroundAudio} from '../../packages/presentation/contracts/background-audio.mjs';
-import {inspectVerifiedLayerFile} from '../../apps/studio/lib/layer-media-inspection.mjs';
+import {inspectVerifiedLayerFile} from '../../apps/admin/lib/layer-media-inspection.mjs';
 import {backgroundWav as wav} from '../fixtures/background-audio.mjs';
 test('WAV facts come from complete bounded PCM/float samples, including a sliced browser buffer',()=>{
   for(const bits of [16,24,32])for(const channels of [1,2]){

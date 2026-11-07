@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {IDLE_ROTATION_DEALERS,idleRotationSource,prepareIdleRotation,savedIdleRotationSelection,validateIdleRotationSource} from '../../../apps/studio/lib/idle-rotation-sources.mjs';
+import {IDLE_ROTATION_DEALERS,idleRotationSource,prepareIdleRotation,savedIdleRotationSelection,validateIdleRotationSource} from '../../../apps/admin/lib/idle-rotation-sources.mjs';
 import {createLiveIdleController} from '../../../packages/presentation/runtime/live-idle.mjs';
 import {validateIdlePolicy, createIdlePreviewPlan, IdlePolicyError} from '../../../packages/presentation/runtime/idle-policy.mjs';
 import {chooseRotationClip,createIdleOffers} from '../../../packages/presentation/runtime/idle-rotation.mjs';

@@ -1,5 +1,5 @@
-// Snabbjobbet: en dealer ur ett foto och/eller en beskrivning (/skapa/snabb), som en kedja av Studio-jobb av typen
-// snabb med ett steg per jobb (studio-jobs-contract.mjs). Studio-servern (apps/studio/lib/snabb-api.mjs) köar
+// Snabbjobbet: en dealer ur ett foto och/eller en beskrivning (/studio/snabb), som en kedja av Studio-jobb av typen
+// snabb med ett steg per jobb (studio-jobs-contract.mjs). Studio-servern (apps/admin/lib/snabb-api.mjs) köar
 // kedjan och läser den; workern (services/studio-worker/kinds/snabb.mjs) kör stegen. Läget ligger helt i kön:
 // varje jobb bär kedjans id, sitt nummer (nr) och föregående jobb (efter), och sidan räknar bara fram vyn.
 //

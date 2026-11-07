@@ -33,7 +33,7 @@ The service, deploy and checks are in [RENDER-V3.md](RENDER-V3.md), the build bo
 - Startup requires PostgreSQL, the scoped Neon Studio policy and private Blob. Catalogue metadata comes from Neon, never from a disk index or files in the image.
 - The service has no disk and no maintenance mode. `CROUPIER_CLOUD_DATA_ROOT`, `LAB_VIDEO_ARCHIVE`, `CROUPIER_STORAGE_MAINTENANCE` and the retired data directories stop startup when set.
 - Signed Vercel ingress is required: `PUBLIC_URL` and `CROUPIER_PUBLIC_ORIGIN` are the same public origin, and `CROUPIER_VERCEL_TRANSPORT_ORIGIN` with `CROUPIER_VERCEL_INGRESS_SECRET` admit Vercel's calls. There is no unsigned direct mode and no separate BO or Lab host; the gateway refuses to start without ingress.
-- There is no Studio child and the gateway never proxies `/studio` to a local Next server; old document links redirect to Vercel.
+- There is no Admin child and the gateway never proxies `/admin-app` (or Admin's former mount `/studio`, which on www is Studio since 2026-11-07) to a local Next server; old document links redirect to Vercel.
 - An empty authentication database needs strong `CROUPIER_CLOUD_BOOTSTRAP_ADMIN_USER/PASSWORD` once; remove them after the first administrator exists. Startup never creates a default administrator or prints a password.
 - The speech relay pair `OPENCLAW_PRODUCT_SPEECH_URL/TOKEN` may be absent only while generated speech and moving speech are off; half a pair is rejected. Without it, chat answers as unconfigured.
 

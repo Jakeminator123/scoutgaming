@@ -43,7 +43,7 @@ const NEEDS_STUDIO_SERVER = new Set([`${pipeline}/lib/entreUtgang.mjs`, `${pipel
 function repoEntries() {
   const sources = [`${pipeline}/step.mjs`, ...walkFiles(`${pipeline}/lib/`), ...walkFiles(`${pipeline}/skript/`)]
     .filter(file => /\.m?js$/.test(file) && !NEEDS_STUDIO_SERVER.has(file));
-  const base = { repo: '', ROOT: '', app: 'apps/video-studio/', studioApp: 'apps/video-studio/' };
+  const base = { repo: '', ROOT: '', app: 'apps/studio/', studioApp: 'apps/studio/' };
   const found = new Set();
   for (const file of sources) {
     const text = read(file);
@@ -51,16 +51,16 @@ function repoEntries() {
     for (const [, name, args] of text.matchAll(/join\(\s*(?:ctx\.)?(?:roots\.)?(repo|ROOT|app|studioApp)\s*,\s*((?:'[^']*'\s*,\s*)*'[^']*')\s*\)/g)) {
       found.add(base[name] + [...args.matchAll(/'([^']*)'/g)].map(([, part]) => part).join('/'));
     }
-    for (const [, path] of text.matchAll(/\$\{APP\}\/([^`]+)`/g)) found.add(`apps/video-studio/${path}`);
+    for (const [, path] of text.matchAll(/\$\{APP\}\/([^`]+)`/g)) found.add(`apps/studio/${path}`);
   }
   return [...found].filter(path => /\.m?js$/.test(path)).sort();
 }
 
 test('the image copies what main.mjs and the snabblage steps load and installs only the locked dependencies', () => {
   const entries = repoEntries();
-  for (const expected of ['apps/studio/lib/runway-client.mjs', 'apps/video-studio/lib/runway/jobs.mjs', 'apps/video-studio/lib/runway/submit.mjs',
-    'apps/video-studio/lib/v3/manifest.mjs', 'apps/video-studio/scene/geometry.mjs', 'packages/presentation/compositor/geometry.js',
-    'packages/presentation/server/presentation-package.mjs', 'apps/studio/lib/layer-media-inspection-worker.mjs', 'apps/studio/lib/mp4-media-timing.mjs']) {
+  for (const expected of ['apps/admin/lib/runway-client.mjs', 'apps/studio/lib/runway/jobs.mjs', 'apps/studio/lib/runway/submit.mjs',
+    'apps/studio/lib/v3/manifest.mjs', 'apps/studio/scene/geometry.mjs', 'packages/presentation/compositor/geometry.js',
+    'packages/presentation/server/presentation-package.mjs', 'apps/admin/lib/layer-media-inspection-worker.mjs', 'apps/admin/lib/mp4-media-timing.mjs']) {
     assert.ok(entries.includes(expected), `${expected} is found as a loaded repository module`);
   }
   for (const entry of entries) assert.ok(statSync(resolve(root, entry)).isFile(), `${entry} exists in the repository`);
@@ -129,8 +129,8 @@ test('the image copies what main.mjs and the snabblage steps load and installs o
     assert.ok(sources.includes(pattern.slice(0, -2)), `${pattern} is a copied repository directory`);
     assert.deepEqual(walkFiles(pattern.slice(0, -2)).filter(file => /(?:^|\/)\.env|\.local\.json$|\.(?:pem|key)$/.test(file)), [], `${pattern} carries no keys`);
   }
-  assert.ok(manifest.dependencies.sharp === JSON.parse(read('apps/studio/package.json')).dependencies.sharp, 'sharp has Studio\'s version');
-  assert.ok(manifest.dependencies.mediabunny === JSON.parse(read('apps/studio/package.json')).dependencies.mediabunny, 'mediabunny has Studio\'s version');
+  assert.ok(manifest.dependencies.sharp === JSON.parse(read('apps/admin/package.json')).dependencies.sharp, 'sharp has Studio\'s version');
+  assert.ok(manifest.dependencies.mediabunny === JSON.parse(read('apps/admin/package.json')).dependencies.mediabunny, 'mediabunny has Studio\'s version');
 });
 
 test('the reused ny-dealer scripts carry no Windows path and point at their copied source', () => {

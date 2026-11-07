@@ -10,7 +10,7 @@ export { exactHttpsOrigin } from '../../../packages/studio-registry/server/regis
 const repositoryRoot = () => basename(process.cwd()) === 'lab' ? resolve(process.cwd(), '..') : process.cwd();
 // Preserve the existing Studio API preview URL; game responses still project
 // their own /api/presentation/videos/:id route at the HTTP boundary.
-const previewUrl = id => (process.env.NEXT_PUBLIC_LAB_BASE_PATH === '/studio' ? '/studio' : '') + '/api/videos/' + id;
+const previewUrl = id => (process.env.NEXT_PUBLIC_LAB_BASE_PATH === '/admin-app' ? '/admin-app' : '') + '/api/videos/' + id;
 const localReaders = createLocalVideoReaders({
   defaultUploadDirectory: () => {
     const lab = basename(process.cwd()) === 'lab' ? process.cwd() : join(process.cwd(), 'lab');

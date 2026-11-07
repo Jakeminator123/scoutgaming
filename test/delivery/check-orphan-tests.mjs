@@ -26,13 +26,13 @@ function git(root, args, env = isolatedGitEnvironment(), input) {
 
 test('discovers uncovered domains without mistaking a direct glob or printed command for recursive coverage', t => {
   const audit = fixture(t, {
-    '.githooks/pre-commit-full': 'run_node_tests studio components apps/studio/components/*.test.mjs\n',
+    '.githooks/pre-commit-full': 'run_node_tests studio components apps/admin/components/*.test.mjs\n',
     '.github/workflows/check.yml': 'steps:\n  - run: echo node --test packages/ui/filter.test.mjs\n  - run: node --check services/openclaw/lab/deploy/config.test.mjs\n',
     'tools/precommit-checks.mjs': "const unrelated = 'ops/cloud/test/entry.test.mjs';\n",
-    'apps/studio/components/view.test.mjs': '',
-    'apps/studio/components/nested/access.test.mjs': '',
-    'apps/studio/lib/scheduler.test.mjs': '',
-    'apps/studio/client/admin/view.test.mjs': '',
+    'apps/admin/components/view.test.mjs': '',
+    'apps/admin/components/nested/access.test.mjs': '',
+    'apps/admin/lib/scheduler.test.mjs': '',
+    'apps/admin/client/admin/view.test.mjs': '',
     'packages/ui/filter.test.mjs': '',
     'apps/frontend/test/login.mjs': '',
     'services/worker/gateway/test/relay.test.mjs': '',
@@ -47,10 +47,10 @@ test('discovers uncovered domains without mistaking a direct glob or printed com
   });
   const result = audit();
   assert.equal(result.files.length, 10);
-  assert.deepEqual(result.covered.map(item => item.file), ['apps/studio/components/view.test.mjs']);
+  assert.deepEqual(result.covered.map(item => item.file), ['apps/admin/components/view.test.mjs']);
   assert.equal(result.covered[0].kind, 'full-regression');
   assert.deepEqual(result.orphans, [
-    'apps/frontend/test/login.mjs', 'apps/studio/client/admin/view.test.mjs', 'apps/studio/components/nested/access.test.mjs', 'apps/studio/lib/scheduler.test.mjs',
+    'apps/admin/client/admin/view.test.mjs', 'apps/admin/components/nested/access.test.mjs', 'apps/admin/lib/scheduler.test.mjs', 'apps/frontend/test/login.mjs',
     'ops/cloud/test/entry.test.mjs', 'packages/ui/filter.test.mjs', 'packages/ui/view.test.mjs', 'services/openclaw/lab/deploy/config.test.mjs',
     'services/worker/gateway/test/relay.test.mjs',
   ]);
@@ -82,10 +82,10 @@ test('media feature tests remain discoverable while product bytes, fixtures and 
     '.githooks/pre-commit-full': 'run_node_tests media contract test/media/import.mjs\n',
     'test/media/import.mjs': '',
     'test/media/unregistered.mjs': '',
-    'apps/studio/test/media/source.test.mjs': '',
+    'apps/admin/test/media/source.test.mjs': '',
     'test/media/fixtures/helper.mjs': '',
     'test/fixtures/media/helper.mjs': '',
-    'apps/studio/media/asset.test.mjs': '',
+    'apps/admin/media/asset.test.mjs': '',
     'outside/foreign.mjs': '',
   });
   const link = join(audit.root, 'test/media/linked');
@@ -93,9 +93,9 @@ test('media feature tests remain discoverable while product bytes, fixtures and 
   try {
     const result = audit();
     assert.deepEqual(result.errors, []);
-    assert.deepEqual(result.files, ['apps/studio/test/media/source.test.mjs', 'test/media/import.mjs', 'test/media/unregistered.mjs']);
+    assert.deepEqual(result.files, ['apps/admin/test/media/source.test.mjs', 'test/media/import.mjs', 'test/media/unregistered.mjs']);
     assert.deepEqual(result.covered.map(row => row.file), ['test/media/import.mjs']);
-    assert.deepEqual(result.orphans, ['apps/studio/test/media/source.test.mjs', 'test/media/unregistered.mjs']);
+    assert.deepEqual(result.orphans, ['apps/admin/test/media/source.test.mjs', 'test/media/unregistered.mjs']);
   } finally { unlinkSync(link); }
 });
 
@@ -104,66 +104,66 @@ test('quoted recursive globs agree with actual Node discovery at zero, one and s
     'components/root.test.mjs', 'components/dealers/panel.test.mjs'];
   const source = "import test from 'node:test'; test('discovered', () => {});\n";
   const audit = fixture(t, {
-    '.githooks/pre-commit-full': 'run_node_tests studio tests "apps/studio/test/**/*.test.mjs" "apps/studio/components/**/*.test.mjs"\n',
-    'apps/studio/package.json': JSON.stringify({ scripts: { test: 'node --test --test-concurrency=4 "test/**/*.test.mjs" "components/**/*.test.mjs"' } }),
-    ...Object.fromEntries(included.map(path => [`apps/studio/${path}`, source])),
-    'apps/studio/test/fixtures/helper.mjs': "throw Error('helpers are not test entries');\n",
-    'apps/studio/lib/outside.test.mjs': '',
+    '.githooks/pre-commit-full': 'run_node_tests studio tests "apps/admin/test/**/*.test.mjs" "apps/admin/components/**/*.test.mjs"\n',
+    'apps/admin/package.json': JSON.stringify({ scripts: { test: 'node --test --test-concurrency=4 "test/**/*.test.mjs" "components/**/*.test.mjs"' } }),
+    ...Object.fromEntries(included.map(path => [`apps/admin/${path}`, source])),
+    'apps/admin/test/fixtures/helper.mjs': "throw Error('helpers are not test entries');\n",
+    'apps/admin/lib/outside.test.mjs': '',
   });
   const result = audit();
   assert.deepEqual(result.errors, []);
-  assert.deepEqual(result.covered.map(item => item.file), included.map(path => `apps/studio/${path}`).sort());
+  assert.deepEqual(result.covered.map(item => item.file), included.map(path => `apps/admin/${path}`).sort());
   assert.ok(result.covered.every(item => item.kind === 'full-regression'));
-  assert.deepEqual(result.orphans, ['apps/studio/lib/outside.test.mjs']);
+  assert.deepEqual(result.orphans, ['apps/admin/lib/outside.test.mjs']);
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT;
   const execution = spawnSync(process.execPath, ['--test', '--test-concurrency=4', '--test-reporter=tap',
-    'test/**/*.test.mjs', 'components/**/*.test.mjs'], { cwd: join(audit.root, 'apps/studio'), env, encoding: 'utf8' });
+    'test/**/*.test.mjs', 'components/**/*.test.mjs'], { cwd: join(audit.root, 'apps/admin'), env, encoding: 'utf8' });
   assert.equal(execution.status, 0, execution.stderr || execution.stdout);
   assert.match(execution.stdout, /# tests 5\b/);
 });
 
 test('npm passes quoted recursive globs to Node while unquoted shell globs stay unverified', t => {
   const audit = fixture(t, {
-    '.github/workflows/check.yml': 'steps:\n  - run: npm --prefix apps/studio test\n  - run: node --test apps/studio/components/**/*.test.mjs\n',
-    'apps/studio/package.json': JSON.stringify({ scripts: { test: "node --test 'test/**/*.test.mjs'" } }),
-    'apps/studio/test/root.test.mjs': '',
-    'apps/studio/test/dealers/nested.test.mjs': '',
-    'apps/studio/components/nested/view.test.mjs': '',
+    '.github/workflows/check.yml': 'steps:\n  - run: npm --prefix apps/admin test\n  - run: node --test apps/admin/components/**/*.test.mjs\n',
+    'apps/admin/package.json': JSON.stringify({ scripts: { test: "node --test 'test/**/*.test.mjs'" } }),
+    'apps/admin/test/root.test.mjs': '',
+    'apps/admin/test/dealers/nested.test.mjs': '',
+    'apps/admin/components/nested/view.test.mjs': '',
   });
   const result = audit();
-  assert.deepEqual(result.covered.map(item => item.file), ['apps/studio/test/dealers/nested.test.mjs', 'apps/studio/test/root.test.mjs']);
+  assert.deepEqual(result.covered.map(item => item.file), ['apps/admin/test/dealers/nested.test.mjs', 'apps/admin/test/root.test.mjs']);
   assert.ok(result.covered.every(item => item.kind === 'ci'));
-  assert.deepEqual(result.orphans, ['apps/studio/components/nested/view.test.mjs']);
+  assert.deepEqual(result.orphans, ['apps/admin/components/nested/view.test.mjs']);
   assert.equal(result.errors.length, 1);
   assert.match(result.errors[0], /unsupported recursive glob/);
 });
 
 test('the removed top-level lab/ is no longer a coverage root', t => {
-  // lab/ moved to apps/studio in 2026-10; a leftover registration under it is not judged as a test path.
+  // lab/ moved to apps/admin in 2026-10; a leftover registration under it is not judged as a test path.
   const audit = fixture(t, {
-    '.githooks/pre-commit-full': 'run_node_tests studio lab lab/components/view.test.mjs\nrun_node_tests studio app apps/studio/test/*.test.mjs\n',
-    'apps/studio/test/view.test.mjs': '',
+    '.githooks/pre-commit-full': 'run_node_tests studio lab lab/components/view.test.mjs\nrun_node_tests studio app apps/admin/test/*.test.mjs\n',
+    'apps/admin/test/view.test.mjs': '',
   });
   const result = audit();
   assert.deepEqual(result.errors, []);
-  assert.deepEqual(result.covered.map(item => item.pattern), ['apps/studio/test/*.test.mjs']);
+  assert.deepEqual(result.covered.map(item => item.pattern), ['apps/admin/test/*.test.mjs']);
 });
 
 test('unknown recursive globs and invalid or stale classifications cannot produce a clean audit', t => {
   const audit = fixture(t, {
-    '.githooks/pre-commit-full': 'run_node_tests studio components apps/studio/components/**/*.test.mjs\n',
-    'apps/studio/components/view.test.mjs': '',
-    'apps/studio/components/nested/access.test.mjs': '',
+    '.githooks/pre-commit-full': 'run_node_tests studio components apps/admin/components/**/*.test.mjs\n',
+    'apps/admin/components/view.test.mjs': '',
+    'apps/admin/components/nested/access.test.mjs': '',
     'tools/orphan-tests-exceptions.json': JSON.stringify([
-      { path: 'apps/studio/components/*.test.mjs', kind: 'opt-in', reason: 'Broad exclusions must fail.' },
+      { path: 'apps/admin/components/*.test.mjs', kind: 'opt-in', reason: 'Broad exclusions must fail.' },
       { path: 'test/deleted.mjs', kind: 'opt-in', reason: 'Stale entry must fail.' },
-      { path: 'apps/studio/components/view.test.mjs', kind: 'covered', reason: 'Cannot assert runner coverage in an exception.' },
+      { path: 'apps/admin/components/view.test.mjs', kind: 'covered', reason: 'Cannot assert runner coverage in an exception.' },
     ]),
   });
   const result = audit();
   assert.equal(result.covered.length, 0);
-  assert.deepEqual(result.orphans, ['apps/studio/components/nested/access.test.mjs', 'apps/studio/components/view.test.mjs']);
+  assert.deepEqual(result.orphans, ['apps/admin/components/nested/access.test.mjs', 'apps/admin/components/view.test.mjs']);
   assert.ok(result.errors.some(error => error.includes('unsupported recursive glob')));
   assert.ok(result.errors.some(error => error.includes('invalid path')));
   assert.ok(result.errors.some(error => error.includes('is not a discovered test file')));
@@ -274,23 +274,23 @@ test('--cached judges staged paths, runner contents and exceptions despite unsta
 
 test('cached package scripts and supported globs use the index, including a temporary commit index', t => {
   const audit = fixture(t, {
-    '.github/workflows/check.yml': 'steps:\n  - run: npm --prefix apps/studio test\n',
-    'apps/studio/package.json': JSON.stringify({ scripts: { test: 'node --test "test/**/*.test.mjs"' } }),
-    'apps/studio/test/unit.test.mjs': '',
-    'apps/studio/test/media/import.test.mjs': '',
-    'apps/studio/test/fixtures/helper.mjs': '',
-    'apps/studio/media/generated.test.mjs': '',
+    '.github/workflows/check.yml': 'steps:\n  - run: npm --prefix apps/admin test\n',
+    'apps/admin/package.json': JSON.stringify({ scripts: { test: 'node --test "test/**/*.test.mjs"' } }),
+    'apps/admin/test/unit.test.mjs': '',
+    'apps/admin/test/media/import.test.mjs': '',
+    'apps/admin/test/fixtures/helper.mjs': '',
+    'apps/admin/media/generated.test.mjs': '',
   });
   const root = audit.root;
   git(root, ['init', '-q']);
   git(root, ['add', '-A']);
   assert.deepEqual(audit({ cached: true }).files, audit().files, 'index discovery preserves filesystem exclusions');
-  writeFileSync(join(root, 'apps/studio/package.json'), JSON.stringify({ scripts: { test: 'node --test test/not-staged.test.mjs' } }));
+  writeFileSync(join(root, 'apps/admin/package.json'), JSON.stringify({ scripts: { test: 'node --test test/not-staged.test.mjs' } }));
   assert.deepEqual(audit({ cached: true }).errors, [], 'package script comes from its staged blob');
   const env = { ...isolatedGitEnvironment(), GIT_INDEX_FILE: join(root, '.git', 'commit-index') };
-  git(root, ['add', '--', '.github/workflows/check.yml', 'apps/studio/package.json'], env);
+  git(root, ['add', '--', '.github/workflows/check.yml', 'apps/admin/package.json'], env);
   const result = audit({ cached: true, env });
-  assert.ok(result.errors.some(error => error.includes('registered test file is missing: apps/studio/test/not-staged.test.mjs')));
+  assert.ok(result.errors.some(error => error.includes('registered test file is missing: apps/admin/test/not-staged.test.mjs')));
   assert.deepEqual(result.files, [], 'the default index does not fill gaps in a temporary commit index');
   assert.deepEqual(audit({ cached: true }).errors, [], 'the default index is unchanged');
   assert.throws(() => audit({ root: join(root, 'not-a-repository'), cached: true }), /Cannot inspect test registrations in index/);

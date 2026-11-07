@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CLIP_DIRECTION_TAGS, CLIP_DIRECTION_GROUPS, clipDirectionTags, clipDirectionTerms, clipDurationRanks, matchClipDirection }
   from '../../../packages/presentation/contracts/clip-direction.mjs';
-import { DEALER_IMPORT_GROUPS } from '../../../apps/studio/lib/dealers/dealer-import-catalog.mjs';
+import { DEALER_IMPORT_GROUPS } from '../../../apps/admin/lib/dealers/dealer-import-catalog.mjs';
 
 test('every describing word names exactly one stored fact and every group is a clip map group', () => {
   const owners = new Map();

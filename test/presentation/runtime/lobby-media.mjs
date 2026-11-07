@@ -7,7 +7,7 @@ import { validateFrozenRegisteredDealers, validatePresentationPackage, buildPres
 import { validatePublicOperatorRooms } from '../../../packages/presentation/contracts/operator-rooms-contract.mjs';
 import { roomDealerPortrait } from '../../../packages/presentation/contracts/room-environment.mjs';
 import { presentationCapabilitiesForVersion } from '../../../packages/presentation/capability-contract.mjs';
-import { mergePresentation } from '../../../apps/studio/lib/rooms/presentation-room-api.mjs';
+import { mergePresentation } from '../../../apps/admin/lib/rooms/presentation-room-api.mjs';
 import { layerAssetReferences } from '../../../packages/studio-registry/server/layer-asset-lifecycle.mjs';
 
 // Lobbymedia (capability v47): a dealer's lobby still and silent loop as `portrait` materials bound on the dealer,

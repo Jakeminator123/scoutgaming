@@ -16,7 +16,7 @@ const complete = Object.freeze({ scope: 'full', migration: true, moving: true, g
 // Push main: integration checks only; the PR's own ready CI ran the regression.
 const integration = Object.freeze({ scope: 'integration', migration: true, moving: false, gateway: true, draft: false, browser: 'none' });
 const DEPLOY_LEGS = ['studio-admin-contracts', 'access-presentation'];
-const ADMIN_STYLE_PATHS = ['base.css', 'globals.css', 'studio.css'].map(name => `apps/studio/client/admin/app/${name}`);
+const ADMIN_STYLE_PATHS = ['base.css', 'globals.css', 'studio.css'].map(name => `apps/admin/client/admin/app/${name}`);
 
 test('only edits to the three existing Admin stylesheets select UI/build legs and retain required browser coverage', () => {
   const expected = ['studio-admin-contracts', 'access-presentation'];
@@ -34,18 +34,18 @@ test('only edits to the three existing Admin stylesheets select UI/build legs an
   }
   const css = change(ADMIN_STYLE_PATHS[0]);
   for (const path of ['unknown', 'docs/guide.md', 'test/presentation/theme/ui-tokens.mjs', 'tools/system-map.py', 'tools/ci-changes.mjs',
-    'apps/studio/client/admin/app/new.css', 'apps/studio/client/lobby/app/globals.css', 'apps/studio/client/runtime/preview.css',
-    'packages/ui/tokens.css', 'apps/studio/client/admin/app/page.tsx', 'apps/studio/client/build.mjs',
-    'apps/studio/client/package.json', 'apps/studio/client/package-lock.json', 'apps/studio/client/.env.local',
-    'apps/studio/client/admin/app/schema.sql', 'apps/studio/client/admin/app/config.json', '.github/workflows/croupier.yml',
-    'apps/studio/lib/auth.mjs', 'services/game/games/blackjack/round.mjs', 'services/game/wallet.mjs']) {
+    'apps/admin/client/admin/app/new.css', 'apps/admin/client/lobby/app/globals.css', 'apps/admin/client/runtime/preview.css',
+    'packages/ui/tokens.css', 'apps/admin/client/admin/app/page.tsx', 'apps/admin/client/build.mjs',
+    'apps/admin/client/package.json', 'apps/admin/client/package-lock.json', 'apps/admin/client/.env.local',
+    'apps/admin/client/admin/app/schema.sql', 'apps/admin/client/admin/app/config.json', '.github/workflows/croupier.yml',
+    'apps/admin/lib/auth.mjs', 'services/game/games/blackjack/round.mjs', 'services/game/wallet.mjs']) {
     assert.equal(adminStylesOnly([change(path)]), false, path);
     assert.equal(scopeOf([css, change(path)]), 'full', `mixed changes: ${path}`);
     assert.deepEqual(regressionLegs(scopeOf([css, change(path)])), [...REGRESSION_LEGS]);
   }
   for (const extra of [{ status: 'A', before: '000000' }, { status: 'D', after: '000000' }, { status: 'R' },
     { status: 'T' }, { before: '120000' }, { after: '120000' }, { before: '100755' }, { after: '100755' },
-    { before: '000000' }, { path: 'apps/studio/client/admin/app/../app/base.css' }, { path: ADMIN_STYLE_PATHS[0].replaceAll('/', '\\') }]) {
+    { before: '000000' }, { path: 'apps/admin/client/admin/app/../app/base.css' }, { path: ADMIN_STYLE_PATHS[0].replaceAll('/', '\\') }]) {
     assert.equal(scopeOf([change(ADMIN_STYLE_PATHS[0], extra)]), 'full', JSON.stringify(extra));
   }
   assert.equal(scopeOf([change(ADMIN_STYLE_PATHS[0], { status: 'D', after: '000000' }),
@@ -101,7 +101,7 @@ test('the Gateway container builds only when its image inputs, the hook registry
     for (const extra of [{}, {status:'D', after:'000000'}]) assert.equal(gatewayContainerRequired([change('README.md'), change(path, extra)]), true, path);
   }
   for (const path of ['services/openclaw/lab/src/server.mjs', 'services/openclaw/lab/test/server.test.mjs', 'services/game/server.mjs',
-    'packages/director/openclaw.mjs', 'apps/studio/app/page.tsx', 'docs/NEXT-AGENT.md', 'tools/ci-changes.mjs', 'test/delivery/backup-render-state.mjs']) {
+    'packages/director/openclaw.mjs', 'apps/admin/app/page.tsx', 'docs/NEXT-AGENT.md', 'tools/ci-changes.mjs', 'test/delivery/backup-render-state.mjs']) {
     assert.equal(gatewayContainerRequired([change(path)]), false, path);
   }
   assert.equal(gatewayContainerRequired([]), true);
@@ -168,10 +168,10 @@ test('workflow outputs carry the leg list and a fromJSON matrix for every scope'
   }
 });
 test('only ordinary prose qualifies; runtime, config, mixed changes and file types run full CI', () => {
-  assert.equal(documentationOnly([change('docs/history/JOHN-HANDOFF-2026-10.md'), change('apps/studio/docs/README.md')]), true);
+  assert.equal(documentationOnly([change('docs/history/JOHN-HANDOFF-2026-10.md'), change('apps/admin/docs/README.md')]), true);
   for (const path of ['.github/workflows/croupier.yml', 'docs/environment-variables.json',
     'services/openclaw/lab/deploy/runtime-bundle/knowledge/croupier-model.md', 'services/game/public/docs/partner-api.md',
-    'docs/../web/app.md', 'docs\\guide.md', '.githooks/pre-commit-full', 'apps/studio/app/page.tsx']) {
+    'docs/../web/app.md', 'docs\\guide.md', '.githooks/pre-commit-full', 'apps/admin/app/page.tsx']) {
     assert.equal(documentationOnly([change('README.md'), change(path)]), false, path);
   }
   for (const extra of [{after:'120000'}, {before:'120000'}, {after:'100755'}, {status:'T'}]) {
@@ -182,13 +182,13 @@ test('only ordinary prose qualifies; runtime, config, mixed changes and file typ
 });
 
 test('Chrome acceptance is required for browser client changes, including deletion and uncertain paths', () => {
-  assert.deepEqual(BROWSER_CLIENT_PREFIXES, ['services/game/public/', 'apps/studio/client/', 'apps/studio/components/']);
+  assert.deepEqual(BROWSER_CLIENT_PREFIXES, ['services/game/public/', 'apps/admin/client/', 'apps/admin/components/']);
   // Studio's manifest and lockfile hold the Admin/lobby client's dependencies.
-  assert.deepEqual(BROWSER_CLIENT_FILES, ['apps/studio/package.json', 'apps/studio/package-lock.json']);
+  assert.deepEqual(BROWSER_CLIENT_FILES, ['apps/admin/package.json', 'apps/admin/package-lock.json']);
   for (const path of ['services/game/public/js/table.js', 'services/game/public/index.html', 'services/game/public/css/game.css',
-    'apps/studio/client/admin/router.tsx', 'apps/studio/client/package.json', 'apps/studio/client/build.mjs',
-    'apps/studio/components/appearance-choices.tsx', 'apps/studio/components/partner-appearance.module.css',
-    'apps/studio/components/partner/views/rooms.jsx', 'apps/studio/package.json', 'apps/studio/package-lock.json',
+    'apps/admin/client/admin/router.tsx', 'apps/admin/client/package.json', 'apps/admin/client/build.mjs',
+    'apps/admin/components/appearance-choices.tsx', 'apps/admin/components/partner-appearance.module.css',
+    'apps/admin/components/partner/views/rooms.jsx', 'apps/admin/package.json', 'apps/admin/package-lock.json',
     '../unknown', 'a//b', '']) {
     for (const extra of [{}, {status:'D',after:'000000'}]) {
       assert.equal(browserAcceptanceRequired([change(path, extra)]), true, path);
@@ -197,8 +197,8 @@ test('Chrome acceptance is required for browser client changes, including deleti
   }
   // Server, Next pages and other Studio code keep Chrome advisory; so do look-alike prefixes.
   for (const path of ['services/game/server.mjs', 'services/game/publication.mjs', 'services/game/public-api.mjs',
-    'apps/studio/components-old/editor.tsx', 'apps/studio/clients/x.mjs', 'apps/studio/lib/store.mjs', 'apps/web/app/page.tsx',
-    'apps/web/package.json', 'apps/studio/package.json.orig',
+    'apps/admin/components-old/editor.tsx', 'apps/admin/clients/x.mjs', 'apps/admin/lib/store.mjs', 'apps/web/app/page.tsx',
+    'apps/web/package.json', 'apps/admin/package.json.orig',
     'test/presentation/layout/card-view.mjs', '.github/workflows/croupier.yml', 'tools/ci-changes.mjs', 'docs/NEXT-AGENT.md']) {
     assert.equal(browserAcceptanceRequired([change(path)]), false, path);
   }
@@ -214,7 +214,7 @@ test('Moving image verification follows worker and its workflow changes, includi
   }
   // CI plumbing edits do not rebuild the GPU image; Actions validates the workflow_call.
   for (const path of ['.github/workflows/croupier.yml', 'tools/ci-changes.mjs', '.githooks/pre-commit-full',
-    'docs/NEXT-AGENT.md', 'apps/studio/components/editor.tsx', 'test/rooms.mjs']) {
+    'docs/NEXT-AGENT.md', 'apps/admin/components/editor.tsx', 'test/rooms.mjs']) {
     assert.equal(movingWorkerRequired([change(path)]), false, path);
   }
   assert.equal(movingWorkerRequired([]), true);
@@ -222,7 +222,7 @@ test('Moving image verification follows worker and its workflow changes, includi
 
 test('local and CI prose selection share reviewed guides and prose folders while other Markdown and JSON stay strict', async () => {
   const { verificationMode, focusedTests } = await import('../../tools/precommit-checks.mjs');
-  for (const path of ['apps/web/README.md', 'apps/studio/README.md', 'apps/studio/docs/new-guide.md',
+  for (const path of ['apps/web/README.md', 'apps/admin/README.md', 'apps/admin/docs/new-guide.md',
     'ops/cloud/CONTAINER-CONTEXT.md',
     'START-HERE.md', 'inbox/README.md', 'ops/cloud/README.md', 'ops/cloud/RENDER-V3.md',
     'docs/2026-10-27-j08-staging-acceptance.md']) {
@@ -249,17 +249,17 @@ test('NUL parser preserves unusual names and fails on truncated/rename records',
 });
 
 test('client-only PRs avoid production reads; server, migration and uncertain changes retain readiness', () => {
-  for (const path of ['apps/studio/components/editor.tsx', 'apps/web/components/button.tsx',
-    'apps/studio/client/admin/lib/navigation.mjs', 'apps/studio/test/editor.test.mjs', 'test/rooms.mjs']) {
+  for (const path of ['apps/admin/components/editor.tsx', 'apps/web/components/button.tsx',
+    'apps/admin/client/admin/lib/navigation.mjs', 'apps/admin/test/editor.test.mjs', 'test/rooms.mjs']) {
     assert.equal(migrationReadinessRequired([change(path), change('docs/guide.md')]), false, path);
   }
-  for (const path of ['ops/neon-studio/012-example.sql', 'apps/studio/lib/studio-repository.mjs',
-    'services/game/studio-repository.mjs', 'apps/studio/app/api/rooms/route.ts', 'apps/studio/package-lock.json',
-    '.github/workflows/croupier.yml', 'unknown.mjs', 'apps/studio/components/../lib/store.mjs']) {
-    assert.equal(migrationReadinessRequired([change('apps/studio/components/editor.tsx'), change(path)]), true, path);
+  for (const path of ['ops/neon-studio/012-example.sql', 'apps/admin/lib/studio-repository.mjs',
+    'services/game/studio-repository.mjs', 'apps/admin/app/api/rooms/route.ts', 'apps/admin/package-lock.json',
+    '.github/workflows/croupier.yml', 'unknown.mjs', 'apps/admin/components/../lib/store.mjs']) {
+    assert.equal(migrationReadinessRequired([change('apps/admin/components/editor.tsx'), change(path)]), true, path);
   }
   assert.equal(migrationReadinessRequired([]), true);
-  assert.equal(migrationReadinessRequired([change('apps/studio/components/link.mjs', {after:'120000'})]), true);
+  assert.equal(migrationReadinessRequired([change('apps/admin/components/link.mjs', {after:'120000'})]), true);
   for (const event of ['push', 'workflow_dispatch', 'schedule']) {
     assert.deepEqual(ciSelection({env:{GITHUB_EVENT_NAME:event}}), complete);
   }
@@ -267,24 +267,24 @@ test('client-only PRs avoid production reads; server, migration and uncertain ch
 
 test('client-directory dependencies, schemas and configuration cannot bypass migration readiness', () => {
   const sensitive = [
-    'apps/studio/client/package.json', 'apps/studio/client/package-lock.json',
-    'apps/studio/client/pnpm-lock.yaml', 'apps/studio/client/yarn.lock',
-    'apps/studio/client/bun.lockb', 'apps/studio/client/.npmrc',
-    'apps/studio/client/tsconfig.json', 'apps/studio/client/next.config.mjs',
-    'apps/studio/client/build.mjs', 'apps/studio/client/.env.production',
-    'apps/studio/client/migrations/020-studio.sql', 'apps/studio/client/admin/lib/studio.schema.json',
-    'apps/studio/client/admin/lib/schema.ts', 'apps/studio/client/config/runtime.mjs',
-    'apps/studio/components/configuration.mjs', 'apps/web/components/schema.prisma',
+    'apps/admin/client/package.json', 'apps/admin/client/package-lock.json',
+    'apps/admin/client/pnpm-lock.yaml', 'apps/admin/client/yarn.lock',
+    'apps/admin/client/bun.lockb', 'apps/admin/client/.npmrc',
+    'apps/admin/client/tsconfig.json', 'apps/admin/client/next.config.mjs',
+    'apps/admin/client/build.mjs', 'apps/admin/client/.env.production',
+    'apps/admin/client/migrations/020-studio.sql', 'apps/admin/client/admin/lib/studio.schema.json',
+    'apps/admin/client/admin/lib/schema.ts', 'apps/admin/client/config/runtime.mjs',
+    'apps/admin/components/configuration.mjs', 'apps/web/components/schema.prisma',
   ];
   for (const path of sensitive) for (const extra of [
     {}, {status:'A', before:'000000'}, {status:'D', after:'000000'},
   ]) {
-    assert.equal(migrationReadinessRequired([change('apps/studio/client/admin/lib/navigation.mjs'), change(path, extra)]), true, path);
+    assert.equal(migrationReadinessRequired([change('apps/admin/client/admin/lib/navigation.mjs'), change(path, extra)]), true, path);
   }
-  for (const path of ['apps/studio/client/admin/components/editor.tsx',
-    'apps/studio/client/runtime/preview.css', 'apps/studio/client/admin/lib/navigation.test.mjs',
-    'apps/studio/components/editor.tsx', 'apps/web/components/button.tsx',
-    'test/fixtures/package.json', 'apps/studio/test/fixtures/schema.sql']) {
+  for (const path of ['apps/admin/client/admin/components/editor.tsx',
+    'apps/admin/client/runtime/preview.css', 'apps/admin/client/admin/lib/navigation.test.mjs',
+    'apps/admin/components/editor.tsx', 'apps/web/components/button.tsx',
+    'test/fixtures/package.json', 'apps/admin/test/fixtures/schema.sql']) {
     assert.equal(migrationReadinessRequired([change(path)]), false, path);
   }
 });
@@ -370,7 +370,7 @@ test('CI runs every full-regression suite exactly once across its parallel legs 
   assert.match(chrome, /node tools\/regression-group\.mjs browser\/chrome \d+ node --test /);
   assert.doesNotMatch(browser.split('\n    steps: &browser-regression-steps\n')[1], /^\s+if: (?!always\(\))/m, 'browser steps run whenever the job runs');
   assert.equal(legs.filter(leg => leg.flags.includes('build')).length, 1, 'the real Studio build runs once');
-  assert.match(steps.find(step => step.startsWith('Build the real studio')), /npm --prefix apps\/studio run build\n\s+node tools\/check-admin-build\.mjs/, 'validate real artifacts immediately after the existing build');
+  assert.match(steps.find(step => step.startsWith('Build the real studio')), /npm --prefix apps\/admin run build\n\s+node tools\/check-admin-build\.mjs/, 'validate real artifacts immediately after the existing build');
   const advisory = yaml.split('\n  browser-advisory:\n')[1]?.split('\n  gateway-container:\n')[0];
   assert.match(advisory, /steps: \*browser-regression-steps/, 'advisory runs identical browser coverage');
   for (const mode of ['required', 'advisory', 'none']) for (const draft of ['true', 'false']) {
@@ -500,7 +500,7 @@ test('the shared package-tree cache is keyed on every installed lockfile and man
   // One package manager: every tree is an npm lockfile installed with npm ci.
   assert.doesNotMatch(action, /pnpm|yarn/);
   const installs = [...action.matchAll(/npm --prefix (\S+) ci\b/g)].map(match => ({ dir: match[1], lock: 'package-lock.json' }));
-  assert.deepEqual(installs.map(({ dir }) => dir).sort(), ['apps/speech', 'apps/studio', 'apps/video-studio', 'apps/web',
+  assert.deepEqual(installs.map(({ dir }) => dir).sort(), ['apps/admin', 'apps/speech', 'apps/studio', 'apps/web',
     'services/game']);
   const key = action.match(/\n        key: (.+)\n/)?.[1];
   assert.match(key, /runner\.os.*runner\.arch.*steps\.node\.outputs\.abi.*hashFiles\(/, 'OS, architecture and Node ABI are part of the key');
@@ -587,7 +587,7 @@ test('real PR merge diff detects an earlier code commit even when the final comm
     git('init','-q','-b','main'); git('config','user.name','CI fixture'); git('config','user.email','ci@example.invalid');
     git('config','core.hooksPath',join(root,'no-hooks'));
     mkdirSync(join(root,'docs')); put('README.md','base\n'); put('app.mjs','export const version = 1;\n');
-    mkdirSync(join(root, 'apps/studio/client/admin/app'), { recursive: true });
+    mkdirSync(join(root, 'apps/admin/client/admin/app'), { recursive: true });
     for (const path of ADMIN_STYLE_PATHS) put(path, 'body { color: black; }\n');
     commit('base');
     git('checkout','-qb','docs'); put('docs/guide.md','guide\n'); commit('docs');
@@ -608,14 +608,14 @@ test('real PR merge diff detects an earlier code commit even when the final comm
     const eventPath=join(root,'.git','pr-event.json');
     writeFileSync(eventPath,JSON.stringify({pull_request:{draft:true}}));
     assert.deepEqual(ciSelection({cwd:root,env:{...prEnv(),GITHUB_EVENT_PATH:eventPath}}),{scope:'documentation',migration:false,moving:false,gateway:false,draft:true,browser:'none'});
-    git('checkout','-qb','ui'); mkdirSync(join(root,'apps', 'studio','components'),{recursive:true});
-    put('apps/studio/components/editor.tsx','export const label = "Editor";\n'); commit('client-only edit');
+    git('checkout','-qb','ui'); mkdirSync(join(root,'apps', 'admin','components'),{recursive:true});
+    put('apps/admin/components/editor.tsx','export const label = "Editor";\n'); commit('client-only edit');
     git('checkout','main'); git('merge','--no-ff','ui','-m','test UI merge');
     // Shared Studio components require Chrome on a ready PR; a draft runs none.
     assert.deepEqual(ciSelection({cwd:root,env:prEnv()}),{scope:'full',migration:false,moving:false,gateway:false,draft:false,browser:'required'});
     assert.deepEqual(ciSelection({cwd:root,env:{...prEnv(),GITHUB_EVENT_PATH:eventPath}}),{scope:'full',migration:false,moving:false,gateway:false,draft:true,browser:'none'});
     // Browser client code makes Chrome required on a ready PR; a draft still runs none.
-    for (const [branch, path] of [['admin-client','apps/studio/client/admin/router.tsx'],['game-client','services/game/public/js/table.js']]) {
+    for (const [branch, path] of [['admin-client','apps/admin/client/admin/router.tsx'],['game-client','services/game/public/js/table.js']]) {
       git('checkout','-qb',branch); mkdirSync(join(root,...path.split('/').slice(0,-1)),{recursive:true});
       put(path,'export const view = 1;\n'); commit(branch+' edit');
       git('checkout','main'); git('merge','--no-ff',branch,'-m','test '+branch+' merge');
@@ -641,7 +641,7 @@ test('real PR merge diff detects an earlier code commit even when the final comm
     put(ADMIN_STYLE_PATHS[1], 'body { color: blue; }\n'); commit('last commit is CSS only');
     git('checkout','main'); git('merge','--no-ff','runtime-then-css','-m','test mixed CSS merge');
     assert.equal(ciScope({cwd:root,env:prEnv()}), 'full', 'CSS at the tip cannot hide earlier runtime changes');
-    git('checkout','-qb','rename-css'); git('mv', ADMIN_STYLE_PATHS[0], 'apps/studio/client/admin/app/renamed.css'); commit('rename CSS');
+    git('checkout','-qb','rename-css'); git('mv', ADMIN_STYLE_PATHS[0], 'apps/admin/client/admin/app/renamed.css'); commit('rename CSS');
     git('checkout','main'); git('merge','--no-ff','rename-css','-m','test CSS rename merge');
     assert.equal(ciScope({cwd:root,env:prEnv()}), 'full', 'real rename is classified from both deletion and addition');
     git('checkout','-qb','deploy'); mkdirSync(join(root,'services','openclaw','lab','deploy'),{recursive:true});

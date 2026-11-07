@@ -20,11 +20,8 @@ export function createMovingDriftObserver({profile,provider,now=Date.now}={}) {
     throw driftError('drift_invalid_configuration',422);
   }
   const profileId=profile.id,endpointId=profile.endpointId;
-  return Object.freeze({async observe({priority='scheduled'}={}) {
-    try {
-      const startedAt=now();requireEvidence(counter(startedAt));
-      // A shared receipt is reused only when it is a few seconds old (see the constant).
-      const [receipt,health]=await Promise.all([provider.release({maxAgeMs:MOVING_RUNPOD_OBSERVER_RECEIPT_MAX_AGE_MS,priority}),provider.workerState()]);
+  // Cross-checks one release receipt against one health read; throws on any contradiction.
+  const evaluate=(receipt,health,startedAt)=>{
       const finishedAt=now();
       requireEvidence(fresh(startedAt,finishedAt));
       const release=verifyMovingWorkerRelease(receipt,finishedAt),limits=receipt.capacity;
@@ -86,10 +83,32 @@ export function createMovingDriftObserver({profile,provider,now=Date.now}={}) {
       });
       return {observedAtMs,workers:observedWorkers,busyJobs:jobs.inProgress+unlistedRunning,queuedJobs:jobs.inQueue,
         workersMin:0,workersMax:1};
+  };
+  return Object.freeze({async observe({priority='scheduled'}={}) {
+    try {
+      const startedAt=now();requireEvidence(counter(startedAt));
+      let healthAtMs=NaN;
+      // A shared receipt is reused only when it is a few seconds old (see the constant).
+      const [receipt,health]=await Promise.all([provider.release({maxAgeMs:MOVING_RUNPOD_OBSERVER_RECEIPT_MAX_AGE_MS,priority}),
+        Promise.resolve().then(()=>provider.workerState()).then(value=>{healthAtMs=now();return value;})]);
+      try {return evaluate(receipt,health,startedAt);}
+      catch(error) {
+        // A shared receipt read before this observation started can predate a
+        // status change (seen live 7 November 2026 07:17:02: an IDLE receipt
+        // beside health running=1, inProgress=1 as a job started). Read it anew
+        // once, from the same budget share, and cross-check against the same
+        // health read. A receipt read by this observation is never re-read.
+        if(!(counter(receipt?.observedAtMs)&&receipt.observedAtMs<startedAt&&counter(healthAtMs))) throw error;
+        let fresher;
+        // A refused re-read leaves a verified contradiction, not a busy read.
+        try {fresher=await provider.release({maxAgeMs:0,priority});}
+        catch(reread) {throw reread?.rateBudget===true||reread?.rateLimited===true?driftError('drift_observation_unverified',503):reread;}
+        return evaluate(fresher,health,startedAt);
+      }
     } catch(error) {
-      // Our own read ceiling refused the read before any request: busy, not a
-      // provider contradiction, and no evidence was read that could be wrong.
-      if(error?.rateBudget===true) throw driftError('drift_busy',503);
+      // Our own read ceiling or a provider rate-limit block refused the read
+      // before any evidence: busy, not a provider contradiction.
+      if(error?.rateBudget===true||error?.rateLimited===true) throw driftError('drift_busy',503);
       // Never turn provider errors, partial reads or contradictory receipts into
       // an empty fleet. No provider diagnostics/credentials enter the public error.
       throw driftError('drift_observation_unverified',503);

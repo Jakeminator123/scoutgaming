@@ -1,8 +1,10 @@
 # Från /skapa till Admin: designöverlämning
 
+**Läge 2026-11-07:** den manuella videostudion som beskrivs här (scenen, biblioteket, inspektören, tidslinjen och den dockade genereringen) är borttagen ur `apps/studio` (ytan heter nu Studio och ligger på `/studio`; `/skapa` var adressen till 7 november); kvar är sidan Ny dealer och exportläget. Dokumentet är en designreferens för Admins Miljöer, inte en beskrivning av något som finns att öppna. Tokens med `--vs-left`, `--vs-right`, `--vs-dock` och måttmarkeringarna finns inte längre i `studio.css`; skärmbilderna i återställningsmappen visar hur det såg ut.
+
 Skriven 2026-11-05 av VIDEO-uppdraget för UI/UX-uppdraget. Jakob har godkänt studions design ([canvas](https://claude.ai/artifact/SGogHYjgNjFSbzucB7QAst), privat) och bett att Admin, särskilt Miljöer, tar in det som är bra i `/skapa`. Det här dokumentet är underlaget: tokens, mönster och fem regler. Det ändrar inte [designguiden](README.md); R3, R5 och R10 gäller som förut. Ett byte av Admins palett är Jakobs beslut, inte dokumentets.
 
-Skärmbilder (bytes ligger utanför repot): `<förälder-till-repot>/scoutgaming-recovery/2026-11-05/skapa-design/01–07*.png`. Källan till tokens: `apps/video-studio/scene/studio.css` (`--vs-*`).
+Skärmbilder (bytes ligger utanför repot): `<förälder-till-repot>/scoutgaming-recovery/2026-11-05/skapa-design/01–07*.png`. Källan till tokens: `apps/studio/scene/studio.css` (`--vs-*`).
 
 ## 1. Tokens
 

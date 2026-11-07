@@ -67,7 +67,9 @@ export function vercelIngressRequest(request, ingress) {
       ['/roulette','/play/roulette'],['/play/roulette','/play/roulette'],
       ['/bo','/admin/system?flik=drift'],['/bo/','/admin/system?flik=drift'],['/bo/index.html','/admin/system?flik=drift'],
       ['/bo/login.html','/admin/login'],['/bo/set-password.html','/admin/set-password'],
-      ['/studio','/studio'],['/studio/','/studio'],['/studio/activity','/studio/activity'],['/studio/administration','/studio/administration'],['/lab','/admin']]);
+      // /studio means the same on both hosts: Studio (apps/studio) since 2026-11-07. Admin's old documents under it
+      // lead to the mount, as the Studio app itself does on the public origin.
+      ['/studio','/studio'],['/studio/','/studio'],['/studio/activity','/admin-app/activity'],['/studio/administration','/admin-app/administration'],['/lab','/admin']]);
     const destination=documents.get(rawPath);
     if(destination){
       const target=new URL(destination,ingress.publicOrigin),source=new URL(request.url,ingress.transportOrigin);
@@ -75,6 +77,7 @@ export function vercelIngressRequest(request, ingress) {
       if (rawPath === '/blackjack' && source.searchParams.has('operator') && !source.searchParams.has('launch')) return {accepted:false,transported:false};
       if(rawPath==='/bo/login.html'){
         const value=source.searchParams.get('returnTo');
+        // A pass-through allowlist; Admin's login (studioLoginReturnTo) maps the old spellings itself.
         if(value && ['/studio','/studio/administration','/control','/control/administration'].includes(value))target.searchParams.set('returnTo',value);
       }else if(rawPath==='/bo/set-password.html'){
         const value=source.searchParams.get('t');

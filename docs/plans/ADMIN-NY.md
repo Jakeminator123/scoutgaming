@@ -5,7 +5,7 @@ utan annat sammanhang. Leveransregler finns i [AGENTS.md](../../AGENTS.md) och [
 
 ## Varför
 
-Admin (appen i `apps/studio`) har varit svår att arbeta i hela projektet. Orsakerna i koden:
+Admin (appen i `apps/admin`) har varit svår att arbeta i hela projektet. Orsakerna i koden:
 
 - Två byggen i en app. Next renderar inloggningen och Partnerportalen (`app/`, `components/partner/`). Admin och
   lobbyn byggs separat med esbuild (`client/admin`, `client/lobby`) och serveras som färdiga filer av
@@ -92,16 +92,16 @@ Verktyg som flyttas oförändrat från `client/admin` står i verktygsytan (`com
 - Lobbyns del av esbuild-bygget och `lib/design-preview*.mjs` står kvar tills Jakob beslutat om lobbyn ska in i
   samma Next-bygge, en fråga som ställs efter steg 2.
 - Lobbyn (nivå 3) behåller sitt utseende.
-- Mappen `apps/studio` och adressen `/studio` byter namn sist och först efter Jakobs ja, eftersom de rör Vercel,
+- Mappen `apps/admin` och adressen `/admin-app` byter namn sist och först efter Jakobs ja, eftersom de rör Vercel,
   kakor och länkar.
 
 ## Läget
 
-Admin ligger på `/admin` (`apps/studio/app/admin`, `apps/studio/components/admin`). Adressen under bygget,
-`/admin/ny/...`, och gamla Admins adresser leder vidare till sidorna (`apps/studio/lib/admin-old-addresses.mjs`,
-`apps/studio/components/admin/old-links.mjs`). Gamla Admins bunt (`client/admin/entry.tsx`), dess sidor och proven
+Admin ligger på `/admin` (`apps/admin/app/admin`, `apps/admin/components/admin`). Adressen under bygget,
+`/admin/ny/...`, och gamla Admins adresser leder vidare till sidorna (`apps/admin/lib/admin-old-addresses.mjs`,
+`apps/admin/components/admin/old-links.mjs`). Gamla Admins bunt (`client/admin/entry.tsx`), dess sidor och proven
 för dem är raderade; klientbygget gör bara lobbyns två paket och assistentens chattimport. Rutten
-`apps/studio/app/admin/[...path]/route.ts` bär bara katalogen och filerna (`_data`, `_assets`) och den interna
+`apps/admin/app/admin/[...path]/route.ts` bär bara katalogen och filerna (`_data`, `_assets`) och den interna
 lobbyn (`/admin/lobby`).
 
 | Del | Finns i Admin |
@@ -137,7 +137,7 @@ Kvar av steg 3:
   kvar oanvänd tills talet är beslutat; raderas eller flyttas då.
 - Assistentens chattimport byggs fortfarande ur `client/admin/lib/dealers/dealer-chat-import.mjs` av `client/build.mjs`
   och följer med när det lånade flyttas.
-- Skriva om användarguiden (`apps/studio/docs/README.md`), som från rubriken Menyn fortfarande beskriver gamla Admin.
+- Skriva om användarguiden (`apps/admin/docs/README.md`), som från rubriken Menyn fortfarande beskriver gamla Admin.
 
 ## Kända fel att inte bygga in igen
 

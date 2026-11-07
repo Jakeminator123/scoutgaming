@@ -51,7 +51,7 @@ test('a record carrying the retired bank provenance is not a studio media record
 
 test('the portable package validation bundles for the browser, runs without Node globals and has no import cycle',async()=>{
   const {createRequire}=await import('node:module');const {existsSync}=await import('node:fs');const {fileURLToPath}=await import('node:url');const vm=await import('node:vm');
-  const esbuild=createRequire(new URL('../../apps/studio/package.json',import.meta.url))('esbuild');
+  const esbuild=createRequire(new URL('../../apps/admin/package.json',import.meta.url))('esbuild');
   const root=new URL('../../',import.meta.url),entry='packages/presentation/contracts/presentation-layers.mjs';
   // platform browser has no Node polyfills: a node: or package import fails the build.
   const {outputFiles,metafile}=await esbuild.build({stdin:{contents:`export * from './${entry}';export {validateManagedStudioMedia} from './packages/studio-registry/server/managed-media-contract.mjs';`,

@@ -1,4 +1,4 @@
-// Jobbtypen snabb: ett steg i ett snabbjobb (/skapa/snabb), en dealer ur ett foto och/eller en beskrivning.
+// Jobbtypen snabb: ett steg i ett snabbjobb (/studio/snabb), en dealer ur ett foto och/eller en beskrivning.
 // Studio köar kedjan (packages/studio-registry/server/snabb-chain.mjs) och kön kör stegen i ordning
 // (lib/queue.mjs: ett jobb hämtas först när jobbet i `efter` har lyckats). Stegen kör snabblägets bibliotek
 // genom samma stegprocess och förutsättningar som jobbtypen snabblage (createStepRunner i kinds/snabblage.mjs):
@@ -11,7 +11,7 @@
 //   klippkarta  klippkartan utan scenens material, klippens passning mot grundloopen (passning.json, samma mätning som
 //               Admins Mät passning), lobbybild och lobbyloop ur grundloopen (lobbymedia.json, spelmotorns härledning)
 //               och leveransen till jobbets mapp (JSON, lobbyfilerna och klippen som <sha256>.mp4)
-//   import      dealern i Admin: workern anropar Admins importväg (POST /studio/api/jobs/<id>/import, Bearer
+//   import      dealern i Admin: workern anropar Admins importväg (POST /admin-app/api/jobs/<id>/import, Bearer
 //               STUDIO_WORKER_ADMIN_TOKEN) tills den svarar done; Admin-servern gör importen med sina egna funktioner
 //
 // Provläget (payload.prov) kör samma kedja utan att något betalt skickas: planen på riktigt, porträttet och dealern
@@ -25,8 +25,8 @@ import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { studioJobBlobKey } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
 import { SNABB_BETALDA, SNABB_PLAN_SCHEMA } from '../../../packages/studio-registry/server/snabb-chain.mjs';
-import { REQUIREMENTS, REQUIREMENT_TEXT, createStepRunner, failure } from './snabblage.mjs';
-import { SNABB_LOBBY_JSON, SNABB_LOBBY_SCHEMA, SNABB_PASSNING_JSON, planSnabbImport, snabbImportPreflight, snabbLobbyArtifact } from '../../../apps/studio/lib/dealers/snabb-import-plan.mjs';
+import { REQUIREMENTS, REQUIREMENT_TEXT, STANDARD_FILMBANK, createStepRunner, failure } from './snabblage.mjs';
+import { SNABB_LOBBY_JSON, SNABB_LOBBY_SCHEMA, SNABB_PASSNING_JSON, planSnabbImport, snabbImportPreflight, snabbLobbyArtifact } from '../../../apps/admin/lib/dealers/snabb-import-plan.mjs';
 import { deriveLobbyMediaFiles } from '../../../packages/presentation/server/lobby-media-derivation.mjs';
 import { matPassning } from '../pipelines/snabblage/lib/passning.mjs';
 import { snabbStepState, stepReservation } from './snabb-cap.mjs';
@@ -45,10 +45,17 @@ export const SNABB_REQUIREMENTS = Object.freeze({ portratt: [...REQUIREMENTS.por
 /** Ungefärlig tid i minuter som sidan visar (dealern: fem aleph2-block, tolv wan3-klipp och efterarbetet). */
 export const SNABB_TID = Object.freeze({ riktig: { min: 40, max: 75 }, prov: { min: 1, max: 5 } });
 const LABEL = Object.freeze({ plan: 'Plan och kostnad', portratt: 'Porträtt', dealer: 'Dealerns klipp', klippkarta: 'Klippkarta och leverans' });
-const TEXT = Object.freeze({ runway: 'Runway-nyckeln (RUNWAY_API_KEY) i jobbtjänsten',
+const TEXT = Object.freeze({ runway: 'Runway-nyckeln (RUNWAY_API_KEY) i jobbtjänsten', bank: `filmbanken croupier/bank/${STANDARD_FILMBANK}/ (Standard 2)`,
   admin: 'Importen till Admin: STUDIO_WORKER_ADMIN_TOKEN och CROUPIER_PUBLIC_ORIGIN i jobbtjänsten (nyckeln också i Admin)' });
-/** Importvägen i Admin för ett jobb (apps/studio/lib/snabb-import-route.mjs). */
-export const snabbImportUrl = (origin, jobId) => `${origin}/studio/api/jobs/${jobId}/import`;
+/** Importvägen i Admin för ett jobb (apps/admin/lib/snabb-import-route.mjs) på Admins montering /admin-app sedan 2026-11-07. */
+export const snabbImportUrl = (origin, jobId) => `${origin}/admin-app/api/jobs/${jobId}/import`;
+/**
+ * Samma väg på Admins gamla API-adress. vercel.json skriver om /studio/api/<rest> till Admin (ingen omdirigering),
+ * och före Vercel-deployen av adressbytet var den Admins egen basväg: den svarar alltså både före och efter.
+ * Workern byter hit bara när stegets första svar är en 404 utan JSON (webbens catch-all: Vercel har ännu inte
+ * /admin-app). Admins importväg svarar alltid JSON, så en 404 från den är ett fel och byter aldrig adress.
+ */
+export const snabbLegacyImportUrl = (origin, jobId) => `${origin}/studio/api/jobs/${jobId}/import`;
 const IMPORT_TEXT = Object.freeze({ dealer: 'Dealern skapas', clips: 'Klippen läggs in', timing: 'Speltiden mäts', bindings: 'Facken, landningarna och vilan ställs in',
   fit: 'Den uppmätta passningen sparas', lobby: 'Lobbymedia sparas', klar: 'Klart' });
 /** Ett anrop till Admins import får som mest så här lång tid (Admin arbetar 45 s per anrop). */
@@ -191,14 +198,18 @@ export function createSnabbKind({ jobBlob = null, chainJobs = null, stepState = 
     }
     // Det som en riktig körning kräver, utan att något hämtas: sidan visar listan, och servern startar inte
     // en riktig kedja förrän den är tom.
+    // Kedjans bank: den som en tidigare plan för dealern sparade (Kontrollera igen byter aldrig bank), annars standardbanken.
+    const filmbank = await runner.planFilmbank(p.namn);
     const saknas = await journal.step('krav', 'Kontrollera vad som behövs', async () => {
       const names = [...SNABB_REQUIREMENTS.portratt, ...SNABB_REQUIREMENTS.dealer, ...SNABB_REQUIREMENTS.klippkarta, 'runway'];
-      const lacking = (await runner.missing(names, env)).map(name => TEXT[name] ?? REQUIREMENT_TEXT[name] ?? name);
+      // En ny plan görs på standardbanken (Standard 2); det är den banken en riktig körning hämtar.
+      const lacking = (await runner.missing(names, env, { filmbank })).map(name => TEXT[name] ?? REQUIREMENT_TEXT[name] ?? name);
       return env.STUDIO_WORKER_ADMIN_TOKEN && env.CROUPIER_PUBLIC_ORIGIN ? lacking : [...lacking, TEXT.admin];
     });
     const beskrivning = p.beskrivning ?? null;
     const dealer = beskrivning ? (PLAGG.test(beskrivning) ? beskrivning : `${beskrivning}, ${SNABB_KLADSEL}`) : `${SNABB_KLADSEL}, lugnt leende`;
-    const indata = { ...SNABB_SCEN_FORVAL, dealer, etikett: p.etikett, adminId: p.namn, ...(foto ? { foto: foto.path, fotoSha256: foto.sha256 } : {}) };
+    // filmbank: kedjans filmbank sparas i bibliotekets indata, så att dealersteget (och Försök igen) alltid använder den.
+    const indata = { ...SNABB_SCEN_FORVAL, dealer, etikett: p.etikett, adminId: p.namn, filmbank, ...(foto ? { foto: foto.path, fotoSha256: foto.sha256 } : {}) };
     const result = await runner.run({ namn: p.namn, steg: 'plan', indata }, { journal, signal, workDir, env, label: LABEL.plan });
     const library = await readPlan(p.namn);
     // Det importen kräver och som går att pröva redan nu (samma kravlista som importen): saknas det blir kedjan inte
@@ -206,7 +217,7 @@ export function createSnabbKind({ jobBlob = null, chainJobs = null, stepState = 
     for (const text of snabbImportPreflight({ dealer: { id: p.namn, label: p.etikett }, libraryPlan: library })) saknas.push(`Importen: ${text}`);
     const steg = chainCost(library);
     const value = {
-      schema: SNABB_PLAN_SCHEMA, namn: p.namn, etikett: p.etikett, prov: p.prov, foto: Boolean(foto),
+      schema: SNABB_PLAN_SCHEMA, namn: p.namn, etikett: p.etikett, prov: p.prov, foto: Boolean(foto), filmbank: library.indata?.filmbank ?? 'paow',
       kostnad: { hogst: steg.reduce((sum, row) => sum + row.hogst, 0), forvantat: steg.reduce((sum, row) => sum + row.forvantat, 0) },
       steg, tid: p.prov ? SNABB_TID.prov : SNABB_TID.riktig, saknas,
       tolkning: { dealer: library.tolkning?.dealer?.en ?? null, kladsel: library.tolkning?.dealer?.klader ?? null },
@@ -245,8 +256,10 @@ export function createSnabbKind({ jobBlob = null, chainJobs = null, stepState = 
     }
     const cap = send ? await capCheck(p, journal, job.id, 'dealer') : null;
     // Filmbanken hämtas i krav (första gången läses den ur Blob); ett fel där blir en läsbar mening på sidan.
-    await runner.require(runner.requirementsFor('dealer', send), { journal, env });
-    const result = await runner.run({ namn: p.namn, steg: 'dealer', send, hoppa: cap?.hoppa ?? [] }, { journal, signal, workDir, env, label: LABEL.dealer });
+    // Kedjans egen filmbank (planens indata): en kedja från före Standard 2 fortsätter på PAOW.
+    const filmbank = await runner.filmbankFor(p.namn);
+    await runner.require(runner.requirementsFor('dealer', send), { journal, env, filmbank });
+    const result = await runner.run({ namn: p.namn, steg: 'dealer', send, hoppa: cap?.hoppa ?? [] }, { journal, signal, workDir, env, label: LABEL.dealer, filmbank });
     // Klippkontrollen (bakgrunden och glidningen per levererat klipp): en rad per underkänt klipp i journalen, före stoppet,
     // eftersom stegets mening på sidan kortas.
     // Korrigeringen före kontrollen: vilka klipp som flyttades (px) och vilka som nekades (orsak).
@@ -376,7 +389,7 @@ export function createSnabbKind({ jobBlob = null, chainJobs = null, stepState = 
       return { summary: `Provläge: ${p.etikett} läggs inte in i Admin; importen hoppades över.` };
     }
     if (!origin || !token) throw failure('snabb_import_nyckel_saknas', 'STUDIO_WORKER_ADMIN_TOKEN och CROUPIER_PUBLIC_ORIGIN måste vara satta i jobbtjänsten, och nyckeln i Admin');
-    const url = snabbImportUrl(origin, job.id);
+    let url = snabbImportUrl(origin, job.id), answered = false;
     let last = null, phase = null, retries = 0;
     await journal.step('import', 'Till Admin', async () => {
       for (let call = 1; call <= IMPORT_CALLS && !last?.done; call += 1) {
@@ -387,6 +400,15 @@ export function createSnabbKind({ jobBlob = null, chainJobs = null, stepState = 
             body: '{}', redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(IMPORT_CALL_MS)]) });
           body = await response.json().catch(() => null);
         } catch (error) { if (signal.aborted) throw error; }
+        // Vercel har ännu inte /admin-app (stegets första svar är webbens 404 utan JSON): samma anrop direkt på den
+        // gamla adressen. Bara det första svaret avgör; därefter är varje 404 Admins egen.
+        const first = response !== null && !answered;
+        if (response) answered = true;
+        if (first && response.status === 404 && body === null) {
+          url = snabbLegacyImportUrl(origin, job.id); call -= 1;
+          await journal.note('Till Admin: /admin-app svarar inte ännu (Vercel), importen går via den gamla adressen /studio/api.');
+          continue;
+        }
         // Nätet, en omstart av Admin eller en tidsgräns: samma anrop igen efter en stund (importen är idempotent).
         // studio_snabb_import_retry: ett lås, en upptagen mätning eller en samtidig skrivning i Admin.
         const transient = !response || [502, 504].includes(response.status) || body?.error === 'studio_snabb_import_retry'

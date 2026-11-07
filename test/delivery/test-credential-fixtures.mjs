@@ -33,9 +33,9 @@ test('the guard reports only locations for credential-bearing Neon literals', ()
   assert.deepEqual(findNeonCredentialLiterals('postgresql://fixture.neon.tech/fixture'),[]);
 });
 
-test('every tracked test source is scanned, not only test/ and apps/studio/test', t => {
-  for (const path of ['test/a.mjs', 'apps/studio/test/a.test.mjs', 'ops/cloud/test/runtime.test.mjs', 'services/openclaw/lab/test/a.mjs',
-    'apps/web/test/landing.mjs', 'apps/studio/components/view.test.mjs', 'test/fixtures/database-url.mjs', 'services/x/tests/data.json']) {
+test('every tracked test source is scanned, not only test/ and apps/admin/test', t => {
+  for (const path of ['test/a.mjs', 'apps/admin/test/a.test.mjs', 'ops/cloud/test/runtime.test.mjs', 'services/openclaw/lab/test/a.mjs',
+    'apps/web/test/landing.mjs', 'apps/admin/components/view.test.mjs', 'test/fixtures/database-url.mjs', 'services/x/tests/data.json']) {
     assert.equal(isTestSource(path), true, path);
   }
   for (const path of ['ops/cloud/config.mjs', 'docs/guide.md', 'test/README.md', 'tools/check-test-credentials.mjs']) assert.equal(isTestSource(path), false, path);

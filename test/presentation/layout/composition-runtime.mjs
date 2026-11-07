@@ -1,5 +1,5 @@
 import {retainAvailableLaneMaterials} from '../../../packages/presentation/contracts/material-availability.mjs';
-import {cloudPresentationFixture} from '../../../apps/studio/test/fixtures/cloud-presentation.mjs';
+import {cloudPresentationFixture} from '../../../apps/admin/test/fixtures/cloud-presentation.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -11,11 +11,11 @@ import {desktopSceneStill} from '../../../packages/presentation/runtime/scene-st
 import {validateComposition,createLayerComposition,clipCompositing} from '../../../packages/presentation/runtime/presentation-composition.mjs';
 import {compositionRuntimeResponse} from '../../../services/game/presentation/composition-runtime.mjs';
 import {stageGeometry,tableRect,backgroundRect} from '../../../packages/presentation/compositor/geometry.js';
-import {zoomComposition} from '../../../apps/studio/lib/composition-zoom.mjs';
+import {zoomComposition} from '../../../apps/admin/lib/composition-zoom.mjs';
 import {keyAlpha} from '../../../packages/presentation/contracts/clip-fit-measure.mjs';
 import {keyGreenPixels} from '../../../packages/presentation/contracts/dealer-framing.mjs';
 import {lobbyFilterGraph} from '../../../packages/presentation/server/lobby-media-derivation.mjs';
-import {Compositor,renderScale,pickSkin,DEFAULT_SKIN,contourOnDealer,contourRow,contactShadowOutline,MAX_CONTOUR_POINTS,SHADOW_CANVAS,roomGradeFromPixels,feltReference,toneColour} from '../../../packages/presentation/compositor/compositor.js';
+import {Compositor,renderScale,pickSkin,DEFAULT_SKIN,contourOnDealer,contourRow,contactShadowOutline,splitBodyAlpha,MAX_CONTOUR_POINTS,SHADOW_CANVAS,roomGradeFromPixels,feltReference,toneColour} from '../../../packages/presentation/compositor/compositor.js';
 import {SCENE_STANDARD} from '../../../packages/presentation/contracts/scene-standard.mjs';
 import {TABLE_STANDARD} from '../../../packages/presentation/contracts/table-standard.mjs';
 import {DETAIL_KINDS,detailsInDrawOrder} from '../../../packages/presentation/contracts/scene-details.mjs';
@@ -411,10 +411,10 @@ test('WebGL shader keeps the stored key, its uniforms and the hand passes, and a
     'smoothstep(.17,.22,h.x)*(1.-smoothstep(.45,.50,h.x))','rgb(vec3(skin.x,min(h.y,skin.y),h.z))', // unspill toward skin (:29-30)
     'c.g=min(c.g,mix(max(c.r,c.b)+.02,(c.r+c.b)*.5,edgeW));', // green clamp (:62)
     'step(.1,gx(uv+dir*3.*sourcePx))','iuv=uv+inward*6.*sourcePx','a*=1.-.3*near;', // edge cleaning 3 px / 6 px and choke (:63-80)
-    'if(pass>1.5){vec3 raw=texture2D(image,uv).rgb;float shade=', // contact shadows go in the hands pass only, never on the body
+    'if(pass>1.5||(pass>.5&&hands>0.)){vec3 raw=texture2D(image,uv).rgb;float shade=','keep=1.-.9*shade*wide;}', // contact shadows clip the hands pass only; the body reads the clip in the band
     'float skinPx=step(.2,c.r)*step(c.g,c.r)*step(.06,c.r-c.b)*step(.42*c.r,c.g);','a*=1.-inCard*(1.-skinPx);', // skin in front of the card (:54, :98)
-    'if(hasMask>.5) alpha*=texture2D(mask,uv).r;','if(pass>.5&&pass<1.5)alpha*=1.-hands;','if(pass>1.5)alpha*=hands;', // hand passes exactly
-    'if(debugMode>1.5){c.rgb=vec3(alpha);alpha=1.;}','alpha*=opacity;gl_FragColor=vec4(c.rgb*alpha,alpha);',
+    'if(hasMask>.5) alpha*=texture2D(mask,uv).r;','alpha*=opacity;float handsAlpha=alpha*keep*hands;','if(pass>.5&&pass<1.5){float rest=1.-handsAlpha;alpha=rest<1./256.?0.:min(1.,alpha*(1.-hands)/rest);}','if(pass>1.5)alpha=handsAlpha;', // hand passes exactly, no seam (splitBodyAlpha)
+    'if(debugMode>1.5){c.rgb=vec3(alpha/max(opacity,1e-4));alpha=opacity;}','gl_FragColor=vec4(c.rgb*alpha,alpha);',
     // Bordsstandarden: the split follows the table's rail when a contour is given, else the straight contact row.
     'uniform vec2 contour[16];uniform float contourCount;','float row=contourCount>1.5?railRow(uv.x):splitY;',
     'float hands=hasHand>.5?texture2D(hand,uv).r:smoothstep(row-.002,row+.002,uv.y);'])
@@ -490,6 +490,52 @@ function withCpuCompositor(run) {
   } finally {names.forEach((name,index)=>{if(previous[index])Object.defineProperty(globalThis,name,previous[index]);else delete globalThis[name];});}
 }
 
+// The two dealer passes blended like WebGL (premultiplied ONE / ONE_MINUS_SRC_ALPHA) over a dark room, with the shader's
+// smoothstep band round the contact row: a flat light dealer (Empa's shirt) must come out flat at every row, every
+// contact row and every canvas height, desktop and mobile. Before 7 Nov 2026 the body pass took a·(1-h) and the room
+// showed through by a·h·(1-h): a grey line across his shirt at the contact row. The shader's order is modelled: the
+// matte a, then the draw's opacity, then the split; the hands pass keeps `keep` of it (its contact-shadow clip).
+const seamSmooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
+const seamOver=(dst,colour,alpha)=>dst.map((v,k)=>colour[k]*alpha+v*(1-alpha));
+// fp16 (mediump) rounding of a value in 0..1: 11 significant bits.
+const half=value=>{if(value<=0)return 0;const step=2**(Math.floor(Math.log2(value))-10);return Math.round(value/step)*step;};
+// The largest byte difference from the intended coverage a·o·(1-h) + a·o·keep·h over rows, contact rows and heights.
+function worstSeam(split,{a=1,opacity=1,keep=1,quantize=value=>value}={}){
+  const room=[25,25,25],shirt=[255,232,240];let most=0;
+  for(const height of [1080,1920,720,853,1280])for(const row of [.3,.3925,.41,.5,.6531])for(let y=0;y<height;y++){
+    const h=quantize(seamSmooth(row-.002,row+.002,(y+.5)/height)),[body,hands]=split(a,h,opacity,keep,quantize);
+    const got=seamOver(seamOver(room,shirt,body),shirt,hands),want=seamOver(room,shirt,a*opacity*(1-h)+a*opacity*keep*h);
+    most=Math.max(most,...got.map((value,k)=>Math.abs(value-want[k])));}
+  return most;
+}
+// This shader: opacity first, the body leaves room for the hands pass's own (clipped) alpha.
+const shaderSplit=(a,h,opacity,keep,q)=>{const alpha=q(a*opacity),hands=q(alpha*keep*h);return [splitBodyAlpha(alpha,h,hands),hands];};
+test('a split dealer has no seam at the contact row: a flat light dealer stays flat over a dark room',()=>{
+  assert.ok(worstSeam((a,h)=>[a*(1-h),a*h])>50,'the old body pass leaves a line of the room (a quarter of the difference)');
+  for(const a of [1,.75,.5,.1])assert.ok(worstSeam(shaderSplit,{a})<1,`no seam at alpha ${a}: under a byte`);
+  // Ends of the band: the body alone above the row, the hands alone below it, the matte's soft edge kept exactly.
+  assert.equal(splitBodyAlpha(1,0),1);assert.equal(splitBodyAlpha(1,1),0);assert.equal(splitBodyAlpha(.4,0),.4);assert.equal(splitBodyAlpha(0,.5),0);
+  assert.ok(Math.abs(1-(1-splitBodyAlpha(.5,.5))*(1-.25)-.5)<1e-12,'body over-composited with the hands is the own alpha of the matte');
+});
+test('the split holds under the draw opacity and the hands pass contact-shadow clip, also in mediump',()=>{
+  // Split before the opacity (the first fix): the body over-covers the band while the dealer is faded.
+  const splitThenOpacity=(a,h,opacity)=>[a*(1-h)/Math.max(1-a*h,1e-4)*opacity,a*h*opacity];
+  assert.ok(worstSeam(splitThenOpacity,{opacity:.5})>20,'a darker, denser line while the dealer fades');
+  for(const opacity of [.5,.25])assert.ok(worstSeam(shaderSplit,{opacity})<1,`no seam at opacity ${opacity}`);
+  // The body read from the unclipped hands alpha covers the band fully where the clip meant ~.55 or .1 of it.
+  const unclippedBody=(a,h,_opacity,keep)=>[splitBodyAlpha(a,h),a*keep*h];
+  assert.ok(worstSeam(unclippedBody,{keep:.55})>40,'the dark rail fringe the clip removes comes back through the body');
+  for(const keep of [.55,.1])for(const opacity of [1,.5])assert.ok(worstSeam(shaderSplit,{keep,opacity})<1,`clip ${keep} at opacity ${opacity}`);
+  // mediump: alpha and hands in fp16 next to 1 leave the division a few steps; below 1/256 left the body is dropped.
+  for(const keep of [1,.55])assert.ok(worstSeam(shaderSplit,{keep,quantize:half})<1,`fp16 with clip ${keep}`);
+  assert.equal(splitBodyAlpha(1,1-1/512),0,'under 1/256 left the body drops out instead of dividing noise');
+  for(let i=0;i<=64;i++){const h=half(1-i/4096),body=splitBodyAlpha(1,h,half(h));assert.ok(body===0||body>.9,`no sparkle in the body matte at hands ${h}`);}
+});
+test('Canvas2D splits a soft hand-matte pixel without a seam',()=>withCpuCompositor(f=>{
+  const {cpu}=f.compositor;f.hand.pixels=[128,128,128,255];f.render();
+  const h=128/255,body=cpu.body.context.output[3]/255,hands=cpu.hands.context.output[3]/255;
+  assert.ok(Math.abs(hands-h)<1/255);assert.ok(Math.abs(body-splitBodyAlpha(1,h))<1/255);assert.equal(cpu.body.context.output[3],255,'the body of an opaque dealer covers the whole band');
+}));
 test('Canvas2D follows moving hand-mask frames and retains unchanged mask caches',()=>withCpuCompositor(f=>{
   const {cpu}=f.compositor;f.render();
   assert.equal(cpu.hands.context.output[3],0);assert.equal(cpu.body.context.output[3],255);

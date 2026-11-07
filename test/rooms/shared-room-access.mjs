@@ -9,16 +9,16 @@ import {defaultPresentationLane} from '../../packages/presentation/contracts/stu
 import {withPackagePresentation} from '../../packages/presentation/server/presentation-package.mjs';
 import {canonicalStudioJson,validateDocumentValue} from '../../packages/studio-registry/server/document-contract.mjs';
 import {ROOM_LIMIT_PRESETS,ROOM_GAME_TIMERS} from '../../packages/presentation/contracts/room-game-config.mjs';
-import {cloudPresentationFixture} from '../../apps/studio/test/fixtures/cloud-presentation.mjs';
+import {cloudPresentationFixture} from '../../apps/admin/test/fixtures/cloud-presentation.mjs';
 import {nativeRoomMaterialFixture,nativeRoomMaterialChoicesFixture,measuredFixtureRecord,capturePackagePresentation} from '../fixtures/native-room-game-material.mjs';
 import {resolveNativeRoomGameMaterial} from '../../packages/presentation/server/native-room-game-material.mjs';
 import {createActiveRoomPresentationContext} from '../../services/game/shared-room/shared-room-presentation-context.mjs';
 import {defaultCompositionSettings} from '../../packages/presentation/contracts/composition-settings.mjs';
 import {layerAssetPath} from '../../packages/presentation/contracts/presentation-layers.mjs';
-import {changeMaterialTrash} from '../../apps/studio/lib/material-trash.mjs';
-import {replacePresentationMaterial,replaceMaterialBranding} from '../../apps/studio/lib/material-replacement.mjs';
+import {changeMaterialTrash} from '../../apps/admin/lib/material-trash.mjs';
+import {replacePresentationMaterial,replaceMaterialBranding} from '../../apps/admin/lib/material-replacement.mjs';
 import {withoutPresentationLanes} from '../../packages/presentation/contracts/retained-presentation.mjs';
-import {lifecycleProject} from '../../apps/studio/lib/dealers/dealer-lifecycle.mjs';
+import {lifecycleProject} from '../../apps/admin/lib/dealers/dealer-lifecycle.mjs';
 
 const scope={environment:'room-access-test',workspaceId:'isolated'},clone=structuredClone;
 const token='a'.repeat(64),sessionId='player-'+createHash('sha256').update(token).digest('hex');

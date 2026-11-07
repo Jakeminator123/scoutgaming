@@ -4,8 +4,8 @@ import { createPostgresNativeTableCommand } from '../../services/game/games/blac
 import { fakeNativeTablePool } from '../fixtures/native-table-fake-pool.mjs';
 import { newGame, command as nativeCommand, OUTCOME_LOG } from '../../services/game/games/blackjack/native/shoe-game.mjs';
 import { createPgliteStore } from '../fixtures/pglite-pool.mjs';
-import { createStudioAdminData, OUTCOME_LOG_TYPES } from '../../apps/studio/lib/studio-admin-data.mjs';
-import { readEconomyJournal, summarizeEconomyJournal, JOURNAL_LIMIT } from '../../apps/studio/client/admin/lib/economy-journal.mjs';
+import { createStudioAdminData, OUTCOME_LOG_TYPES } from '../../apps/admin/lib/studio-admin-data.mjs';
+import { readEconomyJournal, summarizeEconomyJournal, JOURNAL_LIMIT } from '../../apps/admin/client/admin/lib/economy-journal.mjs';
 import { readPlayerResults } from '../../services/game/storage/async-player-results.mjs';
 
 const bets = [{ main: 5, pp: 0, tp: 0 }, ...Array.from({ length: 6 }, () => ({ main: 0, pp: 0, tp: 0 }))];
@@ -167,8 +167,8 @@ test('outcome-log rows never crowd 100 money rows out of Admin journal or sums; 
 
   const data = createStudioAdminData({ db: store.db, boDb: store.boDb, scope,
     repository: { readDocument: async () => ({ revision: 'r1', value: { tiers: {}, rooms: [] } }), saveDocument: async () => assert.fail('no document write') } });
-  const read = (action, query = '') => data.handlers.get(`GET /studio/api/admin/${action}`)({ scope, actor: { user: 'operator', role: 'superadmin' },
-    endpoint: { action }, request: new Request(`https://studio.example.invalid/studio/api/admin/${action}${query}`) });
+  const read = (action, query = '') => data.handlers.get(`GET /admin-app/api/admin/${action}`)({ scope, actor: { user: 'operator', role: 'superadmin' },
+    endpoint: { action }, request: new Request(`https://studio.example.invalid/admin-app/api/admin/${action}${query}`) });
   const journal = await read('transactions');
   assert.equal(journal.tx.length, JOURNAL_LIMIT);
   assert.ok(journal.tx.every(row => row.meta === 'server blackjack' && Number(row.amount) === -5), 'the latest 100 money rows, none crowded out');

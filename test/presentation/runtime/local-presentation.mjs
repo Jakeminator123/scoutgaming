@@ -14,12 +14,12 @@ import { recordedSpeechIdentity } from '../../../packages/presentation/contracts
 import { createLocalPresentation } from '../../../services/game/public/local-presentation.mjs';
 import { createSharedRoomPresentationPorts } from '../../../services/game/public/shared-room-presentation.mjs';
 import { DRAGAN_KEVIN_PROFILE as dragan } from '../../../packages/presentation/contracts/filmed-profiles/kevin-dragan-f15b2af1.mjs';
-import { loadVideoRegistry as readVideoRegistry } from '../../../apps/studio/test/fixtures/local-video-registry.mjs';
+import { loadVideoRegistry as readVideoRegistry } from '../../../apps/admin/test/fixtures/local-video-registry.mjs';
 import { videoIdFromSha256 } from '../../../packages/studio-registry/server/video-manifest.mjs';
 import { selectPresentation } from '../../../services/game/presentation/presentation-selection.mjs';
-import { createProjectStore } from '../../../apps/studio/lib/project-store.mjs';
+import { createProjectStore } from '../../../apps/admin/lib/project-store.mjs';
 import { nativeReceipts } from '../../fixtures/native-receipts.mjs';
-import { createIdlePolicyFixture } from '../../../apps/studio/test/fixtures/idle-policy.mjs';
+import { createIdlePolicyFixture } from '../../../apps/admin/test/fixtures/idle-policy.mjs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -1211,7 +1211,7 @@ test('verified download bytes reach the shared step progress through the perform
   const result = f.controller.present(source, { onProgress: value => progress.push(value) }); await settle();
   const job = f.jobs.at(-1); job.options.onDownloadProgress({ received: 512, total: 2048 }); job.options.onDownloadProgress({ received: 2048, total: 2048 });
   job.resolve(); assert.equal(await result, true);
-  assert.deepEqual(progress.filter(row => row.phase === 'download'), [{ clip: 1, phase: 'download', received: 512 }, { clip: 1, phase: 'download', received: 2048 }]);
+  assert.deepEqual(progress.filter(row => row.phase === 'download'), [{ clip: 1, role: 'take', phase: 'download', received: 512 }, { clip: 1, role: 'take', phase: 'download', received: 2048 }]);
   const {PerformancePlayer} = await import('../../../services/game/public/performance-player.mjs');
   let acquired; const listener = () => {};
   const player = Object.assign(Object.create(PerformancePlayer.prototype), { localBuffer: { acquire: async (_media, _signal, options) => { acquired = options; throw new DOMException('stop', 'AbortError'); } } });
@@ -2082,6 +2082,8 @@ test('shared media progress covers long before and after transitions without mov
   assert.deepEqual(frames,[.4]);assert.equal(selections.length,1);f.jobs[jobStart+2].resolve();await result;
   assert.deepEqual([...new Set(progress.map(row=>row.clip))],[1,2,3]);
   for(const clip of [1,2,3])assert.deepEqual(progress.filter(row=>row.clip===clip&&row.phase!=='frame').map(row=>row.phase),['prepare','play','complete']);
+  // Each film says what it is, so the shared table anchors its chain only on the entry and the exact take after it.
+  assert.deepEqual([...new Set(progress.map(row=>`${row.clip}:${row.role}`))],['1:before','2:take','3:after']);
 });
 
 

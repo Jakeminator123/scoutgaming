@@ -43,7 +43,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version-file: apps/studio/package.json
+          node-version-file: apps/admin/package.json
       - name: Compare each environment with the platforms (keyless, read-only)
         run: node tools/check-environments.mjs --keyless --report "$RUNNER_TEMP/environments.json"
       - uses: actions/upload-artifact@v7
@@ -63,11 +63,11 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version-file: apps/studio/package.json
+          node-version-file: apps/admin/package.json
           cache: npm
-          cache-dependency-path: apps/studio/package-lock.json
+          cache-dependency-path: apps/admin/package-lock.json
       # The ledger check runs tools/check-migration-readiness.mjs, which needs Studio's locked driver.
-      - run: npm --prefix apps/studio ci
+      - run: npm --prefix apps/admin ci
       - name: Compare each environment with the platforms (read-only)
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}

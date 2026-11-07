@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Steg 1: förlustfria stillbilder ur videostudion för en dealers helscens-entré/utgång.
 //
-//   node stills.mjs --scene <scen-id> --vila-ms <ms> --out <mapp> [--port 64699] [--app <apps/video-studio>]
+//   node stills.mjs --scene <scen-id> --vila-ms <ms> --out <mapp> [--port 64699] [--app <apps/studio>]
 //
 // Kräver en studio som redan kör (`next start`) på --port. Skriver:
 //   vila.png          scenen vid --vila-ms (dealern i VILA), exakt den ruta scenen visar (CDP-skärmbild, PNG)

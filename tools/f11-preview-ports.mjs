@@ -192,12 +192,12 @@ export async function createF11LivePorts({run=false,plan,credentials,outputDirec
       return readTransaction(client=>readF11Fixture(client,plan,identity));
     },
     async adminLogin() {
-      const res=await request('admin','POST','/studio/api/auth/login',{user:credentials.admin.user,pass:credentials.admin.pass,returnTo:'/admin'});
+      const res=await request('admin','POST','/admin-app/api/auth/login',{user:credentials.admin.user,pass:credentials.admin.pass,returnTo:'/admin'});
       need(res.status===200&&res.body?.ok&&cookies.get('admin'),'admin_login_failed');
     },
     async http(actor,method,path,body) {
-      need(actor==='admin' && ((method==='POST'&&path==='/studio/api/admin/operator-create'&&body?.slug===plan.runId&&body?.name===plan.runId)
-        || new URL(path,plan.origin).pathname==='/studio/api/admin/presentation-room' && ['GET','POST'].includes(method)
+      need(actor==='admin' && ((method==='POST'&&path==='/admin-app/api/admin/operator-create'&&body?.slug===plan.runId&&body?.name===plan.runId)
+        || new URL(path,plan.origin).pathname==='/admin-app/api/admin/presentation-room' && ['GET','POST'].includes(method)
           && (method==='GET'?new URL(path,plan.origin).searchParams.get('operatorId'):body?.operatorId)===plan.runId),'mutation_scope_invalid');
       const res=await request(actor,method,path,body);need(res.status===200,'fixture_api_failed');return res.body;
     },

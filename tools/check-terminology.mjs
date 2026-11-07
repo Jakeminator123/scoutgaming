@@ -8,7 +8,7 @@ import { repositoryRootOf, trackedFiles, trackedReader, unsafePath } from './rep
 // används". Names the glossary lists under "Drift- och infrastrukturnamn" stay
 // deliberately and are never reported. Findings are warnings with file:line; the
 // hook only blocks with --strict.
-export const GLOSSARY_CANDIDATES = Object.freeze(['docs/TERMINOLOGI.md', 'apps/studio/docs/TERMINOLOGI.md']);
+export const GLOSSARY_CANDIDATES = Object.freeze(['docs/TERMINOLOGI.md', 'apps/admin/docs/TERMINOLOGI.md']);
 const OLD_WORDS_HEADER = /^gam(?:la|malt) ord/i;
 const UI_WORD_HEADER = /^ord i ui|^(?:nytt|rätt) ord/i;
 const RETAINED_HEADER = /^namn i kod eller drift/i;
@@ -413,8 +413,8 @@ export function isDocumentTarget(path, glossaryPath) {
 }
 
 export function isUiTarget(path) {
-  return /^apps\/studio\/.+\.(?:tsx|jsx|ts|mjs|js)$/.test(path) && !/\.(?:test|spec|d)\.[^.]+$/.test(path)
-    && !/^apps\/studio\/(?:test|docs|public|preview-build|design-preview-build)\//.test(path)
+  return /^apps\/admin\/.+\.(?:tsx|jsx|ts|mjs|js)$/.test(path) && !/\.(?:test|spec|d)\.[^.]+$/.test(path)
+    && !/^apps\/admin\/(?:test|docs|public|preview-build|design-preview-build)\//.test(path)
     && !path.split('/').some(part => part === 'node_modules' || part === 'test' || part === 'tests');
 }
 
