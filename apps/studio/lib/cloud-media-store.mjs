@@ -3,7 +3,7 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 export {MEDIA_MIME,mediaBlobPath,privateContentTypeMatches,isCloudMediaConfigured,validatePrivateMedia} from '../../../packages/studio-registry/server/private-media-contract.mjs';
 const mediaStore=createBlobMediaStore({clientFactory:()=>import('@vercel/blob'),defaultCacheDir:join(tmpdir(),'croupier-private-media')});
-export const {getPrivateMedia,withVerifiedPrivateMediaFile,putPrivateMedia,deletePrivateMedia}=mediaStore;
+export const {getPrivateMedia,checkPrivateMediaMetadata,withVerifiedPrivateMediaFile,putPrivateMedia,deletePrivateMedia}=mediaStore;
 import {validateStudioMedia} from '../../../packages/studio-registry/server/storage-contract.mjs';
 import {validatePrivateMedia} from '../../../packages/studio-registry/server/private-media-contract.mjs';
 import {validateLayerAssetDeletion} from '../../../packages/presentation/contracts/layer-asset-contract.mjs';

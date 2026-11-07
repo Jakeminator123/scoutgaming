@@ -7,14 +7,16 @@ import { readRuntimeCatalog, capturedRuntimeCatalog } from './runtime-catalog.mj
 import { savedVideoDealerOwnership } from './video-dealer-registration.mjs';
 import {registeredDealerIds} from '../../presentation/contracts/dealer-identity.mjs';
 
-// How many captured clips verifyCapturedMedia checks at once (each check may download the whole clip).
+// How many captured clips verifyCapturedMedia checks at once (one provider metadata request each).
 export const CAPTURED_MEDIA_CHECKS = 6;
 
 // The preserved immutable bank lives in the scoped Neon catalog. Review records/classification
 // come from Neon exclusively; an unavailable database never means an empty bank.
-export function createNeonVideoRegistry({ repository, scope, env = process.env, options = {}, reader, getPrivateMedia, isMediaConfigured = isCloudMediaConfigured } = {}) {
+// checkPrivateMedia(storage, options) resolves to 200 when the provider still holds the exact
+// object (blob-reader checkPrivateMediaMetadata: pathname, size, content type), never downloading it.
+export function createNeonVideoRegistry({ repository, scope, env = process.env, options = {}, reader, checkPrivateMedia, isMediaConfigured = isCloudMediaConfigured } = {}) {
   if(typeof isMediaConfigured!=='function')throw new TypeError('Explicit synchronous media configuration predicate required.');
-  if(typeof reader?.loadVideoRegistry!=='function'||typeof reader?.getVideoResponse!=='function'||typeof getPrivateMedia!=='function')throw new TypeError('Explicit registry and private media readers required.');
+  if(typeof reader?.loadVideoRegistry!=='function'||typeof reader?.getVideoResponse!=='function'||typeof checkPrivateMedia!=='function')throw new TypeError('Explicit registry and private media readers required.');
   const {loadVideoRegistry,getVideoResponse}=reader;
   scope = validateStudioScope(scope);
   if (!repository || typeof repository.listMedia !== 'function'
@@ -90,20 +92,20 @@ export function createNeonVideoRegistry({ repository, scope, env = process.env, 
     async verifyCapturedMedia(preconditions) {
       cloudRequired();
       const records = preconditions.map(item => validateStudioMedia(item.record));
-      // Each check reads and hashes the clip's bytes (a cold server downloads them), so a package
-      // with hundreds of clips took one download after another. A few run at once; after the first
-      // refusal no new check starts, and the running ones finish before the refusal is thrown.
+      // The provider's metadata for each clip, not its bytes: downloading every clip of a company
+      // filled the function's /tmp (6-7 Nov 2026). The bytes were hashed at upload and the object
+      // cannot be overwritten; serving still hashes. A few run at once; after the first refusal no
+      // new check starts, and the running ones finish before the refusal is thrown.
       let next = 0, refused = false;
       const worker = async () => {
         while (!refused && next < records.length) {
           const record = records[next++];
-          let response;
+          let status;
           try {
-            response = await getPrivateMedia({provider:'vercel-blob', pathname:record.pathname,
-              sha256:record.sha256, size:record.size, contentType:record.contentType},
-              new Request('https://studio.invalid/api/captured-media', {method:'HEAD'}), checkedOptions);
+            status = await checkPrivateMedia({provider:'vercel-blob', pathname:record.pathname,
+              sha256:record.sha256, size:record.size, contentType:record.contentType}, checkedOptions);
           } catch (error) { refused = true; throw error; }
-          if (response.status !== 200) refused = true;
+          if (status !== 200) refused = true;
         }
       };
       const results = await Promise.allSettled(Array.from({length:Math.min(CAPTURED_MEDIA_CHECKS, records.length)}, worker));

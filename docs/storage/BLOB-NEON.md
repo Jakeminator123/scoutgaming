@@ -165,6 +165,7 @@ croupier/bank/<bank>/<fil>                    bankens filer, till exempel croupi
 - Behåll en fungerande identitet när både innehåll och användning matchar; importera bara det som saknas.
 - Ändrad film- eller ljudhash ger en ny tillgång och ogiltigförklarar tidigare audiovisuellt godkännande för tagningen.
 - Ett Git-blob-ID är inte filens SHA-256, och en Git-commit är ingen backup av molnmedia.
+- Bytes hashas vid uppladdning (läses tillbaka) och vid varje servering. Publiceringens kontroll (`verifyCapturedMedia`) laddar inte ner klippen: den jämför Blobs metadata (sökväg, storlek, innehållstyp) med registerraden och bara för klipp som det levande paketet inte redan bär; ett objekt kan inte skrivas över. Den lokala nedladdningscachen i `tmpdir()` har ett tak, standard 400 MB (`CROUPIER_PRIVATE_MEDIA_CACHE_BYTES`), och tar bort äldst använda filer som varken laddas ner eller serveras.
 
 ## Klippkartans fack
 

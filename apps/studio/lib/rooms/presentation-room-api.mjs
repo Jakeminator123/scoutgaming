@@ -21,7 +21,7 @@ import {isPresentationRoom, roomGame, roomPlayPath} from '../../../../packages/p
 import {packageRoomsFor,resolvePackageRoom} from '../../../../packages/presentation/server/package-rooms.mjs';
 import { resolveFrozenDealerIdle } from '../../../../packages/presentation/server/frozen-dealer-idle.mjs';
 import { captureFrozenPresentation, selectedRegisteredIdleDefaults, assertCapturedPresentationMedia,
-  isPresentationRoomLaneCompatible, assertPublishedRoomBindings } from '../../../../packages/presentation/server/frozen-presentation-capture.mjs';
+  isPresentationRoomLaneCompatible, assertPublishedRoomBindings, unpublishedMediaPreconditions } from '../../../../packages/presentation/server/frozen-presentation-capture.mjs';
 import { canonicalStudioJson, validateRevision, validateStudioScope, StudioStorageError } from '../../../../packages/studio-registry/server/document-contract.mjs';
 import { validatePresentationCapabilities } from '../../../../packages/presentation/capability-contract.mjs';
 import { NATIVE_FILMED_PLANNING_MUTATION, prepareWithinPackageLimit, presentationPackageRequiresV29, presentationPackageRequiresV30, PRESENTATION_RUNTIME_UPDATE_REQUIRED } from '../presentation-runtime-readiness.mjs';
@@ -286,7 +286,8 @@ export function createPresentationRoomApi({ repository, scope, runtimeCapabiliti
     const captured = captureFrozenPresentation({ snapshot: snapshotValue, selectedLaneIds: [id], inventory, previous,
       ...(game==='roulette'?{requiredRouletteIdleDealerIds:selectedRegisteredIdleDefaults(source,[id])}
         :{requiredIdleDealerIds: selectedRegisteredIdleDefaults(source, [id])}) });
-    if (captured.mediaPreconditions.length) await videoRegistry.verifyCapturedMedia(captured.mediaPreconditions);
+    // Provider check only for clips the live package does not already carry; the lock rechecks all.
+    if (captured.mediaPreconditions.length) await videoRegistry.verifyCapturedMedia(unpublishedMediaPreconditions(captured.mediaPreconditions, previous));
     return captured;
   }
   async function capabilities(presentation, game = 'blackjack') {

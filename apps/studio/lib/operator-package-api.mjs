@@ -5,7 +5,7 @@ import { buildPresentationPackage, validatePresentationPackage } from '../../../
 import { BASE_DEALER_IDS } from '../../../packages/presentation/contracts/dealer-identity.mjs';
 import { createOperatorStore } from '../../../packages/operators/server/operator-store.mjs';
 import { canonicalStudioJson, validateStudioScope, validateRevision, StudioStorageError } from '../../../packages/studio-registry/server/document-contract.mjs';
-import {captureFrozenPresentation, selectedRegisteredIdleDefaults, assertCapturedPresentationMedia, assertPublishedRoomBindings} from '../../../packages/presentation/server/frozen-presentation-capture.mjs';
+import {captureFrozenPresentation, selectedRegisteredIdleDefaults, assertCapturedPresentationMedia, assertPublishedRoomBindings, unpublishedMediaPreconditions} from '../../../packages/presentation/server/frozen-presentation-capture.mjs';
 import {prepareWithinPackageLimit,presentationPackageRequiresV29,PRESENTATION_RUNTIME_UPDATE_REQUIRED} from './presentation-runtime-readiness.mjs';
 import { withPackagePresentation, readPackagePresentation, publicPackageBranding, encodePresentationPackage, PRESENTATION_PACKAGE_KEY } from '../../../packages/presentation/server/presentation-package.mjs';
 import {resolvePackageRoom,listPackageRooms} from '../../../packages/presentation/server/package-rooms.mjs';
@@ -266,7 +266,8 @@ export function createOperatorPackageApi({ pool, scope, project, gameLanes, repo
     const captured = captureFrozenPresentation({snapshot, selectedLaneIds:lanes, inventory,
       requiredIdleDealerIds:selectedRegisteredIdleDefaults(source, blackjackLanes),
       requiredRouletteIdleDealerIds:selectedRegisteredIdleDefaults(source, rouletteLanes), previous});
-    if (captured.mediaPreconditions.length) await videoRegistry.verifyCapturedMedia(captured.mediaPreconditions);
+    // Provider check only for clips the live package does not already carry; the lock rechecks all.
+    if (captured.mediaPreconditions.length) await videoRegistry.verifyCapturedMedia(unpublishedMediaPreconditions(captured.mediaPreconditions, previous));
     const merged = mergedMaterials(captured.presentation, await materialRows(pool, operatorId),
       {administration:snapshot.administrationDocument.value, pack:current, branding:current?.branding ?? {}, allowExtended:canExtend()});
     const value = freeze({operatorId, lanes:[...lanes], ...captured, ...merged, expectedPackageRevision:current?.revision ?? null,

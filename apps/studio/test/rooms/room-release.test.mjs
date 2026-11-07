@@ -64,7 +64,7 @@ async function releaseFixture(t,{without009=false,largeNotes=false,material={}}=
   if(without009)await pool.query('DROP TABLE croupier_game.shared_table_config_heads; DROP TABLE croupier_game.shared_table_configs');
   const source=nativeRoomMaterialFixture({capture:false,...(largeNotes?{allSpeechSlots:true,speechText:incompressibleText(`release-size:${n}`)}:{}),...material}),lane=source.project.lanes[0].id,raw=createStudioRepository({pool,scope});
   if(largeNotes)source.records.filter(row=>row.classification.kind!=='idle').forEach((row,index)=>incompressibleTake(row,`release-size:${n}:${index}`));
-  const io={fetches:0,verified:0},limits={engineVersion:null,storage:null};
+  const io={fetches:0,verified:0},limits={engineVersion:null,storage:null},checked=[];
   // Den nativa grinden frågar spelmotorn om förmåga; här svarar en fast fixtur på begärd version.
   // Som studio-native-runtime.mjs läses lagringens gräns före SQL för paket över 30 720 tecken.
   const repository=wrapNativePresentationRepository(raw,{env:{CROUPIER_BACKEND_ORIGIN:'https://runtime.example.invalid'},
@@ -87,7 +87,9 @@ async function releaseFixture(t,{without009=false,largeNotes=false,material={}}=
   const direct=await createOperatorStore({sql:pool,scope});
   for(const id of ['north','south'])await direct.createOperator({actor:'fixture',operatorId:id,slug:id,name:id});
   const videoRegistry={loadCaptured:async snapshot=>({videos:snapshot.mediaRows.map(row=>({...row,dealer:row.classification.dealerId,bytes:row.size,
-    available:true,integrity:'verified'})),families:[],summary:{readable:true,snapshotReadable:true}}),verifyCapturedMedia:async()=>{io.verified++;}};
+    available:true,integrity:'verified'})),families:[],summary:{readable:true,snapshotReadable:true}}),
+    // The provider check (Blob metadata, outside SQL) gets only clips the live package does not carry.
+    verifyCapturedMedia:async preconditions=>{io.verified++;checked.push(preconditions.map(row=>row.id).sort());}};
   const api=createOperatorPackageApi({pool,scope,repository,videoRegistry});
   const post=async(body,extra={})=>{const context={body,actor,scope,...extra};return api.handlers.get(POST)({...context,prepared:await api.preparations.get(POST)(context)});};
   for(const operatorId of ['north','south']) {
@@ -118,7 +120,7 @@ async function releaseFixture(t,{without009=false,largeNotes=false,material={}}=
     drafts:await rows('SELECT operator_id,draft_revision,action,published_package_revision FROM croupier_studio.operator_branding_drafts WHERE environment_id=$1 ORDER BY operator_id,draft_revision',own),
     ...(!without009?{configs:await rows('SELECT room_id,version,body FROM croupier_game.shared_table_configs WHERE room_id LIKE $1 ORDER BY room_id,version',prefix),
       heads:await rows('SELECT room_id,version FROM croupier_game.shared_table_config_heads WHERE room_id LIKE $1 ORDER BY room_id',prefix)}:{})});
-  return {pool,raw,repository,videoRegistry,api,direct,io,limits,lane,source,scope,id,post,read,saveDraft,bodyOf,rows,persisted,publish:view=>post(bodyOf(view))};
+  return {pool,raw,repository,videoRegistry,api,direct,io,checked,limits,lane,source,scope,id,post,read,saveDraft,bodyOf,rows,persisted,publish:view=>post(bodyOf(view))};
 }
 
 test('room release on PostgreSQL with the 009 game-settings storage',async t=>{
@@ -146,7 +148,11 @@ test('room release on PostgreSQL with the 009 game-settings storage',async t=>{
     assert.equal(typeof view.revisions.roomGameConfigDraft,'string');
     const southBefore=await f.direct.getCurrentPackage('south'),before=await f.direct.getCurrentPackage('north');
     assert.equal(view.revisions.package,before.revision);
+    // The company's first package checked every clip; this room publication carries the same ones.
+    assert.deepEqual(f.checked[0],[...new Set(f.source.records.map(row=>row.id))].sort());
+    const verified=f.io.verified;
     const receipt=await f.publish(view),after=await f.direct.getCurrentPackage('north');
+    assert.equal(f.io.verified,verified+1);assert.deepEqual(f.checked.at(-1),[],'no provider check for clips already live');
     assert.equal(receipt.previousPackageRevision,before.revision);assert.equal(receipt.packageRevision,before.revision+1);assert.equal(after.revision,before.revision+1);
     assert.equal(await binding('north-a'),receipt.configVersion);
     assert.deepEqual(receipt.gameConfig,{language:'sv',limitPreset:'prive'});assert.equal(receipt.actor,actor.user);
@@ -227,6 +233,7 @@ test('room release on PostgreSQL with the 009 game-settings storage',async t=>{
     const next=await f.read();
     assert.deepEqual(next.blockers,[]);assert.deepEqual(next.affectedRooms,[{id:room('north-b'),name:room('north-b'),bound:true,rebinds:true}]);
     const second=await f.publish(next),rebound=await neighbour(),pack=await f.direct.getCurrentPackage('north');
+    assert.deepEqual(f.checked.at(-1),[],'a relabelled clip is the same Blob object and is not checked again');
     assert.equal(second.packageRevision,receipt.packageRevision+1);assert.notEqual(rebound.binding,kept.binding);
     const body=JSON.parse(rebound.configs.find(row=>row.version===rebound.binding).body);
     assert.deepEqual([body.language,body.limitPreset,body.packageRevision],['sv','high',pack.revision]);
