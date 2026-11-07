@@ -9,9 +9,11 @@
 //   GET  /studio/api/jobs/snabb/<kedja>            {kedja}: stegen med status, jobb och filadresser
 //   POST /studio/api/jobs/snabb/<kedja>/fortsatt   Skapa dealern / Försök igen: köar stegen efter det sista som lyckats
 //   POST /studio/api/jobs/snabb/<kedja>/cancel     begär avbrytning av kedjans oavslutade jobb
+//   POST /studio/api/jobs/snabb/<kedja>/tal        {sprak?, rost?, repliker?} → 202 {tal}: talkedjans jobb för en klar dealer;
+//                                                  väntar i kön på GPU-köraren (services/studio-worker/tools/tal-korare.mjs)
 import { createHash, randomUUID } from 'node:crypto';
 import { StudioJobError, SNABB_FOTO_LIMIT, SNABB_FOTO_TYPES, isStudioJobId, isStudioJobTerminal, studioJobBlobKey, validateStudioJobRequest } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
-import { SNABB_KIND, SNABB_PLAN_FILE, SNABB_RIKTIG_OPPEN, readSnabbPlan, snabbChainView, snabbContinuation, snabbDealerId, snabbJobId, snabbPlanPayload } from '../../../packages/studio-registry/server/snabb-chain.mjs';
+import { SNABB_KIND, SNABB_PLAN_FILE, SNABB_RIKTIG_OPPEN, TAL_KIND, readSnabbPlan, snabbChainView, snabbContinuation, snabbDealerId, snabbJobId, snabbPlanPayload, snabbTalJob } from '../../../packages/studio-registry/server/snabb-chain.mjs';
 import { readStudioDocumentJson } from './studio-document-api.mjs';
 import { isActiveDealerId } from '../../../packages/presentation/contracts/dealer-identity.mjs';
 import { snabbDealerBinding } from './snabb-binding.mjs';
@@ -33,6 +35,8 @@ export const SNABB_MESSAGES = Object.freeze({
   snabb_inte_klar: 'Omgjorda klipp kan läggas in först när dealern är klar i Admin.',
   snabb_prov: 'En provkörning har ingen dealer i Admin att lägga in klipp i.',
   snabb_dealer_upptagen: 'En dealer med det här id:t finns redan i Admin och skapades inte av det här snabbjobbet. Börja om med ett annat namn.',
+  snabb_tal_pagar: 'Talen för den här dealern väntar redan på datorn med grafikkortet eller görs nu.',
+  snabb_tal_ogiltig: 'Ange språk (sv eller en), och om du vill en röst och vilka repliker.',
 });
 /** Jobbtyperna vars namn (payload.namn) är en mapp i jobbtjänstens tillstånd: ett nytt dealer-id får inte krocka med dem. */
 const NAME_KINDS = Object.freeze([SNABB_KIND, 'snabblage']);
@@ -88,7 +92,8 @@ const plainText = (value, max) => typeof value === 'string' && value.trim().leng
 // omförsök på referensbilden (8 credits styck, bara vid behov) är planens högsta 1 970 och det förväntade 1 842, så taket
 // ligger kvar på 2 500 (530 credits marginal för omkörningar). Till och från bord (wan3, två kandidater per riktning, 400)
 // höjer planens högsta till 2 370 och det förväntade till 2 242, men de är frivilliga: workern kör dem bara när taket
-// rymmer dem efter det som redan betalats och resten av dealersteget, och annars blir dealern klar utan dem.
+// rymmer dem efter det som redan betalats och resten av dealersteget, och annars blir dealern klar utan dem. Tal-kroppen
+// (2026-11-07, två wan3-kandidater à 200) höjer planens högsta till 2 770, så taket blir planens högsta för nya kedjor.
 export const SNABB_TAK_MINST = 2500;
 
 /**
@@ -200,6 +205,27 @@ export function createSnabbApi({ jobs, files, dealerIds = async () => [], base =
     return json({ kedja: await view(kedja) }, 202);
   }
 
+  // POST /snabb/<kedja>/tal: talkedjans jobb (dealerns bakade talklipp) för en klar riktig kedja och kedjans egen dealer.
+  // Jobbet väntar i kön tills talköraren på en dator med GPU hämtar det; inget betalt görs här.
+  async function tal(kedja, actor, body) {
+    if (body === null || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some(key => !['sprak', 'rost', 'repliker'].includes(key))) fail('snabb_tal_ogiltig', 400);
+    const chain = await view(kedja);
+    if (chain.prov) fail('snabb_prov', 409);
+    if (chain.lage !== 'klar') fail(['kontroll', 'pagar'].includes(chain.lage) ? 'snabb_pagar' : 'snabb_inte_klar', 409);
+    if (!await snabbDealerBinding({ files, kedja, dealerId: chain.namn }).owned()) fail('snabb_dealer_upptagen', 409);
+    let entry, request;
+    try {
+      entry = snabbTalJob(await jobs.listChain(SNABB_KIND, kedja), kedja, { sprak: body.sprak ?? ['sv'], rost: body.rost, repliker: body.repliker, tal: await jobs.listChain(TAL_KIND, kedja) });
+      request = validateStudioJobRequest({ kind: TAL_KIND, payload: entry.payload });
+    } catch (error) {
+      if (['snabb_tal_pagar', 'snabb_inte_klar', 'snabb_prov'].includes(error?.code)) fail(error.code, 409);
+      if (error?.code === 'studio_job_invalid') fail('snabb_tal_ogiltig', 400);
+      throw error;
+    }
+    const [job] = await jobs.enqueueMany([{ id: entry.id, request }], { actor });
+    return json({ tal: { ...job, files: { journal: `${base}/${job.id}/files/journal.json`, package: `${base}/${job.id}/files/PAKET.md`, artifacts: `${base}/${job.id}/files/artifacts/` } } }, 202);
+  }
+
   async function cancel(kedja, actor) {
     const own = await jobs.listChain(SNABB_KIND, kedja);
     if (!own.length) fail('snabb_not_found', 404);
@@ -234,6 +260,7 @@ export function createSnabbApi({ jobs, files, dealerIds = async () => [], base =
       if (!read && parts.length === 2 && parts[1] === 'fortsatt') { await readStudioDocumentJson(request); return proceed(kedja, actor); }
       if (!read && parts.length === 2 && parts[1] === 'cancel') return cancel(kedja, actor);
       if (!read && parts.length === 2 && parts[1] === 'omgjorda') { await readStudioDocumentJson(request); return omgjorda(kedja, actor); }
+      if (!read && parts.length === 2 && parts[1] === 'tal') return tal(kedja, actor, await readStudioDocumentJson(request));
       fail('snabb_not_found', 404);
       return null;
     },

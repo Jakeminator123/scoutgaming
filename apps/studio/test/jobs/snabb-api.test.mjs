@@ -222,3 +222,45 @@ test('omgjorda klipp: en klar kedja får en ny klippkarta och en ny import för 
   const prov = await f.call('POST', '', { etikett: 'Prov', beskrivning: 'kvinna', prov: true });
   assert.equal((await f.call('POST', `/${prov.body.kedja.kedja}/omgjorda`, {})).body.error, 'snabb_prov');
 });
+
+test('tal: a finished real chain leaves one tal job after its import for the GPU runner, for its own dealer only', async () => {
+  const f = fixture({ riktigOppen: true });
+  const { body: { kedja: { kedja, namn } } } = await f.call('POST', '', { etikett: 'Bo', beskrivning: 'man 40 år, kort hår', prov: false });
+  assert.deepEqual([(await f.call('POST', `/${kedja}/tal`, {})).status, (await f.call('POST', `/${kedja}/tal`, {})).body.error], [409, 'snabb_pagar']);
+  f.finish('plan');
+  f.planFile(kedja, planValue());
+  assert.equal((await f.call('POST', `/${kedja}/fortsatt`, {})).status, 202);
+  for (const steg of ['portratt', 'dealer', 'klippkarta']) f.finish(steg);
+  f.finish('import', 'failed');
+  assert.equal((await f.call('POST', `/${kedja}/tal`, {})).body.error, 'snabb_inte_klar');
+  for (const row of f.rows.values()) if (row.payload.steg === 'import') row.status = 'succeeded';
+  const binding = state => f.files.set(`croupier/jobs/${kedja}/artifacts/dealer-bindning.json`, { body: Buffer.from(JSON.stringify({ schema: 'snabb-dealer-bindning/1', kedja, dealerId: namn, state })), type: 'application/json' });
+  binding('claimed');
+  assert.equal((await f.call('POST', `/${kedja}/tal`, {})).body.error, 'snabb_dealer_upptagen');
+  binding('created');
+  for (const body of [{ sprak: ['de'] }, { sprak: [] }, { rost: 'x' }, { annat: 1 }, { repliker: ['Not-A-Line'] }]) {
+    const refused = await f.call('POST', `/${kedja}/tal`, body);
+    assert.deepEqual([refused.status, refused.body.error], [400, 'snabb_tal_ogiltig'], JSON.stringify(body));
+  }
+  const queued = await f.call('POST', `/${kedja}/tal`, { sprak: ['sv', 'en'], rost: 'AbCdEf0123456789' });
+  assert.equal(queued.status, 202, JSON.stringify(queued.body));
+  const row = f.rows.get(queued.body.tal.id);
+  const lastImport = [...f.rows.values()].find(r => r.payload.steg === 'import');
+  assert.deepEqual([row.kind, row.maxAttempts, row.status], ['tal', 1, 'queued']);
+  assert.deepEqual(row.payload, { efter: lastImport.id, kedja, namn, rost: 'AbCdEf0123456789', sprak: ['sv', 'en'] });
+  // One waiting tal job at a time; the chain itself stays finished (the tal job is not a chain step).
+  assert.equal((await f.call('POST', `/${kedja}/tal`, {})).body.error, 'snabb_tal_pagar');
+  assert.equal((await f.call('GET', `/${kedja}`)).body.kedja.lage, 'klar');
+  row.status = 'failed';
+  const again = await f.call('POST', `/${kedja}/tal`, {});
+  assert.equal(again.status, 202);
+  assert.notEqual(again.body.tal.id, row.id);
+  assert.deepEqual(f.rows.get(again.body.tal.id).payload.sprak, ['sv']);
+  // The general job route never queues the GPU kind directly.
+  const direct = await read(await f.api.handle(new Request(`${origin}/studio/api/jobs`, { method: 'POST',
+    headers: { origin, 'sec-fetch-site': 'same-origin', cookie: 'bo_jwt=fixture', 'content-type': 'application/json' },
+    body: JSON.stringify({ kind: 'tal', payload: row.payload }) })));
+  assert.deepEqual([direct.status, direct.body.error], [400, 'studio_job_kind_chain']);
+  const prov = await f.call('POST', '', { etikett: 'Prov', beskrivning: 'kvinna', prov: true });
+  assert.equal((await f.call('POST', `/${prov.body.kedja.kedja}/tal`, {})).body.error, 'snabb_prov');
+});

@@ -31,6 +31,7 @@ import { felText, hamtaJobb, jobbStatus, planeraJobb, skickaJobb } from './jobb.
 import { GRON_ENHET_REGEL, GRON_ENHET_VERSION, gronEnhet, gronLage, noteraGronEnhet } from './gronenhet.mjs';
 import { skrivV3 } from './v3.mjs';
 import { tillBord, tillBordJobb } from './tillbord.mjs';
+import { TALKROPP_JOBB, TALKROPP_VILA, planeraTalkropp, talkropp, talkroppFil } from './talkropp.mjs';
 import { copyInto, ensureDir, layout, need, r3, readJson, run, setStep, sha256File, writeJson } from './util.mjs';
 
 const ANDNING_PROMPT = 'the dealer sits completely still with both hands resting on the table edge and breathes calmly: only the chest rises and falls gently, the head and both hands stay completely still, no blinking sequence, no gestures, no speech, locked camera, plain bright green background';
@@ -374,12 +375,16 @@ export async function dealer(ctx, { plan }) {
     await planeraJobb(ctx, { id: `dealer-${typ}-${c}`, steg: 'dealer', endpoint: '/v1/image_to_video', model: 'wan3', credits: { ovre: 100, forvantat: 100 }, text: `${typ} kandidat ${c}`,
       refs: { vila }, body: { model: 'wan3', promptText: BETEENDE[typ].prompt, ratio: 'auto_1080p', duration: 5, audio: false, promptImage: [{ uri: { $ref: 'vila' }, position: 'first' }, { uri: { $ref: 'vila' }, position: 'last' }] } });
   }
+  // Tal-kroppen (betald, wan3 auto_1080p 10 s, första = sista = VILA, läpparna stängda; talkropp.mjs): underlaget för de
+  // bakade talklippen. Bara när planen har jobben (en plan från före 2026-11-07 har dem inte).
+  const tkBokst = (plan.steg.find(s => s.id === 'dealer')?.jobb ?? []).filter(j => TALKROPP_JOBB.test(j.id)).map(j => j.id.slice(-1));
+  if (tkBokst.length) await planeraTalkropp(ctx, { vila, bokst: tkBokst });
   // k. Till bord och från bord (betalda, frivilliga): bara när planen har jobben (en plan från före 2026-11-06 har dem inte).
   const tbJobb = (plan.steg.find(s => s.id === 'dealer')?.jobb ?? []).filter(j => /^dealer-tillbord-[a-z]$/.test(j.id));
   const tbBokst = tbJobb.map(j => j.id.slice(-1));
   if (!ctx.send) {
     if (tbBokst.length) await tillBord(ctx, { plan, vila, bokst: tbBokst, till24, kor });
-    ctx.log('dealer: vila, beteenden, gest och till/från bord är planerade (inget skickat). Kör med --send.');
+    ctx.log(`dealer: vila, beteenden, gest${tkBokst.length ? ', tal-kropp' : ''} och till/från bord är planerade (inget skickat). Kör med --send.`);
     return setStep(ctx, 'dealer', { status: 'delvis', note: 'fabriken klar; vila/beteenden planerade' });
   }
   // Grundloopen: lägst söm bland de godkända (VILA i båda ändar, händerna stilla). Klarar ingen kraven används den
@@ -430,6 +435,14 @@ export async function dealer(ctx, { plan }) {
   }
   await sub(ctx, { beteenden: { ...(st.beteenden ?? {}), ...resultat } });
 
+  // Tal-kroppen efter gesten: frivillig för dealern (talfacken har den tysta gesten), så ett underkänt par stoppar inget.
+  let tk = null;
+  if (tkBokst.length) {
+    tk = await talkropp(ctx, { vila, vilaY, kropp, bokst: tkBokst, till24, kor, uppgiven, gron: fil => gronKandidat(ctx, fil, gronDealer) });
+    await sub(ctx, { talkropp: tk });
+    if (tk.status !== 'klar') ctx.log(`dealer: tal-kroppen ${tk.status === 'underkand' ? 'underkändes' : 'saknas'} (${(tk.rader ?? []).map(r => `${r.kandidat}: ${r.svar ?? r.status}${r.status === 'done' ? ` IoU ${r.iouForsta}/${r.iouSista}, mun ${r.munLuma}` : ''}`).join('; ')}); dealern blir klar ändå, men talen kan inte bakas förrän den görs om`);
+  }
+
   // Till bord och från bord efter gesterna: de är frivilliga och påverkar aldrig om dealern är klar.
   let tb = null;
   if (tbBokst.length) {
@@ -440,9 +453,12 @@ export async function dealer(ctx, { plan }) {
 
   // vila.json (importens schema per variant).
   const varianter = [['ror-handerna', `${n}_vila_ror-handerna_01.mp4`], ...ind.beteenden.map(b => [b, `${n}_vila_${b}_01.mp4`])].filter(([, f]) => existsSync(join(L.dealer, 'vila', f)));
+  // Tal-kroppen ligger i vila/ (klippkartan gör varje vila/-klipp till en variant) och står här som manuell variant, så att
+  // importen ger den ett eget video-id utan att den någonsin spelas automatiskt.
+  const talkroppRad = existsSync(join(L.dealer, 'vila', talkroppFil(n))) ? [{ file: talkroppFil(n), ...TALKROPP_VILA }] : [];
   await writeJson(join(L.dealer, 'vila.json'), { schemaVersion: 1, dealer: n,
-    note: `Snabbläget: standardvilan är vila/${n}_vila_andning_01.mp4 (wan3, bara andas, första = sista ruta = VILA; klippkartans vila[0]) och står därför inte här. Varianterna nedan är role variant. Schemana följer robot/vila.json.`,
-    variants: varianter.map(([b, file]) => { const [avg, jit, cool, max, text] = SCHEMA[b] ?? SCHEMA.blick; return { file, description: text ?? BETEENDE[b]?.beskrivning ?? b, use: 'automatic', automatic: { averageEveryMs: avg, jitterMs: jit, cooldownMs: cool, maxPerMinute: max } }; }) });
+    note: `Snabbläget: standardvilan är vila/${n}_vila_andning_01.mp4 (wan3, bara andas, första = sista ruta = VILA; klippkartans vila[0]) och står därför inte här. Varianterna nedan är role variant. Schemana följer robot/vila.json.${talkroppRad.length ? ` ${talkroppFil(n)} är tal-kroppen (underlag för bakat tal), use manual.` : ''}`,
+    variants: [...varianter.map(([b, file]) => { const [avg, jit, cool, max, text] = SCHEMA[b] ?? SCHEMA.blick; return { file, description: text ?? BETEENDE[b]?.beskrivning ?? b, use: 'automatic', automatic: { averageEveryMs: avg, jitterMs: jit, cooldownMs: cool, maxPerMinute: max } }; }), ...talkroppRad] });
   // Klart = standardvilan och gesten finns (importen kräver båda: klippkartans vila[0] och talfacken). En beteendevariant
   // (blinkar, kliar-huvud) som inte gick att göra (alla kandidater avvisade två gånger, eller misslyckade hos Runway)
   // utelämnas med en rad om vad som saknas; importen tar dealern utan den (vila.json och klippkartan listar bara filer
@@ -454,6 +470,7 @@ export async function dealer(ctx, { plan }) {
   const klart = existsSync(andasStd) && saknas.every(t => utan.includes(t));
   const kroppMatt = { crownY: kropp.crownY, handY: kropp.handY, waistY: kropp.waistY };
   const tillbord = tb ? { status: tb.status, klara: tb.klara ?? [] } : null;
+  const talkroppSteg = tk ? { status: tk.status, ...(tk.fil ? { fil: tk.fil, sha256: tk.sha256 } : {}) } : null;
   // Klippkontrollen över alla levererade klipp (fabrikens, vilan och gesten; bara nya eller ändrade mäts om). Ett underkänt
   // klipp ger delvis: kedjan stannar före klippkarta och import, och klippen görs om med steget omgor och Försök igen.
   // --tvinga klippkontroll släpper igenom dem (med raden kvar i noten).
@@ -465,12 +482,12 @@ export async function dealer(ctx, { plan }) {
     const rad = [utan.length ? `dealern är klar utan ${utan.join(' och ')} (${utan.map(t => `${t}: ${varfor(t)}`).join('; ')})` : null,
       kontrollNote ? `${kontrollNote} (släppt med --tvinga klippkontroll)` : null].filter(Boolean).join('; ') || null;
     if (rad) ctx.log(`dealer: ${rad}`);
-    return setStep(ctx, 'dealer', { status: 'klar', kropp: kroppMatt, utan, note: rad, tillbord, klippkontroll: kontroll.rader });
+    return setStep(ctx, 'dealer', { status: 'klar', kropp: kroppMatt, utan, note: rad, tillbord, talkropp: talkroppSteg, klippkontroll: kontroll.rader });
   }
   const saknasNote = [vilaSvar, ...saknas.filter(t => !utan.includes(t)).map(t => `${t}: ${varfor(t)}`)].filter(Boolean).join('; ');
   if (saknasNote) ctx.log(`dealer: saknas ${saknasNote}`);
   const note = [kontrollStoppar ? kontrollNote : null, saknasNote ? `saknas ${saknasNote}` : null].filter(Boolean).join('. ');
-  return setStep(ctx, 'dealer', { status: 'delvis', kropp: kroppMatt, utan, note: note || null, tillbord, klippkontroll: kontroll.rader });
+  return setStep(ctx, 'dealer', { status: 'delvis', kropp: kroppMatt, utan, note: note || null, tillbord, talkropp: talkroppSteg, klippkontroll: kontroll.rader });
 }
 
 /** Fabrikens levererade klipp (admin_export/klipp) med sitt blocks status i grön enhet: rader för gron-enhet.json. */
