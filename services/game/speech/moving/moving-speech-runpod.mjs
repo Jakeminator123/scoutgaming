@@ -53,21 +53,28 @@ export function classifyMovingWorkerRecord(record) {
   if (status === undefined) return 'unknown';
   return typeof status === 'string' && Object.hasOwn(MOVING_WORKER_STATES, status.toUpperCase()) ? MOVING_WORKER_STATES[status.toUpperCase()] : 'unknown';
 }
-/** v2 GET /v2/serverless/{id}/workers. RUNNING and INITIALIZING occupy a
- * started (billed) worker. IDLE is a cached slot polling for jobs: it is not
- * billed and matches health `idle` (read live on 7 November 2026: a fresh
- * endpoint listed one IDLE worker while health reported idle=1, running=0),
- * so it is treated like v1's EXITED slot. THROTTLED, UNHEALTHY and anything
- * unrecognised are uncertain and occupy, so they can only refuse admission. */
-export const MOVING_V2_WORKER_STATES = Object.freeze({RUNNING:'active',INITIALIZING:'active',IDLE:'scaled-down'});
+/** v2 GET /v2/serverless/{id}/workers lists more slots than health counts.
+ * Read live on 7 November 2026 (endpoint with workersMax 1): at rest three
+ * slots (IDLE, INITIALIZING, IDLE) while health said idle=1, running=0,
+ * initializing=0 and no jobs; during a job one RUNNING slot beside an extra
+ * INITIALIZING and IDLE slots while health said running=1. Billed capacity is
+ * therefore read from health (running + unhealthy, initializing as starting);
+ * the list supplies identity, image and version. Only RUNNING is a started
+ * worker in the receipt. IDLE and INITIALIZING are cached slots (like v1's
+ * EXITED): never counted against workersMax, and a health `initializing`
+ * counter is explained only by a current-release slot. THROTTLED, UNHEALTHY and
+ * anything unrecognised are uncertain and occupy, so they can only refuse. */
+export const MOVING_V2_WORKER_STATES = Object.freeze({RUNNING:'active',INITIALIZING:'scaled-down',IDLE:'scaled-down'});
 export function classifyMovingV2Worker(record) {
   const status = record?.status;
   return typeof status === 'string' && Object.hasOwn(MOVING_V2_WORKER_STATES, status) ? MOVING_V2_WORKER_STATES[status] : 'unknown';
 }
 const occupiesGpu = state => state === 'active' || state === 'unknown';
-// The provider pre-provisions at most this many cached slots beyond the
+// v1: the provider pre-provisions at most this many cached slots beyond the
 // configured maximum; more scaled-down records mean we no longer understand
-// the endpoint and must not treat the read as capacity evidence.
+// the endpoint and must not treat the read as capacity evidence. v2 lists its
+// cached slots freely (three IDLE with max 1 was observed), bounded only by the
+// 100-row list limit.
 export const MOVING_SCALED_DOWN_SLOT_ALLOWANCE = 2;
 
 const v1Row = record => ({state:classifyMovingWorkerRecord(record), image:record?.image ?? record?.imageName, version:record?.slsVersion});
@@ -76,7 +83,8 @@ const v1Row = record => ({state:classifyMovingWorkerRecord(record), image:record
  * Stale image/version on a RUNNING record fails (a paid worker we do not own
  * the release of); on a scaled-down record it is reported, not fatal, because
  * the provider replaces outdated cached slots itself and bills nothing. */
-export function summarizeMovingWorkerRecords(records, {expectedImage, endpointVersion, workersMax, read = v1Row}) {
+export function summarizeMovingWorkerRecords(records, {expectedImage, endpointVersion, workersMax, read = v1Row,
+  scaledDownAllowance = MOVING_SCALED_DOWN_SLOT_ALLOWANCE}) {
   if (!Array.isArray(records) || !Number.isSafeInteger(workersMax) || workersMax < 0) fail('moving_runpod_workers_unknown');
   const workers = records.map(record => {
     const {state,image,version} = read(record);
@@ -90,7 +98,7 @@ export function summarizeMovingWorkerRecords(records, {expectedImage, endpointVe
   const scaledDown = workers.filter(worker => worker.state === 'scaled-down').length;
   const terminated = workers.filter(worker => worker.state === 'terminated').length;
   if (active > workersMax) fail('moving_runpod_active_workers_exceeded');
-  if (scaledDown > workersMax + MOVING_SCALED_DOWN_SLOT_ALLOWANCE) fail('moving_runpod_workers_unknown');
+  if (scaledDown > workersMax + scaledDownAllowance) fail('moving_runpod_workers_unknown');
   return {workers,counts:{active,scaledDown,terminated,total:workers.length}};
 }
 
@@ -311,6 +319,7 @@ export function createMovingRunPodControlPlane({apiKey, api = 'v2', fetchImpl = 
       ids.add(worker.id);
     }
     const summary = summarizeMovingWorkerRecords(list.workers, {expectedImage, endpointVersion, workersMax:config.workersMax,
+      scaledDownAllowance:Infinity,
       read:record => ({state:classifyMovingV2Worker(record), image:record.image, version:record.version ?? null})});
     // A paid (or uncertain) worker must run exactly our release.
     if (summary.workers.some(worker => occupiesGpu(worker.state) && worker.isStale)) fail('moving_worker_release_mismatch');

@@ -56,12 +56,15 @@ export function verifyMovingCapacity(proof, {endpointId, now=Date.now()}={}) {
   const limits=release.capacity, workers=health?.workers, jobs=health?.jobs;
   const corroboration=movingReleaseCorroboration(release,now);
   // Observed cold endpoint: health may report one initializing slot while the
-  // control plane corroborates exactly one unbilled cache slot for this release
-  // and nothing else (v1: one EXITED record, v2: one IDLE record, of this
-  // image/version). This permits journal-fenced admission, not a warm-model or
+  // control plane corroborates an unbilled cache slot for this release. v1:
+  // exactly one EXITED record of this image/version and nothing else. v2 lists
+  // several cached slots (IDLE/INITIALIZING): every listed slot must be of this
+  // image/version. This permits journal-fenced admission, not a warm-model or
   // billing assertion.
+  const listedSlots=release.workers.workers.length;
   const coldCachedInitialization=workers?.initializing === 1 && workers.running === 0 && verified.activeWorkers === 0
-    && corroboration?.cacheSlots === 1 && release.workers.workers.length === 1;
+    && (corroboration?.source === 'v2' ? corroboration.cacheSlots >= 1 && corroboration.cacheSlots === listedSlots
+      : corroboration?.cacheSlots === 1 && listedSlots === 1);
   if (verified.endpointId !== endpointId || !limits || limits.workersMin !== 0 || limits.workersMax !== 1
     || !corroboration || !Number.isInteger(limits.idleTimeout)
     || limits.idleTimeout < 0 || limits.idleTimeout*1000 > MOVING_SPEECH_LIMITS.providerIdleMs
