@@ -192,8 +192,8 @@ const appSource=await readFile(new URL('../../../services/game/public/app.mjs',i
 const appTree=parse(appSource,{ecmaVersion:'latest',sourceType:'module'});
 const voiceDeclaration=appTree.body.find(node=>node.type==='VariableDeclaration'&&node.declarations.some(row=>row.id.name==='voice'));
 assert.ok(voiceDeclaration,'actual game voice declaration must exist');
-function gameVoice({muted=false,pending=0,decoration=()=>{},session='session-a',roomId='room-a',lane='lane-a',dealer='dealer-a',version=7}={}){
-  const events=[],signal=new AbortController().signal,result=Promise.resolve('speech-complete');
+function gameVoice({muted=false,pending=0,decoration=()=>{},session='session-a',roomId='room-a',lane='lane-a',dealer='dealer-a',version=7,presented=true}={}){
+  const events=[],signal=new AbortController().signal,result=Promise.resolve(presented); // present() resolves true when the line played; voice.say passes that on (heard)
   const bindings={choiceStorage:{getItem:()=>muted?'1':null},soundStorageKey:'sound',speechQueue:{pending},
     layerComposition:Object.fromEntries(['backgroundEvent','tableEvent'].map(layer=>[layer,(event,id)=>{events.push({layer,event,id});return decoration(layer);} ])),
     clientSessionRevision:session,entrySelection:{roomId,lane},DEALER:{key:dealer},tableVersion:version,
@@ -209,7 +209,7 @@ test('actual voice notifies both layers before muted or queued speech returns',{
     assert.deepEqual(f.events.map(event=>[event.layer,event.event]),[['backgroundEvent','speak.blackjack'],['tableEvent','speak.blackjack']]);
     assert.equal(f.events[0].id,f.events[1].id);
   }
-  const forced=gameVoice({pending:1});assert.equal(await forced.voice.say('blackjack',{force:true}),'speech-complete');
+  const forced=gameVoice({pending:1});assert.equal(await forced.voice.say('blackjack',{force:true}),true);
   assert.equal(forced.events[2],'speech');
   const muted=gameVoice({muted:true});await muted.voice.say('blackjack',{force:true});assert.equal(muted.events.length,2,'force never bypasses mute');
 });
@@ -226,10 +226,16 @@ test('actual voice shares a stable event identity scoped to session, room or lan
 test('actual voice completes speech despite decorative errors or unresolved clip work',{timeout:2000},async()=>{
   for(const failing of ['backgroundEvent','tableEvent',null]){
     const f=gameVoice({decoration:layer=>{if(layer===failing)throw Error('decorative failure');return new Promise(()=>{});}});
-    assert.equal(await f.voice.say('blackjack'),'speech-complete','decorative promises cannot enter the speech queue');
+    assert.equal(await f.voice.say('blackjack'),true,'decorative promises cannot enter the speech queue');
     assert.deepEqual(f.events.slice(0,3).map(event=>event.layer??event),['backgroundEvent','tableEvent','speech']);
     assert.deepEqual(f.events[3],{event:{type:'speak',line:'blackjack'},signal:f.signal});
   }
+});
+
+test('actual voice says whether the line was heard: a line the dealer bank lacks resolves false (the solo bust reserve)',async()=>{
+  assert.equal(await gameVoice().voice.say('bust',{force:true}),true);
+  assert.equal(await gameVoice({presented:false}).voice.say('bust',{force:true}),false);
+  assert.equal(await gameVoice({muted:true}).voice.say('bust',{force:true}),undefined,'muted speech is never heard');
 });
 
 test('runtime validates table playback against enabled table grants and table-role videos',()=>{

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { newGame, step, publicView } from '../../services/game/games/blackjack/core.mjs';
 import { createTableCoordinator } from '../../services/game/games/blackjack/table/coordinator.mjs';
 import { createPresentationGate } from '../fixtures/blackjack/presentation-gate.mjs';
-import { presentationEvents } from '../../services/game/presentation/partner-presentation.mjs';
+import { presentationEvents, settlementLine } from '../../services/game/presentation/partner-presentation.mjs';
 import { orderFilmedPresentationEvents } from '../../packages/presentation/runtime/filmed-deal-sequence.mjs';
 import { presentationForRow, lineIdOf } from '../../services/game/games/blackjack/presentation/outbox-presentation.mjs';
 import { reconnectPresentation } from '../../packages/presentation/contracts/shared-room-replay.mjs';
@@ -44,6 +44,42 @@ function setup(funds = { kevin: 1000, john: 1000 }) {
 async function startRound(t, ranks, seat = 3) {
   await t.join('kevin', [seat]); await t.bet('kevin', seat, 10); t.setShoe(ranks); await t.ready('kevin');
 }
+
+// The settlement line (docs/games/SIGNALER.md#resultatrepliken): the first four rows failed on the old rule, which put
+// the dealer's blackjack and bust before every hand, a bust beside a push into lose, and any win before every loss.
+test('settlement line: one line for the table, never false for most of the hands it speaks to', () => {
+  const c = (...ranks) => ranks.map((r, i) => ({ r, s: '♠', shoeDraw: i + 1 }));
+  const hand = (cards, result, extra = {}) => ({ box: 3, stake: 10, cards: c(...cards), result, splitFrom: null, ...extra });
+  const bust = hand(['10', '6', '9'], 0, { busted: true }), bj = hand(['A', 'K'], 25), win = hand(['10', '9'], 20), push = hand(['10', '8'], 10), lose = hand(['10', '7'], 0);
+  const rows = [
+    ['dealer blackjack, a player pushes on her own blackjack', ['A', 'K'], [hand(['A', 'Q'], 10)], 'push'],
+    ['dealer bust, but a player busted first', ['10', '6', '9'], [bust, win], 'win'],
+    ['a push beside a busted hand', ['10', '8'], [bust, push], 'push'],
+    ['one win, one loss: the loser does not hear win', ['10', '8'], [win, lose], null],
+    ['dealer blackjack, every hand loses', ['A', 'K'], [lose, hand(['9', '9'], 0)], 'dealerblackjack'],
+    ['dealer blackjack, two lose and one pushes on blackjack: the majority', ['A', 'K'], [lose, lose, hand(['A', 'J'], 10)], 'lose'],
+    ['dealer bust, nobody busted', ['10', '6', '9'], [win, win], 'dealerbust'],
+    ['dealer bust beats the table blackjack: the dealer first', ['10', '6', '9'], [bj, win], 'dealerbust'],
+    ['the table wins, one hand on a natural', ['10', '8'], [bj, win], 'blackjack'],
+    ['a split 21 is a win, not a blackjack', ['10', '8'], [hand(['A', 'K'], 20, { splitFrom: 3 })], 'win'],
+    ['lone win', ['10', '8'], [win], 'win'],
+    ['lone push', ['10', '8'], [push], 'push'],
+    ['every hand pushes', ['10', '8'], [push, push], 'push'],
+    ['lone loss', ['10', '8'], [lose], 'lose'],
+    ['every hand busted', ['10', '6'], [bust, bust], 'lose'],
+    ['mixed, more than half win (blackjack counts as a win)', ['10', '8'], [bj, win, lose], 'blackjack'],
+    ['mixed, more than half lose', ['10', '8'], [win, lose, lose], 'lose'],
+    ['mixed three ways, no majority', ['10', '8'], [win, push, lose], null],
+    ['busted hands do not vote', ['10', '8'], [bust, bust, win], 'win'],
+    ['only the dealer: no staked hand', ['10', '8'], [hand(['10', '9'], 0, { stake: 0 })], null],
+  ];
+  for (const [name, dealer, hands, line] of rows) {
+    const round = { phase: 'settled', dealer: c(...dealer), hands };
+    assert.equal(settlementLine(round), line, name);
+    const spoken = presentationEvents({ round: { ...round, phase: 'dealer' } }, { round }, 'act').filter(e => e.type === 'speak').map(e => e.line);
+    assert.deepEqual(spoken, line ? [line] : [], `${name}: the plan speaks the server's line`);
+  }
+});
 
 // Raw generator errors reproduced on main 95ac98dc (issue #312): reveal was unshifted ahead of every
 // instruction, and a two-card 21 after a split was called blackjack. These fail on the old generator.

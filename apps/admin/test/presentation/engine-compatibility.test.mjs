@@ -127,16 +127,17 @@ test('settlement reveals the existing hole card once, before fresh deal and sepa
 });
 
 const resultCases = [
-  { name: 'dealer blackjack with natural push', dealer: ['A', 'K'], hands: [{ ranks: ['A', 'K'], result: 5 }], node: 'settle.push', line: 'dealerblackjack' },
-  { name: 'mixed winning and losing hands', dealer: ['10', '8'], hands: [{ ranks: ['10', 'K'], result: 10 }, { ranks: ['6', '7'], result: 0 }], node: 'settle.win', line: 'win' },
+  { name: 'dealer blackjack with natural push', dealer: ['A', 'K'], hands: [{ ranks: ['A', 'K'], result: 5 }], node: 'settle.push', line: 'push' },
+  { name: 'mixed winning and losing hands', dealer: ['10', '8'], hands: [{ ranks: ['10', 'K'], result: 10 }, { ranks: ['6', '7'], result: 0 }], node: 'settle.win', line: null },
   // This verifies producer/projection behavior for a supplied public view,
   // not that every such view is reachable from the real blackjack engine.
   { name: 'dealer bust with only already busted losing hand', dealer: ['10', '8', '5'], hands: [{ ranks: ['10', 'K', '4'], result: 0, busted: true }], node: 'settle.dealerBust', line: 'lose' },
   { name: 'dealer bust with a winning hand', dealer: ['10', '8', '5'], hands: [{ ranks: ['10', 'K'], result: 10 }], node: 'settle.dealerBust', line: 'dealerbust' },
   { name: 'player natural', dealer: ['10', '8'], hands: [{ ranks: ['A', 'K'], result: 12.5 }], node: 'settle.blackjack', line: 'blackjack' },
   { name: 'all pushes', dealer: ['10', '8'], hands: [{ ranks: ['10', '8'], result: 5 }], node: 'settle.push', line: 'push' },
-  { name: 'push mixed with loss', dealer: ['10', '8'], hands: [{ ranks: ['10', '8'], result: 5 }, { ranks: ['6', '7'], result: 0 }], node: 'settle.other', line: 'lose' },
-  { name: 'empty public result list', dealer: ['10', '8'], hands: [], node: 'settle.other', line: 'lose' }
+  { name: 'push mixed with loss', dealer: ['10', '8'], hands: [{ ranks: ['10', '8'], result: 5 }, { ranks: ['6', '7'], result: 0 }], node: 'settle.other', line: null },
+  { name: 'push beside an already busted hand', dealer: ['10', '8'], hands: [{ ranks: ['10', '8'], result: 5 }, { ranks: ['10', 'K', '4'], result: 0, busted: true }], node: 'settle.other', line: 'push' },
+  { name: 'empty public result list', dealer: ['10', '8'], hands: [], node: 'settle.other', line: null }
 ];
 
 for (const scenario of resultCases) test(`semantic grouping never rewrites the producer's speech: ${scenario.name}`, () => {
@@ -151,11 +152,13 @@ for (const scenario of resultCases) test(`semantic grouping never rewrites the p
   const previous = { round: { ...clone(round), phase: 'decisions' } };
   const view = { round }, untouched = clone(view);
   const events = presentationEvents(previous, view, 'act', { action: 'stand' });
-  assert.deepEqual(events.map(event => event.type), ['settle', 'speak']);
-  assert.equal(events[1].line, scenario.line);
+  // A null line is silence: no line is true for most of the table (docs/games/SIGNALER.md#resultatrepliken).
+  assert.deepEqual(events.map(event => event.type), scenario.line ? ['settle', 'speak'] : ['settle']);
+  assert.equal(events[1]?.line ?? null, scenario.line);
   for (const catalog of catalogs) {
     const mapped = assertDecisionsPreserve(events, catalog);
     assert.equal(mapped[0].node.id, scenario.node);
+    if (!scenario.line) continue;
     assert.equal(mapped[1].node.id, 'speak.other');
     assert.equal(mapped[1].event.line, scenario.line);
   }
