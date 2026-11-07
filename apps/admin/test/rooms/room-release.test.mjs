@@ -902,7 +902,9 @@ test('a room material choice publishes against the frozen package when full publ
     const invalid=[{...good,dealer:'dragan'},{...good,roomOverrides:{[a]:{background:green},[b]:{dealer:'dragan'}}},
       {...good,roomOverrides:{...good.roomOverrides,[b]:{}}},
       {...good,roomOverrides:{...good.roomOverrides,[b]:{background:blue}}},
-      {...good,roomOverrides:{[a]:{background:'00000000-0000-4000-8000-00000000ffff'}}}];
+      {...good,roomOverrides:{[a]:{background:'00000000-0000-4000-8000-00000000ffff'}}},
+      // Spelkonsolen is no material choice: it waits for the room's full publication.
+      {...good,console:'noir'},{...good,roomOverrides:{[a]:{background:green,chips:'neon'}}}];
     for(const branding of invalid){
       // Use the store to inject an invalid existing draft as well: the publication
       // must defend its boundary independently of the save form and save validator.

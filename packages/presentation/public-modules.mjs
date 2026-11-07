@@ -71,6 +71,8 @@ export const presentationPublicModules = Object.freeze([
     paths: ['/packages/presentation/contracts/game-lane-id.mjs']},
   {source: 'packages/presentation/contracts/layer-asset-contract.mjs',
     paths: ['/packages/presentation/contracts/layer-asset-contract.mjs']},
+  {source: 'packages/presentation/contracts/table-look.mjs',
+    paths: ['/packages/presentation/contracts/table-look.mjs']},
   ...['live-idle', 'idle-policy', 'idle-rotation'].map(name => ({source: 'packages/presentation/runtime/' + name + '.mjs',
     paths: ['/presentation-runtime/' + name + '.mjs', '/packages/presentation/runtime/' + name + '.mjs']})),
 ].map(row => Object.freeze({...row, paths: Object.freeze(row.paths)})));

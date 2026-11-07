@@ -899,6 +899,14 @@ väntar. **Öppna i spelet** startar spelbordet.
   klipp och godkända tal redan finns i den publicerade versionen. Om utkastet
   också ändrar bolagets standard eller ett annat spelbord används den
   fullständiga publiceringen under flikarna.
+- **Spelkonsol** (under Materialval): **Panel** väljer bottenpanelens tema och
+  **Marker** markernas utseende, fem av varje. Under **Bolagets standard**
+  gäller valet alla bolagets spelbord, oavsett miljö; ett spelbord kan välja
+  eget, och att välja bolagets värde igen tar bort det egna valet. Valet är
+  bara utseende: regler, insatsgränser och valörer ändras inte. Det sparas i
+  utkastet och syns i spelet efter publicering, från nästa runda. Det
+  publiceras alltid med den fullständiga publiceringen, aldrig med
+  **Publicera materialval**.
 - **Dealer**: dealers i spelbordets miljö, med länk till dealerns sida.
   Dealern väljs under Materialval.
 - **Spelinställningar**: **Bordsspråk** och **Insatsprofil**. **Spara
@@ -925,7 +933,8 @@ Menyn i bolagsvyn: **Översikt** · **Spelbord** · **Dealers** · **Spelare** �
 som rollen saknar behörighet för visas inte, och servern svarar med ett
 403-kort på dess adress.
 
-- **Spelbord**: spelbordets flikar **Materialval** (bakgrund och bordsgrafik),
+- **Spelbord**: spelbordets flikar **Materialval** (bakgrund, bordsgrafik och
+  [Spelkonsol](#ett-spelbord)),
   **Dealer**, **Spelinställningar**, **Tillgänglighet** och **Historik**. Bolaget
   väljer bland det tilldelningen tillåter, sparar ett utkast, granskar och
   publicerar; ändringar kräver rätt roll och version. Placeringen följer miljön.

@@ -504,8 +504,13 @@ test('the decision panel shows server time and remains present while commands ar
   render(1000);assert.equal(timer.textContent, 'Ruta 5 · Beslut om 1 s');
   assert.equal(nodes.get('actions-top').hidden, false, 'a future decision is visible but disabled');
   render(2500);assert.equal(timer.textContent, 'Ruta 5 · 15 s kvar');
-  assert.ok(nodes.get('actions-top').children.every(node => node.disabled), 'only can.act may enable a decision');
+  assert.ok(nodes.get('actions-top').children.filter(node => node.dataset.act).every(node => node.disabled), 'only can.act may enable a decision');
+  // Spelkonsolen: the panel's badge names the deciding box, and its ring runs down with the server's time.
+  const badge = nodes.get('actions-top').children[0];
+  assert.equal(badge.className, 'tc-box'); assert.equal(badge.textContent, '5');
+  assert.equal(badge.style.getPropertyValue('--tc-ring'), '0.967', '14.5 of the 15 s left'); assert.equal(badge.classes.has('tc-urgent'), false);
   render(17000);assert.equal(timer.textContent, 'Ruta 5 · Tiden är slut');
+  assert.equal(badge.style.getPropertyValue('--tc-ring'), '0.000'); assert.equal(badge.classes.has('tc-urgent'), true, 'the last seconds turn the ring warm');
   s.round.active = 1;s.round.hands.push({ box: 2, cards: [] });
   render(18000);assert.equal(timer.hidden, true);assert.equal(nodes.get('actions-top').hidden, true, 'another player owns the next decision');
   view.close();

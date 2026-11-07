@@ -13,6 +13,7 @@ import {createGameEntrySelector} from '../../../../packages/presentation/server/
 import {decorateGameEntryHtml} from '../../../../services/game/public/game-entry-contract.mjs';
 import {gameLaneFromDocument} from '../../../../packages/presentation/contracts/game-selection.mjs';
 import {resolvePlayerSelection} from '../../../../packages/presentation/runtime/player-choices.mjs';
+import {resolveTableLook} from '../../../../packages/presentation/contracts/table-look.mjs';
 
 function fixture({layered=false,fullFrame=false}={}) {
   const dealerIds=layered?['linnea','nora','elin']:['astrid','elin'];
@@ -112,6 +113,24 @@ for(const lane of ['first-presentation','vip-presentation',undefined,'unknown-pr
     assert.deepEqual(selection.composition.settings,f.lanes[index].composition);assert.equal(selection.roomId,table);
   }
   assert.deepEqual(f.pack(),before,'selection never mutates shared package branding');
+});
+
+test('spelkonsolen reaches selection.branding: the room override wins, the company default reaches every lane, nothing leaks between rooms',async()=>{
+  const f=fixture({layered:true});
+  const saved=await f.publish({lane:f.lanes[0].id,console:'noir',chips:'lyx',roomOverrides:{'room-first':{console:'midnatt',chips:'neon'}}});
+  assert.equal(saved.packageRevision,2);
+  const first=f.document((await f.select('operator=north&table=room-first')).selection);
+  const vip=f.document((await f.select('operator=north&table=room-vip')).selection);
+  assert.deepEqual(resolveTableLook(first.branding),{console:'midnatt',chips:'neon'});
+  // room-vip binds the other lane: the lane-bound company choices stop there, the console does not.
+  assert.deepEqual(resolveTableLook(vip.branding),{console:'noir',chips:'lyx'});
+  for(const selection of [first,vip])assert.equal(selection.branding.roomOverrides,undefined,'no other room override reaches the client');
+  // A room-only override does not leak to its sibling, and without a company choice the sibling gets the default.
+  await f.publish({lane:f.lanes[0].id,roomOverrides:{'room-vip':{chips:'modern'}}},{expectedPackageRevision:2,expectedDraftRevision:saved.draftRevision});
+  const plain=f.document((await f.select('operator=north&table=room-first')).selection);
+  assert.equal(plain.branding.console,undefined);assert.equal(plain.branding.chips,undefined);
+  assert.deepEqual(resolveTableLook(plain.branding),{console:'scout',chips:'klassisk'});
+  assert.equal(f.document((await f.select('operator=north&table=room-vip')).selection).branding.chips,'modern');
 });
 
 test('N2 lane switching publishes the draft as the whole editable surface: old choices left out are dropped, company branding is preserved',async()=>{

@@ -1,6 +1,9 @@
+import {TABLE_LOOK_BRANDING_FIELDS} from '../../presentation/contracts/table-look.mjs';
 // Shared editable branding contract. N1 owns presentation data and room lanes.
-export const PARTNER_BRANDING_FIELDS = Object.freeze(['lane','table','background','dealer','color']);
-export const PARTNER_ROOM_BRANDING_FIELDS = Object.freeze(['table','background','dealer','color']);
+// Spelkonsolen (`console`, `chips`; packages/presentation/contracts/table-look.mjs) is cosmetic and lane-independent:
+// the company default reaches every room, also a room on another lane, and a room override wins.
+export const PARTNER_BRANDING_FIELDS = Object.freeze(['lane','table','background','dealer','color',...TABLE_LOOK_BRANDING_FIELDS]);
+export const PARTNER_ROOM_BRANDING_FIELDS = Object.freeze(['table','background','dealer','color',...TABLE_LOOK_BRANDING_FIELDS]);
 // The narrow publication can consume the whole draft only when its sole changes
 // are one room's material choices: background, table graphics or dealer. It keeps the
 // frozen presentation, so J08 gives only that room a new config when its effect changes
@@ -40,7 +43,7 @@ export function resolveRoomBranding(branding, roomId, laneId) {
   const result = publicEditableBranding(branding);
   const overrides = result.roomOverrides;
   delete result.roomOverrides;
-  if (laneId && result.lane && result.lane !== laneId) for (const key of PARTNER_ROOM_BRANDING_FIELDS) delete result[key];
+  if (laneId && result.lane && result.lane !== laneId) for (const key of PARTNER_ROOM_BRANDING_FIELDS) if (!TABLE_LOOK_BRANDING_FIELDS.includes(key)) delete result[key];
   if (roomId && Object.hasOwn(overrides ?? {},roomId)) Object.assign(result,overrides[roomId]);
   if (laneId) result.lane = laneId;
   return result;

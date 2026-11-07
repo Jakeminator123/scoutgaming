@@ -10,7 +10,7 @@ import {createPartnerBrandingApi} from '../../lib/partner-branding-api.mjs';
 import {defaultPresentationLane} from '../../../../packages/presentation/contracts/studio-model.mjs';
 import {defaultCompositionSettings} from '../../../../packages/presentation/contracts/composition-settings.mjs';
 import {withPackagePresentation} from '../../../../packages/presentation/server/presentation-package.mjs';
-import {publicEditableBranding,resolveRoomBranding} from '../../../../packages/operators/contracts/branding.mjs';
+import {isRoomMaterialChange,publicEditableBranding,resolveRoomBranding} from '../../../../packages/operators/contracts/branding.mjs';
 const scope={environment:'isolated-drafts',workspaceId:'draft-unit'},operatorId='draft-unit';
 async function fixture(operatorAdjustable=['table.color','dealer'],{large=false,metadataBytes=0,roomGames={},tableClip=false}={}){
  const pool=operatorMemoryPool(),store=await createOperatorStore({sql:pool,scope}),actor='fixture';
@@ -51,6 +51,35 @@ async function fixture(operatorAdjustable=['table.color','dealer'],{large=false,
  return {pool,store,api,command,lane,tables,assets,initial,audit,actor,revoke:()=>{allowed=false;},changeAdmin:()=>{adminRevision='a2';}};
 }
 
+test('spelkonsolen: a known panel and chip look is saved and published without a lane token; an unknown id is 422',async()=>{
+ const f=await fixture([]);// No operatorAdjustable token at all: the console is cosmetic and never lane-gated.
+ const saved=await f.command({action:'save-draft',branding:{lane:f.lane.id,color:'#112233',console:'noir',chips:'lyx',roomOverrides:{'room-a':{console:'midnatt'}}}});
+ assert.equal(saved.draft.branding.console,'noir');assert.equal(saved.draft.branding.roomOverrides['room-a'].console,'midnatt');
+ const review=await f.command({action:'review',expectedDraftRevision:1});
+ assert.deepEqual(review.affectedRooms,['room-a','room-b']);
+ assert.ok(review.changes.some(row=>row.roomId===null&&row.key==='console'&&row.after==='noir'));
+ assert.ok(review.changes.some(row=>row.roomId==='room-a'&&row.key==='console'&&row.after==='midnatt'));
+ const published=await f.command({action:'publish',expectedDraftRevision:1,reviewToken:review.reviewToken});
+ assert.equal(published.packageRevision,2);
+ assert.deepEqual(resolveRoomBranding(published.branding,'room-a',f.lane.id),{lane:f.lane.id,color:'#112233',console:'midnatt',chips:'lyx'});
+ assert.deepEqual(resolveRoomBranding(published.branding,'room-b',f.lane.id),{lane:f.lane.id,color:'#112233',console:'noir',chips:'lyx'});
+ // Not lane-bound: a room on another lane keeps the company console but not its lane choices.
+ assert.deepEqual(resolveRoomBranding(published.branding,'room-b','other'),{lane:'other',console:'noir',chips:'lyx'});
+ const current={expectedDraftRevision:2,expectedPackageRevision:2};
+ for(const bad of [{console:'guld'},{chips:'Lyx'},{console:''},{roomOverrides:{'room-b':{chips:'plast'}}}])
+  await assert.rejects(f.command({action:'save-draft',...current,branding:{lane:f.lane.id,color:'#112233',...bad}}),{statusCode:422});
+ // Admin (internal-admin) chooses the same way; an unknown id is refused there too.
+ const admin={...f.audit,accessClass:'internal-admin'};
+ await f.command({action:'save-draft',...current,audit:admin,branding:{lane:f.lane.id,color:'#112233',chips:'kasino'}});
+ await assert.rejects(f.command({action:'save-draft',expectedDraftRevision:3,expectedPackageRevision:2,audit:admin,branding:{lane:f.lane.id,color:'#112233',chips:'plast'}}),{statusCode:422});
+});
+test('a console or chip change is never a narrow room material publication',()=>{
+ const live={lane:'main',roomOverrides:{'room-a':{background:'bg-1'}}};
+ assert.equal(isRoomMaterialChange(live,{...live,roomOverrides:{'room-a':{background:'bg-2'}}},'room-a'),true);
+ assert.equal(isRoomMaterialChange(live,{...live,roomOverrides:{'room-a':{background:'bg-1',console:'noir'}}},'room-a'),false);
+ assert.equal(isRoomMaterialChange(live,{...live,roomOverrides:{'room-a':{background:'bg-2',chips:'neon'}}},'room-a'),false);
+ assert.equal(isRoomMaterialChange(live,{...live,console:'noir',roomOverrides:{'room-a':{background:'bg-2'}}},'room-a'),false);
+});
 test('room metadata uses authoritative game and a room-only publish leaves the other room unchanged',async()=>{
  const f=await fixture(['table.color','dealer'],{roomGames:{'room-b':'roulette'}});
  const before=await f.api.readState({operatorId});

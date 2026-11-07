@@ -2,6 +2,7 @@
 import { BLACKJACK_COMPACT_QUERY } from '../../../packages/presentation/runtime/game-overlay-layout.mjs';
 import { LEAVING_TEXT, SEAT_BOXES, availableBettingSeat, bettingSeat, boxOutcomes, chipStack, outcomeShown, payoutStack, primarySeat, sideOutcomes, sideShown, tableProfileName } from './shared-room-layout.mjs';
 import { installDecisionShortcuts } from './shared-room-shortcuts.mjs';
+import { applyTableLook, documentBranding } from './table-look-client.mjs';
 const number = value => new Intl.NumberFormat('sv-SE',{maximumFractionDigits:2}).format(value);
 const money = (value,currency) => `${number(value)} ${typeof currency==='string'&&/^[A-Z]{3}$/.test(currency)?currency:'· valuta saknas'}`;
 const $ = (document,id) => document.getElementById(id);
@@ -21,6 +22,9 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
   const cleanups=[],listen=(node,handler)=>{if(!node)return;node.addEventListener('click',handler);cleanups.push(()=>node.removeEventListener('click',handler));};
   const scene=$(document,'scene'),seatsHost=$(document,'seats'),chipHost=$(document,'chips'),hud=$(document,'hud-bottom');
   const view=document.defaultView,compact=()=>Boolean(view?.matchMedia?.(BLACKJACK_COMPACT_QUERY).matches);
+  // Spelkonsolen (Jakob 7 Nov 2026): the company's panel theme and chip look from the page's published branding, before
+  // the first paint; the presentation applies its binding's own branding again (shared-room-presentation.mjs).
+  applyTableLook(document,documentBranding(document));
   const status=document.createElement('p');status.id='shared-room-status';status.className='local-presentation-status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');scene.append(status);
   const notice=document.createElement('span');status.append(notice);
   // The status box is pointer-transparent (it overlays the table), so the retry
@@ -63,6 +67,9 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
   const dock=document.createElement('div');dock.id='shared-room-dock';dock.className='shared-room-dock';dock.hidden=true;dock.setAttribute('role','group');
   // G7: the main bet is placed on the table; a free chosen box has no side bets yet, so the dock says where the chip goes.
   const dockHint=document.createElement('p');dockHint.className='shared-room-dock-hint';dockHint.textContent='Lägg marken i den valda rutan på bordet.';dockHint.hidden=true;dock.append(dockHint);
+  // The dock is the chosen box's own console in the betting window: its number leads, then its side bets and Släpp ruta.
+  // The group's label already names the box for a screen reader, so the visible title is not read twice.
+  const dockTitle=document.createElement('p');dockTitle.className='tc-dock-title';dockTitle.setAttribute('aria-hidden','true');dock.prepend(dockTitle);
   if(hud){hud.prepend(dock,zone);zone.append(...['banner','deal-now'].map(id=>$(document,id)),next,...['insurance','actions-top'].map(id=>$(document,id)).filter(Boolean));}
   else scene.append(next);
   // K06 O1: until the first snapshot names the room's stake profile, the heading names no profile at all.
@@ -122,6 +129,14 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
   syncMenu();
   const decisions=[...document.querySelectorAll('[data-act]')].filter(node=>!node.closest?.('#actions'));
   for(const node of decisions)listen(node,()=>actions?.dispatch('act',{action:node.dataset.act}));
+  // The decision panel is the deciding box's console (Jakob 7 Nov 2026): a badge with the box's number leads it, and its
+  // ring runs down with the decision time (table-console.css). The actions keep their buttons and carry Swedish words.
+  const DECISION_WORDS={double:'Dubbla',hit:'Ta kort',stand:'Stanna',split:'Dela'};
+  for(const node of decisions){const word=DECISION_WORDS[node.dataset.act];if(!word)continue;node.setAttribute('aria-label',word);
+    const em=node.querySelector?.('em');if(em)em.textContent=word;}
+  const badge=document.createElement('span');badge.className='tc-box';badge.setAttribute('aria-hidden','true');
+  const badgeNumber=document.createElement('b');badgeNumber.className='tc-box-number';badge.append(badgeNumber);
+  $(document,'actions-top')?.prepend?.(badge);
   // H/S/D/P while a decision button has focus (shared-room-shortcuts.mjs); a key clicks the same button.
   cleanups.push(installDecisionShortcuts($(document,'actions-top'),decisions));
   listen($(document,'ins-yes'),()=>actions?.dispatch('insurance',{take:true}));listen($(document,'ins-no'),()=>actions?.dispatch('insurance',{take:false}));
@@ -164,7 +179,7 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
     const previous=docked===null?null:slots[docked];
     if(previous)previous.inside.append(previous.bets,previous.leaveSeat);
     docked=index;dock.hidden=index===null;
-    if(index!==null){const slot=slots[index];dock.setAttribute('aria-label',`Insatser för satsningsruta ${index+1}`);dock.append(slot.bets,slot.leaveSeat);}
+    if(index!==null){const slot=slots[index];dock.setAttribute('aria-label',`Insatser för satsningsruta ${index+1}`);dockTitle.textContent=`Ruta ${index+1}`;dock.append(slot.bets,slot.leaveSeat);}
   }
   // A stake on the felt is a stack of the rack's chips (shared-room-layout.mjs chipStack) in the rack's colours
   // (styles.css .cN), the amount on the top chip. Rebuilt only when the stack changes, so a render keeps its nodes.
@@ -436,6 +451,14 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
       if(ownDecision)timer.textContent=`Ruta ${activeBox+1} · `+(serverNow<opens?`Beslut om ${Math.ceil((opens-serverNow)/1000)} s`
         :Number.isFinite(deadline)?deadline>serverNow?`${Math.ceil((deadline-serverNow)/1000)} s kvar`:'Tiden är slut':'Din tur');
       if($(document,'actions-top'))$(document,'actions-top').hidden=!ownDecision;
+      // The console's badge: the deciding box's number, and a ring that is full until the decision opens and then runs
+      // down to the server's deadline (the countdown's own clock; the ring never extends it). The last 5 s turn it warm.
+      if(ownDecision){
+        const left=Number.isFinite(deadline)?Math.max(0,deadline-serverNow):null,span=Number.isFinite(deadline)?Math.max(1,deadline-Math.max(opens,0)):1;
+        const open=serverNow>=opens;badgeNumber.textContent=String(activeBox+1);
+        badge.style.setProperty('--tc-ring',(!open||left===null?1:Math.min(1,left/span)).toFixed(3));
+        badge.classList?.toggle?.('tc-urgent',open&&left!==null&&left<=5000);
+      }
       // The insurance question shows from turnAt, when every card of its plan shows (K04 review of #481). At the
       // start of the plan it would tell the player of the dealer's ace before the up card was dealt on screen.
       $(document,'insurance').hidden=!(!leavingRound&&s?.me?.insuranceDue&&s.phase==='round'&&s.round?.phase==='insurance'&&(value.serverNow??s.serverNow)>=(s.plan?.turnAt??0));
@@ -461,7 +484,7 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
       const banner=$(document,'banner');
       if(!value.notice&&!s.me.seats.length&&s.owners.every((_,i)=>!availableBettingSeat(s,i))&&!(s.me.pausedUntil>(value.serverNow??s.serverNow)))banner.textContent='Väntar på ledig satsningsruta';
       banner.title=banner.textContent;
-      if(key!==chipKey){chipKey=key;chipHost.replaceChildren(...s.settings.chips.map(amount=>{const node=button(document,number(amount),()=>actions?.selectChip(amount));node.setAttribute('aria-label',money(amount,s.me.currency));node.title=money(amount,s.me.currency);node.className=`chip c${amount}`;node.dataset.value=String(amount);return node;}));}
+      if(key!==chipKey){chipKey=key;chipHost.replaceChildren(...s.settings.chips.map(amount=>{const node=button(document,number(amount),()=>actions?.selectChip(amount));node.setAttribute('aria-label',money(amount,s.me.currency));node.title=money(amount,s.me.currency);node.className=`chip c${amount}`;node.dataset.value=String(amount);node.dataset.long=String(number(amount).length>3);return node;}));}
       for(const node of chipHost.children){node.disabled=value.busy||!value.connected||value.retry;node.classList.toggle('sel',Number(node.dataset.value)===value.chip);node.setAttribute('aria-pressed',String(Number(node.dataset.value)===value.chip));}
       const chosen=s.phase==='bets'?selected:primarySeat(s,activeBox);
       // Side bets and Lämna act only in the betting window; during a round the seat keeps its circle and main stake,
@@ -482,6 +505,8 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
         // G7: the chosen box's betting spot places the chip; every other spot chooses a box.
         const placing=betsHere(i);
         slot.root.classList.toggle('pending',pending);slot.root.classList.toggle('staked',s.bets[i].main>0);slot.root.classList.toggle('placing',placing);
+        // The box whose decision the console shows glows on the felt, so the console and its box read as one.
+        slot.root.classList.toggle('deciding',ownDecision&&i===activeBox);
         // Outside the betting window a box without a stake has nothing to choose; its spot leaves the felt (styles.css).
         slot.root.classList.toggle('seat-shared-closed',!betting&&!['main','pp','tp'].some(field=>s.bets[i][field]>0));
         // The stake, then the outcome: a win keeps it and adds its profit's stack, a loss goes to the dealer, a push stays.

@@ -539,3 +539,22 @@ test('Admin room publication leaves the one primary to the room; Partnerportalen
   const portal=stateful(withDraft(),()=>assert.fail('render only'),{}).render();
   assert.equal(primary(portal,'review'),true,'Partnerportalen keeps its own primary');
 });
+test('Spelkonsol: five panel and five chip buttons, the default pressed, a room inherits the company look until it picks its own',async()=>{
+  const calls=[],initial=initialState({branding:{color:'#112233',console:'noir'}});
+  const looks=(tree,key)=>walk(tree,node=>node.type==='button'&&node.props?.['data-look']===key);
+  const pressed=(tree,key)=>looks(tree,key).filter(node=>node.props['aria-pressed']===true).map(node=>node.props['data-value']);
+  const company=stateful(initial,async(_url,request)=>{const body=JSON.parse(request.body);calls.push(body);return response({...initial,draftRevision:1,draft:{revision:1,basePackageRevision:7,branding:body.branding}});});
+  assert.equal(looks(company.render(),'console').length,5);assert.equal(looks(company.render(),'chips').length,5);
+  assert.deepEqual(pressed(company.render(),'console'),['noir']);assert.deepEqual(pressed(company.render(),'chips'),['klassisk'],'the default is marked');
+  looks(company.render(),'chips').find(node=>node.props['data-value']==='lyx').props.onClick();
+  looks(company.render(),'console').find(node=>node.props['data-value']==='scout').props.onClick();// the default removes the company choice
+  await byAction(company.render(),'save-draft').props.onClick();
+  assert.deepEqual(calls[0].branding,{color:'#112233',chips:'lyx'});
+  const room=stateful(initial,()=>assert.fail('render only'),{roomId:'north-main'});
+  assert.deepEqual(pressed(room.render(),'console'),['noir'],'the room inherits the company panel');
+  looks(room.render(),'console').find(node=>node.props['data-value']==='midnatt').props.onClick();
+  assert.deepEqual(pressed(room.render(),'console'),['midnatt']);
+  looks(room.render(),'console').find(node=>node.props['data-value']==='noir').props.onClick();
+  assert.deepEqual(pressed(room.render(),'console'),['noir']);assert.equal(byAction(room.render(),'save-draft').props.disabled,true,'picking the inherited look again leaves no own choice');
+  assert.match(html(initialState({canConfigure:false})),/<fieldset[^>]*data-field="spelkonsol"[^>]*disabled|<fieldset[^>]*disabled[^>]*data-field="spelkonsol"/);
+});
