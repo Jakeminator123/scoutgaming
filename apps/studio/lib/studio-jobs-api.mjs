@@ -148,9 +148,21 @@ export function createStudioJobsApi({ authorize, config, repository, store, blob
   } });
 }
 
+/** Bordsstandarden för en filmbank, levande ur Admins bordsmanifest (samma läsning som Dealer Studio): skapas vid första anropet. */
+function standardPlacementOf(runtime) {
+  let forge = null;
+  return async bank => {
+    forge ??= (await import('./dealers/dealer-forge-service.mjs')).createDealerForgeService({ repository: runtime.repository,
+      scope: validateStudioScope(runtime.config?.scope), env: process.env, mutationTransaction: runtime.mutationTransaction,
+      gamePolicy: runtime.gamePolicy, videoRegistry: runtime.videoRegistry, validateProjectBindings: runtime.validateProjectBindings });
+    return forge.studio.bankTableStandard(bank);
+  };
+}
+
 let apiPromise;
 async function nativeJobsApi() {
   apiPromise ??= studioNativeRuntime().then(runtime => createStudioJobsApi({ authorize: runtime.authorize, config: runtime.config, repository: runtime.repository,
+    snabbOptions: { standardPlacement: standardPlacementOf(runtime) },
     importer: async files => (await import('./dealers/snabb-import.mjs')).createSnabbImport({ runtime, jobBlob: files }) }))
     .catch(error => { apiPromise = undefined; throw error; });
   return apiPromise;

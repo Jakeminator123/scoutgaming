@@ -19,4 +19,3 @@ export function validateTableStandard(value:unknown): TableStandard;
 export function filmBankLabel(bankId:string): string;
 export function registeredDetails(bankId:string): Readonly<Record<string,Readonly<{x:number;y:number;width:number}>>>;
 export function registeredTableStandard(bankId:string): Readonly<TableStandard>|null;
-export function registeredStandardPlacement(bankId:string): boolean;

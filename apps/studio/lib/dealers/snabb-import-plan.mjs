@@ -15,7 +15,6 @@ import { SCENE_TRANSITION_COMPOSITING, SCENE_TRANSITION_PLANE, SCENE_TRANSITION_
 import { filmedTakePlacement } from '../../../../packages/presentation/contracts/filmed-bank-bindings.mjs';
 import { NATIVE_ROOM_SPEECH_SLOTS } from '../../../../packages/presentation/contracts/native-room-game-budget.mjs';
 import { MAX_IDLE_VARIANTS } from '../../../../packages/presentation/runtime/idle-policy.mjs';
-import { INHERITED_FILM_BANK_ID, filmBankLabel, registeredStandardPlacement, registeredTableStandard } from '../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 
 export const SNABB_LEVERANS_SCHEMA = 'snabb-leverans/1';
 /** Leveransens JSON-filer: relativ sökväg i dealerns mapp → namn i jobbets mapp (samma tabell som workerns leverans.mjs). */
@@ -497,9 +496,7 @@ export function snabbImportPreflight({ dealer, libraryPlan }) {
   const variants = 1 + (Array.isArray(indata.beteenden) ? indata.beteenden.length : 0);
   if (variants > MAX_IDLE_VARIANTS) problems.push(`högst ${MAX_IDLE_VARIANTS} vilovarianter (planen ger ${variants})`);
   if (!Number.isInteger(indata.vilaCykler) || indata.vilaCykler < 1) problems.push('planen saknar standardvilan');
-  // Bordsstandarden måste ha en uppmätt placering för kedjans filmbank (dealersteget: indata.filmbankProfil; en plan från före
-  // Standard 2 saknar fältet och är PAOW), annars går dealern inte att sätta vid bord A efter importen.
-  const bank = libraryPlan?.steg?.find(row => row?.id === 'dealer')?.indata?.filmbankProfil ?? INHERITED_FILM_BANK_ID;
-  if (registeredTableStandard(bank) && !registeredStandardPlacement(bank)) problems.push(`bordsstandarden har ingen uppmätt placering för filmbanken ${filmBankLabel(bank)} i Admin`);
+  // Bordsstandardens placering för kedjans filmbank prövas inte här (workern ser inte Admins manifest) utan levande av Admin
+  // när en riktig kedja startas (snabb-api.mjs proceed, dealer-studio-service.mjs bankTableStandard).
   return problems;
 }
