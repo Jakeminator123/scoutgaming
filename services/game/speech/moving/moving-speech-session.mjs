@@ -195,7 +195,8 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
             await guard(phase, authSignal);
             if (phase !== 'prepare' && !acceptedJob) fail('generated_speech_moving_job_not_accepted');
             return { userId, sessionId: binding.sessionId, endpointId, jobId: acceptedJob,
-              ...(phase === 'send' ? { release: await release({ signal: authSignal }) } : {}) };
+              // A shared receipt is reused here only if it already lists the started worker.
+              ...(phase === 'send' ? { release: await release({ signal: authSignal, requireWorkers: true }) } : {}) };
           } });
       } catch (error) {
         await finalize({ reason: 'admission_failed' });
@@ -236,7 +237,8 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
               try {
                 result = await bounded(async s => {
                   if (admittedCapacity) {
-                    const fresh=await observeCapacity(await release({signal:s}),s);
+                    // A fresh read, never the admission's shared receipt (one extra GET per reply).
+                    const fresh=await observeCapacity(await release({signal:s,maxAgeMs:0}),s);
                     if (!fresh.verified || fresh.verified.image !== admittedCapacity.image
                       || fresh.verified.endpointVersion !== admittedCapacity.endpointVersion) fail('generated_speech_moving_capacity_changed');
                   }

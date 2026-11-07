@@ -114,7 +114,7 @@ test('the observer rejects a different endpoint, stale evidence and changed min0
   }
 });
 
-test('actual provider adapter and fetch stubs supply only GET release, template and health evidence',async()=>{
+test('REST v1 fallback adapter and fetch stubs supply only GET release, template and health evidence',async()=>{
   const proof=movingCapacityFixture({warm:true,now:stamp}),image=proof.release.expectedImage,calls=[];
   const fetchImpl=async(url,options)=>{
     calls.push({url,method:options.method});
@@ -124,7 +124,7 @@ test('actual provider adapter and fetch stubs supply only GET release, template 
         workers:[{id:'provider-pod',desiredStatus:'RUNNING',imageName:image,slsVersion:3}]};
     return new Response(JSON.stringify(value),{status:200,headers:{'content-type':'application/json'}});
   };
-  const provider=createMovingSpeechRunPod({endpointId:profile.endpointId,apiKey:'fixture-only',expectedImage:image,fetchImpl,now:()=>stamp});
+  const provider=createMovingSpeechRunPod({endpointId:profile.endpointId,apiKey:'fixture-only',expectedImage:image,fetchImpl,now:()=>stamp,api:'v1'});
   const result=await createMovingDriftObserver({profile,provider,now:()=>stamp}).observe();
   assert.equal(calls.length,3);assert.ok(calls.every(call=>call.method==='GET'));
   assert.equal(result.workers[0].id,'provider-pod');assert.equal(result.workers[0].modelReady,false);

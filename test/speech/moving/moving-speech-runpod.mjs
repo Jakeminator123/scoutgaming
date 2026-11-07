@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createMovingSpeechRunPod} from '../../../services/game/speech/moving/moving-speech-runpod.mjs';
+import {createMovingSpeechRunPod,createMovingRunPodControlPlane as controlPlaneFor} from '../../../services/game/speech/moving/moving-speech-runpod.mjs';
 import {verifyMovingCapacity} from '../../../services/game/speech/moving/moving-speech-capacity.mjs';
 const image='ghcr.io/jakeminator123/moving-gpu-worker@sha256:'+'a'.repeat(64);
 const endpoint={id:'owned123',workersMin:0,workersMax:1,idleTimeout:5,executionTimeoutMs:180000,gpuCount:1,version:0,workers:[],templateId:'template123',template:{id:'template123',imageName:image}};
-const create=(fetchImpl)=>createMovingSpeechRunPod({endpointId:'owned123',apiKey:'test-credential',expectedImage:image,fetchImpl});
+// REST v1 fallback (CROUPIER_MOVING_SPEECH_RUNPOD_API=v1); no shared receipt, so each release() reads anew.
+const create=(fetchImpl)=>createMovingSpeechRunPod({endpointId:'owned123',apiKey:'test-credential',expectedImage:image,fetchImpl,receiptMaxAgeMs:0,
+  controlPlane:controlPlaneFor({apiKey:'test-credential',api:'v1',fetchImpl,budgetPerMinute:180,observationBudgetPerMinute:0})});
 test('fresh endpoint gates pin owned digest, zero minimum, maximum one and actual worker version',async()=>{
   let data=structuredClone(endpoint);
   const client=create(async(url,opts)=>{assert.ok(url.endsWith('includeWorkers=true') || url==='https://rest.runpod.io/v1/templates/template123');assert.equal(opts.redirect,'error');return Response.json(url.includes('/templates/')?endpoint.template:data);});
@@ -294,4 +296,289 @@ test('live fallback keeps one running worker admissible beside a cached scaled-d
   // Ownership and a numeric version are still required for every record.
   await assert.rejects(fallbackClient({pods:[fallbackPod({desiredStatus:'EXITED',endpointId:'foreign123'})]}).client.release(),/moving_runpod_workers_unknown/);
   await assert.rejects(fallbackClient({pods:[fallbackPod({desiredStatus:'EXITED',slsVersion:null})]}).client.release(),/moving_worker_release_mismatch/);
+});
+
+
+// ---- Management API v2 (default) with the shared, rate-limit-aware control plane ----
+const {createMovingRunPodControlPlane,parseRunPodRetryAfterMs,parseRunPodRateLimitPolicy,
+  MOVING_RUNPOD_CONTROL_BUDGET_PER_MINUTE,MOVING_RUNPOD_OBSERVATION_BUDGET_PER_MINUTE}=await import('../../../services/game/speech/moving/moving-speech-runpod.mjs');
+const {createMovingDriftObserver}=await import('../../../services/game/speech/moving/moving-drift-observer.mjs');
+const {movingDriftObservationIntervalMs}=await import('../../../services/game/speech/moving/moving-drift-executor.mjs');
+// Shapes read from the engine's account on 7 November 2026 (GET /v2/serverless/{id}
+// and .../workers); identifiers replaced. `workers` and `timeout` are the schema's.
+const v2Endpoint={args:'{}',createdAt:'2026-11-07T05:05:54.384Z',dataCenterIds:[],disk:30,env:{MOVING_CALLBACK_ORIGIN:'https://croupier-v3.onrender.com'},
+  flashboot:'FLASHBOOT',gpu:{allowedCudaVersions:[],count:1,minCudaVersion:'12.0',pools:['ADA_24','AMPERE_48']},id:'owned123',image,
+  mounts:{global:[],network:[]},name:'scoutgaming-moving-fixture',networkVolumes:[],ports:['8888/http','22/tcp'],registry:'registryfixture',
+  workers:{min:0,max:1,idleTimeout:5},timeout:180000};
+const v2Worker=(changes={})=>({dataCenterId:'US-NC-1',gpuCount:1,gpuTypeId:'NVIDIA GeForce RTX 4090',id:'worker123',image,isStale:false,
+  startedAt:'2026-11-07T05:05:55.587Z',status:'RUNNING',version:4,...changes});
+const management=url=>url.startsWith('https://api.runpod.io/');
+function v2Fixture({ids=['owned123'],...options}={}) {
+  let time=100000;const calls=[],events=[];
+  const state=Object.fromEntries(ids.map(id=>[id,{endpoint:{...structuredClone(v2Endpoint),id},
+    list:{endpointVersion:4,summary:{idle:0,initializing:0,running:0,throttled:0,total:0,unhealthy:0},workers:[]}}]));
+  const fixture={time:()=>time,advance:ms=>{time+=ms;},calls,events,state,respond:null,health:null};
+  const fetchImpl=async(url,options)=>{
+    calls.push({url,at:time});assert.equal(options.method,'GET');assert.equal(options.redirect,'error');
+    assert.equal(options.headers.authorization,'Bearer test-credential');
+    if(fixture.respond){const response=await fixture.respond(url);if(response)return response;}
+    const match=/^https:\/\/api\.runpod\.io\/v2\/serverless\/([a-z0-9]+)(\/workers)?$/.exec(url);
+    if(match)return Response.json(match[2]?state[match[1]].list:state[match[1]].endpoint);
+    const health=/^https:\/\/api\.runpod\.ai\/v2\/([a-z0-9]+)\/health$/.exec(url);
+    assert.ok(health,'unexpected '+url);
+    const listed=state[health[1]].list.workers;
+    return Response.json(fixture.health?.(health[1])??{workers:{idle:listed.filter(w=>w.status==='IDLE').length,
+      running:listed.filter(w=>w.status==='RUNNING').length,initializing:0,ready:listed.filter(w=>w.status==='IDLE').length,throttled:0,unhealthy:0},
+    jobs:{completed:0,failed:0,inProgress:0,inQueue:0,retried:0}});
+  };
+  fixture.controlPlane=createMovingRunPodControlPlane({apiKey:'test-credential',fetchImpl,now:()=>time,random:()=>0,
+    log:event=>events.push(event),...options});
+  fixture.client=(endpointId=ids[0])=>createMovingSpeechRunPod({endpointId,apiKey:'test-credential',expectedImage:image,
+    fetchImpl,now:()=>time,controlPlane:fixture.controlPlane});
+  fixture.managementCalls=()=>calls.filter(call=>management(call.url));
+  return fixture;
+}
+const proofOf=async(client,now)=>{const release=await client.release(),state=await client.workerState();
+  return {schemaVersion:1,observedAtMs:now,release,health:state.raw};};
+
+test('v2 reads the serverless endpoint and its workers on api.runpod.io/v2 and keeps every release gate',async()=>{
+  const f=v2Fixture(),receipt=await f.client().release();
+  assert.deepEqual(f.calls.map(call=>call.url),['https://api.runpod.io/v2/serverless/owned123/workers','https://api.runpod.io/v2/serverless/owned123']);
+  assert.equal(receipt.endpoint.image,image);assert.equal(receipt.workers.endpointVersion,4);
+  assert.deepEqual({...receipt.capacity,activePods:undefined},{workersMin:0,workersMax:1,idleTimeout:5,executionTimeoutMs:180000,gpuCount:1,activePods:undefined});
+  assert.deepEqual(receipt.configCorroboration,{source:'endpoint-config',endpointId:'owned123',endpointVersion:4,observedAtMs:100000});
+  assert.deepEqual(receipt.workersCorroboration,{source:'endpoint-workers',endpointId:'owned123',observedAtMs:100000,count:0});
+  assert.equal(receipt.templateCorroboration,undefined);assert.equal(receipt.capacity.templateId,undefined);
+  const limits=[{workers:{min:1,max:1,idleTimeout:5}},{workers:{min:0,max:2,idleTimeout:5}},{workers:{min:0,max:1}},
+    {workers:{min:0,max:1,idleTimeout:null}},{workers:{min:0,max:1,idleTimeout:-1}},{workers:{min:0,max:1,idleTimeout:61}},
+    {workers:null},{timeout:600000},{timeout:undefined},{timeout:500},{gpu:{count:2}},{gpu:null},{type:'LOAD_BALANCER'},{id:'other123'}];
+  for(const change of limits){
+    const g=v2Fixture();Object.assign(g.state.owned123.endpoint,change);
+    await assert.rejects(g.client().release(),/moving_runpod_limits_changed/,JSON.stringify(change));
+  }
+  for(const other of ['foreign-image',undefined]){
+    const g=v2Fixture();g.state.owned123.endpoint.image=other;await assert.rejects(g.client().release(),/moving_worker_release_mismatch/);
+  }
+});
+
+test('v2 workers: RUNNING and INITIALIZING occupy, IDLE is a cached slot, uncertain states block, stale paid workers fail',async()=>{
+  for(const [status,state] of [['RUNNING','active'],['INITIALIZING','active'],['THROTTLED','unknown'],['UNHEALTHY','unknown'],['PAUSED','unknown'],[undefined,'unknown']]){
+    const f=v2Fixture();f.state.owned123.list.workers=[v2Worker({status})];
+    const receipt=await f.client().release();
+    assert.deepEqual(receipt.capacity.activePods,[{image,version:4,isStale:false,state,id:'worker123'}]);
+  }
+  const cached=v2Fixture();cached.state.owned123.list.workers=[v2Worker({status:'IDLE'})];
+  let receipt=await cached.client().release();
+  assert.deepEqual(receipt.capacity.activePods,[]);assert.deepEqual(receipt.workers.counts,{active:0,scaledDown:1,terminated:0,total:1});
+  // An outdated cached slot is reported, not fatal: the provider replaces it and it bills nothing.
+  for(const change of [{version:3},{image:'foreign-image'},{isStale:true}]){
+    const f=v2Fixture();f.state.owned123.list.workers=[v2Worker({status:'IDLE',...change})];
+    assert.equal((await f.client().release()).workers.workers[0].isStale,true);
+  }
+  const two=v2Fixture();two.state.owned123.list.workers=[v2Worker(),v2Worker({id:'worker456',status:'INITIALIZING'})];
+  await assert.rejects(two.client().release(),/moving_runpod_active_workers_exceeded/);
+  const beside=v2Fixture();beside.state.owned123.list.workers=[v2Worker(),v2Worker({id:'worker456',status:'IDLE'})];
+  assert.equal((await beside.client().release()).capacity.activePods.length,1);
+  for(const change of [{version:3},{image:'foreign-image'},{image:null},{isStale:true},{version:null,isStale:undefined},{status:'THROTTLED',version:5}]){
+    const f=v2Fixture();f.state.owned123.list.workers=[v2Worker(change)];
+    await assert.rejects(f.client().release(),/moving_worker_release_mismatch/,JSON.stringify(change));
+  }
+  for(const list of [null,{},{workers:null,endpointVersion:4},{workers:[]},{workers:[],endpointVersion:'4'},
+    {workers:[],endpointVersion:-1},{workers:[{status:'RUNNING'}],endpointVersion:4},{workers:[v2Worker(),v2Worker()],endpointVersion:4}]){
+    const f=v2Fixture();f.state.owned123.list=list;
+    await assert.rejects(f.client().release(),/moving_runpod_workers_unknown/);
+  }
+});
+
+test('the live 7 November shape: one cached IDLE slot with health idle=1 admits cold capacity and a clean observation',async()=>{
+  const f=v2Fixture();f.state.owned123.list={endpointVersion:1,summary:{idle:1,initializing:0,running:0,throttled:0,total:1,unhealthy:0},
+    workers:[v2Worker({id:'0rridyauv8m9y6',status:'IDLE',version:1})]};
+  const client=f.client(),proof=await proofOf(client,f.time());
+  assert.deepEqual(proof.health.workers,{idle:1,running:0,initializing:0,ready:1,throttled:0,unhealthy:0});
+  const verified=verifyMovingCapacity(proof,{endpointId:'owned123',now:f.time()});
+  assert.equal(verified.mode,'cold');assert.equal(verified.workerId,null);assert.equal(verified.endpointVersion,1);
+  const observation=await createMovingDriftObserver({profile:{id:'vera',endpointId:'owned123'},provider:client,now:f.time}).observe();
+  assert.deepEqual(observation.workers,[]);assert.equal(observation.busyJobs,0);
+  // The cached slot pulling its image (health initializing=1) is the corroborated cold start.
+  f.health=()=>({workers:{idle:0,running:0,initializing:1,ready:0,throttled:0,unhealthy:0},jobs:{completed:0,failed:0,inProgress:0,inQueue:0,retried:0}});
+  assert.equal(verifyMovingCapacity(await proofOf(client,f.time()),{endpointId:'owned123',now:f.time()}).mode,'cold');
+  // Without a listed slot, or with an outdated one, an initializing counter stays unexplained.
+  f.state.owned123.list.workers=[];f.advance(10001);
+  await assert.rejects((async()=>verifyMovingCapacity(await proofOf(client,f.time()),{endpointId:'owned123',now:f.time()}))(),/capacity_unverified/);
+  f.state.owned123.list.workers=[v2Worker({status:'IDLE',version:0,isStale:true})];f.advance(10001);
+  await assert.rejects((async()=>verifyMovingCapacity(await proofOf(client,f.time()),{endpointId:'owned123',now:f.time()}))(),/capacity_unverified/);
+});
+
+test('null versions ("unknown" in the v2 schema) are decided by isStale and image, never guessed',async()=>{
+  const f=v2Fixture(),client=f.client();
+  f.state.owned123.list={endpointVersion:null,workers:[v2Worker({version:null})]};
+  let receipt=await client.release();
+  assert.equal(receipt.workers.endpointVersion,null);assert.equal(receipt.capacity.activePods[0].isStale,false);
+  assert.equal(receipt.configCorroboration.endpointVersion,null);
+  const verified=verifyMovingCapacity({schemaVersion:1,observedAtMs:f.time(),release:receipt,
+    health:{workers:{idle:0,running:1,initializing:0,ready:0,throttled:0,unhealthy:0},jobs:{completed:0,failed:0,inProgress:0,inQueue:0,retried:0}}},
+  {endpointId:'owned123',now:f.time()});
+  assert.equal(verified.mode,'warm');assert.equal(verified.endpointVersion,null);
+  // Without a version nothing binds the configuration to the list: it is read every time.
+  f.advance(10001);await client.release();assert.equal(f.calls.length,4);
+  for(const [endpointVersion,version] of [[null,4],[4,null]]){
+    const g=v2Fixture();g.state.owned123.list={endpointVersion,workers:[v2Worker({version})]};
+    assert.equal((await g.client().release()).capacity.activePods[0].isStale,false);
+    const h=v2Fixture();h.state.owned123.list={endpointVersion,workers:[v2Worker({version,isStale:true})]};
+    await assert.rejects(h.client().release(),/moving_worker_release_mismatch/);
+    const i=v2Fixture();i.state.owned123.list={endpointVersion,workers:[v2Worker({version,image:'foreign-image'})]};
+    await assert.rejects(i.client().release(),/moving_worker_release_mismatch/);
+  }
+});
+
+test('v2 shares one receipt for 10 s, reuses configuration only for the same version, and never shares a mutable copy',async()=>{
+  const f=v2Fixture(),client=f.client();
+  const [a,b,c]=await Promise.all([client.release(),client.release(),client.release()]);
+  assert.equal(f.calls.length,2,'concurrent callers join one read');assert.deepEqual(a,b);assert.deepEqual(b,c);
+  a.capacity.activePods.push({id:'mutated'});a.workers.workers.push({state:'active'});
+  f.advance(10000);const reused=await client.release();assert.equal(f.calls.length,2);assert.deepEqual(reused,b);
+  f.advance(1);await client.release();
+  assert.deepEqual(f.calls.slice(2).map(call=>call.url),['https://api.runpod.io/v2/serverless/owned123/workers'],'configuration is version-bound');
+  // A new configuration version (any endpoint change) forces a fresh configuration read.
+  f.state.owned123.list.endpointVersion=5;f.state.owned123.list.workers=[v2Worker({version:5})];f.advance(10001);
+  let receipt=await client.release();assert.equal(f.calls.length,5);assert.equal(receipt.configCorroboration.endpointVersion,5);
+  f.state.owned123.endpoint.image='foreign-image';f.advance(10001);
+  receipt=await client.release();assert.equal(f.calls.length,6,'same version: cached configuration');
+  f.advance(300000);await assert.rejects(client.release(),/moving_worker_release_mismatch/,'configuration is re-read within five minutes');
+  // maxAgeMs 0 always reads anew (the submit check); maxAgeMs never extends past 10 s.
+  const g=v2Fixture(),other=g.client();await other.release();
+  await other.release({maxAgeMs:0});assert.equal(g.calls.length,3);
+  g.advance(3000);await other.release({maxAgeMs:2000});assert.equal(g.calls.length,4);
+  g.advance(10500);await other.release({maxAgeMs:60000});assert.equal(g.calls.length,5);
+});
+
+test('send requires a receipt that lists the started worker; a cold shared receipt is refreshed',async()=>{
+  const f=v2Fixture(),client=f.client();
+  const cold=await client.release();assert.deepEqual(cold.capacity.activePods,[]);
+  f.state.owned123.list.workers=[v2Worker()];
+  assert.deepEqual(await client.release(),cold,'admission reuses the cold receipt');
+  const send=await client.release({requireWorkers:true});
+  assert.equal(send.capacity.activePods[0].id,'worker123');assert.equal(f.calls.length,3);
+  await client.release({requireWorkers:true});assert.equal(f.calls.length,3,'a warm receipt is shared');
+});
+
+test('429 waits for Retry-After without a retry loop and logs only a sanitized quota event',async()=>{
+  const f=v2Fixture(),client=f.client();
+  f.respond=()=>new Response(JSON.stringify({title:'Too Many Requests',status:429,detail:'rate limit exceeded for the minute window'}),
+    {status:429,headers:{'content-type':'application/problem+json','retry-after':'30',
+      'ratelimit-policy':'"minute";q=180;w=60, "hour";q=7200;w=3600, "day";q=86400;w=86400',
+      ratelimit:'"minute";r=0;t=30, "hour";r=1500;t=1800, "day";r=20000;t=40000'}});
+  await assert.rejects(client.release(),/moving_runpod_unavailable/);assert.equal(f.calls.length,1);
+  f.respond=null;
+  for(let i=0;i<20;i++){f.advance(1400);await assert.rejects(client.release(),/moving_runpod_unavailable/);}
+  assert.equal(f.calls.length,1,'no request before Retry-After has passed');
+  assert.deepEqual(f.events,[{event:'moving_runpod_rate_limited',status:429,resource:'workers',window:'minute',
+    policy:[{window:'minute',quota:180,windowSeconds:60},{window:'hour',quota:7200,windowSeconds:3600},{window:'day',quota:86400,windowSeconds:86400}],
+    remaining:[{window:'minute',remaining:0,resetSeconds:30},{window:'hour',remaining:1500,resetSeconds:1800},{window:'day',remaining:20000,resetSeconds:40000}],
+    retryAfterMs:30000}]);
+  const logged=JSON.stringify(f.events);
+  for(const secret of ['test-credential','https://','owned123','Bearer'])assert.equal(logged.includes(secret),false);
+  f.advance(2001);const receipt=await client.release();assert.equal(receipt.endpoint.id,'owned123');assert.equal(f.calls.length,3);
+  // Serverless health is a separate per-endpoint quota and is never blocked by the management block.
+  f.respond=url=>management(url)?new Response('{}',{status:429,headers:{'retry-after':'600'}}):null;f.advance(10001);
+  await assert.rejects(client.release(),/moving_runpod_unavailable/);
+  assert.equal((await client.workerState()).workers,0);
+  // No headers: a 429 still waits a full minute instead of retrying at once.
+  const g=v2Fixture(),other=g.client();g.respond=()=>new Response(null,{status:429});
+  await assert.rejects(other.release());g.respond=null;g.advance(59999);await assert.rejects(other.release());assert.equal(g.calls.length,1);
+});
+
+test('backoff: minute window when nearly empty, hour/day only when exhausted, and a newer answer lifts it',async()=>{
+  const limited=headers=>url=>url.endsWith('/owned123')?Response.json(v2Endpoint,{headers}):null;
+  // Minute window with two left: back off until its reset.
+  const f=v2Fixture(),client=f.client();
+  f.respond=limited({'ratelimit-policy':'"minute";q=180;w=60','ratelimit':'"minute";r=2;t=20, "hour";r=1;t=900'});
+  await client.release();assert.deepEqual(f.events.map(e=>[e.event,e.window,e.retryAfterMs]),[['moving_runpod_rate_backoff','minute',20000]]);
+  f.respond=null;f.advance(10001);await assert.rejects(client.release(),/moving_runpod_unavailable/);assert.equal(f.calls.length,2);
+  f.advance(10000);await client.release();assert.equal(f.calls.length,3);
+  // An hour window with requests left never blocks; an exhausted one blocks until its reset.
+  const g=v2Fixture(),hour=g.client();
+  g.respond=limited({'ratelimit':'"minute";r=150;t=20, "hour";r=1;t=900, "day";r=3;t=5000'});
+  await hour.release();assert.equal(g.events.length,0);
+  g.respond=null;g.advance(10001);g.state.owned123.list.endpointVersion=5;
+  g.respond=limited({'ratelimit':'"minute";r=150;t=20, "hour";r=0;t=30'});
+  await hour.release();assert.deepEqual(g.events.map(e=>[e.window,e.retryAfterMs]),[['hour',30000]]);
+  g.respond=null;g.advance(10001);await assert.rejects(hour.release());g.advance(20000);await hour.release();
+  // Two concurrent reads: the newer answer shows recovery and lifts the older one's block,
+  // while an older answer can never shorten a block set by a newer one.
+  const h=v2Fixture({ids:['owneda1','ownedb2']});const gates={};
+  h.respond=url=>new Promise(resolve=>{gates[url]=resolve;});
+  const first=h.client('owneda1').release();h.advance(1);const second=h.client('ownedb2').release();
+  await new Promise(resolve=>setImmediate(resolve));
+  gates['https://api.runpod.io/v2/serverless/owneda1/workers'](Response.json(h.state.owneda1.list,{headers:{ratelimit:'"minute";r=0;t=50'}}));
+  await assert.rejects(first,/moving_runpod_unavailable/);
+  gates['https://api.runpod.io/v2/serverless/ownedb2/workers'](Response.json(h.state.ownedb2.list,{headers:{ratelimit:'"minute";r=120;t=50'}}));
+  await new Promise(resolve=>setImmediate(resolve));
+  gates['https://api.runpod.io/v2/serverless/ownedb2'](Response.json({...v2Endpoint,id:'ownedb2'}));
+  assert.equal((await second).endpoint.id,'ownedb2','the newer answer lifted the block');
+  const k=v2Fixture({ids:['owneda1','ownedb2']});const held={};
+  k.respond=url=>url.endsWith('/workers')?new Promise(resolve=>{held[url]=resolve;}):null;
+  const older=k.client('owneda1').release();k.advance(1);const newer=k.client('ownedb2').release();
+  await new Promise(resolve=>setImmediate(resolve));
+  held['https://api.runpod.io/v2/serverless/ownedb2/workers'](Response.json(k.state.ownedb2.list,{headers:{ratelimit:'"minute";r=0;t=50'}}));
+  await assert.rejects(newer);
+  held['https://api.runpod.io/v2/serverless/owneda1/workers'](Response.json(k.state.owneda1.list,{headers:{ratelimit:'"minute";r=120;t=50'}}));
+  await assert.rejects(older,/moving_runpod_unavailable/,'the older answer did not lift the newer block');
+  // Retry-After parsing.
+  assert.equal(parseRunPodRetryAfterMs('Wed, 21 Oct 2026 07:28:00 GMT',Date.parse('Wed, 21 Oct 2026 07:27:00 GMT')),60000);
+  assert.equal(parseRunPodRetryAfterMs('0'),0);assert.equal(parseRunPodRetryAfterMs('soon'),null);assert.equal(parseRunPodRetryAfterMs(undefined),null);
+  assert.equal(parseRunPodRetryAfterMs('9999999'),null);assert.equal(parseRunPodRetryAfterMs('999999'),86400000);
+  assert.deepEqual(parseRunPodRateLimitPolicy('"minute";q=60;w=60, "https://x";q=1, Bad Window;q=2'),[{window:'minute',quota:60,windowSeconds:60}]);
+});
+
+test('the ceiling refuses reads without sending them, and demand reads never use the scheduled share',async()=>{
+  assert.deepEqual(MOVING_RUNPOD_CONTROL_BUDGET_PER_MINUTE,{v2:60,v1:20});
+  assert.deepEqual(MOVING_RUNPOD_OBSERVATION_BUDGET_PER_MINUTE,{v2:40,v1:12});
+  const f=v2Fixture({budgetPerMinute:4,observationBudgetPerMinute:2}),client=f.client();
+  await client.release();assert.equal(f.managementCalls().length,2);
+  // The demand share (4 - 2) is used up: refused without a request, logged once, marked as our budget.
+  await assert.rejects(client.release({maxAgeMs:0}),error=>error.code==='moving_runpod_unavailable'&&error.rateBudget===true);
+  await assert.rejects(client.release({maxAgeMs:0}));assert.equal(f.managementCalls().length,2);
+  assert.deepEqual(f.events.map(e=>[e.event,e.demand,e.budgetPerMinute]),[['moving_runpod_rate_budget',true,2]]);
+  // The scheduled observer still has its share; a demand observation is reported busy.
+  const profile={id:'base',endpointId:'owned123'};
+  const observer=createMovingDriftObserver({profile,provider:client,now:f.time});
+  f.advance(5001);assert.ok(await observer.observe());assert.equal(f.managementCalls().length,3);
+  f.advance(5001);await assert.rejects(observer.observe({priority:'demand'}),error=>error.code==='drift_busy');
+  f.advance(5001);assert.ok(await observer.observe());assert.equal(f.managementCalls().length,4);
+  f.advance(5001);await assert.rejects(observer.observe(),error=>error.code==='drift_busy','total ceiling reached');
+  f.advance(60000);assert.ok(await observer.observe({priority:'demand'}));
+  // Two endpoints share the key's ceiling and receipts stay per endpoint.
+  const g=v2Fixture({ids:['owneda1','ownedb2']});
+  const [ra,rb]=await Promise.all([g.client('owneda1').release(),g.client('ownedb2').release()]);
+  assert.equal(ra.endpoint.id,'owneda1');assert.equal(rb.endpoint.id,'ownedb2');assert.equal(g.calls.length,4);
+});
+
+test('three profiles for two minutes of observations and spoken replies stay within the read budget',async()=>{
+  const ids=['dealera1','dealerb2','dealerc3'],f=v2Fixture({ids});
+  const intervalMs=movingDriftObservationIntervalMs({profiles:ids.length,readsPerObservation:f.controlPlane.readsPerObservation,api:'v2'});
+  assert.equal(intervalMs,10000);
+  const lanes=ids.map((endpointId,index)=>{const provider=f.client(endpointId);
+    return {endpointId,provider,observer:createMovingDriftObserver({profile:{id:`p${index}`,endpointId},provider,now:f.time})};});
+  const start=f.time(),results=[];
+  // Every lane observes on its interval and speaks every 30 s: admission reuses
+  // the shared receipt, the submit check reads anew, send reads the started worker.
+  for(let at=0;at<120000;at+=1000){
+    if(at%intervalMs===0)for(const lane of lanes)results.push({at,kind:'observe',ok:await lane.observer.observe().then(()=>true,()=>false)});
+    if(at%30000===2000)for(const lane of lanes){
+      const list=f.state[lane.endpointId].list;
+      const ok=await (async()=>{await lane.provider.release();await lane.provider.release({maxAgeMs:0});
+        list.workers=[v2Worker()];try {await lane.provider.release({requireWorkers:true});} finally {list.workers=[];}})().then(()=>true,()=>false);
+      results.push({at,kind:'speech',ok});
+    }
+    f.advance(1000);
+  }
+  const reads=from=>f.managementCalls().filter(call=>call.at-start>=from&&call.at-start<from+60000).length;
+  assert.equal(results.filter(r=>r.kind==='observe').length,36);
+  assert.deepEqual(results.filter(r=>!r.ok),[]);assert.deepEqual(f.events,[]);
+  // First minute: 18 observations + 3 configuration reads + 3 x 2 replies x 2 reads = 33.
+  assert.equal(reads(0),33);assert.equal(reads(60000),30);
+  assert.ok(reads(0)<=MOVING_RUNPOD_CONTROL_BUDGET_PER_MINUTE.v2);
+  // Before this change: 2 s interval, REST v1, endpoint + template per observation and no sharing.
+  assert.ok(reads(60000)*5<3*30*2,'at least five times fewer reads than the previous design');
 });
