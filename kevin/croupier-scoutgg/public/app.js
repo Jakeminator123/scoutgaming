@@ -192,8 +192,8 @@ function next() {
     // Emil 7 Nov ("the clip starts, a still in the middle, then its last part"): the chain clip the table names may be the one
     // still on screen (handed over a frame or two before its end): it plays out here and the next one follows on its end,
     // instead of starting it again on the other video with a seek to its last frames
-    if (c && smooth() && currentItem?.chain === c.talk && currentItem.startAt === c.startAt && cur && !cur.ended && !cur.paused) {
-      const v = cur; running = false; v.addEventListener('ended', () => { if (!running && !loading) next(); }, { once: true }); return;
+    if (c && smooth() && currentItem?.chain === c.talk && currentItem.startAt === c.startAt && cur && gameTable) {
+      running = false; setTimeout(() => { if (!running && !loading) next(); }, Math.max(15, c.endAt + 45 - gameTable.clock)); return;
     }
     if (c) item = prepared?.chain === c.talk && prepared.startAt === c.startAt ? prepared : chainItem(c);
     else {
@@ -299,10 +299,11 @@ async function play(item) {
     // a chain clip that comes up late (the switch took a few frames) joins the chain in phase, from the frame the table
     // clock names: played from its first frame it ran behind the server's chain, was cut by the clock before its last
     // frame, never handed over, and the next clip came up late in turn (20 Oct, 3–12 frames behind on staging)
-    // Emil 7 Nov (the roulette's way, js/vila.mjs): up to 0.35 s late it starts on its first frame (VILA, where the clip
+    // Emil 7 Nov (the roulette's way, js/vila.mjs): a little late (below) it starts on its first frame (VILA, where the clip
     // before it ended) and runs faster until it is in phase, instead of seeking: every seek decoded from the clip's one key
     // frame, 40-160 ms of a held picture, then a jump in her pose
-    const glide=item.chain&&smooth()&&offset>1/24&&offset<=.35&&(v.duration||item.dur)-offset>.3;
+    // (a 3 s idle up to 0.7 s late at most 1.3x: her answers' chains came up 0.45-0.6 s late on staging)
+    const glide=item.chain&&smooth()&&offset>1/24&&offset<=Math.max(.35,.23*(v.duration||item.dur))&&(v.duration||item.dur)-offset>.3;
     if(glide){item.catchUp=true;v.playbackRate=Math.min(1.6,(v.duration||item.dur)/((v.duration||item.dur)-offset));}
     const seek=glide?0:item.chain?(offset>1/24?Math.min(offset,Math.max(0,(v.duration||item.dur)-.04)):0):item.tempo?(offset>.4*item.tempo?Math.min(offset,Math.max(0,(v.duration||item.dur)-.04)):0):initialVideoOffset(offset,v.duration||item.dur);
     if(seek) v.currentTime=seek;

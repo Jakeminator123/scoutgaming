@@ -1,4 +1,4 @@
-import {chainClipAt,waitClipAt,upcomingChainAt} from './idle-chain.js';
+import {chainClipAt,waitClipAt,upcomingChainAt,LEAD} from './idle-chain.js';
 import {presentationState,themeChips,chipLabel} from './game-presentation.js';
 import { boxResults,createWinTracker,currentReceipt,mainResults,mainWin,showWinToast,visibleSideResults } from './win-feedback.js';
 import { createGameCards } from './game-cards.js';
@@ -418,7 +418,12 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
     // a talk's own chain first, else the wait's chain while the table waits for a player (Kevin 20 Oct)
     // the first clip of a chain starting within 2.5 s (a wait, a talk's chain), for the player to load ahead
     get upcomingChain(){const n=time();const r=upcomingChainAt(state?.waits,state?.talk,state?.plan,n,2500,t=>t.flex&&!spoken.has(t.id)?null:(spoken.get(t.id)??0));if(!r)return null;const {shift}=r,c=r.clip;return {talk:r.talk.chain?.seed??r.talk.id,take:c.take,frames:c.frames,startAt:c.startAt+shift,endAt:c.endAt+shift,offset:0,timelineTime:()=>Math.max(0,time()-shift-c.startAt)/1000,untilStart:()=>c.startAt+shift-time()};},
-    get idleChain(){const n=time();const r=chainClipAt(state?.talk,n,t=>t.flex&&!spoken.has(t.id)?null:(spoken.get(t.id)??0))??waitClipAt(state?.waits,n,state?.talk);if(!r)return null;const {shift}=r;const clip=c=>({talk:r.talk.chain?.seed??r.talk.id,take:c.take,frames:c.frames,startAt:c.startAt+shift,endAt:c.endAt+shift,offset:Math.max(0,time()-shift-c.startAt)/1000,timelineTime:()=>Math.max(0,time()-shift-c.startAt)/1000});const cur=clip(r.clip);if(r.next)cur.next=clip(r.next);return cur;},
+    get idleChain(){const n=time();let r=chainClipAt(state?.talk,n,t=>t.flex&&!spoken.has(t.id)?null:(spoken.get(t.id)??0))??waitClipAt(state?.waits,n,state?.talk);if(!r)return null;
+      // Emil 7 Nov: a talk's chain that runs into the wait for a player (a call said past the card, shared-table.mjs
+      // callOverWait) goes on with the wait's clips: from LEAD before its last clip ends the wait's clip is the current one
+      // (as within one chain), and before that it is the next one, prepared in the hidden video
+      if(!r.next&&!r.shift&&dealer.sharedChat&&!String(r.talk.id).startsWith('wait:')){const w=waitClipAt(state?.waits,r.clip.endAt,state?.talk);if(w&&Math.abs(w.clip.startAt-r.clip.endAt)<50){if(n>=r.clip.endAt-LEAD)r=w;else r={...r,next:w.clip,nextTalk:w.talk};}}
+      const {shift}=r;const clip=(c,t=r.talk)=>({talk:t.chain?.seed??t.id,take:c.take,frames:c.frames,startAt:c.startAt+shift,endAt:c.endAt+shift,offset:Math.max(0,time()-shift-c.startAt)/1000,timelineTime:()=>Math.max(0,time()-shift-c.startAt)/1000});const cur=clip(r.clip);if(r.next)cur.next=clip(r.next,r.nextTalk??r.talk);return cur;},
     // How long the table surely leaves the screen alone (ms): none while a plan runs or a round is on (anyone may act),
     // the betting countdown while it runs, otherwise open-ended. A chat answer starts only if it ends within this.
     get clock(){return time();},get talking(){return talking();},get quietMs(){if(busy()||sending||state?.phase==='round'||talking())return 0;return state?.phase==='bets'&&state.deadline?Math.max(0,state.deadline-time()):Infinity;},get preview(){return false;}};

@@ -51,6 +51,43 @@ test('a call after a hit is laid by the table exactly as the warm-up lays it: th
   }
 });
 
+test('Emil 7 Nov: a call said into the wait for the next hand runs over the wait clips, laid as the warm-up lays it', () => {
+  const calm = { ...ready, calmTalk: true, idle: [{ take: 'vanta', frames: 25, calm: true, vikt: 1 }, { take: 'vantab', frames: 24, calm: true, vikt: 2 }] };
+  const announced = ['vanta', 'vantab'];
+  for (const tempo of [1.5, 2]) {
+    const plans = callPlans(calm, { line, langs: ['en'], tempos: [tempo], announced });
+    let seen = 0;
+    for (let n = 0; n < 60 && !seen; n++) {
+      const dir = mkdtempSync(join(tmpdir(), 'lager-')), maps = [];
+      let time = 100_000;
+      const s = createSharedTable(join(dir, 't.sqlite'), { manifest, now: () => time, readyFor: () => calm, tempoFor: () => tempo, callsLate: () => CALLS_LATE,
+        talk: () => ({ line: (clip, lang) => line(clip.url, lang), idle: announced }),
+        onPlan: (room, plan, rd, { nya, steg }) => { for (const t of nya) maps.push({ t, karta: kartaFor(steg, t.kartaStart, Math.ceil((t.endAt - t.kartaStart) * 24 / 1000) + 20, { restEnd: [], idle: t.idle ?? [] }) }); } });
+      try {
+        const st = () => s.run('kevin', { session: 't', op: 'state' });
+        const send = (op, extra = {}) => s.run('kevin', { session: 't', op, version: st().version, requestId: crypto.randomUUID(), ...extra });
+        send('join', { name: 'Kevin', seats: [3, 5] }); send('bet', { seat: 3, field: 'main', chip: 5 }); send('bet', { seat: 5, field: 'main', chip: 5 }); send('ready');
+        for (let i = 0; i < 6; i++) {
+          const v = st();
+          if (v.round?.phase !== 'decisions') break;
+          maps.length = 0; time = (v.plan?.endAt ?? time) + 1000;
+          try { send('act', { action: 'hit' }); } catch { break; }
+          const bust = maps.find((m) => m.t.event === 'bust' || m.t.event === 'twentyone'), after = st();
+          if (!bust || maps.length > 1 || after.plan.steps.filter((x) => x.clip).length > 1 || after.round?.phase !== 'decisions') continue;
+          assert.ok(bust.t.idle?.length, 'the call runs over the wait clips, not on her still');
+          const wait = after.waits.find((w) => !w.until);
+          assert.equal(wait.from, after.plan.endAt, 'the wait starts where the card ends');
+          const same = plans.find((p) => p.talk.id.endsWith('-vanta') && JSON.stringify(p.karta) === JSON.stringify(bust.karta));
+          assert.ok(same, `the warm-up has the table's map (${tempo}x): ${JSON.stringify(bust.karta)}`);
+          assert.ok(bust.karta.some(([take]) => take === 'vanta' || take === 'vantab'), 'its map names the wait clips');
+          seen++; break;
+        }
+      } finally { s.close(); rmSync(dir, { recursive: true, force: true }); }
+    }
+    assert.ok(seen, `a hit with a call into the wait came up at ${tempo}x`);
+  }
+});
+
 test('the warm-up covers every hit call: seven seats, bust and twentyone, every language and tempo', () => {
   const plans = callPlans(ready, { line, langs: ['en', 'pt', 'ko'] });
   assert.equal(plans.length, 7 * (7 + 3) * 3 * TEMPOS.length);

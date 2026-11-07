@@ -4,15 +4,17 @@
 // so the table's own calls find their mouth in the cache (lapp-lager.mjs) and never wait for a worker. One call at a time,
 // only while no table of hers is playing (a live line never waits behind one), until every one is kept. A call over
 // anything else (the opening's blackjack, a hit that ends the round) is kept the first time it is said.
-import { readyTimeline } from './shared-table.mjs';
-import { scheduleTalks, alignCall, kartaFor } from './rorlig-lipsync.mjs';
+import { readyTimeline, waitTakesFor, callWaitSeed, callOverWait } from './shared-table.mjs';
+import { scheduleTalks, alignCall, kartaFor, takeOf } from './rorlig-lipsync.mjs';
 import { RETIRED_LINES } from '../public/dealer-language.js';
 
 export const TEMPOS = [1, 1.5, 2, 2.5];
 const CALLS = ['bust', 'twentyone'];
 
 /** Every call after a hit, as the table would lay it: [{talk, karta}] (line(clipUrl, lang) -> {url, lang, dur} or null). */
-export function callPlans(ready, { line, langs, tempos = TEMPOS, seats = ['1', '2', '3', '4', '5', '6', '7'] }) {
+// announced: the idle takes the worker can map (rorlig.idleTakes): a call said into the wait for the next player runs over
+// the wait's clips (Emil 7 Nov, shared-table.mjs callWaitSeed), laid here exactly as the table lays it.
+export function callPlans(ready, { line, langs, tempos = TEMPOS, seats = ['1', '2', '3', '4', '5', '6', '7'], announced = null }) {
   const out = [];
   for (const tempo of tempos) for (const seat of seats) {
     if (!ready.frames?.[seat]) continue;
@@ -26,7 +28,14 @@ export function callPlans(ready, { line, langs, tempos = TEMPOS, seats = ['1', '
         const at = readyTimeline(steps, ready, tempo);
         const [s] = scheduleTalks([{ after: 1, event, clip: { id: `${event}_${k}`, url: `/media/repliker/${event}_${k}.mp4` }, line: l.url, lang: l.lang, dur: l.dur }], steps, { end: at });
         const t = { id: `forvarm-${tempo}-${seat}-${event}_${k}-${lang}`, kind: 'line', ...alignCall(s, steps[0]) };
-        out.push({ talk: t, karta: kartaFor(steps, t.kartaStart, Math.ceil((t.endAt - t.kartaStart) * 24 / 1000) + 20, { restEnd: ready.restEnd ?? [], idle: [] }) });
+        const n = Math.ceil((t.endAt - t.kartaStart) * 24 / 1000) + 20;
+        out.push({ talk: t, karta: kartaFor(steps, t.kartaStart, n, { restEnd: ready.restEnd ?? [], idle: [] }) });
+        // the same call when another hand waits after it: over the wait's clips from the card's end
+        const takes = ready.calmTalk && announced?.length ? waitTakesFor(ready, announced, tempo) : [];
+        if (takes.length && t.endAt + 300 > at) {
+          const w = callOverWait(t, { from: at, until: null, seed: callWaitSeed(tempo, takeOf(steps[0]) ?? '', t.line), takes }, announced);
+          if (w.idle) out.push({ talk: { ...w, id: `${t.id}-vanta` }, karta: kartaFor(steps, t.kartaStart, n, { restEnd: ready.restEnd ?? [], idle: w.idle }) });
+        }
       }
     }
   }
@@ -42,7 +51,7 @@ export function createForvarm({ rorlig, lager, dealer, ready, langs, quiet, log 
   const step = async () => {
     if (running || stopped || !ready?.frames) return;
     if (!rorlig.ready(dealer) || rorlig.busy(dealer) || !quiet(dealer)) return;
-    plans ??= callPlans(ready, { line: (u, l) => rorlig.line(dealer, u, l), langs });
+    plans ??= callPlans(ready, { line: (u, l) => rorlig.line(dealer, u, l), langs, announced: rorlig.idleTakes?.(dealer) ?? null });
     while (at < plans.length && lager.has(rorlig.cacheKey(dealer, plans[at].talk, plans[at].karta) ?? '')) { at++; done++; }
     if (at >= plans.length) { stopped = true; log(`läppsynk förvärmning [${dealer}]: klar, ${plans.length} utrop i lagret`); return; }
     const { talk, karta } = plans[at++];

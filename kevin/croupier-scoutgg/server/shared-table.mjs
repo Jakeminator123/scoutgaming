@@ -10,7 +10,7 @@ import { planDraws, outcomeSpeech, total } from '../public/game-events.js';
 import {dealerLanguage,availableLanguages,speechForEvent,RETIRED_LINES} from '../public/dealer-language.js';
 import {personalizedGreeting} from './dealer-responses-localized.mjs';
 import {DEFAULT_LIMITS} from './studio-tables.mjs';
-import {scheduleTalks,alignCall,LJUD_FORE,idleFrom,idleChain} from './rorlig-lipsync.mjs';
+import {scheduleTalks,alignCall,LJUD_FORE,idleFrom,idleChain,takeOf} from './rorlig-lipsync.mjs';
 import {waitClips,waitBoundary,phasePool} from '../public/idle-chain.js';
 
 const emptyBets = () => Array.from({length:7},()=>({main:0,pp:0,tp:0}));
@@ -51,6 +51,25 @@ const MAX_BOXES_WHEN_WAITING=3,WAITING_MS=30000;
 // tempo (Emil 28 Oct, a studio table's Slow 1 / Normal 1.5 / Fast 2 / Turbo 2.5): his deal takes play that much faster
 // (the client's playbackRate = step.rate). A take's frames stay its own (clip.dur, card tracks, the lip-sync map count
 // them in media time); only the wall-clock slot shrinks. Speech, idles and the waits for the other players do not.
+// The takes of a dealer's wait for a player (Kevin 21-23 Oct, Emil 6 Nov; see sequence): announced = the idle takes the
+// connected lip-sync worker can map (null/empty: all of his). → [{take, frames, vikt}], empty when he waits on his still.
+export function waitTakesFor(ready,announced,tempo=1){
+  const known=announced?.length?(ready?.idle??[]).filter(i=>announced.includes(i.take)):(ready?.idle??[]);
+  const calm=known.filter(i=>i.calm&&!i.fas),decide=(ready?.idle??[]).filter(i=>i.fas==='decide');
+  const pool=calm.length||decide.length?phasePool([...calm,...decide],'decide'):(ready?.idle??[]).filter(i=>i.take==='andas');
+  const short=pool.filter(i=>i.frames<=26),waitPool=short.length?short:tempo===1?pool:[];
+  return waitPool.map(({take,frames,vikt})=>({take,frames,vikt:vikt??1}));
+}
+// Emil 7 Nov ("Too many", then she stood as a still for 1.7 s, then the wait came up halfway into a clip): a recorded call
+// said past the card into the wait for the next player runs over the wait's clips from the card's end, not on her still.
+// The wait is then laid from a seed of the call and the take it follows, so the call's map is the same every time and its
+// mouth is kept (lapp-lager.mjs) and warmed (lapp-forvarm.mjs) as before.
+export const callWaitSeed=(tempo,take,line)=>`utrop:${tempo}:${take}:${line}`;
+/** The call over the wait's clips (talk.idle), or the call as it was when the worker cannot map one of them. */
+export function callOverWait(t,wait,announced){
+  const idle=waitClips(wait,t.kartaStart,t.endAt+600);
+  return idle.length&&idle.every(c=>announced?.includes(c.take))?{...t,idle}:t;
+}
 export function readyTimeline(steps,ready,tempo=1) {
   const dealing=s=>s?.clip&&(s.kind==='deal'||s.kind==='reveal');
   // Some takes start or end at REST instead of REDO (Paow's hole card ends at rest, her filmed turn goes rest to
@@ -235,9 +254,22 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
     // Emil 6 Nov: a call the table keeps the mouth of (callsLate's events) starts on its take's frame grid and rests on his
     // still after the take, no idle chain: the same map every time, so its mouth comes from the cache (rorlig-lipsync.mjs)
     const late=callsLate(roomId),spoken=[];
-    for(const s of talks.length?scheduleTalks(talks,steps,{free:Math.max(r.talkUntil??0,now()+1200),end:at,late}):[]){
-      const fixed=Boolean(late?.events.includes(s.event)),t=fixed?alignCall(s,steps[s.after-1]):s,talk={id:randomUUID(),kind:'line',...t,due:t.startAt};
-      spoken.push(fixed?talk:withIdle(r,ready,talk,[...(r.plan?.steps??[]),...steps],talker,[...(r.talk??[]),...spoken]));
+    const laid=(talks.length?scheduleTalks(talks,steps,{free:Math.max(r.talkUntil??0,now()+1200),end:at,late}):[]).map(s=>{const fixed=Boolean(late?.events.includes(s.event));return {fixed,s,t:fixed?alignCall(s,steps[s.after-1]):s};});
+    // Kevin 20 Oct: the table waits for a player after this plan (hit or stand, insurance): from its end, back at VILA,
+    // his idle takes run as a chain on the table clock (public/idle-chain.js waitClips) instead of him standing still,
+    // the same for every viewer and the worker's map, until the next take. The wait before it stays until its take.
+    // Only takes the connected worker announced (Kevin 21 Oct), the calm ones and the decide pose (waitTakesFor).
+    const planId=randomUUID(),waitTakes=ready?waitTakesFor(ready,talker?.idle,tempo):[];
+    const waiting=Boolean(r.round&&['decisions','insurance'].includes(r.round.phase)&&waitTakes.length);
+    // Emil 7 Nov (calmTalk, Astrid): a talk said past the plan's end runs over the wait's clips (callWaitSeed above); the
+    // wait is known before the talks are laid
+    const into=ready?.calmTalk&&waiting?laid.find(x=>x.fixed&&x.t.endAt+300>at):null;
+    const wait=waiting?{from:at,until:null,seed:into?callWaitSeed(tempo,takeOf(steps[into.s.after-1])??'',into.t.line):planId,takes:waitTakes}:null;
+    const kept=(r.waits??[]).filter(w=>w.until&&w.until>now()-2000);
+    if(ready?.calmTalk)r.waits=[...kept,...(wait?[wait]:[])];
+    for(const {fixed,t} of laid){
+      const talk={id:randomUUID(),kind:'line',...t,due:t.startAt};
+      spoken.push(fixed?(ready?.calmTalk&&wait&&talk.endAt+300>wait.from?callOverWait(talk,wait,talker?.idle):talk):withIdle(r,ready,talk,[...(r.plan?.steps??[]),...steps],talker,[...(r.talk??[]),...spoken]));
     }
     if(spoken.length)r.talkUntil=spoken.at(-1).endAt+250;
     const firstFrame=steps.find(x=>x.clip)?.startAt??Infinity;
@@ -248,33 +280,15 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
     const lastDeal=[...steps].reverse().find(x=>x.clip&&(x.kind==='deal'||x.kind==='reveal'));
     const handsOn=steps.some(x=>x.kind==='turn')&&ready&&lastDeal&&!steps.some(x=>x.kind==='speech'&&x.startAt>lastDeal.startAt);
     const turnAt=handsOn?Math.round(lastDeal.startAt+.62*(lastDeal.endAt-lastDeal.startAt)):at;
-    r.plan={id:randomUUID(),language:dealerLanguage(r.language),before,steps,startAt:now(),endAt:at,turnAt,...(tempo!==1?{tempo}:{})};
-    // Kevin 20 Oct: the table waits for a player after this plan (hit or stand, insurance): from its end, back at VILA,
-    // his idle takes run as a chain on the table clock (public/idle-chain.js waitClips) instead of him standing still,
-    // the same for every viewer and the worker's map, until the next take. The wait before it stays until its take.
-    // only takes the connected worker announced go into the wait chain (Kevin 21 Oct: the new idles may not be in the
-    // worker image yet, and a line over the wait maps onto these takes); no worker with idle takes: all of them, his body only
-    const known=talker?.idle?.length?(ready?.idle??[]).filter(i=>talker.idle.includes(i.take)):(ready?.idle??[]);
-    // Kevin 21 Oct: while he waits for the player only the calm takes (dealers.js calm: breathing, shoulders, back, weight,
-    // fingers): too much head movement before. None calm among the announced: his plain breathing take, if he has it
-    // Kevin 23 Oct: the hands flat on the felt and the lean forward (dealers.js fas decide) dominate this wait, announced by
-    // the worker or not (a line over a wait clip the worker cannot map rests on his still, withIdle); the clasped hands
-    // (fas bets) are the betting's
-    const calm=known.filter(i=>i.calm&&!i.fas),decide=(ready?.idle??[]).filter(i=>i.fas==='decide');
-    const pool=calm.length||decide.length?phasePool([...calm,...decide],'decide'):(ready?.idle??[]).filter(i=>i.take==='andas');
-    // Emil 28 Oct: at a table's tempo (Normal, Fast, Turbo) he waits on his still instead: a hit could only start at the
-    // end of the 3 s wait take in progress (no cut mid-take, the poses differ), ~1.5 s after the button at every tempo;
-    // on his still it starts after the plan's lead. Slow (1x) keeps the chain.
-    // Emil 6 Nov: a dealer with short wait takes (Astrid's 1 s pieces, at most 26 frames) plays only those, at every tempo:
-    // a hit starts at the end of the one in progress, within a second.
-    const short=pool.filter(i=>i.frames<=26),waitPool=short.length?short:tempo===1?pool:[];
-    const waiting=Boolean(r.round&&['decisions','insurance'].includes(r.round.phase)&&waitPool.length);
-    // Emil 7 Nov ("a still, then the last part of the clip"): a recorded call said on her still past the plan's end ("No
-    // more bets", "Too many": no chain, so its mouth is kept) held the wait chain off until it ended (public/idle-chain.js
-    // restingTalk), and the chain then came up halfway into a clip. Her wait now starts when that call has ended, from its
-    // first clip (VILA to VILA); a card asked for before then starts at once, from her still (waitBoundary).
+    r.plan={id:planId,language:dealerLanguage(r.language),before,steps,startAt:now(),endAt:at,turnAt,...(tempo!==1?{tempo}:{})};
+    // Kevin 21-23 Oct, Emil 28 Oct / 6 Nov: the wait's takes (waitTakesFor): the calm ones the worker announced and the
+    // decide pose; at a table's tempo only short pieces (Astrid's 1 s takes), else he waits on his still
+    // Emil 7 Nov: a talk said on her still past the plan's end (no chain: the worker cannot map a wait clip) held the wait
+    // chain off until it ended (public/idle-chain.js restingTalk), and the chain then came up halfway into a clip. Her wait
+    // then starts when that talk has ended, from its first clip; a card asked for before then starts at once (waitBoundary)
     const restUntil=ready?.calmTalk?Math.max(0,...r.talk.filter(t=>!t.idle?.length&&t.endAt>at).map(t=>Math.round(t.endAt+300))):0;
-    r.waits=[...(r.waits??[]).filter(w=>w.until&&w.until>now()-2000),...(waiting?[{from:Math.max(at,restUntil),...(restUntil>at?{rest:true}:{}),until:null,seed:r.plan.id,takes:waitPool.map(({take,frames,vikt})=>({take,frames,vikt:vikt??1}))}]:[])];
+    if(wait&&restUntil>at&&!spoken.some(t=>t.idle?.length&&t.idle.at(-1).endAt>at)){wait.from=restUntil;wait.rest=true;}   // never under a talk laid on this wait
+    r.waits=[...kept,...(wait?[wait]:[])];
     const context=contexts.get(r);audit.event(context.id,r.roundId,'presentation.plan',{planId:r.plan.id,language:r.plan.language,steps,status:'scheduled; not a playback acknowledgement'},context.engine);
     r.actionDeadline=at+actionMs;
     r.version++;
