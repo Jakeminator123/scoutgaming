@@ -171,7 +171,7 @@ uppdaterar regel och sakguide tillsammans; ingen struktur blir permanent låst.
 - Testytor och komponentnära tester följer [testguiden](../../test/README.md).
   Runnerbevis och helperundantag hämtas ur de befintliga registren.
 - Kontrakt, scheman och policydata får vara samlokaliserade enligt
-  [presentationspaketets ansvar](../../packages/presentation/README.md).
+  [ansvaret i `packages/presentation`](../../packages/presentation/README.md).
   Repoets regeldata följer dokumentindexets befintliga regel-/undantagsingång.
 
 **Täckning** filtrerar kategori, rekursiv katalog, analysnivå och placeringsstatus.
@@ -277,7 +277,7 @@ nycklar, brutna relationer, fel typer, framtida tider och filer utanför
 | Rot | `schemaVersion: 1`, `observedAt` i UTC (`YYYY-MM-DDTHH:mm:ssZ`), `environment`: `production`, `preview` eller syntetisk `fixture`; `source`, `coverage`, `assets`, `consumers`, `relations` |
 | `source` | `kind: neon-readonly-projection`. Antingen `readerPath` under `tools/system-map/`, `readerRevision` = full Git-SHA och `projectionSha256: null`; eller `readerPath: null`, `readerRevision: null` och `projectionSha256` = SHA256 av exakt query/projektion. Producenten ansvarar för källbindningen; queryhash är inte Git-SHA eller liveversion. |
 | `coverage` | `operatorIds`, `roomIds`, `assetIds`: explicita tekniska urval. `checkedRelations`: kontrollerade relationstyper. `completeness`: `partial` eller `scoped` inom angivet urval, aldrig global fullständighet. |
-| `assets[]` | `key`: unik nyckel endast i snapshoten. `id`: produktens id. `kind`: `video`, `background` eller `table`. `recordRevision`, `projectRevision`, `sha256`: respektive observerat värde eller `null`. En projektändring är inte automatiskt en ny version av varje tillgång. Samma id med olika revision/hash får skilda nycklar. |
+| `assets[]` | `key`: unik nyckel endast i snapshoten. `id`: produktens id. `kind`: `video`, `background` eller `table`. `recordRevision`, `projectRevision`, `sha256`: respektive observerat värde eller `null`. En projektändring är inte automatiskt en ny version av varje mediepost. Samma id med olika revision/hash får skilda nycklar. |
 | `consumers[]` | `key`, `id`, `operatorId`; `kind`: `published-package`, `room-config` eller `draft`. `packageRevision`: positivt heltal eller `null`. `configVersion`: teknisk revision eller `null`. |
 | `relations[]` | `asset` och `consumer` pekar på snapshotnycklar. `kind`: `frozen-package`, `room-config` eller `draft-selection`, måste ingå i `checkedRelations` och stämma med konsumenttypen. |
 
@@ -303,7 +303,7 @@ exportören och har ingen databasanslutning, bakgrundsuppdatering eller polling.
 Exportören använder befintlig `pg` och produktens validerande avkodare för
 frysta presentationer; den skapar inget produktregister.
 
-Operatören verifierar först Neon-projekt, branch, endpoint, databas och
+Den som kör exporten verifierar först Neon-projekt, branch, endpoint, databas och
 metadata-scope mot avsedd miljö. [Miljöförteckningen](../../docs/operations/ENVIRONMENT-VARIABLES.md#databasidentiteter-bakom-adresserna)
 anger målidentiteterna. Spara det granskade urvalet privat under `.cache/`.
 Exempelmall, **ersätt endpoint och id med verifierade värden**:
@@ -316,7 +316,7 @@ Exempelmall, **ersätt endpoint och id med verifierade värden**:
 
 `operatorIds` och `roomIds` är explicita listor (högst 64 respektive 256),
 aldrig jokertecken. Tomma listor betyder enbart nuvarande medie- och lagerregister
-i angivet scope. Varje valt rum måste tillhöra ett valt bolags senaste paket.
+i angivet scope. Varje valt spelbord måste tillhöra ett valt bolags senaste publicering.
 Målfilen innehåller inga lösenord eller anslutnings-URL:er. Sätt
 `CROUPIER_PREVIEW_DATABASE_URL` respektive `CROUPIER_GAME_DATABASE_URL` till
 miljöns **approlls**adress i terminalen eller privat `.env.local`, aldrig till
@@ -334,7 +334,7 @@ python tools/system-map.py --strict-anchors --environment preview --media-observ
 Välj `production` och separata mål-/utdatafiler för produktion. Ingen fallback
 mellan miljöernas variabler finns. CLI-miljö, målfil, URL-värd/databas och
 databasens egen identitet måste stämma. URL:en måste använda Neon-host och TLS;
-exporten skriver inte om den. Målfilen är operatörens verifierade bindning,
+exporten skriver inte om den. Målfilen är den bindning som den som kör exporten har verifierat,
 **inte en automatisk kontroll mot Neons kontrollplan**. Approllen blir inte en
 begränsad läsroll. Alla queries körs i en `REPEATABLE READ READ ONLY`-transaktion
 med 15 s statement-timeout, 3 s låstimeout och avslutande rollback. Tiden kommer
@@ -344,9 +344,9 @@ spårad arbetskopia krävs för `readerRevision`.
 | Täckning i exportformat 2 | Exakt innebörd |
 | --- | --- |
 | Nuvarande register | Alla medieposter utan `deletion` samt projektets bakgrunds-/bordstillgångar i valt environment/workspace. Projekt- och mediepostrevisioner hålls isär. |
-| Paket | Senaste paket per valt bolag och varje äldre paket som valda rum refererar. Den befintliga produktavkodaren validerar det komprimerade presentationskontraktet i minnet; råa profiler, namn och URL:er exporteras inte. |
-| Rum | Rumägarskap från senaste paketets egna `rooms`; unika konfigurationer via paketets bindning, `shared_table_config_heads` och lagrat rums `configVersion`. Detta visar lagrade referenser, inte att ett rum eller en spelare kör nu. |
-| Tillgångar i rum | Exakta id/hash i konfigurationens `material.media`; bakgrund/bord från den frysta banans **tillåtna lista**. Det senare är inte bevis på renderat val. |
+| Publiceringar | Senaste publicering per valt bolag och varje äldre publicering som valda spelbord refererar. Den befintliga produktavkodaren validerar det komprimerade presentationskontraktet i minnet; råa profiler, namn och URL:er exporteras inte. |
+| Spelbord | Ägarskap från senaste publiceringens egna `rooms`; unika konfigurationer via publiceringens bindning, `shared_table_config_heads` och det lagrade spelbordets `configVersion`. Detta visar lagrade referenser, inte att ett spelbord eller en spelare kör nu. |
+| Material på spelbord | Exakta id/hash i konfigurationens `material.media`; bakgrund/bord från den frysta banans **tillåtna lista**. Det senare är inte bevis på renderat val. |
 | Utanför | Utkast, obundna historiska paket/konfigurationer, andra scopes, faktisk uppspelning och Blob-bytes. Frånvaro betyder inte oanvänd eller raderbar. |
 
 Format 2 behåller fälten ovan och lägger till strikt validerade `target`
@@ -364,8 +364,8 @@ HTML-generering; saknad eller fel miljö avvisas innan tidigare HTML/rapport skr
 scope/paket/rum/konfiguration, fel hash eller ogiltigt presentationskontrakt
 avbryter hela exporten. Saknad eller icke-listformad rumauktoritet i ett valt
 bolags senaste paket ger `atlas_export_room_authority_unavailable`, även om
-gamla `administration.rooms` finns kvar. En tom `rooms`-lista ger inga rum.
-Äldre mediepaket behöver däremot inga egna rum när konfigurationerna har
+gamla `administration.rooms` finns kvar. En tom `rooms`-lista ger inga spelbord.
+Äldre mediepaket behöver däremot inga egna spelbord när konfigurationerna har
 bundits genom giltig aktuell rumauktoritet. Ingen tyst trunkering eller
 partiell ersättning görs.
 Endast en observation för samma miljö får ersättas, atomiskt under `.cache/`,
@@ -419,14 +419,14 @@ Atlas läser detta kontrakt, och allt som saknas visas som **okänt**:
  "environments": [{"id": "production", "label": "Produktion", "branch": "main",
    "vercel": {"project": "scoutgaming", "domain": "www.scoutgaming.tech", "projectId": "prj_…"},
    "render": [{"service": "croupier-v3", "host": "croupier-v3.onrender.com", "serviceId": "srv-…"}],
-   "neon": {"project": "croupier-production", "branch": "br-…", "database": "croupier_game", "projectId": "…"},
-   "blob": {"store": "croupier-media-private", "storeId": "store_…", "size": 1283541464, "count": 1130,
+   "neon": {"project": "croupier-production", "branch": "br-…", "database": "scoutgaming_main", "projectId": "…"},
+   "blob": {"store": "scoutgaming-main-media", "storeId": "store_…", "size": 1283541464, "count": 1130,
             "region": "arn1", "projects": ["scoutgaming"], "registryPaths": 2, "registryFound": 2,
             "objects": 1130, "bytes": 1283541464, "roles": {"dealers": {"objects": 310, "bytes": 600000000}},
             "dealers": {"kevin-v3": {"objects": 250, "bytes": 400000000}},
             "outside": {"objects": 7, "bytes": 1000, "examples": ["old/x.bin"]}}}],
  "branches": [{"name": "main", "owner": "jakob", "environment": "production"}],
- "stores": [{"id": "store_…", "name": "croupier-media-private", "type": "blob", "region": "arn1", "size": 1283541464,
+ "stores": [{"id": "store_…", "name": "scoutgaming-main-media", "type": "blob", "region": "arn1", "size": 1283541464,
              "count": 1130, "projects": [{"projectId": "prj_…", "name": "scoutgaming"}], "environment": "production"}]}
 ```
 
@@ -459,14 +459,20 @@ Inget i vyn bevisar deploy, driftstatus eller att en branch är mergad.
 
 ## Aktuella läsarvägar och livscykellås
 
+Grafen **Anrop och data** visar driftens anrop: Admin, Partnerportalen och lobbyn (`apps/studio`), spelstarten
+(`apps/web`), videostudion `/skapa` (`apps/video-studio`), spelmotorn, Studio-workern (`services/studio-worker`),
+Director och Gateway mot Neon och Blob. Videostudion köar jobb genom Studio; workern hämtar dem ur kön i Neon,
+skriver under `croupier/jobs/` och anropar Studio bara för snabbjobbets import. **Appar och delade bibliotek**
+visar importerna till `packages/*`, bland annat `packages/navigation` och spelslumpen `packages/game-rng`.
+
 Grafen **Adminrobotens läsarväg** följer `/api/assistant` till det interna
 `lib/assistant/`-klustret. Kontext och paginerade läsningar använder den gemensamma
 bladmodulen för svar; publik guide och OpenClaw-admin har separata ingångar.
 
-Grafen **Bakgrunds- och bordslagers permanenta livscykel** följer serverstödet för arkiverade
+Grafen **Lagers livscykel och delad skrivgrind** följer serverstödet för arkiverade
 bakgrunds-/bordslager: plan/revision → pending → Blob → deleted. Paketwriter och
 repository delar lås och kontrollerar tombstones. Det stänger inte automatiskt
-rum, tar inte bort frysta publiceringar och bevisar ingen genomförd dataradering.
+spelbord, tar inte bort frysta publiceringar och bevisar ingen genomförd dataradering.
 Kodankare och befintliga prov är läsarvägar; deploy och faktisk radering kräver
 sina egna aktuella bevis. Godkända mediatyper följer lagerkontraktet; en
 generisk kodkedja bevisar inte att varje konsument eller typgrind är uppdaterad.
@@ -669,7 +675,7 @@ kodkedja, kodnät och prov/kontroller; prova sök, filgranne, en riktad kant,
 relationstyp, zoom/pan och Anpassa. Kontrollera läsbarhet på smal skärm.
 Öppna även Täckning med en djup dokumentmapp och Versioner både utan
 underlag och med en syntetisk observation med flera revisioner av samma id.
-Kontrollera tillgång → konsument → tillgång, full hash och okända fält.
+Kontrollera mediepost → konsument → mediepost, full hash och okända fält.
 Kontrollera även att SVG-ytan fyller kartans behållare: en sida utan
 horisontellt överflöde kan ändå få fel zoom om själva ritytan är för låg.
 Provsviten använder egna tillfälliga Git-repon under `.cache/system-map-tests`;

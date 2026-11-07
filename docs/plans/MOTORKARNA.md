@@ -53,7 +53,7 @@ allt laddas i samma process och databaspool som plånboken och styrs av flaggor.
 | Astrid-kameran | Borttagen 2026-11-05 (Jakobs beslut): kamera, mikrofon, transkribering och `/api/dealer/*` | – | Borttagen | Borttagnings-PR:en för Astrid | – |
 | Dött | `/api/bo/*`, `/bo/login.html`, `/login.html`, `POST /calibration`, `/api/astrid/*`, `/api/probe*`, `public/speech-playback.mjs`, `preview.sh` | ca 250 | Dött | Se [Det som raderas nu](#det-som-raderas-nu) | Statisk sökning och 0 anrop i Render-loggen 11-04–11-05 |
 
-**Hur det hände.** Croupier v0 (26dc754c1, 2026-08-22) var redan en enda Node-process med
+**Hur det hände.** `croupier` v0 (26dc754c1, 2026-08-22) var redan en enda Node-process med
 bord, klippmotor och klient. Fram till 2026-10-07 committades allt direkt på `main` utan PR, och
 varje ny funktion lades där spelstate, databas och session redan fanns. Toppveckorna:
 

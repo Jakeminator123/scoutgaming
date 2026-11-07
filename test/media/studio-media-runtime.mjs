@@ -254,7 +254,8 @@ async function neutralMediaFixture(){
     const port=isMediaConfigured===undefined?{}:{isMediaConfigured};
     const reader=createVideoRegistry({repositoryRoot,previewUrl:id=>'/api/videos/'+id,uploadDirectory:()=>null,
       readUploads:async()=>{throw Error('SQL uploads required');},readClassifications:async()=>[],getPrivateMedia,mediaBlobIndex:index,...port});
-    const registry=createRegistryReader({repository,scope:localScope,env:{},reader,getPrivateMedia,...port});
+    const registry=createRegistryReader({repository,scope:localScope,env:{},reader,
+      checkPrivateMedia:async()=>assert.fail('No publication check'),...port});
     const services=createMediaRuntimeServices({repositoryRoot,createNeonVideoRegistry:()=>registry,
       verifiedMediaBlobStorage:index.verifiedMediaBlobStorage,getPublicMediaBlobResponse:async()=>assert.fail('No provider access'),
       resolvePublicMedia:layout.resolvePublicMedia,...port});

@@ -182,7 +182,7 @@ async function localMedia({ repository, scope, origin, mediaRoot }) {
     }
   }
   const privateMedia = (storage, request) => read(storage, request);
-  // Only registry-reader's internally constructed HEAD can bypass HTTP origin.
+  // Only the publication check's internally constructed HEAD (checkPrivateMedia below) can bypass HTTP origin.
   // This function is never returned by createQaFixture or used as a route port.
   const capturedReader = (storage, request) => request.method === 'HEAD'
     && request.url === 'https://studio.invalid/api/captured-media'
@@ -220,8 +220,11 @@ export async function createQaFixture({ pool, scope, origin, mediaRoot } = {}) {
   const reader = createVideoRegistry({ repositoryRoot: local.root, previewUrl: id => '/api/presentation/videos/' + id,
     uploadDirectory: () => null, readUploads: async () => { fail(); }, readClassifications: async () => [],
     getPrivateMedia: local.privateMedia, mediaBlobIndex: blobs, isMediaConfigured: local.isMediaConfigured });
+  // The publication check reads the same verified local bytes through the internal HEAD.
+  const checkPrivateMedia = async storage => (await local.capturedReader(storage,
+    new Request('https://studio.invalid/api/captured-media', { method: 'HEAD' }))).status;
   const registryFactory = options => createNeonVideoRegistry({ ...options, reader,
-    getPrivateMedia: local.capturedReader, isMediaConfigured: local.isMediaConfigured });
+    checkPrivateMedia, isMediaConfigured: local.isMediaConfigured });
   const { createStudioMediaRuntime } = createMediaRuntimeServices({ repositoryRoot: local.root,
     createNeonVideoRegistry: registryFactory, verifiedMediaBlobStorage,
     getPublicMediaBlobResponse: blobs.getPublicMediaBlobResponse, resolvePublicMedia: layout.resolvePublicMedia,

@@ -65,7 +65,7 @@ högst var 30:e sekund; förslag efter tur och resultat startar högst ett per m
 gester (`PRODUCT_SPEECH_SYSTEM` i `packages/director/product-speech.mjs`).
 
 Filnamn och namn som `v3` är inte instruktioner. Mediestandardens V3,
-`assetVersion`, JSON-formatets `schemaVersion`, dealer-ID och paketrevision
+`assetVersion`, JSON-formatets `schemaVersion`, dealer-ID och publiceringens nummer (`packageRevision`)
 har olika betydelser. Varje publicerad version fryser beskrivning, medie-UUID
 och hash; ett nytt namn eller nya bytes ärver inte ett äldre klipps godkännande.
 Kandidatversioner blir inte spelbara genom att sparas. Se
