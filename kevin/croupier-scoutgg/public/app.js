@@ -632,7 +632,10 @@ fetch("/api/clips").then((r) => r.json()).then((m) => {
     // A ready dealer's takes come in four run variants (dealers.js); all are fetched before the table opens,
     // with the dealer's own lines (not Astrid's) so none has to download mid-round.
     prepareMedia:async(seats,onProgress,language)=>{await videoBuffer.prepare(tableVideoSources(m,seats,language).filter(url=>!unusedLine(url)).map(url=>dealerLineUrl(url,language)??url).flatMap(dealerClipVariants),onProgress);tableMediaReady=true;warmIdle();for(const c of manifest.idle)videoBuffer.load(c.url,10).catch(()=>{});},   // all his idles follow at low priority (nine short takes, Kevin 20 Oct): the whole pool to pick from, no clip fetched at its switch
-    preloadNext:clip=>{if(loading||!cur||unusedLine(clip.url))return;videoPreloader.prepare(cur===A?B:A,dealerLineUrl(clip.url,$('#dealerLanguage').value)??dealerClipUrl(clip.url,clip.variant)).catch(()=>{});},
+    // Emil 7 Nov: a wait clip still to come before this take keeps the hidden video (it goes up there first); the take is
+    // fetched into it once the last wait clip plays (up to a second ahead). Before, the take took it and the wait clip came
+    // up 0.7 s late.
+    preloadNext:clip=>{if(loading||!cur||unusedLine(clip.url))return;const w=dealer.ready&&dealer.sharedChat?gameTable?.idleChain:null;if(w&&clip.startAt&&w.endAt<clip.startAt-60)return;videoPreloader.prepare(cur===A?B:A,dealerLineUrl(clip.url,$('#dealerLanguage').value)??dealerClipUrl(clip.url,clip.variant)).catch(()=>{});},
     warmPlan:plan=>{unclaspFor(plan);const first=plan?.steps?.find(s=>s.clip)?.startAt;if(first)settleIdleBy(first);for(const step of plan?.steps??[])if(step.clip&&!unusedLine(step.clip.url))videoBuffer.load(dealerLineUrl(step.clip.url,$('#dealerLanguage').value)??dealerClipUrl(step.clip.url,readyVariant(plan,step)),0).catch(()=>{});},
     playNow:item=>{yieldAnswer();if(finishCurrent)finishCurrent(true);holdUntil=0;running=true;play(item);},
     // A line over the clips: its sound plays on top of the deal, no idle starts until it ends. True when this viewer hears

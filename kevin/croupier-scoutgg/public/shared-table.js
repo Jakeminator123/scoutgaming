@@ -301,7 +301,9 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
       if(t.flex){
         if(now>=t.endAt+6000)continue;
         lips?.talk(t,false);
-        if(now>=t.startAt-1500)hold(t.endAt-t.startAt+7000);
+        // Emil 7 Nov (mouthFirst): held for its whole length plus 7 s from before its start, the hold outlived the answer
+        // by ~5.5 s, a still after every one of her answers; she waits only until it starts (then endAt+300, above)
+        if(now>=t.startAt-1500)hold(mouthFirst?Math.max(0,t.startAt-now)+300:t.endAt-t.startAt+7000);
         if(now>=t.startAt&&(atRest()||now>=t.startAt+6000)){const shift=now-t.startAt;spoken.set(t.id,shift);lips?.talk(t,speak(t,0,t.endAt-t.startAt)!==false,shift);}
         continue;
       }
@@ -323,7 +325,7 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
     syncTalk(now);
     const step=plan?.steps.find(s=>s.clip&&now>=s.startAt&&now<s.endAt);
     const upcoming=plan?.steps.find(s=>s.clip&&s.startAt>now);
-    if(upcoming&&upcoming.startAt-now<1200)preloadNext({...upcoming.clip,variant:readyVariant(plan,upcoming)});
+    if(upcoming&&upcoming.startAt-now<1200)preloadNext({...upcoming.clip,variant:readyVariant(plan,upcoming),startAt:upcoming.startAt});
     const key=step?`${plan.id}:${step.startAt}`:null;
     if(key!==stepKey) {
       stepKey=key;if(currentDeal){cards.endDeal();currentDeal=null;renderKey='';}
