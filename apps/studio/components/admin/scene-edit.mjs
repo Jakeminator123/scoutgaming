@@ -4,9 +4,9 @@ import { DETAIL_KINDS, detailsInDrawOrder } from '../../../../packages/presentat
 import { filmBankFor } from '../../../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';
 import { laneWithTableStandard, standardDetails } from '../../../../packages/presentation/contracts/table-standard.mjs';
 import { companyHref } from './admin-companies.mjs';
-import { layerAssetImage } from './admin-list-view.mjs';
+import { backgroundSizeGap, layerAssetImage } from './admin-list-view.mjs';
 import { ADMIN_BASE } from './admin-menu.mjs';
-import { standardBackgrounds } from './dealer-table-flow.mjs';
+import { smallBackgrounds, standardBackgrounds } from './dealer-table-flow.mjs';
 
 const chosen = layer => layer.default ?? layer.allowed[0] ?? null;
 const plain = label => String(label ?? '').replace(/\s*\([^)]*\)\s*$/, '') || String(label ?? '');
@@ -28,11 +28,15 @@ export function sceneFor(project, segment) {
   return (project.lanes ?? []).find(lane => lane.id === id) ?? null;
 }
 
-/** Bakgrunderna att välja bland: de i 1920 × 1080, och scenens egen när den inte är en av dem. */
+/**
+ * Bakgrunderna att välja bland: de i minst 1920 × 1080 (16:9, 4:3-ramen eller ett panorama), scenens egen först när den
+ * inte är en av dem, och sist de för små bilderna med sin etikett (`gap`): de visas men går inte att välja.
+ */
 export function sceneBackgrounds(project, lane) {
-  const rows = standardBackgrounds(project), current = chosen(lane.layers.background);
+  const rows = standardBackgrounds(project), small = smallBackgrounds(project), current = chosen(lane.layers.background);
   const own = current && !rows.some(row => row.id === current) ? (project.layerAssets ?? []).find(row => row.id === current) : null;
-  return own ? [{ id: own.id, name: plain(own.label), image: layerAssetImage(own.id) }, ...rows] : rows;
+  const gap = own ? backgroundSizeGap(own) : null;
+  return [...(own ? [{ id: own.id, name: plain(own.label), image: layerAssetImage(own.id), ...(gap ? { gap } : {}) }] : []), ...rows, ...small.filter(row => row.id !== current)];
 }
 
 /**

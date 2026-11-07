@@ -21,11 +21,20 @@ Kortaste vägen från ingenting till ett spelbart spelbord:
    **Publicera** efter en ändring och **Pausa** eller **Öppna**.
 
 Byta bakgrund eller bord på en scen: **Scener** → scenen → välj → **Spara**, och publicera sedan spelbordet på
-bolagets sida. Ladda upp en ny bakgrund under **Material**.
+bolagets sida. Ladda upp en ny bakgrund under **Material**. En bakgrund ska vara minst 1920 × 1080 px oavsett bredd
+(16:9, 4:3-ramen eller ett panorama); en mindre bild märks *Avviker: för liten (minst 1920 × 1080)* och går inte att
+välja. Ett panorama laddas upp i 3840 × 1080 px (eller bredare i samma höjd): spelet visar det i bandets höjd, beskär
+det centrerat och låter panoreringen gå över hela den extra bredden. En högre bild, som 3840 × 1440, ger inte mer plats
+ovanför dealern utan skalas ned till bandets höjd och panorerar kortare. Panoreringen är en egen inställning på scenen
+och slås inte på av bilden: **Scener** → scenen → **Bordets plats** → **Redigera** → **Uppspelning och händelser** →
+**Bakgrundens händelser** → **Panorering**, bocka i **Aktiverad** och tryck **Spara**. Utan den visar spelet panoramats
+mitt, stilla. Panoreringen hör till den valda bakgrunden: byter du bakgrund på scenens sida försvinner den och slås på
+igen på samma ställe.
 
 Korten på **Scener** och **Material** visar versionen, **V2** (gjord här, svagt rosa kort) eller **V3** (uppmätt på
 dealerns sida, svagt blått kort), och om de följer bordsstandarden: **Följer standarden** (grön) eller **Avviker:**
-med vad som avviker (orange). En bakgrund följer standarden i 1920 × 1080. Det finns ett standardbord, bord A (djupt
+med vad som avviker (orange). En bakgrund följer standarden från 1920 × 1080 och uppåt, oavsett bredd; samma regel
+avgör vad spelaren kan välja. Det finns ett standardbord, bord A (djupt
 brett, 2048 × 928): en scen följer standarden med det på sin uppmätta plats, och ett bord i Material med dess storlek.
 Standarden har ingen markerbricka, bara skon som detalj. **Återställ alla scener till standarden** på Scener ger varje
 scen vars bord eller bordets plats avviker standardbordet på sin plats och sparar; bakgrunden ändras inte, och spelborden får ändringen när de publiceras.
@@ -693,7 +702,9 @@ procent av bredden; förval 9 % och 72 %) och **Återcentrering** i sekunder
 (förval 6, väntetiden efter piltangenterna; 0 betyder att bilden stannar där
 spelaren släppte den). Släpper spelaren bilden fjädrar den tillbaka direkt.
 Bilden förstoras 1,2 gånger så att den räcker till panoreringen; förhandsvisningen
-och lobbybilden visar mitten. Panoreringen kräver att spelservern läser den
+och lobbybilden visar mitten. Ett panorama (bakgrund bredare än 16:9, minst
+3840 × 1080) dras dessutom över hela sin extra bredd; bordet och dealern följer
+bara räckvidden. Panoreringen kräver att spelservern läser den
 (kapabilitet v49) innan miljön kan sparas.
 
 Välj **Använd i miljöutkast**, prova reglagen i förhandsvisningen och spara

@@ -1,7 +1,7 @@
 // Material i nya Admin: filtren och korten. Uppmätt material sparas per dealer, äldre ligger i biblioteket.
 import { backgroundFollowsStandard, tableFollowsStandard } from '../../../../packages/presentation/contracts/appearance-options.mjs';
 import { v3Materials } from '../../client/admin/lib/scenes/v3-environments.mjs';
-import { byName, displayName, isImage, layerAssetImage, studioPath } from './admin-list-view.mjs';
+import { byName, displayName, isImage, layerAssetImage, SMALL_BACKGROUND, studioPath } from './admin-list-view.mjs';
 import { ADMIN_BASE } from './admin-menu.mjs';
 
 export const materialFilters = Object.freeze([
@@ -35,14 +35,16 @@ function measuredImage(row) {
 export const materialName = label => displayName(String(label ?? '').replace(/\s*\([^)]*\)\s*$/, ''), 'Namnlöst material');
 
 /**
- * Bordsstandarden för en bakgrund (bild i 1920 × 1080) eller ett bord (djupt brett, 2048 × 928); null för stol och detalj,
- * som standarden inte mäter. Bara material som följer standarden kan spelaren välja i spelet (appearance-options.mjs).
+ * Standarden för en bakgrund (bild i minst 1920 × 1080: 16:9, 4:3-ramen eller ett panorama, samma regel som scenens märke
+ * och spelarens val, appearance-options.mjs) eller ett bord (djupt brett, 2048 × 928); null för stol och detalj, som
+ * standarden inte mäter. En för liten bakgrund får samma etikett som i scenens och Sätt vid bords bakgrundsval.
  */
 export function materialStandard(row) {
   const check = { background: backgroundFollowsStandard, table: tableFollowsStandard }[row?.role];
   if (!check) return null;
   if (check(row)) return { label: 'Följer standarden', tone: 'ok' };
-  return { label: String(row.contentType ?? '').startsWith('image/') ? 'Avviker: storleken' : 'Avviker: video', tone: 'warn' };
+  if (!isImage(row)) return { label: 'Avviker: video', tone: 'warn' };
+  return { label: row.role === 'background' ? SMALL_BACKGROUND : 'Avviker: storleken', tone: 'warn' };
 }
 
 /** Rörelseklippen hör till en bakgrund genom scenens rörelse (lane.backgroundExperience): bakgrundens id → klippens id. */
@@ -60,6 +62,7 @@ function motionClips(lanes) {
 /**
  * Korten och filmerna utan scen. Ett rörelseklipp är inget eget kort: det räknas på sin bakgrund. En film som en scen har
  * som bakgrund är ett kort, och en film som ingen scen använder hamnar i `loose`. Stolar finns bara som uppmätt material.
+ * En bakgrundsbild mindre än spelbilden göms inte: kortets märke (`standard`) säger att den är för liten.
  */
 export function materialRows({ filter, states, assets, lanes = [] }) {
   const motion = motionClips(lanes), attached = new Set([...motion.values()].flatMap(clips => [...clips]));
