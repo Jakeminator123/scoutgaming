@@ -126,3 +126,38 @@ test('the result line and the spent characters are read exactly', () => {
   assert.equal(lastJson('ingen json'), null);
   assert.deepEqual(spentCharacters(join(tmpdir(), 'finns-inte.jsonl'), { language: 'sv', since: '2026-11-07T00:00:00+00:00' }), { characters: 0, ok: [], uncertain: [] });
 });
+
+test('the Admin client of tal-upload and tal-korare picks its address once from the /admin-app/api/health probe', async t => {
+  const { createAdminClient } = await import('../tools/tal-upload.mjs');
+  const seen = [], original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+  // Före Vercel-deployen: webbens 404 utan JSON på sondvägen; Admin svarar på den gamla adressen.
+  globalThis.fetch = async (url, init) => {
+    const path = new URL(url).pathname;
+    seen.push({ path, redirect: init.redirect, method: init.method });
+    if (path.startsWith('/admin-app/')) return new Response('<!doctype html>', { status: 404 });
+    if (path === '/studio/api/videos/missing') return new Response('<!doctype html>', { status: 404 });
+    return new Response(JSON.stringify({ videos: [{ id: 'a' }] }), { status: 200 });
+  };
+  const client = createAdminClient({ origin: 'https://www.example.invalid', apply: false, env: {} });
+  assert.deepEqual(await client.videos(), [{ id: 'a' }]);
+  assert.deepEqual(await client.get('/admin-app/api/videos'), { videos: [{ id: 'a' }] });
+  // En 404 utanför sonden är ett fel, också utan JSON, och byter aldrig adress igen.
+  await assert.rejects(client.get('/admin-app/api/videos/missing'), error => error.status === 404);
+  assert.deepEqual(seen.map(row => row.path), ['/admin-app/api/health', '/studio/api/videos', '/studio/api/videos', '/studio/api/videos/missing']);
+  assert.ok(seen.every(row => row.redirect === 'manual' && row.method === 'GET'));
+  // Efter deployen svarar sonden med Admins JSON (också ett avslag), och /admin-app används; en 404 i ett anrop
+  // efteråt (utan JSON) byter inte till den gamla adressen.
+  seen.length = 0;
+  globalThis.fetch = async (url, init) => {
+    const path = new URL(url).pathname;
+    seen.push({ path, redirect: init.redirect });
+    if (path === '/admin-app/api/health') return new Response(JSON.stringify({ error: 'Begäran måste komma från labbet.' }), { status: 403 });
+    if (path === '/admin-app/api/videos/missing') return new Response('<!doctype html>', { status: 404 });
+    return new Response(JSON.stringify({ videos: [] }), { status: 200 });
+  };
+  const after = createAdminClient({ origin: 'https://www.example.invalid', env: {} });
+  assert.deepEqual(await after.videos(), []);
+  await assert.rejects(after.get('/admin-app/api/videos/missing'), error => error.status === 404);
+  assert.deepEqual(seen.map(row => row.path), ['/admin-app/api/health', '/admin-app/api/videos', '/admin-app/api/videos/missing']);
+});

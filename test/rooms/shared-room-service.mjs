@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setImmediate as turn } from 'node:timers/promises';
 import { createSharedRoomService } from '../../services/game/shared-room/shared-room-service.mjs';
-import {cloudPresentationFixture} from '../../apps/studio/test/fixtures/cloud-presentation.mjs';
+import {cloudPresentationFixture} from '../../apps/admin/test/fixtures/cloud-presentation.mjs';
 import {defaultPresentationLane} from '../../packages/presentation/contracts/studio-model.mjs';
 import {withPackagePresentation} from '../../packages/presentation/server/presentation-package.mjs';
 import {dealerPersonaRevision} from '../../packages/director/engine.mjs';

@@ -56,10 +56,10 @@ CPU 0,01–0,17 kärnor, minne 170–435 MB. HTTP 200 per timme under speltid
 
 **Egna anrop 23:12Z (6 per väg, median).** Motorn direkt: `/__cloud/health` 39 ms.
 Via www: `/api/operators` 571 ms, `/api/operators/jakobsspel/rooms` 714 ms.
-Admin: `/studio/api/project` 239 ms (111 kB), `/studio/api/videos` 258 ms (381 kB),
+Admin: `/admin-app/api/project` 239 ms (111 kB), `/admin-app/api/videos` 258 ms (381 kB),
 `admin/overview` 212 ms (`studio_api;dur=207`), `admin/players` 98 ms,
 `auth/session` 92 ms men 1 016 ms första gången (`studio_runtime;dur=201`, kallstart).
-`x-vercel-cache` MISS på alla API-svar. `/studio/api/dealers` och `/studio/api/rooms`
+`x-vercel-cache` MISS på alla API-svar. `/admin-app/api/dealers` och `/admin-app/api/rooms`
 finns inte; Admin läser dealers via `project` och spelbord via `admin/*`.
 
 **Neon.** ep-fragrant-meadow-b1qzb0qv: aws-eu-central-1, 0,25–8 CU,
@@ -111,7 +111,7 @@ Vercel kör i fra1, så motor, Studio och databas delar region.
    **Förslag:** cache per publiceringsnummer och sparad revision i 5–10 s.
    **Effekt:** 0,6–0,7 s ner mot 50 ms för lobbyn.
 7. **Kallstart i Studio (låg prioritet).** Ny Vercel-instans kör migrationsplanen
-   (`apps/studio/lib/studio-native-runtime.mjs:173`; 434 gånger på 23 h) och gav 1,0 s.
+   (`apps/admin/lib/studio-native-runtime.mjs:173`; 434 gånger på 23 h) och gav 1,0 s.
 8. **Chatt 8–9 s, `studio-clip-fit` 4,5–5,3 s.** Troligen leverantören och låst
    kontextläsning (punkt 1). Ej uppdelat.
 

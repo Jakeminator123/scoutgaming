@@ -4,13 +4,13 @@ import { randomUUID } from 'node:crypto';
 import { open,writeFile,mkdtemp,rm } from 'node:fs/promises';
 import { join,dirname,resolve,basename } from 'node:path';
 import { tmpdir } from 'node:os';
-import { inspectLayerMedia,inspectVerifiedLayerFile,inspectStudioVideo,LAYER_INSPECTION_LIMITS } from '../../apps/studio/lib/layer-media-inspection.mjs';
+import { inspectLayerMedia,inspectVerifiedLayerFile,inspectStudioVideo,LAYER_INSPECTION_LIMITS } from '../../apps/admin/lib/layer-media-inspection.mjs';
 import { layerImage,layerAnimation,layerVideo,layerBlobFixture,timingVideo } from '../fixtures/layer-media.mjs';
-import { createLayerUploadService } from '../../apps/studio/lib/layer-upload-service.mjs';
+import { createLayerUploadService } from '../../apps/admin/lib/layer-upload-service.mjs';
 import { createStudioMemoryPool } from '../fixtures/studio-memory-pool.mjs';
 import { createStudioRepository } from '../../packages/studio-registry/server/document-repository.mjs';
 import { createSeedProject,createEmptyProject,addDealer } from '../../packages/presentation/contracts/studio-model.mjs';
-import { nativeStudioErrorResponse } from '../../apps/studio/lib/studio-native-runtime.mjs';
+import { nativeStudioErrorResponse } from '../../apps/admin/lib/studio-native-runtime.mjs';
 
 async function media(t,bytes,contentType='image/png') {
   const fixture=await layerBlobFixture(cleanup=>t.after(cleanup),bytes,contentType);
@@ -111,7 +111,7 @@ test('inspection errors remain actionable without echoing parser or provider det
 });
 
 import {createHash} from 'node:crypto';
-import {inspectMediaTiming} from '../../apps/studio/lib/layer-media-inspection.mjs';
+import {inspectMediaTiming} from '../../apps/admin/lib/layer-media-inspection.mjs';
 import {normalizeMediaTiming,mediaTimingSpeechIdentity} from '../../packages/presentation/contracts/media-timing.mjs';
 import {recordedSpeechIdentity,recordedSpeechForVideo} from '../../packages/presentation/contracts/recorded-speech.mjs';
 import {recordedSpeechProjection} from '../../packages/presentation/runtime/recorded-speech-selection.mjs';

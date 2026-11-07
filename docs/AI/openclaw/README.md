@@ -118,7 +118,7 @@ ger standardklippet. Versionsnamn eller filnamn skapar aldrig kompatibilitet.
 provkontrakt, operatörschatt och rena inställningar; Studio och
 spelmotorn importerar biblioteket direkt. Tjänstens `src/` äger HTTP,
 Gateway-RPC, signering, katalog-I/O och miljöläsning.
-`apps/studio/lib/director-settings.mjs` och `services/game/chat/director-settings.mjs`
+`apps/admin/lib/director-settings.mjs` och `services/game/chat/director-settings.mjs`
 väljer fil och datarot med den gemensamma läsaren
 `packages/director/node/settings-reader.mjs`. Den pensionerade social-/companionkedjan
 är avvecklad; historiska social-policy-dokument valideras i
@@ -134,7 +134,7 @@ Jakobs beslut 2026-11-05: OpenClaw ska kunna ställas in i Admin
 - **Personlighet.** Admin › Dealers › Röst och persona › **Personlighet och
   beteende** sparar dealerns `personaProfile` (version 1): språk, ton och
   personlighet, stil vid klippval och svarslängd (`replyStyle`, en eller två
-  meningar och 40–220 tecken) med `POST /studio/api/dealers/persona`, projektets
+  meningar och 40–220 tecken) med `POST /admin-app/api/dealers/persona`, projektets
   revision och audit. **Regler för bordet** (`DEALER_TABLE_RULES` i
   [dealer-chat-persona.mjs](../../../packages/presentation/contracts/dealer-chat-persona.mjs))
   visas skrivskyddade; de ligger i servern och ingen personlighetstext kan ändra
@@ -142,7 +142,7 @@ Jakobs beslut 2026-11-05: OpenClaw ska kunna ställas in i Admin
   och talrollen som `status.persona`, alltid som data och aldrig som
   systemtext ([produkttalet](PRODUCT-SPEECH-DEPLOYMENT-SV.md#dealerpersona)).
 - **Systemförståelse.** Adminrobotens läskälla `clips`
-  ([dealer-clip-map.mjs](../../../apps/studio/lib/dealers/dealer-clip-map.mjs))
+  ([dealer-clip-map.mjs](../../../apps/admin/lib/dealers/dealer-clip-map.mjs))
   ger en rad per aktivt blackjackklipp: fack, klippnamn, standard eller variant,
   valsätt, körregel, uppmätt längd, passning, sparad beskrivning och taggar.
   Läskällan `dealers` bär personligheten. OpenClaw-läget får läsa just de två

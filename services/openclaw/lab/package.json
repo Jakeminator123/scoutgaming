@@ -1,5 +1,5 @@
 {
-  "volta": { "extends": "../../../apps/studio/package.json" },
+  "volta": { "extends": "../../../apps/admin/package.json" },
   "name": "croupier-openclaw-lab",
   "version": "0.1.0",
   "private": true,

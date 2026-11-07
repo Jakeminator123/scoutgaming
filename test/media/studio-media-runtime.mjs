@@ -227,7 +227,7 @@ import {createNeonVideoRegistry as createRegistryReader} from '../../packages/st
 import {createMediaRuntimeServices} from '../../packages/studio-registry/server/media-runtime.mjs';
 import {createMediaBlobIndex} from '../../packages/studio-registry/server/media-blob-index.mjs';
 import {createMediaLayout} from '../../packages/studio-registry/server/media-layout.mjs';
-import {cloudPresentationFixture} from '../../apps/studio/test/fixtures/cloud-presentation.mjs';
+import {cloudPresentationFixture} from '../../apps/admin/test/fixtures/cloud-presentation.mjs';
 import {defaultPresentationLane} from '../../packages/presentation/contracts/studio-model.mjs';
 
 async function neutralMediaFixture(){

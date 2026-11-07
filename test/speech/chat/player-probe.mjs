@@ -8,7 +8,7 @@ import { createDefaultProbePolicy } from '../../../packages/presentation/contrac
 import { normalizeProbeRequest, validateProbeChoice, decideProductProbe, createProductProbeService } from '../../../packages/director/product-probe.mjs';
 import { probeFixtures } from '../../../packages/presentation/contracts/probe-fixtures.mjs';
 import { createSeedProject, validateProject } from '../../../packages/presentation/contracts/studio-model.mjs';
-import { rebaseProjectDraft } from '../../../apps/studio/lib/project-rebase.mjs';
+import { rebaseProjectDraft } from '../../../apps/admin/lib/project-rebase.mjs';
 import { projectConversationMemory, normalizeConversationMemory, CONVERSATION_MEMORY_LIMITS } from '../../../packages/director/conversation-memory.mjs';
 
 test('new Astrid policies explicitly select Terra without enabling proactive speech',()=>{

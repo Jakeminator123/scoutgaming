@@ -14,7 +14,7 @@ import { withNativeFilmedPlanningReadiness } from '../../packages/presentation/s
 import { resolveNativeRoomGameMaterial } from '../../packages/presentation/server/native-room-game-material.mjs';
 import { ROOM_GAME_TIMERS, ROOM_LIMIT_PRESETS } from '../../packages/presentation/contracts/room-game-config.mjs';
 import {retiredObject,retiredCatalog} from '../fixtures/runtime-object-retirement.mjs';
-import {cloudPresentationFixture} from '../../apps/studio/test/fixtures/cloud-presentation.mjs';
+import {cloudPresentationFixture} from '../../apps/admin/test/fixtures/cloud-presentation.mjs';
 import {defaultPresentationLane} from '../../packages/presentation/contracts/studio-model.mjs';
 
 const north = { environment: 'qa', workspaceId: 'workspace-north' };

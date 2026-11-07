@@ -55,7 +55,7 @@ export default function RootLayout({
       </head>
       <body className="font-sans antialiased">
         {children}
-        <Script src="/studio/assistant-widget.js" strategy="afterInteractive" />
+        <Script src="/admin-app/assistant-widget.js" strategy="afterInteractive" />
       </body>
     </html>
   )

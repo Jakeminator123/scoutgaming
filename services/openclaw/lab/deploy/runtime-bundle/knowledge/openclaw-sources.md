@@ -33,7 +33,7 @@ Repository index (paths are references, not automatic access):
 - services/openclaw/lab/deploy/runtime-bundle.mjs: managed AGENTS content, snapshots/backups.
 - docs/AI/openclaw/README.md and docs/AI/openclaw/OPENCLAW-DOCS.md: IDE on-demand source routing.
 - docs/AI/openclaw/DASHBOARD-SV.md and docs/AI/openclaw/DEPLOYMENT.md: login/network/key roles.
-- apps/studio/: local studio; services/openclaw/lab/: Render Director and Gateway deployment.
+- apps/admin/: local studio; services/openclaw/lab/: Render Director and Gateway deployment.
 
 Connection: local studio server → Render Director → private OpenClaw Gateway →
 model provider. Local LAB_REMOTE_URL points to Director; LAB_REMOTE_TOKEN has

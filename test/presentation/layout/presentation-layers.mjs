@@ -1,4 +1,4 @@
-import {cloudPresentationFixture} from '../../../apps/studio/test/fixtures/cloud-presentation.mjs';
+import {cloudPresentationFixture} from '../../../apps/admin/test/fixtures/cloud-presentation.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
@@ -11,8 +11,8 @@ import {addDealer,createSeedProject,defaultPresentationLane,validateProject} fro
 import {defaultCompositionSettings} from '../../../packages/presentation/contracts/composition-settings.mjs';
 import {layerAssetPath,buildPresentationPackage,validateLayerAsset} from '../../../packages/presentation/contracts/presentation-layers.mjs';
 import {withPackagePresentation,readPackagePresentation,publicPackageBranding,PARTNER_ASSIGNMENT_KEY} from '../../../packages/presentation/server/presentation-package.mjs';
-import {createPartnerBrandingApi as createApi} from '../../../apps/studio/lib/partner-branding-api.mjs';
-import {publishThroughDraft,withBrandingDrafts} from '../../../apps/studio/test/fixtures/branding-draft-store.mjs';
+import {createPartnerBrandingApi as createApi} from '../../../apps/admin/lib/partner-branding-api.mjs';
+import {publishThroughDraft,withBrandingDrafts} from '../../../apps/admin/test/fixtures/branding-draft-store.mjs';
 import {createPublishedLayerAssets} from '../../../services/game/storage/published-layer-assets.mjs';
 import {createGameEntrySelector} from '../../../packages/presentation/server/game-entry-selector.mjs';
 import {resolvePlayerSelection} from '../../../packages/presentation/runtime/player-choices.mjs';
@@ -42,7 +42,7 @@ test('Admins tilldelning följer med paketet men aldrig i den publika brandingen
   assert.deepEqual(branding[PARTNER_ASSIGNMENT_KEY],assignment);
   assert.deepEqual(publicPackageBranding(branding),{name:'North'});
 });
-// Dealern (roomOverrides) provas på PostgreSQL i apps/studio/test/operators/partner-table-actions.test.mjs.
+// Dealern (roomOverrides) provas på PostgreSQL i apps/admin/test/operators/partner-table-actions.test.mjs.
 test('Admins allow stänger bordsgrafik och bakgrund även i utseendets utkast för partnern, inte för Admin',async()=>{
   const {pack,presentation}=fixture();presentation.lanes[0].composition=defaultCompositionSettings();
   const choices={tableAsset:{table:presentation.assets[1].id,color:'#123456'},background:{background:presentation.assets[0].id}};

@@ -5,9 +5,9 @@ import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { createPostgresStore } from '../../services/game/storage/postgres-store.mjs';
 import { createOperatorStore } from '../../packages/operators/server/operator-store.mjs';
-import { handlePartnerAuth } from '../../apps/studio/lib/partner-session.mjs';
-import { STANDARD_OPERATOR_ROLES } from '../../apps/studio/lib/operator-admin-api.mjs';
-import { createOperatorJournal } from '../../apps/studio/lib/operator-journal.mjs';
+import { handlePartnerAuth } from '../../apps/admin/lib/partner-session.mjs';
+import { STANDARD_OPERATOR_ROLES } from '../../apps/admin/lib/operator-admin-api.mjs';
+import { createOperatorJournal } from '../../apps/admin/lib/operator-journal.mjs';
 import { planStudioMigrations, applyStudioMigrations } from '../../ops/neon-studio/migrations.mjs';
 
 const origin = 'https://n2-qa.example.invalid';
@@ -54,9 +54,9 @@ export async function runPartnerTeamPostgresChecks({ operatorPool, authPool, res
   }
   const emails = [];
   const auth = createPostgresStore({ pool: authPool });
-  let config = { pool: operatorPool, scope, boDb: auth.boDb, gameDb: auth.db, allowedOrigins: [origin, 'https://n2-lab.example.invalid'], publicHosts: [host, 'n2-lab.example.invalid'], apiBase: '/studio/api/admin', authBase: '/studio/api/auth', publicOrigin: origin,
+  let config = { pool: operatorPool, scope, boDb: auth.boDb, gameDb: auth.db, allowedOrigins: [origin, 'https://n2-lab.example.invalid'], publicHosts: [host, 'n2-lab.example.invalid'], apiBase: '/admin-app/api/admin', authBase: '/admin-app/api/auth', publicOrigin: origin,
     rateLimit: async () => true, clientAddress: () => '192.0.2.1', mail: { send: async mail => { emails.push(mail); return { ok: true }; } }, journal: createOperatorJournal({ log: () => {} }) };
-  const request = (path, { cookie, body, method = body ? 'POST' : 'GET' } = {}) => new Request(`${origin}/studio/api/partner/${path}`, {
+  const request = (path, { cookie, body, method = body ? 'POST' : 'GET' } = {}) => new Request(`${origin}/admin-app/api/partner/${path}`, {
     method, headers: { host, origin, 'sec-fetch-site': 'same-origin', ...(cookie ? { cookie } : {}), ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}),
   });
   const call = (path, options, configuration = config) => handlePartnerAuth(request(path, options), configuration);

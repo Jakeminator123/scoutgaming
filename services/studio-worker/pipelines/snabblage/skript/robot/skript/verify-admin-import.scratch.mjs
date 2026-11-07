@@ -7,10 +7,10 @@ import {pathToFileURL} from 'node:url';
 const [repoArg,dealerDir,dealerId='factory-dealer']=process.argv.slice(2);
 if(!repoArg||!dealerDir){console.error('Användning: node tools/verify-admin-import.mjs <repo> <dealer_outputs/namn> [dealer-id]');process.exit(2);}
 const repo=resolve(repoArg),load=rel=>import(pathToFileURL(join(repo,rel)).href);
-const {importedFilmedProfile,measuredFilmedProfile}=await load('apps/studio/lib/dealers/dealer-filmed-profile.mjs');
+const {importedFilmedProfile,measuredFilmedProfile}=await load('apps/admin/lib/dealers/dealer-filmed-profile.mjs');
 const {expandStudioFilmedProfile}=await load('packages/presentation/contracts/filmed-profiles/studio-profile.mjs');
 const {requiredNativeFilmedTakes}=await load('packages/presentation/runtime/filmed-deal-coverage.mjs');
-const {inspectMp4Timing}=await load('apps/studio/lib/mp4-media-timing.mjs');
+const {inspectMp4Timing}=await load('apps/admin/lib/mp4-media-timing.mjs');
 const {parseClipFilename}=await load('packages/presentation/contracts/clip-naming.mjs');
 const generated=join(resolve(dealerDir),'generated');
 let failed=0;

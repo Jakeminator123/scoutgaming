@@ -16,13 +16,13 @@ import { createSavedGamePolicy } from '../../packages/presentation/server/saved-
 import { createRenderStudioPolicy } from '../../services/game/storage/studio-runtime.mjs';
 import { createSeedProject } from '../../packages/presentation/contracts/studio-model.mjs';
 import { createStudioNativeAuth } from '../../packages/studio-access/studio-native-auth.mjs';
-import { createStudioNativeAuthActions, createStudioLoginRateLimit } from '../../apps/studio/lib/studio-native-auth-actions.mjs';
-import { createStudioAdminData } from '../../apps/studio/lib/studio-admin-data.mjs';
-import { createStudioAdminReadouts } from '../../apps/studio/lib/studio-admin-readouts.mjs';
-import { createStudioAdminAccounts } from '../../apps/studio/lib/studio-admin-accounts.mjs';
-import { createStudioAdminApi } from '../../apps/studio/lib/studio-admin-api.mjs';
-import { createStudioDocumentApi } from '../../apps/studio/lib/studio-document-api.mjs';
-import { createStudioGameAuthority, studioCommandSignature } from '../../apps/studio/lib/studio-game-authority.mjs';
+import { createStudioNativeAuthActions, createStudioLoginRateLimit } from '../../apps/admin/lib/studio-native-auth-actions.mjs';
+import { createStudioAdminData } from '../../apps/admin/lib/studio-admin-data.mjs';
+import { createStudioAdminReadouts } from '../../apps/admin/lib/studio-admin-readouts.mjs';
+import { createStudioAdminAccounts } from '../../apps/admin/lib/studio-admin-accounts.mjs';
+import { createStudioAdminApi } from '../../apps/admin/lib/studio-admin-api.mjs';
+import { createStudioDocumentApi } from '../../apps/admin/lib/studio-document-api.mjs';
+import { createStudioGameAuthority, studioCommandSignature } from '../../apps/admin/lib/studio-game-authority.mjs';
 import { createStudioGameCommandApi } from '../../services/game/studio/studio-game-commands.mjs';
 import { createPlayerAdministration } from '../../packages/storage/server/player-administration.mjs';
 import { createPlayerChatMemory } from '../../services/game/storage/async-player-chat-memory.mjs';
@@ -90,7 +90,7 @@ export async function runStudioCutoverChecks({ pool, restart, tls } = {}) {
     const authorize = createStudioNativeAuth({ boDb: store.boDb, scope });
     const publicOrigin = `https://public.croupier-qa.invalid:${new URL(studioOrigin).port}`;
     const allowedOrigins = [publicOrigin, studioOrigin];
-    const config = { scope, allowedOrigins, publicHosts: allowedOrigins.map(origin => new URL(origin).host), apiBase: '/studio/api/admin', authBase: '/studio/api/auth' };
+    const config = { scope, allowedOrigins, publicHosts: allowedOrigins.map(origin => new URL(origin).host), apiBase: '/admin-app/api/admin', authBase: '/admin-app/api/auth' };
     const gameAuthority = createStudioGameAuthority({ env: { CROUPIER_PUBLIC_ORIGIN: studioOrigin, CROUPIER_BACKEND_ORIGIN: backendOrigin, CROUPIER_VERCEL_INGRESS_SECRET: commandSecret }, scope, fetchImpl: transport });
     const data = createStudioAdminData({ db: store.db, boDb: store.boDb, repository, scope, gamePolicy, canAssignDealer: gamePolicy.canAssignDealer });
     const accounts = createStudioAdminAccounts({ boDb: store.boDb, gameDb: store.db, scope, gameAuthority, mail, publicOrigin: studioOrigin });
@@ -146,8 +146,8 @@ export async function runStudioCutoverChecks({ pool, restart, tls } = {}) {
         ...(!['GET', 'HEAD'].includes(incoming.method) ? { body: raw } : {}) });
       let result;
       if (path === '/api/studio-game/command') result = await runtime.command(request);
-      else if (path.startsWith('/studio/api/auth/')) result = await runtime.auth.handle(request);
-      else if (path === '/studio/api/project') result = await runtime.document.handle(request);
+      else if (path.startsWith('/admin-app/api/auth/')) result = await runtime.auth.handle(request);
+      else if (path === '/admin-app/api/project') result = await runtime.document.handle(request);
       else if (path === '/api/bo/config') result = Response.json(await runtime.gamePolicy.readGameConfiguration());
       else result = await runtime.admin.handle(request);
       const responseHeaders = Object.fromEntries(result.headers), setCookies = result.headers.getSetCookie();
@@ -193,7 +193,7 @@ export async function runStudioCutoverChecks({ pool, restart, tls } = {}) {
     });
     await check('HTTPS real native login admits administrators and rejects game-only credentials and legacy role cookies', async () => {
       for (const [key, user] of [['admin', names[0]], ['revocable', names[2]]]) {
-        const result = await call('/studio/api/auth/login', { method: 'POST', body: { user, pass: password }, cookie: '' });
+        const result = await call('/admin-app/api/auth/login', { method: 'POST', body: { user, pass: password }, cookie: '' });
         assert.equal(result.status, 200);
         const issued = result.headers.getSetCookie(), boCookies = issued.filter(value => value.startsWith('bo_jwt='));
         assert.equal(boCookies.length, 1, 'HTTPS preserves the native BO session cookie separately');
@@ -203,26 +203,26 @@ export async function runStudioCutoverChecks({ pool, restart, tls } = {}) {
         assert.equal((await result.json()).role, 'admin');
       }
       for (const [key, user] of [['reader', names[1]], ['staff', names[3]], ['player', names[4]]]) {
-        const denied = await call('/studio/api/auth/login', { method: 'POST', body: { user, pass: password }, cookie: '' });
+        const denied = await call('/admin-app/api/auth/login', { method: 'POST', body: { user, pass: password }, cookie: '' });
         assert.equal(denied.status, 401); assert.equal(denied.headers.get('set-cookie'), null);
         cookies[key] = await legacyRoleCookie(user);
-        assert.equal((await call('/studio/api/project', { cookie: cookies[key] })).status, 401);
-        assert.equal((await call('/studio/api/admin/config', { cookie: cookies[key] })).status, 401);
+        assert.equal((await call('/admin-app/api/project', { cookie: cookies[key] })).status, 401);
+        assert.equal((await call('/admin-app/api/admin/config', { cookie: cookies[key] })).status, 401);
       }
-      assert.equal((await call('/studio/api/project', { cookie: '' })).status, 401);
+      assert.equal((await call('/admin-app/api/project', { cookie: '' })).status, 401);
     });
     await check('HTTPS native administrator sees four inert mail previews and empty persisted shoes; anonymous/game-only access denied', async () => {
       assert.equal((await pool.query('SELECT count(*)::int n FROM croupier_game.blackjack_tables')).rows[0].n, 0);
       for (const action of ['shoes','emails']) {
-        assert.equal((await call(`/studio/api/admin/${action}`, { cookie: '' })).status, 401);
-        assert.equal((await call(`/studio/api/admin/${action}`, { cookie: cookies.reader })).status, 401);
-        assert.equal((await call(`/studio/api/admin/${action}`, { method: 'POST', cookie: cookies.reader, body: {} })).status, 405);
+        assert.equal((await call(`/admin-app/api/admin/${action}`, { cookie: '' })).status, 401);
+        assert.equal((await call(`/admin-app/api/admin/${action}`, { cookie: cookies.reader })).status, 401);
+        assert.equal((await call(`/admin-app/api/admin/${action}`, { method: 'POST', cookie: cookies.reader, body: {} })).status, 405);
       }
-      const empty = await call('/studio/api/admin/shoes'); assert.equal(empty.status, 200);
+      const empty = await call('/admin-app/api/admin/shoes'); assert.equal(empty.status, 200);
       const state = await empty.json();
       assert.deepEqual(state.rules, SHOE_RULES); assert.equal(state.tableCount, 0); assert.equal(state.shoes, 0);
       assert.equal(state.activeRounds, 0); assert.equal(state.cutReached, 0); assert.equal(state.partial, false);
-      const emails = await call('/studio/api/admin/emails'); assert.equal(emails.status, 200);
+      const emails = await call('/admin-app/api/admin/emails'); assert.equal(emails.status, 200);
       const preview = await emails.json(); assert.equal(preview.templates.length, 4); assert.equal(preview.previewOnly, true);
       assert.doesNotMatch(JSON.stringify(preview), /https?:|<iframe|<script|bettalotto|backoffice|@/i);
       assert.equal(lastMail, undefined);
@@ -237,7 +237,7 @@ export async function runStudioCutoverChecks({ pool, restart, tls } = {}) {
       await pool.query('INSERT INTO croupier_game.blackjack_tables(player_id,state) VALUES ($1,$2)', [shoePlayers[index], JSON.stringify(savedShoes[index])]);
     }
     await check('actual persisted shoe/burn/cut/current-round SQL returns only bounded administrator aggregates over HTTPS', async () => {
-      const result = await call('/studio/api/admin/shoes'); assert.equal(result.status, 200);
+      const result = await call('/admin-app/api/admin/shoes'); assert.equal(result.status, 200);
       const state = await result.json();
       assert.equal(state.tableCount, 4); assert.equal(state.sampledTables, 4); assert.equal(state.partial, false);
       assert.equal(state.shoes, 3); assert.equal(state.activeRounds, 2); assert.equal(state.cutReached, 2);
@@ -255,19 +255,19 @@ export async function runStudioCutoverChecks({ pool, restart, tls } = {}) {
       try {
         for (const state of corrupt) {
           await pool.query('UPDATE croupier_game.blackjack_tables SET state=$1 WHERE player_id=$2', [state, shoePlayers[0]]);
-          const result = await call('/studio/api/admin/shoes');
+          const result = await call('/admin-app/api/admin/shoes');
           assert.ok([500, 503].includes(result.status), `corrupt persisted state must reject (${result.status})`);
           assert.doesNotMatch(await result.text(), /private-|cards|hole|rank|suit|SELECT|jsonb|syntax|postgres|invalid input/i);
         }
       } finally { await pool.query('UPDATE croupier_game.blackjack_tables SET state=$1 WHERE player_id=$2', [JSON.stringify(savedShoes[0]), shoePlayers[0]]); }
-      assert.equal((await call('/studio/api/admin/shoes')).status, 200);
+      assert.equal((await call('/admin-app/api/admin/shoes')).status, 200);
     });
     await check('actual persisted shoe aggregate caps its sample at 500 and exposes partial rather than a false total', async () => {
       const prefix = `partial-${randomUUID()}`;
       try {
         await pool.query("INSERT INTO croupier_game.players(id,name,created_at) SELECT $1||'-'||n,'private-player-name',$2 FROM generate_series(1,500) n", [prefix, new Date().toISOString()]);
         await pool.query('INSERT INTO croupier_game.blackjack_tables(player_id,state) SELECT id,$1 FROM croupier_game.players WHERE id LIKE $2', [JSON.stringify(newGame()), `${prefix}-%`]);
-        const result = await call('/studio/api/admin/shoes'); assert.equal(result.status, 200);
+        const result = await call('/admin-app/api/admin/shoes'); assert.equal(result.status, 200);
         const state = await result.json(); assert.equal(state.tableCount, 504); assert.equal(state.sampledTables, 500); assert.equal(state.partial, true);
         assert.doesNotMatch(JSON.stringify(state), /private-|player|cards|hole|balance|rank|suit/i);
       } finally {
@@ -278,13 +278,13 @@ export async function runStudioCutoverChecks({ pool, restart, tls } = {}) {
     let updatedProject, previousProjection;
     await check('Studio HTTPS save is observed by Render with exact saved revision and CAS conflict', async () => {
       previousProjection = await (await call('/api/bo/config')).json();
-      const source = (await (await call('/studio/api/project')).json()).project, draft = structuredClone(source); draft.lines[0].label = 'HTTPS saved label';
-      const save = await call('/studio/api/project', { method: 'PUT', body: { project: draft, expectedRevision: source.revision } });
+      const source = (await (await call('/admin-app/api/project')).json()).project, draft = structuredClone(source); draft.lines[0].label = 'HTTPS saved label';
+      const save = await call('/admin-app/api/project', { method: 'PUT', body: { project: draft, expectedRevision: source.revision } });
       assert.equal(save.status, 200); updatedProject = (await save.json()).project;
       assert.notEqual(updatedProject.revision, source.revision);
       const config = await (await call('/api/bo/config')).json(); assert.equal(config.projectRevision, updatedProject.revision); assert.notEqual(config.revision, previousProjection.revision);
       assert.equal(config.configurationSource, 'neon/croupier_studio');
-      assert.equal((await call('/studio/api/project', { method: 'PUT', body: { project: draft, expectedRevision: source.revision } })).status, 409);
+      assert.equal((await call('/admin-app/api/project', { method: 'PUT', body: { project: draft, expectedRevision: source.revision } })).status, 409);
       assert.equal((await runtime.repository.listDocumentHistory('project')).length, 1);
     });
     await check('actual two-deployment concurrent saves have one winner with history and audit committed together', async () => {
@@ -297,44 +297,44 @@ export async function runStudioCutoverChecks({ pool, restart, tls } = {}) {
     });
     let player, invitedCookie;
     await check('native account creation and invite/resend execute actual SQL with isolated mail fixture', async () => {
-      const created = await call('/studio/api/admin/players/create', { method: 'POST', body: { username: 'isolated-user', password, name: 'Isolated user' } });
+      const created = await call('/admin-app/api/admin/players/create', { method: 'POST', body: { username: 'isolated-user', password, name: 'Isolated user' } });
       assert.equal(created.status, 200, 'isolated player creation'); player = (await created.json()).player;
       assert.equal((await runtime.store.db.prepare('SELECT balance FROM players WHERE id=?').get(player.id)).balance, 1000);
-      assert.equal((await call('/studio/api/admin/users/invite', { method: 'POST', body: { email: 'invite@example.invalid', role: 'staff' } })).status, 400);
+      assert.equal((await call('/admin-app/api/admin/users/invite', { method: 'POST', body: { email: 'invite@example.invalid', role: 'staff' } })).status, 400);
       assert.equal(lastMail, undefined);
-      const invited = await call('/studio/api/admin/users/invite', { method: 'POST', body: { email: 'invite@example.invalid', role: 'admin' } });
+      const invited = await call('/admin-app/api/admin/users/invite', { method: 'POST', body: { email: 'invite@example.invalid', role: 'admin' } });
       assert.equal(invited.status, 200, 'isolated administrator invitation'); assert.equal((await invited.json()).emailSent, true);
-      assert.equal((await call('/studio/api/admin/users/resend', { method: 'POST', body: { username: 'invite@example.invalid' } })).status, 200);
+      assert.equal((await call('/admin-app/api/admin/users/resend', { method: 'POST', body: { username: 'invite@example.invalid' } })).status, 200);
       assert.equal((await pool.query('SELECT count(*)::int n FROM croupier_auth.tokens WHERE username=$1', ['invite@example.invalid'])).rows[0].n, 1);
       const invitationToken = new URL(lastMail.link).searchParams.get('t');
-      const setupPassword = await call('/studio/api/auth/set-password', { method: 'POST', cookie: '', body: { token: invitationToken, pass: password } });
+      const setupPassword = await call('/admin-app/api/auth/set-password', { method: 'POST', cookie: '', body: { token: invitationToken, pass: password } });
       assert.equal(setupPassword.status, 200);
-      assert.equal((await call('/studio/api/auth/set-password', { method: 'POST', cookie: '', body: { token: invitationToken, pass: password } })).status, 400);
+      assert.equal((await call('/admin-app/api/auth/set-password', { method: 'POST', cookie: '', body: { token: invitationToken, pass: password } })).status, 400);
       assert.equal((await pool.query('SELECT count(*)::int n FROM croupier_auth.tokens WHERE username=$1', ['invite@example.invalid'])).rows[0].n, 0);
-      const login = await call('/studio/api/auth/login', { method: 'POST', cookie: '', body: { user: 'invite@example.invalid', pass: password } });
+      const login = await call('/admin-app/api/auth/login', { method: 'POST', cookie: '', body: { user: 'invite@example.invalid', pass: password } });
       assert.equal(login.status, 200); invitedCookie = login.headers.get('set-cookie').split(';')[0];
     });
     await check('native reset consumes SQL tokens, revokes old sessions and preserves game-only roles', async () => {
       const replacement = `reset-${randomBytes(18).toString('hex')}`;
       for (const [user, expectedRole] of [['invite@example.invalid', 'admin'], [names[1], 'reader']]) {
-        assert.equal((await call('/studio/api/auth/reset-request', { method: 'POST', cookie: '', body: { user } })).status, 200);
+        assert.equal((await call('/admin-app/api/auth/reset-request', { method: 'POST', cookie: '', body: { user } })).status, 200);
         const token = new URL(lastMail.link).searchParams.get('t');
         assert.equal((await pool.query('SELECT count(*)::int n FROM croupier_auth.tokens WHERE username=$1', [user])).rows[0].n, 1);
-        assert.equal((await call('/studio/api/auth/set-password', { method: 'POST', cookie: '', body: { token, pass: replacement } })).status, 200);
-        assert.equal((await call('/studio/api/auth/set-password', { method: 'POST', cookie: '', body: { token, pass: replacement } })).status, 400);
+        assert.equal((await call('/admin-app/api/auth/set-password', { method: 'POST', cookie: '', body: { token, pass: replacement } })).status, 200);
+        assert.equal((await call('/admin-app/api/auth/set-password', { method: 'POST', cookie: '', body: { token, pass: replacement } })).status, 400);
         assert.equal((await pool.query('SELECT count(*)::int n FROM croupier_auth.tokens WHERE username=$1', [user])).rows[0].n, 0);
         const stored = (await pool.query('SELECT role,salt,hash FROM croupier_auth.users WHERE username=$1', [user])).rows[0];
         assert.equal(stored.role, expectedRole);
         assert.equal(stored.hash, scryptSync(replacement, stored.salt, 64).toString('hex'));
-        const login = await call('/studio/api/auth/login', { method: 'POST', cookie: '', body: { user, pass: replacement } });
+        const login = await call('/admin-app/api/auth/login', { method: 'POST', cookie: '', body: { user, pass: replacement } });
         assert.equal(login.status, expectedRole === 'admin' ? 200 : 401);
         if (expectedRole === 'reader') assert.equal(login.headers.get('set-cookie'), null);
       }
-      assert.equal((await call('/studio/api/admin/config', { cookie: invitedCookie })).status, 401);
-      assert.equal((await call('/studio/api/auth/login', { method: 'POST', cookie: '', body: { user: 'invite@example.invalid', pass: password } })).status, 401);
+      assert.equal((await call('/admin-app/api/admin/config', { cookie: invitedCookie })).status, 401);
+      assert.equal((await call('/admin-app/api/auth/login', { method: 'POST', cookie: '', body: { user: 'invite@example.invalid', pass: password } })).status, 401);
     });
     await check('signed Render status command calls cancellation and preserves authoritative balance', async () => {
-      const result = await call('/studio/api/admin/players/status', { method: 'POST', body: { playerId: player.id, status: 'blocked', reason: 'isolated QA' } });
+      const result = await call('/admin-app/api/admin/players/status', { method: 'POST', body: { playerId: player.id, status: 'blocked', reason: 'isolated QA' } });
       assert.equal(result.status, 200); assert.equal((await result.json()).authority, 'render');
       assert.deepEqual(settleErrors, []); assert.equal(cancellations, 1);
       const stored = await runtime.store.db.prepare('SELECT status,balance,account_epoch FROM players WHERE id=?').get(player.id);
@@ -351,10 +351,10 @@ export async function runStudioCutoverChecks({ pool, restart, tls } = {}) {
       assert.equal((await pool.query("SELECT count(*)::int n FROM croupier_game.transactions WHERE player_id=$1 AND type='qa-credit'", [player.id])).rows[0].n, 1);
     });
     await check('Host/Origin/scope/actor tampering rejects without changing saved policy or wallet', async () => {
-      assert.equal((await call('/studio/api/admin/tier', { method: 'POST', body: {}, origin: 'https://wrong.invalid' })).status, 403);
+      assert.equal((await call('/admin-app/api/admin/tier', { method: 'POST', body: {}, origin: 'https://wrong.invalid' })).status, 403);
       // HTTPS itself rejects an invalid Host/SNI before application routing.
-      await assert.rejects(call('/studio/api/project', { headers: { host: 'wrong.invalid' } }), error => error.code === 'ERR_TLS_CERT_ALTNAME_INVALID');
-      assert.equal((await call('/studio/api/project', { headers: { 'x-forwarded-host': 'wrong.invalid' } })).status, 403);
+      await assert.rejects(call('/admin-app/api/project', { headers: { host: 'wrong.invalid' } }), error => error.code === 'ERR_TLS_CERT_ALTNAME_INVALID');
+      assert.equal((await call('/admin-app/api/project', { headers: { 'x-forwarded-host': 'wrong.invalid' } })).status, 403);
       const other = createStudioGamePolicy({ repository: createStudioRepository({ pool, scope: { ...scope, workspaceId: 'wrong' } }), scope: { ...scope, workspaceId: 'wrong' }, dealerIdle: idle });
       await assert.rejects(other.readSaved(), error => error.code === 'studio_game_policy_missing');
       for (const tampering of [{ actor: { user: 'forged-user', role: 'admin' } }, { scope: { ...scope, workspaceId: 'wrong' } }]) {
@@ -395,19 +395,19 @@ export async function runStudioCutoverChecks({ pool, restart, tls } = {}) {
       assert.equal(await runtime.gameAuth.user(sessionRequest(n1PlayerCookie)), n1PlayerId, 'credential session survives an ordinary database restart');
       assert.equal(await runtime.gameAuth.user(sessionRequest(retiredCookie)), null, 'database restart cannot revive a retired BO handoff');
       assert.deepEqual(await runtime.gamePolicy.readSaved(), savedBeforeRestart);
-      assert.equal((await call('/studio/api/admin/config')).status, 200);
+      assert.equal((await call('/admin-app/api/admin/config')).status, 200);
       assert.equal((await runtime.store.db.prepare('SELECT balance,status FROM players WHERE id=?').get(player.id)).balance, 1025);
       assert.equal((await runtime.repository.listDocumentHistory('project')).length, 1);
       assert.equal((await pool.query("SELECT count(*)::int n FROM croupier_auth.meta WHERE k LIKE 'studio-command:%'")).rows[0].n, 2);
-      const readout = await call('/studio/api/admin/shoes'); assert.equal(readout.status, 200);
+      const readout = await call('/admin-app/api/admin/shoes'); assert.equal(readout.status, 200);
       assert.equal((await readout.json()).cutReached, 2);
     });
     await check('native HTTPS logout revokes administrator authority and keeps retired BO handoffs denied after SQL restart', async () => {
-      assert.equal((await call('/studio/api/admin/config', { cookie: cookies.revocable })).status, 200);
+      assert.equal((await call('/admin-app/api/admin/config', { cookie: cookies.revocable })).status, 200);
       await pool.query('UPDATE croupier_auth.users SET role=$1 WHERE username=$2', ['staff', names[2]]);
-      assert.equal((await call('/studio/api/admin/config', { cookie: cookies.revocable })).status, 401);
-      assert.equal((await call('/studio/api/auth/logout', { method: 'POST', body: {} })).status, 200);
-      assert.equal((await call('/studio/api/admin/config')).status, 401);
+      assert.equal((await call('/admin-app/api/admin/config', { cookie: cookies.revocable })).status, 401);
+      assert.equal((await call('/admin-app/api/auth/logout', { method: 'POST', body: {} })).status, 200);
+      assert.equal((await call('/admin-app/api/admin/config')).status, 401);
       assert.ok(await runtime.authEpoch(frozenN1.id) > frozenN1.authEpoch, 'logout revokes the actual administrator epoch');
       assert.equal(await runtime.gameAuth.user(sessionRequest(retiredCookie)), null, 'a delayed retired handoff cannot restore authentication');
       assert.equal(await runtime.gameAuth.user(sessionRequest(n1PlayerCookie)), n1PlayerId, 'an independently issued credential session is unchanged');

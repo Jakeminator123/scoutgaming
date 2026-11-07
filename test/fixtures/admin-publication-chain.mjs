@@ -1,21 +1,21 @@
 import {createHash, createHmac} from 'node:crypto';
 import {createStudioMemoryPool} from './studio-memory-pool.mjs';
 import {readRuntimeCatalogFixture} from './runtime-media-catalog.mjs';
-import {operatorMemoryPool, usersDb} from '../../apps/studio/test/fixtures/operator-memory-pool.mjs';
-import {cloudPresentationFixture} from '../../apps/studio/test/fixtures/cloud-presentation.mjs';
+import {operatorMemoryPool, usersDb} from '../../apps/admin/test/fixtures/operator-memory-pool.mjs';
+import {cloudPresentationFixture} from '../../apps/admin/test/fixtures/cloud-presentation.mjs';
 import {defaultPresentationLane} from '../../packages/presentation/contracts/studio-model.mjs';
 import {defaultCompositionSettings} from '../../packages/presentation/contracts/composition-settings.mjs';
 import {createStudioRepository} from '../../packages/studio-registry/server/document-repository.mjs';
 import {createOperatorStore} from '../../packages/operators/server/operator-store.mjs';
 import {createOperatorPackageReader} from '../../services/game/storage/operator-package-reader.mjs';
 import {createStudioNativeAuth} from '../../packages/studio-access/studio-native-auth.mjs';
-import {createStudioAdminApi} from '../../apps/studio/lib/studio-admin-api.mjs';
-import {createPresentationRoomApi} from '../../apps/studio/lib/rooms/presentation-room-api.mjs';
-import {STANDARD_OPERATOR_ROLES} from '../../apps/studio/lib/operator-admin-api.mjs';
-import {handlePartnerAuth, partnerSessionDigest} from '../../apps/studio/lib/partner-session.mjs';
-import {partnerWorkspaceInitialData} from '../../apps/studio/lib/partner-data.mjs';
+import {createStudioAdminApi} from '../../apps/admin/lib/studio-admin-api.mjs';
+import {createPresentationRoomApi} from '../../apps/admin/lib/rooms/presentation-room-api.mjs';
+import {STANDARD_OPERATOR_ROLES} from '../../apps/admin/lib/operator-admin-api.mjs';
+import {handlePartnerAuth, partnerSessionDigest} from '../../apps/admin/lib/partner-session.mjs';
+import {partnerWorkspaceInitialData} from '../../apps/admin/lib/partner-data.mjs';
 import {resolveWorkspaceSurfacePath} from '../../packages/navigation/workspace-surfaces.mjs';
-import {partnerRoomRequest} from '../../apps/studio/lib/rooms/partner-room-selection.mjs';
+import {partnerRoomRequest} from '../../apps/admin/lib/rooms/partner-room-selection.mjs';
 import {createPublicOperatorRooms} from '../../services/game/operators/public-operator-rooms.mjs';
 import {createPublicOperatorDirectory} from '../../services/game/operators/public-operators.mjs';
 import {createGameEntrySelector} from '../../packages/presentation/server/game-entry-selector.mjs';
@@ -132,7 +132,7 @@ export async function createPublicationChain(origin = fixtureOrigin, {roomAppear
     // Keep the native adapter's exact two-origin contract. The page loader
     // normalizes loopback document URLs to HTTPS without opening a TLS listener.
     allowedOrigins: [origin, origin.startsWith('http:') ? origin.replace(/^http:/, 'https:') : 'https://studio-publication-chain.example.invalid'],
-    publicHosts: [new URL(origin).host, 'studio-publication-chain.example.invalid'], apiBase: '/studio/api/admin', authBase: '/studio/api/auth',
+    publicHosts: [new URL(origin).host, 'studio-publication-chain.example.invalid'], apiBase: '/admin-app/api/admin', authBase: '/admin-app/api/auth',
     readAdministration: async () => (await repository.readDocument('administration')).value,
     readProject: async () => ({project: (await repository.readDocument('project')).value}),
     gameDb: {prepare: () => ({all: async () => [], get: async () => undefined})}};
@@ -155,14 +155,14 @@ export async function createPublicationChain(origin = fixtureOrigin, {roomAppear
   async function handle(request) {
     const url = new URL(request.url);
     if (url.origin !== origin) throw Error('C6 request outside fixture origin');
-    if (url.pathname === '/studio/api/admin/presentation-room') {
+    if (url.pathname === '/admin-app/api/admin/presentation-room') {
       const body = request.method === 'POST' ? await request.clone().json() : null;
       const response = await api.handle(request);
       if (body) publications.push({body, status: response.status, origin: request.headers.get('origin'),
         site: request.headers.get('sec-fetch-site'), result: await response.clone().json()});
       return response;
     }
-    if (['/studio/api/partner/snapshot', '/studio/api/partner/branding'].includes(url.pathname)) {
+    if (['/admin-app/api/partner/snapshot', '/admin-app/api/partner/branding'].includes(url.pathname)) {
       const body = request.method === 'POST' ? await request.clone().json() : null;
       const response = await handlePartnerAuth(request, config);
       if (body) brandingCommands.push({body, status: response.status, origin: request.headers.get('origin'),

@@ -13,8 +13,8 @@ import { isDocumentationPath } from './documentation-paths.mjs';
 // the suites of .githooks/pre-commit-full (engine and container run separately).
 // Each leg installs the toolchain once: shared setup (ffmpeg, npm) costs
 // about as much as a small suite. Group by measured cost without freezing the count.
-// Studio's own tests outgrew one group's limit, so full CI runs their two halves
-// (studio-a, studio-b) as parallel legs; the hook's suite studio runs both in turn.
+// Admin's own tests (apps/admin; the suite keeps its code name studio) outgrew one group's limit, so full CI
+// runs their two halves (studio-a, studio-b) as parallel legs; the hook's suite studio runs both in turn.
 export const REGRESSION_LEGS = Object.freeze([
   { leg: 'studio-a', suites: 'studio-a' },
   { leg: 'studio-b', suites: 'studio-b' },
@@ -22,7 +22,7 @@ export const REGRESSION_LEGS = Object.freeze([
   { leg: 'access-presentation', suites: 'access presentation', build: true },
   { leg: 'speech-gameplay', suites: 'speech gameplay', speech_node: true },
 ].map(Object.freeze));
-// Full CI leaves Studio's long fixture tests on their own two legs.
+// Full CI leaves Admin's long fixture tests on their own two legs.
 // Narrow scopes retain their original suites (studio: both halves) and two-worker setup; moving
 // database acceptance into those scopes would add unrelated work.
 const UI_REGRESSION_LEGS = Object.freeze([
@@ -94,7 +94,7 @@ export function openClawDeployOnly(changes) {
 // layout). They are not inputs to the database/engine or speech/gameplay suites.
 // Only edits to existing regular files qualify: additions, removals, renames,
 // new stylesheets, shared tokens, scripts and mixed diffs retain full coverage.
-const ADMIN_STYLES = new Set(['base.css', 'globals.css', 'studio.css'].map(name => `apps/studio/client/admin/app/${name}`));
+const ADMIN_STYLES = new Set(['base.css', 'globals.css', 'studio.css'].map(name => `apps/admin/client/admin/app/${name}`));
 export function adminStylesOnly(changes) {
   return changes.length > 0 && changes.every(({ path, before, after, status }) =>
     status === 'M' && before === '100644' && after === '100644' && ADMIN_STYLES.has(path));
@@ -127,10 +127,10 @@ export function migrationReadinessRequired(changes) {
   return !changes.every(({path, before, after, status}) =>
     /^[AMD]$/.test(status) && [before, after].every(mode => ['000000', '100644'].includes(mode)) &&
     !path.includes('\\') && !path.split('/').some(part => ['', '.', '..'].includes(part)) &&
-    (/^(?:test\/|apps\/studio\/test\/)/.test(path)
+    (/^(?:test\/|apps\/admin\/test\/)/.test(path)
       || documentationOnly([{path, before, after, status}])
       || !migrationSensitivePath(path)
-        && (/^(?:apps\/studio\/components\/|apps\/web\/components\/|apps\/studio\/client\/)/.test(path)
+        && (/^(?:apps\/admin\/components\/|apps\/web\/components\/|apps\/admin\/client\/)/.test(path)
           || /\.(?:css|scss|png|jpg|jpeg|svg|webp)$/.test(path)))
   );
 }
@@ -147,13 +147,13 @@ export function movingWorkerRequired(changes) {
     || path === '.github/workflows/moving-gpu-build.yml');
 }
 
-// Browser client code: the game's static client, Studio/Admin SPA and shared Studio components,
-// plus Studio's manifest and lockfile, which hold the Admin/lobby client's dependencies.
+// Browser client code: the game's static client, the Admin SPA and Admin's shared components,
+// plus Admin's manifest and lockfile (apps/admin), which hold the Admin/lobby client's dependencies.
 // A ready full-scope or Admin stylesheet PR that changes any of these requires Chrome;
 // any other ready full-scope PR keeps it advisory. Deletions count (--no-renames), and
 // uncertain input stays strict.
-export const BROWSER_CLIENT_PREFIXES = Object.freeze(['services/game/public/', 'apps/studio/client/', 'apps/studio/components/']);
-export const BROWSER_CLIENT_FILES = Object.freeze(['apps/studio/package.json', 'apps/studio/package-lock.json']);
+export const BROWSER_CLIENT_PREFIXES = Object.freeze(['services/game/public/', 'apps/admin/client/', 'apps/admin/components/']);
+export const BROWSER_CLIENT_FILES = Object.freeze(['apps/admin/package.json', 'apps/admin/package-lock.json']);
 
 export function browserAcceptanceRequired(changes) {
   return !changes.length || changes.some(({path}) =>

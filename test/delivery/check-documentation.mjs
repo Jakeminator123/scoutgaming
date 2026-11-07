@@ -20,8 +20,8 @@ function check(source, targets = {}) {
 }
 
 test('link audit includes functional guides without granting CI or merge exemptions', () => {
-  const files = ['GEMINI.md', '.github/copilot-instructions.md', '.windsurf/rules/scoutgaming.md', 'apps/studio/components/partner/README.md',
-    'test/README.md', 'apps/studio/test/README.md', 'tools/system-map/README.md'];
+  const files = ['GEMINI.md', '.github/copilot-instructions.md', '.windsurf/rules/scoutgaming.md', 'apps/admin/components/partner/README.md',
+    'test/README.md', 'apps/admin/test/README.md', 'tools/system-map/README.md'];
   const errors = checkDocumentation({ files, read: () => '[missing](missing.md)' });
   assert.deepEqual(errors.map(error => error.file), files);
   for (const path of files) assert.equal(isDocumentationPath(path), true, 'reviewed prose keeps its documentation classification');

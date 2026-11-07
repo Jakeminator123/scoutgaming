@@ -31,10 +31,10 @@ jobs:
           sparse-checkout: |
             tools
             inbox/people.json
-            apps/studio/package.json
+            apps/admin/package.json
       - uses: actions/setup-node@v7
         with:
-          node-version-file: apps/studio/package.json
+          node-version-file: apps/admin/package.json
       - name: Refuse other people's branches and other authors
         env:
           HEAD_REF: ${{ github.event.pull_request.head.ref }}

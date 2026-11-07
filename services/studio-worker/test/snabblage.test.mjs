@@ -191,7 +191,7 @@ test('omgor redoes named clips of an existing dealer: only omgor takes klipp, th
   assert.deepEqual(rows.map(r => [r.klipp, r.ovre, r.forvantat]), [['grundloop', 200, 200], ['pos5', 58, 56], ['pos6', 58, 56]]);
 });
 
-// Hela blocket (Empa 2026-11-07): block:block_01 … block:block_05 i kontraktet, i workern och på /skapa/snabb (facken under
+// Hela blocket (Empa 2026-11-07): block:block_01 … block:block_05 i kontraktet, i workern och på /studio/snabb (facken under
 // Giv och kort), till blockets pris (kostnad.mjs BLOCK); samma pris och namn på sidan som i workern.
 test('omgor takes a whole block (block:block_03) in the contract, the worker and the page, at the block price', async () => {
   const { OMGOR_KLIPP, omgorKostnad } = await import('../pipelines/snabblage/lib/dealer.mjs');

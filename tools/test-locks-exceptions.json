@@ -10,7 +10,7 @@
     "reason": "Förhandlingsprovet för capability-huvudet: varje version måste ge exakt sitt kontrakt. Versionsnumren är beteendet."
   },
   {
-    "path": "apps/studio/test/presentation/presentation-runtime-readiness.test.mjs",
+    "path": "apps/admin/test/presentation/presentation-runtime-readiness.test.mjs",
     "categories": ["version-gate"],
     "reason": "Readiness-provet kontrollerar att varje skrivväg kräver sin lägsta motorversion före SQL-skrivning. Grindens nummer är det prövade beteendet; höjs kravet ändras provet med koden."
   },

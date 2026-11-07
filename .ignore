@@ -25,4 +25,4 @@
 
 # Active import manifest, compact JSON on one line. Search noise only, not a code lock.
 # Open it explicitly when tracing dealer-import-sources.mjs or changing the import.
-/apps/studio/lib/dealers/dealer-import-kevin-source-paow.json
+/apps/admin/lib/dealers/dealer-import-kevin-source-paow.json

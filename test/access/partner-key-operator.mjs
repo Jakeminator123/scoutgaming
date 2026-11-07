@@ -13,11 +13,11 @@ import { launchGameStart } from '../../services/game/http/game-start.mjs';
 import { keyOperator, claimedOperator, partnerLaunchOperator, partnerRoomRefusal, partnerRefusalHtml,
   PARTNER_ROOM_REFUSALS } from '../../services/game/access/partner-operator.mjs';
 import { createOperatorStore } from '../../packages/operators/server/operator-store.mjs';
-import { createStudioAdminAccounts } from '../../apps/studio/lib/studio-admin-accounts.mjs';
-import { createStudioAdminData } from '../../apps/studio/lib/studio-admin-data.mjs';
-import { readPartnerApiKeys } from '../../apps/studio/lib/partner-api-keys.mjs';
-import { approvedPartnerLaunchUrl } from '../../apps/studio/lib/partner-launch-url.mjs';
-import { demoLaunchLink } from '../../apps/studio/client/admin/lib/demo-builder.mjs';
+import { createStudioAdminAccounts } from '../../apps/admin/lib/studio-admin-accounts.mjs';
+import { createStudioAdminData } from '../../apps/admin/lib/studio-admin-data.mjs';
+import { readPartnerApiKeys } from '../../apps/admin/lib/partner-api-keys.mjs';
+import { approvedPartnerLaunchUrl } from '../../apps/admin/lib/partner-launch-url.mjs';
+import { demoLaunchLink } from '../../apps/admin/client/admin/lib/demo-builder.mjs';
 
 const scope = Object.freeze({ environment: 'partner-key-test', workspaceId: 'isolated' });
 const origin = 'https://game.example.invalid';
@@ -123,7 +123,7 @@ test('without 012: launches, sessions and bindings are unchanged and name no com
   assert.equal(await h.count('player_sessions'), sessions);
   // Studio creates no key before 012, so the table stays empty for it.
   const accounts = createStudioAdminAccounts({ boDb: h.store.boDb, gameDb: h.store.db, scope });
-  const create = accounts.handlers.get('POST /studio/api/admin/apikeys/create');
+  const create = accounts.handlers.get('POST /admin-app/api/admin/apikeys/create');
   await assert.rejects(create({ body: { name: 'Partner', operatorId: 'north' }, scope, actor: { user: 'operator', role: 'admin' }, endpoint: { action: 'apikeys/create' } }),
     { code: 'partner_key_operator_schema_pending', statusCode: 503 });
   assert.equal(Number((await h.store.pool.query('SELECT count(*) AS n FROM croupier_auth.api_keys')).rows[0].n), 1, 'only the fixture key');
@@ -132,7 +132,7 @@ test('without 012: launches, sessions and bindings are unchanged and name no com
 test('with 012: Studio binds a new key to an active company; launch claims, address and bindings carry it', async t => {
   const h = await setup(t, { bound: true });
   const accounts = createStudioAdminAccounts({ boDb: h.store.boDb, gameDb: h.store.db, scope });
-  const create = body => accounts.handlers.get('POST /studio/api/admin/apikeys/create')({ body, scope, actor: { user: 'operator', role: 'admin' }, endpoint: { action: 'apikeys/create' } });
+  const create = body => accounts.handlers.get('POST /admin-app/api/admin/apikeys/create')({ body, scope, actor: { user: 'operator', role: 'admin' }, endpoint: { action: 'apikeys/create' } });
   for (const operatorId of ['missing', 'paused']) await assert.rejects(create({ name: 'Partner', operatorId }), { code: 'partner_key_operator_invalid', statusCode: 422 });
   const created = (await create({ name: 'Partner North', scopes: ['launch', 'play'], operatorId: 'north' })).key;
   assert.deepEqual((await h.store.pool.query('SELECT id,operator_id FROM croupier_auth.api_keys')).rows, [{ id: created.id, operator_id: 'north' }]);
@@ -195,9 +195,9 @@ test('the shared-table command binding reads the key company with real SQL, with
 const admin = { user: 'operator', role: 'admin' };
 const adminData = h => createStudioAdminData({ db: h.store.db, boDb: h.store.boDb, scope,
   repository: { readDocument: async () => null, saveDocument: async () => assert.fail('no document write') } });
-const listKeys = h => adminData(h).handlers.get('GET /studio/api/admin/apikeys')({ scope, actor: admin, endpoint: { action: 'apikeys' } });
+const listKeys = h => adminData(h).handlers.get('GET /admin-app/api/admin/apikeys')({ scope, actor: admin, endpoint: { action: 'apikeys' } });
 const createKey = (h, body) => createStudioAdminAccounts({ boDb: h.store.boDb, gameDb: h.store.db, scope }).handlers
-  .get('POST /studio/api/admin/apikeys/create')({ body, scope, actor: admin, endpoint: { action: 'apikeys/create' } });
+  .get('POST /admin-app/api/admin/apikeys/create')({ body, scope, actor: admin, endpoint: { action: 'apikeys/create' } });
 const partnerKeys = (h, operatorId) => readPartnerApiKeys({ query: (text, values) => h.store.pool.query(text, values), operatorId });
 const secretsOf = async h => (await h.store.pool.query('SELECT key, secret FROM croupier_auth.api_keys')).rows.flatMap(row => [row.key, row.secret]);
 

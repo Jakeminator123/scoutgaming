@@ -130,8 +130,8 @@ test('every tool output shape becomes the same warning records', () => {
   // A strict run that exits 1 with an object in the wrong shape reported, but not readably: unreadable, not crashed.
   assert.equal(unread(warnings, '{"errors":[]}', 1).unreadable, true);
   assert.equal(unread({ id: 'environments', format: 'auto', expects: { schemaVersion: 1, lists: ['warnings', 'environments'] } }, '{"schemaVersion":1,"warnings":[],"environments":[],"branches":[]}').unreadable, false);
-  assert.equal(normalizeFindings({ id: 'env', format: 'lines' }, { status: 1, stdout: '', stderr: 'Environment check requires the locked Studio dependencies: npm --prefix apps/studio ci\n' }).crashed, true);
-  assert.equal(normalizeFindings({ id: 'env', format: 'lines' }, { status: 1, stdout: '', stderr: 'studio: NEW_KEY is read in apps/studio/x.mjs but missing from registry\n' }).crashed, false);
+  assert.equal(normalizeFindings({ id: 'env', format: 'lines' }, { status: 1, stdout: '', stderr: 'Environment check requires the locked Studio dependencies: npm --prefix apps/admin ci\n' }).crashed, true);
+  assert.equal(normalizeFindings({ id: 'env', format: 'lines' }, { status: 1, stdout: '', stderr: 'studio: NEW_KEY is read in apps/admin/x.mjs but missing from registry\n' }).crashed, false);
   assert.equal(looksLikeCrash('', 'Orphan JavaScript/TypeScript tests:\ntest/new.mjs\n'), false);
   assert.equal(looksLikeCrash('', 'Error: Cannot inspect test registrations in index: fatal\n'), true);
 });

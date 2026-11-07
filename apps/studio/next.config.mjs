@@ -1,53 +1,64 @@
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { STUDIO_BASE_PATH } from './lib/base-path.mjs';
 
 const root = dirname(fileURLToPath(import.meta.url));
-// Next traces app entries as /app/<route>; retain the documented route keys too.
-const appTraceRoutes = entries => Object.fromEntries(Object.entries(entries)
-  .flatMap(([route, files]) => [[route, files], [`/app${route}`, files]]));
-// Studio is always mounted under /studio on the public origin; no variable selects
-// it (docs/operations/ENVIRONMENT-VARIABLES.md, fixed values). The browser reads the same value.
-const STUDIO_BASE_PATH = '/studio';
+
+// Studio under den fasta basePath /studio: lokalt på 127.0.0.1:64690/studio och på www.scoutgaming.tech/studio
+// (vercel.json, tjänsten studio). Ingen variabel väljer vägen. Importerar produktens moduler
+// (packages/presentation, packages/studio-access) utan att kopiera dem, därför externalDir och
+// spårningsroten i repots rot.
+
+// Studios egna adresser under basePath i dag. Nya sidor och Nexts metadatafiler (robots, icon, opengraph-image)
+// hör till Studio utan att stå här: bara de kända gamla Admin-vägarna nedan leds vidare.
+export const STUDIO_OWN_PATHS = Object.freeze(['snabb', 'scen', 'api/media', '_next', 'favicon.ico']);
+// Admins vägar under /studio till 2026-11-07, då /studio var Admins tekniska basväg (docs/operations/CLOUD-DELIVERY.md,
+// Admins adresser): sidorna, inloggningen, de gamla verktygens dokument och den publika filen. En ändlig, känd mängd;
+// API:t (api utom Studios api/media) läggs till i mönstret. På Vercel når /studio/api/… aldrig Studio (vercel.json
+// skickar det till Admin); lokalt leds det hit.
+export const RETIRED_ADMIN_PATHS = Object.freeze(['admin', 'partner', 'lobby', 'control', 'login', 'set-password', 'administration',
+  'activity', 'guide', 'lissabon', 'probe', 'tree', 'videos', 'zones', 'events', 'compositions', 'rehearsal', 'preview', 'openclaw',
+  'operator-chat', 'clips', 'replies', 'ops', 'assistant-widget.js']);
+const RETIRED_ADMIN_PATH = `${STUDIO_BASE_PATH}/:path((?:${RETIRED_ADMIN_PATHS.map(path => path.replaceAll('.', '\\.')).join('|')})(?:/.*)?|api(?:/(?!media(?:/|$)).*)?)`;
+
 export default {
-  // Hindra `next dev` från att skriva AGENTS.md i appen; Next 16-guiden: se appens README.md.
-  agentRules: false,
   basePath: STUDIO_BASE_PATH,
-  env: { NEXT_PUBLIC_LAB_BASE_PATH: STUDIO_BASE_PATH },
-  distDir: process.env.CROUPIER_LAB_DIST_DIR || '.next',
-  typescript: { tsconfigPath: process.env.CROUPIER_LAB_TSCONFIG || 'tsconfig.json' },
-  poweredByHeader: false,
   reactStrictMode: true,
+  poweredByHeader: false,
+  devIndicators: false,
+  // Repots regler finns bara i AGENTS.md i roten; next dev ska inte skriva en egen kopia här.
+  agentRules: false,
   outputFileTracingRoot: resolve(root, '../..'),
-  // Production obtains credentials/state from scoped env and Neon. Private
-  // local config, QA evidence and old writable state must never be bundled.
-  outputFileTracingExcludes: { '/*': ['../../.env*', './.env*', '../../open-claw/lab/data/**', '../../services/openclaw/lab/data/**',
-    '../../.croupier-inbox/**', '../../arkiv/**', '../../media/dealers/**',
-    '../../media/layout.json', '../../media/blob-index.json', '../../media/catalog/**'] },
-  outputFileTracingIncludes: appTraceRoutes({
-    ...Object.fromEntries(['/api/replies/**', '/api/layer-assets/**', '/', '/administration', '/partner/[[...path]]', '/partner/login', '/partner/set-password', '/api/partner-preview', '/api/partner/[...action]', '/admin/login', '/admin/set-password', '/admin', '/admin/**', '/api/assistant', '/api/openclaw/admin', '/api/admin/**', '/api/auth/**', '/api/project', '/api/videos/**', '/api/forge/**', '/api/dealers/**', '/api/jobs/**', '/api/zones/reference']
-      .map(route => [route, ['../../ops/neon-game/product-schema.sql', '../../ops/neon-studio/*.sql',
-        // This worker runs as an unbundled Node module. Trace its runtime imports
-        // explicitly, including Sharp's native binaries and transitive helpers.
-        // Lobbymedia inspects its stored files in the dealer routes, after a save in the project route, and in the
-        // snabb import (/api/jobs/<id>/import, apps/studio/lib/dealers/snabb-import.mjs).
-        ...(['/api/layer-assets/**','/api/videos/**','/api/forge/**','/api/dealers/**','/api/project','/api/jobs/**'].includes(route)?['./lib/layer-media-inspection-worker.mjs','./lib/mp4-media-timing.mjs',
-          '../../packages/presentation/contracts/background-audio.mjs',
-          './node_modules/mediabunny/package.json','./node_modules/mediabunny/dist/modules/**/*.js',
-          './node_modules/sharp/package.json','./node_modules/sharp/dist/**/*',
-          './node_modules/@img/**/*','./node_modules/detect-libc/**/*','./node_modules/semver/**/*']:[])]])),
-    '/preview/[...path]': ['./preview-build/**/*'],
-    // Rutten bär den interna lobbyn, assistentens chattimport (admin/chat-import.js) och typsnitten.
-    '/admin/[...path]': ['./design-preview-build/lobby/**/*', './design-preview-build/admin/**/*', './design-preview-build/fonts/**/*'],
-    '/lobby/[[...path]]': ['./design-preview-build/public-lobby/**/*', './design-preview-build/fonts/**/*'],
-  }),
-  // Ett importfel ska fälla bygget. Som varning blev det en odefinierad komponent i produktion.
-  webpack: config => {
-    config.module.parser = { ...config.module.parser, javascript: { ...config.module.parser?.javascript, exportsPresence: 'error' } };
-    return config;
+  // Media, körningar och lokala sökvägar följer aldrig med ett bygge.
+  outputFileTracingExcludes: { '/*': ['./workspace/**', './studio.local.json', '../../.env*', './.env*'] },
+  // package.json låter lib/platform.mjs studioRoot hitta appmappen i Vercels funktion.
+  outputFileTracingIncludes: { '/*': ['./package.json'] },
+  // Alla omdirigeringar är tillfälliga (307) och stannar på samma ursprung; basePath: false eftersom källorna
+  // ligger utanför eller spelar på basePath. Nexts omdirigeringar körs före proxy.ts, så gamla Admin-adresser
+  // leder vidare utan Studios sessionskrav.
+  async redirects() {
+    return [
+      // Lokalt leder roten till /studio. På Vercel når / aldrig den här tjänsten (vercel.json skickar den till web).
+      ...(process.env.VERCEL ? [] : [{ source: '/', destination: STUDIO_BASE_PATH, basePath: false, permanent: false }]),
+      // Den gamla adressen /skapa leder hit tills vidare; vercel.json skickar /skapa/* till den här tjänsten.
+      { source: '/skapa', destination: STUDIO_BASE_PATH, basePath: false, permanent: false },
+      { source: '/skapa/:path*', destination: `${STUDIO_BASE_PATH}/:path*`, basePath: false, permanent: false },
+      // Admins gamla vägar under /studio (RETIRED_ADMIN_PATHS): gamla bokmärken och en spelmotor som ännu inte
+      // deployats om leder till Admins montering /admin-app med samma metod och body (307).
+      { source: RETIRED_ADMIN_PATH, destination: '/admin-app/:path', basePath: false, permanent: false },
+      // Den manuella studions adresser (Scen, Katalog, Generera, Exportera video, stolens editor) är borttagna;
+      // gamla bokmärken leder till startsidan /studio (307) i stället för en tom 404. /scen?export=1 är
+      // exportläget som snabblägets lokala steg öppnar och leds aldrig om lokalt; på Vercel finns det inte,
+      // så där leder hela /scen till /studio.
+      { source: `${STUDIO_BASE_PATH}/:old(katalog|generera|export)/:rest*`, destination: STUDIO_BASE_PATH, basePath: false, permanent: false },
+      { source: `${STUDIO_BASE_PATH}/scen/stol/:rest*`, destination: STUDIO_BASE_PATH, basePath: false, permanent: false },
+      process.env.VERCEL
+        ? { source: `${STUDIO_BASE_PATH}/scen`, destination: STUDIO_BASE_PATH, basePath: false, permanent: false }
+        : { source: `${STUDIO_BASE_PATH}/scen`, missing: [{ type: 'query', key: 'export', value: '1' }], destination: STUDIO_BASE_PATH, basePath: false, permanent: false },
+    ];
   },
   experimental: {
     externalDir: true,
-    // Limit local Windows build workers; retain deployment/CI defaults.
     ...(process.platform === 'win32' && !process.env.CI ? { cpus: 4 } : {}),
   },
 };

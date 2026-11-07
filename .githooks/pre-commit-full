@@ -32,26 +32,26 @@ run_node_tests() {
 }
 # Exact equivalent of the frontend package's non-incremental typecheck.
 run_check studio-a frontend-typecheck 180 node apps/web/node_modules/typescript/bin/tsc --project apps/web/tsconfig.json --noEmit --incremental false
-# Studio's own tests in two halves by apps/studio/test subfolder, balanced by measured time per folder
-# (heaviest: media and operators in a; rooms, dealers and ai in b). Together they are exactly "apps/studio/test/**/*.test.mjs" "apps/studio/components/**/*.test.mjs";
+# Studio's own tests in two halves by apps/admin/test subfolder, balanced by measured time per folder
+# (heaviest: media and operators in a; rooms, dealers and ai in b). Together they are exactly "apps/admin/test/**/*.test.mjs" "apps/admin/components/**/*.test.mjs";
 # test/delivery/regression-group.mjs fails when a test folder is missing from both or listed twice.
-run_node_tests studio-a studio-tests-a "apps/studio/test/delivery/**/*.test.mjs" "apps/studio/test/jobs/**/*.test.mjs" "apps/studio/test/media/**/*.test.mjs" "apps/studio/test/navigation/**/*.test.mjs" "apps/studio/test/operators/**/*.test.mjs" "apps/studio/test/presentation/**/*.test.mjs" "apps/studio/test/storage/**/*.test.mjs"
-run_node_tests studio-b studio-tests-b "apps/studio/test/access/**/*.test.mjs" "apps/studio/test/admin/**/*.test.mjs" "apps/studio/test/ai/**/*.test.mjs" "apps/studio/test/composition/**/*.test.mjs" "apps/studio/test/dealers/**/*.test.mjs" "apps/studio/test/rooms/**/*.test.mjs" "apps/studio/components/**/*.test.mjs"
+run_node_tests studio-a studio-tests-a "apps/admin/test/delivery/**/*.test.mjs" "apps/admin/test/jobs/**/*.test.mjs" "apps/admin/test/media/**/*.test.mjs" "apps/admin/test/navigation/**/*.test.mjs" "apps/admin/test/operators/**/*.test.mjs" "apps/admin/test/presentation/**/*.test.mjs" "apps/admin/test/storage/**/*.test.mjs"
+run_node_tests studio-b studio-tests-b "apps/admin/test/access/**/*.test.mjs" "apps/admin/test/admin/**/*.test.mjs" "apps/admin/test/ai/**/*.test.mjs" "apps/admin/test/composition/**/*.test.mjs" "apps/admin/test/dealers/**/*.test.mjs" "apps/admin/test/rooms/**/*.test.mjs" "apps/admin/components/**/*.test.mjs"
 run_node_tests studio-b admin-theme test/presentation/theme/admin-tailwind.mjs test/presentation/theme/ui-tokens.mjs
 run_node_tests admin dealer-clip-guide test/media/dealer-clip-guide.mjs
-run_node_tests admin studio-jobs-client apps/studio/client/admin/lib/jobs.test.mjs
-run_node_tests admin dealer-persona-profile apps/studio/client/admin/lib/dealers/dealer-persona-profile.test.mjs
-run_node_tests admin saved-scene-preview apps/studio/client/admin/lib/scenes/scene-preview-media.test.mjs apps/studio/client/admin/lib/ai-proposal-preview.test.mjs
-run_node_tests admin moving-drift-ui apps/studio/client/admin/lib/moving-drift-ui.test.mjs
-run_node_tests admin catalog apps/studio/client/lobby/lib/catalog.test.mjs apps/studio/client/lobby/components/lobby-provider.test.mjs apps/studio/client/admin/lib/connected-studio.test.mjs apps/studio/client/admin/lib/studio-composition-panel.test.mjs apps/studio/client/admin/lib/studio-layout.test.mjs apps/studio/client/admin/lib/roulette/roulette-clip-map.test.mjs apps/studio/client/admin/lib/studio-policy.test.mjs apps/studio/client/admin/lib/studio-lifecycle.test.mjs apps/studio/client/admin/lib/studio-speech.test.mjs test/operators/public-lobby.mjs
-run_node_tests admin dealer-import apps/studio/client/admin/lib/dealers/dealer-import.test.mjs apps/studio/client/admin/lib/dealers/clip-intake.test.mjs
+run_node_tests admin studio-jobs-client apps/admin/client/admin/lib/jobs.test.mjs
+run_node_tests admin dealer-persona-profile apps/admin/client/admin/lib/dealers/dealer-persona-profile.test.mjs
+run_node_tests admin saved-scene-preview apps/admin/client/admin/lib/scenes/scene-preview-media.test.mjs apps/admin/client/admin/lib/ai-proposal-preview.test.mjs
+run_node_tests admin moving-drift-ui apps/admin/client/admin/lib/moving-drift-ui.test.mjs
+run_node_tests admin catalog apps/admin/client/lobby/lib/catalog.test.mjs apps/admin/client/lobby/components/lobby-provider.test.mjs apps/admin/client/admin/lib/connected-studio.test.mjs apps/admin/client/admin/lib/studio-composition-panel.test.mjs apps/admin/client/admin/lib/studio-layout.test.mjs apps/admin/client/admin/lib/roulette/roulette-clip-map.test.mjs apps/admin/client/admin/lib/studio-policy.test.mjs apps/admin/client/admin/lib/studio-lifecycle.test.mjs apps/admin/client/admin/lib/studio-speech.test.mjs test/operators/public-lobby.mjs
+run_node_tests admin dealer-import apps/admin/client/admin/lib/dealers/dealer-import.test.mjs apps/admin/client/admin/lib/dealers/clip-intake.test.mjs
 run_node_tests admin room-environment test/rooms/room-environment.mjs
-run_node_tests admin economy-journal apps/studio/client/admin/lib/economy-journal.test.mjs
-run_node_tests admin admin-routing apps/studio/client/runtime/admin-routing.test.mjs apps/studio/client/runtime/navigation.test.mjs
-run_node_tests admin resource-lifecycle apps/studio/client/admin/lib/studio-resource-lifecycle.test.mjs apps/studio/client/admin/lib/service-navigation.test.mjs
-run_node_tests admin dealer-directory apps/studio/client/admin/lib/dealers/dealer-directory.test.mjs apps/studio/client/admin/lib/dealers/dealer-chat-import.test.mjs apps/studio/client/admin/lib/confirm-dialog.test.mjs apps/studio/client/admin/lib/deletion.test.mjs
-run_node_tests admin room-release apps/studio/client/admin/lib/room-release.test.mjs apps/studio/client/admin/lib/media-timing.test.mjs apps/studio/client/admin/lib/clip-fit.test.mjs apps/studio/client/admin/lib/lobby-media.test.mjs apps/studio/client/admin/lib/room-quick-create.test.mjs apps/studio/client/admin/lib/blocker-view.test.mjs
-run_node_tests admin environment apps/studio/client/admin/lib/scenes/scenes-page.test.mjs apps/studio/client/admin/lib/scenes/v3-environments.test.mjs apps/studio/client/admin/lib/scenes/table-standard-view.test.mjs
+run_node_tests admin economy-journal apps/admin/client/admin/lib/economy-journal.test.mjs
+run_node_tests admin admin-routing apps/admin/client/runtime/admin-routing.test.mjs apps/admin/client/runtime/navigation.test.mjs
+run_node_tests admin resource-lifecycle apps/admin/client/admin/lib/studio-resource-lifecycle.test.mjs apps/admin/client/admin/lib/service-navigation.test.mjs
+run_node_tests admin dealer-directory apps/admin/client/admin/lib/dealers/dealer-directory.test.mjs apps/admin/client/admin/lib/dealers/dealer-chat-import.test.mjs apps/admin/client/admin/lib/confirm-dialog.test.mjs apps/admin/client/admin/lib/deletion.test.mjs
+run_node_tests admin room-release apps/admin/client/admin/lib/room-release.test.mjs apps/admin/client/admin/lib/media-timing.test.mjs apps/admin/client/admin/lib/clip-fit.test.mjs apps/admin/client/admin/lib/lobby-media.test.mjs apps/admin/client/admin/lib/room-quick-create.test.mjs apps/admin/client/admin/lib/blocker-view.test.mjs
+run_node_tests admin environment apps/admin/client/admin/lib/scenes/scenes-page.test.mjs apps/admin/client/admin/lib/scenes/v3-environments.test.mjs apps/admin/client/admin/lib/scenes/table-standard-view.test.mjs
 # The prerequisite changes job owns these tests in CI; local all still runs them.
 run_node_tests repository repo-limits test/delivery/check-repo-limits.mjs
 run_check contracts documentation-links 60 node tools/check-documentation.mjs
@@ -103,9 +103,9 @@ run_node_tests presentation moving-speech-bank test/speech/moving/moving-speech-
 run_node_tests presentation moving-speech-deal test/speech/moving/moving-speech-deal-plan.mjs test/speech/moving/moving-speech-idle-plan.mjs test/speech/moving/moving-speech-source-frames.mjs test/speech/moving/moving-speech-deal-integration.mjs
 run_node_tests presentation presentation-layers test/presentation/layout/presentation-layers.mjs test/rooms/presentation-rooms.mjs test/media/layer-asset-store.mjs test/media/layer-media-inspection.mjs test/media/background-audio.mjs test/presentation/layout/composition-runtime.mjs test/presentation/layout/dealer-source-fit.mjs test/presentation/layout/clip-fit-measure.mjs test/media/clip-fit-measurement.mjs test/presentation/runtime/registered-idle.mjs test/media/lobby-media-derivation.mjs
 run_node_tests presentation card-view test/presentation/layout/card-view.mjs test/presentation/layout/background-playback-policy.mjs test/presentation/layout/background-playback.mjs test/presentation/layout/background-experience.mjs test/presentation/layout/background-pan.mjs test/presentation/runtime/background-zones.mjs test/presentation/layout/game-overlay-layout.mjs test/presentation/layout/composition-anchors.mjs test/presentation/layout/scene-layout-publication.mjs
-# /skapa (apps/video-studio/README.md): Ny dealer, exportläget och snabblägets bibliotek; prov som kräver ffmpeg eller Chrome hoppar över utan studio.local.json.
-run_node_tests presentation video-studio "apps/video-studio/test/*.test.mjs"
-run_check presentation video-studio-typecheck 180 node apps/video-studio/node_modules/typescript/bin/tsc --project apps/video-studio/tsconfig.json --noEmit --incremental false
+# Studio, skapandeytan på /studio (apps/studio/README.md): Ny dealer, exportläget och snabblägets bibliotek; prov som kräver ffmpeg eller Chrome hoppar över utan studio.local.json.
+run_node_tests presentation studio "apps/studio/test/*.test.mjs"
+run_check presentation studio-typecheck 180 node apps/studio/node_modules/typescript/bin/tsc --project apps/studio/tsconfig.json --noEmit --incremental false
 run_node_tests presentation studio-preview test/presentation/preview/studio-preview.mjs test/presentation/preview/studio-preview-client.mjs test/presentation/preview/preview-table.mjs test/presentation/preview/studio-clip-fit.mjs test/presentation/preview/studio-lobby-media.mjs
 run_node_tests access game-lanes test/access/game-lanes.mjs test/access/game-entry-contract.mjs test/access/game-entry-partner.mjs test/access/partner-key-operator.mjs test/access/game-entry-operator.mjs test/rooms/v3-room-dealer-choices.mjs test/access/player-choices.mjs test/operators/operator-package-reader.mjs test/operators/public-operators.mjs test/operators/public-operator-rooms.mjs test/access/public-layer-assets.mjs test/operators/public-operator-preview.mjs test/access/player-profile-api.mjs apps/web/test/game-entry.mjs apps/web/test/player-profile.mjs
 run_node_tests access moving-speech-cloud-config test/delivery/cloud-config.mjs

@@ -46,7 +46,7 @@ Regressionsfixturen `regression.json` behåller historiska v1-bytehashar. `reser
 | Fryst spelbord, speltyp och bolag | [presentation-room.mjs](../../../packages/presentation/contracts/presentation-room.mjs) |
 | Klippurval, vila och skobyten | [packages/presentation/runtime](../../../packages/presentation/runtime/) |
 | Kortlagrets layout | [card-presentation](../../../services/game/public/card-presentation/README.md) |
-| Forge-mål och geometriprofil | [dealer-forge-catalog.mjs](../../../apps/studio/lib/dealers/dealer-forge-catalog.mjs) |
+| Forge-mål och geometriprofil | [dealer-forge-catalog.mjs](../../../apps/admin/lib/dealers/dealer-forge-catalog.mjs) |
 
 ## Kommandon och spelbord
 

@@ -116,8 +116,8 @@
   --sg-overlay: rgba(10, 11, 13, 0.4);
 }
 
-/* Tillvalstemat skapa: videostudions mörkgröna lounge med mässing (studions --vs-* i
-   apps/video-studio/scene/studio.css). Ett mörkt läge som standardläget: sidan, kort och sidomenyn är
+/* Tillvalstemat skapa (klassens namn är ytans gamla): Studios mörkgröna lounge med mässing (Studios --vs-* i
+   apps/studio/scene/studio.css). Ett mörkt läge som standardläget: sidan, kort och sidomenyn är
    studions tre panelnivåer, mässing ersätter lime som fyllning och som text i mörka ytor, och den ljusa
    mässingen är markering, fokus och accenttext. Tokens utan motsvarighet i studion (skugga, toning
    bakom dialoger, typsnitt) har inga värden här och är standardlägets. <html> bär också klassen

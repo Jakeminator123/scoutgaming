@@ -11,7 +11,7 @@ import { frozenPlaybackProject } from '../../../packages/presentation/contracts/
 import { presentationCapabilitiesForVersion } from '../../../packages/presentation/capability-contract.mjs';
 import { resolveNativeRoomGameMaterial } from '../../../packages/presentation/server/native-room-game-material.mjs';
 import { nativeRoomMaterialFixture } from '../../fixtures/native-room-game-material.mjs';
-import { lifecycleProject } from '../../../apps/studio/lib/dealers/dealer-lifecycle.mjs';
+import { lifecycleProject } from '../../../apps/admin/lib/dealers/dealer-lifecycle.mjs';
 
 // Dealer kommer in / går ut (capability v46): two whole-scene slots on the dealer's transition.scene line.
 // Synthetic records only; nothing here is a visual acceptance of any clip.

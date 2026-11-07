@@ -379,6 +379,7 @@ function secretFromFiles(name) {
 }
 const BO_URL = process.env.BO_URL ?? 'https://backoffice.bettalotto.se';
 const BO_ORIGIN = new URL(BO_URL);
+// Old backoffice returnTo values passed through unchanged; Admin's login (studioLoginReturnTo) maps them.
 const LEGACY_STUDIO_RETURNS = new Set(['/studio', '/studio/administration', '/control', '/control/administration']);
 const LEGACY_STUDIO_TOKEN = /^[A-Za-z0-9_-]{32,128}$/;
 function legacyBackofficeRedirect(req, pathname) {

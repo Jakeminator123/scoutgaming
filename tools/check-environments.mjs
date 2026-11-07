@@ -5,7 +5,7 @@
 // read as the readiness role, environment variable names per service against
 // docs/environment-variables.json (names an image's Dockerfile sets with ENV count as present), the
 // Blob store connected to the right project, every path of media/blob-index.json in the
-// environment's store, what the store holds per role under croupier/media/ (and the video studio's drafts
+// environment's store, what the store holds per role under croupier/media/ (and Studio's drafts
 // under croupier/skapa/ as their own entry), and domain → project →
 // branch. Once per run, every store of the Vercel team (blob and integration rows) is listed with size,
 // object count and connected projects and compared with the manifest: a blob store no environment owns
@@ -61,7 +61,7 @@ const BLOB_PAGES = 100;
 // its own name after these, and an object outside the prefix is outside the contract. The test checks that
 // the contract accepts a path in every role listed here.
 export const MEDIA_PREFIX = 'croupier/media/';
-// The video studio (apps/video-studio, /skapa) keeps its tool drafts under its own prefix
+// Studio (apps/studio, /studio) keeps its tool drafts under its own prefix, which keeps the surface's old name
 // (docs/storage/BLOB-NEON.md#sökvägar-i-blob): media by sha256, the media index, saved coordinate files
 // and the Runway journal. They are not product media (validatePrivateMedia refuses them), so they are
 // counted as their own entry, never as outside the contract and never under a media role.
@@ -284,7 +284,7 @@ export const emptyTally = () => ({ objects: 0, bytes: 0, roles: buckets(), deale
 const bump = (bucket, size) => { bucket.objects += 1; bucket.bytes += size; return bucket; };
 
 // Counts one page of a listing into the tally: objects and bytes in all, per role under croupier/media/,
-// per dealer folder under dealers/, the video studio's drafts under croupier/skapa/, and outside the
+// per dealer folder under dealers/, Studio's drafts under croupier/skapa/, and outside the
 // contract with at most three plain example paths. Only pathname and size are read; the rows' URLs are
 // never kept.
 export function tallyBlobObjects(blobs, tally = emptyTally()) {
@@ -549,7 +549,7 @@ export async function checkEnvironment(environment, { registry, team, deps, blob
   }
 
   // 4b. What the store holds: every object is listed page by page with the same token (pathname and size
-  // only; no URL is kept) and counted per role under croupier/media/, per dealer, the video studio's
+  // only; no URL is kept) and counted per role under croupier/media/, per dealer, Studio's
   // drafts under croupier/skapa/ and outside the contract.
   // A token of another store is skipped here; blob-paths already warns about it.
   if (!blobToken) skip('blob-contents', `${absent(tokenName)}; innehållet i ${environment.blob.store} räknas inte`);
@@ -573,7 +573,7 @@ export async function checkEnvironment(environment, { registry, team, deps, blob
     else if (cursor) warn('blob-contents', `${environment.blob.store}: fler än ${BLOB_PAGES * BLOB_PAGE} objekt; räkningen avbröts och rapporteras inte`);
     else {
       observed.blob = { ...observed.blob, objects: tally.objects, bytes: tally.bytes, roles: orderedRoles(tally.roles), dealers: tally.dealers, skapa: tally.skapa, outside: tally.outside };
-      const drafts = tally.skapa.objects ? `; videostudions utkast under ${SKAPA_PREFIX}: ${tally.skapa.objects} objekt (${formatBytes(tally.skapa.bytes)})` : '';
+      const drafts = tally.skapa.objects ? `; Studios utkast under ${SKAPA_PREFIX}: ${tally.skapa.objects} objekt (${formatBytes(tally.skapa.bytes)})` : '';
       const summary = `${environment.blob.store}: ${tally.objects} objekt, ${formatBytes(tally.bytes)}; ${describeRoles(tally)}${drafts}`;
       if (tally.outside.objects) warn('blob-contents', `${summary}; ${tally.outside.objects} objekt (${formatBytes(tally.outside.bytes)}) utanför ${MEDIA_PREFIX}${tally.outside.examples.length ? `, t.ex. ${tally.outside.examples.join(', ')}` : ''}`);
       else ok('blob-contents', `${summary}; inget utanför ${MEDIA_PREFIX}`);

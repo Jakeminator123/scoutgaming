@@ -29,9 +29,9 @@ COPY packages/studio-access/ packages/studio-access/
 COPY packages/operators/ packages/operators/
 COPY packages/director/ packages/director/
 COPY packages/studio-registry/server/ packages/studio-registry/server/
+COPY apps/admin/lib/ apps/admin/lib/
 COPY apps/studio/lib/ apps/studio/lib/
-COPY apps/video-studio/lib/ apps/video-studio/lib/
-COPY apps/video-studio/scene/ apps/video-studio/scene/
+COPY apps/studio/scene/ apps/studio/scene/
 # Workern. test/image.test.mjs kontrollerar listan mot importerna.
 COPY services/studio-worker/main.mjs services/studio-worker/entrypoint.sh services/studio-worker/
 COPY services/studio-worker/lib/ services/studio-worker/lib/

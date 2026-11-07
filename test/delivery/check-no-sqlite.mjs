@@ -106,6 +106,6 @@ test('a fresh checkout without the parser fails with the installation command', 
     const script = `const {sqliteImports}=await import(${JSON.stringify(pathToFileURL(tool).href)}); sqliteImports('export const value = 1;');`;
     const result = spawnSync(process.execPath, ['--input-type=module', '-e', script], { cwd: root, encoding: 'utf8', timeout: 10000 });
     assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /npm --prefix apps\/studio ci/);
+    assert.match(result.stderr, /npm --prefix apps\/admin ci/);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });

@@ -1,6 +1,6 @@
 # Spelbackend, regelkärna och spelklient
 
-`services/game/` är spelbackendens samlade kod: regelkärna, sessioner, historik, saldo, delat bord, spelklient och talintegration. Render-tjänstens namn `croupier-v3` är en driftidentitet, inte ett påstående att all kod här är spelregler. Entrypunkten är [server.mjs](server.mjs); i drift kör den på Render `croupier-v3` bakom gatewayn i [ops/cloud](../../ops/cloud/README.md). Spelskalet finns i [apps/web](../../apps/web/README.md), talingressen i `apps/speech/` och Admin, partnerportal och lobby i [apps/studio](../../apps/studio/README.md).
+`services/game/` är spelbackendens samlade kod: regelkärna, sessioner, historik, saldo, delat bord, spelklient och talintegration. Render-tjänstens namn `croupier-v3` är en driftidentitet, inte ett påstående att all kod här är spelregler. Entrypunkten är [server.mjs](server.mjs); i drift kör den på Render `croupier-v3` bakom gatewayn i [ops/cloud](../../ops/cloud/README.md). Spelskalet finns i [apps/web](../../apps/web/README.md), talingressen i `apps/speech/` och Admin, partnerportal och lobby i [apps/admin](../../apps/admin/README.md).
 
 | Del | Ansvar |
 | --- | --- |
@@ -47,7 +47,7 @@ TTS och GPU-arbete utförs utanför regelkärnan. Vissa taladaptrar delar fortfa
 
 Talreläets providerkällor, workerbindning och strömtransport ligger i [speech/](speech/) och `ws` är motorns eget låsta beroende.
 
-Spelmotorn behåller sina pooler, miljöval och läsarportar. Blandning, kort, plånbok och utbetalningar ägs alltid här. Publika vägar (`/admin`, `/partner`, `/lobby`, `/play/blackjack`, `/play/roulette`, `/studio`), protokollvärdet `owner:web` och medie-ID:n med proveniens `web/public/` är stabila kontrakt.
+Spelmotorn behåller sina pooler, miljöval och läsarportar. Blandning, kort, plånbok och utbetalningar ägs alltid här. Publika vägar (`/admin`, `/partner`, `/lobby`, `/play/blackjack`, `/play/roulette`, `/admin-app`), protokollvärdet `owner:web` och medie-ID:n med proveniens `web/public/` är stabila kontrakt.
 
 ## Drift och data
 
@@ -61,4 +61,4 @@ Spelmotorn behåller sina pooler, miljöval och läsarportar. Blandning, kort, p
 - `services/game/package.json` och containern (`ops/cloud/Dockerfile.game`) pinnar samma Node enligt [versionsmatrisen](../../START-HERE.md#köra-och-testa). Installera med `npm ci` i `services/game`.
 - Enda devDependency är `@electric-sql/pglite` (PostgreSQL i WASM) för modultester via `test/fixtures/pglite-pool.mjs`, som installerar schemat från `ops/neon-game/`. PGlite har en session och bevisar inte låsning mellan anslutningar; det gör CI:s PostgreSQL. Containern installerar med `--omit=dev`.
 - Motorn över HTTP mot riktig PostgreSQL: `node tools/run-engine-qa.mjs --postgres-bin <bin>`; sviten `sh .githooks/pre-commit-full engine`.
-- Produkten öppnas via den publicerade lobbyn (`node apps/studio/start.mjs --no-open` skriver adressen). Det finns ingen lokal serverstart av produkten.
+- Produkten öppnas via den publicerade lobbyn (`node apps/admin/start.mjs --no-open` skriver adressen). Det finns ingen lokal serverstart av produkten.

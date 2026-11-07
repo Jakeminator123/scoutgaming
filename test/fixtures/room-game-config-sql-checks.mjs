@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { createStudioRepository } from '../../packages/studio-registry/server/document-repository.mjs';
 import { createOperatorStore } from '../../packages/operators/server/operator-store.mjs';
-import { createRoomGameConfigApi } from '../../apps/studio/lib/rooms/room-game-config-api.mjs';
-import { createSharedTableProofReadout } from '../../apps/studio/lib/shared-table-proof-readout.mjs';
-import { cloudPresentationFixture } from '../../apps/studio/test/fixtures/cloud-presentation.mjs';
+import { createRoomGameConfigApi } from '../../apps/admin/lib/rooms/room-game-config-api.mjs';
+import { createSharedTableProofReadout } from '../../apps/admin/lib/shared-table-proof-readout.mjs';
+import { cloudPresentationFixture } from '../../apps/admin/test/fixtures/cloud-presentation.mjs';
 import { defaultPresentationLane } from '../../packages/presentation/contracts/studio-model.mjs';
 import { withPackagePresentation } from '../../packages/presentation/server/presentation-package.mjs';
 import { canonicalStudioJson } from '../../packages/studio-registry/server/document-contract.mjs';
@@ -38,8 +38,8 @@ export async function runRoomGameConfigSqlChecks({ pool, createPool, restart }) 
     table = createTableCoordinator({ store, clock: { now: () => time }, random: deterministicRandom('j08-config-sql') });
   };
   open();
-  const invoke = (surface, method, body, identity = actor) => surface.handlers.get(`${method} /studio/api/admin/room-game-config`)({ scope, actor: identity, body,
-    request: new Request(`https://fixture.invalid/studio/api/admin/room-game-config?operatorId=${operatorId}&roomId=${roomId}`, { method }) });
+  const invoke = (surface, method, body, identity = actor) => surface.handlers.get(`${method} /admin-app/api/admin/room-game-config`)({ scope, actor: identity, body,
+    request: new Request(`https://fixture.invalid/admin-app/api/admin/room-game-config?operatorId=${operatorId}&roomId=${roomId}`, { method }) });
   const read = (surface = api) => invoke(surface, 'GET');
   const draftBody = (state, gameConfig = { language: 'sv', limitPreset: 'prive' }) => ({ action: 'save-draft', operatorId, roomId,
     expectedAdministrationRevision: state.administrationRevision, expectedPackageRevision: state.packageRevision, gameConfig });
@@ -247,8 +247,8 @@ export async function runRoomGameConfigSqlChecks({ pool, createPool, restart }) 
     await publish(draft);
   });
   let verifiedProof;
-  const proofRead = (shoeId, repo = repository) => createSharedTableProofReadout({ repository: repo, scope }).handlers.get('GET /studio/api/admin/shared-table-proof')({ scope, actor,
-    request: new Request(`https://fixture.invalid/studio/api/admin/shared-table-proof?roomId=${roomId}&shoeId=${shoeId}`) });
+  const proofRead = (shoeId, repo = repository) => createSharedTableProofReadout({ repository: repo, scope }).handlers.get('GET /admin-app/api/admin/shared-table-proof')({ scope, actor,
+    request: new Request(`https://fixture.invalid/admin-app/api/admin/shared-table-proof?roomId=${roomId}&shoeId=${shoeId}`) });
   await check('j08-real-pg-proof-hides-open-shoe-and-verifies-exact-closed-proof-with-global-audit', async () => {
     const liveShoe = JSON.parse((await pool.query('SELECT body FROM croupier_game.shared_table_shoes WHERE room_id=$1 LIMIT 1', [roomId])).rows[0].body);
     const openView = await proofRead(liveShoe.shoeId); assert.equal(openView.selected.proof, undefined);

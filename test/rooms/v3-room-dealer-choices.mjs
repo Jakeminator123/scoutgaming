@@ -9,8 +9,8 @@ import {gameLaneFromDocument} from '../../packages/presentation/contracts/game-s
 import {dealerVersionPath} from '../../services/game/public/dealer-version-switcher.mjs';
 import {resolvePlayerSelection} from '../../packages/presentation/runtime/player-choices.mjs';
 import {defaultCompositionSettings} from '../../packages/presentation/contracts/composition-settings.mjs';
-import {createPartnerBrandingApi} from '../../apps/studio/lib/partner-branding-api.mjs';
-import {publishThroughDraft,withBrandingDrafts} from '../../apps/studio/test/fixtures/branding-draft-store.mjs';
+import {createPartnerBrandingApi} from '../../apps/admin/lib/partner-branding-api.mjs';
+import {publishThroughDraft,withBrandingDrafts} from '../../apps/admin/test/fixtures/branding-draft-store.mjs';
 import {nativeRoomMaterialChoicesFixture} from '../fixtures/native-room-game-material.mjs';
 import {resolveNativeRoomGameMaterial} from '../../packages/presentation/server/native-room-game-material.mjs';
 import {validateRoomGameMaterial} from '../../packages/presentation/contracts/room-game-config.mjs';

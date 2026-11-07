@@ -19,7 +19,7 @@ export const KRAVER = Object.freeze({
   stol: { verktyg: ['Runway', 'videostudions lib/runway', 'Python (numpy, Pillow, scipy) för friläggningen', 'ffmpeg'], vercel: 'nej (Python)' },
   dealer: { verktyg: ['Dealer Factory v1.7.0 (Python-venv: requests, python-dotenv, imageio-ffmpeg)', 'filmbanken (PAOW-banken 47 MB eller Standard 2 astrid2-v1 44 MB)', 'Python med numpy (scan_key, patch_floor)', 'ffmpeg', 'repot (verify-admin-import, MP4-läsaren)'], vercel: 'nej' },
   placering: { verktyg: ['repots kontrakt (geometry.js, composition-settings, media-standard-v3)', 'ffmpeg (avkodning för kontrollen)'], vercel: 'nej (ffmpeg); utan kontrollen ja' },
-  scen: { verktyg: ['git (worktree)', 'npm ci + media:import i apps/video-studio', 'studions validate/timeline'], vercel: 'nej (git, filsystem)' },
+  scen: { verktyg: ['git (worktree)', 'npm ci + media:import i apps/studio', 'studions validate/timeline'], vercel: 'nej (git, filsystem)' },
   entre: { verktyg: ['studion (next start) + headless Chromium (stills.mjs)', 'Python (numpy, Pillow, scipy: prep.py, finish.py)', 'ffmpeg', 'Runway'], vercel: 'nej' },
   loopar: { verktyg: ['Runway', 'videostudions lib/runway', 'ffmpeg (utsnitt och mätning)', 'repots kontrakt'], vercel: 'delvis: anropen ja, utsnitt/mätning nej' },
   lobbymedia: { verktyg: ['studions export: next start + headless Chromium + ffmpeg'], vercel: 'nej (studions export svarar 503 på webben)' },
@@ -181,7 +181,7 @@ export function planera(indata, { roots = {} } = {}) {
 
   // 10 lobbymedia
   steg.push({ nr: 10, id: 'lobbymedia', rubrik: 'Lobbymedia (v47) och demovideo', betalt: false, jobb: [],
-    indata: { kommando: `node scripts/export-video.mjs --scene ${n}-snabblage --start --lobby-media (worktreens apps/video-studio)` },
+    indata: { kommando: `node scripts/export-video.mjs --scene ${n}-snabblage --start --lobby-media (worktreens apps/studio)` },
     autoVal: 'Inget val: lobbybild 720² och lobbyloop 540² härleds ur standardvilan.', utdata: ['10-lobby/lobbybild.jpg', '10-lobby/lobbyloop.mp4', '10-lobby/lobbymedia.json', 'studio-export/<scen>-<tid>.mp4'] });
 
   // 11 paket, 12 publicera

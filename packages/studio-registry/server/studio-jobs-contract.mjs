@@ -1,4 +1,4 @@
-// Studio-jobb: kontraktet som Studio-API:t (apps/studio/lib/studio-jobs-api.mjs) och workern
+// Studio-jobb: kontraktet som Studio-API:t (apps/admin/lib/studio-jobs-api.mjs) och workern
 // (services/studio-worker) delar. Kön är tabellerna croupier_studio.studio_jobs och
 // studio_job_cancellations (migrering 025); journal och artefakter ligger i privat Blob under
 // croupier/jobs/<id>/. Inget I/O här, och den enda importen är grannfilen snabb-omgor.mjs (omgörningens klipp, också utan
@@ -130,7 +130,7 @@ export const STUDIO_JOB_KINDS = Object.freeze({
       return result;
     },
   }),
-  // Snabbjobbet (/skapa/snabb): en dealer ur ett foto och/eller en beskrivning, som en kedja av jobb med ett
+  // Snabbjobbet (/studio/snabb): en dealer ur ett foto och/eller en beskrivning, som en kedja av jobb med ett
   // steg per jobb (packages/studio-registry/server/snabb-chain.mjs). Bara Studio-servern köar kedjan. Varje jobb
   // bär kedjans id, sitt nummer och `efter` (föregående jobb): workern hämtar ett jobb först när det i `efter`
   // har lyckats, och städningen avbryter de köade stegen efter ett steg som misslyckats eller avbrutits
@@ -139,8 +139,8 @@ export const STUDIO_JOB_KINDS = Object.freeze({
   // kedjans godkända tak i credits (lib/snabb-api.mjs); workern nekar ett betalt steg över det.
   snabb: Object.freeze({
     label: 'Snabbjobb',
-    // Köas bara av snabbjobbets väg (apps/studio/lib/snabb-api.mjs), som bygger kedjan och taket själv;
-    // den allmänna POST /studio/api/jobs nekar typen.
+    // Köas bara av snabbjobbets väg (apps/admin/lib/snabb-api.mjs), som bygger kedjan och taket själv;
+    // den allmänna POST /admin-app/api/jobs nekar typen.
     direct: false,
     maxAttempts: 1,
     leaseSeconds: 900,
@@ -166,7 +166,7 @@ export const STUDIO_JOB_KINDS = Object.freeze({
     },
   }),
   // Talkedjan: dealerns bakade talklipp (ElevenLabs-röst, MuseTalk-mun på dealerns tal-kropp) för en klar snabbkedja.
-  // Köas bara av snabbjobbets väg (POST /studio/api/jobs/snabb/<kedja>/tal) med `efter` = kedjans lyckade import, och
+  // Köas bara av snabbjobbets väg (POST /admin-app/api/jobs/snabb/<kedja>/tal) med `efter` = kedjans lyckade import, och
   // körs aldrig av Render-workern (den har ingen GPU och känner inte typen, så jobbet ligger köat): talköraren på en
   // dator med NVIDIA-GPU (services/studio-worker/tools/tal-korare.mjs) hämtar det ur samma kö. Betalt (ElevenLabs):
   // ett försök, aldrig automatisk omstart. Tagningarna laddas upp som alternativ med granskning pending; jobbet

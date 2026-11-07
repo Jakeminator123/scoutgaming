@@ -5,38 +5,38 @@ import {createServer} from 'node:http';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {resolve} from 'node:path';
 import {createPublicationChain, company, otherCompany, compositionId} from '../fixtures/admin-publication-chain.mjs';
-import {createPresentationRoomClient, createPresentationRoomController} from '../../apps/studio/lib/rooms/presentation-room-client.mjs';
+import {createPresentationRoomClient, createPresentationRoomController} from '../../apps/admin/lib/rooms/presentation-room-client.mjs';
 import {readPackagePresentation} from '../../packages/presentation/server/presentation-package.mjs';
-import {loadLobbyCatalog, lobbySelection, playUrlFor} from '../../apps/studio/client/runtime/public-lobby-catalog.mjs';
+import {loadLobbyCatalog, lobbySelection, playUrlFor} from '../../apps/admin/client/runtime/public-lobby-catalog.mjs';
 import {gameLaneFromDocument} from '../../packages/presentation/contracts/game-selection.mjs';
 import {resolvePlayerSelection} from '../../packages/presentation/runtime/player-choices.mjs';
 import {createStudioNativeAuth} from '../../packages/studio-access/studio-native-auth.mjs';
-import {createStudioDocumentApi} from '../../apps/studio/lib/studio-document-api.mjs';
-import {createStudioAdminApi} from '../../apps/studio/lib/studio-admin-api.mjs';
-import {createOperatorPackageApi} from '../../apps/studio/lib/operator-package-api.mjs';
+import {createStudioDocumentApi} from '../../apps/admin/lib/studio-document-api.mjs';
+import {createStudioAdminApi} from '../../apps/admin/lib/studio-admin-api.mjs';
+import {createOperatorPackageApi} from '../../apps/admin/lib/operator-package-api.mjs';
 import {validateProject} from '../../packages/presentation/contracts/studio-model.mjs';
 
 // One package crosses actual N1/N2/public/game selectors. Only storage, account
 // rows, provider metadata and runtime capabilities are synthetic. This does not
 // start a game engine, prove player login, play media or certify production SQL.
 const root = fileURLToPath(new URL('../..', import.meta.url));
-const require = createRequire(new URL('../../apps/studio/package.json', import.meta.url));
+const require = createRequire(new URL('../../apps/admin/package.json', import.meta.url));
 const {build} = require('esbuild');
 const browserModule = process.env.CROUPIER_BROWSER_FIXTURE_MODULE;
-const roomEndpoint = '/studio/api/admin/presentation-room';
-const partnerPath = slug => '/studio/api/partner/snapshot?operator=' + slug;
+const roomEndpoint = '/admin-app/api/admin/presentation-room';
+const partnerPath = slug => '/admin-app/api/partner/snapshot?operator=' + slug;
 let bundlePromise;
 
 function browserBundle() {
   return bundlePromise ??= build({stdin: {contents: `
     import React from 'react';
     import {createRoot} from 'react-dom/client';
-    import {PartnerOperatorWorkspace} from './apps/studio/components/partner/partner-operator-workspace.jsx';
-    import {LobbyProvider} from './apps/studio/client/lobby/components/lobby-provider.tsx';
-    import {OperatorsSection} from './apps/studio/client/lobby/components/sections/operators-section.tsx';
-    import {RoomsSection} from './apps/studio/client/lobby/components/sections/rooms-section.tsx';
-    import {DealersSection} from './apps/studio/client/lobby/components/sections/dealers-section.tsx';
-    import {SelectionTicket} from './apps/studio/client/lobby/components/selection-ticket.tsx';
+    import {PartnerOperatorWorkspace} from './apps/admin/components/partner/partner-operator-workspace.jsx';
+    import {LobbyProvider} from './apps/admin/client/lobby/components/lobby-provider.tsx';
+    import {OperatorsSection} from './apps/admin/client/lobby/components/sections/operators-section.tsx';
+    import {RoomsSection} from './apps/admin/client/lobby/components/sections/rooms-section.tsx';
+    import {DealersSection} from './apps/admin/client/lobby/components/sections/dealers-section.tsx';
+    import {SelectionTicket} from './apps/admin/client/lobby/components/selection-ticket.tsx';
     const props = JSON.parse(document.getElementById('fixture-data').textContent);
     createRoot(document.getElementById('root')).render(props.surface === 'partner'
       ? <PartnerOperatorWorkspace {...props}/>
@@ -47,20 +47,20 @@ function browserBundle() {
   plugins: [{name: 'fixture-image-metadata', setup(plugin) {
     plugin.onLoad({filter: /\.(?:png|jpg)$/}, () => ({contents: 'export default {src:"/fixture-image"}', loader: 'js'}));
   }}],
-  nodePaths: [resolve(root, 'apps/studio/node_modules')],
-  alias: {'@/lib/catalog.mjs': resolve(root, 'apps/studio/client/runtime/public-lobby-catalog.mjs'),
-    '@': resolve(root, 'apps/studio/client/lobby'),
-    'react': resolve(root, 'apps/studio/node_modules/react'), 'react-dom': resolve(root, 'apps/studio/node_modules/react-dom'),
-    'next/link': resolve(root, 'apps/studio/client/runtime/navigation.tsx'),
-    'next/navigation': resolve(root, 'apps/studio/client/runtime/navigation.tsx'),
-    'next/image': resolve(root, 'apps/studio/client/runtime/image.ts')},
-  define: {'process.env.NODE_ENV': '"production"', 'process.env.NEXT_PUBLIC_LAB_BASE_PATH': '"/studio"',
+  nodePaths: [resolve(root, 'apps/admin/node_modules')],
+  alias: {'@/lib/catalog.mjs': resolve(root, 'apps/admin/client/runtime/public-lobby-catalog.mjs'),
+    '@': resolve(root, 'apps/admin/client/lobby'),
+    'react': resolve(root, 'apps/admin/node_modules/react'), 'react-dom': resolve(root, 'apps/admin/node_modules/react-dom'),
+    'next/link': resolve(root, 'apps/admin/client/runtime/navigation.tsx'),
+    'next/navigation': resolve(root, 'apps/admin/client/runtime/navigation.tsx'),
+    'next/image': resolve(root, 'apps/admin/client/runtime/image.ts')},
+  define: {'process.env.NODE_ENV': '"production"', 'process.env.NEXT_PUBLIC_LAB_BASE_PATH': '"/admin-app"',
     'process.env.NEXT_PUBLIC_ADMIN_WORKSPACE': '"1"'}, logLevel: 'silent'});
 }
 
 async function publishWithExistingController(f, {operator = company, name = 'C6 publicerat rum'} = {}) {
   const previousBase = process.env.NEXT_PUBLIC_LAB_BASE_PATH;
-  process.env.NEXT_PUBLIC_LAB_BASE_PATH = '/studio';
+  process.env.NEXT_PUBLIC_LAB_BASE_PATH = '/admin-app';
   const client = createPresentationRoomClient({fetchImpl: async (path, options) => f.handle(new Request(
     new URL(path, f.origin), {...options, headers: {...options?.headers, cookie: f.auth.admin,
       ...(options?.method === 'POST' ? {origin: f.origin, 'sec-fetch-site': 'same-origin'} : {})}}))});
@@ -195,7 +195,7 @@ test('C6 existing publication controller and APIs carry one new frozen revision 
 test('C6 N2 publication shares the current registry and rolls back package, audit and draft together', async () => {
   const f = await createPublicationChain(undefined, {roomAppearance: true});
   const receipt = await publishWithExistingController(f);
-  const endpoint = '/studio/api/partner/branding?operator=' + company.slug;
+  const endpoint = '/admin-app/api/partner/branding?operator=' + company.slug;
   const initial = await (await f.request(endpoint, {cookie: f.auth.north})).json();
   const branding = {...initial.branding, roomOverrides: {[receipt.room.id]: {color: '#445566'}}};
   const command = body => f.request(endpoint, {cookie: f.auth.north,
@@ -239,7 +239,7 @@ test('C5/C6 N1 room creation, N2 room draft and reviewed publication reach the p
           {method: incoming.method, headers: incoming.headers, ...(body.length ? {body} : {})});
         const path = new URL(request.url).pathname;
         let response;
-        if (path === '/lobby' || /^\/(?:studio\/)?partner\//.test(path)) {
+        if (path === '/lobby' || /^\/(?:admin-app\/)?partner\//.test(path)) {
           const props = path.includes('/partner/') ? await f.partnerPageProps(request) : f.props;
           response = new Response(
           '<!doctype html><html lang="sv"><meta charset="utf-8"><link rel="stylesheet" href="/fixture.css"><div id="root"></div>'
@@ -273,7 +273,7 @@ test('C5/C6 N1 room creation, N2 room draft and reviewed publication reach the p
     const page = await context.newPage(); page.on('pageerror', error => errors.push(error.message));
     page.on('response', response => {
       const path = new URL(response.url()).pathname;
-      if (path.startsWith('/studio/api/') && response.status() >= 400) errors.push('Unexpected API response ' + response.status() + ' ' + path);
+      if (path.startsWith('/admin-app/api/') && response.status() >= 400) errors.push('Unexpected API response ' + response.status() + ' ' + path);
     });
     const receipt = await publishWithExistingController(f), chain = await assertPublishedChain(f, receipt);
     await useCookie(f.auth.north);
@@ -299,7 +299,7 @@ test('C5/C6 N1 room creation, N2 room draft and reviewed publication reach the p
     // A menu entry may carry a count after its label (tables, pending items).
     const nav = workspace.getByRole('navigation', {name: 'Meny', exact: true});
     const menu = label => nav.getByRole('link', {name: new RegExp('^' + label + '\\s*\\d*$')});
-    const brandingRead = page.waitForResponse(response => new URL(response.url()).pathname === '/studio/api/partner/branding');
+    const brandingRead = page.waitForResponse(response => new URL(response.url()).pathname === '/admin-app/api/partner/branding');
     await menu('Spelbord').click();
     const brandingResponse = await brandingRead;
     assert.equal(brandingResponse.status(), 200);
@@ -353,7 +353,7 @@ test('C5/C6 N1 room creation, N2 room draft and reviewed publication reach the p
     // The same real loader distinguishes N1 from membership-bound N2; the
     // positive control ensures absence above is not just a missing header.
     await useCookie(f.auth.admin);
-    assert.equal((await page.goto(origin + '/studio' + rooms + roomQuery)).status(), 200);
+    assert.equal((await page.goto(origin + '/admin-app' + rooms + roomQuery)).status(), 200);
     await workspace.getByRole('link', {name: 'Admin ↗', exact: true}).waitFor();
     assert.equal(await workspace.getByRole('link', {name: 'Spelarlobby ↗', exact: true}).getAttribute('href'), '/lobby?operator=' + company.slug + '&room=' + receipt.room.id);
     assert.deepEqual(f.operators.tables.operator_packages, beforePartner, 'workspace visits never republish');
@@ -371,7 +371,7 @@ test('C5/C6 N1 room creation, N2 room draft and reviewed publication reach the p
     const locked = await appearance.locator('[data-locked]').evaluateAll(rows => rows.map(row => row.dataset.locked).sort());
     assert.deepEqual(locked, ['background', 'dealer', 'table'], 'background, table graphics and dealer are shown as locked, not hidden');
     assert.match(await appearance.locator('[data-locked="dealer"]').textContent(), /låst av Scoutgaming/);
-    const color = '#445566', endpointPath = '/studio/api/partner/branding?operator=' + company.slug, endpoint = origin + endpointPath;
+    const color = '#445566', endpointPath = '/admin-app/api/partner/branding?operator=' + company.slug, endpoint = origin + endpointPath;
     const expectedBranding = {...branding.branding, roomOverrides: {[receipt.room.id]: {color}}};
     const southBefore = await f.store.getCurrentPackage(otherCompany.id);
     const oldEntry = decodeEntry(await (await f.request(chain.href, {cookie: ''})).text());
@@ -463,7 +463,7 @@ test('C5/C6 N1 room creation, N2 room draft and reviewed publication reach the p
     // A valid South room draft sent with North's cookie must fail at the same
     // real partner handler, without creating a draft or republishing South.
     const southDraftBefore = await f.store.getBrandingDraft(otherCompany.id);
-    const foreignWrite = await f.request('/studio/api/partner/branding?operator=' + otherCompany.slug, {
+    const foreignWrite = await f.request('/admin-app/api/partner/branding?operator=' + otherCompany.slug, {
       cookie: f.auth.north, body: {action: 'save-draft', expectedPackageRevision: southBefore.revision,
         expectedDraftRevision: southDraftBefore?.revision ?? 0,
         branding: {roomOverrides: {[southBefore.tables[0]]: {color}}}},
@@ -525,7 +525,7 @@ test('N1 project and package writes use their revisions as CAS, reject partner s
     handlers: new Map([...packages.handlers]), preparations: packages.preparations, mutationTransaction: work => f.repository.transaction(work)});
   const documents = createStudioDocumentApi({repository: f.repository, authorize, config: f.config,
     validateProjectBindings: async project => validateProject(project), mutationTransaction: work => f.repository.transaction(work)});
-  const packageEndpoint = '/studio/api/admin/operator-package', projectEndpoint = '/studio/api/project';
+  const packageEndpoint = '/admin-app/api/admin/operator-package', projectEndpoint = '/admin-app/api/project';
   const call = (path, {method = 'GET', body, cookie = f.auth.admin} = {}) => (path === projectEndpoint ? documents : admin).handle(new Request(f.origin + path,
     {method, headers: {cookie, ...(method !== 'GET' ? {origin: f.origin, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json'} : {})},
       ...(body ? {body: JSON.stringify(body)} : {})}));

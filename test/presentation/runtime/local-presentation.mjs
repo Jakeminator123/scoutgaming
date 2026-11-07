@@ -14,12 +14,12 @@ import { recordedSpeechIdentity } from '../../../packages/presentation/contracts
 import { createLocalPresentation } from '../../../services/game/public/local-presentation.mjs';
 import { createSharedRoomPresentationPorts } from '../../../services/game/public/shared-room-presentation.mjs';
 import { DRAGAN_KEVIN_PROFILE as dragan } from '../../../packages/presentation/contracts/filmed-profiles/kevin-dragan-f15b2af1.mjs';
-import { loadVideoRegistry as readVideoRegistry } from '../../../apps/studio/test/fixtures/local-video-registry.mjs';
+import { loadVideoRegistry as readVideoRegistry } from '../../../apps/admin/test/fixtures/local-video-registry.mjs';
 import { videoIdFromSha256 } from '../../../packages/studio-registry/server/video-manifest.mjs';
 import { selectPresentation } from '../../../services/game/presentation/presentation-selection.mjs';
-import { createProjectStore } from '../../../apps/studio/lib/project-store.mjs';
+import { createProjectStore } from '../../../apps/admin/lib/project-store.mjs';
 import { nativeReceipts } from '../../fixtures/native-receipts.mjs';
-import { createIdlePolicyFixture } from '../../../apps/studio/test/fixtures/idle-policy.mjs';
+import { createIdlePolicyFixture } from '../../../apps/admin/test/fixtures/idle-policy.mjs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';

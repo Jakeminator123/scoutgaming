@@ -28,6 +28,6 @@
 !packages/operators/**
 !packages/director/**
 !packages/studio-registry/server/**
+!apps/admin/lib/**
 !apps/studio/lib/**
-!apps/video-studio/lib/**
-!apps/video-studio/scene/**
+!apps/studio/scene/**

@@ -14,7 +14,7 @@ import { _intern as dealerIntern } from '../pipelines/snabblage/lib/dealer.mjs';
 import { leveransRam } from '../pipelines/snabblage/lib/leverans.mjs';
 import { measureFrame } from '../../../packages/presentation/contracts/clip-fit-measure.mjs';
 import { matPassning, PASSNING_GRANS } from '../pipelines/snabblage/lib/passning.mjs';
-import { planSnabbImport, snabbPassningFits } from '../../../apps/studio/lib/dealers/snabb-import-plan.mjs';
+import { planSnabbImport, snabbPassningFits } from '../../../apps/admin/lib/dealers/snabb-import-plan.mjs';
 import { syntheticSnabbDelivery } from '../../../test/fixtures/snabb-delivery.mjs';
 
 const W = 1080, H = 1920;

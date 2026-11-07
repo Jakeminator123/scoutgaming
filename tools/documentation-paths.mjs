@@ -9,11 +9,11 @@ const guides = new Set([
   "GEMINI.md",
   "README.md",
   "START-HERE.md",
-  "apps/studio/README.md",
-  "apps/studio/client/README.md",
-  "apps/studio/components/partner/README.md",
-  "apps/studio/docs/README.md",
-  "apps/studio/test/README.md",
+  "apps/admin/README.md",
+  "apps/admin/client/README.md",
+  "apps/admin/components/partner/README.md",
+  "apps/admin/docs/README.md",
+  "apps/admin/test/README.md",
   "apps/web/README.md",
   "inbox/README.md",
   "packages/presentation/README.md",
@@ -25,10 +25,10 @@ const guides = new Set([
   "test/README.md",
   "tools/system-map/README.md"
 ]);
-// Prose folders: every Markdown file under docs/ and apps/studio/docs/, and the cloud
+// Prose folders: every Markdown file under docs/ and apps/admin/docs/, and the cloud
 // runbooks directly in ops/cloud/; scripts or other files placed there stay strict.
 const proseFolders = [
-  /^(?:docs|apps\/studio\/docs)\/.+\.md$/,
+  /^(?:docs|apps\/admin\/docs)\/.+\.md$/,
   /^ops\/cloud\/[^/]+\.md$/,
 ];
 

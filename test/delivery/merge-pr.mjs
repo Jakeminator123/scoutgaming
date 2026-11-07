@@ -256,30 +256,30 @@ test('a rename or copy counts its old path too', () => {
 
 test('fresh passes CI against current main, or an older main without shared files or package roots', () => {
   const behind = files => ({ base: OLD_MAIN, main: MAIN, behind: 3, files });
-  const pr = ['apps/studio/app/admin/page.tsx', 'services/game/rules.mjs', 'docs/x.md'];
+  const pr = ['apps/admin/app/admin/page.tsx', 'services/game/rules.mjs', 'docs/x.md'];
   assert.deepEqual(freshnessVerdict(currentMain, pr, true), { ok: true, reason: `CI mot aktuell main ${MAIN.slice(0, 12)}` });
-  const quiet = freshnessVerdict(behind(['apps/studio/app/lobby/page.tsx', 'packages/director/a.mjs', 'tools/x.mjs']), pr, true);
+  const quiet = freshnessVerdict(behind(['apps/admin/app/lobby/page.tsx', 'packages/director/a.mjs', 'tools/x.mjs']), pr, true);
   assert.equal(quiet.ok, true);
   assert.match(quiet.reason, /^CI mot main ffffffffffff, 3 commits bakåt, ingen överlappning/);
   const same = freshnessVerdict(behind(['docs/x.md']), pr, true);
   assert.equal(same.ok, false);
   assert.match(same.reason, /ändrat 1 av PR:ens filer, t\.ex\. docs\/x\.md; merga origin\/main in i branchen och låt CI köra om/);
   for (const [mainFile, root] of [['services/game/table.mjs', 'services/game/'], ['apps/web/app/page.tsx', 'apps/web/'],
-    ['apps/studio/lib/a.mjs', 'apps/studio/lib/'], ['packages/director/b.mjs', 'packages/director/']]) {
+    ['apps/admin/lib/a.mjs', 'apps/admin/lib/'], ['packages/director/b.mjs', 'packages/director/']]) {
     const prFile = root === 'services/game/' ? 'services/game/rules.mjs' : `${root}other.mjs`;
     const verdict = freshnessVerdict(behind([mainFile]), [prFile], true);
     assert.equal(verdict.ok, false, root);
     assert.match(verdict.reason, new RegExp(`båda i ${root.replace(/\//g, '\\/')}`), root);
   }
   assert.equal(freshnessVerdict(behind(['packages/director/b.mjs']), ['packages/presentation/c.mjs'], true).ok, true, 'different packages');
-  assert.equal(freshnessVerdict(behind(['apps/studio/lib/a.mjs']), ['apps/studio/app/b.tsx'], true).ok, true, 'studio outside lib');
+  assert.equal(freshnessVerdict(behind(['apps/admin/lib/a.mjs']), ['apps/admin/app/b.tsx'], true).ok, true, 'studio outside lib');
   // Fail closed: unknown base, incomplete PR list, unreadable main diff.
   assert.match(freshnessVerdict({ reason: 'x' }, pr, true).reason, /^CI-basen kunde inte avgöras: x/);
   assert.equal(freshnessVerdict(null, pr, true).ok, false);
   assert.equal(freshnessVerdict(behind([]), pr, false).ok, false);
   assert.equal(freshnessVerdict({ base: OLD_MAIN, main: MAIN, behind: null, files: [] }, pr, true).ok, false);
   assert.equal(packageRoot('packages/director'), null);
-  assert.equal(packageRoot('apps/studio/package.json'), null);
+  assert.equal(packageRoot('apps/admin/package.json'), null);
 });
 
 const mergeLog = (number = 42, merge = MERGE) => `2026 [command]/usr/bin/git fetch --depth=2 origin +${merge}:refs/remotes/pull/${number}/merge\n2026 HEAD is now at eeeeeee Merge ${HEAD} into ${OLD_MAIN}\n`;

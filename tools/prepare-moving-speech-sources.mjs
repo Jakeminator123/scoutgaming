@@ -110,7 +110,7 @@ async function main() {
   let configuration;
   try { configuration = studioGamePolicyConfiguration(); } catch { fail('moving_bank_cloud_configuration_required'); }
   const { createStudioRepository } = await import('../packages/studio-registry/server/document-repository.mjs');
-  const { createNeonVideoRegistry } = await import('../apps/studio/lib/neon-video-registry.mjs');
+  const { createNeonVideoRegistry } = await import('../apps/admin/lib/neon-video-registry.mjs');
   const { Pool } = createRequire(new URL('../services/game/package.json', import.meta.url))('pg');
   const pool = new Pool({ connectionString: configuration.connectionString, max: 1,
     options: '-c default_transaction_read_only=on' });
