@@ -206,7 +206,8 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
     catch (cause) { if (!controller.signal.aborted) { setAuthorized(false); setError(cause instanceof Error ? cause.message : 'Registret kunde inte läsas.'); } }
     finally { if (!controller.signal.aborted) { setLoading(false); busyRef.current = false; } }
   }, []);
-  useEffect(() => { void load(); return () => { activeRequest.current?.abort(); busyRef.current = false; }; }, [load]);
+  const refreshRequest=useRef<AbortController|null>(null);
+  useEffect(() => { void load(); return () => { activeRequest.current?.abort(); refreshRequest.current?.abort(); busyRef.current = false; }; }, [load]);
   useEffect(()=>{
     if(observedRefresh.current===refreshKey)return;observedRefresh.current=refreshKey;
     if(dirty||configDirty||pending||busyRef.current||heldRef.current){setRevisionConflict(true);setNotice('Registret har ändrats. Ditt utkast är kvar; jämför med senast sparade innan du fortsätter.');return;}
@@ -406,18 +407,30 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
       return saved;
     });
   }
+  // The saved project read again: the draft is rebased onto it and both become the map's state.
+  function absorbRemote(remote:Workspace) {
+    const result=rebaseProjectDraft(base!,data!.project,remote.project);const project=validateProject(result.project);
+    setData({...remote,project});setBase(structuredClone(remote.project));setConflictPaths(result.conflicts);setRevisionConflict(false);setAuthorized(true);
+    return {project,conflicts:result.conflicts};
+  }
   async function compareRevision() {
     if(!data||!base)return;
-    await work(async signal=>{const remote=await client.load(signal);const result=rebaseProjectDraft(base,data.project,remote.project);const project=validateProject(result.project);setData({...remote,project});setBase(structuredClone(remote.project));setConflictPaths(result.conflicts);setRevisionConflict(false);setAuthorized(true);setNotice('Senast sparade är jämfört; dina ändringar i utkastet är kvar.');},true);
+    await work(async signal=>{absorbRemote(await client.load(signal));setNotice('Senast sparade är jämfört; dina ändringar i utkastet är kvar.');},true);
   }
   // Röst och persona save straight into the project. After a revision conflict there they re-read the saved project
   // here, with the clip-map draft rebased and their own open form kept, instead of asking for a reload that would
-  // only be reachable through Kasta ändringar. The child is the busy one, so busy does not stop it.
+  // only be reachable through Kasta ändringar. The child reports busy (locks the map) while it saves, so this runs
+  // outside work(); a draft left in conflict by the rebase answers null, and the child shows the conflict instead.
   async function refreshProject():Promise<StudioProject|null> {
     if(!data||!base||heldRef.current)return null;
-    const remote=await client.load();const result=rebaseProjectDraft(base,data.project,remote.project);const project=validateProject(result.project);
-    setData({...remote,project});setBase(structuredClone(remote.project));setConflictPaths(result.conflicts);setRevisionConflict(false);setAuthorized(true);
-    return project;
+    const controller=new AbortController();refreshRequest.current?.abort();refreshRequest.current=controller;
+    try{const remote=await client.load(controller.signal);if(controller.signal.aborted)return null;const {project,conflicts}=absorbRemote(remote);return conflicts.length?null:project;}
+    catch(cause){
+      const status=(cause as {statusCode?:number;status?:number})?.statusCode??(cause as {status?:number})?.status??0;
+      if(!controller.signal.aborted&&[401,403].includes(status))setAuthorized(false);
+      return null;
+    }
+    finally{if(refreshRequest.current===controller)refreshRequest.current=null;}
   }
   // Spara och publicera, step 1 and 2 (lib/dealer-release.mjs): one PUT when the draft is unsaved, then the lobby
   // media the saved base loop needs, waited out here so the tables' comparison reads the project they are bound to.

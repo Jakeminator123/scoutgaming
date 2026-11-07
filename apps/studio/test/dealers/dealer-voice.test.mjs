@@ -123,12 +123,13 @@ test('the pool holds distinct public ElevenLabs voices, a draw honours gender an
   const female=DEALER_VOICE_POOL.filter(row=>row.gender==='female'),male=DEALER_VOICE_POOL.filter(row=>row.gender==='male');
   for(let i=0;i<female.length+1;i++){
     const drawn=randomDealerVoice({gender:'female',exclude:female[0].voiceId,random:()=>i/(female.length+1)});
-    assert.ok(['female','neutral'].includes(drawn.gender));assert.notEqual(drawn.voiceId,female[0].voiceId);
+    assert.equal(drawn.gender,'female','a gendered draw never gives a neutral voice');assert.notEqual(drawn.voiceId,female[0].voiceId);
     assert.deepEqual(dealerVoiceFromRequest({provider:'elevenlabs',voiceId:drawn.voiceId,modelId:drawn.modelId}),{provider:'elevenlabs',voiceId:drawn.voiceId,modelId:'eleven_multilingual_v2'},'a drawn voice is a valid Admin request');
   }
   assert.equal(randomDealerVoice({gender:'male',random:()=>0.999}).gender==='female',false);
   assert.ok(male.length>1&&randomDealerVoice({gender:'male',random:()=>0}).voiceId!==randomDealerVoice({gender:'male',random:()=>0.999}).voiceId);
   assert.throws(()=>randomDealerVoice({gender:'robot'}),{code:'studio_dealer_voice_invalid'});
+  assert.equal(randomDealerVoice({gender:'any',random:()=>(DEALER_VOICE_POOL.findIndex(row=>row.gender==='neutral')+0.5)/DEALER_VOICE_POOL.length}).gender,'neutral','any may draw the neutral voice');
   const clown=dealerVoiceProfileView({id:'arga-clownen',label:'Arga Clownen'});
   assert.equal(clown.source,'random');assert.deepEqual(clown,dealerVoiceProfileView({id:'arga-clownen',label:'Arga Clownen'}),'the suggestion is stable per dealer');
   assert.deepEqual(suggestedRandomDealerVoice({id:'arga-clownen'}),{provider:'elevenlabs',voiceId:clown.voiceId,modelId:clown.modelId,name:clown.name,gender:clown.gender});

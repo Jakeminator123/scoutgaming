@@ -51,7 +51,7 @@ function VoiceChoice({ project, dealer, blocked, onSaved, onDirtyChange }: { pro
 
 export function DealerVoiceTool({ dealerId, name }: { dealerId: string; name: string }) {
   const [workspace, setWorkspace] = useState<Workspace | null>(null), [error, setError] = useState('');
-  const [personaDirty, setPersonaDirty] = useState(false), [personaBusy, setPersonaBusy] = useState(false), [voiceDirty, setVoiceDirty] = useState(false), [held, setHeld] = useState(false);
+  const [personaDirty, setPersonaDirty] = useState(false), [personaBusy, setPersonaBusy] = useState(false), [voiceDirty, setVoiceDirty] = useState(false), [voiceBusy, setVoiceBusy] = useState(false), [held, setHeld] = useState(false);
   const reading = useRef<AbortController | null>(null);
   const load = useCallback(async (): Promise<StudioProject | null> => {
     reading.current?.abort();
@@ -62,7 +62,7 @@ export function DealerVoiceTool({ dealerId, name }: { dealerId: string; name: st
   }, []);
   useEffect(() => { void load(); return () => reading.current?.abort(); }, [load]);
   const saved = useCallback((project: StudioProject) => setWorkspace(current => current && { ...current, project }), []);
-  const dirty = personaDirty || personaBusy || voiceDirty;
+  const dirty = personaDirty || personaBusy || voiceDirty || voiceBusy;
   useLeaveGuard(dirty || held, 'Det finns osparade ändringar. Lämna sidan och kasta dem?');
 
   const project = workspace?.project ?? null, dealer = project?.dealers.find(row => row.id === dealerId) ?? null;
@@ -86,7 +86,7 @@ export function DealerVoiceTool({ dealerId, name }: { dealerId: string; name: st
     {project && dealer ? <>
       <Card title="Persona"><ToolSurface><DealerPersonaProfile key={dealer.id} project={project} dealer={dealer} blocked={held} projectDirty={voiceDirty} onSaved={saved} onRefresh={load} onBusyChange={setPersonaBusy} onDirtyChange={setPersonaDirty} /></ToolSurface></Card>
       <Card title="Röst"><ToolSurface>
-        <DealerVoiceProfile project={project} dealer={dealer} blocked={held} projectDirty={personaDirty || voiceDirty} onSaved={saved} onRefresh={load} />
+        <DealerVoiceProfile project={project} dealer={dealer} blocked={held} projectDirty={personaDirty || voiceDirty} onSaved={saved} onRefresh={load} onBusyChange={setVoiceBusy} />
         <VoiceChoice key={dealer.id} project={project} dealer={dealer} blocked={held || personaDirty || personaBusy} onSaved={saved} onDirtyChange={setVoiceDirty} />
       </ToolSurface></Card>
       <Card title="Inspelat tal" aside="Godkänn tagningar och realtidstal"><Rows><Row href={dealerSpeechHref(dealerId)} title="Öppna i klippkartan" text="Talpanelen ligger kvar på sidan Klipp." /></Rows></Card>

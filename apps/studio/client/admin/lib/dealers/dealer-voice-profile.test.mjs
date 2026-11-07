@@ -14,7 +14,8 @@ function harness({dealer,projectDirty=false,respond}){
   const require=createRequire(import.meta.url),React=require('react'),{transformSync}=require('esbuild');
   compiled??=transformSync(readFileSync(new URL('../../components/studio/dealer-voice-profile.tsx',import.meta.url),'utf8'),{loader:'tsx',format:'cjs',jsx:'automatic'}).code;
   const slots=[],calls=[],saved=[];let cursor=0;const module={exports:{}};
-  const fakeReact={...React,useState(initial){const index=cursor++;if(!(index in slots))slots[index]=initial;return [slots[index],next=>{slots[index]=typeof next==='function'?next(slots[index]):next}]},useEffect(){cursor++}};
+  const fakeReact={...React,useState(initial){const index=cursor++;if(!(index in slots))slots[index]=initial;return [slots[index],next=>{slots[index]=typeof next==='function'?next(slots[index]):next}]},
+    useRef(initial){const index=cursor++;return slots[index]??={current:initial}},useEffect(){cursor++}};
   runInNewContext(compiled,{module,exports:module.exports,require:name=>name==='react'?fakeReact:name.includes('dealer-voice-profile.mjs')?voices:require(name),
     fetch:async(url,init)=>{calls.push({url,body:JSON.parse(init.body),method:init.method});return respond?respond(init):{ok:true,json:async()=>({project:{revision:'r2',dealers:[]}})}}});
   const props={project:{revision:'r1',dealers:[dealer]},dealer,projectDirty,onSaved:project=>saved.push(project)};
@@ -41,7 +42,7 @@ test('saved profile shows name and full voice id; catalog suggestion is marked u
   h=harness({dealer:{id:'nova',label:'Nova'}});tree=h.render();
   assert.equal(tree.props['data-voice-source'],'random','a dealer without a confirmed voice gets a drawn suggestion, not none');
   const drawn=voices.suggestedRandomDealerVoice({id:'nova'});
-  assert.match(h.text(tree),new RegExp(drawn.name+' · '+voices.DEALER_VOICE_GENDERS[drawn.gender]+' · ID '+drawn.voiceId));assert.match(h.text(tree),/slumpat förslag, inte sparat/);
+  assert.match(h.text(tree),new RegExp('Ingen sparad röst · förslag: '+drawn.name+' · '+voices.DEALER_VOICE_GENDERS[drawn.gender]+' · ID '+drawn.voiceId));assert.match(h.text(tree),/slumpat förslag, inte sparat/);
   assert.ok(h.button(tree,'save-suggested-voice'));
 });
 
@@ -55,7 +56,7 @@ test('Slumpa draws a pool voice of the asked gender, never the current one, and 
       h.button(tree,action).props.onClick();await settle();tree=h.render();
       const voice=h.calls[0].body.voice,row=voices.DEALER_VOICE_POOL.find(item=>item.voiceId===voice.voiceId);
       assert.ok(row,'a pool voice');assert.notEqual(voice.voiceId,brian.voiceId,'never the current voice');
-      assert.ok([gender,'neutral'].includes(row.gender),`${row.label} is a ${gender} or neutral voice`);
+      assert.equal(row.gender,gender,`${row.label} is a ${gender} voice, never a neutral one`);
       assert.deepEqual(voice,{provider:'elevenlabs',voiceId:row.voiceId,modelId:'eleven_multilingual_v2'});
       assert.equal(h.calls[0].body.expectedRevision,'r1');assert.equal(h.saved.length,1);
       assert.match(h.text(tree),new RegExp('Röstprofilen är sparad: '+row.label));
@@ -77,6 +78,12 @@ test('a revision conflict re-reads the project through onRefresh and saves once 
   h=harness({dealer:savedDealer(PAOW),respond:async()=>({ok:false,json:async()=>({code:'studio_conflict'})})});tree=h.render();
   h.button(tree,'random-voice-female').props.onClick();await settle();tree=h.render();
   assert.equal(h.calls.length,1);assert.equal(h.saved.length,0);assert.match(h.text(tree),/Projektet har ändrats sedan det lästes/);
+  for(const refresh of [async()=>{throw Error('Registren ändrades under läsningen.')},async()=>null]){
+    h=harness({dealer:savedDealer(PAOW),respond:async()=>({ok:false,json:async()=>({code:'studio_conflict'})})});h.props.onRefresh=refresh;
+    const busy=[];h.props.onBusyChange=value=>busy.push(value);tree=h.render();
+    h.button(tree,'random-voice-female').props.onClick();await settle();tree=h.render();
+    assert.equal(h.calls.length,1);assert.match(h.text(tree),/Projektet har ändrats sedan det lästes/,'a failed re-read keeps the conflict\'s words');assert.deepEqual(busy,[true,false]);
+  }
 });
 
 test('Ändra validates the id format and posts dealer, revision and voice to the server writer',async()=>{

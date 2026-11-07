@@ -70,12 +70,13 @@ const voiceName = voiceId => catalog.voices.find(row => row.voiceId === voiceId)
 const genderOf = voiceId => { const row = DEALER_VOICE_POOL.find(item => item.voiceId === voiceId); return row ? {gender:row.gender} : {}; };
 function poolRows(gender) {
   if (gender !== undefined && gender !== 'any' && !Object.hasOwn(DEALER_VOICE_GENDERS, gender)) throw invalid();
-  return DEALER_VOICE_POOL.filter(row => !gender || gender === 'any' || row.gender === gender || row.gender === 'neutral');
+  return DEALER_VOICE_POOL.filter(row => !gender || gender === 'any' || row.gender === gender);
 }
 
-/** Draws a pool voice: kvinnoröst, mansröst or any, never `exclude` (the
- * current voice, so a draw always changes something). `random` is a [0, 1)
- * source; null when the pool has nothing left to draw. */
+/** Draws a pool voice: exactly the asked kvinnoröst or mansröst (a neutral
+ * voice only for `any`), never `exclude` (the current voice, so a draw always
+ * changes something). `random` is a [0, 1) source; null when the pool has
+ * nothing left to draw. */
 export function randomDealerVoice({gender = 'any', exclude = null, random = Math.random} = {}) {
   const rows = poolRows(gender).filter(row => row.voiceId !== exclude);
   if (!rows.length) return null;

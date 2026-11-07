@@ -51,9 +51,11 @@ export function DealerPersonaProfile({project,dealer,blocked=false,projectDirty=
       let outcome=await post(expected.revision)
       if(pending.current!==controller)return
       if(!outcome.ok&&outcome.code==='studio_conflict'&&latest.current.onRefresh&&latest.current.project===expected){
-        const fresh=await latest.current.onRefresh()
+        // A re-read that fails keeps the conflict's own words; a draft that went dirty meanwhile is not saved over.
+        let fresh:StudioProject|null=null
+        try{fresh=await latest.current.onRefresh()}catch{fresh=null}
         if(pending.current!==controller)return
-        if(fresh){
+        if(fresh&&!latest.current.projectDirty){
           const refreshed=personaOf(fresh)
           if(refreshed!==null&&refreshed!==opened){setOpened(refreshed);throw Error(errors.studio_persona_changed)}
           expected=fresh
