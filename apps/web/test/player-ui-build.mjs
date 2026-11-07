@@ -54,8 +54,7 @@ test('opt-in preview includes game/login text dependencies, internal navigation,
     const names = await files(directory);
     for (const required of [
       'frontend-preview/blackjack/index.html', 'frontend-preview/game/index.html',
-      'blackjack-entry.mjs', 'app.mjs', 'styles.css', 'table-console.css', 'vendor/three/three.module.js',
-      'vendor/three/three.core.min.js',
+      'blackjack-entry.mjs', 'app.mjs', 'styles.css', 'table-console.css',
       'presentation-runtime/live-idle.mjs',
       'dealer-identity.mjs',
       'packages/presentation/contracts/game-lane-id.mjs', 'packages/navigation/game-entry.mjs',
@@ -64,7 +63,7 @@ test('opt-in preview includes game/login text dependencies, internal navigation,
     assert.ok(!names.includes('dealer-version-switcher.css'));
     assert.ok(!names.includes('speech-media.json'));
     assert.ok(!names.includes('packages/navigation/server/platform-routing.mjs'));
-    assert.ok(!names.includes('vendor/three/GLTFLoader.js'));
+    assert.ok(names.every(name => !name.startsWith('vendor/')));
     const total = (await Promise.all(names.map(async name => (await stat(join(directory, name))).size)))
       .reduce((sum, size) => sum + size, 0);
     assert.ok(total < 5 * 1024 * 1024, `preview is ${total} bytes`);

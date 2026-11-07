@@ -10,4 +10,4 @@ export type AiLandingWarning={zones:string[];text:string;detail:string};
 export const AI_PREVIEW_LAYOUTS: readonly AiPreviewLayoutName[];
 export function aiLandingWarning(check:AiLandingCheck|null|undefined|unknown,role:'background'|'table'):AiLandingWarning|null;
 export function aiPreviewLayout(input:{layout:AiPreviewLayoutName;settings:CompositionSettings;background?:AiPreviewMedia|null;table?:AiPreviewMedia|null;
-  dealer?:{url:string;video?:boolean}|null;dealerId?:string;warned?:readonly string[];proposalRole?:'background'|'table'|null}):AiPreviewLayout;
+  dealer?:{url:string;video?:boolean}|null;dealerId?:string;warned?:readonly string[];proposalRole?:'background'|'table'|null;project?:{dealers:readonly {id:string;filmedProfile?:unknown}[]}|null}):AiPreviewLayout;

@@ -24,6 +24,7 @@ import { assertStudioMediaStorageType } from '../../../../packages/studio-regist
 import { mediaHeaderMatches } from '../../../../packages/shared/media-file-types.mjs';
 import { StudioError } from '../../../../packages/shared/studio-error.mjs';
 import { addDealer, ensureSeedEvent, validateProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
+import { NEW_DEALER_ID_TAKEN, isNewDealerId } from '../../../../packages/presentation/contracts/dealer-identity.mjs';
 import { SCENE_TRANSITION_EVENT_ID, sceneTransitionVariantId } from '../../../../packages/presentation/contracts/scene-transitions.mjs';
 import { validateVideoMetadata } from '../../../../packages/presentation/contracts/video-intake.mjs';
 import { DEFAULT_DEALER_COMPOSITING } from '../../../../packages/presentation/contracts/dealer-compositing.mjs';
@@ -519,6 +520,7 @@ export function createSnabbImport({ runtime, jobBlob, now = () => Date.now(), en
           const registry = await inventoryNow();
           let sim = clone(project);
           if (!sim.dealers.some(row => row.id === D.id)) {
+            if (!isNewDealerId(D.id)) invalid(`Dealern kan inte läggas till: ${NEW_DEALER_ID_TAKEN}`);
             try { sim = addDealer(sim, D.id, D.label); } catch (error) { invalid(`Dealern kan inte läggas till: ${contractText(error)}`); }
           }
           const simRecords = simulatedRows(plan, rows, asRecord);

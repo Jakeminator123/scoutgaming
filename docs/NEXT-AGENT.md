@@ -268,7 +268,7 @@ Lästa 7 november 16:00Z. Läs färsk status före merge.
 
 - VIDEO var ett eget uppdrag: videostudion på `/skapa` mergades i #971 och den manuella delen revs 7 november; kvar är Studio (`apps/studio` på `/studio`; `/skapa` leder dit) med Ny dealer (`/studio/snabb`), snabblägets bibliotek och exportläget. Tal: bakade tagningar via talköraren (GPU lokalt) och rörligt tal via RunPod; ändrade talmedier kräver Jakobs godkännande i Admin.
 - [F11-kvittot](plans/organisation/F11-DRIFTKVITTO.md) verifierar överlapp och återanslutning på `e8d0b935`. Kompatibla releaser har ingen generell F11-spärr; flaggbyte och publicering följer egna tomt-bord-villkor. Det är inte generell last-, real-money- eller AV-acceptans.
-- Native-, partner- och Provspelsadaptrar har aktiva konsumenter. `game-013` är separat schemaefterregistrering, inte bevis på saknade pengaposter. Se [spelbackendens gräns](../services/game/README.md#vad-som-får-ändras).
+- Native- och partneradaptrar har aktiva konsumenter (Admins Provspel raderades 7 nov 2026). `game-013` är separat schemaefterregistrering, inte bevis på saknade pengaposter. Se [spelbackendens gräns](../services/game/README.md#vad-som-får-ändras).
 - Sakguider finns i [dokumentindexet](README.md), testgrupper i [testguiden](../test/README.md) och kod-/provrelationer i [Atlas-guiden](../tools/system-map/README.md). Aktuell körordning finns i [körplanen](plans/organisation/KORPLAN-v2.md).
 - Kretsloppet står i [START-HERE](../START-HERE.md#så-håller-sig-repot-rent).
 - Uppdatera bara aktuellt restarbete och nästa steg här. Avslutade leveranser, fulla SHA:n och kod-/CI-bevis hör till PR/Git; behåll särskilda driftbevis endast medan ett aktivt beslut behöver dem.

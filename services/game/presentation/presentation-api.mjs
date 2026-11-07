@@ -9,7 +9,6 @@ import {gateRecordedSpeechSelection,recordedSpeechProjection,recordedSpeechResul
 import { presentationCapabilitiesResponse } from './presentation-capabilities.mjs';
 import { selectRegisteredIdleRule, selectPresentation, createIdleAdviceServer } from './presentation-selection.mjs';
 import { registeredIdlePolicy, registeredIdleInventory } from '../../../packages/presentation/runtime/registered-idle-policy.mjs';
-import { ownDealerIdle } from '../../../packages/presentation/runtime/registered-idle.mjs';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
@@ -63,14 +62,12 @@ export function presentationInput(event, published) {
 // without one, project reads fail explicitly instead of touching a directory on disk.
 const unavailableStore = Object.freeze({ configurationSource: 'unavailable',
   load: async () => { throw Object.assign(new Error('studio_read_storage_unavailable'), { statusCode: 503 }); } });
-// The committed native receipt comes from the product table unless a caller (the
-// Studio rehearsal) supplies the `{ version, payload }` row of its own isolated table.
-export function createPresentationApi({ db, readNativeReceipt = playerId => db.prepare('SELECT version, payload FROM native_presentations WHERE player_id=?').get(playerId),
+export function createPresentationApi({ db,
   env = process.env, store = unavailableStore,
   registryOptions = { env, repositoryRoot: root },
   select = selectPresentation, directorFetchFactory = null, frozenDealerContext = null, registryLoader = () => loadVideoRegistry(registryOptions), videoResponse,
-  recordedSpeechPreview = false, beforeActionPresentation = () => {}, withSharedCommittedReceipt = null, withActiveRoomPresentation = null, withRoomMedia = null, qaPublicOrigin = null,
-  savedDealerConfiguration = false, adviseIdle: sharedIdleAdvice = null, logSharedFailure = row => console.warn(JSON.stringify(row)) } = {}) {
+  beforeActionPresentation = () => {}, withSharedCommittedReceipt = null, withActiveRoomPresentation = null, withRoomMedia = null, qaPublicOrigin = null,
+  adviseIdle: sharedIdleAdvice = null, logSharedFailure = row => console.warn(JSON.stringify(row)) } = {}) {
   // Only the verified server QA capability supplies this constructor port.
   if (qaPublicOrigin !== null && (typeof qaPublicOrigin !== 'string'
     || !/^http:\/\/127\.0\.0\.1:([1-9][0-9]{3,4})$/.test(qaPublicOrigin)
@@ -79,6 +76,8 @@ export function createPresentationApi({ db, readNativeReceipt = playerId => db.p
     throw new TypeError('Canonical loopback QA origin required');
   }
   const qaHost = qaPublicOrigin ? new URL(qaPublicOrigin).host : null;
+  // The committed native receipt comes from the product table.
+  const readNativeReceipt = playerId => db.prepare('SELECT version, payload FROM native_presentations WHERE player_id=?').get(playerId);
   const decisions = new Map();
   const configurationSource = store.configurationSource || 'lab/project.json';
   const settings = { remoteUrl: env.CROUPIER_PRESENTATION_DIRECTOR_URL || '', remoteToken: env.CROUPIER_PRESENTATION_DIRECTOR_TOKEN || '', adviceTimeoutMs: 2200 };
@@ -176,19 +175,8 @@ export function createPresentationApi({ db, readNativeReceipt = playerId => db.p
           json(200, { inventory:{videos:[],families:[]},defaultMode:'off',
             ...await frozenDealerContext.configuration({operatorSlug:query.get('operatorSlug'),roomId:query.get('roomId'),packageRevision:Number(query.get('packageRevision')),dealerId:query.get('dealerId')}) }); return true;
         }
-        // L2 (O02): the dealerId-only form reads the saved project and the whole inventory.
-        // Only Admin's own preview instance (studio-preview.mjs) may answer it; the public
-        // engine serves configuration only for a published operator, room and package.
-        if (savedDealerConfiguration !== true) fail('Presentation configuration requires a published room', 404);
-        const [project, inventory] = await Promise.all([store.load(), registryLoader()]);
-        if (requestedDealer !== null && (!isDealerId(requestedDealer) || !project.dealers.some(row => row.id === requestedDealer))) fail('Invalid presentation dealer');
-        const ownPolicy = registeredIdlePolicy(project, requestedDealer);
-        json(200, { owner: 'web', revision: project.revision, projectRevision: project.revision, configurationSource, idlePolicy: ownPolicy, inventory,
-          ...(ownPolicy ? {idleInventory:registeredIdleInventory(inventory,{dealerId:requestedDealer,policy:ownPolicy})} : {}),
-          dealerIdle: Object.fromEntries(project.dealers.filter(dealer=>dealer.id===requestedDealer).map(dealer=>[dealer.id,publicVideo(ownDealerIdle(project,inventory,dealer.id))])),
-          // Admin's preview lays out the saved own landings of a new dealer (the code profile otherwise).
-          ...(project.dealers.find(dealer=>dealer.id===requestedDealer)?.filmedProfile ? {filmedProfile:structuredClone(project.dealers.find(dealer=>dealer.id===requestedDealer).filmedProfile)} : {}),
-          defaultMode: env.CROUPIER_STREAM_LANE === 'lissabon-stream-lane' ? 'active' : 'off' }); return true;
+        // L2 (O02): the engine serves configuration only for a published operator, room and package.
+        fail('Presentation configuration requires a published room', 404);
       }
       if (pathname === '/api/presentation/legacy-config' && req.method === 'GET') {
         json(410, {error:'legacy_presentation_retired'}); return true;
@@ -338,11 +326,7 @@ export function createPresentationApi({ db, readNativeReceipt = playerId => db.p
             const video = inventory.videos.find(item => item.id === result.videoGenerationId);
             const family = inventory.families.find(item => item.id === video?.familyId);
             const standard = inventory.videos.find(item => family?.standardIds.includes(item.id) && item.available);
-            // This option is set only by the authorized isolated preview service,
-            // never from body, query, headers or a player's rehearsal preference.
-            const preview=recordedSpeechPreview===true&&configurationSource==='studio-preview'
-              &&/^studio-preview:[a-f0-9-]{36}$/.test(playerId);
-            const selected=gateRecordedSpeechSelection({video,standard},{project,dealerId:body.dealerId,eventId,sourceEvent,preview});
+            const selected=gateRecordedSpeechSelection({video,standard},{project,dealerId:body.dealerId,eventId,sourceEvent});
             return { ...recordedSpeechResult(result,selected), idleRule:idleRuleFor(body,project,inventory,sourceEvent,result.decision?.requestId),
               video:publicVideo(selected.video),standard:publicVideo(selected.standard),owner:'web',projectRevision:project.revision,configurationSource };
           };

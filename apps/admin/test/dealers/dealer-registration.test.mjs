@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import {createSeedProject,createEmptyProject,addDealer,validateProject,buildRuntimeCatalog,addVariant,defaultPresentationLane} from '../../../../packages/presentation/contracts/studio-model.mjs';
 import {defaultCompositionSettings} from '../../../../packages/presentation/contracts/composition-settings.mjs';
 import {lifecycleProject} from '../../lib/dealers/dealer-lifecycle.mjs';
-import {registeredDealerIds} from '../../../../packages/presentation/contracts/dealer-identity.mjs';
+import {registeredDealerIds,isActiveDealerId,isNewDealerId,BASE_DEALER_IDS} from '../../../../packages/presentation/contracts/dealer-identity.mjs';
+import {dealerIdFromName} from '../../client/admin/lib/dealers/dealer-directory.mjs';
+import {snabbImportPreflight} from '../../lib/dealers/snabb-import-plan.mjs';
 
 test('retired dealer history and trash remain readable without permitting restoration',()=>{
  for(const id of ['vera','mei','amira','johanna']){
@@ -21,6 +23,14 @@ test('retired dealer history and trash remain readable without permitting restor
   assert.throws(()=>lifecycleProject(archived,{dealerId:id,archived:false,records:[]}),{code:'studio_dealer_inactive'});
   assert.throws(()=>defaultPresentationLane(id));
  }
+});
+
+test('a new dealer never takes the id astrid, while what already bears it stays valid',()=>{
+ assert.equal(isActiveDealerId('astrid'),true);assert.equal(isNewDealerId('astrid'),false);assert.ok(BASE_DEALER_IDS.includes('astrid'));
+ assert.equal(isNewDealerId('astrid-6'),true);assert.equal(isNewDealerId('vera'),false);
+ assert.equal(dealerIdFromName(createEmptyProject(),'Astrid'),'astrid-2');
+ assert.match(snabbImportPreflight({dealer:{id:'astrid',label:'Astrid'},libraryPlan:{}}).join(' '),/"astrid".*upptaget/);
+ const seed=createSeedProject();assert.equal(validateProject(seed),seed);assert.ok(seed.dealers.some(row=>row.id==='astrid'));
 });
 
 test('Nora receives all own event bindings without borrowing recorded films',()=>{

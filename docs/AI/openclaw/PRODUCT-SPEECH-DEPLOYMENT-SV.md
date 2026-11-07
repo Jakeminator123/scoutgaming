@@ -84,7 +84,7 @@ Vanlig paketpublicering fryser normaliserat innehåll och SHA-256 över namn +
 innehåll i `registeredDealers`, även när dealern använder standardförslaget.
 Delad blackjackchatt och Director/idle läser den frysta kopian. Utkastet får
 inte ändra ett publicerat spelbords personlighet. Äldre publicerade versioner utan fält och äldre
-solo-/provspelschatt behåller de statiska standarderna i
+solochatt behåller de statiska standarderna i
 [dealer-chat-persona.mjs](../../../packages/presentation/contracts/dealer-chat-persona.mjs).
 
 Personan är begränsad data i modellens användarmeddelande, aldrig systemtext.
@@ -134,7 +134,7 @@ Personan aktiverar inte tal, GPU, mikrofon eller en dealerprofil vid ett spelbor
 ## Tester
 
 ```powershell
-node --test test/speech/chat/openclaw-chat-contract.mjs test/speech/chat/chat-decision-player.mjs test/speech/playback/speech-package-contract.mjs test/speech/playback/speech-pose-gate.mjs
+node --test test/speech/chat/openclaw-chat-contract.mjs test/speech/chat/chat-decision-player.mjs test/speech/playback/speech-pose-gate.mjs
 node --test services/openclaw/lab/test/product-speech.test.mjs services/openclaw/lab/deploy/gateway-config.test.mjs services/openclaw/lab/deploy/runtime-bundle.test.mjs services/openclaw/lab/deploy/start-gateway.test.mjs
 node tools/run-engine-qa.mjs --postgres-bin <bin> test/speech/chat/product-chat-http.mjs
 ```

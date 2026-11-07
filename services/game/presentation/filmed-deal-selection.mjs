@@ -7,7 +7,8 @@ import { applyFilmedChoices } from '../../../packages/presentation/contracts/nat
 // Only explicit, saved media bindings can opt into a source-film sequence. The
 // caller supplies committed server events and its already authorized inventory.
 // profile: the dealer's landings from the caller's frozen context (or Admin's saved project); the code
-// register is only the default for a caller that has none (dragan, paow keep their profile).
+// register is only the default for a caller that has none (the code dealer dragan keeps its profile; PAOW is a
+// film bank and the inherited reserve, never a dealer).
 export function filmedDealSelection({project,inventory,dealerId,sourceEvent,published,shoeTransitions=false,profile=registeredFilmedProfile(dealerId),variants=[],filmedChoices=[],planningInventory}) {
   if(!profile||!['deal','reveal'].includes(sourceEvent?.type))return null;
   const refs=new Set(project.lines.filter(line=>line.dealerId===dealerId).flatMap(line=>line.variants.map(row=>row.videoGenerationId)).filter(Boolean));

@@ -5,12 +5,10 @@ export function allowedDealers(entrySelection,DEALERS,DEALER) {
   return Object.values(DEALERS).filter(dealer=>keys.has(dealer.key));
 }
 
-export function mountDealerPicker({document,$,entrySelection,DEALERS,DEALER,previewSession,state,location}) {
+export function mountDealerPicker({document,$,entrySelection,DEALERS,DEALER,state,location}) {
 for (const dealer of allowedDealers(entrySelection,DEALERS,DEALER)) {
   const button = document.createElement('button');
   button.type = 'button'; button.dataset.dealer = dealer.key;
-  const available=previewSession?.dealerAvailability.find(row=>row.id===dealer.key);
-  if(previewSession&&available?.playable!==true){button.disabled=true;button.title='Saknar spelbart grundklipp. Lägg till det under Dealers & klipp.';}
   button.setAttribute('aria-label', `${dealer.name}'s table`);
   button.setAttribute('aria-pressed', String(dealer.key === DEALER.key));
   const portrait = document.createElement('span');

@@ -11,9 +11,12 @@ import { speechMemoryPool } from '../../fixtures/speech-memory-pool.mjs';
 
 const digest = input => createHash('sha256').update(input).digest('hex');
 const dealerAvatar = (dealerId='paow') => {const bytes=Buffer.from('synthetic owned image '+dealerId);return {schemaVersion:1,dealerId,profileRevision:digest(dealerId),imageSha256:digest(bytes),imageBase64:bytes.toString('base64')};};
+// Every dealer speaks through its stored profile; the fixture's PCM source stands in for its voice.
+const storedProfile = { async prepare({ dealerId }) { const avatar = dealerAvatar(dealerId);
+  return { profileRevision:avatar.profileRevision, imageSha256:avatar.imageSha256, compositing:null, avatar, assertFresh:async () => {} }; } };
 const response = value => new Response(JSON.stringify(value), { headers:{ 'content-type':'application/json' } });
 const input = patch => ({ owner:'isolated-runtime-owner', playerId:'isolated-player', requestId:'runtime-request',
-  dealerId:'astrid', text:'A precise saved reply.', beforeCostly:async () => {}, ...patch });
+  dealerId:'nova', text:'A precise saved reply.', beforeCostly:async () => {}, ...patch });
 async function fixture(t, { stamp = Date.parse('2026-10-03T23:59:00Z'), submit, initialPolicy = true } = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'croupier-journal-runtime-'));
   let time = stamp, connected = false, busy = false, starts = 0;
@@ -225,12 +228,13 @@ test('known expired 404 retirement preserves cost, fails current turn and admits
 
 test('stream prepare remains unpaid, paid source uses SQL identity and cancellation before source is permanent', async t => {
   const f = await fixture(t); let relayOptions, paid = 0;
-  const relay = { status:() => ({ workers:1, available:1, busy:0 }), close() {},
+  const relay = { status:() => f.deps.workerState(), workerStatus:() => f.deps.workerState(), stopWorker:f.deps.stopWorker, close() {},
     openSource:() => ({ writePCM:async () => {}, end() {}, abort() {} }) };
   const construct = async () => {
   const service = await createGeneratedSpeechStreamService({}, { workerSecret:f.config.workerSecret,
-      ticketSecret:f.config.workerSecret, origin:f.config.origin, voiceId:'fixture-voice', modelId:'fixture-model' }, {
-      journal:f.journal, resolveOwner:async request => request.owner,
+      ticketSecret:f.config.workerSecret, origin:f.config.origin, voiceId:'fixture-voice', modelId:'fixture-model',
+      session:{ apiKey:'fixture-only', endpointId:f.config.endpointId, reserveUsd:'0.20', dailyBudgetUsd:'1' } }, {
+      journal:f.journal, resolveOwner:async request => request.owner, fetchImpl:f.deps.fetchImpl, dealerRuntime:storedProfile,
       attachRelay:(_, options) => { relayOptions = options; return relay; },
       pcmSource:async function*({ beforeCostly }) { await beforeCostly(); paid++; yield new Uint8Array(48); } });
     f.services.push(service); return service;
@@ -296,7 +300,7 @@ test('stream shutdown retains its shared SQL fence until preparation and cancell
     origin:'https://shutdown-fixture.invalid', voiceId:'fixture-voice', modelId:'fixture-model',
     session:{ apiKey:'fixture-only', endpointId:'fixture-endpoint', reserveUsd:'0.20', dailyBudgetUsd:'1' },
   }, {
-    journal, resolveOwner:async () => input().owner, attachRelay:() => relay,
+    journal, resolveOwner:async () => input().owner, attachRelay:() => relay, dealerRuntime:storedProfile,
     pcmSource:async function*() { paidTts++; },
     fetchImpl:async url => { if (url.endsWith('/run')) { paidRuns++; connected = true; }
       assert.ok(url.endsWith('/run') || url.includes('/status/'), 'natural retirement never submits cancellation');

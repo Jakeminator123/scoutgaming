@@ -142,7 +142,7 @@
       "chainRule": "en givkedja fogas vid REDO; planeraren utgår från målets bastagning och lägger till i när steget måste börja i VILA och u när det måste sluta i VILA (iu för båda); har profilen v- eller iv-tagningen för samma mål spelas den i stället, annars spelas u- eller iu-tagningen",
       "fileSuffixAliases": { "u": "v", "iu": "iv" },
       "fileSuffixRule": "i ett klippfilnamn vid import läses suffixen -u och -iu som v och iv (clip-naming.mjs); det gäller bara filnamnet, inte tagningsnyckeln",
-      "profileSource": "frysta paketets dealers[].filmedProfile (studio-profile), annars kodprofilen i packages/presentation/contracts/filmed-profiles/registry.mjs; dragan och paow är frö och reserv",
+      "profileSource": "frysta paketets dealers[].filmedProfile (studio-profile), annars kodprofilen i packages/presentation/contracts/filmed-profiles/registry.mjs; koddealern dragan är frö, och PAOW är en filmbank och reserven för en dealer utan egen profil, ingen dealer",
       "variants": {
         "filmSchemaVersion": 3,
         "max": 16,

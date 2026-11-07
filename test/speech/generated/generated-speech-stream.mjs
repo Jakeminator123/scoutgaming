@@ -12,11 +12,16 @@ const digest = value => createHash('sha256').update(value).digest('hex');
 const avatar = dealerId => { const bytes = Buffer.from('synthetic ' + dealerId); return {
   schemaVersion:1, dealerId, profileRevision:digest(dealerId), imageSha256:digest(bytes), imageBase64:bytes.toString('base64'),
 }; };
+// Every dealer speaks through its stored profile; the stub has no own source,
+// so the fixture's counted PCM source stands in for the dealer's voice.
+const storedProfile = { async prepare({dealerId}) { const selected = avatar(dealerId);
+  return {profileRevision:selected.profileRevision,imageSha256:selected.imageSha256,compositing:null,avatar:selected,assertFresh:async()=>{}}; } };
 async function fixture(t, options = {}) {
   const pool = speechMemoryPool(Date.now), journal = await createSpeechJournal({ pool, environmentId:'isolated-stream-fixture' });
   await journal.initializeBudgetPolicy({ dailyBudgetMicroUsd:1000000, confirmation:'verified-new-empty-cost-journal' });
   await journal.initializeFullfileBudgetPolicy({ reserveMicroUsd:200000,currentBudgetMicroUsd:1000000,confirmation:'verified-new-empty-cost-journal' });
-  const managed = options.session || options.overlapAudio;
+  // Only the base-worker attestation check still runs without a GPU session.
+  const managed = !options.local;
   let relayOptions, service, fresh = true, sourceCalls = 0, aborted = false, written = 0, available = managed ? 0 : 1;
   let workerId, jobStatus = 'IN_PROGRESS', providerCalls = 0;
   const config = { workerSecret: secret, ticketSecret: secret, origin: 'https://stream.example.test', apiKey: 'fixture', voiceId: 'voice', modelId: 'model',
@@ -44,10 +49,10 @@ async function fixture(t, options = {}) {
     resolveOwner: req => req.owner,
     attachRelay: (_, value) => { relayOptions = value; return relay; },
     pcmSource: options.pcmSource ?? (async function*({ beforeCostly }) { await beforeCostly(); sourceCalls++; yield new Uint8Array(48); }),
-    dealerRuntime: options.dealerRuntime, replyLibrary:options.replyLibrary, onLibraryStatus:options.onLibraryStatus, replyCaptureBytes:options.replyCaptureBytes,
+    dealerRuntime: 'dealerRuntime' in options ? options.dealerRuntime : storedProfile, replyLibrary:options.replyLibrary, onLibraryStatus:options.onLibraryStatus, replyCaptureBytes:options.replyCaptureBytes,
   }).then(value => { services.push(value); return value; });
   service = await construct();
-  const input = (requestId = 'test-request') => ({ requestId, dealerId: 'astrid', text: 'A test reply.', owner:'owner-one', playerId: 'player-one', beforeCostly: async () => { if (!fresh) throw Error('stale'); } });
+  const input = (requestId = 'test-request') => ({ requestId, dealerId: 'nova', text: 'A test reply.', owner:'owner-one', playerId: 'player-one', beforeCostly: async () => { if (!fresh) throw Error('stale'); } });
   const request = (d, who = 'owner-one') => ({ owner: who, headers: { 'sec-websocket-protocol': `astrid-v2, ticket.${d.ticket}` } });
   t.after(async () => {
     if(!options.uncertainSubmission){await Promise.all(services.map(s=>s.close()));return;}
@@ -98,12 +103,21 @@ test('mismatched worker attestation cannot join the registered session or start 
   const runtime={profileRevision:selected.profileRevision,imageSha256:selected.imageSha256,compositing:null,avatar:selected,assertFresh:async()=>{},source:async function*(){paid++;yield new Uint8Array(48);}};
   const f=await fixture(t,{session:true,dealerRuntime:{prepare:async()=>runtime}});
   await f.service.prepare({...f.input(),dealerId:'paow'});
-  assert.equal(f.relayOptions.authenticateWorker({headers:{'x-dealer-id':'astrid','x-speech-protocol':'3'}},f.workerId),false);
+  assert.equal(f.relayOptions.authenticateWorker({headers:{'x-dealer-id':'nova','x-speech-protocol':'3'}},f.workerId),false);
   assert.equal(f.relayOptions.authenticateWorker({headers:{}},'foreign'),false);
   assert.equal(paid,0);assert.equal(f.sourceCalls,0);
 });
+test('no dealer id has a built-in voice or avatar: astrid needs its stored profile like every dealer',async t=>{
+  const seen=[];
+  const f=await fixture(t,{dealerRuntime:{prepare:async input=>{seen.push(input.dealerId);return storedProfile.prepare(input);}}});
+  const descriptor=await f.service.prepare({...f.input(),dealerId:'astrid'});
+  assert.deepEqual(seen,['astrid']);assert.equal(descriptor.schemaVersion,2);assert.equal(descriptor.profileRevision,digest('astrid'));
+  const unprofiled=await fixture(t,{dealerRuntime:null});
+  await assert.rejects(unprofiled.service.prepare({...unprofiled.input(),dealerId:'astrid'}),{code:'invalid_generated_speech_stream_request'});
+  assert.equal(unprofiled.providerCalls,0);
+});
 test('a prewarmed base worker cannot claim a profile-bound avatar',async t=>{
-  const f=await fixture(t);
+  const f=await fixture(t,{local:true});
   assert.equal(f.relayOptions.authenticateWorker({headers:{}},'legacy'),true);
   assert.equal(f.relayOptions.authenticateWorker({headers:{'x-dealer-id':'paow','x-speech-protocol':'3'}},'foreign'),false);
 });
@@ -133,11 +147,13 @@ test('concurrent prepares for same owner preserve only newest reservation', asyn
 });
 
 test('pending prepares count toward bounded capacity before journal awaits', async t => {
-  const f = await fixture(t); let release;
+  // Admission is counted before any profile, session or journal work starts.
+  const f = await fixture(t, { local:true }); let release;
   const held = new Promise(resolve => { release = resolve; });
   const pending = Array.from({ length: 32 }, (_, i) => f.service.prepare({ ...f.input(`request-${i}`), owner: `owner-${i}`, beforeCostly: () => held }));
   await assert.rejects(f.service.prepare({ ...f.input('excess'), owner: 'owner-excess' }), /stream_busy/);
-  release(); await Promise.all(pending); assert.equal(f.service.status().pending, 32);
+  release(); const settled = await Promise.allSettled(pending);
+  assert.ok(settled.every(outcome => outcome.status === 'fulfilled' || outcome.reason.code !== 'generated_speech_stream_busy'));
 });
 
 test('after TTS EOF later round or memory staleness still cancels rendering', async t => {

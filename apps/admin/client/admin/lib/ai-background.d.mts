@@ -24,8 +24,9 @@ export function readAiImageStatus(options?:{fetchImpl?:typeof fetch;signal?:Abor
 export function requestAiProposals(input:{role:AiImageRole;prompt:string;preset:AiImagePresetId;count:number;dealerId?:string;sceneTemplate?:{id:string;composition?:CompositionSettings}|null;reference?:string|null},
   options?:{fetchImpl?:typeof fetch;signal?:AbortSignal}):Promise<{images:AiProposal[];remaining:number;fit:AiTableFit|null}>;
 export function aiTableDealers<T extends {id:string}>(dealers:readonly T[]|null|undefined):T[];
+export function aiLandingsFor(project:{dealers:readonly {id:string;filmedProfile?:unknown}[]}|null|undefined):(dealerId:string)=>unknown;
 export function aiSceneTemplates<T extends AiSceneTemplate>(templates:readonly T[]|null|undefined,dealerId:string):T[];
-export function aiTableShapePreview(dealerId:string,composition:CompositionSettings|undefined,preset:AiImagePresetId):AiProposal|null;
+export function aiTableShapePreview(dealerId:string,composition:CompositionSettings|undefined,preset:AiImagePresetId,options?:{profileFor?:(dealerId:string)=>unknown}):AiProposal|null;
 export type AiReferenceMaterial={id:string;label:string;url:string};
 export function aiReferenceMaterials(assets:StudioProject['layerAssets']|null|undefined,role:AiImageRole):AiReferenceMaterial[];
 export function prepareMaterialReference(id:string,options?:{fetchImpl?:typeof fetch;signal?:AbortSignal;prepare?:(file:File)=>Promise<string>}):Promise<string>;
@@ -44,7 +45,7 @@ export function aiPackageMisfit(input:{endpoint:string;lanes:readonly string[];f
 export type AiTableWidthSuggestion={changed:boolean;range:{readonly min:number;readonly target:number;readonly max:number};
   current:{share:number;percent:{desktop:number;mobile:number}};
   suggested:{share:number;percent:{desktop:number;mobile:number};composition:CompositionSettings;tableWidth:{mobile:number;desktop:number}}};
-export function aiTableWidthSuggestion(dealerId:string,composition?:CompositionSettings|null):AiTableWidthSuggestion|null;
+export function aiTableWidthSuggestion(dealerId:string,composition?:CompositionSettings|null,options?:{profileFor?:(dealerId:string)=>unknown}):AiTableWidthSuggestion|null;
 export type AiAdoptMaterial={role:AiImageRole;assetId:string};
 export function adoptInTemplate(input:{project:StudioProject;compositionId:string;materials:AiAdoptMaterial[];tableWidth?:{mobile:number;desktop:number}|null},
   options:{save:(project:StudioProject,signal?:AbortSignal)=>Promise<StudioProject>;signal?:AbortSignal}):Promise<StudioProject>;

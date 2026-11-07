@@ -89,7 +89,7 @@ test('a scene with a background experience keeps its detail, and only the detail
 });
 
 for(const removedRole of ['source','audio','motion'])test(`retiring V3 ${removedRole} leaves a valid scoped browser composition`,()=>{
-  for(const scope of ['published','room','studio'])for(const withFallback of [false,true]){
+  for(const scope of ['published','room'])for(const withFallback of [false,true]){
     const {experience,assets,source,audio}=fixture();
     const motion={schemaVersion:1,id:id(7),role:'background',label:'Rörelse',sha256:'c'.repeat(64),size:128,contentType:'video/mp4',width:32,height:18,
       video:{fps:24,frames:24,durationMs:1000,hasAudio:false}};motion.pathname=layerAssetPath(motion);
@@ -99,7 +99,7 @@ for(const removedRole of ['source','audio','motion'])test(`retiring V3 ${removed
     experience.profile.effects=[{id:'move',zoneId:'lamp',kind:'motion-clip',enabled:true,intensity:1,cycleSeconds:8,color:'#ffffff',trigger:{mode:'toggle',initialOn:true},
       clip:{name:motion.sha256+'.mp4',sha256:motion.sha256,backgroundSha256:source.sha256,width:32,height:18,fps:24,durationMs:1000,zoneRect:[0,0,1,1]}}];
     experience.media.push({sha256:motion.sha256,assetId:motion.id});
-    const prefix=scope==='room'?'/api/presentation/room-layers/demo/room-1/1/':scope==='studio'?`/api/studio-preview/${id(8)}/layers/`:'/api/presentation/layers/demo/';
+    const prefix=scope==='room'?'/api/presentation/room-layers/demo/room-1/1/':'/api/presentation/layers/demo/';
     const composition={schemaVersion:1,background:{enabled:true,mode:'image',default:source.id,allowed:[source.id,...(withFallback?[fallback.id]:[])]},
       table:{enabled:true,default:table.id,allowed:[table.id]},dealer:{enabled:true,compatibility:'per-clip'},backgroundExperience:experience,
       assets:assets.map(({pathname,schemaVersion,...asset})=>({...asset,src:prefix+asset.id}))};

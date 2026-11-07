@@ -128,14 +128,15 @@ export const AI_TABLE_MISFIT=Object.freeze({
   ai_table_other_dealer:'Bordsgrafiken är ritad för en annan dealer än miljöns. '+REDRAW,
   ai_table_other_placement:'Bordsgrafiken är ritad för en annan placering än miljöns. '+REDRAW,
 });
-// A lane dealer's landings: a code dealer's own film, else the standard bank it
-// inherits (filmedProfileOrStandard), as the server draws the table.
-const landings=id=>{const profile=filmedProfileOrStandard(id);return profile?JSON.stringify([profile.positions,profile.card]):null;};
-export function aiTableFitsTemplate(asset,lane) {
+// A lane dealer's landings, as the server draws the table: profileFor is the dealer's saved studio profile where the
+// caller has the project (studio-profile.mjs dealerLandingsProfile), else a code dealer's own film or the inherited
+// reserve (filmedProfileOrStandard). Without the project every dealer without a code film compares as the reserve.
+const landings=(id,profileFor)=>{let profile=null;try{profile=profileFor(id);}catch{/* No landings. */}return profile?JSON.stringify([profile.positions,profile.card]):null;};
+export function aiTableFitsTemplate(asset,lane,{profileFor=filmedProfileOrStandard}={}) {
   const fit=asset?.role==='table'?aiTableLabelFit(asset.label):null;
   if (!fit) return {ok:true};
-  const drawn=landings(fit.dealerId),dealers=Array.isArray(lane?.dealers)?lane.dealers:[];
-  if (!drawn||!dealers.length||dealers.some(id=>landings(id)!==drawn)) return {ok:false,code:'ai_table_other_dealer',reason:AI_TABLE_MISFIT.ai_table_other_dealer};
+  const drawn=landings(fit.dealerId,profileFor),dealers=Array.isArray(lane?.dealers)?lane.dealers:[];
+  if (!drawn||!dealers.length||dealers.some(id=>landings(id,profileFor)!==drawn)) return {ok:false,code:'ai_table_other_dealer',reason:AI_TABLE_MISFIT.ai_table_other_dealer};
   let placement=null;
   try { placement=aiPlacementHash(lane.composition??defaultCompositionSettings()); } catch { /* An unreadable placement never fits. */ }
   if (placement!==fit.placement) return {ok:false,code:'ai_table_other_placement',reason:AI_TABLE_MISFIT.ai_table_other_placement};
@@ -144,13 +145,13 @@ export function aiTableFitsTemplate(asset,lane) {
 // Every AI table graphic a template shows (its default and allowed tables)
 // that does not fit it. Works on a project ({lanes, layerAssets}) and on a
 // frozen package presentation ({lanes, assets}).
-export function aiTableMisfits(lanes,assets) {
+export function aiTableMisfits(lanes,assets,{profileFor}={}) {
   const misfits=[];
   for (const lane of Array.isArray(lanes)?lanes:[]) {
     const table=lane?.layers?.table;
     if (!table||table.enabled===false) continue;
     for (const id of new Set([...(Array.isArray(table.allowed)?table.allowed:[]),...(table.default?[table.default]:[])])) {
-      const asset=(Array.isArray(assets)?assets:[]).find(row=>row?.id===id),fit=aiTableFitsTemplate(asset,lane);
+      const asset=(Array.isArray(assets)?assets:[]).find(row=>row?.id===id),fit=aiTableFitsTemplate(asset,lane,profileFor?{profileFor}:{});
       if (!fit.ok) misfits.push({compositionId:lane.id,assetId:id,label:asset.label,code:fit.code,reason:fit.reason});
     }
   }

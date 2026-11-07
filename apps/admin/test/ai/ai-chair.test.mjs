@@ -8,7 +8,8 @@ import {filmedTableBody,filmedTableTemplate} from '../../lib/filmed-table-templa
 import {AI_CHAIR_STYLES} from '../../lib/ai-chair-style.mjs';
 import {AI_IMAGE_PRESETS,AI_BACKGROUND_CAMERA} from '../../lib/ai-image-contract.mjs';
 import {checkMediaStandardV3,validateMediaStandardV3} from '../../../../packages/presentation/contracts/media-standard-v3.mjs';
-import {INHERITED_FILM_BANK_ID,registeredFilmedProfile,registeredFilmedProfileById} from '../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
+import {INHERITED_FILM_BANK_ID,STANDARD_FILM_BANK_ID,registeredFilmedProfile,registeredFilmedProfileById} from '../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
+import {studioCopyProfile} from '../../../../test/fixtures/native-room-game-material.mjs';
 import {defaultCompositionSettings} from '../../../../packages/presentation/contracts/composition-settings.mjs';
 import {stageGeometry} from '../../../../packages/presentation/compositor/geometry.js';
 // Read only: Dealer Studio's material intake must accept the server's manifest as it is.
@@ -119,6 +120,14 @@ test('a chair proposal uses the chair renderer, edits the mock-up and carries a 
   // Without a table the binding names none; the profile is still the calibration.
   const plain=await (await api().handle(post(chair))).json();
   assert.equal(plain.images[0].manifest.binding.tableId,undefined);assert.equal(plain.chair.tableId,null);
+});
+
+test('the route draws the chair after the saved studio profile of the dealer; an invalid saved profile is refused before any provider call',async()=>{
+  const copy=studioCopyProfile('jakob-2',STANDARD_FILM_BANK_ID),saved=filmedProfile=>async()=>({dealers:[{id:'jakob-2',label:'Jakob 2',filmedProfile}]});
+  const calls=[],response=await api({calls,templateFor:undefined,chairTemplateFor:undefined,readProject:saved(copy)}).handle(post(chair));
+  assert.equal(response.status,200);assert.equal((await response.json()).chair.profileId,copy.id);assert.equal(calls.length,1);
+  const refused=[],answer=await api({calls:refused,templateFor:undefined,chairTemplateFor:undefined,readProject:saved({})}).handle(post(chair));
+  assert.equal(answer.ok,false);assert.equal(refused.length,0);
 });
 
 test('invalid chair requests are refused without a provider call and without spending the cap',async()=>{

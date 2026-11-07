@@ -1,4 +1,4 @@
-// Native/partner table and Admin's rehearsal (Provspel): the server owns shoe, wallet
+// Native/partner table: the server owns shoe, wallet
 // delta and outcome. Hands follow the same rules as V3 (round.mjs). Every shuffle is one
 // journaled packages/game-rng draw from the random port (../../secure-random.mjs in
 // production); its receipt and recorded words stay with the shoe for replay, and the
