@@ -135,6 +135,72 @@ function choiceButton(document, label, pressed) {
   return button;
 }
 
+/**
+ * Utseende in the game: the backgrounds and tables a player may choose in a published composition, each {id, label}. The
+ * publication offers the company's options that follow the table standard (contracts/appearance-options.mjs). Living
+ * clips are not choices; a table needs its own measured row when the scene has rows (else it has no card or box places);
+ * a baked background is part of the dealer's film and offers none.
+ */
+export function appearanceOptions(composition) {
+  if (!composition) return { backgrounds: [], tables: [] };
+  const label = id => composition.assets?.find(asset => asset.id === id)?.label || 'Utan namn';
+  const rows = composition.settings?.blackjackTables;
+  const backgrounds = composition.background?.enabled && composition.background.mode !== 'baked'
+    ? selectableLayerBases(composition.background.allowed, composition.backgroundPlayback, composition.background.default) : [];
+  const tables = composition.table?.enabled
+    ? selectableTables(composition).filter(id => !rows?.length || rows.some(row => row.tableId === id)) : [];
+  return { backgrounds: backgrounds.map(id => ({ id, label: label(id) })), tables: tables.map(id => ({ id, label: label(id) })) };
+}
+
+/** The player's own background and table at a shared table: only those two, never a dealer or colour (the table's own). */
+export const sharedAppearanceStored = stored => Object.fromEntries(['background', 'tableAsset'].filter(key => typeof stored?.[key] === 'string').map(key => [key, stored[key]]));
+
+/**
+ * Utseende in the bottom controls of a shared table: a disclosure with Bakgrund and Bord, each shown when there is more
+ * than one to choose, and the background's effects and sound when the scene has them. Nothing here edits the published
+ * scene; a choice is the player's own (the caller stores it). Returns a function that removes the panel.
+ */
+export function mountAppearanceChoices(document, { options, background = null, table = null, experience = null,
+  onBackground, onTable, onEffects, onAudio } = {}) {
+  const host = document.getElementById?.('hud-bottom');
+  const backgrounds = options?.backgrounds ?? [], tables = options?.tables ?? [];
+  if (!host || (backgrounds.length < 2 && tables.length < 2 && !experience)) return () => {};
+  const panel = document.createElement('details'), summary = document.createElement('summary');
+  panel.className = 'appearance-controls'; summary.textContent = 'Utseende'; panel.append(summary);
+  function choiceRow(title, rows, current, key, onChoose) {
+    if (rows.length < 2) return;
+    const row = document.createElement('div'), label = document.createElement('span');
+    row.className = 'choice-row'; row.setAttribute('role', 'group'); row.setAttribute('aria-label', title);
+    label.className = 'choice-label'; label.textContent = title; row.append(label);
+    for (const option of rows) {
+      const button = choiceButton(document, option.label, option.id === current);
+      button.dataset[key] = option.id;
+      button.onclick = () => {
+        if (button.getAttribute('aria-pressed') === 'true') return;
+        for (const other of row.querySelectorAll('button')) other.setAttribute('aria-pressed', String(other === button));
+        onChoose?.(option.id);
+      };
+      row.append(button);
+    }
+    panel.append(row);
+  }
+  choiceRow('Bakgrund', backgrounds, background, 'background', onBackground);
+  choiceRow('Bord', tables, table, 'tableAsset', onTable);
+  if (experience) {
+    const row = document.createElement('div'); row.className = 'choice-row';
+    const toggle = (label, initial, onChange) => {
+      let enabled = initial; const button = choiceButton(document, '', enabled);
+      const paint = () => { button.textContent = label + ': ' + (enabled ? 'på' : 'av'); button.setAttribute('aria-pressed', String(enabled)); };
+      paint(); button.onclick = () => { enabled = !enabled; paint(); onChange?.(enabled); }; row.append(button);
+    };
+    toggle('Bakgrundseffekter', true, onEffects);
+    if (experience.profile?.experience?.audio?.length) toggle('Bakgrundsljud', false, onAudio);
+    panel.append(row);
+  }
+  host.append(panel);
+  return () => panel.remove();
+}
+
 export function mountPlayerChoices(document, {
   choices, names = DEALER_NAMES, currentDealer, tableColor, backgroundValue,
   isBusy = () => false, onDealer, onTableColor, onBackground, onTable, onBackgroundAudio, onBackgroundExperience, tableValue, composition, dealerAvailability = null, summaryLabel = 'Ditt bord',

@@ -4,11 +4,13 @@ import type {StudioLane, StudioProject} from './studio-model.mjs';
 
 export type TableStandardStatus='table-missing'|'placement-missing'|'ready';
 /** The dealer's Standardbord: the film bank's standard table graphic and, when uploaded and measured, its placement. */
-export type TableStandard={filmBank:string;filmBankLabel:string;table:{sha256:string;label:string;alternative:boolean};status:TableStandardStatus;
+export type TableStandard={filmBank:string;filmBankLabel:string;table:{sha256:string;label:string};status:TableStandardStatus;
   tableId?:string;placement?:TablePlacementV3;detail?:string;contour?:TableContour};
 export type ReadyTableStandard=TableStandard&{status:'ready';tableId:string;placement:TablePlacementV3};
-export type TableStandardReason='lane-missing'|'invalid'|'dealer-not-allowed'|'no-standard'|'table-missing'|'placement-missing'|'other-table'|'alternative'|'has-default'|'proposal'|'own-placement';
-export function tableStandardFor(options:{dealerId:string;project:Pick<StudioProject,'dealers'|'layerAssets'>;manifests?:unknown[];tableId?:string|null}):TableStandard|null;
+export type TableStandardReason='lane-missing'|'invalid'|'dealer-not-allowed'|'no-standard'|'table-missing'|'placement-missing'|'other-table'|'has-default'|'proposal'|'own-placement';
+/** The bank's one standard table (bord A); tableId, the table in view, is accepted and does not choose another. */
+export function tableStandardFor(options:{dealerId:string;
+project:Pick<StudioProject,'dealers'|'layerAssets'>;manifests?:unknown[];tableId?:string|null}):TableStandard|null;
 export function applyTableStandard(composition:CompositionSettings|null|undefined,standard:{tableId:string;placement:TablePlacementV3;contour?:TableContour},options?:{dealerSplit?:boolean}):CompositionSettings;
 export function usesTableStandard(composition:CompositionSettings|null|undefined,standard:TableStandard|null|undefined):boolean;
 export function laneHasOwnPlacement(lane:Pick<StudioLane,'composition'>|null|undefined):boolean;
@@ -17,7 +19,7 @@ export function laneWithTableStandard(options:{project:StudioProject;composition
 export type DetailPlace={x:number;y:number;width:number};
 export const TABLE_STANDARD:Readonly<{seats:7;legacyMobileBoxes:readonly [2,3,4];contactRow:number;spread:number;
   rail:Readonly<{row:number;rows:number;y:number}>;table:Readonly<{width:number;height:number}>;contour:ReadonlyArray<readonly [number,number]>;
-  shoe:Readonly<DetailPlace>;tray:Readonly<DetailPlace>}>;
+  shoe:Readonly<DetailPlace>}>;
 export function tableContourFor(asset:{width?:number;height?:number}|null|undefined):TableContour|null;
 export function standardDetails(bankId:string):Readonly<Record<string,Readonly<DetailPlace>>>;
 export function blackjackLayoutSeats(table:Pick<BlackjackTableGeometry,'mobile'|'desktop'>|null|undefined,layout:'mobile'|'desktop'):BlackjackTableLayout['seats'];

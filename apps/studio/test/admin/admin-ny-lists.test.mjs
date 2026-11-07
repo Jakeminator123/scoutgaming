@@ -3,9 +3,9 @@ import test from 'node:test';
 import { dealerStudioStates, displayName, studioPath, tablesText } from '../../components/admin/admin-list-view.mjs';
 import { clipBadge, dealerRows } from '../../components/admin/dealer-list.mjs';
 import { dealerIntro, dealerTabs } from '../../components/admin/dealer-page.mjs';
-import { materialFilter, materialFilterHref, materialName, materialRows, materialUploadRole, motionText } from '../../components/admin/material-list.mjs';
+import { materialFilter, materialFilterHref, materialName, materialRows, materialStandard, materialUploadRole, motionText } from '../../components/admin/material-list.mjs';
 import { checkSceneRemoval, removalConsequences, removeScene } from '../../components/admin/scene-archive.mjs';
-import { laneCover, sceneDealers, sceneRows, standardFourGaps } from '../../components/admin/scene-list.mjs';
+import { laneCover, resettableScenes, sceneDealers, sceneRows, standardFourGaps } from '../../components/admin/scene-list.mjs';
 import { createDealerForgeStore } from '../../lib/dealers/dealer-forge-store.mjs';
 import { applyTableStandard, tableContourFor } from '../../../../packages/presentation/contracts/table-standard.mjs';
 import { J3_PLACEMENT, NORDIC_J3_MANIFEST, STANDARD_J3_MANIFEST, T2_PLACEMENT, T2_V2_MANIFEST, tableAssetFor } from '../fixtures/table-standard-manifests.mjs';
@@ -59,7 +59,7 @@ test('Scener delas i miljöer vid spelbord, miljöer utan spelbord och ett arkiv
   assert.equal(archive[1].cover.background.url, '/studio/api/forge/kevin/studio/v1/background/preview');
 });
 
-test('Standard 4 kräver djupt brett bord, bakgrund i 1920 × 1080 och bordets uppmätta placering', () => {
+test('Följer standarden kräver standardbordet (bord A), bakgrund i 1920 × 1080 och bordets uppmätta placering', () => {
   const OLIVE = '22222222-2222-4222-8222-222222222222', NORDIC = '44444444-4444-4444-8444-444444444444', T2 = '11111111-1111-4111-8111-111111111111';
   const wide = image('wide', 'background'), small = { ...image('small', 'background'), width: 1280, height: 720 };
   const project = { dealers: [], layerAssets: [wide, small, tableAssetFor(STANDARD_J3_MANIFEST, OLIVE), tableAssetFor(NORDIC_J3_MANIFEST, NORDIC), tableAssetFor(T2_V2_MANIFEST, T2)] };
@@ -71,18 +71,25 @@ test('Standard 4 kräver djupt brett bord, bakgrund i 1920 × 1080 och bordets u
     return lane('s', 'S', { composition, layers: { ...lane().layers, background: { mode: 'image', default: backgroundId, allowed: [backgroundId] }, table: { default: tableId, allowed: [tableId] } } });
   };
   assert.deepEqual(standardFourGaps(scene(OLIVE), project, manifests), []);
-  assert.deepEqual(standardFourGaps(scene(NORDIC), project, manifests), [], 'det nordiska bordet har samma mått och placering');
+  assert.deepEqual(standardFourGaps(scene(NORDIC), project, manifests), ['bord', 'bordets plats'], 'det nordiska bordet har samma mått men är inte standardbordet');
   assert.deepEqual(standardFourGaps(scene(OLIVE, { backgroundId: 'small' }), project, manifests), ['bakgrund']);
   assert.deepEqual(standardFourGaps(scene(OLIVE, { shift: .01 }), project, manifests), ['bordets plats']);
   const withoutContour = scene(OLIVE);delete withoutContour.composition.blackjackTables[0].contour;
   assert.deepEqual(standardFourGaps(withoutContour, project, manifests), ['bordets plats'], 'a scene placed before the contour is reset to the standard');
   const threeSeats = scene(OLIVE);threeSeats.composition.blackjackTables[0].mobile.seats = threeSeats.composition.blackjackTables[0].mobile.seats.slice(2, 5);
   assert.deepEqual(standardFourGaps(threeSeats, project, manifests), [], 'three saved phone seats are the same seven');
-  assert.deepEqual(standardFourGaps(scene(T2, { placement: T2_PLACEMENT }), project, manifests), ['bord'], '3D-bordet är ett alternativ men inte djupt brett');
+  assert.deepEqual(standardFourGaps(scene(T2, { placement: T2_PLACEMENT }), project, manifests), ['bord', 'bordets plats'], '3D-bordet hör inte till standarden');
   assert.deepEqual(standardFourGaps(scene(OLIVE), project, []), ['bordets plats'], 'utan manifest går placeringen inte att jämföra');
   const { used } = sceneRows({ states: [], rooms: [{ name: 'A', state: 'open', compositionId: 's' }], project: { ...project, lanes: [scene(T2, { backgroundId: 'small' })] } });
-  assert.equal(used[0].badge.label, 'Blandad');
-  assert.equal(used[0].lines[1], 'Avviker: bord, bakgrund och bordets plats', 'utan manifest räknas placeringen också');
+  assert.deepEqual(used[0].badge, { label: 'Avviker: bord, bakgrund och bordets plats', tone: 'warn' }, 'utan manifest räknas placeringen också');
+  assert.equal(used[0].gaps, 'Avviker: bord, bakgrund och bordets plats');
+  assert.deepEqual([used[0].version, used[0].follows, used[0].resettable], ['v2', false, true]);
+  assert.deepEqual(resettableScenes(used), [{ id: 's', name: 'S' }]);
+  const measured = [{ materials: manifests.map(manifest => ({ role: 'table', manifest })), versions: [] }];
+  const follows = sceneRows({ states: measured, rooms: [], project: { ...project, lanes: [scene(OLIVE)] } }).unused[0];
+  assert.deepEqual([follows.badge, follows.follows, follows.resettable], [{ label: 'Följer standarden', tone: 'ok' }, true, false]);
+  const onlyBackground = sceneRows({ states: measured, rooms: [], project: { ...project, lanes: [scene(OLIVE, { backgroundId: 'small' })] } }).unused;
+  assert.deepEqual(resettableScenes(onlyBackground), [], 'bakgrunden byts på scenens sida, inte med Återställ');
 });
 
 test('en äldre scens bild: sparad bild före delarna, och en ärlig text när bakgrunden saknas', () => {
@@ -107,7 +114,7 @@ test('Material visar uppmätt före äldre och kortstorlek när en scen använde
   const states = [{ dealer: { id: 'kevin', label: 'Kevin' }, materials: [used, unused, material('m3', 'chair', 'Stol')], versions: [version('v1', 1, 'A', { background: used })] }];
   const assets = [image('a1', 'background', 'Hall'), { ...image('a2', 'background', 'Film'), contentType: 'video/mp4' }, image('a3', 'table', 'Filt')];
   const { rows, loose } = materialRows({ filter: materialFilter('bakgrund'), states, assets });
-  assert.deepEqual(rows.map(row => [row.name, row.measured]), [['Salong', true], ['Terrass', true], ['Hall', false]]);
+  assert.deepEqual(rows.map(row => [row.name, row.measured, row.version]), [['Salong', true, 'v3'], ['Terrass', true, 'v3'], ['Hall', false, 'v2']]);
   assert.deepEqual(loose.map(row => row.name), ['Film'], 'en film som ingen scen använder är inget kort i förvalet');
   assert.equal(rows[0].image, '/studio/api/forge/kevin/studio/v1/background/preview');
   assert.equal(rows[1].image, '/studio/api/forge/kevin/studio/materials/m2', 'utan scen finns bara originalet');
@@ -198,4 +205,13 @@ test('en knapp i kortets fot ligger inne i kortets ram och utanför länken', as
 
 test('Ny scen erbjuder dealers som inte är arkiverade, i namnordning', () => {
   assert.deepEqual(sceneDealers([{ id: 'vera', name: 'Vera' }, { id: 'gammal', name: 'Gammal', archived: true }, { id: 'astrid', name: 'Astrid', image: 'x' }]), [{ id: 'astrid', name: 'Astrid' }, { id: 'vera', name: 'Vera' }]);
+});
+
+test('Material säger om filen följer bordsstandarden: bakgrund i 1920 × 1080, bord i 2048 × 928', () => {
+  const background = (width, height, contentType = 'image/webp') => ({ role: 'background', width, height, contentType });
+  assert.deepEqual(materialStandard(background(1920, 1080)), { label: 'Följer standarden', tone: 'ok' });
+  assert.deepEqual(materialStandard(background(1280, 720)), { label: 'Avviker: storleken', tone: 'warn' });
+  assert.deepEqual(materialStandard(background(1920, 1080, 'video/mp4')), { label: 'Avviker: video', tone: 'warn' });
+  assert.deepEqual(materialStandard({ role: 'table', width: 2048, height: 928, contentType: 'image/png' }), { label: 'Följer standarden', tone: 'ok' });
+  assert.equal(materialStandard({ role: 'chair', width: 10, height: 10, contentType: 'image/png' }), null, 'stolen mäts inte av standarden');
 });

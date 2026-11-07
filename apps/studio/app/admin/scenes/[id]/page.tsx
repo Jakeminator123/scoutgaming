@@ -13,5 +13,5 @@ export default async function AdminScenePage({ params }: { params: Promise<{ id:
   // Märket och avvikelserna räknas som på listan, så sidan och kortet säger samma sak.
   const { used, unused } = sceneRows({ states, project, rooms: administration.rooms });
   const row = [...used, ...unused].find(item => item.key === lane.id);
-  return <SceneEditor sceneId={lane.id} name={row?.name ?? lane.label} badge={row?.badge ?? { label: 'Blandad', tone: '' }} gaps={row?.lines[1] ?? null} />;
+  return <SceneEditor sceneId={lane.id} name={row?.name ?? lane.label} badge={row?.badge ?? { label: 'Avviker', tone: 'warn' }} gaps={row?.gaps ?? null} />;
 }

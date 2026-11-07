@@ -26,20 +26,31 @@ function verifyAttestation(value, binding, jobId) {
  * so they never satisfy `requireWorkers` and may be outdated.
  */
 const WORKER_STATES = new Set(['active', 'unknown', 'scaled-down', 'terminated']);
+/** A known worker version must equal the endpoint's configuration version.
+ * The v2 control plane may report either as null ("unknown"); then only the
+ * provider's own isStale=false (beside the exact image, checked separately)
+ * proves the worker runs the current release. */
+export function movingWorkerVersionMatches(version, endpointVersion, isStale) {
+  if (Number.isSafeInteger(version) && Number.isSafeInteger(endpointVersion)) return version === endpointVersion;
+  return (version === null || endpointVersion === null) && (version === null || Number.isSafeInteger(version))
+    && (endpointVersion === null || Number.isSafeInteger(endpointVersion)) && isStale === false;
+}
 const occupiesGpu = worker => worker.state === undefined || worker.state === 'active' || worker.state === 'unknown';
 export function verifyMovingWorkerRelease(receipt, now = Date.now(), { requireWorkers = false } = {}) {
   const { expectedImage, endpoint, workers, observedAtMs } = receipt || {};
   if (!(IMAGE.test(expectedImage || '') || OWN_IMAGE.test(expectedImage || '')) || !/^[a-z0-9]{6,64}$/.test(endpoint?.id || '')
     || !Number.isSafeInteger(observedAtMs) || observedAtMs > now || now - observedAtMs > 60000
-    || !Number.isSafeInteger(workers?.endpointVersion) || workers.endpointVersion < 0
+    || workers?.endpointVersion !== null && (!Number.isSafeInteger(workers?.endpointVersion) || workers.endpointVersion < 0)
     || !Array.isArray(workers.workers) || workers.workers.length > 100
     || workers.workers.some(worker => !worker || typeof worker !== 'object' || (worker.state !== undefined && !WORKER_STATES.has(worker.state)))
     || (workers.workersMax !== undefined && (!Number.isSafeInteger(workers.workersMax) || workers.workersMax < 0))) fail('moving_worker_release_unverified');
   const active = workers.workers.filter(occupiesGpu);
-  if ((!OWN_IMAGE.test(expectedImage || '') || requireWorkers) && !active.length) fail('moving_worker_release_unverified');
+  // A v2 slot still starting (counted INITIALIZING) is capacity, not a worker ready for voice.
+  const started = active.filter(worker => worker.starting !== true);
+  if ((!OWN_IMAGE.test(expectedImage || '') && !active.length) || (requireWorkers && !started.length)) fail('moving_worker_release_unverified');
   if (workers.workersMax !== undefined && active.length > workers.workersMax) fail('moving_worker_release_unverified');
   if (endpoint.image !== expectedImage || active.some(worker => worker.image !== expectedImage
-    || worker.version !== workers.endpointVersion || worker.isStale !== false)) fail('moving_worker_release_mismatch');
+    || !movingWorkerVersionMatches(worker.version, workers.endpointVersion, worker.isStale) || worker.isStale !== false)) fail('moving_worker_release_mismatch');
   return Object.freeze({ image: expectedImage, endpointId: endpoint.id, endpointVersion: workers.endpointVersion, observedAtMs,
     activeWorkers: active.length, inactiveWorkers: workers.workers.length - active.length });
 }

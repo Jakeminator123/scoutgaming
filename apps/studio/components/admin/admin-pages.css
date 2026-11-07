@@ -19,3 +19,12 @@
 /* Dealerns bild är fotad mot vitt. En varm ton bakom, och multiply på bilden, tar bort den hårda vita rutan. */
 .partner-portal .scene-thumb.admin-portrait{background:linear-gradient(180deg,#f4f2ec,#dedad0)}
 .partner-portal .scene-thumb.admin-portrait img{mix-blend-mode:multiply}
+/* Versionerna (Jakob 7 november): V2 frostas svagt rosa, V3 svagt blått. Låg mättnad, så texten behåller kontrasten (R5);
+   märket säger V2 eller V3 i text (R10), färgen är bara stöd. */
+.partner-portal .room-card.admin-v2{background:color-mix(in srgb,var(--sg-surface) 90%,#e8a0c8)}
+.partner-portal .room-card.admin-v3{background:color-mix(in srgb,var(--sg-surface) 90%,#8fb4e8)}
+.partner-portal .chip.admin-version{color:var(--sg-text);letter-spacing:.04em}
+.partner-portal .chip.admin-version.v2{background:color-mix(in srgb,var(--sg-surface-2) 70%,#e8a0c8);border-color:color-mix(in srgb,var(--sg-border) 60%,#e8a0c8)}
+.partner-portal .chip.admin-version.v3{background:color-mix(in srgb,var(--sg-surface-2) 70%,#8fb4e8);border-color:color-mix(in srgb,var(--sg-border) 60%,#8fb4e8)}
+/* "Avviker: bord, bakgrund och bordets plats" får bryta rad i kortet. */
+.partner-portal .room-card-chips .chip{white-space:normal}

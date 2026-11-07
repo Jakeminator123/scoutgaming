@@ -150,6 +150,11 @@ Underlaget ligger i Jakobs lokala leveransmapp.
 - GitHub-miljön `kretslopp-moln` enligt [CLOUD-DELIVERY](operations/CLOUD-DELIVERY.md#miljökontroll): required reviewer Jakob, admin-bypass av, enda secret `VERCEL_TOKEN`.
 - Kling-loopprovet (0,45 USD) körs av Jakob själv; `CROUPIER_AI_MOTION_MODEL` krävs när bakgrundsloopen slås på.
 - RunPod: active workers (min) = 0 på endpointen.
+- Talbudgeten 18 USD per session och 80 USD per dag (Jakob 2026-11-07): efter merge och Render-deploy
+  applicerar Jakobs agent Studio-migrering 027 med `node tools/check-migration-readiness.mjs --apply --only 027`
+  (migratorns URL, `CROUPIER_MIGRATION_CONFIRM=apply-pending`), höjer policyraden med
+  `UPDATE croupier_studio.gpu_budget_policies SET daily_budget_micro_usd = 80000000 WHERE environment_id = 'production' AND version = 1`
+  och sätter sist `CROUPIER_SPEECH_RUNPOD_SESSION_RESERVE_USD=18` och `CROUPIER_SPEECH_RUNPOD_DAILY_BUDGET_USD=80` i `croupier-v3`.
 - `.env.local`: byt `RUNWAY_API_KEY_DESKTOP` till `RUNWAY_API_KEY`.
 - Kvar från #918: `--strict` i hooken, etiketten och ärendet "Kretsloppsrapport", och om `paket` ska få förbehåll i ordlistan.
 

@@ -7,7 +7,8 @@ export const SPEECH_SESSION_POLICY = Object.freeze({
   admissionWindowMs: 180000,
   // Includes the bounded session, drain and shutdown allowance. Reserve the
   // full configured cost on both days when this window crosses UTC midnight.
-  reservationWindowMs: 720000, dailyMicroUsd: 20000000, reserveMicroUsd: 10000000,
+  // Ceilings 18 USD per session and 80 USD per day (Jakob 2026-11-07, from 10 and 20).
+  reservationWindowMs: 720000, dailyMicroUsd: 80000000, reserveMicroUsd: 18000000,
 });
 const jobIdPattern = /^[A-Za-z0-9_-]{1,128}$/;
 const token = value => typeof value === 'string' && value.length > 0 && value.length <= 2048 && !/\s/.test(value);

@@ -35,7 +35,7 @@ const tableManifests = states => states.flatMap(({ materials, versions }) => [
   ...versions.map(row => row.manifests?.table).filter(Boolean)]);
 
 /**
- * Det som skiljer miljön från Standard 4: ett djupt brett bord (2048 × 928) ur filmbankens Standardbord, bakgrund i
+ * Det som skiljer miljön från Standard 4: standardbordet (bord A, 2048 × 928) ur filmbankens Standardbord, bakgrund i
  * 1920 × 1080 och bordets uppmätta placering. Ett bord utan läsbart manifest går inte att jämföra och räknas som avvikelse.
  */
 export function standardFourGaps(lane, project, manifests) {
@@ -47,19 +47,31 @@ export function standardFourGaps(lane, project, manifests) {
     usesTableStandard(lane.composition, standard) ? null : 'bordets plats'].filter(Boolean);
 }
 
-/** Sidans tre delar: miljöerna spelbord använder, övriga miljöer och arkivet. Bara miljöer kan användas av spelbord (sidkartans beslut 1). */
 /** Dealers att välja i Ny scen: de som inte är arkiverade, i namnordning. */
 export const sceneDealers = dealers => dealers.filter(dealer => !dealer.archived).map(dealer => ({ id: dealer.id, name: dealer.name })).sort(byName);
 
+/** Märket för bordsstandarden: grönt när inget avviker, annars orange med det som avviker. */
+export const FOLLOWS_STANDARD = 'Följer standarden';
+export const standardBadge = gaps => gaps.length ? { label: `Avviker: ${listed(gaps)}`, tone: 'warn' } : { label: FOLLOWS_STANDARD, tone: 'ok' };
+/** Det Återställ till standarden rättar: bordet och bordets plats. Bakgrunden byts på scenens sida. */
+const RESETTABLE = ['bord', 'bordets plats'];
+
+/**
+ * Sidans tre delar: miljöerna spelbord använder, övriga miljöer och arkivet. Bara miljöer kan användas av spelbord (sidkartans
+ * beslut 1). Miljöerna är V2 (scener i Admin), arkivets sparade versioner V3 (dealerns sida); kortet säger vilken (version).
+ */
 export function sceneRows({ states, project, rooms }) {
   const open = rooms.filter(room => room.state !== 'archived'), manifests = tableManifests(states);
   const environments = (project.lanes ?? []).map(lane => {
     const tables = open.filter(room => room.compositionId === lane.id).map(room => room.name), gaps = standardFourGaps(lane, project, manifests);
     return { key: lane.id, name: displayName(lane.label, lane.id), href: sceneHref(lane.id), cover: laneCover(lane, project.layerAssets ?? []),
-      badge: gaps.length ? { label: 'Blandad', tone: '' } : { label: 'Standard 4', tone: 'ok' },
-      lines: [tablesText(tables), gaps.length ? `Avviker: ${listed(gaps)}` : null], used: tables.length > 0 };
+      version: 'v2', badge: standardBadge(gaps), follows: !gaps.length, gaps: gaps.length ? `Avviker: ${listed(gaps)}` : null,
+      resettable: gaps.some(gap => RESETTABLE.includes(gap)), lines: [tablesText(tables)], used: tables.length > 0 };
   }).sort(byName);
   const archive = v3Environments(states).map(row => ({ key: `${row.dealerId}:${row.id}`, name: displayName(row.name, `Scen ${row.sequence}`), href: row.href, remove: { dealerId: row.dealerId, versionId: row.id },
-    badge: V3_STATUS[row.status], lines: [`Dealer: ${row.dealerLabel}`], cover: measuredCover(row.cover) }));
+    version: 'v3', badge: V3_STATUS[row.status], lines: [`Dealer: ${row.dealerLabel}`], cover: measuredCover(row.cover) }));
   return { used: environments.filter(row => row.used), unused: environments.filter(row => !row.used), archive };
 }
+
+/** Scenerna Återställ alla scener till standarden ändrar: de vars bord eller bordets plats avviker. */
+export const resettableScenes = rows => rows.filter(row => row.resettable).map(row => ({ id: row.key, name: row.name }));

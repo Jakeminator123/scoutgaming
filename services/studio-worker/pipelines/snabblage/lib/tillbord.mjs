@@ -14,13 +14,15 @@
 //   från bord      samma med ändarna omvända: första = VILA, sista = tom
 //   urval          per riktning k kandidater; godkänd = siluett-IoU ≥ 0,94 mot VILA i VILA-änden, ≤ 0,16 % dealerpixlar
 //                  i den tomma änden över hela bilden (samma yta som 0,5 % av dealerplanet), golvet i dealerplanets
-//                  bredd ≤ 1 % och dealern går ut genom bildens vänsterkant; bland godkända högst IoU
+//                  bredd ≤ 1 % och dealern går ut genom bildens vänsterkant; bland godkända högst IoU. Det färdiga
+//                  (ankrade) klippet prövas sedan av klippkontrollen (klippkontroll.mjs kontrolleraScenklipp)
 //   ankare         de 8 sista (till) respektive första (från) rutorna tonas mot VILA-bilden, så att VILA-änden är exakt
 //                  VILA och möter grundloopen utan skarv
 //   utdata         scen/<namn>_scen_enter_01.mp4 och _exit_01.mp4 (1920×1080, 24 fps, 120 rutor, -bf 0, utan ljud) + V3
 //
 // Klippen är frivilliga: ett underkänt eller misslyckat par stoppar aldrig dealern (steget dealer blir klart ändå), och
-// importen lägger dem inte in i Admin förrän spelklienten kan spela dealerklipp i facket (snabb-import-plan.mjs).
+// importen lägger in och binder dem i ett eget steg efter resten, som aldrig stoppar dealern (capability v54,
+// snabb-import-plan.mjs plan.scene).
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { decode, image, iou, probe, siluett } from './matning.mjs';
@@ -220,9 +222,10 @@ export async function planeraTillBord(ctx, { vila, tom, bokst, dealerEn, prefix 
  * {riktningar: {enter, exit}} med rader, vald och fil per riktning. Kastar aldrig för ett enskilt jobb: ett misslyckat
  * eller underkänt par blir en rad. till24 och kor kommer från dealer.mjs (samma omkodning och sändning som gesterna).
  * Steget omgor ger prefix omgor<nr> (egna jobb-id) och byt(ny, fil): ett godkänt klipp ersätter då ett befintligt (det
- * gamla sparas av omgor); utan byt hoppas en riktning vars klipp redan finns över.
+ * gamla sparas av omgor); utan byt hoppas en riktning vars klipp redan finns över. kontroll(fil, situation) är
+ * klippkontrollen för 16:9-klippet ({godkand, fel}); ett färdigt klipp som den underkänner läggs inte i facket.
  */
-export async function tillBord(ctx, { plan, vila: vilaPlan, bokst, till24, kor, prefix = 'dealer', byt = null }) {
+export async function tillBord(ctx, { plan, vila: vilaPlan, bokst, till24, kor, prefix = 'dealer', byt = null, kontroll = null }) {
   const L = layout(ctx), n = ctx.namn, dir = await ensureDir(join(L.dealerSteg, 'tillbord'));
   const namn = prefix === 'dealer' ? '' : `${prefix}-`, { bild } = TILLBORD;
   const { vila, tom, tomInfo } = await andbilder(ctx, vilaPlan, dir);
@@ -252,6 +255,12 @@ export async function tillBord(ctx, { plan, vila: vilaPlan, bokst, till24, kor, 
     const slut = await tillBordMatt(ctx, ankrad, { situation: r.situation, vilaPng: vila, tomPng: tom });
     const info = await probe(ctx, ankrad);
     if (info.audioStreams || info.width !== bild.w || info.height !== bild.h) { riktningar[r.situation].fel = `det färdiga klippet är inte ${bild.w}×${bild.h} utan ljud`; continue; }
+    // Klippkontrollen (klippkontroll.mjs kontrolleraScenklipp, given av dealer.mjs) på det färdiga klippet: underkänt läggs inget i facket.
+    if (kontroll) {
+      const kk = await kontroll(ankrad, r.situation);
+      riktningar[r.situation].klippkontroll = kk;
+      if (!kk.godkand) { riktningar[r.situation].fel = `klippkontrollen: ${kk.fel.join('; ')}`; continue; }
+    }
     if (byt) await byt(ankrad, fil); else await copyInto(ankrad, fil);
     await skrivV3(ctx, { kind: 'dealer-video', file: fil, recipeId: 'dealer-clip-i2v', sourceSha256: sha256File(vilaPlan), requireSilent: true });
     Object.assign(riktningar[r.situation], { fil, slut, sha256: sha256File(fil) });

@@ -119,10 +119,10 @@ test('Dragan admission forwards its bounded initial grant independently of techn
 });
 
 test('configuration bounds technical capacity and retains per-job, daily and moving-window limits',()=>{
-  assert.doesNotThrow(()=>fixture({configuration:{totalBudgetMicroUsd:150000000,currentDailyBudgetMicroUsd:60000000}}));
+  assert.doesNotThrow(()=>fixture({configuration:{totalBudgetMicroUsd:150000000,currentDailyBudgetMicroUsd:80000000}}));
   for(const configuration of [{totalBudgetMicroUsd:150000001},{totalBudgetMicroUsd:150000000,reserveMicroUsd:5000001},
     {initialBudgetMicroUsd:0},{initialBudgetMicroUsd:5000001},{initialBudgetMicroUsd:'13200000'},
-    {currentDailyBudgetMicroUsd:60000001},{lifetimeMs:480001},{startupMs:450001},
+    {currentDailyBudgetMicroUsd:80000001},{currentDailyBudgetMicroUsd:80010000},{lifetimeMs:480001},{startupMs:450001},
     {startupMs:0},{startupMs:1001,lifetimeMs:1000},{idleMs:15001}])assert.throws(()=>fixture({configuration}),/configuration/);
 });
 
@@ -226,9 +226,9 @@ test('a slow submission journal write cannot bypass the final budget-window chec
 });
 
 test('journal lease precedes capacity reads and a completed job permits the next owned warm job',async()=>{
-  let observations=0;
-  const f=fixture({configuration:{release:async()=>{
-    assert.ok(f.events.includes('lease'));observations++;return movingCapacityFixture().release;
+  let observations=0;const reads=[];
+  const f=fixture({configuration:{release:async({signal,...options}={})=>{
+    assert.ok(f.events.includes('lease'));observations++;reads.push(options);return movingCapacityFixture().release;
   },workerState:async()=>summarizeMovingWorkerHealth(movingCapacityFixture().health)}});
   for(const requestId of ['warm-one','warm-two']){
     const attempt=await f.admit({requestId});
@@ -241,6 +241,8 @@ test('journal lease precedes capacity reads and a completed job permits the next
   }
   assert.equal(f.events.filter(x=>x==='provider-submit').length,2);
   assert.equal(f.state.cost,500000);assert.ok(observations>=4);
+  // Admission may share a receipt; the check before POST reads anew; send needs the started worker.
+  assert.deepEqual(reads.slice(0,3),[{},{maxAgeMs:0},{requireWorkers:true}]);
 });
 
 test('changed capacity immediately before POST keeps the reservation pinned and never submits',async()=>{

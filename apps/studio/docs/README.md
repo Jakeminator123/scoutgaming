@@ -23,6 +23,18 @@ Kortaste vägen från ingenting till ett spelbart spelbord:
 Byta bakgrund eller bord på en scen: **Scener** → scenen → välj → **Spara**, och publicera sedan spelbordet på
 bolagets sida. Ladda upp en ny bakgrund under **Material**.
 
+Korten på **Scener** och **Material** visar versionen, **V2** (gjord här, svagt rosa kort) eller **V3** (uppmätt på
+dealerns sida, svagt blått kort), och om de följer bordsstandarden: **Följer standarden** (grön) eller **Avviker:**
+med vad som avviker (orange). En bakgrund följer standarden i 1920 × 1080. Det finns ett standardbord, bord A (djupt
+brett, 2048 × 928): en scen följer standarden med det på sin uppmätta plats, och ett bord i Material med dess storlek.
+Standarden har ingen markerbricka, bara skon som detalj. **Återställ alla scener till standarden** på Scener ger varje
+scen vars bord eller bordets plats avviker standardbordet på sin plats och sparar; bakgrunden ändras inte, och spelborden får ändringen när de publiceras.
+
+Spelaren väljer själv **Utseende** i spelet, bakgrund och bord, bland bolagets publicerade scener som följer
+standarden. Dealern hör till spelbordet. Publiceringen tar med alternativen, så spelet visar bara det som är publicerat.
+Ersätts en bakgrund eller ett bord i Material får därför också de spelbord som erbjöd det som val en ny konfiguration,
+med oförändrade spelinställningar; ett spelbord vars scen inte erbjöd materialet behåller sin.
+
 Resten av guiden, från rubriken Menyn, beskriver gamla Admin, som inte längre nås. Avsnitten står kvar som underlag tills
 guiden är omskriven; adresserna i dem leder vidare till Admins sidor.
 

@@ -8,6 +8,7 @@ import {captureFrozenRegisteredDealers, captureFrozenDealerPlayback, assertFroze
 import {validateRevision, StudioStorageError} from '../../studio-registry/server/document-contract.mjs';
 import {assertPresentationRoomMaterials} from '../contracts/presentation-material-game.mjs';
 import {isSceneTransitionEvent} from '../contracts/scene-transitions.mjs';
+import {withCompanyAppearance} from '../contracts/appearance-options.mjs';
 
 const fail = () => { throw new StudioStorageError('studio_media_registry_unavailable'); };
 // previous: the company's current frozen presentation, so an unchanged background experience
@@ -19,7 +20,8 @@ export function captureFrozenPresentation({snapshot, selectedLaneIds, inventory,
   const projectRevision = validateRevision(projectDocument.revision);
   const administrationRevision = validateRevision(administrationDocument.revision);
   const project = normalizeProject(projectDocument.value);
-  const source = project;
+  // Utseende: each frozen scene also offers the company's other scenes' standard backgrounds and tables (appearance-options.mjs).
+  const source = withCompanyAppearance(project, selectedLaneIds);
   const captured = captureFrozenRegisteredDealers({project:source, selectedLaneIds, inventory, mediaRows, requiredIdleDealerIds, requiredRouletteIdleDealerIds});
   const events = captured.registeredDealers.length ? captureFrozenDealerPlayback({project:source, inventory, mediaRows, registeredDealers:captured.registeredDealers}) : null;
   // A new publication must not reactivate an explicitly baked dealer source.

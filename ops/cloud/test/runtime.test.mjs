@@ -257,12 +257,17 @@ test('streaming secrets and switch reach Web only after explicit paid speech opt
     { CROUPIER_GENERATED_SPEECH: '0' }, { CROUPIER_SPEECH_STREAM_WORKER_SECRET: '' },
     { CROUPIER_SPEECH_STREAM_TICKET_SECRET: env.CROUPIER_SPEECH_STREAM_WORKER_SECRET },
   ]) assert.throws(() => validateCloudConfig({ ...env, ...change }));
-  for (const value of ['', '0', '-1', '10.01', 'Infinity', '1e-2', ' 0.25', '0.0000001']) {
-    assert.throws(() => validateCloudConfig({ ...env, CROUPIER_SPEECH_RUNPOD_SESSION_RESERVE_USD: value }), /CROUPIER_SPEECH_RUNPOD_SESSION_RESERVE_USD/);
+  // Ceilings 18 USD per session and 80 USD per day (Jakob 2026-11-07).
+  for (const value of ['', '0', '-1', '18.01', '18.000001', 'Infinity', '1e-2', ' 0.25', '0.0000001']) {
+    assert.throws(() => validateCloudConfig({ ...env, CROUPIER_SPEECH_RUNPOD_SESSION_RESERVE_USD: value, CROUPIER_SPEECH_RUNPOD_DAILY_BUDGET_USD: '80' }), /CROUPIER_SPEECH_RUNPOD_SESSION_RESERVE_USD/);
   }
-  for (const value of ['0.000001', '10']) assert.equal(validateCloudConfig({ ...env, CROUPIER_SPEECH_RUNPOD_SESSION_RESERVE_USD: value, CROUPIER_SPEECH_RUNPOD_DAILY_BUDGET_USD: '10' }).streamSecrets.sessionReserveUsd, value);
-  for(const value of ['10.01','20']) assert.equal(validateCloudConfig({...env,CROUPIER_SPEECH_RUNPOD_DAILY_BUDGET_USD:value}).streamSecrets.dailyBudgetUsd,value);
-  for (const value of ['', '0', '-1', '20.000001', 'NaN', '0.20']) {
+  for (const value of ['0.000001', '10', '18']) assert.equal(validateCloudConfig({ ...env, CROUPIER_SPEECH_RUNPOD_SESSION_RESERVE_USD: value, CROUPIER_SPEECH_RUNPOD_DAILY_BUDGET_USD: '18' }).streamSecrets.sessionReserveUsd, value);
+  for(const value of ['10.01','20','80']) assert.equal(validateCloudConfig({...env,CROUPIER_SPEECH_RUNPOD_DAILY_BUDGET_USD:value}).streamSecrets.dailyBudgetUsd,value);
+  const raised = validateCloudConfig({ ...env, CROUPIER_SPEECH_RUNPOD_SESSION_RESERVE_USD: '18', CROUPIER_SPEECH_RUNPOD_DAILY_BUDGET_USD: '80' }).streamSecrets;
+  assert.deepEqual([raised.sessionReserveUsd, raised.dailyBudgetUsd], ['18', '80']);
+  // The reserve may never exceed the daily budget.
+  assert.throws(() => validateCloudConfig({ ...env, CROUPIER_SPEECH_RUNPOD_SESSION_RESERVE_USD: '18', CROUPIER_SPEECH_RUNPOD_DAILY_BUDGET_USD: '17.99' }), /CROUPIER_SPEECH_RUNPOD_DAILY_BUDGET_USD/);
+  for (const value of ['', '0', '-1', '80.01', '80.000001', 'NaN', '0.20']) {
     assert.throws(() => validateCloudConfig({ ...env, CROUPIER_SPEECH_RUNPOD_DAILY_BUDGET_USD: value }), /CROUPIER_SPEECH_RUNPOD_DAILY_BUDGET_USD/);
   }
 });

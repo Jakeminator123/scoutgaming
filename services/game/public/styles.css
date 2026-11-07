@@ -1355,26 +1355,28 @@ html[data-shared-room="1"] #undo-btn, html[data-shared-room="1"] #double-btn, ht
   html[data-shared-room="1"] #add-funds { width: 40px; height: 40px; flex: 0 0 40px; }
 }
 
-/* The background preferences (packages/presentation/runtime/background-experience-controls.mjs) are a disclosure
+/* Utseende (packages/presentation/runtime/player-choices.mjs mountAppearanceChoices: the player's background and table,
+   and the background's effects and sound) is a disclosure
    appended to the bottom grid without an area. Unplaced, it took whichever row was free (above the status line, or
    below the chips once the dock showed), unstyled, and the HUD's pass-through let taps on it fall to the seats. It
    now takes the grid's last row, takes its own taps and, like the chips, shows in the betting window only. */
-html[data-shared-room="1"] .background-experience-controls { grid-column: 1 / -1; grid-row: -1; justify-self: center; max-width: 100%;
+html[data-shared-room="1"] .appearance-controls { grid-column: 1 / -1; grid-row: -1; justify-self: center; max-width: 100%;
   pointer-events: auto; color: #c9cbd2; font: 600 11px 'Space Grotesk', sans-serif; letter-spacing: .12em; text-transform: uppercase; }
-html[data-shared-room="1"] #hud-bottom.shared-hud-beside > .background-experience-controls { grid-column: 1; justify-self: end; }
-html[data-shared-room="1"] #scene:not([data-shared-phase="bets"]) .background-experience-controls { display: none; }
-html[data-shared-room="1"] .background-experience-controls > summary { display: flex; align-items: center; justify-content: center; gap: 8px;
-  min-height: 40px; padding: 0 14px; border-radius: 999px; list-style: none; cursor: pointer; }
-html[data-shared-room="1"] .background-experience-controls > summary::-webkit-details-marker { display: none; }
-html[data-shared-room="1"] .background-experience-controls > summary::after { content: ''; width: 6px; height: 6px; border-right: 1.6px solid #D6FF3A;
+html[data-shared-room="1"] #hud-bottom.shared-hud-beside > .appearance-controls { grid-column: 1; justify-self: end; }
+html[data-shared-room="1"] #scene:not([data-shared-phase="bets"]) .appearance-controls { display: none; }
+html[data-shared-room="1"] .appearance-controls > summary { display: flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 44px; padding: 0 14px; border-radius: 999px; list-style: none; cursor: pointer; }
+html[data-shared-room="1"] .appearance-controls > summary::-webkit-details-marker { display: none; }
+html[data-shared-room="1"] .appearance-controls > summary::after { content: ''; width: 6px; height: 6px; border-right: 1.6px solid #D6FF3A;
   border-bottom: 1.6px solid #D6FF3A; transform: translateY(-2px) rotate(45deg); }
-html[data-shared-room="1"] .background-experience-controls[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
-html[data-shared-room="1"] .background-experience-controls > summary:focus-visible { outline: 2px solid #D6FF3A; outline-offset: 2px; }
-html[data-shared-room="1"] .background-experience-controls .choice-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; padding-bottom: 4px; }
-html[data-shared-room="1"] .background-experience-controls .choice-row button { min-height: 40px; padding: 0 14px; border-radius: 999px; cursor: pointer;
+html[data-shared-room="1"] .appearance-controls[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
+html[data-shared-room="1"] .appearance-controls > summary:focus-visible { outline: 2px solid #D6FF3A; outline-offset: 2px; }
+html[data-shared-room="1"] .appearance-controls .choice-row { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; padding-bottom: 4px; }
+html[data-shared-room="1"] .appearance-controls .choice-label { flex-basis: 100%; text-align: center; color: #9a9ca4; font-size: 10px; letter-spacing: .12em; }
+html[data-shared-room="1"] .appearance-controls .choice-row button { min-height: 44px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 14px; border-radius: 999px; cursor: pointer;
   border: 1px solid rgba(242,241,237,.16); background: rgba(10,11,13,.78); color: #F2F1ED; font: 600 12px 'Space Grotesk', sans-serif; letter-spacing: .04em; }
-html[data-shared-room="1"] .background-experience-controls .choice-row button[aria-pressed="true"] { border-color: #D6FF3A; }
-html[data-shared-room="1"] .background-experience-controls .choice-row button:focus-visible { outline: 2px solid #D6FF3A; outline-offset: 2px; }
+html[data-shared-room="1"] .appearance-controls .choice-row button[aria-pressed="true"] { border-color: #D6FF3A; }
+html[data-shared-room="1"] .appearance-controls .choice-row button:focus-visible { outline: 2px solid #D6FF3A; outline-offset: 2px; }
 /* A phone keeps its bottom controls in place during a round while the betting spots sit below the cards and totals,
    so a low table can put a spot under the decision panel or the status line (shared-room-view.mjs fitScreen). A covered
    spot steps aside; the wallet keeps the stake and the timer names the box. */
@@ -1393,7 +1395,7 @@ html[data-shared-room="1"] .background-experience-controls .choice-row button:fo
   html[data-shared-room="1"] #wallet { flex-wrap: wrap; row-gap: 2px; }
   /* A short window has no height for another row: the background disclosure takes the free left end of the status
      row (the status line and Redo stay centred), so the seats are not lifted further into the dealer. */
-  html[data-shared-room="1"] .background-experience-controls { grid-row: 2; grid-column: 1; justify-self: start; align-self: center; }
+  html[data-shared-room="1"] .appearance-controls { grid-row: 2; grid-column: 1; justify-self: start; align-self: center; }
   html[data-shared-room="1"] #scene:not([data-shared-phase="bets"]) #hud-bottom {
     grid-template-columns: auto minmax(0,1fr); grid-template-areas: "status wallet"; align-items: end; }
   html[data-shared-room="1"] #scene:not([data-shared-phase="bets"]) #wallet { justify-self: end; flex-wrap: wrap; }
@@ -1413,7 +1415,7 @@ html[data-shared-room="1"] #game-title::before { content: ''; position: absolute
 html[data-shared-room="1"] #game-title .sub { color: #c9cbd2; }
 html[data-shared-room="1"] .shared-room-controls .shared-room-lobby { background: var(--hud-plate); border-color: rgba(214,255,58,.45);
   backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
-html[data-shared-room="1"] .background-experience-controls > summary { background: var(--hud-plate); border: 1px solid rgba(242,241,237,.16); color: #dfe1e6; }
+html[data-shared-room="1"] .appearance-controls > summary { background: var(--hud-plate); border: 1px solid rgba(242,241,237,.16); color: #dfe1e6; }
 /* Upprepa keeps its lime tint, laid over the same dark plate. */
 html[data-shared-room="1"] #max-btn { background: linear-gradient(rgba(214,255,58,.12), rgba(214,255,58,.12)), var(--hud-plate); }
 html[data-shared-room="1"] #all-sides.on { background: linear-gradient(rgba(214,255,58,.1), rgba(214,255,58,.1)), var(--hud-plate); }
@@ -1454,16 +1456,16 @@ html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) #shared-room-acti
   color: var(--hud-text); font: 500 13px/1.3 'Space Grotesk', sans-serif; letter-spacing: .01em; text-align: right; }
 html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) #shared-room-actions > #deal-now { min-height: 44px; padding: 0 28px; border-radius: 12px; box-shadow: none; }
 html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) #shared-room-actions > #deal-now:disabled { opacity: 1; background: rgba(214,255,58,.16); color: #cfd6a8; }
-html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) .background-experience-controls > summary { min-height: 36px; border-radius: 10px; background: none; border-color: rgba(242,241,237,.2);
+html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) .appearance-controls > summary { min-height: 44px; border-radius: 10px; background: none; border-color: rgba(242,241,237,.2);
   letter-spacing: .02em; text-transform: none; font-size: 12px; }
-html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) .background-experience-controls { grid-area: bg; justify-self: end; letter-spacing: .02em; text-transform: none; }
+html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) .appearance-controls { grid-area: bg; justify-self: end; letter-spacing: .02em; text-transform: none; }
 @media (min-width: 861px) {
   html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) { left: 50%; right: auto; bottom: 10px; translate: -50% 0; box-sizing: border-box; width: max-content; max-width: calc(100% - 24px);
     padding: 10px 16px; border-radius: 20px; grid-template-columns: auto auto; justify-content: stretch; align-items: center; gap: 8px 22px;
     grid-template-areas: "dock status" "chips right" "wallet wallet"; }
   html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside):has(#shared-room-dock[hidden]) { grid-template-areas: "status status" "chips right" "wallet wallet"; }
-  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside):has(.background-experience-controls) { grid-template-areas: "dock status" "chips right" "wallet bg"; }
-  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside):has(#shared-room-dock[hidden]):has(.background-experience-controls) { grid-template-areas: "status status" "chips right" "wallet bg"; }
+  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside):has(.appearance-controls) { grid-template-areas: "dock status" "chips right" "wallet bg"; }
+  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside):has(#shared-room-dock[hidden]):has(.appearance-controls) { grid-template-areas: "status status" "chips right" "wallet bg"; }
   html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) .shared-room-dock { justify-self: start; }
   html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) .shared-room-actions { justify-self: end; max-width: none; flex-wrap: nowrap; }
   html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) #chip-row { justify-self: start; gap: 8px; }
@@ -1494,7 +1496,7 @@ html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) .background-exper
   html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) .shared-room-actions { justify-content: center; }
   html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) #shared-room-actions > #banner { text-align: center; }
   html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) #wallet { justify-self: start; gap: 4px 14px; }
-  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) .background-experience-controls { grid-area: auto; grid-column: 1 / -1; grid-row: -1; justify-self: center; }
+  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) .appearance-controls { grid-area: auto; grid-column: 1 / -1; grid-row: -1; justify-self: center; }
 }
 /* A phone on its side has no height to spare: two rows, smaller chips and the buttons on one line, so the seats stay on
    the felt. The background disclosure takes the free place beside the dock. */
@@ -1502,7 +1504,7 @@ html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) .background-exper
   html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) { grid-template-columns: auto auto minmax(0,1fr) auto; gap: 4px 8px; padding: 6px 10px calc(6px + env(safe-area-inset-bottom, 0px));
     grid-template-areas: "dock bg status status" "wallet chips chips right"; }
   html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside):has(#shared-room-dock[hidden]) { grid-template-areas: "bg status status status" "wallet chips chips right"; }
-  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) .background-experience-controls { grid-area: bg; justify-self: start; align-self: center; }
+  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) .appearance-controls { grid-area: bg; justify-self: start; align-self: center; }
   html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) #chips .chip { --chip-size: 40px; font-size: 11px; }
   html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) #chips { gap: 4px; }
   html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) #chip-row { gap: 4px; flex-wrap: nowrap; overflow: visible; }

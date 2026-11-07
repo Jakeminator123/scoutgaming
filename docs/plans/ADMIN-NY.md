@@ -108,7 +108,7 @@ lobbyn (`/admin/lobby`).
 | --- | --- |
 | Översikt | Väntelistan, med rader som leder till sidorna |
 | Dealers | Listan; Klipp som spelets gång, med facket till höger (tagningarna med högsta nummer först, spela, Godkänn tal, Underkänn, Ta bort bedömning, Sätt som standard i facket, Ladda upp klipp, Ta bort) och Spela alla; Röst och persona med ett röstformulär; Används av (spelbord, scener, krav för spel, Ta bort); Spara och publicera överst på alla dealerns flikar; Ny dealer från foto (`/snabb`); Ny dealer med egna klipp; Sätt vid bord |
-| Scener | Listan med märket Standard 4 eller Blandad; Ny scen; scenens sida (namn, bakgrund, bord, förhandsbild, Ta bort); Finjustera bordets plats; Arkiv med Ta bort |
+| Scener | Listan med märket Följer standarden eller Avviker, versionen V2 eller V3 och Återställ alla scener till standarden; Ny scen; scenens sida (namn, bakgrund, bord, förhandsbild, Ta bort); Finjustera bordets plats; Arkiv med Ta bort |
 | Material | Listan; Ladda upp och Ta bort; Skapa med AI; Ersätt; bord för blackjack eller roulette |
 | Bolag | Listan; Nytt bolag; Nytt spelbord; Demolänk; Publicera; spelinställningar (språk, insats); öppna och pausa; Ta bort spelbord; Dealers och scener; Team; Inställningar; Arkiverade bolag med Ta bort |
 | Konton | Spelare: Ny spelare, Spärra eller Öppna, Byt lösenord, Stäng för gott. Personal: Bjud in, Skicka mejl, Ta bort |
