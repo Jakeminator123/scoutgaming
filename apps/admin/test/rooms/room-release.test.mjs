@@ -16,7 +16,8 @@ import {runtimeCatalogJson,runtimeCatalogRevision} from '../../../../packages/st
 import {PRESENTATION_CAPABILITY_VERSION_HEADER,presentationCapabilitiesForVersion} from '../../../../packages/presentation/capability-contract.mjs';
 import {readRuntimeCatalogFixture} from '../../../../test/fixtures/runtime-media-catalog.mjs';
 import {layerAssetPath} from '../../../../packages/presentation/contracts/presentation-layers.mjs';
-import {nativeRoomMaterialFixture} from '../../../../test/fixtures/native-room-game-material.mjs';
+import {nativeRoomMaterialFixture,nativeRoomMaterialChoicesFixture} from '../../../../test/fixtures/native-room-game-material.mjs';
+import {applyDealerVoiceProfile} from '../../../../packages/presentation/contracts/dealer-voice-profile.mjs';
 import {wrapNativePresentationRepository} from '../../lib/presentation-runtime-readiness.mjs';
 import {createOperatorPackageApi} from '../../lib/operator-package-api.mjs';
 import {createOperatorMaterialStore} from '../../lib/operator-material-store.mjs';
@@ -56,14 +57,26 @@ let fixtures=0;
 // largeNotes: okomprimerbara etiketter, inramningar och repliktexter på fixturens egna (mätta) tagningar (notiser fryses inte), så att bolagets
 // paket är över 30 720 tecken redan från början. limits.engineVersion: motorn svarar 406 över den
 // versionen (som en motor utan packageLimit). limits.storage: lagringens gräns i stället för databasens.
-async function releaseFixture(t,{without009=false,largeNotes=false,material={}}={}) {
+// choices: två dealers i samma miljö (dragan och paow); north-b spelar med paow som eget val.
+async function releaseFixture(t,{without009=false,largeNotes=false,material={},choices=false}={}) {
   const n=++fixtures,scope={environment:`room-release-${n}`,workspaceId:'isolated'},id=name=>`r${n}-${name}`;
   const pool=await createPglitePool();t.after(()=>pool.end());
   const plan=await planStudioMigrations({pool});await applyStudioMigrations({pool,expectedTarget:plan.target,confirm:true});
   // Som en databas där 009 inte är applicerad: spelinställningarnas två tabeller saknas.
   if(without009)await pool.query('DROP TABLE croupier_game.shared_table_config_heads; DROP TABLE croupier_game.shared_table_configs');
-  const source=nativeRoomMaterialFixture({capture:false,...(largeNotes?{allSpeechSlots:true,speechText:incompressibleText(`release-size:${n}`)}:{}),...material}),lane=source.project.lanes[0].id,raw=createStudioRepository({pool,scope});
+  const source=choices?nativeRoomMaterialChoicesFixture():nativeRoomMaterialFixture({capture:false,...(largeNotes?{allSpeechSlots:true,speechText:incompressibleText(`release-size:${n}`)}:{}),...material}),lane=source.project.lanes[0].id,raw=createStudioRepository({pool,scope});
   if(largeNotes)source.records.filter(row=>row.classification.kind!=='idle').forEach((row,index)=>incompressibleTake(row,`release-size:${n}:${index}`));
+  // Fixturens andra dealer (paow) finns bara i den frysta presentationens miljö och dealerlista; här fryser Admin
+  // från projektet, så projektets miljö får båda dealers (som partner-postgres.mjs) och paow sin filmade profil.
+  if(choices){
+    const saved=source.project.lanes[0];
+    saved.dealers=['dragan','paow'];saved.layers.dealer.allowed=[...saved.dealers];
+    saved.operatorAdjustable=[...new Set([...saved.operatorAdjustable,'dealer'])];
+    for(const dealer of source.project.dealers){
+      const frozen=source.presentation.registeredDealers.find(row=>row.id===dealer.id);
+      if(frozen?.filmedProfile&&!dealer.filmedProfile)dealer.filmedProfile=structuredClone(frozen.filmedProfile);
+    }
+  }
   const io={fetches:0,verified:0},limits={engineVersion:null,storage:null},checked=[];
   // Den nativa grinden frågar spelmotorn om förmåga; här svarar en fast fixtur på begärd version.
   // Som studio-native-runtime.mjs läses lagringens gräns före SQL för paket över 30 720 tecken.
@@ -96,7 +109,8 @@ async function releaseFixture(t,{without009=false,largeNotes=false,material={}}=
     await post({operatorId,lanes:[lane]});
     const pack=await direct.getCurrentPackage(operatorId);
     await direct.publishPackage({actor:'fixture',operatorId,expectedRevision:pack.revision,lanes:pack.lanes,games:pack.games,
-      tables:rooms.filter(room=>room.operatorId===operatorId).map(room=>room.id),rooms:rooms.filter(room=>room.operatorId===operatorId),branding:pack.branding});
+      tables:rooms.filter(room=>room.operatorId===operatorId).map(room=>room.id),rooms:rooms.filter(room=>room.operatorId===operatorId),
+      branding:choices&&operatorId==='north'?{...pack.branding,roomOverrides:{[id('north-b')]:{dealer:'paow'}}}:pack.branding});
   }
   // Spelinställningarnas utkast sparas med den befintliga J08-åtgärden.
   const configs=createRoomGameConfigApi({repository:raw,scope});
@@ -604,7 +618,9 @@ test('a save without a content change is nothing to publish; a real change still
     await saveProject(value=>({...value,lanes:value.lanes.map(lane=>lane.id===f.lane?{...lane,label:`${lane.label} (ändrad)`}:lane)}));
     const view=await f.read();
     assert.equal(view.changed,true);assert.equal(view.ready,true,JSON.stringify(view.blockers));
-    assert.deepEqual(view.changes,[{area:'package'}]);
+    // Exactly what goes along: the room's own scene, whose name changed. The neighbour on the same scene rebinds.
+    const label=(await f.raw.readDocument('project')).value.lanes.find(lane=>lane.id===f.lane).label;
+    assert.deepEqual(view.changes,[{area:'package',lanes:[{id:f.lane,label,parts:['name'],own:true}],dealers:[]}]);
     assert.deepEqual(view.affectedRooms,[{id:room('north-b'),name:room('north-b'),bound:true,rebinds:true}]);
   });
 });
@@ -883,7 +899,7 @@ test('a room material choice publishes against the frozen package when full publ
   const freshPublish=async extra=>{const review=await command('review');return command('publish-room-material',{roomId:a,reviewToken:review.reviewToken,...extra});};
   await t.test('other draft fields, other rooms and material outside the frozen package cannot enter the narrow publication',async()=>{
     const good={...publicEditableBranding(pack.branding),roomOverrides:{[a]:{background:green}}};
-    const invalid=[{...good,dealer:'dragan'},{...good,roomOverrides:{[a]:{background:green,dealer:'dragan'}}},
+    const invalid=[{...good,dealer:'dragan'},{...good,roomOverrides:{[a]:{background:green},[b]:{dealer:'dragan'}}},
       {...good,roomOverrides:{...good.roomOverrides,[b]:{}}},
       {...good,roomOverrides:{...good.roomOverrides,[b]:{background:blue}}},
       {...good,roomOverrides:{[a]:{background:'00000000-0000-4000-8000-00000000ffff'}}}];
@@ -954,4 +970,89 @@ test('the publication rechecks its frozen clips with one SQL read per check, not
   assert.equal(perClip,0,'no read per clip');
   // Två kontroller: paketets frysta klipp och spelbordets material. Antalet följer inte antalet klipp.
   assert.ok(batched>=1&&batched<=2,`batched reads: ${batched}`);
+});
+
+// Jakob 7 nov 2026: ett röstbyte för en dealer blev en publicering där fem andra spelbord sades "bindas om". Två dealers
+// i samma miljö: north-a spelar med dragan, north-b med paow. En publicering rör bara spelbord vars egen effekt ändras
+// (J08:s regel); förhandsvisningen säger samma sak och namnger exakt vad som följer med.
+test('a dealer change publishes narrowly: rooms with another dealer keep their configuration and are not listed',async t=>{
+  const f=await releaseFixture(t,{choices:true}),room=name=>f.id(name),a=room('north-a'),b=room('north-b');
+  const bindings=async()=>(await f.direct.getCurrentPackage('north')).branding.roomGameConfigVersions;
+  const configOf=async(roomId,version)=>JSON.parse((await f.rows('SELECT body FROM croupier_game.shared_table_configs WHERE room_id=$1 AND version=$2',[roomId,version]))[0].body);
+  for(const name of ['north-a','north-b']){
+    await f.saveDraft(name,{language:'sv',limitPreset:'casual'});
+    const view=await f.read(name);assert.equal(view.ready,true,JSON.stringify([name,view.blockers]));await f.publish(view);
+  }
+  assert.equal((await f.read('north-b')).candidate.dealerId,'paow');assert.equal((await f.read('north-a')).candidate.dealerId,'dragan');
+  let labels=0;
+  const relabel=async dealerId=>{
+    const record=f.source.records.find(row=>row.classification.dealerId===dealerId&&row.classification.kind==='action'),media=await f.raw.getMedia(record.id);
+    await f.raw.classifyMedia(record.id,{sha256:record.sha256,expectedRevision:media.revision,metadata:{...media.classification,label:`Ny etikett ${dealerId} ${++labels}`},actor:'fixture'});
+  };
+  const ownDealer=view=>view.changes.find(row=>row.area==='package')?.dealers.map(row=>[row.id,row.parts,row.own===true]);
+
+  await t.test('a new voice alone changes nothing a player gets: nothing to publish and no room listed',async()=>{
+    const doc=await f.raw.readDocument('project');
+    await f.raw.saveDocument('project',{value:applyDealerVoiceProfile(doc.value,'paow',{provider:'elevenlabs',voiceId:'A1b2C3d4E5f6G7h8I9j0'}),expectedRevision:doc.revision,actor:'fixture'});
+    const view=await f.read('north-b');
+    assert.equal(view.changed,false);assert.deepEqual(view.changes,[]);assert.deepEqual(view.blockers,[]);
+    assert.deepEqual(view.affectedRooms,[{id:a,name:a,bound:true,rebinds:false}]);
+  });
+
+  await t.test('the dealer\'s own clips: its room gets a new version, the other dealer\'s room keeps its own',async()=>{
+    await relabel('paow');
+    const view=await f.read('north-b'),before=await bindings();
+    assert.equal(view.ready,true,JSON.stringify(view.blockers));
+    assert.deepEqual(ownDealer(view),[['paow',['clips'],true]],'only the room\'s own dealer goes along');
+    assert.deepEqual(view.changes.find(row=>row.area==='package').lanes,[]);
+    assert.deepEqual(view.affectedRooms,[{id:a,name:a,bound:true,rebinds:false}],'north-a is not said to rebind');
+    // The same answer from north-a's side: paow's clips are another dealer's, and north-a's own effect is unchanged.
+    const other=await f.read('north-a');
+    assert.deepEqual(ownDealer(other),[['paow',['clips'],false]]);assert.deepEqual(other.affectedRooms,[{id:b,name:b,bound:true,rebinds:true}]);
+    await f.publish(view);
+    const after=await bindings();
+    assert.equal(after[a],before[a],'the room with another dealer keeps its configVersion');assert.notEqual(after[b],before[b]);
+    assert.equal((await configOf(b,after[b])).material.dealerId,'paow');
+  });
+
+  await t.test('another dealer\'s saved change goes along by name, and only that dealer\'s room gets a new version',async()=>{
+    await relabel('dragan');
+    const view=await f.read('north-b'),before=await bindings();
+    assert.equal(view.ready,true,JSON.stringify(view.blockers));
+    assert.deepEqual(ownDealer(view),[['dragan',['clips'],false]]);
+    assert.deepEqual(view.affectedRooms,[{id:a,name:a,bound:true,rebinds:true}]);
+    await f.publish(view);
+    const after=await bindings(),moved=await configOf(a,after[a]);
+    assert.notEqual(after[a],before[a]);assert.deepEqual([moved.language,moved.limitPreset,moved.material.dealerId],['sv','casual','dragan']);
+  });
+
+  await t.test('one room\'s dealer choice is published alone: only that room gets a new version, the scene is not captured again',async()=>{
+    // A saved but unpublished clip of north-a's dealer until now, which the full publication would capture.
+    // The new dealer's own clips must still match the registry (J08 checks them).
+    await relabel('dragan');
+    const pack=await f.direct.getCurrentPackage('north'),before=await f.persisted();
+    const readAdministration=()=>f.raw.readDocument('administration');
+    const brandingApi=createPartnerBrandingApi({store:f.direct,readAdministration,readProject:()=>assert.fail('must keep the frozen presentation'),
+      materials:{listMaterials:()=>assert.fail('must not merge unpublished company material')},
+      withWriteContext:(work,options)=>f.repository.transaction(()=>f.repository.withTransactionClient(async client=>{
+        const store=await createOperatorStore({sql:client,scope:f.scope,transaction:callback=>callback(client)});
+        return work({store,readAdministration,reauthorize:async()=>true,withMutationContext:f.repository.withMutationContext});
+      }),options)});
+    const command=async(action,extra={})=>brandingApi.command({action,operatorId:'north',actor:designer.user,audit:operatorAuditContext(designer),
+      expectedDraftRevision:(await f.direct.getBrandingDraft('north'))?.revision??0,expectedPackageRevision:pack.revision,...extra});
+    const live=publicEditableBranding(pack.branding);
+    // The company's dealer is not one room's choice: still refused, nothing written.
+    await command('save-draft',{branding:{...live,dealer:'paow'}});
+    await assert.rejects(command('publish-room-material',{roomId:a,reviewToken:(await command('review')).reviewToken}),{statusCode:422});
+    await command('save-draft',{branding:{...live,roomOverrides:{...live.roomOverrides,[a]:{dealer:'paow'}}}});
+    const review=await command('review'),result=await command('publish-room-material',{roomId:a,reviewToken:review.reviewToken});
+    const after=await f.direct.getCurrentPackage('north'),versions=after.branding.roomGameConfigVersions;
+    assert.equal(result.packageRevision,pack.revision+1);assert.equal(after.branding.roomOverrides[a].dealer,'paow');
+    assert.deepEqual(readPackagePresentation(after),readPackagePresentation(pack),'the scene is not captured again');
+    assert.equal(versions[b],pack.branding.roomGameConfigVersions[b],'the other room keeps its configVersion');
+    assert.notEqual(versions[a],pack.branding.roomGameConfigVersions[a]);
+    const config=await configOf(a,versions[a]);
+    assert.deepEqual([config.material.dealerId,config.language,config.limitPreset,config.packageRevision],['paow','sv','casual',after.revision]);
+    assert.deepEqual((await f.persisted()).heads.filter(row=>row.room_id!==a),before.heads.filter(row=>row.room_id!==a));
+  });
 });

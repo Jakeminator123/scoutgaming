@@ -133,7 +133,22 @@ test('blockers link to the place where they are fixed, and every area is listed'
   assert.deepEqual(areas.map(row=>[row.area,row.changed]),[['speech',true],['clips',true],['idle',false],['placement',true],['settings',true],['roomChoices',true],['rooms',true]]);
   assert.deepEqual(areas[0].rows,['insurance · sv: tagning t1 → tagning t2, godkänd av jakob']);
   assert.deepEqual(areas[4].rows,['Språk engelska → svenska, Insatsprofil Privé → High']);
-  assert.deepEqual(areas[5].rows,['Bordsgrafik: green → blue']);assert.deepEqual(areas[6].rows,['Norr B binds om och behåller sina spelinställningar']);
+  assert.deepEqual(areas[5].rows,['Bordsgrafik: green → blue']);assert.deepEqual(areas[6].rows,['Norr B ändras från nästa runda och behåller sina spelinställningar']);
+});
+
+// What goes along in the company's version beyond the room's own areas: each scene and dealer by name, with
+// the parts that change. A server without the detail keeps the old summary row.
+test('the package row names every scene and dealer that goes along, and only rebinding rooms are listed',()=>{
+  const dealerName=id=>({maud:'Maud',vera:'Vera'})[id]??'';
+  const view=roomReleaseAreas(preview({changes:[{area:'package',lanes:[{id:'maud-prov',label:'Maud prov',parts:['background','table'],own:true},
+    {id:'vera-nordisk',label:'Vera Nordisk',parts:['added']}],dealers:[{id:'maud',label:'maud-label',parts:['lobby'],own:true},{id:'vera',label:'vera-label',parts:['clips','persona','unknown']}]}],
+  affectedRooms:[{id:'r-1',name:'Mannen i blått',bound:true,rebinds:false},{id:'r-2',name:'Vera',bound:true,rebinds:true}]}),{dealerName});
+  const rows=area=>view.find(row=>row.area===area)?.rows;
+  assert.deepEqual(rows('package'),['Spelbordets miljö: bakgrunder, bord','Miljön Vera Nordisk: läggs till','Spelbordets dealer Maud: lobbybild','Dealern Vera: klipp och tal, personlighet, inställningar']);
+  assert.equal(view.find(row=>row.area==='package').label,'Följer med');
+  assert.deepEqual(rows('rooms'),['Vera ändras från nästa runda och behåller sina spelinställningar'],'an unchanged neighbour is not listed');
+  assert.deepEqual(roomReleaseAreas(preview({changes:[{area:'package'}]})).find(row=>row.area==='package').rows,['Annat i bolagets tilldelning ändras (andra miljöer eller dealers)']);
+  assert.deepEqual(roomReleaseAreas(preview({changes:[{area:'package',lanes:[],dealers:[]}]})).find(row=>row.area==='package').rows,['Bolagets version skrivs om utan ändrat innehåll']);
 });
 
 // Steg D v2: bolagets utseendeutkast följer med publiceringen och ska synas i rutan.

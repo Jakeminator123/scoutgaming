@@ -23,6 +23,12 @@ const limits = Object.freeze({casual:'Casual', prive:'Privé', high:'High'});
 const roles = Object.freeze({background:'Bakgrund', dealer:'Dealer', table:'Bordsgrafik'});
 // Utseendets nycklar (packages/operators/contracts/branding.mjs PARTNER_BRANDING_FIELDS).
 const appearanceKeys = Object.freeze({...roles, lane:'Miljö', color:'Färg'});
+// Delarna i bolagets version som följer med (servern: packageChangeDetail i apps/admin/lib/rooms/room-release.mjs).
+const laneParts = Object.freeze({added:'läggs till', removed:'tas bort', name:'namn', background:'bakgrunder', table:'bord', dealer:'dealers',
+  placement:'placering', idle:'vila', material:'bilder', other:'inställningar'});
+const dealerParts = Object.freeze({added:'läggs till', removed:'tas bort', name:'namn', clips:'klipp och tal', idle:'vila', lobby:'lobbybild',
+  persona:'personlighet', recording:'inspelning', other:'inställningar'});
+const parts = (row, words) => (Array.isArray(row?.parts) ? row.parts : []).map(part => words[part] ?? words.other);
 export const languageLabel = value => languages[value] ?? String(value ?? '–');
 export const limitLabel = value => limits[value] ?? String(value ?? '–');
 
@@ -109,14 +115,23 @@ export function roomReleaseAreas(preview, {dealerName, rooms = []} = {}) {
   const origin = {company:' (bolagets val i utkastet)', own:' (eget val i utkastet)'};
   const choices = of('roomChoices').map(row => (roles[row.key] ?? row.key) + ': ' + choice(row.key, row.before) + ' → ' + choice(row.key, row.after)
     + (origin[appearance?.folded.get(row.key)] ?? ''));
+  // Bara spelbord som verkligen får en ny version (samma regel som servern skriver med). Övriga står kvar och nämns inte.
   const rebinding = (Array.isArray(preview?.affectedRooms) ? preview.affectedRooms : []).filter(row => row?.rebinds)
-    .map(row => (row.name || row.id) + ' binds om och behåller sina spelinställningar');
-  const other = of('package').map(() => 'Annat i bolagets tilldelning ändras (andra miljöer eller dealers)');
+    .map(row => (row.name || row.id) + ' ändras från nästa runda och behåller sina spelinställningar');
+  // Exakt vad som följer med utöver områdena ovan: miljöer och dealers med de delar som ändras.
+  const dealerLabel = row => (typeof dealerName === 'function' ? dealerName(row.id) : '') || row.label || row.id;
+  const other = of('package').flatMap(row => {
+    if (!Array.isArray(row.lanes) && !Array.isArray(row.dealers)) return ['Annat i bolagets tilldelning ändras (andra miljöer eller dealers)'];
+    const lanes = (row.lanes ?? []).map(lane => (lane.own ? 'Spelbordets miljö' : 'Miljön ' + (lane.label || lane.id)) + ': ' + parts(lane, laneParts).join(', '));
+    const dealers = (row.dealers ?? []).map(dealer => (dealer.own ? 'Spelbordets dealer ' : 'Dealern ') + dealerLabel(dealer) + ': ' + parts(dealer, dealerParts).join(', '));
+    const listed = [...lanes, ...dealers];
+    return listed.length ? listed : ['Bolagets version skrivs om utan ändrat innehåll'];
+  });
   const area = (key, label, rows) => ({area:key, label, changed:rows.length > 0, rows});
   return [area('speech', 'Tal per replik', speech), area('clips', 'Klipp', clips), area('idle', 'Vila', idle), area('placement', 'Placering', placement),
     area('settings', 'Inställningar', settings), area('roomChoices', 'Spelbordets val', choices),
     ...(appearance ? [area('appearance', appearance.label, appearance.rows)] : []), area('rooms', 'Andra spelbord', rebinding),
-    ...(other.length ? [area('package', 'Övrigt', other)] : [])];
+    ...(other.length ? [area('package', 'Följer med', other)] : [])];
 }
 
 // Bolagets utseendeutkast som följer med publiceringen (servern med steg D v2): Utseendes

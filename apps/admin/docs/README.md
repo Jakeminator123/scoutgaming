@@ -177,8 +177,14 @@ roulettebord och bord utanför bolagets publicerade version listas under
 **Publiceras inte här**.
 
 **Publicera N spelbord** publicerar ett bolag i taget: det första redo
-spelbordet bygger bolagets nya version och de andra öppna spelborden hos
-bolaget binds om och visar *Publicerat i version 13*. Före nästa bolag läses
+spelbordet bygger bolagets nya version och visar *Publicerat i version 13*.
+Bolagets version är en helhet, men ett spelbord får nya inställningar bara när
+det som spelaren ser vid just det bordet ändras (dess miljö, dess dealer och
+dess val). Andra spelbord står kvar på sina inställningar och nämns inte; de som
+verkligen ändras listas under **Andra spelbord** och tar ändringen från nästa
+runda. **Följer med** namnger varje miljö och dealer vars sparade ändringar
+publiceras samtidigt, också andra dealers. En ny röst ensam ändrar inget som
+spelaren får och ger inget att publicera. Före nästa bolag läses
 jämförelsen om; har raderna ändrats sedan du bekräftade publiceras inget där.
 Ett fel stoppar bara sitt bolag. Utloggning, en samtidig sparning och ett
 svar som inte kom fram stoppar resten: läs in igen innan du försöker på nytt.
@@ -883,13 +889,15 @@ väntar. **Öppna i spelet** startar spelbordet.
   bolagets utkast** tar bort bolagets utkast; publicerade spelbord ändras
   inte. I versionshistoriken återställer **Återställ till utkast** en äldre
   version som nytt utkast. Materialvalet kräver att tilldelningen är publicerad.
-  När utkastet bara byter detta spelbords bakgrund eller bordsgrafik visas
+  När utkastet bara byter detta spelbords bakgrund, bordsgrafik eller dealer visas
   **Publicera materialval** här. Granska bytet och välj **Publicera nu**.
   Valen måste redan vara tillåtna i den publicerade miljön och spelbordet
-  måste ha publicerade spelinställningar. Andra spelbord och sparade
-  miljöändringar behålls; ett pausat spelbord hindrar därför inte bytet.
-  Om utkastet också ändrar dealer, bolagets standard eller ett annat
-  spelbord används den fullständiga publiceringen under flikarna.
+  måste ha publicerade spelinställningar. Bara detta spelbord får nya
+  inställningar; andra spelbord och sparade miljöändringar behålls, och ett
+  pausat spelbord hindrar därför inte bytet. En ny dealer kräver att dealerns
+  klipp och godkända tal redan finns i den publicerade versionen. Om utkastet
+  också ändrar bolagets standard eller ett annat spelbord används den
+  fullständiga publiceringen under flikarna.
 - **Dealer**: dealers i spelbordets miljö, med länk till dealerns sida.
   Dealern väljs under Materialval.
 - **Spelinställningar**: **Bordsspråk** och **Insatsprofil**. **Spara
