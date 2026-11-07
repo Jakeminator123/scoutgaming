@@ -17,8 +17,10 @@ const counter = value => Number.isSafeInteger(value) && value >= 0;
  * version of a fresh endpoint-scoped workers list (the configuration itself may
  * be reused for at most MOVING_RUNPOD_CONFIG_MAX_AGE_MS while that version is
  * unchanged, and must be fresh when the version is unknown). v2 lists cached
- * slots as IDLE (`scaled-down`); like v1 they count only for this image and
- * version. `evidenceAtMs` is the oldest fresh read; it never renews evidence. */
+ * slots as IDLE or uncounted INITIALIZING (`scaled-down`); health decides which
+ * INITIALIZING slots are started (`active`, `starting`). Cache slots count
+ * only for this image and version; outdated ones are reported, not fatal.
+ * `evidenceAtMs` is the oldest fresh read; it never renews evidence. */
 export function movingReleaseCorroboration(release, now = Date.now()) {
   const limits = release?.capacity, workers = release?.workers?.workers;
   if (!limits || !Array.isArray(workers) || !Number.isSafeInteger(release.observedAtMs)) return null;
@@ -55,27 +57,34 @@ export function verifyMovingCapacity(proof, {endpointId, now=Date.now()}={}) {
   try { verified=verifyMovingWorkerRelease(release,now); } catch { fail(); }
   const limits=release.capacity, workers=health?.workers, jobs=health?.jobs;
   const corroboration=movingReleaseCorroboration(release,now);
-  // Observed cold endpoint: health may report one initializing slot while the
-  // control plane corroborates exactly one unbilled cache slot for this release
-  // and nothing else (v1: one EXITED record, v2: one IDLE record, of this
-  // image/version). This permits journal-fenced admission, not a warm-model or
-  // billing assertion.
-  const coldCachedInitialization=workers?.initializing === 1 && workers.running === 0 && verified.activeWorkers === 0
-    && corroboration?.cacheSlots === 1 && release.workers.workers.length === 1;
+  // Started workers: v2 marks slots still starting (counted INITIALIZING); only
+  // the others are compared with health `running`. v1 has no such rows.
+  const pods=Array.isArray(limits?.activePods)?limits.activePods:[];
+  const runningPods=pods.filter(pod=>pod?.starting!==true), startingPods=pods.filter(pod=>pod?.starting===true);
+  // Observed cold endpoint: health may report one initializing slot. v1: exactly
+  // one EXITED record of this image/version and nothing else. v2: the started
+  // slot itself (a counted INITIALIZING slot, release-checked below) or, if the
+  // list does not show it yet, a current-release cache slot; outdated IDLE slots
+  // beside it are harmless. This permits journal-fenced admission, not a
+  // warm-model or billing assertion.
+  const listedSlots=release.workers.workers.length;
+  const coldCachedInitialization=workers?.initializing === 1 && workers.running === 0 && runningPods.length === 0
+    && (corroboration?.source === 'v2' ? startingPods.length === 1 || startingPods.length === 0 && corroboration.cacheSlots >= 1
+      : verified.activeWorkers === 0 && corroboration?.cacheSlots === 1 && listedSlots === 1);
   if (verified.endpointId !== endpointId || !limits || limits.workersMin !== 0 || limits.workersMax !== 1
     || !corroboration || !Number.isInteger(limits.idleTimeout)
     || limits.idleTimeout < 0 || limits.idleTimeout*1000 > MOVING_SPEECH_LIMITS.providerIdleMs
     || !workers || !jobs || WORKERS.some(key=>!counter(workers[key])) || JOBS.some(key=>!counter(jobs[key]))
     || jobs.inProgress !== 0 || jobs.inQueue !== 0 || workers.unhealthy !== 0
     || (workers.initializing !== 0 && !coldCachedInitialization) || workers.throttled !== 0 || workers.running > 1
-    || verified.activeWorkers !== workers.running
+    || verified.activeWorkers !== runningPods.length + startingPods.length || startingPods.length > workers.initializing
     || release.workers.workers.some(worker=>worker.state === undefined || worker.state === 'unknown')
-    || !Array.isArray(limits.activePods) || limits.activePods.length !== workers.running) fail();
+    || !Array.isArray(limits.activePods) || runningPods.length !== workers.running) fail();
   for (const pod of limits.activePods) {
     if (!ID.test(pod?.id ?? '') || pod.state !== 'active' || pod.image !== verified.image
       || pod.isStale !== false || !movingWorkerVersionMatches(pod.version, verified.endpointVersion, pod.isStale)) fail();
   }
   return Object.freeze({mode:workers.running === 1 ? 'warm':'cold', endpointId,
     image:verified.image, endpointVersion:verified.endpointVersion,
-    workerId:limits.activePods[0]?.id ?? null, idleTailMs:limits.idleTimeout*1000, observedAtMs});
+    workerId:runningPods[0]?.id ?? null, idleTailMs:limits.idleTimeout*1000, observedAtMs});
 }
