@@ -9,8 +9,7 @@
 import {checkMediaStandardV3,tablePlacementFor,validateMediaStandardV3} from './media-standard-v3.mjs';
 import {BLACKJACK_SEATS,LEGACY_MOBILE_BOXES,blackjackLayoutSeats,defaultCompositionSettings,validateCompositionSettings,withBlackjackSeats} from './composition-settings.mjs';
 import {layerAssetFitsGame} from './layer-asset-contract.mjs';
-import {filmBankLabel,registeredDetails,registeredTableStandard} from './filmed-profiles/registry.mjs';
-import {PAOW_KEVIN_PROFILE} from './filmed-profiles/kevin-paow-c7138759.mjs';
+import {STANDARD_FILM_BANK_ID,filmBankLabel,registeredDetails,registeredTableStandard} from './filmed-profiles/registry.mjs';
 import {filmBankFor} from './filmed-profiles/studio-profile.mjs';
 
 const LAYOUTS=['desktop','mobile'];
@@ -47,7 +46,7 @@ export const TABLE_STANDARD=Object.freeze({
   rail:Object.freeze({row:737,rows:1920,y:r6(737/1920)}),
   table:J3_SIZE,
   contour:Object.freeze(J3_RAIL.map(([x,y])=>Object.freeze([r6(x/J3_SIZE.width),r6(y/J3_SIZE.height)]))),
-  shoe:registeredDetails(PAOW_KEVIN_PROFILE.id).sko,
+  shoe:registeredDetails(STANDARD_FILM_BANK_ID).sko,
 });
 /** The contour for a table graphic of these dimensions, or null: the J3 contour belongs to every 2048 × 928 table of the standard. */
 export function tableContourFor(asset){

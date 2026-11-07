@@ -11,7 +11,7 @@ import { AdminTabs } from './admin-tabs';
 import './admin-overview.css';
 import { ClipFlowView, type RenderPanel } from './dealer-clip-flow';
 import { dealerClipFlow } from './dealer-clips.mjs';
-import { DEALERS_HREF, dealerIntro, dealerTabs } from './dealer-page.mjs';
+import { DEALERS_HREF, dealerIntro, dealerLandingsNote, dealerTabs } from './dealer-page.mjs';
 import { DealerPublish } from './dealer-publish';
 import { DealerSlotPanel } from './dealer-slot-panel';
 import { DealerTableButton } from './dealer-table-button';
@@ -36,6 +36,7 @@ export function DealerClipOverview({ dealerId, name }: { dealerId: string; name:
     if (!workspace || !workspace.project.dealers.some(row => row.id === dealerId)) return null;
     const uses = dealerUses(workspace.catalog, dealerId);
     return { flow: dealerClipFlow(workspace.project, workspace.inventory, dealerId), complete: dealerCoverage(workspace.project, workspace.inventory, dealerId).complete, tables: uses.rooms.length,
+      landings: dealerLandingsNote(workspace.project, dealerId),
       intro: dealerIntro({ operators: uses.operators, rooms: uses.rooms.length, scenes: dealerTemplates(workspace.project, dealerId).length }) };
   }, [workspace, dealerId]);
   const renderPanel = useCallback<RenderPanel>((row, nav) => workspace ? <DealerSlotPanel row={row} nav={nav} dealerId={dealerId} workspace={workspace} locked={held}
@@ -48,6 +49,7 @@ export function DealerClipOverview({ dealerId, name }: { dealerId: string; name:
         onProject={project} onHold={setHeld} onChanged={reload} /></>}>
     <AdminTabs label="Dealern" items={dealerTabs(dealerId, 'klipp')} />
     {error ? <Note tone="danger" role="alert">{error} <Btn small onClick={reload}>Läs in igen</Btn></Note> : null}
+    {view?.landings ? <Note role="status">{view.landings}</Note> : null}
     {workspace && !view ? <Note tone="warn" role="status">Dealern finns inte i det sparade projektet än.</Note> : null}
     {view ? <ClipFlowView flow={view.flow} renderPanel={renderPanel} /> : null}
   </Page>;

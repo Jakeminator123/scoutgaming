@@ -62,7 +62,7 @@ export function AiProposalPreview({role, proposal, companion = null, project = n
   const warned = aiLandingWarning(proposal.check, role)?.zones ?? [];
   let layouts: AiPreviewLayout[] = [];
   try {
-    layouts = AI_PREVIEW_LAYOUTS.map(layout => aiPreviewLayout({layout, settings, background, table, dealer, dealerId: scene.dealerId || dealerId, warned, proposalRole: role}));
+    layouts = AI_PREVIEW_LAYOUTS.map(layout => aiPreviewLayout({layout, settings, background, table, dealer, dealerId: scene.dealerId || dealerId, warned, proposalRole: role, project}));
   } catch { layouts = []; }
   if (!layouts.length) return <p role="status" className="m-0 text-xs text-sg-muted">Förhandsvisningen kunde inte ritas för den här miljön.</p>;
   const missing = [

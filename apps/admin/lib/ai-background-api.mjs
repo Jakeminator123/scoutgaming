@@ -17,6 +17,7 @@ import {MEDIA_STANDARD_V3,validateMediaStandardV3} from '../../../packages/prese
 import {AI_BACKGROUND_CAMERA,AI_BACKGROUND_SIZE,AI_IMAGE_MAX_PROPOSALS,AI_IMAGE_PRESETS,AI_IMAGE_PROMPT_LENGTH,AI_IMAGE_PROPOSAL_MAX_BYTES,AI_IMAGE_REFERENCE_MAX_BYTES,AI_IMAGE_REFERENCE_MAX_EDGE,AI_IMAGE_REQUEST_ROLES,aiPlacementHash} from './ai-image-contract.mjs';
 import {filmedTableRequestSize,filmedTableSvg,filmedTableTemplate} from './filmed-table-template.mjs';
 import {filmedChairBinding,filmedChairRequestSize,filmedChairSvg,filmedChairTemplate} from './filmed-chair-template.mjs';
+import {dealerLandingsProfile} from '../../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';
 import {BACKGROUND_TABLE_TOP,backgroundLandingZones,floorCheck,landingCheck,tableLandingZones} from './ai-table-landing-check.mjs';
 
 import {aiTableBrief,aiTableLookFromColour,aiTableStyle} from './ai-table-style.mjs';
@@ -384,8 +385,9 @@ async function tableLook({preset,reference},sharp) {
 }
 
 export function createAiBackgroundApi({authorize,config,setup=()=>aiImageSetup(),limiter=instanceLimit,fetchImpl=fetch,imageLibrary=loadSharp,enabled=()=>aiImageEnabled(),log=logAiProviderFailure,
-  templateFor=(dealerId,composition)=>filmedTableTemplate(dealerId,composition?{composition}:{}),
-  chairTemplateFor=(dealerId,composition)=>filmedChairTemplate(dealerId,composition?{composition}:{})}={}) {
+  templateFor=(dealerId,composition,profileFor)=>filmedTableTemplate(dealerId,{...(composition?{composition}:{}),...(profileFor?{profileFor}:{})}),
+  chairTemplateFor=(dealerId,composition,profileFor)=>filmedChairTemplate(dealerId,{...(composition?{composition}:{}),...(profileFor?{profileFor}:{})}),
+  readProject=null}={}) {
   if (typeof authorize!=='function'||!config||!['/api/admin','/admin-app/api/admin'].includes(config.apiBase)) throw new StudioStorageError('studio_invalid_configuration',503);
   const scope=validateStudioScope(config.scope),path=`${config.apiBase==='/api/admin'?'/api':'/admin-app/api'}/layer-assets/generate`;
   // The same staff gate as the layer-asset upload: admin or superadmin in this scope.
@@ -412,7 +414,11 @@ export function createAiBackgroundApi({authorize,config,setup=()=>aiImageSetup()
       if (!enabled()) aiFail('ai_image_disabled');
       const input=validateAiImageRequest(await readRequestJson(request));
       const composition=input.sceneTemplate?.composition??null;
-      const template=input.role==='table'?templateFor(input.dealerId,composition):input.role==='chair'?chairTemplateFor(input.dealerId,composition):null;
+      // Table and chair follow the dealer's saved studio profile when it has one (dealerLandingsProfile), as Admin
+      // offers them; without a project reader only code films and the inherited reserve are known.
+      const project=input.role!=='background'&&typeof readProject==='function'?await readProject():null;
+      const profileFor=project?id=>dealerLandingsProfile(id,{project}):undefined;
+      const template=input.role==='table'?templateFor(input.dealerId,composition,profileFor):input.role==='chair'?chairTemplateFor(input.dealerId,composition,profileFor):null;
       if (input.role!=='background'&&!template) invalid();
       const {settings,problem}=setup();
       if (!settings) aiFail(problem==='invalid_setting'?'ai_image_misconfigured':'ai_image_unavailable');
@@ -464,6 +470,7 @@ export function createAiBackgroundApi({authorize,config,setup=()=>aiImageSetup()
 }
 
 export async function handleAiBackgroundRequest(request) {
-  try { const native=await studioNativeRuntime(); return await createAiBackgroundApi({authorize:native.authorize,config:native.config}).handle(request); }
+  try { const native=await studioNativeRuntime(); return await createAiBackgroundApi({authorize:native.authorize,config:native.config,
+    readProject:async()=>(await native.repository.readDocument('project'))?.value??null}).handle(request); }
   catch (error) { return nativeStudioErrorResponse(error); }
 }

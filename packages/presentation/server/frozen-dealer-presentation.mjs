@@ -135,7 +135,7 @@ export function createFrozenDealerPresentationContext({ readCurrentContext, read
       ...(availability?{availability}:{}),retiredMediaIds,
       dealer: { id: context.dealerId, label: entries[0].label }, record,
       // The dealer's own landings as frozen in its package row (compact and expanded). Without them the
-      // engine keeps the code profile (dragan, paow), exactly as before.
+      // engine keeps the code profile (the code dealer dragan) or the inherited reserve (PAOW), exactly as before.
       ...(entries[0].filmedProfile&&(!availability||availability.dealerAvailable) ? { studioFilmedProfile: entries[0].filmedProfile,
         filmedProfile: filmedProfileFor(context.dealerId, { registeredDealers: entries }) } : {}) };
   }

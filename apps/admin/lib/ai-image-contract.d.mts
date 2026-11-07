@@ -26,7 +26,7 @@ export type AiTableFitResult={ok:true}|{ok:false;code:AiTableMisfitCode;reason:s
 export type AiTableMisfit={compositionId:string;assetId:string;label:string;code:AiTableMisfitCode;reason:string};
 export const AI_TABLE_MISFIT_CODE: 'ai_table_misfit';
 export const AI_TABLE_MISFIT: Readonly<Record<AiTableMisfitCode,string>>;
-export function aiTableFitsTemplate(asset:{role:string;label:string}|null|undefined,lane:{dealers:readonly string[];composition?:CompositionSettings}|null|undefined):AiTableFitResult;
+export function aiTableFitsTemplate(asset:{role:string;label:string}|null|undefined,lane:{dealers:readonly string[];composition?:CompositionSettings}|null|undefined,options?:{profileFor?:(dealerId:string)=>unknown}):AiTableFitResult;
 export function aiTableMisfits(lanes:readonly {id:string;dealers:readonly string[];composition?:CompositionSettings;layers:{table:{enabled?:boolean;default:string|null;allowed:readonly string[]}}}[]|null|undefined,
-  assets:readonly {id:string;role:string;label:string}[]|null|undefined):AiTableMisfit[];
+  assets:readonly {id:string;role:string;label:string}[]|null|undefined,options?:{profileFor?:(dealerId:string)=>unknown}):AiTableMisfit[];
 export function aiTableMisfitMessage(misfit:{label?:string;code?:string;reason?:string}|null|undefined):string;

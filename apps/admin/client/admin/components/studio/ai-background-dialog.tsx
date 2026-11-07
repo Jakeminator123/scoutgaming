@@ -4,7 +4,7 @@ import {useEffect, useMemo, useRef, useState} from 'react';
 import type {StudioProject} from '../../../../../../packages/presentation/contracts/studio-model.mjs';
 import type {CompositionSettings} from '../../../../../../packages/presentation/contracts/composition-settings.mjs';
 import {AI_IMAGE_MAX_PROPOSALS, AI_IMAGE_PRESETS, AI_IMAGE_PROMPT_LENGTH, AI_IMAGE_REFERENCE_TYPES, aiImageLabel, type AiImagePresetId} from '../../../../lib/ai-image-contract.mjs';
-import {adoptInRoom, adoptInTemplate, aiImageErrorMessage, aiReferenceMaterials, aiSceneTemplates, aiTableDealers, aiTableShapePreview, aiTableWidthSuggestion, prepareMaterialReference, prepareReferenceImage, readAiImageStatus,
+import {adoptInRoom, adoptInTemplate, aiImageErrorMessage, aiLandingsFor, aiReferenceMaterials, aiSceneTemplates, aiTableDealers, aiTableShapePreview, aiTableWidthSuggestion, prepareMaterialReference, prepareReferenceImage, readAiImageStatus,
   registerAiProposal, requestAiProposals, type AiAdoptMaterial, type AiImageStatus, type AiProposal, type AiSceneTemplate} from '../../lib/ai-background.mjs';
 import type {AiTableFit} from '../../../../lib/ai-image-contract.mjs';
 import {layerUploadFailureMessage} from '../../../../../../packages/presentation/contracts/layer-upload-errors.mjs';
@@ -86,10 +86,12 @@ export function AiBackgroundDialog({role = 'background', game = 'blackjack', dea
   }, [open]);
 
   // The table follows the dealer's reach: the boxes fill 70-80 % of its width, written to the template's Bordsbredd %.
-  const suggestion = useMemo(() => table && dealerId ? aiTableWidthSuggestion(dealerId, scene?.composition) : null, [table, dealerId, scene?.composition]);
+  // The dealer's own saved landings where it has them, as the server draws the table.
+  const profileFor = useMemo(() => aiLandingsFor(project ?? {dealers}), [project, dealers]);
+  const suggestion = useMemo(() => table && dealerId ? aiTableWidthSuggestion(dealerId, scene?.composition, {profileFor}) : null, [table, dealerId, scene?.composition, profileFor]);
   const widened = fitWidth && Boolean(suggestion?.changed);
   const drawComposition = widened ? suggestion!.suggested.composition : scene?.composition;
-  const shape = useMemo(() => table ? aiTableShapePreview(dealerId, drawComposition, preset) : null, [table, dealerId, drawComposition, preset]);
+  const shape = useMemo(() => table ? aiTableShapePreview(dealerId, drawComposition, preset, {profileFor}) : null, [table, dealerId, drawComposition, preset, profileFor]);
   const libraryReferences = aiReferenceMaterials(project?.layerAssets, role);
   const noun = table ? 'bordsgrafik' : 'bakgrund', place = table ? 'Bordsgrafik' : 'Bakgrunder';
   const description = prompt.replace(/\s+/g, ' ').trim();
