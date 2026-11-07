@@ -1,0 +1,84 @@
+# Rörligt tal i produktion: låset sedan 7 november 11:28Z
+
+8 november 2026. Diagnosen bygger på tre läsningar: Render-loggarna för `croupier-v3`, schemat `croupier_studio` läst i en transaktion med READ ONLY, och RunPods health för de tre endpointerna. Jag skrev inget i produktionen. Rättningen finns på samma gren som det här dokumentet. Koden hänvisas till grenens bas, `origin/main` `1c25cb3e0`.
+
+## Fråga
+
+Varför fungerade inte rörligt tal via RunPod i produktion 7 november, och varför fungerar det fortfarande inte?
+
+## Läge vid läsningen (7 november 23:35Z)
+
+- **Motorn:** kör `e93ab42e6`.
+- **Påslaget:** `CROUPIER_MOVING_SPEECH_ENABLED`, `CROUPIER_GENERATED_SPEECH`, `CROUPIER_GENERATED_SPEECH_STREAMING` och `CROUPIER_STUDIO_MOVING_DRIFT_API` är alla 1.
+- **Budget:** sessionsreserven är 18 USD och dygnsbudgeten 80 USD.
+- **Profiler:** tre profiler finns, var och en med egen endpoint och egen bank:
+
+  | Dealer | Endpoint |
+  | --- | --- |
+  | `vera-v1` | `1pt07624s5iqfg` |
+  | `kevin-v3` | `7rc53e1qr8cefa` |
+  | `photo-2b6f3f97bacb` | `xdtgzndix4mcyb` |
+
+- **Workerimage:** `ghcr.io/jakeminator123/moving-gpu-worker@sha256:92b7562c…` med release `0452…`. Endpointerna har min 0 och max 1 worker, 60 s tomgång och 180 s exekveringstid.
+- **Health per endpoint:**
+  - Vera: 3 klara jobb och 0 misslyckade.
+  - Kevin: `throttled=1`. RunPod har inget GPU ledigt.
+  - Mannen i blått: 0 jobb.
+- **Talsessioner:** nio GPU-sessioner finns i `gpu_sessions`, alla på Veras endpoint.
+
+## Felkedjan
+
+| Tid (UTC, 7 nov) | Fas | Felkod | Orsak | Läge |
+| --- | --- | --- | --- | --- |
+| 06:35–07:21 | drift/bank | `drift_observation_missing` → `moving_bank_rejected` `drift_not_admitting` 403 → workerns `bank_http_rejected` | Observatören var för sträng: `drift_observation_unverified` 390 gånger, `drift_executor_busy` 274 gånger vid deploy (`moving-drift-controller.mjs:67-70`). Fyra av fem sessioner avbröts efter 15–80 s. | Rättat i #1167 (07:49Z). Felet syns ännu ibland, till exempel 23:09. |
+| 10:04–10:05 | worker-ready | `stale_round_revision` | Rundan bytte under GPU:ns kallstart, cirka 52 s (`shared-room-chat.mjs:252, 332`). | Kvar |
+| 10:20–11:07 | publication | `moving_speech_unavailable` (10 gånger) | Beviset för den publicerade scenen kunde inte läsas, troligen under ompublicering. | Inte utrett vidare |
+| 11:21 | bank/worker | `moving_bank_rejected` `rejected`, `moving_worker_closed` | Okänd | Inte utrett vidare |
+| 11:26:51–11:27:53 | – | – | Session `3157b7ee` slutade `COMPLETED` efter 62 s utan fel. Det finns ingen logghändelse för lyckad uppspelning, så det är inte bevisat att svaret spelades. | Troligen lyckat |
+| 11:28:12 | admission | `stale_round_revision` | Session `4a21e686` reserverades och föll innan något jobb skickades till RunPod. | **Låset**, se nedan |
+
+## Låset
+
+Session `4a21e686` ligger kvar med `state='reserved'`. Den har varken `job_id` eller `released_at_ms`. I `speech_requests` står fence 9 som `reserved`. RunPod fick aldrig jobbet: endpointen visade 0 i kö och 0 pågående.
+
+Kedjan:
+
+1. `finalize` i `services/game/speech/moving/moving-speech-session.mjs` (basens rader 131-139) lämnar en reserverad session utan jobb öppen som `submission_unresolved`.
+2. Nästa begäran tar lease. Då ser journalen den öppna sessionen och kräver återhämtning för hela miljön, inte bara för Vera (`postgres-speech-journal.mjs:342-343`, `generated_speech_recovery_required`).
+3. Återhämtningen vid start löser aldrig en session utan `job_id`. Loggen visar `moving_speech_recovery` `vera-v1` `unresolved:1` 22:03:50 och 23:07:34 (`server.mjs:1120`).
+4. Driftraden räknar den öppna sessionen som upptagen (`moving-drift-executor.mjs:80`).
+5. Följden: alla tio försök efter 11:28 föll i fasen `guard`, det sista 12:40. Sedan dess har ingen begäran gjorts.
+
+## RunPod-nyckeln
+
+`RUNPOD_API_KEY` i rotens `.env.local` hör till ett annat RunPod-konto. Den får 404 och 401 mot alla tre endpointerna. Det hindrade bara den lokala diagnosen. Motorn använder sin egen `CROUPIER_MOVING_SPEECH_RUNPOD_API_KEY` i Render och når endpointerna. Nyckeln förklarar alltså inte felen i produktionen.
+
+## Rättningen (denna gren)
+
+Grundregeln: en session som fortfarande är `reserved` har bevisligen aldrig skickats. `markSubmissionStarted` committas före den enda POST:en, så journalen kan släppa en sådan session.
+
+- **Ny journaloperation:** `releaseUnsubmittedMovingSession` (`postgres-speech-journal.mjs:627`).
+  - Den gör samma lease- och fence-kontroll som grannarna.
+  - Den kräver `state='reserved'` och att `job_id` saknas.
+  - Sessionen blir `terminal` med status `CANCELLED`.
+  - Talbegäran blir `failed` med koden `generated_speech_moving_not_submitted`.
+- **`finalize`:** släpper en reserverad session som inget jobb har setts för. Svaret blir `released:true, reason:'not_submitted'` (`moving-speech-session.mjs:147-155`).
+- **Återhämtningen:** släpper en egen `reserved`-session utan jobb under en återhämtningslease. En sådan lease går bara att få när ägarens lease har gått ut (`moving-speech-session.mjs:67-74`). Produktionens rad bör därför låsa upp sig själv vid nästa motordeploy, utan någon manuell skrivning i databasen.
+- **Orörda rader:** `submission_started` och `submission_uncertain` utan jobb kan ha nått RunPod. De behandlas som förut och förblir olösta.
+- **Budgeten:** ingen återbetalning. `gpu_reservations` är append-only, så den reserverade summan, cirka 1,2 USD per session, räknas fortfarande mot dygnet.
+- **Lagrad orsak:** schemat (migrering 002) har inget värde för "aldrig skickad". Därför lagras `terminal_reason='expired_missing_status'`. En sådan session känns igen på att `job_id IS NULL`.
+
+**Prov:** riktade prov för sessionen och journalen, där journalprovet körs mot PGlite med migreringarna 002, 004 och 013 och spelar upp produktionsläget med fence 9. Även drift-executorn, runtime och startprovet kördes. Alla 172 prov passerade lokalt. Full regression körs i CI.
+
+**Driftkontroll efter deploy:**
+
+1. `moving_speech_recovery` för `vera-v1` ska visa sessionen som återhämtad, inte `unresolved`.
+2. Därefter görs ett chattprov vid Veras bord.
+
+## Kvar efter rättningen
+
+- **#1164 (förvärmning, TTS samtidigt som workern startar):** kortar fönstret där rundan hinner byta under kallstarten.
+- **Avbrott vid rundbyte:** ett svar som redan skickats bör inte avbrytas av `stale_round_revision` när en ny runda börjar (`shared-room-chat.mjs:252, 332`). Det är ett produktbeslut.
+- **Kevin `throttled`:** fler GPU-pooler på endpointen är en inställningsändring och kräver Jakobs ja.
+- **`CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID`:** pekar på stillbildsendpointen `zsudl8tmzcmiv1`, som har max 0 workers. Kontrollera dess läsare innan variabeln tas bort.
+- **Felen 10:20–11:07 (bevis för publicerad scen) och 11:21 (banken nekad):** inte utredda.
