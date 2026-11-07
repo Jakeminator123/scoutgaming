@@ -7,7 +7,7 @@ import { CHIP_SKIN_IDS, CONSOLE_THEME_IDS, DEFAULT_CHIP_SKIN, DEFAULT_CONSOLE_TH
   from '../../packages/presentation/contracts/table-look.mjs';
 import { presentationPublicSource } from '../../packages/presentation/public-modules.mjs';
 import { applyTableLook, documentBranding } from '../../services/game/public/table-look-client.mjs';
-import { MUSIC_STORAGE_KEY, mountConsoleSettings, parseMusicChoice } from '../../services/game/public/table-music-choices.mjs';
+import { FIRST_MUSIC_TRACK, MUSIC_STORAGE_KEY, mountConsoleSettings, parseMusicChoice } from '../../services/game/public/table-music-choices.mjs';
 import { DEFAULT_MUSIC_VOLUME, MUSIC_TRACKS } from '../../services/game/public/table-music.mjs';
 
 class Element extends EventTarget {
@@ -20,15 +20,19 @@ class Element extends EventTarget {
   contains(node) { for (let at = node; at; at = at.parentNode) if (at === this) return true; return false; }
   querySelector(selector) { return this.all().find(node => node.tagName === selector.toUpperCase()) ?? null; }
   all() { return this.children.flatMap(child => [child, ...child.all()]); }
+  insertBefore(node, before) { this.append(node); this.children = this.children.filter(child => child !== node); this.children.splice(this.children.indexOf(before), 0, node); }
+  set innerHTML(value) { this._html = String(value); }
   click() { this.dispatchEvent(new Event('click')); }
 }
-function page({ appearance = false } = {}) {
+function page({ appearance = false, bar = false } = {}) {
   const hud = new Element('footer'); hud.id = 'hud-bottom';
+  const controls = new Element(); controls.id = 'shared-room-controls';
+  if (bar) { const sound = new Element('button'); sound.id = 'sound-btn'; const chat = new Element(); chat.className = 'room-chat room-chat-docked'; controls.append(sound, chat); }
   if (appearance) { const details = new Element('details'); details.className = 'appearance-controls'; const summary = new Element('summary'); summary.textContent = 'Utseende';
     const row = new Element(); row.className = 'choice-row'; details.append(summary, row); hud.append(details); }
   const document = Object.assign(new EventTarget(), { hidden: false, documentElement: { dataset: {} },
-    getElementById: id => id === 'hud-bottom' ? hud : null, createElement: tag => new Element(tag) });
-  return { document, hud };
+    getElementById: id => id === 'hud-bottom' ? hud : bar && id === 'shared-room-controls' ? controls : null, createElement: tag => new Element(tag) });
+  return { document, hud, controls };
 }
 function player() {
   const calls = []; let current = null;
@@ -79,7 +83,7 @@ test('Musik: ten tracks beside Utseende, a choice plays at once and is kept with
   assert.deepEqual(music.calls.at(-1), ['play', 'bossa']);
   assert.equal(buttons.find(node => node.dataset.track === 'bossa').getAttribute('aria-pressed'), 'true');
   assert.equal(musik.querySelector('summary').getAttribute('aria-label'), 'Musik: Bossa');
-  assert.deepEqual(JSON.parse(storage.map.get(MUSIC_STORAGE_KEY)), { track: 'bossa', volume: DEFAULT_MUSIC_VOLUME });
+  assert.deepEqual(JSON.parse(storage.map.get(MUSIC_STORAGE_KEY)), { track: 'bossa', last: 'bossa', volume: DEFAULT_MUSIC_VOLUME });
   buttons[0].click();
   assert.deepEqual(music.calls.at(-1), ['stop']); assert.equal(JSON.parse(storage.map.get(MUSIC_STORAGE_KEY)).track, null);
   document.hidden = true; document.dispatchEvent(new Event('visibilitychange')); assert.deepEqual(music.calls.at(-1), ['pause'], 'a hidden tab is silent');
@@ -102,12 +106,33 @@ test('Musik: a stored track waits for the first tap on the page, since a browser
 });
 
 test('Musik: an unknown or broken stored choice is no track at the default volume; storage that throws is ignored', () => {
-  assert.deepEqual(parseMusicChoice(null), { track: null, volume: DEFAULT_MUSIC_VOLUME });
-  assert.deepEqual(parseMusicChoice('{"track":"disco","volume":7}'), { track: null, volume: 1 });
-  assert.deepEqual(parseMusicChoice('{"track":"lounge","volume":-1}'), { track: 'lounge', volume: 0 });
-  assert.deepEqual(parseMusicChoice('x'.repeat(500)), { track: null, volume: DEFAULT_MUSIC_VOLUME });
+  assert.deepEqual(parseMusicChoice(null), { track: null, last: null, volume: DEFAULT_MUSIC_VOLUME });
+  assert.deepEqual(parseMusicChoice('{"track":"disco","last":"disco","volume":7}'), { track: null, last: null, volume: 1 });
+  assert.deepEqual(parseMusicChoice('{"track":"lounge","volume":-1}'), { track: 'lounge', last: 'lounge', volume: 0 });
+  assert.deepEqual(parseMusicChoice('{"track":null,"last":"swing"}'), { track: null, last: 'swing', volume: DEFAULT_MUSIC_VOLUME });
+  assert.deepEqual(parseMusicChoice('x'.repeat(500)), { track: null, last: null, volume: DEFAULT_MUSIC_VOLUME });
   const { document } = page(), music = player();
   const broken = { getItem() { throw Error('blocked'); }, setItem() { throw Error('blocked'); } };
   assert.doesNotThrow(() => mountConsoleSettings(document, { storage: broken, music }));
   assert.equal(mountConsoleSettings({ getElementById: () => null }, { music })(), undefined, 'no bottom controls, no group');
+});
+
+test('Musik on/off in the top bar beside the chat: the last loop comes back, the first one before any choice', () => {
+  const { document, hud, controls } = page({ bar: true }), music = player(), storage = store();
+  const close = mountConsoleSettings(document, { storage, music });
+  const toggle = controls.children.find(node => node.id === 'table-music-toggle');
+  assert.ok(toggle, 'the button is in the top bar');
+  assert.deepEqual(controls.children.map(node => node.id || node.className), ['sound-btn', 'table-music-toggle', 'room-chat room-chat-docked'], 'just before the chat');
+  assert.equal(toggle.getAttribute('aria-label'), 'Musik'); assert.equal(toggle.getAttribute('aria-pressed'), 'false');
+  toggle.click();
+  assert.deepEqual(music.calls.at(-1), ['play', FIRST_MUSIC_TRACK]); assert.equal(toggle.getAttribute('aria-pressed'), 'true');
+  trackButtons(hud).find(node => node.dataset.track === 'swing').click();
+  toggle.click();
+  assert.deepEqual(music.calls.at(-1), ['stop']); assert.equal(toggle.getAttribute('aria-pressed'), 'false');
+  assert.equal(trackButtons(hud)[0].getAttribute('aria-pressed'), 'true', 'the panel shows Av too');
+  assert.deepEqual(JSON.parse(storage.map.get(MUSIC_STORAGE_KEY)), { track: null, last: 'swing', volume: DEFAULT_MUSIC_VOLUME });
+  toggle.click();
+  assert.deepEqual(music.calls.at(-1), ['play', 'swing'], 'the last loop played comes back');
+  close();
+  assert.equal(controls.children.includes(toggle), false, 'closing removes the button');
 });
