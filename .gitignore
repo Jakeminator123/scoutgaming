@@ -36,8 +36,8 @@ __pycache__/
 *.tsbuildinfo
 *.log
 
-# Studio build output (apps/admin/tools/prepare-*.mjs); never source. The
-# Scoutguide bundle lands in public/assistant/ so one line covers it.
+# Studio build output (apps/admin/tools/prepare-*.mjs); never source. The retired
+# Scoutguide bundle (public/assistant/, removed 2026-11-07) stays ignored for old local copies.
 /apps/admin/preview-build/
 /apps/admin/design-preview-build/
 /apps/admin/public/assistant/

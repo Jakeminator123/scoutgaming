@@ -285,20 +285,3 @@ test('video bindings must reference inventory IDs; known unavailable originals c
   await assert.rejects(async () => server.validateVideoBindings(bad, { registry }), error => error.statusCode >= 400 && error.statusCode < 500);
   await assert.rejects(server.simulateStudio(body({ project: bad, mode: 'off' }), { settings: settings(), fetchImpl: noFetch, videoRegistry: registry }), error => error.statusCode >= 400 && error.statusCode < 500);
 });
-
-test('chat validates input, cannot mutate catalog and uses no model tools', async () => {
-  const project = createSeedProject();
-  const original = JSON.stringify(project);
-  let captured;
-  const result = await server.studioChat({ dealerId: 'astrid', message: 'Förklara mitt eventträd.', conversationId: 'fixture-chat-123' }, {
-    project, videoRegistry: { families: [], videos: [] }, settings: directSettings(), fetchImpl: async (_url, options) => {
-      captured = JSON.parse(options.body);
-      return Response.json({ choices: [{ message: { content: 'Du har en skyddad standardlinje.' } }] });
-    },
-  });
-  assert.equal(result.reply, 'Du har en skyddad standardlinje.');
-  assert.equal(captured.tool_choice, 'none');
-  assert.equal(JSON.stringify(project), original);
-  assert.ok(!JSON.stringify(result).includes('fixture-gateway-secret'));
-  await assert.rejects(server.studioChat({ dealerId: 'astrid', message: '', conversationId: 'fixture-chat-123' }, { project, settings: settings(), fetchImpl: noFetch }), error => error.statusCode === 400);
-});

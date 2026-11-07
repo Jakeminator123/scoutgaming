@@ -1,0 +1,22 @@
+import type { StudioLane, StudioProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
+import type { VideoInventory } from '../../client/admin/lib/connected-studio.mjs';
+import type { SceneCheckView, SceneFix, SceneLogAction, SceneLogEntry, SceneLogTrigger } from './scene-log.mjs';
+
+export * from './scene-log.mjs';
+export const RAIL_TOLERANCE: number;
+export const SCENE_FIX_FIELDS: readonly string[];
+export const TONE_CHECK: { neutral: number; limit: number; temporary: true };
+export type SceneTone = { scene: { light: number }; dealer: { light: number } };
+export type SceneCheckItem = { id: string; label: string; state: 'ok' | 'fynd' | 'okänt'; text: string; fix?: SceneFix };
+export type SceneCheck = { items: SceneCheckItem[]; remarks: string[]; views: SceneLogEntry['views']; clean: boolean };
+export function railMeasure(project: StudioProject, lane: StudioLane, view: SceneCheckView, options?: { rect?: unknown }): { gap: number; px: number; headroom: number } | null;
+export function toneGap(tone: SceneTone | null): { want: number; ok: boolean; darker: boolean } | null;
+export function meanLight(data: Uint8ClampedArray | Uint8Array, width: number, height: number, options?: { x?: [number, number]; y?: [number, number]; skip?: ((r: number, g: number, b: number) => boolean) | null }): number | null;
+export function notDealer(r: number, g: number, b: number): boolean;
+export function checkScene(input: { project: StudioProject; lane: StudioLane; standard?: unknown; inventory?: VideoInventory | null; tone?: SceneTone | null;
+  imageAnswers?: SceneCheckItem[]; rect?: unknown; clipFlow?: unknown }): SceneCheck;
+export function sceneFixes(result: SceneCheck): SceneFix[];
+export function changedSceneFields(before: object, after: object): string[];
+export function applySceneFixes(project: StudioProject, lane: StudioLane, fixes: readonly SceneFix[], options?: { standard?: unknown }): { lane: StudioLane; applied: SceneFix[]; skipped: string[] };
+export function sceneLogEntry(result: SceneCheck, options: { trigger: SceneLogTrigger; action?: SceneLogAction }): SceneLogEntry;
+export function draftPrompt(result: SceneCheck): string;

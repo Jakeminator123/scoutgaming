@@ -49,7 +49,7 @@ run_node_tests admin room-environment test/rooms/room-environment.mjs
 run_node_tests admin economy-journal apps/admin/client/admin/lib/economy-journal.test.mjs
 run_node_tests admin admin-routing apps/admin/client/runtime/admin-routing.test.mjs apps/admin/client/runtime/navigation.test.mjs
 run_node_tests admin resource-lifecycle apps/admin/client/admin/lib/studio-resource-lifecycle.test.mjs apps/admin/client/admin/lib/service-navigation.test.mjs
-run_node_tests admin dealer-directory apps/admin/client/admin/lib/dealers/dealer-directory.test.mjs apps/admin/client/admin/lib/dealers/dealer-chat-import.test.mjs apps/admin/client/admin/lib/confirm-dialog.test.mjs apps/admin/client/admin/lib/deletion.test.mjs
+run_node_tests admin dealer-directory apps/admin/client/admin/lib/dealers/dealer-directory.test.mjs apps/admin/client/admin/lib/confirm-dialog.test.mjs apps/admin/client/admin/lib/deletion.test.mjs
 run_node_tests admin room-release apps/admin/client/admin/lib/room-release.test.mjs apps/admin/client/admin/lib/media-timing.test.mjs apps/admin/client/admin/lib/clip-fit.test.mjs apps/admin/client/admin/lib/lobby-media.test.mjs apps/admin/client/admin/lib/room-quick-create.test.mjs apps/admin/client/admin/lib/blocker-view.test.mjs
 run_node_tests admin environment apps/admin/client/admin/lib/scenes/scenes-page.test.mjs apps/admin/client/admin/lib/scenes/v3-environments.test.mjs apps/admin/client/admin/lib/scenes/table-standard-view.test.mjs
 # The prerequisite changes job owns these tests in CI; local all still runs them.
