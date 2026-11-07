@@ -1,6 +1,6 @@
 // A table row as Admin saved it before Bordsstandarden (2026-11-07): seven computer seats and the phone's old
 // window of three (boxes 2-4), byte for byte the old default. Older engines read only this, so tests of the
-// capability versions before v54 use it; the game still shows seven boxes for it (blackjackLayoutSeats).
+// capability versions before v55 use it; the game still shows seven boxes for it (blackjackLayoutSeats).
 import {defaultBlackjackTableGeometry} from '../../packages/presentation/contracts/composition-settings.mjs';
 export function savedBlackjackTableGeometry(tableId){
   const board=defaultBlackjackTableGeometry(tableId);

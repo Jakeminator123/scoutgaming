@@ -136,6 +136,21 @@ test('a rejected omgörning does not block a new one with other clips, but one w
   assert.deepEqual(dealer._intern.omgorJobb('omgor1', ['grundloop', 'pos5', 'tillbord'], ['a', 'b'], ['a']), ['omgor1-andning-a', 'omgor1-andning-b', 'omgor1-pos5', 'omgor1-tillbord-a', 'omgor1-franbord-a']);
 });
 
+test('a behaviour clip (beteende:<namn>) is planned as one wan3 candidate from VILA to VILA, also one the dealer does not have yet', { skip }, async () => {
+  const t = await dealerOchBank();
+  const status = await dealer.omgor(t.ctx(['beteende:nickar', 'pos5']), { plan: t.plan });
+  assert.equal(status.status, 'planerad');
+  const request = JSON.parse(await readFile(join(t.jobb('omgor1-beteende-nickar'), 'request.json'), 'utf8'));
+  assert.deepEqual([request.endpoint, request.body.model, request.body.duration, request.body.promptImage.map(row => row.position)], ['/v1/image_to_video', 'wan3', 5, ['first', 'last']]);
+  assert.equal(request.refs.vila.file, `${namn}_vila.png`);
+  assert.deepEqual(request.credits, { ovre: 100, forvantat: 100 });
+  assert.deepEqual(status.kostnad.map(r => [r.klipp, r.modell, r.ovre]), [['beteende:nickar', 'wan3', 100], ['pos5', 'aleph2', 58]]);
+  assert.deepEqual(dealer._intern.omgorJobb('omgor1', ['beteende:nickar', 'pos5'], ['a', 'b'], ['a']), ['omgor1-pos5', 'omgor1-beteende-nickar']);
+  // Bara kända vilovarianter; den tysta gesten är inget beteende här.
+  assert.equal(dealer.OMGOR_KLIPP.test('beteende:gest'), false);
+  assert.equal(dealer.OMGOR_KLIPP.test('beteende:dansar'), false);
+});
+
 test('till24 cuts the clip from the start of a longer answer instead of squeezing the whole answer into the clip', { skip }, async () => {
   const dir = await mkdtemp(join(tmpdir(), 'snabb-omgor-till24-')), raw = join(dir, 'svar.mp4'), out = join(dir, 'klipp.mp4');
   await rampa(raw, 49);

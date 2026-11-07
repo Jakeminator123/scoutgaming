@@ -143,13 +143,13 @@ den här filmbanken*. Inget av detta är visuell acceptans.
 
 I Admin: **Miljöer och material → öppna miljön → Redigera gemensam miljö → Kort och marker**. [Placeringseditorn](../../apps/studio/components/blackjack-scene-placement-editor.tsx) redigerar kort- och insatsplatser, skala och ankare; [kompositionspanelen](../../apps/studio/client/admin/components/studio/studio-composition-panel.tsx) sparar `composition.blackjackTables` per bord-ID, separat för mobil och dator.
 
-**Bordsstandarden (v54, Jakob 7 november).** En standard, [table-standard.mjs](../../packages/presentation/contracts/table-standard.mjs) (`TABLE_STANDARD`), som Admin, spelet och /snabb läser: sju insatsrutor i alla format (även stående mobil), J3-borden kontaktrad 0,3925, spridningen 1,7, filmbankens reling (rad 737 av dealerns 1920, /snabbs `FILMBANK_BORDSKANT`), J3-bordets kontur och detaljernas platser (skon ur filmbanken, markerbrickan). En tabellrad sparad med tre mobilplatser (rutorna 3–5) godtas fortfarande och visas med sju: `blackjackLayoutSeats` i [composition-settings.mjs](../../packages/presentation/contracts/composition-settings.mjs) behåller de tre och härleder de fyra andra ur datorns sju med samma relativa lägen (minsta kvadrat över rutorna 3–5), så publicerade bord får sju utan ompublicering. Nya rader och manifest skriver sju, och en telefon ger varje ruta minst 44 px tryckyta (rutans del av bredden, högst 98 px). Väljaren *Bordsvy* är borta.
+**Bordsstandarden (v55, Jakob 7 november).** En standard, [table-standard.mjs](../../packages/presentation/contracts/table-standard.mjs) (`TABLE_STANDARD`), som Admin, spelet och /snabb läser: sju insatsrutor i alla format (även stående mobil), J3-borden kontaktrad 0,3925, spridningen 1,7, filmbankens reling (rad 737 av dealerns 1920, /snabbs `FILMBANK_BORDSKANT`), J3-bordets kontur och detaljernas platser (skon ur filmbanken, markerbrickan). En tabellrad sparad med tre mobilplatser (rutorna 3–5) godtas fortfarande och visas med sju: `blackjackLayoutSeats` i [composition-settings.mjs](../../packages/presentation/contracts/composition-settings.mjs) behåller de tre och härleder de fyra andra ur datorns sju med samma relativa lägen (minsta kvadrat över rutorna 3–5), så publicerade bord får sju utan ompublicering. Nya rader och manifest skriver sju, och en telefon ger varje ruta minst 44 px tryckyta (rutans del av bredden, högst 98 px). Väljaren *Bordsvy* är borta.
 
-**Bordets kontur (v54).** `blackjackTables[].contour` är relingens överkant som polylinje `[[x, y], …]` (2–16 punkter, x stigande, andelar av bordsbilden). J3-bordets (2048 × 928, uppmätt på alfan) skrivs på raden när Standardbordet läggs på i Admin eller av /snabb. I en miljö med kontaktrad följer kompositören konturen i stället för den raka raden: punkterna räknas om till dealerplanet för det bord som visas (`contourOnDealer` i [compositor.js](../../packages/presentation/compositor/compositor.js), en uniform-array i shadern och samma kurva per kolumn i CPU-reserven). Kroppen ovanför relingen står bakom bordet; armar och händer på relingen, brickan och filten ritas framför. Utan kontur, utan visat bord eller utan kontaktrad gäller den raka raden som tidigare. Scenbilder och lobbyexporten delar fortfarande på den raka raden. En miljö som lagts på före konturen räknas inte som standarden; **Återställ till standarden** i Admin skriver den.
+**Bordets kontur (v55).** `blackjackTables[].contour` är relingens överkant som polylinje `[[x, y], …]` (2–16 punkter, x stigande, andelar av bordsbilden). J3-bordets (2048 × 928, uppmätt på alfan) skrivs på raden när Standardbordet läggs på i Admin eller av /snabb. I en miljö med kontaktrad följer kompositören konturen i stället för den raka raden: punkterna räknas om till dealerplanet för det bord som visas (`contourOnDealer` i [compositor.js](../../packages/presentation/compositor/compositor.js), en uniform-array i shadern och samma kurva per kolumn i CPU-reserven). Kroppen ovanför relingen står bakom bordet; armar och händer på relingen, brickan och filten ritas framför. Utan kontur, utan visat bord eller utan kontaktrad gäller den raka raden som tidigare. Scenbilder och lobbyexporten delar fortfarande på den raka raden. En miljö som lagts på före konturen räknas inte som standarden; **Återställ till standarden** i Admin skriver den.
 
 **Spridning (v53).** Filmens landningar ligger inom dealerns räckvidd, ungefär en tredjedel av ett djupt bord. `autoScale.adjust.spread` (1–3, utan fältet 1) flyttar på dator rutorna utåt från dealerns mitt, och korten följer med på samma sätt som på mobil, så ytterkorten hamnar längre ut än där handen stannar. Mobilen har egna rutor och påverkas inte.
 
-**Detaljer (v52, markerbrickan v54).** En scen kan ha små föremål som hör till filmen: skon och markerbrickan (`bricka`). Materialet har rollen `detail` och väljs på scenens sida. `composition.details` är `[{kind, assetId, x, y, width}]`, en rad per typ i ritordning (brickan före skon, `detailsInDrawOrder`), och x, y och bredd är andelar av dealerplanet, så detaljen står rätt mot filmen i båda format. Kompositören ritar detaljerna efter bordet och före dealerns främre pass, så armar och händer under konturen hamnar framför brickan och skon. Platserna kommer ur standarden (`standardDetails` i [table-standard.mjs](../../packages/presentation/contracts/table-standard.mjs): skon ur filmbanken i [registry.mjs](../../packages/presentation/contracts/filmed-profiles/registry.mjs), brickan ur bord A:s bricka genom J3:s datorplacering, x 0,084596, y 0,357371, bredd 0,8295) och typerna ur [scene-details.mjs](../../packages/presentation/contracts/scene-details.mjs). Brickan är frivillig: bord A har i dag brickan målad i bilden, och detaljen används med ett bord utan bricka. Filmens egen sko är nyckelfärgad och försvinner, och dealerklippet är stående, så det ser aldrig skons bakre del. Skons bild ritar därför hela skon. Scenbilder och lobbyn ritar inga detaljer.
+**Detaljer (v52, markerbrickan v55).** En scen kan ha små föremål som hör till filmen: skon och markerbrickan (`bricka`). Materialet har rollen `detail` och väljs på scenens sida. `composition.details` är `[{kind, assetId, x, y, width}]`, en rad per typ i ritordning (brickan före skon, `detailsInDrawOrder`), och x, y och bredd är andelar av dealerplanet, så detaljen står rätt mot filmen i båda format. Kompositören ritar detaljerna efter bordet och före dealerns främre pass, så armar och händer under konturen hamnar framför brickan och skon. Platserna kommer ur standarden (`standardDetails` i [table-standard.mjs](../../packages/presentation/contracts/table-standard.mjs): skon ur filmbanken i [registry.mjs](../../packages/presentation/contracts/filmed-profiles/registry.mjs), brickan ur bord A:s bricka genom J3:s datorplacering, x 0,084596, y 0,357371, bredd 0,8295) och typerna ur [scene-details.mjs](../../packages/presentation/contracts/scene-details.mjs). Brickan är frivillig: bord A har i dag brickan målad i bilden, och detaljen används med ett bord utan bricka. Filmens egen sko är nyckelfärgad och försvinner, och dealerklippet är stående, så det ser aldrig skons bakre del. Skons bild ritar därför hela skon. Scenbilder och lobbyn ritar inga detaljer.
 
 **Dealerns kontaktrad (v48).** Valfria `composition.dealerSplit: {y}` (0 < y < 1) är raden där dealerns midja möter bordskanten, som andel av hennes 16:9-aktörsplan uppifrån efter inramningen (med standardinramning källraden genom källhöjden, Vera 739/1920 = 0,385): kompositören ritar då kroppen ovanför raden bakom bordet och händerna under den framför, och lobbybildens export delar dealern på samma rad, medan `tableFront: true` och roulettens handregion går före och en miljö utan fältet ritar hela dealern framför bordet som tidigare. Bordets placering bär raden, och den gäller dealers vars film har filmbankens inramning: de djupa J3-borden har 0,3925, relingens underkant mot filten, så allt av dealern ovanför relingen står bakom bordet och händerna ligger på filten. En dealer vars film står annorlunda (genererad film kan driva) behöver egen plan och egen rad i sin miljö; Admin har ännu inget reglage för raden.
 
@@ -185,6 +185,8 @@ Ordinarie uppspelning kräver godkänd granskning. Den uttryckliga repetitionsv�
 Det äldre `recordedSpeech` v1 (separat ljud, index, kalibrering, `audioDelayMs`) behåller sin betydelse för befintliga poster. Ny v2-metadata, även `pending`, kräver runtimekapabilitet **v30** (`recordedEmbeddedAv: 'embedded-mp4-av-v2'`), också för publicerade versioner, publicering och livscykeländringar som bevarar materialet.
 
 Text, ljud, bild, bildindex och godkännande hör ihop. Använd aldrig ungefärlig klipplängd, en loopad mening eller en fristående munanimation som ersättning. Hash, vågform, första munrörelse eller ett testpass bevisar inte läppsynk; det bedömer Jakob.
+
+Bakade tagningar från snabbkedjan ([talkedjan](../../services/studio-worker/README.md#tal)) har MuseTalks mun på exakta rutor ur dealerns bank: VILA-rutan ur grundloopen i början och slutet och däremellan dealerns tal-kropp, ett eget genererat klipp med stängda läppar som är registrerat som manuell vilovariant och aldrig spelas av sig själv. Tagningarna laddas upp som alternativ med granskning `pending`; kedjan godkänner aldrig och sätter aldrig standard.
 
 ## Tyst gestklipp i talfack
 
@@ -263,9 +265,21 @@ mannen i blått saknar båda.
   (`frozen-presentation-capture.mjs`) undantar facket. Facket gäller blackjack;
   en pose som exportören satt på klippet (Dealer Factorys `TOM`, dealern utanför
   bild) nekas som poskedja, aldrig som roulettemedia. Intaget och grinden
-  kontrollerar inte måtten: ett grönt dealerplansklipp (1080 × 1920) godtas
+  kontrollerar inte måtten: ett opakt dealerplansklipp (1080 × 1920) godtas
   tekniskt men ritas då grönt över hela spelbilden. Bind bara helscensversionen
   i 1920 × 1080.
+- **Dealerplansklipp på grön skärm (capability v54).** Facket tar sedan
+  2026-11-07 också ett klipp med dealerns gröna nyckel
+  (`compositing.mode: 'green-screen'`, `isSceneTransitionDealerPlane` i
+  `scene-transitions.mjs`): snabblägets Till bord / Från bord, 16:9 med dealern
+  i dealerplanets inramning och en tom grön ruta i ena änden. Intaget behåller
+  nyckeln; `framing`, `sourceFit`, alfa och poskedja nekas fortfarande. En sådan
+  post kräver v54 (`sceneTransitionDealerPlane`) före registrering och
+  publicering (`presentation-runtime-readiness.mjs`), eftersom en äldre motor
+  nekar nyckeln på posten och en äldre spelare skulle rita det gröna klippet
+  över bordet. Snabbimporten lägger in och binder paret i ett eget sista steg
+  (`snabb-import.mjs`, steget `scene`); en äldre motor ger en varning, och
+  dealern blir klar utan paret.
 - **Publicering.** Materialproducenten (`native-room-game-material.mjs`) godtar
   ett bundet klipp som är uppmätt och saknar ljudspår
   (`native_material_scene_audio`); det ingår i den publicerade versionens media men i ingen plan
@@ -275,8 +289,11 @@ mannen i blått saknar båda.
 - **Uppspelning.** Spelbordets konfiguration (`frozen-dealer-presentation.mjs`)
   bär `sceneTransitions: {enter, exit}` med id och hash eller `null`; klippen
   ligger i `inventory` som övriga poster. Spelaren
-  (`local-presentation.mjs`, `playSceneTransition(direction)`) spelar klippet
-  ljudlöst med kompositionens läge `scene`: kompositören
+  (`local-presentation.mjs`, `playSceneTransition(direction)`) spelar ett
+  dealerplansklipp (grön nyckel, v54) genom dealerlagret med kompositionens läge
+  `transition`, nycklat som vilan över bakgrund och bord, så att den tomma gröna
+  änden lämnar det tomma bordet; kvittot bär `plane: 'dealer'`. Ett opakt
+  helscensklipp spelas ljudlöst med kompositionens läge `scene`: kompositören
   (`presentation-composition.mjs`) döljer bakgrund och bord, stänger av
   nycklingen och ritar klippet kant i kant över hela spelbilden
   (`drawFullSceneFrame`, stage identitet, täcker spelbilden i båda
@@ -529,7 +546,8 @@ Vercel (Admin) och Render (spelmotorn) uppdateras vid olika tidpunkter, och spel
 | 49 | `backgroundPan: 'drag-look-v1'` (bakgrundsprofilens `experience.pan`, Panorering, i aktiva, arkiverade och frysta miljöer; en äldre motor nekar hela bakgrundsupplevelsen, så Admin sparar fältet först när motorn annonserar v49) |
 | 50 | `packageLimit: 122880` (en siffra, inte en sträng: det längsta presentationskuvert motorn läser, i tecken; se [presentationskuvert](#publicerad-version-och-presentationskuvert)) |
 | 53 | `seatSpread: 'desktop-spread-v1'` (`autoScale.adjust.spread` i aktiva, arkiverade och frysta miljöer) |
-| 54 | `tableStandard: 'seven-seats-contour-tray-v1'` (Bordsstandarden: en tabellrad med sju mobilplatser, en rads `contour` och detaljtypen `bricka` i aktiva, arkiverade och frysta miljöer; tre sparade mobilplatser kräver den inte) |
+| 54 | `sceneTransitionDealerPlane: 'green-key-dealer-layer-v1'` (ett `transition.scene`-klipp med dealerns gröna nyckel, ritat genom dealerlagret; se [Dealer kommer in / går ut](#dealer-kommer-in--går-ut-helscensklipp)) |
+| 55 | `tableStandard: 'seven-seats-contour-tray-v1'` (Bordsstandarden: en tabellrad med sju mobilplatser, en rads `contour` och detaljtypen `bricka` i aktiva, arkiverade och frysta miljöer; tre sparade mobilplatser kräver den inte) |
 | 52 | `sceneDetails: 'dealer-plane-v1'` (kompositionens `details` och materialrollen `detail` i aktiva, arkiverade och frysta miljöer) |
 | 51 | `packageLimit: 262144`, `packageOutputLimit: 1048576`, `packageNodeLimit: 100000` (siffror: kuvertets tecken, den uppackade JSON:ens byte och dess värden som motorn läser; v50 behåller exakt 122880) |
 
@@ -934,7 +952,7 @@ Spelarens kvitto rapporterar urval, faktisk start, presenterad bildruta, slut, a
 Alla fält nedan ligger i miljön (`composition`, `lane` i koden), skrivs via miljöns revision och följer den publicerade versionen. Saknat fält ger exakt tidigare beteende, och publicerade versioner ändras inte.
 
 - **`backgroundPlayback`** (v8) och **`tablePlayback`** (v24): grundbild eller ljudlös loop som bas, och korta tillåtna klipp vid spelhändelse (`speak.*`) eller intervall med `jitterMs` (0–120 000, kortare än `everyMs`). Varje regel har maxlängd och rullande budget. Schemaläggaren `packages/presentation/runtime/background-playback.mjs` kör en per lager; slut, fel, paus eller maxlängd återställer basen, och dold flik stoppar effekten utan att köa missade tillfällen. Bordsklipp ändrar bara pixlar: spelplanet räknas alltid från basbordet. Media som `tablePlayback` refererar till är aldrig ett bordsval (`selectableLayerBases`); ett val som pekar på ett sådant klipp faller tillbaka till standardbordet och Admin svarar 422.
-- **`blackjackTables`** (v16, högst 32): kort- och insatsplatser per uppladdat bords-UUID, sju platser i båda format (en mobil sparad med tre läses som sju, v54), med `cardWidth` (0,02–0,15), `dealer {x,y}` och `seats [{card, bet}]` normaliserade 0–1 i bordbildens hela rektangel. Varje bordsdesign kalibreras separat.
+- **`blackjackTables`** (v16, högst 32): kort- och insatsplatser per uppladdat bords-UUID, sju platser i båda format (en mobil sparad med tre läses som sju, v55), med `cardWidth` (0,02–0,15), `dealer {x,y}` och `seats [{card, bet}]` normaliserade 0–1 i bordbildens hela rektangel. Varje bordsdesign kalibreras separat.
   - `anchors.cards`/`anchors.bets` (v21): ram `{target: 'table' | 'dealer' | 'scene', rect}`; dealerplanet är kompositionens stabila 1080×1920-plan.
   - `betMode: 'under-cards'` (v19): markerna följer aktuell kortvy; sparade insatspunkter behålls för återgång.
   - `autoScale: {landing, cardSize, chips, adjust?}` (v25): korten landar på filmens boxposition och följer dealerplanets skala; `adjust` lägger kort- och markerjustering ovanpå.

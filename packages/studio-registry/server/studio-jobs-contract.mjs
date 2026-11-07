@@ -112,11 +112,12 @@ export const STUDIO_JOB_KINDS = Object.freeze({
           || payload.tvinga.some(value => !SNABBLAGE_FORCE.includes(value))) invalid(`tvinga godtar bara ${SNABBLAGE_FORCE.join(', ')}.`);
         result.tvinga = [...payload.tvinga];
       }
-      // omgor gör om enskilda klipp för en dealer som redan finns (grundloopen eller ett blockklipp), och bara dit hör klipp.
+      // omgor gör om enskilda klipp för en dealer som redan finns (grundloopen, ett blockklipp, till och från bord eller en
+      // vilovariant, som också kan vara ny), och bara dit hör klipp.
       if ((payload.steg === 'omgor') !== (payload.klipp !== undefined)) invalid('klipp hör till steget omgor, och omgor kräver klipp.');
       if (payload.klipp !== undefined) {
         if (!Array.isArray(payload.klipp) || payload.klipp.length < 1 || payload.klipp.length > 8 || new Set(payload.klipp).size !== payload.klipp.length
-          || payload.klipp.some(value => typeof value !== 'string' || !SNABBLAGE_KLIPP.test(value))) invalid('klipp ska vara 1–8 olika av grundloop, tillbord, pos1–pos7 och posdealer (med -i, -v eller -iv), hole, hole-i, flip, vila_till_redo och redo_till_vila.');
+          || payload.klipp.some(value => typeof value !== 'string' || !SNABBLAGE_KLIPP.test(value))) invalid('klipp ska vara 1–8 olika av grundloop, tillbord, pos1–pos7 och posdealer (med -i, -v eller -iv), hole, hole-i, flip, vila_till_redo, redo_till_vila och beteende:<blinkar, kliar-huvud, blick, nickar eller ler>.');
         result.klipp = [...payload.klipp];
       }
       return result;
@@ -157,7 +158,37 @@ export const STUDIO_JOB_KINDS = Object.freeze({
       return Object.fromEntries(Object.keys(payload).sort().map(key => [key, key === 'foto' ? { ...payload.foto } : payload[key]]));
     },
   }),
+  // Talkedjan: dealerns bakade talklipp (ElevenLabs-röst, MuseTalk-mun på dealerns tal-kropp) för en klar snabbkedja.
+  // Köas bara av snabbjobbets väg (POST /studio/api/jobs/snabb/<kedja>/tal) med `efter` = kedjans lyckade import, och
+  // körs aldrig av Render-workern (den har ingen GPU och känner inte typen, så jobbet ligger köat): talköraren på en
+  // dator med NVIDIA-GPU (services/studio-worker/tools/tal-korare.mjs) hämtar det ur samma kö. Betalt (ElevenLabs):
+  // ett försök, aldrig automatisk omstart. Tagningarna laddas upp som alternativ med granskning pending; jobbet
+  // godkänner aldrig tal och sätter aldrig standard.
+  tal: Object.freeze({
+    label: 'Tal',
+    direct: false,
+    // Körs bara av en talkörare med GPU (aldrig Render-workern, WORKER_KINDS i services/studio-worker/kinds/index.mjs).
+    gpu: true,
+    maxAttempts: 1,
+    leaseSeconds: 900,
+    timeoutSeconds: 6 * 3600,
+    paid: true,
+    validate(payload) {
+      if (!exactKeys(payload, ['kedja', 'efter', 'namn', 'sprak'], ['rost', 'repliker'])) invalid('Talet tar kedja, efter, namn, sprak och valfria rost och repliker.');
+      if (!isStudioJobId(payload.kedja) || !isStudioJobId(payload.efter)) invalid('kedja och efter ska vara jobb-id.');
+      if (typeof payload.namn !== 'string' || !/^[a-z][a-z0-9-]{1,38}$/.test(payload.namn)) invalid('namn ska vara dealerns id.');
+      if (!Array.isArray(payload.sprak) || !payload.sprak.length || new Set(payload.sprak).size !== payload.sprak.length
+        || payload.sprak.some(value => !STUDIO_TAL_SPRAK.includes(value))) invalid(`sprak ska vara ${STUDIO_TAL_SPRAK.join(' och/eller ')}.`);
+      if (payload.rost !== undefined && (typeof payload.rost !== 'string' || !/^[A-Za-z0-9]{8,64}$/.test(payload.rost))) invalid('rost ska vara ett ElevenLabs röst-id.');
+      if (payload.repliker !== undefined && (!Array.isArray(payload.repliker) || !payload.repliker.length || payload.repliker.length > 20
+        || new Set(payload.repliker).size !== payload.repliker.length || payload.repliker.some(value => typeof value !== 'string' || !/^[a-z][a-z0-9]{1,29}$/.test(value)))) invalid('repliker ska vara 1–20 olika replik-id.');
+      return Object.fromEntries(Object.keys(payload).sort().map(key => [key, Array.isArray(payload[key]) ? [...payload[key]] : payload[key]]));
+    },
+  }),
 });
+
+/** Talkedjans språk (Dealer Factory speech_series.line_texts: sv och en). */
+export const STUDIO_TAL_SPRAK = Object.freeze(['sv', 'en']);
 
 /** Snabbjobbets steg i ordning (en dealer ur foto och/eller beskrivning): typen snabb, ett steg per jobb. */
 export const SNABB_STEPS = Object.freeze(['plan', 'portratt', 'dealer', 'klippkarta', 'import']);
@@ -169,8 +200,9 @@ const snabbFoto = value => exactKeys(value, ['jobb', 'sha256', 'size', 'typ']) &
 
 /** Snabblägets steg i ordning (biblioteket: pipelines/snabblage/lib/planera.mjs STEG, utom publicera, och omgor). */
 export const SNABBLAGE_STEPS = Object.freeze(['plan', 'status', 'portratt', 'bakgrund', 'bord', 'stol', 'dealer', 'omgor', 'placering', 'scen', 'entre', 'loopar', 'lobbymedia', 'paket']);
-/** Klippen som steget omgor tar (pipelines/snabblage/lib/dealer.mjs OMGOR_KLIPP). */
-const SNABBLAGE_KLIPP = /^(grundloop|tillbord|(pos[1-7]|posdealer)(-(i|v|iv))?|hole|hole-i|flip|vila_till_redo|redo_till_vila)$/;
+/** Klippen som steget omgor tar (pipelines/snabblage/lib/dealer.mjs OMGOR_KLIPP och server/snabb-omgor.mjs OMGOR_KLIPP);
+ *  beteende:<namn> gör om eller lägger till en vilovariant. */
+const SNABBLAGE_KLIPP = /^(grundloop|tillbord|(pos[1-7]|posdealer)(-(i|v|iv))?|hole|hole-i|flip|vila_till_redo|redo_till_vila|beteende:(blinkar|kliar-huvud|blick|nickar|ler))$/;
 const SNABBLAGE_FORCE = Object.freeze(['nyckelprov', 'inramning', 'block', 'df-omstart', 'klippkontroll']);
 const SNABBLAGE_CANDIDATES = Object.freeze(['portratt', 'bakgrund', 'stol', 'entre', 'loop', 'beteende']);
 // Beskrivningarna på svenska (och valfri engelsk prompt). Foto och färdiga filer (CLI:ts --foto,

@@ -25,6 +25,11 @@ const MESSAGES = Object.freeze({
   studio_job_storage_unavailable: 'Jobbens lager är inte konfigurerat här.',
   studio_job_storage_failed: 'Jobbens lager svarade inte. Försök igen.',
   studio_job_file_missing: 'Filen finns inte (ännu).',
+  snabb_inte_klar: 'Klipp kan göras om först när dealern är klar i Admin.',
+  snabb_prov: 'En provkörning har ingen dealer i Admin att göra om klipp för.',
+  snabb_dealer_upptagen: 'Dealern i Admin skapades inte av det här snabbjobbet.',
+  snabb_for_manga_forsok: 'Kedjan har gjorts om för många gånger. Börja om med en ny dealer.',
+  snabb_omgor_ogiltig: 'Välj ett till åtta klipp att göra om.',
 });
 
 export class SnabbRequestError extends Error {
@@ -54,7 +59,11 @@ async function call(fetchImpl, url, { method = 'GET', body, raw, contentType, si
     return response;
   }
   const result = await response.json().catch(() => null);
-  if (!response.ok) throw new SnabbRequestError(snabbErrorMessage(response.status, result?.error), response.status, result?.error ?? null);
+  if (!response.ok) {
+    // En kod som sidan inte känner har serverns egen mening (studio-jobs-api.mjs lägger den i felsvaret).
+    const text = typeof result?.error === 'string' && !Object.hasOwn(MESSAGES, result.error) && typeof result?.message === 'string' && result.message ? result.message : snabbErrorMessage(response.status, result?.error);
+    throw new SnabbRequestError(text, response.status, result?.error ?? null);
+  }
   return result;
 }
 const chainOf = result => {
@@ -96,6 +105,16 @@ export async function proceedSnabbChain(kedja, { fetchImpl = fetch, signal } = {
 }
 export async function cancelSnabbChain(kedja, { fetchImpl = fetch, signal } = {}) {
   return chainOf(await call(fetchImpl, chainUrl(kedja, '/cancel'), { method: 'POST', body: {}, signal }));
+}
+/**
+ * Gör om eller lägg till enskilda klipp för en klar dealer. send false (förval): bara kostnaden, inget köas och inget
+ * betalt. send true: omgörningen köas, och de nya klippen läggs in i Admin som utkast när den är klar.
+ * Svarar med {klipp, kostnad:{hogst, forvantat, rader}, kedja?}.
+ */
+export async function omgorSnabbKlipp(kedja, { klipp, send = false }, { fetchImpl = fetch, signal } = {}) {
+  const result = await call(fetchImpl, chainUrl(kedja, '/omgor'), { method: 'POST', body: { klipp, send: send === true }, signal });
+  if (!Number.isSafeInteger(result?.kostnad?.hogst)) throw new SnabbRequestError('Svaret saknade kostnaden.');
+  return { klipp: result.klipp, kostnad: result.kostnad, ...(send === true ? { kedja: chainOf(result) } : {}) };
 }
 /** Adressen till en fil i ett jobbs mapp (bilder visas direkt; video hämtas som blob, se artifactBlob). */
 export const snabbArtifactUrl = (jobId, name) => jobUrl(jobId, `/files/artifacts/${encodeURIComponent(name)}`);

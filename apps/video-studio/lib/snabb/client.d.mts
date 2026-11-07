@@ -7,9 +7,17 @@ export type SnabbStepJob = {
   files: { journal: string; package: string; artifacts: string } | null;
 };
 export type SnabbStep = { steg: 'plan' | 'portratt' | 'dealer' | 'klippkarta' | 'import'; rubrik: string; text: string; status: SnabbStatus; avbryts: boolean; job: SnabbStepJob | null };
+export type SnabbOmgorFack = { klipp: string; grupp: 'vila' | 'bordet' | 'giv'; rubrik: string };
+export type SnabbOmgor = {
+  id: string; status: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled'; lastError: string | null; startedAt: string | null; finishedAt: string | null;
+  klipp: { klipp: string; rubrik: string }[]; files: { journal: string; package: string } | null;
+};
+export type SnabbOmgorKostnad = { hogst: number; forvantat: number; rader: { klipp: string; rubrik: string; hogst: number; forvantat: number }[] };
 export type SnabbChain = {
   kedja: string; namn: string; etikett: string; prov: boolean; foto: 'jpg' | 'png' | null; skapad: string | null; lage: SnabbLage; tak: number | null;
   avbryts: boolean; planJobb: string | null; steg: SnabbStep[]; jobb: { id: string; steg: string; status: string }[];
+  /** Bara för en riktig kedja: den senaste omgörningen och facken som kan göras om. */
+  omgor?: SnabbOmgor | null; omgorFack?: SnabbOmgorFack[]; omgorGrupper?: Record<SnabbOmgorFack['grupp'], string>;
 };
 export type SnabbPlan = {
   schema: 'snabb-plan/1'; namn: string; etikett: string; prov: boolean; foto: boolean;
@@ -35,6 +43,7 @@ export function readSnabbChain(kedja: string, options?: Options): Promise<SnabbC
 export function listSnabbChains(options?: Options): Promise<{ kedjor: SnabbChain[]; riktigOppen: boolean; takMinst: number | null }>;
 export function proceedSnabbChain(kedja: string, options?: Options): Promise<SnabbChain>;
 export function cancelSnabbChain(kedja: string, options?: Options): Promise<SnabbChain>;
+export function omgorSnabbKlipp(kedja: string, input: { klipp: string[]; send?: boolean }, options?: Options): Promise<{ klipp: string[]; kostnad: SnabbOmgorKostnad; kedja?: SnabbChain }>;
 export function snabbArtifactUrl(jobId: string, name: string): string;
 export function readSnabbPlan(planJob: string, options?: Options): Promise<SnabbPlan>;
 export function readSnabbJournal(jobId: string, options?: Options): Promise<SnabbJournal>;

@@ -30,7 +30,9 @@ test('a request is exactly {kind, payload}, validated by its kind and normalized
 });
 
 test('every kind the worker runs is in the contract with bounded attempts, lease and timeout', () => {
-  assert.deepEqual(Object.keys(WORKER_KINDS).sort(), Object.keys(STUDIO_JOB_KINDS).sort());
+  // GPU kinds (tal) are run by the GPU runner (tools/tal-korare.mjs), never by the Render worker, which leaves them queued.
+  assert.deepEqual(Object.keys(WORKER_KINDS).sort(), Object.keys(STUDIO_JOB_KINDS).filter(kind => STUDIO_JOB_KINDS[kind].gpu !== true).sort());
+  assert.deepEqual(Object.keys(STUDIO_JOB_KINDS).filter(kind => STUDIO_JOB_KINDS[kind].gpu === true), ['tal']);
   for (const [kind, definition] of Object.entries(STUDIO_JOB_KINDS)) {
     assert.ok(Number.isInteger(definition.maxAttempts) && definition.maxAttempts >= 1 && definition.maxAttempts <= 20, kind);
     assert.ok(definition.leaseSeconds >= 30 && definition.leaseSeconds <= 86400, kind);

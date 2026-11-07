@@ -106,6 +106,34 @@ export function snabbChainView(jobs, kedja) {
   };
 }
 
+/** Talkedjans jobbtyp (studio-jobs-contract.mjs tal): körs av talköraren på en dator med GPU, aldrig av Render-workern. */
+export const TAL_KIND = 'tal';
+
+/** Talets jobb-id ur kedjan och försöket: samma begäran två gånger ger samma id (och 409 i kön). */
+export function snabbTalJobId(kedja, forsok) {
+  if (!isStudioJobId(kedja) || !Number.isSafeInteger(forsok) || forsok < 1) throw new TypeError('snabb_tal_job_id_invalid');
+  const hex = createHash('sha256').update(`tal:${kedja}:${forsok}`).digest('hex');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-${'89ab'[parseInt(hex[16], 16) % 4]}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
+/**
+ * Talkedjans jobb för en klar riktig kedja: väntar i kön på GPU-köraren, med `efter` = kedjans senaste lyckade import
+ * (dealern och tal-kroppen finns i Admin). jobs är kedjans snabb-jobb, tal dess tidigare tal-jobb. Kastar snabb_inte_klar,
+ * snabb_prov eller snabb_tal_pagar (ett tal-jobb är redan köat eller körs). Svarar med {id, payload}.
+ */
+export function snabbTalJob(jobs, kedja, { sprak = ['sv'], rost, repliker, tal = [] } = {}) {
+  const view = snabbChainView(jobs, kedja);
+  if (!view) throw Object.assign(new Error('snabb_not_found'), { code: 'snabb_not_found' });
+  if (view.prov) throw Object.assign(new Error('snabb_prov'), { code: 'snabb_prov' });
+  if (view.lage !== 'klar') throw Object.assign(new Error('snabb_inte_klar'), { code: 'snabb_inte_klar' });
+  const own = (tal ?? []).filter(job => job?.kind === TAL_KIND && job.payload?.kedja === kedja);
+  if (own.some(job => !isStudioJobTerminal(job.status))) throw Object.assign(new Error('snabb_tal_pagar'), { code: 'snabb_tal_pagar' });
+  const efter = view.steg.find(row => row.steg === 'import')?.job?.id;
+  if (!efter) throw Object.assign(new Error('snabb_inte_klar'), { code: 'snabb_inte_klar' });
+  const payload = { kedja, efter, namn: view.namn, sprak: [...sprak], ...(rost ? { rost } : {}), ...(repliker ? { repliker: [...repliker] } : {}) };
+  return { id: snabbTalJobId(kedja, own.length + 1), payload };
+}
+
 /**
  * Jobben som fortsätter kedjan: stegen efter det sista som lyckats, i ordning, med `efter` till föregående
  * jobb. Planen görs om med samma foto och beskrivning när den inte lyckades. Kastar snabb_pagar när något

@@ -1,4 +1,4 @@
-import {isSceneTransitionEvent} from './scene-transitions.mjs';
+import {isSceneTransitionDealerPlane,isSceneTransitionEvent} from './scene-transitions.mjs';
 // These fields expand the shared strict StudioMediaRecord, not just the UI.
 // All readers must support them before a native writer registers the record.
 export function extendedDealerMediaFeatures(metadata) {
@@ -22,5 +22,7 @@ export function extendedDealerMediaFeatures(metadata) {
     silentGesture:Boolean(object&&Object.hasOwn(metadata,'silentGesture')),
     // Dealer kommer in / går ut: a full-scene clip in the transition.scene slot (capability v46).
     sceneTransition:Boolean(object&&isSceneTransitionEvent(metadata.eventId)),
+    // The same slot as a dealer-plane clip with a green key (capability v54).
+    sceneTransitionDealerPlane:Boolean(object&&isSceneTransitionEvent(metadata.eventId)&&isSceneTransitionDealerPlane(metadata.compositing)),
   };
 }
