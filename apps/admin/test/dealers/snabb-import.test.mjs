@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { createPglitePool } from '../../../../test/fixtures/pglite-pool.mjs';
 import { planStudioMigrations, applyStudioMigrations } from '../../../../ops/neon-studio/migrations.mjs';
 import { createStudioRepository } from '../../../../packages/studio-registry/server/document-repository.mjs';
@@ -13,13 +13,14 @@ import { filmedTakePlacement } from '../../../../packages/presentation/contracts
 import { speechSlotEventId, speechSlotStandard } from '../../../../packages/presentation/contracts/speech-slot-bindings.mjs';
 import { NATIVE_ROOM_SPEECH_SLOTS } from '../../../../packages/presentation/contracts/native-room-game-budget.mjs';
 import { ownDealerIdle } from '../../../../packages/presentation/runtime/registered-idle.mjs';
+import { DEFAULT_DEALER_COMPOSITING } from '../../../../packages/presentation/contracts/dealer-compositing.mjs';
 import { clipFitEligible, clipsNeedingFit } from '../../../../packages/presentation/contracts/clip-fit-status.mjs';
 import { presentationCapabilitiesForVersion } from '../../../../packages/presentation/capability-contract.mjs';
 import { createSavedGamePolicy } from '../../../../packages/presentation/server/saved-game-policy.mjs';
 import { createStudioProjectBindings } from '../../../../packages/presentation/server/studio-project-bindings.mjs';
 import { wrapNativePresentationRepository } from '../../lib/presentation-runtime-readiness.mjs';
 import { createNativePresentationMutationTransaction } from '../../lib/studio-native-runtime.mjs';
-import { createSnabbImport, planSnabbImport, snabbMediaId, SnabbImportError } from '../../lib/dealers/snabb-import.mjs';
+import { createSnabbImport, planSnabbImport, recordedSpeechTake, snabbMediaId, SnabbImportError } from '../../lib/dealers/snabb-import.mjs';
 import { SNABB_LOBBY_SCHEMA, SNABB_PASSNING_SCHEMA, snabbLobbyArtifact, snabbLobbyMedia, snabbPassningFits, snabbPassningTargets } from '../../lib/dealers/snabb-import-plan.mjs';
 import { syntheticSnabbDelivery } from '../../../../test/fixtures/snabb-delivery.mjs';
 
@@ -450,6 +451,59 @@ test('omgjorda klipp: en ny leverans för kedjans egen dealer ersätter facken s
   await finish(h, { binding: memory() });
   h.deliver(second());
   await assert.rejects(run(h, { budgetMs: 50, binding: { state: async () => 'claimed', claim: async () => {}, confirm: async () => {} } }), error => error.code === 'studio_snabb_import_conflict');
+});
+
+test('taltagningar: inspelat tal hos kedjans dealer (alla granskningslägen) stoppar inte omgörningens import och lämnas orört; ett främmande klipp stoppar som förut', async t => {
+  const finish = async (f, options) => { let result; for (let call = 0; call < 200 && !result?.done; call += 1) result = await run(f, { budgetMs: 50, ...options }); assert.equal(result.done, true); return result; };
+  const memory = () => { let value = null; return { state: async () => value, claim: async () => { value = 'claimed'; }, confirm: async () => { value = 'created'; } }; };
+  const omgjord = () => withPassning(syntheticSnabbDelivery(DEALER, { omgjorda: ['vila/snabb_vila_andning_01.mp4'] }));
+  // En tagning som talköraren laddar upp den (tal-upload.mjs): bakat tal, schemaVersion 2, i facket speak.<replik>.
+  const register = async (f, classification, bytes) => {
+    const id = randomUUID(), sha256 = hash(bytes);
+    await f.raw.registerMedia({ id, sha256, size: bytes.length, contentType: 'video/mp4', classification: classification(sha256),
+      pathname: `croupier/media/dealers/${DEALER.id}/review/uploads/${id}/${sha256}.mp4` }, { actor: 'tal-upload' });
+    return id;
+  };
+  const speech = (takeId, state) => sha256 => {
+    const identity = { sourceKind: 'embedded-mp4-av', dealerId: DEALER.id, lineId: 'goodluck', takeId, language: 'sv', exactText: 'Lycka till.', videoSha256: sha256,
+      fps: 25, frameCount: 50, videoTrackId: 1, audioTrackId: 2, entryPose: 'VILA', exitPose: 'VILA' };
+    const proof = status => ({ status, by: 'Jakob', at: '2026-11-07T19:47:00.000Z', identity: { ...identity } });
+    return { label: `Snabbtest · goodluck sv · ${takeId}`, notes: 'Bakat tal', dealerId: DEALER.id, kind: 'speech', eventId: 'speak.goodluck', situation: 'goodluck',
+      role: 'alternative', playback: 'once', compositing: { ...DEFAULT_DEALER_COMPOSITING },
+      recordedSpeech: { schemaVersion: 2, ...identity, source: state === 'approved' ? proof('verified-embedded-av') : { status: 'pending' }, review: state === 'pending' ? { status: 'pending' } : proof(state) } };
+  };
+  const f = await fixture(t), fb = memory();
+  await finish(f, { binding: fb });
+  const takes = [];
+  // Registreringen tar ingen speltid, så källan är pending här; en verifierad källa (Admins Mät speltid) prövas utan lagring.
+  for (const [i, state] of ['pending', 'rejected'].entries()) takes.push(await register(f, speech(`goodluck_${i + 1}`, state), mp4(`tal ${state}`)));
+  const before = (await f.raw.listMedia({ limit: 5000 })).filter(row => takes.includes(row.id));
+  assert.equal(before.length, 2);
+  assert.ok(before.every(row => recordedSpeechTake(row, DEALER.id)), 'tagningarna känns igen som inspelat tal');
+  assert.ok(!before.some(row => recordedSpeechTake(row, 'annan')), 'bara för sin egen dealer');
+  const approved = { sha256: hash('godkänd'), classification: speech('goodluck_3', 'approved')(hash('godkänd')) };
+  assert.ok(recordedSpeechTake(approved, DEALER.id), 'godkänd med verifierad källa');
+  assert.ok(!recordedSpeechTake({ ...approved, sha256: hash('andra bytes') }, DEALER.id), 'tagningen hör till postens egna bytes');
+  // Omgörningen: en ny leverans med ett omgjort klipp går hela vägen; tagningarna ligger kvar exakt som de var.
+  f.deliver(omgjord());
+  await finish(f, { binding: fb });
+  assert.deepEqual((await f.raw.listMedia({ limit: 5000 })).filter(row => takes.includes(row.id)), before);
+  assert.ok(!JSON.stringify((await f.project()).value.lines).match(new RegExp(takes.join('|'))), 'ingen tagning kopplades');
+
+  // Ett klipp som någon annan lagt in i Admin (ingen tidigare snabbimports post, inget inspelat tal) stoppar importen som förut.
+  const g = await fixture(t), gb = memory();
+  await finish(g, { binding: gb });
+  await register(g, speech('goodluck_1', 'pending'), mp4('tal'));
+  // Utan kedjans bekräftade bindning är tagningen någon annans post, som de tidigare leveransernas.
+  await assert.rejects(run(g, { budgetMs: 50 }), error => error.code === 'studio_snabb_import_conflict' && error.phase === 'dealer' && /andra klipp \(1\)/.test(error.detail));
+  const records = await g.raw.listMedia({ limit: 5000 }), idle = records.find(row => row.classification.eventId === 'idle.ready');
+  const other = structuredClone(idle.classification); delete other.sourceFit;
+  await register(g, () => ({ ...other, label: 'Någon annans vila' }), mp4('någon annans klipp'));
+  g.deliver(omgjord());
+  await assert.rejects(run(g, { budgetMs: 50, binding: gb }), error => error.code === 'studio_snabb_import_conflict' && error.phase === 'dealer' && /andra klipp \(1\)/.test(error.detail));
+  // En talvideo utan inspelat tal (en tyst gest någon annan lagt in) är också någon annans klipp.
+  const silent = records.find(row => row.classification.silentGesture === true);
+  assert.ok(silent && !recordedSpeechTake(silent, DEALER.id));
 });
 
 test('lobbymedia: lobbybilden och lobbyloopen ur grundloopen sparas och binds på dealern, en gång, och fel lobbymedia stoppar aldrig importen', async t => {

@@ -13,6 +13,11 @@
 // (Till bord / Från bord på grön skärm, frivilliga) stoppar aldrig dealern: ett fel där blir en varning. Inget nytt arbete startas när
 // budgeten är slut (det första skrivande arbetet i ett anrop startar alltid, så att varje anrop kommer framåt).
 // Varje skrivning har samma vakter som Admins handlers: scope, readiness, CAS, aktiv dealer och mutationslås.
+//
+// Övertagandet (steget dealer): en befintlig dealer med kedjans id fylls bara på när kedjans bindning äger den och dess
+// poster är leveransens egna, en tidigare snabbimports (som en ny leverans efter omgörning ersätter) eller inspelat tal
+// (recordedSpeechTake: talkörarens och Admins taltagningar i alla granskningslägen, som importen aldrig rör). Lobbymedia
+// är layerAssets i projektet och räknas inte. Varje annan post för dealern är någon annans klipp och stoppar importen.
 // Server only.
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
@@ -27,6 +32,7 @@ import { addDealer, ensureSeedEvent, validateProject } from '../../../../package
 import { NEW_DEALER_ID_TAKEN, isNewDealerId } from '../../../../packages/presentation/contracts/dealer-identity.mjs';
 import { SCENE_TRANSITION_EVENT_ID, sceneTransitionVariantId } from '../../../../packages/presentation/contracts/scene-transitions.mjs';
 import { validateVideoMetadata } from '../../../../packages/presentation/contracts/video-intake.mjs';
+import { normalizeRecordedSpeech } from '../../../../packages/presentation/contracts/recorded-speech.mjs';
 import { DEFAULT_DEALER_COMPOSITING } from '../../../../packages/presentation/contracts/dealer-compositing.mjs';
 import { clipFitEligible } from '../../../../packages/presentation/contracts/clip-fit-status.mjs';
 import { sourceFitFitsTiming } from '../../../../packages/presentation/contracts/dealer-source-fit.mjs';
@@ -102,6 +108,15 @@ function measuredFitFor(item, record, fits, baseRecord, ram = IDENTITY_FIT, isBa
 // den gamla ligger kvar orörd (den publicerade miljön kan använda den tills nästa publicering).
 const labelStem = label => String(label ?? '').replace(/ · [0-9a-f]{8}$/, '');
 export const fromEarlierSnabbImport = row => { try { return snabbMediaId({ classification: row.classification, sha256: row.sha256 }) === row.id; } catch { return false; } };
+// Inspelat tal: en talvideo (kind speech) vars recordedSpeech följer kontraktet och hör till dealern, postens replik
+// (situation) och postens egna bytes, oavsett källa och granskning (pending, approved eller rejected). Så laddar talköraren
+// (services/studio-worker/tools/tal-upload.mjs) och Admins Inspelat tal upp tagningar; de hör till dealerns talflöde och
+// aldrig till en snabbleverans (leveransens tysta gester bär inget recordedSpeech, video-intake.mjs).
+export const recordedSpeechTake = (row, dealerId) => {
+  const c = row?.classification;
+  if (c?.kind !== 'speech' || c.dealerId !== dealerId || !Object.hasOwn(c, 'recordedSpeech')) return false;
+  try { normalizeRecordedSpeech(c.recordedSpeech, { dealerId, lineId: c.situation, videoSha256: row.sha256 }); return true; } catch { return false; }
+};
 const slotOf = c => canonicalStudioJson([c?.dealerId ?? null, c?.eventId ?? null, c?.situation ?? '', c?.kind ?? null, labelStem(c?.label)]);
 /** Gamla postens id → nya postens id för leveransens klipp som ersätter en tidigare snabbimports post. */
 function replacedVideos(rows, plan) {
@@ -597,9 +612,14 @@ export function createSnabbImport({ runtime, jobBlob, now = () => Date.now(), en
             // (ett tidigare försök av samma import). En dealer som någon annan gjort i Admin under tiden rörs inte.
             // Kedjans egen dealer (bindningen created) får också ha poster ur kedjans tidigare leveranser: en ny leverans
             // efter steget omgor ersätter dem (replacedVideos). Klipp som någon annan lagt in stoppar fortfarande.
+            // Inspelat tal (recordedSpeechTake) hos kedjans egen dealer räknas inte som främmande: talköraren laddar upp tagningar
+            // till dealern medan kedjan väntar (Maud 7 nov 2026: tio taltagningar stoppade omgörningens import). De är talflödet;
+            // importen ersätter eller kopplar dem aldrig, och de ligger kvar orörda. Lobbymedia (kedjans eller Admins)
+            // är projektets layerAssets på dealern, inte poster i medielistan, och räknas därför inte här.
             const planned = new Set([...plan.items, ...plan.scene].map(item => snabbMediaId(item)));
             const ours = binding ? await binding.state() === 'created' : false;
-            const foreign = (await recordsNow()).filter(row => row.classification?.dealerId === D.id && !row.deletion && !planned.has(row.id) && !(ours && fromEarlierSnabbImport(row)));
+            const foreign = (await recordsNow()).filter(row => row.classification?.dealerId === D.id && !row.deletion && !planned.has(row.id)
+              && !(ours && (fromEarlierSnabbImport(row) || recordedSpeechTake(row, D.id))));
             if (foreign.length) conflict(`Dealern ${D.id} finns redan i Admin med andra klipp (${foreign.length}); snabbjobbet tar inte över den.`);
           }
         }
