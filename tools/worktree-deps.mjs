@@ -54,11 +54,24 @@ const linkInfo = path => {
   } catch { return { kind: 'missing' }; }
 };
 
+// A missing manifest means no links. One that cannot be read stops everything and stays: rewriting it as an
+// empty list would forget links that still lead into the main checkout's node_modules.
 function readManifest(gitDir) {
-  try {
-    const record = JSON.parse(readFileSync(join(gitDir, MANIFEST), 'utf8'));
-    return Array.isArray(record?.links) ? record.links.filter(link => typeof link?.path === 'string' && typeof link?.target === 'string') : [];
-  } catch { return []; }
+  const file = join(gitDir, MANIFEST);
+  let text;
+  try { text = readFileSync(file, 'utf8'); }
+  catch (error) {
+    if (error.code === 'ENOENT') return [];
+    throw new Error(`${file} kunde inte läsas (${error.code ?? error.message}); filen lämnas och inga länkar rörs.`);
+  }
+  let record = null;
+  try { record = JSON.parse(text); } catch {}
+  const links = record?.links;
+  if (!Array.isArray(links) || !links.every(link => typeof link?.path === 'string' && typeof link?.target === 'string')) {
+    throw new Error(`${file} är trasig; filen lämnas och inga länkar rörs. Lossa varje <paket>/node_modules-länk utan att följa den `
+      + '(rmdir utan /s på Windows, rm utan -r annars) och radera sedan filen.');
+  }
+  return links;
 }
 
 function writeManifest(gitDir, links) {
