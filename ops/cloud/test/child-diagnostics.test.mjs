@@ -109,6 +109,9 @@ test('unknown events, extra or unsafe fields, text, oversized and non-JSON lines
   assert.equal(safeChildDiagnosticLine(JSON.stringify({ event: 'idle_game_event_advice', roomId: 'room-a', dealerId: 'paow', mode: 'active' })), null);
   assert.equal(safeChildDiagnosticLine(JSON.stringify({ ...guard, reason: 'https://evil.invalid/?ticket=abc' })), null);
   assert.equal(safeChildDiagnosticLine(JSON.stringify({ ...guard, observationAge: 'ancient' })), null);
+  // A room chat's prefixed request id never hides the failure code: the id is dropped, the line kept.
+  assert.deepEqual(JSON.parse(safeChildDiagnosticLine(JSON.stringify({ event: 'moving_speech_preparation_failed', code: 'generated_speech_session_busy', phase: 'admission', streamId: null, requestId: 'chat-913902fb-c9cd-4bd1-8759-c0e2ab5653f3' }))),
+    { event: 'moving_speech_preparation_failed', source: 'game', code: 'generated_speech_session_busy', phase: 'admission', streamId: null, requestId: null });
   assert.equal(safeChildDiagnosticLine(JSON.stringify({ event: 'moving_speech_preparation_failed', code: 'Bearer secret', phase: 'x', streamId: null, requestId: null })), null);
   assert.equal(safeChildDiagnosticLine(JSON.stringify({ event: 'moving_speech_preparation_failed', code: 'moving_worker_closed', phase: 'submit', streamId: 'not-hex', requestId: null })), null);
   assert.equal(safeChildDiagnosticLine(JSON.stringify({ event: 'moving_drift_readback_timing', phase: 'provider_observation', result: 'success', durationClass: 'slow', extra: 'ignored' })).includes('extra'), false);
