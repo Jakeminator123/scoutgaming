@@ -10,7 +10,7 @@ const browserContracts = [
 ];
 // One canonical source per browser module; legacy URLs keep resolving its imports.
 export const presentationPublicModules = Object.freeze([
-  ...['background-audio','background-animation-profile','background-scene-experience','background-scene-schedule','background-experience','background-pan','media-standard-v3']
+  ...['background-audio','background-animation-profile','background-scene-experience','background-scene-schedule','background-experience','background-pan','scene-standard','media-standard-v3']
     .map(name=>({source:'packages/presentation/contracts/'+name+'.mjs',paths:['/packages/presentation/contracts/'+name+'.mjs']})),
   // Pure hand mathematics only: no RNG, wallet, saved state or server factory.
   {source: 'services/game/games/blackjack/round.mjs',

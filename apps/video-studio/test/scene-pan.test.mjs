@@ -6,9 +6,9 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { validateBackground } from '../lib/coordinates/validate.mjs';
-import { activePan, panTransform, panTravel } from '../scene/pan.mjs';
+import { activePan, panTransform, panTravel, scenePanShift } from '../scene/pan.mjs';
 import { backgroundLayout, sceneDims } from '../scene/geometry.mjs';
-import { backgroundRect } from '../../../packages/presentation/compositor/geometry.js';
+import { backgroundRect, sceneShift } from '../../../packages/presentation/compositor/geometry.js';
 import { normalizeBackgroundPan } from '../../../packages/presentation/contracts/background-pan.mjs';
 
 const app = fileURLToPath(new URL('..', import.meta.url));
@@ -86,4 +86,20 @@ test('fotot tar inga pekare, så panoreringen har en egen yta under bilden och k
   const { pan, ...still } = doc; void pan;
   assert.doesNotMatch(renderToStaticMarkup(React.createElement('svg', null, React.createElement(PhotoBackground, { background: still, src: '/x.webp', event: null,
     interactive: { lampOn: true, musicOn: false, projectorOn: false, chairSwings: [], neon: 0, curtainsOpen: false }, timeMs: 0, clockDegrees: 0, mode: 'live' }))), /data-pan-surface|<g transform="[^"]+"/, 'utan pan som förut');
+});
+
+test('bordsplanet följer bakgrunden med panoreringens djup, som i spelet (sceneShift), och står still i export', () => {
+  const doc = read('palma-photo-front-v1'), frame = doc.frame;
+  for (const layout of ['desktop', 'mobile']) for (const depth of [undefined, .6, 0]) {
+    const pan = depth === undefined ? doc.pan : { ...doc.pan, depth };
+    for (const look of [{ lookX: 1, lookY: 0 }, { lookX: -.5, lookY: .5 }]) {
+      const shift = scenePanShift(frame, layout, pan, look), game = sceneShift({ layout, backgroundFit: 'cover' }, frame, sceneDims(layout), { pan, ...look });
+      assert.deepEqual(shift, game, `${layout} djup ${depth}`);
+      const t = panTransform(frame, layout, pan, look), centre = panTransform(frame, layout, pan), base = backgroundLayout(frame, layout);
+      // Bakgrundens förflyttning i scenpixlar gånger djupet (utan djup: lika långt).
+      close(shift[0], (t.x - centre.x) * base[2] / frame.width * (depth ?? 1), `${layout} x`);
+    }
+  }
+  assert.deepEqual(scenePanShift(frame, 'desktop', doc.pan), [0, 0], 'utan blick: på sin plats, som i export');
+  assert.deepEqual(scenePanShift(frame, 'desktop', null, { lookX: 1, lookY: 0 }), [0, 0]);
 });

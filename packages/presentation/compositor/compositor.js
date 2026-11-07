@@ -37,6 +37,36 @@ export function contourRow(points,u){
   for(let i=1;i<points.length;i++){const [ax,ay]=points[i-1],[bx,by]=points[i];if(u>=ax)y=u>=bx?by:ay+(by-ay)*(u-ax)/Math.max(bx-ax,1e-6);}
   return y;
 }
+// Kontaktskugga (scene-standard.mjs contactShadow, passed as scene.contactShadow): a soft dark band on the table where the
+// dealer meets the rail, following the rail (the contour on the dealer plane, else the straight contact row) across
+// [from, to] of the plane's width, offset below the rail and thickest in the middle. Painted once per change on a small
+// canvas the size of a quarter of the plane, blurred with the canvas shadow (no ctx.filter), drawn after the table and the
+// details and before the cards and her hands. Without scene.contactShadow, a contact row or a shown table: no shadow.
+export const SHADOW_CANVAS=Object.freeze([270,480]);
+/** The shadow's outline in uv of the dealer plane: upper edge left to right, then the lower edge back. */
+export function contactShadowOutline(points,shadow,steps=24){
+  const top=[],bottom=[];
+  for(let i=0;i<=steps;i++){const t=i/steps,u=shadow.from+(shadow.to-shadow.from)*t,half=shadow.thickness/2*Math.sqrt(Math.max(0,1-(2*t-1)**2));
+    const middle=contourRow(points,u)+shadow.offset+shadow.thickness/2;top.push([u,middle-half]);bottom.push([u,middle+half]);}
+  return [...top,...bottom.reverse()];
+}
+export function paintContactShadow(canvas,points,shadow){
+  const [width,height]=SHADOW_CANVAS;if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}
+  const ctx=canvas.getContext('2d');if(!ctx)return;ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,width,height);
+  // Only the shadow lands on the canvas: the shape itself is drawn two canvas widths to the left.
+  ctx.shadowColor=`rgba(8,6,4,${shadow.opacity})`;ctx.shadowBlur=shadow.blur*height;ctx.shadowOffsetX=2*width;ctx.shadowOffsetY=0;ctx.fillStyle='#000';
+  ctx.beginPath();contactShadowOutline(points,shadow).forEach(([u,v],i)=>ctx[i?'lineTo':'moveTo'](u*width-2*width,v*height));ctx.closePath();ctx.fill();
+}
+/** The owner's shadow canvas for this rail, repainted only when the rail or the parameters change; null without a shadow. */
+export function contactShadowCanvas(owner,scene,tableAt,plane){
+  const shadow=scene.contactShadow;
+  if(!shadow||!tableAt||scene.layerMode!=='split'||!scene.show.dealer)return null;
+  const points=contourOnDealer(scene.tableContour,tableAt,plane)??[[0,scene.splitY],[1,scene.splitY]];
+  const signature=JSON.stringify([points,shadow]);
+  owner.shadowCanvas??=document.createElement('canvas');
+  if(owner.shadowSignature!==signature){owner.shadowSignature=signature;paintContactShadow(owner.shadowCanvas,points,shadow);owner.shadowCanvas.src=`contact-shadow-${owner.shadowRevision=(owner.shadowRevision??0)+1}`;}
+  return owner.shadowCanvas;
+}
 // Layout is read twice a second at most, not on every frame.
 function heldScale(owner,dims){
   const now=Date.now();if(now-owner.scaleAt<500&&owner.scaleWidth===dims[0])return owner.scale;
@@ -232,8 +262,10 @@ precision mediump float;
     if(scene.tableFront===true)actorPass(0);
     else if(scene.layerMode==='split')actorPass(1);
     if(tableAt)this.draw(table.el,tableAt);
-    // Detaljer (the tray, the shoe) stand on the dealer plane, after the table and before her front pass (scene-details.mjs).
+    // Detaljer (the tray, the shoe) stand on the dealer plane, after the table and before her front pass (scene-details.mjs):
+    // on the table, opaque with their own alpha (no key, mask, split or opacity).
     if(scene.show.table)for(const row of scene.details??[]){const a=assets.get(`detail:${row.kind}`);if(a?.el)this.draw(a.el,sceneRect(a,row));}
+    const shadow=contactShadowCanvas(this,scene,tableAt,rect);if(shadow)this.draw(shadow,rect);
     this.paintCards(cards,metadata,scene.anchors);if(scene.show.cards)this.draw(this.cardCanvas,rect);
     if(scene.tableFront!==true)actorPass(scene.layerMode==='split'?2:0);
     for(const [role,transform] of [['foreground','foregroundTransform'],['overlay','overlayTransform']]){
@@ -300,6 +332,7 @@ class CanvasFallback {
     else if(ready&&scene.show.dealer&&scene.layerMode==='split')draw(this.body,actorRect);
     if(tableAt)draw(table.el,tableAt);
     if(scene.show.table)for(const row of scene.details??[]){const a=assets.get(`detail:${row.kind}`);if(a?.el)draw(a.el,rect(a,row));}
+    const shadow=contactShadowCanvas(this,scene,tableAt,cardRect);if(shadow)draw(shadow,cardRect);
     if(scene.show.cards)draw(cards,cardRect);
     if(ready&&scene.show.dealer&&scene.tableFront!==true)draw(scene.layerMode==='split'?this.hands:this.full,actorRect);
     for(const role of ['foreground','overlay']){const a=get(role);if(a?.el&&scene.show[role])draw(a.el,rect(a,scene[role+'Transform']));}

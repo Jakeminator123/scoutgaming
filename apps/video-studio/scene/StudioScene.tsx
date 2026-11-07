@@ -3,12 +3,14 @@
 // 2 stol, 3 bord, 4 kortplatser, 5 dealer (grönnycklad, med sourceFit), 6 bordsremsa över midjan,
 // 7 förgrund (ingen än). Med tableFront: true ritas dealern före bordet och remsan behövs inte.
 // Entré och utgång är helscen och döljer lager 1–4. Allt läses ur koordinatfilerna.
-import { lazy, Suspense, useCallback, useId, useLayoutEffect, useMemo, useRef } from 'react';
+// Panorering som i spelet: bakgrunden dras, och bordsplanet (lager 2–6) följer med panoreringens djup (scene/pan.mjs).
+import { lazy, Suspense, useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { BackgroundDoc, ChairDoc, DealerDoc, InteractiveState, Layout, TableDoc } from '../lib/coordinates/types.mjs';
 import type { ScheduledEvent } from './clock.mjs';
 import { clockAngle, eventAt } from './clock.mjs';
 import { backgroundLayout, calibrationPairs, chairRect, dealerPlacement, getTableGeometry, planeToScene, sceneDims, tableStripRect, type DealerComposition, type DealerPlacement, type TableGeometry } from './geometry.mjs';
 import { PhotoBackground, type InteractAction } from './PhotoBackground';
+import { activePan, scenePanShift, type Look } from './pan.mjs';
 import { BackgroundLoop } from './BackgroundLoop';
 import { DealerLayer, type DealerFixed, type DealerPlayback } from './DealerLayer';
 import { EditHandles, type Selection, type SceneEdits } from './EditHandles';
@@ -77,6 +79,9 @@ export function StudioScene(props: StudioSceneProps) {
   const { background, table, chair, dealer, layout, tableFront = false, mode, timeMs, schedule, interactive, onInteract, dealerFixed, dealerPlayback = null, dealerFit = null, measure = false, hidden, paused, exportMode = false, selection, edits, selectedSeat = null } = props;
   const id = useId().replaceAll(':', '');
   const geometry = computeGeometry(table, chair, dealer, layout, dealerFit);
+  const [look, setLook] = useState<Look>({ lookX: 0, lookY: 0 });
+  const [shiftX, shiftY] = background && mode === 'live' ? scenePanShift(background.frame, layout, activePan(background), look) : [0, 0];
+  const plane = shiftX || shiftY ? `translate(${shiftX} ${shiftY})` : undefined;
   const [W, H] = geometry.dims;
   const event = eventAt(schedule, timeMs);
   const show = (layer: LayerName) => !hidden?.has(layer);
@@ -93,8 +98,9 @@ export function StudioScene(props: StudioSceneProps) {
     {background && bgRect && show('background') && !fullScene && <svg x={bgRect[0]} y={bgRect[1]} width={bgRect[2]} height={bgRect[3]} viewBox={`0 0 ${background.frame.width} ${background.frame.height}`} preserveAspectRatio="none" overflow="hidden">
       {background.renderer === 'three'
         ? <Room3DLayer background={background} frame={{ timeMs, event, interactive }} onInteract={onInteract} withDealer={dealerVisible} exportMode={exportMode} />
-        : background.media && <BackgroundImage background={background} layout={layout} mode={mode} paused={paused} timeMs={timeMs} schedule={schedule} interactive={interactive} onInteract={onInteract} measure={measure} />}
+        : background.media && <BackgroundImage background={background} layout={layout} mode={mode} paused={paused} timeMs={timeMs} schedule={schedule} interactive={interactive} onInteract={onInteract} measure={measure} onLook={setLook} />}
     </svg>}
+    <g data-layer="table-plane" transform={plane}>
     {chair && geometry.chair && show('chair') && !fullScene && <g data-layer="chair"><ImageLayer url={mediaUrl(chair.media.path, chair.media.sha256)} rect={geometry.chair} label="stol" /></g>}
     {tableFront && dealerLayer}
     {tableLayer}
@@ -108,17 +114,18 @@ export function StudioScene(props: StudioSceneProps) {
       <defs><clipPath id={`${id}-waist`}><rect x={tableStripRect(placement, dealer)[0]} y={tableStripRect(placement, dealer)[1]} width={tableStripRect(placement, dealer)[2]} height={tableStripRect(placement, dealer)[3]} /></clipPath></defs>
       <ImageLayer url={tableUrl} rect={geometry.table.rect} label="bordsremsa" clipPath={`url(#${id}-waist)`} />
     </g>}
+    </g>
     {measure && !exportMode && <SceneGuides geometry={geometry} dealer={dealer} chair={chair} />}
     {!exportMode && selection && edits && <EditHandles selection={selection} geometry={geometry} table={table} chair={chair} dealer={dealer} layout={layout} edits={edits} />}
   </svg>;
 }
 
 /** Fotobakgrunden; med `loop` i filen ritas loopen över stillbilden (BackgroundLoop, README §5). */
-function BackgroundImage({ background, layout, mode, paused, timeMs, schedule, interactive, onInteract, measure }: { background: BackgroundDoc; layout: Layout; mode: 'live' | 'fixed'; paused?: boolean; timeMs: number; schedule: ScheduledEvent[]; interactive: InteractiveState; onInteract?: (action: InteractAction) => void; measure: boolean }) {
+function BackgroundImage({ background, layout, mode, paused, timeMs, schedule, interactive, onInteract, measure, onLook }: { background: BackgroundDoc; layout: Layout; mode: 'live' | 'fixed'; paused?: boolean; timeMs: number; schedule: ScheduledEvent[]; interactive: InteractiveState; onInteract?: (action: InteractAction) => void; measure: boolean; onLook?: (look: Look) => void }) {
   const barrier = useBarrier(), url = mediaUrl(background.media!.path, background.media!.sha256);
   useLayoutEffect(() => { barrier?.track('bakgrund', preloadImage(url)); }, [url, barrier]);
   const base = background.loop ? <BackgroundLoop loop={background.loop} frame={background.frame} mode={mode} timeMs={timeMs} paused={paused} /> : null;
-  return <PhotoBackground background={background} src={url} event={eventAt(schedule, timeMs)} interactive={interactive} timeMs={timeMs} clockDegrees={clockAngle(schedule, timeMs)} onInteract={onInteract} showGuides={measure} base={base} layout={layout} mode={mode} />;
+  return <PhotoBackground background={background} src={url} event={eventAt(schedule, timeMs)} interactive={interactive} timeMs={timeMs} clockDegrees={clockAngle(schedule, timeMs)} onInteract={onInteract} showGuides={measure} base={base} layout={layout} mode={mode} onLook={onLook} />;
 }
 
 /** Kortplatser: kryss för spelarkort, ring för insats, gul punkt för dealerns kort, kortbredd som ram. */

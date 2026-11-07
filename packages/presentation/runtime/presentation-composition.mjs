@@ -13,7 +13,8 @@ import {createBackgroundExperience} from '../../../packages/presentation/runtime
 import {activeBackgroundPan} from '../../../packages/presentation/contracts/background-pan.mjs';
 import {createBackgroundPan} from '../../../packages/presentation/runtime/background-pan.mjs';
 import {mountBackgroundZones} from '../../../packages/presentation/runtime/background-zones.mjs';
-import {backgroundRect,backgroundTravel,sceneShift,tableRect} from '../../../packages/presentation/compositor/geometry.js';
+import {backgroundRect,backgroundTravel,sceneHeadroom,sceneShift,tableRect} from '../../../packages/presentation/compositor/geometry.js';
+import {contactShadowStandard} from '../../../packages/presentation/contracts/scene-standard.mjs';
 const idPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 // K04 (rerun 4 and the production measure, 28 Oct 2026): a film waits at most LAYER_WAIT_MS for its background and
 // table (layersSettled); the layers still loading then stop holding films and show whenever they arrive. Without a
@@ -125,9 +126,16 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
       scene.show.background=false;scene.show.table=false;scene.show.dealer=true;scene.layerMode='full';
       const plane={scale:1,x:0,y:0};scene.stage={mobile:plane,desktop:{...plane}};
     }
+    // Scenram (scene-standard.mjs): a 4:3 background in a window taller than the band shows room above the dealer; the
+    // band and every measured place keep their coordinates below it. A full-scene clip is 16:9 and keeps the band alone.
+    scene.headroom=fullScene?0:frameHeadroom(scene);
+    const shadow=contactShadowStandard();if(shadow)scene.contactShadow=shadow;
     // The view moves the painted scene; referencePlane() and every measured card, seat and table rect ignore it.
     if(presented&&panControl&&scene.show.background&&panApplies())scene.backgroundView={...panControl.view(),pan:backgroundPan};
     return scene;
+  }
+  function frameHeadroom(scene){
+    return scene.show.background?sceneHeadroom(scene.layout,{width:host.clientWidth,height:host.clientHeight},mountedAsset('background')):0;
   }
   function panApplies(){return Boolean(backgroundPan&&key&&!fullScene&&current?.background.enabled&&selected.get('background')===current.backgroundExperience?.backgroundId);}
   // The client px the picture moves at a full look: the scene's travel through the canvas's object-fit: contain.
@@ -201,7 +209,7 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
     if(board&&scene.show.table&&asset&&compositor.tableGeometry){
       return {...projectTableGamePlane(compositor.geometry(scene).dims,compositor.tableGeometry(scene,asset),
         {width:host.clientWidth,height:host.clientHeight},board,scene.layout),
-        ...projectAnchorRects(board[scene.layout],compositionAnchorFrames(current.settings,scene.layout,asset),{width:host.clientWidth,height:host.clientHeight},referenceFraming??undefined),tableId:board.tableId,
+        ...projectAnchorRects(board[scene.layout],compositionAnchorFrames(current.settings,scene.layout,asset,scene.headroom),{width:host.clientWidth,height:host.clientHeight},referenceFraming??undefined),tableId:board.tableId,
         sourcePlane:projectGamePlane(compositor.geometry(scene),{width:host.clientWidth,height:host.clientHeight},framing??undefined)};
     }
     const missing=Boolean(current?.settings?.blackjackTables?.length);

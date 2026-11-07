@@ -1,14 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {backgroundRect,backgroundTravel,clampLook,sceneShift,stageGeometry,tableRect,BACKGROUND_PAN_VERTICAL} from '../../../packages/presentation/compositor/geometry.js';
+import {backgroundHeadroom,backgroundRect,backgroundTravel,clampLook,framedBackground,panDepth,sceneHeadroom,sceneShift,stageGeometry,tableRect,BACKGROUND_PAN_VERTICAL,SCENE_FRAME_ASPECT} from '../../../packages/presentation/compositor/geometry.js';
+import {SCENE_STANDARD,SCENE_HEADROOM,wallInFrame,contactShadowStandard} from '../../../packages/presentation/contracts/scene-standard.mjs';
+import {compositionAnchorFrames,projectAnchorRects} from '../../../packages/presentation/runtime/composition-anchors.mjs';
+import {projectGamePlane} from '../../../packages/presentation/runtime/game-overlay-layout.mjs';
 import {normalizeBackgroundAnimationProfile,backgroundAnimationReviewKey} from '../../../packages/presentation/contracts/background-animation-profile.mjs';
 import {validateBackgroundExperience} from '../../../packages/presentation/contracts/background-experience.mjs';
 import {BACKGROUND_PAN_DEFAULTS,normalizeBackgroundPan,activeBackgroundPan,backgroundPanFields,backgroundPanFromFields} from '../../../packages/presentation/contracts/background-pan.mjs';
 import {createBackgroundPan,dragLook,PAN_DRAG_THRESHOLD_PX} from '../../../packages/presentation/runtime/background-pan.mjs';
 import {createLayerComposition} from '../../../packages/presentation/runtime/presentation-composition.mjs';
 import {desktopSceneStill} from '../../../packages/presentation/runtime/scene-still.mjs';
-import {defaultCompositionSettings,sceneForComposition} from '../../../packages/presentation/contracts/composition-settings.mjs';
+import {defaultBlackjackTableGeometry,defaultCompositionSettings,sceneForComposition} from '../../../packages/presentation/contracts/composition-settings.mjs';
 import {layerAssetPath} from '../../../packages/presentation/contracts/layer-asset-contract.mjs';
 
 const pan={enabled:true,rangeDesktop:.055,rangeMobile:.72,recenterMs:6000,zoom:1.14};
@@ -312,4 +315,103 @@ test('a scene still never looks aside: the pan zooms the background at the centr
   assert.deepEqual(zoomed.layers.filter(row=>row.role!=='background'),plain.layers.filter(row=>row.role!=='background'));
   assert.deepEqual(desktopSceneStill({composition,background,table,backgroundPan:{...pan,enabled:false}}),desktopSceneStill({composition,background,table}));
   assert.deepEqual(desktopSceneStill({composition,background,table,backgroundPan:null}),desktopSceneStill({composition,background,table}));
+});
+
+// Djup (v56, Jakob 7 Nov 2026: bättre i 2.5D): the table plane follows the background by the pan's depth.
+test('a pan may carry a depth 0–1; without it the table plane follows all the way, new pans start from the standard 0.6',()=>{
+  for(const depth of [0,.6,1])assert.deepEqual(normalizeBackgroundPan({...pan,depth}),{...pan,depth});
+  for(const depth of [-.01,1.01,NaN,'0.6',null])assert.throws(()=>normalizeBackgroundPan({...pan,depth}),TypeError,String(depth));
+  assert.equal(Object.hasOwn(normalizeBackgroundPan(pan),'depth'),false,'no depth is invented');
+  assert.equal(BACKGROUND_PAN_DEFAULTS,SCENE_STANDARD.pan);assert.equal(BACKGROUND_PAN_DEFAULTS.depth,.6);
+  assert.equal(backgroundPanFromFields(undefined,{enabled:true}).depth,.6,'a pan turned on in Admin starts from the standard');
+  assert.equal(Object.hasOwn(backgroundPanFromFields(pan,{desktopPercent:8}),'depth'),false,'an edited pan from before v56 stays without depth');
+  assert.equal(backgroundPanFromFields({...pan,depth:.4},{enabled:false}).depth,.4,'and a depth is kept');
+  assert.deepEqual(normalizeBackgroundAnimationProfile(withPan({...pan,depth:.6})).experience.pan,{...pan,depth:.6});
+  assert.equal(panDepth(pan),1);assert.equal(panDepth({...pan,depth:.6}),.6);assert.equal(panDepth(null),1);
+  const scene={layout:'desktop',backgroundFit:'cover'},asset={width:1920,height:1080},dims=DIMS.desktop;
+  for(const look of [[1,0],[-.5,.5],[.25,-1]]){
+    const full=sceneShift(scene,asset,dims,{pan,lookX:look[0],lookY:look[1]}),deep=sceneShift(scene,asset,dims,{pan:{...pan,depth:.6},lookX:look[0],lookY:look[1]});
+    close(deep[0],full[0]*.6,'sideways at 0.6');close(deep[1],full[1]*.6,'upwards at 0.6');
+    assert.deepEqual(backgroundRect(scene,asset,dims,{pan:{...pan,depth:.6},lookX:look[0],lookY:look[1]}),backgroundRect(scene,asset,dims,{pan,lookX:look[0],lookY:look[1]}),'the background moves as before');
+  }
+  assert.deepEqual(sceneShift(scene,asset,dims,{pan:{...pan,depth:0},lookX:1,lookY:0}).map(Math.abs),[0,0],'depth 0: only the background moves');
+});
+
+// Scenram (scene-standard.mjs): a 1920 × 1440 background has its band at the bottom and headroom above the dealer.
+test('the scene standard: a 1920 × 1440 frame with the 16:9 band at its bottom, the wall, the booth in the picture and the depths',()=>{
+  const {frame}=SCENE_STANDARD;
+  assert.equal(frame.width/frame.height,SCENE_FRAME_ASPECT,'geometry.js repeats the frame shape');
+  assert.deepEqual([frame.band.width,frame.band.height,frame.band.anchor,SCENE_HEADROOM],[1920,1080,'bottom',360]);
+  assert.deepEqual(wallInFrame(),[760,420,1160,775]);assert.equal(SCENE_STANDARD.booth.layer,'background');
+  assert.deepEqual(SCENE_STANDARD.depth,{background:1,booth:.8,table:.6,dealer:.6,details:.6,cards:.6});
+  // Off by default until someone has seen it in the game: on, it changes every published scene at the next deploy.
+  assert.equal(SCENE_STANDARD.contactShadow.enabled,false);assert.equal(contactShadowStandard(),null);
+});
+test('a framed background fills the band like a 16:9 one and the room above it; other shapes keep their old place',()=>{
+  const framed={width:1920,height:1440},wide={width:1920,height:1080},square={width:1920,height:1920};
+  assert.ok(framedBackground(framed)&&framedBackground({width:2880,height:2160}));assert.ok(!framedBackground(wide)&&!framedBackground(square)&&!framedBackground(null));
+  const desktop={layout:'desktop',backgroundFit:'cover'},mobile={layout:'mobile',backgroundFit:'cover'};
+  assert.deepEqual(backgroundRect(desktop,framed,[1920,1080],null),[0,-360,1920,1440],'without headroom its lower 1080 rows are the band');
+  assert.deepEqual(backgroundRect(desktop,framed,[1920,1440],null),[0,0,1920,1440],'with all its headroom the whole picture');
+  assert.deepEqual(backgroundRect(desktop,framed,[1920,1280],null),[0,-160,1920,1440]);
+  for(const dims of [[1920,1080],[1920,1440]])assert.deepEqual(backgroundRect(desktop,{width:3840,height:2880},dims,null),backgroundRect(desktop,framed,dims,null),'only the shape counts');
+  assert.deepEqual(backgroundRect(desktop,wide,[1920,1080],null),[0,0,1920,1080],'a 16:9 background exactly as before');
+  assert.deepEqual(backgroundRect(desktop,square,[1920,1080],null),[0,-420,1920,1920],'a square one keeps its centring');
+  const phone=backgroundRect(mobile,framed,[1080,1920],null);close(phone[1]+phone[3],1920,'phone: the bottom on the band bottom');close(phone[3],2560,'phone: its band covers the height');
+  close(backgroundHeadroom(framed,'desktop'),360,'desktop room');close(backgroundHeadroom(framed,'mobile'),640,'phone room');
+  assert.equal(backgroundHeadroom(wide,'desktop'),0);assert.equal(backgroundHeadroom(square,'mobile'),0);
+  // The window decides how much of the room shows: 16:9 none, 3:2 200, 4:3 all of it, taller never more.
+  assert.equal(sceneHeadroom('desktop',{width:1920,height:1080},framed),0);assert.equal(sceneHeadroom('desktop',{width:1440,height:960},framed),200);
+  assert.equal(sceneHeadroom('desktop',{width:1440,height:1080},framed),360);assert.equal(sceneHeadroom('desktop',{width:1000,height:1000},framed),360);
+  assert.equal(sceneHeadroom('desktop',{width:2560,height:1080},framed),0,'a wider window is letterboxed as before');
+  assert.equal(sceneHeadroom('mobile',{width:390,height:844},framed),417);assert.equal(sceneHeadroom('desktop',{width:1440,height:1080},wide),0,'a 16:9 background has none');
+  assert.equal(sceneHeadroom('desktop',{width:0,height:0},framed),0);
+});
+test('with headroom the band, the dealer, the table and every anchor keep their coordinates, only lower in a taller scene',()=>{
+  const settings=defaultCompositionSettings(),table={width:2048,height:928};
+  for(const layout of ['desktop','mobile']){
+    const flat=sceneForComposition(settings,layout),tall={...flat,headroom:300},a=stageGeometry(flat),b=stageGeometry(tall);
+    assert.deepEqual(b.dims,[a.dims[0],a.dims[1]+300]);assert.equal(b.s,a.s);assert.equal(b.x,a.x);assert.equal(b.y,a.y+300);
+    const [tx,ty,tw,th]=tableRect(flat,table,a),[ux,uy,uw,uh]=tableRect(tall,table,b);
+    [ux,uy-300,uw,uh].forEach((value,i)=>close(value,[tx,ty,tw,th][i],layout));
+    const before=compositionAnchorFrames(settings,layout,table),after=compositionAnchorFrames(settings,layout,table,300);
+    for(const part of ['table','dealer'])for(const key of ['x','y','width','height'])close(after[part][key]-(key==='y'?300:0),before[part][key],`${layout} ${part} ${key}`);
+    assert.equal(after.scene.height,before.scene.height+300);
+  }
+  // A 4:3 window with all the headroom: the canvas fills it, and the band stands at its bottom, as wide as the window.
+  const tall={...sceneForComposition(settings,'desktop'),headroom:360},g=stageGeometry(tall),viewport={width:1440,height:1080};
+  const plane=projectGamePlane(g,viewport),flatPlane=projectGamePlane(stageGeometry(sceneForComposition(settings,'desktop')),{width:1440,height:810});
+  close(plane.scale,flatPlane.scale,'the band at the window width');close(plane.y-270,flatPlane.y,'the band at the window bottom');close(plane.x,flatPlane.x,'x');
+  const board=defaultBlackjackTableGeometry('11111111-1111-4111-8111-111111111111').desktop,rects=projectAnchorRects(board,compositionAnchorFrames(settings,'desktop',{width:2048,height:928},360),viewport);
+  const flatRects=projectAnchorRects(board,compositionAnchorFrames(settings,'desktop',{width:2048,height:928}),{width:1440,height:810});
+  close(rects.cardsRect.y-270,flatRects.cardsRect.y,'cards');close(rects.cardsRect.width,flatRects.cardsRect.width,'cards width');
+  // Panned, a taller scene moves the same: the shift is the background's travel times the depth.
+  const framed={width:1920,height:1440},view={pan:{...pan,depth:.6},lookX:1,lookY:1},shift=sceneShift(tall,framed,g.dims,view);
+  const rest=backgroundRect(tall,framed,g.dims,{...view,lookX:0,lookY:0}),moved=backgroundRect(tall,framed,g.dims,view);
+  close(shift[0],(moved[0]-rest[0])*.6,'x');close(shift[1],(moved[1]-rest[1])*.6,'y');
+});
+function plainComposition(){
+  const asset={id:id(1),role:'background',label:'Bakgrund',contentType:'image/png',src:'/api/presentation/layers/demo/'+id(1)};
+  return {schemaVersion:1,background:{enabled:true,mode:'image',default:asset.id,allowed:[asset.id]},table:{enabled:false,default:null,allowed:[]},
+    dealer:{enabled:true,compatibility:'per-clip'},settings:defaultCompositionSettings(),assets:[asset]};
+}
+test('in the game a 4:3 window over a 1920 × 1440 background shows the room above the dealer; a 16:9 background or window none',async()=>{
+  for(const [width,height,image,expected] of [[1440,1080,{width:1920,height:1440},360],[1920,1080,{width:1920,height:1440},0],[1440,1080,{width:1920,height:1080},0],[1440,960,{width:1920,height:1440},200]]){
+    const g=gameHost(),renders=[];g.host.clientWidth=width;g.host.clientHeight=height;
+    const make=g.document.createElement;g.document.createElement=tag=>Object.assign(make(tag),tag==='img'?{naturalWidth:image.width,naturalHeight:image.height}:{});
+    class Recorder{constructor(canvas){this.canvas=canvas;}geometry(scene){return stageGeometry(scene);}tableGeometry(scene,asset){return tableRect(scene,asset,this.geometry(scene));}
+      render(scene){renders.push(structuredClone(scene));}dispose(){}release(){}}
+    const c=createLayerComposition(g.document,plainComposition(),{loadRuntime:async()=>({Compositor:Recorder})});
+    try{
+      await c.prepareClip({mode:'green-screen',threshold:.23,softness:.15,despill:0},undefined,{kind:'idle'});c.renderFrame({videoWidth:1920,videoHeight:1080});
+      const where=`${width}x${height} over ${image.width}x${image.height}`,scene=renders.at(-1);
+      assert.equal(scene.headroom,expected,where);
+      assert.equal(scene.contactShadow,undefined,'the standard has the contact shadow off');
+      // The seats' plane: the band as wide as the window when the room fills it, at the window's bottom.
+      const plane=c.referencePlane(),band=projectGamePlane(stageGeometry({...scene,headroom:0}),{width,height:width*9/16});
+      if(expected===360){close(plane.scale,band.scale,where);close(plane.y-(height-width*9/16),band.y,where);}
+      await c.prepareClip({mode:'green-screen',threshold:.23,softness:.15,despill:0},undefined,{kind:'scene'});c.renderFrame({videoWidth:1920,videoHeight:1080});
+      assert.equal(renders.at(-1).headroom,0,'a full-scene clip is 16:9');
+    }finally{c.close();}
+  }
 });
