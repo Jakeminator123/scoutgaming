@@ -195,7 +195,8 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
             await guard(phase, authSignal);
             if (phase !== 'prepare' && !acceptedJob) fail('generated_speech_moving_job_not_accepted');
             return { userId, sessionId: binding.sessionId, endpointId, jobId: acceptedJob,
-              ...(phase === 'send' ? { release: await release({ signal: authSignal }) } : {}) };
+              // A shared receipt is reused here only if it already lists the started worker.
+              ...(phase === 'send' ? { release: await release({ signal: authSignal, requireWorkers: true }) } : {}) };
           } });
       } catch (error) {
         await finalize({ reason: 'admission_failed' });

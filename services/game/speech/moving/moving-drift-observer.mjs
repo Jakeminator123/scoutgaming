@@ -1,4 +1,6 @@
 import {verifyMovingWorkerRelease} from './moving-speech-transport.mjs';
+import {movingReleaseCorroboration} from './moving-speech-capacity.mjs';
+import {MOVING_RUNPOD_OBSERVER_RECEIPT_MAX_AGE_MS} from './moving-speech-runpod.mjs';
 import {driftError,MOVING_DRIFT_OBSERVATION_MAX_AGE_MS as MAX_AGE} from '../../../../packages/presentation/contracts/moving-drift/moving-drift.mjs';
 
 const WORKERS=['idle','running','initializing','ready','throttled','unhealthy'];
@@ -21,18 +23,20 @@ export function createMovingDriftObserver({profile,provider,now=Date.now}={}) {
   return Object.freeze({async observe() {
     try {
       const startedAt=now();requireEvidence(counter(startedAt));
-      const [receipt,health]=await Promise.all([provider.release(),provider.workerState()]);
+      // A shared receipt is reused only when it is a few seconds old (see the constant).
+      const [receipt,health]=await Promise.all([provider.release({maxAgeMs:MOVING_RUNPOD_OBSERVER_RECEIPT_MAX_AGE_MS}),provider.workerState()]);
       const finishedAt=now();
       requireEvidence(fresh(startedAt,finishedAt));
       const release=verifyMovingWorkerRelease(receipt,finishedAt),limits=receipt.capacity;
       requireEvidence(release.endpointId===endpointId&&fresh(release.observedAtMs,finishedAt)
         &&limits?.workersMin===0&&limits.workersMax===1&&receipt.workers.workersMax===1
-        &&Number.isInteger(limits.idleTimeout)&&limits.idleTimeout>=0&&limits.idleTimeout<=60
-        &&id(limits.templateId)&&receipt.templateCorroboration?.source==='full-template'
-        &&receipt.templateCorroboration.templateId===limits.templateId
-        &&fresh(receipt.templateCorroboration.observedAtMs,finishedAt));
-      // Preserve the earliest evidence time; completing a slow GET must not renew it.
-      const observedAtMs=Math.min(startedAt,release.observedAtMs,receipt.templateCorroboration.observedAtMs);
+        &&Number.isInteger(limits.idleTimeout)&&limits.idleTimeout>=0&&limits.idleTimeout<=60);
+      // v1 full template, or v2 version-bound endpoint configuration plus listed workers.
+      const corroboration=movingReleaseCorroboration(receipt,finishedAt);
+      requireEvidence(corroboration&&fresh(corroboration.evidenceAtMs,finishedAt));
+      // Preserve the earliest evidence time; completing a slow GET (or reusing a
+      // shared receipt) must not renew it.
+      const observedAtMs=Math.min(startedAt,release.observedAtMs,corroboration.evidenceAtMs);
       const raw=health?.raw,workers=raw?.workers,jobs=raw?.jobs;
       requireEvidence(workers&&jobs&&WORKERS.every(key=>counter(workers[key]))&&JOBS.every(key=>counter(jobs[key])));
       // The aggregate busy count includes an idle running GPU. Public job counts
@@ -64,10 +68,10 @@ export function createMovingDriftObserver({profile,provider,now=Date.now}={}) {
       requireEvidence((startingPods>=0||unlistedRunning===1)
         &&startingPods<=workers.initializing+workers.idle&&(jobs.inProgress===0||pods.length>0));
       // Initializing may include an unbilled cache slot (also recognized by the
-      // admission capacity contract). Subtract only fresh matching EXITED rows;
-      // never hide missing live pods, unhealthy capacity or unmatched counters.
-      const currentCache=receipt.workers.workers.filter(worker=>worker.state==='scaled-down'
-        &&worker.image===release.image&&worker.version===release.endpointVersion&&worker.isStale===false).length;
+      // admission capacity contract). Subtract only corroborated cache slots (v1:
+      // fresh matching EXITED rows; v2: unlisted slots up to workersMax); never
+      // hide missing live pods, unhealthy capacity or unmatched counters.
+      const currentCache=corroboration.cacheSlots;
       const initializingPods=Math.max(0,Math.min(startingPods,workers.initializing));
       const cachedInitializing=workers.initializing-initializingPods;
       requireEvidence(cachedInitializing<=currentCache);

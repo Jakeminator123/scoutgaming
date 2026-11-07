@@ -7,6 +7,21 @@ import {createMovingDriftObserver} from './moving-drift-observer.mjs';
 import {driftReadDurationClass} from '../../moving-drift-diagnostics.mjs';
 import {validateStudioScope} from '../../../../packages/studio-registry/server/document-contract.mjs';
 import {driftError,movingDriftDealerProfile} from '../../../../packages/presentation/contracts/moving-drift/moving-drift.mjs';
+import {MOVING_RUNPOD_OBSERVATION_BUDGET_PER_MINUTE,MOVING_RUNPOD_READS_PER_OBSERVATION} from './moving-speech-runpod.mjs';
+
+/** Observation interval that keeps every configured profile's scheduled
+ * control-plane reads within MOVING_RUNPOD_OBSERVATION_BUDGET_PER_MINUTE (12)
+ * for the whole process: v2 reads one GET per observation, v1 two. One or two
+ * v2 profiles observe every 10 s; three every 15 s; eight every 40 s (12 GET a
+ * minute). Admission still requires an observation at most 15 s old
+ * (MOVING_DRIFT_OBSERVATION_MAX_AGE_MS), so above that the runtime refreshes
+ * the observation on demand when an admission finds it stale. */
+export function movingDriftObservationIntervalMs({profiles=1,readsPerObservation=MOVING_RUNPOD_READS_PER_OBSERVATION.v1}={}) {
+  const count=Number.isSafeInteger(profiles)&&profiles>0?profiles:1;
+  const reads=Number.isSafeInteger(readsPerObservation)&&readsPerObservation>0?readsPerObservation:MOVING_RUNPOD_READS_PER_OBSERVATION.v1;
+  const seconds=Math.ceil(60*count*reads/MOVING_RUNPOD_OBSERVATION_BUDGET_PER_MINUTE);
+  return Math.min(60000,Math.max(10000,seconds*1000));
+}
 
 /**
  * One existing min0/max1 endpoint, read-only control plane. Off closes admission
@@ -15,12 +30,12 @@ import {driftError,movingDriftDealerProfile} from '../../../../packages/presenta
  * No endpoint creation, PATCH, warm keepalive, refund or automatic paid retry.
  */
 export function createMovingDriftExecutor({controller,profile,observer,sessions,cancelActive,readOpenSessions,
-  holderId,intervalMs=2000,onError=()=>{},now=Date.now,onReadback=()=>{}}={}) {
+  holderId,intervalMs=10000,onError=()=>{},now=Date.now,onReadback=()=>{}}={}) {
   if(['claimExecution','observe','status'].some(key=>typeof controller?.[key]!=='function')
     ||typeof observer?.observe!=='function'||typeof sessions?.reconcile!=='function'
     ||typeof cancelActive!=='function'||typeof readOpenSessions!=='function'
     ||typeof profile?.id!=='string'||typeof holderId!=='string'||typeof now!=='function'||typeof onReadback!=='function'
-    ||!Number.isSafeInteger(intervalMs)||intervalMs<1000||intervalMs>10000) throw driftError('drift_invalid_configuration',422);
+    ||!Number.isSafeInteger(intervalMs)||intervalMs<1000||intervalMs>60000) throw driftError('drift_invalid_configuration',422);
   let pending=null,timer=null,stopped=false;
   const readClock=()=>{try {return now();} catch {return NaN;}};
   const readbackEvent=(phase,result,startedAt)=>{
@@ -105,7 +120,17 @@ export async function createMovingDriftRuntime({pool,scope,configuration,dealerI
   const pin=async({endpointId:requested,signal}={})=>{
     signal?.throwIfAborted();
     if(requested!==profile.endpointId) throw driftError('drift_not_admitting');
-    const status=await controller.status();
+    let status=await controller.status();
+    // Observations run on a budgeted interval that may exceed the 15 s admission
+    // freshness. A stale or missing observation in saving/warm is refreshed once,
+    // through the same deduplicated tick and shared release receipt.
+    if(!status.admission.allowed&&status.desired?.mode!=='off'
+      &&(['drift_observation_stale','drift_observation_missing'].includes(status.observed?.reasonCode)
+        ||status.capabilities?.connected===false)) {
+      try {await executor.tick();} catch {/* The refreshed status below decides. */}
+      signal?.throwIfAborted();
+      status=await controller.status();
+    }
     const admission=await controller.authorizeAdmission({revision:status.revision,profileId:profile.id});
     signal?.throwIfAborted();
     return Object.freeze(admission);
@@ -117,7 +142,9 @@ export async function createMovingDriftRuntime({pool,scope,configuration,dealerI
   const sessions=sessionFactory({...sessionOptions,journal,scope,endpointId,provider,foreignEndpointIds:[...foreignEndpoints],
     release:provider.release,workerState:provider.workerState,driftControl:{pin}});
   let cancelActive=async()=>{};
-  const executor=createMovingDriftExecutor({controller,profile,holderId,sessions,
+  const intervalMs=movingDriftObservationIntervalMs({profiles:configuration.profiles.length,
+    readsPerObservation:provider?.readsPerObservation});
+  const executor=createMovingDriftExecutor({controller,profile,holderId,sessions,intervalMs,
     observer:observerFactory({profile,provider}),cancelActive:()=>cancelActive(),
     readOpenSessions:async()=>{
       const open=await journal.listMovingSessions({scope});

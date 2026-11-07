@@ -48,6 +48,16 @@ Cleanup (Kevins förslag, inget raderas utan hans ja): behåll Kevins prod-pod, 
 
 Per-dealer-kartan finns redan för rörligt tal: `CROUPIER_MOVING_SPEECH_BANK_RECORDS` och en driftprofil med egen endpoint per dealer, budget per dealer (`services/game/speech/moving/moving-speech-budget.mjs:20`). En-dealer-gränsen vid `moving-speech-runtime.mjs:242` togs bort i T3, och stillbildsvägen har aldrig haft den. Det som stoppar Paow bredvid Dragan är verifierad bank (T4), aktuell provider-/röstbindning och återstående uppspelningsacceptans (T5); referensvalet finns redan i Admin. Därför ingen ny karta i den här PR:n.
 
+## Kontrollplanet och anropsbudgeten
+
+Motorn läser rörligt tals endpoint (gränser, image, workers) med RunPods management-API `https://api.runpod.io/v2`: `GET /v2/serverless/{id}/workers` vid varje ny läsning och `GET /v2/serverless/{id}` bara när workerlistans konfigurationsversion ändrats eller efter högst 5 minuter. Gamla `rest.runpod.io/v1` pensioneras 15 november 2026 och finns kvar som reservväg med `CROUPIER_MOVING_SPEECH_RUNPOD_API=v1` ([miljöguiden](../operations/ENVIRONMENT-VARIABLES.md)). Jobben (`/run`, `/status`, `/cancel`, `/health` på `api.runpod.ai/v2`) är oförändrade och har egen kvot per endpoint.
+
+- **Kvoten är per nyckel** och delas av alla processer med samma nyckel (7 november 2026: 90 per minut, 1 800 per timme). Tre profiler med 2 s-intervall gav cirka 200 anrop per minut och 429, så ingen observation gick igenom.
+- **Ett delat kvitto per endpoint**, högst 10 s gammalt, används av observatören (som bara tar ett kvitto under 5 s eftersom det paras med live-health), antagningen och submit. Send kräver ett kvitto som visar den startade workern.
+- **Observationsintervallet** räknas fram så att schemalagda läsningar blir högst 12 per minut: en till två profiler var 10 s, tre var 15 s, åtta var 40 s (v1: två läsningar per observation). Antagningen kräver en observation högst 15 s gammal; är den äldre i Sparläge eller Varm läser antagningen en ny observation en gång.
+- **Hårt tak:** högst 20 läsningar per minut för hela motorn. En läsning över taket skickas inte. Vid 429 väntar motorn `Retry-After` (eller minut-återställningen), och den backar redan när ett fönster har högst två anrop kvar. Händelserna `moving_runpod_rate_limited`, `moving_runpod_rate_backoff` och `moving_runpod_rate_budget` loggar fönster, kvot och väntetid, aldrig nyckel eller adress.
+- **v2 skiljer sig från v1:** endpointen bär sin egen image (ingen template att jämföra), gränserna heter `workers.min/max/idleTimeout`, `timeout` och `gpu.count`, och versionen och workerstatus kommer från `/workers`, som utelämnar nedskalade platser. En ostartad cacheplats kan därför inte jämföras med image och version förrän den startar; send kontrollerar den startade workern innan något tal skickas.
+
 ## Kan vår kod tala med Kevins endpoints som de är?
 
 **Helklipp gick 30 oktober; strömmat och rörligt tal har andra kontrakt.** Den dåvarande `createGeneratedSpeechProvider` skickade `POST /v2/{endpoint}/run` med `input: {op:"lipsync", wav_b64, crf:13, preset:"ultrafast"}`, följde `GET status/{jobId}` och avkodade videon. Modulen är borttagen med helfilsvägen (2026-11-05) och finns i Git-historiken.

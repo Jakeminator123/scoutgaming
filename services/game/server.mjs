@@ -1125,19 +1125,25 @@ else if (!speechStartupDisabled && process.env.CROUPIER_GENERATED_SPEECH_STREAMI
 if (!speechStartupDisabled && process.env.CROUPIER_MOVING_SPEECH_ENABLED === '1') {
   try {
     if (!studioPolicyRuntime || !speechJournal || !dealerSpeechRuntime) throw Error('moving_speech_registry_required');
-    const [{loadMovingBankArtifacts,movingBankStorageOptions},{createMovingSpeechRunPod},{createMovingDriftRuntime},{createMovingSpeechRuntime},{getPrivateMedia,withVerifiedPrivateMediaFile},{createRequire}] = await Promise.all([
+    const [{loadMovingBankArtifacts,movingBankStorageOptions},{createMovingSpeechRunPod,createMovingRunPodControlPlane},{createMovingDriftRuntime},{createMovingSpeechRuntime},{getPrivateMedia,withVerifiedPrivateMediaFile},{createRequire}] = await Promise.all([
       import('./speech/moving/moving-speech-bank-artifacts.mjs'),import('./speech/moving/moving-speech-runpod.mjs'),import('./speech/moving/moving-drift-executor.mjs'),
       import('./speech/moving/moving-speech-runtime.mjs'),import('./storage/blob-media.mjs'),import('node:module')]);
     const bankOptions=movingBankStorageOptions(createRequire(new URL('./package.json',import.meta.url))('@vercel/blob'));
     const repository=studioPolicyRuntime.repository;
     const {assertMovingSpeechSource}=await import('./speech/moving/moving-speech-bank.mjs');
+    // One rate-limit-aware management client for every lane: RunPod's quota is
+    // per API key, and the shared client also shares each endpoint's receipt.
+    const movingRunPodApi=process.env.CROUPIER_MOVING_SPEECH_RUNPOD_API || 'v2';
+    if (!['v1','v2'].includes(movingRunPodApi)) throw Error('moving_speech_runpod_api_invalid');
+    const movingRunPodControl=createMovingRunPodControlPlane({apiKey:process.env.CROUPIER_MOVING_SPEECH_RUNPOD_API_KEY,api:movingRunPodApi});
     const startup=await startMovingSpeech({env:process.env,
       onRecovery:status=>console.warn(JSON.stringify({event:'moving_speech_recovery',...status})),
       loadBank:(record,{signal})=>loadMovingBankArtifacts(record,{...bankOptions,signal}),
       verifyFile:(record,{signal})=>withVerifiedPrivateMediaFile(record,async()=>true,{...bankOptions,signal}),
       createLane:({dealerId,bank,profile,configuration})=>{
         const provider=createMovingSpeechRunPod({endpointId:profile.endpointId,
-          apiKey:process.env.CROUPIER_MOVING_SPEECH_RUNPOD_API_KEY,expectedImage:process.env.CROUPIER_MOVING_SPEECH_IMAGE});
+          apiKey:process.env.CROUPIER_MOVING_SPEECH_RUNPOD_API_KEY,expectedImage:process.env.CROUPIER_MOVING_SPEECH_IMAGE,
+          controlPlane:movingRunPodControl});
         return createMovingDriftRuntime({pool:storage.pool,scope:studioPolicyRuntime.scope,
           configuration,dealerId,endpointId:profile.endpointId,
           releaseDigest:process.env.CROUPIER_MOVING_SPEECH_RELEASE_SHA256,bankHash:bank.archive.sha256,provider,

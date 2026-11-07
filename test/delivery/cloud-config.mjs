@@ -292,6 +292,7 @@ test('optional speech rejection stays coherent across supervisor, ingress and ch
     {CROUPIER_MOVING_SPEECH_WORKER_ORIGIN:'not-an-origin'},
     {CROUPIER_MOVING_SPEECH_BANK_RECORDS:JSON.stringify({paow:privateManifest})},
     {CROUPIER_STUDIO_MOVING_DRIFT_PROFILES:'[]'},
+    {CROUPIER_MOVING_SPEECH_RUNPOD_API:'v3'},
     {CROUPIER_SPEECH_STREAM_WORKER_SECRET:''},
     {CARTESIA_API_KEY:''},
     {OPENCLAW_PRODUCT_SPEECH_URL:''},
@@ -315,6 +316,10 @@ test('optional speech rejection stays coherent across supervisor, ingress and ch
   assert.equal(valid.speechUnavailable,undefined);
   assert.equal(valid.vercelIngress.movingWorkerOrigin,env.RENDER_EXTERNAL_URL);
   assert.equal(childSpecifications(valid,env).web.env.CROUPIER_MOVING_SPEECH_ENABLED,'1');
+  // RunPod management API: v2 unless the v1 fallback is chosen explicitly.
+  assert.equal(childSpecifications(valid,env).web.env.CROUPIER_MOVING_SPEECH_RUNPOD_API,'v2');
+  const fallback={...env,CROUPIER_MOVING_SPEECH_RUNPOD_API:'v1'};
+  assert.equal(childSpecifications(resolveCloudConfig(fallback),fallback).web.env.CROUPIER_MOVING_SPEECH_RUNPOD_API,'v1');
 });
 
 test('speech rejection never hides mandatory game, database or ingress configuration',()=>{

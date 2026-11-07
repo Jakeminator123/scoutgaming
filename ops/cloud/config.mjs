@@ -173,6 +173,9 @@ export function validateCloudConfig(env) {
     const credential = (value, minimum) => typeof value === 'string' && value.length >= minimum && value.length <= 2048
       && !/[\s\u0000-\u001f\u007f-\u009f]/u.test(value);
     if (!credential(runpodKey, 1)) speechFail(prefix + 'RUNPOD_API_KEY');
+    // RunPod management API: v2 by default; v1 only as fallback until RunPod retires it (15 November 2026).
+    const runpodApi = env[prefix + 'RUNPOD_API'] || 'v2';
+    if (!['v1', 'v2'].includes(runpodApi)) speechFail(prefix + 'RUNPOD_API');
     if (!/^ghcr\.io\/jakeminator123\/moving-gpu-worker@sha256:[a-f0-9]{64}$/.test(image ?? '')) speechFail(prefix + 'IMAGE');
     if (!/^[a-f0-9]{64}$/.test(releaseSha256 ?? '')) speechFail(prefix + 'RELEASE_SHA256');
     if (!credential(movingTicket, 32) || [workerSecret, ticketSecret, cartesiaKey, runpodKey,
@@ -189,7 +192,7 @@ export function validateCloudConfig(env) {
     for (const dealerId of Object.keys(bankRecords)) {
       if (!drift.profiles.some(profile => profile.dealerId === dealerId)) speechFail(`${banksName} (bank without a drift profile for ${dealerId})`);
     }
-    movingSpeech = Object.freeze({ bankRecords: JSON.stringify(bankRecords), runpodKey, image, releaseSha256,
+    movingSpeech = Object.freeze({ bankRecords: JSON.stringify(bankRecords), runpodKey, runpodApi, image, releaseSha256,
       ticketSecret: movingTicket, workerOrigin, driftProfiles: JSON.stringify(drift.profiles) });
   }
   const frontendOrigin = env.CROUPIER_VERCEL_FRONTEND_ORIGIN
@@ -293,6 +296,7 @@ export function childSpecifications(config, env = process.env) {
           CROUPIER_STUDIO_MOVING_DRIFT_PROFILES: config.movingSpeech.driftProfiles,
           CROUPIER_MOVING_SPEECH_BANK_RECORDS: config.movingSpeech.bankRecords,
           CROUPIER_MOVING_SPEECH_RUNPOD_API_KEY: config.movingSpeech.runpodKey,
+          CROUPIER_MOVING_SPEECH_RUNPOD_API: config.movingSpeech.runpodApi,
           CROUPIER_MOVING_SPEECH_IMAGE: config.movingSpeech.image,
           CROUPIER_MOVING_SPEECH_RELEASE_SHA256: config.movingSpeech.releaseSha256,
           CROUPIER_MOVING_SPEECH_TICKET_SECRET: config.movingSpeech.ticketSecret,

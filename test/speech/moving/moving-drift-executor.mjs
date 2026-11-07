@@ -348,3 +348,37 @@ test('failure telemetry is captured before cleanup but emitted only after the in
     await executor.close();
   }
 });
+
+test('observation interval keeps scheduled control-plane reads within the per-minute budget',async()=>{
+  const {movingDriftObservationIntervalMs:interval}=await import('../../../services/game/speech/moving/moving-drift-executor.mjs');
+  const {MOVING_RUNPOD_OBSERVATION_BUDGET_PER_MINUTE:budget}=await import('../../../services/game/speech/moving/moving-speech-runpod.mjs');
+  for(const [profiles,reads,expected] of [[1,1,10000],[2,1,10000],[3,1,15000],[8,1,40000],[1,2,10000],[3,2,30000],[8,2,60000]]){
+    const ms=interval({profiles,readsPerObservation:reads});
+    assert.equal(ms,expected,`${profiles} profiles x ${reads}`);
+    // At most 60 s, and never more scheduled reads than the budget except at the 60 s cap.
+    if(ms<60000)assert.ok(profiles*reads*60000/ms<=budget);
+  }
+  assert.equal(interval(),10000);assert.equal(interval({profiles:0,readsPerObservation:'x'}),10000);
+  for(const intervalMs of [999,60001,1.5])assert.throws(()=>fixture({intervalMs}),rejects('drift_invalid_configuration'));
+  assert.doesNotThrow(()=>fixture({intervalMs:60000}));
+});
+
+test('a stale observation is refreshed once at admission, never in Off',async()=>{
+  const {createMovingDriftRuntime}=await import('../../../services/game/speech/moving/moving-drift-executor.mjs');
+  let time=1800000000000,row=null,reads=0,sessionOptions;
+  const store={transact(work){const next=work(structuredClone(row),time);row=structuredClone(next.state);return Promise.resolve(structuredClone(next.value));}};
+  const observer={async observe(){reads++;return {observedAtMs:time,workers:[],busyJobs:0,queuedJobs:0,workersMin:0,workersMax:1};}};
+  const runtime=await createMovingDriftRuntime({pool:{},scope:{environment:'isolated-drift',workspaceId:'qa'},
+    configuration:{profiles:[profile]},dealerId:'dragan',endpointId:profile.endpointId,releaseDigest:profile.releaseDigest,bankHash:profile.bankHash,
+    provider:{release(){},workerState(){},readsPerObservation:1},journalFactory:async()=>({listMovingSessions:async()=>[]}),
+    sessionFactory:args=>{sessionOptions=args;return {async reconcile(){return {recovered:[],unresolved:[]};}};},
+    observerFactory:()=>observer,storeFactory:()=>store});
+  const pin=()=>sessionOptions.driftControl.pin({endpointId:profile.endpointId});
+  await runtime.tick();await runtime.controller.command(saving(await runtime.controller.status()));await runtime.tick();
+  assert.equal(reads,2);assert.ok(await pin());assert.equal(reads,2,'a fresh observation is reused');
+  time+=16000;
+  assert.ok(await pin());assert.equal(reads,3,'one on-demand observation');
+  await runtime.controller.command(off(await runtime.controller.status()));time+=16000;
+  await assert.rejects(pin(),rejects('drift_not_admitting'));assert.equal(reads,3,'Off never reads the provider for admission');
+  await runtime.close();
+});

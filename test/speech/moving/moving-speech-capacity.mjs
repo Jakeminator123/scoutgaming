@@ -74,3 +74,31 @@ test('initialization needs exactly one current stopped slot and cannot hide acti
   const warm=movingCapacityFixture({now});warm.health.workers.initializing=1;
   assert.throws(()=>verifyMovingCapacity(warm,options),/capacity_unverified/);
 });
+
+test('v2 receipt: version-bound endpoint configuration and listed workers admit warm and cold capacity',()=>{
+  for(const warm of [false,true]) {
+    const result=verifyMovingCapacity(movingCapacityFixture({warm,now,api:'v2'}),options);
+    assert.equal(result.mode,warm?'warm':'cold');assert.equal(result.workerId,warm?'owned-pod':null);
+  }
+  // v2 omits scaled-down slots: one unlisted initializing slot is the cold cache slot.
+  const cold=movingCapacityFixture({warm:false,now,api:'v2'});cold.health.workers.initializing=1;
+  assert.equal(verifyMovingCapacity(cold,options).mode,'cold');
+});
+test('v2 receipt: stale workers list, changed configuration version or old configuration cannot admit',()=>{
+  for(const change of [
+    p=>p.release.workersCorroboration.observedAtMs=now-15001, p=>p.release.workersCorroboration.endpointId='foreign123',
+    p=>p.release.workersCorroboration.source='owned-endpoint-pods', p=>p.release.workersCorroboration.count=0,
+    p=>delete p.release.workersCorroboration,
+    p=>p.release.configCorroboration.endpointVersion=4, p=>p.release.configCorroboration.observedAtMs=now-300001,
+    p=>p.release.configCorroboration.observedAtMs=now+1, p=>p.release.configCorroboration.endpointId='foreign123',
+    p=>p.release.configCorroboration.source='full-template', p=>delete p.release.configCorroboration,
+    p=>p.release.capacity.templateId='owned-template',
+    p=>p.release.capacity.workersMax=2, p=>p.release.capacity.idleTimeout=61,
+    p=>p.release.workers.workers[0].isStale=true, p=>p.release.capacity.activePods=[],
+  ]) {
+    const proof=movingCapacityFixture({now,api:'v2'});change(proof);
+    assert.throws(()=>verifyMovingCapacity(proof,options),/capacity_unverified/);
+  }
+  const busy=movingCapacityFixture({now,api:'v2'});busy.health.workers.initializing=1;
+  assert.throws(()=>verifyMovingCapacity(busy,options),/capacity_unverified/,'a listed worker leaves no unlisted cache slot');
+});
