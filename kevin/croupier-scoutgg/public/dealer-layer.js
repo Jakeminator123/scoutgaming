@@ -200,7 +200,14 @@ export function createDealerLayer({ stage, still, land, cardAt, faceAt, scale = 
   let lastStamp = '', lastSource = '', useFrames = typeof VideoFrame === 'function';
   const lipDebug = /[?&]lipdebug=1/.test(location.search) ? (globalThis.__lip = { frames: 0, hits: 0, misses: [] }) : null;
   function draw() {
-    const v = videos.find(x => x.classList.contains('on') && x.readyState >= 2);
+    // Emil 7 Nov ("it cuts to the start pose and back"): a clip on screen with no frame to give (a seek, a switch still
+    // decoding: readyState 1 for 40-200 ms) keeps the last picture drawn, as the roulette's video texture does. Before, the
+    // layer drew her still (the start pose) for those frames and then the clip again. Only with no clip on at all (a cut to
+    // rest on purpose) or before any clip was drawn does the still show. The desktop table only (mobile as before).
+    const on = videos.find(x => x.classList.contains('on'));
+    const desk = document.documentElement.classList.contains('desk');
+    if (desk && on && (on.readyState < 2 || on.seeking) && lastSource && lastSource !== 'still') { requestAnimationFrame(draw); return; }
+    const v = desk ? (on && on.readyState >= 2 ? on : null) : videos.find(x => x.classList.contains('on') && x.readyState >= 2);
     const src = v ?? (img.complete && img.naturalWidth ? img : null);
     // Only redraw when something new is on screen: a new video frame or a switch
     // between clip and still. Uploading 1080x1920 every animation frame is wasteful.

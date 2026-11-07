@@ -56,6 +56,11 @@ test('a take starts on the next clip boundary: at the boundary itself, else at t
   assert.equal(waitBoundary(null, 777), 777);
 });
 
+test('Emil 7 Nov: a wait put off by a call said on her still lets a take start at once before its first clip', () => {
+  assert.equal(waitBoundary({ ...W, rest: true }, 9000), 9000, 'before the chain: at once, from VILA');
+  assert.equal(waitBoundary({ ...W, rest: true }, 10000 + 700), Math.round((10000 + ms(39)) * 10) / 10, 'within a clip: its end, as before');
+});
+
 test('the wait clip now: none before the wait or after its end, the clip running meanwhile with its successor, and none while a talk rests on his still', () => {
   assert.equal(waitClipAt([W], 10000 - LEAD - 1), null);
   const r = waitClipAt([W], 10000 + 2000);

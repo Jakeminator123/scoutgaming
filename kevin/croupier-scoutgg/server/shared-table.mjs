@@ -269,7 +269,12 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
     // a hit starts at the end of the one in progress, within a second.
     const short=pool.filter(i=>i.frames<=26),waitPool=short.length?short:tempo===1?pool:[];
     const waiting=Boolean(r.round&&['decisions','insurance'].includes(r.round.phase)&&waitPool.length);
-    r.waits=[...(r.waits??[]).filter(w=>w.until&&w.until>now()-2000),...(waiting?[{from:at,until:null,seed:r.plan.id,takes:waitPool.map(({take,frames,vikt})=>({take,frames,vikt:vikt??1}))}]:[])];
+    // Emil 7 Nov ("a still, then the last part of the clip"): a recorded call said on her still past the plan's end ("No
+    // more bets", "Too many": no chain, so its mouth is kept) held the wait chain off until it ended (public/idle-chain.js
+    // restingTalk), and the chain then came up halfway into a clip. Her wait now starts when that call has ended, from its
+    // first clip (VILA to VILA); a card asked for before then starts at once, from her still (waitBoundary).
+    const restUntil=ready?.calmTalk?Math.max(0,...r.talk.filter(t=>!t.idle?.length&&t.endAt>at).map(t=>Math.round(t.endAt+300))):0;
+    r.waits=[...(r.waits??[]).filter(w=>w.until&&w.until>now()-2000),...(waiting?[{from:Math.max(at,restUntil),...(restUntil>at?{rest:true}:{}),until:null,seed:r.plan.id,takes:waitPool.map(({take,frames,vikt})=>({take,frames,vikt:vikt??1}))}]:[])];
     const context=contexts.get(r);audit.event(context.id,r.roundId,'presentation.plan',{planId:r.plan.id,language:r.plan.language,steps,status:'scheduled; not a playback acknowledgement'},context.engine);
     r.actionDeadline=at+actionMs;
     r.version++;

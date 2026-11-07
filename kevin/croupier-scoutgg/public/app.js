@@ -189,6 +189,12 @@ function next() {
     // the idle prepared in the hidden video while the last one played (prepareNextIdle): used when it is still the right one
     const prepared = nextIdle && nextIdle.video === (cur === A ? B : A) && nextIdle.video.dataset.source === nextIdle.item.url ? nextIdle.item : null;
     nextIdle = null;
+    // Emil 7 Nov ("the clip starts, a still in the middle, then its last part"): the chain clip the table names may be the one
+    // still on screen (handed over a frame or two before its end): it plays out here and the next one follows on its end,
+    // instead of starting it again on the other video with a seek to its last frames
+    if (c && smooth() && currentItem?.chain === c.talk && currentItem.startAt === c.startAt && cur && !cur.ended && !cur.paused) {
+      const v = cur; running = false; v.addEventListener('ended', () => { if (!running && !loading) next(); }, { once: true }); return;
+    }
     if (c) item = prepared?.chain === c.talk && prepared.startAt === c.startAt ? prepared : chainItem(c);
     else {
       if (!manifest.idle.length || Date.now() < holdUntil || (dealer.ready && midRound())) { running = false; return; }   // står på stillbilden
@@ -231,6 +237,11 @@ async function play(item) {
       // first frame, so that it ends with its slot (and once more halfway if it is still off by two frames): a rate changed on
       // every frame made Chrome drop ~40 % of the frames at 2x (measured, prova-jamnhet.mjs).
       const far=.4*(item.tempo??1);
+      // a chain clip catching up (start, above) runs at its own pace again once in phase; one drifting a little glides back
+      // (6-8 %, unseen) instead of waiting to be seeked; the rate is set only when it changes (a rate set every frame drops frames)
+      if(item.chain&&smooth()&&!v.seeking){const d=target-v.currentTime;
+        if(item.catchUp){if(d<=.02){item.catchUp=false;v.playbackRate=1;}}
+        else{const want=d>.06?1.08:d<-.06?.93:1;if(Math.abs(v.playbackRate-want)>.001)v.playbackRate=want;}}
       if(!v.seeking&&Math.abs(v.currentTime-target)>far){v.currentTime=target;}
       else if(item.tempo&&item.baseRate&&(item.retimed??0)<2&&(!item.retimed||(v.currentTime>item.dur/2&&Math.abs(target-v.currentTime)>2/24))){
         const left=item.dur-target;
@@ -240,7 +251,9 @@ async function play(item) {
     if(!v.seeking)item.onFrame?.(frame?.mediaTime ?? v.currentTime, Number.isFinite(v.duration) ? v.duration : item.dur);
     // An idle with its successor prepared hands over on its last frame (VILA, the successor's first frame too), not on
     // 'ended': the event and the timeout after it left a window with no playing video on a busy main thread (e2e 20 Oct).
-    if (item.kind === 'idle' && nextIdle?.video === (v === A ? B : A) && nextIdle.video.readyState >= 3 && frame && Number.isFinite(v.duration) && frame.mediaTime >= v.duration - 1.5 / 24) { finish(true, { handover: true }); return; }   // the successor then waits for its own time (start)
+    // (Emil 7 Nov: only while the hidden video still holds that successor: a deal take fetched into it since (preloadNext)
+    // handed over too, and next() then started the clip on screen again on the other video, near its end, after a seek)
+    if (item.kind === 'idle' && nextIdle?.video === (v === A ? B : A) && nextIdle.video.dataset.source === nextIdle.item.url && nextIdle.video.readyState >= 3 && frame && Number.isFinite(v.duration) && frame.mediaTime >= v.duration - 1.5 / 24) { finish(true, { handover: true }); return; }   // the successor then waits for its own time (start)
     if (v.requestVideoFrameCallback) frameId = v.requestVideoFrameCallback(tick);
   };
   const finish = (ok = true, { handover = false } = {}) => {
@@ -286,7 +299,12 @@ async function play(item) {
     // a chain clip that comes up late (the switch took a few frames) joins the chain in phase, from the frame the table
     // clock names: played from its first frame it ran behind the server's chain, was cut by the clock before its last
     // frame, never handed over, and the next clip came up late in turn (20 Oct, 3–12 frames behind on staging)
-    const seek=item.chain?(offset>1/24?Math.min(offset,Math.max(0,(v.duration||item.dur)-.04)):0):item.tempo?(offset>.4*item.tempo?Math.min(offset,Math.max(0,(v.duration||item.dur)-.04)):0):initialVideoOffset(offset,v.duration||item.dur);
+    // Emil 7 Nov (the roulette's way, js/vila.mjs): up to 0.35 s late it starts on its first frame (VILA, where the clip
+    // before it ended) and runs faster until it is in phase, instead of seeking: every seek decoded from the clip's one key
+    // frame, 40-160 ms of a held picture, then a jump in her pose
+    const glide=item.chain&&smooth()&&offset>1/24&&offset<=.35&&(v.duration||item.dur)-offset>.3;
+    if(glide){item.catchUp=true;v.playbackRate=Math.min(1.6,(v.duration||item.dur)/((v.duration||item.dur)-offset));}
+    const seek=glide?0:item.chain?(offset>1/24?Math.min(offset,Math.max(0,(v.duration||item.dur)-.04)):0):item.tempo?(offset>.4*item.tempo?Math.min(offset,Math.max(0,(v.duration||item.dur)-.04)):0):initialVideoOffset(offset,v.duration||item.dur);
     if(seek) v.currentTime=seek;
     // Show the prepared layer BEFORE play(), so mobile WebKit does not start
     // decoding into an invisible layer and retain its first displayed frame.
@@ -382,7 +400,7 @@ setInterval(() => {
   // his moving idle under a talk starts now: a random idle playing gives way (it starts and ends on the same VILA)
   // (playing.item, not currentItem: the clip on its way in counts too, else a chain clip loading would be cut here)
   const onItem = playing?.item ?? currentItem;
-  if (chain && running && onItem?.kind === 'idle' && !onItem.chain && finishCurrent) { finishCurrent(true); return; }
+  if (chain && running && onItem?.kind === 'idle' && !onItem.chain && finishCurrent) { if (!landIdle(onItem)) finishCurrent(true); return; }
   // a chain about to start (a wait after the plan's last take, a talk's chain): its first clip goes into the hidden video
   // now, so the switch into the chain has no moment without a picture (a random idle prepared there gives way)
   if (dealer.ready && !chain && !loading && (!nextIdle || !nextIdle.item.chain)) {
@@ -397,6 +415,20 @@ setInterval(() => {
 // its chain found none yet, left him on his still until the next 400 ms tick, and the chain then came up late and had to
 // seek into its clip (AV1: over a second at readyState 1 on staging, desktop).
 const SOON_MS = 600;
+// Emil 7 Nov ("never cut oddly, never unnatural"): the smoother switching of Astrid's clips (the shared chat's dealer) on the
+// desktop table; mobile and the other dealers as before.
+// Emil 7 Nov ("better that she holds still a moment than cuts to the start pose and back"): a random idle still playing when
+// her chain or her talk starts is run onto VILA fast (2.5x, at most 0.8 s more) instead of being cut there mid-gesture.
+// True when it is landing so (the caller then lets it end; the chain follows it).
+function landIdle(item) {
+  const v = cur;
+  if (!smooth() || item !== currentItem || !v || v.paused || v.ended || !Number.isFinite(v.duration)) return false;
+  const left = v.duration - v.currentTime;
+  if (left / 2.5 > .8) return false;
+  if (v.playbackRate < 2.5) v.playbackRate = 2.5;
+  return true;
+}
+function smooth() { return Boolean(dealer.sharedChat) && document.documentElement.classList.contains('desk'); }
 // Emil 7 Nov (sharedChat, Astrid): a round paid out has no card left to come: her idles play again (3-6 s stills on staging
 // between her line on the result and the next bets); the next round's first card waits for the one on screen (settleIdleBy)
 function midRound() { return Boolean(gameTable?.playing) && !(dealer.sharedChat && gameTable?.settled); }
@@ -655,7 +687,7 @@ fetch("/api/clips").then((r) => r.json()).then((m) => {
       // his mouth is synced to him resting, dealing or on the talk's own idle chain, never to a random idle gesture: a random
       // idle playing now gives way (to his still, or to the chain the table names)
       const onItem=playing?.item??currentItem;
-      if(onItem?.kind==='idle'&&!onItem.chain&&finishCurrent){const v=cur;finishCurrent(true);v?.classList.remove('on');v?.pause();}
+      if(onItem?.kind==='idle'&&!onItem.chain&&finishCurrent&&!landIdle(onItem)){const v=cur;finishCurrent(true);v?.classList.remove('on');v?.pause();}
       // one voice at a time: a remark of his still waiting or playing gives way to the talk track
       for(let i=queue.length-1;i>=0;i--)if(queue[i].kind==='remark')queue.splice(i,1);
       if(onItem?.kind==='remark'&&finishCurrent){const v=cur;finishCurrent(true);v?.classList.remove('on');v?.pause();}
