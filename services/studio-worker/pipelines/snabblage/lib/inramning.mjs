@@ -167,8 +167,10 @@ export async function filmbankensLage(ctx) {
  * Jämför uppmätta rutor med filmbanken. rutor: [{ruta, ...inramningAv}]. Rest = bordskant − bankens (positiv: dealern
  * ligger lägre än filmbanken). Underkänt när en ruta saknar reling, när någon ruta ligger utanför toleransen, när
  * relingen vandrar mer än toleransen mellan rutorna, eller när skon (mätt i både banken och rutan) ligger utanför sin.
+ * skoBaraAndar: skon prövas bara i första och sista rutan (ett klipp med en giv: mitt i given når ärmen skons ruta och läses
+ * som skons ände, Empas godkända pos7-iv och pos7 835 och 861 mot 794 ± 16; i ändarna sitter dealern i VILA eller REDO).
  */
-export function bedomInramning(rutor, bank, { tolerans = BORDSKANT_TOLERANS, skoTolerans = SKO_TOLERANS } = {}) {
+export function bedomInramning(rutor, bank, { tolerans = BORDSKANT_TOLERANS, skoTolerans = SKO_TOLERANS, skoBaraAndar = false } = {}) {
   const fel = [];
   const rails = rutor.map(r => r.bordskant);
   if (rails.some(v => v === null)) fel.push('ingen tydlig reling i någon ruta');
@@ -178,7 +180,7 @@ export function bedomInramning(rutor, bank, { tolerans = BORDSKANT_TOLERANS, sko
   if (rester.some(v => Math.abs(v) > tolerans)) fel.push(`bordskanten ${matta.join('/')} mot filmbankens ${bank.bordskant} ± ${tolerans}`);
   const vandring = matta.length ? Math.max(...matta) - Math.min(...matta) : 0;
   if (vandring > tolerans) fel.push(`relingen vandrar ${vandring} px mellan rutorna (högst ${tolerans})`);
-  const skor = bank.sko ? rutor.map(r => r.sko).filter(Boolean) : [];
+  const skor = bank.sko ? (skoBaraAndar ? [...new Set([rutor[0], rutor.at(-1)])] : rutor).map(r => r?.sko).filter(Boolean) : [];
   const skoRest = skor.length ? Math.round(Math.max(...skor.map(s => Math.abs(s.y - bank.sko.y)))) : null;
   if (skoRest !== null && skoRest > skoTolerans) fel.push(`skons ände ${skor.map(s => s.y).join('/')} mot filmbankens ${bank.sko.y} ± ${skoTolerans}`);
   return { godkand: fel.length === 0, rest, vandring, skoRest, fel, bank: { bordskant: bank.bordskant, sko: bank.sko?.y ?? null },
@@ -263,12 +265,17 @@ export async function kroppIBild(ctx, file, { frame = null, nara = FILMBANK_BORD
 }
 
 /**
- * Skalan mellan klippets rutor och referenserna (VILA och REDO): spelets scaleBetween (median av hjässa→reling,
- * huvudbredd och huvudhöjd) per ruta och referens. Den ruta och referens som ligger närmast 1 räknas, så att en
- * utdelning (huvudet vridet, kroppen framåtlutad) inte ser ut som en annan skala: bara ett klipp vars alla mätta rutor
- * avviker är skalfel. Svarar { skala, avvikelse (|s − 1|), rutor } eller null när inget gick att mäta.
+ * Skalan mellan rutor och referenserna (VILA och REDO). Per ruta och referens två mått: spelets scaleBetween (median av
+ * hjässa→reling, huvudbredd och huvudhöjd, det passningen ser) och hjässa→reling ensamt (hur högt dealern når över
+ * bordet, det ögat ser vid ett klippbyte). Avvikelsen är den större av de två; den referens och ruta som ligger närmast
+ * räknas. Hjässa→reling är med eftersom huvudmåtten ensamma bär brus: ett huvud som vrids mot skon gör huvudbredden smalare
+ * (kvoten 1,05–1,07) och kan dra medianen till 1 trots att hela dealern är 5 % för stor (Empas block_03 ruta 59 och
+ * 131, hjässa→reling 626 och 631 mot VILA:s 595). I VILA och REDO ligger hjässa→reling stilla: filmbankens PAOW 583–587,
+ * Vera, Robot och Empas övriga block högst 1,8 % från sina referenser. Svarar { skala (scaleBetween), avvikelse,
+ * hjassaReling (referensens hjässa→reling / rutans, när båda har en reling), rutor } eller null när inget gick att mäta.
  */
 export function skalaMot(referenser, kroppar) {
+  const r4 = v => Math.round(v * 10000) / 10000;
   let basta = null, rutor = 0;
   for (const k of kroppar) {
     if (!k) continue;
@@ -276,10 +283,35 @@ export function skalaMot(referenser, kroppar) {
     for (const ref of referenser) {
       if (!ref) continue;
       const s = scaleBetween(ref, k).scale;
-      if (Number.isFinite(s) && (!basta || Math.abs(s - 1) < basta.avvikelse)) basta = { skala: Math.round(s * 10000) / 10000, avvikelse: Math.round(Math.abs(s - 1) * 10000) / 10000 };
+      if (!Number.isFinite(s)) continue;
+      const h = ref.crownToRail > 0 && k.crownToRail > 0 ? ref.crownToRail / k.crownToRail : null;
+      const avvikelse = Math.max(Math.abs(s - 1), h === null ? 0 : Math.abs(h - 1));
+      if (!basta || avvikelse < basta.avvikelse) basta = { s, h, avvikelse };
     }
   }
-  return basta ? { ...basta, rutor } : null;
+  return basta ? { skala: r4(basta.s), avvikelse: r4(basta.avvikelse), ...(basta.h === null ? {} : { hjassaReling: r4(basta.h) }), rutor } : null;
+}
+
+/**
+ * En mätpunkt utan bordskant mitt i klippet fylls linjärt mellan grannpunkterna, när båda grannarna är mätta och ligger
+ * högst `tolerans` px isär: en hand eller arm över vänster sidokolumn under en giv döljer bandet i en enstaka punkt (Empas
+ * omgjorda pos6-iv ruta 12, grannarna 8 och 16 på 738). Två punkter i rad utan band, en första eller sista punkt utan band
+ * och grannar som skiljer sig mer fylls inte: där vet ingen var bordskanten låg. reling: [{ruta, y}] (y null utan band).
+ * Svarar { reling (fyllda punkter med fylld: true), fyllda: [ruta], saknas: [ruta] }.
+ */
+export function fyllReling(reling, { tolerans = BORDSKANT_TOLERANS } = {}) {
+  const fyllda = [], saknas = [];
+  const ut = reling.map((r, i) => {
+    if (r.y !== null) return r;
+    const a = reling[i - 1], b = reling[i + 1];
+    if (a && b && a.y !== null && b.y !== null && Math.abs(a.y - b.y) <= tolerans) {
+      fyllda.push(r.ruta);
+      return { ruta: r.ruta, y: Math.round(a.y + (b.y - a.y) * (r.ruta - a.ruta) / (b.ruta - a.ruta)), fylld: true };
+    }
+    saknas.push(r.ruta);
+    return r;
+  });
+  return { reling: ut, fyllda, saknas };
 }
 
 /**
@@ -288,12 +320,13 @@ export function skalaMot(referenser, kroppar) {
  * flytta ned) jämnas med median över tre mätpunkter (en felläst punkt flyttar inga pixlar) och interpoleras linjärt
  * mellan punkterna. Svarar:
  *   { atgard: 'ingen' }                   alla punkter inom toleransen mot mal och spännvidden inom toleransen,
- *   { atgard: 'nekad', orsak }            en punkt utan reling, eller någon punkt längre från mal än taket,
+ *   { atgard: 'nekad', orsak }            en punkt utan reling som inte går att fylla (fyllReling), eller någon punkt
+ *                                         längre från mal än taket,
  *   { atgard: 'flytta', ty, min, max }    ty: heltal per ruta (källpixlar, positiv = nedåt).
  */
-export function relingsKorrigering(reling, mal, rutor, { tolerans = BORDSKANT_TOLERANS, tak = KORRIGERING_TAK } = {}) {
-  if (!Number.isFinite(mal) || !reling.length) return { atgard: 'nekad', orsak: 'ingen reling att korrigera mot' };
-  const saknas = reling.filter(r => r.y === null).map(r => r.ruta);
+export function relingsKorrigering(rad, mal, rutor, { tolerans = BORDSKANT_TOLERANS, tak = KORRIGERING_TAK } = {}) {
+  if (!Number.isFinite(mal) || !rad.length) return { atgard: 'nekad', orsak: 'ingen reling att korrigera mot' };
+  const { reling, saknas } = fyllReling(rad, { tolerans });
   if (saknas.length) return { atgard: 'nekad', orsak: `ingen bordskant i ruta ${saknas.slice(0, 6).join(', ')}${saknas.length > 6 ? ' …' : ''}` };
   const d = reling.map(r => mal - r.y), ys = reling.map(r => r.y);
   const langst = Math.max(...d.map(Math.abs)), spann = Math.max(...ys) - Math.min(...ys);

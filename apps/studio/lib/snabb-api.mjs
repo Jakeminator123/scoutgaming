@@ -20,7 +20,7 @@ import { SNABB_KIND, SNABB_PLAN_FILE, SNABB_RIKTIG_OPPEN, TAL_KIND, readSnabbPla
 import { readStudioDocumentJson } from './studio-document-api.mjs';
 import { isActiveDealerId } from '../../../packages/presentation/contracts/dealer-identity.mjs';
 import { snabbDealerBinding } from './snabb-binding.mjs';
-import { OMGOR_FACK, OMGOR_GRUPPER, omgorKlipp, omgorKostnad, omgorRubrik } from '../../../packages/studio-registry/server/snabb-omgor.mjs';
+import { OMGOR_GRUPPER, OMGOR_KLIPP, OMGOR_MAX, omgorFack, omgorFilmbank, omgorKlipp, omgorKostnad, omgorRubrik } from '../../../packages/studio-registry/server/snabb-omgor.mjs';
 
 /** Felkoderna och texterna som sidan visar (studio-jobs-api.mjs lägger dem i sitt felsvar). */
 export const SNABB_MESSAGES = Object.freeze({
@@ -141,13 +141,13 @@ export function snabbOmgorJobId(kedja, forsok) {
  * håller även om workern startar om: lyckas omgörningen läggs de nya klippen in i Admin som utkast, och misslyckas den
  * avbryts klippkartan och importen av kön (Försök igen lägger då in klippen som de är). Svarar med [{id, kind, payload}].
  */
-export function snabbOmgorJobs(jobs, kedja, klipp) {
+export function snabbOmgorJobs(jobs, kedja, klipp, { filmbank = 'paow' } = {}) {
   const own = jobs.filter(job => job?.kind === SNABB_KIND && job.payload?.kedja === kedja);
   const [klippkarta, importJob] = snabbOmgjordaJobs(jobs, kedja);
   const plan = own.find(job => job.payload.steg === 'plan');
   const id = snabbOmgorJobId(kedja, own.filter(job => job.payload.steg === 'klippkarta').length + 1);
   return [
-    { id, kind: OMGOR_KIND, payload: { namn: plan.payload.namn, steg: 'omgor', send: true, klipp: [...klipp] } },
+    { id, kind: OMGOR_KIND, payload: { namn: plan.payload.namn, steg: 'omgor', send: true, klipp: [...klipp], ...(filmbank !== 'paow' ? { filmbank } : {}) } },
     { ...klippkarta, kind: SNABB_KIND, payload: { ...klippkarta.payload, efter: id } },
     { ...importJob, kind: SNABB_KIND },
   ];
@@ -169,10 +169,18 @@ export function createSnabbApi({ jobs, files, dealerIds = async () => [], base =
       const job = await jobs.get(efter);
       if (job?.kind === OMGOR_KIND && job.payload?.steg === 'omgor' && job.payload?.namn === chain.namn && Array.isArray(job.payload.klipp)) {
         omgor = { id: job.id, status: job.status, lastError: job.lastError ?? null, startedAt: job.startedAt ?? null, finishedAt: job.finishedAt ?? null,
-          klipp: job.payload.klipp.map(klipp => ({ klipp, rubrik: omgorRubrik(klipp) })), files: withFiles(job).files };
+          klipp: job.payload.klipp.map(klipp => ({ klipp, rubrik: omgorRubrik(klipp, job.payload.filmbank ?? 'paow') })), files: withFiles(job).files };
       }
     }
-    return { ...chain, omgor, omgorFack: OMGOR_FACK, omgorGrupper: OMGOR_GRUPPER };
+    // Facken med rubrikerna för kedjans filmbank (blockens innehåll skiljer mellan PAOW och Standard 2), när den kan göras om.
+    const filmbank = chain.lage === 'klar' ? await kedjansFilmbank(chain) : 'paow';
+    return { ...chain, omgor, filmbank, omgorFack: omgorFack(filmbank), omgorGrupper: OMGOR_GRUPPER };
+  }
+  /** Kedjans filmbank ur planens fil (snabb-plan.json filmbank); en plan från före Standard 2 saknar fältet och är PAOW. */
+  async function kedjansFilmbank(chain) {
+    let value = null;
+    try { value = await plan(chain); } catch { return 'paow'; }
+    return omgorFilmbank(value.filmbank ?? 'paow') ?? 'paow';
   }
   async function plan(chain) {
     const id = chain.steg[0].job?.id;
@@ -256,15 +264,19 @@ export function createSnabbApi({ jobs, files, dealerIds = async () => [], base =
   // POST /snabb/<kedja>/omgor {klipp, send}: utan send (förval) bara kostnaden enligt prislistan, inget köas; med send köas
   // omgörningen och därefter klippkarta och import. Bara en klar riktig kedja och kedjans egen dealer.
   async function omgorKlippen(kedja, body, actor) {
-    const klipp = omgorKlipp(body?.klipp);
-    if (!klipp || (body.send !== undefined && typeof body.send !== 'boolean') || Object.keys(body).some(key => !['klipp', 'send'].includes(key))) fail('snabb_omgor_ogiltig', 400);
+    // Formen först (utan kedjan); blockens innehåll prövas mot kedjans filmbank nedan.
+    const form = Array.isArray(body?.klipp) && body.klipp.length >= 1 && body.klipp.length <= OMGOR_MAX && new Set(body.klipp).size === body.klipp.length
+      && body.klipp.every(k => typeof k === 'string' && OMGOR_KLIPP.test(k));
+    if (!form || (body.send !== undefined && typeof body.send !== 'boolean') || Object.keys(body).some(key => !['klipp', 'send'].includes(key))) fail('snabb_omgor_ogiltig', 400);
     const chain = await view(kedja);
     if (chain.prov) fail('snabb_prov', 409);
     if (chain.lage !== 'klar') fail(['kontroll', 'pagar'].includes(chain.lage) ? 'snabb_pagar' : 'snabb_inte_klar', 409);
     if (!await snabbDealerBinding({ files, kedja, dealerId: chain.namn }).owned()) fail('snabb_dealer_upptagen', 409);
-    const kostnad = omgorKostnad(klipp);
+    const filmbank = chain.filmbank ?? 'paow', klipp = omgorKlipp(body.klipp, { filmbank });
+    if (!klipp) fail('snabb_omgor_ogiltig', 400);
+    const kostnad = omgorKostnad(klipp, { filmbank });
     if (body.send !== true) return json({ klipp, kostnad });
-    const entries = snabbOmgorJobs(await jobs.listChain(SNABB_KIND, kedja), kedja, klipp);
+    const entries = snabbOmgorJobs(await jobs.listChain(SNABB_KIND, kedja), kedja, klipp, { filmbank });
     if (entries.some(row => row.kind === SNABB_KIND && row.payload.nr > 40)) fail('snabb_for_manga_forsok', 409);
     await jobs.enqueueMany(entries.map(({ id, kind, payload }) => ({ id, request: validateStudioJobRequest({ kind, payload }) })), { actor });
     return json({ kedja: await view(kedja), klipp, kostnad }, 202);

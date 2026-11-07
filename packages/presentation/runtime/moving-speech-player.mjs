@@ -5,9 +5,15 @@ import { chatFailureCode } from '../../../packages/presentation/contracts/chat-r
 
 const HASH = /^[a-f0-9]{64}$/, ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
-// Keep the frame layer's 48-frame ceiling. Slow providers must finish producing
-// the reply before audio starts; their encoded reply has a separate hard cap.
+// Keep the frame layer's 48-frame ceiling; the encoded reply waiting for it has a separate hard cap.
 const MAX_DECODED_FRAMES = 48, MAX_STAGED_BYTES = 4 * 1024 * 1024;
+// Audio starts when the PCM is verified and this many exact frames from the first audible frame are decoded
+// (1 s at 24 fps); the worker renders the rest while it plays. An empty buffer pauses the audio on the frame
+// shown and resumes with the same buffer. Frames stay bound to the audio clock; nothing plays ahead of a frame.
+const START_BUFFER_FRAMES = 24;
+// A pause is for the next frame that is not decoded yet. Audio further past the frame on screen ran without its
+// picture (a starved repaint or hidden tab, or beyond the decode window): pausing there would replay heard speech.
+const MAX_STALL_LEAD_FRAMES = 2;
 const TRANSPORT_TIMEOUT_MS = 45000, PLAYBACK_GRACE_MS = 5000;
 const fail = code => { throw Error(code); };
 const integer = n => Number.isSafeInteger(n) && n >= 0;
@@ -126,9 +132,31 @@ function wav(pcm, totalFrames) {
   return new Blob([bytes], { type: 'audio/wav' });
 }
 
+// One verified rest frame per page, so the next reply at the same table does not fetch, hash and decode the same
+// dealer original again. The key is the declared original (sha256) and its exact frame and size; a new sha256
+// replaces the entry. Only pixels decoded from bytes that passed the size and hash check are kept.
+let restCache = null;
+const restKey = rest => `${rest.sha256}:${rest.sourceFrame}:${rest.width}x${rest.height}`;
+const restCopy = (source, rest, document) => {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.videoWidth = rest.width; canvas.height = canvas.videoHeight = rest.height;
+  canvas.getContext('2d').drawImage(source, 0, 0);
+  return canvas; // Independent pixels: the caller may clear its copy.
+};
+export function clearMovingSpeechRestCache() {
+  if (restCache) restCache.canvas.width = restCache.canvas.height = 0;
+  restCache = null;
+}
+
 /** Verify the original bytes, then observe the exact decoded source frame. No
  * approximate-duration video or independently looping body clock is used. */
-export async function loadMovingSpeechRest(rest, { signal, document = globalThis.document, fetchImpl = fetch } = {}) {
+export async function loadMovingSpeechRest(rest, { signal, document = globalThis.document, fetchImpl = fetch,
+  createSourceFrames = createMovingSourceFrames } = {}) {
+  const key = restKey(rest);
+  if (restCache?.key === key) {
+    if (signal?.aborted) throw abortError();
+    return restCopy(restCache.canvas, rest, document);
+  }
   const response = await fetchImpl(rest.url, { signal, credentials: 'same-origin', redirect: 'error', cache: 'no-store' });
   if (!response.ok || response.headers.get('content-type')?.split(';')[0] !== 'video/mp4'
     || Number(response.headers.get('content-length')) > rest.bytes) { await response.body?.cancel(); fail('moving_speech_rest_unavailable'); }
@@ -144,7 +172,7 @@ export async function loadMovingSpeechRest(rest, { signal, document = globalThis
   // A delayed rVFC describes a presented frame, but drawImage(video) can see
   // newer pixels once play() advances. Reuse the exact MP4 sample decoder and
   // retain only the declared rest frame; there is no independent video clock.
-  const cache = createMovingSourceFrames({ sources: [rest], frames: [
+  const frames = createSourceFrames({ sources: [rest], frames: [
     { take: 'clip-' + rest.videoId, frame: rest.sourceFrame, sourceSha256: rest.sha256 },
   ] }, { signal, document, limit: 1,
     // Reuse the bytes already fetched and verified above. This does not make
@@ -152,13 +180,13 @@ export async function loadMovingSpeechRest(rest, { signal, document = globalThis
     fetchImpl: async () => new Response(bytes, { headers: { 'content-type': 'video/mp4' } }),
   });
   try {
-    await cache.prefetch(0);
+    await frames.prefetch(0);
     if (signal?.aborted) throw abortError();
-    const frame = cache.get(0), canvas = document.createElement('canvas');
-    canvas.width = canvas.videoWidth = rest.width; canvas.height = canvas.videoHeight = rest.height;
-    canvas.getContext('2d').drawImage(frame, 0, 0);
-    return canvas; // Independent pixels survive cache.close().
-  } finally { cache.close(); }
+    const source = frames.get(0), canvas = restCopy(source, rest, document), kept = restCopy(source, rest, document);
+    if (signal?.aborted) { canvas.width = canvas.height = kept.width = kept.height = 0; throw abortError(); }
+    clearMovingSpeechRestCache(); restCache = { key, canvas: kept };
+    return canvas; // Independent pixels survive frames.close().
+  } finally { frames.close(); }
 }
 
 /** Every step video of a body sequence must share one key, framing and klippassning: the compositor is prepared once. */
@@ -193,7 +221,8 @@ export async function playMovingSpeech(value, { exactText, dealerId, requestId, 
   let received = 0, receivedParts = 0, credited = 0, released = 0, pcmReady = false, workerDone = false, audioEnded = false;
   let starting = false, started = false, firstFrame = false, completed = false, terminal = false, tail = Promise.resolve();
   const staged = [];
-  let stagedBytes = 0, decoding, playbackDurationMs, playbackTimeout;
+  let stagedBytes = 0, decoding, playbackDurationMs, playbackTimeout, playbackLeftMs, playbackArmedAt;
+  let stalled = false, resuming = false, stallStartedAt, stalls = 0, stalledMs = 0;
   let resolveDone, rejectDone, failureCode;
   const noteFailure = error => { failureCode ??= chatFailureCode(error?.name === 'AbortError' ? 'chat_cancelled' : error?.message); };
   const done = new Promise((resolve, reject) => { resolveDone = resolve; rejectDone = reject; });
@@ -231,28 +260,80 @@ export async function playMovingSpeech(value, { exactText, dealerId, requestId, 
       if (renderFrame(restCanvas) !== true) fail('moving_speech_render_failed'); finish();
     } catch (error) { stop(error); }
   };
-  const decodeAhead = () => {
-    if (decoding) return decoding;
-    decoding = (async () => {
+  // Generation/download until start and actual playback each have their own bounded budget. From start the
+  // playback budget (WAV length + 5 s) alone applies, so `done` may come while the audio plays. A finished pause
+  // extends it by its length; a pause in progress uses it, so a worker that stops is cut at the remaining budget.
+  const armPlayback = ms => { playbackLeftMs = ms; playbackArmedAt = now();
+    playbackTimeout = scheduleTimeout(() => stop(Error('moving_speech_timeout')), ms); };
+  const extendPlayback = ms => { cancelTimeout(playbackTimeout);
+    armPlayback(Math.max(0, playbackLeftMs - (now() - playbackArmedAt)) + ms); };
+  const firstAudible = () => ready.sequence ? 0 : 5, lead = () => ready.sequence ? 0 : .22;
+  const bufferedFrom = (from, limit) => { let n = 0;
+    while (n < limit && from + n < ready.plan.timeline.length && layer.hasFrame(from + n)) n++; return n; };
+  const buffered = from => { const need = Math.max(0, Math.min(START_BUFFER_FRAMES, ready.plan.timeline.length - from));
+    return bufferedFrom(from, need) === need; };
+  const resumeFrom = () => firstFrame ? released + 1 : firstAudible();
+  // Each decoded chunk can complete the start buffer or end a stall.
+  const decodedChunk = () => {
+    if (terminal) return;
+    if (!started) void maybeStart().catch(stop);
+    else if (stalled && !resuming && buffered(resumeFrom())) void resume().catch(stop);
+  };
+  // `decoding` is cleared in the same turn the loop sees no work, so a chunk staged later starts a new run.
+  // After `done` an idle decoder settles the start: a first second that cannot complete fails at once.
+  const decodeAhead = () => decoding ??= (async () => {
+    await null;
+    try {
       while (!terminal && staged.length && layer.bufferedFrames + staged[0].meta.rutor.length <= MAX_DECODED_FRAMES) {
         check(); const chunk = staged.shift();
         try {
           if (!await layer.push(chunk.meta, chunk.bytes)) fail('moving_speech_rejected_chunk');
           check();
         } finally { stagedBytes -= chunk.bytes.byteLength; chunk.bytes.fill(0); }
+        decodedChunk();
       }
-    })().finally(() => { decoding = null; });
-    return decoding;
+    } finally { decoding = null; if (workerDone && !started && !terminal) void maybeStart().catch(stop); }
+  })();
+  // The next exact frame is not decoded: the worker is behind the audio. Pause and put the audio clock back
+  // inside the frame on screen (at most MAX_STALL_LEAD_FRAMES the audio ran past it), so the paused picture
+  // is the frame of the paused audio time.
+  const stall = () => {
+    audio.pause(); stalled = true; stalls++; timings.stalls = stalls; stallStartedAt = now();
+    audio.currentTime = Math.max(0, (released + .99) / 24 - lead());
+    void decodeAhead().catch(stop);
+    frameHandle = raf(tick);
+  };
+  const resume = async () => {
+    if (!stalled || resuming || terminal) return;
+    resuming = true;
+    try {
+      check(); await abortable(audio.play(), controller.signal); check();
+      if (audio.paused) fail('moving_speech_audio_paused');
+      const paused = now() - stallStartedAt;
+      stalled = false; stalledMs += paused; timings.stalled_ms = Math.round(stalledMs);
+      extendPlayback(paused);
+    } finally { resuming = false; }
+    if (frameHandle !== undefined) caf(frameHandle);
+    tick();
   };
   const tick = () => {
     if (terminal || audioEnded) return;
     try {
       check();
+      if (stalled) {
+        void decodeAhead().catch(stop);
+        if (!resuming && buffered(resumeFrom())) void resume().catch(stop); else frameHandle = raf(tick);
+        return;
+      }
       // Native ended/paused state can precede the queued DOM ended event.
       if (audio.ended) { finishAudioPlayback(); return; }
       if (audio.paused) fail('moving_speech_audio_paused');
-      const k = Math.floor((audio.currentTime + (ready.sequence?0:.22)) * 24 + 1e-7);
-      if (k < released || (k<ready.plan.timeline.length&&!layer.hasFrame(k))) fail('moving_speech_frame_unavailable');
+      const k = Math.floor((audio.currentTime + lead()) * 24 + 1e-7);
+      if (k < released) fail('moving_speech_frame_unavailable');
+      if (k < ready.plan.timeline.length && !layer.hasFrame(k)) {
+        if (!firstFrame || k - released > MAX_STALL_LEAD_FRAMES) fail('moving_speech_frame_unavailable');
+        stall(); return;
+      }
       layer.releaseBefore(Math.min(k,ready.plan.timeline.length)); released = k;
       void decodeAhead().catch(stop);
       const row=ready.sequence?.frames[k]??{take:'vila',frame:0,sourceSha256:ready.rest.sha256};
@@ -266,18 +347,23 @@ export async function playMovingSpeech(value, { exactText, dealerId, requestId, 
       frameHandle = raf(tick);
     } catch (error) { stop(error); }
   };
+  // Runs beside the message queue: the worker keeps sending (and the decoder keeps decoding) while the caller's
+  // start check and audio.play() are pending.
   const maybeStart = async () => {
-    if (starting || started || !pcmReady || !workerDone) return;
+    if (starting || started || terminal || !pcmReady) return;
+    if (!buffered(firstAudible())) {
+      // Every frame arrived and nothing is left to decode, yet the first second is incomplete.
+      if (workerDone && !decoding && !staged.length) fail('moving_speech_frame_unavailable');
+      return;
+    }
     starting = true;
-    await decodeAhead(); check();
-    for (let k = ready.sequence?0:5; k < Math.min(24, ready.plan.timeline.length); k++) if (!layer.hasFrame(k)) fail('moving_speech_frame_unavailable');
     check(); await abortable(beforeStart(), controller.signal); check();
     if(ready.sequence&&renderFrame(bodyFrames.get(0))!==true)fail('moving_speech_render_failed');
     await abortable(audio.play(), controller.signal); check();
     if (audio.paused) fail('moving_speech_audio_paused');
-    // Generation/download and actual playback each need their own bounded budget.
     cancelTimeout(transportTimeout);
-    playbackTimeout = scheduleTimeout(() => stop(Error('moving_speech_timeout')), Math.ceil(playbackDurationMs) + PLAYBACK_GRACE_MS);
+    armPlayback(Math.ceil(playbackDurationMs) + PLAYBACK_GRACE_MS);
+    timings.frames_buffered_at_start = bufferedFrom(firstAudible(), Infinity); timings.stalls = 0; timings.stalled_ms = 0;
     started = true; mark('first_playing_ms'); onStart(exactText); onReceipt({ state: 'start', streamId: speech.id, requestId: speech.requestId,
       evidence: 'media-playing', planSha256: ready.plan.planSha256, reviewStatus: 'pending', timings: { ...timings } });
     tick();
@@ -302,6 +388,7 @@ export async function playMovingSpeech(value, { exactText, dealerId, requestId, 
         // Replenish only the chunk just retained, not the whole plan. Outstanding
         // network credit stays at most 24 without depending on audio playback.
         credit(pending.rutor.length);
+        void decodeAhead().catch(stop);
       }
       return;
     }
@@ -310,10 +397,15 @@ export async function playMovingSpeech(value, { exactText, dealerId, requestId, 
     if (keys(message, ['t', 'code']) && message.t === 'error' && message.code === 'moving_speech_unavailable') fail(message.code);
     if (!ready) {
       ready = await readReady(message, speech);
+      // The rest original loads (or comes from this page's verified copy) while the frame layer is prepared.
+      // A session stopped before it is used (the layer failed, an abort) clears the loaded copy.
+      const restLoad = Promise.resolve().then(() => loadRest(ready.rest, { signal: controller.signal, document: doc }))
+        .then(canvas => { if (controller.signal.aborted) canvas.width = canvas.height = 0; return canvas; });
+      restLoad.catch(() => {});
       const createdLayer = await makeLayer({ plan: ready.plan, document: doc });
       if (controller.signal.aborted) createdLayer.close();
       check(); layer = createdLayer;
-      const loadedRest = await loadRest(ready.rest, { signal: controller.signal, document: doc });
+      const loadedRest = await restLoad;
       if (controller.signal.aborted) loadedRest.width = loadedRest.height = 0;
       check(); restCanvas = loadedRest;
       if(ready.sequence){
@@ -343,7 +435,9 @@ export async function playMovingSpeech(value, { exactText, dealerId, requestId, 
         rutor: message.rutor.map(tag => tag === null ? null : { tagning: tag.tagning, ruta: tag.ruta, rect: [...tag.rect] }) };
     } else if (message.t === 'done' && keys(message, ['t', 'id', 'frames']) && !workerDone
       && message.id === ready.plan.start.id && message.frames === ready.plan.timeline.length && received === message.frames) {
-      workerDone = true; mark('reply_ready_ms'); await maybeStart(); finish();
+      // `done` still closes the reply: its count is the plan's and every frame was received.
+      workerDone = true; mark('reply_ready_ms');
+      await maybeStart(); finish();
     } else fail('invalid_moving_speech_message');
   };
   try {
@@ -375,6 +469,8 @@ export async function playMovingSpeech(value, { exactText, dealerId, requestId, 
     noteFailure(error); throw error;
   } finally {
     terminal = true; cancelTimeout(transportTimeout); cancelTimeout(playbackTimeout); signal?.removeEventListener('abort', abort); controller.abort();
+    // A session stopped during a pause (timeout, abort, new pose) still reports the pause.
+    if (stalled) { stalled = false; stalledMs += now() - stallStartedAt; timings.stalled_ms = Math.round(stalledMs); }
     audio.pause(); audio.muted = true; audio.onended = audio.onerror = null;
     if (frameHandle !== undefined) caf(frameHandle);
     if (socket) {

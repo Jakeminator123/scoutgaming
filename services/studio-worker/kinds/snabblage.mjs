@@ -282,6 +282,8 @@ export function createSnabblageKind(options = {}) {
     // En ny plan görs på standardbanken (eller den bank indata anger); övriga steg på den bank kedjans plan sparade.
     const indata = steg === 'plan' && job.payload.indata ? { ...job.payload.indata, filmbank: job.payload.indata.filmbank ?? STANDARD_FILMBANK } : job.payload.indata;
     const filmbank = steg === 'plan' ? indata?.filmbank ?? STANDARD_FILMBANK : await runner.filmbankFor(namn);
+    // En omgörning bär den bank som Admin prövade klippen mot (utan fältet PAOW); kedjans sparade bank gäller, och en annan nekas.
+    if (steg === 'omgor' && (job.payload.filmbank ?? BANKS.bank) !== filmbank) throw failure('snabblage_filmbank_avviker', `omgörningen gäller filmbanken ${job.payload.filmbank ?? BANKS.bank}, men kedjans plan har ${filmbank}`);
     await runner.require(runner.requirementsFor(steg, send), { journal, env, filmbank });
     if (PAID.has(steg) && !send) await journal.note(`${LABELS[steg]} är betalt: utan send planeras jobben bara (request.json), inget skickas.`);
     const result = await runner.run({ namn, steg, send, indata, val, tvinga, klipp }, { journal, signal, workDir, env, filmbank });

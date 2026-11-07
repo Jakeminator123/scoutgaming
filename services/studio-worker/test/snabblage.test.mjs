@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { STUDIO_JOB_KINDS, SNABBLAGE_STEPS, StudioJobError, validateStudioJobRequest } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
 import { STEG } from '../pipelines/snabblage/lib/planera.mjs';
 import { REQUIREMENTS, createSnabblageKind, defaultRoots } from '../kinds/snabblage.mjs';
@@ -188,6 +189,56 @@ test('omgor redoes named clips of an existing dealer: only omgor takes klipp, th
   // aleph2-källa 2 s, så de skickas som 49 rutor = 2,04 s à 28 credits/s: högst 58, förväntat 56; snabb-omgor.test.mjs).
   const rows = omgorKostnad({ klipp: ['grundloop', 'pos5', 'pos6'], kandidater: 2, rutor: { pos5: 39, pos6: 39 } });
   assert.deepEqual(rows.map(r => [r.klipp, r.ovre, r.forvantat]), [['grundloop', 200, 200], ['pos5', 58, 56], ['pos6', 58, 56]]);
+});
+
+// Hela blocket (Empa 2026-11-07): block:block_01 … block:block_05 i kontraktet, i workern och på /skapa/snabb (facken under
+// Giv och kort), till blockets pris (kostnad.mjs BLOCK); samma pris och namn på sidan som i workern.
+test('omgor takes a whole block (block:block_03) in the contract, the worker and the page, at the block price', async () => {
+  const { OMGOR_KLIPP, omgorKostnad } = await import('../pipelines/snabblage/lib/dealer.mjs');
+  const { BLOCK } = await import('../pipelines/snabblage/lib/kostnad.mjs');
+  const sida = await import('../../../packages/studio-registry/server/snabb-omgor.mjs');
+  const payload = { namn: 'empa', steg: 'omgor', send: true, klipp: ['block:block_03'] };
+  assert.deepEqual(validateStudioJobRequest({ kind: 'snabblage', payload }).payload, { ...payload, val: {}, tvinga: [] });
+  for (const klipp of [['block:block_06'], ['block:03'], ['block_03'], ['block:block_03', 'block:block_03']]) {
+    assert.throws(() => validateStudioJobRequest({ kind: 'snabblage', payload: { ...payload, klipp } }), code('studio_job_invalid'), JSON.stringify(klipp));
+  }
+  for (const nr of [1, 2, 3, 4, 5]) {
+    const k = `block:block_0${nr}`, b = BLOCK.find(x => x.block === `block_0${nr}`);
+    assert.ok(OMGOR_KLIPP.test(k) && sida.OMGOR_KLIPP.test(k), k);
+    assert.deepEqual(omgorKostnad({ klipp: [k], kandidater: 2 }).map(r => [r.modell, r.ovre, r.forvantat]), [['aleph2', b.ovre, b.forvantat]], k);
+    assert.deepEqual([sida.omgorKostnad([k]).hogst, sida.omgorKostnad([k]).forvantat], [b.ovre, b.forvantat], `sidans pris för ${k}`);
+    assert.deepEqual(sida.OMGOR_FACK.filter(row => row.klipp === k).map(row => row.grupp), ['giv'], k);
+  }
+  assert.equal(sida.omgorRubrik('block:block_03'), 'Hela blocket 3: giv till plats 5–6');
+  assert.equal(sida.omgorRubrik('block:block_05'), 'Hela blocket 5: dolt kort och vändning');
+  assert.deepEqual(sida.omgorKlipp(['block:block_03']), ['block:block_03']);
+  assert.equal(sida.omgorKlipp(['block:block_09']), null);
+  // Empa: hela block_03 högst 215 credits, förväntat 196 (som block_03 kostade i dealersteget).
+  assert.deepEqual(sida.omgorKostnad(['block:block_03']).rader.map(r => [r.rubrik, r.hogst, r.forvantat]), [['Hela blocket 3: giv till plats 5–6', 215, 196]]);
+  // En tabell: workerns BLOCK är den delade SNABB_BLOCK (pris), och omgörningens klipp är en definition.
+  assert.deepEqual(BLOCK, sida.SNABB_BLOCK.map(({ block, ovre, forvantat }) => ({ block, ovre, forvantat })));
+  assert.equal(OMGOR_KLIPP, sida.OMGOR_KLIPP);
+  // Ett helt block och ett av dess egna klipp nekas redan i kontraktet (och på sidan), inte först vid planeringen.
+  for (const klipp of [['block:block_03', 'pos5'], ['pos6-v', 'block:block_03'], ['block:block_05', 'flip'], ['block:block_01', 'vila_till_redo']]) {
+    assert.equal(sida.omgorKlipp(klipp), null, JSON.stringify(klipp));
+    assert.ok(sida.omgorBlockKrock(klipp).length, JSON.stringify(klipp));
+    assert.throws(() => validateStudioJobRequest({ kind: 'snabblage', payload: { ...payload, klipp } }), code('studio_job_invalid'), JSON.stringify(klipp));
+  }
+  // Ett block med ett klipp ur ett annat block går ihop.
+  assert.deepEqual(validateStudioJobRequest({ kind: 'snabblage', payload: { ...payload, klipp: ['block:block_03', 'pos7', 'grundloop'] } }).payload.klipp, ['block:block_03', 'pos7', 'grundloop']);
+  assert.deepEqual(sida.omgorBlockKrock(['block:block_03', 'pos7']), []);
+  // Varje omgörbart blockklipp hör till precis ett block, och tabellen täcker alla.
+  const blockklipp = ['pos1', 'pos2', 'pos3', 'pos4', 'pos5', 'pos6', 'pos7', 'posdealer'].flatMap(p => ['', '-i', '-v', '-iv'].map(s => `${p}${s}`)).concat(['hole', 'hole-i', 'flip', 'vila_till_redo', 'redo_till_vila']);
+  assert.deepEqual(sida.SNABB_BLOCK.flatMap(b => b.klipp).sort(), blockklipp.sort());
+});
+
+// Bordsstandarden är ett bord (Samling 7): steget bord har en rad, utan alternativ, ur registret.
+test('the table step offers the one table standard of the film bank, without alternatives', async () => {
+  const { standardbord } = await import('../pipelines/snabblage/lib/bord.mjs');
+  const rader = await standardbord({ roots: { repo: fileURLToPath(new URL('../../../', import.meta.url)) } });
+  assert.equal(rader.length, 1);
+  assert.deepEqual(Object.keys(rader[0]).sort(), ['label', 'sha256']);
+  assert.match(rader[0].sha256, /^[a-f0-9]{64}$/);
 });
 
 test('the dealer plan makes the grundloop like the gestures, plans up to six reference images for the gate, and the dealer step costs 2 770 at most with till and från bord and the speaking body', async () => {

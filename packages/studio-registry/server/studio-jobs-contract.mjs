@@ -1,12 +1,15 @@
 // Studio-jobb: kontraktet som Studio-API:t (apps/studio/lib/studio-jobs-api.mjs) och workern
 // (services/studio-worker) delar. Kön är tabellerna croupier_studio.studio_jobs och
 // studio_job_cancellations (migrering 025); journal och artefakter ligger i privat Blob under
-// croupier/jobs/<id>/. Inget I/O och inga importer här, så att workerns image bara kopierar filen.
+// croupier/jobs/<id>/. Inget I/O här, och den enda importen är grannfilen snabb-omgor.mjs (omgörningens klipp, också utan
+// I/O och importer), som workerns image kopierar med hela packages/studio-registry/server/.
 //
 // Blob-nycklarna under croupier/jobs/ är arbetsmaterial, aldrig produktens material:
 // validatePrivateMedia (private-media-contract.mjs) godtar bara croupier/media/ och de äldre
 // videos/zones-vägarna, så Studio och spelmotorn kan varken publicera, spela upp eller radera dem
 // som media. Ett jobb som ska bli material laddas upp i Admin som allt annat.
+
+import { omgorFilmbank, omgorKlipp } from './snabb-omgor.mjs';
 
 export class StudioJobError extends Error {
   constructor(code, statusCode = 400, detail = null) {
@@ -95,7 +98,7 @@ export const STUDIO_JOB_KINDS = Object.freeze({
     timeoutSeconds: 4 * 3600,
     paid: true,
     validate(payload) {
-      if (!exactKeys(payload, ['namn', 'steg'], ['send', 'indata', 'val', 'tvinga', 'klipp'])) invalid('Snabbläget tar namn, steg och valfria send, indata, val, tvinga och klipp.');
+      if (!exactKeys(payload, ['namn', 'steg'], ['send', 'indata', 'val', 'tvinga', 'klipp', 'filmbank'])) invalid('Snabbläget tar namn, steg och valfria send, indata, val, tvinga, klipp och filmbank.');
       if (typeof payload.namn !== 'string' || !/^[a-z][a-z0-9-]{1,38}$/.test(payload.namn)) invalid('namn ska vara gemener, siffror och bindestreck (2–39 tecken).');
       if (!SNABBLAGE_STEPS.includes(payload.steg)) invalid(`steg ska vara ett av ${SNABBLAGE_STEPS.join(', ')}.`);
       if (payload.send !== undefined && typeof payload.send !== 'boolean') invalid('send ska vara sant eller falskt.');
@@ -115,10 +118,14 @@ export const STUDIO_JOB_KINDS = Object.freeze({
       // omgor gör om enskilda klipp för en dealer som redan finns (grundloopen, ett blockklipp, till och från bord eller en
       // vilovariant, som också kan vara ny), och bara dit hör klipp.
       if ((payload.steg === 'omgor') !== (payload.klipp !== undefined)) invalid('klipp hör till steget omgor, och omgor kräver klipp.');
+      // filmbank: kedjans filmbank (Standard 2, astrid2) för omgörningen, så att blockens innehåll prövas mot rätt bank;
+      // utan fältet PAOW (en kedja från före Standard 2). Workern prövar mot kedjans sparade bank och nekar en annan.
+      if (payload.filmbank !== undefined && (payload.steg !== 'omgor' || !omgorFilmbank(payload.filmbank) || payload.filmbank === 'paow')) invalid('filmbank hör till steget omgor och är astrid2 (utan fältet: paow).');
       if (payload.klipp !== undefined) {
-        if (!Array.isArray(payload.klipp) || payload.klipp.length < 1 || payload.klipp.length > 8 || new Set(payload.klipp).size !== payload.klipp.length
-          || payload.klipp.some(value => typeof value !== 'string' || !SNABBLAGE_KLIPP.test(value))) invalid('klipp ska vara 1–8 olika av grundloop, tillbord, pos1–pos7 och posdealer (med -i, -v eller -iv), hole, hole-i, flip, vila_till_redo, redo_till_vila och beteende:<blinkar, kliar-huvud, blick, nickar eller ler>.');
+        // snabb-omgor.mjs omgorKlipp: 1–8 olika kända klipp, och inget helt block tillsammans med ett av dess egna klipp.
+        if (!omgorKlipp(payload.klipp, { filmbank: payload.filmbank ?? 'paow' })) invalid('klipp ska vara 1–8 olika av grundloop, tillbord, pos1–pos7 och posdealer (med -i, -v eller -iv), hole, hole-i, flip, vila_till_redo, redo_till_vila, beteende:<blinkar, kliar-huvud, blick, nickar eller ler> och block:block_01–block:block_05, och ett helt block inte tillsammans med ett av dess egna klipp.');
         result.klipp = [...payload.klipp];
+        if (payload.filmbank !== undefined) result.filmbank = payload.filmbank;
       }
       return result;
     },
@@ -200,9 +207,6 @@ const snabbFoto = value => exactKeys(value, ['jobb', 'sha256', 'size', 'typ']) &
 
 /** Snabblägets steg i ordning (biblioteket: pipelines/snabblage/lib/planera.mjs STEG, utom publicera, och omgor). */
 export const SNABBLAGE_STEPS = Object.freeze(['plan', 'status', 'portratt', 'bakgrund', 'bord', 'stol', 'dealer', 'omgor', 'placering', 'scen', 'entre', 'loopar', 'lobbymedia', 'paket']);
-/** Klippen som steget omgor tar (pipelines/snabblage/lib/dealer.mjs OMGOR_KLIPP och server/snabb-omgor.mjs OMGOR_KLIPP);
- *  beteende:<namn> gör om eller lägger till en vilovariant. */
-const SNABBLAGE_KLIPP = /^(grundloop|tillbord|(pos[1-7]|posdealer)(-(i|v|iv))?|hole|hole-i|flip|vila_till_redo|redo_till_vila|beteende:(blinkar|kliar-huvud|blick|nickar|ler))$/;
 const SNABBLAGE_FORCE = Object.freeze(['nyckelprov', 'inramning', 'block', 'df-omstart', 'klippkontroll']);
 const SNABBLAGE_CANDIDATES = Object.freeze(['portratt', 'bakgrund', 'stol', 'entre', 'loop', 'beteende']);
 // Beskrivningarna på svenska (och valfri engelsk prompt). Foto och färdiga filer (CLI:ts --foto,

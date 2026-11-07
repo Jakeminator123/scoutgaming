@@ -1,5 +1,7 @@
 // Priser i Runway-credits (1 credit = 0,01 USD). Samma tal som videostudions recipes.mjs och Dealer Factorys config.py,
 // och "förväntat" är vad Runway faktiskt debiterade för Vera/Orbit 2026-11-05 (JOURNAL.md, robot/JOURNAL.md).
+import { SNABB_BLOCK, SNABB_BLOCK_STANDARD_2 } from '../../../../../packages/studio-registry/server/snabb-omgor.mjs';
+
 export const USD_PER_CREDIT = 0.01;
 
 export const PRIS = Object.freeze({
@@ -12,15 +14,13 @@ export const PRIS = Object.freeze({
 
 export const aleph2 = sekunder => ({ ovre: Math.ceil(sekunder * 28), forvantat: Math.floor(sekunder) * 28 });
 
+// Blockens pris per filmbank ur den delade tabellen i packages/studio-registry/server/snabb-omgor.mjs (SNABB_BLOCKBANKER),
+// som sidans omgörning också räknar med: en tabell per bank, och kedjans bank väljer.
 // PAOW-bankens fem block (bank/paow-v1/plan.json) och uppmätt debitering (palma-man, Vera, robot).
-export const BLOCK = Object.freeze([
-  { block: 'block_01', ovre: 277, forvantat: 252 }, { block: 'block_02', ovre: 229, forvantat: 224 }, { block: 'block_03', ovre: 215, forvantat: 196 },
-  { block: 'block_04', ovre: 219, forvantat: 196 }, { block: 'block_05', ovre: 182, forvantat: 168 },
-].map(Object.freeze));
+export const BLOCK = Object.freeze(SNABB_BLOCK.map(({ block, ovre, forvantat }) => Object.freeze({ block, ovre, forvantat })));
 // Standard 2 (bank/astrid2-v1/plan.json, 2026-11-07): Astrids -iu-tagningar, 160, 174, 174, 174 och 189 rutor. Inte debiterat
 // ännu, så förväntat är prislistans (hela sekunder nedåt, som Runway debiterade PAOW-blocken).
-const ASTRID2_RUTOR = [['block_01', 160], ['block_02', 174], ['block_03', 174], ['block_04', 174], ['block_05', 189]];
-export const BLOCK_ASTRID2 = Object.freeze(ASTRID2_RUTOR.map(([block, rutor]) => Object.freeze({ block, rutor, ...aleph2(rutor / 24) })));
+export const BLOCK_ASTRID2 = Object.freeze(SNABB_BLOCK_STANDARD_2.map(({ block, rutor, ovre, forvantat }) => Object.freeze({ block, rutor, ovre, forvantat })));
 
 /**
  * Filmbankerna som Dealer Factory gör dealrar ur, per namn i Blob (croupier/bank/<bank>/) och kedjans indata (filmbank).

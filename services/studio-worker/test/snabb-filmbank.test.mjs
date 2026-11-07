@@ -69,3 +69,44 @@ test('the dealer step refuses before anything is sent when the fetched bank or t
   await writeFile(join(out, 'state.json'), JSON.stringify({ bankId: 'astrid2-motion-reference-v1', blocks: {} }));
   assert.equal((await kedjansFilmbank(ctx, F, ny)).bank, 'astrid2');
 });
+
+test('omgörningen följer kedjans filmbank: blockens innehåll och pris är bankens, i kontraktet, på sidan och i workern', async () => {
+  const sida = await import('../../../packages/studio-registry/server/snabb-omgor.mjs');
+  const { validateStudioJobRequest } = await import('../../../packages/studio-registry/server/studio-jobs-contract.mjs');
+  const { omgorKostnad } = await import('../pipelines/snabblage/lib/dealer.mjs');
+  // En tabell per bank i snabb-omgor.mjs; workerns block är samma tal.
+  assert.deepEqual(BLOCK_ASTRID2.map(({ block, ovre, forvantat }) => ({ block, ovre, forvantat })), sida.SNABB_BLOCK_STANDARD_2.map(({ block, ovre, forvantat }) => ({ block, ovre, forvantat })));
+  assert.equal(FILMBANKER.astrid2.block, BLOCK_ASTRID2); assert.equal(sida.SNABB_BLOCKBANKER.paow, sida.SNABB_BLOCK);
+  const blockklipp = ['pos1', 'pos2', 'pos3', 'pos4', 'pos5', 'pos6', 'pos7', 'posdealer'].flatMap(p => ['', '-i', '-v', '-iv'].map(s => `${p}${s}`)).concat(['hole', 'hole-i', 'flip', 'vila_till_redo', 'redo_till_vila']);
+  assert.deepEqual(sida.SNABB_BLOCK_STANDARD_2.flatMap(b => b.klipp).sort(), blockklipp.sort(), 'varje blockklipp hör till precis ett block i Standard 2');
+  // Standard 2:s block_02 är pos2–3 (PAOW:s pos3–4): pos4 krockar bara i PAOW.
+  assert.deepEqual(sida.omgorBlockKrock(['block:block_02', 'pos4'], 'astrid2'), []);
+  assert.ok(sida.omgorBlockKrock(['block:block_02', 'pos4']).length);
+  assert.deepEqual(sida.omgorKlipp(['block:block_02', 'pos4'], { filmbank: 'astrid2' }), ['block:block_02', 'pos4']);
+  assert.equal(sida.omgorKlipp(['block:block_05', 'posdealer'], { filmbank: 'astrid2' }), null);
+  assert.equal(sida.omgorKlipp(['pos1'], { filmbank: 'okand' }), null);
+  assert.equal(sida.omgorRubrik('block:block_05', 'astrid2'), 'Hela blocket 5: dolt kort, vändning och giv till dealern');
+  assert.equal(sida.omgorFack('astrid2').find(row => row.klipp === 'block:block_02').rubrik, 'Hela blocket 2: giv till plats 2–3');
+  assert.equal(sida.OMGOR_FACK.find(row => row.klipp === 'block:block_02').rubrik, 'Hela blocket 2: giv till plats 3–4');
+  // Priset: hela block_05 högst 221 (189 rutor) på Standard 2, 182 på PAOW; ett -iv-klipp 87 rutor = 102 mot PAOW:s 81 = 95.
+  assert.deepEqual([sida.omgorKostnad(['block:block_05'], { filmbank: 'astrid2' }).hogst, sida.omgorKostnad(['block:block_05']).hogst], [221, 182]);
+  assert.deepEqual([sida.omgorKostnad(['pos1-iv'], { filmbank: 'astrid2' }).hogst, sida.omgorKostnad(['pos1-iv']).hogst], [102, 95]);
+  assert.deepEqual(omgorKostnad({ klipp: ['block:block_05'], kandidater: 2, block: FILMBANKER.astrid2.block }).map(r => [r.ovre, r.forvantat]), [[221, 196]]);
+  // Kontraktet: omgörningen bär kedjans bank (bara astrid2; utan fältet PAOW) och prövar blocken mot den.
+  const payload = { namn: 'ny-dealer', steg: 'omgor', send: true, klipp: ['block:block_02', 'pos4'] };
+  assert.throws(() => validateStudioJobRequest({ kind: 'snabblage', payload }), error => error?.code === 'studio_job_invalid');
+  assert.deepEqual(validateStudioJobRequest({ kind: 'snabblage', payload: { ...payload, filmbank: 'astrid2' } }).payload.filmbank, 'astrid2');
+  for (const bad of [{ ...payload, filmbank: 'paow' }, { ...payload, filmbank: 'okand' }, { namn: 'ny-dealer', steg: 'dealer', filmbank: 'astrid2' }])
+    assert.throws(() => validateStudioJobRequest({ kind: 'snabblage', payload: bad }), error => error?.code === 'studio_job_invalid', JSON.stringify(bad));
+});
+
+test('the worker refuses an omgörning whose film bank is not the chain\'s saved bank, before anything runs', async () => {
+  const { createSnabblageKind, defaultRoots } = await import('../kinds/snabblage.mjs');
+  const state = await mkdtemp(join(tmpdir(), 'snabb-filmbank-omgor-'));
+  await mkdir(join(state, 'anna', 'snabblage'), { recursive: true });
+  await writeFile(join(state, 'anna', 'snabblage', 'indata.json'), JSON.stringify({ namn: 'anna', filmbank: 'astrid2' }));
+  const kind = createSnabblageKind({ roots: defaultRoots({ state }), checks: {}, bank: { hydrate: async () => { throw new Error('inget hämtas'); } } });
+  const journal = { step: async (_id, _label, fn) => fn(), note: async () => {}, artifact: async () => {} };
+  await assert.rejects(kind({ job: { payload: { namn: 'anna', steg: 'omgor', send: true, klipp: ['block:block_02'] } }, journal, signal: new AbortController().signal, workDir: state }),
+    error => error.code === 'snabblage_filmbank_avviker');
+});

@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { BORDSKANT_TOLERANS, FILMBANK_BORDSKANT, KORRIGERING_TAK, REFERENS_FORSOK, SKALA_GRANS, SKO_TOLERANS, bedomInramning, bankensRelingsrad, cropUttryck, filmbankensLage, inramningAv, matBild, placeringMedRest, ramForRest, ramIdentitetSkal, relingAv, relingsKorrigering, skalaMot } from '../pipelines/snabblage/lib/inramning.mjs';
+import { BORDSKANT_TOLERANS, FILMBANK_BORDSKANT, KORRIGERING_TAK, REFERENS_FORSOK, SKALA_GRANS, SKO_TOLERANS, bedomInramning, bankensRelingsrad, cropUttryck, filmbankensLage, fyllReling, inramningAv, matBild, placeringMedRest, ramForRest, ramIdentitetSkal, relingAv, relingsKorrigering, skalaMot } from '../pipelines/snabblage/lib/inramning.mjs';
 import { _intern as dealerIntern } from '../pipelines/snabblage/lib/dealer.mjs';
 import { leveransRam } from '../pipelines/snabblage/lib/leverans.mjs';
 import { measureFrame } from '../../../packages/presentation/contracts/clip-fit-measure.mjs';
@@ -55,6 +55,14 @@ test('inramningen mäts med spelets mätning: relingen, skon och vandringen mot 
   assert.equal(vandrar.godkand, false); assert.ok(vandrar.fel.some(text => /vandrar/.test(text)));
   // Skon ligger 30 px fel fast relingen stämmer: underkänt.
   assert.equal(bedomInramning([inramningAv(pose({ sko: 798 }))], bank).godkand, false);
+  // Ett givklipp (omgor): skon prövas bara i ändarna, där dealern sitter i VILA eller REDO. Mitt i given läses ärmen vid skon
+  // som skons ände (Empas godkända pos7: 797/861/796 mot 794 ± 16).
+  const mitt = { sko: { y: 861 } }, ande = sko => ({ bordskant: bank.bordskant, sko: { y: sko } });
+  const pos7 = [{ ruta: 0, ...ande(797) }, { ruta: 19, ...ande(861), ...mitt }, { ruta: 38, ...ande(796) }];
+  const empaBank = { bordskant: bank.bordskant, sko: { y: 794 } };
+  assert.equal(bedomInramning(pos7, empaBank).godkand, false);
+  assert.equal(bedomInramning(pos7, empaBank, { skoBaraAndar: true }).godkand, true);
+  assert.match(bedomInramning([{ ruta: 0, ...ande(815) }, ...pos7.slice(1)], empaBank, { skoBaraAndar: true }).fel.join('; '), /skons ände 815\/796 mot filmbankens 794 ± 16/);
   // Filmbankens läge ur bankens VILA-bild, och FILMBANK_BORDSKANT när bilden saknas.
   const ctx = ctxFor(dir);
   assert.deepEqual((await filmbankensLage(ctx)).bordskant, FILMBANK_BORDSKANT);
@@ -280,6 +288,33 @@ test('korrigeringens ffmpeg-uttryck: förskjutningen per ruta som steg, och skal
   assert.equal(skalaMot([vila, redo], [redo]).skala, 1);
   assert.equal(skalaMot([], [skala(1)]), null);
   assert.equal(skalaMot([vila], [null]), null);
+  // Hjässa→reling räknas också (den större avvikelsen): Empas block_03 ruta 59 (REDO, huvudet vridet mot skon) ger spelets
+  // median 0,991 mot REDO (hjässa→reling 0,949, huvudbredden 1,063, huvudhöjden 0,991), men dealern når 32 px högre över
+  // bordet än i REDO (626 mot 594). Utan reling i rutan räknas spelets median ensam.
+  const empaVila = { crownToRail: 595, headWidth: 205, headHeight: 202 }, empaRedo = { crownToRail: 594, headWidth: 201, headHeight: 210 };
+  const r59 = skalaMot([empaVila, empaRedo], [{ crownToRail: 626, headWidth: 189, headHeight: 212 }]);
+  assert.ok(r59.avvikelse > 0.045 && r59.hjassaReling < 0.952, JSON.stringify(r59));
+  const utanReling = skalaMot([empaVila, empaRedo], [{ crownToRail: null, headWidth: 189, headHeight: 212 }]);
+  assert.ok(utanReling.avvikelse < 0.025 && !('hjassaReling' in utanReling), JSON.stringify(utanReling));
+  // Filmbankens PAOW i REDO (block_03 ruta 59) mot VILA.png och REDO (block_01 ruta 60): 1,000.
+  const paow = skalaMot([{ crownToRail: 585, headWidth: 217.8, headHeight: 256 }, { crownToRail: 583, headWidth: 215, headHeight: 246 }], [{ crownToRail: 583, headWidth: 215, headHeight: 245 }]);
+  assert.ok(paow.avvikelse <= 0.005, JSON.stringify(paow));
+});
+
+test('en mätpunkt utan bordskant mellan två mätta fylls, och korrigeringen nekar den inte längre', () => {
+  const rel = ys => ys.map((y, i) => ({ ruta: i * 4, y }));
+  // Empas omgjorda pos6-iv: ruta 12 utan band, 738 i ruta 8 och 16.
+  const a = fyllReling(rel([739, 738, 738, null, 738]));
+  assert.deepEqual(a.fyllda, [12]); assert.deepEqual(a.saknas, []); assert.deepEqual(a.reling[3], { ruta: 12, y: 738, fylld: true });
+  // Mellan två olika grannar interpoleras raden; två i rad, en ände och grannar längre isär än toleransen fylls inte.
+  assert.equal(fyllReling(rel([740, null, 744])).reling[1].y, 742);
+  assert.deepEqual(fyllReling(rel([738, null, null, 738])).saknas, [4, 8]);
+  assert.deepEqual(fyllReling(rel([null, 738])).saknas, [0]);
+  assert.deepEqual(fyllReling(rel([738, null, 750])).saknas, [4]);
+  // Korrigeringen: ett hål mitt i en förskjutning på 9 px flyttas som resten, ett hål i änden nekas som förut.
+  const nio = relingsKorrigering(rel([749, 749, null, 749, 749]), 740, 17);
+  assert.equal(nio.atgard, 'flytta'); assert.deepEqual([...new Set(nio.ty)], [-9]);
+  assert.match(relingsKorrigering(rel([749, 749, null]), 740, 9).orsak, /ingen bordskant i ruta 8/);
 });
 
 test('passningen efter korrigeringen: ett klipp som låg 9 px fel mäts som identitet mot grundloopen, samma referens för hela serien', { skip: spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status !== 0 && 'ffmpeg saknas', timeout: 180_000 }, async () => {

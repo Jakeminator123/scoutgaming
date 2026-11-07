@@ -250,8 +250,20 @@ test('ett klipp i taget: utan send bara kostnaden, med send omgörningen och sed
   const before = f.rows.size;
   const priced = await f.call('POST', `/${kedja}/omgor`, { klipp: ['pos1-iv', 'pos5', 'grundloop', 'tillbord', 'beteende:nickar'] });
   assert.equal(priced.status, 200, JSON.stringify(priced.body));
-  assert.deepEqual(priced.body.kostnad.rader.map(row => [row.klipp, row.hogst]), [['pos1-iv', 102], ['pos5', 58], ['grundloop', 200], ['tillbord', 200], ['beteende:nickar', 100]]);
-  assert.equal(priced.body.kostnad.hogst, 660, 'pos1-iv priced at the longer bank: Standard 2, 87 frames');
+  assert.deepEqual(priced.body.kostnad.rader.map(row => [row.klipp, row.hogst]), [['pos1-iv', 95], ['pos5', 58], ['grundloop', 200], ['tillbord', 200], ['beteende:nickar', 100]]);
+  assert.equal(priced.body.kostnad.hogst, 653);
+  assert.equal(shown.filmbank, 'paow', 'a plan from before Standard 2 has no filmbank: PAOW');
+  // En kedja på Standard 2 (planens filmbank astrid2): blockens innehåll, rubriker och pris är den bankens, och omgörningen bär banken.
+  f.planFile(kedja, planValue({ filmbank: 'astrid2' }));
+  const s2 = (await f.call('GET', `/${kedja}`)).body.kedja;
+  assert.equal(s2.filmbank, 'astrid2');
+  assert.equal(s2.omgorFack.find(row => row.klipp === 'block:block_02').rubrik, 'Hela blocket 2: giv till plats 2–3');
+  const s2pris = await f.call('POST', `/${kedja}/omgor`, { klipp: ['pos1-iv', 'block:block_02', 'pos4'] });
+  assert.equal(s2pris.status, 200, JSON.stringify(s2pris.body));
+  assert.deepEqual(s2pris.body.kostnad.rader.map(row => [row.klipp, row.hogst]), [['pos1-iv', 102], ['block:block_02', 203], ['pos4', 58]]);
+  assert.equal((await f.call('POST', `/${kedja}/omgor`, { klipp: ['block:block_02', 'pos3'] })).body.error, 'snabb_omgor_ogiltig', 'pos3 ingår i Standard 2:s block_02');
+  f.planFile(kedja, planValue());
+  assert.equal((await f.call('POST', `/${kedja}/omgor`, { klipp: ['block:block_02', 'pos4'] })).body.error, 'snabb_omgor_ogiltig', 'pos4 ingår i PAOW:s block_02');
   assert.equal(f.rows.size, before);
   // send true: omgörningen (snabblaget, betald) först, klippkartan väntar på den, importen på klippkartan.
   const queued = await f.call('POST', `/${kedja}/omgor`, { klipp: ['pos5'], send: true });

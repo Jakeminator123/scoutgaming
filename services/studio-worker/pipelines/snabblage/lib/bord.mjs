@@ -2,9 +2,10 @@
 // registeredTableStandard för standardbanken), aldrig ett eget bord och aldrig Runway. Registret pekar ut bordets bild med
 // exakt sha256; hur bilden placeras för banken står i bildens eget V3-manifest (placements, tablePlacementFor), som
 // steget placering läser. Bilden och manifestet hämtas ur materialbanken (roots.material, snabblage-material i Blob):
-// den fil vars bytes har standardens sha256 och som har ett manifest med en placering för banken. Ett av standardens
-// alternativ används bara med --bord-fil (indata.bordFil) och samma krav. Saknas bilden stannar steget (gratis) med
-// besked om vilken fil som ska läggas i materialbanken.
+// den fil vars bytes har standardens sha256 och som har ett manifest med en placering för banken. Bordsstandarden är ett
+// bord (Jakob 7 nov 2026: bord A, inga alternativ; registret och validateTableStandard nekar alternativ). --bord-fil
+// (indata.bordFil) pekar ut samma bild direkt och prövas med samma krav. Saknas bilden stannar steget (gratis) med besked
+// om vilken fil som ska läggas i materialbanken.
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -25,11 +26,11 @@ function bilder(dir, djup = 4) {
     : /\.(png|webp)$/i.test(entry.name) ? [join(dir, entry.name)] : []));
 }
 
-/** Registrets standard för banken: [{sha256, label, alternativ}] (standarden först), eller []. */
+/** Registrets standard för banken: [{sha256, label}] (ett bord), eller []. */
 export async function standardbord(ctx) {
   const { registeredTableStandard } = await import(pathToFileURL(join(ctx.roots.repo, 'packages', 'presentation', 'contracts', 'filmed-profiles', 'registry.mjs')).href);
   const s = registeredTableStandard(FILMBANK);
-  return s ? [{ sha256: s.tableSha256, label: s.label, alternativ: false }, ...(s.alternatives ?? []).map(row => ({ sha256: row.tableSha256, label: row.label, alternativ: true }))] : [];
+  return s ? [{ sha256: s.tableSha256, label: s.label }] : [];
 }
 
 /** Bilden och manifestet för en rad: filen med exakt de bytes och ett manifest med placering för banken, eller null. */
@@ -53,7 +54,7 @@ export async function bord(ctx, { plan }) {
   if (ind.bordFil) {
     if (!existsSync(ind.bordFil)) throw new Error(`bord: ${ind.bordFil} finns inte`);
     const sha = sha256File(ind.bordFil), rad = rader.find(row => row.sha256 === sha);
-    if (!rad) throw new Error(`bord: --bord-fil ${ind.bordFil} är inte filmbankens Standardbord eller ett av dess alternativ (sha256 ${sha.slice(0, 12)})`);
+    if (!rad) throw new Error(`bord: --bord-fil ${ind.bordFil} är inte filmbankens Standardbord (sha256 ${sha.slice(0, 12)})`);
     val = await hitta(ctx, rad, [ind.bordFil]);
     if (!val) throw new Error(`bord: --bord-fil ${ind.bordFil} saknar ett V3-manifest (<fil>.v3.json) med placering för ${FILMBANK}`);
     val.rad = rad;
@@ -73,5 +74,5 @@ export async function bord(ctx, { plan }) {
   await writeJson(join(L.bord, 'val.json'), { kalla: val.fil, standard: val.rad, sha256: val.manifest.sha256, assetVersion: val.manifest.assetVersion, filmBank: FILMBANK,
     geometri: 'bildens V3-manifest (placements för filmbanken); steget placering läser placeringen därifrån' });
   ctx.log(`bord: ${val.rad.label} (${val.manifest.assetVersion})`);
-  return setStep(ctx, 'bord', { status: 'klar', sha256: val.manifest.sha256, kalla: val.fil, standard: val.rad.label, alternativ: val.rad.alternativ });
+  return setStep(ctx, 'bord', { status: 'klar', sha256: val.manifest.sha256, kalla: val.fil, standard: val.rad.label });
 }

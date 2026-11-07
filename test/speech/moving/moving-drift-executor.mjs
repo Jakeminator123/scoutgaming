@@ -348,3 +348,52 @@ test('failure telemetry is captured before cleanup but emitted only after the in
     await executor.close();
   }
 });
+
+
+test('observation interval stays within 10-12 s and fits scheduled reads into the API share',async()=>{
+  const {movingDriftObservationIntervalMs:interval,MOVING_DRIFT_MAX_INTERVAL_MS}=await import('../../../services/game/speech/moving/moving-drift-executor.mjs');
+  const {MOVING_RUNPOD_OBSERVATION_BUDGET_PER_MINUTE:share}=await import('../../../services/game/speech/moving/moving-speech-runpod.mjs');
+  assert.equal(MOVING_DRIFT_MAX_INTERVAL_MS,12000,'15 s admission freshness minus a slow read');
+  for(const [api,profiles,reads,expected] of [['v2',1,1,10000],['v2',6,1,10000],['v2',7,1,11000],['v2',8,1,12000],['v2',20,1,12000],
+    ['v1',1,2,10000],['v1',2,2,12000],['v1',8,2,12000]]){
+    const ms=interval({profiles,readsPerObservation:reads,api});
+    assert.equal(ms,expected,`${api}: ${profiles} profiles x ${reads}`);
+    if(ms<12000)assert.ok(profiles*reads*60000/ms<=share[api]);
+  }
+  assert.equal(8*60000/12000,share.v2,'eight v2 profiles every 12 s use exactly the 40 a minute share');
+  assert.equal(interval(),10000);assert.equal(interval({profiles:0,readsPerObservation:'x',api:'v9'}),10000);
+  for(const intervalMs of [999,12001,15000,1.5])assert.throws(()=>fixture({intervalMs}),rejects('drift_invalid_configuration'));
+  assert.doesNotThrow(()=>fixture({intervalMs:12000}));
+});
+
+test('an admission refreshes stale evidence at most once per profile and 15 s window, shared, busy when refused, never in Off',async()=>{
+  const {createMovingDriftRuntime}=await import('../../../services/game/speech/moving/moving-drift-executor.mjs');
+  const {driftError}=await import('../../../packages/presentation/contracts/moving-drift/moving-drift.mjs');
+  let time=1800000000000,row=null,mode='ok',sessionOptions;const priorities=[];
+  const store={transact(work){const next=work(structuredClone(row),time);row=structuredClone(next.state);return Promise.resolve(structuredClone(next.value));}};
+  const observer={async observe({priority}={}){priorities.push(priority);await new Promise(resolve=>setImmediate(resolve));
+    if(mode==='busy')throw driftError('drift_busy',503);if(mode==='fail')throw driftError('drift_observation_unverified',503);
+    return {observedAtMs:time,workers:[],busyJobs:0,queuedJobs:0,workersMin:0,workersMax:1};}};
+  const runtime=await createMovingDriftRuntime({pool:{},scope:{environment:'isolated-drift',workspaceId:'qa'},now:()=>time,
+    configuration:{profiles:[profile]},dealerId:'dragan',endpointId:profile.endpointId,releaseDigest:profile.releaseDigest,bankHash:profile.bankHash,
+    provider:{release(){},workerState(){},readsPerObservation:1,controlApi:'v2'},journalFactory:async()=>({listMovingSessions:async()=>[]}),
+    sessionFactory:args=>{sessionOptions=args;return {async reconcile(){return {recovered:[],unresolved:[]};}};},
+    observerFactory:()=>observer,storeFactory:()=>store});
+  const pin=()=>sessionOptions.driftControl.pin({endpointId:profile.endpointId});
+  await runtime.tick();await runtime.controller.command(saving(await runtime.controller.status()));await runtime.tick();
+  assert.deepEqual(priorities,['scheduled','scheduled']);assert.ok(await pin());assert.equal(priorities.length,2,'fresh evidence is reused');
+  time+=16000;
+  const [a,b]=await Promise.all([pin(),pin()]);assert.ok(a&&b);
+  assert.deepEqual(priorities.slice(2),['demand'],'concurrent admissions share one on-demand observation');
+  time+=16000;mode='busy';
+  await assert.rejects(pin(),rejects('drift_busy'));assert.equal(priorities.length,4);
+  assert.notEqual(row.observation,null,'a read refused by the budget does not invalidate earlier evidence');
+  time+=1000;mode='ok';
+  await assert.rejects(pin(),rejects('drift_not_admitting'));assert.equal(priorities.length,4,'no second on-demand read inside the window');
+  time+=15000;mode='fail';
+  await assert.rejects(pin(),rejects('drift_not_admitting'));assert.equal(priorities.length,5);
+  assert.equal(row.observation,null,'a failed provider read still invalidates');
+  mode='ok';await runtime.controller.command(off(await runtime.controller.status()));time+=16000;
+  await assert.rejects(pin(),rejects('drift_not_admitting'));assert.equal(priorities.length,5,'Off never reads the provider for admission');
+  await runtime.close();
+});
