@@ -206,3 +206,48 @@ test('the dealer plan makes the grundloop like the gestures, plans up to six ref
   assert.deepEqual(tal.map(j => [j.id, j.modell, j.endpoint, j.ovre]), [['dealer-talkropp-a', 'wan3 (auto_1080p)', '/v1/image_to_video', 200], ['dealer-talkropp-b', 'wan3 (auto_1080p)', '/v1/image_to_video', 200]]);
   assert.deepEqual([dealer.ovre, dealer.forvantat], [2770, 2642]);
 });
+
+// Ledarens beslut 2026-11-07: standardvilan (grundloopen) levereras aldrig underkänd; en vilovariant som ingen kandidat
+// klarar levereras som underkänd kandidat (use manual, spelas inte av sig själv), och gesten inte alls.
+test('a candidate that fails the requirements: the grundloop is never delivered, a variant is delivered as a manual candidate, the gesture is left out', async () => {
+  const { valjBeteende, beteendeFel, beteendeGodkand, grundloopFel, grundloopSvar, vilaVariantRad } = await import('../pipelines/snabblage/lib/dealer.mjs');
+  const kk = godkand => ({ godkand, fel: godkand ? [] : ['bakgrunden är inte grön: 40 % av kantremsorna i ruta 3'] });
+  const rad = (kandidat, o = {}) => ({ kandidat, status: 'done', iouForsta: 0.96, iouSista: 0.97, golvMaxPct: 0.1, regionLuma: 1, klippkontroll: kk(true), ...o });
+  // En godkänd vinner (mest rörelse bland de godkända), också över en underkänd med mer rörelse.
+  const v = valjBeteende('blinkar', [rad('a', { regionLuma: 9, iouSista: 0.9 }), rad('b', { regionLuma: 2 }), rad('c', { regionLuma: 3 })]);
+  assert.deepEqual([v.vald.kandidat, v.godkand, v.leverans], ['c', true, 'godkand']);
+  // Ingen klarar kraven: en vilovariant levereras som kandidat; klippkontrollens godkända går före mer rörelse.
+  const under = [rad('a', { regionLuma: 9, klippkontroll: kk(false) }), rad('b', { regionLuma: 2, iouForsta: 0.91 })];
+  assert.equal(under.some(beteendeGodkand), false);
+  const k = valjBeteende('kliar-huvud', under);
+  assert.deepEqual([k.vald.kandidat, k.godkand, k.leverans], ['b', false, 'kandidat']);
+  assert.deepEqual(beteendeFel(under[1]), ['IoU 0.91/0.97 mot VILA (minst 0,94)']);
+  assert.match(beteendeFel(under[0]).join(', '), /^klippkontrollen: bakgrunden är inte grön/);
+  // Gesten: talfacken spelar den, så den levereras aldrig underkänd.
+  assert.deepEqual(valjBeteende('gest', under), { vald: null, godkand: false, leverans: null });
+  assert.equal(valjBeteende('gest', [rad('a'), ...under]).leverans, 'godkand');
+  // Inga klara kandidater (avvisade eller misslyckade): inget levereras.
+  assert.equal(valjBeteende('blinkar', [{ kandidat: 'a', status: 'rejected', svar: 'HTTP 400' }]).vald, null);
+  // vila.json: en kandidat får use manual och ingen automatik (importen binder den som manuell variant), högst 80 tecken.
+  for (const typ of ['blinkar', 'kliar-huvud', 'blick', 'nickar', 'ler', 'ror-handerna']) {
+    const auto = vilaVariantRad(typ, `kalle_vila_${typ}_01.mp4`), kand = vilaVariantRad(typ, `kalle_vila_${typ}_01.mp4`, { kandidat: true });
+    assert.equal(auto.use, 'automatic'); assert.ok(auto.automatic.averageEveryMs > 0);
+    assert.deepEqual(Object.keys(kand).sort(), ['description', 'file', 'use']); assert.equal(kand.use, 'manual');
+    assert.match(kand.description, /underkänd kandidat/); assert.ok(kand.description.length <= 80, kand.description);
+  }
+  // Grundloopen: journalraden säger varför varje kandidat underkändes och att den görs om med omgor.
+  const gl = (kandidat, o = {}) => ({ kandidat, status: 'done', iouForsta: 0.97, iouSista: 0.97, golvMaxPct: 0.1, handSiluettPct: 0.2, handLumaMaxPct: 0.5,
+    inramning: { rest: 0, vandring: 1, rutor: [{ bordskant: 737 }] }, klippkontroll: kk(true), ...o });
+  assert.deepEqual(grundloopFel(gl('a')), []);
+  assert.deepEqual(grundloopFel(gl('a', { handSiluettPct: 2.4 })), ['händerna rör sig (siluett 2.4 %, luma 0.5 %)']);
+  assert.deepEqual(grundloopFel(gl('b', { inramning: { rest: null, vandring: 0, rutor: [{ bordskant: null }] } })), ['relingen går inte att mäta']);
+  const svar = grundloopSvar([gl('a', { golvMaxPct: 0.8 }), gl('b', { inramning: { rest: 2, vandring: 7, rutor: [{ bordskant: 737 }] } }), { kandidat: 'c', status: 'failed', svar: 'Runway: failed' }]);
+  assert.match(svar, /^grundloop: ingen kandidat klarar kraven \(a: golv 0\.8 % \(högst 0,5\); b: relingen vandrar 7 px \(högst 4\); c: Runway: failed\); standardvilan levereras aldrig underkänd\. Gör om den med steget omgor \(klipp grundloop\)/);
+});
+
+test('the chain cap without a photo is 2 786 (two portrait images at 8) and 2 770 with one', async () => {
+  const { planera, normaliseraIndata } = await import('../pipelines/snabblage/lib/planera.mjs');
+  const kedja = foto => planera(normaliseraIndata({ namn: 'kalle', ...indata, ...(foto ? { foto } : {}) })).steg.filter(s => ['portratt', 'dealer'].includes(s.id)).reduce((sum, s) => sum + s.ovre, 0);
+  assert.equal(kedja('foto.jpg'), 2770);
+  assert.equal(kedja(null), 2786);
+});

@@ -37,6 +37,10 @@ export const BORDSKANT_TOLERANS = 4;
  * Skons nedre ände mäts grövre (en mörk fläck, inte en rad): tolerans 16 px. Går den inte att mäta prövas bara relingen.
  * Godkända dealrar ligger 7 px (Vera) och 10 px (Orbit) från filmbankens 794 (snabb-redo 2026-11-06), så 8 px stoppade
  * en bra dealer; de felaktiga ligger långt utanför (Arga Clownen +96, Kevin V3 +40).
+ * 794 är skoAnde (lägsta raden med minst tre mörka pixlar i x 840–1000) i bankens pose_references/VILA.png (sha256
+ * 2c33b85c…, mätt igen 2026-11-07), och kedjan mäter den ur bilden vid varje körning (filmbankensLage), så talet här är
+ * bara en upplysning. Registrets rad 768 (filmed-profiles/registry.mjs SHOE) är en annan punkt på skon: ändplattan,
+ * inte skons nedre ände.
  */
 export const SKO_TOLERANS = 16;
 /** En reling finns när kolumnens ljusaste rad (glidande medel över 3 rader) är minst så här mycket ljusare (G, 0–255) än dess median. */

@@ -33,6 +33,10 @@ const J3_SIZE=Object.freeze({width:2048,height:928});
  *   behind the table; arms and hands on the rail, the tray and the felt come in front (compositor.js).
  * - shoe (sko) and tray (bricka): details on the dealer plane, x, y and width as fractions of the 1080 × 1920 plane. The tray
  *   is bord A's chip tray (table columns 709–1338, rows 148–226) through J3's desktop placement.
+ * The card view (cardView, card-view.mjs) is not part of the standard: it belongs to the placement's geometry (the table
+ * image's V3 manifest, copied by applyTableStandard) or to Admin's Kortvisning. A row without it is drawn 'table'
+ * (layoutGameOverlay and the placement editor both fall back to 'table'; normalizeCardView alone would say 'raised',
+ * but no reader hands it an absent value), so naming 'raised' here would change how the standard table is drawn.
  */
 export const TABLE_STANDARD=Object.freeze({
   seats:BLACKJACK_SEATS,
