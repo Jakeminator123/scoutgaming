@@ -40,6 +40,7 @@ test('sidan ritas med spelbord, scener, kraven och Ta bort med projektets revisi
     '@/components/admin/dealer-list.mjs': await import('../../components/admin/dealer-list.mjs'), '@/components/admin/dealer-page.mjs': await import('../../components/admin/dealer-page.mjs'),
     '@/components/admin/dealer-uses.mjs': await import('../../components/admin/dealer-uses.mjs'), '@/components/admin/admin-overview.css': {},
     '@/components/admin/dealer-remove': { DealerRemove: props => { seen.remove = props; return React.createElement('i'); } },
+    '@/components/admin/dealer-publish': { DealerPublishSelf: props => { seen.publish = props; return React.createElement('i'); } },
     '@/components/admin/dealer-table-button': { DealerTableButton: props => { seen.table = props; return React.createElement('i'); } },
     '@/client/admin/lib/dealers/dealer-coverage.mjs': { dealerCoverage: () => coverage },
     '@/lib/admin-pages': { readAdminCatalog: async () => ({ administration }), readAdminSaved: async () => ({ project, projectRevision: 'rev-4' }), readAdminVideos: async () => ({ videos: [] }) },
@@ -49,7 +50,9 @@ test('sidan ritas med spelbord, scener, kraven och Ta bort med projektets revisi
   for (const text of ['Vera 1', 'Pausat', 'Vera · Lounge', 'Vila (0 av 1)', 'Saknas', 'Klipp saknas']) assert.ok(html.includes(text), text);
   assert.deepEqual(seen.remove, { dealerId: 'vera', name: 'Vera', revision: 'rev-4' });
   assert.deepEqual(seen.table, { dealerId: 'vera', name: 'Vera' });
-  assert.match(html, /href="\/admin\/dealers\/vera\?flik=installningar"[^>]*>Öppna klipp och kategorier/, 'det som låg under Inställningar nås härifrån');
+  assert.deepEqual(seen.publish, { dealerId: 'vera', dealerName: 'Vera' }, 'Spara och publicera står på alla dealerns flikar');
+  assert.match(html, /href="\/admin\/dealers\/vera"[^>]*>Öppna klippen/, 'enskilda klipp tas bort under Klipp');
+  assert.doesNotMatch(html, /flik=/, 'inga länkar till gamla klippkartan');
   assert.doesNotMatch(html, /gamla Admin/, 'inget på sidan leder till gamla Admin');
   await assert.rejects(Page({ params: Promise.resolve({ id: 'gammal' }) }), /not-found/, 'en arkiverad dealer har ingen sida');
 });

@@ -106,7 +106,7 @@ export function planEnvironment({catalog, project, dealerId, laneId, operatorId 
   return {action:'copy', laneId:locked.id, project:add(locked)};
 }
 
-const dealerHref = (dealerId, flik) => `/admin/dealers/${encodeURIComponent(dealerId)}?flik=${flik}`;
+const dealerHref = dealerId => `/admin/dealers/${encodeURIComponent(dealerId)}`;
 const roomHref = (roomId, flik) => `/admin/rooms/${encodeURIComponent(roomId)}?flik=${flik}`;
 // Dialogens stopp som spärrkoder i blocker-view.mjs: förhandsvisningens skäl saknar prefixet studio_.
 const stopBlockers = Object.freeze({environment_choice:'studio_presentation_room_environment_required',
@@ -129,7 +129,7 @@ export function stopView(code, {operatorId = '', dealerId = '', laneId = '', det
     case 'standard_appearance_existing_games': return {text:'Standardmaterialvalet skulle ändra bolagets befintliga spel. Skapandet är stoppat; ett sådant byte måste hanteras separat.'};
     case 'standard_required':
     case 'standard_appearance_unavailable': return {text:'Standardmaterialvalet saknas eller behöver väljas om från ett publicerat spel.',href:'/admin/companies',label:'Välj standardmaterialval'};
-    case 'measure_failed': return {text:`${detail} kunde inte mätas.`, href:dealerHref(dealerId, 'klipp'), label:'Öppna Klippkartan'};
+    case 'measure_failed': return {text:`${detail} kunde inte mätas.`, href:dealerHref(dealerId), label:'Öppna klippen'};
     case 'uncertain': return {text:'Svaret kom inte fram; försök igen så används samma spelbord.', ...retry};
     case 'aborted': return {text:'Avbrutet. Det som hann bli klart står kvar.', ...retry};
     default: return {text:detail || 'Åtgärden kunde inte bekräftas.', ...retry};

@@ -8,3 +8,14 @@
 .partner-portal .admin-links .row>div:first-child{display:none}
 .partner-portal .admin-hint{font-size:12.5px;color:var(--sg-muted)}
 .partner-portal .admin-gap{margin-bottom:14px}
+/* Spara och publicera överst på dealerns flikar: knappen och orsaken när den är gråad (dealer-publish.tsx). */
+.partner-portal .dealer-publish{display:inline-flex;flex-wrap:wrap;align-items:center;gap:8px}
+.partner-portal .dealer-publish-reason{max-width:240px;line-height:1.35}
+/* Rösten i ett formulär (dealer-voice-tool.tsx). */
+.partner-portal .voice-form{display:grid;gap:12px}
+.partner-portal .voice-form p{margin:0}
+.partner-portal .voice-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;align-items:end}
+.partner-portal .voice-more{display:grid;gap:10px}
+.partner-portal .voice-more>summary{cursor:pointer;min-height:32px;font-weight:500}
+.partner-portal .voice-more>.voice-fields{margin:10px 0}
+.partner-portal .voice-check{display:flex;align-items:center;gap:8px;min-height:40px;font-size:13.5px}

@@ -6,8 +6,6 @@ export const DEALERS_HREF = `${ADMIN_BASE}/dealers`;
 export const SCENES_HREF = `${ADMIN_BASE}/scenes`;
 export const dealerHref = id => `${ADMIN_BASE}${dealerPath(id)}`;
 export const dealerVoiceHref = id => `${dealerHref(id)}/rost`;
-/** Inspelat tal och realtidstal ligger kvar i klippkartans talpanel. */
-export const dealerSpeechHref = id => `${dealerHref(id)}?flik=tal`;
 
 export const dealerTabs = (id, current) => [
   { id: 'klipp', label: 'Klipp', href: dealerHref(id) },

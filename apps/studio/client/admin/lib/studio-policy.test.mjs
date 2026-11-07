@@ -167,15 +167,6 @@ async function adminKit(require) {
   };
   return name=>load(name.slice(name.lastIndexOf('/')+1));
 }
-// Renders the real panel with inert hooks. Edits are recorded, local state is not.
-async function policyPanel(hookState) {
-  const {createRequire}=await import('node:module'),{readFileSync}=await import('node:fs'),{runInNewContext}=await import('node:vm');
-  const require=createRequire(import.meta.url),React=require('react'),policy=await import('./studio-policy.mjs'),kit=await adminKit(require);
-  const module={exports:{}},hooks={...React,useState:value=>hookState?.active?hookState.useState(value):[value,()=>{}],useRef:value=>({current:value}),useEffect(){}};
-  runInNewContext(require('esbuild').transformSync(readFileSync(new URL('../components/studio/studio-policy-panel.tsx',import.meta.url),'utf8'),{loader:'tsx',format:'cjs',jsx:'automatic'}).code,
-    {module,exports:module.exports,require:name=>name==='react'?hooks:name.startsWith('../ui/')?kit(name):name==='../../lib/studio-policy.mjs'?policy:name.includes('idle-video-duration')?{readIdleVideoDuration(){assert.fail('Original duration is verified without a new media request');}}:name.includes('video-intake')?require('../../../../../packages/presentation/contracts/video-intake.mjs'):require(name)});
-  return module.exports.StudioPolicyPanel;
-}
 const nodes=node=>!node||typeof node!=='object'?[]:Array.isArray(node)?node.flatMap(nodes):[node,...nodes(node.props?.children)];
 // The panel's own hook-free parts render in place; kit controls stay elements with their props.
 const PANEL_PARTS=new Set(['BehaviourClip','RotationClipRule','DescriptionField']);
@@ -185,37 +176,6 @@ const text=node=>node==null?'':Array.isArray(node)?node.map(text).join(''):typeo
 const button=(tree,label)=>nodes(tree).find(row=>row.type==='button'&&text(row)===label);
 const clipBox=(tree,id)=>nodes(nodes(tree).find(row=>row.type==='label'&&text(row).startsWith(id+' ·'))).find(row=>row.type==='input');
 
-test('the existing Körregel controls add, reload, edit and remove a phrase; blocked and family editors cannot write',async()=>{
-  let values=[],cursor=0;
-  const hookState={active:false,useState(initial){const i=cursor++;if(!(i in values))values[i]=initial;return [values[i],value=>{values[i]=value;}];}};
-  const Panel=await policyPanel(hookState),f=phraseFixture(),changes=[];
-  const root=(project,blocked=false)=>Panel({...f,project,blocked,onEdit:next=>changes.push(next)});
-  const phrases=tree=>rendered(tree).find(row=>row.type?.name==='ChatClipConditions');
-  const editor=(project,existing,blocked=false)=>{
-    const section=phrases(root(project,blocked)),tree=section.type(section.props);
-    assert.match(text(tree),/uppspelningen kvitterats/);
-    const part=nodes(tree).find(row=>row.type?.name==='ChatClipConditionEditor'&&Boolean(row.props.condition)===existing);
-    values=[];
-    return ()=>{cursor=0;hookState.active=true;try{return part.type(part.props);}finally{hookState.active=false;}};
-  };
-  let render=editor(f.project,false),tree=render();
-  assert.deepEqual(nodes(tree).filter(row=>row.type==='option').map(row=>text(row)),['Spelaren säger','Dealern har faktiskt sagt']);
-  const field=nodes(tree).find(row=>row.type==='input');assert.equal(field.props.maxLength,100);
-  field.props.onChange({target:{value:'Ulf Lundell'}});
-  button(render(),'Lägg till frasvillkor').props.onClick();
-  let saved=validateProject(JSON.parse(JSON.stringify(changes.at(-1))));assert.equal(f.read(saved)[0].value,'Ulf Lundell');
-  render=editor(saved,true);tree=render();assert.equal(nodes(tree).find(row=>row.type==='input').props.value,'Ulf Lundell');
-  nodes(tree).find(row=>row.type==='select').props.onChange({target:{value:'playedDealer'}});
-  nodes(tree).find(row=>row.type==='input').props.onChange({target:{value:'Seger'}});
-  button(render(),'Ändra frasvillkor').props.onClick();saved=validateProject(JSON.parse(JSON.stringify(changes.at(-1))));
-  assert.deepEqual(f.read(saved).map(({source,value})=>({source,value})),[{source:'playedDealer',value:'Seger'}]);
-  render=editor(saved,true,true);const count=changes.length;
-  button(render(),'Ta bort frasvillkor').props.onClick();assert.equal(changes.length,count);
-  render=editor(saved,true);button(render(),'Ta bort frasvillkor').props.onClick();assert.deepEqual(f.read(changes.at(-1)),[]);
-  const family=fixture(),familyTree=Panel({...family,blocked:false,onEdit:()=>assert.fail('read-only family wrote')});
-  const familySection=phrases(familyTree),readOnly=familySection.type(familySection.props);
-  assert.match(text(readOnly),/Äldre mediefamilj/);assert.equal(nodes(readOnly).some(row=>row.type?.name==='ChatClipConditionEditor'),false);
-});
 // Native /videos has registered clips without a derived idle family.
 function idleBank(dealerId,clips) {
   const project=addDealer(createSeedProject(),dealerId,dealerId.toUpperCase());
@@ -225,49 +185,6 @@ function idleBank(dealerId,clips) {
   const slot=clipSlots(project,inventory,dealerId).find(row=>row.eventId==='idle.ready');
   return {project:addStudioIdleClip(project,inventory,dealerId,slot,inventory.videos[0].id,1625,true),inventory,dealerId,slot};
 }
-
-test('the idle panel binds each dealer\'s whole frozen source through its button and protects unavailable or blocked edits',async()=>{
-  const Panel=await policyPanel();
-  for(const dealerId of ['dragan']) {
-    const source=idleRotationSource(dealerId),total=source.clips.length,label=`Koppla ${total} viloklipp`;
-    const {project:saved,inventory,slot}=idleBank(dealerId,source.clips),changes=[];
-    const props={project:saved,inventory,dealerId,slot,blocked:false,onEdit:next=>changes.push(next)},render=patch=>Panel({...props,...patch});
-    const first=render({});assert.match(text(first),new RegExp(`${total} av ${total} original finns i biblioteket \\(källa de31659c\\)`));
-    assert.equal(nodes(first).filter(row=>row.type==='input'&&row.props.type==='checkbox').length,total);
-    assert.equal(clipBox(first,'andas').props.disabled,true,'the baseline is always part of the sequence');
-    const bind=button(first,label);assert.ok(bind);assert.equal(bind.props.disabled,false);assert.equal(changes.length,0);
-    bind.props.onClick();assert.equal(changes.length,1);
-    const next=validateProject(JSON.parse(JSON.stringify(changes[0]))),rotation=next.dealerIdlePolicies.find(row=>row.dealerId===dealerId).policy;
-    assert.equal(rotation.rotation.clips.length,total);assert.equal(rotation.variants.length,total-1);assert.deepEqual(next.lines,saved.lines);
-    assert.deepEqual(next.idlePolicy,saved.idlePolicy);assert.equal(saved.dealerIdlePolicies[0].policy.variants.length,0);
-    const active=render({project:next});assert.match(text(active),new RegExp(`${total} klipp är kopplade`));assert.equal(nodes(active).some(row=>row.type==='select'),false);
-    assert.equal(button(active,label),undefined);assert.equal(button(active,'Uppdatera till urvalet'),undefined);
-    button(active,'Återgå till enbart basklippet').props.onClick();assert.equal(changes[1].dealerIdlePolicies[0].policy.rotation,undefined);
-    assert.equal(changes[1].dealerIdlePolicies[0].policy.variants.length,0);
-    for(const patch of [{blocked:true},{inventory:{...inventory,videos:inventory.videos.slice(1)}}]){
-      const before=changes.length,blocked=button(render(patch),label);assert.equal(blocked.props.disabled,true);blocked.props.onClick();assert.equal(changes.length,before);
-    }
-  }
-});
-
-test('a saved sequence changes by subset; the last exit from clasped hands is refused and missing media is named',async()=>{
-  const Panel=await policyPanel(),source=idleRotationSource('dragan');
-  const {project:saved,inventory,dealerId,slot}=idleBank('dragan',source.clips),changes=[];
-  const render=project=>Panel({project,inventory,dealerId,slot,blocked:false,onEdit:next=>changes.push(next)});
-  button(render(saved),'Koppla 16 viloklipp').props.onClick();
-  const clips=project=>project.dealerIdlePolicies[0].policy.rotation.clips.map(row=>inventory.videos.find(video=>video.id===row.videoId).label);
-  clipBox(render(changes[0]),'knapput5101').props.onChange({target:{checked:false}});
-  assert.equal(changes.length,2);assert.equal(clips(validateProject(structuredClone(changes[1]))).includes('knapput5101'),false);assert.equal(clips(changes[1]).length,15);
-  const fewer=render(changes[1]);assert.equal(clipBox(fewer,'knapput5101').props.checked,false);assert.match(text(fewer),/15 klipp är kopplade/);
-  clipBox(fewer,'knapput5102').props.onChange({target:{checked:false}});assert.equal(changes.length,2,'clasped hands without an exit are never saved');
-  clipBox(fewer,'knapput5101').props.onChange({target:{checked:true}});assert.equal(clips(changes[2]).length,16);
-  // Dragan before his originals are uploaded: an older idle is the base, every source clip is named missing and nothing binds.
-  const dragan=idleBank('dragan',[{id:'breath',sha256:'d'.repeat(64),bytes:4096}]),draganChanges=[];
-  const tree=Panel({...dragan,blocked:false,onEdit:next=>draganChanges.push(next)});
-  assert.match(text(tree),/0 av 16 original finns i biblioteket/);assert.match(text(tree),/16 valda original saknas i biblioteket eller har ändrats: andas, djupandetag/);
-  assert.match(text(nodes(tree).find(row=>row.type==='label'&&text(row).startsWith('knappin5101 ·'))),/vila → knäppta händer · insatsfas · lugn · saknas i biblioteket/);
-  const blocked=button(tree,'Koppla 16 viloklipp');assert.equal(blocked.props.disabled,true);blocked.props.onClick();assert.equal(draganChanges.length,0);
-});
 
 test('idle presets save ordinary event predicates, survive readback and select only matching own behaviour',()=>{
   for(const rule of IDLE_EVENT_RULES){
@@ -455,46 +372,6 @@ test('idle usage flags non-event predicates as disconnected instead of claiming 
   assert.match(usage.rules.join(' '),/session.count minst 7/);assert.match(usage.rules.join(' '),/inte ansluten/);assert.doesNotMatch(usage.rules.join(' '),/Vilseledande namn/);
 });
 
-test('existing policy panel opens the selected take and never silently edits a different alternative',async()=>{
-  const {createRequire}=await import('node:module'),{readFileSync}=await import('node:fs'),{runInNewContext}=await import('node:vm');
-  const require=createRequire(import.meta.url),React=require('react'),{renderToStaticMarkup}=require('react-dom/server'),policy=await import('./studio-policy.mjs'),kit=await adminKit(require);
-  const module={exports:{}};
-  runInNewContext(require('esbuild').transformSync(readFileSync(new URL('../components/studio/studio-policy-panel.tsx',import.meta.url),'utf8'),{loader:'tsx',format:'cjs',jsx:'automatic'}).code,
-    {module,exports:module.exports,require:name=>name.startsWith('../ui/')?kit(name):name==='../../lib/studio-policy.mjs'?policy:name.includes('idle-video-duration')?{readIdleVideoDuration(){throw Error('No duration read while rendering');}}:name.includes('video-intake')?require('../../../../../packages/presentation/contracts/video-intake.mjs'):require(name)});
-  const f=fixture();f.project=applyStudioVariantPolicy(f.project,f.inventory,f.dealerId,f.slot,ids[2],{priority:43});
-  const render=(id,patch={})=>renderToStaticMarkup(React.createElement(module.exports.StudioPolicyPanel,{...f,selectedVideoId:id,blocked:false,onEdit(){assert.fail('render must not write');},...patch}));
-  const selected=render(ids[2]);assert.ok(selected.includes(`value="${ids[2]}" selected=""`));assert.match(selected,/value="43"/);
-  const standard=render(ids[0]);assert.match(standard,/saknar en redigerbar alternativregel/);assert.doesNotMatch(standard,/value="43"/);
-  const missing=render('not-in-this-slot');assert.match(missing,/Välj en alternativ tagning/);assert.doesNotMatch(missing,/type="checkbox"/);
-  const own=fixture('transition.shoe','to-shoe',false);
-  own.project=addVariant(addVariant(own.project,own.dealerId,own.slot.eventId,'First rule'),own.dealerId,own.slot.eventId,'Second rule');
-  const line=own.project.lines.find(row=>row.dealerId===own.dealerId&&row.eventId===own.slot.eventId);
-  for(const row of line.variants.slice(-2))row.videoGenerationId=ids[1];
-  line.variants.at(-1).priority=62;
-  const exact=render(ids[1],{...own,selectedVariantId:line.variants.at(-1).id});
-  assert.ok(exact.includes(`value="${line.variants.at(-1).id}" selected=""`));assert.match(exact,/value="62"/);
-});
-
-test('idle rule view lists the four start modes and reads the schedule in plain language',async()=>{
-  const {createRequire}=await import('node:module'),{readFileSync}=await import('node:fs'),{runInNewContext}=await import('node:vm');
-  const require=createRequire(import.meta.url),React=require('react'),{renderToStaticMarkup}=require('react-dom/server'),policy=await import('./studio-policy.mjs'),kit=await adminKit(require);
-  const module={exports:{}};
-  runInNewContext(require('esbuild').transformSync(readFileSync(new URL('../components/studio/studio-policy-panel.tsx',import.meta.url),'utf8'),{loader:'tsx',format:'cjs',jsx:'automatic'}).code,
-    {module,exports:module.exports,require:name=>name.startsWith('../ui/')?kit(name):name==='../../lib/studio-policy.mjs'?policy:name.includes('idle-video-duration')?{readIdleVideoDuration(){throw Error('No duration read while rendering');}}:name.includes('video-intake')?require('../../../../../packages/presentation/contracts/video-intake.mjs'):require(name)});
-  const f=fixture('idle.ready','',false);f.inventory.videos.forEach(video=>video.dealer=f.dealerId);
-  let project=addStudioIdleClip(f.project,f.inventory,f.dealerId,f.slot,ids[0],1000,true);
-  project=addStudioIdleClip(project,f.inventory,f.dealerId,f.slot,ids[1],1000,false);
-  project=applyStudioIdleVariantPolicy(project,f.inventory,f.dealerId,f.slot,ids[1],{use:'automatic',automatic:{averageEveryMs:25000,jitterMs:7000,cooldownMs:15000,maxPerMinute:3}});
-  const html=renderToStaticMarkup(React.createElement(module.exports.StudioPolicyPanel,{...f,project,blocked:false,onEdit(){assert.fail('render must not write');}}));
-  assert.match(html,/Körregler · Vila/);assert.match(html,/Basloop/);assert.match(html,/Beteendeklipp/);assert.match(html,/Huvudklipp/);
-  for(const label of ['Av','Ibland · intervall','Vid spelhändelse','OpenClaw'])assert.ok(html.includes('>'+label+'</button>'),label);
-  assert.match(html,/aria-pressed="true">Ibland · intervall</);
-  assert.match(html,/Spelas i snitt var 25:e sekund, ± 7 s. Minst 15 s paus och högst 3 gånger per minut/);
-  assert.match(html,/value="25"/);assert.match(html,/value="7"/);assert.match(html,/value="15"/);
-  assert.match(html,/Lägg till som beteendeklipp/);
-  assert.equal(module.exports.scheduleSummary({averageEveryMs:20000,jitterMs:0,cooldownMs:0,maxPerMinute:1}),'Spelas i snitt var 20:e sekund. Högst 1 gång per minut. Spelhändelser kan skjuta upp starten.');
-});
-
 test('switching a custom idle rule off and on preserves its predicates, selection and priority',()=>{
   const f=fixture('idle.ready','',false);
   let project=addStudioIdleClip(f.project,f.inventory,f.dealerId,f.slot,ids[0],1000,true);
@@ -521,65 +398,4 @@ test('specific settlement presets win over generic ones and equal candidates sha
   const sourceEvent={type:'settle',dealerTotal:18,dealerBlackjack:false,hands:[{box:3,outcome:'win'}]};
   const selected=new Set(Array.from({length:20},(_,i)=>selectRegisteredIdleRule({project,dealerId:f.dealerId,sourceEvent,mode:'rules',requestId:'round-'+i},{inventory:f.inventory}).videoId));
   assert.deepEqual(selected,new Set([ids[2],ids[3]]));
-});
-
-// OpenClaw in the sequence: a saved clip at rest gets the choice and a description of at most 80 characters.
-test('a saved sequence clip at rest can be left to OpenClaw with a description; the choice survives a new subset',async()=>{
-  const Panel=await policyPanel(),source=idleRotationSource('dragan');
-  const {project:saved,inventory,dealerId,slot}=idleBank('dragan',source.clips),changes=[];
-  const render=project=>Panel({project,inventory,dealerId,slot,blocked:false,onEdit:next=>changes.push(next)});
-  const toggle=(tree,id)=>rendered(tree).find(row=>row.props?.['aria-label']===`OpenClaw får föreslå ${id}`);
-  const field=(tree,id)=>rendered(tree).find(row=>row.props?.['aria-label']===`Vad ${id} visar och när det passar`);
-  const variant=(project,id)=>project.dealerIdlePolicies[0].policy.variants.find(row=>row.videoId===inventory.videos.find(video=>video.label===id).id);
-  assert.equal(toggle(render(saved),'djupandetag'),undefined,'no choice before the sequence is bound');
-  button(render(saved),'Koppla 16 viloklipp').props.onClick();
-  const bound=render(changes[0]);
-  for(const id of ['andas','knappin5101','knappandas5102','knapput5101'])assert.equal(toggle(bound,id),undefined,id+' is the base or leaves rest');
-  for(const id of ['djupandetag','blickhoger','plattaxlar5101'])assert.equal(toggle(bound,id).props.checked,false,id);
-  assert.equal(field(bound,'djupandetag'),undefined,'the description belongs to an OpenClaw clip');
-  toggle(bound,'djupandetag').props.onCheckedChange(true);
-  const chosen=validateProject(structuredClone(changes[1]));assert.equal(variant(chosen,'djupandetag').use,'openclaw');
-  const open=render(chosen);assert.equal(toggle(open,'djupandetag').props.checked,true);
-  const input=field(open,'djupandetag');assert.equal(input.props.value,'','a clip name is not a description');assert.equal(input.props.maxLength,80);
-  input.props.onChange({target:{value:'tar ett djupt andetag och sänker axlarna'}});
-  assert.equal(variant(changes[2],'djupandetag').description,'tar ett djupt andetag och sänker axlarna');
-  input.props.onChange({target:{value:'x'.repeat(120)+'\n'}});assert.equal(variant(changes[3],'djupandetag').description,'x'.repeat(80));
-  input.props.onChange({target:{value:'   '}});assert.equal(Object.hasOwn(variant(changes[4],'djupandetag'),'description'),false);
-  // Leaving a clip out of the sequence keeps the other clips' choices and descriptions.
-  clipBox(render(changes[2]),'fingrar').props.onChange({target:{checked:false}});
-  const fewer=validateProject(structuredClone(changes[5]));
-  assert.deepEqual([variant(fewer,'djupandetag').use,variant(fewer,'djupandetag').description],['openclaw','tar ett djupt andetag och sänker axlarna']);
-  assert.equal(fewer.dealerIdlePolicies[0].policy.rotation.clips.length,15);
-  toggle(render(fewer),'djupandetag').props.onCheckedChange(false);assert.equal(variant(changes[6],'djupandetag').use,'rotation');
-  assert.match(studioClipUsage(fewer,inventory,dealerId,slot,variant(fewer,'djupandetag').videoId).rules.join(' '),/ingår också i vilosekvensen\. Beskrivning för OpenClaw: tar ett djupt/i);
-  assert.equal(studioClipUsage(fewer,inventory,dealerId,slot,variant(fewer,'blickhoger').videoId).rules[0],'Ingår i vilosekvensen.');
-});
-
-test('a sequence clip a game rule proposes keeps its rule: shown as Regler, without the OpenClaw switch',async()=>{
-  const Panel=await policyPanel(),source=idleRotationSource('dragan');
-  const {project:saved,inventory,dealerId,slot}=idleBank('dragan',source.clips),changes=[];
-  const render=project=>Panel({project,inventory,dealerId,slot,blocked:false,onEdit:next=>changes.push(next)});
-  const toggle=(tree,id)=>rendered(tree).find(row=>row.props?.['aria-label']===`OpenClaw får föreslå ${id}`);
-  const videoId=id=>inventory.videos.find(video=>video.label===id).id;
-  button(render(saved),'Koppla 16 viloklipp').props.onClick();
-  const ruled=structuredClone(changes[0]);
-  ruled.dealerIdlePolicies[0].policy.variants.find(row=>row.videoId===videoId('fingrar')).use='rules';
-  const tree=render(validateProject(ruled));
-  assert.equal(toggle(tree,'fingrar'),undefined,'the switch never turns a rule into OpenClaw or the sequence');
-  assert.match(text(rendered(tree)),/Regler · en spelregel får föreslå klippet\./);
-  assert.equal(toggle(tree,'djupandetag').props.checked,false,'other clips at rest keep the switch');
-  assert.equal(changes.length,1);
-});
-
-test('an OpenClaw behaviour clip outside a sequence gets the same description field',async()=>{
-  const Panel=await policyPanel(),f=fixture('idle.ready','',false),changes=[];
-  let project=addStudioIdleClip(f.project,f.inventory,f.dealerId,f.slot,ids[0],1000,true);
-  project=addStudioIdleClip(project,f.inventory,f.dealerId,f.slot,ids[1],1000,false);
-  const render=value=>Panel({...f,project:value,blocked:false,onEdit:next=>changes.push(next)});
-  const describe=tree=>rendered(tree).find(row=>typeof row.props?.['aria-label']==='string'&&row.props['aria-label'].startsWith('Vad ')&&row.props.maxLength===80);
-  assert.equal(describe(render(project)),undefined);
-  rendered(render(project)).find(row=>row.type==='button'&&text(row)==='OpenClaw').props.onClick();
-  const openclaw=changes[0];assert.equal(openclaw.dealerIdlePolicies[0].policy.variants[0].use,'openclaw');
-  describe(render(openclaw)).props.onChange({target:{value:'blinkar åt spelaren'}});
-  assert.equal(validateProject(structuredClone(changes[1])).dealerIdlePolicies[0].policy.variants[0].description,'blinkar åt spelaren');
 });

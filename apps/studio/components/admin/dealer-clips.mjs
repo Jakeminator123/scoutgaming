@@ -2,13 +2,11 @@ import { clipSlots, clipsForSlot, currentClipId } from '../../client/admin/lib/c
 import { groupSlots, slotCaption, slotExplanation } from '../../client/admin/lib/studio-layout.mjs';
 import { studioPolicyContext } from '../../client/admin/lib/studio-policy.mjs';
 import { NATIVE_ROOM_SPEECH_SLOTS } from '../../../../packages/presentation/contracts/native-room-game-budget.mjs';
-import { ADMIN_BASE } from './admin-menu.mjs';
 
 // Dealerns klipp som spelets gång: stegen i den ordning de spelas, varje steg med sina klipp, och en mening om
-// när varje klipp används. Bara läsning. Facken, kopplingarna och vilans schema är klippkartans egna
-// (connected-studio.mjs, studio-layout.mjs, studio-policy.mjs); här finns ordningen och orden.
-
-export const dealerMapHref = id => `${ADMIN_BASE}/dealers/${encodeURIComponent(id)}/karta`;
+// när varje klipp används. Varje rad bär sitt fack (`slotId`), så att facket kan öppnas till höger
+// (dealer-slot.mjs). `part` säger vad raden är: facket självt, vilans grundloop eller ett av vilans beteendeklipp.
+// Facken, kopplingarna och vilans schema kommer ur connected-studio.mjs, studio-layout.mjs och studio-policy.mjs.
 
 // Stegen i den ordning en runda går. `loop` säger att rundan går tillbaka till vilan efter steget.
 const STEPS = Object.freeze({
@@ -43,11 +41,11 @@ function idleClips(project, inventory, dealerId, slot) {
   let policy = null;
   try { policy = studioPolicyContext(project, inventory, dealerId, slot).policy; } catch { /* utan läsbart schema visas bara det kopplade klippet */ }
   const base = policy?.base.length ? policy.base.map(row => row.videoId) : [currentClipId(project, dealerId, slot, undefined, inventory)].filter(Boolean);
-  const rows = base.map((id, index) => ({ key: `${slot.id}#bas-${index}`, label: base.length > 1 ? `Grundloop ${index + 1}` : 'Grundloop', when: 'Spelas hela tiden medan dealern väntar.', clip: playable(video(id)), required: index === 0 }));
-  if (!rows.length) rows.push({ key: `${slot.id}#bas-0`, label: 'Grundloop', when: 'Spelas hela tiden medan dealern väntar.', clip: null, required: true });
+  const rows = base.map((id, index) => ({ key: `${slot.id}#bas-${index}`, slotId: slot.id, part: index ? 'variant' : 'base', label: base.length > 1 ? `Grundloop ${index + 1}` : 'Grundloop', when: 'Spelas hela tiden medan dealern väntar.', clip: playable(video(id)), required: index === 0 }));
+  if (!rows.length) rows.push({ key: `${slot.id}#bas-0`, slotId: slot.id, part: 'base', label: 'Grundloop', when: 'Spelas hela tiden medan dealern väntar.', clip: null, required: true });
   for (const [index, variant] of (policy?.variants ?? []).entries()) {
     const clip = playable(video(variant.videoId));
-    rows.push({ key: `${slot.id}#variation-${index}`, label: describe(variant).what || clip?.name || `Beteende ${index + 1}`, when: variantWhen(variant), clip, required: false });
+    rows.push({ key: `${slot.id}#variation-${index}`, slotId: slot.id, part: 'variant', label: describe(variant).what || clip?.name || `Beteende ${index + 1}`, when: variantWhen(variant), clip, required: false });
   }
   return rows;
 }
@@ -57,12 +55,12 @@ function slotClips(project, inventory, dealerId, slot) {
   const id = currentClipId(project, dealerId, slot, undefined, inventory);
   const video = id ? clipsForSlot(inventory, dealerId, slot).find(row => row.id === id) ?? inventory.videos.find(row => row.id === id && row.available !== false) : null;
   const required = /^(?:deal|reveal)\./.test(slot.eventId) || slot.sourceType === 'speak' && NATIVE_ROOM_SPEECH_SLOTS.includes(slot.situation);
-  return [{ key: slot.id, label: slotCaption(slot), when: firstSentence(slotExplanation(slot)), clip: playable(video), required }];
+  return [{ key: slot.id, slotId: slot.id, part: 'slot', label: slotCaption(slot), when: firstSentence(slotExplanation(slot)), clip: playable(video), required }];
 }
 
 /**
  * Dealerns klipp som steg i spelets ordning.
- * @returns {{ id: string, title: string, text: string, color: string, loop: boolean, side: boolean, clips: { key: string, label: string, when: string, clip: { id: string, name: string, url: string, image: boolean } | null, required: boolean }[], bound: number, missing: number }[]}
+ * @returns {{ id: string, title: string, text: string, color: string, loop: boolean, side: boolean, clips: { key: string, slotId: string, part: 'slot' | 'base' | 'variant', label: string, when: string, clip: { id: string, name: string, url: string, image: boolean } | null, required: boolean }[], bound: number, missing: number }[]}
  */
 export function dealerClipFlow(project, inventory, dealerId) {
   const slots = clipSlots(project, inventory, dealerId, 'blackjack').filter(slot => !slot.planned && !slot.intakeOnly && !slot.localOnly);

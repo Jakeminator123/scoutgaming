@@ -1,17 +1,18 @@
 'use client';
 
 // Dealerns klipp som spelets gång: stegen med linjer emellan, ett klipp i taget till höger, och Spela alla.
-// Bara läsning; ordningen och orden kommer ur dealer-clips.mjs. Klippen ändras i klippkartan (mapHref).
+// Ordningen och orden kommer ur dealer-clips.mjs. Rutan till höger visar facket: sidan ger den sitt innehåll
+// (renderPanel, dealer-slot-panel.tsx), där tagningarna byts, bedöms och laddas upp.
 import * as Dialog from '@radix-ui/react-dialog';
 import { ChevronLeft, ChevronRight, Pause, Play, Volume2, VolumeX, X } from 'lucide-react';
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Badge, Btn, PortalRoot, TechnicalDetails, type Tone } from '../portal/ui';
 import { dealerReel, nextInReel, reelToPlay, stepStatus } from './dealer-clips.mjs';
 import './dealer-clips.css';
 
-export type FlowClip = { key: string; label: string; when: string; clip: { id: string; name: string; url: string; image: boolean } | null; required: boolean };
+export type FlowClip = { key: string; slotId?: string; part?: 'slot' | 'base' | 'variant'; label: string; when: string; clip: { id: string; name: string; url: string; image: boolean } | null; required: boolean };
 export type FlowStep = { id: string; title: string; text: string; color: string; loop: boolean; side: boolean; clips: FlowClip[]; bound: number; missing: number };
-type ReelClip = FlowClip & { stepId: string; step: string; color: string };
+export type ReelClip = FlowClip & { stepId: string; step: string; color: string };
 
 const MISSING_MS = 1600, IMAGE_MS = 2200;
 const chipState = (clip: FlowClip) => clip.clip ? 'ok' : clip.required ? 'missing' : 'optional';
@@ -29,7 +30,7 @@ function StepCard({ step, openKey, onOpen }: { step: FlowStep; openKey: string |
 }
 
 /** Bilden för ett klipp: filmen, stillbilden eller rutan som säger att klippet saknas. */
-function ClipScreen({ row, playing, muted, loop, onEnded, onBlocked, onShape, onFailed }: { row: ReelClip; playing: boolean; muted: boolean; loop: boolean; onEnded?: () => void; onBlocked?: () => void; onShape?: (wide: boolean) => void; onFailed?: () => void }) {
+export function ClipScreen({ row, playing, muted, loop, onEnded, onBlocked, onShape, onFailed }: { row: ReelClip; playing: boolean; muted: boolean; loop: boolean; onEnded?: () => void; onBlocked?: () => void; onShape?: (wide: boolean) => void; onFailed?: () => void }) {
   const video = useRef<HTMLVideoElement>(null);
   const [failed, setFailed] = useState('');
   useEffect(() => {
@@ -54,20 +55,25 @@ function Caption({ row, count }: { row: ReelClip; count?: string }) {
   </>;
 }
 
-/** Ett klipp till höger: filmen, en mening om när det används och vägen till klippkartan. */
-function ClipPanel({ row, mapHref, onClose, onStep }: { row: ReelClip; mapHref: string; onClose: () => void; onStep: (delta: number) => void }) {
+/** Rutans innehåll från sidan: klippet, raden med Föregående och Nästa, och facket. */
+export type RenderPanel = (row: ReelClip, nav: ReactNode) => ReactNode;
+
+/** Ett klipp till höger: filmen och en mening om när det används. Sidan kan ge rutan sitt eget innehåll (facket). */
+function ClipPanel({ row, renderPanel, onClose, onStep }: { row: ReelClip; renderPanel?: RenderPanel; onClose: () => void; onStep: (delta: number) => void }) {
+  const nav = <div className="actions">
+    <Btn small icon aria-label="Föregående klipp" onClick={() => onStep(-1)}><ChevronLeft size={16} aria-hidden="true" /></Btn>
+    <Btn small icon aria-label="Nästa klipp" onClick={() => onStep(1)}><ChevronRight size={16} aria-hidden="true" /></Btn>
+  </div>;
   return <aside className="clip-panel" aria-label={`Klipp: ${row.label}`}>
     <div className="clip-panel-head"><span className="clip-caption-step" style={{ ['--step' as string]: row.color }}><span className="clip-step-dot" aria-hidden="true" />{row.step}</span>
       <button type="button" className="btn icon small" aria-label="Stäng" onClick={onClose}><X size={16} aria-hidden="true" /></button></div>
-    <div className="clip-screen"><ClipScreen row={row} playing muted loop /></div>
-    <h3>{row.label}</h3>
-    <p className="clip-panel-when">{row.when}</p>
-    <div className="actions">
-      <Btn small icon aria-label="Föregående klipp" onClick={() => onStep(-1)}><ChevronLeft size={16} aria-hidden="true" /></Btn>
-      <Btn small icon aria-label="Nästa klipp" onClick={() => onStep(1)}><ChevronRight size={16} aria-hidden="true" /></Btn>
-      <Btn small href={row.clip ? mapHref : `${mapHref}?flik=klipp&panel=intake`} tone={row.clip ? 'default' : 'primary'}>{row.clip ? 'Byt eller ändra' : 'Lägg till klipp'}</Btn>
-    </div>
-    {row.clip ? <TechnicalDetails items={[['Fil', row.clip.name], ['Klippets id', row.clip.id]]} /> : null}
+    {renderPanel ? renderPanel(row, nav) : <>
+      <div className="clip-screen"><ClipScreen row={row} playing muted loop /></div>
+      <h3>{row.label}</h3>
+      <p className="clip-panel-when">{row.when}</p>
+      {nav}
+      {row.clip ? <TechnicalDetails items={[['Fil', row.clip.name], ['Klippets id', row.clip.id]]} /> : null}
+    </>}
   </aside>;
 }
 
@@ -115,7 +121,7 @@ function Reel({ reel, start, onClose }: { reel: ReelClip[]; start: number; onClo
   </Dialog.Root>;
 }
 
-export function ClipFlowView({ flow, mapHref }: { flow: FlowStep[]; mapHref: string }) {
+export function ClipFlowView({ flow, renderPanel }: { flow: FlowStep[]; renderPanel?: RenderPanel }) {
   const reel = useMemo(() => dealerReel(flow) as ReelClip[], [flow]);
   const [openKey, setOpenKey] = useState<string | null>(null), [reelAt, setReelAt] = useState<number | null>(null);
   const at = reel.findIndex(row => row.key === openKey), selected = at < 0 ? null : reel[at];
@@ -133,7 +139,7 @@ export function ClipFlowView({ flow, mapHref }: { flow: FlowStep[]; mapHref: str
     {round.some(step => step.loop) ? <div className="clip-loop" aria-hidden="true"><span>Rundan är slut: tillbaka till vilan</span></div> : null}
     {around.length ? <div className="clip-around" role="group" aria-label="Runt rundan">{around.map(step => <StepCard key={step.id} step={step} openKey={openKey} onOpen={setOpenKey} />)}</div> : null}
     </div>
-    {selected ? <ClipPanel row={selected} mapHref={mapHref} onClose={() => setOpenKey(null)} onStep={delta => setOpenKey(reel[(at + delta + reel.length) % reel.length].key)} /> : null}
+    {selected ? <ClipPanel key={selected.key} row={selected} renderPanel={renderPanel} onClose={() => setOpenKey(null)} onStep={delta => setOpenKey(reel[(at + delta + reel.length) % reel.length].key)} /> : null}
     {reelAt !== null ? <Reel reel={play} start={reelAt} onClose={() => setReelAt(null)} /> : null}
   </div>;
 }

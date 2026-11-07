@@ -10,5 +10,4 @@ import './admin-overview.css';
 const loading = () => <Page title="Dealer" intro="Läser dealern…" />;
 
 export const DealerOverviewLoader = dynamic(() => import('./dealer-clip-overview').then(mod => mod.DealerClipOverview), { ssr: false, loading });
-export const DealerClipLoader = dynamic(() => import('./dealer-clip-tool').then(mod => mod.DealerClipTool), { ssr: false, loading });
 export const DealerVoiceLoader = dynamic(() => import('./dealer-voice-tool').then(mod => mod.DealerVoiceTool), { ssr: false, loading });

@@ -53,6 +53,20 @@
 .partner-portal .clip-panel-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .partner-portal .clip-panel h3{margin:0;font-size:18px;letter-spacing:-.01em}
 .partner-portal .clip-panel-when{margin:0;color:var(--sg-muted);font-size:13.5px}
+/* Facket i rutan: tagningarna, bedömningen och knapparna (dealer-slot-panel.tsx). */
+.partner-portal .clip-takes{display:grid;gap:6px}
+.partner-portal .clip-takes h4{margin:0;font-size:13px;font-weight:600}
+.partner-portal .clip-takes ul{display:grid;gap:4px;margin:0;padding:0;list-style:none;max-height:220px;overflow:auto}
+.partner-portal .clip-take{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;width:100%;min-height:40px;padding:6px 10px;border:1px solid var(--sg-border);border-radius:8px;background:var(--sg-surface);color:var(--sg-text);font:inherit;font-size:13px;text-align:left;cursor:pointer}
+.partner-portal .clip-take:hover{background:var(--sg-surface-2)}
+.partner-portal .clip-take[aria-pressed="true"]{border-color:var(--sg-mark);box-shadow:0 0 0 1px var(--sg-mark)}
+.partner-portal .clip-take:focus-visible{outline:2px solid var(--sg-mark);outline-offset:2px}
+.partner-portal .clip-take-chips{display:inline-flex;flex-wrap:wrap;gap:4px}
+.partner-portal .clip-review{display:grid;gap:6px}
+.partner-portal .clip-review p,.partner-portal .clip-take-text{margin:0}
+.partner-portal .clip-slot-actions{align-items:center}
+.partner-portal .clip-slot-actions .admin-tool{display:inline-flex}
+.partner-portal .clip-screen audio{width:calc(100% - 24px)}
 /* Rutan har en bestämd höjd och klippets form på höjden; filmen fyller den utan att beskäras. */
 .partner-portal .clip-screen{position:relative;height:min(52vh,560px);aspect-ratio:9/16;max-width:100%;margin:0 auto;overflow:hidden;border-radius:12px;background:#0a0b0d}
 .partner-portal .clip-screen-media{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}

@@ -1,5 +1,5 @@
-import type {Catalog} from './connected-studio.mjs';
-import type {RoomReleaseFailure,RoomReleasePreview,RoomReleaseReceipt} from './room-release.mjs';
+import type {Catalog} from '../../client/admin/lib/connected-studio.mjs';
+import type {RoomReleaseFailure,RoomReleasePreview,RoomReleaseReceipt} from '../../client/admin/lib/room-release.mjs';
 
 export type DealerReleaseRoom = {roomId:string;roomName:string;operatorId:string;operatorName:string};
 export type DealerReleaseSkipped = DealerReleaseRoom & {reason:string;href:string};
@@ -16,7 +16,7 @@ export type DealerReleaseLobby = {state:'none'|'current'|'created'|'failed';text
 /** Klippkartans svar på "spara för publicering": utkastet sparat (eller redan sparat) och lobbymedia klara. */
 export type DealerDraftSaved = {ok:true;saved:boolean;revision:string;lobby:DealerReleaseLobby}|{ok:false;error:string;status:number;code?:string};
 export type DealerReleaseStep = {step:'save'|'lobby'|'version'|'read';state:'running'|'done'|'failed'|'warning';text?:string;done?:number;total?:number};
-/** Klippkartans kontroll (connected-clip-map.tsx onDraftControl): läget och de anrop knappen använder. */
+/** Sidans kontroll (dealer-publish.tsx): läget och de anrop knappen använder. */
 export type DealerDraftControl = {
   /** The dealer the map shows; the button only uses a control for its own dealer. */
   dealerId:string;dirty:boolean;revision:string;
@@ -43,7 +43,6 @@ export function dealerReleaseRoomState(read:DealerReleaseRead|null|undefined):De
 export function planDealerRelease(reads:{room:DealerReleaseRoom;read:DealerReleaseRead}[]):DealerReleasePlan;
 /** The Miljö tab's unsaved version (dealer-studio-v3.tsx). */
 export type DealerVersionDraft = {dirty:boolean;valid:boolean;reason:string;save:()=>Promise<{ok:true;sequence:number}|{ok:false;error:string}>};
-export function dealerUnsavedLabel(input?:{clipMap?:boolean;version?:boolean}):string;
 export function prepareDealerRelease(input:{control:DealerDraftControl|null;version?:DealerVersionDraft|null;rooms:DealerReleaseRoom[];
   read?:(input:{operatorId:string;roomId:string;signal?:AbortSignal;fetchImpl?:typeof fetch})=>Promise<DealerReleaseRead>;fetchImpl?:typeof fetch;
   onStep?:(step:DealerReleaseStep)=>void;signal?:AbortSignal}):Promise<{ok:true;saved:Extract<DealerDraftSaved,{ok:true}>;versionSaved?:boolean;plan:DealerReleasePlan;stopped?:string}|DealerReleaseFailure>;
@@ -51,3 +50,4 @@ export function runDealerRelease(input:{plan:DealerReleasePlan;
   read?:(input:{operatorId:string;roomId:string;signal?:AbortSignal;fetchImpl?:typeof fetch})=>Promise<DealerReleaseRead>;
   publish?:(input:{preview:RoomReleasePreview;fetchImpl?:typeof fetch})=>Promise<{ok:true;receipt:RoomReleaseReceipt}|RoomReleaseFailure>;fetchImpl?:typeof fetch;
   onStep?:(step:{roomId:string}&DealerReleaseResult)=>void;signal?:AbortSignal}):Promise<{ok:boolean;results:Record<string,DealerReleaseResult>;published?:number;error?:string}>;
+export function dealerPublishState(input?:{eligible?:number;reads?:{room:DealerReleaseRoom;read:DealerReleaseRead}[]|null;lobby?:boolean;blockedBy?:string}):{enabled:boolean;reason:string};

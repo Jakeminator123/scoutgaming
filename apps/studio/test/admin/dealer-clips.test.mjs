@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import test from 'node:test';
 import { bindClip, clipSlots } from '../../client/admin/lib/connected-studio.mjs';
-import { dealerClipFlow, dealerMapHref, dealerReel, nextInReel, reelToPlay, stepStatus } from '../../components/admin/dealer-clips.mjs';
+import { dealerClipFlow, dealerReel, nextInReel, reelToPlay, stepStatus } from '../../components/admin/dealer-clips.mjs';
 import { addDealer, createSeedProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
 import { kindForEvent } from '../../../../packages/presentation/contracts/video-intake.mjs';
 import { jsxRequire } from '../fixtures/jsx-require.mjs';
@@ -89,14 +89,14 @@ test('svepet går in, vila, redo, giv, dealerns kort, tal och ut, och Spela alla
   assert.ok(play.some(row => row.label === 'Plats 6' && !row.clip), 'en lucka som krävs för spel visas');
   assert.ok(!play.some(row => /enter|exit/.test(row.key)), 'en frivillig lucka visas inte');
   assert.equal(nextInReel(play, 0), 1); assert.equal(nextInReel(play, play.length - 1), -1);
-  assert.equal(dealerMapHref('vera v1'), '/admin/dealers/vera%20v1/karta');
+  assert.ok(reel.every(row => row.slotId && ['slot', 'base', 'variant'].includes(row.part)), 'varje rad bär sitt fack');
 });
 
 test('vyn ritar stegen med klippen som knappar, märker luckorna och visar inget klipp förrän ett är valt', () => {
   const require = createRequire(import.meta.url), React = require('react'), { renderToStaticMarkup } = require('react-dom/server');
   const { ClipFlowView } = jsxRequire(import.meta.url)('../../components/admin/dealer-clip-flow.tsx');
   const { project, inventory } = workspace(slot => /^(?:deal|reveal)/.test(slot.eventId) && slot.situation !== 'box5');
-  const html = renderToStaticMarkup(React.createElement(ClipFlowView, { flow: dealerClipFlow(project, inventory, DEALER), mapHref: '/admin/dealers/nora/karta' }));
+  const html = renderToStaticMarkup(React.createElement(ClipFlowView, { flow: dealerClipFlow(project, inventory, DEALER) }));
   assert.equal(html.match(/<ol class="clip-round"/g).length, 1);
   assert.equal(html.match(/class="clip-step"/g).length, 6);
   assert.match(html, /<button type="button" class="clip-chip" data-state="ok" aria-pressed="false" title="Plats 1"/);

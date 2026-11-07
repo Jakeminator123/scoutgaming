@@ -23,7 +23,7 @@ const flow = [
 let bundle;
 const fixtureBundle = () => bundle ??= build({ stdin: { contents: `import React from 'react';import {createRoot} from 'react-dom/client';
 import {ClipFlowView} from './components/admin/dealer-clip-flow';
-createRoot(document.getElementById('root')).render(<div className="partner-portal"><ClipFlowView flow={${JSON.stringify(flow)}} mapHref="/admin/dealers/nora/karta"/></div>);`,
+createRoot(document.getElementById('root')).render(<div className="partner-portal"><ClipFlowView flow={${JSON.stringify(flow)}}/></div>);`,
   resolveDir: studio, loader: 'tsx' }, bundle: true, write: false, outfile: resolve(studio, 'fixture.js'), platform: 'browser', format: 'iife', jsx: 'automatic', logLevel: 'silent',
   define: { 'process.env.NODE_ENV': '"production"' }, alias: { react: resolve(studio, 'node_modules/react'), 'react-dom': resolve(studio, 'node_modules/react-dom') },
   plugins: [{ name: 'fixture-css', setup(builder) {
@@ -55,19 +55,19 @@ async function withPage(run) {
   } finally { await browser.close(); }
 }
 
-test('a click on a clip opens it to the right with one sentence about when it is used, and the way to change it', { skip }, () => withPage(async (page, { media }) => {
+test('a click on a clip opens it to the right with one sentence about when it is used, and no way back to the old clip map', { skip }, () => withPage(async (page, { media }) => {
   await page.getByRole('list', { name: 'Rundans gång' }).waitFor();
   assert.equal(await page.locator('video').count(), 0, 'no film is requested before a clip is chosen');
   await page.getByRole('button', { name: 'Plats 1', exact: true }).click();
   const panel = page.getByRole('complementary', { name: 'Klipp: Plats 1' });
   await panel.getByText('När ett kort delas till spelarplats 1.').waitFor();
   await panel.getByRole('img', { name: 'Klippet kunde inte spelas' }).waitFor();
-  assert.equal(await panel.getByRole('link', { name: 'Byt eller ändra' }).getAttribute('href'), '/admin/dealers/nora/karta');
+  assert.equal(await panel.getByRole('link').count(), 0, 'the panel never leads to the retired clip map');
   assert.equal(await page.getByRole('button', { name: 'Plats 1', exact: true }).getAttribute('aria-pressed'), 'true');
   await panel.getByRole('button', { name: 'Nästa klipp' }).click();
   const missing = page.getByRole('complementary', { name: 'Klipp: Plats 2' });
   await missing.getByRole('img', { name: 'Klipp saknas' }).waitFor();
-  assert.equal(await missing.getByRole('link', { name: 'Lägg till klipp' }).getAttribute('href'), '/admin/dealers/nora/karta?flik=klipp&panel=intake');
+  assert.equal(await missing.getByRole('link').count(), 0);
   await missing.getByRole('button', { name: 'Stäng' }).click();
   assert.equal(await page.getByRole('complementary').count(), 0);
   assert.ok(media.includes('/media/plats-1.mp4'));

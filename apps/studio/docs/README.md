@@ -90,7 +90,7 @@ publicering.
 
 | Knapp | Var | Vad den publicerar |
 | --- | --- | --- |
-| **Spara och publicera** | Dealerns sida, överst | Sparar dealerns utkast och publicerar alla öppna, publicerade blackjackbord som använder dealern, en ny version per bolag ([Spara och publicera](#spara-och-publicera)) |
+| **Spara och publicera** | Dealerns alla flikar, överst | Gör om lobbybilden vid behov och publicerar alla öppna, publicerade blackjackbord som använder dealern, en ny version per bolag ([Spara och publicera](#spara-och-publicera)) |
 | **Publicera** → **Publicera nu** | Spelbord, i publiceringsraden under flikarna (öppet, publicerat blackjackbord) | Allt som skiljer sig från det publicerade: tal, klipp, vila, placering, materialval och spelinställningar, som ny version |
 | **Publicera** | Bolag › Versioner › Tilldelning | Bolagets urval av miljöer och det bolaget får ändra själv |
 
@@ -124,7 +124,7 @@ eller **Klipp saknas**, och vilka bolag som använder den. **Skapa dealer**
 börjar med namnet och fortsätter i samma dialog med foto, tyst video eller
 beskrivning. Släpp en fil, välj den eller klistra in med Ctrl + V. Underlaget
 sparas som en egen version för den bekräftade dealern. **Öppna klipp** tar dig
-vidare till samma dealers klippkarta. Ett misslyckat försök behåller utkastet;
+vidare till dealerns sida Klipp. Ett misslyckat försök behåller utkastet;
 en osäker sparning kontrolleras innan en ny dealer kan skapas.
 
 **Ta bort** i dealerns åtgärdsmeny (i listan och på dealerns sida) visar vilka
@@ -136,14 +136,17 @@ dealers** och kan bara tas bort.
 
 ### Spara och publicera
 
-Sidhuvudet har en enda osparat-indikator för dealern: **Osparat: klippkartan**,
-**Osparat: ny miljöversion** eller båda.
+**Spara och publicera** står överst på alla dealerns flikar (Klipp, Röst och
+persona, Används av). Knappen syns alltid. Den är aktiv när något finns att
+publicera och annars gråad med orsaken bredvid: **Allt är publicerat.**,
+**Inget öppet spelbord använder dealern.**, **Jämför med det publicerade…**
+medan sidan jämför, eller vad som först måste bli klart (till exempel en
+uppladdning som pågår eller ett öppet formulär). Dealerns sidor sparar varje
+ändring direkt, så knappen har inget eget utkast att spara; den gör om
+lobbybilden när grundloopen bytts (upp till cirka två minuter) och jämför
+sedan varje öppet, publicerat blackjackbord som använder dealern med den
+publicerade versionen.
 
-**Spara och publicera** överst på dealerns sida är sidans huvudknapp när ett
-öppet, publicerat blackjackbord använder dealern; under fliken Miljö är den
-sekundär. Knappen sparar utkastet om det har osparade ändringar (ingen
-fråga), skapar lobbybilden om grundloopen kräver det (upp till cirka två
-minuter) och jämför sedan varje spelbord med den publicerade versionen.
 Rutan visar per bolag *publicerad version 12 → 13* och per spelbord vad som
 ändras, hinder med sin knapp (till exempel **Mät omätta klipp**) och
 etiketten **Redo**, **Hinder**, **Inget att publicera** eller **Egna
@@ -156,15 +159,12 @@ roulettebord och bord utanför bolagets publicerade version listas under
 spelbordet bygger bolagets nya version och de andra öppna spelborden hos
 bolaget binds om och visar *Publicerat i version 13*. Före nästa bolag läses
 jämförelsen om; har raderna ändrats sedan du bekräftade publiceras inget där.
-Ett fel stoppar bara sitt bolag. Utloggning, en samtidig sparning av
-miljöerna och ett svar som inte kom fram stoppar resten: läs in igen innan
-du försöker på nytt. **Avbryt** efter sparningen lämnar utkastet sparat och
-inget publicerat. Knappen väntar medan ett formulär under Röst och persona
-är öppet, ett videoval eller listan **Lägg till klipp** inte är sparad, en
-annan åtgärd pågår eller samtidiga ändringar väntar på ditt val, och säger
-varför. Miljöversionerna under fliken Miljö är kandidater och publiceras
-inte här. Utan något sådant spelbord visas knappen inte, och **Spara
-utkast** i klippkartan är huvudknappen.
+Ett fel stoppar bara sitt bolag. Utloggning, en samtidig sparning och ett
+svar som inte kom fram stoppar resten: läs in igen innan du försöker på nytt.
+
+Spelbordets kort på bolagets sida har samma regel: **Publicera** syns alltid
+och är gråad med orsaken (**Inget skiljer från det publicerade.**,
+**Åtgärda hindret först.**) när det inte finns något att publicera.
 
 ### Miljö: dealerns versioner
 
@@ -401,23 +401,32 @@ på dator.
 
 Talkedjan byggs om, likadant för alla dealers; verktygen fungerar som i dag.
 
-**Inspelat tal** har en rad per replik i spelets ordning och därefter övriga
-repliker som har filer.
+**Inspelat tal** granskas på fliken **Klipp**, i steget **Tal**:
 
-1. Öppna en replik, välj **Svenska** eller **English** och välj tagning.
-   Högsta tagningsnumret står först.
-2. Spela tagningen med ljud och välj **Godkänn tal**, **Underkänn** eller
-   **Ta bort bedömning**.
-3. **Sätt som standard i talfacket** lägger tagningen som standard i
-   projektutkastet. Spara utkastet.
-4. Välj **Publicera** i spelbordet; först då används de godkända
-   tagningarna.
+1. Tryck på en replik. Rutan till höger visar facket med tagningarna,
+   högsta tagningsnumret först (svenska före engelska vid samma nummer).
+2. Välj en tagning, spela den med ljud och välj **Godkänn tal**,
+   **Underkänn** eller **Ta bort bedömning**.
+3. **Sätt som standard i facket** gör tagningen till den som spelas. Det
+   sparas direkt.
+4. Välj **Spara och publicera** överst; först då används tagningarna vid
+   spelborden.
 
-Status per tagning: **Godkänd av**, **Underkänd**, **Väntar på granskning**
+Samma ruta finns för alla fack: **Ladda upp klipp** lägger en fil i facket
+(grön bakgrund är förval; ett tomt fack får filen som standard direkt) och
+**Ta bort** tar bort den valda tagningen efter serverns kontroll.
+
+Status per tagning: **Godkänt**, **Underkänt**, **Väntar på granskning**
 eller **Saknar talkvitto** (kan inte godkännas). **Godkänn tal** kräver en
 verifierad inspelning. Bedömningen binds till filens exakta hash, text, språk
 och tagning och är ditt intyg om att du sett och hört filen, ingen mätning av
 läppsynk. En underkänd tagning spelas inte.
+
+**Röst** är ett formulär: **Röstleverantör** (förval ElevenLabs), **Röst-id**,
+**Modell** (förval `eleven_multilingual_v2`) och **Språk**. **Visa fler val**
+har färdiga röster och egna röstinställningar. **Slumpa kvinnoröst** och
+**Slumpa mansröst** väljer en av ElevenLabs egna röster och sparar den
+direkt. Ett fel säger vilket fält som saknas eller är fel.
 
 **Genererat tal · AI-röst** och **Realtidstal** kräver en verifierad
 röstprofil; dealers utan en sådan har **Förbered röstprofil för

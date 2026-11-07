@@ -110,11 +110,11 @@ test('nothing to publish disables the button; ready:false keeps Publicera nu ina
 test('blockers link to the place where they are fixed, and every area is listed',()=>{
   const context={roomId:'north-a',dealerId:'dragan',rooms:[{id:'north-b',name:'Norr B'}]};
   assert.deepEqual(roomReleaseBlocker({area:'speech',code:'studio_room_game_material_unavailable',materialReason:'native_material_take_unrecognized'},{...context,language:'sv'}),
-    {text:'En replik saknar godkänt tal på svenska.',href:'/admin/dealers/dragan?flik=tal',linkLabel:'Öppna Röst och persona',run:null,detail:'studio_room_game_material_unavailable · native_material_take_unrecognized'});
+    {text:'En replik saknar godkänt tal på svenska.',href:'/admin/dealers/dragan',linkLabel:'Öppna klippen',run:null,detail:'studio_room_game_material_unavailable · native_material_take_unrecognized'});
   // Mätningen är en knapp som mäter direkt (run), med dealerns klipp som reserv.
   for(const materialReason of ['native_material_measurement_missing','native_material_measurement_mismatch'])
     assert.deepEqual(roomReleaseBlocker({area:'speech',code:'studio_room_game_material_unavailable',materialReason},{...context,dealerName:'Dragan'}),
-      {text:'Klippen saknar aktuell tidsmätning.',href:'/admin/dealers/dragan?flik=klipp',linkLabel:'Mät omätta klipp',run:'measure',detail:'studio_room_game_material_unavailable · '+materialReason});
+      {text:'Klippen saknar aktuell tidsmätning.',href:'/admin/dealers/dragan',linkLabel:'Mät omätta klipp',run:'measure',detail:'studio_room_game_material_unavailable · '+materialReason});
   assert.match(roomReleaseErrorMessage({code:'studio_room_game_material_unavailable',materialReason:'native_material_measurement_missing'}),/^Klippen saknar aktuell tidsmätning\. Inget publicerades\.$/);
   // Okända koder visas aldrig råa.
   for(const blocker of [{area:'x',code:'studio_secret_detail'},{area:'speech',code:'studio_room_game_material_unavailable',materialReason:'native_secret_detail'}])

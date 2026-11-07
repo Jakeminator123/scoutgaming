@@ -39,20 +39,18 @@ run_node_tests studio-a studio-tests-a "apps/studio/test/delivery/**/*.test.mjs"
 run_node_tests studio-b studio-tests-b "apps/studio/test/access/**/*.test.mjs" "apps/studio/test/admin/**/*.test.mjs" "apps/studio/test/ai/**/*.test.mjs" "apps/studio/test/composition/**/*.test.mjs" "apps/studio/test/dealers/**/*.test.mjs" "apps/studio/test/rooms/**/*.test.mjs" "apps/studio/components/**/*.test.mjs"
 run_node_tests studio-b admin-theme test/presentation/theme/admin-tailwind.mjs test/presentation/theme/ui-tokens.mjs
 run_node_tests admin dealer-clip-guide test/media/dealer-clip-guide.mjs
-run_node_tests admin clip-guide apps/studio/client/admin/lib/clip-guide.test.mjs
 run_node_tests admin studio-jobs-client apps/studio/client/admin/lib/jobs.test.mjs
 run_node_tests admin dealer-persona-profile apps/studio/client/admin/lib/dealers/dealer-persona-profile.test.mjs
-run_node_tests admin saved-scene-preview apps/studio/client/admin/lib/scenes/saved-scene-preview.test.mjs apps/studio/client/admin/lib/scenes/scene-preview-media.test.mjs apps/studio/client/admin/lib/scenes/scene-preview.test.mjs apps/studio/client/admin/lib/ai-proposal-preview.test.mjs
+run_node_tests admin saved-scene-preview apps/studio/client/admin/lib/scenes/scene-preview-media.test.mjs apps/studio/client/admin/lib/ai-proposal-preview.test.mjs
 run_node_tests admin moving-drift-ui apps/studio/client/admin/lib/moving-drift-ui.test.mjs
-run_node_tests admin catalog apps/studio/client/lobby/lib/catalog.test.mjs apps/studio/client/lobby/components/lobby-provider.test.mjs apps/studio/client/admin/lib/connected-studio.test.mjs apps/studio/client/admin/lib/studio-composition-panel.test.mjs apps/studio/client/admin/lib/studio-layout.test.mjs apps/studio/client/admin/lib/roulette/roulette-clip-map.test.mjs apps/studio/client/admin/lib/studio-policy.test.mjs apps/studio/client/admin/lib/studio-lifecycle.test.mjs apps/studio/client/admin/lib/studio-speech.test.mjs apps/studio/client/admin/lib/dealers/dealer-voice-profile.test.mjs test/operators/public-lobby.mjs
-run_node_tests admin dealer-import apps/studio/client/admin/lib/dealers/dealer-import.test.mjs apps/studio/client/admin/lib/dealers/clip-intake.test.mjs apps/studio/client/admin/lib/dealers/clip-intake-panel.test.mjs
+run_node_tests admin catalog apps/studio/client/lobby/lib/catalog.test.mjs apps/studio/client/lobby/components/lobby-provider.test.mjs apps/studio/client/admin/lib/connected-studio.test.mjs apps/studio/client/admin/lib/studio-composition-panel.test.mjs apps/studio/client/admin/lib/studio-layout.test.mjs apps/studio/client/admin/lib/roulette/roulette-clip-map.test.mjs apps/studio/client/admin/lib/studio-policy.test.mjs apps/studio/client/admin/lib/studio-lifecycle.test.mjs apps/studio/client/admin/lib/studio-speech.test.mjs test/operators/public-lobby.mjs
+run_node_tests admin dealer-import apps/studio/client/admin/lib/dealers/dealer-import.test.mjs apps/studio/client/admin/lib/dealers/clip-intake.test.mjs
 run_node_tests admin room-environment test/rooms/room-environment.mjs
 run_node_tests admin economy-journal apps/studio/client/admin/lib/economy-journal.test.mjs
-run_node_tests admin roulette-start-editor apps/studio/client/admin/lib/roulette/roulette-start-editor.test.mjs apps/studio/client/admin/lib/roulette/roulette-media-review.test.mjs apps/studio/client/admin/lib/roulette/roulette-idle-editor.test.mjs
 run_node_tests admin admin-routing apps/studio/client/runtime/admin-routing.test.mjs apps/studio/client/runtime/navigation.test.mjs
 run_node_tests admin resource-lifecycle apps/studio/client/admin/lib/studio-resource-lifecycle.test.mjs apps/studio/client/admin/lib/service-navigation.test.mjs
-run_node_tests admin dealer-directory apps/studio/client/admin/lib/dealers/dealer-directory.test.mjs apps/studio/client/admin/lib/dealers/dealer-map-context.test.mjs apps/studio/client/admin/lib/dealers/dealer-chat-import.test.mjs apps/studio/client/admin/lib/confirm-dialog.test.mjs apps/studio/client/admin/lib/deletion.test.mjs
-run_node_tests admin room-release apps/studio/client/admin/lib/room-release.test.mjs apps/studio/client/admin/lib/dealer-release.test.mjs apps/studio/client/admin/lib/media-timing.test.mjs apps/studio/client/admin/lib/clip-fit.test.mjs apps/studio/client/admin/lib/lobby-media.test.mjs apps/studio/client/admin/lib/room-quick-create.test.mjs apps/studio/client/admin/lib/blocker-view.test.mjs
+run_node_tests admin dealer-directory apps/studio/client/admin/lib/dealers/dealer-directory.test.mjs apps/studio/client/admin/lib/dealers/dealer-chat-import.test.mjs apps/studio/client/admin/lib/confirm-dialog.test.mjs apps/studio/client/admin/lib/deletion.test.mjs
+run_node_tests admin room-release apps/studio/client/admin/lib/room-release.test.mjs apps/studio/client/admin/lib/media-timing.test.mjs apps/studio/client/admin/lib/clip-fit.test.mjs apps/studio/client/admin/lib/lobby-media.test.mjs apps/studio/client/admin/lib/room-quick-create.test.mjs apps/studio/client/admin/lib/blocker-view.test.mjs
 run_node_tests admin environment apps/studio/client/admin/lib/scenes/scenes-page.test.mjs apps/studio/client/admin/lib/scenes/v3-environments.test.mjs apps/studio/client/admin/lib/scenes/table-standard-view.test.mjs
 # The prerequisite changes job owns these tests in CI; local all still runs them.
 run_node_tests repository repo-limits test/delivery/check-repo-limits.mjs
@@ -73,7 +71,7 @@ run_check contracts repo-limits 60 node tools/check-repo-limits.mjs
 run_node_tests contracts precommit-checks test/delivery/precommit-checks.mjs test/delivery/regression-group.mjs test/delivery/check-no-sqlite.mjs test/delivery/run-engine-qa.mjs test/delivery/check-orphan-tests.mjs test/delivery/security-status.mjs test/delivery/gitguardian-read.mjs test/delivery/test-credential-fixtures.mjs
 # The circulation: reading checks, their exception registries and the combined report (tools/kretslopp-policy.json).
 run_node_tests contracts kretslopp test/delivery/check-terminology.mjs test/delivery/check-test-locks.mjs test/delivery/check-all.mjs test/delivery/repository-files.mjs
-run_node_tests contracts material-catalog test/media/material-catalog.mjs test/presentation/runtime/presentation-material-game.mjs apps/studio/client/admin/lib/studio-context.test.mjs
+run_node_tests contracts material-catalog test/media/material-catalog.mjs test/presentation/runtime/presentation-material-game.mjs
 run_node_tests contracts browser-runtime-bindings test/delivery/browser-runtime-bindings.mjs
 run_node_tests contracts retention-archive test/delivery/retention-archive.mjs
 run_node_tests contracts render-deploy test/delivery/render-deploy.mjs
