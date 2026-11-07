@@ -55,6 +55,14 @@ test('inramningen mäts med spelets mätning: relingen, skon och vandringen mot 
   assert.equal(vandrar.godkand, false); assert.ok(vandrar.fel.some(text => /vandrar/.test(text)));
   // Skon ligger 30 px fel fast relingen stämmer: underkänt.
   assert.equal(bedomInramning([inramningAv(pose({ sko: 798 }))], bank).godkand, false);
+  // Ett givklipp (omgor): skon prövas bara i ändarna, där dealern sitter i VILA eller REDO. Mitt i given läses ärmen vid skon
+  // som skons ände (Empas godkända pos7: 797/861/796 mot 794 ± 16).
+  const mitt = { sko: { y: 861 } }, ande = sko => ({ bordskant: bank.bordskant, sko: { y: sko } });
+  const pos7 = [{ ruta: 0, ...ande(797) }, { ruta: 19, ...ande(861), ...mitt }, { ruta: 38, ...ande(796) }];
+  const empaBank = { bordskant: bank.bordskant, sko: { y: 794 } };
+  assert.equal(bedomInramning(pos7, empaBank).godkand, false);
+  assert.equal(bedomInramning(pos7, empaBank, { skoBaraAndar: true }).godkand, true);
+  assert.match(bedomInramning([{ ruta: 0, ...ande(815) }, ...pos7.slice(1)], empaBank, { skoBaraAndar: true }).fel.join('; '), /skons ände 815\/796 mot filmbankens 794 ± 16/);
   // Filmbankens läge ur bankens VILA-bild, och FILMBANK_BORDSKANT när bilden saknas.
   const ctx = ctxFor(dir);
   assert.deepEqual((await filmbankensLage(ctx)).bordskant, FILMBANK_BORDSKANT);

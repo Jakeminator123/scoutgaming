@@ -152,8 +152,10 @@ export async function filmbankensLage(ctx) {
  * Jämför uppmätta rutor med filmbanken. rutor: [{ruta, ...inramningAv}]. Rest = bordskant − bankens (positiv: dealern
  * ligger lägre än filmbanken). Underkänt när en ruta saknar reling, när någon ruta ligger utanför toleransen, när
  * relingen vandrar mer än toleransen mellan rutorna, eller när skon (mätt i både banken och rutan) ligger utanför sin.
+ * skoBaraAndar: skon prövas bara i första och sista rutan (ett klipp med en giv: mitt i given når ärmen skons ruta och läses
+ * som skons ände, Empas godkända pos7-iv och pos7 835 och 861 mot 794 ± 16; i ändarna sitter dealern i VILA eller REDO).
  */
-export function bedomInramning(rutor, bank, { tolerans = BORDSKANT_TOLERANS, skoTolerans = SKO_TOLERANS } = {}) {
+export function bedomInramning(rutor, bank, { tolerans = BORDSKANT_TOLERANS, skoTolerans = SKO_TOLERANS, skoBaraAndar = false } = {}) {
   const fel = [];
   const rails = rutor.map(r => r.bordskant);
   if (rails.some(v => v === null)) fel.push('ingen tydlig reling i någon ruta');
@@ -163,7 +165,7 @@ export function bedomInramning(rutor, bank, { tolerans = BORDSKANT_TOLERANS, sko
   if (rester.some(v => Math.abs(v) > tolerans)) fel.push(`bordskanten ${matta.join('/')} mot filmbankens ${bank.bordskant} ± ${tolerans}`);
   const vandring = matta.length ? Math.max(...matta) - Math.min(...matta) : 0;
   if (vandring > tolerans) fel.push(`relingen vandrar ${vandring} px mellan rutorna (högst ${tolerans})`);
-  const skor = bank.sko ? rutor.map(r => r.sko).filter(Boolean) : [];
+  const skor = bank.sko ? (skoBaraAndar ? [...new Set([rutor[0], rutor.at(-1)])] : rutor).map(r => r?.sko).filter(Boolean) : [];
   const skoRest = skor.length ? Math.round(Math.max(...skor.map(s => Math.abs(s.y - bank.sko.y)))) : null;
   if (skoRest !== null && skoRest > skoTolerans) fel.push(`skons ände ${skor.map(s => s.y).join('/')} mot filmbankens ${bank.sko.y} ± ${skoTolerans}`);
   return { godkand: fel.length === 0, rest, vandring, skoRest, fel, bank: { bordskant: bank.bordskant, sko: bank.sko?.y ?? null },
