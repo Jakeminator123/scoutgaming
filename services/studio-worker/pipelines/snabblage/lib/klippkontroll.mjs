@@ -134,6 +134,9 @@ export async function kontrolleraLeverans(ctx, { dealerDir, vilaPng, tidigare = 
 export function klippNamn(rel) {
   const f = basename(rel, '.mp4');
   if (/_vila_andning_\d+$/.test(f)) return 'grundloop';
+  // En vilovariant görs om med omgor som beteende:<namn> (fabrikens ror-handerna kan inte göras om).
+  const variant = /_vila_(blinkar|kliar-huvud|blick|nickar|ler)_\d+$/.exec(f);
+  if (variant) return `beteende:${variant[1]}`;
   const m = /_(pos[1-7](?:-(?:i|v|iv))?|posdealer(?:-(?:i|v|iv))?|hole(?:-i)?|flip|vila_till_redo|redo_till_vila|idle)$/.exec(f);
   return m ? m[1] : f;
 }

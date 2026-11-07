@@ -259,9 +259,21 @@ mannen i blått saknar båda.
   (`frozen-presentation-capture.mjs`) undantar facket. Facket gäller blackjack;
   en pose som exportören satt på klippet (Dealer Factorys `TOM`, dealern utanför
   bild) nekas som poskedja, aldrig som roulettemedia. Intaget och grinden
-  kontrollerar inte måtten: ett grönt dealerplansklipp (1080 × 1920) godtas
+  kontrollerar inte måtten: ett opakt dealerplansklipp (1080 × 1920) godtas
   tekniskt men ritas då grönt över hela spelbilden. Bind bara helscensversionen
   i 1920 × 1080.
+- **Dealerplansklipp på grön skärm (capability v54).** Facket tar sedan
+  2026-11-07 också ett klipp med dealerns gröna nyckel
+  (`compositing.mode: 'green-screen'`, `isSceneTransitionDealerPlane` i
+  `scene-transitions.mjs`): snabblägets Till bord / Från bord, 16:9 med dealern
+  i dealerplanets inramning och en tom grön ruta i ena änden. Intaget behåller
+  nyckeln; `framing`, `sourceFit`, alfa och poskedja nekas fortfarande. En sådan
+  post kräver v54 (`sceneTransitionDealerPlane`) före registrering och
+  publicering (`presentation-runtime-readiness.mjs`), eftersom en äldre motor
+  nekar nyckeln på posten och en äldre spelare skulle rita det gröna klippet
+  över bordet. Snabbimporten lägger in och binder paret i ett eget sista steg
+  (`snabb-import.mjs`, steget `scene`); en äldre motor ger en varning, och
+  dealern blir klar utan paret.
 - **Publicering.** Materialproducenten (`native-room-game-material.mjs`) godtar
   ett bundet klipp som är uppmätt och saknar ljudspår
   (`native_material_scene_audio`); det ingår i den publicerade versionens media men i ingen plan
@@ -271,8 +283,11 @@ mannen i blått saknar båda.
 - **Uppspelning.** Spelbordets konfiguration (`frozen-dealer-presentation.mjs`)
   bär `sceneTransitions: {enter, exit}` med id och hash eller `null`; klippen
   ligger i `inventory` som övriga poster. Spelaren
-  (`local-presentation.mjs`, `playSceneTransition(direction)`) spelar klippet
-  ljudlöst med kompositionens läge `scene`: kompositören
+  (`local-presentation.mjs`, `playSceneTransition(direction)`) spelar ett
+  dealerplansklipp (grön nyckel, v54) genom dealerlagret med kompositionens läge
+  `transition`, nycklat som vilan över bakgrund och bord, så att den tomma gröna
+  änden lämnar det tomma bordet; kvittot bär `plane: 'dealer'`. Ett opakt
+  helscensklipp spelas ljudlöst med kompositionens läge `scene`: kompositören
   (`presentation-composition.mjs`) döljer bakgrund och bord, stänger av
   nycklingen och ritar klippet kant i kant över hela spelbilden
   (`drawFullSceneFrame`, stage identitet, täcker spelbilden i båda
@@ -525,6 +540,7 @@ Vercel (Admin) och Render (spelmotorn) uppdateras vid olika tidpunkter, och spel
 | 49 | `backgroundPan: 'drag-look-v1'` (bakgrundsprofilens `experience.pan`, Panorering, i aktiva, arkiverade och frysta miljöer; en äldre motor nekar hela bakgrundsupplevelsen, så Admin sparar fältet först när motorn annonserar v49) |
 | 50 | `packageLimit: 122880` (en siffra, inte en sträng: det längsta presentationskuvert motorn läser, i tecken; se [presentationskuvert](#publicerad-version-och-presentationskuvert)) |
 | 53 | `seatSpread: 'desktop-spread-v1'` (`autoScale.adjust.spread` i aktiva, arkiverade och frysta miljöer) |
+| 54 | `sceneTransitionDealerPlane: 'green-key-dealer-layer-v1'` (ett `transition.scene`-klipp med dealerns gröna nyckel, ritat genom dealerlagret; se [Dealer kommer in / går ut](#dealer-kommer-in--går-ut-helscensklipp)) |
 | 52 | `sceneDetails: 'dealer-plane-v1'` (kompositionens `details` och materialrollen `detail` i aktiva, arkiverade och frysta miljöer) |
 | 51 | `packageLimit: 262144`, `packageOutputLimit: 1048576`, `packageNodeLimit: 100000` (siffror: kuvertets tecken, den uppackade JSON:ens byte och dess värden som motorn läser; v50 behåller exakt 122880) |
 

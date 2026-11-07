@@ -6,7 +6,7 @@ const browserContracts = [
   'roulette-idle-contract', 'roulette-start-contract', 'speech-slot-bindings',
   'speech-lines', 'material-catalog', 'background-materials',
   'speech-package', 'astrid-voice-profile', 'shared-room-replay',
-  'room-game-config', 'shared-room-chat-reaction',
+  'room-game-config', 'shared-room-chat-reaction', 'scene-transitions',
 ];
 // One canonical source per browser module; legacy URLs keep resolving its imports.
 export const presentationPublicModules = Object.freeze([

@@ -49,8 +49,8 @@ export async function byggKlippkarta(ctx) {
 
 const TILLBORD_NOTE = 'Dealerklipp på grön skärm i 16:9 (1920×1080, 24 fps, utan ljud): dealerplanet i filmbankens inramning mitt i bilden '
   + 'och grön kant åt båda sidor, så att klippet fyller dealerns 16:9-plan och dealern går ut genom bildens kant. '
-  + 'Frivilligt: spelklienten spelar i dag bara opaka helscensklipp i transition.scene, så importen lägger inte in klippet i Admin '
-  + 'förrän klienten kan rita det genom dealerlagret med grön nyckel. Inget spelbord påverkas.';
+  + 'Frivilligt: importen lägger in klippet med dealerns gröna nyckel och binder det i transition.scene (spelmotorns capability v54 '
+  + 'ritar det genom dealerlagret); en äldre spelmotor ger bara en varning, och dealern blir klar utan det.';
 /**
  * Till bord och från bord (tillbord.mjs) i klippkartan, när filerna finns: transition.scene/enter och /exit som
  * dealerplansklipp (plane dealer, fullScene false, frivillig), med V3-manifest. Tidigare rader för samma filer ersätts.

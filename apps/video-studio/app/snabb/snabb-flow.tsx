@@ -4,9 +4,9 @@
 import { type ChangeEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import styles from './snabb.module.css';
 import {
-  SNABB_STATUS_TEXT, SnabbRequestError, cancelSnabbChain, createSnabbChain, listSnabbChains, paidCredits, proceedSnabbChain, readSnabbChain,
+  SNABB_STATUS_TEXT, SnabbRequestError, cancelSnabbChain, createSnabbChain, listSnabbChains, omgorSnabbKlipp, paidCredits, proceedSnabbChain, readSnabbChain,
   readSnabbJournal, readSnabbPlan, requestSnabbLobbyMedia, snabbAdminLinks, snabbArtifactBlob, snabbArtifactUrl, snabbStepError, uploadSnabbPhoto,
-  type SnabbChain, type SnabbJournal, type SnabbPlan, type SnabbStep,
+  type SnabbChain, type SnabbJournal, type SnabbOmgorFack, type SnabbOmgorKostnad, type SnabbPlan, type SnabbStep,
 } from '../../lib/snabb/client.mjs';
 import { PhotoError, preparePhoto } from '../../lib/snabb/photo';
 
@@ -139,7 +139,7 @@ export function SnabbFlow() {
   if (chain.lage === 'kontroll' || chain.lage === 'redo' || planStopped) {
     return <SummaryView chain={chain} plan={plan} takMinst={takMinst} busy={busy === 'proceed'} onProceed={proceed} onBack={() => open(null)} alert={alert} />;
   }
-  if (chain.lage === 'klar') return <DoneView chain={chain} journals={journals} onNew={() => open(null)} />;
+  if (chain.lage === 'klar') return <DoneView chain={chain} journals={journals} onNew={() => open(null)} onQueued={value => { setChain(value); setPoll(current => current + 1); }} />;
   return <ProgressView chain={chain} journals={journals} busy={busy} onCancel={cancel} onRetry={proceed} onNew={() => open(null)} alert={alert} />;
 }
 
@@ -323,6 +323,7 @@ function ProgressView({ chain, journals, busy, onCancel, onRetry, onNew, alert }
       ? 'Det som redan är klart finns kvar och betalas inte igen. Försök igen fortsätter från steget som stannade.'
       : 'Du kan stänga sidan. Allt fortsätter i jobbtjänsten, och adressen tar dig tillbaka hit.'}</p>
     <Previews chain={chain} journals={journals} />
+    <OmgorStatus chain={chain} />
     <ol className={styles.steps}>{chain.steg.map(step => <StepRow key={step.steg} step={step} journal={step.job ? journals[step.job.id] : undefined} />)}</ol>
     {!chain.prov && <p className={styles.hint}>Betalt hittills: {nf(paid)} credits{chain.tak ? ` av högst ${nf(chain.tak)}` : ''}.</p>}
     {alert}
@@ -341,7 +342,66 @@ function ProgressView({ chain, journals, busy, onCancel, onRetry, onNew, alert }
   </section>;
 }
 
-function DoneView({ chain, journals, onNew }: { chain: SnabbChain; journals: Record<string, SnabbJournal>; onNew: () => void }) {
+// Den senaste omgörningen (ett eller flera klipp): vad som görs om och hur det gick. Klippkartan och importen efter den
+// står i stegen nedanför.
+const OMGOR_STATUS: Record<string, string> = { queued: 'Väntar', running: 'Görs nu', succeeded: 'Klar', failed: 'Misslyckades', cancelled: 'Avbruten' };
+function OmgorStatus({ chain }: { chain: SnabbChain }) {
+  const omgor = chain.omgor;
+  if (!omgor) return null;
+  const failure = ['failed', 'cancelled'].includes(omgor.status) ? snabbStepError(omgor.lastError) : null;
+  return <div className={styles.note} aria-live="polite">
+    <p><strong>Görs om:</strong> {omgor.klipp.map(row => row.rubrik).join(', ')} · {OMGOR_STATUS[omgor.status] ?? omgor.status}</p>
+    {omgor.status === 'succeeded' && <p className={styles.hint}>Godkända klipp läggs in i dealerns klippkarta som utkast. Ett klipp som inte blev godkänt ligger kvar som förut.</p>}
+    {failure && <p className={styles.fieldError}>{failure}</p>}
+  </div>;
+}
+
+// Gör om eller lägg till ett klipp i taget: välj fack, se kostnaden, skicka. Inget betalt startar före Skicka.
+function OmgorPanel({ chain, onQueued }: { chain: SnabbChain; onQueued: (chain: SnabbChain) => void }) {
+  const [valt, setValt] = useState<SnabbOmgorFack | null>(null);
+  const [kostnad, setKostnad] = useState<SnabbOmgorKostnad | null>(null);
+  const [busy, setBusy] = useState('');
+  const [fel, setFel] = useState('');
+  const fack = chain.omgorFack ?? [];
+  if (!fack.length) return null;
+  const grupper = chain.omgorGrupper ?? { vila: 'Vila och gester', bordet: 'Till och från bordet', giv: 'Giv och kort' };
+  async function choose(row: SnabbOmgorFack) {
+    if (busy) return;
+    setValt(row); setKostnad(null); setFel(''); setBusy('pris');
+    try { setKostnad((await omgorSnabbKlipp(chain.kedja, { klipp: [row.klipp] })).kostnad); }
+    catch (cause) { setFel(message(cause)); setValt(null); } finally { setBusy(''); }
+  }
+  async function send() {
+    if (!valt || busy) return;
+    setBusy('skicka'); setFel('');
+    try { const result = await omgorSnabbKlipp(chain.kedja, { klipp: [valt.klipp], send: true }); setValt(null); setKostnad(null); if (result.kedja) onQueued(result.kedja); }
+    catch (cause) { setFel(message(cause)); } finally { setBusy(''); }
+  }
+  return <section className={styles.recent} aria-label="Gör om ett klipp">
+    <h2>Gör om ett klipp</h2>
+    <p className={styles.hint}>Välj ett klipp. Bara det klippet görs om, och resten av dealern är kvar som den är. En gest som saknas läggs till.</p>
+    {valt && <div className={styles.confirm} role="group" aria-label="Bekräfta">
+      <p>{valt.rubrik}: {kostnad ? `kostar högst ${nf(kostnad.hogst)} credits (${usd(kostnad.hogst)})` : 'räknar kostnaden…'}</p>
+      <button type="button" className={styles.primary} disabled={!kostnad || Boolean(busy)} onClick={send}>{busy === 'skicka' ? 'Skickar…' : 'Skicka'}</button>
+      <button type="button" className={styles.secondary} disabled={busy === 'skicka'} onClick={() => { setValt(null); setKostnad(null); }}>Avbryt</button>
+    </div>}
+    {fel && <p className={styles.alert} role="alert">{fel}</p>}
+    {(Object.keys(grupper) as SnabbOmgorFack['grupp'][]).map(grupp => {
+      const rows = fack.filter(row => row.grupp === grupp);
+      return rows.length ? <details key={grupp} open={grupp !== 'giv'}>
+        <summary>{grupper[grupp]}</summary>
+        <ul>{rows.map(row => <li key={row.klipp}>
+          <button type="button" className={styles.recentRow} disabled={Boolean(busy)} aria-pressed={valt?.klipp === row.klipp} onClick={() => choose(row)}>
+            <span>{row.rubrik}</span><span className={styles.chip}>Gör om</span>
+          </button>
+        </li>)}</ul>
+      </details> : null;
+    })}
+    <p className={styles.hint}>Ett klipp tar du bort i Admin, i dealerns klippkarta.</p>
+  </section>;
+}
+
+function DoneView({ chain, journals, onNew, onQueued }: { chain: SnabbChain; journals: Record<string, SnabbJournal>; onNew: () => void; onQueued: (chain: SnabbChain) => void }) {
   const links = snabbAdminLinks(chain.namn);
   const paid = paidCredits(Object.values(journals));
   // Lobbybild och lobbyloop härleds ur grundloopen av Admins automatiska väg; den behöver sessionen, så sidan ber om det.
@@ -365,7 +425,9 @@ function DoneView({ chain, journals, onNew }: { chain: SnabbChain; journals: Rec
         <p className={styles.hint}>Nästa steg är ett spelbord. Är bolagets publicerade version redan nära sin storleksgräns kan Nytt spelbord nekas; Admin säger då vad som behöver göras först.</p>
       </>}
     {!chain.prov && lobby && <p className={styles.hint}>{lobby === 'klar' ? 'Lobbybild och lobbyloop är gjorda ur vilan.' : 'Lobbybild och lobbyloop kunde inte göras nu; de görs när dealern sparas i Admin.'}</p>}
+    <OmgorStatus chain={chain} />
     <ol className={styles.steps}>{chain.steg.map(step => <StepRow key={step.steg} step={step} journal={step.job ? journals[step.job.id] : undefined} />)}</ol>
+    {!chain.prov && <OmgorPanel chain={chain} onQueued={onQueued} />}
     <div className={styles.actions}>
       {chain.prov
         ? <button type="button" className={styles.primary} onClick={onNew}>Gör en ny dealer</button>

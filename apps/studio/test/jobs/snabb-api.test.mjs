@@ -222,3 +222,56 @@ test('omgjorda klipp: en klar kedja får en ny klippkarta och en ny import för 
   const prov = await f.call('POST', '', { etikett: 'Prov', beskrivning: 'kvinna', prov: true });
   assert.equal((await f.call('POST', `/${prov.body.kedja.kedja}/omgjorda`, {})).body.error, 'snabb_prov');
 });
+
+test('ett klipp i taget: utan send bara kostnaden, med send omgörningen och sedan klippkarta och import, för kedjans egen dealer', async () => {
+  const f = fixture({ riktigOppen: true });
+  const { body: { kedja: { kedja, namn } } } = await f.call('POST', '', { etikett: 'Bo', beskrivning: 'man 40 år, kort hår', prov: false });
+  // Medan kedjan inte är klar: nekas, och inget köas.
+  assert.deepEqual([(await f.call('POST', `/${kedja}/omgor`, { klipp: ['pos5'] })).status, (await f.call('POST', `/${kedja}/omgor`, { klipp: ['pos5'] })).body.error], [409, 'snabb_pagar']);
+  f.finish('plan');
+  f.planFile(kedja, planValue());
+  assert.equal((await f.call('POST', `/${kedja}/fortsatt`, {})).status, 202);
+  for (const steg of ['portratt', 'dealer', 'klippkarta', 'import']) f.finish(steg);
+  const binding = state => f.files.set(`croupier/jobs/${kedja}/artifacts/dealer-bindning.json`, { body: Buffer.from(JSON.stringify({ schema: 'snabb-dealer-bindning/1', kedja, dealerId: namn, state })), type: 'application/json' });
+  binding('claimed');
+  assert.equal((await f.call('POST', `/${kedja}/omgor`, { klipp: ['pos5'] })).body.error, 'snabb_dealer_upptagen');
+  binding('created');
+  // En klar riktig kedja visar facken som kan göras om.
+  const shown = (await f.call('GET', `/${kedja}`)).body.kedja;
+  assert.equal(shown.omgor, null);
+  assert.ok(shown.omgorFack.some(row => row.klipp === 'tillbord') && shown.omgorFack.some(row => row.klipp === 'beteende:nickar'));
+  // Ogiltiga val nekas innan något läses.
+  for (const body of [{ klipp: [] }, { klipp: ['pos9'] }, { klipp: ['pos1', 'pos1'] }, { klipp: Array.from({ length: 9 }, (_, i) => `pos${(i % 7) + 1}${i > 6 ? '-i' : ''}`) },
+    { klipp: ['beteende:dansar'] }, { klipp: ['pos1'], send: 'ja' }, { klipp: ['pos1'], extra: 1 }]) {
+    const answer = await f.call('POST', `/${kedja}/omgor`, body);
+    assert.deepEqual([answer.status, answer.body.error], [400, 'snabb_omgor_ogiltig'], JSON.stringify(body));
+  }
+  // send false (förval): kostnaden enligt prislistan, inget köas.
+  const before = f.rows.size;
+  const priced = await f.call('POST', `/${kedja}/omgor`, { klipp: ['pos1-iv', 'pos5', 'grundloop', 'tillbord', 'beteende:nickar'] });
+  assert.equal(priced.status, 200, JSON.stringify(priced.body));
+  assert.deepEqual(priced.body.kostnad.rader.map(row => [row.klipp, row.hogst]), [['pos1-iv', 95], ['pos5', 58], ['grundloop', 200], ['tillbord', 200], ['beteende:nickar', 100]]);
+  assert.equal(priced.body.kostnad.hogst, 653);
+  assert.equal(f.rows.size, before);
+  // send true: omgörningen (snabblaget, betald) först, klippkartan väntar på den, importen på klippkartan.
+  const queued = await f.call('POST', `/${kedja}/omgor`, { klipp: ['pos5'], send: true });
+  assert.equal(queued.status, 202, JSON.stringify(queued.body));
+  const rows = [...f.rows.values()].slice(before);
+  assert.deepEqual(rows.map(row => [row.kind, row.payload.steg]), [['snabblage', 'omgor'], ['snabb', 'klippkarta'], ['snabb', 'import']]);
+  assert.deepEqual(rows[0].payload, { namn, steg: 'omgor', send: true, val: {}, tvinga: [], klipp: ['pos5'] });
+  assert.equal(rows[1].payload.efter, rows[0].id); assert.equal(rows[2].payload.efter, rows[1].id);
+  assert.equal(queued.body.kedja.lage, 'pagar');
+  assert.deepEqual(queued.body.kedja.omgor.klipp, [{ klipp: 'pos5', rubrik: 'Giv till plats 5' }]);
+  // Samma begäran igen medan den pågår: nekas.
+  assert.equal((await f.call('POST', `/${kedja}/omgor`, { klipp: ['pos5'], send: true })).body.error, 'snabb_pagar');
+  for (const row of rows) row.status = 'succeeded';
+  const done = (await f.call('GET', `/${kedja}`)).body.kedja;
+  assert.equal(done.lage, 'klar'); assert.equal(done.omgor.status, 'succeeded');
+  // Nästa omgörning får ett nytt id (klippkartans försök räknas upp).
+  const again = await f.call('POST', `/${kedja}/omgor`, { klipp: ['beteende:ler'], send: true });
+  assert.equal(again.status, 202, JSON.stringify(again.body));
+  assert.notEqual([...f.rows.values()].at(-3).id, rows[0].id);
+  // En provkedja har ingen dealer i Admin.
+  const prov = await f.call('POST', '', { etikett: 'Prov', beskrivning: 'kvinna', prov: true });
+  assert.equal((await f.call('POST', `/${prov.body.kedja.kedja}/omgor`, { klipp: ['pos5'] })).body.error, 'snabb_prov');
+});
