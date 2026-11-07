@@ -206,7 +206,8 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
     catch (cause) { if (!controller.signal.aborted) { setAuthorized(false); setError(cause instanceof Error ? cause.message : 'Registret kunde inte läsas.'); } }
     finally { if (!controller.signal.aborted) { setLoading(false); busyRef.current = false; } }
   }, []);
-  useEffect(() => { void load(); return () => { activeRequest.current?.abort(); busyRef.current = false; }; }, [load]);
+  const refreshRequest=useRef<AbortController|null>(null);
+  useEffect(() => { void load(); return () => { activeRequest.current?.abort(); refreshRequest.current?.abort(); busyRef.current = false; }; }, [load]);
   useEffect(()=>{
     if(observedRefresh.current===refreshKey)return;observedRefresh.current=refreshKey;
     if(dirty||configDirty||pending||busyRef.current||heldRef.current){setRevisionConflict(true);setNotice('Registret har ändrats. Ditt utkast är kvar; jämför med senast sparade innan du fortsätter.');return;}
@@ -406,9 +407,30 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
       return saved;
     });
   }
+  // The saved project read again: the draft is rebased onto it and both become the map's state.
+  function absorbRemote(remote:Workspace) {
+    const result=rebaseProjectDraft(base!,data!.project,remote.project);const project=validateProject(result.project);
+    setData({...remote,project});setBase(structuredClone(remote.project));setConflictPaths(result.conflicts);setRevisionConflict(false);setAuthorized(true);
+    return {project,conflicts:result.conflicts};
+  }
   async function compareRevision() {
     if(!data||!base)return;
-    await work(async signal=>{const remote=await client.load(signal);const result=rebaseProjectDraft(base,data.project,remote.project);const project=validateProject(result.project);setData({...remote,project});setBase(structuredClone(remote.project));setConflictPaths(result.conflicts);setRevisionConflict(false);setAuthorized(true);setNotice('Senast sparade är jämfört; dina ändringar i utkastet är kvar.');},true);
+    await work(async signal=>{absorbRemote(await client.load(signal));setNotice('Senast sparade är jämfört; dina ändringar i utkastet är kvar.');},true);
+  }
+  // Röst och persona save straight into the project. After a revision conflict there they re-read the saved project
+  // here, with the clip-map draft rebased and their own open form kept, instead of asking for a reload that would
+  // only be reachable through Kasta ändringar. The child reports busy (locks the map) while it saves, so this runs
+  // outside work(); a draft left in conflict by the rebase answers null, and the child shows the conflict instead.
+  async function refreshProject():Promise<StudioProject|null> {
+    if(!data||!base||heldRef.current)return null;
+    const controller=new AbortController();refreshRequest.current?.abort();refreshRequest.current=controller;
+    try{const remote=await client.load(controller.signal);if(controller.signal.aborted)return null;const {project,conflicts}=absorbRemote(remote);return conflicts.length?null:project;}
+    catch(cause){
+      const status=(cause as {statusCode?:number;status?:number})?.statusCode??(cause as {status?:number})?.status??0;
+      if(!controller.signal.aborted&&[401,403].includes(status))setAuthorized(false);
+      return null;
+    }
+    finally{if(refreshRequest.current===controller)refreshRequest.current=null;}
   }
   // Spara och publicera, step 1 and 2 (lib/dealer-release.mjs): one PUT when the draft is unsaved, then the lobby
   // media the saved base loop needs, waited out here so the tables' comparison reads the project they are bound to.
@@ -614,7 +636,7 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
       {panel==='policy'&&activeCard&&settingsSlot&&<div className="studio-rule-context"><ClipThumb url={activeCard.clips.find(row=>row.id===activeCard.selectedId)?.previewUrl}/><div><span className="studio-card-eyebrow">Valt klipp</span><p>{activeCard.clips.find(row=>row.id===activeCard.selectedId)?.label??'Inget klipp valt'}</p><small>{slotExplanation(settingsSlot)}</small></div><button type="button" className={control()} disabled={locked} onClick={()=>openPanel('clip')}>Till klippet</button></div>}
       {panel==='roulette-start'&&<RouletteStartEditor key={`${dealer.id}:${startVideoId}:${panelEpoch}`} project={data.project} inventory={data.inventory} dealerId={dealer.id} laneId={lane?.id??''} videoId={startVideoId} blocked={mutationBlocked} onEdit={edit} onDirtyChange={setStartDirty} onInventory={updateInventory} onBusyChange={childOperation}/>}
       {panel==='roulette-media'&&data.inventory.videos.filter(video=>video.id===startVideoId).map(video=><RouletteIdleEditor key={`${dealer.id}:${video.id}:${panelEpoch}`} project={data.project} inventory={data.inventory} video={video} dealerId={dealer.id} blocked={mutationBlocked} onEdit={edit} onSaved={updateInventory} onDirtyChange={setStartDirty} onBusyChange={childOperation}/>)}
-      <div hidden={panel!=='room'}>{(panel==='room'||speechDealer===dealer.id)&&<StudioSpeechPanel active={active&&panel==='room'} game={game} project={data.project} inventory={data.inventory} dealerId={dealer.id} movingSpeechDealers={data.catalog.movingSpeech?.dealerIds} blocked={locked || loading || !authorized || startDirty || Boolean(pending)} projectDirty={dirty} onEdit={project=>edit(project,true)} onProjectSaved={saved=>{setData(current=>current&&({...current,project:saved}));setBase(structuredClone(saved));setNotice('Röstprofilen är sparad i projektet.')}} onInventory={updateInventory} onBusyChange={childOperation} onDirtyChange={reportSpeechDirty}/>}
+      <div hidden={panel!=='room'}>{(panel==='room'||speechDealer===dealer.id)&&<StudioSpeechPanel active={active&&panel==='room'} game={game} project={data.project} inventory={data.inventory} dealerId={dealer.id} movingSpeechDealers={data.catalog.movingSpeech?.dealerIds} blocked={locked || loading || !authorized || startDirty || Boolean(pending)} projectDirty={dirty} onEdit={project=>edit(project,true)} onProjectSaved={saved=>{setData(current=>current&&({...current,project:saved}));setBase(structuredClone(saved));setNotice('Röstprofilen är sparad i projektet.')}} onProjectRefresh={refreshProject} onInventory={updateInventory} onBusyChange={childOperation} onDirtyChange={reportSpeechDirty}/>}
       </div>
       {panel==='dealer'&&<><div className="studio-dealer-summary"><DealerIdentityPortrait dealer={dealer} className="h-16 w-16 shrink-0"/><div><strong>{dealer.label}</strong><p>{impacts.length===1?'1 spelbord använder':`${impacts.length} spelbord använder`} dealern eller scenen</p></div></div><StudioLifecyclePanel project={data.project} inventory={data.inventory} catalog={data.catalog} dealerId={dealer.id} blocked={mutationBlocked || dirty} editBlocked={mutationBlocked || Boolean(pending)} onEdit={edit} onReload={load} onBusyChange={childOperation}/></>}
       {panel==='policy'&&settingsSlot&&<StudioPolicyPanel project={data.project} inventory={data.inventory} dealerId={dealer.id} slot={settingsSlot} selectedVideoId={startVideoId} selectedVariantId={startVariantId} blocked={mutationBlocked} onEdit={edit} onBusyChange={childOperation}/>}

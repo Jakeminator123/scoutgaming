@@ -55,14 +55,55 @@ function catalogRowFor(dealer) {
   return rows.length === 1 ? rows[0] : null;
 }
 
+// Slumpade röster (Jakob 2026-11-07): a dealer without a saved voice gets a
+// voice drawn from the pool instead of a preset. The draw for the suggestion is
+// seeded by the dealer id so Admin shows the same suggestion until it is saved
+// or re-drawn; Slumpa draws with real randomness. The pool holds ElevenLabs'
+// own premade voices: public identities, usable on every account.
+const POOL_MODEL = validElevenLabsModelId(catalog.pool?.modelId) ? catalog.pool.modelId : DEALER_VOICE_DEFAULT_MODEL;
+export const DEALER_VOICE_GENDERS = Object.freeze({female:'kvinnoröst', male:'mansröst', neutral:'neutral röst'});
+export const DEALER_VOICE_POOL = Object.freeze((catalog.pool?.voices ?? [])
+  .filter(row => validElevenLabsVoiceId(row?.voiceId) && typeof row.label === 'string' && Object.hasOwn(DEALER_VOICE_GENDERS, row.gender))
+  .map(row => Object.freeze({label:row.label, voiceId:row.voiceId, gender:row.gender})));
+const poolVoice = row => ({provider:'elevenlabs', voiceId:row.voiceId, modelId:POOL_MODEL, name:row.label, gender:row.gender});
+const voiceName = voiceId => catalog.voices.find(row => row.voiceId === voiceId)?.label ?? DEALER_VOICE_POOL.find(row => row.voiceId === voiceId)?.label ?? null;
+const genderOf = voiceId => { const row = DEALER_VOICE_POOL.find(item => item.voiceId === voiceId); return row ? {gender:row.gender} : {}; };
+function poolRows(gender) {
+  if (gender !== undefined && gender !== 'any' && !Object.hasOwn(DEALER_VOICE_GENDERS, gender)) throw invalid();
+  return DEALER_VOICE_POOL.filter(row => !gender || gender === 'any' || row.gender === gender);
+}
+
+/** Draws a pool voice: exactly the asked kvinnoröst or mansröst (a neutral
+ * voice only for `any`), never `exclude` (the current voice, so a draw always
+ * changes something). `random` is a [0, 1) source; null when the pool has
+ * nothing left to draw. */
+export function randomDealerVoice({gender = 'any', exclude = null, random = Math.random} = {}) {
+  const rows = poolRows(gender).filter(row => row.voiceId !== exclude);
+  if (!rows.length) return null;
+  const index = Math.min(rows.length - 1, Math.max(0, Math.floor(random() * rows.length)));
+  return poolVoice(rows[index]);
+}
+
+/** The pool voice Admin suggests for a dealer without a saved voice: the same
+ * dealer id always draws the same voice (FNV-1a over the id). */
+export function suggestedRandomDealerVoice(dealer) {
+  const id = typeof dealer?.id === 'string' ? dealer.id : '';
+  if (!id || !DEALER_VOICE_POOL.length) return null;
+  let hash = 0x811c9dc5;
+  for (const char of new TextEncoder().encode(id)) hash = Math.imul(hash ^ char, 0x01000193) >>> 0;
+  return poolVoice(DEALER_VOICE_POOL[hash % DEALER_VOICE_POOL.length]);
+}
+
 /** What Admin shows under the dealer: the saved profile, else the catalog's
- * confirmed voice for this dealer as an unsaved suggestion (today's value). */
+ * confirmed voice for this dealer, else a pool voice drawn for the dealer; the
+ * two last are unsaved suggestions. */
 export function dealerVoiceProfileView(dealer) {
   let saved = null;
   try { saved = dealer?.speechProfile ? normalizeDealerSpeechProfile(dealer.speechProfile).voice : null; } catch { saved = null; }
-  const name = voiceId => catalog.voices.find(row => row.voiceId === voiceId)?.label ?? null;
-  if (saved) return {source:'saved', name:name(saved.voiceId), provider:saved.provider, voiceId:saved.voiceId, modelId:saved.modelId};
+  if (saved) return {source:'saved', name:voiceName(saved.voiceId), provider:saved.provider, voiceId:saved.voiceId, modelId:saved.modelId, ...genderOf(saved.voiceId)};
   const row = catalogRowFor(dealer);
   if (row) return {source:'catalog', name:row.label, provider:row.provider, voiceId:row.voiceId, modelId:row.languages?.sv?.modelId ?? row.default.modelId};
+  const drawn = suggestedRandomDealerVoice(dealer);
+  if (drawn) return {source:'random', name:drawn.name, provider:drawn.provider, voiceId:drawn.voiceId, modelId:drawn.modelId, gender:drawn.gender};
   return {source:'none', name:null, provider:null, voiceId:null, modelId:null};
 }

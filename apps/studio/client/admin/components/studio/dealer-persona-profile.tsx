@@ -6,38 +6,66 @@ import type {StudioProject} from '../../../../../../packages/presentation/contra
 
 const errors:Record<string,string>={
   studio_conflict:'Projektet har ändrats. Läs om innan du sparar.',
+  studio_persona_changed:'Någon annan har ändrat personligheten under tiden. Din text är kvar; Spara personlighet en gång till skriver över den.',
   studio_dealer_persona_invalid:'Kontrollera språk, svarslängd och personlighetens textlängd.',
   studio_dealer_missing:'Dealern finns inte längre i projektet.',
   studio_login_required:'Logga in igen.',
   studio_request_rejected:'Du saknar behörighet att ändra personligheten.',
 }
-export function DealerPersonaProfile({project,dealer,blocked=false,projectDirty=false,onSaved,onBusyChange,onDirtyChange}:{project:StudioProject;dealer:StudioProject['dealers'][number];blocked?:boolean;projectDirty?:boolean;onSaved:(project:StudioProject)=>void;onBusyChange?:(busy:boolean)=>void;onDirtyChange?:(dirty:boolean)=>void}){
+/** Personlighet: saved straight into the project with the project's current
+ * revision. A revision someone else moved meanwhile is re-read through
+ * `onRefresh` and the save retried once; only a persona that someone else
+ * changed stops the save, with the typed text kept. */
+export function DealerPersonaProfile({project,dealer,blocked=false,projectDirty=false,onSaved,onBusyChange,onDirtyChange,onRefresh}:{project:StudioProject;dealer:StudioProject['dealers'][number];blocked?:boolean;projectDirty?:boolean;onSaved:(project:StudioProject)=>void;onBusyChange?:(busy:boolean)=>void;onDirtyChange?:(dirty:boolean)=>void;onRefresh?:()=>Promise<StudioProject|null>}){
   const view=dealerPersonaProfileView(dealer)
   const [editing,setEditing]=useState(false),[draft,setDraft]=useState<Profile>(view.profile)
-  const [expectedRevision,setExpectedRevision]=useState(project.revision)
+  // The persona the form was opened from: a saved persona that no longer matches it was changed by someone else.
+  const [opened,setOpened]=useState(()=>JSON.stringify(view.profile))
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('')
-  const pending=useRef<AbortController|null>(null),latest=useRef({project,dealerId:dealer.id,projectDirty,onSaved,onBusyChange,onDirtyChange})
-  latest.current={project,dealerId:dealer.id,projectDirty,onSaved,onBusyChange,onDirtyChange}
+  const pending=useRef<AbortController|null>(null),latest=useRef({project,dealerId:dealer.id,projectDirty,onSaved,onBusyChange,onDirtyChange,onRefresh})
+  latest.current={project,dealerId:dealer.id,projectDirty,onSaved,onBusyChange,onDirtyChange,onRefresh}
   const dirty=editing&&JSON.stringify(draft)!==JSON.stringify(view.profile)
   useEffect(()=>{onDirtyChange?.(dirty)},[dirty,onDirtyChange])
   useEffect(()=>()=>{pending.current?.abort();pending.current=null;latest.current.onBusyChange?.(false);latest.current.onDirtyChange?.(false)},[])
   const disabled=blocked||projectDirty||busy
-  function open(){if(disabled)return;setDraft(view.profile);setExpectedRevision(project.revision);setError('');setNotice('');setEditing(true)}
+  function open(){if(disabled)return;setDraft(view.profile);setOpened(JSON.stringify(view.profile));setError('');setNotice('');setEditing(true)}
+  const personaOf=(source:StudioProject)=>{const row=source.dealers.find(item=>item.id===dealer.id);return row?JSON.stringify(dealerPersonaProfileView(row).profile):null}
   async function save(){
     if(disabled||pending.current)return
-    if(project.revision!==expectedRevision){setError(errors.studio_conflict);return}
+    // A persona someone else saved since the form opened is said once; the next save writes over it on purpose.
+    const current=personaOf(project)
+    if(current!==null&&current!==opened){setOpened(current);setError(errors.studio_persona_changed);return}
     let personaProfile:Profile
     try{personaProfile=normalizeDealerPersonaProfile(draft)}catch{setError(errors.studio_dealer_persona_invalid);return}
-    const controller=new AbortController(),startingProject=project,startingDealer=dealer.id
+    // The project the save was made against. A late answer never replaces a project, dealer or draft that moved
+    // meanwhile; a re-read through onRefresh moves it on purpose.
+    const controller=new AbortController(),startingDealer=dealer.id;let expected=project
     pending.current=controller;setBusy(true);onBusyChange?.(true);setError('');setNotice('')
-    try{
+    const post=async(revision:string)=>{
       const response=await fetch('/studio/api/dealers/persona',{method:'POST',credentials:'same-origin',cache:'no-store',signal:controller.signal,headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({dealerId:dealer.id,expectedRevision,personaProfile})})
+        body:JSON.stringify({dealerId:dealer.id,expectedRevision:revision,personaProfile})})
       const result=await response.json().catch(()=>({}))
+      return {ok:response.ok,result,code:result.code??result.error}
+    }
+    try{
+      let outcome=await post(expected.revision)
       if(pending.current!==controller)return
-      if(latest.current.project!==startingProject||latest.current.dealerId!==startingDealer||latest.current.projectDirty)throw Error(errors.studio_conflict)
-      if(!response.ok||!result.project)throw Error(errors[result.code]??errors[result.error]??'Personligheten kunde inte sparas.')
-      latest.current.onSaved(result.project);setEditing(false);setNotice('Personligheten är sparad. Publicera som vanligt för att använda den vid spelborden.')
+      if(!outcome.ok&&outcome.code==='studio_conflict'&&latest.current.onRefresh&&latest.current.project===expected){
+        // A re-read that fails keeps the conflict's own words; a draft that went dirty meanwhile is not saved over.
+        let fresh:StudioProject|null=null
+        try{fresh=await latest.current.onRefresh()}catch{fresh=null}
+        if(pending.current!==controller)return
+        if(fresh&&!latest.current.projectDirty){
+          const refreshed=personaOf(fresh)
+          if(refreshed!==null&&refreshed!==opened){setOpened(refreshed);throw Error(errors.studio_persona_changed)}
+          expected=fresh
+          outcome=await post(fresh.revision)
+          if(pending.current!==controller)return
+        }
+      }
+      if(latest.current.project!==expected||latest.current.dealerId!==startingDealer||latest.current.projectDirty)throw Error(errors.studio_conflict)
+      if(!outcome.ok||!outcome.result.project)throw Error(errors[outcome.code]??'Personligheten kunde inte sparas.')
+      latest.current.onSaved(outcome.result.project);setEditing(false);setNotice('Personligheten är sparad. Publicera som vanligt för att använda den vid spelborden.')
     }catch(cause){if(pending.current===controller)setError(cause instanceof Error?cause.message:'Personligheten kunde inte sparas.')}
     finally{if(pending.current===controller){pending.current=null;setBusy(false);latest.current.onBusyChange?.(false)}}
   }
