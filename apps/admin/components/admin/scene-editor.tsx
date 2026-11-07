@@ -1,6 +1,7 @@
 'use client';
 
-// Scenens sida: namn, bakgrund och bord med en förhandsbild, och Ta bort. Logiken ligger i scene-edit.mjs.
+// Scenens sida: namn, bakgrund och bord med en förhandsbild, scenkontrollen och Ta bort. Logiken ligger i scene-edit.mjs
+// och scene-check.mjs (scenkontrollen körs efter Spara och med Kontrollera, scene-check-panel.tsx).
 // Sparningen är projektets vanliga (connected-studio.mjs); spelborden får ändringen när de publiceras.
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -13,6 +14,7 @@ import { SceneCover } from './admin-cards';
 import { SCENES_HREF } from './dealer-page.mjs';
 import { Pick } from './new-table-button';
 import { DETAIL_PLACE_FIELDS, detailPlacePercent, dropsMotion, sceneBackgroundOptions, sceneBackgrounds, sceneChanged, sceneDetails, scenePlaceHref, sceneTables, sceneTablesInUse, withBackground, withDetail, withDetailPlace, withScene, withTable } from './scene-edit.mjs';
+import { SceneCheckPanel, type SceneCheckRequest } from './scene-check-panel';
 import { laneCover } from './scene-list.mjs';
 import { ToolSurface } from './tool-surface';
 
@@ -32,6 +34,7 @@ export function SceneEditor({ sceneId, name, badge, gaps }: { sceneId: string; n
   const router = useRouter();
   const [workspace, setWorkspace] = useState<Workspace | null>(null), [draft, setDraft] = useState<StudioLane | null>(null);
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
+  const [checkRequest, setCheckRequest] = useState<SceneCheckRequest | null>(null);
   const load = useCallback(async () => {
     setError('');
     try {
@@ -57,6 +60,11 @@ export function SceneEditor({ sceneId, name, badge, gaps }: { sceneId: string; n
     } catch (problem) { setError(problem instanceof Error ? problem.message : 'Bordet kunde inte väljas.'); }
     finally { setBusy(false); }
   }
+  // Scenkontrollens Rätta och Nytt utkast sparar själva; sidan tar det sparade projektet och läser om.
+  function adopt(next: StudioProject) {
+    setWorkspace(current => current ? { ...current, project: next } : current); setDraft(next.lanes?.find(lane => lane.id === sceneId) ?? null);
+    router.refresh();
+  }
   async function save() {
     if (!project || !draft || !changed) return;
     setBusy(true); setError(''); setNotice('');
@@ -64,6 +72,7 @@ export function SceneEditor({ sceneId, name, badge, gaps }: { sceneId: string; n
       const next = await client.save(withScene(project, { ...draft, label: draft.label.trim() }));
       setWorkspace(current => current ? { ...current, project: next } : current); setDraft(next.lanes?.find(lane => lane.id === sceneId) ?? null);
       setNotice(inUse.length ? 'Sparat. Spelborden får ändringen när de publiceras.' : 'Sparat.');
+      setCheckRequest({ trigger: 'sparad', at: Date.now() });
       router.refresh();
     } catch (problem) { setError(problem instanceof Error ? problem.message : 'Scenen kunde inte sparas.'); }
     finally { setBusy(false); }
@@ -102,6 +111,8 @@ export function SceneEditor({ sceneId, name, badge, gaps }: { sceneId: string; n
         {changed ? <div><Btn small tone="ghost" disabled={busy} onClick={() => { setDraft(structuredClone(saved)); setNotice(''); setError(''); }}>Ångra ändringar</Btn></div> : null}
       </div></Card>
     </div> : null}
+    {project && saved ? <SceneCheckPanel sceneId={sceneId} project={project} lane={saved} inventory={workspace?.inventory ?? null} request={checkRequest}
+      disabled={busy || changed} loadStandard={readStandard} saveProject={next => client.save(next)} onSaved={adopt} /> : null}
     {draft ? <Card title="Spelbord">{inUse.length ? <Rows>{inUse.map(room => <Row key={room.id} href={room.href} title={room.name} text={`${room.company} · publiceras på bolagets sida`} action={<span aria-hidden="true">→</span>} />)}</Rows>
       : <p className="small muted">Inget spelbord använder scenen. Sätt en dealer vid bord från dealerns sida.</p>}</Card> : null}
     {draft ? <Card title="Mer"><div className="actions">

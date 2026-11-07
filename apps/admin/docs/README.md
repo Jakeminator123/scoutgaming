@@ -39,6 +39,16 @@ brett, 2048 × 928): en scen följer standarden med det på sin uppmätta plats,
 Standarden har ingen markerbricka, bara skon som detalj. **Återställ alla scener till standarden** på Scener ger varje
 scen vars bord eller bordets plats avviker standardbordet på sin plats och sparar; bakgrunden ändras inte, och spelborden får ändringen när de publiceras.
 
+**Scenkontroll.** Scenens sida kontrollerar scenen när du sparar, och när du trycker **Kontrollera** på kortet
+**Scenkontroll**. Kontrollen ser scenen som spelet ritar den på en dator (16:9), i ett högt fönster (4:3) och på en mobil
+(390 × 844): att bordets bortre reling ligger vid dealerns midja, att bakgrunden är minst 1920 × 1080 och räcker ovanför
+dealern, att bordet är bord A på sin plats, att skon står bakom dealern och att dealern har vila, klipp för att komma in
+och gå ut, replikerna och godkänt tal, och om dealerns ljus passar scenen (en tillfällig mätning). Svaret är **Inga fynd**
+eller en checklista på högst 15 punkter, där högst tre är märkta **Anmärkning**. **Rätta** gör bara det som är säkert:
+bord A på sin uppmätta plats och skon bakom dealern; inget annat i scenen ändras. **Nytt utkast** öppnar Skapa med AI med
+scenen som mall och en beskrivning ur fynden; inget skapas förrän du väljer och bekräftar i dialogen. Varje körning
+hamnar i **Scenloggen** på samma kort: datum, avståndet mellan reling och midja i varje fönster, fynden och vad som gjordes.
+
 Spelaren väljer själv **Utseende** i spelet, bakgrund och bord, bland bolagets publicerade scener som följer
 standarden. Dealern hör till spelbordet. Publiceringen tar med alternativen, så spelet visar bara det som är publicerat.
 Ersätts en bakgrund eller ett bord i Material får därför också de spelbord som erbjöd det som val en ny konfiguration,
