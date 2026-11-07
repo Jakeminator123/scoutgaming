@@ -107,7 +107,7 @@ Läskontroll 2026-10-30: `ELEVENLABS_API_KEY` på Render `croupier-v3` listar Ja
 
 | Namn | Krav | Syfte |
 | --- | --- | --- |
-| `VERCEL` | värdhanterad | Enda väljaren av läge. Satt: Admin-session krävs och lagringen är privat Blob. Osatt: den lokala appen på 127.0.0.1 (exportläget som snabblägets skript öppnar). Ingen egen variabel väljer läge, lagring eller skydd (`lib/platform.mjs`) |
+| `VERCEL` | värdhanterad | Enda väljaren av läge. Satt: Admin-session krävs och lagringen är privat Blob. Osatt: den lokala appen på 127.0.0.1 (exportläget som snabblägets skript öppnar). Väljer också omdirigeringarna i `next.config.mjs`: lokalt leder `/` och `/skapa/scen` utan `export=1` till `/skapa`, på Vercel hela `/skapa/scen`; de rivna adresserna leder dit i båda lägena. Ingen egen variabel väljer läge, lagring eller skydd (`lib/platform.mjs`) |
 | `CROUPIER_PUBLIC_ORIGIN` | villkorlig | Exakt https-origin som routerna kräver i `Origin`; ogiltig eller saknad ger 503 (`lib/auth/admin-session.mjs`) |
 | `CROUPIER_GAME_DATABASE_URL` | villkorlig, Sensitive | Neon med TLS på `.neon.tech`, för att kontrollera Admin-sessionen (`bo_jwt` eller `lab_session`, rollen admin) med `packages/studio-access/studio-native-auth.mjs`. Poolen har högst två anslutningar och skapas vid första kontrollen |
 | `CROUPIER_STUDIO_ENVIRONMENT_ID`, `CROUPIER_STUDIO_WORKSPACE_ID` | villkorlig | Studios serverägda scope, samma värden som studio |

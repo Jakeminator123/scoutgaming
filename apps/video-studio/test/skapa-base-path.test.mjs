@@ -37,25 +37,46 @@ test('bygget tar med package.json, aldrig workspace eller lokala sökvägar', ()
 
 test('roten leder till /skapa lokalt, men inte på Vercel där / hör till webben', async () => {
   const before = process.env.VERCEL;
+  const to = { destination: '/skapa', basePath: false, permanent: false };
   const retired = [
-    { source: '/skapa/:old(katalog|generera|export)/:rest*', destination: '/skapa', basePath: false, permanent: false },
-    { source: '/skapa/scen/stol/:rest*', destination: '/skapa', basePath: false, permanent: false },
+    { source: '/skapa/:old(katalog|generera|export)/:rest*', ...to },
+    { source: '/skapa/scen/stol/:rest*', ...to },
   ];
   try {
     delete process.env.VERCEL;
-    assert.deepEqual(await config.redirects(), [{ source: '/', destination: '/skapa', basePath: false, permanent: false }, ...retired]);
+    assert.deepEqual(await config.redirects(), [{ source: '/', ...to }, ...retired,
+      { source: '/skapa/scen', missing: [{ type: 'query', key: 'export', value: '1' }], ...to }]);
     process.env.VERCEL = '1';
-    assert.deepEqual(await config.redirects(), retired);
+    assert.deepEqual(await config.redirects(), [...retired, { source: '/skapa/scen', ...to }]);
   } finally { if (before === undefined) delete process.env.VERCEL; else process.env.VERCEL = before; }
 });
 
-test('den manuella studions borttagna adresser leder till /skapa, men inte Ny dealer eller exportläget', async () => {
-  // Samma mönstermotor som Next använder för redirects().
+test('den manuella studions borttagna adresser leder till /skapa, men inte Ny dealer eller det lokala exportläget', async () => {
+  // Samma mönstermotor och villkor (has/missing) som Next använder för redirects().
   const { pathToRegexp } = require('next/dist/compiled/path-to-regexp');
-  const rules = (await config.redirects()).filter(rule => rule.source !== '/');
-  const match = path => rules.some(rule => pathToRegexp(rule.source, [], { strict: true, sensitive: false, delimiter: '/' }).test(path));
-  for (const old of ['/skapa/katalog', '/skapa/generera', '/skapa/generera/anvand', '/skapa/export', '/skapa/scen/stol']) assert.ok(match(old), old);
-  for (const kept of ['/skapa', '/skapa/snabb', '/skapa/scen', '/skapa/api/media/a.webp', '/skapa/katalogen']) assert.equal(match(kept), false, kept);
+  const { matchHas } = require('next/dist/shared/lib/router/utils/prepare-destination');
+  const before = process.env.VERCEL;
+  const matcher = rules => address => {
+    const url = new URL(address, 'http://127.0.0.1:64690'), query = Object.fromEntries(url.searchParams);
+    return rules.filter(rule => rule.source !== '/').some(rule => pathToRegexp(rule.source, [], { strict: true, sensitive: false, delimiter: '/' }).test(url.pathname)
+      && matchHas({ headers: {} }, query, rule.has, rule.missing) !== false);
+  };
+  try {
+    delete process.env.VERCEL;
+    const local = matcher(await config.redirects());
+    for (const old of ['/skapa/katalog', '/skapa/generera', '/skapa/generera/anvand', '/skapa/export', '/skapa/scen/stol', '/skapa/scen', '/skapa/scen?scene=x', '/skapa/scen?export=0']) assert.ok(local(old), old);
+    for (const kept of ['/skapa', '/skapa/snabb', '/skapa/scen?export=1&scene=palma-man-boden', '/skapa/api/media/a.webp', '/skapa/katalogen', '/skapa/scenen']) assert.equal(local(kept), false, kept);
+    process.env.VERCEL = '1';
+    const web = matcher(await config.redirects());
+    for (const old of ['/skapa/scen', '/skapa/scen?export=1&scene=x', '/skapa/katalog']) assert.ok(web(old), old);
+    for (const kept of ['/skapa', '/skapa/snabb', '/skapa/api/media/a.webp']) assert.equal(web(kept), false, kept);
+  } finally { if (before === undefined) delete process.env.VERCEL; else process.env.VERCEL = before; }
+});
+
+test('/scen laddar renderaren (ExportView, three.js) bara i exportgrenen', () => {
+  const page = readFileSync(new URL('../app/scen/page.tsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(page, /^import[^\n]*scene\/(?:ExportView|StudioScene|Room3D|PhotoBackground)/m, 'ingen statisk import av renderaren');
+  assert.match(page, /await import\('\.\.\/\.\.\/scene\/ExportView'\)/);
 });
 
 test('skapaUrl prefixar bara studions egna absoluta sökvägar', () => {
