@@ -202,6 +202,26 @@ test('Ta bort: a material that only saved scenes in the Archive use is removed t
  assert.equal(pending.state,'pending');assert.equal(rescan.physicalBlockers.includes('studio_media_in_use'),false,'nothing in the Archive holds the bytes any more');
 });
 
+test('Ta bort: a dealer profile that cannot be read stops only the material it points at, and only for that dealer',async t=>{
+ const f=await fixture(t,{active:true}),forge=createDealerForgeStore({repository:f.raw,scope:f.scope});
+ // paow's saved profile is invalid (a broken anchor) and does not point at the material: it changes nothing here.
+ await forge.saveProfile('paow',{anchors:{vila:{pathname:'croupier/media/other.png'}}},{actor});
+ const scene={id:'ee000000-0000-4000-8000-000000000011',standardVersion:3,sequence:1,title:'Lounge vila',description:'',createdAt:1,requestHash:'a'.repeat(64),framing:{},background:f.target};
+ await forge.saveProfile('dragan',{studioVersions:[scene]},{actor});
+ const check=await f.service.check(await f.body());
+ assert.equal(check.allowed,true);assert.deepEqual(check.affects.archive.map(row=>[row.dealerId,row.action]),[['dragan','remove']]);
+ // Once the invalid profile points at the material, that dealer stops the removal with a plain reason; nothing is saved.
+ const broken=await forge.getProfile('paow');
+ await forge.saveProfile('paow',{anchors:{vila:{pathname:f.target.pathname}}},{expectedRevision:broken.revision,actor});
+ const stopped=await f.service.check(await f.body());
+ assert.equal(stopped.allowed,false);assert.deepEqual(stopped.requires.map(row=>row.code),['studio_material_in_archived_scene']);
+ assert.deepEqual(stopped.affects.archive.map(row=>[row.dealerId,row.versionId,row.action]),[['dragan',scene.id,'remove'],['paow',null,'blocked']]);
+ assert.match(stopped.requires[0].items[0].name,/^Paow: Dealerns sparade scener kunde inte läsas/);
+ await assert.rejects(f.apply(),{code:'studio_material_in_archived_scene'});
+ assert.equal((await forge.getProfile('dragan')).profile.studioVersions.length,1);
+ assert.ok((await f.raw.readDocument('project')).value.layerAssets.some(row=>row.id===f.target.id));
+});
+
 test('foreign owners defer physical cleanup while logical deletion succeeds, then rescan drains automatically',async t=>{
  const f=await fixture(t,{published:true,target:asset(undefined,{contentType:'video/mp4'})});
  const foreign=createStudioRepository({pool:f.pool,scope:{environment:'foreign-live',workspaceId:'other'}});

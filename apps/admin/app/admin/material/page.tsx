@@ -16,7 +16,7 @@ export default async function AdminMaterialPage({ searchParams }: { searchParams
   if (moved) redirect(moved);
   const filter = galleryFilter(query.filter);
   const [{ project, projectRevision }, { states, failed }, { administration }] = await Promise.all([readAdminSaved(), readAdminDealerStudios(), readAdminCatalog()]);
-  const model = galleryModel({ project, states, rooms: administration.rooms, operators: administration.operators });
+  const model = galleryModel({ project, states, rooms: administration.rooms, operators: administration.operators, administration });
   const sections = galleryView(model, filter), counts = filterCounts(model);
   const empty = sections.every(section => !section.groups.length && !section.singles.length);
   return <Page title="Material" intro="Allt en scen byggs av: bakgrunder, bord, detaljer och dealernas lobbymedia. Varje kort säger vad filen är och var den används. Samma sak i flera versioner står samlad. Används inte samlar det som kan tas bort: lösa rörelseklipp, lobbymedia utan dealer, arkiverat och det som bara sparade scener i Arkivet pekar på.">

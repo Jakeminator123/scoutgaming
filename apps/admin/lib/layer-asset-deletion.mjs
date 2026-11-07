@@ -12,7 +12,7 @@ import {readPackagePresentation} from '../../../packages/presentation/server/pre
 import {laneMaterialIds} from '../../../packages/presentation/contracts/presentation-layers.mjs';
 import {isPresentationRoom} from '../../../packages/presentation/contracts/presentation-room.mjs';
 import {deletionKeeps} from './deletion-contract.mjs';
-import {archiveMaterialUses,profileWithoutMaterial} from './dealers/dealer-archive.mjs';
+import {archiveMaterialUses,profileWithoutMaterial,refersTo} from './dealers/dealer-archive.mjs';
 import {createDealerForgeStore} from './dealers/dealer-forge-store.mjs';
 import {validateProfile} from './dealers/dealer-forge-catalog.mjs';
 
@@ -31,17 +31,19 @@ const strip=(value,id)=>({...((value.layerAssets??[]).some(row=>row.id===id)?rem
 /**
  * Dealernas sparade scener (Arkivet) för materialets konsekvens. Profilerna läses för projektets dealers; en sparad scen
  * som pekar på materialet tas bort med det eller behålls utan det (dealers/dealer-archive.mjs). Utan Forge-tabellerna
- * (före migrering 008) finns inget arkiv att läsa.
+ * (före migrering 008) finns inget arkiv att läsa. Bara profiler som pekar på materialet läses: en profil som inte går
+ * att läsa stoppar då bara det material den pekar på (`invalid`, ett hinder för just den dealern), inte allt annat.
  */
 export function createArchiveProfiles(repository){
  if(typeof repository?.withTransactionClient!=='function'||typeof repository?.transaction!=='function'||!repository.scope)return null;
  const store=createDealerForgeStore({repository,scope:repository.scope});
  return {
-  async read(project){
+  async read(project,asset){
    if(!(await store.ready()))return [];
    const dealers=new Set((project.dealers??[]).map(row=>row.id));
-   return (await store.listProfiles()).filter(row=>dealers.has(row.dealerId)).sort((a,b)=>a.dealerId.localeCompare(b.dealerId))
-    .map(row=>({dealerId:row.dealerId,revision:row.revision,profile:validateProfile(row.profile)}));
+   return (await store.listProfiles()).filter(row=>dealers.has(row.dealerId)&&refersTo(row.profile,asset)).sort((a,b)=>a.dealerId.localeCompare(b.dealerId))
+    .map(row=>{try{return {dealerId:row.dealerId,revision:row.revision,profile:validateProfile(row.profile)};}
+     catch{return {dealerId:row.dealerId,revision:row.revision,profile:null,invalid:true};}});
   },
   save:(dealerId,profile,{expectedRevision,actor})=>store.saveProfile(dealerId,validateProfile(profile),{expectedRevision,actor}),
  };
@@ -56,7 +58,7 @@ export function createArchiveProfiles(repository){
 async function materialConsequence(repository,project,asset,archive){
  const compositions=layerAssetReferences(project,asset.id).map(({id,label})=>({id,name:label}));
  const administration=(await repository.readDocument('administration'))?.value??{rooms:[]};
- const profiles=archive?await archive.read(project):[];
+ const profiles=archive?await archive.read(project,asset):[];
  const uses=archiveMaterialUses({profiles,dealers:project.dealers??[],asset,project,administration});
  const archived=uses.map(({dealerId,dealerName,revision,versionId,name,action,text})=>({dealerId,dealerName,revision,versionId,name,action,...(text?{text}:{})}));
  if(typeof repository.withTransactionClient!=='function')return {affects:{compositions,operators:[],rooms:[],versions:[],archive:archived,coverage:'incomplete'},uses,profiles};
@@ -167,8 +169,8 @@ export function createLayerAssetDeletion({repository,mutationTransaction,env=pro
     grantDrained=Boolean(current.trash)&&Date.parse(current.trash.archivedAt)+15*60*1000<=now();
     if(current.deletion)return current.deletion;
     // The saved scenes first: a profile that still pointed at the material could not be saved after the tombstone.
-    for(const {dealerId,revision,profile} of current.archive?.profiles??[]){
-     const uses=current.archive.uses.filter(row=>row.dealerId===dealerId&&row.versionId);
+    for(const {dealerId,revision,profile,invalid} of current.archive?.profiles??[]){
+     const uses=invalid?[]:current.archive.uses.filter(row=>row.dealerId===dealerId&&row.versionId);
      if(uses.length)await archive.save(dealerId,profileWithoutMaterial(profile,uses,current.result.asset),{expectedRevision:revision,actor});
     }
     const entry={asset:current.result.asset,state:'pending',requestedAt:new Date(now()).toISOString()},next=strip(current.saved.value,body.id);

@@ -97,6 +97,8 @@ const ERRORS={
 /** Server errors in plain words (R3): the code's own sentence, else what the status means. Never provider text. */
 export function deletionMessage(code,status){
   if(typeof code==='string'&&Object.hasOwn(ERRORS,code))return ERRORS[code];
+  // Ett stopp som kontrollen visar som krav (studio_material_published …) får samma mening när raderingen nekar.
+  if(typeof code==='string'&&Object.hasOwn(REQUIREMENTS,code))return REQUIREMENTS[code].replace(/:$/,'.');
   if(typeof code==='string'&&code.startsWith('studio_')){
     const message=lifecycleMessage(code);
     if(message!==lifecycleMessage('studio_unknown_code'))return message;

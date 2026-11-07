@@ -29,7 +29,7 @@ export function size(width: number, height: number): string;
 export function kindLabel(row: { role: string; contentType?: string; width?: number; height?: number }): string;
 export function sceneMaterialIds(lane: unknown): Set<string>;
 export function standardState(row: { role: string; sha256?: string; contentType?: string; width?: number; height?: number }): { badges: GalleryBadge[]; line: string | null; deviation: string | null };
-export function galleryModel(input: { project: Project; states?: readonly unknown[]; rooms?: readonly Pick<AdminRoom, 'name' | 'compositionId' | 'state'>[]; operators?: readonly Pick<AdminOperator, 'archivedAt' | 'packageLanes'>[] }): GalleryModel;
+export function galleryModel(input: { project: Project; states?: readonly unknown[]; rooms?: readonly Pick<AdminRoom, 'name' | 'compositionId' | 'state'>[]; operators?: readonly Pick<AdminOperator, 'archivedAt' | 'packageLanes'>[]; administration?: unknown }): GalleryModel;
 export function versionGroups(items: GalleryItem[]): GalleryGroup[];
 export function filmBanks(project: Project): GalleryModel['banks'];
 export function galleryView(model: GalleryModel, filter: GalleryFilter): GallerySection[];

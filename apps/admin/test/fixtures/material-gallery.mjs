@@ -1,7 +1,10 @@
 // Ett litet bibliotek för materialgalleriets prov: bord A i biblioteket två gånger och hos en dealer, Svarta bordet
 // målat på bord A, ett 3D-bord i fel mått, en bakgrund i en publicerad scen med ett rörelseklipp, ett för litet panorama,
 // en film utan scen, skon och lobbymedia (en som dealern visar, en som ingen visar).
-export const STANDARD_SHA = 'dd38731ee53958f01f1ab7ddc480bb64a803815b505cadb8c7291fcaa052787a';
+import { STANDARD_FILM_BANK_ID, registeredTableStandard } from '../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
+
+// Bord A är filmbankens registrerade standardbord (registry.mjs), så att fixturen följer med när bordet byts.
+export const STANDARD_SHA = registeredTableStandard(STANDARD_FILM_BANK_ID).tableSha256;
 export const STANDARD_2 = 'kevin-astrid2-99d6447b';
 const sha = letter => letter.repeat(64);
 const asset = (id, role, label, extra = {}) => ({ schemaVersion: 1, id, role, label, contentType: 'image/png', width: 1920, height: 1080,

@@ -5,7 +5,7 @@ import {studioText,validateStudioFraming,validateStudioVersions} from './dealer-
 import {STUDIO_MATERIAL_ROLES,validateStudioMaterial} from './studio-material-versions.mjs';
 import {adminMediaPreview,adminMediaResponse} from '../admin-media-response.mjs';
 import {filmBankFor} from '../../../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';
-import {archiveClearPlan,archiveMaterialUses,profileWithoutMaterial,renumbered,versionRemovalRequires} from './dealer-archive.mjs';
+import {archiveClearPlan,archiveMaterialUses,holdsPlacementAlone,named,placementTables,profileWithoutMaterial,renumbered,versionRemovalRequires} from './dealer-archive.mjs';
 import {laneWithTableStandard,tableStandardFor,tableStandardForBank,usesTableStandard} from '../../../../packages/presentation/contracts/table-standard.mjs';
 
 const fail=(message,code='forge_invalid_version',statusCode=422)=>{throw Object.assign(Error(message),{code,statusCode});};
@@ -86,12 +86,11 @@ export function createDealerStudioService({repository,profileOf,saveProfile,proj
     const administration=await repository.readDocument('administration'),rest={...current.profile,studioMaterials:materials.filter(row=>row!==material)};
     const uses=archiveMaterialUses({profiles:[{dealerId,revision:current.revision,profile:rest}],dealers:saved.value.dealers??[],asset:material,project:saved.value,administration:administration?.value});
     const gone=new Set(uses.filter(row=>row.action==='remove').map(row=>row.versionId));
-    const tables=[...(rest.studioVersions??[]).filter(row=>!gone.has(row.id)).map(row=>row.manifests?.table),...rest.studioMaterials.filter(row=>row.role==='table').map(row=>row.manifest)];
-    const named=value=>canonicalStudioJson(value??null).includes(JSON.stringify(materialId));
+    const tables=placementTables({versions:(rest.studioVersions??[]).filter(row=>!gone.has(row.id)),materials:rest.studioMaterials});
     const blocked=uses.filter(row=>row.action==='blocked');
-    const requires=[...(named(saved.value)?[{code:'material_in_project',text:'Projektet pekar på materialet.'}]:[]),
-      ...(named(administration?.value)?[{code:'material_in_administration',text:'Ett spelbord pekar på materialet.'}]:[]),
-      ...(material.manifest?.placements?.length&&!tables.some(row=>row?.sha256===material.manifest.sha256&&row.placements?.length)
+    const requires=[...(named(saved.value,materialId)?[{code:'material_in_project',text:'Projektet pekar på materialet.'}]:[]),
+      ...(named(administration?.value,materialId)?[{code:'material_in_administration',text:'Ett spelbord pekar på materialet.'}]:[]),
+      ...(holdsPlacementAlone(material.manifest,tables)
         ?[{code:'material_holds_placement',text:'Materialet är ensamt om bordets uppmätta plats, som standardbordet behöver.'}]:[]),
       ...blocked.map(row=>({code:'material_in_archived_scene',text:row.versionId?`Den sparade scenen ${row.name} kan inte släppa materialet: ${row.text}`:row.text}))];
     return {material:{id:material.id,label:material.label,role:material.role},requires,

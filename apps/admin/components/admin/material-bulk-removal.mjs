@@ -26,10 +26,17 @@ export async function checkMaterials(client, entries, { kind = KIND } = {}) {
 
 // Det som avgör om en ny kontroll säger samma sak som den användaren såg: vad som påverkas och vad som stoppar.
 const ids = rows => list(rows).map(row => `${row?.id}:${row?.published === true}:${row?.packageRevision ?? ''}:${row?.operatorId ?? ''}`).sort().join(',');
-export function consequenceKey(check) {
+// En sparad scen i Arkivet: vilken scen hos vilken dealer och vad som händer med den. Profilens revision ingår inte: den
+// höjs när en tidigare fil i samma bekräftelse tar bort eller ändrar samma dealers sparade scener.
+const scene = row => `${row?.dealerId ?? ''}:${row?.versionId ?? ''}`;
+/**
+ * Nyckeln för det som påverkas och stoppar. `gone` är de sparade scener (scene-nycklar) som en tidigare fil i samma
+ * bekräftelse redan tog bort: de syns inte i en ny kontroll och räknas därför inte i den som visades.
+ */
+export function consequenceKey(check, { gone = new Set() } = {}) {
   const affects = check?.affects ?? {};
   return JSON.stringify([check?.allowed === true, list(check?.requires).map(row => row.code).sort(), ids(affects.compositions), ids(affects.rooms),
-    ids(affects.operators), ids(affects.versions), list(affects.archive).map(row => `${row?.versionId}:${row?.action}:${row?.revision ?? ''}`).sort().join(','),
+    ids(affects.operators), ids(affects.versions), list(affects.archive).filter(row => !gone.has(scene(row))).map(row => `${scene(row)}:${row?.action}`).sort().join(','),
     affects.clips ?? '', affects.coverage ?? '']);
 }
 
@@ -66,7 +73,7 @@ export function bulkRemovalView(rows, { blocked = [], remaining = [], kind = KIN
  * som säger något annat, eller ett fel, stoppar resten: `removed` är det som togs bort, `stopped` varför resten står kvar.
  */
 export async function removeMaterials(client, rows, { readRevision, onProgress = () => {}, kind = KIND } = {}) {
-  const removed = [];
+  const removed = [], gone = new Set();
   for (const [index, row] of rows.entries()) {
     onProgress({ done: index, total: rows.length, name: row.name });
     try {
@@ -74,10 +81,11 @@ export async function removeMaterials(client, rows, { readRevision, onProgress =
       if (index > 0) {
         target = { ...target, expectedRevision: await readRevision() };
         check = await client.check(kind, target);
-        if (consequenceKey(check) !== consequenceKey(row.check))
+        if (consequenceKey(check) !== consequenceKey(row.check, { gone }))
           return { removed, stopped: { name: row.name, text: `Något har ändrats för ${row.name} sedan kontrollen. Kontrollera igen innan du tar bort resten.` }, rest: rows.slice(index).map(item => item.name) };
       }
       const receipt = await client.remove(kind, target, check);
+      for (const use of list(check?.affects?.archive)) if (use?.action === 'remove') gone.add(scene(use));
       removed.push({ name: row.name, cleanupPending: receipt?.cleanupPending === true || check?.cleanupPending === true });
     } catch (error) {
       return { removed, stopped: { name: row.name, text: message(error) }, rest: rows.slice(index).map(item => item.name) };

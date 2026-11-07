@@ -9,6 +9,7 @@ import { filmBankFor } from '../../../../packages/presentation/contracts/filmed-
 import { detailAssetIds } from '../../../../packages/presentation/contracts/scene-details.mjs';
 import { backgroundExperienceAssetIds } from '../../../../packages/presentation/contracts/background-experience.mjs';
 import { lobbyMediaAssetIds } from '../../../../packages/presentation/contracts/lobby-media.mjs';
+import { archiveMaterialUses, refersTo } from '../../lib/dealers/dealer-archive.mjs';
 import { ADMIN_BASE } from './admin-menu.mjs';
 import { byName, displayName, isImage, layerAssetImage, studioPath } from './admin-list-view.mjs';
 
@@ -100,16 +101,28 @@ const usesText = ({ scenes, tables, dealers, archive }) => {
   if (archive) return `Används i ${plural(archive, 'sparad scen', 'sparade scener')} i Arkivet`;
   return 'Används inte';
 };
-// Sparade scener (Arkivet) som pekar på en fil i biblioteket: versionen bär en kopia av filens id.
-const archiveUses = (states, id) => states.reduce((count, state) => count + (state.versions ?? []).filter(version => ['background', 'table', 'chair'].some(role => version[role]?.id === id)).length, 0);
+/**
+ * Sparade scener (Arkivet) som pekar på en fil i biblioteket, med serverns regel (archiveMaterialUses i dealer-archive.mjs):
+ * filens exakta id eller sökväg någonstans i scenen. `blocked` säger varför servern spärrar Ta bort, till exempel en sparad
+ * scen som är ensam om bordets uppmätta plats och inte kan släppa bordet.
+ */
+function archiveUses({ states, dealers, project, administration }) {
+  const profiles = states.map(state => ({ dealerId: state.dealer.id, revision: null, profile: { studioVersions: state.versions ?? [], studioMaterials: state.materials ?? [] } }));
+  return asset => {
+    const found = archiveMaterialUses({ profiles, dealers, asset, project, administration }), stop = found.find(row => row.action === 'blocked');
+    return { count: found.filter(row => row.versionId).length,
+      blocked: stop ? `Kan inte tas bort: ${stop.versionId ? `den sparade scenen ${stop.name} (${stop.dealerName})` : stop.dealerName}. ${stop.text}` : null };
+  };
+}
 
 /**
  * Hela galleriets innehåll. `rooms` och `operators` är katalogens (readAdminCatalog): ett spelbord visar en scen
  * (`compositionId`), och en scen i ett bolags publicering (`packageLanes`) är publicerad. Material som en publicerad
  * scen använder kan inte tas bort här utan att det först ersätts: spelborden skulle annars tappa det i tysthet.
  */
-export function galleryModel({ project, states = [], rooms = [], operators = [] }) {
+export function galleryModel({ project, states = [], rooms = [], operators = [], administration = { rooms } }) {
   const assets = project.layerAssets ?? [], lanes = project.lanes ?? [], dealers = project.dealers ?? [];
+  const archiveOf = archiveUses({ states, dealers, project, administration });
   const sceneIds = new Map(lanes.map(lane => [lane.id, sceneMaterialIds(lane)]));
   const motion = new Map(), attached = new Set();
   for (const lane of lanes) {
@@ -133,11 +146,11 @@ export function galleryModel({ project, states = [], rooms = [], operators = [] 
       const scenes = lanes.filter(lane => sceneIds.get(lane.id).has(row.id)), tables = open.filter(room => scenes.some(lane => lane.id === room.compositionId)).map(room => room.name);
       const onShow = scenes.filter(lane => published.has(lane.id)).map(lane => displayName(lane.label, lane.id));
       const shownBy = lobby.get(row.id) ?? [];
-      const state = standardState(row), name = galleryName(row.label), clips = motion.get(row.id)?.size ?? 0;
+      const state = standardState(row), name = galleryName(row.label), clips = motion.get(row.id)?.size ?? 0, archive = archiveOf(row);
       const blocked = shownBy.length ? 'Kan inte tas bort medan dealern visar den.'
-        : onShow.length ? `Publicerad i ${onShow.length > 2 ? plural(onShow.length, 'scen', 'scener') : listed(onShow)}. Ersätt den först.` : null;
+        : onShow.length ? `Publicerad i ${onShow.length > 2 ? plural(onShow.length, 'scen', 'scener') : listed(onShow)}. Ersätt den först.` : archive.blocked;
       // Sparade scener i Arkivet räknas inte som användning: de tas bort med filen, och dialogen säger det.
-      const uses = { scenes: scenes.map(lane => displayName(lane.label, lane.id)), tables, dealers: shownBy, archive: archiveUses(states, row.id) };
+      const uses = { scenes: scenes.map(lane => displayName(lane.label, lane.id)), tables, dealers: shownBy, archive: archive.count };
       return { key: row.id, source: 'library', role: row.role, section: ROLE_SECTION[row.role], kind: kindLabel(row), name, sha256: row.sha256,
         image: isImage(row) ? layerAssetImage(row.id) : null, size: measure(row), made: shownBy.length || row.role === 'portrait' ? 'Gjord ur dealerns film' : madeText(recipes.get(row.sha256), 'Uppladdad'),
         where: 'Admins bibliotek', ...uses, uses: usesText(uses), used: Boolean(scenes.length || shownBy.length), sceneCount: scenes.length,
@@ -146,18 +159,18 @@ export function galleryModel({ project, states = [], rooms = [], operators = [] 
         replace: ['background', 'table'].includes(row.role) ? { id: row.id, name, role: row.role } : null };
     });
   // Arkiverat material (det som ersatts eller lagts undan, till exempel en dealers tidigare lobbybild) ligger kvar tills det
-  // tas bort. Inget val visar det längre, så det kan alltid tas bort (Jakob 7 november 2026).
+  // tas bort. Inget val visar det längre (Jakob 7 november 2026); bara en sparad scen som inte kan släppa filen spärrar.
   const archivedFiles = (project.layerAssetTrash ?? []).map(entry => entry.asset).filter(row => row && ROLE_SECTION[row.role]).map(row => {
-    const uses = { scenes: [], tables: [], dealers: [], archive: archiveUses(states, row.id) }, name = galleryName(row.label);
+    const archive = archiveOf(row), uses = { scenes: [], tables: [], dealers: [], archive: archive.count }, name = galleryName(row.label);
     return { key: row.id, source: 'library', role: row.role, section: ROLE_SECTION[row.role], kind: kindLabel(row), name, sha256: row.sha256,
       image: isImage(row) ? layerAssetImage(row.id) : null, size: measure(row), made: row.role === 'portrait' ? 'Gjord ur dealerns film' : madeText(recipes.get(row.sha256), 'Uppladdad'),
       where: 'Arkiverad', ...uses, uses: uses.archive ? usesText(uses) : 'Arkiverad, används inte', used: false, sceneCount: 0, motion: 0,
-      badges: [{ label: 'Arkiverad', tone: '' }], line: null, deviation: null, blocked: null, dealer: null, archived: true, dealerRemove: null,
-      remove: { id: row.id, pathname: row.pathname, sha256: row.sha256, size: row.size }, replace: null };
+      badges: [{ label: 'Arkiverad', tone: '' }], line: null, deviation: null, blocked: archive.blocked, dealer: null, archived: true, dealerRemove: null,
+      remove: archive.blocked ? null : { id: row.id, pathname: row.pathname, sha256: row.sha256, size: row.size }, replace: null };
   });
   const measured = states.flatMap(state => (state.materials ?? []).filter(row => row.kind === 'studio-material' && ROLE_SECTION[row.role]).map(row => {
     const archive = (state.versions ?? []).filter(version => version[row.role]?.id === row.id);
-    const standard = standardState(row), uses = { scenes: [], tables: [], dealers: [], archive: archive.length };
+    const standard = standardState(row), uses = { scenes: [], tables: [], dealers: [], archive: (state.versions ?? []).filter(version => refersTo(version, row)).length };
     return { key: `${state.dealer.id}:${row.id}`, source: 'dealer', role: row.role, section: ROLE_SECTION[row.role], kind: kindLabel(row), name: galleryName(row.label), sha256: row.sha256,
       image: measuredImage(row, state.dealer.id, archive), size: measure(row), made: madeText(row.manifest?.provenance?.recipeId, 'Ur gamla Dealer Studio'),
       where: `Sparad hos ${state.dealer.label}`, placement: placementText(row.manifest), ...uses, uses: usesText(uses), used: false, sceneCount: 0, motion: 0,

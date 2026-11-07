@@ -189,8 +189,8 @@ test('en kontroll som misslyckas eller nekar står under Måste ersättas först
 });
 
 test('Används inte: lösa rörelseklipp, lobbymedia utan dealer, arkiverat och det som bara Arkivet pekar på', () => {
-  const lounge = { ...project.layerAssets[5], id: 'lounge', label: 'Lounge', sha256: '9'.repeat(64), width: 1920, height: 1080 };
-  const archived = { ...project.layerAssets[5], id: 'gammal', label: 'Vera · Lounge variant 2 (V3, alternativ)', sha256: '8'.repeat(64), width: 1920, height: 1080 };
+  const lounge = { ...project.layerAssets[5], id: 'lounge', label: 'Lounge', pathname: 'croupier/media/lounge.png', sha256: '9'.repeat(64), width: 1920, height: 1080 };
+  const archived = { ...project.layerAssets[5], id: 'gammal', label: 'Vera · Lounge variant 2 (V3, alternativ)', pathname: 'croupier/media/gammal.png', sha256: '8'.repeat(64), width: 1920, height: 1080 };
   const withArchive = [...states, { dealer: { id: 'vera', label: 'Vera' }, versions: [{ id: 'v1', background: lounge }, { id: 'v2', background: lounge }], materials: [] }];
   const value = galleryModel({ project: { ...project, layerAssets: [...project.layerAssets, lounge], layerAssetTrash: [{ asset: archived, archivedAt: '2026-11-01T00:00:00.000Z' }] },
     states: withArchive, rooms, operators });
@@ -219,4 +219,59 @@ test('dialogen säger vad som händer med de sparade scenerna och vad som stoppa
   const stopped = deletionView('material', { ...check, allowed: false, requires: [{ code: 'studio_material_published', items: [{ id: 'r1', name: 'Bord 1' }] }] }, { target: { id: 'lounge' } });
   assert.deepEqual([stopped.ready, stopped.requires[0].text, stopped.requires[0].items], [false, 'Ett publicerat spelbord använder materialet. Byt det med Ersätt först:', ['Bord 1']]);
   assert.match(deletionView('material', { ...check, allowed: false, requires: [{ code: 'studio_material_in_archived_scene', items: [{ id: 'v', name: 'x' }] }] }).requires[0].text, /sparad scen i Arkivet/);
+});
+
+test('två filer som båda rör samma dealers sparade scener tas bort i en bekräftelse: profilens revision stoppar inte', async () => {
+  // Dealern Veras profil har revision 3. Den första filen tar bort scenen v1 och höjer revisionen; den andra filen pekar
+  // på v1 och v2. Den nya kontrollen ser revision 4 och har inte längre v1 (redan borta), annars samma sak.
+  let profile = 3, gone = false;
+  const archive = id => id === 'lounge' ? [{ dealerId: 'vera', dealerName: 'Vera', revision: profile, versionId: 'v1', name: 'Lounge vila', action: 'remove' }]
+    : [...(gone ? [] : [{ dealerId: 'vera', dealerName: 'Vera', revision: profile, versionId: 'v1', name: 'Lounge vila', action: 'remove' }]),
+      { dealerId: 'vera', dealerName: 'Vera', revision: profile, versionId: 'v2', name: 'Lounge redo', action: 'remove' }];
+  const calls = [];
+  const client = {
+    check: async (kind, target) => { calls.push(`check:${target.id}`); return checkReply(target, { affects: { ...checkReply(target).affects, archive: archive(target.id) } }); },
+    remove: async (kind, target) => { calls.push(`delete:${target.id}`); profile += 1; gone = true; return { deleted: true, id: target.id }; },
+  };
+  const rows = await checkMaterials(client, [entry('lounge'), entry('golv')]);
+  calls.length = 0;
+  const outcome = await removeMaterials(client, rows, { readRevision: async () => 'rev-2' });
+  assert.deepEqual(calls, ['delete:lounge', 'check:golv', 'delete:golv']);
+  assert.deepEqual([outcome.removed.map(row => row.name), outcome.stopped], [['lounge', 'golv'], null]);
+  // En scen som inte visades, eller en scen som byter vad som händer med den, stoppar fortfarande.
+  const shown = checkReply({ id: 'golv' }, { affects: { archive: [{ dealerId: 'vera', versionId: 'v2', action: 'remove', revision: 3 }] } });
+  assert.equal(consequenceKey(checkReply({ id: 'golv' }, { affects: { archive: [{ dealerId: 'vera', versionId: 'v2', action: 'remove', revision: 9 }] } })), consequenceKey(shown));
+  assert.notEqual(consequenceKey(checkReply({ id: 'golv' }, { affects: { archive: [{ dealerId: 'vera', versionId: 'v2', action: 'strip', revision: 3 }] } })), consequenceKey(shown));
+  assert.notEqual(consequenceKey(checkReply({ id: 'golv' }, { affects: { archive: [{ dealerId: 'vera', versionId: 'v3', action: 'remove', revision: 3 }] } })), consequenceKey(shown));
+});
+
+test('galleriet räknar och spärrar sparade scener med serverns regel: sökvägen räknas, och en scen som bär bordets plats spärrar', () => {
+  const placed = { sha256: '7'.repeat(64), placements: [{ filmBank: 'b', method: 'uppmätt' }] };
+  const lounge = { ...project.layerAssets[5], id: 'lounge', label: 'Lounge', pathname: 'croupier/media/lounge.png', sha256: '9'.repeat(64), width: 1920, height: 1080 };
+  const bord = { ...project.layerAssets[5], id: 'eget-bord', role: 'table', label: 'Eget bord', pathname: 'croupier/media/eget-bord.png', sha256: '6'.repeat(64), width: 2048, height: 928 };
+  const gammal = { ...lounge, id: 'gammal', label: 'Gammal', pathname: 'croupier/media/gammal.png', sha256: '8'.repeat(64) };
+  const vera = { dealer: { id: 'vera', label: 'Vera' }, materials: [], versions: [
+    // Bara sökvägen: en äldre kopia utan id. Servern raderar scenen, så kortet säger att Arkivet använder filen.
+    { id: 'v1', title: 'Lounge vila', background: { pathname: lounge.pathname } },
+    // Ensam om bordets uppmätta plats och pekar på bordet: kan inte släppa det.
+    { id: 'v2', title: 'Bordet', table: { id: bord.id, pathname: bord.pathname }, manifests: { table: placed } },
+    { id: 'v3', title: 'Gamla', table: { id: gammal.id }, manifests: { table: { ...placed, sha256: '5'.repeat(64) } } },
+    // En längre sökväg som börjar med lounge-filens är en annan fil.
+    { id: 'v4', title: 'Manifest', background: { pathname: `${lounge.pathname}.v3.json` } }] };
+  const value = galleryModel({ project: { ...project, layerAssets: [...project.layerAssets, lounge, bord], layerAssetTrash: [{ asset: gammal, archivedAt: '2026-11-01T00:00:00.000Z' }] },
+    states: [...states, vera], rooms, operators });
+  const of = key => value.items.find(row => row.key === key);
+  assert.deepEqual([of('lounge').uses, Boolean(of('lounge').remove), of('lounge').blocked], ['Används i 1 sparad scen i Arkivet', true, null]);
+  assert.equal(of('eget-bord').remove, null);
+  assert.match(of('eget-bord').blocked, /^Kan inte tas bort: den sparade scenen Bordet \(Vera\)\. Den sparade scenen är ensam om bordets uppmätta plats/);
+  assert.deepEqual([of('gammal').archived, of('gammal').remove, Boolean(of('gammal').blocked)], [true, null, true], 'arkiverad fil som en sparad scen inte kan släppa');
+  assert.equal(unusedLibrary(value).some(row => row.key === 'gammal' || row.key === 'eget-bord'), false);
+});
+
+test('nekar raderingen med ett materialstopp säger dialogen samma sak som kontrollen, inte att något ändrats', async () => {
+  for (const [code, text] of [['studio_material_published', /^Ett publicerat spelbord använder materialet\. Byt det med Ersätt först\.$/],
+    ['studio_material_in_archived_scene', /^En sparad scen i Arkivet kan inte släppa materialet\.$/]]) {
+    const client = createDeletionClient({ fetchImpl: async () => ({ ok: false, status: 409, json: async () => ({ error: code, code }) }) });
+    await assert.rejects(client.check('material', entry('x').target), error => error.code === code && text.test(error.message));
+  }
 });

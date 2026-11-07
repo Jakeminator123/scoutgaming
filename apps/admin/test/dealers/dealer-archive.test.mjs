@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {fixture,PNG} from '../fixtures/dealer-forge-fixture.mjs';
-import {archiveClearPlan,archiveMaterialUses,profileWithoutMaterial,versionRemovalRequires} from '../../lib/dealers/dealer-archive.mjs';
+import {archiveClearPlan,archiveMaterialUses,holdsPlacementAlone,named,profileWithoutMaterial,refersTo,versionRemovalRequires} from '../../lib/dealers/dealer-archive.mjs';
 import {createDealerStudioService} from '../../lib/dealers/dealer-studio-service.mjs';
 import {addDealer,createSeedProject} from '../../../../packages/presentation/contracts/studio-model.mjs';
 
@@ -46,6 +46,28 @@ test('materialets sparade scener: tas bort, blir kvar utan materialet eller stop
   assert.deepEqual(Object.keys(next.studioVersions[0].manifests),['table'],'bordets plats finns kvar');
   assert.deepEqual(archiveMaterialUses({profiles:[{dealerId:'vera',revision:3,profile:{studioVersions:[],studioMaterials:[{manifest:{binding:{tableId:lounge.id}}}]}}],asset:lounge})
     .map(row=>[row.versionId,row.action]),[[null,'blocked']],'en profil som pekar på filen utanför scenerna stoppar');
+});
+
+test('en sparad scen pekar på materialet bara med exakt id eller sökväg: en längre sökväg som börjar med materialets är en annan fil',()=>{
+  const lounge=asset();
+  assert.equal(refersTo({background:{pathname:lounge.pathname}},lounge),true,'sökvägen ensam räcker');
+  assert.equal(refersTo({background:{id:lounge.id}},lounge),true);
+  assert.equal(refersTo({table:{pathname:`${lounge.pathname}.v3.json`},chair:{pathname:`${lounge.pathname}-preview`},note:`se ${lounge.pathname}`},lounge),false);
+  assert.equal(refersTo({id:`${lounge.id}-2`},lounge),false);
+  assert.equal(refersTo({[lounge.id]:true},lounge),true,'en nyckel med materialets id räknas, som förut');
+  assert.equal(named({lanes:[{version:'a'}]},'a'),true);assert.equal(named({lanes:[{version:'ab'}]},'a'),false);
+  const longer={...version('v3json',{background:{pathname:`${lounge.pathname}.v3.json`}})};
+  assert.deepEqual(archiveMaterialUses({profiles:[{dealerId:'vera',revision:1,profile:{studioVersions:[longer]}}],asset:lounge}),[]);
+  // Platsregeln är densamma för en sparad scen och ett sparat material (dealer-studio-service.mjs).
+  assert.equal(holdsPlacementAlone(placed,[]),true);assert.equal(holdsPlacementAlone(placed,[placed]),false);assert.equal(holdsPlacementAlone({sha256:'c'.repeat(64)},[]),false);
+});
+
+test('en dealerprofil som inte kunde läsas stoppar bara för den dealern',()=>{
+  const lounge=asset();
+  const uses=archiveMaterialUses({profiles:[{dealerId:'vera',revision:2,profile:null,invalid:true},{dealerId:'orbit',revision:1,profile:{studioVersions:[version('fri',{background:lounge})]}}],
+    dealers:[{id:'vera',label:'Vera'}],asset:lounge});
+  assert.deepEqual(uses.map(row=>[row.dealerId,row.versionId,row.action]),[['vera',null,'blocked'],['orbit','fri','remove']]);
+  assert.match(uses[0].text,/kunde inte läsas/);
 });
 
 function twoDealers(){

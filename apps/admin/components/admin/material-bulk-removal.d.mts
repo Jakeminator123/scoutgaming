@@ -15,7 +15,7 @@ export type BulkView = {
 export type BulkOutcome = { removed: { name: string; cleanupPending: boolean }[]; stopped: { name: string; text: string } | null; rest: string[] };
 
 export function checkMaterials(client: BulkClient, entries: readonly BulkEntry[], options?: Pick<BulkKind, 'kind'>): Promise<BulkRow[]>;
-export function consequenceKey(check: DeletionCheck | null | undefined): string;
+export function consequenceKey(check: DeletionCheck | null | undefined, options?: { gone?: ReadonlySet<string> }): string;
 export function bulkRemovalView(rows: readonly BulkRow[], options?: BulkKind & { blocked?: readonly { name: string; reason: string }[]; remaining?: readonly (string | { name: string })[] }): BulkView;
 export function removeMaterials(client: BulkClient, rows: readonly BulkRow[], options: Pick<BulkKind, 'kind'> & { readRevision: () => Promise<string>; onProgress?: (state: { done: number; total: number; name: string }) => void }): Promise<BulkOutcome>;
 export function bulkRemovalNotice(outcome: BulkOutcome, options?: Pick<BulkKind, 'noun'>): string;

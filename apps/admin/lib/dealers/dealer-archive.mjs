@@ -1,17 +1,30 @@
 // Arkivet i Admin (Scener → Arkiv) är dealernas sparade scener: versionerna i deras profiler (studioVersions). Här finns
 // reglerna för när en sparad scen kan tas bort, Töm arkivet och vad som händer med de sparade scenerna när ett material de
-// pekar på tas bort (Jakob 7 november 2026: "Arkiverade saker ska kunna slängas lika lätt som annat"). Inga anrop här.
+// pekar på tas bort (Jakob 7 november 2026: "Arkiverade saker ska kunna slängas lika lätt som annat"). Inga anrop och inga
+// importer här: galleriet i Admin (material-gallery.mjs) läser samma regler som servern.
 //
 // Ett material i biblioteket som en sparad scen pekar på (versionen bär en kopia av materialets id och sökväg) går att ta
 // bort: den sparade scenen tas bort med materialet. Kan scenen inte tas bort för att den är ensam om bordets uppmätta
 // plats, och materialet inte är bordet, behålls scenen utan materialet. Annars stoppar den (requires).
-import {canonicalStudioJson} from '../../../../packages/studio-registry/server/document-contract.mjs';
-
 const ROLES=Object.freeze(['background','table','chair']);
-const text=value=>canonicalStudioJson(value??null);
-const named=(value,id)=>text(value).includes(JSON.stringify(id));
-/** Pekar värdet på materialet: dess exakta id eller sökväg någonstans i värdet. */
-export const refersTo=(value,asset)=>{const json=text(value);return json.includes(JSON.stringify(asset.id))||json.includes(asset.pathname);};
+/**
+ * Pekar värdet på materialet: ett strängvärde (eller en nyckel) någonstans i värdet som är exakt materialets id eller
+ * sökväg. En längre sökväg som börjar med materialets (`<sökväg>.v3.json`, `<sökväg>-preview`) är en annan fil.
+ * Samma regel används av servern och av galleriet i Admin (material-gallery.mjs).
+ */
+export function refersTo(value,asset){
+  const targets=new Set([asset?.id,asset?.pathname].filter(item=>typeof item==='string'&&item));
+  const walk=item=>typeof item==='string'?targets.has(item):Array.isArray(item)?item.some(walk)
+    :item!==null&&typeof item==='object'?Object.entries(item).some(([key,child])=>targets.has(key)||walk(child)):false;
+  return targets.size>0&&walk(value);
+}
+/** Pekar värdet på id:t (en sparad scen eller ett material), som ett exakt strängvärde någonstans i värdet. */
+export const named=(value,id)=>refersTo(value,{id});
+
+/** Bordets manifest i de sparade scenerna och de sparade materialen: standardbordet läser bordets uppmätta plats ur dem. */
+export const placementTables=({versions=[],materials=[]})=>[...versions.map(row=>row.manifests?.table),...materials.filter(row=>row.role==='table').map(row=>row.manifest)];
+/** Är manifestet ensamt om bordets uppmätta plats: det har en plats och inget av `tables` bär samma manifest med plats. */
+export const holdsPlacementAlone=(manifest,tables)=>manifest?.placements?.length>0&&!tables.some(row=>row?.sha256===manifest.sha256&&row.placements?.length);
 
 /**
  * Det som hindrar att en sparad scen tas bort. `others` är dealerns sparade scener som blir kvar och `materials` dealerns
@@ -19,11 +32,9 @@ export const refersTo=(value,asset)=>{const json=text(value);return json.include
  * stannar.
  */
 export function versionRemovalRequires({version,others=[],materials=[],project=null,administration=null}){
-  const placement=version.manifests?.table?.placements?.length>0;
-  const tables=[...others.map(row=>row.manifests?.table),...materials.filter(row=>row.role==='table').map(row=>row.manifest)];
   return [...(named(project,version.id)?[{code:'version_in_project',text:'Projektet pekar på den sparade scenen.'}]:[]),
     ...(named(administration,version.id)?[{code:'version_in_administration',text:'Ett spelbord pekar på den sparade scenen.'}]:[]),
-    ...(placement&&!tables.some(row=>row?.sha256===version.manifests.table.sha256&&row.placements?.length)
+    ...(holdsPlacementAlone(version.manifests?.table,placementTables({versions:others,materials}))
       ?[{code:'version_holds_placement',text:'Den sparade scenen är ensam om bordets uppmätta plats, som standardbordet behöver.'}]:[])];
 }
 
@@ -57,11 +68,13 @@ export function versionWithout(version,asset){
  *   remove  – scenen tas bort med materialet;
  *   strip   – scenen behålls utan materialet (den bär bordets plats och materialet är inte bordet);
  *   blocked – scenen stoppar borttagningen (`text` säger varför).
- * Pekar dealerns profil på materialet utanför de sparade scenerna stoppar det också (versionId null).
+ * Pekar dealerns profil på materialet utanför de sparade scenerna stoppar det också (versionId null). En profil som pekar
+ * på materialet men inte kunde läsas (`invalid`) stoppar för just den dealern (versionId null).
  */
 export function archiveMaterialUses({profiles=[],dealers=[],asset,project=null,administration=null}){
   const out=[],label=id=>dealers.find(row=>row.id===id)?.label??id;
-  for(const {dealerId,revision,profile} of profiles){
+  for(const {dealerId,revision,profile,invalid} of profiles){
+    if(invalid){out.push({dealerId,dealerName:label(dealerId),revision,versionId:null,name:'',action:'blocked',text:'Dealerns sparade scener kunde inte läsas, så filen kan inte släppas.'});continue;}
     if(!refersTo(profile,asset))continue;
     const versions=profile.studioVersions??[],materials=profile.studioMaterials??[];
     let remaining=[...versions];
