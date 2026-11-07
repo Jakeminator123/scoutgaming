@@ -141,7 +141,7 @@ test('a rejected omgörning does not block a new one with other clips, but one w
   assert.deepEqual(d.omgor.klara[0].resultat, { pos5: { status: 'rejected' } });
   assert.ok(t.logs.some(line => /omgörning 1 .* avslutad utan fler anrop/.test(line)));
   // Jobben som hör till en omgörning (de som prövas innan den lämnas).
-  assert.deepEqual(dealer._intern.omgorJobb('omgor1', ['grundloop', 'pos5', 'tillbord'], ['a', 'b'], ['a']), ['omgor1-andning-a', 'omgor1-andning-b', 'omgor1-pos5', 'omgor1-tillbord-a', 'omgor1-franbord-a']);
+  assert.deepEqual(dealer._intern.omgorJobb('omgor1', ['grundloop', 'pos5', 'tillbord'], ['a', 'b'], ['a']), ['omgor1-andning-a', 'omgor1-andning-b', 'omgor1-pos5', 'omgor1-helfigur-a', 'omgor1-tillbord-a-1', 'omgor1-tillbord-a-2', 'omgor1-franbord-a-1', 'omgor1-franbord-a-2']);
 });
 
 test('a behaviour clip (beteende:<namn>) is planned as one wan3 candidate from VILA to VILA, also one the dealer does not have yet', { skip }, async () => {

@@ -325,7 +325,7 @@ export async function korrigeraFiler(ctx, filer, { vila = null, kroppar = [], po
 //     så den bär dealern i varje gångruta. Skon står inne i planet (x 1106–1174) och ligger utanför remsan.
 //   - relingen prövas inte: relingsmätningen läser dealerplanets vänstra kolumn (RELING_FONSTER, x 668–741 i 16:9),
 //     som dealern passerar i gångrutorna, och utanför planet är 16:9-bildens kant en fyllning (radens bakgrundsgrönt),
-//     inte bordets reling. VILA-änden är dessutom tonad mot VILA-bilden (tillbord.mjs ankra), så skarven mot
+//     inte bordets reling. VILA-änden är dessutom tonad mot VILA-bilden (tillbord.mjs sammanfoga), så skarven mot
 //     grundloopen ligger på VILA:s reling per konstruktion.
 //   - skalan prövas bara i VILA-änden (sista rutan i enter, första i exit), med dealerplanet utskuret och uppskalat till
 //     1080×1920: i gångrutorna står eller går dealern, och en stående dealer går inte att jämföra med VILA.

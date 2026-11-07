@@ -158,7 +158,8 @@ export function omgorKlipp(value, { filmbank = 'paow' } = {}) {
 export function omgorKostnad(klipp, { filmbank = 'paow' } = {}) {
   const rader = klipp.map(k => {
     const pris = k === 'grundloop' ? { hogst: GRUNDLOOP_KANDIDATER * WAN3, forvantat: GRUNDLOOP_KANDIDATER * WAN3 }
-      : k === 'tillbord' ? { hogst: 2 * WAN3, forvantat: 2 * WAN3 }
+      // Helfigur-ankaret (en gpt_image_2_5_flare-bild, 8 credits, uppmätt 6) och två wan3-delar per riktning (tillbord.mjs).
+      : k === 'tillbord' ? { hogst: 4 * WAN3 + 8, forvantat: 4 * WAN3 + 6 }
         : k.startsWith('beteende:') || omgorVantbit(k) || k === 'gest' ? { hogst: WAN3, forvantat: WAN3 }
           : omgorBlock(k) ? { hogst: blockRad(omgorBlock(k), filmbank).ovre, forvantat: blockRad(omgorBlock(k), filmbank).forvantat }
           : aleph2(omgorKallaRutor(RUTOR[omgorFilmbank(filmbank) ?? 'paow'][k] ?? ALEPH2_MIN_RUTOR) / 24);

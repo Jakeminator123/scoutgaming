@@ -37,6 +37,22 @@ export function contourRow(points,u){
   for(let i=1;i<points.length;i++){const [ax,ay]=points[i-1],[bx,by]=points[i];if(u>=ax)y=u>=bx?by:ay+(by-ay)*(u-ax)/Math.max(bx-ax,1e-6);}
   return y;
 }
+// Helfigur (Jakob 2026-11-07, "Dealern går ut och dealern går in … hela hennes figur"): only her hands on the rail pass in
+// front of the table, and they rest inside her own 9:16 plane. Dealer kommer in / går ut is a 16:9 clip whose sides show
+// her whole figure beside and behind the table; there the split row drops below the frame (y 2), so her legs stay behind
+// the table and show only where no table stands. span: [u0, u1] of the dealer's texture (scene.handsSpan, the plane's
+// width, dealerPlaneSpan); null leaves the contour as it was. Without a contour the straight splitY is the row inside.
+export function contourInSpan(points,span,splitY=.4){
+  if(!Array.isArray(span)||!(span[0]<span[1]))return points;
+  const line=Array.isArray(points)&&points.length>1?points:[[0,splitY],[1,splitY]],[u0,u1]=span,e=1e-4;
+  const inner=line.filter(([u])=>u>u0&&u<u1),room=MAX_CONTOUR_POINTS-4,step=Math.max(1,Math.ceil(inner.length/room));
+  return [[u0-e,2],[u0,contourRow(line,u0)],...inner.filter((_,i)=>i%step===0).slice(0,room),[u1,contourRow(line,u1)],[u1+e,2]];
+}
+/** The split's row on the dealer's texture: the table's contour (or the straight splitY) inside scene.handsSpan, below the frame outside it. */
+export function handsContour(scene,tableAt,dealerRect){
+  const contour=contourOnDealer(scene.tableContour,tableAt,dealerRect);
+  return Array.isArray(scene.handsSpan)?contourInSpan(contour,scene.handsSpan,scene.splitY):contour;
+}
 // The split's two passes are drawn "over" each other (premultiplied, ONE / ONE_MINUS_SRC_ALPHA). Across the soft contact
 // row the hands pass has alpha a·h; a body pass of a·(1-h) would leave h·(1-h)·a of the room showing through, a quarter in
 // the middle: a thin line of the room across a light shirt (Empa, 7 Nov 2026). The body therefore takes the coverage the
@@ -402,7 +418,7 @@ precision mediump float;
     }
     // The split follows the shown table's rail when its row has a contour, else the straight contact row.
     const table=get('table'),tableAt=scene.show.table&&table?.el?moved(tableRect(scene,table,this.geometry(scene))):null;
-    const contour=scene.layerMode==='split'?contourOnDealer(scene.tableContour,tableAt,dealerRect):null;
+    const contour=scene.layerMode==='split'?handsContour(scene,tableAt,dealerRect):null;
     const actorPass=p=>{if(scene.show.dealer)this.draw(actor,dealerRect,{key:scene.key,mask,hand,pass:p,splitY:scene.splitY,propCard,contour,grade});};
     // Everything in front of the cards, in draw order.
     const inFront=()=>{
@@ -483,7 +499,7 @@ class CanvasFallback {
     if(scene.show.background&&bg?.el)draw(bg.el,backgroundRect(scene,bg,dims));
     const cardRect=moved([x,y,1080*s,1920*s]),actorRect=scene.dealerAspect?moved([(dims[0]-1920*s*scene.dealerAspect)/2+scene.stage[scene.layout].x*dims[0],y,1920*s*scene.dealerAspect,1920*s]):cardRect;
     const table=get('table'),tableAt=scene.show.table&&table?.el?moved(tableRect(scene,table,stageGeometry(scene))):null;
-    const ready=this.prepare(actor,scene,assets,scene.layerMode==='split'?contourOnDealer(scene.tableContour,tableAt,actorRect):null);
+    const ready=this.prepare(actor,scene,assets,scene.layerMode==='split'?handsContour(scene,tableAt,actorRect):null);
     if(scene.key.mode!=='composite'){if(ready)draw(scene.key.mode==='alpha'?this.alpha:actor,actorRect);return;}
     const details=scene.show.table?detailPasses(scene):{beforeDealer:[],afterTable:[]},detail=row=>assets.get(`detail:${row.kind}`);
     for(const row of details.beforeDealer){const a=detail(row);if(a?.el)draw(a.el,rect(a,row));}

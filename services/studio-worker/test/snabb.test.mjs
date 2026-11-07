@@ -118,7 +118,7 @@ test('the plan step fetches the photo from the plan job folder, runs the library
   assert.ok(readSnabbPlan(saved), JSON.stringify(saved).slice(0, 200));
   assert.deepEqual(saved.steg.map(row => row.steg), ['portratt', 'dealer']);
   assert.equal(saved.steg[0].hogst, 0, 'with a photo the portrait costs nothing');
-  assert.ok(saved.kostnad.hogst > 1000 && saved.kostnad.hogst < 3500, String(saved.kostnad.hogst));
+  assert.ok(saved.kostnad.hogst > 1000 && saved.kostnad.hogst < 4000, String(saved.kostnad.hogst));
   // Bordets placering för kedjans bank prövas inte här (workern ser inte Admins manifest) utan levande av Admin vid Skapa dealern.
   assert.deepEqual(saved.saknas, ['Runway-nyckeln (RUNWAY_API_KEY) i jobbtjänsten', 'Importen till Admin: STUDIO_WORKER_ADMIN_TOKEN och CROUPIER_PUBLIC_ORIGIN i jobbtjänsten (nyckeln också i Admin)']);
   assert.equal(saved.filmbank, 'astrid2');
@@ -160,7 +160,7 @@ test('a paid step over the approved cap is refused before anything runs, and the
   journals.set(earlier[2].id, journalOf([
     { type: 'PLAN', note: 'dealer-referensbild', credits: 8 },
     { type: 'BETALT', step: 'dealer', job: 'dealer-referensbild', note: 'dealer-referensbild BETALT', credits: 6 },
-    { type: 'BETALT', step: 'dealer', job: 'dealer-block_01', note: 'dealer-block_01 BETALT', credits: price('dealer-block_01') + 600 },
+    { type: 'BETALT', step: 'dealer', job: 'dealer-block_01', note: 'dealer-block_01 BETALT', credits: price('dealer-block_01') + 1000 },
   ]));
   const over = run(kindWith(), step, { workDir: work, env: { RUNWAY_API_KEY: 'key_fixture' } });
   await assert.rejects(over.result, error => error.code === 'snabb_kostnadstak' && /redan betalt \d+/.test(error.detail));
@@ -175,9 +175,9 @@ test('a paid step over the approved cap is refused before anything runs, and the
   assert.equal(referensbilder, 48, 'sex referensbilder à 8 credits');
   const within = run(kindWith(), step, { workDir: work, env: { RUNWAY_API_KEY: 'key_fixture' } });
   await assert.rejects(within.result, error => error.code !== 'snabb_kostnadstak', 'past the cap: the next thing is the requirements and the bank');
-  // Till och från bord (frivilliga, 4 × 100) räknas för sig och ryms här.
+  // Till och från bord (frivilliga: helfigur-ankaret 2 × 8 och åtta wan3-delar à 100) räknas för sig och ryms här.
   const tillbord = dealerJobs.filter(row => SNABB_FRIVILLIGA.test(row.id)).reduce((sum, row) => sum + row.ovre, 0);
-  assert.equal(tillbord, 400);
+  assert.equal(tillbord, 816);
   assert.ok(within.calls.notes.some(text => text === `Kostnadstak ${hogst} credits: betalt hittills ${6 + price('dealer-block_01')}, steget kan kosta högst ${hogst - referensbilder - price('dealer-block_01') - library.steg.find(row => row.id === 'portratt').ovre - tillbord} till. Till och från bord (frivilliga) kan kosta högst ${tillbord} till och ryms.`), within.calls.notes.join(' | '));
   // Utan kedjans journaler startar inget betalt.
   await assert.rejects(run(createSnabbKind({ roots: defaultRoots({ state }), checks, script: never }), step, { workDir: work }).result, error => error.code === 'snabb_kostnadstak');
@@ -292,6 +292,7 @@ test('the cap reserves the optional pair apart from the rest of the dealer step'
   assert.equal(stepReservation({ plan, steg: 'dealer', counted: new Set(), state: stateOf }), 100, 'the required part leaves the optional pair out');
   assert.equal(stepReservation({ plan, steg: 'dealer', counted: new Set(), state: stateOf, frivilliga: true }), 200, 'the optional pair on its own');
   assert.ok(SNABB_FRIVILLIGA.test('dealer-franbord-b') && !SNABB_FRIVILLIGA.test('omgor1-tillbord-a') && !SNABB_FRIVILLIGA.test('dealer-andning-a'));
+  assert.ok(['dealer-helfigur-a', 'dealer-tillbord-a-1', 'dealer-franbord-b-2'].every(id => SNABB_FRIVILLIGA.test(id)) && !SNABB_FRIVILLIGA.test('omgor1-helfigur-a'));
 });
 
 test('the import step calls Admin with the server key until done, retries a dropped call and says clearly when the key is missing', async () => {
