@@ -183,8 +183,9 @@ det som spelaren ser vid just det bordet ändras (dess miljö, dess dealer och
 dess val). Andra spelbord står kvar på sina inställningar och nämns inte; de som
 verkligen ändras listas under **Andra spelbord** och tar ändringen från nästa
 runda. **Följer med** namnger varje miljö och dealer vars sparade ändringar
-publiceras samtidigt, också andra dealers. En ny röst ensam ändrar inget som
-spelaren får och ger inget att publicera. Före nästa bolag läses
+publiceras samtidigt, också andra dealers. Rösten ingår inte i den publicerade
+versionen, så en ny röst ensam ger inget att publicera; den hörs i inspelat tal
+först när nya tagningar görs och godkänns. Före nästa bolag läses
 jämförelsen om; har raderna ändrats sedan du bekräftade publiceras inget där.
 Ett fel stoppar bara sitt bolag. Utloggning, en samtidig sparning och ett
 svar som inte kom fram stoppar resten: läs in igen innan du försöker på nytt.

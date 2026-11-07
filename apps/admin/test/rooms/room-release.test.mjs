@@ -991,7 +991,8 @@ test('a dealer change publishes narrowly: rooms with another dealer keep their c
   };
   const ownDealer=view=>view.changes.find(row=>row.area==='package')?.dealers.map(row=>[row.id,row.parts,row.own===true]);
 
-  await t.test('a new voice alone changes nothing a player gets: nothing to publish and no room listed',async()=>{
+  // The voice is the project's dealers[].speechProfile.voice: never frozen in the package (dealer-voice-profile.mjs).
+  await t.test('a new voice alone is nothing to publish, and no room is listed',async()=>{
     const doc=await f.raw.readDocument('project');
     await f.raw.saveDocument('project',{value:applyDealerVoiceProfile(doc.value,'paow',{provider:'elevenlabs',voiceId:'A1b2C3d4E5f6G7h8I9j0'}),expectedRevision:doc.revision,actor:'fixture'});
     const view=await f.read('north-b');
