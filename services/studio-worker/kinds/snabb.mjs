@@ -25,7 +25,7 @@ import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { studioJobBlobKey } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
 import { SNABB_BETALDA, SNABB_PLAN_SCHEMA } from '../../../packages/studio-registry/server/snabb-chain.mjs';
-import { REQUIREMENTS, REQUIREMENT_TEXT, createStepRunner, failure } from './snabblage.mjs';
+import { REQUIREMENTS, REQUIREMENT_TEXT, STANDARD_FILMBANK, createStepRunner, failure } from './snabblage.mjs';
 import { SNABB_LOBBY_JSON, SNABB_LOBBY_SCHEMA, SNABB_PASSNING_JSON, planSnabbImport, snabbImportPreflight, snabbLobbyArtifact } from '../../../apps/studio/lib/dealers/snabb-import-plan.mjs';
 import { deriveLobbyMediaFiles } from '../../../packages/presentation/server/lobby-media-derivation.mjs';
 import { matPassning } from '../pipelines/snabblage/lib/passning.mjs';
@@ -45,7 +45,7 @@ export const SNABB_REQUIREMENTS = Object.freeze({ portratt: [...REQUIREMENTS.por
 /** Ungefärlig tid i minuter som sidan visar (dealern: fem aleph2-block, tolv wan3-klipp och efterarbetet). */
 export const SNABB_TID = Object.freeze({ riktig: { min: 40, max: 75 }, prov: { min: 1, max: 5 } });
 const LABEL = Object.freeze({ plan: 'Plan och kostnad', portratt: 'Porträtt', dealer: 'Dealerns klipp', klippkarta: 'Klippkarta och leverans' });
-const TEXT = Object.freeze({ runway: 'Runway-nyckeln (RUNWAY_API_KEY) i jobbtjänsten',
+const TEXT = Object.freeze({ runway: 'Runway-nyckeln (RUNWAY_API_KEY) i jobbtjänsten', bank: `filmbanken croupier/bank/${STANDARD_FILMBANK}/ (Standard 2)`,
   admin: 'Importen till Admin: STUDIO_WORKER_ADMIN_TOKEN och CROUPIER_PUBLIC_ORIGIN i jobbtjänsten (nyckeln också i Admin)' });
 /** Importvägen i Admin för ett jobb (apps/studio/lib/snabb-import-route.mjs). */
 export const snabbImportUrl = (origin, jobId) => `${origin}/studio/api/jobs/${jobId}/import`;
@@ -191,14 +191,18 @@ export function createSnabbKind({ jobBlob = null, chainJobs = null, stepState = 
     }
     // Det som en riktig körning kräver, utan att något hämtas: sidan visar listan, och servern startar inte
     // en riktig kedja förrän den är tom.
+    // Kedjans bank: den som en tidigare plan för dealern sparade (Kontrollera igen byter aldrig bank), annars standardbanken.
+    const filmbank = await runner.planFilmbank(p.namn);
     const saknas = await journal.step('krav', 'Kontrollera vad som behövs', async () => {
       const names = [...SNABB_REQUIREMENTS.portratt, ...SNABB_REQUIREMENTS.dealer, ...SNABB_REQUIREMENTS.klippkarta, 'runway'];
-      const lacking = (await runner.missing(names, env)).map(name => TEXT[name] ?? REQUIREMENT_TEXT[name] ?? name);
+      // En ny plan görs på standardbanken (Standard 2); det är den banken en riktig körning hämtar.
+      const lacking = (await runner.missing(names, env, { filmbank })).map(name => TEXT[name] ?? REQUIREMENT_TEXT[name] ?? name);
       return env.STUDIO_WORKER_ADMIN_TOKEN && env.CROUPIER_PUBLIC_ORIGIN ? lacking : [...lacking, TEXT.admin];
     });
     const beskrivning = p.beskrivning ?? null;
     const dealer = beskrivning ? (PLAGG.test(beskrivning) ? beskrivning : `${beskrivning}, ${SNABB_KLADSEL}`) : `${SNABB_KLADSEL}, lugnt leende`;
-    const indata = { ...SNABB_SCEN_FORVAL, dealer, etikett: p.etikett, adminId: p.namn, ...(foto ? { foto: foto.path, fotoSha256: foto.sha256 } : {}) };
+    // filmbank: kedjans filmbank sparas i bibliotekets indata, så att dealersteget (och Försök igen) alltid använder den.
+    const indata = { ...SNABB_SCEN_FORVAL, dealer, etikett: p.etikett, adminId: p.namn, filmbank, ...(foto ? { foto: foto.path, fotoSha256: foto.sha256 } : {}) };
     const result = await runner.run({ namn: p.namn, steg: 'plan', indata }, { journal, signal, workDir, env, label: LABEL.plan });
     const library = await readPlan(p.namn);
     // Det importen kräver och som går att pröva redan nu (samma kravlista som importen): saknas det blir kedjan inte
@@ -206,7 +210,7 @@ export function createSnabbKind({ jobBlob = null, chainJobs = null, stepState = 
     for (const text of snabbImportPreflight({ dealer: { id: p.namn, label: p.etikett }, libraryPlan: library })) saknas.push(`Importen: ${text}`);
     const steg = chainCost(library);
     const value = {
-      schema: SNABB_PLAN_SCHEMA, namn: p.namn, etikett: p.etikett, prov: p.prov, foto: Boolean(foto),
+      schema: SNABB_PLAN_SCHEMA, namn: p.namn, etikett: p.etikett, prov: p.prov, foto: Boolean(foto), filmbank: library.indata?.filmbank ?? 'paow',
       kostnad: { hogst: steg.reduce((sum, row) => sum + row.hogst, 0), forvantat: steg.reduce((sum, row) => sum + row.forvantat, 0) },
       steg, tid: p.prov ? SNABB_TID.prov : SNABB_TID.riktig, saknas,
       tolkning: { dealer: library.tolkning?.dealer?.en ?? null, kladsel: library.tolkning?.dealer?.klader ?? null },
@@ -245,8 +249,10 @@ export function createSnabbKind({ jobBlob = null, chainJobs = null, stepState = 
     }
     const cap = send ? await capCheck(p, journal, job.id, 'dealer') : null;
     // Filmbanken hämtas i krav (första gången läses den ur Blob); ett fel där blir en läsbar mening på sidan.
-    await runner.require(runner.requirementsFor('dealer', send), { journal, env });
-    const result = await runner.run({ namn: p.namn, steg: 'dealer', send, hoppa: cap?.hoppa ?? [] }, { journal, signal, workDir, env, label: LABEL.dealer });
+    // Kedjans egen filmbank (planens indata): en kedja från före Standard 2 fortsätter på PAOW.
+    const filmbank = await runner.filmbankFor(p.namn);
+    await runner.require(runner.requirementsFor('dealer', send), { journal, env, filmbank });
+    const result = await runner.run({ namn: p.namn, steg: 'dealer', send, hoppa: cap?.hoppa ?? [] }, { journal, signal, workDir, env, label: LABEL.dealer, filmbank });
     // Klippkontrollen (bakgrunden och glidningen per levererat klipp): en rad per underkänt klipp i journalen, före stoppet,
     // eftersom stegets mening på sidan kortas.
     // Korrigeringen före kontrollen: vilka klipp som flyttades (px) och vilka som nekades (orsak).

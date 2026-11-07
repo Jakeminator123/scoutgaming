@@ -95,9 +95,12 @@ automatiskt till i projektets spelbara `layerAssets`.
 En filmbank är en registrerad filmad profil
 ([registry.mjs](../../packages/presentation/contracts/filmed-profiles/registry.mjs)): de
 landningar som flera dealers delar. `filmBankFor` ger en kodprofils eget id, en
-studiokopias (`kind: "copy"`) `base` och standardbankens (`kevin-paow-c7138759`) för en dealer
-utan profil; en uppmätt studioprofil (`kind: "measured"`) har ingen bank. Standardbanken delas av
-Vera, Orbit (robot) och kommande dealers ur samma tagningar; Kevins egna har egna.
+studiokopias (`kind: "copy"`) `base` och den ärvda bankens (`kevin-paow-c7138759`,
+`INHERITED_FILM_BANK_ID`) för en dealer utan profil; en uppmätt studioprofil (`kind: "measured"`) har
+ingen bank. PAOW-banken delas av Vera, Orbit (robot) och de andra dealrarna ur samma tagningar; Kevins
+egna har egna. Nya dealrar ur `/snabb` görs sedan 7 november på Standard 2 (`STANDARD_FILM_BANK_ID`,
+`kevin-astrid2-99d6447b`, filmbanken astrid2-v1 med samma landningspunkter, kort, sko och bord A), och
+deras kopia bär den banken som `base`.
 
 Banken pekar ut sitt **Standardbord** med exakt bild: `tableStandard:
 {tableSha256, label}` (exakt, okända nycklar nekas, även `alternatives`;
