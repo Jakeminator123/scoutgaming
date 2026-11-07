@@ -18,6 +18,7 @@ import {layerAssetPath,validateLayerAsset} from '../../../packages/presentation/
 import {DEFAULT_DEALER_FRAMING,dealerFrameRect,keyGreenPixels,validateDealerFraming} from '../../../packages/presentation/contracts/dealer-framing.mjs';
 import {effectiveDealerCompositing} from '../../../packages/presentation/contracts/dealer-compositing.mjs';
 import {SCENE_STILL_SIZE,desktopSceneStill} from '../../../packages/presentation/runtime/scene-still.mjs';
+import {railAt} from '../../../packages/presentation/compositor/geometry.js';
 import {activeBackgroundPan} from '../../../packages/presentation/contracts/background-pan.mjs';
 
 const HEADERS=Object.freeze({'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});
@@ -115,10 +116,22 @@ function band(part,[,y,,h],[from,to]) {
   return {...part,input:out};
 }
 
-/** Background, table graphics and the keyed dealer on a 1920 x 1080 computer screen, as WebP.
- * `background` and `table` are {bytes} of an image or null; `dealer` is an actor plane or null.
+// A detail behind the dealer already placed: pixels whose centre lies above its rail (scene-still `rail`, still px) turn transparent.
+function belowLine(part,line) {
+  const out=Buffer.from(part.input),{width,height,channels}=part.raw;
+  for (let column=0;column<width;column++) {
+    const rail=railAt(line,part.left+column+.5);
+    for (let row=0;row<height&&part.top+row+.5<rail;row++) out.fill(0,(row*width+column)*channels,(row*width+column+1)*channels);
+  }
+  return {...part,input:out};
+}
+
+/** Background, table graphics, the scene's details and the keyed dealer on a 1920 x 1080 computer screen, as WebP.
+ * `background` and `table` are {bytes} of an image or null; `details` maps a detail kind to {bytes} of its image (a detail
+ * behind the dealer is drawn whole before her and below the table's rail after the table, scene-still.mjs); `tableId` names
+ * the table graphic, whose row's contour is that rail; `dealer` is an actor plane or null.
  * `backgroundPan` is the background's enabled Panorering: the still shows its zoom at the centre, like the game at rest. */
-export async function renderSceneStill({composition,background,table,dealer,backgroundPan=null},{sharp}) {
+export async function renderSceneStill({composition,background,table,dealer,details={},tableId=null,backgroundPan=null},{sharp}) {
   const size=async layer=>{
     if (!layer) return null;
     const metadata=await sharp(layer.bytes,{limitInputPixels:PIXEL_LIMIT}).metadata();
@@ -127,13 +140,15 @@ export async function renderSceneStill({composition,background,table,dealer,back
   };
   const backgroundSize=await size(background),tableSize=await size(table);
   if (!backgroundSize&&!tableSize&&!dealer) exportFail('scene_export_empty');
-  const still=desktopSceneStill({composition,background:backgroundSize,table:tableSize,dealer:Boolean(dealer),backgroundPan});
+  const detailSizes={};for (const [kind,detail] of Object.entries(details??{})) detailSizes[kind]=await size(detail);
+  const still=desktopSceneStill({composition,background:backgroundSize,table:tableSize,dealer:Boolean(dealer),details:detailSizes,tableId,backgroundPan});
   const sources={background:background?.bytes,table:table?.bytes,dealer};
-  const layers=[];let dealerPart;
+  const layers=[],parts=new Map();
   for (const layer of still.layers) {
-    // A split dealer is placed once; each of its layers is one band of that placement.
-    const part=layer.rows?(dealerPart??=await placed(sharp,dealer,layer.rect,still))&&band(dealerPart,layer.rect,layer.rows)
-      :await placed(sharp,sources[layer.role],layer.rect,still);
+    // A split dealer (and a detail behind her) is placed once; each banded layer is one band of that placement.
+    const key=layer.role==='detail'?'detail:'+layer.kind:layer.role,source=layer.role==='detail'?details[layer.kind].bytes:sources[layer.role];
+    const whole=parts.has(key)?parts.get(key):await placed(sharp,source,layer.rect,still);parts.set(key,whole);
+    const part=layer.rows?whole&&band(whole,layer.rect,layer.rows):layer.rail?whole&&belowLine(whole,layer.rail):whole;
     if (part) layers.push(part);
   }
   const bytes=await sharp({create:{width:still.width,height:still.height,channels:4,background:STAGE}})
@@ -210,8 +225,12 @@ export function createSceneExportApi({authorize,config,repository,mutationTransa
         catch (error) { if (error instanceof SceneExportError) throw error;invalid(); }
       }
       const [background,table]=await Promise.all([backgroundAsset,tableAsset].map(async asset=>asset?{bytes:await readImage(asset)}:null));
+      // The scene's details (the shoe) as the game draws them; a detail that is not an image has no still here.
+      const detailAssets=(lane.composition?.details??[]).map(row=>[row.kind,(project.layerAssets??[]).find(asset=>asset.id===row.assetId&&asset.role==='detail')])
+        .filter(([,asset])=>asset?.contentType?.startsWith('image/'));
+      const details=Object.fromEntries(await Promise.all(detailAssets.map(async([kind,asset])=>[kind,{bytes:await readImage(asset)}])));
       let still;
-      try { still=await renderSceneStill({composition:lane.composition,background,table,dealer,backgroundPan:activeBackgroundPan(lane.backgroundExperience,backgroundAsset?.id)},{sharp}); }
+      try { still=await renderSceneStill({composition:lane.composition,background,table,dealer,details,tableId:tableAsset?.id??null,backgroundPan:activeBackgroundPan(lane.backgroundExperience,backgroundAsset?.id)},{sharp}); }
       catch (error) { if (error instanceof SceneExportError) throw error;exportFail('scene_export_unavailable'); }
       const sha256=createHash('sha256').update(still.bytes).digest('hex');
       const draft={schemaVersion:1,id:newId(),role:'illustration',label:illustrationLabel(lane.label,project),sha256,size:still.bytes.length,

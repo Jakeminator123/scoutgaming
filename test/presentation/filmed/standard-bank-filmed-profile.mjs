@@ -62,7 +62,8 @@ test('the PAOW reserve is explicit: frozen for what inherits it, never a new dea
  assert.notEqual(STANDARD_FILM_BANK_ID,INHERITED_FILM_BANK_ID);
  // The standard's shoe is read from the standard bank; the value is the one measured on PAOW's plate (2026-11-06).
  assert.deepEqual(TABLE_STANDARD.shoe,registeredDetails(STANDARD_FILM_BANK_ID).sko);
- assert.deepEqual({...TABLE_STANDARD.shoe},{x:.680556,y:.304688,width:.444444});
+ // behind: the shoe is drawn behind the dealer since v57 (sceneDetailBehind, registry.mjs).
+ assert.deepEqual({...TABLE_STANDARD.shoe},{x:.680556,y:.304688,width:.444444,behind:true});
  assert.deepEqual(registeredDetails(STANDARD_FILM_BANK_ID).sko,registeredDetails(INHERITED_FILM_BANK_ID).sko);
  // A dealer without a saved profile inherits the reserve (Admin names it); a saved copy and a code dealer do not.
  const project=addDealer(addDealer(createEmptyProject(),'ny-dealer','Ny'),DEALER,'Jakob 2');
