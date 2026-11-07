@@ -386,7 +386,10 @@ export class RorligLipsync {
     if (!s.jobs.length) return;
     const all = s.workers.filter(w => this.#ok(w)), fine = all.filter(w => !(w.badUntil > Date.now()));
     const ok = fine.length ? fine : all;
-    const free = ok.length ? ok.filter(w => w.running < Math.min(this.maxLanes, w.info?.spar ?? 1)) : (s.none.running ? [] : [s.none]);
+    // Emil 7 Nov (Astrid on serverless 4090/5090): a worker that makes 50+ frames a second takes a second line when it is
+    // urgent (two at once in real time, the worker's GPU_SPAR); a slower one (e2e, 30) keeps one, as on 13 Oct
+    const lanes = w => Math.min(w.info?.spar ?? 1, Math.max(this.maxLanes, (w.info?.rutor_per_s ?? 0) >= 50 ? 2 : 1));
+    const free = ok.length ? ok.filter(w => w.running < lanes(w)) : (s.none.running ? [] : [s.none]);
     if (!free.length) return;
     s.jobs.sort((a, b) => a.deadline - b.deadline);
     // a free worker that is idle takes a line from its horizon on; a second line on a busy one only when urgent
