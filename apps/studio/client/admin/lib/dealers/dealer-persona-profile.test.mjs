@@ -8,7 +8,7 @@ import * as persona from '../../../../../../packages/presentation/contracts/deal
 const require=createRequire(import.meta.url),React=require('react');
 const compiled=require('esbuild').transformSync(readFileSync(new URL('../../components/studio/dealer-persona-profile.tsx',import.meta.url),'utf8'),{loader:'tsx',format:'cjs',jsx:'automatic'}).code;
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
-function harness({projectDirty=false,respond,dealer={id:'paow',label:'Paow'}}={}){
+function harness({projectDirty=false,respond,dealer={id:'dragan',label:'Dragan'}}={}){
   const slots=[],effects=[],calls=[],saved=[],dirty=[],busy=[],module={exports:{}};let cursor=0,queue=[];
   const fakeReact={...React,useState(initial){const i=cursor++;if(!(i in slots))slots[i]=initial;return [slots[i],next=>{slots[i]=typeof next==='function'?next(slots[i]):next}]},
     useRef(initial){const i=cursor++;return slots[i]??={current:initial}},useEffect(effect,deps){const i=cursor++,prior=effects[i];if(!prior||deps.some((v,j)=>!Object.is(v,prior.deps[j])))queue.push({i,effect,deps})}};
@@ -28,7 +28,7 @@ test('profile editor preserves its starting revision and posts the bounded profi
   tree=h.render();
   h.find(tree,'form')[0].props.onSubmit({preventDefault(){}});await settle();
   assert.equal(h.calls.length,1);assert.equal(h.calls[0].url,'/studio/api/dealers/persona');
-  assert.deepEqual(h.calls[0].body,{dealerId:'paow',expectedRevision:'r1',personaProfile:{...persona.dealerPersonaProfileView(h.props.dealer).profile,persona:'Vänlig och kortfattad.',presentationStyle:'Föredra en lugn nickning.'}});
+  assert.deepEqual(h.calls[0].body,{dealerId:'dragan',expectedRevision:'r1',personaProfile:{...persona.dealerPersonaProfileView(h.props.dealer).profile,persona:'Vänlig och kortfattad.',presentationStyle:'Föredra en lugn nickning.'}});
   assert.equal(h.saved.length,1);assert.match(h.text(h.render()),/Publicera som vanligt/);
 });
 test('reply length is edited within the contract bounds and the table rules stay read-only',async()=>{
@@ -86,7 +86,7 @@ for(const change of ['project','dealer','dirty','unmount'])test(`late persona re
   const submit=h.find(h.render(),'form')[0].props.onSubmit;submit({preventDefault(){}});submit({preventDefault(){}});
   assert.equal(h.calls.length,1,'pending guard works before a render');assert.deepEqual(h.busy,[true]);
   if(change==='project')h.props.project={...h.props.project,clipLabels:{draft:'new unsaved edit'}};
-  if(change==='dealer')h.props.dealer={id:'dragan',label:'Dragan'};
+  if(change==='dealer')h.props.dealer={id:'jakob-2',label:'Jakob'};
   if(change==='dirty')h.props.projectDirty=true;
   if(change==='unmount'){h.unmount();assert.equal(h.calls[0].signal.aborted,true);assert.equal(h.dirty.at(-1),false)}else h.render();
   finish({ok:true,json:async()=>({project:{revision:'late'}})});await settle();

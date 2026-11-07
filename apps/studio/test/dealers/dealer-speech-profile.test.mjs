@@ -8,27 +8,26 @@ import {dealerPersonaProfileView} from '../../../../packages/presentation/contra
 import {dealerPersonaRevision} from '../../../../packages/director/engine.mjs';
 import {dealerVoicePreset,dealerVoiceDraft,dealerVoiceFromDraft,matchingDealerVoicePreset,suggestedDealerVoicePreset} from '../../../../packages/presentation/contracts/dealer-voice-catalog.mjs';
 
-test('original celebrity presets choose exact IDs, language-specific models and independent tuning',()=>{
-  const paow=dealerVoicePreset('paow','sv'),english=dealerVoicePreset('paow','en'),dragge=dealerVoicePreset('dragge','sv');
-  assert.equal(paow.voiceId,'WZVEBKUreb9jAKojf0QF');assert.equal(paow.modelId,'eleven_v3');
-  assert.deepEqual(paow.settings,{stability:.5,similarity_boost:.85,use_speaker_boost:true});
-  assert.equal(english.voiceId,paow.voiceId);assert.equal(english.modelId,'eleven_multilingual_v2');
-  assert.deepEqual(english.settings,{stability:.38,similarity_boost:.8,style:.3,use_speaker_boost:true});
-  assert.equal(dragge.voiceId,'7f95xPL4S3ySZ4OS1pw8');assert.equal(dragge.modelId,'eleven_multilingual_v2');assert.equal(dragge.settings.style,.15);
-  paow.settings.stability=0;assert.equal(dealerVoicePreset('paow','sv').settings.stability,.5);
-  for(const id of ['paow','dragge','astrid-victoria'])for(const language of ['sv','en']){
+test('original presets choose exact IDs, the requested language and independent tuning',()=>{
+  const dragge=dealerVoicePreset('dragge','sv'),english=dealerVoicePreset('dragge','en');
+  assert.equal(dragge.voiceId,'7f95xPL4S3ySZ4OS1pw8');assert.equal(dragge.modelId,'eleven_multilingual_v2');assert.equal(dragge.language,'sv');
+  assert.deepEqual(dragge.settings,{stability:.5,similarity_boost:.85,style:.15,use_speaker_boost:true});
+  assert.equal(english.voiceId,dragge.voiceId);assert.equal(english.modelId,'eleven_multilingual_v2');assert.equal(english.language,'en');
+  assert.deepEqual(english.settings,dragge.settings);
+  dragge.settings.stability=0;assert.equal(dealerVoicePreset('dragge','sv').settings.stability,.5);
+  for(const id of ['dragge','astrid-victoria'])for(const language of ['sv','en']){
     const voice=dealerVoicePreset(id,language),draft=dealerVoiceDraft(voice);
     assert.deepEqual(normalizeDealerSpeechProfile({schemaVersion:2,state:'preparation',voice:dealerVoiceFromDraft(draft),reference:null}).voice,voice);
     assert.equal(matchingDealerVoicePreset(draft),id);
   }
-  assert.throws(()=>dealerVoicePreset('marten'));assert.throws(()=>dealerVoicePreset('paow','sv-SE'));
+  assert.throws(()=>dealerVoicePreset('marten'));assert.throws(()=>dealerVoicePreset('dragge','sv-SE'));
 });
 test('name suggestions do not invent clones or silently replace custom saved tuning',()=>{
-  assert.equal(suggestedDealerVoicePreset({id:'body-7',label:'PAOW'}),'paow');
+  assert.equal(suggestedDealerVoicePreset({id:'body-7',label:'DRAGGE'}),'dragge');
   assert.equal(suggestedDealerVoicePreset({id:'dragan',label:'Dragan'}),'dragge');
   assert.equal(suggestedDealerVoicePreset({id:'marten',label:'Mårten'}),null);
-  assert.equal(suggestedDealerVoicePreset({id:'body-paow-fake',label:'Paow?'}),null);
-  const voice={...dealerVoicePreset('paow','sv'),settings:{stability:.1}},snapshot=structuredClone(voice),draft=dealerVoiceDraft(voice);
+  assert.equal(suggestedDealerVoicePreset({id:'body-dragge-fake',label:'Dragge?'}),null);
+  const voice={...dealerVoicePreset('dragge','sv'),settings:{stability:.1}},snapshot=structuredClone(voice),draft=dealerVoiceDraft(voice);
   assert.equal(matchingDealerVoicePreset(draft),null);assert.deepEqual(dealerVoiceFromDraft(draft),snapshot);assert.deepEqual(voice,snapshot);
   assert.equal(dealerVoiceFromDraft(dealerVoiceDraft(null)),null);
 });

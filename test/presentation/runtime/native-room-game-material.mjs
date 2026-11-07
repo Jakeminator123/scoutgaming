@@ -13,7 +13,7 @@ import { createStudioRepository } from '../../../packages/studio-registry/server
 import { canonicalStudioJson, validateStudioMedia } from '../../../packages/studio-registry/server/document-contract.mjs';
 import { addDealer, createEmptyProject } from '../../../packages/presentation/contracts/studio-model.mjs';
 import { createStudioMemoryPool } from '../../fixtures/studio-memory-pool.mjs';
-import { filmedProfileOrPaow, registeredFilmedProfile } from '../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
+import { STANDARD_FILM_BANK_ID, filmedProfileOrStandard, registeredFilmedProfile, registeredFilmedProfileById } from '../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 import { validateFilmedDealProfile } from '../../../packages/presentation/contracts/filmed-profile.mjs';
 import { nativeRoomMaterialFixture, nativeRoomMaterialChoicesFixture, measuredFixtureRecord, withNativeFilmTransitions } from '../../fixtures/native-room-game-material.mjs';
 import { nativeRoomFilmedPlanning } from '../../../packages/presentation/contracts/native-room-filmed-planning.mjs';
@@ -28,9 +28,9 @@ const rebindSpeech = row => {
 };
 const guard = (material,steps,draws) => assertNativeRoomSequenceBudget({material,steps,draws,presentationContract:NATIVE_ROOM_PRESENTATION_CONTRACT});
 
-test('native producer uses complete measured frozen Dragan and PAOW banks without changing inputs', () => {
-  for (const dealerId of ['dragan','paow']) for (const language of ['sv','en']) {
-    const f = nativeRoomMaterialFixture({dealerId,language}), before = structuredClone(f.input), result = resolve(f);
+test('native producer uses complete measured frozen Dragan and standard bank copy banks without changing inputs', () => {
+  for (const [dealerId,copyOf] of [['dragan',null],['jakob-2','standard']]) for (const language of ['sv','en']) {
+    const f = nativeRoomMaterialFixture({dealerId,copyOf,language}), before = structuredClone(f.input), result = resolve(f);
     assert.deepEqual(f.input,before);
     assert.equal(result.dealerId,dealerId); assert.equal(result.language,language);
     assert.match(result.revision,/^native-film-v2-[a-f0-9]{64}$/);
@@ -232,7 +232,7 @@ test('additional approved Admin speech slots stay frozen and bounded alongside t
 });
 
 test('each serialized clip keeps its own whole-millisecond container allowance',()=>{
-  const f=nativeRoomMaterialFixture({dealerId:'paow'});
+  const f=nativeRoomMaterialFixture({dealerId:'jakob-2',copyOf:'standard'});
   for(const row of f.records.filter(row=>row.classification.kind==='speech')){
     row.classification.recordedSpeech.frameCount=50;rebindSpeech(row);
     measuredFixtureRecord(row,{frames:50,audioEndUs:2000000});
@@ -245,14 +245,16 @@ test('each serialized clip keeps its own whole-millisecond container allowance',
 });
 
 test('reachable native banks work for all saved transition directions and fail on a reachable missing take',()=>{
+  // Dragan's code bank and a frozen studio copy of the standard bank; v1 can carry neither reduced bank.
+  for(const [dealerId,copyOf,v1Reason] of [['dragan',null,'native_material_bank_incomplete'],['jakob-2','standard','native_material_contract_unsupported']])
   for(const toShoe of [false,true])for(const fromShoe of [false,true]) {
-    const f=withNativeFilmTransitions(nativeRoomMaterialFixture({dealerId:'paow'}),{toShoe,fromShoe});
-    const material=resolve(f),full=resolve(nativeRoomMaterialFixture({dealerId:'paow'}));
+    const f=withNativeFilmTransitions(nativeRoomMaterialFixture({dealerId,copyOf}),{toShoe,fromShoe});
+    const material=resolve(f),full=resolve(nativeRoomMaterialFixture({dealerId,copyOf}));
     assert.ok(f.records.filter(row=>row.classification.kind==='action'&&row.classification.eventId!=='transition.shoe').length<35);
     assert.equal(Boolean(material.film.transitions.toShoe),toShoe);assert.equal(Boolean(material.film.transitions.fromShoe),fromShoe);
     assert.notEqual(material.revision,full.revision);
     for(let box=0;box<7;box++)assert.equal(guard(material,[{type:'deal',to:'box',box,shoeDraw:100,faceDown:false}],1),true);
-    assert.throws(()=>resolveNativeRoomGameMaterial(f.input,{version:1}),denied('native_material_bank_incomplete'));
+    assert.throws(()=>resolveNativeRoomGameMaterial(f.input,{version:1}),denied(v1Reason));
     const flip=f.records.find(row=>row.sha256===f.profile.takes.find(t=>t.target==='flip').sha256);
     f.records.splice(f.records.indexOf(flip),1);
     for(const line of f.presentation.playback.lines)for(const v of line.variants)if(v.videoGenerationId===flip.id)v.videoGenerationId=null;
@@ -292,10 +294,10 @@ test('v1 retains the historical embedded-entry fallback for a mismatched explici
   assert.throws(()=>resolve(f),denied('native_material_transition_pose_missing'));
 });
 
-test('Admin speech review of the ten bound PAOW takes satisfies the native speech precondition after the package recaptures it',async()=>{
-  const f=nativeRoomMaterialFixture({dealerId:'paow',speechSchemaVersion:2});
-  const pool=createStudioMemoryPool(),repository=createStudioRepository({pool,scope:{environment:'test',workspaceId:'paow-speech-review'}});
-  await repository.initializeDocument('project',{value:addDealer(createEmptyProject(),'paow','PAOW'),actor:'Fixture'});
+test('Admin speech review of the ten bound takes of a standard bank copy satisfies the native speech precondition after the package recaptures it',async()=>{
+  const f=nativeRoomMaterialFixture({dealerId:'jakob-2',copyOf:'standard',speechSchemaVersion:2});
+  const pool=createStudioMemoryPool(),repository=createStudioRepository({pool,scope:{environment:'test',workspaceId:'jakob-2-speech-review'}});
+  await repository.initializeDocument('project',{value:addDealer(createEmptyProject(),'jakob-2','Jakob 2'),actor:'Fixture'});
   const speechRows=f.records.filter(row=>row.classification.kind==='speech');
   assert.equal(speechRows.length,10);
   // Start from the state imports leave: verified only by the server inspector,
@@ -316,7 +318,7 @@ test('Admin speech review of the ten bound PAOW takes satisfies the native speec
   assert.throws(()=>resolve(f),denied('native_material_speech_unbound'),'the previously frozen package keeps its pending takes');
   freeze(approved);
   const result=resolve(f);
-  assert.equal(result.dealerId,'paow');
+  assert.equal(result.dealerId,'jakob-2');
   for(const record of approved){
     assert.ok(result.media.some(row=>row.id===record.id&&row.sha256===record.sha256));
     const {revision,updatedAt,...stored}=record,frozen=f.records.find(row=>row.id===record.id);
@@ -325,12 +327,12 @@ test('Admin speech review of the ten bound PAOW takes satisfies the native speec
   }
 });
 
-test('a new dealer with a frozen copy of PAOW landings publishes film v2; without it the dealer inherits PAOW and its own clips are not PAOW\'s takes',()=>{
-  const f=nativeRoomMaterialFixture({dealerId:'jakob-2',copyOf:'paow'}),row=f.presentation.registeredDealers[0];
+test('a new dealer with a frozen copy of the standard bank\'s landings publishes film v2; without it the dealer inherits the standard bank and its own clips are not the bank\'s takes',()=>{
+  const f=nativeRoomMaterialFixture({dealerId:'jakob-2',copyOf:'standard'}),row=f.presentation.registeredDealers[0];
   const material=resolve(f);
   assert.equal(material.dealerId,'jakob-2');assert.match(material.revision,/^native-film-v2-[a-f0-9]{64}$/);
   assert.deepEqual(material.film.profile,row.filmedProfile);assert.equal(material.film.schemaVersion,2);assert.equal(material.film.profileId,row.filmedProfile.id);
-  assert.equal(material.cardMs,2580);assert.equal(material.leadMs,9914,'the copy keeps PAOW timing');
+  assert.equal(material.cardMs,2580);assert.equal(material.leadMs,9914,'the copy keeps the standard bank timing');
   const planning=nativeRoomFilmedPlanning(material);
   assert.equal(planning.profile.id,row.filmedProfile.id);assert.deepEqual(planning.profile.positions,f.profile.positions);
   assert.ok(planning.profile.takes.every(take=>take.sha256===row.filmedProfile.takes[take.key].sha256),'planning reads the frozen own clips');
@@ -342,14 +344,14 @@ test('a new dealer with a frozen copy of PAOW landings publishes film v2; withou
   for(const patch of [{profile:{...material.film.profile,id:'studio-jakob-2-00000000'}},{schemaVersion:1}])
     assert.throws(()=>nativeRoomFilmedPlanning({...material,film:{...material.film,...patch}}));
   assert.throws(()=>validateRoomGameMaterial({...material,film:{...material.film,profile:null}},{dealerId:'jakob-2',language:'sv'}));
-  // Without the frozen copy the dealer inherits PAOW (#657); its own clips never pass as PAOW's exact takes.
+  // Without the frozen copy the dealer inherits the standard bank (#657); its own clips never pass as the bank's exact takes.
   delete row.filmedProfile;f.recapture();
   assert.throws(()=>resolve(f),denied('native_material_take_unrecognized'));
 });
 
-test('historical Dragan and PAOW packages keep exact revisions; new personas change revision without changing media',()=>{
-  const locked={dragan:['native-film-v1-ad3890a829d216c487a416e2fe6ac8c5f4ee9a9eb0e6bd22007dad4fa9321828','native-film-v2-755570a377cfd6d26d6536da6f930d12afa63a2d39608b4679dac74c5cb692d6'],
-    paow:['native-film-v1-3bd6953c14b729de53262a82353e23e712efbfce85eee98af4b72d100187f584','native-film-v2-207bf64323c89f6682b8e5729f5380e3cfc4685f504535a833b113a4e8f9e7c4']};
+test('historical Dragan packages keep exact revisions; new personas change revision without changing media',()=>{
+  // Only code dealers carry film v1 material; the code dealer paow and its revisions are gone (the standard bank is no dealer).
+  const locked={dragan:['native-film-v1-ad3890a829d216c487a416e2fe6ac8c5f4ee9a9eb0e6bd22007dad4fa9321828','native-film-v2-755570a377cfd6d26d6536da6f930d12afa63a2d39608b4679dac74c5cb692d6']};
   for(const [dealerId,[v1,v2]] of Object.entries(locked)){
     const f=nativeRoomMaterialFixture({dealerId}),withPersona=resolve(f);
     const withPersonaV1=resolveNativeRoomGameMaterial(f.input,{version:1});
@@ -365,12 +367,12 @@ test('historical Dragan and PAOW packages keep exact revisions; new personas cha
   }
 });
 
-test('a factory dealer\'s longer -iu clips (68-81 frames) publish at their own frame count with PAOW\'s landings',()=>{
-  const copyFrames={'1:i':68,'4:i':74,'dealer:i':81},paow=registeredFilmedProfile('paow');
-  const f=nativeRoomMaterialFixture({dealerId:'jakob-2',copyOf:'paow',copyFrames}),material=resolve(f);
+test('a factory dealer\'s longer -iu clips (68-81 frames) publish at their own frame count with the standard bank\'s landings',()=>{
+  const copyFrames={'1:i':68,'4:i':74,'dealer:i':81},standard=registeredFilmedProfileById(STANDARD_FILM_BANK_ID);
+  const f=nativeRoomMaterialFixture({dealerId:'jakob-2',copyOf:'standard',copyFrames}),material=resolve(f);
   const expanded=nativeRoomFilmedPlanning(material).profile;
   for(const [key,frames] of Object.entries(copyFrames)){
-    const take=expanded.takes.find(row=>row.key===key),code=paow.takes.find(row=>row.key===key);
+    const take=expanded.takes.find(row=>row.key===key),code=standard.takes.find(row=>row.key===key);
     assert.equal(take.frames,frames);assert.deepEqual({...take,frames:code.frames,sha256:code.sha256,repositoryPath:code.repositoryPath},code);
   }
   // Kevin's 60-frame clip does not match a take frozen at 74 frames.
@@ -379,17 +381,19 @@ test('a factory dealer\'s longer -iu clips (68-81 frames) publish at their own f
   assert.throws(()=>resolve(f),denied('native_material_take_mismatch'));
 });
 
-test('a registered dealer without its own filmed profile inherits PAOW geometry instead of being blocked', () => {
-  const paow = registeredFilmedProfile('paow'), inherited = filmedProfileOrPaow('jakob-2');
+test('a registered dealer without its own filmed profile inherits the standard bank geometry instead of being blocked', () => {
+  const standard = registeredFilmedProfileById(STANDARD_FILM_BANK_ID), inherited = filmedProfileOrStandard('jakob-2');
   assert.equal(registeredFilmedProfile('jakob-2'), null, 'the strict register still names only filmed dealers');
+  // The marker's value is frozen: published material digests the inherited profile (profileSha256).
   assert.equal(inherited.inherited, 'paow');
-  assert.equal(inherited.id, paow.id, 'the inherited profile keeps PAOW id, never the dealer id');
-  assert.deepEqual(inherited.positions, paow.positions); assert.deepEqual(inherited.card, paow.card); assert.deepEqual(inherited.plane, paow.plane);
+  assert.equal(inherited.id, standard.id, 'the inherited profile keeps the bank id, never the dealer id');
+  assert.deepEqual(inherited.positions, standard.positions); assert.deepEqual(inherited.card, standard.card); assert.deepEqual(inherited.plane, standard.plane);
   validateFilmedDealProfile(inherited);
-  for (const dealerId of ['paow','dragan']) assert.equal(filmedProfileOrPaow(dealerId), registeredFilmedProfile(dealerId), dealerId + ' is unchanged');
-  for (const value of [undefined, 7, '', 'Bad Id', '__proto__!']) assert.equal(filmedProfileOrPaow(value), null);
-  assert.throws(() => validateFilmedDealProfile({...paow, inherited: 'jakob-2'}));
-  // Past the profile check; the takes still bind to PAOW's exact files, so the
+  assert.equal(filmedProfileOrStandard('dragan'), registeredFilmedProfile('dragan'), 'a code dealer keeps its own');
+  assert.equal(filmedProfileOrStandard('paow'), inherited, 'the bank is no dealer: dealer paow inherits it like any other');
+  for (const value of [undefined, 7, '', 'Bad Id', '__proto__!']) assert.equal(filmedProfileOrStandard(value), null);
+  assert.throws(() => validateFilmedDealProfile({...standard, inherited: 'jakob-2'}));
+  // Past the profile check; the takes still bind to the bank's exact files, so the
   // dealer's own bank (here none) is what fails, not a missing profile.
   const f = nativeRoomMaterialFixture({dealerId:'jakob-2'});
   assert.ok(f.presentation.registeredDealers.some(row => row.id === 'jakob-2'));
@@ -420,11 +424,11 @@ test('a measured clip placement never blocks publication; one off the clip\'s fr
 // Production 5 Nov 2026 (motor 34e0968a6, Vera and Orbit; the receipts' leadMs 20 790 and cardMs 3 455): a hand took
 // about 60 s from Redo to result, and the dealer rested inside the frozen reserve leadMs + draws * cardMs. The opening
 // plan (speak:goodluck, four deals, turn) held 34 610 ms and the dealer's turn (reveal, settle, speak:win or lose)
-// 20 790 ms, for about 13 s and 7.5 s of film. This synthetic replica (a PAOW copy, 875 ms shoe clips, every line a
+// 20 790 ms, for about 13 s and 7.5 s of film. This synthetic replica (a standard bank copy, 875 ms shoe clips, every line a
 // silent 121-frame gesture) reproduces both receipts' leadMs and cardMs exactly; Orbit's receipt has the same plans
 // and the same totals, so the same replica stands for it. Every hash and id is synthetic.
 function veraReplica() {
-  const f = withNativeFilmTransitions(nativeRoomMaterialFixture({dealerId:'vera-v1',copyOf:'paow',silentGestureSlots:[...NATIVE_ROOM_SPEECH_SLOTS],gestureFrames:121}),
+  const f = withNativeFilmTransitions(nativeRoomMaterialFixture({dealerId:'vera-v1',copyOf:'standard',silentGestureSlots:[...NATIVE_ROOM_SPEECH_SLOTS],gestureFrames:121}),
     {frames:{toShoe:21,fromShoe:21}});
   const material = resolve(f), pack = f.input.package;
   const config = {operatorId:pack.operatorId,packageRevision:pack.revision,language:'sv',material,

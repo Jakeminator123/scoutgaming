@@ -96,8 +96,8 @@ automatiskt till i projektets spelbara `layerAssets`.
 En filmbank är en registrerad filmad profil
 ([registry.mjs](../../packages/presentation/contracts/filmed-profiles/registry.mjs)): de
 landningar som flera dealers delar. `filmBankFor` ger en kodprofils eget id, en
-studiokopias (`kind: "copy"`) `base` och PAOW:s för en dealer utan profil; en
-uppmätt studioprofil (`kind: "measured"`) har ingen bank. PAOW-banken delas av
+studiokopias (`kind: "copy"`) `base` och standardbankens (`kevin-paow-c7138759`) för en dealer
+utan profil; en uppmätt studioprofil (`kind: "measured"`) har ingen bank. Standardbanken delas av
 Vera, Orbit (robot) och kommande dealers ur samma tagningar; Kevins egna har egna.
 
 Banken pekar ut sitt **Standardbord** med exakt bild: `tableStandard:

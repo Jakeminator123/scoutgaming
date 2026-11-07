@@ -318,7 +318,7 @@ test('an isolated room fault keeps the service ready; only a blocked room refuse
 // another instance delivered) timed the first plan on the frozen reserve: 34.6 s for four cards against 8.2 s of film.
 // This replica of Vera (every line a silent gesture) is read before the game transaction, by the command and the tick.
 function veraRoom() {
-  const f=withNativeFilmTransitions(nativeRoomMaterialFixture({dealerId:'vera-v1',copyOf:'paow',silentGestureSlots:[...NATIVE_ROOM_SPEECH_SLOTS],gestureFrames:121}),
+  const f=withNativeFilmTransitions(nativeRoomMaterialFixture({dealerId:'vera-v1',copyOf:'standard',silentGestureSlots:[...NATIVE_ROOM_SPEECH_SLOTS],gestureFrames:121}),
     {frames:{toShoe:21,fromShoe:21}});
   const material=resolveNativeRoomGameMaterial(f.input,{version:2}),pack=f.input.package;
   const config={roomId:'room-a',operatorId:pack.operatorId,packageRevision:pack.revision,language:material.language,material,leadMs:material.leadMs,cardMs:material.cardMs,

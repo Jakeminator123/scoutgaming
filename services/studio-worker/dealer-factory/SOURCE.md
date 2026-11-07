@@ -18,8 +18,9 @@ så att fabrikens `bank/paow-v1` (en länk till den hämtade filmbanken) och `de
 talklipp via RunPod och `services/moving-gpu-worker`, se [workerns README](../../moving-gpu-worker/README.md#bakat-talklipp-fil-operation)),
 `cli.py speech-bank`/`speech-series` och `dealer_factory/speech_series.py` (bank en gång per dealer, sedan alla repliker
 i talfacken per språk, lokal Docker-GPU eller endpoint, betalda steg bakom flaggor och journal),
-`speech.py` (ElevenLabs röstinställningar som parameter, förvalet oförändrat) och `media.py` (ffmpeg på PATH när
-imageio-ffmpeg saknas). Tabellen nedan gäller fortfarande källmappens filer.
+`speech.py` (ElevenLabs röstinställningar som parameter, förvalet oförändrat), `media.py` (ffmpeg på PATH när
+imageio-ffmpeg saknas) och `dealer_factory/profile.py` (konstanten för bankens profil-id heter `STANDARD_BANK_PROFILE_ID`, värdet
+oförändrat). Tabellen nedan gäller fortfarande källmappens filer.
 
 sha256 för filerna som de låg i källmappen vid kopieringen (Git normaliserar radsluten till LF):
 

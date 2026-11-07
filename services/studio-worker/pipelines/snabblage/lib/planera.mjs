@@ -93,8 +93,8 @@ export function planera(indata, { roots = {} } = {}) {
 
   // 3 bord: filmbankens Standardbord ur registret (filmed-profiles/registry.mjs), ingen Runway och inget eget bord.
   steg.push({ nr: 3, id: 'bord', rubrik: 'Bord (filmbankens Standardbord ur registret)', betalt: false, jobb: [],
-    indata: { kalla: indata.bordFil ? `--bord-fil ${indata.bordFil} (standarden eller ett av dess alternativ)` : 'registeredTableStandard(PAOW) i materialbanken, på exakt sha256' },
-    autoVal: 'Inget val: registrets Standardbord för PAOW-banken (bord A sedan PR #1094). Placeringen (bord- och dealerplan, landningsrader, kontaktrad) läses ur bildens V3-manifest.',
+    indata: { kalla: indata.bordFil ? `--bord-fil ${indata.bordFil} (standarden eller ett av dess alternativ)` : 'registeredTableStandard(standardbanken) i materialbanken, på exakt sha256' },
+    autoVal: 'Inget val: registrets Standardbord för standardbanken (bord A sedan PR #1094). Placeringen (bord- och dealerplan, landningsrader, kontaktrad) läses ur bildens V3-manifest.',
     utdata: ['03-bord/bord.png (+ .v3.json)', '03-bord/val.json'] });
 
   // 4 stol
@@ -140,7 +140,7 @@ export function planera(indata, { roots = {} } = {}) {
 
   // 6 placering
   steg.push({ nr: 6, id: 'placering', rubrik: 'Placering (Standardbordets placering ur dess V3-manifest)', betalt: false, jobb: [],
-    indata: { geometri: 'Standardbordets placering för PAOW-banken (table-standard.mjs applyTableStandard, med kontaktraden)', kalla: 'robot/placering-v3.json (v2-format)' },
+    indata: { geometri: 'Standardbordets placering för standardbanken (table-standard.mjs applyTableStandard, med kontaktraden)', kalla: 'robot/placering-v3.json (v2-format)' },
     autoVal: 'Inget val: placeringen är Standardbordets. Kontrollen räknar landningsavvikelse, vilokort på filten och andel handpixlar på filten med dealerns egen VILA-bild, kontaktraden mot dealerns uppmätta midja, och visar vilken placering grundloopens lodräta rest skulle ge (när dealerns ram inte bär den).',
     utdata: ['placering-v3.json', '06-placering/kontroll.json'] });
 

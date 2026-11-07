@@ -1,4 +1,4 @@
-import {filmBankDealer,filmedProfileOrPaow,registeredFilmedProfile,registeredFilmedProfileById} from './registry.mjs';
+import {filmBankDealer,filmedProfileOrStandard,registeredFilmedProfile,registeredFilmedProfileById} from './registry.mjs';
 import {validateFilmedDealProfile} from '../filmed-profile.mjs';
 
 // A dealer's own filmed profile (Admin › Dealers › Landningar), saved compactly
@@ -6,7 +6,7 @@ import {validateFilmedDealProfile} from '../filmed-profile.mjs';
 // 'copy': geometry, tracks and take timing come from a code profile; only the
 // clip binding (sha256) is the dealer's own. 'measured': own geometry, no tracks
 // (the card shows at landing). Tracks are never stored in Studio. Code profiles
-// (dragan, paow) are seeds and never get a studio profile. Browser-safe.
+// (dragan) are seeds and never get a studio profile. Browser-safe.
 const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
 const exact=(value,required,optional=[])=>object(value)&&required.every(key=>Object.hasOwn(value,key))
   &&Object.keys(value).every(key=>required.includes(key)||optional.includes(key));
@@ -125,12 +125,12 @@ export function filmedProfileFor(dealerId,{registeredDealers,project}={}) {
   return row&&Object.hasOwn(row,'filmedProfile')?expandStudioFilmedProfile(row.filmedProfile,{dealerId}):registeredFilmedProfile(dealerId);
 }
 /** The dealer's film bank (a registered profile id, registry.mjs): a code dealer's own profile, the
- * base of a studio copy, PAOW's for a dealer without a profile (filmedProfileOrPaow). A measured
+ * base of a studio copy, the standard bank for a dealer without a profile (filmedProfileOrStandard). A measured
  * studio profile has its own landings and no bank; an invalid one has none either. */
 export function filmBankFor(dealerId,{registeredDealers,project}={}) {
   const row=(registeredDealers??project?.dealers??[]).find(item=>item?.id===dealerId);
   if(row&&Object.hasOwn(row,'filmedProfile')) {
     try { const value=validateStudioFilmedProfile(row.filmedProfile,{dealerId});return value.kind==='copy'?value.base:null; } catch { return null; }
   }
-  return filmedProfileOrPaow(dealerId)?.id??null;
+  return filmedProfileOrStandard(dealerId)?.id??null;
 }

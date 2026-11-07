@@ -1972,7 +1972,7 @@ test('direct dealer retirement persistence requires v39 even without an outer mu
 });
 
 test('v35 gates explicit footage sources in projects, archives and frozen packages',async()=>{
-  const frozen=nativeRoomMaterialFixture({dealerId:'jakob-2',copyOf:'paow',copyFrames:{'1:v':60},capture:false}).presentation;
+  const frozen=nativeRoomMaterialFixture({dealerId:'jakob-2',copyOf:'standard',copyFrames:{'1:v':60},capture:false}).presentation;
   const filmedProfile=frozen.registeredDealers[0].filmedProfile;
   filmedProfile.takes['1:v'].sourceTakeKey='1:base';
   for(const [kind,value] of [['project',{dealers:[{id:'jakob-2',filmedProfile}]}],
@@ -1989,7 +1989,7 @@ test('v35 gates explicit footage sources in projects, archives and frozen packag
 test('v34 gates a dealer\'s own filmed profile in the project, the dealer archive and a frozen package; v32 and v33 runtimes are blocked',async()=>{
   const filmedProfile={schemaVersion:1,id:'studio-jakob-2-00000000',kind:'copy',base:'kevin-paow-c7138759',takes:{}};
   for(const [kind,value] of [['project',{dealers:[{id:'jakob-2',filmedProfile}]}],['dealer-archive',{dealerTrash:[{dealer:{id:'jakob-2',filmedProfile}}]}],
-    ['presentation-package',nativeRoomMaterialFixture({dealerId:'jakob-2',copyOf:'paow',capture:false}).presentation]])for(const version of [32,33,34]){
+    ['presentation-package',nativeRoomMaterialFixture({dealerId:'jakob-2',copyOf:'standard',capture:false}).presentation]])for(const version of [32,33,34]){
     const f=fixture({fetcher:async(_url,{headers})=>Response.json(presentationCapabilitiesForVersion(Math.min(version,Number(headers['X-Presentation-Capability-Version']))))});
     f.repository.transaction=async work=>work(f.repository);
     const work=()=>f.wrapped.transaction(repo=>repo.saveDocument('project',{value}),{presentationMutation:{kind,value}});
@@ -2001,7 +2001,7 @@ test('v34 gates a dealer\'s own filmed profile in the project, the dealer archiv
 
 // v51: a package over 262 144 bytes of JSON (four synthetic dealers copied from PAOW's landings, no real media).
 function widePackage(dealers=4){
-  const banks=Array.from({length:dealers},(_,index)=>nativeRoomMaterialFixture({dealerId:'jakob-'+(index+2),copyOf:'paow',capture:false,idOffset:1000*(index+1)}));
+  const banks=Array.from({length:dealers},(_,index)=>nativeRoomMaterialFixture({dealerId:'jakob-'+(index+2),copyOf:'standard',capture:false,idOffset:1000*(index+1)}));
   const [primary]=banks,value=primary.presentation,lane=value.lanes[0];
   lane.dealers=banks.map(f=>f.presentation.registeredDealers[0].id);lane.layers.dealer.allowed=[...lane.dealers];
   for(const f of banks.slice(1)){value.registeredDealers.push(...f.presentation.registeredDealers);value.playback.lines.push(...f.presentation.playback.lines);primary.records.push(...f.records);}

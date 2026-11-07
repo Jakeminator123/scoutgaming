@@ -5,19 +5,21 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { calibration } from '../../packages/presentation/contracts/calibration.mjs';
 import { ROOM_LIMIT_PRESETS } from '../../packages/presentation/contracts/room-game-config.mjs';
-import { PAOW_KEVIN_PROFILE as paow } from '../../packages/presentation/contracts/filmed-profiles/kevin-paow-c7138759.mjs';
+import { STANDARD_FILM_BANK_ID, registeredFilmedProfileById } from '../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 import { LEAVING_TEXT, SEAT_HALF_PX, SEAT_SPOT_WIDTH, STACK_LAYERS, bettingSeat, chipStack, fallbackSeatLayout, primarySeat, seatSpotWidth, seatWindow, tableProfileName, windowLabel } from '../../services/game/public/shared-room-layout.mjs';
 import { compositionAnchorFrames, projectAnchorRects } from '../../packages/presentation/runtime/composition-anchors.mjs';
 import { projectTableGamePlane } from '../../packages/presentation/runtime/game-overlay-layout.mjs';
 import { defaultBlackjackAutoScale, defaultBlackjackTableGeometry, defaultCompositionSettings } from '../../packages/presentation/contracts/composition-settings.mjs';
 import { cardViewDepth } from '../../packages/presentation/contracts/card-view.mjs';
 import { mountSharedRoomPresentation } from '../../services/game/public/shared-room-presentation.mjs';
-import { nativeRoomMaterialFixture } from '../fixtures/native-room-game-material.mjs';
+import { nativeRoomMaterialFixture, studioCopyProfile } from '../fixtures/native-room-game-material.mjs';
 import { resolveNativeRoomGameMaterial } from '../../packages/presentation/server/native-room-game-material.mjs';
 import { createSharedRoomView } from '../../services/game/public/shared-room-view.mjs';
 import { createSharedRoomController } from '../../services/game/public/shared-room-controller.mjs';
 
 const roomId = 'room-a', actor = 'alice';
+// The standard film bank is no dealer: a dealer (vera-v1) whose frozen studio profile copies the bank's landings stands for it.
+const standardBank = registeredFilmedProfileById(STANDARD_FILM_BANK_ID), bankDealer = 'vera-v1', bankMedia = { filmedProfile: studioCopyProfile(bankDealer, 'standard') };
 class Element extends EventTarget {
   constructor(tag = 'div') { super(); this.tagName = tag.toUpperCase(); this.children = []; this.dataset = {}; this.attributes = {}; this.hidden = false; this.disabled = false; this.className = ''; this._text = '';
     const styles = new Map(); this.style = { setProperty: (key, value) => styles.set(key, String(value)), getPropertyValue: key => styles.get(key) ?? '', removeProperty: key => styles.delete(key) };
@@ -54,7 +56,7 @@ test('a seat window shows three boxes around the active hand, the chosen seat or
 
 // K04 F16: seats follow the room dealer's filmed landings; a dealer without a profile keeps the calibrated row.
 test('without a composition plane the seats stand below the filmed landings of the room dealer, else on the calibrated row', () => {
-  const moved = { ...paow, positions: Object.fromEntries(Object.entries(paow.positions).map(([id, p]) => [id, { cx: p.cx * .8 + 108, cy: p.cy }])) };
+  const moved = { ...standardBank, positions: Object.fromEntries(Object.entries(standardBank.positions).map(([id, p]) => [id, { cx: p.cx * .8 + 108, cy: p.cy }])) };
   const width = 1440, height = 900, scale = height / 1920, x = (width - 1080 * scale) / 2;
   const filmed = fallbackSeatLayout({ width, height, boxes: [0, 1, 2, 3, 4, 5, 6], filmedProfile: moved });
   const row = fallbackSeatLayout({ width, height, boxes: [0, 1, 2, 3, 4, 5, 6] });
@@ -67,7 +69,7 @@ test('without a composition plane the seats stand below the filmed landings of t
   for (const seat of row.seats) assert.ok(Math.abs(seat.x - (x + calibration.positions[String(seat.box + 1)].cx * scale)) < 1e-9);
   assert.deepEqual(filmed.positions, moved.positions, 'the cards land where the seats stand');
   // A phone spreads its three boxes over the width and moves their cards with them.
-  const phone = fallbackSeatLayout({ width: 320, height: 568, boxes: [2, 3, 4], filmedProfile: paow, compact: true });
+  const phone = fallbackSeatLayout({ width: 320, height: 568, boxes: [2, 3, 4], filmedProfile: standardBank, compact: true });
   assert.ok(phone.seats[1].x - phone.seats[0].x >= 88 && phone.seats[2].x - phone.seats[1].x >= 88);
   assert.deepEqual(Object.keys(phone.offsets), ['3', '4', '5']); assert.equal(phone.adjusted, true);
 });
@@ -91,6 +93,7 @@ async function mountLayout(dealer, composition = null, size, media = {}) {
   port.layout({ snapshot: seatedAt([3]), focusSeat: null, seats });
   return { port, seats, projection: () => projection, overlay: () => overlay };
 }
+const mountBank = (composition = null, size) => mountLayout(bankDealer, composition, size, bankMedia);
 const tableGeometry = auto => ({ tableId: 'table-a', mobile: { cardWidth: .045, dealer: { x: .5, y: .2 }, seats: Array.from({ length: 3 }, (_, i) => ({ card: { x: .3 + .2 * i, y: .3 }, bet: { x: .3 + .2 * i, y: .45 } })), ...auto },
   desktop: { cardWidth: .045, dealer: { x: .5, y: .2 }, seats: Array.from({ length: 7 }, (_, i) => ({ card: { x: .22 + .093 * i, y: .3 }, bet: { x: .22 + .093 * i, y: .45 } })), ...auto } });
 const plane = auto => ({ referencePlane: () => ({ tableGeometry: tableGeometry(auto), rect: { x: 0, y: 450, width: 1440, height: 450 }, dealerPlane: { x: 420, y: -40, scale: .55 } }),
@@ -98,20 +101,20 @@ const plane = auto => ({ referencePlane: () => ({ tableGeometry: tableGeometry(a
 
 test('desktop seats stand on the filmed landings of an automatic table, on Admin\'s drawn boxes of a manual one, else the profile or row', async () => {
   // Automatic landing and chips: the dealer plane carries the film's landing to each seat.
-  const automatic = await mountLayout('paow', plane({ autoScale: { landing: true, cardSize: true, chips: true } }));
+  const automatic = await mountBank(plane({ autoScale: { landing: true, cardSize: true, chips: true } }));
   for (const [box, node] of automatic.seats.entries())
-    assert.equal(Number.parseFloat(node.style.left), 420 + paow.positions[String(box + 1)].cx * .55, `seat ${box + 1} on its filmed landing`);
+    assert.equal(Number.parseFloat(node.style.left), 420 + standardBank.positions[String(box + 1)].cx * .55, `seat ${box + 1} on its filmed landing`);
   automatic.port.close();
   // Manual geometry: Admin placed the bets on the table art's drawn boxes.
-  const manual = await mountLayout('paow', plane({}));
+  const manual = await mountBank(plane({}));
   for (const [box, node] of manual.seats.entries()) assert.ok(Math.abs(Number.parseFloat(node.style.left) - (.22 + .093 * box) * 1440) < 1e-6, `seat ${box + 1} on its drawn box`);
   manual.port.close();
-  // No plane: the registered profile, else the calibrated row.
-  const filmed = await mountLayout('paow'), row = await mountLayout('astrid');
-  assert.equal(filmed.projection().source, 'filmed-profile'); assert.equal(row.projection().source, 'calibration');
+  // No plane: the dealer's frozen or registered profile, else the calibrated row.
+  const filmed = await mountBank(), coded = await mountLayout('dragan'), row = await mountLayout('astrid');
+  assert.equal(filmed.projection().source, 'filmed-profile'); assert.equal(coded.projection().source, 'filmed-profile'); assert.equal(row.projection().source, 'calibration');
   assert.equal(filmed.seats.filter(node => node.hidden).length, 0, 'a wide screen shows all seven seats');
-  filmed.port.close(); row.port.close();
-  const phone = await mountLayout('paow', null, { width: 390, height: 844 });
+  filmed.port.close(); coded.port.close(); row.port.close();
+  const phone = await mountBank(null, { width: 390, height: 844 });
   assert.deepEqual(phone.seats.map(node => node.hidden), [true, true, false, false, false, true, true], 'a phone shows three boxes');
   phone.port.close();
 });
@@ -120,7 +123,7 @@ test('desktop seats stand on the filmed landings of an automatic table, on Admin
 test('seat markers: the betting spot stands on the bet point and takes the width the row leaves, on desktop and phone', async () => {
   // Manual geometry: the card box at y .3 and the bet box at y .45 of the 450 px table rectangle that starts at y 450.
   for (const size of [undefined, { width: 390, height: 844 }]) {
-    const manual = await mountLayout('paow', plane({}), size), shown = manual.seats.filter(node => !node.hidden);
+    const manual = await mountBank(plane({}), size), shown = manual.seats.filter(node => !node.hidden);
     assert.equal(shown.length, size ? 3 : 7);
     for (const node of shown) {
       assert.ok(Math.abs(Number.parseFloat(node.style.top) - (450 + .45 * 450)) < 1e-6, 'the betting spot stands on the bet point');
@@ -130,9 +133,9 @@ test('seat markers: the betting spot stands on the bet point and takes the width
     manual.port.close();
   }
   // Automatic landing: the spot stands in its landing's column, below it.
-  const automatic = await mountLayout('paow', plane({ autoScale: { landing: true, cardSize: true, chips: true } }));
+  const automatic = await mountBank(plane({ autoScale: { landing: true, cardSize: true, chips: true } }));
   for (const [box, node] of automatic.seats.entries()) {
-    const landing = paow.positions[String(box + 1)];
+    const landing = standardBank.positions[String(box + 1)];
     assert.ok(Math.abs(Number.parseFloat(node.style.left) - (420 + landing.cx * .55)) < 1e-6, `box ${box + 1} x`);
     assert.ok(Number.parseFloat(node.style.top) - (-40 + landing.cy * .55) > SEAT_HALF_PX, 'the betting spot lies below its landing');
   }
@@ -191,19 +194,20 @@ test('a leaving player sees why no decision is offered: his hands stand and he l
   view.close();
 });
 
-// Landningar 2/4: a new dealer (jakob-2) whose Admin copied PAOW's landings gets them through the room's locked
-// configuration (its frozen material, or the package row's profile), so cards and the phone's three boxes stand on
-// PAOW's landings instead of the calibrated reserve row. PAOW itself still reads the code profile.
-test('Landningar: a dealer with copied PAOW landings lays out on PAOW\'s landings on desktop and phone, from its frozen configuration', async () => {
-  const f = nativeRoomMaterialFixture({ dealerId: 'jakob-2', copyOf: 'paow' }), row = f.presentation.registeredDealers[0];
+// Landningar 2/4: a new dealer (jakob-2) whose Admin copied the standard bank's landings gets them through the room's
+// locked configuration (its frozen material, or the package row's profile), so cards and the phone's three boxes stand
+// on the standard bank's landings instead of the calibrated reserve row.
+test('Landningar: a dealer with copied standard bank landings lays out on the standard bank\'s landings on desktop and phone, from its frozen configuration', async () => {
+  const f = nativeRoomMaterialFixture({ dealerId: 'jakob-2', copyOf: 'standard' }), row = f.presentation.registeredDealers[0];
   const material = resolveNativeRoomGameMaterial(f.input, { version: 2 });
   for (const size of [undefined, { width: 390, height: 844 }]) {
-    const reference = await mountLayout('paow', null, size);
-    assert.equal(reference.overlay().filmedProfile, paow, 'PAOW keeps the code profile');
+    const reference = await mountBank(null, size);
+    const bank = reference.overlay().filmedProfile;
+    assert.deepEqual([bank.positions, bank.card, bank.plane], [standardBank.positions, standardBank.card, standardBank.plane], 'the reference stands on the standard bank');
     for (const media of [{ filmedMaterial: material }, { filmedProfile: row.filmedProfile }]) {
       const own = await mountLayout('jakob-2', null, size, media);
       assert.equal(own.projection().source, 'filmed-profile', 'not the reserve row');
-      assert.deepEqual(own.projection(), reference.projection(), 'the same cards and seats as PAOW');
+      assert.deepEqual(own.projection(), reference.projection(), 'the same cards and seats as the standard bank');
       assert.deepEqual(own.seats.map(node => [node.hidden, node.style.left, node.style.top]), reference.seats.map(node => [node.hidden, node.style.left, node.style.top]));
       assert.equal(own.overlay().filmedProfile.id, row.filmedProfile.id, 'the cards fly on its own frozen profile');
       own.port.close();
@@ -231,10 +235,10 @@ test('platsbrickor: seat circles stand centred under the cards\' boxes at 16:9, 
         ...projectAnchorRects(board[layout], frames, viewport), tableId: board.tableId }; } });
   const relative = [];
   for (const [label, width, height] of [['16:9', 1600, 900], ['16:10', 1280, 800], ['21:9', 2560, 1080]]) {
-    const viewport = { width, height }, mounted = await mountLayout('paow', composition('desktop', viewport), viewport);
+    const viewport = { width, height }, mounted = await mountBank(composition('desktop', viewport), viewport);
     const p = mounted.projection(), plane = composition('desktop', viewport).referencePlane().dealerPlane;
     for (const [box, node] of mounted.seats.entries()) {
-      const landing = paow.positions[String(box + 1)], x = plane.x + landing.cx * plane.scale, y = plane.y + landing.cy * plane.scale;
+      const landing = standardBank.positions[String(box + 1)], x = plane.x + landing.cx * plane.scale, y = plane.y + landing.cy * plane.scale;
       const left = Number.parseFloat(node.style.left), top = Number.parseFloat(node.style.top);
       assert.ok(Math.abs(left - x) < 1e-6, `${label}: seat ${box + 1} centred on its box`);
       assert.ok(Math.abs(p.x + p.positions[String(box + 1)].cx * p.scale - x) < 1e-6, `${label}: the cards land in the same box`);
@@ -245,11 +249,11 @@ test('platsbrickor: seat circles stand centred under the cards\' boxes at 16:9, 
     }
     mounted.port.close();
   }
-  for (const value of relative) assert.ok(Math.abs(value - paow.positions['4'].cx) < 1e-6, 'every window shape keeps box 4 at the same place on the film');
+  for (const value of relative) assert.ok(Math.abs(value - standardBank.positions['4'].cx) < 1e-6, 'every window shape keeps box 4 at the same place on the film');
   // Phone: seated at box 4, the window shows boxes 3-5; the middle circle stays on box 4 and the others spread evenly.
-  const viewport = { width: 390, height: 844 }, phone = await mountLayout('paow', composition('mobile', viewport), viewport);
+  const viewport = { width: 390, height: 844 }, phone = await mountBank(composition('mobile', viewport), viewport);
   assert.deepEqual(phone.seats.map(node => node.hidden), [true, true, false, false, false, true, true]);
-  const plane = composition('mobile', viewport).referencePlane().dealerPlane, at = box => plane.x + paow.positions[String(box + 1)].cx * plane.scale;
+  const plane = composition('mobile', viewport).referencePlane().dealerPlane, at = box => plane.x + standardBank.positions[String(box + 1)].cx * plane.scale;
   const left = box => Number.parseFloat(phone.seats[box].style.left);
   assert.ok(Math.abs(left(3) - at(3)) < 1e-6, 'phone: the middle circle on its box');
   assert.ok(Math.abs((left(2) - at(2)) + (left(4) - at(4))) < 1e-6, 'phone: the outer circles move apart evenly');

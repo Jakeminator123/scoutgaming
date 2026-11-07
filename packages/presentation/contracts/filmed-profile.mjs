@@ -15,7 +15,8 @@ export function filmedDealTarget(event) {
   return event.to === 'box' && Number.isInteger(event.box) && event.box >= 0 && event.box < 7 ? String(event.box + 1) : null;
 }
 export function validateFilmedDealProfile(profile) {
-  // `inherited` marks PAOW's profile used as another dealer's standard (registry).
+  // `inherited` marks the standard bank's profile used for a dealer without its own (registry);
+  // the value 'paow' is frozen in published material digests, never a dealer id.
   keys(profile, ['version','id','game','source','plane','card','positions','tracks','takes','timingEvidence',...(object(profile) && 'inherited' in profile ? ['inherited'] : [])]);
   if (profile.inherited !== undefined && profile.inherited !== 'paow') fail();
   if (profile.version !== 1 || profile.game !== 'blackjack' || !/^[a-z0-9-]{1,100}$/.test(profile.id)

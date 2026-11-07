@@ -184,7 +184,7 @@ test('both dealer pickers offer only the active lane dealers even without an ope
 test('the lobby text names the last dealer and table colour', () => {
   assert.equal(lobbyChoiceText(parseStoredChoices(JSON.stringify({ dealer: 'vera', tableColor: '#112233' }))), 'Dealer Vera · bord #112233');
   assert.equal(lobbyChoiceText({ dealer: 'mei' }), 'Dealer Mei');
-  assert.equal(lobbyChoiceText({ dealer: 'paow' }), 'Dealer Paow');
+  assert.equal(lobbyChoiceText({ dealer: 'dragge' }), 'Dealer Dragge');
   assert.equal(lobbyChoiceText({ dealer: 'ghost', tableColor: 'green', background: 'stad' }), '');
 });
 

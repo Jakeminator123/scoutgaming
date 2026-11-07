@@ -105,7 +105,7 @@ test('extended v2 is explicit, lossless and bounded; legacy limits never grow',(
 });
 
 test('frozen studio landings cost little and a package with three new dealers still fits the extended envelope',()=>{
-  const dealers=['jakob-2','jakob-3','jakob-4'].map((dealerId,index)=>nativeRoomMaterialFixture({dealerId,copyOf:'paow',capture:false,idOffset:1000*(index+1)}));
+  const dealers=['jakob-2','jakob-3','jakob-4'].map((dealerId,index)=>nativeRoomMaterialFixture({dealerId,copyOf:'standard',capture:false,idOffset:1000*(index+1)}));
   const [primary]=dealers,lane=primary.presentation.lanes[0];
   lane.dealers=dealers.map(f=>f.presentation.registeredDealers[0].id);lane.layers.dealer.allowed=[...lane.dealers];
   for(const f of dealers.slice(1)){
@@ -124,7 +124,7 @@ test('frozen studio landings cost little and a package with three new dealers st
 // PAOW's landings (no real media) and environments with a full background experience each.
 const chars=value=>brotli(Buffer.from(typeof value==='string'?value:canonicalStudioJson(value)),constants.BROTLI_MODE_TEXT).length;
 function syntheticPackage({dealers=2,experiences=0,compact=false}={}){
-  const banks=Array.from({length:dealers},(_,index)=>nativeRoomMaterialFixture({dealerId:'jakob-'+(index+2),copyOf:'paow',capture:false,idOffset:1000*(index+1)}));
+  const banks=Array.from({length:dealers},(_,index)=>nativeRoomMaterialFixture({dealerId:'jakob-'+(index+2),copyOf:'standard',capture:false,idOffset:1000*(index+1)}));
   const [primary]=banks,value=primary.presentation,lane=value.lanes[0];
   lane.dealers=banks.map(f=>f.presentation.registeredDealers[0].id);lane.layers.dealer.allowed=[...lane.dealers];
   for(const f of banks.slice(1)){value.registeredDealers.push(...f.presentation.registeredDealers);value.playback.lines.push(...f.presentation.playback.lines);primary.records.push(...f.records);}

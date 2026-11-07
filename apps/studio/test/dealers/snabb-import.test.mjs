@@ -7,7 +7,7 @@ import { createStudioRepository } from '../../../../packages/studio-registry/ser
 import * as documentContract from '../../../../packages/studio-registry/server/document-contract.mjs';
 import { studioJobBlobKey } from '../../../../packages/studio-registry/server/studio-jobs-contract.mjs';
 import { createEmptyProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
-import { registeredFilmedProfile } from '../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
+import { STANDARD_FILM_BANK_ID, registeredFilmedProfileById } from '../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 import { filmedTakePlacement } from '../../../../packages/presentation/contracts/filmed-bank-bindings.mjs';
 import { speechSlotEventId, speechSlotStandard } from '../../../../packages/presentation/contracts/speech-slot-bindings.mjs';
 import { NATIVE_ROOM_SPEECH_SLOTS } from '../../../../packages/presentation/contracts/native-room-game-budget.mjs';
@@ -27,7 +27,7 @@ import { syntheticSnabbDelivery } from '../../../../test/fixtures/snabb-delivery
 const scope = { environment: 'snabb-import-test', workspaceId: 'isolated' };
 const JOB = '6f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4b';
 const DEALER = Object.freeze({ id: 'snabbtest', label: 'Snabbtest' });
-const paow = registeredFilmedProfile('paow');
+const standard = registeredFilmedProfileById(STANDARD_FILM_BANK_ID);
 const hash = value => createHash('sha256').update(value).digest('hex');
 const mp4 = rel => Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypisom'), Buffer.from(`syntetiskt klipp ${rel}`)]);
 
@@ -35,7 +35,7 @@ const mp4 = rel => Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypi
 const syntheticDelivery = () => syntheticSnabbDelivery(DEALER);
 const planInput = d => ({ dealer: DEALER, leverans: d.leverans, klippkarta: d.klippkarta, vila: d.vila, filmedProfile: d.filmedProfile, dealerManifest: d.dealerManifest });
 /** En passning som workern mäter den (lib/passning.mjs): grundloopen identitet, övriga flyttade; UNMEASURED gick inte att mäta. */
-const fitOf = (s, tx, ty, plane = paow.plane) => ({ schemaVersion: 1, plane: { ...plane }, lead: 0, cuts: [], fits: [[s, tx, ty]] });
+const fitOf = (s, tx, ty, plane = standard.plane) => ({ schemaVersion: 1, plane: { ...plane }, lead: 0, cuts: [], fits: [[s, tx, ty]] });
 const UNMEASURED = 'clip:snabb_1_base.mp4';
 function withPassning(d, { skip = [UNMEASURED], change = row => row } = {}) {
   const plan = planSnabbImport(planInput(d)), { base, targets } = snabbPassningTargets(plan);
@@ -127,7 +127,7 @@ const run = (f, options = {}) => f.importer.run({ leveransJobId: JOB, dealer: DE
 test('planen: grundloop, vilovarianter, sko, givbank, tysta gester och helscen ur klippkartan, varje klipp mot sin artefakt', () => {
   const d = syntheticDelivery(), plan = planSnabbImport(planInput(d));
   const byKey = new Map(plan.items.map(item => [item.key, item]));
-  assert.equal(plan.items.length, paow.takes.length + 2 + 1 + 3 + NATIVE_ROOM_SPEECH_SLOTS.length);
+  assert.equal(plan.items.length, standard.takes.length + 2 + 1 + 3 + NATIVE_ROOM_SPEECH_SLOTS.length);
   assert.deepEqual(plan.bases, ['vila:snabb_vila_andning_01.mp4']);
   const base = byKey.get(plan.bases[0]);
   assert.equal(base.rel, 'vila/snabb_vila_andning_01.mp4'); assert.equal(base.weight, 100); assert.equal(base.classification.role, 'standard');
@@ -231,7 +231,7 @@ test('importen skapar dealern, registrerar, mäter, kopplar och passar i omgång
   // Admins läge: dealern, en post per planerat klipp med speltid, landningar, vila, sko, givbank, gester och passning.
   const saved = (await f.project()).value, dealer = saved.dealers.find(row => row.id === DEALER.id);
   assert.equal(dealer.label, DEALER.label);
-  assert.equal(dealer.filmedProfile.kind, 'copy'); assert.equal(dealer.filmedProfile.base, paow.id);
+  assert.equal(dealer.filmedProfile.kind, 'copy'); assert.equal(dealer.filmedProfile.base, standard.id);
   const records = await f.raw.listMedia({ limit: 5000 });
   assert.equal(records.length, plan.items.length);
   for (const item of plan.items) {
@@ -258,7 +258,7 @@ test('importen skapar dealern, registrerar, mäter, kopplar och passar i omgång
     const item = plan.items.find(row => row.key === plan.shoe[situation]);
     assert.equal(shoe.variants.find(row => row.id === `${DEALER.id}.transition.shoe.slot.${situation}`).videoGenerationId, snabbMediaId(item));
   }
-  for (const take of paow.takes.filter(row => !row.variant)) {
+  for (const take of standard.takes.filter(row => !row.variant)) {
     const slot = filmedTakePlacement(take), line = saved.lines.find(row => row.dealerId === DEALER.id && row.eventId === slot.eventId);
     const item = plan.items.find(row => row.key === `clip:snabb_${take.key.replace(':', '_')}.mp4`);
     assert.equal(line.variants.find(row => row.id === `${DEALER.id}.${slot.eventId}.filmed.${take.target}.base`)?.videoGenerationId, snabbMediaId(item), take.key);
@@ -353,7 +353,7 @@ test('passningen: utan giltig mätning sparas ingen passning, så att Admin visa
   assert.ok(result.warnings.some(text => /passning\.json/.test(text)));
   assert.equal(clipsNeedingFit(records, DEALER.id).length, eligible.length);
   // Mätt på ett annat rutnät än klippens servermätta speltid: sparas inte.
-  const g = await fixture(t, withPassning(syntheticDelivery(), { skip: [], change: row => ({ ...row, sourceFit: fitOf(...row.sourceFit.fits[0], { ...paow.plane, fps: 25 }) }) }));
+  const g = await fixture(t, withPassning(syntheticDelivery(), { skip: [], change: row => ({ ...row, sourceFit: fitOf(...row.sourceFit.fits[0], { ...standard.plane, fps: 25 }) }) }));
   await finish(g);
   assert.ok((await g.raw.listMedia({ limit: 5000 })).every(row => row.classification.sourceFit === undefined));
 
@@ -376,7 +376,7 @@ test('omgjorda klipp: en ny leverans för kedjans egen dealer ersätter facken s
   const finish = async (f, options) => { let result; for (let call = 0; call < 200 && !result?.done; call += 1) result = await run(f, { budgetMs: 50, ...options }); assert.equal(result.done, true); return result; };
   // Kedjans bindning: anspråk före dealern skapas och bekräftelse efteråt (snabb-binding.mjs).
   const memory = () => { let value = null; return { state: async () => value, claim: async () => { value = 'claimed'; }, confirm: async () => { value = 'created'; } }; };
-  const take = paow.takes.find(row => row.target === '5' && !row.variant), takeRel = `admin_export/klipp/snabb_${take.key.replace(':', '_')}.mp4`;
+  const take = standard.takes.find(row => row.target === '5' && !row.variant), takeRel = `admin_export/klipp/snabb_${take.key.replace(':', '_')}.mp4`;
   const omgjorda = ['vila/snabb_vila_andning_01.mp4', takeRel];
   // Dealerns ram: grundloopen ligger 60 px lägre än filmbanken, så ramen flyttar den 60 px upp och klippen följer med.
   const second = () => {

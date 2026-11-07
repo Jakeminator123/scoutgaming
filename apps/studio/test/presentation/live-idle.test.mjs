@@ -252,11 +252,11 @@ test('a new dealer plays its own idle from its policy; the filmed register names
   own.presented(base.playId); assert.equal(own.snapshot().idleReady, true);
   clock = 5000; assert.equal(own.completed(base.playId).clip.videoId, id(2), 'the new dealer\'s own variant');
   assert.equal(createLiveIdleController({ policy, inventory, dealerId: 'nova', initialScene: { active: true } }).snapshot().clip.videoId, id(1));
-  assert.equal(createLiveIdleController({ policy, inventory, dealerId: 'paow', initialScene: { active: true } }).snapshot().state, 'unavailable',
+  assert.equal(createLiveIdleController({ policy, inventory, dealerId: 'dragan', initialScene: { active: true } }).snapshot().state, 'unavailable',
     'another dealer never borrows the family');
   for (const missing of [null, { ...policy, familyId: undefined }]) assert.throws(() => createLiveIdleController({ policy: missing, inventory }), /Invalid live idle dealer/);
-  assert.equal(registeredFilmedProfile('nova'), null);
-  assert.equal(registeredFilmedProfile('paow').id, 'kevin-paow-c7138759');assert.equal(registeredFilmedProfile('dragan').id, 'kevin-dragan-f15b2af1');
+  assert.equal(registeredFilmedProfile('nova'), null);assert.equal(registeredFilmedProfile('paow'), null, 'the standard bank is no dealer');
+  assert.equal(registeredFilmedProfile('dragan').id, 'kevin-dragan-f15b2af1');
   for (const value of ['constructor', '__proto__', undefined, 7]) assert.equal(registeredFilmedProfile(value), null);
 });
 

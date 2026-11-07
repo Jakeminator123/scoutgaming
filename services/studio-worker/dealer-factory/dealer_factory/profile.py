@@ -10,7 +10,8 @@ from typing import Any
 from .utils import load_json, sha256_file
 
 KEVIN_PROFILE_FILENAME = "reference/paow_filmed_profile_kevin-c7138759.json"
-KEVIN_PROFILE_ID = "kevin-paow-c7138759"
+# Standardbankens profil-id i repots register (filmed-profiles/registry.mjs, STANDARD_FILM_BANK_ID); värdet är fryst.
+STANDARD_BANK_PROFILE_ID = "kevin-paow-c7138759"
 GEOMETRY_KEYS = ("version", "game", "plane", "card", "positions", "tracks")
 TIMING_FIELDS = ("track", "offsetFrames", "startPose", "endPose", "firstFaceFrame", "contactFrame", "landFrame", "clearFrame")
 
@@ -113,7 +114,7 @@ def build_filmed_profile(dealer_name: str, bank_root: Path, assets: dict[str, di
         "version": kevin["version"],
         "id": f"factory-{dealer_name}-{(keyframe_sha or '')[:8] or 'nokf'}",
         "game": kevin["game"],
-        "derivedFrom": kevin.get("id", KEVIN_PROFILE_ID),
+        "derivedFrom": kevin.get("id", STANDARD_BANK_PROFILE_ID),
         "plane": kevin["plane"], "card": kevin["card"], "positions": kevin["positions"], "tracks": kevin["tracks"],
         "takes": takes,
         "timingEvidence": kevin.get("timingEvidence"),

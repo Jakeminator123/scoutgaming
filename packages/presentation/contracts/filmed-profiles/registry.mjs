@@ -1,17 +1,19 @@
 import {ASTRID2_KEVIN_PROFILE} from './kevin-astrid2-99d6447b.mjs';
 import {DRAGAN_KEVIN_PROFILE} from './kevin-dragan-f15b2af1.mjs';
-import {PAOW_KEVIN_PROFILE} from './kevin-paow-c7138759.mjs';
-// The register of filmed dealer profiles: each dealer's profile, named once here.
-// The editor and player use the same source calibration; nothing else branches on
-// a dealer id. A new filmed dealer is one more row (a profile file and its dealer).
+import {PAOW_KEVIN_PROFILE as STANDARD_BANK} from './kevin-paow-c7138759.mjs';
+// Film banks by profile id: filmed geometry (table, shoe, landings, card tracks) that
+// dealers copy or inherit. A bank is not a dealer; its id is frozen in published
+// material and saved studio profiles, so it never changes.
+const BANK_PROFILES = [STANDARD_BANK, DRAGAN_KEVIN_PROFILE, ASTRID2_KEVIN_PROFILE];
+const BY_ID = new Map(BANK_PROFILES.map(profile => [profile.id, profile]));
+// Code dealers whose own film is a bank: they keep that profile as a seed and never get a
+// studio copy. Every other dealer copies a bank, measures its own or inherits the standard.
 const PROFILES = new Map([
   ['dragan', DRAGAN_KEVIN_PROFILE],
-  ['paow', PAOW_KEVIN_PROFILE],
   // A film bank without a dealer of its own: Märta is a saved dealer who copies it (BANKS, filmOf).
   ['astrid-film', ASTRID2_KEVIN_PROFILE],
 ]);
-if (new Set([...PROFILES.values()].map(profile => profile.id)).size !== PROFILES.size) throw Error('Invalid filmed profile register');
-const BY_ID = new Map([...PROFILES.values()].map(profile => [profile.id, profile]));
+if (BY_ID.size !== BANK_PROFILES.length || [...PROFILES.values()].some(profile => BY_ID.get(profile.id) !== profile)) throw Error('Invalid filmed profile register');
 export function registeredFilmedProfile(dealerId){
   return typeof dealerId === 'string' ? PROFILES.get(dealerId) ?? null : null;
 }
@@ -19,19 +21,24 @@ export function registeredFilmedProfile(dealerId){
 export function registeredFilmedProfileById(profileId){
   return typeof profileId === 'string' ? BY_ID.get(profileId) ?? null : null;
 }
-// Jakob 2026-10-29: a dealer without its own filmed profile uses PAOW's as the
-// standard instead of being blocked. The copy keeps PAOW's id and is marked
-// inherited, so nothing can pass it off as the dealer's own calibration. Its
-// takes stay PAOW's exact sha256 files: they give landings and geometry, and a
-// dealer's own action clips still have to match them to count as takes.
-const INHERITED_PAOW = Object.freeze({...PAOW_KEVIN_PROFILE, inherited: 'paow'});
-export function filmedProfileOrPaow(dealerId){
+/** The standard film bank's profile id: the bank every dealer without a profile of its own inherits. */
+export const STANDARD_FILM_BANK_ID = STANDARD_BANK.id;
+// Jakob 2026-10-29: a dealer without its own filmed profile uses the standard bank
+// instead of being blocked. The copy keeps the bank's id and is marked inherited,
+// so nothing can pass it off as the dealer's own calibration. Its takes stay the
+// bank's exact sha256 files: they give landings and geometry, and a dealer's own
+// action clips still have to match them to count as takes. The marker's value is
+// frozen: published room material digests the whole profile (native-room-game-material.mjs
+// profileSha256), so a new value would invalidate every published inheriting room.
+const INHERITED_MARK = 'paow';
+const INHERITED_STANDARD = Object.freeze({...STANDARD_BANK, inherited: INHERITED_MARK});
+export function filmedProfileOrStandard(dealerId){
   if (typeof dealerId !== 'string' || !/^[a-z0-9_-]{1,128}$/.test(dealerId)) return null;
-  return registeredFilmedProfile(dealerId) ?? INHERITED_PAOW;
+  return registeredFilmedProfile(dealerId) ?? INHERITED_STANDARD;
 }
 
 // A film bank is a registered profile: its landings are shared by every dealer
-// whose studio profile copies it (and by dealers that inherit PAOW's). Jakob
+// whose studio profile copies it (and by dealers that inherit the standard). Jakob
 // 2026-11-05: the bank names its standard table graphic (Standardbord) by the
 // exact image bytes; how that image is placed for the bank is measured in the
 // image's own V3 manifest (media-standard-v3.mjs placements), never here.
@@ -66,13 +73,13 @@ const WIDE_TABLE = freeze(validateTableStandard({ tableSha256: 'b0cbca67b17ad1fe
     { tableSha256: '89f65828e76e46ba082b31d85394ec5e893598d0c4d40d60ca249f1032a65abf', label: 'Djupt nordiskt bord J3 · sandbeige läder, salvia, ljus ek (2048×928)' },
     { tableSha256: 'c917dcd3b17b708abed9062b43390f70f67a64245a975e4e573c4128c6f4ae1c', label: 'bord-3d-v2 (valnöt och smaragd, 1920×1080)' }] }));
 const BANKS = new Map([
-  [PAOW_KEVIN_PROFILE.id, Object.freeze({ label: 'PAOW', details: SHOE, tableStandard: WIDE_TABLE })],
-  // Astrid 2.0, filmed on PAOW's green plate: the same framing, shoe and table. filmOf: these are Märta's own clips, so she
+  [STANDARD_BANK.id, Object.freeze({ label: 'Standard', details: SHOE, tableStandard: WIDE_TABLE })],
+  // Astrid 2.0, filmed on the standard bank's green plate: the same framing, shoe and table. filmOf: these are Märta's own clips, so she
   // alone may bind the bank's bytes (studio-profile.mjs).
   [ASTRID2_KEVIN_PROFILE.id, Object.freeze({ label: 'Märta', filmOf: 'marta', details: SHOE, tableStandard: WIDE_TABLE })],
   [DRAGAN_KEVIN_PROFILE.id, Object.freeze({ label: 'Dragan', tableStandard: null })],
 ]);
-/** A bank's name in Admin ("PAOW"), else its profile id. */
+/** A bank's name in Admin ("Standard"), else its profile id. */
 export function filmBankLabel(bankId) {
   return BANKS.get(bankId)?.label ?? (typeof bankId === 'string' ? bankId : '');
 }

@@ -151,7 +151,7 @@ test('native material drives real start, double, insurance and next-window prese
 // window (actionMs) do not change. Without the port, an answer or a spoken line's length (Jakob 6 Nov 2026: the first
 // hand after an engine restart), that line gets the bounded allowance and the plan is reported, never the frozen reserve.
 test('native speech plans commit their measured film and lines, never the frozen reserve, and keep cards, money and actionMs', async () => {
-  const f = withNativeFilmTransitions(nativeRoomMaterialFixture({ dealerId: 'vera-v1', copyOf: 'paow', silentGestureSlots: [...NATIVE_ROOM_SPEECH_SLOTS], gestureFrames: 121 }),
+  const f = withNativeFilmTransitions(nativeRoomMaterialFixture({ dealerId: 'vera-v1', copyOf: 'standard', silentGestureSlots: [...NATIVE_ROOM_SPEECH_SLOTS], gestureFrames: 121 }),
     { frames: { toShoe: 21, fromShoe: 21 } });
   const material = resolveNativeRoomGameMaterial(f.input, { version: 2 });
   const cfg = { material, language: material.language, leadMs: material.leadMs, cardMs: material.cardMs };
@@ -221,7 +221,7 @@ test('native Hit and Split commit the full selected film chain without unused sp
   for (const action of ['hit', 'split']) for (const shoeTransitions of [false, true]) {
     // A copied dealer carries its own hashes and longer source frames, as a
     // published factory profile does; the timing must not use the seed's frames.
-    const fixture = nativeRoomMaterialFixture({ dealerId: 'timing-copy', copyOf: 'paow', copyFrames: { '1:iv': 81, '1:base': 60 } });
+    const fixture = nativeRoomMaterialFixture({ dealerId: 'timing-copy', copyOf: 'standard', copyFrames: { '1:iv': 81, '1:base': 60 } });
     if (shoeTransitions) withNativeFilmTransitions(fixture);
     const material = resolveNativeRoomGameMaterial(fixture.input, { version: 2 });
     const cfg = { material, language: material.language, leadMs: material.leadMs, cardMs: material.cardMs };

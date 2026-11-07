@@ -106,10 +106,10 @@ test('the speech chain speaks with the dealer voice saved in the database, not a
 });
 
 test('request normalizer refuses unknown fields and keeps tuning only for the same voice and model',()=>{
-  const current={provider:'elevenlabs',voiceId:PAOW,modelId:'eleven_v3',settings:{stability:0.5}};
-  assert.deepEqual(dealerVoiceFromRequest({provider:'elevenlabs',voiceId:PAOW},current),current);
-  assert.deepEqual(dealerVoiceFromRequest({provider:'elevenlabs',voiceId:PAOW,modelId:'eleven_multilingual_v2'},current),
-    {provider:'elevenlabs',voiceId:PAOW,modelId:'eleven_multilingual_v2',settings:{stability:0.38,similarity_boost:0.8,style:0.3,use_speaker_boost:true}});
+  const current={provider:'elevenlabs',voiceId:DRAGGE,modelId:'eleven_v3',settings:{stability:0.25}};
+  assert.deepEqual(dealerVoiceFromRequest({provider:'elevenlabs',voiceId:DRAGGE},current),current);
+  assert.deepEqual(dealerVoiceFromRequest({provider:'elevenlabs',voiceId:DRAGGE,modelId:'eleven_multilingual_v2'},current),
+    {provider:'elevenlabs',voiceId:DRAGGE,modelId:'eleven_multilingual_v2',settings:{stability:0.5,similarity_boost:0.85,style:0.15,use_speaker_boost:true}});
   assert.deepEqual(dealerVoiceFromRequest({provider:'elevenlabs',voiceId:OTHER}),{provider:'elevenlabs',voiceId:OTHER,modelId:'eleven_multilingual_v2'});
   for(const input of [null,{provider:'elevenlabs',voiceId:OTHER,settings:{stability:2}},{provider:'elevenlabs',voiceId:OTHER+'x'},{provider:'elevenlabs',voiceId:'../'+OTHER.slice(3)}])
     assert.throws(()=>dealerVoiceFromRequest(input),{code:'studio_dealer_voice_invalid'});

@@ -4,7 +4,7 @@ import { cloudPresentationFixture } from '../../apps/studio/test/fixtures/cloud-
 import { defaultPresentationLane, ensureSeedEvent } from '../../packages/presentation/contracts/studio-model.mjs';
 import { SCENE_TRANSITION_CAPTIONS, SCENE_TRANSITION_EVENT_ID, sceneTransitionVariantId } from '../../packages/presentation/contracts/scene-transitions.mjs';
 import { bindFilmedBank } from '../../packages/presentation/contracts/filmed-bank-bindings.mjs';
-import { registeredFilmedProfile } from '../../packages/presentation/contracts/filmed-profiles/registry.mjs';
+import { STANDARD_FILM_BANK_ID, registeredFilmedProfile, registeredFilmedProfileById } from '../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 import { expandStudioFilmedProfile } from '../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';
 import { bindSpeechSlotStandard, speechSlotEventId, SPEECH_SLOT_IDS } from '../../packages/presentation/contracts/speech-slot-bindings.mjs';
 import { recordedSpeechIdentity } from '../../packages/presentation/contracts/recorded-speech.mjs';
@@ -42,10 +42,10 @@ export function measuredFixtureRecord(row,{frames=48,fps=24,audioEndUs=null} = {
 
 /** Synthetic declared unit-test records only: no files, databases or approvals
  * of real material. Profile hashes describe the checked-in source contract. */
-/** copyOf: a new dealer whose frozen studio profile copies that code profile's
- * landings onto its own synthetic clips (same poses and frame counts). */
+/** copyOf: 'standard' (the standard bank), a film bank's profile id or a code dealer (its own bank): a new dealer
+ * whose frozen studio profile copies that bank's landings onto its own synthetic clips (same poses and frame counts). */
 export function studioCopyProfile(dealerId,copyOf) {
-  const base=registeredFilmedProfile(copyOf);
+  const base=registeredFilmedProfileById(copyOf==='standard'?STANDARD_FILM_BANK_ID:copyOf)??registeredFilmedProfile(copyOf);
   return {schemaVersion:1,id:`studio-${dealerId}-${hash('copy:'+dealerId).slice(0,8)}`,kind:'copy',base:base.id,
     takes:Object.fromEntries(base.takes.map(take=>[take.key,{sha256:hash(`synthetic ${dealerId} ${take.key}`)}]))};
 }
@@ -129,11 +129,12 @@ export function nativeRoomMaterialFixture({dealerId='dragan',copyOf=null,copyFra
   return {input:{package:pack,room,language},presentation,project,records:rows,profile,recapture};
 }
 
-/** Two complete synthetic banks in one frozen lane, with distinct media IDs. */
+/** Two complete synthetic banks in one frozen lane, with distinct media IDs: Dragan's code profile and a
+ * second dealer (id 'paow', a fixture name only) whose frozen studio copy has the standard bank's landings. */
 export function nativeRoomMaterialChoicesFixture({language='sv',speechSchemaVersion=1,allSpeechSlots=false}={}) {
   const options={language,speechSchemaVersion,allSpeechSlots,capture:false};
   const primary=nativeRoomMaterialFixture(options);
-  const alternate=nativeRoomMaterialFixture({...options,dealerId:'paow',idOffset:1000});
+  const alternate=nativeRoomMaterialFixture({...options,dealerId:'paow',copyOf:'standard',idOffset:1000});
   const lane=primary.presentation.lanes[0];
   lane.dealers=['dragan','paow'];lane.layers.dealer.allowed=[...lane.dealers];
   primary.presentation.registeredDealers.push(...alternate.presentation.registeredDealers);

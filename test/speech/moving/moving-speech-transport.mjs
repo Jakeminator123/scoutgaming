@@ -24,7 +24,7 @@ const ownedBinding = input => ({ schemaVersion: 1, releaseSha256: hash('owned so
   sessionId: input.plan.binding.sessionId, attemptId: 'attempt-1', nonce: hash('private fresh fixture nonce') });
 const ownedHello = (binding, jobId = 'accepted-fixture-job') => ({ fps: 24, pad_after_s: .53,
   attestation: { ...binding, jobId } });
-function inputFor(dealerId = 'paow', workerAvatar = dealerId, revision = 1, frameCount = 30, pcmBytes = 48000) {
+function inputFor(dealerId = 'dragan', workerAvatar = 'dragge', revision = 1, frameCount = 30, pcmBytes = 48000) {
   const pcm = Buffer.alloc(pcmBytes, revision);
   return prepareMovingSpeechPcmInput({
     binding: { dealerId, workerAvatar, sessionId: 'session-1', talkId: 'talk-1', revision,
@@ -296,8 +296,8 @@ test('owned cold start gets one bounded grace period; established I/O keeps its 
   assert.equal(missing.finished.length, 1); assert.equal(missing.incoming.length, 0);
 });
 
-test('two consecutive Paow/Dragge socket transfers use our exact PCM and feed the existing dealer frame layer', async t => {
-  for (const [dealer, avatar] of [['paow', 'paow'], ['dragan', 'dragge']]) {
+test('two consecutive Dragge socket transfers use our exact PCM and feed the existing dealer frame layer', async t => {
+  for (const [dealer, avatar] of [['dragan', 'dragge'], ['dragan', 'dragge']]) {
     const input = inputFor(dealer, avatar), draws = [];
     const document = { createElement: () => ({ width: 0, height: 0, getContext: () => ({ clearRect() {},
       drawImage(...args) { draws.push(args); }, getImageData: () => ({ data: new Uint8ClampedArray(256 * 256 * 4) }), putImageData() {} }) }) };
@@ -341,7 +341,7 @@ test('wrong token/avatar/path are rejected; the capability is single-use and doe
 });
 
 test('incompatible pong and changed ownership/paid admission disclose no PCM', async t => {
-  for (const options of [{ hello: { avatar: 'dragge' } }, { hello: { rutor_per_s: 29 } },
+  for (const options of [{ hello: { avatar: 'other' } }, { hello: { rutor_per_s: 29 } },
     { hello: { ljud_fore_s: 0 } }, { hello: { del_rutor: 24 } }, { denied: true }, { noJob: true }]) {
     let f;
     f = await setup(t, { authorize: async ({ phase }) => phase === 'prepare'
@@ -542,8 +542,8 @@ test('owned callback can attest after 296 seconds and the 450 second deadline ne
 test('legacy channel retains its three-minute lifetime and cannot request the owned cold-start grace',async t=>{
   const {createMovingWorkerChannel}=await import('../../../services/game/speech/moving-transport.mjs');
   t.mock.timers.enable({apis:['setTimeout','Date'],now:1000000});
-  const options={origin:'https://own-game.example',avatar:'paow'};
-  for(const extra of [{lifetimeMs:180001},{coldStartGraceMs:300000},{verifiedAvatar:'paow',coldStartGraceMs:300001}])
+  const options={origin:'https://own-game.example',avatar:'dragge'};
+  for(const extra of [{lifetimeMs:180001},{coldStartGraceMs:300000},{verifiedAvatar:'dragge',coldStartGraceMs:300001}])
     assert.throws(()=>createMovingWorkerChannel({...options,...extra}),/invalid_moving_worker_channel/);
   const channel=createMovingWorkerChannel(options);t.after(()=>channel.close());
   t.mock.timers.tick(179999);assert.equal(channel.signal.aborted,false);

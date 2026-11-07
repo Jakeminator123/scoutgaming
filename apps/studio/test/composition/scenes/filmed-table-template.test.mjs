@@ -4,7 +4,9 @@ import sharp from 'sharp';
 import {AI_TABLE_FILL,FILMED_TABLE_BOX_PAD,filmedTableBody,filmedTableFit,filmedTableReach,filmedTableRequestSize,filmedTableSvg,filmedTableTemplate} from '../../../lib/filmed-table-template.mjs';
 import {landingCheck,tableLandingZones} from '../../../lib/ai-table-landing-check.mjs';
 import {AI_TABLE_STYLES} from '../../../lib/ai-table-style.mjs';
-import {registeredFilmedProfile} from '../../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
+import {STANDARD_FILM_BANK_ID,registeredFilmedProfile,registeredFilmedProfileById} from '../../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
+// A dealer with the standard bank's landings (a studio copy or an inheriting dealer), beside Dragan's own.
+const standard=registeredFilmedProfileById(STANDARD_FILM_BANK_ID),profileFor=id=>id==='jakob-2'?standard:registeredFilmedProfile(id);
 import {defaultCompositionSettings} from '../../../../../packages/presentation/contracts/composition-settings.mjs';
 import {stageGeometry,tableRect} from '../../../../../packages/presentation/compositor/geometry.js';
 
@@ -14,7 +16,7 @@ import {stageGeometry,tableRect} from '../../../../../packages/presentation/comp
 function scenePoints(template,composition,layout) {
   const scene={layout,stage:{mobile:composition.mobile.dealer,desktop:composition.desktop.dealer},tablePlacement:composition[layout].table};
   const geometry=stageGeometry(scene),[x,y,width,height]=tableRect(scene,template.canvas,geometry);
-  const profile=registeredFilmedProfile(template.dealerId);
+  const profile=profileFor(template.dealerId);
   return [...template.seats,{id:'dealer',...template.dealer}].map(seat=>({id:seat.id,
     card:{x:geometry.x+profile.positions[seat.id].cx*geometry.s,y:geometry.y+profile.positions[seat.id].cy*geometry.s},
     box:{x:x+seat.center.x*width/template.canvas.width,y:y+seat.center.y*height/template.canvas.height}}));
@@ -23,9 +25,9 @@ function scenePoints(template,composition,layout) {
 test('boxes sit exactly where the filmed dealer lands, on phone and desktop, with the default composition',()=>{
   const composition=defaultCompositionSettings();
   // Two pixels per desktop scene pixel (607.5 -> 1215), down to the plane's bottom edge.
-  assert.deepEqual(filmedTableTemplate('paow').canvas,{width:1215,height:2074});assert.equal(filmedTableTemplate('paow').plane.scale,1.125);
-  for (const dealerId of ['paow','dragan']) {
-    const template=filmedTableTemplate(dealerId),profile=registeredFilmedProfile(dealerId);
+  assert.deepEqual(filmedTableTemplate('jakob-2',{profileFor}).canvas,{width:1215,height:2074});assert.equal(filmedTableTemplate('jakob-2',{profileFor}).plane.scale,1.125);
+  for (const dealerId of ['jakob-2','dragan']) {
+    const template=filmedTableTemplate(dealerId,{profileFor}),profile=profileFor(dealerId);
     assert.equal(template.profileId,profile.id);
     assert.equal(template.seats.length,7);assert.deepEqual(template.seats.map(seat=>seat.id),['1','2','3','4','5','6','7']);
     for (const layout of ['mobile','desktop']) for (const point of scenePoints(template,composition,layout)) {
@@ -44,7 +46,7 @@ test('other placements are computed the same way, and a phone/desktop mismatch g
   // The table-template draft's placement: desktop 50 % at y 35 %, the phone at the same plane width.
   const composition=defaultCompositionSettings();
   composition.desktop.table={width:.5,x:0,y:.35};composition.mobile.table={width:.5*1920/(1080/1920)/1080,x:0,y:.35};
-  const template=filmedTableTemplate('paow',{composition,width:1920}),profile=registeredFilmedProfile('paow');
+  const template=filmedTableTemplate('jakob-2',{profileFor,composition,width:1920}),profile=standard;
   assert.ok(Math.abs(template.plane.scale-1.125)<1e-9);assert.ok(Math.abs(template.plane.offset.y-672)<.01);
   for (const layout of ['mobile','desktop']) for (const point of scenePoints(template,composition,layout)) {
     assert.ok(Math.abs(point.box.x-point.card.x)<.05&&Math.abs(point.box.y-point.card.y)<.05,`${layout} ${point.id}`);
@@ -52,7 +54,7 @@ test('other placements are computed the same way, and a phone/desktop mismatch g
   const seat4=template.seats.find(seat=>seat.id==='4');
   assert.ok(Math.abs(seat4.center.x-(profile.positions['4'].cx-template.plane.offset.x)*1.125)<.01);
   const skewed=defaultCompositionSettings();skewed.mobile.table={width:1,x:.1,y:.04};
-  assert.equal(filmedTableTemplate('paow',{composition:skewed}),null);
+  assert.equal(filmedTableTemplate('jakob-2',{profileFor,composition:skewed}),null);
 });
 
 // Facit: the table-template work's bordsmatt-paow.json (2026-10-28), measured
@@ -62,11 +64,11 @@ test('other placements are computed the same way, and a phone/desktop mismatch g
 const PAOW_FACIT=[['1',476.25,397.13,417.75,322.88,117,148.5],['2',637.13,453.38,578.63,379.13,117,148.5],['3',798,487.13,739.5,412.88,117,148.5],
   ['4',960,498.38,901.5,424.13,117,148.5],['5',1122,487.13,1063.5,412.88,117,148.5],['6',1282.88,453.38,1224.38,379.13,117,148.5],
   ['7',1443.75,397.13,1385.25,322.88,117,148.5],['dealer',960,250.88,901.5,176.63,117,148.5]];
-test('the same computation reproduces the PAOW table measurements (bordsmatt-paow.json) for its placement',()=>{
+test('the same computation reproduces the standard bank table measurements (bordsmatt-paow.json) for its placement',()=>{
   const composition=defaultCompositionSettings();
   composition.desktop.table={width:.5,x:0,y:.35};composition.mobile.table={width:1.58,x:0,y:.35};
   // The graphic's size follows the placement's table width: facit's 1920 x 1404.
-  const template=filmedTableTemplate('paow',{composition});
+  const template=filmedTableTemplate('jakob-2',{profileFor,composition});
   assert.deepEqual(template.canvas,{width:1920,height:1404});assert.deepEqual(filmedTableRequestSize(template),{width:1920,height:1408});
   assert.ok(Math.abs(template.plane.scale-1.125)<1e-3);assert.deepEqual(template.plane.offset,{x:-313.33,y:672});
   assert.deepEqual(template.card,{width:87.75,height:119.25});
@@ -80,11 +82,11 @@ test('the same computation reproduces the PAOW table measurements (bordsmatt-pao
 
 test('dealers without a filmed profile and impossible sizes get no template',()=>{
   for (const dealerId of ['astrid','ny-dealer','',null,undefined]) assert.equal(filmedTableTemplate(dealerId),null);
-  assert.equal(filmedTableTemplate('paow',{width:100}),null);assert.equal(filmedTableTemplate('paow',{width:5000}),null);
+  assert.equal(filmedTableTemplate('jakob-2',{profileFor,width:100}),null);assert.equal(filmedTableTemplate('jakob-2',{profileFor,width:5000}),null);
 });
 
 test('renderer size keeps the template aspect in multiples of 16 within the model limits',()=>{
-  for (const template of [filmedTableTemplate('paow'),filmedTableTemplate('paow',{width:1600})]) {
+  for (const template of [filmedTableTemplate('jakob-2',{profileFor}),filmedTableTemplate('jakob-2',{profileFor,width:1600})]) {
     const size=filmedTableRequestSize(template);
     assert.equal(size.width%16,0);assert.equal(size.height%16,0);
     assert.ok(size.width*size.height>=655_360&&size.width*size.height<=8_294_400&&Math.max(size.width,size.height)<=3840);
@@ -93,7 +95,7 @@ test('renderer size keeps the template aspect in multiples of 16 within the mode
 });
 
 test('the SVG parts carry the exact boxes and no text',()=>{
-  const template=filmedTableTemplate('paow');
+  const template=filmedTableTemplate('jakob-2',{profileFor});
   for (const part of ['reference','surface','mask','boxes']) {
     const svg=filmedTableSvg(template,part);
     assert.match(svg,new RegExp(`^<svg xmlns="http://www.w3.org/2000/svg" width="${template.canvas.width}" height="${template.canvas.height}"`));
@@ -106,25 +108,25 @@ test('the SVG parts carry the exact boxes and no text',()=>{
 
 test('the table width follows the dealer\'s reach: boxes fill 70-80 % and still land exactly on the filmed landings',()=>{
   // Default placement: the boxes fill 89 % of the graphic, so the table widens around its centre.
-  const fit=filmedTableFit('paow');
+  const fit=filmedTableFit('jakob-2',undefined,{profileFor});
   assert.equal(fit.changed,true);assert.ok(Math.abs(fit.current.share-.8926)<.001);
   assert.ok(Math.abs(fit.suggested.share-AI_TABLE_FILL.target)<.005,String(fit.suggested.share));
   // Bordsbredd %: 119 % on the phone and 37.7 % on desktop instead of 100 % and 31.6 %.
   assert.deepEqual([fit.suggested.composition.mobile.table.width,fit.suggested.composition.desktop.table.width].map(value=>Math.round(value*1000)/1000),[1.19,.377]);
   for (const layout of ['mobile','desktop']) for (const key of ['x','y']) assert.equal(fit.suggested.composition[layout].table[key],fit.current.composition[layout].table[key]);
-  const template=filmedTableTemplate('paow',{composition:fit.suggested.composition});
+  const template=filmedTableTemplate('jakob-2',{profileFor,composition:fit.suggested.composition});
   for (const layout of ['mobile','desktop']) for (const point of scenePoints(template,fit.suggested.composition,layout)) {
     assert.ok(Math.abs(point.box.x-point.card.x)<.05&&Math.abs(point.box.y-point.card.y)<.05,`${layout} ${point.id}`);
   }
   // The table-template draft's 50 % is too wide (boxes 56 %): it narrows to the same table.
   const facit=defaultCompositionSettings();facit.desktop.table={width:.5,x:0,y:.35};facit.mobile.table={width:1.58,x:0,y:.35};
-  const narrow=filmedTableFit('paow',facit);
+  const narrow=filmedTableFit('jakob-2',facit,{profileFor});
   assert.ok(narrow.current.share<.6&&narrow.changed);assert.ok(Math.abs(narrow.suggested.share-.75)<.005);
   assert.ok(Math.abs(narrow.suggested.composition.desktop.table.width-fit.suggested.composition.desktop.table.width)<.002,'one reach, one width');
   // Inside the range nothing changes; no profile gives no suggestion.
-  const kept=filmedTableFit('paow',fit.suggested.composition);
+  const kept=filmedTableFit('jakob-2',fit.suggested.composition,{profileFor});
   assert.equal(kept.changed,false);assert.deepEqual(kept.suggested.composition,fit.suggested.composition);
-  assert.equal(filmedTableFit('astrid'),null);assert.equal(filmedTableFit('paow',{mobile:{}}),null);
+  assert.equal(filmedTableFit('astrid'),null);assert.equal(filmedTableFit('jakob-2',{mobile:{}},{profileFor}),null);
   assert.deepEqual(filmedTableReach(template),{...filmedTableReach(template),share:fit.suggested.share});
 });
 
@@ -138,7 +140,7 @@ function inside([x,y],polygon) {
   return hit;
 }
 test('the table body is a half-moon whose felt holds every box, with rail, apron and a pedestal down to the frame',()=>{
-  const fit=filmedTableFit('paow'),template=filmedTableTemplate('paow',{composition:fit.suggested.composition}),body=filmedTableBody(template);
+  const fit=filmedTableFit('jakob-2',undefined,{profileFor}),template=filmedTableTemplate('jakob-2',{profileFor,composition:fit.suggested.composition}),body=filmedTableBody(template);
   assert.equal(body.open,false);assert.ok(body.exponent>=2&&body.exponent<=8);
   const felt=[[body.centre-body.half,body.top],[body.centre+body.half,body.top],...[...body.edge].reverse()];
   for (const seat of [...template.seats,template.dealer]) for (const corner of [[seat.box.x,seat.box.y],[seat.box.x+seat.box.width,seat.box.y],
@@ -153,12 +155,12 @@ test('the table body is a half-moon whose felt holds every box, with rail, apron
   for (const [index,[x,y]] of body.edge.entries()) assert.ok(body.railEdge[index][1]>=y-.01&&Math.abs(body.railEdge[index][0]-body.centre)>=Math.abs(x-body.centre)-.01);
   assert.ok(body.pedestal&&body.pedestal.bottom===template.canvas.height&&body.pedestal.top<template.canvas.height);
   // Boxes over nearly the whole graphic (the default 89 %): no room for the turn, the rail runs off both sides.
-  const open=filmedTableBody(filmedTableTemplate('paow'));
+  const open=filmedTableBody(filmedTableTemplate('jakob-2',{profileFor}));
   assert.equal(open.open,true);assert.equal(open.edge[0][0],0);assert.equal(open.edge.at(-1)[0],1215);
 });
 
 test('the 3D mock-up keeps the landings calm for every style (landing check), and the mask covers the whole body',async()=>{
-  const fit=filmedTableFit('paow'),template=filmedTableTemplate('paow',{composition:fit.suggested.composition});
+  const fit=filmedTableFit('jakob-2',undefined,{profileFor}),template=filmedTableTemplate('jakob-2',{profileFor,composition:fit.suggested.composition});
   for (const [id,style] of Object.entries(AI_TABLE_STYLES)) {
     const image=sharp(Buffer.from(filmedTableSvg(template,'surface',{look:style.look??undefined})));
     const check=await landingCheck(image,tableLandingZones(template),{stroke:style.stroke});

@@ -97,7 +97,7 @@
     "id": "kevin-paow-c7138759",
     "inherited": true,
     "file": "packages/presentation/contracts/filmed-profiles/kevin-paow-c7138759.mjs",
-    "note": "Ärvd PAOW-geometri (registry.mjs, filmedProfileOrPaow). Dealerns egen landningsmätning finns bara i databasen."
+    "note": "Ärvd standardbanksgeometri (registry.mjs, filmedProfileOrStandard). Dealerns egen landningsmätning finns bara i databasen."
   },
   "lounge": {
     "desktop": {

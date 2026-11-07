@@ -15,13 +15,17 @@ import {SPEECH_SLOT_IDS} from '../../../../packages/presentation/contracts/speec
 import {readRuntimeCatalogFixture} from '../../../../test/fixtures/runtime-media-catalog.mjs';
 import {nativeRoomMaterialFixture,nativeRoomMaterialChoicesFixture} from '../../../../test/fixtures/native-room-game-material.mjs';
 import {resolveNativeRoomGameMaterial} from '../../../../packages/presentation/server/native-room-game-material.mjs';
+import {withNativeFilmedPlanningReadiness} from '../../../../packages/presentation/server/native-filmed-readiness-context.mjs';
 import {createSharedRoomAccess} from '../../../../services/game/shared-room/shared-room-access.mjs';
 import {EXTENDED_PRESENTATION_STORAGE_CHECKSUM} from '../../../../packages/presentation/server/presentation-storage.mjs';
 
 const scope={environment:'j08-test',workspaceId:'isolated'},actor={user:'j08-admin',role:'admin'};
 const clone=structuredClone;
+// The product resolver (studio-native-runtime): v2, which a dealer with a frozen studio profile requires.
+const resolveV2=input=>resolveNativeRoomGameMaterial(input,{version:2});
 const catalogValue=readRuntimeCatalogFixture(),catalog={revision:runtimeCatalogRevision(catalogValue),value:catalogValue};
-function fixture({resolver=true,speech=false,native=false,branding={}}={}) {
+// filmReady: publish inside the context the native preflight opens after the runtime proved v2 film planning.
+function fixture({resolver=true,speech=false,native=false,branding={},filmReady=resolver===resolveV2}={}) {
   const source=native?(native===true?nativeRoomMaterialFixture():native):null;
   const cloud=source?{project:source.project,presentation:source.presentation,mediaRows:source.records.map(row=>({...clone(row),revision:'media-1'}))}:cloudPresentationFixture({lanes:[defaultPresentationLane('linnea')]});
   const dealerId=cloud.presentation.lanes[0].layers.dealer.default;
@@ -101,7 +105,7 @@ function fixture({resolver=true,speech=false,native=false,branding={}}={}) {
   const api=createRoomGameConfigApi({repository,scope,...(resolver?{resolveMaterial:input=>{assert.ok(work);const value=typeof resolver==='function'?resolver(input):material(input);resolverChange?.(input,value);return value;}}:{}),now:()=>100});
   const invoke=(method,body,options={})=>api.handlers.get(method+' /studio/api/admin/room-game-config')({actor,scope,request:new Request('https://studio.invalid/studio/api/admin/room-game-config?operatorId=north&roomId=room-test',{method}),body,...options});
   const save=(gameConfig={language:'sv',limitPreset:'prive'},extra={})=>invoke('POST',{action:'save-draft',operatorId:'north',roomId:'room-test',expectedAdministrationRevision:state.document.revision,expectedPackageRevision:state.packages.at(-1).package_revision,gameConfig,...extra});
-  const publish=draft=>invoke('POST',{action:'publish',operatorId:'north',roomId:'room-test',expectedAdministrationRevision:draft.administrationRevision,expectedPackageRevision:draft.packageRevision,expectedDraftRevision:draft.draft.revision});
+  const publish=draft=>(filmReady?work=>withNativeFilmedPlanningReadiness(true,work):work=>work())(()=>invoke('POST',{action:'publish',operatorId:'north',roomId:'room-test',expectedAdministrationRevision:draft.administrationRevision,expectedPackageRevision:draft.packageRevision,expectedDraftRevision:draft.draft.revision}));
   return {api,repository,invoke,save,publish,trace,snapshot:()=>clone(state),fail:marker=>{failure=marker;},setMaterial:value=>{materialOverride=value;},material:()=>material({language:'sv'}),
     changeState:change=>change(state),changeCapture:change=>{captureChange=change;},changeMediaRead:change=>{mediaChange=change;},changeResolver:change=>{resolverChange=change;}};
 }
@@ -153,7 +157,7 @@ test('silent gestures publish through the same captured checks, alone or mixed w
 test('room override save/read/publish binds the selected full bank and rejects missing or unauthorized choices',async()=>{
   const source=nativeRoomMaterialChoicesFixture();
   const branding={roomOverrides:{'room-test':{dealer:'paow'},'another-room':{dealer:'dragan'}}};
-  const f=fixture({native:source,branding,resolver:resolveNativeRoomGameMaterial});
+  const f=fixture({native:source,branding,resolver:resolveV2});
   const draft=await f.save({language:'sv',limitPreset:'casual'});
   assert.deepEqual(draft.publication,{ready:true});
   assert.deepEqual((await f.invoke('GET')).draft,draft.draft);
@@ -165,7 +169,7 @@ test('room override save/read/publish binds the selected full bank and rejects m
   assert.deepEqual(JSON.parse(state.packages.at(-1).branding).roomOverrides,branding.roomOverrides);
   for(const dealer of ['nora','paow']) {
     const native=dealer==='paow'?nativeRoomMaterialFixture():nativeRoomMaterialChoicesFixture();
-    const rejected=fixture({native,branding:{roomOverrides:{'room-test':{dealer}}},resolver:resolveNativeRoomGameMaterial});
+    const rejected=fixture({native,branding:{roomOverrides:{'room-test':{dealer}}},resolver:resolveV2});
     const pending=await rejected.save({language:'sv',limitPreset:'casual'});
     assert.equal(pending.publication.ready,false);
     const before=rejected.snapshot();
@@ -179,7 +183,7 @@ test('embedded AV room override survives J08 save/read/publish and native access
   const options={speechSchemaVersion:2,language:'en',allSpeechSlots:true};
   const source=nativeRoomMaterialChoicesFixture(options);
   const branding={roomOverrides:{'room-test':{dealer:'paow'},'another-room':{dealer:'dragan'}}};
-  const f=fixture({native:source,branding,resolver:resolveNativeRoomGameMaterial});
+  const f=fixture({native:source,branding,resolver:resolveV2});
   const draft=await f.save({language:'en',limitPreset:'casual'}),readDraft=await f.invoke('GET');
   assert.deepEqual(readDraft.draft,draft.draft);assert.deepEqual(readDraft.publication,{ready:true});
   const published=await f.publish(readDraft),read=await f.invoke('GET'),state=f.snapshot();
@@ -191,8 +195,8 @@ test('embedded AV room override survives J08 save/read/publish and native access
   assert.equal(frozen.configVersion,version);assert.equal(frozen.packageRevision,read.published.packageRevision);
   assert.equal(pack.revision,2);assert.equal(read.packageRevision,pack.revision);assert.equal(frozen.packageRevision,pack.revision);
   assert.deepEqual(pack.branding.roomOverrides,branding.roomOverrides);
-  const material=resolveNativeRoomGameMaterial({package:pack,room:state.document.value.rooms[0],language:read.published.gameConfig.language});
-  assert.deepEqual(frozen.material,material);assert.match(material.revision,/^native-film-v1-[a-f0-9]{64}$/);
+  const material=resolveV2({package:pack,room:state.document.value.rooms[0],language:read.published.gameConfig.language});
+  assert.deepEqual(frozen.material,material);assert.match(material.revision,/^native-film-v2-[a-f0-9]{64}$/);
   assert.equal(material.dealerId,'paow');assert.equal(material.language,'en');
   assert.deepEqual(material.media.map(item=>item.id),source.records.filter(item=>item.classification.dealerId==='paow').map(item=>item.id).sort());
   const speeches=readPackagePresentation(pack).playback.media.filter(item=>item.classification.dealerId==='paow'&&item.classification.kind==='speech');
@@ -216,7 +220,7 @@ test('embedded AV room override survives J08 save/read/publish and native access
   assert.deepEqual(await access.revalidate(binding),binding);assert.deepEqual(f.snapshot(),state);
   assert.ok(f.trace.includes('shared-room-access:config'));
   for(const change of [value=>{value.configVersion='room-config-00000000-0000-4000-8000-000000000000';},
-    value=>{value.packageRevision++;},value=>{value.material.revision='native-film-v1-'+'f'.repeat(64);}]){
+    value=>{value.packageRevision++;},value=>{value.material.revision='native-film-v2-'+'f'.repeat(64);}]){
     f.changeState(saved=>{const value=clone(frozen);change(value);saved.configs[key]=JSON.stringify(value);});
     const before=f.snapshot();await assert.rejects(authorize(),{code:'studio_forbidden',statusCode:403});assert.deepEqual(f.snapshot(),before);
     f.changeState(saved=>{saved.configs[key]=JSON.stringify(frozen);});
@@ -230,7 +234,7 @@ test('embedded AV room override survives J08 save/read/publish and native access
   ];
   for(const {name,captured,change} of negatives){
     const native=nativeRoomMaterialChoicesFixture(options);if(captured)change(selectedSpeech(native.records));
-    const denied=fixture({native,branding,resolver:resolveNativeRoomGameMaterial}),pending=await denied.save({language:'en',limitPreset:'casual'});
+    const denied=fixture({native,branding,resolver:resolveV2}),pending=await denied.save({language:'en',limitPreset:'casual'});
     if(!captured){assert.equal(pending.publication.ready,true);denied.changeState(saved=>change(selectedSpeech(saved.mediaRows)));}
     const before=denied.snapshot();denied.trace.length=0;
     assert.equal((await denied.invoke('GET')).publication.ready,false,name);
@@ -250,7 +254,7 @@ test('material readiness exposes only fixed native reason codes and leaves publi
     await assert.rejects(f.publish(draft),error=>error.code==='studio_room_game_material_unavailable'&&error.reason===undefined);
   }
   const native=fixture({resolver:resolveNativeRoomGameMaterial}),draft=await native.save();
-  // A dealer without its own filmed profile inherits PAOW's and reaches the material checks.
+  // A dealer without its own filmed profile inherits the standard bank's and reaches the material checks.
   assert.deepEqual(draft.publication,{ready:false,reason:'studio_room_game_material_unavailable',materialReason:'native_material_measurement_missing'});
 });
 test('J08 role and tenant failures happen before data reads; wrong room cannot publish',async()=>{

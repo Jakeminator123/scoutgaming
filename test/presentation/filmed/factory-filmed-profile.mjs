@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {importedFilmedProfile} from '../../../apps/studio/lib/dealers/dealer-filmed-profile.mjs';
 import {expandStudioFilmedProfile,validateStudioFilmedProfile} from '../../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';
-import {registeredFilmedProfile} from '../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
+import { STANDARD_FILM_BANK_ID, registeredFilmedProfileById } from '../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 import {filmedFaceAtTime} from '../../../packages/presentation/contracts/filmed-profile.mjs';
 import {bindNativeFilmedBank,filmedTakePlacement,nativeFilmedBankState} from '../../../packages/presentation/contracts/filmed-bank-bindings.mjs';
 import {nativeFilmedCoverageSequences} from '../../../packages/presentation/runtime/filmed-deal-coverage.mjs';
@@ -11,14 +11,14 @@ import {planFilmedDealSequences,orderFilmedPresentationEvents} from '../../../pa
 import {addDealer,createSeedProject} from '../../../packages/presentation/contracts/studio-model.mjs';
 import {measuredFixtureRecord} from '../../fixtures/native-room-game-material.mjs';
 
-const paow=registeredFilmedProfile('paow'),dealerId='factory-test';
+const standard=registeredFilmedProfileById(STANDARD_FILM_BANK_ID),dealerId='factory-test';
 const hash=value=>createHash('sha256').update(value).digest('hex');
 // The factory segments base/i footage and appends a return. These fixtures name
 // that footage explicitly; no frame numbers are inferred from the v/iv suffix.
 export function factoryFixture(){
-  const profile={...structuredClone(paow),derivedFrom:paow.id,takes:paow.takes.map(take=>{
+  const profile={...structuredClone(standard),derivedFrom:standard.id,takes:standard.takes.map(take=>{
     const sourceKey=take.variant==='v'?`${take.target}:base`:take.variant==='iv'?`${take.target}:i`:null;
-    const source=paow.takes.find(row=>row.key===sourceKey)??take;
+    const source=standard.takes.find(row=>row.key===sourceKey)??take;
     return {...source,key:take.key,variant:take.variant,endPose:take.endPose,
       sha256:hash(`factory ${take.key}`),repositoryPath:`factory/${take.key.replace(':','-')}.mp4`,
       frames:source.frames+(sourceKey?21:0),...(sourceKey?{sourceTakeKey:sourceKey}:{})};
@@ -38,10 +38,10 @@ test('factory variants preserve their actual source timing and card track in eve
     const declared=profile.takes.find(row=>row.key===take.key);
     assert.equal(take.landFrame,declared.landFrame,take.key);
     if(!declared.sourceTakeKey)continue;
-    const source=paow.takes.find(row=>row.key===declared.sourceTakeKey);
+    const source=standard.takes.find(row=>row.key===declared.sourceTakeKey);
     assert.equal(compact.takes[take.key].sourceTakeKey,source.key);
     for(const frame of [source.firstFaceFrame,source.contactFrame,source.landFrame,source.clearFrame])
-      assert.deepEqual(filmedFaceAtTime(full,take,frame/24),filmedFaceAtTime(paow,source,frame/24),`${take.key} frame ${frame}`);
+      assert.deepEqual(filmedFaceAtTime(full,take,frame/24),filmedFaceAtTime(standard,source,frame/24),`${take.key} frame ${frame}`);
   }
   let project=addDealer(createSeedProject(),dealerId,'Factory');
   project.dealers.find(row=>row.id===dealerId).filmedProfile=compact;

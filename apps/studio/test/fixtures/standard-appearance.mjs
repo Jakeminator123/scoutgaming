@@ -34,7 +34,9 @@ export async function fixture(t,role='background',{neighbour=false,uncalibrated=
  const catalog=readRuntimeCatalogFixture();
  await pool.query('INSERT INTO croupier_studio.runtime_media_catalogs(environment_id,workspace_id,revision,value) VALUES($1,$2,$3,$4::jsonb)',
   [scope.environment,scope.workspaceId,runtimeCatalogRevision(catalog),runtimeCatalogJson(catalog)]);
- const bank=nativeRoomMaterialFixture({capture:false,dealerId:'paow',...(large?{allSpeechSlots:true,speechText:incompressibleText('scene-large')}:{})});
+ // 'paow' is a fixture name only: a dealer whose frozen studio copy carries the standard bank's landings.
+ const bank=nativeRoomMaterialFixture({capture:false,dealerId:'paow',copyOf:'standard',...(large?{allSpeechSlots:true,speechText:incompressibleText('scene-large')}:{})});
+ bank.project.dealers.find(row=>row.id==='paow').filmedProfile=structuredClone(bank.presentation.registeredDealers.find(row=>row.id==='paow').filmedProfile);
  if(large)bank.records.filter(row=>row.classification.kind==='action').forEach((row,index)=>incompressibleTake(row,`scene-large:${index}`));
  const asset=n=>{const value={schemaVersion:1,id:`00000000-0000-4000-8000-00000000000${n}`,role,label:'Material '+n,
   sha256:String(n).repeat(64),size:128,contentType:'image/png',width:1920,height:1080};value.pathname=layerAssetPath(value);return value;};

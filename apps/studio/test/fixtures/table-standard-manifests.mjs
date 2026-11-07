@@ -1,4 +1,4 @@
-// V3 table manifests with the PAOW bank's measured placements, the same values as the recovery folder's
+// V3 table manifests with the standard bank's measured placements, the same values as the recovery folder's
 // manifests (<återställningsmappen>/2026-11-05/ny-dealer/material/). bord-3d-v2 (2026-11-05, 33-bord-3d-v2/
 // manifest.v3.placements.json): bord-3d-v2's coordinates (apps/video-studio/coordinates/tables/bord-3d-v2.json
 // in the VIDEO worktree; landings RMS 0,003 px) with T2's marker adjustment and a contact row. The deep wide
@@ -7,7 +7,7 @@
 // placement. Its contact row is the rail's lower edge on the felt: everything of the dealer above it stands behind the table.
 import {MEDIA_STANDARD_V3} from '../../../../packages/presentation/contracts/media-standard-v3.mjs';
 
-export const PAOW_BANK='kevin-paow-c7138759';
+export const STANDARD_BANK='kevin-paow-c7138759';
 const identity=()=>({scale:1,x:0,y:0});
 const seats=rows=>rows.map(([x,card,bet])=>({card:{x,y:card},bet:{x,y:bet}}));
 const auto=adjust=>({landing:true,cardSize:true,chips:true,...(adjust?{adjust:{chips:{dx:0,dy:-.021123,scale:1}}}:{})});
@@ -15,7 +15,7 @@ const auto=adjust=>({landing:true,cardSize:true,chips:true,...(adjust?{adjust:{c
 const T2_SEATS=[[.374026,.533854,.573669],[.415917,.559896,.599711],[.457813,.575521,.615336],[.5,.580729,.620544],
   [.542188,.575521,.615336],[.584083,.559896,.599711],[.625979,.533854,.573669]];
 const t2Layout=rows=>({cardWidth:.022852,dealer:{x:.5,y:.466146},seats:seats(rows),autoScale:auto(true)});
-export const T2_PLACEMENT=Object.freeze({filmBank:PAOW_BANK,
+export const T2_PLACEMENT=Object.freeze({filmBank:STANDARD_BANK,
   desktop:{table:{width:1,x:0,y:0},dealer:identity()},mobile:{table:{width:3.160494,x:0,y:0},dealer:identity()},
   geometry:{desktop:t2Layout(T2_SEATS),mobile:t2Layout(T2_SEATS.slice(2,5))},
   dealerSplit:{y:.381},contactY:.384375,measuredAt:'2026-11-05',method:'uppmätt',
@@ -27,7 +27,7 @@ export const T2_V2_MANIFEST=Object.freeze({schemaVersion:1,standard:{...MEDIA_ST
 const J3_DESKTOP=[[.352581,.415856,.501815],[.401606,.453686,.539645],[.450632,.476384,.562343],[.5,.483951,.569909],
   [.549368,.476384,.562343],[.598394,.453686,.539645],[.647419,.415856,.501815]];
 const J3_MOBILE=[[.460199,.428082,.499449],[.5,.434182,.505549],[.539801,.428082,.499449]];
-export const J3_PLACEMENT=Object.freeze({filmBank:PAOW_BANK,
+export const J3_PLACEMENT=Object.freeze({filmBank:STANDARD_BANK,
   desktop:{table:{width:.94,x:0,y:.3276},dealer:{scale:1.1,x:0,y:.105256}},mobile:{table:{width:3.35,x:0,y:.21},dealer:identity()},
   geometry:{desktop:{cardWidth:.02,dealer:{x:.5,y:.317498},seats:seats(J3_DESKTOP),autoScale:{...auto(false),adjust:{spread:1.7}}},
     mobile:{cardWidth:.021559,dealer:{x:.5,y:.299987},seats:seats(J3_MOBILE),autoScale:auto(false)}},
