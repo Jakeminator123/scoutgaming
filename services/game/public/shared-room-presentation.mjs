@@ -2,7 +2,7 @@ import { createLayerComposition } from '../../../packages/presentation/runtime/p
 import {mountBackgroundExperienceControls} from '../../../packages/presentation/runtime/background-experience-controls.mjs';
 import { combineAbortSignals, combineTimedAbortSignals } from './abort-signals.mjs';
 import { layoutGameOverlay, BLACKJACK_COMPACT_QUERY } from '../../../packages/presentation/runtime/game-overlay-layout.mjs';
-import { SEAT_HALF_PX, fallbackSeatLayout, seatSpotWidth, seatWindow } from './shared-room-layout.mjs';
+import { SEAT_BOXES, SEAT_HALF_PX, fallbackSeatLayout, rowMargin, seatSpotWidth } from './shared-room-layout.mjs';
 import { frozenFilmedProfile, frozenFilmedVariants } from './dealer-filmed-profiles.mjs';
 import { planFilmedTimeline, filmedStepPhase } from '../../../packages/presentation/runtime/filmed-deal-timeline.mjs';
 import { nativeRoomFilmedPlanning } from '../../../packages/presentation/contracts/native-room-filmed-planning.mjs';
@@ -422,7 +422,7 @@ export async function mountSharedRoomPresentation({ document, window, selection,
       onError:error=>{if(!dealerShown){placeholder.textContent=DEALER_UNAVAILABLE;composition?.dealerUnavailable?.();}onError(error);},onRecovered});
     signal?.throwIfAborted();
     // The dealer's landings come with the room's locked configuration (its frozen material or package row), so a
-    // new dealer with its own (copied) landings lays out cards and the phone's three boxes like PAOW, not the row.
+    // new dealer with its own (copied) landings lays out cards and the boxes like PAOW, not the row.
     filmedProfile=frozenFilmedProfile(dealer.id,{filmedMaterial:media.filmedMaterial,filmedProfile:media.filmedProfile});
     cards=createLocalCardOverlay(host,{dealerLabel:dealer.label,filmedProfile,onProp:(rect,plane,time)=>composition?.setPropCard?.(rect,plane,time),
       filmedVariants:frozenFilmedVariants(dealer.id,{filmedMaterial:media.filmedMaterial})});
@@ -432,6 +432,8 @@ export async function mountSharedRoomPresentation({ document, window, selection,
     if(chosen.applyBackground)composition?.setBackground(chosen.backgroundValue);
     if(chosen.tableValue)composition?.setTable(chosen.tableValue);
     restoreColor=roomColor(document,chosen.tableColor);
+    // The room's table colour tones the felt itself (compositor.js feltTone), not only the controls' accents.
+    if(chosen.feltColor)composition?.setTableTone?.(chosen.feltColor);
   } catch(error){media?.close();cards?.close();player?.dispose();composition?.close();restoreColor();placeholder.remove();throw error;}
   // The speech player loads with the first chat answer, never with the table.
   const captionNode=document.getElementById('caption');let captionTimer;
@@ -444,7 +446,8 @@ export async function mountSharedRoomPresentation({ document, window, selection,
     if(!value)return;lastLayout=value;
     const scene=host.getBoundingClientRect(),table=document.getElementById('table2d').getBoundingClientRect();
     const plane=composition?.referencePlane(),compact=window.matchMedia?.(BLACKJACK_COMPACT_QUERY).matches;
-    const boxes=compact?seatWindow(value.snapshot,value.focusSeat).boxes:[0,1,2,3,4,5,6];
+    // Every format shows the seven boxes (Bordsstandarden); a phone makes their touch targets smaller.
+    const boxes=[...SEAT_BOXES];
     const width=scene.width,height=scene.height;
     // Reserve the bottom dock's height, independent of its optional placement beside
     // the desktop hand. Only the fixed-size seat circles remain on the felt.
@@ -453,7 +456,9 @@ export async function mountSharedRoomPresentation({ document, window, selection,
     const size=`${Math.round(width)}x${Math.round(height)}`;
     if(compact){const hud=document.getElementById('hud-bottom')?.getBoundingClientRect?.();
       if(size!==floorSize){floorSize=size;floorTop=undefined;}
-      if(hud?.height>0)floorTop=Math.min(floorTop??Infinity,height,height-hud.height);}
+      // The docked field (styles.css --shared-dock-h) stands below the scene and reserves nothing inside it; a field
+      // that overlaps the scene reserves the part it covers.
+      if(hud?.height>0)floorTop=Math.min(floorTop??Infinity,height,Number.isFinite(hud.top)?hud.top-scene.top:height-hud.height);}
     // On a wide screen the bottom controls give way to the boxes (shared-room-view.mjs fitScreen: below the lowest box,
     // else beside the row), so the boxes are bounded by the scene's edge, not by the controls' height; bounded by the
     // controls, a lower placement (J3, 6 Nov 2026) drew "Kort eller insatsplatser ryms inte" although nothing covered
@@ -462,9 +467,10 @@ export async function mountSharedRoomPresentation({ document, window, selection,
     const floor=compact?floorTop??height-150:value.reserve?.size===size?height-value.reserve.height:height+4,below=28;
     let projected;
     // The seats stand on the same boxes as the cards (layoutGameOverlay): centred under each box, the circle just
-    // below the hand total at a fixed pixel size, in every window shape. A phone moves its three touch targets apart
+    // below the hand total at a fixed pixel size, in every window shape. A phone moves its seven touch targets apart
     // only as far as they need, evenly around the boxes.
-    if(plane)projected=layoutGameOverlay(plane,boxes,{left:12,right:width-12,top:80,bottom:Math.max(200,floor-below+16)},{compact,filmedProfile,seatHalf:SEAT_HALF_PX});
+    const edge=compact?rowMargin(width,boxes.length):12;
+    if(plane)projected=layoutGameOverlay(plane,boxes,{left:edge,right:width-edge,top:80,bottom:Math.max(200,floor-below+16)},{compact,filmedProfile,seatHalf:SEAT_HALF_PX});
     // Without a composition plane the seats stand on the dealer's filmed landings (shared-room-layout.mjs); the
     // calibrated row only stands in for a dealer without a filmed profile. No board or dealer is selected here.
     else projected=fallbackSeatLayout({width,height,boxes,filmedProfile,compact:Boolean(compact)});
@@ -490,10 +496,17 @@ export async function mountSharedRoomPresentation({ document, window, selection,
   // Dealer kommer in / går ut: the dealer leaves a table that stood empty and comes back for its first player
   // (shared-room-scene-transitions.mjs). Without the room's frozen clips nothing plays and the dealer stays.
   const scenes=createSceneTransitionDirector({play:direction=>media.playSceneTransition?.(direction)??false});
+  // Preload at the place (Kevin's shared-table.js:31,161): a box the player has just taken loads its deal takes and the
+  // dealer's lines in the betting window (local-presentation.mjs prepareSeats), before the first plan asks for them.
+  let takenSeats=[];
+  function preloadSeats(snapshot){
+    const seats=Array.isArray(snapshot?.me?.seats)?snapshot.me.seats:[],added=seats.some(box=>!takenSeats.includes(box));takenSeats=[...seats];
+    if(added&&snapshot.phase==='bets')Promise.resolve(media.prepareSeats?.(seats)).catch(()=>{});
+  }
   const close=()=>{if(closed)return;closed=true;reactions.clear();scenes.close();clearTimeout(captionTimer);window.removeEventListener('resize',resize);sound?.removeEventListener('click',onSound);document.removeEventListener?.('visibilitychange',visibility);clearBackgroundControls();unGeometry?.();ports.close();player.dispose();restoreColor();placeholder.remove();};
   try{signal?.throwIfAborted();media.start();}catch(error){close();throw error;}
   return Object.freeze({
-    restoreSnapshot(snapshot,options){if(currentConnection?.aborted)reactions.clear();latest=snapshot;scenes.observe(snapshot);currentConnection=options?.signal;version=snapshot.presentationVer;if(currentPresentation?.ver!==version)currentPresentation=null;const result=ports.restoreSnapshot(snapshot,options);reactions.flush();return result;},
+    restoreSnapshot(snapshot,options){if(currentConnection?.aborted)reactions.clear();latest=snapshot;preloadSeats(snapshot);scenes.observe(snapshot);currentConnection=options?.signal;version=snapshot.presentationVer;if(currentPresentation?.ver!==version)currentPresentation=null;const result=ports.restoreSnapshot(snapshot,options);reactions.flush();return result;},
     async present(...args){try{return await ports.present(...args);}finally{reactions.flush();}},layout,
     async speak(...args){try{return await ports.speak(...args);}finally{reactions.flush();}},
     react:reactions.receive,

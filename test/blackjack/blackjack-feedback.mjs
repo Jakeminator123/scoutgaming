@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sideBetWin, roundWin, announceRound } from '../../services/game/public/blackjack-feedback.mjs';
+import { sideBetWin, sideCardsShown, roundWin, announceRound } from '../../services/game/public/blackjack-feedback.mjs';
 
 const hand = overrides => ({ stake: 10, result: 20, pp: 0, tp: 0, sideReturn: 0,
   insured: 0, splitFrom: null, cards: [{ r: '10' }, { r: '9' }], ...overrides });
@@ -66,4 +66,17 @@ test('side notification subtracts both side stakes and suppresses zero or negati
   assert.equal(sideBetWin(hand({ pp: 5, tp: 125, sideReturn: 130 })), null);
   assert.equal(sideBetWin(hand({ pp: 5 })), null);
   assert.equal(sideBetWin(hand()), null);
+});
+
+test('a side bet result waits for the cards it was read from (Kevin win-feedback.js visibleSideResults)', () => {
+  const won = hand({ pp: 5, tp: 5, sideReturn: 35, cards: [{ r: '9', shoeDraw: 1 }, { r: '9', shoeDraw: 3 }] });
+  const shown = draws => draw => draws.includes(draw);
+  assert.deepEqual(sideBetWin(won), { profit: 25 }, 'a caller that already waited reads the result at once');
+  assert.equal(sideBetWin(won, { shown: shown([1]), upDraw: 2 }), null, 'the second card is still in flight');
+  assert.equal(sideBetWin(won, { shown: shown([1, 3]), upDraw: 2 }), null, '21+3 also waits for the dealer up card');
+  assert.deepEqual(sideBetWin(won, { shown: shown([1, 2, 3]), upDraw: 2 }), { profit: 25 });
+  // The server names the draws of each side result; those decide.
+  const named = { ...won, sideResults: { pp: { stake: 5, returned: 35, draws: [1, 3] } } };
+  assert.equal(sideCardsShown(named, shown([1, 3])), true);
+  assert.equal(sideCardsShown(named, shown([1])), false);
 });

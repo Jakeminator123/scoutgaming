@@ -1,13 +1,11 @@
 // Both canonical and /presentation-runtime/ browser URLs resolve these package paths.
 import { isDealerId } from '../../../packages/presentation/contracts/dealer-identity.mjs';
 import { validateIdleRotation, chooseRotationClip } from './idle-rotation.mjs';
-import seedPolicy from '../../../packages/presentation/contracts/policies/idle-policy.seed.json' with { type: 'json' };
 
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const USES = new Set(['manual', 'automatic', 'rules', 'openclaw', 'rotation']);
 const family = value => typeof value === 'string' && value.split('/').length === 3 && value.split('/')[1] === 'idle.ready' && value.split('/')[2] === 'ready' && isDealerId(value.split('/')[0]);
 export const MAX_IDLE_VARIANTS = 30;
-const clone = value => structuredClone(value);
 
 export class IdlePolicyError extends Error {
   constructor(message) { super(`Ogiltig idlepolicy: ${message}`); this.name = 'IdlePolicyError'; }
@@ -56,7 +54,6 @@ export function validateIdlePolicy(value) {
   return value;
 }
 
-export function createDefaultIdlePolicy() { return validateIdlePolicy(clone(seedPolicy)); }
 
 function automaticRate(item) {
   if (item.use !== 'automatic' || !item.automatic) return 0;

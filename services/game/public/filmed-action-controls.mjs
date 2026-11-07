@@ -9,7 +9,7 @@ export function createFilmedActionControls({state, localPresentationEnabled, spe
     // A previous player take may have released the controller before the dealer
     // continues. Reclaim it so late chat cleanup cannot interrupt this card run.
     state.localPresentation?.state({ action: true });
-    if(state.performancePlayer){if(state.performancePlayer.joins)state.performancePlayer.beginSequence();console.info('[deal] Presented-frame performance sequence');return;}
+    if(state.performancePlayer){console.info('[deal] Presented-frame performance sequence');return;}
     } catch (error) { console.warn('[deal] Filmed action unavailable:', error.message); }
   }
 
@@ -38,9 +38,8 @@ export function createFilmedActionControls({state, localPresentationEnabled, spe
   }
 
   async function endDealingTake({ deferIdle = false } = {}) {
-    // The filmed return owns the actor until its final pose and the matching
-    // idle frame have both been presented. Speech/decisions wait for this.
-    try {await state.performancePlayer?.finish({wait:['decisions','insurance'].includes(state.round?.phase)});}catch(error){console.warn('[performance] return',error.message);}
+    // The dealing run ends; the held resting frame gives way to the idle film.
+    try {await state.performancePlayer?.finish();}catch(error){console.warn('[performance] return',error.message);}
     if (!deferIdle) {
       updatePoseState({ dealerPose: 'unknown', actionOwner: 'none', idlePresented: null }, 'action-completed');
       state.localPresentation?.state({ action: false });

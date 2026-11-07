@@ -8,7 +8,7 @@ import {TABLE_STANDARD_RESET,tableStandardPath,tableStandardView} from './table-
 import {J3_PLACEMENT,T2_PLACEMENT} from '../../../../test/fixtures/table-standard-manifests.mjs';
 
 // Placera (Miljöer › Lager och placering) shows the film bank's Standardbord as one quiet row.
-const base={filmBank:'kevin-paow-c7138759',filmBankLabel:'PAOW',table:{sha256:'6'.repeat(64),label:'Djupt olivbord J3 · oliv läder, valnöt, ben (2048×928)',alternative:false}};
+const base={filmBank:'kevin-paow-c7138759',filmBankLabel:'Standard',table:{sha256:'6'.repeat(64),label:'Djupt olivbord J3 · oliv läder, valnöt, ben (2048×928)',alternative:false}};
 const ready={...base,status:'ready',tableId:'11111111-1111-4111-8111-111111111111',placement:structuredClone(J3_PLACEMENT)};
 // bord-3d-v2 in view: the bank's alternative, whose placement has a contact row (dealerSplit).
 const alternative={...base,status:'ready',tableId:'22222222-2222-4222-8222-222222222222',placement:structuredClone(T2_PLACEMENT),
@@ -24,7 +24,7 @@ test('the row says what is missing before it offers anything, and offers Återst
   assert.deepEqual(tableStandardView({...base,status:'table-missing'}),{tone:'warn',text:'Standardbordet är inte uppladdat än.',detail:base.table.label,action:false});
   assert.equal(tableStandardView({...base,status:'placement-missing'}).text,'Standardbordet saknar uppmätt placering för den här filmbanken.');
   const offered=tableStandardView(ready,{reset:{changed:true,reason:null}});
-  assert.equal(offered.text,'Standard från filmbanken PAOW (uppmätt 2026-11-06)');
+  assert.equal(offered.text,'Standard från filmbanken Standard (uppmätt 2026-11-06)');
   assert.equal(offered.detail,'Standardbord: '+base.table.label);assert.equal(offered.action,true);
   const split=tableStandardView(alternative,{reset:{changed:true,reason:null}});
   assert.equal(split.detail,'Alternativ till Standardbordet: '+alternative.table.label);assert.equal(split.action,true);
@@ -33,7 +33,7 @@ test('the row says what is missing before it offers anything, and offers Återst
   const other=tableStandardView(ready,{reset:{changed:false,reason:'other-table'}});
   assert.equal(other.action,false);assert.match(other.detail,/välj den som bordsgrafik/);
   const proposal=tableStandardView({...alternative,placement:{...alternative.placement,method:'förslag'}},{reset:{changed:true,reason:null}});
-  assert.equal(proposal.text,'Standard från filmbanken PAOW (förslag 2026-11-05)');assert.match(proposal.detail,/^Alternativ till Standardbordet: /);
+  assert.equal(proposal.text,'Standard från filmbanken Standard (förslag 2026-11-05)');assert.match(proposal.detail,/^Alternativ till Standardbordet: /);
 });
 
 // The real row (table-standard-row.tsx), rendered on the server.
@@ -47,7 +47,7 @@ function render(props){
 }
 test('the row is a quiet status line with one secondary button, never the view\'s primary',()=>{
   const html=render({view:tableStandardView(ready,{reset:{changed:true,reason:null}}),disabled:false,onReset(){}});
-  assert.match(html,/role="status"/);assert.match(html,/Standard från filmbanken PAOW \(uppmätt 2026-11-06\)/);
+  assert.match(html,/role="status"/);assert.match(html,/Standard från filmbanken Standard \(uppmätt 2026-11-06\)/);
   assert.match(html,new RegExp('<button type="button" class="studio-button" data-action="table-standard-reset">'+TABLE_STANDARD_RESET+'</button>'));
   assert.doesNotMatch(html,/studio-save|sg-btn-primary/);
   assert.match(render({view:tableStandardView(ready,{reset:{changed:true,reason:null}}),disabled:true,onReset(){}}),/disabled=""/);

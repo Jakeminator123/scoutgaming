@@ -45,5 +45,5 @@ export function suggestedDealerVoicePreset(dealer) {
 // voice wins; ambiguous names and unrelated dealers never inherit a voice.
 export function initialDealerVoiceDraft(dealer,voice) {
   const preset=suggestedDealerVoicePreset(dealer);
-  return dealerVoiceDraft(voice??(['paow','dragge'].includes(preset)?dealerVoicePreset(preset):null));
+  return dealerVoiceDraft(voice??(preset==='dragge'?dealerVoicePreset(preset):null));
 }

@@ -45,8 +45,8 @@ function material(reason, ctx) {
   if (MEASURE.includes(reason)) return {title:'Tidsmätning', text:'Klippen saknar aktuell tidsmätning.', action:{label:'Mät omätta klipp', href:dealerHref(ctx.dealerId, 'klipp'), run:'measure'}};
   if (SPEECH.includes(reason)) return {title:'Röst och persona', text:'En replik saknar godkänt tal på ' + language(ctx.language) + '.', action:{label:'Öppna Röst och persona', href:dealerHref(ctx.dealerId, 'tal')}};
   if (BANK.includes(reason)) return {title:'Klipp', text:dealer + ' saknar klipp för ett fack.', action:clipMap(ctx)};
-  // En dealer utan egen filmad profil ärver PAOW:s (#657).
-  if (reason === 'native_material_profile_missing') return {title:'Landningar', text:'Dealern saknar filmad profil (landningar). Välj Använd PAOW:s landningar för dealers från dealer-fabriken, eller mät.', action:{label:'Öppna Landningar', href:dealerHref(ctx.dealerId, 'landningar')}};
+  // En dealer utan egen filmad profil ärver standardbankens (#657).
+  if (reason === 'native_material_profile_missing') return {title:'Landningar', text:'Dealern saknar filmad profil (landningar). Använd standardbankens landningar för dealers från dealer-fabriken, eller mät.', action:{label:'Öppna Landningar', href:dealerHref(ctx.dealerId, 'landningar')}};
   if (reason === 'native_material_dealer_missing') return {title:'Miljö', text:'Dealern finns inte i miljön.', action:{label:'Öppna miljön', href:sceneHref(ctx.compositionId)}};
   return {title:'Klipp', text:'Ett klipp är tekniskt fel' + (technical[reason] ? ': ' + technical[reason] : '') + '.', action:clipMap(ctx)};
 }

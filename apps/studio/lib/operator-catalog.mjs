@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { buildRuntimeCatalog, validateProject } from '../../../packages/presentation/contracts/studio-model.mjs';
-import { dealFrequencyPolicies, mediaExampleEvent, mediaFamilyFolder, mediaLineForEvent, mediaVariantPolicy, usesMediaFamilies } from '../../../packages/presentation/runtime/media-family-policy.mjs';
+import { dealFrequencyPolicies, mediaExampleEvent, mediaLineForEvent, mediaVariantPolicy, usesMediaFamilies } from '../../../packages/presentation/runtime/media-family-policy.mjs';
 import { selectionFor } from '../../../packages/presentation/contracts/video-intake.mjs';
 
 const label = text => text.slice(0, 120);
@@ -86,7 +86,7 @@ export function buildOperatorCatalog(project, inventory, dealerId, { scope = 'sa
       if (node.sourceType === 'speak') match.line = family.situation;
       else if (/^box[0-6]$/.test(family.situation)) match.box = Number(family.situation.slice(3));
       else if (node.sourceType === 'deal' && (family.situation === 'dealer-up' || family.situation === 'dealer-hole')) match.faceDown = family.situation === 'dealer-hole';
-      return { ...node, id: prefix, label: label(`${family.id} · ${mediaFamilyFolder(family) ?? family.situation}`),
+      return { ...node, id: prefix, label: label(`${family.id} · ${family.situation}`),
         description: `Inventering för ${node.id}, exakt situation ${family.situation}. ${idle ? 'Grundloopar och engångsvarianter styrs separat av idlepolicyn.' : 'Standard används när inga tillåtna och matchande filvarianter finns.'} Detta är inte bevis på uppspelning eller visuell granskning.`,
         exampleEvent: event, match, baselineVariantId: baselineId, variants };
     });

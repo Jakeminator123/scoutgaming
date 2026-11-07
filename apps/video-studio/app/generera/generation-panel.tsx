@@ -410,7 +410,7 @@ export function GenerationPanel(props: GenerationPanelProps) {
                 </select>
               ) : field.kind === 'coordinate' ? (
                 <select value={form.fields[field.id] ?? ''} onChange={event => setField(field.id, event.target.value)}>
-                  <option value="">{field.dir === 'dealers' ? 'Standard (Paow-positioner)' : 'Ingen'}</option>
+                  <option value="">{field.dir === 'dealers' ? 'Standard (standardbankens positioner)' : 'Ingen'}</option>
                   {(field.dir === 'dealers' ? coordinates.dealers : coordinates.tables).map(id => <option key={id} value={id}>{id}</option>)}
                 </select>
               ) : (

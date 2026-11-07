@@ -55,7 +55,7 @@ test('source note repair uses exact frozen bytes, skips ambiguity and protects c
   const denied=[{sha256:'0'.repeat(64)},{bytes:original.bytes+1},{dealer:'astrid'},
     {classification:{...original.classification,dealerId:'astrid'}},{classification:{...original.classification,notes:'Behåll mig'}},
     {classification:{...original.classification,situation:'win'}},{classification:{...original.classification,archived:true}},
-    {retainedBank:true},{familyId:'protected'},{available:false},{deletion:{}},{storage:'disk'},
+    {familyId:'protected'},{available:false},{deletion:{}},{storage:'disk'},
     ...['unavailable','failed','unsafe','mismatch',undefined,null].map(integrity=>({integrity})),
     {classification:{...original.classification,recordedSpeech:{recording:{status:'approved'}}}}];
   for(const patch of denied)assert.equal(frozenImportNoteRepairs('paow',{videos:[{...original,...patch}]},f.catalog).candidates.length,0,JSON.stringify(patch));

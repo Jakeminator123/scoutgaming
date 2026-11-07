@@ -8,7 +8,7 @@ import {filmedTableBody,filmedTableTemplate} from '../../lib/filmed-table-templa
 import {AI_CHAIR_STYLES} from '../../lib/ai-chair-style.mjs';
 import {AI_IMAGE_PRESETS,AI_BACKGROUND_CAMERA} from '../../lib/ai-image-contract.mjs';
 import {checkMediaStandardV3,validateMediaStandardV3} from '../../../../packages/presentation/contracts/media-standard-v3.mjs';
-import {registeredFilmedProfile} from '../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
+import {STANDARD_FILM_BANK_ID,registeredFilmedProfile,registeredFilmedProfileById} from '../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 import {defaultCompositionSettings} from '../../../../packages/presentation/contracts/composition-settings.mjs';
 import {stageGeometry} from '../../../../packages/presentation/compositor/geometry.js';
 // Read only: Dealer Studio's material intake must accept the server's manifest as it is.
@@ -20,11 +20,15 @@ const config={scope,apiBase:'/studio/api/admin',authBase:'/studio/api/auth',allo
 const env={OPENAI_API_KEY:'fixture-openai-key-not-real',CROUPIER_AI_IMAGE_ENABLED:'1',CROUPIER_AI_IMAGE_RENDERER_CHAIR:'gpt-image-2.5-flare'};
 const url=origin+'/studio/api/layer-assets/generate';
 const post=body=>new Request(url,{method:'POST',headers:{'content-type':'application/json',origin,'sec-fetch-site':'same-origin'},body:JSON.stringify(body)});
-const chair={role:'chair',prompt:'Hög stol i mörkt läder',preset:'dark-luxury',count:1,dealerId:'paow'};
+const chair={role:'chair',prompt:'Hög stol i mörkt läder',preset:'dark-luxury',count:1,dealerId:'jakob-2'};
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
+// A dealer with the standard bank's landings (a studio copy or an inheriting dealer).
+const standard=registeredFilmedProfileById(STANDARD_FILM_BANK_ID),profileFor=id=>id==='jakob-2'?standard:registeredFilmedProfile(id);
 
 function api({calls=[],settings=env,limiter=createAiImageDailyLimit(),...rest}={}) {
   return createAiBackgroundApi({authorize:async()=>({user:'Personal',role:'admin',scope}),config,setup:()=>aiImageSetup(settings),enabled:()=>aiImageEnabled(settings),
+    templateFor:(dealerId,composition)=>filmedTableTemplate(dealerId,{profileFor,...(composition?{composition}:{})}),
+    chairTemplateFor:(dealerId,composition)=>filmedChairTemplate(dealerId,{profileFor,...(composition?{composition}:{})}),
     log:()=>{},limiter,fetchImpl:async(target,init)=>{
       const body=JSON.parse(init.body);calls.push({target,body});
       const [width,height]=body.tools[0].size.split('x').map(Number);
@@ -35,9 +39,10 @@ function api({calls=[],settings=env,limiter=createAiImageDailyLimit(),...rest}={
 }
 
 test('the chair template sits behind the filmed dealer: centred on the dealer spot, at shoulder height, continuing behind the table',()=>{
-  const template=filmedChairTemplate('paow'),profile=registeredFilmedProfile('paow');
+  const template=filmedChairTemplate('jakob-2',{profileFor}),profile=profileFor('jakob-2');
   assert.ok(template);assert.equal(template.profileId,profile.id);
-  assert.equal(filmedChairTemplate('nobody'),null);assert.equal(filmedChairTemplate('astrid'),null);
+  assert.equal(filmedChairTemplate('Ogiltig'),null);assert.equal(filmedChairTemplate(''),null);
+  assert.equal(filmedChairTemplate('astrid').profileId,profile.id,'a dealer without a profile of its own inherits the standard bank');
   // The image model's custom-size rules: multiples of 16, 1:3-3:1, at least 655,360 pixels.
   const size=filmedChairRequestSize(template);
   assert.equal(size.width%16,0);assert.equal(size.height%16,0);assert.ok(size.width*size.height>=655_360);
@@ -50,7 +55,7 @@ test('the chair template sits behind the filmed dealer: centred on the dealer sp
   const [,top]=scene([0,template.chair.top]);
   assert.ok(top>=AI_BACKGROUND_CAMERA.lights.min*1080&&top<=AI_BACKGROUND_CAMERA.lights.max*1080,`top at y ${top}`);
   // The table body's back edge in the scene: the chair reaches below it, so the table hides its lower end.
-  const table=filmedTableTemplate('paow'),tableTop=geometry.y+geometry.s*(table.plane.offset.y+filmedTableBody(table).top/table.plane.scale);
+  const table=filmedTableTemplate('jakob-2',{profileFor}),tableTop=geometry.y+geometry.s*(table.plane.offset.y+filmedTableBody(table).top/table.plane.scale);
   const [,bottom]=scene([0,template.chair.bottom]),[,back]=scene([0,template.chair.tableBack]);
   assert.ok(Math.abs(back-tableTop)<.5);assert.ok(bottom>tableTop);
   // Wider than the dealer card spot by far, inside the desktop dealer column.
@@ -64,7 +69,7 @@ test('the chair template sits behind the filmed dealer: centred on the dealer sp
 });
 
 test('every preset has a chair look the mock-up accepts; the mask is the silhouette only',async()=>{
-  const template=filmedChairTemplate('paow');
+  const template=filmedChairTemplate('jakob-2',{profileFor});
   for (const {id} of AI_IMAGE_PRESETS) {
     const svg=filmedChairSvg(template,'reference',{look:AI_CHAIR_STYLES[id].look??undefined});
     const {width,height}=await sharp(Buffer.from(svg)).metadata();assert.deepEqual([width,height],[template.canvas.width,template.canvas.height]);
@@ -78,14 +83,14 @@ test('every preset has a chair look the mock-up accepts; the mask is the silhoue
 test('a chair proposal uses the chair renderer, edits the mock-up and carries a V3 manifest the material intake accepts',async()=>{
   const calls=[],response=await api({calls}).handle(post({...chair,count:2,tableId:'paow-table-v1'}));
   assert.equal(response.status,200);
-  const body=await response.json(),template=filmedChairTemplate('paow'),size=filmedChairRequestSize(template),rendered=aiRenderSize(size);
-  assert.deepEqual(body.chair,{dealerId:'paow',profileId:'kevin-paow-c7138759',tableId:'paow-table-v1'});
+  const body=await response.json(),template=filmedChairTemplate('jakob-2',{profileFor}),size=filmedChairRequestSize(template),rendered=aiRenderSize(size);
+  assert.deepEqual(body.chair,{dealerId:'jakob-2',profileId:'kevin-paow-c7138759',tableId:'paow-table-v1'});
   assert.deepEqual(body.model,{model:'gpt-6.1-sol',renderer:'gpt-image-2.5-flare',reasoning:'xhigh'});
   assert.equal(body.fit,undefined);assert.equal(calls.length,2);
   for (const {body:sent} of calls) {
     assert.deepEqual(sent.tools,[{type:'image_generation',model:'gpt-image-2.5-flare',size:`${rendered.width}x${rendered.height}`,quality:'max',output_format:'png',action:'edit'}]);
     const [part,mockup]=sent.input[0].content;
-    for (const phrase of ['high-back chair','FRAME: the FIRST attached image','black tufted leather','PLACEMENT: dealer paow, filmed profile kevin-paow-c7138759','FORBIDDEN']) assert.ok(part.text.includes(phrase),phrase);
+    for (const phrase of ['high-back chair','FRAME: the FIRST attached image','black tufted leather','PLACEMENT: dealer jakob-2, filmed profile kevin-paow-c7138759','FORBIDDEN']) assert.ok(part.text.includes(phrase),phrase);
     assert.match(mockup.image_url,/^data:image\/png;base64,/);
   }
   for (const image of body.images) {
@@ -105,7 +110,7 @@ test('a chair proposal uses the chair renderer, edits the mock-up and carries a 
     assert.equal(report.status,'unverified');
     assert.deepEqual(report.checks.filter(row=>row.status!=='passed').map(row=>row.id),['placement']);
     const material=validateStudioMaterial({kind:'studio-material',id:'0b6f2a3e-1c4d-4e5f-8a9b-0c1d2e3f4a5b',role:'chair',label:'AI · stol',
-      pathname:`croupier/media/dealers/paow/source/studio-material/0b6f2a3e-1c4d-4e5f-8a9b-0c1d2e3f4a5b/${manifest.sha256}.webp`,sha256:manifest.sha256,size:bytes.length,
+      pathname:`croupier/media/dealers/jakob-2/source/studio-material/0b6f2a3e-1c4d-4e5f-8a9b-0c1d2e3f4a5b/${manifest.sha256}.webp`,sha256:manifest.sha256,size:bytes.length,
       contentType:'image/webp',width:metadata.width,height:metadata.height,createdAt:1,requestHash:'a'.repeat(64),manifest:image.manifest});
     assert.deepEqual(material.manifest,manifest);
   }
@@ -118,8 +123,8 @@ test('a chair proposal uses the chair renderer, edits the mock-up and carries a 
 
 test('invalid chair requests are refused without a provider call and without spending the cap',async()=>{
   const calls=[],limiter=createAiImageDailyLimit(),handler=api({calls,limiter});
-  for (const body of [{...chair,dealerId:undefined},{...chair,dealerId:'astrid'},{...chair,tableId:'bord med mellanslag'},{...chair,tableId:7},
-    {role:'table',prompt:'Grönt bord',preset:'casino',count:1,dealerId:'paow',tableId:'paow-table-v1'},
+  for (const body of [{...chair,dealerId:undefined},{...chair,dealerId:'Ogiltig'},{...chair,tableId:'bord med mellanslag'},{...chair,tableId:7},
+    {role:'table',prompt:'Grönt bord',preset:'casino',count:1,dealerId:'jakob-2',tableId:'paow-table-v1'},
     {role:'background',prompt:'Lugn studio',preset:'dark-studio',count:1,tableId:'paow-table-v1'},
     {...chair,sceneTemplate:{id:'miljo',composition:{mobile:{}}}}]) {
     const response=await handler.handle(post(body));

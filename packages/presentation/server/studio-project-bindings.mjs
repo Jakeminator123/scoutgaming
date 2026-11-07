@@ -72,10 +72,10 @@ export function createStudioProjectBindings({videoRegistry} = {}) {
     }
     if (project.idlePolicy) {
       const family = families.get(project.idlePolicy.familyId);
-      if (!family || family.dealerId !== 'astrid' || family.eventId !== 'idle.ready' || family.playbackType !== 'idle-pool') fail('studio_idle_binding_invalid');
+      if (!family || family.eventId !== 'idle.ready' || family.playbackType !== 'idle-pool') fail('studio_idle_binding_invalid');
       for (const [role,rows,ids] of [['standard',project.idlePolicy.base,family.standardIds],['variant',project.idlePolicy.variants,family.variantIds]]) {
         for (const row of rows) {
-          const video = checkedVideo(videos,row.videoId,'astrid','idle.ready');
+          const video = checkedVideo(videos,row.videoId,family.dealerId,'idle.ready');
           if (video.familyId !== family.id || video.role !== role || !ids.includes(video.id)) fail('studio_idle_binding_invalid');
         }
       }

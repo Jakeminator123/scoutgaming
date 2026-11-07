@@ -97,8 +97,8 @@ test('a slot with neither speech nor gesture still blocks publication, and a ges
 
 // The engine's plan carries each slot's clip as speechTake; POST select chooses the same clip in the off mode.
 test('a played hand reaches each silent slot\'s gesture: speechTake and POST select name the same clip, marked silent', async () => {
-  const f = nativeRoomMaterialFixture({ dealerId: 'paow', silentGestureSlots: ['goodluck', 'lose', 'placebets'] });
-  const material = resolve(f), pack = f.input.package, dealerId = 'paow';
+  const f = nativeRoomMaterialFixture({ dealerId: 'jakob-2', copyOf: 'standard', silentGestureSlots: ['goodluck', 'lose', 'placebets'] });
+  const material = resolve(f), pack = f.input.package, dealerId = 'jakob-2';
   const config = { configVersion: 'room-config-11111111-1111-4111-8111-111111111111', roomId: f.input.room.id, operatorId: pack.operatorId,
     packageRevision: pack.revision, presentationLaneId: f.input.room.presentationLaneId, presentationHash: hashJson(readPackagePresentation(pack)), language: 'sv', material };
   const clips = nativeRoomSpeechClips({ package: pack, config });

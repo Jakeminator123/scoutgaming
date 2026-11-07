@@ -4,7 +4,7 @@
 import {labUrl} from '../../../lib/lab-url.mjs';
 import {uploadCompositionLayer} from '../../../lib/studio-composition.mjs';
 import {layerUploadResponseError} from '../../../../../packages/presentation/contracts/layer-upload-errors.mjs';
-import {registeredFilmedProfile} from '../../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
+import {filmedProfileOrStandard} from '../../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 import {AI_IMAGE_ERROR_CODES,AI_IMAGE_MAX_PROPOSALS,AI_IMAGE_PROMPT_LENGTH,AI_IMAGE_REFERENCE_FILE_MAX_BYTES,AI_IMAGE_REFERENCE_MAX_BYTES,AI_IMAGE_REFERENCE_MAX_EDGE,
   AI_IMAGE_REFERENCE_TYPES,AI_IMAGE_REQUEST_ROLES,aiImageLabel} from '../../../lib/ai-image-contract.mjs';
 // The fit guard lives in the shared contract so publication runs the same check.
@@ -79,9 +79,12 @@ export async function requestAiProposals({role,prompt,preset,count,dealerId,scen
   return {images,remaining:Number(value.remaining)||0,fit};
 }
 
-// Table graphics follow a filmed profile's landings; other dealers have none.
+// Table graphics follow the dealer's filmed landings: a code dealer's own film or the
+// standard bank every other dealer inherits (filmedProfileOrStandard), as the server
+// draws them. A dealer with a studio profile of its own (a copy or measured) is not
+// offered: the route reads only those code landings.
 export function aiTableDealers(dealers) {
-  return (dealers??[]).filter(dealer=>typeof dealer?.id==='string'&&registeredFilmedProfile(dealer.id));
+  return (dealers??[]).filter(dealer=>typeof dealer?.id==='string'&&!Object.hasOwn(dealer,'filmedProfile')&&filmedProfileOrStandard(dealer.id));
 }
 // A table is drawn for one scene template: those that allow the dealer, first
 // one first. Its composition decides where the graphic sits under the cards.

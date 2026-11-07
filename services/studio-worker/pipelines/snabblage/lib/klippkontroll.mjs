@@ -6,13 +6,25 @@
 // Gratis: ffmpeg avkodar och resten är ren pixelmätning (ingen modell, inget anrop). Ett klipp som faller ger dealersteget
 // status delvis med en rad per klipp; kedjan stannar före klippkarta och import, och klippen görs om med steget omgor.
 // Samma prov underkänner kandidater där kedjan väljer bland flera (grundloopen, varianterna, gesten och omgor).
+//
+// Korrigera före neka (Jakob 7 nov 2026: en lång tagning ska ge godkända klipp, inga byten av modell). korrigeraKlipp
+// flyttar ett klipp vars bordskant glider eller ligger fel mot VILA, högst KORRIGERING_TAK (24) px, ruta för ruta på
+// pixlarna så att relingen hamnar på VILA:s rad (inramning.mjs relingsKorrigering, flyttaRutor), och prövar det flyttade
+// klippet med samma kontroll. Hårt nekade blir fortfarande: en smutsig grön kant (över 15 % icke-grönt), en skala mer än
+// ± 2,5 % från VILA (passningens dödzon), en ruta utan bordskant och glid över taket. Passningen (passning.mjs) mäter
+// sedan de flyttade bytes mot grundloopen, så hela serien får samma referens: VILA:s reling, som dealerns ram lägger på
+// bordsstandardens rad.
 import { existsSync, readdirSync } from 'node:fs';
+import { rename, rm } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { keyAlpha } from '../../../../../packages/presentation/contracts/clip-fit-measure.mjs';
-import { FILMBANK_BORDSKANT, RELING_FONSTER, relingAv } from './inramning.mjs';
-import { r1, run, sha256File } from './util.mjs';
+import { FILMBANK_BORDSKANT, KORRIGERING_TAK, RELING_FONSTER, SKALA_GRANS, flyttaRutor, kroppAv, kroppIBild, relingAv, relingsKorrigering, skalaMot } from './inramning.mjs';
+import { copyInto, r1, run, sha256File } from './util.mjs';
 
-export const KLIPPKONTROLL_VERSION = 1;
+/** 2: skalan mot VILA (och REDO) prövas också. */
+export const KLIPPKONTROLL_VERSION = 2;
+/** Korrigeringens version (relingsKorrigering och flyttaRutor). */
+export const KORRIGERING_VERSION = 1;
 const W = 1080, H = 1920;
 /** Bakgrunden mäts i 270×480 (en fjärdedel per led): varje bildruta, inga detaljer behövs. */
 const BW = 270, BH = 480, SKALA = W / BW;
@@ -48,11 +60,13 @@ export function bakgrundAndel(rgb, offset = 0) {
 
 /**
  * Bedömningen ur mätningarna. bakgrund: andel per bildruta; reling: [{ruta, y}] (y null utan band); vila: VILA:s
- * bordskant (null = prövas bara inom klippet). Svarar { godkand, fel: [text], bakgrundMaxPct, bakgrundRuta,
- * bakgrundRutorOver, reling: {min, max, spann, motVila, saknas}, rutor }.
+ * bordskant (null = prövas bara inom klippet); skala: skalaMot mot VILA och REDO (null = omätt, prövas inte). Svarar
+ * { godkand, fel: [text], bakgrundMaxPct, bakgrundRuta, bakgrundRutorOver, reling: {min, max, spann, motVila, saknas},
+ * skala, rutor }.
  */
-export function bedomKlipp({ bakgrund = [], reling = [], vila = null }, { bakgrundGrans = BAKGRUND_GRANS, glidGrans = GLID_GRANS } = {}) {
+export function bedomKlipp({ bakgrund = [], reling = [], vila = null, skala = null }, { bakgrundGrans = BAKGRUND_GRANS, glidGrans = GLID_GRANS, skalaGrans = SKALA_GRANS } = {}) {
   const fel = [];
+  if (skala && skala.avvikelse > skalaGrans) fel.push(`skalan avviker ${r1(skala.avvikelse * 100)} % från VILA (${skala.skala}; högst ${r1(skalaGrans * 100)} %)`);
   let max = 0, maxRuta = null, over = 0;
   bakgrund.forEach((v, i) => { if (v > max) { max = v; maxRuta = i; } if (v > bakgrundGrans) over++; });
   if (max > bakgrundGrans) fel.push(`bakgrunden är inte grön: ${r1(max * 100)} % av kantremsorna i ruta ${maxRuta} (${over} av ${bakgrund.length} rutor över ${r1(bakgrundGrans * 100)} %)`);
@@ -67,7 +81,7 @@ export function bedomKlipp({ bakgrund = [], reling = [], vila = null }, { bakgru
   const motVila = vila === null || !ys.length ? null : Math.max(...ys.map(y => Math.abs(y - vila)));
   if (motVila !== null && motVila > glidGrans) fel.push(`bordskanten ligger ${motVila} px från VILA:s ${vila} (${min === mx ? min : `${min}–${mx}`}; högst ${glidGrans})`);
   return { godkand: fel.length === 0, fel, bakgrundMaxPct: r1(max * 100), bakgrundRuta: maxRuta, bakgrundRutorOver: over, rutor: bakgrund.length,
-    reling: { min, max: mx, spann, motVila, vila, saknas: saknas.length, matt: reling.length } };
+    reling: { min, max: mx, spann, motVila, vila, saknas: saknas.length, matt: reling.length }, skala };
 }
 
 /** Avkodar hela klippet (eller bilden) i 270×480: en andel per bildruta. */
@@ -93,38 +107,138 @@ export async function vilaReling(ctx, vilaPng, { nara = FILMBANK_BORDSKANT } = {
   return (await relingPerRuta(ctx, vilaPng, { steg: 1, nara }))[0]?.y ?? null;
 }
 
-/** Ett klipp (mp4) eller en bild (png): mätt och bedömt. vila = VILA:s bordskant (null = bara inom klippet). */
-export async function kontrolleraKlipp(ctx, file, { vila = null, ...opts } = {}) {
+/**
+ * Referensen för kontrollen och korrigeringen: { vila (VILA:s bordskant eller null), kroppar ([VILA, REDO] kroppAv för
+ * skalan) }. REDO (dealern vid skon, <namn>_redo.png bredvid VILA) räknas när den finns, så att ett klipp som börjar och
+ * slutar vid skon inte mäts mot VILA:s hållning. Sprids rakt in i kontrolleraKlipp och korrigeraKlipp.
+ */
+export async function vilaReferens(ctx, vilaPng, { nara = FILMBANK_BORDSKANT, redoPng = null } = {}) {
+  if (!vilaPng || !existsSync(vilaPng)) return { vila: null, kroppar: [] };
+  const vila = await vilaReling(ctx, vilaPng, { nara });
+  const kropp = async file => { try { return await kroppIBild(ctx, file, { nara: vila ?? nara }); } catch { return null; } };
+  const redo = redoPng ?? vilaPng.replace(/_vila\.png$/, '_redo.png');
+  return { vila, kroppar: [await kropp(vilaPng), redo !== vilaPng && existsSync(redo) ? await kropp(redo) : null].filter(Boolean) };
+}
+
+/** Skalan i klippets första, mittersta och sista ruta mot referenserna (null utan referenser eller utan mätbar dealer). */
+async function skalaIKlipp(ctx, file, rutor, kroppar, nara) {
+  if (!kroppar?.length || !rutor) return null;
+  if (rutor === 1) return skalaMot(kroppar, [await kroppIBild(ctx, file, { nara }).catch(() => null)]);
+  // De tre rutorna i ett avkodningspass (full upplösning, som spelets mätning).
+  const at = [...new Set([0, Math.floor((rutor - 1) / 2), rutor - 1])], ruta = W * H * 3;
+  const { stdout } = await run(ctx.tools.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-i', file, '-vf', `select=${at.map(n => `eq(n\\,${n})`).join('+')},scale=${W}:${H}:flags=area`,
+    '-fps_mode', 'passthrough', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { binary: true, maxBuffer: ruta * at.length + 1024 });
+  const matt = Array.from({ length: Math.floor(stdout.length / ruta) }, (_, i) => kroppAv(stdout.subarray(i * ruta, (i + 1) * ruta), { nara }));
+  return skalaMot(kroppar, matt);
+}
+
+/** Mätningarna i ett klipp: bakgrunden per ruta, bordskanten var GLID_STEG:e ruta och skalan mot referenserna. */
+async function matKlippet(ctx, file, { vila = null, kroppar = [] } = {}) {
+  const nara = vila ?? FILMBANK_BORDSKANT;
+  const bakgrund = await bakgrundPerRuta(ctx, file);
+  const reling = await relingPerRuta(ctx, file, { nara });
+  // Skalan är ett tillägg: går den inte att avkoda prövas den inte (bakgrunden och bordskanten avgör då ensamma).
+  const skala = await skalaIKlipp(ctx, file, bakgrund.length, kroppar, nara).catch(() => null);
+  return { bakgrund, reling, skala };
+}
+
+/** Ett klipp (mp4) eller en bild (png): mätt och bedömt. vila = VILA:s bordskant (null = bara inom klippet), kroppar = skalans referenser. */
+export async function kontrolleraKlipp(ctx, file, { vila = null, kroppar = [], ...opts } = {}) {
   try {
-    const bakgrund = await bakgrundPerRuta(ctx, file);
-    const reling = await relingPerRuta(ctx, file, { nara: vila ?? FILMBANK_BORDSKANT });
-    return { version: KLIPPKONTROLL_VERSION, ...bedomKlipp({ bakgrund, reling, vila }, opts) };
+    return { version: KLIPPKONTROLL_VERSION, ...bedomKlipp({ ...(await matKlippet(ctx, file, { vila, kroppar })), vila }, opts) };
   } catch (error) {
-    return { version: KLIPPKONTROLL_VERSION, godkand: false, fel: [`gick inte att mäta: ${String(error?.message ?? error).slice(0, 160)}`] };
+    return { version: KLIPPKONTROLL_VERSION, godkand: false, matfel: true, fel: [`gick inte att mäta: ${String(error?.message ?? error).slice(0, 160)}`] };
   }
 }
 
+/**
+ * Korrigera före neka: mäter klippet, och när bordskanten glider eller ligger fel mot VILA (och inget annat fel finns)
+ * flyttas det ruta för ruta på pixlarna så att relingen hamnar på VILA:s rad (utan VILA: bordsstandardens), högst `tak`
+ * px. Det flyttade klippet prövas med samma kontroll och ersätter filen bara när det klarar den; originalet sparas då i
+ * `original` (första gången). Svarar raden { fil, status: oforandrad | korrigerad | nekad, px?: {min, max}, orsak?,
+ * fore?: relingen före, kontroll (efter), sha256Fore, sha256, vila, version }. Ett fel i omkodningen ger nekad, aldrig ett stopp.
+ */
+export async function korrigeraKlipp(ctx, fil, { vila = null, kroppar = [], original = null, tak = KORRIGERING_TAK } = {}) {
+  const sha256Fore = sha256File(fil), bas = { fil: basename(fil), version: KORRIGERING_VERSION, vila, sha256Fore };
+  let matt;
+  try { matt = await matKlippet(ctx, fil, { vila, kroppar }); }
+  catch (error) { return { ...bas, status: 'nekad', orsak: `gick inte att mäta: ${String(error?.message ?? error).slice(0, 160)}`, kontroll: null, sha256: sha256Fore }; }
+  const fore = bedomKlipp({ ...matt, vila });
+  const kontroll = { version: KLIPPKONTROLL_VERSION, ...fore };
+  if (fore.godkand) return { ...bas, status: 'oforandrad', kontroll, sha256: sha256Fore };
+  const nekad = orsak => ({ ...bas, status: 'nekad', orsak, fore: fore.reling, kontroll, sha256: sha256Fore });
+  // Bara bordskanten rättas: en smutsig kant eller fel skala nekas direkt (en lodrät flytt ändrar ingen av dem).
+  const annat = bedomKlipp({ ...matt, reling: [], vila: null });
+  if (!annat.godkand) return nekad(annat.fel.join('; '));
+  const k = relingsKorrigering(matt.reling, vila ?? FILMBANK_BORDSKANT, matt.bakgrund.length, { tak });
+  if (k.atgard !== 'flytta') return nekad(k.orsak ?? fore.fel.join('; '));
+  const tmp = `${fil}.korr.mp4`;
+  try {
+    await flyttaRutor(ctx, fil, tmp, k.ty);
+    const efter = await kontrolleraKlipp(ctx, tmp, { vila, kroppar });
+    if (!efter.matfel && efter.rutor !== matt.bakgrund.length) throw new Error(`omkodningen gav ${efter.rutor} rutor, inte ${matt.bakgrund.length}`);
+    if (!efter.godkand) { await rm(tmp, { force: true }); return nekad(`flyttad ${k.min}…${k.max} px men underkänd ändå: ${efter.fel.join('; ')}`); }
+    if (original && !existsSync(original)) await copyInto(fil, original);
+    await rename(tmp, fil);
+    return { ...bas, status: 'korrigerad', px: { min: k.min, max: k.max }, fore: fore.reling, kontroll: efter, sha256: sha256File(fil) };
+  } catch (error) {
+    await rm(tmp, { force: true });
+    return nekad(`korrigeringen misslyckades: ${String(error?.message ?? error).slice(0, 160)}`);
+  }
+}
+
+/** En korrigeringsrad som text för journalen: vad som korrigerades (px) eller nekades (orsak); null när klippet var godkänt. */
+export function korrigeringText(rel, rad) {
+  if (rad.status === 'korrigerad') {
+    const px = rad.px.min === rad.px.max ? `${rad.px.max > 0 ? '+' : ''}${rad.px.max}` : `${rad.px.min}…${rad.px.max}`;
+    return `${klippNamn(rel)}: korrigerad ${px} px lodrätt (bordskanten ${rad.fore?.min === rad.fore?.max ? rad.fore?.min : `${rad.fore?.min}–${rad.fore?.max}`} → VILA:s ${rad.vila ?? FILMBANK_BORDSKANT})`;
+  }
+  if (rad.status === 'nekad') return `${klippNamn(rel)}: nekad, ${rad.orsak}`;
+  return null;
+}
+
+/**
+ * Korrigeringen över en mängd klipp ([{rel, fil}]): varje klipp en gång per innehåll och VILA-rad (en tidigare rad
+ * återanvänds när filen har radens sha256 efter, eller före för ett klipp som inte flyttades), korrigerade på plats med
+ * originalen i originalDir/<rel>. Svarar { vila, klipp: {rel: rad}, korrigerade, nekade, nya (korrigerade nu), rader }.
+ */
+export async function korrigeraFiler(ctx, filer, { vila = null, kroppar = [], tidigare = null, originalDir = null } = {}) {
+  const klipp = {}, nya = [];
+  for (const { rel, fil } of filer) {
+    const sha = sha256File(fil), gammal = tidigare?.klipp?.[rel];
+    const samma = gammal && gammal.version === KORRIGERING_VERSION && gammal.vila === vila && gammal.kontroll?.version === KLIPPKONTROLL_VERSION
+      && (gammal.sha256 === sha || (gammal.status !== 'korrigerad' && gammal.sha256Fore === sha));
+    klipp[rel] = samma ? gammal : await korrigeraKlipp(ctx, fil, { vila, kroppar, original: originalDir ? join(originalDir, ...rel.split('/')) : null });
+    if (!samma && klipp[rel].status === 'korrigerad') nya.push(rel);
+    if (!samma && klipp[rel].status !== 'oforandrad') ctx.log?.(`klippkontrollen: ${korrigeringText(rel, klipp[rel])}`);
+  }
+  const korrigerade = Object.keys(klipp).filter(rel => klipp[rel].status === 'korrigerad'), nekade = Object.keys(klipp).filter(rel => klipp[rel].status === 'nekad');
+  return { vila, klipp, korrigerade, nekade, nya, rader: [...korrigerade, ...nekade].map(rel => korrigeringText(rel, klipp[rel])), at: new Date().toISOString() };
+}
+
 /** Dealerns levererade klipp (Orbit-formatet under ny-dealer/<namn>/): fabriksklippen, vilan och gesten. Till och från bord (scen/) importeras inte. */
-export function leveransKlipp(dealerDir) {
+export function leveransKlipp(dealerDir, dirs = ['admin_export/klipp', 'vila', 'gest']) {
   const ut = [];
-  for (const dir of ['admin_export/klipp', 'vila', 'gest']) {
+  for (const dir of dirs) {
     const abs = join(dealerDir, ...dir.split('/'));
-    if (existsSync(abs)) for (const f of readdirSync(abs).filter(f => f.endsWith('.mp4')).sort()) ut.push({ rel: `${dir}/${f}`, fil: join(abs, f) });
+    if (existsSync(abs)) for (const f of readdirSync(abs).filter(f => f.endsWith('.mp4') && !f.endsWith('.korr.mp4')).sort()) ut.push({ rel: `${dir}/${f}`, fil: join(abs, f) });
   }
   return ut;
 }
 
 /**
  * Kontrollen över dealerns levererade klipp. Ett klipp mäts en gång per innehåll (sha256) och VILA-rad: tidigare
- * (delsteg.json klippkontroll.klipp) återanvänds, så ett nytt försök efter omgor mäter bara de omgjorda klippen.
+ * (delsteg.json klippkontroll.klipp) återanvänds, så ett nytt försök efter omgor mäter bara de omgjorda klippen. Ett
+ * mätfel (ffmpeg) sparas inte som resultat utan mäts om nästa gång. referens: vilaReferens (annars mäts VILA här).
  * Svarar { vila, klipp: {rel: {sha256, …bedömning}}, underkanda: [rel], rader: [text] }.
  */
-export async function kontrolleraLeverans(ctx, { dealerDir, vilaPng, tidigare = null, nara = FILMBANK_BORDSKANT }) {
-  const vila = existsSync(vilaPng) ? await vilaReling(ctx, vilaPng, { nara }) : null;
+export async function kontrolleraLeverans(ctx, { dealerDir, vilaPng, tidigare = null, nara = FILMBANK_BORDSKANT, referens = null }) {
+  const ref = referens ?? await vilaReferens(ctx, vilaPng, { nara });
+  const vila = ref.vila;
   const klipp = {};
   for (const { rel, fil } of leveransKlipp(dealerDir)) {
     const sha256 = sha256File(fil), gammal = tidigare?.klipp?.[rel];
-    klipp[rel] = gammal && gammal.sha256 === sha256 && gammal.version === KLIPPKONTROLL_VERSION && tidigare.vila === vila ? gammal : { sha256, ...await kontrolleraKlipp(ctx, fil, { vila }) };
+    klipp[rel] = gammal && !gammal.matfel && gammal.sha256 === sha256 && gammal.version === KLIPPKONTROLL_VERSION && tidigare.vila === vila ? gammal : { sha256, ...await kontrolleraKlipp(ctx, fil, ref) };
   }
   const underkanda = Object.keys(klipp).filter(rel => !klipp[rel].godkand);
   return { vila, klipp, underkanda, rader: underkanda.map(rel => `${klippNamn(rel)}: ${klipp[rel].fel.join('; ')}`), at: new Date().toISOString() };

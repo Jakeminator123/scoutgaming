@@ -1,6 +1,6 @@
 // Existing table DOM; all visible money, seats and controls come from a server snapshot.
 import { BLACKJACK_COMPACT_QUERY } from '../../../packages/presentation/runtime/game-overlay-layout.mjs';
-import { LEAVING_TEXT, SEAT_COUNT, WINDOW_SIZE, availableBettingSeat, bettingSeat, chipStack, primarySeat, seatWindow, tableProfileName, windowLabel } from './shared-room-layout.mjs';
+import { LEAVING_TEXT, SEAT_BOXES, availableBettingSeat, bettingSeat, boxOutcomes, chipStack, outcomeShown, payoutStack, primarySeat, sideOutcomes, sideShown, tableProfileName } from './shared-room-layout.mjs';
 import { installDecisionShortcuts } from './shared-room-shortcuts.mjs';
 const number = value => new Intl.NumberFormat('sv-SE',{maximumFractionDigits:2}).format(value);
 const money = (value,currency) => `${number(value)} ${typeof currency==='string'&&/^[A-Z]{3}$/.test(currency)?currency:'· valuta saknas'}`;
@@ -38,20 +38,14 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
   const signIn=document.createElement('a');signIn.id='shared-room-sign-in';signIn.className='shared-room-sign-in';signIn.href=signInHref;signIn.textContent='Logga in';signIn.hidden=true;extra.append(signIn);
   const leave=button(document,'Sluta spela',()=>actions?.dispatch('leave'));leave.className='shared-room-button';leave.title='Släpp dina rutor och fortsätt titta på bordet';
   const next=button(document,'Nästa runda',()=>actions?.dispatch('next'));next.id='shared-room-next';next.className='shared-room-next';next.hidden=true;
-  const picker=document.createElement('select');picker.id='shared-room-seat-picker';picker.setAttribute('aria-label','Välj satsningsruta');picker.className='shared-room-select';
-  picker.title='Du kan satsa på flera lediga rutor. Bordsvyn ändrar bara vad du ser.';
+  // A place is chosen on the table only (Jakob 7 Nov 2026): the box itself is the control, so no menu repeats the seven
+  // boxes. A viewer's tap takes the place, a seated player's tap chooses the box his chips go to.
   const select=index=>{
     if(model?.snapshot?.me.active)return actions?.selectBetSeat(index);
     if(!model?.can.join)return;
     joining=index;return actions?.dispatch('join',{seat:index});
   };
-  const choose=()=>{const selected=Number(picker.value);if(picker.value!==''&&Number.isInteger(selected))select(selected);};
-  picker.addEventListener('change',choose);cleanups.push(()=>picker.removeEventListener('change',choose));
-  // A phone shows three boxes at a time; this chooses which three. A wide screen shows all seven and no chooser (styles.css).
-  const focus=document.createElement('select');focus.id='shared-room-window';focus.className='shared-room-select';focus.setAttribute('aria-label','Bordsvy, visa satsningsrutor');
-  for(let start=0;start<=SEAT_COUNT-WINDOW_SIZE;start++){const option=document.createElement('option');option.value=String(start);option.textContent=windowLabel(start);focus.append(option);}
-  const show=()=>{const start=Number(focus.value);if(Number.isInteger(start))actions?.focusSeat(start+1);};focus.addEventListener('change',show);cleanups.push(()=>focus.removeEventListener('change',show));
-  extra.append(picker,focus,leave);
+  extra.append(leave);
   // The way back to the lobby joins the seat controls; the dealer rail below has no choice at a shared table,
   // whose dealer is the room's, so the bottom controls take its place (styles.css).
   const lobby=document.querySelector('#dealer-picker .casino-return');if(lobby){lobby.classList.add('shared-room-lobby');extra.prepend(lobby);}
@@ -109,14 +103,14 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
   const menuToggle=document.createElement('summary');menuToggle.id='shared-room-menu-toggle';menuToggle.className='shared-room-button shared-room-menu-toggle';
   menuToggle.textContent='Mer';menuToggle.setAttribute('aria-label','Fler bordskontroller');
   const menuPanel=document.createElement('div');menuPanel.className='shared-room-menu-panel';menu.append(menuToggle,menuPanel);extra.append(menu);
-  const secondary=[lobby,focus,leave,pause].filter(Boolean);let menuCompact=false,menuNarrow=false;
+  const secondary=[lobby,leave,pause].filter(Boolean);let menuCompact=false,menuNarrow=false;
   function syncMenu(){
     const phone=compact(),narrow=phone&&Boolean(view?.matchMedia?.('(max-width: 360px)').matches);
     if(phone===menuCompact&&narrow===menuNarrow)return;
     menuCompact=phone;menuNarrow=narrow;menu.open=false;menu.hidden=!phone;
     if(sound)extra.insertBefore(sound,menu);
     if(phone){menuPanel.append(...secondary);if(narrow&&sound)menuPanel.append(sound);}
-    else{if(lobby)extra.prepend(lobby);for(const node of [focus,leave,pause].filter(Boolean))extra.insertBefore(node,sound??menu);}
+    else{if(lobby)extra.prepend(lobby);for(const node of [leave,pause].filter(Boolean))extra.insertBefore(node,sound??menu);}
   }
   function closeMenu(returnFocus=false){if(!menuCompact||!menu.open)return;menu.open=false;if(returnFocus)menuToggle.focus?.();}
   const menuKey=event=>{if(event.key==='Escape'&&!event.defaultPrevented&&menu.open){event.preventDefault();event.stopPropagation();closeMenu(true);}};
@@ -147,7 +141,11 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
     const join=button(document,`Ruta ${index+1}`,()=>tap(index));join.className='spot seat-shared-join';inside.append(join);
     const amount=document.createElement('span');amount.className='seat-shared-amount';
     const box=document.createElement('span');box.className='seat-shared-number';box.textContent=String(index+1);
-    const state=document.createElement('span');state.className='seat-shared-state';join.replaceChildren(amount,box,state);
+    const state=document.createElement('span');state.className='seat-shared-state';
+    // The outcome on the felt: a win's own stack beside the stake, and the side bets' small stacks below the marker.
+    const payout=document.createElement('span');payout.className='seat-shared-payout';payout.setAttribute('aria-hidden','true');
+    const sides=Object.fromEntries(['pp','tp'].map(field=>{const node=document.createElement('span');node.className=`seat-shared-side seat-shared-side-${field}`;node.dataset.field=field;node.setAttribute('aria-hidden','true');return[field,node];}));
+    join.replaceChildren(amount,payout,sides.pp,sides.tp,box,state);
     const bets=document.createElement('div');bets.className='seat-shared-bets';bets.hidden=true;bets.style.display='none';inside.append(bets);
     // The side bets sit in the dock as smaller targets; the main bet is the betting spot on the table.
     const fields=Object.fromEntries(Object.entries(SIDE_BETS).map(([field,{label}])=>{
@@ -155,7 +153,7 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
       control.className='seat-shared-bet seat-shared-bet-side seat-shared-bet-'+field;bets.append(control);return[field,control];
     }));
     const leaveSeat=button(document,'Släpp ruta',()=>actions?.dispatch('join',{seat:index}));leaveSeat.className='seat-shared-leave';leaveSeat.hidden=true;leaveSeat.style.display='none';inside.append(leaveSeat);
-    return {root,inside,join,amount,state,bets,fields,leaveSeat,stake:''};
+    return {root,inside,join,amount,payout,sides,state,bets,fields,leaveSeat,stake:'',payoutKey:'',sideKeys:{pp:'',tp:''}};
   });
   seatsHost.replaceChildren(...slots.map(slot=>slot.root));
   let docked=null;
@@ -170,12 +168,86 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
   }
   // A stake on the felt is a stack of the rack's chips (shared-room-layout.mjs chipStack) in the rack's colours
   // (styles.css .cN), the amount on the top chip. Rebuilt only when the stack changes, so a render keeps its nodes.
-  function paintStake(slot,amount,rack){
+  const chipLayers=(chips,text,className='seat-chip')=>{
+    const layers=chips.map((chip,layer)=>{const node=document.createElement('span');node.className=`${className} c${chip}`;node.style.setProperty('--layer',String(layer));return node;});
+    if(layers.length){const top=layers.at(-1);top.textContent=text;top.dataset.long=String(text.length>5);}
+    return layers;
+  };
+  // arriving: a chip is on its way from the rack (flyChip); the new top chip lands with it instead of before it.
+  function paintStake(slot,amount,rack,arriving=false){
     const chips=amount>0?chipStack(amount,rack):[],key=`${amount}:${chips.join()}`;
     if(key===slot.stake)return;slot.stake=key;
-    const layers=chips.map((chip,layer)=>{const node=document.createElement('span');node.className=`seat-chip c${chip}`;node.style.setProperty('--layer',String(layer));return node;});
-    if(layers.length){const top=layers.at(-1),text=number(amount);top.textContent=text;top.dataset.long=String(text.length>5);}
+    const layers=chipLayers(chips,number(amount));
+    if(arriving&&layers.length)layers.at(-1).classList?.add?.('seat-chip-landing');
     slot.amount.replaceChildren(...layers);
+  }
+  // A win's profit drops onto its own stack one chip at a time (styles.css .seat-chip-drop); a restored table shows it at rest.
+  function paintPayout(slot,verdict,rack,animate){
+    const stack=verdict?.outcome==='win'?payoutStack(verdict.stake,verdict.returned,rack):null;
+    const key=stack?`${stack.profit}:${stack.chips.join()}`:'';
+    if(key===slot.payoutKey)return;slot.payoutKey=key;
+    const layers=stack?chipLayers(stack.chips,'+'+number(stack.profit)):[];
+    if(animate)layers.forEach((node,i)=>{node.classList?.add?.('seat-chip-drop');node.style.setProperty('--drop-delay',`${i*90}ms`);});
+    slot.payout.replaceChildren(...layers);
+  }
+  // A side bet's small stack below the marker; a won one shows its profit, a lost one leaves the felt (styles.css).
+  function paintSide(slot,field,amount,result,rack){
+    const node=slot.sides[field],chips=amount>0?chipStack(amount,rack).slice(-3):[];
+    const outcome=result?.outcome??'',profit=result?Math.round((result.returned-result.stake)*100)/100:0;
+    const key=`${amount}:${chips.join()}:${outcome}:${profit}`;
+    if(key===slot.sideKeys[field])return;slot.sideKeys[field]=key;
+    node.dataset.outcome=outcome;node.hidden=!amount;
+    node.replaceChildren(...chipLayers(chips,outcome==='win'?'+'+number(profit):number(amount),'seat-chip seat-chip-side'));
+  }
+  // Chips move between the rack and the felt (Jakob 7 Nov 2026): a bet flies from the chosen chip to its box, Ångra and
+  // Rensa send it back. Only the own boxes' chips fly, and not at all with reduced motion; the stack itself is the
+  // server's, the flight is decoration.
+  const reducedMotion=()=>Boolean(view?.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+  function flyChip(from,to,chip){
+    if(reducedMotion()||typeof document.body?.append!=='function')return false;
+    const a=rect(from),b=rect(to);if(!a?.width||!b?.width)return false;
+    const node=document.createElement('span');node.className=`seat-chip-fly c${chip}`;node.setAttribute('aria-hidden','true');
+    const x=a.left+a.width/2,y=a.top+a.height/2,dx=b.left+b.width/2-x,dy=b.top+b.height/2-y;
+    node.style.setProperty('left',`${x}px`);node.style.setProperty('top',`${y}px`);document.body.append(node);
+    const run=typeof node.animate==='function'?node.animate([{transform:'translate(-50%,-50%) scale(1)'},{transform:`translate(calc(-50% + ${dx}px),calc(-50% + ${dy}px)) scale(.72)`}],
+      {duration:380,easing:'cubic-bezier(.2,.75,.3,1)'}):null;
+    if(!run){node.remove();return false;}
+    run.onfinish=run.oncancel=()=>node.remove();return true;
+  }
+  const rackChip=chip=>[...(chipHost.children??[])].find(node=>Number(node.dataset?.value)===chip)??chipHost;
+  // The last stakes this view drew, per box and field, within one betting window.
+  let drawnStakes=null;
+  function flights(s,chip){
+    const own=s.phase==='bets'?s.me.seats:[],next={windowId:s.windowId,bets:s.bets.map(bet=>({...bet}))},previous=drawnStakes;drawnStakes=next;
+    const moves=new Map();
+    if(!previous||previous.windowId!==s.windowId)return moves;
+    for(const i of own)for(const field of ['main','pp','tp']){const delta=s.bets[i][field]-(previous.bets[i]?.[field]??0);if(delta)moves.set(`${i}:${field}`,delta);}
+    return moves;
+  }
+  // The result per round: what has been shown stays shown (a side bet's cards do not leave the felt when the next plan
+  // starts), and only a result that appears while the table is watched animates.
+  let resultRound=null;const resultsShown=new Set();
+  function resultsFor(s,serverNow){
+    if(resultRound!==s.roundId){resultRound=s.roundId;resultsShown.clear();}
+    const main=new Map(),side=new Map();if(!s.roundId||!s.round)return {main,side};
+    if(outcomeShown(s,serverNow)){const fresh=serverNow-(s.plan?.endAt??0)<4000;
+      for(const row of boxOutcomes(s.round)){const key=`main:${row.box}`,animate=fresh&&!resultsShown.has(key);resultsShown.add(key);main.set(row.box,{...row,animate});}}
+    const open=sideShown(s,serverNow);
+    for(const row of sideOutcomes(s.round)){const key=`${row.field}:${row.box}`;if(open(row))resultsShown.add(key);if(resultsShown.has(key))side.set(key,row);}
+    return {main,side};
+  }
+  // Bottom field (Jakob 7 Nov 2026): docked at the screen's lower edge, the scene above it, so the controls never cover the
+  // rail (styles.css --shared-dock-h). The field keeps the tallest height seen at this window size, so the scene does not
+  // move between phases; a resize measures anew. The presentation lays the table out again on the resize event.
+  let dockSize='',dockMax=0;
+  function dockField(){
+    const root=document.documentElement;if(!root?.style||!hud||closed)return;
+    const size=`${Math.round(view?.innerWidth??0)}x${Math.round(view?.innerHeight??0)}`;
+    // A new size measures the field's own height again, without the old reservation as its floor.
+    if(size!==dockSize){dockSize=size;dockMax=0;root.style.removeProperty?.('--shared-dock-h');}
+    const box=rect(hud);if(!box?.height||box.height<=dockMax+.5)return;
+    dockMax=Math.ceil(box.height);root.style.setProperty('--shared-dock-h',`${dockMax}px`);
+    if(typeof view?.dispatchEvent==='function'&&typeof view.Event==='function')view.dispatchEvent(new view.Event('resize'));
   }
   // Keyboard focus survives the table's own changes. A restore disables every control for a moment (the binding is
   // checked again), a round hides the bets and a phone's dock moves its buttons: Chrome then drops focus to the page.
@@ -214,7 +286,7 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
   const overlap=(a,b)=>Math.min(a.right,b.right)-Math.max(a.left,b.left)>1&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1;
   // Settle the dock before presentation measures the reserved control area.
   function arrange(){
-    const s=model.snapshot,phone=compact(),visible=phone?seatWindow(s,model.focusSeat).boxes:slots.map((_,i)=>i);
+    const s=model.snapshot,phone=compact(),visible=[...SEAT_BOXES];
     const primary=s.phase==='bets'?bettingSeat(s,model.betSeat):primarySeat(s,s.round?.hands?.[s.round.active]?.box,visible);
     dockSeat(s.phase==='bets'&&primary!==null?primary:null);
     return {s,phone,visible,primary};
@@ -232,6 +304,7 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
   }
   function onScreen(){
     if(closed||!model?.snapshot)return;
+    dockField();
     atRest(()=>{fitScreen();});
   }
   function fitScreen(){
@@ -378,12 +451,10 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
       const betCurrency=s.phase==='settled'?s.me.lastSettlement?.currency:s.me.currency;
       $(document,'total-bet').textContent=money(s.me.seats.reduce((sum,i)=>sum+s.bets[i].main+s.bets[i].pp+s.bets[i].tp,0),betCurrency);
       $(document,'last-win').textContent=s.me.lastSettlement?money(s.me.lastSettlement.returned,s.me.lastSettlement.currency):'–';
-      $(document,'banner').textContent=value.notice||(s.me.pausedUntil>(value.serverNow??s.serverNow)?'Pausen är aktiv':leavingRound?LEAVING_TEXT:s.phase==='bets'?(s.me.active?'Välj ruta, lägg insats':'Tryck på en ruta på bordet för att ta plats'):s.phase==='settled'?'Rundan är avslutad':can.act.length?'Din tur':'Rundan pågår');
+      $(document,'banner').textContent=value.notice||(s.me.pausedUntil>(value.serverNow??s.serverNow)?'Pausen är aktiv':leavingRound?LEAVING_TEXT:s.phase==='bets'?(s.me.active?'Tryck på en ruta, lägg marker':'Tryck på en ruta för att ta plats'):s.phase==='settled'?'Rundan är avslutad':can.act.length?'Din tur':'Rundan pågår');
       // A narrow phone clamps the status line to two lines (styles.css); its full text stays in the title.
       $(document,'banner').title=$(document,'banner').textContent;
       const selected=bettingSeat(s,value.betSeat);
-      picker.replaceChildren(...['Välj ruta',...s.owners.map((owner,i)=>`Ruta ${i+1} · ${['main','pp','tp'].some(field=>s.bets[i][field]>0)?owner===s.me.id?'din':'upptagen':s.phase==='bets'?'ledig':'utan insats'}`)].map((text,i)=>{const option=document.createElement('option');option.textContent=text;option.value=i===0?'':String(i-1);option.disabled=i>0&&!availableBettingSeat(s,i-1);return option;}));
-      picker.value=selected===null?'':String(selected);picker.disabled=s.me.active?s.phase!=='bets':!can.join;focus.value=String(seatWindow(s,value.focusSeat).start);
       const key=JSON.stringify([s.me.currency,s.settings.chips]);
       // K6: a viewer without a seat at a full table waits for one (shared-room-waiting.mjs renews the wait). The
       // status line's title follows its final text.
@@ -398,26 +469,43 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
       const betting=s.phase==='bets';
       // The chips and table buttons belong to the betting window, as on the native table (body.in-round).
       scene.dataset.sharedPhase=s.phase;
+      const results=resultsFor(s,serverNow??s.serverNow),moves=flights(s,value.chip);
+      const OUTCOME_TEXT={win:'Vinst',push:'Lika',lose:'Förlust'};
       for(const [i,slot] of slots.entries()){
         const own=s.owners[i]===s.me.id,occupied=Boolean(s.owners[i])&&!availableBettingSeat(s,i),freeBet=claimsByBet(i);
         slot.root.classList.toggle('active',own);slot.root.classList.toggle('occupied',occupied);
         // Selection and a pending join are view state only. The chip amount and
         // ownership always remain those of the last authoritative snapshot.
         const pending=joining===i&&value.busy&&!s.me.active;
-        const state=pending?'Väntar':i===chosen?'Vald':own?'Din':occupied?'Upptagen':betting?'Ledig':'Stängd';
+        const verdict=results.main.get(i);
+        const state=pending?'Väntar':verdict?OUTCOME_TEXT[verdict.outcome]:i===chosen?'Vald':own?'Din':occupied?'Upptagen':betting?'Ledig':'Stängd';
         // G7: the chosen box's betting spot places the chip; every other spot chooses a box.
         const placing=betsHere(i);
         slot.root.classList.toggle('pending',pending);slot.root.classList.toggle('staked',s.bets[i].main>0);slot.root.classList.toggle('placing',placing);
         // Outside the betting window a box without a stake has nothing to choose; its spot leaves the felt (styles.css).
         slot.root.classList.toggle('seat-shared-closed',!betting&&!['main','pp','tp'].some(field=>s.bets[i][field]>0));
-        paintStake(slot,s.bets[i].main,s.settings.chips);
+        // The stake, then the outcome: a win keeps it and adds its profit's stack, a loss goes to the dealer, a push stays.
+        const mainMove=moves.get(`${i}:main`)??0;
+        paintStake(slot,s.bets[i].main,s.settings.chips,mainMove>0&&!reducedMotion());
+        paintPayout(slot,verdict,s.settings.chips,verdict?.animate===true&&!reducedMotion());
+        slot.root.dataset.outcome=verdict?.outcome??'';
+        slot.root.classList.toggle('seat-shared-lost',verdict?.outcome==='lose');
+        slot.root.classList.toggle('seat-shared-still',verdict?.animate===false);
+        for(const field of ['pp','tp'])paintSide(slot,field,s.bets[i][field],results.side.get(`${field}:${i}`),s.settings.chips);
+        slot.root.classList.toggle('seat-shared-sided',s.bets[i].pp>0||s.bets[i].tp>0);
+        // A bet flies from the rack to the box; Ångra and Rensa send it back.
+        for(const field of ['main','pp','tp']){const delta=moves.get(`${i}:${field}`);if(!delta)continue;
+          const spot=field==='main'?slot.amount:slot.sides[field],chip=delta>0?value.chip:chipStack(-delta,s.settings.chips).at(-1)??value.chip;
+          if(delta>0)flyChip(rackChip(chip),spot,chip);else flyChip(spot,rackChip(chip),chip);}
         const take=!s.me.active&&betting&&availableBettingSeat(s,i)&&can.join&&!pending;
         // Local selection never writes ownership or money, even while a command is pending.
         const choosable=own||availableBettingSeat(s,i)&&(freeBet||can.join);
         slot.state.textContent=state;
         const label=placing?`Satsningsruta ${i+1}, huvudinsats, ${money(s.bets[i].main,betCurrency)}`:take?`Ta plats vid satsningsruta ${i+1}`:own?`Välj satsningsruta ${i+1}, din ruta`:occupied?`Satsningsruta ${i+1} upptagen`:betting?`Välj satsningsruta ${i+1}`:`Satsningsruta ${i+1}, ingen insats`;
         slot.join.setAttribute('aria-label',label);slot.join.title=placing?`Lägg ${money(value.chip,s.me.currency)} här`:take?'Ta plats vid bordet':own||occupied?`Ruta ${i+1} · ${own?'Din insats':'Annans insats'} ${money(s.bets[i].main,betCurrency)}`:betting?'Välj rutan och lägg sedan marker här':'Insatser är stängda för den här rundan.';
-        slot.join.setAttribute('aria-description',`${state} · huvudinsats ${money(s.bets[i].main,betCurrency)}`);slot.join.setAttribute('aria-busy',String(pending));
+        const won=verdict?.outcome==='win'?` · tillbaka ${money(verdict.returned,betCurrency)}`:'';
+        const sideText=['pp','tp'].map(field=>{const row=results.side.get(`${field}:${i}`);return row?` · ${SIDE_BETS[field].label} ${row.outcome==='win'?`tillbaka ${money(row.returned,betCurrency)}`:'förlorad'}`:'';}).join('');
+        slot.join.setAttribute('aria-description',`${state} · huvudinsats ${money(s.bets[i].main,betCurrency)}${won}${sideText}`);slot.join.setAttribute('aria-busy',String(pending));
         slot.join.disabled=placing?!can.bet:!choosable;slot.join.setAttribute('aria-disabled',String(!placing&&i===chosen));
         slot.join.setAttribute('aria-pressed',String(i===chosen));
         slot.leaveSeat.hidden=!own||!betting;slot.leaveSeat.style.display=own&&betting?'':'none';slot.leaveSeat.disabled=!can.join;slot.leaveSeat.setAttribute('aria-label',`Släpp satsningsruta ${i+1}`);
@@ -440,6 +528,6 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
       onScreen();if(typeof view?.requestAnimationFrame==='function')remeasure();keepFocusSoon();
     },
     get snapshot(){return model?.snapshot;},
-    close(){if(closed)return;closeAsk();closed=true;cleanups.forEach(fn=>fn());actions=null;},
+    close(){if(closed)return;closeAsk();closed=true;cleanups.forEach(fn=>fn());actions=null;document.documentElement?.style?.removeProperty?.('--shared-dock-h');},
   });
 }

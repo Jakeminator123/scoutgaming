@@ -921,12 +921,12 @@
         },
         {
           "id":"api-classify","source":"api","target":"registry","kind":"Anrop","label":"CAS och arkivflagga",
-          "explanation":"API:t kontrollerar origin, förnyad behörighet och referenser. För retainedposter får bara arkivflaggan ändras; grundidentiteten valideras av repositoryt.","conditional":true,
-          "evidence":[{"path":"apps/studio/lib/studio-media-api.mjs","match":"await repository.classifyMedia(body.id,{sha256:body.sha256,expectedRevision:current.revision,metadata:body.archived||current.retainedBank?metadata:writeMetadata(metadata),actor});"}]
+          "explanation":"API:t kontrollerar origin, förnyad behörighet och referenser. Arkivering ändrar bara arkivflaggan; övrig klassificering valideras av repositoryt.","conditional":true,
+          "evidence":[{"path":"apps/studio/lib/studio-media-api.mjs","match":"await repository.classifyMedia(body.id,{sha256:body.sha256,expectedRevision:current.revision,metadata:body.archived?metadata:writeMetadata(metadata),actor});"}]
         },
         {
           "id":"dealer-cascade","source":"dealer","target":"registry","kind":"Anrop","label":"Dokument + medier i samma transaktion",
-          "explanation":"Arkivering flyttar dealerns bindningar och Astrids globala legacy-grundloop. Tidigare aktiva medier återställs tillsammans; tal och spelbord öppnas inte automatiskt.","conditional":true,
+          "explanation":"Arkivering flyttar dealerns bindningar och dealerns projektgemensamma grundloop. Tidigare aktiva medier återställs tillsammans; tal och spelbord öppnas inte automatiskt.","conditional":true,
           "evidence":[{"path":"apps/studio/lib/dealers/dealer-lifecycle.mjs","match":"for(const row of owned)if(activeIds.has(row.id))await repository.classifyMedia(row.id,{sha256:row.sha256,expectedRevision:row.revision,metadata:{...row.classification,archived:body.archived},actor});"}]
         },
         {

@@ -67,6 +67,6 @@ export function describeClipFit(video, { isBase = false } = {}) {
 
 /** The dealer's eligible clips whose fit is missing or stale, in registry order. */
 export function clipsNeedingFit(videos, dealerId) {
-  return (videos ?? []).filter(video => video?.classification?.dealerId === dealerId && !video.classification.archived && !video.deletion && !video.retainedBank && !video.familyId
+  return (videos ?? []).filter(video => video?.classification?.dealerId === dealerId && !video.classification.archived && !video.deletion && !video.familyId
     && ['missing', 'stale'].includes(describeClipFit(video).state));
 }

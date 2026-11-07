@@ -1,25 +1,23 @@
-// Pure layout rules of the shared table: which seats a phone shows, which own seat carries the full
-// bet controls, where a seat sits without Admin geometry, and the name of the room's stake profile.
+// Pure layout rules of the shared table: which own seat carries the full bet controls, where a seat sits
+// without Admin geometry, and the name of the room's stake profile. Every format shows all seven boxes
+// (Bordsstandarden, packages/presentation/contracts/table-standard.mjs); a phone only makes them smaller.
 // Nothing here reads or writes game state; every input is the server's snapshot or the dealer's film.
 import { calibration } from '../../../packages/presentation/contracts/calibration.mjs';
 import { ROOM_LIMIT_PRESETS } from '../../../packages/presentation/contracts/room-game-config.mjs';
 import { cardViewDepth } from '../../../packages/presentation/contracts/card-view.mjs';
+import { BLACKJACK_SEATS } from '../../../packages/presentation/contracts/composition-settings.mjs';
 
-export const SEAT_COUNT = 7, WINDOW_SIZE = 3;
+export const SEAT_COUNT = BLACKJACK_SEATS;
+/** The boxes every format shows: all seven. */
+export const SEAT_BOXES = Object.freeze(Array.from({ length: SEAT_COUNT }, (_, box) => box));
 // The seat circle ("Du" or the seat number) is 44 px tall at every scale (styles.css .seat-shared-join),
 // so its place below the box's hand total is measured from its fixed half height.
 export const SEAT_HALF_PX = 22;
+// A phone's seven touch targets keep 44 px each: the side margin gives way first (12 px, down to 6 px at 320 px wide).
+export function rowMargin(width, count = SEAT_COUNT) { return Math.max(0, Math.min(12, (width - count * 2 * SEAT_HALF_PX) / 2)); }
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const seat = value => Number.isInteger(value) && value >= 0 && value < SEAT_COUNT;
 
-// A phone shows three boxes around the active hand, else the chosen seat, else the player's first seat.
-export function seatWindow(snapshot, focusSeat) {
-  const active = snapshot?.round?.hands?.[snapshot.round.active]?.box;
-  const centre = seat(active) ? active : seat(focusSeat) ? focusSeat : snapshot?.me?.seats?.[0] ?? 3;
-  const start = clamp(centre - 1, 0, SEAT_COUNT - WINDOW_SIZE);
-  return { centre, start, boxes: Array.from({ length: WINDOW_SIZE }, (_, i) => start + i) };
-}
-export const windowLabel = start => `Bordsvy ${start + 1}–${start + WINDOW_SIZE}`;
 // G6: a leaving player's hands stand on the server; the status line and a LEAVING refusal say so.
 export const LEAVING_TEXT = 'Dina händer står; du lämnar efter rundan.';
 
@@ -39,7 +37,7 @@ export function bettingSeat(snapshot, selected) {
 }
 
 // The own seat whose Par, 21+3 and Lämna show: the chosen one, else the first one on screen, else the first.
-// Other own seats keep their main bet (desktop) or their marker (phone).
+// Other own seats keep their main bet.
 export function primarySeat(snapshot, focusSeat, visible = null) {
   const own = snapshot?.me?.seats ?? [];
   if (own.includes(focusSeat)) return focusSeat;
@@ -50,8 +48,8 @@ export function primarySeat(snapshot, focusSeat, visible = null) {
 // the place where the dealer's film lays each card. A dealer without a profile keeps the calibrated row.
 // The seat's circle sits just below its landed card and hand total, as under-cards bets do on a table
 // (game-overlay-layout.mjs betGap), so it never covers the player's own cards.
-// A phone's three boxes are narrower on the film than one touch target, so they spread over the width with
-// their cards, as on a composition plane without table geometry (game-overlay-layout.mjs, compact).
+// On a phone the seven boxes spread over the width with their cards, as on a composition plane without table
+// geometry (game-overlay-layout.mjs, compact), so each keeps its touch target.
 export function fallbackSeatLayout({ width, height, boxes, filmedProfile = null, compact = false }) {
   const positions = filmedProfile?.positions ?? calibration.positions;
   const scale = Math.min(width / 1080, height / 1920), x = (width - 1080 * scale) / 2, y = (height - 1920 * scale) / 2;
@@ -61,7 +59,8 @@ export function fallbackSeatLayout({ width, height, boxes, filmedProfile = null,
   const seats = boxes.map(box => ({ box, x: x + positions[String(box + 1)].cx * scale, y: y + positions[String(box + 1)].cy * scale + below }));
   const offsets = {};
   if (compact && seats.length > 1) {
-    const left = 12 + Math.max(49, 144 * scale), right = width - 12 - Math.max(49, 90 * scale);
+    // Each touch target takes the row's share of the width, at least 44 px (game-overlay-layout.mjs MIN_TOUCH_PX).
+    const edge = rowMargin(width, seats.length), half = Math.max(22, Math.min(49, (width - 2 * edge) / seats.length / 2)), left = edge + half, right = width - edge - half;
     seats.forEach((seat, i) => { seat.x = left + (right - left) * i / (seats.length - 1); offsets[String(seat.box + 1)] = (seat.x - x) / scale - positions[String(seat.box + 1)].cx; });
   }
   return { x, y, scale, positions, offsets, cardView: 'table', followCards: true, boxes, source: filmedProfile ? 'filmed-profile' : 'calibration',
@@ -91,6 +90,71 @@ export function chipStack(amount, rack) {
   }
   if (!chips.length && values.length && amount > 0) chips.push(values.at(-1));
   return chips.slice(-STACK_LAYERS);
+}
+
+// The outcome on the felt (Kevin's table-boxes.js payoutStack, written for the rack): a win's profit is a stack of its
+// own beside the stake, in the stake's denomination (the smallest chip of the stake's stack), so a 3:2 blackjack on two
+// 25s pays 25s and the half that does not fill one comes from the rack below it. At most PAYOUT_LAYERS show; the amount
+// stands on the top chip. The server's `returned` is the only input: nothing here computes a payout.
+export const PAYOUT_LAYERS = 8;
+export function payoutStack(stake, returned, rack) {
+  const profit = Math.round((returned - stake) * 100) / 100;
+  if (!(stake > 0) || !(profit > 0)) return null;
+  const unit = Math.min(...chipStack(stake, rack));
+  if (!(unit > 0)) return null;
+  const whole = Math.floor(profit / unit + 1e-9), rest = Math.round((profit - whole * unit) * 100) / 100;
+  const chips = [...Array(Math.min(whole, PAYOUT_LAYERS)).fill(unit), ...(rest > 0 ? chipStack(rest, rack) : [])];
+  return { profit, unit, chips: chips.slice(-PAYOUT_LAYERS) };
+}
+
+// One verdict per box from the server's settled hands (Kevin's win-feedback.js mainResults): what the box staked on its
+// main bet, split hands summed, and what came back. Insurance is a separate bet and stays out. A box without a main
+// stake has no verdict.
+// A hand's `result` also carries a taken insurance's return (round.mjs settle: three times the insurance when the dealer
+// has blackjack), so that part is set aside: the stack shows the main bet only.
+const TEN = new Set(['10', 'J', 'Q', 'K']);
+const dealerBlackjack = dealer => Array.isArray(dealer) && dealer.length === 2 && dealer.some(card => card?.r === 'A') && dealer.some(card => TEN.has(card?.r));
+export function boxOutcomes(round) {
+  const by = new Map(), blackjack = dealerBlackjack(round?.dealer);
+  for (const hand of round?.hands ?? []) {
+    if (!seat(hand?.box) || !Number.isFinite(hand.stake)) continue;
+    const row = by.get(hand.box) ?? { box: hand.box, stake: 0, returned: 0 };
+    const insurance = blackjack && hand.insured > 0 ? hand.insured * 3 : 0;
+    row.stake += hand.stake; row.returned += Number.isFinite(hand.result) ? Math.max(0, hand.result - insurance) : 0; by.set(hand.box, row);
+  }
+  return [...by.values()].filter(row => row.stake > 0).sort((a, b) => a.box - b.box)
+    .map(row => ({ ...row, outcome: row.returned > row.stake ? 'win' : row.returned === row.stake ? 'push' : 'lose' }));
+}
+
+// The side bets' results ride the box's first hand (round.mjs sideResults): stake, returned and the shoe draws the
+// result was read from. Each is shown once all its cards are (Kevin's win-feedback.js visibleSideResults).
+export function sideOutcomes(round) {
+  const rows = [];
+  for (const hand of round?.hands ?? []) {
+    if (!seat(hand?.box) || hand.splitFrom != null) continue;
+    for (const field of ['pp', 'tp']) {
+      const result = hand.sideResults?.[field];
+      if (!result || !(result.stake > 0) || !Number.isFinite(result.returned)) continue;
+      rows.push({ box: hand.box, field, stake: result.stake, returned: result.returned, draws: Array.isArray(result.draws) ? [...result.draws] : [],
+        outcome: result.returned > result.stake ? 'win' : result.returned === result.stake ? 'push' : 'lose' });
+    }
+  }
+  return rows;
+}
+
+// When the felt may show a result: the main bet once the round is settled and its last plan is over on the table clock
+// (every dealer card is on the felt by then, R2a), a side bet once the cards it was read from show. The server's clock
+// decides; a plan still playing keeps the result back, so the felt never tells what the film has not dealt yet.
+export function outcomeShown(snapshot, serverNow) {
+  return Boolean(snapshot?.phase === 'settled' && Number.isFinite(serverNow) && serverNow >= (snapshot.plan?.endAt ?? 0));
+}
+export function sideShown(snapshot, serverNow, visibleDraws = null) {
+  if (!snapshot || !Number.isFinite(serverNow)) return () => false;
+  if (visibleDraws) return row => row.draws.length > 0 && row.draws.every(draw => visibleDraws.has(draw));
+  // Without the card cursor: the round's open plan has dealt all its cards by its turnAt (endAt when it has none).
+  const plan = snapshot.plan, due = plan ? plan.turnAt ?? plan.endAt ?? 0 : 0;
+  const open = snapshot.phase === 'settled' || snapshot.phase === 'round' && serverNow >= due;
+  return () => open;
 }
 
 // The heading names the room's stake profile (Admin: Casual, Privé, High): its `limitPreset` when the snapshot

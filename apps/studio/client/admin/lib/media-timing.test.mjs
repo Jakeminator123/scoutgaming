@@ -18,7 +18,7 @@ function fakeFetch(answer){
 const ok=({body})=>reply(200,{media:{id:body.id,revision:'next-'+body.id,mediaTiming:{schemaVersion:1,mediaId:body.id}}});
 
 test('only the dealer\'s own unmeasured MP4 clips with a revision are counted',()=>{
-  const inventory={videos:[clip('a'),clip('b',{mediaTiming:{schemaVersion:1}}),clip('c',{retainedBank:true}),clip('d',{contentType:'video/webm'}),
+  const inventory={videos:[clip('a'),clip('b',{mediaTiming:{schemaVersion:1}}),clip('d',{contentType:'video/webm'}),
     clip('e',{classification:{dealerId:'paow',archived:true}}),clip('f',{revision:undefined}),clip('g',{classification:{dealerId:'dragan'}}),clip('h',{deletion:{state:'pending'}}),clip('i')]};
   assert.deepEqual(timing.unmeasuredClips(inventory,'paow').map(row=>row.id),['a','i']);
   assert.equal(timing.unmeasuredClips({videos:[]},'paow').length,0);

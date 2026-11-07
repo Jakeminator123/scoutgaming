@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { BLACKJACK_SEATS, LEGACY_MOBILE_BOXES, defaultBlackjackTableGeometry } from '../packages/presentation/contracts/composition-settings.mjs';
 
 // A reading check of the UI rules in docs/design/README.md (Johns rules R1-R10 and the game view's
 // G1-G9). It warns with file:line and never fails: the rules are design guidance, not locks
@@ -26,8 +27,8 @@ export const UI_RULES = Object.freeze([
     reads: '"kommer snart", "kommer senare" och "inte ansluten ännu" i text utanför kommentarer.' },
   { id: 'R4', rule: 'Sidomeny i högst fem grupper.',
     reads: 'adminNavigationGroups i packages/navigation/admin-navigation.mjs: fler än fem grupper eller en grupp utan länkar.' },
-  { id: 'G1', rule: 'Stående telefon visar exakt tre platser runt aktiv hand, vald plats eller egen första plats.',
-    reads: 'seatWindow i services/game/public/shared-room-layout.mjs, körd med syntetiska ögonblicksbilder.' },
+  { id: 'G1', rule: 'Stående telefon visar alla sju platser, var och en med minst 44 px tryckyta.',
+    reads: 'layoutGameOverlay i packages/presentation/runtime/game-overlay-layout.mjs, körd på stående telefonbredder med ett bord på sju och ett sparat på tre mobilplatser.' },
   { id: 'G6', rule: 'En spelare som lämnar får inga Hit/Stand- eller försäkringsknappar.',
     reads: 'raderna i available() (services/game/public/shared-room-controller.mjs) som sätter result.act och result.insurance: villkor på leaving.' },
 ]);
@@ -43,7 +44,7 @@ export const R2_TARGETS = Object.freeze([
   { file: 'apps/studio/client/admin/app/studio.css', selectors: ['.studio-portal-bar nav a'] },
 ]);
 const NAVIGATION = 'packages/navigation/admin-navigation.mjs';
-const LAYOUT = 'services/game/public/shared-room-layout.mjs';
+const LAYOUT = 'packages/presentation/runtime/game-overlay-layout.mjs';
 const CONTROLLER = 'services/game/public/shared-room-controller.mjs';
 const MIN_TARGET_PX = 40;
 
@@ -405,26 +406,27 @@ export function navigationWarnings(file, source, groups) {
   return warnings;
 }
 
-// G1: run the phone's window rule on synthetic snapshots. Every result must be three consecutive
-// boxes inside the seven and contain its centre: the active hand, else the chosen seat, else the
-// player's first own seat.
-export function seatWindowWarnings(file, source, seatWindow) {
-  const line = Math.max(1, source.split('\n').findIndex(text => /\bfunction\s+seatWindow\b|\bseatWindow\s*=/.test(text)) + 1);
-  if (typeof seatWindow !== 'function') return [{ file, line, category: 'G1', detail: 'seatWindow saknas; mobilens treplatsfönster kan inte provas.' }];
-  const cases = [];
-  for (const active of [null, 0, 1, 2, 3, 4, 5, 6]) for (const focus of [undefined, -1, 0, 3, 6, 7]) for (const own of [[], [0], [6], [2, 5]]) {
-    const snapshot = { phase: active === null ? 'bets' : 'round', me: { id: 'p1', seats: own, active: true },
-      round: active === null ? null : { active: 0, hands: [{ box: active }] }, owners: Array(7).fill(null), bets: Array.from({ length: 7 }, () => ({ main: 0, pp: 0, tp: 0 })) };
-    const centre = active ?? (Number.isInteger(focus) && focus >= 0 && focus < 7 ? focus : own[0] ?? null);
-    cases.push({ snapshot, focus, centre, label: `aktiv hand ${active ?? '-'}, vald plats ${focus ?? '-'}, egna platser [${own.join(',')}]` });
-  }
-  for (const { snapshot, focus, centre, label } of cases) {
-    let boxes;
-    try { boxes = seatWindow(snapshot, focus)?.boxes; }
-    catch (error) { return [{ file, line, category: 'G1', detail: `seatWindow kastar för ${label}: ${error.message}` }]; }
-    const ok = Array.isArray(boxes) && boxes.length === 3 && boxes.every((box, index) => Number.isInteger(box) && box >= 0 && box < 7 && (index === 0 || box === boxes[index - 1] + 1))
-      && (centre === null || boxes.includes(centre));
-    if (!ok) return [{ file, line, category: 'G1', detail: `seatWindow ger ${JSON.stringify(boxes)} för ${label}; stående telefon ska visa exakt tre platser i rad runt aktiv hand, vald plats eller egen första plats.` }];
+// G1 (Bordsstandarden, Jakob 2026-11-07): run the real overlay layout on standing phones. A table with seven phone
+// seats and one saved with three (the old window, derived to seven) must both give all seven boxes in order, each touch
+// target at least 44 px from the next and inside the screen.
+export const G1_PHONE_WIDTHS = Object.freeze([360, 375, 390, 412, 430]);
+export function seatRowWarnings(file, source, layoutGameOverlay, minTouch = 44) {
+  const line = Math.max(1, source.split('\n').findIndex(text => /\bfunction\s+layoutGameOverlay\b|\blayoutGameOverlay\s*=/.test(text)) + 1);
+  if (typeof layoutGameOverlay !== 'function') return [{ file, line, category: 'G1', detail: 'layoutGameOverlay saknas; mobilens sju platser kan inte provas.' }];
+  const seven = defaultBlackjackTableGeometry('00000000-0000-4000-8000-000000000001');
+  const legacy = structuredClone(seven);
+  legacy.mobile.seats = LEGACY_MOBILE_BOXES.map(box => structuredClone(seven.mobile.seats[box]));
+  const boxes = Array.from({ length: BLACKJACK_SEATS }, (_, box) => box);
+  for (const [name, tableGeometry] of [['sju mobilplatser', seven], ['tre sparade mobilplatser', legacy]]) for (const width of G1_PHONE_WIDTHS) {
+    const label = `${name}, stående telefon ${width} px`, height = Math.round(width * 16 / 9);
+    let seats;
+    try {
+      seats = layoutGameOverlay({ tableGeometry, tableLayout: 'mobile', rect: { x: 0, y: height * .3, width, height: width * .6 } }, boxes,
+        { left: 12, right: width - 12, top: 80, bottom: height - 12 }, { compact: true })?.seats;
+    } catch (error) { return [{ file, line, category: 'G1', detail: `layoutGameOverlay kastar för ${label}: ${error.message}` }]; }
+    const ok = Array.isArray(seats) && seats.length === BLACKJACK_SEATS && seats.every((seat, index) => seat.box === index && Number.isFinite(seat.x)
+      && seat.x - minTouch / 2 >= 12 - 1e-6 && seat.x + minTouch / 2 <= width - 12 + 1e-6 && (index === 0 || seat.x - seats[index - 1].x >= minTouch - 1e-6));
+    if (!ok) return [{ file, line, category: 'G1', detail: `layoutGameOverlay ger ${JSON.stringify(seats?.map(seat => [seat.box, Math.round(seat.x)]))} för ${label}; stående telefon ska visa alla sju platser med minst ${minTouch} px tryckyta.` }];
   }
   return [];
 }
@@ -484,7 +486,7 @@ export async function checkUiRules({ root = resolve(fileURLToPath(new URL('..', 
     warnings.push(...(target.file.endsWith('.css') ? cssHeightWarnings(target.file, source, target.selectors ?? null) : kitHeightWarnings(target.file, source)));
   }
   const modules = [[NAVIGATION, 'R4', (source, module) => navigationWarnings(NAVIGATION, source, module.adminNavigationGroups)],
-    [LAYOUT, 'G1', (source, module) => seatWindowWarnings(LAYOUT, source, module.seatWindow)]];
+    [LAYOUT, 'G1', (source, module) => seatRowWarnings(LAYOUT, source, module.layoutGameOverlay, module.MIN_TOUCH_PX)]];
   for (const [file, category, inspect] of modules) {
     if (!tracked.has(file)) { warnings.push({ file, line: 1, category, detail: 'Filen finns inte längre; uppdatera kontrollens lista (tools/check-ui-rules.mjs).' }); continue; }
     let module;

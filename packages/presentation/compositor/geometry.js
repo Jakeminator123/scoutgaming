@@ -1,18 +1,42 @@
+// The scene's band: the 16:9 (computer) or 9:16 (phone) plane the table, dealer, details and cards stand in.
+export const sceneBand=layout=>layout==='mobile'?[1080,1920]:[1920,1080];
+// Scenram (scene-standard.mjs SCENE_STANDARD.frame): a 4:3 background has its own 16:9 band at its bottom and room above
+// it. scene.headroom (scene units, 0 without) puts that room above the band: dims grow upwards, and the band, with
+// every measured place in it, keeps its own coordinates shifted down by the headroom. Without headroom nothing changes.
+// This file has no imports (it is served beside the compositor); the 4:3 is the frame's 1920 × 1440, held equal by test.
+export const SCENE_FRAME_ASPECT=4/3;
+const headroomOf=scene=>Number.isFinite(scene?.headroom)&&scene.headroom>0?scene.headroom:0;
+/** True for a background of the frame's shape (4:3): its lower 16:9 is the band, the rest is room above the dealer. */
+export const framedBackground=asset=>Boolean(asset?.width>0&&asset?.height>0&&Math.abs(asset.width/asset.height-SCENE_FRAME_ASPECT)<.01);
+// A framed background's scale: its own 16:9 band (the full width, 9/16 of it high) covers the scene's band.
+const framedScale=(asset,layout)=>{const [bw,bh]=sceneBand(layout);return Math.max(bw/asset.width,bh/(asset.width*9/16));};
+/** Scene units above the band the background can fill in this layout: 0 unless it is framed (360 on a computer for 1920 × 1440). */
+export function backgroundHeadroom(asset,layout){
+  return framedBackground(asset)?framedScale(asset,layout)*(asset.height-asset.width*9/16):0;
+}
+/** The headroom a window of this size shows: the room above the band its height leaves, at most what the background has. */
+export function sceneHeadroom(layout,viewport,asset){
+  const room=backgroundHeadroom(asset,layout);
+  if(!room||!(viewport?.width>0&&viewport?.height>0))return 0;
+  const [bw,bh]=sceneBand(layout);
+  return Math.round(Math.min(room,Math.max(0,bw*viewport.height/viewport.width-bh)));
+}
 // One reference plane for dealer, cards and fitted layers in both renderers.
 export function stageGeometry(scene) {
-  const dims=scene.layout==='mobile'?[1080,1920]:[1920,1080],t=scene.stage[scene.layout];
-  const s=Math.min(dims[0]/1080,dims[1]/1920)*t.scale;
-  return {dims,s,x:(dims[0]-1080*s)/2+t.x*dims[0],y:(dims[1]-1920*s)/2+t.y*dims[1]};
+  const band=sceneBand(scene.layout),top=headroomOf(scene),dims=[band[0],band[1]+top],t=scene.stage[scene.layout];
+  const s=Math.min(band[0]/1080,band[1]/1920)*t.scale;
+  return {dims,s,x:(band[0]-1080*s)/2+t.x*band[0],y:top+(band[1]-1920*s)/2+t.y*band[1],band,top};
 }
 
 // Panorering (a background profile's experience.pan) is one camera over the whole scene: a look in [-1, 1] moves
-// the background, table, dealer and cards the same distance (sceneShift). The background alone is zoomed around the
-// stage centre, also at rest: its overscan is the room to look into, while the table keeps its margin and no rail is
-// cut at rest. The reference plane stays: the shift is painted on top of it. Like Palma Lounge's
+// the background, and the table, dealer and cards by the pan's depth of that distance (sceneShift; without depth as
+// far as the background, scene-standard.mjs depth 0.6 for new pans: 2.5D parallax). The background alone is zoomed
+// around the stage centre, also at rest: its overscan is the room to look into, while the table keeps its margin and no
+// rail is cut at rest. The reference plane stays: the shift is painted on top of it. Like Palma Lounge's
 // cameraTravel (lounge-view-geometry.ts) the zoomed picture moves at most as far as it still covers
 // the stage, less one percent, and at most the pan's share of the width (mobile shows the picture's sides)
 // and BACKGROUND_PAN_VERTICAL of the height. Zones and effects are painted into the background's own pixels,
-// so they follow it. This file has no imports: it is served beside the compositor.
+// so they follow it.
 export const BACKGROUND_PAN_VERTICAL=.055;
 export const clampLook=value=>Number.isFinite(value)?Math.max(-1,Math.min(1,value)):0;
 const zoomed=([x,y,width,height],dims,zoom)=>[dims[0]/2+(x-dims[0]/2)*zoom,dims[1]/2+(y-dims[1]/2)*zoom,width*zoom,height*zoom];
@@ -28,30 +52,41 @@ export function backgroundTravel(rect,dims,layout,pan) {
 /** view: {lookX, lookY, pan} or null. A look to the right (lookX > 0) moves the picture left. */
 export function backgroundRect(scene,asset,dims,view=scene.backgroundView) {
   const t=scene.backgroundTransform?.[scene.layout]||{scale:1,x:0,y:0};
-  const fit=scene.backgroundFit==='contain'?Math.min:Math.max;
-  const s=fit(dims[0]/asset.width,dims[1]/asset.height)*t.scale;
-  const width=asset.width*s,height=asset.height*s;
-  const rect=[(dims[0]-width)/2+t.x*dims[0],(dims[1]-height)/2+t.y*dims[1],width,height];
+  let rect;
+  if(framedBackground(asset)&&scene.backgroundFit!=='contain'){
+    // The background's own band (its bottom 16:9) centred on the scene's band, which stands at the bottom of dims.
+    const [,bh]=sceneBand(scene.layout),top=dims[1]-bh,k=framedScale(asset,scene.layout)*t.scale,width=asset.width*k,height=asset.height*k;
+    rect=[(dims[0]-width)/2+t.x*dims[0],top+bh/2-(asset.height-asset.width*9/32)*k+t.y*bh,width,height];
+  }else{
+    const fit=scene.backgroundFit==='contain'?Math.min:Math.max;
+    const s=fit(dims[0]/asset.width,dims[1]/asset.height)*t.scale;
+    const width=asset.width*s,height=asset.height*s;
+    rect=[(dims[0]-width)/2+t.x*dims[0],(dims[1]-height)/2+t.y*dims[1],width,height];
+  }
   if(!view?.pan?.enabled)return rect;
   const travel=backgroundTravel(rect,dims,scene.layout,view.pan),[x,y,w,h]=zoomed(rect,dims,view.pan.zoom);
   return [x-clampLook(view.lookX)*travel.x,y-clampLook(view.lookY)*travel.y,w,h];
 }
 
-// Jakob 6 Nov 2026: "allt ska ju med i draget, dealer och även bordet".
-/** [x, y] scene units the table, dealer and cards stand beside their reference plane for a view, as far as the background moves. */
+/** The share of the background's movement the table plane follows: the pan's depth, 1 without one. */
+export const panDepth=pan=>Number.isFinite(pan?.depth)?Math.max(0,Math.min(1,pan.depth)):1;
+// Jakob 6 Nov 2026: "allt ska ju med i draget, dealer och även bordet". Jakob 7 Nov 2026: bättre i 2.5D, so the table
+// plane follows by its depth (parallax against the background).
+/** [x, y] scene units the table, dealer and cards stand beside their reference plane for a view: the background's move times the depth. */
 export function sceneShift(scene,asset,dims,view=scene.backgroundView) {
   if(!view?.pan?.enabled||!asset)return [0,0];
-  const travel=backgroundTravel(backgroundRect(scene,asset,dims,null),dims,scene.layout,view.pan);
-  return [-clampLook(view.lookX)*travel.x||0,-clampLook(view.lookY)*travel.y||0];
+  const travel=backgroundTravel(backgroundRect(scene,asset,dims,null),dims,scene.layout,view.pan),depth=panDepth(view.pan);
+  return [-clampLook(view.lookX)*travel.x*depth||0,-clampLook(view.lookY)*travel.y*depth||0];
 }
 
 // Published compositions place the table independently of dealer framing.
-// Old preview scenes retain their existing reference-plane coordinates.
+// Old preview scenes retain their existing reference-plane coordinates. The placement is in the band; with headroom
+// (geometry.top) the band stands lower in dims.
 export function tableRect(scene, asset, geometry) {
   const {dims, x, y, s} = geometry, t = scene.tablePlacement;
   if (t) {
-    const width = t.width * dims[0];
-    return [(dims[0] - width) / 2 + t.x * dims[0], t.y * dims[1], width, width * asset.height / asset.width];
+    const width = t.width * dims[0], top = geometry.top ?? 0, height = geometry.band?.[1] ?? dims[1];
+    return [(dims[0] - width) / 2 + t.x * dims[0], top + t.y * height, width, width * asset.height / asset.width];
   }
   const transform = scene.tableTransform, width = transform.width * 1080 * s;
   return [x + transform.x * 1080 * s, y + transform.y * 1920 * s, width, width * asset.height / asset.width];

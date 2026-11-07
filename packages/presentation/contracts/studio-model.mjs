@@ -10,7 +10,7 @@ import { validateBackgroundPlayback, validateLayerPlayback } from './background-
 import {validateBackgroundExperience} from './background-experience.mjs';
 import seed from './policies/project.seed.json' with { type: 'json' };
 import contract from './policies/studio-contract.json' with { type: 'json' };
-import { createDefaultIdlePolicy, validateIdlePolicy, MAX_IDLE_VARIANTS } from '../runtime/idle-policy.mjs';
+import { validateIdlePolicy, MAX_IDLE_VARIANTS } from '../runtime/idle-policy.mjs';
 import { validateMediaPolicy } from '../runtime/media-family-policy.mjs';
 import { PROBE_MODELS, createDefaultProbePolicy, validateProbePolicy } from './probe-policy.mjs';
 import { dealerSetErrors } from './dealer-sets.mjs';
@@ -389,7 +389,7 @@ export function createEmptyProject() {
 // Historical demo/fixture profile. Production empty-state readers use createEmptyProject.
 export function createSeedProject() {
   return normalizeProject({ ...clone(seed), events:seedProjectEvents(), lines:clone(seed.lines.filter(line => !DEFERRED_SEED_EVENT_IDS.has(line.eventId))),
-    idlePolicy: createDefaultIdlePolicy(), probePolicy: createDefaultProbePolicy() });
+    probePolicy: createDefaultProbePolicy() });
 }
 
 // Adds one optional seed slot (and its standard line for every active dealer) to a
@@ -464,7 +464,7 @@ export function validateProject(project, { allowIncompatibleAnimations = false }
   }
   if (project.schemaVersion !== 1) error('schemaVersion', 'ska vara 1');
   if (Object.hasOwn(project, 'idlePolicy')) {
-    try { validateIdlePolicy(project.idlePolicy); if (project.idlePolicy.familyId !== 'astrid/idle.ready/ready') throw Error('idlePolicy tillhör Astrid; använd dealerIdlePolicies för andra dealers.'); }
+    try { validateIdlePolicy(project.idlePolicy); const owner = project.idlePolicy.familyId.split('/')[0]; if (!Array.isArray(project.dealers) || !project.dealers.some(dealer => dealer?.id === owner)) throw Error('idlePolicy tillhör ingen registrerad dealer.'); }
     catch (cause) { error('idlePolicy', cause instanceof Error ? cause.message : 'ogiltig policy'); }
   }
   id(project.revision, 'revision');
@@ -699,7 +699,7 @@ export function validateProject(project, { allowIncompatibleAnimations = false }
             lanes:entry.compositions??[]};
           if(entry.legacyClipPolicy!==undefined)validateRetiredClipPolicy(entry.legacyClipPolicy);
           if(entry.mediaPolicy!==undefined)validateMediaPolicy(entry.mediaPolicy,project.triggers.map(row=>row.id));
-          if(entry.globalIdlePolicy!==undefined){validateIdlePolicy(entry.globalIdlePolicy);if(entry.globalIdlePolicy.familyId!=='astrid/idle.ready/ready')throw Error();}
+          if(entry.globalIdlePolicy!==undefined){validateIdlePolicy(entry.globalIdlePolicy);if(entry.globalIdlePolicy.familyId!==`${dealerId}/idle.ready/ready`)throw Error();}
           delete restored.dealerTrash;
           restored.dealerIdlePolicies = [...(project.dealerIdlePolicies ?? []),...trash.filter(row=>row.idlePolicy!==null).map(row=>({dealerId:row.dealer.id,policy:row.idlePolicy}))];
           validateProject(restored, {allowIncompatibleAnimations});

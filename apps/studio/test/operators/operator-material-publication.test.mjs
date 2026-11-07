@@ -7,6 +7,7 @@ import { mergeOperatorMaterials, withoutOperatorMaterials, MAX_LANE_LAYER_CHOICE
 import { operatorTableBinding, operatorTableFits, mergeOperatorMaterialsForPublication, presentationFits,
   operatorMaterialFingerprint } from '../../lib/operator-material-publication.mjs';
 import { filmedProfileFor } from '../../../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';
+import { STANDARD_FILM_BANK_ID, registeredFilmedProfile, registeredFilmedProfileById } from '../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 import { studioCopyProfile } from '../../../../test/fixtures/native-room-game-material.mjs';
 
 // Bolagets eget material at publication, as pure data: which lanes receive a
@@ -105,28 +106,30 @@ test('the package limits hold: 32 choices per lane, 128 files and the branding s
   assert.equal(mergeOperatorMaterials({ presentation: presentation(), materials: rows, rooms, tableFits: fits, fits: candidate => candidate.assets.length <= 1 + budget }).changed, false);
 });
 test('the server binds a table graphic to the filmed landing template of its lane, dealer and placement', () => {
-  const paow = { id: 'paow-lane', dealers: ['paow'], composition: defaultCompositionSettings() };
-  const binding = operatorTableBinding('paow', paow);
+  // A dealer with the standard bank's landings (a studio copy or an inheriting dealer), beside Dragan's own.
+  const standard = registeredFilmedProfileById(STANDARD_FILM_BANK_ID), profileFor = id => id === 'jakob-2' ? standard : registeredFilmedProfile(id);
+  const lane = { id: 'standard-lane', dealers: ['jakob-2'], composition: defaultCompositionSettings() };
+  const binding = operatorTableBinding('jakob-2', lane, { profileFor });
   assert.deepEqual(Object.keys(binding).sort(), ['dealerId', 'laneId', 'profileId', 'templateSha256']);
   assert.equal(binding.profileId, 'kevin-paow-c7138759'); assert.match(binding.templateSha256, /^[a-f0-9]{64}$/);
-  assert.equal(operatorTableBinding('astrid', paow), null, 'no filmed profile, no table graphic');
+  assert.equal(operatorTableBinding('astrid', lane, { profileFor }), null, 'no filmed profile, no table graphic');
   const row = { tableBinding: binding };
-  assert.deepEqual(operatorTableFits(row, paow), { ok: true });
-  const gameUi = structuredClone(paow); gameUi.composition.tableFront = true;
-  assert.deepEqual(operatorTableFits(row, gameUi), { ok: true }, 'only dealer and table placement matter');
-  const moved = structuredClone(paow); moved.composition.desktop.table.x = .05; moved.composition.mobile.table.x = .05;
-  assert.deepEqual(operatorTableFits(row, moved), { ok: false, reason: 'placement' }, 'phone and desktop no longer share one template');
-  assert.deepEqual(operatorTableFits({ tableBinding: { ...binding, templateSha256: '0'.repeat(64) } }, paow), { ok: false, reason: 'placement' });
-  assert.deepEqual(operatorTableFits(row, { ...paow, id: 'other-lane' }), { ok: false, reason: 'lane' });
-  assert.deepEqual(operatorTableFits(row, { ...paow, dealers: ['dragan'] }), { ok: false, reason: 'dealer' });
-  // Kevin's PAOW and Dragan land on the same boxes; a dealer without landings does not.
-  assert.deepEqual(operatorTableFits(row, { ...paow, dealers: ['paow', 'dragan'] }), { ok: true });
-  assert.deepEqual(operatorTableFits(row, { ...paow, dealers: ['paow', 'astrid'] }), { ok: false, reason: 'dealer' }, 'every dealer must land on the same boxes');
-  assert.deepEqual(operatorTableFits({ tableBinding: { ...binding, profileId: 'kevin-paow-older' } }, paow), { ok: false, reason: 'dealer' });
+  assert.deepEqual(operatorTableFits(row, lane, { profileFor }), { ok: true });
+  const gameUi = structuredClone(lane); gameUi.composition.tableFront = true;
+  assert.deepEqual(operatorTableFits(row, gameUi, { profileFor }), { ok: true }, 'only dealer and table placement matter');
+  const moved = structuredClone(lane); moved.composition.desktop.table.x = .05; moved.composition.mobile.table.x = .05;
+  assert.deepEqual(operatorTableFits(row, moved, { profileFor }), { ok: false, reason: 'placement' }, 'phone and desktop no longer share one template');
+  assert.deepEqual(operatorTableFits({ tableBinding: { ...binding, templateSha256: '0'.repeat(64) } }, lane, { profileFor }), { ok: false, reason: 'placement' });
+  assert.deepEqual(operatorTableFits(row, { ...lane, id: 'other-lane' }, { profileFor }), { ok: false, reason: 'lane' });
+  assert.deepEqual(operatorTableFits(row, { ...lane, dealers: ['dragan'] }, { profileFor }), { ok: false, reason: 'dealer' });
+  // The standard bank and Dragan land on the same boxes; a dealer without landings does not.
+  assert.deepEqual(operatorTableFits(row, { ...lane, dealers: ['jakob-2', 'dragan'] }, { profileFor }), { ok: true });
+  assert.deepEqual(operatorTableFits(row, { ...lane, dealers: ['jakob-2', 'astrid'] }, { profileFor }), { ok: false, reason: 'dealer' }, 'every dealer must land on the same boxes');
+  assert.deepEqual(operatorTableFits({ tableBinding: { ...binding, profileId: 'kevin-paow-older' } }, lane, { profileFor }), { ok: false, reason: 'dealer' });
 });
 
 test('a new dealer\'s table graphic is checked against the frozen studio landings, not the code register', () => {
-  const filmedProfile = studioCopyProfile('jakob-2', 'paow'), base = presentation(), open = base.lanes[0];
+  const filmedProfile = studioCopyProfile('jakob-2','standard'), base = presentation(), open = base.lanes[0];
   open.dealers = ['jakob-2']; open.layers.dealer = { enabled: true, default: 'jakob-2', allowed: ['jakob-2'] };
   const frozen = { ...base, schemaVersion: 2, registeredDealers: [{ id: 'jakob-2', label: 'Jakob 2', idle: null, filmedProfile }] };
   const binding = operatorTableBinding('jakob-2', open, { profileFor: id => filmedProfileFor(id, { registeredDealers: frozen.registeredDealers }) });

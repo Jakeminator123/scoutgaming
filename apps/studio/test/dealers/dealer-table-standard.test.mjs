@@ -29,11 +29,11 @@ function setup({assets=[tableAssetFor(T2_V2_MANIFEST,T2_ID,'Bord 3D v2'),tableAs
 }
 const unchanged=(f,before)=>{assert.equal(f.projectSaves.length,0);assert.deepEqual(f.documents.get('project'),before);};
 
-test('a new environment for a dealer of the PAOW bank is prefilled from the standard table\'s manifest',async()=>{
+test('a new environment for a dealer of the standard bank is prefilled from the standard table\'s manifest',async()=>{
   const f=setup(),before=structuredClone(f.documents.get('project'));
   const read=await f.service.studio.tableStandard('jakob-3',{compositionId:'jakob-3-standard'});
-  assert.equal(read.standard.status,'ready');assert.equal(read.standard.tableId,OLIVE_ID);assert.equal(read.standard.filmBankLabel,'PAOW');
-  assert.equal(read.standard.detail,'Uppmätt placering för filmbanken PAOW (2026-11-06).');
+  assert.equal(read.standard.status,'ready');assert.equal(read.standard.tableId,OLIVE_ID);assert.equal(read.standard.filmBankLabel,'Standard');
+  assert.equal(read.standard.detail,'Uppmätt placering för filmbanken Standard (2026-11-06).');
   assert.deepEqual(read.prefill.composition.desktop.table,{width:.94,x:0,y:.3276});assert.deepEqual(read.prefill.composition.mobile.table,{width:3.35,x:0,y:.21});
   assert.deepEqual(read.prefill.composition.blackjackTables.map(row=>row.tableId),[OLIVE_ID]);
   assert.deepEqual(read.prefill.layers.table,{enabled:true,default:OLIVE_ID,allowed:[OLIVE_ID]},'the standard table graphic is chosen');

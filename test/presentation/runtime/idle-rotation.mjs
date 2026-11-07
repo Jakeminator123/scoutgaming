@@ -10,7 +10,7 @@ import {encodePresentationPackage,decodePresentationPackage} from '../../../pack
 import {assertFrozenMediaPreconditions} from '../../../packages/presentation/server/frozen-dealer-idle.mjs';
 
 const KEVIN_REF='de31659c13ab495e80779c1acbf4efd446b4e565';
-const prefix={paow:'00000000',dragan:'11111111'};
+const prefix={dragan:'11111111'};
 // Registered originals with the source's exact bytes, as the native /videos inventory reports them.
 function registered(dealerId) {
   const source=idleRotationSource(dealerId),familyId=`${dealerId}/idle.ready/ready`;
@@ -20,7 +20,7 @@ function registered(dealerId) {
   const inventory={videos,families:[{id:familyId,dealerId,playbackType:'idle-pool',standardIds:[videos[0].id],variantIds:videos.slice(1).map(row=>row.id)}]};
   return {source,familyId,inventory,base:{schemaVersion:1,familyId,base:[{videoId:videos[0].id,weight:100,durationMs:1625}],variants:[]}};
 }
-function fixture(dealerId='paow',selection=null) {
+function fixture(dealerId='dragan',selection=null) {
   const f=registered(dealerId),prepared=prepareIdleRotation(f.base,f.inventory,{selection}),policy=prepared.policy;
   assert.ok(policy,prepared.error);
   const controller=createLiveIdleController({policy,inventory:f.inventory,dealerId,seed:42,now:()=>0,initialScene:{active:true}});
@@ -29,21 +29,20 @@ function fixture(dealerId='paow',selection=null) {
   return {...f,prepared,policy,controller,row,finish};
 }
 
-test('each dealer source is frozen to Kevin\'s exact ref: PAOW without the three rejected takes, Dragan with his H3 and clasped-hand takes',()=>{
-  assert.deepEqual(IDLE_ROTATION_DEALERS,['paow','dragan']);
-  const paow=idleRotationSource('paow'),dragan=idleRotationSource('dragan');
-  for(const source of [paow,dragan]) {
+test('the dealer source is frozen to Kevin\'s exact ref: Dragan with his H3 and clasped-hand takes',()=>{
+  assert.deepEqual(IDLE_ROTATION_DEALERS,['dragan']);
+  const dragan=idleRotationSource('dragan');
+  for(const source of [dragan]) {
     assert.equal(source.ref,KEVIN_REF);assert.equal(source.baseline,'andas');assert.equal(source.clips[0].id,'andas');
     assert.ok(source.clips.every(take=>take.frames===39&&take.fps===24&&take.durationMs===1625&&take.path.startsWith('kevin/croupier-scoutgg/public/media/dealers/')));
     assert.equal(validateIdleRotationSource(structuredClone(source)).dealerId,source.dealerId);
   }
-  assert.equal(paow.clips.length,21);assert.equal(dragan.clips.length,16);assert.equal(dragan.sourceDealerId,'dragge');
-  for(const rejected of ['andasb','rakrygg6101','plattaxlar5101'])assert.equal(paow.clips.some(take=>take.id===rejected),false,rejected);
+  assert.equal(dragan.clips.length,16);assert.equal(dragan.sourceDealerId,'dragge');
   const evolution=dragan.clips.filter(take=>take.phase!=='any');
   assert.deepEqual(evolution.map(take=>take.id),['knappin5101','knappin5102','knappandas5102','knappaxlar5102','knapput5101','knapput5102','plattaxlar5101','lutfram5101']);
   assert.deepEqual(dragan.clips.filter(take=>take.head).map(take=>take.id),['blickhoger']);
-  assert.equal(new Set([...paow.clips,...dragan.clips].map(take=>take.sha256)).size,37,'no original is shared between dealers');
-  paow.clips.pop();assert.equal(idleRotationSource('paow').clips.length,21,'callers get a copy');
+  assert.equal(new Set(dragan.clips.map(take=>take.sha256)).size,16,'every take is its own original');
+  dragan.clips.pop();assert.equal(idleRotationSource('dragan').clips.length,16,'callers get a copy');
   assert.equal(idleRotationSource('astrid'),null);
   for(const patch of [s=>s.clips[3].sha256=s.clips[2].sha256,s=>s.clips[3].extra=1,s=>s.clips[3].durationMs=1600,s=>s.baseline='andasb',
     s=>s.ref='de31659c',s=>s.dealerId='mei',s=>s.clips[3].path=s.clips[3].path.replace('.mp4','x.mp4'),
@@ -72,17 +71,17 @@ test('binding reuses registered identities; wrong bytes, wrong owner, rejected, 
     const otherBase=structuredClone(f.base);otherBase.base[0].videoId=f.inventory.videos[3].id;
     assert.match(prepareIdleRotation(otherBase,f.inventory).error,/Välj andas som basklipp/);
   }
-  // Each dealer's own bytes: PAOW's originals registered under Dragan never bind Dragan's sequence, and the reverse.
-  const paow=registered('paow'),dragan=registered('dragan');
-  const crossed=videos=>videos.map(video=>({...structuredClone(video),dealer:'dragan',familyId:dragan.familyId,classification:{...video.classification,dealerId:'dragan'}}));
-  const foreign=prepareIdleRotation(dragan.base,{videos:[dragan.inventory.videos[0],...crossed(paow.inventory.videos)]});
+  // The dealer's own bytes: Dragan's originals registered under another dealer never bind Dragan's sequence.
+  const dragan=registered('dragan');
+  const crossed=videos=>videos.map(video=>({...structuredClone(video),dealer:'jakob-2',familyId:'jakob-2/idle.ready/ready',classification:{...video.classification,dealerId:'jakob-2'}}));
+  const foreign=prepareIdleRotation(dragan.base,{videos:[dragan.inventory.videos[0],...crossed(dragan.inventory.videos.slice(1))]});
   assert.equal(foreign.matched,1);assert.equal(foreign.policy,null);assert.match(foreign.error,/15 valda original saknas/);
-  assert.equal(prepareIdleRotation(paow.base,{videos:crossed(paow.inventory.videos)}).clips[0].status,'missing');
-  assert.equal(prepareIdleRotation({...paow.base,familyId:'astrid/idle.ready/ready'},paow.inventory),null);
+  assert.equal(prepareIdleRotation(dragan.base,{videos:crossed(dragan.inventory.videos)}).clips[0].status,'missing');
+  assert.equal(prepareIdleRotation({...dragan.base,familyId:'astrid/idle.ready/ready'},dragan.inventory),null);
 });
 
 test('Admin binds a subset: the baseline always stays and clasped hands need both an entry and an exit to rest',()=>{
-  const f=registered('paow'),subset=['andas','knappin5101','knapput5101','plattandas5101'];
+  const f=registered('dragan'),subset=['andas','knappin5101','knapput5101','plattaxlar5101'];
   const chosen=prepareIdleRotation(f.base,f.inventory,{selection:[...subset].reverse()});
   assert.equal(chosen.error,null);assert.equal(chosen.selected,4);
   assert.deepEqual(chosen.policy.rotation.clips.map(row=>f.inventory.videos.find(video=>video.id===row.videoId).sha256),
@@ -91,7 +90,7 @@ test('Admin binds a subset: the baseline always stays and clasped hands need bot
   assert.deepEqual(savedIdleRotationSelection(chosen,chosen.policy),{ids:subset,outside:0});
   const calm=prepareIdleRotation(f.base,f.inventory,{selection:['andas','djupandetag','fingrar']});
   assert.equal(calm.policy.rotation.clips.length,3);
-  for(const [dealerId,selection] of [['paow',['andas','knappin5101','knappandas5101']],['paow',['andas','knappandas5101','knapput5101']],
+  for(const [dealerId,selection] of [['dragan',['andas','knappin5101','knappandas5102']],['dragan',['andas','knappandas5102','knapput5101']],
     ['dragan',idleRotationSource('dragan').clips.filter(take=>!take.id.startsWith('knapput')).map(take=>take.id)]]) {
     const g=registered(dealerId),result=prepareIdleRotation(g.base,g.inventory,{selection});
     assert.equal(result.policy,null);assert.match(result.error,/Knäppta händer kräver minst ett klipp in i posen och ett tillbaka till vila/);
@@ -99,17 +98,17 @@ test('Admin binds a subset: the baseline always stays and clasped hands need bot
   assert.match(prepareIdleRotation(f.base,f.inventory,{selection:['djupandetag']}).error,/Basklippet andas ingår alltid/);
   for(const selection of [['andas','andasb'],'andas',[1],5,{}])assert.match(prepareIdleRotation(f.base,f.inventory,{selection}).error,/inte finns i dealerns vilokälla/);
   // Missing media blocks only while it is selected; deselecting it is an explicit choice.
-  const gap=structuredClone(f.inventory);gap.videos=gap.videos.filter(video=>video.sha256!==f.source.clips.find(take=>take.id==='knappaxlar5101').sha256);
-  assert.match(prepareIdleRotation(f.base,gap).error,/Originalet knappaxlar5101 saknas/);
-  const without=prepareIdleRotation(f.base,gap,{selection:f.source.clips.map(take=>take.id).filter(id=>id!=='knappaxlar5101')});
-  assert.equal(without.error,null);assert.equal(without.policy.rotation.clips.length,20);
+  const gap=structuredClone(f.inventory);gap.videos=gap.videos.filter(video=>video.sha256!==f.source.clips.find(take=>take.id==='knappaxlar5102').sha256);
+  assert.match(prepareIdleRotation(f.base,gap).error,/Originalet knappaxlar5102 saknas/);
+  const without=prepareIdleRotation(f.base,gap,{selection:f.source.clips.map(take=>take.id).filter(id=>id!=='knappaxlar5102')});
+  assert.equal(without.error,null);assert.equal(without.policy.rotation.clips.length,15);
   // A saved sequence from an older selection reports the clips outside this source.
   const older=structuredClone(chosen.policy);older.variants.push({videoId:'33333333-0000-4000-8000-000000000001',durationMs:1625,use:'rotation',automatic:null,description:'andasb'});
   older.rotation.clips.push({videoId:'33333333-0000-4000-8000-000000000001',phase:'any',from:'rest',to:'rest',weight:20,head:false,calm:true});
   assert.deepEqual(savedIdleRotationSelection(chosen,validateIdlePolicy(older)),{ids:subset,outside:1});
 });
 
-test('long sessions cover every clip of both dealers across both phases, join exact poses and space head motion',()=>{
+test('long sessions cover every clip of each dealer across both phases, join exact poses and space head motion',()=>{
   for(const dealerId of IDLE_ROTATION_DEALERS) {
     const f=fixture(dealerId),seen=new Set();let pose='rest',sinceHead=Infinity;
     for(let i=0;i<4000;i++) {
@@ -171,7 +170,7 @@ test('missing exits forbid entry; a partial failure holds its pose until a verif
   const c=f.controller;f.finish();const clip=c.snapshot().clip;c.presented(clip.playId);c.failed(clip.playId);
   assert.equal(c.snapshot().state,'unavailable');assert.equal(c.updateScene({actionBusy:true}).clip,null);assert.equal(c.updateScene({actionBusy:false}).clip,null);
   c.resetPose();assert.ok(c.snapshot().clip.standardBase);assert.equal(c.snapshot().idleReady,false);
-  const missing=createLiveIdleController({policy:f.policy,inventory:{videos:[],families:[]},dealerId:'paow',initialScene:{active:true}});
+  const missing=createLiveIdleController({policy:f.policy,inventory:{videos:[],families:[]},dealerId:'dragan',initialScene:{active:true}});
   assert.equal(missing.snapshot().state,'unavailable');
 });
 
@@ -191,22 +190,22 @@ test('validation rejects inconsistent graphs and the preview uses intact matchin
 });
 
 test('publishing freezes exactly the bound original identities and pose policy, and rejects changed media revisions',()=>{
-  for(const selection of [null,['andas','knappin5101','knapput5101','plattandas5101']]) {
-    const f=fixture('paow',selection),project=addDealer(createSeedProject(),'paow','PAOW'),count=f.policy.rotation.clips.length;
-    assert.equal(count,selection?4:21);
-    const line=project.lines.find(row=>row.dealerId==='paow'&&row.eventId==='idle.ready');
+  for(const selection of [null,['andas','knappin5101','knapput5101','plattaxlar5101']]) {
+    const f=fixture('dragan',selection),project=addDealer(createSeedProject(),'dragan','Dragan'),count=f.policy.rotation.clips.length;
+    assert.equal(count,selection?4:16);
+    const line=project.lines.find(row=>row.dealerId==='dragan'&&row.eventId==='idle.ready');
     line.variants.find(row=>row.id===line.baselineVariantId).videoGenerationId=f.policy.base[0].videoId;
-    project.dealerIdlePolicies=[{dealerId:'paow',policy:f.policy}];project.lanes=[defaultPresentationLane('paow')];
-    const lane=project.lanes[0];lane.dealers=['paow'];lane.layers.dealer={enabled:true,default:'paow',allowed:['paow']};
+    project.dealerIdlePolicies=[{dealerId:'dragan',policy:f.policy}];project.lanes=[defaultPresentationLane('dragan')];
+    const lane=project.lanes[0];lane.dealers=['dragan'];lane.layers.dealer={enabled:true,default:'dragan',allowed:['dragan']};
     const mediaRows=f.inventory.videos.map((video,index)=>{
       Object.assign(video.classification,{role:index?'alternative':'standard',situation:'',label:f.source.clips[index].id,notes:''});
       return {id:video.id,sha256:video.sha256,size:video.bytes,contentType:'video/mp4',revision:'verified-'+index,
-        pathname:`croupier/media/dealers/paow/review/uploads/${video.id}/${video.sha256}.mp4`,classification:video.classification};
+        pathname:`croupier/media/dealers/dragan/review/uploads/${video.id}/${video.sha256}.mp4`,classification:video.classification};
     });
     const capture=captureFrozenPresentation({snapshot:{projectDocument:{kind:'project',revision:project.revision,value:project},
       administrationDocument:{kind:'administration',revision:'admin-fixture',value:{rooms:[]}},mediaRows},inventory:f.inventory,selectedLaneIds:[lane.id]});
     const frozen=decodePresentationPackage(encodePresentationPackage(capture.presentation));
-    assert.deepEqual(frozen.playback.dealerIdlePolicies,[{dealerId:'paow',policy:f.policy}]);
+    assert.deepEqual(frozen.playback.dealerIdlePolicies,[{dealerId:'dragan',policy:f.policy}]);
     assert.deepEqual(capture.mediaPreconditions.map(row=>row.id).sort(),f.policy.rotation.clips.map(row=>row.videoId).sort());
     const bound=mediaRows.findIndex(row=>row.id===f.policy.rotation.clips.at(-1).videoId);
     mediaRows[bound].revision='replaced';assert.throws(()=>assertFrozenMediaPreconditions(capture.mediaPreconditions,mediaRows));
@@ -215,11 +214,11 @@ test('publishing freezes exactly the bound original identities and pose policy, 
 
 // OpenClaw or a game rule may propose one rest clip of the sequence; it plays once, then the sequence continues.
 function proposing(selection=null) {
-  const f=registered('paow'),policy=structuredClone(prepareIdleRotation(f.base,f.inventory,{selection}).policy);
+  const f=registered('dragan'),policy=structuredClone(prepareIdleRotation(f.base,f.inventory,{selection}).policy);
   const id=name=>f.inventory.videos.find(video=>video.sha256===f.source.clips.find(take=>take.id===name).sha256).id;
-  for(const [name,use] of [['djupandetag','openclaw'],['fingrar','rules'],['blickvanster','openclaw']])policy.variants.find(row=>row.videoId===id(name)).use=use;
+  for(const [name,use] of [['djupandetag','openclaw'],['fingrar','rules'],['blickhoger','openclaw']])policy.variants.find(row=>row.videoId===id(name)).use=use;
   let clock=0;
-  const c=createLiveIdleController({policy:validateIdlePolicy(policy),inventory:f.inventory,dealerId:'paow',seed:42,now:()=>clock,initialScene:{active:true}});
+  const c=createLiveIdleController({policy:validateIdlePolicy(policy),inventory:f.inventory,dealerId:'dragan',seed:42,now:()=>clock,initialScene:{active:true}});
   const finish=()=>{const clip=c.snapshot().clip;c.presented(clip.playId);return c.completed(clip.playId).clip;};
   // The current clip ends at rest, so a proposal can follow it.
   const atRest=()=>{for(let i=0;policy.rotation.clips.find(row=>row.videoId===c.snapshot().clip.videoId).to!=='rest'&&i<300;i++)finish();};
@@ -240,7 +239,7 @@ test('a proposed rest clip plays once at the next boundary at rest, then the seq
 });
 
 test('proposals keep the use, pose, phase, TTL and one start per minute; stale ones give way to the sequence',()=>{
-  const p=proposing(),openclaw=p.id('djupandetag'),rules=p.id('fingrar'),head=p.id('blickvanster'),plain=p.id('vikt6103');
+  const p=proposing(),openclaw=p.id('djupandetag'),rules=p.id('fingrar'),head=p.id('blickhoger'),plain=p.id('vikt6103');
   const offer=(videoId,requestId,ttl=10000,use)=>p.c.offerVariant({videoId,requestId,expiresAt:p.at()+ttl},use?{use}:undefined);
   assert.equal(offer(rules,'wrong-use'),false,'a rules clip is not OpenClaw\'s');
   assert.equal(offer(openclaw,'wrong-use-2',10000,'rules'),false);
@@ -284,7 +283,7 @@ test('a proposal waits for the sequence to return to rest; only rest clips may c
 });
 
 test('a proposal keeps the sequence spacing: no head movement within four clips, never the clip just played',()=>{
-  const p=proposing(),head=p.id('blickvanster'),openclaw=p.id('djupandetag'),rules=p.id('fingrar');
+  const p=proposing(),head=p.id('blickhoger'),openclaw=p.id('djupandetag'),rules=p.id('fingrar');
   const row=videoId=>p.policy.rotation.clips.find(item=>item.videoId===videoId);
   let req=0;const offer=(videoId,use)=>p.c.offerVariant({videoId,requestId:`spacing-${++req}`,expiresAt:p.at()+30000},use?{use}:undefined);
   // Play the sequence until a head movement has just ended.

@@ -19,28 +19,57 @@ import { videoIdFromSha256 } from '../../../packages/studio-registry/server/vide
 import { selectPresentation } from '../../../services/game/presentation/presentation-selection.mjs';
 import { createProjectStore } from '../../../apps/studio/lib/project-store.mjs';
 import { nativeReceipts } from '../../fixtures/native-receipts.mjs';
-import { bindIdlePolicy, writeSyntheticPresentationBank } from '../../fixtures/presentation-bank.mjs';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createIdlePolicyFixture } from '../../../apps/studio/test/fixtures/idle-policy.mjs';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-// The repository carries no dealer bank; this file's archive is a synthetic one.
-const fixtureArchive=await mkdtemp(join(tmpdir(),'croupier-local-bank-'));
-const fixtureManifest=await writeSyntheticPresentationBank(fixtureArchive);
-after(()=>rm(fixtureArchive,{recursive:true,force:true}));
-// Archived media is explicitly injected test data, never an automatic runtime source.
+import { join } from 'node:path';
+// There is no dealer bank. These tests read synthetic uploads from an explicit local directory and
+// group them into generic inventory families in memory (test data, not a product source).
+const fixtureUploads=await mkdtemp(join(tmpdir(),'croupier-local-uploads-'));
+after(()=>rm(fixtureUploads,{recursive:true,force:true}));
+const fixtureFamilies=(()=>{
+  const policy=createIdlePolicyFixture(),dealerId='astrid',rows=[];
+  const add=(familyId,eventId,situation,kind,playbackType,clips)=>rows.push({familyId,eventId,situation,kind,playbackType,clips});
+  add(`${dealerId}/idle.ready/ready`,'idle.ready','ready','idle','idle-pool',[...policy.base.map((row,i)=>({id:row.videoId,role:'standard',fileName:`idle-base-${i+1}.mp4`})),
+    ...policy.variants.map((row,i)=>({id:row.videoId,role:'variant',fileName:`idle-variant-${i+1}.mp4`}))]);
+  add(`${dealerId}/deal.player.left/box0`,'deal.player.left','box0','action','once',[{role:'standard',fileName:'deal_pos1.mp4'},{role:'variant',fileName:'deal_pos1-variant.mp4'}]);
+  add(`${dealerId}/deal.player.left/box1`,'deal.player.left','box1','action','once',[{role:'standard',fileName:'deal_pos2.mp4'}]);
+  add(`${dealerId}/deal.player.centre/box2`,'deal.player.centre','box2','action','once',[{role:'standard',fileName:'deal_pos3.mp4'}]);
+  add(`${dealerId}/deal.player.centre/box3`,'deal.player.centre','box3','action','once',[{role:'standard',fileName:'deal_pos4.mp4'}]);
+  add(`${dealerId}/reveal.dealer/dealer-hole`,'reveal.dealer','dealer-hole','action','once',[{role:'standard',fileName:'deal_flip.mp4'}]);
+  const videos=[];
+  for(const row of rows)for(const clip of row.clips){
+    const bytes=Buffer.from(`0000ftypisom00000synthetic:${row.familyId}:${clip.fileName}`),sha256=createHash('sha256').update(bytes).digest('hex');
+    videos.push({...clip,id:clip.id??videoIdFromSha256(sha256),bytes,sha256,row});
+  }
+  return {dealerId,rows,videos};
+})();
+await writeFile(join(fixtureUploads,'index.json'),JSON.stringify({schemaVersion:1,videos:fixtureFamilies.videos.map(video=>({id:video.id,sha256:video.sha256,size:video.bytes.length,extension:'mp4',
+  classification:{label:video.fileName,dealerId:fixtureFamilies.dealerId,eventId:video.row.eventId,kind:video.row.kind,role:video.role==='standard'?'standard':'alternative',
+    situation:video.row.eventId==='idle.ready'?'':video.row.situation,notes:''}}))}));
+for(const video of fixtureFamilies.videos)await writeFile(join(fixtureUploads,video.id+'.mp4'),video.bytes);
+const fixtureRegistryOptions=(options={})=>({uploadDir:fixtureUploads,project:historicalProject(),...options});
 async function loadVideoRegistry(options={}) {
-  const registry=await readVideoRegistry({archiveDir:options.env?.LAB_VIDEO_ARCHIVE??fixtureArchive,...options});
-  for(const video of registry.videos)if(video.eventId==='idle.ready'&&!video.classification)video.classification={dealerId:video.dealer,eventId:'idle.ready',kind:'idle',role:video.role==='standard'?'standard':'alternative',situation:'',label:video.fileName,notes:'',playback:'once'};
+  const registry=await readVideoRegistry(fixtureRegistryOptions(options));
+  const byId=new Map(fixtureFamilies.videos.map(video=>[video.id,video]));
+  for(const video of registry.videos){
+    const clip=byId.get(video.id);if(!clip)continue;
+    Object.assign(video,{fileName:clip.fileName,familyId:clip.row.familyId,role:clip.role,eventId:clip.row.eventId,situation:clip.row.situation,
+      playbackType:clip.row.playbackType,bindingScope:'shared-local'});
+  }
+  registry.families=fixtureFamilies.rows.map(row=>({id:row.familyId,dealerId:fixtureFamilies.dealerId,eventId:row.eventId,situation:row.situation,playbackType:row.playbackType,
+    standardIds:fixtureFamilies.videos.filter(video=>video.row===row&&video.role==='standard').map(video=>video.id),
+    variantIds:fixtureFamilies.videos.filter(video=>video.row===row&&video.role==='variant').map(video=>video.id)}));
   return registry;
 }
 function createSeedProject(){
   const project=historicalProject();
-  project.idlePolicy=bindIdlePolicy(project.idlePolicy,fixtureManifest);
+  project.idlePolicy=createIdlePolicyFixture();
   project.dealerIdlePolicies=[{dealerId:'astrid',policy:structuredClone(project.idlePolicy)}];
   return project;
 }
 function createPresentationApi(options={}){
- const registryOptions={env:options.env??{},archiveDir:options.env?.LAB_VIDEO_ARCHIVE??fixtureArchive};
+ const registryOptions=fixtureRegistryOptions({env:options.env??{}});
  return buildPresentationApi({registryOptions,registryLoader:()=>loadVideoRegistry(registryOptions),...options});
 }
 
@@ -94,7 +123,7 @@ test('local server dispatch serves GET/HEAD for the complete browser import grap
     }
   }
   for(const path of ['/packages/presentation/runtime/live-idle.mjs','/packages/presentation/runtime/idle-policy.mjs',
-    '/packages/presentation/contracts/dealer-identity.mjs','/packages/presentation/contracts/policies/idle-policy.seed.json',
+    '/packages/presentation/contracts/dealer-identity.mjs',
     '/web/public/dealer-identity.mjs',
     '/packages/presentation/contracts/game-lane-id.mjs','/packages/navigation/game-entry.mjs'])assert.ok(visited.has(path),path);
   for (const name of ['dealer-framing','composition-settings','speech-package','astrid-voice-profile']) {
@@ -339,44 +368,6 @@ test('native endpoint selects the same exact family, deduplicates requests and r
   assert.equal(advice.videoId, null); assert.equal(advice.provider, 'openclaw_not_configured');
   assert.equal(advice.projectRevision, createSeedProject().revision);
   assert.equal(advice.configurationSource, 'fixture-store');
-});
-
-test('explicit test archive feeds the same exact product and library media', async t => {
-  const directory = await mkdtemp(join(tmpdir(), 'croupier-shared-archive-'));
-  t.after(() => rm(directory, { recursive: true, force: true }));
-  const archiveDir = join(directory, 'archive'), media = Buffer.from('configured-archive-video-fixture');
-  const manifest = structuredClone(fixtureManifest);
-  const relativePath = 'deal/deal_pos4/deal_pos4.mp4';
-  const entry = manifest.items.find(item => item.relativePath === relativePath);
-  assert.ok(entry);
-  const oldId = entry.id;
-  entry.sha256 = createHash('sha256').update(media).digest('hex');
-  entry.id = videoIdFromSha256(entry.sha256);
-  entry.size = media.length;
-  const family = manifest.families.find(item => item.id === entry.familyId);
-  family.standardIds = family.standardIds.map(item => item === oldId ? entry.id : item);
-  const target = join(archiveDir, ...relativePath.split('/'));
-  await mkdir(dirname(target), { recursive: true });
-  await writeFile(target, media);
-  await writeFile(join(archiveDir, 'lab-video-manifest.json'), JSON.stringify(manifest));
-  const env = { LAB_VIDEO_ARCHIVE: archiveDir };
-  const inventory = await loadVideoRegistry({ env, repositoryRoot: directory, uploadDir: join(directory, 'studio', 'videos') });
-  assert.equal(inventory.videos.find(video => video.id === entry.id)?.available, true);
-
-  const db = nativeReceipts(new Map([['archive-qa', { version: 2, payload: JSON.stringify([source]) }]]));
-  const handler = createPresentationApi({ db, env, store: { load: async () => createSeedProject() } });
-  const server = createServer(async (req, res) => { await handler(req, res, new URL(req.url, 'http://local').pathname, 'archive-qa'); });
-  server.listen(0, '127.0.0.1'); await once(server, 'listening');
-  t.after(() => { server.closeAllConnections(); server.close(); });
-  const origin = `http://127.0.0.1:${server.address().port}`;
-  const response = await fetch(`${origin}/api/presentation/select`, { method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ dealerId: 'astrid', version: 2, mode: 'off', event: source }) });
-  assert.equal(response.status, 200);
-  const choice = await response.json();
-  assert.equal(choice.video.id, entry.id);
-  const clip = await fetch(origin + choice.video.src, { headers: { range: 'bytes=0-8' } });
-  assert.equal(clip.status, 206);
-  assert.deepEqual(Buffer.from(await clip.arrayBuffer()), media.subarray(0, 9));
 });
 
 test('native player reads saved deal frequencies, caches retries and picks up an edited percentage without a restart', async t => {
@@ -3245,4 +3236,28 @@ test('a reaction accepted before the idle shows its first frame is fetched and v
   assert.equal(f.controller.offerChatReaction({ requestId: 'q-' + 'b'.repeat(24), videoId: alt, sha256: videos[1].sha256, expiresAt: Date.now() + 20000 }), true);
   await settle();
   assert.deepEqual(acquired.filter(row => row === 'warm:' + videos[1].sha256).length, 1);
+});
+
+// Preload at the place (Kevin's app.js:621, video-buffer.js:29-35): a taken box loads its deal takes, then the lines.
+test('a taken place warms its boxes\' deal takes one at a time before the lines, and a plan takes the link back', async t => {
+  const lines = { placebets: speechRow('placebets', '4'), goodluck: speechRow('goodluck', '1') };
+  const two = roomVideo('deal-2', 'a'), five = roomVideo('deal-5', 'c'), other = roomVideo('deal-1', 'd');
+  const filmedProfile = { takes: [{ key: 'pos2', target: '2', sha256: two.sha256 }, { key: 'pos5', target: '5', sha256: five.sha256 }, { key: 'pos1', target: '1', sha256: other.sha256 }] };
+  const player = speechWarmPlayer();
+  const f = await controllerFixture(t, { player, dealerId: 'paow', idlePolicy: false, entry: roomEntry, configExtra: { ...speechRoom, filmedProfile }, openclaw: speechModes, idleConfigRead: false,
+    filmedMaterial: { language: 'sv' }, customInventory: { videos: [...Object.values(lines), two, five, other], families: [] } });
+  const ready = f.controller.prepareSeats([1, 4]);
+  for (let i = 0; i < 4; i++) await settle();
+  assert.deepEqual(shas(player.loading()), [two.sha256], 'box 2 first, one file at a time');
+  for (const expected of [five.sha256, lines.placebets.sha256, lines.goodluck.sha256]) {
+    player.loading()[0].finish(); for (let i = 0; i < 4; i++) await settle();
+    assert.deepEqual(shas(player.loading()), [expected]);
+  }
+  player.loading()[0].finish(); assert.equal(await ready, true);
+  assert.equal(shas(player.warming).includes(other.sha256), false, 'a box not taken loads nothing');
+  // A second place starts a new warm; a plan stops it at once.
+  const again = f.controller.prepareSeats([0]); for (let i = 0; i < 4; i++) await settle();
+  assert.deepEqual(shas(player.loading()), [other.sha256]);
+  f.controller.state({ action: true }); f.controller.prepareSequence([{ type: 'speak', line: 'win' }], { selectAhead: true });
+  assert.equal(await again, false); assert.deepEqual(player.loading(), [], 'the plan has the link');
 });

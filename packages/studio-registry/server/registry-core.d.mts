@@ -1,6 +1,6 @@
 import type { VideoMetadata } from '../../presentation/contracts/video-intake.mjs';
 export interface VideoRegistryOptions {
-  archiveDir?: string | null; snapshotPath?: string; uploadDir?: string;
+  uploadDir?: string;
   project?: import('../../presentation/contracts/studio-model.mjs').StudioProject;
   projectStore?: {load(): Promise<import('../../presentation/contracts/studio-model.mjs').StudioProject>};
   strict?: boolean; repositoryRoot?: string; cacheDir?: string;
@@ -10,10 +10,9 @@ export interface VideoRegistryOptions {
   readClassifications?(options: VideoRegistryOptions): Promise<any[]>;
 }
 export interface RegistryVideo {
-  retainedBank?: true;
   classification?: VideoMetadata;
   mediaTiming?:import('../../presentation/contracts/media-timing.mjs').MediaTiming;
-  source?: 'emil' | 'archive' | 'upload';
+  source?: 'upload';
   storage?: 'disk' | 'private-blob';
   familyId?: string;
   role?: 'standard' | 'variant';
@@ -39,7 +38,7 @@ export interface RegistryVideo {
 }
 export interface MediaFamily {
   id: string;
-  dealerId: 'astrid';
+  dealerId: string;
   eventId: string;
   situation: string;
   playbackType: 'once' | 'idle-pool';
@@ -51,8 +50,7 @@ export interface VideoRegistry {
   families: MediaFamily[];
   summary: {
     total: number; available: number; missing: number; unavailable: number;
-    configured: boolean; readable: boolean; snapshotReadable: boolean;
-    archiveSource: 'explicit' | 'environment' | 'emil-default' | 'none';
+    readable: boolean; snapshotReadable: boolean;
     intakeCounts: Record<'want' | 'no' | 'unrated', number>;
     notes: string[];
   };

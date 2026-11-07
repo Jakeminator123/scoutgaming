@@ -9,14 +9,17 @@ import {publishSavedScene,scenePublicationPreview} from '../../lib/scene-publica
 import {packagePublishError} from '../../lib/operator-package-client.mjs';
 
 const REDRAW=/Rita om bordet för den här miljön eller välj ett annat bord\./;
+// Every valid dealer id lands on the standard bank's boxes (= Dragan's) unless it has a film of its
+// own; an id without any landings stands in for a dealer that lands elsewhere.
+const NO_LANDINGS='Utan landningar';
 const ids={ai:'00000000-0000-4000-8000-0000000000a1',manual:'00000000-0000-4000-8000-0000000000a2'};
 function table(id,label) {
   const asset={schemaVersion:1,id,role:'table',game:'blackjack',label,sha256:'a'.repeat(64),size:1024,contentType:'image/webp',width:1215,height:2074};
   return {...asset,pathname:layerAssetPath(asset)};
 }
-// A PAOW template that shows an AI table drawn for its default placement and a manual table.
-function scene({dealers=['paow'],composition=defaultCompositionSettings(),drawnFor=defaultCompositionSettings()}={}) {
-  const assets=[table(ids.ai,aiImageLabel('Grön filt',{dealerId:'paow',placement:aiPlacementHash(drawnFor)})),table(ids.manual,'Blackjack · eget bord')];
+// A template with a code dealer (Dragan) that shows an AI table drawn for its default placement and a manual table.
+function scene({dealers=['dragan'],composition=defaultCompositionSettings(),drawnFor=defaultCompositionSettings()}={}) {
+  const assets=[table(ids.ai,aiImageLabel('Grön filt',{dealerId:'dragan',placement:aiPlacementHash(drawnFor)})),table(ids.manual,'Blackjack · eget bord')];
   const lane={...defaultPresentationLane('astrid'),id:'paow-bord',dealers,composition};
   lane.layers.table={enabled:true,default:ids.ai,allowed:[ids.ai,ids.manual]};
   return {lane,assets};
@@ -25,21 +28,21 @@ function scene({dealers=['paow'],composition=defaultCompositionSettings(),drawnF
 test('the shared check: dealer swap and moved placement are misfits; manual material and a fitting AI table pass',()=>{
   const fits=scene();
   assert.deepEqual(aiTableMisfits([fits.lane],fits.assets),[],'drawn for this dealer and placement');
-  assert.deepEqual(aiTableMisfits([scene({dealers:['dragan']}).lane],fits.assets),[],'Dragan lands where PAOW lands');
-  const swapped=scene({dealers:['astrid']});
+  assert.deepEqual(aiTableMisfits([scene({dealers:['dragan',NO_LANDINGS]}).lane],fits.assets).map(row=>row.code),['ai_table_other_dealer'],'every dealer of the template must land on the same boxes');
+  const swapped=scene({dealers:[NO_LANDINGS]});
   assert.deepEqual(aiTableMisfits([swapped.lane],swapped.assets),[{compositionId:'paow-bord',assetId:ids.ai,label:swapped.assets[0].label,code:'ai_table_other_dealer',reason:AI_TABLE_MISFIT.ai_table_other_dealer}]);
   const moved=defaultCompositionSettings();moved.desktop.table={width:.5,x:0,y:.35};
   const shifted=scene({composition:moved});
   assert.deepEqual(aiTableMisfits([shifted.lane],shifted.assets).map(row=>[row.assetId,row.code]),[[ids.ai,'ai_table_other_placement']]);
   for (const reason of Object.values(AI_TABLE_MISFIT)) assert.match(reason,REDRAW);
   // Only the manual table: nothing to refuse; a disabled table layer shows no table.
-  const manual=scene({dealers:['astrid'],composition:moved});manual.lane.layers.table={enabled:true,default:ids.manual,allowed:[ids.manual]};
+  const manual=scene({dealers:[NO_LANDINGS],composition:moved});manual.lane.layers.table={enabled:true,default:ids.manual,allowed:[ids.manual]};
   assert.deepEqual(aiTableMisfits([manual.lane],manual.assets),[]);
   swapped.lane.layers.table.enabled=false;assert.deepEqual(aiTableMisfits([swapped.lane],swapped.assets),[]);
 });
 
 test('the server guard throws a fixed refusal with template, material and reason code only',()=>{
-  const swapped=scene({dealers:['astrid']});
+  const swapped=scene({dealers:[NO_LANDINGS]});
   assert.throws(()=>assertAiTablesFit([swapped.lane],swapped.assets),error=>error instanceof AiTableMisfitError&&error.statusCode===422);
   try { assertAiTablesFit([swapped.lane],swapped.assets); } catch (error) {
     assert.deepEqual(aiTableMisfitBody(error),{error:'ai_table_misfit',code:'ai_table_misfit',compositionId:'paow-bord',assetId:ids.ai,reason:'ai_table_other_dealer'});
@@ -69,7 +72,7 @@ test('publishing a moved placement in the client is refused with the reason, bef
 });
 test('a fitting AI table is published, and a server refusal shows the same reason',async()=>{
   const f=publication({drawnFor:defaultCompositionSettings()});
-  f.initial.presentation.assets[0].label=aiImageLabel('Grön filt',{dealerId:'paow',placement:aiPlacementHash(f.saved)});
+  f.initial.presentation.assets[0].label=aiImageLabel('Grön filt',{dealerId:'dragan',placement:aiPlacementHash(f.saved)});
   f.project.layerAssets=f.initial.presentation.assets;
   const expected=scenePublicationPreview(f.project,f.compositionId,f.initial.presentation),calls=[];
   const receipt={ok:true,operatorId:'op-1',compositionId:f.compositionId,projectRevision:f.project.revision,packageRevision:8,presentation:expected};

@@ -10,7 +10,7 @@ const browserContracts = [
 ];
 // One canonical source per browser module; legacy URLs keep resolving its imports.
 export const presentationPublicModules = Object.freeze([
-  ...['background-audio','background-animation-profile','background-scene-experience','background-scene-schedule','background-experience','background-pan','media-standard-v3']
+  ...['background-audio','background-animation-profile','background-scene-experience','background-scene-schedule','background-experience','background-pan','scene-standard','media-standard-v3']
     .map(name=>({source:'packages/presentation/contracts/'+name+'.mjs',paths:['/packages/presentation/contracts/'+name+'.mjs']})),
   // Pure hand mathematics only: no RNG, wallet, saved state or server factory.
   {source: 'services/game/games/blackjack/round.mjs',
@@ -40,7 +40,6 @@ export const presentationPublicModules = Object.freeze([
   {source:'packages/presentation/contracts/filmed-profiles/studio-profile.mjs',paths:['/packages/presentation/contracts/filmed-profiles/studio-profile.mjs']},
   {source: 'packages/presentation/contracts/filmed-profiles/kevin-dragan-f15b2af1.mjs', paths: ['/card-presentation/profiles/kevin-dragan-f15b2af1.mjs', '/packages/presentation/contracts/filmed-profiles/kevin-dragan-f15b2af1.mjs']},
   {source: 'packages/presentation/contracts/filmed-profiles/kevin-paow-c7138759.mjs', paths: ['/packages/presentation/contracts/filmed-profiles/kevin-paow-c7138759.mjs']},
-  {source: 'packages/presentation/contracts/filmed-profiles/kevin-astrid2-99d6447b.mjs', paths: ['/packages/presentation/contracts/filmed-profiles/kevin-astrid2-99d6447b.mjs']},
   {source: 'packages/presentation/contracts/performance-contact.mjs', paths: ['/performance-contact.mjs', '/packages/presentation/contracts/performance-contact.mjs']},
   {source: 'packages/presentation/runtime/lab-speech-bridge.mjs', paths: ['/lab-speech-bridge.mjs', '/packages/presentation/runtime/lab-speech-bridge.mjs']},
   {source: 'packages/presentation/runtime/speech-pose-gate.mjs', paths: ['/speech-pose-gate.mjs', '/packages/presentation/runtime/speech-pose-gate.mjs']},
@@ -74,8 +73,6 @@ export const presentationPublicModules = Object.freeze([
     paths: ['/packages/presentation/contracts/layer-asset-contract.mjs']},
   ...['live-idle', 'idle-policy', 'idle-rotation'].map(name => ({source: 'packages/presentation/runtime/' + name + '.mjs',
     paths: ['/presentation-runtime/' + name + '.mjs', '/packages/presentation/runtime/' + name + '.mjs']})),
-  {source: 'packages/presentation/contracts/policies/idle-policy.seed.json',
-    paths: ['/packages/presentation/contracts/policies/idle-policy.seed.json']},
 ].map(row => Object.freeze({...row, paths: Object.freeze(row.paths)})));
 const sourceByPath = new Map(presentationPublicModules.flatMap(row => row.paths.map(url => [url, row.source])));
 export function presentationPublicSource(pathname) { return sourceByPath.get(pathname) ?? null; }

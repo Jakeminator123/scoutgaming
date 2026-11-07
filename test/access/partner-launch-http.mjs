@@ -11,7 +11,7 @@ import { createOperatorStore } from '../../packages/operators/server/operator-st
 import { createStudioAdminAccounts } from '../../apps/studio/lib/studio-admin-accounts.mjs';
 import { prepareApiKeyOperator } from '../../tools/prepare-api-key-operator.mjs';
 
-const company = publishedChatStudio.operator.slug, room = `/blackjack?operator=${company}&table=room-paow`;
+const company = publishedChatStudio.operator.slug, room = `/blackjack?operator=${company}&table=room-jakob-2`;
 const PRIVATE_ENV = ['OPENCLAW_PRODUCT_SPEECH_URL', 'OPENCLAW_PRODUCT_SPEECH_TOKEN', 'OPENCLAW_BASE_URL', 'OPENCLAWAPI_KEY',
   'OPENCLAW_MODEL_API_KEY', 'OPENCLAW_MODEL_BASE_URL', 'OPENCLAW_MODEL_ID', 'OPENCLAW_MODEL_API', 'LAB_REMOTE_URL', 'LAB_REMOTE_TOKEN',
   'CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID', 'RUNPOD_API_KEY', 'RUNPOD_ENDPOINT_ID', 'ELEVENLABS_API_KEY', 'ELEVENLABS_OC_API', 'CARTESIA_API_KEY'];
@@ -69,7 +69,7 @@ for (const bound of [false, true]) test(`engine launch route and shared-table pa
     headers: { 'content-type': 'application/json', origin }, body: JSON.stringify({ username: 'native-player', password: 'Synthetic-Player-Test-Password' }) });
   assert.equal(registered.status, 200, await registered.clone().text());
   const open = await page(registered.headers.getSetCookie()[0].split(';')[0]);
-  assert.equal(open.status, 200); assert.match(open.text, /data-shared-room="1"/); assert.match(open.text, /data-game-room-id="room-paow"/);
+  assert.equal(open.status, 200); assert.match(open.text, /data-shared-room="1"/); assert.match(open.text, /data-game-room-id="room-jakob-2"/);
 
   const north = await key('north', company), other = await key('other', 'other-company');
   const minted = await mint(north, 'external-north');

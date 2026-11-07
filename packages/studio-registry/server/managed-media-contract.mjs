@@ -4,7 +4,7 @@ import { normalizeRecordedSpeech } from '../../presentation/contracts/recorded-s
 import { normalizeMediaTiming } from '../../presentation/contracts/media-timing.mjs';
 
 // The normal managed StudioMediaRecord contract is shared by browser package
-// decoding and server storage. Retained bank provenance stays server-only.
+// decoding and server storage.
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const sha = /^[a-f0-9]{64}$/;
 const fail = () => { throw Object.assign(new Error('studio_invalid_media'), { code: 'studio_invalid_media', statusCode: 422 }); };

@@ -5,19 +5,21 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { calibration } from '../../packages/presentation/contracts/calibration.mjs';
 import { ROOM_LIMIT_PRESETS } from '../../packages/presentation/contracts/room-game-config.mjs';
-import { PAOW_KEVIN_PROFILE as paow } from '../../packages/presentation/contracts/filmed-profiles/kevin-paow-c7138759.mjs';
-import { LEAVING_TEXT, SEAT_HALF_PX, SEAT_SPOT_WIDTH, STACK_LAYERS, bettingSeat, chipStack, fallbackSeatLayout, primarySeat, seatSpotWidth, seatWindow, tableProfileName, windowLabel } from '../../services/game/public/shared-room-layout.mjs';
+import { STANDARD_FILM_BANK_ID, registeredFilmedProfileById } from '../../packages/presentation/contracts/filmed-profiles/registry.mjs';
+import { LEAVING_TEXT, PAYOUT_LAYERS, SEAT_HALF_PX, SEAT_SPOT_WIDTH, STACK_LAYERS, bettingSeat, boxOutcomes, chipStack, fallbackSeatLayout, outcomeShown, payoutStack, primarySeat, SEAT_BOXES, seatSpotWidth, sideOutcomes, sideShown, tableProfileName } from '../../services/game/public/shared-room-layout.mjs';
 import { compositionAnchorFrames, projectAnchorRects } from '../../packages/presentation/runtime/composition-anchors.mjs';
 import { projectTableGamePlane } from '../../packages/presentation/runtime/game-overlay-layout.mjs';
 import { defaultBlackjackAutoScale, defaultBlackjackTableGeometry, defaultCompositionSettings } from '../../packages/presentation/contracts/composition-settings.mjs';
 import { cardViewDepth } from '../../packages/presentation/contracts/card-view.mjs';
 import { mountSharedRoomPresentation } from '../../services/game/public/shared-room-presentation.mjs';
-import { nativeRoomMaterialFixture } from '../fixtures/native-room-game-material.mjs';
+import { nativeRoomMaterialFixture, studioCopyProfile } from '../fixtures/native-room-game-material.mjs';
 import { resolveNativeRoomGameMaterial } from '../../packages/presentation/server/native-room-game-material.mjs';
 import { createSharedRoomView } from '../../services/game/public/shared-room-view.mjs';
 import { createSharedRoomController } from '../../services/game/public/shared-room-controller.mjs';
 
 const roomId = 'room-a', actor = 'alice';
+// The standard film bank is no dealer: a dealer (vera-v1) whose frozen studio profile copies the bank's landings stands for it.
+const standardBank = registeredFilmedProfileById(STANDARD_FILM_BANK_ID), bankDealer = 'vera-v1', bankMedia = { filmedProfile: studioCopyProfile(bankDealer, 'standard') };
 class Element extends EventTarget {
   constructor(tag = 'div') { super(); this.tagName = tag.toUpperCase(); this.children = []; this.dataset = {}; this.attributes = {}; this.hidden = false; this.disabled = false; this.className = ''; this._text = '';
     const styles = new Map(); this.style = { setProperty: (key, value) => styles.set(key, String(value)), getPropertyValue: key => styles.get(key) ?? '', removeProperty: key => styles.delete(key) };
@@ -41,12 +43,8 @@ const seatedAt = (seats, extra = {}) => snapshot({ owners: Array.from({ length: 
   players: [{ id: actor, seats, ready: false, leaving: false }], me: { ...snapshot().me, seats, memberGen: 1, active: true }, ...extra });
 const everything = { join: true, leave: true, bet: true, undo: true, clear: true, doubleBets: true, allSeats: true, repeat: true, ready: true, insurance: false, next: true, refill: true, pause: true, act: [] };
 
-test('a seat window shows three boxes around the active hand, the chosen seat or the first own seat', () => {
-  assert.deepEqual(seatWindow(seatedAt([6]), null).boxes, [4, 5, 6]);
-  assert.deepEqual(seatWindow(seatedAt([0, 6]), 0).boxes, [0, 1, 2]);
-  assert.deepEqual(seatWindow(seatedAt([0, 6], { round: { active: 0, hands: [{ box: 3 }] } }), 0).boxes, [2, 3, 4], 'the active hand wins');
-  assert.deepEqual(seatWindow(snapshot(), null).boxes, [2, 3, 4]);
-  assert.equal(windowLabel(2), 'Bordsvy 3–5');
+test('every format shows all seven boxes; the primary own seat is the chosen one, else the first own seat on screen', () => {
+  assert.deepEqual(SEAT_BOXES, [0, 1, 2, 3, 4, 5, 6]);
   assert.equal(primarySeat(seatedAt([1, 5]), 5), 5);
   assert.equal(primarySeat(seatedAt([1, 5]), 3, [2, 3, 4, 5]), 5, 'the first own seat on screen when the chosen seat is not own');
   assert.equal(primarySeat(snapshot(), 2), null);
@@ -54,7 +52,7 @@ test('a seat window shows three boxes around the active hand, the chosen seat or
 
 // K04 F16: seats follow the room dealer's filmed landings; a dealer without a profile keeps the calibrated row.
 test('without a composition plane the seats stand below the filmed landings of the room dealer, else on the calibrated row', () => {
-  const moved = { ...paow, positions: Object.fromEntries(Object.entries(paow.positions).map(([id, p]) => [id, { cx: p.cx * .8 + 108, cy: p.cy }])) };
+  const moved = { ...standardBank, positions: Object.fromEntries(Object.entries(standardBank.positions).map(([id, p]) => [id, { cx: p.cx * .8 + 108, cy: p.cy }])) };
   const width = 1440, height = 900, scale = height / 1920, x = (width - 1080 * scale) / 2;
   const filmed = fallbackSeatLayout({ width, height, boxes: [0, 1, 2, 3, 4, 5, 6], filmedProfile: moved });
   const row = fallbackSeatLayout({ width, height, boxes: [0, 1, 2, 3, 4, 5, 6] });
@@ -66,10 +64,11 @@ test('without a composition plane the seats stand below the filmed landings of t
   }
   for (const seat of row.seats) assert.ok(Math.abs(seat.x - (x + calibration.positions[String(seat.box + 1)].cx * scale)) < 1e-9);
   assert.deepEqual(filmed.positions, moved.positions, 'the cards land where the seats stand');
-  // A phone spreads its three boxes over the width and moves their cards with them.
-  const phone = fallbackSeatLayout({ width: 320, height: 568, boxes: [2, 3, 4], filmedProfile: paow, compact: true });
-  assert.ok(phone.seats[1].x - phone.seats[0].x >= 88 && phone.seats[2].x - phone.seats[1].x >= 88);
-  assert.deepEqual(Object.keys(phone.offsets), ['3', '4', '5']); assert.equal(phone.adjusted, true);
+  // A phone spreads its seven boxes over the width, each with at least a 44 px touch target, and moves their cards with them.
+  const phone = fallbackSeatLayout({ width: 360, height: 640, boxes: [...SEAT_BOXES], filmedProfile: standardBank, compact: true });
+  for (let i = 1; i < phone.seats.length; i++) assert.ok(phone.seats[i].x - phone.seats[i - 1].x >= 44 - 1e-9);
+  assert.ok(phone.seats[0].x - 22 >= 12 - 1e-9 && phone.seats[6].x + 22 <= 360 - 12 + 1e-9);
+  assert.deepEqual(Object.keys(phone.offsets), ['1', '2', '3', '4', '5', '6', '7']); assert.equal(phone.adjusted, true);
 });
 
 function presentationDocument({ width = 1440, height = 900 } = {}) {
@@ -91,6 +90,8 @@ async function mountLayout(dealer, composition = null, size, media = {}) {
   port.layout({ snapshot: seatedAt([3]), focusSeat: null, seats });
   return { port, seats, projection: () => projection, overlay: () => overlay };
 }
+const mountBank = (composition = null, size) => mountLayout(bankDealer, composition, size, bankMedia);
+// The phone row as saved before Bordsstandarden: three seats (boxes 2-4), shown as seven derived from the computer's.
 const tableGeometry = auto => ({ tableId: 'table-a', mobile: { cardWidth: .045, dealer: { x: .5, y: .2 }, seats: Array.from({ length: 3 }, (_, i) => ({ card: { x: .3 + .2 * i, y: .3 }, bet: { x: .3 + .2 * i, y: .45 } })), ...auto },
   desktop: { cardWidth: .045, dealer: { x: .5, y: .2 }, seats: Array.from({ length: 7 }, (_, i) => ({ card: { x: .22 + .093 * i, y: .3 }, bet: { x: .22 + .093 * i, y: .45 } })), ...auto } });
 const plane = auto => ({ referencePlane: () => ({ tableGeometry: tableGeometry(auto), rect: { x: 0, y: 450, width: 1440, height: 450 }, dealerPlane: { x: 420, y: -40, scale: .55 } }),
@@ -98,21 +99,21 @@ const plane = auto => ({ referencePlane: () => ({ tableGeometry: tableGeometry(a
 
 test('desktop seats stand on the filmed landings of an automatic table, on Admin\'s drawn boxes of a manual one, else the profile or row', async () => {
   // Automatic landing and chips: the dealer plane carries the film's landing to each seat.
-  const automatic = await mountLayout('paow', plane({ autoScale: { landing: true, cardSize: true, chips: true } }));
+  const automatic = await mountBank(plane({ autoScale: { landing: true, cardSize: true, chips: true } }));
   for (const [box, node] of automatic.seats.entries())
-    assert.equal(Number.parseFloat(node.style.left), 420 + paow.positions[String(box + 1)].cx * .55, `seat ${box + 1} on its filmed landing`);
+    assert.equal(Number.parseFloat(node.style.left), 420 + standardBank.positions[String(box + 1)].cx * .55, `seat ${box + 1} on its filmed landing`);
   automatic.port.close();
   // Manual geometry: Admin placed the bets on the table art's drawn boxes.
-  const manual = await mountLayout('paow', plane({}));
+  const manual = await mountBank(plane({}));
   for (const [box, node] of manual.seats.entries()) assert.ok(Math.abs(Number.parseFloat(node.style.left) - (.22 + .093 * box) * 1440) < 1e-6, `seat ${box + 1} on its drawn box`);
   manual.port.close();
-  // No plane: the registered profile, else the calibrated row.
-  const filmed = await mountLayout('paow'), row = await mountLayout('astrid');
-  assert.equal(filmed.projection().source, 'filmed-profile'); assert.equal(row.projection().source, 'calibration');
+  // No plane: the dealer's frozen or registered profile, else the calibrated row.
+  const filmed = await mountBank(), coded = await mountLayout('dragan'), row = await mountLayout('astrid');
+  assert.equal(filmed.projection().source, 'filmed-profile'); assert.equal(coded.projection().source, 'filmed-profile'); assert.equal(row.projection().source, 'calibration');
   assert.equal(filmed.seats.filter(node => node.hidden).length, 0, 'a wide screen shows all seven seats');
-  filmed.port.close(); row.port.close();
-  const phone = await mountLayout('paow', null, { width: 390, height: 844 });
-  assert.deepEqual(phone.seats.map(node => node.hidden), [true, true, false, false, false, true, true], 'a phone shows three boxes');
+  filmed.port.close(); coded.port.close(); row.port.close();
+  const phone = await mountBank(null, { width: 390, height: 844 });
+  assert.deepEqual(phone.seats.map(node => node.hidden), Array(7).fill(false), 'a phone shows all seven boxes');
   phone.port.close();
 });
 
@@ -120,8 +121,8 @@ test('desktop seats stand on the filmed landings of an automatic table, on Admin
 test('seat markers: the betting spot stands on the bet point and takes the width the row leaves, on desktop and phone', async () => {
   // Manual geometry: the card box at y .3 and the bet box at y .45 of the 450 px table rectangle that starts at y 450.
   for (const size of [undefined, { width: 390, height: 844 }]) {
-    const manual = await mountLayout('paow', plane({}), size), shown = manual.seats.filter(node => !node.hidden);
-    assert.equal(shown.length, size ? 3 : 7);
+    const manual = await mountBank(plane({}), size), shown = manual.seats.filter(node => !node.hidden);
+    assert.equal(shown.length, 7);
     for (const node of shown) {
       assert.ok(Math.abs(Number.parseFloat(node.style.top) - (450 + .45 * 450)) < 1e-6, 'the betting spot stands on the bet point');
       const width = Number.parseFloat(node.style.getPropertyValue('--seat-spot-w'));
@@ -130,9 +131,9 @@ test('seat markers: the betting spot stands on the bet point and takes the width
     manual.port.close();
   }
   // Automatic landing: the spot stands in its landing's column, below it.
-  const automatic = await mountLayout('paow', plane({ autoScale: { landing: true, cardSize: true, chips: true } }));
+  const automatic = await mountBank(plane({ autoScale: { landing: true, cardSize: true, chips: true } }));
   for (const [box, node] of automatic.seats.entries()) {
-    const landing = paow.positions[String(box + 1)];
+    const landing = standardBank.positions[String(box + 1)];
     assert.ok(Math.abs(Number.parseFloat(node.style.left) - (420 + landing.cx * .55)) < 1e-6, `box ${box + 1} x`);
     assert.ok(Number.parseFloat(node.style.top) - (-40 + landing.cy * .55) > SEAT_HALF_PX, 'the betting spot lies below its landing');
   }
@@ -191,19 +192,20 @@ test('a leaving player sees why no decision is offered: his hands stand and he l
   view.close();
 });
 
-// Landningar 2/4: a new dealer (jakob-2) whose Admin copied PAOW's landings gets them through the room's locked
-// configuration (its frozen material, or the package row's profile), so cards and the phone's three boxes stand on
-// PAOW's landings instead of the calibrated reserve row. PAOW itself still reads the code profile.
-test('Landningar: a dealer with copied PAOW landings lays out on PAOW\'s landings on desktop and phone, from its frozen configuration', async () => {
-  const f = nativeRoomMaterialFixture({ dealerId: 'jakob-2', copyOf: 'paow' }), row = f.presentation.registeredDealers[0];
+// Landningar 2/4: a new dealer (jakob-2) whose Admin copied the standard bank's landings gets them through the room's
+// locked configuration (its frozen material, or the package row's profile), so cards and the phone's three boxes stand
+// on the standard bank's landings instead of the calibrated reserve row.
+test('Landningar: a dealer with copied standard bank landings lays out on the standard bank\'s landings on desktop and phone, from its frozen configuration', async () => {
+  const f = nativeRoomMaterialFixture({ dealerId: 'jakob-2', copyOf: 'standard' }), row = f.presentation.registeredDealers[0];
   const material = resolveNativeRoomGameMaterial(f.input, { version: 2 });
   for (const size of [undefined, { width: 390, height: 844 }]) {
-    const reference = await mountLayout('paow', null, size);
-    assert.equal(reference.overlay().filmedProfile, paow, 'PAOW keeps the code profile');
+    const reference = await mountBank(null, size);
+    const bank = reference.overlay().filmedProfile;
+    assert.deepEqual([bank.positions, bank.card, bank.plane], [standardBank.positions, standardBank.card, standardBank.plane], 'the reference stands on the standard bank');
     for (const media of [{ filmedMaterial: material }, { filmedProfile: row.filmedProfile }]) {
       const own = await mountLayout('jakob-2', null, size, media);
       assert.equal(own.projection().source, 'filmed-profile', 'not the reserve row');
-      assert.deepEqual(own.projection(), reference.projection(), 'the same cards and seats as PAOW');
+      assert.deepEqual(own.projection(), reference.projection(), 'the same cards and seats as the standard bank');
       assert.deepEqual(own.seats.map(node => [node.hidden, node.style.left, node.style.top]), reference.seats.map(node => [node.hidden, node.style.left, node.style.top]));
       assert.equal(own.overlay().filmedProfile.id, row.filmedProfile.id, 'the cards fly on its own frozen profile');
       own.port.close();
@@ -218,8 +220,8 @@ test('Landningar: a dealer with copied PAOW landings lays out on PAOW\'s landing
 // Platsbrickorna (2026-10-29): the seat circle, hand total and bets stand on the same box as the cards, from the
 // published table geometry of each format, at every window shape. The composed canvas is contain-fitted, so a box
 // keeps its place on the table; the circle is a fixed 44 px and stays just below the hand total instead of drifting
-// into it on a small window. A phone's three touch targets move apart evenly around their boxes.
-test('platsbrickor: seat circles stand centred under the cards\' boxes at 16:9, 16:10, 21:9 and on a phone (3 of 7)', async () => {
+// into it on a small window. A phone's seven touch targets move apart evenly around their boxes.
+test('platsbrickor: seat circles stand centred under the cards\' boxes at 16:9, 16:10, 21:9 and on a phone (all 7)', async () => {
   const settings = defaultCompositionSettings();
   settings.desktop.table = { width: .5, x: 0, y: .35 }; settings.mobile.table = { width: 1.58, x: 0, y: .35 };
   const board = defaultBlackjackTableGeometry('00000000-0000-4000-8000-0000000000aa');
@@ -231,10 +233,10 @@ test('platsbrickor: seat circles stand centred under the cards\' boxes at 16:9, 
         ...projectAnchorRects(board[layout], frames, viewport), tableId: board.tableId }; } });
   const relative = [];
   for (const [label, width, height] of [['16:9', 1600, 900], ['16:10', 1280, 800], ['21:9', 2560, 1080]]) {
-    const viewport = { width, height }, mounted = await mountLayout('paow', composition('desktop', viewport), viewport);
+    const viewport = { width, height }, mounted = await mountBank(composition('desktop', viewport), viewport);
     const p = mounted.projection(), plane = composition('desktop', viewport).referencePlane().dealerPlane;
     for (const [box, node] of mounted.seats.entries()) {
-      const landing = paow.positions[String(box + 1)], x = plane.x + landing.cx * plane.scale, y = plane.y + landing.cy * plane.scale;
+      const landing = standardBank.positions[String(box + 1)], x = plane.x + landing.cx * plane.scale, y = plane.y + landing.cy * plane.scale;
       const left = Number.parseFloat(node.style.left), top = Number.parseFloat(node.style.top);
       assert.ok(Math.abs(left - x) < 1e-6, `${label}: seat ${box + 1} centred on its box`);
       assert.ok(Math.abs(p.x + p.positions[String(box + 1)].cx * p.scale - x) < 1e-6, `${label}: the cards land in the same box`);
@@ -245,15 +247,15 @@ test('platsbrickor: seat circles stand centred under the cards\' boxes at 16:9, 
     }
     mounted.port.close();
   }
-  for (const value of relative) assert.ok(Math.abs(value - paow.positions['4'].cx) < 1e-6, 'every window shape keeps box 4 at the same place on the film');
-  // Phone: seated at box 4, the window shows boxes 3-5; the middle circle stays on box 4 and the others spread evenly.
-  const viewport = { width: 390, height: 844 }, phone = await mountLayout('paow', composition('mobile', viewport), viewport);
-  assert.deepEqual(phone.seats.map(node => node.hidden), [true, true, false, false, false, true, true]);
-  const plane = composition('mobile', viewport).referencePlane().dealerPlane, at = box => plane.x + paow.positions[String(box + 1)].cx * plane.scale;
+  for (const value of relative) assert.ok(Math.abs(value - standardBank.positions['4'].cx) < 1e-6, 'every window shape keeps box 4 at the same place on the film');
+  // Phone: all seven boxes; the middle circle stays on box 4 and the others spread evenly, at least 44 px apart.
+  const viewport = { width: 390, height: 844 }, phone = await mountBank(composition('mobile', viewport), viewport);
+  assert.deepEqual(phone.seats.map(node => node.hidden), Array(7).fill(false));
+  const plane = composition('mobile', viewport).referencePlane().dealerPlane, at = box => plane.x + standardBank.positions[String(box + 1)].cx * plane.scale;
   const left = box => Number.parseFloat(phone.seats[box].style.left);
   assert.ok(Math.abs(left(3) - at(3)) < 1e-6, 'phone: the middle circle on its box');
-  assert.ok(Math.abs((left(2) - at(2)) + (left(4) - at(4))) < 1e-6, 'phone: the outer circles move apart evenly');
-  assert.ok(left(4) - left(3) >= 98 - 1e-6 && left(3) - left(2) >= 98 - 1e-6, 'phone: touch targets keep their spacing');
+  for (const [a, b] of [[2, 4], [1, 5], [0, 6]]) assert.ok(Math.abs((left(a) - at(a)) + (left(b) - at(b))) < 1e-6, 'phone: the outer circles move apart evenly');
+  for (let box = 1; box < 7; box++) assert.ok(left(box) - left(box - 1) >= 44 - 1e-6, 'phone: touch targets keep their spacing');
   phone.port.close();
 });
 
@@ -289,20 +291,17 @@ test('the seat controls are labelled for a phone, Sluta spela shows only when se
   const { document, nodes } = viewDocument(), calls = [];
   const view = createSharedRoomView({ document }); view.bind({ dispatch: (...args) => calls.push(args), focusSeat: seat => calls.push(['focus', seat]), selectBetSeat: seat => calls.push(['select', seat]) });
   const controls = nodes.get('top-right').children.find(node => node.id === 'shared-room-controls');
-  const [picker, windows] = controls.children.filter(node => node.tagName === 'SELECT');
+  const selects = controls.children.filter(node => node.tagName === 'SELECT');
   const leave = controls.children.find(node => node.textContent === 'Sluta spela');
-  assert.deepEqual(windows.children.map(option => option.textContent), ['Bordsvy 1–3', 'Bordsvy 2–4', 'Bordsvy 3–5', 'Bordsvy 4–6', 'Bordsvy 5–7']);
-  assert.equal(windows.attributes['aria-label'], 'Bordsvy, visa satsningsrutor');
+  assert.equal(selects.length, 0, 'no menu repeats the boxes: a place is chosen on the table (Jakob 7 Nov 2026)');
   assert.equal(nodes.get('table-profile').textContent, 'Blackjack', 'no stake profile is named before the first snapshot');
   view.render({ snapshot: snapshot(), can: everything, notice: '', connected: true });
   assert.equal(leave.hidden, true, 'nothing to leave');
-  assert.equal(windows.value, '2');
   view.render({ snapshot: seatedAt([6], { settings: { ...snapshot().settings, ...ROOM_LIMIT_PRESETS.casual, limits: { min: 1, max: 500, sideMax: 50 }, chips: [...ROOM_LIMIT_PRESETS.casual.chips] } }),
     can: everything, notice: '', connected: true });
-  assert.equal(leave.hidden, false); assert.equal(windows.value, '4');
+  assert.equal(leave.hidden, false);
   assert.equal(nodes.get('table-profile').textContent, 'Casual Blackjack');
-  windows.value = '0'; windows.dispatchEvent(new Event('change')); assert.deepEqual(calls.at(-1), ['focus', 1]);
-  picker.value = '2'; picker.dispatchEvent(new Event('change')); assert.deepEqual(calls.at(-1), ['select', 2], 'choosing a betting box sends no join or bet');
+  nodes.get('seats').children[2].children[0].children[0].click(); assert.deepEqual(calls.at(-1), ['select', 2], 'choosing a betting box sends no join or bet');
   assert.equal(controls.children.includes(nodes.get('sound-btn')), true, 'the sound button wraps with the seat controls');
   view.close();
   assert.equal(tableProfileName(snapshot().settings), 'Privé Blackjack');
@@ -395,7 +394,8 @@ test('a composition plane keeps its seat and card layout when the bottom control
   assert.ok(Math.max(...tall.seats.map(seat => seat.y)) <= 560 - 28 + 16, 'the seats sit above the tallest bottom controls');
   hudTop = 700;port.layout(value);
   assert.deepEqual(projections.at(-1), tall, 'a shorter bottom row (a round on a phone) moves no card or seat');
-  hudTop = 500;port.layout(value);
+  // Seven boxes fit low on a phone, so only a much taller row (a phone's betting dock) reaches them.
+  hudTop = 300;port.layout(value);
   assert.ok(projections.at(-1).y < tall.y || projections.at(-1).scale < tall.scale, 'a taller one is kept from then on');
   const kept = projections.at(-1);hudTop = 700;port.layout(value);assert.deepEqual(projections.at(-1), kept);
   for (const node of [nodes.get('scene'), nodes.get('table2d')]) node.getBoundingClientRect = () => ({ left: 0, top: 0, width: 390, height: 700, right: 390, bottom: 700 });
@@ -542,5 +542,85 @@ test('the side bets show once the box has a main bet, with what they are and wha
   staked.bets[3].pp = 5;
   view.render({ snapshot: staked, betSeat: 3, chip: 5, can: everything, notice: '', connected: true });
   assert.equal(dock().children[0].textContent, 'Perfekta par5', 'a stake takes the place of the odds');
+  view.close();
+});
+
+// Kevin's outcome on the felt, written for the rack (Jakob 7 Nov 2026): the server's `returned` decides; nothing is computed.
+const rack = [5, 10, 25, 50, 100, 500];
+const settledRound = (hands, dealer = [{ r: '10', shoeDraw: 2 }, { r: '9', shoeDraw: 4 }]) => ({ phase: 'settled', active: 0, dealer, hands });
+const hand = (box, extra = {}) => ({ box, splitFrom: null, stake: 25, pp: 0, tp: 0, insured: 0, result: 0, sideReturn: 0, cards: [], ...extra });
+test('a win is paid as its own stack in the stake s chips; a box keeps one verdict for its split hands; insurance stays out', () => {
+  assert.deepEqual(payoutStack(25, 50, rack), { profit: 25, unit: 25, chips: [25] });
+  assert.deepEqual(payoutStack(50, 125, rack), { profit: 75, unit: 50, chips: [50, 25] }, 'a 3:2 blackjack on one 50 pays a 50 and the half from the rack below');
+  assert.deepEqual(payoutStack(75, 187.5, rack).chips, [25, 25, 25, 25, 10], 'a stake of 50+25 pays in its smallest chip, 25s');
+  assert.deepEqual(payoutStack(10, 25, rack), { profit: 15, unit: 10, chips: [10, 5] }, 'the half that fills no 10 comes from the rack below');
+  assert.equal(payoutStack(25, 25, rack), null); assert.equal(payoutStack(25, 0, rack), null);
+  assert.equal(payoutStack(5, 5 + 5 * 40, rack).chips.length, PAYOUT_LAYERS);
+  const round = settledRound([hand(1, { result: 50 }), hand(3, { result: 25 }), hand(5, { result: 0 }),
+    hand(6, { stake: 25, result: 50 }), hand(6, { splitFrom: 0, stake: 25, result: 0 })]);
+  assert.deepEqual(boxOutcomes(round).map(({ box, outcome, stake, returned }) => [box, outcome, stake, returned]),
+    [[1, 'win', 25, 50], [3, 'push', 25, 25], [5, 'lose', 25, 0], [6, 'push', 50, 50]]);
+  // Dealer blackjack: an insured hand's result is three times the insurance; the main bet itself is lost.
+  const insured = settledRound([hand(2, { insured: 12.5, result: 37.5 })], [{ r: 'A', shoeDraw: 2 }, { r: 'K', shoeDraw: 4 }]);
+  assert.deepEqual(boxOutcomes(insured).map(row => [row.outcome, row.returned]), [['lose', 0]]);
+});
+
+test('a result shows on the server clock: the main bet after the last plan, a side bet once its cards show', () => {
+  const sides = { pp: { stake: 5, returned: 35, profit: 30, label: 'Mixed pair', draws: [1, 3] }, tp: { stake: 5, returned: 0, profit: -5, label: '21+3 lost', draws: [1, 3, 2] } };
+  const round = settledRound([hand(4, { pp: 5, tp: 5, sideResults: sides, result: 50 })]);
+  assert.deepEqual(sideOutcomes(round).map(row => [row.box, row.field, row.outcome]), [[4, 'pp', 'win'], [4, 'tp', 'lose']]);
+  const s = seatedAt([4], { phase: 'settled', roundId: 'r1', round, plan: { id: 'p', startAt: 0, endAt: 5000, turnAt: 5000 } });
+  assert.equal(outcomeShown(s, 4999), false, 'the dealer s cards are still being dealt'); assert.equal(outcomeShown(s, 5000), true);
+  assert.equal(outcomeShown({ ...s, phase: 'round' }, 9000), false);
+  const dealing = { ...s, phase: 'round', round: { ...round, phase: 'decisions' }, plan: { id: 'p', startAt: 0, endAt: 3000, turnAt: 3000 } };
+  assert.equal(sideShown(dealing, 2999)(sideOutcomes(round)[0]), false); assert.equal(sideShown(dealing, 3000)(sideOutcomes(round)[0]), true);
+  const shown = sideShown(dealing, 0, new Set([1, 3]));
+  assert.deepEqual(sideOutcomes(round).map(shown), [true, false], 'with the card cursor: every draw the result was read from is on the felt');
+});
+
+test('the felt shows the outcome per box: the profit s own stack, a lost stake leaving, side stacks and a word', () => {
+  const { document, nodes } = viewDocument();
+  const view = createSharedRoomView({ document }); view.bind({ dispatch() {} });
+  const sides = { pp: { stake: 5, returned: 35, profit: 30, label: 'Mixed pair', draws: [1, 3] }, tp: { stake: 5, returned: 0, profit: -5, label: '21+3 lost', draws: [1, 3, 2] } };
+  const round = settledRound([hand(1, { result: 50, pp: 5, tp: 5, sideResults: sides }), hand(2, { result: 0 }), hand(5, { result: 25 })]);
+  const bets = Array.from({ length: 7 }, (_, i) => ({ main: [1, 2, 5].includes(i) ? 25 : 0, pp: i === 1 ? 5 : 0, tp: i === 1 ? 5 : 0 }));
+  const s = seatedAt([1, 2, 5], { phase: 'settled', roundId: 'r1', round, bets, plan: { id: 'p', startAt: 0, endAt: 5000, turnAt: 5000 } });
+  const seat = i => nodes.get('seats').children[i], join = i => seat(i).children[0].children[0];
+  const payout = i => join(i).children[1], side = (i, field) => join(i).children[field === 'pp' ? 2 : 3];
+  view.render({ snapshot: s, serverNow: 4000, can: everything, chip: 5, notice: '', connected: true });
+  assert.equal(payout(1).children.length, 0, 'no result before the dealer s last card'); assert.equal(seat(2).classes.has('seat-shared-lost'), false);
+  assert.equal(side(1, 'pp').dataset.outcome, 'win', 'a side bet shows once its cards do, before the main bet');
+  view.render({ snapshot: s, serverNow: 5200, can: everything, chip: 5, notice: '', connected: true });
+  assert.deepEqual(payout(1).children.map(node => node.className), ['seat-chip c25'], 'the win s profit stacks beside the stake in its chips');
+  assert.equal(payout(1).children[0].textContent, '+25'); assert.equal(payout(1).children[0].classes?.has?.('seat-chip-drop') ?? true, true);
+  assert.equal(seat(1).dataset.outcome, 'win'); assert.equal(join(1).children[5].textContent, 'Vinst');
+  assert.equal(seat(2).classes.has('seat-shared-lost'), true, 'a lost stake is collected towards the dealer'); assert.equal(join(2).children[5].textContent, 'Förlust');
+  assert.equal(seat(5).dataset.outcome, 'push'); assert.equal(payout(5).children.length, 0, 'a push stays as it is');
+  assert.equal(side(1, 'pp').dataset.outcome, 'win'); assert.equal(side(1, 'pp').children.at(-1).textContent, '+30');
+  assert.equal(side(1, 'tp').dataset.outcome, 'lose');
+  assert.match(join(1).getAttribute('aria-description'), /^Vinst · huvudinsats 25 .*· tillbaka 50 .*· Perfekta par tillbaka 35 .*· 21\+3 förlorad$/);
+  // A new round clears the felt's results.
+  view.render({ snapshot: seatedAt([1, 2, 5], { phase: 'bets', roundId: null, round: null }), serverNow: 9000, can: everything, chip: 5, notice: '', connected: true });
+  assert.equal(payout(1).children.length, 0); assert.equal(seat(2).classes.has('seat-shared-lost'), false); assert.equal(side(1, 'pp').hidden, true);
+  view.close();
+});
+
+test('an own bet flies from the chosen chip to its box, and Ångra sends it back; other players chips do not fly', () => {
+  const { document, nodes } = viewDocument(), flown = [];
+  const make = document.createElement;
+  document.createElement = tag => { const node = make(tag); node.getBoundingClientRect = () => ({ left: 10, top: 10, width: 40, height: 40 });
+    node.animate = (frames, options) => { flown.push({ node, frames, options }); return {}; }; return node; };
+  document.body = new Element('body');
+  const view = createSharedRoomView({ document }); view.bind({ dispatch() {} });
+  const bets = main => Array.from({ length: 7 }, (_, i) => ({ main: i === 0 ? main : i === 4 ? main : 0, pp: 0, tp: 0 }));
+  const at = main => seatedAt([0], { bets: bets(main), owners: [actor, null, null, null, 'bob', null, null] });
+  view.render({ snapshot: at(0), can: everything, chip: 10, notice: '', connected: true });
+  assert.equal(flown.length, 0, 'the first drawing moves nothing');
+  view.render({ snapshot: at(10), can: everything, chip: 10, notice: '', connected: true });
+  assert.equal(flown.length, 1, 'one chip, to the own box only'); assert.equal(flown[0].node.className, 'seat-chip-fly c10');
+  assert.match(flown[0].frames.at(-1).transform, /translate\(calc\(-50% \+ 0px\),calc\(-50% \+ 0px\)\)/);
+  assert.equal(nodes.get('seats').children[0].children[0].children[0].children[0].children.at(-1).classes.has('seat-chip-landing'), true, 'the top chip waits for it');
+  view.render({ snapshot: at(0), can: everything, chip: 10, notice: '', connected: true });
+  assert.equal(flown.length, 2, 'Ångra sends it back'); assert.equal(flown[1].node.className, 'seat-chip-fly c10'); assert.equal(document.body.children.filter(node => node.className.startsWith('seat-chip-fly')).length, 2);
   view.close();
 });

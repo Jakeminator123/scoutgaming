@@ -26,7 +26,6 @@ export function DealerVoicePicker({dealer,value,onChange,fieldClass='field'}:{de
     </div>
     {selected&&<p className="text-xs text-muted-foreground">Röstens ID och modell är ifyllda. Inställningarna följer det valda språket.</p>}
     <details open={custom||undefined}><summary>Detaljer · röstinställningar</summary>
-      {selected==='paow'&&<p className="text-xs text-muted-foreground">Paow använder Eleven v3 på svenska och Multilingual v2 på andra språk.</p>}
       <label className={fieldClass}>Röstleverantör<select data-field="provider" value={value.provider} onChange={event=>onChange({...dealerVoiceDraft(null),provider:event.target.value as DealerVoiceDraft['provider']})}><option value="">Inte vald</option><option value="cartesia">Cartesia</option><option value="elevenlabs">ElevenLabs</option></select></label>
       <label className={fieldClass}>Voice-ID<input data-field="voice-id" value={value.voiceId} onChange={event=>editIdentity({voiceId:event.target.value})} maxLength={128} autoComplete="off" spellCheck={false} placeholder="Röstens ID, ingen API-nyckel"/></label>
       <label className={fieldClass}>Röstmodell<input data-field="model" placeholder="Modellens ID" value={value.modelId} onChange={event=>editIdentity({modelId:event.target.value})} maxLength={128} autoComplete="off"/></label>

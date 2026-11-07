@@ -371,7 +371,7 @@ export function focusedTests(changes, root = repositoryRoot) {
       'registry-reader': ['apps/studio/test/media/registry/neon-video-registry.test.mjs'],
       'blob-reader': ['apps/studio/test/media/registry/cloud-media-store.test.mjs'],
       'private-media-contract': ['apps/studio/test/media/registry/cloud-media-store.test.mjs'],
-      'video-manifest': ['apps/studio/test/media/registry/lab-video-manifest.test.mjs'],
+      'video-manifest': ['test/media/runtime-media-catalog.mjs'],
       'storage-contract': ['test/storage/studio-repository.mjs'],
       'video-dealer-registration': ['apps/studio/test/dealers/dealer-video-registration.test.mjs'],
     };

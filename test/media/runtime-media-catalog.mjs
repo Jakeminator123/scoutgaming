@@ -9,18 +9,16 @@ import {createStudioMediaRuntime} from '../../apps/studio/lib/studio-media-runti
 import {createRegisteredDealerIdle} from '../../packages/presentation/server/registered-dealer-idle.mjs';
 import {createStudioMemoryPool} from '../fixtures/studio-memory-pool.mjs';
 import {readRuntimeCatalogFixture} from '../fixtures/runtime-media-catalog.mjs';
-import {withSyntheticBank} from '../fixtures/presentation-bank.mjs';
 import {createStudioRepository} from '../../packages/studio-registry/server/document-repository.mjs';
 import {createSeedProject,addDealer} from '../../packages/presentation/contracts/studio-model.mjs';
 const source=fileURLToPath(new URL('../../',import.meta.url));
 test('shared deployment catalog matches original authoring metadata',async()=>{await buildRuntimeMediaCatalog(resolve(source),{check:true});});
-test('historical catalog remains readable while only an explicitly saved cloud idle can play without dealer directories',async t=>{
+test('only an explicitly saved cloud idle can play without dealer directories',async t=>{
   const root=await mkdtemp(join(tmpdir(),'croupier-catalog-'));
   t.after(async()=>{assert.equal(dirname(root),resolve(tmpdir()));await rm(root,{recursive:true,force:true});});
   await assert.rejects(access(join(root,'media')));
   const scope={environment:'catalog_test',workspaceId:'croupier'},pool=createStudioMemoryPool(),repository=createStudioRepository({pool,scope});
-  // A historical catalogue still carries a bank; the repository's own catalogue no longer does.
-  pool.seedRuntimeCatalog(scope,withSyntheticBank(readRuntimeCatalogFixture()));
+  pool.seedRuntimeCatalog(scope,readRuntimeCatalogFixture());
   const dealers=['paow','jakob-2','dragge'],sha256='b'.repeat(64);
   let project=createSeedProject();
   for(const dealer of dealers)project=addDealer(project,dealer,dealer);
@@ -42,7 +40,7 @@ test('historical catalog remains readable while only an explicitly saved cloud i
     assert.equal(await idle(dealer,{...project,lines:[]}),null,'registered identity alone cannot supply an idle');
     assert.equal(inventory.videos.find(row=>row.id===id).dealer,dealer);
   }
-  assert.ok(inventory.families.length>0);
+  assert.deepEqual(inventory.families,[]);
 });
 
 test('deployment catalog rebuilds from the layout alone and matches the committed documents',async t=>{
@@ -58,7 +56,6 @@ test('deployment catalog rebuilds from the layout alone and matches the committe
 });
 test('deployment catalog without a presentation bank keeps game metadata and writes the empty presentation',async t=>{
  const {readFile,writeFile}=await import('node:fs/promises'),{createHash}=await import('node:crypto');
- const {PRESENTATION_BANK_PATH}=await import('../../tools/media-layout.mjs');
  const {mediaBlobPath,MEDIA_MIME}=await import('../../packages/studio-registry/server/private-media-contract.mjs');
  const {createEmptyRuntimeMediaCatalog,validateRuntimeMediaCatalog}=await import('../../packages/studio-registry/server/runtime-catalog.mjs');
  const root=await mkdtemp(join(tmpdir(),'croupier-bankless-catalog-'));t.after(()=>rm(root,{recursive:true,force:true}));
@@ -81,10 +78,9 @@ test('deployment catalog without a presentation bank keeps game metadata and wri
    storage:{provider:'vercel-blob',pathname:mediaBlobPath(dirname(row.path),id,row.sha256,extension),sha256:row.sha256,size:row.size,contentType:MEDIA_MIME[extension]}};
  })};
  assert.equal(validateRuntimeMediaCatalog({schemaVersion:1,layout,blobIndex,presentation,legacy}).presentation.items.length,0);
- // A layout that still lists a bank cannot silently become a catalogue without one.
- layout.files.push({path:PRESENTATION_BANK_PATH+'/lab-video-manifest.json',legacyPath:'fixture/lab-video-manifest.json',access:'source',sha256:'d'.repeat(64),size:2});
- await put('media/layout.json',JSON.stringify(layout));
- await assert.rejects(buildRuntimeMediaCatalog(root),/presentation bank/);
+ // The retired locked bank is no longer a valid presentation.
+ const bank={schemaVersion:2,source:'emil/dealklipp-v1',families:[],items:[]};
+ assert.throws(()=>validateRuntimeMediaCatalog({schemaVersion:1,layout,blobIndex,presentation:bank,legacy}),error=>error.code==='studio_runtime_catalog_invalid');
 });
 test('retired dealer media, public aliases and Blob pointers are gone from the committed registers',async()=>{
  const {readFile}=await import('node:fs/promises');const {resolvePublicMedia}=await import('../../tools/media-layout.mjs');

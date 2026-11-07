@@ -16,7 +16,7 @@ const equal = (a, b) => {
 export function createMovingWorkerChannel({ origin, avatar, verifiedAvatar, idleMs = 15000, lifetimeMs = 180000, startupMs, coldStartGraceMs = 0 } = {}) {
   const url = new URL(origin);
   if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash || url.pathname !== '/'
-    || (verifiedAvatar === undefined ? !['paow', 'dragge'].includes(avatar)
+    || (verifiedAvatar === undefined ? avatar !== 'dragge'
       : verifiedAvatar !== avatar || typeof verifiedAvatar !== 'string' || !/^[a-z][a-z0-9-]{0,39}$/.test(verifiedAvatar))
     || !Number.isInteger(coldStartGraceMs) || coldStartGraceMs < 0
     || coldStartGraceMs > MOVING_SPEECH_LIMITS.coldStartGraceMs || (coldStartGraceMs > 0 && !verifiedAvatar)
