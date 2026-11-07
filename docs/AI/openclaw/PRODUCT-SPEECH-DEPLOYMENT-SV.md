@@ -26,7 +26,7 @@ spelmotorn croupier-v3 (services/game/chat/openclaw-chat.mjs)
   modellval samtidigt och har servertimeout och svarstak.
 - Produkt-token måste skilja sig från `LAB_API_TOKEN`; koden vägrar samma
   värde. Produkt-token godkänns inte på `/api/status`, katalog, studio,
-  social eller operatör, och labbtoken godkänns inte på produktendpointen.
+  social- eller operatörsvägarna, och labbtoken godkänns inte på produktendpointen.
   Director använder sedan sin egen `OPENCLAW_API_KEY` mot Gatewayn.
 - Bearern autentiserar en betrodd process, inte en spelare. Det som hindrar
   en klient från att byta spelare, dealer, kort eller talpolicy är spelmotorns

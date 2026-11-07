@@ -254,7 +254,8 @@ async function nativeFixture({dealer='linnea',materials=null}={}){
       assert.equal(reads.at(-1).marker,'COMMIT','provider work follows completed SQL reads');
       return {videos:snapshot.mediaRows.map(row=>({id:row.id,sha256:row.sha256,bytes:row.size,dealer:row.classification.dealerId,available:true,classification:row.classification,kind:'idle',playback:'once'})),families:[],summary:{readable:true,snapshotReadable:true}};
     },
-    async verifyCapturedMedia(preconditions){io++;assert.ok(preconditions.length > 0);await changeDuringVerification();}
+    // Only clips the live package does not already carry reach the provider check: none on an unchanged republication.
+    async verifyCapturedMedia(preconditions){io++;assert.ok(Array.isArray(preconditions)&&preconditions.every(row=>row.record&&row.id===row.record.id));await changeDuringVerification();}
   };
   const api=createOperatorPackageApi({pool,scope:nativeScope,repository,videoRegistry,now:clock,materials});
   const context={body:{operatorId:'north',lanes:[lane.id]},actor:{user:'tester'},scope:nativeScope};

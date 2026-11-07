@@ -1,4 +1,4 @@
-# Croupier Partner API v1
+# Scoutgaming Partner-API v1
 
 Server-owned AI-dealer blackjack. The game engine (shoe, rules, outcomes, payouts) runs on our server. The AI dealer only presents the game. Partners integrate through this API. The current runtime supports internal demo funds only; external wallets and real-money operation are not enabled.
 

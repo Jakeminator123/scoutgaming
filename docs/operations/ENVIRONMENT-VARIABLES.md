@@ -45,6 +45,7 @@ Ett projekt med fyra tjänster (`vercel.json`). Registret delar upp dem som `ver
 | `CROUPIER_STUDIO_ENVIRONMENT_ID`, `CROUPIER_STUDIO_WORKSPACE_ID` | krävs | studio | Serverägt scope (`production`/`croupier`); samma som på spelmotorn |
 | `CROUPIER_GAME_DATABASE_URL` | krävs, Sensitive | studio | Neon `scoutgaming_main` med TLS och approllen `scoutgaming_main_app` via pooler (sedan 2026-11-05, [Ren produktion](../plans/REN-PRODUKTION.md#fas-2-nystart-av-produktdata) steg 2.5; [databasroller](DATABASE-ROLES.md)). `CROUPIER_NEON_*` väljer inte registret |
 | `BLOB_READ_WRITE_TOKEN` | krävs, Sensitive | studio | Privat Blob för uppladdning och medie-API; Blob är fast, token avgör om media är konfigurerad |
+| `CROUPIER_PRIVATE_MEDIA_CACHE_BYTES` | valfri; standard 419430400 (400 MB) | studio | Tak i byte för nedladdade privata medier i `tmpdir()/croupier-private-media`; äldst använda filer tas bort först, aldrig en fil som laddas ner eller serveras (`blob-reader.mjs`). Vercels `/tmp` rymmer 512 MB. Sätts inte i panelen |
 | `RESEND_API_KEY`, `CROUPIER_STUDIO_MAIL_FROM` | villkorlig, par | studio | Inbjudan och lösenordsåterställning för personal och bolag; utan dem skapas kontot men inget mejl skickas |
 | `CROUPIER_DEALER_IMPORT_AI` | valfri, `1` | studio | AI-förslag i klippimporten och Admin-assistenten |
 | `OPENCLAW_MODEL_API_KEY`, `OPENCLAW_MODEL_API`, `OPENCLAW_MODEL_BASE_URL`, `OPENAI_API_KEY` | villkorlig | studio | Modellen för importen, assistenten och "Skapa bakgrund med AI"; `OPENAI_API_KEY` används bara mot OpenAI när den särskilda nyckeln saknas. En uttryckligt tom nyckel stänger av. AI-bilder kräver Responses-API:t (`OPENCLAW_MODEL_API` osatt eller `openai-responses`) |
@@ -88,7 +89,7 @@ Studio läser inte längre `CROUPIER_MEDIA_BLOB_INDEX` (Blob-indexet kommer bara
 
 Speech (`apps/speech`) läser `PORT` och samma transportnycklar som web; den har inga egna namn. Native Node-funktionerna `/speech-stream` och `/lipsync-worker` har 300 respektive 600 sekunders gräns i `vercel.json`. Inga `NEXT_PUBLIC_*`-variabler får innehålla hemligheter.
 
-Den fristående operatörens tal-QA-adapter är avvecklad 31 oktober. Dess källfil är borttagen ur miljöregistrets `sources`; inga variabler eller panelvärden ändras av detta. Produktens taladaptrar och deras budget-/behörighetskontroller finns kvar.
+Den fristående tal-QA-adaptern för operatörschatten är avvecklad 31 oktober. Dess källfil är borttagen ur miljöregistrets `sources`; inga variabler eller panelvärden ändras av detta. Produktens taladaptrar och deras budget-/behörighetskontroller finns kvar.
 
 ### Sparade röst-ID:n i Vercel
 
@@ -171,6 +172,7 @@ Registerposten är `render-game`. `ops/cloud/config.mjs` validerar processmiljö
 | `CROUPIER_GAME_DATABASE_URL` | krävs | Neon `scoutgaming_main`; TLS `require`, `verify-ca` eller `verify-full` (produktionen `verify-full`). Approllen `scoutgaming_main_app` via pooler, samma URL som Vercel (sedan 2026-11-05; [databasroller](DATABASE-ROLES.md)) |
 | `CROUPIER_STUDIO_ENVIRONMENT_ID`, `CROUPIER_STUDIO_WORKSPACE_ID` | krävs | Samma register och scope som Vercel |
 | `BLOB_READ_WRITE_TOKEN` | krävs | Privat Blob; ingen diskreserv. Saknad token stoppar starten. I produktionen sedan 2026-11-05 token till `scoutgaming-main-media` `store_2JzgrF9f6fNlHVTZ` (samma lager som Vercel) |
+| `CROUPIER_PRIVATE_MEDIA_CACHE_BYTES` | valfri; standard 419430400 (400 MB) | Samma tak som i Studion för motorns nedladdade privata medier i `tmpdir()/croupier-private-media`. Sätts inte i panelen |
 | `CROUPIER_VERCEL_TRANSPORT_ORIGIN` | krävs | Motorns egen adress, `https://croupier-v3.onrender.com`. Signerad ingress krävs: utan någon av de fyra ingressposterna stoppar starten, och gatewayn startar inte utan den. Det finns inget osignerat direktläge |
 | `CROUPIER_PUBLIC_ORIGIN`, `PUBLIC_URL` | krävs, lika | `https://www.scoutgaming.tech`. `PUBLIC_URL` härleds inte längre från `RENDER_EXTERNAL_URL` |
 | `CROUPIER_VERCEL_INGRESS_SECRET` | krävs, minst 32 byte | Samma som Vercel. Spelprocessen får det validerade värdet, inte processmiljöns |
@@ -337,7 +339,7 @@ inte når exportens tabeller; se
 [databasroller](DATABASE-ROLES.md#migreringar-och-readiness-efter-bytet)), aldrig i
 Atlas-HTML eller målfilen.
 Ingen ny leverantörsvariabel införs. Exporten kräver dessutom en granskad
-privat målfil med exakt endpoint, databas, metadata-scope, bolag och rum;
+privat målfil med exakt endpoint, databas, metadata-scope, bolag och spelbord;
 adressens värd/databas och lästransaktionens databas måste stämma.
 En befintlig approll blir inte en läsroll; exporten använder uttrycklig
 `REPEATABLE READ READ ONLY` och avslutar med rollback. Se

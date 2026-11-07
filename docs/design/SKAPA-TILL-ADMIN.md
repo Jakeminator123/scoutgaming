@@ -39,7 +39,7 @@ Måttmarkeringar i scenen har egna tokens och ska inte återanvändas som UI-fä
 ## 3. Fem regler för Admins Miljöer och Dealer › Miljö
 
 1. **Visa miljön som den spelas.** Miljöeditorn ritar bakgrund, stol, bord och dealerns VILA-ruta i spelets lagerordning och mått (1920×1080 och 1080×1920), med *Visa mått* för kortplatser, insatsrutor och kontaktrad. Ingen lista av filer utan bild.
-2. **Ett ställe per objekt.** Bakgrund, bord, stol och dealerversion väljs i ett bibliotek med samma kortmönster (miniatyr, V3-märke, status, "används av"). Inga parallella uppladdningsvägar i samma vy; den äldre vägen visas som "Äldre" med ursprungschip.
+2. **Ett ställe per objekt.** Bakgrund, bord, stol och dealerns underlag väljs i ett bibliotek med samma kortmönster (miniatyr, V3-märke, status, "används av"). Inga parallella uppladdningsvägar i samma vy; den äldre vägen visas som "Äldre" med ursprungschip.
 3. **Koordinater redigeras i bilden och i fält, och sparas till en namngiven version.** Dra platser i förhandsvisningen eller skriv värden; knappen säger vad som sparas (versionens namn eller spelbordets namn). Varje ändrad del ger en ny miljöversion, aldrig en ändrad gammal.
 4. **Tillstånd före knapp.** Saknas en del (ingen stol, ingen uppmätt passning, modell saknas) visas tillståndet med vad som saknas och vad som gör att det kommer; knappen för nästa steg visas först när den fungerar (R3).
 5. **Samma tokens överallt.** Panelnivåer, linjer, chips, radier och 40 px-kontroller från tabellen ovan, via `--sg-*` när Jakob valt tema. Accentfärgen är en token; byts den gäller R1 (en primär per vy) och R5 (kontrast i båda lägena) oförändrat.
