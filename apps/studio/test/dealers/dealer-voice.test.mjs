@@ -6,7 +6,7 @@ import {planStudioMigrations,applyStudioMigrations} from '../../../../ops/neon-s
 import {createStudioRepository} from '../../../../packages/studio-registry/server/document-repository.mjs';
 import {addDealer,createSeedProject} from '../../../../packages/presentation/contracts/studio-model.mjs';
 import {createStudioDealerApi} from '../../lib/studio-dealer-api.mjs';
-import {dealerVoiceFromRequest,dealerVoiceProfileView} from '../../../../packages/presentation/contracts/dealer-voice-profile.mjs';
+import {dealerVoiceFromRequest,dealerVoiceProfileView,randomDealerVoice,suggestedRandomDealerVoice,DEALER_VOICE_POOL,DEALER_VOICE_GENDERS,validElevenLabsVoiceId} from '../../../../packages/presentation/contracts/dealer-voice-profile.mjs';
 import {createDealerSpeechRuntime} from '../../../../services/game/speech/dealer-speech-runtime.mjs';
 
 // Röstprofil per dealer on real PostgreSQL SQL (PGlite with the Studio
@@ -113,4 +113,28 @@ test('request normalizer refuses unknown fields and keeps tuning only for the sa
   assert.deepEqual(dealerVoiceFromRequest({provider:'elevenlabs',voiceId:OTHER}),{provider:'elevenlabs',voiceId:OTHER,modelId:'eleven_multilingual_v2'});
   for(const input of [null,{provider:'elevenlabs',voiceId:OTHER,settings:{stability:2}},{provider:'elevenlabs',voiceId:OTHER+'x'},{provider:'elevenlabs',voiceId:'../'+OTHER.slice(3)}])
     assert.throws(()=>dealerVoiceFromRequest(input),{code:'studio_dealer_voice_invalid'});
+});
+
+test('the pool holds distinct public ElevenLabs voices, a draw honours gender and never repeats the current voice, and a dealer without a voice gets a stable suggestion',()=>{
+  assert.ok(DEALER_VOICE_POOL.length>=10);
+  assert.equal(new Set(DEALER_VOICE_POOL.map(row=>row.voiceId)).size,DEALER_VOICE_POOL.length);
+  for(const row of DEALER_VOICE_POOL){assert.ok(validElevenLabsVoiceId(row.voiceId));assert.ok(Object.hasOwn(DEALER_VOICE_GENDERS,row.gender));assert.ok(row.label.length)}
+  assert.equal(DEALER_VOICE_POOL.some(row=>[PAOW,DRAGGE].includes(row.voiceId)),false,'Jakob\'s confirmed originals are not pool voices');
+  const female=DEALER_VOICE_POOL.filter(row=>row.gender==='female'),male=DEALER_VOICE_POOL.filter(row=>row.gender==='male');
+  for(let i=0;i<female.length+1;i++){
+    const drawn=randomDealerVoice({gender:'female',exclude:female[0].voiceId,random:()=>i/(female.length+1)});
+    assert.ok(['female','neutral'].includes(drawn.gender));assert.notEqual(drawn.voiceId,female[0].voiceId);
+    assert.deepEqual(dealerVoiceFromRequest({provider:'elevenlabs',voiceId:drawn.voiceId,modelId:drawn.modelId}),{provider:'elevenlabs',voiceId:drawn.voiceId,modelId:'eleven_multilingual_v2'},'a drawn voice is a valid Admin request');
+  }
+  assert.equal(randomDealerVoice({gender:'male',random:()=>0.999}).gender==='female',false);
+  assert.ok(male.length>1&&randomDealerVoice({gender:'male',random:()=>0}).voiceId!==randomDealerVoice({gender:'male',random:()=>0.999}).voiceId);
+  assert.throws(()=>randomDealerVoice({gender:'robot'}),{code:'studio_dealer_voice_invalid'});
+  const clown=dealerVoiceProfileView({id:'arga-clownen',label:'Arga Clownen'});
+  assert.equal(clown.source,'random');assert.deepEqual(clown,dealerVoiceProfileView({id:'arga-clownen',label:'Arga Clownen'}),'the suggestion is stable per dealer');
+  assert.deepEqual(suggestedRandomDealerVoice({id:'arga-clownen'}),{provider:'elevenlabs',voiceId:clown.voiceId,modelId:clown.modelId,name:clown.name,gender:clown.gender});
+  assert.ok(DEALER_VOICE_POOL.some(row=>row.voiceId===clown.voiceId));
+  assert.equal(dealerVoiceProfileView({id:'dragan',label:'Dragan'}).source,'catalog','Jakob\'s confirmed voices still win');
+  assert.equal(suggestedRandomDealerVoice({id:''}),null);
+  const saved=dealerVoiceProfileView({id:'x',speechProfile:{schemaVersion:2,state:'preparation',reference:null,voice:{provider:'elevenlabs',voiceId:DEALER_VOICE_POOL[0].voiceId,modelId:'eleven_multilingual_v2'}}});
+  assert.deepEqual(saved,{source:'saved',name:DEALER_VOICE_POOL[0].label,provider:'elevenlabs',voiceId:DEALER_VOICE_POOL[0].voiceId,modelId:'eleven_multilingual_v2',gender:DEALER_VOICE_POOL[0].gender});
 });

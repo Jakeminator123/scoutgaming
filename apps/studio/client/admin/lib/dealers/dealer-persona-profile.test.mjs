@@ -73,11 +73,39 @@ test('persona edits report dirty for navigation, cancel clears it, and failed sa
   h.button(tree,'Avbryt').props.onClick();h.render();assert.equal(h.dirty.at(-1),false);
 });
 
-test('a changed project before submission keeps the original CAS and never writes a stale draft',()=>{
-  const h=harness();h.button(h.render(),'Ändra personlighet').props.onClick();h.render();
+test('a revision moved by someone else saves against the current revision; a persona someone else saved is said once, then written over',async()=>{
+  let h=harness();h.button(h.render(),'Ändra personlighet').props.onClick();h.render();
   h.props.project={...h.props.project,revision:'concurrent-save'};
-  h.find(h.render(),'form')[0].props.onSubmit({preventDefault(){}});
-  assert.equal(h.calls.length,0);assert.match(h.text(h.render()),/Projektet har ändrats/);
+  h.find(h.render(),'form')[0].props.onSubmit({preventDefault(){}});await settle();
+  assert.equal(h.calls.length,1);assert.equal(h.calls[0].body.expectedRevision,'concurrent-save');assert.equal(h.saved.length,1);
+  h=harness();h.button(h.render(),'Ändra personlighet').props.onClick();
+  h.find(h.render(),'textarea')[0].props.onChange({target:{value:'Min text'}});h.render();
+  const other={...h.props.dealer,personaProfile:{...persona.automaticDealerPersonaProfile('sv'),persona:'Någon annans text'}};
+  h.props.dealer=other;h.props.project={revision:'moved',dealers:[other]};
+  let tree=h.render();h.find(tree,'form')[0].props.onSubmit({preventDefault(){}});await settle();tree=h.render();
+  assert.equal(h.calls.length,0);assert.match(h.text(tree),/Någon annan har ändrat personligheten/);
+  assert.equal(h.find(tree,'textarea')[0].props.value,'Min text','the typed text is kept');
+  h.find(tree,'form')[0].props.onSubmit({preventDefault(){}});await settle();
+  assert.equal(h.calls.length,1);assert.equal(h.calls[0].body.expectedRevision,'moved');assert.equal(h.calls[0].body.personaProfile.persona,'Min text');assert.equal(h.saved.length,1);
+});
+
+test('a stale revision is re-read through onRefresh and the save repeated; a persona changed meanwhile stops it with the text kept',async()=>{
+  let answers=[{ok:false,json:async()=>({code:'studio_conflict'})},{ok:true,json:async()=>({project:{revision:'r3'}})}];
+  let h=harness({respond:()=>answers.shift()});
+  h.props.onRefresh=async()=>{h.props.project={revision:'r2',dealers:[h.props.dealer]};h.render();return h.props.project};
+  h.button(h.render(),'Ändra personlighet').props.onClick();h.find(h.render(),'textarea')[0].props.onChange({target:{value:'Min text'}});
+  h.find(h.render(),'form')[0].props.onSubmit({preventDefault(){}});await settle();let tree=h.render();
+  assert.deepEqual(h.calls.map(call=>call.body.expectedRevision),['r1','r2']);assert.equal(h.calls[1].body.personaProfile.persona,'Min text');
+  assert.equal(h.saved[0].revision,'r3');assert.match(h.text(tree),/Personligheten är sparad/);assert.deepEqual(h.busy,[true,false]);
+  answers=[{ok:false,json:async()=>({code:'studio_conflict'})}];
+  h=harness({respond:()=>answers.shift()});
+  h.props.onRefresh=async()=>{const other={...h.props.dealer,personaProfile:{...persona.automaticDealerPersonaProfile('sv'),persona:'Någon annans text'}};h.props.dealer=other;h.props.project={revision:'r2',dealers:[other]};h.render();return h.props.project};
+  h.button(h.render(),'Ändra personlighet').props.onClick();h.find(h.render(),'textarea')[0].props.onChange({target:{value:'Min text'}});
+  h.find(h.render(),'form')[0].props.onSubmit({preventDefault(){}});await settle();tree=h.render();
+  assert.equal(h.calls.length,1);assert.equal(h.saved.length,0);assert.match(h.text(tree),/Någon annan har ändrat personligheten/);
+  assert.equal(h.find(tree,'textarea')[0].props.value,'Min text');assert.deepEqual(h.busy,[true,false]);
+  h.find(tree,'form')[0].props.onSubmit({preventDefault(){}});await settle();
+  assert.equal(h.calls.length,2);assert.equal(h.calls[1].body.expectedRevision,'r2');
 });
 
 for(const change of ['project','dealer','dirty','unmount'])test(`late persona response cannot replace ${change} scope`,async()=>{

@@ -53,12 +53,12 @@ export function DealerVoiceTool({ dealerId, name }: { dealerId: string; name: st
   const [workspace, setWorkspace] = useState<Workspace | null>(null), [error, setError] = useState('');
   const [personaDirty, setPersonaDirty] = useState(false), [personaBusy, setPersonaBusy] = useState(false), [voiceDirty, setVoiceDirty] = useState(false), [held, setHeld] = useState(false);
   const reading = useRef<AbortController | null>(null);
-  const load = useCallback(async () => {
+  const load = useCallback(async (): Promise<StudioProject | null> => {
     reading.current?.abort();
     const controller = new AbortController(); reading.current = controller;
     setError('');
-    try { const value = await client.load(controller.signal); if (!controller.signal.aborted) setWorkspace(value); }
-    catch (cause) { if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'Dealern kunde inte läsas.'); }
+    try { const value = await client.load(controller.signal); if (controller.signal.aborted) return null; setWorkspace(value); return value.project; }
+    catch (cause) { if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'Dealern kunde inte läsas.'); return null; }
   }, []);
   useEffect(() => { void load(); return () => reading.current?.abort(); }, [load]);
   const saved = useCallback((project: StudioProject) => setWorkspace(current => current && { ...current, project }), []);
@@ -75,7 +75,7 @@ export function DealerVoiceTool({ dealerId, name }: { dealerId: string; name: st
       onStep?.({ step: 'save', state: 'done', text: 'Röst och persona är redan sparade.' });
       return { ok: true, saved: false, revision: project.revision, lobby: { state: 'none', text: '' } };
     },
-    hold: setHeld, compareRevision: load } : null, [dealerId, dirty, project, dealer, load]);
+    hold: setHeld, compareRevision: async () => { await load(); } } : null, [dealerId, dirty, project, dealer, load]);
 
   return <Page eyebrow={<Crumbs items={[{ label: 'Dealers', href: DEALERS_HREF }, { label: name }]} />} title={name}
     intro={uses ? dealerIntro({ operators: uses.operators, rooms: uses.rooms.length, scenes }) : 'Läser dealern…'}
@@ -84,9 +84,9 @@ export function DealerVoiceTool({ dealerId, name }: { dealerId: string; name: st
     {error ? <Note tone="danger" role="alert">{error} <Btn small onClick={() => void load()}>Försök igen</Btn></Note> : null}
     {workspace && !dealer ? <Note tone="warn" role="status">Dealern finns inte längre i projektet.</Note> : null}
     {project && dealer ? <>
-      <Card title="Persona"><ToolSurface><DealerPersonaProfile key={dealer.id} project={project} dealer={dealer} blocked={held} projectDirty={voiceDirty} onSaved={saved} onBusyChange={setPersonaBusy} onDirtyChange={setPersonaDirty} /></ToolSurface></Card>
+      <Card title="Persona"><ToolSurface><DealerPersonaProfile key={dealer.id} project={project} dealer={dealer} blocked={held} projectDirty={voiceDirty} onSaved={saved} onRefresh={load} onBusyChange={setPersonaBusy} onDirtyChange={setPersonaDirty} /></ToolSurface></Card>
       <Card title="Röst"><ToolSurface>
-        <DealerVoiceProfile project={project} dealer={dealer} blocked={held} projectDirty={personaDirty || voiceDirty} onSaved={saved} />
+        <DealerVoiceProfile project={project} dealer={dealer} blocked={held} projectDirty={personaDirty || voiceDirty} onSaved={saved} onRefresh={load} />
         <VoiceChoice key={dealer.id} project={project} dealer={dealer} blocked={held || personaDirty || personaBusy} onSaved={saved} onDirtyChange={setVoiceDirty} />
       </ToolSurface></Card>
       <Card title="Inspelat tal" aside="Godkänn tagningar och realtidstal"><Rows><Row href={dealerSpeechHref(dealerId)} title="Öppna i klippkartan" text="Talpanelen ligger kvar på sidan Klipp." /></Rows></Card>
