@@ -320,6 +320,12 @@ mannen i blått saknar båda.
   sidas egen klocka räknar; inget skickas till servern. Utan klipp spelas
   ingenting och dealern står kvar som förut. Enspelarbordet startar inga
   helscensklipp.
+- **Dealerbyte (Jakob 7 november).** När en ny publicerad konfiguration ger
+  bordet en annan dealer spelar den avgående dealern sin utgång (Dealer Out,
+  högst 12 s, `DEALER_OUT_MS` i `shared-room-app.mjs`) innan dess media
+  stängs, och nästa dealer monteras borta från bordet (`arriving`) och
+  kommer in med sin entré (Dealer In). Saknas entrén står den nya dealern vid
+  bordet direkt. Samma dealer i en ny konfiguration går varken ut eller in.
 - **Kapabilitet.** Händelsen, linjerna (aktiva, arkiverade och frysta) och
   klassningen kräver v46 på Render. Äldre läsare nekar dem.
 - **Grön skärm från /snabb (på väg).** Jakob 6 november 2026: klippen ska vara
