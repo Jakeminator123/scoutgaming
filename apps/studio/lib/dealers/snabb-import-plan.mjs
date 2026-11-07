@@ -11,7 +11,7 @@ import { MAX_VIDEO_BYTES, validateVideoMetadata } from '../../../../packages/pre
 import { DEFAULT_DEALER_COMPOSITING } from '../../../../packages/presentation/contracts/dealer-compositing.mjs';
 import { clipFitEligible } from '../../../../packages/presentation/contracts/clip-fit-status.mjs';
 import { validateDealerSourceFit } from '../../../../packages/presentation/contracts/dealer-source-fit.mjs';
-import { SCENE_TRANSITION_COMPOSITING, SCENE_TRANSITION_PLANE, isSceneTransitionEvent } from '../../../../packages/presentation/contracts/scene-transitions.mjs';
+import { SCENE_TRANSITION_COMPOSITING, SCENE_TRANSITION_PLANE, SCENE_TRANSITION_SITUATIONS, isSceneTransitionEvent } from '../../../../packages/presentation/contracts/scene-transitions.mjs';
 import { filmedTakePlacement } from '../../../../packages/presentation/contracts/filmed-bank-bindings.mjs';
 import { NATIVE_ROOM_SPEECH_SLOTS } from '../../../../packages/presentation/contracts/native-room-game-budget.mjs';
 import { MAX_IDLE_VARIANTS } from '../../../../packages/presentation/runtime/idle-policy.mjs';
@@ -138,13 +138,19 @@ export function planSnabbImport({ dealer, leverans, klippkarta, vila = null, fil
   // Utan mapp ligger klippet i admin_export/klipp/, annars i <folder>/; gesterna i gest/ (samma som leverans.mjs).
   const clipRel = c => (c.folder ? `${c.folder}/${c.file}` : `admin_export/klipp/${c.file}`);
   const gestRel = file => (file.includes('/') ? file : `gest/${file}`);
+  // Till bord / från bord på grön skärm (snabbläget, tillbord.mjs): 16:9 i dealerplanets inramning, ritat genom dealerlagret
+  // med dealerns gröna nyckel (capability v54). Ett stående dealerplansklipp (1080×1920) fyller bara mitten av planet och
+  // laddas inte upp.
+  const scenePlaneClip = c => isSceneTransitionEvent(c.eventId) && c.fullScene !== true && c.plane === 'dealer'
+    && c.width === SCENE_TRANSITION_PLANE.width && c.height === SCENE_TRANSITION_PLANE.height;
   function clipClassification(c) {
     const kind = c.kind === 'transition' ? 'action' : c.kind;
-    // Dealer kommer in / går ut (transition.scene) är ett helscensklipp: alltid opakt och utan poskedja.
+    // Dealer kommer in / går ut (transition.scene) har ingen poskedja: ett helscensklipp är opakt, ett dealerplansklipp
+    // på grön skärm har dealerns gröna nyckel.
     const scene = isSceneTransitionEvent(c.eventId);
     return { label: `${D.label} · ${clipName(c.file)} · ${c.sha256.slice(0, 8)}`.slice(0, 120), notes: NOTES, dealerId: D.id, kind, eventId: c.eventId,
       situation: c.situation ?? '', role: ['i', 'v', 'iv'].includes(c.variant) ? 'alternative' : 'standard', playback: 'once',
-      compositing: scene ? { ...SCENE_TRANSITION_COMPOSITING } : { ...DEFAULT_DEALER_COMPOSITING }, ...(kind === 'action' && !scene ? { startPose: c.startPose, endPose: c.endPose } : {}) };
+      compositing: scene && !scenePlaneClip(c) ? { ...SCENE_TRANSITION_COMPOSITING } : { ...DEFAULT_DEALER_COMPOSITING }, ...(kind === 'action' && !scene ? { startPose: c.startPose, endPose: c.endPose } : {}) };
   }
 
   // Vila: grundloopen = klippkartans vila[0] (eller vila.json base), beteendeklippen (behaviour: true / role variant) blir
@@ -219,19 +225,17 @@ export function planSnabbImport({ dealer, leverans, klippkarta, vila = null, fil
   // Planerade klipp: grundlooparna först, sedan klippkartan, vilovarianterna och gesterna.
   const kkPlan = c => ({ key: `clip:${c.file}`, rel: clipRel(c), sha256: c.sha256, size: c.size, frames: c.frames, fps: c.fps, slotId: c.slotId, variant: c.variant ?? null,
     v3Manifest: c.v3Manifest ?? null, classification: clipClassification(c), ...(isSceneTransitionEvent(c.eventId) ? { fullScene: true } : {}) });
-  // Helscen binds bara som det opaka helscensklippet 1920×1080; klippkartans dealerplansversion laddas inte upp.
-  // Till bord / från bord på grön skärm (snabbläget, tillbord.mjs) är sådana dealerplansklipp: intaget skriver varje
-  // transition.scene-klipp som opakt och spelklienten ritar det kant i kant över scenen, så ett grönt klipp i facket skulle
-  // täcka bordet med grönt om någon band det. De stannar därför i leveransen och klippkartan (frivillig: true) tills
-  // klienten kan rita dem genom dealerlagret; inget spelbord påverkas.
+  // Helscen registreras som det opaka helscensklippet 1920×1080. Till bord / från bord på grön skärm i 16:9 (scenePlaneClip)
+  // planeras för sig (plan.scene): importen lägger in och binder dem i ett eget steg efter resten, som aldrig stoppar
+  // dealern (de är frivilliga, och en spelmotor före capability v54 nekar dem). Ett stående dealerplansklipp laddas inte upp.
   const fullSceneClip = c => c.fullScene === true && c.width === SCENE_TRANSITION_PLANE.width && c.height === SCENE_TRANSITION_PLANE.height;
   for (const c of KK.clips) {
-    if (!isSceneTransitionEvent(c.eventId) || fullSceneClip(c)) continue;
-    warning(c.frivillig === true
-      ? `${c.file}: dealerplansversion (grön skärm) av ${c.slotId === 'transition.scene/enter' ? 'Till bord' : 'Från bord'} finns i leveransen men läggs inte in i Admin än: spelklienten spelar bara opaka helscensklipp i facket`
-      : `${c.file}: dealerplansversion av ${c.slotId} (inte helscen ${SCENE_TRANSITION_PLANE.width}×${SCENE_TRANSITION_PLANE.height}); laddas inte upp`);
+    if (!isSceneTransitionEvent(c.eventId) || fullSceneClip(c) || scenePlaneClip(c)) continue;
+    warning(`${c.file}: dealerplansversion av ${c.slotId} (inte helscen och inte grön skärm i ${SCENE_TRANSITION_PLANE.width}×${SCENE_TRANSITION_PLANE.height}); laddas inte upp`);
   }
   const KK_PLANNED = KK.clips.filter(c => c.eventId !== 'idle.ready' && (!isSceneTransitionEvent(c.eventId) || fullSceneClip(c))).map(kkPlan);
+  const SCENE_PLANNED = KK.clips.filter(scenePlaneClip).map(c => ({ ...kkPlan(c), fullScene: false, scenePlane: true }));
+  for (const situation of SCENE_TRANSITION_SITUATIONS) if (SCENE_PLANNED.filter(p => p.classification.situation === situation).length > 1) problem(`klippkartan har flera gröna ${situation === 'enter' ? 'Till bord' : 'Från bord'}`);
   const basePlan = (c, row = {}, weight) => ({ ...(c && !c.folder ? kkPlan(c) : vilaItem({ file: row.file ?? c.file, rel: c ? clipRel(c) : `vila/${row.file}`,
     sha256: c?.sha256 ?? row.sha256, size: c?.size ?? row.size, frames: c?.frames ?? row.frames, role: 'base', row, at: `base ${row.file ?? c.file}`, v3Manifest: c?.v3Manifest ?? null })), vila: 'base', weight });
   let BASES = [];
@@ -266,6 +270,7 @@ export function planSnabbImport({ dealer, leverans, klippkarta, vila = null, fil
   const PLANNED = [
     ...BASES,
     ...KK_PLANNED,
+    ...SCENE_PLANNED,
     ...VARIANT_ITEMS,
     ...KK.speechSlots.map(s => ({ key: `speech:${s.slotId}`, rel: gestRel(s.file), sha256: s.sha256, size: G?.size, frames: G?.frames, fps: G?.fps, slotId: s.slotId, gesture: true, source: s,
       classification: { label: `${D.label} · tyst gest · ${s.situation}`.slice(0, 120), notes: String(s.classification?.notes ?? '').slice(0, 300), dealerId: D.id,
@@ -311,7 +316,7 @@ export function planSnabbImport({ dealer, leverans, klippkarta, vila = null, fil
     if (s.sha256 !== G?.sha256) warning(`${s.slotId}: annan fil än klippkartans gest (${s.file})`);
   }
 
-  const items = [];
+  const items = [], sceneItems = [];
   for (const p of PLANNED) {
     // Varje planerat klipp ska finnas i leveransen med klippkartans sha256 och storlek.
     const row = index.klipp.get(p.rel);
@@ -331,7 +336,7 @@ export function planSnabbImport({ dealer, leverans, klippkarta, vila = null, fil
       for (const key of ['kind', 'eventId', 'situation', 'role', 'playback', 'silentGesture']) if (c[key] !== p.classification[key]) problem(`${p.key}: klippkartans ${key}=${c[key]} avviker från ${p.classification[key]}`);
       if (Object.hasOwn(c, 'recordedSpeech')) problem(`${p.key}: en tyst gest får inte bära recordedSpeech`);
     }
-    items.push({ key: p.key, rel: p.rel, artifact: row?.artifact ?? `${p.sha256}.mp4`, sha256: p.sha256, size: p.size, frames: p.frames,
+    (p.scenePlane ? sceneItems : items).push({ key: p.key, rel: p.rel, artifact: row?.artifact ?? `${p.sha256}.mp4`, sha256: p.sha256, size: p.size, frames: p.frames,
       fps: Number.isFinite(p.fps) ? p.fps : 24, slotId: p.slotId, vila: p.vila ?? null,
       ...(p.vila === 'base' ? { weight: p.weight } : {}),
       ...(p.vila === 'variant' ? { use: p.use, automatic: p.automatic, description: p.description } : {}),
@@ -343,6 +348,8 @@ export function planSnabbImport({ dealer, leverans, klippkarta, vila = null, fil
     bases: BASES.map(p => p.key), variants: VARIANT_ITEMS.map(p => p.key),
     shoe: { 'to-shoe': SHOE['to-shoe']?.key ?? null, 'from-shoe': SHOE['from-shoe']?.key ?? null },
     speech: PLANNED.filter(p => p.gesture).map(p => p.key),
+    // Till bord / från bord på grön skärm: läggs in och binds sist, frivilligt (snabb-import.mjs steget scene).
+    scene: sceneItems,
     profile: clone(FP), warnings,
   });
 }

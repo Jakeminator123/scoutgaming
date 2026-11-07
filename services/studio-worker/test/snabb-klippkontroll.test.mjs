@@ -140,7 +140,9 @@ test('klippens namn som omgor tar dem', () => {
   assert.equal(klippNamn('admin_export/klipp/arga-clownen_vila_till_redo.mp4'), 'vila_till_redo');
   assert.equal(klippNamn('admin_export/klipp/arga-clownen_idle.mp4'), 'idle');
   assert.equal(klippNamn('vila/arga-clownen_vila_andning_01.mp4'), 'grundloop');
-  assert.equal(klippNamn('vila/arga-clownen_vila_blinkar_01.mp4'), 'arga-clownen_vila_blinkar_01');
-  const note = klippkontrollNote({ underkanda: ['admin_export/klipp/a_idle.mp4', 'vila/a_vila_blinkar_01.mp4'], rader: ['idle: x', 'a_vila_blinkar_01: y'] });
-  assert.match(note, /idle, a_vila_blinkar_01 kan inte göras om med omgor/);
+  // En vilovariant görs om som beteende:<namn>; fabrikens ror-handerna kan inte göras om.
+  assert.equal(klippNamn('vila/arga-clownen_vila_blinkar_01.mp4'), 'beteende:blinkar');
+  assert.equal(klippNamn('vila/arga-clownen_vila_ror-handerna_01.mp4'), 'arga-clownen_vila_ror-handerna_01');
+  const note = klippkontrollNote({ underkanda: ['admin_export/klipp/a_idle.mp4', 'vila/a_vila_blinkar_01.mp4', 'vila/a_vila_ror-handerna_01.mp4'], rader: ['idle: x', 'beteende:blinkar: y', 'a_vila_ror-handerna_01: z'] });
+  assert.match(note, /gör om beteende:blinkar med steget omgor; idle, a_vila_ror-handerna_01 kan inte göras om med omgor/);
 });

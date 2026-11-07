@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSeedProject, createEmptyProject, addDealer, normalizeProject, validateProject, catalogEvents, ensureSeedEvent, isOptionalSeedEvent, isDeferredSeedEvent } from '../../../packages/presentation/contracts/studio-model.mjs';
-import { SCENE_TRANSITION_EVENT_ID, SCENE_TRANSITION_SITUATIONS, sceneTransitionVariantId, isSceneTransitionCompositing } from '../../../packages/presentation/contracts/scene-transitions.mjs';
+import { SCENE_TRANSITION_EVENT_ID, SCENE_TRANSITION_SITUATIONS, sceneTransitionVariantId, isSceneTransitionCompositing, isSceneTransitionDealerPlane, sceneTransitionPlane } from '../../../packages/presentation/contracts/scene-transitions.mjs';
 import { sceneTransitionClipsForDealer, sceneTransitionReferences } from '../../../packages/presentation/runtime/scene-transitions.mjs';
 import { validateVideoMetadata, videoFitsLine, videoFitsEvent } from '../../../packages/presentation/contracts/video-intake.mjs';
 import { extendedDealerMediaFeatures } from '../../../packages/presentation/contracts/dealer-media-features.mjs';
@@ -69,8 +69,8 @@ test('classification: an opaque whole scene without key, framing, placement or p
   assert.ok(isSceneTransitionCompositing(written.compositing)); assert.equal(isSceneTransitionCompositing({ mode: 'alpha' }), false);
   assert.equal(validateVideoMetadata({ ...metadata, situation: 'exit', compositing: { mode: 'opaque' } }).situation, 'exit');
   for (const [invalid, pattern] of [
-    [{ ...metadata, compositing: { mode: 'green-screen', threshold: .23, softness: .15, despill: 0 } }, /opaque/],
     [{ ...metadata, compositing: { mode: 'alpha' } }, /opaque/],
+    [{ ...metadata, compositing: { mode: 'green-screen', threshold: .23, softness: 0, despill: 0 } }, /nyckling|friläggning/i],
     [{ ...metadata, startPose: 'VILA', endPose: 'VILA' }, /poskedja/],
     [{ ...metadata, framing: { scale: 1, x: 0, y: 0 } }, /inramning/],
     [{ ...metadata, sourceFit: { schemaVersion: 1, plane: { width: 1080, height: 1920, fps: 24 }, lead: 0, cuts: [], fits: [[1, 0, 0]] } }, /klippassning/],
@@ -85,6 +85,7 @@ test('classification: an opaque whole scene without key, framing, placement or p
     assert.equal(extendedDealerMediaFeatures({ ...metadata, ...poses }).rouletteMedia, false);
   }
   assert.equal(extendedDealerMediaFeatures(metadata).sceneTransition, true);
+  assert.equal(extendedDealerMediaFeatures(metadata).sceneTransitionDealerPlane, false);
   assert.equal(extendedDealerMediaFeatures({ ...metadata, eventId: 'transition.shoe', situation: 'to-shoe' }).sceneTransition, false);
   const video = sceneVideo('kevin-v3', 'enter', 1);
   assert.equal(videoFitsLine(video, 'kevin-v3', SCENE_TRANSITION_EVENT_ID), true);
@@ -113,6 +114,22 @@ test('classification: an opaque whole scene without key, framing, placement or p
     assert.equal(guide.known, true); assert.match(guide.title, situation === 'enter' ? /kommer in/ : /går ut/);
     assert.equal(guide.poses[situation === 'enter' ? 'end' : 'start'], 'VILA'); assert.equal(guide.poses[situation === 'enter' ? 'start' : 'end'], null);
   }
+});
+
+// Capability v54: a dealer-plane clip on green screen (snabbläget's Till bord / Från bord) keeps the dealer's green key,
+// is read by a v54 player through the dealer layer, and still has no framing, placement or pose chain.
+test('classification: a dealer-plane clip on green screen keeps its key (v54) and nothing else', () => {
+  const key = { mode: 'green-screen', threshold: .23, softness: .15, despill: 0 };
+  const written = validateVideoMetadata({ ...metadata, compositing: key }, { forWrite: true });
+  assert.deepEqual(written.compositing, key);
+  assert.equal(isSceneTransitionDealerPlane(written.compositing), true); assert.equal(isSceneTransitionCompositing(written.compositing), false);
+  assert.deepEqual([sceneTransitionPlane(key), sceneTransitionPlane({ mode: 'opaque' }), sceneTransitionPlane(undefined)], ['dealer', 'scene', 'scene']);
+  assert.equal(extendedDealerMediaFeatures({ ...metadata, compositing: key }).sceneTransitionDealerPlane, true);
+  for (const [invalid, pattern] of [[{ ...metadata, compositing: key, framing: { scale: 1, x: 0, y: 0 } }, /inramning/],
+    [{ ...metadata, compositing: key, startPose: 'TOM', endPose: 'VILA' }, /poskedja/]]) assert.throws(() => validateVideoMetadata(invalid, { forWrite: true }), pattern);
+  assert.equal(videoFitsLine(sceneVideo('kevin-v3', 'exit', 3, { compositing: key }), 'kevin-v3', SCENE_TRANSITION_EVENT_ID), true);
+  assert.equal(presentationCapabilitiesForVersion(54).sceneTransitionDealerPlane, 'green-key-dealer-layer-v1');
+  assert.equal(presentationCapabilitiesForVersion(53).sceneTransitionDealerPlane, undefined);
 });
 
 test('runtime resolution: only the saved slot standard per direction counts, per dealer', () => {
