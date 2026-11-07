@@ -107,6 +107,9 @@ Material är biblioteket med alla filer, oavsett väg in.
 | Rörelseklipp | `lane.backgroundExperience.media[]` (roll `background`, video) | Ett kort klipp som rör en del av en bakgrund, till exempel en gardin. Det hör till sin bakgrund genom scenen: Admins Material räknar det på bakgrundens kort och visar det inte som eget kort | Bakgrund, Scen | |
 | Bordsgrafik | roll `table` | Bordets bild; får också heta bord när det är bilden | Scen | |
 | Standardbord | `tableStandard` i filmbanken (`tableSha256`, `label`); placeringen i bordsgrafikens V3-manifest (`placements[]` per `filmBank`), [table-standard.mjs](../packages/presentation/contracts/table-standard.mjs) | Den bordsgrafik en filmbank är uppmätt för, utpekad med exakt sha256. Det finns ett: bord A (djupt brett J3 med tryckt filt, 2048 × 928), utan markerbricka och utan alternativ (Jakob 7 november 2026); detaljen på dealerplanet är skon. Bord A är standarden också när nästa filmbank, Standard 2 (helkropp utan reling), kommer. Manifestet säger hur den placeras för banken; Admin förifyller en ny scen med den och erbjuder **Återställ till standarden**. Ordet står alltid i sammansättningen och betyder bilden, inte ett spelbord | Bordsgrafik, Filmbank, Scen | |
+| Eget bord | en bordsgrafik vars sha256 inte är standardbordets ([material-gallery.mjs](../apps/admin/components/admin/material-gallery.mjs) `standardState`) | Varje bord som inte är bord A. Admins Material visar måtten som egen rad: **Rätt mått 2048 × 928** eller **Fel mått**. Ersätter "Följer standarden" på materialkort, som bara betyder något för en scen | Standardbord, Bordsgrafik | |
+| Scenramen | `SCENE_STANDARD.frame` ([scene-standard.mjs](../packages/presentation/contracts/scene-standard.mjs)) | Bakgrundens storlek i standarden, 1920 × 1440; de nedre 1920 × 1080 är spelbilden. Bredare bilder panoreras | Bakgrund, Scen | |
+| Dubblett | samma `sha256` på flera kort i Admins Material | Samma fil sparad på flera ställen (biblioteket och hos dealers). Admins Material samlar versionerna av samma sak och erbjuder **Ta bort de oanvända** | Material | |
 | Stol | roll `chair`, bara i V3-vägen | Möbel i scenens uppsättning; binds till ett bord (`tableId`) | Scen | |
 | Lobbybild | roll `illustration` | Bild i lobbyn och Admin, aldrig i spelet | | miljöbild |
 | Detalj | roll `detail` (Admins Material: *Detaljer*) | Bild av ett litet föremål som en scen placerar på dealerns plan, till exempel skon | Scen | |
@@ -119,7 +122,7 @@ Två vägar in leder i dag till samma sak:
 | Väg | Lagras i | Skillnad |
 | --- | --- | --- |
 | Uppladdning på Admins sida Material | `project.layerAssets[]` | Rollerna bakgrund, bordsgrafik, bakgrundsljud och detalj laddas upp; lobbybild och lobbymedia (`portrait`) lagras på samma ställe. Inget V3-manifest och ingen versionsbindning. |
-| V3-intaget (gamla Admins Dealer Studio) | `forge_dealers.profile.studioMaterials[]` | Roller bakgrund, bordsgrafik och stol. Servern mäter filen och binder den till ett V3-manifest. Admins lista Material visar också dessa filer. |
+| V3-intaget (gamla Admins Dealer Studio) | `forge_dealers.profile.studioMaterials[]` | Roller bakgrund, bordsgrafik och stol. Servern mäter filen och binder den till ett V3-manifest. Admins Material visar också dessa filer, som **Sparad hos** dealern (utan V-märke) och utan Ta bort. |
 
 Bara V3-vägen är versionsbunden och servermätt. En scen kan ändå välja material från båda vägarna. V3-materialet är samma sorts material lagrat en gång till och ska på sikt gå in i samma bibliotek.
 

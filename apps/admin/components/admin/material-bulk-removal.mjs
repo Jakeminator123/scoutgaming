@@ -1,0 +1,93 @@
+// Ta bort flera material på en gång (Jakobs beslut Q7: ett steg, ingen papperskorg, konsekvensen först). Varje fil går
+// genom samma serverkontroll som ett enskilt kort (POST /admin-app/api/layer-assets/delete-check) och samma radering med
+// kontrollens planHash (client/admin/lib/deletion.mjs). Här finns ingen ny raderingsväg: bara ordningen och texterna.
+//
+// Kontrollen binder sig till projektets revision, och varje radering höjer den. Därför tas filerna bort en i taget: den
+// första med kontrollen som visades, varje följande efter en ny kontroll mot den nya revisionen. Säger den nya kontrollen
+// något annat än den som visades (fler scener, spelbord eller ett nytt stopp) avbryts resten, och dialogen ber om en ny
+// kontroll i stället för att radera något användaren inte sett.
+import { deletionView } from '../../client/admin/lib/deletion.mjs';
+
+const KIND = 'material';
+const list = value => Array.isArray(value) ? value : [];
+const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
+const message = error => error instanceof Error && error.message ? error.message : 'Kontrollen misslyckades.';
+
+/** Serverns kontroll för varje fil, en i taget. Ett fel stoppar inte de andra: raden bär felet. */
+export async function checkMaterials(client, entries) {
+  const rows = [];
+  for (const entry of entries) {
+    try { rows.push({ ...entry, check: await client.check(KIND, entry.target), error: '' }); }
+    catch (error) { rows.push({ ...entry, check: null, error: message(error) }); }
+  }
+  return rows;
+}
+
+// Det som avgör om en ny kontroll säger samma sak som den användaren såg: vad som påverkas och vad som stoppar.
+const ids = rows => list(rows).map(row => `${row?.id}:${row?.published === true}:${row?.packageRevision ?? ''}:${row?.operatorId ?? ''}`).sort().join(',');
+export function consequenceKey(check) {
+  const affects = check?.affects ?? {};
+  return JSON.stringify([check?.allowed === true, list(check?.requires).map(row => row.code).sort(), ids(affects.compositions), ids(affects.rooms),
+    ids(affects.operators), ids(affects.versions), affects.coverage ?? '']);
+}
+
+/**
+ * Det dialogen visar för flera filer: det som påverkas (serverns sektioner, sammanslagna), det som stoppar, det som
+ * finns kvar och om filerna raderas senare. `blocked` är kort som inte går att ta bort härifrån (ersätt först) och
+ * `remaining` det som blir kvar av samma sak; båda listas så att konsekvensen syns innan något bekräftas.
+ */
+export function bulkRemovalView(rows, { blocked = [], remaining = [] } = {}) {
+  const views = rows.map(row => ({ row, view: row.check ? deletionView(KIND, row.check, { target: row.target }) : null }));
+  const ready = views.filter(({ view }) => view?.ready).map(({ row }) => row);
+  const stopped = [...views.filter(({ view }) => !view?.ready).map(({ row, view }) => ({ name: row.name,
+    text: row.error || view?.requires.map(item => item.text).join(' ') || 'Kontrollen godkände inte borttagningen.' })),
+  ...blocked.map(row => ({ name: row.name, text: row.reason }))];
+  const merged = new Map();
+  for (const { view } of views) for (const section of view?.ready ? view.sections : []) {
+    const current = merged.get(section.label) ?? { label: section.label, items: [], note: section.note };
+    for (const item of section.items) if (!current.items.includes(item)) current.items.push(item);
+    merged.set(section.label, current);
+  }
+  const keeps = [...new Set(views.flatMap(({ view }) => view?.keeps ?? []))];
+  const cleanup = views.some(({ view }) => view?.ready && view.cleanupPending);
+  const coverage = views.find(({ view }) => view?.ready && view.coverage)?.view.coverage ?? '';
+  const summary = !rows.length ? 'Inget att ta bort.' : ready.length === rows.length
+    ? `${plural(ready.length, 'fil', 'filer')} tas bort när du bekräftar. Det går inte att ångra.`
+    : ready.length ? `${plural(ready.length, 'fil', 'filer')} av ${rows.length} kan tas bort. De andra står kvar.` : 'Inget av det valda kan tas bort ännu.';
+  return { ready, summary, sections: [...merged.values()], stopped, remaining: remaining.map(row => row.name ?? row),
+    keepsText: keeps.length ? `Raderas aldrig: ${keeps.length > 1 ? `${keeps.slice(0, -1).join(', ')} och ${keeps.at(-1)}` : keeps[0]}.` : '',
+    cleanupText: cleanup ? 'Filerna raderas senare, när inget annat längre pekar på dem.' : '', coverage };
+}
+
+/**
+ * Tar bort de godkända filerna en i taget. `readRevision` läser projektets revision efter varje radering. En ny kontroll
+ * som säger något annat, eller ett fel, stoppar resten: `removed` är det som togs bort, `stopped` varför resten står kvar.
+ */
+export async function removeMaterials(client, rows, { readRevision, onProgress = () => {} } = {}) {
+  const removed = [];
+  for (const [index, row] of rows.entries()) {
+    onProgress({ done: index, total: rows.length, name: row.name });
+    try {
+      let { target, check } = row;
+      if (index > 0) {
+        target = { ...target, expectedRevision: await readRevision() };
+        check = await client.check(KIND, target);
+        if (consequenceKey(check) !== consequenceKey(row.check))
+          return { removed, stopped: { name: row.name, text: `Något har ändrats för ${row.name} sedan kontrollen. Kontrollera igen innan du tar bort resten.` }, rest: rows.slice(index).map(item => item.name) };
+      }
+      const receipt = await client.remove(KIND, target, check);
+      removed.push({ name: row.name, cleanupPending: receipt?.cleanupPending === true || check?.cleanupPending === true });
+    } catch (error) {
+      return { removed, stopped: { name: row.name, text: message(error) }, rest: rows.slice(index).map(item => item.name) };
+    }
+  }
+  onProgress({ done: rows.length, total: rows.length, name: '' });
+  return { removed, stopped: null, rest: [] };
+}
+
+/** Raden efteråt: hur många som togs bort och, om något stoppade, varför resten står kvar. */
+export function bulkRemovalNotice({ removed, stopped, rest }) {
+  const done = removed.length ? `${plural(removed.length, 'fil', 'filer')} har tagits bort.` : 'Inget togs bort.';
+  const later = removed.some(row => row.cleanupPending) ? ' Filerna raderas senare, när inget annat pekar på dem.' : '';
+  return `${done}${later}${stopped ? ` ${stopped.text}${rest.length > 1 ? ` (${plural(rest.length, 'fil', 'filer')} står kvar.)` : ''}` : ''}`;
+}
