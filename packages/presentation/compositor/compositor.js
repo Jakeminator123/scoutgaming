@@ -37,6 +37,12 @@ export function contourRow(points,u){
   for(let i=1;i<points.length;i++){const [ax,ay]=points[i-1],[bx,by]=points[i];if(u>=ax)y=u>=bx?by:ay+(by-ay)*(u-ax)/Math.max(bx-ax,1e-6);}
   return y;
 }
+// The split's two passes are drawn "over" each other (premultiplied, ONE / ONE_MINUS_SRC_ALPHA). Across the soft contact
+// row the hands pass has alpha a·h; a body pass of a·(1-h) would leave h·(1-h)·a of the room showing through, a quarter in
+// the middle: a thin line of the room across a light shirt (Empa, 7 Nov 2026). The body therefore takes the coverage the
+// hands pass leaves, so the two together are exactly a; where the table stands in between, the table hides the body and
+// the hands fade in over it as before.
+export function splitBodyAlpha(alpha,hands){return alpha*(1-hands)/Math.max(1-alpha*hands,1e-4);}
 // Kontaktskugga (scene-standard.mjs contactShadow, passed as scene.contactShadow): a soft dark band on the table where the
 // dealer meets the rail, following the rail (the contour on the dealer plane, else the straight contact row) across
 // [from, to] of the plane's width, offset below the rail and thickest in the middle. Painted once per change on a small
@@ -205,7 +211,8 @@ precision mediump float;
         if(hasMask>.5) alpha*=texture2D(mask,uv).r;
         float row=contourCount>1.5?railRow(uv.x):splitY;
         float hands=hasHand>.5?texture2D(hand,uv).r:smoothstep(row-.002,row+.002,uv.y);
-        if(pass>.5&&pass<1.5)alpha*=1.-hands;
+        // splitBodyAlpha() in GLSL: the body takes what the hands pass over it leaves, so the seam is never see-through.
+        if(pass>.5&&pass<1.5)alpha=alpha*(1.-hands)/max(1.-alpha*hands,1e-4);
         if(pass>1.5)alpha*=hands;
         // The room's grade (dealer-layer.js:111): his blacks lift to the room's black point, his light leans to its colour.
         if(gradeOn>.5)c.rgb=lift+c.rgb*(gain-lift);
@@ -390,7 +397,7 @@ class CanvasFallback {
       const y=Math.floor(i/4/360)/640,row=rows[(i/4)%360],h=hand?hand[i]/255:smooth(row-.002,row+.002,y);
       const despilled=255*(g+(Math.min(g,Math.max(r,b))-g)*scene.key.despill*green);
       full.data[i+1]=body.data[i+1]=hands.data[i+1]=despilled;
-      full.data[i+3]=a*255;body.data[i+3]=a*(1-h)*255;hands.data[i+3]=a*h*255;
+      full.data[i+3]=a*255;body.data[i+3]=splitBodyAlpha(a,h)*255;hands.data[i+3]=a*h*255;
       alpha.data[i]=alpha.data[i+1]=alpha.data[i+2]=a*255;alpha.data[i+3]=255;
     }
     this.full.getContext('2d').putImageData(full,0,0);this.body.getContext('2d').putImageData(body,0,0);this.hands.getContext('2d').putImageData(hands,0,0);this.alpha.getContext('2d').putImageData(alpha,0,0);
