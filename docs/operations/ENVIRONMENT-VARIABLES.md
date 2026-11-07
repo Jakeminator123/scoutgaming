@@ -88,7 +88,7 @@ Studio läser inte längre `CROUPIER_MEDIA_BLOB_INDEX` (Blob-indexet kommer bara
 
 Speech (`apps/speech`) läser `PORT` och samma transportnycklar som web; den har inga egna namn. Native Node-funktionerna `/speech-stream` och `/lipsync-worker` har 300 respektive 600 sekunders gräns i `vercel.json`. Inga `NEXT_PUBLIC_*`-variabler får innehålla hemligheter.
 
-Den fristående operatörens tal-QA-adapter är avvecklad 31 oktober. Dess källfil är borttagen ur miljöregistrets `sources`; inga variabler eller panelvärden ändras av detta. Produktens taladaptrar och deras budget-/behörighetskontroller finns kvar.
+Den fristående tal-QA-adaptern för operatörschatten är avvecklad 31 oktober. Dess källfil är borttagen ur miljöregistrets `sources`; inga variabler eller panelvärden ändras av detta. Produktens taladaptrar och deras budget-/behörighetskontroller finns kvar.
 
 ### Sparade röst-ID:n i Vercel
 
@@ -337,7 +337,7 @@ inte når exportens tabeller; se
 [databasroller](DATABASE-ROLES.md#migreringar-och-readiness-efter-bytet)), aldrig i
 Atlas-HTML eller målfilen.
 Ingen ny leverantörsvariabel införs. Exporten kräver dessutom en granskad
-privat målfil med exakt endpoint, databas, metadata-scope, bolag och rum;
+privat målfil med exakt endpoint, databas, metadata-scope, bolag och spelbord;
 adressens värd/databas och lästransaktionens databas måste stämma.
 En befintlig approll blir inte en läsroll; exporten använder uttrycklig
 `REPEATABLE READ READ ONLY` och avslutar med rollback. Se

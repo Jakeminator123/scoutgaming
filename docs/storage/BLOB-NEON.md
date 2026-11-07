@@ -8,13 +8,13 @@ Hur dealerklipp och övrigt material lagras, importeras och raderas. Produktbegr
 
 | Neon (`croupier_studio`) | Innehåll |
 | --- | --- |
-| `media_records` och projektets bindningar | Varje tillgångs identitet, hash, storlek, dealer, funktion och granskningsstatus |
+| `media_records` och projektets bindningar | Varje mediepost: identitet, hash, storlek, dealer, funktion och granskningsstatus |
 | `runtime_media_catalogs` | Scoped layout, Blob-index och presentationsmanifest, revisions- och hashbundna |
 | `speech_reply_records` | Talrepliker: text, språk, tagning och exakta ljud-, video- och indexhashar |
 | Frysta paket och spelinställningar | Det spelet läser; ändras aldrig efter publicering |
-| `operator_materials`, `operator_material_policies`, `operator_ai_attempts` (migrering 021, valfri) | Bolagets eget material: en journal per bakgrund eller bordsgrafik (väntar, godkänt, avslaget, återkallat; ett nytt läge är en ny rad) med exakt lagerfil och, för bordsgrafik, dealerns landningsmall; bolagets AI-dagstak (standard 0 = av) och spärr; AI-försök per bolag och UTC-dygn |
+| `operator_materials`, `operator_material_policies`, `operator_ai_attempts` (migrering 021, valfri) | Bolagsmaterial: en journal per bakgrund eller bordsgrafik (väntar, godkänt, avslaget, återkallat; ett nytt läge är en ny rad) med exakt materialfil och, för bordsgrafik, dealerns landningsmall; bolagets AI-dagstak (standard 0 = av) och spärr; AI-försök per bolag och UTC-dygn |
 
-Bolagets eget material hamnar bara i bolagets eget frysta paket, aldrig i någon annans. Publicerare som bygger om presentationen sammanfogar, övriga bevarar. Sammanfogar gör Admins paketpublicering, publicering av scenlayout och viloklipp, nytt spelbord och bolagets brandingpublicering, via `packages/presentation/server/operator-material-merge.mjs` och `apps/studio/lib/operator-material-publication.mjs`. Godkända bakgrunder hamnar på mallar som låser upp en bildbakgrund och har ett av bolagets spelbord. Bordsgrafik hamnar bara på sin egen mall, och bara när landningsmallen fortfarande stämmer med mallens dealer och placering. Bevarar gör rummets livscykel, materialpapperskorgen, dealerarkivet och rummets spelinställningar: de skriver om det frysta paketet som det är, så återkallat material försvinner först vid nästa sammanfogande publicering, och därför måste ett återkallande publicera om direkt. Ett materialid tillhör ett enda bolag per workspace och kan aldrig vara ett av Admins egna. Utan 021 läses inget material, skrivningar ger `operator_materials_unavailable` och varje publicering är exakt som förut. DDL följer aktuellt uppdrag, readiness och återställningsunderlag; en äldre planfras skapar inget nytt godkännandekrav.
+Bolagsmaterial hamnar bara i bolagets egen frysta publicering, aldrig i någon annans. Publicerare som bygger om presentationen sammanfogar, övriga bevarar. Sammanfogar gör Admins paketpublicering, publicering av scenlayout och viloklipp, nytt spelbord och bolagets brandingpublicering, via `packages/presentation/server/operator-material-merge.mjs` och `apps/studio/lib/operator-material-publication.mjs`. Godkända bakgrunder hamnar på mallar som låser upp en bildbakgrund och har ett av bolagets spelbord. Bordsgrafik hamnar bara på sin egen mall, och bara när landningsmallen fortfarande stämmer med mallens dealer och placering. Bevarar gör spelbordets livscykel, materialpapperskorgen, dealerarkivet och spelbordets spelinställningar: de skriver om det frysta paketet som det är, så återkallat material försvinner först vid nästa sammanfogande publicering, och därför måste ett återkallande publicera om direkt. Ett materialid tillhör ett enda bolag per workspace och kan aldrig vara ett av Admins egna. Utan 021 läses inget material, skrivningar ger `operator_materials_unavailable` och varje publicering är exakt som förut. DDL följer aktuellt uppdrag, readiness och återställningsunderlag; en äldre planfras skapar inget nytt godkännandekrav.
 
 Repo-JSON (`media/layout.json`, `media/blob-index.json`, importfiler) och äldre Blob-JSON är authoring- och importunderlag, aldrig runtime-reserv. Saknad eller felaktig katalog ger 503, inte en lokal fallback.
 
@@ -79,7 +79,7 @@ Neon-projektet heter `croupier-production` (`wandering-hill-60561912`) och datab
 | --- | --- | --- | --- |
 | `public` | 0 | tomt | – |
 | `croupier_auth` | 7 | personal (`users`), tokens, `meta`, auth-epoker, sessioner (`lab_sessions`), partnernycklar (`api_keys`, med `operator_id NOT NULL` sedan `game-012`), BO-resten `bo_lab_handoffs` | Studio och motorn (`users`, `meta`); Studio skapar nycklarna och motorn autentiserar dem |
-| `croupier_game` | 39 och 2 vyer från `pg_stat_statements` | spelare, saldo och transaktioner, spelarinloggning, delat bord (008–010), roulette, Partner-API:ts spelare och rundor, chattminne och probe | motorn, utom rummets spelinställningar (`shared_table_configs`, `shared_table_config_heads`; `packages/presentation/server/room-game-publication.mjs`) och spelaradministrationen (`packages/storage/server/player-administration.mjs`), som Studio skriver |
+| `croupier_game` | 39 och 2 vyer från `pg_stat_statements` | spelare, saldo och transaktioner, spelarinloggning, delat bord (008–010), roulette, Partner-API:ts spelare och rundor, chattminne och probe | motorn, utom spelbordets spelinställningar (`shared_table_configs`, `shared_table_config_heads`; `packages/presentation/server/room-game-publication.mjs`) och spelaradministrationen (`packages/storage/server/player-administration.mjs`), som Studio skriver |
 | `croupier_studio` | 28 (31 med den valfria 021) | dokumentregistret (`documents`, `document_history`, `audit_events`, `media_records`), bolag och paket (`operator_*`), runtimekatalog och talrepliker, Forge | Studio, utom tal- och GPU-tabellerna (`speech_*`, `gpu_*`, `fullfile_*`, `operator_qa_*`, `moving_*`), som motorn skriver |
 
 Schemat följer alltså inte skrivaren. Båda tjänsterna ansluter med rollen `croupier_game`, som äger allt utom `moving_drift_control`. Bytet till en approll med exakt de rättigheter skrivarna ovan behöver står i [databasrollerna](../operations/DATABASE-ROLES.md).
@@ -92,7 +92,7 @@ Kodavstämning 1 november 2026:
   `ops/neon-studio/migrations.mjs` styr readiness. 021 (bolagsmaterial) och
   022 (partneråtgärder i journalen) är valfria kodkontrakt. 023 och paketets
   `operator_packages.rooms` krävs nu; `packages/operators/server/operator-store.mjs`
-  läser paketets rum och använder inte administrationsdokumentet som reserv.
+  läser publiceringens spelbord och använder inte administrationsdokumentet som reserv.
   Äldre instruktioner om att vänta på L3 eller publicera utan 023 är förbrukade.
 - **Spel**, `croupier_game.storage_migrations`: `product-v1` kontrolleras
   vid start. `ops/neon-game/migrations.mjs` listar även 006–014 som
@@ -119,7 +119,7 @@ croupier/media/tables/<lager-id>/<sha256>.<format>
 - `source` bevarar original; `runtime` håller härledda spel- och talbanker (till exempel `runtime/moving-bank`).
 - `review/uploads` är en lagringsväg, inte en granskningsstatus.
 - Val eller publicering flyttar inga filer och skapar inga kopior. Nya undermappar används först när sökvägsvalideringen stödjer dem.
-- Privata klipp levereras bara via behöriga API-vägar (GET, HEAD, Range) som kontrollerar familj, roll, fil-ID, hash, storlek och sökväg. Publika tillgångar kräver public-allowlist.
+- Privata klipp levereras bara via behöriga API-vägar (GET, HEAD, Range) som kontrollerar familj, roll, fil-ID, hash, storlek och sökväg. Publika filer kräver public-allowlist.
 
 ### Videostudions utkast under `croupier/skapa/`
 
@@ -163,7 +163,7 @@ croupier/bank/<bank>/<fil>                    bankens filer, till exempel croupi
 
 - Likadan SHA-256 betyder likadana bytes, inte samma ägare, språk, kalibrering eller publiceringsidentitet. Slå inte ihop olika ägares poster.
 - Behåll en fungerande identitet när både innehåll och användning matchar; importera bara det som saknas.
-- Ändrad film- eller ljudhash ger en ny tillgång och ogiltigförklarar tidigare audiovisuellt godkännande för tagningen.
+- Ändrad film- eller ljudhash ger en ny mediepost och ogiltigförklarar tidigare audiovisuellt godkännande för tagningen.
 - Ett Git-blob-ID är inte filens SHA-256, och en Git-commit är ingen backup av molnmedia.
 
 ## Klippkartans fack
@@ -194,7 +194,7 @@ dragan__deal__pos4__redo-vila__t01.mp4
 dragan__speech__blackjack__sv__t01.mp4
 ```
 
-Varje importerad tillgång behöver validerad identitet, format, storlek och hash, dealer, spel, funktion, situation och källproveniens. Poseklipp behöver start- och slutpose och kalibreringsrevision; tal dessutom språk, exakt text, replik och tagning. Fält som saknas i schemat införs med en versionerad migrering, aldrig som ad hoc-fält i produktions-JSON.
+Varje importerad fil behöver validerad identitet, format, storlek och hash, dealer, spel, funktion, situation och källproveniens. Poseklipp behöver start- och slutpose och kalibreringsrevision; tal dessutom språk, exakt text, replik och tagning. Fält som saknas i schemat införs med en versionerad migrering, aldrig som ad hoc-fält i produktions-JSON.
 
 Frysta importkällor i `apps/studio/lib/dealers/dealer-import-sources.mjs` används av Admins importassistent för kända filers placering, pose och inspelade text. Källmanifestens exakta identiteter och filmprofiler hör till den aktiva importen; de registrerar, publicerar eller godkänner inget själva. Även större importer går genom Admins revisionsskyddade skrivare:
 
@@ -214,7 +214,7 @@ Frysta importkällor i `apps/studio/lib/dealers/dealer-import-sources.mjs` anvä
 | Miljö, bolag, spelbord | `POST /studio/api/admin/resource-delete-check`, `resource-delete` | `apps/studio/lib/permanent-deletion-api.mjs` |
 | Klipp | `POST /studio/api/videos/delete-check`, `delete` | `apps/studio/lib/studio-media-deletion.mjs` |
 
-Kontrollen svarar med `affects` (spelbord, bolag, versioner, miljöer, klipp), `requires`, `keeps` (`journal`, `ledger`, `publicationHistory`) och en token över allt den läste; en ändring efter kontrollen ger `studio_conflict`. `requires` stoppar bara när servern annars skulle peka på något som inte finns: ett publicerat spelbord som visar dealern eller miljön behöver dagens ersättare, standardutseendet behöver sitt spelbord, sin miljö och sitt bolag, och ett klipp som fortfarande är bundet eller publicerat behåller dagens regel. Papperskorgsläge, spelare, saldo, nycklar och publicerade versioner stoppar aldrig. Ledger, journal och publiceringshistorik raderas aldrig: ett borttaget spelbord lämnar en ny paketversion och en journalpost, ett borttaget bolag stängs och får `deletedAt` i livscykeln medan bolagsraden, journalen, paketen, spelarna och nycklarna blir kvar, och id återanvänds aldrig. Ett borttaget bolag kan inte återställas och visas inte i Admins listor. Mediebytes raderas bara genom referensgrinden nedan, när inget annat refererar dem. Papperskorgens HTTP-vägar `dealers/archive`, `dealers/retire` och `videos/archive` är borttagna, och adminroboten kan inte arkivera eller återställa; Admin-ändpunkterna `material-trash`, `operator-lifecycle` och `room-lifecycle` finns kvar utan anropare i produkten.
+Kontrollen svarar med `affects` (spelbord, bolag, versioner, miljöer, klipp), `requires`, `keeps` (`journal`, `ledger`, `publicationHistory`) och en token över allt den läste; en ändring efter kontrollen ger `studio_conflict`. `requires` stoppar bara när servern annars skulle peka på något som inte finns: ett publicerat spelbord som visar dealern eller miljön behöver dagens ersättare, standardmaterialvalet behöver sitt spelbord, sin scen och sitt bolag, och ett klipp som fortfarande är bundet eller publicerat behåller dagens regel. Papperskorgsläge, spelare, saldo, nycklar och publicerade versioner stoppar aldrig. Ledger, journal och publiceringshistorik raderas aldrig: ett borttaget spelbord lämnar en ny paketversion och en journalpost, ett borttaget bolag stängs och får `deletedAt` i livscykeln medan bolagsraden, journalen, paketen, spelarna och nycklarna blir kvar, och id återanvänds aldrig. Ett borttaget bolag kan inte återställas och visas inte i Admins listor. Mediebytes raderas bara genom referensgrinden nedan, när inget annat refererar dem. Papperskorgens HTTP-vägar `dealers/archive`, `dealers/retire` och `videos/archive` är borttagna, och adminroboten kan inte arkivera eller återställa; Admin-ändpunkterna `material-trash`, `operator-lifecycle` och `room-lifecycle` finns kvar utan anropare i produkten.
 
 Uttryckligt beställd avveckling av original, som Astrid, följer [avvecklingsordningen nedan](#avveckling-av-produktdata-och-original) och uppdragets bevaringsgränser. Skydden som finns i koden ska återanvändas, inte byggas om:
 
@@ -231,7 +231,7 @@ med endast arkivflagga och validerad raderingsstatus som livscykelfält. Ny impo
 i en annan arbetsyta får inte kringgå ett befintligt `pending` eller `deleted`.
 Dealerns arkivering flyttar även Astrids globala legacy-grundloop när dess
 medie-ID saknar en registerrad; andra dealers egna policies består. Återställning
-återaktiverar varken tal eller rum. Arkiverade och pending-original återförs inte
+återaktiverar varken tal eller spelbord. Arkiverade och pending-original återförs inte
 till spelbara familjevarianter; deleted-poster ger inga bytes.
 
 "Inte vald i utkastet" är inget raderingsbevis. Blob och SQL är ingen gemensam transaktion: avbrutna uppladdningar och pending-raderingar måste kunna återupptas. Regressionsprov finns i `apps/studio/test/dealers/dealer-lifecycle.test.mjs`, `apps/studio/test/dealers/dealer-forge.test.mjs`, `test/storage/studio-repository.mjs` och `test/speech/chat/speech-reply-repository.mjs`.
@@ -250,7 +250,7 @@ grannspel utanför urvalet nekas också: paketets gemensamma presentationshash
 skulle annars skapa en ny konfiguration för grannspelet. Delvis okänt rumsurval
 nekas; standardläget vidgar aldrig målurvalet för att kringgå dessa spärrar.
 `material-replacement.mjs` ersätter bara aktiva val.
-Scenmallens **Ersätt med standard och radera** använder däremot
+Scenens **Ersätt med standard och radera** använder däremot
 `scene-standard-retirement.mjs` och samma `resource-delete-check` / `resource-delete`
 som katalograderingen, med explicit `useStandard: true`. Plan, namnbekräftelse och
 skrivning har samma scope-, bolags- och rumslås. Dokument, nya bolagspaket och
@@ -304,7 +304,7 @@ städning väntar tills biblioteket öppnas igen.
 Uppladdningsgrants dräneras i 15 minuter innan bytes tas bort. Andra scopes,
 mediaalias, bolagsmaterial, runtimekataloger och pågående Forge-/talägare kan
 skjuta upp fysisk städning; okänd täckning gör samma sak. Egna frysta
-presentationspaket, utkast och rumspins är historiska bildval och låser varken
+frysta presentationer, utkast och rumspins är historiska bildval och låser varken
 produktvalet eller filen, inte heller bolagets aktuella publicerade version (Q7);
 kontrollen visar dem som konsekvens. Historik, spelbevis och pengajournaler raderas inte.
 Samma scope-/objektlås och tombstones skyddar alla återimporterande skrivare.
@@ -319,7 +319,7 @@ anrop; kapabilitet 41 krävs före apply. Auth, bolagsisolering, CAS och plantok
 gäller även när inga filer finns.
 
 Utan uttrycklig ersättare tas dealern bort från produktvalen och visas inte
-längre i pågående eller framtida spel. Rum, frysta konfigurationer och paket
+längre i pågående eller framtida spel. Spelbord, frysta konfigurationer och paket
 skrivs inte om. En uttrycklig ersättare måste redan ingå i samma bolags
 publicerade presentation och passa spelet. En annan bolagsdealer lånas aldrig.
 Spelregler, insatsgränser, tider, kort och pengar förblir serverägda.
@@ -333,7 +333,7 @@ bort fortsätter därifrån. En dealer i den gamla papperskorgen tas bort på sa
 sätt. Samma automatiska rescan städar filerna;
 providerfel återför inte dealern till valen. Andra dealers och främmande
 byteägare behålls. Exakt oförändrad aktuell presentation kan följa med senare
-rumsarkivering eller branding utan att de pensionerade filerna återaktiveras.
+rumsarkivering eller `branding` utan att de pensionerade filerna återaktiveras.
 Nya eller ändrade referenser måste fortfarande finnas i dagens scoped register.
 
 ## Avveckling av produktdata och original
@@ -344,15 +344,15 @@ inte i en gammal objektlista. Ta bort raderar källmedia bara genom
 referensgrinden när inget annat refererar dem, och aldrig historik eller
 plånboksjournal.
 
-1. Frys miljö, scope, exakt kandidatlista, konsumenter och revisioner; kontrollera pågående jobb och andra agenters ägarskap. Följ `operator-store.mjs`, publicerade `operator_packages.rooms` och sparade paket som aktiva rum eller låsta konfigurationer använder. Administrationsdokumentets gamla rumskopia är inte rumsregistret.
-2. Följ dealerposter, `media_records`, registrerade filmprofiler, lager, `shared_table_configs` och deras heads/materialrevisioner. För tal behövs profiler, `moving_speech_bindings`, driftprofiler, bankkarta, journal, budget, reservationer och callbackbindningar. Följ körbara anrop; en textreferens eller ett tomt rum räcker inte.
+1. Frys miljö, scope, exakt kandidatlista, konsumenter och revisioner; kontrollera pågående jobb och andra agenters ägarskap. Följ `operator-store.mjs`, publicerade `operator_packages.rooms` och sparade publiceringar som aktiva spelbord eller låsta konfigurationer använder. Administrationsdokumentets gamla rumskopia är inte rumsregistret.
+2. Följ dealerposter, `media_records`, registrerade filmprofiler, lager, `shared_table_configs` och deras heads/materialrevisioner. För tal behövs profiler, `moving_speech_bindings`, driftprofiler, bankkarta, journal, budget, reservationer och callbackbindningar. Följ körbara anrop; en textreferens eller ett tomt spelbord räcker inte.
 3. Utred API-nycklar, partnerspelare, sessioner och bolagsbindningar före bolagsradering enligt [Partner-API-guiden](../games/partner-api.md#company-binding). Raderingen får inte lämna fungerande nycklar eller felbundna spelare.
 4. Förbered verifierbar återställning enligt [ENVIRONMENT-RESTORATION](../operations/ENVIRONMENT-RESTORATION.md): Neon-underlag, aktuella revisioner och exakta Blob-URL:er/hashar. Privata data stannar utanför Git. Följ uppdragets mandat för särskilda databasingrepp och leverera kompatibla kodvägar före avveckling.
 5. Ta bort eller koppla om referenser i rätt transaktion/revision. Lös aktiva beroenden hos konsumenten; radera inte kalibrering eller bevis för att kringgå en spärr. Den registerlagrade runtimekatalogen har ingen radvis skrivare i Git. `ops/neon-studio/runtime-media-import.mjs` och dess runner lägger bara till rader från repots mediefiler, med revisions- och planhashkontroll. En plan som skulle ta bort eller ändra en lagrad rad, rotalias eller JSON-text nekas med `studio_runtime_import_rows_would_be_removed` respektive `studio_runtime_import_rows_would_change`. Repots `media/` är inget fullständigt underlag: bara Neon bär till exempel site/runtime-raderna för lobby, webb och roulette, så mot produktionens katalog nekas importen. Att ta bort eller koppla om katalograder kräver ett eget granskat verktyg och mandat. Publicera bara paket/rum vars verkliga kontrakt ändras; gamla K04-testkataloger är ingen produktionsgrind.
 6. Prova uppdragets bevarade produktflöden, behörighet och negativa åtkomstfall. Bekräfta att ingen klient eller aktivt jobb längre begär kandidaterna. Radera sedan exakt verifierade Blob-objekt; avvikelse från den frysta revisionen kräver nytt underlag, inte bred prefixradering.
 
 Återgång återställer dokumenterade data- och medierevisioner utan att automatiskt
-öppna rum eller aktivera tal. Behåll det driftkvitto som ett aktivt releasebeslut
+öppna spelbord eller aktivera tal. Behåll det driftkvitto som ett aktivt releasebeslut
 behöver; avslutade körlistor hör till Git-historiken.
 
 ## Spegling av ett lager till återställningsmappen
@@ -423,7 +423,7 @@ Katalogens v1-kontrakt kan bära den valfria serverägda listan `runtimeObjectRe
 
 Ordinarie katalogimport tar bara de fyra aktiva källdokumenten, bevarar målets spärrar och binder den effektiva revisionen i granskad CAS-plan. Register-, dokument-, paket- och utkastskrivning tar scope → gemensamt writerlås → sorterade objektlås och kontrollerar spärren även vid identisk import/replay. Komprimerad presentation/livscykel och legacy-JSON avkodas före kontrollen.
 
-[Engångsrunnern](../../ops/neon-studio/runtime-object-retirement.mjs) har separata `planRuntimeObjectRetirement`, `markRuntimeObjectsPending` och `resumeRuntimeObjectRetirement`. Inläsning av modulen gör ingen I/O. Anroparen tillför pool, scope, validerad katalogförbild, exakt objektlista och store-id; inga produktidentiteter eller credentials finns i verktyget. Planen binder förbildens objekt/alias, aktuell katalogrevision och databasidentitet. Varje konsumentklass läses i en konsekvent `REPEATABLE READ READ ONLY`-snapshot utan scope-/writerlås, över alla scopes: kataloger, aktuella dokument, fullständigt avkodade paket och livscykler, utkast, rumskonfigurationer, material, registrerade medier samt relevanta Forge-/talägare. Bara aktuella paket/utkast och deras aktivt refererade äldre paket räknas: följ `sourcePackageRevision`, arkiverade rums återställningskällor, paketens bundna configversioner, aktuella rumshuvuden och motorns låsta configversioner. Orefererad paket-/utkast-/confighistorik är proveniens, inte aktiv konsument. Saknade aktivt refererade källor, otillgängliga relationer, gränsöverskridande inventering eller oavslutad talgenerering stoppar.
+[Engångsrunnern](../../ops/neon-studio/runtime-object-retirement.mjs) har separata `planRuntimeObjectRetirement`, `markRuntimeObjectsPending` och `resumeRuntimeObjectRetirement`. Inläsning av modulen gör ingen I/O. Anroparen tillför pool, scope, validerad katalogförbild, exakt objektlista och store-id; inga produktidentiteter eller credentials finns i verktyget. Planen binder förbildens objekt/alias, aktuell katalogrevision och databasidentitet. Varje konsumentklass läses i en konsekvent `REPEATABLE READ READ ONLY`-snapshot utan scope-/writerlås, över alla scopes: kataloger, aktuella dokument, fullständigt avkodade paket och livscykler, utkast, rumskonfigurationer, material, registrerade medier samt relevanta Forge-/talägare. Bara aktuella paket/utkast och deras aktivt refererade äldre paket räknas: följ `sourcePackageRevision`, arkiverade spelbords återställningskällor, paketens bundna configversioner, aktuella rumshuvuden och motorns låsta configversioner. Orefererad paket-/utkast-/confighistorik är proveniens, inte aktiv konsument. Saknade aktivt refererade källor, otillgängliga relationer, gränsöverskridande inventering eller oavslutad talgenerering stoppar.
 
 Före skrivning eller providersteg tas samma migration → scope → writer → sorterade objekt → speech-lås som tidigare. Ett kompakt SHA-256-bevis kontrollerar i ett SQL-anrop att samtliga granskade källors tupleversioner (`tableoid`, `ctid`, `xmin`), ledger och relations-/kolumnidentiteter är oförändrade. Även andra scopes och radering/återläggning upptäcks. Motorns rumsrad jämförs på just rum/configversion: vanliga handuppdateringar ändrar inte konsumentmängden. Vid drift släpps transaktionslåsen och hela inspektionen tas om på en ny snapshot, högst tre försök; fortsatt drift stoppar. Inga provideranrop återförsöks av denna mekanism. Full JSON-/paketavkodning sker utanför scopelåset; CAS och audit committar fortfarande tillsammans under låsen. Detta ändrar inga timeouter och bevisar inte en viss svarstid i produktion.
 
