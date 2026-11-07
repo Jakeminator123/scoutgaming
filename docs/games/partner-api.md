@@ -166,4 +166,4 @@ Scout Gaming Group, Kevin Negash — kevin.negash@scoutgaminggroup.com
 
 ## 6. Retired generations endpoints
 
-`GET /api/v1/generations` and `/api/v1/generations/:id/video` belong to the retired generation catalogue and answer **410** after bearer authentication. Authenticated `GET /api/v1/generations/mapping` answers **404** in the cloud runtime. Without an accepted bearer, authentication returns **401** first. The published game plays only the registered published version.
+The `/api/v1/generations` endpoints (catalogue, `/:id/video` and `/mapping`) were removed on 2026-11-08. They answer like any other non-POST `/api/v1/` path (**405**). The published game plays only the registered published version.
