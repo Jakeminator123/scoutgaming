@@ -51,11 +51,13 @@ const BETEENDE = {
   blick: { prompt: 'the dealer glances to the side and back with a calm expression, both hands resting still on the table edge, locked camera, plain bright green background', beskrivning: 'Blickar åt sidan och tillbaka' },
   nickar: { prompt: 'the dealer gives one small friendly nod and returns the head to exactly the resting pose, both hands resting still on the table edge, locked camera, plain bright green background', beskrivning: 'Nickar vänligt' },
   ler: { prompt: 'the dealer smiles briefly and warmly with closed lips and returns to a calm expression, head and both hands completely still on the table edge, locked camera, plain bright green background', beskrivning: 'Ler kort' },
-  gest: { prompt: 'the dealer lifts the right hand and points at their own mouth with the index finger, then returns the hand to exactly the resting pose on the table edge, locked camera, plain bright green background', beskrivning: 'Tyst gest: pekar på munnen' },
+  // Den tysta gesten spelas i alla tio talfack (blackjack, grattis …). Förut pekade dealern på munnen, och ett finger mot
+  // läpparna läses som "sch, tyst" (Empa 2026-11-07). Nu en lugn liten handrörelse vid bordet som passar varje replik.
+  gest: { prompt: 'the dealer makes one small, calm open-palm gesture with the right hand just above the table, as if welcoming the players while talking, then returns the hand to exactly the resting pose on the table edge; the hand never comes near the face, no finger to the lips, no pointing, lips closed, locked camera, plain bright green background', beskrivning: 'Tyst gest: liten handrörelse vid bordet' },
 };
 const SCHEMA = { 'ror-handerna': [45000, 15000, 30000, 1, 'Lyfter händerna lätt från bordet'], blinkar: [30000, 10000, 20000, 2], 'kliar-huvud': [90000, 30000, 60000, 1], blick: [45000, 15000, 30000, 1], nickar: [60000, 20000, 40000, 1], ler: [60000, 20000, 40000, 1] };
 /** Målregionen per vilovariant och gest: där rörelsen ska synas (kroppsmatt regioner). */
-const REGION = { blinkar: 'ogon', 'kliar-huvud': 'huvud', blick: 'huvud', nickar: 'huvud', ler: 'mun', gest: 'mun' };
+const REGION = { blinkar: 'ogon', 'kliar-huvud': 'huvud', blick: 'huvud', nickar: 'huvud', ler: 'mun', gest: 'hander' };
 
 const sub =async (ctx, patch) => { const f = join(layout(ctx).dealerSteg, 'delsteg.json'); const all = await readJson(f, {}); Object.assign(all, patch); await writeJson(f, all); return all; };
 const subState = async ctx => readJson(join(layout(ctx).dealerSteg, 'delsteg.json'), {});
@@ -488,6 +490,8 @@ export async function dealer(ctx, { plan }) {
   // j. Beteenden och gest (betalda, wan3 auto_1080p, första = sista = VILA).
   const typer = [...ind.beteenden, ...(ind.gest ? ['gest'] : [])];
   for (const typ of typer) for (const c of bokst) {
+    // Ett jobb som redan skickats behåller sin payload (en ändrad prompt, som gestens 2026-11-07, gäller nya jobb).
+    if (!['saknas', 'planned', 'väntar-på-indata', 'rejected'].includes((await jobbStatus(ctx, `dealer-${typ}-${c}`)).status)) continue;
     await planeraJobb(ctx, { id: `dealer-${typ}-${c}`, steg: 'dealer', endpoint: '/v1/image_to_video', model: 'wan3', credits: { ovre: 100, forvantat: 100 }, text: `${typ} kandidat ${c}`,
       refs: { vila }, body: { model: 'wan3', promptText: BETEENDE[typ].prompt, ratio: 'auto_1080p', duration: 5, audio: false, promptImage: [{ uri: { $ref: 'vila' }, position: 'first' }, { uri: { $ref: 'vila' }, position: 'last' }] } });
   }
@@ -845,7 +849,9 @@ export const omgorBeteende = k => (typeof k === 'string' && k.startsWith('beteen
 export const omgorBlock = k => (typeof k === 'string' ? /^block:(block_(?:0[1-9]|[1-9][0-9]))$/.exec(k)?.[1] ?? null : null);
 /** Seedet för ett omgjort block: nytt för varje omgörning, samma när samma omgörning återupptas (request.json ändras inte). */
 export const blockSeed = nr => 7000 + nr;
-const blockklipp = k => k !== 'grundloop' && k !== 'tillbord' && !omgorBeteende(k) && !omgorBlock(k);
+const blockklipp = k => k !== 'grundloop' && k !== 'tillbord' && k !== 'gest' && !omgorBeteende(k) && !omgorBlock(k);
+/** Jobb-id för en omgjord vilovariant (omgor<nr>-beteende-<namn>) eller den tysta gesten (omgor<nr>-gest). */
+const omgorBeteendeJobb = (pfx, k) => (k === 'gest' ? `${pfx}-gest` : `${pfx}-beteende-${omgorBeteende(k)}`);
 /** Kandidater per riktning när omgor gör till och från bord: ett par åt gången. */
 export const OMGOR_TILLBORD_KANDIDATER = 1;
 const POSE = /VILA|REDO/g;
@@ -885,17 +891,18 @@ export function omgorKostnad({ klipp, kandidater, rutor = {}, block: tabell = FI
   const block = k => tabell.find(b => b.block === omgorBlock(k));
   return klipp.map(k => (k === 'grundloop' ? { klipp: k, modell: 'wan3', ovre: kandidater * wan3(5).ovre, forvantat: kandidater * wan3(5).forvantat }
     : k === 'tillbord' ? { klipp: k, modell: 'wan3', ovre: 2 * OMGOR_TILLBORD_KANDIDATER * wan3(5).ovre, forvantat: 2 * OMGOR_TILLBORD_KANDIDATER * wan3(5).forvantat }
-      : omgorBeteende(k) ? { klipp: k, modell: 'wan3', ovre: wan3(5).ovre, forvantat: wan3(5).forvantat }
+      : omgorBeteende(k) || k === 'gest' ? { klipp: k, modell: 'wan3', ovre: wan3(5).ovre, forvantat: wan3(5).forvantat }
         : omgorBlock(k) ? { klipp: k, modell: 'aleph2', ovre: block(k).ovre, forvantat: block(k).forvantat }
           : { klipp: k, modell: 'aleph2', ...aleph2(Math.max(rutor[k] ?? 39, ALEPH2_MIN_RUTOR) / 24) }));
 }
 const AVSLUTAD = j => ['done', 'failed', 'cancelled'].includes(j.status) || (j.status === 'rejected' && (j.avvisningar ?? 0) >= 2);
 // Ett jobb som kan vara skickat och ännu inte hämtat: en ny körning måste återuppta det, aldrig lämna det.
 const I_FLYKT = j => ['sending', 'submitted', 'unknown'].includes(j.status);
-/** Jobb-id för en omgörning (grundloopens kandidater, blockklippen, till och från bord, vilovarianterna, hela block). */
+/** Jobb-id för en omgörning (grundloopens kandidater, blockklippen, till och från bord, vilovarianterna, hela block, gesten). */
 const omgorJobb = (pfx, klipp, bokst, tbBokst) => [...(klipp.includes('grundloop') ? bokst.map(c => `${pfx}-andning-${c}`) : []),
   ...klipp.filter(blockklipp).map(k => `${pfx}-${k}`), ...(klipp.includes('tillbord') ? tillBordJobb(tbBokst, pfx).map(j => j.id) : []),
-  ...klipp.filter(omgorBeteende).map(k => `${pfx}-beteende-${omgorBeteende(k)}`), ...klipp.filter(omgorBlock).map(k => `${pfx}-${omgorBlock(k)}`)];
+  ...klipp.filter(omgorBeteende).map(k => `${pfx}-beteende-${omgorBeteende(k)}`), ...klipp.filter(omgorBlock).map(k => `${pfx}-${omgorBlock(k)}`),
+  ...(klipp.includes('gest') ? [`${pfx}-gest`] : [])];
 
 // ---- omgörningens slutposkrav: relativt dealerns egna levererade klipp -----------------------------------------------
 // Ett omgjort blockklipp prövades mot posebilden med IoU ≥ 0,94 i första och sista rutan. Det kravet nådde inte ens
@@ -1183,10 +1190,10 @@ export async function omgor(ctx, { plan }) {
     }
     if (k === 'grundloop') { await planeraGrundloop(ctx, { prefix: `${pfx}-andning`, vila, bokst }); continue; }
     if (k === 'tillbord') { if (!ctx.send) await tillBord(ctx, { plan, vila, bokst: tbBokst, till24, kor, prefix: pfx }); continue; }
-    if (omgorBeteende(k)) {
-      // En vilovariant: wan3 auto_1080p, 5 s, utan ljud, första = sista ruta = VILA, en kandidat (som i steget dealer).
-      const typ = omgorBeteende(k);
-      await planeraJobb(ctx, { id: `${pfx}-beteende-${typ}`, steg: 'dealer', endpoint: '/v1/image_to_video', model: 'wan3', credits: { ovre: 100, forvantat: 100 }, text: `omgörning ${korning.nr}: vilovarianten ${typ}`,
+    if (omgorBeteende(k) || k === 'gest') {
+      // En vilovariant eller den tysta gesten: wan3 auto_1080p, 5 s, utan ljud, första = sista ruta = VILA, en kandidat (som i steget dealer).
+      const typ = k === 'gest' ? 'gest' : omgorBeteende(k);
+      await planeraJobb(ctx, { id: omgorBeteendeJobb(pfx, k), steg: 'dealer', endpoint: '/v1/image_to_video', model: 'wan3', credits: { ovre: 100, forvantat: 100 }, text: `omgörning ${korning.nr}: ${typ === 'gest' ? 'gesten' : `vilovarianten ${typ}`}`,
         refs: { vila }, body: { model: 'wan3', promptText: BETEENDE[typ].prompt, ratio: 'auto_1080p', duration: 5, audio: false, promptImage: [{ uri: { $ref: 'vila' }, position: 'first' }, { uri: { $ref: 'vila' }, position: 'last' }] } });
       continue;
     }
@@ -1226,15 +1233,16 @@ export async function omgor(ctx, { plan }) {
     resultat.tillbord = { ...tb, godkand: tb.klara.length === 2 };
     if (tb.klara.length) { const tidigare = (await subState(ctx)).tillbord ?? {}; await sub(ctx, { tillbord: { ...tidigare, riktningar: { ...(tidigare.riktningar ?? {}), ...Object.fromEntries(tb.klara.map(s => [s, tb.riktningar[s]])) } } }); }
   }
-  // Vilovarianter: godkända som i steget dealer (IoU ≥ 0,94 mot VILA i båda ändar, golv ≤ 0,5 %, klippkontrollen); en ny
-  // variant får en rad i vila.json, och klippkartan och importen lägger in den som variant i vilan.
-  const beteenden = klippLista.filter(omgorBeteende);
+  // Vilovarianter och gesten: godkända som i steget dealer (IoU ≥ 0,94 mot VILA i båda ändar, golv ≤ 0,5 %,
+  // klippkontrollen); en ny variant får en rad i vila.json, och klippkartan och importen lägger in den som variant i vilan.
+  // Gesten ersätter gest/<namn>_gest_mun_01.mp4 (filnamnet är leveransens; talfacken spelar den).
+  const beteenden = klippLista.filter(k => omgorBeteende(k) || k === 'gest');
   if (beteenden.length) {
     const refB = await vilaReferens(ctx, vila, { nara: bank.bordskant });
     for (const k of beteenden) {
-      const typ = omgorBeteende(k), j = await kor(ctx, `${pfx}-beteende-${typ}`);
+      const typ = k === 'gest' ? 'gest' : omgorBeteende(k), j = await kor(ctx, omgorBeteendeJobb(pfx, k));
       if (j.status !== 'done') { resultat[k] = { status: j.status, svar: felText(j.senasteAvvisning ?? j.fel) || (j.failure ? String(j.failure).slice(0, 300) : null) }; continue; }
-      const fil = await till24(ctx, j.output, join(L.dealerSteg, `${pfx}-beteende-${typ}.mp4`));
+      const fil = await till24(ctx, j.output, join(L.dealerSteg, `${omgorBeteendeJobb(pfx, k)}.mp4`));
       const gronRad = await gronKandidat(ctx, fil, gron);
       const korr = await korrigeraKandidat(ctx, fil, refB);
       const reg = kropp.regioner[REGION[typ]];
@@ -1245,13 +1253,13 @@ export async function omgor(ctx, { plan }) {
       rad.regel = `IoU ≥ 0,94 mot VILA i första och sista rutan, golv ≤ 0,5 %, ${KONTROLL_REGEL}`;
       resultat[k] = rad;
       if (!rad.godkand) continue;
-      const ut = variantFil(L, n, typ);
-      await ensureDir(join(L.dealer, 'vila'));
+      const ut = typ === 'gest' ? join(L.dealer, 'gest', `${n}_gest_mun_01.mp4`) : variantFil(L, n, typ), mapp = typ === 'gest' ? 'gest' : 'vila';
+      await ensureDir(join(L.dealer, mapp));
       if (existsSync(`${ut}.v3.json`) && !existsSync(join(ersatt, `${basename(ut)}.v3.json`))) await rename(`${ut}.v3.json`, join(ersatt, `${basename(ut)}.v3.json`));
       await byt(fil, ut);
-      await noteraLevererad(ctx, `vila/${basename(ut)}`, rad);
+      await noteraLevererad(ctx, `${mapp}/${basename(ut)}`, rad);
       await skrivV3(ctx, { kind: 'dealer-video', file: ut, recipeId: 'dealer-clip-i2v', sourceSha256: sha256File(vila), requireSilent: true });
-      rad.ny = await vilaJsonMedVariant(ctx, typ);
+      if (typ !== 'gest') rad.ny = await vilaJsonMedVariant(ctx, typ);
     }
   }
   // Ett omgjort blockklipp (ett segment eller ett helt blocks klipp) ska ligga i dealerns ram: relingen och skon på

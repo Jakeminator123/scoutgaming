@@ -232,6 +232,20 @@ test('omgor takes a whole block (block:block_03) in the contract, the worker and
   assert.deepEqual(sida.SNABB_BLOCK.flatMap(b => b.klipp).sort(), blockklipp.sort());
 });
 
+// Gesten (Empa 2026-11-07): klipp ['gest'] i kontraktet, i workern och på sidan (Vila och gester), 100 credits som en vilovariant.
+test('omgor takes the silent gesture (gest) in the contract, the worker and the page', async () => {
+  const { OMGOR_KLIPP, omgorKostnad } = await import('../pipelines/snabblage/lib/dealer.mjs');
+  const sida = await import('../../../packages/studio-registry/server/snabb-omgor.mjs');
+  const payload = { namn: 'empa', steg: 'omgor', send: true, klipp: ['gest'] };
+  assert.deepEqual(validateStudioJobRequest({ kind: 'snabblage', payload }).payload, { ...payload, val: {}, tvinga: [] });
+  assert.deepEqual(validateStudioJobRequest({ kind: 'snabblage', payload: { ...payload, klipp: ['gest', 'grundloop', 'block:block_03'] } }).payload.klipp, ['gest', 'grundloop', 'block:block_03']);
+  assert.throws(() => validateStudioJobRequest({ kind: 'snabblage', payload: { ...payload, klipp: ['gest_mun'] } }), code('studio_job_invalid'));
+  assert.ok(OMGOR_KLIPP.test('gest'));
+  assert.deepEqual(omgorKostnad({ klipp: ['gest'], kandidater: 2 }).map(r => [r.klipp, r.modell, r.ovre, r.forvantat]), [['gest', 'wan3', 100, 100]]);
+  assert.deepEqual([sida.omgorKostnad(['gest']).hogst, sida.omgorRubrik('gest')], [100, 'Gest när dealern talar']);
+  assert.deepEqual(sida.OMGOR_FACK.filter(row => row.klipp === 'gest').map(row => [row.grupp, row.rubrik]), [['vila', 'Gest när dealern talar']]);
+});
+
 // Bordsstandarden är ett bord (Samling 7): steget bord har en rad, utan alternativ, ur registret.
 test('the table step offers the one table standard of the film bank, without alternatives', async () => {
   const { standardbord } = await import('../pipelines/snabblage/lib/bord.mjs');
