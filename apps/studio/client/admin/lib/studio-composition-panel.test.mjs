@@ -373,7 +373,7 @@ test('inside the environment editor the panel leaves publication, the room list 
 });
 
 // Standardbord (2026-11-05): the dealer's film bank names a table graphic with a measured placement in its manifest.
-// The standard bank's table is the deep wide olive table J3 (Jakob 2026-11-06); bord-3d-v2 is an alternative.
+// The standard bank's one standard table is bord A, the printed deep olive J3 (Jakob 2026-11-07); bord-3d-v2 is outside it.
 function standardHarness(lane=()=>{},{inView}={}){
   const h=panelHarness(),t2=tableAssetFor(T2_V2_MANIFEST,'00000000-0000-4000-8000-000000000011','Bord 3D v2');
   const olive=tableAssetFor(STANDARD_J3_MANIFEST,'00000000-0000-4000-8000-000000000012','Djupt olivbord J3');
@@ -416,11 +416,11 @@ test('an environment that already has the standard, rows in any order, is not of
   h.edit();h.render();assert.equal(h.edits.length,0);
   const view=h.row().props.view;assert.equal(view.action,false);assert.match(view.detail,/miljön använder standarden$/);
 });
-test('with an alternative open in the preview, the prefill still chooses the bank\'s standard table graphic',()=>{
+test('with another table open in the preview, the row and the prefill name the bank\'s standard table graphic',()=>{
   const h=standardHarness(()=>{},{inView:'t2'});
-  assert.equal(h.row().props.view.detail,'Alternativ till Standardbordet: bord-3d-v2 (valnöt och smaragd, 1920×1080)');
+  assert.equal(h.row().props.view.detail,'Standardbord: Djupt olivbord J3 med tryck · oliv läder, valnöt, ben (2048×928)');
   h.edit();h.render();
   assert.equal(h.edits.length,1);const lane=h.props.project.lanes[0];
-  assert.deepEqual(lane.layers.table,{enabled:true,default:h.olive.id,allowed:[h.olive.id]},'never the alternative');
+  assert.deepEqual(lane.layers.table,{enabled:true,default:h.olive.id,allowed:[h.olive.id]},'never the table in view');
   assert.deepEqual(lane.composition.desktop.table,{width:.94,x:0,y:.3276});
 });

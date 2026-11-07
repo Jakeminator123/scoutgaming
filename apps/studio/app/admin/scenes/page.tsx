@@ -20,7 +20,8 @@ export default async function AdminScenesPage() {
   const resettable = resettableScenes([...used, ...unused]);
   return <Page title="Scener" intro="En scen är en dealer med en bakgrund och ett bord. Ett spelbord visar en scen. Öppna en scen för att byta bakgrund eller bord."
     actions={<NewSceneButton dealers={sceneDealers(administration.dealers)} />}>
-    <p className="small muted">Följer standarden betyder djupt brett bord på sin uppmätta plats och bakgrund i 1920 × 1080. Spelaren kan välja bakgrund och bord bland bolagets scener som följer standarden. V2 är en scen gjord här, V3 en sparad version från dealerns sida.</p>
+    <p className="small muted">Följer standarden betyder standardbordet (bord A) på sin uppmätta plats
+ och bakgrund i 1920 × 1080. Spelaren kan välja bakgrund och bord bland bolagets scener som följer standarden. V2 är en scen gjord här, V3 en sparad version från dealerns sida.</p>
     {resettable.length ? <ResetScenesButton scenes={resettable} /> : null}
     {failed.length ? <Note tone="warn" role="status">{failed.map(dealer => dealer.label).join(', ')} kunde inte läsas. Arkivet kan sakna scener, och en scen kan stå som Avviker fast den följer standarden.</Note> : null}
     {used.length ? <SceneCards rows={used} label="Scener vid spelbord" /> : <Empty title="Inget spelbord använder en scen än" text="Tryck Ny scen och välj dealer, bolag och bakgrund." />}

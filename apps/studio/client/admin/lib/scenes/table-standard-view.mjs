@@ -21,7 +21,7 @@ export function tableStandardView(standard,{reset=null,inUse=false}={}) {
   const placement=standard.placement,how=placement.method==='uppmätt'?'uppmätt':'förslag';
   const other=reset?.reason==='other-table';
   return {tone:inUse?'ok':'neutral',text:`Standard från filmbanken ${standard.filmBankLabel} (${how} ${placement.measuredAt})`,
-    detail:(standard.table.alternative?'Alternativ till Standardbordet: ':'Standardbord: ')+table
+    detail:'Standardbord: '+table
       +(inUse?' · miljön använder standarden':other?' · välj den som bordsgrafik för att använda standarden':''),
     action:!inUse&&reset?.reason===null&&reset.changed===true};
 }

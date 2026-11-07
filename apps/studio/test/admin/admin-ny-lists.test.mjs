@@ -59,7 +59,7 @@ test('Scener delas i miljöer vid spelbord, miljöer utan spelbord och ett arkiv
   assert.equal(archive[1].cover.background.url, '/studio/api/forge/kevin/studio/v1/background/preview');
 });
 
-test('Följer standarden kräver djupt brett bord, bakgrund i 1920 × 1080 och bordets uppmätta placering', () => {
+test('Följer standarden kräver standardbordet (bord A), bakgrund i 1920 × 1080 och bordets uppmätta placering', () => {
   const OLIVE = '22222222-2222-4222-8222-222222222222', NORDIC = '44444444-4444-4444-8444-444444444444', T2 = '11111111-1111-4111-8111-111111111111';
   const wide = image('wide', 'background'), small = { ...image('small', 'background'), width: 1280, height: 720 };
   const project = { dealers: [], layerAssets: [wide, small, tableAssetFor(STANDARD_J3_MANIFEST, OLIVE), tableAssetFor(NORDIC_J3_MANIFEST, NORDIC), tableAssetFor(T2_V2_MANIFEST, T2)] };
@@ -71,14 +71,14 @@ test('Följer standarden kräver djupt brett bord, bakgrund i 1920 × 1080 och b
     return lane('s', 'S', { composition, layers: { ...lane().layers, background: { mode: 'image', default: backgroundId, allowed: [backgroundId] }, table: { default: tableId, allowed: [tableId] } } });
   };
   assert.deepEqual(standardFourGaps(scene(OLIVE), project, manifests), []);
-  assert.deepEqual(standardFourGaps(scene(NORDIC), project, manifests), [], 'det nordiska bordet har samma mått och placering');
+  assert.deepEqual(standardFourGaps(scene(NORDIC), project, manifests), ['bord', 'bordets plats'], 'det nordiska bordet har samma mått men är inte standardbordet');
   assert.deepEqual(standardFourGaps(scene(OLIVE, { backgroundId: 'small' }), project, manifests), ['bakgrund']);
   assert.deepEqual(standardFourGaps(scene(OLIVE, { shift: .01 }), project, manifests), ['bordets plats']);
   const withoutContour = scene(OLIVE);delete withoutContour.composition.blackjackTables[0].contour;
   assert.deepEqual(standardFourGaps(withoutContour, project, manifests), ['bordets plats'], 'a scene placed before the contour is reset to the standard');
   const threeSeats = scene(OLIVE);threeSeats.composition.blackjackTables[0].mobile.seats = threeSeats.composition.blackjackTables[0].mobile.seats.slice(2, 5);
   assert.deepEqual(standardFourGaps(threeSeats, project, manifests), [], 'three saved phone seats are the same seven');
-  assert.deepEqual(standardFourGaps(scene(T2, { placement: T2_PLACEMENT }), project, manifests), ['bord'], '3D-bordet är ett alternativ men inte djupt brett');
+  assert.deepEqual(standardFourGaps(scene(T2, { placement: T2_PLACEMENT }), project, manifests), ['bord', 'bordets plats'], '3D-bordet hör inte till standarden');
   assert.deepEqual(standardFourGaps(scene(OLIVE), project, []), ['bordets plats'], 'utan manifest går placeringen inte att jämföra');
   const { used } = sceneRows({ states: [], rooms: [{ name: 'A', state: 'open', compositionId: 's' }], project: { ...project, lanes: [scene(T2, { backgroundId: 'small' })] } });
   assert.deepEqual(used[0].badge, { label: 'Avviker: bord, bakgrund och bordets plats', tone: 'warn' }, 'utan manifest räknas placeringen också');
