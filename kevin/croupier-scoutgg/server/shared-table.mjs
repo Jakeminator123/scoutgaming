@@ -112,8 +112,18 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
     const w=(r.waits??[]).find(w=>w.from<t.endAt+600&&(!w.until||w.until>t.kartaStart));
     if(w){const idle=waitClips(w,t.kartaStart,t.endAt+600);return idle.length&&idle.every(c=>talker.idle.includes(c.take))?{...t,idle}:t;}
     if(r.phase==='round'&&r.round?.phase!=='settled')return t;
-    const from=idleFrom(steg,t,{restEnd:ready.restEnd??[]});
+    let from=idleFrom(steg,t,{restEnd:ready.restEnd??[]});
     if(from===null)return t;
+    // Emil 7 Nov (calmTalk, Astrid): "Too many", then she stood as a still for 1.3 s (Fast, Turbo: the dealer's flip ends
+    // before the round's result is said): mid-round no idle of the page's own may play, so her chain is all that moves her.
+    // It starts where the cards end at rest instead of where she starts speaking, unless a line of hers is said then.
+    if(ready?.calmTalk&&from>now()+500){
+      const early=idleFrom(steg,{...t,kartaStart:now()+300},{restEnd:ready.restEnd??[]});
+      if(early!==null&&early<from){
+        const free=prior.filter(o=>o.id!==t.id&&o.kartaStart<from).reduce((m,o)=>Math.max(m,(o.idle?.at(-1)?.endAt??o.endAt)+100),early);
+        if(free<from-300)from=free;
+      }
+    }
     const on=prior.find(o=>o.id!==t.id&&o.chain&&o.idle?.length&&o.kartaStart<t.kartaStart&&o.idle[0].startAt<=from&&o.idle.at(-1).endAt>from);
     const chain=on?on.chain:{from,seed:t.id};
     const idle=idleChain(takes,chain.from,t.endAt+600,chain.seed);
