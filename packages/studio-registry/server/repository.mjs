@@ -3,7 +3,7 @@ import { runSharedPostgresTransaction, runPostgresTransactionOwner, assertShared
 import { createHash, randomUUID } from 'node:crypto';
 import { StudioStorageError } from '../../studio-access/studio-scope.mjs';
 import { normalizeMediaTiming, mediaTimingSpeechIdentity } from '../../presentation/contracts/media-timing.mjs';
-import { normalizeRecordedSpeech, recordedSpeechIdentity } from '../../presentation/contracts/recorded-speech.mjs';
+import { normalizeRecordedSpeech, RECORDED_SPEECH_AUTO_REVIEWER, recordedSpeechIdentity } from '../../presentation/contracts/recorded-speech.mjs';
 import {assertLayerAssetsAvailable,lockLayerAssets,lockLayerAssetWriter} from './layer-asset-lifecycle.mjs';
 import {runtimeCatalogBindings} from './runtime-object-contract.mjs';
 import {readReachablePackageReferences} from './reachable-package-references.mjs';
@@ -488,11 +488,14 @@ export function createStudioRepository({ pool, scope, contract, policy, runtimeC
     // A human AV verdict for one exact take. It changes only review: bytes,
     // hashes, source proof and measured timing stay as stored. verdict null
     // returns the take to the pending state that new takes start in.
-    reviewRecordedSpeech(id, { sha256, expectedRevision, expectedIdentity, verdict, actor } = {}) {
+    // automatic: talkedjans godkännande (recorded-speech.mjs recordedSpeechAutoApproves), bara approved av en
+    // bakad tagning vars bedömning väntar; granskaren blir RECORDED_SPEECH_AUTO_REVIEWER, auditraden actor.
+    reviewRecordedSpeech(id, { sha256, expectedRevision, expectedIdentity, verdict, actor, automatic = false } = {}) {
       return operation(() => {
         const checked = { id: validateMediaId(id), expectedRevision: validateRevision(expectedRevision), actor: validateActor(actor) };
-        if (typeof sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(sha256) || !['approved', 'rejected', null].includes(verdict)) fail('studio_invalid_request', 400);
-        try { return { ...checked, sha256, verdict, expectedIdentity: JSON.parse(canonicalStudioJson(expectedIdentity)) }; }
+        if (typeof sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(sha256) || !['approved', 'rejected', null].includes(verdict)
+          || typeof automatic !== 'boolean' || automatic && verdict !== 'approved') fail('studio_invalid_request', 400);
+        try { return { ...checked, sha256, verdict, automatic, expectedIdentity: JSON.parse(canonicalStudioJson(expectedIdentity)) }; }
         catch { fail('studio_invalid_request', 400); }
       }, async prepared => {
         const previous = await loadMedia(prepared.id);
@@ -509,8 +512,9 @@ export function createStudioRepository({ pool, scope, contract, policy, runtimeC
         if (canonicalStudioJson(identity) !== canonicalStudioJson(prepared.expectedIdentity)) fail('studio_speech_identity_changed');
         const verified = speech.schemaVersion === 2 ? speech.source.status === 'verified-embedded-av' : speech.recording.status === 'verified-recording';
         if (prepared.verdict === 'approved' && !verified) fail('studio_speech_source_unverified');
+        if (prepared.automatic && (speech.schemaVersion !== 2 || speech.review.status !== 'pending')) fail('studio_conflict');
         const review = prepared.verdict === null ? { status: 'pending' }
-          : { status: prepared.verdict, by: prepared.actor, at: new Date().toISOString(), identity };
+          : { status: prepared.verdict, by: prepared.automatic ? RECORDED_SPEECH_AUTO_REVIEWER : prepared.actor, at: new Date().toISOString(), identity };
         const { revision: oldRevision, updatedAt, ...record } = previous;
         const next = validateStudioMedia({ ...record, classification: { ...record.classification, recordedSpeech: { ...speech, review } } });
         await assertLayerAssetsAvailable(layerQuery,scope,next);

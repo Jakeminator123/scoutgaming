@@ -413,14 +413,17 @@ godkänner film eller tal. **Spara och publicera** sparar och publicerar i ett s
 
 Talkedjan byggs om, likadant för alla dealers; verktygen fungerar som i dag.
 
-**Inspelat tal** granskas på fliken **Klipp**, i steget **Tal**:
+**Inspelat tal** från talkedjan behöver inget klick: varje ny tagning är
+**Klar** direkt och blir standard i sitt talfack (ett tomt fack, ett fack med
+den tysta gesten eller med en äldre tagning på samma språk). Du ser och byter
+tagningarna på fliken **Klipp**, i steget **Tal**:
 
 1. Tryck på en replik. Rutan till höger visar facket med tagningarna,
    högsta tagningsnumret först (svenska före engelska vid samma nummer).
-2. Välj en tagning, spela den med ljud och välj **Godkänn tal**,
-   **Underkänn** eller **Ta bort bedömning**.
-3. **Sätt som standard i facket** gör tagningen till den som spelas. Det
-   sparas direkt.
+2. Välj en tagning och spela den med ljud. **Underkänn** stoppar den;
+   **Ta bort bedömning** och **Godkänn tal** finns för en tagning som väntar.
+3. **Sätt som standard i facket** gör en annan tagning till den som spelas.
+   Det sparas direkt.
 4. Välj **Spara och publicera** överst; först då används tagningarna vid
    spelborden.
 
@@ -428,10 +431,10 @@ Samma ruta finns för alla fack: **Ladda upp klipp** lägger en fil i facket
 (grön bakgrund är förval; ett tomt fack får filen som standard direkt) och
 **Ta bort** tar bort den valda tagningen efter serverns kontroll.
 
-Status per tagning: **Godkänt**, **Underkänt**, **Väntar på granskning**
-eller **Saknar talkvitto** (kan inte godkännas). **Godkänn tal** kräver en
-verifierad inspelning. Bedömningen binds till filens exakta hash, text, språk
-och tagning och är ditt intyg om att du sett och hört filen, ingen mätning av
+Status per tagning: **Klar** (godkänd, automatiskt eller av dig),
+**Underkänt**, **Väntar på granskning** eller **Saknar talkvitto** (kan inte
+godkännas). **Godkänn tal** kräver en verifierad inspelning. Bedömningen binds
+till filens exakta hash, text, språk och tagning; den är ingen mätning av
 läppsynk. En underkänd tagning spelas inte.
 
 **Röst** är ett formulär: **Röstleverantör** (förval ElevenLabs), **Röst-id**,

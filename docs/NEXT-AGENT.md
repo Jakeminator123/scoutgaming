@@ -39,7 +39,8 @@ En daterad uppgift här är inte aktuell molnacceptans.
   stället för en rak kontaktrad; skodetaljen togs bort ur alla scener i produktionen (koden har kvar `sko` i
   `standardDetails`). Scenstandarden: bakgrund 1920 × 1440 med huvudrum, djup per lager i panoreringen,
   kontaktskuggan av. Spelets meny Utseende låter spelaren välja bakgrund och bord; dealern är bordsgemensam.
-- Tal: Veras tio repliker (Louise) ligger som tagningar som väntar på Godkänn tal i Admin; rörligt tal via
+- Tal: talkedjans tagningar godkänns automatiskt och kopplas i talfacken (`jakob/claude-tal-auto-1107`); Veras
+  tio (Louise) och Mauds tio väntar på engångsskriptet efter deploy; rörligt tal via
   RunPod är i drift genom Jakobs andra agent (#1161–#1165, #1164 öppen). Talköraren för bakade tagningar körs
   lokalt på en dator med GPU ([Tal](../services/studio-worker/README.md#tal)).
 - v5 av miljö och bord (Jakob 7 november): förebilden är den fristående studien `Desktop\wow\blackjack-studio`
@@ -183,7 +184,8 @@ Lästa 7 november 16:00Z. Läs färsk status före merge.
 
 - Neon-integrationen i Vercel (16 `CROUPIER_NEON_*`) kopplas bort: Storage → `croupier-production` →
   Connected Projects ([MILJOER](plans/MILJOER.md) steg 8.5). Blob-delen är gjord.
-- Godkänn tal för Veras tio tagningar (Louise) i Admin, sätt standard och publicera.
+- Veras (Louise) och Mauds väntande tagningar: kör `tal-godkann.mjs` (återställningsmappen 2026-11-07) efter
+  deploy av talkedjans automatik, och publicera.
 - Jobbmotorns `buildFilter` i Render-panelen ska matcha `services/studio-worker/render.yaml` (apps/admin/lib,
   apps/studio/lib, apps/studio/scene sedan namnbytet); kontrollera i panelen.
 - Återställningsmappen `2026-11-07/video-studio-rester/` (den manuella videostudions lokala arbetsyta, 581 MB,
