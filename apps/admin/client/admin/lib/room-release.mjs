@@ -1,6 +1,7 @@
 import {labUrl} from '../../../lib/lab-url.mjs';
 import {blockerView} from './blocker-view.mjs';
 import {presentationPackageSize} from '../../../../../packages/presentation/contracts/presentation-package-size.mjs';
+import {CHIP_SKINS, CONSOLE_THEMES} from '../../../../../packages/presentation/contracts/table-look.mjs';
 
 // Spelbordets publicering i Admin (docs/plans/ADMIN-FORENKLING.md §7). Servern äger alla
 // kontroller (apps/admin/lib/rooms/room-release.mjs); här läses förhandsvisningen, kroppen byggs
@@ -22,7 +23,7 @@ const languages = Object.freeze({en:'engelska', sv:'svenska'});
 const limits = Object.freeze({casual:'Casual', prive:'Privé', high:'High'});
 const roles = Object.freeze({background:'Bakgrund', dealer:'Dealer', table:'Bordsgrafik'});
 // Utseendets nycklar (packages/operators/contracts/branding.mjs PARTNER_BRANDING_FIELDS).
-const appearanceKeys = Object.freeze({...roles, lane:'Miljö', color:'Färg'});
+const appearanceKeys = Object.freeze({...roles, lane:'Miljö', color:'Färg', console:'Panel', chips:'Marker'});
 export const languageLabel = value => languages[value] ?? String(value ?? '–');
 export const limitLabel = value => limits[value] ?? String(value ?? '–');
 
@@ -135,6 +136,7 @@ function appearanceView(preview, {dealerName, rooms = []} = {}) {
   const value = (key, raw) => {
     if (raw == null) return '–';
     if (key === 'dealer' && typeof dealerName === 'function' && typeof raw === 'string') return dealerName(raw) || raw;
+    if (key === 'console' || key === 'chips') return (key === 'console' ? CONSOLE_THEMES : CHIP_SKINS).find(row => row.id === raw)?.label ?? String(raw);
     return typeof raw === 'string' || typeof raw === 'number' ? String(raw) : JSON.stringify(raw);
   };
   // Regeln för ett val en gång (rutan och antalet i statusraden):

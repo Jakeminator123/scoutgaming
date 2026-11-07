@@ -8,6 +8,8 @@ import { nativeRoomFilmedPlanning } from '../../../packages/presentation/contrac
 import { resolvePlayerSelection, applyTableColor, appearanceOptions, mountAppearanceChoices, readChoices, sharedAppearanceStored, writeChoices } from '../../../packages/presentation/runtime/player-choices.mjs';
 import { createSharedRoomReactionPlayer } from './shared-room-chat-reaction.mjs';
 import { createSceneTransitionDirector } from './shared-room-scene-transitions.mjs';
+import { applyTableLook } from './table-look-client.mjs';
+import { mountConsoleSettings, sharedTableMusic } from './table-music-choices.mjs';
 
 const colorOwner=Symbol('shared-room-color');
 function roomColor(document,color){
@@ -395,7 +397,7 @@ export async function mountSharedRoomPresentation({ document, window, selection,
   let dealerShown=false;
   const dealerFrame=()=>{if(!dealerShown){dealerShown=true;placeholder.remove();}onReady(dealer.id);};
   let player;
-  let media,cards,version=0,muted=!readSound(window),lastLayout,currentPresentation,currentConnection,latest,restoreColor=()=>{};
+  let media,cards,version=0,muted=!readSound(window),lastLayout,currentPresentation,currentConnection,latest,restoreColor=()=>{},restoreLook=()=>{};
   const sound=document.getElementById('sound-btn');
   // Preview 28 Oct 2026: the toggle restarted the presentation (state({}) stops the film that plays), so it cut the
   // line it was meant to make heard. Now only the playing line's video.muted changes.
@@ -458,9 +460,11 @@ export async function mountSharedRoomPresentation({ document, window, selection,
     if(chosen.applyBackground)composition?.setBackground(chosen.backgroundValue);
     if(chosen.tableValue)composition?.setTable(chosen.tableValue);
     restoreColor=roomColor(document,chosen.tableColor);
+    // Spelkonsolen: the panel theme and chip look this binding's branding names (table-console.css).
+    restoreLook=applyTableLook(document,selection.branding);
     // The room's table colour tones the felt itself (compositor.js feltTone), not only the controls' accents.
     if(chosen.feltColor)composition?.setTableTone?.(chosen.feltColor);
-  } catch(error){media?.close();cards?.close();player?.dispose();composition?.close();restoreColor();placeholder.remove();throw error;}
+  } catch(error){media?.close();cards?.close();player?.dispose();composition?.close();restoreColor();restoreLook();placeholder.remove();throw error;}
   // The speech player loads with the first chat answer, never with the table.
   const captionNode=document.getElementById('caption');let captionTimer;
   const caption={show(text){if(!captionNode)return;clearTimeout(captionTimer);captionNode.textContent=text;captionNode.classList?.add('show');
@@ -518,6 +522,8 @@ export async function mountSharedRoomPresentation({ document, window, selection,
     onTable:id=>{composition.setTable(id);remember({tableAsset:id});},
     onEffects:enabled=>composition.setBackgroundExperienceEnabled?.(enabled),
     onAudio:enabled=>{if(enabled&&muted)onSound();composition.setBackgroundAudioEnabled?.(enabled);}}):()=>{};
+  // Musik beside Utseende: the player's own faint casino loops, kept in this browser (table-music-choices.mjs).
+  const clearConsoleSettings=mountConsoleSettings(document,{storage:appearanceStorage(window),music:sharedTableMusic()});
   const visibility=()=>composition?.setBackgroundVisible?.(!document.hidden);
   document.addEventListener?.('visibilitychange',visibility);visibility();
   let closed=false;
@@ -537,7 +543,7 @@ export async function mountSharedRoomPresentation({ document, window, selection,
     // Only a download hint: a preload that throws may never fail the snapshot that seated the player (production 7 Nov 2026).
     if(added&&snapshot.phase==='bets')Promise.resolve().then(()=>media.prepareSeats?.(seats)).catch(()=>{});
   }
-  const close=()=>{if(closed)return;closed=true;reactions.clear();scenes.close();clearTimeout(captionTimer);window.removeEventListener('resize',resize);sound?.removeEventListener('click',onSound);document.removeEventListener?.('visibilitychange',visibility);clearBackgroundControls();unGeometry?.();ports.close();player.dispose();restoreColor();placeholder.remove();};
+  const close=()=>{if(closed)return;closed=true;reactions.clear();scenes.close();clearTimeout(captionTimer);window.removeEventListener('resize',resize);sound?.removeEventListener('click',onSound);document.removeEventListener?.('visibilitychange',visibility);clearBackgroundControls();clearConsoleSettings();unGeometry?.();ports.close();player.dispose();restoreColor();restoreLook();placeholder.remove();};
   try{signal?.throwIfAborted();media.start();}catch(error){close();throw error;}
   return Object.freeze({
     restoreSnapshot(snapshot,options){if(currentConnection?.aborted)reactions.clear();latest=snapshot;preloadSeats(snapshot);scenes.observe(snapshot);currentConnection=options?.signal;version=snapshot.presentationVer;if(currentPresentation?.ver!==version)currentPresentation=null;const result=ports.restoreSnapshot(snapshot,options);reactions.flush();return result;},

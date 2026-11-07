@@ -8,6 +8,7 @@ import { gameLaneConfiguration } from '../../../packages/presentation/contracts/
 import { isPresentationRoomLaneCompatible } from '../../../packages/presentation/server/frozen-presentation-capture.mjs';
 import { isRoomMaterialChange, publicEditableBranding, resolveRoomBranding, PARTNER_BRANDING_FIELDS, PARTNER_ROOM_BRANDING_FIELDS } from '../../../packages/operators/contracts/branding.mjs';
 import {StudioStorageError} from '../../../packages/studio-registry/server/document-contract.mjs';
+import { TABLE_LOOK_BRANDING_FIELDS, isTableLookValue } from '../../../packages/presentation/contracts/table-look.mjs';
 import { partnerPresentationDealerChoices } from './partner-presentation-choices.mjs';
 import { adminLayerAdjustments, effectivePartnerAdjustments, partnerLayerChoices } from './partner-package-view.mjs';
 import { PRESENTATION_PACKAGE_KEY, publicPackageBranding, readPackagePresentation, presentationRewriteLimits } from '../../../packages/presentation/server/presentation-package.mjs';
@@ -156,6 +157,9 @@ export function createPartnerBrandingApi({ store, readProject, readAdministratio
   // narrowed by Admins `allow` i tilldelningen (partner-assignment.mjs): utan
   // allow.dealer, allow.tableAsset eller allow.background ändrar bolaget inte
   // det lagret, oavsett väg (dealer, branding save-draft, restore, publish).
+  // Spelkonsolen (console, chips) är rent kosmetisk och inte lagerbunden: Admin och partner får välja den
+  // utan token i banans operatorAdjustable (äldre publicerade banor saknar token), men bara ett känt id.
+  const tableLook=key=>TABLE_LOOK_BRANDING_FIELDS.includes(key);
   const ALLOW_LAYERS=Object.freeze({dealer:'dealer',table:'tableAsset',background:'background'});
   function laneRights(lane,adminChoices,allow) {
     if(adminChoices)return new Set(adminLayerAdjustments(lane));
@@ -175,6 +179,10 @@ export function createPartnerBrandingApi({ store, readProject, readAdministratio
     function checkedValues(value,baseline,selectedLane,allowedDealers) {
       const rights=laneRights(selectedLane,adminChoices,allow);
       for(const key of PARTNER_ROOM_BRANDING_FIELDS){
+        if(tableLook(key)){
+          if(Object.hasOwn(value,key)&&!isTableLookValue(key,value[key]))fail(422);
+          continue;
+        }
         const changed=canonicalStudioJson(value[key]??null)!==canonicalStudioJson(baseline[key]??null);
         const token=key==='color'?'table.color':key;
         if(changed&&!rights.has(token))fail(422);
@@ -201,7 +209,7 @@ export function createPartnerBrandingApi({ store, readProject, readAdministratio
       // Explicit overrides change future inheritance even when today's rendered value is equal.
       const explicitBefore=base.roomOverrides?.[room.id]??{},explicitAfter=branding.roomOverrides?.[room.id]??{};
       const roomRights=laneRights(selectedLane,adminChoices,allow);
-      for(const key of PARTNER_ROOM_BRANDING_FIELDS)if(canonicalStudioJson(explicitBefore[key]??null)!==canonicalStudioJson(explicitAfter[key]??null)
+      for(const key of PARTNER_ROOM_BRANDING_FIELDS)if(!tableLook(key)&&canonicalStudioJson(explicitBefore[key]??null)!==canonicalStudioJson(explicitAfter[key]??null)
         &&!roomRights.has(key==='color'?'table.color':key))fail(422);
       const value=resolveRoomBranding({...branding,lane:laneId},room.id,room.presentationLaneId);
       const baseline=resolveRoomBranding({...base,lane:base.lane??presentation.lanes[0].id},room.id,room.presentationLaneId);
