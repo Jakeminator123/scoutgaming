@@ -6,7 +6,7 @@ import {resolve} from 'node:path';
 const root=fileURLToPath(new URL('.',import.meta.url));
 const files=new Map([
   ['/', ['index.html','text/html; charset=utf-8']],
-  ...['index.html','style.css','scene3d.mjs','furniture.mjs','README.md','material-sources.json'].map(file=>['/'+file,[file,file.endsWith('.mjs')?'text/javascript; charset=utf-8':file.endsWith('.css')?'text/css; charset=utf-8':file.endsWith('.html')?'text/html; charset=utf-8':'text/plain; charset=utf-8']]),
+  ...['index.html','style.css','scene3d.mjs','furniture.mjs','atmosphere.mjs','README.md','material-sources.json'].map(file=>['/'+file,[file,file.endsWith('.mjs')?'text/javascript; charset=utf-8':file.endsWith('.css')?'text/css; charset=utf-8':file.endsWith('.html')?'text/html; charset=utf-8':'text/plain; charset=utf-8']]),
   ...['panorama-1024.avif','panorama-2048.avif','panorama-4096.avif','wood_table-diffuse.webp','wood_table-nor_gl.webp','wood_table-rough.webp','brown_leather-nor_gl.webp','brown_leather-rough.webp','denim_fabric-nor_gl.webp','denim_fabric-rough.webp'].map(file=>['/assets/'+file,['assets/'+file,file.endsWith('.avif')?'image/avif':'image/webp']]),
   ['/vendor/GroundedSkybox.js',['vendor/GroundedSkybox.js','text/javascript; charset=utf-8']],
   ...['diffuse','nor_gl','rough'].map(name=>['/assets/forest_floor-'+name+'.webp',['assets/forest_floor-'+name+'.webp','image/webp']]),

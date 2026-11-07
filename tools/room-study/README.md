@@ -9,16 +9,26 @@ serverar en uttrycklig fillista på loopback, aldrig andra arbetsfiler.
 
 1. Välj plats **1, 2 eller 4**. Kameran flyttas runt ett fast bord.
 2. Dra för fri position mellan platserna. Välj **Vrid bara blicken** för att
-   vrida kameran utan att flytta dess position. Piltangenter flyttar; Hem väljer 4.
+   vrida kameran utan att flytta dess position. Dra upp/ned i båda lägena.
+   Vänster/höger följer valt dragläge; upp/ned ändrar blicken. Hem återställer vyn.
+   Skrolla, nyp med två fingrar, använd +/− eller zoomreglaget (70–180 %).
+   Zoomen ändrar synfältet, inte kamerans position. Vertikal blick: −30° till +40°.
 3. Växla fotomaterial, trådgeometri och material utan fotografiska kartor.
 4. Byt mellan mörkt/grönt och ljust/grått. Geometrin är densamma.
 5. Dra molnreglaget. Gemensamt ljus påverkar väv, läder och trä efter deras
    respektive material. Stäng av markskuggorna för att jämföra kontakten.
 6. Jämför automatisk, hög, mellan och låg panoramaupplösning.
+7. Dra **Solnedgång**, eller spela en övergång från dag till skymning på 45 s.
+   Runt 50–60 % passerar skugggränsen över delar av bordet. Växla den vandrande
+   skuggan av/på för att jämföra. Förloppet slutar i skymning, utan abrupt loop.
+8. Växla **Fallande löv**. **Pausa rörelser** fryser löv, moln och solnedgång;
+   manuella reglage fungerar fortfarande. **Återställ** återgår till dag.
 
 Detta är ett teknik- och gestaltningsprov. Modellen är konstruerad för studien,
-inte skannad, spelkalibrerad eller ett godkänt slutbord. Ingen hare eller
-vindanimation ingår efter Jakobs återkoppling på det tidigare bildprovet.
+inte skannad, spelkalibrerad eller ett godkänt slutbord. Haren är borttagen.
+Lövprovet använder 36 små böjda 3D-blad med tumling och sidodrift; det är
+en proceduranimation, inte fotograferade eller simulerade löv. En förenklad
+höjdgräns undviker att bladen faller rakt igenom bordet; ingen kollisionsmotor ingår.
 
 ## Teknik och begränsningar
 
@@ -42,6 +52,15 @@ egna delar. Hemisphere-ljus och en PMREM av panoramat ger omgivningsljus.
 Panoramat är **tonmappad LDR**, inte ett HDR-ljusprov. Molnet ändrar solstyrka,
 omgivningsintensitet och panoramats färg. Fotots befintliga skuggor och ljusfläckar
 är fortfarande inbakade, så hela skogen blir inte fysikaliskt återbelyst.
+
+Solnedgång sänker och färgar samma solljus för bord och mark, med längre riktiga
+skuggor. En gemensam mjuk skugggräns i världens x/z-koordinater läggs på
+panoramat, marken och bordsmaterialen. Den är stilla i världen när kameran
+flyttas. Den är **en konstnärlig skuggmask**, inte en uppmätt terrängskugga:
+bergets/skogens djup, dolda ytor och fotots befintliga skuggor är okända.
+För korrekta skuggor längs verkliga berg och träd krävs djup/geometri eller
+separata lager med kalibrerade masker. Solljusets sänkning slutar vid skymning;
+provet visar ingen fysisk solskiva eller astronomiskt beräknad solbana.
 
 Rekommenderad väg för slutkvalitet: formge eller skanna bordet, bearbeta och
 referensrendera i Blender/Cycles, exportera glTF/GLB med PBR-material och använd
@@ -77,6 +96,46 @@ Gamla panoramatexturer och PMREM frigörs vid byte; sena svar får inte ersätta
 ett nyare val. Renderingen begränsas till cirka 30 bilder/s och högst 2200
 renderpixlar i bredd. Paus stoppar molnklockan. Dold flik stoppar renderingen.
 Minskad rörelse börjar pausad. Svaga datorer och riktiga telefoner är inte provade.
+
+## De befintliga dealerfilmerna
+
+Filmerna kan återanvändas, men deras fotograferade perspektiv ändras inte bara
+för att videon hamnar i 3D. Att vrida blicken från samma stol ger inte en ny
+bildvinkel av personen. Att flytta till en annan stol gör det, och kan då avslöja
+det platta lagret. En yta som alltid vänds mot kameran döljer kanten men får
+dealern att vrida sig med betraktaren, med risk för glidande händer och fel kortkontakt.
+
+| Väg | Befintliga klipp | Kamerafrihet / begränsning |
+| --- | --- | --- |
+| Frilagd video bakom 3D-bordet, rekommenderat första prov | Behåll klipp, ljud och tidslinje | Blick och zoom från vald stol; begränsad sidoförflyttning som kalibreras visuellt |
+| Video med djupkarta på en enkel kroppsform | Kräver tidsstabil segmentering/djup per bildruta | Små perspektivändringar; dolda sidor saknas och händer/hår kan ge artefakter |
+| Synkroniserade tagningar från flera kameror | Befintlig frontvy kan vara en av vyerna | Större sittplatsbyten, men varje klipphändelse behöver kompatibla vinkelversioner |
+| Riggad/skannad 3D-dealer eller volymetrisk inspelning | Befintliga klipp är referens, inte automatiskt full 3D | Störst frihet, nytt material- och animationsarbete |
+
+Första integrationen bör låta den befintliga uppspelaren fortsätta äga klippval,
+övergångar och synkroniserat tal, och föra dess redan komponerade dealerbild till
+en transparent textur på ett fast plan bakom bordet. Befintlig friläggning måste
+bevaras; en vanlig MP4 blir inte transparent av `VideoTexture`. Djupordning mot
+bordet, handrörelser och kortankare måste kalibreras och verifieras per vy.
+En scenplacering får inte ändra klippens bytes, identiteter eller bildrutebindning.
+
+En frilagd video kan färgmatchas och få en gemensam skuggmask, men ansiktets
+inbakade ljus är fortfarande fotograferat. Full återbelysning kräver mer data.
+Denna demo innehåller **ingen dealerintegration** och läser inga produktklipp.
+Underlag i repot: `docs/media/PRESENTATION-RUNTIME.md`, särskilt medieformat och
+rörligt tal. [Three.js VideoTexture](https://threejs.org/docs/pages/VideoTexture.html).
+
+## Inspirationslänkar
+
+- [Immersive Web-mallen](https://immersive-web-sdk-starter-app.vercel.app/) är
+  en WebXR-startpunkt för VR/AR. [Källprojektet](https://github.com/meta-quest/iwsdk-v0-template/)
+  beskriver SDK och användning. Det är ett möjligt framtida headsetspår,
+  inte i sig en lösning för dealerfilmernas saknade sidovyer.
+- [v0 IRL](https://v0-irl-landing-template-is.vercel.app/) är användarens
+  visuella referens för ett naturligt kort. I webbläsaren visas det hängande
+  kortet; sidans nätladdning använder `card.glb`, `card-base-dark.png` och en
+  lanyard-textur. Det är en 3D-modell med bildmaterial, samma grundidé som här.
+  Ingen kod eller tillgång därifrån har kopierats till denna studie.
 
 ## Produktens befintliga bildkrav, lästa men inte ändrade
 

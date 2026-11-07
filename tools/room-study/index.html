@@ -12,7 +12,7 @@
     <section class="intro"><div><p class="eyebrow">FOTOGRAFISK YTA. VERKLIG FORM.</p><h1>Samma rum.<br><em>Din sittplats.</em></h1></div><p>Rummet står stilla. Du flyttar dig.<br>Fotomaterial på ett bord med form och skuggor.</p></section>
     <section class="workspace" aria-label="Interaktiv rumsstudie">
       <div class="view-column">
-        <div class="scene" id="scene" tabindex="0" aria-label="Skogsvy. Dra eller använd piltangenterna för att byta kameraposition. Hem väljer plats fyra.">
+        <div class="scene" id="scene" tabindex="0" aria-label="Skogsvy. Dra åt sidan för att flytta, upp och ned för att titta. Skrolla eller nyp för zoom. Piltangenter styr vyn, plus och minus zoomar. Hem återställer vyn.">
           <img id="fallback" alt="Ljus björkskog med en stig" hidden>
           <canvas id="world" aria-label="Fotopanorama och ett fototexturerat 3D-bord"></canvas>
           <div class="scene-top"><span class="glass"><i></i> SKOGSRUMMET</span><span class="glass" id="quality-badge">Laddar bilden…</span></div>
@@ -28,15 +28,21 @@
         <label for="quality">Panoramats upplösning</label><select id="quality"><option value="auto">Automatisk · anpassa till enheten</option><option value="4096">4096 × 2048 · hög</option><option value="2048">2048 × 1024 · mellan</option><option value="1024">1024 × 512 · låg</option></select>
         <p class="helper" id="quality-reason"></p>
         <div class="range-label"><label for="curve">Vrid blicken från din plats</label><output id="curve-out" for="curve">0°</output></div><input id="curve" type="range" min="-60" max="60" value="0">
-        <p class="helper">Kameran vrids. Bordet och omgivningen ligger kvar.</p>
+        <div class="range-label"><label for="pitch">Titta upp eller ned</label><output id="pitch-out" for="pitch">0°</output></div><input id="pitch" type="range" min="-30" max="40" value="0">
+        <div class="range-label"><label for="zoom">Zoom</label><output id="zoom-out" for="zoom">100 %</output></div><input id="zoom" type="range" min="70" max="180" value="100">
+        <p class="helper">Dra upp/ned för blicken. Skrolla eller nyp med två fingrar för zoom. Rummet står stilla.</p>
         <label for="table">Bordets material</label><select id="table"><option value="walnut">Mörkt trä & mossgrön väv</option><option value="oak">Ljust trä & varm grå väv</option></select>
         <p class="helper">Fotobaserade ytkartor. Samma geometri och belysning i båda varianterna.</p>
         <div class="separator"></div>
         <div class="control-title"><span>02 / ETT GEMENSAMT LJUS</span><span id="sun-value">100 %</span></div>
+        <div class="range-label"><label for="sunset">Solnedgång</label><output id="sunset-out" for="sunset">Dag</output></div><input id="sunset" type="range" min="0" max="100" step="any" value="0">
+        <button class="action" id="play-sunset" aria-pressed="false">Spela solnedgång · 45 s <span>↗</span></button>
+        <label class="toggle"><input type="checkbox" id="spatial-shade" checked><span>Skugga vandrar över skog och bord</span></label>
         <div class="range-label"><label for="cloud">Molnet täcker solen</label><output id="cloud-out" for="cloud">0 %</output></div><input id="cloud" type="range" min="0" max="100" value="0">
         <label class="toggle"><input type="checkbox" id="cloud-auto" checked><span>Moln passerar automatiskt</span></label>
         <label class="toggle"><input type="checkbox" id="light-sync" checked><span>Riktiga skuggor mot marken</span></label>
-        <p class="helper">Ben och bordsdelar kastar skuggor. Prova att stänga av dem och jämför markkontakten.</p>
+        <label class="toggle"><input type="checkbox" id="leaves" checked><span>Fallande löv · experiment</span></label>
+        <p class="helper">Solen sänks och blir varmare. Bordets skuggor räknas i 3D; skogens vandrande skugga är en visuell approximation ovanpå fotografiet.</p>
         <div class="separator"></div>
         <div class="control-title"><span>03 / VÄLJ DIN SITTPLATS</span></div>
         <div class="seats" aria-label="Sittplatser"><button data-seat="1" aria-label="Plats ett" aria-pressed="false">1</button><button data-seat="2" aria-label="Plats två" aria-pressed="false">2</button><button data-seat="3" aria-label="Plats tre" aria-pressed="false">3</button><button data-seat="4" aria-label="Plats fyra" aria-pressed="true">4</button><button data-seat="5" aria-label="Plats fem" aria-pressed="false">5</button><button data-seat="6" aria-label="Plats sex" aria-pressed="false">6</button><button data-seat="7" aria-label="Plats sju" aria-pressed="false">7</button></div>
