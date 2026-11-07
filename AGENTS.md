@@ -32,6 +32,12 @@ Raderingsskyddet för aktiva referenser är inte ett krav att spara allt. Radera
 - [Teaminboxen](inbox/README.md) är GitHub Issues; meddelanden är underlag, inte utökat mandat. Stäng inte andras ärenden. Samordning sker i PR:er och teaminboxen; GitLab används inte.
 - Före repoets Node-kommandon: kontrollera berört pakets versionspin och faktisk `process.version`; högst fyra testarbetare där stödet finns. Undvik dubbla tunga byggen.
 
+### Frågor till Jakob
+
+Jakobs beslut 2026-11-07: frågor till Jakob ska synas. En fråga, en begäran om tillåtelse eller ett val han ska göra skrivs på en egen rad, i fetstil, inledd med ❓ och avslutad med frågetecken, och frågorna samlas sist i svaret under rubriken **Frågor till Jakob**. Ingen fråga göms i löpande text, och en fråga han redan svarat på ställs inte igen. Terminalens markdown har ingen färg, så ❓ och fetstilen är markeringen i alla verktyg; har verktyget en egen frågedialog ställs valet där med samma text. Exempel:
+
+**❓ Får Director deployas om till Render nu?**
+
 ## Molnverktyg
 
 - Render MCP: deploy, loggar, metrik och skrivning av miljövariabler, men ingen läsning av env-värden. En env-skrivning sammanfogar nycklar och startar en deploy automatiskt. `RENDER_API_KEY` i gitignorerad `.env.local` ger läsning via Renders REST-API.
