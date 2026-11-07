@@ -23,11 +23,13 @@ import {createResourceLifecycleApi} from '../../lib/resource-lifecycle-api.mjs';
 
 const actor={user:'quick-admin',role:'admin'},origin='https://studio.invalid';
 let fixtures=0;
-async function quickFixture(t,{dealerId='dragan'}={}) {
+// copyOf: 'standard' ger en dealer med en fryst studiokopia av standardbanken, sparad på projektets dealerrad.
+async function quickFixture(t,{dealerId='dragan',copyOf=null}={}) {
   const scope={environment:`quick-create-${++fixtures}`,workspaceId:'isolated'};
   const pool=await createPglitePool();t.after(()=>pool.end());
   const plan=await planStudioMigrations({pool});await applyStudioMigrations({pool,expectedTarget:plan.target,confirm:true});
-  const source=nativeRoomMaterialFixture({capture:false,dealerId}),lane=source.project.lanes[0].id,raw=createStudioRepository({pool,scope});
+  const source=nativeRoomMaterialFixture({capture:false,dealerId,copyOf}),lane=source.project.lanes[0].id,raw=createStudioRepository({pool,scope});
+  if(copyOf)source.project.dealers.find(row=>row.id===dealerId).filmedProfile=structuredClone(source.presentation.registeredDealers.find(row=>row.id===dealerId).filmedProfile);
   // Körtiden svarar med den version som förhandlas fram (inget förenklat kapacitetssvar).
   let runtimeVersion=39;
   const repository=wrapNativePresentationRepository(raw,{env:{CROUPIER_BACKEND_ORIGIN:'https://runtime.example.invalid'},
@@ -70,7 +72,7 @@ async function quickFixture(t,{dealerId='dragan'}={}) {
 const settings={language:'sv',limitPreset:'prive'};
 
 test('a standard on another lane cannot rotate an existing company game or its shared pin',async t=>{
-  const f=await quickFixture(t,{dealerId:'paow'}),otherLane='other-paow-lane';
+  const f=await quickFixture(t,{dealerId:'paow',copyOf:'standard'}),otherLane='other-paow-lane';
   const project=await f.raw.readDocument('project');
   project.value.lanes.push({...structuredClone(project.value.lanes[0]),id:otherLane});
   await f.raw.saveDocument('project',{value:project.value,expectedRevision:project.revision,actor:'fixture'});
@@ -124,7 +126,7 @@ test('a standard on another lane cannot rotate an existing company game or its s
 });
 
 test('one revision-bound published standard creates new games without changing existing configurations',async t=>{
-  const f=await quickFixture(t,{dealerId:'paow'});
+  const f=await quickFixture(t,{dealerId:'paow',copyOf:'standard'});
   const original=await f.post(await f.body('Paow original',{gameConfig:settings}));
   assert.equal(original.status,200,JSON.stringify(original.json));
   const roomId=original.json.room.id;

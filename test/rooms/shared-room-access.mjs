@@ -119,7 +119,7 @@ function nativeFixture({choices=false,branding={}}={}) {
   recapture();
   for(const room of h.state.pack.rooms){
     const material=resolveNativeRoomGameMaterial({room,language:'sv',package:{operatorId:'north',revision:1,
-      tables:['room-a','room-b'],games:['blackjack'],lanes:['mobile-phone'],branding:h.state.pack.branding}});
+      tables:['room-a','room-b'],games:['blackjack'],lanes:['mobile-phone'],branding:h.state.pack.branding}},{version:2});
     Object.assign(h.state.configs[room.id],{material,leadMs:material.leadMs,cardMs:material.cardMs});
   }
   return {...h,native,recapture};
@@ -137,7 +137,7 @@ function activeHistoryFixture() {
   const rebind=()=>{
     for(const room of h.state.pack.rooms) {
       const config=h.state.configs[room.id],material=resolveNativeRoomGameMaterial({room,language:config.language,
-        package:{operatorId:'north',revision:h.state.pack.package_revision,tables:['room-a','room-b'],games:['blackjack'],lanes:['mobile-phone'],branding:h.state.pack.branding}});
+        package:{operatorId:'north',revision:h.state.pack.package_revision,tables:['room-a','room-b'],games:['blackjack'],lanes:['mobile-phone'],branding:h.state.pack.branding}},{version:2});
       Object.assign(config,{material,leadMs:material.leadMs,cardMs:material.cardMs,
         presentationHash:createHash('sha256').update(canonicalStudioJson(h.native.presentation)).digest('hex')});
     }

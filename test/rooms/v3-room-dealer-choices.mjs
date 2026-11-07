@@ -104,7 +104,7 @@ test('published J08 room binds server and client bootstrap to its frozen materia
   const select=createGameEntrySelector({log:()=>{},policy:{readGameConfiguration(){},
     readSaved:async()=>({project:source.project,administration})},
     packages:{resolve:async slug=>slug==='fixture'?{operator:{id:room.operatorId,status:'active'},package:structuredClone(pack)}:{operator:null}}});
-  const material=resolveNativeRoomGameMaterial(source.input),before=structuredClone(pack);
+  const material=resolveNativeRoomGameMaterial(source.input,{version:2}),before=structuredClone(pack);
   assert.equal(material.dealerId,'paow');
   for(const dealer of [undefined,'paow']){
     const query=new URLSearchParams({operator:'fixture',table:room.id});if(dealer)query.set('dealer',dealer);

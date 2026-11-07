@@ -261,8 +261,8 @@ test('registered filmed clips offer an explicit native draft action and keep it 
  const module={exports:{}},hooks={...React,useState:value=>[value,()=>{}],useRef:value=>({current:value}),useEffect(){}};
  runInNewContext(require('esbuild').transformSync(readFileSync(new URL('../components/studio/connected-clip-card.tsx',import.meta.url),'utf8'),{loader:'tsx',format:'cjs',jsx:'automatic'}).code,
   {module,exports:module.exports,require:name=>name==='react'?hooks:name==='../../lib/studio-layout.mjs'?{slotCaption,slotExplanation,isRenderedOutcome}:name==='../../lib/dealers/clip-intake.mjs'?{INTAKE_DRAG_TYPE:'application/x-scout-intake'}:name==='./clip-guide'?{ClipGuide:()=>null}:componentRequire(name)});
- const project=addDealer(createSeedProject(),'paow','PAOW'),slot=clipSlots(project,{videos:[]},'paow').find(row=>row.eventId==='deal.player.left');
- const clip={id:'selected',label:'Original',sha256:registeredFilmedProfile('paow').takes[0].sha256,classification:{dealerId:'paow'}};
+ const project=addDealer(createSeedProject(),'dragan','Dragan'),slot=clipSlots(project,{videos:[]},'dragan').find(row=>row.eventId==='deal.player.left');
+ const clip={id:'selected',label:'Original',sha256:registeredFilmedProfile('dragan').takes[0].sha256,classification:{dealerId:'dragan'}};
  let native=0,legacy=0;
  const data={group:groupSlots([slot])[0],slot,clips:[clip],selectedId:clip.id,boundId:'',boundIds:[],variants:[],variantId:'',busy:false,
   onSelect(){},onSlot(){},onVariant(){},onBind(){legacy++;},onBindNative(){native++;},onFile(){},onSettings(){}};

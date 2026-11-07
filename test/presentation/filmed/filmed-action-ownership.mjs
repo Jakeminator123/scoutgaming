@@ -20,7 +20,7 @@ async function fixture(t){
   t.after(()=>{controller.close();globalThis.document=previousDocument;});
   const context={console:{info(){},warn(){}},localPresentation:controller,localPresentationEnabled:true,
     speechQueue:{idle:Promise.resolve()},speechPoseGate:{state:{actionOwner:'none'}},updatePoseState(){},
-    performancePlayer:{finish:async()=>{},joins:false},round:{phase:'settled'},
+    performancePlayer:{finish:async()=>{}},round:{phase:'settled'},
     localCards:{sync(){},begin:()=>1,frame(){},finish:()=>false,reveal(){}},nativeObservation:{emit(){}},
     cardEl:()=>({style:{setProperty(){}},classList:{add(){}}})};
   Object.assign(context,createFilmedActionControls({...context,state:context}));

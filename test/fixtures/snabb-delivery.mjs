@@ -2,12 +2,12 @@
 // leverans skriver och snabbimporten läser. Delas av importens prov (apps/studio/test/dealers/snabb-import.test.mjs) och
 // workerns leveransprov (services/studio-worker/test/snabb.test.mjs). Ingen Neon, ingen Blob, inget nätverk.
 import { createHash } from 'node:crypto';
-import { registeredFilmedProfile } from '../../packages/presentation/contracts/filmed-profiles/registry.mjs';
+import { STANDARD_FILM_BANK_ID, registeredFilmedProfileById } from '../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 import { filmedTakePlacement } from '../../packages/presentation/contracts/filmed-bank-bindings.mjs';
 import { speechSlotEventId } from '../../packages/presentation/contracts/speech-slot-bindings.mjs';
 import { NATIVE_ROOM_SPEECH_SLOTS } from '../../packages/presentation/contracts/native-room-game-budget.mjs';
 
-const paow = registeredFilmedProfile('paow');
+const standard = registeredFilmedProfileById(STANDARD_FILM_BANK_ID);
 const hash = value => createHash('sha256').update(value).digest('hex');
 const mp4 = (rel, omgjord = false) => Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypisom'), Buffer.from(`syntetiskt klipp ${rel}${omgjord ? ' omgjord' : ''}`)]);
 
@@ -19,7 +19,7 @@ export function syntheticSnabbDelivery(DEALER = { id: 'snabbtest', label: 'Snabb
   const files = new Map(), v3 = new Set();
   const add = rel => { const bytes = mp4(rel, omgjorda.includes(rel)); files.set(rel, bytes); return { sha256: hash(bytes), size: bytes.length }; };
   const clips = [], takeSha = new Map();
-  for (const take of paow.takes) {
+  for (const take of standard.takes) {
     const slot = filmedTakePlacement(take), file = `snabb_${take.key.replace(':', '_')}.mp4`, bytes = add(`admin_export/klipp/${file}`);
     takeSha.set(take.key, bytes.sha256);
     clips.push({ file, slotId: `${slot.eventId}/${slot.situation}`, eventId: slot.eventId, situation: slot.situation, kind: 'action', startPose: take.startPose, endPose: take.endPose,
@@ -44,9 +44,9 @@ export function syntheticSnabbDelivery(DEALER = { id: 'snabbtest', label: 'Snabb
     return { slotId: `${eventId}/${situation}`, eventId, situation, lineId: situation, file: gesture.file, sha256: gesture.sha256, role: 'standard',
       classification: { label: gesture.file, notes: 'Tyst gest, platshållare.', dealerId: DEALER.id, kind: 'speech', eventId, situation, role: 'standard', playback: 'once', silentGesture: true } };
   });
-  const filmedProfile = { version: paow.version, id: 'factory-snabb-0001', game: paow.game, derivedFrom: paow.id, plane: paow.plane, card: paow.card, positions: paow.positions, tracks: paow.tracks,
-    takes: paow.takes.map(take => ({ ...take, sha256: takeSha.get(take.key), repositoryPath: `dealer-factory/snabb/snabb_${take.key.replace(':', '_')}.mp4` })) };
-  const klippkarta = { schemaVersion: 1, dealer: 'snabb', adminDealerId: DEALER.id, profileId: filmedProfile.id, derivedFrom: paow.id, counts: { clips: clips.length, behaviours: 2 },
+  const filmedProfile = { version: standard.version, id: 'factory-snabb-0001', game: standard.game, derivedFrom: standard.id, plane: standard.plane, card: standard.card, positions: standard.positions, tracks: standard.tracks,
+    takes: standard.takes.map(take => ({ ...take, sha256: takeSha.get(take.key), repositoryPath: `dealer-factory/snabb/snabb_${take.key.replace(':', '_')}.mp4` })) };
+  const klippkarta = { schemaVersion: 1, dealer: 'snabb', adminDealerId: DEALER.id, profileId: filmedProfile.id, derivedFrom: standard.id, counts: { clips: clips.length, behaviours: 2 },
     vila: ['snabb_vila_andning_01.mp4'], behaviours: ['vila/snabb_vila_blick_01.mp4', 'vila/snabb_vila_ler_01.mp4'], clips, gesture, speechSlots };
   const vila = { schemaVersion: 1, dealer: 'snabb', variants: [
     { file: 'snabb_vila_blick_01.mp4', description: 'Blickar åt sidan', use: 'automatic', automatic: { averageEveryMs: 45000, jitterMs: 15000, cooldownMs: 30000, maxPerMinute: 1 } },

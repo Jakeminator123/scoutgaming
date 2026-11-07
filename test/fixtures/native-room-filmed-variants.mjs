@@ -33,7 +33,7 @@ export function nativeRoomFilmedVariantsFixture() {
 // Synthetic publication exercising the real profile/media freezer and producer.
 export function nativeRoomFilmedVariantPublicationFixture() {
   const dealerId='variant-test',eventId='deal.player.centre',videoId='77777777-7777-4777-8777-777777777777';
-  const f=nativeRoomMaterialFixture({dealerId,copyOf:'paow',capture:false});
+  const f=nativeRoomMaterialFixture({dealerId,copyOf:'standard',capture:false});
   const base=f.profile.takes.find(take=>take.target==='4'&&take.startPose==='VILA'&&take.endPose==='VILA');
   if(!base)throw Error('Synthetic standard pose unavailable');
   const sha256=createHash('sha256').update('synthetic independent measured style').digest('hex');

@@ -1,5 +1,5 @@
 // Steg 3: bordet. Filmbankens Standardbord ur registret (packages/presentation/contracts/filmed-profiles/registry.mjs,
-// registeredTableStandard för PAOW-banken), aldrig ett eget bord och aldrig Runway. Registret pekar ut bordets bild med
+// registeredTableStandard för standardbanken), aldrig ett eget bord och aldrig Runway. Registret pekar ut bordets bild med
 // exakt sha256; hur bilden placeras för banken står i bildens eget V3-manifest (placements, tablePlacementFor), som
 // steget placering läser. Bilden och manifestet hämtas ur materialbanken (roots.material, snabblage-material i Blob):
 // den fil vars bytes har standardens sha256 och som har ett manifest med en placering för banken. Ett av standardens
@@ -10,7 +10,8 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { copyInto, layout, readJson, setStep, sha256File, writeJson } from './util.mjs';
 
-/** PAOW-banken (Kevins profil): alla Dealer Factory-dealrar ärver dess landningar och därmed dess Standardbord. */
+/** Standardbanken (registrets STANDARD_FILM_BANK_ID, profil-id:t är fryst): alla Dealer Factory-dealrar ärver dess landningar
+ * och därmed dess Standardbord. */
 export const FILMBANK = 'kevin-paow-c7138759';
 
 /** Bildfiler under dir (högst fyra nivåer), som [sökväg]. */

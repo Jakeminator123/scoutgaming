@@ -268,7 +268,7 @@ test('clip file names follow the clip map and read back to the same slot and var
   for (const bad of [['palma-man', 'block'], ['palma-man', 'speak.other/win'], ['palma-man', 'deal.dealer/dealer-hole', 'iv'], ['Palma_Man', 'idle.ready/'], ['palma-man', 'reveal.dealer/dealer-hole', 'i']]) {
     assert.equal(clipFileName(...bad), null, bad.join(' '));
   }
-  for (const dealer of ['palma-man', 'kevin-v3', 'mannen-i-blatt', 'paow']) {
+  for (const dealer of ['palma-man', 'kevin-v3', 'mannen-i-blatt', 'jakob-2']) {
     for (const slot of CLIP_SLOTS) {
       for (const variant of slot.variants.length ? slot.variants : ['base']) {
         for (const take of [1, 2]) {

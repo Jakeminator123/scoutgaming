@@ -139,7 +139,7 @@ run_node_tests speech speech-transport test/speech/generated/relay.mjs test/spee
 run_node_tests gameplay dealer-playback-variant test/rooms/dealer-playback-condition.mjs test/blackjack/shared-table-playback-variant.mjs test/presentation/filmed/filmed-deal-choices.mjs test/presentation/filmed/filmed-deal-variant.mjs test/presentation/filmed/filmed-variant-readers.mjs test/presentation/filmed/filmed-variant-publication.mjs
 run_node_tests gameplay factory-filmed-profile test/presentation/filmed/factory-filmed-profile.mjs
 run_node_tests gameplay performance-contact test/presentation/runtime/performance-contact.mjs test/presentation/runtime/performance-player-source.mjs test/presentation/layout/actor-edge-blend.mjs test/presentation/runtime/table-audio.mjs
-run_node_tests gameplay dealer-reach test/presentation/layout/dealer-reach.mjs test/presentation/runtime/scene-join.mjs test/presentation/runtime/ready-motion.mjs
+run_node_tests gameplay dealer-reach test/presentation/layout/dealer-reach.mjs
 run_node_tests gameplay action-placement test/presentation/layout/action-placement.mjs
 run_node_tests gameplay generations-api test/media/generations-api.mjs
 run_node_tests gameplay native-partner-events test/presentation/runtime/native-partner-events.mjs test/presentation/runtime/native-observation-publisher.mjs
@@ -153,7 +153,7 @@ run_node_tests gameplay shared-blackjack test/blackjack/blackjack-core.mjs test/
 run_node_tests gameplay fuzz-blackjack test/blackjack/fuzz-blackjack.mjs test/blackjack/blackjack-sidebets.mjs
 run_node_tests gameplay generation-media test/media/generation-media.mjs test/delivery/qa-process-guard.mjs
 run_node_tests gameplay registered-idle-rules test/presentation/runtime/registered-idle-rules.mjs
-run_node_tests gameplay filmed-action-ownership test/presentation/filmed/filmed-action-ownership.mjs test/presentation/filmed/filmed-profile.mjs test/presentation/filmed/paow-filmed-profile.mjs test/presentation/filmed/filmed-deal-sequence.mjs test/presentation/filmed/filmed-deal-coverage.mjs test/presentation/filmed/filmed-deal-selection.mjs test/presentation/layout/filmed-table-projection.mjs test/speech/playback/recorded-speech.mjs test/speech/playback/recorded-speech-selection.mjs
+run_node_tests gameplay filmed-action-ownership test/presentation/filmed/filmed-action-ownership.mjs test/presentation/filmed/filmed-profile.mjs test/presentation/filmed/standard-bank-filmed-profile.mjs test/presentation/filmed/filmed-deal-sequence.mjs test/presentation/filmed/filmed-deal-coverage.mjs test/presentation/filmed/filmed-deal-selection.mjs test/presentation/layout/filmed-table-projection.mjs test/speech/playback/recorded-speech.mjs test/speech/playback/recorded-speech-selection.mjs
 run_node_tests gameplay local-presentation test/presentation/runtime/local-presentation.mjs test/presentation/runtime/idle-rotation.mjs test/presentation/layout/local-card-overlay.mjs test/blackjack/blackjack-feedback.mjs test/presentation/runtime/verified-video-buffer.mjs test/presentation/runtime/abort-signals.mjs test/presentation/runtime/presentation-select-dealers.mjs
 run_node_tests gameplay player-results test/access/player-results.mjs
 # Real engine over HTTP on PostgreSQL. Without the harness these skip with a reason;

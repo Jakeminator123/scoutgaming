@@ -29,7 +29,7 @@ test('varje koordinatfil i Git följer sitt schema och har id som filnamn', () =
 });
 
 test('id:n som agent C refererar finns', () => {
-  for (const id of ['palma-photo-front-v1', 'palma-react-room-v1', 'lounge-dealer-room-v1', 'paow-varm-lounge-v1']) assert.equal(read('background', id).id, id);
+  for (const id of ['palma-photo-front-v1', 'palma-react-room-v1', 'lounge-dealer-room-v1', 'lounge-mobler-v2']) assert.equal(read('background', id).id, id);
   for (const id of ['olive-blackjack-v1', 'navy-blackjack-v1', 'paow-gron-filt-v1']) assert.equal(read('table', id).id, id);
   assert.equal(read('table', 'paow-gron-filt-v1').filmTemplate.schema, 'scoutgaming-table-template/1');
   assert.equal(read('chair', 'lounge-chair-v1').model.source, 'palma:source/apps/studio/components/lounge-assets/lounge-chair.json');
@@ -60,9 +60,9 @@ test('rumskontraktet (Palma) avvisar okända namn, punkter utanför ramen och of
 });
 
 test('en bakgrund kan bara lista händelser som har sina ankare', () => {
-  const paow = read('background', 'paow-varm-lounge-v1');
-  assert.throws(() => validateCoordinate('background', { ...paow, events: ['left-curtain'] }), /curtainLeft/);
-  assert.throws(() => validateCoordinate('background', { ...paow, events: ['no-such-event'] }), /okänd händelse/);
+  const still = read('background', 'lounge-mobler-v2');
+  assert.throws(() => validateCoordinate('background', { ...still, events: ['left-curtain'] }), /curtainLeft/);
+  assert.throws(() => validateCoordinate('background', { ...still, events: ['no-such-event'] }), /okänd händelse/);
   const room = read('background', 'palma-react-room-v1');
   assert.throws(() => validateCoordinate('background', { ...room, assets: undefined }), /assets/);
 });

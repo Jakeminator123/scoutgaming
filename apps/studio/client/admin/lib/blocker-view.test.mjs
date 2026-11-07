@@ -31,7 +31,7 @@ test('every blocker code is one Swedish line with a button to the right place an
     'Den publicerade versionen blir för stor: 30\u00a0812 av högst 30\u00a0720 tecken. Minska miljöernas innehåll eller bolagets urval av miljöer.');
   assert.equal(blockerView('studio_presentation_package_too_large', {...ctx, details:{size:1, limit:2, measure:'compressed'}}).text,
     'Tilldelningen blir för stor med det här spelbordet. Minska miljöernas innehåll eller bolagets urval av miljöer.');
-  assert.equal(blockerView('native_material_profile_missing', ctx).text, 'Dealern saknar filmad profil (landningar). Välj Använd PAOW:s landningar för dealers från dealer-fabriken, eller mät.');
+  assert.equal(blockerView('native_material_profile_missing', ctx).text, 'Dealern saknar filmad profil (landningar). Använd standardbankens landningar för dealers från dealer-fabriken, eller mät.');
   for (const unknown of ['studio_secret_detail', '__proto__', undefined]) {
     const view = blockerView(unknown, ctx);
     assert.equal(view.text, 'Något hindrar publiceringen.');assert.equal(view.action, null);

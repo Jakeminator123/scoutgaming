@@ -219,7 +219,7 @@ test('the existing Körregel controls add, reload, edit and remove a phrase; blo
 // Native /videos has registered clips without a derived idle family.
 function idleBank(dealerId,clips) {
   const project=addDealer(createSeedProject(),dealerId,dealerId.toUpperCase());
-  const inventory={families:[],videos:clips.map((take,index)=>({id:`${dealerId==='paow'?'00000000':'11111111'}-0000-4000-8000-${String(index+1).padStart(12,'0')}`,
+  const inventory={families:[],videos:clips.map((take,index)=>({id:`${clips.length>1?'00000000':'11111111'}-0000-4000-8000-${String(index+1).padStart(12,'0')}`,
     dealer:dealerId,label:take.id,fileName:take.id+'.mp4',available:true,integrity:'verified',previewUrl:'/studio/api/videos/'+take.id,
     sha256:take.sha256,bytes:take.bytes,classification:{dealerId,eventId:'idle.ready',kind:'idle',role:index?'alternative':'standard',playback:'once',situation:'',label:take.id,notes:'',compositing:{mode:'green-screen',threshold:.2,softness:.1,despill:0}}}))};
   const slot=clipSlots(project,inventory,dealerId).find(row=>row.eventId==='idle.ready');
@@ -228,7 +228,7 @@ function idleBank(dealerId,clips) {
 
 test('the idle panel binds each dealer\'s whole frozen source through its button and protects unavailable or blocked edits',async()=>{
   const Panel=await policyPanel();
-  for(const dealerId of ['paow','dragan']) {
+  for(const dealerId of ['dragan']) {
     const source=idleRotationSource(dealerId),total=source.clips.length,label=`Koppla ${total} viloklipp`;
     const {project:saved,inventory,slot}=idleBank(dealerId,source.clips),changes=[];
     const props={project:saved,inventory,dealerId,slot,blocked:false,onEdit:next=>changes.push(next)},render=patch=>Panel({...props,...patch});
@@ -251,16 +251,16 @@ test('the idle panel binds each dealer\'s whole frozen source through its button
 });
 
 test('a saved sequence changes by subset; the last exit from clasped hands is refused and missing media is named',async()=>{
-  const Panel=await policyPanel(),source=idleRotationSource('paow');
-  const {project:saved,inventory,dealerId,slot}=idleBank('paow',source.clips),changes=[];
+  const Panel=await policyPanel(),source=idleRotationSource('dragan');
+  const {project:saved,inventory,dealerId,slot}=idleBank('dragan',source.clips),changes=[];
   const render=project=>Panel({project,inventory,dealerId,slot,blocked:false,onEdit:next=>changes.push(next)});
-  button(render(saved),'Koppla 21 viloklipp').props.onClick();
+  button(render(saved),'Koppla 16 viloklipp').props.onClick();
   const clips=project=>project.dealerIdlePolicies[0].policy.rotation.clips.map(row=>inventory.videos.find(video=>video.id===row.videoId).label);
   clipBox(render(changes[0]),'knapput5101').props.onChange({target:{checked:false}});
-  assert.equal(changes.length,2);assert.equal(clips(validateProject(structuredClone(changes[1]))).includes('knapput5101'),false);assert.equal(clips(changes[1]).length,20);
-  const fewer=render(changes[1]);assert.equal(clipBox(fewer,'knapput5101').props.checked,false);assert.match(text(fewer),/20 klipp är kopplade/);
+  assert.equal(changes.length,2);assert.equal(clips(validateProject(structuredClone(changes[1]))).includes('knapput5101'),false);assert.equal(clips(changes[1]).length,15);
+  const fewer=render(changes[1]);assert.equal(clipBox(fewer,'knapput5101').props.checked,false);assert.match(text(fewer),/15 klipp är kopplade/);
   clipBox(fewer,'knapput5102').props.onChange({target:{checked:false}});assert.equal(changes.length,2,'clasped hands without an exit are never saved');
-  clipBox(fewer,'knapput5101').props.onChange({target:{checked:true}});assert.equal(clips(changes[2]).length,21);
+  clipBox(fewer,'knapput5101').props.onChange({target:{checked:true}});assert.equal(clips(changes[2]).length,16);
   // Dragan before his originals are uploaded: an older idle is the base, every source clip is named missing and nothing binds.
   const dragan=idleBank('dragan',[{id:'breath',sha256:'d'.repeat(64),bytes:4096}]),draganChanges=[];
   const tree=Panel({...dragan,blocked:false,onEdit:next=>draganChanges.push(next)});
@@ -525,17 +525,17 @@ test('specific settlement presets win over generic ones and equal candidates sha
 
 // OpenClaw in the sequence: a saved clip at rest gets the choice and a description of at most 80 characters.
 test('a saved sequence clip at rest can be left to OpenClaw with a description; the choice survives a new subset',async()=>{
-  const Panel=await policyPanel(),source=idleRotationSource('paow');
-  const {project:saved,inventory,dealerId,slot}=idleBank('paow',source.clips),changes=[];
+  const Panel=await policyPanel(),source=idleRotationSource('dragan');
+  const {project:saved,inventory,dealerId,slot}=idleBank('dragan',source.clips),changes=[];
   const render=project=>Panel({project,inventory,dealerId,slot,blocked:false,onEdit:next=>changes.push(next)});
   const toggle=(tree,id)=>rendered(tree).find(row=>row.props?.['aria-label']===`OpenClaw får föreslå ${id}`);
   const field=(tree,id)=>rendered(tree).find(row=>row.props?.['aria-label']===`Vad ${id} visar och när det passar`);
   const variant=(project,id)=>project.dealerIdlePolicies[0].policy.variants.find(row=>row.videoId===inventory.videos.find(video=>video.label===id).id);
   assert.equal(toggle(render(saved),'djupandetag'),undefined,'no choice before the sequence is bound');
-  button(render(saved),'Koppla 21 viloklipp').props.onClick();
+  button(render(saved),'Koppla 16 viloklipp').props.onClick();
   const bound=render(changes[0]);
-  for(const id of ['andas','knappin5101','knappandas5101','knapput5101'])assert.equal(toggle(bound,id),undefined,id+' is the base or leaves rest');
-  for(const id of ['djupandetag','blickvanster','plattandas5101'])assert.equal(toggle(bound,id).props.checked,false,id);
+  for(const id of ['andas','knappin5101','knappandas5102','knapput5101'])assert.equal(toggle(bound,id),undefined,id+' is the base or leaves rest');
+  for(const id of ['djupandetag','blickhoger','plattaxlar5101'])assert.equal(toggle(bound,id).props.checked,false,id);
   assert.equal(field(bound,'djupandetag'),undefined,'the description belongs to an OpenClaw clip');
   toggle(bound,'djupandetag').props.onCheckedChange(true);
   const chosen=validateProject(structuredClone(changes[1]));assert.equal(variant(chosen,'djupandetag').use,'openclaw');
@@ -549,19 +549,19 @@ test('a saved sequence clip at rest can be left to OpenClaw with a description; 
   clipBox(render(changes[2]),'fingrar').props.onChange({target:{checked:false}});
   const fewer=validateProject(structuredClone(changes[5]));
   assert.deepEqual([variant(fewer,'djupandetag').use,variant(fewer,'djupandetag').description],['openclaw','tar ett djupt andetag och sänker axlarna']);
-  assert.equal(fewer.dealerIdlePolicies[0].policy.rotation.clips.length,20);
+  assert.equal(fewer.dealerIdlePolicies[0].policy.rotation.clips.length,15);
   toggle(render(fewer),'djupandetag').props.onCheckedChange(false);assert.equal(variant(changes[6],'djupandetag').use,'rotation');
   assert.match(studioClipUsage(fewer,inventory,dealerId,slot,variant(fewer,'djupandetag').videoId).rules.join(' '),/ingår också i vilosekvensen\. Beskrivning för OpenClaw: tar ett djupt/i);
-  assert.equal(studioClipUsage(fewer,inventory,dealerId,slot,variant(fewer,'blickvanster').videoId).rules[0],'Ingår i vilosekvensen.');
+  assert.equal(studioClipUsage(fewer,inventory,dealerId,slot,variant(fewer,'blickhoger').videoId).rules[0],'Ingår i vilosekvensen.');
 });
 
 test('a sequence clip a game rule proposes keeps its rule: shown as Regler, without the OpenClaw switch',async()=>{
-  const Panel=await policyPanel(),source=idleRotationSource('paow');
-  const {project:saved,inventory,dealerId,slot}=idleBank('paow',source.clips),changes=[];
+  const Panel=await policyPanel(),source=idleRotationSource('dragan');
+  const {project:saved,inventory,dealerId,slot}=idleBank('dragan',source.clips),changes=[];
   const render=project=>Panel({project,inventory,dealerId,slot,blocked:false,onEdit:next=>changes.push(next)});
   const toggle=(tree,id)=>rendered(tree).find(row=>row.props?.['aria-label']===`OpenClaw får föreslå ${id}`);
   const videoId=id=>inventory.videos.find(video=>video.label===id).id;
-  button(render(saved),'Koppla 21 viloklipp').props.onClick();
+  button(render(saved),'Koppla 16 viloklipp').props.onClick();
   const ruled=structuredClone(changes[0]);
   ruled.dealerIdlePolicies[0].policy.variants.find(row=>row.videoId===videoId('fingrar')).use='rules';
   const tree=render(validateProject(ruled));

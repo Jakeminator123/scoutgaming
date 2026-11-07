@@ -9,12 +9,12 @@ import {speechSlotStandard} from '../../../../../packages/presentation/contracts
 import {initialDealerVoiceDraft,dealerVoiceDraft,dealerVoicePreset} from '../../../../../packages/presentation/contracts/dealer-voice-catalog.mjs';
 
 test('confirmed original voice defaults preserve saved choices and refuse ambiguous or approximate names',()=>{
-  for(const [dealer,id] of [[{id:'paow'},'paow'],[{id:'body-7',label:' PAOW '},'paow'],[{id:'dragan'},'dragge'],[{id:'body-8',label:'Dragge'},'dragge']]) {
+  for(const [dealer,id] of [[{id:'dragge'},'dragge'],[{id:'body-7',label:' DRAGAN '},'dragge'],[{id:'dragan'},'dragge'],[{id:'body-8',label:'Dragge'},'dragge']]) {
     assert.deepEqual(initialDealerVoiceDraft(dealer,null),dealerVoiceDraft(dealerVoicePreset(id)));
     const own={provider:'elevenlabs',voiceId:'explicit-own-voice',modelId:'own-model'};
     assert.deepEqual(initialDealerVoiceDraft(dealer,own),dealerVoiceDraft(own));
   }
-  for(const dealer of [undefined,{id:'astrid'},{id:'paow',label:'Dragge'},{id:'body-7',label:'Paow copy'},{id:'unknown'}])assert.deepEqual(initialDealerVoiceDraft(dealer,null),dealerVoiceDraft(null));
+  for(const dealer of [undefined,{id:'astrid'},{id:'astrid',label:'Dragge'},{id:'body-7',label:'Dragge copy'},{id:'unknown'}])assert.deepEqual(initialDealerVoiceDraft(dealer,null),dealerVoiceDraft(null));
 });
 
 
@@ -80,31 +80,32 @@ test('unrelated project revision does not erase unstaged voice fields',async()=>
 });
 
 for(const game of ['blackjack','roulette'])test(`${game} body dealer defaults to the confirmed original voice without activation or generation`,async()=>{
-  const h=await panelHarness();h.props.game=game;h.props.dealerId='body-7';h.props.project={...h.props.project,dealers:[{id:'body-7',label:'Paow'}]};
+  const h=await panelHarness();h.props.game=game;h.props.dealerId='body-7';h.props.project={...h.props.project,dealers:[{id:'body-7',label:'Dragge'}]};
   h.render();h.flush();let tree=h.render();h.flush();
-  assert.equal(h.field(tree,'voice-preset').props.value,'paow','the explicit pairing needs no extra voice menu');
+  assert.equal(h.field(tree,'voice-preset').props.value,'dragge','the explicit pairing needs no extra voice menu');
   assert.equal(h.props.profileDirty,false,'an untouched voice proposal must not block navigation');
   assert.equal(h.button(tree,'stage-profile').props.disabled,false,'the proposal can still be deliberately staged');
   assert.equal(h.button(tree,'prepare'),undefined,'without a verified voice profile generation is a note, not a form');
   assert.equal(h.props.project.dealers[0].speechProfile,undefined,'opening does not mutate the saved project');
-  assert.equal(h.field(tree,'voice-id').props.value,'WZVEBKUreb9jAKojf0QF');assert.equal(h.field(tree,'model').props.value,'eleven_v3');
+  assert.equal(h.field(tree,'voice-id').props.value,'7f95xPL4S3ySZ4OS1pw8');assert.equal(h.field(tree,'model').props.value,'eleven_multilingual_v2');
   assert.equal(h.field(tree,'stability').props.value,'0.5');assert.equal(h.field(tree,'enable-speech').props.checked,false);
   assert.equal(h.nodes(tree,node=>node.type==='details'&&node.props.open===true).length,0,'known voice details stay compact');
   h.field(tree,'voice-language').props.onChange({target:{value:'en'}});tree=h.render();
-  assert.equal(h.field(tree,'model').props.value,'eleven_multilingual_v2');assert.equal(h.field(tree,'style').props.value,'0.3');
+  assert.equal(h.field(tree,'voice-preset').props.value,'dragge','a language change keeps the preset');
+  assert.equal(h.field(tree,'model').props.value,'eleven_multilingual_v2');assert.equal(h.field(tree,'style').props.value,'0.15');
   h.button(tree,'stage-profile').props.onClick();tree=h.render();h.flush();tree=h.render();
   const profile=h.props.project.dealers[0].speechProfile;
-  assert.equal(profile.state,'preparation');assert.equal(profile.reference,null);assert.equal(profile.voice.language,'en');assert.equal(profile.voice.settings.stability,.38);
+  assert.equal(profile.state,'preparation');assert.equal(profile.reference,null);assert.equal(profile.voice.language,'en');assert.equal(profile.voice.settings.stability,.5);
   assert.equal(h.calls.length,0,'choosing and saving a preset makes no provider/build request');
-  h.field(tree,'voice-preset').props.onChange({target:{value:'dragge'}});tree=h.render();
-  assert.equal(h.field(tree,'voice-id').props.value,'7f95xPL4S3ySZ4OS1pw8');assert.equal(h.field(tree,'style').props.value,'0.15');
   h.field(tree,'voice-id').props.onChange({target:{value:'other-owned-voice'}});tree=h.render();
   assert.equal(h.field(tree,'custom-settings').props.checked,false,'another voice never inherits the original clone tuning');
+  h.field(tree,'voice-preset').props.onChange({target:{value:'dragge'}});tree=h.render();
+  assert.equal(h.field(tree,'voice-id').props.value,'7f95xPL4S3ySZ4OS1pw8');assert.equal(h.field(tree,'style').props.value,'0.15');
 });
 
 test('switching dealers refreshes the default and keeps an existing explicit voice',async()=>{
-  const h=await panelHarness();h.props.project.dealers=[{id:'paow',label:'Paow'},{id:'dragge',label:'Dragge'},{id:'custom',label:'Paow',speechProfile:{schemaVersion:2,state:'preparation',voice:{provider:'elevenlabs',voiceId:'custom-id',modelId:'custom-model'},reference:null}}];
-  for(const [id,expected] of [['paow','WZVEBKUreb9jAKojf0QF'],['dragge','7f95xPL4S3ySZ4OS1pw8'],['custom','custom-id']]){
+  const h=await panelHarness();h.props.project.dealers=[{id:'dragge',label:'Dragge'},{id:'nova',label:'Nova'},{id:'custom',label:'Dragge',speechProfile:{schemaVersion:2,state:'preparation',voice:{provider:'elevenlabs',voiceId:'custom-id',modelId:'custom-model'},reference:null}}];
+  for(const [id,expected] of [['dragge','7f95xPL4S3ySZ4OS1pw8'],['nova',''],['custom','custom-id']]){
     h.props.dealerId=id;h.render();h.flush();const tree=h.render();
     assert.equal(h.field(tree,'voice-id').props.value,expected);
     assert.equal(h.field(tree,'enable-speech').props.checked,false);
@@ -112,7 +113,7 @@ test('switching dealers refreshes the default and keeps an existing explicit voi
   assert.equal(h.calls.length,0);
 });
 
-for(const [label,target] of [['voice-preset',{value:'paow'}],['voice-language',{value:'en'}],['voice-id',{value:'user-edited-voice'}],['model',{value:'user-edited-model'}],['stability',{value:'0.6'}],['custom-settings',{checked:false}]])test(`Dragan voice proposal is clean but a real ${label} change remains protected`,async()=>{
+for(const [label,target] of [['voice-preset',{value:'astrid-victoria'}],['voice-language',{value:'en'}],['voice-id',{value:'user-edited-voice'}],['model',{value:'user-edited-model'}],['stability',{value:'0.6'}],['custom-settings',{checked:false}]])test(`Dragan voice proposal is clean but a real ${label} change remains protected`,async()=>{
   const h=await panelHarness();h.props.projectDirty=false;h.props.dealerId='dragan';h.props.project={...h.props.project,dealers:[{id:'dragan',label:'Dragan'}]};
   const initial=structuredClone(h.props.project);h.render();h.flush();let tree=h.render();h.flush();
   assert.equal(h.props.profileDirty,false);assert.equal(h.field(tree,'voice-preset').props.value,'dragge');
@@ -125,12 +126,12 @@ test('changing only a voice preserves an unchanged own reference; replaced bytes
   const h=await panelHarness(),ref={kind:'video-frame',videoId:'paow-idle',sha256:'a'.repeat(64),offsetMs:200};
   h.props.dealerId='paow';h.props.project={...h.props.project,dealers:[{id:'paow',label:'Paow',speechProfile:{schemaVersion:2,state:'preparation',voice:{provider:'elevenlabs',voiceId:'older',modelId:'eleven_v3'},reference:ref}}]};
   h.props.inventory.videos=[{id:ref.videoId,dealer:'paow',available:true,bytes:100,sha256:ref.sha256}];
-  h.render();h.flush();let tree=h.render();h.field(tree,'voice-preset').props.onChange({target:{value:'paow'}});tree=h.render();
+  h.render();h.flush();let tree=h.render();h.field(tree,'voice-preset').props.onChange({target:{value:'dragge'}});tree=h.render();
   assert.equal(h.button(tree,'stage-profile').props.disabled,false);h.button(tree,'stage-profile').props.onClick();
   assert.deepEqual(h.props.project.dealers[0].speechProfile.reference,ref);
   tree=h.render();h.flush();tree=h.render();h.props.inventory.videos[0].sha256='b'.repeat(64);tree=h.render();
-  h.field(tree,'voice-preset').props.onChange({target:{value:'dragge'}});tree=h.render();assert.equal(h.button(tree,'stage-profile').props.disabled,true);
-  h.button(tree,'stage-profile').props.onClick();assert.equal(h.props.project.dealers[0].speechProfile.voice.voiceId,'WZVEBKUreb9jAKojf0QF');
+  h.field(tree,'voice-id').props.onChange({target:{value:'other-owned-voice'}});tree=h.render();assert.equal(h.button(tree,'stage-profile').props.disabled,true);
+  h.button(tree,'stage-profile').props.onClick();assert.equal(h.props.project.dealers[0].speechProfile.voice.voiceId,'7f95xPL4S3ySZ4OS1pw8');
 });
 
 async function referencePanel(kind,state='preparation') {
@@ -194,8 +195,8 @@ for(const change of ['offset','source','bytes'])test(`enabled motion ${change} e
   assert.equal(saved.reference.offsetMs,change==='offset'?400:200);assert.equal(h.calls.length,0);
 });
 
-// Dragan in production: his enabled motion profile predates the bank list, and Paow's bank (T5) does not block it.
-for(const banks of [undefined,['paow']])test(`voice-only editing saves the voice and keeps Dragan's enabled motion identity (banks ${JSON.stringify(banks)})`,async()=>{
+// Dragan in production: his enabled motion profile predates the bank list, and another dealer's bank does not block it.
+for(const banks of [undefined,['jakob-2']])test(`voice-only editing saves the voice and keeps Dragan's enabled motion identity (banks ${JSON.stringify(banks)})`,async()=>{
   const h=await referencePanel('motion-video','enabled'),reference=structuredClone(h.props.project.dealers[0].speechProfile.reference);
   if(banks)h.props.movingSpeechDealers=banks;let tree=h.render();
   h.field(tree,'voice-id').props.onChange({target:{value:'other-voice'}});tree=h.render();
@@ -218,7 +219,7 @@ for(const failure of ['alpha','decode'])test(`admin blocks ${failure} reference 
   h.props.dealerId='paow';h.props.project={...h.props.project,dealers:[{id:'paow',label:'Paow',speechProfile:{schemaVersion:2,state:'enabled',voice:{provider:'elevenlabs',voiceId:'older',modelId:'eleven_v3'},reference:ref}}]};
   h.props.inventory.videos=[{id:ref.videoId,dealer:'paow',available:true,bytes:100,sha256:ref.sha256,previewUrl:'/studio/api/videos/paow-idle',...(failure==='alpha'?{compositing:{mode:'alpha'}}:{})}];
   h.render();h.flush();let tree=h.render();
-  h.field(tree,'voice-preset').props.onChange({target:{value:'paow'}});tree=h.render();
+  h.field(tree,'voice-preset').props.onChange({target:{value:'dragge'}});tree=h.render();
   if(failure==='decode'){h.nodes(tree,node=>node.type==='video')[0].props.onError();tree=h.render();}
   assert.equal(h.button(tree,'stage-profile').props.disabled,true);
   h.button(tree,'stage-profile').props.onClick();assert.equal(h.props.project.dealers[0].speechProfile.voice.voiceId,'older');
@@ -563,26 +564,26 @@ test('Röst och tal shows the Röstprofil card only where the caller accepts a s
   persona.props.onSaved({revision:'r10'});assert.deepEqual(saved,[{revision:'r9'},{revision:'r10'}]);
 });
 
-// T5: Paow chooses a motion reference; "Begär AI-tal" opens only against this environment's verified bank.
-async function paowMotionPanel(movingSpeechDealers) {
-  const h=await panelHarness();h.props.dealerId='paow';h.props.projectDirty=false;h.props.project={...h.props.project,dealers:[{id:'paow',label:'Paow'}]};
+// T5: Dragan chooses a motion reference; "Begär AI-tal" opens only against this environment's verified bank.
+async function draganMotionPanel(movingSpeechDealers) {
+  const h=await panelHarness();h.props.dealerId='dragan';h.props.projectDirty=false;h.props.project={...h.props.project,dealers:[{id:'dragan',label:'Dragan'}]};
   if(movingSpeechDealers)h.props.movingSpeechDealers=movingSpeechDealers;
-  h.props.inventory.videos=[{id:'paow-vila',dealer:'paow',available:true,bytes:100,sha256:'c'.repeat(64),duration:3,previewUrl:'/studio/api/videos/paow-vila'}];
-  h.render();h.flush();h.field(h.render(),'reference-video').props.onChange({target:{value:'paow-vila'}});h.render();h.flush();
+  h.props.inventory.videos=[{id:'dragan-vila',dealer:'dragan',available:true,bytes:100,sha256:'c'.repeat(64),duration:3,previewUrl:'/studio/api/videos/dragan-vila'}];
+  h.render();h.flush();h.field(h.render(),'reference-video').props.onChange({target:{value:'dragan-vila'}});h.render();h.flush();
   h.field(h.render(),'reference-kind').props.onChange({target:{value:'motion-video'}});
   h.field(h.render(),'reference-offset').props.onChange({target:{value:'2875'}});h.render();h.flush();h.render();h.flush();
   return {h,tree:reviewReference(h)};
 }
-test('Paow motion reference can be enabled against a verified bank and is saved as motion-video',async()=>{
-  const {h,tree}=await paowMotionPanel(['dragan','paow']);
+test('Dragan motion reference can be enabled against a verified bank and is saved as motion-video',async()=>{
+  const {h,tree}=await draganMotionPanel(['jakob-2','dragan']);
   assert.equal(h.field(tree,'reference-kind').props.value,'motion-video');
   assert.equal(h.field(tree,'enable-speech').props.disabled,false,'a verified bank unlocks Begär AI-tal');
   h.field(tree,'enable-speech').props.onChange({target:{checked:true}});let next=h.render();
   assert.equal(h.field(next,'reference-kind').props.disabled,true,'the kind cannot change while speech is requested');
   assert.equal(h.button(next,'stage-profile').props.disabled,false);h.button(next,'stage-profile').props.onClick();
   const saved=h.props.project.dealers[0].speechProfile;
-  assert.equal(saved.state,'enabled');assert.deepEqual(saved.reference,{kind:'motion-video',videoId:'paow-vila',sha256:'c'.repeat(64),offsetMs:2875});
-  assert.equal(saved.voice.voiceId,'WZVEBKUreb9jAKojf0QF');assert.equal(saved.voice.modelId,'eleven_v3');assert.equal(h.calls.length,0);
+  assert.equal(saved.state,'enabled');assert.deepEqual(saved.reference,{kind:'motion-video',videoId:'dragan-vila',sha256:'c'.repeat(64),offsetMs:2875});
+  assert.equal(saved.voice.voiceId,'7f95xPL4S3ySZ4OS1pw8');assert.equal(saved.voice.modelId,'eleven_multilingual_v2');assert.equal(h.calls.length,0);
 });
 test('persona dirty and busy join the panel navigation and mutation guards without blocking its own save',async()=>{
   const h=await panelHarness(),busy=[];h.props.projectDirty=false;h.props.onProjectSaved=()=>{};h.props.onBusyChange=value=>busy.push(value);
@@ -607,8 +608,8 @@ test('persona dirty and busy join the panel navigation and mutation guards witho
 });
 
 test('without a verified bank a motion reference is kept as preparation for the bank build',async()=>{
-  for(const banks of [undefined,['dragan']]){
-    const {h,tree}=await paowMotionPanel(banks);
+  for(const banks of [undefined,['jakob-2']]){
+    const {h,tree}=await draganMotionPanel(banks);
     assert.equal(h.field(tree,'enable-speech').props.disabled,true);
     assert.equal(h.nodes(tree,node=>node.props?.['data-note']==='moving-bank').length,1);
     h.button(tree,'stage-profile').props.onClick();

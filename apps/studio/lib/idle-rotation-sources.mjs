@@ -1,7 +1,6 @@
 // Frozen idle sequences per dealer: Kevin's selection at an exact ref, each clip
 // bound to its original bytes (SHA-256 and size). Names are display-only. This is
 // read-only data: nothing here uploads, registers, approves or publishes media.
-import paow from './idle-rotation-sources/paow-de31659c.json' with { type: 'json' };
 import dragan from './idle-rotation-sources/dragan-de31659c.json' with { type: 'json' };
 import { isActiveDealerId } from '../../../packages/presentation/contracts/dealer-identity.mjs';
 import { validateIdlePolicy, MAX_IDLE_VARIANTS } from '../../../packages/presentation/runtime/idle-policy.mjs';
@@ -53,7 +52,7 @@ function deepFreeze(value) {
   return value;
 }
 const SOURCES = new Map();
-for (const source of [paow, dragan]) {
+for (const source of [dragan]) {
   validateIdleRotationSource(source);
   if (SOURCES.has(source.dealerId)) throw Error('Ogiltig vilokälla.');
   SOURCES.set(source.dealerId, deepFreeze(structuredClone(source)));

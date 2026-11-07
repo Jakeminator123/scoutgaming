@@ -141,7 +141,7 @@ test('v3 binding admits only a frozen allowed Astrid adapter for the Linnea defa
 
 test('the dealer\'s saved landings are frozen into its package row; a tampered profile is refused',()=>{
   const input=fixture(),dealer=input.snapshot.projectDocument.value.dealers.find(row=>row.id==='linnea');
-  dealer.filmedProfile=studioCopyProfile('linnea','paow');
+  dealer.filmedProfile=studioCopyProfile('linnea','standard');
   const {presentation}=captureFrozenPresentation(input);
   assert.deepEqual(presentation.registeredDealers[0].filmedProfile,dealer.filmedProfile);
   assert.deepEqual(decodePresentationPackage(encodePresentationPackage(presentation)).registeredDealers[0].filmedProfile,dealer.filmedProfile);
@@ -152,6 +152,6 @@ test('the dealer\'s saved landings are frozen into its package row; a tampered p
     const value=copy();tamper(value.registeredDealers[0]);
     assert.throws(()=>validatePresentationPackage(value),/studio_invalid_presentation/);
   }
-  const seeded=fixture();seeded.snapshot.projectDocument.value.dealers.find(row=>row.id==='linnea').filmedProfile={...studioCopyProfile('linnea','paow'),base:'nope'};
+  const seeded=fixture();seeded.snapshot.projectDocument.value.dealers.find(row=>row.id==='linnea').filmedProfile={...studioCopyProfile('linnea','standard'),base:'nope'};
   assert.throws(()=>captureFrozenPresentation(seeded));
 });

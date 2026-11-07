@@ -220,7 +220,7 @@ test('only a completed exact audio/video pair enters reply library; save never g
   f.relayOptions.onComplete(identity,{frames:12});assert.equal(saved.length,1);
   releaseSave();await new Promise(resolve=>setImmediate(resolve));assert.equal(statuses[0].state,'saved');
 });
-for(const [dealerId,language] of [['paow','sv'],['dragan','sv'],['nova','en']])
+for(const [dealerId,language] of [['jakob-2','sv'],['dragan','sv'],['nova','en']])
 test(`reply library stores the ${dealerId} chat persona language`,async t=>{
   const saved=[];
   const selected=avatar(dealerId);

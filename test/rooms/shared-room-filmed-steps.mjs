@@ -166,8 +166,8 @@ test('the frame choice equals the select answer: same take, sha256 and video id'
 // Speech lag (preview 28 Oct 2026): every spoken line waited for POST select (0.9-4.3 s) before its file was asked
 // for. The engine's plan and betting window now carry each line's standard clip as speechTake { id, sha256 }.
 const hashJson = value => createHash('sha256').update(canonicalStudioJson(value)).digest('hex');
-function speechRoom(dealerId = 'paow') {
-  const f = withNativeFilmTransitions(nativeRoomMaterialFixture({ dealerId }));
+function speechRoom(dealerId = 'jakob-2', copyOf = 'standard') {
+  const f = withNativeFilmTransitions(nativeRoomMaterialFixture({ dealerId, copyOf }));
   const speechMaterial = resolveNativeRoomGameMaterial(f.input, { version: 2 }), pack = f.input.package;
   const config = { configVersion: 'room-config-' + '1'.repeat(8) + '-1111-4111-8111-' + '1'.repeat(12), roomId: f.input.room.id, operatorId: pack.operatorId,
     packageRevision: pack.revision, presentationLaneId: f.input.room.presentationLaneId, presentationHash: hashJson(readPackagePresentation(pack)),

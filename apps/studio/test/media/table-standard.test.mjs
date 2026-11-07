@@ -5,11 +5,11 @@ import {filmBankFor} from '../../../../packages/presentation/contracts/filmed-pr
 import {applyTableStandard,laneHasOwnPlacement,laneWithTableStandard,tableStandardFor,usesTableStandard} from '../../../../packages/presentation/contracts/table-standard.mjs';
 import {defaultCompositionSettings,defaultBlackjackTableGeometry,validateCompositionSettings} from '../../../../packages/presentation/contracts/composition-settings.mjs';
 import {addDealer,createSeedProject,defaultPresentationLane,validateProject} from '../../../../packages/presentation/contracts/studio-model.mjs';
-import {J3_PLACEMENT,NORDIC_J3_MANIFEST,OLIVE_J3_MANIFEST,STANDARD_J3_MANIFEST,PAOW_BANK,T2_PLACEMENT,T2_V2_MANIFEST,tableAssetFor} from '../fixtures/table-standard-manifests.mjs';
+import {J3_PLACEMENT,NORDIC_J3_MANIFEST,OLIVE_J3_MANIFEST,STANDARD_J3_MANIFEST,STANDARD_BANK,T2_PLACEMENT,T2_V2_MANIFEST,tableAssetFor} from '../fixtures/table-standard-manifests.mjs';
 
 // Standardbord (Jakob 2026-11-05): the film bank names its table graphic by sha256; the image's V3 manifest
 // says how it is placed for the bank; the environment gets that placement when it has none of its own.
-// Jakob 2026-11-06: PAOW's standard is the deep wide olive table (J3); the deep Nordic table and bord-3d-v2 are alternatives.
+// Jakob 2026-11-06: the standard bank's table is the deep wide olive table (J3); the deep Nordic table and bord-3d-v2 are alternatives.
 const T2_ID='11111111-1111-4111-8111-111111111111',OLIVE_ID='22222222-2222-4222-8222-222222222222',OTHER_ID='33333333-3333-4333-8333-333333333333';
 const NORDIC_ID='44444444-4444-4444-8444-444444444444',OLIVE_LABEL='Djupt olivbord J3 med bricka · oliv läder, valnöt, marker (2048×928)';
 const other={...tableAssetFor({...T2_V2_MANIFEST,sha256:'d'.repeat(64)},OTHER_ID,'Annan bordsgrafik')};
@@ -21,12 +21,12 @@ function project({assets=[tableAssetFor(T2_V2_MANIFEST,T2_ID,'Bord 3D v2'),table
 }
 const ready=(value,options={})=>tableStandardFor({dealerId:'orbit',project:value,manifests:[T2_V2_MANIFEST,STANDARD_J3_MANIFEST,NORDIC_J3_MANIFEST],...options});
 
-test('the PAOW bank names the deep table with the tray by its bytes with bord A, the unprinted one, the deep Nordic table and bord-3d-v2 as alternatives; Dragan has none',()=>{
-  const standard=registeredTableStandard(PAOW_BANK);
+test('the standard bank names the deep table with the tray by its bytes with bord A, the unprinted one, the deep Nordic table and bord-3d-v2 as alternatives; Dragan has none',()=>{
+  const standard=registeredTableStandard(STANDARD_BANK);
   assert.equal(standard.tableSha256,STANDARD_J3_MANIFEST.sha256);assert.equal(standard.label,OLIVE_LABEL);
   assert.deepEqual(standard.alternatives,[{tableSha256:'dd38731ee53958f01f1ab7ddc480bb64a803815b505cadb8c7291fcaa052787a',label:'Djupt olivbord J3 med tryck · oliv läder, valnöt, ben (2048×928)'},{tableSha256:OLIVE_J3_MANIFEST.sha256,label:'Djupt olivbord J3 · oliv läder, valnöt, ben (2048×928)'},{tableSha256:NORDIC_J3_MANIFEST.sha256,label:'Djupt nordiskt bord J3 · sandbeige läder, salvia, ljus ek (2048×928)'},
     {tableSha256:T2_V2_MANIFEST.sha256,label:'bord-3d-v2 (valnöt och smaragd, 1920×1080)'}]);
-  assert.equal(filmBankLabel(PAOW_BANK),'PAOW');
+  assert.equal(filmBankLabel(STANDARD_BANK),'Standard');
   assert.equal(registeredTableStandard('kevin-dragan-f15b2af1'),null);assert.equal(registeredTableStandard('okänd'),null);
   assert.ok(Object.isFrozen(standard)&&Object.isFrozen(standard.alternatives[0]));
 });
@@ -38,11 +38,10 @@ test('the table standard pointer is exact: unknown keys, bad hashes, empty or re
     {...value,alternatives:[{tableSha256:'a'.repeat(64),label:'Samma'}]},{...value,alternatives:[{tableSha256:'b'.repeat(64),label:'B',extra:1}]},null,[]])
     assert.throws(()=>validateTableStandard(broken),{code:'filmed_table_standard_invalid'});
 });
-test('a dealer\'s film bank: its code profile, the base of its studio copy, PAOW without a profile, none for a broken profile',()=>{
+test('a dealer\'s film bank: its code profile, the base of its studio copy, the standard bank without a profile, none for a broken profile',()=>{
   const value=addDealer(createSeedProject(),'orbit','Orbit');
   assert.equal(filmBankFor('dragan',{project:value}),'kevin-dragan-f15b2af1');
-  assert.equal(filmBankFor('paow',{project:value}),PAOW_BANK);
-  assert.equal(filmBankFor('orbit',{project:value}),PAOW_BANK,'a dealer without a profile inherits PAOW\'s landings');
+  assert.equal(filmBankFor('orbit',{project:value}),STANDARD_BANK,'a dealer without a profile inherits the standard bank\'s landings');
   const copy={schemaVersion:1,id:'studio-orbit-0123abcd',kind:'copy',base:'kevin-dragan-f15b2af1',takes:{}};
   const dragan=registeredFilmedProfileById('kevin-dragan-f15b2af1').takes[0].key;
   copy.takes[dragan]={sha256:'e'.repeat(64)};
@@ -57,7 +56,7 @@ test('a newer manifest of the same bytes corrects the placement: the last one wi
 });
 
 test('the standard is found by sha256 in the library and by a manifest of exactly those bytes',()=>{
-  assert.deepEqual(ready(project({assets:[other]})),{filmBank:PAOW_BANK,filmBankLabel:'PAOW',table:{sha256:STANDARD_J3_MANIFEST.sha256,label:OLIVE_LABEL,alternative:false},status:'table-missing'});
+  assert.deepEqual(ready(project({assets:[other]})),{filmBank:STANDARD_BANK,filmBankLabel:'Standard',table:{sha256:STANDARD_J3_MANIFEST.sha256,label:OLIVE_LABEL,alternative:false},status:'table-missing'});
   const value=project();
   assert.equal(tableStandardFor({dealerId:'orbit',project:value}).status,'placement-missing','no manifest');
   // A manifest that declares other bytes (here a different size) describes another file and is ignored.
@@ -65,7 +64,7 @@ test('the standard is found by sha256 in the library and by a manifest of exactl
   assert.equal(tableStandardFor({dealerId:'orbit',project:value,manifests:[{...STANDARD_J3_MANIFEST,placements:undefined},{bad:true}]}).status,'placement-missing');
   const standard=ready(value);
   assert.equal(standard.status,'ready');assert.equal(standard.tableId,OLIVE_ID);assert.deepEqual(standard.placement,J3_PLACEMENT);
-  assert.equal(standard.detail,'Uppmätt placering för filmbanken PAOW (2026-11-06).');
+  assert.equal(standard.detail,'Uppmätt placering för filmbanken Standard (2026-11-06).');
   // An alternative in view uses its own measured placement; another table graphic falls back to the standard.
   const t2=ready(value,{tableId:T2_ID});
   assert.equal(t2.table.alternative,true);assert.deepEqual(t2.placement,T2_PLACEMENT);

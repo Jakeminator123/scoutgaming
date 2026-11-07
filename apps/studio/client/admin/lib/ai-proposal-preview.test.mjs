@@ -59,8 +59,8 @@ test('a background proposal renders in a desktop 16:9 and a phone 9:16 frame ove
 });
 
 test('a table proposal is drawn where the server drew it, with the warned box outlined and the yellow badge',()=>{
-  const value=saved(),template=filmedTableTemplate('paow');
-  const html=renderToStaticMarkup(h(AiProposalPreview,{role:'table',proposal:proposal(template.canvas.width,template.canvas.height,warn('box-4')),project:value.project,inventory:value.inventory,laneId:'',dealerId:'paow'}));
+  const value=saved(),template=filmedTableTemplate('dragan');
+  const html=renderToStaticMarkup(h(AiProposalPreview,{role:'table',proposal:proposal(template.canvas.width,template.canvas.height,warn('box-4')),project:value.project,inventory:value.inventory,laneId:'',dealerId:'dragan'}));
   assert.match(html,/data-layout="desktop"/);assert.match(html,/aria-label="Mobil · 9:16 · 3 av 7 platser" data-layout="mobile"/);
   assert.match(html,/data-badge="warn"[^>]*>Korten kan bli svårlästa: box 4</);
   for (const layout of ['desktop','mobile']) {
@@ -70,7 +70,7 @@ test('a table proposal is drawn where the server drew it, with the warned box ou
   }
   // No template: the composition defaults, so the desktop table is 31.640625 % of the frame wide and centred.
   assert.match(style(frame(html,'desktop'),'data-layer="table"'),/left:34\.18%;top:4%;width:31\.641%/);
-  assert.match(html,/Visas inte här: dealern \(inget viloklipp\), bakgrund\./,'paow has no idle clip in the seed and there is no template background');
+  assert.match(html,/Visas inte här: dealern \(inget viloklipp\), bakgrund\./,'dragan has no idle clip in the seed and there is no template background');
 });
 
 test('the badge follows the check: calm, missing or malformed checks show nothing; a background names its zone',()=>{

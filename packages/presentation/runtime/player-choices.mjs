@@ -7,7 +7,7 @@ import { isOperatorSlug } from '../../../packages/navigation/operator-slug.mjs';
 import { selectableLayerBases } from '../../../packages/presentation/contracts/background-playback-policy.mjs';
 
 const TABLE_COLOR = /^#[0-9a-f]{6}$/;
-const DEALER_NAMES = Object.freeze({ vera: 'Vera', amira: 'Amira', mei: 'Mei', paow: 'Paow', dragge: 'Dragge', nora: 'Nora' });
+const DEALER_NAMES = Object.freeze({ vera: 'Vera', amira: 'Amira', mei: 'Mei', dragge: 'Dragge', nora: 'Nora' });
 
 export function choicesStorageKey(operator, previewSessionId = null) {
   if(previewSessionId!==null){
