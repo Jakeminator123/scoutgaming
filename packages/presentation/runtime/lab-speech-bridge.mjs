@@ -1,4 +1,5 @@
 import { validateSpeechPackage } from '../../../packages/presentation/contracts/speech-package.mjs';
+import { isDealerId } from '../../../packages/presentation/contracts/dealer-identity.mjs';
 
 // Deliberately separate from the read-only native observation protocol. This
 // capability permits one chat request, never game commands or browser-owned state.
@@ -40,7 +41,7 @@ function send(binding, nonce, kind, payload, transfer = []) {
 // cookies, history, auth hints, arbitrary URLs or unbounded provider errors cross.
 function decision(value) {
   if (!object(value) || !['generatedText', 'recordedLine', 'silence'].includes(value.kind) || !id(value.requestId)
-    || !['astrid', 'vera', 'amira', 'mei'].includes(value.dealerId) || !revision(value.sessionRevision) || !revision(value.roundRevision)) throw Error('invalid-decision');
+    || !isDealerId(value.dealerId) || !revision(value.sessionRevision) || !revision(value.roundRevision)) throw Error('invalid-decision');
   // This bridge transfers finalized media bytes between two local origins.
   // A native-origin WebSocket ticket cannot be used by the lab-origin player.
   // Reject unsupported delivery before projecting fields or loading media.

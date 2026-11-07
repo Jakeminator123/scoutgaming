@@ -19,7 +19,7 @@ import { StudioJobError, SNABB_FOTO_LIMIT, SNABB_FOTO_TYPES, isStudioJobId, isSt
 import { SNABB_KIND, SNABB_PLAN_FILE, SNABB_RIKTIG_OPPEN, TAL_KIND, readSnabbPlan, snabbChainView, snabbContinuation, snabbDealerId, snabbJobId, snabbPlanPayload, snabbTalJob } from '../../../packages/studio-registry/server/snabb-chain.mjs';
 import { readStudioDocumentJson } from './studio-document-api.mjs';
 import { INHERITED_FILM_BANK_ID, STANDARD_FILM_BANK_ID } from '../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
-import { isActiveDealerId } from '../../../packages/presentation/contracts/dealer-identity.mjs';
+import { isNewDealerId } from '../../../packages/presentation/contracts/dealer-identity.mjs';
 import { snabbDealerBinding } from './snabb-binding.mjs';
 import { OMGOR_GRUPPER, OMGOR_KLIPP, OMGOR_MAX, omgorFack, omgorFilmbank, omgorKlipp, omgorKostnad, omgorRubrik } from '../../../packages/studio-registry/server/snabb-omgor.mjs';
 
@@ -233,7 +233,7 @@ export function createSnabbApi({ jobs, files, dealerIds = async () => [], base =
     // namn som någon tog under tiden ger nästa lediga.
     const taken = [...await dealerIds(), ...await jobs.recentNames(NAME_KINDS)];
     for (let attempt = 0; ; attempt += 1) {
-      const namn = snabbDealerId(etikett, taken, { prefix: body.prov ? 'prov-' : '', accept: isActiveDealerId });
+      const namn = snabbDealerId(etikett, taken, { prefix: body.prov ? 'prov-' : '', accept: isNewDealerId });
       const job = validateStudioJobRequest({ kind: SNABB_KIND, payload: snabbPlanPayload({ kedja, namn, etikett, prov: body.prov, beskrivning, foto }) });
       try { await jobs.enqueueMany([{ id: kedja, request: job }], { actor, uniqueName: { namn, kinds: NAME_KINDS } }); break; }
       catch (error) { if (error?.code !== 'studio_job_name_taken' || attempt >= 4) throw error; taken.push(namn); }

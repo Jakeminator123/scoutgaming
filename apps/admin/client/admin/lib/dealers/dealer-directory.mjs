@@ -1,5 +1,5 @@
 import {validateProject} from '../../../../../../packages/presentation/contracts/studio-model.mjs';
-import {isActiveDealerId} from '../../../../../../packages/presentation/contracts/dealer-identity.mjs';
+import {isNewDealerId} from '../../../../../../packages/presentation/contracts/dealer-identity.mjs';
 
 // A new dealer's id comes from its name: lower case a–z, 0–9 and hyphens (å, ä, ö → a, a, o), starting
 // with a letter, at most 40 characters, valid and free by the same rule addDealer checks (active dealers,
@@ -13,7 +13,7 @@ export function dealerIdFromName(project,name){
   const taken=id=>(project?.dealers??[]).some(row=>row.id===id)||(project?.dealerTrash??[]).some(row=>row.dealer?.id===id);
   for(let index=1;index<1000;index++){
     const id=fit(base,index===1?'':'-'+index);
-    if(isActiveDealerId(id)&&!taken(id))return id;
+    if(isNewDealerId(id)&&!taken(id))return id;
   }
   throw Error('Inget ledigt id kunde skapas ur namnet.');
 }
