@@ -4,7 +4,7 @@ import test from 'node:test';
 import { addDealer, createEmptyProject, validateProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
 import { tableStandardFor } from '../../../../packages/presentation/contracts/table-standard.mjs';
 import { standardScene, standardBackgrounds } from '../../components/admin/dealer-table-flow.mjs';
-import { detailPlacePercent, dropsMotion, sceneBackgrounds, sceneChanged, sceneDetails, sceneFor, sceneHref, sceneTables, sceneTablesInUse, withBackground, withDetail, withDetailPlace, withScene, withTable } from '../../components/admin/scene-edit.mjs';
+import { detailPlacePercent, dropsMotion, sceneBackgrounds, sceneChanged, sceneDetails, sceneFor, sceneHref, sceneTables, sceneStandardQuery, sceneTablesInUse, withBackground, withDetail, withDetailPlace, withScene, withScenesReset, withTable } from '../../components/admin/scene-edit.mjs';
 import { sceneRows, standardFourGaps } from '../../components/admin/scene-list.mjs';
 import { jsxRequire } from '../fixtures/jsx-require.mjs';
 import { NORDIC_J3_MANIFEST, OLIVE_J3_MANIFEST, STANDARD_J3_MANIFEST, T2_V2_MANIFEST, tableAssetFor } from '../fixtures/table-standard-manifests.mjs';
@@ -34,9 +34,9 @@ test('scenens adress och uppslag: ett trasigt eller okänt id är ingen scen', (
   assert.equal(sceneFor(project, '%E0%A4%A'), null);
 });
 
-test('borden att välja är de djupa breda standardborden, och scenens eget bord när det är ett annat', () => {
+test('borden att välja är standardbordet (bord A), och scenens eget bord när det är ett annat', () => {
   const { project, lane } = seed();
-  assert.deepEqual(sceneTables(project, lane), [{ id: OLIVE, name: 'Djupt olivbord J3', own: false }, { id: NORDIC, name: 'Djupt nordiskt bord J3', own: false }], '3D-bordet är inte djupt brett');
+  assert.deepEqual(sceneTables(project, lane), [{ id: OLIVE, name: 'Djupt olivbord J3', own: false }], 'det nordiska bordet och 3D-bordet hör inte till standarden');
   const custom = structuredClone(lane); custom.layers.table = { enabled: true, default: OWN, allowed: [OWN] };
   assert.deepEqual(sceneTables(project, custom)[0], { id: OWN, name: 'Marinblått bord', own: true });
 });
@@ -65,12 +65,13 @@ test('ett standardbord får sin uppmätta placering, också från ett eget bord'
   custom.composition.blackjackTables = custom.composition.blackjackTables.map(row => ({ ...row, tableId: OWN }));
   const start = withScene(project, custom);
   assert.deepEqual(standardFourGaps(custom, start, manifests), ['bord', 'bordets plats']);
-  const standard = tableStandardFor({ dealerId: 'clown', project: start, manifests, tableId: NORDIC });
-  const next = withTable(start, custom, NORDIC, standard);
-  assert.equal(next.layers.table.default, NORDIC);
+  const standard = tableStandardFor({ dealerId: 'clown', project: start, manifests, tableId: OLIVE });
+  const next = withTable(start, custom, OLIVE, standard);
+  assert.equal(next.layers.table.default, OLIVE);
   assert.deepEqual(standardFourGaps(next, withScene(start, next), manifests), []);
   assert.doesNotThrow(() => validateProject(withScene(start, next)));
-  assert.equal(withTable(start, custom, NORDIC, { ...standard, status: 'placement-missing' }), null, 'utan uppmätt placering byts inget');
+  assert.equal(withTable(start, custom, NORDIC, standard), null, 'ett bord utanför standarden har ingen standard att få');
+  assert.equal(withTable(start, custom, OLIVE, { ...standard, status: 'placement-missing' }), null, 'utan uppmätt placering byts inget');
 });
 
 test('spelborden som visar scenen pekar till sitt bolag, och arkiverade räknas inte', () => {
@@ -92,7 +93,7 @@ test('listans kort leder till scenens sida, och sidan ritas med kortets märke',
     'next/navigation': { notFound() { throw new Error('not-found'); } } };
   const Page = jsxRequire(import.meta.url, overrides)('../../app/admin/scenes/[id]/page.tsx').default;
   renderToStaticMarkup(await Page({ params: Promise.resolve({ id: lane.id }) }));
-  assert.deepEqual([seen[0].sceneId, seen[0].name, seen[0].badge.label], [lane.id, 'Clown · Hall', 'Blandad'], 'utan manifest går placeringen inte att jämföra');
+  assert.deepEqual([seen[0].sceneId, seen[0].name, seen[0].badge.label], [lane.id, 'Clown · Hall', 'Avviker: bordets plats'], 'utan manifest går placeringen inte att jämföra');
   assert.equal(seen[0].gaps, 'Avviker: bordets plats');
   await assert.rejects(Page({ params: Promise.resolve({ id: 'saknas' }) }), /not-found/);
 });
@@ -100,8 +101,8 @@ test('listans kort leder till scenens sida, och sidan ritas med kortets märke',
 test('sidans verktyg ritas innan scenen är läst, med Spara avstängd', () => {
   const require = createRequire(import.meta.url), React = require('react'), { renderToStaticMarkup } = require('react-dom/server');
   const { SceneEditor } = jsxRequire(import.meta.url, { 'next/navigation': { useRouter: () => ({ refresh() {} }) } })('../../components/admin/scene-editor.tsx');
-  const html = renderToStaticMarkup(React.createElement(SceneEditor, { sceneId: 's', name: 'Clown · Hall', badge: { label: 'Standard 4', tone: 'ok' }, gaps: null }));
-  assert.match(html, /Clown · Hall/); assert.match(html, /Standard 4/); assert.match(html, /Läser scenen/);
+  const html = renderToStaticMarkup(React.createElement(SceneEditor, { sceneId: 's', name: 'Clown · Hall', badge: { label: 'Följer standarden', tone: 'ok' }, gaps: null }));
+  assert.match(html, /Clown · Hall/); assert.match(html, /Följer standarden/); assert.match(html, /Läser scenen/);
   assert.match(html, /<button[^>]*disabled=""[^>]*>Spara</);
 });
 
@@ -110,12 +111,26 @@ test('Detaljer: scenen erbjuder det filmbanken har plats för, och valet lägger
   const lane = { id: 'scen', layers: { dealer: { default: 'orbit', allowed: ['orbit'] } }, composition: { tableFront: false } };
   const project = { dealers: [], layerAssets: [asset, { id: 'x', role: 'table', label: 'Bord' }], lanes: [lane] };
   const [detail] = sceneDetails(project, lane);
+  assert.deepEqual(sceneDetails(project, lane).map(row => row.kind), ['sko'], 'standarden har ingen markerbricka (Jakob 7 nov 2026)');
   assert.deepEqual([detail.kind, detail.label, detail.assetId, detail.assets], ['sko', 'Sko', '', [{ id: asset.id, name: 'Sko' }]]);
   const chosen = withDetail(lane, detail, asset.id);
   assert.deepEqual(chosen.composition.details, [{ kind: 'sko', assetId: asset.id, ...detail.place }]);
   assert.equal(sceneDetails(project, chosen)[0].assetId, asset.id);
   assert.equal(Object.hasOwn(withDetail(chosen, detail, '').composition, 'details'), false, 'Ingen tar bort den');
   assert.deepEqual(sceneDetails(project, { ...lane, composition: undefined }), [], 'en scen utan placering har ingen plats för detaljen');
+});
+
+test('Markerbrickan ingår inte i standarden, men en scen som redan har en kan behålla, flytta eller ta bort den', () => {
+  const shoe = { id: '22222222-2222-4222-8222-222222222222', role: 'detail', label: 'Sko' }, tray = { ...shoe, id: '33333333-3333-4333-8333-333333333333', label: 'Markerbricka' };
+  const lane = { id: 'scen', layers: { dealer: { default: 'orbit', allowed: ['orbit'] } },
+    composition: { tableFront: false, details: [{ kind: 'bricka', assetId: tray.id, x: .08, y: .36, width: .83 }] } };
+  const project = { dealers: [], layerAssets: [shoe, tray], lanes: [lane] };
+  const rows = sceneDetails(project, lane);
+  assert.deepEqual(rows.map(row => [row.kind, row.label, row.assetId]), [['bricka', 'Markerbricka', tray.id], ['sko', 'Sko', '']], 'i ritordning');
+  assert.deepEqual(rows[0].place, { x: .08, y: .36, width: .83 }); assert.deepEqual(rows[0].standard, rows[0].place, 'scenens egen plats');
+  const without = withDetail(lane, rows[0], '');
+  assert.equal(Object.hasOwn(without.composition, 'details'), false, 'Ingen tar bort brickan');
+  assert.deepEqual(sceneDetails(project, without).map(row => row.kind), ['sko'], 'och den erbjuds inte igen');
 });
 
 test('Detaljens plats går att justera i scenen (en ny sko utan kodändring), och ett nytt materialval behåller den', () => {
@@ -132,4 +147,22 @@ test('Detaljens plats går att justera i scenen (en ny sko utan kodändring), oc
   assert.deepEqual(withDetail(moved, now, other.id).composition.details[0], { kind: 'sko', assetId: other.id, x: .705, y: -.032, width: .4 }, 'ny bild, samma plats');
   for (const [field, value] of [['width', 0], ['width', NaN], ['x', 250], ['z', 1]]) assert.equal(withDetailPlace(moved, 'sko', field, value), moved, `${field} ${value}`);
   assert.equal(withDetailPlace(lane, 'sko', 'x', 10), lane, 'utan vald detalj ändras inget');
+});
+
+test('Återställ alla scener till standarden: standardbordet på sin plats, ett annat bord byts, en scen utan uppmätt standard lämnas', () => {
+  const { project, lane } = seed();
+  const moved = structuredClone(lane); moved.composition.desktop.table.y += .02;
+  const custom = { ...structuredClone(lane), id: 'egen', label: 'Egen' }; custom.layers.table = { enabled: true, default: OWN, allowed: [OWN] };
+  const value = { ...project, lanes: [...project.lanes.filter(row => row.id !== lane.id), moved, custom] };
+  assert.deepEqual(sceneStandardQuery(custom), { dealerId: 'clown', tableId: OWN });
+  const standard = tableStandardFor({ dealerId: 'clown', project: value, manifests, tableId: OLIVE });
+  const { project: next, done, failed } = withScenesReset(value, [{ id: lane.id, name: 'Hall' }, { id: 'egen', name: 'Egen' }, { id: 'borta', name: 'Borta' }],
+    { [lane.id]: standard, egen: tableStandardFor({ dealerId: 'clown', project: value, manifests, tableId: OWN }), borta: standard });
+  assert.deepEqual([done, failed], [['Hall', 'Egen'], ['Borta']]);
+  const read = id => next.lanes.find(row => row.id === id);
+  assert.deepEqual(standardFourGaps(read(lane.id), next, manifests), [], 'platsen är standardens igen');
+  assert.equal(read('egen').layers.table.default, OLIVE, 'ett bord utanför standarden byts mot standardbordet');
+  assert.deepEqual(standardFourGaps(read('egen'), next, manifests), []);
+  assert.doesNotThrow(() => validateProject(next));
+  assert.deepEqual(withScenesReset(value, [{ id: lane.id, name: 'Hall' }], { [lane.id]: null }).failed, ['Hall'], 'utan läst standard ändras inget');
 });

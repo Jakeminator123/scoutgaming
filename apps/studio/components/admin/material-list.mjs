@@ -1,6 +1,7 @@
 // Material i nya Admin: filtren och korten. Uppmätt material sparas per dealer, äldre ligger i biblioteket.
+import { backgroundFollowsStandard, tableFollowsStandard } from '../../../../packages/presentation/contracts/appearance-options.mjs';
 import { v3Materials } from '../../client/admin/lib/scenes/v3-environments.mjs';
-import { backgroundSizeGap, byName, displayName, isImage, layerAssetImage, studioPath } from './admin-list-view.mjs';
+import { byName, displayName, isImage, layerAssetImage, SMALL_BACKGROUND, studioPath } from './admin-list-view.mjs';
 import { ADMIN_BASE } from './admin-menu.mjs';
 
 export const materialFilters = Object.freeze([
@@ -33,6 +34,19 @@ function measuredImage(row) {
 /** Materialets namn utan den tekniska märkningen sist i namnet, som "(V3, förlustfri WebP)". */
 export const materialName = label => displayName(String(label ?? '').replace(/\s*\([^)]*\)\s*$/, ''), 'Namnlöst material');
 
+/**
+ * Standarden för en bakgrund (bild i minst 1920 × 1080: 16:9, 4:3-ramen eller ett panorama, samma regel som scenens märke
+ * och spelarens val, appearance-options.mjs) eller ett bord (djupt brett, 2048 × 928); null för stol och detalj, som
+ * standarden inte mäter. En för liten bakgrund får samma etikett som i scenens och Sätt vid bords bakgrundsval.
+ */
+export function materialStandard(row) {
+  const check = { background: backgroundFollowsStandard, table: tableFollowsStandard }[row?.role];
+  if (!check) return null;
+  if (check(row)) return { label: 'Följer standarden', tone: 'ok' };
+  if (!isImage(row)) return { label: 'Avviker: video', tone: 'warn' };
+  return { label: row.role === 'background' ? SMALL_BACKGROUND : 'Avviker: storleken', tone: 'warn' };
+}
+
 /** Rörelseklippen hör till en bakgrund genom scenens rörelse (lane.backgroundExperience): bakgrundens id → klippens id. */
 function motionClips(lanes) {
   const byBackground = new Map();
@@ -48,16 +62,18 @@ function motionClips(lanes) {
 /**
  * Korten och filmerna utan scen. Ett rörelseklipp är inget eget kort: det räknas på sin bakgrund. En film som en scen har
  * som bakgrund är ett kort, och en film som ingen scen använder hamnar i `loose`. Stolar finns bara som uppmätt material.
- * En bakgrundsbild mindre än spelbilden får etiketten `gap` (admin-list-view.mjs) i stället för att gömmas.
+ * En bakgrundsbild mindre än spelbilden göms inte: kortets märke (`standard`) säger att den är för liten.
  */
 export function materialRows({ filter, states, assets, lanes = [] }) {
   const motion = motionClips(lanes), attached = new Set([...motion.values()].flatMap(clips => [...clips]));
   const chosen = new Set(lanes.flatMap(lane => [lane.layers.background.default, ...lane.layers.background.allowed]));
   // remove är filens identitet som Ta bort skickar till serverns kontroll (client/admin/lib/deletion.mjs).
-  const card = row => ({ key: row.id, name: materialName(row.label), dealer: null, measured: false, image: isImage(row) ? layerAssetImage(row.id) : null, role: row.role,
-    motion: motion.get(row.id)?.size ?? 0, gap: backgroundSizeGap(row), remove: { id: row.id, pathname: row.pathname, sha256: row.sha256, size: row.size } });
+  // Biblioteket är V2 (Admins material), det uppmätta V3 (dealerns sida).
+  const card = row => ({ key: row.id, name: materialName(row.label), dealer: null, measured: false, version: 'v2', standard: materialStandard(row),
+    image: isImage(row) ? layerAssetImage(row.id) : null, role: row.role,
+    motion: motion.get(row.id)?.size ?? 0, remove: { id: row.id, pathname: row.pathname, sha256: row.sha256, size: row.size } });
   const measured = v3Materials(states, filter.role).map(row => ({ key: `${row.dealerId}:${row.id}`, name: materialName(row.label), dealer: row.dealerLabel,
-    measured: true, image: measuredImage(row), motion: 0 })).sort(byName);
+    measured: true, version: 'v3', standard: materialStandard(row), image: measuredImage(row), motion: 0 })).sort(byName);
   const own = assets.filter(row => row.role === filter.role && !attached.has(row.id)), film = row => !isImage(row) && !chosen.has(row.id);
   return { rows: [...measured, ...own.filter(row => !film(row)).map(card).sort(byName)], loose: own.filter(film).map(card).sort(byName) };
 }

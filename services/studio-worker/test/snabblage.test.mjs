@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { STUDIO_JOB_KINDS, SNABBLAGE_STEPS, StudioJobError, validateStudioJobRequest } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
 import { STEG } from '../pipelines/snabblage/lib/planera.mjs';
 import { REQUIREMENTS, createSnabblageKind, defaultRoots } from '../kinds/snabblage.mjs';
@@ -190,6 +191,56 @@ test('omgor redoes named clips of an existing dealer: only omgor takes klipp, th
   assert.deepEqual(rows.map(r => [r.klipp, r.ovre, r.forvantat]), [['grundloop', 200, 200], ['pos5', 58, 56], ['pos6', 58, 56]]);
 });
 
+// Hela blocket (Empa 2026-11-07): block:block_01 … block:block_05 i kontraktet, i workern och på /skapa/snabb (facken under
+// Giv och kort), till blockets pris (kostnad.mjs BLOCK); samma pris och namn på sidan som i workern.
+test('omgor takes a whole block (block:block_03) in the contract, the worker and the page, at the block price', async () => {
+  const { OMGOR_KLIPP, omgorKostnad } = await import('../pipelines/snabblage/lib/dealer.mjs');
+  const { BLOCK } = await import('../pipelines/snabblage/lib/kostnad.mjs');
+  const sida = await import('../../../packages/studio-registry/server/snabb-omgor.mjs');
+  const payload = { namn: 'empa', steg: 'omgor', send: true, klipp: ['block:block_03'] };
+  assert.deepEqual(validateStudioJobRequest({ kind: 'snabblage', payload }).payload, { ...payload, val: {}, tvinga: [] });
+  for (const klipp of [['block:block_06'], ['block:03'], ['block_03'], ['block:block_03', 'block:block_03']]) {
+    assert.throws(() => validateStudioJobRequest({ kind: 'snabblage', payload: { ...payload, klipp } }), code('studio_job_invalid'), JSON.stringify(klipp));
+  }
+  for (const nr of [1, 2, 3, 4, 5]) {
+    const k = `block:block_0${nr}`, b = BLOCK.find(x => x.block === `block_0${nr}`);
+    assert.ok(OMGOR_KLIPP.test(k) && sida.OMGOR_KLIPP.test(k), k);
+    assert.deepEqual(omgorKostnad({ klipp: [k], kandidater: 2 }).map(r => [r.modell, r.ovre, r.forvantat]), [['aleph2', b.ovre, b.forvantat]], k);
+    assert.deepEqual([sida.omgorKostnad([k]).hogst, sida.omgorKostnad([k]).forvantat], [b.ovre, b.forvantat], `sidans pris för ${k}`);
+    assert.deepEqual(sida.OMGOR_FACK.filter(row => row.klipp === k).map(row => row.grupp), ['giv'], k);
+  }
+  assert.equal(sida.omgorRubrik('block:block_03'), 'Hela blocket 3: giv till plats 5–6');
+  assert.equal(sida.omgorRubrik('block:block_05'), 'Hela blocket 5: dolt kort och vändning');
+  assert.deepEqual(sida.omgorKlipp(['block:block_03']), ['block:block_03']);
+  assert.equal(sida.omgorKlipp(['block:block_09']), null);
+  // Empa: hela block_03 högst 215 credits, förväntat 196 (som block_03 kostade i dealersteget).
+  assert.deepEqual(sida.omgorKostnad(['block:block_03']).rader.map(r => [r.rubrik, r.hogst, r.forvantat]), [['Hela blocket 3: giv till plats 5–6', 215, 196]]);
+  // En tabell: workerns BLOCK är den delade SNABB_BLOCK (pris), och omgörningens klipp är en definition.
+  assert.deepEqual(BLOCK, sida.SNABB_BLOCK.map(({ block, ovre, forvantat }) => ({ block, ovre, forvantat })));
+  assert.equal(OMGOR_KLIPP, sida.OMGOR_KLIPP);
+  // Ett helt block och ett av dess egna klipp nekas redan i kontraktet (och på sidan), inte först vid planeringen.
+  for (const klipp of [['block:block_03', 'pos5'], ['pos6-v', 'block:block_03'], ['block:block_05', 'flip'], ['block:block_01', 'vila_till_redo']]) {
+    assert.equal(sida.omgorKlipp(klipp), null, JSON.stringify(klipp));
+    assert.ok(sida.omgorBlockKrock(klipp).length, JSON.stringify(klipp));
+    assert.throws(() => validateStudioJobRequest({ kind: 'snabblage', payload: { ...payload, klipp } }), code('studio_job_invalid'), JSON.stringify(klipp));
+  }
+  // Ett block med ett klipp ur ett annat block går ihop.
+  assert.deepEqual(validateStudioJobRequest({ kind: 'snabblage', payload: { ...payload, klipp: ['block:block_03', 'pos7', 'grundloop'] } }).payload.klipp, ['block:block_03', 'pos7', 'grundloop']);
+  assert.deepEqual(sida.omgorBlockKrock(['block:block_03', 'pos7']), []);
+  // Varje omgörbart blockklipp hör till precis ett block, och tabellen täcker alla.
+  const blockklipp = ['pos1', 'pos2', 'pos3', 'pos4', 'pos5', 'pos6', 'pos7', 'posdealer'].flatMap(p => ['', '-i', '-v', '-iv'].map(s => `${p}${s}`)).concat(['hole', 'hole-i', 'flip', 'vila_till_redo', 'redo_till_vila']);
+  assert.deepEqual(sida.SNABB_BLOCK.flatMap(b => b.klipp).sort(), blockklipp.sort());
+});
+
+// Bordsstandarden är ett bord (Samling 7): steget bord har en rad, utan alternativ, ur registret.
+test('the table step offers the one table standard of the film bank, without alternatives', async () => {
+  const { standardbord } = await import('../pipelines/snabblage/lib/bord.mjs');
+  const rader = await standardbord({ roots: { repo: fileURLToPath(new URL('../../../', import.meta.url)) } });
+  assert.equal(rader.length, 1);
+  assert.deepEqual(Object.keys(rader[0]).sort(), ['label', 'sha256']);
+  assert.match(rader[0].sha256, /^[a-f0-9]{64}$/);
+});
+
 test('the dealer plan makes the grundloop like the gestures, plans up to six reference images for the gate, and the dealer step costs 2 770 at most with till and från bord and the speaking body', async () => {
   const { planera, normaliseraIndata } = await import('../pipelines/snabblage/lib/planera.mjs');
   const plan = planera(normaliseraIndata({ namn: 'arga-clownen', ...indata, foto: 'foto.jpg' }));
@@ -205,4 +256,49 @@ test('the dealer plan makes the grundloop like the gestures, plans up to six ref
   const tal = dealer.jobb.filter(j => j.id.startsWith('dealer-talkropp-'));
   assert.deepEqual(tal.map(j => [j.id, j.modell, j.endpoint, j.ovre]), [['dealer-talkropp-a', 'wan3 (auto_1080p)', '/v1/image_to_video', 200], ['dealer-talkropp-b', 'wan3 (auto_1080p)', '/v1/image_to_video', 200]]);
   assert.deepEqual([dealer.ovre, dealer.forvantat], [2770, 2642]);
+});
+
+// Ledarens beslut 2026-11-07: standardvilan (grundloopen) levereras aldrig underkänd; en vilovariant som ingen kandidat
+// klarar levereras som underkänd kandidat (use manual, spelas inte av sig själv), och gesten inte alls.
+test('a candidate that fails the requirements: the grundloop is never delivered, a variant is delivered as a manual candidate, the gesture is left out', async () => {
+  const { valjBeteende, beteendeFel, beteendeGodkand, grundloopFel, grundloopSvar, vilaVariantRad } = await import('../pipelines/snabblage/lib/dealer.mjs');
+  const kk = godkand => ({ godkand, fel: godkand ? [] : ['bakgrunden är inte grön: 40 % av kantremsorna i ruta 3'] });
+  const rad = (kandidat, o = {}) => ({ kandidat, status: 'done', iouForsta: 0.96, iouSista: 0.97, golvMaxPct: 0.1, regionLuma: 1, klippkontroll: kk(true), ...o });
+  // En godkänd vinner (mest rörelse bland de godkända), också över en underkänd med mer rörelse.
+  const v = valjBeteende('blinkar', [rad('a', { regionLuma: 9, iouSista: 0.9 }), rad('b', { regionLuma: 2 }), rad('c', { regionLuma: 3 })]);
+  assert.deepEqual([v.vald.kandidat, v.godkand, v.leverans], ['c', true, 'godkand']);
+  // Ingen klarar kraven: en vilovariant levereras som kandidat; klippkontrollens godkända går före mer rörelse.
+  const under = [rad('a', { regionLuma: 9, klippkontroll: kk(false) }), rad('b', { regionLuma: 2, iouForsta: 0.91 })];
+  assert.equal(under.some(beteendeGodkand), false);
+  const k = valjBeteende('kliar-huvud', under);
+  assert.deepEqual([k.vald.kandidat, k.godkand, k.leverans], ['b', false, 'kandidat']);
+  assert.deepEqual(beteendeFel(under[1]), ['IoU 0.91/0.97 mot VILA (minst 0,94)']);
+  assert.match(beteendeFel(under[0]).join(', '), /^klippkontrollen: bakgrunden är inte grön/);
+  // Gesten: talfacken spelar den, så den levereras aldrig underkänd.
+  assert.deepEqual(valjBeteende('gest', under), { vald: null, godkand: false, leverans: null });
+  assert.equal(valjBeteende('gest', [rad('a'), ...under]).leverans, 'godkand');
+  // Inga klara kandidater (avvisade eller misslyckade): inget levereras.
+  assert.equal(valjBeteende('blinkar', [{ kandidat: 'a', status: 'rejected', svar: 'HTTP 400' }]).vald, null);
+  // vila.json: en kandidat får use manual och ingen automatik (importen binder den som manuell variant), högst 80 tecken.
+  for (const typ of ['blinkar', 'kliar-huvud', 'blick', 'nickar', 'ler', 'ror-handerna']) {
+    const auto = vilaVariantRad(typ, `kalle_vila_${typ}_01.mp4`), kand = vilaVariantRad(typ, `kalle_vila_${typ}_01.mp4`, { kandidat: true });
+    assert.equal(auto.use, 'automatic'); assert.ok(auto.automatic.averageEveryMs > 0);
+    assert.deepEqual(Object.keys(kand).sort(), ['description', 'file', 'use']); assert.equal(kand.use, 'manual');
+    assert.match(kand.description, /underkänd kandidat/); assert.ok(kand.description.length <= 80, kand.description);
+  }
+  // Grundloopen: journalraden säger varför varje kandidat underkändes och att den görs om med omgor.
+  const gl = (kandidat, o = {}) => ({ kandidat, status: 'done', iouForsta: 0.97, iouSista: 0.97, golvMaxPct: 0.1, handSiluettPct: 0.2, handLumaMaxPct: 0.5,
+    inramning: { rest: 0, vandring: 1, rutor: [{ bordskant: 737 }] }, klippkontroll: kk(true), ...o });
+  assert.deepEqual(grundloopFel(gl('a')), []);
+  assert.deepEqual(grundloopFel(gl('a', { handSiluettPct: 2.4 })), ['händerna rör sig (siluett 2.4 %, luma 0.5 %)']);
+  assert.deepEqual(grundloopFel(gl('b', { inramning: { rest: null, vandring: 0, rutor: [{ bordskant: null }] } })), ['relingen går inte att mäta']);
+  const svar = grundloopSvar([gl('a', { golvMaxPct: 0.8 }), gl('b', { inramning: { rest: 2, vandring: 7, rutor: [{ bordskant: 737 }] } }), { kandidat: 'c', status: 'failed', svar: 'Runway: failed' }]);
+  assert.match(svar, /^grundloop: ingen kandidat klarar kraven \(a: golv 0\.8 % \(högst 0,5\); b: relingen vandrar 7 px \(högst 4\); c: Runway: failed\); standardvilan levereras aldrig underkänd\. Gör om den med steget omgor \(klipp grundloop\)/);
+});
+
+test('the chain cap without a photo is 2 786 (two portrait images at 8) and 2 770 with one', async () => {
+  const { planera, normaliseraIndata } = await import('../pipelines/snabblage/lib/planera.mjs');
+  const kedja = foto => planera(normaliseraIndata({ namn: 'kalle', ...indata, ...(foto ? { foto } : {}) })).steg.filter(s => ['portratt', 'dealer'].includes(s.id)).reduce((sum, s) => sum + s.ovre, 0);
+  assert.equal(kedja('foto.jpg'), 2770);
+  assert.equal(kedja(null), 2786);
 });

@@ -20,3 +20,5 @@ export function withDetailPlace(draft: StudioLane, kind: string, field: 'x' | 'y
 export function sceneChanged(saved: StudioLane, draft: StudioLane): boolean;
 export function withScene(project: StudioProject, lane: StudioLane): StudioProject;
 export function sceneTablesInUse(catalog: Catalog | null | undefined, laneId: string): { id: string; name: string; company: string; href: string }[];
+export function sceneStandardQuery(lane: StudioLane): { dealerId: string; tableId: string };
+export function withScenesReset(project: StudioProject, scenes: readonly { id: string; name: string }[], standards: Record<string, unknown>): { project: StudioProject; done: string[]; failed: string[] };

@@ -1,9 +1,47 @@
 import { MOVING_SPEECH_LIMITS } from './moving-speech-limits.mjs';
-import { verifyMovingWorkerRelease } from './moving-speech-transport.mjs';
+import { verifyMovingWorkerRelease, movingWorkerVersionMatches } from './moving-speech-transport.mjs';
+import { MOVING_DRIFT_OBSERVATION_MAX_AGE_MS } from '../../../../packages/presentation/contracts/moving-drift/moving-drift.mjs';
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 const fail = code => {throw Object.assign(Error(code),{code});};
+const isRecord = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 
-/** Provider worker records are pods. `desiredStatus` RUNNING is the only state
+/** Management (control-plane) API. `v2` is https://api.runpod.io/v2; `v1`
+ * (https://rest.runpod.io/v1, retired by RunPod on 15 November 2026) is kept
+ * only as a fallback behind CROUPIER_MOVING_SPEECH_RUNPOD_API=v1. Serverless
+ * /run, /status, /cancel and /health on api.runpod.ai/v2 are the same for both. */
+export const MOVING_RUNPOD_CONTROL_APIS = Object.freeze(['v2','v1']);
+/** RunPod counts management requests per user (API key), shared by every
+ * process using that key. Read on 7 November 2026: v1 "minute";q=90,
+ * "hour";q=1800 (30 a minute sustained); v2 "minute";q=180, "hour";q=7200
+ * (120 a minute sustained). This hard ceiling covers every endpoint of one
+ * process together; a read beyond it fails without a request. v2 uses a third
+ * of its minute quota and half its sustained hour quota; v1 stays at 20. */
+export const MOVING_RUNPOD_CONTROL_BUDGET_PER_MINUTE = Object.freeze({v2:60,v1:20});
+/** Share of the ceiling planned for scheduled drift observations (8 v2
+ * profiles every 12 s = 40 a minute). Every other read (admission, submit,
+ * send, on-demand observation) is a demand read and may use only the rest of
+ * the ceiling, so demand can never starve the schedule. */
+export const MOVING_RUNPOD_OBSERVATION_BUDGET_PER_MINUTE = Object.freeze({v2:40,v1:12});
+/** A shared release receipt is reused at most this long. It stays 5 s inside
+ * the 15 s drift/capacity freshness contract so a reused receipt is still
+ * fresh when the journal re-verifies the admission proof. */
+export const MOVING_RUNPOD_RECEIPT_MAX_AGE_MS = Math.min(10000, MOVING_DRIFT_OBSERVATION_MAX_AGE_MS - 5000);
+/** The drift observer pairs the receipt with a live health read, so it reuses
+ * only a receipt this young (a recent admission's or send's read); otherwise
+ * provider worker lists and health counters would drift further apart. */
+export const MOVING_RUNPOD_OBSERVER_RECEIPT_MAX_AGE_MS = 5000;
+/** v2 endpoint configuration is reused while GET .../workers reports the same
+ * endpoint configuration version (every configuration change is a new
+ * version/release), and never longer than this. */
+export const MOVING_RUNPOD_CONFIG_MAX_AGE_MS = 300000;
+/** Management GETs per drift observation in steady state: v2 reads workers
+ * (configuration is version-bound and cached); v1 reads endpoint + template. */
+export const MOVING_RUNPOD_READS_PER_OBSERVATION = Object.freeze({v2:1,v1:2});
+// Back off before a 429 once any window has this many requests left or fewer.
+const RATE_LIMIT_RESERVE = 2;
+const MAX_WAIT_MS = 86400000;
+
+/** v1 provider worker records are pods. `desiredStatus` RUNNING is the only state
  * that occupies a billed GPU (cold start, processing or idle-timeout wait).
  * EXITED is a scaled-down slot the provider keeps listed while it caches or
  * pulls the image; it costs nothing and is replaced when outdated. TERMINATED
@@ -15,23 +53,37 @@ export function classifyMovingWorkerRecord(record) {
   if (status === undefined) return 'unknown';
   return typeof status === 'string' && Object.hasOwn(MOVING_WORKER_STATES, status.toUpperCase()) ? MOVING_WORKER_STATES[status.toUpperCase()] : 'unknown';
 }
+/** v2 GET /v2/serverless/{id}/workers. RUNNING and INITIALIZING occupy a
+ * started (billed) worker. IDLE is a cached slot polling for jobs: it is not
+ * billed and matches health `idle` (read live on 7 November 2026: a fresh
+ * endpoint listed one IDLE worker while health reported idle=1, running=0),
+ * so it is treated like v1's EXITED slot. THROTTLED, UNHEALTHY and anything
+ * unrecognised are uncertain and occupy, so they can only refuse admission. */
+export const MOVING_V2_WORKER_STATES = Object.freeze({RUNNING:'active',INITIALIZING:'active',IDLE:'scaled-down'});
+export function classifyMovingV2Worker(record) {
+  const status = record?.status;
+  return typeof status === 'string' && Object.hasOwn(MOVING_V2_WORKER_STATES, status) ? MOVING_V2_WORKER_STATES[status] : 'unknown';
+}
 const occupiesGpu = state => state === 'active' || state === 'unknown';
 // The provider pre-provisions at most this many cached slots beyond the
 // configured maximum; more scaled-down records mean we no longer understand
 // the endpoint and must not treat the read as capacity evidence.
 export const MOVING_SCALED_DOWN_SLOT_ALLOWANCE = 2;
 
+const v1Row = record => ({state:classifyMovingWorkerRecord(record), image:record?.image ?? record?.imageName, version:record?.slsVersion});
 /** Pure: records already bound to the owned endpoint/template by the caller.
  * Returns receipt rows plus counts; throws on uncertain or exceeded capacity.
  * Stale image/version on a RUNNING record fails (a paid worker we do not own
  * the release of); on a scaled-down record it is reported, not fatal, because
  * the provider replaces outdated cached slots itself and bills nothing. */
-export function summarizeMovingWorkerRecords(records, {expectedImage, endpointVersion, workersMax}) {
+export function summarizeMovingWorkerRecords(records, {expectedImage, endpointVersion, workersMax, read = v1Row}) {
   if (!Array.isArray(records) || !Number.isSafeInteger(workersMax) || workersMax < 0) fail('moving_runpod_workers_unknown');
   const workers = records.map(record => {
-    const state = classifyMovingWorkerRecord(record);
-    const image = record?.image ?? record?.imageName, version = record?.slsVersion;
-    const isStale = image !== expectedImage || version !== endpointVersion;
+    const {state,image,version} = read(record);
+    // A known version must match; v2 may report either version as null
+    // ("unknown"), and then only the provider's own isStale=false proves it.
+    const isStale = image !== expectedImage || record?.isStale === true
+      || !movingWorkerVersionMatches(version, endpointVersion, record?.isStale);
     return {image,version,isStale,state};
   });
   const active = workers.filter(worker => occupiesGpu(worker.state)).length;
@@ -66,11 +118,262 @@ export function summarizeMovingWorkerHealth(health) {
       jobs:{...Object.fromEntries(HEALTH_JOB_KEYS.map(key => [key, jobs[key]]))}}};
 }
 
+
+/** RateLimit / RateLimit-Policy are IETF structured lists such as
+ * `"minute";q=60;w=60, "hour";q=3000;w=3600`. Only window names and integers
+ * are kept, so a logged event never carries a URL, key or provider text. */
+function rateLimitList(value) {
+  if (typeof value !== 'string' || value.length > 512) return [];
+  const entries = [];
+  for (const item of value.split(',').slice(0, 8)) {
+    const [name, ...params] = item.trim().split(';');
+    const window = name?.trim().replace(/^"(.*)"$/, '$1');
+    if (!/^[a-z]{1,16}$/.test(window ?? '')) continue;
+    const entry = {window};
+    for (const param of params) {
+      const [key, number] = param.trim().split('=');
+      if (/^[a-z]$/.test(key ?? '') && /^\d{1,9}$/.test(number ?? '')) entry[key] = Number(number);
+    }
+    entries.push(entry);
+  }
+  return entries;
+}
+const header = (response, name) => {try {return response?.headers?.get?.(name) ?? null;} catch {return null;}};
+export function parseRunPodRateLimitPolicy(value) {
+  return rateLimitList(value).map(({window,q,w}) => ({window,quota:q ?? null,windowSeconds:w ?? null}));
+}
+export function parseRunPodRateLimit(value) {
+  return rateLimitList(value).filter(entry => Number.isSafeInteger(entry.r) && Number.isSafeInteger(entry.t))
+    .map(({window,r,t}) => ({window,remaining:r,resetSeconds:t}));
+}
+export function parseRunPodRetryAfterMs(value, nowMs = Date.now()) {
+  if (typeof value !== 'string' || value.length > 64) return null;
+  const text = value.trim();
+  if (/^\d{1,6}$/.test(text)) return Math.min(MAX_WAIT_MS, Number(text) * 1000);
+  const date = /[A-Za-z]/.test(text) ? Date.parse(text) : NaN;
+  return Number.isFinite(date) ? Math.min(MAX_WAIT_MS, Math.max(0, date - nowMs)) : null;
+}
+async function boundedText(response, limit) {
+  const raw = await response.text();
+  if (raw.length > limit) fail('moving_runpod_response_invalid');
+  return raw;
+}
+
+/** One rate-limit-aware management client per API key and process, shared by
+ * every moving endpoint (RunPod's quota is per user, not per endpoint). It owns
+ * the request ceiling, the 429/Retry-After block and, per endpoint, the shared
+ * release receipt. Reads only; it never creates, edits or retries a paid job.
+ * A 429 or a nearly empty window never loops: every read fails without a
+ * request until the provider's Retry-After (or RateLimit reset) plus jitter. */
+export function createMovingRunPodControlPlane({apiKey, api = 'v2', fetchImpl = fetch, now = Date.now, random = Math.random,
+  budgetPerMinute, observationBudgetPerMinute, log = event => console.warn(JSON.stringify(event))} = {}) {
+  budgetPerMinute ??= MOVING_RUNPOD_CONTROL_BUDGET_PER_MINUTE[api];
+  observationBudgetPerMinute ??= Math.min(budgetPerMinute, MOVING_RUNPOD_OBSERVATION_BUDGET_PER_MINUTE[api] ?? 0);
+  if (typeof apiKey !== 'string' || !apiKey || /\s/.test(apiKey) || !MOVING_RUNPOD_CONTROL_APIS.includes(api)
+    || typeof fetchImpl !== 'function' || typeof now !== 'function' || typeof random !== 'function' || typeof log !== 'function'
+    || !Number.isSafeInteger(budgetPerMinute) || budgetPerMinute < 1 || budgetPerMinute > 180
+    || !Number.isSafeInteger(observationBudgetPerMinute) || observationBudgetPerMinute < 0
+    || observationBudgetPerMinute > budgetPerMinute) fail('moving_runpod_configuration');
+  // The answer to the newest request defines the block: a later answer may
+  // shorten it after recovery; an older, slower answer may only extend it.
+  let blockedUntilMs = 0, blockSourceAtMs = -Infinity, overBudget = false;
+  const sent = [], endpoints = new Map();
+  const report = event => {try {log(Object.freeze(event));} catch { /* Diagnostics never change a read. */ }};
+  const block = (startedAt, waitMs, event) => {
+    const until = waitMs > 0 ? now() + waitMs + Math.floor(Math.max(0, Math.min(0.999, random())) * 1000) : 0;
+    const extends_ = until > blockedUntilMs;
+    if (startedAt >= blockSourceAtMs) {blockedUntilMs = until; blockSourceAtMs = startedAt;}
+    else if (extends_) blockedUntilMs = until;
+    if (extends_ && event) report({...event, retryAfterMs:waitMs});
+  };
+  const budgetRefusal = (resource, limit, oldest, startedAt, demand) => {
+    // Our own ceiling: refuse this read only (the window frees as reads age);
+    // report once per exhausted stretch, without blocking provider signals.
+    if (!overBudget) report({event:'moving_runpod_rate_budget',resource,demand,budgetPerMinute:limit,
+      retryAfterMs:Math.max(0, oldest + 60000 - startedAt)});
+    overBudget = true;
+    throw Object.assign(Error('moving_runpod_unavailable'), {code:'moving_runpod_unavailable', rateBudget:true});
+  };
+  async function get(url, {signal, resource, priority = 'demand'}) {
+    const startedAt = now();
+    if (startedAt < blockedUntilMs) fail('moving_runpod_unavailable');
+    while (sent.length && startedAt - sent[0].at >= 60000) sent.shift();
+    const demand = priority !== 'scheduled', demandSent = sent.filter(entry => entry.demand);
+    if (sent.length >= budgetPerMinute) budgetRefusal(resource, budgetPerMinute, sent[0].at, startedAt, demand);
+    if (demand && demandSent.length >= budgetPerMinute - observationBudgetPerMinute) {
+      budgetRefusal(resource, budgetPerMinute - observationBudgetPerMinute, demandSent[0]?.at ?? startedAt, startedAt, demand);
+    }
+    overBudget = false;
+    sent.push({at:startedAt, demand});
+    const timeout = AbortSignal.timeout(15000);
+    const response = await fetchImpl(url, {method:'GET',redirect:'error',headers:{authorization:`Bearer ${apiKey}`},
+      signal:signal ? AbortSignal.any([signal, timeout]) : timeout});
+    const policy = parseRunPodRateLimitPolicy(header(response, 'ratelimit-policy'));
+    const remaining = parseRunPodRateLimit(header(response, 'ratelimit'));
+    if (response.status === 429) {
+      let window = null;
+      try {window = /exceeded for the ([a-z]{1,16}) window/.exec(await boundedText(response, 4096))?.[1] ?? null;} catch { /* no detail */ }
+      const reset = remaining.filter(entry => entry.remaining === 0).map(entry => entry.resetSeconds * 1000);
+      const waitMs = parseRunPodRetryAfterMs(header(response, 'retry-after'), now())
+        ?? (reset.length ? Math.min(MAX_WAIT_MS, Math.max(...reset)) : 60000);
+      block(startedAt, Math.max(1, waitMs), {event:'moving_runpod_rate_limited',status:429,resource,window,policy,remaining});
+      fail('moving_runpod_unavailable');
+    }
+    // Slow down before the provider refuses: the minute window when nearly
+    // empty, an hour/day window only when exhausted, each until its reset. An
+    // answer without such a window lifts an earlier block (recovery).
+    const low = remaining.filter(entry => entry.window === 'minute' ? entry.remaining <= RATE_LIMIT_RESERVE : entry.remaining === 0);
+    const longest = low.reduce((a, b) => !a || b.resetSeconds > a.resetSeconds ? b : a, null);
+    block(startedAt, longest ? Math.min(MAX_WAIT_MS, longest.resetSeconds * 1000) : 0,
+      longest && {event:'moving_runpod_rate_backoff',status:response.status,resource,window:longest.window,policy,remaining});
+    if (!response.ok) {await response.body?.cancel(); fail('moving_runpod_unavailable');}
+    const raw = await boundedText(response, 1024 * 1024);
+    try {return JSON.parse(raw);} catch {fail('moving_runpod_response_invalid');}
+  }
+
+  async function readV1({endpointId, expectedImage, signal, priority}) {
+    const value = await get(`https://rest.runpod.io/v1/endpoints/${endpointId}?includeTemplate=true&includeWorkers=true`,{signal,priority,resource:'endpoint'});
+    if (!isRecord(value) || value.id !== endpointId || value.workersMin !== 0 || value.workersMax !== 1
+      || !Number.isInteger(value.idleTimeout) || value.idleTimeout < 0 || value.idleTimeout*1000 > MOVING_SPEECH_LIMITS.providerIdleMs
+      || !Number.isInteger(value.executionTimeoutMs) || value.executionTimeoutMs < 1000 || value.executionTimeoutMs > 180000
+      || value.gpuCount !== 1 || Object.hasOwn(value,'workers') && !Array.isArray(value.workers)) fail('moving_runpod_limits_changed');
+    if (!Number.isSafeInteger(value.version) || value.version < 0) fail('moving_runpod_workers_unknown');
+    let records=value.workers,workersCorroboration;
+    if (!Object.hasOwn(value,'workers')) {
+      // A filter alone does not prove ownership. Bind each returned live pod
+      // to this endpoint/template, then retain the full release verification.
+      const pods=await get(`https://rest.runpod.io/v1/pods?endpointId=${endpointId}&includeWorkers=true`,{signal,priority,resource:'pods'});
+      if (!Array.isArray(pods)) fail('moving_runpod_workers_unknown');
+      for (const pod of pods) {
+        if (!isRecord(pod) || typeof pod.id !== 'string' || !ID.test(pod.id)
+          || pod.endpointId !== endpointId || pod.templateId !== value.templateId) fail('moving_runpod_workers_unknown');
+        const imageFields=['image','imageName'].filter(key=>Object.hasOwn(pod,key));
+        if (!imageFields.length || !Number.isSafeInteger(pod.slsVersion) || pod.slsVersion < 0) fail('moving_worker_release_mismatch');
+        // A paid (or uncertain) worker must run exactly our release.
+        if (occupiesGpu(classifyMovingWorkerRecord(pod))
+          && (imageFields.some(key=>pod[key] !== expectedImage) || pod.slsVersion !== value.version)) fail('moving_worker_release_mismatch');
+      }
+      records=pods;
+      workersCorroboration={source:'owned-endpoint-pods',endpointId,observedAtMs:now(),count:pods.length};
+    }
+    const summary=summarizeMovingWorkerRecords(records,{expectedImage,endpointVersion:value.version,workersMax:value.workersMax});
+    if (!ID.test(value.templateId ?? '')) fail('moving_runpod_template_unverified');
+    const template=await get(`https://rest.runpod.io/v1/templates/${value.templateId}`,{signal,priority,resource:'template'});
+    if (template?.id !== value.templateId || template.imageName !== expectedImage) fail('moving_runpod_template_unverified');
+    // Embedded templates are partial. Full GET binds the image to the exact
+    // templateId; any presented embedded identity/image must still agree.
+    if (Object.hasOwn(value,'template')) {
+      const embedded=value.template;
+      if (!isRecord(embedded) || ['id','imageName'].some(key=>Object.hasOwn(embedded,key) && embedded[key] !== template[key])) fail('moving_runpod_template_unverified');
+    }
+    return {expectedImage,observedAtMs:now(),endpoint:{id:value.id,image:template.imageName},
+      capacity:{workersMin:value.workersMin,workersMax:value.workersMax,idleTimeout:value.idleTimeout,templateId:template.id,
+        activePods:records.map((record,index)=>({...summary.workers[index],id:record.id})).filter(record=>occupiesGpu(record.state))},
+      templateCorroboration:{source:'full-template',templateId:template.id,observedAtMs:now()},
+      workers:{endpointVersion:value.version,workersMax:value.workersMax,counts:summary.counts,workers:summary.workers},
+      ...(workersCorroboration ? {workersCorroboration} : {})};
+  }
+
+  /** v2 differs from v1: GET /v2/serverless/{id} returns the endpoint's own
+   * container configuration (templates are resolved at creation, so there is
+   * no templateId or template to corroborate) with `workers{min,max,idleTimeout}`,
+   * `timeout` (ms), `gpu.count` and `image`, but no configuration version. GET
+   * /v2/serverless/{id}/workers returns `{workers,summary,endpointVersion}` with
+   * per-worker `status`, `image`, `version` and `isStale` (versions may be
+   * null: "unknown"), including cached IDLE slots. The path binds every listed
+   * worker to this endpoint. Without a known version the configuration is read
+   * anew every time, because nothing else binds it to the workers list. */
+  async function readV2(entry, {endpointId, expectedImage, signal, priority}) {
+    const base = `https://api.runpod.io/v2/serverless/${endpointId}`;
+    const list = await get(`${base}/workers`, {signal, priority, resource:'workers'});
+    const listedAtMs = now();
+    if (!isRecord(list) || !Array.isArray(list.workers) || list.workers.length > 100 || list.endpointVersion !== null
+      && (!Number.isSafeInteger(list.endpointVersion) || list.endpointVersion < 0)) fail('moving_runpod_workers_unknown');
+    const endpointVersion = list.endpointVersion;
+    let config = entry.config;
+    if (!config || endpointVersion === null || config.endpointVersion !== endpointVersion || config.observedAtMs > listedAtMs
+      || listedAtMs - config.observedAtMs > MOVING_RUNPOD_CONFIG_MAX_AGE_MS) {
+      entry.config = null;
+      const value = await get(base, {signal, priority, resource:'endpoint'});
+      const workers = value?.workers;
+      if (!isRecord(value) || value.id !== endpointId || !isRecord(workers) || workers.min !== 0 || workers.max !== 1
+        || !Number.isInteger(workers.idleTimeout) || workers.idleTimeout < 0 || workers.idleTimeout*1000 > MOVING_SPEECH_LIMITS.providerIdleMs
+        || !Number.isInteger(value.timeout) || value.timeout < 1000 || value.timeout > 180000
+        || !isRecord(value.gpu) || value.gpu.count !== 1 || value.type !== undefined && value.type !== 'QUEUE') fail('moving_runpod_limits_changed');
+      if (value.image !== expectedImage) fail('moving_worker_release_mismatch');
+      config = Object.freeze({image:value.image,workersMin:workers.min,workersMax:workers.max,idleTimeout:workers.idleTimeout,
+        executionTimeoutMs:value.timeout,gpuCount:value.gpu.count,endpointVersion,observedAtMs:now()});
+      entry.config = config;
+    }
+    const ids = new Set();
+    for (const worker of list.workers) {
+      if (!isRecord(worker) || typeof worker.id !== 'string' || !ID.test(worker.id) || ids.has(worker.id)) fail('moving_runpod_workers_unknown');
+      ids.add(worker.id);
+    }
+    const summary = summarizeMovingWorkerRecords(list.workers, {expectedImage, endpointVersion, workersMax:config.workersMax,
+      read:record => ({state:classifyMovingV2Worker(record), image:record.image, version:record.version ?? null})});
+    // A paid (or uncertain) worker must run exactly our release.
+    if (summary.workers.some(worker => occupiesGpu(worker.state) && worker.isStale)) fail('moving_worker_release_mismatch');
+    return {expectedImage,observedAtMs:listedAtMs,endpoint:{id:endpointId,image:config.image},
+      capacity:{workersMin:config.workersMin,workersMax:config.workersMax,idleTimeout:config.idleTimeout,
+        executionTimeoutMs:config.executionTimeoutMs,gpuCount:config.gpuCount,
+        activePods:list.workers.map((record,index)=>({...summary.workers[index],id:record.id})).filter(record=>occupiesGpu(record.state))},
+      configCorroboration:{source:'endpoint-config',endpointId,endpointVersion:config.endpointVersion,observedAtMs:config.observedAtMs},
+      workers:{endpointVersion,workersMax:config.workersMax,counts:summary.counts,workers:summary.workers},
+      workersCorroboration:{source:'endpoint-workers',endpointId,observedAtMs:listedAtMs,count:list.workers.length}};
+  }
+
+  const usable = (receipt, maxAgeMs, requireWorkers) => {
+    const age = now() - receipt.observedAtMs;
+    return maxAgeMs > 0 && age >= 0 && age <= maxAgeMs && (!requireWorkers || receipt.capacity.activePods.length > 0);
+  };
+  /** priority 'scheduled' is the drift observer's own interval; everything
+   * else is a demand read and is limited to the ceiling minus that share. */
+  async function release({endpointId, expectedImage, signal, maxAgeMs = MOVING_RUNPOD_RECEIPT_MAX_AGE_MS, requireWorkers = false,
+    priority = 'demand'} = {}) {
+    if (!Number.isSafeInteger(maxAgeMs) || maxAgeMs < 0 || typeof requireWorkers !== 'boolean'
+      || !['demand','scheduled'].includes(priority)) fail('moving_runpod_configuration');
+    maxAgeMs = Math.min(maxAgeMs, MOVING_RUNPOD_RECEIPT_MAX_AGE_MS);
+    signal?.throwIfAborted();
+    const key = `${endpointId}\n${expectedImage}`;
+    let entry = endpoints.get(key);
+    if (!entry) endpoints.set(key, entry = {receipt:null, pending:null, config:null});
+    if (entry.receipt && usable(entry.receipt, maxAgeMs, requireWorkers)) return structuredClone(entry.receipt);
+    if (entry.pending) {
+      try {
+        const receipt = await entry.pending;
+        if (usable(receipt, maxAgeMs, requireWorkers)) return structuredClone(receipt);
+      } catch (error) {
+        // Another caller's cancellation is not this caller's failure.
+        if (error?.name !== 'AbortError' || signal?.aborted) throw error;
+      }
+      signal?.throwIfAborted();
+      if (entry.pending) return release({endpointId, expectedImage, signal, maxAgeMs, requireWorkers, priority});
+    }
+    const pending = (async () => {
+      const receipt = api === 'v2' ? await readV2(entry, {endpointId, expectedImage, signal, priority})
+        : await readV1({endpointId, expectedImage, signal, priority});
+      verifyMovingWorkerRelease(receipt, now());
+      entry.receipt = receipt;
+      return receipt;
+    })();
+    entry.pending = pending;
+    try {return structuredClone(await pending);}
+    finally {if (entry.pending === pending) entry.pending = null;}
+  }
+  return Object.freeze({api, readsPerObservation:MOVING_RUNPOD_READS_PER_OBSERVATION[api], release});
+}
+
 /** One owned endpoint, one bounded request, no automatic submission retry.
- * Resources/credentials are provisioned separately; this cannot edit Astrid. */
-export function createMovingSpeechRunPod({endpointId, apiKey, expectedImage, fetchImpl = fetch, now = Date.now} = {}) {
+ * Resources/credentials are provisioned separately; this cannot edit Astrid.
+ * Pass one shared `controlPlane` for every endpoint that uses the same key. */
+export function createMovingSpeechRunPod({endpointId, apiKey, expectedImage, fetchImpl = fetch, now = Date.now, api = 'v2',
+  controlPlane, receiptMaxAgeMs = MOVING_RUNPOD_RECEIPT_MAX_AGE_MS} = {}) {
   if (!/^[a-z0-9]{6,64}$/.test(endpointId ?? '') || typeof apiKey !== 'string' || !apiKey || /\s/.test(apiKey)
-    || !/^ghcr\.io\/jakeminator123\/moving-gpu-worker@sha256:[a-f0-9]{64}$/.test(expectedImage ?? '')) fail('moving_runpod_configuration');
+    || !/^ghcr\.io\/jakeminator123\/moving-gpu-worker@sha256:[a-f0-9]{64}$/.test(expectedImage ?? '')
+    || !Number.isSafeInteger(receiptMaxAgeMs) || receiptMaxAgeMs < 0 || receiptMaxAgeMs > MOVING_RUNPOD_RECEIPT_MAX_AGE_MS
+    || controlPlane !== undefined && typeof controlPlane?.release !== 'function') fail('moving_runpod_configuration');
+  const control = controlPlane ?? createMovingRunPodControlPlane({apiKey, api, fetchImpl, now});
   async function call(url,{body,signal}={}) {
     const timeout = AbortSignal.timeout(15000);
     const response = await fetchImpl(url,{method:body ? 'POST':'GET',redirect:'error',
@@ -83,50 +386,10 @@ export function createMovingSpeechRunPod({endpointId, apiKey, expectedImage, fet
   }
   const base = `https://api.runpod.ai/v2/${endpointId}`;
   return Object.freeze({
-    async release({signal}={}) {
-      const value = await call(`https://rest.runpod.io/v1/endpoints/${endpointId}?includeTemplate=true&includeWorkers=true`,{signal});
-      if (value.id !== endpointId || value.workersMin !== 0 || value.workersMax !== 1
-        || !Number.isInteger(value.idleTimeout) || value.idleTimeout < 0 || value.idleTimeout*1000 > MOVING_SPEECH_LIMITS.providerIdleMs
-        || !Number.isInteger(value.executionTimeoutMs) || value.executionTimeoutMs < 1000 || value.executionTimeoutMs > 180000
-        || value.gpuCount !== 1 || Object.hasOwn(value,'workers') && !Array.isArray(value.workers)) fail('moving_runpod_limits_changed');
-      if (!Number.isSafeInteger(value.version) || value.version < 0) fail('moving_runpod_workers_unknown');
-      let records=value.workers,workersCorroboration;
-      if (!Object.hasOwn(value,'workers')) {
-        // A filter alone does not prove ownership. Bind each returned live pod
-        // to this endpoint/template, then retain the full release verification.
-        const pods=await call(`https://rest.runpod.io/v1/pods?endpointId=${endpointId}&includeWorkers=true`,{signal});
-        if (!Array.isArray(pods)) fail('moving_runpod_workers_unknown');
-        for (const pod of pods) {
-          if (!pod || typeof pod !== 'object' || Array.isArray(pod) || typeof pod.id !== 'string' || !ID.test(pod.id)
-            || pod.endpointId !== endpointId || pod.templateId !== value.templateId) fail('moving_runpod_workers_unknown');
-          const imageFields=['image','imageName'].filter(key=>Object.hasOwn(pod,key));
-          if (!imageFields.length || !Number.isSafeInteger(pod.slsVersion) || pod.slsVersion < 0) fail('moving_worker_release_mismatch');
-          // A paid (or uncertain) worker must run exactly our release.
-          if (occupiesGpu(classifyMovingWorkerRecord(pod))
-            && (imageFields.some(key=>pod[key] !== expectedImage) || pod.slsVersion !== value.version)) fail('moving_worker_release_mismatch');
-        }
-        records=pods;
-        workersCorroboration={source:'owned-endpoint-pods',endpointId,observedAtMs:now(),count:pods.length};
-      }
-      const summary=summarizeMovingWorkerRecords(records,{expectedImage,endpointVersion:value.version,workersMax:value.workersMax});
-      if (!ID.test(value.templateId ?? '')) fail('moving_runpod_template_unverified');
-      const template=await call(`https://rest.runpod.io/v1/templates/${value.templateId}`,{signal});
-      if (template?.id !== value.templateId || template.imageName !== expectedImage) fail('moving_runpod_template_unverified');
-      // Embedded templates are partial. Full GET binds the image to the exact
-      // templateId; any presented embedded identity/image must still agree.
-      if (Object.hasOwn(value,'template')) {
-        const embedded=value.template;
-        if (!embedded || typeof embedded !== 'object' || Array.isArray(embedded)
-          || ['id','imageName'].some(key=>Object.hasOwn(embedded,key) && embedded[key] !== template[key])) fail('moving_runpod_template_unverified');
-      }
-      const receipt = {expectedImage,observedAtMs:now(),endpoint:{id:value.id,image:template.imageName},
-        capacity:{workersMin:value.workersMin,workersMax:value.workersMax,idleTimeout:value.idleTimeout,templateId:template.id,
-          activePods:records.map((record,index)=>({...summary.workers[index],id:record.id})).filter(record=>occupiesGpu(record.state))},
-        templateCorroboration:{source:'full-template',templateId:template.id,observedAtMs:now()},
-        workers:{endpointVersion:value.version,workersMax:value.workersMax,counts:summary.counts,workers:summary.workers},
-        ...(workersCorroboration ? {workersCorroboration} : {})};
-      verifyMovingWorkerRelease(receipt,now());
-      return receipt;
+    controlApi:control.api, readsPerObservation:control.readsPerObservation,
+    /** Shared receipt, see createMovingRunPodControlPlane().release. */
+    release({signal, maxAgeMs = receiptMaxAgeMs, requireWorkers = false, priority = 'demand'}={}) {
+      return control.release({endpointId, expectedImage, signal, maxAgeMs:Math.min(maxAgeMs, receiptMaxAgeMs), requireWorkers, priority});
     },
     async submit({input,signal}) {
       const value = await call(base+'/run',{signal,body:{input,policy:{executionTimeout:MOVING_SPEECH_LIMITS.executionMs,ttl:MOVING_SPEECH_LIMITS.jobTtlMs}}});

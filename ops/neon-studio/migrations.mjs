@@ -92,6 +92,12 @@ const sources = Object.freeze([
   // 024 är reserverad av en öppen PR (#830).
   { version:'026', file:'026-presentation-package-limit.sql', deploymentOptional:true, tables:[], indexes:[],
     fingerprintTables:['operator_packages','operator_branding_drafts'] },
+  // Jakob's 7 November 2026 decision: daily ceiling 60 → 80 USD and the per-session
+  // reservation 10 → 18 USD. Deployment-optional for the same reason as 018/019: the
+  // runtime stays correct at min(persisted, configured), and the persisted policy can
+  // only be raised after this version is applied. Needs a ledgered 019.
+  { version:'027', file:'027-speech-budget-ceilings.sql', deploymentOptional:true, tables:[], indexes:[],
+    fingerprintTables:['gpu_budget_policies','gpu_reservations'] },
 ]);
 /** Accept only a verified planner result with every required version installed.
  * Deployment-optional versions may be pending; installed versions retain their proofs. */
@@ -107,6 +113,9 @@ export function isStudioMigrationPlanReady(plan) {
 const budgetConstraint = 'gpu_budget_policies_daily_budget_micro_usd_check';
 const budgetDefinition = ceiling => `CHECK (daily_budget_micro_usd >= 1 AND daily_budget_micro_usd <= ${ceiling})`;
 const budgetAlter = ceiling => `ALTER TABLE croupier_studio.gpu_budget_policies DROP CONSTRAINT gpu_budget_policies_daily_budget_micro_usd_check, ADD CONSTRAINT gpu_budget_policies_daily_budget_micro_usd_check CHECK (daily_budget_micro_usd BETWEEN 1 AND ${ceiling})`;
+const reservationConstraint = 'gpu_reservations_reserved_micro_usd_check';
+const reservationDefinition = ceiling => `CHECK (reserved_micro_usd >= 1 AND reserved_micro_usd <= ${ceiling})`;
+const reservationAlter = ceiling => `ALTER TABLE croupier_studio.gpu_reservations DROP CONSTRAINT ${reservationConstraint}, ADD CONSTRAINT ${reservationConstraint} CHECK (reserved_micro_usd BETWEEN 1 AND ${ceiling})`;
 const movingBudgetConstraint = 'moving_speech_bindings_budget_limit_micro_usd_check';
 const movingBudgetDefinition = ceiling => `CHECK (budget_limit_micro_usd >= 1 AND budget_limit_micro_usd <= ${ceiling})`;
 const movingBudgetAlter = 'ALTER TABLE croupier_studio.moving_speech_bindings DROP CONSTRAINT moving_speech_bindings_budget_limit_micro_usd_check, ADD CONSTRAINT moving_speech_bindings_budget_limit_micro_usd_check CHECK (budget_limit_micro_usd BETWEEN 1 AND 15000000)';
@@ -142,6 +151,11 @@ function statements(sql) {
 }
 
 function validateSql(source, sql) {
+  if (source.version === '027') {
+    const parts = statements(sql), expected = [budgetAlter(80000000), reservationAlter(18000000)];
+    if (parts.length !== expected.length || parts.some((part,index) => part.replace(/\s+/g,' ') !== expected[index])) refuse('studio_migration_invalid_source',422);
+    return;
+  }
   if (source.version === '026') {
     const parts = statements(sql);
     if (parts.length !== LARGE_PRESENTATION_ALTERS.length || parts.some((part,index) => part.replace(/\s+/g,' ') !== LARGE_PRESENTATION_ALTERS[index])) refuse('studio_migration_invalid_source',422);
@@ -313,15 +327,25 @@ async function inspect(client, migrations, objects) {
   // project this exact constraint back to its historical 10 USD definition, and
   // only ledgered 018 may project it back to 011's 20 USD definition.
   const evolved = installed.some(row => row.version === '011'), raised = installed.some(row => row.version === '018');
-  const widened = installed.some(row => row.version === '019');
-  let historical = objects, budgetPrevious = objects, dailyBeforeWidening = objects;
+  const widened = installed.some(row => row.version === '019'), lifted = installed.some(row => row.version === '027');
+  // Only a ledgered 027 may project gpu_reservations' exact 18 USD CHECK back to 002's
+  // 10 USD and the daily CHECK back to 019's 60 USD for the proofs recorded before it.
+  // 027 needs a ledgered 019: 019 after 027 would lower the daily bound, so it fails closed.
+  let beforeLift = objects;
+  if (lifted) {
+    const matches = objects.constraints.filter(row => row.table_name === 'gpu_reservations' && row.name === reservationConstraint);
+    if (!widened || matches.length !== 1 || matches[0].definition !== reservationDefinition(18000000)) refuse('studio_migration_structure_mismatch');
+    beforeLift = { ...objects, constraints: objects.constraints.map(row => row === matches[0] ? { ...row, definition: reservationDefinition(10000000) } : row) };
+  }
+  let historical = beforeLift, budgetPrevious = beforeLift, dailyBeforeWidening = beforeLift, dailyBeforeLift = beforeLift;
   if (evolved) {
-    const matches = objects.constraints.filter(row => row.table_name === 'gpu_budget_policies' && row.name === budgetConstraint);
-    if (matches.length !== 1 || matches[0].definition !== budgetDefinition(widened ? 60000000 : raised ? 40000000 : 20000000)) refuse('studio_migration_structure_mismatch');
-    const project = ceiling => ({ ...objects, constraints: objects.constraints.map(row => row === matches[0] ? { ...row, definition: budgetDefinition(ceiling) } : row) });
+    const matches = beforeLift.constraints.filter(row => row.table_name === 'gpu_budget_policies' && row.name === budgetConstraint);
+    if (matches.length !== 1 || matches[0].definition !== budgetDefinition(lifted ? 80000000 : widened ? 60000000 : raised ? 40000000 : 20000000)) refuse('studio_migration_structure_mismatch');
+    const project = ceiling => ({ ...beforeLift, constraints: beforeLift.constraints.map(row => row === matches[0] ? { ...row, definition: budgetDefinition(ceiling) } : row) });
     historical = project(10000000);
     if (raised) budgetPrevious = project(20000000);
     if (widened) dailyBeforeWidening = project(40000000);
+    if (lifted) dailyBeforeLift = project(60000000);
   }
   // Ledgered 019 projects only the three exact moving CHECKs back for 017's proof.
   let movingCapacityCurrent = objects;
@@ -407,7 +431,7 @@ async function inspect(client, migrations, objects) {
     if (matches.length !== 1 || matches[0].definition !== operatorAuditActionCheck(OPERATOR_AUDIT_ACTIONS)) refuse('studio_migration_structure_mismatch');
     auditHistorical = {...objects,constraints:objects.constraints.map(row => row === matches[0] ? {...row,definition:operatorAuditActionCheck(OPERATOR_AUDIT_ACTIONS_006)} : row)};
   }
-  if (rows.some((row, index) => row.structure_checksum !== fingerprint(row.version === '006' ? auditHistorical : ['005','007'].includes(row.version) ? brandingHistorical : row.version === '013' ? movingHistorical : row.version === '014' ? movingPrevious : row.version === '015' ? movingCapacityPrevious : row.version === '017' ? movingCapacityCurrent : row.version === '018' ? dailyBeforeWidening : row.version === '011' ? budgetPrevious : evolved && row.version === '002' ? historical : row.version === '020' ? packagesHistorical : row.version === '023' ? brandingCurrent : objects, installed[index]))) refuse('studio_migration_structure_mismatch');
+  if (rows.some((row, index) => row.structure_checksum !== fingerprint(row.version === '006' ? auditHistorical : ['005','007'].includes(row.version) ? brandingHistorical : row.version === '013' ? movingHistorical : row.version === '014' ? movingPrevious : row.version === '015' ? movingCapacityPrevious : row.version === '017' ? movingCapacityCurrent : row.version === '019' ? dailyBeforeLift : row.version === '018' ? dailyBeforeWidening : row.version === '011' ? budgetPrevious : row.version === '002' ? historical : row.version === '020' ? packagesHistorical : row.version === '023' ? brandingCurrent : objects, installed[index]))) refuse('studio_migration_structure_mismatch');
   return { objects, applied: rows.map(row => ({ version: row.version, checksum: row.checksum, structureChecksum: row.structure_checksum })), toApply };
 }
 

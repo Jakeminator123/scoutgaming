@@ -40,12 +40,12 @@ export function sceneBackgrounds(project, lane) {
 }
 
 /**
- * Borden att välja bland: dealerns djupa breda standardbord (2048 × 928, filmbankens Standardbord) och scenens eget
- * när det är ett annat. `own` säger att bordet har scenens egen placering och inte går att välja tillbaka efter ett byte.
+ * Borden att välja bland: standardbordet (bord A, 2048 × 928, filmbankens Standardbord) och scenens eget när det är
+ * ett annat. `own` säger att bordet har scenens egen placering och inte går att välja tillbaka efter ett byte.
  */
 export function sceneTables(project, lane) {
   const assets = project.layerAssets ?? [], bank = filmBankFor(chosen(lane.layers.dealer), { project }), standard = bank ? registeredTableStandard(bank) : null;
-  const hashes = standard ? [standard.tableSha256, ...(standard.alternatives ?? []).map(row => row.tableSha256)] : [];
+  const hashes = standard ? [standard.tableSha256] : [];
   const rows = hashes.map(sha256 => assets.find(row => row.role === 'table' && row.sha256 === sha256 && row.width === 2048 && row.height === 928)).filter(Boolean)
     .map(row => ({ id: row.id, name: tableName(row.label), own: false }));
   const current = chosen(lane.layers.table), mine = current && !rows.some(row => row.id === current) ? assets.find(row => row.id === current) : null;
@@ -82,12 +82,16 @@ export function withTable(project, draft, tableId, standard) {
   return result.reason ? null : result.lane;
 }
 
-/** Detaljerna scenen kan ha: de bordsstandarden har en plats för (skon ur filmbanken, brickan ur standardbordet), med materialet i rollen Detalj. Scenen behöver en egen placering.
- * place: scenens egen plats för detaljen när den har en (justerad i Plats), annars standardens; standard: standardens. */
+/** Detaljerna scenen kan ha: de bordsstandarden har en plats för (skon ur filmbanken), med materialet i rollen Detalj. Scenen behöver en egen placering.
+ * Markerbrickan ingår inte i standarden (Jakob 7 nov 2026). En scen som redan har en detalj utanför standarden får behålla, flytta
+ * eller ta bort den; dess egen plats är då standarden.
+ * place: scenens egen plats för detaljen när den har en (justerad i Plats), annars standardens; standard: standardens. Ritordningen. */
 export function sceneDetails(project, lane) {
-  const bank = filmBankFor(chosen(lane.layers.dealer), { project }), places = bank && lane.composition ? standardDetails(bank) : {};
+  const bank = filmBankFor(chosen(lane.layers.dealer), { project }), standardPlaces = bank && lane.composition ? standardDetails(bank) : {};
+  const own = (lane.composition?.details ?? []).filter(row => !Object.hasOwn(standardPlaces, row.kind)).map(row => [row.kind, { x: row.x, y: row.y, width: row.width }]);
+  const places = detailsInDrawOrder([...Object.entries(standardPlaces), ...own].map(([kind, place]) => ({ kind, place })));
   const assets = (project.layerAssets ?? []).filter(row => row.role === 'detail').map(row => ({ id: row.id, name: plain(row.label) }));
-  return Object.entries(places).map(([kind, standard]) => {
+  return places.map(({ kind, place: standard }) => {
     const row = lane.composition.details?.find(item => item.kind === kind);
     return { kind, label: DETAIL_KINDS[kind].label, place: row ? { x: row.x, y: row.y, width: row.width } : { ...standard }, standard, assets, assetId: row?.assetId ?? '' };
   });
@@ -118,6 +122,25 @@ export function withDetailPlace(draft, kind, field, percent) {
 
 export const sceneChanged = (saved, draft) => !same(saved, draft);
 export const withScene = (project, lane) => ({ ...project, lanes: (project.lanes ?? []).map(row => row.id === lane.id ? lane : row) });
+
+/** Det scenens standard läses för: dealern och bordet scenen visar (inget bord: bankens eget standardbord). */
+export const sceneStandardQuery = lane => ({ dealerId: chosen(lane.layers.dealer) ?? '', tableId: chosen(lane.layers.table) ?? '' });
+
+/**
+ * Återställ alla scener till standarden: varje scen får bordsstandardens bord på sin uppmätta plats, som när bordet väljs på
+ * scenens sida (withTable). Ett bord utanför standarden byts mot standardbordet. standards: scenens id → standarden servern
+ * läste, eller null. Ger projektet att spara och namnen på scenerna som återställdes och som inte gick.
+ */
+export function withScenesReset(project, scenes, standards) {
+  let next = project;
+  const done = [], failed = [];
+  for (const { id, name } of scenes) {
+    const lane = (next.lanes ?? []).find(row => row.id === id), standard = standards[id];
+    const reset = lane && standard?.status === 'ready' ? withTable(next, lane, standard.tableId, standard) : null;
+    if (reset) { next = withScene(next, reset); done.push(name); } else failed.push(name);
+  }
+  return { project: next, done, failed };
+}
 
 /** Spelborden som visar scenen, med vägen till sitt bolag där de publiceras. */
 export function sceneTablesInUse(catalog, laneId) {

@@ -7,14 +7,22 @@ export function CardGrid({ label, children }: { label: string; children: ReactNo
   return <ul className="room-grid" aria-label={label}>{children}</ul>;
 }
 
-export function ListCard({ href, thumb, title, lines, badge, foot }: { href?: string; thumb: ReactNode; title: string; lines: (string | null)[]; badge?: ReactNode; foot?: ReactNode }) {
+export type CardVersion = 'v2' | 'v3';
+const VERSION_TITLE: Record<CardVersion, string> = { v2: 'Version 2: gjord här i Admin', v3: 'Version 3: uppmätt på dealerns sida' };
+
+/** Versionens märke: texten V2 eller V3, och kortet frostat svagt rosa (V2) eller blått (V3). Färgen är bara stöd, texten säger det. */
+export const VersionChip = ({ version }: { version: CardVersion }) =>
+  <span className={`chip admin-version ${version}`} title={VERSION_TITLE[version]}>{version.toUpperCase()}</span>;
+
+export function ListCard({ href, thumb, title, lines, badge, foot, version }: { href?: string; thumb: ReactNode; title: string; lines: (string | null)[]; badge?: ReactNode; foot?: ReactNode; version?: CardVersion }) {
   const body = <>{thumb}<div className="room-card-body">
     <div className="room-card-text"><span className="strong ellipsis" title={title}>{title}</span>{lines.filter(Boolean).map(line => <span key={line} className="small muted">{line}</span>)}</div>
-    {badge ? <div className="room-card-chips">{badge}</div> : null}
+    {badge || version ? <div className="room-card-chips">{version ? <VersionChip version={version} /> : null}{badge}</div> : null}
   </div></>;
+  const frost = version ? ` admin-${version}` : '';
   // Med en fot är kortet en ram runt länken och foten: en knapp får inte ligga i en länk, och inte utanför kortet.
-  if (foot) return <li><div className="room-card with-foot">{href ? <a href={href} className="room-card-link">{body}</a> : <div>{body}</div>}<div className="room-card-foot">{foot}</div></div></li>;
-  return <li>{href ? <a href={href} className="room-card">{body}</a> : <div className="room-card">{body}</div>}</li>;
+  if (foot) return <li><div className={`room-card with-foot${frost}`}>{href ? <a href={href} className="room-card-link">{body}</a> : <div>{body}</div>}<div className="room-card-foot">{foot}</div></div></li>;
+  return <li>{href ? <a href={href} className={`room-card${frost}`}>{body}</a> : <div className={`room-card${frost}`}>{body}</div>}</li>;
 }
 
 const Picture = ({ src, className, style }: { src: string; className?: string; style?: CSSProperties }) =>

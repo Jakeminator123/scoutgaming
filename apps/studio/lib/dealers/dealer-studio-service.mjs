@@ -97,8 +97,8 @@ export function createDealerStudioService({repository,profileOf,saveProfile,proj
     /**
      * Standardbord (read only): the film bank's standard table graphic for this dealer, matched by sha256
      * against the uploaded table graphics and the V3 manifests of the bank's dealers' materials and versions,
-     * and the environment's composition-settings with it. `standard` is the one for the table in view (an
-     * alternative uses its own placement), `bankStandard` the bank's own standard table graphic. `prefill` is
+     * and the environment's composition-settings with it. There is one standard table (bord A), so `standard`
+     * (read for the table in view) and `bankStandard` are the same standard. `prefill` is
      * the environment as it would be prefilled (no default table graphic and no placement of its own; always
      * with bankStandard), `reset` with Återställ till standarden for the table in view. Nothing is written: Admin applies either to its own draft and saves it as usual.
      */
@@ -114,8 +114,8 @@ export function createDealerStudioService({repository,profileOf,saveProfile,proj
             ...(profile.studioVersions??[]).map(version=>version.manifests?.table).filter(Boolean));
         }
       }
-      const standard=tableStandardFor({dealerId,project:value,manifests,tableId});
-      const bankStandard=tableId?tableStandardFor({dealerId,project:value,manifests}):standard;
+      // One standard table (bord A): the table in view chooses nothing, so the bank's standard is the same read.
+      const standard=tableStandardFor({dealerId,project:value,manifests}),bankStandard=standard;
       const lane=compositionId?value.lanes.find(row=>row.id===compositionId):null;
       if(compositionId&&!lane)fail('Miljön finns inte.','forge_version_missing',404);
       const plan=mode=>lane?laneWithTableStandard({project:value,compositionId,dealerId,standard:mode==='prefill'?bankStandard:standard,mode,tableId}):null;

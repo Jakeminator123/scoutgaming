@@ -66,7 +66,7 @@ test('Bordets plats visar gamla Admins placeringsverktyg i skalet, utan fel och 
     page.setDefaultTimeout(15000); page.on('pageerror', error => failures.push(error));
     await page.goto(origin + '/admin/scenes/scene-a/plats');
     await page.getByRole('heading', { level: 1, name: 'Bordets plats' }).waitFor();
-    await page.getByText('Scenen följer Standard 4', { exact: false }).waitFor();
+    await page.getByText('Scenen följer standarden', { exact: false }).waitFor();
     const edit = page.locator('.admin-tool').getByRole('button', { name: /Redigera gemensam/ });
     await edit.waitFor();
     assert.equal(await page.getByRole('button', { name: 'Spara', exact: true }).isDisabled(), true);

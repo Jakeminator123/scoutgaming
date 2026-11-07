@@ -33,10 +33,11 @@ test('Bakgrund har uppladdningen på sidan och Ta bort på varje kort, med filen
   assert.doesNotMatch(html, /gamla Admin/, 'inget på sidan leder till gamla Admin');
   assert.match(html, /Filmer utan scen \(1\)/);
   assert.doesNotMatch(html, /Ej uppmätt/, 'ett kort utan mätning bär inget märke');
-  // En bakgrund mindre än spelbilden visas med sin etikett i stället för att gömmas; den passande bär ingen.
-  assert.equal(html.match(/Avviker: för liten \(minst 1920 × 1080\)/g)?.length, 1, 'etiketten står på ett kort: La panorama');
+  // En bakgrund mindre än spelbilden visas med sitt märke i stället för att gömmas; den passande följer standarden.
+  assert.equal(html.match(/Avviker: för liten \(minst 1920 × 1080\)/g)?.length, 1, 'märket står på ett kort: La panorama');
   assert.match(html, /La panorama<\/span>[\s\S]*?Avviker: för liten/);
-  assert.doesNotMatch(html, /Hall<\/span>(?:(?!<\/li>)[\s\S])*?Avviker/, 'Hall bär ingen etikett');
+  assert.match(html, /Hall<\/span>(?:(?!<\/li>)[\s\S])*?Följer standarden/, 'Hall följer standarden');
+  assert.doesNotMatch(html, /Hall<\/span>(?:(?!<\/li>)[\s\S])*?Avviker/, 'Hall avviker inte');
 });
 
 test('Bord laddas upp som bord, och Stol har ingen uppladdning och ingen väg till gamla Admin', async () => {
