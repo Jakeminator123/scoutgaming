@@ -19,8 +19,10 @@ import { ToolSurface } from './tool-surface';
 const client = createStudioClient();
 const chosen = (layer: { default: string | null; allowed: string[] }) => layer.default ?? layer.allowed[0] ?? '';
 
-async function readStandard(dealerId: string, laneId: string, tableId: string) {
-  const response = await fetch(labUrl(`/api/forge/${encodeURIComponent(dealerId)}/studio/table-standard/${encodeURIComponent(laneId)}/${encodeURIComponent(tableId)}`),
+/** Bordsstandarden för dealern, scenen och bordet (utan bord: bankens eget standardbord). Läses bara; inget skrivs. */
+export async function readStandard(dealerId: string, laneId: string, tableId: string) {
+  const table = tableId ? `/${encodeURIComponent(tableId)}` : '';
+  const response = await fetch(labUrl(`/api/forge/${encodeURIComponent(dealerId)}/studio/table-standard/${encodeURIComponent(laneId)}${table}`),
     { credentials: 'same-origin', cache: 'no-store', headers: { accept: 'application/json' } });
   if (!response.ok) throw Error('Bordets plats kunde inte läsas.');
   return (await response.json()).standard ?? null;
@@ -68,7 +70,7 @@ export function SceneEditor({ sceneId, name, badge, gaps }: { sceneId: string; n
   }
 
   return <Page eyebrow={<Crumbs items={[{ label: 'Scener', href: SCENES_HREF }, { label: name }]} />} title={<>{name}<Badge tone={badge.tone as Tone}>{badge.label}</Badge></>}
-    intro={gaps ?? 'Standard 4: djupt brett bord på sin uppmätta plats och bakgrund i 1920 × 1080.'}
+    intro={gaps ?? 'Följer standarden: djupt brett bord på sin uppmätta plats och bakgrund i 1920 × 1080.'}
     actions={<Btn tone="primary" disabled={locked || !changed || !draft?.label.trim()} onClick={() => void save()}>{busy ? 'Vänta…' : 'Spara'}</Btn>}>
     {error ? <Note tone="danger" role="alert">{error} {!workspace ? <Btn small onClick={() => void load()}>Läs in igen</Btn> : null}</Note> : null}
     {notice ? <Note tone="accent" role="status">{notice}</Note> : null}
