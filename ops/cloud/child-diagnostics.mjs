@@ -30,7 +30,9 @@ const phase = candidate => typeof candidate === 'string' && PHASE.test(candidate
 const nullableId = pattern => candidate => candidate === null || typeof candidate === 'string' && pattern.test(candidate);
 const matches = pattern => candidate => typeof candidate === 'string' && pattern.test(candidate);
 const REPLY_LIBRARY_FAILURES = new Map([['skipped', 'reply_library_capture_limit'], ['failed', 'reply_library_save_failed']]);
-const receipt = value => pick(value, { code, phase, streamId: nullableId(HEX32), requestId: nullableId(UUID) });
+// Room chat ids are prefixed (`chat-<uuid>`); the receipt is kept and the id dropped rather than losing the line.
+const receipt = value => pick({ ...value, requestId: matches(UUID)(own(value, 'requestId')) ? own(value, 'requestId') : null },
+  { code, phase, streamId: nullableId(HEX32), requestId: nullableId(UUID) });
 
 export const CHILD_DIAGNOSTIC_EVENTS = Object.freeze({
   shared_room_socket_identity: value => pick(value, {
