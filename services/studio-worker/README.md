@@ -119,6 +119,8 @@ En ny typ är en rad i kontraktet (validering, försök, lease, tidsgräns, beta
 
 ### Snabbjobbet (en ny dealer)
 
+Hela vägen från foto till dealer i spelet, med modellerna, formaten, kontrollerna och kostnaden i klartext, står i [dealerkedjan](../../docs/media/DEALERKEDJAN.md). Här står jobbmotorns detaljer.
+
 Sidan [`/studio/snabb`](../../apps/studio/app/snabb/page.tsx) (kort adress `/snabb`) skickar namn, beskrivning och foto till `/admin-app/api/jobs/snabb` ([`snabb-api.mjs`](../../apps/admin/lib/snabb-api.mjs)); Studio bygger kedjan ([`snabb-chain.mjs`](../../packages/studio-registry/server/snabb-chain.mjs)) och köar den som jobb av typen `snabb` ([`kinds/snabb.mjs`](kinds/snabb.mjs)). Webbläsaren väljer aldrig stegen eller taket: den allmänna `POST /admin-app/api/jobs` nekar typen (`studio_job_kind_chain`). Läget ligger i kön, så sidan kan stängas. Dealer-id:t (`namn`, också kedjans mapp i tillståndet) reserveras i samma transaktion som planen köas, under ett rådgivande lås, bland alla `snabb`- och `snabblage`-jobb.
 
 | Steg | Kostar | Gör |

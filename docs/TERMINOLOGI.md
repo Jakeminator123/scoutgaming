@@ -159,7 +159,7 @@ Ett nytt nummer skapas automatiskt vid varje publicerande ändring: publicering,
 | Snabbläge | jobbtypen `snabblage`, ett steg per jobb | En beskrivning av dealer, rum, bord och stol blir ett dealer-rum-paket. Planen visar alla jobb och kostnaden innan något betalt skickas. | PLAN och BETALT i jobbets journal | – |
 | Ny dealer (snabbjobb) | jobbtypen `snabb`, sidan `/studio/snabb` (kort adress `/snabb`), `/admin-app/api/jobs/snabb`; kedjan i `snabb-chain.mjs` (`kedja`, `nr`, `efter`, `tak`) | Ett foto och/eller en beskrivning blir en dealer: en kedja av jobb med ett steg per jobb (*Kontroll och kostnad*, *Porträtt*, *Dealerns klipp*, *Klippkartan*, *Dealern i Admin*). Ett steg startar först när steget före lyckats. *Skapa dealern* köar de betalda stegen med planens högsta kostnad som tak; *Provkörning* kör kedjan utan kostnad. Steg på sidan: *Väntar*, *Pågår*, *Klart*, *Fel*, *Avbrutet*. | Jobb, Dealer, Klipp och klippkarta | – |
 
-Jobben körs av jobbmotorn (`services/studio-worker`, Render `scoutgaming-studio-worker`, se Drift- och infrastrukturnamn), utom `tal`, som talköraren (`services/studio-worker/tools/tal-korare.mjs`) hämtar ur samma kö. Jobbmotorn hämtar jobben ur kön i Neon och skriver journal och filer i Blob; Admins jobb-API (`/admin-app/api/jobs`) köar och läser dem ([jobbmotorns guide](../services/studio-worker/README.md)).
+Jobben körs av jobbmotorn (`services/studio-worker`, Render `scoutgaming-studio-worker`, se Drift- och infrastrukturnamn), utom `tal`, som talköraren (`services/studio-worker/tools/tal-korare.mjs`) hämtar ur samma kö. Jobbmotorn hämtar jobben ur kön i Neon och skriver journal och filer i Blob; Admins jobb-API (`/admin-app/api/jobs`) köar och läser dem ([jobbmotorns guide](../services/studio-worker/README.md)). Hur en Ny dealer-kedja går från foto till dealer i spelet, med modeller, format och kontroller, står i [dealerkedjan](media/DEALERKEDJAN.md).
 
 ## 9. Studio
 
@@ -168,7 +168,7 @@ Jobben körs av jobbmotorn (`services/studio-worker`, Render `scoutgaming-studio
 | Ord i UI | Väg och kod | Betydelse |
 | --- | --- | --- |
 | Studio | `/studio`, `apps/studio`, Vercel-tjänsten `studio` | Skapandeytan: startsidan leder till Ny dealer och Admin |
-| Ny dealer | `/studio/snabb` (kort adress `/snabb`), `app/snabb/` | Skapar en dealer ur ett foto eller en beskrivning med snabbjobbet (avsnitt 8) |
+| Ny dealer | `/studio/snabb` (kort adress `/snabb`), `app/snabb/` | Skapar en dealer ur ett foto eller en beskrivning med snabbjobbet (avsnitt 8; steg för steg i [dealerkedjan](media/DEALERKEDJAN.md)) |
 
 ## Interna begrepp
 
