@@ -4,8 +4,11 @@
 
 /** Vilovarianter som kan läggas till eller göras om (wan3, VILA först och sist; dealer.mjs BETEENDE). */
 export const OMGOR_BETEENDEN = Object.freeze(['blinkar', 'kliar-huvud', 'blick', 'nickar', 'ler']);
-/** Klippen som steget omgor tar: den enda definitionen (dealer.mjs och kontraktet studio-jobs-contract.mjs läser den härifrån). */
-export const OMGOR_KLIPP = /^(grundloop|tillbord|(pos[1-7]|posdealer)(-(i|v|iv))?|hole|hole-i|flip|vila_till_redo|redo_till_vila|beteende:(blinkar|kliar-huvud|blick|nickar|ler)|block:block_0[1-5])$/;
+/**
+ * Klippen som steget omgor tar: den enda definitionen (dealer.mjs och kontraktet studio-jobs-contract.mjs läser den härifrån).
+ * gest är den tysta gesten i talfacken (wan3, VILA först och sist, 100 credits).
+ */
+export const OMGOR_KLIPP = /^(grundloop|tillbord|gest|(pos[1-7]|posdealer)(-(i|v|iv))?|hole|hole-i|flip|vila_till_redo|redo_till_vila|beteende:(blinkar|kliar-huvud|blick|nickar|ler)|block:block_0[1-5])$/;
 /** Högst så många klipp i en omgörning (kontraktet). */
 export const OMGOR_MAX = 8;
 
@@ -54,6 +57,7 @@ const BETEENDE_NAMN = Object.freeze({ blinkar: 'Blinkar', 'kliar-huvud': 'Kliar 
 export function omgorRubrik(klipp) {
   if (klipp === 'grundloop') return 'Vila';
   if (klipp === 'tillbord') return 'Kommer till bordet och går därifrån';
+  if (klipp === 'gest') return 'Gest när dealern talar';
   if (klipp.startsWith('beteende:')) return BETEENDE_NAMN[klipp.slice(9)] ?? klipp.slice(9);
   if (klipp === 'hole') return 'Dolt kort till dealern';
   if (klipp === 'hole-i') return `Dolt kort till dealern, ${PLATS.i}`;
@@ -70,7 +74,7 @@ export function omgorRubrik(klipp) {
 
 /** Facken i den ordning sidan visar dem, i tre grupper. */
 export const OMGOR_FACK = Object.freeze([
-  ...['grundloop', ...OMGOR_BETEENDEN.map(b => `beteende:${b}`)].map(klipp => ({ klipp, grupp: 'vila' })),
+  ...['grundloop', ...OMGOR_BETEENDEN.map(b => `beteende:${b}`), 'gest'].map(klipp => ({ klipp, grupp: 'vila' })),
   { klipp: 'tillbord', grupp: 'bordet' },
   ...[...[1, 2, 3, 4, 5, 6, 7].map(n => `pos${n}`), 'posdealer'].flatMap(p => ['', '-i', '-v', '-iv'].map(s => ({ klipp: `${p}${s}`, grupp: 'giv' }))),
   ...['hole', 'hole-i', 'flip', 'vila_till_redo', 'redo_till_vila'].map(klipp => ({ klipp, grupp: 'giv' })),
@@ -94,7 +98,7 @@ export function omgorKostnad(klipp) {
   const rader = klipp.map(k => {
     const pris = k === 'grundloop' ? { hogst: GRUNDLOOP_KANDIDATER * WAN3, forvantat: GRUNDLOOP_KANDIDATER * WAN3 }
       : k === 'tillbord' ? { hogst: 2 * WAN3, forvantat: 2 * WAN3 }
-        : k.startsWith('beteende:') ? { hogst: WAN3, forvantat: WAN3 }
+        : k.startsWith('beteende:') || k === 'gest' ? { hogst: WAN3, forvantat: WAN3 }
           : omgorBlock(k) ? { hogst: blockRad(omgorBlock(k)).ovre, forvantat: blockRad(omgorBlock(k)).forvantat }
           : aleph2(Math.max(RUTOR[k] ?? ALEPH2_MIN_RUTOR, ALEPH2_MIN_RUTOR) / 24);
     return { klipp: k, rubrik: omgorRubrik(k), ...pris };

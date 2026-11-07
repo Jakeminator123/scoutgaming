@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { BAKGRUND_GRANS, GLID_GRANS, KLIPPKONTROLL_VERSION, SCEN_REMSA, bakgrundAndel, bedomKlipp, klippNamn, kontrolleraKlipp, kontrolleraLeverans, kontrolleraScenklipp, korrigeraFiler, korrigeraKlipp, korrigeringText, scenSituation, skalaIAndar, vilaReferens, vilaReling } from '../pipelines/snabblage/lib/klippkontroll.mjs';
+import { BAKGRUND_GRANS, GLID_GRANS, KLIPPKONTROLL_VERSION, SCEN_REMSA, bakgrundAndel, bedomKlipp, klippNamn, klippPoser, kontrolleraKlipp, kontrolleraLeverans, kontrolleraScenklipp, korrigeraFiler, korrigeraKlipp, korrigeringText, scenSituation, skalaIAndar, vilaReferens, vilaReling } from '../pipelines/snabblage/lib/klippkontroll.mjs';
 import { TILLBORD } from '../pipelines/snabblage/lib/tillbord.mjs';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -284,7 +284,7 @@ test('skalan: mer än 2,5 % från VILA nekas hårt, inom dödzonen godkänns, oc
 // mot VILA:s 595) och fälls nu i båda ändarna, i alla åtta klipp; hennes övriga block och Vera och Robot håller sig under
 // 2,2 % (prövat på alla 38 segment per dealer med kontrolleraKlipp).
 test('skalan i ändarna: Empas åtta block_03-klipp fälls, filmbankens samma segment och de omgjorda klippen klarar sig', () => {
-  assert.equal(KLIPPKONTROLL_VERSION, 3);
+  assert.equal(KLIPPKONTROLL_VERSION, 4);
   const m = (crownToRail, headWidth, headHeight) => ({ crownToRail, headWidth, headHeight });
   const empaRef = [m(595, 205, 202), m(594, 201, 210)];
   const empa = { 0: m(595, 207, 204), 21: m(614, 195, 216), 59: m(626, 189, 212), 71: m(624, 194.6, 216), 72: m(626, 195, 222),
@@ -344,4 +344,66 @@ test('till och från bord: högra kanten prövas, den gående dealern i vänster
   assert.deepEqual(delad.kontroll.rader, ['pos5: bakgrunden är inte grön: 55 %']);
   assert.deepEqual(delad.scen.map(r => r.rel), ['scen/kalle_scen_exit_01.mp4']);
   assert.equal(delaUnderkanda({ underkanda: ['scen/kalle_scen_enter_01.mp4'], klipp: { 'scen/kalle_scen_enter_01.mp4': exit } }).kontroll.underkanda.length, 0);
+});
+
+// Version 4 (Empa 2026-11-07, scoutgaming-recovery/2026-11-07/ny-dealer/empa/README.md): varje ände mot den pose klippet
+// ska ha där, och i VILA också axlarna och hjässans rad. Måtten är kroppAv på Empas levererade klipp (första och sista
+// rutan) och på hennes VILA och REDO: [hjässa, hjässa→reling, huvudbredd, huvudhöjd, axlar]. v4 fäller 23 av hennes 45
+// klipp (alla vars VILA-ände ligger mitt i ett aleph2-block) och inget av Veras 37.
+test('klippkontroll v4: each end against its own pose, with the shoulders and the crown in VILA (Empa\'s measurements)', () => {
+  assert.equal(KLIPPKONTROLL_VERSION, 4);
+  const k = ([crown, crownToRail, headWidth, headHeight, axlar]) => ({ crown, crownToRail, headWidth, headHeight, axlar });
+  const posRef = { VILA: k([144, 595, 205, 202, 494.4]), REDO: k([144, 594, 201, 210, 560.3]) }, kroppar = [posRef.VILA, posRef.REDO];
+  const pruva = (poser, start, slut, rutor = 60) => skalaIAndar(kroppar, [{ ruta: 0, pose: poser[0], kropp: k(start) }, { ruta: rutor - 1, pose: poser[1], kropp: k(slut) }], { posRef });
+  const bas = { bakgrund: [0], reling: [{ ruta: 0, y: 738 }], vila: 738 };
+  const fall = {
+    // Synliga hopp mot vilan (granskningen): fälls.
+    'pos5-iv': [['VILA', 'VILA'], [144, 596, 207, 203, 493], [150, 588, 184.6, 210, 450.8], 72, /VILA-änden i ruta 71 avviker från VILA: axlarna −8,8 %.*hjässan 7 px lägre/],
+    'pos6-iv': [['VILA', 'VILA'], [150, 588, 185, 210, 450.8], [152, 586, 183, 207, 455.7], 73, /VILA-änden i ruta 0 .*axlarna −8,8 %/],
+    'pos6-v': [['REDO', 'VILA'], [148, 590, 194.6, 207, 490.6], [152, 586, 183, 207, 455.7], 52, /VILA-änden i ruta 51 .*axlarna −7,8 %.*hjässan 9 px lägre/],
+    'pos1-iv': [['VILA', 'VILA'], [146, 593, 199, 201, 493.9], [140, 598, 193, 207, 465.7], 81, /VILA-änden i ruta 80 .*axlarna −5,8 %/],
+    'pos2-i': [['VILA', 'REDO'], [140, 598, 193, 207, 466.5], [142, 596, 199, 202, 531.4], 60, /VILA-änden i ruta 0 .*axlarna −5,6 %/],
+    hole: [['REDO', 'VILA'], [150, 587, 213, 206, 550.1], [134, 603, 197, 226, 473.7], 39, /VILA-änden i ruta 38 .*axlarna −4,2 %.*hjässan 8 px högre/],
+    flip: [['VILA', 'VILA'], [134, 604, 197, 224, 473.7], [136, 601, 191.8, 216, 470.1], 56, /VILA-änden i ruta 0 .*axlarna −4,2 %.*hjässan 9 px högre/],
+  };
+  for (const [namn, [poser, start, slut, rutor, text]] of Object.entries(fall)) {
+    assert.deepEqual(klippPoser(`admin_export/klipp/empa_${namn}.mp4`), poser, namn);
+    const s = pruva(poser, start, slut, rutor), r = bedomKlipp({ ...bas, skala: s });
+    assert.equal(r.godkand, false, namn);
+    assert.match(r.fel.join('; '), text, namn);
+    // Version 3 (närmaste referens, bara skalan och hjässa→reling) släppte igenom samma ändar.
+    assert.ok(skalaIAndar(kroppar, [{ ruta: 0, kropp: k(start) }, { ruta: rutor - 1, kropp: k(slut) }]).avvikelse <= 0.025, `${namn} v3`);
+  }
+  // Rena: vilorna, gesten, talkroppen och blockens första rutor (pos1/3/5/7-i, vars REDO-ände bara prövas på hjässa→reling).
+  const rena = {
+    vila_andning_01: [['VILA', 'VILA'], [146, 594, 203, 203, 493.5], [146, 594, 203, 203, 493.7]],
+    gest_mun_01: [['VILA', 'VILA'], [146, 594, 203, 203, 493.2], [146, 594, 201, 203, 493]],
+    vila_talkropp_01: [['VILA', 'VILA'], [146, 594, 203, 203, 493.5], [146, 594, 203, 204, 493.7]],
+    'pos1-i': [['VILA', 'REDO'], [146, 593, 199, 201, 493.9], [144, 594, 199, 205, 531]],
+    'pos3-i': [['VILA', 'REDO'], [144, 596, 205, 209, 491.9], [138, 600, 185, 219, 501.9]],
+    'pos5-i': [['VILA', 'REDO'], [144, 596, 207, 203, 493], [152, 586, 191, 202, 489]],
+    'pos7-i': [['VILA', 'REDO'], [144, 596, 205, 204, 491.5], [138, 600, 204.8, 211, 511.4]],
+  };
+  for (const [namn, [poser, start, slut]] of Object.entries(rena)) {
+    const fil = namn.startsWith('pos') ? `admin_export/klipp/empa_${namn}.mp4` : namn.startsWith('gest') ? `gest/empa_${namn}.mp4` : `vila/empa_${namn}.mp4`;
+    assert.deepEqual(klippPoser(fil), poser, namn);
+    const r = bedomKlipp({ ...bas, skala: pruva(poser, start, slut) });
+    assert.equal(r.godkand, true, `${namn}: ${r.fel.join('; ')}`);
+  }
+  // Till och från bord: bara VILA-änden (den tomma änden mäts inte).
+  assert.deepEqual(klippPoser('scen/empa_scen_enter_01.mp4'), ['tom', 'VILA']);
+  assert.deepEqual(klippPoser('scen/empa_scen_exit_01.mp4'), ['VILA', 'tom']);
+  const enter = skalaIAndar(kroppar, [{ ruta: 0, pose: 'tom', kropp: null }, { ruta: 119, pose: 'VILA', kropp: k([145, 594, 205, 202, 495.1]) }], { posRef });
+  assert.deepEqual([enter.rutor, enter.fel], [1, []]);
+  // Posen ur namnet, också kandidaternas (omgörning, grundloop, varianter, talkropp); okänt namn: mäts som i version 3.
+  for (const [fil, poser] of [['omgor2-pos5-iv.mp4', ['VILA', 'VILA']], ['empa_pos5.mp4', ['REDO', 'REDO']], ['empa_pos5-v.mp4', ['REDO', 'VILA']], ['empa_hole-i.mp4', ['VILA', 'VILA']],
+    ['empa_vila_till_redo.mp4', ['VILA', 'REDO']], ['empa_redo_till_vila.mp4', ['REDO', 'VILA']], ['empa_idle.mp4', ['VILA', 'VILA']], ['dealer-andning-a.mp4', ['VILA', 'VILA']],
+    ['kliar-huvud-b.mp4', ['VILA', 'VILA']], ['gest-a.mp4', ['VILA', 'VILA']], ['talkropp-a.mp4', ['VILA', 'VILA']], ['omgor1-beteende-ler.mp4', ['VILA', 'VILA']],
+    ['vila/empa_vila_ror-handerna_01.mp4', ['VILA', 'VILA']], ['vaxer.mp4', null], ['empa_flip-i.mp4', null]]) assert.deepEqual(klippPoser(fil), poser, fil);
+  // Utan referens för posen (ingen REDO-bild): den änden mäts som i version 3.
+  const utanRedo = skalaIAndar(kroppar, [{ ruta: 0, pose: 'REDO', kropp: k([144, 596, 207, 203, 493]) }], { posRef: { VILA: posRef.VILA } });
+  assert.equal(utanRedo.pose, undefined); assert.ok(utanRedo.avvikelse <= 0.025);
+  // Blandat (VILA mot sin pose, REDO utan referens och 5 % fel): REDO-änden fälls på skalan som i version 3.
+  const blandat = skalaIAndar(kroppar, [{ ruta: 0, pose: 'VILA', kropp: k([146, 594, 203, 203, 493.5]) }, { ruta: 59, pose: 'REDO', kropp: k([114, 624, 195, 216, 490]) }], { posRef: { VILA: posRef.VILA } });
+  assert.match(bedomKlipp({ ...bas, skala: blandat }).fel.join('; '), /^skalan avviker [45](\.\d)? % från VILA i ruta 59/);
 });

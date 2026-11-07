@@ -242,8 +242,67 @@ export function kroppAv(rgb, { nara = FILMBANK_BORDSKANT } = {}) {
   const m = measureFrame(rgb, W, H);
   if (!m.ok || !(m.headWidth > 0)) return null;
   const rail = relingAv(rgb, { nara }).y;
-  return { ...m, rail, crownToRail: rail === null ? null : rail - m.crown };
+  return { ...m, rail, crownToRail: rail === null ? null : rail - m.crown, axlar: kroppsbredd(rgb, m.crown + AXEL_RAD) };
 }
+
+// ---- Klippens ändar mot sin pose (klippkontroll v4, Empa 2026-11-07) ------------------------------------------------
+// aleph2 låser bara blockets första ruta till VILA. Ett klipp som börjar eller slutar mitt i ett block hamnar i blockets
+// egen, smalare VILA (Empas granskning, scoutgaming-recovery/2026-11-07/ny-dealer/empa/README.md): axlarna 3–9 % smalare
+// och hjässan upp till 10 px fel, medan spelets scaleBetween och hjässa→reling ligger inom 2 %. Axlarnas bredd och hjässans
+// rad är därför med i VILA-ändarna. I REDO (dealern vid skon) når armen in i axelraden och huvudet är vridet mot skon, så
+// där prövas bara hjässa→reling.
+/** Axlarnas rad, i källpixlar under hjässan (Empas granskning: huvudet 130 px under, axlarna 330 px under). */
+export const AXEL_RAD = 330;
+/**
+ * Axlarnas bredd mot VILA: högst 3 %. Empas rena ändar (vilor, gest, talkropp, till/från bord, blockens första rutor) ligger
+ * inom ±0,6 % och hennes ändar med synliga hopp på −3,2 till −8,8 %; Veras godkända och publicerade klipp når −2,6 % (flip,
+ * pos1–pos2), så 2,5 % (skalans gräns) skulle fälla sex av dem.
+ */
+export const AXEL_GRANS = 0.03;
+/** Hjässans rad mot posen, i källpixlar: Empas rena ändar högst 4 px, de med hopp 6–12 px. */
+export const HJASSA_GRANS = 6;
+/**
+ * Kroppens bredd vid en rad: dealerns längsta förgrundssträcka (spelets nyckel, alfa > 0,5; glapp högst 3 px) i bildens
+ * mitt (18,5–81,5 % av bredden, som measureFrame), i medel över raden ± 5. null utanför bilden.
+ */
+export function kroppsbredd(rgb, rad, { w = W, h = H } = {}) {
+  if (!Number.isFinite(rad) || rad - 5 < 0 || rad + 5 >= h) return null;
+  const xa = Math.round(w * 0.185), xb = Math.round(w * 0.815);
+  let summa = 0;
+  for (let y = rad - 5; y <= rad + 5; y++) {
+    let basta = 0, a = -1, glapp = 0;
+    for (let x = xa; x <= xb; x++) {
+      const p = (y * w + x) * 3;
+      if (keyAlpha(rgb[p], rgb[p + 1], rgb[p + 2]) > 0.5) { if (a < 0) a = x; glapp = 0; basta = Math.max(basta, x - a); } else if (a >= 0 && ++glapp > 3) { a = -1; glapp = 0; }
+    }
+    summa += basta;
+  }
+  return Math.round(summa / 11 * 10) / 10;
+}
+/**
+ * En klippände mot den pose klippet ska ha där (VILA eller REDO; ref = posens kroppAv, k = ändens). VILA: spelets
+ * scaleBetween, hjässa→reling och axlarnas bredd inom 2,5 % och hjässans rad inom HJASSA_GRANS px. REDO: hjässa→reling
+ * inom 2,5 %. Svarar { pose, skala, hjassaReling, axlar (kvot), hjassaPx (positiv = lägre över relingen), avvikelse (största kvoten), fel:
+ * [text] } eller null utan mått.
+ */
+export function andeMot(ref, k, pose, { skalaGrans = SKALA_GRANS, axelGrans = AXEL_GRANS, hjassaGrans = HJASSA_GRANS } = {}) {
+  if (!ref || !k) return null;
+  const r4 = v => Math.round(v * 10000) / 10000, pct = v => `${v > 1 ? '+' : '−'}${(Math.abs(v - 1) * 100).toFixed(1).replace('.', ',')} %`;
+  const s = scaleBetween(ref, k).scale, h = ref.crownToRail > 0 && k.crownToRail > 0 ? ref.crownToRail / k.crownToRail : null;
+  // Hjässans rad mot relingen (så att en lodrät förskjutning, som korrigeringen tar, inte räknas två gånger); utan reling
+  // bildens rad.
+  const ax = ref.axlar > 0 && k.axlar > 0 ? k.axlar / ref.axlar : null;
+  const dy = ref.crownToRail > 0 && k.crownToRail > 0 ? ref.crownToRail - k.crownToRail : Number.isFinite(k.crown) && Number.isFinite(ref.crown) ? k.crown - ref.crown : null;
+  const vila = pose === 'VILA', fel = [];
+  if (vila && Number.isFinite(s) && Math.abs(s - 1) > skalaGrans) fel.push(`skalan ${r4(s)} (högst ± ${r1p(skalaGrans)} %)`);
+  if (h !== null && Math.abs(h - 1) > skalaGrans) fel.push(`hjässa→reling ${r4(h)} (högst ± ${r1p(skalaGrans)} %)`);
+  if (vila && ax !== null && Math.abs(ax - 1) > axelGrans) fel.push(`axlarna ${pct(ax)} (högst ± ${r1p(axelGrans)} %)`);
+  if (vila && dy !== null && Math.abs(dy) > hjassaGrans) fel.push(`hjässan ${Math.abs(dy)} px ${dy > 0 ? 'lägre' : 'högre'} (högst ${hjassaGrans})`);
+  const avvikelse = Math.max(h === null ? 0 : Math.abs(h - 1), vila && Number.isFinite(s) ? Math.abs(s - 1) : 0, vila && ax !== null ? Math.abs(ax - 1) : 0);
+  return { pose, skala: Number.isFinite(s) ? r4(s) : null, ...(h === null ? {} : { hjassaReling: r4(h) }), ...(ax === null ? {} : { axlar: r4(ax) }),
+    ...(dy === null ? {} : { hjassaPx: dy }), avvikelse: r4(avvikelse), fel };
+}
+const r1p = v => String(Math.round(v * 1000) / 10).replace('.', ',');
 /** En bild (eller en videoruta) → kroppAv. */
 export async function kroppIBild(ctx, file, { frame = null, nara = FILMBANK_BORDSKANT } = {}) {
   return kroppAv(await rgbOf(ctx, file, frame), { nara });

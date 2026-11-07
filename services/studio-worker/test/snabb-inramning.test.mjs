@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { BORDSKANT_TOLERANS, FILMBANK_BORDSKANT, KORRIGERING_TAK, REFERENS_FORSOK, SKALA_GRANS, SKO_TOLERANS, bedomInramning, cropUttryck, filmbankensLage, fyllReling, inramningAv, matBild, placeringMedRest, ramForRest, ramIdentitetSkal, relingAv, relingsKorrigering, skalaMot } from '../pipelines/snabblage/lib/inramning.mjs';
+import { AXEL_GRANS, AXEL_RAD, BORDSKANT_TOLERANS, HJASSA_GRANS, andeMot, kroppsbredd, FILMBANK_BORDSKANT, KORRIGERING_TAK, REFERENS_FORSOK, SKALA_GRANS, SKO_TOLERANS, bedomInramning, cropUttryck, filmbankensLage, fyllReling, inramningAv, matBild, placeringMedRest, ramForRest, ramIdentitetSkal, relingAv, relingsKorrigering, skalaMot } from '../pipelines/snabblage/lib/inramning.mjs';
 import { _intern as dealerIntern } from '../pipelines/snabblage/lib/dealer.mjs';
 import { leveransRam } from '../pipelines/snabblage/lib/leverans.mjs';
 import { measureFrame } from '../../../packages/presentation/contracts/clip-fit-measure.mjs';
@@ -308,4 +308,29 @@ test('passningen efter korrigeringen: ett klipp som låg 9 px fel mäts som iden
   const [, , fore] = (await mat(original)).sourceFit.fits[0], efter = (await mat(variant)).sourceFit.fits[0];
   assert.ok(Math.abs(fore) >= 6, `före: ty ${fore}`);
   assert.deepEqual(efter, [1, 0, 0]);
+});
+
+// Klippkontroll v4: kroppens bredd vid axlarnas rad och en klippände mot sin pose (Empa 2026-11-07).
+test('the body width at the shoulder row, and an end against its pose: shoulders and crown in VILA, only crown→rail in REDO', () => {
+  const W = 1080, H = 1920, rgb = Buffer.alloc(W * H * 3);
+  for (let i = 0; i < W * H; i++) rgb.set([40, 200, 70], i * 3);
+  // En mörk kropp x 300–779 från rad 150; en arm (x 780–799) med ett glapp på 2 px räknas med, ett glapp på 10 px inte.
+  for (let y = 150; y < 740; y++) for (let x = 300; x < 780; x++) rgb.set([30, 30, 30], (y * W + x) * 3);
+  for (let y = 470; y < 490; y++) for (let x = 782; x < 800; x++) rgb.set([30, 30, 30], (y * W + x) * 3);
+  for (let y = 600; y < 620; y++) for (let x = 790; x < 820; x++) rgb.set([30, 30, 30], (y * W + x) * 3);
+  assert.equal(kroppsbredd(rgb, 400), 479);
+  assert.equal(kroppsbredd(rgb, 480), 499);
+  assert.equal(kroppsbredd(rgb, 610), 479);
+  assert.equal(kroppsbredd(rgb, 3), null);
+  assert.deepEqual([AXEL_RAD, AXEL_GRANS, HJASSA_GRANS], [330, 0.03, 6]);
+  const vila = { crown: 144, crownToRail: 595, headWidth: 205, headHeight: 202, axlar: 494.4 };
+  // Empas pos5-iv slut: inom 2 % i spelets mått, men axlarna −8,8 % och hjässan 7 px lägre över relingen.
+  const slut = andeMot(vila, { crown: 150, crownToRail: 588, headWidth: 184.6, headHeight: 210, axlar: 450.8 }, 'VILA');
+  assert.deepEqual([slut.axlar, slut.hjassaPx, slut.fel.length], [0.9118, 7, 2]);
+  // Samma mått mot REDO: bara hjässa→reling prövas (armen når axelraden vid skon).
+  assert.deepEqual(andeMot(vila, { crown: 150, crownToRail: 588, headWidth: 184.6, headHeight: 210, axlar: 450.8 }, 'REDO').fel, []);
+  assert.match(andeMot(vila, { crown: 120, crownToRail: 620, headWidth: 205, headHeight: 202, axlar: 494 }, 'REDO').fel[0], /^hjässa→reling 0\.9597/);
+  // En lodrät förskjutning (relingen och hjässan lika långt) är ingen hjässavvikelse: hjässans rad mäts mot relingen.
+  assert.equal(andeMot(vila, { ...vila, crown: 153 }, 'VILA').hjassaPx, 0);
+  assert.equal(andeMot(vila, null, 'VILA'), null);
 });

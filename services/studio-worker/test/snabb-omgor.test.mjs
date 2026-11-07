@@ -354,3 +354,22 @@ test('the pose requirement of a redone clip follows the dealer\'s own approved f
   assert.deepEqual([dealer.posKrav([]).VILA, dealer.posKrav([]).REDO], [0.94, 0.94]);
   assert.deepEqual([dealer.POS_IOU_TAK, dealer.POS_IOU_GOLV, dealer.POS_IOU_MARGINAL], [0.94, 0.82, 0.02]);
 });
+
+// Gesten (Empa 2026-11-07): den tysta gesten i alla tio talfack var ett pekfinger mot läpparna ("sch"). Den görs nu om med
+// omgor (klipp ['gest'], wan3, VILA först och sist, en kandidat, 100 credits), med en lugn liten handrörelse vid bordet.
+test('the silent gesture is redone with omgor as one wan3 candidate from VILA to VILA, and never points at the mouth', { skip }, async () => {
+  const t = await dealerOchBank();
+  const status = await dealer.omgor(t.ctx(['gest']), { plan: t.plan });
+  assert.equal(status.status, 'planerad');
+  const request = JSON.parse(await readFile(join(t.jobb('omgor1-gest'), 'request.json'), 'utf8'));
+  assert.deepEqual([request.endpoint, request.body.model, request.body.duration, request.body.promptImage.map(row => row.position)], ['/v1/image_to_video', 'wan3', 5, ['first', 'last']]);
+  assert.equal(request.refs.vila.file, `${namn}_vila.png`);
+  assert.deepEqual(request.credits, { ovre: 100, forvantat: 100 });
+  assert.match(request.body.promptText, /open-palm gesture .* above the table/);
+  assert.match(request.body.promptText, /never comes near the face, no finger to the lips/);
+  assert.doesNotMatch(request.body.promptText, /points at their own mouth/);
+  assert.deepEqual(status.kostnad.map(r => [r.klipp, r.modell, r.ovre]), [['gest', 'wan3', 100]]);
+  assert.deepEqual(dealer._intern.omgorJobb('omgor1', ['gest', 'pos5'], ['a', 'b'], ['a']), ['omgor1-pos5', 'omgor1-gest']);
+  assert.ok(dealer.OMGOR_KLIPP.test('gest'));
+  assert.equal(dealer.OMGOR_KLIPP.test('beteende:gest'), false);
+});
