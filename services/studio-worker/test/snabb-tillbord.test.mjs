@@ -222,3 +222,34 @@ test('omgor tillbord plans one candidate pair (200 credits) for a dealer that al
     assert.deepEqual(request.credits, { ovre: 100, forvantat: 100 });
   }
 });
+
+// Klippkontrollen på det färdiga 16:9-klippet (klippkontroll.mjs kontrolleraScenklipp, given av dealer.mjs): ett klipp som
+// klarar urvalet men underkänns där läggs inte i facket, och paret är fortfarande frivilligt (status delvis, inget kastas).
+test('a finished till/från bord clip that the clip check fails is not delivered; the approved direction is', { skip: !hasFfmpeg && 'ffmpeg saknas', timeout: 180_000 }, async () => {
+  const { tillBord } = await import('../pipelines/snabblage/lib/tillbord.mjs');
+  const { kontrolleraScenklipp } = await import('../pipelines/snabblage/lib/klippkontroll.mjs');
+  const { defaultRoots } = await import('../kinds/snabblage.mjs');
+  const { copyFile } = await import('node:fs/promises');
+  const { existsSync } = await import('node:fs');
+  const state = await mkdtemp(join(tmpdir(), 'tillbord-kontroll-')), roots = defaultRoots({ state }), namn = 'kalle', dir = await mkdtemp(join(tmpdir(), 'tillbord-kontroll-klipp-'));
+  const vilaPlan = join(dir, 'kalle_vila.png');
+  await run('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=0x14D228:s=1080x1920,drawbox=x=340:y=300:w=360:h=700:color=0x3C281E:t=fill,drawbox=x=820:y=720:w=60:h=80:color=black:t=fill', '-frames:v', '1', vilaPlan]);
+  // Rå klipp: in från vänster till VILA, och ut från VILA genom vänsterkanten.
+  const raa = { enter: join(dir, 'enter.mp4'), exit: join(dir, 'exit.mp4') };
+  await dealerKlipp(raa.enter, `-${DEALER.w}+${DEALER.x + DEALER.w}*min(1\,t/3.5)`);
+  await dealerKlipp(raa.exit, `${DEALER.x}-${DEALER.x + DEALER.w}*min(1\,t/3.5)`);
+  const kor = async (_ctx, id) => ({ status: 'done', output: /tillbord/.test(id) ? raa.enter : raa.exit });
+  const till24 = async (_ctx, src, ut) => { await copyFile(src, ut); return ut; };
+  const provade = [];
+  const kontroll = async (fil, situation) => { provade.push(situation); return situation === 'exit' ? { godkand: false, fel: ['bakgrunden är inte grön: 70 % av kantremsorna i ruta 40'] } : kontrolleraScenklipp(ctx, fil, { situation }); };
+  const plan = planera(normaliseraIndata({ namn, ...indata, foto: 'foto.jpg' }));
+  const tb = await tillBord({ namn, roots, tools: ctx.tools, send: true, log: () => {} }, { plan, vila: vilaPlan, bokst: ['a'], till24, kor, kontroll });
+  assert.deepEqual(provade, ['enter', 'exit'], 'both directions passed the choice and reached the clip check');
+  assert.equal(tb.riktningar.enter.klippkontroll.godkand, true, tb.riktningar.enter.klippkontroll.fel?.join('; '));
+  assert.equal(tb.riktningar.enter.klippkontroll.scen, true);
+  assert.match(tb.riktningar.exit.fel, /^klippkontrollen: bakgrunden är inte grön/);
+  assert.deepEqual([tb.status, tb.klara], ['delvis', ['enter']]);
+  const scen = join(roots.nyDealer, namn, 'scen');
+  assert.equal(existsSync(join(scen, 'kalle_scen_enter_01.mp4')), true);
+  assert.equal(existsSync(join(scen, 'kalle_scen_exit_01.mp4')), false, 'the failed clip is not in the slot');
+});
