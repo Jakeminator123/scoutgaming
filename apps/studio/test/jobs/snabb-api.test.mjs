@@ -17,7 +17,7 @@ const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const read = async response => ({ status: response.status, body: await response.json().catch(() => null) });
 
-function fixture({ session, riktigOppen = false, dealers = ['anna'] } = {}) {
+function fixture({ session, riktigOppen = false, dealers = ['anna'], standardPlacement = null } = {}) {
   const rows = new Map(), files = new Map(), calls = [], raced = [];
   let ids = [FOTO_ID, NEW_ID];
   const view = row => ({ id: row.id, kind: row.kind, status: row.status, attempts: 0, maxAttempts: row.maxAttempts, payload: row.payload, progress: null, hasJournal: false,
@@ -44,7 +44,7 @@ function fixture({ session, riktigOppen = false, dealers = ['anna'] } = {}) {
     async get(key) { const value = files.get(key); return value ? { stream: new Blob([value.body]).stream(), size: value.body.length, contentType: value.type } : null; },
   };
   const authorize = async () => { if (session === null) throw Object.assign(new Error('studio_login_required'), { statusCode: 401 }); return session ?? { user: 'Personal', role: 'admin', scope }; };
-  const api = createStudioJobsApi({ authorize, config, store, blob, dealerIds: async () => dealers, snabbOptions: { riktigOppen, newId: () => ids.shift() } });
+  const api = createStudioJobsApi({ authorize, config, store, blob, dealerIds: async () => dealers, snabbOptions: { riktigOppen, newId: () => ids.shift(), standardPlacement } });
   const request = (method, path = '', body, headers = {}) => new Request(base + path, { method,
     headers: { origin, 'sec-fetch-site': 'same-origin', cookie: 'bo_jwt=fixture', ...(body === undefined ? {} : { 'content-type': Buffer.isBuffer(body) ? 'image/jpeg' : 'application/json' }), ...headers },
     ...(body === undefined ? {} : { body: Buffer.isBuffer(body) ? body : JSON.stringify(body) }) });
@@ -340,4 +340,28 @@ test('tal: a finished real chain leaves one tal job after its import for the GPU
   assert.deepEqual([direct.status, direct.body.error], [400, 'studio_job_kind_chain']);
   const prov = await f.call('POST', '', { etikett: 'Prov', beskrivning: 'kvinna', prov: true });
   assert.equal((await f.call('POST', `/${prov.body.kedja.kedja}/tal`, {})).body.error, 'snabb_prov');
+});
+
+test('Skapa dealern: standardbordet måste ha en placering för kedjans filmbank, läst levande, innan något betalt köas', async () => {
+  const asked = [];
+  let status = 'placement-missing';
+  const f = fixture({ riktigOppen: true, standardPlacement: async bank => { asked.push(bank); return { status, filmBank: bank }; } });
+  const { body: { kedja: { kedja } } } = await f.call('POST', '', { etikett: 'Bo', beskrivning: 'man 40 år, kort hår', prov: false });
+  f.finish('plan');
+  f.planFile(kedja, planValue({ filmbank: 'astrid2' }));
+  const refused = await f.call('POST', `/${kedja}/fortsatt`, {});
+  assert.deepEqual([refused.status, refused.body.error], [422, 'snabb_bord_utan_placering']);
+  assert.deepEqual(asked, ['kevin-astrid2-99d6447b'], 'Standard 2-kedjan slår upp Standard 2:s placering');
+  assert.equal([...f.rows.values()].filter(row => row.payload.steg !== 'plan').length, 0, 'inget betalt köat');
+  // Placeringen är inlagd (hos vilken dealer som helst): kedjan startar.
+  status = 'ready';
+  const started = await f.call('POST', `/${kedja}/fortsatt`, {});
+  assert.equal(started.status, 202, JSON.stringify(started.body));
+  // En plan från före Standard 2 (ingen filmbank) slår upp PAOW.
+  const g = fixture({ riktigOppen: true, standardPlacement: async bank => { asked.push(bank); return { status: 'ready', filmBank: bank }; } });
+  const { body: { kedja: k2 } } = await g.call('POST', '', { etikett: 'Bo', beskrivning: 'man 40 år, kort hår', prov: false });
+  g.finish('plan');
+  g.planFile(k2.kedja, planValue());
+  assert.equal((await g.call('POST', `/${k2.kedja}/fortsatt`, {})).status, 202);
+  assert.equal(asked.at(-1), 'kevin-paow-c7138759');
 });
