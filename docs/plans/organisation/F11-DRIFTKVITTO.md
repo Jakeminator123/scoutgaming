@@ -17,7 +17,7 @@ Provet omfattar två syntetiska spelare och tre rundor. Det styrker inte generel
 - Render `srv-dbf61l0m7kps73ft7mk0`: `dep-dbinum6417fc73a59h40` → `dep-dbiob649v7es7385p7u0`, båda exakt runtime-SHA ovan.
 - Vercel-preview `prj_7dgyvW5zakx1qJ8YaH5pueVTVi14`, `dpl_9iiTaeuJ9PkfohHD3bdujhksX4Ua`, READY på samma SHA.
 - Driver/validator från main `20f14a316ff96c87706fa764075b5aae37e4a57e` (#735). Den kördes via en privat startfil med statiska imports av samma granskade moduler. Den direkta CLI-vägens importcykel rättades separat i #736 (head 03de02d219cf4a50b11a061ff660617f22010d2b, merge 73cc59d58c6549acd6991a09c94690d66156c045); inga valideringsregler ändrades i startfilen.
-- Endast ett nytt eget bolag, ett spelbord och två demokonton skapades via produktens API. Befintligt registrerat material återanvändes. Förkontroll visade att identiteterna saknades; efterläsning band spelbord, paketrevision, konfiguration och konton till skapandekvittot. Befintliga projekt-/administrationsdokument och andra bolags publicerade versioner var oförändrade.
+- Endast ett nytt eget bolag, ett spelbord och två demokonton skapades via produktens API. Befintligt registrerat material återanvändes. Förkontroll visade att identiteterna saknades; efterläsning band spelbord, publiceringsnummer, konfiguration och konton till skapandekvittot. Befintliga projekt-/administrationsdokument och andra bolags publicerade versioner var oförändrade.
 
 ## Verifiering
 

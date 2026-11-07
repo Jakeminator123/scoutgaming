@@ -12,8 +12,8 @@ Admin (appen i `apps/studio`) har varit svår att arbeta i hela projektet. Orsak
   `lib/design-preview.mjs`.
 - Admins gränssnitt ligger i två mappar som importerar varandra (`client/admin` och 38 filer i `components/`),
   och 25 klientmoduler ligger i servermappen `lib/`.
-- Samma sak har flera namn: studio, admin, control, lab; lane, composition, scene, environment; operator, company,
-  partner; room, table.
+- Samma sak har flera namn: `studio`, `admin`, `control`, `lab`; `lane`, `composition`, `scene`, `environment`; `operator`,
+  `company`, `partner`; `room`, `table`.
 - Två stilsystem (Tailwind i `client/admin`, CSS-moduler i `components/`), två navigationslager och statusord
   definierade på flera ställen.
 
@@ -40,12 +40,12 @@ Ett ord per sak, i gränssnitt, nya filnamn, dokument och Atlas.
 
 | Ordet | Betyder | Ersätter |
 | --- | --- | --- |
-| Dealer | den som delar ut: klipp, röst, persona | profil |
-| Scen | en dealer med en bakgrund och ett bord (stolen och bordets plats hör till) | miljö, lane, composition, environment, lounge som typnamn |
-| Spelbord | en scen hos ett bolag, med spel, språk och insats; det spelaren sätter sig vid | rum, room, spelrum |
-| Bolag | operatören som äger spelbord | operator, company, partner (utom i portalens namn) |
-| Material | uppladdade bilder och klipp: bakgrunder, bord, stolar, loopar | lager, layer, asset |
-| Publicera | gör spelbordets ändringar synliga för spelare | paket, release, version |
+| Dealer | den som delar ut: klipp, röst, persona | *profil* |
+| Scen | en dealer med en bakgrund och ett bord (stolen och bordets plats hör till) | *miljö*, `lane`, `composition`, `environment`, *lounge* som typnamn |
+| Spelbord | en scen hos ett bolag, med spel, språk och insats; det spelaren sätter sig vid | `rum`, `room`, `spelrum` |
+| Bolag | spelbolaget som äger spelbord | `operator`, `company`, *partner* (utom i portalens namn) |
+| Material | uppladdade bilder och klipp: bakgrunder, bord, stolar, loopar | *lager*, `layer`, `asset` |
+| Publicera | gör spelbordets ändringar synliga för spelare | *paket*, *release*, *version* |
 | får använda | det Scoutgaming gett bolaget: dealers och scener. Rubrik: Dealers och scener. Verbet är ge; att ge är inte att publicera | tilldelning |
 
 Datafält som är kontrakt (`lane`, `operator_packages`, `room`, `operator`) står kvar i databasen och i API:erna.

@@ -95,9 +95,9 @@ granskningen), #945 (småfix), #946 (repot följer omkopplingen), #948 (Nexts ag
 | #1000 | Delat bord: tomt fönster binds om till publicerad version vid join |
 | #1001 | Videostudion: loggrad per mediesvar, `Content-Length` på HEAD i prov |
 | #1002 | Studio-workern: jobbkö i Studios Postgres och worker för Render (echo, snabbläge) |
-| #1003 | Presentationspaketet: komprimerad upplevelse och felkod vid för stort paket |
+| #1003 | Den frysta presentationen: komprimerad upplevelse och felkod vid för stort paket |
 | #1004 | Videostudion: robotens REDO-sömmar, 20 klipp pekar på `_v2` |
-| #1005 | Presentationspaketet: större gräns med migrering och annonserad kapabilitet |
+| #1005 | Den frysta presentationen: större gräns med migrering och annonserad kapabilitet |
 | #1006 | Astrid tas bort: kamera, transkribering och basdealer, tal per dealer med persona |
 | #1007 | Spelkärnan: all slump via `game-rng`, importgräns i CI och `coreSha` i versionen |
 | #1008 | Videostudion: robotens VILA-sömmar (omgång 2), 13 klipp till slutfilerna |
@@ -188,7 +188,7 @@ Underlaget ligger i Jakobs lokala leveransmapp.
 - Läsrätten i #966 kan i högst 60 s servera ett nyss borttaget klipp eller lager, eller ett pausat
   spelbord; efter Blob-rensning blir svaret 503 i stället för 410 (`withRoomMedia` i
   `services/game/shared-room/shared-room-service.mjs`).
-- Presentationspaketets gräns 122 880 tecken (motorn annonserar `packageLimit` i v50, Studio-migrering
+- Den frysta presentationens gräns 122 880 tecken (motorn annonserar `packageLimit` i v50, Studio-migrering
   026 höjer CHECK på `branding` till 131 072): efter merge och Render-deploy applicerar Jakob 026 med
   `node tools/check-migration-readiness.mjs --apply --only 026`; till dess räknar Admin mot 30 720, som
   tidigare stoppade Palmas vattenloop. 413 har koden `studio_presentation_package_too_large` med storlek

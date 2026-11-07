@@ -13,7 +13,7 @@ Europeisk roulette med enkel nolla, spelbar vid publicerade spelbord via `/play/
 
 ## Kommandon
 
-`POST /api/roulette/table` tar `op: 'state'` eller `op: 'spin'`. Spin anger `requestId`, aktuell `version`, `playerId`, `currency`, `bets` och `context: {operator, table, dealer?}`. Servern kräver att spelar-ID och valuta stämmer med den autentiserade sessionen. [room.mjs](../../../services/game/games/roulette/room.mjs) validerar och avräknar, och [storage.mjs](../../../services/game/games/roulette/storage.mjs) skriver saldo, bokföring och kvitto atomärt i PostgreSQL. Exakt återförsök ger samma sparade kvitto, aldrig en ny dragning; de senaste 20 kvittona sparas per spelare, bolag och spelbord.
+`POST /api/roulette/table` tar `op: 'state'` eller `op: 'spin'`. Spin anger `requestId`, aktuell `version`, `playerId`, `currency`, `bets` och `context: {operator, table, dealer?}`. Servern kräver att spelar-ID och valuta stämmer med den autentiserade sessionen. [`room.mjs`](../../../services/game/games/roulette/room.mjs) validerar och avräknar, och [storage.mjs](../../../services/game/games/roulette/storage.mjs) skriver saldo, bokföring och kvitto atomärt i PostgreSQL. Exakt återförsök ger samma sparade kvitto, aldrig en ny dragning; de senaste 20 kvittona sparas per spelare, bolag och spelbord.
 
 Spelingång: `/play/roulette?operator=<slug>&table=<rum-id>&dealer=<dealer-id>`. Inloggning och demosaldo delas med blackjack. Partner-launch-konton är spärrade tills deras plånbokskontrakt stöder roulette.
 
