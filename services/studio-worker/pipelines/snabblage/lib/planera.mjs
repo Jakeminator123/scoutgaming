@@ -8,6 +8,8 @@ import { BORDSKANT_TOLERANS, REFERENS_FORSOK, SKO_TOLERANS } from './inramning.m
 import { BAKGRUND_GRANS, GLID_GRANS, GLID_STEG } from './klippkontroll.mjs';
 import { tillBordJobb, TILLBORD_REGEL } from './tillbord.mjs';
 import { TALKROPP_REGEL, TALKROPP_SEKUNDER, talkroppJobb } from './talkropp.mjs';
+import { VANTBITAR, VANTBIT_RUTOR, VANTBIT_UT, vantbitJobb } from './dealer.mjs';
+import { OMGOR_VANTBITAR } from '../../../../../packages/studio-registry/server/snabb-omgor.mjs';
 import { sha256, sha256File } from './util.mjs';
 
 export const STEG = ['portratt', 'bakgrund', 'bord', 'stol', 'dealer', 'placering', 'scen', 'entre', 'loopar', 'lobbymedia', 'paket', 'publicera'];
@@ -29,15 +31,27 @@ export const KRAVER = Object.freeze({
 export const BETALDA = new Set(['portratt', 'bakgrund', 'stol', 'dealer', 'entre', 'loopar']);
 
 export const FORVAL = Object.freeze({
-  kandidater: { portratt: 2, bakgrund: 2, stol: 2, entre: 2, loop: 2, beteende: 2 },
+  // vantbit: kandidater per väntbit (en wan3-kandidat à 100 credits; Jakob 2026-11-07: tre väntbitar à 100).
+  kandidater: { portratt: 2, bakgrund: 2, stol: 2, entre: 2, loop: 2, beteende: 2, vantbit: 1 },
   zonerMax: 4, zonerMin: 2,
   beteenden: ['blinkar', 'kliar-huvud'],   // + ror-handerna (fabrikens vila, gratis) och den tysta gesten
   // Importens förkontroll (snabb-import-plan.mjs snabbImportPreflight) läser fältet som "planen har en standardvila".
   // Grundloopen görs sedan 2026-11-06 med wan3 (kandidater.beteende kandidater), inte längre ur paow_andas med aleph2.
   vilaCykler: 3,
+  // Väntbitarna (dealer.mjs VANTBITAR): korta vilor medan spelaren bestämmer sig, 0–3 stycken.
+  vantbitar: 3,
 });
 
 const ID = /^[a-z][a-z0-9-]{1,38}$/;
+/** Antalet väntbitar i indata: förvalet när fältet saknas, annars ett heltal 0 … OMGOR_VANTBITAR.length. */
+function vantbitarAv(value) {
+  if (value === undefined) return FORVAL.vantbitar;
+  if (!Number.isInteger(value) || value < 0 || value > OMGOR_VANTBITAR.length) throw new Error(`vantbitar ska vara 0–${OMGOR_VANTBITAR.length}`);
+  return value;
+}
+/** Väntbitarnas jobb i planen: en indata utan fältet (från före 2026-11-07) har inga. */
+export const vantbitPlan = indata => (Number.isInteger(indata.vantbitar) ? OMGOR_VANTBITAR.slice(0, indata.vantbitar) : [])
+  .flatMap(nr => letters(indata.kandidater.vantbit ?? 1).map(c => ({ id: vantbitJobb(nr, c), nr, c })));
 /** Indata från CLI:t (eller workern) → kanonisk form. Kastar vid fel. */
 export function normaliseraIndata(raw) {
   const namn = String(raw.namn ?? '').trim();
@@ -58,6 +72,8 @@ export function normaliseraIndata(raw) {
     // Tal-kroppen (talkropp.mjs, 2026-11-07): underlaget för de bakade talklippen. En indata från före ändringen saknar
     // fältet och planeras som förut (planens indata-sha ändras inte).
     talkropp: raw.talkropp !== false,
+    // Väntbitarna (2026-11-07): en indata från före ändringen saknar fältet och planeras utan dem.
+    vantbitar: vantbitarAv(raw.vantbitar),
     // Grön enhets skydd (gronenhet.mjs) är på som standard; gronSkydd: false stänger av det för en dealer (till exempel ett
     // grönt plagg som skyddet annars gör grått). Fältet finns bara när det är avstängt, så att planens indata-sha är oförändrad.
     ...(raw.gronSkydd === false ? { gronSkydd: false } : {}),
@@ -129,7 +145,10 @@ export function planera(indata, { roots = {} } = {}) {
     // Tal-kroppen: underlaget som MuseTalk lägger munnen på i de bakade talklippen (wan3 10 s, läpparna stängda).
     ...(indata.talkropp === true ? talkroppJobb(letters(k.beteende)).map(t => job(t.id, 'wan3 (auto_1080p)', '/v1/image_to_video', t.credits,
       `tal-kropp ${TALKROPP_SEKUNDER} s (underlag för bakat tal: lugn dealer, läpparna stängda, blick i kameran), första = sista ruta = VILA`)) : []),
+    // Väntbitarna: korta vilor (rutorna 0–12 och tillbaka ur kandidaten) medan spelaren bestämmer sig.
+    ...vantbitPlan(indata).map(v => job(v.id, 'wan3 (auto_1080p)', '/v1/image_to_video', wan3(5), `väntbit ${v.nr} (${VANTBITAR[v.nr].beskrivning}), första = sista ruta = VILA; biten är rutorna 0–${VANTBIT_UT - 1} och tillbaka (${VANTBIT_RUTOR} rutor)`)),
   ];
+  const vantbitNr = [...new Set(vantbitPlan(indata).map(v => v.nr))];
   steg.push({ nr: 5, id: 'dealer', rubrik: 'Dealer (Dealer Factory v1.7.0 + vila, varianter, gest)', betalt: true, jobb: dealerJobs,
     indata: { beskrivning: dealerEn, klader: D.kladerEn, harfarg: D.harfarg, kladfarg: D.kladfarg, bank: `bank/${FB.dir} (${FB.block.length} block, VILA.png, plan.json, ${FB.bank === 'paow' ? 'Kevins profil' : `profilen ${FB.profil}`})`, filmbank: FB.bank, filmbankProfil: FB.profil, vilaKalla: '<namn>_vila.png (ruta 0 ur block_01) som första och sista ruta' },
     autoVal: [
@@ -142,8 +161,9 @@ export function planera(indata, { roots = {} } = {}) {
       'Fabrikens vila (fingrar) blir varianten ror-handerna (gratis).',
       ...(indata.tillBord === true ? [`Till bord och från bord (frivilliga, ${k.entre} kandidater per riktning): ${TILLBORD_REGEL}`] : []),
       ...(indata.talkropp === true ? [`Tal-kroppen (${k.beteende} kandidater): ${TALKROPP_REGEL}`] : []),
+      ...(vantbitNr.length ? [`Väntbitarna (frivilliga, ${k.vantbit ?? 1} kandidat per väntbit): siluett-IoU mot VILA ≥ 0,94 i bitens första och sista ruta, golvet ≤ 0,5 % och klippkontrollen; mest rörelse i målregionen vinner. En väntbit som ingen kandidat klarar levereras inte, och dealern blir klar ändå.`] : []),
     ],
-    utdata: ['admin_export/klipp/ (38)', 'admin_export/filmed_profile.json', `vila/${n}_vila_andning_01.mp4 (standard)`, `vila/${n}_vila_{ror-handerna,${indata.beteenden.join(',')}}_01.mp4 (variant)`, `gest/${n}_gest_mun_01.mp4`, ...(indata.talkropp === true ? [`vila/${n}_vila_talkropp_01.mp4 (tal-kropp, manuell variant)`] : []), ...(indata.tillBord === true ? [`scen/${n}_scen_{enter,exit}_01.mp4 (grön skärm, frivilliga)`] : []), 'klippkarta.json', 'vila.json'] });
+    utdata: ['admin_export/klipp/ (38)', 'admin_export/filmed_profile.json', `vila/${n}_vila_andning_01.mp4 (standard)`, `vila/${n}_vila_{ror-handerna,${indata.beteenden.join(',')}}_01.mp4 (variant)`, `gest/${n}_gest_mun_01.mp4`, ...(indata.talkropp === true ? [`vila/${n}_vila_talkropp_01.mp4 (tal-kropp, manuell variant)`] : []), ...(vantbitNr.length ? [`vila/${n}_vila_vantbit-{${vantbitNr.join(',')}}_01.mp4 (väntbitar, fas decide)`] : []), ...(indata.tillBord === true ? [`scen/${n}_scen_{enter,exit}_01.mp4 (grön skärm, frivilliga)`] : []), 'klippkarta.json', 'vila.json'] });
   antaganden.push('Beteendevarianter och gest görs med wan3 auto_1080p (20 credits/s) med låst första och sista ruta = VILA i stället för gen4_turbo (720p, bara första rutan): klippen börjar och slutar då garanterat i vilan och behöver ingen fram-och-tillbaka-klippning. Det är klientens högsta kvalitet för bild till video (skript/entre-utgang/README.md).');
   antaganden.push('Standardvilan (grundloopen) görs som gesterna: wan3 auto_1080p, 5 s, med VILA som första och sista ruta. Då får den samma inramning som varianterna, gesten och blockens VILA-rutor och en sömlös skarv. Med aleph2 på paow_andas och bara referensbilden vid sekund 0 placerade modellen dealern fritt (Arga Clownen 2026-11-06: cirka 65 px högre och mindre än VILA).');
   if (indata.tillBord === true) antaganden.push('Till bord och från bord görs som dealerklipp på grön skärm (Jakob 2026-11-06: ingen inbakad bakgrund), wan3 auto_1080p i 16:9 (1920×1080, samma pris som stående) med en tom grön ruta (VILA-bilden utan dealern, kortskon kvar) i ena änden och VILA i den andra; dealerplanet står centrerat i bildens höjd med grön kant åt båda sidor, så att klippet fyller dealerns 16:9-plan och dealern går ut genom bildens kant. Samma klipp passar då alla scener. De är frivilliga: ett underkänt par stoppar inte dealern, och importen lägger dem i Admin först när spelklienten kan spela dealerklipp i facket.');

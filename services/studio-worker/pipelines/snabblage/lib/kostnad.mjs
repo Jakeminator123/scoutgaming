@@ -40,9 +40,10 @@ export function filmbankAv(indata) {
   if (!bank) throw new Error(`okänd filmbank "${namn}" (kända: ${Object.keys(FILMBANKER).join(', ')})`);
   return bank;
 }
-// Grundloopen, varianterna, gesten och till/från bord: wan3(5) = 100 per kandidat. Tal-kroppen (talkropp.mjs): wan3(10) = 200
-// per kandidat, två kandidater = 400 per dealer; dealerstegets högsta blir då 2 824 (förväntat 2 782) på PAOW och 2 798
-// (förväntat 2 754) på Standard 2. Blocken räknas på källan förlängd till hela sekunder för nyckelbilderna i par
+// Grundloopen, varianterna, gesten, väntbitarna och till/från bord: wan3(5) = 100 per kandidat. Tal-kroppen (talkropp.mjs):
+// wan3(10) = 200 per kandidat, två kandidater = 400 per dealer. Väntbitarna (dealer.mjs VANTBITAR, 2026-11-07): tre à en
+// kandidat = 300 per dealer; dealerstegets högsta blir då 3 124 (förväntat 3 082) på PAOW och 3 098 (förväntat 3 054) på
+// Standard 2. Blocken räknas på källan förlängd till hela sekunder för nyckelbilderna i par
 // (nyckelbilder.mjs; PAOW 1 176 i stället för 1 122, Standard 2 1 150 i stället för 1 062).
 export const wan3 = (sekunder = 5) => ({ ovre: 20 * sekunder, forvantat: 20 * sekunder });
 export const usd = credits => (credits * USD_PER_CREDIT).toFixed(2).replace('.', ',');

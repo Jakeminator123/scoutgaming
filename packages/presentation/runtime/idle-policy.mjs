@@ -1,6 +1,6 @@
 // Both canonical and /presentation-runtime/ browser URLs resolve these package paths.
 import { isDealerId } from '../../../packages/presentation/contracts/dealer-identity.mjs';
-import { validateIdleRotation, chooseRotationClip } from './idle-rotation.mjs';
+import { validateIdleRotation, chooseRotationClip, rememberIdleClip } from './idle-rotation.mjs';
 
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const USES = new Set(['manual', 'automatic', 'rules', 'openclaw', 'rotation']);
@@ -93,14 +93,15 @@ export function createIdlePreviewPlan(input, { seed = 1, durationMs = 60000, pha
   const random = mulberry32(seed);
   if (policy.rotation) {
     const durations = new Map([...policy.base, ...policy.variants].map(row => [row.videoId, row.durationMs]));
-    const plan = []; let at = 0, pose = 'rest', last = null, sinceHead = Infinity;
+    // The same pick, head spacing and variation memory as the live sequence (idle-rotation.mjs createRotationIdle).
+    const plan = []; let at = 0, pose = 'rest', recent = [], sinceHead = Infinity;
     while (at < durationMs && plan.length < 1000) {
-      const row = chooseRotationClip(policy.rotation.clips, { pose, phase, last, sinceHead,
+      const row = chooseRotationClip(policy.rotation.clips, { pose, phase, recent, sinceHead,
         speechReady: durationMs - at < 4000, primaryId: policy.base[0].videoId, random });
       if (!row) break;
       const endMs = at + durations.get(row.videoId);
       plan.push({ kind: row.videoId === policy.base[0].videoId ? 'base' : 'variant', videoId: row.videoId, startMs: at, endMs, reason: 'pose-rotation' });
-      at = endMs; pose = row.to; last = row.videoId; sinceHead = row.head ? 0 : sinceHead + 1;
+      at = endMs; pose = row.to; recent = rememberIdleClip(recent, row.videoId); sinceHead = row.head ? 0 : sinceHead + 1;
     }
     return plan;
   }
