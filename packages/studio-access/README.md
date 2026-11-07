@@ -1,7 +1,7 @@
 # Gemensamma identitets- och behörighetsregler
 
 `server/` äger den gemensamma credential-resolvern, de asynkrona CRAIG- och
-behörighetsepokreglerna samt operatörernas behörighetspolicy. SQL-frågorna körs
+behörighetsepokreglerna samt bolagens behörighetspolicy. SQL-frågorna körs
 mot det redan tillförda databasgränssnittet; paketet äger ingen pool, driver,
 schemainstallation eller anslutning. Scope och felklass har samma kanoniska
 ägare i `studio-scope.mjs`.

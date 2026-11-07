@@ -460,10 +460,16 @@ Inget i vyn bevisar deploy, driftstatus eller att en branch är mergad.
 ## Aktuella läsarvägar och livscykellås
 
 Grafen **Anrop och data** visar driftens anrop: Admin, Partnerportalen och lobbyn (`apps/admin`), spelstarten
-(`apps/web`), Studio med Ny dealer (`apps/studio`, `/studio`), spelmotorn, Studio-workern (`services/studio-worker`),
-Director och Gateway mot Neon och Blob. Studio köar jobb genom Admins jobb-API; workern hämtar dem ur kön i Neon,
-skriver under `croupier/jobs/` och anropar Studio bara för snabbjobbets import. **Appar och delade bibliotek**
+(`apps/web`), Studio med Ny dealer (`apps/studio`, `/studio`), spelmotorn, jobbmotorn (`services/studio-worker`),
+Director och Gateway mot Neon och Blob. Studio köar jobb genom Admins jobb-API (`/admin-app/api/jobs`); jobbmotorn hämtar
+dem ur kön i Neon, skriver under `croupier/jobs/` och anropar Admin bara för snabbjobbets import. **Appar och delade bibliotek**
 visar importerna till `packages/*`, bland annat `packages/navigation` och spelslumpen `packages/game-rng`.
+
+**Täckning.** Varje mapp under `apps/`, `services/` och `packages/` har en nod i grafen **Appar och delade bibliotek**
+(`shared`) som ingår i minst ett samband med kodankare; en nod i en undermapp täcker mappen (`services/openclaw/lab`).
+[`test_shared_coverage.py`](../../test/system-map/test_shared_coverage.py) läser mapparna ur Git och fäller när en ny
+app, tjänst eller ett nytt paket saknar nod. En mapp som avsiktligt saknar nod registreras med motivering i provets
+`EXCEPTIONS`; ett undantag för en mapp som inte finns eller redan har nod fäller också.
 
 Grafen **Adminrobotens läsarväg** följer `/api/assistant` till det interna
 `lib/assistant/`-klustret. Kontext och paginerade läsningar använder den gemensamma

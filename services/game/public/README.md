@@ -1,7 +1,7 @@
 # Spelklientens publika resurser
 
 `index.html` och `app.mjs` bygger den individuella blackjackklienten och Provspel.
-För delade rum väljer `services/game/shared-room/shared-room-entry.mjs` i stället exakt en
+För delade bord väljer `services/game/shared-room/shared-room-entry.mjs` i stället exakt en
 `shared-room-app.mjs`-entré. Dess vy och kontroller skickar avsikter över HTTP
 och visar serverns WebSocket-snapshot. Det är två alternativa klientflöden.
 Presentationerna läser serverns spelstatus; kort, saldo och utbetalningar
@@ -21,7 +21,7 @@ Kassan med testkort och dealerväljaren finns bara i den individuella klienten, 
 
 | Del | Ansvar och status |
 | --- | --- |
-| [environment.css](environment.css) | Rum, dealerplacering och responsiva presentationslager. Bordets aktiva 2D-overlay styrs av spel- och kortpresentationsmodulerna. |
+| [environment.css](environment.css) | Scen, dealerplacering och responsiva presentationslager. Bordets aktiva 2D-overlay styrs av spel- och kortpresentationsmodulerna. |
 | [card-presentation/](card-presentation/README.md) | Aktiv kortprojektion, handocklusion och kalibrering från granskad GitLab-kod. `local-card-overlay.mjs` är produktadaptern. |
 | [game-interface.mjs](game-interface.mjs) | Sittplatser och action-/givknappar för `app.mjs`. Läser serverrundan; samordnar första synliga frame, resize och stängning. |
 | [dealer-chat-controls.mjs](dealer-chat-controls.mjs) | Chattens öppning och oläststatus. Provspel exponerar inte chatten. |
@@ -75,7 +75,7 @@ försök och importkvitton i Neon bevaras.
 Betreglage, marker, sittplatser och kortöverlägg har aktiva konsumenter i båda
 blackjackflödena. Följ entry, kontroll, transport och rendering när de grupperas;
 storlek, gamla namn eller en ensam testimport avgör inte vad som ska raderas.
-En gemensam ändringsägare samordnar `app.mjs`, dokumentet och CSS. Delade rummets
+En gemensam ändringsägare samordnar `app.mjs`, dokumentet och CSS. Delade bordets
 vy/kontroller kan granskas separat när gemensamma filer hålls hos samma ägare.
 
 Kalibrering hör ihop med exakta videohashar, positioner och serverkort.

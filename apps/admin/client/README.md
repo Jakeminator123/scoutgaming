@@ -30,7 +30,7 @@ och mediegranskning med deklarationer och fyra beteendeprov. Komponenterna i
 `admin/components/studio/` använder samma moduler; full regression registrerar
 proven på deras nya sökvägar.
 
-[`admin/lib/dealers/`](admin/lib/dealers/) samlar dealerregister, porträtt,
+[`admin/lib/dealers/`](admin/lib/dealers/) samlar dealerregister, lobbymedia,
 uppspelning, filmprofiler och klippimport med deklarationer och beteendeprov.
 Klippintaget använder samma dealerbundna katalog och importvalidering som
 chattimporten. Röstprofilens komponentprov finns i samma grupp; komponenterna
