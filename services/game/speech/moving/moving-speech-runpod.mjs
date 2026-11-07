@@ -57,13 +57,14 @@ export function classifyMovingWorkerRecord(record) {
  * Read live on 7 November 2026 (endpoint with workersMax 1): at rest three
  * slots (IDLE, INITIALIZING, IDLE) while health said idle=1, running=0,
  * initializing=0 and no jobs; during a job one RUNNING slot beside an extra
- * INITIALIZING and IDLE slots while health said running=1. Billed capacity is
- * therefore read from health (running + unhealthy, initializing as starting);
- * the list supplies identity, image and version. Only RUNNING is a started
- * worker in the receipt. IDLE and INITIALIZING are cached slots (like v1's
- * EXITED): never counted against workersMax, and a health `initializing`
- * counter is explained only by a current-release slot. THROTTLED, UNHEALTHY and
- * anything unrecognised are uncertain and occupy, so they can only refuse. */
+ * INITIALIZING and IDLE slots while health said running=1. Health therefore
+ * decides how many slots are started: every RUNNING slot, plus as many
+ * INITIALIZING slots as health counts beyond the listed RUNNING ones
+ * (initializing + running - RUNNING, never below 0), current-release slots
+ * first. Those are `active` (counted INITIALIZING ones marked `starting`),
+ * count against workersMax and must run exactly our release. Every other IDLE
+ * or INITIALIZING slot is a cached slot (like v1's EXITED), without a ceiling.
+ * THROTTLED, UNHEALTHY and anything unrecognised are uncertain and occupy. */
 export const MOVING_V2_WORKER_STATES = Object.freeze({RUNNING:'active',INITIALIZING:'scaled-down',IDLE:'scaled-down'});
 export function classifyMovingV2Worker(record) {
   const status = record?.status;
@@ -85,14 +86,15 @@ const v1Row = record => ({state:classifyMovingWorkerRecord(record), image:record
  * the provider replaces outdated cached slots itself and bills nothing. */
 export function summarizeMovingWorkerRecords(records, {expectedImage, endpointVersion, workersMax, read = v1Row,
   scaledDownAllowance = MOVING_SCALED_DOWN_SLOT_ALLOWANCE}) {
-  if (!Array.isArray(records) || !Number.isSafeInteger(workersMax) || workersMax < 0) fail('moving_runpod_workers_unknown');
+  if (!Array.isArray(records) || !Number.isSafeInteger(workersMax) || workersMax < 0
+    || !(scaledDownAllowance === Infinity || Number.isSafeInteger(scaledDownAllowance) && scaledDownAllowance >= 0)) fail('moving_runpod_workers_unknown');
   const workers = records.map(record => {
-    const {state,image,version} = read(record);
+    const {state,image,version,starting} = read(record);
     // A known version must match; v2 may report either version as null
     // ("unknown"), and then only the provider's own isStale=false proves it.
     const isStale = image !== expectedImage || record?.isStale === true
       || !movingWorkerVersionMatches(version, endpointVersion, record?.isStale);
-    return {image,version,isStale,state};
+    return {image,version,isStale,state,...(starting === true ? {starting:true} : {})};
   });
   const active = workers.filter(worker => occupiesGpu(worker.state)).length;
   const scaledDown = workers.filter(worker => worker.state === 'scaled-down').length;
@@ -239,6 +241,20 @@ export function createMovingRunPodControlPlane({apiKey, api = 'v2', fetchImpl = 
     try {return JSON.parse(raw);} catch {fail('moving_runpod_response_invalid');}
   }
 
+  /** Serverless health (api.runpod.ai, its own per-endpoint quota): the started
+   * counters that decide which listed v2 slots are started workers. */
+  async function startedCounters(endpointId, signal) {
+    const timeout = AbortSignal.timeout(15000);
+    const response = await fetchImpl(`https://api.runpod.ai/v2/${endpointId}/health`, {method:'GET',redirect:'error',
+      headers:{authorization:`Bearer ${apiKey}`},signal:signal ? AbortSignal.any([signal, timeout]) : timeout});
+    if (!response.ok) {await response.body?.cancel(); fail('moving_runpod_unavailable');}
+    let value;
+    try {value = JSON.parse(await boundedText(response, 65536));} catch {fail('moving_runpod_worker_state_unknown');}
+    const running = value?.workers?.running, initializing = value?.workers?.initializing;
+    if (![running, initializing].every(count => Number.isSafeInteger(count) && count >= 0)) fail('moving_runpod_worker_state_unknown');
+    return {running, initializing};
+  }
+
   async function readV1({endpointId, expectedImage, signal, priority}) {
     const value = await get(`https://rest.runpod.io/v1/endpoints/${endpointId}?includeTemplate=true&includeWorkers=true`,{signal,priority,resource:'endpoint'});
     if (!isRecord(value) || value.id !== endpointId || value.workersMin !== 0 || value.workersMax !== 1
@@ -318,9 +334,18 @@ export function createMovingRunPodControlPlane({apiKey, api = 'v2', fetchImpl = 
       if (!isRecord(worker) || typeof worker.id !== 'string' || !ID.test(worker.id) || ids.has(worker.id)) fail('moving_runpod_workers_unknown');
       ids.add(worker.id);
     }
+    // Health decides how many INITIALIZING slots are started; current-release ones first.
+    const health = await startedCounters(endpointId, signal);
+    const listedRunning = list.workers.filter(worker => worker.status === 'RUNNING').length;
+    const current = worker => worker.image === expectedImage && worker.isStale === false
+      && movingWorkerVersionMatches(worker.version ?? null, endpointVersion, worker.isStale);
+    const startingIds = new Set(list.workers.filter(worker => worker.status === 'INITIALIZING')
+      .sort((a, b) => Number(current(b)) - Number(current(a)))
+      .slice(0, Math.max(0, health.initializing + health.running - listedRunning)).map(worker => worker.id));
     const summary = summarizeMovingWorkerRecords(list.workers, {expectedImage, endpointVersion, workersMax:config.workersMax,
       scaledDownAllowance:Infinity,
-      read:record => ({state:classifyMovingV2Worker(record), image:record.image, version:record.version ?? null})});
+      read:record => ({state:startingIds.has(record.id) ? 'active' : classifyMovingV2Worker(record), starting:startingIds.has(record.id),
+        image:record.image, version:record.version ?? null})});
     // A paid (or uncertain) worker must run exactly our release.
     if (summary.workers.some(worker => occupiesGpu(worker.state) && worker.isStale)) fail('moving_worker_release_mismatch');
     return {expectedImage,observedAtMs:listedAtMs,endpoint:{id:endpointId,image:config.image},
@@ -329,12 +354,13 @@ export function createMovingRunPodControlPlane({apiKey, api = 'v2', fetchImpl = 
         activePods:list.workers.map((record,index)=>({...summary.workers[index],id:record.id})).filter(record=>occupiesGpu(record.state))},
       configCorroboration:{source:'endpoint-config',endpointId,endpointVersion:config.endpointVersion,observedAtMs:config.observedAtMs},
       workers:{endpointVersion,workersMax:config.workersMax,counts:summary.counts,workers:summary.workers},
-      workersCorroboration:{source:'endpoint-workers',endpointId,observedAtMs:listedAtMs,count:list.workers.length}};
+      workersCorroboration:{source:'endpoint-workers',endpointId,observedAtMs:listedAtMs,count:list.workers.length,
+        startedCounters:health}};
   }
 
   const usable = (receipt, maxAgeMs, requireWorkers) => {
     const age = now() - receipt.observedAtMs;
-    return maxAgeMs > 0 && age >= 0 && age <= maxAgeMs && (!requireWorkers || receipt.capacity.activePods.length > 0);
+    return maxAgeMs > 0 && age >= 0 && age <= maxAgeMs && (!requireWorkers || receipt.capacity.activePods.some(pod => pod.starting !== true));
   };
   /** priority 'scheduled' is the drift observer's own interval; everything
    * else is a demand read and is limited to the ceiling minus that share. */

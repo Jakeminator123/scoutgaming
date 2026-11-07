@@ -317,11 +317,11 @@ function v2Fixture({ids=['owned123'],...options}={}) {
   let time=100000;const calls=[],events=[];
   const state=Object.fromEntries(ids.map(id=>[id,{endpoint:{...structuredClone(v2Endpoint),id},
     list:{endpointVersion:4,summary:{idle:0,initializing:0,running:0,throttled:0,total:0,unhealthy:0},workers:[]}}]));
-  const fixture={time:()=>time,advance:ms=>{time+=ms;},calls,events,state,respond:null,health:null};
+  const fixture={time:()=>time,advance:ms=>{time+=ms;},calls,healthCalls:[],events,state,respond:null,health:null};
   const fetchImpl=async(url,options)=>{
-    calls.push({url,at:time});assert.equal(options.method,'GET');assert.equal(options.redirect,'error');
+    (management(url)?calls:fixture.healthCalls).push({url,at:time});assert.equal(options.method,'GET');assert.equal(options.redirect,'error');
     assert.equal(options.headers.authorization,'Bearer test-credential');
-    if(fixture.respond){const response=await fixture.respond(url);if(response)return response;}
+    if(fixture.respond&&management(url)){const response=await fixture.respond(url);if(response)return response;}
     const match=/^https:\/\/api\.runpod\.io\/v2\/serverless\/([a-z0-9]+)(\/workers)?$/.exec(url);
     if(match)return Response.json(match[2]?state[match[1]].list:state[match[1]].endpoint);
     const health=/^https:\/\/api\.runpod\.ai\/v2\/([a-z0-9]+)\/health$/.exec(url);
@@ -347,7 +347,7 @@ test('v2 reads the serverless endpoint and its workers on api.runpod.io/v2 and k
   assert.equal(receipt.endpoint.image,image);assert.equal(receipt.workers.endpointVersion,4);
   assert.deepEqual({...receipt.capacity,activePods:undefined},{workersMin:0,workersMax:1,idleTimeout:5,executionTimeoutMs:180000,gpuCount:1,activePods:undefined});
   assert.deepEqual(receipt.configCorroboration,{source:'endpoint-config',endpointId:'owned123',endpointVersion:4,observedAtMs:100000});
-  assert.deepEqual(receipt.workersCorroboration,{source:'endpoint-workers',endpointId:'owned123',observedAtMs:100000,count:0});
+  assert.deepEqual(receipt.workersCorroboration,{source:'endpoint-workers',endpointId:'owned123',observedAtMs:100000,count:0,startedCounters:{running:0,initializing:0}});
   assert.equal(receipt.templateCorroboration,undefined);assert.equal(receipt.capacity.templateId,undefined);
   const limits=[{workers:{min:1,max:1,idleTimeout:5}},{workers:{min:0,max:2,idleTimeout:5}},{workers:{min:0,max:1}},
     {workers:{min:0,max:1,idleTimeout:null}},{workers:{min:0,max:1,idleTimeout:-1}},{workers:{min:0,max:1,idleTimeout:61}},
@@ -653,4 +653,61 @@ test('Vera samples: RunPod lists more slots than health counts; every observatio
   hidden.health=()=>veraHealth({running:1},{inProgress:1});
   await assert.rejects(createMovingDriftObserver({profile:{id:'vera',endpointId},provider:hidden.client(endpointId),now:hidden.time}).observe(),
     error=>error.code==='drift_observation_unverified');
+});
+
+test('health decides which INITIALIZING slots are started: counted ones are release-checked pods, the rest are cache',async()=>{
+  const {verifyMovingWorkerRelease}=await import('../../../services/game/speech/moving/moving-speech-transport.mjs');
+  const endpointId='1pt07624s5iqfg',profile={id:'vera',endpointId};
+  const setup=(workers,health)=>{const f=v2Fixture({ids:[endpointId]});f.state[endpointId].list={endpointVersion:1,workers};f.health=()=>health;
+    return {f,client:f.client(endpointId),observe:()=>createMovingDriftObserver({profile,provider:f.client(endpointId),now:f.time}).observe()};};
+  const admit=async({f,client})=>verifyMovingCapacity({schemaVersion:1,observedAtMs:f.time(),release:await client.release(),
+    health:(await client.workerState()).raw},{endpointId,now:f.time()});
+  const outdated=(id,status)=>({...veraWorker(id,status),version:0,isStale:true});
+  // A counted INITIALIZING slot of another release is a paid worker we do not own: refused everywhere.
+  for(const workers of [[veraWorker('0rridyauv8m9y6','IDLE'),outdated('ll55u6lz246yci','INITIALIZING')],[outdated('ll55u6lz246yci','INITIALIZING')]]){
+    const s=setup(workers,veraHealth({initializing:1}));
+    await assert.rejects(s.client.release(),/moving_worker_release_mismatch/);
+    await assert.rejects(s.observe(),error=>error.code==='drift_observation_unverified');
+    await assert.rejects(admit(s),/moving_worker_release_mismatch/);
+  }
+  // A current slot preferred over an outdated one when health counts only one.
+  const both=setup([outdated('gxdk4au3gvv2xt','INITIALIZING'),veraWorker('ll55u6lz246yci','INITIALIZING')],veraHealth({initializing:1}));
+  const bothReceipt=await both.client.release();
+  assert.deepEqual(bothReceipt.capacity.activePods.map(pod=>[pod.id,pod.starting]),[['ll55u6lz246yci',true]]);
+  assert.deepEqual(bothReceipt.workers.workers.map(worker=>[worker.state,worker.isStale]),[['scaled-down',true],['active',false]]);
+  // Our own cold start: the job's slot is listed INITIALIZING while health counts it.
+  const cold=setup([veraWorker('ll55u6lz246yci','INITIALIZING')],veraHealth({initializing:1},{inQueue:1}));
+  const observation=await cold.observe();
+  assert.deepEqual(observation.workers.map(worker=>[worker.id,worker.state]),[['ll55u6lz246yci','initializing']]);
+  assert.equal(observation.queuedJobs,1);
+  const starting=await cold.client.release({requireWorkers:true});
+  assert.equal(starting.capacity.activePods[0].starting,true);
+  assert.throws(()=>verifyMovingWorkerRelease(starting,cold.f.time(),{requireWorkers:true}),/moving_worker_release_unverified/,
+    'send waits until the worker is RUNNING');
+  cold.f.state[endpointId].list.workers=[veraWorker('ll55u6lz246yci','RUNNING')];cold.f.health=()=>veraHealth({running:1},{inProgress:1});
+  const running=await cold.client.release({requireWorkers:true});
+  assert.equal(verifyMovingWorkerRelease(running,cold.f.time(),{requireWorkers:true}).activeWorkers,1);
+  // Vera 06:46:29: RUNNING beside an extra INITIALIZING slot with health running=1, initializing=0.
+  const job=setup([veraWorker('0rridyauv8m9y6','RUNNING'),veraWorker('ll55u6lz246yci','INITIALIZING')],veraHealth({running:1},{inProgress:1}));
+  const jobReceipt=await job.client.release();
+  assert.deepEqual(jobReceipt.workers.counts,{active:1,scaledDown:1,terminated:0,total:2});
+  assert.deepEqual(jobReceipt.capacity.activePods.map(pod=>pod.id),['0rridyauv8m9y6']);
+  // Cold admission needs only the started (or, before it is listed, one current cached) slot to be ours:
+  // outdated IDLE slots left after an image change are harmless.
+  for(const workers of [[outdated('0rridyauv8m9y6','IDLE'),outdated('gxdk4au3gvv2xt','IDLE'),veraWorker('ll55u6lz246yci','INITIALIZING')],
+    [veraWorker('0rridyauv8m9y6','IDLE'),outdated('gxdk4au3gvv2xt','IDLE')]]){
+    const s=setup(workers,veraHealth({initializing:1}));
+    assert.equal((await admit(s)).mode,'cold',JSON.stringify(workers.map(w=>w.status)));
+    assert.ok(await s.observe());
+  }
+  // Only outdated cached slots cannot explain an initializing counter.
+  const unexplained=setup([outdated('0rridyauv8m9y6','IDLE'),outdated('gxdk4au3gvv2xt','IDLE')],veraHealth({initializing:1}));
+  await assert.rejects(admit(unexplained),/capacity_unverified/);
+  await assert.rejects(unexplained.observe(),error=>error.code==='drift_observation_unverified');
+  // Health that counts two started workers with max 1 is exceeded capacity, not cache.
+  const two=setup([veraWorker('0rridyauv8m9y6','INITIALIZING'),veraWorker('ll55u6lz246yci','INITIALIZING')],veraHealth({initializing:2}));
+  await assert.rejects(two.client.release(),/moving_runpod_active_workers_exceeded/);
+  // A missing health read never produces a receipt.
+  const blind=setup([veraWorker('0rridyauv8m9y6','IDLE')],{workers:{running:'0'}});
+  await assert.rejects(blind.client.release(),/moving_runpod_worker_state_unknown/);
 });
