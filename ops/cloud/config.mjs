@@ -97,13 +97,14 @@ export function validateCloudConfig(env) {
   if (streaming && (!validSecret(workerSecret) || !validSecret(ticketSecret) || workerSecret === ticketSecret)) {
     speechFail('CROUPIER_SPEECH_STREAM_WORKER_SECRET/TICKET_SECRET');
   }
+  // Ceilings 18 USD per session and 80 USD per day (Jakob 2026-11-07, raised from 10 and 20).
   const sessionReserveUsd = env.CROUPIER_SPEECH_RUNPOD_SESSION_RESERVE_USD || '';
   if (streaming && (!/^(?:0|[1-9]\d*)(?:\.\d{1,6})?$/.test(sessionReserveUsd)
-    || Number(sessionReserveUsd) <= 0 || Number(sessionReserveUsd) > 10)) speechFail('CROUPIER_SPEECH_RUNPOD_SESSION_RESERVE_USD');
+    || Number(sessionReserveUsd) <= 0 || Number(sessionReserveUsd) > 18)) speechFail('CROUPIER_SPEECH_RUNPOD_SESSION_RESERVE_USD');
   const dailyBudgetUsd = env.CROUPIER_SPEECH_RUNPOD_DAILY_BUDGET_USD || '';
   // The full-file job and its reserve are removed (Jakob 2026-11-05); only streams spend the daily budget.
   if (streaming && (!/^(?:0|[1-9]\d*)(?:\.\d{1,6})?$/.test(dailyBudgetUsd)
-    || Number(dailyBudgetUsd) <= 0 || Number(dailyBudgetUsd) > 20
+    || Number(dailyBudgetUsd) <= 0 || Number(dailyBudgetUsd) > 80
     || Number(sessionReserveUsd) > Number(dailyBudgetUsd))) speechFail('CROUPIER_SPEECH_RUNPOD_DAILY_BUDGET_USD');
   const cartesiaKey = env.CARTESIA_API_KEY || '';
   const runpodKey = env.RUNPOD_API_KEY || '';

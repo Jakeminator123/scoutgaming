@@ -49,14 +49,16 @@ const starts = calls => calls.filter(call=>call.url.endsWith('/run'));
 // shutdown also run through this manager in speech-journal-runtime.mjs. The
 // retired file-format/lock/bootstrap assertions do not describe this backend.
 test('cost amounts are exact micro-USD and missing/unconfirmed configuration fails closed', async t => {
-  assert.equal(dailyBudgetMicroUsd('20'),20000000);assert.equal(dailyBudgetMicroUsd('20.000001'),null);
-  assert.equal(sessionReserveMicroUsd('20'),null);assert.equal(sessionReserveMicroUsd('0.50'),500000);assert.equal(sessionReserveMicroUsd('9.94'),9940000);
-  for(const value of ['',undefined,'0','10.000001','NaN','1e-3','0.0000001','-1'])assert.equal(sessionReserveMicroUsd(value),null);
+  // Ceilings 18 USD per session and 80 USD per day (Jakob 2026-11-07).
+  assert.equal(dailyBudgetMicroUsd('20'),20000000);assert.equal(dailyBudgetMicroUsd('80'),80000000);
+  for(const value of ['80.01','80.000001','81'])assert.equal(dailyBudgetMicroUsd(value),null);
+  assert.equal(sessionReserveMicroUsd('18'),18000000);assert.equal(sessionReserveMicroUsd('0.50'),500000);assert.equal(sessionReserveMicroUsd('9.94'),9940000);
+  for(const value of ['',undefined,'0','18.01','18.000001','20','NaN','1e-3','0.0000001','-1'])assert.equal(sessionReserveMicroUsd(value),null);
   const f=await fixture(t);
-  for(const patch of [{reserveUsd:''},{dailyBudgetUsd:''},{dailyBudgetUsd:'20.000001'},{reserveUsd:'10',dailyBudgetUsd:'9.94'}])
+  for(const patch of [{reserveUsd:''},{dailyBudgetUsd:''},{dailyBudgetUsd:'80.000001'},{reserveUsd:'18.01',dailyBudgetUsd:'80'},{reserveUsd:'10',dailyBudgetUsd:'9.94'}])
     assert.throws(()=>f.create(patch),{code:'generated_speech_session_not_configured'});
   assert.throws(()=>createSpeechSessionManager(f.configuration),{code:'generated_speech_journal_unavailable'});
-  f.create({dailyBudgetUsd:'20'});assert.equal(f.calls.length,0,'construction does not start a worker');
+  f.create({dailyBudgetUsd:'20'});f.create({reserveUsd:'18',dailyBudgetUsd:'80'});assert.equal(f.calls.length,0,'construction does not start a worker');
 });
 
 test('9.94 USD journal budget admits nineteen 0.50 reservations and cannot be raised by configuration', async t => {
@@ -66,7 +68,7 @@ test('9.94 USD journal budget admits nineteen 0.50 reservations and cannot be ra
   assert.equal(starts(f.calls).length,19);assert.equal(f.pool.state.reservations.size,19);
   await manager.close();
   await assert.rejects(f.create({dailyBudgetUsd:'10'}).ensure(f.input),{code:'generated_speech_daily_budget_exhausted'});
-  assert.equal(SPEECH_SESSION_POLICY.dailyMicroUsd,20000000);
+  assert.equal(SPEECH_SESSION_POLICY.dailyMicroUsd,80000000);assert.equal(SPEECH_SESSION_POLICY.reserveMicroUsd,18000000);
 });
 
 test('separate managers cannot both reserve and submit while one owns the SQL lease', async t => {

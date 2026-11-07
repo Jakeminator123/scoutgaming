@@ -119,10 +119,10 @@ test('Dragan admission forwards its bounded initial grant independently of techn
 });
 
 test('configuration bounds technical capacity and retains per-job, daily and moving-window limits',()=>{
-  assert.doesNotThrow(()=>fixture({configuration:{totalBudgetMicroUsd:150000000,currentDailyBudgetMicroUsd:60000000}}));
+  assert.doesNotThrow(()=>fixture({configuration:{totalBudgetMicroUsd:150000000,currentDailyBudgetMicroUsd:80000000}}));
   for(const configuration of [{totalBudgetMicroUsd:150000001},{totalBudgetMicroUsd:150000000,reserveMicroUsd:5000001},
     {initialBudgetMicroUsd:0},{initialBudgetMicroUsd:5000001},{initialBudgetMicroUsd:'13200000'},
-    {currentDailyBudgetMicroUsd:60000001},{lifetimeMs:480001},{startupMs:450001},
+    {currentDailyBudgetMicroUsd:80000001},{currentDailyBudgetMicroUsd:80010000},{lifetimeMs:480001},{startupMs:450001},
     {startupMs:0},{startupMs:1001,lifetimeMs:1000},{idleMs:15001}])assert.throws(()=>fixture({configuration}),/configuration/);
 });
 
