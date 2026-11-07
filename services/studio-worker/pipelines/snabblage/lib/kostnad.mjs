@@ -1,5 +1,7 @@
 // Priser i Runway-credits (1 credit = 0,01 USD). Samma tal som videostudions recipes.mjs och Dealer Factorys config.py,
 // och "förväntat" är vad Runway faktiskt debiterade för Vera/Orbit 2026-11-05 (JOURNAL.md, robot/JOURNAL.md).
+import { SNABB_BLOCK } from '../../../../../packages/studio-registry/server/snabb-omgor.mjs';
+
 export const USD_PER_CREDIT = 0.01;
 
 export const PRIS = Object.freeze({
@@ -10,11 +12,9 @@ export const PRIS = Object.freeze({
   'kling3.0_standard': { perSekund: 9, sekunder: 5, credits: 45, kalla: 'recipes.mjs LOOP_MODELS: 9 credits/s × 5 s, utan ljud' },
 });
 
-// PAOW-bankens fem block (bank/paow-v1/plan.json) och uppmätt debitering (palma-man, Vera, robot).
-export const BLOCK = Object.freeze([
-  { block: 'block_01', ovre: 277, forvantat: 252 }, { block: 'block_02', ovre: 229, forvantat: 224 }, { block: 'block_03', ovre: 215, forvantat: 196 },
-  { block: 'block_04', ovre: 219, forvantat: 196 }, { block: 'block_05', ovre: 182, forvantat: 168 },
-]);
+// PAOW-bankens fem block (bank/paow-v1/plan.json) och uppmätt debitering (palma-man, Vera, robot): ur den delade tabellen
+// i packages/studio-registry/server/snabb-omgor.mjs (SNABB_BLOCK), som sidans omgörning också räknar med.
+export const BLOCK = Object.freeze(SNABB_BLOCK.map(({ block, ovre, forvantat }) => Object.freeze({ block, ovre, forvantat })));
 
 export const aleph2 = sekunder => ({ ovre: Math.ceil(sekunder * 28), forvantat: Math.floor(sekunder) * 28 });
 // Grundloopen, varianterna, gesten och till/från bord: wan3(5) = 100 per kandidat. Tal-kroppen (talkropp.mjs): wan3(10) = 200

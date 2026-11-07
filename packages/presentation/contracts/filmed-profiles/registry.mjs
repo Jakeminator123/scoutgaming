@@ -46,29 +46,20 @@ const tableLabel = value => typeof value === 'string' && value.length > 0 && val
 const exactKeys = (value, required, optional = []) => value !== null && typeof value === 'object' && !Array.isArray(value)
   && required.every(key => Object.hasOwn(value, key)) && Object.keys(value).every(key => required.includes(key) || optional.includes(key));
 const tableStandardError = () => { throw Object.assign(new Error('filmed_table_standard_invalid'), { code: 'filmed_table_standard_invalid', statusCode: 422 }); };
-/** The bank's table standard, exact: { tableSha256, label, alternatives?: [{ tableSha256, label }] }. */
+/** The bank's table standard, exact: { tableSha256, label }. One table: Bordsstandarden has no alternatives (Jakob 2026-11-07). */
 export function validateTableStandard(value) {
-  const table = row => exactKeys(row, ['tableSha256', 'label']) && hash.test(row.tableSha256) && tableLabel(row.label);
-  if (!exactKeys(value, ['tableSha256', 'label'], ['alternatives']) || !table({ tableSha256: value.tableSha256, label: value.label })
-    || value.alternatives !== undefined && (!Array.isArray(value.alternatives) || !value.alternatives.length || value.alternatives.length > 8
-      || !value.alternatives.every(table))
-    || new Set([value.tableSha256, ...(value.alternatives ?? []).map(row => row.tableSha256)]).size !== 1 + (value.alternatives?.length ?? 0)) tableStandardError();
+  if (!exactKeys(value, ['tableSha256', 'label']) || !hash.test(value.tableSha256) || !tableLabel(value.label)) tableStandardError();
   return structuredClone(value);
 }
-const freeze = value => Object.freeze({ ...value, ...(value.alternatives ? { alternatives: Object.freeze(value.alternatives.map(row => Object.freeze({ ...row }))) } : {}) });
 // Measured 2026-11-06: the film's shoe, end plate at column 817, row 768 in every clip of Orbit and Vera.
 const SHOE = Object.freeze({ sko: Object.freeze({ x: .680556, y: .304688, width: .444444 }) });
-// Jakob 2026-11-06: the wide table is the standard, in its deep variant J3 so that the dealer can be shown
-// larger, with the printed felt he chose as bord A and a chip tray in the notch at her waist
-// (djupt-olivbord-bricka-j3-b0cbca67b17a). Alternatives: bord A without the tray, the unprinted J3 and the deep
-// Nordic table (same geometry and placement) and bord-3d-v2 (bord-3d-v2-c917dcd3b17b, its own placement and contact row).
-const WIDE_TABLE = freeze(validateTableStandard({ tableSha256: 'b0cbca67b17ad1fe4897d57bfb02f5f0b7cb1c6a8b6027ebcc5580b91393cf23',
-  label: 'Djupt olivbord J3 med bricka · oliv läder, valnöt, marker (2048×928)',
-  alternatives: [
-    { tableSha256: 'dd38731ee53958f01f1ab7ddc480bb64a803815b505cadb8c7291fcaa052787a', label: 'Djupt olivbord J3 med tryck · oliv läder, valnöt, ben (2048×928)' },
-    { tableSha256: '6501728786a68b1e1ab0b968edac3abcec7acea81f4be8452cf735aa8e340406', label: 'Djupt olivbord J3 · oliv läder, valnöt, ben (2048×928)' },
-    { tableSha256: '89f65828e76e46ba082b31d85394ec5e893598d0c4d40d60ca249f1032a65abf', label: 'Djupt nordiskt bord J3 · sandbeige läder, salvia, ljus ek (2048×928)' },
-    { tableSha256: 'c917dcd3b17b708abed9062b43390f70f67a64245a975e4e573c4128c6f4ae1c', label: 'bord-3d-v2 (valnöt och smaragd, 1920×1080)' }] }));
+// Jakob 2026-11-07: one table standard, bord A (A-oliv-tryckt.png, the deep wide table J3 with the printed felt,
+// 2048 × 928), and no other table beside it: the deep table with the chip tray, the unprinted J3, the deep Nordic table
+// and bord-3d-v2 are no longer the bank's. The standard has no chip tray (it covered her arms and hands on the rail; the
+// player's chips are interface); the shoe stays as a detail on the dealer plane (SHOE). Standard 2, the next film bank
+// (full body, no rail), is planned; bord A is the standard whatever the bank.
+const WIDE_TABLE = Object.freeze(validateTableStandard({ tableSha256: 'dd38731ee53958f01f1ab7ddc480bb64a803815b505cadb8c7291fcaa052787a',
+  label: 'Djupt olivbord J3 med tryck · oliv läder, valnöt, ben (2048×928)' }));
 const BANKS = new Map([
   [STANDARD_BANK.id, Object.freeze({ label: 'Standard', details: SHOE, tableStandard: WIDE_TABLE })],
   [DRAGAN_KEVIN_PROFILE.id, Object.freeze({ label: 'Dragan', tableStandard: null })],

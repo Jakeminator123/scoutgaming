@@ -21,7 +21,9 @@ function project() {
     const lane=defaultPresentationLane('orbit');lane.id=id;lane.label=id;
     lane.layers.background={...lane.layers.background,enabled:true,mode:'image',default:backgroundId,allowed:[backgroundId]};
     value={...value,lanes:[...value.lanes,lane]};
-    const standard=tableStandardFor({dealerId:'orbit',project:value,manifests,tableId});
+    // The standard table is bord A (OLIVE here); the Nordic table, of the same size, is placed on the standard's planes
+    // with the same measured row, as an option of the same geometry.
+    const standard={...tableStandardFor({dealerId:'orbit',project:value,manifests}),tableId};
     const next=laneWithTableStandard({project:value,compositionId:id,dealerId:'orbit',standard,mode:'reset',tableId});
     assert.equal(next.reason,null);
     value={...value,lanes:value.lanes.map(row=>row.id===id?next.lane:row)};

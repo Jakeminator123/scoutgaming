@@ -25,9 +25,10 @@ bolagets sida. Ladda upp en ny bakgrund under **Material**.
 
 Korten på **Scener** och **Material** visar versionen, **V2** (gjord här, svagt rosa kort) eller **V3** (uppmätt på
 dealerns sida, svagt blått kort), och om de följer bordsstandarden: **Följer standarden** (grön) eller **Avviker:**
-med vad som avviker (orange). En bakgrund följer standarden i 1920 × 1080, ett bord som djupt brett bord (2048 × 928)
-på sin uppmätta plats. **Återställ alla scener till standarden** på Scener ger varje scen vars bord eller bordets plats
-avviker standardbordet på sin plats och sparar; bakgrunden ändras inte, och spelborden får ändringen när de publiceras.
+med vad som avviker (orange). En bakgrund följer standarden i 1920 × 1080. Det finns ett standardbord, bord A (djupt
+brett, 2048 × 928): en scen följer standarden med det på sin uppmätta plats, och ett bord i Material med dess storlek.
+Standarden har ingen markerbricka, bara skon som detalj. **Återställ alla scener till standarden** på Scener ger varje
+scen vars bord eller bordets plats avviker standardbordet på sin plats och sparar; bakgrunden ändras inte, och spelborden får ändringen när de publiceras.
 
 Spelaren väljer själv **Utseende** i spelet, bakgrund och bord, bland bolagets publicerade scener som följer
 standarden. Dealern hör till spelbordet. Publiceringen tar med alternativen, så spelet visar bara det som är publicerat.

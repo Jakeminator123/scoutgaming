@@ -5,8 +5,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { normaliseraIndata, planera } from '../pipelines/snabblage/lib/planera.mjs';
@@ -161,4 +162,195 @@ test('till24 cuts the clip from the start of a longer answer instead of squeezin
   // Utan kalla (källan lika lång som klippet) är det som förut: alla svarets rutor.
   await dealer._intern.till24({ tools }, raw, out, { frames: 49, w: 96, h: 160 });
   assert.equal(ljus(out).length, 49);
+});
+
+// Hela blocket (Empa 2026-11-07: block_03 växte 4–7 %, alla åtta klipp underkända): block:block_03 planeras som Dealer
+// Factory gör blocket (filmbankens källa, referensbilden vid 0 s, samma prompt) med ett nytt seed per omgörning, till
+// blockets pris i kostnad.mjs BLOCK; inget av blockets egna klipp får stå i samma omgörning.
+test('a whole block (block:block_03) is planned as Dealer Factory makes it, with a new seed and the block price', { skip }, async () => {
+  const t = await dealerOchBank();
+  const keyframe = join(t.roots.dealerFactory, 'dealer_outputs', namn, 'generated', 'dealer_keyframe.png');
+  await mkdir(join(t.roots.dealerFactory, 'dealer_outputs', namn, 'generated'), { recursive: true });
+  // Utan referensbild planeras inget.
+  await assert.rejects(dealer.omgor(t.ctx(['block:block_03']), { plan: t.plan }), /dealerns referensbild saknas/);
+  await writeFile(keyframe, await readFile(join(t.dealer, 'generated', 'pose', `${namn}_vila.png`)));
+  const status = await dealer.omgor(t.ctx(['block:block_03']), { plan: t.plan });
+  assert.equal(status.status, 'planerad');
+  const request = JSON.parse(await readFile(join(t.jobb('omgor1-block_03'), 'request.json'), 'utf8'));
+  assert.deepEqual([request.endpoint, request.model, request.body.videoUri.$ref, request.body.keyframes.map(k => [k.uri.$ref, k.seconds]), request.body.outputFormat, request.body.seed],
+    ['/v1/video_to_video', 'aleph2', 'video', [['keyframe', 0]], 'mp4', 7001]);
+  assert.deepEqual([request.refs.video.file, request.refs.keyframe.file], ['block_03.mp4', 'dealer_keyframe.png']);
+  // Hela blocket ur filmbanken, oförändrat (inte förlängt eller skuret).
+  assert.equal(request.refs.video.path, join(t.roots.bank, 'motion_blocks', 'block_03.mp4'));
+  // Dealer Factorys prompt ordagrant (pipeline.py VIDEO_PROMPT_TEMPLATE, som de omgjorda klippen).
+  assert.match(request.body.promptText, /^Replace only the dealer with the exact fictional dealer shown in the keyframe image/);
+  assert.deepEqual(request.credits, { ovre: 215, forvantat: 196 });
+  assert.deepEqual(status.kostnad.map(r => [r.klipp, r.modell, r.ovre, r.forvantat]), [['block:block_03', 'aleph2', 215, 196]]);
+  assert.deepEqual(dealer.omgorKostnad({ klipp: ['block:block_01', 'block:block_05'], kandidater: 2 }).map(r => [r.klipp, r.ovre, r.forvantat]), [['block:block_01', 277, 252], ['block:block_05', 182, 168]]);
+  // Ett nytt seed för varje omgörning; jobbet hör till omgörningen (prövas innan den lämnas, och för om den är klar).
+  assert.equal(dealer.blockSeed(2), 7002);
+  assert.deepEqual(dealer._intern.omgorJobb('omgor1', ['pos5', 'block:block_03'], ['a', 'b'], ['a']), ['omgor1-pos5', 'omgor1-block_03']);
+  assert.equal(dealer.omgorBlock('block:block_03'), 'block_03'); assert.equal(dealer.omgorBlock('pos5'), null);
+  for (const k of ['block:block_01', 'block:block_05']) assert.ok(dealer.OMGOR_KLIPP.test(k), k);
+  for (const k of ['block:block_06', 'block:block_3', 'block_03']) assert.equal(dealer.OMGOR_KLIPP.test(k), false, k);
+  // Ett av blockets klipp i samma omgörning: stoppas i planeringen, inget planerat.
+  const u = await dealerOchBank();
+  await mkdir(join(u.roots.dealerFactory, 'dealer_outputs', namn, 'generated'), { recursive: true });
+  await writeFile(join(u.roots.dealerFactory, 'dealer_outputs', namn, 'generated', 'dealer_keyframe.png'), await readFile(keyframe));
+  await assert.rejects(dealer.omgor(u.ctx(['block:block_03', 'pos5']), { plan: u.plan }), /pos5 ingår i block:block_03; ange antingen hela blocket eller klippen/);
+  assert.equal(existsSync(u.jobb('omgor1-block_03')), false);
+});
+
+// Ett grönt plan med relingsband och en mörk kropp (som klippkontrollens prov), och valfritt draperier i vänster kant.
+const W = 1080, H = 1920;
+function plan1080({ draperi = false } = {}) {
+  const rgb = Buffer.alloc(W * H * 3);
+  const fill = (x0, y0, x1, y1, c) => { const rad = Buffer.alloc((x1 - x0) * 3); for (let x = 0; x < x1 - x0; x++) rad.set(c, x * 3); for (let y = y0; y < y1; y++) rad.copy(rgb, (y * W + x0) * 3); };
+  fill(0, 0, W, H, [40, 200, 70]); fill(0, 740, W, 758, [90, 235, 110]); fill(0, 743, W, 746, [100, 250, 120]); fill(300, 150, 780, 740, [30, 30, 30]);
+  if (draperi) { fill(0, 0, 200, 560, [170, 30, 40]); fill(0, 1040, 200, H, [170, 30, 40]); }
+  return rgb;
+}
+const koda = (file, rutor) => { const r = spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${W}x${H}`, '-r', '24', '-i', '-', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '12', '-pix_fmt', 'yuv420p', '-bf', '0', file],
+  { input: Buffer.concat(rutor.map(o => plan1080(o))), maxBuffer: 1 << 27 }); assert.equal(r.status, 0, String(r.stderr)); return file; };
+const shaAv = async file => createHash('sha256').update(await readFile(file)).digest('hex');
+
+// Det nya blocket in i dealern: fabrikens split (här en ffmpeg-skärning med samma state.json-fält), varje klipp med
+// klippkontrollen, ett underkänt klipp får tillbaka det gamla, och utan ett enda godkänt klipp får blocket tillbaka det gamla.
+test('a new block replaces the old clip by clip: a passing clip is replaced, a failing one keeps the old, and with none passing the old block stays', { skip, timeout: 240_000 }, async () => {
+  const t = await dealerOchBank();
+  const out = join(t.roots.dealerFactory, 'dealer_outputs', namn), blocks = join(out, 'generated', 'blocks'), assets = join(out, 'generated', 'assets');
+  await mkdir(blocks, { recursive: true }); await mkdir(assets, { recursive: true }); await mkdir(join(t.dealer, 'snabblage', '05-dealer'), { recursive: true });
+  const SEG = { 'pos5-i': [0, 8], pos6: [8, 16] };
+  const ctx = { namn, roots: t.roots, tools, log: () => {} };
+  const F = {
+    out,
+    state: async () => JSON.parse(await readFile(join(out, 'state.json'), 'utf8').catch(() => '{}')),
+    // Fabrikens split --blocks block_03: segmenten ur blockfilen, och assets[seg].sourceBlockSha256 = blockets sha256.
+    cli: async args => {
+      assert.deepEqual(args, ['split', '--name', namn, '--blocks', 'block_03']);
+      const blockFil = join(blocks, 'block_03.mp4'), sha = await shaAv(blockFil), st = await F.state();
+      st.assets = st.assets ?? {};
+      for (const [seg, [a, b]] of Object.entries(SEG)) {
+        await run('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-i', blockFil, '-vf', `trim=start_frame=${a}:end_frame=${b},setpts=PTS-STARTPTS`, '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '12', '-pix_fmt', 'yuv420p', '-bf', '0', join(assets, `${namn}_${seg}.mp4`)]);
+        st.assets[seg] = { sourceBlockSha256: sha };
+      }
+      await writeFile(join(out, 'state.json'), JSON.stringify(st));
+    },
+  };
+  // Det gamla: blocket och två klipp (med draperier, så att de går att känna igen och skilja från de nya).
+  const gammalt = koda(join(blocks, 'block_03.mp4'), Array(16).fill({ draperi: true }));
+  for (const seg of Object.keys(SEG)) koda(join(assets, `${namn}_${seg}.mp4`), Array(8).fill({ draperi: true }));
+  const gamla = { block: await shaAv(gammalt), 'pos5-i': await shaAv(join(assets, `${namn}_pos5-i.mp4`)), pos6: await shaAv(join(assets, `${namn}_pos6.mp4`)) };
+  // Filmbankens block (källan) med samma rutantal; svaret: rent i pos5-i, draperier i pos6.
+  koda(join(t.roots.bank, 'motion_blocks', 'block_03.mp4'), Array(16).fill({}));
+  const svar = koda(join(t.dealer, 'svar.mp4'), [...Array(8).fill({}), ...Array(8).fill({ draperi: true })]);
+  const vilaPng = join(t.dealer, 'generated', 'pose', `${namn}_vila.png`);
+  const r = spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${W}x${H}`, '-i', '-', '-frames:v', '1', vilaPng], { input: plan1080() }); assert.equal(r.status, 0);
+  const { vilaReferens } = await import('../pipelines/snabblage/lib/klippkontroll.mjs');
+  const ref = await vilaReferens(ctx, vilaPng);
+  const ersatt = join(t.dealer, 'snabblage', '05-dealer', 'ersatt', 'omgor1');
+  await mkdir(ersatt, { recursive: true });
+  const s = { block: 'block_03', segment: Object.keys(SEG), kalla: join(t.roots.bank, 'motion_blocks', 'block_03.mp4'), seed: 7001 };
+  const efterarbeta = async () => ({ golv: 0, gronRad: null });
+  const a = await dealer._intern.bytBlock(ctx, { F, s, j: { output: svar, taskId: 'task-ny' }, pfx: 'omgor1', ersatt, ref, gron: null, efterarbeta });
+  assert.deepEqual([a.ersatta, a.nekade, a.godkand], [['pos5-i'], ['pos6'], false]);
+  assert.match(a.klipp.pos6.klippkontroll.fel.join('; '), /bakgrunden är inte grön/);
+  assert.notEqual(await shaAv(join(assets, `${namn}_pos5-i.mp4`)), gamla['pos5-i'], 'pos5-i är det nya klippet');
+  assert.equal(await shaAv(join(assets, `${namn}_pos6.mp4`)), gamla.pos6, 'pos6 har fått tillbaka det gamla');
+  assert.notEqual(await shaAv(join(blocks, 'block_03.mp4')), gamla.block, 'blocket är det nya när ett klipp ersattes');
+  for (const [fil, sha] of [['block_03.mp4', gamla.block], [`${namn}_pos5-i.mp4`, gamla['pos5-i']], [`${namn}_pos6.mp4`, gamla.pos6]]) assert.equal(await shaAv(join(ersatt, fil)), sha, `ersatt/${fil}`);
+  // Ett svar där inget klipp håller: allt det gamla tillbaka, också blocket (säkerhetskopiorna skrivs inte över).
+  const daligt = koda(join(t.dealer, 'daligt.mp4'), Array(16).fill({ draperi: true }));
+  await writeFile(join(assets, `${namn}_pos5-i.mp4`), await readFile(join(ersatt, `${namn}_pos5-i.mp4`)));
+  await writeFile(join(blocks, 'block_03.mp4'), await readFile(join(ersatt, 'block_03.mp4')));
+  const b = await dealer._intern.bytBlock(ctx, { F, s, j: { output: daligt, taskId: 'task-2' }, pfx: 'omgor1', ersatt, ref, gron: null, efterarbeta });
+  assert.deepEqual([b.ersatta, b.nekade, b.godkand], [[], ['pos5-i', 'pos6'], false]);
+  for (const [fil, sha] of [[join(blocks, 'block_03.mp4'), gamla.block], [join(assets, `${namn}_pos5-i.mp4`), gamla['pos5-i']], [join(assets, `${namn}_pos6.mp4`), gamla.pos6]]) assert.equal(await shaAv(fil), sha, fil);
+  // Ett svar med fel rutantal ersätter ingenting och klipper inget.
+  const kort = koda(join(t.dealer, 'kort.mp4'), Array(12).fill({}));
+  const c = await dealer._intern.bytBlock(ctx, { F: { ...F, cli: async () => assert.fail('ingen split') }, s, j: { output: kort, taskId: 'task-3' }, pfx: 'omgor1', ersatt, ref, gron: null, efterarbeta });
+  assert.deepEqual([c.ersatta, c.godkand], [[], false]); assert.match(c.orsak, /12 rutor .* filmbankens 16 rutor/);
+
+  // Inramningen som en enskild omgörning (relingen mot filmbanken i dealerns ram, iRam): ett klipp vars bordskant ligger
+  // 20 px från ramens rad fälls, och ett underkänt klipp utan gammal kopia (segmentet saknades förut) tas bort i stället
+  // för att exporteras med de godkända.
+  const ersatt2 = join(t.dealer, 'snabblage', '05-dealer', 'ersatt', 'omgor2');
+  await mkdir(ersatt2, { recursive: true });
+  await rm(join(assets, `${namn}_pos6.mp4`), { force: true });
+  const d = await dealer._intern.bytBlock(ctx, { F, s, j: { output: svar, taskId: 'task-4' }, pfx: 'omgor2', ersatt: ersatt2, ref, gron: null, efterarbeta, iRam: { bordskant: 760, sko: null } });
+  assert.deepEqual([d.ersatta, d.nekade], [[], ['pos5-i', 'pos6']]);
+  assert.equal(d.klipp['pos5-i'].klippkontroll.godkand, true, 'klippkontrollen godkände, inramningen fällde');
+  assert.match(d.klipp['pos5-i'].inramning.fel.join('; '), /bordskanten .* mot filmbankens 760 ± 4/);
+  assert.equal(existsSync(join(assets, `${namn}_pos6.mp4`)), false, 'ett underkänt klipp utan gammal kopia tas bort');
+  assert.equal(await shaAv(join(assets, `${namn}_pos5-i.mp4`)), gamla['pos5-i']);
+  assert.equal(await shaAv(join(blocks, 'block_03.mp4')), gamla.block);
+  // I dealerns ram (relingen 740) klarar det rena klippet också inramningen.
+  const e = await dealer._intern.bytBlock(ctx, { F, s, j: { output: svar, taskId: 'task-5' }, pfx: 'omgor2', ersatt: ersatt2, ref, gron: null, efterarbeta, iRam: { bordskant: 740, sko: null } });
+  assert.deepEqual([e.ersatta, e.nekade], [['pos5-i'], ['pos6']]);
+  assert.equal(e.klipp['pos5-i'].inramning.godkand, true, e.klipp['pos5-i'].inramning.fel.join('; '));
+  assert.equal(existsSync(join(assets, `${namn}_pos6.mp4`)), false);
+});
+
+// Efter ett nytt block: grön enhet-kartan och listan över förarbetade block följer varandra (gronLage, fabrikensGronRader).
+test('a new block keeps the green-unity block map and the list of processed blocks in step', async () => {
+  const t = await dealerOchBank();
+  const steg = join(t.dealer, 'snabblage', '05-dealer');
+  await mkdir(steg, { recursive: true });
+  await writeFile(join(steg, 'delsteg.json'), JSON.stringify({ efterarbete: { blockSig: 'x', gronEnhet: { skydd: true, block: { block_01: { status: 'forarbetad' }, block_03: { status: 'oforandrad' } }, forarbetade: ['block_01'] } } }));
+  const F = { out: join(t.roots.dealerFactory, 'dealer_outputs', namn) };
+  await dealer._intern.noteraNyaBlock({ namn, roots: t.roots, tools, log: () => {} }, { F, block: [{ block: 'block_03', ersatta: [], nekade: [], gronRad: { status: 'forarbetad' }, taskId: 't', seed: 7002, sha256: 'a' }] });
+  const ea = (await t.delsteg()).efterarbete;
+  assert.deepEqual(ea.gronEnhet.forarbetade.sort(), ['block_01', 'block_03']);
+  assert.equal(ea.gronEnhet.block.block_03.status, 'forarbetad');
+  assert.equal(ea.blockSig, ea.blockSigUt);
+  assert.deepEqual(ea.omgjordaBlock.block_03.seed, 7002);
+});
+
+// Underlaget för slutposkravet: bara fabrikens egna klipp (inte de som en tidigare omgörning ersatt, annars sänks kravet
+// med marginalen vid varje omgörning), och mätningen sparas per klipp och återanvänds när klippet och posebilderna är desamma.
+test('the pose requirement uses only the factory\'s own clips and caches each clip\'s measurement by sha256', { skip, timeout: 120_000 }, async () => {
+  const t = await dealerOchBank();
+  const klipp = join(t.dealer, 'admin_export', 'klipp');
+  await mkdir(klipp, { recursive: true });
+  for (const seg of ['pos5-i', 'pos5']) await run('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=0x14D228:s=1080x1920,drawbox=x=340:y=300:w=360:h=700:color=0x3C281E:t=fill', '-frames:v', '4', '-pix_fmt', 'yuv420p', join(klipp, `${namn}_${seg}.mp4`)]);
+  const steg = join(t.dealer, 'snabblage', '05-dealer');
+  await mkdir(steg, { recursive: true });
+  // pos5 ersattes av omgörning 1: det är inget underlag.
+  await writeFile(join(steg, 'delsteg.json'), JSON.stringify({ omgor: { klara: [{ nr: 1, ersatt: [`${namn}_pos5.mp4`] }] } }));
+  assert.deepEqual(dealer.omgjordaKlipp({ omgor: { klara: [{ ersatt: [`${namn}_pos5.mp4`] }], senaste: { ersatt: [`${namn}_pos6.mp4`] } }, efterarbete: { omgjordaBlock: { block_04: { ersatta: ['pos7'] } } } }, namn).sort(), ['pos5', 'pos6', 'pos7']);
+  const ctx = { namn, roots: t.roots, tools, log: () => {} };
+  const bankPlan = JSON.parse(await readFile(join(t.roots.bank, 'plan.json'), 'utf8'));
+  const bild = { VILA: join(t.dealer, 'generated', 'pose', `${namn}_vila.png`), REDO: join(t.dealer, 'generated', 'pose', `${namn}_redo.png`) };
+  const a = await dealer._intern.levereradePosIou(ctx, { bankPlan, bild });
+  assert.deepEqual(a.map(r => [r.klipp, r.pose]), [['pos5-i', 'VILA'], ['pos5-i', 'REDO']]);
+  assert.ok(a.every(r => r.iou > 0.95), JSON.stringify(a));
+  const rel = `admin_export/klipp/${namn}_pos5-i.mp4`, cache = (await t.delsteg()).posIou;
+  assert.deepEqual(Object.keys(cache), [rel]);
+  // Samma bytes: den sparade mätningen används (här ändrad för hand, så att en ny mätning skulle synas).
+  const d = await t.delsteg();
+  d.posIou[rel].andar = d.posIou[rel].andar.map(r => ({ ...r, iou: 0.5 }));
+  await writeFile(join(steg, 'delsteg.json'), JSON.stringify(d));
+  assert.deepEqual((await dealer._intern.levereradePosIou(ctx, { bankPlan, bild })).map(r => r.iou), [0.5, 0.5]);
+  // Nya bytes: mäts om.
+  await run('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=0x14D228:s=1080x1920,drawbox=x=340:y=300:w=360:h=700:color=0x3C281E:t=fill', '-frames:v', '5', '-pix_fmt', 'yuv420p', join(klipp, `${namn}_pos5-i.mp4`)]);
+  assert.ok((await dealer._intern.levereradePosIou(ctx, { bankPlan, bild })).every(r => r.iou > 0.95));
+});
+
+// Omgörningens slutposkrav: relativt dealerns egna godkända fabriksklipp (dealer.mjs posKrav). Empas mätta ändar
+// (dealerklipp-IoU mot posebilden, 2026-11-07): VILA 0,888–0,954 och REDO 0,851–0,941 i de levererade klippen; de omgjorda
+// klippen slutade på 0,79 (pos5-v, VILA), 0,878 (pos5, REDO), 0,922 (pos6-iv, VILA) och 0,78 (pos6-v, VILA).
+test('the pose requirement of a redone clip follows the dealer\'s own approved factory clips, between 0.82 and 0.94', () => {
+  const empa = [0.985, 0.978, 0.888, 0.953, 0.954, 0.984, 0.893, 0.911, 0.917, 0.92].map(iou => ({ pose: 'VILA', iou }))
+    .concat([0.984, 0.941, 0.931, 0.851, 0.857].map(iou => ({ pose: 'REDO', iou })));
+  const krav = dealer.posKrav(empa);
+  assert.deepEqual([krav.VILA, krav.REDO], [0.868, 0.831]);
+  assert.deepEqual(krav.underlag, { VILA: { min: 0.888, antal: 10 }, REDO: { min: 0.851, antal: 5 } });
+  // Empas omgjorda klipp: pos5 (REDO 0,878) och pos6-iv (VILA 0,922) når kravet, pos5-v och pos6-v (0,79 och 0,78) inte.
+  assert.deepEqual([0.79, 0.922, 0.78].map(v => v >= krav.VILA), [false, true, false]);
+  assert.equal(0.878 >= krav.REDO, true);
+  // Gränserna: aldrig över det gamla kravet 0,94, aldrig under 0,82 (en fel pose ger 0,59–0,80), och utan underlag 0,94.
+  assert.equal(dealer.posKrav([{ pose: 'VILA', iou: 0.99 }]).VILA, dealer.POS_IOU_TAK);
+  assert.equal(dealer.posKrav([{ pose: 'REDO', iou: 0.6 }]).REDO, dealer.POS_IOU_GOLV);
+  assert.deepEqual([dealer.posKrav([]).VILA, dealer.posKrav([]).REDO], [0.94, 0.94]);
+  assert.deepEqual([dealer.POS_IOU_TAK, dealer.POS_IOU_GOLV, dealer.POS_IOU_MARGINAL], [0.94, 0.82, 0.02]);
 });
