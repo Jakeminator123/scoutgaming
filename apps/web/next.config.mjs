@@ -20,7 +20,7 @@ const nextConfig = {
       {source: '/labb/filmer', destination: adminDocumentHref('/control/videos'), permanent: false},
       {source: '/labb/zoner', destination: adminDocumentHref('/control/zones'), permanent: false},
       {source: '/labb/guide', destination: adminDocumentHref('/control/guide'), permanent: false},
-      // Kort adress till snabbjobbet (en ny dealer ur foto eller beskrivning) i videostudion under /skapa.
+      // Kort adress till snabbjobbet (en ny dealer ur foto eller beskrivning), sidan Ny dealer under /skapa.
       {source: '/snabb', destination: '/skapa/snabb', permanent: false},
     ];
   },

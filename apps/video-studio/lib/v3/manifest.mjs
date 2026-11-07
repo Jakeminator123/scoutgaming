@@ -2,7 +2,7 @@
 // own (packages/presentation/contracts/media-standard-v3.mjs), imported, not copied.
 // A manifest is built from the studio's own measurement (lib/v3/measure.mjs) and
 // checked against that same measurement; a green check means the file follows the
-// format, not that the picture is good (README §8).
+// format, not that the picture is good (README §4).
 import { MEDIA_STANDARD_V3, checkMediaStandardV3, validateMediaStandardV3 } from '../../../../packages/presentation/contracts/media-standard-v3.mjs';
 
 export const SCENE_CANVAS = Object.freeze({ width: 1920, height: 1080 });

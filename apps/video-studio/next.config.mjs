@@ -21,8 +21,14 @@ export default {
   // package.json låter lib/platform.mjs studioRoot hitta appmappen i Vercels funktion.
   outputFileTracingIncludes: { '/*': ['./package.json'] },
   // Lokalt leder roten till /skapa. På Vercel når / aldrig den här tjänsten (vercel.json skickar den till web).
+  // Den manuella studions adresser (Katalog, Generera, Exportera video, stolens editor) är borttagna;
+  // gamla bokmärken leder till startsidan /skapa (307) i stället för en tom 404.
   async redirects() {
-    return process.env.VERCEL ? [] : [{ source: '/', destination: SKAPA_BASE_PATH, basePath: false, permanent: false }];
+    const retired = [
+      { source: `${SKAPA_BASE_PATH}/:old(katalog|generera|export)/:rest*`, destination: SKAPA_BASE_PATH, basePath: false, permanent: false },
+      { source: `${SKAPA_BASE_PATH}/scen/stol/:rest*`, destination: SKAPA_BASE_PATH, basePath: false, permanent: false },
+    ];
+    return process.env.VERCEL ? retired : [{ source: '/', destination: SKAPA_BASE_PATH, basePath: false, permanent: false }, ...retired];
   },
   experimental: {
     externalDir: true,

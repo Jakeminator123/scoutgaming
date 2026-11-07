@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Exporterar en scen till MP4 (H.264, yuv420p, 24 fps, CRF 18) med ett manifest, och härleder
-// lobbymedia för scenens dealer. README §7.
+// lobbymedia för scenens dealer. README §2.
 //
 //   node scripts/export-video.mjs --scene palma-man-boden [--view mobile] [--port 64690 | --start]
 //        [--from 2] [--to 3.5 | --to 84f] [--half] [--jpeg]

@@ -1,5 +1,5 @@
-// Runway recipes for the local video studio (README §6). Pure module: no Node
-// imports, so the browser panel can import publicRecipes() as well.
+// Runway recipes of the apps/video-studio library, used by the snabblage steps (README §8). Pure module: no Node
+// imports, so it stays browser-safe (publicRecipes() needs no server).
 //
 // A recipe owns: allowed models, ratio, duration and seed rules, a prompt template,
 // reference rules (type, tag, count), the V3 kind of its result and a credit
@@ -72,7 +72,7 @@ function gen4ImageEstimate(model, ratio) {
 }
 
 // --- Clip map slots ------------------------------------------------------------
-// README §1 (blackjack, eventId/situation). Targets and action frames follow
+// README §5 (blackjack, eventId/situation). Targets and action frames follow
 // dealer-forge-catalog.mjs (DEAL_TARGETS, DEAL_FRAMES). Start/end poses and the allowed variants
 // are read from the clip map (slots.mjs), never written here, so the hole card is REDO → VILA.
 // `lastFrame`: image to video needs a first and a last frame (wan3) for this slot.

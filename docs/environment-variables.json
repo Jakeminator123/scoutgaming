@@ -712,14 +712,9 @@
         "apps/video-studio/lib/request-guard.mjs",
         "apps/video-studio/lib/storage/index.mjs",
         "apps/video-studio/lib/storage/blob.mjs",
-        "apps/video-studio/lib/env.mjs",
-        "apps/video-studio/lib/coordinates/store.mjs",
-        "apps/video-studio/lib/runway/jobs.mjs",
-        "apps/video-studio/lib/runway/space-web.mjs",
-        "apps/video-studio/lib/runway/budget.mjs",
-        "apps/studio/lib/runway-client.mjs"
+        "apps/video-studio/lib/coordinates/store.mjs"
       ],
-      "note": "www.scoutgaming.tech/skapa (apps/video-studio): the fourth service of the scoutgaming project (vercel.json, rewrite /skapa/:path*), deployed with main and with the preview project from the preview branch. Since 2026-11-07 the service serves only the Ny dealer page (/skapa/snabb) and the media route; the manual video studio (scene editor, catalogue, generation panel, browser export, coordinate and upload routes) is removed. It adds no panel entry: it reads values the project already holds for web and studio. VERCEL alone selects the web mode (Admin session, private Blob); without VERCEL the app is the local app on 127.0.0.1 (the export mode the snabblage scripts open in headless Chromium). The Admin session reuses CROUPIER_GAME_DATABASE_URL and the Studio scope (bo_jwt or lab_session, role admin); missing or invalid values give 503. BLOB_READ_WRITE_TOKEN is the project's own store; the app's storage library writes only under croupier/skapa/ (tool drafts, never the product register), which validatePrivateMedia refuses, so Studio cannot read, publish or delete those objects; with the editor gone nothing on Vercel writes there any more and the media route only reads. RUNWAY_API_KEY and SKAPA_RUNWAY_DAILY_CREDITS are read by lib/runway (lib/env.mjs envOnly on Vercel; never RUNWAY_API_KEY_DESKTOP, never a file), which the snabblage steps in services/studio-worker load from this app folder; no Vercel route calls Runway any longer. SKAPA_RUNWAY_DAILY_CREDITS is optional and not set: unset means no daily cap; set to an integer >= 0 it caps the credits submitted per UTC day (429 runway_daily_budget), and a set but invalid value stops paid submits (503 runway_budget_invalid). Setting or raising a cap is Jakob's decision. VIDEO_STUDIO_ROOT is a local override of the app folder and is never set on Vercel.",
+      "note": "www.scoutgaming.tech/skapa (apps/video-studio): the fourth service of the scoutgaming project (vercel.json, rewrite /skapa/:path*), deployed with main and with the preview project from the preview branch. Since 2026-11-07 the service serves only the Ny dealer page (/skapa/snabb) and the media route; the manual video studio (scene editor, catalogue, generation panel, browser export, coordinate and upload routes) is removed. It adds no panel entry: it reads values the project already holds for web and studio. VERCEL alone selects the web mode (Admin session, private Blob); without VERCEL the app is the local app on 127.0.0.1 (the export mode the snabblage scripts open in headless Chromium). The Admin session reuses CROUPIER_GAME_DATABASE_URL and the Studio scope (bo_jwt or lab_session, role admin); missing or invalid values give 503. BLOB_READ_WRITE_TOKEN is the project's own store; the app's storage library writes only under croupier/skapa/ (tool drafts, never the product register), which validatePrivateMedia refuses, so Studio cannot read, publish or delete those objects; with the editor gone nothing on Vercel writes there any more and the media route only reads. No route of this service reaches lib/runway any longer, so it reads neither RUNWAY_API_KEY nor SKAPA_RUNWAY_DAILY_CREDITS: lib/runway is loaded only by the snabblage steps of the Studio worker (registry entry render-studio-worker), which hand a step process RUNWAY_API_KEY and nothing else. SKAPA_RUNWAY_DAILY_CREDITS (lib/runway/budget.mjs) applies only in the library's web mode, which no deployed service runs since the manual studio was removed; it is not set anywhere and no service lists it. VIDEO_STUDIO_ROOT is a local override of the app folder and is never set on Vercel.",
       "required": [],
       "firstBoot": [],
       "conditional": [
@@ -728,8 +723,6 @@
         "CROUPIER_GAME_DATABASE_URL",
         "CROUPIER_STUDIO_ENVIRONMENT_ID",
         "CROUPIER_STUDIO_WORKSPACE_ID",
-        "RUNWAY_API_KEY",
-        "SKAPA_RUNWAY_DAILY_CREDITS",
         "VIDEO_STUDIO_ROOT"
       ],
       "managed": [

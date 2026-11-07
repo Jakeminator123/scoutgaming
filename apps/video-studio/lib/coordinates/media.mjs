@@ -1,7 +1,7 @@
 // Mediefiler och medieindexet. Lokalt ligger de under apps/video-studio/workspace/media (gitignorerat);
 // på Vercel i privat Blob under croupier/skapa/media/ (lib/storage). Bara servern läser här.
 import { createReadStream } from 'node:fs';
-import { readFile, realpath, stat } from 'node:fs/promises';
+import { realpath, stat } from 'node:fs/promises';
 import { extname, join, resolve, sep } from 'node:path';
 import { Readable } from 'node:stream';
 import { isSafeMediaPath } from './validate.mjs';
@@ -114,9 +114,4 @@ export async function writeMediaIndexEntries(entries, { root, storage, now = () 
     } catch (cause) { if (cause?.statusCode !== 409 || attempt === 2) throw cause; }
   }
   return null;
-}
-
-/** Datorns workspace/media/index.json direkt ur filen, oavsett läge. */
-export async function readLocalMediaIndexFile({ root } = {}) {
-  try { return JSON.parse(await readFile(join(mediaBase(root), 'index.json'), 'utf8')); } catch { return null; }
 }

@@ -7,10 +7,12 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import config from '../next.config.mjs';
 import { SKAPA_BASE_PATH, skapaUrl, withoutBasePath } from '../lib/base-path.mjs';
 
 const app = fileURLToPath(new URL('..', import.meta.url));
+const require = createRequire(import.meta.url);
 const vercel = JSON.parse(readFileSync(new URL('../../../vercel.json', import.meta.url), 'utf8'));
 
 test('studion har den fasta basePath /skapa som vercel.json skickar till tjänsten skapa', () => {
@@ -35,12 +37,25 @@ test('bygget tar med package.json, aldrig workspace eller lokala sökvägar', ()
 
 test('roten leder till /skapa lokalt, men inte på Vercel där / hör till webben', async () => {
   const before = process.env.VERCEL;
+  const retired = [
+    { source: '/skapa/:old(katalog|generera|export)/:rest*', destination: '/skapa', basePath: false, permanent: false },
+    { source: '/skapa/scen/stol/:rest*', destination: '/skapa', basePath: false, permanent: false },
+  ];
   try {
     delete process.env.VERCEL;
-    assert.deepEqual(await config.redirects(), [{ source: '/', destination: '/skapa', basePath: false, permanent: false }]);
+    assert.deepEqual(await config.redirects(), [{ source: '/', destination: '/skapa', basePath: false, permanent: false }, ...retired]);
     process.env.VERCEL = '1';
-    assert.deepEqual(await config.redirects(), []);
+    assert.deepEqual(await config.redirects(), retired);
   } finally { if (before === undefined) delete process.env.VERCEL; else process.env.VERCEL = before; }
+});
+
+test('den manuella studions borttagna adresser leder till /skapa, men inte Ny dealer eller exportläget', async () => {
+  // Samma mönstermotor som Next använder för redirects().
+  const { pathToRegexp } = require('next/dist/compiled/path-to-regexp');
+  const rules = (await config.redirects()).filter(rule => rule.source !== '/');
+  const match = path => rules.some(rule => pathToRegexp(rule.source, [], { strict: true, sensitive: false, delimiter: '/' }).test(path));
+  for (const old of ['/skapa/katalog', '/skapa/generera', '/skapa/generera/anvand', '/skapa/export', '/skapa/scen/stol']) assert.ok(match(old), old);
+  for (const kept of ['/skapa', '/skapa/snabb', '/skapa/scen', '/skapa/api/media/a.webp', '/skapa/katalogen']) assert.equal(match(kept), false, kept);
 });
 
 test('skapaUrl prefixar bara studions egna absoluta sökvägar', () => {

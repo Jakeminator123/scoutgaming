@@ -99,9 +99,6 @@ test('lokalt gäller samma regel som tidigare: lokal värd, klientadress och urs
   for (const headers of [{ host: 'evil.example' }, { 'x-forwarded-for': '10.0.0.5' }, { origin: 'https://evil.example' }, { 'sec-fetch-site': 'cross-site' }]) {
     await assert.rejects(assertStudioRequest(local('/skapa/api/media/x.webp', headers), { env: {}, session }), code('local_only'), JSON.stringify(headers));
   }
-  // Den strängare regeln kräver dessutom vidarebefordrad klientadress och JSON för skrivningar.
-  await assert.rejects(assertStudioRequest(new Request('http://127.0.0.1:64690/skapa/api/x', { headers: { host: '127.0.0.1:64690' } }), { env: {}, session, local: 'runway' }), code('local_only'));
-  await assert.rejects(assertStudioRequest(local('/skapa/api/x', { origin: 'http://127.0.0.1:64690', 'content-type': 'text/plain' }, { method: 'POST' }), { env: {}, session, local: 'runway', write: true }), code('json_required'));
   assert.equal(session.calls.length, 0, 'ingen sessionskontroll lokalt');
 });
 

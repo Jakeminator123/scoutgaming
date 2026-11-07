@@ -1,4 +1,4 @@
-// Bakgrundsloopens rena delar (README §5): vilken bildruta som syns vid en scentid, var den seekas
+// Bakgrundsloopens rena delar (README §7): vilken bildruta som syns vid en scentid, var den seekas
 // och hur den passas in i bakgrundsramen. Ingen DOM; används av BackgroundLoop.tsx och proven.
 
 /** Antal rutor: `frames` när det är ett positivt heltal, annars durationMs · fps / 1000 avrundat (minst 1). */

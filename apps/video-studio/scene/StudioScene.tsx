@@ -3,7 +3,9 @@
 // 2 stol, 3 bord, 4 kortplatser (bara markeringar; ritas inte här), 5 dealer (grönnycklad, med sourceFit),
 // 6 bordsremsa över midjan, 7 förgrund (ingen än). Med tableFront: true ritas dealern före bordet och remsan behövs inte.
 // Entré och utgång är helscen och döljer lager 1–4. Allt läses ur koordinatfilerna. Ritas av exportläget
-// (ExportView) i fast tid; live-läget (klockan går, bakgrunden kan panoreras) finns kvar för samma komponenter.
+// (ExportView) i fast tid. Live-läget (klockan går, bakgrunden kan panoreras, klickytor) har ingen sida som använder
+// det sedan den manuella studion togs bort; det lämnas kvar eftersom test/scene-pan.test.mjs prövar panoreringen
+// mot spelets (packages/presentation) genom det, och att riva det skulle ändra exportens komponenter utan vinst i drift.
 // Panorering som i spelet: bakgrunden dras, och bordsplanet (lager 2–6) följer med panoreringens djup (scene/pan.mjs).
 import { lazy, Suspense, useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { BackgroundDoc, ChairDoc, DealerDoc, InteractiveState, Layout, TableDoc } from '../lib/coordinates/types.mjs';
@@ -113,5 +115,5 @@ function BackgroundImage({ background, layout, mode, paused, timeMs, schedule, i
   const barrier = useBarrier(), url = mediaUrl(background.media!.path, background.media!.sha256);
   useLayoutEffect(() => { barrier?.track('bakgrund', preloadImage(url)); }, [url, barrier]);
   const base = background.loop ? <BackgroundLoop loop={background.loop} frame={background.frame} mode={mode} timeMs={timeMs} paused={paused} /> : null;
-  return <PhotoBackground background={background} src={url} event={eventAt(schedule, timeMs)} interactive={interactive} timeMs={timeMs} clockDegrees={clockAngle(schedule, timeMs)} onInteract={onInteract} showGuides={false} base={base} layout={layout} mode={mode} onLook={onLook} />;
+  return <PhotoBackground background={background} src={url} event={eventAt(schedule, timeMs)} interactive={interactive} timeMs={timeMs} clockDegrees={clockAngle(schedule, timeMs)} onInteract={onInteract} base={base} layout={layout} mode={mode} onLook={onLook} />;
 }

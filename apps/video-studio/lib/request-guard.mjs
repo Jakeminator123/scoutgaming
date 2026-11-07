@@ -1,9 +1,7 @@
 // Skyddet för /skapa: sidorna (Ny dealer, exportläget) och medievägen. Två lägen, valda av VERCEL (lib/platform.mjs):
 //
 // Lokalt (utan VERCEL): servern lyssnar bara på 127.0.0.1, och varje anrop ska ha lokal värd, lokal
-// klientadress och lokalt ursprung (isLocalRequest). Den strängare regeln (assertLocalRequest: vidare-
-// befordrad klientadress och exakt samma ursprung, JSON för skrivningar) finns kvar för en route som
-// vill kräva den. Skrivningar kräver JSON.
+// klientadress och lokalt ursprung (isLocalRequest).
 //
 // På Vercel: proxy.ts kräver en giltig Admin-session för varje sida och route (401 med ärlig sida
 // eller JSON, 503 utan konfiguration). Routerna kräver dessutom att anropet kommer från sidans eget
@@ -34,35 +32,7 @@ export function guardErrorResponse(error) {
   return error instanceof StudioRequestError ? error.toResponse() : null;
 }
 
-// --- Lokalt -------------------------------------------------------------------------------------
-// Den strängare lokala regeln: Host och klientadress ska vara 127.0.0.1 eller localhost. Next
-// sätter x-forwarded-for från socketadressen (base-server.js: `x-forwarded-for ??= socket.remoteAddress`);
-// eftersom `??=` behåller en rubrik som klienten skickat själv är den verkliga garantin att servern bara
-// lyssnar på 127.0.0.1 (`next dev/start --hostname 127.0.0.1`).
-const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost']);
-const LOCAL_ADDRESSES = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1', 'localhost']);
-const refuseLocal = (message = 'Endast lokalt (127.0.0.1).') => { throw new StudioRunwayError(message, 403, 'local_only'); };
 const contentType = request => request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() ?? null;
-
-export function assertLocalRequest(request, { write = false } = {}) {
-  const host = request.headers.get('host');
-  let hostname;
-  try { hostname = new URL(`http://${host}`).hostname; } catch { refuseLocal(); }
-  if (!host || !LOCAL_HOSTS.has(hostname)) refuseLocal();
-  const forwarded = request.headers.get('x-forwarded-for');
-  if (!forwarded || !forwarded.split(',').map(part => part.trim()).every(address => LOCAL_ADDRESSES.has(address))) refuseLocal();
-  let url;
-  try { url = new URL(request.url); } catch { refuseLocal(); }
-  if (!LOCAL_HOSTS.has(url.hostname) && url.hostname !== '[::1]') refuseLocal();
-  if (request.headers.get('sec-fetch-site') === 'cross-site') refuseLocal('Begäran måste komma från studion.');
-  const origin = request.headers.get('origin');
-  if (origin !== null) {
-    let from;
-    try { from = new URL(origin); } catch { refuseLocal('Begäran måste komma från studion.'); }
-    if (from.host !== host || from.protocol !== 'http:') refuseLocal('Begäran måste komma från studion.');
-  }
-  if (write && contentType(request) !== 'application/json') throw new StudioRunwayError('JSON krävs.', 415, 'json_required');
-}
 
 // --- På Vercel ----------------------------------------------------------------------------------
 /** Ursprung, hämtningsläge och Server Actions för ett anrop till en route på webben. */
@@ -80,13 +50,12 @@ export function assertSameOrigin(request, publicOrigin, { write = false } = {}) 
 }
 
 /**
- * Skyddet i varje route. local: 'basic' (isLocalRequest) eller 'runway' (assertLocalRequest).
+ * Skyddet i varje route. Lokalt räcker ett lokalt anrop (isLocalRequest).
  * Returnerar {mode, session}; sessionen finns bara för skrivande och betalda anrop på webben.
  */
-export async function assertStudioRequest(request, { write = false, paid = false, local = 'basic', env = process.env, session = adminSession() } = {}) {
+export async function assertStudioRequest(request, { write = false, paid = false, env = process.env, session = adminSession() } = {}) {
   if (!runsOnVercel(env)) {
-    if (local === 'runway') assertLocalRequest(request, { write });
-    else if (!isLocalRequest(request)) throw new StudioRequestError('Bara lokalt (127.0.0.1).', 403, 'local_only');
+    if (!isLocalRequest(request)) throw new StudioRequestError('Bara lokalt (127.0.0.1).', 403, 'local_only');
     return { mode: 'local', session: null };
   }
   const config = session.configuration();
@@ -95,11 +64,6 @@ export async function assertStudioRequest(request, { write = false, paid = false
   if (!write && !paid) return { mode: 'web', session: null };
   try { return { mode: 'web', session: await session.authorize(request) }; }
   catch (cause) { throw fromAccessError(cause); }
-}
-
-/** Funktioner som bara finns lokalt svarar 503 med en egen kod på webben (R3). */
-export function assertLocalFeature(code, message, { env = process.env } = {}) {
-  if (runsOnVercel(env)) throw new StudioRequestError(message, 503, code);
 }
 
 // --- proxy.ts -----------------------------------------------------------------------------------
