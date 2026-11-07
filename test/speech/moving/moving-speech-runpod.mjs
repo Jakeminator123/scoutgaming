@@ -538,7 +538,11 @@ test('backoff: minute window when nearly empty, hour/day only when exhausted, an
 });
 
 test('the ceiling refuses reads without sending them, and demand reads never use the scheduled share',async()=>{
-  assert.deepEqual(MOVING_RUNPOD_CONTROL_BUDGET_PER_MINUTE,{v2:60,v1:20});
+  assert.deepEqual(MOVING_RUNPOD_CONTROL_BUDGET_PER_MINUTE,{v2:90,v1:20});
+  // v2 defaults: 90 a minute, 48 for the schedule, so demand reads stop at 42 (about 14 replies of three reads).
+  const quota=v2Fixture(),demand=quota.client();let refused=null;
+  for(let i=0;i<60&&!refused;i++)await demand.release({maxAgeMs:0}).catch(error=>{refused=error;});
+  assert.equal(refused?.rateBudget,true);assert.equal(quota.managementCalls().length,42);
   assert.deepEqual(MOVING_RUNPOD_OBSERVATION_BUDGET_PER_MINUTE,{v2:48,v1:12});
   const f=v2Fixture({budgetPerMinute:4,observationBudgetPerMinute:2}),client=f.client();
   await client.release();assert.equal(f.managementCalls().length,2);

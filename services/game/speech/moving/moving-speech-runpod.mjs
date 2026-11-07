@@ -14,9 +14,11 @@ export const MOVING_RUNPOD_CONTROL_APIS = Object.freeze(['v2','v1']);
  * process using that key. Read on 7 November 2026: v1 "minute";q=90,
  * "hour";q=1800 (30 a minute sustained); v2 "minute";q=180, "hour";q=7200
  * (120 a minute sustained). This hard ceiling covers every endpoint of one
- * process together; a read beyond it fails without a request. v2 uses a third
- * of its minute quota and half its sustained hour quota; v1 stays at 20. */
-export const MOVING_RUNPOD_CONTROL_BUDGET_PER_MINUTE = Object.freeze({v2:60,v1:20});
+ * process together; a read beyond it fails without a request. v2 uses half
+ * its minute quota and three quarters of its sustained hour quota (48 of the 90
+ * reserved for the schedule leave 42 a minute, about 14 spoken replies, for
+ * admission, submit and send); v1 stays at 20. */
+export const MOVING_RUNPOD_CONTROL_BUDGET_PER_MINUTE = Object.freeze({v2:90,v1:20});
 /** Share of the ceiling planned for scheduled drift observations (8 v2
  * profiles every 10 s = 48 a minute; one v1 profile = 12). Every other read
  * (admission, submit, send, on-demand observation) is a demand read and may use only the rest of the ceiling, so demand can
