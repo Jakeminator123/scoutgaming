@@ -16,9 +16,15 @@ import { SHUTDOWN } from './config.mjs';
 const code = error => typeof error?.code === 'string' && /^[a-z][a-z0-9_]{0,79}$/.test(error.code) ? error.code : null;
 const reasonCode = signal => typeof signal?.reason === 'string' ? signal.reason : null;
 const STORAGE_CODES = Object.freeze(['studio_job_storage_failed', 'studio_job_storage_unavailable']);
+/**
+ * Livstecken som får misslyckas i rad innan workern själv avbryter jobbet (3 × 30 s = 90 s): kön kan då inte se att jobbet
+ * lever, och en ny process på samma nyckel tar det efter ORPHAN_SECONDS (240 s, lib/queue.mjs), så jobbet får aldrig köras
+ * vidare (och betala) efter att det räknats som dött.
+ */
+export const HEARTBEAT_FAILURES = 3;
 
 export function createStudioWorker({ queue, blob, kinds, definitions = STUDIO_JOB_KINDS, env = {}, log = () => {}, root = join(tmpdir(), 'studio-jobs'),
-  pollMs = 5_000, idleMaxMs = 60_000, errorMaxMs = 300_000, heartbeatMs = 30_000, graceMs = SHUTDOWN.graceMs, finishBudgetMs = SHUTDOWN.finishBudgetMs,
+  pollMs = 5_000, idleMaxMs = 60_000, errorMaxMs = 300_000, heartbeatMs = 30_000, heartbeatFailures = HEARTBEAT_FAILURES, graceMs = SHUTDOWN.graceMs, finishBudgetMs = SHUTDOWN.finishBudgetMs,
   sleep = wait, now = () => new Date() } = {}) {
   if (!queue || !blob || !kinds || typeof kinds !== 'object') throw new TypeError('studio_worker_configuration');
   for (const kind of Object.keys(kinds)) {
@@ -51,12 +57,18 @@ export function createStudioWorker({ queue, blob, kinds, definitions = STUDIO_JO
     active = { job, controller };
     log('job_started', { jobId: job.id, kind: job.kind, attempt: job.attempt });
     let workDir = null, timer = null, timeout = null, beating = Promise.resolve();
+    let failedBeats = 0;
     const beat = () => {
       beating = beating.then(async () => {
         const result = await queue.heartbeat(job, journal.progress());
+        failedBeats = 0;
         if (result.lost) controller.abort('studio_job_lost');
         else if (result.cancelRequested) controller.abort('studio_job_cancelled');
-      }).catch(error => log('heartbeat_failed', { jobId: job.id, code: code(error) ?? 'studio_worker_heartbeat' }));
+      }).catch(error => {
+        failedBeats += 1;
+        log('heartbeat_failed', { jobId: job.id, code: code(error) ?? 'studio_worker_heartbeat', attempt: failedBeats });
+        if (failedBeats >= heartbeatFailures) controller.abort('studio_job_heartbeat_failed');
+      });
       return beating;
     };
     let outcome;
@@ -73,10 +85,12 @@ export function createStudioWorker({ queue, blob, kinds, definitions = STUDIO_JO
       const reason = controller.signal.aborted ? reasonCode(controller.signal) : null;
       if (reason === 'studio_job_cancelled') outcome = { status: 'cancelled', code: reason };
       else if (reason === 'studio_job_lost') outcome = { status: 'lost' };
-      // Ett ohanterat fel i workerns process (crash()): jobbet avslutas failed med felets kod, aldrig tyst stale.
-      else if (reason === 'studio_worker_crashed') outcome = { status: 'failed', code: reason, detail: `ohanterat fel i workern: ${crashCode ?? 'okänt'}; steget stoppades` };
-      // Avbrutet av stop() eller tidsgränsen: köas om när typen har försök kvar (betalda typer har 1).
-      else if (reason === 'studio_worker_shutdown' || reason === 'studio_job_timeout') outcome = { status: 'failed', code: reason, retry: true };
+      // Ett ohanterat fel i workerns process (crash()): jobbet avslutas med felets kod, aldrig tyst stale. Som vid
+      // nedstängningen köas det om när typen har försök kvar (betalda typer har 1 och blir failed).
+      else if (reason === 'studio_worker_crashed') outcome = { status: 'failed', code: reason, detail: `ohanterat fel i workern: ${crashCode ?? 'okänt'}; steget stoppades`, retry: true };
+      // Avbrutet av stop(), tidsgränsen eller livstecken som inte når kön (HEARTBEAT_FAILURES i rad): köas om när typen har
+      // försök kvar. Har en annan process redan tagit jobbet hittar avslutet inget (inhägnat) och jobbet räknas som tappat.
+      else if (['studio_worker_shutdown', 'studio_job_timeout', 'studio_job_heartbeat_failed'].includes(reason)) outcome = { status: 'failed', code: reason, retry: true };
       // Ett lagringsfel säger inget om jobbet: det får ett nytt försök när typen tillåter det.
       else outcome = { status: 'failed', code: code(error) ?? 'studio_job_failed', ...(typeof error?.detail === 'string' ? { detail: error.detail } : {}),
         retry: error?.retryable === true || STORAGE_CODES.includes(code(error)) };
@@ -148,13 +162,14 @@ export function createStudioWorker({ queue, blob, kinds, definitions = STUDIO_JO
     wake() { nap?.abort(); },
     /**
      * Ett ohanterat fel i processen (main.mjs): det pågående jobbet avbryts direkt (stegets process dödas) och avslutas
-     * failed med koden studio_worker_crashed och felets kod, innan stop() stänger ner. Svarar sant när ett jobb kördes.
+     * med koden studio_worker_crashed och felets kod (omköat när försök finns kvar), innan stop() stänger ner. Svarar
+     * jobbets id, eller null när inget jobb kördes.
      */
     crash(errorCode) {
       crashCode ??= typeof errorCode === 'string' && /^[a-z][a-z0-9_]{0,79}$/.test(errorCode) ? errorCode : 'studio_worker_error';
-      if (!active) return false;
+      if (!active) return null;
       active.controller.abort('studio_worker_crashed');
-      return true;
+      return active.job.id;
     },
     async stop() {
       if (stopping) return loop;

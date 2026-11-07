@@ -1,7 +1,7 @@
 // En rad JSON per händelse till stdout (Renders logg). Bara fasta fält med korta, säkra värden:
 // händelsen, jobbets id, typ, försök, status och felkod. Payload, nycklar, adresser och
 // leverantörstext loggas aldrig; ett okänt fält tas bort.
-const FIELDS = Object.freeze(['jobId', 'kind', 'kinds', 'attempt', 'status', 'code', 'state', 'database', 'cpus', 'cpuQuota', 'memoryMb', 'stepCpus']);
+const FIELDS = Object.freeze(['jobId', 'kind', 'kinds', 'attempt', 'status', 'code', 'state', 'database', 'cpus', 'cpuQuota', 'memoryMb', 'stepThreads', 'stepCpus']);
 const SAFE = /^[A-Za-z0-9._:,-]{0,200}$/;
 
 /**

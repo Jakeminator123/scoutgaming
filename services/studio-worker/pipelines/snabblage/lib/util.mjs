@@ -39,7 +39,23 @@ export async function ensureDir(dir) { await mkdir(dir, { recursive: true }); re
 export async function copyInto(src, dest) { await mkdir(dirname(dest), { recursive: true }); await copyFile(src, dest); return dest; }
 
 /** Kör ett program utan skal. Argumenten går aldrig genom en kommandotolk; env ärvs och kan utökas (t.ex. nyckeln). */
+/**
+ * Ett ffmpeg-anrops argument med trådarna begränsade till n (SNABBLAGE_TRADAR, kinds/snabblage.mjs threadEnv): -threads före
+ * varje indata (avkodaren) och före utdatat (kodaren, x264), och filtrens trådar. Ett anrop utan indata, eller som redan
+ * anger -threads, lämnas som det är.
+ */
+export function ffmpegTradar(args, n = process.env.SNABBLAGE_TRADAR) {
+  const t = String(n ?? '');
+  if (!/^[1-9]\d{0,2}$/.test(t) || !args.includes('-i') || args.includes('-threads')) return args;
+  const out = [];
+  // Den sista är utdatat, utom när den är indatat (ett anrop som bara läser, ffmpeg -i fil).
+  args.forEach((a, i) => { if (a === '-i' || (i === args.length - 1 && args[i - 1] !== '-i')) out.push('-threads', t); out.push(a); });
+  return ['-filter_threads', t, '-filter_complex_threads', t, ...out];
+}
+const arFfmpeg = cmd => /^ffmpeg(\.exe)?$/i.test(String(cmd).split(/[\\/]/).pop());
+
 export function run(cmd, args, { cwd, env, log, input, maxBuffer = 64 << 20, allowFail = false, binary = false, shell = false } = {}) {
+  if (arFfmpeg(cmd)) args = ffmpegTradar(args);
   return new Promise((resolve, reject) => {
     const child = spawn(cmd, args, { cwd, env: env ? { ...process.env, ...env } : process.env, windowsHide: true, shell });
     const out = [], err = [];

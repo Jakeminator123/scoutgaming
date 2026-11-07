@@ -6,7 +6,7 @@
 // blir failed med felet, och workern stänger ner på samma sätt.
 import { availableParallelism } from 'node:os';
 import { createStudioJobBlob } from '../../packages/studio-registry/server/studio-job-blob.mjs';
-import { SHUTDOWN, assertWorkerRole, readWorkerConfig, workerId, workerPoolOptions } from './lib/config.mjs';
+import { SHUTDOWN, assertWorkerRole, readWorkerConfig, workerId, workerKey, workerPoolOptions } from './lib/config.mjs';
 import { startWorkerServer } from './lib/http.mjs';
 import { createWorkerLog, crashFrames } from './lib/log.mjs';
 import { createStudioJobQueue } from './lib/queue.mjs';
@@ -14,11 +14,11 @@ import { createStudioWorker } from './lib/runner.mjs';
 import { createWorkerKinds } from './kinds/index.mjs';
 import { cgroupLimits, stepCommand } from './kinds/snabblage.mjs';
 
-/** Kärnorna processen ser, containerns CPU-kvot och minne, och kärnorna ett snabblägessteg låses till. */
+/** Kärnorna processen ser, containerns CPU-kvot och minne, ett snabblägessteg trådar (0 = obegränsat) och låsta kärnor (tillval). */
 function resources() {
-  const { cpuMax, memoryMax } = cgroupLimits(), cpus = stepCommand('step.mjs').cpus;
+  const { cpuMax, memoryMax } = cgroupLimits(), { threads, cpus } = stepCommand('step.mjs');
   const mb = Number(String(memoryMax ?? '').trim());
-  return { cpus: availableParallelism(), cpuQuota: String(cpuMax ?? 'none').trim().replace(/\s+/g, ':'), ...(Number.isFinite(mb) && mb > 0 && mb < 2 ** 40 ? { memoryMb: Math.round(mb / 2 ** 20) } : {}), stepCpus: cpus ? cpus.join(',') : 'all' };
+  return { cpus: availableParallelism(), cpuQuota: String(cpuMax ?? 'none').trim().replace(/\s+/g, ':'), ...(Number.isFinite(mb) && mb > 0 && mb < 2 ** 40 ? { memoryMb: Math.round(mb / 2 ** 20) } : {}), stepThreads: threads ?? 0, stepCpus: cpus ? cpus.join(',') : 'off' };
 }
 
 const log = createWorkerLog();
@@ -32,8 +32,9 @@ for (const event of ['unhandledRejection', 'uncaughtException']) {
     const code = safeCode(error, event === 'unhandledRejection' ? 'studio_worker_unhandled_rejection' : 'studio_worker_uncaught_exception');
     log('worker_crashed', { code, state: event });
     process.stderr.write(`${JSON.stringify({ at: new Date().toISOString(), event: 'worker_crashed_stack', code, stack: crashFrames(error) })}\n`);
-    const jobb = worker?.crash(code) ?? false;
-    if (jobb) log('job_crashed', { code });
+    // Jobbets id i loggen: kraschen går att koppla till jobbet också om avslutet i kön misslyckas.
+    const jobId = worker?.crash(code) ?? null;
+    if (jobId) log('job_crashed', { code, jobId });
     if (shutdown) shutdown('crash', 1); else process.exit(1);
   });
 }
@@ -47,7 +48,9 @@ async function main() {
   const role = await assertWorkerRole(pool);
   const client = () => import('@vercel/blob');
   const blob = createStudioJobBlob({ env: config.blobEnv, client });
-  const queue = createStudioJobQueue({ pool, scope: config.scope, workerId: workerId() });
+  // worker_id börjar med en nyckel som överlever en omstart (Render-tjänsten), så en ny process känner igen jobb som en död
+  // process på samma tjänst lämnade (queue.mjs maintain, orphaned).
+  const queue = createStudioJobQueue({ pool, scope: config.scope, workerId: workerId({ host: workerKey(process.env) }) });
   // Filmbankens läsare får lagrets token; jobbtypernas egen miljö (kindEnv) bär bara RUNWAY_API_KEY.
   // Snabbjobbets kostnadstak läser kedjans jobb (workerns egen roll: SELECT på studio_jobs) och deras journaler.
   const kinds = createWorkerKinds({ blobEnv: config.blobEnv, client, snabb: { chainJobs: kedja => queue.chainJobs('snabb', kedja) } });

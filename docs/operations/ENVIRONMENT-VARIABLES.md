@@ -241,7 +241,9 @@ Registerposten är `render-studio-worker`; inställningarna står i `services/st
 | `RUNWAY_API_KEY` | villkorlig, sätts privat | Betalda jobbtyper: snabbläget ger den till sin stegprocess bara för ett betalt steg med `send`. Eko-jobbet behöver ingen. Satt 2026-11-06 (Jakobs ja) |
 | `STUDIO_WORKER_ADMIN_TOKEN` | villkorlig, sätts privat, satt 2026-11-06, gäller från nästa deploy av workern (manuell eller merge som träffar dess `buildFilter`) | Bearer-nyckeln till Admins importväg för snabbjobbet (`kinds/snabb.mjs`, steget `import`); samma värde som i Vercel `scoutgaming`. Används bara i workerns egen process, aldrig i en stegprocess. Utan den listar planen importen som saknad |
 | `CROUPIER_PUBLIC_ORIGIN` | villkorlig, satt 2026-11-06, gäller från nästa deploy av workern | Admins publika ursprung (`https://www.scoutgaming.tech` i produktionen), dit importsteget går; ett https-ursprung (ett avslutande snedstreck normaliseras bort, en sökväg eller fråga stoppar starten) |
+| `STUDIO_STEP_PIN` | villkorlig, inte satt | `1` låser dessutom ett snabblägessteg med `taskset` till lika många kärnor som dess trådgräns, med början på en förskjutning ur pid. Utan den begränsas bara trådarna: containerns CPU-kvot och högst en per GiB minne, som `SNABBLAGE_TRADAR` och OpenMP/BLAS/numexpr/libuv-namnen i stegprocessen (`kinds/snabblage.mjs` `stepCommand`). De sätts aldrig i panelen |
 | `PORT`, `RENDER_GIT_COMMIT` | värdhanterad | Lyssningsport och versionen i `/healthz` |
+| `RENDER_SERVICE_ID`, `RENDER_INSTANCE_ID` | värdhanterad | Början av `worker_id` (`lib/config.mjs` `workerKey`, annars värdnamnet): en ny process känner igen ett jobb som en död process på samma tjänst lämnade, och avslutar det efter 240 s utan livstecken i stället för efter leasen |
 | `RUNWAY_API_KEY_DESKTOP` | nekas | Stoppar starten |
 
 ## Director `croupier-lab-director`

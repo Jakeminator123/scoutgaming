@@ -82,25 +82,26 @@ export async function runStudioJobQueueSqlChecks({ pool, concurrent = false } = 
   });
 
   // Render 2026-11-07: containern dog (minnet slut) mitt i ett jobb, och det stod running i leasens 15 minuter. Ett jobb som
-  // en tidigare process på samma värd körde avslutas nu efter ORPHAN_SECONDS utan livstecken; en annan värds jobb och ett
-  // jobb med färska livstecken rörs inte.
-  await check('studio jobs: a running job of a dead process on the same host ends at once with the restart as its error', async () => {
+  // en tidigare process med samma nyckel körde (worker_id före första ':', lib/config.mjs workerKey: Render-tjänsten, som är
+  // densamma när containern får nytt värdnamn) avslutas nu efter ORPHAN_SECONDS utan livstecken; en annan tjänsts jobb och
+  // ett jobb med färska livstecken rörs inte.
+  await check('studio jobs: a running job of a dead process with the same key ends at once with the restart as its error', async () => {
     const scope = { environment: `qa_jobs_${suffix()}`, workspaceId: 'integration' };
-    const old = createStudioJobQueue({ pool, scope, workerId: 'host-a:41:aaaaaa' }), other = createStudioJobQueue({ pool, scope, workerId: 'host-b:7:bbbbbb' });
+    const old = createStudioJobQueue({ pool, scope, workerId: 'srv-dbmgohdbedkc73e2lc90:41:aaaaaa' }), other = createStudioJobQueue({ pool, scope, workerId: 'srv-annan:7:bbbbbb' });
     const paid = await seed(pool, scope, { maxAttempts: 1, leaseSeconds: 900 }), retryable = await seed(pool, scope, { maxAttempts: 2, leaseSeconds: 900 });
     const elsewhere = await seed(pool, scope, { maxAttempts: 1, leaseSeconds: 900 });
     assert.equal((await old.claim(['echo'])).id, paid); assert.equal((await old.claim(['echo'])).id, retryable); assert.equal((await other.claim(['echo'])).id, elsewhere);
     for (const id of [paid, retryable, elsewhere]) await age(pool, scope, id, ORPHAN_SECONDS + 1);
-    const restarted = createStudioJobQueue({ pool, scope, workerId: 'host-a:42:cccccc' });
+    const restarted = createStudioJobQueue({ pool, scope, workerId: 'srv-dbmgohdbedkc73e2lc90:42:cccccc' });
     const cleaned = await restarted.maintain();
     assert.deepEqual(cleaned.stale, [], 'the lease has not run out');
     assert.deepEqual(cleaned.orphaned.sort((a, b) => a.id.localeCompare(b.id)), [{ id: paid, status: 'failed' }, { id: retryable, status: 'queued' }].sort((a, b) => a.id.localeCompare(b.id)));
-    assert.deepEqual(await row(pool, scope, paid), { status: 'failed', attempts: 1, worker_id: 'host-a:41:aaaaaa', last_error: ORPHAN_ERROR, finished: true, delayed: false });
-    assert.deepEqual(await row(pool, scope, retryable), { status: 'queued', attempts: 1, worker_id: 'host-a:41:aaaaaa', last_error: ORPHAN_ERROR, finished: false, delayed: true });
-    assert.equal((await row(pool, scope, elsewhere)).status, 'running', 'another host\'s job waits for its lease');
-    // A live process on the same host (fresh heartbeat) keeps its job.
+    assert.deepEqual(await row(pool, scope, paid), { status: 'failed', attempts: 1, worker_id: 'srv-dbmgohdbedkc73e2lc90:41:aaaaaa', last_error: ORPHAN_ERROR, finished: true, delayed: false });
+    assert.deepEqual(await row(pool, scope, retryable), { status: 'queued', attempts: 1, worker_id: 'srv-dbmgohdbedkc73e2lc90:41:aaaaaa', last_error: ORPHAN_ERROR, finished: false, delayed: true });
+    assert.equal((await row(pool, scope, elsewhere)).status, 'running', 'another service\'s job waits for its lease');
+    // A live process with the same key (a deploy overlap; fresh heartbeat) keeps its job.
     const live = await seed(pool, scope, { maxAttempts: 1, leaseSeconds: 900 });
-    const sibling = createStudioJobQueue({ pool, scope, workerId: 'host-a:43:dddddd' });
+    const sibling = createStudioJobQueue({ pool, scope, workerId: 'srv-dbmgohdbedkc73e2lc90:43:dddddd' });
     const own = await sibling.claim(['echo']); assert.equal(own.id, live);
     await age(pool, scope, live, ORPHAN_SECONDS - 30);
     assert.deepEqual((await restarted.maintain()).orphaned, []);

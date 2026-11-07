@@ -10,9 +10,10 @@ import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { STUDIO_JOB_KINDS, StudioJobError } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
 import { createStudioJobBlob } from '../../../packages/studio-registry/server/studio-job-blob.mjs';
-import { createStudioWorker } from '../lib/runner.mjs';
+import { HEARTBEAT_FAILURES, createStudioWorker } from '../lib/runner.mjs';
+import { ORPHAN_SECONDS } from '../lib/queue.mjs';
 import { createWorkerHandler } from '../lib/http.mjs';
-import { readWorkerConfig, workerId } from '../lib/config.mjs';
+import { readWorkerConfig, workerId, workerKey } from '../lib/config.mjs';
 import { createWorkerLog, crashFrames } from '../lib/log.mjs';
 import { packageText } from '../lib/journal.mjs';
 import { WORKER_KINDS } from '../kinds/index.mjs';
@@ -106,28 +107,51 @@ test('a cancel request seen at the heartbeat stops the job as cancelled; a lost 
 });
 
 // Render 2026-11-07: ett fel som ingen fångade i workerns process lämnade jobbet running tills leasen gick ut (stale efter
-// 15 minuter). main.mjs anropar nu crash(): jobbet avbryts direkt och avslutas failed med felets kod, utan nytt försök.
-test('crash() fails the running job at once with the error code, without a retry, and stops its step', async () => {
-  let aborted = null;
-  const slow = { echo: async ({ journal, signal }) => { await journal.step('vanta', 'Vänta', async () => {
-    try { await wait(5_000, undefined, { signal }); } catch (error) { aborted = signal.reason; throw error; }
-  }); return {}; } };
-  const { sdk } = fakeSdk(), { calls, queue } = fakeQueue([job(9, { maxAttempts: 3 })]);
-  const blob = createStudioJobBlob({ env: { BLOB_READ_WRITE_TOKEN: 'vercel_blob_rw_fixture_secret' }, client: async () => sdk });
-  const logs = [];
-  const worker = createStudioWorker({ queue, blob, kinds: slow, ...fast, log: (event, fields) => logs.push([event, fields]) });
-  assert.equal(worker.crash('studio_worker_uncaught_exception'), false, 'nothing runs yet');
-  worker.start();
-  for (let i = 0; i < 400 && !worker.status().current; i++) await wait(5);
-  assert.equal(worker.crash('studio_worker_uncaught_exception'), true);
-  for (let i = 0; i < 400 && !calls.finished.length; i++) await wait(5);
-  await worker.stop();
-  assert.equal(aborted, 'studio_worker_crashed', 'the step saw the abort');
-  assert.deepEqual(calls.finished, [{ id: ID(9), status: 'failed', code: 'studio_worker_crashed', detail: 'ohanterat fel i workern: studio_worker_uncaught_exception; steget stoppades' }]);
-  assert.ok(logs.some(([event, fields]) => event === 'job_finished' && fields.status === 'failed' && fields.code === 'studio_worker_crashed'));
+// 15 minuter). main.mjs anropar nu crash(): jobbet avbryts direkt och avslutas med felets kod. Som vid nedstängningen köas
+// ett jobb med försök kvar om (granskningen av #1173), och ett betalt jobb (1 försök) blir failed.
+test('crash() ends the running job at once with the error code, queues it again while attempts remain, and stops its step', async () => {
+  for (const [n, maxAttempts, final] of [[9, 3, 'queued'], [11, 1, 'failed']]) {
+    let aborted = null;
+    const slow = { echo: async ({ journal, signal }) => { await journal.step('vanta', 'Vänta', async () => {
+      try { await wait(5_000, undefined, { signal }); } catch (error) { aborted = signal.reason; throw error; }
+    }); return {}; } };
+    const { sdk } = fakeSdk(), { calls, queue } = fakeQueue([job(n, { maxAttempts })]);
+    const blob = createStudioJobBlob({ env: { BLOB_READ_WRITE_TOKEN: 'vercel_blob_rw_fixture_secret' }, client: async () => sdk });
+    const logs = [];
+    const worker = createStudioWorker({ queue, blob, kinds: slow, ...fast, log: (event, fields) => logs.push([event, fields]) });
+    assert.equal(worker.crash('studio_worker_uncaught_exception'), null, 'nothing runs yet');
+    worker.start();
+    for (let i = 0; i < 400 && !worker.status().current; i++) await wait(5);
+    assert.equal(worker.crash('studio_worker_uncaught_exception'), ID(n), 'the id of the job, for job_crashed');
+    for (let i = 0; i < 400 && !calls.finished.length; i++) await wait(5);
+    await worker.stop();
+    assert.equal(aborted, 'studio_worker_crashed', 'the step saw the abort');
+    assert.deepEqual(calls.finished, [{ id: ID(n), status: 'failed', code: 'studio_worker_crashed', detail: 'ohanterat fel i workern: studio_worker_uncaught_exception; steget stoppades', retry: true }]);
+    assert.ok(logs.some(([event, fields]) => event === 'job_finished' && fields.status === final && fields.code === 'studio_worker_crashed'), final);
+  }
 });
 
-test('a running job of a dead process on the same host is reported as orphaned by the loop', async () => {
+// Granskningen av #1173: en levande worker vars livstecken inte når kön avbryter själv sitt jobb efter HEARTBEAT_FAILURES i
+// rad, långt innan en ny process med samma nyckel tar det som föräldralöst (ORPHAN_SECONDS), så det aldrig körs dubbelt.
+test('three failed heartbeats in a row stop the job, queued again while attempts remain; one success resets the count', async () => {
+  assert.ok(HEARTBEAT_FAILURES * 30 < ORPHAN_SECONDS, 'the worker gives up before the job counts as orphaned');
+  const slow = { echo: async ({ journal, signal }) => { await journal.step('vanta', 'Vänta', () => wait(5_000, undefined, { signal })); return {}; } };
+  let beats = 0;
+  const { sdk } = fakeSdk(), { calls, queue } = fakeQueue([job(12, { maxAttempts: 3 })]);
+  // Fel, fel, lyckat, fel, fel, fel: först det sjätte livstecknet avbryter.
+  const flaky = { ...queue, async heartbeat() { beats += 1; if (beats === 3) return { lost: false, cancelRequested: false }; throw Object.assign(new Error('db'), { code: 'ECONNRESET' }); } };
+  const blob = createStudioJobBlob({ env: { BLOB_READ_WRITE_TOKEN: 'vercel_blob_rw_fixture_secret' }, client: async () => sdk });
+  const logs = [];
+  const worker = createStudioWorker({ queue: flaky, blob, kinds: slow, ...fast, log: (event, fields) => logs.push([event, fields]) });
+  worker.start();
+  for (let i = 0; i < 400 && !calls.finished.length; i++) await wait(5);
+  await worker.stop();
+  assert.equal(beats, 6);
+  assert.deepEqual(calls.finished, [{ id: ID(12), status: 'failed', code: 'studio_job_heartbeat_failed', retry: true }]);
+  assert.deepEqual(logs.filter(([event]) => event === 'heartbeat_failed').map(([, fields]) => fields.attempt), [1, 2, 1, 2, 3]);
+});
+
+test('a running job of a dead process with the same key is reported as orphaned by the loop', async () => {
   const { sdk } = fakeSdk(), { queue } = fakeQueue([]);
   const blob = createStudioJobBlob({ env: { BLOB_READ_WRITE_TOKEN: 'vercel_blob_rw_fixture_secret' }, client: async () => sdk });
   const logs = [];
@@ -256,6 +280,11 @@ test('configuration: only the named variables, the worker role URL on Neon with 
   refused({ PORT: 'x' }, 'studio_worker_port_invalid');
   assert.deepEqual(readWorkerConfig({ ...env, RUNWAY_API_KEY: undefined }).kindEnv, {});
   assert.match(workerId({ host: 'srv-abc/def', pid: 7, random: 'a1b2c3' }), /^srv-abc-def:7:a1b2c3$/);
+  // The key survives a restart with a new host name: Render's service, then its instance, then the host.
+  assert.equal(workerKey({ RENDER_SERVICE_ID: 'srv-dbmgohdbedkc73e2lc90', RENDER_INSTANCE_ID: 'srv-dbmgohdbedkc73e2lc90-pw6wh' }, 'host-1'), 'srv-dbmgohdbedkc73e2lc90');
+  assert.equal(workerKey({ RENDER_INSTANCE_ID: 'srv-x-pw6wh' }, 'host-1'), 'srv-x-pw6wh');
+  assert.equal(workerKey({ RENDER_SERVICE_ID: 'srv x;' }, 'host-1'), 'host-1');
+  assert.equal(workerKey({}, 'host-1'), 'host-1');
 });
 
 test('log lines keep fixed fields with safe values only', () => {
