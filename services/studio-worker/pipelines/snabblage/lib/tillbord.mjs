@@ -48,6 +48,7 @@ import { felText, planeraJobb } from './jobb.mjs';
 import { PRIS, wan3 } from './kostnad.mjs';
 import { HELFIGUR, HELFIGUR_PROMPT, HELFIGUR_REGEL, helfigurBild, helfigurMatt, valjHelfigur, vilaProfil } from './helfigur.mjs';
 import { skrivV3 } from './v3.mjs';
+import { noteraAnkrad } from './ankare.mjs';
 import { copyInto, ensureDir, layout, r3, run, sha256File, writeJson } from './util.mjs';
 
 export const TILLBORD = Object.freeze({
@@ -460,6 +461,8 @@ export async function tillBord(ctx, { plan, vila: vilaPlan, bokst, hbokst = boks
       if (byt) await byt(klart, fil); else await copyInto(klart, fil);
       await skrivV3(ctx, { kind: 'dealer-video', file: fil, recipeId: 'dealer-clip-i2v', sourceSha256: sha256File(vilaPlan), requireSilent: true });
       Object.assign(riktningar[r.situation], { fil, sha256: sha256File(fil) });
+      // Klippkartans ankrad (ankare.mjs markeraAnkrade): bara de bytes som gick genom sammanfoga.
+      await noteraAnkrad(ctx, `scen/${tillBordFil(n, r.situation)}`, riktningar[r.situation].sha256, 'tillbord sammanfoga (VILA-änden)');
     }
   }
   await writeJson(join(dir, 'val.json'), { riktningar, ankare, tom: tomInfo, at: new Date().toISOString() });

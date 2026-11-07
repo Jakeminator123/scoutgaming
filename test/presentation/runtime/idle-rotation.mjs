@@ -157,6 +157,7 @@ test('a blocked clip that landed continues the sequence from its end pose; the s
   c.landed(clip.playId+1);c.landed(clip.playId);
   const next=c.updateScene({actionBusy:false}).clip;
   assert.notEqual(next.playId,clip.playId);assert.equal(next.startOffset,0,'never resumed at the old offset');
+  assert.notEqual(next.videoId,clip.videoId,'the landed clip is in the variation memory: never twice in a row');
   assert.equal(f.row(next).from,'rest');
   for(let i=0;f.row(c.snapshot().clip).to!=='clasped'&&i<200;i++)f.finish();
   assert.equal(c.snapshot().clip.to,'clasped','a clip that ends clasped is named so: the renderer cuts it as before');

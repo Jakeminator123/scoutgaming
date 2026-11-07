@@ -90,6 +90,18 @@ test('en 16:9-bakgrund räcker inte ovanför dealern, och en för liten bakgrund
   assert.deepEqual(found(check({ ...small, tone })), ['bakgrund', 'ram']);
 });
 
+test('en bakad bakgrund (i dealerns film) är inget fynd: scenen kan ge inga fynd', () => {
+  const { project, lane, standard, inventory } = seed();
+  const baked = { ...lane, layers: { ...lane.layers, background: { mode: 'baked' } } };
+  const result = check({ project, lane: baked, standard, inventory, tone });
+  assert.deepEqual([state(result, 'bakgrund'), state(result, 'ram')], ['okänt', 'okänt']);
+  assert.match(result.items.find(row => row.id === 'bakgrund').text, /dealerns film/);
+  assert.deepEqual(found(result), []);
+  assert.equal(result.clean, true);
+  const none = { ...lane, layers: { ...lane.layers, background: { mode: 'single', assetId: null } } };
+  assert.equal(state(check({ project, lane: none, standard, inventory, tone }), 'bakgrund'), 'fynd', 'utan vald bild är det fortfarande ett fynd');
+});
+
 test('saknade klipp för in och ut, vilan och talet blir fynd', () => {
   const { project, lane, standard, inventory } = seed({ bound: slot => slot.sourceType !== 'speak' && slot.eventId !== 'transition.scene' });
   const result = check({ project, lane, standard, inventory, tone });

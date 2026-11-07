@@ -30,7 +30,7 @@ import { join } from 'node:path';
 import { keyAlpha } from '../../../../../packages/presentation/contracts/clip-fit-measure.mjs';
 import { decode, image, iou, probe, siluett } from './matning.mjs';
 import { posgranser } from './nyckelbilder.mjs';
-import { copyInto, ensureDir, ffmpegTradar, layout, r3, run, sha256File } from './util.mjs';
+import { copyInto, ensureDir, ffmpegTradar, layout, r3, readJson, run, sha256File, writeJson } from './util.mjs';
 
 export const ANKARE_VERSION = 1;
 export const ANKARE_SCHEMA = 'snabb-ankare/1';
@@ -146,8 +146,10 @@ export async function rgbBild(ctx, png, w, h) {
  * orörda inre rutorna, skulle bli mörkare än ankaret och grannklippen.
  */
 export const SWS = 'accurate_rnd+full_chroma_int';
+/** Längsta tid utan framsteg (avkodade data eller en tömd kodarkö) innan strömningen avbryts med ett fel i stället för att hänga. */
+export const STROMMA_VAKT_MS = 180_000;
 /** Avkodar src ruta för ruta (RGB24), låter behandla(ruta, i) ge ut-rutan och kodar en gång. Strömmar; svarar med antal rutor. */
-async function stromma(ctx, src, ut, { w, h, behandla }) {
+async function stromma(ctx, src, ut, { w, h, behandla, vakt = STROMMA_VAKT_MS }) {
   const size = w * h * 3, ff = ctx.tools.ffmpeg;
   const dec = spawn(ff, ffmpegTradar(['-hide_banner', '-loglevel', 'error', '-i', src, '-sws_flags', SWS, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']), { windowsHide: true });
   const enc = spawn(ff, ffmpegTradar(['-hide_banner', '-loglevel', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${w}x${h}`, '-framerate', '24', '-i', '-',
@@ -156,9 +158,18 @@ async function stromma(ctx, src, ut, { w, h, behandla }) {
   dec.stderr.on('data', c => fel.dec.push(c)); enc.stderr.on('data', c => fel.enc.push(c));
   const klar = p => new Promise((resolve, reject) => { p.on('error', reject); p.on('close', resolve); });
   const decKlar = klar(dec), encKlar = klar(enc);
-  let buf = Buffer.allocUnsafe(size), fyllt = 0, i = 0, behandlingsfel = null;
+  let buf = Buffer.allocUnsafe(size), fyllt = 0, i = 0, behandlingsfel = null, avbrott = null, decSlut = false, timer = null;
+  // En kodare som dött tömmer aldrig sin kö ('drain'): avkodaren, pausad i väntan på den, skulle hänga för evigt. Avbrottet
+  // släpper och dödar båda, och felet säger varför.
+  const avbryt = error => { avbrott ??= error; clearTimeout(timer); dec.stdout.resume(); dec.kill(); enc.kill(); };
+  const vaka = () => { clearTimeout(timer); timer = setTimeout(() => avbryt(new Error(`ankare: strömningen av ${src} stod still i ${Math.round(vakt / 1000)} s`)), vakt); };
+  vaka();
+  dec.on('error', avbryt); enc.on('error', avbryt);
+  enc.on('close', code => { if (!decSlut) avbryt(new Error(`ankare: kodningen av ${ut} slutade med kod ${code} innan klippet var avkodat: ${Buffer.concat(fel.enc).toString().slice(-400)}`)); });
   enc.stdin.on('error', error => { behandlingsfel ??= error; });
   dec.stdout.on('data', chunk => {
+    if (avbrott) return;
+    vaka();
     let off = 0;
     while (off < chunk.length) {
       const k = Math.min(chunk.length - off, size - fyllt);
@@ -166,13 +177,14 @@ async function stromma(ctx, src, ut, { w, h, behandla }) {
       if (fyllt === size) {
         let ruta;
         try { ruta = behandla(buf, i++); } catch (error) { behandlingsfel ??= error; dec.kill(); return; }
-        if (!enc.stdin.write(ruta)) { dec.stdout.pause(); enc.stdin.once('drain', () => dec.stdout.resume()); }
+        if (!enc.stdin.write(ruta)) { dec.stdout.pause(); enc.stdin.once('drain', () => { vaka(); if (!avbrott) dec.stdout.resume(); }); }
         buf = Buffer.allocUnsafe(size); fyllt = 0;
       }
     }
   });
-  dec.stdout.on('end', () => enc.stdin.end());
-  const [dk, ek] = await Promise.all([decKlar, encKlar]);
+  dec.stdout.on('end', () => { decSlut = true; enc.stdin.end(); });
+  const [dk, ek] = await Promise.all([decKlar, encKlar]).finally(() => clearTimeout(timer));
+  if (avbrott) throw avbrott;
   if (behandlingsfel) throw behandlingsfel;
   if (dk !== 0) throw new Error(`ankare: avkodningen av ${src} slutade med kod ${dk}: ${Buffer.concat(fel.dec).toString().slice(-400)}`);
   if (ek !== 0) throw new Error(`ankare: kodningen av ${ut} slutade med kod ${ek}: ${Buffer.concat(fel.enc).toString().slice(-400)}`);
@@ -295,20 +307,30 @@ export async function sakraAnkare(ctx, { vilaPose, blockDir, bankPlan, bankRoot,
 }
 
 /**
- * Klippkartan: ankrad: true på klipp, slotrader och gesten vars bytes är snäppta mot ankarbilderna (ankare.json, på
- * sha256), till och från bord ankrade i VILA-änden (tillbord.mjs), och k.ankare med hänvisning till ankarfilerna. Ändrar
- * k på plats. Upplysning för importen och Admin; spelet styrs inte av flaggan.
+ * Ett klipp som ankrats utanför ankarsnäppningen: till och från bord, som helfigurens sammanfoga i tillbord.mjs ankrar i
+ * VILA-änden. Noteras i ankare.json på de levererade bytesens sha256 (rel som i klippkartan, scen/<fil>), så att
+ * markeraAnkrade bara markerar de bytes som faktiskt gått genom sammansättningen.
+ */
+export async function noteraAnkrad(ctx, rel, sha256, kalla) {
+  const V = ankarVagar(ctx), doc = (await readJson(V.json, null)) ?? {};
+  await writeJson(V.json, { ...doc, klipp: { ...(doc.klipp ?? {}), [rel]: { status: 'ankrad', kalla, sha256, at: new Date().toISOString() } } });
+}
+
+/**
+ * Klippkartan: ankrad: true på klipp, slotrader och gesten vars bytes är snäppta mot ankarbilderna eller sammanfogade i
+ * VILA-änden (till och från bord, noteraAnkrad), båda i ankare.json på sha256, och k.ankare med hänvisning till
+ * ankarfilerna. Ändrar k på plats. Upplysning för importen och Admin; spelet styrs inte av flaggan.
  */
 export function markeraAnkrade(k, doc) {
   if (!doc?.vila) return k;
   const rad = (folder, file) => doc.klipp?.[folder ? `${folder}/${file}` : `admin_export/klipp/${file}`];
-  const ankrad = (folder, file, sha256) => (folder === 'scen' ? true : rad(folder, file)?.status === 'ankrad' && rad(folder, file)?.sha256 === sha256);
+  const ankrad = (folder, file, sha256) => rad(folder, file)?.status === 'ankrad' && rad(folder, file)?.sha256 === sha256;
   let antal = 0;
   for (const c of k.clips ?? []) { c.ankrad = ankrad(c.folder, c.file, c.sha256); if (c.ankrad) antal++; }
   for (const rows of Object.values(k.bySlot ?? {})) for (const r of rows) r.ankrad = ankrad(r.folder, r.file, r.sha256);
   if (k.gesture?.file) k.gesture.ankrad = ankrad('gest', String(k.gesture.file).split('/').pop(), k.gesture.sha256);
   k.ankare = { schema: doc.schema, version: doc.version, rutor: doc.rutor, regel: doc.regel, ankrade: antal,
     vila: { fil: doc.vila.fil, sha256: doc.vila.sha256 }, redo: doc.redo ? { fil: doc.redo.fil, sha256: doc.redo.sha256 } : null,
-    note: 'Ankarbilder: klipp med ankrad: true börjar och slutar i dealerns ankarbild för sin pose (ankare/<namn>_vila.png, _redo.png; studio-worker lib/ankare.mjs). Till och från bord är ankrade i VILA-änden.' };
+    note: 'Ankarbilder: klipp med ankrad: true börjar och slutar i dealerns ankarbild för sin pose (ankare/<namn>_vila.png, _redo.png; studio-worker lib/ankare.mjs). Till och från bord med ankrad: true är sammanfogade i VILA-änden.' };
   return k;
 }

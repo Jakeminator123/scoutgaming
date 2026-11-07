@@ -1031,6 +1031,16 @@ test('draw puts the contour in its uniforms, or none for the straight split',()=
   f.calls.length=0;f.compositor.draw(actor,[0,0,1080,1920],{key,pass:1,splitY:.39});
   u=f.uniforms();assert.equal(u.contourCount,0);assert.equal(u.splitY,.39);
 }));
+// The room's tone drifts a little every second (Compositor.look): a still dealer frame is prepared once, not every second.
+test('Canvas2D prepares a still frame once while the tone drifts below two decimals, and again when it moves',()=>withCpuCompositor(f=>{
+  f.scene.key={...f.scene.key,enabled:true};
+  const look=gain=>({grade:{lift:[0,0,0],gain:[gain,gain,gain]},behind:{body:[.2,.3,.25],hands:[.4,.3,.2]},edge:EDGE});
+  assert.equal(f.compositor.cpu.prepare(f.actor,f.scene,f.assets,null,look(1.0412)),true);const once=f.reads;
+  assert.equal(f.compositor.cpu.prepare(f.actor,f.scene,f.assets,null,look(1.0438)),true);
+  assert.equal(f.reads,once,'same frame, tone within two decimals: the cache holds');
+  f.compositor.cpu.prepare(f.actor,f.scene,f.assets,null,look(1.06));
+  assert.ok(f.reads>once,'a tone that moved is prepared again');
+}));
 test('Canvas2D splits each column at the contour when one is given',()=>withCpuCompositor(f=>{
   const id=asset('table',2).id;
   Object.assign(f.scene,sceneForComposition(split(.9,s=>{s.blackjackTables=[{...defaultBlackjackTableGeometry(id),contour:[[0,0],[1,0]]}];}),'desktop',{background:false},{},{tableId:id}));

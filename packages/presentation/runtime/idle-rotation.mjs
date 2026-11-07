@@ -220,7 +220,7 @@ export function createRotationIdle({ policy, inventory, dealerId, random, scene,
     // goes on from its end pose instead of resuming it from where the block found it.
     landed(id) {
       time(); if (closed || suspended?.playId !== id) return snapshot();
-      pose = suspended.to; last = suspended.videoId; sinceHead = suspended.head ? 0 : sinceHead + 1;
+      pose = suspended.to; recent = rememberIdleClip(recent, suspended.videoId); sinceHead = suspended.head ? 0 : sinceHead + 1;
       suspended = null; planned = null; return snapshot();
     },
     // The clip completed(id) will start after the playing one ({ videoId } or null): a waiting proposal that

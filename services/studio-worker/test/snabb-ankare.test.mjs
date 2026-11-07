@@ -5,12 +5,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtemp } from 'node:fs/promises';
+import { mkdtemp, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { keyAlpha } from '../../../packages/presentation/contracts/clip-fit-measure.mjs';
-import { ANKARE_RUTOR, STANDARD_LANDNINGAR, SWS, ankarVikt, ankraKlipp, dealerSeed, kortskydd, markeraAnkrade, tonaRuta, valjRedoRuta } from '../pipelines/snabblage/lib/ankare.mjs';
+import { ANKARE_RUTOR, STANDARD_LANDNINGAR, SWS, ankarVagar, ankarVikt, ankraKlipp, dealerSeed, kortskydd, markeraAnkrade, noteraAnkrad, tonaRuta, valjRedoRuta } from '../pipelines/snabblage/lib/ankare.mjs';
 import { blockNyckelbilder, nyckelbilder, posgranser } from '../pipelines/snabblage/lib/nyckelbilder.mjs';
 import { probe } from '../pipelines/snabblage/lib/matning.mjs';
 import { run } from '../pipelines/snabblage/lib/util.mjs';
@@ -100,6 +100,15 @@ test('a clip snapped to its anchors starts and ends in the anchor, keeps its inn
   for (const r of [0, 3, 26, 29]) { const f = await rgb(ut, r); let rest = 0; for (let y = 400; y < 480; y++) for (let x = 0; x < 100; x++) { const i = (y * 270 + x) * 3; rest += keyAlpha(f[i], f[i + 1], f[i + 2]); } assert.ok(rest / 8000 < 0.01, `ruta ${r}`); }
 });
 
+// En kodare som dör (här: utdatats mapp finns inte) tömmer aldrig sin kö; snäppningen avbryts med kodarens fel i stället
+// för att avkodaren väntar på 'drain' för evigt.
+test('a snap whose encoder dies rejects with the encoder\'s error instead of hanging', { skip: !hasFfmpeg && 'ffmpeg saknas', timeout: 60_000 }, async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'ankare-'));
+  const klipp = join(dir, 'pos4-v.mp4'), vila = join(dir, 'vila.png'), ut = join(dir, 'finns-inte', 'ut.mp4');
+  await syntetiskt(klipp, { x: 102, rutor: 120 }); await bild(vila, 90);
+  await assert.rejects(ankraKlipp(ctx, klipp, ut, { start: vila, slut: vila }), /ankare: kodningen av .*finns-inte/);
+});
+
 test('the REDO anchor is the dealer\'s own frame near a REDO boundary with the highest silhouette IoU against the bank\'s REDO', { skip: !hasFfmpeg && 'ffmpeg saknas' }, async () => {
   const dir = await mkdtemp(join(tmpdir(), 'ankare-redo-'));
   const blockMp4 = join(dir, 'block_01.mp4'), bankRedo = join(dir, 'REDO.png');
@@ -139,10 +148,21 @@ test('the klippkarta marks clips whose delivered bytes are snapped, and points a
   const k = { clips: [{ file: 'x_pos1.mp4', sha256: 'a'.repeat(64) }, { file: 'x_pos2.mp4', sha256: 'c'.repeat(64) }, { file: 'x_vila_andning_01.mp4', folder: 'vila', sha256: 'z'.repeat(64) }, { file: 'x_scen_enter_01.mp4', folder: 'scen', sha256: 'd'.repeat(64) }],
     bySlot: { 'deal.player.left/box0': [{ file: 'x_pos1.mp4', sha256: 'a'.repeat(64) }] }, gesture: { file: 'x_gest_mun_01.mp4', sha256: 'g'.repeat(64) } };
   markeraAnkrade(k, doc);
-  assert.deepEqual(k.clips.map(c => c.ankrad), [true, false, false, true], 'fel pose och andra bytes är inte ankrade; till/från bord är det');
+  assert.deepEqual(k.clips.map(c => c.ankrad), [true, false, false, false], 'fel pose, andra bytes och till/från bord utan notering är inte ankrade');
   assert.equal(k.bySlot['deal.player.left/box0'][0].ankrad, true);
   assert.equal(k.gesture.ankrad, false);
-  assert.deepEqual([k.ankare.vila.fil, k.ankare.redo.fil, k.ankare.ankrade], ['ankare/x_vila.png', 'ankare/x_redo.png', 2]);
+  assert.deepEqual([k.ankare.vila.fil, k.ankare.redo.fil, k.ankare.ankrade], ['ankare/x_vila.png', 'ankare/x_redo.png', 1]);
+});
+
+test('till och från bord är ankrade bara när sammanfoga noterat just de levererade bytesen', async () => {
+  const ctx = { namn: 'x', roots: { nyDealer: await mkdtemp(join(tmpdir(), 'ankare-scen-')) } };
+  await noteraAnkrad(ctx, 'scen/x_scen_enter_01.mp4', 'd'.repeat(64), 'tillbord sammanfoga (VILA-änden)');
+  const doc = { ...JSON.parse(await readFile(ankarVagar(ctx).json, 'utf8')), vila: { fil: 'ankare/x_vila.png', sha256: 'v'.repeat(64) }, redo: null };
+  const k = { clips: [{ file: 'x_scen_enter_01.mp4', folder: 'scen', sha256: 'd'.repeat(64) }, { file: 'x_scen_exit_01.mp4', folder: 'scen', sha256: 'e'.repeat(64) }] };
+  markeraAnkrade(k, doc);
+  assert.deepEqual(k.clips.map(c => c.ankrad), [true, false], 'entrén gick genom sammanfoga; utgången har ingen notering');
+  k.clips[0].sha256 = 'f'.repeat(64); markeraAnkrade(k, doc);
+  assert.equal(k.clips[0].ankrad, false, 'andra bytes än de sammanfogade är inte ankrade');
 });
 
 test('one fixed aleph2 seed per dealer, in Runway\'s range, and Dealer Factory puts it in the video_to_video body', { timeout: 60_000 }, () => {
