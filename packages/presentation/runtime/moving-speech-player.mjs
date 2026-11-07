@@ -11,6 +11,9 @@ const MAX_DECODED_FRAMES = 48, MAX_STAGED_BYTES = 4 * 1024 * 1024;
 // (1 s at 24 fps); the worker renders the rest while it plays. An empty buffer pauses the audio on the frame
 // shown and resumes with the same buffer. Frames stay bound to the audio clock; nothing plays ahead of a frame.
 const START_BUFFER_FRAMES = 24;
+// A pause is for the next frame that is not decoded yet. Audio further past the frame on screen ran without its
+// picture (a starved repaint or hidden tab, or beyond the decode window): pausing there would replay heard speech.
+const MAX_STALL_LEAD_FRAMES = 2;
 const TRANSPORT_TIMEOUT_MS = 45000, PLAYBACK_GRACE_MS = 5000;
 const fail = code => { throw Error(code); };
 const integer = n => Number.isSafeInteger(n) && n >= 0;
@@ -179,8 +182,9 @@ export async function loadMovingSpeechRest(rest, { signal, document = globalThis
   try {
     await frames.prefetch(0);
     if (signal?.aborted) throw abortError();
-    const canvas = restCopy(frames.get(0), rest, document);
-    clearMovingSpeechRestCache(); restCache = { key, canvas: restCopy(canvas, rest, document) };
+    const source = frames.get(0), canvas = restCopy(source, rest, document), kept = restCopy(source, rest, document);
+    if (signal?.aborted) { canvas.width = canvas.height = kept.width = kept.height = 0; throw abortError(); }
+    clearMovingSpeechRestCache(); restCache = { key, canvas: kept };
     return canvas; // Independent pixels survive frames.close().
   } finally { frames.close(); }
 }
@@ -217,7 +221,7 @@ export async function playMovingSpeech(value, { exactText, dealerId, requestId, 
   let received = 0, receivedParts = 0, credited = 0, released = 0, pcmReady = false, workerDone = false, audioEnded = false;
   let starting = false, started = false, firstFrame = false, completed = false, terminal = false, tail = Promise.resolve();
   const staged = [];
-  let stagedBytes = 0, decoding, playbackDurationMs, playbackTimeout, playbackLeftMs, playbackArmedAt, playbackHeld = false;
+  let stagedBytes = 0, decoding, playbackDurationMs, playbackTimeout, playbackLeftMs, playbackArmedAt;
   let stalled = false, resuming = false, stallStartedAt, stalls = 0, stalledMs = 0;
   let resolveDone, rejectDone, failureCode;
   const noteFailure = error => { failureCode ??= chatFailureCode(error?.name === 'AbortError' ? 'chat_cancelled' : error?.message); };
@@ -256,13 +260,13 @@ export async function playMovingSpeech(value, { exactText, dealerId, requestId, 
       if (renderFrame(restCanvas) !== true) fail('moving_speech_render_failed'); finish();
     } catch (error) { stop(error); }
   };
-  // Generation/download and actual playback each have their own bounded budget. Time spent waiting for the
-  // worker's frames before `done` is bounded by the transport budget and does not use the playback budget.
-  const armPlayback = ms => { playbackHeld = false; playbackLeftMs = ms; playbackArmedAt = now();
+  // Generation/download until start and actual playback each have their own bounded budget. From start the
+  // playback budget (WAV length + 5 s) alone applies, so `done` may come while the audio plays. A finished pause
+  // extends it by its length; a pause in progress uses it, so a worker that stops is cut at the remaining budget.
+  const armPlayback = ms => { playbackLeftMs = ms; playbackArmedAt = now();
     playbackTimeout = scheduleTimeout(() => stop(Error('moving_speech_timeout')), ms); };
-  const holdPlayback = () => { if (playbackHeld || playbackLeftMs === undefined) return; cancelTimeout(playbackTimeout);
-    playbackLeftMs = Math.max(0, playbackLeftMs - (now() - playbackArmedAt)); playbackHeld = true; };
-  const releasePlayback = () => { if (playbackHeld) armPlayback(playbackLeftMs); };
+  const extendPlayback = ms => { cancelTimeout(playbackTimeout);
+    armPlayback(Math.max(0, playbackLeftMs - (now() - playbackArmedAt)) + ms); };
   const firstAudible = () => ready.sequence ? 0 : 5, lead = () => ready.sequence ? 0 : .22;
   const bufferedFrom = (from, limit) => { let n = 0;
     while (n < limit && from + n < ready.plan.timeline.length && layer.hasFrame(from + n)) n++; return n; };
@@ -276,6 +280,7 @@ export async function playMovingSpeech(value, { exactText, dealerId, requestId, 
     else if (stalled && !resuming && buffered(resumeFrom())) void resume().catch(stop);
   };
   // `decoding` is cleared in the same turn the loop sees no work, so a chunk staged later starts a new run.
+  // After `done` an idle decoder settles the start: a first second that cannot complete fails at once.
   const decodeAhead = () => decoding ??= (async () => {
     await null;
     try {
@@ -287,15 +292,14 @@ export async function playMovingSpeech(value, { exactText, dealerId, requestId, 
         } finally { stagedBytes -= chunk.bytes.byteLength; chunk.bytes.fill(0); }
         decodedChunk();
       }
-    } finally { decoding = null; }
+    } finally { decoding = null; if (workerDone && !started && !terminal) void maybeStart().catch(stop); }
   })();
   // The next exact frame is not decoded: the worker is behind the audio. Pause and put the audio clock back
-  // inside the frame on screen (at most the one repaint interval the audio ran past it), so the paused picture
-  // is the frame of the paused audio time. Without a shown frame the line restarts from its beginning.
+  // inside the frame on screen (at most MAX_STALL_LEAD_FRAMES the audio ran past it), so the paused picture
+  // is the frame of the paused audio time.
   const stall = () => {
     audio.pause(); stalled = true; stalls++; timings.stalls = stalls; stallStartedAt = now();
-    audio.currentTime = firstFrame ? Math.max(0, (released + .99) / 24 - lead()) : 0;
-    if (!workerDone) holdPlayback();
+    audio.currentTime = Math.max(0, (released + .99) / 24 - lead());
     void decodeAhead().catch(stop);
     frameHandle = raf(tick);
   };
@@ -305,8 +309,9 @@ export async function playMovingSpeech(value, { exactText, dealerId, requestId, 
     try {
       check(); await abortable(audio.play(), controller.signal); check();
       if (audio.paused) fail('moving_speech_audio_paused');
-      stalled = false; stalledMs += now() - stallStartedAt; timings.stalled_ms = Math.round(stalledMs);
-      releasePlayback();
+      const paused = now() - stallStartedAt;
+      stalled = false; stalledMs += paused; timings.stalled_ms = Math.round(stalledMs);
+      extendPlayback(paused);
     } finally { resuming = false; }
     if (frameHandle !== undefined) caf(frameHandle);
     tick();
@@ -325,7 +330,10 @@ export async function playMovingSpeech(value, { exactText, dealerId, requestId, 
       if (audio.paused) fail('moving_speech_audio_paused');
       const k = Math.floor((audio.currentTime + lead()) * 24 + 1e-7);
       if (k < released) fail('moving_speech_frame_unavailable');
-      if (k < ready.plan.timeline.length && !layer.hasFrame(k)) { stall(); return; }
+      if (k < ready.plan.timeline.length && !layer.hasFrame(k)) {
+        if (!firstFrame || k - released > MAX_STALL_LEAD_FRAMES) fail('moving_speech_frame_unavailable');
+        stall(); return;
+      }
       layer.releaseBefore(Math.min(k,ready.plan.timeline.length)); released = k;
       void decodeAhead().catch(stop);
       const row=ready.sequence?.frames[k]??{take:'vila',frame:0,sourceSha256:ready.rest.sha256};
@@ -353,9 +361,9 @@ export async function playMovingSpeech(value, { exactText, dealerId, requestId, 
     if(ready.sequence&&renderFrame(bodyFrames.get(0))!==true)fail('moving_speech_render_failed');
     await abortable(audio.play(), controller.signal); check();
     if (audio.paused) fail('moving_speech_audio_paused');
-    if (workerDone) cancelTimeout(transportTimeout);
+    cancelTimeout(transportTimeout);
     armPlayback(Math.ceil(playbackDurationMs) + PLAYBACK_GRACE_MS);
-    timings.frames_buffered_at_start = bufferedFrom(firstAudible(), Infinity); timings.stalls = 0;
+    timings.frames_buffered_at_start = bufferedFrom(firstAudible(), Infinity); timings.stalls = 0; timings.stalled_ms = 0;
     started = true; mark('first_playing_ms'); onStart(exactText); onReceipt({ state: 'start', streamId: speech.id, requestId: speech.requestId,
       evidence: 'media-playing', planSha256: ready.plan.planSha256, reviewStatus: 'pending', timings: { ...timings } });
     tick();
@@ -390,7 +398,10 @@ export async function playMovingSpeech(value, { exactText, dealerId, requestId, 
     if (!ready) {
       ready = await readReady(message, speech);
       // The rest original loads (or comes from this page's verified copy) while the frame layer is prepared.
-      const restLoad = Promise.resolve().then(() => loadRest(ready.rest, { signal: controller.signal, document: doc })); restLoad.catch(() => {});
+      // A session stopped before it is used (the layer failed, an abort) clears the loaded copy.
+      const restLoad = Promise.resolve().then(() => loadRest(ready.rest, { signal: controller.signal, document: doc }))
+        .then(canvas => { if (controller.signal.aborted) canvas.width = canvas.height = 0; return canvas; });
+      restLoad.catch(() => {});
       const createdLayer = await makeLayer({ plan: ready.plan, document: doc });
       if (controller.signal.aborted) createdLayer.close();
       check(); layer = createdLayer;
@@ -426,7 +437,6 @@ export async function playMovingSpeech(value, { exactText, dealerId, requestId, 
       && message.id === ready.plan.start.id && message.frames === ready.plan.timeline.length && received === message.frames) {
       // `done` still closes the reply: its count is the plan's and every frame was received.
       workerDone = true; mark('reply_ready_ms');
-      if (started) { cancelTimeout(transportTimeout); releasePlayback(); }
       await maybeStart(); finish();
     } else fail('invalid_moving_speech_message');
   };
@@ -459,6 +469,8 @@ export async function playMovingSpeech(value, { exactText, dealerId, requestId, 
     noteFailure(error); throw error;
   } finally {
     terminal = true; cancelTimeout(transportTimeout); cancelTimeout(playbackTimeout); signal?.removeEventListener('abort', abort); controller.abort();
+    // A session stopped during a pause (timeout, abort, new pose) still reports the pause.
+    if (stalled) { stalled = false; stalledMs += now() - stallStartedAt; timings.stalled_ms = Math.round(stalledMs); }
     audio.pause(); audio.muted = true; audio.onended = audio.onerror = null;
     if (frameHandle !== undefined) caf(frameHandle);
     if (socket) {

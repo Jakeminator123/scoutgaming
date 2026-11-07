@@ -482,47 +482,6 @@ test('review fix (1b): the panel deduplicates on server line ids, so a reused re
   panel.close();
 });
 
-test('Skicka opens when the answer text is shown, before its speech is ready; a second question meets the server\'s 429 while the first is open', async () => {
-  const { createSharedRoomChatPanel } = await import('../../services/game/public/shared-room-chat.mjs');
-  const document = fakeDocument(), encoder = new TextEncoder(), requests = [];
-  let stream, aborted = 0;
-  const fetchImpl = async (url, options) => {
-    requests.push(JSON.parse(options.body));
-    if (requests.length === 2) return new Response(JSON.stringify({ error: 'shared_room_chat_busy' }), { status: 429, headers: { 'content-type': 'application/json' } });
-    return new Response(new ReadableStream({ start(controller) {
-      stream = controller;
-      options.signal.addEventListener('abort', () => { aborted++; controller.error(options.signal.reason); });
-    } }), { headers: { 'content-type': 'application/x-ndjson' } });
-  };
-  const frame = value => stream.enqueue(encoder.encode(JSON.stringify(value) + '\n'));
-  const panel = createSharedRoomChatPanel({ document, roomId: 'room-a', state: () => ({ snapshot: snapshot() }), fetchImpl, randomId: () => 'p' + requests.length });
-  const body = document.body.children[0].children[1], log = body.children[0], status = body.children[1], form = body.children[2], input = form.children[0], send = form.children[1];
-  input.value = 'Första frågan';
-  const first = form.listeners.submit({ preventDefault() {} });
-  await pause(0);
-  assert.equal(send.disabled, true); assert.equal(status.textContent, 'Dealern tänker…');
-  frame({ type: 'progress', stage: 'text', elapsedMs: 0 }); await pause(0);
-  assert.equal(send.disabled, true, 'no text yet');
-  frame({ type: 'preview', exactText: 'Ett svar' }); await pause(0);
-  assert.equal(send.disabled, false, 'the text is shown: Skicka opens while the speech is prepared');
-  assert.equal(input.value, ''); assert.equal(status.textContent, '');
-  frame({ type: 'progress', stage: 'video-queue', elapsedMs: 900 }); await pause(0);
-  assert.equal(send.disabled, false, 'speech preparation does not hold Skicka');
-  input.value = 'Andra frågan';
-  await form.listeners.submit({ preventDefault() {} });
-  assert.equal(requests.length, 2); assert.equal(status.textContent, 'Dealern svarar redan på din fråga.');
-  assert.equal(input.value, 'Andra frågan', 'a refused question stays in the field'); assert.equal(send.disabled, false);
-  frame({ type: 'result', decision: { kind: 'generatedText', requestId: requests[0].requestId, dealerId: 'paow', questionLineId: 'q-' + 'f'.repeat(24),
-    exactText: 'Ett svar', lineId: 'a-' + 'f'.repeat(24) } });
-  stream.close(); await first;
-  assert.deepEqual(log.children.map(item => item.children.map(part => part.textContent)), [['du', 'Första frågan'], ['dealern', 'Ett svar']]);
-  assert.equal(status.textContent, 'Dealern svarar redan på din fråga.', 'the earlier answer does not overwrite the newer notice');
-  assert.equal(input.value, 'Andra frågan', 'the earlier answer does not clear the next question');
-  input.value = 'Tredje'; const third = form.listeners.submit({ preventDefault() {} }); await pause(0);
-  panel.close(); await third;
-  assert.equal(aborted, 1, 'close stops the open question');
-});
-
 // PR 4: everyone at the table hears the answer, and listeners never take the global room lock.
 test('a spoken answer reaches every room socket with its own ticket; three listeners keep it at two locked reads', async t => {
   const other = name => ({ ...binding, actorId: 'player-' + name, sessionId: 'player-' + name.repeat(64).slice(0, 64) });

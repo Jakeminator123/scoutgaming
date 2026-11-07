@@ -53,6 +53,7 @@ function fakeTimeouts() {
     setTimeout(callback, ms) { const id = ++next; pending.set(id, { at: elapsed + ms, callback }); return id; },
     clearTimeout(id) { pending.delete(id); },
     get pending() { return pending.size; },
+    now: () => elapsed,
     advance(ms) {
       const end = elapsed + ms;
       for (;;) {
@@ -64,7 +65,7 @@ function fakeTimeouts() {
     },
   };
 }
-function fixture({ samples = 30000, overrides = {}, dependencies = {}, bodyCount=0, idleCount=0, changeSequence, beforeDecode = async () => {} } = {}) {
+function fixture({ samples = 30000, overrides = {}, dependencies = {}, bodyCount=0, idleCount=0, changeSequence, beforeDecode = async () => {}, wrapLayer = layer => layer } = {}) {
   const speech = descriptor(), m = messages(speech, samples), sent = [], receipts = [], observations = [], decoded = [], rafs = new Map();
   if(bodyCount||idleCount){
     const videoId='98765432-1234-1234-1234-123456789abc',take='clip-'+videoId;
@@ -103,7 +104,7 @@ function fixture({ samples = 30000, overrides = {}, dependencies = {}, bodyCount
     makeLayer: args => createMovingSpeechFrameLayer({ ...args, decode: async bytes => { await beforeDecode(decoded.length); const frames = Array.from({ length: bytes[0] }, () => {
       const frame = { displayWidth: 256, displayHeight: 512, closed: 0, close() { this.closed++; } }; decoded.push(frame); return frame;
     }); peakDecoded = Math.max(peakDecoded, decoded.filter(frame => !frame.closed).length); return frames;
-    } }), createURL: () => 'blob:verified-pcm', revokeURL: () => {},
+    } }).then(wrapLayer), createURL: () => 'blob:verified-pcm', revokeURL: () => {},
     requestAnimationFrame: fn => { rafs.set(++n, fn); return n; }, cancelAnimationFrame: key => rafs.delete(key), ...dependencies,
   });
   promise.then(value => { ended = true; result = value; }, error => { ended = true; result = error; });
@@ -152,7 +153,7 @@ test('moving timings distinguish verified PCM, the first second of frames, audio
   assert.equal(f.audio.plays, 0, 'frames 5-28 are the first audible second');
   clock = 200; await f.chunk(24); await until(() => f.receipts.length, 'timed audio start');
   assert.deepEqual(f.receipts[0].timings, { socket_open_ms: 10, first_media_ms: 40, socket_to_media_ms: 30,
-    first_playing_ms: 140, frames_buffered_at_start: 31, stalls: 0 }, 'audio starts before the worker reports done');
+    first_playing_ms: 140, frames_buffered_at_start: 31, stalls: 0, stalled_ms: 0 }, 'audio starts before the worker reports done');
   assert.equal(f.receipts[0].reviewStatus, 'pending');
   clock = 300; await f.chunk(36); f.done(); await delay(20); await f.tick(f.at(6));
   clock = 1000; f.audio.onended(); await f.promise;
@@ -289,16 +290,66 @@ test('a decoder behind the audio after done pauses on the exact shown frame and 
   assert.equal(stuck.audio.muted, true); assert.equal(stuck.receipts.at(-1).timings.stalls, 1);
 });
 
-test('a stall before done holds the playback budget; the transport budget still ends a worker that never catches up', async () => {
+test('after start a slow worker is bounded by the playback budget, not the 45s transport limit; a worker that stops is cut at the remaining budget', async () => {
+  for (const worker of ['slow', 'stopped']) {
+    const clock = fakeTimeouts(); let blob;
+    const f = fixture({ dependencies: { ...clock, createURL: value => { blob = value; return 'blob:slow'; } } });
+    await f.ready(); clock.advance(40000); await f.pcm();
+    await f.chunk(0); await f.chunk(12); await f.chunk(24); await until(() => f.audio.plays === 1, 'early start');
+    for (let k = 6; k < 37; k++) await f.tick(f.at(k));
+    assert.equal(f.audio.paused, true, 'frame 36 has not arrived');
+    const budget = Math.ceil((blob.size - 44) / 48000 * 1000) + 5000;
+    if (worker === 'slow') {
+      clock.advance(budget - 1); assert.equal(f.ended, false, `${40000 + budget - 1} ms after connecting the line still plays`);
+      await f.chunk(36); await until(() => f.audio.plays === 2, 'resume');
+      clock.advance(budget - 1); assert.equal(f.ended, false, 'the finished pause extended the playback budget');
+      f.done(); for (let k = 36; k < 48; k++) await f.tick(f.at(k));
+      f.audio.onended(); await f.promise;
+      assert.equal(f.receipts.at(-1).state, 'end'); assert.equal(f.receipts.at(-1).timings.stalled_ms, budget - 1);
+    } else {
+      clock.advance(budget - 1); assert.equal(f.ended, false);
+      clock.advance(1); await assert.rejects(f.promise, /moving_speech_timeout/);
+      assert.equal(f.audio.muted, true); assert.equal(f.sent.at(-1).t, 'abort'); assert.equal(clock.pending, 0);
+      assert.equal(f.receipts.at(-1).timings.stalls, 1);
+      assert.equal(f.receipts.at(-1).timings.stalled_ms, budget, 'a pause ended by the stop is still reported');
+    }
+  }
+});
+
+test('audio that ran past the frame on screen (starved repaint, hidden tab) fails instead of replaying heard speech', async () => {
+  for (const at of ['decode-window', 'worker-behind']) {
+    let resume;
+    const f = fixture({ samples: 39010, beforeDecode: count => count === 48 ? new Promise(resolve => { resume = resolve; }) : undefined });
+    await f.ready(); await f.pcm();
+    if (at === 'decode-window') { await f.start(); await f.tick(.5); await until(() => resume, 'decoder behind'); await f.tick(1.8); }
+    else { await f.chunk(0); await f.chunk(12); await f.chunk(24); await until(() => f.audio.plays === 1, 'early start'); await f.tick(f.at(10)); await f.tick(f.at(40)); }
+    await assert.rejects(f.promise, /frame_unavailable/);
+    assert.equal(f.audio.plays, 1, 'no replay'); assert.equal(f.audio.paused, true); assert.equal(f.audio.muted, true);
+    assert.equal(f.receipts.at(-1).failureCode, 'moving_speech_frame_unavailable'); assert.equal(f.receipts.at(-1).timings.stalls, 0);
+    assert.deepEqual(f.receipts.at(-1).frameCounts, { received: at === 'decode-window' ? 57 : 36, released: at === 'decode-window' ? 17 : 10, total: 57 });
+    resume?.(); await turn(); await turn();
+    assert.ok(f.decoded.every(frame => frame.closed === 1));
+  }
+});
+
+test('a first second that cannot complete after done fails at once instead of waiting for the transport limit', { timeout: 5000 }, async () => {
   const clock = fakeTimeouts();
-  const f = fixture({ dependencies: clock }); await f.ready(); await f.pcm();
-  await f.chunk(0); await f.chunk(12); await f.chunk(24); await until(() => f.audio.plays === 1, 'early start');
-  for (let k = 6; k < 37; k++) await f.tick(f.at(k));
-  assert.equal(f.audio.paused, true, 'frame 36 never arrived');
-  clock.advance(20000); assert.equal(f.ended, false, 'waiting for the worker is not playback time');
-  clock.advance(24999); assert.equal(f.ended, false);
-  clock.advance(1); await assert.rejects(f.promise, /moving_speech_timeout/);
-  assert.equal(f.audio.muted, true); assert.equal(f.sent.at(-1).t, 'abort'); assert.equal(clock.pending, 0);
+  // The last chunk is still decoding when done arrives.
+  const f = fixture({ dependencies: clock, beforeDecode: count => count === 36 ? delay(30) : undefined, wrapLayer: layer => ({ push: layer.push, paint: layer.paint, releaseBefore: layer.releaseBefore, close: layer.close,
+    hasFrame: k => k !== 10 && layer.hasFrame(k), get bufferedFrames() { return layer.bufferedFrames; } }) });
+  await f.ready(); await f.pcm(); await f.allChunks(); f.done();
+  await assert.rejects(f.promise, /moving_speech_frame_unavailable/);
+  assert.equal(f.audio.plays, 0); assert.equal(f.receipts.at(-1).failureCode, 'moving_speech_frame_unavailable');
+});
+
+test('a rest original that loads after the session stopped is cleared', async () => {
+  let loaded;
+  const f = fixture({ dependencies: { makeLayer: async () => { await delay(5); throw Error('moving_speech_layer_failed'); },
+    loadRest: async () => { await delay(40); loaded = { width: 320, height: 240 }; return loaded; } } });
+  await until(() => f.socket, 'socket'); f.send(f.m.ready);
+  await assert.rejects(f.promise, /moving_speech_layer_failed/);
+  await until(() => loaded, 'late rest');
+  await turn(); assert.equal(loaded.width, 0); assert.equal(loaded.height, 0);
 });
 test('maximum 600-frame plan makes bounded credit progress, starts after its first second and keeps at most48 decoded frames', async () => {
   const f = fixture({ samples: 582000 }); await f.ready(); await f.pcm();
@@ -445,6 +496,12 @@ test('a verified rest original is reused by the next reply at the table and repl
   await load({ ...next, sha256: hash(other) }, other);
   assert.equal(decoded.length, 2); assert.equal(decoded[1].sha256, hash(other));
   await load(rest, original); assert.equal(fetched.length, 4, 'one original per table: the replaced one is verified again');
+  clearMovingSpeechRestCache();
+  const controller = new AbortController();
+  await assert.rejects(loadMovingSpeechRest(rest, { document, signal: controller.signal,
+    fetchImpl: async () => new Response(original, { headers: { 'content-type': 'video/mp4' } }),
+    createSourceFrames: () => ({ async prefetch() { controller.abort(); }, get: () => ({}), close() {} }) }), { name: 'AbortError' });
+  await load(rest, original); assert.equal(fetched.length, 5, 'an aborted load is not cached');
   clearMovingSpeechRestCache();
 });
 test('committed body uses PCM clock from frame0, preserves220ms lead, and finishes short/long speech without looping',async()=>{
