@@ -15,7 +15,7 @@ import {filmBankFor} from './filmed-profiles/studio-profile.mjs';
 
 const LAYOUTS=['desktop','mobile'];
 const r6=value=>Math.round(value*1e6)/1e6;
-// The deep wide table J3 (bord A and its alternatives, 2048 × 928, one alpha byte for byte): the top edge of its rail,
+// The deep wide table J3 (bord A, 2048 × 928; every J3 table has the same alpha byte for byte): the top edge of its rail,
 // measured on the alpha (>= 128) of A-oliv-tryckt.png and djupt-olivbord-J3.png 2026-11-07, in table pixels. The corners
 // curve down to the sides; between columns 713 and 1334 the rail steps back into the notch at the dealer's waist.
 const J3_RAIL=[[23,334],[40,222],[63,178],[100,147],[150,126],[208,147],[712,153],[714,180],[1334,177],[1336,148],
@@ -30,9 +30,10 @@ const J3_SIZE=Object.freeze({width:2048,height:928});
  * - spread: how far the boxes spread from the dealer's middle on a computer (autoScale.adjust.spread).
  * - rail: the film bank's rail, its top edge on row 737 of the dealer's 1920 rows (/snabb's FILMBANK_BORDSKANT); y = 737/1920.
  * - table: the J3 image, and contour: the top edge of its rail as [x, y] fractions of that image. The body above it stands
- *   behind the table; arms and hands on the rail, the tray and the felt come in front (compositor.js).
- * - shoe (sko) and tray (bricka): details on the dealer plane, x, y and width as fractions of the 1080 × 1920 plane. The tray
- *   is bord A's chip tray (table columns 709–1338, rows 148–226) through J3's desktop placement.
+ *   behind the table; arms and hands on the rail and the felt come in front (compositor.js).
+ * - shoe (sko): the one detail of the standard, on the dealer plane, x, y and width as fractions of the 1080 × 1920 plane.
+ *   The standard has no chip tray (Jakob 2026-11-07): one in front of the dealer covered her arms and hands on the rail,
+ *   and the player's chips are interface. The table is bord A (filmed-profiles/registry.mjs) whatever the film bank.
  * The card view (cardView, card-view.mjs) is not part of the standard: it belongs to the placement's geometry (the table
  * image's V3 manifest, copied by applyTableStandard) or to Admin's Kortvisning. A row without it is drawn 'table'
  * (layoutGameOverlay and the placement editor both fall back to 'table'; normalizeCardView alone would say 'raised',
@@ -47,32 +48,26 @@ export const TABLE_STANDARD=Object.freeze({
   table:J3_SIZE,
   contour:Object.freeze(J3_RAIL.map(([x,y])=>Object.freeze([r6(x/J3_SIZE.width),r6(y/J3_SIZE.height)]))),
   shoe:registeredDetails(PAOW_KEVIN_PROFILE.id).sko,
-  tray:Object.freeze({x:.084596,y:.357371,width:.8295}),
 });
 /** The contour for a table graphic of these dimensions, or null: the J3 contour belongs to every 2048 × 928 table of the standard. */
 export function tableContourFor(asset){
   return asset?.width===J3_SIZE.width&&asset?.height===J3_SIZE.height?TABLE_STANDARD.contour.map(point=>[...point]):null;
 }
-const WIDE_TABLE=registeredTableStandard(PAOW_KEVIN_PROFILE.id)?.tableSha256??null;
 /**
- * Where a film bank's details stand: the bank's own (the shoe, registry.mjs) and, for a bank whose standard is the wide
- * table, the tray of the table standard. Empty without any.
+ * Where a film bank's details stand: the bank's own (the shoe, registry.mjs). Empty without any. A chip tray (bricka) is
+ * no part of the standard: a scene may still carry one as its own detail (composition.details), placed by hand.
  */
 export function standardDetails(bankId){
-  const own=registeredDetails(bankId),wide=WIDE_TABLE!==null&&registeredTableStandard(bankId)?.tableSha256===WIDE_TABLE;
-  return Object.freeze({...own,...(wide?{bricka:TABLE_STANDARD.tray}:{})});
+  return Object.freeze({...registeredDetails(bankId)});
 }
 export {blackjackLayoutSeats};
 const BYTES=['sha256','size','contentType','width','height'];
 const canonical=value=>Array.isArray(value)?`[${value.map(canonical).join(',')}]`
   :value&&typeof value==='object'?`{${Object.keys(value).sort().map(key=>JSON.stringify(key)+':'+canonical(value[key])).join(',')}}`:JSON.stringify(value);
 
-/** The bank's standard first, then its alternatives, each with the uploaded table graphic of exactly those bytes. */
-function candidates(standard,assets) {
-  return [{...standard,alternative:false},...(standard.alternatives??[]).map(row=>({...row,alternative:true}))].map(row=>({
-    sha256:row.tableSha256,label:row.label,alternative:row.alternative,
-    asset:assets.find(asset=>asset?.role==='table'&&asset.sha256===row.tableSha256&&layerAssetFitsGame(asset,'blackjack'))??null}));
-}
+/** The bank's standard with the uploaded table graphic of exactly those bytes, or null. */
+const standardAsset=(standard,assets)=>
+  assets.find(asset=>asset?.role==='table'&&asset.sha256===standard.tableSha256&&layerAssetFitsGame(asset,'blackjack'))??null;
 
 /** The placement for the bank in a manifest of the uploaded bytes: sha256, size, type and dimensions must all
  * match what the server measured at upload, or the manifest describes another file. The last manifest of the
@@ -92,21 +87,21 @@ function placementOf(asset,manifests,filmBank,label) {
 
 /**
  * The dealer's Standardbord, or null when the dealer has no film bank or the bank no standard.
- * tableId: the table graphic in view; when it is the standard or an alternative its own placement is used,
- * otherwise the standard's. status: 'table-missing' (no uploaded graphic has the bytes), 'placement-missing'
+ * There is one standard table (bord A, Jakob 2026-11-07): whatever table graphic is in view, the standard is that
+ * one (callers may still name the table in view as tableId; it no longer chooses anything).
+ * status: 'table-missing' (no uploaded graphic has the bytes), 'placement-missing'
  * (no manifest of those bytes has a placement for the bank) or 'ready' (with tableId and placement).
  */
-export function tableStandardFor({dealerId,project,manifests=[],tableId}={}) {
+export function tableStandardFor({dealerId,project,manifests=[]}={}) {
   const filmBank=filmBankFor(dealerId,{project}),standard=filmBank?registeredTableStandard(filmBank):null;
   if(!standard)return null;
-  const label=filmBankLabel(filmBank),rows=candidates(standard,project?.layerAssets??[]);
-  const row=rows.find(item=>item.asset&&item.asset.id===tableId)??rows[0];
-  const base={filmBank,filmBankLabel:label,table:{sha256:row.sha256,label:row.label,alternative:row.alternative}};
-  if(!row.asset)return {...base,status:'table-missing'};
-  const found=placementOf(row.asset,Array.isArray(manifests)?manifests:[],filmBank,label);
-  if(!found)return {...base,status:'placement-missing',tableId:row.asset.id};
-  const contour=tableContourFor(row.asset);
-  return {...base,status:'ready',tableId:row.asset.id,placement:structuredClone(found.placement),detail:found.detail,...(contour?{contour}:{})};
+  const label=filmBankLabel(filmBank),asset=standardAsset(standard,project?.layerAssets??[]);
+  const base={filmBank,filmBankLabel:label,table:{sha256:standard.tableSha256,label:standard.label}};
+  if(!asset)return {...base,status:'table-missing'};
+  const found=placementOf(asset,Array.isArray(manifests)?manifests:[],filmBank,label);
+  if(!found)return {...base,status:'placement-missing',tableId:asset.id};
+  const contour=tableContourFor(asset);
+  return {...base,status:'ready',tableId:asset.id,placement:structuredClone(found.placement),detail:found.detail,...(contour?{contour}:{})};
 }
 
 /** The composition with the standard's dealer and table planes in both layouts and its blackjackTables row
@@ -149,11 +144,11 @@ export function laneHasOwnPlacement(lane) {
 /**
  * The environment (lane) with the Standardbord: its composition-settings and, when the environment has no
  * default table graphic, the standard allowed and chosen as default, so the spelbord's Materialval shows it.
- * mode 'prefill' (a new environment for a dealer of the bank): only the bank's own standard table graphic
- * (tableStandard.tableSha256, never an alternative that is merely open in the preview), only a measured
- * placement ('uppmätt'), only when the environment has no default table graphic and no placement of its own.
- * mode 'reset' (Återställ till standarden): the standard or alternative for the table in view (tableId, else
- * the default) whatever was placed before. The table and dealer planes are shared by every table graphic in
+ * mode 'prefill' (a new environment for a dealer of the bank): only the bank's standard table graphic
+ * (tableStandard.tableSha256), only a measured placement ('uppmätt'), only when the environment has no
+ * default table graphic and no placement of its own.
+ * mode 'reset' (Återställ till standarden): the standard, when it is the table in view (tableId, else the
+ * default) or there is none, whatever was placed before. The table and dealer planes are shared by every table graphic in
  * the environment, so a standard always sets them for the whole environment.
  * Returns {lane, changed, reason}: reason is null when the lane carries the standard, else why not.
  */
@@ -166,7 +161,6 @@ export function laneWithTableStandard({project,compositionId,dealerId,standard,m
   if(!standard)return stop('no-standard');
   if(standard.status!=='ready')return stop(standard.status);
   if(mode==='prefill'){
-    if(standard.table.alternative)return stop('alternative');
     if(lane.layers.table.default!==null&&lane.layers.table.default!==undefined)return stop('has-default');
     if(standard.placement.method!=='uppmätt')return stop('proposal');
     if(laneHasOwnPlacement(lane))return stop('own-placement');

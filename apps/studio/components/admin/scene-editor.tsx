@@ -70,7 +70,8 @@ export function SceneEditor({ sceneId, name, badge, gaps }: { sceneId: string; n
   }
 
   return <Page eyebrow={<Crumbs items={[{ label: 'Scener', href: SCENES_HREF }, { label: name }]} />} title={<>{name}<Badge tone={badge.tone as Tone}>{badge.label}</Badge></>}
-    intro={gaps ?? 'Följer standarden: djupt brett bord på sin uppmätta plats och bakgrund i 1920 × 1080.'}
+    intro={gaps ?? 'Följer standarden: standardbordet (bord A) på sin uppmätta plats och bakgrund i 1920 × 1080.'
+}
     actions={<Btn tone="primary" disabled={locked || !changed || !draft?.label.trim()} onClick={() => void save()}>{busy ? 'Vänta…' : 'Spara'}</Btn>}>
     {error ? <Note tone="danger" role="alert">{error} {!workspace ? <Btn small onClick={() => void load()}>Läs in igen</Btn> : null}</Note> : null}
     {notice ? <Note tone="accent" role="status">{notice}</Note> : null}

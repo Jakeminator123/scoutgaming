@@ -16,16 +16,28 @@
 // ± 2,5 % från VILA (passningens dödzon), en ruta utan bordskant och glid över taket. Passningen (passning.mjs) mäter
 // sedan de flyttade bytes mot grundloopen, så hela serien får samma referens: VILA:s reling, som dealerns ram lägger på
 // bordsstandardens rad.
+//
+// Skalan (version 3, Empa 2026-11-07) mäts i klippets första och sista ruta, där klippet skarvas mot nästa och dealern
+// sitter i VILA eller REDO, och båda ändarna ska ligga inom 2,5 % (inramning.mjs skalaMot: spelets scaleBetween och
+// hjässa→reling, mot VILA eller REDO). Version 2 tog den bästa av första, mittersta och sista rutan, och det släppte
+// igenom ett block som växt: Empas block_03 (aleph2) har dealern 4–7 % större än VILA från ruta 21 (hjässa→reling
+// 614–635 mot 595, relingen stilla på 737–739, huvudet 224 mot 202 px högt), men pos5-iv och pos5-i klarade sig på ruta 0
+// (blockets nyckelbild, som är VILA) och pos6-i och pos6 på en huvudbredd som vridningen mot skon gjorde smalare. Givens
+// lutning är inte orsaken: filmbankens egen block_03 mäter 1,000 i alla VILA- och REDO-rutor (hjässa→reling 583–587), och
+// mittrutorna mäts inte längre (där vrids huvudet och huvudmåtten avviker upp till 5 % också hos Vera och Robot).
 import { existsSync, readdirSync } from 'node:fs';
 import { rename, rm } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { keyAlpha } from '../../../../../packages/presentation/contracts/clip-fit-measure.mjs';
-import { FILMBANK_BORDSKANT, KORRIGERING_TAK, RELING_FONSTER, SKALA_GRANS, flyttaRutor, kroppAv, kroppIBild, relingAv, relingsKorrigering, skalaMot } from './inramning.mjs';
+import { FILMBANK_BORDSKANT, KORRIGERING_TAK, RELING_FONSTER, SKALA_GRANS, flyttaRutor, fyllReling, kroppAv, kroppIBild, relingAv, relingsKorrigering, skalaMot } from './inramning.mjs';
 import { TILLBORD } from './tillbord.mjs';
 import { copyInto, r1, run, sha256File } from './util.mjs';
 
-/** 2: skalan mot VILA (och REDO) prövas också. */
-export const KLIPPKONTROLL_VERSION = 2;
+/**
+ * 2: skalan mot VILA (och REDO) prövas också. 3: skalan i båda ändarna (första och sista rutan) med hjässa→reling, inte den
+ * bästa av tre rutor; en enstaka mätpunkt utan bordskant mellan två mätta fylls (fyllReling).
+ */
+export const KLIPPKONTROLL_VERSION = 3;
 /** Korrigeringens version (relingsKorrigering och flyttaRutor). */
 export const KORRIGERING_VERSION = 1;
 const W = 1080, H = 1920;
@@ -61,19 +73,24 @@ export function bakgrundAndel(rgb, offset = 0) {
   return t ? o / t : 0;
 }
 
+/** Skalfelets text: avvikelsen, rutan (när den är känd), spelets skala och hjässa→reling. */
+const skalaText = (skala, grans) => `skalan avviker ${r1(skala.avvikelse * 100)} % från VILA${Number.isInteger(skala.ruta) ? ` i ruta ${skala.ruta}` : ''} (${skala.skala}`
+  + `${Number.isFinite(skala.hjassaReling) ? `, hjässa→reling ${skala.hjassaReling}` : ''}; högst ${r1(grans * 100)} %)`;
+
 /**
- * Bedömningen ur mätningarna. bakgrund: andel per bildruta; reling: [{ruta, y}] (y null utan band); vila: VILA:s
- * bordskant (null = prövas bara inom klippet); skala: skalaMot mot VILA och REDO (null = omätt, prövas inte). Svarar
- * { godkand, fel: [text], bakgrundMaxPct, bakgrundRuta, bakgrundRutorOver, reling: {min, max, spann, motVila, saknas},
- * skala, rutor }.
+ * Bedömningen ur mätningarna. bakgrund: andel per bildruta; reling: [{ruta, y}] (y null utan band; en enstaka punkt
+ * mellan två mätta fylls, fyllReling); vila: VILA:s bordskant (null = prövas bara inom klippet); skala: den sämsta
+ * änden ur skalaIKlipp, eller skalaMot (null = omätt, prövas inte). Svarar { godkand, fel: [text], bakgrundMaxPct,
+ * bakgrundRuta, bakgrundRutorOver, reling: {min, max, spann, motVila, saknas, fyllda}, skala, rutor }.
  */
-export function bedomKlipp({ bakgrund = [], reling = [], vila = null, skala = null }, { bakgrundGrans = BAKGRUND_GRANS, glidGrans = GLID_GRANS, skalaGrans = SKALA_GRANS } = {}) {
+export function bedomKlipp({ bakgrund = [], reling: relingRa = [], vila = null, skala = null }, { bakgrundGrans = BAKGRUND_GRANS, glidGrans = GLID_GRANS, skalaGrans = SKALA_GRANS } = {}) {
   const fel = [];
-  if (skala && skala.avvikelse > skalaGrans) fel.push(`skalan avviker ${r1(skala.avvikelse * 100)} % från VILA (${skala.skala}; högst ${r1(skalaGrans * 100)} %)`);
+  if (skala && skala.avvikelse > skalaGrans) fel.push(skalaText(skala, skalaGrans));
   let max = 0, maxRuta = null, over = 0;
   bakgrund.forEach((v, i) => { if (v > max) { max = v; maxRuta = i; } if (v > bakgrundGrans) over++; });
   if (max > bakgrundGrans) fel.push(`bakgrunden är inte grön: ${r1(max * 100)} % av kantremsorna i ruta ${maxRuta} (${over} av ${bakgrund.length} rutor över ${r1(bakgrundGrans * 100)} %)`);
-  const matta = reling.filter(r => r.y !== null), saknas = reling.filter(r => r.y === null).map(r => r.ruta);
+  const { reling, fyllda, saknas } = fyllReling(relingRa, { tolerans: glidGrans });
+  const matta = reling.filter(r => r.y !== null);
   if (saknas.length) fel.push(`ingen bordskant i ruta ${saknas.slice(0, 6).join(', ')}${saknas.length > 6 ? ' …' : ''}`);
   const ys = matta.map(r => r.y);
   const min = ys.length ? Math.min(...ys) : null, mx = ys.length ? Math.max(...ys) : null, spann = ys.length ? mx - min : null;
@@ -84,7 +101,7 @@ export function bedomKlipp({ bakgrund = [], reling = [], vila = null, skala = nu
   const motVila = vila === null || !ys.length ? null : Math.max(...ys.map(y => Math.abs(y - vila)));
   if (motVila !== null && motVila > glidGrans) fel.push(`bordskanten ligger ${motVila} px från VILA:s ${vila} (${min === mx ? min : `${min}–${mx}`}; högst ${glidGrans})`);
   return { godkand: fel.length === 0, fel, bakgrundMaxPct: r1(max * 100), bakgrundRuta: maxRuta, bakgrundRutorOver: over, rutor: bakgrund.length,
-    reling: { min, max: mx, spann, motVila, vila, saknas: saknas.length, matt: reling.length }, skala };
+    reling: { min, max: mx, spann, motVila, vila, saknas: saknas.length, ...(fyllda.length ? { fyllda } : {}), matt: reling.length }, skala };
 }
 
 /** Avkodar hela klippet (eller bilden) i 270×480: en andel per bildruta. */
@@ -123,16 +140,28 @@ export async function vilaReferens(ctx, vilaPng, { nara = FILMBANK_BORDSKANT, re
   return { vila, kroppar: [await kropp(vilaPng), redo !== vilaPng && existsSync(redo) ? await kropp(redo) : null].filter(Boolean) };
 }
 
-/** Skalan i klippets första, mittersta och sista ruta mot referenserna (null utan referenser eller utan mätbar dealer). */
+/**
+ * Skalan i ändarna ur kroppsmåtten i första och sista rutan ([{ruta, kropp}]): varje ände mot referenserna (skalaMot), och
+ * den sämsta änden avgör. Svarar { skala, avvikelse, hjassaReling?, ruta (den sämsta änden), rutor (mätta ändar),
+ * andar: [{ruta, skala, avvikelse, hjassaReling?}] } eller null när ingen ände gick att mäta.
+ */
+export function skalaIAndar(kroppar, andar) {
+  const matta = andar.map(({ ruta, kropp }) => ({ ruta, s: skalaMot(kroppar, [kropp]) })).filter(a => a.s)
+    .map(({ ruta, s: { rutor: _, ...s } }) => ({ ruta, ...s }));
+  if (!matta.length) return null;
+  const varst = matta.reduce((a, b) => (b.avvikelse > a.avvikelse ? b : a));
+  return { ...varst, rutor: matta.length, andar: matta };
+}
+
+/** Skalan i klippets första och sista ruta mot referenserna (null utan referenser eller utan mätbar dealer). */
 async function skalaIKlipp(ctx, file, rutor, kroppar, nara) {
   if (!kroppar?.length || !rutor) return null;
-  if (rutor === 1) return skalaMot(kroppar, [await kroppIBild(ctx, file, { nara }).catch(() => null)]);
-  // De tre rutorna i ett avkodningspass (full upplösning, som spelets mätning).
-  const at = [...new Set([0, Math.floor((rutor - 1) / 2), rutor - 1])], ruta = W * H * 3;
+  if (rutor === 1) return skalaIAndar(kroppar, [{ ruta: 0, kropp: await kroppIBild(ctx, file, { nara }).catch(() => null) }]);
+  // Ändarna i ett avkodningspass (full upplösning, som spelets mätning).
+  const at = [0, rutor - 1], ruta = W * H * 3;
   const { stdout } = await run(ctx.tools.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-i', file, '-vf', `select=${at.map(n => `eq(n\\,${n})`).join('+')},scale=${W}:${H}:flags=area`,
     '-fps_mode', 'passthrough', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { binary: true, maxBuffer: ruta * at.length + 1024 });
-  const matt = Array.from({ length: Math.floor(stdout.length / ruta) }, (_, i) => kroppAv(stdout.subarray(i * ruta, (i + 1) * ruta), { nara }));
-  return skalaMot(kroppar, matt);
+  return skalaIAndar(kroppar, at.slice(0, Math.floor(stdout.length / ruta)).map((n, i) => ({ ruta: n, kropp: kroppAv(stdout.subarray(i * ruta, (i + 1) * ruta), { nara }) })));
 }
 
 /** Mätningarna i ett klipp: bakgrunden per ruta, bordskanten var GLID_STEG:e ruta och skalan mot referenserna. */
@@ -262,7 +291,7 @@ export async function kontrolleraScenklipp(ctx, file, { vila = null, kroppar = [
       const n = sit === 'enter' ? bakgrund.length - 1 : 0, { plan, bild } = TILLBORD, hel = W * H * 3;
       const { stdout: rgb } = await run(ctx.tools.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-i', file, '-vf', `select=eq(n\\,${n}),crop=${plan.w}:${bild.h}:${plan.x}:0,scale=${W}:${H}:flags=area`,
         '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { binary: true, maxBuffer: hel + 1024 }).catch(() => ({ stdout: Buffer.alloc(0) }));
-      if (rgb.length === hel) skala = skalaMot(kroppar, [kroppAv(rgb, { nara: vila ?? FILMBANK_BORDSKANT })]);
+      if (rgb.length === hel) skala = skalaIAndar(kroppar, [{ ruta: n, kropp: kroppAv(rgb, { nara: vila ?? FILMBANK_BORDSKANT }) }]);
     }
     return { version: KLIPPKONTROLL_VERSION, scen: true, remsa: [...SCEN_REMSA], ...bedomKlipp({ bakgrund, reling: [], vila: null, skala }, opts) };
   } catch (error) {
