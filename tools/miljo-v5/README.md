@@ -17,7 +17,7 @@ node --test tools/miljo-v5/test/*.test.mjs
 
 Kräver huvudcheckoutens `node_modules` (i en worktree: `node tools/worktree-deps.mjs`): three.js och playwright-core och
 sharp ur `apps/studio`. Chrome: `C:/Program Files/Google/Chrome/Application/chrome.exe` (WebGL via SwiftShader, ingen
-GPU behövs). ffmpeg för `--loop`: CroupierTestTools-sökvägen eller `MILJO_V5_FFMPEG`. Stillbilderna tar ca 20 s per
+GPU behövs). ffmpeg för `--loop`: CroupierTestTools-sökvägen eller `--ffmpeg <fil>`. Stillbilderna tar ca 20 s per
 miljö, loopen ca 3 min (240 rutor).
 
 Renderingarna committas inte; Jakobs utmapp är `C:\Users\jakem\dev\scoutgaming-recovery\2026-11-07\miljo-v5\<miljö>\`.

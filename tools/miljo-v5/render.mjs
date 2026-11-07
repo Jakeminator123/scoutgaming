@@ -19,19 +19,19 @@ import { drawDealer, drawImage, measureVila } from './lib/kontroll.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url)), REPO = resolve(HERE, '..', '..');
 const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
-const FFMPEG = process.env.MILJO_V5_FFMPEG ?? 'C:/Users/jakem/AppData/Local/Programs/CroupierTestTools/ffmpeg-9.0.1-essentials_build/bin/ffmpeg.exe';
+const FFMPEG = 'C:/Users/jakem/AppData/Local/Programs/CroupierTestTools/ffmpeg-9.0.1-essentials_build/bin/ffmpeg.exe';
 const studioRequire = createRequire(join(REPO, 'apps', 'studio', 'package.json'));
 const repoModule = path => import(pathToFileURL(join(REPO, path)).href);
 const r1 = v => Math.round(v * 10) / 10, r2 = v => Math.round(v * 100) / 100;
 
 function args(argv) {
-  const out = { loop: false, skala: 2 };
+  const out = { loop: false, skala: 2, ffmpeg: FFMPEG };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--recept') out.recept = argv[++i]; else if (a === '--ut') out.ut = argv[++i]; else if (a === '--loop') out.loop = true;
-    else if (a === '--skala') out.skala = Number(argv[++i]); else throw new Error(`Okänd flagga: ${a}`);
+    else if (a === '--skala') out.skala = Number(argv[++i]); else if (a === '--ffmpeg') out.ffmpeg = argv[++i]; else throw new Error(`Okänd flagga: ${a}`);
   }
-  if (!out.recept || !out.ut) throw new Error('Användning: node tools/miljo-v5/render.mjs --recept <recept.json> --ut <mapp> [--loop] [--skala 2]');
+  if (!out.recept || !out.ut) throw new Error('Användning: node tools/miljo-v5/render.mjs --recept <recept.json> --ut <mapp> [--loop] [--skala 2] [--ffmpeg <ffmpeg.exe>]');
   if (![1, 2].includes(out.skala)) throw new Error('--skala är 1 eller 2.');
   return out;
 }
@@ -220,7 +220,7 @@ async function main() {
     // 7. Effektloopen: rummet utan bord och dealer, ruta för ruta till ffmpeg. Ruta N = ruta 0, så den skrivs inte.
     if (opt.loop) {
       const { seconds = 10, fps = 24 } = recipe.loop ?? {}, frames = Math.round(seconds * fps), file = join(out, 'bakgrund-loop.mp4');
-      const ff = spawn(FFMPEG, ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(fps), '-i', '-', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '18', '-preset', 'slow', '-movflags', '+faststart', '-r', String(fps), file], { stdio: ['pipe', 'inherit', 'inherit'] });
+      const ff = spawn(opt.ffmpeg, ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(fps), '-i', '-', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '18', '-preset', 'slow', '-movflags', '+faststart', '-r', String(fps), file], { stdio: ['pipe', 'inherit', 'inherit'] });
       const started = Date.now();
       for (let i = 0; i < frames; i++) {
         const png = decodeUrl(await page.evaluate(([t]) => window.v5.frame(t, 1), [i / fps]));
