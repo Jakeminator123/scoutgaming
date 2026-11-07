@@ -1,5 +1,5 @@
 import { MOVING_SPEECH_LIMITS } from './moving-speech-limits.mjs';
-import { verifyMovingWorkerRelease } from './moving-speech-transport.mjs';
+import { verifyMovingWorkerRelease, movingWorkerVersionMatches } from './moving-speech-transport.mjs';
 import { MOVING_RUNPOD_CONFIG_MAX_AGE_MS } from './moving-speech-runpod.mjs';
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
@@ -16,29 +16,28 @@ const counter = value => Number.isSafeInteger(value) && value >= 0;
  * Management v2: the endpoint's own configuration, bound to the configuration
  * version of a fresh endpoint-scoped workers list (the configuration itself may
  * be reused for at most MOVING_RUNPOD_CONFIG_MAX_AGE_MS while that version is
- * unchanged). v2 never lists scaled-down slots, so up to workersMax minus the
- * listed workers may be unlisted cache slots; a started cache slot is listed
- * with its own image/version and is checked before any voice is sent.
- * `evidenceAtMs` is the oldest fresh read; it never renews evidence. */
+ * unchanged, and must be fresh when the version is unknown). v2 lists cached
+ * slots as IDLE (`scaled-down`); like v1 they count only for this image and
+ * version. `evidenceAtMs` is the oldest fresh read; it never renews evidence. */
 export function movingReleaseCorroboration(release, now = Date.now()) {
   const limits = release?.capacity, workers = release?.workers?.workers;
   if (!limits || !Array.isArray(workers) || !Number.isSafeInteger(release.observedAtMs)) return null;
   const template = release.templateCorroboration, config = release.configCorroboration, listed = release.workersCorroboration;
+  const cacheSlots = workers.filter(worker => worker?.state === 'scaled-down' && worker.image === release.expectedImage
+    && worker.isStale === false && movingWorkerVersionMatches(worker.version, release.workers.endpointVersion, worker.isStale)).length;
   if (template !== undefined || limits.templateId !== undefined) {
     if (config !== undefined || !ID.test(limits.templateId ?? '') || template?.source !== 'full-template'
       || template.templateId !== limits.templateId || !fresh(template.observedAtMs, now)) return null;
-    const cacheSlots = workers.filter(worker => worker?.state === 'scaled-down' && worker.image === release.expectedImage
-      && worker.version === release.workers.endpointVersion && worker.isStale === false).length;
     return {source:'v1', evidenceAtMs:Math.min(release.observedAtMs, template.observedAtMs), cacheSlots};
   }
+  const version = release.workers.endpointVersion;
   if (config?.source !== 'endpoint-config' || config.endpointId !== release.endpoint?.id
-    || !Number.isSafeInteger(config.endpointVersion) || config.endpointVersion !== release.workers.endpointVersion
-    || !Number.isSafeInteger(config.observedAtMs) || config.observedAtMs > now || now - config.observedAtMs > MOVING_RUNPOD_CONFIG_MAX_AGE_MS
+    || config.endpointVersion !== version || version !== null && !Number.isSafeInteger(version)
+    || !Number.isSafeInteger(config.observedAtMs) || config.observedAtMs > now
+    || now - config.observedAtMs > (version === null ? 15000 : MOVING_RUNPOD_CONFIG_MAX_AGE_MS)
     || listed?.source !== 'endpoint-workers' || listed.endpointId !== release.endpoint.id || !fresh(listed.observedAtMs, now)
-    || listed.count !== workers.length || workers.some(worker => worker?.state === 'scaled-down' || worker?.state === 'terminated')
-    || !Number.isSafeInteger(limits.workersMax) || limits.workersMax < 0) return null;
-  return {source:'v2', evidenceAtMs:Math.min(release.observedAtMs, listed.observedAtMs),
-    cacheSlots:Math.max(0, limits.workersMax - workers.length)};
+    || listed.count !== workers.length || workers.some(worker => worker?.state === 'terminated')) return null;
+  return {source:'v2', evidenceAtMs:Math.min(release.observedAtMs, listed.observedAtMs), cacheSlots};
 }
 
 /** Trusted server observations only, never browser input. This proves an owned
@@ -58,11 +57,11 @@ export function verifyMovingCapacity(proof, {endpointId, now=Date.now()}={}) {
   const corroboration=movingReleaseCorroboration(release,now);
   // Observed cold endpoint: health may report one initializing slot while the
   // control plane corroborates exactly one unbilled cache slot for this release
-  // (v1: one EXITED record of this image/version; v2: no listed worker). This
-  // permits journal-fenced admission, not a warm-model or billing assertion.
+  // and nothing else (v1: one EXITED record, v2: one IDLE record, of this
+  // image/version). This permits journal-fenced admission, not a warm-model or
+  // billing assertion.
   const coldCachedInitialization=workers?.initializing === 1 && workers.running === 0 && verified.activeWorkers === 0
-    && corroboration?.cacheSlots === 1 && release.workers.workers.every(worker=>worker.state === 'scaled-down'
-      && worker.image === verified.image && worker.version === verified.endpointVersion && worker.isStale === false);
+    && corroboration?.cacheSlots === 1 && release.workers.workers.length === 1;
   if (verified.endpointId !== endpointId || !limits || limits.workersMin !== 0 || limits.workersMax !== 1
     || !corroboration || !Number.isInteger(limits.idleTimeout)
     || limits.idleTimeout < 0 || limits.idleTimeout*1000 > MOVING_SPEECH_LIMITS.providerIdleMs
@@ -74,7 +73,7 @@ export function verifyMovingCapacity(proof, {endpointId, now=Date.now()}={}) {
     || !Array.isArray(limits.activePods) || limits.activePods.length !== workers.running) fail();
   for (const pod of limits.activePods) {
     if (!ID.test(pod?.id ?? '') || pod.state !== 'active' || pod.image !== verified.image
-      || pod.version !== verified.endpointVersion) fail();
+      || pod.isStale !== false || !movingWorkerVersionMatches(pod.version, verified.endpointVersion, pod.isStale)) fail();
   }
   return Object.freeze({mode:workers.running === 1 ? 'warm':'cold', endpointId,
     image:verified.image, endpointVersion:verified.endpointVersion,

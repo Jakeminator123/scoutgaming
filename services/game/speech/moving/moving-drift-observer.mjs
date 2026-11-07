@@ -1,4 +1,4 @@
-import {verifyMovingWorkerRelease} from './moving-speech-transport.mjs';
+import {verifyMovingWorkerRelease,movingWorkerVersionMatches} from './moving-speech-transport.mjs';
 import {movingReleaseCorroboration} from './moving-speech-capacity.mjs';
 import {MOVING_RUNPOD_OBSERVER_RECEIPT_MAX_AGE_MS} from './moving-speech-runpod.mjs';
 import {driftError,MOVING_DRIFT_OBSERVATION_MAX_AGE_MS as MAX_AGE} from '../../../../packages/presentation/contracts/moving-drift/moving-drift.mjs';
@@ -20,11 +20,11 @@ export function createMovingDriftObserver({profile,provider,now=Date.now}={}) {
     throw driftError('drift_invalid_configuration',422);
   }
   const profileId=profile.id,endpointId=profile.endpointId;
-  return Object.freeze({async observe() {
+  return Object.freeze({async observe({priority='scheduled'}={}) {
     try {
       const startedAt=now();requireEvidence(counter(startedAt));
       // A shared receipt is reused only when it is a few seconds old (see the constant).
-      const [receipt,health]=await Promise.all([provider.release({maxAgeMs:MOVING_RUNPOD_OBSERVER_RECEIPT_MAX_AGE_MS}),provider.workerState()]);
+      const [receipt,health]=await Promise.all([provider.release({maxAgeMs:MOVING_RUNPOD_OBSERVER_RECEIPT_MAX_AGE_MS,priority}),provider.workerState()]);
       const finishedAt=now();
       requireEvidence(fresh(startedAt,finishedAt));
       const release=verifyMovingWorkerRelease(receipt,finishedAt),limits=receipt.capacity;
@@ -78,13 +78,16 @@ export function createMovingDriftObserver({profile,provider,now=Date.now}={}) {
       const observedWorkers=pods.map((pod,index)=>{
         const entry=occupied[index],state=pod?.state??'unknown',entryState=entry.state??'unknown';
         requireEvidence(pod&&id(pod.id)&&(entry.id===undefined||entry.id===pod.id)&&state===entryState&&occupies(pod)
-          &&pod.image===release.image&&pod.version===release.endpointVersion&&pod.isStale===false);
+          &&pod.image===release.image&&pod.isStale===false&&movingWorkerVersionMatches(pod.version,release.endpointVersion,pod.isStale));
         return {id:pod.id,profileId,state:state==='unknown'||workers.unhealthy>0||workers.throttled>0?'unknown':
           startingPods>0?'initializing':'running',gpu:'',releaseDigest:null,bankHash:null,modelReady:false};
       });
       return {observedAtMs,workers:observedWorkers,busyJobs:jobs.inProgress+unlistedRunning,queuedJobs:jobs.inQueue,
         workersMin:0,workersMax:1};
-    } catch {
+    } catch(error) {
+      // Our own read ceiling refused the read before any request: busy, not a
+      // provider contradiction, and no evidence was read that could be wrong.
+      if(error?.rateBudget===true) throw driftError('drift_busy',503);
       // Never turn provider errors, partial reads or contradictory receipts into
       // an empty fleet. No provider diagnostics/credentials enter the public error.
       throw driftError('drift_observation_unverified',503);

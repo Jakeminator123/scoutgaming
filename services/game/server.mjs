@@ -1133,9 +1133,9 @@ if (!speechStartupDisabled && process.env.CROUPIER_MOVING_SPEECH_ENABLED === '1'
     const {assertMovingSpeechSource}=await import('./speech/moving/moving-speech-bank.mjs');
     // One rate-limit-aware management client for every lane: RunPod's quota is
     // per API key, and the shared client also shares each endpoint's receipt.
-    const movingRunPodApi=process.env.CROUPIER_MOVING_SPEECH_RUNPOD_API || 'v2';
-    if (!['v1','v2'].includes(movingRunPodApi)) throw Error('moving_speech_runpod_api_invalid');
-    const movingRunPodControl=createMovingRunPodControlPlane({apiKey:process.env.CROUPIER_MOVING_SPEECH_RUNPOD_API_KEY,api:movingRunPodApi});
+    // ops/cloud/config.mjs validated the API value; the control plane rejects anything else.
+    const movingRunPodControl=createMovingRunPodControlPlane({apiKey:process.env.CROUPIER_MOVING_SPEECH_RUNPOD_API_KEY,
+      api:process.env.CROUPIER_MOVING_SPEECH_RUNPOD_API || 'v2'});
     const startup=await startMovingSpeech({env:process.env,
       onRecovery:status=>console.warn(JSON.stringify({event:'moving_speech_recovery',...status})),
       loadBank:(record,{signal})=>loadMovingBankArtifacts(record,{...bankOptions,signal}),

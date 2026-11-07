@@ -237,7 +237,8 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
               try {
                 result = await bounded(async s => {
                   if (admittedCapacity) {
-                    const fresh=await observeCapacity(await release({signal:s}),s);
+                    // A fresh read, never the admission's shared receipt (one extra GET per reply).
+                    const fresh=await observeCapacity(await release({signal:s,maxAgeMs:0}),s);
                     if (!fresh.verified || fresh.verified.image !== admittedCapacity.image
                       || fresh.verified.endpointVersion !== admittedCapacity.endpointVersion) fail('generated_speech_moving_capacity_changed');
                   }
