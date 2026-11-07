@@ -3261,3 +3261,24 @@ test('a taken place warms its boxes\' deal takes one at a time before the lines,
   f.controller.state({ action: true }); f.controller.prepareSequence([{ type: 'speak', line: 'win' }], { selectAhead: true });
   assert.equal(await again, false); assert.deepEqual(player.loading(), [], 'the plan has the link');
 });
+
+// Production 7 Nov 2026 (Vera, package 42): a studio copy's frozen profile keys its takes by take key, not as a list.
+// Read as a list it threw in the snapshot that seated the player: "Bordet kunde inte uppdateras" and a black scene.
+test('a taken place warms the deal takes of a studio copy whose profile keys its takes by take key', async t => {
+  const lines = { placebets: speechRow('placebets', '4') };
+  const four = roomVideo('deal-4', 'a'), fourV = roomVideo('deal-4v', 'c'), other = roomVideo('deal-1', 'd');
+  const filmedProfile = { base: 'kevin-paow-c7138759', id: 'studio-vera-v1-09372ebe', kind: 'copy', schemaVersion: 1,
+    takes: { '4:base': { sha256: four.sha256 }, '4:v': { frames: 59, sha256: fourV.sha256, sourceTakeKey: '4:base' }, '1:base': { sha256: other.sha256 } } };
+  const player = speechWarmPlayer();
+  const f = await controllerFixture(t, { player, dealerId: 'paow', idlePolicy: false, entry: roomEntry, configExtra: { ...speechRoom, filmedProfile }, openclaw: speechModes, idleConfigRead: false,
+    filmedMaterial: { language: 'sv' }, customInventory: { videos: [...Object.values(lines), four, fourV, other], families: [] } });
+  const ready = f.controller.prepareSeats([3]);
+  for (let i = 0; i < 4; i++) await settle();
+  assert.deepEqual(shas(player.loading()), [four.sha256], 'box 4 of the copy first, one file at a time');
+  for (const expected of [fourV.sha256, lines.placebets.sha256]) {
+    player.loading()[0].finish(); for (let i = 0; i < 4; i++) await settle();
+    assert.deepEqual(shas(player.loading()), [expected]);
+  }
+  player.loading()[0].finish(); assert.equal(await ready, true);
+  assert.equal(shas(player.warming).includes(other.sha256), false, 'a box not taken loads nothing');
+});
