@@ -408,7 +408,7 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
     if(!await request('join',{name,seats:state.me.boxesAfterRound??state.me.seats}))return null;
     try{localStorage.setItem(NICK,state.me.name);}catch{}
     return state.me.name;
-  },sourceStarted:id=>cards.sourceStarted(id),get busy(){return busy()||sending;},get playing(){return state?.phase==='round';},
+  },sourceStarted:id=>cards.sourceStarted(id),get busy(){return busy()||sending;},get playing(){return state?.phase==='round';},get settled(){return state?.phase==='round'&&state?.round?.phase==='settled';},
     // The idle take the table shows right now under a talk said at rest (null: none due): {take, frames, offset s,
     // timelineTime} on the table clock, shifted like the talk when this viewer started it late (flex). app.js plays it
     // in place of a random idle, so the mouth patches (tagged take and frame) land on the body every viewer shows.

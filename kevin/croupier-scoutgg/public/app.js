@@ -157,7 +157,7 @@ function prepareNextIdle(item) {
   const other = cur === A ? B : A;
   let n = null;
   if (item.chain) { const c = gameTable?.idleChain; if (c?.next && c.talk === item.chain) n = chainItem(c.next); }
-  if (!n && manifest.idle.length && !(dealer.ready && gameTable?.playing)) n = idleItem(pickIdle(item.chain ? 'vila' : (item.to ?? 'vila')));
+  if (!n && manifest.idle.length && !(dealer.ready && midRound())) n = idleItem(pickIdle(item.chain ? 'vila' : (item.to ?? 'vila')));
   nextIdle = n ? { item: n, video: other } : null;
   if (n) videoPreloader.prepare(other, n.url).catch(() => { if (nextIdle?.item === n) nextIdle = null; });
 }
@@ -189,7 +189,7 @@ function next() {
     nextIdle = null;
     if (c) item = prepared?.chain === c.talk && prepared.startAt === c.startAt ? prepared : chainItem(c);
     else {
-      if (!manifest.idle.length || Date.now() < holdUntil || (dealer.ready && gameTable?.playing)) { running = false; return; }   // står på stillbilden
+      if (!manifest.idle.length || Date.now() < holdUntil || (dealer.ready && midRound())) { running = false; return; }   // står på stillbilden
       item = prepared && !prepared.chain && (prepared.from ?? 'vila') === idlePose ? prepared : idleItem(pickIdle());
     }
   }
@@ -395,6 +395,9 @@ setInterval(() => {
 // its chain found none yet, left him on his still until the next 400 ms tick, and the chain then came up late and had to
 // seek into its clip (AV1: over a second at readyState 1 on staging, desktop).
 const SOON_MS = 600;
+// Emil 7 Nov (sharedChat, Astrid): a round paid out has no card left to come: her idles play again (3-6 s stills on staging
+// between her line on the result and the next bets); the next round's first card waits for the one on screen (settleIdleBy)
+function midRound() { return Boolean(gameTable?.playing) && !(dealer.sharedChat && gameTable?.settled); }
 function soonChain() { const u = gameTable?.upcomingChain; return u && u.untilStart() < SOON_MS ? u : null; }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) recoverPlayback(); });
 
