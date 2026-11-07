@@ -11,7 +11,7 @@ gäller oförändrade.
 | --- | --- | --- |
 | Jakob | Spelbackend och drift: regler, slump, sko, saldo, sessioner, API:er, databas, lager och deploy | `services/game` (utom spelklientens visning, se Kevin), `packages/game-rng`, `ops/*`, drift i Render, Neon och Vercel, motorkärnan enligt [MOTORKARNA](MOTORKARNA.md) |
 | Emil | Klipplogik: vilket klipp som spelas, när och hur det passar i bild | `packages/presentation`, `packages/director`, klippkartan (`packages/presentation/contracts/clip-naming.mjs`, `apps/video-studio/lib/clipmap/`), OpenClaw-lägena (`packages/presentation/server/selection.mjs`), passmätningen (`packages/presentation/contracts/clip-fit-measure.mjs`), vilans körregel (`idlePolicy`, `packages/presentation/contracts/policies/`) och de delar av `apps/studio` som rör klipp (`apps/studio/lib/dealers/dealer-clip-map.mjs`, `apps/studio/client/admin/lib/clip-fit.mjs`, klippkartan i Admin) |
-| Kevin | Gränssnitt och allt annat: det användaren ser och klickar på | `apps/studio/client` (Admin och lobbyn), `apps/web`, spelvyns lager för platser, marker och kort i `services/game/public/` (till exempel `action-placement.mjs`, `blackjack-bet-controls.mjs`, `local-card-overlay.mjs`, `card-presentation/`), chattens visning (`shared-room-chat.mjs`, `dealer-chat-controls.mjs`) och videostudions gränssnitt i `apps/video-studio` (`app/`, `scene/`) |
+| Kevin | Gränssnitt och allt annat: det användaren ser och klickar på | `apps/studio/client` (Admin och lobbyn), `apps/web`, spelvyns lager för platser, marker och kort i `services/game/public/` (till exempel `action-placement.mjs`, `blackjack-bet-controls.mjs`, `local-card-overlay.mjs`, `card-presentation/`), chattens visning (`shared-room-chat.mjs`, `dealer-chat-controls.mjs`) och `/skapa`-sidan Ny dealer i `apps/video-studio` (`app/`, `scene/`) |
 
 Där områdena möts:
 
@@ -19,8 +19,8 @@ Där områdena möts:
   saldo och utfall avgörs aldrig i klienten) och Emil presentationsvalet (`local-presentation.mjs`,
   `shared-room-presentation.mjs`).
 - **Studios server** `apps/studio/lib`: Jakob äger API, behörighet och lagring; klippens logik är Emils.
-- **Videostudion** `apps/video-studio`: gränssnittet är Kevins, klippkartans logik Emils, och lagring
-  och jobb (`lib/storage`, `lib/runway`, den kommande `services/studio-worker`) Jakobs.
+- **`/skapa`** `apps/video-studio` (sidan Ny dealer; den manuella videostudion är borttagen): gränssnittet är
+  Kevins, klippkartans logik Emils, och lagring och jobb (`lib/storage`, `lib/runway`, `services/studio-worker`) Jakobs.
 - **Kontrakt mellan områden** (`packages/presentation/contracts/`, kapabilitetsversionen,
   `engine-signals.json`) ändras i en egen PR före konsumenterna, och ägarna på båda sidor nämns i PR:en.
 

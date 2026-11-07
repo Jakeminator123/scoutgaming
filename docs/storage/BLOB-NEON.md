@@ -121,22 +121,22 @@ croupier/media/tables/<lager-id>/<sha256>.<format>
 - Val eller publicering flyttar inga filer och skapar inga kopior. Nya undermappar används först när sökvägsvalideringen stödjer dem.
 - Privata klipp levereras bara via behöriga API-vägar (GET, HEAD, Range) som kontrollerar familj, roll, fil-ID, hash, storlek och sökväg. Publika filer kräver public-allowlist.
 
-### Videostudions utkast under `croupier/skapa/`
+### Utkasten under `croupier/skapa/`
 
-Videostudion (`apps/video-studio`, www.scoutgaming.tech/skapa) har ett eget prefix i samma privata lager:
+`/skapa` (`apps/video-studio`, www.scoutgaming.tech/skapa) har ett eget prefix i samma privata lager. Den manuella videostudion som skrev dit är borttagen sedan 7 november 2026; prefixet bär de utkast den sparade, och appens lager (`lib/storage`) kan fortfarande läsa och skriva det:
 
 ```text
 croupier/skapa/media/<sha256>.<format>                 mediebytes, oföränderliga, en nyckel per innehåll
 croupier/skapa/media/index.json                        logisk sökväg → sha256, storlek, mått, mätning
-croupier/skapa/coordinates/<typ>/<id>.json             sparade koordinatfiler (vinner över repots standardvärden)
-croupier/skapa/runway/<ÅÅÅÅ-MM-DD>/<jobb>/<fil>        Runway-journalen på webben (request, submit, task, download, output, manifest.v3)
+croupier/skapa/coordinates/<typ>/<id>.json             koordinatfiler som sparades i den borttagna studion
+croupier/skapa/runway/<ÅÅÅÅ-MM-DD>/<jobb>/<fil>        Runway-journalen i webbläget (request, submit, task, download, output, manifest.v3)
 croupier/skapa/runway/<ÅÅÅÅ-MM-DD>/usage.json          dagens Runway-förbrukning (credits per jobb, UTC-dygn)
 ```
 
-- Allt under prefixet är verktygsutkast, aldrig produktens register: Neon är fortfarande registret, och inget här publiceras, spelas upp i lobbyn eller räknas som godkänt material. Material når produkten bara genom uppladdning i Admin.
+- Allt under prefixet är verktygsutkast, aldrig produktens register: Neon är fortfarande registret, och inget här publiceras, spelas upp i lobbyn eller räknas som godkänt material. Material når produkten bara genom uppladdning i Admin. Inget på Vercel skriver dit längre (medievägen bara läser); en gallring av utkasten är ett eget beslut med eget mandat.
 - Sökvägskontraktet för produkten (`validatePrivateMedia` i `packages/studio-registry/server/private-media-contract.mjs`) godtar bara `croupier/media/`. Studio och spelmotorn kan därför varken läsa, publicera eller radera studions objekt, och papperskorgen och raderingsflödena når dem aldrig. Studion använder `@vercel/blob` direkt med samma regler: privat åtkomst, ingen slumpad ändelse, ingen överskrivning av media och etag (`ifMatch`) för JSON.
 - `tools/check-environments.mjs` räknar prefixet som en egen post bredvid rollerna, inte som utanför kontraktet. `tools/blob-mirror.mjs` speglar det som allt annat i lagret.
-- Studions nycklar och skrivregler står i `apps/video-studio/lib/storage/keys.mjs` och [videostudions README](../../apps/video-studio/README.md#9-på-webben-wwwscoutgamingtechskapa).
+- Nycklarna och skrivreglerna står i `apps/video-studio/lib/storage/keys.mjs` och [appens README](../../apps/video-studio/README.md#3-lagret-under-croupierskapa).
 
 ### Studio-jobben under `croupier/jobs/` och filmbanken under `croupier/bank/`
 

@@ -1,4 +1,4 @@
-/* Grundstil. Studions tokens står i scene/studio.css (--vs-*), efter den godkända designen. */
+/* Grundstil för /skapa. Tokens står i scene/studio.css (--vs-*). .vs-overview är startsidan och felsidan. */
 html { color-scheme: dark; }
 body { margin: 0; background: var(--vs-bg, #0D1714); color: var(--vs-text, #ECE7DC); font-family: var(--vs-font-text, system-ui); font-size: 14px; }
 a { color: var(--vs-brass, #D1AE6A); }
@@ -12,4 +12,3 @@ code { font-family: var(--vs-font-mono, monospace); font-size: .92em; }
 .vs-overview table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .vs-overview th, .vs-overview td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--vs-line); vertical-align: top; }
 .vs-overview th { color: var(--vs-muted); font-weight: 500; }
-.vs-overview .vs-card-status { margin-right: 8px; }

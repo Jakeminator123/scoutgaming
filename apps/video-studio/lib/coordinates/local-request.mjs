@@ -1,5 +1,5 @@
-// Studion lyssnar bara på 127.0.0.1. Skrivande anrop godtas dessutom bara när värd, ursprung och
-// vidarebefordrad klientadress är lokala, så att en annan webbplats inte kan skriva via webbläsaren.
+// Lokalt lyssnar appen bara på 127.0.0.1. En route som kräver ett lokalt anrop godtar det bara när värd,
+// ursprung och vidarebefordrad klientadress är lokala, så att en annan webbplats inte når den via webbläsaren.
 const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
 const LOCAL_ADDRESSES = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 const hostname = value => { try { return new URL(`http://${value}`).hostname; } catch { return null; } };

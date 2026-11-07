@@ -1,6 +1,6 @@
 // Skyddet för /skapa. Lokalt (utan VERCEL) som tidigare: bara 127.0.0.1. På Vercel: Admin-session för
 // varje sida och route (proxy.ts), 401 med ärlig sida eller JSON, 503 utan konfiguration, och routerna
-// kräver studions eget ursprung. Sessionen prövas mot en fejkad databas genom Studios riktiga
+// kräver sidans eget ursprung. Sessionen prövas mot en fejkad databas genom Studios riktiga
 // sessionskontroll och PostgreSQL-adapter; inget anrop når Neon, Blob eller Runway.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,10 +8,7 @@ import { createHash, createHmac } from 'node:crypto';
 import { fixtureDatabaseUrl } from '../../../test/fixtures/database-url.mjs';
 import { ADMIN_LOGIN_URL, SkapaAccessError, createAdminSession, loginRequired, skapaAdminConfiguration, unavailable } from '../lib/auth/admin-session.mjs';
 import { StudioRequestError, assertStudioRequest, proxyDecision } from '../lib/request-guard.mjs';
-import { handleJobs, handleSubmit } from '../lib/runway/routes.mjs';
-import { handleExportList } from '../lib/export/routes.mjs';
-import { handleCoordinatePut } from '../lib/coordinates/routes.mjs';
-import { handleUploadPrepare } from '../lib/media/uploads.mjs';
+import { handleMedia } from '../lib/coordinates/routes.mjs';
 
 const ORIGIN = 'https://www.scoutgaming.tech';
 const DATABASE_URL = fixtureDatabaseUrl('postgresql://ep-example.c-0.eu-central-1.aws.neon.tech/croupier_game?sslmode=require', 'croupier_game_app');
@@ -98,26 +95,23 @@ const local = (path, headers = {}, init = {}) => new Request(`http://127.0.0.1:6
 
 test('lokalt gäller samma regel som tidigare: lokal värd, klientadress och ursprung', async () => {
   const session = fakeSession();
-  assert.deepEqual(await assertStudioRequest(local('/skapa/api/coordinates/tables'), { env: {}, session }), { mode: 'local', session: null });
+  assert.deepEqual(await assertStudioRequest(local('/skapa/api/media/x.webp'), { env: {}, session }), { mode: 'local', session: null });
   for (const headers of [{ host: 'evil.example' }, { 'x-forwarded-for': '10.0.0.5' }, { origin: 'https://evil.example' }, { 'sec-fetch-site': 'cross-site' }]) {
-    await assert.rejects(assertStudioRequest(local('/skapa/api/coordinates/tables', headers), { env: {}, session }), code('local_only'), JSON.stringify(headers));
+    await assert.rejects(assertStudioRequest(local('/skapa/api/media/x.webp', headers), { env: {}, session }), code('local_only'), JSON.stringify(headers));
   }
-  // Runways regel kräver dessutom vidarebefordrad klientadress och JSON för skrivningar.
-  await assert.rejects(assertStudioRequest(new Request('http://127.0.0.1:64690/skapa/api/runway/jobs', { headers: { host: '127.0.0.1:64690' } }), { env: {}, session, local: 'runway' }), code('local_only'));
-  await assert.rejects(assertStudioRequest(local('/skapa/api/runway/plan', { origin: 'http://127.0.0.1:64690', 'content-type': 'text/plain' }, { method: 'POST' }), { env: {}, session, local: 'runway', write: true }), code('json_required'));
   assert.equal(session.calls.length, 0, 'ingen sessionskontroll lokalt');
 });
 
-test('på webben kräver routerna studions eget ursprung; skrivningar kontrollerar sessionen igen', async () => {
+test('på webben kräver routerna sidans eget ursprung; skrivningar kontrollerar sessionen igen', async () => {
   const session = fakeSession();
-  const read = headers => assertStudioRequest(page('/skapa/api/coordinates/tables', headers), { env: WEB, session });
+  const read = headers => assertStudioRequest(page('/skapa/api/media/x.webp', headers), { env: WEB, session });
   assert.deepEqual(await read({ 'sec-fetch-site': 'same-origin' }), { mode: 'web', session: null });
   assert.deepEqual(await read({ 'sec-fetch-site': 'none' }), { mode: 'web', session: null });
   assert.equal(session.calls.length, 0, 'en läsning litar på proxyns kontroll');
   for (const headers of [{ origin: 'https://evil.example' }, { 'sec-fetch-site': 'cross-site' }, { 'sec-fetch-site': 'same-site' }, { 'next-action': 'x' }]) {
     await assert.rejects(read(headers), code('request_rejected'), JSON.stringify(headers));
   }
-  const write = (headers, outcome) => assertStudioRequest(page('/skapa/api/coordinates/tables/x', { 'content-type': 'application/json', ...headers }, { method: 'PUT', body: '{}' }),
+  const write = (headers, outcome) => assertStudioRequest(page('/skapa/api/x', { 'content-type': 'application/json', ...headers }, { method: 'PUT', body: '{}' }),
     { env: WEB, session: outcome ? fakeSession({ outcome }) : session, write: true });
   for (const headers of [{}, { origin: ORIGIN }, { origin: ORIGIN, 'sec-fetch-site': 'none' }, { origin: 'https://preview.scoutgaming.tech', 'sec-fetch-site': 'same-origin' }]) {
     await assert.rejects(write(headers), code('request_rejected'), JSON.stringify(headers));
@@ -146,11 +140,11 @@ test('proxyn: lokalt bara lokala anrop; på webben Admin-session, 401 med sida e
   assert.equal(await proxyDecision(page('/skapa/scen'), { env: WEB, session: admin }), null);
   assert.equal(admin.calls.length, 1, 'varje sida kontrolleras');
   const login = fakeSession({ outcome: loginRequired() });
-  const api = await proxyDecision(page('/skapa/api/coordinates/tables'), { env: WEB, session: login });
+  const api = await proxyDecision(page('/skapa/api/media/x.webp'), { env: WEB, session: login });
   assert.equal(api.status, 401);
   assert.deepEqual(await api.json(), { error: 'Logga in i Admin först.', code: 'login_required', login: ADMIN_LOGIN_URL });
   assert.equal(api.headers.get('cache-control'), 'no-store');
-  const action = await proxyDecision(page('/skapa/generera/anvand', {}, { method: 'POST', body: '{}' }), { env: WEB, session: login });
+  const action = await proxyDecision(page('/skapa/snabb', {}, { method: 'POST', body: '{}' }), { env: WEB, session: login });
   assert.match(action.headers.get('content-type'), /json/);
   const document = await proxyDecision(page('/skapa/scen'), { env: WEB, session: login });
   assert.equal(document.status, 401);
@@ -167,54 +161,16 @@ test('proxyn: lokalt bara lokala anrop; på webben Admin-session, 401 med sida e
   }
 });
 
-test('på webben svarar Runway efter skyddet; skrivningar och betalda anrop prövar sessionen innan journalen rörs; serverexporten svarar 503', async () => {
-  const saved = { ...process.env };
-  try {
-    Object.assign(process.env, WEB);
-    const calls = [];
-    const studio = { list: async () => { calls.push('list'); return []; }, submit: async id => { calls.push(['submit', id]); return { status: 'submitted' }; }, status: async () => ({ mode: 'web' }) };
-    const jobs = await handleJobs(page('/skapa/api/runway/jobs', { 'sec-fetch-site': 'same-origin' }), studio);
-    assert.deepEqual([jobs.status, await jobs.json()], [200, { jobs: [] }]);
-    const evil = await handleJobs(page('/skapa/api/runway/jobs', { origin: 'https://evil.example' }), studio);
-    assert.equal(evil.status, 403);
-    const id = '20261105-100000-background-image-abcdef';
-    const body = JSON.stringify({ confirm: true, requestSha256: 'a'.repeat(64) });
-    const submit = (headers, session) => handleSubmit(page(`/skapa/api/runway/jobs/${id}/submit`, { 'content-type': 'application/json', ...headers }, { method: 'POST', body }), id, studio, { env: WEB, session });
-    const session = fakeSession();
-    for (const headers of [{}, { origin: 'https://evil.example', 'sec-fetch-site': 'cross-site' }, { origin: ORIGIN, 'sec-fetch-site': 'same-site' }]) {
-      assert.equal((await submit(headers, session)).status, 403, JSON.stringify(headers));
-    }
-    assert.equal(session.calls.length, 0, 'ett nekat betalt anrop når aldrig databasen');
-    const login = await submit({ origin: ORIGIN, 'sec-fetch-site': 'same-origin' }, fakeSession({ outcome: loginRequired() }));
-    assert.deepEqual([login.status, (await login.json()).login], [401, ADMIN_LOGIN_URL]);
-    assert.deepEqual(calls, ['list'], 'inget betalt anrop utan session');
-    const sent = await submit({ origin: ORIGIN, 'sec-fetch-site': 'same-origin' }, session);
-    assert.equal(sent.status, 200);
-    assert.equal(session.calls.length, 1, 'det betalda anropet prövar sessionen igen');
-    assert.deepEqual(calls.at(-1), ['submit', id]);
-    const exports = await handleExportList(page('/skapa/api/export', { 'sec-fetch-site': 'same-origin' }), { root: '/finns-inte' });
-    assert.deepEqual([exports.status, (await exports.json()).code], [503, 'export_server_unavailable']);
-  } finally {
-    for (const key of Object.keys(process.env)) if (!(key in saved)) delete process.env[key];
-    Object.assign(process.env, saved);
-  }
-});
-
-test('koordinater och uppladdning på webben: fel ursprung skriver inget, och sessionen prövas före lagret', async () => {
-  const writes = [];
-  const storage = { mode: 'blob', sharesDefaults: false, async readJson() { return null; }, async list() { return []; }, async writeJson(key) { writes.push(key); return { etag: '"e"' }; },
-    async headMedia() { writes.push('head'); return null; }, async uploadGrant() { writes.push('grant'); return { clientToken: 't' }; } };
-  const put = (headers, session = fakeSession()) => handleCoordinatePut(page('/skapa/api/coordinates/tables/olive-blackjack-v1', { 'content-type': 'application/json', ...headers }, { method: 'PUT', body: '{}' }),
-    'tables', 'olive-blackjack-v1', { env: WEB, session, storage });
-  assert.equal((await put({ origin: 'https://evil.example', 'sec-fetch-site': 'cross-site' })).status, 403);
-  const login = await put({ origin: ORIGIN, 'sec-fetch-site': 'same-origin' }, fakeSession({ outcome: loginRequired() }));
-  assert.deepEqual([login.status, (await login.json()).login], [401, ADMIN_LOGIN_URL]);
-  const body = JSON.stringify({ path: 'backgrounds/x.webp', sha256: 'a'.repeat(64), size: 100, contentType: 'image/webp' });
-  const upload = (headers, session = fakeSession()) => handleUploadPrepare(page('/skapa/api/media/uploads', { 'content-type': 'application/json', ...headers }, { method: 'POST', body }), { env: WEB, session, storage });
-  assert.equal((await upload({ origin: 'https://evil.example', 'sec-fetch-site': 'same-origin' })).status, 403);
-  assert.equal((await upload({ origin: ORIGIN, 'sec-fetch-site': 'same-origin' }, fakeSession({ outcome: loginRequired() }))).status, 401);
-  assert.deepEqual(writes, [], 'inget nekat anrop når lagret');
-  const granted = await upload({ origin: ORIGIN, 'sec-fetch-site': 'same-origin' });
-  assert.equal(granted.status, 200);
-  assert.deepEqual(writes, ['head', 'grant']);
+test('medievägen på webben: fel ursprung når aldrig lagret, och utan konfiguration svarar den 503 utan detaljer', async () => {
+  const reads = [];
+  const storage = { mode: 'blob', sharesDefaults: false, async serveMedia(request, relative) { reads.push(relative); return new Response(null, { status: 404 }); } };
+  const media = (headers, session = fakeSession()) => handleMedia(page('/skapa/api/media/tables/x.webp', headers), ['tables', 'x.webp'], { env: WEB, session, storage, log: () => {} });
+  assert.equal((await media({ origin: 'https://evil.example', 'sec-fetch-site': 'cross-site' })).status, 403);
+  assert.equal((await media({ 'sec-fetch-site': 'same-site' })).status, 403);
+  assert.deepEqual(reads, [], 'inget nekat anrop når lagret');
+  const missing = await media({ 'sec-fetch-site': 'same-origin' });
+  assert.equal(missing.status, 404, 'lagrets svar går vidare');
+  assert.deepEqual(reads, ['tables/x.webp'], 'ett godtaget anrop når lagret med sökvägen');
+  const off = await handleMedia(page('/skapa/api/media/tables/x.webp'), ['tables', 'x.webp'], { env: WEB, session: fakeSession({ config: null }), storage, log: () => {} });
+  assert.deepEqual([off.status, (await off.json()).code], [503, 'skapa_unavailable']);
 });

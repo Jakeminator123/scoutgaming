@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Lokal videostudio: dealerklipp, bakgrunder, bord och stolar enligt Material V3, satta ihop till video",
+  "description": "/skapa: Ny dealer (snabbjobbet) och biblioteket som snabblägets steg i services/studio-worker använder; den manuella videostudion är borttagen",
   "scripts": {
     "dev": "next dev --webpack --hostname 127.0.0.1 --port 64690",
     "build": "next build --webpack",

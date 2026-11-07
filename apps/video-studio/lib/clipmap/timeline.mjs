@@ -1,4 +1,4 @@
-// Scenens sekvens → tidslinje i hela bildrutor (README §4, scenes/<id>.json). Webbläsarsäker och ren:
+// Scenens sekvens → tidslinje i hela bildrutor (README §6, scenes/<id>.json). Webbläsarsäker och ren:
 // ingen DOM, ingen klocka, inga fs-anrop. Scenen, exporten och förhandsvisningen läser samma tidslinje.
 //
 //   buildTimeline(scene, dealer) → { durationMs, fps, items, warnings, … }
@@ -23,7 +23,7 @@
 //   standardvilan. Varianten väljs med fröet = stegets index (seededIndex), aldrig samma variant två
 //   gånger i rad. En variant kapas aldrig i utfyllnaden. Samma scen ger alltid samma tidslinje.
 // - Varning när poskedjan bryts (VILA/REDO). Helscen (transition.scene/*) har ingen poskedja och får
-//   fullScene: true; den ritas opak över allt (README §5).
+//   fullScene: true; den ritas opak över allt (README §7).
 // - Övergångsblandningen (TRANSITION_BLEND_FRAMES rutor) är bara metadata (`blendIn`): den flyttar
 //   inga rutor och ändrar ingen längd. Helscen klipps hårt, utan blandning. frameAt() säger vad som
 //   ritas: under blendIn tonas det nya klippet in över föregående klipps sista ruta (blendWeight).
@@ -198,8 +198,8 @@ function sourceFitOf(clip, index, warnings) {
 
 /**
  * Bygger tidslinjen för en scen och en dealer.
- * @param {object} scene  scenfilen (README §4); `sequence`, `idle` och `export.fps` läses
- * @param {object} dealer dealerfilen (README §4)
+ * @param {object} scene  scenfilen (README §6); `sequence`, `idle` och `export.fps` läses
+ * @param {object} dealer dealerfilen (README §6)
  * @param {{framesFor?: (path: string) => number | null | undefined}} [options] rutor när klippet saknar `frames`
  */
 export function buildTimeline(scene, dealer, { framesFor } = {}) {

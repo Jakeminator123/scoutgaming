@@ -207,7 +207,7 @@ Underlaget ligger i Jakobs lokala leveransmapp.
 - Snabbläge och `services/studio-worker`: Postgres-kön `studio_jobs`, Blob-journalen
   `croupier/jobs/<id>/`, `POST/GET /studio/api/jobs` och variabeln `STUDIO_WORKER_TOKEN` (förs in i
   miljövariabelregistret när koden läser den). Byggs av VIDEO-sessionen.
-- Bolag som automatiskt tar emot nytt material från `/skapa`: inte byggt.
+- `/skapa` efter rivningen av den manuella videostudion (7 november): sidan Ny dealer och exportläget för snabblägets skript är kvar; namnet Studio och adressen `/studio` kommer i ett senare steg när `apps/studio` blivit `apps/admin`. Utkasten under `croupier/skapa/` i Blob har ingen skrivare längre och gallras med eget mandat.
 - Motorkärnan efter RNG-integreringen: presentationsporten och vetot (MOTORKARNA steg 5–6), hashkedjad spellogg för
   nativebordet och rouletten efter Jakobs beslut 1 och CI-krav på kärnversion när `coreSha` ändras ([Fasstatus](plans/MOTORKARNA.md#fasstatus)).
 - Fas 0 i [MOTORKARNA](plans/MOTORKARNA.md#det-som-raderas-nu): död kod raderas i en egen PR efter #964.
@@ -231,7 +231,7 @@ Underlaget ligger i Jakobs lokala leveransmapp.
 
 ## Aktiva gränser
 
-- VIDEO är ett eget uppdrag: videostudion på `/skapa` mergades i #971, och dess öppna PR:er står ovan. Tal och GPU är fortsatt pausade.
+- VIDEO var ett eget uppdrag: videostudion på `/skapa` mergades i #971 och den manuella delen revs 7 november; kvar är Ny dealer (`/skapa/snabb`), snabblägets bibliotek och exportläget. Tal och GPU är fortsatt pausade.
 - [F11-kvittot](plans/organisation/F11-DRIFTKVITTO.md) verifierar överlapp och återanslutning på `e8d0b935`. Kompatibla releaser har ingen generell F11-spärr; flaggbyte och publicering följer egna tomt-bord-villkor. Det är inte generell last-, real-money- eller AV-acceptans.
 - Native-, partner- och Provspelsadaptrar har aktiva konsumenter. `game-013` är separat schemaefterregistrering, inte bevis på saknade pengaposter. Se [spelbackendens gräns](../services/game/README.md#vad-som-får-ändras).
 - Sakguider finns i [dokumentindexet](README.md), testgrupper i [testguiden](../test/README.md) och kod-/provrelationer i [Atlas-guiden](../tools/system-map/README.md). Aktuell körordning finns i [körplanen](plans/organisation/KORPLAN-v2.md).

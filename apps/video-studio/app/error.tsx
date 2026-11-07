@@ -5,8 +5,8 @@ import { skapaUrl } from '../lib/base-path.mjs';
 
 export default function StudioError({ reset }: { error: Error & { digest?: string }; reset: () => void }) {
   return <main className="vs-overview-body">
-    <h1>Studion kunde inte läsas</h1>
-    <p>Koordinatfilerna eller medieindexet gick inte att läsa just nu. Inget har sparats eller ändrats.</p>
-    <p><button type="button" className="vs-btn" onClick={reset}>Försök igen</button> <a className="vs-btn" href={skapaUrl('/')}>Till översikten</a></p>
+    <h1>Sidan kunde inte läsas</h1>
+    <p>Något gick fel när sidan lästes. Inget har sparats eller ändrats.</p>
+    <p><button type="button" className="vs-btn" onClick={reset}>Försök igen</button> <a className="vs-btn" href={skapaUrl('/')}>Till start</a></p>
   </main>;
 }

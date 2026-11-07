@@ -11,6 +11,14 @@ export const PAN_KEY_STEP = .3;
 const EASE_MS = 140, SETTLED = .002, CLICK_GUARD_MS = 400;
 // A period of about 0.7 s with damping ratio 0.5: back in about a second, with a small overshoot. Look per ms.
 const SPRING_STIFFNESS = 8e-5, SPRING_DAMPING = .009, SPRING_STEP_MS = 4, MAX_FRAME_MS = 64, MAX_SPEED = .01, FRESH_RELEASE_MS = 120;
+// Panorama (Jakob 7 Nov 2026): sideways, a panorama travels many times the look-around a 16:9 picture has (geometry.js
+// panoramaExcess), and the look is the unit here. Unchanged, the spring would whip the wide room home in the same second and
+// a flick would launch it as many times faster in pixels. So sideways the spring and the release cap run in time stretched
+// by the square root of travel over look-around (period ∝ √length, as for a pendulum), at most MAX_STRETCH when there is no
+// look-around to compare with (a range of 0): a panorama glides home. The height, a 16:9 picture and a travel without
+// lookAround (the video studio) are exactly as before.
+const MAX_STRETCH = 3;
+const stretchOf = travel => { const ratio = travel.x/Math.max(1e-9, travel.lookAround ?? travel.x); return ratio > 1 ? Math.min(MAX_STRETCH, Math.sqrt(ratio)) : 1; };
 // Linear to KNEE, then towards the edge without reaching a hard stop: the drag gets heavier instead of ending.
 const KNEE = .7, EDGE = .3;
 const softLook = value => {const size = Math.abs(value);return size <= KNEE ? value : Math.sign(value)*(KNEE+EDGE*(1-Math.exp(-(size-KNEE)/EDGE)));};
@@ -25,11 +33,12 @@ export function dragLook(start, delta, travel) {
   return {lookX:clampLook(softLook(rawLook(start.lookX)-delta.x/Math.max(1,travel.x))),lookY:clampLook(softLook(rawLook(start.lookY)-delta.y/Math.max(1,travel.y)))};
 }
 
-/** travelPixels(): the client px the background moves at |look| = 1, now. active(): whether the pan applies now. */
+/** travelPixels(): the client px the background moves at |look| = 1, now; lookAround (optional) the px a 16:9 picture
+ * would move sideways, for a panorama's slower spring. active(): whether the pan applies now. */
 export function createBackgroundPan(host, pan, {travelPixels, active=()=>true, mouseLook=false, reducedMotion=()=>false,
   now=()=>globalThis.performance?.now?.()??Date.now(), requestFrame=callback=>globalThis.requestAnimationFrame?.(callback),
   cancelFrame=id=>globalThis.cancelAnimationFrame?.(id), setTimer=globalThis.setTimeout, clearTimer=globalThis.clearTimeout, onChange=()=>{}}={}) {
-  let x=0,y=0,targetX=0,targetY=0,speedX=0,speedY=0,spring=false,frame=null,last=0,timer=null,gesture=null,guardUntil=0,keys=null,closed=false;
+  let x=0,y=0,targetX=0,targetY=0,speedX=0,speedY=0,stretch=1,spring=false,frame=null,last=0,timer=null,gesture=null,guardUntil=0,keys=null,closed=false;
   const touchAction=host.style?.touchAction??'';
   if(host.style)host.style.touchAction='pan-y pinch-zoom';
   if(host.dataset)host.dataset.backgroundPan='on';
@@ -40,9 +49,11 @@ export function createBackgroundPan(host, pan, {travelPixels, active=()=>true, m
   function stopFrame(){if(frame!==null)cancelFrame(frame);frame=null;}
   function stopTimer(){if(timer!==null)clearTimer(timer);timer=null;}
   function springStep(elapsed){
+    // Stretched time sideways: stiffness over the square, damping over the stretch keep the damping ratio.
+    const stiffnessX=SPRING_STIFFNESS/(stretch*stretch),dampingX=SPRING_DAMPING/stretch;
     for(let left=Math.min(elapsed,MAX_FRAME_MS);left>0;left-=SPRING_STEP_MS){
       const dt=Math.min(SPRING_STEP_MS,left);
-      speedX+=(-SPRING_STIFFNESS*x-SPRING_DAMPING*speedX)*dt;speedY+=(-SPRING_STIFFNESS*y-SPRING_DAMPING*speedY)*dt;
+      speedX+=(-stiffnessX*x-dampingX*speedX)*dt;speedY+=(-SPRING_STIFFNESS*y-SPRING_DAMPING*speedY)*dt;
       x+=speedX*dt;y+=speedY*dt;
     }
     x=clampLook(x);y=clampLook(y);
@@ -66,10 +77,12 @@ export function createBackgroundPan(host, pan, {travelPixels, active=()=>true, m
     stopTimer();if(!pan.recenterMs||reducedMotion()||closed)return;
     timer=setTimer(()=>{timer=null;if(!gesture&&!closed)aim(0,0);},pan.recenterMs);
   }
-  // recenterMs 0 keeps the view where it was left; otherwise a released picture goes home at once.
+  // recenterMs 0 keeps the view where it was left; otherwise a released picture goes home at once, with the finger's speed
+  // up to the cap (a panorama's cap is lower by its stretch, so the launch is the same in pixels).
   function springBack(releaseX=0,releaseY=0){
     stopTimer();if(!pan.recenterMs||reducedMotion()||closed)return;
-    targetX=targetY=0;speedX=releaseX;speedY=releaseY;spring=true;
+    stretch=stretchOf(travelPixels());const capX=MAX_SPEED/stretch;
+    targetX=targetY=0;speedX=Math.max(-capX,Math.min(capX,releaseX));speedY=Math.max(-MAX_SPEED,Math.min(MAX_SPEED,releaseY));spring=true;
     if(frame===null){last=now();frame=requestFrame(step);}
   }
   function down(event){
@@ -106,9 +119,7 @@ export function createBackgroundPan(host, pan, {travelPixels, active=()=>true, m
     if(gesture&&event.pointerId===gesture.id){
       const dragged=gesture.dragging;
       // A finger that stopped before it let go has no speed left to give.
-      if(dragged&&now()-gesture.at<FRESH_RELEASE_MS){
-        releaseX=Math.max(-MAX_SPEED,Math.min(MAX_SPEED,gesture.speedX));releaseY=Math.max(-MAX_SPEED,Math.min(MAX_SPEED,gesture.speedY));
-      }
+      if(dragged&&now()-gesture.at<FRESH_RELEASE_MS){releaseX=gesture.speedX;releaseY=gesture.speedY;}
       gesture=null;
       if(dragged){
         delete host.dataset?.backgroundPanning;guardUntil=now()+CLICK_GUARD_MS;

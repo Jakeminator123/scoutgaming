@@ -1,6 +1,7 @@
-// Runway på webben (/skapa) från plan till Använd, med lagret i minnet (test/fixtures/memory-storage.mjs) och
-// en fejkad fetch: inget anrop når Runway, Blob eller Neon. Mätningen är serverns egen (sharp för bilder,
-// mediabunny för video); inget här kräver ffmpeg.
+// Runway i webbläget (lib/runway/jobs.mjs med lagret i Blob, som snabblägets Runway-steg i services/studio-worker
+// använder) från plan till koordinatutkast, med lagret i minnet (test/fixtures/memory-storage.mjs) och en fejkad
+// fetch: inget anrop når Runway, Blob eller Neon. Mätningen är serverns egen (sharp för bilder, mediabunny för
+// video); inget här kräver ffmpeg.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -9,13 +10,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import sharp from 'sharp';
-import { BufferTarget, EncodedPacket, EncodedVideoPacketSource, Mp4OutputFormat, Output } from 'mediabunny';
 import { validateMediaStandardV3 } from '../../../packages/presentation/contracts/media-standard-v3.mjs';
 import { createRunwayStudio } from '../lib/runway/jobs.mjs';
-import { useDealerClip } from '../lib/clipmap/use-clip.mjs';
 import { createBudget, dailyCreditLimit, usageKey } from '../lib/runway/budget.mjs';
 import { isJsonKey, mediaKey, parseKey, runwayKey } from '../lib/storage/keys.mjs';
-import { validateDealer } from '../lib/coordinates/validate.mjs';
 import { everything, memoryStorage, seedMedia } from './fixtures/memory-storage.mjs';
 
 const KEY = `key_test_${'beef'.repeat(10)}`;
@@ -26,20 +24,6 @@ const pixel = async (bytes, x, y) => {
   const i = (y * info.width + x) * 4;
   return [...data.subarray(i, i + 4)];
 };
-
-/** En MP4 (VP9) utan avkodbart innehåll: rätt behållare, mått, 24 fps och antal rutor. */
-async function mp4({ width = 108, height = 192, frames = 30, fps = 24 } = {}) {
-  const output = new Output({ format: new Mp4OutputFormat(), target: new BufferTarget() });
-  const source = new EncodedVideoPacketSource('vp9');
-  output.addVideoTrack(source, { frameRate: fps });
-  await output.start();
-  for (let i = 0; i < frames; i += 1) {
-    await source.add(new EncodedPacket(new Uint8Array([0x82, 0x49, 0x83, 0x42, i & 255]), i === 0 ? 'key' : 'delta', i / fps, 1 / fps),
-      i === 0 ? { decoderConfig: { codec: 'vp09.00.10.08', codedWidth: width, codedHeight: height } } : undefined);
-  }
-  await output.finalize();
-  return Buffer.from(output.target.buffer);
-}
 
 function fakeRunway({ submit, task, download } = {}) {
   const calls = [];
@@ -289,62 +273,4 @@ test('bordsgrafik: kortmålsbild med sharp vid planering, maskad till alfa vid h
   assert.deepEqual([done.result.v3.kind, done.result.v3.status], ['table', 'unverified']);
   const used = await studio.use(planned.jobId);
   assert.equal(json(storage, `croupier/skapa/coordinates/tables/${used.id}.json`).layouts.desktop.anchors.seats.length, 2);
-});
-
-test('dealerklipp: video mäts med mediabunny, kostnaden följer längden, och Använd lägger klippet i dealerfilen med etag', async t => {
-  const bank = await mp4({ frames: 30 }), result = await mp4({ width: 1080, height: 1920, frames: 48 });
-  const { studio, storage, root, options } = await setup(t, { fake: { download: () => result } });
-  await seedMedia(storage, 'bank/block.mp4', bank);
-  await mkdir(join(root, 'coordinates', 'dealers'), { recursive: true });
-  const dealer = { schemaVersion: 1, kind: 'dealer', id: 'prov-dealer', plane: { width: 1080, height: 1920, fps: 24 }, chroma: { color: '#00FF00', threshold: 0.23, softness: 0.15 },
-    body: { crownY: 165, handY: 915, waistY: 814, cropHeight: 990 }, card: { width: 78, height: 106 }, reference: null, clips: [] };
-  await writeFile(join(root, 'coordinates', 'dealers', 'prov-dealer.json'), JSON.stringify(dealer));
-  const planned = await studio.plan({ recipe: 'dealer-clip-v2v', slot: 'deal.player.centre/box2', fields: { dealer: 'prov-dealer' },
-    references: { video: ['bank/block.mp4'], keyframe: ['backgrounds/layout.png'] } });
-  assert.equal(planned.request.estimate.credits, 35, '28 credits/s × 1,25 s');
-  await studio.submit(planned.jobId, { confirm: true, requestSha256: planned.requestSha256 });
-  const done = await studio.get(planned.jobId);
-  assert.equal(done.status, 'done', done.pollError ?? '');
-  assert.deepEqual(done.result.video, { fps: 24, frames: 48, durationMs: 2000, hasAudio: false });
-  const index = json(storage, 'croupier/skapa/media/index.json').files[done.result.path];
-  assert.deepEqual([index.measuredBy, index.frames, index.fps, index.width, index.height], ['mediabunny', 48, 24, 1080, 1920]);
-  assert.equal(done.result.v3.checks.find(check => check.id === 'silent').status, 'passed');
-
-  const at = () => new Date('2026-11-05T12:00:00Z');
-  const used = await useDealerClip(planned.jobId, { root, storage: options.storage, now: at });
-  assert.deepEqual([used.path, used.frames, used.added, used.clipIndex], ['dealers/prov-dealer/clips/prov-dealer_pos3.mp4', 48, true, 0]);
-  const saved = json(storage, 'croupier/skapa/coordinates/dealers/prov-dealer.json');
-  assert.doesNotThrow(() => validateDealer(saved));
-  assert.deepEqual([saved.clips[0].slot, saved.clips[0].sha256, saved.clips[0].frames, saved.clips[0].runway.jobId], ['deal.player.centre/box2', used.sha256, 48, planned.jobId]);
-  const clipEntry = json(storage, 'croupier/skapa/media/index.json').files[used.path];
-  assert.deepEqual([clipEntry.key, clipEntry.frames], [mediaKey(used.sha256, 'mp4'), 48], 'samma objekt, ingen kopia');
-  const again = await useDealerClip(planned.jobId, { root, storage: options.storage, now: at });
-  assert.equal(again.added, false);
-  assert.equal(json(storage, 'croupier/skapa/coordinates/dealers/prov-dealer.json').clips.length, 1);
-  await assert.rejects(useDealerClip('../x', { root, storage: options.storage }), { code: 'studio_job_id_invalid' });
-  await assert.rejects(useDealerClip(planBackgroundId(), { root, storage: options.storage }), { code: 'job_missing' });
-});
-
-const planBackgroundId = () => '20261105-235959-background-image-abcdef';
-
-test('Använd på webben: sparar någon annan dealerfilen samtidigt läses den om och båda ändringarna finns kvar', async t => {
-  const { studio, storage, root } = await setup(t, { fake: { download: () => mp4({ width: 1080, height: 1920, frames: 24 }) } });
-  await seedMedia(storage, 'bank/block.mp4', await mp4({ frames: 24 }));
-  await mkdir(join(root, 'coordinates', 'dealers'), { recursive: true });
-  const dealer = { schemaVersion: 1, kind: 'dealer', id: 'prov-dealer', label: 'Repo', plane: { width: 1080, height: 1920, fps: 24 }, chroma: { color: '#00FF00', threshold: 0.23, softness: 0.15 },
-    body: { crownY: 165, handY: 915, waistY: 814, cropHeight: 990 }, card: { width: 78, height: 106 }, reference: null, clips: [] };
-  await writeFile(join(root, 'coordinates', 'dealers', 'prov-dealer.json'), JSON.stringify(dealer));
-  const planned = await studio.plan({ recipe: 'dealer-clip-v2v', slot: 'idle.ready/', fields: { dealer: 'prov-dealer' }, references: { video: ['bank/block.mp4'], keyframe: ['backgrounds/layout.png'] } });
-  await studio.submit(planned.jobId, { confirm: true, requestSha256: planned.requestSha256 });
-  assert.equal((await studio.get(planned.jobId)).status, 'done');
-  const key = 'croupier/skapa/coordinates/dealers/prov-dealer.json';
-  storage.hooks.beforeWrite = async (target, store) => {
-    if (target !== key || store.objects.has(key)) return;
-    store.objects.set(key, { text: `${JSON.stringify({ ...dealer, label: 'Sparad i scenen' }, null, 2)}
-`, etag: 'scenen' });
-  };
-  const used = await useDealerClip(planned.jobId, { root, storage });
-  assert.deepEqual([used.path, used.added], ['dealers/prov-dealer/clips/prov-dealer_idle.mp4', true]);
-  const saved = json(storage, key);
-  assert.deepEqual([saved.label, saved.clips.length, saved.clips[0].path], ['Sparad i scenen', 1, used.path]);
 });

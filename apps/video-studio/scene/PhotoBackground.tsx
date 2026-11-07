@@ -2,7 +2,7 @@
 // Port av Palma Lounges 2,5D-fotoscen (lounge-photo-scene.tsx och lounge-photo-features.tsx).
 // Generaliserad: rummet, ankarna och utseendet kommer ur bakgrundens koordinatfil, och allt som
 // rör sig räknas ur scenens tid (inga CSS-animationer, ingen väggklocka).
-// Panorering (bakgrundsfilens `pan`, README §4): live dras bilden i sidled med spelets pekarhantering
+// Panorering (bakgrundsfilens `pan`, README §6): live dras bilden i sidled med spelets pekarhantering
 // (runtime/background-pan.mjs) och geometri (scene/pan.mjs); i fast tid och export står den i mitten.
 import { useEffect, useId, useRef, useState } from 'react';
 import type { BackgroundDoc, InteractiveState, Layout, Point, Rect } from '../lib/coordinates/types.mjs';
@@ -16,7 +16,7 @@ import { envelope, guestMotion, legPose } from './motion.mjs';
 export type InteractAction = 'lamp' | 'music' | 'projector' | 'chair' | 'curtains';
 type Props = {
   background: BackgroundDoc; src: string; event: SceneEvent | null; interactive: InteractiveState;
-  timeMs: number; clockDegrees: number; onInteract?: (action: InteractAction) => void; showGuides?: boolean;
+  timeMs: number; clockDegrees: number; onInteract?: (action: InteractAction) => void;
   /** Ritas direkt över stillbilden och under effekterna: bakgrundsloopen (BackgroundLoop), om filen har en. */
   base?: React.ReactNode;
   /** Scenens vy och läge: panoreringen följer vyns räckvidd och dras bara live. */
@@ -55,7 +55,7 @@ function usePan(background: BackgroundDoc, layout: Layout, live: boolean, onLook
   return { host, active: Boolean(pan && live), transform: panTransform(background.frame, layout, pan, live ? look : CENTRE)?.transform };
 }
 
-export function PhotoBackground({ background, src, event, interactive, timeMs, clockDegrees, onInteract, showGuides = false, base, layout = 'desktop', mode = 'live', onLook }: Props) {
+export function PhotoBackground({ background, src, event, interactive, timeMs, clockDegrees, onInteract, base, layout = 'desktop', mode = 'live', onLook }: Props) {
   const id = useId().replaceAll(':', '');
   const view = usePan(background, layout, mode === 'live', onLook);
   const { width: W, height: H } = background.frame;
@@ -123,7 +123,6 @@ export function PhotoBackground({ background, src, event, interactive, timeMs, c
     <PhotoFeatures background={background} src={src} interactive={interactive} timeMs={timeMs} onInteract={onInteract} />
     {onInteract && a.musicHit && <Hotspot rect={a.musicHit} label={interactive.musicOn ? 'Släck skivspelaren' : 'Tänd skivspelaren'} pressed={interactive.musicOn} onClick={click('music')} />}
     {onInteract && a.lampHit && <Hotspot rect={a.lampHit} label={interactive.lampOn ? 'Släck lampan' : 'Tänd lampan'} pressed={interactive.lampOn} onClick={click('lamp')} />}
-    {showGuides && <BackgroundGuides background={background} />}
   </g></g>;
 }
 
@@ -168,21 +167,6 @@ function ProjectorScreen({ projector, id, phase }: { projector: { hit: Rect; scr
       {[0, 1, 2].map(i => <path key={i} d={`M${sx - sw + i * sw} ${sy + sh * .55}q${sw * .25} ${-sh * .5} ${sw * .5} 0t${sw * .5} 0`} fill="none" stroke={`url(#${id}-wave)`} strokeWidth="7" opacity=".8" />)}
     </g></g>
     <circle cx={projector.lens[0]} cy={projector.lens[1]} r="5" fill="#b6bed9" opacity=".7" />
-  </g>;
-}
-
-/** Mått: klickytor och effektmasker (rektanglar) och effektursprung (punkter) i bakgrundsramen. */
-function BackgroundGuides({ background }: { background: BackgroundDoc }) {
-  const a = background.anchors ?? {};
-  const rects = ([['lampHit', a.lampHit], ['musicHit', a.musicHit], ['curtainLeft', a.curtainLeft], ['curtainRight', a.curtainRight], ['leaves', a.leaves], ['chair', a.chair],
-    ['projector.hit', a.projector?.hit], ['projector.screen', a.projector?.screen]] as [string, Rect | undefined][]).filter((entry): entry is [string, Rect] => Boolean(entry[1]));
-  const points = ([['lamp', a.lamp], ['lampPool', a.lampPool], ['music', a.music], ['record', a.record], ['mirror', a.mirror], ['dust', a.dust], ['lens', a.projector?.lens]] as [string, Point | undefined][])
-    .filter((entry): entry is [string, Point] => Boolean(entry[1]));
-  const k = background.frame.width / 1672;
-  return <g pointerEvents="none" data-guides="background" className="vs-guide-anchor">
-    {rects.map(([name, r]) => <g key={name}><rect x={r[0]} y={r[1]} width={r[2]} height={r[3]} fill="none" strokeWidth={2 * k} /><text x={r[0] + 4 * k} y={r[1] + 16 * k} fontSize={13 * k}>{name}</text></g>)}
-    {points.map(([name, p]) => <g key={name}><circle cx={p[0]} cy={p[1]} r={6 * k} fill="none" strokeWidth={2 * k} /><text x={p[0] + 9 * k} y={p[1] - 6 * k} fontSize={13 * k}>{name}</text></g>)}
-    {a.guestQuad && <polygon points={a.guestQuad.map(p => p.join(',')).join(' ')} fill="none" strokeDasharray={`${6 * k} ${6 * k}`} strokeWidth={2 * k} />}
   </g>;
 }
 

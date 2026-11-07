@@ -1,7 +1,6 @@
-// Exportplanens webbläsarsäkra del: rutplan, ljudplan, mått, tidsstämplar och manifest. Ingen DOM,
-// ingen klocka utom den som skickas in och inga Node-importer, så att den lokala exporten (plan.mjs,
-// render.mjs) och exporten i webbläsaren (web.mjs) räknar med exakt samma kod. plan.mjs exporterar
-// allt härifrån vidare; ffmpeg-argument och filsökvägar ligger kvar där.
+// Exportplanens rena del: rutplan, ljudplan, mått, tidsstämplar och manifest. Ingen DOM, ingen klocka
+// utom den som skickas in och inga Node-importer. plan.mjs exporterar allt härifrån vidare; ffmpeg-argument
+// och filsökvägar ligger kvar där. (Exporten i webbläsaren, som delade modulen, är borttagen.)
 //
 //   framePlan({ totalFrames, fps, from, to, half, width, height }) → vilka rutor som renderas
 //   audioPlan(timeline, { fromFrame, toFrame, fps })               → tal-klipp i rätt läge

@@ -7,10 +7,12 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import config from '../next.config.mjs';
 import { SKAPA_BASE_PATH, skapaUrl, withoutBasePath } from '../lib/base-path.mjs';
 
 const app = fileURLToPath(new URL('..', import.meta.url));
+const require = createRequire(import.meta.url);
 const vercel = JSON.parse(readFileSync(new URL('../../../vercel.json', import.meta.url), 'utf8'));
 
 test('studion har den fasta basePath /skapa som vercel.json skickar till tjänsten skapa', () => {
@@ -28,19 +30,53 @@ test('studion har den fasta basePath /skapa som vercel.json skickar till tjänst
   assert.deepEqual(vercel.git.deploymentEnabled, { '**': false, '*': false, main: true, preview: true });
 });
 
-test('bygget tar med repots koordinatfiler och package.json, aldrig workspace eller lokala sökvägar', () => {
-  assert.deepEqual(config.outputFileTracingIncludes['/*'], ['./coordinates/**/*.json', './package.json']);
+test('bygget tar med package.json, aldrig workspace eller lokala sökvägar', () => {
+  assert.deepEqual(config.outputFileTracingIncludes['/*'], ['./package.json']);
   for (const excluded of ['./workspace/**', './studio.local.json', '../../.env*', './.env*']) assert.ok(config.outputFileTracingExcludes['/*'].includes(excluded), excluded);
 });
 
 test('roten leder till /skapa lokalt, men inte på Vercel där / hör till webben', async () => {
   const before = process.env.VERCEL;
+  const to = { destination: '/skapa', basePath: false, permanent: false };
+  const retired = [
+    { source: '/skapa/:old(katalog|generera|export)/:rest*', ...to },
+    { source: '/skapa/scen/stol/:rest*', ...to },
+  ];
   try {
     delete process.env.VERCEL;
-    assert.deepEqual(await config.redirects(), [{ source: '/', destination: '/skapa', basePath: false, permanent: false }]);
+    assert.deepEqual(await config.redirects(), [{ source: '/', ...to }, ...retired,
+      { source: '/skapa/scen', missing: [{ type: 'query', key: 'export', value: '1' }], ...to }]);
     process.env.VERCEL = '1';
-    assert.deepEqual(await config.redirects(), []);
+    assert.deepEqual(await config.redirects(), [...retired, { source: '/skapa/scen', ...to }]);
   } finally { if (before === undefined) delete process.env.VERCEL; else process.env.VERCEL = before; }
+});
+
+test('den manuella studions borttagna adresser leder till /skapa, men inte Ny dealer eller det lokala exportläget', async () => {
+  // Samma mönstermotor och villkor (has/missing) som Next använder för redirects().
+  const { pathToRegexp } = require('next/dist/compiled/path-to-regexp');
+  const { matchHas } = require('next/dist/shared/lib/router/utils/prepare-destination');
+  const before = process.env.VERCEL;
+  const matcher = rules => address => {
+    const url = new URL(address, 'http://127.0.0.1:64690'), query = Object.fromEntries(url.searchParams);
+    return rules.filter(rule => rule.source !== '/').some(rule => pathToRegexp(rule.source, [], { strict: true, sensitive: false, delimiter: '/' }).test(url.pathname)
+      && matchHas({ headers: {} }, query, rule.has, rule.missing) !== false);
+  };
+  try {
+    delete process.env.VERCEL;
+    const local = matcher(await config.redirects());
+    for (const old of ['/skapa/katalog', '/skapa/generera', '/skapa/generera/anvand', '/skapa/export', '/skapa/scen/stol', '/skapa/scen', '/skapa/scen?scene=x', '/skapa/scen?export=0']) assert.ok(local(old), old);
+    for (const kept of ['/skapa', '/skapa/snabb', '/skapa/scen?export=1&scene=palma-man-boden', '/skapa/api/media/a.webp', '/skapa/katalogen', '/skapa/scenen']) assert.equal(local(kept), false, kept);
+    process.env.VERCEL = '1';
+    const web = matcher(await config.redirects());
+    for (const old of ['/skapa/scen', '/skapa/scen?export=1&scene=x', '/skapa/katalog']) assert.ok(web(old), old);
+    for (const kept of ['/skapa', '/skapa/snabb', '/skapa/api/media/a.webp']) assert.equal(web(kept), false, kept);
+  } finally { if (before === undefined) delete process.env.VERCEL; else process.env.VERCEL = before; }
+});
+
+test('/scen laddar renderaren (ExportView, three.js) bara i exportgrenen', () => {
+  const page = readFileSync(new URL('../app/scen/page.tsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(page, /^import[^\n]*scene\/(?:ExportView|StudioScene|Room3D|PhotoBackground)/m, 'ingen statisk import av renderaren');
+  assert.match(page, /await import\('\.\.\/\.\.\/scene\/ExportView'\)/);
 });
 
 test('skapaUrl prefixar bara studions egna absoluta sökvägar', () => {
@@ -67,12 +103,12 @@ function sources(directory, out = []) {
 test("ingen källfil har '/api/ eller en studiolänk utan skapaUrl", () => {
   // lib/base-path.mjs är själva hjälparen och beskriver vägarna i sina kommentarer.
   const files = sources(app).filter(file => relative(app, file).split(/[\\/]/).join('/') !== 'lib/base-path.mjs');
-  assert.ok(files.length > 40, `${files.length} källfiler`);
+  assert.ok(files.length > 30, `${files.length} källfiler`);
   const offenders = [];
   for (const file of files) {
     const text = readFileSync(file, 'utf8');
-    // En sträng som börjar med /api/ eller /generera/anvand ska vara argumentet till skapaUrl(.
-    for (const match of text.matchAll(/(['"`])\/(?:api\/|generera\/anvand)/g)) {
+    // En sträng som börjar med /api/ ska vara argumentet till skapaUrl(.
+    for (const match of text.matchAll(/(['"`])\/api\//g)) {
       if (!text.slice(Math.max(0, match.index - 9), match.index).endsWith('skapaUrl(')) offenders.push(`${relative(app, file)}: ${text.slice(match.index, match.index + 40)}`);
     }
     // Absoluta länkar i JSX (<a href="/scen">) prefixas inte av Next.

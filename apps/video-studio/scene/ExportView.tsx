@@ -2,9 +2,8 @@
 // /scen?export=1&scene=<id>: bara scenen, i exportens mått, utan UI-krom. Fast klocka.
 // window.__videoStudio = { setTime(ms): Promise<void>, durationMs, ready: Promise<void> }.
 // setTime löser först när alla lager (bilder, 3D-rummet, bakgrundsloopens och dealerns seekade,
-// ritade bildrutor) visar exakt den tiden. Den lokala exporten skärmdumpar vyn i exportens mått;
-// webbläsarens export (app/export/web-export-panel.tsx) visar samma vy förminskad på sidan
-// (frameStyle, displayScale) och fångar fliken.
+// ritade bildrutor) visar exakt den tiden. Den lokala exporten (lib/export/render.mjs) skärmdumpar vyn i
+// exportens mått; frameStyle och displayScale låter vyn visas förminskad med samma pixeltäthet.
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { flushSync } from 'react-dom';
 import type { MediaIndex, SceneDoc } from '../lib/coordinates/types.mjs';
