@@ -127,7 +127,7 @@ export function roomGradeFromPixels(data){
 // tone is read on her keyed frame, green left out. toneGain() turns the two into her gain: her light toward NEUTRAL times
 // the scene's (a studio-lit dealer stands out from the room about that much), LIGHT_PULL of the way in log, her warmth
 // WARMTH_PULL of the gap, and never past TONE_LIMITS (light ±15 %, warmth ±10 %), whatever the pictures are.
-export const TONE_LIMITS=Object.freeze({light:.15,warmth:.1});
+export const TONE_LIMITS=Object.freeze({light:.15,warmth:.1}),DEALER_TONE_STEP=.1;
 export const TONE=Object.freeze({neutral:2.2,lightPull:.4,warmthPull:.5});
 export const SCENE_REGION=Object.freeze({x:[.2,.8],y:[.15,.85]}),TABLE_REGION=Object.freeze({x:[.2,.8],y:[0,1/3]});
 const luma=([r,g,b])=>.2126*r+.7152*g+.0722*b;
@@ -172,7 +172,7 @@ export function toneGain(scene,dealer,{neutral=TONE.neutral,lightPull=TONE.light
 // in it takes up to `spill` of the colour behind it (edgeSpill: the background's for her body, the table's for her arms)
 // instead of a skin-pink or grey rim. Inner pixels (alpha 1, no green) keep their colour. The defaults hold for every
 // green-screen dealer; key.edge {erode,soft,spill} overrides them for one dealer when her compositing carries it.
-export const EDGE=Object.freeze({erode:1,soft:1.5,spill:.6});
+export const EDGE=Object.freeze({erode:1,soft:2,spill:.6});
 const EDGE_BOUNDS=Object.freeze({erode:[0,3],soft:[.5,4],spill:[0,1]});
 export function edgeSettings(key){
   const own=key?.edge&&typeof key.edge==='object'?key.edge:{};
@@ -397,8 +397,8 @@ precision mediump float;
   }
   // Kevin picked the skin from the rest image; this flow has only the keyed frame itself, so the
   // eyedropper reads a quarter-size copy of it at most once a second and keeps the last good pick.
-  // The same copy gives her own tone (dealerToneFromPixels): the first reading holds at once, later ones move it a third
-  // of the way, so one clip's arm over the table never makes her flicker lighter or darker.
+  // The same copy gives her own tone (dealerToneFromPixels): the first reading holds at once, later ones move it a tenth
+  // of the way (DEALER_TONE_STEP), so a clip with her arms elsewhere never makes her visibly lighter or darker.
   skinTone(source,width,height,key=null){
     const now=Date.now();if(this.skin&&now-this.skinAt<1000)return this.skin;
     this.skinAt=now;
@@ -411,7 +411,7 @@ precision mediump float;
       const data=context.getImageData(0,0,w,h).data;
       this.skin=pickSkin(data,this.skin??DEFAULT_SKIN);
       const own=dealerToneFromPixels(data,w,h,key??{}),held=this.dealerTone;
-      if(own)this.dealerTone=held?{light:held.light+(own.light-held.light)/3,warmth:held.warmth+(own.warmth-held.warmth)/3}:{light:own.light,warmth:own.warmth};
+      if(own)this.dealerTone=held?{light:held.light+(own.light-held.light)*DEALER_TONE_STEP,warmth:held.warmth+(own.warmth-held.warmth)*DEALER_TONE_STEP}:{light:own.light,warmth:own.warmth};
     }catch{this.skin??=[...DEFAULT_SKIN];}
     return this.skin;
   }

@@ -15,7 +15,7 @@ import {zoomComposition} from '../../../apps/admin/lib/composition-zoom.mjs';
 import {keyAlpha} from '../../../packages/presentation/contracts/clip-fit-measure.mjs';
 import {keyGreenPixels} from '../../../packages/presentation/contracts/dealer-framing.mjs';
 import {lobbyFilterGraph} from '../../../packages/presentation/server/lobby-media-derivation.mjs';
-import {Compositor,renderScale,pickSkin,DEFAULT_SKIN,contourOnDealer,contourRow,contactShadowOutline,splitBodyAlpha,MAX_CONTOUR_POINTS,SHADOW_CANVAS,roomGradeFromPixels,feltReference,toneColour,toneOf,sceneToneFromPixels,dealerToneFromPixels,toneGain,EDGE,EDGE_TAPS,edgeSettings,edgeAlpha,edgeMatte,edgeSpill,solidMatte,propQuad,propQuadCoverage,PROP_QUAD_GROW,PROP_QUAD_SOFT,belowRail} from '../../../packages/presentation/compositor/compositor.js';
+import {Compositor,renderScale,pickSkin,DEFAULT_SKIN,contourOnDealer,contourRow,contactShadowOutline,splitBodyAlpha,MAX_CONTOUR_POINTS,SHADOW_CANVAS,roomGradeFromPixels,feltReference,toneColour,toneOf,sceneToneFromPixels,dealerToneFromPixels,toneGain,DEALER_TONE_STEP,EDGE,EDGE_TAPS,edgeSettings,edgeAlpha,edgeMatte,edgeSpill,solidMatte,propQuad,propQuadCoverage,PROP_QUAD_GROW,PROP_QUAD_SOFT,belowRail} from '../../../packages/presentation/compositor/compositor.js';
 import {SCENE_STANDARD} from '../../../packages/presentation/contracts/scene-standard.mjs';
 import {TABLE_STANDARD} from '../../../packages/presentation/contracts/table-standard.mjs';
 import {DETAIL_KINDS,detailsInDrawOrder} from '../../../packages/presentation/contracts/scene-details.mjs';
@@ -1240,6 +1240,15 @@ test('scenton: her gain leans toward the scene and never passes light ±15 % or 
   assert.ok(Math.abs(lum(toneGain({light:1,warmth:0},{light:.1,warmth:0}))-1.15)<1e-9,'a white room: lighter by the ceiling, no more');
 });
 
+test('scenton: her own tone holds from the first reading and moves a tenth of the way per reading after it',()=>withGlCompositor(f=>{
+  const actor={src:'frame-1',width:1920,height:1080},key={enabled:true,threshold:.23,softness:.15,despill:0};
+  f.sample(pixels(480*270,[200,150,120]));f.compositor.draw(actor,[0,0,1,1],{key});
+  const first=f.compositor.dealerTone;assert.ok(Math.abs(first.light-(.2126*200+.7152*150+.0722*120)/255)<1e-9,'the first reading at once');
+  f.sample(pixels(480*270,[100,75,60]));f.compositor.skinAt=-Infinity;f.compositor.draw(actor,[0,0,1,1],{key});
+  assert.ok(Math.abs(f.compositor.dealerTone.light-(first.light+(first.light/2-first.light)*DEALER_TONE_STEP))<1e-9,'then a tenth of the way');
+  f.sample(pixels(480*270,[20,200,40]));f.compositor.skinAt=-Infinity;const held=f.compositor.dealerTone;f.compositor.draw(actor,[0,0,1,1],{key});
+  assert.equal(f.compositor.dealerTone,held,'a frame of only screen reads nothing and keeps her tone');
+}));
 // Kantbehandling (Jakob 7 Nov 2026): the edge's alpha comes down, inner pixels stay as they are.
 test('kantbehandling: erosion and a soft edge at the matte\'s border, the inside untouched, settings per dealer',()=>{
   assert.deepEqual(edgeSettings({}),{...EDGE});assert.deepEqual(edgeSettings(null),{...EDGE});
@@ -1247,14 +1256,14 @@ test('kantbehandling: erosion and a soft edge at the matte\'s border, the inside
   assert.deepEqual(edgeSettings({edge:{erode:9,soft:'2',spill:-1}}),{...EDGE},'out of bounds or not numbers: the defaults');
   assert.ok(Math.abs(EDGE_TAPS.reduce((t,[,,w])=>t+w,0)-1)<1e-12,'the taps sum to one');
   assert.equal(edgeAlpha(1),1,'inside her the matte stays whole');assert.equal(edgeAlpha(0),0);
-  assert.ok(edgeAlpha(.5)<.5&&edgeAlpha(.5)>0,'the border pixel comes down');assert.equal(edgeAlpha(.3),0,'the outermost goes');
-  assert.equal(edgeAlpha(.5,{erode:0,soft:1.5}),.5,'no erosion: the blur alone');
+  assert.ok(edgeAlpha(.5)<.5&&edgeAlpha(.5)>0,'the border pixel comes down');assert.equal(edgeAlpha(.2),0,'the outermost goes');
+  assert.equal(edgeAlpha(.5,{erode:0,soft:2}),.5,'no erosion: the blur alone');
   // A hard vertical edge, green left of column 10, beige right of it, in the CPU copy (one source px per pixel).
   const key={threshold:.23,softness:.15},beige=[200,180,150],green=[30,190,60];
   const frame=image(20,5,x=>x<10?green:beige),{alpha,near}=edgeMatte(frame.data,20,key,EDGE,1,1);
   const row=[...alpha.slice(40,60)];
   assert.ok(row.slice(0,8).every(v=>v===0),'the screen stays out');assert.ok(row.slice(13).every(v=>v===1),'inner pixels whole');
-  assert.ok(row[10]<1&&row[10]>0,'the first pixel of her is soft');assert.ok(row[9]===0,'the pixel beside her is eroded away');
+  assert.ok(row[10]<1&&row[10]>0,'the first pixel of her is soft');assert.ok(row[9]<.25,`the pixel beside her is mostly eroded away: ${row[9]}`);assert.ok(row[8]===0,'two pixels out: gone');
   for(let x=1;x<20;x++)assert.ok(row[x]>=row[x-1],'one ramp, no ring');
   assert.equal(near[40+19],0,'far from the screen: not near');assert.equal(near[40+10],1,'beside the screen: near');
   // The despill: an edge pixel with green leans toward the colour behind; an inner pixel or one without green keeps its colour.
