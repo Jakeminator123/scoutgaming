@@ -317,9 +317,9 @@ function v2Fixture({ids=['owned123'],...options}={}) {
   let time=100000;const calls=[],events=[];
   const state=Object.fromEntries(ids.map(id=>[id,{endpoint:{...structuredClone(v2Endpoint),id},
     list:{endpointVersion:4,summary:{idle:0,initializing:0,running:0,throttled:0,total:0,unhealthy:0},workers:[]}}]));
-  const fixture={time:()=>time,advance:ms=>{time+=ms;},calls,healthCalls:[],events,state,respond:null,health:null};
+  const fixture={time:()=>time,advance:ms=>{time+=ms;},calls,healthCalls:[],events,state,respond:null,health:null,tickPerCall:0};
   const fetchImpl=async(url,options)=>{
-    (management(url)?calls:fixture.healthCalls).push({url,at:time});assert.equal(options.method,'GET');assert.equal(options.redirect,'error');
+    time+=fixture.tickPerCall;(management(url)?calls:fixture.healthCalls).push({url,at:time});assert.equal(options.method,'GET');assert.equal(options.redirect,'error');
     assert.equal(options.headers.authorization,'Bearer test-credential');
     if(fixture.respond&&management(url)){const response=await fixture.respond(url);if(response)return response;}
     const match=/^https:\/\/api\.runpod\.io\/v2\/serverless\/([a-z0-9]+)(\/workers)?$/.exec(url);
@@ -556,7 +556,7 @@ test('the ceiling refuses reads without sending them, and demand reads never use
   f.advance(5001);assert.ok(await observer.observe());assert.equal(f.managementCalls().length,3);
   f.advance(5001);await assert.rejects(observer.observe({priority:'demand'}),error=>error.code==='drift_busy');
   f.advance(5001);assert.ok(await observer.observe());assert.equal(f.managementCalls().length,4);
-  f.advance(5001);await assert.rejects(observer.observe(),error=>error.code==='drift_busy','total ceiling reached');
+  f.advance(5001);await assert.rejects(observer.observe(),error=>error.code==='drift_busy','the schedule share (2) is used up');
   f.advance(60000);assert.ok(await observer.observe({priority:'demand'}));
   // Two endpoints share the key's ceiling and receipts stay per endpoint.
   const g=v2Fixture({ids:['owneda1','ownedb2']});
@@ -566,7 +566,7 @@ test('the ceiling refuses reads without sending them, and demand reads never use
 
 test('three profiles for two minutes of observations and spoken replies stay within the read budget',async()=>{
   const ids=['dealera1','dealerb2','dealerc3'],f=v2Fixture({ids});
-  const intervalMs=movingDriftObservationIntervalMs({profiles:ids.length,readsPerObservation:f.controlPlane.readsPerObservation,api:'v2'});
+  const intervalMs=movingDriftObservationIntervalMs();
   assert.equal(intervalMs,10000);
   const lanes=ids.map((endpointId,index)=>{const provider=f.client(endpointId);
     return {endpointId,provider,observer:createMovingDriftObserver({profile:{id:`p${index}`,endpointId},provider,now:f.time})};});
@@ -731,8 +731,37 @@ test('a receipt older than the health answer is read anew once when the cross-ch
   g.health=()=>veraHealth({running:1},{inProgress:1});
   await assert.rejects(createMovingDriftObserver({profile,provider:stuck,now:g.time}).observe(),error=>error.code==='drift_observation_unverified');
   assert.equal(g.managementCalls().length,3);
-  // A receipt read with (not before) the health answer is not re-read.
-  const h=setup();h.health=()=>veraHealth({running:1},{inProgress:1});
+  // A receipt read by this observation is not re-read, even though the clock
+  // moves on and the health answer arrives after it.
+  const h=setup();h.tickPerCall=100;h.health=()=>veraHealth({running:1},{inProgress:1});
   await assert.rejects(createMovingDriftObserver({profile,provider:h.client(endpointId),now:h.time}).observe(),error=>error.code==='drift_observation_unverified');
   assert.equal(h.managementCalls().length,2);
+});
+
+test('re-reads and quick retries use only the schedule share; a refused re-read is a contradiction, not busy',async()=>{
+  const endpointId='1pt07624s5iqfg',profile={id:'vera',endpointId};
+  // Schedule share 2 of 6: two scheduled reads, then scheduled reads are refused while demand still reads.
+  const f=v2Fixture({ids:[endpointId],budgetPerMinute:6,observationBudgetPerMinute:2});
+  f.state[endpointId].list={endpointVersion:1,workers:[veraWorker('0rridyauv8m9y6','IDLE')]};f.health=()=>veraHealth({idle:1,ready:1});
+  const client=f.client(endpointId),observer=createMovingDriftObserver({profile,provider:client,now:f.time});
+  assert.ok(await observer.observe());assert.equal(f.managementCalls().length,2,'workers + configuration, scheduled');
+  f.advance(5001);await assert.rejects(observer.observe(),error=>error.code==='drift_busy');
+  assert.equal(f.managementCalls().length,2);
+  for(let i=0;i<4;i++)await client.release({maxAgeMs:0});
+  assert.equal(f.managementCalls().length,6,'demand keeps its own share while the schedule is refused');
+  // A contradiction whose re-read the schedule share refuses fails as unverified, never as busy.
+  const g=v2Fixture({ids:[endpointId],budgetPerMinute:6,observationBudgetPerMinute:2});
+  g.state[endpointId].list={endpointVersion:1,workers:[veraWorker('0rridyauv8m9y6','IDLE')]};g.health=()=>veraHealth({idle:1,ready:1});
+  const shared=g.client(endpointId);
+  // The first observation's two reads use the whole schedule share.
+  assert.ok(await createMovingDriftObserver({profile,provider:shared,now:g.time}).observe());assert.equal(g.managementCalls().length,2);
+  g.advance(3000);g.health=()=>veraHealth({running:1},{inProgress:1});
+  await assert.rejects(createMovingDriftObserver({profile,provider:shared,now:g.time}).observe(),
+    error=>error.code==='drift_observation_unverified');
+  assert.equal(g.managementCalls().length,2,'the refused re-read sent nothing');
+  // A provider rate-limit block is busy (nothing was read), not a contradiction.
+  const h=v2Fixture({ids:[endpointId]});h.respond=()=>new Response(null,{status:429,headers:{'retry-after':'30'}});
+  const blocked=createMovingDriftObserver({profile,provider:h.client(endpointId),now:h.time});
+  await assert.rejects(blocked.observe(),error=>error.code==='drift_busy');
+  h.respond=null;h.advance(1000);await assert.rejects(blocked.observe(),error=>error.code==='drift_busy');
 });

@@ -93,17 +93,22 @@ export function createMovingDriftObserver({profile,provider,now=Date.now}={}) {
         Promise.resolve().then(()=>provider.workerState()).then(value=>{healthAtMs=now();return value;})]);
       try {return evaluate(receipt,health,startedAt);}
       catch(error) {
-        // A receipt read before the health answer can predate a status change
-        // (seen live 7 November 2026 07:17:02: an IDLE receipt beside health
-        // running=1, inProgress=1 as a job started). Read the receipt anew once,
-        // within the budget, and cross-check it against the same health read.
-        if(error?.rateBudget===true||!(counter(receipt?.observedAtMs)&&counter(healthAtMs)&&receipt.observedAtMs<healthAtMs)) throw error;
-        return evaluate(await provider.release({maxAgeMs:0,priority}),health,startedAt);
+        // A shared receipt read before this observation started can predate a
+        // status change (seen live 7 November 2026 07:17:02: an IDLE receipt
+        // beside health running=1, inProgress=1 as a job started). Read it anew
+        // once, from the same budget share, and cross-check against the same
+        // health read. A receipt read by this observation is never re-read.
+        if(!(counter(receipt?.observedAtMs)&&receipt.observedAtMs<startedAt&&counter(healthAtMs))) throw error;
+        let fresher;
+        // A refused re-read leaves a verified contradiction, not a busy read.
+        try {fresher=await provider.release({maxAgeMs:0,priority});}
+        catch(reread) {throw reread?.rateBudget===true||reread?.rateLimited===true?driftError('drift_observation_unverified',503):reread;}
+        return evaluate(fresher,health,startedAt);
       }
     } catch(error) {
-      // Our own read ceiling refused the read before any request: busy, not a
-      // provider contradiction, and no evidence was read that could be wrong.
-      if(error?.rateBudget===true) throw driftError('drift_busy',503);
+      // Our own read ceiling or a provider rate-limit block refused the read
+      // before any evidence: busy, not a provider contradiction.
+      if(error?.rateBudget===true||error?.rateLimited===true) throw driftError('drift_busy',503);
       // Never turn provider errors, partial reads or contradictory receipts into
       // an empty fleet. No provider diagnostics/credentials enter the public error.
       throw driftError('drift_observation_unverified',503);

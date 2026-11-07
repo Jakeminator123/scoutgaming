@@ -8,13 +8,15 @@ import {driftReadDurationClass} from '../../moving-drift-diagnostics.mjs';
 import {validateStudioScope} from '../../../../packages/studio-registry/server/document-contract.mjs';
 import {driftError,movingDriftDealerProfile,MOVING_DRIFT_OBSERVATION_MAX_AGE_MS as MAX_AGE} from '../../../../packages/presentation/contracts/moving-drift/moving-drift.mjs';
 
-/** Admission requires an observation at most 15 s old. The interval stays
- * 5 s inside that, so one missed round followed by a quick retry never leaves
- * admission without an observation on its own. */
+/** Admission requires an observation at most 15 s old. Rounds start 10 s
+ * apart, measured from the start of the previous round, so a read shorter than
+ * 5 s never lets the last observation age past 15 s before the next one. */
 export const MOVING_DRIFT_MAX_INTERVAL_MS=MAX_AGE-5000;
-/** After a failed scheduled observation the next try comes this soon, at most
- * MOVING_DRIFT_QUICK_RETRIES times in a row (reset by a success); a read refused
- * by our own budget waits the full interval instead. */
+/** When the provider observation itself failed (drift_observation_unverified
+ * in the provider_observation phase) the next try comes this soon, at most
+ * MOVING_DRIFT_QUICK_RETRIES times in a row (reset by a success). Anything else
+ * (configuration, profile, budget or rate-limit refusal, controller errors)
+ * waits for the next round. Quick retries use the schedule's budget share. */
 export const MOVING_DRIFT_RETRY_MS=3000;
 export const MOVING_DRIFT_QUICK_RETRIES=2;
 /** Observation interval: every profile observes every 10 s. The API's
@@ -39,7 +41,7 @@ export function createMovingDriftExecutor({controller,profile,observer,sessions,
     ||typeof cancelActive!=='function'||typeof readOpenSessions!=='function'
     ||typeof profile?.id!=='string'||typeof holderId!=='string'||typeof now!=='function'||typeof onReadback!=='function'
     ||!Number.isSafeInteger(intervalMs)||intervalMs<1000||intervalMs>MOVING_DRIFT_MAX_INTERVAL_MS) throw driftError('drift_invalid_configuration',422);
-  let pending=null,timer=null,stopped=false;
+  let pending=null,timer=null,stopped=false,failedPhase=null;
   const readClock=()=>{try {return now();} catch {return NaN;}};
   const readbackEvent=(phase,result,startedAt)=>{
     const finishedAt=readClock(),elapsed=typeof startedAt==='number'&&typeof finishedAt==='number'?finishedAt-startedAt:NaN;
@@ -85,7 +87,7 @@ export function createMovingDriftExecutor({controller,profile,observer,sessions,
       report(readbackEvent(phase,'success',startedAt));
       return status;
     })().catch(async error=>{
-      const event=readbackEvent(phase,'failure',startedAt);
+      const event=readbackEvent(phase,'failure',startedAt);failedPhase=phase;
       // A read refused by our own budget read nothing: earlier evidence simply
       // ages out instead of being invalidated (that would revoke admissions).
       const refused=phase==='provider_observation'&&error?.code==='drift_busy';
@@ -98,13 +100,19 @@ export function createMovingDriftExecutor({controller,profile,observer,sessions,
   let quickRetries=0;
   const loop=async()=>{
     let quick=false;
+    const roundStartedAt=readClock();
     try {await tick();quickRetries=0;}
     catch(error) {
       try {onError(error);} catch {}
-      quick=error?.code!=='drift_busy'&&quickRetries<MOVING_DRIFT_QUICK_RETRIES;
+      quick=failedPhase==='provider_observation'&&error?.code==='drift_observation_unverified'&&quickRetries<MOVING_DRIFT_QUICK_RETRIES;
       if(quick) quickRetries++;
     }
-    if(!stopped) {timer=setTimeout(loop,quick?Math.min(intervalMs,MOVING_DRIFT_RETRY_MS):intervalMs);timer.unref?.();}
+    if(stopped) return;
+    // The next round is armed from this round's start, not its end.
+    const elapsed=readClock()-roundStartedAt;
+    const delay=quick?Math.min(intervalMs,MOVING_DRIFT_RETRY_MS)
+      :Math.max(0,intervalMs-(Number.isFinite(elapsed)&&elapsed>0?elapsed:0));
+    timer=setTimeout(loop,delay);timer.unref?.();
   };
   return Object.freeze({
     tick,

@@ -353,6 +353,8 @@ test('failure telemetry is captured before cleanup but emitted only after the in
 test('observation interval is at most 15 s minus 5 s and the observation share covers eight v2 profiles',async()=>{
   const {movingDriftObservationIntervalMs:interval,MOVING_DRIFT_MAX_INTERVAL_MS}=await import('../../../services/game/speech/moving/moving-drift-executor.mjs');
   const {MOVING_RUNPOD_OBSERVATION_BUDGET_PER_MINUTE:share,MOVING_RUNPOD_READS_PER_OBSERVATION:reads}=await import('../../../services/game/speech/moving/moving-speech-runpod.mjs');
+  // One v2 GET per observation (configuration is version-bound), two for v1.
+  assert.deepEqual(reads,{v2:1,v1:2});
   assert.equal(MOVING_DRIFT_MAX_INTERVAL_MS,10000,'15 s admission freshness minus 5 s');
   assert.equal(interval(),10000);
   assert.ok(8*reads.v2*60000/interval()<=share.v2,'eight v2 profiles every 10 s fit the 48 a minute share');
@@ -371,7 +373,7 @@ test('an admission refreshes stale evidence at most once per profile and 15 s wi
     return {observedAtMs:time,workers:[],busyJobs:0,queuedJobs:0,workersMin:0,workersMax:1};}};
   const runtime=await createMovingDriftRuntime({pool:{},scope:{environment:'isolated-drift',workspaceId:'qa'},now:()=>time,
     configuration:{profiles:[profile]},dealerId:'dragan',endpointId:profile.endpointId,releaseDigest:profile.releaseDigest,bankHash:profile.bankHash,
-    provider:{release(){},workerState(){},readsPerObservation:1,controlApi:'v2'},journalFactory:async()=>({listMovingSessions:async()=>[]}),
+    provider:{release(){},workerState(){}},journalFactory:async()=>({listMovingSessions:async()=>[]}),
     sessionFactory:args=>{sessionOptions=args;return {async reconcile(){return {recovered:[],unresolved:[]};}};},
     observerFactory:()=>observer,storeFactory:()=>store});
   const pin=()=>sessionOptions.driftControl.pin({endpointId:profile.endpointId});
@@ -415,4 +417,28 @@ test('a failed scheduled observation is retried within 3 s at most twice, then w
   outcome='busy';await advance(3000);assert.equal(reads,8);
   await advance(3000);assert.equal(reads,8,'a budget refusal waits the full interval');await advance(7000);assert.equal(reads,9);
   await f.executor.close();
+});
+
+test('quick retries follow only a failed provider observation, and rounds are armed from their start',async t=>{
+  const {driftError}=await import('../../../packages/presentation/contracts/moving-drift/moving-drift.mjs');
+  t.mock.timers.enable({apis:['setTimeout']});
+  const settle=async()=>{for(let i=0;i<20;i++)await new Promise(resolve=>setImmediate(resolve));};
+  // A failure after the observation (session read) waits the full round.
+  let reads=0,sessionsFail=true;
+  const ok={async observe(){reads++;return {observedAtMs:1800000000000,workers:[],busyJobs:0,queuedJobs:0,workersMin:0,workersMax:1};}};
+  const later=fixture({observer:ok,intervalMs:10000,readOpenSessions:async()=>{if(sessionsFail)throw driftError('drift_invalid_observation',422);return [];}});
+  later.executor.start();t.mock.timers.tick(0);await settle();assert.equal(reads,1);
+  t.mock.timers.tick(3000);await settle();assert.equal(reads,1,'no quick retry after a session-read failure');
+  t.mock.timers.tick(7000);await settle();assert.equal(reads,2);
+  sessionsFail=false;await later.executor.close();
+  // A 4 s read: the next round starts 10 s after this one started, i.e. 6 s after it ended.
+  let slowReads=0;const slow=fixture({intervalMs:10000});
+  const slowObserver={async observe(){slowReads++;slow.advance(4000);return {observedAtMs:1800000000000+(slowReads-1)*10000,
+    workers:[],busyJobs:0,queuedJobs:0,workersMin:0,workersMax:1};}};
+  const timed=createMovingDriftExecutor({controller:slow.controller,profile,observer:slowObserver,sessions:slow.sessions,holderId:'server-a',
+    cancelActive:async()=>{},readOpenSessions:async()=>[],now:()=>1800000000000+slowReads*4000,intervalMs:10000});
+  timed.start();t.mock.timers.tick(0);await settle();assert.equal(slowReads,1);
+  t.mock.timers.tick(5999);await settle();assert.equal(slowReads,1);
+  t.mock.timers.tick(1);await settle();assert.equal(slowReads,2,'armed from the round start');
+  await timed.close();
 });
