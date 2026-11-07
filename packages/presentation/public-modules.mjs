@@ -30,7 +30,6 @@ export const presentationPublicModules = Object.freeze([
   {source: 'packages/presentation/runtime/background-playback.mjs', paths: ['/background-playback.mjs', '/packages/presentation/runtime/background-playback.mjs']},
   {source:'packages/presentation/runtime/background-experience-clock.mjs',paths:['/packages/presentation/runtime/background-experience-clock.mjs']},
   {source:'packages/presentation/runtime/background-experience.mjs',paths:['/packages/presentation/runtime/background-experience.mjs']},
-  {source:'packages/presentation/runtime/background-experience-controls.mjs',paths:['/packages/presentation/runtime/background-experience-controls.mjs']},
   {source:'packages/presentation/runtime/background-pan.mjs',paths:['/packages/presentation/runtime/background-pan.mjs']},
   {source:'packages/presentation/runtime/background-zones.mjs',paths:['/packages/presentation/runtime/background-zones.mjs']},
   {source: 'packages/presentation/contracts/speech-reply-library.mjs', paths: ['/speech-reply-library.mjs', '/packages/presentation/contracts/speech-reply-library.mjs']},

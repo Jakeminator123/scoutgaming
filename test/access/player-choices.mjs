@@ -4,8 +4,8 @@ import {mountDealerPicker,populateRehearsalDealers} from '../../services/game/pu
 import {mountPlayerReturn} from '../../services/game/public/player-entry-controls.mjs';
 import {availableMaterialSelection} from '../../packages/presentation/contracts/material-availability.mjs';
 import {
-  applyTableColor, choicesStorageKey, lobbyChoiceText, mountPlayerChoices, parseStoredChoices,
-  readChoices, resolvePlayerSelection, writeChoices,
+  applyTableColor, appearanceOptions, choicesStorageKey, lobbyChoiceText, mountAppearanceChoices, mountPlayerChoices, parseStoredChoices,
+  readChoices, resolvePlayerSelection, sharedAppearanceStored, writeChoices,
 } from '../../packages/presentation/runtime/player-choices.mjs';
 
 const colors = ['#112233', '#aabbcc'];
@@ -37,6 +37,8 @@ function element() {
     style: { props: {}, setProperty(name, value) { this.props[name] = value; } },
     attributes: {},
     setAttribute(name, value) { this.attributes[name] = value; },
+    getAttribute(name) { return this.attributes[name] ?? null; },
+    remove() { this.removed = true; },
     append(...nodes) { this.children.push(...nodes); },
     querySelectorAll(selector) {
       return this.children.filter(child => selector === '.swatch' ? child.className === 'swatch' : child.tag === 'button');
@@ -50,6 +52,7 @@ function dom() {
     anchor,
     documentElement: element(),
     querySelector(selector) { return selector === '#hud-bottom' ? anchor : null; },
+    getElementById(id) { return id === 'hud-bottom' ? anchor : null; },
     createElement(tag) { const node = element(); node.tag = tag; return node; },
   };
 }
@@ -270,4 +273,57 @@ test('a table clip in tablePlayback is never a player table; a stored or company
   const {tablePlayback:_policy,...plain}=composition;
   assert.deepEqual(tables(plain),['table-one','table-two','table-clip'],'without tablePlayback every granted table is offered as before');
   assert.equal(resolvePlayerSelection({choices:imageChoices,currentDealer:'astrid',composition:plain,stored:{tableAsset:'table-clip'}}).tableValue,'table-clip');
+});
+
+const ids = ['10000000-0000-4000-8000-0000000000a1', '10000000-0000-4000-8000-0000000000a2', '10000000-0000-4000-8000-0000000000b1', '10000000-0000-4000-8000-0000000000b2', '10000000-0000-4000-8000-0000000000c1'];
+const appearance = {
+  schemaVersion: 1,
+  background: { enabled: true, mode: 'image', allowed: [ids[0], ids[1], ids[4]], default: ids[0] },
+  table: { enabled: true, allowed: [ids[2], ids[3]], default: ids[2] },
+  dealer: { enabled: true, compatibility: 'per-clip' },
+  backgroundPlayback: { schemaVersion: 1, rules: [{ assetId: ids[4] }] },
+  settings: { blackjackTables: [{ tableId: ids[2] }, { tableId: ids[3] }] },
+  assets: [{ id: ids[0], role: 'background', label: 'Salong' }, { id: ids[1], role: 'background', label: 'Terrass' },
+    { id: ids[2], role: 'table', label: 'Bord A' }, { id: ids[3], role: 'table', label: 'Bord B' }, { id: ids[4], role: 'background', label: 'Rörelse' }],
+};
+
+test('Utseende lists the published backgrounds and tables, never a living clip or a table without its own places', () => {
+  assert.deepEqual(appearanceOptions(appearance), { backgrounds: [{ id: ids[0], label: 'Salong' }, { id: ids[1], label: 'Terrass' }],
+    tables: [{ id: ids[2], label: 'Bord A' }, { id: ids[3], label: 'Bord B' }] });
+  const unmeasured = structuredClone(appearance); unmeasured.settings.blackjackTables = [{ tableId: ids[2] }];
+  assert.deepEqual(appearanceOptions(unmeasured).tables.map(row => row.id), [ids[2]], 'a table without a measured row has no card or box places');
+  assert.deepEqual(appearanceOptions({ ...appearance, background: { ...appearance.background, mode: 'baked' } }).backgrounds, [], 'a baked background is part of the film');
+  assert.deepEqual(appearanceOptions(null), { backgrounds: [], tables: [] });
+});
+
+test("a shared table reads only the player's own background and table, and the choice wins over the company", () => {
+  assert.deepEqual(sharedAppearanceStored({ dealer: 'mei', tableColor: '#112233', background: ids[1], tableAsset: ids[3] }), { background: ids[1], tableAsset: ids[3] });
+  const choices = { dealers: [], dealerDefault: null, tableColors: [], tableDefault: null, background: { ...appearance.background } };
+  const chosen = resolvePlayerSelection({ choices, composition: appearance, branding: { background: ids[0] }, stored: sharedAppearanceStored({ background: ids[1], tableAsset: ids[3] }) });
+  assert.equal(chosen.backgroundValue, ids[1]); assert.equal(chosen.tableValue, ids[3]);
+});
+
+test('Utseende has Bakgrund and Bord with pressed state, and calls back once per new choice', () => {
+  const document = dom(), picked = [];
+  const remove = mountAppearanceChoices(document, { options: appearanceOptions(appearance), background: ids[0], table: ids[2],
+    onBackground: id => picked.push(['background', id]), onTable: id => picked.push(['table', id]) });
+  const panel = document.anchor.panel;
+  assert.equal(panel.className, 'appearance-controls'); assert.equal(panel.children[0].textContent, 'Utseende');
+  const [, backgroundRow, tableRow] = panel.children;
+  assert.deepEqual([backgroundRow.attributes['aria-label'], tableRow.attributes['aria-label']], ['Bakgrund', 'Bord']);
+  const buttons = row => row.children.filter(child => child.tag === 'button');
+  assert.deepEqual(buttons(backgroundRow).map(button => [button.textContent, button.attributes['aria-pressed']]), [['Salong', 'true'], ['Terrass', 'false']]);
+  buttons(backgroundRow)[0].onclick();
+  buttons(backgroundRow)[1].onclick(); buttons(tableRow)[1].onclick();
+  assert.deepEqual(picked, [['background', ids[1]], ['table', ids[3]]]);
+  assert.equal(buttons(backgroundRow)[1].attributes['aria-pressed'], 'true');
+  remove(); assert.equal(panel.removed, true);
+});
+
+test('Utseende shows nothing when there is nothing to choose', () => {
+  const document = dom(), one = { backgrounds: [{ id: ids[0], label: 'Salong' }], tables: [{ id: ids[2], label: 'Bord A' }] };
+  mountAppearanceChoices(document, { options: one });
+  assert.equal(document.anchor.panel, undefined);
+  mountAppearanceChoices(document, { options: one, experience: { profile: { experience: { audio: [{}] } } } });
+  assert.deepEqual(document.anchor.panel.children.slice(1).map(row => row.children.map(button => button.textContent)), [['Bakgrundseffekter: på', 'Bakgrundsljud: av']]);
 });

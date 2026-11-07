@@ -1,18 +1,18 @@
 import { redirect } from 'next/navigation';
-import { CardGrid, ListCard, MaterialThumb } from '@/components/admin/admin-cards';
+import { CardGrid, ListCard, MaterialThumb, type CardVersion } from '@/components/admin/admin-cards';
 import { CHAIR_NOTE, materialFilter, movedPage, materialFilterHref, materialFilters, materialRows, materialUploadRole, motionText } from '@/components/admin/material-list.mjs';
 import { MaterialRemove, MaterialUpload } from '@/components/admin/material-tools';
-import { Badge, Btn, Empty, Note, Page, TechnicalDetails } from '@/components/portal/ui';
+import { Badge, Btn, Empty, Note, Page, TechnicalDetails, type Tone } from '@/components/portal/ui';
 import { MaterialReplace } from '@/components/admin/material-replace-tool';
 import { readAdminDealerStudios, readAdminSaved } from '@/lib/admin-pages';
 
 export const dynamic = 'force-dynamic';
 
-type MaterialRow = { key: string; name: string; dealer: string | null; measured: boolean; image: string | null; motion: number; role?: string; remove?: { id: string; pathname: string; sha256: string; size: number } };
+type MaterialRow = { key: string; name: string; dealer: string | null; measured: boolean; version: string; standard: { label: string; tone: string } | null; image: string | null; motion: number; role?: string; remove?: { id: string; pathname: string; sha256: string; size: number } };
 
 const MaterialCards = ({ rows, label, revision }: { rows: MaterialRow[]; label: string; revision: string }) => <CardGrid label={label}>{rows.map(row =>
   <ListCard key={row.key} title={row.name} lines={[row.dealer ? `Dealer: ${row.dealer}` : null, motionText(row.motion)]}
-    thumb={<MaterialThumb image={row.image} />} badge={row.measured ? <Badge tone="ok">Uppmätt</Badge> : undefined}
+    thumb={<MaterialThumb image={row.image} />} version={row.version as CardVersion} badge={row.standard ? <Badge tone={row.standard.tone as Tone}>{row.standard.label}</Badge> : undefined}
     foot={row.remove ? <>{row.role === 'background' || row.role === 'table' ? <MaterialReplace id={row.remove.id} name={row.name} role={row.role} /> : null}
       <MaterialRemove name={row.name} target={{ ...row.remove, expectedRevision: revision }} /></> : null} />)}</CardGrid>;
 

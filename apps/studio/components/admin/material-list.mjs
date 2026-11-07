@@ -1,4 +1,5 @@
 // Material i nya Admin: filtren och korten. Uppmätt material sparas per dealer, äldre ligger i biblioteket.
+import { backgroundFollowsStandard, tableFollowsStandard } from '../../../../packages/presentation/contracts/appearance-options.mjs';
 import { v3Materials } from '../../client/admin/lib/scenes/v3-environments.mjs';
 import { byName, displayName, isImage, layerAssetImage, studioPath } from './admin-list-view.mjs';
 import { ADMIN_BASE } from './admin-menu.mjs';
@@ -33,6 +34,17 @@ function measuredImage(row) {
 /** Materialets namn utan den tekniska märkningen sist i namnet, som "(V3, förlustfri WebP)". */
 export const materialName = label => displayName(String(label ?? '').replace(/\s*\([^)]*\)\s*$/, ''), 'Namnlöst material');
 
+/**
+ * Bordsstandarden för en bakgrund (bild i 1920 × 1080) eller ett bord (djupt brett, 2048 × 928); null för stol och detalj,
+ * som standarden inte mäter. Bara material som följer standarden kan spelaren välja i spelet (appearance-options.mjs).
+ */
+export function materialStandard(row) {
+  const check = { background: backgroundFollowsStandard, table: tableFollowsStandard }[row?.role];
+  if (!check) return null;
+  if (check(row)) return { label: 'Följer standarden', tone: 'ok' };
+  return { label: String(row.contentType ?? '').startsWith('image/') ? 'Avviker: storleken' : 'Avviker: video', tone: 'warn' };
+}
+
 /** Rörelseklippen hör till en bakgrund genom scenens rörelse (lane.backgroundExperience): bakgrundens id → klippens id. */
 function motionClips(lanes) {
   const byBackground = new Map();
@@ -53,10 +65,12 @@ export function materialRows({ filter, states, assets, lanes = [] }) {
   const motion = motionClips(lanes), attached = new Set([...motion.values()].flatMap(clips => [...clips]));
   const chosen = new Set(lanes.flatMap(lane => [lane.layers.background.default, ...lane.layers.background.allowed]));
   // remove är filens identitet som Ta bort skickar till serverns kontroll (client/admin/lib/deletion.mjs).
-  const card = row => ({ key: row.id, name: materialName(row.label), dealer: null, measured: false, image: isImage(row) ? layerAssetImage(row.id) : null, role: row.role,
+  // Biblioteket är V2 (Admins material), det uppmätta V3 (dealerns sida).
+  const card = row => ({ key: row.id, name: materialName(row.label), dealer: null, measured: false, version: 'v2', standard: materialStandard(row),
+    image: isImage(row) ? layerAssetImage(row.id) : null, role: row.role,
     motion: motion.get(row.id)?.size ?? 0, remove: { id: row.id, pathname: row.pathname, sha256: row.sha256, size: row.size } });
   const measured = v3Materials(states, filter.role).map(row => ({ key: `${row.dealerId}:${row.id}`, name: materialName(row.label), dealer: row.dealerLabel,
-    measured: true, image: measuredImage(row), motion: 0 })).sort(byName);
+    measured: true, version: 'v3', standard: materialStandard(row), image: measuredImage(row), motion: 0 })).sort(byName);
   const own = assets.filter(row => row.role === filter.role && !attached.has(row.id)), film = row => !isImage(row) && !chosen.has(row.id);
   return { rows: [...measured, ...own.filter(row => !film(row)).map(card).sort(byName)], loose: own.filter(film).map(card).sort(byName) };
 }
