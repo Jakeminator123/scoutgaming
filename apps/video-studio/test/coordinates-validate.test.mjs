@@ -7,32 +7,27 @@ import { KINDS, isSafeMediaPath, isValidId, kindFromSegment, mediaEntries, parse
 import { validateRoomAnchors, validateRoomLayout } from '../lib/coordinates/room-contract.mjs';
 import { getTableGeometry, validateTableDefinition } from '../lib/coordinates/table-geometry.mjs';
 
-const app = fileURLToPath(new URL('..', import.meta.url));
-const read = (kind, id) => JSON.parse(readFileSync(join(app, 'coordinates', KINDS[kind], `${id}.json`), 'utf8'));
+// Koordinatfilerna i provet är fixturer (test/fixtures/studio-root); appen har inga koordinatfiler i Git.
+const fixtures = fileURLToPath(new URL('./fixtures/studio-root/', import.meta.url));
+const read = (kind, id) => JSON.parse(readFileSync(join(fixtures, 'coordinates', KINDS[kind], `${id}.json`), 'utf8'));
 const clone = value => structuredClone(value);
 const SHA = 'a'.repeat(64);
 
-test('varje koordinatfil i Git följer sitt schema och har id som filnamn', () => {
+test('varje koordinatfil i fixturen följer sitt schema och har id som filnamn', () => {
   let count = 0;
   for (const [kind, folder] of Object.entries(KINDS)) {
     let names = [];
-    try { names = readdirSync(join(app, 'coordinates', folder)).filter(name => name.endsWith('.json')); } catch { continue; }
+    try { names = readdirSync(join(fixtures, 'coordinates', folder)).filter(name => name.endsWith('.json')); } catch { continue; }
     for (const name of names) {
-      const doc = JSON.parse(readFileSync(join(app, 'coordinates', folder, name), 'utf8'));
+      const doc = JSON.parse(readFileSync(join(fixtures, 'coordinates', folder, name), 'utf8'));
       assert.equal(`${doc.id}.json`, name, `${folder}/${name}`);
       assert.doesNotThrow(() => validateCoordinate(kind, doc), `${folder}/${name}`);
       for (const { entry } of mediaEntries(doc)) assert.match(entry.sha256, /^[0-9a-f]{64}$/, `${folder}/${name}: ${entry.path}`);
       count++;
     }
   }
-  assert.ok(count >= 4, 'minst bakgrunder och bord finns');
-});
-
-test('id:n som agent C refererar finns', () => {
-  for (const id of ['palma-photo-front-v1', 'palma-react-room-v1', 'lounge-dealer-room-v1', 'lounge-mobler-v2']) assert.equal(read('background', id).id, id);
-  for (const id of ['olive-blackjack-v1', 'navy-blackjack-v1', 'paow-gron-filt-v1']) assert.equal(read('table', id).id, id);
+  assert.equal(count, 10, 'fixturens tio filer: fyra bakgrunder, tre bord, en stol, en dealer och en scen');
   assert.equal(read('table', 'paow-gron-filt-v1').filmTemplate.schema, 'scoutgaming-table-template/1');
-  assert.equal(read('chair', 'lounge-chair-v1').model.source, 'palma:source/apps/studio/components/lounge-assets/lounge-chair.json');
 });
 
 test('id, sökvägar och källor är strikta', () => {

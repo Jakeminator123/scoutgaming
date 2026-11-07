@@ -16,9 +16,9 @@ export const ADMIN_LOGIN_URL = '/admin/login?returnTo=/admin';
 export class SkapaAccessError extends Error {
   constructor(message, statusCode, code) { super(message); this.name = 'SkapaAccessError'; this.statusCode = statusCode; this.code = code; }
 }
-export const unavailable = () => new SkapaAccessError('Videostudion är inte konfigurerad här.', 503, 'skapa_unavailable');
+export const unavailable = () => new SkapaAccessError('Sidan är inte konfigurerad här.', 503, 'skapa_unavailable');
 export const loginRequired = () => new SkapaAccessError('Logga in i Admin först.', 401, 'login_required');
-export const adminRequired = () => new SkapaAccessError('Videostudion kräver rollen admin.', 403, 'admin_required');
+export const adminRequired = () => new SkapaAccessError('Sidan kräver rollen admin.', 403, 'admin_required');
 
 /** Konfigurationen ur miljön, eller null (503). Läser aldrig ut värden i fel eller loggar. */
 export function skapaAdminConfiguration(env = process.env) {

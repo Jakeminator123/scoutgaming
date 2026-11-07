@@ -116,7 +116,7 @@ export async function writeMediaIndexEntries(entries, { root, storage, now = () 
   return null;
 }
 
-/** Datorns workspace/media/index.json direkt ur filen (scripts/push-media.mjs läser den oavsett läge). */
+/** Datorns workspace/media/index.json direkt ur filen, oavsett läge. */
 export async function readLocalMediaIndexFile({ root } = {}) {
   try { return JSON.parse(await readFile(join(mediaBase(root), 'index.json'), 'utf8')); } catch { return null; }
 }

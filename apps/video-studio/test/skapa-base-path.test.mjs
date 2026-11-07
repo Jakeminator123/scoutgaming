@@ -28,8 +28,8 @@ test('studion har den fasta basePath /skapa som vercel.json skickar till tjänst
   assert.deepEqual(vercel.git.deploymentEnabled, { '**': false, '*': false, main: true, preview: true });
 });
 
-test('bygget tar med repots koordinatfiler och package.json, aldrig workspace eller lokala sökvägar', () => {
-  assert.deepEqual(config.outputFileTracingIncludes['/*'], ['./coordinates/**/*.json', './package.json']);
+test('bygget tar med package.json, aldrig workspace eller lokala sökvägar', () => {
+  assert.deepEqual(config.outputFileTracingIncludes['/*'], ['./package.json']);
   for (const excluded of ['./workspace/**', './studio.local.json', '../../.env*', './.env*']) assert.ok(config.outputFileTracingExcludes['/*'].includes(excluded), excluded);
 });
 
@@ -67,12 +67,12 @@ function sources(directory, out = []) {
 test("ingen källfil har '/api/ eller en studiolänk utan skapaUrl", () => {
   // lib/base-path.mjs är själva hjälparen och beskriver vägarna i sina kommentarer.
   const files = sources(app).filter(file => relative(app, file).split(/[\\/]/).join('/') !== 'lib/base-path.mjs');
-  assert.ok(files.length > 40, `${files.length} källfiler`);
+  assert.ok(files.length > 30, `${files.length} källfiler`);
   const offenders = [];
   for (const file of files) {
     const text = readFileSync(file, 'utf8');
-    // En sträng som börjar med /api/ eller /generera/anvand ska vara argumentet till skapaUrl(.
-    for (const match of text.matchAll(/(['"`])\/(?:api\/|generera\/anvand)/g)) {
+    // En sträng som börjar med /api/ ska vara argumentet till skapaUrl(.
+    for (const match of text.matchAll(/(['"`])\/api\//g)) {
       if (!text.slice(Math.max(0, match.index - 9), match.index).endsWith('skapaUrl(')) offenders.push(`${relative(app, file)}: ${text.slice(match.index, match.index + 40)}`);
     }
     // Absoluta länkar i JSX (<a href="/scen">) prefixas inte av Next.

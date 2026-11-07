@@ -7,8 +7,8 @@ import { fileURLToPath } from 'node:url';
 import { buildTimeline } from '../lib/clipmap/timeline.mjs';
 import { AUDIO_RATE, EXPORT_CRF, audioFilterGraph, audioPlan, exportPaths, ffmpegArgs, framePlan, frameTimeMs, insideRelative, num, parseTimeArg } from '../lib/export/plan.mjs';
 
-const root = fileURLToPath(new URL('..', import.meta.url));
-const coordinate = (kind, id) => JSON.parse(readFileSync(join(root, 'coordinates', kind, `${id}.json`), 'utf8'));
+const fixtures = fileURLToPath(new URL('./fixtures/studio-root/', import.meta.url));
+const coordinate = (kind, id) => JSON.parse(readFileSync(join(fixtures, 'coordinates', kind, `${id}.json`), 'utf8'));
 const palmaScene = coordinate('scenes', 'palma-man-boden'), palmaDealer = coordinate('dealers', 'palma-man');
 
 test('tider: sekunder eller rutor, aldrig något annat', () => {
