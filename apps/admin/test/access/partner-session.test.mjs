@@ -75,8 +75,8 @@ const config = {
   boDb, gameDb, scope, now: () => now,
   allowedOrigins: [publicOrigin, labOrigin],
   publicHosts: ['public.example.invalid', 'studio.example.invalid'],
-  apiBase: '/studio/api/admin',
-  authBase: '/studio/api/auth',
+  apiBase: '/admin-app/api/admin',
+  authBase: '/admin-app/api/auth',
   rateLimit: async input => { limits.push(input); return true; },
   clientAddress: async () => '203.0.113.10',
 };
@@ -133,7 +133,7 @@ function withStore(store = memoryStore()) {
   return { ...config, store };
 }
 function loginRequest(user, pass, headers = {}) {
-  return new Request(`${publicOrigin}/studio/api/partner/login`, {
+  return new Request(`${publicOrigin}/admin-app/api/partner/login`, {
     method: 'POST',
     headers: {
       host: 'public.example.invalid', origin: publicOrigin, 'sec-fetch-site': 'same-origin',
@@ -163,7 +163,7 @@ test('partner and internal cookies do not authorize each other', async () => {
   assert.equal(loggedIn.status, 200);
   const token = tokenOf(loggedIn);
   assert.match(token, /^[a-f0-9]{64}$/);
-  const asLab = new Request('https://public.example.invalid/studio', { headers: { cookie: `lab_session=${token}` } });
+  const asLab = new Request('https://public.example.invalid/admin-app', { headers: { cookie: `lab_session=${token}` } });
   await assert.rejects(() => createStudioNativeAuth({ boDb, scope, now: () => now })(asLab), error => error.statusCode === 401);
   const session = await authorizePartner(new Request('https://public.example.invalid/partner', { headers: { cookie: `partner_session=${token}` } }), config);
   assert.deepEqual(session, { user: 'north-partner', accountId: '42', role: 'partner', scope });
@@ -204,7 +204,7 @@ test('logout clears the partner cookie and the old token no longer authorizes', 
     host: 'public.example.invalid', origin: publicOrigin, 'sec-fetch-site': 'same-origin',
     'content-type': 'application/json', cookie,
   };
-  const response = await handlePartnerAuth(new Request(`${publicOrigin}/studio/api/partner/logout`, { method: 'POST', headers, body: '{}' }), config);
+  const response = await handlePartnerAuth(new Request(`${publicOrigin}/admin-app/api/partner/logout`, { method: 'POST', headers, body: '{}' }), config);
   assert.equal(response.status, 200);
   const cleared = cookieOf(response);
   assert.match(cleared, /partner_session=;/);
@@ -223,7 +223,7 @@ test('a north membership cannot read demo-south, and a suspended membership is d
   const cookie = `partner_session=${tokenOf(loggedIn)}`;
   const store = memoryStore();
   const authed = { ...withStore(store) };
-  const snapshot = await handlePartnerAuth(new Request(`${publicOrigin}/studio/api/partner/snapshot?operator=demo-north`, {
+  const snapshot = await handlePartnerAuth(new Request(`${publicOrigin}/admin-app/api/partner/snapshot?operator=demo-north`, {
     headers: { host: 'public.example.invalid', cookie },
   }), authed);
   assert.equal(snapshot.status, 200);
@@ -242,14 +242,14 @@ test('a north membership cannot read demo-south, and a suspended membership is d
   for (const item of body.tables) assert.equal(item.operatorId, northId);
   assert.equal(body.presentations, undefined);
   assert.equal(body.packageRevision, '3');
-  const south = await handlePartnerAuth(new Request(`${publicOrigin}/studio/api/partner/snapshot?operator=demo-south`, {
+  const south = await handlePartnerAuth(new Request(`${publicOrigin}/admin-app/api/partner/snapshot?operator=demo-south`, {
     headers: { host: 'public.example.invalid', cookie },
   }), authed);
   assert.equal(south.status, 403);
   assert.deepEqual(await south.json(), { error: 'Access denied' });
   assert.equal(store.calls.packages, 1);
   store.suspend();
-  const denied = await handlePartnerAuth(new Request(`${publicOrigin}/studio/api/partner/snapshot?operator=demo-north`, {
+  const denied = await handlePartnerAuth(new Request(`${publicOrigin}/admin-app/api/partner/snapshot?operator=demo-north`, {
     headers: { host: 'public.example.invalid', cookie },
   }), authed);
   assert.equal(denied.status, 403);
@@ -263,15 +263,15 @@ test('the partner index lists only member operators and the route rejects other 
   const loggedIn = await handlePartnerAuth(loginRequest('north-partner', secret), config);
   const cookie = `partner_session=${tokenOf(loggedIn)}`;
   const store = memoryStore();
-  const page = await partnerWorkspaceInitialData(new Request('http://public.example.invalid/studio/partner', {
+  const page = await partnerWorkspaceInitialData(new Request('http://public.example.invalid/admin-app/partner', {
     headers: { host: 'public.example.invalid', cookie },
   }), { config: withStore(store), store });
   assert.equal(page.snapshot.preview, false);
   assert.deepEqual(page.snapshot.operators, [{ id: northId, slug: 'demo-north', name: 'Demo North' }]);
   assert.equal(page.session.user, 'north-partner');
-  assert.equal(page.apiBase, '/studio/api/partner/snapshot');
+  assert.equal(page.apiBase, '/admin-app/api/partner/snapshot');
   assert.equal(store.calls.packages, 0);
-  await assert.rejects(() => partnerWorkspaceInitialData(new Request('http://public.example.invalid/studio/partner', {
+  await assert.rejects(() => partnerWorkspaceInitialData(new Request('http://public.example.invalid/admin-app/partner', {
     headers: { host: 'public.example.invalid', origin: 'https://evil.invalid', cookie },
   }), { config: withStore(store), store }), error => error.statusCode === 403);
   // Next calls GET/POST as (request, { params }). The route must not hand that
@@ -287,7 +287,7 @@ test('the partner index lists only member operators and the route rejects other 
   assert.equal(isPartnerAuthConfig(nextContext), false);
   assert.equal(isPartnerAuthConfig(config), true);
   for (const method of ['PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']) {
-    const response = await route[method](new Request(`${publicOrigin}/studio/api/partner/login`, { method }));
+    const response = await route[method](new Request(`${publicOrigin}/admin-app/api/partner/login`, { method }));
     assert.equal(response.status, 405, method);
     assert.equal(response.headers.get('allow'), 'GET, POST');
     assert.equal(response.headers.get('cache-control'), 'private, no-store');
@@ -299,18 +299,18 @@ test('branding requires partner_session, rejects a query-only pool, and keeps th
   const loggedIn = await handlePartnerAuth(loginRequest('north-partner', secret), config);
   const cookie = `partner_session=${tokenOf(loggedIn)}`;
   const headers = { host: 'public.example.invalid', cookie };
-  const missing = await handlePartnerAuth(new Request(`${publicOrigin}/studio/api/partner/branding?operator=demo-north`, {
+  const missing = await handlePartnerAuth(new Request(`${publicOrigin}/admin-app/api/partner/branding?operator=demo-north`, {
     headers: { host: 'public.example.invalid' },
   }), config);
   assert.equal(missing.status, 401);
   assert.equal(missing.headers.get('cache-control'), 'private, no-store');
-  const noOrigin = await handlePartnerAuth(new Request(`${publicOrigin}/studio/api/partner/branding?operator=demo-north`, {
+  const noOrigin = await handlePartnerAuth(new Request(`${publicOrigin}/admin-app/api/partner/branding?operator=demo-north`, {
     method: 'POST',
     headers: { ...headers, 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' },
     body: JSON.stringify({ expectedRevision: 1, branding: {} }),
   }), config);
   assert.equal(noOrigin.status, 403);
-  const loginQuery = await handlePartnerAuth(new Request(`${publicOrigin}/studio/api/partner/login?operator=demo-north`, {
+  const loginQuery = await handlePartnerAuth(new Request(`${publicOrigin}/admin-app/api/partner/login?operator=demo-north`, {
     method: 'POST',
     headers: {
       host: 'public.example.invalid', origin: publicOrigin, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json',
@@ -319,7 +319,7 @@ test('branding requires partner_session, rejects a query-only pool, and keeps th
   }), config);
   assert.equal(loginQuery.status, 400);
   let queries = 0;
-  const unavailable = await handlePartnerAuth(new Request(`${publicOrigin}/studio/api/partner/branding?operator=demo-north`, { headers }), {
+  const unavailable = await handlePartnerAuth(new Request(`${publicOrigin}/admin-app/api/partner/branding?operator=demo-north`, { headers }), {
     ...config,
     pool: { async query() { queries += 1; return { rows: [] }; } },
   });
@@ -368,7 +368,7 @@ test('branding read follows the lane, requires configure, and refuses deprecated
   // Spelbordens utseende is the presentation: a role without presentations.read gets 403 even on GET,
   // and tables.read (the room list) does not stand in for it.
   for (const permissions of [['overview.read'], ['overview.read', 'tables.read']]) {
-    const denied = await handlePartnerAuth(new Request(`${publicOrigin}/studio/api/partner/branding?operator=demo-north`, {
+    const denied = await handlePartnerAuth(new Request(`${publicOrigin}/admin-app/api/partner/branding?operator=demo-north`, {
       headers: { host: 'public.example.invalid', cookie },
     }), { ...config, store: storeFor(permissions), readProject, readAdministration: async () => ({ rooms: [] }) });
     assert.equal(denied.status, 403, permissions.join());
@@ -376,7 +376,7 @@ test('branding read follows the lane, requires configure, and refuses deprecated
   }
   const reader = storeFor(['overview.read', 'presentations.read']);
   const authed = { ...config, store: reader, readProject,readAdministration:async()=>({rooms:[]}) };
-  const read = await handlePartnerAuth(new Request(`${publicOrigin}/studio/api/partner/branding?operator=demo-north`, {
+  const read = await handlePartnerAuth(new Request(`${publicOrigin}/admin-app/api/partner/branding?operator=demo-north`, {
     headers: { host: 'public.example.invalid', cookie },
   }), authed);
   assert.equal(read.status, 200);
@@ -385,7 +385,7 @@ test('branding read follows the lane, requires configure, and refuses deprecated
   assert.deepEqual(body.adjustable, ['table.color']);
   assert.equal(body.canConfigure, false);
   assert.equal(body.packageRevision, 4);
-  const denied = await handlePartnerAuth(new Request(`${publicOrigin}/studio/api/partner/branding?operator=demo-north`, {
+  const denied = await handlePartnerAuth(new Request(`${publicOrigin}/admin-app/api/partner/branding?operator=demo-north`, {
     method: 'POST',
     headers: {
       host: 'public.example.invalid', origin: publicOrigin, 'sec-fetch-site': 'same-origin',
@@ -397,7 +397,7 @@ test('branding read follows the lane, requires configure, and refuses deprecated
   assert.equal(reader.published.length, 0);
   // presentations.configure alone cannot write either: the entry needs presentations.read as well.
   const configureOnly = storeFor(['overview.read', 'presentations.configure']);
-  const refused = await handlePartnerAuth(new Request(`${publicOrigin}/studio/api/partner/branding?operator=demo-north`, {
+  const refused = await handlePartnerAuth(new Request(`${publicOrigin}/admin-app/api/partner/branding?operator=demo-north`, {
     method: 'POST',
     headers: {
       host: 'public.example.invalid', origin: publicOrigin, 'sec-fetch-site': 'same-origin',
@@ -408,7 +408,7 @@ test('branding read follows the lane, requires configure, and refuses deprecated
   assert.equal(refused.status, 403);
   assert.equal(configureOnly.published.length, 0);
   const writer = storeFor(['overview.read', 'presentations.read', 'presentations.configure']);
-  const saved = await handlePartnerAuth(new Request(`${publicOrigin}/studio/api/partner/branding?operator=demo-north`, {
+  const saved = await handlePartnerAuth(new Request(`${publicOrigin}/admin-app/api/partner/branding?operator=demo-north`, {
     method: 'POST',
     headers: {
       host: 'public.example.invalid', origin: publicOrigin, 'sec-fetch-site': 'same-origin',
@@ -428,7 +428,7 @@ test('scoped snapshot projects the frozen lane format and never substitutes the 
   const cookie=`partner_session=${tokenOf(loggedIn)}`;
   const presentation={schemaVersion:1,projectRevision:'frozen-r1',lanes:[{...defaultPresentationLane('astrid'),label:'Publicerad North'}],assets:[]};
   const store={...memoryStore(),getCurrentPackage:async()=>({operatorId:northId,revision:7,lanes:['mobile-phone'],tables:['room-1'],branding:withPackagePresentation({name:'North'},presentation)})};
-  const response=await handlePartnerAuth(new Request(`${publicOrigin}/studio/api/partner/snapshot?operator=demo-north`,{headers:{host:'public.example.invalid',cookie}}),{...withStore(store),readAdministration:async()=>({rooms:[]})});
+  const response=await handlePartnerAuth(new Request(`${publicOrigin}/admin-app/api/partner/snapshot?operator=demo-north`,{headers:{host:'public.example.invalid',cookie}}),{...withStore(store),readAdministration:async()=>({rooms:[]})});
   assert.equal(response.status,200);
   const body=await response.json();
   // Den frysta presentationen och tilldelningen bär miljön.
@@ -459,7 +459,7 @@ for (const schemaVersion of [1,2,3]) test('partner tables require cloud registra
   const pack={operatorId:northId,revision:9,lanes:['published-portrait'],
     tables:['room-live','room-preview'],rooms:structuredClone(administration.rooms.slice(0,2)),branding:withPackagePresentation({},presentation)};
   const store={...memoryStore(),getCurrentPackage:async()=>pack};
-  const request=new Request(`${publicOrigin}/studio/api/partner/snapshot?operator=demo-north`,{headers:{host:'public.example.invalid',cookie}});
+  const request=new Request(`${publicOrigin}/admin-app/api/partner/snapshot?operator=demo-north`,{headers:{host:'public.example.invalid',cookie}});
   const body=await partnerWorkspaceData(request,{operatorSlug:'demo-north',store,config:{...config,readAdministration:async()=>administration}});
   if(schemaVersion===1){
     assert.deepEqual(body.tables,[],'historical names alone do not authorize cloud rooms');
@@ -608,8 +608,8 @@ async function nativeBrandingFixture({anchors=false,tableGeometry=anchors,capabi
       return Response.json(presentationCapabilitiesForVersion(Math.min(requested,capabilityVersion)));
     }};
   const login=await handlePartnerAuth(loginRequest('north-partner',secret),nativeConfig),cookie='partner_session='+tokenOf(login);
-  const get=(operator='demo-north')=>handlePartnerAuth(new Request(publicOrigin+'/studio/api/partner/branding?operator='+encodeURIComponent(operator),{headers:{host:'public.example.invalid',cookie}}),nativeConfig);
-  const command=(body,operator='demo-north')=>handlePartnerAuth(new Request(publicOrigin+'/studio/api/partner/branding?operator='+encodeURIComponent(operator),{
+  const get=(operator='demo-north')=>handlePartnerAuth(new Request(publicOrigin+'/admin-app/api/partner/branding?operator='+encodeURIComponent(operator),{headers:{host:'public.example.invalid',cookie}}),nativeConfig);
+  const command=(body,operator='demo-north')=>handlePartnerAuth(new Request(publicOrigin+'/admin-app/api/partner/branding?operator='+encodeURIComponent(operator),{
     method:'POST',headers:{host:'public.example.invalid',cookie,origin:publicOrigin,'sec-fetch-site':'same-origin','content-type':'application/json'},
     body:JSON.stringify(body)}),nativeConfig);
   const save=(dealer='linnea')=>command({action:'save-draft',expectedDraftRevision:state.drafts.at(-1)?.draft_revision??0,expectedPackageRevision:1,branding:{lane:lane.id,dealer}});

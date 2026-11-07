@@ -461,7 +461,7 @@ test('Forge commits normalized table and background bytes through the real repos
   const service = createDealerForgeService({ repository, scope, store: f.store, now: () => f.clock.now,
     env: { RUNWAY_API_KEY: 'test-key-0123456789abcdef', BLOB_READ_WRITE_TOKEN: 'x' }, runwayFactory: () => f.runway,
     privateMedia: f.privateMedia, videoRegistry: async () => ({ videos: [] }), mutationTransaction: work => repository.transaction(work) });
-  const origin = 'https://studio.example.invalid', config = { scope, apiBase: '/studio/api/admin', authBase: '/studio/api/auth',
+  const origin = 'https://studio.example.invalid', config = { scope, apiBase: '/admin-app/api/admin', authBase: '/admin-app/api/auth',
     allowedOrigins: ['https://public.example.invalid', origin], publicHosts: ['public.example.invalid', 'studio.example.invalid'] };
   const api = createStudioDocumentApi({ repository, config, authorize: async () => ({ user: actor.actor, role: 'admin', scope }),
     validateProjectBindings: async () => {}, mutationTransaction: work => repository.transaction(work) });
@@ -481,7 +481,7 @@ test('Forge commits normalized table and background bytes through the real repos
     assert.equal(pool.snapshot().audits.at(-1).actor, actor.actor);
     const unmeasured = { ...asset, id: randomUUID() }; unmeasured.pathname = layerAssetPath(unmeasured);
     const before = pool.snapshot();
-    const response = await api.handle(new Request(`${origin}/studio/api/project`, { method: 'PUT',
+    const response = await api.handle(new Request(`${origin}/admin-app/api/project`, { method: 'PUT',
       headers: { 'content-type': 'application/json', origin, 'sec-fetch-site': 'same-origin' },
       body: JSON.stringify({ expectedRevision: saved.revision, project: { ...saved.value, layerAssets: [...saved.value.layerAssets, unmeasured] } }) }));
     assert.equal(response.status, 409); assert.equal((await response.json()).error, 'studio_layer_measurement_required');
@@ -772,13 +772,13 @@ test('a dealer id reserved by a snabb chain is refused by Ny dealer and by a pro
   // Projektsparningen: att lägga till den reserverade dealern nekas; en sparning där den redan finns går igenom.
   const pool = createStudioMemoryPool(), repository = createStudioRepository({ pool, scope });
   await repository.initializeDocument('project', { value: addDealer(createSeedProject(), 'paow', 'Paow'), ...actor });
-  const origin = 'https://studio.example.invalid', config = { scope, apiBase: '/studio/api/admin', authBase: '/studio/api/auth',
+  const origin = 'https://studio.example.invalid', config = { scope, apiBase: '/admin-app/api/admin', authBase: '/admin-app/api/auth',
     allowedOrigins: ['https://public.example.invalid', origin], publicHosts: ['public.example.invalid', 'studio.example.invalid'] };
   const api = createStudioDocumentApi({ repository, config, authorize: async () => ({ user: actor.actor, role: 'admin', scope }), reservations,
     validateProjectBindings: async () => {}, mutationTransaction: work => repository.transaction(work) });
   const put = async project => {
     const saved = await repository.readDocument('project');
-    const response = await api.handle(new Request(`${origin}/studio/api/project`, { method: 'PUT', headers: { 'content-type': 'application/json', origin, 'sec-fetch-site': 'same-origin' },
+    const response = await api.handle(new Request(`${origin}/admin-app/api/project`, { method: 'PUT', headers: { 'content-type': 'application/json', origin, 'sec-fetch-site': 'same-origin' },
       body: JSON.stringify({ expectedRevision: saved.revision, project: project(saved.value) }) }));
     return { status: response.status, body: await response.json() };
   };

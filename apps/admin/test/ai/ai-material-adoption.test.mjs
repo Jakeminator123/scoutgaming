@@ -25,7 +25,7 @@ import {aiImageLabel,aiPlacementHash,aiTableMisfits} from '../../lib/ai-image-co
 import {filmedTableFit} from '../../lib/filmed-table-template.mjs';
 
 const actor={user:'adopt-admin',role:'admin'};
-const POST='POST /studio/api/admin/operator-package',GET='GET /studio/api/admin/room-release';
+const POST='POST /admin-app/api/admin/operator-package',GET='GET /admin-app/api/admin/room-release';
 const code=(expected,status,extra={})=>error=>error?.code===expected&&error.statusCode===status
   &&Object.entries(extra).every(([key,value])=>error[key]===value);
 const TABLE='00000000-0000-4000-8000-00000000ad01',BACKGROUND='00000000-0000-4000-8000-00000000ad02',OTHER='00000000-0000-4000-8000-00000000ad03';
@@ -71,9 +71,9 @@ async function adoptFixture(t) {
   // The room is live with published settings (a prerequisite: the action publishes the room as it is).
   const configs=createRoomGameConfigApi({repository:raw,scope});
   const admin=await raw.readDocument('administration'),current=await direct.getCurrentPackage('north');
-  await configs.handlers.get('POST /studio/api/admin/room-game-config')({actor,scope,body:{action:'save-draft',operatorId:'north',roomId:id('north-a'),
+  await configs.handlers.get('POST /admin-app/api/admin/room-game-config')({actor,scope,body:{action:'save-draft',operatorId:'north',roomId:id('north-a'),
     expectedAdministrationRevision:admin.revision,expectedPackageRevision:current.revision,gameConfig:{language:'sv',limitPreset:'prive'}}});
-  const read=()=>api.handlers.get(GET)({actor,scope,request:new Request(`https://studio.invalid/studio/api/admin/room-release?operatorId=north&roomId=${id('north-a')}`)});
+  const read=()=>api.handlers.get(GET)({actor,scope,request:new Request(`https://studio.invalid/admin-app/api/admin/room-release?operatorId=north&roomId=${id('north-a')}`)});
   const view=await read();
   await post({action:'publish-room',operatorId:'north',roomId:id('north-a'),gameConfig:view.gameConfig,expectedPackageRevision:view.revisions.package,
     expectedProjectRevision:view.revisions.project,expectedAdministrationRevision:view.revisions.administration,previewToken:view.previewToken});
@@ -219,7 +219,7 @@ test('an unpublished settings draft for the room stops adoption and is kept',asy
   const f=await adoptFixture(t);
   const configs=createRoomGameConfigApi({repository:f.raw,scope:f.scope});
   const admin=await f.raw.readDocument('administration'),current=await f.direct.getCurrentPackage('north');
-  await configs.handlers.get('POST /studio/api/admin/room-game-config')({actor,scope:f.scope,body:{action:'save-draft',operatorId:'north',roomId:f.id('north-a'),
+  await configs.handlers.get('POST /admin-app/api/admin/room-game-config')({actor,scope:f.scope,body:{action:'save-draft',operatorId:'north',roomId:f.id('north-a'),
     expectedAdministrationRevision:admin.revision,expectedPackageRevision:current.revision,gameConfig:{language:'sv',limitPreset:'high'}}});
   const stable=await f.persisted();
   await assert.rejects(f.post(await f.body()),code('studio_release_invalid',422,{reason:'studio_release_other_changes'}));

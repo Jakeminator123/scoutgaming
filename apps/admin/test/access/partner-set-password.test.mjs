@@ -122,8 +122,8 @@ function fixture() {
     boDb, gameDb, scope, store, now: () => now,
     allowedOrigins: [publicOrigin, labOrigin],
     publicHosts: ['public.example.invalid', 'studio.example.invalid'],
-    apiBase: '/studio/api/admin',
-    authBase: '/studio/api/auth',
+    apiBase: '/admin-app/api/admin',
+    authBase: '/admin-app/api/auth',
     rateLimit: async input => { limits.push(input); return true; },
     clientAddress: async () => '203.0.113.10',
   };
@@ -143,12 +143,12 @@ function setRequest(token, passwordValue, { origin = publicOrigin, body } = {}) 
     host: 'public.example.invalid', 'sec-fetch-site': 'same-origin', 'content-type': 'application/json',
   };
   if (origin) headers.origin = origin;
-  return new Request(`${publicOrigin}/studio/api/partner/set-password`, {
+  return new Request(`${publicOrigin}/admin-app/api/partner/set-password`, {
     method: 'POST', headers, body: JSON.stringify(body ?? { token, password: passwordValue }),
   });
 }
 function loginRequest(user, pass) {
-  return new Request(`${publicOrigin}/studio/api/partner/login`, {
+  return new Request(`${publicOrigin}/admin-app/api/partner/login`, {
     method: 'POST',
     headers: {
       host: 'public.example.invalid', origin: publicOrigin, 'sec-fetch-site': 'same-origin',
@@ -286,7 +286,7 @@ test('partner set-password page renders the shared form against the partner auth
   const pageCode = compile(readFileSync(new URL('../../app/partner/set-password/page.tsx', import.meta.url), 'utf8'), 'page.tsx');
   const renderPage = async apiBase => {
     const pageModule = { exports: {} };
-    const config = { apiBase, authBase: '/studio/api/auth', allowedOrigins: ['https://game.fixture.invalid', 'https://studio.fixture.invalid'] };
+    const config = { apiBase, authBase: '/admin-app/api/auth', allowedOrigins: ['https://game.fixture.invalid', 'https://studio.fixture.invalid'] };
     vm.runInNewContext(pageCode, {
       module: pageModule, exports: pageModule.exports, URL,
       require: name => {
@@ -302,8 +302,8 @@ test('partner set-password page renders the shared form against the partner auth
     const tree = await pageModule.exports.default({ searchParams: Promise.resolve({ t: 'b'.repeat(43) }) });
     return renderToStaticMarkup(tree);
   };
-  const mounted = await renderPage('/studio/api/admin');
-  assert.match(mounted, /action="\/studio\/api\/partner\/set-password"/);
+  const mounted = await renderPage('/admin-app/api/admin');
+  assert.match(mounted, /action="\/admin-app\/api\/partner\/set-password"/);
   assert.match(mounted, /Välj lösenord/);
   assert.match(mounted, /Nytt lösenord \(8–128 tecken\)/);
   const standalone = await renderPage('/api/admin');

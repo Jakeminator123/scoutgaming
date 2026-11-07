@@ -79,7 +79,7 @@ function visit(node, callback) {
 test('dealer dialog receives selected identity and draft state', () => {
   const saved = process.env.NEXT_PUBLIC_LAB_BASE_PATH;
   try {
-    for (const basePath of ['', '/studio']) {
+    for (const basePath of ['', '/admin-app']) {
       process.env.NEXT_PUBLIC_LAB_BASE_PATH = basePath;
       const project = createSeedProject();
       const hooks = {...React, useState: initial => [typeof initial === 'function' ? initial() : initial, () => {}],

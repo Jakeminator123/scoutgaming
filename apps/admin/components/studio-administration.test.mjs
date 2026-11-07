@@ -235,7 +235,7 @@ test('account status labels keep stored values and integration dates never revea
 
 test('administration notices label team compatibility without changing its editor', () => {
   for (const group of ['accounts', 'partners']) {
-    const h = harness(), props = { apiBase: '/studio/api/admin', session: async () => actor('admin'), availableActions: allActions, initialGroup: group };
+    const h = harness(), props = { apiBase: '/admin-app/api/admin', session: async () => actor('admin'), availableActions: allActions, initialGroup: group };
     const original = nodes(h.render(props), node => node.type === 'a' && node.props.href === '/admin/companies')[0];
     assert.ok(original, group);
     const embedded = h.render({ ...props, companyTeamLabel: 'Fixture team label' });
@@ -268,8 +268,8 @@ test('embedded under an Admin page the view has no page heading, no own notice a
 test('embedded navigation leaves group changes to the enclosing Admin while standalone tabs remain available', async () => {
   for (const showGroupNavigation of [undefined, true, false]) {
     const h = harness(), data = resources();
-    const props = {apiBase:'/studio/api/admin',availableActions:allActions,initialGroup:'accounts',showGroupNavigation,
-      session:async()=>actor('admin'),fetchImpl:async url=>reply(data[url.slice('/studio/api/admin/'.length)]?.payload)};
+    const props = {apiBase:'/admin-app/api/admin',availableActions:allActions,initialGroup:'accounts',showGroupNavigation,
+      session:async()=>actor('admin'),fetchImpl:async url=>reply(data[url.slice('/admin-app/api/admin/'.length)]?.payload)};
     h.render(props);h.effects();await flush();const tree=h.render(props);
     assert.ok(nodes(tree,node=>node.type===h.StudioAdministrationView).length);
     assert.equal(nodes(tree,node=>node.type==='nav'&&node.props['aria-label']==='Administration').length,showGroupNavigation===false?0:1);
@@ -301,11 +301,11 @@ function nativeReadFixture() {
     },
   };
   const authorize = createStudioNativeAuth({ boDb, scope, now: () => clock });
-  const data = resources(), handlers = new Map(Object.keys(data).map(action => [`GET /studio/api/admin/${action}`, () => { state.invoked++; return data[action].payload; }]));
+  const data = resources(), handlers = new Map(Object.keys(data).map(action => [`GET /admin-app/api/admin/${action}`, () => { state.invoked++; return data[action].payload; }]));
   const server = createStudioAdminApi({ authorize, handlers, allowedOrigins: [origin], publicHosts: [new URL(origin).host] });
   const request = path => new Request(origin + path, { headers: { cookie: `lab_session=${bearer}` } });
-  const props = { apiBase: '/studio/api/admin', readIdentity: 'response-headers-v1', availableActions: allActions,
-    session: async () => { state.sessions++; const current = await authorize(request('/studio/api/auth/session')); return { username: current.user, role: current.role }; },
+  const props = { apiBase: '/admin-app/api/admin', readIdentity: 'response-headers-v1', availableActions: allActions,
+    session: async () => { state.sessions++; const current = await authorize(request('/admin-app/api/auth/session')); return { username: current.user, role: current.role }; },
     fetchImpl: async (url, init) => { state.reads++; assert.equal(init.method, 'GET'); return server.handle(request(url)); },
   };
   return { state, props };
@@ -345,12 +345,12 @@ test('response identity is checked before body hydration; missing/malformed/diff
   ]) {
     let sessions = 0, bodies = 0;
     const response = new Response('{}', { headers }); response.json = async () => { bodies++; return resources().overview.payload; };
-    const client = h.createStudioAdminClient({ apiBase: '/studio/api/admin', readIdentity: 'response-headers-v1', availableActions: allActions,
+    const client = h.createStudioAdminClient({ apiBase: '/admin-app/api/admin', readIdentity: 'response-headers-v1', availableActions: allActions,
       session: async () => { sessions++; return actor('admin'); }, fetchImpl: async () => response });
     await assert.rejects(client.request('GET', 'overview', undefined, undefined, actor('admin')), status(403));
     assert.equal(sessions, 0); assert.equal(bodies, 0);
   }
-  const unknown = h.createStudioAdminClient({ apiBase: '/studio/api/admin', readIdentity: 'unknown', availableActions: allActions,
+  const unknown = h.createStudioAdminClient({ apiBase: '/admin-app/api/admin', readIdentity: 'unknown', availableActions: allActions,
     session: () => assert.fail('No guessed capability'), fetchImpl: () => assert.fail('No guessed capability') });
   await assert.rejects(unknown.request('GET', 'overview'), status(400));
 });
@@ -413,7 +413,7 @@ test('native identity change or revocation between concurrent reads discards the
 
 test('native read capability keeps write preflight, self-protection and revision checks intact', async () => {
   const h = harness(); let current = actor('admin'), sessions = 0, writes = 0;
-  const client = h.createStudioAdminClient({ apiBase: '/studio/api/admin', readIdentity: 'response-headers-v1', availableActions: allActions,
+  const client = h.createStudioAdminClient({ apiBase: '/admin-app/api/admin', readIdentity: 'response-headers-v1', availableActions: allActions,
     session: async () => { sessions++; return current; }, fetchImpl: async () => { writes++; return reply({ ok: true }); } });
   await client.request('POST', 'tier', { expectedRevision: 'studio-v1' });
   await assert.rejects(client.request('POST', 'tier', {}), status(409));
@@ -427,7 +427,7 @@ test('native read capability keeps write preflight, self-protection and revision
 test('native group waits for every header in either arrival order before reading or projecting bodies', async () => {
   for (const order of [['players', 'users'], ['users', 'players']]) {
     const h = harness(), pending = { players: deferred(), users: deferred() }, calls = []; let bodies = 0;
-    const client = h.createStudioAdminClient({ apiBase: '/studio/api/admin', readIdentity: 'response-headers-v1', availableActions: allActions,
+    const client = h.createStudioAdminClient({ apiBase: '/admin-app/api/admin', readIdentity: 'response-headers-v1', availableActions: allActions,
       session: () => assert.fail('Native groups have no session preflight'), fetchImpl: async (url, init) => {
         assert.equal(init.method, 'GET'); assert.equal(init.cache, 'no-store');
         const action = url.split('/').at(-1); calls.push(action); return pending[action].promise;
@@ -458,7 +458,7 @@ test('any denied, malformed or mismatched native group response prevents every b
     const h = harness(), waiting = deferred(); let bodies = 0;
     const good = nativeReply(resources().players.payload), rejected = bad();
     for (const response of [good, rejected]) { const json = response.json.bind(response); response.json = () => { bodies++; return json(); }; }
-    const client = h.createStudioAdminClient({ apiBase: '/studio/api/admin', readIdentity: 'response-headers-v1', availableActions: allActions,
+    const client = h.createStudioAdminClient({ apiBase: '/admin-app/api/admin', readIdentity: 'response-headers-v1', availableActions: allActions,
       session: () => assert.fail('No session fallback'), fetchImpl: url => url.endsWith('/players') ? Promise.resolve(good) : waiting.promise });
     const loading = client.readGroup(['players', 'users']);
     await flush(); assert.equal(bodies, 0);
@@ -469,12 +469,12 @@ test('any denied, malformed or mismatched native group response prevents every b
 
 test('native groups fail closed with no activated read or no usable payload, and safe errors require a fresh 2xx actor', async () => {
   const h = harness(); let fetches = 0;
-  const unavailable = h.createStudioAdminClient({ apiBase: '/studio/api/admin', readIdentity: 'response-headers-v1', availableActions: [],
+  const unavailable = h.createStudioAdminClient({ apiBase: '/admin-app/api/admin', readIdentity: 'response-headers-v1', availableActions: [],
     session: () => assert.fail('No cached actor/session fallback'), fetchImpl: () => { fetches++; assert.fail('No inactive fetch'); } });
   await assert.rejects(unavailable.readGroup(['players', 'users']), status(501)); assert.equal(fetches, 0);
   for (const kind of ['status', 'body']) {
     let bodies = 0;
-    const client = h.createStudioAdminClient({ apiBase: '/studio/api/admin', readIdentity: 'response-headers-v1', availableActions: allActions,
+    const client = h.createStudioAdminClient({ apiBase: '/admin-app/api/admin', readIdentity: 'response-headers-v1', availableActions: allActions,
       session: () => assert.fail('No actor fallback'), fetchImpl: async () => {
         const response = kind === 'status' ? reply({ error: 'PRIVATE_DETAIL' }, 503) : nativeReply({});
         const json = response.json.bind(response); response.json = () => { bodies++; return json(); }; return response;
@@ -483,7 +483,7 @@ test('native groups fail closed with no activated read or no usable payload, and
   }
   for (const failure of [501, 503]) {
     let errorBodies = 0;
-    const client = h.createStudioAdminClient({ apiBase: '/studio/api/admin', readIdentity: 'response-headers-v1', availableActions: allActions,
+    const client = h.createStudioAdminClient({ apiBase: '/admin-app/api/admin', readIdentity: 'response-headers-v1', availableActions: allActions,
       session: () => assert.fail('No actor fallback'), fetchImpl: async url => {
         if (url.endsWith('/players')) return nativeReply(resources().players.payload);
         const response = reply({ error: 'PRIVATE_DETAIL' }, failure); response.json = () => { errorBodies++; assert.fail('No error-body read'); }; return response;
@@ -507,7 +507,7 @@ test('native all-error reload clears previous actor, data and controls instead o
 
 test('render never mutates or requests providers/accounts; active groups expose the catalog sections and the retired room settings none', () => {
   const h = harness(); let calls = 0;
-  const props = { apiBase: '/studio/api/admin', availableActions: allActions, session: async () => { ++calls; return actor('superadmin'); }, fetchImpl: async () => { ++calls; throw new Error('no'); } };
+  const props = { apiBase: '/admin-app/api/admin', availableActions: allActions, session: async () => { ++calls; return actor('superadmin'); }, fetchImpl: async () => { ++calls; throw new Error('no'); } };
   const html = renderToStaticMarkup(h.render(props));
   assert.equal(calls, 0);
   assert.doesNotMatch(html, /iframe|localStorage|MUST-NOT-RENDER/);
@@ -541,15 +541,15 @@ test('unknown identities/roles/groups fail closed, including inherited and proto
 
 test('same-origin transport validates exact API base, method/action and explicit activation before fetch', async () => {
   const h = harness(); let calls = 0;
-  const base = { apiBase: '/studio/api/admin', session: async () => actor('superadmin'), availableActions: allActions, fetchImpl: async () => { ++calls; return reply({ ok: true }); } };
-  for (const apiBase of ['https://outside.test/api/admin', '//outside.test/api/admin', '/studio/studio/api/admin', '/api/admin/', '/api/admin?x=1', null]) await assert.rejects(h.createStudioAdminClient({ ...base, apiBase }).request('GET', 'config'), status(400));
+  const base = { apiBase: '/admin-app/api/admin', session: async () => actor('superadmin'), availableActions: allActions, fetchImpl: async () => { ++calls; return reply({ ok: true }); } };
+  for (const apiBase of ['https://outside.test/api/admin', '//outside.test/api/admin', '/admin-app/studio/api/admin', '/api/admin/', '/api/admin?x=1', null]) await assert.rejects(h.createStudioAdminClient({ ...base, apiBase }).request('GET', 'config'), status(400));
   const client = h.createStudioAdminClient(base);
   for (const action of ['constructor', '__proto__', 'config/', 'config?token=hidden', '../config', 'https://outside.test/config', 'clip-assign', null, {}, []]) await assert.rejects(client.request('GET', action), status(400));
   for (const method of ['get', 'PUT', 'DELETE', null]) await assert.rejects(client.request(method, 'config'), status(400));
   await assert.rejects(client.request('GET', 'config', {}), status(400));
   await assert.rejects(h.createStudioAdminClient({ ...base, availableActions: [] }).request('GET', 'config'), status(501));
   assert.equal(calls, 0);
-  for (const apiBase of ['/api/admin', '/studio/api/admin']) {
+  for (const apiBase of ['/api/admin', '/admin-app/api/admin']) {
     let request;
     await h.createStudioAdminClient({ ...base, apiBase, fetchImpl: async (...args) => { request = args; return reply({ revision: 'studio-v1' }); } }).request('GET', 'config');
     assert.equal(request[0], `${apiBase}/config`);
@@ -560,11 +560,11 @@ test('same-origin transport validates exact API base, method/action and explicit
 test('menu changes fetch only displayed resources and keep a live identity check for every read', async () => {
   let h; const requests = []; let identities = 0;
   const data = resources();
-  const props = { apiBase: '/studio/api/admin', availableActions: allActions,
+  const props = { apiBase: '/admin-app/api/admin', availableActions: allActions,
     session: async () => { ++identities; return actor('admin'); },
     fetchImpl: async (url, init) => {
       requests.push({ url, method: init.method });
-      return reply(data[url.slice('/studio/api/admin/'.length)]?.payload);
+      return reply(data[url.slice('/admin-app/api/admin/'.length)]?.payload);
     } };
   for (const [initialGroup, group, reads] of [
     ['operations', 'operations', ['overview', 'shoes']],
@@ -577,7 +577,7 @@ test('menu changes fetch only displayed resources and keep a live identity check
     h=harness(); requests.length=0; identities=0;
     const scoped={...props,initialGroup};
     h.render(scoped);h.effects();await flush();const tree=h.render(scoped);
-    assert.deepEqual(requests, reads.map(action => ({ url: `/studio/api/admin/${action}`, method: 'GET' })), group);
+    assert.deepEqual(requests, reads.map(action => ({ url: `/admin-app/api/admin/${action}`, method: 'GET' })), group);
     assert.equal(identities, reads.length + 1, group);
     const view = nodes(tree, node => node.type === h.StudioAdministrationView)[0];
     assert.equal(view.props.group, group);
@@ -603,7 +603,7 @@ test('an accounts page reads and shows only its own section under the page headi
   }
   for (const changed of [actor('reader'), { username: 'other@example.test', role: 'admin' }]) {
     const h = harness();
-    const props = { apiBase: '/studio/api/admin', readIdentity: 'response-headers-v1', availableActions: allActions, initialGroup: 'accounts', sections: ['users'],
+    const props = { apiBase: '/admin-app/api/admin', readIdentity: 'response-headers-v1', availableActions: allActions, initialGroup: 'accounts', sections: ['users'],
       session: () => assert.fail('No GET session'), fetchImpl: async () => nativeReply(resources().users.payload, 200, changed) };
     h.render(props); h.effects(); await flush(); const tree = h.render(props), html = renderToStaticMarkup(tree);
     if (changed.role === 'reader') { assert.ok(showsFailure(h, tree, 403)); assert.equal(nodes(tree, node => node.type === h.StudioAdministrationView).length, 0); }
@@ -614,7 +614,7 @@ test('an accounts page reads and shows only its own section under the page headi
 
 test('Ekonomi tabs share one identity-checked journal read per visit; an explicit reload reads again', async () => {
   const h = harness(); let reads = 0;
-  const props = { apiBase: '/studio/api/admin', readIdentity: 'response-headers-v1', availableActions: allActions, initialGroup: 'finance', session: () => assert.fail('No GET session'),
+  const props = { apiBase: '/admin-app/api/admin', readIdentity: 'response-headers-v1', availableActions: allActions, initialGroup: 'finance', session: () => assert.fail('No GET session'),
     fetchImpl: async (url, init) => { assert.equal(init.method, 'GET'); assert.ok(url.endsWith('/transactions')); reads++; return nativeReply(resources().transactions.payload); } };
   const journal = h.sharedStudioAdminRead(['transactions']), client = h.createStudioAdminClient(props);
   const overview = await journal.read(client);
@@ -656,7 +656,7 @@ test('each request checks live identity, role floors and self-role/self-removal 
 
 test('all config mutations carry exact string revision; no numeric/missing/prototype CAS fallback', async () => {
   const h = harness(); let requests = [];
-  const client = h.createStudioAdminClient({ apiBase: '/studio/api/admin', session: async () => actor('superadmin'), availableActions: allActions, fetchImpl: async (url, init) => { requests.push({ url, body: JSON.parse(init.body) }); return reply({ ok: true }); } });
+  const client = h.createStudioAdminClient({ apiBase: '/admin-app/api/admin', session: async () => actor('superadmin'), availableActions: allActions, fetchImpl: async (url, init) => { requests.push({ url, body: JSON.parse(init.body) }); return reply({ ok: true }); } });
   const configActions = ['tier', 'game-lane', 'game-lanes/create', 'game-lanes/remove'];
   for (const action of configActions) {
     for (const expectedRevision of [undefined, null, 0, 1, [], {}, 'bad revision', '/external', 'x'.repeat(101)]) await assert.rejects(client.request('POST', action, { expectedRevision }), status(409));
@@ -1013,7 +1013,7 @@ test('draft guard survives reload/conflict, protects native unload and cancelled
 test('two quick group changes invalidate abort-ignoring late reads before effect cleanup without clearing the latest busy state', async () => {
   for (const lateStatus of [200, 403]) {
     const h = harness(), pending = []; let holding = false, bodies = 0;
-    const props = { apiBase: '/studio/api/admin', readIdentity: 'response-headers-v1', availableActions: allActions,
+    const props = { apiBase: '/admin-app/api/admin', readIdentity: 'response-headers-v1', availableActions: allActions,
       session: () => assert.fail('No GET session'), fetchImpl: async (url, init) => {
         const action = url.split('/').at(-1);
         if (!holding) return nativeReply(resources()[action].payload);
@@ -1049,7 +1049,7 @@ test('two quick group changes invalidate abort-ignoring late reads before effect
 
 test('cancelled group change during a GET preserves its read, draft and unload guard', async () => {
   const h = harness(), waiting = deferred(); let holding = false, signal;
-  const props = { initialGroup:'accounts', apiBase: '/studio/api/admin', readIdentity: 'response-headers-v1', availableActions: allActions,
+  const props = { initialGroup:'accounts', apiBase: '/admin-app/api/admin', readIdentity: 'response-headers-v1', availableActions: allActions,
     session: async () => actor('admin'), fetchImpl: async (url, init) => {
       if (init.method === 'POST') return reply({}, 409);
       if (holding && url.endsWith('/players')) { signal = init.signal; return waiting.promise; }
@@ -1074,7 +1074,7 @@ test('POST and its reload block navigation and double writes; one-time results r
   for (const mode of ['same', 'different', 'mismatched']) {
     const h = harness(), posting = deferred(), pending = []; let written = false, writes = 0, sessions = 0, bodies = 0;
     const secret = `cs_${'s'.repeat(43)}`, key = `ck_live_${'k'.repeat(24)}`;
-    const props = { initialGroup:'accounts', apiBase: '/studio/api/admin', readIdentity: 'response-headers-v1', availableActions: allActions,
+    const props = { initialGroup:'accounts', apiBase: '/admin-app/api/admin', readIdentity: 'response-headers-v1', availableActions: allActions,
       session: async () => { sessions++; return actor('admin'); }, fetchImpl: async (url, init) => {
         if (init.method === 'POST') { written = true; writes++; return posting.promise; }
         const action = url.split('/').at(-1);
@@ -1187,7 +1187,7 @@ test('Admin password form confirms twice, clears both fields and excludes closed
 test('password command is single dispatch, never stores the password and does not retry an uncertain failure', async () => {
   const h=harness();let writes=0,release,submitted;
   const waiting=new Promise(resolve=>{release=resolve;});
-  const props={initialGroup:'accounts',apiBase:'/studio/api/admin',availableActions:allActions,session:async()=>actor('admin'),fetchImpl:async(url,init)=>{
+  const props={initialGroup:'accounts',apiBase:'/admin-app/api/admin',availableActions:allActions,session:async()=>actor('admin'),fetchImpl:async(url,init)=>{
     if(init.method==='POST'){++writes;submitted=JSON.parse(init.body);await waiting;return reply({error:'PRIVATE SERVER TEXT'},503);}
     const key=url.slice(url.lastIndexOf('/')+1);return reply(resources()[key]?.payload||resources().overview.payload);
   }};
@@ -1214,23 +1214,23 @@ test('password command is single dispatch, never stores the password and does no
 
 test('an expected actor change blocks POST before any command leaves the browser', async () => {
   const h=harness();let calls=0;
-  const client=h.createStudioAdminClient({apiBase:'/studio/api/admin',session:async()=>({username:'changed-admin',role:'admin'}),availableActions:['POST users/role'],fetchImpl:async()=>{calls++;return reply({ok:true});}});
+  const client=h.createStudioAdminClient({apiBase:'/admin-app/api/admin',session:async()=>({username:'changed-admin',role:'admin'}),availableActions:['POST users/role'],fetchImpl:async()=>{calls++;return reply({ok:true});}});
   await assert.rejects(client.request('POST','users/role',{username:'third-user',role:'player'},undefined,{username:'original-admin',role:'admin'}),error=>error.status===403);
   assert.equal(calls,0);
 });
 test('activated moving drift GET and POST retain the raw revisioned DTO without an ok envelope', async () => {
   const h=harness(),current=actor('admin'),calls=[];
   const status={schemaVersion:1,revision:4,operationId:null,serverNowMs:100000,desired:{mode:'off',profileId:null,endsAtMs:null},observed:{status:'unknown',atMs:null,reasonCode:'drift_observation_missing'},profiles:[{id:'fixture',label:'Fixture'}],selectedProfileId:null,actual:{profileId:null,gpu:null,workerId:null},readiness:{modelReady:false,releaseMatches:false,bankMatches:false},admission:{allowed:false,reasonCode:'drift_not_admitting'},capabilities:{connected:false,allowedModes:['off'],reasonCode:'drift_runtime_unavailable'},cost:{estimatedMicroUsd:null,source:null,quotedAtMs:null,shutdownTailMs:null}};
-  const client=h.createStudioAdminClient({apiBase:'/studio/api/admin',session:async()=>current,readIdentity:'response-headers-v1',availableActions:['GET moving-drift','POST moving-drift'],fetchImpl:async(url,options)=>{calls.push({url,options});return nativeReply({...status,revision:options.method==='POST'?5:4},200,current);}});
+  const client=h.createStudioAdminClient({apiBase:'/admin-app/api/admin',session:async()=>current,readIdentity:'response-headers-v1',availableActions:['GET moving-drift','POST moving-drift'],fetchImpl:async(url,options)=>{calls.push({url,options});return nativeReply({...status,revision:options.method==='POST'?5:4},200,current);}});
   const read=await client.request('GET','moving-drift',undefined,undefined,current);assert.equal(read.payload.revision,4);assert.equal(read.payload.observed.status,'unknown');
   const body={expectedRevision:4,commandId:'fixture-command',mode:'off'};
   const saved=await client.request('POST','moving-drift',body,undefined,current);assert.equal(saved.payload.revision,5);assert.equal(saved.payload.desired.mode,'off');assert.equal(saved.payload.observed.status,'unknown');
-  for(const {url,options} of calls){assert.equal(url,'/studio/api/admin/moving-drift');assert.equal(options.credentials,'same-origin');assert.equal(options.cache,'no-store');assert.equal(options.redirect,'error');}
+  for(const {url,options} of calls){assert.equal(url,'/admin-app/api/admin/moving-drift');assert.equal(options.credentials,'same-origin');assert.equal(options.cache,'no-store');assert.equal(options.redirect,'error');}
   assert.deepEqual(JSON.parse(calls[1].options.body),body);
 });
 test('malformed moving drift response cannot become a successful command receipt', async () => {
   const h=harness(),current=actor('admin');
-  const client=h.createStudioAdminClient({apiBase:'/studio/api/admin',session:async()=>current,availableActions:['POST moving-drift'],fetchImpl:async()=>nativeReply({schemaVersion:1,revision:'5'},200,current)});
+  const client=h.createStudioAdminClient({apiBase:'/admin-app/api/admin',session:async()=>current,availableActions:['POST moving-drift'],fetchImpl:async()=>nativeReply({schemaVersion:1,revision:'5'},200,current)});
   await assert.rejects(client.request('POST','moving-drift',{expectedRevision:4,commandId:'fixture-command',mode:'off'},undefined,current),error=>error.status===503);
 });
 test('scoped proof GET carries only validated query fields through the identity-checked client',async()=>{

@@ -16,9 +16,9 @@ import {validateStudioMaterial} from '../../lib/dealers/studio-material-versions
 
 // No real provider call anywhere: every test injects fetchImpl.
 const origin='https://studio.example.invalid',scope={environment:'test',workspaceId:'studio-test'};
-const config={scope,apiBase:'/studio/api/admin',authBase:'/studio/api/auth',allowedOrigins:['https://public.example.invalid',origin],publicHosts:['public.example.invalid','studio.example.invalid']};
+const config={scope,apiBase:'/admin-app/api/admin',authBase:'/admin-app/api/auth',allowedOrigins:['https://public.example.invalid',origin],publicHosts:['public.example.invalid','studio.example.invalid']};
 const env={OPENAI_API_KEY:'fixture-openai-key-not-real',CROUPIER_AI_IMAGE_ENABLED:'1',CROUPIER_AI_IMAGE_RENDERER_CHAIR:'gpt-image-2.5-flare'};
-const url=origin+'/studio/api/layer-assets/generate';
+const url=origin+'/admin-app/api/layer-assets/generate';
 const post=body=>new Request(url,{method:'POST',headers:{'content-type':'application/json',origin,'sec-fetch-site':'same-origin'},body:JSON.stringify(body)});
 const chair={role:'chair',prompt:'Hög stol i mörkt läder',preset:'dark-luxury',count:1,dealerId:'jakob-2'};
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');

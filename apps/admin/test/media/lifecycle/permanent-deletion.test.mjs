@@ -26,7 +26,7 @@ async function fixture(t,role='admin'){
  const handlers=new Map([...createResourceLifecycleApi({repository:f.repository,scope:f.scope,now:f.config.now}).handlers,
   ...createPermanentDeletionApi({repository:f.repository,scope:f.scope,now:f.config.now}).handlers]);
  const api=createStudioAdminApi({handlers,authorize:async()=>actor,allowedOrigins:[origin],publicHosts:[new URL(origin).host],mutationTransaction:f.config.presentationTransaction});
- const send=async(action,body)=>{const response=await api.handle(new Request(origin+'/studio/api/admin/'+action,body===undefined?{}:{method:'POST',
+ const send=async(action,body)=>{const response=await api.handle(new Request(origin+'/admin-app/api/admin/'+action,body===undefined?{}:{method:'POST',
   headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json'},body:JSON.stringify(body)}));return {status:response.status,body:await response.json()};};
  const lifecycle=async()=>(await send('resource-lifecycle')).body;
  const pack=operatorId=>f.direct.getCurrentPackage(operatorId);

@@ -3,13 +3,13 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { createStudioLoginClient, StudioLoginUiError, studioLoginDestination, studioLoginReturnTo, studioPasswordToken } from '../lib/studio-login-client.mjs';
 import styles from './studio-login.module.css';
 
-type AuthBase = '/studio/api/auth'|'/api/auth'|'/studio/api/partner'|'/api/partner';
+type AuthBase = '/admin-app/api/auth'|'/api/auth'|'/admin-app/api/partner'|'/api/partner';
 type Props = { authBase:AuthBase; returnTo?:string; token?:string|null; mode?:'login'|'set-password';fetchImpl?:typeof fetch;resetAvailable?:boolean;gameOrigin?:string };
 export function StudioLogin({ authBase,returnTo,token,mode = 'login',fetchImpl,resetAvailable = false,gameOrigin }:Props) {
   const client = useMemo(() => createStudioLoginClient({authBase,fetchImpl}),[authBase,fetchImpl]);
   const [ready,setReady] = useState(false), [busy,setBusy] = useState(false), [notice,setNotice] = useState(''), [complete,setComplete] = useState(false);
   const writing = useRef(false), alive = useRef(false), passwordToken = useRef(studioPasswordToken(token));
-  const partnerBase = authBase === '/studio/api/partner' || authBase === '/api/partner';
+  const partnerBase = authBase === '/admin-app/api/partner' || authBase === '/api/partner';
   const loginPath = partnerBase ? '/partner/login' : gameOrigin ? new URL('/admin/login',gameOrigin).href : '/admin/login';
   // Native auth is enabled with the canonical game policy. The game may have
   // a different public origin from standalone Studio, especially in QA.

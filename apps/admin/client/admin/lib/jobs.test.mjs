@@ -13,7 +13,7 @@ function fakeFetch(answers) {
   return { calls, impl };
 }
 
-test('enqueue, read, list and cancel call /studio/api/jobs on the same origin with the session cookie', async () => {
+test('enqueue, read, list and cancel call /admin-app/api/jobs on the same origin with the session cookie', async () => {
   const f = fakeFetch([[201, { job: job() }], [200, { job: job({ status: 'running' }) }], [200, { jobs: [job()] }], [202, { job: job({ cancelRequestedAt: '2026-11-05T12:00:00.000Z' }) }]]);
   assert.equal((await enqueueStudioJob({ kind: 'echo', payload: { message: 'hej' } }, { fetchImpl: f.impl })).id, ID);
   assert.equal((await readStudioJob(ID, { fetchImpl: f.impl })).status, 'running');

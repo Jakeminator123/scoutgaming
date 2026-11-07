@@ -45,7 +45,7 @@ import {incompressibleTake,incompressibleText} from '../fixtures/large-package.m
 const actor={user:'release-admin',role:'admin'};
 // En N1-administratör med konto: får publicera utseende (internal-admin, presentations.configure).
 const designer={user:'release-designer',role:'admin',accountId:'release-designer-1'};
-const POST='POST /studio/api/admin/operator-package',GET='GET /studio/api/admin/room-release';
+const POST='POST /admin-app/api/admin/operator-package',GET='GET /admin-app/api/admin/room-release';
 const code=(expected,status,extra={})=>error=>error?.code===expected&&error.statusCode===status
   &&Object.entries(extra).every(([key,value])=>error[key]===value);
 
@@ -103,11 +103,11 @@ async function releaseFixture(t,{without009=false,largeNotes=false,material={}}=
   const saveDraft=async(room,gameConfig,operatorId='north')=>{
     const roomId=id(room);
     const admin=await raw.readDocument('administration'),pack=await direct.getCurrentPackage(operatorId);
-    return configs.handlers.get('POST /studio/api/admin/room-game-config')({actor,scope,body:{action:'save-draft',operatorId,roomId,
+    return configs.handlers.get('POST /admin-app/api/admin/room-game-config')({actor,scope,body:{action:'save-draft',operatorId,roomId,
       expectedAdministrationRevision:admin.revision,expectedPackageRevision:pack.revision,gameConfig}});
   };
   const read=(room='north-a',operatorId='north',extra={})=>api.handlers.get(GET)({actor,scope,
-    request:new Request(`https://studio.invalid/studio/api/admin/room-release?operatorId=${operatorId}&roomId=${id(room)}`),...extra});
+    request:new Request(`https://studio.invalid/admin-app/api/admin/room-release?operatorId=${operatorId}&roomId=${id(room)}`),...extra});
   const bodyOf=(view,patch={})=>({action:'publish-room',operatorId:view.operatorId,roomId:view.roomId,gameConfig:view.gameConfig,
     expectedPackageRevision:view.revisions.package,expectedProjectRevision:view.revisions.project,
     expectedAdministrationRevision:view.revisions.administration,previewToken:view.previewToken,...patch});
@@ -272,16 +272,16 @@ test('room release on PostgreSQL with the 009 game-settings storage',async t=>{
     const http=createStudioAdminApi({authorize:async()=>({...actor,scope:f.scope}),allowedOrigins:[origin],publicHosts:['studio.invalid'],
       handlers:f.api.handlers,preparations:f.api.preparations,mutationTransaction:(work,options)=>{transactions.push(options);return mutationTransaction(work,options);}});
     for(const query of ['operatorId=north','operatorId=north&roomId=r1-north-a&roomId=x','operatorId=north&roomId=r1-north-a&gameConfig=x','operatorId=north&roomId=../x'])
-      assert.equal(isPresentationRoomReadQuery('GET',new URL(`${origin}/studio/api/admin/room-release?${query}`)),false,query);
-    assert.equal(isPresentationRoomReadQuery('GET',new URL(`${origin}/studio/api/admin/room-release?operatorId=north&roomId=r1-north-a`)),true);
-    assert.equal((await http.handle(new Request(`${origin}/studio/api/admin/room-release?operatorId=north`))).status,404);
+      assert.equal(isPresentationRoomReadQuery('GET',new URL(`${origin}/admin-app/api/admin/room-release?${query}`)),false,query);
+    assert.equal(isPresentationRoomReadQuery('GET',new URL(`${origin}/admin-app/api/admin/room-release?operatorId=north&roomId=r1-north-a`)),true);
+    assert.equal((await http.handle(new Request(`${origin}/admin-app/api/admin/room-release?operatorId=north`))).status,404);
     await f.saveDraft('north-a',{language:'sv',limitPreset:'casual'});
-    const io={...f.io},read=await http.handle(new Request(`${origin}/studio/api/admin/room-release?operatorId=north&roomId=${room('north-a')}`));
+    const io={...f.io},read=await http.handle(new Request(`${origin}/admin-app/api/admin/room-release?operatorId=north&roomId=${room('north-a')}`));
     assert.equal(read.status,200);assert.equal(read.headers.get('cache-control'),'private, no-store');assert.deepEqual(f.io,io);
     const view=await read.json();assert.equal(view.ready,true);
-    const foreign=await http.handle(new Request(`${origin}/studio/api/admin/room-release?operatorId=south&roomId=${room('north-a')}`));
+    const foreign=await http.handle(new Request(`${origin}/admin-app/api/admin/room-release?operatorId=south&roomId=${room('north-a')}`));
     assert.equal(foreign.status,404);assert.deepEqual(await foreign.json(),{error:'studio_room_not_found',code:'studio_room_not_found'});
-    const request=body=>new Request(`${origin}/studio/api/admin/operator-package`,{method:'POST',headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json'},body:JSON.stringify(body)});
+    const request=body=>new Request(`${origin}/admin-app/api/admin/operator-package`,{method:'POST',headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json'},body:JSON.stringify(body)});
     const stale=await http.handle(request(f.bodyOf(view,{previewToken:'f'.repeat(64)})));
     assert.equal(stale.status,409);assert.deepEqual(await stale.json(),{error:'studio_release_preview_stale',code:'studio_release_preview_stale'});
     const old=await http.handle(request(f.bodyOf(view,{expectedPackageRevision:1})));
@@ -350,7 +350,7 @@ test('room release on PostgreSQL with the 009 game-settings storage',async t=>{
     const materials=sql=>createOperatorMaterialStore({sql,scope:f.scope});
     const api=createOperatorPackageApi({pool:f.pool,scope:f.scope,repository:f.repository,videoRegistry:f.videoRegistry,materials});
     const view=await api.handlers.get(GET)({actor,scope:f.scope,
-      request:new Request(`https://studio.invalid/studio/api/admin/room-release?operatorId=north&roomId=${room('north-b')}`)});
+      request:new Request(`https://studio.invalid/admin-app/api/admin/room-release?operatorId=north&roomId=${room('north-b')}`)});
     assert.equal(view.ready,true,JSON.stringify(view.blockers));
     const context={body:f.bodyOf(view),actor,scope:f.scope},prepared=await api.preparations.get(POST)(context);
     const materialId='0d0d0d0d-0000-4000-8000-00000000b0f1',sha256='6'.repeat(64);
@@ -509,7 +509,7 @@ test('a version frozen with full-precision experiences: one room publishes, its 
   for(const name of names){
     const draft=await f.saveDraft(name,{language:'sv',limitPreset:'casual'});
     const admin=await f.raw.readDocument('administration'),pack=await f.direct.getCurrentPackage('north');
-    await withNativeFilmedPlanningReadiness(true,()=>configs.handlers.get('POST /studio/api/admin/room-game-config')({actor,scope:f.scope,body:{action:'publish',
+    await withNativeFilmedPlanningReadiness(true,()=>configs.handlers.get('POST /admin-app/api/admin/room-game-config')({actor,scope:f.scope,body:{action:'publish',
       operatorId:'north',roomId:f.id(name),expectedAdministrationRevision:admin.revision,expectedPackageRevision:pack.revision,expectedDraftRevision:draft.draft.revision}}));
   }
   const before=await f.direct.getCurrentPackage('north'),frozen=readPackagePresentation(before);
@@ -703,7 +703,7 @@ test('room release with the company appearance draft in the same transaction',as
       ?(injected++,Promise.reject(new StudioStorageError('injected_failure',503))):f.repository.saveDocument(kind,...rest)};
     const api=createOperatorPackageApi({pool:f.pool,scope:f.scope,repository:failing,videoRegistry:f.videoRegistry});
     const view=await api.handlers.get(GET)({actor:designer,scope:f.scope,
-      request:new Request(`https://studio.invalid/studio/api/admin/room-release?operatorId=north&roomId=${room('north-a')}`)});
+      request:new Request(`https://studio.invalid/admin-app/api/admin/room-release?operatorId=north&roomId=${room('north-a')}`)});
     assert.equal(view.ready,true,JSON.stringify(view.blockers));assert.ok(view.changes.some(row=>row.area==='appearance'));
     const context={body:f.bodyOf(view),actor:designer,scope:f.scope},prepared=await api.preparations.get(POST)(context);
     const stable=await f.persisted(),draftBefore=await latestDraft('north');
@@ -722,7 +722,7 @@ test('room release with the company appearance draft in the same transaction',as
     // En butik utan listPackages: Utseendes granskning svarar 503 (requireDraftStore), som när databasen inte svarar.
     const storeFactory=async options=>{const {listPackages:_omitted,...rest}=await createOperatorStore(options);return rest;};
     const api=createOperatorPackageApi({pool:f.pool,scope:f.scope,repository:f.repository,videoRegistry:f.videoRegistry,storeFactory});
-    const request=()=>new Request(`https://studio.invalid/studio/api/admin/room-release?operatorId=north&roomId=${room('north-a')}`);
+    const request=()=>new Request(`https://studio.invalid/admin-app/api/admin/room-release?operatorId=north&roomId=${room('north-a')}`);
     const stable=await f.persisted();
     await assert.rejects(api.handlers.get(GET)({actor:designer,scope:f.scope,request:request()}),code('partner_branding_rejected',503));
     // Med hela butiken granskas samma utkast och är redo: felet ovan var tillfälligt, inte utkastets.

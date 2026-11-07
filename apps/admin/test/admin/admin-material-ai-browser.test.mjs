@@ -41,7 +41,7 @@ const role=location.search.includes('filter=bord')?'table':'background';
 createRoot(document.getElementById('root')).render(<PortalShell surface="admin" name="Scoutgaming" sub="Admin" navLabel="Admin" nav={[{id:'material',href:'/admin/material',label:'Material',current:true}]}>
   <MaterialUpload role={role}/><div className="room-card-foot"><MaterialReplace id="${HALL}" name="Hall" role="background"/></div></PortalShell>);`,
   resolveDir: studio, loader: 'tsx' }, bundle: true, write: false, outfile: resolve(studio, 'fixture.js'), platform: 'browser', format: 'iife', jsx: 'automatic', logLevel: 'silent',
-  define: { 'process.env.NODE_ENV': '"production"', 'process.env.NEXT_PUBLIC_LAB_BASE_PATH': '"/studio"', 'process.env.NEXT_PUBLIC_ADMIN_WORKSPACE': '"0"' },
+  define: { 'process.env.NODE_ENV': '"production"', 'process.env.NEXT_PUBLIC_LAB_BASE_PATH': '"/admin-app"', 'process.env.NEXT_PUBLIC_ADMIN_WORKSPACE': '"0"' },
   alias: { react: resolve(studio, 'node_modules/react'), 'react-dom': resolve(studio, 'node_modules/react-dom') },
   plugins: [{ name: 'fixture-boundaries', setup(builder) {
     builder.onResolve({ filter: /^next\/(navigation|dynamic)$/ }, args => ({ path: args.path, namespace: 'fixture-next' }));
@@ -73,16 +73,16 @@ async function withPage(path, run) {
       if (url.origin !== origin) { failures.push(Error('left the fixture: ' + url.href)); return route.abort(); }
       if (method !== 'GET') {
         sent.push({ path: url.pathname, body: request.postDataJSON?.() ?? null });
-        return route.fulfill(url.pathname === '/studio/api/admin/material-replace-check' ? { json: { impact } } : { status: 503, json: { error: 'isolated_fixture' } });
+        return route.fulfill(url.pathname === '/admin-app/api/admin/material-replace-check' ? { json: { impact } } : { status: 503, json: { error: 'isolated_fixture' } });
       }
       if (request.isNavigationRequest()) return route.fulfill({ contentType: 'text/html',
         body: '<!doctype html><html lang="sv" class="dark"><head><meta charset="utf-8"><link rel="stylesheet" href="/fixture.css"></head><body><div id="root"></div><script src="/fixture.js"></script></body></html>' });
       if (url.pathname === '/fixture.js') return route.fulfill({ contentType: 'text/javascript', body: script });
       if (url.pathname === '/fixture.css') return route.fulfill({ contentType: 'text/css', body: styles });
       if (url.pathname === '/admin/_data/catalog') return route.fulfill({ json: catalog });
-      if (url.pathname === '/studio/api/project') return route.fulfill({ json: { project } });
-      if (url.pathname === '/studio/api/videos') return route.fulfill({ json: { videos: [], uploadMode: 'isolated' } });
-      if (url.pathname === '/studio/api/layer-assets/generate') return route.fulfill({ json: { enabled: true, configured: true, dailyLimit: 40, remaining: 12 } });
+      if (url.pathname === '/admin-app/api/project') return route.fulfill({ json: { project } });
+      if (url.pathname === '/admin-app/api/videos') return route.fulfill({ json: { videos: [], uploadMode: 'isolated' } });
+      if (url.pathname === '/admin-app/api/layer-assets/generate') return route.fulfill({ json: { enabled: true, configured: true, dailyLimit: 40, remaining: 12 } });
       return route.fulfill({ status: 503, json: { error: 'isolated_fixture' } });
     });
     const page = await context.newPage();
@@ -121,7 +121,7 @@ test('Ersätt shows the choice, then the server-checked plan, and Avbryt replace
   await choice.getByRole('button', { name: 'Visa vad som ändras' }).click();
   const plan = page.getByRole('dialog', { name: 'Ersätt Hall?' });
   await plan.getByText('Ersätts i 1 miljö: Scen A').waitFor();
-  assert.deepEqual(sent, [{ path: '/studio/api/admin/material-replace-check', body: { id: HALL, expectedRevision: project.revision, replacementId: KVALL } }], 'only the check is sent');
+  assert.deepEqual(sent, [{ path: '/admin-app/api/admin/material-replace-check', body: { id: HALL, expectedRevision: project.revision, replacementId: KVALL } }], 'only the check is sent');
   await plan.getByRole('button', { name: 'Avbryt' }).click();
   await plan.waitFor({ state: 'hidden' });
   assert.equal(sent.length, 1, 'Avbryt sends nothing');

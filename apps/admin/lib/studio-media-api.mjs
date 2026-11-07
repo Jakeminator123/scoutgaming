@@ -19,8 +19,8 @@ function writeMetadata(value) {
 // lobbyMediaAuto (lobbyMediaAutoScheduler, dealer-lobby-media-api.mjs): a classification that makes a clip a dealer's
 // idle.ready clip lets a dealer whose saved base loop it is get missing lobbymedia after the response.
 export function createStudioMediaApi({repository, authorize, config, videoRegistry, videoResponse, uploads, mediaDeletion, layerDeletion, inspectMediaTiming, mutationTransaction, baseOverride, lobbyMediaAuto} = {}) {
-  if (typeof authorize !== 'function' || !config || !['/api/admin','/studio/api/admin'].includes(config.apiBase)) fail('studio_invalid_configuration');
-  const scope = validateStudioScope(config.scope), prefix = config.apiBase === '/api/admin' ? '/api' : '/studio/api';
+  if (typeof authorize !== 'function' || !config || !['/api/admin','/admin-app/api/admin'].includes(config.apiBase)) fail('studio_invalid_configuration');
+  const scope = validateStudioScope(config.scope), prefix = config.apiBase === '/api/admin' ? '/api' : '/admin-app/api';
   if (baseOverride !== undefined && baseOverride !== `${prefix}/layer-assets`) fail('studio_invalid_configuration');
   const base = baseOverride ?? `${prefix}/videos`;
   async function principalFor(request) {

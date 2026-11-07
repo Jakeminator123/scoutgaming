@@ -8,14 +8,14 @@ test('Lab URLs support a build-time mount without changing local or external lin
   try {
     delete process.env.NEXT_PUBLIC_LAB_BASE_PATH;
     assert.equal(labUrl('/api/project'), '/api/project');
-    process.env.NEXT_PUBLIC_LAB_BASE_PATH = '/studio';
+    process.env.NEXT_PUBLIC_LAB_BASE_PATH = '/admin-app';
     for (const path of ['/api/project', '/api/videos/abc', '/openclaw']) {
-      assert.equal(labUrl(path), '/studio' + path);
+      assert.equal(labUrl(path), '/admin-app' + path);
       assert.equal(stripLabBasePath(labUrl(path)), path);
       assert.equal(labUrl(labUrl(path)), labUrl(path));
     }
-    assert.equal(labUrl('/'), '/studio');
-    assert.equal(stripLabBasePath('/studio'), '/');
+    assert.equal(labUrl('/'), '/admin-app');
+    assert.equal(stripLabBasePath('/admin-app'), '/');
     for (const value of ['https://game.example.test/', '//external.test/x', '#tab', 'blob:test']) assert.equal(labUrl(value), value);
     assert.equal(stripLabBasePath('/studio-other/api'), '/studio-other/api');
   } finally { if (before === undefined) delete process.env.NEXT_PUBLIC_LAB_BASE_PATH; else process.env.NEXT_PUBLIC_LAB_BASE_PATH = before; }
@@ -25,11 +25,11 @@ test('mounted Lab only permits loopback health, not loopback data access', () =>
   const keys = ['NEXT_PUBLIC_LAB_BASE_PATH', 'LAB_PUBLIC_URL', 'CROUPIER_LAB_INTERNAL_SECRET'];
   const before = keys.map(key => process.env[key]);
   try {
-    process.env.NEXT_PUBLIC_LAB_BASE_PATH = '/studio';
+    process.env.NEXT_PUBLIC_LAB_BASE_PATH = '/admin-app';
     process.env.LAB_PUBLIC_URL = 'https://game.example.test';
     process.env.CROUPIER_LAB_INTERNAL_SECRET = 'fixture-secret-'.repeat(4);
-    assert.doesNotThrow(() => assertLocalRequest(new Request('http://127.0.0.1:4188/studio/api/health')));
-    assert.throws(() => assertLocalRequest(new Request('http://127.0.0.1:4188/studio/api/project')), error => error.statusCode === 403);
+    assert.doesNotThrow(() => assertLocalRequest(new Request('http://127.0.0.1:4188/admin-app/api/health')));
+    assert.throws(() => assertLocalRequest(new Request('http://127.0.0.1:4188/admin-app/api/project')), error => error.statusCode === 403);
   } finally { keys.forEach((key, i) => { if (before[i] === undefined) delete process.env[key]; else process.env[key] = before[i]; }); }
 });
 
@@ -54,7 +54,7 @@ test('public root redirect admits exact Admin without accepting external or auth
     assert.throws(() => publicAbsoluteUrl(headers,path),/control_redirect_rejected/);
   }
   for(const path of ['/admin/publication?operator=north&room=room-1&game=roulette#review','/admin/companies?operator=north','/admin/guide?dealer=saga','/admin/videos?dealer=saga&event=idle.ready#clips','/admin/probe?dealer=astrid&event=idle.ready','/admin/replies?dealer=saga&category=greeting','/admin/events?dealer=saga&event=idle.ready&tab=variants','/admin/compositions?composition=portrait&operator=north&table=room-1&game=roulette','/admin/rehearsal?dealer=saga&composition=portrait&operator=north&table=room-1'])assert.equal(publicAbsoluteUrl(headers,path),'https://public.example.invalid'+path);
-  for (const value of ['https://outside.invalid/admin','//outside.invalid/admin','/administrator','/admin/publication-extra','/admin/publication/../login','/admin/companies/edit/more','/admin/videos-extra','/admin/guide/edit','/admin/probe-extra','/admin/replies/edit','/admin/events-extra','/admin/compositions-extra','/admin/rehearsal/edit','/admin/tree','/admin/login','/admin?returnTo=https://outside.invalid','/studio/login','/admin\\outside','/admin#secret']) {
+  for (const value of ['https://outside.invalid/admin','//outside.invalid/admin','/administrator','/admin/publication-extra','/admin/publication/../login','/admin/companies/edit/more','/admin/videos-extra','/admin/guide/edit','/admin/probe-extra','/admin/replies/edit','/admin/events-extra','/admin/compositions-extra','/admin/rehearsal/edit','/admin/tree','/admin/login','/admin?returnTo=https://outside.invalid','/admin-app/login','/admin\\outside','/admin#secret']) {
     assert.throws(() => publicAbsoluteUrl(headers, value), /control_redirect_rejected/);
   }
 });

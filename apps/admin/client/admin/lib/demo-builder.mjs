@@ -19,7 +19,7 @@ export const DEMO_STEPS=Object.freeze([
 export const DEMO_CURRENCIES=Object.freeze(['EUR','USD','SEK']);
 export const DEMO_LANGUAGES=Object.freeze([Object.freeze({id:'en',label:'Engelska'}),Object.freeze({id:'sv',label:'Svenska'})]);
 export const LIMIT_PRESET_LABELS=Object.freeze({casual:'Casual',prive:'Privé',high:'High'});
-// Serverns namn på de actions sidan använder, så som /studio/api/auth/session listar dem.
+// Serverns namn på de actions sidan använder, så som /admin-app/api/auth/session listar dem.
 export const DEMO_ACTIONS=Object.freeze({create:'POST apikeys/create',launch:'POST apikeys/launch',credit:'POST apikeys/credit',revoke:'POST apikeys/revoke',config:'GET room-game-config'});
 // Minsta rättigheter för en demospelare (services/game/storage/async-partner-api.mjs):
 // launch är nyckelns syfte (Integrationer erbjuder "Skapa spellänk" bara med launch) och
@@ -216,7 +216,7 @@ async function readJson(fetchImpl,url,step,signal,{maxBytes=2*1024*1024}={}){
   try{return JSON.parse(body);}catch{throw new DemoError(`${WHAT[step]}: svaret kunde inte läsas.`);}
 }
 export async function readDemoSession(fetchImpl=fetch,signal){
-  const value=await readJson(fetchImpl,'/studio/api/auth/session','session',signal);
+  const value=await readJson(fetchImpl,'/admin-app/api/auth/session','session',signal);
   if(!Array.isArray(value?.availableActions))throw new DemoError('Serverns administrationsbehörigheter kunde inte verifieras.');
   return value;
 }
@@ -225,14 +225,14 @@ export async function readDemoCatalogFrom(fetchImpl=fetch,signal){
 }
 export async function readRoomGameConfig(fetchImpl=fetch,{operatorId,roomId},signal){
   if(!ROOM_ID.test(operatorId??'')||!ROOM_ID.test(roomId??''))throw new DemoError('Välj ett registrerat spelbord.');
-  const value=await readJson(fetchImpl,'/studio/api/admin/room-game-config?'+new URLSearchParams({operatorId,roomId}),'config',signal);
+  const value=await readJson(fetchImpl,'/admin-app/api/admin/room-game-config?'+new URLSearchParams({operatorId,roomId}),'config',signal);
   if(value?.ok!==true||value.operatorId!==operatorId||value.roomId!==roomId)throw new DemoError('Spelinställningarnas kvitto stämmer inte med spelbordet.');
   return value;
 }
 export async function postAdminAction(fetchImpl=fetch,action,body,signal){
   const step=action.split('/')[1];
   let response;
-  try{response=await fetchImpl('/studio/api/admin/'+action,{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',signal,
+  try{response=await fetchImpl('/admin-app/api/admin/'+action,{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',signal,
     headers:{accept:'application/json','content-type':'application/json'},body:JSON.stringify(body)});}
   catch(error){if(signal?.aborted)throw error;throw new DemoError(`${WHAT[step]??'Åtgärden misslyckades'}: svaret kunde inte bekräftas. Läs in sidan innan du försöker igen.`);}
   const payload=await response.json().catch(()=>null);

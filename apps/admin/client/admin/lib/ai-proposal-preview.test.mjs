@@ -49,7 +49,7 @@ test('a background proposal renders in a desktop 16:9 and a phone 9:16 frame ove
     const inside=frame(html,layout);
     assert.deepEqual([...inside.matchAll(/data-layer="(\w+)"/g)].map(match=>match[1]),['background','table','dealer'],'back to front, the dealer over the table');
     assert.match(inside,/<img data-layer="background" src="data:image\/webp;base64,AAAA"/);
-    assert.match(inside,/data-layer="table" src="\/studio\/api\/layer-assets\/table-1"/);
+    assert.match(inside,/data-layer="table" src="\/admin-app\/api\/layer-assets\/table-1"/);
     assert.match(inside,/<video data-layer="dealer" src="\/vila.webm#t=1"/);
   }
   // Desktop shows the whole background; the phone cover-crops it to the centre strip (1920 * 1920/1080 = 3413 px wide).

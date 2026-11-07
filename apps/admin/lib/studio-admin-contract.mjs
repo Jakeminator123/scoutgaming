@@ -4,8 +4,8 @@ import { MOVING_DRIFT_DEALER_ID } from '../../../packages/presentation/contracts
 // Future-only addresses, not active routes or an automatic proxy/redirect.
 // Descriptors never perform session, Origin/CSRF, input or revision/CAS checks.
 export const STUDIO_ROUTES = Object.freeze({
-  home: '/studio', login: '/studio/login', administration: '/studio/administration',
-  authApi: '/studio/api/auth', adminApi: '/studio/api/admin',
+  home: '/admin-app', login: '/admin-app/login', administration: '/admin-app/administration',
+  authApi: '/admin-app/api/auth', adminApi: '/admin-app/api/admin',
   blackjack: '/blackjack', game: '/game',
 });
 
@@ -61,7 +61,7 @@ export function studioAuthEndpoint(method, pathname) {
 
 export function isStandardAppearanceReadQuery(method,url) {
   const keys=[...url.searchParams.keys()].sort();
-  return method==='GET'&&['/studio/api/admin/standard-appearance','/api/admin/standard-appearance'].includes(url.pathname)
+  return method==='GET'&&['/admin-app/api/admin/standard-appearance','/api/admin/standard-appearance'].includes(url.pathname)
     &&keys.join(',')==='operatorId,roomId'
     &&keys.every(key=>/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(url.searchParams.get(key)??''));
 }
@@ -71,14 +71,14 @@ export function isStandardAppearanceReadQuery(method,url) {
 // and no query parameters; this helper grants no role or Origin exception.
 export function isCompanyTeamReadQuery(method, url) {
   const keys=[...url.searchParams.keys()];
-  return method==='GET' && /^\/(?:studio\/)?api\/admin\/workspace\/company-team$/.test(url.pathname)
+  return method==='GET' && /^\/(?:admin-app\/)?api\/admin\/workspace\/company-team$/.test(url.pathname)
     && keys.length===1 && keys[0]==='operator'
     && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/.test(url.searchParams.get('operator')??'');
 }
 
 export function isPresentationRoomReadQuery(method, url) {
   if (isRoomGameConfigReadQuery(method,url) || isRoomReleaseReadQuery(method,url) || isSharedTableProofReadQuery(method,url) || isMovingDriftReadQuery(method,url) || isTransactionsReadQuery(method,url)) return true;
-  if (method !== 'GET' || !['/studio/api/admin/presentation-room', '/api/admin/presentation-room'].includes(url.pathname)) return false;
+  if (method !== 'GET' || !['/admin-app/api/admin/presentation-room', '/api/admin/presentation-room'].includes(url.pathname)) return false;
   const keys = [...url.searchParams.keys()];
   return (keys.length === 2 || keys.length === 3 && keys.includes('game') && ['blackjack','roulette'].includes(url.searchParams.get('game')))
     && keys.includes('operatorId') && keys.includes('presentationLaneId')
@@ -90,18 +90,18 @@ export function isPresentationRoomReadQuery(method, url) {
 const queryId = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value) && !['__proto__','constructor','prototype'].includes(value);
 export function isRoomGameConfigReadQuery(method,url) {
   const keys=[...url.searchParams.keys()];
-  return method==='GET'&&['/studio/api/admin/room-game-config','/api/admin/room-game-config'].includes(url.pathname)
+  return method==='GET'&&['/admin-app/api/admin/room-game-config','/api/admin/room-game-config'].includes(url.pathname)
     &&keys.length===2&&new Set(keys).size===2&&keys.includes('operatorId')&&keys.includes('roomId')&&keys.every(key=>queryId(url.searchParams.get(key)));
 }
 // Rummets publicering (room-release.mjs): exakt operatorId och roomId, inget annat.
 export function isRoomReleaseReadQuery(method,url) {
   const keys=[...url.searchParams.keys()];
-  return method==='GET'&&['/studio/api/admin/room-release','/api/admin/room-release'].includes(url.pathname)
+  return method==='GET'&&['/admin-app/api/admin/room-release','/api/admin/room-release'].includes(url.pathname)
     &&keys.length===2&&new Set(keys).size===2&&keys.includes('operatorId')&&keys.includes('roomId')&&keys.every(key=>queryId(url.searchParams.get(key)));
 }
 export function isSharedTableProofReadQuery(method,url) {
   const keys=[...url.searchParams.keys()];
-  return method==='GET'&&['/studio/api/admin/shared-table-proof','/api/admin/shared-table-proof'].includes(url.pathname)
+  return method==='GET'&&['/admin-app/api/admin/shared-table-proof','/api/admin/shared-table-proof'].includes(url.pathname)
     &&keys.length>=1&&keys.length<=2&&new Set(keys).size===keys.length&&keys.includes('roomId')&&keys.every(key=>['roomId','shoeId'].includes(key)&&queryId(url.searchParams.get(key)));
 }
 // Ekonomijournalen: utan parameter de 100 senaste pengaraderna; exakt filter=utfallslogg
@@ -109,12 +109,12 @@ export function isSharedTableProofReadQuery(method,url) {
 export const TRANSACTIONS_FILTERS = Object.freeze(['utfallslogg']);
 export function isTransactionsReadQuery(method,url) {
   const keys=[...url.searchParams.keys()];
-  return method==='GET'&&['/studio/api/admin/transactions','/api/admin/transactions'].includes(url.pathname)
+  return method==='GET'&&['/admin-app/api/admin/transactions','/api/admin/transactions'].includes(url.pathname)
     &&keys.length===1&&keys[0]==='filter'&&TRANSACTIONS_FILTERS.includes(url.searchParams.get('filter'));
 }
 // Taldrift per dealer: exakt en parameter, dealerId (driftprofilens egen dealer-id-form).
 export function isMovingDriftReadQuery(method,url) {
   const keys=[...url.searchParams.keys()];
-  return method==='GET'&&['/studio/api/admin/moving-drift','/api/admin/moving-drift'].includes(url.pathname)
+  return method==='GET'&&['/admin-app/api/admin/moving-drift','/api/admin/moving-drift'].includes(url.pathname)
     &&keys.length===1&&keys[0]==='dealerId'&&MOVING_DRIFT_DEALER_ID.test(url.searchParams.get('dealerId'));
 }

@@ -14,6 +14,6 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const config = nativeStudioAdminConfiguration();
   if (!config) notFound();
   const query = await searchParams;
-  const authBase = (config.apiBase === '/studio/api/admin' ? '/studio/api/partner' : '/api/partner') as '/studio/api/partner' | '/api/partner';
+  const authBase = (config.apiBase === '/admin-app/api/admin' ? '/admin-app/api/partner' : '/api/partner') as '/admin-app/api/partner' | '/api/partner';
   return <StudioLogin authBase={authBase} mode="set-password" token={studioPasswordToken(query.t)} gameOrigin={config.allowedOrigins[0]} />;
 }

@@ -381,14 +381,14 @@ test('F11 common HTTP transport satisfies the actual Studio login CSRF gate; mis
     databaseUrl:`postgresql://fixture:synthetic@${plan.databaseHost}/${plan.database}?sslmode=require`},
     outputDirectory:join(temp,'output'),provenanceFile:join(temp,'provider.ndjson'),
     fetchImpl:async(url,init)=>{const request=new Request(url,init);requests.push(request.clone());
-      if(new URL(url).pathname==='/studio/api/auth/login')return actions.handle(request);
+      if(new URL(url).pathname==='/admin-app/api/auth/login')return actions.handle(request);
       assert.equal(request.headers.get('sec-fetch-site'),'same-origin');return Response.json({ok:true});}});
   t.after(()=>ports.close());
   await ports.adminLogin();assert.ok(dbCalls>0);
   const login=requests[0],headers=new Headers(login.headers);headers.delete('sec-fetch-site');const before=dbCalls;
   const denied=await actions.handle(new Request(login.url,{method:'POST',headers,body:await login.text()}));
   assert.equal(denied.status,403);assert.equal(dbCalls,before);
-  await ports.http('admin','POST','/studio/api/admin/operator-create',{slug:plan.runId,name:plan.runId});
+  await ports.http('admin','POST','/admin-app/api/admin/operator-create',{slug:plan.runId,name:plan.runId});
   assert.equal(requests.length,2);assert.match(requests[1].headers.get('cookie'),/^bo_jwt=/);
 });
 test('live F11 binds API UUIDs to absence checks, exact SQL readback and a durable creation receipt',async()=>{

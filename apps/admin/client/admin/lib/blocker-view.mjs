@@ -144,7 +144,7 @@ export function blockerView(blockerCode, ctx = {}) {
 
 /**
  * Knappens åtgärd när den utförs direkt. 'measure': mät dealerns omätta klipp (#655,
- * POST /studio/api/videos/measure-timing per klipp) efter en färsk läsning av registret.
+ * POST /admin-app/api/videos/measure-timing per klipp) efter en färsk läsning av registret.
  */
 export async function runBlockerAction(action, {dealerIds = [], fetchImpl = fetch, signal, onProgress} = {}) {
   if (action?.run !== 'measure') return {ok:false, error:'Åtgärden kan inte utföras här.'};
@@ -152,7 +152,7 @@ export async function runBlockerAction(action, {dealerIds = [], fetchImpl = fetc
   if (!dealers.length) return {ok:false, error:'Spelbordet har ingen dealer att mäta.'};
   let inventory;
   try {
-    const response = await fetchImpl('/studio/api/videos', {method:'GET', credentials:'same-origin', cache:'no-store', redirect:'error', signal, headers:{accept:'application/json'}});
+    const response = await fetchImpl('/admin-app/api/videos', {method:'GET', credentials:'same-origin', cache:'no-store', redirect:'error', signal, headers:{accept:'application/json'}});
     inventory = response.ok ? await response.json() : null;
   } catch { inventory = null; }
   if (!Array.isArray(inventory?.videos)) return {ok:false, error:'Klippregistret kunde inte läsas. Försök igen.'};

@@ -55,7 +55,7 @@ test('Taldrift mounts native controls on the freshly read actor, bound to the sh
   let panel=h.render(h.page.TaldriftPanel,{dealerId:'paow'});
   assert.ok(node(panel,item=>item.props?.role==='status'));assert.equal(panelOf(panel,h.markers.MovingDriftControls),null);
   await h.settle();
-  assert.deepEqual(h.requests.map(row=>row.path),['/studio/api/auth/session']);
+  assert.deepEqual(h.requests.map(row=>row.path),['/admin-app/api/auth/session']);
   const init=h.requests[0].init;assert.equal(init.credentials,'same-origin');assert.equal(init.cache,'no-store');assert.equal(init.redirect,'error');assert.ok(init.signal);
   panel=h.render(h.page.TaldriftPanel,{dealerId:'paow'});
   const controls=panelOf(panel,h.markers.MovingDriftControls);assert.ok(controls,'controls render once the session is verified');
@@ -68,11 +68,11 @@ test('Taldrift mounts native controls on the freshly read actor, bound to the sh
     {method:'GET',action:'moving-drift',query:{dealerId:'paow'}},
     {method:'POST',action:'moving-drift',body:{expectedRevision:0,commandId:'c-1',mode:'off',dealerId:'paow'}}]);
   assert.equal(controls.props.client.available('GET','moving-drift'),true);
-  assert.equal(options.apiBase,'/studio/api/admin');assert.equal(options.readIdentity,'response-headers-v1');
+  assert.equal(options.apiBase,'/admin-app/api/admin');assert.equal(options.readIdentity,'response-headers-v1');
   assert.deepEqual(plain(options.availableActions),session().availableActions);
   // Writes preflight a fresh session, as NativeAdministration does; nothing else is contacted.
   await options.session();
-  assert.deepEqual(h.requests.map(row=>row.path),['/studio/api/auth/session','/studio/api/auth/session']);
+  assert.deepEqual(h.requests.map(row=>row.path),['/admin-app/api/auth/session','/admin-app/api/auth/session']);
   assert.equal(node(panel,item=>item.props?.role==='alert'),null);
 });
 

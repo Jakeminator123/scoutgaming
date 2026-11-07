@@ -20,7 +20,7 @@ const model = { primary:'lab-provider/model-one', fallbacks:['lab-provider/model
 const snapshot = { version:1, baseHash:'hmac-sha256:v1:fixture', gateway:{ connected:true, version:'2026.9.5', applied:true },
   agents:[{ id:'croupier-director', model }], models:[{ id:model.primary, provider:'lab-provider' }, { id:model.fallbacks[0], provider:'lab-provider' }] };
 const patch = { version:1, baseHash:snapshot.baseHash, agentId:'croupier-director', model };
-const request = (method = 'GET', body = patch, headers = {}, url = `${publicOrigin}/studio/api/openclaw/admin`) => new Request(url, {
+const request = (method = 'GET', body = patch, headers = {}, url = `${publicOrigin}/admin-app/api/openclaw/admin`) => new Request(url, {
   method, headers:{ cookie:'bo_jwt=synthetic-session', ...(method === 'PATCH' ? { origin:publicOrigin, 'sec-fetch-site':'same-origin', 'content-type':'application/json' } : {}), ...headers },
   ...(method === 'PATCH' ? { body:JSON.stringify(body) } : {}) });
 function fixture({ authorize = async () => ({ user:'operator', role:'admin', scope }), response = snapshot, status = 200, settings, transport } = {}) {
@@ -86,7 +86,7 @@ test('public rewrite preserves authenticated cookie and CSRF origin for only exa
   const headers = { host:new URL(labOrigin).host, 'x-forwarded-host':new URL(publicOrigin).host, 'x-forwarded-proto':'https' };
   assert.equal((await f.api.handle(request('PATCH', patch, headers, `${labOrigin}/api/openclaw/admin`))).status, 200);
   assert.deepEqual(JSON.parse(f.calls[0].options.body), patch);
-  for (const url of [`${publicOrigin}/studio/api/openclaw/admin?url=https://foreign.invalid`, `${publicOrigin}/api/admin/config`, 'https://foreign.invalid/studio/api/openclaw/admin']) {
+  for (const url of [`${publicOrigin}/admin-app/api/openclaw/admin?url=https://foreign.invalid`, `${publicOrigin}/api/admin/config`, 'https://foreign.invalid/admin-app/api/openclaw/admin']) {
     const denied = fixture(); assert.ok([403,404].includes((await denied.api.handle(request('GET', null, {}, url))).status)); assert.equal(denied.calls.length, 0);
   }
 });
@@ -138,12 +138,12 @@ test('conflict and pairing errors are safe; upstream secrets and lost mutation a
 test('oversized and invalid UTF8 input is rejected before any remote mutation', async () => {
   const f = fixture();
   assert.equal((await f.api.handle(request('PATCH', { ...patch, padding:'x'.repeat(40000) }))).status, 413);
-  const malformed = new Request(`${publicOrigin}/studio/api/openclaw/admin`, { method:'PATCH', headers:{ origin:publicOrigin, 'sec-fetch-site':'same-origin', 'content-type':'application/json' }, body:Uint8Array.from([0xff]) });
+  const malformed = new Request(`${publicOrigin}/admin-app/api/openclaw/admin`, { method:'PATCH', headers:{ origin:publicOrigin, 'sec-fetch-site':'same-origin', 'content-type':'application/json' }, body:Uint8Array.from([0xff]) });
   assert.equal((await f.api.handle(malformed)).status, 400); assert.equal(f.calls.length, 0);
 });
 
 
-const dashboardRequest=(body={version:1,action:'dashboard.open'},headers={})=>new Request(publicOrigin+'/studio/api/openclaw/admin',{method:'POST',headers:{origin:publicOrigin,'sec-fetch-site':'same-origin','content-type':'application/json',cookie:'bo_jwt=synthetic-session',...headers},body:JSON.stringify(body)});
+const dashboardRequest=(body={version:1,action:'dashboard.open'},headers={})=>new Request(publicOrigin+'/admin-app/api/openclaw/admin',{method:'POST',headers:{origin:publicOrigin,'sec-fetch-site':'same-origin','content-type':'application/json',cookie:'bo_jwt=synthetic-session',...headers},body:JSON.stringify(body)});
 test('N1 dashboard handoff retains only single-use token, fixed destination and expiry',async()=>{
  const token='synthetic-bootstrap-token-'.repeat(2),expiresAtMs=Date.now()+590000;
  const f=fixture({response:{bootstrapToken:token,expiresAtMs,remainingLifetimeMs:999999,password:'PRIVATE',browserUrl:'https://evil.invalid'}});

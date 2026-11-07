@@ -79,8 +79,8 @@ async function fixture({ memberships = [['42', 'partner-admin'], ['43', 'partner
     boDb, gameDb, scope, now: () => now, pool,
     allowedOrigins: [origin, 'https://studio.example.invalid'],
     publicHosts: [host, 'studio.example.invalid'],
-    apiBase: '/studio/api/admin',
-    authBase: '/studio/api/auth',
+    apiBase: '/admin-app/api/admin',
+    authBase: '/admin-app/api/auth',
     rateLimit: async () => true,
     clientAddress: async () => '203.0.113.10',
     journal: createOperatorJournal({ now: () => now, log: (...line) => logs.push(line) }),
@@ -89,7 +89,7 @@ async function fixture({ memberships = [['42', 'partner-admin'], ['43', 'partner
   return { pool, store, boDb, config, logs };
 }
 async function cookieFor(config, user) {
-  const response = await handlePartnerAuth(new Request(`${origin}/studio/api/partner/login`, {
+  const response = await handlePartnerAuth(new Request(`${origin}/admin-app/api/partner/login`, {
     method: 'POST',
     headers: { host, origin, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' },
     body: JSON.stringify({ user, pass: secret }),
@@ -99,7 +99,7 @@ async function cookieFor(config, user) {
   assert.ok(token);
   return `partner_session=${token}`;
 }
-const teamUrl = (slug = 'north') => `${origin}/studio/api/partner/team?operator=${slug}`;
+const teamUrl = (slug = 'north') => `${origin}/admin-app/api/partner/team?operator=${slug}`;
 function read(cookie, url = teamUrl()) {
   return new Request(url, { headers: { host, ...(cookie ? { cookie } : {}) } });
 }
@@ -126,7 +126,7 @@ describe('partner team API', { concurrency: 1 }, () => {
       const denied = await handlePartnerAuth(write(cookie, invite, { headers }), config);
       assert.equal(denied.status, 403);
     }
-    assert.equal((await handlePartnerAuth(write(cookie, invite, { url: `${origin}/studio/api/partner/team` }), config)).status, 400);
+    assert.equal((await handlePartnerAuth(write(cookie, invite, { url: `${origin}/admin-app/api/partner/team` }), config)).status, 400);
     assert.equal((await handlePartnerAuth(read(cookie, `${teamUrl()}&extra=1`), config)).status, 400);
     assert.equal((await handlePartnerAuth(new Request(teamUrl(), { method: 'PUT', headers: { host, origin, cookie } }), config)).status, 405);
     assert.deepEqual(writes(pool), []);
@@ -373,7 +373,7 @@ describe('partner team API', { concurrency: 1 }, () => {
 
 test('journal read is fresh, permission-gated and scoped; team change carries authenticated audit identity',async()=>{
  const f=await fixture(),admin=await cookieFor(f.config,'north-admin'),viewer=await cookieFor(f.config,'north-viewer');
- const url=origin+'/studio/api/partner/journal?operator=north';
+ const url=origin+'/admin-app/api/partner/journal?operator=north';
  assert.equal((await handlePartnerAuth(read(null,url),f.config)).status,401);
  assert.equal((await handlePartnerAuth(read(viewer,url),f.config)).status,403);
  const before=f.pool.tables.operator_audit_events.length;
@@ -385,7 +385,7 @@ test('journal read is fresh, permission-gated and scoped; team change carries au
  assert.equal(entry.actor,'42');assert.equal(entry.accessClass,'partner');assert.equal(entry.resourceId,'44');
  assert.deepEqual([entry.beforeRevision,entry.afterRevision],[1,2]);
  assert.doesNotMatch(JSON.stringify(journal),/admin@north|cookie|salt|hash/);
- assert.equal((await handlePartnerAuth(read(admin,origin+'/studio/api/partner/journal?operator=missing'),f.config)).status,404);
+ assert.equal((await handlePartnerAuth(read(admin,origin+'/admin-app/api/partner/journal?operator=missing'),f.config)).status,404);
  memberRow(f.pool,'42').status='suspended';
  assert.equal((await handlePartnerAuth(read(admin,url),f.config)).status,403);
 });
@@ -398,7 +398,7 @@ test('journal insertion failure returns503 and rolls team membership back with n
 
 test('journal validates bounded pagination and tenant scope even when a cursor comes from another company',async()=>{
  const f=await fixture(),cookie=await cookieFor(f.config,'north-admin');
- const url=origin+'/studio/api/partner/journal?operator=north';
+ const url=origin+'/admin-app/api/partner/journal?operator=north';
  for(const suffix of ['&limit=0','&limit=101','&limit=01','&limit=bad','&limit=25&limit=25','&cursor=not-json','&extra=value']){
   assert.equal((await handlePartnerAuth(read(cookie,url+suffix),f.config)).status,400,suffix);
  }
@@ -429,7 +429,7 @@ test('publication history needs reports.read and carries only publications; the 
  await f.store.publishPackage({actor:'fixture',operatorId:'south',lanes:['mobile-phone'],games:['blackjack'],tables:['south-room'],rooms:[{schemaVersion:2,id:'south-room',name:'South',operatorId:'south',presentationLaneId:'mobile-phone',gameLaneId:'mobile-phone',state:'live'}],branding:{}});
  const [admin,viewer,editor,reader,teamAdmin]=await Promise.all(['north-admin','north-viewer','north-editor','outside-partner','north-second-admin'].map(user=>cookieFor(f.config,user)));
  assert.equal((await handlePartnerAuth(write(admin,{action:'suspend',userId:'44',expectedRevision:1}),f.config)).status,200);
- const full=origin+'/studio/api/partner/journal?operator=north',publications=full+'&kind=publications';
+ const full=origin+'/admin-app/api/partner/journal?operator=north',publications=full+'&kind=publications';
  assert.equal((await handlePartnerAuth(read(null,publications),f.config)).status,401);
  // Läsaren (standardrollen) och en egen roll med bara reports.read får publiceringarna, aldrig hela journalen.
  for(const [name,cookie] of [['viewer',viewer],['reports-only',reader]]){
@@ -466,7 +466,7 @@ test('publication history needs reports.read and carries only publications; the 
  }
  assert.equal((await handlePartnerAuth(read(admin,publications),f.config)).status,200);
  // Bolag B nekas, och en okänd eller dubblerad kind är 400.
- assert.equal((await handlePartnerAuth(read(reader,origin+'/studio/api/partner/journal?operator=south&kind=publications'),f.config)).status,403);
+ assert.equal((await handlePartnerAuth(read(reader,origin+'/admin-app/api/partner/journal?operator=south&kind=publications'),f.config)).status,403);
  for(const suffix of ['&kind=team','&kind=','&kind=publications&kind=publications','&kind=PUBLICATIONS'])
   assert.equal((await handlePartnerAuth(read(reader,full+suffix),f.config)).status,400,suffix);
  // En avstängd läsare nekas på nästa läsning.

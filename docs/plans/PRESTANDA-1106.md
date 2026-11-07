@@ -56,10 +56,10 @@ CPU 0,01–0,17 kärnor, minne 170–435 MB. HTTP 200 per timme under speltid
 
 **Egna anrop 23:12Z (6 per väg, median).** Motorn direkt: `/__cloud/health` 39 ms.
 Via www: `/api/operators` 571 ms, `/api/operators/jakobsspel/rooms` 714 ms.
-Admin: `/studio/api/project` 239 ms (111 kB), `/studio/api/videos` 258 ms (381 kB),
+Admin: `/api/admin/project` 239 ms (111 kB), `/api/admin/videos` 258 ms (381 kB),
 `admin/overview` 212 ms (`studio_api;dur=207`), `admin/players` 98 ms,
 `auth/session` 92 ms men 1 016 ms första gången (`studio_runtime;dur=201`, kallstart).
-`x-vercel-cache` MISS på alla API-svar. `/studio/api/dealers` och `/studio/api/rooms`
+`x-vercel-cache` MISS på alla API-svar. `/api/admin/dealers` och `/api/admin/rooms`
 finns inte; Admin läser dealers via `project` och spelbord via `admin/*`.
 
 **Neon.** ep-fragrant-meadow-b1qzb0qv: aws-eu-central-1, 0,25–8 CU,

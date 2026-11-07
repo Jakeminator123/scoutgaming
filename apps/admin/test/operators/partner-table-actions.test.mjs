@@ -20,7 +20,7 @@ function adminRoomState(f) {
   return async (roomId, state) => {
     const body = { operatorId: 'north', roomId, state, expectedAdministrationRevision: (await f.raw.readDocument('administration')).revision,
       expectedPackageRevision: (await f.direct.getCurrentPackage('north')).revision };
-    return f.config.presentationTransaction(() => lifecycle.handlers.get('POST /studio/api/admin/room-state')({ actor: f.admin, scope: f.scope, body }),
+    return f.config.presentationTransaction(() => lifecycle.handlers.get('POST /admin-app/api/admin/room-state')({ actor: f.admin, scope: f.scope, body }),
       { presentationDocuments: ['project', 'administration'], presentationOperatorIds: ['north'], presentationMutation: { kind: 'resource-lifecycle', value: {} } });
   };
 }

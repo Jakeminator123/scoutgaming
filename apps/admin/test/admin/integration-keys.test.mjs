@@ -18,10 +18,10 @@ function server({ create, revoke, launch, credit } = {}) {
     const url = String(input), body = init.body ? JSON.parse(init.body) : null;
     calls.push({ url, method: init.method ?? 'GET', body });
     const pick = (value, fallback) => typeof value === 'function' ? value(body) : value ?? fallback;
-    if (url === '/studio/api/admin/apikeys/create') return pick(create, reply(200, { ok: true, key: { id: 'nyckel-1', name: body.name, key: KEY, secret: SECRET, scopes: body.scopes } }));
-    if (url === '/studio/api/admin/apikeys/revoke') return pick(revoke, reply(200, { ok: true }));
-    if (url === '/studio/api/admin/apikeys/launch') return pick(launch, reply(200, { ok: true, url: `${ORIGIN}/game?launch=${TOKEN}&operator=jakobsspel`, playerId: 'spelare-1', balance: 1000, currency: 'EUR' }));
-    if (url === '/studio/api/admin/apikeys/credit') return pick(credit, reply(200, { ok: true, playerId: body.playerId, balance: 1000 + body.amount, currency: 'EUR' }));
+    if (url === '/admin-app/api/admin/apikeys/create') return pick(create, reply(200, { ok: true, key: { id: 'nyckel-1', name: body.name, key: KEY, secret: SECRET, scopes: body.scopes } }));
+    if (url === '/admin-app/api/admin/apikeys/revoke') return pick(revoke, reply(200, { ok: true }));
+    if (url === '/admin-app/api/admin/apikeys/launch') return pick(launch, reply(200, { ok: true, url: `${ORIGIN}/game?launch=${TOKEN}&operator=jakobsspel`, playerId: 'spelare-1', balance: 1000, currency: 'EUR' }));
+    if (url === '/admin-app/api/admin/apikeys/credit') return pick(credit, reply(200, { ok: true, playerId: body.playerId, balance: 1000 + body.amount, currency: 'EUR' }));
     throw Error('oväntat anrop ' + url);
   };
   return { fetchImpl, calls, writes: () => calls.map(call => call.url.split('/admin/')[1]) };

@@ -75,17 +75,17 @@ test('POST /api/export: bara lokalt, JSON och en giltig kropp; porten kommer ur 
   const calls = [];
   const start = async options => { calls.push(options); return { id: 'exp-20261105-010203-abcdef', status: 'running' }; };
   const post = (body, headers = {}) => new Request('http://127.0.0.1:64690/api/export', { method: 'POST', headers: { ...LOCAL, 'content-type': 'application/json', ...headers }, body: typeof body === 'string' ? body : JSON.stringify(body) });
-  const ok = await handleStartExport(post({ scene: 'palma-man-boden', view: 'desktop', from: 1, to: '48f', half: true, lobbyMedia: true }), { root: '/studio', start });
+  const ok = await handleStartExport(post({ scene: 'palma-man-boden', view: 'desktop', from: 1, to: '48f', half: true, lobbyMedia: true }), { root: '/admin-app', start });
   assert.equal(ok.status, 202);
   assert.equal(calls[0].port, 64690);
   assert.deepEqual(calls[0].request, { scene: 'palma-man-boden', view: 'desktop', from: '1', to: '48f', half: true, lobbyMedia: true, environmentStill: null });
-  assert.equal((await handleStartExport(post({ scene: 'palma-man-boden' }, { origin: 'https://evil.example' }), { root: '/studio', start })).status, 403);
-  assert.equal((await handleStartExport(post({ scene: 'palma-man-boden' }, { 'sec-fetch-site': 'cross-site' }), { root: '/studio', start })).status, 403);
-  assert.equal((await handleStartExport(post('scene=x', { 'content-type': 'text/plain' }), { root: '/studio', start })).status, 415);
-  assert.equal((await handleStartExport(post('{nej'), { root: '/studio', start })).status, 400);
-  assert.equal((await handleStartExport(post('x'.repeat(20000)), { root: '/studio', start })).status, 413);
+  assert.equal((await handleStartExport(post({ scene: 'palma-man-boden' }, { origin: 'https://evil.example' }), { root: '/admin-app', start })).status, 403);
+  assert.equal((await handleStartExport(post({ scene: 'palma-man-boden' }, { 'sec-fetch-site': 'cross-site' }), { root: '/admin-app', start })).status, 403);
+  assert.equal((await handleStartExport(post('scene=x', { 'content-type': 'text/plain' }), { root: '/admin-app', start })).status, 415);
+  assert.equal((await handleStartExport(post('{nej'), { root: '/admin-app', start })).status, 400);
+  assert.equal((await handleStartExport(post('x'.repeat(20000)), { root: '/admin-app', start })).status, 413);
   for (const body of [{ scene: '../x' }, { scene: 'a', view: 'tv' }, { scene: 'a', from: 'abc' }, { scene: 'a', half: 'ja' }, { scene: 'a', extra: 1 }, { scene: 'a', environmentStill: -1 }, []]) {
-    const response = await handleStartExport(post(body), { root: '/studio', start });
+    const response = await handleStartExport(post(body), { root: '/admin-app', start });
     assert.equal(response.status, 400, JSON.stringify(body));
   }
   assert.equal(calls.length, 1, 'inget ogiltigt jobb startades');
@@ -101,6 +101,6 @@ test('jobb-id och barnprocessens argument', async () => {
     ['--scene', 'palma-man-boden', '--port', '64690', '--json-progress', '--view', 'mobile', '--from', '300f', '--to', '20', '--half', '--lobby-media', '--env-still', '2.5']);
   assert.deepEqual(exportCommand(validateExportRequest({ scene: 'a' }), { port: 1 }), ['--scene', 'a', '--port', '1', '--json-progress']);
   const local = new Request('http://127.0.0.1:64690/api/export/x', { headers: LOCAL });
-  assert.equal((await handleExportJob(local, '..%2Fx', { root: '/studio' })).status, 400);
+  assert.equal((await handleExportJob(local, '..%2Fx', { root: '/admin-app' })).status, 400);
   assert.equal((await handleExportJob(local, 'exp-20990101-000000-abcdef', { root: '/studio-finns-inte' })).status, 404);
 });

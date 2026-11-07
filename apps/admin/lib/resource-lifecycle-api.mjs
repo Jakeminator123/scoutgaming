@@ -64,7 +64,7 @@ export function createResourceLifecycleApi({repository,scope,now=Date.now}={}){
   if(presentation&&repository.withMutationContext)await repository.withMutationContext(async()=>{}, [{kind:'presentation-package',value:presentation},...nativeFilmedPlanningMutations(pack)]);
   return {operator,pack,lifecycle};
  }
- const endpoint=(method,action,handler)=>handlers.set(`${method} /studio/api/admin/${action}`,async context=>{trusted(context);return repository.transaction(()=>repository.withTransactionClient(async client=>handler(context,await store(client))));});
+ const endpoint=(method,action,handler)=>handlers.set(`${method} /admin-app/api/admin/${action}`,async context=>{trusted(context);return repository.transaction(()=>repository.withTransactionClient(async client=>handler(context,await store(client))));});
  endpoint('GET','resource-lifecycle',async(context,operators)=>{
   const saved=await documents(),result={administrationRevision:saved.administrationRevision,operators:[],rooms:[],presentations:[],historyCoverage:'complete'};
   const published=[];

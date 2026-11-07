@@ -17,7 +17,7 @@ export function ScenePublication({project,savedProject,compositionId,operatorId,
     setCurrent(null);setError('');setNotice('');
     if(!operatorId||!operatorSlug)return;
     let active=true;const abort=new AbortController();setLoading(true);
-    void fetch('/studio/api/partner/branding?operator='+encodeURIComponent(operatorSlug),{credentials:'same-origin',cache:'no-store',signal:abort.signal,headers:{accept:'application/json'}})
+    void fetch('/admin-app/api/partner/branding?operator='+encodeURIComponent(operatorSlug),{credentials:'same-origin',cache:'no-store',signal:abort.signal,headers:{accept:'application/json'}})
       .then(async response=>{const value=await response.json();if(!active)return;if(!response.ok||!appearanceReceipt(value,operatorId)||!value.presentation)throw Error('Bolagets publicering kunde inte läsas.');setCurrent(value);})
       .catch(cause=>{if(active)setError(cause.message);}).finally(()=>{if(active)setLoading(false);});
     return()=>{active=false;abort.abort();};

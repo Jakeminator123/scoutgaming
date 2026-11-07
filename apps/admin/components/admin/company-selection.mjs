@@ -6,7 +6,7 @@ import { publishWords } from './table-publish.mjs';
 // Dealers och scener: vad bolaget får använda och vad det får ändra själv. Gamla Admins skrivning utan ändring
 // (publishCompanyAssignment skickar urval, val eller båda i ett anrop med `publish-company-assignment`). Att skicka
 // scenerna fryser dem på nytt, så de skickas bara när urvalet ändrats. Efter Spara läses bolaget om.
-const ENDPOINT = '/studio/api/admin/operator-package';
+const ENDPOINT = '/admin-app/api/admin/operator-package';
 const CATALOG = '/admin/_data/catalog';
 const UNCONFIRMED = 'Sparningen kunde inte bekräftas. Läs in igen innan du försöker på nytt.';
 const READ_FAILED = 'Bolaget kunde inte läsas. Läs in igen.';

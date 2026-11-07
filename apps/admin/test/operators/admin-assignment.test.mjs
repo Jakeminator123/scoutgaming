@@ -22,7 +22,7 @@ test('Admin publishes the company assignment on PostgreSQL', async t => {
     handlers: api.handlers, preparations: api.preparations, mutationTransaction: f.config.presentationTransaction });
   const post = async (body, as = admin, headers = {}) => {
     actor = as;
-    const response = await http.handle(new Request(`${origin}/studio/api/admin/operator-package`, { method: 'POST',
+    const response = await http.handle(new Request(`${origin}/admin-app/api/admin/operator-package`, { method: 'POST',
       headers: { origin, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) }));
     return { status: response.status, body: await response.json() };
   };
@@ -116,7 +116,7 @@ test('combined company publication is one SQL package transaction', async t => {
   const pack = () => f.direct.getCurrentPackage('north');
   const assignment = {allow:{dealer:true,tableAsset:false,background:false,language:true,limit:true,pause:true},limitPresets:['casual'],languages:['sv']};
   const body = async patch => ({action:'publish-company-assignment',operatorId:'north',lanes:[f.lane.id,extra.id],expectedPackageRevision:(await pack()).revision,assignment,...patch});
-  const post = async input => {const response=await http.handle(new Request(origin+'/studio/api/admin/operator-package',{method:'POST',
+  const post = async input => {const response=await http.handle(new Request(origin+'/admin-app/api/admin/operator-package',{method:'POST',
     headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json'},body:JSON.stringify(input)}));return {status:response.status,body:await response.json()};};
   const snapshot = async () => ({north:await pack(),south:await f.direct.getCurrentPackage('south'),project:await f.raw.readDocument('project'),administration:await f.raw.readDocument('administration'),
     packages:await f.rows('SELECT row_to_json(t)::text AS row FROM croupier_studio.operator_packages t ORDER BY row'),
@@ -131,9 +131,9 @@ test('combined company publication is one SQL package transaction', async t => {
       [{assignment:{...assignment,languages:[]}},422],[{extra:true},400]]) await unchanged(await body(patch),status);
     revoke=true;authorizations=0;await unchanged(await body(),403);revoke=false;
     const context={body:await body(),actor:admin,scope:{...f.scope,workspaceId:'foreign'}};
-    await assert.rejects(api.preparations.get('POST /studio/api/admin/operator-package')(context),e=>e.statusCode===403);
+    await assert.rejects(api.preparations.get('POST /admin-app/api/admin/operator-package')(context),e=>e.statusCode===403);
     const fallback=createOperatorPackageApi({pool:f.pool,scope:f.scope,project:doc.value});
-    await assert.rejects(fallback.handlers.get('POST /studio/api/admin/operator-package')({...context,scope:f.scope}),e=>e.statusCode===503);
+    await assert.rejects(fallback.handlers.get('POST /admin-app/api/admin/operator-package')({...context,scope:f.scope}),e=>e.statusCode===503);
   });
   await t.test('an audit failure after package insertion rolls the whole transaction back', async () => {
     const connect=f.pool.connect;let inserted=false,failed=false;

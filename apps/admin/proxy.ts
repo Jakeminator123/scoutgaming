@@ -5,10 +5,12 @@ import { legacyStudioDocumentHref } from './lib/legacy-studio-document.mjs';
 import { forwardLobbyConditional } from './lib/lobby-conditional-request.mjs';
 import { prepareAdminPageRequest, secureAdminPageResponse } from './lib/admin-page-security.mjs';
 
-// Studio is mounted under the fixed basePath /studio on the one public origin;
+// Admin is mounted under the fixed basePath /admin-app on the one public origin;
 // no variable selects either (docs/operations/ENVIRONMENT-VARIABLES.md, fixed values).
+// vercel.json sets the API address /api/admin/… and the former mount /studio/… to this
+// basePath before Next sees them; platformRoute accepts the same aliases.
 function legacyDocumentRedirect(request: NextRequest, publicOrigin: string) {
-  const target = legacyStudioDocumentHref(request, {basePath: '/studio'});
+  const target = legacyStudioDocumentHref(request, {basePath: '/admin-app'});
   if (!target) return null;
   const response = NextResponse.redirect(new URL(target, publicOrigin), 307);
   response.headers.set('Referrer-Policy', 'no-referrer');
@@ -28,7 +30,7 @@ export function proxy(request: NextRequest) {
   const config = platformConfiguration();
   if (!config?.unifiedUi) return new NextResponse(null, { status: 503 });
   // These retired top-level documents precede the generic frontend rejection.
-  if (/^\/(?:studio\/)?(?:events|tree|compositions|rehearsal|preview|zones|activity|openclaw|operator-chat|clips)$/.test(new URL(request.url).pathname)) {
+  if (/^\/(?:admin-app\/)?(?:events|tree|compositions|rehearsal|preview|zones|activity|openclaw|operator-chat|clips)$/.test(new URL(request.url).pathname)) {
     const legacyRedirect = legacyDocumentRedirect(request, config.publicOrigin);
     if (legacyRedirect) return legacyRedirect;
   }

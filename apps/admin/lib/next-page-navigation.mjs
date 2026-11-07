@@ -2,7 +2,7 @@ import { normalizeNativeStudioPageRequest } from './studio-native-request.mjs';
 import { studioLoginReturnTo, studioPasswordToken } from './studio-login-client.mjs';
 
 // Admin documents use public paths. An absolute configured origin prevents
-// Next from adding the technical /studio basePath to an SSR redirect.
+// Next from adding the technical /admin-app basePath to an SSR redirect.
 export function nextStudioLoginRedirect(returnTo = '/admin', publicOrigin) {
   const path = `/admin/login?returnTo=${encodeURIComponent(studioLoginReturnTo(returnTo))}`;
   if (publicOrigin === undefined) return path;

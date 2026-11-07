@@ -5,7 +5,7 @@ import { adminDocumentHref } from '../../../packages/navigation/admin-workspace-
 
 export const dynamic = 'force-dynamic';
 
-// /studio is a technical mount. Enter Admin unless an old bookmark carries clip context.
+// /admin-app is a technical mount. Enter Admin unless an old bookmark carries clip context.
 export default async function Page({ searchParams }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {

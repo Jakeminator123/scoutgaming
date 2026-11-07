@@ -275,7 +275,7 @@ export async function partnerWorkspaceInitialData(request, { operatorSlug, store
   const normalized = normalizeNativeStudioPageRequest(request, resolved);
   assertNativeStudioRequest(normalized, resolved);
   const path = new URL(normalized.url).pathname;
-  if (!/^\/(?:studio\/)?partner(?:\/[a-z0-9][a-z0-9-]*){0,2}$/.test(path)) fail(404);
+  if (!/^\/(?:admin-app\/)?partner(?:\/[a-z0-9][a-z0-9-]*){0,2}$/.test(path)) fail(404);
   const snapshot = await partnerWorkspaceData(normalized, { operatorSlug, store, config: resolved, ...(view ? { view } : {}) });
   return {
     snapshot,

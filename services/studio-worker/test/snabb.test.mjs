@@ -287,7 +287,7 @@ test('the import step calls Admin with the server key until done, retries a drop
   const { calls: journal, result } = run(kind, step, { env });
   assert.equal((await result).summary, 'Anna finns i Admin.');
   assert.equal(calls.length, 4);
-  assert.ok(calls.every(call => call.url === `https://www.example.invalid/studio/api/jobs/${K}/import` && call.init.method === 'POST'
+  assert.ok(calls.every(call => call.url === `https://www.example.invalid/api/admin/jobs/${K}/import` && call.init.method === 'POST'
     && call.init.headers.authorization === `Bearer ${'k'.repeat(40)}` && call.init.redirect === 'error'));
   assert.deepEqual(journal.steps, ['import']);
   assert.deepEqual(journal.notes, ['Till Admin: Klippen läggs in.', 'Till Admin: Speltiden mäts.', 'Till Admin: Klart.', 'Till Admin: Lobbymedia härleds senare.']);

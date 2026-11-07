@@ -74,7 +74,7 @@ function fixture(overrides = {}) {
     mail:{send},clientAddress:() => 'trusted-edge-client',rateLimit:async input => { counters.push(input); return rateLimit(input); },...overrides };
   const actions = createStudioNativeAuthActions(options);
   function request(action,body = {},options = {}) {
-    return new Request(`${publicOrigin}/studio/api/auth/${action}`,{method:'POST',headers:{ 'Content-Type':'application/json',
+    return new Request(`${publicOrigin}/admin-app/api/auth/${action}`,{method:'POST',headers:{ 'Content-Type':'application/json',
       Origin:publicOrigin,'Sec-Fetch-Site':'same-origin',...(options.headers || {}) },body:JSON.stringify(body),...options });
   }
   const call = (action,body,options) => actions.handle(request(action,body,options));
@@ -91,11 +91,11 @@ test('unified login and session retain real credentials, scoped writes and immed
   const login = await f.actions.handle(normalizeNativeStudioRequest(f.request('login',{user:'operator',pass:password}),config));
   assert.equal(login.status,200);
   const cookie = login.headers.get('set-cookie').split(';')[0];
-  const endpoint = studioAdminEndpoint('POST','/studio/api/admin/tier');
+  const endpoint = studioAdminEndpoint('POST','/admin-app/api/admin/tier');
   let writes = 0, checks = 0, revokeDuringLock = false;
   const api = createStudioAdminApi({ authorize:async request=>{checks++;return f.authorize(request);},
     allowedOrigins:config.allowedOrigins,publicHosts:config.publicHosts,
-    handlers:new Map([['POST /studio/api/admin/tier',async context=>{
+    handlers:new Map([['POST /admin-app/api/admin/tier',async context=>{
       assert.deepEqual(context.scope,scope);assert.equal(context.actor.accountId,'7');
       assert.deepEqual(context.body,{tier:'fixture',expectedRevision:3});writes++;return {ok:true};
     }]]),gates:new Map(endpoint.handlerRequirements.map(name=>[name,async()=>true])),
@@ -126,11 +126,11 @@ test('native login reuses existing identity and signer; resulting cookie validat
   const cookie = login.headers.get('set-cookie');
   assert.match(cookie,/HttpOnly; SameSite=Lax; Max-Age=604800; Secure/);
   const jwt = cookie.split(';')[0];
-  assert.deepEqual(await f.authorize(new Request(`${publicOrigin}/studio/api/auth/session`,{headers:{cookie:jwt}})),{accountId:'7',user:'Operator',role:'admin',scope});
+  assert.deepEqual(await f.authorize(new Request(`${publicOrigin}/admin-app/api/auth/session`,{headers:{cookie:jwt}})),{accountId:'7',user:'Operator',role:'admin',scope});
   assert.equal(f.state.meta.jwt_secret,'a'.repeat(64)); assert.equal(f.state.users.length,1);
   assert.equal(f.state.users[0].role,'superadmin'); assert.equal(f.counters[0].user,'craig:7');
   f.state.epochs['7']++;
-  await assert.rejects(f.authorize(new Request(`${publicOrigin}/studio/api/auth/session`,{headers:{cookie:jwt}})),status(401));
+  await assert.rejects(f.authorize(new Request(`${publicOrigin}/admin-app/api/auth/session`,{headers:{cookie:jwt}})),status(401));
 });
 
 test('successful Studio login clears a foreign player cookie without changing its stored session or wallet', async () => {
@@ -222,7 +222,7 @@ test('foreign Origin and ambiguous player cookies never revoke an arbitrary play
 });
 
 test('native login accepts exact Admin destinations and refuses the retired game and Lab handoff', async () => {
-  for (const returnTo of ['/admin', '/studio/administration']) {
+  for (const returnTo of ['/admin', '/admin-app/administration']) {
     const f = fixture();
     assert.equal((await f.call('login',{user:'operator',pass:password,returnTo})).status,200);
   }
@@ -285,7 +285,7 @@ test('new and outstanding legacy password links are single-use; password change 
     assert.equal(response.status,200); assert.equal(f.state.epochs['7'],3); assert.deepEqual(f.state.lab,[]); assert.deepEqual(f.state.handoffs,[]);
     assert.equal(f.state.tokens.length,0);
     assert.match(response.headers.get('set-cookie'),/bo_jwt=;.*Max-Age=0/);
-    await assert.rejects(f.authorize(new Request(`${publicOrigin}/studio/api/auth/session`,{headers:{cookie:cookieBefore}})),status(401));
+    await assert.rejects(f.authorize(new Request(`${publicOrigin}/admin-app/api/auth/session`,{headers:{cookie:cookieBefore}})),status(401));
     assert.equal((await f.call('set-password',{token:raw,pass:'different-password'})).status,400);
     assert.equal((await f.call('login',{user:'operator',pass:'new-private-password'})).status,200);
   }
@@ -325,7 +325,7 @@ test('logout bumps shared epoch and removes opaque sessions and handoffs; old JW
   const request = f.request('logout',{}); request.headers.set('cookie',cookie);
   const result = await f.actions.handle(request);
   assert.equal(result.status,200); assert.equal(f.state.epochs['7'],3); assert.deepEqual(f.state.lab,[]); assert.deepEqual(f.state.handoffs,[]);
-  await assert.rejects(f.authorize(new Request(`${publicOrigin}/studio/api/auth/session`,{headers:{cookie}})),status(401));
+  await assert.rejects(f.authorize(new Request(`${publicOrigin}/admin-app/api/auth/session`,{headers:{cookie}})),status(401));
   assert.equal((await f.call('logout',{})).status,401);
 });
 

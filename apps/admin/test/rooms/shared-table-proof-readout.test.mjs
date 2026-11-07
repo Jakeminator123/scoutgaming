@@ -44,9 +44,9 @@ function fixture({ policy = null, reserve = false } = {}) {
   } };
   const repository = { transaction: work=>work(), withTransactionClient: work=>work(client),
     async readDocument() { reads++; return {value:{rooms:[state.room]}}; } };
-  const handler = createSharedTableProofReadout({repository,scope}).handlers.get('GET /studio/api/admin/shared-table-proof');
+  const handler = createSharedTableProofReadout({repository,scope}).handlers.get('GET /admin-app/api/admin/shared-table-proof');
   const call = (change={}) => handler({scope,actor:{role:'admin',user:'fixture'},
-    request:new Request('https://studio.example.invalid/studio/api/admin/shared-table-proof?roomId=room-test&shoeId='+state.shoe.shoeId),...change});
+    request:new Request('https://studio.example.invalid/admin-app/api/admin/shared-table-proof?roomId=room-test&shoeId='+state.shoe.shoeId),...change});
   return {state,call,counts:()=>({reads,queries})};
 }
 test('closed shoe reconciles with persisted global engine audit, preserving proof serialization',async()=>{

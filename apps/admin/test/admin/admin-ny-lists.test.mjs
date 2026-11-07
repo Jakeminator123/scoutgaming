@@ -25,7 +25,7 @@ test('Dealers visar bara de som inte är arkiverade, sorterade, med sina öppna 
   assert.deepEqual(rows.map(row => row.name), ['Ali', 'Nora Berg']);
   assert.equal(rows[0].tables, 'Vid 1 spelbord');
   assert.equal(rows[1].tables, 'Vid 2 spelbord');
-  assert.equal(rows[1].image, '/studio/api/layer-assets/still-1/preview');
+  assert.equal(rows[1].image, '/admin-app/api/layer-assets/still-1/preview');
   assert.equal(rows[0].image, null, 'en borttagen lobbybild ger initialerna');
   assert.equal(rows[1].initials, 'NB');
   assert.equal(rows[1].href, '/admin/dealers/nora');
@@ -50,13 +50,13 @@ test('Scener delas i miljöer vid spelbord, miljöer utan spelbord och ett arkiv
   assert.equal(used[0].lines[0], 'Spelbord: Privé, Pausat');
   assert.equal(used[0].href, '/admin/scenes/lounge');
   assert.deepEqual(unused.map(row => row.name), ['Anna', 'Stängd'], 'ett arkiverat spelbord håller inte kvar scenen');
-  assert.equal(unused[0].cover.background.url, '/studio/api/layer-assets/bg/preview');
+  assert.equal(unused[0].cover.background.url, '/admin-app/api/layer-assets/bg/preview');
   assert.deepEqual(archive.map(row => row.name), ['Scen 2', 'Kevin · stabil vila']);
   assert.deepEqual(archive[1].lines, ['Dealer: Kevin'], 'en version kan inte ha spelbord och säger inget om det');
   assert.deepEqual(archive[1].remove, { dealerId: 'kevin', versionId: 'v1' });
   assert.equal(used[0].remove, undefined, 'en miljö tas inte bort från arkivets knapp');
   assert.equal(archive[1].href, '/admin/dealers/kevin?flik=miljo&version=v1');
-  assert.equal(archive[1].cover.background.url, '/studio/api/forge/kevin/studio/v1/background/preview');
+  assert.equal(archive[1].cover.background.url, '/admin-app/api/forge/kevin/studio/v1/background/preview');
 });
 
 test('Följer standarden kräver djupt brett bord, bakgrund i 1920 × 1080 och bordets uppmätta placering', () => {
@@ -94,7 +94,7 @@ test('Följer standarden kräver djupt brett bord, bakgrund i 1920 × 1080 och b
 
 test('en äldre scens bild: sparad bild före delarna, och en ärlig text när bakgrunden saknas', () => {
   const picture = image('p', 'illustration');
-  assert.equal(laneCover(lane('a', 'A', { illustration: 'p' }), [picture]).picture, '/studio/api/layer-assets/p/preview');
+  assert.equal(laneCover(lane('a', 'A', { illustration: 'p' }), [picture]).picture, '/admin-app/api/layer-assets/p/preview');
   assert.equal(laneCover(lane('a', 'A'), []).caption, 'Ingen bakgrund vald');
   const baked = lane('b', 'B', { layers: { background: { mode: 'baked', default: null, allowed: [] }, table: { default: null, allowed: [] } } });
   assert.equal(laneCover(baked, []).caption, 'Bakgrund i dealerfilmen');
@@ -116,10 +116,10 @@ test('Material visar uppmätt före äldre och kortstorlek när en scen använde
   const { rows, loose } = materialRows({ filter: materialFilter('bakgrund'), states, assets });
   assert.deepEqual(rows.map(row => [row.name, row.measured, row.version]), [['Salong', true, 'v3'], ['Terrass', true, 'v3'], ['Hall', false, 'v2']]);
   assert.deepEqual(loose.map(row => row.name), ['Film'], 'en film som ingen scen använder är inget kort i förvalet');
-  assert.equal(rows[0].image, '/studio/api/forge/kevin/studio/v1/background/preview');
-  assert.equal(rows[1].image, '/studio/api/forge/kevin/studio/materials/m2', 'utan scen finns bara originalet');
+  assert.equal(rows[0].image, '/admin-app/api/forge/kevin/studio/v1/background/preview');
+  assert.equal(rows[1].image, '/admin-app/api/forge/kevin/studio/materials/m2', 'utan scen finns bara originalet');
   assert.equal(loose[0].image, null, 'en video har ingen miniatyr');
-  assert.equal(rows[2].image, '/studio/api/layer-assets/a1/preview');
+  assert.equal(rows[2].image, '/admin-app/api/layer-assets/a1/preview');
   assert.deepEqual(materialRows({ filter: materialFilter('stol'), states, assets }).rows.map(row => row.name), ['Stol']);
 });
 
@@ -154,13 +154,13 @@ test('listProfiles läser alla dealers i en scopad fråga', async () => {
   assert.deepEqual(calls[0].values, ['test', 'w']);
 });
 
-test('namn och texter: standardens beteckning syns inte och adresser får /studio en gång', () => {
+test('namn och texter: standardens beteckning syns inte och adresser får /admin-app en gång', () => {
   assert.equal(displayName('Kevin V3 · stabil vila'), 'Kevin · stabil vila');
   assert.equal(displayName('v2 Lounge'), 'Lounge');
   assert.equal(displayName('V3', 'Reserv'), 'Reserv');
   assert.equal(displayName('Kev3 Bar'), 'Kev3 Bar');
-  assert.equal(studioPath('/api/forge/a'), '/studio/api/forge/a');
-  assert.equal(studioPath('/studio/api/forge/a'), '/studio/api/forge/a');
+  assert.equal(studioPath('/api/forge/a'), '/admin-app/api/forge/a');
+  assert.equal(studioPath('/admin-app/api/forge/a'), '/admin-app/api/forge/a');
   assert.equal(tablesText([]), 'Inget spelbord');
   assert.equal(tablesText(['A', 'B', 'C', 'D', 'E']), 'Spelbord: A, B, C och 2 till');
 });

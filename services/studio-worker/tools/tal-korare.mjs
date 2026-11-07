@@ -71,10 +71,10 @@ async function main() {
   if (values.koa !== undefined) {
     if (!isStudioJobId(values.koa)) stop('usage', '--koa <kedjans id>');
     const body = { sprak: (values.sprak ?? 'sv').split(',').map(s => s.trim()).filter(Boolean), ...(values.rost ? { rost: values.rost } : {}) };
-    if (!apply) { console.log(`Torrkörning: skulle köa POST ${origin}/studio/api/jobs/snabb/${values.koa}/tal ${JSON.stringify(body)}. Med --apply köas jobbet (inget betalt görs då).`); return; }
+    if (!apply) { console.log(`Torrkörning: skulle köa POST ${origin}/api/admin/jobs/snabb/${values.koa}/tal ${JSON.stringify(body)}. Med --apply köas jobbet (inget betalt görs då).`); return; }
     const client = createAdminClient({ origin, apply: true, sessionCache: Boolean(values['session-cache']) });
     await client.signIn();
-    const answer = await client.post(`/studio/api/jobs/snabb/${values.koa}/tal`, body);
+    const answer = await client.post(`/api/admin/jobs/snabb/${values.koa}/tal`, body);
     console.log(`Köat: tal-jobb ${answer.tal.id} för ${answer.tal.payload.namn} (${answer.tal.payload.sprak.join(', ')}). Det väntar på talköraren.`);
     return;
   }

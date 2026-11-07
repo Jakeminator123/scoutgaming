@@ -44,8 +44,8 @@ async function readBinary(request, limit) {
 
 export function createDealerForgeApi(runtime, { service } = {}) {
   const { authorize, config } = runtime;
-  if (typeof authorize !== 'function' || !config || !['/api/admin', '/studio/api/admin'].includes(config.apiBase)) fail('studio_invalid_configuration', 503);
-  const scope = validateStudioScope(config.scope), prefix = config.apiBase === '/api/admin' ? '/api' : '/studio/api', base = `${prefix}/forge`;
+  if (typeof authorize !== 'function' || !config || !['/api/admin', '/admin-app/api/admin'].includes(config.apiBase)) fail('studio_invalid_configuration', 503);
+  const scope = validateStudioScope(config.scope), prefix = config.apiBase === '/api/admin' ? '/api' : '/admin-app/api', base = `${prefix}/forge`;
   const forge = service ?? createDealerForgeService({ repository: runtime.repository, scope, env: process.env, mutationTransaction: runtime.mutationTransaction,
     gamePolicy: runtime.gamePolicy, videoRegistry: runtime.videoRegistry, validateProjectBindings: runtime.validateProjectBindings });
   async function principal(request) {
@@ -75,7 +75,7 @@ export function createDealerForgeApi(runtime, { service } = {}) {
       if (!isDealerId(dealerId)) fail('studio_media_unknown', 404);
       const rest = parts.slice(1);
       if (['GET','HEAD'].includes(request.method) && rest.length===1 && rest[0]==='studio') return json(await forge.studio.state(dealerId));
-      // Standardbord, read only: /studio/table-standard[/<environment>[/<table graphic>]] (path segments: the
+      // Standardbord, read only: /admin-app/table-standard[/<environment>[/<table graphic>]] (path segments: the
       // native request guards admit no query string on /api/forge).
       if (['GET','HEAD'].includes(request.method) && rest.length>=2 && rest.length<=4 && rest[0]==='studio' && rest[1]==='table-standard')
         return json(await forge.studio.tableStandard(dealerId, {compositionId:rest[2]??null, tableId:rest[3]??null}));

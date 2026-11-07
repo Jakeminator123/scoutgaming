@@ -47,7 +47,7 @@ test('only the exact receipt for this company, these lanes and the next revision
 test('publishing sends the displayed revision as CAS and maps failures without dropping the selection',async()=>{
   const calls=[];
   const fetchImpl=async(url,options)=>{calls.push({url,body:JSON.parse(options.body),credentials:options.credentials});return Response.json({ok:true,operatorId:'north',packageRevision:5,lanes:['mobile-phone','evening']});};
-  const input={endpoint:'/studio/api/admin/operator-package',operatorId:'north',lanes:['mobile-phone','evening'],revision:4,fetchImpl};
+  const input={endpoint:'/admin-app/api/admin/operator-package',operatorId:'north',lanes:['mobile-phone','evening'],revision:4,fetchImpl};
   assert.deepEqual(await publishOperatorPackage(input),{ok:true,revision:5});
   assert.deepEqual(calls[0].body,{operatorId:'north',lanes:['mobile-phone','evening'],expectedPackageRevision:4});assert.equal(calls[0].credentials,'same-origin');
   assert.deepEqual(await publishOperatorPackage({...input,revision:null,fetchImpl:async()=>Response.json({ok:true,operatorId:'north',packageRevision:1,lanes:['mobile-phone','evening']})}),{ok:true,revision:1});

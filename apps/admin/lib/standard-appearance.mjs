@@ -18,7 +18,7 @@ const json=value=>{try{return typeof value==='string'?JSON.parse(value):value;}c
 // A frozen media record carries no note in new packages (withoutFrozenMediaNotes); the registry row keeps its own.
 const identity=value=>{const {revision,updatedAt,label,...rest}=value;return withoutFrozenMediaNotes(rest);};
 const exact=(body,keys)=>body&&typeof body==='object'&&!Array.isArray(body)&&Object.keys(body).length===keys.length&&keys.every(key=>Object.hasOwn(body,key));
-const endpoint='/studio/api/admin/standard-appearance';
+const endpoint='/admin-app/api/admin/standard-appearance';
 export const STANDARD_APPEARANCE_MUTATION=Object.freeze({kind:'project',value:Object.freeze({standardAppearance:{}})});
 
 /** Read on the caller's scoped client. The pointer names the immutable package

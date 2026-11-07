@@ -22,7 +22,7 @@ function fakeFetch(answer){
 const measured={schemaVersion:1,plane,lead:0,cuts:[],fits:[[0.9893,5.7,8]]};
 const engine=({body})=>reply(200,{media:{id:body.id,sha256:body.sha256,revision:body.expectedRevision,dealerId:'kevin-v3'},sourceFit:measured,segments:[],warnings:[]});
 const classified=({body})=>reply(200,{videos:[{id:body.id,sha256:body.sha256,revision:'saved-'+body.id,classification:body.metadata}]});
-const happy=call=>call.url==='/api/studio-clip-fit'?engine(call):call.url==='/studio/api/videos/classify'?classified(call):reply(404,{});
+const happy=call=>call.url==='/api/studio-clip-fit'?engine(call):call.url==='/admin-app/api/videos/classify'?classified(call):reply(404,{});
 
 test('only the dealer\'s own measurable MP4 clips count; missing and stale fits are listed, the base loop reads as the frame',()=>{
   const inventory={videos:[clip('a'),clip('b',{},{sourceFit:baseFit}),clip('d',{contentType:'video/webm'}),clip('e',{},{archived:true}),
@@ -37,10 +37,10 @@ test('only the dealer\'s own measurable MP4 clips count; missing and stale fits 
 });
 
 test('measure: timing first when missing, then the engine, then classify with CAS; the saved fit is verified',async()=>{
-  const {calls,fetchImpl}=fakeFetch(call=>call.url==='/studio/api/videos/measure-timing'?reply(200,{media:{id:call.body.id,revision:'timed-'+call.body.id,mediaTiming:{schemaVersion:1,video:{fps:24,frameCount:39}}}}):happy(call));
+  const {calls,fetchImpl}=fakeFetch(call=>call.url==='/admin-app/api/videos/measure-timing'?reply(200,{media:{id:call.body.id,revision:'timed-'+call.body.id,mediaTiming:{schemaVersion:1,video:{fps:24,frameCount:39}}}}):happy(call));
   const untimed=clip('a',{mediaTiming:undefined});
   const result=await fit.measureClipFit(untimed,{fetchImpl});
-  assert.deepEqual(calls.map(call=>call.url),['/studio/api/videos/measure-timing','/api/studio-clip-fit','/studio/api/videos/classify']);
+  assert.deepEqual(calls.map(call=>call.url),['/admin-app/api/videos/measure-timing','/api/studio-clip-fit','/admin-app/api/videos/classify']);
   assert.deepEqual(calls[1].body,{id:'a',sha256:sha('a'),expectedRevision:'timed-a'},'the engine measures the timed revision');
   assert.deepEqual(calls[2].body.previous,untimed.classification);assert.deepEqual(calls[2].body.metadata,{...untimed.classification,sourceFit:measured});
   assert.equal(calls[2].options.method,'POST');assert.equal(calls[2].options.credentials,'same-origin');
@@ -48,7 +48,7 @@ test('measure: timing first when missing, then the engine, then classify with CA
   assert.equal(result.description.state,'ok');assert.ok(timing.timingMeasured(result.video));
   const timed=fakeFetch(happy);
   await fit.measureClipFit(clip('b'),{fetchImpl:timed.fetchImpl});
-  assert.deepEqual(timed.calls.map(call=>call.url),['/api/studio-clip-fit','/studio/api/videos/classify']);
+  assert.deepEqual(timed.calls.map(call=>call.url),['/api/studio-clip-fit','/admin-app/api/videos/classify']);
 });
 
 test('engine refusals, an unverifiable measurement and a classify conflict become plain Swedish errors; nothing half-saved',async()=>{
@@ -77,7 +77,7 @@ test('engine refusals, an unverifiable measurement and a classify conflict becom
 
 test('a speltid saved before a failed fit is handed back at once and on the error, never lost',async()=>{
   const timed=[];
-  const {calls,fetchImpl}=fakeFetch(call=>call.url==='/studio/api/videos/measure-timing'?reply(200,{media:{id:call.body.id,revision:'timed-'+call.body.id,mediaTiming:{schemaVersion:1,video:{fps:24,frameCount:39}}}}):reply(503,{error:'studio_clip_fit_busy'}));
+  const {calls,fetchImpl}=fakeFetch(call=>call.url==='/admin-app/api/videos/measure-timing'?reply(200,{media:{id:call.body.id,revision:'timed-'+call.body.id,mediaTiming:{schemaVersion:1,video:{fps:24,frameCount:39}}}}):reply(503,{error:'studio_clip_fit_busy'}));
   const error=await fit.measureClipFit(clip('a',{mediaTiming:undefined}),{fetchImpl,onTiming:video=>timed.push(video)}).then(()=>null,cause=>cause);
   assert.ok(error instanceof fit.FitError);assert.equal(error.video?.revision,'timed-a');assert.deepEqual(timed.map(video=>video.revision),['timed-a']);
   assert.equal(calls.filter(call=>call.url.endsWith('/classify')).length,0);

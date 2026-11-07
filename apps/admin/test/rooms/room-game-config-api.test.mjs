@@ -103,7 +103,7 @@ function fixture({resolver=true,speech=false,native=false,branding={},filmReady=
   let materialOverride=null;
   const material=({language})=>materialOverride??({revision:'media-revision-1',dealerId:'linnea',language,leadMs:1200,cardMs:880,media:cloud.mediaRows.map(({id,sha256})=>({id,sha256}))});
   const api=createRoomGameConfigApi({repository,scope,...(resolver?{resolveMaterial:input=>{assert.ok(work);const value=typeof resolver==='function'?resolver(input):material(input);resolverChange?.(input,value);return value;}}:{}),now:()=>100});
-  const invoke=(method,body,options={})=>api.handlers.get(method+' /studio/api/admin/room-game-config')({actor,scope,request:new Request('https://studio.invalid/studio/api/admin/room-game-config?operatorId=north&roomId=room-test',{method}),body,...options});
+  const invoke=(method,body,options={})=>api.handlers.get(method+' /admin-app/api/admin/room-game-config')({actor,scope,request:new Request('https://studio.invalid/admin-app/api/admin/room-game-config?operatorId=north&roomId=room-test',{method}),body,...options});
   const save=(gameConfig={language:'sv',limitPreset:'prive'},extra={})=>invoke('POST',{action:'save-draft',operatorId:'north',roomId:'room-test',expectedAdministrationRevision:state.document.revision,expectedPackageRevision:state.packages.at(-1).package_revision,gameConfig,...extra});
   const publish=draft=>(filmReady?work=>withNativeFilmedPlanningReadiness(true,work):work=>work())(()=>invoke('POST',{action:'publish',operatorId:'north',roomId:'room-test',expectedAdministrationRevision:draft.administrationRevision,expectedPackageRevision:draft.packageRevision,expectedDraftRevision:draft.draft.revision}));
   return {api,repository,invoke,save,publish,trace,snapshot:()=>clone(state),fail:marker=>{failure=marker;},setMaterial:value=>{materialOverride=value;},material:()=>material({language:'sv'}),
@@ -336,16 +336,16 @@ test('J08 only accepted values, strict document draft and read query shapes surv
   for(const language of ['en','sv'])for(const limitPreset of Object.keys(ROOM_LIMIT_PRESETS))assert.deepEqual(validateRoomGameConfig({language,limitPreset}),{language,limitPreset});
   for(const bad of [{language:'de',limitPreset:'prive'},{language:'sv',limitPreset:'custom'},{language:'sv',limitPreset:'prive',betMs:1}])assert.throws(()=>validateRoomGameConfig(bad));
   assert.throws(()=>validateDocumentValue('administration',{rooms:[],roomGameConfigs:[{roomId:'forged'}]},'r1'));
-  assert.ok(studioAdminEndpoint('GET','/studio/api/admin/room-game-config'));assert.ok(studioAdminEndpoint('GET','/studio/api/admin/shared-table-proof'));
-  for(const query of ['operatorId=north&roomId=r&roomId=other','operatorId=north&roomId=r&language=sv','operatorId=north','operatorId=north&roomId=../x'])assert.equal(isPresentationRoomReadQuery('GET',new URL('https://x.invalid/studio/api/admin/room-game-config?'+query)),false);
-  assert.equal(isPresentationRoomReadQuery('POST',new URL('https://x.invalid/studio/api/admin/room-game-config?operatorId=north&roomId=r')),false);
+  assert.ok(studioAdminEndpoint('GET','/admin-app/api/admin/room-game-config'));assert.ok(studioAdminEndpoint('GET','/admin-app/api/admin/shared-table-proof'));
+  for(const query of ['operatorId=north&roomId=r&roomId=other','operatorId=north&roomId=r&language=sv','operatorId=north','operatorId=north&roomId=../x'])assert.equal(isPresentationRoomReadQuery('GET',new URL('https://x.invalid/admin-app/api/admin/room-game-config?'+query)),false);
+  assert.equal(isPresentationRoomReadQuery('POST',new URL('https://x.invalid/admin-app/api/admin/room-game-config?operatorId=north&roomId=r')),false);
 });
 
 test('J08 HTTP boundary preserves private reads, origin protection and package readiness descriptors',async()=>{
   const f=fixture(),origin='https://studio.invalid',transactions=[];
   const http=createStudioAdminApi({authorize:async()=>({...actor,scope}),allowedOrigins:[origin],publicHosts:['studio.invalid'],handlers:f.api.handlers,
     mutationTransaction:async(work,options)=>{transactions.push(options);return work();}});
-  const path=origin+'/studio/api/admin/room-game-config';
+  const path=origin+'/admin-app/api/admin/room-game-config';
   const read=await http.handle(new Request(path+'?operatorId=north&roomId=room-test'));
   assert.equal(read.status,200);assert.equal(read.headers.get('cache-control'),'private, no-store');assert.equal((await read.json()).draft,null);
   const request=body=>new Request(path,{method:'POST',headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json'},body:JSON.stringify(body)});
@@ -362,7 +362,7 @@ test('J08 HTTP boundary preserves private reads, origin protection and package r
 
 test('J08 native material dry-run refuses publication without a resolver and preserves the saved draft',async t=>{
   const provider=t.mock.method(globalThis,'fetch',()=>{throw Error('unexpected provider request');});
-  for(const apiBase of ['/studio/api/admin','/api/admin']) {
+  for(const apiBase of ['/admin-app/api/admin','/api/admin']) {
     const f=fixture({resolver:false}),origin='https://studio.invalid',path=origin+apiBase+'/room-game-config';
     f.changeCapture(()=>{throw Error('material capture must not run without a resolver');});
     let identity={...actor,scope};
@@ -402,7 +402,7 @@ test('J08 public material error is restricted to its action, status and fixed co
     ['room-game-config',503,materialCode,{error:'Action unavailable'}],
     ['tier',422,materialCode,{error:'Invalid data'}],
   ]) {
-    const path='/studio/api/admin/'+action;
+    const path='/admin-app/api/admin/'+action;
     const api=createStudioAdminApi({authorize:async()=>({...actor,scope}),allowedOrigins:[origin],publicHosts:['studio.invalid'],
       handlers:new Map([['POST '+path,()=>{throw Object.assign(Error('private database detail'),{statusCode,code,detail:'private provider detail'});}]]),mutationTransaction:async work=>work()});
     const response=await api.handle(new Request(origin+path,{method:'POST',headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json'},body:'{}'}));

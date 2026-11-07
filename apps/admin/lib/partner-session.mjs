@@ -55,7 +55,7 @@ function keys(body, allowed, required = allowed) {
     || required.some(key => !Object.hasOwn(body, key))) fail(400);
 }
 export function partnerApiBase(config) {
-  return config?.apiBase === '/studio/api/admin' ? '/studio/api/partner' : '/api/partner';
+  return config?.apiBase === '/admin-app/api/admin' ? '/admin-app/api/partner' : '/api/partner';
 }
 export function partnerSessionPresent(request) {
   const header = request?.headers?.get?.('cookie') || '';
@@ -274,7 +274,7 @@ const PARTNER_TABLE_POSTS = Object.freeze(['dealer', 'room-settings', 'room-stat
 const PARTNER_OPERATOR_POSTS = Object.freeze(['branding', 'team', ...PARTNER_TABLE_POSTS]);
 function partnerAction(pathname, config) {
   const base = partnerApiBase(config);
-  const bare = base.startsWith('/studio/') ? base.slice('/studio'.length) : base;
+  const bare = base.startsWith('/admin-app/') ? base.slice('/admin-app'.length) : base;
   const matched = [base, bare].find(prefix => pathname.startsWith(`${prefix}/`));
   return matched ? pathname.slice(matched.length + 1) : '';
 }
@@ -323,8 +323,8 @@ function preparePartnerRequest(request, config) {
   let normalized = normalizeNativeStudioRequest(next, config);
   const logical = new URL(normalized.url);
   const base = partnerApiBase(config);
-  if (base.startsWith('/studio') && logical.pathname.startsWith('/api/partner/') && !logical.pathname.startsWith('/studio/')) {
-    logical.pathname = '/studio' + logical.pathname;
+  if (base.startsWith('/admin-app') && logical.pathname.startsWith('/api/partner/') && !logical.pathname.startsWith('/admin-app/')) {
+    logical.pathname = '/admin-app' + logical.pathname;
     normalized = new Request(logical, {
       method: normalized.method,
       headers: normalized.headers,

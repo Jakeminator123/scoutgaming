@@ -91,7 +91,7 @@ test('unknown query, hash, encoding, alias and invalid room ids fail before any 
   for (const path of ['/shared-room', '/shared-room/', '/shared-room/a/', '/shared-room/a?actorId=other', '/shared-room/a?',
     '/shared-room/a?chat-reactions=0', '/shared-room/a?chat-reactions=1&chat-reactions=1', '/shared-room/a?chat-reactions=%31',
     '/shared-room/a#fragment', '/shared-room/%61', '/shared-room/../a', '/shared-room/a/b', '/shared-room/' + 'a'.repeat(129),
-    '/api/shared-room/a', '/studio/shared-room/a', '/%73hared-room/a']) {
+    '/api/shared-room/a', '/admin-app/shared-room/a', '/%73hared-room/a']) {
     const raw = h.upgrade(req(path)); await turn(); assert.equal(raw.upgraded, false, path);
     assert.match(raw.writes.join(''), /^HTTP\/1.1 (400|404) /, path);
   }

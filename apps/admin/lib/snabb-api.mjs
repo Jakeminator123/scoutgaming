@@ -1,18 +1,18 @@
-// Snabbjobbet över HTTP (/studio/api/jobs/snabb), under samma Admin-session, scope och ursprungsregler som
+// Snabbjobbet över HTTP (/admin-app/api/jobs/snabb), under samma Admin-session, scope och ursprungsregler som
 // övriga jobbvägar (studio-jobs-api.mjs gör kontrollerna innan anropet når hit). Sidan /skapa/snabb skickar
 // namn, beskrivning och foto; servern bygger kedjan (packages/studio-registry/server/snabb-chain.mjs) och
 // köar den som Studio-jobb av typen snabb. Webbläsaren väljer aldrig stegen, och läget ligger i kön.
 //
-//   POST /studio/api/jobs/snabb/foto               fotot som rå bild (JPEG eller PNG, högst 4 MB) → 201 {foto}
-//   POST /studio/api/jobs/snabb                    {etikett, beskrivning?, foto?, prov} → 201 {kedja}; köar bara planen
-//   GET  /studio/api/jobs/snabb                    {kedjor, riktigOppen, takMinst}: de senaste kedjorna
-//   GET  /studio/api/jobs/snabb/<kedja>            {kedja}: stegen med status, jobb och filadresser
-//   POST /studio/api/jobs/snabb/<kedja>/fortsatt   Skapa dealern / Försök igen: köar stegen efter det sista som lyckats
-//   POST /studio/api/jobs/snabb/<kedja>/cancel     begär avbrytning av kedjans oavslutade jobb
-//   POST /studio/api/jobs/snabb/<kedja>/omgjorda   omgjorda klipp in i Admin (ny klippkarta och import)
-//   POST /studio/api/jobs/snabb/<kedja>/omgor      {klipp, send?}: gör om eller lägg till enskilda klipp; utan send bara
+//   POST /admin-app/api/jobs/snabb/foto               fotot som rå bild (JPEG eller PNG, högst 4 MB) → 201 {foto}
+//   POST /admin-app/api/jobs/snabb                    {etikett, beskrivning?, foto?, prov} → 201 {kedja}; köar bara planen
+//   GET  /admin-app/api/jobs/snabb                    {kedjor, riktigOppen, takMinst}: de senaste kedjorna
+//   GET  /admin-app/api/jobs/snabb/<kedja>            {kedja}: stegen med status, jobb och filadresser
+//   POST /admin-app/api/jobs/snabb/<kedja>/fortsatt   Skapa dealern / Försök igen: köar stegen efter det sista som lyckats
+//   POST /admin-app/api/jobs/snabb/<kedja>/cancel     begär avbrytning av kedjans oavslutade jobb
+//   POST /admin-app/api/jobs/snabb/<kedja>/omgjorda   omgjorda klipp in i Admin (ny klippkarta och import)
+//   POST /admin-app/api/jobs/snabb/<kedja>/omgor      {klipp, send?}: gör om eller lägg till enskilda klipp; utan send bara
 //                                                  kostnaden, med send köas omgörningen och därefter klippkarta och import
-//   POST /studio/api/jobs/snabb/<kedja>/tal        {sprak?, rost?, repliker?} → 202 {tal}: talkedjans jobb för en klar dealer;
+//   POST /admin-app/api/jobs/snabb/<kedja>/tal        {sprak?, rost?, repliker?} → 202 {tal}: talkedjans jobb för en klar dealer;
 //                                                  väntar i kön på GPU-köraren (services/studio-worker/tools/tal-korare.mjs)
 import { createHash, randomUUID } from 'node:crypto';
 import { StudioJobError, SNABB_FOTO_LIMIT, SNABB_FOTO_TYPES, isStudioJobId, isStudioJobTerminal, studioJobBlobKey, validateStudioJobRequest } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
@@ -152,7 +152,7 @@ export function snabbOmgorJobs(jobs, kedja, klipp) {
   ];
 }
 
-export function createSnabbApi({ jobs, files, dealerIds = async () => [], base = '/studio/api/jobs', newId = randomUUID, riktigOppen = SNABB_RIKTIG_OPPEN } = {}) {
+export function createSnabbApi({ jobs, files, dealerIds = async () => [], base = '/admin-app/api/jobs', newId = randomUUID, riktigOppen = SNABB_RIKTIG_OPPEN } = {}) {
   const withFiles = job => ({ ...job, files: { journal: `${base}/${job.id}/files/journal.json`, package: `${base}/${job.id}/files/PAKET.md`, artifacts: `${base}/${job.id}/files/artifacts/` } });
   async function view(kedja) {
     const rows = await jobs.listChain(SNABB_KIND, kedja);

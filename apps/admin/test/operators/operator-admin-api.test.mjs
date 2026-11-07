@@ -30,7 +30,7 @@ function setup({ pool = operatorMemoryPool(), boDb = usersDb(people) } = {}) {
     handlers: operatorApi.handlers,
   });
   const post = async (action, body, headers = {}) => {
-    const response = await api.handle(new Request(`${origin}/studio/api/admin/${action}`, {
+    const response = await api.handle(new Request(`${origin}/admin-app/api/admin/${action}`, {
       method: 'POST',
       headers: { origin, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json', ...headers },
       body: JSON.stringify(body),
@@ -217,7 +217,7 @@ test('a missing standard role can be added later through operator-role', async (
 
 test('writes keep the admin Origin gate and refuse a query-only pool', async () => {
   const context = setup();
-  const noOrigin = await context.api.handle(new Request(`${origin}/studio/api/admin/operator-create`, {
+  const noOrigin = await context.api.handle(new Request(`${origin}/admin-app/api/admin/operator-create`, {
     method: 'POST', headers: { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' },
     body: JSON.stringify({ slug: 'north-casino', name: 'North' }),
   }));
@@ -263,7 +263,7 @@ test('email invitation creates an invited partner or links an existing one, and 
     handlers: operatorApi.handlers,
   });
   const post = async (action, body) => {
-    const response = await api.handle(new Request(`${origin}/studio/api/admin/${action}`, {
+    const response = await api.handle(new Request(`${origin}/admin-app/api/admin/${action}`, {
       method: 'POST',
       headers: { origin, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' },
       body: JSON.stringify(body),

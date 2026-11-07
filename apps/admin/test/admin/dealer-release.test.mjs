@@ -42,12 +42,12 @@ function server(answers=()=>undefined) {
     const answer=answers(call,calls)??defaults(call,published);
     return {ok:answer.status>=200&&answer.status<300,status:answer.status,json:async()=>answer.body};
   };
-  return {calls,fetchImpl,published,line:()=>calls.map(call=>call.method+' '+call.path.replace(/^\/studio/,'')+(call.query.roomId?' '+call.query.roomId:call.body?.roomId?' '+call.body.roomId:''))};
+  return {calls,fetchImpl,published,line:()=>calls.map(call=>call.method+' '+call.path.replace(/^\/admin-app/,'')+(call.query.roomId?' '+call.query.roomId:call.body?.roomId?' '+call.body.roomId:''))};
 }
 function defaults(call,published) {
-  if(call.method==='PUT'&&call.path==='/studio/api/project')return {status:200,body:{project:{...call.body.project,revision:'project-2'}}};
+  if(call.method==='PUT'&&call.path==='/admin-app/api/project')return {status:200,body:{project:{...call.body.project,revision:'project-2'}}};
   if(call.path==='/api/studio-lobby-media')return {status:200,body:{media:{id:baseId,sha256:sha},source:{id:baseId,sha256:sha},still:{data:'c3RpbGw=',contentType:'image/webp'},loop:{data:'bG9vcA==',contentType:'video/mp4'},warnings:[]}};
-  if(call.path==='/studio/api/dealers/lobby-media')return {status:200,body:{ok:true,project:{...project(),revision:'project-3'},lobby:{}}};
+  if(call.path==='/admin-app/api/dealers/lobby-media')return {status:200,body:{ok:true,project:{...project(),revision:'project-3'},lobby:{}}};
   if(call.path.endsWith('/api/admin/room-release')){
     const {operatorId,roomId}=call.query,base=operatorId==='north'?12:4,after=published.has(operatorId);
     return {status:200,body:after?preview(operatorId,roomId,base+1,{changes:[],changed:false,ready:false,previewToken:token(9)}):preview(operatorId,roomId,base)};
@@ -254,7 +254,7 @@ test('a receipt that cannot be confirmed is an unknown outcome; a stopped read l
 // En ändrad miljöversion sparas också före jämförelsen, eller så sägs exakt varför den inte sparas.
 test('Spara och publicera saves a changed, valid version after the draft and before the comparison; an invalid one is named, not saved',async()=>{
   const order=[];
-  const s=server(call=>{order.push(call.method+' '+call.path.replace(/^\/studio/,''));return undefined;});
+  const s=server(call=>{order.push(call.method+' '+call.path.replace(/^\/admin-app/,''));return undefined;});
   const map=control(s.fetchImpl,{lobby:false}),steps=[];
   const version={dirty:true,valid:true,reason:'',save:async()=>{order.push('POST /api/forge/nora/studio');return {ok:true,sequence:3};}};
   const result=await prepareDealerRelease({control:map.value,version,rooms:eligible(),fetchImpl:s.fetchImpl,onStep:step=>steps.push(step)});

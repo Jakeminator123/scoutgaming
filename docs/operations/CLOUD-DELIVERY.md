@@ -6,7 +6,7 @@ Var produkten kör, hur en ändring når produktionen och hur man kontrollerar d
 
 | Ansvar | Kod | Drift |
 | --- | --- | --- |
-| Admin, partnerportal, lobby | `apps/admin` (basePath `/studio`; publika vägar `/admin`, `/partner`, `/lobby`) | Vercel, projekt `scoutgaming`, tjänsten `admin` |
+| Admin, partnerportal, lobby | `apps/admin` (basePath `/admin-app`; publika vägar `/admin`, `/partner`, `/lobby`; API `/api/admin/…`, se [Admins adresser](#admins-adresser-admin-app-apiadmin-och-den-gamla-studio)) | Vercel, projekt `scoutgaming`, tjänsten `admin` |
 | Startsida och spelskal `/game`, `/play/{game}` | `apps/web` | Vercel, tjänsten `web` |
 | Talingress | `apps/speech` | Vercel, tjänsten `speech` |
 | Spelmotorn: kort, sko, saldo, avräkning, delat bord | `services/game` bakom gatewayn i `ops/cloud` | Render `croupier-v3`, se [RENDER-V3](../../ops/cloud/RENDER-V3.md) |
@@ -18,6 +18,27 @@ Var produkten kör, hur en ändring når produktionen och hur man kontrollerar d
 Det finns en väg: inga lokala produktregister, ingen SQLite, inga parallella QA-ytor. `node apps/admin/start.mjs --no-open` skriver bara den publicerade lobbyns adress. `/control` och `/lab` svarar med redirect till `/admin`. Variablerna per tjänst står i [ENVIRONMENT-VARIABLES](ENVIRONMENT-VARIABLES.md).
 
 > **Var `/admin` läser.** Bara Neon, schemat `croupier_studio` (dokumenten `project` och `administration`, bolagen, de publicerade versionerna och `media_records`), valt av `CROUPIER_GAME_DATABASE_URL` och scopet `CROUPIER_STUDIO_ENVIRONMENT_ID`/`CROUPIER_STUDIO_WORKSPACE_ID`. Det finns ingen reserv till fil, JSON, SQLite, PGlite eller seed: fel eller saknad databas ger 503 ([ENVIRONMENT-VARIABLES](ENVIRONMENT-VARIABLES.md#vercel-scoutgaming-web-studio-och-speech)). Gammalt innehåll som syns i Admin är rader i Neon, inte kod. Själva sidan är en esbuild-SPA, inte Next-sidor: `apps/admin/client/build.mjs` bygger `apps/admin/design-preview-build/` med hela Admin-SPA:n, den interna lobbyn och den publika lobbyn, som `app/admin/[[...path]]` och `app/lobby/[[...path]]` serverar. `apps/admin/preview-build/` innehåller bara kompositorn (`compositor.js` och `geometry.js`, kopierade av `apps/admin/tools/prepare-preview.mjs`) under `/preview`. Schemana, tabellerna och vem som skriver vad står i [BLOB-NEON](../storage/BLOB-NEON.md#scheman-och-skrivare).
+
+## Admins adresser: `/admin-app`, `/api/admin` och den gamla `/studio`
+
+Admin (`apps/admin`) är monterad under den tekniska basvägen `/admin-app` (Nexts `basePath`). De publika sidorna är oförändrade: `/admin`, `/partner` och `/lobby` skrivs om i `vercel.json` till `/admin-app/<sida>`. API:erna nås så här:
+
+| Adress | Vad | Vem anropar den |
+| --- | --- | --- |
+| `/api/admin/<rest>` | Admins API: `/api/admin/jobs`, `/api/admin/videos/upload`, `/api/admin/admin/presentation-room`, `/api/admin/auth/login` och så vidare (`<rest>` är det som förut stod efter `/studio/api/`) | Jobbmotorn (`services/studio-worker`: `CROUPIER_PUBLIC_ORIGIN` + `/api/admin/jobs/<id>/import`) och andra anrop utanför webbläsaren |
+| `/admin-app/api/<rest>` | Samma API på den tekniska basvägen | Admins och /skapas egna sidor (`labBasePath()`, `STUDIO_JOBS_URL`) och skripten under `tools/` |
+| `/studio/<rest>`, `/studio/api/<rest>` | Den tekniska basvägen till 2026-11-07 | Gamla bokmärken, spelmotorns dokument tills motorn deployats om och skripten i återställningsmappen; svarar som förut |
+
+`vercel.json` sätter om sökvägen innan Next ser den (`services.admin.routes`): `/api/admin/<rest>` blir `/admin-app/api/<rest>` och `/studio/<rest>` blir `/admin-app/<rest>`. `platformRoute` (Admins och webbens `proxy.ts`) känner samma två alias (`adminMountPath`). `/studio` tas inte bort så länge något anropar den. På Render-värden nekar `ops/cloud/gateway.mjs` både `/studio` och `/admin-app` (421), som förut.
+
+### Deployordning för adressbytet
+
+1. **Vercel först.** Mergen deployar `main` till Vercel. När `https://www.scoutgaming.tech/api/admin/health` svarar som `/studio/api/health` är både nya och gamla adresser i drift.
+2. **Spelmotorn därefter.** `croupier-v3` deployas låst till merge-SHA:n som vanligt. Motorns dokument laddar `/admin-app/assistant-widget.js`, som Vercel redan servar; en äldre motor fortsätter att fungera via `/studio/…`.
+3. **Jobbmotorn sist.** `scoutgaming-studio-worker` deployar `main` själv när `buildFilter` träffas, och den här leveransen rör `services/studio-worker/**`. Den nya imagen anropar `/api/admin/jobs/<id>/import` och får inte köra ett importsteg innan Vercel är live: läs `studio_jobs` före merge och stäng av `autoDeployTrigger` om ett jobb kör, deploya sedan för hand. Uppdatera också tjänstens `buildFilter` i Render (satt via API; `render.yaml` är referensen): `apps/studio/lib/**` byts till `apps/admin/lib/**`, annars utlöser ändringar i Admins `lib` ingen omdeploy.
+4. **Admin-publicering** som vanligt.
+
+Inga miljövariabler ändras: `CROUPIER_PUBLIC_ORIGIN` är densamma i motorn och jobbmotorn, och ingen variabel väljer basvägen.
 
 ## Från merge till produktion
 

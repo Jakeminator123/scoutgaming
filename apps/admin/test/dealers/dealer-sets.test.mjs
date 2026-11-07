@@ -73,9 +73,9 @@ test('CAS save/read roundtrip preserves archived category and shared references'
 });
 test('HTTP media archive preserves category-owned files; category unlink does not erase bytes', async () => {
   const f = await fixture(), saved = await f.store.save(set(f.saved.value), f.saved.revision);
-  const config = { scope, apiBase: '/studio/api/admin', authBase: '/studio/api/auth', allowedOrigins: ['https://studio.example.invalid', 'https://lab.example.invalid'], publicHosts: ['studio.example.invalid', 'lab.example.invalid'] };
+  const config = { scope, apiBase: '/admin-app/api/admin', authBase: '/admin-app/api/auth', allowedOrigins: ['https://studio.example.invalid', 'https://lab.example.invalid'], publicHosts: ['studio.example.invalid', 'lab.example.invalid'] };
   const api = createStudioMediaApi({ repository: f.repo, config, authorize: async () => ({ user: 'tester', role: 'admin', scope }), mutationTransaction: work => f.repo.transaction(work), videoRegistry: async () => ({ videos: [video()], families: [] }) });
-  const response = await api.handle(new Request('https://studio.example.invalid/studio/api/videos/archive', { method: 'POST', headers: { origin: 'https://studio.example.invalid', 'sec-fetch-site': 'same-origin', 'Content-Type': 'application/json' }, body: JSON.stringify({ id, sha256, previous: classification, archived: true }) }));
+  const response = await api.handle(new Request('https://studio.example.invalid/admin-app/api/videos/archive', { method: 'POST', headers: { origin: 'https://studio.example.invalid', 'sec-fetch-site': 'same-origin', 'Content-Type': 'application/json' }, body: JSON.stringify({ id, sha256, previous: classification, archived: true }) }));
   assert.equal(response.status, 409); assert.equal((await response.json()).error, 'studio_media_in_use');
   assert.equal((await f.repo.getMedia(id)).classification.archived, undefined);
   const detached = editDealerSet(saved, 'paow3', { clipIds: [] });

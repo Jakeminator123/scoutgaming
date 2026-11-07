@@ -6,7 +6,7 @@ import {validateDealerSourceFit} from '../../../../../packages/presentation/cont
 import {ownDealerIdle} from '../../../../../packages/presentation/runtime/registered-idle.mjs';
 import {measureClipTiming, timingMeasurable, timingMeasured} from './media-timing.mjs';
 
-const FIT_URL = '/api/studio-clip-fit', CLASSIFY_URL = '/studio/api/videos/classify';
+const FIT_URL = '/api/studio-clip-fit', CLASSIFY_URL = '/admin-app/api/videos/classify';
 const SHA256 = /^[a-f0-9]{64}$/;
 
 /** A clip the engine can measure: the dealer's own saved MP4 clip of a measurable kind, with a revision. */

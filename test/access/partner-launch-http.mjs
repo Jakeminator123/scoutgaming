@@ -25,7 +25,7 @@ for (const bound of [false, true]) test(`engine launch route and shared-table pa
   if (bound) await database.pool.query((await prepareApiKeyOperator({ database: database.name, role: database.name,
     releaseSha: '1'.repeat(40), rollbackSha: '2'.repeat(40), backupSha256: '3'.repeat(64) })).sql);
   const accounts = createStudioAdminAccounts({ boDb: database.store.boDb, gameDb: database.store.db, scope: studio.scope });
-  const create = body => accounts.handlers.get('POST /studio/api/admin/apikeys/create')({ body, scope: studio.scope,
+  const create = body => accounts.handlers.get('POST /admin-app/api/admin/apikeys/create')({ body, scope: studio.scope,
     actor: { user: 'engine-qa', role: 'admin' }, endpoint: { action: 'apikeys/create' } });
   // Keys exactly as Admin creates them; before 012 Admin creates none, so the fixture writes the row itself.
   async function key(name, operatorId) {

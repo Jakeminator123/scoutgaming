@@ -175,7 +175,7 @@ const views = new WeakMap();
 // One stable component per Team and API base, so a re-render never remounts the view.
 export function partnerTeamView(apiBase, Team) {
   const base = brandingApiBase(apiBase);
-  if (!/^(?:\/studio)?\/api\/partner$/.test(base)) return Team;
+  if (!/^(?:\/admin-app)?\/api\/partner$/.test(base)) return Team;
   let byBase = views.get(Team);
   if (!byBase) views.set(Team, byBase = new Map());
   if (!byBase.has(base)) byBase.set(base, function PartnerTeamView(props) { return h(PartnerTeamLoader, { ...props, key: props.snapshot?.operator?.id, base, Team }); });

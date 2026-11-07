@@ -135,14 +135,14 @@ test('ffmpeg-argumenten: image2pipe, H.264 yuv420p BT.709, 24 fps, CRF 18, +fast
 
 test('sökvägar: workspace/exports/<datum>/<scen>-<HHMMSS>.mp4, nytt namn vid krock, aldrig utanför', () => {
   const now = new Date(2026, 10, 5, 9, 4, 7);
-  const paths = exportPaths('/studio', 'palma-man-boden', now);
+  const paths = exportPaths('/admin-app', 'palma-man-boden', now);
   assert.equal(paths.relative, '2026-11-05/palma-man-boden-090407');
-  assert.equal(insideRelative('/studio', paths.mp4), 'workspace/exports/2026-11-05/palma-man-boden-090407.mp4');
-  assert.equal(insideRelative('/studio', paths.json), 'workspace/exports/2026-11-05/palma-man-boden-090407.json');
+  assert.equal(insideRelative('/admin-app', paths.mp4), 'workspace/exports/2026-11-05/palma-man-boden-090407.mp4');
+  assert.equal(insideRelative('/admin-app', paths.json), 'workspace/exports/2026-11-05/palma-man-boden-090407.json');
   const taken = new Set([paths.mp4]);
-  assert.equal(exportPaths('/studio', 'palma-man-boden', now, { exists: file => taken.has(file) }).name, 'palma-man-boden-090407-2');
-  assert.equal(exportPaths('/studio', 'palma-man-boden', now, { view: 'mobile' }).name, 'palma-man-boden-mobil-090407');
-  for (const bad of ['../x', 'A', '', 'a/b', 'a\\b']) assert.throws(() => exportPaths('/studio', bad, now), /scen-id/);
-  assert.equal(insideRelative('/studio', '/other/file'), null);
-  assert.equal(insideRelative('/studio', '/studio'), null);
+  assert.equal(exportPaths('/admin-app', 'palma-man-boden', now, { exists: file => taken.has(file) }).name, 'palma-man-boden-090407-2');
+  assert.equal(exportPaths('/admin-app', 'palma-man-boden', now, { view: 'mobile' }).name, 'palma-man-boden-mobil-090407');
+  for (const bad of ['../x', 'A', '', 'a/b', 'a\\b']) assert.throws(() => exportPaths('/admin-app', bad, now), /scen-id/);
+  assert.equal(insideRelative('/admin-app', '/other/file'), null);
+  assert.equal(insideRelative('/admin-app', '/admin-app'), null);
 });

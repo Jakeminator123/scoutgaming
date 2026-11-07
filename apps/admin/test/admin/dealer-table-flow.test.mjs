@@ -16,7 +16,7 @@ const keys = () => { let n = 0; return () => uuid(++n); };
 test('bakgrunderna är de i 1920 × 1080, utan märkningen i namnet', () => {
   const rows = standardBackgrounds({ layerAssets: [backdrop('a', 'Boden (palma, V3)'), backdrop('b', 'Liten', { width: 1280, height: 720 }), backdrop('c', 'Film', { contentType: 'video/mp4' }), { ...backdrop('d', 'Bord'), role: 'table' }] });
   assert.deepEqual(rows.map(row => row.name), ['Boden']);
-  assert.equal(rows[0].image, '/studio/api/layer-assets/a/preview');
+  assert.equal(rows[0].image, '/admin-app/api/layer-assets/a/preview');
 });
 
 test('den nya scenen är fast, sparbar och räknas som Standard 4', () => {

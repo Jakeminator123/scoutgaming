@@ -22,7 +22,7 @@ export const adminPagePath = cache(async () => (await headers()).get('x-admin-pa
 
 export const adminSession = cache(async () => {
   const list = await headers();
-  return authorizedUiSession(new Request(`https://${list.get('host') || 'invalid'}/studio${await adminPagePath()}`, { headers: list }));
+  return authorizedUiSession(new Request(`https://${list.get('host') || 'invalid'}/admin-app${await adminPagePath()}`, { headers: list }));
 });
 
 /** Bolag, spelbord, dealers och äldre scener: samma läsning som /admin/_data/catalog. */
@@ -31,7 +31,7 @@ export const readAdminCatalog = cache(async () => await (await adminSession()).n
 /** Det sparade projektet och administrationen (dealers, äldre scener, material, spelbordens inställningar). */
 export const readAdminSaved = cache(async () => (await adminSession()).native.gamePolicy.readSaved());
 
-/** Bolagets team, samma läsning som /studio/api/admin/workspace/company-team; null när bolaget inte finns. */
+/** Bolagets team, samma läsning som /admin-app/api/admin/workspace/company-team; null när bolaget inte finns. */
 export const readAdminCompanyTeam = cache(async (operatorId: string) => {
   const { native } = await adminSession();
   if (typeof native.listOperatorDirectory !== 'function') throw Object.assign(new Error('studio_operator_directory_unavailable'), { statusCode: 503 });
@@ -39,7 +39,7 @@ export const readAdminCompanyTeam = cache(async (operatorId: string) => {
   return operator ? { operator, standardRoles: STANDARD_OPERATOR_ROLES.map(role => ({ id: role.id, label: role.label, permissions: [...role.permissions] })) } : null;
 });
 
-/** Klippregistret, samma som /studio/api/videos. */
+/** Klippregistret, samma som /admin-app/api/videos. */
 export const readAdminVideos = cache(async () => {
   const { native } = await adminSession();
   if (typeof native.videoRegistry !== 'function') throw Object.assign(new Error('studio_media_registry_unavailable'), { statusCode: 503 });

@@ -48,7 +48,7 @@ function realSnapshot(overrides = {}) {
       rooms: [{ roomId: 'room-john', rounds: 12, staked: 600, returned: 540, net: 60, days: days([0, 3, 2, 1, 2, 3, 1]) }, { roomId: 'room-vip', rounds: 0, staked: 0, returned: 0, net: 0, days: days([]) }] },
     ...overrides };
 }
-const render = (props, options) => renderToStaticMarkup(React.createElement(components(options).PartnerOperatorWorkspace, { surface: 'partner', user: 'john-admin', apiBase: '/studio/api/partner/snapshot', initialSnapshot: realSnapshot(), ...props }));
+const render = (props, options) => renderToStaticMarkup(React.createElement(components(options).PartnerOperatorWorkspace, { surface: 'partner', user: 'john-admin', apiBase: '/admin-app/api/partner/snapshot', initialSnapshot: realSnapshot(), ...props }));
 // The menu is read by its links, not by its words: each entry's href is the view's address.
 const menuOf = html => [...(html.match(/<nav\b[^>]*aria-label="Meny"[^>]*>[\s\S]*?<\/nav>/)?.[0] ?? '').matchAll(/<a\b[^>]*href="([^"]+)"/g)].map(match => match[1]);
 const textOf = html => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
@@ -285,7 +285,7 @@ function harness(language = 'sv') {
 test('a verified own-company saved receipt updates the package view and clears the waiting draft without replacing team or rooms', () => {
   const { module, reset } = harness();
   const snapshot = realSnapshot({ team: [{ id: 'staff', operatorId: 'john' }], draft: { revision: 2, basePackageRevision: 7 } });
-  const props = { surface: 'partner', initialSnapshot: snapshot, apiBase: '/studio/api/partner/snapshot', user: 'john-admin', initialView: 'rooms' };
+  const props = { surface: 'partner', initialSnapshot: snapshot, apiBase: '/admin-app/api/partner/snapshot', user: 'john-admin', initialView: 'rooms' };
   const session = module.PartnerOperatorWorkspace(props).type;
   const walk = tree => !tree || typeof tree !== 'object' ? [] : [tree, ...[tree.props?.children].flat(Infinity).flatMap(walk)];
   const view = () => { reset(); return walk(session(props)).find(node => node.type?.name === 'PartnerOperatorView'); };

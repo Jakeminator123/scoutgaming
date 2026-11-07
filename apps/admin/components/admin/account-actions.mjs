@@ -9,7 +9,7 @@ const REFUSED = Object.freeze({ 401: 'Logga in igen för att fortsätta.', 403: 
 const UNCERTAIN = 'Svaret kunde inte bekräftas. Ladda om sidan och kontrollera kontot innan du försöker igen.';
 
 /**
- * POST till /studio/api/admin/<action>. Kastar en mening som går att visa; lösenord ekas aldrig tillbaka av servern.
+ * POST till /admin-app/api/admin/<action>. Kastar en mening som går att visa; lösenord ekas aldrig tillbaka av servern.
  * `refused` är åtgärdens egna meningar per statuskod, där den allmänna skulle säga fel sak.
  */
 export async function accountCommand(action, body, fetchImpl = fetch, refused = {}) {

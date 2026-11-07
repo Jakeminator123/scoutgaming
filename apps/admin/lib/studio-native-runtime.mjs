@@ -85,7 +85,7 @@ export function nativeStudioAdminConfiguration(env = process.env) {
   if (!new URL(connectionString).hostname.endsWith('.neon.tech')) unavailable();
   return Object.freeze({ scope, connectionString, allowedOrigins: origins, unifiedUi: true,
     publicHosts: origins.map(origin => new URL(origin).host),
-    apiBase: '/studio/api/admin', authBase: '/studio/api/auth' });
+    apiBase: '/admin-app/api/admin', authBase: '/admin-app/api/auth' });
 }
 
 export function assertNativeStudioRequest(request, config) {

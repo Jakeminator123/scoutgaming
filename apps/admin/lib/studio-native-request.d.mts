@@ -1,6 +1,6 @@
 export interface NativeStudioRequestConfiguration {
   allowedOrigins: readonly string[]; publicHosts: readonly string[];
-  apiBase: '/studio/api/admin' | '/api/admin'; authBase: '/studio/api/auth' | '/api/auth';
+  apiBase: '/admin-app/api/admin' | '/api/admin'; authBase: '/admin-app/api/auth' | '/api/auth';
 }
 export function studioDocumentNavigationMetadata(request: Request): {
   controlDocument: boolean; mode: 'navigate' | 'cors' | 'other' | 'missing';

@@ -11,11 +11,11 @@ import {STANDARD_FILM_BANK_ID,registeredFilmedProfile,registeredFilmedProfileByI
 
 // No real provider call anywhere: every test injects fetchImpl.
 const origin='https://studio.example.invalid',scope={environment:'test',workspaceId:'studio-test'};
-const config={scope,apiBase:'/studio/api/admin',authBase:'/studio/api/auth',allowedOrigins:['https://public.example.invalid',origin],publicHosts:['public.example.invalid','studio.example.invalid']};
+const config={scope,apiBase:'/admin-app/api/admin',authBase:'/admin-app/api/auth',allowedOrigins:['https://public.example.invalid',origin],publicHosts:['public.example.invalid','studio.example.invalid']};
 const KEY='fixture-openai-key-not-real';
 const env={OPENAI_API_KEY:KEY,CROUPIER_AI_IMAGE_ENABLED:'1'};
 const staff=role=>async()=>({user:'Personal',role,scope});
-const url=origin+'/studio/api/layer-assets/generate';
+const url=origin+'/admin-app/api/layer-assets/generate';
 const post=(body,headers={})=>new Request(url,{method:'POST',headers:{'content-type':'application/json',origin,'sec-fetch-site':'same-origin',...headers},body:JSON.stringify(body)});
 const get=()=>new Request(url,{headers:{'sec-fetch-site':'same-origin'}});
 const background={role:'background',prompt:'Lugn kvällsstudio med mjukt sidoljus',preset:'dark-studio',count:1};

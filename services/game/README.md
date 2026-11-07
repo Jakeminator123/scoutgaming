@@ -47,7 +47,7 @@ TTS och GPU-arbete utförs utanför regelkärnan. Vissa taladaptrar delar fortfa
 
 Talreläets providerkällor, workerbindning och strömtransport ligger i [speech/](speech/) och `ws` är motorns eget låsta beroende.
 
-Spelmotorn behåller sina pooler, miljöval och läsarportar. Blandning, kort, plånbok och utbetalningar ägs alltid här. Publika vägar (`/admin`, `/partner`, `/lobby`, `/play/blackjack`, `/play/roulette`, `/studio`), protokollvärdet `owner:web` och medie-ID:n med proveniens `web/public/` är stabila kontrakt.
+Spelmotorn behåller sina pooler, miljöval och läsarportar. Blandning, kort, plånbok och utbetalningar ägs alltid här. Publika vägar (`/admin`, `/partner`, `/lobby`, `/play/blackjack`, `/play/roulette`, `/admin-app`), protokollvärdet `owner:web` och medie-ID:n med proveniens `web/public/` är stabila kontrakt.
 
 ## Drift och data
 

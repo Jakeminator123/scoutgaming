@@ -11,7 +11,7 @@
 //   klippkarta  klippkartan utan scenens material, klippens passning mot grundloopen (passning.json, samma mätning som
 //               Admins Mät passning), lobbybild och lobbyloop ur grundloopen (lobbymedia.json, spelmotorns härledning)
 //               och leveransen till jobbets mapp (JSON, lobbyfilerna och klippen som <sha256>.mp4)
-//   import      dealern i Admin: workern anropar Admins importväg (POST /studio/api/jobs/<id>/import, Bearer
+//   import      dealern i Admin: workern anropar Admins importväg (POST /api/admin/jobs/<id>/import, Bearer
 //               STUDIO_WORKER_ADMIN_TOKEN) tills den svarar done; Admin-servern gör importen med sina egna funktioner
 //
 // Provläget (payload.prov) kör samma kedja utan att något betalt skickas: planen på riktigt, porträttet och dealern
@@ -48,7 +48,7 @@ const LABEL = Object.freeze({ plan: 'Plan och kostnad', portratt: 'Porträtt', d
 const TEXT = Object.freeze({ runway: 'Runway-nyckeln (RUNWAY_API_KEY) i jobbtjänsten',
   admin: 'Importen till Admin: STUDIO_WORKER_ADMIN_TOKEN och CROUPIER_PUBLIC_ORIGIN i jobbtjänsten (nyckeln också i Admin)' });
 /** Importvägen i Admin för ett jobb (apps/admin/lib/snabb-import-route.mjs). */
-export const snabbImportUrl = (origin, jobId) => `${origin}/studio/api/jobs/${jobId}/import`;
+export const snabbImportUrl = (origin, jobId) => `${origin}/api/admin/jobs/${jobId}/import`;
 const IMPORT_TEXT = Object.freeze({ dealer: 'Dealern skapas', clips: 'Klippen läggs in', timing: 'Speltiden mäts', bindings: 'Facken, landningarna och vilan ställs in',
   fit: 'Den uppmätta passningen sparas', lobby: 'Lobbymedia sparas', klar: 'Klart' });
 /** Ett anrop till Admins import får som mest så här lång tid (Admin arbetar 45 s per anrop). */

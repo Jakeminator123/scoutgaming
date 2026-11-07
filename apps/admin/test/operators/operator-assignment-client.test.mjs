@@ -90,11 +90,11 @@ test('saving posts the whole assignment to the package path and checks the recei
     calls.push({ url, init, body: JSON.parse(init.body) });
     return Response.json({ ok: true, operatorId: 'north', packageRevision: 5, assignment: { ...view, allow: draft.allow } });
   };
-  const saved = await publishAssignment({ endpoint: '/studio/api/admin/operator-package', operatorId: 'north', revision: 4, draft, fetchImpl });
+  const saved = await publishAssignment({ endpoint: '/admin-app/api/admin/operator-package', operatorId: 'north', revision: 4, draft, fetchImpl });
   assert.equal(saved.ok, true);
   assert.equal(saved.revision, 5);
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].url, '/studio/api/admin/operator-package');
+  assert.equal(calls[0].url, '/admin-app/api/admin/operator-package');
   assert.equal(calls[0].init.method, 'POST');
   assert.equal(calls[0].init.credentials, 'same-origin');
   assert.deepEqual(calls[0].body, { action: 'publish-assignment', operatorId: 'north', expectedPackageRevision: 4,

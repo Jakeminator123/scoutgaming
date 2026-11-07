@@ -180,7 +180,7 @@ const clipBox=(tree,id)=>nodes(nodes(tree).find(row=>row.type==='label'&&text(ro
 function idleBank(dealerId,clips) {
   const project=addDealer(createSeedProject(),dealerId,dealerId.toUpperCase());
   const inventory={families:[],videos:clips.map((take,index)=>({id:`${clips.length>1?'00000000':'11111111'}-0000-4000-8000-${String(index+1).padStart(12,'0')}`,
-    dealer:dealerId,label:take.id,fileName:take.id+'.mp4',available:true,integrity:'verified',previewUrl:'/studio/api/videos/'+take.id,
+    dealer:dealerId,label:take.id,fileName:take.id+'.mp4',available:true,integrity:'verified',previewUrl:'/admin-app/api/videos/'+take.id,
     sha256:take.sha256,bytes:take.bytes,classification:{dealerId,eventId:'idle.ready',kind:'idle',role:index?'alternative':'standard',playback:'once',situation:'',label:take.id,notes:'',compositing:{mode:'green-screen',threshold:.2,softness:.1,despill:0}}}))};
   const slot=clipSlots(project,inventory,dealerId).find(row=>row.eventId==='idle.ready');
   return {project:addStudioIdleClip(project,inventory,dealerId,slot,inventory.videos[0].id,1625,true),inventory,dealerId,slot};
@@ -220,7 +220,7 @@ function fixture(eventId='transition.shoe',situation='to-shoe',managed=true){
   const descriptor=allowedPathDescriptors.find(row=>row.values?.length&&row.operators.includes('eq'));
   project.triggers.push({id:'policy.test.trigger',label:'Testvillkor',category:descriptor.category,path:descriptor.path,op:'eq',value:descriptor.values[0]});
   const family={id:`${dealerId}/${eventId}/${situation||'ready'}`,dealerId,eventId,situation:situation||'ready',playbackType:eventId==='idle.ready'?'idle-pool':'once',standardIds:[ids[0]],variantIds:ids.slice(1)};
-  const inventory={videos:ids.map((id,index)=>({id,label:`Klipp ${index+1}`,available:true,integrity:'verified',previewUrl:'/studio/api/videos/'+id,
+  const inventory={videos:ids.map((id,index)=>({id,label:`Klipp ${index+1}`,available:true,integrity:'verified',previewUrl:'/admin-app/api/videos/'+id,
     ...(managed?{familyId:family.id}:{}),classification:{label:`Klipp ${index+1}`,dealerId,eventId,kind:kindForEvent(event),role:index?'alternative':'standard',situation,playback:'once',notes:'',compositing:{mode:'opaque'}}})),families:managed?[family]:[]};
   const slot=clipSlots(project,inventory,dealerId).find(row=>managed?row.family?.id===family.id:row.eventId===eventId&&row.situation===situation);
   return {project,inventory,dealerId,family,slot};
@@ -293,7 +293,7 @@ test('legacy variant policies edit only the exact bound nonstandard clip',()=>{
 test('an uploaded Dealer kommer in / går ut clip reads as unbound before and after the project adopts the slot, never as a rule error',()=>{
   const project=createSeedProject(),dealerId='astrid';
   const classification={label:'Entré',dealerId,eventId:'transition.scene',kind:'action',role:'standard',situation:'enter',playback:'once',notes:'',compositing:{mode:'opaque'}};
-  const inventory={videos:[{id:ids[0],label:'Entré',available:true,integrity:'verified',previewUrl:'/studio/api/videos/'+ids[0],classification}],families:[]};
+  const inventory={videos:[{id:ids[0],label:'Entré',available:true,integrity:'verified',previewUrl:'/admin-app/api/videos/'+ids[0],classification}],families:[]};
   const slot=clipSlots(project,inventory,dealerId).find(row=>row.eventId==='transition.scene'&&row.situation==='enter');
   assert.ok(slot,'the catalogue shows the deferred slot before adoption');
   assert.equal(project.lines.some(row=>row.eventId==='transition.scene'),false);

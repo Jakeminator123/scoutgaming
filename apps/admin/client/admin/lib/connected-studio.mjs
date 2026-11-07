@@ -351,7 +351,7 @@ export function createStudioClient({ fetchImpl = fetch, uploadImpl = uploadNativ
   return {
     async load(signal) {
       const [catalog, saved, inventory] = await Promise.all([
-        json('/admin/_data/catalog', { signal }), json('/studio/api/project', { signal }), json('/studio/api/videos', { signal }),
+        json('/admin/_data/catalog', { signal }), json('/admin-app/api/project', { signal }), json('/admin-app/api/videos', { signal }),
       ]);
       if (catalog.source !== 'registered' || !saved.project || !Array.isArray(inventory.videos)
         || catalog.administration?.revisions?.project !== saved.project.revision) throw Error('Registren ändrades under läsningen. Läs om för att få samma sparade version.');
@@ -362,7 +362,7 @@ export function createStudioClient({ fetchImpl = fetch, uploadImpl = uploadNativ
     },
     async save(project, signal) {
       const submitted = validateProject(structuredClone(project));
-      const result = await json('/studio/api/project', { method: 'PUT', body: JSON.stringify({ project: submitted, expectedRevision: submitted.revision }), signal });
+      const result = await json('/admin-app/api/project', { method: 'PUT', body: JSON.stringify({ project: submitted, expectedRevision: submitted.revision }), signal });
       if (!result.project) throw Error('Den sparade versionen kunde inte verifieras. Behåll utkastet och läs om.');
       const savedProject = validateProject(result.project);
       shareWorkspace({ project: savedProject });
@@ -370,11 +370,11 @@ export function createStudioClient({ fetchImpl = fetch, uploadImpl = uploadNativ
     },
     async upload(file, metadata, signal) {
       if(metadata.mediaType==='image')throw Error('PNG kan provas lokalt men kan ännu inte sparas under Dealers.');
-      const mode = await json('/studio/api/videos', { signal });
+      const mode = await json('/admin-app/api/videos', { signal });
       if (mode.uploadMode !== 'private-client-blob') throw Error('Den skyddade uppladdningen är otillgänglig här.');
       const contentType = /\.png$/i.test(file.name) ? 'image/png' : /\.mp4$/i.test(file.name) ? 'video/mp4' : 'video/webm';
       const result = await uploadImpl(file, metadata, contentType, { signal, fetchImpl });
-      const inventory = await json('/studio/api/videos', { signal });
+      const inventory = await json('/admin-app/api/videos', { signal });
       if (Array.isArray(inventory.videos)) shareWorkspace({ inventory });
       const video = inventory.videos?.find(row => row.id === result.id && row.available === true);
       const rouletteSlot=metadata.game==='roulette'?rouletteClipSlots().find(slot=>slot.eventId===metadata.eventId&&slot.situation===metadata.situation):null;

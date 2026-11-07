@@ -2,7 +2,7 @@ import { createOpenClawAdminApi } from '../openclaw-admin.mjs';
 import { assistantJson, assistantFailure as fail } from './response.mjs';
 
 export function assistantRequest(request,runtime,path,method='GET',body){
-  const url=new URL(request.url);url.pathname=(runtime.config.apiBase==='/api/admin'?'/api':'/studio/api')+path;url.search='';
+  const url=new URL(request.url);url.pathname=(runtime.config.apiBase==='/api/admin'?'/api':'/admin-app/api')+path;url.search='';
   const headers=new Headers(request.headers);headers.delete('content-length');headers.set('content-type','application/json');
   return new Request(url,{method,headers,signal:request.signal,...(body?{body:JSON.stringify(body)}:{})});
 }

@@ -19,8 +19,8 @@ import {desktopSceneStill} from '../../../../../packages/presentation/runtime/sc
 import {validatePrivateMedia} from '../../../../../packages/studio-registry/server/private-media-contract.mjs';
 
 const origin='https://studio.example.invalid',scope={environment:'scene-export-test',workspaceId:'isolated'};
-const config={scope,apiBase:'/studio/api/admin',authBase:'/studio/api/auth',allowedOrigins:['https://public.example.invalid',origin],publicHosts:['public.example.invalid','studio.example.invalid']};
-const url=origin+'/studio/api/layer-assets/scene-export',videoId='00000000-0000-4000-8000-0000000000d1';
+const config={scope,apiBase:'/admin-app/api/admin',authBase:'/admin-app/api/auth',allowedOrigins:['https://public.example.invalid',origin],publicHosts:['public.example.invalid','studio.example.invalid']};
+const url=origin+'/admin-app/api/layer-assets/scene-export',videoId='00000000-0000-4000-8000-0000000000d1';
 const env={BLOB_READ_WRITE_TOKEN:'vercel_blob_rw_fixture_not_real'};
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 const solid=(width,height,color)=>sharp({create:{width,height,channels:4,background:color}}).png().toBuffer();
@@ -76,7 +76,7 @@ test('export renders the saved scene on a computer screen and saves a new illust
   const rejectUnmeasuredCopy=async(saved,asset)=>{
     const copy={...asset,id:'00000000-0000-4000-8000-000000000099'};copy.pathname=layerAssetPath(copy);
     const value={...saved.value,layerAssets:[...saved.value.layerAssets,copy]};
-    const response=await documentApi.handle(new Request(origin+'/studio/api/project',{method:'PUT',
+    const response=await documentApi.handle(new Request(origin+'/admin-app/api/project',{method:'PUT',
       headers:{'content-type':'application/json',origin,'sec-fetch-site':'same-origin'},body:JSON.stringify({expectedRevision:saved.revision,project:value})}));
     assert.equal(response.status,409);assert.equal((await response.json()).error,'studio_layer_measurement_required');
     for(const layerMeasurementAuthority of [undefined,'verified-layer-measurement',Symbol('verified-layer-measurement')])

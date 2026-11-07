@@ -30,7 +30,7 @@ async function load(relative, dependencies = {}) {
 }
 
 test('only lobby media reads carry a genuine validator, never a client-supplied internal copy', () => {
-  for (const prefix of ['/lobby', '/studio/lobby', '/admin', '/studio/admin']) {
+  for (const prefix of ['/lobby', '/admin-app/lobby', '/admin', '/admin-app/admin']) {
     const request = new Request(origin + prefix + asset, {headers: {'if-none-match': etag, [LOBBY_CONDITIONAL_HEADER]: 'forged'}});
     const headers = new Headers(request.headers); forwardLobbyConditional(request, headers);
     assert.equal(headers.get(LOBBY_CONDITIONAL_HEADER), etag);
@@ -58,16 +58,16 @@ test('Admin private media of one saved record carries the validator across the s
   const {proxy} = await load('../../proxy.ts');
   const {NextRequest} = require('next/server');
   const id = '00000000-0000-4000-8000-0000000000a1';
-  const forge = '/studio/api/forge/paow/studio/';
+  const forge = '/admin-app/api/forge/paow/studio/';
   const carried = path => {
     const proxied = proxy(new NextRequest(origin + path, {headers: {'if-none-match': etag, [LOBBY_CONDITIONAL_HEADER]: 'forged'}}));
     return proxied.headers.get('x-middleware-request-' + LOBBY_CONDITIONAL_HEADER);
   };
-  for (const path of ['/studio/api/layer-assets/' + id, '/studio/api/layer-assets/' + id + '/preview',
+  for (const path of ['/admin-app/api/layer-assets/' + id, '/admin-app/api/layer-assets/' + id + '/preview',
     forge + id + '/background', forge + id + '/table/preview', forge + id + '/image', forge + 'materials/' + id])
     assert.equal(carried(path), etag, path);
-  for (const path of ['/studio/api/layer-assets/upload', '/studio/api/layer-assets/' + id + '/other', '/studio/api/videos/' + id,
-    '/studio/api/forge/paow/studio', forge + id + '/background/other'])
+  for (const path of ['/admin-app/api/layer-assets/upload', '/admin-app/api/layer-assets/' + id + '/other', '/admin-app/api/videos/' + id,
+    '/admin-app/api/forge/paow/studio', forge + id + '/background/other'])
     assert.equal(carried(path), null, path);
 });
 
@@ -105,7 +105,7 @@ test('actual proxy and lobby route retain conditional precedence across the obse
     [{range: 'bytes=99-', 'if-range': '"stale"'}, 200],
     [{range: 'bytes=99-', [LOBBY_CONDITIONAL_HEADER]: '*'}, 416],
   ]) {
-    const url = origin + '/studio/lobby' + asset + '?__lobby_conditional_probe=1';
+    const url = origin + '/admin-app/lobby' + asset + '?__lobby_conditional_probe=1';
     const incoming = new NextRequest(url, {method, headers: {cookie: 'synthetic-session', authorization: 'Bearer synthetic',
       origin, 'sec-fetch-site': 'same-origin', ...input}});
     const proxied = proxy(incoming), headers = new Headers();

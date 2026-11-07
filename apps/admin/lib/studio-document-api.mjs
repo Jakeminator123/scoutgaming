@@ -49,11 +49,11 @@ export function createStudioDocumentApi({ repository, authorize, config, validat
   if (typeof authorize !== 'function' || !config) fail('studio_invalid_configuration');
   const scope = validateStudioScope(config.scope);
   reservations ??= createSnabbReservations({ repository, scope });
-  if (!['/api/admin', '/studio/api/admin'].includes(config.apiBase)) fail('studio_invalid_configuration');
+  if (!['/api/admin', '/admin-app/api/admin'].includes(config.apiBase)) fail('studio_invalid_configuration');
   config = Object.freeze({ ...config, scope,
     allowedOrigins: Object.freeze([...config.allowedOrigins]), publicHosts: Object.freeze([...config.publicHosts]),
   });
-  const base = config.apiBase === '/api/admin' ? '/api' : '/studio/api';
+  const base = config.apiBase === '/api/admin' ? '/api' : '/admin-app/api';
   const endpoint = `${base}/project`;
   return Object.freeze({ async handle(request) {
     try {

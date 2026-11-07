@@ -27,7 +27,7 @@ test('profile editor preserves its starting revision and posts the bounded profi
   h.find(tree,'textarea')[1].props.onChange({target:{value:'Föredra en lugn nickning.'}});
   tree=h.render();
   h.find(tree,'form')[0].props.onSubmit({preventDefault(){}});await settle();
-  assert.equal(h.calls.length,1);assert.equal(h.calls[0].url,'/studio/api/dealers/persona');
+  assert.equal(h.calls.length,1);assert.equal(h.calls[0].url,'/admin-app/api/dealers/persona');
   assert.deepEqual(h.calls[0].body,{dealerId:'dragan',expectedRevision:'r1',personaProfile:{...persona.dealerPersonaProfileView(h.props.dealer).profile,persona:'Vänlig och kortfattad.',presentationStyle:'Föredra en lugn nickning.'}});
   assert.equal(h.saved.length,1);assert.match(h.text(h.render()),/Publicera som vanligt/);
 });

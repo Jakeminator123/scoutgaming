@@ -2,7 +2,7 @@ import { isOperatorSlug } from '../../../../packages/navigation/operator-slug.mj
 import { companyFailure, isCompanyIdentity } from './company-rules.mjs';
 
 // Nytt bolag. Servern äger alla kontroller; här finns formulärets regler och kvittot.
-const ENDPOINT = '/studio/api/admin/operator-create';
+const ENDPOINT = '/admin-app/api/admin/operator-create';
 const UNCONFIRMED = 'Bolaget kunde inte bekräftas. Se efter under Bolag innan du försöker igen.';
 
 /** Det som stoppar formuläret innan något skickas. `new` är sidans egen adress, så ett sådant bolag gick inte att öppna. */

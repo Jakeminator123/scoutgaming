@@ -6,15 +6,15 @@ import { PARTNER_VIEW_PERMISSIONS, PARTNER_PERMISSIONS } from '../../../../packa
 test('public and native documents resolve to the same surface and exact Studio destination', () => {
   const partner = resolveWorkspaceSurfacePath('/partner');
   assert.equal(partner.surface, 'partner'); assert.equal(partner.view, 'overview'); assert.equal(partner.operatorSlug, null);
-  assert.equal(partner.studioPath, '/studio/partner');
-  assert.deepEqual(resolveWorkspaceSurfacePath('/studio/partner'), partner);
+  assert.equal(partner.studioPath, '/admin-app/partner');
+  assert.deepEqual(resolveWorkspaceSurfacePath('/admin-app/partner'), partner);
   // Retired /control documents are only recognised (login return, transport metadata); GET redirects to /admin (admin-workspace.test.mjs).
   assert.equal(resolveWorkspaceSurfacePath('/control').surface, 'control');
-  assert.equal(resolveWorkspaceSurfacePath('/studio/control').surface, 'control');
+  assert.equal(resolveWorkspaceSurfacePath('/admin-app/control').surface, 'control');
   for (const section of PARTNER_VIEWS) {
     const route = resolveWorkspaceSurfacePath('/partner/demo-north/' + section);
     assert.equal(route.view, section); assert.equal(route.operatorSlug, 'demo-north');
-    assert.equal(route.studioPath, '/studio/partner/demo-north/' + section);
+    assert.equal(route.studioPath, '/admin-app/partner/demo-north/' + section);
     assert.deepEqual(resolveWorkspaceSurfacePath(route.studioPath), route);
   }
   for (const section of CONTROL_PREVIEW_VIEWS.filter(view => view !== 'ops')) {
@@ -61,10 +61,10 @@ test('partner document list cannot expose internal production views or become an
   for (const value of [null, {}, [], 1, '', 'control', '/control/', '/partner/', '/control/api/admin', '/partner/api', '/partner/api/users',
     '/partner/login/overview', '/partner/demo-north/overview/extra', '/partner/Demo/overview', '/partner/a--b/overview',
     '/partner/' + 'a'.repeat(64) + '/overview', '/control/unknown', '/partner/demo-north/unknown', '/control/%6dedia', '/control/../admin',
-    '/control//media', '/control\\media', '/control/media?token=private', '/control/media#fragment', '/studio/studio/control',
-    '//evil.test/control', 'https://evil.test/control', '/studio/control\n']) assert.equal(resolveWorkspaceSurfacePath(value), null, String(value));
-  assert.equal(isPartnerSurfacePath('/studio/partner/demo-north/overview'), true);
-  for (const value of [null, '/partner-other', '/studio/partner-other', '/control']) assert.equal(isPartnerSurfacePath(value), false);
+    '/control//media', '/control\\media', '/control/media?token=private', '/control/media#fragment', '/admin-app/studio/control',
+    '//evil.test/control', 'https://evil.test/control', '/admin-app/control\n']) assert.equal(resolveWorkspaceSurfacePath(value), null, String(value));
+  assert.equal(isPartnerSurfacePath('/admin-app/partner/demo-north/overview'), true);
+  for (const value of [null, '/partner-other', '/admin-app/partner-other', '/control']) assert.equal(isPartnerSurfacePath(value), false);
 });
 
 test('each allowed view has one readable address that reloads to the same view and operator', () => {
@@ -81,7 +81,7 @@ test('each allowed view has one readable address that reloads to the same view a
   assert.equal(resolveWorkspaceSurfacePath('/partner/demo-south/overview').canonicalPath, '/partner/demo-south');
   for (const slug of ['api', 'login', '../other', 'other/team', 'Demo', 'a--b', 'a'.repeat(64), null]) assert.equal(workspaceSurfacePath('partner', 'team', slug), null);
   assert.equal(resolveWorkspaceSurfacePath('/partner/login'), null);
-  assert.equal(resolveWorkspaceSurfacePath('/studio/partner/login'), null);
+  assert.equal(resolveWorkspaceSurfacePath('/admin-app/partner/login'), null);
   for (const view of ['gen', 'bj', 'ops', 'api', 'tables']) assert.equal(workspaceSurfacePath('partner', view, 'demo-south'), null, view);
 });
 

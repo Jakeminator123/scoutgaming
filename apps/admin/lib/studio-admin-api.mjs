@@ -64,8 +64,8 @@ async function readObject(request) {
 }
 
 /** Dependency-only factory. It neither installs routes nor creates an identity/store. */
-export function createStudioAdminApi({ authorize, allowedOrigins, publicHosts, handlers, gates = new Map(), preparations = new Map(), apiBase = '/studio/api/admin', mutationTransaction }) {
-  if (!['/studio/api/admin', '/api/admin'].includes(apiBase)) throw new TypeError('Invalid admin API base');
+export function createStudioAdminApi({ authorize, allowedOrigins, publicHosts, handlers, gates = new Map(), preparations = new Map(), apiBase = '/admin-app/api/admin', mutationTransaction }) {
+  if (!['/admin-app/api/admin', '/api/admin'].includes(apiBase)) throw new TypeError('Invalid admin API base');
   if (typeof authorize !== 'function' || !(handlers instanceof Map) || !(gates instanceof Map) || !(preparations instanceof Map)
     || !Array.isArray(allowedOrigins) || !allowedOrigins.length || !Array.isArray(publicHosts) || !publicHosts.length) throw new TypeError('Explicit admin dependencies required');
   const origins = new Set(allowedOrigins);
@@ -96,7 +96,7 @@ export function createStudioAdminApi({ authorize, allowedOrigins, publicHosts, h
       for (const header of ['host', 'x-forwarded-host']) { const value = request.headers.get(header); if (value !== null && value !== url.host) throw failure(403); }
       if (url.pathname.includes('%') || url.pathname.includes('\\') || url.search && !isPresentationRoomReadQuery(request.method, url)&&!isStandardAppearanceReadQuery(request.method,url) || url.hash) throw failure(404);
       if (!url.pathname.startsWith(`${apiBase}/`)) throw failure(404);
-      const canonicalPath = `/studio/api/admin${url.pathname.slice(apiBase.length)}`;
+      const canonicalPath = `/admin-app/api/admin${url.pathname.slice(apiBase.length)}`;
       const matches = STUDIO_ADMIN_ENDPOINTS.filter(endpoint => endpoint.path === canonicalPath);
       if (!matches.length) throw failure(404);
       const endpoint = studioAdminEndpoint(request.method, canonicalPath);

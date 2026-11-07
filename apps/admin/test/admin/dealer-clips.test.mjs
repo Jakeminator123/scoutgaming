@@ -15,13 +15,13 @@ function workspace(bound = slot => /^(?:deal|reveal|transition\.shoe)/.test(slot
   for (const slot of clipSlots(project, inventory, DEALER, 'blackjack')) {
     if (slot.planned || slot.intakeOnly || !bound(slot)) continue;
     const id = `${slot.eventId}-${slot.situation}`.replace(/[^a-z0-9]+/gi, '-');
-    inventory.videos.push({ id, label: `Nora · ${id}`, available: true, integrity: 'verified', previewUrl: `/studio/api/videos/${id}`, contentType: 'video/mp4',
+    inventory.videos.push({ id, label: `Nora · ${id}`, available: true, integrity: 'verified', previewUrl: `/admin-app/api/videos/${id}`, contentType: 'video/mp4',
       classification: { label: id, dealerId: DEALER, eventId: slot.eventId, kind: kindForEvent(project.events.find(row => row.id === slot.eventId)), role: 'standard', situation: slot.situation, playback: 'once', notes: '', compositing: { mode: 'opaque' } } });
     project = bindClip(project, inventory, DEALER, clipSlots(project, inventory, DEALER, 'blackjack').find(row => row.id === slot.id), id, { durationMs: 3000 });
   }
   return { project, inventory };
 }
-const idleVideo = (id, label) => ({ id, label, available: true, integrity: 'verified', previewUrl: `/studio/api/videos/${id}`, contentType: 'video/mp4',
+const idleVideo = (id, label) => ({ id, label, available: true, integrity: 'verified', previewUrl: `/admin-app/api/videos/${id}`, contentType: 'video/mp4',
   classification: { label, dealerId: DEALER, eventId: 'idle.ready', kind: 'idle', role: 'standard', situation: '', playback: 'loop', notes: '', compositing: { mode: 'opaque' } } });
 /** Vilans schema så som det sparas: en grundloop och beteendeklipp med var sitt sätt att väljas. */
 function withIdle({ project, inventory }, variants) {
@@ -41,7 +41,7 @@ test('stegen står i rundans ordning med ord i klartext, och varje klipp säger 
   assert.deepEqual(step(flow, 'dealer').clips.map(row => row.label), ['Dra öppet kort', 'Lägg dolt kort', 'Vänd dolt kort']);
   assert.deepEqual(step(flow, 'ready').clips.map(row => [row.label, row.required]), [['Till skon', false], ['Från skon', false]]);
   const seat = step(flow, 'players').clips[0];
-  assert.deepEqual(seat.clip, { id: 'deal-player-left-box0', name: 'Nora · deal-player-left-box0', url: '/studio/api/videos/deal-player-left-box0', image: false });
+  assert.deepEqual(seat.clip, { id: 'deal-player-left-box0', name: 'Nora · deal-player-left-box0', url: '/admin-app/api/videos/deal-player-left-box0', image: false });
   assert.equal(step(flow, 'stage').clips[0].when, 'Dealern kommer in och sätter sig.', 'bara första meningen, inte tekniken om helscen');
   for (const row of flow.flatMap(part => part.clips)) assert.doesNotMatch(`${row.label} ${row.when}`, /fack|utkast|variant|\bidle\b|autoScale/i);
 });

@@ -59,19 +59,19 @@ export async function prepareF11Fixture(plan, ports, {run = false} = {}) {
   await ports.adminLogin();
   // Only the fresh f11 operator can be mutated. No update/upsert endpoint is used.
   await record('operator-create','requested');
-  const company = await ports.http('admin','POST','/studio/api/admin/operator-create',{slug:plan.runId,name:plan.runId});
+  const company = await ports.http('admin','POST','/admin-app/api/admin/operator-create',{slug:plan.runId,name:plan.runId});
   f11Need(company.ok && company.operator?.id === identity.operatorId && company.operator.slug === plan.runId
     && company.operator.status === 'active' && company.missingRoles?.length === 0, 'operator_creation_unverified');
   await record('operator-create','verified');
   const q = new URLSearchParams({operatorId:identity.operatorId,presentationLaneId:plan.sourceLaneId,game:'blackjack'});
-  const prepared = await ports.http('admin','GET',`/studio/api/admin/presentation-room?${q}`);
+  const prepared = await ports.http('admin','GET',`/admin-app/api/admin/presentation-room?${q}`);
   f11Need(prepared.ok && prepared.ready && prepared.operator?.id === identity.operatorId && prepared.packageRevision === null
     && prepared.rooms?.length === 0 && prepared.presentationLaneId === plan.sourceLaneId, 'room_preflight_rejected');
   const payload = {operatorId:identity.operatorId,presentationLaneId:plan.sourceLaneId,name:plan.runId,
     idempotencyKey:plan.roomKey,expectedProjectRevision:prepared.projectRevision,
     expectedAdministrationRevision:prepared.administrationRevision,expectedPackageRevision:null,gameConfig:plan.gameConfig};
   await record('room-create','requested');
-  const created = await ports.http('admin','POST','/studio/api/admin/presentation-room',payload);
+  const created = await ports.http('admin','POST','/admin-app/api/admin/presentation-room',payload);
   f11Need(created.ok && created.duplicate === false && created.room?.id === identity.roomId
     && created.room.operatorId === identity.operatorId && created.room.presentationLaneId === plan.sourceLaneId
     && created.packageRevision === 1 && created.published?.packageRevision === 1

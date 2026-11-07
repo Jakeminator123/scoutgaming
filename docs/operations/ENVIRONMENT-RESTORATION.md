@@ -35,7 +35,7 @@ Kodåtergång, när en deploy är fel:
 
 **Återgång förbi startarens enda form (4 november 2026).** Äldre startkod läser `CROUPIER_CLOUD_LAYOUT` och har standardvärdet `separate-hosts`, som stoppar starten utan `BO_URL`. Har Jakob tagit bort posten läggs `CROUPIER_CLOUD_LAYOUT=single-origin` tillbaka på Render `croupier-v3` (och `scoutgaming-preview-engine`) med REST före en låst deploy av en sådan SHA.
 
-**Återgång förbi Miljövariabler 2.** Kod före den PR:en läser fem flaggor som den gjorde till fasta värden. Har Jakob redan tagit bort posterna läggs de tillbaka innan en sådan SHA deployas eller en revert mergas: `CROUPIER_VERCEL_UNIFIED_UI=1`, `CROUPIER_STUDIO_NATIVE_ADMIN=1`, `CROUPIER_LAB_BASE_PATH=/studio`, `CROUPIER_STUDIO_NEON_POLICY=1` och `CROUPIER_MEDIA_STORAGE=blob` på Vercel `scoutgaming` (och `scoutgaming-preview`), `CROUPIER_STUDIO_NEON_POLICY=1` och `CROUPIER_MEDIA_STORAGE=blob` på Render `croupier-v3` (och `scoutgaming-preview-engine`). Utan dem stoppar motorn vid start, och Studio byggs utan `/studio`. Utan `CROUPIER_VERCEL_UNIFIED_UI=1` kräver den gamla `platformConfiguration` dessutom `CROUPIER_LAB_UI_ORIGIN`, som är borttagen ur `scoutgaming`, och kastar: `apps/web`-bygget fälls och Studio-proxyn svarar 500, inte 503. Två av Vercel-posterna läses vid bygget, så de måste finnas före bygget, inte bara före trafiken.
+**Återgång förbi Miljövariabler 2.** Kod före den PR:en läser fem flaggor som den gjorde till fasta värden. Har Jakob redan tagit bort posterna läggs de tillbaka innan en sådan SHA deployas eller en revert mergas: `CROUPIER_VERCEL_UNIFIED_UI=1`, `CROUPIER_STUDIO_NATIVE_ADMIN=1`, `CROUPIER_LAB_BASE_PATH=/admin-app`, `CROUPIER_STUDIO_NEON_POLICY=1` och `CROUPIER_MEDIA_STORAGE=blob` på Vercel `scoutgaming` (och `scoutgaming-preview`), `CROUPIER_STUDIO_NEON_POLICY=1` och `CROUPIER_MEDIA_STORAGE=blob` på Render `croupier-v3` (och `scoutgaming-preview-engine`). Utan dem stoppar motorn vid start, och Studio byggs utan `/admin-app`. Utan `CROUPIER_VERCEL_UNIFIED_UI=1` kräver den gamla `platformConfiguration` dessutom `CROUPIER_LAB_UI_ORIGIN`, som är borttagen ur `scoutgaming`, och kastar: `apps/web`-bygget fälls och Studio-proxyn svarar 500, inte 503. Två av Vercel-posterna läses vid bygget, så de måste finnas före bygget, inte bara före trafiken.
 
 Återställ inte gamla env-filer, gamla tjänster eller domänkopplingar som del av en kodåtergång. `croupier-v2` och `croupier-vercel-preview-qa` är raderade; det finns ingen äldre motor att gå tillbaka till. En ändrad miljövariabel, databasbehörighet eller talflagga har sin egen återgång och följer inte med koden. Render MCP:s env-skrivning sammanfogar nycklar och startar en deploy direkt.
 
@@ -209,7 +209,7 @@ Alla byggdelar använder samma Node, npm, Next, React, TypeScript och Tailwind e
 
 | Källmapp | Ansvar | Installation |
 | --- | --- | --- |
-| `apps/admin/` | Admin, partnerportal, lobby, auth och medie-API (`/studio` är teknisk basePath) | `npm ci` |
+| `apps/admin/` | Admin, partnerportal, lobby, auth och medie-API (`/admin-app` är teknisk basePath) | `npm ci` |
 | `apps/web/` | Startsida, `/game`, `/play/{game}` och transport till spelmotorn | `npm ci --ignore-scripts` |
 | `apps/speech/` | Talingress (lång WebSocket) | `npm ci --ignore-scripts` |
 | `services/game/` | Spelmotorn: kort, sko, saldo, utbetalningar; talets transport i `speech/` med motorns eget `ws` | `npm ci`; containern `npm ci --omit=dev` |

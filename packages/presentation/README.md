@@ -29,7 +29,7 @@ Dessa läser paketet:
 
 Flyttade browsermoduler använder relativa importer som når samma `/packages/...`-källa både från den gamla URL:en och från paketets kanoniska URL. Röstkatalogens JSON och filmprofilernas inbäddade proveniens behåller sina bytes. Rena spelval ligger i `contracts/game-selection.mjs`; definitioner och ID-predicate importeras direkt från `game-lanes.mjs` respektive `game-lane-id.mjs`.
 
-Publika adresser är stabila: `/composition-runtime/*`, `/presentation-runtime/*` och Studio `/preview/*` (publikt `/studio/preview/*`). Katalogens designnamn, mediehashar och schema-ID:n behålls. Importvägarna följer den kanoniska källan.
+Publika adresser är stabila: `/composition-runtime/*`, `/presentation-runtime/*` och Studio `/preview/*` (publikt `/admin-app/preview/*`). Katalogens designnamn, mediehashar och schema-ID:n behålls. Importvägarna följer den kanoniska källan.
 
 ## Byggkällor och kompatibilitet
 

@@ -72,7 +72,7 @@ export async function partnerPostgresFixture(t, { deferOptional = [] } = {}) {
   const videoRegistry = { loadCaptured: async snapshot => ({ videos: snapshot.mediaRows.map(row => ({ ...row, dealer: row.classification.dealerId, bytes: row.size,
     available: true, integrity: 'verified' })), families: [], summary: { readable: true, snapshotReadable: true } }), verifyCapturedMedia: async () => {} };
   const packages = createOperatorPackageApi({ pool, scope, repository, videoRegistry });
-  const POST = 'POST /studio/api/admin/operator-package', admin = { user: 'fixture-admin', role: 'admin' };
+  const POST = 'POST /admin-app/api/admin/operator-package', admin = { user: 'fixture-admin', role: 'admin' };
   for (const operatorId of ['north', 'south']) {
     const context = { body: { operatorId, lanes: [lane.id] }, actor: admin, scope };
     await packages.handlers.get(POST)({ ...context, prepared: await packages.preparations.get(POST)(context) });
@@ -105,10 +105,10 @@ export async function partnerPostgresFixture(t, { deferOptional = [] } = {}) {
   // session, så produktlåset (boDb.transaction) är här en genomströmning, som i room-release.test.mjs.
   const presentationTransaction = createNativePresentationMutationTransaction({ repository, boDb: { transaction: work => work() }, pool, scope });
   const config = { boDb: engine.boDb, gameDb: engine.db, scope, now, pool, repository, presentationTransaction,
-    allowedOrigins: [PARTNER_ORIGIN], unifiedUi: true, publicHosts: [host], apiBase: '/studio/api/admin', authBase: '/studio/api/auth',
+    allowedOrigins: [PARTNER_ORIGIN], unifiedUi: true, publicHosts: [host], apiBase: '/admin-app/api/admin', authBase: '/admin-app/api/auth',
     rateLimit: async () => true, clientAddress: async () => 'fixture-partner' };
   const call = (action, { user = 'north-admin', operator = 'north', body, method = body === undefined ? 'GET' : 'POST', headers = {} } = {}) =>
-    handlePartnerAuth(new Request(`${PARTNER_ORIGIN}/studio/api/partner/${action}?operator=${operator}`, {
+    handlePartnerAuth(new Request(`${PARTNER_ORIGIN}/admin-app/api/partner/${action}?operator=${operator}`, {
       method, headers: { host, cookie: `${user === 'n1-admin' ? 'lab_session' : 'partner_session'}=${tokens[user]}`,
         ...(method === 'POST' ? { origin: PARTNER_ORIGIN, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' } : {}), ...headers },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),

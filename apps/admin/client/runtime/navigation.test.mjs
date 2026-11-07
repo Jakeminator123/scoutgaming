@@ -189,13 +189,13 @@ test('a tool on a Next page changes only the query in place; another path is a d
 
 test('native service navigation canonicalizes account bookmarks into Konton and System and preserves context and destination fragments',()=>{
   for(const [bookmark,href] of [['/admin/admin/players?tab=users#invite','/admin/accounts?flik=spelare&tab=users#invite'],['/admin/admin/accounts#invite','/admin/accounts?flik=personal#invite'],
-    ['/admin/admin/api','/admin/system?flik=integration'],['/admin/players','/admin/accounts?flik=spelare'],['/studio/admin/admin/players','/admin/accounts?flik=spelare'],
+    ['/admin/admin/api','/admin/system?flik=integration'],['/admin/players','/admin/accounts?flik=spelare'],['/admin-app/admin/admin/players','/admin/accounts?flik=spelare'],
     ['/admin/system?flik=spelare#invite','/admin/accounts?flik=spelare#invite'],['/admin/system?flik=personal','/admin/accounts?flik=personal']]){
     const h=harness('/admin/scenes?operator=company&table=room&dealer=astrid&composition=scene&game=blackjack');
     h.api.navigate(bookmark,true);
     assert.deepEqual(h.native,[{method:'replace',href,allowed:true}],'the native forms never inherit clip-map context: '+bookmark);
   }
-  for(const source of ['/admin/accounts?flik=spelare','/studio/admin/accounts?flik=personal','/studio/admin/system?flik=integration']){
+  for(const source of ['/admin/accounts?flik=spelare','/admin-app/admin/accounts?flik=personal','/admin-app/admin/system?flik=integration']){
     const h=harness(source+'&operator=company&dealer=astrid');h.api.navigate('/admin/dealers/nora?flik=klipp&game=roulette#library');
     assert.deepEqual(h.native,[{method:'assign',href:'/admin/dealers/nora?flik=klipp&game=roulette#library',allowed:true}],'leaving the native forms passes no room context to a dealer, and never a query dealer');
     const material=harness(source+'&operator=company&dealer=astrid');material.api.navigate('/admin/material?filter=bordsgrafik&game=roulette#library');

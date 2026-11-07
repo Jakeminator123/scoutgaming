@@ -3,7 +3,7 @@ import {dealerUses} from '../../client/admin/lib/dealers/dealer-coverage.mjs';
 
 // "Spara och publicera" på dealerns sida (Jakob 2026-11-05: en handling i stället för Spara utkast
 // och sedan Publicera per spelbord). Knappen står på alla dealerns flikar (dealer-publish.tsx).
-// Inga nya serveranrop: projektets sparning (PUT /studio/api/project),
+// Inga nya serveranrop: projektets sparning (PUT /admin-app/api/project),
 // lobbymedia ur grundloopen, spelbordets förhandsvisning (GET room-release) och publicering
 // (POST operator-package {action:'publish-room'}) i den ordningen.
 //

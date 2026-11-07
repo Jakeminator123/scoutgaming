@@ -20,7 +20,7 @@ import { uploadMediaBatch } from '../../lib/media-upload-batch.mjs';
 import { DEFAULT_DEALER_COMPOSITING } from '../../../../packages/presentation/contracts/dealer-compositing.mjs';
 
 const scope = { environment: 'test', workspaceId: 'import-integration' }, origin = 'https://studio.example.invalid';
-const config = { scope, apiBase: '/studio/api/admin', authBase: '/studio/api/auth',
+const config = { scope, apiBase: '/admin-app/api/admin', authBase: '/admin-app/api/auth',
   allowedOrigins: ['https://public.example.invalid', origin], publicHosts: ['public.example.invalid', 'studio.example.invalid'] };
 // This isolates native services with the SQL memory adapter; it is not a
 // PostgreSQL acceptance test. Positive MIME types match immutable migrations
@@ -103,7 +103,7 @@ async function fixture(t) {
   return { pool, repository, objects, tokens, capabilities, requests, responses, errors, catalog: dealerImportCatalog(project),
     client: { fetchImpl, putImpl }, counts: () => ({ puts, blobReads }), registrations: () => registrations,
     setCapability: value => { capability = value; }, onCommit: fn => { beforeCommit = fn; }, onMutation: fn => { beforeMutation = fn; },
-    post: body => fetchImpl('/studio/api/videos/upload', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) };
+    post: body => fetchImpl('/admin-app/api/videos/upload', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) };
 }
 function assertRuntimeError(result) {
   assert.equal(result.status, 503);

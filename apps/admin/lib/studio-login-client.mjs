@@ -5,8 +5,8 @@ import { designPreviewReturnTo } from './design-preview-paths.mjs';
 
 // Exact current document routes only; query values are narrowly allowlisted below.
 // Keep login and bearer-entry pages out of this list to avoid auth redirect loops.
-const returns = new Set(['/studio','/studio/administration','/studio/openclaw','/studio/operator-chat',
-  '/studio/tree','/studio/activity','/studio/guide','/studio/zones','/studio/videos','/studio/events','/studio/probe']);
+const returns = new Set(['/admin-app','/admin-app/administration','/admin-app/openclaw','/admin-app/operator-chat',
+  '/admin-app/tree','/admin-app/activity','/admin-app/guide','/admin-app/zones','/admin-app/videos','/admin-app/events','/admin-app/probe']);
 function partnerSelectionReturn(value) {
   if (typeof value !== 'string' || !value.includes('?')) return null;
   const target = partnerLoginReturnTo(value);
@@ -29,7 +29,7 @@ function publicationReturn(value) {
   return canonicalControlHref(parts[0] + '?' + query);
 }
 export function studioLoginReturnTo(value) {
-  if (typeof value !== 'string' || value === '/partner/set-password' || value === '/studio/partner/set-password') return '/admin';
+  if (typeof value !== 'string' || value === '/partner/set-password' || value === '/admin-app/partner/set-password') return '/admin';
   const preview = designPreviewReturnTo(value);
   if (preview) return preview;
   if (returns.has(value)) return value;
@@ -39,11 +39,11 @@ export function studioLoginReturnTo(value) {
   if (publication) return publication;
   return resolveWorkspaceSurfacePath(value)?.publicPath || '/admin';
 }
-export function studioLoginDestination(value,authBase = '/studio/api/auth') {
+export function studioLoginDestination(value,authBase = '/admin-app/api/auth') {
   const target = studioLoginReturnTo(value);
   if (authBase !== '/api/auth') return target;
   if (designPreviewReturnTo(target)) return target;
-  if (returns.has(target)) return target.slice('/studio'.length) || '/';
+  if (returns.has(target)) return target.slice('/admin-app'.length) || '/';
   if (resolveWorkspaceSurfacePath(target) || publicationReturn(target) || partnerSelectionReturn(target)) return target;
   // Host-only authentication must not be forwarded to a different origin.
   return '/';
@@ -60,8 +60,8 @@ export class StudioLoginUiError extends Error {
 
 // Explicit event transport only. Passwords and bearer links remain in the
 // caller's temporary event data, never client storage or a response cache.
-export function createStudioLoginClient({ authBase = '/studio/api/auth',fetchImpl = fetch } = {}) {
-  if (!['/studio/api/auth','/api/auth','/studio/api/partner','/api/partner'].includes(authBase) || typeof fetchImpl !== 'function') throw new StudioLoginUiError(400);
+export function createStudioLoginClient({ authBase = '/admin-app/api/auth',fetchImpl = fetch } = {}) {
+  if (!['/admin-app/api/auth','/api/auth','/admin-app/api/partner','/api/partner'].includes(authBase) || typeof fetchImpl !== 'function') throw new StudioLoginUiError(400);
   async function request(action,body) {
     if (!['login','logout','reset-request','set-password'].includes(action)
       || !body || typeof body !== 'object' || Array.isArray(body)) throw new StudioLoginUiError(400);

@@ -92,7 +92,7 @@ Verktyg som flyttas oförändrat från `client/admin` står i verktygsytan (`com
 - Lobbyns del av esbuild-bygget och `lib/design-preview*.mjs` står kvar tills Jakob beslutat om lobbyn ska in i
   samma Next-bygge, en fråga som ställs efter steg 2.
 - Lobbyn (nivå 3) behåller sitt utseende.
-- Mappen `apps/admin` och adressen `/studio` byter namn sist och först efter Jakobs ja, eftersom de rör Vercel,
+- Mappen `apps/admin` och adressen `/admin-app` byter namn sist och först efter Jakobs ja, eftersom de rör Vercel,
   kakor och länkar.
 
 ## Läget

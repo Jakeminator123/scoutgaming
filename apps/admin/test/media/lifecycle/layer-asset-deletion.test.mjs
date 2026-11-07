@@ -185,8 +185,8 @@ test('foreign owners defer physical cleanup while logical deletion succeeds, the
  assert.equal((await f.raw.readDocument('project')).value.layerAssetTrash.length,0);
  await foreign.saveDealerLifecycle({...foreignDoc.value,layerAssets:[]},{expectedRevision:foreignDoc.revision,actor});
  f.advance(16*60*1000);
- const api=createStudioMediaApi({repository:f.repository,authorize:async()=>({user:actor,role:'admin',scope:f.scope}),config:{unifiedUi:true,apiBase:'/studio/api/admin',scope:f.scope,allowedOrigins:[origin],publicHosts:[new URL(origin).host]},layerDeletion:f.service,videoRegistry:async()=>({videos:[]})});
- const response=await api.handle(new Request(origin+'/studio/api/videos/rescan',{method:'POST',headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json'},body:'{}'}));
+ const api=createStudioMediaApi({repository:f.repository,authorize:async()=>({user:actor,role:'admin',scope:f.scope}),config:{unifiedUi:true,apiBase:'/admin-app/api/admin',scope:f.scope,allowedOrigins:[origin],publicHosts:[new URL(origin).host]},layerDeletion:f.service,videoRegistry:async()=>({videos:[]})});
+ const response=await api.handle(new Request(origin+'/admin-app/api/videos/rescan',{method:'POST',headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json'},body:'{}'}));
  assert.equal(response.status,200);assert.equal(f.purges.length,1);assert.equal((await f.raw.readDocument('project')).value.layerAssetDeletions[0].state,'deleted');
 });
 
@@ -230,7 +230,7 @@ test('server archive drains an actual signed upload grant before any delete; exp
   clientToken:async args=>{tokenOptions=args;return 'isolated-capability';},inspectMedia:async()=>({contentType:'image/png',width:1920,height:1080})});
  const grant=await uploads.prepare({operation:'prepare',role:'background',label:'Grant-backed layer',sha256:'c'.repeat(64),size:128,contentType:'image/png',width:1920,height:1080},{actor});
  assert.equal(tokenOptions.allowOverwrite,false);assert.equal(tokenOptions.validUntil,grant.expiresAt);assert.equal(grant.expiresAt,clock+15*60*1000);
- const context={actor,request:new Request(origin+'/studio/api/layer-assets/upload'),stillAuthorized:async()=>true,mutationTransaction:f.config.presentationTransaction};
+ const context={actor,request:new Request(origin+'/admin-app/api/layer-assets/upload'),stillAuthorized:async()=>true,mutationTransaction:f.config.presentationTransaction};
  await uploads.commit({operation:'commit',ticket:grant.ticket},context);
  const saved=await f.raw.readDocument('project'),target=saved.value.layerAssets.find(row=>row.id===grant.id);
  await f.raw.saveDealerLifecycle(changeMaterialTrash(saved.value,{id:target.id,archived:true,now:()=>clock}),{expectedRevision:saved.revision,actor});
@@ -247,9 +247,9 @@ test('server archive drains an actual signed upload grant before any delete; exp
 
 test('HTTP deletion retains native authorization, origin, scope and current-session reauthorization',async t=>{
  const f=await fixture(t);let session={user:actor,role:'admin',scope:f.scope};
- const api=createStudioMediaApi({repository:f.repository,authorize:async()=>session,config:{unifiedUi:true,apiBase:'/studio/api/admin',scope:f.scope,allowedOrigins:[origin],publicHosts:[new URL(origin).host]},
-  baseOverride:'/studio/api/layer-assets',layerDeletion:f.service});
- async function post(action,body,headers={}){return api.handle(new Request(origin+'/studio/api/layer-assets/'+action,{method:'POST',headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json',...headers},body:JSON.stringify(body)}));}
+ const api=createStudioMediaApi({repository:f.repository,authorize:async()=>session,config:{unifiedUi:true,apiBase:'/admin-app/api/admin',scope:f.scope,allowedOrigins:[origin],publicHosts:[new URL(origin).host]},
+  baseOverride:'/admin-app/api/layer-assets',layerDeletion:f.service});
+ async function post(action,body,headers={}){return api.handle(new Request(origin+'/admin-app/api/layer-assets/'+action,{method:'POST',headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json',...headers},body:JSON.stringify(body)}));}
  const input=await f.body();assert.equal((await post('delete-check',input,{origin:'https://foreign.invalid'})).status,403);
  for(const invalid of [null,{...session,role:'viewer'},{...session,scope:{...f.scope,workspaceId:'foreign'}}]){const before=session;session=invalid;assert.equal((await post('delete-check',input)).status,403);session=before;}
  const response=await post('delete-check',input);assert.equal(response.status,200);const plan=await response.json();assert.equal(plan.allowed,true);

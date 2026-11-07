@@ -11,13 +11,13 @@ import { adminDocumentHref } from '../../../../packages/navigation/admin-workspa
 
 test('only the new Admin pages get a nonce, and a client cannot supply its own', () => {
   const page = new Headers({ 'x-nonce': 'client', 'x-admin-page': '/partner' });
-  assert.equal(prepareAdminPageRequest(page, new URL('https://x.test/studio/admin/dealers?a=1'), () => 'fixed'), 'fixed');
+  assert.equal(prepareAdminPageRequest(page, new URL('https://x.test/admin-app/admin/dealers?a=1'), () => 'fixed'), 'fixed');
   assert.equal(page.get('x-nonce'), 'fixed');
   assert.equal(page.get('x-admin-page'), '/admin/dealers?a=1');
   assert.match(page.get('content-security-policy'), /'nonce-fixed'/);
-  for (const path of ['/admin', '/studio/admin', '/admin/system/agenter', '/admin/dealers/vera/karta', '/admin/okand']) assert.equal(isAdminPage(path), true, path);
+  for (const path of ['/admin', '/admin-app/admin', '/admin/system/agenter', '/admin/dealers/vera/karta', '/admin/okand']) assert.equal(isAdminPage(path), true, path);
   // Inloggningen, lösenordsbytet, den interna lobbyn och ruttens filer är inte Admins sidor: de får ingen nonce och inget skal.
-  for (const path of ['/adminckel', '/partner/ny', '/admin/login', '/studio/admin/login', '/admin/set-password', '/admin/lobby', '/admin/lobby/x', '/admin/_data/catalog', '/admin/_assets/admin/app.js']) {
+  for (const path of ['/adminckel', '/partner/ny', '/admin/login', '/admin-app/admin/login', '/admin/set-password', '/admin/lobby', '/admin/lobby/x', '/admin/_data/catalog', '/admin/_assets/admin/app.js']) {
     const other = new Headers({ 'x-nonce': 'client', 'x-admin-page': '/admin' });
     assert.equal(isAdminPage(path), false, path);
     assert.equal(prepareAdminPageRequest(other, new URL('https://x.test' + path)), null);
@@ -41,7 +41,7 @@ test('the new pages keep the old Admin document policy, with a nonce as the only
 test('login returns to the new pages and routing leaves their addresses alone', () => {
   for (const path of ['/admin', '/admin/dealers', '/admin/companies/operator-1']) {
     assert.equal(designPreviewReturnTo(path), path);
-    assert.equal(designPreviewReturnTo('/studio' + path), path);
+    assert.equal(designPreviewReturnTo('/admin-app' + path), path);
     assert.equal(adminDocumentHref(path), path);
   }
   assert.equal(designPreviewReturnTo('/admin/../../partner'), null);
@@ -49,7 +49,7 @@ test('login returns to the new pages and routing leaves their addresses alone', 
 
 test('login returns to the same new page with its own choices and drops everything else', () => {
   assert.equal(studioLoginReturnTo('/admin/material?filter=stol'), '/admin/material?filter=stol');
-  assert.equal(studioLoginReturnTo('/studio/admin/accounts?q=anna'), '/admin/accounts?q=anna');
+  assert.equal(studioLoginReturnTo('/admin-app/admin/accounts?q=anna'), '/admin/accounts?q=anna');
   assert.equal(studioLoginReturnTo('/admin/accounts?q=anna%20%C3%B6'), '/admin/accounts?q=anna+%C3%B6');
   assert.equal(studioLoginReturnTo('/admin/system?spelbord=room-1&x=1'), '/admin/system?spelbord=room-1');
   assert.equal(studioLoginReturnTo('/admin/companies/operator-1?y=1'), '/admin/companies/operator-1');
@@ -62,7 +62,7 @@ test('login returns to the same new page with its own choices and drops everythi
 });
 
 test('Byt konto keeps the new Admin page, and nothing else changes', () => {
-  const base = { apiBase: '/studio/api/partner/snapshot', accessClass: 'internal-admin' };
+  const base = { apiBase: '/admin-app/api/partner/snapshot', accessClass: 'internal-admin' };
   assert.equal(partnerSessionDestination({ ...base, action: 'switch', returnTo: '/admin/dealers' }), '/admin/login?returnTo=%2Fadmin%2Fdealers');
   assert.equal(partnerSessionDestination({ ...base, action: 'switch', returnTo: '/admin/material?filter=stol' }), '/admin/login?returnTo=%2Fadmin%2Fmaterial%3Ffilter%3Dstol');
   assert.equal(partnerSessionDestination({ ...base, action: 'logout', returnTo: '/admin/dealers' }), '/admin/login');

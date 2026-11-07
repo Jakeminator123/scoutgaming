@@ -36,7 +36,7 @@ function checkedItem(value:ReplyItem,dealerId:string,expectedId?:string):ReplyIt
 }
 
 // Inside the dealer nav (/admin/dealers/<id>?flik=tal) the dealer sits in the path, not in the query.
-const navDealer=(pathname:string)=>pathname.match(/^\/(?:studio\/)?admin\/dealers\/([A-Za-z0-9][A-Za-z0-9._:-]{0,99})$/)?.[1];
+const navDealer=(pathname:string)=>pathname.match(/^\/(?:admin-app\/)?admin\/dealers\/([A-Za-z0-9][A-Za-z0-9._:-]{0,99})$/)?.[1];
 
 export function ControlRepliesPage({dealers:registeredDealers,initialDealerId,initialCategory,initialNavigationContext={}}:{dealers:Dealer[];initialDealerId?:string;initialCategory?:string;initialNavigationContext?:StudioNavigationContext}){
   const dealers=activeStudioDealers({dealers:registeredDealers});

@@ -74,15 +74,15 @@ test('only a well-formed team payload is accepted and e-mail addresses never rea
 
 test('the client reads and writes the team beside the snapshot endpoint, same-origin and uncached', async () => {
   const { calls, fetcher } = fakeFetch([[200, team()], [409, { error: 'Conflict', reason: 'member' }]]);
-  const client = createPartnerTeamClient({ base: '/studio/api/partner', operatorSlug: 'north', fetcher });
+  const client = createPartnerTeamClient({ base: '/admin-app/api/partner', operatorSlug: 'north', fetcher });
   const read = await client.read();
   assert.equal(read.status, 200);
   assert.equal(read.team.operatorId, 'north');
   const written = await client.write({ action: 'invite', email: 'a@b.invalid', roleId: 'partner-viewer' });
   assert.deepEqual(written, { status: 409, team: null, reason: 'member' });
   assert.deepEqual(calls.map(call => [call.url, call.init.method ?? 'GET', call.init.credentials, call.init.cache]), [
-    ['/studio/api/partner/team?operator=north', 'GET', 'same-origin', 'no-store'],
-    ['/studio/api/partner/team?operator=north', 'POST', 'same-origin', 'no-store'],
+    ['/admin-app/api/partner/team?operator=north', 'GET', 'same-origin', 'no-store'],
+    ['/admin-app/api/partner/team?operator=north', 'POST', 'same-origin', 'no-store'],
   ]);
   assert.equal(calls[1].init.headers['content-type'], 'application/json');
   assert.deepEqual(JSON.parse(calls[1].init.body), { action: 'invite', email: 'a@b.invalid', roleId: 'partner-viewer' });
@@ -164,9 +164,9 @@ test('a live member without team.roles.assign sees the team with every control d
 test('the portal binds one stable team view per API base and renders Kevin\'s read-only view until the API answers', async () => {
   assert.equal(partnerTeamView('/api/partner-preview', TeamView), TeamView);
   assert.equal(partnerTeamView(undefined, TeamView), TeamView);
-  const bound = partnerTeamView('/studio/api/partner/snapshot', TeamView);
+  const bound = partnerTeamView('/admin-app/api/partner/snapshot', TeamView);
   assert.notEqual(bound, TeamView);
-  assert.equal(partnerTeamView('/studio/api/partner/snapshot', TeamView), bound);
+  assert.equal(partnerTeamView('/admin-app/api/partner/snapshot', TeamView), bound);
   assert.notEqual(partnerTeamView('/api/partner/snapshot', TeamView), bound);
   const loading = renderToStaticMarkup(React.createElement(PartnerTeamLoader, {
     snapshot, runtime: { surface: 'partner' }, surface: 'partner', toast() {}, base: '/api/partner', Team: TeamView,

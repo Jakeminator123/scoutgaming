@@ -8,12 +8,12 @@ import {readAssistantContext} from '../../lib/assistant/context.mjs';
 import {askAssistant,ASSISTANT_ACTIONS,ASSISTANT_MODELS,PUBLIC_KNOWLEDGE} from '../../lib/assistant/model.mjs';
 
 const origin='https://studio.example.invalid',scope={environment:'test',workspaceId:'robot-test'};
-const config={scope,apiBase:'/studio/api/admin',authBase:'/studio/api/auth',allowedOrigins:[origin,'https://lab.example.invalid'],publicHosts:['studio.example.invalid','lab.example.invalid']};
+const config={scope,apiBase:'/admin-app/api/admin',authBase:'/admin-app/api/auth',allowedOrigins:[origin,'https://lab.example.invalid'],publicHosts:['studio.example.invalid','lab.example.invalid']};
 const actor={accountId:'7',user:'fixture-admin',role:'admin',scope};
 const proposal={action:'room.pause',targetId:'north',value:null};
 function req(body,options={}){
  const headers={origin,'sec-fetch-site':'same-origin',cookie:'lab_session=fixture','content-type':'application/json',...options.headers};
- return new Request(origin+(options.path??'/studio/api/assistant'),{method:body?'POST':'GET',headers,...(body?{body:JSON.stringify(body)}:{}),...(options.signal?{signal:options.signal}:{})});
+ return new Request(origin+(options.path??'/admin-app/api/assistant'),{method:body?'POST':'GET',headers,...(body?{body:JSON.stringify(body)}:{}),...(options.signal?{signal:options.signal}:{})});
 }
 function fixture(options={}){
  const state={actor:structuredClone(actor),revision:'r1',time:1000000,reads:0,models:0,executions:0,runtimeCalls:0};
@@ -41,7 +41,7 @@ test('anonymous, partner, player and reader cannot read or prepare internal work
  }
 });
 test('rejects cross-origin, spoofed hosts, queries, missing origin and non-JSON',async()=>{
- for(const options of [{headers:{origin:'https://evil.invalid'}},{headers:{host:'evil.invalid'}},{headers:{'sec-fetch-site':'cross-site'}},{path:'/studio/api/assistant?mode=admin'},{headers:{'content-type':'text/plain'}}]){
+ for(const options of [{headers:{origin:'https://evil.invalid'}},{headers:{host:'evil.invalid'}},{headers:{'sec-fetch-site':'cross-site'}},{path:'/admin-app/api/assistant?mode=admin'},{headers:{'content-type':'text/plain'}}]){
   const h=fixture();assert.ok([403,415].includes((await h.api.handle(req(chat(),options))).status));assert.equal(h.state.models,0);
  }
  const h=fixture(),request=req(chat());request.headers.delete('origin');assert.equal((await h.api.handle(request)).status,403);
@@ -234,7 +234,7 @@ async function bootAssistantWidget(html,pathname){
  const calls={requests:[],listeners:[],elements:0},nodes=new Map();
  function element(){return {children:[],hidden:false,value:'',attributes:{},append(node){this.children.push(node);},replaceChildren(){this.children=[];},setAttribute(name,value){this.attributes[name]=value;},addEventListener(name){calls.listeners.push(name);},querySelector(selector){if(!nodes.has(selector))nodes.set(selector,element());return nodes.get(selector);}};}
  const body=element();body.getAttribute=name=>name==='data-scout-assistant'?html.match(/<body\b[^>]*\bdata-scout-assistant="([^"]+)"/i)?.[1]??null:null;
- const document={body,hidden:false,currentScript:{src:origin+'/studio/assistant-widget.js'},
+ const document={body,hidden:false,currentScript:{src:origin+'/admin-app/assistant-widget.js'},
   createElement(){calls.elements++;const node=element();node.attachShadow=()=>element();return node;},addEventListener(name){calls.listeners.push(name);}};
  const window={addEventListener(name){calls.listeners.push(name);}},location={pathname,origin};
  const source=await readFile(new URL('../../public/assistant-widget.js',import.meta.url),'utf8');
@@ -262,6 +262,6 @@ test('Admin Partner Lobby and the game entry keep their role-authorized assistan
   const {calls,body,window}=await bootAssistantWidget(entry,path);
   assert.equal(window.__scoutAssistant,true,path);assert.equal(body.children.length,1,path);
   assert.equal(body.children[0].id,'scout-assistant',path);assert.equal(body.children[0].hidden,false,path);
-  assert.deepEqual(calls.requests,[{url:'/studio/api/assistant',method:'GET'}],path);
+  assert.deepEqual(calls.requests,[{url:'/admin-app/api/assistant',method:'GET'}],path);
  }
 });

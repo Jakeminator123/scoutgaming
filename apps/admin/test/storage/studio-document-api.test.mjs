@@ -12,9 +12,9 @@ import { createStudioRepository } from '../../../../packages/studio-registry/ser
 import { createStudioMemoryPool } from '../../../../test/fixtures/studio-memory-pool.mjs';
 
 const origin = 'https://studio.example.invalid', scope = Object.freeze({ environment: 'test', workspaceId: 'studio-test' });
-const config = { scope, apiBase: '/studio/api/admin', authBase: '/studio/api/auth',
+const config = { scope, apiBase: '/admin-app/api/admin', authBase: '/admin-app/api/auth',
   allowedOrigins: ['https://public.example.invalid', origin], publicHosts: ['public.example.invalid','studio.example.invalid'] };
-const request = (path = '/studio/api/project', { method = 'GET', body, headers = {} } = {}) => new Request(`${origin}${path}`, {
+const request = (path = '/admin-app/api/project', { method = 'GET', body, headers = {} } = {}) => new Request(`${origin}${path}`, {
   method, headers: { ...(body === undefined ? {} : { origin, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' }), ...headers },
   ...(body === undefined ? {} : { body: typeof body === 'string' ? body : JSON.stringify(body) }),
 });
@@ -78,7 +78,7 @@ test('spoofed host/origin, cross-site, encoded paths and actor/scope body inject
     { 'sec-fetch-site': 'cross-site' }, { 'sec-fetch-site': 'same-site' }, { 'next-action': 'action' }, { origin: '' }]) {
     assert.equal((await api.handle(request(undefined, { method: 'PUT', body: { project: initial.value, expectedRevision: initial.revision }, headers }))).status, 403);
   }
-  for (const path of ['/studio/api/%70roject', '/studio/api/project?scope=production', '/studio/api/social/profile']) {
+  for (const path of ['/admin-app/api/%70roject', '/admin-app/api/project?scope=production', '/admin-app/api/social/profile']) {
     assert.ok([403,404].includes((await api.handle(request(path))).status));
   }
   for (const key of ['actor','scope','session','other']) {
@@ -110,7 +110,7 @@ test('stream body bounds, invalid content type, UTF-8 and JSON are rejected with
     assert.equal((await api.handle(request(undefined, { method: 'PUT', body, headers }))).status, expected);
   }
   assert.equal((await api.handle(request(undefined, { method: 'PUT', body: '{invalid json' }))).status, 400);
-  const invalid = new Request(`${origin}/studio/api/project`, { method: 'PUT', body: new Uint8Array([0xff]), headers: { origin, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' } });
+  const invalid = new Request(`${origin}/admin-app/api/project`, { method: 'PUT', body: new Uint8Array([0xff]), headers: { origin, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' } });
   assert.equal((await api.handle(invalid)).status, 400);
   assert.equal((await api.handle(request(undefined, { method: 'PUT', body: ' '.repeat(1048577) }))).status, 413);
   assert.equal(pool.snapshot().audits.length, 1);
@@ -156,7 +156,7 @@ test('a paused request body cannot preserve authority revoked before the transac
   let ready;const initiallyAuthorized = new Promise(resolve => {ready = resolve;});let active = true,calls = 0;
   const {api,initial,pool} = await fixture({authorize:async () => {calls++;ready();return active ? {user:'Operator',role:'admin',scope} : null;}});
   let stream;
-  const input = new Request(`${origin}/studio/api/project`,{method:'PUT',headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json'},
+  const input = new Request(`${origin}/admin-app/api/project`,{method:'PUT',headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json'},
     body:new ReadableStream({start(controller){stream = controller;}}),duplex:'half'});
   const result = api.handle(input);await initiallyAuthorized;
   active = false;stream.enqueue(new TextEncoder().encode(JSON.stringify({project:initial.value,expectedRevision:initial.revision})));stream.close();

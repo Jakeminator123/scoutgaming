@@ -33,7 +33,7 @@ export function studioNavigationHref(path, context = {}) {
     if (typeof value === 'string' && value) url.searchParams.set(parameter, value);
   }
   const canonical = new URL(canonicalControlHref(url.pathname + url.search + url.hash), 'https://studio.invalid');
-  const pathname = canonical.pathname.replace(/^\/studio(?=\/control(?:\/|$))/, '');
+  const pathname = canonical.pathname.replace(/^\/admin-app(?=\/control(?:\/|$))/, '');
   return labUrl(`${pathname}${canonical.search}${canonical.hash}`);
 }
 

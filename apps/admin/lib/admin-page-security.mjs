@@ -1,7 +1,7 @@
 // Säkerhetsrubrikerna för Admins Next-sidor (/admin och allt under, utom inloggningen, lobbyn och ruttens filer). Samma regler som gamla Admins dokument
 // i lib/design-preview.mjs, med en nonce per svar eftersom Next skriver egna inline-skript. proxy.ts sätter
 // CSP:n på begäran (Next läser sin nonce därifrån) och på svaret. docs/plans/ADMIN-NY.md.
-const ADMIN_PAGE = /^\/(?:studio\/)?admin(?:\/(?!(?:_data|_assets|lobby|login|set-password)(?:\/|$))|$)/;
+const ADMIN_PAGE = /^\/(?:admin-app\/)?admin(?:\/(?!(?:_data|_assets|lobby|login|set-password)(?:\/|$))|$)/;
 
 export const isAdminPage = pathname => typeof pathname === 'string' && ADMIN_PAGE.test(pathname);
 
@@ -14,8 +14,8 @@ export const adminPageHeaders = Object.freeze({
   'Cross-Origin-Resource-Policy': 'same-origin',
 });
 
-/** Sidans adress för servern: alltid utan /studio, och aldrig ett värde klienten skickat. */
-export const adminPagePath = url => url.pathname.replace(/^\/studio(?=\/)/, '') + url.search;
+/** Sidans adress för servern: alltid utan /admin-app, och aldrig ett värde klienten skickat. */
+export const adminPagePath = url => url.pathname.replace(/^\/admin-app(?=\/)/, '') + url.search;
 
 /** Rensar klientens värden och sätter nonce och adress på begäran. Ger en nonce bara för Admins sidor. */
 export function prepareAdminPageRequest(headers, url, createNonce = () => crypto.randomUUID().replaceAll('-', '')) {

@@ -233,13 +233,13 @@ test('login returns only to known preview documents; never assets, queries or an
   for (const path of ['/admin', '/admin/lobby', '/admin/accounts?flik=personal', '/admin/dealers/vera?flik=tal&verktyg=dialog', '/admin/companies/north', '/admin/rooms/room-1', '/admin/scenes',
     '/admin/material?filter=bordsgrafik', '/admin/material?filter=arkiverat&game=roulette', '/admin/scenes?composition=studion&operator=north&table=kvall']) {
     assert.equal(studioLoginReturnTo(path), path);
-    assert.equal(studioLoginReturnTo('/studio' + path), path);
+    assert.equal(studioLoginReturnTo('/admin-app' + path), path);
     assert.equal(studioLoginDestination(path, '/api/auth'), path);
   }
   // Retired documents return to the page that replaced them.
   for (const [path, canonical] of [['/admin/structure', '/admin/system?flik=beroenden'], ['/admin/admin/accounts', '/admin/accounts?flik=personal']]) {
     assert.equal(studioLoginReturnTo(path), canonical);
-    assert.equal(studioLoginReturnTo('/studio' + path), canonical);
+    assert.equal(studioLoginReturnTo('/admin-app' + path), canonical);
     assert.equal(studioLoginDestination(path, '/api/auth'), canonical);
   }
   for (const value of ['/admin/_assets/admin/app.js', '/admin/unknown', '/admin?returnTo=https://elsewhere.test', '//elsewhere.test/admin', '/admin/../api',
@@ -255,32 +255,32 @@ test('public admin documents and assets route to Studio without changing control
     CROUPIER_VERCEL_INGRESS_SECRET: 'a'.repeat(40) });
   assert.ok(config);
   for (const path of ['/admin','/admin/lobby','/admin/_assets/admin/app.js']) {
-    assert.deepEqual(platformRoute(new URL(path, config.publicOrigin), config), { kind: 'studio', destination: config.labUiOrigin + '/studio' + path });
+    assert.deepEqual(platformRoute(new URL(path, config.publicOrigin), config), { kind: 'studio', destination: config.labUiOrigin + '/admin-app' + path });
   }
 });
 
 test('native document login uses the public mounted path; resources fail without redirects or caching', async () => {
-  for (const basePath of ['', '/studio']) {
-    for (const target of ['/admin', '/admin/lobby', '/studio/admin/rooms/room-1']) {
+  for (const basePath of ['', '/admin-app']) {
+    for (const target of ['/admin', '/admin/lobby', '/admin-app/admin/rooms/room-1']) {
       const response = designPreviewAuthRedirect(`/admin/login?returnTo=${encodeURIComponent(target)}`, { basePath });
-      const expected = target.replace(/^\/studio/, '');
+      const expected = target.replace(/^\/admin-app/, '');
       assert.equal(response.status, 307);
       assert.equal(response.headers.get('location'), `/admin/login?returnTo=${encodeURIComponent(expected)}`);
       assert.equal(response.headers.get('cache-control'), 'private, no-store');
       assert.equal(response.headers.get('vary'), 'Cookie');
       assert.equal(await response.text(), '');
     }
-    const denied = designPreviewAuthRedirect('/admin/login?returnTo=%2Fstudio', { basePath, resource: true });
+    const denied = designPreviewAuthRedirect('/admin/login?returnTo=%2Fadmin-app', { basePath, resource: true });
     assert.equal(denied.status, 401);
     assert.equal(denied.headers.get('location'), null);
     assert.equal(denied.headers.get('cache-control'), 'private, no-store');
     assert.equal(await denied.text(), '');
   }
-  assert.equal(designPreviewAuthRedirect('/admin/login?returnTo=https%3A%2F%2Felsewhere.test', { basePath: '/studio' }).headers.get('location'), '/admin/login?returnTo=%2Fadmin');
-  assert.equal(designPreviewAuthRedirect('https://public.example/api/auth/lab/start?next=%2Fstudio%2Fadmin'), null);
+  assert.equal(designPreviewAuthRedirect('/admin/login?returnTo=https%3A%2F%2Felsewhere.test', { basePath: '/admin-app' }).headers.get('location'), '/admin/login?returnTo=%2Fadmin');
+  assert.equal(designPreviewAuthRedirect('https://public.example/api/auth/lab/start?next=%2Fadmin-app%2Fadmin'), null);
   const publicOrigin='https://public.example';
   assert.equal(designPreviewAuthRedirect(publicOrigin+'/admin/login?returnTo=%2Fadmin%2Frooms%2Froom-1',{publicOrigin}).headers.get('location'),publicOrigin+'/admin/login?returnTo=%2Fadmin%2Frooms%2Froom-1');
-  assert.equal(designPreviewAuthRedirect('/admin/login?returnTo=%2Fstudio%2Fadmin%2Frooms').headers.get('location'),'/admin/login?returnTo=%2Fadmin%2Fcompanies%3Ftab%3Dspelbord','a retired room list returns to its replacement');
+  assert.equal(designPreviewAuthRedirect('/admin/login?returnTo=%2Fadmin-app%2Fadmin%2Frooms').headers.get('location'),'/admin/login?returnTo=%2Fadmin%2Fcompanies%3Ftab%3Dspelbord','a retired room list returns to its replacement');
   assert.equal(designPreviewAuthRedirect('https://foreign.invalid/admin/login?returnTo=%2Fadmin',{publicOrigin}),null);
   assert.equal(designPreviewAuthRedirect(publicOrigin+'/admin/login?returnTo=%2Fadmin',{publicOrigin}).headers.get('referrer-policy'),'no-referrer');
 });
@@ -467,7 +467,7 @@ test('lobby media validators let browsers keep ranged video and never stitch a r
 });
 
 test('retired Admin library authorizes before redirecting to Material with its filter',async()=>{
-  for(const prefix of ['/admin','/studio/admin'])for(const method of ['GET','HEAD']){
+  for(const prefix of ['/admin','/admin-app/admin'])for(const method of ['GET','HEAD']){
     const url='https://studio.test'+prefix+'/material-library?role=background&game=roulette&operator=north&room=vip';
     let authorized=0;
     const authorize=async request=>{authorized++;assert.equal(request.url,url);};
@@ -485,7 +485,7 @@ test('retired Admin library authorizes before redirecting to Material with its f
 });
 
 test('retired library login returns to the canonical material tab without accepting invalid context',()=>{
-  for(const prefix of ['/admin','/studio/admin']){
+  for(const prefix of ['/admin','/admin-app/admin']){
     const target=studioLoginReturnTo(prefix+'/material-library?role=background&game=roulette&room=vip');
     assert.equal(target,'/admin/material?filter=bakgrund&game=roulette&room=vip');
     assert.equal(studioLoginReturnTo(prefix+'/material-library?role=table&role=background'),'/admin');

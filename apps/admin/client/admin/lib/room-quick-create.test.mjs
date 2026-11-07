@@ -63,10 +63,10 @@ function server(w, overrides = {}) {
   let project = w.project;
   const routes = {
     'GET /admin/_data/catalog':() => ({...w.catalog, administration:{...w.catalog.administration, revisions:{project:project.revision, administration:'a1'}}}),
-    'GET /studio/api/project':() => ({project}),
-    'GET /studio/api/videos':() => w.inventory,
-    'PUT /studio/api/project':body => { project = {...body.project, revision:'p2'}; return {project}; },
-    'POST /studio/api/videos/measure-timing':body => ({media:{id:body.id, revision:'r2', mediaTiming:{ok:true}}}),
+    'GET /admin-app/api/project':() => ({project}),
+    'GET /admin-app/api/videos':() => w.inventory,
+    'PUT /admin-app/api/project':body => { project = {...body.project, revision:'p2'}; return {project}; },
+    'POST /admin-app/api/videos/measure-timing':body => ({media:{id:body.id, revision:'r2', mediaTiming:{ok:true}}}),
     'GET /api/admin/presentation-room':(_, url) => ({ok:true, operator:{id:'north', slug:'north', name:'North'}, presentationLaneId:url.searchParams.get('presentationLaneId'),
       projectRevision:project.revision, administrationRevision:'a1', packageRevision:1, ready:true, reason:null, capabilities, rooms:[],...(url.searchParams.get('game')==='roulette'?{}:{standardAppearance:project.standardAppearance})}),
     'POST /api/admin/presentation-room':body => createdRoom(body),
@@ -87,7 +87,7 @@ const createdRoom = (body, duplicate = false) => ({ok:true, duplicate, room:{sch
   ...(body.gameConfig ? {published:{configVersion:'v1', packageRevision:2, gameConfig:body.gameConfig, betMs:20000, actionMs:15000}} : {})});
 const refused = (status, code, extra = {}) => () => Response.json({error:code, code, ...extra}, {status});
 const posts = s => s.calls.map((call, index) => call === 'POST /api/admin/presentation-room' ? s.bodies[index] : null).filter(Boolean);
-const puts = s => s.calls.filter(call => call === 'PUT /studio/api/project').length;
+const puts = s => s.calls.filter(call => call === 'PUT /admin-app/api/project').length;
 const operator = {id:'north', slug:'north', name:'North'};
 const choice = {standardAppearance:standardReference,game:'blackjack', dealerId:'dragan', laneId:'dragan-delad', language:'sv', limitPreset:'prive', name:'Dragan Blackjack 2'};
 
@@ -97,7 +97,7 @@ test('kedjan återanvänder publicerat standardmaterialval och klipp utan projek
   const s = server(w), steps = [];
   const result = await runQuickCreate(choice, {operator, fetchImpl:s.fetchImpl, newKey:keys(), onStep:(id, status, text) => steps.push(`${id}:${status}`)});
   assert.equal(result.ok, true, result.text); assert.equal(result.playUrl, `/play/blackjack?operator=north&table=${ROOM}`);
-  assert.deepEqual(s.calls, ['GET /admin/_data/catalog', 'GET /studio/api/project', 'GET /studio/api/videos',
+  assert.deepEqual(s.calls, ['GET /admin/_data/catalog', 'GET /admin-app/api/project', 'GET /admin-app/api/videos',
     'GET /api/admin/presentation-room', 'POST /api/admin/presentation-room']);
   assert.deepEqual(posts(s)[0].gameConfig, {language:'sv', limitPreset:'prive'}, 'spelinställningarna i samma begäran');
   assert.deepEqual(steps.filter(row => row.endsWith(':done')), ['miljo:done', 'matning:done', 'spelbord:done']);
@@ -165,7 +165,7 @@ test('efter ett stopp (material eller konflikt, även efter Läs in igen) använ
   assert.equal(puts(s), 0, 'standarden kopieras inte');
   const [a, b] = posts(s);
   assert.equal(a.presentationLaneId, b.presentationLaneId, 'samma miljö'); assert.notEqual(a.idempotencyKey, b.idempotencyKey, 'bekräftat nej: ny nyckel');
-  assert.equal(s.calls.filter(call => call === 'POST /studio/api/videos/measure-timing').length, 0);
+  assert.equal(s.calls.filter(call => call === 'POST /admin-app/api/videos/measure-timing').length, 0);
   const busy = server(w, {'POST /api/admin/presentation-room':() => new Response('{}', {status:409})});
   const conflictMemo = {}, conflictKeys=keys();
   const stale = await runQuickCreate(choice, {operator, fetchImpl:busy.fetchImpl, memo:conflictMemo, newKey:conflictKeys});

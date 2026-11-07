@@ -83,7 +83,7 @@ serverns bildavkodning och hashkontroll. Samma materialversion får inte byta
 bytes eller manifest. En sparad miljöversion fryser valda material och deras
 manifest; stolens `tableId` jämförs med det valda bordets. Affina bildplan visas
 i ordningen bakgrund → stol → dealer → bord. En AI-ritad stol (`role: chair` i
-`POST /studio/api/layer-assets/generate`) får sitt manifest av servern över exakt
+`POST /api/admin/layer-assets/generate`) får sitt manifest av servern över exakt
 de WebP-bytes svaret bär; placeringen kommer från
 [stolmallen](../../apps/admin/lib/filmed-chair-template.mjs) ur dealerns filmade
 profil (`calibrationId` är profilens id) och `tableId` från anropet. Detta är underlagsvyn, inte
@@ -352,7 +352,7 @@ Härledningen är ingen visuell acceptans.
   en vit skjorta skärs aldrig bort. Motorn skriver inget: filerna svaras som
   base64 med mått och fakta. Lobbymedia som skapades före ändringen har JPEG
   över vitt och grön kant kvar tills någon trycker **Skapa om lobbymedia**.
-- **Lagring.** Admin (`POST /studio/api/dealers/lobby-media`,
+- **Lagring.** Admin (`POST /api/admin/dealers/lobby-media`,
   `apps/admin/lib/dealers/dealer-lobby-media-api.mjs`) kontrollerar att källan
   är dealerns kopplade grundloop, lagrar filerna i privat Blob under
   `croupier/media/portraits/` som material med rollen `portrait`
@@ -378,9 +378,9 @@ Härledningen är ingen visuell acceptans.
   Saknas eller nekas filerna blir importen ändå klar med en varning.
 - **Automatiskt på servern.** En dealer som får sin grundloop och saknar
   lobbymedia får dem utan att någon trycker eller har klippkartan öppen. När
-  en projektsparning (`PUT /studio/api/project`) ger en dealer en ny
+  en projektsparning (`PUT /api/admin/project`) ger en dealer en ny
   grundloop (standardvarianten i `idle.ready`), eller en klassning
-  (`POST /studio/api/videos/classify`) gör ett klipp till dealerns
+  (`POST /api/admin/videos/classify`) gör ett klipp till dealerns
   `idle.ready`, kör Studio-servern samma väg som knappen efter svaret (Next
   `after()`). Den frågar spelmotorn med den sparande administratörens
   session över den privata ingången
@@ -397,7 +397,7 @@ Härledningen är ingen visuell acceptans.
   som aktör, och materialen heter `<Dealer> · lobbybild v<n>` och
   `<Dealer> · lobbyloop v<n>`.
 - **På begäran och för befintliga dealers.**
-  `POST /studio/api/dealers/lobby-media/auto` med `{dealerId, dryRun?}`
+  `POST /api/admin/dealers/lobby-media/auto` med `{dealerId, dryRun?}`
   (samma Admin-session och origin som knappen) gör samma sak direkt och
   svarar med läget (`missing`, `current`, `stale`, `unavailable`) och, när
   något skapades, materialen; `dryRun` läser bara. Importskript och en
@@ -416,7 +416,7 @@ Härledningen är ingen visuell acceptans.
   eller grundloopens första ruta som referens. Runway (`runway-client.mjs`,
   `RUNWAY_API_KEY`) kan på samma sätt göra en kort lobbyloop av den valda
   bilden. När en person väljer **Använd** postar Admin förslaget till den
-  befintliga bindningen `POST /studio/api/dealers/lobby-media` med
+  befintliga bindningen `POST /api/admin/dealers/lobby-media` med
   grundloopen som `source`. Servern kontrollerar, lagrar, inspekterar och
   arkiverar då som för den härledda: stillbild JPEG, PNG eller WebP högst
   1 MB (helst kvadratisk 720 × 720 som den härledda) och loop MP4 eller
@@ -490,7 +490,7 @@ den återbundna `background-production-<sha12>.json` och motsvarande sidecar,
 inte originalbildens profil. Tekniskt giltig import innebär inget mediegodkännande.
 
 En AI-bakgrundsloop ([ai-motion-loop.mjs](../../apps/admin/lib/ai-motion-loop.mjs),
-`POST /studio/api/layer-assets/motion-loop`) beställs från en bakgrundsbild i
+`POST /api/admin/layer-assets/motion-loop`) beställs från en bakgrundsbild i
 biblioteket och registreras med samma prepare/Blob/commit som en importerad
 rörelsefil. Beställningen svarar med en signerad biljett som binder jobbet till
 bakgrundens exakta bytes, zonen, personen och scopet; hämtningen tar bara emot
@@ -689,7 +689,7 @@ Frysta spelkonfigurationer ändras inte och fysisk mediestädning kan vänta.
 
 Standardmaterialvalet (`standardAppearance`) lagras som `operatorId`, `roomId`, `packageRevision`, `configVersion`
 och `presentationLaneId` i det befintliga projektdokumentet. Ingen mediedefinition
-kopieras dit. `GET /studio/api/admin/standard-appearance?operatorId=…&roomId=…`
+kopieras dit. `GET /api/admin/admin/standard-appearance?operatorId=…&roomId=…`
 kontrollerar källan och lämnar `reference`, `expectedRevision`, `previewToken` och
 `writeReady`. `POST` med de tre första fälten kontrollerar samma underlag igen under
 scope- och bolagslåset; vanlig projekt-PUT får inte ändra referensen.
@@ -804,7 +804,7 @@ Spelinställningar (`room game config`, `packages/presentation/contracts/room-ga
 
 Tiderna är fasta: 20 s för insatser och 15 s per beslut.
 
-Flödet (`apps/admin/lib/rooms/room-game-config-api.mjs`, `GET`/`POST /studio/api/admin/room-game-config`):
+Flödet (`apps/admin/lib/rooms/room-game-config-api.mjs`, `GET`/`POST /api/admin/admin/room-game-config`):
 
 1. **Utkast.** `save-draft` sparar `{roomId, operatorId, revision: 'room-config-<uuid>', basePackageRevision, gameConfig}` i administrationsdokumentets `roomGameConfigs` (kräver v23) med revisionskontroll mot både dokument och publicerad version.
 2. **Materialprov.** Servern härleder materialet ur den publicerade versionen, inte ur Admins begäran: `{revision, dealerId, language, leadMs, cardMs, media: [{id, sha256}], film?}`. Varje medieport måste finnas fryst i den publicerade versionen för rätt dealer, vara oförändrad i registret, inte arkiverad eller raderad, och en talad replik måste ha godkänd tagning för rätt språk och replik. Saknat material blockerar publiceringen med en namngiven orsak (`native_material_*`), aldrig med fixturtider eller ett annat språk. Talfria native-v2-planer med film, till exempel Hit och Split, får serverns sluttid från den exakt valda filmkedjan: hela bildrutor i naturlig hastighet, valda skotransitioner, öppningsmarginal och mellanrum. En talfri turväxling utan film, som Stand till nästa hand, öppnar nästa beslut direkt med hela beslutsfönstret. Planer med tal räknas efter innehållet, se **Planens tidsbudget** nedan. Redan committade planer behåller sina lagrade sluttider även vid återanslutning.
@@ -993,7 +993,7 @@ Posekedjan VILA/REDO (v22) är authoringmetadata på `deal.*`, `reveal.*` och `t
 
 Samma poser gör inte `-u` till `-v`. I Kevins material för plats 1–7 och dealerns öppna kort är `-u` grundtagningen med en påbyggd återgång till VILA (60–66 bildrutor mot grundtagningens 39), medan `-v` är en egen filmad tagning på 39 bildrutor med eget rörelseförlopp, eget kortspår (`<plats>v`) och egna landningsrutor; `-iu` och `-iv` skiljer sig på samma sätt (`poseMetadata.frames` i `apps/admin/lib/dealers/dealer-import-kevin-source*.json`, `track` och `landFrame` i profilerna). De filmade profilerna i `packages/presentation/contracts/filmed-profiles/` har därför bara `base`, `i`, `v` och `iv` för plats 1–7 och dealerns öppna kort, plus `hole:base`, `hole:i` och `flip:base`. `planFilmedDealSequence` byter `u` mot `v` när profilen har en v-tagning för platsen och binder varje steg till tagningens exakta SHA-256, och **Koppla hela givbanken** binder bara profilens tagningar. Den filmade utdelningen spelar alltså aldrig `-u` eller `-iu`. Ladda inte upp dem: importkällorna (`apps/admin/lib/dealers/dealer-import-sources.mjs`) märker dem bara som förladdning och reserv i Kevins egen klient, och för `hole` och `flip` är de samma bytes som filen utan suffix respektive `-i`.
 
-Importassistenten på `/admin/clips?tool=import` registrerar högst 30 MP4/WebM-filer per gång som alternativ för en redan registrerad dealer; ingen standard, grundloop, miljö eller publicering byts automatiskt. Frysta Kevin-källor (`apps/admin/lib/dealers/dealer-import-sources.mjs`) ger fack, poskedja, språk och tagning med hög konfidens när filnamn och storlek matchar exakt. Rådgivaren (`/studio/api/dealers/import-proposal`, N1-session) får bara en begränsad projektion av dealer- och fackkatalogen; servern väljer modell, och svaret är råd, aldrig en sparad ändring. Se [ENVIRONMENT-VARIABLES](../operations/ENVIRONMENT-VARIABLES.md) för modellinställningarna.
+Importassistenten på `/admin/clips?tool=import` registrerar högst 30 MP4/WebM-filer per gång som alternativ för en redan registrerad dealer; ingen standard, grundloop, miljö eller publicering byts automatiskt. Frysta Kevin-källor (`apps/admin/lib/dealers/dealer-import-sources.mjs`) ger fack, poskedja, språk och tagning med hög konfidens när filnamn och storlek matchar exakt. Rådgivaren (`/api/admin/dealers/import-proposal`, N1-session) får bara en begränsad projektion av dealer- och fackkatalogen; servern väljer modell, och svaret är råd, aldrig en sparad ändring. Se [ENVIRONMENT-VARIABLES](../operations/ENVIRONMENT-VARIABLES.md) för modellinställningarna.
 
 ### Standard för exporterade dealerklipp
 
@@ -1042,4 +1042,4 @@ Dealerpostens privata `speechProfile` (v2) sparar röstleverantör, `voiceId`, `
 
 `packages/presentation/contracts/moving-drift/moving-drift.mjs` definierar kommandot `expectedRevision`, `commandId`, `mode` (`off | saving | warm`), `profileId` (för saving och warm) och `durationSeconds` (bara warm: 1 800, 7 200 eller 86 400). Servern bestämmer sluttiden; klienten anger aldrig endpoint, pris, budget eller workerstatus. `services/game/speech/moving/moving-drift-controller.mjs` ger serverklocka, revision, önskat läge, observerad status, profil, release- och bankberedskap och skälkod; saknad eller gammal observation ger `unknown`. `nextAction` är en intern plan, aldrig ett kvitto. Lagringen (`services/game/speech/moving/postgres-moving-drift.mjs`, Studio-migrering 016 och 017) använder databasklockan och en rad per miljö med ett läge per dealer (`state.dealers.<dealerId>`). Varje dealer har en egen profil och endpoint, en egen executor och en egen bank; en dealers Av tömmer bara den dealerns försök och sessioner. Journalen tillåter fortfarande en öppen GPU-session åt gången i miljön.
 
-Admin registrerar `GET`/`POST /studio/api/admin/moving-drift` bakom N1, färsk session, exakt origin och CSRF. 200 bekräftar önskat läge, aldrig genomförd GPU-drift; konflikter ger 409 och saknad migrering 503. API:t är avstängt utan serverns opt-in och profilkonfiguration enligt [ENVIRONMENT-VARIABLES](../operations/ENVIRONMENT-VARIABLES.md#driftväljarens-api). Första runtimeetappen tillåter Av och Sparläge på en befintlig verifierad min0/max1-endpoint; varm drift och profilbyte är spärrade. Av kräver nekad antagning, färsk observerad Av, noll aktiva workers och öppna sessioner. Nekanden loggas som `moving_drift_guard_rejected` och läsvarvens tidsklass som `moving_drift_readback_timing` (`services/game/moving-drift-diagnostics.mjs`), utan token, UUID, hashar, URL:er eller råfel.
+Admin registrerar `GET`/`POST /api/admin/admin/moving-drift` bakom N1, färsk session, exakt origin och CSRF. 200 bekräftar önskat läge, aldrig genomförd GPU-drift; konflikter ger 409 och saknad migrering 503. API:t är avstängt utan serverns opt-in och profilkonfiguration enligt [ENVIRONMENT-VARIABLES](../operations/ENVIRONMENT-VARIABLES.md#driftväljarens-api). Första runtimeetappen tillåter Av och Sparläge på en befintlig verifierad min0/max1-endpoint; varm drift och profilbyte är spärrade. Av kräver nekad antagning, färsk observerad Av, noll aktiva workers och öppna sessioner. Nekanden loggas som `moving_drift_guard_rejected` och läsvarvens tidsklass som `moving_drift_readback_timing` (`services/game/moving-drift-diagnostics.mjs`), utan token, UUID, hashar, URL:er eller råfel.

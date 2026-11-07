@@ -35,7 +35,7 @@ test('publication sends only saved identities and revisions, then verifies media
   const saved={...f.initial,packageRevision:8,presentation:expected};
   const result=await publishSavedScene({...f,fetchImpl:async(url,request)=>{calls.push({url,request});return calls.length===1?response({ok:true,operatorId:'op-1',compositionId:f.compositionId,projectRevision:f.project.revision,packageRevision:8,presentation:expected}):response(saved);}});
   assert.deepEqual(JSON.parse(calls[0].request.body),{action:'publish-scene-layout',operatorId:'op-1',compositionId:f.compositionId,expectedPackageRevision:7,expectedProjectRevision:f.project.revision});
-  assert.equal(calls[1].url,'/studio/api/partner/branding?operator=north');assert.deepEqual(result,saved);
+  assert.equal(calls[1].url,'/admin-app/api/partner/branding?operator=north');assert.deepEqual(result,saved);
   assert.deepEqual(expected.playback,f.initial.presentation.playback);assert.deepEqual(expected.assets,f.initial.presentation.assets);
 });
 

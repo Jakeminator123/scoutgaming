@@ -2,7 +2,7 @@ import {isDesignPreviewPage} from './design-preview-paths.mjs';
 import {adminDocumentHref} from '../../../packages/navigation/admin-workspace-routes.mjs';
 // Public routing only; never put credentials in these build-time variables.
 export function labBasePath() {
-  return process.env.NEXT_PUBLIC_LAB_BASE_PATH === '/studio' ? '/studio' : '';
+  return process.env.NEXT_PUBLIC_LAB_BASE_PATH === '/admin-app' ? '/admin-app' : '';
 }
 
 function publicProductPath(value) {
@@ -18,7 +18,7 @@ export function labUrl(value) {
   return value === '/' ? base : `${base}${value}`;
 }
 
-// Absolute public URL so Next redirect() does not prefix the /studio basePath.
+// Absolute public URL so Next redirect() does not prefix the /admin-app basePath.
 export function publicAbsoluteUrl(headerList, pathname) {
   const path = typeof pathname==='string' ? pathname.split(/[?#]/,1)[0] : '';
   if (typeof pathname !== 'string' || !(pathname==='/admin'||path.startsWith('/admin/')&&isDesignPreviewPage(path.slice(7))||/^\/control(?:\/|$)/.test(path)) || pathname.includes('//') || /[\s\\]/.test(pathname)) {

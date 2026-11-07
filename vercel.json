@@ -41,14 +41,38 @@
       "routes": [
         {
           "src": "^/(partner|admin|lobby)$",
-          "dest": "/studio/$1",
-          "transforms": [{ "type": "request.path", "op": "set", "args": "/studio/$1" }],
+          "dest": "/admin-app/$1",
+          "transforms": [{ "type": "request.path", "op": "set", "args": "/admin-app/$1" }],
           "continue": true
         },
         {
           "src": "^/(partner|admin|lobby)/(.*)$",
-          "dest": "/studio/$1/$2",
-          "transforms": [{ "type": "request.path", "op": "set", "args": "/studio/$1/$2" }],
+          "dest": "/admin-app/$1/$2",
+          "transforms": [{ "type": "request.path", "op": "set", "args": "/admin-app/$1/$2" }],
+          "continue": true
+        },
+        {
+          "src": "^/api/admin$",
+          "dest": "/admin-app/api",
+          "transforms": [{ "type": "request.path", "op": "set", "args": "/admin-app/api" }],
+          "continue": true
+        },
+        {
+          "src": "^/api/admin/(.*)$",
+          "dest": "/admin-app/api/$1",
+          "transforms": [{ "type": "request.path", "op": "set", "args": "/admin-app/api/$1" }],
+          "continue": true
+        },
+        {
+          "src": "^/studio$",
+          "dest": "/admin-app",
+          "transforms": [{ "type": "request.path", "op": "set", "args": "/admin-app" }],
+          "continue": true
+        },
+        {
+          "src": "^/studio/(.*)$",
+          "dest": "/admin-app/$1",
+          "transforms": [{ "type": "request.path", "op": "set", "args": "/admin-app/$1" }],
           "continue": true
         }
       ]
@@ -60,6 +84,8 @@
     { "source": "/moving-speech-stream", "destination": { "service": "speech" } },
     { "source": "/lipsync-moving/:path*", "destination": { "service": "speech" } },
     { "source": "/shared-room/:path*", "destination": { "service": "speech" } },
+    { "source": "/admin-app/:path*", "destination": { "service": "admin" } },
+    { "source": "/api/admin/:path*", "destination": { "service": "admin" } },
     { "source": "/studio/:path*", "destination": { "service": "admin" } },
     { "source": "/partner/:path*", "destination": { "service": "admin" } },
     { "source": "/admin/:path*", "destination": { "service": "admin" } },

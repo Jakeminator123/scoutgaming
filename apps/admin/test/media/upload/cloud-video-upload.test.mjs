@@ -97,14 +97,14 @@ test('real NextRequest keeps public-origin Range for both disk and private Blob 
   const headers = { host: 'game.example', origin: env.LAB_PUBLIC_URL, 'x-forwarded-host': 'game.example', 'x-forwarded-proto': 'https',
     'x-croupier-lab-authorized': env.CROUPIER_LAB_INTERNAL_SECRET, 'sec-fetch-site': 'same-origin', range: 'bytes=0-15' };
   for (const id of [disk.id, cloud.id]) {
-    const next = new NextRequest(`http://127.0.0.1:4188/studio/api/videos/${id}`, { headers });
+    const next = new NextRequest(`http://127.0.0.1:4188/admin-app/api/videos/${id}`, { headers });
     assert.equal(new URL(next.url).hostname, 'localhost');
     const response = await getLabVideoResponse(id, next, options);
     assert.equal(response.status, 206); assert.deepEqual(Buffer.from(await response.arrayBuffer()), bytes.subarray(0, 16));
   }
   const count = calls.length;
   for (const change of [{ 'x-croupier-lab-authorized': '' }, { origin: 'https://foreign.example' }, { host: 'other.example' }, { 'sec-fetch-site': 'cross-site' }]) {
-    await assert.rejects(getLabVideoResponse(cloud.id, new NextRequest(`http://127.0.0.1:4188/studio/api/videos/${cloud.id}`, { headers: { ...headers, ...change } }), options), error => error.statusCode === 403);
+    await assert.rejects(getLabVideoResponse(cloud.id, new NextRequest(`http://127.0.0.1:4188/admin-app/api/videos/${cloud.id}`, { headers: { ...headers, ...change } }), options), error => error.statusCode === 403);
   }
   assert.equal(calls.length, count);
 });

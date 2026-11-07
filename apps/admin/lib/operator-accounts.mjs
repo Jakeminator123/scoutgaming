@@ -126,7 +126,7 @@ export async function playerOwnsEmail(gameDb, email) {
 }
 
 // Same users and tokens tables as Studio users/invite. The token is stored as
-// studio-sha256:<hex>, which POST /studio/api/auth/set-password already deletes.
+// studio-sha256:<hex>, which POST /admin-app/api/auth/set-password already deletes.
 // Role stays partner. Studio's mint() rejects that role, so this writes the row itself.
 export async function insertInvitedPartner(boDb, email, now = () => Date.now(), publicOrigin) {
   if (typeof boDb?.prepare !== 'function' || !partnerMailbox(email)) fail(422);

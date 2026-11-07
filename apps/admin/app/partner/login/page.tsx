@@ -13,7 +13,7 @@ export const metadata = {
 export default async function Page({ searchParams }: { searchParams?: Promise<Record<string, string | string[] | undefined>> }) {
   const config = nativeStudioAdminConfiguration();
   if (!config) notFound();
-  const authBase = (config.apiBase === '/studio/api/admin' ? '/studio/api/partner' : '/api/partner') as '/studio/api/partner' | '/api/partner';
+  const authBase = (config.apiBase === '/admin-app/api/admin' ? '/admin-app/api/partner' : '/api/partner') as '/admin-app/api/partner' | '/api/partner';
   const query = searchParams ? await searchParams : {};
   return <PartnerLogin authBase={authBase} returnTo={partnerLoginReturnTo(query.returnTo)} />;
 }

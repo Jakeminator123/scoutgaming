@@ -1,7 +1,7 @@
 // Vylogik som nya Admins listor delar: bildadresser, namn och dealernas uppmätta underlag. Inga anrop här.
-const STUDIO = '/studio';
+const STUDIO = '/admin-app';
 
-/** Admin ligger alltid under /studio; gamla Admins vylogik ger adressen utan den. */
+/** Admin ligger alltid under /admin-app; gamla Admins vylogik ger adressen utan den. */
 export const studioPath = path => path.startsWith(`${STUDIO}/`) ? path : STUDIO + path;
 
 /** Bilden i kortstorlek för en fil i materialbiblioteket (lib/admin-media-response.mjs). */

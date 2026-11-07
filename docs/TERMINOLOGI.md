@@ -12,7 +12,7 @@ Appen heter **Admin** och ingenting annat ([ADMIN-NY](plans/ADMIN-NY.md#besluten
 | 2, Partnerportalen | `/partner/<bolag>` | Bolagets team: spelbord, spel och gränser, publicering | `apps/admin/app/partner`, `apps/admin/components/partner` |
 | 3, Lobbyn | `/lobby`, spelet `/game?game=…` | Spelaren | `apps/admin/client/lobby`, `apps/web` |
 
-Bredvid nivåerna finns **videostudion** på `/skapa` (`apps/video-studio`, se avsnitt 9), som bara släpper in Admin-rollen `admin` med samma inloggning som Admin. Den korta adressen `/snabb` leder till `/skapa/snabb`, där en ny dealer skapas ur ett foto eller en beskrivning. `apps/admin` och basePath `/studio` är kodens och driftens namn på Admin, Partnerportalen och lobbyn, ingen egen produkt.
+Bredvid nivåerna finns **videostudion** på `/skapa` (`apps/video-studio`, se avsnitt 9), som bara släpper in Admin-rollen `admin` med samma inloggning som Admin. Den korta adressen `/snabb` leder till `/skapa/snabb`, där en ny dealer skapas ur ett foto eller en beskrivning. `apps/admin` och basePath `/admin-app` är kodens och driftens namn på Admin, Partnerportalen och lobbyn, ingen egen produkt.
 
 Produkten har sju begrepp för användaren: **Bolag**, **Spelbord**, **Scen**, **Dealer**, **Material**, **Publicera** samt **Konto, team och spelare**. Allt annat är delar av dem eller interna begrepp.
 
@@ -154,16 +154,16 @@ Ett nytt nummer skapas automatiskt vid varje publicerande ändring: publicering,
 
 | Ord i UI | Ord i kod/databas | Betydelse | Hör ihop med | Gamla ord som inte används |
 | --- | --- | --- | --- | --- |
-| Jobb | `croupier_studio.studio_jobs` (Studio 025), `/studio/api/jobs`, `kind` och `payload` | Ett arbete som Admin eller /skapa köar och som körs utanför webben, till exempel ett steg i snabbläget. Status: *Köat*, *Körs*, *Klart*, *Misslyckades*, *Avbrutet*; *Avbryts* medan en begärd avbrytning väntar. | Journalen och filerna i `croupier/jobs/<id>/` ([lagringsguiden](storage/BLOB-NEON.md#studio-jobben-under-croupierjobs-och-filmbanken-under-croupierbank)) | worker (i UI), task (i UI) |
+| Jobb | `croupier_studio.studio_jobs` (Studio 025), `/api/admin/jobs`, `kind` och `payload` | Ett arbete som Admin eller /skapa köar och som körs utanför webben, till exempel ett steg i snabbläget. Status: *Köat*, *Körs*, *Klart*, *Misslyckades*, *Avbrutet*; *Avbryts* medan en begärd avbrytning väntar. | Journalen och filerna i `croupier/jobs/<id>/` ([lagringsguiden](storage/BLOB-NEON.md#studio-jobben-under-croupierjobs-och-filmbanken-under-croupierbank)) | worker (i UI), task (i UI) |
 | Jobbtyp | `kind`: `echo` (prov), `snabblage`, `snabb` | Vad jobbet gör; varje typ har egen validering, egna försök och egen tidsgräns i `studio-jobs-contract.mjs`. Ett betalt jobb startas aldrig om av sig självt. | Snabbläget | – |
 | Snabbläge | jobbtypen `snabblage`, ett steg per jobb | En beskrivning av dealer, rum, bord och stol blir ett dealer-rum-paket. Planen visar alla jobb och kostnaden innan något betalt skickas. | PLAN och BETALT i jobbets journal | – |
-| Ny dealer (snabbjobb) | jobbtypen `snabb`, sidan `/skapa/snabb` (kort adress `/snabb`), `/studio/api/jobs/snabb`; kedjan i `snabb-chain.mjs` (`kedja`, `nr`, `efter`, `tak`) | Ett foto och/eller en beskrivning blir en dealer: en kedja av jobb med ett steg per jobb (*Kontroll och kostnad*, *Porträtt*, *Dealerns klipp*, *Klippkartan*, *Dealern i Admin*). Ett steg startar först när steget före lyckats. *Skapa dealern* köar de betalda stegen med planens högsta kostnad som tak; *Provkörning* kör kedjan utan kostnad. Steg på sidan: *Väntar*, *Pågår*, *Klart*, *Fel*, *Avbrutet*. | Jobb, Dealer, Klipp och klippkarta | – |
+| Ny dealer (snabbjobb) | jobbtypen `snabb`, sidan `/skapa/snabb` (kort adress `/snabb`), `/api/admin/jobs/snabb`; kedjan i `snabb-chain.mjs` (`kedja`, `nr`, `efter`, `tak`) | Ett foto och/eller en beskrivning blir en dealer: en kedja av jobb med ett steg per jobb (*Kontroll och kostnad*, *Porträtt*, *Dealerns klipp*, *Klippkartan*, *Dealern i Admin*). Ett steg startar först när steget före lyckats. *Skapa dealern* köar de betalda stegen med planens högsta kostnad som tak; *Provkörning* kör kedjan utan kostnad. Steg på sidan: *Väntar*, *Pågår*, *Klart*, *Fel*, *Avbrutet*. | Jobb, Dealer, Klipp och klippkarta | – |
 
 Jobben körs av Studio-workern (`services/studio-worker`, se Drift- och infrastrukturnamn). Workern hämtar jobben ur kön i Neon och skriver journal och filer i Blob; Studio-API:t köar och läser dem ([workerns guide](../services/studio-worker/README.md)).
 
 ## 9. Videostudion /skapa
 
-Videostudion (`apps/video-studio`, [guiden](../apps/video-studio/README.md)) skapar dealerklipp, bakgrunder, bord och stolar enligt Material V3 och sätter ihop dem till video. Den kräver Admin-rollen `admin` och samma inloggning som Admin, sparar bara under eget prefix `croupier/skapa/` i Blob och skriver aldrig själv i produktens register. Jobb köas genom Studios `/studio/api/jobs`; det enda som når Admin är snabbjobbets sista steg, *Dealern i Admin*, som Studio-workern kör.
+Videostudion (`apps/video-studio`, [guiden](../apps/video-studio/README.md)) skapar dealerklipp, bakgrunder, bord och stolar enligt Material V3 och sätter ihop dem till video. Den kräver Admin-rollen `admin` och samma inloggning som Admin, sparar bara under eget prefix `croupier/skapa/` i Blob och skriver aldrig själv i produktens register. Jobb köas genom Studios `/api/admin/jobs`; det enda som når Admin är snabbjobbets sista steg, *Dealern i Admin*, som Studio-workern kör.
 
 | Ord i UI | Väg och kod | Betydelse |
 | --- | --- | --- |
@@ -231,7 +231,8 @@ Gamla projektnamn finns kvar i drift och kod. De byts bara med sina konsumenter,
 | Studio-miljö `production`, arbetsyta `croupier` | Produktionens id i databasraderna, oförändrat i `scoutgaming_main` |
 | Databas `croupier_game` i `croupier-production`, roll `croupier_game` | Gammal data, raderas i [fas 5](plans/REN-PRODUKTION.md#fas-5-säkerhet-och-avveckling): produktionens databas före 2026-11-05; ingen tjänst ansluter dit. Schemat `croupier_game` i `scoutgaming_main` är något annat och behålls (`croupier_*` ovan). |
 | Blob `croupier-media-private` | Gammal data, raderas i fas 5: produktionens medialager före 2026-11-05, frånkopplat |
-| `apps/admin` (till 2026-11-07 `apps/studio`), Vercel-tjänsten `admin`, basePath `/studio` | Admin, Partnerportalen och lobbyn i samma app; adresserna är `/admin`, `/partner` och `/lobby` |
+| `apps/admin` (till 2026-11-07 `apps/studio`), Vercel-tjänsten `admin`, basePath `/admin-app` | Admin, Partnerportalen och lobbyn i samma app; adresserna är `/admin`, `/partner` och `/lobby` |
+| `/api/admin/…`, `/studio/…` | Admins API-adress respektive den gamla basvägen (till 2026-11-07); `vercel.json` skriver om båda till `/admin-app` ([CLOUD-DELIVERY](operations/CLOUD-DELIVERY.md#admins-adresser-admin-app-apiadmin-och-den-gamla-studio)) |
 | `apps/video-studio`, Vercel-tjänsten `skapa`, basePath `/skapa` | Videostudion |
 | `/admin/ny/…` och gamla Admins adresser | Leder vidare till Admins sidor (`apps/admin/lib/admin-old-addresses.mjs`) |
 | `services/openclaw/lab`, `croupier-lab-director`, `croupier-lab-openclaw` | Talkedjans Director och Gateway |

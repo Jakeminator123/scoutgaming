@@ -53,14 +53,14 @@ function loadLoginPage(authBase) {
 }
 
 const safeReturns = [
-  ['/partner','/partner'], ['/studio/partner/north','/partner/north'],
+  ['/partner','/partner'], ['/admin-app/partner/north','/partner/north'],
   ['/partner/north/overview','/partner/north'], ['/partner/north/team','/partner/north/team'],
   ['/partner/north/rooms?room=room-7','/partner/north/rooms?room=room-7'],
-  ['/studio/partner/north/tables?room=room-7','/partner/north/rooms?room=room-7'],
+  ['/admin-app/partner/north/tables?room=room-7','/partner/north/rooms?room=room-7'],
 ];
 const rejectedReturns = [undefined, [' /partner'], ['/partner/north','/partner/south'],
   'https://outside.invalid/partner/north','//outside.invalid/partner/north','javascript:alert(1)',
-  '/\\outside.invalid','/partner/login','/studio/partner/login','/partner/set-password',
+  '/\\outside.invalid','/partner/login','/admin-app/partner/login','/partner/set-password',
   '/partner/logout','/admin','/control','/partner/north/api/secret','/partner/north/../south',
   '/%2foutside.invalid','%2Fpartner%2Fnorth','%252F%252Foutside.invalid',
   '/partner/%6eorth','/partner/north/rooms?room=%72oom-7','/partner/north/rooms?room=%252foutside',
@@ -72,8 +72,8 @@ const rejectedReturns = [undefined, [' /partner'], ['/partner/north','/partner/s
 
 safeReturns.push(...PARTNER_VIEWS.flatMap(view=>{
   const path=workspaceSurfacePath('partner',view,'north');
-  return [[path+'?scope=company',path+'?scope=company'],['/studio'+path+'?room=room-7',path+'?room=room-7']];
-}),['/studio/partner/north/tables?scope=company','/partner/north/rooms?scope=company']);
+  return [[path+'?scope=company',path+'?scope=company'],['/admin-app'+path+'?room=room-7',path+'?room=room-7']];
+}),['/admin-app/partner/north/tables?scope=company','/partner/north/rooms?scope=company']);
 rejectedReturns.push('/partner?scope=company','/partner/north/missing?scope=company',
   '/partner/north/team?scope=','/partner/north/team?scope=Company','/partner/north/team?scope=room',
   '/partner/north/team?scope=%63ompany','/partner/north/team?%73cope=company',
@@ -86,7 +86,7 @@ test('partner returns allow only canonical documents and one actual room selecto
 });
 
 test('the real login page and N1 link preserve safe return context and reject unsafe or repeated parameters',async()=>{
-  for(const authBase of ['/api/partner','/studio/api/partner']){
+  for(const authBase of ['/api/partner','/admin-app/api/partner']){
     const Page=loadLoginPage(authBase);
     for(const [input,expected] of [...safeReturns,...rejectedReturns.map(input=>[input,'/partner'])]){
       const tree=await Page({searchParams:Promise.resolve({returnTo:input})});
@@ -100,9 +100,9 @@ test('the real login page and N1 link preserve safe return context and reject un
 });
 
 test('internal administrators are sent to the N1 login with a return to /partner', () => {
-  assert.equal(internalLoginHref('/studio/api/partner'), '/admin/login?returnTo=%2Fpartner');
+  assert.equal(internalLoginHref('/admin-app/api/partner'), '/admin/login?returnTo=%2Fpartner');
   assert.equal(internalLoginHref('/api/partner'), '/admin/login?returnTo=%2Fpartner');
-  for (const authBase of ['/studio/api/partner', '/api/partner']) {
+  for (const authBase of ['/admin-app/api/partner', '/api/partner']) {
     const html = renderToStaticMarkup(React.createElement(PartnerLogin, { authBase }));
     assert.ok(html.includes(`href="${internalLoginHref(authBase).replace(/&/g, '&amp;')}"`), html);
     assert.ok(html.includes(`action="${authBase}/login"`), 'the operator form still posts to the partner login');
@@ -111,7 +111,7 @@ test('internal administrators are sent to the N1 login with a return to /partner
 
 test('successful partner login retains the requested company and actual room for both API bases', async () => {
   const returnTo = '/partner/north/rooms?room=room-7';
-  for (const authBase of ['/api/partner', '/studio/api/partner']) {
+  for (const authBase of ['/api/partner', '/admin-app/api/partner']) {
     const calls = [], destinations = [];
     class Input { value = 'isolated-password'; }
     const password = new Input();
@@ -182,7 +182,7 @@ test('actual browser partner login returns to the authorized operator and room w
   const target = '/partner/north/rooms?room=room-7';
   const browser = await chromium.launch({headless:true,...(process.env.CROUPIER_BROWSER_FIXTURE_CHANNEL?{channel:process.env.CROUPIER_BROWSER_FIXTURE_CHANNEL}:{})});
   try {
-    for (const prefix of ['', '/studio']) {
+    for (const prefix of ['', '/admin-app']) {
       // The engine's PostgreSQL schema (croupier_auth/croupier_game) on PGlite, as boDb/gameDb.
       const database = await createPgliteStore();
       const context = await browser.newContext(), failures = [], posts = [], receipts = [];
@@ -226,7 +226,7 @@ test('actual browser partner login returns to the authorized operator and room w
           };
           const localRequire=createRequire(surfaceSource);
           vm.runInNewContext(surfaceCode,{module,exports:module.exports,Request,URL,require:name=>Object.hasOwn(overrides,name)?overrides[name]:localRequire(name)});
-          const path=url.pathname.replace(/^\/studio(?=\/)/,'').split('/').slice(2);
+          const path=url.pathname.replace(/^\/admin-app(?=\/)/,'').split('/').slice(2);
           const tree=await module.exports.WorkspaceSurfacePage({surface:'partner',path,
             ...(url.searchParams.has('room')?{initialRoomId:url.searchParams.get('room')}:{})});
           const receipt={operator:tree.props.initialSnapshot?.operator?.slug??null,room:tree.props.initialRoomId??null,view:tree.props.initialView??null};
@@ -247,7 +247,7 @@ test('actual browser partner login returns to the authorized operator and room w
             else if(url.pathname===authBase+'/login'){
               posts.push({path:url.pathname,body:JSON.parse(Buffer.concat(chunks).toString())});
               response=await handlePartnerAuth(request,config);
-            }else if(['/partner/login','/studio/partner/login'].includes(url.pathname)){
+            }else if(['/partner/login','/admin-app/partner/login'].includes(url.pathname)){
               const values=url.searchParams.getAll('returnTo');
               const tree=await LoginPage({searchParams:Promise.resolve({returnTo:values.length>1?values:values[0]})});
               response=new Response('<meta name="referrer" content="no-referrer"><div id="root"></div><script id="props" type="application/json">'

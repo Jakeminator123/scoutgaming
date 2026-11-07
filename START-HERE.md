@@ -13,7 +13,7 @@ Reglerna står i [AGENTS.md](AGENTS.md). [Ordlistan](docs/TERMINOLOGI.md) förkl
 
 | Del | Kod | Drift |
 | --- | --- | --- |
-| Admin, lobby, partner | `apps/admin` (basePath `/studio`; publika vägar `/admin`, `/lobby`, `/partner`) | Vercel, team `scoutgaming`, projekt `scoutgaming` → www.scoutgaming.tech |
+| Admin, lobby, partner | `apps/admin` (basePath `/admin-app`; publika vägar `/admin`, `/lobby`, `/partner`; API `/api/admin/…`, den gamla `/studio/…` svarar) | Vercel, team `scoutgaming`, projekt `scoutgaming` → www.scoutgaming.tech |
 | Startsida och spelstart `/game?game=…` | `apps/web`; äldre `/play/blackjack` omdirigeras hit | Vercel, samma projekt (`vercel.json` styr tjänsterna) |
 | Tal | `apps/speech` | Vercel |
 | Spelbackend: regelkärna, saldo, sessioner och spel-API:er | `services/game` | Render `croupier-v3` |

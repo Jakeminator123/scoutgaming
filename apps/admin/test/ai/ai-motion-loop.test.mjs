@@ -12,10 +12,10 @@ import {layerVideo} from '../../../../test/fixtures/layer-media.mjs';
 
 // No real provider call anywhere: the Runway client gets a stubbed fetch.
 const origin='https://studio.example.invalid',scope={environment:'test',workspaceId:'studio-test'};
-const config={scope,apiBase:'/studio/api/admin',authBase:'/studio/api/auth',allowedOrigins:['https://public.example.invalid',origin],publicHosts:['public.example.invalid','studio.example.invalid']};
+const config={scope,apiBase:'/admin-app/api/admin',authBase:'/admin-app/api/auth',allowedOrigins:['https://public.example.invalid',origin],publicHosts:['public.example.invalid','studio.example.invalid']};
 const KEY='fixture-runway-key-not-real-000000';
 const env={RUNWAY_API_KEY:KEY,CROUPIER_AI_MOTION_ENABLED:'1',CROUPIER_AI_MOTION_MODEL:'kling3.0_standard'};
-const url=origin+'/studio/api/layer-assets/motion-loop';
+const url=origin+'/admin-app/api/layer-assets/motion-loop';
 const post=(body,headers={})=>new Request(url,{method:'POST',headers:{'content-type':'application/json',origin,'sec-fetch-site':'same-origin',...headers},body:JSON.stringify(body)});
 const get=()=>new Request(url,{headers:{'sec-fetch-site':'same-origin'}});
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');

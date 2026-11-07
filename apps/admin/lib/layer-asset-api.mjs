@@ -8,7 +8,7 @@ import {adminMediaPreview,adminMediaResponse} from './admin-media-response.mjs';
 // Reuse the native media endpoint's session, scope, origin, bounded body and
 // re-authorization checks. No unauthenticated path can expose the private library.
 export function createLayerAssetApi(runtime, {privateMedia = getPrivateMedia} = {}) {
-  const base = runtime.config.apiBase === '/api/admin' ? '/api' : '/studio/api';
+  const base = runtime.config.apiBase === '/api/admin' ? '/api' : '/admin-app/api';
   const media = createStudioMediaApi({...runtime, uploads:runtime.layerUploads,
     layerDeletion:runtime.layerDeletion??createLayerAssetDeletion({repository:runtime.repository,mutationTransaction:runtime.mutationTransaction}),
     videoRegistry: async () => ({assets:(await runtime.repository.readDocument('project'))?.value.layerAssets ?? []}),

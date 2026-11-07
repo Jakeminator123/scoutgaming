@@ -1,5 +1,5 @@
 // Partner-API:ts egna vägar för spelborden (ADMIN-FORENKLING 5.5), i
-// partnersessionens väg `/studio/api/partner/*`, aldrig via Admins endpoints.
+// partnersessionens väg `/admin-app/api/partner/*`, aldrig via Admins endpoints.
 // Bolaget kommer alltid ur sessionen (partner-session.mjs), aldrig ur en
 // adress eller en kropp; varje åtgärd kontrollerar behörighet och `allow` på
 // servern.

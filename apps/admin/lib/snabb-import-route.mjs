@@ -1,6 +1,6 @@
 // Snabbjobbets sista steg, importen till Admin, som workern anropar (services/studio-worker/kinds/snabb.mjs):
 //
-//   POST /studio/api/jobs/<id>/import   Authorization: Bearer <STUDIO_WORKER_ADMIN_TOKEN>
+//   POST /admin-app/api/jobs/<id>/import   Authorization: Bearer <STUDIO_WORKER_ADMIN_TOKEN>
 //
 // Ingen Admin-session och ingen webbläsare: servernyckeln visar att anropet kommer från jobbtjänsten, och jobbet
 // självt bär resten. Det måste vara ett körande snabbjobb med steget import, utan begärd avbrytning, vars föregående
@@ -66,7 +66,7 @@ export function createSnabbImportRoute({ jobs, files, importer, env = process.en
         const code = retry ? 'studio_snabb_import_retry' : typeof error?.code === 'string' && /^[a-z][a-z0-9_]{0,79}$/.test(error.code) ? error.code : 'studio_snabb_import_failed';
         const status = retry ? 503 : [400, 403, 404, 408, 409, 413, 422, 503].includes(error?.statusCode) ? error.statusCode : 503;
         // Serverfel loggas med kod (aldrig hemligheter); svaret till workern bär bara kod och mening.
-        if (status === 503) { try { logStudioServerFailure(error?.cause ?? error, { method: 'POST', route: '/studio/api/jobs/import' }); } catch { /* svaret går ändå */ } }
+        if (status === 503) { try { logStudioServerFailure(error?.cause ?? error, { method: 'POST', route: '/admin-app/api/jobs/import' }); } catch { /* svaret går ändå */ } }
         return answer({ error: code, ...(typeof error?.detail === 'string' && error.detail ? { detail: error.detail } : {}),
           ...(error?.phase ? { phase: error.phase } : {}), ...(Array.isArray(error?.problems) ? { problems: error.problems.slice(0, 20) } : {}) }, status);
       }

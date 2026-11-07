@@ -28,7 +28,7 @@ test('only the dealer\'s own unmeasured MP4 clips with a revision are counted',(
 test('measure-timing posts exactly {id, sha256, expectedRevision} and returns the clip with the new revision',async()=>{
   const {calls,fetchImpl}=fakeFetch(ok);
   const measured=await timing.measureClipTiming(clip('a'),{fetchImpl});
-  assert.equal(calls.length,1);assert.equal(calls[0].url,'/studio/api/videos/measure-timing');assert.equal(calls[0].options.method,'POST');
+  assert.equal(calls.length,1);assert.equal(calls[0].url,'/admin-app/api/videos/measure-timing');assert.equal(calls[0].options.method,'POST');
   assert.deepEqual(calls[0].body,{id:'a',sha256:sha('a'),expectedRevision:'rev-a'});
   assert.equal(measured.revision,'next-a');assert.ok(timing.timingMeasured(measured));
 });

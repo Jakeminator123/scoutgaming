@@ -5,14 +5,17 @@ const root = dirname(fileURLToPath(import.meta.url));
 // Next traces app entries as /app/<route>; retain the documented route keys too.
 const appTraceRoutes = entries => Object.fromEntries(Object.entries(entries)
   .flatMap(([route, files]) => [[route, files], [`/app${route}`, files]]));
-// Studio is always mounted under /studio on the public origin; no variable selects
+// Admin is always mounted under /admin-app on the public origin; no variable selects
 // it (docs/operations/ENVIRONMENT-VARIABLES.md, fixed values). The browser reads the same value.
-const STUDIO_BASE_PATH = '/studio';
+// vercel.json sets the public documents (/admin, /partner, /lobby), the API address (/api/admin/…)
+// and the mount before 2026-11-07 (/studio/…) to this path before Next sees them
+// (docs/operations/CLOUD-DELIVERY.md, Admins adresser).
+const ADMIN_BASE_PATH = '/admin-app';
 export default {
   // Hindra `next dev` från att skriva AGENTS.md i appen; Next 16-guiden: se appens README.md.
   agentRules: false,
-  basePath: STUDIO_BASE_PATH,
-  env: { NEXT_PUBLIC_LAB_BASE_PATH: STUDIO_BASE_PATH },
+  basePath: ADMIN_BASE_PATH,
+  env: { NEXT_PUBLIC_LAB_BASE_PATH: ADMIN_BASE_PATH },
   distDir: process.env.CROUPIER_LAB_DIST_DIR || '.next',
   typescript: { tsconfigPath: process.env.CROUPIER_LAB_TSCONFIG || 'tsconfig.json' },
   poweredByHeader: false,

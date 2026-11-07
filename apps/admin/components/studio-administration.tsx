@@ -16,7 +16,7 @@ import styles from './studio-administration.module.css';
 type JsonObject = Record<string, unknown>;
 type Method = 'GET' | 'POST';
 export type StudioAdminActor = { username: string; role: StudioRole };
-export type StudioAdminApiBase = '/studio/api/admin' | '/api/admin';
+export type StudioAdminApiBase = '/admin-app/api/admin' | '/api/admin';
 export type StudioAdministrationProps = {
   apiBase: StudioAdminApiBase;
   /** Client adapter only. Server handlers remain responsible for full authorization. */
@@ -169,7 +169,7 @@ function aborted(signal?: AbortSignal) { if (signal?.aborted) throw new DOMExcep
 
 /** UI transport, NOT session/Origin/CSRF/CAS authorization. No route is activated by this helper. */
 export function createStudioAdminClient({ apiBase, session, availableActions = EMPTY_ACTIONS, fetchImpl = fetch, gameOrigin, readIdentity = 'session-preflight' }: StudioAdministrationProps) {
-  const baseIsValid = apiBase === '/studio/api/admin' || apiBase === '/api/admin';
+  const baseIsValid = apiBase === '/admin-app/api/admin' || apiBase === '/api/admin';
   const activated = new Set(availableActions);
   async function identity(): Promise<StudioAdminActor> {
     let result: unknown;
@@ -179,7 +179,7 @@ export function createStudioAdminClient({ apiBase, session, availableActions = E
     return actor;
   }
   function available(method: unknown, action: unknown) {
-    return baseIsValid && typeof action === 'string' && Boolean(studioAdminEndpoint(method, `/studio/api/admin/${action}`)) && activated.has(`${method} ${action}`);
+    return baseIsValid && typeof action === 'string' && Boolean(studioAdminEndpoint(method, `/admin-app/api/admin/${action}`)) && activated.has(`${method} ${action}`);
   }
   function responseActor(response: Response): StudioAdminActor {
     const encoded = response.headers.get('X-Croupier-Studio-Actor'), role = response.headers.get('X-Croupier-Studio-Role');
@@ -194,7 +194,7 @@ export function createStudioAdminClient({ apiBase, session, availableActions = E
     return actor;
   }
   async function request(method: Method, action: string, body?: JsonObject, signal?: AbortSignal, expectedActor?: StudioAdminActor, query?: Record<string,string>) {
-    const descriptor = typeof action === 'string' ? studioAdminEndpoint(method, `/studio/api/admin/${action}`) : null;
+    const descriptor = typeof action === 'string' ? studioAdminEndpoint(method, `/admin-app/api/admin/${action}`) : null;
     if (!baseIsValid || !descriptor || !['session-preflight', 'response-headers-v1'].includes(readIdentity) || (method !== 'GET' && method !== 'POST') || (method === 'GET' && body !== undefined)) throw new StudioAdminUiError(400);
     // Läsfrågor: delad bordskontroll (roomId, shoeId) och taldrift per dealer (dealerId).
     const queryKeys = action === 'shared-table-proof' ? ['roomId','shoeId'] : action === 'moving-drift' ? ['dealerId'] : [];
@@ -265,7 +265,7 @@ export function createStudioAdminClient({ apiBase, session, availableActions = E
     // response identifies the same freshly authorized actor and role.
     const responses = await Promise.all(actions.map(async action => {
       try {
-        const descriptor = studioAdminEndpoint('GET', `/studio/api/admin/${action}`);
+        const descriptor = studioAdminEndpoint('GET', `/admin-app/api/admin/${action}`);
         if (!descriptor) throw new StudioAdminUiError(400);
         if (!available('GET', action)) throw new StudioAdminUiError(501);
         aborted(signal);
@@ -386,7 +386,7 @@ function EmptyRows({ count }: { count: number }) { return count ? null : <p>Serv
 export function StudioAdministrationView({ actor, group, resources, busy, available, command, onDirty, onReload, sections: only }: AdministrationViewProps) {
   if (!studioAdminActor(actor) || !ACTIVE_GROUPS.some(item => item.id === group)) return <p role="alert">Okänd session eller administrationsgrupp.</p>;
   function mayWrite(action: string) {
-    const descriptor = studioAdminEndpoint('POST', `/studio/api/admin/${action}`);
+    const descriptor = studioAdminEndpoint('POST', `/admin-app/api/admin/${action}`);
     return Boolean(descriptor && studioRoleMeetsMinimum(actor.role, descriptor.minimumRole) && available('POST', action));
   }
   function submit(action: string, build: (form: HTMLFormElement) => JsonObject) {
@@ -416,7 +416,7 @@ export function StudioAdministrationView({ actor, group, resources, busy, availa
     };
   }
   function unavailableWrite(action: string) {
-    const descriptor = studioAdminEndpoint('POST', `/studio/api/admin/${action}`);
+    const descriptor = studioAdminEndpoint('POST', `/admin-app/api/admin/${action}`);
     return descriptor && studioRoleMeetsMinimum(actor.role, descriptor.minimumRole) && !available('POST', action) ? <p className={styles.notice}>Ändringen {action} är ännu inte ansluten. Ingen åtgärd skickas.</p> : null;
   }
   const overview = resources.overview?.payload;
@@ -627,7 +627,7 @@ export function StudioAdministration(props: StudioAdministrationProps) {
         initialActor = await client.identity();
         aborted(controller.signal);
         const legacy = await Promise.all(reads.filter(action => {
-          const descriptor = studioAdminEndpoint('GET', `/studio/api/admin/${action}`);
+          const descriptor = studioAdminEndpoint('GET', `/admin-app/api/admin/${action}`);
           return descriptor && studioRoleMeetsMinimum(initialActor.role, descriptor.minimumRole);
         }).map(async action => {
           try { const result = await client.request('GET', action, undefined, controller.signal, initialActor); return { action, ...result }; }

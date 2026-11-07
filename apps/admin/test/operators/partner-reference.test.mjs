@@ -78,7 +78,7 @@ test('Partner launch always uses the canonical /game start and preserves the ser
 
 test('canonical Partner launch rejects retired game paths, wrong origins and non-game destinations', async () => {
   for (const url of [`${ORIGIN}/?launch=token`,`${ORIGIN}/play/blackjack?launch=token`,`${ORIGIN}/blackjack/?launch=token`,`${ORIGIN}/game/?launch=token`,
-    `${ORIGIN}/player-login?launch=token`,`${ORIGIN}/studio?launch=token`,'https://other.test/blackjack?launch=token']) {
+    `${ORIGIN}/player-login?launch=token`,`${ORIGIN}/admin-app?launch=token`,'https://other.test/blackjack?launch=token']) {
     const api = createPartnerReference({env:{...env,},fetchImpl:async()=>Response.json({url})});
     for (const action of ['launch','launch-staged-base']) {
       const response = await api.endpoint(request(action));

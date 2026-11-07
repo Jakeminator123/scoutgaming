@@ -30,8 +30,8 @@ export interface StudioPlayerStatusRequest {
   playerId: string; status: 'active' | 'blocked' | 'closed'; reason: string;
 }
 export const STUDIO_ROUTES: Readonly<{
-  home: '/studio'; login: '/studio/login'; administration: '/studio/administration';
-  authApi: '/studio/api/auth'; adminApi: '/studio/api/admin'; blackjack: '/blackjack'; game: '/game';
+  home: '/admin-app'; login: '/admin-app/login'; administration: '/admin-app/administration';
+  authApi: '/admin-app/api/auth'; adminApi: '/admin-app/api/admin'; blackjack: '/blackjack'; game: '/game';
 }>;
 export const STUDIO_ADMIN_ENDPOINTS: readonly StudioAdminEndpoint[];
 export const STUDIO_AUTH_ENDPOINTS: readonly StudioAuthEndpoint[];

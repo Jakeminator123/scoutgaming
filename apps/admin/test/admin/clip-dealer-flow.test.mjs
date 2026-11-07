@@ -13,7 +13,7 @@ function server({ put = null } = {}) {
   const reply = (status, data) => ({ ok: status >= 200 && status < 300, status, json: async () => data });
   const fetchImpl = async (url, init = {}) => {
     const path = String(url);
-    if (init.method === 'PUT' && path === '/studio/api/project') {
+    if (init.method === 'PUT' && path === '/admin-app/api/project') {
       const body = JSON.parse(init.body);
       writes.push(body);
       if (put) { const answer = put(body); if (answer.saved) project = { ...body.project, revision: `p${writes.length + 1}` }; return reply(answer.status, answer.data); }
@@ -21,9 +21,9 @@ function server({ put = null } = {}) {
       project = { ...body.project, revision: `p${writes.length + 1}` };
       return reply(200, { project });
     }
-    if (path === '/studio/api/project') return reply(200, { project });
+    if (path === '/admin-app/api/project') return reply(200, { project });
     if (path === '/admin/_data/catalog') return reply(200, { source: 'registered', administration: { revisions: { project: project.revision } } });
-    if (path === '/studio/api/videos') return reply(200, { videos: [] });
+    if (path === '/admin-app/api/videos') return reply(200, { videos: [] });
     return reply(404, { error: 'not_found' });
   };
   return { fetchImpl, writes, project: () => project, flow: createClipDealer({ fetchImpl }) };
@@ -108,7 +108,7 @@ test('går det inte att se om dealern sparades står försöket kvar tills det �
   // Läsningen direkt efter felet misslyckas en gång.
   let failNext = true;
   const flow = createClipDealer({ fetchImpl: async (url, init) => {
-    if (String(url) === '/studio/api/project' && !init?.method && failNext && s.writes.length) { failNext = false; return { ok: false, status: 503, json: async () => ({}) }; }
+    if (String(url) === '/admin-app/api/project' && !init?.method && failNext && s.writes.length) { failNext = false; return { ok: false, status: 503, json: async () => ({}) }; }
     return s.fetchImpl(url, init);
   } });
   await flow.open();

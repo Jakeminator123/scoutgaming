@@ -11,7 +11,7 @@ import {changeDealerVoice} from './dealers/dealer-voice.mjs';
 import {readDealerFilmedProfile,changeDealerFilmedProfile} from './dealers/dealer-filmed-profile.mjs';
 const fail=(code,status=403)=>{throw new StudioStorageError(code,status);};
 export function createStudioDealerApi({repository,mutationTransaction,videoRegistry,mediaDeletion,authorize,config,gamePolicy}={}){
- const prefix=config?.apiBase==='/api/admin'?'/api':'/studio/api';
+ const prefix=config?.apiBase==='/api/admin'?'/api':'/admin-app/api';
  return {async handle(request){try{
   request=normalizeNativeStudioRequest(request,config);assertNativeStudioRequest(request,config);
   const action=new URL(request.url).pathname;

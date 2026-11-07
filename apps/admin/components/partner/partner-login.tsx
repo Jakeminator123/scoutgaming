@@ -4,7 +4,7 @@ import { useState, type FormEvent } from 'react';
 import { partnerLoginReturnTo } from '../../lib/partner-login-return.mjs';
 import styles from '../studio-administration.module.css';
 
-type AuthBase = '/api/partner' | '/studio/api/partner';
+type AuthBase = '/api/partner' | '/admin-app/api/partner';
 
 function noticeFor(status: number) {
   if (status === 401 || status === 400) return 'Inloggningen kunde inte verifieras. Scoutgamings personal loggar in i Admin via länken nedan.';

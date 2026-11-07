@@ -91,7 +91,7 @@ async function fixture({nativeVersion,frozenAnchors=false,measuredBank=false,aut
   boDb:{async transaction(work){gates.transactions++;gates.active=true;try{if(gates.beforeMutation)await gates.beforeMutation();return await work();}finally{gates.active=false;}}}});
  const service=createResourceLifecycleApi({repository:nativeRepository,scope,now});
  const api=createStudioAdminApi({handlers:service.handlers,authorize:async()=>authorizedActor,allowedOrigins:[origin],publicHosts:[new URL(origin).host],mutationTransaction});
- const post=async(action,body,headers={})=>{const response=await api.handle(new Request(origin+'/studio/api/admin/'+action,{method:'POST',headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json',...headers},body:JSON.stringify(body)}));return {status:response.status,body:await response.json()};};
+ const post=async(action,body,headers={})=>{const response=await api.handle(new Request(origin+'/admin-app/api/admin/'+action,{method:'POST',headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json',...headers},body:JSON.stringify(body)}));return {status:response.status,body:await response.json()};};
  const body=async(archived=true)=>({id:target.id,archived,expectedRevision:(await repository.readDocument('project')).revision});
  const replacementBody=async(replacementId=kept.id)=>({id:target.id,replacementId,expectedRevision:(await repository.readDocument('project')).revision});
  return {pool,repository,target,kept,loop,lane,retained,cloud,stored,post,body,replacementBody,gates};

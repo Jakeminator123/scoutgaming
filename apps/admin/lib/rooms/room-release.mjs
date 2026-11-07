@@ -2,9 +2,9 @@
 // Datamodellen ändras inte: paketet fryses om och spelbordets spelinställningar
 // publiceras med de befintliga skrivarna, i EN SQL-transaktion.
 //
-// GET  /studio/api/admin/room-release?operatorId&roomId  förhandsvisning: live och
+// GET  /admin-app/api/admin/room-release?operatorId&roomId  förhandsvisning: live och
 //      kandidat per område, hinder och previewToken. Ingen provider-I/O.
-// POST /studio/api/admin/operator-package {action:'publish-room', ...}  publicering.
+// POST /admin-app/api/admin/operator-package {action:'publish-room', ...}  publicering.
 //      Förberedelse utanför låset (infångning, mediekontroll mot Blob), därefter
 //      bolagslås, N→N+1, CAS på alla revisioner och J08-skrivaren för spelbordet.
 //

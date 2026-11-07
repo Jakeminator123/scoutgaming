@@ -80,7 +80,7 @@ test('the read is a GET on path segments that both native request guards admit; 
   const config=nativeStudioAdminConfiguration(environment),scope={environment:'fixture',workspaceId:'croupier'},calls=[];
   const service={studio:{tableStandard:async(id,options)=>{calls.push([id,options]);return {standard:null};}}};
   const api=createDealerForgeApi({config,authorize:async()=>({user:'fixture',role:'admin',scope})},{service});
-  const base='https://public.example.invalid/studio/api/forge/jakob-3/studio/table-standard';
+  const base='https://public.example.invalid/admin-app/api/forge/jakob-3/studio/table-standard';
   for(const path of [base,base+'/jakob-3-standard',base+'/jakob-3-standard/'+T2_ID]){
     const request=new Request(path);
     assert.doesNotThrow(()=>assertNativeStudioRequest(request,config));assert.equal(normalizeNativeStudioRequest(request,config).url,path);

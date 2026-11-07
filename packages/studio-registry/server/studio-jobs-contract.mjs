@@ -133,7 +133,7 @@ export const STUDIO_JOB_KINDS = Object.freeze({
   snabb: Object.freeze({
     label: 'Snabbjobb',
     // Köas bara av snabbjobbets väg (apps/admin/lib/snabb-api.mjs), som bygger kedjan och taket själv;
-    // den allmänna POST /studio/api/jobs nekar typen.
+    // den allmänna POST /admin-app/api/jobs nekar typen.
     direct: false,
     maxAttempts: 1,
     leaseSeconds: 900,
@@ -159,7 +159,7 @@ export const STUDIO_JOB_KINDS = Object.freeze({
     },
   }),
   // Talkedjan: dealerns bakade talklipp (ElevenLabs-röst, MuseTalk-mun på dealerns tal-kropp) för en klar snabbkedja.
-  // Köas bara av snabbjobbets väg (POST /studio/api/jobs/snabb/<kedja>/tal) med `efter` = kedjans lyckade import, och
+  // Köas bara av snabbjobbets väg (POST /admin-app/api/jobs/snabb/<kedja>/tal) med `efter` = kedjans lyckade import, och
   // körs aldrig av Render-workern (den har ingen GPU och känner inte typen, så jobbet ligger köat): talköraren på en
   // dator med NVIDIA-GPU (services/studio-worker/tools/tal-korare.mjs) hämtar det ur samma kö. Betalt (ElevenLabs):
   // ett försök, aldrig automatisk omstart. Tagningarna laddas upp som alternativ med granskning pending; jobbet

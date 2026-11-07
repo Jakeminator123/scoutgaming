@@ -13,8 +13,8 @@ const require = createRequire(import.meta.url);
 const navigation = require('next/dist/client/components/redirect.js');
 const { addPathPrefix } = require('next/dist/shared/lib/router/utils/add-path-prefix.js');
 const { transformSync } = require('next/dist/build/swc');
-const studioReturns = ['/studio', '/studio/administration', '/studio/openclaw', '/studio/operator-chat',
-  '/studio/tree', '/studio/activity', '/studio/guide', '/studio/zones', '/studio/videos', '/studio/events', '/studio/probe'];
+const studioReturns = ['/admin-app', '/admin-app/administration', '/admin-app/openclaw', '/admin-app/operator-chat',
+  '/admin-app/tree', '/admin-app/activity', '/admin-app/guide', '/admin-app/zones', '/admin-app/videos', '/admin-app/events', '/admin-app/probe'];
 
 // These are the installed Next SSR error and path functions used by app-render,
 // rather than a replacement redirect implementation or a running devserver.
@@ -24,7 +24,7 @@ function locationFromNext(error, basePath) {
 }
 
 test('Next SSR emits one basePath while public login returnTo survives unchanged', () => {
-  for (const basePath of ['', '/studio']) {
+  for (const basePath of ['', '/admin-app']) {
     for (const returnTo of studioReturns) {
       let thrown;
       try { navigation.redirect(nextStudioLoginRedirect(returnTo, 'https://qa.example.invalid')); } catch (error) { thrown = error; }
@@ -33,18 +33,18 @@ test('Next SSR emits one basePath while public login returnTo survives unchanged
       assert.equal(url.pathname, '/admin/login');
       assert.equal(url.searchParams.get('returnTo'), returnTo);
       assert.equal(studioLoginDestination(returnTo, basePath + '/api/auth'),
-        basePath ? returnTo : returnTo.slice('/studio'.length) || '/');
+        basePath ? returnTo : returnTo.slice('/admin-app'.length) || '/');
     }
   }
 });
 
 test('malformed and foreign return targets cannot alter the SSR redirect destination', () => {
-  for (const value of [null, [], {}, '/studio/administration?token=private', '/studio/studio',
-    'https://attacker.invalid', '//attacker.invalid', '/studio\\login', '/studio/%2f..',
-    '/studio/control/lanes?tab=foreign', '/studio/control/lanes?token=private', '/studio/control/lanes?lane=x&lane=y',
-    '/studio/control/lanes?lane=https%3A%2F%2Fattacker.invalid', '/studio#secret', '/blackjack', '/studio\r\nLocation: https://attacker.invalid']) {
+  for (const value of [null, [], {}, '/admin-app/administration?token=private', '/admin-app/studio',
+    'https://attacker.invalid', '//attacker.invalid', '/admin-app\\login', '/admin-app/%2f..',
+    '/admin-app/control/lanes?tab=foreign', '/admin-app/control/lanes?token=private', '/admin-app/control/lanes?lane=x&lane=y',
+    '/admin-app/control/lanes?lane=https%3A%2F%2Fattacker.invalid', '/admin-app#secret', '/blackjack', '/admin-app\r\nLocation: https://attacker.invalid']) {
     const target = nextStudioLoginRedirect(value, 'https://qa.example.invalid');
-    const url = new URL(addPathPrefix(target, '/studio'), 'https://qa.example.invalid');
+    const url = new URL(addPathPrefix(target, '/admin-app'), 'https://qa.example.invalid');
     assert.equal(url.pathname, '/admin/login');
     assert.equal(url.search, '?returnTo=%2Fadmin');
   }
@@ -66,7 +66,7 @@ function nativeOverrides(status) {
     nativeStudioAdminConfiguration: () => ({ allowedOrigins: ['https://qa.example.invalid'] }),
     assertNativeStudioRequest: () => {},
     studioNativeRuntime: async () => ({
-      config: { authBase: '/studio/api/auth', apiBase: '/studio/api/admin', allowedOrigins: ['https://qa.example.invalid'] },
+      config: { authBase: '/admin-app/api/auth', apiBase: '/admin-app/api/admin', allowedOrigins: ['https://qa.example.invalid'] },
       authorize: async () => { throw Object.assign(new Error('fixture authorization'), { statusCode: status }); },
     }),
   };
@@ -82,8 +82,8 @@ test('actual Studio SSR guard reaches mounted login after 401 and preserves othe
       './studio-native-request.mjs': { normalizeNativeStudioPageRequest: request => request },
       './next-page-navigation.mjs': { nextStudioLoginRedirect },
     });
-    await assert.rejects(guard.authorizeUiPage(new Request('https://qa.example.invalid/studio')), error => {
-      if (status === 401) assert.equal(locationFromNext(error, '/studio'), 'https://qa.example.invalid/admin/login?returnTo=%2Fstudio');
+    await assert.rejects(guard.authorizeUiPage(new Request('https://qa.example.invalid/admin-app')), error => {
+      if (status === 401) assert.equal(locationFromNext(error, '/admin-app'), 'https://qa.example.invalid/admin/login?returnTo=%2Fadmin-app');
       else assert.equal(error.statusCode, status);
       return true;
     });
@@ -91,7 +91,7 @@ test('actual Studio SSR guard reaches mounted login after 401 and preserves othe
 });
 
 test('actual native page guard returns every current view after public, standalone and rewritten document entry', async () => {
-  for (const basePath of ['', '/studio']) {
+  for (const basePath of ['', '/admin-app']) {
     const config = { allowedOrigins: ['https://game.fixture.invalid', 'https://studio.fixture.invalid'],
       publicHosts: ['game.fixture.invalid', 'studio.fixture.invalid'],
       apiBase: basePath + '/api/admin', authBase: basePath + '/api/auth' };
@@ -107,8 +107,8 @@ test('actual native page guard returns every current view after public, standalo
       './studio-native-request.mjs': { normalizeNativeStudioPageRequest },
       './next-page-navigation.mjs': { nextStudioLoginRedirect },
     });
-    for (const returnTo of [...studioReturns, '/studio/control/lanes?tab=companies', '/studio/control/lanes?lane=evening']) {
-      const appPath = returnTo.slice('/studio'.length) || '/';
+    for (const returnTo of [...studioReturns, '/admin-app/control/lanes?tab=companies', '/admin-app/control/lanes?lane=evening']) {
+      const appPath = returnTo.slice('/admin-app'.length) || '/';
       for (const [host, extra] of [['game.fixture.invalid', {}], ['studio.fixture.invalid', {}],
         ['studio.fixture.invalid', {'x-forwarded-host': 'game.fixture.invalid'}]]) {
         const request = new Request('http://' + host + appPath,
@@ -116,7 +116,7 @@ test('actual native page guard returns every current view after public, standalo
         await assert.rejects(guard.authorizeUiPage(request), error => {
           const login = new URL(locationFromNext(error, basePath), config.allowedOrigins[0]);
           assert.equal(login.pathname, '/admin/login');
-          const expectedReturn = returnTo === '/studio/control/lanes?tab=companies' ? '/admin/companies' : returnTo === '/studio/control/lanes?lane=evening' ? '/admin/companies?tab=spelbord&composition=evening' : returnTo.startsWith('/studio/control/') ? returnTo.slice('/studio'.length) : returnTo;
+          const expectedReturn = returnTo === '/admin-app/control/lanes?tab=companies' ? '/admin/companies' : returnTo === '/admin-app/control/lanes?lane=evening' ? '/admin/companies?tab=spelbord&composition=evening' : returnTo.startsWith('/admin-app/control/') ? returnTo.slice('/admin-app'.length) : returnTo;
           assert.equal(login.searchParams.get('returnTo'), expectedReturn);
           assert.equal(login.searchParams.size, 1);
           return true;
@@ -134,7 +134,7 @@ test('actual native page guard returns every current view after public, standalo
 test('retired AI documents reach their resource across flags and mounts without redirecting writes', () => {
   const platform = require('../../../../packages/navigation/server/platform-routing.mjs');
   const headers = {host:'studio.fixture.invalid','x-forwarded-host':'game.fixture.invalid'};
-  for (const basePath of ['/studio']) for (const unified of [true]) for (const nativeStudio of [false,true]) {
+  for (const basePath of ['/admin-app']) for (const unified of [true]) for (const nativeStudio of [false,true]) {
     const config = {publicOrigin:'https://game.fixture.invalid',labUiOrigin:'https://game.fixture.invalid',backendOrigin:'https://engine.fixture.invalid',unifiedUi:unified,nativeStudio};
     const {proxy:middleware} = load('../../proxy.ts', {'../../packages/navigation/server/platform-routing.mjs':{...platform,platformConfiguration:()=>config}});
     for (const section of ['/openclaw','/operator-chat','/control/openclaw','/control/operator-chat','/control/ops']) for (const tab of ['', 'chat', 'models']) {
@@ -172,20 +172,20 @@ test('retired AI documents reach their resource across flags and mounts without 
 const authEntryConfig = authBase => ({
   allowedOrigins: ['https://game.fixture.invalid', 'https://studio.fixture.invalid'],
   publicHosts: ['game.fixture.invalid', 'studio.fixture.invalid'],
-  authBase, apiBase: authBase === '/api/auth' ? '/api/admin' : '/studio/api/admin',
+  authBase, apiBase: authBase === '/api/auth' ? '/api/admin' : '/admin-app/api/admin',
 });
 const entryRequest = (host, mode, extra = {}) => new Request('https://' + host + '/admin/' + mode,
   { headers: { host, 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document', ...extra } });
 
 test('standalone auth documents move to configured public Studio before rendering with exact returnTo and token', async () => {
   const { nextStudioAuthEntryRedirect } = await import('../../lib/next-page-navigation.mjs');
-  for (const authBase of ['/api/auth', '/studio/api/auth']) {
+  for (const authBase of ['/api/auth', '/admin-app/api/auth']) {
     const config = authEntryConfig(authBase);
-    for (const [returnTo, expected] of [['/studio/administration', '/studio/administration'], ['/admin/rooms/room-one?operator=north', '/admin/rooms/room-one?operator=north'],
+    for (const [returnTo, expected] of [['/admin-app/administration', '/admin-app/administration'], ['/admin/rooms/room-one?operator=north', '/admin/rooms/room-one?operator=north'],
       ['/admin/dealers/vera?flik=tal&verktyg=dialog', '/admin/dealers/vera?flik=tal&verktyg=dialog'], ['/admin/rooms?operator=north&table=room-one', '/admin/rooms/room-one?operator=north']]) {
       const destination = nextStudioAuthEntryRedirect(entryRequest('studio.fixture.invalid', 'login'), config, { returnTo });
       let thrown; try { navigation.redirect(destination); } catch (error) { thrown = error; }
-      const actual = new URL(locationFromNext(thrown, authBase === '/api/auth' ? '' : '/studio'));
+      const actual = new URL(locationFromNext(thrown, authBase === '/api/auth' ? '' : '/admin-app'));
       assert.equal(actual.origin, config.allowedOrigins[0]);
       assert.equal(actual.pathname, '/admin/login');
       assert.equal(actual.searchParams.get('returnTo'), expected);
@@ -195,15 +195,15 @@ test('standalone auth documents move to configured public Studio before renderin
     const destination = nextStudioAuthEntryRedirect(entryRequest('studio.fixture.invalid', 'set-password'), config, { mode: 'set-password', token });
     assert.equal(destination, config.allowedOrigins[0] + '/admin/set-password?t=' + token);
     assert.equal(nextStudioAuthEntryRedirect(entryRequest('game.fixture.invalid', 'set-password'), config, { mode: 'set-password', token }), null);
-    assert.equal(nextStudioAuthEntryRedirect(entryRequest('studio.fixture.invalid', 'login', { 'x-forwarded-host': 'game.fixture.invalid', 'x-forwarded-proto': 'https' }), config, { returnTo: '/studio' }), null);
+    assert.equal(nextStudioAuthEntryRedirect(entryRequest('studio.fixture.invalid', 'login', { 'x-forwarded-host': 'game.fixture.invalid', 'x-forwarded-proto': 'https' }), config, { returnTo: '/admin-app' }), null);
     assert.equal(nextStudioAuthEntryRedirect(entryRequest('studio.fixture.invalid', 'set-password', { 'x-forwarded-host': 'game.fixture.invalid', 'x-forwarded-proto': 'https' }), config, { mode: 'set-password', token }), null);
   }
 });
 
 test('auth-entry redirects reject spoofed origins and retain only validated returnTo or scalar bearer', async () => {
   const { nextStudioAuthEntryRedirect } = await import('../../lib/next-page-navigation.mjs');
-  const config = authEntryConfig('/studio/api/auth'), request = entryRequest('studio.fixture.invalid', 'login');
-  for (const returnTo of ['https://attacker.invalid', '//attacker.invalid', '/studio?draft=private', '/api/bo/game-login?state=' + 'a'.repeat(63), '/api/bo/lab-login?state=' + 'a'.repeat(64), ['x']]) {
+  const config = authEntryConfig('/admin-app/api/auth'), request = entryRequest('studio.fixture.invalid', 'login');
+  for (const returnTo of ['https://attacker.invalid', '//attacker.invalid', '/admin-app?draft=private', '/api/bo/game-login?state=' + 'a'.repeat(63), '/api/bo/lab-login?state=' + 'a'.repeat(64), ['x']]) {
     const url = new URL(nextStudioAuthEntryRedirect(request, config, { returnTo }));
     assert.equal(url.searchParams.get('returnTo'), '/admin');
     assert.equal(url.origin, config.allowedOrigins[0]);
@@ -218,7 +218,7 @@ test('auth-entry redirects reject spoofed origins and retain only validated retu
 
 test('actual login and password SSR routes redirect standalone before any auth form and preserve public rewrite rendering', async () => {
   const { nextStudioAuthEntryRedirect } = await import('../../lib/next-page-navigation.mjs');
-  for (const authBase of ['/api/auth', '/studio/api/auth']) for (const mode of ['login', 'set-password']) {
+  for (const authBase of ['/api/auth', '/admin-app/api/auth']) for (const mode of ['login', 'set-password']) {
     const config = authEntryConfig(authBase), token = 'b'.repeat(43), returnTo = '/admin/rooms/room-one?operator=north';
     for (const [host, extra, moved] of [
       ['studio.fixture.invalid', {}, true], ['game.fixture.invalid', {}, false],
@@ -235,7 +235,7 @@ test('actual login and password SSR routes redirect standalone before any auth f
       const options = { searchParams: Promise.resolve({token: 'ignored', t: token, returnTo, gameOrigin: 'https://attacker.invalid'}) };
       if (moved) {
         await assert.rejects(page.default(options), error => {
-          const destination = new URL(locationFromNext(error, authBase === '/api/auth' ? '' : '/studio'));
+          const destination = new URL(locationFromNext(error, authBase === '/api/auth' ? '' : '/admin-app'));
           assert.equal(destination.origin, config.allowedOrigins[0]); assert.equal(destination.pathname, '/admin/' + mode);
           assert.equal(destination.searchParams.get(mode === 'login' ? 'returnTo' : 't'), mode === 'login' ? returnTo : token);
           assert.equal(destination.searchParams.size, 1); return true;
@@ -251,7 +251,7 @@ test('actual login and password SSR routes redirect standalone before any auth f
 });
 
 test('legacy auth bookmarks use the central validator and reject writes or duplicate credentials', () => {
-  for (const basePath of ['', '/studio']) for (const entry of ['/login','/studio/login','/control/login','/studio/control/login']) {
+  for (const basePath of ['', '/admin-app']) for (const entry of ['/login','/admin-app/login','/control/login','/admin-app/control/login']) {
     const request = (query, options={}) => new Request('https://game.fixture.invalid'+entry+query,options);
     const target='/admin/rooms/room-one?operator=north';
     assert.equal(legacyStudioDocumentHref(request('?returnTo='+encodeURIComponent(target)),{basePath}),'/admin/login?returnTo='+encodeURIComponent(target));
@@ -271,7 +271,7 @@ test('legacy auth bookmarks use the central validator and reject writes or dupli
 test('Activity bookmarks retain only unambiguous observation identities across native and mounted middleware',()=>{
   const platform=require('../../../../packages/navigation/server/platform-routing.mjs');
   const headers={host:'studio.fixture.invalid','x-forwarded-host':'game.fixture.invalid'};
-  for(const basePath of ['/studio'])for(const unified of [true])for(const nativeStudio of [false,true]){
+  for(const basePath of ['/admin-app'])for(const unified of [true])for(const nativeStudio of [false,true]){
     const config={publicOrigin:'https://game.fixture.invalid',labUiOrigin:'https://game.fixture.invalid',backendOrigin:'https://engine.fixture.invalid',unifiedUi:unified,nativeStudio};
     const {proxy:middleware}=load('../../proxy.ts',{'../../packages/navigation/server/platform-routing.mjs':{...platform,platformConfiguration:()=>config}});
     for(const section of ['/activity','/control/activity'])for(const duplicate of [false,true]){
@@ -308,7 +308,7 @@ test('old activity URLs retain only observation context and canonicalize the com
 
 
 test('Editor and Administration bookmarks reach Admin and retain allowlisted context through an expired session', async () => {
-  for (const basePath of ['', '/studio']) {
+  for (const basePath of ['', '/admin-app']) {
     const config = {allowedOrigins:['https://game.fixture.invalid','https://studio.fixture.invalid'],publicHosts:['game.fixture.invalid','studio.fixture.invalid'],apiBase:basePath+'/api/admin',authBase:basePath+'/api/auth'};
     const guard = load('../../lib/ui-server.ts', {
       'next/navigation': navigation,
@@ -390,7 +390,7 @@ test('actual Admin middleware preserves document access with Node transport befo
     }
     return transported;
   };
-  for (const position of ['before','after']) for (const path of ['/admin/lobby','/studio/admin/lobby','/admin','/admin/dealers','/studio/admin','/studio/admin/dealers','/admin/rooms?operator=north&room=room-1&composition=portrait&game=roulette','/studio/admin/companies?operator=north','/admin/compositions?dealer=dragan&composition=portrait&operator=north&table=room-1&game=roulette','/studio/admin/rehearsal?dealer=astrid&composition=portrait&operator=north&table=room-1&game=roulette','/admin/events?dealer=dragan','/studio/admin/events?dealer=astrid&event=idle.ready&tab=triggers&variant=take-1&operator=north&table=room-1&composition=portrait','/admin/guide?dealer=dragan','/studio/admin/videos?dealer=dragan&event=idle.ready&variant=take-2&composition=portrait','/admin/probe?dealer=dragan&event=idle.ready','/studio/admin/probe?dealer=astrid&operator=north&table=room-1&composition=portrait','/admin/replies?dealer=dragan&category=greeting','/studio/admin/replies?dealer=astrid&operator=north&table=room-1&composition=portrait','/admin/ai/models?operator=north&dealer=dragan','/studio/admin/ai/models','/admin/clips?dealer=dragan','/studio/admin/clips','/admin/clips?dealer=dragan&view=clips&event=idle.ready&category=speech&game=roulette','/studio/admin/clips?dealer=astrid&composition=portrait&operator=north&table=room-1','/admin/dealer-agent?dealer=dragan&event=idle.ready','/studio/admin/dealer-agent?dealer=astrid&composition=portrait&operator=north&table=room-1'].map(adminDocumentHref)) {
+  for (const position of ['before','after']) for (const path of ['/admin/lobby','/admin-app/admin/lobby','/admin','/admin/dealers','/admin-app/admin','/admin-app/admin/dealers','/admin/rooms?operator=north&room=room-1&composition=portrait&game=roulette','/admin-app/admin/companies?operator=north','/admin/compositions?dealer=dragan&composition=portrait&operator=north&table=room-1&game=roulette','/admin-app/admin/rehearsal?dealer=astrid&composition=portrait&operator=north&table=room-1&game=roulette','/admin/events?dealer=dragan','/admin-app/admin/events?dealer=astrid&event=idle.ready&tab=triggers&variant=take-1&operator=north&table=room-1&composition=portrait','/admin/guide?dealer=dragan','/admin-app/admin/videos?dealer=dragan&event=idle.ready&variant=take-2&composition=portrait','/admin/probe?dealer=dragan&event=idle.ready','/admin-app/admin/probe?dealer=astrid&operator=north&table=room-1&composition=portrait','/admin/replies?dealer=dragan&category=greeting','/admin-app/admin/replies?dealer=astrid&operator=north&table=room-1&composition=portrait','/admin/ai/models?operator=north&dealer=dragan','/admin-app/admin/ai/models','/admin/clips?dealer=dragan','/admin-app/admin/clips','/admin/clips?dealer=dragan&view=clips&event=idle.ready&category=speech&game=roulette','/admin-app/admin/clips?dealer=astrid&composition=portrait&operator=north&table=room-1','/admin/dealer-agent?dealer=dragan&event=idle.ready','/admin-app/admin/dealer-agent?dealer=astrid&composition=portrait&operator=north&table=room-1'].map(adminDocumentHref)) {
     let incoming = new Headers({host:new URL(publicOrigin).host,cookie:f.auth.admin,
       'sec-fetch-site':'cross-site','sec-fetch-mode':'navigate','sec-fetch-dest':'document'});
     if(position==='before') incoming = await throughTransport(incoming);
@@ -404,7 +404,7 @@ test('actual Admin middleware preserves document access with Node transport befo
     assert.equal(headers.has('origin'),false);
     if(position==='after') headers = await throughTransport(headers);
     const destination = routed.headers.get('x-middleware-rewrite') ?? publicOrigin+path;
-    const segments = new URL(destination).pathname.replace(/^\/(?:studio\/)?admin\/?/,'').split('/').filter(Boolean);
+    const segments = new URL(destination).pathname.replace(/^\/(?:admin-app\/)?admin\/?/,'').split('/').filter(Boolean);
     const response = await admin.GET(new Request(destination,{headers}),{params:Promise.resolve({path:segments})});
     if(segments[0]==='lobby'){
       assert.equal(response.status,200,position+' middleware: '+path+' must authorize the unchanged synthetic admin cookie after the proxy hop');
@@ -417,7 +417,7 @@ test('actual Admin middleware preserves document access with Node transport befo
     const login = await admin.GET(new Request(destination,{headers:anonymous}),{params:Promise.resolve({path:segments})});
     assert.equal(login.status,307,'document normalization never grants a session');
     assert.ok(login.headers.get('location').startsWith(publicOrigin+'/admin/login?returnTo='));
-    assert.equal(new URL(login.headers.get('location'),publicOrigin).searchParams.get('returnTo'),path.replace(/^\/studio(?=\/admin)/,''));
+    assert.equal(new URL(login.headers.get('location'),publicOrigin).searchParams.get('returnTo'),path.replace(/^\/admin-app(?=\/admin)/,''));
   }
 });
 
@@ -425,7 +425,7 @@ test('retired Control URLs use the central Admin destination with room and mater
   // One company in a company-list bookmark is that company's nav in one redirect; its identity sits in the path.
   for(const [section,destination,filter] of [['library','material','bakgrund'],['lanes','companies/north',null],['preview','scenes',null],['zones','scenes',null]]){
     const query='dealer=dragan&operator=north&room=one&room=two&game=roulette&lane=portrait&role=background&token=private&tab='+(section==='lanes'?'companies':'backgrounds');
-    for(const basePath of ['','/studio']) {
+    for(const basePath of ['','/admin-app']) {
       const target=legacyStudioDocumentHref(new Request('https://game.fixture.invalid'+basePath+'/control/'+section+'?'+query),{basePath});
       const url=new URL(target,'https://game.fixture.invalid');
       assert.equal(url.pathname,'/admin/'+destination);assert.equal(url.searchParams.get('filter'),filter);assert.equal(url.searchParams.has('tab'),false,'Miljöer and Material have no tabs');
@@ -446,19 +446,19 @@ test('a Control company bookmark resolves directly to the company nav',()=>{
 test('actual middleware centralizes exact legacy documents without changing native routing or write requests',()=>{
   const platform=require('../../../../packages/navigation/server/platform-routing.mjs');
   const headers={host:'studio.fixture.invalid','x-forwarded-host':'game.fixture.invalid'};
-  for(const basePath of ['','/studio']) for(const unified of [true]) {
+  for(const basePath of ['','/admin-app']) for(const unified of [true]) {
     const config={publicOrigin:'https://game.fixture.invalid',labUiOrigin:'https://game.fixture.invalid',backendOrigin:'https://engine.fixture.invalid',unifiedUi:unified,nativeStudio:unified};
     const {proxy:middleware}=load('../../proxy.ts',{
       '../../packages/navigation/server/platform-routing.mjs':{...platform,platformConfiguration:()=>config},
     });
     const request=(path,options={})=>new Request('https://game.fixture.invalid'+basePath+path,{headers,...options});
-    if(unified && basePath==='/studio') {
+    if(unified && basePath==='/admin-app') {
       const response=middleware(request('/videos',{headers:{host:'studio.fixture.invalid','x-forwarded-host':'other.fixture.invalid','x-forwarded-proto':'http'}}));
       assert.equal(response.headers.get('location'),'https://game.fixture.invalid/admin/dealers','a clip bookmark without a dealer opens the dealer list');
     }
     // Unified routing historically only admits these old Studio documents under /studio.
     // A dealer nav carries the dealer in its path; the token never follows.
-    if(!unified || basePath==='/studio') for(const [path,target] of [
+    if(!unified || basePath==='/admin-app') for(const [path,target] of [
       ['activity','/admin/companies?tab=spelbord&dealer=dragan'],['administration','/admin/system?flik=drift&dealer=dragan'],['events','/admin/dealers/dragan?flik=klipp'],
       ['guide','/admin/guide?dealer=dragan'],['lissabon','/control'],['openclaw','/admin/system?flik=agenter&dealer=dragan'],
       ['operator-chat','/admin/dealers/dragan?flik=tal&verktyg=dialog'],['probe','/admin/dealers/dragan?flik=tal'],
@@ -494,7 +494,7 @@ test('retired publication and tool documents redirect with context in every nati
   const targets=[['rooms',...table],['companies','/admin/companies/north','operator'],['lanes',...table],['guide','/admin/guide',null],['videos',...dealerClips],['probe',...dealerSpeech],['replies',...dealerSpeech],
     ['events',...dealerClips],['tree',...dealerClips],['compositions',...scene],['rehearsal',...table],['preview',...scene],['zones',...scene],['clips',...dealerClips]];
   const context={operator:'north',room:'room-1',table:'room-1',dealer:'dragan',game:'roulette',composition:'portrait',event:'idle.ready',variant:'take-2',situation:'dealer-hole',category:'greeting'};
-  for(const basePath of ['','/studio']) for(const unified of [true]) for(const nativeStudio of [false,true]){
+  for(const basePath of ['','/admin-app']) for(const unified of [true]) for(const nativeStudio of [false,true]){
     const config={publicOrigin:'https://game.fixture.invalid',labUiOrigin:'https://game.fixture.invalid',backendOrigin:'https://engine.fixture.invalid',unifiedUi:unified,nativeStudio};
     const {proxy:middleware}=load('../../proxy.ts',{'../../packages/navigation/server/platform-routing.mjs':{...platform,platformConfiguration:()=>config}});
     for(const [section,target,owner] of targets){
@@ -522,7 +522,7 @@ test('historical tool documents reach Admin with context before unified frontend
   const headers={host:'studio.fixture.invalid','x-forwarded-host':'game.fixture.invalid'};
   // Two rooms beside one table are ambiguous, so the rehearsal lands on the company table list.
   const clips=['/admin/dealers/saga?flik=klipp',true],scene=['/admin/scenes',false];
-  for(const basePath of ['/studio'])for(const unified of [true])for(const nativeStudio of [false,true]){
+  for(const basePath of ['/admin-app'])for(const unified of [true])for(const nativeStudio of [false,true]){
     const config={publicOrigin:'https://game.fixture.invalid',labUiOrigin:'https://game.fixture.invalid',backendOrigin:'https://engine.fixture.invalid',unifiedUi:unified,nativeStudio};
     const {proxy:middleware}=load('../../proxy.ts',{'../../packages/navigation/server/platform-routing.mjs':{...platform,platformConfiguration:()=>config}});
     for(const [section,target,dealerNav] of [['events',...clips],['tree',...clips],['compositions',...scene],['rehearsal','/admin/companies?tab=spelbord',false],['preview',...scene],['zones',...scene],['clips',...clips]])for(const selected of [false,true]){
@@ -555,7 +555,7 @@ test('retired Administration entries preserve context across mounts and flags wi
   const headers={host:'studio.fixture.invalid','x-forwarded-host':'game.fixture.invalid'};
   const targets={operations:'/admin/system?flik=drift',accounts:'/admin/accounts?flik=personal',partners:'/admin/system?flik=integration',finance:'/admin/accounts?flik=spelare',
     tables:'/admin/companies?tab=spelbord','media-review':'/admin/dealers/elin?flik=tal'};
-  for(const basePath of ['', '/studio'])for(const unified of [true])for(const nativeStudio of [false,true]){
+  for(const basePath of ['', '/admin-app'])for(const unified of [true])for(const nativeStudio of [false,true]){
     const config={publicOrigin:'https://game.fixture.invalid',labUiOrigin:'https://studio.fixture.invalid',backendOrigin:'https://engine.fixture.invalid',unifiedUi:unified,nativeStudio};
     const {proxy:middleware}=load('../../proxy.ts',{'../../packages/navigation/server/platform-routing.mjs':{...platform,platformConfiguration:()=>config}});
     for(const entry of ['/administration','/control/administration'])for(const [tab,target]of Object.entries(targets)){

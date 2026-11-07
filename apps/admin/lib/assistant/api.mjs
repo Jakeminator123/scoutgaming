@@ -57,8 +57,8 @@ export function createAssistantApi({config,runtime=studioNativeRuntime,configura
     let request=original,release;
     try{
       request=normalizeNativeStudioRequest(request,config);assertNativeStudioRequest(request,config);
-      const url=new URL(request.url),base=config.apiBase==='/api/admin'?'/api/assistant':'/studio/api/assistant';
-      if(![base,config.apiBase==='/studio/api/admin'?'/api/assistant':base].includes(url.pathname))fail('assistant_route_unknown',404);
+      const url=new URL(request.url),base=config.apiBase==='/api/admin'?'/api/assistant':'/admin-app/api/assistant';
+      if(![base,config.apiBase==='/admin-app/api/admin'?'/api/assistant':base].includes(url.pathname))fail('assistant_route_unknown',404);
       if(!['GET','POST'].includes(request.method))return json({error:'assistant_method_invalid'},405);
       if(request.method==='GET'){
         let access='none', identity='public';

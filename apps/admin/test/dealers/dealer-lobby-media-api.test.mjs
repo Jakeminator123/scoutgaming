@@ -12,8 +12,8 @@ import {LobbyMediaEngineError} from '../../lib/dealers/lobby-media-engine.mjs';
 import {layerAssetPath} from '../../../../packages/presentation/contracts/layer-asset-contract.mjs';
 
 const origin='https://studio.example.invalid',scope={environment:'lobby-media-test',workspaceId:'isolated'};
-const config={scope,apiBase:'/studio/api/admin',authBase:'/studio/api/auth',allowedOrigins:['https://public.example.invalid',origin],publicHosts:['public.example.invalid','studio.example.invalid']};
-const url=origin+'/studio/api/dealers/lobby-media',sourceId='80000000-0000-4000-8000-000000000001',sourceSha='a'.repeat(64);
+const config={scope,apiBase:'/admin-app/api/admin',authBase:'/admin-app/api/auth',allowedOrigins:['https://public.example.invalid',origin],publicHosts:['public.example.invalid','studio.example.invalid']};
+const url=origin+'/admin-app/api/dealers/lobby-media',sourceId='80000000-0000-4000-8000-000000000001',sourceSha='a'.repeat(64);
 const env={BLOB_READ_WRITE_TOKEN:'vercel_blob_rw_fixture_not_real'};
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 const stillBytes=Buffer.concat([Buffer.from([0xff,0xd8,0xff,0xe0]),Buffer.alloc(40,1)]),loopBytes=Buffer.concat([Buffer.from([0,0,0,0x18]),Buffer.from('ftypisom'),Buffer.alloc(40,2)]);
@@ -157,7 +157,7 @@ test('request validation, labels and the project rewrite are exact',()=>{
 
 // Automatic lobbymedia (POST …/lobby-media/auto and runAfterSave): the server asks the engine itself and binds
 // through the same path as the manual route, only while the dealer has none.
-const autoUrl=origin+'/studio/api/dealers/lobby-media/auto';
+const autoUrl=origin+'/admin-app/api/dealers/lobby-media/auto';
 const autoPost=(f,value,headers={})=>f.post(value,headers,'POST',autoUrl);
 const portrait=(n,contentType='image/jpeg')=>{const draft={schemaVersion:1,id:`80000000-0000-4000-8000-0000000000${n}`,role:'portrait',label:`Kevin V3 · lobbybild v${n}`,sha256:String(n%10).repeat(64),size:64,contentType,width:720,height:720};return {...draft,pathname:layerAssetPath(draft)};};
 

@@ -81,7 +81,7 @@ export function PartnerRoomWorkspace({ snapshot, copy, language = 'sv', apiBase,
       ? <button type="button" key={room.id} className="room-card" onClick={() => setRoomId(room.id)} aria-label={t(`Öppna ${room.name}`, `Open ${room.name}`)}>{body}</button>
       : <div key={room.id} className="room-card paused" title={t('Pausade spelbord öppnas av Scoutgaming. Begär under Hjälp och kontakt.', 'Paused tables are opened by Scoutgaming. Request it under Help and contact.')}>{body}</div>;
   };
-  const journal = canJournal && /^(?:\/studio)?\/api\/partner$/.test(brandingApiBase(apiBase))
+  const journal = canJournal && /^(?:\/admin-app)?\/api\/partner$/.test(brandingApiBase(apiBase))
     ? <PartnerJournal base={brandingApiBase(apiBase)} operatorSlug={snapshot.operator.slug} operatorId={snapshot.operator.id} language={language} kind="publications" /> : null;
   const title = selectedRoom ? selectedRoom.name : t('Bolagets standard', 'Company default');
   const header = { title, crumbs: <Crumbs items={[{ label: copy.rooms, href: listHref }, { label: title }]} />,

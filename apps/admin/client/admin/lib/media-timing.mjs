@@ -1,6 +1,6 @@
-// Mät speltid: Admins väg till POST /studio/api/videos/measure-timing. Servern läser filen,
+// Mät speltid: Admins väg till POST /admin-app/api/videos/measure-timing. Servern läser filen,
 // mäter tidslinjen och sparar kvittot; klienten skickar bara identitet och revision.
-const MEASURE_URL = '/studio/api/videos/measure-timing';
+const MEASURE_URL = '/admin-app/api/videos/measure-timing';
 const SHA256 = /^[a-f0-9]{64}$/;
 
 /** Ett klipp som servern kan mäta: eget uppladdat MP4-klipp med revision, inte arkiverat eller raderat. */

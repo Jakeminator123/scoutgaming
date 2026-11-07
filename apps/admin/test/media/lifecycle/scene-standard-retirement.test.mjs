@@ -130,7 +130,7 @@ test('valid legacy non-native material is refused before confirmation and rechec
  const checked=await f.request('resource-delete-check',body);assert.equal(checked.status,409);assert.equal(checked.body.code,code);
  assert.equal(checked.body.allowed,undefined,'no actionable confirmation is returned');
  const attempted=await apply(f,preview.body);assert.equal(attempted.status,409);assert.equal(attempted.body.code,code);
- const direct=createPermanentDeletionApi({repository:f.raw,scope:f.scope}).handlers.get('POST /studio/api/admin/resource-delete');
+ const direct=createPermanentDeletionApi({repository:f.raw,scope:f.scope}).handlers.get('POST /admin-app/api/admin/resource-delete');
  await assert.rejects(direct({actor:{user:'fixture',role:'admin'},scope:f.scope,
   body:{...body,token:preview.body.token,confirmName:preview.body.name}}),error=>error.code===code&&error.statusCode===409);
  assert.deepEqual(await f.snapshot(),before,'check and both apply paths preserve documents, packages, config heads and pins');

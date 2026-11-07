@@ -217,8 +217,8 @@ test('runtime capability v7 is required before cascade trash document SQL mutati
 });
 
 test('public rewrite and Next stripped basePath reach the same dealer lifecycle route',async()=>{
- for(const path of ['/api/dealers/archive','/studio/api/dealers/archive']){
-  const f=await fixture();const context={...f.context,config:{...config,apiBase:'/studio/api/admin',authBase:'/studio/api/auth'}};
+ for(const path of ['/api/dealers/archive','/admin-app/api/dealers/archive']){
+  const f=await fixture();const context={...f.context,config:{...config,apiBase:'/admin-app/api/admin',authBase:'/admin-app/api/auth'}};
   const response=await createStudioDealerApi(context).handle(req(path,f.archiveBody));
   assert.equal(response.status,200);
  }

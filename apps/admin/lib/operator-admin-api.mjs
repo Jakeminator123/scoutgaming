@@ -104,7 +104,7 @@ export function createOperatorAdminApi({
     return operator;
   }
 
-  handlers.set('POST /studio/api/admin/operator-create', async context => {
+  handlers.set('POST /admin-app/api/admin/operator-create', async context => {
     keysOf(context.body, ['slug', 'name']);
     const slug = operatorSlug(context.body.slug);
     const name = operatorName(context.body.name);
@@ -131,7 +131,7 @@ export function createOperatorAdminApi({
     return { ok: true, operator, missingRoles };
   });
 
-  handlers.set('POST /studio/api/admin/operator-role', async context => {
+  handlers.set('POST /admin-app/api/admin/operator-role', async context => {
     keysOf(context.body, ['operatorId', 'roleId', 'permissions']);
     const standard = standardRole(context.body.roleId);
     if (!standard) fail(422);
@@ -193,7 +193,7 @@ export function createOperatorAdminApi({
     return { ok: true, invited: true, operator: await operatorEntry(operators, operator.id) };
   }
 
-  handlers.set('POST /studio/api/admin/operator-membership', async context => {
+  handlers.set('POST /admin-app/api/admin/operator-membership', async context => {
     const body = context.body;
     if (body && typeof body === 'object' && Object.hasOwn(body, 'email')) {
       return inviteByEmail(context);

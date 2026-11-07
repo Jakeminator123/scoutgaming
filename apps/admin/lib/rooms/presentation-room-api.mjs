@@ -332,8 +332,8 @@ export function createPresentationRoomApi({ repository, scope, runtimeCapabiliti
   }
   // Counts against the limit that applies: 30 720 until something does not fit (presentation-runtime-readiness.mjs).
   const prepare = context => prepareWithinPackageLimit(repository, () => prepareUnbounded(context));
-  preparations.set('POST /studio/api/admin/presentation-room', prepare);
-  handlers.set('GET /studio/api/admin/presentation-room', context => prepareWithinPackageLimit(repository, () => readRoom(context)));
+  preparations.set('POST /admin-app/api/admin/presentation-room', prepare);
+  handlers.set('GET /admin-app/api/admin/presentation-room', context => prepareWithinPackageLimit(repository, () => readRoom(context)));
   async function readRoom(context) {
     assertScope(context);
     const url = new URL(context.request.url);
@@ -386,7 +386,7 @@ export function createPresentationRoomApi({ repository, scope, runtimeCapabiliti
         && resolvePackageRoom({ administration:saved.administration, package:saved.pack, operatorId:saved.operator.id, roomId:room.id }))
         .map(room => ({ id:room.id, name:room.name, playUrl:roomPlayPath(room,saved.operator.slug) })) };
   }
-  handlers.set('POST /studio/api/admin/presentation-room', async context => {
+  handlers.set('POST /admin-app/api/admin/presentation-room', async context => {
     const body = intent(context.body), roomId = roomIdentity(scope, body); assertScope(context);
     const prepared = context.prepared === undefined ? await prepare(context) : context.prepared;
     if (!preparedValues.has(prepared) || prepared.body !== canonicalStudioJson(body)) fail(422);

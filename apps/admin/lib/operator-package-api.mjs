@@ -153,7 +153,7 @@ export function createOperatorPackageApi({ pool, scope, project, gameLanes, repo
   // En publicering per spelbord (steg D). Egen förberedelse och transaktion; övriga actions oförändrade.
   const release = createRoomRelease({pool, scope, repository, videoRegistry, now, materials, store,
     ...(resolveRoomMaterial ? {resolveMaterial:resolveRoomMaterial} : {})});
-  handlers.set('GET /studio/api/admin/room-release', release.read);
+  handlers.set('GET /admin-app/api/admin/room-release', release.read);
   async function prepareIdleRefresh(context){
     const body=idleRefreshIntent(context.body);
     if(!repository?.readPresentationSnapshot||!repository.transaction||!repository.withTransactionClient
@@ -279,7 +279,7 @@ export function createOperatorPackageApi({ pool, scope, project, gameLanes, repo
   }
   // Counts against the limit that applies: 30 720 until something does not fit (presentation-runtime-readiness.mjs).
   const prepare = context => prepareWithinPackageLimit(repository, () => prepareUnbounded(context));
-  preparations.set('POST /studio/api/admin/operator-package', prepare);
+  preparations.set('POST /admin-app/api/admin/operator-package', prepare);
   function result(published, presentation) {
     return {ok:true, operatorId:published.operatorId, packageRevision:published.revision, package_revision:published.revision,
       lanes:[...published.lanes], games:[...published.games], tables:[...published.tables], presentation};
@@ -290,7 +290,7 @@ export function createOperatorPackageApi({ pool, scope, project, gameLanes, repo
       throw new StudioStorageError(PRESENTATION_RUNTIME_UPDATE_REQUIRED,503);
     return {allowExtended};
   }
-  handlers.set('POST /studio/api/admin/operator-package', async context => {
+  handlers.set('POST /admin-app/api/admin/operator-package', async context => {
     if(context.body?.action===ASSIGNMENT_ACTION){
       const body=assignmentIntent(context),prepared=context.prepared===undefined?await prepare(context):context.prepared;
       if(!preparedValues.has(prepared)||prepared.action!==body.action||prepared.intent!==canonicalStudioJson(body))fail(422);

@@ -32,7 +32,7 @@ export function createStudioAdminData({ db, boDb, repository, scope, gamePolicy,
       || !text(context.actor?.user, 254) || !isStudioRole(context.actor.role)) fail(403);
     return context.actor.user;
   }
-  const register = (method, action, run) => handlers.set(`${method} /studio/api/admin/${action}`, async context => {
+  const register = (method, action, run) => handlers.set(`${method} /admin-app/api/admin/${action}`, async context => {
     trusted(context); if (!meetsStudioAdminActionRole(context.actor.role, action)) fail(403); return run(context);
   });
   async function config() {
@@ -124,7 +124,7 @@ export function createStudioAdminData({ db, boDb, repository, scope, gamePolicy,
   // outcome-log rows instead (isTransactionsReadQuery); any other query never reaches here.
   register('GET', 'transactions', async context => {
     const url = context.request ? new URL(context.request.url) : null;
-    if (url?.search && !isTransactionsReadQuery('GET', new URL(`/studio/api/admin/transactions${url.search}`, url))) fail();
+    if (url?.search && !isTransactionsReadQuery('GET', new URL(`/admin-app/api/admin/transactions${url.search}`, url))) fail();
     const outcomeLog = url?.searchParams.get('filter') === 'utfallslogg';
     return { tx: await db.prepare(`SELECT player_id,type,amount,currency,meta,at FROM transactions WHERE type ${outcomeLog ? 'IN' : 'NOT IN'} ${OUTCOME_LOG_SQL} ORDER BY id DESC LIMIT 100`).all(),
       ...(outcomeLog ? { filter: 'utfallslogg' } : {}) };

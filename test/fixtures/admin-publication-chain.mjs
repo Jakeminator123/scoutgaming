@@ -132,7 +132,7 @@ export async function createPublicationChain(origin = fixtureOrigin, {roomAppear
     // Keep the native adapter's exact two-origin contract. The page loader
     // normalizes loopback document URLs to HTTPS without opening a TLS listener.
     allowedOrigins: [origin, origin.startsWith('http:') ? origin.replace(/^http:/, 'https:') : 'https://studio-publication-chain.example.invalid'],
-    publicHosts: [new URL(origin).host, 'studio-publication-chain.example.invalid'], apiBase: '/studio/api/admin', authBase: '/studio/api/auth',
+    publicHosts: [new URL(origin).host, 'studio-publication-chain.example.invalid'], apiBase: '/admin-app/api/admin', authBase: '/admin-app/api/auth',
     readAdministration: async () => (await repository.readDocument('administration')).value,
     readProject: async () => ({project: (await repository.readDocument('project')).value}),
     gameDb: {prepare: () => ({all: async () => [], get: async () => undefined})}};
@@ -155,14 +155,14 @@ export async function createPublicationChain(origin = fixtureOrigin, {roomAppear
   async function handle(request) {
     const url = new URL(request.url);
     if (url.origin !== origin) throw Error('C6 request outside fixture origin');
-    if (url.pathname === '/studio/api/admin/presentation-room') {
+    if (url.pathname === '/admin-app/api/admin/presentation-room') {
       const body = request.method === 'POST' ? await request.clone().json() : null;
       const response = await api.handle(request);
       if (body) publications.push({body, status: response.status, origin: request.headers.get('origin'),
         site: request.headers.get('sec-fetch-site'), result: await response.clone().json()});
       return response;
     }
-    if (['/studio/api/partner/snapshot', '/studio/api/partner/branding'].includes(url.pathname)) {
+    if (['/admin-app/api/partner/snapshot', '/admin-app/api/partner/branding'].includes(url.pathname)) {
       const body = request.method === 'POST' ? await request.clone().json() : null;
       const response = await handlePartnerAuth(request, config);
       if (body) brandingCommands.push({body, status: response.status, origin: request.headers.get('origin'),

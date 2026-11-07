@@ -1,4 +1,4 @@
-// Snabbjobbets import (POST /studio/api/jobs/<id>/import, apps/admin/lib/snabb-import-route.mjs): bara jobbtjänsten med
+// Snabbjobbets import (POST /admin-app/api/jobs/<id>/import, apps/admin/lib/snabb-import-route.mjs): bara jobbtjänsten med
 // servernyckeln, ingen Admin-session; bara ett körande importsteg vars föregående jobb är kedjans lyckade klippkarta;
 // aktören är den som köade kedjan; provkörningen skapar inget; importens fel blir kod och mening. Importen själv
 // provas i apps/admin/test/dealers/snabb-import.test.mjs.
@@ -8,7 +8,7 @@ import { createStudioJobsApi } from '../../lib/studio-jobs-api.mjs';
 import { sameWorkerToken } from '../../lib/snabb-import-route.mjs';
 
 const origin = 'https://studio.example.invalid', scope = { environment: 'jobs-test', workspaceId: 'isolated' };
-const config = { scope, apiBase: '/studio/api/admin', authBase: '/studio/api/auth', allowedOrigins: ['https://public.example.invalid', origin], publicHosts: ['public.example.invalid', 'studio.example.invalid'] };
+const config = { scope, apiBase: '/admin-app/api/admin', authBase: '/admin-app/api/auth', allowedOrigins: ['https://public.example.invalid', origin], publicHosts: ['public.example.invalid', 'studio.example.invalid'] };
 const TOKEN = 't'.repeat(48);
 const K = '6f1c2b3a-4d5e-4f60-8a71-000000000701', MAP = '6f1c2b3a-4d5e-4f60-8a71-000000000702', IMPORT = '6f1c2b3a-4d5e-4f60-8a71-000000000703';
 const base = { kedja: K, namn: 'anna', etikett: 'Anna', prov: false };
@@ -28,7 +28,7 @@ function fixture({ env = { STUDIO_WORKER_ADMIN_TOKEN: TOKEN }, importResult = { 
   const authorize = async () => { throw new Error('the import route never reads a session'); };
   const api = createStudioJobsApi({ authorize, config, store, blob: { get: async () => null }, env, importer });
   const call = async (id = IMPORT, headers = { authorization: `Bearer ${TOKEN}` }) => {
-    const response = await api.handle(new Request(`${origin}/studio/api/jobs/${id}/import`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: '{}' }));
+    const response = await api.handle(new Request(`${origin}/admin-app/api/jobs/${id}/import`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: '{}' }));
     return { status: response.status, body: await response.json().catch(() => null) };
   };
   return { call, rows, runs };

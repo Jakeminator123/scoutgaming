@@ -386,8 +386,8 @@ async function tableLook({preset,reference},sharp) {
 export function createAiBackgroundApi({authorize,config,setup=()=>aiImageSetup(),limiter=instanceLimit,fetchImpl=fetch,imageLibrary=loadSharp,enabled=()=>aiImageEnabled(),log=logAiProviderFailure,
   templateFor=(dealerId,composition)=>filmedTableTemplate(dealerId,composition?{composition}:{}),
   chairTemplateFor=(dealerId,composition)=>filmedChairTemplate(dealerId,composition?{composition}:{})}={}) {
-  if (typeof authorize!=='function'||!config||!['/api/admin','/studio/api/admin'].includes(config.apiBase)) throw new StudioStorageError('studio_invalid_configuration',503);
-  const scope=validateStudioScope(config.scope),path=`${config.apiBase==='/api/admin'?'/api':'/studio/api'}/layer-assets/generate`;
+  if (typeof authorize!=='function'||!config||!['/api/admin','/admin-app/api/admin'].includes(config.apiBase)) throw new StudioStorageError('studio_invalid_configuration',503);
+  const scope=validateStudioScope(config.scope),path=`${config.apiBase==='/api/admin'?'/api':'/admin-app/api'}/layer-assets/generate`;
   // The same staff gate as the layer-asset upload: admin or superadmin in this scope.
   async function staff(request) {
     const session=await authorize(request);

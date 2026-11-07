@@ -34,9 +34,9 @@ test('profile edit keeps exact dealer-bound source hash and excludes credentials
   assert.throws(()=>applyStudioSpeechProfile(project,{videos:[video]},'paow',{...profile,voice:{...profile.voice,apiKey:'secret'}}));
 });
 test('media previews reject arbitrary providers, cross-origin and credential links',()=>{
-  for(const value of ['/studio/api/videos/own-take','/api/videos/own-take','/studio/api/replies/ab-12/video?dealer=paow'])assert.equal(studioSpeechMediaUrl(value),value);
-  assert.equal(studioSpeechMediaUrl('/studio/api/speech-build?media='+'a'.repeat(32)+'&kind=video'),null);
-  for(const value of ['https://provider.invalid/file','//outside.invalid','/api/voice/private','/studio/api/videos/id?token=secret','javascript:alert(1)','/studio/api/speech-build?media='+'a'.repeat(32)+'&kind=video&token=secret'])assert.equal(studioSpeechMediaUrl(value),null);
+  for(const value of ['/admin-app/api/videos/own-take','/api/videos/own-take','/admin-app/api/replies/ab-12/video?dealer=paow'])assert.equal(studioSpeechMediaUrl(value),value);
+  assert.equal(studioSpeechMediaUrl('/admin-app/api/speech-build?media='+'a'.repeat(32)+'&kind=video'),null);
+  for(const value of ['https://provider.invalid/file','//outside.invalid','/api/voice/private','/admin-app/api/videos/id?token=secret','javascript:alert(1)','/admin-app/api/speech-build?media='+'a'.repeat(32)+'&kind=video&token=secret'])assert.equal(studioSpeechMediaUrl(value),null);
 });
 
 const VoiceProfileStub=()=>null;
@@ -44,7 +44,7 @@ const PersonaProfileStub=()=>null;
 function recordingFixture(id='take-1',dealerId='dragan',status='approved') {
   const identity={dealerId,lineId:'goodluck',takeId:'goodluck_1',language:'en',exactText:'Original recorded words.',videoSha256:'a'.repeat(64),audioSha256:'b'.repeat(64),indexSha256:'c'.repeat(64),fps:25,frameCount:50,audioDelayMs:0,entryPose:'VILA',exitPose:'VILA',calibrationRevision:'test-1'};
   const proof=state=>({status:state,by:'Reviewer',at:'2026-10-15T10:00:00.000Z',identity:{...identity}});
-  return {id,label:'Original take',dealer:dealerId,available:true,integrity:'verified',previewUrl:'/studio/api/videos/'+id,contentType:'video/mp4',sha256:identity.videoSha256,
+  return {id,label:'Original take',dealer:dealerId,available:true,integrity:'verified',previewUrl:'/admin-app/api/videos/'+id,contentType:'video/mp4',sha256:identity.videoSha256,
     classification:{dealerId,kind:'speech',eventId:'speak.goodluck',situation:'goodluck',recordedSpeech:{schemaVersion:1,...identity,recording:proof('verified-recording'),review:status==='pending'?{status}:proof(status)}}};
 }
 test('recording inventory counts actual owner/game files, not 17 templates or a voice profile',()=>{
@@ -97,12 +97,12 @@ test('embedded original inventory uses measured source proof and keeps pending o
 const shownTake=tree=>nodesOf(tree,node=>typeof node.props?.row?.id==='string')[0]?.props.row.id;
 const nodesOf=(node,predicate)=>!node||typeof node!=='object'?[]:Array.isArray(node)?node.flatMap(child=>nodesOf(child,predicate)):[...(predicate(node)?[node]:[]),...nodesOf(node.props?.children,predicate)];
 test('audio-only and unavailable records remain files, never an inferred talvideo',()=>{
-  const audio={id:'audio-only',label:'Audio only',dealer:'dragan',available:true,integrity:'verified',previewUrl:'/studio/api/videos/audio-only',contentType:'audio/mpeg',sha256:'f'.repeat(64),classification:{dealerId:'dragan',kind:'speech',eventId:'speak.goodluck',situation:'goodluck',mediaType:'audio'}};
+  const audio={id:'audio-only',label:'Audio only',dealer:'dragan',available:true,integrity:'verified',previewUrl:'/admin-app/api/videos/audio-only',contentType:'audio/mpeg',sha256:'f'.repeat(64),classification:{dealerId:'dragan',kind:'speech',eventId:'speak.goodluck',situation:'goodluck',mediaType:'audio'}};
   const row=studioRecordedSpeech({}, {videos:[audio]},'dragan')[0];assert.equal(row.audio,true);assert.equal(row.review,'missing-proof');assert.equal(row.exactText,'');assert.equal(row.available,true);
 });
 
 test('a silent gesture is listed as a gesture with nothing to review, not as a take missing its receipt',()=>{
-  const gesture={id:'hush-lose',label:'Hyssj',dealer:'dragan',available:true,integrity:'verified',previewUrl:'/studio/api/videos/hush-lose',contentType:'video/mp4',sha256:'e'.repeat(64),
+  const gesture={id:'hush-lose',label:'Hyssj',dealer:'dragan',available:true,integrity:'verified',previewUrl:'/admin-app/api/videos/hush-lose',contentType:'video/mp4',sha256:'e'.repeat(64),
     classification:{dealerId:'dragan',kind:'speech',eventId:'speak.other',situation:'lose',silentGesture:true}};
   const row=studioRecordedSpeech({},{videos:[gesture]},'dragan')[0];
   assert.equal(row.review,'silent-gesture');assert.equal(row.speech,null);assert.equal(row.exactText,'');
@@ -117,7 +117,7 @@ test('a silent gesture is listed as a gesture with nothing to review, not as a t
 // only in the import note, the same label once per language.
 function importedTake(situation,take,language,extra={}) {
   const id=`${situation}-${take}-${language}`;
-  return {id,label:`${situation}_${take}`,dealer:'paow',available:true,integrity:'verified',previewUrl:'/studio/api/videos/'+id,contentType:'video/mp4',sha256:createHash('sha256').update(id).digest('hex'),
+  return {id,label:`${situation}_${take}`,dealer:'paow',available:true,integrity:'verified',previewUrl:'/admin-app/api/videos/'+id,contentType:'video/mp4',sha256:createHash('sha256').update(id).digest('hex'),
     classification:{dealerId:'paow',kind:'speech',role:'alternative',label:`${situation}_${take}`,eventId:'speak.other',situation,playback:'once',
       notes:`Importförslag från kevin-paow-c7138759 · innehållet är inte visuellt godkänt. Språk i källan: ${language}. Tagning ${take} enligt källan.`},...extra};
 }
@@ -163,7 +163,7 @@ function slotTake(index,situation,take,language,receipt=false) {
   const recordedSpeech=receipt?{schemaVersion:1,dealerId:'paow',lineId:situation,takeId:`${situation}_${take}`,language,exactText:'Lägg era insatser, tack.',
     videoSha256:sha256,audioSha256:'b'.repeat(64),indexSha256:'c'.repeat(64),fps:24,frameCount:72,audioDelayMs:0,entryPose:'VILA',exitPose:'VILA',
     calibrationRevision:'fixture-v1',recording:{status:'pending'},review:{status:'pending'}}:undefined;
-  return {id,sha256,bytes:32,dealer:'paow',available:true,integrity:'verified',contentType:'video/mp4',label:`${situation}_${take}`,previewUrl:'/studio/api/videos/'+id,
+  return {id,sha256,bytes:32,dealer:'paow',available:true,integrity:'verified',contentType:'video/mp4',label:`${situation}_${take}`,previewUrl:'/admin-app/api/videos/'+id,
     classification:{dealerId:'paow',eventId,situation,kind:'speech',role:'alternative',label:`${situation}_${take}`,playback:'once',
       notes:`Importförslag från kevin-paow-c7138759 · innehållet är inte visuellt godkänt. Språk i källan: ${language}. Tagning ${take} enligt källan.`,...(receipt?{recordedSpeech}:{})}};
 }

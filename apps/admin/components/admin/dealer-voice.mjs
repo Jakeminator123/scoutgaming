@@ -3,10 +3,10 @@ import { DEALER_VOICE_DEFAULT_MODEL, dealerVoiceProfileView, validElevenLabsMode
 import { applyStudioSpeechProfile } from '../../../../packages/presentation/contracts/studio-speech.mjs';
 
 // Dealerns röst i ett formulär (sidan Röst och persona): leverantör, röst-id, modell och språk, med egna
-// inställningar bakom Visa fler val. ElevenLabs sparas med rösternas egen skrivare (POST /studio/api/dealers/voice,
-// journalförd, prövar revisionen); Cartesia sparas i projektet (PUT /studio/api/project), som klippkartan gjorde.
+// inställningar bakom Visa fler val. ElevenLabs sparas med rösternas egen skrivare (POST /admin-app/api/dealers/voice,
+// journalförd, prövar revisionen); Cartesia sparas i projektet (PUT /admin-app/api/project), som klippkartan gjorde.
 
-export const VOICE_PATH = '/studio/api/dealers/voice';
+export const VOICE_PATH = '/admin-app/api/dealers/voice';
 export const LANGUAGES = Object.freeze([['sv', 'Svenska'], ['en', 'English']]);
 const SETTINGS = Object.freeze([['stability', 'Stabilitet'], ['similarity', 'Röstlikhet'], ['style', 'Stil']]);
 

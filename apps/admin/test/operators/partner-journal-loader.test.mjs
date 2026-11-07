@@ -41,9 +41,9 @@ test('journal rejects other operators, malformed pages and unsafe revision metad
 test('journal pagination is encoded, uncached and scoped; failed or mismatched responses expose no entries', async () => {
   const calls = [];
   let response = new Response(JSON.stringify(page));
-  const client = createPartnerJournalClient({ base: '/studio/api/partner', operatorSlug: 'north', operatorId: 'north', fetcher: async (url, init) => { calls.push({ url, init }); return response; } });
+  const client = createPartnerJournalClient({ base: '/admin-app/api/partner', operatorSlug: 'north', operatorId: 'north', fetcher: async (url, init) => { calls.push({ url, init }); return response; } });
   assert.deepEqual((await client.read('cursor+value')).journal, page);
-  assert.equal(calls[0].url, '/studio/api/partner/journal?operator=north&limit=25&cursor=cursor%2Bvalue');
+  assert.equal(calls[0].url, '/admin-app/api/partner/journal?operator=north&limit=25&cursor=cursor%2Bvalue');
   assert.equal(calls[0].init.credentials, 'same-origin'); assert.equal(calls[0].init.cache, 'no-store');
   response = new Response(JSON.stringify(page), { status: 403 }); assert.equal((await client.read()).journal, null);
   response = new Response(JSON.stringify({ ...page, operatorId: 'south' })); assert.equal((await client.read()).journal, null);
@@ -59,9 +59,9 @@ test('publication history reads the narrow form with kind=publications and keeps
   for (const bad of [{ ...publication, id: 7 }, { ...publication, atMs: -1 }, { ...publication, afterRevision: 0 }]) assert.equal(readPartnerJournal({ ...narrow, entries: [bad] }, 'north', 'publications'), null);
   assert.deepEqual(Object.keys(readPartnerJournal({ ...narrow, entries: [{ ...publication, actor: '42', changes: {} }] }, 'north', 'publications').entries[0]).sort(), ['afterRevision', 'atMs', 'beforeRevision', 'id']);
   const calls = [];
-  const client = createPartnerJournalClient({ base: '/studio/api/partner', operatorSlug: 'north', operatorId: 'north', kind: 'publications', fetcher: async url => { calls.push(url); return new Response(JSON.stringify(narrow)); } });
+  const client = createPartnerJournalClient({ base: '/admin-app/api/partner', operatorSlug: 'north', operatorId: 'north', kind: 'publications', fetcher: async url => { calls.push(url); return new Response(JSON.stringify(narrow)); } });
   assert.deepEqual((await client.read('next')).journal, narrow);
-  assert.equal(calls[0], '/studio/api/partner/journal?operator=north&limit=25&kind=publications&cursor=next');
+  assert.equal(calls[0], '/admin-app/api/partner/journal?operator=north&limit=25&kind=publications&cursor=next');
 });
 
 for (const failure of ['network', 503]) test(`older journal ${failure} failure retains rows and retries the same cursor`, async () => {

@@ -42,7 +42,7 @@ function render(props){
   const module={exports:{}},source=readFileSync(new URL('../../components/studio/table-standard-row.tsx',import.meta.url),'utf8');
   runInNewContext(transformSync(source,{loader:'tsx',format:'cjs',jsx:'automatic'}).code,{module,exports:module.exports,
     require:name=>name==='react'||name.startsWith('react/')?require(name):name==='../../lib/scenes/table-standard-view.mjs'?viewModule
-      :name.endsWith('lib/lab-url.mjs')?{labUrl:value=>'/studio'+value}:assert.fail('Unexpected import '+name)});
+      :name.endsWith('lib/lab-url.mjs')?{labUrl:value=>'/admin-app'+value}:assert.fail('Unexpected import '+name)});
   return renderToStaticMarkup(React.createElement(module.exports.TableStandardRow,props));
 }
 test('the row is a quiet status line with one secondary button, never the view\'s primary',()=>{

@@ -156,9 +156,9 @@ async function readBounded(request) {
 
 export function createSceneExportApi({authorize,config,repository,mutationTransaction,env=process.env,imageLibrary=loadSharp,
   privateMedia={get:getPrivateMedia,put:putPrivateMedia,delete:deletePrivateMedia},newId=randomUUID,now=()=>new Date().toISOString()}={}) {
-  if (typeof authorize!=='function'||!config||!['/api/admin','/studio/api/admin'].includes(config.apiBase)
+  if (typeof authorize!=='function'||!config||!['/api/admin','/admin-app/api/admin'].includes(config.apiBase)
     ||!repository?.readDocument||!repository?.saveDocument||!repository?.getMedia||typeof mutationTransaction!=='function') throw new StudioStorageError('studio_invalid_configuration',503);
-  const scope=validateStudioScope(config.scope),path=`${config.apiBase==='/api/admin'?'/api':'/studio/api'}/layer-assets/scene-export`;
+  const scope=validateStudioScope(config.scope),path=`${config.apiBase==='/api/admin'?'/api':'/admin-app/api'}/layer-assets/scene-export`;
   const mediaOptions={env:Object.freeze({...env}),cacheDir:join(tmpdir(),'croupier-private-media')};
   // The same staff gate as the layer-asset upload and the AI proposals: admin or superadmin in this scope.
   async function staff(request) {

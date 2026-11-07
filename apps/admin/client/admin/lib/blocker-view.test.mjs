@@ -78,7 +78,7 @@ test('the measure button reads the clip registry and measures each unmeasured cl
     {media:{id:'a', revision:'r2', mediaTiming:{frames:3}}}, {media:{id:'c', revision:'r2', mediaTiming:{frames:4}}}];
   const fetchImpl = async (url, init) => { calls.push(init.method + ' ' + url + (init.body ? ' ' + JSON.parse(init.body).id : '')); return {ok:true, status:200, json:async () => answers.shift()}; };
   const result = await runBlockerAction({label:'Mät omätta klipp', href:null, run:'measure'}, {dealerIds:['paow', 'dragan', 'paow'], fetchImpl});
-  assert.deepEqual(calls, ['GET /studio/api/videos', 'POST /studio/api/videos/measure-timing a', 'POST /studio/api/videos/measure-timing c']);
+  assert.deepEqual(calls, ['GET /admin-app/api/videos', 'POST /admin-app/api/videos/measure-timing a', 'POST /admin-app/api/videos/measure-timing c']);
   assert.deepEqual([result.ok, result.measured], [true, 2]);
   assert.equal((await runBlockerAction({label:'x', href:'/admin/x'}, {dealerIds:['paow'], fetchImpl})).ok, false, 'a link is not an action');
   assert.equal((await runBlockerAction({label:'x', href:null, run:'measure'}, {dealerIds:[], fetchImpl})).ok, false);

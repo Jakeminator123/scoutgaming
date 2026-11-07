@@ -55,9 +55,9 @@ async function privateMedia(response,method,refresh) {
 // Trusted server dependencies only. The library is constructed with the same
 // immutable workspace scope as this API; caller query/body values cannot scope it.
 export function createStudioRepliesApi({replyLibrary,authorize,config}={}) {
-  if(typeof authorize!=='function'||!config||!['/api/admin','/studio/api/admin'].includes(config.apiBase)
+  if(typeof authorize!=='function'||!config||!['/api/admin','/admin-app/api/admin'].includes(config.apiBase)
     ||!['list','get','categorize','media'].every(key=>typeof replyLibrary?.[key]==='function'))fail();
-  const scope=validateStudioScope(config.scope),base=config.apiBase==='/api/admin'?'/api/replies':'/studio/api/replies';
+  const scope=validateStudioScope(config.scope),base=config.apiBase==='/api/admin'?'/api/replies':'/admin-app/api/replies';
   config=Object.freeze({...config,scope,allowedOrigins:Object.freeze([...config.allowedOrigins]),publicHosts:Object.freeze([...config.publicHosts])});
   async function principalFor(request){
     const session=await authorize(request);

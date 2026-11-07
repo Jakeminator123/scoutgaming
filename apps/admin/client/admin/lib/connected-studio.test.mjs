@@ -46,7 +46,7 @@ test('shared-template usage lists exact nonarchived room bindings across compani
 function fixture() {
   const project=createSeedProject();
   const classification={label:'A',dealerId:'astrid',eventId:'deal.player.left',kind:kindForEvent(project.events.find(row=>row.id==='deal.player.left')),role:'standard',situation:'box0',playback:'once',notes:'',compositing:{mode:'green-screen',threshold:.38,softness:.12,despill:.6}};
-  const video={id:id1,label:'A',available:true,integrity:'verified',previewUrl:'/studio/api/videos/'+id1,classification};
+  const video={id:id1,label:'A',available:true,integrity:'verified',previewUrl:'/admin-app/api/videos/'+id1,classification};
   const inventory={videos:[video],families:[]};
   return {project,inventory,video,slot:clipSlots(project,inventory,'astrid').find(row=>row.id==='deal.player.left/box0')};
 }
@@ -133,7 +133,7 @@ function nativeSlots(eventId,situations){
   const project=createSeedProject();delete project.idlePolicy;
   const event=project.events.find(row=>row.id===eventId);
   const inventory={families:[],videos:situations.map((situation,index)=>({id:slotIds[index],label:situation,dealer:'astrid',bytes:20,sha256:String(index+1).repeat(64),
-    available:true,integrity:'verified',previewUrl:'/studio/api/videos/'+slotIds[index],classification:{label:situation,dealerId:'astrid',eventId,
+    available:true,integrity:'verified',previewUrl:'/admin-app/api/videos/'+slotIds[index],classification:{label:situation,dealerId:'astrid',eventId,
       kind:kindForEvent(event),role:'standard',situation,playback:'once',notes:'',compositing:{mode:'opaque'}}}))};
   const slots=clipSlots(project,inventory,'astrid').filter(row=>row.eventId===eventId);
   return {project,inventory,event,slots};
@@ -284,7 +284,7 @@ test('each shoe direction keeps its own standard and alternatives without borrow
 test('the Dealer kommer in / går ut card binds a whole-scene clip per direction and leaves the other dealer\'s slots empty',()=>{
   const project=addDealer(addDealer(createEmptyProject(),'kevin-v3','Kevin V3'),'photo-2b6f3f97bacb','Mannen i blått'),original=structuredClone(project);
   const sceneVideo=(n,situation)=>({id:`30000000-0000-4000-8000-${String(n).padStart(12,'0')}`,sha256:String(n).repeat(64),bytes:10649296,dealer:'kevin-v3',available:true,integrity:'verified',contentType:'video/mp4',label:`Kevin V3 · ${situation}`,
-    previewUrl:'/studio/api/videos/x',classification:{dealerId:'kevin-v3',eventId:'transition.scene',situation,kind:'action',role:'standard',label:`Kevin V3 · ${situation}`,notes:'',playback:'once',compositing:{mode:'opaque'}}});
+    previewUrl:'/admin-app/api/videos/x',classification:{dealerId:'kevin-v3',eventId:'transition.scene',situation,kind:'action',role:'standard',label:`Kevin V3 · ${situation}`,notes:'',playback:'once',compositing:{mode:'opaque'}}});
   const enter=sceneVideo(1,'enter'),exit=sceneVideo(2,'exit'),inventory={families:[],videos:[enter,exit]};
   const slots=clipSlots(project,inventory,'kevin-v3'),scene=slots.filter(slot=>slot.eventId==='transition.scene');
   assert.deepEqual(scene.map(slot=>slot.id),['transition.scene/enter','transition.scene/exit'],'both slots show before the project carries the event');

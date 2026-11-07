@@ -12,12 +12,12 @@ import {createLayerAssetApi} from '../../../lib/layer-asset-api.mjs';
 import {LOBBY_CONDITIONAL_HEADER} from '../../../lib/lobby-conditional-request.mjs';
 import {createStudioMediaApi} from '../../../lib/studio-media-api.mjs';
 
-// Miljöer's cards read /studio/api/layer-assets/<id> and /studio/api/forge/<dealer>/studio/<version>/<role>: private
+// Miljöer's cards read /admin-app/api/layer-assets/<id> and /admin-app/api/forge/<dealer>/studio/<version>/<role>: private
 // bytes of one saved record. The browser may store them, and asks the server on every use.
 const sharp=createRequire(new URL('../../../package.json',import.meta.url))('sharp');
 const origin='https://studio.example.invalid',scope=Object.freeze({environment:'test',workspaceId:'admin-media'});
-const config={scope,unifiedUi:true,apiBase:'/studio/api/admin',authBase:'/studio/api/auth',allowedOrigins:[origin],publicHosts:['studio.example.invalid']};
-const assetId='00000000-0000-4000-8000-0000000000a1',path='/studio/api/layer-assets/'+assetId;
+const config={scope,unifiedUi:true,apiBase:'/admin-app/api/admin',authBase:'/admin-app/api/auth',allowedOrigins:[origin],publicHosts:['studio.example.invalid']};
+const assetId='00000000-0000-4000-8000-0000000000a1',path='/admin-app/api/layer-assets/'+assetId;
 const REVALIDATE='private, no-cache, must-revalidate';
 const store=createBlobMediaStore({clientFactory:async()=>assert.fail('every read names its fixture client'),defaultCacheDir:join(tmpdir(),'croupier-admin-media-unused')});
 
@@ -129,12 +129,12 @@ test('a preview keeps transparency, never enlarges, and a file it cannot draw is
 
 test('only a layer asset has a preview address',async()=>{
   const api=createStudioMediaApi({config,repository:{},authorize:async()=>({user:'Operator',role:'admin',scope}),videoResponse:async()=>assert.fail('a video has no preview')});
-  const response=await api.handle(new Request(origin+'/studio/api/videos/'+assetId+'/preview'));
+  const response=await api.handle(new Request(origin+'/admin-app/api/videos/'+assetId+'/preview'));
   assert.equal(response.status,404);await response.body?.cancel();
 });
 
 test('a Dealer Studio material is authorized before its 304, and its preview address reaches the same read',async()=>{
-  const version='00000000-0000-4000-8000-0000000000b1',base=`/studio/api/forge/paow/studio/${version}/background`,calls=[];
+  const version='00000000-0000-4000-8000-0000000000b1',base=`/admin-app/api/forge/paow/studio/${version}/background`,calls=[];
   const service={studio:{material:async(dealerId,versionId,role,request,options)=>{
     calls.push({dealerId,versionId,role,options});return new Response(null,{status:304,headers:{'Cache-Control':REVALIDATE,Vary:'Cookie'}});}}};
   let session={user:'Operator',role:'admin',scope};

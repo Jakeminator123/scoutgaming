@@ -16,9 +16,9 @@ function admin({status={robot:'missing','kevin-v3':'current',platshallare:'unava
   const fetchImpl=async(url,init)=>{
     const path=new URL(url).pathname,body=init.body?JSON.parse(init.body):undefined;
     calls.push({path,method:init.method,body,cookie:init.headers.cookie??null,origin:init.headers.origin});
-    if(path==='/studio/api/auth/login')return loginStatus===200?json({ok:true,username:'fixture-admin',role:'admin'},200,{'set-cookie':'bo_jwt=fixture-session; Path=/; HttpOnly'}):json({error:'studio_login_required'},loginStatus);
+    if(path==='/admin-app/api/auth/login')return loginStatus===200?json({ok:true,username:'fixture-admin',role:'admin'},200,{'set-cookie':'bo_jwt=fixture-session; Path=/; HttpOnly'}):json({error:'studio_login_required'},loginStatus);
     if(path==='/api/operators/jakobsspel/rooms')return json(catalog);
-    if(path==='/studio/api/dealers/lobby-media/auto'){
+    if(path==='/admin-app/api/dealers/lobby-media/auto'){
       if(!(body.dealerId in status))return json({error:'lobby_media_dealer_missing',code:'lobby_media_dealer_missing'},404);
       if(body.dryRun)return json({ok:true,dealerId:body.dealerId,status:status[body.dealerId],changed:false,dryRun:true});
       const answer=apply(body.dealerId,calls.filter(row=>row.body&&!row.body.dryRun&&row.body.dealerId===body.dealerId).length);
@@ -52,7 +52,7 @@ test('a dry run lists every dealer at the company\'s rooms once and writes nothi
   const a=admin(),result=await runLobbyMediaAuto(parseLobbyMediaAutoArguments(base),login,{fetchImpl:a.fetchImpl});
   assert.deepEqual(result.rows.map(row=>[row.id,row.status]),[['robot','missing'],['kevin-v3','current'],['platshallare','unavailable']]);
   assert.ok(a.calls.filter(row=>row.path.endsWith('/auto')).every(row=>row.body.dryRun===true),'only dry runs');
-  assert.ok(a.calls.filter(row=>row.path.startsWith('/studio/api/dealers')).every(row=>row.cookie==='bo_jwt=fixture-session'&&row.origin===origin));
+  assert.ok(a.calls.filter(row=>row.path.startsWith('/admin-app/api/dealers')).every(row=>row.cookie==='bo_jwt=fixture-session'&&row.origin===origin));
   assert.deepEqual(result.republish,['Loungen'],'Kevin V3 is bound, published at Palma but not yet at Loungen');
   const lines=lobbyMediaAutoLines(result);
   assert.deepEqual(lines,[

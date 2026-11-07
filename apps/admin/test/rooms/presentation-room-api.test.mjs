@@ -152,8 +152,8 @@ async function fixture({catalog=readRuntimeCatalogFixture(),empty=false,...optio
   const videoRegistry = { async loadCaptured(snapshot) { assert.equal(pool.currentActive(), 0, 'inventory loading outside this request SQL'); return { videos: snapshot.mediaRows.map(record => ({ id: record.id, dealer: record.classification.dealerId, sha256: record.sha256, bytes: record.size, classification: clone(record.classification), available: true, integrity: 'verified' })) }; }, async verifyCapturedMedia() { assert.equal(pool.currentActive(), 0, 'provider metadata check outside this request SQL'); } };
   const roomApi = createPresentationRoomApi({ repository, scope, videoRegistry, runtimeCapabilities: async presentation => presentation?.schemaVersion === 3 ? capability4 : presentation?.schemaVersion === 2 ? { ...capability, schemaVersion: 3, registeredDealerMode: 'saved-registry-idle-v1', frozenDealerIdle: 'operator-package-v2' } : capability, now: () => 1700000000000, ...options });
   const context = body => ({ body, actor: session, scope });
-  const prepare = (operatorId = 'north', presentationLaneId = defaultPresentationLaneId, game) => roomApi.handlers.get('GET /studio/api/admin/presentation-room')({ ...context(null), request: new Request(`${origin}/studio/api/admin/presentation-room?operatorId=${operatorId}&presentationLaneId=${presentationLaneId}${game?'&game='+game:''}`) });
-  const create = body => pool.request(()=>roomApi.handlers.get('POST /studio/api/admin/presentation-room')(context(body)));
+  const prepare = (operatorId = 'north', presentationLaneId = defaultPresentationLaneId, game) => roomApi.handlers.get('GET /admin-app/api/admin/presentation-room')({ ...context(null), request: new Request(`${origin}/admin-app/api/admin/presentation-room?operatorId=${operatorId}&presentationLaneId=${presentationLaneId}${game?'&game='+game:''}`) });
+  const create = body => pool.request(()=>roomApi.handlers.get('POST /admin-app/api/admin/presentation-room')(context(body)));
   const payload = async (overrides = {}) => { const ready = await prepare(); return { operatorId: 'north', presentationLaneId: defaultPresentationLaneId, name: 'VIP room', idempotencyKey: key,
     expectedProjectRevision: ready.projectRevision, expectedAdministrationRevision: ready.administrationRevision, expectedPackageRevision: ready.packageRevision, ...overrides }; };
   const publish = async input => repository.transaction(() => repository.withTransactionClient(async client => {
@@ -368,7 +368,7 @@ test('room GET retains its published room when candidate encoding exceeds the pu
   let authorized = session;
   const api = createStudioAdminApi({ authorize:async () => authorized, handlers:f.roomApi.handlers,
     allowedOrigins:[origin], publicHosts:['studio.example.invalid'] });
-  const read = (operatorId = 'north') => api.handle(new Request(`${origin}/studio/api/admin/presentation-room?operatorId=${operatorId}&presentationLaneId=vip-presentation`));
+  const read = (operatorId = 'north') => api.handle(new Request(`${origin}/admin-app/api/admin/presentation-room?operatorId=${operatorId}&presentationLaneId=vip-presentation`));
   const original = await f.payload(), created = await f.create(original);
   const validResponse = await read(), valid = await validResponse.json();
   assert.equal(validResponse.status, 200); assert.equal(valid.ready, true);
@@ -499,9 +499,9 @@ test('unavailable runtime refuses before writer locks; an unrelated catalogue le
   const f = await fixture(); let version = 1, fetches = 0;
   const guarded = wrapNativePresentationRepository(f.repository, { env: { CROUPIER_BACKEND_ORIGIN: 'https://engine.example.invalid' }, fetchImpl: async () => { fetches++; return Response.json(version === 4 ? capability4 : { schemaVersion: 1, registeredDealerIds: ['nora'], compositing: 'per-clip' }); } });
   const blocked = createPresentationRoomApi({ repository: guarded, scope, videoRegistry:f.videoRegistry, runtimeCapabilities: presentation => guarded.withMutationContext(async () => capability4, [{ kind:'administration',value:{rooms:[{schemaVersion:2}]} },{kind:'presentation-package',value:presentation}]) });
-  const prep = () => blocked.handlers.get('GET /studio/api/admin/presentation-room')({ actor: session, scope, request: new Request(`${origin}/studio/api/admin/presentation-room?operatorId=north&presentationLaneId=vip-presentation`) });
+  const prep = () => blocked.handlers.get('GET /admin-app/api/admin/presentation-room')({ actor: session, scope, request: new Request(`${origin}/admin-app/api/admin/presentation-room?operatorId=north&presentationLaneId=vip-presentation`) });
   assert.equal((await prep()).ready, false); const body = await f.payload(), before = f.pool.snapshot(), queryCount = f.pool.trace.length;
-  await assert.rejects(blocked.handlers.get('POST /studio/api/admin/presentation-room')({ body, actor: session, scope }), status(503));
+  await assert.rejects(blocked.handlers.get('POST /admin-app/api/admin/presentation-room')({ body, actor: session, scope }), status(503));
   assert.equal(f.pool.trace.slice(queryCount).filter(row => ['save-document', 'publish-package', 'lock-operator'].includes(row.marker)).length, 0, 'capability refusal precedes writer lock and all writes');
   assert.deepEqual(f.pool.snapshot(), before); assert.equal(f.pool.trace.slice(queryCount).filter(row => row.marker === 'save-document').length, 0);
   version = 4; assert.equal((await prep()).ready, true); assert.ok(fetches >= 3);
@@ -529,9 +529,9 @@ test('unified room endpoint publishes while retaining fresh role, Origin and exa
   assert.equal((await native.handleNativeAdmin(post({ scope: { ...scope, workspaceId: 'other' } }))).status, 400);
   assert.equal((await native.handleNativeAdmin(post({ gameLaneId: 'made-up' }))).status, 400);
   for (const query of ['?operatorId=north&presentationLaneId=vip-presentation&x=1', '?operatorId=north&operatorId=other&presentationLaneId=vip-presentation', '?operatorId=north', '?operatorId=north&presentationLaneId=constructor']) {
-    assert.equal((await api.handle(new Request(`${origin}/studio/api/admin/presentation-room${query}`))).status, 404);
+    assert.equal((await api.handle(new Request(`${origin}/admin-app/api/admin/presentation-room${query}`))).status, 404);
   }
-  await assert.rejects(f.roomApi.handlers.get('GET /studio/api/admin/presentation-room')({ scope: { ...scope, workspaceId: 'other' }, request: new Request(`${origin}/studio/api/admin/presentation-room?operatorId=north&presentationLaneId=vip-presentation`) }), status(403));
+  await assert.rejects(f.roomApi.handlers.get('GET /admin-app/api/admin/presentation-room')({ scope: { ...scope, workspaceId: 'other' }, request: new Request(`${origin}/admin-app/api/admin/presentation-room?operatorId=north&presentationLaneId=vip-presentation`) }), status(403));
   assert.deepEqual(f.pool.snapshot(), before);
   const published = await native.handleNativeAdmin(post());
   assert.equal(published.status, 200);
@@ -587,7 +587,7 @@ test('native admin preflight requests room capability before entering the produc
   const guarded = wrapNativePresentationRepository(f.repository, { env: { CROUPIER_BACKEND_ORIGIN: 'https://engine.example.invalid' }, fetchImpl: async () => Response.json({ schemaVersion: 1, registeredDealerIds: ['nora'], compositing: 'per-clip' }) });
   const api = createStudioAdminApi({ authorize: async () => session, allowedOrigins: [origin], publicHosts: ['studio.example.invalid'], handlers: f.roomApi.handlers,
     mutationTransaction: (work, options) => guarded.withMutationContext(async () => { entered++; return work(); }, options.presentationMutation) });
-  const before = f.pool.snapshot(), response = await api.handle(new Request(`${origin}/studio/api/admin/presentation-room`, { method: 'POST', headers: { origin, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' }, body: JSON.stringify(await f.payload()) }));
+  const before = f.pool.snapshot(), response = await api.handle(new Request(`${origin}/admin-app/api/admin/presentation-room`, { method: 'POST', headers: { origin, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' }, body: JSON.stringify(await f.payload()) }));
   assert.equal(response.status, 503); assert.equal((await response.json()).code, 'studio_presentation_runtime_update_required'); assert.equal(entered, 0); assert.deepEqual(f.pool.snapshot(), before);
 });
 
@@ -715,7 +715,7 @@ test('frozen media CAS rejects exact classification/revision changes after provi
 
 test('prepared room intent rechecks all three CAS preconditions under the write lock after provider preparation', async () => {
   for (const changed of ['project', 'administration', 'package']) {
-    const f = await registeredFixture(), body = await f.registeredPayload(), prepare = f.roomApi.preparations.get('POST /studio/api/admin/presentation-room');
+    const f = await registeredFixture(), body = await f.registeredPayload(), prepare = f.roomApi.preparations.get('POST /admin-app/api/admin/presentation-room');
     const context = { body, actor: session, scope }, prepared = await prepare(context);
     if (changed === 'package') {
       await f.publish({ actor: session.user, operatorId: 'north', lanes: ['mobile-phone'], games: ['blackjack'], tables: ['legacy'],
@@ -726,7 +726,7 @@ test('prepared room intent rechecks all three CAS preconditions under the write 
         value: changed === 'project' ? { ...saved.value, clipLabels: { current: 'Concurrent draft' } } : { ...saved.value, pitboss: { ...saved.value.pitboss, randomWalkMin: 60 } } });
     }
     const before = f.pool.snapshot();
-    await assert.rejects(f.roomApi.handlers.get('POST /studio/api/admin/presentation-room')({ ...context, prepared }), status(409));
+    await assert.rejects(f.roomApi.handlers.get('POST /admin-app/api/admin/presentation-room')({ ...context, prepared }), status(409));
     assert.deepEqual(f.pool.snapshot(), before);
   }
 });
@@ -881,7 +881,7 @@ test('the native room preparation map keeps provider and capability I/O outside 
       for (const kind of options.presentationDocuments) descriptors.push({ kind, value: (await guarded.readDocument(kind)).value });
       return guarded.withMutationContext(async () => { productActive = true; try { return await work(); } finally { productActive = false; } }, descriptors);
     } });
-  const body = await f.registeredPayload(), request = () => new Request(origin + '/studio/api/admin/presentation-room', { method: 'POST',
+  const body = await f.registeredPayload(), request = () => new Request(origin + '/admin-app/api/admin/presentation-room', { method: 'POST',
     headers: { origin, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' }, body: JSON.stringify(body) });
   const initialChecks = providerChecks, before = f.pool.snapshot(); assert.equal((await api.handle(request())).status, 503); assert.deepEqual(f.pool.snapshot(), before);
   engineVersion = 4; const response = await api.handle(request()); assert.equal(response.status, 200);
@@ -909,7 +909,7 @@ test('the full Studio admin route requires v15 for roulette and rejects the ship
       return guarded.withMutationContext(work,descriptors);
     }});
   const body = await f.registeredPayload({game:'roulette'}), before = f.pool.snapshot();
-  const request = () => new Request(origin+'/studio/api/admin/presentation-room',{method:'POST',
+  const request = () => new Request(origin+'/admin-app/api/admin/presentation-room',{method:'POST',
     headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json'},body:JSON.stringify(body)});
   assert.equal((await api.handle(request())).status,503); assert.deepEqual(f.pool.snapshot(),before);
   assert.deepEqual(versions,[15]); versions.length=0; engineVersion=15;
@@ -1131,7 +1131,7 @@ test('room preflight and creation reject malformed current capabilities without 
     advertised=value;
     await assert.rejects(f.prepare(),e=>e.code==='presentation_capability_invalid'&&e.statusCode===503);
     await assert.rejects(f.create(body),e=>e.code==='presentation_capability_invalid'&&e.statusCode===503);
-    const response=await api.handle(new Request(origin+'/studio/api/admin/presentation-room?operatorId=north&presentationLaneId=vip-presentation'));
+    const response=await api.handle(new Request(origin+'/admin-app/api/admin/presentation-room?operatorId=north&presentationLaneId=vip-presentation'));
     assert.equal(response.status,503);assert.deepEqual(Object.keys(await response.json()),['error']);
     assert.deepEqual(f.pool.snapshot(),before);
   }

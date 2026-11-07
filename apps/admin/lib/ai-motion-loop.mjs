@@ -228,9 +228,9 @@ const inflight=new Map();
 
 export function createAiMotionLoopApi({authorize,config,setup=()=>aiMotionSetup(),enabled=()=>aiMotionEnabled(),limiter=instanceLimit,
   runwayFor=()=>createRunwayClient(),ticketKey=()=>aiMotionTicketKey(),readProject,readAsset,measure,register,imageLibrary=loadSharp,log=logAiMotionEvent,now=Date.now}={}) {
-  if (typeof authorize!=='function'||!config||!['/api/admin','/studio/api/admin'].includes(config.apiBase)
+  if (typeof authorize!=='function'||!config||!['/api/admin','/admin-app/api/admin'].includes(config.apiBase)
     ||![readProject,readAsset,measure,register].every(value=>typeof value==='function')) throw new StudioStorageError('studio_invalid_configuration',503);
-  const scope=validateStudioScope(config.scope),path=`${config.apiBase==='/api/admin'?'/api':'/studio/api'}/layer-assets/motion-loop`;
+  const scope=validateStudioScope(config.scope),path=`${config.apiBase==='/api/admin'?'/api':'/admin-app/api'}/layer-assets/motion-loop`;
   // The same staff gate as the layer-asset upload: admin or superadmin in this scope.
   async function staff(request) {
     const session=await authorize(request);

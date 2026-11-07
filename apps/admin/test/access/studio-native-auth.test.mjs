@@ -72,7 +72,7 @@ function fixture(role = 'admin') {
       .map(value => Buffer.from(JSON.stringify(value)).toString('base64url'));
     return `${parts.join('.')}.${createHmac('sha256', Buffer.from(secret, 'hex')).update(parts.join('.')).digest('base64url')}`;
   };
-  const request = (value = `bo_jwt=${token()}`) => new Request('https://studio.example.invalid/studio/api/auth/session', { headers: { cookie: value } });
+  const request = (value = `bo_jwt=${token()}`) => new Request('https://studio.example.invalid/admin-app/api/auth/session', { headers: { cookie: value } });
   return { state, authorize, token, request };
 }
 const code = expected => error => error.code === expected;

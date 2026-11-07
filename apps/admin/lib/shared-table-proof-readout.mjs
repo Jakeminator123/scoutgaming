@@ -135,5 +135,5 @@ export function createSharedTableProofReadout({ repository, scope } = {}) {
       return project(result.rows[0], roomId, shoeId);
     }));
   };
-  return { handlers: new Map([['GET /studio/api/admin/shared-table-proof', handler]]) };
+  return { handlers: new Map([['GET /admin-app/api/admin/shared-table-proof', handler]]) };
 }

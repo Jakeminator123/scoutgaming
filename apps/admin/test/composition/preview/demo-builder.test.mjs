@@ -165,8 +165,8 @@ test('launch: creates a demo key that the server answers without key or secret, 
   const result=await launchDemo({fetchImpl,form:{name:' Johns Bet ',displayName:'',language:'sv',currency:'SEK'},permissions:demoPermissions(adminSession()),operatorId:'op-johns',operatorSlug:'johns-bet',roomId:'room-paow',dealerId:'paow',onPhase:phase=>phases.push(phase)});
   assert.deepEqual(phases,['create','launch']);
   assert.deepEqual(calls.map(call=>[call.url,call.method,call.body]),[
-    ['/studio/api/admin/apikeys/create','POST',{operatorId:'op-johns',name:'demo-Johns Bet',scopes:['launch','play'],purpose:'demo'}],
-    ['/studio/api/admin/apikeys/launch','POST',{id:'key-1',displayName:'Johns Bet',currency:'SEK',language:'sv'}],
+    ['/admin-app/api/admin/apikeys/create','POST',{operatorId:'op-johns',name:'demo-Johns Bet',scopes:['launch','play'],purpose:'demo'}],
+    ['/admin-app/api/admin/apikeys/launch','POST',{id:'key-1',displayName:'Johns Bet',currency:'SEK',language:'sv'}],
   ]);
   assert.ok(calls.every(call=>call.origin==='same-origin'));
   assert.deepEqual(result.key,{id:'key-1',name:'demo-Johns Bet'});
@@ -198,7 +198,7 @@ test('launch: server errors are readable and a key created before a failed launc
   await assert.rejects(launchDemo({fetchImpl:foreign,form:{name:'Demo',displayName:'',language:'en',currency:'EUR'},permissions:demoPermissions(adminSession()),operatorId:'op-johns',operatorSlug:'johns-bet',roomId:'room-paow',dealerId:'paow'}),/godkända speladressen/);
   const revoked=[];
   await revokeDemoKey({fetchImpl:async(url,init)=>{revoked.push([url,JSON.parse(init.body)]);return new Response(JSON.stringify({ok:true,authority:'render'}),{status:200});},keyId:'key-2'});
-  assert.deepEqual(revoked,[['/studio/api/admin/apikeys/revoke',{id:'key-2'}]]);
+  assert.deepEqual(revoked,[['/admin-app/api/admin/apikeys/revoke',{id:'key-2'}]]);
   await assert.rejects(revokeDemoKey({fetchImpl:async()=>new Response(JSON.stringify({error:'Conflict'}),{status:409}),keyId:'key-2'}),/Nyckeln kunde inte återkallas/);
 });
 
@@ -240,7 +240,7 @@ test('top-up: the amount is checked first, the credit goes to the receipt\'s dem
   const calls=[];
   const ok=async(url,init)=>{calls.push([url,init.method,JSON.parse(init.body)]);return new Response(JSON.stringify({ok:true,authority:'render',playerId:'test-1a2b3c',balance:1500,currency:'EUR'}),{status:200});};
   assert.deepEqual(await creditDemo({fetchImpl:ok,keyId:'key-1',playerId:'test-1a2b3c',amount:500}),{balance:1500,currency:'EUR'});
-  assert.deepEqual(calls,[['/studio/api/admin/apikeys/credit','POST',{id:'key-1',playerId:'test-1a2b3c',amount:500}]]);
+  assert.deepEqual(calls,[['/admin-app/api/admin/apikeys/credit','POST',{id:'key-1',playerId:'test-1a2b3c',amount:500}]]);
   // Saknas saldot för just den spelaren visar sidan "skickat" i stället för en påhittad siffra.
   const noBalance=async()=>new Response(JSON.stringify({ok:true}),{status:200});
   assert.deepEqual(await creditDemo({fetchImpl:noBalance,keyId:'key-1',playerId:'test-1a2b3c',amount:5}),{balance:null,currency:null});
@@ -264,5 +264,5 @@ test('top-up: the amount is checked first, the credit goes to the receipt\'s dem
 test('/admin/demo is a served Admin page and a valid return address',()=>{
   assert.equal(designPreviewPages.has('demo'),true);
   assert.equal(designPreviewReturnTo('/admin/demo'),'/admin/demo');
-  assert.equal(designPreviewReturnTo('/studio/admin/demo?operator=johns-bet'),'/admin/demo?operator=johns-bet');
+  assert.equal(designPreviewReturnTo('/admin-app/admin/demo?operator=johns-bet'),'/admin/demo?operator=johns-bet');
 });

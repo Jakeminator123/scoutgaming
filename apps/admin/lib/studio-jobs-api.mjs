@@ -1,15 +1,15 @@
-// Studio-jobben över HTTP (/studio/api/jobs). Samma Admin-session, scope, origin och CSRF-regler som
+// Studio-jobben över HTTP (/admin-app/api/jobs). Samma Admin-session, scope, origin och CSRF-regler som
 // övriga native Studio-vägar (dealer-forge-api.mjs): rollen admin eller superadmin i Studios scope,
 // skrivningar bara från samma ursprung. Kön är migrering 025; utan den svarar vägarna 503
 // studio_migration_required. Workern (services/studio-worker) kör jobben.
 //
-//   GET  /studio/api/jobs                        de senaste jobben, nyast först
-//   POST /studio/api/jobs                        {kind, payload} → 201 {job}
-//   GET  /studio/api/jobs/<id>                   status, steg och filadresserna nedan
-//   GET  /studio/api/jobs/<id>/files/<namn>      journal.json, PAKET.md eller artifacts/<fil>, ur privat Blob
-//   POST /studio/api/jobs/<id>/cancel            begär avbrytning → 202 {job}
-//   /studio/api/jobs/snabb/…                     snabbjobbet (/skapa/snabb): kedjan av jobb, se snabb-api.mjs
-//   POST /studio/api/jobs/<id>/import            bara jobbtjänsten, med servernyckeln: snabbjobbets import (snabb-import-route.mjs)
+//   GET  /admin-app/api/jobs                        de senaste jobben, nyast först
+//   POST /admin-app/api/jobs                        {kind, payload} → 201 {job}
+//   GET  /admin-app/api/jobs/<id>                   status, steg och filadresserna nedan
+//   GET  /admin-app/api/jobs/<id>/files/<namn>      journal.json, PAKET.md eller artifacts/<fil>, ur privat Blob
+//   POST /admin-app/api/jobs/<id>/cancel            begär avbrytning → 202 {job}
+//   /admin-app/api/jobs/snabb/…                     snabbjobbet (/skapa/snabb): kedjan av jobb, se snabb-api.mjs
+//   POST /admin-app/api/jobs/<id>/import            bara jobbtjänsten, med servernyckeln: snabbjobbets import (snabb-import-route.mjs)
 import { canonicalStudioJson, StudioStorageError, validateActor, validateStudioScope } from '../../../packages/studio-registry/server/document-contract.mjs';
 import { STUDIO_JOB_KINDS, StudioJobError, isStudioJobFileName, isStudioJobId, studioJobBlobKey, validateStudioJobRequest } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
 import { createStudioJobBlob } from '../../../packages/studio-registry/server/studio-job-blob.mjs';
@@ -54,8 +54,8 @@ export function studioJobFiles(base, job) {
 }
 
 export function createStudioJobsApi({ authorize, config, repository, store, blob, env = process.env, dealerIds = null, snabbOptions = {}, importer = null } = {}) {
-  if (typeof authorize !== 'function' || !config || !['/api/admin', '/studio/api/admin'].includes(config.apiBase)) fail('studio_invalid_configuration', 503);
-  const scope = validateStudioScope(config.scope), base = `${config.apiBase === '/api/admin' ? '/api' : '/studio/api'}/jobs`;
+  if (typeof authorize !== 'function' || !config || !['/api/admin', '/admin-app/api/admin'].includes(config.apiBase)) fail('studio_invalid_configuration', 503);
+  const scope = validateStudioScope(config.scope), base = `${config.apiBase === '/api/admin' ? '/api' : '/admin-app/api'}/jobs`;
   const jobs = store ?? createStudioJobStore({ repository, scope });
   const files = blob ?? createStudioJobBlob({ env, client: () => import('@vercel/blob') });
   // Snabbjobbets nya dealer-id får inte krocka med en dealer som redan finns i projektet.

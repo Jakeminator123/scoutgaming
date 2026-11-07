@@ -25,7 +25,7 @@ export function studioDocumentNavigationHeaders(request) {
   const headers = new Headers(request.headers);
   const pathname = new URL(request.url).pathname;
   const surface = resolveWorkspaceSurfacePath(pathname);
-  const publicPath = pathname.startsWith('/studio/') ? pathname.slice('/studio'.length) : pathname;
+  const publicPath = pathname.startsWith('/admin-app/') ? pathname.slice('/admin-app'.length) : pathname;
   const adminDocument = publicPath === '/admin' || publicPath === '/admin/lobby'
     || publicPath === '/admin/login' || publicPath === '/admin/set-password'
     || publicPath.startsWith('/admin/') && isDesignPreviewPage(publicPath.slice('/admin/'.length));
@@ -55,7 +55,7 @@ export function assistantRequestConfiguration(env = process.env) {
   }
   return Object.freeze({ allowedOrigins: origins, unifiedUi: true,
     publicHosts: origins.map(origin => new URL(origin).host),
-    apiBase: '/studio/api/admin', authBase: '/studio/api/auth' });
+    apiBase: '/admin-app/api/admin', authBase: '/admin-app/api/auth' });
 }
 
 // Next's route Request may omit its configured basePath. Unified UI accepts
@@ -91,10 +91,10 @@ export function normalizeNativeStudioRequest(request, config) {
   // The prefix comes from the validated server configuration, never a caller
   // header. Only exact native endpoint namespaces are repaired; other routes keep
   // their path and remain subject to their own exact routing checks.
-  if (config.apiBase === '/studio/api/admin' && config.authBase === '/studio/api/auth'
+  if (config.apiBase === '/admin-app/api/admin' && config.authBase === '/admin-app/api/auth'
     && (/^\/api\/(?:admin|auth|videos|dealers|layer-assets|replies|forge|jobs)(?:\/|$)/.test(url.pathname)
       || /^\/api\/(?:project|social)$/.test(url.pathname))) {
-    url.pathname = '/studio' + url.pathname;
+    url.pathname = '/admin-app' + url.pathname;
   }
   if (url.href === request.url && !rewrite) return request;
   return new Request(url, { method: request.method, headers, body: request.body,
@@ -112,7 +112,7 @@ export function normalizeNativeStudioPageRequest(request, config) {
   if (!config) throw Object.assign(new Error('studio_native_unavailable'), { statusCode: 503 });
   const url = new URL(request.url);
   if (request.method !== 'GET' || request.body !== null
-    || /^\/(?:studio\/)?api(?:\/|$)/.test(url.pathname)) reject();
+    || /^\/(?:admin-app\/)?api(?:\/|$)/.test(url.pathname)) reject();
   const origin = config.allowedOrigins.find(value => new URL(value).host === url.host);
   if (!origin || !['http:', 'https:'].includes(url.protocol)) reject();
   url.protocol = 'https:';
@@ -122,9 +122,9 @@ export function normalizeNativeStudioPageRequest(request, config) {
   if (headers.get('sec-fetch-mode') === 'navigate' && headers.get('sec-fetch-dest') === 'document') {
     headers.delete('sec-fetch-site');
   }
-  if (config.apiBase === '/studio/api/admin' && config.authBase === '/studio/api/auth'
-    && url.pathname !== '/studio' && !url.pathname.startsWith('/studio/')) {
-    url.pathname = '/studio' + (url.pathname === '/' ? '' : url.pathname);
+  if (config.apiBase === '/admin-app/api/admin' && config.authBase === '/admin-app/api/auth'
+    && url.pathname !== '/admin-app' && !url.pathname.startsWith('/admin-app/')) {
+    url.pathname = '/admin-app' + (url.pathname === '/' ? '' : url.pathname);
   }
   try {
     return normalizeNativeStudioRequest(new Request(url, { method: 'GET', headers,

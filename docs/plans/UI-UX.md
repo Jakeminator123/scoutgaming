@@ -35,7 +35,7 @@ Servern för stol och bakgrundsloop ligger i #931 (PR 4b, öppen): stolen med V3
 
 **PR 4a, bara klient** (knappar och dialog, ingen server- eller env-ändring):
 
-- **Skapa med AI för stol** i Material och Dealer › Miljö; bytes och manifest laddas upp via det befintliga intaget (`POST /studio/api/forge/<dealer>/studio/materials`, roll `chair`).
+- **Skapa med AI för stol** i Material och Dealer › Miljö; bytes och manifest laddas upp via det befintliga intaget (`POST /api/admin/forge/<dealer>/studio/materials`, roll `chair`).
 - **Skapa bakgrundsloop** i bakgrundsupplevelsen; svaret fyller effektens `clip`.
 - Dialogen visar modell och pris från servern innan jobbet beställs. Osatt modell (`missing_model`) eller avstängd funktion visas som ärligt tomläge, inte som knapp.
 

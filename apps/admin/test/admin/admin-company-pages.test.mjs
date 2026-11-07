@@ -57,7 +57,7 @@ test('creating a company sends the trimmed form, and only a matching receipt cou
   const operator = { id: 'alfa', slug: 'alfa', name: 'Alfa', status: 'active' };
   const server = fakeServer({ writes: [() => json({ ok: true, operator })] });
   assert.deepEqual(await createCompany({ name: ' Alfa ', slug: 'alfa', fetchImpl: server.fetchImpl }), { ok: true, operator });
-  assert.deepEqual(server.calls, [{ url: '/studio/api/admin/operator-create', method: 'POST', body: { name: 'Alfa', slug: 'alfa' } }]);
+  assert.deepEqual(server.calls, [{ url: '/admin-app/api/admin/operator-create', method: 'POST', body: { name: 'Alfa', slug: 'alfa' } }]);
   for (const [reply, error] of [[() => json({ ok: true, operator: { ...operator, slug: 'beta' } }), /kunde inte bekräftas/], [() => json({}, 409), /redan ett bolag/], [() => json({}, 422), /Ogiltigt/], [() => json({}, 503), /Ingenting sparades/], [new Error('net'), /kunde inte bekräftas/]]) {
     const result = await createCompany({ name: 'Alfa', slug: 'alfa', fetchImpl: fakeServer({ writes: [reply] }).fetchImpl });
     assert.equal(result.ok, false); assert.match(result.error, error); assert.doesNotMatch(result.error, FORBIDDEN);
@@ -72,7 +72,7 @@ test('changing only what the company may change does not send the scenes again',
   assert.equal(server.calls.length, 0, 'nothing leaves before Spara');
   await flow.save(SCENES);
   const [post] = server.posts();
-  assert.equal(post.url, '/studio/api/admin/operator-package');
+  assert.equal(post.url, '/admin-app/api/admin/operator-package');
   assert.equal(post.body.action, 'publish-assignment');
   assert.equal(post.body.expectedPackageRevision, 3);
   assert.equal(Object.hasOwn(post.body, 'lanes'), false);
@@ -170,8 +170,8 @@ test('inviting by mail and by account name sends what the server takes, and the 
   const flow = createCompanyTeam({ operator: team(), fetchImpl: server.fetchImpl });
   await flow.invite(' b@c.se ', 'partner-viewer');
   await flow.invite('erik', 'partner-viewer');
-  assert.deepEqual(server.posts().map(call => [call.url, call.body]), [['/studio/api/admin/operator-membership', { operatorId: 'north', email: 'b@c.se', status: 'invited', roleId: 'partner-viewer' }],
-    ['/studio/api/admin/operator-membership', { operatorId: 'north', username: 'erik', status: 'active', roleId: 'partner-viewer' }]]);
+  assert.deepEqual(server.posts().map(call => [call.url, call.body]), [['/admin-app/api/admin/operator-membership', { operatorId: 'north', email: 'b@c.se', status: 'invited', roleId: 'partner-viewer' }],
+    ['/admin-app/api/admin/operator-membership', { operatorId: 'north', username: 'erik', status: 'active', roleId: 'partner-viewer' }]]);
   assert.equal(flow.getState().operator.members.length, 3);
 });
 
@@ -215,7 +215,7 @@ test('missing standard roles are restored one at a time and stop at the first re
   const server = fakeServer({ writes: [() => json({}, 500)] });
   const flow = createCompanyTeam({ operator: team({ missingRoles: ['partner-editor', 'partner-admin'] }), standardRoles, fetchImpl: server.fetchImpl });
   await flow.restoreRoles();
-  assert.deepEqual(server.posts().map(call => [call.url, call.body]), [['/studio/api/admin/operator-role', { operatorId: 'north', roleId: 'partner-editor', permissions: ['tables.read'] }]]);
+  assert.deepEqual(server.posts().map(call => [call.url, call.body]), [['/admin-app/api/admin/operator-role', { operatorId: 'north', roleId: 'partner-editor', permissions: ['tables.read'] }]]);
 });
 
 test('the status words and the first suggested role come from one place', () => {
@@ -231,7 +231,7 @@ test('the standard for new games is read first, and only Spara writes it with th
   const server = fakeServer({ reads: [() => json(preview())], writes: [() => json({ ok: true })] });
   const flow = createStandardChoice({ operatorId: 'north', fetchImpl: server.fetchImpl });
   await flow.check('vip');
-  assert.equal(server.calls[0].url, '/studio/api/admin/standard-appearance?operatorId=north&roomId=vip');
+  assert.equal(server.calls[0].url, '/admin-app/api/admin/standard-appearance?operatorId=north&roomId=vip');
   assert.equal(server.posts().length, 0);
   await flow.save();
   assert.deepEqual(server.posts()[0].body, { reference: preview().reference, expectedRevision: 'r1', previewToken: hash('a') });
@@ -264,7 +264,7 @@ test('older journal rows are added, and a failed page keeps what is already show
   const server = fakeServer({ reads: [() => journal([entry('a', 'role.save')], 'next'), () => journal([entry('a', 'role.save'), entry('b', 'team.invite')], 'more'), () => json({}, 503)] });
   const flow = createCompanyJournal({ operatorId: 'north', operatorSlug: 'north', fetcher: server.fetchImpl });
   await flow.load();
-  assert.equal(server.calls[0].url, '/studio/api/partner/journal?operator=north&limit=25');
+  assert.equal(server.calls[0].url, '/admin-app/api/partner/journal?operator=north&limit=25');
   await flow.more();
   assert.deepEqual(flow.getState().entries.map(row => row.id), ['a', 'b']);
   await flow.more();
@@ -280,13 +280,13 @@ test('Ta bort shows the consequence first and sends the token only after the con
   const server = fakeServer({ writes: [() => json(check()), () => json({ ok: true, deleted: { kind: 'operator', id: 'north' } })] });
   const flow = createCompanyRemoval({ company: { id: 'north', name: 'North' }, fetchImpl: server.fetchImpl });
   await flow.open();
-  assert.deepEqual(server.posts().map(call => [call.url, call.body]), [['/studio/api/admin/resource-delete-check', { kind: 'operator', id: 'north' }]]);
+  assert.deepEqual(server.posts().map(call => [call.url, call.body]), [['/admin-app/api/admin/resource-delete-check', { kind: 'operator', id: 'north' }]]);
   const shown = removalView(flow.getState().check, 'north');
   assert.equal(shown.ready, true);
   assert.match(shown.consequences.join(' '), /VIP/); assert.match(shown.consequences.join(' '), /2 spelare/); assert.match(shown.consequences.join(' '), /7 publiceringar/);
   for (const text of [shown.summary, shown.keeps, ...shown.consequences]) assert.doesNotMatch(text, FORBIDDEN, text);
   await flow.confirm();
-  assert.deepEqual(server.posts()[1], { url: '/studio/api/admin/resource-delete', method: 'POST', body: { kind: 'operator', id: 'north', token: hash('c') } });
+  assert.deepEqual(server.posts()[1], { url: '/admin-app/api/admin/resource-delete', method: 'POST', body: { kind: 'operator', id: 'north', token: hash('c') } });
   assert.match(flow.getState().removed, /North har tagits bort/);
   assert.equal(flow.getState().open, false);
 });

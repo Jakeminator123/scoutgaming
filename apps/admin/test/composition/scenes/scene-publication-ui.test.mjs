@@ -105,7 +105,7 @@ test('late POST or readback cannot replace the next operator or composition, or 
     assert.deepEqual(h.messages('alert'),[],phase+' '+transition+' '+outcome);
     if(transition!=='unmount'){
       assert.equal(h.button(publishLabel).props.disabled,false,'new selection retains its own publishable saved geometry');
-      if(transition==='operator')assert.ok(h.requests.some(row=>row.url==='/studio/api/partner/branding?operator=south'));
+      if(transition==='operator')assert.ok(h.requests.some(row=>row.url==='/admin-app/api/partner/branding?operator=south'));
     }
     assert.equal(queue.length,0);
   }

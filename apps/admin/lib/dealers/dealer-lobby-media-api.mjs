@@ -227,9 +227,9 @@ export function createLobbyMediaBinder({repository,mutationTransaction,env=proce
 export function createDealerLobbyMediaApi({authorize,config,repository,mutationTransaction,env=process.env,inspectMedia=inspectLayerMedia,
   privateMedia={get:getPrivateMedia,put:putPrivateMedia,delete:deletePrivateMedia},newId=randomUUID,now=()=>new Date().toISOString(),
   deriver,sleep=wait,log=message=>console.warn(message)}={}) {
-  if (typeof authorize!=='function'||!config||!['/api/admin','/studio/api/admin'].includes(config.apiBase)
+  if (typeof authorize!=='function'||!config||!['/api/admin','/admin-app/api/admin'].includes(config.apiBase)
     ||!repository?.readDocument||!repository?.saveDocument||!repository?.getMedia||typeof mutationTransaction!=='function') throw new StudioStorageError('studio_invalid_configuration',503);
-  const scope=validateStudioScope(config.scope),path=`${config.apiBase==='/api/admin'?'/api':'/studio/api'}/dealers/lobby-media`,autoPath=`${path}/auto`;
+  const scope=validateStudioScope(config.scope),path=`${config.apiBase==='/api/admin'?'/api':'/admin-app/api'}/dealers/lobby-media`,autoPath=`${path}/auto`;
   const mediaOptions={env:Object.freeze({...env})};
   const engine=deriver??createEngineLobbyMediaDeriver({env});
   const binder=createLobbyMediaBinder({repository,mutationTransaction,env,inspectMedia,privateMedia,newId,now}),assertSource=binder.assertSource;

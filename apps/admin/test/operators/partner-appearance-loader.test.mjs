@@ -5,15 +5,15 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { brandingApiBase, PartnerAppearanceLoader } from '../../components/partner-appearance-loader.mjs';
 
 test('branding api base sits beside the partner snapshot action', () => {
-  assert.equal(brandingApiBase('/studio/api/partner/snapshot'), '/studio/api/partner');
+  assert.equal(brandingApiBase('/admin-app/api/partner/snapshot'), '/admin-app/api/partner');
   assert.equal(brandingApiBase('/api/partner/snapshot'), '/api/partner');
-  assert.equal(brandingApiBase('/studio/api/partner-preview'), '/studio/api/partner-preview');
+  assert.equal(brandingApiBase('/admin-app/api/partner-preview'), '/admin-app/api/partner-preview');
   assert.equal(brandingApiBase(undefined), '');
 });
 
 test('loader renders a status line on the server and no lime before the first read', () => {
   const html = renderToStaticMarkup(React.createElement(PartnerAppearanceLoader, {
-    apiBase: '/studio/api/partner/snapshot', operatorSlug: 'demo-north',
+    apiBase: '/admin-app/api/partner/snapshot', operatorSlug: 'demo-north',
   }));
   assert.match(html, /Hämtar materialval/);
   assert.doesNotMatch(html, /sg-btn-primary|Spara utseende/);
@@ -33,7 +33,7 @@ function loaderHarness(fetcher){const slots=[],effects=[];let cursor=0;const hoo
 const receipt=operatorId=>({operatorId,packageRevision:7,adjustable:[],lanes:[],branding:{},presentation:{}});
 const ok=data=>({status:200,ok:true,json:async()=>data});
 test('loader immediately hides previous company and suppresses old publication callbacks',async()=>{
- const saved=[],pending=[],h=loaderHarness(()=>new Promise(resolve=>pending.push(resolve))),first={apiBase:'/studio/api/partner/snapshot',operatorId:'op-a',operatorSlug:'alpha',onSaved:value=>saved.push(value)};
+ const saved=[],pending=[],h=loaderHarness(()=>new Promise(resolve=>pending.push(resolve))),first={apiBase:'/admin-app/api/partner/snapshot',operatorId:'op-a',operatorSlug:'alpha',onSaved:value=>saved.push(value)};
  h.render(first);await h.flush();pending[0](ok(receipt('op-a')));await h.flush();const ready=h.render(first),oldCallback=ready.props.children.props.onSaved;
  const next={...first,operatorId:'op-b',operatorSlug:'beta',language:'en'},loading=h.render(next);assert.equal(loading.props.role,'status');assert.match(loading.props.children,/Loading material choices/);
  oldCallback({...receipt('op-a'),packageRevision:8});assert.equal(saved.length,0);
@@ -58,7 +58,7 @@ test('an explicit room missing from the fresh package never mounts company-defau
 
 test('Admin room mode forwards exact room, disabled state and operation callbacks without changing the operator',async()=>{
  const data={...receipt('op-a'),rooms:[{id:'room-a',game:'roulette'},{id:'room-b',game:'blackjack'}]},h=loaderHarness(async()=>ok(data));
- const dirty=()=>{},busy=()=>{},props={apiBase:'/studio/api/partner',operatorId:'op-a',operatorSlug:'alpha',roomId:'room-a',roomLayout:true,disabled:true,onDirtyChange:dirty,onBusyChange:busy};
+ const dirty=()=>{},busy=()=>{},props={apiBase:'/admin-app/api/partner',operatorId:'op-a',operatorSlug:'alpha',roomId:'room-a',roomLayout:true,disabled:true,onDirtyChange:dirty,onBusyChange:busy};
  h.render(props);await h.flush();const panel=h.render(props).props.children.props;
  assert.equal(panel.roomId,'room-a');assert.equal(panel.initial.operatorId,'op-a');
  assert.deepEqual(panel.initial.rooms,data.rooms);
@@ -77,7 +77,7 @@ test('loader rejects unknown room games but accepts older responses without game
 
 test('Admin room mode forwards the Admin layer unlock and the header status callback',async()=>{
  const data={...receipt('op-a'),rooms:[{id:'room-a',game:'blackjack'}]},h=loaderHarness(async()=>ok(data));
- const onStatus=()=>{},props={apiBase:'/studio/api/partner',operatorId:'op-a',operatorSlug:'alpha',roomId:'room-a',roomLayout:true,adminChoices:true,publication:'room',onStatus};
+ const onStatus=()=>{},props={apiBase:'/admin-app/api/partner',operatorId:'op-a',operatorSlug:'alpha',roomId:'room-a',roomLayout:true,adminChoices:true,publication:'room',onStatus};
  h.render(props);await h.flush();const panel=h.render(props).props.children.props;
  assert.equal(panel.adminChoices,true);assert.equal(panel.onStatus,onStatus);
  assert.equal(panel.publication,'room');

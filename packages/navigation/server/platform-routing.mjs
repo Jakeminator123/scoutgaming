@@ -10,6 +10,27 @@ import {canonicalPlatformPath, PLATFORM_SOCKET_ENDPOINTS, movingWorkerSocketPath
 export {canonicalPlatformPath, PLATFORM_SOCKET_ENDPOINTS} from '../../server-transport/paths.mjs';
 export {exactPlatformOrigin, platformConfiguration} from '../../server-transport/configuration.mjs';
 
+// Admin's technical mount and its two aliases on the public origin: the API address /api/admin/<rest> and
+// the mount before 2026-11-07, /studio/<rest>. vercel.json sets the request path to the mount before Next
+// sees it (services.admin.routes); routing accepts the aliases too, so one table applies to every spelling
+// (docs/operations/CLOUD-DELIVERY.md, Admins adresser).
+export const ADMIN_MOUNT = '/admin-app';
+export const ADMIN_API_PATH = '/api/admin';
+export const RETIRED_ADMIN_MOUNT = '/studio';
+export function adminMountPath(pathname) {
+  if (typeof pathname !== 'string') return pathname;
+  if (pathname === RETIRED_ADMIN_MOUNT || pathname.startsWith(`${RETIRED_ADMIN_MOUNT}/`)) return ADMIN_MOUNT + pathname.slice(RETIRED_ADMIN_MOUNT.length);
+  if (pathname === ADMIN_API_PATH || pathname.startsWith(`${ADMIN_API_PATH}/`)) return `${ADMIN_MOUNT}/api${pathname.slice(ADMIN_API_PATH.length)}`;
+  return pathname;
+}
+function adminMountUrl(url) {
+  const pathname = adminMountPath(url.pathname);
+  if (pathname === url.pathname) return url;
+  const mounted = new URL(url.href);
+  mounted.pathname = pathname;
+  return mounted;
+}
+
 // A partner key names no company: ?operator= chooses the company, also on a signed
 // partner launch. Binding a key to an operator comes later (after O02/O03). Only an
 // invalid slug is omitted; without an operator parameter the search is returned unchanged.
@@ -36,7 +57,7 @@ const PLAYER = new Set(['/api/operator/appearance','/api/player', '/api/profile'
 // /game?game=roulette sends the player to the engine's /play/roulette document; these are that document, its exact browser assets and API.
 const ROULETTE_ROOM = new Set(['/play/roulette','/play/roulette/','/roulette/round-controller.mjs','/roulette/app.mjs','/roulette/style.css','/roulette/scene.mjs','/roulette/media.mjs','/roulette/table-layout.mjs','/roulette/wheel.mjs','/roulette/wheel-motion.mjs','/roulette/assets/roulette-bord.png','/published-scene.mjs','/roulette-idle-contract.mjs','/roulette-start-contract.mjs','/material-catalog.mjs','/background-materials.mjs','/roulette-rules.mjs','/api/roulette/table']);
 const PRESENTATION = new Set(['/api/presentation/config', '/api/presentation/select', '/api/presentation/idle-advice', '/api/presentation/legacy-config']);
-const LAB_API = /^\/studio\/api\/(?:project|videos|dealers|layer-assets|voice|inputs|chat|presentation|social|probe|simulate|zones)(?:\/|$)/;
+const LAB_API = /^\/admin-app\/api\/(?:project|videos|dealers|layer-assets|voice|inputs|chat|presentation|social|probe|simulate|zones)(?:\/|$)/;
 // Public dealer media follows the dealer identity syntax, never a list of names.
 // The engine still serves only cataloged public files and refuses retired routes.
 const DEALER_SEGMENT = '[a-z][a-z0-9]*(?:-[a-z0-9]+)*';
@@ -92,17 +113,18 @@ export function gameLobbyDestination(url, config) {
 const isMutation = request => Boolean(request) && (!['GET','HEAD'].includes(request.method) || request.body || request.headers.has('next-action'));
 
 export function platformRoute(url, config, request) {
-  const retiredDocument = /^\/(?:studio\/)?control(?:\/|$)/.test(url.pathname);
-  const legacyAuth = /^\/(?:studio\/)?(?:control\/)?(?:login|set-password)\/?$/.test(url.pathname);
+  url = adminMountUrl(url);
+  const retiredDocument = /^\/(?:admin-app\/)?control(?:\/|$)/.test(url.pathname);
+  const legacyAuth = /^\/(?:admin-app\/)?(?:control\/)?(?:login|set-password)\/?$/.test(url.pathname);
   if((config.nativeStudio||retiredDocument)&&(!request||['GET','HEAD'].includes(request.method)&&!request.body&&!request.headers.has('next-action'))){
     const documentHref=url.pathname+url.search+url.hash;
-    const destination=/^\/(?:studio\/)?control\/activity$/.test(url.pathname) ? legacyActivityDocumentHref(documentHref) : adminDocumentHref(documentHref);
+    const destination=/^\/(?:admin-app\/)?control\/activity$/.test(url.pathname) ? legacyActivityDocumentHref(documentHref) : adminDocumentHref(documentHref);
     if(destination!==documentHref)return {kind:'redirect',destination:config.publicOrigin+destination};
   }
   // Next encodes the literal catch-all folder in the remaining Partner chunk.
   // Allow only their hashed JS assets; encoded document/API paths stay rejected.
   // Nya Admins sidor med dynamiska adresser (/admin/...) får samma undantag: bara hashade JS-filer under just den mappen.
-  if (/^\/studio\/_next\/static\/chunks\/app\/(?:partner\/%5B%5B\.\.\.path%5D%5D|admin(?:\/[a-z-]+|\/%5B(?:\.\.\.)?[a-z]+%5D)+)\/page-[0-9a-f]+\.js$/i.test(url.pathname)) {
+  if (/^\/admin-app\/_next\/static\/chunks\/app\/(?:partner\/%5B%5B\.\.\.path%5D%5D|admin(?:\/[a-z-]+|\/%5B(?:\.\.\.)?[a-z]+%5D)+)\/page-[0-9a-f]+\.js$/i.test(url.pathname)) {
     return { kind: 'studio', destination: `${config.labUiOrigin}${url.pathname}${url.search}` };
   }
   const path = canonicalPlatformPath(url.pathname);
@@ -114,7 +136,7 @@ export function platformRoute(url, config, request) {
   // Studio validates returnTo/tokens before redirecting historical auth entries.
   if (legacyAuth) {
     if (request && (!['GET','HEAD'].includes(request.method) || request.body || request.headers.has('next-action'))) return {kind:'reject'};
-    const mounted = path.startsWith('/studio/') ? path : '/studio'+path;
+    const mounted = path.startsWith('/admin-app/') ? path : '/admin-app'+path;
     return {kind:'studio',destination:config.labUiOrigin+mounted+url.search};
   }
   if (retiredDocument) return {kind:'reject'};
@@ -168,17 +190,17 @@ export function platformRoute(url, config, request) {
     return {kind:'redirect',destination:`${config.publicOrigin}${workspace.canonicalPath}${url.search}`};
   }
   if (path === '/admin' || path.startsWith('/admin/') || path === '/lobby' || path.startsWith('/lobby/')) {
-    return { kind: 'studio', destination: `${config.labUiOrigin}/studio${path}${url.search}` };
+    return { kind: 'studio', destination: `${config.labUiOrigin}/admin-app${path}${url.search}` };
   }
   if (workspace && (path === '/partner' || path.startsWith('/partner/'))) {
     return { kind: 'studio', destination: `${config.labUiOrigin}${workspace.studioPath}${url.search}` };
   }
-  if (config.nativeStudio && (path === '/studio/api/project'
-    || /^\/studio\/api\/(?:videos|dealers|layer-assets|replies)(?:\/|$)/.test(path))) {
+  if (config.nativeStudio && (path === '/admin-app/api/project'
+    || /^\/admin-app\/api\/(?:videos|dealers|layer-assets|replies)(?:\/|$)/.test(path))) {
     return { kind: 'studio', destination: `${config.labUiOrigin}${path}${url.search}` };
   }
   if (backendPlatformPath(path)) return { kind: 'backend', destination: `${config.backendOrigin}${path}${url.search}` };
-  if (path === '/studio' || path.startsWith('/studio/')) return { kind: 'studio', destination: `${config.labUiOrigin}${path}${url.search}` };
+  if (path === '/admin-app' || path.startsWith('/admin-app/')) return { kind: 'studio', destination: `${config.labUiOrigin}${path}${url.search}` };
   return { kind: 'frontend' };
 }
 

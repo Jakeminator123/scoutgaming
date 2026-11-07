@@ -226,7 +226,7 @@ test('an unmeasured table still previews but cannot open the card-placement plan
   const tree=h.render(),editor=nodes(tree,node=>node.type===h.CompositionPlacementEditor)[0];
   assert.equal(editor.props.available.table,true);assert.equal(editor.props.onCardEditingChange,undefined);
   assert.equal(nodes(tree,node=>node.type===h.BlackjackScenePlacementEditor).length,0);
-  assert.equal(nodes(tree,node=>node.type===h.CompositionPreview)[0].props.table.url,'/studio/api/layer-assets/'+id);
+  assert.equal(nodes(tree,node=>node.type===h.CompositionPreview)[0].props.table.url,'/admin-app/api/layer-assets/'+id);
   assert.equal(h.edits.length,0);
 });
 
@@ -273,7 +273,7 @@ test('every allowed board can be edited without changing defaults or room bindin
  const room=structuredClone(h.props.room),defaults=structuredClone(lane.layers),original=structuredClone(h.props.project);
  let tree=h.render();nodes(tree,n=>n.props?.['aria-label']==='Bordsgrafik att placera kort på')[0].props.onChange({target:{value:assets[1].id}});
  tree=h.render();const editor=nodes(tree,n=>n.type===h.BlackjackScenePlacementEditor)[0];assert.equal(editor.props.tableId,assets[1].id);
- assert.equal(nodes(editor.props.renderPreview(),n=>n.type===h.CompositionPreview)[0].props.table.url,'/studio/api/layer-assets/'+assets[1].id);assert.deepEqual(h.props.project,original);assert.deepEqual(h.props.room,room);
+ assert.equal(nodes(editor.props.renderPreview(),n=>n.type===h.CompositionPreview)[0].props.table.url,'/admin-app/api/layer-assets/'+assets[1].id);assert.deepEqual(h.props.project,original);assert.deepEqual(h.props.room,room);
  nodes(tree,n=>n.type==='button'&&text(n)==='Redigera gemensam miljö')[0].props.onClick();tree=h.render();
  nodes(tree,n=>n.type===h.BlackjackScenePlacementEditor)[0].props.onChange(settings.defaultBlackjackTableGeometry(assets[1].id));
  assert.equal(h.props.project.lanes[0].composition.blackjackTables[0].tableId,assets[1].id);assert.deepEqual(h.props.project.lanes[0].layers,defaults);
@@ -293,7 +293,7 @@ test('background and dealer preview choices do not edit the shared template or r
  const before=structuredClone(h.props.project),room=structuredClone(h.props.room);
  let tree=h.render();nodes(tree,n=>n.props?.['aria-label']==='Bakgrund att förhandsvisa')[0].props.onChange({target:{value:assets[1].id}});
  tree=h.render();nodes(tree,n=>n.props?.['aria-label']==='Dealer att förhandsvisa')[0].props.onChange({target:{value:other.id}});
- const preview=nodes(h.render(),n=>n.type===h.CompositionPreview)[0];assert.equal(preview.props.background.url,'/studio/api/layer-assets/'+assets[1].id);assert.equal(preview.props.dealer.url,'/other-idle');
+ const preview=nodes(h.render(),n=>n.type===h.CompositionPreview)[0];assert.equal(preview.props.background.url,'/admin-app/api/layer-assets/'+assets[1].id);assert.equal(preview.props.dealer.url,'/other-idle');
  assert.deepEqual(h.props.project,before);assert.deepEqual(h.props.room,room);assert.equal(h.edits.length,0);
 });
 
@@ -316,13 +316,13 @@ test('manual background and table clip previews restore their own base and polic
     assert.equal(preview().backgroundPlayback,undefined);assert.equal(preview().tablePlayback,undefined);
     start('background');
     let shown=preview();
-    assert.equal(shown.background.url,'/studio/api/layer-assets/'+materials.background[0].id);
+    assert.equal(shown.background.url,'/admin-app/api/layer-assets/'+materials.background[0].id);
     assert.deepEqual(shown.backgroundPlayback,lane.backgroundPlayback);
     assert.equal(shown.previewBackgroundRuleId,'background-motion');assert.equal(shown.previewBackgroundRequest,request);
-    assert.equal(shown.table.url,'/studio/api/layer-assets/'+materials.table[1].id);
+    assert.equal(shown.table.url,'/admin-app/api/layer-assets/'+materials.table[1].id);
     assert.equal(shown.tablePlayback,undefined);assert.equal(shown.previewTableRequest,request-1);
     start('table');shown=preview();
-    assert.equal(shown.table.url,'/studio/api/layer-assets/'+materials.table[0].id);
+    assert.equal(shown.table.url,'/admin-app/api/layer-assets/'+materials.table[0].id);
     assert.deepEqual(shown.tablePlayback,lane.tablePlayback);
     assert.equal(shown.previewTableRuleId,'table-motion');assert.equal(shown.previewTableRequest,request);
     assert.equal(shown.previewBackgroundRequest,request);assert.deepEqual(shown.backgroundPlayback,lane.backgroundPlayback);

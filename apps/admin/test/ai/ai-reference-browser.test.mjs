@@ -12,7 +12,7 @@ const origin='https://ai-reference.fixture.invalid',id='00000000-0000-4000-8000-
 test('large transparent library references retain their alpha and felt colour through the real browser preparation and server analysis',{skip:!browserModule},async()=>{
   const bundle=await build({stdin:{contents:"import {prepareMaterialReference} from './client/admin/lib/ai-background.mjs'; window.prepareMaterialReference=prepareMaterialReference;",
     resolveDir:fileURLToPath(new URL('../../',import.meta.url)),loader:'js'},bundle:true,write:false,platform:'browser',format:'iife',logLevel:'silent',
-    define:{'process.env.NEXT_PUBLIC_ADMIN_WORKSPACE':'"1"','process.env.NEXT_PUBLIC_LAB_BASE_PATH':'"/studio"'}});
+    define:{'process.env.NEXT_PUBLIC_ADMIN_WORKSPACE':'"1"','process.env.NEXT_PUBLIC_LAB_BASE_PATH':'"/admin-app"'}});
   const {chromium}=await import(pathToFileURL(browserModule).href);
   const browser=await chromium.launch({headless:true,...(process.env.CROUPIER_BROWSER_FIXTURE_CHANNEL?{channel:process.env.CROUPIER_BROWSER_FIXTURE_CHANNEL}:{})});
   const context=await browser.newContext(),failures=[],reads=[];
@@ -23,7 +23,7 @@ test('large transparent library references retain their alpha and felt colour th
       assert.equal(url.origin,origin,'no real services are contacted');assert.equal(request.method(),'GET');
       if(url.pathname==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><script src="/fixture.js"></script>'});
       if(url.pathname==='/fixture.js')return route.fulfill({contentType:'text/javascript',body:bundle.outputFiles[0].text});
-      assert.equal(url.pathname,'/studio/api/layer-assets/'+id);reads.push(type);
+      assert.equal(url.pathname,'/admin-app/api/layer-assets/'+id);reads.push(type);
       return route.fulfill({contentType:type,body:bytes});
     } catch(error) {failures.push(error);return route.fulfill({status:500,body:'Isolated fixture failed'});}
   });
@@ -45,12 +45,12 @@ test('large transparent library references retain their alpha and felt colour th
       const calls=[],scope={environment:'test',workspaceId:'reference-test'},env={OPENAI_API_KEY:'fixture-key-not-real',CROUPIER_AI_IMAGE_ENABLED:'1'};
       const generated=await sharp({create:{width:64,height:36,channels:3,background:'#126544'}}).png().toBuffer();
       const api=createAiBackgroundApi({authorize:async()=>({user:'fixture',role:'admin',scope}),
-        config:{scope,unifiedUi:true,apiBase:'/studio/api/admin',authBase:'/studio/api/auth',allowedOrigins:[origin],publicHosts:['ai-reference.fixture.invalid']},
+        config:{scope,unifiedUi:true,apiBase:'/admin-app/api/admin',authBase:'/admin-app/api/auth',allowedOrigins:[origin],publicHosts:['ai-reference.fixture.invalid']},
         setup:()=>aiImageSetup(env),enabled:()=>aiImageEnabled(env),log:()=>{},limiter:createAiImageDailyLimit(),fetchImpl:async(_target,init)=>{
           calls.push(JSON.parse(init.body));return Response.json({status:'completed',output:[{type:'image_generation_call',status:'completed',result:generated.toString('base64')}]});
         }});
       const composition=filmedTableFit('paow').suggested.composition,template=filmedTableTemplate('paow',{composition});
-      const response=await api.handle(new Request(origin+'/studio/api/layer-assets/generate',{method:'POST',headers:{'content-type':'application/json',origin,'sec-fetch-site':'same-origin'},
+      const response=await api.handle(new Request(origin+'/admin-app/api/layer-assets/generate',{method:'POST',headers:{'content-type':'application/json',origin,'sec-fetch-site':'same-origin'},
         body:JSON.stringify({role:'table',dealerId:'paow',preset:'free',prompt:'Tjock läderrail',reference,count:1,sceneTemplate:{id:'standardplacering',composition}})}));
       assert.equal(response.status,200,await response.text());assert.equal(calls.length,1);
       const sent=calls[0].input[0].content;

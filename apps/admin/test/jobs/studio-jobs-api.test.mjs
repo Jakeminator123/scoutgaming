@@ -8,8 +8,8 @@ import { createStudioJobsApi, studioJobFiles } from '../../lib/studio-jobs-api.m
 import { StudioStorageError } from '../../../../packages/studio-registry/server/document-contract.mjs';
 
 const origin = 'https://studio.example.invalid', scope = { environment: 'jobs-test', workspaceId: 'isolated' };
-const config = { scope, apiBase: '/studio/api/admin', authBase: '/studio/api/auth', allowedOrigins: ['https://public.example.invalid', origin], publicHosts: ['public.example.invalid', 'studio.example.invalid'] };
-const base = `${origin}/studio/api/jobs`, ID = '6f1c2b3a-4d5e-4f60-8a71-000000000201';
+const config = { scope, apiBase: '/admin-app/api/admin', authBase: '/admin-app/api/auth', allowedOrigins: ['https://public.example.invalid', origin], publicHosts: ['public.example.invalid', 'studio.example.invalid'] };
+const base = `${origin}/admin-app/api/jobs`, ID = '6f1c2b3a-4d5e-4f60-8a71-000000000201';
 
 function fixture({ ready = true, role = 'admin', session = undefined } = {}) {
   const jobs = new Map(), calls = [];
@@ -45,8 +45,8 @@ test('POST enqueues a validated job for an admin and answers 201 with the job an
   assert.equal(created.status, 201, JSON.stringify(created.body));
   assert.equal(created.body.job.id, ID); assert.equal(created.body.job.status, 'queued');
   assert.deepEqual(created.body.job.payload, { delayMs: 0, message: 'hej', steps: 2 });
-  assert.deepEqual(created.body.job.files, { journal: `/studio/api/jobs/${ID}/files/journal.json`, package: `/studio/api/jobs/${ID}/files/PAKET.md` });
-  assert.deepEqual(studioJobFiles('/studio/api/jobs', { id: ID }), created.body.job.files);
+  assert.deepEqual(created.body.job.files, { journal: `/admin-app/api/jobs/${ID}/files/journal.json`, package: `/admin-app/api/jobs/${ID}/files/PAKET.md` });
+  assert.deepEqual(studioJobFiles('/admin-app/api/jobs', { id: ID }), created.body.job.files);
   assert.equal(created.headers.get('cache-control'), 'private, no-store');
   assert.deepEqual(f.calls.filter(Array.isArray), [['enqueue', 'echo', 'Personal']]);
   const listed = await read(await f.api.handle(f.request('GET')));

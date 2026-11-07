@@ -41,8 +41,8 @@ const limiter = createDealerImportLimiter();
 
 export function createDealerImportApi({ repository, authorize, config, videoRegistry }, { env = process.env, fetchImpl = fetch, limit = limiter } = {}) {
   const model = dealerImportModelConfiguration(env), provider = dealerImportProviderStatus(model);
-  if (typeof authorize !== 'function' || !config || !['/api/admin', '/studio/api/admin'].includes(config.apiBase)) fail('studio_invalid_configuration', 503);
-  const scope = validateStudioScope(config.scope), base = config.apiBase === '/api/admin' ? '/api' : '/studio/api';
+  if (typeof authorize !== 'function' || !config || !['/api/admin', '/admin-app/api/admin'].includes(config.apiBase)) fail('studio_invalid_configuration', 503);
+  const scope = validateStudioScope(config.scope), base = config.apiBase === '/api/admin' ? '/api' : '/admin-app/api';
   async function principal(request) {
     const session = await authorize(request);
     if (!session || !['admin', 'superadmin'].includes(session.role)

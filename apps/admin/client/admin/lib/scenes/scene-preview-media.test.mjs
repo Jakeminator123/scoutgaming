@@ -21,8 +21,8 @@ test('the preview shows the dealer\'s saved idle over the template background an
   const {project,lane,inventory,framing}=scene();
   const media=useScenePreviewMedia({project,inventory,lane,game:'blackjack',dealerId:'astrid'});
   assert.deepEqual(media.dealer,{url:'/vila.webm',label:'Vila',contentType:'video/webm'});
-  assert.deepEqual(media.background,{url:'/studio/api/layer-assets/bg-1',label:'bg-1',contentType:'image/png'});
-  assert.deepEqual(media.table,{url:'/studio/api/layer-assets/table-1',label:'table-1',contentType:'image/png'});
+  assert.deepEqual(media.background,{url:'/admin-app/api/layer-assets/bg-1',label:'bg-1',contentType:'image/png'});
+  assert.deepEqual(media.table,{url:'/admin-app/api/layer-assets/table-1',label:'table-1',contentType:'image/png'});
   assert.deepEqual(media.framing,framing);assert.equal(media.compositing.mode,'alpha');
   assert.ok(media.settings.desktop&&media.settings.mobile,'placement for both layouts');
 });

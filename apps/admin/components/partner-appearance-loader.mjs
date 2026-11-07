@@ -21,7 +21,7 @@ export function PartnerAppearanceLoader({ apiBase, operatorId, operatorSlug, onS
     setState({ status: 'loading', identity });
     (async () => {
       try {
-        if (!/^(?:\/studio)?\/api\/partner$/.test(base)) { setState({ status: 'hidden', identity }); return; }
+        if (!/^(?:\/admin-app)?\/api\/partner$/.test(base)) { setState({ status: 'hidden', identity }); return; }
         const [response, panel] = await Promise.all([
           fetch(`${base}/branding?operator=${encodeURIComponent(operatorSlug)}`, {
             credentials: 'same-origin', cache: 'no-store', signal: abort.signal, headers: { accept: 'application/json' },

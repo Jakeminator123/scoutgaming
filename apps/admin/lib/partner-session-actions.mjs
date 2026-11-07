@@ -3,9 +3,9 @@ import { resolveWorkspaceSurfacePath } from '../../../packages/navigation/worksp
 import { designPreviewReturnTo } from './design-preview-paths.mjs';
 
 function sessionRoute(apiBase, accessClass) {
-  if (!['/studio/api/partner/snapshot', '/api/partner/snapshot'].includes(apiBase)
+  if (!['/admin-app/api/partner/snapshot', '/api/partner/snapshot'].includes(apiBase)
     || !['internal-admin', 'partner'].includes(accessClass)) throw new StudioLoginUiError(400);
-  const prefix = apiBase.startsWith('/studio/') ? '/studio' : '';
+  const prefix = apiBase.startsWith('/admin-app/') ? '/admin-app' : '';
   return { partnerBase: `${prefix}/api/partner`, authBase: `${prefix}/api/auth`,
     login: accessClass === 'internal-admin' ? '/admin/login' : '/partner/login' };
 }

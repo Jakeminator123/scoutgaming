@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { createStudioLoginClient, StudioLoginUiError, studioLoginReturnTo, studioLoginDestination, studioPasswordToken } from '../../lib/studio-login-client.mjs';
 test('exact partner room survives login while foreign paths and arbitrary query fields remain blocked',()=>{
   const target='/partner/north-casino/rooms?room=vip-room';
-  for(const prefix of ['','/studio'])assert.equal(studioLoginReturnTo(prefix+target),target);
-  for(const authBase of ['/api/auth','/studio/api/auth'])assert.equal(studioLoginDestination(target,authBase),target);
+  for(const prefix of ['','/admin-app'])assert.equal(studioLoginReturnTo(prefix+target),target);
+  for(const authBase of ['/api/auth','/admin-app/api/auth'])assert.equal(studioLoginDestination(target,authBase),target);
   for(const value of ['/partner/north-casino/rooms?room=vip-room&room=main-room','/partner/north-casino/rooms?room=vip-room&token=x',
     '/partner/north-casino/rooms?room=','/partner/north-casino/rooms?room=https://outside.invalid','/partner/north-casino/rooms?room=../main-room',
     '/partner/login/rooms?room=vip-room','//outside.invalid/partner/north-casino/rooms?room=vip-room'])
@@ -12,25 +12,25 @@ test('exact partner room survives login while foreign paths and arbitrary query 
 });
 
 test('native login returnTo preserves current Studio views and refuses the retired BO handoff', () => {
-  for (const value of ['/studio','/studio/administration','/studio/openclaw','/studio/operator-chat',
-    '/studio/tree','/studio/activity','/studio/guide','/studio/zones','/studio/videos','/studio/events','/studio/probe']) {
+  for (const value of ['/admin-app','/admin-app/administration','/admin-app/openclaw','/admin-app/operator-chat',
+    '/admin-app/tree','/admin-app/activity','/admin-app/guide','/admin-app/zones','/admin-app/videos','/admin-app/events','/admin-app/probe']) {
     assert.equal(studioLoginReturnTo(value),value);
-    assert.equal(studioLoginDestination(value,'/studio/api/auth'),value);
-    assert.equal(studioLoginDestination(value,'/api/auth'),value.slice('/studio'.length) || '/');
+    assert.equal(studioLoginDestination(value,'/admin-app/api/auth'),value);
+    assert.equal(studioLoginDestination(value,'/api/auth'),value.slice('/admin-app'.length) || '/');
   }
   for (const kind of ['game','lab']) {
     const value = `/api/bo/${kind}-login?state=${'a'.repeat(64)}`;
     assert.equal(studioLoginReturnTo(value),'/admin');
-    for (const authBase of ['/api/auth','/studio/api/auth']) assert.equal(studioLoginDestination(value,authBase),'/admin');
+    for (const authBase of ['/api/auth','/admin-app/api/auth']) assert.equal(studioLoginDestination(value,authBase),'/admin');
   }
-  for (const value of ['/studio/administration?secret=x','/studio/','//attacker.test','https://attacker.test','/game','/blackjack','/api/bo/game-login',
-    '/studio/login','/studio/set-password','/admin/login','/admin/set-password','/studio/admin/login','/studio/admin/set-password','/partner/set-password','/studio/partner/set-password','/studio/operator-chat?next=https://attacker.test','/studio/openclaw#private',
-    '/studio/tree/child','/studio/tree/','/studio/Tree','/studio/%74ree','/studio\\tree','/studio//tree','/tree',
+  for (const value of ['/admin-app/administration?secret=x','/admin-app/','//attacker.test','https://attacker.test','/game','/blackjack','/api/bo/game-login',
+    '/admin-app/login','/admin-app/set-password','/admin/login','/admin/set-password','/admin-app/admin/login','/admin-app/admin/set-password','/partner/set-password','/admin-app/partner/set-password','/admin-app/operator-chat?next=https://attacker.test','/admin-app/openclaw#private',
+    '/admin-app/tree/child','/admin-app/tree/','/admin-app/Tree','/admin-app/%74ree','/admin-app\\tree','/admin-app//tree','/tree',
     `/api/bo/game-login?state=${'a'.repeat(63)}`,`/api/bo/lab-login?state=${'A'.repeat(64)}`,
     `/api/bo/game-login?state=${'a'.repeat(64)}&token=secret`,'/api/bo/users?state='+ 'a'.repeat(64),null,[],{}]) assert.equal(studioLoginReturnTo(value),'/admin');
-  assert.equal(studioLoginDestination('/studio','/api/auth'),'/');
-  assert.equal(studioLoginDestination('/studio/administration','/api/auth'),'/administration');
-  assert.equal(studioLoginDestination('/studio/administration','/studio/api/auth'),'/studio/administration');
+  assert.equal(studioLoginDestination('/admin-app','/api/auth'),'/');
+  assert.equal(studioLoginDestination('/admin-app/administration','/api/auth'),'/administration');
+  assert.equal(studioLoginDestination('/admin-app/administration','/admin-app/api/auth'),'/admin-app/administration');
 });
 test('password bearer is scalar bounded base64url and never normalized from arbitrary values', () => {
   for (const value of ['a'.repeat(32),'a'.repeat(43)]) assert.equal(studioPasswordToken(value),value);
@@ -38,28 +38,28 @@ test('password bearer is scalar bounded base64url and never normalized from arbi
 });
 test('new surface login returns preserve only admitted document paths for mounted and standalone Lab', () => {
   for (const path of ['/control', '/control/voice', '/control/studio', '/control/admin', '/control/ops', '/control/preview', '/control/lanes', '/partner', '/partner/demo-north/overview', '/partner/demo-south/team']) {
-    for (const input of [path, '/studio' + path]) {
+    for (const input of [path, '/admin-app' + path]) {
       assert.equal(studioLoginReturnTo(input), path);
-      assert.equal(studioLoginDestination(input, '/studio/api/auth'), path);
+      assert.equal(studioLoginDestination(input, '/admin-app/api/auth'), path);
       assert.equal(studioLoginDestination(input, '/api/auth'), path);
     }
   }
   for (const path of ['/partner/api/admin', '/control/api/admin', '/partner/demo-north/voice', '/partner/demo-north/overview?token=x',
-    '/partner/demo-north/overview#private', '/partner/demo-north/overview/child', '/control/login', '/studio/partner//team', '/studio/control/%76oice']) {
+    '/partner/demo-north/overview#private', '/partner/demo-north/overview/child', '/control/login', '/admin-app/partner//team', '/admin-app/control/%76oice']) {
     assert.equal(studioLoginReturnTo(path), '/admin', path);
     assert.equal(studioLoginDestination(path, '/api/auth'), '/admin', path);
   }
 });
 test('client has no render request and sends native auth action only as same-origin no-store JSON', async () => {
-  const writes = [], client = createStudioLoginClient({authBase:'/studio/api/auth',fetchImpl:async(...args)=>{writes.push(args);return Response.json({ok:true,secret:'SERVER_SECRET'});}});
+  const writes = [], client = createStudioLoginClient({authBase:'/admin-app/api/auth',fetchImpl:async(...args)=>{writes.push(args);return Response.json({ok:true,secret:'SERVER_SECRET'});}});
   assert.equal(writes.length,0);
-  assert.deepEqual(await client.request('login',{user:'operator',pass:'private-password',returnTo:'/studio'}),{ok:true});
-  assert.equal(writes[0][0],'/studio/api/auth/login'); assert.equal(writes[0][1].credentials,'same-origin');
+  assert.deepEqual(await client.request('login',{user:'operator',pass:'private-password',returnTo:'/admin-app'}),{ok:true});
+  assert.equal(writes[0][0],'/admin-app/api/auth/login'); assert.equal(writes[0][1].credentials,'same-origin');
   assert.equal(writes[0][1].cache,'no-store'); assert.equal(writes[0][1].redirect,'error');
   assert.equal(JSON.parse(writes[0][1].body).pass,'private-password');
 });
 test('client rejects unknown bases/actions and sanitizes all server/network failures', async () => {
-  for (const authBase of ['https://attacker.test/api/auth','//attacker.test/api/auth','/studio/api/auth/']) assert.throws(()=>createStudioLoginClient({authBase}),error=>error.status===400);
+  for (const authBase of ['https://attacker.test/api/auth','//attacker.test/api/auth','/admin-app/api/auth/']) assert.throws(()=>createStudioLoginClient({authBase}),error=>error.status===400);
   const client = createStudioLoginClient({fetchImpl:async()=>{throw Error('PRIVATE DATABASE URL');}});
   await assert.rejects(client.request('login',{}),error=>error.status===503 && !error.message.includes('PRIVATE'));
   await assert.rejects(client.request('constructor',{}),error=>error.status===400);
@@ -86,9 +86,9 @@ test('dealer workspace returns preserve only bounded view, category and shared c
 });
 
 test('missing or rejected N1 return targets fall back to Admin on both supported mounts', () => {
-  for (const value of [undefined, null, '', '//outside.invalid/admin', '/studio/login']) {
+  for (const value of [undefined, null, '', '//outside.invalid/admin', '/admin-app/login']) {
     assert.equal(studioLoginReturnTo(value), '/admin');
-    for (const authBase of ['/studio/api/auth', '/api/auth']) assert.equal(studioLoginDestination(value, authBase), '/admin');
+    for (const authBase of ['/admin-app/api/auth', '/api/auth']) assert.equal(studioLoginDestination(value, authBase), '/admin');
   }
 });
 
@@ -96,8 +96,8 @@ test('operator menus retain exactly one room or company selector through either 
   for(const view of ['','/team','/rooms','/integration','/reports','/players','/help']){
     for(const query of ['room=vip-room','scope=company']){
       const target='/partner/north-casino'+view+'?'+query;
-      for(const prefix of ['','/studio'])assert.equal(studioLoginReturnTo(prefix+target),target);
-      for(const authBase of ['/api/auth','/studio/api/auth'])assert.equal(studioLoginDestination(target,authBase),target);
+      for(const prefix of ['','/admin-app'])assert.equal(studioLoginReturnTo(prefix+target),target);
+      for(const authBase of ['/api/auth','/admin-app/api/auth'])assert.equal(studioLoginDestination(target,authBase),target);
     }
   }
   // Kevins retired addresses return to the new view with the same selector.

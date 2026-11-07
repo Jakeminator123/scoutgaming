@@ -170,11 +170,11 @@ function browser(){
 }
 test('canvas/audio runtime needs a click, uses registry URLs, freezes hidden playback and cancels late play promises',async()=>{
   const {experience,assets}=fixture(),b=browser();let time=0;
-  const player=createBackgroundExperience(b.document,experience,assets.map(row=>({...row,src:'/studio/api/layer-assets/'+row.id})),{now:()=>time,random:()=>.5});
+  const player=createBackgroundExperience(b.document,experience,assets.map(row=>({...row,src:'/admin-app/api/layer-assets/'+row.id})),{now:()=>time,random:()=>.5});
   const base={el:{},width:1920,height:1080};player.paint(base,0);
   time=1800000;player.paint(base,time);assert.equal(b.nodes.filter(node=>node.kind==='audio').length,0);
   player.setAudioEnabled(true);time=3600000;const pixels=player.paint(base,time);assert.equal(pixels.el,player.canvas);
-  const audio=b.nodes.find(node=>node.kind==='audio');assert.equal(audio.playCalls,1);assert.equal(audio.src,'/studio/api/layer-assets/'+assets[1].id);
+  const audio=b.nodes.find(node=>node.kind==='audio');assert.equal(audio.playCalls,1);assert.equal(audio.src,'/admin-app/api/layer-assets/'+assets[1].id);
   time+=100;b.visibility(true);audio.finishPlay();await Promise.resolve();await Promise.resolve();assert.equal(audio.paused,true);
   const elapsed=player.snapshot().elapsed;time+=999999;b.visibility(false);player.paint(base,time);assert.equal(player.snapshot().elapsed,elapsed);
   assert.equal(audio.playCalls,2);player.close();audio.finishPlay();await Promise.resolve();await Promise.resolve();
@@ -182,7 +182,7 @@ test('canvas/audio runtime needs a click, uses registry URLs, freezes hidden pla
 });
 test('explicitly enabled audio waits for master unmute and an old play promise cannot stop its new activation',async()=>{
   const {experience,assets}=fixture(),b=browser();let time=0;delete experience.profile.experience.audio[0].schedule;
-  const player=createBackgroundExperience(b.document,experience,assets.map(row=>({...row,src:'/studio/api/layer-assets/'+row.id})),{now:()=>time});
+  const player=createBackgroundExperience(b.document,experience,assets.map(row=>({...row,src:'/admin-app/api/layer-assets/'+row.id})),{now:()=>time});
   player.setMuted(true);player.paint({el:{},width:1920,height:1080},0);player.setAudioEnabled(true);
   const audio=b.nodes.find(row=>row.kind==='audio');assert.equal(audio.playCalls,0);
   time=10000;player.paint({el:{},width:1920,height:1080},time);player.setMuted(false);assert.equal(audio.playCalls,1);
@@ -197,7 +197,7 @@ test('decorative video restarts after a completed toggle, never awaits decoding 
   experience.profile.effects=[{id:'move',zoneId:'lamp',kind:'motion-clip',enabled:true,intensity:1,cycleSeconds:8,color:'#ffffff',trigger:{mode:'toggle',initialOn:true},
     clip:{name:video.sha256+'.mp4',sha256:video.sha256,backgroundSha256:assets[0].sha256,width:32,height:18,fps:24,durationMs:1000,zoneRect:[0,0,1,1]}}];
   experience.media.push({sha256:video.sha256,assetId:video.id});assets.push(video);
-  const errors=[],player=createBackgroundExperience(b.document,experience,assets.map(row=>({...row,src:'/studio/api/layer-assets/'+row.id})),{now:()=>time,onError:message=>errors.push(message)});
+  const errors=[],player=createBackgroundExperience(b.document,experience,assets.map(row=>({...row,src:'/admin-app/api/layer-assets/'+row.id})),{now:()=>time,onError:message=>errors.push(message)});
   const base={el:{},width:1920,height:1080};assert.equal(player.paint(base,0).el,player.canvas);
   const clip=b.nodes.find(row=>row.kind==='video');assert.equal(clip.playCalls,1);assert.equal(clip.muted,true);
   clip.finishPlay();await Promise.resolve();await Promise.resolve();clip.emit('ended');

@@ -92,7 +92,7 @@ async function readRegisteredCatalog({ store, policy, now }) {
   ];
   // A lane's saved miljöbild, for Admin's own pictures (scene cards, room pictures) through Admin's layer route.
   const illustrationOf = lane => typeof lane?.illustration === 'string' && (project.layerAssets ?? []).some(asset => asset.id === lane.illustration && asset.role === 'illustration')
-    ? '/studio/api/layer-assets/' + encodeURIComponent(lane.illustration) : null;
+    ? '/admin-app/api/layer-assets/' + encodeURIComponent(lane.illustration) : null;
   const compositions = (project.lanes ?? []).map(row => ({ id: row.id, name: row.label,
     dealerIds: [...row.layers.dealer.allowed], defaultDealerId: row.layers.dealer.default,
     ...(illustrationOf(row) ? { illustration: illustrationOf(row) } : {}) }));

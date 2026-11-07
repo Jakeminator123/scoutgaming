@@ -9,6 +9,6 @@ test('legacy material URL redirects safe dealer and room context into the existi
   const url=new URL(target,'https://qa.invalid');
   assert.equal(url.pathname,'/admin/dealers/paow','material generation opens on the dealer nav');
   assert.deepEqual(Object.fromEntries(url.searchParams),{flik:'klipp',panel:'generera',composition:'scene-a',operator:'north',table:'room-7'});
-  assert.equal(studioLoginDestination(target,'/studio/api/auth'),target);
+  assert.equal(studioLoginDestination(target,'/admin-app/api/auth'),target);
   assert.equal(destination('dealer=https://other.invalid&operator=bad/value&table=room-7'),'/admin/dealers?table=room-7','an unsafe dealer never becomes a dealer nav');
 });

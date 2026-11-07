@@ -3,7 +3,7 @@ import { companyFailure, isCompanyTeam, operatorMemberInput } from './company-ru
 
 // Bolagets team. Varje skrivning svarar med hela teamet, så sidan ritas av det servern bekräftat. Servern har ingen
 // borttagning av medlemmar: Stäng av är det som tar bort åtkomsten, och raden står kvar som avstängd.
-const API = '/studio/api/admin';
+const API = '/admin-app/api/admin';
 const UNCONFIRMED = 'Ändringen kunde inte bekräftas. Läs in teamet igen innan du fortsätter.';
 const capital = text => text.charAt(0).toUpperCase() + text.slice(1);
 

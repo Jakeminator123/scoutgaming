@@ -4,7 +4,7 @@ import { createStudioAdminApi } from '../../lib/studio-admin-api.mjs';
 import { StudioStorageError } from '../../../../packages/studio-access/studio-scope.mjs';
 import { wrapNativePresentationRepository, PRESENTATION_RUNTIME_UPDATE_REQUIRED, PRESENTATION_RUNTIME_UPDATE_MESSAGE } from '../../lib/presentation-runtime-readiness.mjs';
 const origin = 'https://studio.example';
-const path = action => `/studio/api/admin/${action}`;
+const path = action => `/admin-app/api/admin/${action}`;
 const session = { user: 'Jakob', role: 'superadmin', scope: { environment: 'isolated-fixture', workspaceId: 'qa' } };
 function api(options = {}) { return createStudioAdminApi({ authorize: async () => session, mutationTransaction: work => work(), allowedOrigins: [origin], publicHosts: ['studio.example'], handlers: new Map([['GET ' + path('players'), () => ({ players: [] })], ['POST ' + path('tier'), context => ({ actor: context.actor, scope: context.scope })]]), ...options }); }
 function request(action = 'tier', options = {}) { return new Request(origin + path(action), { method: 'POST', headers: { origin, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' }, body: '{}', ...options }); }
@@ -23,7 +23,7 @@ test('exact contract routing, unavailable handler and private safe errors', asyn
 test('local API base only replaces the exact canonical prefix', async () => {
   const local = api({ apiBase: '/api/admin' });
   assert.equal((await local.handle(new Request(origin + '/api/admin/players'))).status, 200);
-  for (const route of ['/studio/api/admin/players', '/api/admin/players?token=x', '/api/admin/%70layers', '/api/admin/players/']) assert.equal((await local.handle(new Request(origin + route))).status, 404);
+  for (const route of ['/admin-app/api/admin/players', '/api/admin/players?token=x', '/api/admin/%70layers', '/api/admin/players/']) assert.equal((await local.handle(new Request(origin + route))).status, 404);
   assert.throws(() => api({ apiBase: '/anything' }), /Invalid admin API base/);
 });
 

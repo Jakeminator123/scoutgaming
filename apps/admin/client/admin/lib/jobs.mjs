@@ -1,9 +1,9 @@
-// Studio-jobb från webbläsaren: köa, läsa och avbryta via /studio/api/jobs med den inloggade
+// Studio-jobb från webbläsaren: köa, läsa och avbryta via /admin-app/api/jobs med den inloggade
 // Admin-sessionen (kakan bo_jwt, samma ursprung). Används av Admin och av videostudion (/skapa,
 // apps/video-studio/lib/jobs/client.mjs). Inga importer, så modulen fungerar i båda byggena.
 // Orden följer ordlistan: Jobb, Köat, Körs, Klart, Misslyckades, Avbrutet.
 
-export const STUDIO_JOBS_URL = '/studio/api/jobs';
+export const STUDIO_JOBS_URL = '/admin-app/api/jobs';
 const ID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 
 const STATUS_TEXT = Object.freeze({ queued: 'Köat', running: 'Körs', succeeded: 'Klart', failed: 'Misslyckades', cancelled: 'Avbrutet' });

@@ -1,10 +1,10 @@
-// Snabbjobbet från sidan /skapa/snabb: anropen till Studios jobbväg /studio/api/jobs/snabb (apps/admin/lib/
+// Snabbjobbet från sidan /skapa/snabb: anropen till Studios jobbväg /admin-app/api/jobs/snabb (apps/admin/lib/
 // snabb-api.mjs) med den inloggade Admin-sessionen (kakan bo_jwt, samma ursprung, som jobbklienten i
 // lib/jobs/client.mjs). Sidan skickar namn, beskrivning och foto; servern bygger och köar kedjan, och läget ligger i
 // kön, så en omladdning läser bara kedjan igen. Inga importer: modulen körs i webbläsaren och i proven.
 
-export const SNABB_URL = '/studio/api/jobs/snabb';
-export const JOBS_URL = '/studio/api/jobs';
+export const SNABB_URL = '/admin-app/api/jobs/snabb';
+export const JOBS_URL = '/admin-app/api/jobs';
 const ID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 
 /** Statusorden på sidan (kedjans vy, packages/studio-registry/server/snabb-chain.mjs). */
@@ -168,9 +168,9 @@ export function snabbStepError(lastError) {
   return detail ? `Steget misslyckades: ${detail}` : 'Steget misslyckades.';
 }
 
-/** Lobbybild och lobbyloop ur grundloopen (Admins automatiska väg, POST /studio/api/dealers/lobby-media/auto) med sessionen. */
+/** Lobbybild och lobbyloop ur grundloopen (Admins automatiska väg, POST /admin-app/api/dealers/lobby-media/auto) med sessionen. */
 export async function requestSnabbLobbyMedia(dealerId, { fetchImpl = fetch, signal } = {}) {
-  return call(fetchImpl, '/studio/api/dealers/lobby-media/auto', { method: 'POST', body: { dealerId }, signal });
+  return call(fetchImpl, '/admin-app/api/dealers/lobby-media/auto', { method: 'POST', body: { dealerId }, signal });
 }
 
 /** Länkarna i Admin för en färdig dealer: dealerns klipp, och sidan där Sätt vid bord ger dealern ett spelbord. */

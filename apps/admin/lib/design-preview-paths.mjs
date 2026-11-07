@@ -20,7 +20,7 @@ function nextPageReturn(path,search) {
 export const isDesignPreviewPage=path=>typeof path==='string'&&(designPreviewPages.has(path)||navPages.test(path)||nextPages.test(path));
 export function designPreviewReturnTo(value) {
   if(typeof value!=='string'||value.length>2048||/[\\#\x00-\x20]/.test(value)||value.startsWith('//'))return null;
-  const target=value.startsWith('/studio/')?value.slice(7):value;
+  const target=value.startsWith('/admin-app/')?value.slice('/admin-app'.length):value;
   const [path,search]=target.split('?');
   if(target.split('?').length>2||!(path==='/admin'||path==='/admin/lobby'||path==='/admin/material-library'||path.startsWith('/admin/')&&isDesignPreviewPage(path.slice(7))))return null;
   // Admins sidor behåller sina egna val. Dealerns sida och dealerlistan (/admin/dealers, /admin/dealers/<id>) och de

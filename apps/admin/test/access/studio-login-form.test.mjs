@@ -19,11 +19,11 @@ const module = { exports: {} };
 vm.runInNewContext(compiled, { module, exports: module.exports, require: name => name.endsWith('.module.css')
   ? { __esModule: true, default: {} } : name === '../lib/studio-login-client.mjs' ? login : require(name), fetch, URL }, { filename: 'studio-login.tsx' });
 const propsFor = (authBase, mode = 'login') => ({ authBase, mode, resetAvailable: true,
-  returnTo: '/studio/admin/drift', token: mode === 'set-password' ? 't'.repeat(48) : null });
+  returnTo: '/admin-app/admin/drift', token: mode === 'set-password' ? 't'.repeat(48) : null });
 const ssr = props => renderToString(React.createElement(module.exports.StudioLogin, props));
 
 test('installed React SSR renders every auth form as exact POST with all controls disabled before hydration', () => {
-  for (const authBase of ['/api/auth', '/studio/api/auth']) for (const mode of ['login', 'set-password']) {
+  for (const authBase of ['/api/auth', '/admin-app/api/auth']) for (const mode of ['login', 'set-password']) {
     const html = ssr(propsFor(authBase, mode)), forms = [...html.matchAll(/<form\b[^>]*>/g)];
     assert.equal(forms.length, mode === 'login' ? 2 : 1);
     for (const form of forms) { assert.match(form[0], /method="post"/); assert.match(form[0], new RegExp(`action="${authBase}/(?:login|reset-request|set-password)"`)); }
@@ -39,7 +39,7 @@ test('unhydrated browser POST fallback is rejected as non-JSON before auth, rate
     authorize: () => assert.fail('no auth work'), rateLimit: () => assert.fail('no rate-limit work'),
     clientAddress: () => assert.fail('no client work'), mail: { send: () => assert.fail('no mail work') } });
   for (const action of ['login', 'reset-request', 'set-password']) {
-    const response = await actions.handle(new Request(`https://login.fixture.invalid/studio/api/auth/${action}`, {
+    const response = await actions.handle(new Request(`https://login.fixture.invalid/admin-app/api/auth/${action}`, {
       method: 'POST', headers: { Origin: 'https://login.fixture.invalid', 'Sec-Fetch-Site': 'same-origin',
         'Content-Type': 'application/x-www-form-urlencoded' }, body: 'user=synthetic&pass=fixture-only' }));
     assert.equal(response.status, 415); assert.doesNotMatch(await response.text(), /fixture-only|synthetic/);
@@ -101,7 +101,7 @@ test('actual browser cold Enter/submit stays inert and hydrated forms use JSON P
   const { chromium } = await import(pathToFileURL(browserModule).href);
   const browser = await chromium.launch({ headless: true, ...(process.env.CROUPIER_BROWSER_FIXTURE_CHANNEL ? { channel: process.env.CROUPIER_BROWSER_FIXTURE_CHANNEL } : {}) });
   try {
-    for (const authBase of ['/api/auth', '/studio/api/auth']) for (const mode of ['login', 'set-password']) {
+    for (const authBase of ['/api/auth', '/admin-app/api/auth']) for (const mode of ['login', 'set-password']) {
       const props = propsFor(authBase, mode), requests = [], context = await browser.newContext();
       try {
         const page = await context.newPage(); const errors = [];

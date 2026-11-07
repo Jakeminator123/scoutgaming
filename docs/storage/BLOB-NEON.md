@@ -30,7 +30,7 @@ Bygget rensar tidigare kopior under lobbyns genererade `images` och `videos` inn
 
 Katalograderna för sajtens 12 objekt under `site/runtime` (lobbyns sex bilder och film, webbens fyra alias och roulettebordet nedan) finns i `media/layout.json` och `media/blob-index.json`. En ny miljös additiva import (`ops/neon-studio/runtime-media-import-run.mjs`) återställer dem därför; bytes finns bara i Blob och kopieras dit med exakt pathname ur indexet. [Katalogprovet](../../test/media/runtime-media-catalog.mjs) kräver att raderna är exakt de som en levande konsument begär. Saknas ett objekt visar lobbyns dekorativa bilder ingenting, aldrig en trasig bild eller alt-text.
 
-Admins privata bytes för en sparad post (`/studio/api/layer-assets/<id>` och Dealer Studios `/studio/api/forge/<dealer>/studio/...`) är bundna till postens sha256. Verifierade svar har `private, no-cache, must-revalidate`, `Vary: Cookie` och ETag: webbläsaren får spara filen men frågar vid varje användning. Behörighet och postuppslag går före 304, så en utloggad får 401 och ett borttaget material 404. Proxyn bär validatorn över Vercels hopp i `x-croupier-lobby-if-none-match`. Listkorten läser `<adress>/preview`, en 800 px bred WebP som ritas vid begäran med befintlig sharp och inte lagras på servern (`apps/admin/lib/admin-media-response.mjs`).
+Admins privata bytes för en sparad post (`/api/admin/layer-assets/<id>` och Dealer Studios `/api/admin/forge/<dealer>/studio/...`) är bundna till postens sha256. Verifierade svar har `private, no-cache, must-revalidate`, `Vary: Cookie` och ETag: webbläsaren får spara filen men frågar vid varje användning. Behörighet och postuppslag går före 304, så en utloggad får 401 och ett borttaget material 404. Proxyn bär validatorn över Vercels hopp i `x-croupier-lobby-if-none-match`. Listkorten läser `<adress>/preview`, en 800 px bred WebP som ritas vid begäran med befintlig sharp och inte lagras på servern (`apps/admin/lib/admin-media-response.mjs`).
 
 ## Roulettebild under övergången
 
@@ -154,8 +154,8 @@ croupier/bank/<bank>/<fil>                    bankens filer, till exempel croupi
 
 - Nycklarna valideras av `packages/studio-registry/server/studio-jobs-contract.mjs` och `services/studio-worker/lib/bank.mjs`. Neon (`croupier_studio.studio_jobs`, Studio 025) bär jobbets status; Blob bär bara filerna.
 - Inget här är produktens material: `validatePrivateMedia` godtar bara `croupier/media/`, så Studio och spelmotorn varken publicerar, spelar upp eller raderar objekten, och papperskorgen når dem aldrig. Det som ska användas laddas upp i Admin.
-- Studio skriver bara snabbjobbets foto (`POST /studio/api/jobs/snabb/foto`, JPEG eller PNG, högst 4 MB) och dealerns bindning till kedjan (`apps/admin/lib/snabb-binding.mjs`); allt annat i mappen skriver workern.
-- Admin läser jobbens filer bara genom `/studio/api/jobs/<id>/files/<namn>` bakom Admin-sessionen; lagrets privata adress (`journal_url`) lämnar aldrig servern.
+- Studio skriver bara snabbjobbets foto (`POST /api/admin/jobs/snabb/foto`, JPEG eller PNG, högst 4 MB) och dealerns bindning till kedjan (`apps/admin/lib/snabb-binding.mjs`); allt annat i mappen skriver workern.
+- Admin läser jobbens filer bara genom `/api/admin/jobs/<id>/files/<namn>` bakom Admin-sessionen; lagrets privata adress (`journal_url`) lämnar aldrig servern.
 - Banken ligger utanför `croupier/jobs/`, så en jobbmapp alltid är ett jobb och en framtida gallring av gamla jobb aldrig når banken. Uppladdningen av banken är ett engångssteg för hand.
 - `tools/check-environments.mjs` räknar ännu inte prefixen som egna poster; deras objekt visas som utanför `croupier/media/` tills räkningen får dem.
 
@@ -210,10 +210,10 @@ Frysta importkällor i `apps/admin/lib/dealers/dealer-import-sources.mjs` använ
 
 | Typ | Kontroll och radering | Kod |
 | --- | --- | --- |
-| Dealer | `POST /studio/api/dealers/delete-check`, `delete` | `apps/admin/lib/dealers/dealer-deletion.mjs` |
-| Material | `POST /studio/api/layer-assets/delete-check`, `delete` | `apps/admin/lib/layer-asset-deletion.mjs` |
-| Miljö, bolag, spelbord | `POST /studio/api/admin/resource-delete-check`, `resource-delete` | `apps/admin/lib/permanent-deletion-api.mjs` |
-| Klipp | `POST /studio/api/videos/delete-check`, `delete` | `apps/admin/lib/studio-media-deletion.mjs` |
+| Dealer | `POST /api/admin/dealers/delete-check`, `delete` | `apps/admin/lib/dealers/dealer-deletion.mjs` |
+| Material | `POST /api/admin/layer-assets/delete-check`, `delete` | `apps/admin/lib/layer-asset-deletion.mjs` |
+| Miljö, bolag, spelbord | `POST /api/admin/admin/resource-delete-check`, `resource-delete` | `apps/admin/lib/permanent-deletion-api.mjs` |
+| Klipp | `POST /api/admin/videos/delete-check`, `delete` | `apps/admin/lib/studio-media-deletion.mjs` |
 
 Kontrollen svarar med `affects` (spelbord, bolag, versioner, miljöer, klipp), `requires`, `keeps` (`journal`, `ledger`, `publicationHistory`) och en token över allt den läste; en ändring efter kontrollen ger `studio_conflict`. `requires` stoppar bara när servern annars skulle peka på något som inte finns: ett publicerat spelbord som visar dealern eller miljön behöver dagens ersättare, standardmaterialvalet behöver sitt spelbord, sin scen och sitt bolag, och ett klipp som fortfarande är bundet eller publicerat behåller dagens regel. Papperskorgsläge, spelare, saldo, nycklar och publicerade versioner stoppar aldrig. Ledger, journal och publiceringshistorik raderas aldrig: ett borttaget spelbord lämnar en ny paketversion och en journalpost, ett borttaget bolag stängs och får `deletedAt` i livscykeln medan bolagsraden, journalen, paketen, spelarna och nycklarna blir kvar, och id återanvänds aldrig. Ett borttaget bolag kan inte återställas och visas inte i Admins listor. Mediebytes raderas bara genom referensgrinden nedan, när inget annat refererar dem. Papperskorgens HTTP-vägar `dealers/archive`, `dealers/retire` och `videos/archive` är borttagna, och adminroboten kan inte arkivera eller återställa; Admin-ändpunkterna `material-trash`, `operator-lifecycle` och `room-lifecycle` finns kvar utan anropare i produkten.
 
@@ -277,7 +277,7 @@ har ett eget verifierat kontrakt.
 Prov: `apps/admin/test/media/lifecycle/material-trash.test.mjs` och
 `test/rooms/shared-room-access.mjs` och `test/blackjack/blackjack-table.mjs`.
 
-Material tas bort med `POST /studio/api/layer-assets/delete-check`, som tar exakt
+Material tas bort med `POST /api/admin/layer-assets/delete-check`, som tar exakt
 `{id, expectedRevision, pathname, sha256, size}` och visar miljöerna som har
 materialet och bolagen, versionerna och spelborden vars publicerade version
 visar det. Apply tar samma tuple och kontrollens `planHash`, som binder även den
@@ -292,7 +292,7 @@ SQL-transaktion: exakt fysisk delete görs först efter ny behörighets- och
 ägarprövning, därefter sätts `deleted`. Tombstonen hindrar återimport och
 förfalskad återställning med samma ID, sökväg, hash och storlek.
 
-Admins dealer- och materialbibliotek kör befintlig `POST /studio/api/videos/rescan`
+Admins dealer- och materialbibliotek kör befintlig `POST /api/admin/videos/rescan`
 varje minut när det finns väntande filer och sidan är synlig och ledig. Varje
 körning återprövar högst två objekt per kö, med roterande urval och aktuell
 administratörsbehörighet. Nästa öppnade bibliotek återupptar beständiga pending-

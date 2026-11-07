@@ -15,7 +15,7 @@ import * as loop from '../../client/admin/lib/ai-background-loop.mjs';
 // Runway: no provider call, no network. The client's fetch is bridged to the route's handler as a same-origin request.
 const origin='https://studio.example.invalid',scope={environment:'test',workspaceId:'studio-test'};
 // The route's own test configuration (ai-motion-loop.test.mjs): the Studio host behind the public one.
-const config={scope,apiBase:'/studio/api/admin',authBase:'/studio/api/auth',allowedOrigins:['https://public.example.invalid',origin],publicHosts:['public.example.invalid','studio.example.invalid']};
+const config={scope,apiBase:'/admin-app/api/admin',authBase:'/admin-app/api/auth',allowedOrigins:['https://public.example.invalid',origin],publicHosts:['public.example.invalid','studio.example.invalid']};
 const KEY='fixture-runway-key-not-real-000000';
 const env={RUNWAY_API_KEY:KEY,CROUPIER_AI_MOTION_ENABLED:'1',CROUPIER_AI_MOTION_MODEL:'kling3.0_standard'};
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
@@ -37,7 +37,7 @@ function runway(calls,{submit=()=>Response.json({id:'task_fixture_1'}),task=runn
     return new Response('unexpected',{status:500});
   };
 }
-// The route as Admin's browser reaches it: the client's relative URL under /studio, same origin, with the cookie-less
+// The route as Admin's browser reaches it: the client's relative URL under /admin-app, same origin, with the cookie-less
 // staff session the fixture authorizes. `sent` records each client request body.
 function route({settings=env,limiter=createAiImageDailyLimit(),answers={},calls=[],sent=[],registered=[]}={}) {
   const handler=createAiMotionLoopApi({authorize:async()=>({user:'Personal',role:'admin',scope}),config,setup:()=>aiMotionSetup(settings),enabled:()=>aiMotionEnabled(settings),
@@ -46,7 +46,7 @@ function route({settings=env,limiter=createAiImageDailyLimit(),answers={},calls=
   const fetchImpl=async (url,init={})=>{
     assert.equal(url,'/api/layer-assets/motion-loop');assert.equal(init.credentials,'same-origin');
     if (init.body) sent.push(JSON.parse(init.body));
-    return handler.handle(new Request(origin+'/studio'+url,{method:init.method,body:init.body,headers:{...init.headers,origin,'sec-fetch-site':'same-origin'}}));
+    return handler.handle(new Request(origin+'/admin-app'+url,{method:init.method,body:init.body,headers:{...init.headers,origin,'sec-fetch-site':'same-origin'}}));
   };
   return {fetchImpl,calls,sent,registered};
 }

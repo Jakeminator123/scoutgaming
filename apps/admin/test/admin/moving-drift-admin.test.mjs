@@ -5,7 +5,7 @@ import {createStudioAdminApi} from '../../lib/studio-admin-api.mjs';
 import {createNativeStudioRequestHandlers} from '../../lib/studio-native-runtime.mjs';
 import {createMovingDriftController} from '../../../../services/game/speech/moving/moving-drift-controller.mjs';
 
-const origin='https://studio.example.invalid',path='/studio/api/admin/moving-drift';
+const origin='https://studio.example.invalid',path='/admin-app/api/admin/moving-drift';
 const scope={environment:'isolated-drift-api',workspaceId:'qa'};
 const session={user:'Jakob',role:'admin',accountId:'fixture-owner',scope};
 const profiles=[{id:'base',label:'Bas',dealerId:'dragan',endpointId:'private-endpoint-1',releaseDigest:'a'.repeat(64),bankHash:'b'.repeat(64)}];
@@ -83,10 +83,10 @@ test('unconfigured or invalid optional control plane leaves other Admin actions 
       assert.deepEqual(await res.json(),{error:'Driftväljaren är inte tillgänglig.',code:'drift_api_unavailable'});
     }
     assert.equal(f.calls,0);
-    const handlers=new Map([...f.service.handlers,['GET /studio/api/admin/players',()=>({players:[]})]]);
+    const handlers=new Map([...f.service.handlers,['GET /admin-app/api/admin/players',()=>({players:[]})]]);
     const api=createStudioAdminApi({authorize:()=>session,allowedOrigins:[origin],publicHosts:[new URL(origin).host],
       handlers,gates:f.service.gates});
-    const unrelated=await api.handle(new Request(origin+'/studio/api/admin/players'));
+    const unrelated=await api.handle(new Request(origin+'/admin-app/api/admin/players'));
     assert.equal(unrelated.status,200);assert.deepEqual(await unrelated.json(),{players:[]});
   }
 });
@@ -205,7 +205,7 @@ test('exact routes, CSRF, JSON and forbidden observer/provider input fail withou
 });
 
 test('native request handler uses the same API in both documented basePath configurations',async()=>{
-  for(const apiBase of ['/studio/api/admin','/api/admin']) {
+  for(const apiBase of ['/admin-app/api/admin','/api/admin']) {
     const f=fixture({api:{apiBase}});
     const handler=createNativeStudioRequestHandlers({configuration:()=>({allowedOrigins:[origin,'https://lab.example.invalid'],
       publicHosts:[new URL(origin).host,'lab.example.invalid'],apiBase,authBase:apiBase.replace('/admin','/auth')}),runtime:async()=>({api:f.api})});

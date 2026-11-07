@@ -22,8 +22,8 @@ export function surfaceBundleOptions(surface) {
     external: ['/composition-runtime/compositor.js'],
     define: { 'process.env.NODE_ENV': '"production"',
       'process.env.NEXT_PUBLIC_ADMIN_WORKSPACE': '"0"',
-      // Studio's basePath is the fixed /studio (docs/operations/ENVIRONMENT-VARIABLES.md, fixed values).
-      'process.env.NEXT_PUBLIC_LAB_BASE_PATH': '"/studio"' },
+      // Studio's basePath is the fixed /admin-app (docs/operations/ENVIRONMENT-VARIABLES.md, fixed values).
+      'process.env.NEXT_PUBLIC_LAB_BASE_PATH': '"/admin-app"' },
     alias: { ...(publicLobby ? { '@/lib/catalog.mjs': resolve(root, 'runtime/public-lobby-catalog.mjs') } : {}),
       'react': packageRoot('react'), 'react-dom': packageRoot('react-dom'),
       '@': source, 'next/link': resolve(root, 'runtime/navigation.tsx'),

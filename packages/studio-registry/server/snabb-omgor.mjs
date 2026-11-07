@@ -1,4 +1,4 @@
-// Ett klipp i taget i en snabbdealers klippserie (/skapa/snabb, POST /studio/api/jobs/snabb/<kedja>/omgor): facken som
+// Ett klipp i taget i en snabbdealers klippserie (/skapa/snabb, POST /admin-app/api/jobs/snabb/<kedja>/omgor): facken som
 // steget omgor i snabblaget gör om eller lägger till (services/studio-worker/pipelines/snabblage/lib/dealer.mjs
 // OMGOR_KLIPP), deras namn på sidan och vad en omgörning kostar enligt prislistan. Ingen modul här anropar något betalt.
 

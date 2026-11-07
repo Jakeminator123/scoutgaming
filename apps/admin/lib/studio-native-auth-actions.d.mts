@@ -11,6 +11,6 @@ export function createStudioPasswordDelivery(options:{boDb:unknown;mail:StudioPa
 export function createStudioLoginRateLimit(options:{boDb:unknown;now?:()=>number;maxEntries?:number}): (input:StudioAuthRateLimitInput)=>Promise<boolean>;
 export function createStudioNativeAuthActions(options:{
   boDb:unknown;gameDb?:unknown;scope:StudioAdminScope;authorize(request:Request):Promise<NativeStudioSession>;
-  mail?:StudioPasswordMail;publicOrigin?:string;allowedOrigins?:string[];authBase?:'/studio/api/auth'|'/api/auth';
+  mail?:StudioPasswordMail;publicOrigin?:string;allowedOrigins?:string[];authBase?:'/admin-app/api/auth'|'/api/auth';
   rateLimit?:(input:StudioAuthRateLimitInput)=>Promise<boolean>;clientAddress?:(request:Request)=>string|Promise<string>;now?:()=>number;
 }):Readonly<{handle(request:Request):Promise<Response>;availableActions:readonly string[]}>;

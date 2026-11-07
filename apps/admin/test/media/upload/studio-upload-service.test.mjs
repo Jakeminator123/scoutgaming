@@ -132,7 +132,7 @@ async function fixture(t,{bytes=Buffer.from('0000ftypisom00000private-upload-fix
   const settings={repository:nativeRepository,scope,ticketKey:key,env,options,clientToken:async args => {tokenCalls.push(args);return 'fixture-only-client-capability';},now:() => at};
   const service=createStudioUploadService(settings),sha256=createHash('sha256').update(bytes).digest('hex');
   const prepare=() => service.prepare({operation:'prepare',sha256,size:bytes.length,contentType,classification:metadata},{actor:'Operator'});
-  const context={actor:'Operator',request:new Request(`${origin}/studio/api/videos/upload`,{method:'POST'}),stillAuthorized:async () => true,mutationTransaction:(work,options)=>nativeRepository.withMutationContext?nativeRepository.withMutationContext(work,options.presentationMutation):work()};
+  const context={actor:'Operator',request:new Request(`${origin}/admin-app/api/videos/upload`,{method:'POST'}),stillAuthorized:async () => true,mutationTransaction:(work,options)=>nativeRepository.withMutationContext?nativeRepository.withMutationContext(work,options.presentationMutation):work()};
   return {pool,repository,nativeRepository,service,settings,bytes,objects,tokenCalls,capabilityCalls,prepare,context,setTime:value => {at=value;},setRuntime:value=>{runtime=value;}};
 }
 test('prepare issues only an immutable private path capability with MIME/byte/time bounds and no metadata commit',async t => {

@@ -1038,7 +1038,7 @@ och fragment bevarade (`dealerId` blir `dealer`, `lane` blir `composition`):
 | `/admin/admin/api` | System › Integration |
 | `/admin/structure` | System › Beroenden |
 
-`/control/*`, `/lab`, `/labb` och `/studio` leder till motsvarande sida i
+`/control/*`, `/lab`, `/labb` och `/admin-app` leder till motsvarande sida i
 Admin. `/bo`, `/v2`, `/demo` och `/casino.html` är borta. Se även
 [utvecklarreferensen](../README.md), [lagrings- och
 uppspelningskontrakt](../../../docs/media/PRESENTATION-RUNTIME.md) och

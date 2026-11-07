@@ -119,7 +119,7 @@ test('old Render document bookmarks redirect to canonical UI without forwarding 
 });
 
 test('WebSocket and SSE pass through the same authenticated ingress without replay or origin rewriting', () => {
-  for (const path of ['/speech-stream', '/lipsync-worker', '/studio/api/inputs/events']) {
+  for (const path of ['/speech-stream', '/lipsync-worker', '/admin-app/api/inputs/events']) {
     const input = {...request(path), method: 'GET'};
     input.headers.upgrade = 'websocket';
     const accepted = vercelIngressRequest(input, ingress);
@@ -169,7 +169,7 @@ test('real HTTP gateway preserves game media ranges and SSE while checking Verce
     assert.equal(sse.status, 200); assert.match(sse.body, /id: version-18/); assert.equal(eventRequests, 1);
     authorized = false;
     assert.equal((await get('/__vercel/lab/session')).status, 401);
-    assert.equal((await get('/studio/api/inputs/events', {'last-event-id': 'version-18'})).status, 421);
+    assert.equal((await get('/admin-app/api/inputs/events', {'last-event-id': 'version-18'})).status, 421);
     assert.equal(eventRequests, 1); assert.equal(checks, 2);
     assert.equal((await get('/api/table', {'x-croupier-vercel-secret': 'spoof'})).status, 421);
   } finally {
@@ -347,7 +347,7 @@ test('game-only gateway keeps the Web-backed Vercel session check and misdirects
       req.on('error', reject); req.setTimeout(2000, () => req.destroy(Error('Fixture timed out.'))); req.end();
     });
     assert.equal(await get('/__vercel/lab/session'), 200); assert.equal(checks, 1);
-    for (const path of ['/studio/api/inputs/events', '/studio/api/project', '/studio/api/videos']) assert.equal(await get(path), 421, path);
+    for (const path of ['/studio/api/inputs/events', '/studio/api/project', '/studio/api/videos', '/admin-app/api/inputs/events', '/admin-app/api/project', '/admin-app/api/videos']) assert.equal(await get(path), 421, path);
     assert.equal(await get('/api/table'), 401);
     // The retired Lab login is no longer an ingress path; it never reaches Web.
     assert.equal(await get('/api/auth/lab/start?next=%2Fstudio'), 421);

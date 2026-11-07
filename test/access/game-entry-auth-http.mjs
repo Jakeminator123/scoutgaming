@@ -24,7 +24,7 @@ test('a native N1 login starts no player handoff on the actual isolated engine a
   const {boDb,db:gameDb}=database.store,scope={environment:'fixture',workspaceId:'croupier'};
   const authorize=createStudioNativeAuth({boDb,scope});
   const actions=createStudioNativeAuthActions({boDb,gameDb,scope,authorize,publicOrigin:origin,rateLimit:async()=>true,clientAddress:()=> 'fixture'});
-  const native=async(action,body,cookie='')=>actions.handle(new Request(origin+'/studio/api/auth/'+action,{method:'POST',headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json',cookie},body:JSON.stringify(body)}));
+  const native=async(action,body,cookie='')=>actions.handle(new Request(origin+'/admin-app/api/auth/'+action,{method:'POST',headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json',cookie},body:JSON.stringify(body)}));
   const sessions=async()=>(await gameDb.prepare('SELECT count(*) n FROM player_sessions').get()).n;
   const loggedIn=await native('login',{user:'fixtureadmin',pass:password});assert.equal(loggedIn.status,200);
   const boCookie=loggedIn.headers.getSetCookie().find(value=>value.startsWith('bo_jwt=')).split(';')[0];

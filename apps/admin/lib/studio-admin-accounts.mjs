@@ -71,7 +71,7 @@ export function createStudioAdminAccounts({ boDb, gameDb, scope, gameAuthority, 
       || !meetsStudioAdminActionRole(context.actor.role, action)) fail(403);
     return Object.freeze({ user: context.actor.user, role: normalizeStudioRole(context.actor.role) });
   }
-  const register = (action, run) => handlers.set(`POST /studio/api/admin/${action}`, async context => {
+  const register = (action, run) => handlers.set(`POST /admin-app/api/admin/${action}`, async context => {
     trusted(context, action); return run(context);
   });
   async function delivered(context, invitation) {

@@ -9,8 +9,8 @@ import { uploadNativeVideo } from '../../lib/upload-native-video.mjs';
 
 // Ett fack i dealerns klipp, öppnat till höger på sidan Klipp: tagningarna med högsta nummer först, vilken som är
 // standard, talets bedömning och uppladdningen. Inga egna serveranrop: projektets sparning (bindClip och
-// PUT /studio/api/project), /studio/api/videos/speech-review, och importens uppladdning (GET
-// /studio/api/dealers/import-proposal, uploadNativeVideo, GET /studio/api/videos), samma som gamla klippkartan använde.
+// PUT /admin-app/api/project), /admin-app/api/videos/speech-review, och importens uppladdning (GET
+// /admin-app/api/dealers/import-proposal, uploadNativeVideo, GET /admin-app/api/videos), samma som gamla klippkartan använde.
 
 /** Facket med id, eller null. */
 export function findSlot(project, inventory, dealerId, slotId) {
@@ -107,7 +107,7 @@ const REVIEW_ERRORS = Object.freeze({
 
 /** Godkänn tal, Underkänn eller Ta bort bedömning (verdict null). Svarar med det nya registret. */
 export async function reviewSpeechTake({ speech, dealerId, verdict, fetchImpl = fetch }) {
-  const response = await fetchImpl('/studio/api/videos/speech-review', { method: 'POST', credentials: 'same-origin', cache: 'no-store',
+  const response = await fetchImpl('/admin-app/api/videos/speech-review', { method: 'POST', credentials: 'same-origin', cache: 'no-store',
     headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(studioRecordedSpeechReviewRequest(speech, dealerId, verdict)) });
   const result = await response.json().catch(() => ({}));
   if (!response.ok || !Array.isArray(result?.inventory?.videos)) {

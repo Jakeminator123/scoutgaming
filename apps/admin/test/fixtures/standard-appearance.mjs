@@ -65,7 +65,7 @@ export async function fixture(t,role='background',{neighbour=false,uncalibrated=
  const api=createStudioAdminApi({authorize:async()=>actor,allowedOrigins:[origin],publicHosts:['fallback.invalid'],
   handlers:new Map([...rooms.handlers,...createResourceLifecycleApi({repository,scope}).handlers,...createStandardAppearanceApi({repository,scope}).handlers,...createPermanentDeletionApi({repository,scope}).handlers]),preparations:rooms.preparations,
   mutationTransaction:createNativePresentationMutationTransaction({repository,pool,scope,boDb:{transaction:async work=>work()}})});
- const request=async(path,body)=>{const response=await api.handle(new Request(origin+'/studio/api/admin/'+path,{method:body===undefined?'GET':'POST',
+ const request=async(path,body)=>{const response=await api.handle(new Request(origin+'/admin-app/api/admin/'+path,{method:body===undefined?'GET':'POST',
   headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})}));return {status:response.status,body:await response.json()};};
  let key=0;
  const create=async(operatorId,presentationLaneId,{configured=true}={})=>{const result=await request('presentation-room',{operatorId,presentationLaneId,name:operatorId+' '+ ++key,

@@ -155,11 +155,11 @@ test('Ta bort för ett arkiverat bolag: serverns kontroll först, token efter ja
     affects: { operators: [{ id: 'ost', name: 'Öst' }], rooms: [], versions: [], compositions: [], publishedVersions: 3, players: 0, apiKeys: [], materials: 0, coverage: 'complete' } };
   answers.push(() => json(check), () => json({ code: 'studio_conflict' }, 409));
   await flow.open();
-  assert.deepEqual(posts.map(call => [call.url, call.body]), [['/studio/api/admin/resource-delete-check', { kind: 'operator', id: 'ost' }]]);
+  assert.deepEqual(posts.map(call => [call.url, call.body]), [['/admin-app/api/admin/resource-delete-check', { kind: 'operator', id: 'ost' }]]);
   assert.equal(removalFlow.removalView(flow.getState().check, 'ost').ready, true);
   await Promise.all([flow.confirm(), flow.confirm()]);
   assert.equal(posts.length, 2, 'ett dubbeltryck skickar en gång');
-  assert.deepEqual(posts[1], { url: '/studio/api/admin/resource-delete', method: 'POST', body: { kind: 'operator', id: 'ost', token } });
+  assert.deepEqual(posts[1], { url: '/admin-app/api/admin/resource-delete', method: 'POST', body: { kind: 'operator', id: 'ost', token } });
   assert.match(flow.getState().error, /Kontrollera igen/); assert.equal(flow.getState().removed, '');
   await flow.confirm();
   assert.equal(posts.length, 2, 'utan en ny kontroll skickas inget nytt försök');

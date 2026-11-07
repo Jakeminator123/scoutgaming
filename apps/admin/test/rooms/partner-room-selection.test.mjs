@@ -30,34 +30,34 @@ test('room deep links resolve exact registered ownership and active status witho
 test('the table history reads the publications with reports.read, not team.roles.assign',()=>{
   const seen=[];const loader=require('../../components/partner-appearance-loader.mjs');
   const {PartnerRoomWorkspace:Rooms}=jsxRequire(import.meta.url,{'../../partner-appearance-loader.mjs':{...loader,PartnerAppearanceLoader:props=>{seen.push(props);return null;}}})('../../components/partner/views/rooms.jsx');
-  const history=permissions=>{seen.length=0;renderToStaticMarkup(React.createElement(Rooms,{snapshot:{...snapshot,permissions},copy:partnerCopy('sv'),language:'sv',initialRoomId:'main-room',apiBase:'/studio/api/partner/snapshot'}));return seen.at(-1).history;};
+  const history=permissions=>{seen.length=0;renderToStaticMarkup(React.createElement(Rooms,{snapshot:{...snapshot,permissions},copy:partnerCopy('sv'),language:'sv',initialRoomId:'main-room',apiBase:'/admin-app/api/partner/snapshot'}));return seen.at(-1).history;};
   const journal=history(['overview.read','tables.read','reports.read']);
-  assert.equal(journal.props.kind,'publications');assert.equal(journal.props.operatorId,'north');assert.equal(journal.props.base,'/studio/api/partner');
+  assert.equal(journal.props.kind,'publications');assert.equal(journal.props.operatorId,'north');assert.equal(journal.props.base,'/admin-app/api/partner');
   assert.equal(history(['overview.read','tables.read','team.read','team.roles.assign']),null);
 });
 test('unavailable room links render no default preview or appearance controls',()=>{
   for(const initialRoomId of ['foreign-room','missing',['main-room','vip-room']]){
-    const html=renderToStaticMarkup(React.createElement(PartnerRoomWorkspace,{snapshot,copy:partnerCopy('sv'),language:'sv',initialRoomId,apiBase:'/studio/api/partner/snapshot'}));
+    const html=renderToStaticMarkup(React.createElement(PartnerRoomWorkspace,{snapshot,copy:partnerCopy('sv'),language:'sv',initialRoomId,apiBase:'/admin-app/api/partner/snapshot'}));
     assert.match(html,/Det begärda spelbordet är inte tillgängligt/);
     assert.doesNotMatch(html,/Hämtar materialval|kevin-package/);
   }
 });
 test('the exact room is selected in server markup before client hydration',()=>{
-  const html=renderToStaticMarkup(React.createElement(PartnerRoomWorkspace,{snapshot,copy:partnerCopy('sv'),language:'sv',initialRoomId:'vip-room',apiBase:'/studio/api/partner/snapshot'}));
+  const html=renderToStaticMarkup(React.createElement(PartnerRoomWorkspace,{snapshot,copy:partnerCopy('sv'),language:'sv',initialRoomId:'vip-room',apiBase:'/admin-app/api/partner/snapshot'}));
   assert.match(html,/<h1>VIP<\/h1>/);assert.match(html,/aria-current="page">VIP</);
   assert.doesNotMatch(html,/Foreign|Archived|Main|spelbordet är inte tillgängligt/i);
   assert.match(html,/Hämtar materialval/);
   // The list (no room requested) shows the company's rooms as cards, the paused one marked, never foreign or archived rooms.
-  const list=renderToStaticMarkup(React.createElement(PartnerRoomWorkspace,{snapshot,copy:partnerCopy('sv'),language:'sv',list:true,apiBase:'/studio/api/partner/snapshot'}));
+  const list=renderToStaticMarkup(React.createElement(PartnerRoomWorkspace,{snapshot,copy:partnerCopy('sv'),language:'sv',list:true,apiBase:'/admin-app/api/partner/snapshot'}));
   assert.match(list,/aria-label="Öppna Main"/);assert.match(list,/aria-label="Öppna VIP"/);
   assert.match(list,/Paused[\s\S]*pausat/);assert.doesNotMatch(list,/aria-label="Öppna Paused"|Foreign|Archived/);
   assert.match(list,/Bolagets standard/);
 });
 
 test('controlled room selection renders the current scope instead of its original room',()=>{
-  const html=renderToStaticMarkup(React.createElement(PartnerRoomWorkspace,{snapshot,copy:partnerCopy('sv'),language:'sv',initialRoomId:'main-room',selection:{roomId:'vip-room',unavailable:false},onSelectionChange(){},apiBase:'/studio/api/partner/snapshot'}));
+  const html=renderToStaticMarkup(React.createElement(PartnerRoomWorkspace,{snapshot,copy:partnerCopy('sv'),language:'sv',initialRoomId:'main-room',selection:{roomId:'vip-room',unavailable:false},onSelectionChange(){},apiBase:'/admin-app/api/partner/snapshot'}));
   assert.match(html,/<h1>VIP<\/h1>/);assert.doesNotMatch(html,/<h1>Main<\/h1>/);
-  const company=renderToStaticMarkup(React.createElement(PartnerRoomWorkspace,{snapshot,copy:partnerCopy('sv'),language:'sv',selection:{roomId:'',unavailable:false},onSelectionChange(){},apiBase:'/studio/api/partner/snapshot'}));
+  const company=renderToStaticMarkup(React.createElement(PartnerRoomWorkspace,{snapshot,copy:partnerCopy('sv'),language:'sv',selection:{roomId:'',unavailable:false},onSelectionChange(){},apiBase:'/admin-app/api/partner/snapshot'}));
   assert.match(company,/<h1>Bolagets standard<\/h1>/);
 });
 
@@ -84,7 +84,7 @@ function sessionHarness({initialRoomId,initialRoomScope,path='/partner/north-cas
   require('node:vm').runInNewContext(code,{module,exports:module.exports,URL,URLSearchParams,structuredClone,window,Intl,
     require:name=>name.endsWith('.css')?{}:Object.hasOwn(stubs,name)?stubs[name]:nested(name)});
   const initialSnapshot={...snapshot,tables:snapshot.tables.filter(room=>room.operatorId===operator.id),preview:false,accessClass,operators:[operator,{id:'south',slug:'south-casino',name:'South'}],team:[],permissions:[...PARTNER_PERMISSIONS],role:{id:'partner-admin',label:'administratör'},...snapshotValues};
-  const props={surface:'partner',initialSnapshot,initialRoomId,initialRoomScope,initialView:'rooms',apiBase:'/studio/api/partner/snapshot',user:'test'};
+  const props={surface:'partner',initialSnapshot,initialRoomId,initialRoomScope,initialView:'rooms',apiBase:'/admin-app/api/partner/snapshot',user:'test'};
   const Session=module.exports.PartnerOperatorWorkspace(props).type;
   const walk=tree=>!tree||typeof tree!=='object'?[]:tree.type?.name==='PortalShell'?walk(tree.type(tree.props)):[tree,...React.Children.toArray(tree.props?.children).flatMap(walk)];
   const render=()=>{cursor=0;return Session(props);};

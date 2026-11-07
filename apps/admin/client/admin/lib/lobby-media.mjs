@@ -1,11 +1,11 @@
 // Lobbymedia from Admin: the engine derives a dealer's lobby still and silent lobby loop from the dealer's base loop
 // (POST /api/studio-lobby-media, ffmpeg on Render) and Admin stores them as `portrait` materials bound on the dealer
-// (POST /studio/api/dealers/lobby-media, CAS on the project revision). The lobby shows the dealer's name until they
+// (POST /admin-app/api/dealers/lobby-media, CAS on the project revision). The lobby shows the dealer's name until they
 // exist; a changed base loop makes them stale, never broken. Nothing here is a visual approval.
 import {lobbyMediaStatus} from '../../../../../packages/presentation/contracts/lobby-media.mjs';
 import {ownDealerIdle} from '../../../../../packages/presentation/runtime/registered-idle.mjs';
 
-export const LOBBY_MEDIA_DERIVE_URL='/api/studio-lobby-media', LOBBY_MEDIA_SAVE_URL='/studio/api/dealers/lobby-media';
+export const LOBBY_MEDIA_DERIVE_URL='/api/studio-lobby-media', LOBBY_MEDIA_SAVE_URL='/admin-app/api/dealers/lobby-media';
 const SHA256=/^[a-f0-9]{64}$/;
 
 const SUMMARY=Object.freeze({

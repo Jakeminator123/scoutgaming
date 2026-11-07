@@ -10,7 +10,7 @@ import { partnerCopy } from '../../components/partner/partner-copy.mjs';
 
 const require = createRequire(import.meta.url);
 const { transformSync } = require('next/dist/build/swc');
-const defaults = { apiBase: '/studio/api/partner/snapshot', accessClass: 'internal-admin', action: 'switch', returnTo: '/partner/johnsspelbolag/team' };
+const defaults = { apiBase: '/admin-app/api/partner/snapshot', accessClass: 'internal-admin', action: 'switch', returnTo: '/partner/johnsspelbolag/team' };
 const response = (status = 200, value = { ok: true }) => ({ ok: status >= 200 && status < 300, status, json: async () => value });
 
 function transport(responses) {
@@ -19,13 +19,13 @@ function transport(responses) {
 }
 
 test('account switching uses the server API base and only canonical partner return paths', () => {
-  for (const apiBase of ['/studio/api/partner/snapshot', '/api/partner/snapshot']) {
+  for (const apiBase of ['/admin-app/api/partner/snapshot', '/api/partner/snapshot']) {
     const login = '/admin/login';
     assert.equal(partnerSessionDestination({ ...defaults, apiBase }), `${login}?returnTo=%2Fpartner%2Fjohnsspelbolag%2Fteam`);
     assert.equal(partnerSessionDestination({ ...defaults, apiBase, action: 'logout' }), login);
     assert.equal(partnerSessionDestination({ ...defaults, apiBase, accessClass: 'partner' }), '/partner/login?returnTo=%2Fpartner%2Fjohnsspelbolag%2Fteam');
   }
-  assert.equal(partnerSessionDestination({ ...defaults, returnTo: '/studio/partner/johnsspelbolag/ops' }), '/admin/login?returnTo=%2Fpartner%2Fjohnsspelbolag');
+  assert.equal(partnerSessionDestination({ ...defaults, returnTo: '/admin-app/partner/johnsspelbolag/ops' }), '/admin/login?returnTo=%2Fpartner%2Fjohnsspelbolag');
   for (const returnTo of ['https://evil.example/partner/john', '//evil.example', '/partner/login', '/partner/set-password', '/control', '/partner/john?redirect=https://evil.example', '/partner/john#secret']) {
     assert.equal(partnerSessionDestination({ ...defaults, returnTo }), '/admin/login', returnTo);
   }
@@ -33,7 +33,7 @@ test('account switching uses the server API base and only canonical partner retu
 
 test('invalid API origins, fixture APIs and untrusted access classes cannot start auth requests', async () => {
   const client = transport([]);
-  for (const extra of [{ apiBase: '/studio/api/partner-preview' }, { apiBase: 'https://evil.example/api/partner/snapshot' },
+  for (const extra of [{ apiBase: '/admin-app/api/partner-preview' }, { apiBase: 'https://evil.example/api/partner/snapshot' },
     { accessClass: 'internal' }, { accessClass: undefined }, { action: 'login' }]) {
     await assert.rejects(endPartnerSession({ ...defaults, ...extra, fetchImpl: client.fetchImpl }));
   }
@@ -41,8 +41,8 @@ test('invalid API origins, fixture APIs and untrusted access classes cannot star
 });
 
 test('internal admin clears any secondary partner session before confirmed N1 logout, with both cookies', async () => {
-  for (const apiBase of ['/studio/api/partner/snapshot', '/api/partner/snapshot']) {
-    const prefix = apiBase.startsWith('/studio/') ? '/studio' : '';
+  for (const apiBase of ['/admin-app/api/partner/snapshot', '/api/partner/snapshot']) {
+    const prefix = apiBase.startsWith('/admin-app/') ? '/admin-app' : '';
     const cookies = new Set(['partner_session', 'bo_jwt', 'lab_session']);
     const calls = [];
     const destination = await endPartnerSession({ ...defaults, apiBase, fetchImpl: async (url, options) => {
@@ -61,7 +61,7 @@ test('internal admin clears any secondary partner session before confirmed N1 lo
 test('an absent secondary partner session is cleared by existing 401 contract; partner logout never assumes that success', async () => {
   const secondary = transport([response(401), response()]);
   await endPartnerSession({ ...defaults, fetchImpl: secondary.fetchImpl });
-  assert.deepEqual(secondary.calls.map(call => call.url), ['/studio/api/partner/logout', '/studio/api/auth/logout']);
+  assert.deepEqual(secondary.calls.map(call => call.url), ['/admin-app/api/partner/logout', '/admin-app/api/auth/logout']);
   const primary = transport([response(401)]);
   await assert.rejects(endPartnerSession({ ...defaults, accessClass: 'partner', fetchImpl: primary.fetchImpl }), { status: 401 });
   assert.equal(primary.calls.length, 1);
@@ -85,7 +85,7 @@ test('secondary or N1 failure stops switching, and a partial logout can be safel
   const partial = transport([response(), response(500), response(401), response()]);
   await assert.rejects(endPartnerSession({ ...defaults, fetchImpl: partial.fetchImpl }));
   assert.equal(await endPartnerSession({ ...defaults, fetchImpl: partial.fetchImpl }), '/admin/login?returnTo=%2Fpartner%2Fjohnsspelbolag%2Fteam');
-  assert.deepEqual(partial.calls.map(call => call.url), ['/studio/api/partner/logout', '/studio/api/auth/logout', '/studio/api/partner/logout', '/studio/api/auth/logout']);
+  assert.deepEqual(partial.calls.map(call => call.url), ['/admin-app/api/partner/logout', '/admin-app/api/auth/logout', '/admin-app/api/partner/logout', '/admin-app/api/auth/logout']);
   await assert.rejects(endPartnerSession({ ...defaults, fetchImpl: async () => { throw Error('private network details'); } }));
 });
 

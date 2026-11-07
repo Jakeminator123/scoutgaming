@@ -42,7 +42,7 @@ export async function publishSavedScene({project,compositionId,initial,operatorS
   // The same check as the server: a moved placement or another dealer blocks an AI table graphic drawn for the old one.
   const [misfit]=aiTableMisfits(expected.lanes.filter(row=>row.id===compositionId),expected.assets);
   if(misfit)throw Error(aiTableMisfitMessage(misfit));
-  const response=await fetchImpl('/studio/api/admin/operator-package',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json',accept:'application/json'},
+  const response=await fetchImpl('/admin-app/api/admin/operator-package',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json',accept:'application/json'},
     body:JSON.stringify({action:'publish-scene-layout',operatorId:initial.operatorId,compositionId,expectedPackageRevision:initial.packageRevision,expectedProjectRevision:project.revision})});
   const receipt=await response.json().catch(()=>null);
   if(response.status===413)throw Error(presentationPackageSizeText(receipt?.details)+' Inget publicerades; den sparade miljön finns kvar.');
@@ -51,7 +51,7 @@ export async function publishSavedScene({project,compositionId,initial,operatorS
   if(!response.ok)throw Error(response.status===409?'Miljön eller publiceringen har ändrats. Läs in senaste version innan du försöker igen.':'Scenpubliceringen gick inte igenom. Läs in senaste version.');
   if(receipt?.ok!==true||receipt.operatorId!==initial.operatorId||receipt.compositionId!==compositionId||receipt.projectRevision!==project.revision
     ||receipt.packageRevision!==initial.packageRevision+1||!sameSceneValue(receipt.presentation,expected))throw Error('Publiceringskvittot kunde inte bekräftas. Läs in senaste version.');
-  const readback=await fetchImpl('/studio/api/partner/branding?operator='+encodeURIComponent(operatorSlug),{credentials:'same-origin',cache:'no-store',headers:{accept:'application/json'}});
+  const readback=await fetchImpl('/admin-app/api/partner/branding?operator='+encodeURIComponent(operatorSlug),{credentials:'same-origin',cache:'no-store',headers:{accept:'application/json'}});
   const saved=await readback.json().catch(()=>null);
   if(!readback.ok||!appearanceReceipt(saved,initial.operatorId)||saved.packageRevision!==receipt.packageRevision||!sameSceneValue(saved.presentation,expected)
     ||!sameSceneValue(saved.branding,initial.branding)||!sameSceneValue(saved.draft,initial.draft)||saved.draftRevision!==initial.draftRevision)throw Error('Publiceringen kunde inte återläsas säkert. Läs in senaste version.');

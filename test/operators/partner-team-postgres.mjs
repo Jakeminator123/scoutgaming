@@ -54,9 +54,9 @@ export async function runPartnerTeamPostgresChecks({ operatorPool, authPool, res
   }
   const emails = [];
   const auth = createPostgresStore({ pool: authPool });
-  let config = { pool: operatorPool, scope, boDb: auth.boDb, gameDb: auth.db, allowedOrigins: [origin, 'https://n2-lab.example.invalid'], publicHosts: [host, 'n2-lab.example.invalid'], apiBase: '/studio/api/admin', authBase: '/studio/api/auth', publicOrigin: origin,
+  let config = { pool: operatorPool, scope, boDb: auth.boDb, gameDb: auth.db, allowedOrigins: [origin, 'https://n2-lab.example.invalid'], publicHosts: [host, 'n2-lab.example.invalid'], apiBase: '/admin-app/api/admin', authBase: '/admin-app/api/auth', publicOrigin: origin,
     rateLimit: async () => true, clientAddress: () => '192.0.2.1', mail: { send: async mail => { emails.push(mail); return { ok: true }; } }, journal: createOperatorJournal({ log: () => {} }) };
-  const request = (path, { cookie, body, method = body ? 'POST' : 'GET' } = {}) => new Request(`${origin}/studio/api/partner/${path}`, {
+  const request = (path, { cookie, body, method = body ? 'POST' : 'GET' } = {}) => new Request(`${origin}/admin-app/api/partner/${path}`, {
     method, headers: { host, origin, 'sec-fetch-site': 'same-origin', ...(cookie ? { cookie } : {}), ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}),
   });
   const call = (path, options, configuration = config) => handlePartnerAuth(request(path, options), configuration);

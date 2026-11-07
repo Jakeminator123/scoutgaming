@@ -13,7 +13,7 @@ documentation starts in [START-HERE.md](START-HERE.md); current state is in
 
 | Address | For | Served by |
 | --- | --- | --- |
-| `/admin` | Staff: dealers, clips, templates, companies, rooms, operations | `apps/admin` on Vercel (`/studio` is its technical basePath) |
+| `/admin` | Staff: dealers, clips, templates, companies, rooms, operations | `apps/admin` on Vercel (`/admin-app` is its technical basePath) |
 | `/skapa` | Staff: the video studio (dealer clips, backgrounds, tables and chairs, export) | `apps/video-studio` on Vercel (service `skapa`) |
 | `/partner` | A company's own staff and rooms | `apps/admin` |
 | `/lobby`, `/game?game=…`, `/play/{game}` | Players | `apps/admin` (lobby) and `apps/web` (game shell) |
@@ -29,7 +29,7 @@ what Render (and the GPU hosts) run, `packages/` is code both sides import.
 
 | Entry | What it is | Read by |
 | --- | --- | --- |
-| [`apps/admin/`](apps/admin/README.md) | Admin, partner portal, lobby and their APIs (Next.js, basePath `/studio`) | Vercel service `studio` in `vercel.json` |
+| [`apps/admin/`](apps/admin/README.md) | Admin, partner portal, lobby and their APIs (Next.js, basePath `/admin-app`) | Vercel service `admin` in `vercel.json` |
 | [`apps/web/`](apps/web/README.md) | Landing page, game shell `/game` and the ingress middleware to the engine | Vercel service `web` |
 | [`apps/video-studio/`](apps/video-studio/README.md) | The video studio on `/skapa`: create dealer clips, backgrounds, tables and chairs per Material V3, Runway recipes, export | Vercel service `skapa` in `vercel.json` |
 | `apps/speech/` | Speech/WebSocket ingress (one Node entrypoint) | Vercel service `speech` |

@@ -23,7 +23,7 @@ export function TaldriftPanel({dealerId}:{dealerId:string}) {
         const session=await readAdminSession(controller.signal),actor=studioAdminActor(session);
         if(!actor)throw new StudioAdminUiError(401);
         if(!Array.isArray(session.availableActions)||!session.availableActions.every((item:unknown)=>typeof item==='string'))throw new StudioAdminUiError(503);
-        const client=dealerDriftTransport(createStudioAdminClient({apiBase:'/studio/api/admin',session:readAdminSession,availableActions:session.availableActions,readIdentity:'response-headers-v1'}),dealerId);
+        const client=dealerDriftTransport(createStudioAdminClient({apiBase:'/admin-app/api/admin',session:readAdminSession,availableActions:session.availableActions,readIdentity:'response-headers-v1'}),dealerId);
         if(!controller.signal.aborted)setState({status:'ready',client,actor});
       }catch(error){if(!controller.signal.aborted)setState({status:'error',message:error instanceof StudioAdminUiError?error.message:'Driftstyrningen kunde inte nås. Försök igen.'});}
     })();

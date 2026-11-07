@@ -17,7 +17,7 @@ const environment={
 // Configuration is always unified (one public origin); a panel Lab alias is ignored.
 const unifiedConfig=()=>nativeStudioAdminConfiguration(environment);
 test('standard appearance read crosses both native request guards only with its exact scoped query',()=>{
-  const config=unifiedConfig(),path=publicOrigin+'/studio/api/admin/standard-appearance';
+  const config=unifiedConfig(),path=publicOrigin+'/admin-app/api/admin/standard-appearance';
   const request=new Request(path+'?operatorId=north&roomId=room-source');
   assert.equal(normalizeNativeStudioRequest(request,config).url,request.url);
   assert.doesNotThrow(()=>assertNativeStudioRequest(request,config));
@@ -37,7 +37,7 @@ const forwarded={host:new URL(publicOrigin).host,'x-forwarded-host':new URL(publ
 
 test('company team read crosses both native transport guards before scoped authorization and lookup',async()=>{
   const config=unifiedConfig();
-  for(const prefix of ['/api','/studio/api']){
+  for(const prefix of ['/api','/admin-app/api']){
     const request=new NextRequest(publicOrigin+prefix+'/admin/workspace/company-team?operator=north.id',{headers:forwarded});
     const normalized=normalizeNativeStudioRequest(request,config);
     assertNativeStudioRequest(normalized,config);
@@ -53,10 +53,10 @@ test('company team read crosses both native transport guards before scoped autho
 });
 
 test('company team query exception rejects other methods, paths, query shapes and foreign callers',()=>{
-  const config=unifiedConfig(),path='/studio/api/admin/workspace/company-team';
+  const config=unifiedConfig(),path='/admin-app/api/admin/workspace/company-team';
   for(const [suffix,method,headers] of [
     [path+'?operator=north','POST',forwarded],
-    ['/studio/api/admin/workspace/companies?operator=north','GET',forwarded],
+    ['/admin-app/api/admin/workspace/companies?operator=north','GET',forwarded],
     [path+'?operator=','GET',forwarded],[path+'?operator=../north','GET',forwarded],
     [path+'?operator=north&operator=south','GET',forwarded],[path+'?operator=north&extra=1','GET',forwarded],
     [path+'?operator=north','GET',{...forwarded,origin:'https://foreign.invalid'}],
@@ -73,11 +73,11 @@ test('unified Next requests preserve the one origin, basePath, credentials and m
   const unified=unifiedConfig();
   const request=new NextRequest(publicOrigin+'/api/admin/tier',{method:'POST',headers:{...forwarded,'content-type':'application/json'},body:'{"tier":"fixture","expectedRevision":3}'});
   const normalized=normalizeNativeStudioRequest(request,unified);
-  assert.equal(normalized.url,publicOrigin+'/studio/api/admin/tier');
+  assert.equal(normalized.url,publicOrigin+'/admin-app/api/admin/tier');
   for(const name of ['host','x-forwarded-host','origin','cookie','sec-fetch-site']) assert.equal(normalized.headers.get(name),request.headers.get(name));
   assert.deepEqual(await normalized.json(),{tier:'fixture',expectedRevision:3});
   assert.doesNotThrow(()=>assertNativeStudioRequest(normalized,unified));
-  const canonical=new NextRequest(publicOrigin+'/studio/api/auth/session',{nextConfig:{basePath:'/studio'},headers:forwarded});
+  const canonical=new NextRequest(publicOrigin+'/admin-app/api/auth/session',{nextConfig:{basePath:'/admin-app'},headers:forwarded});
   assert.equal(normalizeNativeStudioRequest(canonical,unified),canonical);
 });
 
@@ -97,16 +97,16 @@ test('unified requests reject secondary and foreign authority before native disp
   }
   // One entry is an explicit deployment mode, never inferred from a shortened list.
   const singleWithoutMode={...unified};delete singleWithoutMode.unifiedUi;
-  assert.throws(()=>normalizeNativeStudioRequest(new Request(publicOrigin+'/studio/api/auth/session'),singleWithoutMode),error=>error.statusCode===403);
-  assert.throws(()=>normalizeNativeStudioRequest(new Request(publicOrigin+'/studio/api/auth/session'),{...config,unifiedUi:true}),error=>error.statusCode===403);
+  assert.throws(()=>normalizeNativeStudioRequest(new Request(publicOrigin+'/admin-app/api/auth/session'),singleWithoutMode),error=>error.statusCode===403);
+  assert.throws(()=>normalizeNativeStudioRequest(new Request(publicOrigin+'/admin-app/api/auth/session'),{...config,unifiedUi:true}),error=>error.statusCode===403);
 });
 
 test('unified SSR navigation keeps its exact host and cookie without trusting a second alias',()=>{
   const unified=unifiedConfig();
-  for(const path of ['/admin/login','/partner/login','/studio/administration']){
+  for(const path of ['/admin/login','/partner/login','/admin-app/administration']){
     const request=normalizeNativeStudioPageRequest(new Request('http://public.example.invalid'+path,{headers:forwarded}),unified);
     assert.equal(new URL(request.url).origin,publicOrigin);
-    assert.equal(new URL(request.url).pathname,path.startsWith('/studio/')?path:'/studio'+path);
+    assert.equal(new URL(request.url).pathname,path.startsWith('/admin-app/')?path:'/admin-app'+path);
     assert.equal(request.headers.get('cookie'),forwarded.cookie);
     assert.equal(request.headers.get('origin'),publicOrigin);
   }
@@ -120,19 +120,19 @@ test('unified SSR navigation keeps its exact host and cookie without trusting a 
 test('real Next Request restores only the configured native basePath and retains credentials',async()=>{
   const next=new NextRequest(labOrigin+'/api/auth/login',{method:'POST',headers:{'content-type':'application/json',origin:labOrigin,cookie:'bo_jwt=fixture'},body:'{"user":"fixture","pass":"fixture-password"}'});
   const normalized=normalizeNativeStudioRequest(next,config);
-  assert.equal(normalized.url,labOrigin+'/studio/api/auth/login');
+  assert.equal(normalized.url,labOrigin+'/admin-app/api/auth/login');
   assert.equal(normalized.headers.get('cookie'),'bo_jwt=fixture');
   assert.equal(normalized.headers.get('origin'),labOrigin);
   assert.deepEqual(await normalized.json(),{user:'fixture',pass:'fixture-password'});
   assert.doesNotThrow(()=>assertNativeStudioRequest(normalized,config));
-  const canonical=new NextRequest(labOrigin+'/studio/api/auth/session',{nextConfig:{basePath:'/studio'}});
-  assert.equal(normalizeNativeStudioRequest(canonical,config).url,labOrigin+'/studio/api/auth/session');
+  const canonical=new NextRequest(labOrigin+'/admin-app/api/auth/session',{nextConfig:{basePath:'/admin-app'}});
+  assert.equal(normalizeNativeStudioRequest(canonical,config).url,labOrigin+'/admin-app/api/auth/session');
 });
 
 test('public frontend rewrite preserves original CSRF origin, cookie and body for native handlers',async()=>{
   const request=new NextRequest(labOrigin+'/api/admin/tier',{method:'POST',headers:{...forwarded,'content-type':'application/json'},body:'{"tier":"fixture","expectedRevision":3}'});
   const normalized=normalizeNativeStudioRequest(request,config);
-  assert.equal(normalized.url,publicOrigin+'/studio/api/admin/tier');
+  assert.equal(normalized.url,publicOrigin+'/admin-app/api/admin/tier');
   assert.equal(normalized.headers.get('host'),new URL(publicOrigin).host);
   assert.equal(normalized.headers.get('x-forwarded-host'),new URL(publicOrigin).host);
   assert.equal(normalized.headers.get('origin'),publicOrigin);
@@ -144,16 +144,16 @@ test('public frontend rewrite preserves original CSRF origin, cookie and body fo
 
 test('a rewritten exact native read reaches existing authorization and role checks',async()=>{
   let authorized=0;const request=normalizeNativeStudioRequest(new NextRequest(labOrigin+'/api/admin/overview',{headers:forwarded}),config);
-  const api=createStudioAdminApi({authorize:async r=>{authorized++;assert.equal(r.headers.get('cookie'),forwarded.cookie);return {user:'fixture',role:'admin',scope};},allowedOrigins:config.allowedOrigins,publicHosts:config.publicHosts,handlers:new Map([['GET /studio/api/admin/overview',async()=>({fixture:true})]])});
+  const api=createStudioAdminApi({authorize:async r=>{authorized++;assert.equal(r.headers.get('cookie'),forwarded.cookie);return {user:'fixture',role:'admin',scope};},allowedOrigins:config.allowedOrigins,publicHosts:config.publicHosts,handlers:new Map([['GET /admin-app/api/admin/overview',async()=>({fixture:true})]])});
   assert.equal((await api.handle(request)).status,200);assert.equal(authorized,1);
-  const deniedApi=createStudioAdminApi({authorize:async()=>null,allowedOrigins:config.allowedOrigins,publicHosts:config.publicHosts,handlers:new Map([['GET /studio/api/admin/overview',async()=>{assert.fail('unauthenticated handler');}]])});
+  const deniedApi=createStudioAdminApi({authorize:async()=>null,allowedOrigins:config.allowedOrigins,publicHosts:config.publicHosts,handlers:new Map([['GET /admin-app/api/admin/overview',async()=>{assert.fail('unauthenticated handler');}]])});
   assert.equal((await deniedApi.handle(request)).status,401);
 });
 
 test('rewritten native writes retain CSRF and transaction authorization without granting reader writes',async()=>{
-  const endpoint=studioAdminEndpoint('POST','/studio/api/admin/tier');let writes=0,locks=0;let role='admin';
+  const endpoint=studioAdminEndpoint('POST','/admin-app/api/admin/tier');let writes=0,locks=0;let role='admin';
   const api=createStudioAdminApi({authorize:async()=>({user:'fixture',role,scope}),allowedOrigins:config.allowedOrigins,publicHosts:config.publicHosts,
-    handlers:new Map([['POST /studio/api/admin/tier',async context=>{writes++;assert.equal(context.actor.role,'admin');assert.deepEqual(context.body,{expectedRevision:3,tier:'fixture'});return {fixture:true};}]]),
+    handlers:new Map([['POST /admin-app/api/admin/tier',async context=>{writes++;assert.equal(context.actor.role,'admin');assert.deepEqual(context.body,{expectedRevision:3,tier:'fixture'});return {fixture:true};}]]),
     gates:new Map(endpoint.handlerRequirements.map(name=>[name,async()=>true])),mutationTransaction:async work=>{locks++;return work();}});
   const request=()=>normalizeNativeStudioRequest(new NextRequest(labOrigin+'/api/admin/tier',{method:'POST',headers:{...forwarded,host:new URL(labOrigin).host,'content-type':'application/json'},body:'{"expectedRevision":3,"tier":"fixture"}'}),config);
   assert.equal((await api.handle(request())).status,200);assert.equal(writes,1);assert.equal(locks,1);
@@ -176,10 +176,10 @@ test('foreign/mixed forwarding, origins, insecure protocol and cross-site/action
 });
 
 test('already canonical requests and unrelated paths never receive another namespace or forward origin',()=>{
-  const canonical=new Request(publicOrigin+'/studio/api/admin/overview');assert.equal(normalizeNativeStudioRequest(canonical,config),canonical);
+  const canonical=new Request(publicOrigin+'/admin-app/api/admin/overview');assert.equal(normalizeNativeStudioRequest(canonical,config),canonical);
   const local={...config,apiBase:'/api/admin',authBase:'/api/auth'};
   const base=new Request(labOrigin+'/api/auth/session');assert.equal(normalizeNativeStudioRequest(base,local),base);
-  for(const path of ['/api/unknown','/other/api/admin/overview','/studio/studio/api/admin/overview']){
+  for(const path of ['/api/unknown','/other/api/admin/overview','/admin-app/studio/api/admin/overview']){
     const request=new Request(labOrigin+path);assert.equal(normalizeNativeStudioRequest(request,config),request);
   }
 });
@@ -192,12 +192,12 @@ test('Forge reads restore Next basePath through direct and public requests befor
   for(const [headers,origin] of [[{origin:labOrigin,cookie:forwarded.cookie},labOrigin],[forwarded,publicOrigin]]){
     for(const path of ['/api/forge','/api/forge/paow','/api/forge/paow/anchor/vila']){
       const request=new NextRequest(labOrigin+path,{headers});
-      assert.equal(normalizeNativeStudioRequest(request,config).url,origin+'/studio'+path);
+      assert.equal(normalizeNativeStudioRequest(request,config).url,origin+'/admin-app'+path);
       assert.equal((await api.handle(request)).status,200,path);
     }
   }
   assert.equal(reads,6);assert.equal(authorized,6);
-  const canonical=new NextRequest(labOrigin+'/studio/api/forge',{nextConfig:{basePath:'/studio'},headers:{cookie:forwarded.cookie}});
+  const canonical=new NextRequest(labOrigin+'/admin-app/api/forge',{nextConfig:{basePath:'/admin-app'},headers:{cookie:forwarded.cookie}});
   assert.equal(normalizeNativeStudioRequest(canonical,config),canonical);
   assert.equal((await api.handle(canonical)).status,200);
   for(const session of [null,{user:'fixture',role:'reader',scope},{user:'fixture',role:'admin',scope:{...scope,workspaceId:'other'}}]){
@@ -213,12 +213,12 @@ test('Ta bort en version har samma session, ursprung och behörighet som övriga
   const service={studio:{removalCheck:async(id,version)=>{calls.push(['check',id,version]);return {token:'t'};},
     removeVersion:async(id,version,body,options)=>{await options.stillAuthorized();calls.push(['delete',id,version,body]);return {removed:version};}}};
   const api=createDealerForgeApi({config,authorize:async()=>session},{service});
-  const post=(action,body={},site='same-origin')=>new Request(labOrigin+`/studio/api/forge/paow/studio/${versionId}/${action}`,{method:'POST',headers:{origin:labOrigin,'sec-fetch-site':site,'content-type':'application/json'},body:JSON.stringify(body)});
+  const post=(action,body={},site='same-origin')=>new Request(labOrigin+`/admin-app/api/forge/paow/studio/${versionId}/${action}`,{method:'POST',headers:{origin:labOrigin,'sec-fetch-site':site,'content-type':'application/json'},body:JSON.stringify(body)});
   assert.equal((await api.handle(post('delete-check'))).status,200);
   assert.equal((await api.handle(post('delete',{token:'t'}))).status,200);
   assert.deepEqual(calls,[['check','paow',versionId],['delete','paow',versionId,{token:'t'}]]);
   assert.equal((await api.handle(post('delete',{token:'t'},'cross-site'))).status,403);
-  assert.equal((await api.handle(new Request(labOrigin+`/studio/api/forge/paow/studio/${versionId}/delete`))).status,405,'en läsning raderar aldrig');
+  assert.equal((await api.handle(new Request(labOrigin+`/admin-app/api/forge/paow/studio/${versionId}/delete`))).status,405,'en läsning raderar aldrig');
   for(const denied of [null,{...session,role:'reader'},{...session,scope:{...scope,workspaceId:'foreign'}}]){
     session=denied;assert.equal((await api.handle(post('delete-check'))).status,403);assert.equal((await api.handle(post('delete',{token:'t'}))).status,403);
   }
@@ -235,18 +235,18 @@ test('V3 version endpoints preserve scope, CSRF, multipart bytes and authorizati
   const api=createDealerForgeApi({config,authorize:async()=>session},{service});
   const headers={origin:labOrigin,'sec-fetch-site':'same-origin'};
   const body={requestId:versionId,expectedRevision:null,title:'Kevin',description:'Lugn vila'};
-  const post=()=>new Request(labOrigin+'/studio/api/forge/paow/studio',{method:'POST',headers:{...headers,'content-type':'application/json'},body:JSON.stringify(body)});
+  const post=()=>new Request(labOrigin+'/admin-app/api/forge/paow/studio',{method:'POST',headers:{...headers,'content-type':'application/json'},body:JSON.stringify(body)});
   assert.equal((await api.handle(post())).status,200);assert.deepEqual(calls[0].body,body);
   const form=new FormData();form.set('metadata',JSON.stringify(body));form.set('file',new File([new Uint8Array(32)],'photo.png',{type:'image/png'}));
-  assert.equal((await api.handle(new Request(labOrigin+'/studio/api/forge/paow/studio',{method:'POST',headers,body:form}))).status,200);
+  assert.equal((await api.handle(new Request(labOrigin+'/admin-app/api/forge/paow/studio',{method:'POST',headers,body:form}))).status,200);
   assert.equal(calls[1].options.imageBytes.length,32);assert.equal(calls[1].options.contentType,'image/png');
   const materialForm=new FormData();materialForm.set('metadata',JSON.stringify({...body,role:'chair'}));materialForm.set('file',new File([new Uint8Array(32)],'chair.png',{type:'image/png'}));
-  assert.equal((await api.handle(new Request(labOrigin+'/studio/api/forge/paow/studio/materials',{method:'POST',headers,body:materialForm}))).status,200);
+  assert.equal((await api.handle(new Request(labOrigin+'/admin-app/api/forge/paow/studio/materials',{method:'POST',headers,body:materialForm}))).status,200);
   assert.equal(calls[2].body.role,'chair');
-  assert.equal((await api.handle(new Request(labOrigin+`/studio/api/forge/paow/studio/${versionId}/image`,{method:'HEAD'}))).status,200);
-  const materialUrl=labOrigin+`/studio/api/forge/paow/studio/${versionId}/background`;
+  assert.equal((await api.handle(new Request(labOrigin+`/admin-app/api/forge/paow/studio/${versionId}/image`,{method:'HEAD'}))).status,200);
+  const materialUrl=labOrigin+`/admin-app/api/forge/paow/studio/${versionId}/background`;
   assert.equal((await api.handle(new Request(materialUrl))).status,200);
-  const candidateUrl=labOrigin+`/studio/api/forge/paow/studio/materials/${versionId}`;
+  const candidateUrl=labOrigin+`/admin-app/api/forge/paow/studio/materials/${versionId}`;
   assert.equal((await api.handle(new Request(candidateUrl))).status,200);
   const invalid=post();invalid.headers.set('sec-fetch-site','cross-site');assert.equal((await api.handle(invalid)).status,403);
   for(const denied of [null,{...session,role:'reader'},{...session,scope:{...scope,workspaceId:'foreign'}}]){
@@ -293,7 +293,7 @@ test('Forge transport keeps query, action, origin and near-match endpoint restri
 });
 
 test('both native SSR pages reconcile only exact Lab/public rewrites and keep the same cookie/Origin',()=>{
-  for(const path of ['/', '/administration', '/studio/administration', '/videos', '/openclaw']){
+  for(const path of ['/', '/administration', '/admin-app/administration', '/videos', '/openclaw']){
     for(const [address,headers] of [
       ['http://studio.example.invalid'+path,{host:'studio.example.invalid'}],
       [labOrigin+path,{...forwarded,host:'studio.example.invalid'}],
@@ -301,7 +301,7 @@ test('both native SSR pages reconcile only exact Lab/public rewrites and keep th
     ]){
       const request=normalizeNativeStudioPageRequest(new Request(address,{headers}),config);
       const expectedOrigin=headers['x-forwarded-host']?'https://public.example.invalid':labOrigin;
-      const expectedPath=path==='/studio/administration'?path:'/studio'+(path==='/'?'':path);
+      const expectedPath=path==='/admin-app/administration'?path:'/admin-app'+(path==='/'?'':path);
       assert.equal(request.url,expectedOrigin+expectedPath);
       assert.equal(request.headers.get('cookie'),headers.cookie??null);
       assert.equal(request.headers.get('origin'),headers.origin??null);
@@ -316,7 +316,7 @@ test('the page navigation exception cannot relax API, Origin, forwarded host/pro
   assert.equal(page.headers.get('sec-fetch-site'),null);
   assert.equal(page.headers.get('origin'),publicOrigin);
   assert.equal(page.headers.get('cookie'),forwarded.cookie);
-  for(const path of ['/api/admin/overview','/studio/api/admin/overview','/api/auth/session']){
+  for(const path of ['/api/admin/overview','/admin-app/api/admin/overview','/api/auth/session']){
     assert.throws(()=>normalizeNativeStudioPageRequest(new Request(labOrigin+path,{headers:navigation}),config),error=>error.statusCode===403);
   }
   assert.throws(()=>normalizeNativeStudioRequest(new Request(labOrigin+'/api/admin/overview',{headers:navigation}),config),error=>error.statusCode===403);
@@ -338,12 +338,12 @@ test('the page navigation exception cannot relax API, Origin, forwarded host/pro
 test('only the room preparation GET retains two exact query keys through the public rewrite', async () => {
   const query = '?operatorId=north&presentationLaneId=vip-presentation';
   const request = normalizeNativeStudioRequest(new NextRequest(labOrigin + '/api/admin/presentation-room' + query, { headers: forwarded }), config);
-  assert.equal(request.url, publicOrigin + '/studio/api/admin/presentation-room' + query);
+  assert.equal(request.url, publicOrigin + '/admin-app/api/admin/presentation-room' + query);
   assert.equal(request.headers.get('cookie'), forwarded.cookie);
   assert.doesNotThrow(() => assertNativeStudioRequest(request, config));
   let reads = 0;
   const api = createStudioAdminApi({ authorize: async () => ({ user: 'fixture', role: 'admin', scope }), allowedOrigins: config.allowedOrigins, publicHosts: config.publicHosts,
-    handlers: new Map([['GET /studio/api/admin/presentation-room', async context => { reads++; assert.equal(new URL(context.request.url).search, query); return { ok: true }; }]]) });
+    handlers: new Map([['GET /admin-app/api/admin/presentation-room', async context => { reads++; assert.equal(new URL(context.request.url).search, query); return { ok: true }; }]]) });
   assert.equal((await api.handle(request)).status, 200); assert.equal(reads, 1);
   for (const [method, extra] of [['POST', query], ['GET', query + '&x=1'], ['GET', query + '&operatorId=other'], ['GET', '?operatorId=north'], ['GET', '?operatorId=north&presentationLaneId=constructor']]) {
     assert.throws(() => normalizeNativeStudioRequest(new NextRequest(labOrigin + '/api/admin/presentation-room' + extra, { method, headers: forwarded }), config), error => error.statusCode === 403);
@@ -353,7 +353,7 @@ test('only the room preparation GET retains two exact query keys through the pub
 
 test('known Admin document navigation remains readable when transport omits mode and destination',()=>{
   const navigation={...forwarded,'sec-fetch-site':'cross-site','sec-fetch-mode':'navigate','sec-fetch-dest':'document'};
-  for(const path of ['/admin','/admin/dealers','/admin/lobby','/admin/admin/accounts','/studio/admin','/studio/admin/dealers']) {
+  for(const path of ['/admin','/admin/dealers','/admin/lobby','/admin/admin/accounts','/admin-app/admin','/admin-app/admin/dealers']) {
     const headers=studioDocumentNavigationHeaders(new Request(publicOrigin+path,{headers:navigation}));
     assert.equal(headers.get('sec-fetch-site'),null);
     assert.equal(headers.get('cookie'),forwarded.cookie);
@@ -361,30 +361,30 @@ test('known Admin document navigation remains readable when transport omits mode
     headers.delete('sec-fetch-mode');headers.delete('sec-fetch-dest');
     assert.doesNotThrow(()=>normalizeNativeStudioPageRequest(new Request(publicOrigin+path,{headers}),config));
   }
-  for(const path of ['/control/replies','/admin/dealers','/studio/admin/dealers']) {
+  for(const path of ['/control/replies','/admin/dealers','/admin-app/admin/dealers']) {
     const foreign=studioDocumentNavigationHeaders(new Request(publicOrigin+path,{headers:{...navigation,origin:'https://evil.invalid'}}));
     assert.equal(foreign.get('origin'),'https://evil.invalid');
     assert.throws(()=>normalizeNativeStudioPageRequest(new Request(publicOrigin+path,{headers:foreign}),config),error=>error.statusCode===403);
   }
-  for(const path of ['/api/replies','/studio/api/replies','/control/api/replies','/control/replies/extra','/studio/_next/static/test.js','/admin/_data/catalog','/admin/_assets/admin/app.js','/admin/unknown','/studio/admin/_data/catalog','/unknown']) {
+  for(const path of ['/api/replies','/admin-app/api/replies','/control/api/replies','/control/replies/extra','/admin-app/_next/static/test.js','/admin/_data/catalog','/admin/_assets/admin/app.js','/admin/unknown','/admin-app/admin/_data/catalog','/unknown']) {
     const headers=studioDocumentNavigationHeaders(new Request(publicOrigin+path,{headers:navigation}));
     assert.equal(headers.get('sec-fetch-site'),'cross-site',path);
   }
   for(const change of [{'sec-fetch-mode':'cors'},{'sec-fetch-dest':'empty'},{'sec-fetch-dest':'iframe'},{'sec-fetch-mode':null},{'sec-fetch-dest':null},{'next-action':'fixture'}]) {
     const headers=new Headers(navigation);for(const [key,value] of Object.entries(change)){if(value===null)headers.delete(key);else headers.set(key,value);}
-    for(const path of ['/control/replies','/admin/dealers','/studio/admin/dealers'])
+    for(const path of ['/control/replies','/admin/dealers','/admin-app/admin/dealers'])
       assert.equal(studioDocumentNavigationHeaders(new Request(publicOrigin+path,{headers})).get('sec-fetch-site'),'cross-site');
   }
-  for(const path of ['/control/replies','/admin/dealers','/studio/admin/dealers'])
+  for(const path of ['/control/replies','/admin/dealers','/admin-app/admin/dealers'])
     assert.equal(studioDocumentNavigationHeaders(new Request(publicOrigin+path,{method:'POST',headers:navigation,body:'mutation'})).get('sec-fetch-site'),'cross-site');
 });
 
 test('proxy cors document handling keeps API, Origin, action, method and frame boundaries',()=>{
   const document={'sec-fetch-site':'cross-site','sec-fetch-mode':'cors','sec-fetch-dest':'document'};
   const rejected=[
-    ...['/api/admin/overview','/studio/api/auth/session','/control/api/replies','/control/replies/extra',
-      '/admin/_data/catalog','/studio/admin/_data/catalog','/admin/_assets/admin/app.js',
-      '/admin/unknown','/studio/_next/static/test.js','/unknown'].map(path=>({path})),
+    ...['/api/admin/overview','/admin-app/api/auth/session','/control/api/replies','/control/replies/extra',
+      '/admin/_data/catalog','/admin-app/admin/_data/catalog','/admin/_assets/admin/app.js',
+      '/admin/unknown','/admin-app/_next/static/test.js','/unknown'].map(path=>({path})),
     ...['POST','HEAD'].map(method=>({method})),{method:'POST',body:'mutation'},
     ...[publicOrigin,'https://evil.invalid','null'].map(origin=>({headers:{origin}})),
     ...['iframe','empty','image',null].map(value=>({headers:{'sec-fetch-dest':value}})),
@@ -403,7 +403,7 @@ test('proxy cors document handling keeps API, Origin, action, method and frame b
 });
 
 test('known Admin documents accept only the observed cors document transport without Origin',()=>{
-  for(const path of ['/admin','/admin/dealers','/studio/admin/dealers']){
+  for(const path of ['/admin','/admin/dealers','/admin-app/admin/dealers']){
     const request=new Request(publicOrigin+path,{headers:{cookie:forwarded.cookie,
       'sec-fetch-site':'cross-site','sec-fetch-mode':'cors','sec-fetch-dest':'document'}});
     const headers=studioDocumentNavigationHeaders(request);
@@ -428,7 +428,7 @@ test('transport diagnostics keep only fixed enums and booleans while rejected re
 });
 
 test('rejected SSR reads built with a synthetic root URL expose fixed metadata without relaxing the guard',()=>{
-  for(const path of ['/','/studio']){
+  for(const path of ['/','/admin-app']){
     const request=new Request(publicOrigin+path,{headers:{cookie:'private-fixture-only','sec-fetch-mode':'cors','sec-fetch-dest':'document','sec-fetch-site':'cross-site'}});
     assert.throws(()=>normalizeNativeStudioPageRequest(request,config),error=>{
       assert.equal(error.statusCode,403);
@@ -441,7 +441,7 @@ test('rejected SSR reads built with a synthetic root URL expose fixed metadata w
 
 test('known partner documents retain credentials across cors/document middleware and SSR hops',()=>{
   const navigation={cookie:forwarded.cookie,'sec-fetch-site':'cross-site','sec-fetch-mode':'cors','sec-fetch-dest':'document'};
-  for(const path of ['/partner','/partner/demo-north','/partner/demo-north/rooms','/studio/partner/demo-north/rooms']) {
+  for(const path of ['/partner','/partner/demo-north','/partner/demo-north/rooms','/admin-app/partner/demo-north/rooms']) {
     const request=new Request(publicOrigin+path,{headers:navigation});
     const headers=studioDocumentNavigationHeaders(request);
     assert.equal(headers.get('sec-fetch-site'),null,path);
@@ -461,9 +461,9 @@ test('known partner documents retain credentials across cors/document middleware
 test('partner cors/document exception excludes API, unknown routes, actions, Origin, methods and frames',()=>{
   const document={'sec-fetch-site':'cross-site','sec-fetch-mode':'cors','sec-fetch-dest':'document'};
   const rejected=[
-    ...['/api/partner/branding','/studio/api/partner/branding','/partner/api/rooms',
+    ...['/api/partner/branding','/admin-app/api/partner/branding','/partner/api/rooms',
       '/partner/demo-north/unknown','/partner/demo-north/rooms/extra','/partner/login',
-      '/partner/demo-north/_data','/studio/partner/demo-north/unknown'].map(path=>({path})),
+      '/partner/demo-north/_data','/admin-app/partner/demo-north/unknown'].map(path=>({path})),
     ...['POST','HEAD'].map(method=>({method})),{method:'POST',body:'mutation'},
     ...[publicOrigin,'https://evil.invalid','null'].map(origin=>({headers:{origin}})),
     ...['iframe','empty','image',null].map(value=>({headers:{'sec-fetch-dest':value}})),

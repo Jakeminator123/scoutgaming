@@ -5,7 +5,7 @@ import { publishWords } from './table-publish.mjs';
 
 // Bolagets inställningar: standard för nya spel, journal och Ta bort. Servern äger kontrollerna; här finns tre små
 // flöden och texterna med sidans ord. Varje flöde har getState och subscribe, så sidan ritas med useSyncExternalStore.
-const STANDARD = '/studio/api/admin/standard-appearance';
+const STANDARD = '/admin-app/api/admin/standard-appearance';
 const NOT_REMOVED = 'Borttagningen kunde inte göras. Läs in sidan igen och försök på nytt.';
 
 function store(start) {
@@ -69,7 +69,7 @@ export const journalRows = entries => entries.map(row => ({ id: row.id, iso: new
 
 /** Journalen, 25 rader åt gången. Hämtas äldre rader och det misslyckas står de redan hämtade kvar. */
 export function createCompanyJournal({ operatorId, operatorSlug, fetcher }) {
-  const client = createPartnerJournalClient({ base: '/studio/api/partner', operatorId, operatorSlug, ...(fetcher ? { fetcher } : {}) });
+  const client = createPartnerJournalClient({ base: '/admin-app/api/partner', operatorId, operatorSlug, ...(fetcher ? { fetcher } : {}) });
   const { get, set, subscribe } = store({ status: 'loading', entries: [], nextCursor: null });
   let serial = 0;
   async function read(cursor) {

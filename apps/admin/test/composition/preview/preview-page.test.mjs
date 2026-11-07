@@ -43,7 +43,7 @@ function loadTs(fileUrl,overrides={}) {
 
 test('shared preview data authorization rejects unauthenticated and partner access before reading any Studio data',async()=>{
   let role='partner',unauthenticated=false,reads=0;
-  const config={apiBase:'/studio/api/admin',authBase:'/studio/api/auth',
+  const config={apiBase:'/admin-app/api/admin',authBase:'/admin-app/api/auth',
     allowedOrigins:['https://public.example.invalid','https://studio.example.invalid'],
     publicHosts:['public.example.invalid','studio.example.invalid']};
   const native={authorize:async()=>{if(unauthenticated)throw Object.assign(Error('unauthenticated'),{statusCode:401});return {role};},

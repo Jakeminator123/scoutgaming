@@ -264,7 +264,7 @@ export async function runMovingDriftPostgresChecks({pool,restart,createPool}) {
 
 /** Called only after the caller's loopback/role/database guard above. */
 async function runMovingDriftAdminSqlChecks({pool,restart,createPool}) {
-  const origin='https://studio.croupier-qa.invalid',apiPath='/studio/api/admin/moving-drift';
+  const origin='https://studio.croupier-qa.invalid',apiPath='/admin-app/api/admin/moving-drift';
   const scope={environment:'drift-api-sql',workspaceId:'isolated-qa'};
   const env={CROUPIER_STUDIO_MOVING_DRIFT_API:'1',CROUPIER_STUDIO_MOVING_DRIFT_PROFILES:JSON.stringify(profiles)};
   await pool.query("INSERT INTO croupier_auth.meta(k,v) VALUES('jwt_secret',$1) ON CONFLICT(k) DO NOTHING",['c'.repeat(64)]);
@@ -294,7 +294,7 @@ async function runMovingDriftAdminSqlChecks({pool,restart,createPool}) {
       })});
     return createNativeStudioRequestHandlers({configuration:()=>({
       allowedOrigins:[origin,'https://lab.croupier-qa.invalid'],publicHosts:[new URL(origin).host,'lab.croupier-qa.invalid'],
-      apiBase:'/studio/api/admin',authBase:'/studio/api/auth'}),runtime:async()=>({api})});
+      apiBase:'/admin-app/api/admin',authBase:'/admin-app/api/auth'}),runtime:async()=>({api})});
   };
   const request=(body,headers={})=>new Request(origin+apiPath,{method:body?'POST':'GET',
     ...(body?{body:JSON.stringify(body)}:{}),headers:{cookie:'bo_jwt='+token,origin,

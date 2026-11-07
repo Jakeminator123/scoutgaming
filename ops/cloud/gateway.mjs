@@ -29,7 +29,7 @@ const LAB_CHECK = '/api/auth/lab/check';
 export function upstreamForRequest({ headers, url }, config) {
   const path = routePath(url, config);
   if (headers?.host !== new URL(config.gameOrigin).host || !path
-    || path === '/studio' || path.startsWith('/studio/') || path === LAB_CHECK) return null;
+    || path === '/studio' || path.startsWith('/studio/') || path === '/admin-app' || path.startsWith('/admin-app/') || path === LAB_CHECK) return null;
   return WEB_PORT;
 }
 

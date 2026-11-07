@@ -4,7 +4,7 @@ import {driftError,movingDriftConfiguration} from '../../../packages/presentatio
 import {publicMovingDriftStatus} from '../../../packages/presentation/contracts/moving-drift/moving-drift-admin.mjs';
 import {validateStudioScope} from '../../../packages/studio-registry/server/document-contract.mjs';
 
-const path='/studio/api/admin/moving-drift';
+const path='/admin-app/api/admin/moving-drift';
 export {movingDriftConfiguration as movingDriftAdminConfiguration};
 
 /**

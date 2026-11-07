@@ -14,7 +14,7 @@ test('ambiguous or external document paths never become a navigation destination
 });
 
 test('Clips editor bookmarks preserve selection and fragments without changing the zoomable Admin map', () => {
-  for(const prefix of ['/control','/studio/control'])for(const view of ['idle','clips','generate','speech','settings']) {
+  for(const prefix of ['/control','/admin-app/control'])for(const view of ['idle','clips','generate','speech','settings']) {
     const path=canonicalControlHref(prefix+'/clips?dealerId=saga&lane=portrait&view='+view+'&operator=north&room=one&room=two&table=three&game=roulette&category=speech&event=speak.goodluck#clip');
     const url=new URL(path,'https://studio.invalid');assert.equal(url.pathname,'/admin/dealers/saga');
     assert.equal(url.searchParams.has('dealer'),false,'the dealer sits in the path');assert.equal(url.searchParams.get('composition'),'portrait');
@@ -29,7 +29,7 @@ test('Clips editor bookmarks preserve selection and fragments without changing t
 });
 
 test('AI bookmarks open their resource and keep exact navigation context', () => {
-  for (const base of ['', '/studio']) for (const [path,query,tab] of [
+  for (const base of ['', '/admin-app']) for (const [path,query,tab] of [
     ['openclaw','','models'],['openclaw','tab=chat&','agent'],
     ['openclaw','tab=models&','models'],['operator-chat','','agent'],['ops','tab=chat&','drift'],
   ]) assert.equal(canonicalControlHref(base+'/control/'+path+'?'+query+'dealer=saga&event=idle.ready&operator=north&room=room-1&table=room-1&game=roulette&lane=portrait#selection'),

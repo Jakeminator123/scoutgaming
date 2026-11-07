@@ -6,8 +6,8 @@ import {prepareAssistantAction,executeAssistantAction} from '../../lib/assistant
 import {createEmptyProject,addDealer} from '../../../../packages/presentation/contracts/studio-model.mjs';
 import {dealerPersonaProfileView} from '../../../../packages/presentation/contracts/dealer-chat-persona.mjs';
 const origin='https://studio.example.invalid',scope={environment:'test',workspaceId:'robot-test'},actor={accountId:'1',user:'admin-test',role:'admin',scope};
-const config={scope,apiBase:'/studio/api/admin',authBase:'/studio/api/auth',allowedOrigins:[origin,'https://lab.example.invalid'],publicHosts:['studio.example.invalid','lab.example.invalid']};
-const req=()=>new Request(origin+'/studio/api/assistant',{method:'POST',headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json'},body:'{}'});
+const config={scope,apiBase:'/admin-app/api/admin',authBase:'/admin-app/api/auth',allowedOrigins:[origin,'https://lab.example.invalid'],publicHosts:['studio.example.invalid','lab.example.invalid']};
+const req=()=>new Request(origin+'/admin-app/api/assistant',{method:'POST',headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json'},body:'{}'});
 const id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 function fixture(){
  const state={project:createEmptyProject(),media:{id,revision:'media-r1',sha256:'a'.repeat(64),pathname:'private/path.mp4',size:500,contentType:'video/mp4',classification:{dealerId:'astrid',label:'First clip',notes:'test',archived:false}},references:[],mutations:0};

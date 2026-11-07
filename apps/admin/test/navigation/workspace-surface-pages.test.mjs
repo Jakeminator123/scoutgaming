@@ -64,7 +64,7 @@ test('the Partner catch-all uses exact public login returns outside the technica
   });
   for (const [path, expected, returnTo = expected] of [[undefined, '/partner'], [['demo-north'], '/partner/demo-north'],
     [['demo-south', 'team'], '/partner/demo-south/team'], [['demo-south', 'reports'], '/partner/demo-south/reports']]) {
-    for (const basePath of ['', '/studio']) {
+    for (const basePath of ['', '/admin-app']) {
       await assert.rejects(renderPage(loaded.partner, path), error => {
         const login = new URL(redirectLocation(error, basePath));
         assert.equal(login.origin, 'https://game.fixture.invalid');
@@ -74,7 +74,7 @@ test('the Partner catch-all uses exact public login returns outside the technica
         return true;
       });
       const call = authorized.at(-1);
-      assert.equal(new URL(call.request.url).pathname, '/studio' + expected);
+      assert.equal(new URL(call.request.url).pathname, '/admin-app' + expected);
       assert.equal(call.request.headers.get('cookie'), 'bo_session=isolated-fixture');
       assert.equal(call.request.headers.get('x-forwarded-host'), 'game.fixture.invalid');
       assert.equal(call.options.operatorSlug, path ? path[0] : undefined);
@@ -129,7 +129,7 @@ test('authorized SSR passes only the selected live snapshot, view, operator and 
   const requests = [], snapshot = { preview: false, operator: { id: 'john-id', slug: 'johns-spelbolag' } };
   const loaded = pages(async (request, options) => {
     requests.push({ request, options });
-    return { snapshot, apiBase: '/studio/api/partner/snapshot', session: { user: 'fixture-admin', role: 'admin', accessClass: 'internal-admin', privateTestField: 'never-pass' } };
+    return { snapshot, apiBase: '/admin-app/api/partner/snapshot', session: { user: 'fixture-admin', role: 'admin', accessClass: 'internal-admin', privateTestField: 'never-pass' } };
   });
   for (const [surface, path, view, uiSurface] of [['partner', ['johns-spelbolag', 'rooms'], 'rooms', 'partner'],
     ['partner', ['johns-spelbolag'], 'overview', 'partner'], ['partner', ['johns-spelbolag', 'players'], 'players', 'partner'],
@@ -138,7 +138,7 @@ test('authorized SSR passes only the selected live snapshot, view, operator and 
     const element = await renderPage(loaded[surface], path);
     assert.equal(element.type, loaded.PartnerOperatorWorkspace);
     assert.equal(element.props.surface, uiSurface); assert.equal(element.props.initialView, view);
-    assert.equal(element.props.initialSnapshot, snapshot); assert.equal(element.props.apiBase, '/studio/api/partner/snapshot');
+    assert.equal(element.props.initialSnapshot, snapshot); assert.equal(element.props.apiBase, '/admin-app/api/partner/snapshot');
     assert.equal(element.props.user, 'fixture-admin'); assert.equal(element.props.session, undefined);
     assert.equal(element.props.denied, undefined);
     assert.equal(JSON.stringify(element.props).includes('never-pass'), false, 'private session fields stay server-side');
@@ -150,19 +150,19 @@ test('authorized SSR passes only the selected live snapshot, view, operator and 
 test('a denied view reaches the client only as the 403 notice, with the snapshot the role may read', async () => {
   const denied = { view: 'team', permission: 'team.read', role: { id: 'partner-editor', label: 'redaktör' } };
   const snapshot = { preview: false, operator: { id: 'john-id', slug: 'johns-spelbolag' }, team: [], denied };
-  const loaded = pages(async () => ({ snapshot, denied, apiBase: '/studio/api/partner/snapshot', session: { user: 'john-editor', accessClass: 'partner' } }));
+  const loaded = pages(async () => ({ snapshot, denied, apiBase: '/admin-app/api/partner/snapshot', session: { user: 'john-editor', accessClass: 'partner' } }));
   const element = await renderPage(loaded.partner, ['johns-spelbolag', 'team']);
   assert.equal(element.type, loaded.PartnerOperatorWorkspace);
   assert.deepEqual(element.props.denied, denied);
   assert.equal(element.props.initialView, 'team');
-  const allowed = pages(async () => ({ snapshot: { ...snapshot, denied: undefined }, apiBase: '/studio/api/partner/snapshot', session: { user: 'john-editor', accessClass: 'partner' } }));
+  const allowed = pages(async () => ({ snapshot: { ...snapshot, denied: undefined }, apiBase: '/admin-app/api/partner/snapshot', session: { user: 'john-editor', accessClass: 'partner' } }));
   const open = await renderPage(allowed.partner, ['johns-spelbolag', 'rooms']);
   assert.equal(open.props.denied, undefined); assert.equal(open.props.initialView, 'rooms');
 });
 
 test('room deep links pass the exact query only after authorizing the registered operator',async()=>{
   const snapshot={preview:false,operator:{id:'north',slug:'north-casino'}},requests=[];
-  const loaded=pages(async(request,options)=>{requests.push(options);return {snapshot,apiBase:'/studio/api/partner/snapshot',session:{user:'fixture-admin',accessClass:'internal-admin'}};});
+  const loaded=pages(async(request,options)=>{requests.push(options);return {snapshot,apiBase:'/admin-app/api/partner/snapshot',session:{user:'fixture-admin',accessClass:'internal-admin'}};});
   for(const room of ['vip-room',['main-room','vip-room']]){
     const element=await renderPage(loaded.partner,['north-casino','rooms'],{room});
     assert.equal(element.type,loaded.PartnerOperatorWorkspace);assert.equal(element.props.initialSnapshot,snapshot);
@@ -184,7 +184,7 @@ test('expired N1 session keeps a safe exact room link through login recovery',as
 test('expired partner session keeps the actual room while N1 cookies retain login precedence',async()=>{
   for(const cookie of ['partner_session=expired','bo_jwt=expired; partner_session=present']){
     const loaded=pages(async()=>{throw Object.assign(new Error('expired'),{statusCode:401});},new Headers({host:'studio.fixture.invalid','x-forwarded-host':'game.fixture.invalid',cookie}));
-    for(const basePath of ['','/studio']){
+    for(const basePath of ['','/admin-app']){
       await assert.rejects(renderPage(loaded.partner,['north-casino','rooms'],{room:'vip-room'}),error=>{
         const login=new URL(redirectLocation(error,basePath),'https://game.fixture.invalid');
         assert.equal(login.origin,'https://game.fixture.invalid');
@@ -201,7 +201,7 @@ test('expired N1 session sends malformed explicit room links to admin instead of
   for(const [query,expected] of [[{},'/partner/north-casino/rooms'],
     [{room:['main-room','vip-room']},'/admin'],[{room:''},'/admin'],
     [{room:'../vip-room'},'/admin'],[{room:'https://outside.invalid'},'/admin']]){
-    for(const basePath of ['','/studio']){
+    for(const basePath of ['','/admin-app']){
       await assert.rejects(renderPage(loaded.partner,['north-casino','rooms'],query),error=>{
         const login=new URL(redirectLocation(error,basePath),'https://studio.fixture.invalid');
         assert.equal(login.pathname,'/admin/login');
@@ -217,7 +217,7 @@ test('level-two entrance exposes the real directory without private records or a
   let reads = 0;
   const loaded = pages(async () => {
     reads++;
-    return { apiBase: '/studio/api/partner/snapshot', session: { user: 'fixture-admin', accessClass: 'internal-admin', privateSession: 'never-pass' }, snapshot: {
+    return { apiBase: '/admin-app/api/partner/snapshot', session: { user: 'fixture-admin', accessClass: 'internal-admin', privateSession: 'never-pass' }, snapshot: {
       preview: false, operators: [{ slug: 'johns-spelbolag', name: 'Johns spelbolag', privateField: 'never-pass' }, { slug: 'sg-test', name: 'SG test game provider' }],
       players: [{ privatePlayer: true }], team: [{ privateTeam: true }],
     } };
@@ -226,7 +226,7 @@ test('level-two entrance exposes the real directory without private records or a
   assert.equal(reads, 1);
   assert.equal(element.type, loaded.PartnerWorkspace);
   assert.equal(element.props.user, 'fixture-admin');
-  assert.equal(element.props.apiBase, '/studio/api/partner/snapshot');
+  assert.equal(element.props.apiBase, '/admin-app/api/partner/snapshot');
   assert.equal(element.props.accessClass, 'internal-admin');
   assert.deepEqual(JSON.parse(JSON.stringify(element.props.operators)), [
     { slug: 'johns-spelbolag', name: 'Johns spelbolag' }, { slug: 'sg-test', name: 'SG test game provider' },
@@ -243,7 +243,7 @@ test('an admin cookie alone loads real partners and never invokes the fixture ad
   const loaded = pages(fixture, adminHeaders, async request => {
     liveReads++;
     assert.equal(request.headers.get('cookie'), 'bo_jwt=isolated-admin');
-    return { snapshot, apiBase: '/studio/api/partner/snapshot', session: { user: 'fixture-admin', accessClass: 'internal-admin' } };
+    return { snapshot, apiBase: '/admin-app/api/partner/snapshot', session: { user: 'fixture-admin', accessClass: 'internal-admin' } };
   });
   assert.equal((await renderPage(loaded.partner)).props.accessClass, 'internal-admin');
   assert.equal((await renderPage(loaded.partner, ['johns-spelbolag'])).props.initialSnapshot, snapshot);
@@ -274,7 +274,7 @@ test('expired or invalid N1 credentials recover through N1 login with the exact 
     });
     for (const [path, expected] of [[undefined, '/partner'], [['johns-spelbolag'], '/partner/johns-spelbolag'],
       [['johns-spelbolag', 'team'], '/partner/johns-spelbolag/team']]) {
-      for (const basePath of ['', '/studio']) {
+      for (const basePath of ['', '/admin-app']) {
         await assert.rejects(renderPage(loaded.partner, path), error => {
           const login = new URL(redirectLocation(error, basePath), 'https://game.fixture.invalid');
           assert.equal(login.pathname, '/admin/login');
@@ -306,7 +306,7 @@ test('missing, expired or invalid partner credentials still recover through part
 
 test('authorized partner menus pass raw room and scope together without masking explicit invalid room values',async()=>{
   const snapshot={preview:false,operator:{id:'north',slug:'north-casino'}},requests=[];
-  const loaded=pages(async(request,options)=>{requests.push(options);return {snapshot,apiBase:'/studio/api/partner/snapshot',session:{user:'fixture-admin',accessClass:'internal-admin'}};});
+  const loaded=pages(async(request,options)=>{requests.push(options);return {snapshot,apiBase:'/admin-app/api/partner/snapshot',session:{user:'fixture-admin',accessClass:'internal-admin'}};});
   for(const menu of ['rooms','team','integration','overview']){
     for(const query of [{scope:'company'},{scope:['company','company']},{scope:''},{scope:'unknown'},
       {scope:'company',room:''},{scope:'company',room:['vip-room','other-room']},{scope:'company',room:'foreign-room'}]){
@@ -328,7 +328,7 @@ test('N1 and partner login recovery retain company or exact room context on ever
       const segments=menu==='overview'?['north-casino']:['north-casino',menu];
       const path='/partner/'+segments.join('/'),canonical=resolveWorkspaceSurfacePath(path).canonicalPath;
       for(const query of [{scope:'company'},{room:'vip-room'}]){
-        for(const basePath of ['','/studio']){
+        for(const basePath of ['','/admin-app']){
           await assert.rejects(renderPage(loaded.partner,segments,query),error=>{
             const login=new URL(redirectLocation(error,basePath),'https://game.fixture.invalid');
             assert.equal(login.pathname,cookie.startsWith('bo_jwt')?'/admin/login':'/partner/login');
@@ -359,13 +359,13 @@ test('a Partner cookie uses live scoped data and never exposes the server sessio
   const snapshot = { preview: false, operator: { id: 'north', slug: 'north' }, operators: [{ slug: 'north', name: 'North' }] };
   const loaded = pages(async () => {
     reads++;
-    return { snapshot, apiBase: '/studio/api/partner/snapshot', session: { user: 'north-member', accessClass: 'partner', privateField: 'never-pass' } };
+    return { snapshot, apiBase: '/admin-app/api/partner/snapshot', session: { user: 'north-member', accessClass: 'partner', privateField: 'never-pass' } };
   }, new Headers({ host: 'studio.fixture.invalid', cookie: 'partner_session=isolated' }));
   const workspace = await renderPage(loaded.partner, ['north']);
   assert.equal(workspace.type, loaded.PartnerOperatorWorkspace);
   assert.equal(workspace.props.initialSnapshot, snapshot);
   assert.equal(workspace.props.initialView, 'overview');
-  assert.equal(workspace.props.apiBase, '/studio/api/partner/snapshot');
+  assert.equal(workspace.props.apiBase, '/admin-app/api/partner/snapshot');
   assert.equal(workspace.props.user, 'north-member');
   assert.equal(workspace.props.session, undefined);
   const entrance = await renderPage(loaded.partner);

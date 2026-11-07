@@ -4,17 +4,17 @@ import {adminHref,adminPathname,enableAdminDocuments,hasAdminContext,isInternalA
 
 test('the eight menu pages and the three navs parse from the path; anything else is unknown',()=>{
   assert.deepEqual(parseAdminPath('/admin'),{page:'home',id:''});
-  assert.deepEqual(parseAdminPath('/studio/admin/'),{page:'home',id:''});
+  assert.deepEqual(parseAdminPath('/admin-app/admin/'),{page:'home',id:''});
   for(const [path,page] of [['/admin/dealers','dealers'],['/admin/scenes','scenes'],['/admin/material','material'],['/admin/companies','companies'],['/admin/accounts','accounts'],['/admin/system','system'],['/admin/guide','guide'],['/admin/demo','demo'],['/admin/lobby','lobby']])assert.deepEqual(parseAdminPath(path),{page,id:''},path);
   assert.deepEqual(parseAdminPath('/admin/dealers/dragan'),{page:'dealer',id:'dragan'});
   assert.deepEqual(parseAdminPath('/admin/companies/johns-bet'),{page:'company',id:'johns-bet'});
-  assert.deepEqual(parseAdminPath('/studio/admin/rooms/room-1'),{page:'room',id:'room-1'});
+  assert.deepEqual(parseAdminPath('/admin-app/admin/rooms/room-1'),{page:'room',id:'room-1'});
   for(const path of ['/admin/rooms','/admin/clips','/admin/dealers/a/b','/admin/system/x','/admin/material/x','/admin/accounts/x','/admin/demo/x','/control/clips','/partner'])assert.equal(parseAdminPath(path).page,'unknown',path);
 });
 
 test('a dealer page in Next is the same route for the clip map, and a new path there is a new document',()=>{
   assert.deepEqual(parseAdminPath('/admin/dealers/dragan'),{page:'dealer',id:'dragan'});
-  assert.deepEqual(parseAdminPath('/studio/admin/dealers/dragan'),{page:'dealer',id:'dragan'});
+  assert.deepEqual(parseAdminPath('/admin-app/admin/dealers/dragan'),{page:'dealer',id:'dragan'});
   assert.equal(isStudioAdminRoute('/admin/dealers/dragan'),true);
   assert.equal(parseAdminPath('/admin/dealers/dragan/rost').page,'unknown');
   assert.equal(new URL(withAdminContext('/admin/dealers/dragan?panel=intake','?table=room-one','/admin/dealers/dragan'),'https://a.invalid').searchParams.get('table'),'room-one');
@@ -23,7 +23,7 @@ test('a dealer page in Next is the same route for the clip map, and a new path t
   enableAdminDocuments();
   try{
     assert.equal(leavesAdminNextPage('/admin/dealers/dragan','/admin/dealers/dragan'),false);
-    assert.equal(leavesAdminNextPage('/studio/admin/dealers/dragan','/admin/dealers/dragan'),false);
+    assert.equal(leavesAdminNextPage('/admin-app/admin/dealers/dragan','/admin/dealers/dragan'),false);
     assert.equal(leavesAdminNextPage('/admin/dealers/dragan','/admin/dealers/dragan/rost'),true);
     assert.equal(leavesAdminNextPage('/admin/dealers/dragan','/admin/scenes'),true);
     assert.equal(leavesAdminNextPage('/admin/lobby','/admin/scenes'),false,'the internal lobby is not one of Admin\'s pages');
@@ -107,22 +107,22 @@ test('old design links translate root queries and fragments without changing ext
 test('direct Studio mount resolves to Admin without inventing a Control pathname',()=>{
   for(const path of ['/admin','/admin/dealers/dragan','/admin/system']){
     assert.equal(adminPathname(path),path);
-    assert.equal(adminPathname('/studio'+path),path);
+    assert.equal(adminPathname('/admin-app'+path),path);
   }
-  for(const path of ['/control/clips','/studio/control/clips','/studio/administrator']){
+  for(const path of ['/control/clips','/admin-app/control/clips','/admin-app/administrator']){
     assert.equal(adminPathname(path),path);
   }
 });
 
 test('the retired company register opens the company nav with the same company and fragment',()=>{
-  for(const prefix of ['','/studio'])assert.equal(adminHref(prefix+'/admin/admin/operators?operator=b#team'),'/admin/companies/b#team');
+  for(const prefix of ['','/admin-app'])assert.equal(adminHref(prefix+'/admin/admin/operators?operator=b#team'),'/admin/companies/b#team');
   assert.equal(adminHref('/admin/admin/operators'),'/admin/companies');
   for(const href of ['/admin/admin/operators-extra','/admin/admin/operators/details'])assert.equal(adminHref(href),href);
 });
 
 test('saved player-account aliases open Konton › Spelarkonton with exact query and fragment',()=>{
   const suffix='?operator=north&table=room-one&composition=scene&dealer=anna&game=roulette&tag=a&tag=b#history';
-  for(const path of ['/admin/admin/players','/studio/admin/admin/players','/control/players','/studio/control/players']){
+  for(const path of ['/admin/admin/players','/admin-app/admin/admin/players','/control/players','/admin-app/control/players']){
     assert.equal(adminHref(path+suffix),'/admin/accounts?flik=spelare'+suffix.replace('?','&'));
   }
   // System's old account tabs land on Konton in one step; its remaining tabs stay.

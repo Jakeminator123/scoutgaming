@@ -19,9 +19,9 @@ function server({ create, rotate, credit } = {}) {
     const url = String(input), body = init.body ? JSON.parse(init.body) : null;
     calls.push({ url, body });
     const pick = (value, fallback) => typeof value === 'function' ? value(body) : value ?? fallback;
-    if (url === '/studio/api/admin/apikeys/create') return pick(create, reply(200, { ok: true, key: { id: 'nyckel-1', name: body.name, key: KEY, secret: SECRET, scopes: body.scopes } }));
-    if (url === '/studio/api/admin/apikeys/rotate') return pick(rotate, reply(200, { ok: true, id: body.id, secret: NEW_SECRET, note: 'x' }));
-    if (url === '/studio/api/admin/apikeys/credit') return pick(credit, reply(200, { ok: true, playerId: body.playerId, balance: 40 + body.amount, currency: 'EUR' }));
+    if (url === '/admin-app/api/admin/apikeys/create') return pick(create, reply(200, { ok: true, key: { id: 'nyckel-1', name: body.name, key: KEY, secret: SECRET, scopes: body.scopes } }));
+    if (url === '/admin-app/api/admin/apikeys/rotate') return pick(rotate, reply(200, { ok: true, id: body.id, secret: NEW_SECRET, note: 'x' }));
+    if (url === '/admin-app/api/admin/apikeys/credit') return pick(credit, reply(200, { ok: true, playerId: body.playerId, balance: 40 + body.amount, currency: 'EUR' }));
     throw Error('oväntat anrop ' + url);
   };
   return { fetchImpl, calls, writes: () => calls.map(call => call.url.split('/admin/')[1]) };

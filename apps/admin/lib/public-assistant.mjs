@@ -45,7 +45,7 @@ const enter=publicLimiter();
 export function createPublicAssistant({config,configuration=dealerImportModelConfiguration(),ask=askPublicAssistant,limit=enter}={}){
  return async original=>{let release;try{
   const request=normalizeNativeStudioRequest(original,config),url=new URL(request.url);
-  if(!['/api/public-assistant','/studio/api/public-assistant'].includes(url.pathname))fail('not_found',404);
+  if(!['/api/public-assistant','/admin-app/api/public-assistant'].includes(url.pathname))fail('not_found',404);
   if(request.method==='GET')return json({avatar:PUBLIC_AVATAR,model:PUBLIC_MODEL,configured:Boolean(configuration)});
   if(request.method!=='POST')fail('method',405);
   if(request.headers.get('origin')!==url.origin||!['same-origin','none'].includes(request.headers.get('sec-fetch-site')))fail('origin',403);
@@ -59,6 +59,6 @@ export function createPublicAssistant({config,configuration=dealerImportModelCon
 }
 export async function publicAssistantEndpoint(request){
  try{const config=assistantRequestConfiguration();if(!config)return json({error:'unavailable'},503);
-  return await createPublicAssistant({config:{...config,apiBase:'/studio/api/admin',authBase:'/studio/api/auth'}})(request);
+  return await createPublicAssistant({config:{...config,apiBase:'/admin-app/api/admin',authBase:'/admin-app/api/auth'}})(request);
  }catch{return json({error:'unavailable'},503);}
 }

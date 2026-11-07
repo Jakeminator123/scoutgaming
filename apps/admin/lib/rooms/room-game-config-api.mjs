@@ -116,7 +116,7 @@ export function createRoomGameConfigApi({repository,scope,resolveMaterial=null,n
       draft:saved.draft?{revision:saved.draft.revision,gameConfig:saved.draft.gameConfig}:null,published,
       publication:{ready:available.ready,...(available.reason?{reason:available.reason}:{}),...(available.materialReason?{materialReason:available.materialReason}:{})}};
   }
-  handlers.set('GET /studio/api/admin/room-game-config',async context=>{
+  handlers.set('GET /admin-app/api/admin/room-game-config',async context=>{
     trusted(context);const url=new URL(context.request.url);
     if(!isRoomGameConfigReadQuery('GET',url))fail('studio_invalid_data',400);
     return repository.transaction(()=>repository.withTransactionClient(async client=>receipt(client,await snapshot(client,url.searchParams.get('operatorId'),url.searchParams.get('roomId')))));
@@ -149,7 +149,7 @@ export function createRoomGameConfigApi({repository,scope,resolveMaterial=null,n
     const document=await repository.saveDocument('administration',{value:{...saved.administration,roomGameConfigs:drafts},expectedRevision:saved.document.revision,actor:actor.user});
     return receipt(client,{...saved,pack,document,drafts,draft:null},{ready:true});
   }
-  handlers.set('POST /studio/api/admin/room-game-config',async context=>{
+  handlers.set('POST /admin-app/api/admin/room-game-config',async context=>{
     trusted(context);const body=intent(context.body);
     return repository.transaction(()=>repository.withTransactionClient(client=>write(client,body,{user:context.actor.user,audit:operatorAuditContext(context.actor)})));
   });

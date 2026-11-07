@@ -6,7 +6,7 @@ import {lifecycleMessage} from './studio-lifecycle.mjs';
 // `delete` kräver samma token. Här finns bara förfrågningarna och texterna; inget ägarskap eller beroende räknas
 // ut i klienten, och en tom lista här är aldrig ett tillstånd att radera.
 
-const API='/studio/api/';
+const API='/admin-app/api/';
 const hash=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
 const text=value=>typeof value==='string'&&value.trim().length>0;
 const list=value=>Array.isArray(value)?value:[];

@@ -167,8 +167,8 @@ test('outcome-log rows never crowd 100 money rows out of Admin journal or sums; 
 
   const data = createStudioAdminData({ db: store.db, boDb: store.boDb, scope,
     repository: { readDocument: async () => ({ revision: 'r1', value: { tiers: {}, rooms: [] } }), saveDocument: async () => assert.fail('no document write') } });
-  const read = (action, query = '') => data.handlers.get(`GET /studio/api/admin/${action}`)({ scope, actor: { user: 'operator', role: 'superadmin' },
-    endpoint: { action }, request: new Request(`https://studio.example.invalid/studio/api/admin/${action}${query}`) });
+  const read = (action, query = '') => data.handlers.get(`GET /admin-app/api/admin/${action}`)({ scope, actor: { user: 'operator', role: 'superadmin' },
+    endpoint: { action }, request: new Request(`https://studio.example.invalid/admin-app/api/admin/${action}${query}`) });
   const journal = await read('transactions');
   assert.equal(journal.tx.length, JOURNAL_LIMIT);
   assert.ok(journal.tx.every(row => row.meta === 'server blackjack' && Number(row.amount) === -5), 'the latest 100 money rows, none crowded out');

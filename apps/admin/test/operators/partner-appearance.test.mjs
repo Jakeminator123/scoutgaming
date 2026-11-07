@@ -60,7 +60,7 @@ function stateful(initial,fetcher,options={}) {
     useRef:value=>{const index=cursor++;if(!(index in slots))slots[index]={current:value};return slots[index];},
     useEffect:(callback,deps)=>{const index=cursor++,previous=slots[index];if(!previous||deps.some((value,i)=>value!==previous.deps[i])){previous?.cleanup?.();slots[index]={effect:true,deps,cleanup:callback()};}}};
   const Component=load(hooks,fetcher);
-  const render=()=>{cursor=0;return Component({initial,apiBase:'/studio/api/partner',operatorSlug:'north',...options});};
+  const render=()=>{cursor=0;return Component({initial,apiBase:'/admin-app/api/partner',operatorSlug:'north',...options});};
   return {render,unmount:()=>slots.filter(slot=>slot?.effect).forEach(slot=>slot.cleanup?.())};
 }
 function html(initial,options={}) {return renderToStaticMarkup(React.createElement(Panel,{initial,apiBase:'/api/partner',operatorSlug:'north',...options}));}
@@ -129,7 +129,7 @@ test('save creates a draft with full supported state, preserves hidden choices a
   choice(render(),'Bakgrund').props.onChange('bg-two');
   await byAction(render(),'save-draft').props.onClick();
   assert.deepEqual(calls[0].body,{action:'save-draft',expectedDraftRevision:0,expectedPackageRevision:7,branding:{background:'bg-two',dealer:'vera',color:'#112233',roomOverrides:{'north-vip':{table:'table-two'}}}});
-  assert.equal(calls[0].request.credentials,'same-origin');assert.equal(calls[0].url,'/studio/api/partner/branding?operator=north');
+  assert.equal(calls[0].request.credentials,'same-origin');assert.equal(calls[0].url,'/admin-app/api/partner/branding?operator=north');
   assert.equal(published.length,0);assert.equal(byAction(render(),'save-draft').props.disabled,true);assert.equal(byAction(render(),'review').props.disabled,false);
 });
 test('publish requires successful exact review and invalidates it immediately after editing',async()=>{
@@ -209,7 +209,7 @@ test('discarding a saved or stale company draft keeps live branding and uses the
     const cleared={...initial,draft:null,draftRevision:3};
     const {render}=stateful(initial,async(url,request)=>{const body=JSON.parse(request.body);calls.push({url,body});return response(body.action==='discard-draft'?cleared:{...cleared,draftRevision:4,draft:{revision:4,basePackageRevision:initial.packageRevision,branding:body.branding}});},{onSaved:value=>saved.push(value)});
     await byAction(render(),'discard-draft').props.onClick();
-    assert.deepEqual(calls[0],{url:'/studio/api/partner/branding?operator=north',body:{action:'discard-draft',expectedDraftRevision:2,expectedPackageRevision:initial.packageRevision}});
+    assert.deepEqual(calls[0],{url:'/admin-app/api/partner/branding?operator=north',body:{action:'discard-draft',expectedDraftRevision:2,expectedPackageRevision:initial.packageRevision}});
     assert.equal(choice(render(),'Bakgrund').props.value,'');assert.equal(saved.length,1);assert.equal(saved[0].packageRevision,initial.packageRevision);
     assert.equal(byAction(render(),'discard-draft'),undefined);assert.equal(byAction(render(),'review').props.disabled,true);
     choice(render(),'Bakgrund').props.onChange('bg-two');await byAction(render(),'save-draft').props.onClick();
@@ -422,7 +422,7 @@ test('Admin room publication review stays hidden until a room draft is saved and
     {action:'review',expectedDraftRevision:1,expectedPackageRevision:7},
     {action:'publish',expectedDraftRevision:1,expectedPackageRevision:7,reviewToken:'a-valid-review-token'},
   ]);
-  for(const call of calls){assert.equal(call.url,'/studio/api/partner/branding?operator=north');assert.equal(call.credentials,'same-origin');assert.equal(call.method,'POST');}
+  for(const call of calls){assert.equal(call.url,'/admin-app/api/partner/branding?operator=north');assert.equal(call.credentials,'same-origin');assert.equal(call.method,'POST');}
   assert.equal(published.length,1);assert.equal(published[0].packageRevision,8);
   assert.match(textOf(walk(h.render(),node=>node.type===RadixDialog.Title)),/\b8\b/,'the receipt names the new live version');
   assert.equal(byAction(h.render(),'publish'),undefined,'the receipt replaces the publish step');

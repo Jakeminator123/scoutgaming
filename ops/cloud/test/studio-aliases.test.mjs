@@ -15,7 +15,8 @@ const close = server => new Promise(resolve => server.close(resolve));
 
 test('Studio paths never become an API mount on the public host', () => {
   const incoming = url => ({ url, method: 'GET', headers: { host: new URL(origin).host } });
-  for (const url of ['/studio', '/studio/', '/studio/administration', '/studio/api/project', '/studio/_next/static/chunk.js', '/api/auth/lab/check']) {
+  for (const url of ['/studio', '/studio/', '/studio/administration', '/studio/api/project', '/studio/_next/static/chunk.js',
+    '/admin-app', '/admin-app/', '/admin-app/admin', '/admin-app/api/project', '/admin-app/_next/static/chunk.js', '/api/auth/lab/check']) {
     assert.equal(upstreamForRequest(incoming(url), config), null, url);
   }
   for (const url of ['/', '/api/table', '/api/auth/lab/start?next=%2Fstudio']) assert.equal(upstreamForRequest(incoming(url), config), 4173, url);
@@ -36,7 +37,7 @@ test('every /studio request is misdirected before any session check; only the La
     req.on('error', reject); req.end();
   });
   try {
-    for (const url of ['/studio', '/studio/api/project', '/studio/_next/static/chunk.js', '/lab', '/api/auth/lab/start?next=%2Fstudio']) {
+    for (const url of ['/studio', '/studio/api/project', '/studio/_next/static/chunk.js', '/admin-app', '/admin-app/api/project', '/admin-app/_next/static/chunk.js', '/lab', '/api/auth/lab/start?next=%2Fstudio']) {
       assert.equal((await read(url)).status, 421, url);
     }
     assert.deepEqual(await read('/lab?dealer=amira', {}), { status: 307, location: `${origin}/admin?dealer=amira` });

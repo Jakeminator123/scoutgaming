@@ -25,7 +25,7 @@ function fixture(options = {}) {
   } };
   const data = createStudioAdminData({ db, boDb: db, repository, scope, now: () => '2026-10-03T00:00:00.000Z', ...options });
   const context = body => ({ body, actor: { user: 'operator', role: 'superadmin' }, scope });
-  const call = (method, action, body) => data.handlers.get(`${method} /studio/api/admin/${action}`)(context(body));
+  const call = (method, action, body) => data.handlers.get(`${method} /admin-app/api/admin/${action}`)(context(body));
   return { state, data, call, context };
 }
 test('configuration reads are saved revision only; missing data never seeds', async () => {
@@ -49,7 +49,7 @@ test('modern administration readouts never synthesize legacy sections', async ()
 
 test('active lane requires admin and a current revision; it preserves the other administration data',async () => {
   const f=fixture(),body={lane:'mobile-phone',expectedRevision:'studio-original'};
-  const handler=f.data.handlers.get('POST /studio/api/admin/game-lane');
+  const handler=f.data.handlers.get('POST /admin-app/api/admin/game-lane');
   await assert.rejects(handler({...f.context(body),actor:{user:'player',role:'player'}}),error=>error.statusCode===403);
   await assert.rejects(f.call('POST','game-lane',{...body,lane:'unknown'}));
   assert.equal(f.state.writes.length,0);
@@ -76,7 +76,7 @@ test('lane creation and removal enforce role, CAS, replacement and preserve shar
   const f = fixture(), definition = { ...SAVED_GAME_LANES[0], id: 'mobile-two', label: 'Second mobile' };
   const body = { definition, expectedRevision: 'studio-original' };
   for (const action of ['game-lanes/create', 'game-lanes/remove']) {
-    await assert.rejects(f.data.handlers.get(`POST /studio/api/admin/${action}`)({ ...f.context(body), actor: { user: 'viewer', role: 'reader' } }), e => e.statusCode === 403);
+    await assert.rejects(f.data.handlers.get(`POST /admin-app/api/admin/${action}`)({ ...f.context(body), actor: { user: 'viewer', role: 'reader' } }), e => e.statusCode === 403);
   }
   await assert.rejects(f.call('POST', 'game-lanes/create', { ...body, expectedRevision: 'stale' }), e => e.statusCode === 409);
   await f.call('POST', 'game-lanes/create', body);
@@ -98,7 +98,7 @@ test('lane creation and removal enforce role, CAS, replacement and preserve shar
 // A:room set a room's state in the document without the activation check; room-state replaced it (plan L3).
 test('the retired pit boss, tournament and room writes have no handler and nothing is written', async () => {
   const f = fixture();
-  for (const action of ['pitboss', 'tournament', 'room']) assert.equal(f.data.handlers.has(`POST /studio/api/admin/${action}`), false, action);
+  for (const action of ['pitboss', 'tournament', 'room']) assert.equal(f.data.handlers.has(`POST /admin-app/api/admin/${action}`), false, action);
   assert.equal(f.state.writes.length, 0);
 });
 test('partner metadata does not select credentials and incomplete runtime actions are absent', async () => {
@@ -129,15 +129,15 @@ test('partner metadata does not select credentials and incomplete runtime action
   }
   const f = fixture();
   for (const action of ['players/password','players/status','apikeys/revoke','apikeys/credit','speech-qa','voiceline-review','tier']) {
-    assert.equal(f.data.handlers.has(`POST /studio/api/admin/${action}`), false);
+    assert.equal(f.data.handlers.has(`POST /admin-app/api/admin/${action}`), false);
   }
-  assert.equal(f.data.handlers.has('GET /studio/api/admin/voicelines'), false, 'the retired speech review has no reader');
+  assert.equal(f.data.handlers.has('GET /admin-app/api/admin/voicelines'), false, 'the retired speech review has no reader');
 });
 test('self change, invalid role and wrong server scope are denied before mutation', async () => {
   const f = fixture();
   await assert.rejects(f.call('POST','users/remove',{ username: 'Operator' }));
   await assert.rejects(f.call('POST','users/role',{ username: 'someone', role: 'player' }));
-  await assert.rejects(f.data.handlers.get('GET /studio/api/admin/users')({ ...f.context(), scope: { ...scope, workspaceId: 'other' } }));
+  await assert.rejects(f.data.handlers.get('GET /admin-app/api/admin/users')({ ...f.context(), scope: { ...scope, workspaceId: 'other' } }));
   assert.equal(f.state.writes.length, 0);
   await f.call('POST','users/role',{ username: 'someone', role: 'admin' });
   assert.ok(f.state.writes.some(write => write.sql.startsWith('DELETE FROM lab_sessions')));
@@ -155,7 +155,7 @@ test('Nora catalogue registration requires her saved dealer identity and staff r
  const f=fixture(),body={definition:{...SAVED_GAME_LANES[0],id:'nora-room',label:'Nora',dealer:'nora',mediaCollection:'nora-presentation'},expectedRevision:'studio-original'};
  f.state.project=createSeedProject();await assert.rejects(f.call('POST','game-lanes/create',body));assert.equal(f.state.writes.length,0);
  f.state.project=addDealer(createSeedProject(),'nora','Nora');
- await assert.rejects(f.data.handlers.get('POST /studio/api/admin/game-lanes/create')({...f.context(body),actor:{user:'viewer',role:'reader'}}),e=>e.statusCode===403);
+ await assert.rejects(f.data.handlers.get('POST /admin-app/api/admin/game-lanes/create')({...f.context(body),actor:{user:'viewer',role:'reader'}}),e=>e.statusCode===403);
  await f.call('POST','game-lanes/create',body);assert.equal(f.state.document.value.gameLanes.at(-1).dealer,'nora');
 });
 
@@ -181,7 +181,7 @@ test('config exposes only validated saved dealer IDs and labels after authorizat
   assert.doesNotMatch(JSON.stringify(result.savedDealers),/private metadata|privateNotes|lines|voice/);
   assert.deepEqual(f.state.writes,[]);
   const before=f.state.projectReads;
-  await assert.rejects(f.data.handlers.get('GET /studio/api/admin/config')({...f.context(),actor:{user:'player',role:'player'}}),e=>e.statusCode===403);
+  await assert.rejects(f.data.handlers.get('GET /admin-app/api/admin/config')({...f.context(),actor:{user:'player',role:'player'}}),e=>e.statusCode===403);
   assert.equal(f.state.projectReads,before);
 });
 
@@ -219,14 +219,14 @@ test('tier and new lane assignments reject removed identities and accept a saved
 
 test('the economy journal reads money rows only; filter=utfallslogg alone reads the outcome log', async () => {
   const { isTransactionsReadQuery, isPresentationRoomReadQuery } = await import('../../lib/studio-admin-contract.mjs');
-  const url = query => new URL(`https://x.invalid/studio/api/admin/transactions${query}`);
+  const url = query => new URL(`https://x.invalid/admin-app/api/admin/transactions${query}`);
   assert.equal(isTransactionsReadQuery('GET', url('?filter=utfallslogg')), true);
   assert.equal(isPresentationRoomReadQuery('GET', url('?filter=utfallslogg')), true, 'every request gate admits it');
   for (const query of ['?filter=allt', '?filter=utfallslogg&filter=utfallslogg', '?filter=utfallslogg&x=1', '?logg=utfall', '']) {
     assert.equal(isTransactionsReadQuery('GET', url(query)), false, query);
   }
   assert.equal(isTransactionsReadQuery('POST', url('?filter=utfallslogg')), false);
-  const f = fixture(), read = query => f.data.handlers.get('GET /studio/api/admin/transactions')({ ...f.context(), request: new Request(url(query)) });
+  const f = fixture(), read = query => f.data.handlers.get('GET /admin-app/api/admin/transactions')({ ...f.context(), request: new Request(url(query)) });
   await read(''); await read('?filter=utfallslogg');
   const sql = f.state.reads.filter(text => text.includes('FROM transactions'));
   assert.match(sql[0], /WHERE type NOT IN \('blackjack_round','blackjack_shoe'\) ORDER BY id DESC LIMIT 100$/);

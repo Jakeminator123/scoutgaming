@@ -27,7 +27,7 @@ import {PortalShell} from './components/portal/portal-shell';
 import {ScenePlaceTool} from './components/admin/scene-place-tool';
 createRoot(document.getElementById('root')).render(<PortalShell surface="admin" name="Scoutgaming" sub="Admin" navLabel="Admin" nav={[{id:'scenes',href:'/admin/scenes',label:'Scener',current:true}]}><ScenePlaceTool sceneId="scene-a" name="Scene A" standard/></PortalShell>);`,
   resolveDir: studio, loader: 'tsx' }, bundle: true, write: false, outfile: resolve(studio, 'fixture.js'), platform: 'browser', format: 'iife', jsx: 'automatic', logLevel: 'silent',
-  define: { 'process.env.NODE_ENV': '"production"', 'process.env.NEXT_PUBLIC_LAB_BASE_PATH': '"/studio"', 'process.env.NEXT_PUBLIC_ADMIN_WORKSPACE': '"0"' },
+  define: { 'process.env.NODE_ENV': '"production"', 'process.env.NEXT_PUBLIC_LAB_BASE_PATH': '"/admin-app"', 'process.env.NEXT_PUBLIC_ADMIN_WORKSPACE': '"0"' },
   alias: { react: resolve(studio, 'node_modules/react'), 'react-dom': resolve(studio, 'node_modules/react-dom') },
   plugins: [{ name: 'fixture-boundaries', setup(builder) {
     builder.onResolve({ filter: /^\/composition-runtime\// }, args => ({ path: args.path, external: true }));
@@ -58,8 +58,8 @@ test('Bordets plats visar gamla Admins placeringsverktyg i skalet, utan fel och 
       if (url.pathname === '/fixture.js') return route.fulfill({ contentType: 'text/javascript', body: script });
       if (url.pathname === '/fixture.css') return route.fulfill({ contentType: 'text/css', body: styles });
       if (url.pathname === '/admin/_data/catalog') return route.fulfill({ json: catalog });
-      if (url.pathname === '/studio/api/project') return route.fulfill({ json: { project } });
-      if (url.pathname === '/studio/api/videos') return route.fulfill({ json: { videos: [], uploadMode: 'isolated' } });
+      if (url.pathname === '/admin-app/api/project') return route.fulfill({ json: { project } });
+      if (url.pathname === '/admin-app/api/videos') return route.fulfill({ json: { videos: [], uploadMode: 'isolated' } });
       return route.fulfill({ status: 503, json: { error: 'isolated_fixture' } });
     });
     const page = await context.newPage();

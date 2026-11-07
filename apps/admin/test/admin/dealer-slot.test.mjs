@@ -10,14 +10,14 @@ import { dealerVoiceDraft } from '../../../../packages/presentation/contracts/de
 // Facket till höger på dealerns sida Klipp (dealer-slot.mjs) och rösten på Röst och persona (dealer-voice.mjs):
 // tagningarnas ordning, standarden, talets bedömning, uppladdningen och röstformulärets ord. Allt mot fejkade
 // anrop; inget nätverk.
-process.env.NEXT_PUBLIC_LAB_BASE_PATH = '/studio';
+process.env.NEXT_PUBLIC_LAB_BASE_PATH = '/admin-app';
 const DEALER = 'nora', VILA = '70000000-0000-4000-8000-000000000001';
 const project = () => addDealer(createSeedProject(), DEALER, 'Nora');
 const slotOf = (value, inventory, eventId, situation) => clipSlots(value, inventory, DEALER, 'blackjack').find(slot => slot.eventId === eventId && (situation === undefined || slot.situation === situation));
-const speechTake = (id, take, language, extra = {}) => ({ id, label: `goodluck_${take}`, dealer: DEALER, available: true, integrity: 'verified', previewUrl: `/studio/api/videos/${id}`, contentType: 'video/mp4', sha256: id.padEnd(64, '0').slice(0, 64),
+const speechTake = (id, take, language, extra = {}) => ({ id, label: `goodluck_${take}`, dealer: DEALER, available: true, integrity: 'verified', previewUrl: `/admin-app/api/videos/${id}`, contentType: 'video/mp4', sha256: id.padEnd(64, '0').slice(0, 64),
   classification: { dealerId: DEALER, kind: 'speech', eventId: 'speak.goodluck', situation: 'goodluck', role: 'alternative', label: `goodluck_${take}`, playback: 'once',
     notes: `Språk i källan: ${language}. Tagning ${take} enligt källan.`, ...extra } });
-const dealTake = (id, label) => ({ id, label, available: true, integrity: 'verified', previewUrl: `/studio/api/videos/${id}`, contentType: 'video/mp4',
+const dealTake = (id, label) => ({ id, label, available: true, integrity: 'verified', previewUrl: `/admin-app/api/videos/${id}`, contentType: 'video/mp4',
   classification: { label, dealerId: DEALER, eventId: 'deal.player.left', kind: 'action', role: 'standard', situation: 'box0', playback: 'once', notes: '', compositing: { mode: 'opaque' } } });
 const receipt = status => {
   const identity = { dealerId: DEALER, lineId: 'goodluck', takeId: 'goodluck_4', language: 'sv', exactText: 'Lycka till.', videoSha256: 'a'.repeat(64), audioSha256: 'b'.repeat(64), indexSha256: 'c'.repeat(64),
@@ -59,7 +59,7 @@ test('Sätt som standard saves the project at once through the clip binding; idl
   const idleSlot = slotOf(project(), { videos: [] }, 'idle.ready'), read = [];
   const idle = { videos: [{ ...dealTake(VILA, 'nora_vila'), classification: { ...dealTake(VILA, 'nora_vila').classification, eventId: 'idle.ready', kind: 'idle', situation: idleSlot.situation } }] };
   await saveSlotStandard({ client, project: project(), inventory: idle, dealerId: DEALER, slot: idleSlot, videoId: VILA, readDuration: async url => { read.push(url); return 4000; } });
-  assert.deepEqual(read, [`/studio/api/videos/${VILA}`]);
+  assert.deepEqual(read, [`/admin-app/api/videos/${VILA}`]);
   assert.equal(saveErrorText(Object.assign(Error('x'), { statusCode: 409 })), 'Någon annan sparade samtidigt. Läs in igen och försök på nytt.');
   assert.doesNotMatch(saveErrorText(Error('Servern svarade inte. Ditt utkast finns kvar; försök igen.')), /utkast/);
 });
@@ -74,7 +74,7 @@ test('Godkänn tal, Underkänn and Ta bort bedömning post the exact identity of
   const calls = [], answers = [{ status: 200, body: { inventory: { videos: [] } } }, { status: 409, body: { code: 'studio_conflict' } }, { status: 403, body: {} }];
   const fetchImpl = async (url, init) => { calls.push({ url, body: JSON.parse(init.body) }); const answer = answers.shift(); return new Response(JSON.stringify(answer.body), { status: answer.status }); };
   assert.deepEqual(await reviewSpeechTake({ speech: take.speech, dealerId: DEALER, verdict: 'approved', fetchImpl }), { videos: [] });
-  assert.equal(calls[0].url, '/studio/api/videos/speech-review');
+  assert.equal(calls[0].url, '/admin-app/api/videos/speech-review');
   assert.deepEqual([calls[0].body.id, calls[0].body.dealerId, calls[0].body.lineId, calls[0].body.language, calls[0].body.verdict], ['t4', DEALER, 'goodluck', 'sv', 'approved']);
   await assert.rejects(reviewSpeechTake({ speech: take.speech, dealerId: DEALER, verdict: 'rejected', fetchImpl }), /Filen har ändrats/);
   await assert.rejects(reviewSpeechTake({ speech: take.speech, dealerId: DEALER, verdict: null, fetchImpl }), /Logga in igen/);
@@ -103,7 +103,7 @@ test('Ladda upp klipp uses the intake path for the slot, with green background p
   assert.equal(result.videoId, 'ny');
   assert.deepEqual(result.inventory.videos.map(row => row.id), ['ny']);
   assert.equal(result.fit, '');
-  assert.deepEqual(reads, ['/studio/api/dealers/import-proposal', '/studio/api/videos', '/studio/api/videos']);
+  assert.deepEqual(reads, ['/admin-app/api/dealers/import-proposal', '/admin-app/api/videos', '/admin-app/api/videos']);
   assert.equal(uploads.length, 1);
   assert.equal(uploads[0].contentType, 'video/mp4');
   assert.deepEqual([uploads[0].classification.dealerId, uploads[0].classification.eventId, uploads[0].classification.situation], [DEALER, 'deal.player.left', 'box0']);
@@ -147,7 +147,7 @@ test('ElevenLabs voices go to the voices route with the revision; a conflict rea
   const fetchImpl = async (url, init) => { calls.push({ url, body: JSON.parse(init.body) }); const answer = answers.shift(); return new Response(JSON.stringify(answer.body), { status: answer.status }); };
   const saved = await saveVoice({ project: value, inventory: { videos: [] }, dealerId: DEALER, voice, refresh: async () => ({ revision: 'r2' }), client: { save: () => assert.fail('no project save') }, fetchImpl });
   assert.equal(saved.revision, 'r3');
-  assert.deepEqual(calls.map(call => [call.url, call.body.expectedRevision]), [['/studio/api/dealers/voice', 'r1'], ['/studio/api/dealers/voice', 'r2']]);
+  assert.deepEqual(calls.map(call => [call.url, call.body.expectedRevision]), [['/admin-app/api/dealers/voice', 'r1'], ['/admin-app/api/dealers/voice', 'r2']]);
   assert.deepEqual(calls[0].body, { dealerId: DEALER, expectedRevision: 'r1', voice });
   const refused = async () => new Response(JSON.stringify({ code: 'studio_dealer_voice_invalid' }), { status: 422 });
   await assert.rejects(saveVoice({ project: value, inventory: { videos: [] }, dealerId: DEALER, voice, client: {}, fetchImpl: refused }), error => error.code === 'studio_dealer_voice_invalid');

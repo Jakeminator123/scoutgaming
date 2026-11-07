@@ -13,7 +13,7 @@ export function applyStudioSpeechProfile(project,inventory,dealerId,input) {
 }
 export function studioSpeechMediaUrl(value) {
   // Protected application routes only; never provider URLs or credentials.
-  if(typeof value!=='string'||!/^\/(?:studio\/)?api\/(?:videos\/[A-Za-z0-9._:-]+|replies\/[a-f0-9-]+\/(?:audio|video)(?:\?dealer=[a-z][a-z0-9-]*)?)$/.test(value))return null;
+  if(typeof value!=='string'||!/^\/(?:admin-app\/)?api\/(?:videos\/[A-Za-z0-9._:-]+|replies\/[a-f0-9-]+\/(?:audio|video)(?:\?dealer=[a-z][a-z0-9-]*)?)$/.test(value))return null;
   return value;
 }
 
@@ -97,7 +97,7 @@ export function studioRecordedSpeechStatus(row,formatTime=speechTime){
 export function studioGeneratedSpeechAvailable(project,dealerId){
   return project.dealers.find(row=>row.id===dealerId)?.speechProfile?.state==='enabled';
 }
-// Body for POST /studio/api/videos/speech-review. The client names only the
+// Body for POST /admin-app/api/videos/speech-review. The client names only the
 // exact take identity it played; the server rechecks it and stamps who and when.
 export function studioRecordedSpeechReviewRequest(row,dealerId,verdict) {
   if(!row?.speech||!['approved','rejected',null].includes(verdict)||typeof row.sha256!=='string'||!/^[a-f0-9]{64}$/.test(row.sha256))throw Error('studio_speech_review_invalid');

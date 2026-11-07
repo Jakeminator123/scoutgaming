@@ -61,13 +61,13 @@ const secretMessage='connect failed '+['postgres:/','fixture-user:fixture-pass@d
 
 test('opaque 503 logs one structured server line and exposes only a fixed storage code',async()=>{
   const storage=new StudioStorageError('studio_storage_unavailable',503);storage.detail='private-db-detail';
-  const typed=await capturedErrors(async()=>{const response=nativeStudioErrorResponse(storage,{method:'POST',route:'/studio/api/admin/operator-package'});return {status:response.status,body:await response.json(),cache:response.headers.get('cache-control')};});
+  const typed=await capturedErrors(async()=>{const response=nativeStudioErrorResponse(storage,{method:'POST',route:'/admin-app/api/admin/operator-package'});return {status:response.status,body:await response.json(),cache:response.headers.get('cache-control')};});
   assert.deepEqual(typed.result,{status:503,body:{error:'studio_native_unavailable',code:'studio_storage_unavailable'},cache:'private, no-store'});
   assert.equal(typed.lines.length,1);assert.equal(typed.lines[0].length,1);
   const line=JSON.parse(typed.lines[0][0]);
   assert.deepEqual(Object.keys(line),['studioNativeError','code','name','message','route','method','stack','cause']);
   assert.equal(line.studioNativeError,true);assert.equal(line.code,'studio_storage_unavailable');assert.equal(line.name,'StudioStorageError');
-  assert.equal(line.route,'/studio/api/admin/operator-package');assert.equal(line.method,'POST');assert.equal(line.cause,null);
+  assert.equal(line.route,'/admin-app/api/admin/operator-package');assert.equal(line.method,'POST');assert.equal(line.cause,null);
   assert.ok(Array.isArray(line.stack)&&line.stack.length>0&&line.stack.length<=8&&line.stack.every(frame=>frame.startsWith('at ')));
   assert.equal(typed.lines[0][0].includes('private-db-detail'),false);
 
@@ -98,10 +98,10 @@ test('mapped, readiness and deliberate feature-off responses stay byte-identical
 test('request handler logs the failing method, pathname and redacted cause',async()=>{
   const handlers=createNativeStudioRequestHandlers({configuration:()=>nativeStudioAdminConfiguration(env),
     runtime:async()=>{throw Object.assign(new Error('studio_native_unavailable',{cause:new Error(secretMessage)}),{statusCode:503});}});
-  const {result,lines}=await capturedErrors(async()=>{const response=await handlers.handleNativeAdmin(new Request(env.CROUPIER_PUBLIC_ORIGIN+'/studio/api/admin/operator-package'));return [response.status,await response.json()];});
+  const {result,lines}=await capturedErrors(async()=>{const response=await handlers.handleNativeAdmin(new Request(env.CROUPIER_PUBLIC_ORIGIN+'/admin-app/api/admin/operator-package'));return [response.status,await response.json()];});
   assert.deepEqual(result,[503,{error:'studio_native_unavailable'}]);assert.equal(lines.length,1);
   const line=JSON.parse(lines[0][0]);
-  assert.equal(line.route,'/studio/api/admin/operator-package');assert.equal(line.method,'GET');assert.equal(line.message,'studio_native_unavailable');
+  assert.equal(line.route,'/admin-app/api/admin/operator-package');assert.equal(line.method,'GET');assert.equal(line.message,'studio_native_unavailable');
   assert.match(line.cause.message,/^connect failed \[url\]/);assert.equal(lines[0][0].includes('fixture-token'),false);
 });
 
@@ -124,12 +124,12 @@ test('cold runtime serves a scoped team without reading a broken project or medi
     fetchImpl:()=>assert.fail('No media network request'),
   });
   assert.deepEqual(checks,['db','schema']);assert.equal(projectReads,0);
-  const response=await serveAdminWorkspaceData(new Request(env.CROUPIER_PUBLIC_ORIGIN+'/studio/api/admin/workspace/company-team?operator=north'),{
+  const response=await serveAdminWorkspaceData(new Request(env.CROUPIER_PUBLIC_ORIGIN+'/admin-app/api/admin/workspace/company-team?operator=north'),{
     authorize:native.authorize,runtime:async()=>({...native,videoRegistry:()=>assert.fail('No video read')}),
   });
   assert.equal(response.status,200);assert.equal((await response.json()).operator.id,'north');assert.equal(projectReads,0);
   const documents=createStudioDocumentApi(native);
-  const project=await documents.handle(new Request(env.CROUPIER_PUBLIC_ORIGIN+'/studio/api/project',{headers:{origin:env.CROUPIER_PUBLIC_ORIGIN,'sec-fetch-site':'same-origin'}}));
+  const project=await documents.handle(new Request(env.CROUPIER_PUBLIC_ORIGIN+'/admin-app/api/project',{headers:{origin:env.CROUPIER_PUBLIC_ORIGIN,'sec-fetch-site':'same-origin'}}));
   assert.equal(project.status,503);assert.equal((await project.json()).code,'studio_corrupt_document');assert.equal(projectReads,1);
 });
 
@@ -208,8 +208,8 @@ test('explicit unified UI trusts only its public origin without a secondary alia
   assert.equal(config.unifiedUi, true);
   assert.deepEqual(config.allowedOrigins, [env.CROUPIER_PUBLIC_ORIGIN]);
   assert.deepEqual(config.publicHosts, [new URL(env.CROUPIER_PUBLIC_ORIGIN).host]);
-  assert.doesNotThrow(() => assertNativeStudioRequest(new Request(env.CROUPIER_PUBLIC_ORIGIN + '/studio/api/auth/session'), config));
-  assert.throws(() => assertNativeStudioRequest(new Request('https://studio.example.invalid/studio/api/auth/session'), config), error => error.statusCode === 403);
+  assert.doesNotThrow(() => assertNativeStudioRequest(new Request(env.CROUPIER_PUBLIC_ORIGIN + '/admin-app/api/auth/session'), config));
+  assert.throws(() => assertNativeStudioRequest(new Request('https://studio.example.invalid/admin-app/api/auth/session'), config), error => error.statusCode === 403);
 });
 test('unified UI retains exact HTTPS, scope, Neon and policy requirements', () => {
   for (const change of [
@@ -224,9 +224,9 @@ test('unified UI retains exact HTTPS, scope, Neon and policy requirements', () =
 });
 test('exact trusted request host/origin before DB initialization', () => {
   const config = nativeStudioAdminConfiguration(env);
-  assert.doesNotThrow(() => assertNativeStudioRequest(new Request(`${env.CROUPIER_PUBLIC_ORIGIN}/studio/api/auth/session`), config));
+  assert.doesNotThrow(() => assertNativeStudioRequest(new Request(`${env.CROUPIER_PUBLIC_ORIGIN}/admin-app/api/auth/session`), config));
   for (const headers of [{ origin: 'https://evil.invalid' }, { host: 'evil.invalid' }, { 'x-forwarded-host': 'evil.invalid' }, { 'sec-fetch-site': 'cross-site' }, { 'next-action': 'anything' }]) {
-    assert.throws(() => assertNativeStudioRequest(new Request(`${env.CROUPIER_PUBLIC_ORIGIN}/studio/api/auth/session`, { headers }), config), error => error.statusCode === 403);
+    assert.throws(() => assertNativeStudioRequest(new Request(`${env.CROUPIER_PUBLIC_ORIGIN}/admin-app/api/auth/session`, { headers }), config), error => error.statusCode === 403);
   }
 });
 test('factory asserts installed schema; DB failure closes pool and never constructs a disk fallback', async () => {
@@ -240,7 +240,7 @@ test('factory asserts installed schema; DB failure closes pool and never constru
   assert.equal(closed, 1); assert.equal(constructed, 0);
 });
 test('an unconfigured active route does not instantiate DB or acknowledge a mutation', async () => {
-  const response = await handleNativeAdmin(new Request(`${env.CROUPIER_PUBLIC_ORIGIN}/studio/api/admin/room`, { method: 'POST' }));
+  const response = await handleNativeAdmin(new Request(`${env.CROUPIER_PUBLIC_ORIGIN}/admin-app/api/admin/room`, { method: 'POST' }));
   assert.equal(response.status, 503);
   assert.equal(response.headers.get('cache-control'), 'private, no-store');
 });
@@ -254,8 +254,8 @@ test('bundled source paths load all reviewed migrations without asset URLs', asy
   await assert.rejects(loadStudioMigrations({ directory: '../relative' }));
 });
 
-const sessionRequest = (method = 'GET', headers = {}) => new Request(`${env.CROUPIER_PUBLIC_ORIGIN}/studio/api/auth/session`, {method, headers});
-const adminRequest = headers => new Request(`${env.CROUPIER_PUBLIC_ORIGIN}/studio/api/admin/room`, {headers});
+const sessionRequest = (method = 'GET', headers = {}) => new Request(`${env.CROUPIER_PUBLIC_ORIGIN}/admin-app/api/auth/session`, {method, headers});
+const adminRequest = headers => new Request(`${env.CROUPIER_PUBLIC_ORIGIN}/admin-app/api/admin/room`, {headers});
 function timing(response, phase) {
   const value = response.headers.get('server-timing');
   assert.match(value, new RegExp(`^studio_runtime;dur=([0-9]+\\.[0-9]{2}), ${phase};dur=([0-9]+\\.[0-9]{2})$`));
@@ -269,7 +269,7 @@ test('native admin times awaited runtime and API separately while preserving res
   const handlers = createNativeStudioRequestHandlers({configuration: () => nativeStudioAdminConfiguration(env), clock: () => time,
     runtime: async () => { runtimeCalls++; await Promise.resolve(); time += 37.125; return {
       api: {handle: async request => {
-        apiCalls++; assert.equal(new URL(request.url).pathname, '/studio/api/admin/room');
+        apiCalls++; assert.equal(new URL(request.url).pathname, '/admin-app/api/admin/room');
         await Promise.resolve(); time += 81.375;
         return Response.json({fixture: true}, {status: 201, headers: {'Cache-Control': 'private, no-store',
           'X-Content-Type-Options': 'nosniff', 'Set-Cookie': 'fixture=opaque; HttpOnly; Secure'}});

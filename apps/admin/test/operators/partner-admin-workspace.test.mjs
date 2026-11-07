@@ -28,7 +28,7 @@ function jwt(user, claims = {}) {
   const signature = createHmac('sha256', Buffer.from(signer, 'hex')).update(`${header}.${body}`).digest('base64url');
   return `bo_jwt=${header}.${body}.${signature}`;
 }
-function request(cookie, path = '/studio/api/partner/snapshot', { body, headers = {} } = {}) {
+function request(cookie, path = '/admin-app/api/partner/snapshot', { body, headers = {} } = {}) {
   return new Request(`${origin}${path}`, { method: body ? 'POST' : 'GET', headers: {
     host, cookie, ...(body ? { origin, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' } : {}), ...headers,
   }, ...(body ? { body: JSON.stringify(body) } : {}) });
@@ -81,14 +81,14 @@ async function fixture() {
   const config = { boDb, scope, now: () => now, pool,
     gameDb: { prepare: () => ({ all: async () => [], get: async () => undefined }) },
     allowedOrigins: [origin, 'https://studio.example.invalid'], publicHosts: [host, 'studio.example.invalid'],
-    apiBase: '/studio/api/admin', authBase: '/studio/api/auth',
+    apiBase: '/admin-app/api/admin', authBase: '/admin-app/api/auth',
     journal: createOperatorJournal({ log: (...entry) => logs.push(entry), now: () => now }),
   };
   return { users, sessions, pool, store, config, logs, admin: jwt(users[0]),
     lab: opaque(users[0], 'aa'.repeat(32), 'admin'), partner: opaque(users[1], 'bb'.repeat(32), 'partner'),
     unavailable() { unavailable = true; } };
 }
-const selected = (action = 'snapshot', slug = john.slug) => `/studio/api/partner/${action}?operator=${slug}`;
+const selected = (action = 'snapshot', slug = john.slug) => `/admin-app/api/partner/${action}?operator=${slug}`;
 const expectStatus = status => error => error.statusCode === status;
 
 test('N1 JWT and opaque admin sessions list actual scoped partners without creating partner membership', async () => {

@@ -12,7 +12,7 @@ test('a key without an explicit mailbox never enables the old sender or any prov
     { CROUPIER_STUDIO_MAIL_FROM: 'Label <studio@fixture.invalid>' }, { CROUPIER_STUDIO_MAIL_FROM: 'studio@127.0.0.1' },
     { CROUPIER_STUDIO_MAIL_FROM: 'studio@fixture.invalid\r\nBcc: foreign@fixture.invalid' },
     { RESEND_API_KEY: undefined }, { RESEND_API_KEY: ' padded-key ' }, { CROUPIER_PUBLIC_ORIGIN: 'http://fixture.invalid' },
-    { CROUPIER_PUBLIC_ORIGIN: `${origin}/studio` }]) {
+    { CROUPIER_PUBLIC_ORIGIN: `${origin}/admin-app` }]) {
     assert.equal(createNativeStudioMail({ env: { ...env, ...change }, fetchImpl: () => { ++calls; } }), undefined);
   }
   assert.equal(calls, 0);
@@ -58,7 +58,7 @@ test('mail uses stored account roles: legacy admin aliases get all three levels;
     if (role === 'superadmin') assert.match(sent.subject, /adminpersonal, nivå 1/);
     else {
       assert.match(sent.subject, /spelare, nivå 3/);
-      assert.doesNotMatch(sent.subject + sent.text + sent.html, /adminpersonal|nivå [12]|kundval|\/studio\/login/);
+      assert.doesNotMatch(sent.subject + sent.text + sent.html, /adminpersonal|nivå [12]|kundval|\/admin-app\/login/);
       assert.ok(sent.text.includes(origin + '/player-login'));
     }
   }

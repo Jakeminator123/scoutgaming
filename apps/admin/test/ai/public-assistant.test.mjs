@@ -5,9 +5,9 @@ import {installPublicAssistant} from '../../browser/public-assistant.mjs';
 import {publicAssistantEndpoint} from '../../lib/public-assistant.mjs';
 import {assistantRequestConfiguration} from '../../lib/studio-native-request.mjs';
 const origin='https://www.example.invalid';
-const config={allowedOrigins:[origin,'https://lab.example.invalid'],publicHosts:['www.example.invalid','lab.example.invalid'],apiBase:'/studio/api/admin',authBase:'/studio/api/auth'};
+const config={allowedOrigins:[origin,'https://lab.example.invalid'],publicHosts:['www.example.invalid','lab.example.invalid'],apiBase:'/admin-app/api/admin',authBase:'/admin-app/api/auth'};
 const input={message:'Var finns spelen?',history:[]};
-const req=(body=input,options={})=>new Request(origin+'/studio/api/public-assistant',{method:body?'POST':'GET',headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json',...options},...(body?{body:JSON.stringify(body)}:{})});
+const req=(body=input,options={})=>new Request(origin+'/admin-app/api/public-assistant',{method:body?'POST':'GET',headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json',...options},...(body?{body:JSON.stringify(body)}:{})});
 test('public chat is identical for anonymous, partner and player; cookies never reach model',async()=>{
  for(const cookie of ['', 'bo_jwt=partner','bo_jwt=player','lab_session=admin']){
   let seen;const handle=createPublicAssistant({config,configuration:{apiKey:'private'},limit:publicLimiter(),ask:async args=>{seen=args;return 'Öppna spellobbyn.';}});
@@ -50,14 +50,14 @@ test('public endpoint reconciles the configured Vercel same-origin rewrite',asyn
 test('unified assistant origins need only the public origin and trust no other origin',async()=>{
  const lab='https://lab.example.invalid';
  const unified=assistantRequestConfiguration({CROUPIER_PUBLIC_ORIGIN:origin});
- assert.deepEqual({...unified},{allowedOrigins:[origin],unifiedUi:true,publicHosts:['www.example.invalid'],apiBase:'/studio/api/admin',authBase:'/studio/api/auth'});
+ assert.deepEqual({...unified},{allowedOrigins:[origin],unifiedUi:true,publicHosts:['www.example.invalid'],apiBase:'/admin-app/api/admin',authBase:'/admin-app/api/auth'});
  for(const value of [undefined,'','http://www.example.invalid',origin+'/','https://www.example.invalid/x','https://user:pw@www.example.invalid','https://localhost','https://127.0.0.1'])
   assert.equal(assistantRequestConfiguration({CROUPIER_PUBLIC_ORIGIN:value}),null);
  const saved=process.env.CROUPIER_PUBLIC_ORIGIN;
  try{
   process.env.CROUPIER_PUBLIC_ORIGIN=origin;
   assert.equal((await publicAssistantEndpoint(req(null))).status,200);
-  assert.equal((await publicAssistantEndpoint(new Request(lab+'/studio/api/public-assistant',{headers:{origin:lab,'sec-fetch-site':'same-origin'}}))).status,403);
+  assert.equal((await publicAssistantEndpoint(new Request(lab+'/admin-app/api/public-assistant',{headers:{origin:lab,'sec-fetch-site':'same-origin'}}))).status,403);
   delete process.env.CROUPIER_PUBLIC_ORIGIN;assert.equal((await publicAssistantEndpoint(req(null))).status,503);
  }finally{if(saved===undefined)delete process.env.CROUPIER_PUBLIC_ORIGIN;else process.env.CROUPIER_PUBLIC_ORIGIN=saved;}
 });
@@ -73,7 +73,7 @@ test('a fast model reply waits for avatar connection; closing during startup sup
   let start,ready=false,speaks=0,disconnects=0,connected=false;
   const gate=new Promise(resolve=>{start=()=>{ready=true;resolve();};});
   const fetchMock=t.mock.method(globalThis,'fetch',async(_url,options)=>Response.json(options?.method==='POST'?{reply:'Öppna spellobbyn.',model:PUBLIC_MODEL}:{avatar:PUBLIC_AVATAR,model:PUBLIC_MODEL}));
-  const chat=installPublicAssistant({source:origin+'/studio/assistant-widget.js',authorize:async()=>true,
+  const chat=installPublicAssistant({source:origin+'/admin-app/assistant-widget.js',authorize:async()=>true,
    loadSdk:async()=>({ChatMode:{DirectPlayback:'scripted'},createAgentManager:async(_id,{callbacks})=>({agent:{idle_video:'https://agents-results.d-id.com/idle.mp4'},connect:async()=>{callbacks.onSrcObjectReady({});assert.equal(elements.get('video').muted,true,'warmup must be muted for autoplay');callbacks.onVideoStateChange('STOP');assert.equal(elements.get('video').src,'https://agents-results.d-id.com/idle.mp4','SDK 3 exposes idle_video directly on agent');connected=true;await gate;},disconnect:async()=>{disconnects++;},speak:async()=>{speaks++;assert.equal(ready,true,'speech must wait for the ready connection');callbacks.onVideoStateChange('START');assert.equal(elements.get('video').muted,false,'spoken reply must enable audio');}})})});
   try{
    await chat.open();for(let i=0;i<20&&!connected;i++)await new Promise(resolve=>setImmediate(resolve));assert.equal(connected,true);
@@ -116,7 +116,7 @@ for(const interrupt of ['minimize','hidden']) for(const lateReply of [false,true
   });
   return Response.json({reply:'Öppna spellobbyn.',model:PUBLIC_MODEL});
  });
- const chat=installPublicAssistant({source:origin+'/studio/assistant-widget.js',authorize:async()=>true,loadSdk:async()=>{throw Error('text only fixture');}});
+ const chat=installPublicAssistant({source:origin+'/admin-app/assistant-widget.js',authorize:async()=>true,loadSdk:async()=>{throw Error('text only fixture');}});
  const get=selector=>dom.elements.get(selector),submit=()=>get('form').emit('submit',{preventDefault(){}});
  try{
   await chat.open();await settleAssistant();get('.toggle').emit('click');
@@ -143,7 +143,7 @@ for(const interrupt of ['minimize','hidden']) for(const lateReply of [false,true
 test('closing while authorization is pending never starts a public assistant POST',async t=>{
  const dom=assistantDom();let allow,calls=0,posts=0;
  const fetchMock=t.mock.method(globalThis,'fetch',async(_url,options)=>{if(options?.method==='POST')posts++;return Response.json({avatar:PUBLIC_AVATAR,model:PUBLIC_MODEL,reply:'Svar'});});
- const chat=installPublicAssistant({source:origin+'/studio/assistant-widget.js',authorize:()=>++calls===2?new Promise(resolve=>{allow=resolve;}):true,loadSdk:async()=>{throw Error('text only fixture');}});
+ const chat=installPublicAssistant({source:origin+'/admin-app/assistant-widget.js',authorize:()=>++calls===2?new Promise(resolve=>{allow=resolve;}):true,loadSdk:async()=>{throw Error('text only fixture');}});
  try{
   await chat.open();await settleAssistant();dom.elements.get('.toggle').emit('click');
   dom.elements.get('textarea').value='Behåll frågan';

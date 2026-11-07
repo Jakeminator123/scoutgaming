@@ -10,8 +10,8 @@ import { snabbImageType } from '../../lib/snabb-api.mjs';
 import { StudioStorageError } from '../../../../packages/studio-registry/server/document-contract.mjs';
 
 const origin = 'https://studio.example.invalid', scope = { environment: 'jobs-test', workspaceId: 'isolated' };
-const config = { scope, apiBase: '/studio/api/admin', authBase: '/studio/api/auth', allowedOrigins: ['https://public.example.invalid', origin], publicHosts: ['public.example.invalid', 'studio.example.invalid'] };
-const base = `${origin}/studio/api/jobs/snabb`;
+const config = { scope, apiBase: '/admin-app/api/admin', authBase: '/admin-app/api/auth', allowedOrigins: ['https://public.example.invalid', origin], publicHosts: ['public.example.invalid', 'studio.example.invalid'] };
+const base = `${origin}/admin-app/api/jobs/snabb`;
 const FOTO_ID = '6f1c2b3a-4d5e-4f60-8a71-000000000401', NEW_ID = '6f1c2b3a-4d5e-4f60-8a71-000000000402';
 const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(4096, 3)]);
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -81,7 +81,7 @@ test('a new chain queues only the plan, with a free dealer id; the page never ch
   assert.equal(chain.kedja, FOTO_ID, 'the plan job is the folder the photo already lies in');
   assert.deepEqual([chain.namn, chain.etikett, chain.prov, chain.foto, chain.lage], ['prov-anna', 'Anna', true, 'jpg', 'kontroll']);
   assert.deepEqual(chain.steg.map(row => row.status), ['vantar', 'inte-startat', 'inte-startat', 'inte-startat', 'inte-startat']);
-  assert.equal(chain.steg[0].job.files.artifacts, `/studio/api/jobs/${FOTO_ID}/files/artifacts/`);
+  assert.equal(chain.steg[0].job.files.artifacts, `/admin-app/api/jobs/${FOTO_ID}/files/artifacts/`);
   assert.deepEqual(f.calls, [['enqueue', ['plan'], 'Personal']]);
   // A description alone gets a new id and the dealer id avoids the project's dealers.
   // Ett pensionerat eller reserverat id väljs aldrig: importen skulle neka det efter de betalda stegen.
@@ -109,7 +109,7 @@ test('a new chain queues only the plan, with a free dealer id; the page never ch
 test('the general jobs route refuses the chain kind: only the snabb route chooses the steps and the cap', async () => {
   const f = fixture({ riktigOppen: true });
   const payload = { kedja: NEW_ID, nr: 2, efter: FOTO_ID, steg: 'dealer', namn: 'anna', etikett: 'Anna', prov: false, tak: 100000 };
-  const answer = await read(await f.api.handle(new Request(`${origin}/studio/api/jobs`, { method: 'POST',
+  const answer = await read(await f.api.handle(new Request(`${origin}/admin-app/api/jobs`, { method: 'POST',
     headers: { origin, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'snabb', payload }) })));
   assert.deepEqual([answer.status, answer.body.error], [400, 'studio_job_kind_chain']);
   assert.equal(f.rows.size, 0);
@@ -310,7 +310,7 @@ test('tal: a finished real chain leaves one tal job after its import for the GPU
   assert.notEqual(again.body.tal.id, row.id);
   assert.deepEqual(f.rows.get(again.body.tal.id).payload.sprak, ['sv']);
   // The general job route never queues the GPU kind directly.
-  const direct = await read(await f.api.handle(new Request(`${origin}/studio/api/jobs`, { method: 'POST',
+  const direct = await read(await f.api.handle(new Request(`${origin}/admin-app/api/jobs`, { method: 'POST',
     headers: { origin, 'sec-fetch-site': 'same-origin', cookie: 'bo_jwt=fixture', 'content-type': 'application/json' },
     body: JSON.stringify({ kind: 'tal', payload: row.payload }) })));
   assert.deepEqual([direct.status, direct.body.error], [400, 'studio_job_kind_chain']);

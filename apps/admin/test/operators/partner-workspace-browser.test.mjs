@@ -73,7 +73,7 @@ async function fixture(browser,path,{material=false}={}){
     const request=route.request(),url=new URL(request.url()),method=request.method();assert.equal(url.origin,origin,'the fixture never contacts real services');
     if(url.pathname==='/fixture.js')return route.fulfill({contentType:'text/javascript',body:(await fixtureSource()).js});
     if(url.pathname==='/fixture.css')return route.fulfill({contentType:'text/css',body:(await fixtureSource()).css});
-    if(url.pathname==='/studio/api/partner/branding'){
+    if(url.pathname==='/admin-app/api/partner/branding'){
       if(method==='GET')return route.fulfill({json:server});
       const body=JSON.parse(request.postData());writes.push(body);
       if(body.action==='save-draft'){server={...server,draftRevision:server.draftRevision+1,draft:{revision:server.draftRevision+1,basePackageRevision:server.packageRevision,branding:body.branding,updatedAt:Date.UTC(2026,9,28)}};return route.fulfill({json:server});}
@@ -85,10 +85,10 @@ async function fixture(browser,path,{material=false}={}){
       return route.fulfill({status:409,json:{}});
     }
     if(url.pathname.includes('/preview'))return route.fulfill({status:404,json:{}});
-    if(url.pathname.startsWith('/studio/api/'))return route.fulfill({status:404,json:{}});
+    if(url.pathname.startsWith('/admin-app/api/'))return route.fulfill({status:404,json:{}});
     assert.equal(method,'GET');
-    const props=material?{initial,apiBase:'/studio/api/partner',operatorSlug:'north',roomId:'room-vip',roomLayout:true,adminChoices:true,publication:'room'}
-      :{surface:'partner',user:'north-admin',apiBase:'/studio/api/partner/snapshot',initialSnapshot:snapshot,initialView:'rooms',initialRoomId:new URL(path,origin).searchParams.get('room')};
+    const props=material?{initial,apiBase:'/admin-app/api/partner',operatorSlug:'north',roomId:'room-vip',roomLayout:true,adminChoices:true,publication:'room'}
+      :{surface:'partner',user:'north-admin',apiBase:'/admin-app/api/partner/snapshot',initialSnapshot:snapshot,initialView:'rooms',initialRoomId:new URL(path,origin).searchParams.get('room')};
     return route.fulfill({contentType:'text/html; charset=utf-8',body:`<!doctype html><html lang="sv"><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/fixture.css"></head><body><div id="root"></div><script>window.__PROPS__=${JSON.stringify(props)}</script><script src="/fixture.js"></script></body></html>`});
   }catch(error){failures.push(error);await route.fulfill({status:500,body:'Isolated fixture failed'});}});
   // Bundle before navigating so a busy machine never turns the build into a navigation timeout.

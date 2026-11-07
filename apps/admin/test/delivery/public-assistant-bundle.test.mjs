@@ -18,8 +18,8 @@ test('the widget imports the Scoutguide bundle from where the build writes it, a
   const widget = await readFile(join(lab, 'public/assistant-widget.js'), 'utf8');
   const imported = widget.match(/import\(new URL\('([^']+)',source\)\.href\)/)?.[1];
   assert.ok(imported, 'the widget lazily imports the public assistant relative to its own URL');
-  // The widget is served at /studio/assistant-widget.js; the bundle must resolve inside public/.
-  const resolved = new URL(imported, 'https://www.example.invalid/studio/assistant-widget.js').pathname.replace(/^\/studio\//, '');
+  // The widget is served at /admin-app/assistant-widget.js; the bundle must resolve inside public/.
+  const resolved = new URL(imported, 'https://www.example.invalid/admin-app/assistant-widget.js').pathname.replace(/^\/admin-app\//, '');
   assert.equal(resolved, `${assistantBundleDirectory}/${assistantBundleEntry}`);
 
   const output = await mkdtemp(join(tmpdir(), 'croupier-assistant-'));

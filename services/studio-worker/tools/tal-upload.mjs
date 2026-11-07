@@ -10,10 +10,10 @@
 //   … --session-cache               spara inloggningen mellan körningar (%LOCALAPPDATA%\scoutgaming-vera-import\session.json)
 //   node services/studio-worker/tools/tal-upload.mjs --forget-session
 //
-// Skarp körning gör per tagning exakt: POST /studio/api/videos/upload (prepare → privat Blob
+// Skarp körning gör per tagning exakt: POST /api/admin/videos/upload (prepare → privat Blob
 // croupier/media/dealers/<dealer>/review/uploads/<id>/<sha256>.mp4 → commit) med klassningen
 //   {dealerId, kind speech, eventId speak.<replik>|speak.other, situation <replik>, role alternative, recordedSpeech},
-// sedan POST /studio/api/videos/measure-timing (Admins Mät speltid, som sätter källan verified-embedded-av).
+// sedan POST /api/admin/videos/measure-timing (Admins Mät speltid, som sätter källan verified-embedded-av).
 // Verktyget GODKÄNNER ALDRIG talet och väljer aldrig standard i talfacket: det är Jakobs tryck i Admin (Röst & tal →
 // Inspelat tal → språk → replik: Godkänn tal, sedan standard, sedan publicera). Deklarationen ska ha source och review
 // "pending"; något annat stoppas. Samma bytes som redan finns hos dealern laddas aldrig upp igen.
@@ -138,7 +138,7 @@ export function createAdminClient({ origin = PRODUCTION_ORIGIN, apply = false, s
     constructor(method, url, status, body) { super(`${method} ${new URL(url).pathname} → ${status} ${body?.code ?? body?.error ?? ''}`); this.status = status; this.body = body; this.code = body?.code ?? body?.error ?? null; }
   }
   async function request(method, p, json) {
-    if (!apply && method !== 'GET' && p !== '/studio/api/auth/login') throw new TalError('tal_torrkorning', `intern spärr: ${method} ${p} i torrkörning`);
+    if (!apply && method !== 'GET' && p !== '/api/admin/auth/login') throw new TalError('tal_torrkorning', `intern spärr: ${method} ${p} i torrkörning`);
     const cookie = [...jar].map(([k, val]) => `${k}=${val}`).join('; ');
     const headers = { origin, referer: `${origin}/admin`, 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'cors', 'user-agent': UA, accept: 'application/json',
       ...(cookie ? { cookie } : {}), ...(json !== undefined ? { 'content-type': 'application/json' } : {}) };
@@ -160,7 +160,7 @@ export function createAdminClient({ origin = PRODUCTION_ORIGIN, apply = false, s
         const saved = readJson(SESSION_FILE);
         if (saved.origin === origin && jwtExpiry(saved.bo_jwt) > Date.now() + 3600_000) {
           jar.set('bo_jwt', saved.bo_jwt);
-          await get('/studio/api/project');
+          await get('/api/admin/project');
           return (who = { username: saved.username, role: saved.role, cached: true });
         }
       } catch { jar.clear(); }
@@ -168,7 +168,7 @@ export function createAdminClient({ origin = PRODUCTION_ORIGIN, apply = false, s
     const values = env ?? readEnvLocal(root);
     if (!values.JAKOB_ADMIN_LOGIN_UN || !values.JAKOB_ADMIN_LOGIN_PW) stop('tal_inloggning_saknas', 'Admin-inloggningen (JAKOB_ADMIN_LOGIN_UN/_PW) saknas i .env.local');
     let body;
-    try { body = await post('/studio/api/auth/login', { user: values.JAKOB_ADMIN_LOGIN_UN, pass: values.JAKOB_ADMIN_LOGIN_PW, returnTo: '/admin' }); }
+    try { body = await post('/api/admin/auth/login', { user: values.JAKOB_ADMIN_LOGIN_UN, pass: values.JAKOB_ADMIN_LOGIN_PW, returnTo: '/admin' }); }
     catch (e) { if (e.status === 429) stop('tal_inloggning_sparrad', 'inloggningen är spärrad (429). Vänta 15 minuter; --session-cache sparar inloggningen.'); throw e; }
     if (!body?.ok || !jar.has('bo_jwt')) stop('tal_inloggning_misslyckades', 'inloggningen gav ingen bo_jwt');
     if (sessionCache) {
@@ -178,9 +178,9 @@ export function createAdminClient({ origin = PRODUCTION_ORIGIN, apply = false, s
     return (who = { username: body.username, role: body.role, cached: false });
   }
   const live = list => list.filter(x => !x.deletion && !x.classification?.archived);
-  return Object.freeze({ origin, apply, signIn, get, post, async videos() { return live((await get('/studio/api/videos')).videos ?? []); },
+  return Object.freeze({ origin, apply, signIn, get, post, async videos() { return live((await get('/api/admin/videos')).videos ?? []); },
     async dealer(id) {
-      const project = await get('/studio/api/project');
+      const project = await get('/api/admin/project');
       return (project?.value?.dealers ?? project?.project?.dealers ?? project?.dealers ?? []).find(d => d.id === id) ?? null;
     } });
 }
@@ -217,12 +217,12 @@ export async function uploadTake({ client, contracts: C, take, log = () => {}, r
   else {
     act(`ladda upp ${path.basename(take.file)} → croupier/media/dealers/${dealerId}/review/uploads/<id>/${short(fileSha)}….mp4 (alternativ, granskning pending)`);
     if (client.apply) {
-      const grant = await client.post('/studio/api/videos/upload', { operation: 'prepare', sha256: fileSha, size: bytes.length, contentType: 'video/mp4', classification });
+      const grant = await client.post('/api/admin/videos/upload', { operation: 'prepare', sha256: fileSha, size: bytes.length, contentType: 'video/mp4', classification });
       if (grant.pathname !== `croupier/media/dealers/${dealerId}/review/uploads/${grant.id}/${fileSha}.mp4`) stop('tal_grant_sokvag', 'oväntad grant-sökväg');
       const { put } = C.blobClient();
       const stored = await put(grant.pathname, bytes, { access: 'private', token: grant.clientToken, contentType: 'video/mp4', multipart: bytes.length > 5 * 1024 * 1024 });
       if (stored.pathname !== grant.pathname) stop('tal_blob_mal', `Blob-målet avviker: ${stored.pathname}`);
-      const done = await client.post('/studio/api/videos/upload', { operation: 'commit', ticket: grant.ticket });
+      const done = await client.post('/api/admin/videos/upload', { operation: 'commit', ticket: grant.ticket });
       receipt('upload', { id: done.id, sha256: fileSha, duplicate: done.duplicate ?? false });
       videos = await client.videos();
       record = videos.find(x => x.id === done.id) ?? null;
@@ -235,7 +235,7 @@ export async function uploadTake({ client, contracts: C, take, log = () => {}, r
     if (client.apply) {
       let res;
       for (let attempt = 1; ; attempt += 1) {
-        try { res = await client.post('/studio/api/videos/measure-timing', { id: record.id, sha256: record.sha256, expectedRevision: record.revision }); break; }
+        try { res = await client.post('/api/admin/videos/measure-timing', { id: record.id, sha256: record.sha256, expectedRevision: record.revision }); break; }
         catch (e) { if (attempt < 10 && e.status === 503 && /busy/.test(e.code ?? '')) { await sleep(3000); continue; } throw e; }
       }
       frames = res.media?.mediaTiming?.video?.frameCount ?? null;

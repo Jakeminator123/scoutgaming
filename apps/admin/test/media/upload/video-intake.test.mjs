@@ -46,7 +46,7 @@ test('stored video preserves bytes and classification across reload and serves r
   assert.ok(!JSON.stringify(registry).includes(options.uploadDir));
   const oldBasePath = process.env.NEXT_PUBLIC_LAB_BASE_PATH;
   try {
-    for (const basePath of ['', '/studio']) {
+    for (const basePath of ['', '/admin-app']) {
       process.env.NEXT_PUBLIC_LAB_BASE_PATH = basePath;
       assert.deepEqual(await loadGameVideoRegistry(options), await loadVideoRegistry(options), 'game and Studio retain identical read/preview contracts');
     }

@@ -15,7 +15,7 @@ function server({ actions, create, launch, revoke } = {}) {
   const fetchImpl = async (input, init = {}) => {
     const url = String(input), body = init.body ? JSON.parse(init.body) : null;
     calls.push({ url, method: init.method ?? 'GET', body });
-    if (url === '/studio/api/auth/session') return reply(200, session(actions));
+    if (url === '/admin-app/api/auth/session') return reply(200, session(actions));
     if (url.endsWith('/apikeys/create')) return create ?? reply(200, { ok: true, key: { id: 'nyckel-1', name: body.name } });
     if (url.endsWith('/apikeys/launch')) return launch ?? reply(200, { ok: true, url: `${ORIGIN}/game?launch=${TOKEN}`, playerId: 'spelare-1', balance: 1000, currency: 'EUR', expiresIn: 21600 });
     if (url.endsWith('/apikeys/revoke')) return revoke ?? reply(200, { ok: true });
@@ -146,5 +146,5 @@ test('dialogen stängs inte mitt i en skrivning, och sessionen läses en gång',
   assert.equal(flow.close(), true);
   await flow.open();
   assert.ok(flow.getState().result, 'länken finns kvar när dialogen öppnas igen');
-  assert.equal(calls.filter(call => call.url === '/studio/api/auth/session').length, 1);
+  assert.equal(calls.filter(call => call.url === '/admin-app/api/auth/session').length, 1);
 });

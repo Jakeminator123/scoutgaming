@@ -1,6 +1,6 @@
 'use client';
 // Snabbjobbets sida: fyra vyer med en primär knapp i varje. Läget kommer alltid ur kedjan i jobbkön
-// (lib/snabb/client.mjs → /studio/api/jobs/snabb); sidan håller bara utkastet till "Vem är dealern?".
+// (lib/snabb/client.mjs → /admin-app/api/jobs/snabb); sidan håller bara utkastet till "Vem är dealern?".
 import { type ChangeEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import styles from './snabb.module.css';
 import {

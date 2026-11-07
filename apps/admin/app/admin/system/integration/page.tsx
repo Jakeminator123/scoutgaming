@@ -8,7 +8,7 @@ import { readAdminApi, tryAdminRead } from '@/lib/admin-reads';
 export const dynamic = 'force-dynamic';
 
 // System › Integration: bolagens nycklar till spelet. Listan läses på servern utan nyckel och hemlighet;
-// behörigheten per åtgärd är densamma som /studio/api/auth/session ger webbläsaren.
+// behörigheten per åtgärd är densamma som /admin-app/api/auth/session ger webbläsaren.
 export default async function AdminIntegrationPage() {
   const { native, session } = await adminSession();
   const permissions = integrationPermissions({ availableActions: native.api.availableActions(session), gameOrigin: native.config.allowedOrigins[0] });

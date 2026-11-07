@@ -10,7 +10,7 @@ const headers={'Cache-Control':'private, no-store','Vary':'Cookie','X-Content-Ty
 export async function serveAdminWorkspaceData(request,{authorize,runtime,connectedLane=false}) {
   await authorize(request);
   const url=new URL(request.url);
-  const section=url.pathname.match(/^\/(?:studio\/)?api\/admin\/workspace\/([a-z-]+)$/)?.[1];
+  const section=url.pathname.match(/^\/(?:admin-app\/)?api\/admin\/workspace\/([a-z-]+)$/)?.[1];
   if(request.method!=='GET'||!workspaceReadSections.has(section))return new Response(null,{status:400});
   const operatorId=url.searchParams.get('operator');
   if(section==='company-team'){

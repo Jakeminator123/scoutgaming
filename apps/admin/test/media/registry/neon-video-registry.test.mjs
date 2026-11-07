@@ -106,7 +106,7 @@ test('missing cloud source, wrong scope or corrupted immutable manifest is rejec
 });
 test('Neon preview uses verified private Blob bytes with HEAD/Range', async t => {
   const {registry,newMedia,objects} = await fixture(t), {record,bytes} = await newMedia();
-  const req = (id,method = 'GET',headers = {}) => new Request(`https://studio.example.invalid/studio/api/videos/${id}`,{method,headers});
+  const req = (id,method = 'GET',headers = {}) => new Request(`https://studio.example.invalid/admin-app/api/videos/${id}`,{method,headers});
   const head = await registry.response(record.id,req(record.id,'HEAD')); assert.equal(head.status,200); assert.equal(head.headers.get('content-length'),String(bytes.length));
   const range = await registry.response(record.id,req(record.id,'GET',{range:'bytes=2-8'})); assert.equal(range.status,206);
   assert.deepEqual(Buffer.from(await range.arrayBuffer()),bytes.subarray(2,9));
@@ -156,7 +156,7 @@ test('captured response uses its original catalog after current Neon metadata ch
   const f=await fixture(t),{record,bytes}=await f.newMedia();
   await f.repository.initializeDocument('administration',{value:{rooms:[]},revision:'admin-capture',actor:'tester'});
   const snapshot=await f.repository.readPresentationSnapshot(),id=record.id;
-  const request=()=>new Request(`https://studio.example.invalid/studio/api/videos/${id}`);
+  const request=()=>new Request(`https://studio.example.invalid/admin-app/api/videos/${id}`);
   f.pool.seedRuntimeCatalog(scope,{...f.runtimeCatalog,presentation:{invalid:true}});
   await assert.rejects(f.registry.response(id,request()),error=>error.statusCode===503);
   const response=await f.registry.responseCaptured(id,request(),snapshot);
@@ -184,13 +184,13 @@ test('trash dealer uploads remain readable in live and captured inventory withou
  const deletedRepo={...f.repository,listMedia:async()=>rows.map(row=>row.id===id?{...row,deletion:{state:'pending',requestedAt:'2026-10-11T20:00:00.000Z'}}:row)};
  const pending=createNeonVideoRegistry({repository:deletedRepo,scope,env:f.env,options:f.options});
  const blocked=(await pending.load()).videos.find(row=>row.id===id);assert.equal(blocked.available,false);assert.equal(blocked.previewUrl,null);
- assert.equal((await pending.response(id,new Request(`https://studio.example.invalid/studio/api/videos/${id}`))).status,410);
+ assert.equal((await pending.response(id,new Request(`https://studio.example.invalid/admin-app/api/videos/${id}`))).status,410);
  const removedRepo={...f.repository,listMedia:async()=>rows.map(row=>row.id===id?{...row,deletion:{state:'deleted',requestedAt:'2026-10-11T20:00:00.000Z',completedAt:'2026-10-11T20:00:01.000Z'}}:row)};
  const removed=createNeonVideoRegistry({repository:removedRepo,scope,env:f.env,options:f.options});
  assert.equal((await removed.load()).videos.some(row=>row.id===id),false);
  const afterDealerDeletion={...removedRepo,readDocument:async kind=>{const doc=await f.repository.readDocument(kind);if(kind==='project')doc.value.dealerTrash=[];return doc;}};
  assert.equal((await createNeonVideoRegistry({repository:afterDealerDeletion,scope,env:f.env,options:f.options}).load()).videos.some(row=>row.id===id),false);
- assert.equal((await removed.response(id,new Request(`https://studio.example.invalid/studio/api/videos/${id}`))).status,410);
+ assert.equal((await removed.response(id,new Request(`https://studio.example.invalid/admin-app/api/videos/${id}`))).status,410);
 });
 
 
@@ -199,7 +199,7 @@ test('empty scoped catalogue supports Admin intake, captured revisions and verif
  await rm(join(f.root,'media'),{recursive:true});
  await f.repository.initializeDocument('administration',{actor:'Operator',value:{rooms:[],gameLanes:[],gameLane:null}});
  const runtime={videoRegistry:f.registry.load,gamePolicy:{readSaved:async()=>({project:(await f.repository.readDocument('project')).value})}};
- const workspace=await serveAdminWorkspaceData(new Request('https://studio.example.invalid/studio/api/admin/workspace/replies'),{authorize:async()=>{},runtime:async()=>runtime});
+ const workspace=await serveAdminWorkspaceData(new Request('https://studio.example.invalid/admin-app/api/admin/workspace/replies'),{authorize:async()=>{},runtime:async()=>runtime});
  const initial=await workspace.json();assert.equal(workspace.status,200);assert.deepEqual(initial.videos.videos,[]);assert.deepEqual(initial.videos.families,[]);
  assert.deepEqual(initial.project.dealers,[]);assert.equal(initial.videos.summary.readable,true);
  assert.doesNotMatch(JSON.stringify(initial.videos),/emil|astrid/i);
@@ -212,7 +212,7 @@ test('empty scoped catalogue supports Admin intake, captured revisions and verif
  const bytes=Buffer.from('0000ftypisom00000empty-bank-upload'),sha256=createHash('sha256').update(bytes).digest('hex');
  const input={operation:'prepare',sha256,size:bytes.length,contentType:'video/mp4',classification:{dealerId:'newdealer',eventId:'idle.ready',kind:'idle',role:'alternative',situation:'',label:'Synthetic idle',notes:''}};
  const grant=await service.prepare(input,{actor:'Operator'});
- const request=new Request('https://studio.example.invalid/studio/api/videos/upload',{method:'POST'});
+ const request=new Request('https://studio.example.invalid/admin-app/api/videos/upload',{method:'POST'});
  const context={actor:'Operator',request,stillAuthorized:async()=>true,
   mutationTransaction:(work,options)=>native.withMutationContext(work,options.presentationMutation)};
  const wrong=Buffer.from(bytes);wrong[wrong.length-1]^=1;f.objects.set(grant.pathname,wrong);
@@ -222,7 +222,7 @@ test('empty scoped catalogue supports Admin intake, captured revisions and verif
  assert.deepEqual(await service.commit({operation:'commit',ticket:grant.ticket},context),{id:grant.id,duplicate:false});assert.equal(grants,1);
  const inventory=await f.registry.load();assert.equal(inventory.videos.length,1);assert.deepEqual(inventory.families,[]);
  assert.equal(inventory.videos[0].id,grant.id);assert.equal(inventory.videos[0].storage,'private-blob');
- const req=(method='GET',headers={})=>new Request('https://studio.example.invalid/studio/api/videos/'+grant.id,{method,headers});
+ const req=(method='GET',headers={})=>new Request('https://studio.example.invalid/admin-app/api/videos/'+grant.id,{method,headers});
  assert.equal((await f.registry.response(grant.id,req('HEAD'))).headers.get('content-length'),String(bytes.length));
  const partial=await f.registry.response(grant.id,req('GET',{range:'bytes=2-8'}));assert.equal(partial.status,206);assert.deepEqual(Buffer.from(await partial.arrayBuffer()),bytes.subarray(2,9));
  const snapshot=await f.repository.readPresentationSnapshot(),captured=snapshot.mediaRows[0];
@@ -253,7 +253,7 @@ test('game assets with the empty presentation keep intake, captured inventory an
  f.objects.set(record.pathname,bytes);await f.repository.registerMedia(record,{actor:'Operator'});
  const inventory=await f.registry.load();
  assert.deepEqual(inventory.videos.map(row=>[row.id,row.storage]),[[id,'private-blob']]);assert.deepEqual(inventory.families,[]);
- const response=await f.registry.response(id,new Request('https://studio.example.invalid/studio/api/videos/'+id));
+ const response=await f.registry.response(id,new Request('https://studio.example.invalid/admin-app/api/videos/'+id));
  assert.equal(response.status,200);assert.deepEqual(Buffer.from(await response.arrayBuffer()),bytes);
  const snapshot=await f.repository.readPresentationSnapshot();
  assert.deepEqual((await f.registry.loadCaptured(snapshot)).videos.map(row=>row.id),[id]);

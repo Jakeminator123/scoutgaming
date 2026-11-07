@@ -11,7 +11,7 @@ import {mediaClassification} from '../../../../lib/dealers/dealer-media-library.
 const project=createSeedProject(),dealer='astrid';
 const slots=clipSlots(project,{videos:[]},dealer,'roulette');
 const file=(name)=>({name,size:128});
-const video=(slot,id)=>({id,label:id,available:true,integrity:'verified',previewUrl:'/studio/api/videos/'+id,contentType:slot.localOnly?'image/png':'video/webm',
+const video=(slot,id)=>({id,label:id,available:true,integrity:'verified',previewUrl:'/admin-app/api/videos/'+id,contentType:slot.localOnly?'image/png':'video/webm',
   classification:slot.localOnly?mediaClassification(project,{dealerId:dealer,slotId:slot.id,label:'VILA',contentType:'image/png'}):uploadMetadata(project,dealer,slot,file('idle.webm'),{mode:'alpha'})});
 
 test('same dealer gets independent roulette intake and blackjack slots, never a shared goodluck line',()=>{
@@ -47,7 +47,7 @@ test('explicit roulette base and variations survive ordinary project save/readba
   assert.deepEqual(draft.lines,before.lines);assert.deepEqual(project,before);
   let requestBody;
   const client=createStudioClient({fetchImpl:async(url,options)=>{
-    assert.equal(url,'/studio/api/project');assert.equal(options.method,'PUT');requestBody=JSON.parse(options.body);
+    assert.equal(url,'/admin-app/api/project');assert.equal(options.method,'PUT');requestBody=JSON.parse(options.body);
     return Response.json({project:{...requestBody.project,revision:'saved-roulette-binding'}});
   }});
   const saved=await client.save(draft);

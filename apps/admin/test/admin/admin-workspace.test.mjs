@@ -43,7 +43,7 @@ test('retired speech review bookmarks land on Röst och tal with their dealer co
   assert.equal(studioLoginReturnTo('/admin/media-review?dealer=dragan'),'/admin/dealers/dragan?flik=tal');
 });
 test('legacy lanes bookmarks preserve the company tab instead of opening the rooms page',()=>{
-  for(const prefix of ['/control','/studio/control']){
+  for(const prefix of ['/control','/admin-app/control']){
     const company=new URL(adminDocumentHref(prefix+'/lanes?tab=companies&operator=nord&lane=portrait'),'https://site.invalid');
     assert.equal(company.pathname.startsWith('/admin/companies'),true);assert.equal(company.searchParams.get('composition'),'portrait');
     assert.equal(company.searchParams.has('tab'),false,'the company bookmark never opens the room list');
@@ -55,7 +55,7 @@ test('a legacy company lanes bookmark opens the company nav in one redirect',()=
   assert.equal(target,'/admin/companies/nord?composition=portrait');assert.equal(adminDocumentHref(target),target);
 });
 test('legacy clip dealerId bookmarks restore the dealer and retain explicit dealer precedence',()=>{
-  for(const prefix of ['/control','/studio/control']){
+  for(const prefix of ['/control','/admin-app/control']){
     const target=adminDocumentHref(prefix+'/clips?dealerId=dragan&view=speech');
     assert.equal(target,'/admin/dealers/dragan?flik=tal');
     assert.equal(studioLoginReturnTo(target),target);
@@ -66,31 +66,31 @@ test('compatibility redirect preserves clip context and never rewrites API or au
   const config={nativeStudio:true,publicOrigin:'https://site.invalid'};
   const old=new URL('https://site.invalid/control/clips?dealer=dragan&view=speech&event=speak.welcome');
   assert.deepEqual(platformRoute(old,config),{kind:'redirect',destination:'https://site.invalid/admin/dealers/dragan?flik=tal&event=speak.welcome'});
-  for(const path of ['/control/login?returnTo=x','/control/set-password?token=secret','/studio/api/videos','/api/admin','https://evil.invalid/control/clips','//evil.invalid/control/clips'])assert.equal(adminDocumentHref(path),path);
+  for(const path of ['/control/login?returnTo=x','/control/set-password?token=secret','/admin-app/api/videos','/api/admin','https://evil.invalid/control/clips','//evil.invalid/control/clips'])assert.equal(adminDocumentHref(path),path);
 });
 test('workspace reader authorizes before any runtime or catalogue access',async()=>{
   let reads=0;
-  await assert.rejects(serveAdminWorkspaceData(new Request('https://site.invalid/studio/api/admin/workspace/company-team?operator=north'),{
+  await assert.rejects(serveAdminWorkspaceData(new Request('https://site.invalid/admin-app/api/admin/workspace/company-team?operator=north'),{
     authorize:async()=>{throw Error('denied');},runtime:async()=>{reads++;},
   }),/denied/);assert.equal(reads,0);
 });
 
 test('Admin documents retain the existing navigation exception without opening API or action requests',()=>{
-  const config={allowedOrigins:['https://site.invalid','https://lab.invalid'],publicHosts:['site.invalid','lab.invalid'],apiBase:'/studio/api/admin',authBase:'/studio/api/auth'};
+  const config={allowedOrigins:['https://site.invalid','https://lab.invalid'],publicHosts:['site.invalid','lab.invalid'],apiBase:'/admin-app/api/admin',authBase:'/admin-app/api/auth'};
   const headers={'sec-fetch-site':'cross-site','sec-fetch-mode':'navigate','sec-fetch-dest':'document'};
   const request=new Request('https://site.invalid/admin/dealers/dragan',{headers});
   const normalized=normalizeNativeStudioPageRequest(request,config);
-  assert.equal(new URL(normalized.url).pathname,'/studio/admin/dealers/dragan');
+  assert.equal(new URL(normalized.url).pathname,'/admin-app/admin/dealers/dragan');
   assert.equal(normalized.headers.get('sec-fetch-site'),null);
-  for(const bad of [new Request(request,{method:'POST'}),new Request(request,{headers:{...headers,origin:'https://foreign.invalid'}}),new Request(request,{headers:{...headers,'next-action':'fixture'}}),new Request('https://site.invalid/studio/api/admin/workspace/company-team?operator=north',{headers})])assert.throws(()=>normalizeNativeStudioPageRequest(bad,config),/studio_request_rejected/);
+  for(const bad of [new Request(request,{method:'POST'}),new Request(request,{headers:{...headers,origin:'https://foreign.invalid'}}),new Request(request,{headers:{...headers,'next-action':'fixture'}}),new Request('https://site.invalid/admin-app/api/admin/workspace/company-team?operator=north',{headers})])assert.throws(()=>normalizeNativeStudioPageRequest(bad,config),/studio_request_rejected/);
 });
 test('login restores the exact Admin page and context without accepting external returns or duplicate selectors',()=>{
   // The room nav owns its room and dealer selection; only the company follows (Jakob 2026-10-28).
   const target='/admin/rooms/room-1?operator=nord';
-  assert.equal(studioLoginReturnTo('/studio'+target),target);
-  assert.equal(studioLoginReturnTo('/studio/admin/rooms/room-1?operator=nord&dealer=dragan'),target+'&dealer=dragan','a dealer written on the room nav itself is left alone');
-  assert.equal(studioLoginReturnTo('/studio/admin/rooms?operator=nord&table=room-1&composition=portrait&dealer=dragan&game=blackjack'),target,'an old rooms bookmark returns to the room nav');
-  assert.equal(studioLoginReturnTo('/studio/admin/publication?operator=nord&table=room-1&composition=portrait&dealer=dragan&game=blackjack'),target,'the retired publication page returns to the same room');
+  assert.equal(studioLoginReturnTo('/admin-app'+target),target);
+  assert.equal(studioLoginReturnTo('/admin-app/admin/rooms/room-1?operator=nord&dealer=dragan'),target+'&dealer=dragan','a dealer written on the room nav itself is left alone');
+  assert.equal(studioLoginReturnTo('/admin-app/admin/rooms?operator=nord&table=room-1&composition=portrait&dealer=dragan&game=blackjack'),target,'an old rooms bookmark returns to the room nav');
+  assert.equal(studioLoginReturnTo('/admin-app/admin/publication?operator=nord&table=room-1&composition=portrait&dealer=dragan&game=blackjack'),target,'the retired publication page returns to the same room');
   assert.equal(studioLoginReturnTo('/admin/dealers?dealer=dragan&tool=import'),'/admin/dealers/dragan?flik=klipp&tool=import');
   assert.equal(studioLoginReturnTo('/admin/dealers/dragan?flik=tal&verktyg=dialog'),'/admin/dealers/dragan?flik=tal&verktyg=dialog');
   for(const invalid of ['/admin?returnTo=https://outside.invalid','/admin/clips?dealer=a&dealer=b','/admin/dealers/dragan?flik=klipp&flik=tal','//outside.invalid/admin','/admin/_data/workspace?section=companies'])assert.equal(studioLoginReturnTo(invalid),'/admin');
@@ -101,7 +101,7 @@ test('dealer workspace tools read saved data without any company team reads',asy
   const runtime=async()=>{assert.equal(authorized,true);return {gamePolicy:{readSaved:async()=>({project:{revision:'saved',dealers:[]}})},
     videoRegistry:async()=>({videos:[]}),listOperatorDirectory:async()=>assert.fail('No team read')};};
   const options={authorize:async()=>{authorized=true;},runtime};
-  const request=section=>new Request('https://site.invalid/studio/api/admin/workspace/'+section);
+  const request=section=>new Request('https://site.invalid/admin-app/api/admin/workspace/'+section);
   for(const section of ['replies','dealer-agent']){const other=await serveAdminWorkspaceData(request(section),options);assert.equal(other.status,200,section);const data=await other.json();assert.equal(data.project.revision,'saved');assert.equal(data.directory,null);}
 });
 test('company team read is authorized, scoped and independent of project, video and company catalogue',async()=>{
@@ -111,7 +111,7 @@ test('company team read is authorized, scoped and independent of project, video 
     return {listOperatorDirectory:async id=>{reads.push(id);return id==='north'?[{id:'north',members:[]}]:[];},
       gamePolicy:{readSaved:()=>assert.fail('No project read')},videoRegistry:()=>assert.fail('No video read'),listLaneOperators:()=>assert.fail('No catalogue read')};
   }};
-  const request=id=>new Request('https://site.invalid/studio/api/admin/workspace/company-team?operator='+id);
+  const request=id=>new Request('https://site.invalid/admin-app/api/admin/workspace/company-team?operator='+id);
   const response=await serveAdminWorkspaceData(request('north'),options),data=await response.json();
   assert.equal(response.status,200);assert.equal(data.source,'registered');assert.equal(data.operator.id,'north');assert.equal(data.standardRoles.length,3);
   assert.equal(data.project,undefined);assert.equal(data.videos,undefined);assert.equal(data.directory,undefined);
@@ -123,7 +123,7 @@ test('company team read is authorized, scoped and independent of project, video 
 test('workspace reader rejects unknown sections, queries and writes',async()=>{
   const options={authorize:async()=>{},runtime:async()=>({gamePolicy:{readSaved:async()=>({project:{revision:'saved',dealers:[]}})},videoRegistry:async()=>({videos:[]}),
     listLaneOperators:async()=>[],listOperatorDirectory:async()=>[]})};
-  const request=section=>new Request('https://site.invalid/studio/api/admin/workspace/'+section);
+  const request=section=>new Request('https://site.invalid/admin-app/api/admin/workspace/'+section);
   assert.equal((await serveAdminWorkspaceData(request('unknown'),options)).status,400);
   for(const invalid of ['compositions','videos','rehearsal','probe','companies','company-team','company-team?operator=','company-team?operator=north&operator=south','company-team?operator=north&extra=1','company-team?operator=../north']){
     assert.equal((await serveAdminWorkspaceData(request(invalid),{...options,runtime:()=>assert.fail('Invalid request must not read')})).status,400,invalid);
@@ -134,7 +134,7 @@ test('workspace reader rejects unknown sections, queries and writes',async()=>{
 });
 
 test('material library bookmarks share one destination and preserve their selection and context',()=>{
-  for(const prefix of ['/control/library','/studio/control/library','/admin/material-library','/studio/admin/material-library']){
+  for(const prefix of ['/control/library','/admin-app/control/library','/admin/material-library','/admin-app/admin/material-library']){
     const source=prefix+'?role=background&game=roulette&dealer=dragan&operator=north&room=one&room=two&lane=portrait#selected';
     const target=adminDocumentHref(source),url=new URL(target,'https://site.invalid');
     assert.equal(url.pathname,'/admin/material');assert.equal(url.hash,'#selected');
@@ -159,15 +159,15 @@ test('duplicate selectors survive compatibility mapping for downstream validatio
 
 
 test('retired publication bookmark mapping preserves fragments and rejects document redirects for writes',()=>{
-  for(const nativeStudio of [false,true])for(const prefix of ['/control','/studio/control']){
+  for(const nativeStudio of [false,true])for(const prefix of ['/control','/admin-app/control']){
     const config={nativeStudio,publicOrigin:'https://site.invalid',labUiOrigin:'https://lab.invalid',backendOrigin:'https://engine.invalid'};
     const url=new URL('https://site.invalid'+prefix+'/rooms?operator=north&table=room-1&lane=portrait#review');
     assert.equal(platformRoute(url,config,new Request(url)).destination,'https://site.invalid/admin/rooms/room-1?operator=north#review');
     for(const options of [{method:'POST',body:'fixture'},{headers:{'next-action':'fixture'}}])assert.notEqual(platformRoute(url,config,new Request(url,options)).kind,'redirect');
-    for(const path of ['/studio/api/admin/operator-package','/control/login','/control/set-password'])assert.notEqual(platformRoute(new URL(path,url),config).kind,'redirect');
+    for(const path of ['/admin-app/api/admin/operator-package','/control/login','/control/set-password'])assert.notEqual(platformRoute(new URL(path,url),config).kind,'redirect');
   }
   // The retired Admin page itself: GET/HEAD follow to the room nav with its company and fragment; writes never redirect.
-  for(const prefix of ['/admin','/studio/admin']){
+  for(const prefix of ['/admin','/admin-app/admin']){
     const config={nativeStudio:true,publicOrigin:'https://site.invalid',labUiOrigin:'https://lab.invalid',backendOrigin:'https://engine.invalid'};
     const url=new URL('https://site.invalid'+prefix+'/publication?operator=north&table=room-1&lane=portrait#review');
     for(const method of ['GET','HEAD'])assert.deepEqual(platformRoute(url,config,new Request(url,{method})),{kind:'redirect',destination:'https://site.invalid/admin/rooms/room-1?operator=north#review'});
@@ -183,7 +183,7 @@ test('retired tool bookmarks retain exact context and never redirect mutations',
     ['replies','/admin/dealers/saga?flik=tal&operator=north&table=room-1&'+context+'&composition=portrait'],['events','/admin/dealers/saga?flik=klipp&operator=north&table=room-1&'+context+'&composition=portrait'],
     ['tree','/admin/dealers/saga?flik=klipp&operator=north&table=room-1&'+context+'&composition=portrait'],['compositions','/admin/scenes?operator=north&table=room-1&dealer=saga&'+context+'&composition=portrait'],
     ['rehearsal','/admin/rooms/room-1?operator=north&'+context],['preview','/admin/scenes?operator=north&table=room-1&dealer=saga&'+context+'&composition=portrait'],
-    ['zones','/admin/scenes?operator=north&table=room-1&dealer=saga&'+context+'&composition=portrait']])for(const nativeStudio of [false,true])for(const prefix of ['/control','/studio/control']){
+    ['zones','/admin/scenes?operator=north&table=room-1&dealer=saga&'+context+'&composition=portrait']])for(const nativeStudio of [false,true])for(const prefix of ['/control','/admin-app/control']){
     const config={nativeStudio,publicOrigin:'https://site.invalid',labUiOrigin:'https://lab.invalid',backendOrigin:'https://engine.invalid'};
     const url=new URL('https://site.invalid'+prefix+'/'+section+'?operator=north&table=room-1&lane=portrait&dealer=saga&'+context+'#selected');
     for(const method of ['GET','HEAD'])assert.equal(platformRoute(url,config,new Request(url,{method})).destination,'https://site.invalid'+target+'#selected',section);
@@ -192,7 +192,7 @@ test('retired tool bookmarks retain exact context and never redirect mutations',
 });
 
 test('merged dependency bookmarks redirect to System › Beroenden with their selection and never for writes',()=>{
-  for(const prefix of ['/admin','/studio/admin'])for(const page of ['deletion','structure']){
+  for(const prefix of ['/admin','/admin-app/admin'])for(const page of ['deletion','structure']){
     const source=prefix+'/'+page+'?operator=north&table=room-1&lane=portrait&dealer=saga#resource-room-726f6f6d2d31';
     const target=adminDocumentHref(source);
     assert.equal(target,'/admin/system?flik=beroenden&operator=north&table=room-1&dealer=saga&composition=portrait#resource-room-726f6f6d2d31');
@@ -230,7 +230,7 @@ test('every retired Admin page lands on its new tab with its context in one redi
     ['/admin/tools','/admin/dealers'],['/admin/admin/log','/admin/companies'],['/admin/ai/chat','/admin'],['/admin/admin/operators','/admin/companies'],
     ['/admin/material-library','/admin/material?filter=bordsgrafik'],['/admin/compositions','/admin/scenes'],['/admin/media-review?dealer=saga','/admin/dealers/saga?flik=tal'],
   ];
-  for(const [source,target] of cases)for(const prefix of ['','/studio']){
+  for(const [source,target] of cases)for(const prefix of ['','/admin-app']){
     assert.equal(adminDocumentHref(prefix+source),target,source);
     // With a company and a room in the address, the room list becomes that room's nav and the company list that company's nav.
     const roomList=target.startsWith('/admin/companies?tab=spelbord'),companyList=target==='/admin/companies';
@@ -250,7 +250,7 @@ test('retired Admin editors redirect once to the owned panel with complete conte
   for(const [source,target] of [['/admin/dealer-studio?view=speech','/admin/dealers/saga?flik=tal'],['/admin/dealer-studio?view=settings','/admin/dealers/saga?flik=installningar'],
     ['/admin/videos?view=clips','/admin/dealers/saga?flik=klipp'],['/admin/compositions?view=preview','/admin/scenes'],['/admin/probe?view=probe','/admin/dealers/saga?flik=tal'],
     ['/admin/rehearsal?view=log','/admin/companies?tab=spelbord'],['/admin/events?event=deal.player.left','/admin/dealers/saga?flik=klipp']]){
-    for(const prefix of ['', '/studio']){
+    for(const prefix of ['', '/admin-app']){
       const href=adminDocumentHref(prefix+source+'&dealer=saga&operator=north&room=one&room=two&lane=portrait#selection');
       const url=new URL(href,'https://site.invalid'),expected=new URL(target,'https://site.invalid');
       assert.equal(url.pathname,expected.pathname,source);

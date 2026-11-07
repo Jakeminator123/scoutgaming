@@ -83,7 +83,7 @@ export function createHinder(list, permissions) {
 async function post(fetchImpl, action, body) {
   let response;
   try {
-    response = await fetchImpl(`/studio/api/admin/${action}`, { method: 'POST', credentials: 'same-origin', cache: 'no-store', redirect: 'error',
+    response = await fetchImpl(`/admin-app/api/admin/${action}`, { method: 'POST', credentials: 'same-origin', cache: 'no-store', redirect: 'error',
       headers: { accept: 'application/json', 'content-type': 'application/json' }, body: JSON.stringify(body) });
   } catch { return { status: 0, payload: null }; }
   return { status: response.status, ok: response.ok, payload: await response.json().catch(() => null) };

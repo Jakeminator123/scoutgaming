@@ -56,8 +56,8 @@ async function fixture({shared=false,nativeVersion,frozenAnchors=false}={}){
  const mutationTransaction=nativeVersion===undefined?work=>work():createNativePresentationMutationTransaction({repository:nativeRepository,pool:readPool,scope,
   boDb:{async transaction(work){gates.transactions++;gates.active=true;try{if(gates.beforeMutation)await gates.beforeMutation();return await work();}finally{gates.active=false;}}}});
  const api=createStudioAdminApi({handlers:service.handlers,authorize:async()=>actor,allowedOrigins:[origin],publicHosts:[new URL(origin).host],mutationTransaction});
- const post=async(action,body,headers={})=>{const response=await api.handle(new Request(origin+'/studio/api/admin/'+action,{method:'POST',headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json',...headers},body:JSON.stringify(body)}));return {status:response.status,body:await response.json()};};
- const get=()=>service.handlers.get('GET /studio/api/admin/resource-lifecycle')({actor,scope});
+ const post=async(action,body,headers={})=>{const response=await api.handle(new Request(origin+'/admin-app/api/admin/'+action,{method:'POST',headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json',...headers},body:JSON.stringify(body)}));return {status:response.status,body:await response.json()};};
+ const get=()=>service.handlers.get('GET /admin-app/api/admin/resource-lifecycle')({actor,scope});
  const pack=()=>stored(store=>store.getCurrentPackage('north'));
  const body=async(extra={})=>({operatorId:'north',roomId:room.id,archived:true,expectedAdministrationRevision:(await repository.readDocument('administration')).revision,expectedPackageRevision:(await pack()).revision,...extra});
  return {pool,repository,project,gameLane,room,stored,post,get,pack,body,service,gates};
@@ -74,7 +74,7 @@ test('archive detaches a room, keeps immutable media/package history and exposes
  assert.deepEqual(readPackagePresentation(pack),readPackagePresentation(before));
  assert.throws(()=>assertLifecyclePackages(f.pool.snapshot().packages,{dealerId:'astrid'}),{code:'studio_dealer_published'});
  const restarted=createResourceLifecycleApi({repository:f.repository,scope,now:clock});
- const again=await restarted.handlers.get('GET /studio/api/admin/resource-lifecycle')({actor,scope});assert.deepEqual(again.rooms,read.rooms);
+ const again=await restarted.handlers.get('GET /admin-app/api/admin/resource-lifecycle')({actor,scope});assert.deepEqual(again.rooms,read.rooms);
 });
 
 test('admin observes roomless company archive and restore when administration revision stays unchanged',async()=>{
@@ -201,7 +201,7 @@ test('invalid methods, forged actor input and foreign origin cannot reach lifecy
  const f=await fixture(),before=f.pool.snapshot();
  assert.equal((await f.post('operator-lifecycle',{operatorId:'north',archived:true,expectedPackageRevision:1,actor:'other'})).status,400);
  assert.equal((await f.post('room-lifecycle',await f.body(),{origin:'https://foreign.invalid'})).status,403);
- await assert.rejects(f.service.handlers.get('GET /studio/api/admin/resource-lifecycle')({actor:{user:'partner',role:'partner'},scope}),{statusCode:403});
+ await assert.rejects(f.service.handlers.get('GET /admin-app/api/admin/resource-lifecycle')({actor:{user:'partner',role:'partner'},scope}),{statusCode:403});
  assert.deepEqual(f.pool.snapshot(),before);
 });
 test('lifecycle metadata has bounded, integrity checked encoding and is never trusted as public branding',()=>{
@@ -214,9 +214,9 @@ test('every lifecycle route declares its selected operator for frozen-package pr
  for(const action of ['operator-lifecycle','room-lifecycle','room-state']){
   const options=[];let invoked=0;
   const api=createStudioAdminApi({authorize:async()=>actor,allowedOrigins:[origin],publicHosts:[new URL(origin).host],
-   handlers:new Map([['POST /studio/api/admin/'+action,()=>{invoked++;return {ok:true};}]]),
+   handlers:new Map([['POST /admin-app/api/admin/'+action,()=>{invoked++;return {ok:true};}]]),
    mutationTransaction:async(work,requirement)=>{options.push(requirement);return work();}});
-  const response=await api.handle(new Request(origin+'/studio/api/admin/'+action,{method:'POST',headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json'},body:JSON.stringify({operatorId:'north'})}));
+  const response=await api.handle(new Request(origin+'/admin-app/api/admin/'+action,{method:'POST',headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json'},body:JSON.stringify({operatorId:'north'})}));
   assert.equal(response.status,200);assert.equal(invoked,1);
   assert.deepEqual(options,[{presentationDocuments:['project','administration'],presentationOperatorIds:['north'],presentationMutation:{kind:'resource-lifecycle',value:{}}}]);
  }

@@ -19,7 +19,7 @@ import {measureBackgroundAudio} from '../../packages/presentation/contracts/back
 import {createHmac} from 'node:crypto';
 import {canonicalStudioJson} from '../../packages/studio-registry/server/document-contract.mjs';
 const scope={environment:'test',workspaceId:'layers'},actor='layer-admin';
-const config={scope,apiBase:'/studio/api/admin',authBase:'/studio/api/auth',allowedOrigins:['https://public.example','https://studio.example'],publicHosts:['public.example','studio.example']};
+const config={scope,apiBase:'/admin-app/api/admin',authBase:'/admin-app/api/auth',allowedOrigins:['https://public.example','https://studio.example'],publicHosts:['public.example','studio.example']};
 const env={BLOB_READ_WRITE_TOKEN:'fixture-not-a-secret'};
 test('WAV registration negotiates the reader, verifies actual bytes, and refuses changed facts or cross-actor grants',async()=>{
  const pool=createStudioMemoryPool(),raw=createStudioRepository({pool,scope});
@@ -32,7 +32,7 @@ test('WAV registration negotiates the reader, verifies actual bytes, and refuses
  const prepare={operation:'prepare',sha256:media.sha256,size:media.size,contentType:'audio/wav',role:'background-audio',label:'Klocka',width:0,height:0,audio:measureBackgroundAudio(bytes)};
  await assert.rejects(()=>uploads.prepare(prepare,{actor}),error=>error.code==='studio_presentation_runtime_update_required');assert.equal(tokens,0);
  reader=40;const wrong=await uploads.prepare({...prepare,audio:{...prepare.audio,durationMs:300}},{actor});
- const context={actor,request:new Request('https://public.example/studio/api/layer-assets/upload'),stillAuthorized:async()=>true,
+ const context={actor,request:new Request('https://public.example/admin-app/api/layer-assets/upload'),stillAuthorized:async()=>true,
   mutationTransaction:(work,{presentationMutation})=>repository.withMutationContext(work,presentationMutation)};
  await assert.rejects(()=>uploads.commit({operation:'commit',ticket:wrong.ticket},context),error=>error.code==='studio_media_facts_mismatch');
  assert.equal((await raw.readDocument('project')).value.layerAssets,undefined);
@@ -65,13 +65,13 @@ async function fixture() {
 test('direct upload registers exact immutable bytes in the scoped project; replay is idempotent',async()=>{
   const {uploads,repository,prepare}=await fixture();
   const grant=await uploads.prepare(prepare,{actor});assert.match(grant.pathname,/^croupier\/media\/backgrounds\/[a-f0-9-]+\/[a-f0-9]{64}\.png$/);
-  const input={operation:'commit',ticket:grant.ticket},context={actor,request:new Request('https://public.example/studio/api/layer-assets/upload'),stillAuthorized:async()=>true,mutationTransaction:work=>work()};
+  const input={operation:'commit',ticket:grant.ticket},context={actor,request:new Request('https://public.example/admin-app/api/layer-assets/upload'),stillAuthorized:async()=>true,mutationTransaction:work=>work()};
   const result=await uploads.commit(input,context);assert.equal(result.duplicate,false);assert.equal(result.project.layerAssets[0].id,grant.id);
   assert.equal((await uploads.commit(input,context)).duplicate,true);assert.equal((await repository.readDocument('project')).value.layerAssets.length,1);
 });
 test('expired, altered or foreign actor tickets never register; changed authorization rolls back',async()=>{
   const {uploads,repository,prepare,expire}=await fixture(),grant=await uploads.prepare(prepare,{actor});
-  const context={actor,request:new Request('https://public.example/studio/api/layer-assets/upload'),stillAuthorized:async()=>false,mutationTransaction:work=>work()};
+  const context={actor,request:new Request('https://public.example/admin-app/api/layer-assets/upload'),stillAuthorized:async()=>false,mutationTransaction:work=>work()};
   for(const [ticket,user] of [[grant.ticket+'A',actor],[grant.ticket,'other']])await assert.rejects(uploads.commit({operation:'commit',ticket},{...context,actor:user}),error=>error.statusCode===403);
   await assert.rejects(uploads.commit({operation:'commit',ticket:grant.ticket},context),error=>error.statusCode===403);
   expire();await assert.rejects(uploads.commit({operation:'commit',ticket:grant.ticket},{...context,stillAuthorized:async()=>true}),error=>error.statusCode===403);
@@ -90,7 +90,7 @@ test('a layer upload never mints or commits a miljöbild (illustration), which b
   const draft={schemaVersion:1,id:'00000000-0000-4000-8000-0000000000b1',sha256:prepare.sha256,size:prepare.size,contentType:'image/png',role:'illustration',label:'Miljö · miljöbild v1',width:720,height:1280};
   const record={...draft,pathname:layerAssetPath(draft)},encoded=Buffer.from(canonicalStudioJson({v:1,actor,scope,record,expiresAt:1000000+60000})).toString('base64url');
   const ticket=`${encoded}.${createHmac('sha256',Buffer.alloc(32,7)).update(`studio-layer-upload-v1\0${encoded}`).digest('base64url')}`;
-  const context={actor,request:new Request('https://public.example/studio/api/layer-assets/upload'),stillAuthorized:async()=>true,mutationTransaction:work=>work()};
+  const context={actor,request:new Request('https://public.example/admin-app/api/layer-assets/upload'),stillAuthorized:async()=>true,mutationTransaction:work=>work()};
   await assert.rejects(uploads.commit({operation:'commit',ticket},context),error=>error.code==='studio_upload_grant_invalid'&&error.statusCode===403);
   assert.equal(counts().reads,0);assert.equal((await repository.readDocument('project')).value.layerAssets,undefined);
 });
@@ -99,13 +99,13 @@ test('library API keeps native role, scope and Origin gates; IDs cannot escape t
   const runtime={config,repository,layerUploads:uploads,mutationTransaction:work=>work(),authorize:async()=>({user:actor,role:'admin',scope})};
   const api=createLayerAssetApi(runtime);
   assert.equal((await api.handle(new Request('https://public.example/api/layer-assets'))).status,200);
-  const body=await (await api.handle(new Request('https://public.example/studio/api/layer-assets'))).json();assert.deepEqual(body.assets,[]);
-  assert.equal((await api.handle(new Request('https://public.example/studio/api/layer-assets/00000000-0000-4000-8000-000000000001'))).status,404);
+  const body=await (await api.handle(new Request('https://public.example/admin-app/api/layer-assets'))).json();assert.deepEqual(body.assets,[]);
+  assert.equal((await api.handle(new Request('https://public.example/admin-app/api/layer-assets/00000000-0000-4000-8000-000000000001'))).status,404);
   const reader=createLayerAssetApi({...runtime,authorize:async()=>({user:actor,role:'reader',scope})});
-  assert.equal((await reader.handle(new Request('https://public.example/studio/api/layer-assets'))).status,403);
+  assert.equal((await reader.handle(new Request('https://public.example/admin-app/api/layer-assets'))).status,403);
   const foreign=createLayerAssetApi({...runtime,authorize:async()=>({user:actor,role:'admin',scope:{...scope,workspaceId:'other'}})});
-  assert.equal((await foreign.handle(new Request('https://public.example/studio/api/layer-assets'))).status,403);
-  assert.equal((await api.handle(new Request('https://public.example/studio/api/layer-assets/upload',{method:'POST',headers:{origin:'https://evil.example','content-type':'application/json'},body:'{}'}))).status,403);
+  assert.equal((await foreign.handle(new Request('https://public.example/admin-app/api/layer-assets'))).status,403);
+  assert.equal((await api.handle(new Request('https://public.example/admin-app/api/layer-assets/upload',{method:'POST',headers:{origin:'https://evil.example','content-type':'application/json'},body:'{}'}))).status,403);
 });
 
 async function nativeLayerFixture({capabilityVersion=3,onPreflight,onLock}={}) {
@@ -133,7 +133,7 @@ async function nativeLayerFixture({capabilityVersion=3,onPreflight,onLock}={}) {
     }),snapshot);
   };
   const api=createLayerAssetApi({config,repository,layerUploads:uploads,mutationTransaction,authorize:async()=>principal});
-  const post=body=>api.handle(new Request('https://public.example/studio/api/layer-assets/upload',{method:'POST',
+  const post=body=>api.handle(new Request('https://public.example/admin-app/api/layer-assets/upload',{method:'POST',
     headers:{origin:'https://public.example','sec-fetch-site':'same-origin','content-type':'application/json'},body:JSON.stringify(body)}));
   const prepare={operation:'prepare',sha256:media.sha256,size:media.size,contentType:'image/png',role:'table',label:'Bord · Svart och guld',width:1440,height:2560};
   const prepared=await post(prepare);assert.equal(prepared.status,200);const grant=await prepared.json();

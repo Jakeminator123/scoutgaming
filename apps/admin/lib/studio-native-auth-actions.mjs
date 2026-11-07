@@ -120,9 +120,9 @@ async function revokeIdentity(boDb,id) {
 // Direct handlers for the existing CRAIG identity. No account/bootstrap/signing
 // secret is invented; all mutations require the explicit native request origin.
 export function createStudioNativeAuthActions({ boDb,gameDb,scope,authorize,mail,publicOrigin,allowedOrigins = [publicOrigin],
-  authBase = '/studio/api/auth',rateLimit,clientAddress,now = Date.now } = {}) {
+  authBase = '/admin-app/api/auth',rateLimit,clientAddress,now = Date.now } = {}) {
   if (!boDb?.prepare || !boDb?.transaction || typeof authorize !== 'function'
-    || !['/studio/api/auth','/api/auth'].includes(authBase) || !Array.isArray(allowedOrigins) || !allowedOrigins.length) fail(503);
+    || !['/admin-app/api/auth','/api/auth'].includes(authBase) || !Array.isArray(allowedOrigins) || !allowedOrigins.length) fail(503);
   scope = validateStudioScope(scope);
   const origins = new Set(allowedOrigins.map(origin));
   const identity = craigIdentity(boDb), authEpoch = installBoAuthEpoch(boDb);

@@ -15,10 +15,10 @@ const contextKeys = new Set(['dealer','dealerId','operator','room','table','game
 export function legacyStudioDocumentHref(request, {basePath = ''} = {}) {
   if (!['GET','HEAD'].includes(request.method) || request.body || request.headers.has('next-action')) return null;
   const url = new URL(request.url);
-  if (basePath !== '' && basePath !== '/studio') return null;
+  if (basePath !== '' && basePath !== '/admin-app') return null;
   const mounted = !basePath || url.pathname.startsWith(basePath+'/');
   const path = mounted ? url.pathname.slice(basePath.length) : url.pathname;
-  const auth = path.match(/^\/(?:studio\/)?(?:control\/)?(login|set-password)\/?$/);
+  const auth = path.match(/^\/(?:admin-app\/)?(?:control\/)?(login|set-password)\/?$/);
   if (auth) {
     const mode = auth[1], query = new URLSearchParams();
     if (mode === 'login') query.set('returnTo', studioLoginReturnTo(url.searchParams.getAll('returnTo').length === 1 ? url.searchParams.get('returnTo') : null));

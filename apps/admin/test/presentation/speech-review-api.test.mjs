@@ -14,9 +14,9 @@ import {wrapNativePresentationRepository} from '../../lib/presentation-runtime-r
 import {presentationCapabilitiesForVersion,PRESENTATION_CAPABILITY_VERSION_HEADER} from '../../../../packages/presentation/capability-contract.mjs';
 
 const origin='https://studio.example.invalid',scope=Object.freeze({environment:'test',workspaceId:'speech-review'});
-const config={scope,apiBase:'/studio/api/admin',authBase:'/studio/api/auth',
+const config={scope,apiBase:'/admin-app/api/admin',authBase:'/admin-app/api/auth',
   allowedOrigins:['https://public.example.invalid',origin],publicHosts:['public.example.invalid','studio.example.invalid']};
-const id='50000000-0000-4000-8000-000000000001',sha256='a'.repeat(64),path='/studio/api/videos/speech-review';
+const id='50000000-0000-4000-8000-000000000001',sha256='a'.repeat(64),path='/admin-app/api/videos/speech-review';
 const request=(body,headers={},target=path)=>new Request(origin+target,{method:'POST',
   headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json',...headers},body:JSON.stringify(body)});
 const selection={dealerId:'paow',lineId:'goodluck',language:'sv'};
@@ -136,7 +136,7 @@ test('only a current same-origin admin in this scope can review',async()=>{
 });
 
 test('ordinary classification can keep or clear a review but never mint or reattribute one',async()=>{
-  const f=await fixture(),classify=(previous,metadata)=>f.api.handle(request({id,sha256,previous,metadata},{},'/studio/api/videos/classify'));
+  const f=await fixture(),classify=(previous,metadata)=>f.api.handle(request({id,sha256,previous,metadata},{},'/admin-app/api/videos/classify'));
   const forged=structuredClone(f.record.classification);
   forged.recordedSpeech.review={status:'approved',by:'Jakob',at:'2026-10-27T00:00:00.000Z',identity:recordedSpeechIdentity(forged.recordedSpeech)};
   const before=f.pool.snapshot();

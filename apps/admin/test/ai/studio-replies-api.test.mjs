@@ -4,12 +4,12 @@ import {createStudioRepliesApi} from '../../lib/studio-replies-api.mjs';
 
 const origin='https://public.example.invalid',labOrigin='https://studio.example.invalid';
 const scope={environment:'test',workspaceId:'studio-test'};
-const config={scope,allowedOrigins:[origin,labOrigin],publicHosts:['public.example.invalid','studio.example.invalid'],apiBase:'/studio/api/admin',authBase:'/studio/api/auth'};
+const config={scope,allowedOrigins:[origin,labOrigin],publicHosts:['public.example.invalid','studio.example.invalid'],apiBase:'/admin-app/api/admin',authBase:'/admin-app/api/auth'};
 const id='2d892414-d620-4b72-9b33-cfa85e1a4a0b',otherId='6baaacb4-64a6-4265-95a5-a21e8993a600';
 const media=kind=>({available:true,sha256:'a'.repeat(64),contentType:kind==='audio'?'audio/wav':'video/mp4',size:128});
 const item=(changes={})=>({id,dealerId:'vera',exactText:'Welcome to the table.',language:'en',createdAt:'2026-10-12T00:00:00.000Z',profileRevision:'b'.repeat(64),revision:1,categories:[],reviewStatus:'pending',media:{audio:media('audio'),video:media('video')},...changes});
 const failure=(code,statusCode)=>Object.assign(new Error('secret-provider-detail'),{code,statusCode});
-const request=(path='?dealer=vera',options={})=>new Request(origin+'/studio/api/replies'+path,options);
+const request=(path='?dealer=vera',options={})=>new Request(origin+'/admin-app/api/replies'+path,options);
 const patch=(body={},options={})=>request('/'+id,{method:'PATCH',headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json',...options.headers},body:JSON.stringify({dealerId:'vera',categories:['game-win'],expectedRevision:1,...body})});
 function setup(overrides={}) {
   const calls=[];

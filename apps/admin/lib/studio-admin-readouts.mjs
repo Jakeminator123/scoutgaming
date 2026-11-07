@@ -9,7 +9,7 @@ const fail=()=>{throw Object.assign(Error('studio_admin_readout_unavailable'),{s
 export function createStudioAdminReadouts({db,scope,now=()=>new Date().toISOString()}={}) {
   scope=validateStudioScope(scope);
   const handlers=new Map();
-  const register=(action,read)=>handlers.set(`GET /studio/api/admin/${action}`,async context=>{
+  const register=(action,read)=>handlers.set(`GET /admin-app/api/admin/${action}`,async context=>{
     if(canonicalStudioJson(validateStudioScope(context.scope))!==canonicalStudioJson(scope)
       || !isStudioRole(context.actor?.role) || typeof context.actor?.user!=='string' || !context.actor.user.trim()) {
       throw Object.assign(Error('studio_admin_request_rejected'),{statusCode:403});

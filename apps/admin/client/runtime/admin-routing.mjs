@@ -1,6 +1,6 @@
 export const adminContextKeys=Object.freeze(['operator','table','dealer','composition','lane','game']);
 
-const canonicalAccountHref=href=>href.replace(/^\/(?:studio\/)?admin\/admin\/players(?=[?#]|$)/,'/admin/accounts?flik=spelare');
+const canonicalAccountHref=href=>href.replace(/^\/(?:admin-app\/)?admin\/admin\/players(?=[?#]|$)/,'/admin/accounts?flik=spelare');
 
 // Compatibility for imported design links only. Admin components and route
 // selection use their real /admin pathnames, never a virtual Control pathname.
@@ -11,7 +11,7 @@ export function adminHref(href){
 }
 
 export function adminPathname(pathname){
-  return pathname.replace(/^\/studio(?=\/admin(?:\/|$))/,'');
+  return pathname.replace(/^\/admin-app(?=\/admin(?:\/|$))/,'');
 }
 
 export function isInternalAdminPathname(pathname){

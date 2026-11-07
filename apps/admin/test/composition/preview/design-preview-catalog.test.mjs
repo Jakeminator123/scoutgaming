@@ -74,8 +74,8 @@ test("the lobby shows the published miljöbild, Admin the saved one, and no bet 
   const room = parseLobbyCatalog(result).rooms[0];
   assert.equal(room.image, '/api/presentation/layers/north/' + published.id, 'the lobby reads the published package, never the draft');
   const adminRoom = result.administration.rooms.find(row => row.id === f.room.id);
-  assert.equal(adminRoom.illustration, '/studio/api/layer-assets/' + saved.id, "Admin's room picture follows the saved environment");
-  assert.equal(result.administration.compositions.find(row => row.id === laneId).illustration, '/studio/api/layer-assets/' + saved.id);
+  assert.equal(adminRoom.illustration, '/admin-app/api/layer-assets/' + saved.id, "Admin's room picture follows the saved environment");
+  assert.equal(result.administration.compositions.find(row => row.id === laneId).illustration, '/admin-app/api/layer-assets/' + saved.id);
   assert.doesNotMatch(JSON.stringify(result.lobby), /croupier\/media|sha256/);
 });
 // Preview 29 Oct 2026: a new room was open and published without game settings; the lobby offered it and the

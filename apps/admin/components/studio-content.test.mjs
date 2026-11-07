@@ -73,7 +73,7 @@ test('Probe selection stays in Admin and preserves room context under either mou
   const { selectionHref } = load('./studio-types.ts');
   const previous = process.env.NEXT_PUBLIC_LAB_BASE_PATH;
   try {
-    for (const basePath of ['', '/studio']) {
+    for (const basePath of ['', '/admin-app']) {
       process.env.NEXT_PUBLIC_LAB_BASE_PATH = basePath;
       const href = selectionHref(basePath + '/admin/probe', '?dealer=astrid&event=idle.ready&operator=north&table=room-1&lane=portrait&token=private', 'saga', 'idle.ready');
       assert.equal(href, "/admin/dealers/saga?flik=tal&event=idle.ready&composition=portrait&operator=north&table=room-1");

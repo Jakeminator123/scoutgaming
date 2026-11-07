@@ -59,7 +59,7 @@ async function quickFixture(t,{dealerId='dragan',copyOf=null}={}) {
       expectedProjectRevision:project.revision,expectedAdministrationRevision:administration.revision,expectedPackageRevision:pack?.revision??null,...extra};
   };
   const request=async(path,value)=>{
-    const response=await http.handle(new Request(origin+'/studio/api/admin/'+path,{method:value===undefined?'GET':'POST',
+    const response=await http.handle(new Request(origin+'/admin-app/api/admin/'+path,{method:value===undefined?'GET':'POST',
       headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json'},...(value===undefined?{}:{body:JSON.stringify(value)})}));
     return {status:response.status,json:await response.json()};
   };
@@ -155,8 +155,8 @@ test('one revision-bound published standard creates new games without changing e
   const project=await f.raw.readDocument('project');
   assert.deepEqual(project.value.standardAppearance,choose.reference);
   const service=createStandardAppearanceApi({repository:f.repository,scope:f.scope});
-  await assert.rejects(service.handlers.get('POST /studio/api/admin/standard-appearance')({actor:{user:'partner',role:'operator'},scope:f.scope,body:choose}),{statusCode:403});
-  await assert.rejects(service.handlers.get('POST /studio/api/admin/standard-appearance')({actor,scope:{...f.scope,workspaceId:'another'},body:choose}),{statusCode:403});
+  await assert.rejects(service.handlers.get('POST /admin-app/api/admin/standard-appearance')({actor:{user:'partner',role:'operator'},scope:f.scope,body:choose}),{statusCode:403});
+  await assert.rejects(service.handlers.get('POST /admin-app/api/admin/standard-appearance')({actor,scope:{...f.scope,workspaceId:'another'},body:choose}),{statusCode:403});
   const forged={...project.value,standardAppearance:{...choose.reference,roomId:'someone-else'}};
   await assert.rejects(f.raw.saveDocument('project',{value:forged,expectedRevision:project.revision,actor:'fixture'}),{code:'studio_standard_appearance_action_required'});
   assert.equal((await f.request('standard-appearance',choose)).status,409,'stale preview cannot write');
@@ -170,14 +170,14 @@ test('one revision-bound published standard creates new games without changing e
   assert.equal((await f.raw.readDocument('project')).revision,project.revision,'new game does not rewrite the standard or project');
   const pendingBody={...await f.body('Prepared before archive',{gameConfig:settings}),operatorId:'south',expectedPackageRevision:next.json.packageRevision};
   const pendingContext={body:pendingBody,actor,scope:f.scope};
-  const prepared=await f.rooms.preparations.get('POST /studio/api/admin/presentation-room')(pendingContext);
+  const prepared=await f.rooms.preparations.get('POST /admin-app/api/admin/presentation-room')(pendingContext);
   // Real lifecycle archive removes the source from the current package. Its
   // immutable history still exists, but must not become an available default.
   const archived=await f.request('room-lifecycle',{operatorId:'north',roomId,archived:true,
     expectedPackageRevision:(await f.store.getCurrentPackage('north')).revision,expectedAdministrationRevision:(await f.raw.readDocument('administration')).revision});
   assert.equal(archived.status,200,JSON.stringify(archived.json));
   const stoppedBefore=await configs();
-  await assert.rejects(f.rooms.handlers.get('POST /studio/api/admin/presentation-room')({...pendingContext,prepared}),{statusCode:409},'a source archived after preparation is rechecked under the write lock');
+  await assert.rejects(f.rooms.handlers.get('POST /admin-app/api/admin/presentation-room')({...pendingContext,prepared}),{statusCode:409},'a source archived after preparation is rechecked under the write lock');
   const afterArchive={...await f.body('Blocked source',{gameConfig:settings}),operatorId:'south',expectedPackageRevision:(await f.store.getCurrentPackage('south')).revision};
   assert.equal((await f.post(afterArchive)).status,409);
   const replay=await f.post(create);assert.equal(replay.status,200,JSON.stringify(replay.json));assert.equal(replay.json.duplicate,true,'the existing target remains recoverable after the standard source is archived');

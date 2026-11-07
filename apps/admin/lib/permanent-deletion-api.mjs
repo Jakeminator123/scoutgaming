@@ -281,7 +281,7 @@ export function createPermanentDeletionApi({repository,scope,now=Date.now}={}){
  }
 
  const handlers=new Map();
- const endpoint=(action,handler)=>handlers.set(`POST /studio/api/admin/${action}`,async context=>{trusted(context);
+ const endpoint=(action,handler)=>handlers.set(`POST /admin-app/api/admin/${action}`,async context=>{trusted(context);
   return repository.transaction(()=>repository.withTransactionClient(async client=>handler(context,client,
    await createOperatorStore({sql:client,scope,now,transaction:work=>repository.withTransactionClient(work)}))));});
  endpoint('resource-delete-check',async(context,client,operators)=>{

@@ -85,13 +85,13 @@ async function fixture(poolOptions) {
   row.branding = JSON.stringify({ ...JSON.parse(row.branding), roomGameConfigVersions: { 'john-room': 'config-7' } });
   const config = { boDb, scope, now: () => now, pool, readAdministration, store,
     gameDb: { prepare: () => ({ all: async () => [], get: async () => undefined }) },
-    allowedOrigins: [origin, 'https://studio.example.invalid'], publicHosts: [host, 'studio.example.invalid'], apiBase: '/studio/api/admin', authBase: '/studio/api/auth',
+    allowedOrigins: [origin, 'https://studio.example.invalid'], publicHosts: [host, 'studio.example.invalid'], apiBase: '/admin-app/api/admin', authBase: '/admin-app/api/auth',
     journal: createOperatorJournal({ log: () => {}, now: () => now }) };
   return { store, config, pool, admin: session(users[0], 'aa'.repeat(32)), editor: session(users[1], 'bb'.repeat(32)), viewer: session(users[2], 'cc'.repeat(32)),
     southAdmin: session(users[3], 'dd'.repeat(32)), night: session(users[4], 'ee'.repeat(32)) };
 }
 const page = (f, cookie, view) => partnerWorkspaceInitialData(request(cookie, workspaceSurfacePath('partner', view, john.slug)), { config: f.config, store: f.store, operatorSlug: john.slug, view });
-const api = (f, cookie, action, body) => handlePartnerAuth(request(cookie, `/studio/api/partner/${action}?operator=${john.slug}`, body ? { body } : {}), f.config);
+const api = (f, cookie, action, body) => handlePartnerAuth(request(cookie, `/admin-app/api/partner/${action}?operator=${john.slug}`, body ? { body } : {}), f.config);
 
 test('a redaktör is denied Team, Spelare, Ekonomi and Integration by direct address, without their data', async () => {
   const f = await fixture();
@@ -175,7 +175,7 @@ test('the snapshot carries the assignment, room state, lobby link, config versio
   const waiting = (await page(f, f.admin, 'overview')).snapshot;
   assert.equal(waiting.draft?.revision, 1); assert.equal(waiting.draft?.basePackageRevision, 1);
   assert.equal(waiting.invitations, 1);
-  await assert.rejects(partnerWorkspaceData(request(f.admin, '/studio/api/partner/snapshot'), { config: f.config, store: f.store, operatorSlug: john.slug, view: 'unknown' }), error => error.statusCode === 404);
+  await assert.rejects(partnerWorkspaceData(request(f.admin, '/admin-app/api/partner/snapshot'), { config: f.config, store: f.store, operatorSlug: john.slug, view: 'unknown' }), error => error.statusCode === 404);
 });
 
 test('a member of one company is refused another company\'s pages, economy and API without any of its data', async () => {
@@ -188,7 +188,7 @@ test('a member of one company is refused another company\'s pages, economy and A
       assert.equal(leaked, null);
     }
     for (const action of ['snapshot', 'branding', 'team', 'journal']) {
-      const response = await handlePartnerAuth(request(cookie, `/studio/api/partner/${action}?operator=${south.slug}`), f.config);
+      const response = await handlePartnerAuth(request(cookie, `/admin-app/api/partner/${action}?operator=${south.slug}`), f.config);
       assert.equal(response.status, 403, action);
       const text = await response.text();
       assert.deepEqual(JSON.parse(text), { error: 'Access denied' });
@@ -203,7 +203,7 @@ test('a member of one company is refused another company\'s pages, economy and A
   // (The scene template is shared fixture material, so its id is not a company marker.)
   assert.doesNotMatch(JSON.stringify(theirs), /john-room|john-paused|john-admin|john-editor|Johns/);
   // And the reverse: John's administrator's economy snapshot never carries South.
-  const mine = await handlePartnerAuth(request(f.admin, `/studio/api/partner/snapshot?operator=${john.slug}`), f.config);
+  const mine = await handlePartnerAuth(request(f.admin, `/admin-app/api/partner/snapshot?operator=${john.slug}`), f.config);
   assert.equal(mine.status, 200);
   assert.doesNotMatch(await mine.text(), /south-room|south-admin|Souths/);
 });
@@ -216,7 +216,7 @@ test('an anonymous or forged session is refused on every new address before any 
         error => error.statusCode === 401, `${view} ${cookie}`);
     }
     for (const action of ['snapshot', 'branding', 'team', 'journal']) {
-      const response = await handlePartnerAuth(request(cookie, `/studio/api/partner/${action}?operator=${john.slug}`), f.config);
+      const response = await handlePartnerAuth(request(cookie, `/admin-app/api/partner/${action}?operator=${john.slug}`), f.config);
       assert.equal(response.status, 401, `${action} ${cookie}`);
       assert.doesNotMatch(await response.text(), /john|astrid|Johns/i);
     }
@@ -288,7 +288,7 @@ test('Integration lists only the company\'s own keys, masked, and only to a role
   // John's members cannot read South's keys through the page or the snapshot API.
   for (const cookie of [f.admin, f.viewer]) {
     await assert.rejects(integration(f, cookie, south), error => error.statusCode === 403);
-    const response = await handlePartnerAuth(request(cookie, `/studio/api/partner/snapshot?operator=${south.slug}`), f.config);
+    const response = await handlePartnerAuth(request(cookie, `/admin-app/api/partner/snapshot?operator=${south.slug}`), f.config);
     assert.equal(response.status, 403); assert.doesNotMatch(await response.text(), /south-live/);
   }
   // A snapshot that would carry another company's key is refused before it renders.
@@ -305,7 +305,7 @@ test('Partnerportalen cannot create, rotate or revoke a key; only Admin can, so 
   for (const cookie of [f.admin, f.viewer, f.southAdmin]) {
     for (const action of ['apikeys', 'apikeys/create', 'apikeys/rotate', 'keys']) {
       for (const body of [{ operatorId: john.id, name: 'Egen' }, { operatorId: south.id, name: 'Annans' }, { id: 'john-live' }]) {
-        const response = await handlePartnerAuth(request(cookie, `/studio/api/partner/${action}?operator=${john.slug}`, { body }), f.config);
+        const response = await handlePartnerAuth(request(cookie, `/admin-app/api/partner/${action}?operator=${john.slug}`, { body }), f.config);
         assert.ok(response.status >= 400 && response.status < 500, `${action} ${response.status}`);
         assert.doesNotMatch(await response.text(), /ck_live|cs_|LEAK/);
       }

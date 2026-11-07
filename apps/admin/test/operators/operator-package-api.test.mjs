@@ -51,7 +51,7 @@ async function createSgTest(pool) {
 }
 
 function request(action, body, headers = {}) {
-  return new Request(`${origin}/studio/api/admin/${action}`, {
+  return new Request(`${origin}/admin-app/api/admin/${action}`, {
     method: 'POST',
     headers: { origin, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json', ...headers },
     body: JSON.stringify(body),
@@ -90,7 +90,7 @@ test('admin POST uses the session actor, refuses a query-only pool, and keeps th
   };
   const { api } = apiFor(pool, createSeedProject(), storeFactory);
   const body = { operatorId: 'sg-test', lanes: ['mobile-phone'] };
-  const missingOrigin = new Request(`${origin}/studio/api/admin/operator-package`, {
+  const missingOrigin = new Request(`${origin}/admin-app/api/admin/operator-package`, {
     method: 'POST', headers: { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' }, body: JSON.stringify(body),
   });
   assert.equal((await api.handle(missingOrigin)).status, 403);
@@ -154,7 +154,7 @@ test('a registered extra cannot publish through a legacy adapter merely by prese
   let writes=0;
   const api=createOperatorPackageApi({pool:memoryPool(),scope,project,gameLanes:[{schemaVersion:1,id:lane.id,label:'Nora',renderer:'portrait-video',dealer:'nora',mediaCollection:'nora-presentation'}],
     storeFactory:async()=>{writes++;throw Error('must not publish without own captured registry');}});
-  await assert.rejects(api.handlers.get('POST /studio/api/admin/operator-package')({body:{operatorId:'north',lanes:[lane.id]},actor:session}),e=>e.statusCode===503);
+  await assert.rejects(api.handlers.get('POST /admin-app/api/admin/operator-package')({body:{operatorId:'north',lanes:[lane.id]},actor:session}),e=>e.statusCode===503);
   assert.equal(writes,0);
 });
 
@@ -259,8 +259,8 @@ async function nativeFixture({dealer='linnea',materials=null}={}){
   };
   const api=createOperatorPackageApi({pool,scope:nativeScope,repository,videoRegistry,now:clock,materials});
   const context={body:{operatorId:'north',lanes:[lane.id]},actor:{user:'tester'},scope:nativeScope};
-  const prepare=()=>api.preparations.get('POST /studio/api/admin/operator-package')(context);
-  const publish=prepared=>api.handlers.get('POST /studio/api/admin/operator-package')({...context,...(prepared===undefined?{}:{prepared})});
+  const prepare=()=>api.preparations.get('POST /admin-app/api/admin/operator-package')(context);
+  const publish=prepared=>api.handlers.get('POST /admin-app/api/admin/operator-package')({...context,...(prepared===undefined?{}:{prepared})});
   const direct=await createOperatorStore({sql:pool,scope:nativeScope,now:clock});
   return {pool,repository,project,lane,administration,record,api,context,prepare,publish,direct,videoRegistry,io:()=>io,setDuring:fn=>changeDuringVerification=fn};
 }
@@ -315,8 +315,8 @@ async function placementFixture(options){
   const saved=await f.repository.readDocument('project');
   const body={action:'publish-scene-layout',operatorId:'north',compositionId:lane.id,expectedPackageRevision:9,expectedProjectRevision:saved.revision};
   const context={...f.context,body};
-  return {...f,presentation,room,body,composition,context,prepare:()=>f.api.preparations.get('POST /studio/api/admin/operator-package')(context),
-    publish:prepared=>f.api.handlers.get('POST /studio/api/admin/operator-package')({...context,...(prepared===undefined?{}:{prepared})})};
+  return {...f,presentation,room,body,composition,context,prepare:()=>f.api.preparations.get('POST /admin-app/api/admin/operator-package')(context),
+    publish:prepared=>f.api.handlers.get('POST /admin-app/api/admin/operator-package')({...context,...(prepared===undefined?{}:{prepared})})};
 }
 
 async function idleRefreshFixture(){
@@ -334,8 +334,8 @@ async function idleRefreshFixture(){
   const base=await f.repository.getMedia(mediaId);
   await f.repository.classifyMedia(mediaId,{sha256:mediaHash,expectedRevision:base.revision,metadata:{...f.record.classification,notes:'Restored source note'},actor:'tester'});
   const body={action:'refresh-dealer-idle',operatorId:'north',roomId:f.room.id,dealerId:'paow',expectedPackageRevision:9},context={...f.context,body};
-  return {...f,alternate,policy,body,context,prepare:()=>f.api.preparations.get('POST /studio/api/admin/operator-package')(context),
-    publish:prepared=>f.api.handlers.get('POST /studio/api/admin/operator-package')({...context,...(prepared===undefined?{}:{prepared})})};
+  return {...f,alternate,policy,body,context,prepare:()=>f.api.preparations.get('POST /admin-app/api/admin/operator-package')(context),
+    publish:prepared=>f.api.handlers.get('POST /admin-app/api/admin/operator-package')({...context,...(prepared===undefined?{}:{prepared})})};
 }
 
 test('scoped idle publication preserves published geometry, branding, all non-idle data, drafts and history',async()=>{
@@ -354,10 +354,10 @@ test('scoped idle publication rejects foreign rooms, dealers, payloads, preparat
   const f=await idleRefreshFixture(),before=f.pool.snapshot();
   for(const patch of [{operatorId:'south'},{roomId:'missing'},{dealerId:'linnea'},{expectedPackageRevision:8},{expectedPackageRevision:null},
     {presentation:f.presentation},{lanes:[f.lane.id]},{dealerId:'../paow'}]) {
-    await assert.rejects(f.api.preparations.get('POST /studio/api/admin/operator-package')({...f.context,body:{...f.body,...patch}}),e=>[400,409,422].includes(e.statusCode));
+    await assert.rejects(f.api.preparations.get('POST /admin-app/api/admin/operator-package')({...f.context,body:{...f.body,...patch}}),e=>[400,409,422].includes(e.statusCode));
   }
   const prepared=await f.prepare();await assert.rejects(f.publish({...prepared}),e=>e.statusCode===422);
-  await assert.rejects(f.api.preparations.get('POST /studio/api/admin/operator-package')({...f.context,scope:{...nativeScope,workspaceId:'other'}}),e=>e.statusCode===403);
+  await assert.rejects(f.api.preparations.get('POST /admin-app/api/admin/operator-package')({...f.context,scope:{...nativeScope,workspaceId:'other'}}),e=>e.statusCode===403);
   assert.deepEqual(f.pool.snapshot(),before);
 });
 
@@ -429,11 +429,11 @@ test('scene layout intent is exact, nonzero and scoped; malicious or stale input
     {tableId:placementTable},{roomId:f.room.id},{actor:'attacker'},{lanes:[f.lane.id]},{presentation:f.presentation},{expectedPackageRevision:8},
     {compositionId:'../other'},{compositionId:'original'},{compositionId:'missing'},{operatorId:'south'},
     {expectedProjectRevision:null},{expectedProjectRevision:''},{expectedProjectRevision:'stale-project'},{action:'update-scene-layout'}]){
-    await assert.rejects(f.api.preparations.get('POST /studio/api/admin/operator-package')({...f.context,body:{...f.body,...patch}}),e=>[400,409,422].includes(e.statusCode));
+    await assert.rejects(f.api.preparations.get('POST /admin-app/api/admin/operator-package')({...f.context,body:{...f.body,...patch}}),e=>[400,409,422].includes(e.statusCode));
   }
   for(const field of Object.keys(f.body)){const missing={...f.body};delete missing[field];
-    await assert.rejects(f.api.preparations.get('POST /studio/api/admin/operator-package')({...f.context,body:missing}),e=>e.statusCode===400);}
-  await assert.rejects(f.api.preparations.get('POST /studio/api/admin/operator-package')({...f.context,scope:{...nativeScope,workspaceId:'other'}}),e=>e.statusCode===403);
+    await assert.rejects(f.api.preparations.get('POST /admin-app/api/admin/operator-package')({...f.context,body:missing}),e=>e.statusCode===400);}
+  await assert.rejects(f.api.preparations.get('POST /admin-app/api/admin/operator-package')({...f.context,scope:{...nativeScope,workspaceId:'other'}}),e=>e.statusCode===403);
   assert.deepEqual(f.pool.snapshot(),before);
 });
 
@@ -459,7 +459,7 @@ test('saved scene publication keeps room material choices and rejects forged or 
   f.body.expectedPackageRevision=10;await f.publish();assert.deepEqual(publicPackageBranding((await f.direct.getCurrentPackage('north')).branding),publicPackageBranding(branding));
   const clean=await placementFixture(),prepared=await clean.prepare(),before=clean.pool.snapshot();
   await assert.rejects(clean.publish({...prepared}),e=>e.statusCode===422);
-  await assert.rejects(clean.api.handlers.get('POST /studio/api/admin/operator-package')({...clean.context,body:{...clean.body,compositionId:'another-scene'},prepared}),e=>e.statusCode===422);
+  await assert.rejects(clean.api.handlers.get('POST /admin-app/api/admin/operator-package')({...clean.context,body:{...clean.body,compositionId:'another-scene'},prepared}),e=>e.statusCode===422);
   assert.deepEqual(clean.pool.snapshot(),before);
 });
 
@@ -599,8 +599,8 @@ test('advanced republication refuses removing an in-use presentation or changing
   const saved=await f.repository.readDocument('project'),other=defaultPresentationLane('astrid');other.id='other-presentation';saved.value.lanes.push(other);
   await f.repository.saveDocument('project',{value:saved.value,expectedRevision:saved.revision,actor:'tester'});
   const context={...f.context,body:{operatorId:'north',lanes:[other.id]}};
-  const prepared=await f.api.preparations.get('POST /studio/api/admin/operator-package')(context);
-  await assert.rejects(f.api.handlers.get('POST /studio/api/admin/operator-package')({...context,prepared}),e=>e.statusCode===409);
+  const prepared=await f.api.preparations.get('POST /admin-app/api/admin/operator-package')(context);
+  await assert.rejects(f.api.handlers.get('POST /admin-app/api/admin/operator-package')({...context,prepared}),e=>e.statusCode===409);
   assert.equal((await f.direct.getCurrentPackage('north')).revision,2);
   const changed=await f.repository.readDocument('project');
   changed.value.lanes[0].dealers=['astrid'];changed.value.lanes[0].layers.dealer.default='astrid';changed.value.lanes[0].layers.dealer.allowed=['astrid'];
@@ -615,7 +615,7 @@ test('advanced republication refuses removing an in-use presentation or changing
 test('native SQL failure rolls back publisher and forged or mismatched preparations cannot cross intent boundaries',async()=>{
   const f=await nativeFixture(),prepared=await f.prepare(),before=f.pool.snapshot();
   await assert.rejects(f.publish({...prepared}),e=>e.statusCode===422);
-  await assert.rejects(f.api.handlers.get('POST /studio/api/admin/operator-package')({...f.context,body:{operatorId:'other',lanes:[f.lane.id]},prepared}),e=>e.statusCode===422);
+  await assert.rejects(f.api.handlers.get('POST /admin-app/api/admin/operator-package')({...f.context,body:{operatorId:'other',lanes:[f.lane.id]},prepared}),e=>e.statusCode===422);
   f.pool.failNext('publish-package');await assert.rejects(f.publish(prepared),e=>e.statusCode===503);
   assert.deepEqual(f.pool.snapshot(),before);
 });
@@ -783,8 +783,8 @@ test('native publication of all measured filmed takes requires v29 and installed
     const videoRegistry={loadCaptured:async snapshot=>({videos:snapshot.mediaRows.map(row=>({...row,dealer:row.classification.dealerId,bytes:row.size,available:true,integrity:'verified'})),families:[]}),verifyCapturedMedia:async()=>{}};
     const api=createOperatorPackageApi({pool,scope:nativeScope,repository:guarded,videoRegistry,now:clock});
     const context={body:{operatorId:'north',lanes:[source.project.lanes[0].id]},actor:{user:'tester'},scope:nativeScope};
-    const prepared=await api.preparations.get('POST /studio/api/admin/operator-package')(context),before=pool.snapshot();
-    const publish=()=>api.handlers.get('POST /studio/api/admin/operator-package')({...context,prepared});
+    const prepared=await api.preparations.get('POST /admin-app/api/admin/operator-package')(context),before=pool.snapshot();
+    const publish=()=>api.handlers.get('POST /admin-app/api/admin/operator-package')({...context,prepared});
     if(version===28||!installed){
       await assert.rejects(publish,e=>e.code===(version===28?'studio_presentation_runtime_update_required':'studio_extended_presentation_storage_unavailable'));
       assert.deepEqual(pool.snapshot(),before);
@@ -797,7 +797,7 @@ test('native publication of all measured filmed takes requires v29 and installed
     }
     assert.equal(fetches,1);
     const raw=createOperatorPackageApi({pool,scope:nativeScope,repository,videoRegistry,now:clock});
-    await assert.rejects(raw.handlers.get('POST /studio/api/admin/operator-package')(context),e=>e.code==='studio_presentation_runtime_update_required');
+    await assert.rejects(raw.handlers.get('POST /admin-app/api/admin/operator-package')(context),e=>e.code==='studio_presentation_runtime_update_required');
   }
 });
 
@@ -897,7 +897,7 @@ async function approve(store,materialId,role,tableBinding,operatorId='north'){
     asset:ownAsset(materialId,role,role==='table'?'7':'6'),...(tableBinding?{tableBinding}:{})});
   await store.appendMaterial({actor:'staff-1',audit:staff(),operatorId,materialId,expectedRevision:1,state:'approved'});
 }
-const handler=f=>f.api.handlers.get('POST /studio/api/admin/operator-package'),preparation=f=>f.api.preparations.get('POST /studio/api/admin/operator-package');
+const handler=f=>f.api.handlers.get('POST /admin-app/api/admin/operator-package'),preparation=f=>f.api.preparations.get('POST /admin-app/api/admin/operator-package');
 async function admin(f,body){const context={...f.context,body};return handler(f)({...context,prepared:await preparation(f)(context)});}
 function brandingApi(f,db){
   const readAdministration=()=>f.repository.readDocument('administration');
@@ -1002,7 +1002,7 @@ test('without 021, with 021 but no material, and with another company\'s materia
     if(scenario==='other company')await approve(db.store,ownBackground,'background',undefined,'south');
     const f=await nativeFixture({dealer:'paow',materials:()=>db.store}),lane=await unlockOwnMaterial(f);await withOwnRoom(f,lane);
     const plain=createOperatorPackageApi({pool:f.pool,scope:nativeScope,repository:f.repository,videoRegistry:f.videoRegistry,now:clock});
-    const expected=await plain.preparations.get('POST /studio/api/admin/operator-package')(f.context),prepared=await f.prepare();
+    const expected=await plain.preparations.get('POST /admin-app/api/admin/operator-package')(f.context),prepared=await f.prepare();
     assert.deepEqual(prepared.materialWarnings,[],scenario);
     assert.equal(canonicalStudioJson(prepared.presentation),canonicalStudioJson(expected.presentation),scenario);
     const before=await f.direct.getCurrentPackage('north'),receipt=await f.publish(prepared);assert.equal(receipt.materialWarnings,undefined);

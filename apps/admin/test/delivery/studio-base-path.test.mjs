@@ -3,23 +3,43 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import config from '../../next.config.mjs';
 import { surfaceBundleOptions } from '../../client/surface-bundle.mjs';
+import { ADMIN_API_PATH, ADMIN_MOUNT, RETIRED_ADMIN_MOUNT, adminMountPath } from '../../../../packages/navigation/server/platform-routing.mjs';
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
+const vercel = () => JSON.parse(read('../../../../vercel.json'));
+// vercel.json sets the request path to the mount before Next sees it: a public document (/admin, /lobby,
+// /partner), the API address (/api/admin/…) or the mount before 2026-11-07 (/studio/…). With another
+// basePath those documents would 404 while the build stays green.
+const transformed = path => {
+  const rule = vercel().services.admin.routes.find(row => new RegExp(row.src).test(path));
+  return rule ? path.replace(new RegExp(rule.src), rule.transforms[0].args) : null;
+};
 
-// vercel.json rewrites /admin, /lobby and /partner to /studio/*; with another basePath
-// those documents would 404 while the build stays green.
-test('Studio is mounted at the fixed /studio basePath that vercel.json routes to', () => {
-  assert.equal(config.basePath, '/studio');
+test('Admin is mounted at the fixed /admin-app basePath that vercel.json and the routing aliases lead to', () => {
+  assert.equal(config.basePath, ADMIN_MOUNT);
+  assert.equal(config.basePath, '/admin-app');
   assert.equal(config.env.NEXT_PUBLIC_LAB_BASE_PATH, config.basePath);
-  const routes = JSON.parse(read('../../../../vercel.json')).services.admin.routes;
-  assert.ok(routes.length > 0);
-  for (const route of routes) {
-    assert.ok(route.dest.startsWith(config.basePath + '/'), route.dest);
-    for (const transform of route.transforms) assert.ok(transform.args.startsWith(config.basePath + '/'), transform.args);
+  for (const [path, mounted] of [['/admin', '/admin-app/admin'], ['/admin/dealers/paow', '/admin-app/admin/dealers/paow'], ['/lobby', '/admin-app/lobby'],
+    ['/partner/login', '/admin-app/partner/login'], ['/api/admin', '/admin-app/api'], ['/api/admin/jobs', '/admin-app/api/jobs'],
+    ['/api/admin/admin/presentation-room', '/admin-app/api/admin/presentation-room'], ['/studio', '/admin-app'],
+    ['/studio/api/jobs/snabb', '/admin-app/api/jobs/snabb'], ['/studio/assistant-widget.js', '/admin-app/assistant-widget.js']]) {
+    assert.equal(transformed(path), mounted, path);
+    if (path.startsWith(ADMIN_API_PATH) || path.startsWith(RETIRED_ADMIN_MOUNT)) assert.equal(adminMountPath(path), mounted, `platformRoute alias ${path}`);
+    else assert.equal(adminMountPath(path), path, `no alias for ${path}`);
+  }
+  for (const path of ['/admin-app/admin', '/api/adminx', '/api/admins/jobs', '/studios', '/studio-preview/x', '/game', '/control/rooms']) {
+    assert.equal(transformed(path), null, path);
+    assert.equal(adminMountPath(path), path, path);
+  }
+  // The mount, the API address and the former mount are all routed to the admin service before the web catch-all.
+  const rewrites = vercel().rewrites, index = source => rewrites.findIndex(row => row.source === source);
+  for (const source of ['/admin-app/:path*', '/api/admin/:path*', '/studio/:path*', '/admin/:path*', '/lobby/:path*', '/partner/:path*']) {
+    assert.ok(index(source) >= 0 && index(source) < index('/(.*)'), source);
+    assert.equal(rewrites[index(source)].destination.service, 'admin', source);
   }
 });
 
-test('the client bundles and the documents the build writes use the same /studio basePath', () => {
+test('the client bundles and the documents the build writes use the same /admin-app basePath', () => {
   for (const surface of ['lobby', 'public-lobby']) {
     assert.equal(surfaceBundleOptions(surface).define['process.env.NEXT_PUBLIC_LAB_BASE_PATH'], JSON.stringify(config.basePath), surface);
   }

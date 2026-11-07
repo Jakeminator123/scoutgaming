@@ -33,13 +33,13 @@ test('the client calls the Studio jobs route on the same origin, with the photo 
   assert.deepEqual(await listSnabbChains({ fetchImpl: f.fetchImpl }), { kedjor: [chain], riktigOppen: false, takMinst: 2500 });
   await readSnabbPlan(K, { fetchImpl: f.fetchImpl });
   assert.deepEqual(f.calls.map(call => [call.method, call.url]), [
-    ['POST', '/studio/api/jobs/snabb/foto'], ['POST', '/studio/api/jobs/snabb'], ['GET', `/studio/api/jobs/snabb/${K}`],
-    ['POST', `/studio/api/jobs/snabb/${K}/fortsatt`], ['POST', `/studio/api/jobs/snabb/${K}/cancel`], ['GET', '/studio/api/jobs/snabb'],
-    ['GET', `/studio/api/jobs/${K}/files/artifacts/snabb-plan.json`]]);
+    ['POST', '/admin-app/api/jobs/snabb/foto'], ['POST', '/admin-app/api/jobs/snabb'], ['GET', `/admin-app/api/jobs/snabb/${K}`],
+    ['POST', `/admin-app/api/jobs/snabb/${K}/fortsatt`], ['POST', `/admin-app/api/jobs/snabb/${K}/cancel`], ['GET', '/admin-app/api/jobs/snabb'],
+    ['GET', `/admin-app/api/jobs/${K}/files/artifacts/snabb-plan.json`]]);
   assert.ok(f.calls.every(call => call.credentials === 'same-origin' && call.cache === 'no-store' && call.redirect === 'error'));
   assert.equal(f.calls[0].headers['Content-Type'], 'image/jpeg'); assert.equal(f.calls[0].body, photo);
   assert.deepEqual(JSON.parse(f.calls[1].body), { etikett: 'Anna', prov: true, foto }, 'an empty description is left out');
-  assert.equal(snabbArtifactUrl(K, 'portratt.png'), `/studio/api/jobs/${K}/files/artifacts/portratt.png`);
+  assert.equal(snabbArtifactUrl(K, 'portratt.png'), `/admin-app/api/jobs/${K}/files/artifacts/portratt.png`);
   await assert.rejects(readSnabbChain('x', { fetchImpl: f.fetchImpl }), error => error instanceof SnabbRequestError && error.status === 404);
 });
 
@@ -49,7 +49,7 @@ test('ett klipp i taget: utan send bara kostnaden, med send kedjan; en okänd fe
   assert.deepEqual(await omgorSnabbKlipp(K, { klipp: ['pos5'] }, { fetchImpl: f.fetchImpl }), { klipp: ['pos5'], kostnad });
   assert.equal((await omgorSnabbKlipp(K, { klipp: ['pos5'], send: true }, { fetchImpl: f.fetchImpl })).kedja.lage, 'pagar');
   assert.deepEqual(f.calls.map(call => [call.method, call.url, JSON.parse(call.body)]), [
-    ['POST', `/studio/api/jobs/snabb/${K}/omgor`, { klipp: ['pos5'], send: false }], ['POST', `/studio/api/jobs/snabb/${K}/omgor`, { klipp: ['pos5'], send: true }]]);
+    ['POST', `/admin-app/api/jobs/snabb/${K}/omgor`, { klipp: ['pos5'], send: false }], ['POST', `/admin-app/api/jobs/snabb/${K}/omgor`, { klipp: ['pos5'], send: true }]]);
   await assert.rejects(omgorSnabbKlipp(K, { klipp: ['pos5'] }, { fetchImpl: f.fetchImpl }), error => error instanceof SnabbRequestError && /dealern är klar/.test(error.message));
   await assert.rejects(omgorSnabbKlipp(K, { klipp: ['pos5'] }, { fetchImpl: f.fetchImpl }), error => error.message === 'Serverns mening.');
 });

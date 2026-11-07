@@ -8,7 +8,7 @@ export const isReplyCursor=value=>typeof value==='string'&&value.length>0&&value
 // Shared by transport normalization and the N1 handler. A query exception is
 // limited to these exact read routes; other native APIs retain their old guard.
 export function parseStudioRepliesRequest(method,url) {
-  const match=/^\/(?:studio\/)?api\/replies(?:\/([^/]+)(?:\/(audio|video))?)?$/.exec(url.pathname);
+  const match=/^\/(?:admin-app\/)?api\/replies(?:\/([^/]+)(?:\/(audio|video))?)?$/.exec(url.pathname);
   if(!match||url.hash||match[1]&&!idPattern.test(match[1]))fail();
   const [,id,mediaKind]=match;
   if(method==='PATCH'){

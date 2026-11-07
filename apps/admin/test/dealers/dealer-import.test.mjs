@@ -13,11 +13,11 @@ import {seedSavedVideoProject} from '../fixtures/video-dealer-project.mjs';
 import {restoreIntakeNotes} from '../../client/admin/lib/dealers/clip-intake.mjs';
 
 const origin = 'https://studio.example.invalid', scope = { environment: 'test', workspaceId: 'studio-test' };
-const config = { scope, apiBase: '/studio/api/admin', authBase: '/studio/api/auth', allowedOrigins: ['https://public.example.invalid', origin], publicHosts: ['public.example.invalid', 'studio.example.invalid'] };
+const config = { scope, apiBase: '/admin-app/api/admin', authBase: '/admin-app/api/auth', allowedOrigins: ['https://public.example.invalid', origin], publicHosts: ['public.example.invalid', 'studio.example.invalid'] };
 const env = { CROUPIER_DEALER_IMPORT_AI: '1', OPENCLAW_MODEL_ID: 'fixture-model', OPENCLAW_MODEL_API_KEY: 'fixture-private-key', OPENCLAW_MODEL_BASE_URL: 'https://provider.example.invalid/v1' };
 const file = (name, id = 'file1', type = 'video/webm') => ({ id, name, size: 1000, type });
 const input = files => ({ dealerId: 'astrid', files, context: '' });
-const request = (body, { path = '/studio/api/dealers/import-proposal', headers = {}, method = body === undefined ? 'GET' : 'POST', signal } = {}) => new Request(origin + path, { method, signal,
+const request = (body, { path = '/admin-app/api/dealers/import-proposal', headers = {}, method = body === undefined ? 'GET' : 'POST', signal } = {}) => new Request(origin + path, { method, signal,
   headers: { ...(body === undefined ? {} : { origin, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' }), ...headers }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
 const validAdvice = (body, slots = body.files.map(() => 'idle.ready/')) => ({ assistantMessage: 'Ett granskningsbart förslag.', rows: body.files.map((row, index) => ({ fileId: row.id, slotId: slots[index], confidence: 'medium', reason: 'Kontexten beskriver detta fack.' })) });
 const modelResponse = advice => Response.json({ status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify(advice) }] }] });
@@ -272,7 +272,7 @@ test('N1 and scope guards reject partner roles, revoked actors, cross-origin and
   }
   const { api } = fixture();
   for (const headers of [{ origin: 'https://evil.invalid' }, { 'sec-fetch-site': 'cross-site' }, { 'x-forwarded-host': 'evil.invalid' }]) assert.equal((await api.handle(request(input([]), { headers }))).status, 403);
-  assert.equal((await api.handle(request(undefined, { path: '/studio/api/dealers/import-proposal-evil' }))).status, 404);
+  assert.equal((await api.handle(request(undefined, { path: '/admin-app/api/dealers/import-proposal-evil' }))).status, 404);
   const wrongScope = fixture({ authorize: async () => ({ user: 'Importer', role: 'admin', scope: { ...scope, workspaceId: 'other' } }) });
   assert.equal((await wrongScope.api.handle(request())).status, 403);
 });

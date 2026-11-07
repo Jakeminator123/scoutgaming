@@ -4,7 +4,7 @@
 export const LOBBY_CONDITIONAL_HEADER = 'x-croupier-lobby-if-none-match';
 const UUID = '[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}';
 // Lobby media, and Admin's private media of one saved record (admin-media-response.mjs). The same hop serves both.
-const CONDITIONAL_MEDIA = new RegExp('^/(?:studio/)?(?:(?:admin|lobby)/_assets/lobby/(?:images|videos)/'
+const CONDITIONAL_MEDIA = new RegExp('^/(?:admin-app/)?(?:(?:admin|lobby)/_assets/lobby/(?:images|videos)/'
   + `|api/layer-assets/${UUID}(?:/preview)?$`
   + `|api/forge/[^/]+/studio/(?:materials/${UUID}|${UUID}/(?:image|background|table|chair)(?:/preview)?)$)`);
 

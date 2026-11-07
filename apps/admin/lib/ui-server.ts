@@ -19,7 +19,7 @@ async function nativeUiSession(request: Request) {
     if ((error as {statusCode?:number})?.statusCode === 401) {
       const url = new URL(normalized.url);
       const path = url.pathname;
-      const returnTo = path === '/studio' || path.startsWith('/studio/') ? path : `/studio${path === '/' ? '' : path}`;
+      const returnTo = path === '/admin-app' || path.startsWith('/admin-app/') ? path : `/admin-app${path === '/' ? '' : path}`;
       redirect(nextStudioLoginRedirect(returnTo + returnSearch, config.allowedOrigins[0]));
     }
     throw error;

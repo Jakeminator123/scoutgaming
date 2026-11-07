@@ -155,14 +155,14 @@ async function fixture() {
   // (partner-session.mjs); behörighet under lås provas av SQL-proven, inte här.
   const config = { boDb, scope, now: () => now, pool, readAdministration, store,
     gameDb: { prepare: () => ({ all: async () => [], get: async () => undefined }) },
-    allowedOrigins: [origin, 'https://studio.example.invalid'], publicHosts: [host, 'studio.example.invalid'], apiBase: '/studio/api/admin', authBase: '/studio/api/auth',
+    allowedOrigins: [origin, 'https://studio.example.invalid'], publicHosts: [host, 'studio.example.invalid'], apiBase: '/admin-app/api/admin', authBase: '/admin-app/api/auth',
     journal: createOperatorJournal({ log: () => {}, now: () => now }) };
   return { store, pool, config, cookies, publishPackage: async () => store.publishPackage({ actor: 'fixture', operatorId: A.id, lanes: [LANE], games: ['blackjack'], tables: ['alfa-bord'],rooms:(await readAdministration()).rooms.filter(room=>room.operatorId===A.id),
     branding: withPackagePresentation({ lane: LANE, name: 'Alfas andra version' }, presentation) }) };
 }
 
 const call = async (f, cookie, path, { company = A, query = '', body } = {}) => {
-  const response = await handlePartnerAuth(request(cookie, `/studio/api/partner/${path}?operator=${company.slug}${query}`, body ? { body } : {}), f.config);
+  const response = await handlePartnerAuth(request(cookie, `/admin-app/api/partner/${path}?operator=${company.slug}${query}`, body ? { body } : {}), f.config);
   return { status: response.status, text: await response.text() };
 };
 const page = async (f, cookie, view, company = A) => {

@@ -12,7 +12,7 @@ import { PortalShell, PortalUser } from '../portal/portal-shell';
 
 type Partner = { slug: string; name: string };
 
-export function PartnerWorkspace({ user, operators, accessClass, apiBase = '/studio/api/partner/snapshot' }: {
+export function PartnerWorkspace({ user, operators, accessClass, apiBase = '/admin-app/api/partner/snapshot' }: {
   user: string; operators: Partner[]; accessClass: 'partner' | 'internal-admin'; apiBase?: string;
 }) {
   const preferences = usePartnerPreferences(), { language, theme, copy } = preferences;

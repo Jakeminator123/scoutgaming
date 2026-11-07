@@ -30,7 +30,7 @@ test('Vercel ingress owns the lobby prefix and transforms it to the mounted Stud
   for (const path of ['/lobby', '/lobby/_assets/lobby/app.js', '/admin', '/admin/rooms', '/partner/login']) {
     const rule = config.services.admin.routes.find(row => new RegExp(row.src).test(path));
     assert.ok(rule, path);
-    assert.equal(path.replace(new RegExp(rule.src), rule.transforms[0].args), '/studio' + path);
+    assert.equal(path.replace(new RegExp(rule.src), rule.transforms[0].args), '/admin-app' + path);
   }
   // Control is retired: its bookmarks are redirects in platform routing, never a Studio document route.
   assert.equal(config.services.admin.routes.some(row => new RegExp(row.src).test('/control/rooms')), false);
@@ -44,7 +44,7 @@ test('public lobby routing preserves queries and leaves admin access on its exis
     CROUPIER_VERCEL_INGRESS_SECRET: 'a'.repeat(40) });
   for (const path of ['/lobby', '/lobby/', '/lobby/_assets/lobby/app.js', '/lobby/_assets/fonts/inter.woff2', '/admin', '/admin/lobby']) {
     assert.deepEqual(platformRoute(new URL(path + '?operator=alpha', config.publicOrigin), config),
-      { kind: 'studio', destination: config.labUiOrigin + '/studio' + path + '?operator=alpha' });
+      { kind: 'studio', destination: config.labUiOrigin + '/admin-app' + path + '?operator=alpha' });
   }
   assert.equal(platformRoute(new URL('/lobby-other', config.publicOrigin), config).kind, 'frontend');
 });

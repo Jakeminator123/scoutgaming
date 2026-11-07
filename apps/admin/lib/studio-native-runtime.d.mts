@@ -4,7 +4,7 @@ import type { PublicMediaResponse } from '../../../packages/studio-registry/serv
 export interface NativeStudioConfiguration {
   scope: Readonly<{environment: string; workspaceId: string}>;
   connectionString: string; allowedOrigins: string[]; publicHosts: string[];
-  apiBase: '/studio/api/admin' | '/api/admin'; authBase: '/studio/api/auth' | '/api/auth';
+  apiBase: '/admin-app/api/admin' | '/api/admin'; authBase: '/admin-app/api/auth' | '/api/auth';
 }
 export function nativeStudioAdminConfiguration(env?: Record<string,string | undefined>): NativeStudioConfiguration | null;
 export function assertNativeStudioRequest(request: Request, config: NativeStudioConfiguration | null): void;

@@ -49,17 +49,17 @@ test('Bekräfta sends the token of the check it confirms, for every kind',async(
   const {sent,client}=server([{body:roomCheck()},{body:{ok:true,deleted:{kind:'room',id:'bord-1',operatorId:'nordic',name:'Bord 1'},keeps}}]);
   const check=await client.check('room',room);
   await client.remove('room',room,check);
-  assert.deepEqual(sent.map(row=>row.path),['/studio/api/admin/resource-delete-check','/studio/api/admin/resource-delete']);
+  assert.deepEqual(sent.map(row=>row.path),['/admin-app/api/admin/resource-delete-check','/admin-app/api/admin/resource-delete']);
   assert.deepEqual(sent[0].body,{kind:'room',id:'bord-1',operatorId:'nordic'});
   assert.deepEqual(sent[1].body,{kind:'room',id:'bord-1',operatorId:'nordic',token});
   const dealer={dealerId:'paow',expectedRevision:'r1',active:true};
   assert.deepEqual(deletionApplyRequest('dealer',dealer,{id:'paow',allowed:true,requires:[],keeps,token}),
-    {path:'/studio/api/dealers/delete',body:{dealerId:'paow',expectedRevision:'r1',impactToken:token}});
+    {path:'/admin-app/api/dealers/delete',body:{dealerId:'paow',expectedRevision:'r1',impactToken:token}});
   const asset={id:'m1',pathname:'backgrounds/m1.png',sha256,size:2048,expectedRevision:'r2'};
   assert.deepEqual(deletionApplyRequest('material',asset,{id:'m1',allowed:true,requires:[],keeps,planHash:other}).body,{...asset,planHash:other});
   // A clip is bound by its revision and hash; the delete repeats exactly what was checked.
   const clip={id:'11111111-1111-4111-8111-111111111111',sha256,expectedRevision:'studio.clip.4'};
-  assert.deepEqual(deletionApplyRequest('clip',clip,{id:clip.id,allowed:true,requires:[],keeps}),{path:'/studio/api/videos/delete',body:clip});
+  assert.deepEqual(deletionApplyRequest('clip',clip,{id:clip.id,allowed:true,requires:[],keeps}),{path:'/admin-app/api/videos/delete',body:clip});
   // An old trash dealer has no token, and the server rejects one.
   assert.deepEqual(deletionApplyRequest('dealer',{...dealer,active:false},{id:'paow',allowed:true,requires:[],keeps}).body,{dealerId:'paow',expectedRevision:'r1'});
   assert.throws(()=>deletionApplyRequest('composition',{id:'lane-1'},{id:'lane-1',allowed:true,requires:[],keeps}),/Kontrollen saknas/);

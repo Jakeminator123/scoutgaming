@@ -67,7 +67,7 @@ export function createOpenClawAdminApi({ config, authorize, settings = settingsN
     try {
       request = normalizeNativeStudioRequest(request, config); assertNativeStudioRequest(request, config);
       const url = new URL(request.url);
-      const paths = config.apiBase === '/studio/api/admin' ? ['/studio/api/openclaw/admin', '/api/openclaw/admin'] : ['/api/openclaw/admin'];
+      const paths = config.apiBase === '/admin-app/api/admin' ? ['/admin-app/api/openclaw/admin', '/api/openclaw/admin'] : ['/api/openclaw/admin'];
       if (!paths.includes(url.pathname)) fail(404, 'studio_request_rejected');
       if (!['GET', 'PATCH', 'POST'].includes(request.method)) return json({ error:'openclaw_admin_invalid_request' }, 405, { Allow:'GET, PATCH, POST' });
       const actor = principal(await authorize(request), config);

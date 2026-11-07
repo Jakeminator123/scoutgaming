@@ -42,7 +42,7 @@ export function DealerPersonaProfile({project,dealer,blocked=false,projectDirty=
     const controller=new AbortController(),startingDealer=dealer.id;let expected=project
     pending.current=controller;setBusy(true);onBusyChange?.(true);setError('');setNotice('')
     const post=async(revision:string)=>{
-      const response=await fetch('/studio/api/dealers/persona',{method:'POST',credentials:'same-origin',cache:'no-store',signal:controller.signal,headers:{'Content-Type':'application/json'},
+      const response=await fetch('/admin-app/api/dealers/persona',{method:'POST',credentials:'same-origin',cache:'no-store',signal:controller.signal,headers:{'Content-Type':'application/json'},
         body:JSON.stringify({dealerId:dealer.id,expectedRevision:revision,personaProfile})})
       const result=await response.json().catch(()=>({}))
       return {ok:response.ok,result,code:result.code??result.error}

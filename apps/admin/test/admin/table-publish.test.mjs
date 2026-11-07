@@ -7,14 +7,14 @@ import { roomReleaseBlocker, roomReleaseErrorMessage } from '../../client/admin/
 import { readFile } from 'node:fs/promises';
 import { READ_TIMEOUT_MS, createReadTurns, createTablePublish, publishBlockers, publishChanges, publishView, publishWords } from '../../components/admin/table-publish.mjs';
 
-process.env.NEXT_PUBLIC_LAB_BASE_PATH = '/studio';
+process.env.NEXT_PUBLIC_LAB_BASE_PATH = '/admin-app';
 const require = createRequire(import.meta.url);
 const React = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
 const { TablePublishStatus } = jsxRequire(import.meta.url)('../../components/admin/table-publish-card.tsx');
 
-const READ = '/studio/api/admin/room-release?operatorId=north&roomId=vip';
-const WRITE = '/studio/api/admin/operator-package';
+const READ = '/admin-app/api/admin/room-release?operatorId=north&roomId=vip';
+const WRITE = '/admin-app/api/admin/operator-package';
 const FORBIDDEN = /milj[öo]|\blane\b|\brum\b|rummet|operatör|tilldeln|paket|version|release|utkast/i;
 const token = letter => letter.repeat(64);
 const preview = (extra = {}) => ({ ok: true, operatorId: 'north', roomId: 'vip', revisions: { package: 4, project: 'p1', administration: 'a1', configVersion: null, roomGameConfigDraft: null, brandingDraft: null },

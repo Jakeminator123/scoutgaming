@@ -38,7 +38,7 @@ function loginFixture(role='admin') {
   const authorize=createStudioNativeAuth({boDb,scope});
   const actions=createStudioNativeAuthActions({boDb,gameDb,scope,authorize,publicOrigin:origin,
     rateLimit:async input=>{state.limits.push(input);return true;},clientAddress:()=> 'fixture-client'});
-  const request=(user='operator',pass=password,extra={})=>new Request(origin+'/studio/api/auth/login',{method:'POST',
+  const request=(user='operator',pass=password,extra={})=>new Request(origin+'/admin-app/api/auth/login',{method:'POST',
     headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json'},body:JSON.stringify({user,pass,...extra})});
   return {state,password,boDb,gameDb,authorize,actions,request};
 }
@@ -57,7 +57,7 @@ test('same username/email password admits admin and legacy superadmin without ch
       assert.doesNotMatch(cookies.join(','),/preview_session|lab_session/);
       const token=cookie.slice(7).split(';')[0],claims=JSON.parse(Buffer.from(token.split('.')[1],'base64url').toString('utf8'));
       assert.equal(claims.aud,'backoffice');assert.equal(claims.role,role);
-      const actor=await f.authorize(new Request(origin+'/studio/api/auth/session',{headers:{cookie:'bo_jwt='+token}}));
+      const actor=await f.authorize(new Request(origin+'/admin-app/api/auth/session',{headers:{cookie:'bo_jwt='+token}}));
       assert.equal(actor.role,'admin');
     }
     assert.equal(f.state.users[0].role,role);
@@ -100,7 +100,7 @@ test('admin invitation refuses a player namespace collision before identity/toke
   const f=loginFixture();f.state.users=[];
   f.state.local=[{email:'operator@example.invalid',player_id:'existing-player'}];
   const accounts=createStudioAdminAccounts({boDb:f.boDb,gameDb:f.gameDb,scope,mail:{send:async()=>({sent:true})},publicOrigin:origin});
-  const handler=accounts.handlers.get('POST /studio/api/admin/users/invite');
+  const handler=accounts.handlers.get('POST /admin-app/api/admin/users/invite');
   await assert.rejects(handler({body:{email:'operator@example.invalid',role:'admin'},actor:{user:'admin',role:'admin'},scope}),error=>error.statusCode===409);
   assert.deepEqual(f.state.writes,[]);
 });
@@ -109,7 +109,7 @@ test('password action requires game authority and cancellation/lifecycle gates a
   let commands=0;
   const boDb={prepare:()=>assert.fail('no local database write'),transaction:()=>assert.fail('no local password transaction')};
   const absent=createStudioAdminAccounts({boDb,scope});
-  assert.equal(absent.handlers.has('POST /studio/api/admin/players/password'),false);
+  assert.equal(absent.handlers.has('POST /admin-app/api/admin/players/password'),false);
   const password=freshPassword(),body={playerId:'fixture-player',password,reason:'operator request'};
   const accounts=createStudioAdminAccounts({boDb,scope,gameAuthority:{async execute(context){
     commands++;assert.equal(context.action,'players/password');assert.deepEqual(context.body,body);
@@ -117,7 +117,7 @@ test('password action requires game authority and cancellation/lifecycle gates a
   }}});
   const session={user:'operator',role:'admin',scope};
   const makeApi=(gates=accounts.gates,actor=session)=>createStudioAdminApi({authorize:()=>actor,allowedOrigins:[origin],publicHosts:[new URL(origin).host],handlers:accounts.handlers,gates});
-  const request=payload=>new Request(origin+'/studio/api/admin/players/password',{method:'POST',headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json'},body:JSON.stringify(payload??body)});
+  const request=payload=>new Request(origin+'/admin-app/api/admin/players/password',{method:'POST',headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json'},body:JSON.stringify(payload??body)});
   for(const requirement of ['game-authority','player-lifecycle-and-ledger','cancel-player-runtime']) {
     const gates=new Map(accounts.gates);gates.delete(requirement);
     const blocked=makeApi(gates);assert.equal((await blocked.handle(request())).status,503);assert.deepEqual(blocked.availableActions(session).filter(action=>action.includes('players/password')),[]);
@@ -156,7 +156,7 @@ test('two concurrent administrator removals keep one live administrator and deny
     return {all,get:async(...args)=>(await all(...args))[0],run:async(...args)=>{if(sql.startsWith('DELETE FROM users'))users.splice(users.findIndex(user=>user.id===args[0]),1);return {changes:1};}};
   }};
   const data=createStudioAdminData({db:boDb,boDb,scope,repository:{readDocument:async()=>null,saveDocument:async()=>null}});
-  const remove=data.handlers.get('POST /studio/api/admin/users/remove');
+  const remove=data.handlers.get('POST /admin-app/api/admin/users/remove');
   const context=(actor,target)=>({body:{username:target},actor:{user:actor,role:'admin'},scope});
   const results=await Promise.allSettled([remove(context('one','two')),remove(context('two','one'))]);
   assert.equal(results.filter(result=>result.status==='fulfilled').length,1);
@@ -178,7 +178,7 @@ test('Studio password tokens reject unknown roles and preserve the single-use to
       };return {all,get:async()=>(await all())[0],run:async()=>{state.writes++;assert.fail('no revocation/mutation after denied role');}};
     }};
     const actions=createStudioNativeAuthActions({boDb,scope,authorize:()=>assert.fail('no logged-in actor needed'),publicOrigin:origin,rateLimit:async()=>true,clientAddress:()=> 'fixture-client'});
-    const response=await actions.handle(new Request(origin+'/studio/api/auth/set-password',{method:'POST',headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json'},body:JSON.stringify({token,pass:freshPassword()})}));
+    const response=await actions.handle(new Request(origin+'/admin-app/api/auth/set-password',{method:'POST',headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json'},body:JSON.stringify({token,pass:freshPassword()})}));
     assert.equal(response.status,400);assert.equal(response.headers.get('set-cookie'),null);
     assert.equal(state.token?.kind,'reset');assert.equal(state.user.hash,original.hash);assert.equal(state.writes,0);
   }
@@ -221,7 +221,7 @@ function legacyResetFixture(role,{pending=false}={}) {
   const mail={send:async invitation=>{state.mail.push(invitation);return {sent:true};}};
   const actions=createStudioNativeAuthActions({boDb,gameDb:boDb,scope,authorize,mail,publicOrigin:origin,now:()=>clock,rateLimit:async()=>true,clientAddress:()=> 'legacy-reset-fixture'});
   const accounts=createStudioAdminAccounts({boDb,gameDb:boDb,scope,mail,publicOrigin:origin,now:()=>clock});
-  const request=(action,body)=>new Request(origin+'/studio/api/auth/'+action,{method:'POST',headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json'},body:JSON.stringify(body)});
+  const request=(action,body)=>new Request(origin+'/admin-app/api/auth/'+action,{method:'POST',headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json'},body:JSON.stringify(body)});
   const game=playerAuth(boDb,()=>assert.fail('reset/session must not create a player'),identity,{playerAccounts:true});
   const credentials=createAccountCredentialResolver({identity,playerDb:boDb,playerAccounts:true});
   return {state,password,identity,actions,accounts,request,game,credentials};
@@ -229,7 +229,7 @@ function legacyResetFixture(role,{pending=false}={}) {
 
 test('admin can resend activation or reset for stored reader/staff and preserve their game-only roles',async()=>{
   for(const role of ['reader','staff'])for(const pending of [false,true]) {
-    const f=legacyResetFixture(role,{pending}),handler=f.accounts.handlers.get('POST /studio/api/admin/users/resend');
+    const f=legacyResetFixture(role,{pending}),handler=f.accounts.handlers.get('POST /admin-app/api/admin/users/resend');
     const result=await handler({scope,actor:{user:'administrator',role:'admin'},body:{username:'game-only'}});
     assert.deepEqual(result,{ok:true,kind:pending?'invite':'reset',emailSent:true});
     assert.equal(f.state.mail.length,1);assert.equal(f.state.mail[0].role,role);
@@ -270,6 +270,6 @@ test('unknown CRAIG roles cannot mint, resend or publicly request credential res
   const f=legacyResetFixture('unknown');
   const response=await f.actions.handle(f.request('reset-request',{user:'game-only'}));
   assert.deepEqual(await response.json(),{ok:true});assert.equal(f.state.mail.length,0);assert.equal(f.state.tokens.size,0);
-  await assert.rejects(f.accounts.handlers.get('POST /studio/api/admin/users/resend')({scope,actor:{user:'administrator',role:'admin'},body:{username:'game-only'}}),error=>error.statusCode===409);
+  await assert.rejects(f.accounts.handlers.get('POST /admin-app/api/admin/users/resend')({scope,actor:{user:'administrator',role:'admin'},body:{username:'game-only'}}),error=>error.statusCode===409);
   assert.equal(f.state.tokens.size,0);assert.equal(f.state.user.role,'unknown');
 });

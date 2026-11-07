@@ -15,9 +15,9 @@ import {STANDARD_FILM_BANK_ID,registeredFilmedProfile,registeredFilmedProfileByI
 // A dealer with the standard bank's landings (a studio copy or an inheriting dealer).
 const standard=registeredFilmedProfileById(STANDARD_FILM_BANK_ID),profileFor=id=>id==='jakob-2'?standard:registeredFilmedProfile(id);
 const origin='https://studio.example.invalid',scope={environment:'test',workspaceId:'studio-test'};
-const config={scope,apiBase:'/studio/api/admin',authBase:'/studio/api/auth',allowedOrigins:['https://public.example.invalid',origin],publicHosts:['public.example.invalid','studio.example.invalid']};
+const config={scope,apiBase:'/admin-app/api/admin',authBase:'/admin-app/api/auth',allowedOrigins:['https://public.example.invalid',origin],publicHosts:['public.example.invalid','studio.example.invalid']};
 const env={OPENAI_API_KEY:'fixture-openai-key-not-real',CROUPIER_AI_IMAGE_ENABLED:'1'};
-const post=body=>new Request(origin+'/studio/api/layer-assets/generate',{method:'POST',headers:{'content-type':'application/json',origin,'sec-fetch-site':'same-origin'},body:JSON.stringify(body)});
+const post=body=>new Request(origin+'/admin-app/api/layer-assets/generate',{method:'POST',headers:{'content-type':'application/json',origin,'sec-fetch-site':'same-origin'},body:JSON.stringify(body)});
 const png=async(width,height,color)=>sharp({create:{width,height,channels:3,background:color}}).png().toBuffer();
 const dataUrl=(type,bytes)=>`data:${type};base64,${bytes.toString('base64')}`;
 function api({calls=[]}={}) {
