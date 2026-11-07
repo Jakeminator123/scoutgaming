@@ -242,8 +242,17 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
           const leave=()=>{if(left||clip.signal.aborted||closed||!accepting)return;left=true;clearTimeout(timer);clearTimeout(dueTimer);resolveLeft();clip.abort(stepLate());};
           leaveCurrent=leave;
           if(Number.isFinite(dueAt))dueTimer=setTimeout(()=>{due=true;if(!shown)leave();},Math.min(MAX_TIMER_MS,Math.max(0,dueAt-tableNow())));
+          // A separate entry clip and its take play whole, without the take clock, so the chain is anchored where they
+          // really begin: the entry's load and the step's answer (Vera 7 Nov 2026: 300 ms) otherwise reached the next
+          // joined take as lateness, and it seeked past its first frames, a jump of the hand at the shoe.
+          const anchorEntry=value=>{
+            if(!step?.beforeMs||value.phase!=='frame'||value.clip!==progressClip||value.clip>2||lastProgressFrame>=0)return;
+            const placed=fitted?step.fit:step,rate=value.clip===2&&fitted?step.fit.rate:1;
+            shiftMs=Math.max(shiftMs,elapsed()-(value.clip===1?placed.playbackStartMs:placed.startMs)-value.time*1000/rate);
+          };
           const progress=value=>{
             if(clip.signal.aborted||closed||!accepting||!Number.isInteger(value?.clip)||value.clip<1||value.clip>4)return;
+            if(progressPhase==='play'&&Number.isFinite(value.time)&&value.time>=0)anchorEntry(value);
             if(value.phase==='prepare'&&value.clip===progressClip+1){progressClip=value.clip;progressPhase='prepare';lastProgressFrame=-1;lastReceived=0;shown=false;if(due){leave();return;}arm();}
             else if(value.clip===progressClip){
               if(value.phase==='play'&&progressPhase==='prepare'){progressPhase='play';arm();}

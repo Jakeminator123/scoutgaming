@@ -1330,6 +1330,33 @@ test('late live shoe entry reanchors the local chain while an expired complete c
   await expired.start();assert.equal(expired.seen.length,0);assert.deepEqual(expired.shown,[3]);
 });
 
+// Vera 7 Nov 2026: the entry clip began 300 ms into its step (its answer and load), the take after it played whole, and
+// the next joined take was then 300 ms late and seeked past its first frames: the hand jumped at the shoe.
+test('a shoe entry that begins late inside its step anchors the chain where it began; the next joined take starts at its first frame',async t=>{
+  const material=reducedFilmedMaterial(),firstDuration=frameMs(dragonTake('1:base').frames);
+  const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+  const h=timedPorts(t,{events:[filmedBox(0,1),filmedBox(1,2)],filmedMaterial:material,present:async(_event,options)=>{
+    if(h.seen.length>1)return true;
+    await wait(300);
+    for(const [clip,ms] of [[1,2000],[2,firstDuration]]){options.onProgress({clip,phase:'prepare'});options.onProgress({clip,phase:'play'});options.onProgress({clip,phase:'frame',time:0});await wait(ms);}
+    return true;
+  }});
+  const pending=h.start();t.mock.timers.tick(700);await flushRender();
+  assert.equal(h.seen.length,1);assert.equal(h.seen[0].options.startOffset,0);
+  for(const ms of [300,2000])t.mock.timers.tick(ms),await flushRender();
+  t.mock.timers.tick(firstDuration);await flushRender();
+  assert.equal(h.seen.length,2);assert.equal(h.seen[1].options.startOffset,0,'no seek into the next take');
+  assert.equal(h.seen[1].options.clockTime(),0,'its clock starts where it starts');
+  await pending;
+});
+
+test('an expired chain with a shoe entry only shows its committed cards',async t=>{
+  const material=reducedFilmedMaterial(),firstDuration=frameMs(dragonTake('1:base').frames);
+  const expired=timedPorts(t,{events:[filmedBox(0,3)],filmedMaterial:material});
+  t.mock.timers.tick(700+2000+firstDuration+1000);
+  await expired.start();assert.equal(expired.seen.length,0);assert.deepEqual(expired.shown,[3]);
+});
+
 
 // K04-i-d on staging (27 Oct 2026, cc415cd8): the dealer's goodluck clip answered 404 while the
 // server round was already in decisions; the table showed no text, no cards and no buttons.
