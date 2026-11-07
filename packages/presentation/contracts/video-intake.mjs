@@ -2,7 +2,6 @@ import {rouletteMediaEvent,validateRouletteMedia} from './roulette-media.mjs';
 import seed from './policies/project.seed.json' with { type: 'json' };
 import contract from './policies/studio-contract.json' with { type: 'json' };
 import schema from './schemas/video.schema.json' with { type: 'json' };
-import { MEDIA_FAMILY_DEFINITIONS } from '../runtime/media-families.mjs';
 import { isDealerId } from './dealer-identity.mjs';
 import { validateDealerFraming } from './dealer-framing.mjs';
 import { validateDealerSourceFit } from './dealer-source-fit.mjs';
@@ -25,7 +24,7 @@ export function validateVideoMetadata(input, { allowLegacySituation = false, for
   const allowed = Object.keys(schema.properties);
   if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).some(k => !allowed.includes(k))) throw new Error('Ogiltiga videofält.');
   if (input.archived !== undefined && typeof input.archived !== 'boolean') throw new Error('Ogiltig biblioteksstatus.');
-  if (input.mediaType !== undefined && (!['audio','image'].includes(input.mediaType) || input.mediaType === 'audio' && (input.kind !== 'speech' || input.familyId))) throw new Error('Ljud behöver ett exakt talfack.');
+  if (input.mediaType !== undefined && (!['audio','image'].includes(input.mediaType) || input.mediaType === 'audio' && input.kind !== 'speech')) throw new Error('Ljud behöver ett exakt talfack.');
   validateRouletteMedia(input);
   if(input.mediaType==='image'&&(input.eventId!=='roulette.reference'||input.compositing?.mode!=='alpha'))throw Error('Bilder hör till roulettens VILA-referensfack och ska behålla sin alfa.');
   const event = rouletteMediaEvent(input.eventId) ?? seed.events.find(e => e.id === input.eventId);
@@ -34,12 +33,6 @@ export function validateVideoMetadata(input, { allowLegacySituation = false, for
   if (!schema.properties.role.enum.includes(input.role)) throw new Error('Välj standard eller alternativ.');
   if (input.playback !== undefined && !contract.playback.supported.includes(input.playback)) throw new Error('Labbet stöder endast en gång (once). Loop är ännu ett förslag.');
   if (input.kind !== kindForEvent(event)) throw new Error('Videotypen passar inte eventet.');
-  if (input.familyId !== undefined) {
-    const family = MEDIA_FAMILY_DEFINITIONS.find(row => row.id === input.familyId);
-    if (!family || family.dealerId !== input.dealerId || family.eventId !== input.eventId
-      || (family.playbackType === 'idle-pool' ? input.situation !== '' : family.situation !== input.situation)
-      || input.role !== 'alternative') throw new Error('Välj en exakt familj och lägg in klippet som en ny variant.');
-  }
   for (const key of ['label', 'notes', 'situation']) {
     if (typeof input[key] !== 'string' || input[key].length > schema.properties[key].maxLength || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(input[key])) throw new Error(`Ogiltigt fält: ${key}.`);
   }

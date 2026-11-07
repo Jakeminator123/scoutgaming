@@ -3,9 +3,6 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, writeFile, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { mediaLineForEvent, mediaVariantPolicy } from '../../../../../packages/presentation/runtime/media-family-policy.mjs';
-import { writeSyntheticPresentationBank } from '../../../../../test/fixtures/presentation-bank.mjs';
-import { createSeedProject } from '../../../../../packages/presentation/contracts/studio-model.mjs';
 import {seedLegacyVideo} from '../../fixtures/legacy-video.mjs';
 import {readUploads} from '../../../lib/video-local-readers.mjs';
 import { loadVideoRegistry, getVideoResponse, getLabVideoResponse } from '../../fixtures/local-video-registry.mjs';
@@ -13,14 +10,11 @@ import { createPresentationApi } from '../../../../../services/game/presentation
 import { NextRequest } from '../../../node_modules/next/server.js';
 
 const bytes = Buffer.from('0000ftypisom00000private-video-fixture-exact-bytes');
-const metadata = { familyId: 'astrid/deal.player.left/box0', label: 'Privat kortvariant', dealerId: 'astrid', eventId: 'deal.player.left', kind: 'action', role: 'alternative', situation: 'box0', playback: 'once', notes: '' };
+const metadata = { label: 'Privat kortvariant', dealerId: 'vera', eventId: 'deal.player.left', kind: 'action', role: 'alternative', situation: 'box0', playback: 'once', notes: '' };
 
 async function fixture(t) {
   const dir = await mkdtemp(join(tmpdir(), 'croupier-cloud-upload-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
-  const archiveDir = join(dir, 'archive');
-  await writeSyntheticPresentationBank(archiveDir, { variants: [] });
-  const snapshotPath = join(archiveDir, 'lab-video-manifest.json');
   const objects = new Map(), calls = [];
   const blobClient = {
     async put(path, stream, options) {
@@ -36,7 +30,7 @@ async function fixture(t) {
     async del(path) { calls.push('del'); objects.delete(path); },
   };
   const options = { env: { BLOB_READ_WRITE_TOKEN: 'fixture-only' }, blobClient,
-    archiveDir, snapshotPath, uploadDir: join(dir, 'uploads'), cacheDir: join(dir, 'cache') };
+    uploadDir: join(dir, 'uploads'), cacheDir: join(dir, 'cache') };
   async function seed(fields=metadata,cloud=true) {
     const row=await seedLegacyVideo(options,bytes,fields,{cloud});
     if(cloud)objects.set(row.storage.pathname,bytes);
@@ -45,7 +39,7 @@ async function fixture(t) {
   return { options, objects, calls, seed };
 }
 
-test('stored private and disk videos coexist, reload and select exact family without policy activation', async t => {
+test('stored private and disk videos coexist and reload as unreviewed uploads', async t => {
   const { options, objects, calls, seed } = await fixture(t);
   const disk = await seed({ ...metadata, label: 'Legacy disk' },false);
   const before = await readFile(join(options.uploadDir, `${disk.id}.mp4`));
@@ -59,12 +53,8 @@ test('stored private and disk videos coexist, reload and select exact family wit
   const inventory = await loadVideoRegistry(options);
   const video = inventory.videos.find(row => row.id === cloud.id);
   assert.equal(video.storage, 'private-blob'); assert.equal(video.available, true);
-  assert.equal(video.familyId, metadata.familyId); assert.equal(video.bindingScope, 'shared-local');
+  assert.equal(video.familyId, undefined); assert.equal(video.bindingScope, 'lab-only'); assert.deepEqual(inventory.families, []);
   assert.ok(!JSON.stringify(inventory).includes('private.blob')); assert.ok(!JSON.stringify(inventory).includes('fixture-only'));
-  const family = inventory.families.find(row => row.id === metadata.familyId), project = createSeedProject();
-  assert.deepEqual(mediaVariantPolicy(project, family, cloud.id).selection, { rules: false, random: false, model: false });
-  const selected = mediaLineForEvent(project, inventory, 'astrid', metadata.eventId, { type: 'deal', to: 'box', box: 0, card: 'AS', handIndex: 0 });
-  assert.ok(selected.line.variants.some(row => row.videoGenerationId === cloud.id));
   for (const id of [disk.id, cloud.id, cloud.id]) {
     const response = await getVideoResponse(id, new Request(`http://localhost:4188/api/videos/${id}`, { headers: { range: 'bytes=0-15' } }), options);
     assert.equal(response.status, 206); assert.deepEqual(Buffer.from(await response.arrayBuffer()), bytes.subarray(0, 16));

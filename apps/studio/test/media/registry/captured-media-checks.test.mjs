@@ -3,11 +3,15 @@
 // förbi routens gräns (6 nov 2026). Nu går några åt gången, med samma kontroll och samma vägran.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {RETAINED_BANK_VARIANTS,createRetainedStudioMedia} from '../../../../../packages/studio-registry/server/document-contract.mjs';
 import {CAPTURED_MEDIA_CHECKS,createNeonVideoRegistry} from '../../../../../packages/studio-registry/server/registry-reader.mjs';
 
 const scope = {environment:'captured-checks', workspaceId:'isolated'};
-const records = RETAINED_BANK_VARIANTS.map(row => createRetainedStudioMedia(row.id));
+const upload = index => {
+  const id = `00000000-0000-4000-8000-0000000003${String(index).padStart(2,'0')}`, sha256 = 'bcdef9'[index].repeat(64);
+  return {id, sha256, size:32, contentType:'video/mp4', pathname:`croupier/media/dealers/nora/review/uploads/${id}/${sha256}.mp4`,
+    classification:{dealerId:'nora', eventId:'idle.ready', kind:'idle', role:'alternative', situation:'', label:`Klipp ${index+1}`, notes:''}};
+};
+const records = Array.from({length:6}, (_, index) => upload(index));
 // Samma klipp flera gånger: fler kontroller än som får gå samtidigt.
 const preconditions = count => Array.from({length:count}, (_, index) => ({record:records[index % records.length]}));
 

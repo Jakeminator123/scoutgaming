@@ -373,9 +373,8 @@ export function createStudioRepository({ pool, scope, contract, policy, runtimeC
         await assertLayerAssetsAvailable(layerQuery,scope,prepared.record);
         await lockMediaObject(prepared.record.pathname);
         const aliases = await mediaAliases(prepared.record);
-        // Existing exact originals may be shared, but no scope may reimport an
-        // object after another scope has committed its pending/deleted fence.
-        if (aliases.length && (!prepared.record.retainedBank || aliases.some(row => validateStudioMedia(row.record).deletion))) fail('studio_media_owned_elsewhere');
+        // No scope may import an object another scope owns or has fenced for deletion.
+        if (aliases.length) fail('studio_media_owned_elsewhere');
         const project = await loadDocument('project');
         if (project?.value.dealerTrash?.some(entry => entry.dealer.id === prepared.record.classification.dealerId)) fail('studio_dealer_archived');
         if (project && !project.value.dealers?.some(dealer => dealer.id === prepared.record.classification.dealerId)) fail('studio_dealer_inactive');
@@ -405,11 +404,6 @@ export function createStudioRepository({ pool, scope, contract, policy, runtimeC
         if (!previous) fail('studio_media_missing', 404);
         if (previous.deletion) fail('studio_media_deletion_pending');
         if (previous.revision !== prepared.expectedRevision || previous.sha256 !== sha256) fail('studio_conflict');
-        if (previous.retainedBank) {
-          const {archived:beforeArchived,...before} = previous.classification;
-          const {archived,...after} = metadata ?? {};
-          if (typeof archived !== 'boolean' || canonicalStudioJson(before) !== canonicalStudioJson(after)) fail('studio_retained_media_immutable',410);
-        }
         const { revision: oldRevision, updatedAt, ...record } = previous;
         const project = await loadDocument('project');
         if (project && dealerSetsForClip(project.value, prepared.id).some(set => set.dealerId !== metadata?.dealerId || metadata?.archived)) fail('studio_media_in_use');
@@ -462,7 +456,6 @@ export function createStudioRepository({ pool, scope, contract, policy, runtimeC
       }, async prepared => {
         const previous = await loadMedia(prepared.id);
         if (!previous) fail('studio_media_missing', 404);
-        if (previous.retainedBank) fail('studio_retained_media_immutable', 410);
         if (previous.deletion) fail('studio_media_deletion_pending');
         if (previous.classification.archived) fail('studio_media_archived');
         if (previous.revision !== prepared.expectedRevision || previous.sha256 !== prepared.sha256) fail('studio_conflict');
@@ -504,7 +497,6 @@ export function createStudioRepository({ pool, scope, contract, policy, runtimeC
       }, async prepared => {
         const previous = await loadMedia(prepared.id);
         if (!previous) fail('studio_media_missing', 404);
-        if (previous.retainedBank) fail('studio_retained_media_immutable', 410);
         if (previous.deletion) fail('studio_media_deletion_pending');
         if (previous.classification.archived) fail('studio_media_archived');
         if (previous.revision !== prepared.expectedRevision || previous.sha256 !== prepared.sha256) fail('studio_conflict');

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {validateManagedStudioMedia} from '../../packages/studio-registry/server/managed-media-contract.mjs';
-import {validateStudioMedia, createRetainedStudioMedia, RETAINED_BANK_VARIANTS} from '../../packages/studio-registry/server/document-contract.mjs';
+import {validateStudioMedia} from '../../packages/studio-registry/server/document-contract.mjs';
 const id='10000000-0000-4000-8000-000000000001', sha256='a'.repeat(64);
 const record=()=>({id,sha256,size:4096,contentType:'video/mp4',pathname:`croupier/media/dealers/johanna/review/uploads/${id}/${sha256}.mp4`,
   classification:{dealerId:'johanna',eventId:'idle.ready',kind:'idle',role:'alternative',situation:'',label:' Johanna ',notes:' Test ',
@@ -43,12 +43,10 @@ test('accessors and non-data values cannot be invoked while decoding media descr
     const next=record();mutate(next);assert.throws(()=>validateManagedStudioMedia(next));
   }
 });
-test('retained bank authority remains exclusively the existing server contract',()=>{
-  for(const source of RETAINED_BANK_VARIANTS){
-    const retained=createRetainedStudioMedia(source.id);
-    assert.deepEqual(validateStudioMedia(retained),retained);
-    assert.throws(()=>validateManagedStudioMedia(retained),e=>e.code==='studio_invalid_media');
-  }
+test('a record carrying the retired bank provenance is not a studio media record',()=>{
+  const value=record();value.retainedBank={familyId:'astrid/idle.ready/ready'};
+  assert.throws(()=>validateStudioMedia(value),e=>e.code==='studio_invalid_media');
+  assert.throws(()=>validateManagedStudioMedia(value),e=>e.code==='studio_invalid_media');
 });
 
 test('the portable package validation bundles for the browser, runs without Node globals and has no import cycle',async()=>{

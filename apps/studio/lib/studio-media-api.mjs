@@ -82,7 +82,6 @@ export function createStudioMediaApi({repository, authorize, config, videoRegist
         const checkedSource = async () => {
           const record = await repository.getMedia(body.id);
           if (!record) fail('studio_media_missing',404);
-          if (record.retainedBank || record.classification.familyId) fail('studio_retained_media_immutable',409);
           if (record.deletion) fail('studio_media_deletion_pending',409);
           if (record.classification.archived) fail('studio_media_archived',409);
           if (record.revision !== body.expectedRevision || record.sha256 !== body.sha256) fail('studio_conflict',409);
@@ -178,7 +177,7 @@ export function createStudioMediaApi({repository, authorize, config, videoRegist
         const source=await repository.getMedia(body.id);
         if(!source)fail('studio_media_missing',404);
         const proposedMetadata={...body.previous,archived:body.archived};
-        const presentationMutation={metadata:body.archived||source.retainedBank?proposedMetadata:writeMetadata(proposedMetadata)};
+        const presentationMutation={metadata:body.archived?proposedMetadata:writeMetadata(proposedMetadata)};
         await mutationTransaction(async()=>{
           await refresh();
           await repository.transaction(async()=>{
@@ -194,7 +193,7 @@ export function createStudioMediaApi({repository, authorize, config, videoRegist
             // shares this transaction's scope lock; unbound history is excluded.
             if(body.archived)assertLifecyclePackages(await repository.listLifecyclePackages(),{mediaIds:[body.id]});
             const metadata={...current.classification,archived:body.archived};
-            await repository.classifyMedia(body.id,{sha256:body.sha256,expectedRevision:current.revision,metadata:body.archived||current.retainedBank?metadata:writeMetadata(metadata),actor});
+            await repository.classifyMedia(body.id,{sha256:body.sha256,expectedRevision:current.revision,metadata:body.archived?metadata:writeMetadata(metadata),actor});
           },{presentationMutation});
         },{presentationMutation});
         return json(await videoRegistry());
@@ -211,7 +210,6 @@ export function createStudioMediaApi({repository, authorize, config, videoRegist
         await assertNativeMediaReadiness(repository,proposedMetadata);
         if(body.metadata?.compositing?.mode==='alpha'){
           const source=await repository.getMedia(body.id);
-          if(source?.retainedBank)fail('studio_retained_media_immutable',409);
           if(!source||source.sha256!==body.sha256)fail('studio_conflict',409);
           writeMetadata(body.metadata);
           if(source.classification.compositing?.mode!=='alpha'){
@@ -227,10 +225,8 @@ export function createStudioMediaApi({repository, authorize, config, videoRegist
           await refresh();
           return repository.transaction(async () => {
             const current = await repository.getMedia(body.id);
-            if (current?.retainedBank) fail('studio_retained_media_immutable',409);
-            // Immutable bank clips have no editable review record. New Neon review
-            // uploads are classified with prior metadata + exact bytes + row CAS.
-            if (!current || current.sha256 !== body.sha256 || current.classification.familyId
+            // Neon review uploads are classified with prior metadata + exact bytes + row CAS.
+            if (!current || current.sha256 !== body.sha256
               || canonicalStudioJson(body.previous) !== canonicalStudioJson(current.classification)) fail('studio_conflict',409);
             if (Boolean(body.metadata?.archived) !== Boolean(current.classification.archived)) fail('studio_invalid_request',400);
             await requireSavedVideoDealer(repository,body.metadata?.dealerId);

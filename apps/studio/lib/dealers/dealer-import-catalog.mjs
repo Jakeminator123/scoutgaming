@@ -252,7 +252,7 @@ export function frozenImportNoteRepairs(dealerId, inventory, catalog) {
     // object. Upload commit already verified its immutable SHA/size before
     // registration. This repairs text only; it grants no playback acceptance.
     if (!video.available || video.storage !== 'private-blob' || video.source !== 'upload' || !['unchecked', 'verified'].includes(video.integrity)
-      || video.retainedBank || video.familyId || previous.familyId || previous.archived || video.deletion || previous.recordedSpeech
+      || video.familyId || previous.archived || video.deletion || previous.recordedSpeech
       || duplicateIds.has(video.id) || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(video.id)) { skipped++; continue; }
     let matches = files.get(`${video.sha256}:${video.bytes}`) ?? [];
     // Byte-identical named variants may carry different pose metadata. Only

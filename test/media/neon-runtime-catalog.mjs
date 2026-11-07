@@ -4,7 +4,6 @@ import {createHash} from 'node:crypto';
 import {validateRuntimeMediaCatalog,validateRuntimeCatalogRecord,runtimeCatalogRevision,createEmptyRuntimeMediaCatalog,isEmptyRuntimeMediaCatalog} from '../../packages/studio-registry/server/runtime-catalog.mjs';
 import {mediaBlobPath} from '../../packages/studio-registry/server/private-media-contract.mjs';
 import {readRuntimeCatalogFixture} from '../fixtures/runtime-media-catalog.mjs';
-import {syntheticPresentationManifest,withSyntheticBank} from '../fixtures/presentation-bank.mjs';
 import {createStudioMemoryPool} from '../fixtures/studio-memory-pool.mjs';
 import {createStudioRepository} from '../../packages/studio-registry/server/document-repository.mjs';
 const scope={environment:'fixture',workspaceId:'catalog-owner'};
@@ -20,12 +19,9 @@ function withJson(){
  value.legacy.entries[jsonKey]=jsonText;
  return value;
 }
-// The repository has no bank; a catalogue that still carries one stays a supported contract.
-const withBank=()=>withSyntheticBank(withJson());
-test('Neon catalogue retains all exact bank identities and UTF8 metadata and detaches inputs',()=>{
- const source=withBank(),value=validateRuntimeMediaCatalog(source);
+test('Neon catalogue retains exact UTF8 metadata and detaches inputs',()=>{
+ const source=withJson(),value=validateRuntimeMediaCatalog(source);
  assert.deepEqual(value,source);assert.notEqual(value,source);
- assert.equal(value.presentation.items.length,syntheticPresentationManifest().items.length);
  const servedJson=value.blobIndex.files.filter(row=>row.access!=='source'&&row.storage.contentType==='application/json');
  assert.ok(servedJson.length>0);assert.equal(Object.keys(value.legacy.entries).length,servedJson.length);
  const json=servedJson.find(row=>row.logicalPath===jsonPath);
@@ -36,12 +32,11 @@ test('Neon catalogue retains all exact bank identities and UTF8 metadata and det
 });
 test('cross-linked metadata, missing public JSON, mismatched Blob bytes and revisions fail closed',()=>{
  for(const change of [v=>delete v.legacy.entries[jsonKey],v=>v.legacy.entries[jsonKey]+=' ',
-  v=>v.blobIndex.files[0].storage.sha256='a'.repeat(64),v=>v.presentation.items[0].id='10000000-0000-4000-8000-000000000001',
-  v=>v.layout.files[0].canonicalPath='../other']){
-  const value=withBank();change(value);
+  v=>v.blobIndex.files[0].storage.sha256='a'.repeat(64),v=>v.layout.files[0].canonicalPath='../other']){
+  const value=withJson();change(value);
   assert.throws(()=>validateRuntimeMediaCatalog(value),e=>e.code==='studio_runtime_catalog_invalid');
  }
- const value=withBank();assert.throws(()=>validateRuntimeCatalogRecord({revision:'a'.repeat(64),value}),e=>e.code==='studio_runtime_catalog_invalid');
+ const value=withJson();assert.throws(()=>validateRuntimeCatalogRecord({revision:'a'.repeat(64),value}),e=>e.code==='studio_runtime_catalog_invalid');
 });
 test('catalogue is scoped Neon state; missing database or scope never becomes a local bank',async()=>{
  const pool=createStudioMemoryPool(),repository=createStudioRepository({pool,scope});
@@ -75,7 +70,7 @@ test('explicit empty catalogue is detached, exact and contains no historical ban
  for(const absent of [undefined,null,{}])assert.throws(()=>validateRuntimeMediaCatalog(absent),{code:'studio_runtime_catalog_invalid'});
 });
 
-// The game and site assets without any dealer rows or presentation bank.
+// The game and site assets without any dealer rows.
 function withoutDealerBank(value=withJson()) {
  const dealer=path=>path.startsWith('dealers/');
  value.layout.files=value.layout.files.filter(row=>!dealer(row.path));
@@ -84,18 +79,16 @@ function withoutDealerBank(value=withJson()) {
  value.presentation=createEmptyRuntimeMediaCatalog().presentation;
  return value;
 }
-test('game and site assets without a presentation bank form a valid, non-empty catalogue',()=>{
+test('game and site assets with the empty presentation form a valid, non-empty catalogue',()=>{
  const source=withoutDealerBank(),value=validateRuntimeMediaCatalog(source);
  assert.deepEqual(value,source);assert.notEqual(value,source);assert.equal(isEmptyRuntimeMediaCatalog(value),false);
  assert.ok(value.blobIndex.files.some(row=>row.access==='public'&&row.logicalPath.startsWith('game/')),'public game assets remain indexed');
  assert.deepEqual([value.presentation.families,value.presentation.items],[[],[]]);
  assert.equal(validateRuntimeCatalogRecord({revision:runtimeCatalogRevision(value),value}).revision,runtimeCatalogRevision(value));
- // A bank may leave the presentation before its rows leave the layout.
- const retiring=withBank();retiring.presentation=createEmptyRuntimeMediaCatalog().presentation;
- assert.deepEqual(validateRuntimeMediaCatalog(retiring).presentation.items,[]);
- const bank=syntheticPresentationManifest();
+ // The retired locked bank, or any family or item, is not a valid presentation.
  for(const change of [
-  v=>v.presentation.items.push(...bank.items.slice(0,1)),v=>v.presentation.families.push(...bank.families.slice(0,1)),
+  v=>v.presentation.items.push({id:'10000000-0000-4000-8000-000000000001'}),v=>v.presentation.families.push({id:'dealer/idle.ready/ready'}),
+  v=>{v.presentation={schemaVersion:2,source:'emil/dealklipp-v1',families:[],items:[]};},
   v=>v.presentation.extra=true,v=>v.presentation.source='other',v=>v.presentation.schemaVersion=2,
   v=>v.blobIndex.files[0].storage.sha256='a'.repeat(64),v=>delete v.legacy.entries[jsonKey],
   // Only the exact empty catalogue may carry no media at all.

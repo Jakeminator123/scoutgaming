@@ -154,11 +154,6 @@ export async function runIsolatedStudioQa({ postgresBin, downloadPostgres = fals
       '-addext', 'subjectAltName=DNS:studio.croupier-qa.invalid,DNS:render.croupier-qa.invalid', '-keyout', join(root, 'fixture.key'), '-out', join(root, 'fixture.crt')], { env });
 
     const before = await isolatedQaSourceReceipt();
-    // The acceptance count is TAP metadata; Node's default reporter varies
-    // across versions and execution contexts. Require the parsed format.
-    const retainedUnitOutput = await run(process.execPath, ['--test', '--test-reporter=tap', join(repository,'test/media/studio-retained-bank.mjs')], {env});
-    const retainedContractChecks = Number(/# tests (\d+)/.exec(retainedUnitOutput)?.[1]);
-    if (!Number.isSafeInteger(retainedContractChecks) || retainedContractChecks < 4) throw new Error('retained_contract_checks_missing');
     const { runStudioPostgresChecks } = await import('../test/storage/studio-postgres-integration.mjs');
     const existing = await runStudioPostgresChecks({ pool, restart }); pool = existing.pool;
     const { runStudioCutoverChecks } = await import('../test/rooms/studio-cutover-integration.mjs');
@@ -183,7 +178,7 @@ export async function runIsolatedStudioQa({ postgresBin, downloadPostgres = fals
     const jobQueue=await runStudioJobQueueSqlChecks({pool,concurrent:true});
     const integrationChecks = [...current.checks, ...partnerChecks, ...roulette.checks, ...drift.checks,...execution.checks,...jobQueue.checks];
     if (JSON.stringify(await isolatedQaSourceReceipt()) !== JSON.stringify(before)) throw new Error('isolated_qa_sources_changed_rerun_required');
-    console.log(JSON.stringify({ acceptance: 'isolated-studio-sql-restart-https', postgres: 'localhost/studio_qa/postgres', retainedContractChecks, legacyChecks: existing.checks, integrationChecks, source: before }, null, 2));
+    console.log(JSON.stringify({ acceptance: 'isolated-studio-sql-restart-https', postgres: 'localhost/studio_qa/postgres', legacyChecks: existing.checks, integrationChecks, source: before }, null, 2));
     await pool.end(); pool = null; await stop();
     return { legacyChecks: existing.checks, integrationChecks };
   } finally {

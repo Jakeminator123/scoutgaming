@@ -2,16 +2,14 @@ import { PROBE_MODELS, validateProbePolicy } from '../../../../../packages/prese
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { createHash } from 'node:crypto';
 import contract from '../../../../../packages/presentation/contracts/policies/studio-contract.json' with { type: 'json' };
 import schema from '../../../../../packages/presentation/contracts/schemas/video.schema.json' with { type: 'json' };
 import seed from '../../../../../packages/presentation/contracts/policies/project.seed.json' with { type: 'json' };
 import { validateVideoMetadata, videoFitsLine, videoFitsEvent } from '../../../../../packages/presentation/contracts/video-intake.mjs';
 import {readClassifications} from '../../../lib/video-local-readers.mjs';
-import { loadVideoRegistry, getVideoResponse } from '../../fixtures/local-video-registry.mjs';
-import { MEDIA_FAMILY_DEFINITIONS, videoIdFromSha256 } from '../../../../../packages/studio-registry/server/video-manifest.mjs';
+import { loadVideoRegistry } from '../../fixtures/local-video-registry.mjs';
 import {ROULETTE_MEDIA_EVENTS} from '../../../../../packages/presentation/contracts/roulette-media.mjs';
 import {blackjackMediaSlots,dealerMediaSlots,mediaClassification} from '../../../lib/dealers/dealer-media-library.mjs';
 import {validateProject} from '../../../../../packages/presentation/contracts/studio-model.mjs';
@@ -71,41 +69,11 @@ test('unknown, unclassified, wrong kind/dealer/group, imprecise and proposed loo
   assert.doesNotThrow(()=>validateVideoMetadata({...metadata,situation:''},{allowLegacySituation:true}));
   assert.equal(videoFitsLine({classification:{...metadata,situation:''}},'astrid',metadata.eventId),false);
 });
-async function fixture(t) {
+test('corrupt classification overlay remains intact and cannot be overwritten by a new classification',async t=>{
   const root=await mkdtemp(join(tmpdir(),'croupier-classification-'));t.after(()=>rm(root,{recursive:true,force:true}));
-  const archiveDir=join(root,'archive');await mkdir(archiveDir);
-  const targetPath='deal/deal_pos1/deal_pos1.mp4', bytes=Buffer.from('test-only-original-no-mutation');
-  const items=[];
-  for (const definition of MEDIA_FAMILY_DEFINITIONS) {
-    for (const relativePath of definition.standardPaths) {
-      const content=relativePath===targetPath?bytes:Buffer.from(`fixture:${relativePath}`);
-      const sha256=createHash('sha256').update(content).digest('hex');
-      items.push({id:videoIdFromSha256(sha256),familyId:definition.id,role:'standard',relativePath,extension:'mp4',size:content.length,sha256});
-      const mediaPath=join(archiveDir,...relativePath.split('/'));await mkdir(dirname(mediaPath),{recursive:true});await writeFile(mediaPath,content);
-    }
-    await mkdir(join(archiveDir,...definition.variantDirectory.split('/')),{recursive:true});
-  }
-  const families=MEDIA_FAMILY_DEFINITIONS.map(definition=>({id:definition.id,dealerId:definition.dealerId,eventId:definition.eventId,situation:definition.situation,playbackType:definition.playbackType,standardIds:definition.standardPaths.map(path=>items.find(item=>item.relativePath===path).id),variantIds:[]}));
-  const target=items.find(item=>item.relativePath===targetPath),id=target.id,sha256=target.sha256,file=join(archiveDir,...targetPath.split('/'));
-  const snapshotPath=join(root,'snapshot.json');await writeFile(snapshotPath,JSON.stringify({schemaVersion:2,source:'emil/dealklipp-v1',families,items}));
-  return {id,sha256,file,bytes,options:{archiveDir,snapshotPath,uploadDir:join(root,'uploads')}};
-}
-test('manifest-owned media keeps its physical family and original bytes',async t=>{
-  const f=await fixture(t),registry=await loadVideoRegistry(f.options);
-  const video=registry.videos.find(item=>item.id===f.id);
-  assert.equal(video.eventId,metadata.eventId);assert.equal(video.situation,metadata.situation);assert.equal(video.familyId,'astrid/deal.player.left/box0');
-  const saved=await loadVideoRegistry(f.options),savedVideo=saved.videos.find(item=>item.id===f.id);
-  assert.equal(savedVideo.classification,undefined);assert.equal(savedVideo.source,'emil');assert.equal(savedVideo.available,true);
-  assert.deepEqual(await readFile(f.file),f.bytes);
-  const response=await getVideoResponse(f.id,new Request(`http://localhost:4188/api/videos/${f.id}`),f.options);
-  assert.equal(response.status,200);assert.deepEqual(Buffer.from(await response.arrayBuffer()),f.bytes);
-  assert.deepEqual(await readClassifications(f.options),[]);
-});
-test('corrupt overlay remains intact and cannot be overwritten by a new classification',async t=>{
-  const f=await fixture(t);await mkdir(f.options.uploadDir);
-  const path=join(f.options.uploadDir,'classifications.json');await writeFile(path,'broken');
-  const registry=await loadVideoRegistry(f.options);
-  assert.equal(registry.videos.find(item=>item.id===f.id).classification,undefined);
-  await assert.rejects(readClassifications(f.options),e=>e.statusCode===503);
-  assert.equal(await readFile(path,'utf8'),'broken');assert.deepEqual(await readFile(f.file),f.bytes);
+  const options={uploadDir:join(root,'uploads')};await mkdir(options.uploadDir);
+  const path=join(options.uploadDir,'classifications.json');await writeFile(path,'broken');
+  assert.deepEqual((await loadVideoRegistry(options)).videos,[]);
+  await assert.rejects(readClassifications(options),e=>e.statusCode===503);
+  assert.equal(await readFile(path,'utf8'),'broken');
 });

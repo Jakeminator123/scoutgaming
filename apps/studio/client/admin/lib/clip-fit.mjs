@@ -12,7 +12,7 @@ const SHA256 = /^[a-f0-9]{64}$/;
 /** A clip the engine can measure: the dealer's own saved MP4 clip of a measurable kind, with a revision. */
 export function fitMeasurable(video) {
   return Boolean(video && typeof video.id === 'string' && typeof video.revision === 'string' && SHA256.test(video.sha256 ?? '')
-    && video.contentType === 'video/mp4' && clipFitEligible(video.classification) && !video.retainedBank && !video.familyId && !video.deletion);
+    && video.contentType === 'video/mp4' && clipFitEligible(video.classification) && !video.familyId && !video.deletion);
 }
 /** The dealer's base loop (its fit is the frame every other fit is expressed in) from the saved project and inventory. */
 export function dealerBase(project, inventory, dealerId) {

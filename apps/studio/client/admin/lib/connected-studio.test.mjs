@@ -79,7 +79,7 @@ test('binding edits only selected existing line; exact IDs survive save and relo
 });
 test('managed family activation preserves other active variants and reports all bindings',()=>{
   const f=fixture(), family={id:'astrid/deal.player.left/box0',dealerId:'astrid',eventId:'deal.player.left',situation:'box0',playbackType:'once',standardIds:[],variantIds:[id1,id2]};
-  f.inventory.families=[family]; f.inventory.videos=[id1,id2].map((id,index)=>({...f.video,id,classification:{...f.video.classification,familyId:family.id,role:'alternative'},familyId:family.id}));
+  f.inventory.families=[family]; f.inventory.videos=[id1,id2].map((id,index)=>({...f.video,id,classification:{...f.video.classification,role:'alternative'},familyId:family.id}));
   const slot=clipSlots(f.project,f.inventory,'astrid').find(row=>row.family?.id===family.id);
   const a=bindClip(f.project,f.inventory,'astrid',slot,id1),b=bindClip(a,f.inventory,'astrid',slot,id2);
   assert.deepEqual(configuredClipIds(b,'astrid',slot),[id1,id2]);

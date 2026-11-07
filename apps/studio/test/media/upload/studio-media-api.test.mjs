@@ -9,7 +9,6 @@ import { createStudioMediaApi } from '../../../lib/studio-media-api.mjs';
 import { lobbyMediaAutoCandidates, lobbyMediaBaseChanges, lobbyMediaClassifiedDealer } from '../../../lib/dealers/dealer-lobby-media-api.mjs';
 import { createStudioRepository } from '../../../../../packages/studio-registry/server/document-repository.mjs';
 import { createStudioMemoryPool } from '../../../../../test/fixtures/studio-memory-pool.mjs';
-import {RETAINED_BANK_VARIANTS,createRetainedStudioMedia} from '../../../../../packages/studio-registry/server/document-contract.mjs';
 import { addDealer, createSeedProject } from '../../../../../packages/presentation/contracts/studio-model.mjs';
 import { wrapNativePresentationRepository } from '../../../lib/presentation-runtime-readiness.mjs';
 import { negotiatePresentationCapabilityVersion, presentationCapabilitiesForVersion, PRESENTATION_CAPABILITY_VERSION_HEADER } from '../../../../../packages/presentation/capability-contract.mjs';
@@ -68,38 +67,14 @@ test('native roulette classify with v12 reuses exact readiness inside SQL and pr
   assert.equal(f.pool.snapshot().audits.length,before.audits.length+1);
 });
 
-test('native classification cannot rewrite a retained original identity or bank family',async()=>{
-  const {api,repository,pool}=await fixture(),record=createRetainedStudioMedia(RETAINED_BANK_VARIANTS[0].id);
-  await repository.registerMedia(record,{actor:'explicit-import'});const before=pool.snapshot();
-  for(const metadata of [record.classification,{...record.classification,familyId:'astrid/deal.player.left/box1'}]){
-    assert.equal((await api.handle(request('/studio/api/videos/classify','POST',{id:record.id,sha256:record.sha256,previous:record.classification,metadata}))).status,409);
-  }
-  assert.deepEqual(pool.snapshot(),before);
-});
-
-test('archive and restore accept every exact retained identity without normalizing its original classification',async()=>{
-  const {api,repository}=await fixture();
-  for(const original of RETAINED_BANK_VARIANTS){
-    const record=createRetainedStudioMedia(original.id);await repository.registerMedia(record,{actor:'explicit-import'});
-    for(const archived of [true,false]){
-      const before=await repository.getMedia(record.id);
-      const response=await api.handle(request('/studio/api/videos/archive','POST',{id:record.id,sha256:record.sha256,previous:before.classification,archived}));
-      assert.equal(response.status,200,JSON.stringify(await response.json()));
-      const {revision,updatedAt,...after}=await repository.getMedia(record.id);
-      assert.notEqual(revision,before.revision);
-      assert.deepEqual(after,{...record,classification:{...record.classification,archived}});
-    }
-  }
-});
-
-test('retained archive preserves origin, role, refreshed authorization, exact hash/metadata and active-reference checks',async()=>{
+test('archive preserves origin, role, refreshed authorization, exact hash/metadata and active-reference checks',async()=>{
   for(const guard of ['origin','role','authorization','hash','metadata','reference']){
     let authorizations=0;
     const f=await fixture({authorize:async()=>({user:guard==='authorization'&&authorizations++?'Other':'Operator',role:guard==='role'?'reader':'admin',scope})});
-    const record=createRetainedStudioMedia(RETAINED_BANK_VARIANTS[0].id);await f.repository.registerMedia(record,{actor:'explicit-import'});
+    const record=f.record;
     if(guard==='reference'){
       const saved=await f.repository.readDocument('project'),next=structuredClone(saved.value);
-      next.lines.find(line=>line.dealerId==='astrid'&&line.eventId===record.classification.eventId).variants[0].videoGenerationId=record.id;
+      next.lines.find(line=>line.dealerId===record.classification.dealerId&&line.eventId===record.classification.eventId).variants[0].videoGenerationId=record.id;
       seedSavedVideoProject(f.pool,scope,next);
     }
     const before=f.pool.snapshot(),body={id:record.id,sha256:guard==='hash'?'f'.repeat(64):record.sha256,previous:{...record.classification,...(guard==='metadata'?{label:'forged'}:{})},archived:true};
@@ -212,7 +187,7 @@ test('native timing refreshes the same actor and role after measurement and at m
 });
 
 test('native timing refuses ineligible media and compares all source fields again after decoding',async()=>{
-  for(const change of [row=>({...row,retainedBank:{}}),row=>({...row,deletion:{}}),
+  for(const change of [row=>({...row,deletion:{}}),
     row=>({...row,classification:{...row.classification,archived:true}}),
     row=>({...row,classification:{...row.classification,dealerId:'unregistered'}})]) {
     const f=await timingFixture({repository:base=>({...base,getMedia:async id=>change(await base.getMedia(id))})}),before=f.pool.snapshot();

@@ -34,6 +34,6 @@ export function validateRouletteMedia(input) {
   if(input.game!==expected.game||input.action!==expected.action||!event.situations.includes(input.situation)
     ||!['VILA','WHEEL','unverified'].includes(input.startPose)||!['VILA','WHEEL','unverified'].includes(input.endPose)
     ||(input.mediaType==='image')!==(input.eventId==='roulette.reference')
-    ||input.mediaType==='audio'||input.familyId)throw Error('Välj roulettens exakta handling och ange start-/slutpose. VILA-bilden har ett eget referensfack.');
+    ||input.mediaType==='audio')throw Error('Välj roulettens exakta handling och ange start-/slutpose. VILA-bilden har ett eget referensfack.');
   if(input.eventId==='roulette.reference'&&(input.startPose!=='VILA'||input.endPose!=='VILA'))throw Error('VILA-referensen ska ange VILA i båda posefälten.');
 }

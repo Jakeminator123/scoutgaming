@@ -40,7 +40,7 @@ export function clipFitInventory(mediaRows) {
 export function clipFitSiblings(mediaRows,record) {
   const own=record.classification;
   const rank=row=>row.classification.eventId===own.eventId&&row.classification.situation===own.situation?0:row.classification.eventId===own.eventId?1:2;
-  return mediaRows.filter(row=>row.id!==record.id&&!row.deletion&&!row.retainedBank&&row.contentType==='video/mp4'&&row.mediaTiming?.video
+  return mediaRows.filter(row=>row.id!==record.id&&!row.deletion&&row.contentType==='video/mp4'&&row.mediaTiming?.video
       &&row.classification.dealerId===own.dealerId&&row.classification.kind==='action'&&!row.classification.archived&&!row.classification.familyId
       &&row.classification.endPose==='VILA'&&clipFitEligible(row.classification))
     .sort((a,b)=>rank(a)-rank(b)||a.id.localeCompare(b.id)).slice(0,12);
@@ -71,7 +71,6 @@ export function createStudioClipFit({authorize,scope,repository,measurer,origin}
       if(!record)fail('studio_clip_fit_media_missing',404);
       if(record.revision!==body.expectedRevision||record.sha256!==body.sha256)fail('studio_clip_fit_conflict',409);
       if(record.deletion||record.classification.archived)fail('studio_clip_fit_media_archived',409);
-      if(record.retainedBank||record.classification.familyId)fail('studio_clip_fit_retained_media',409);
       const dealerId=record.classification.dealerId;
       if(!registeredDealerIds(project).has(dealerId))fail('studio_clip_fit_dealer_unknown',404);
       if(!clipFitEligible(record.classification))fail('studio_clip_fit_not_applicable',422);
