@@ -75,8 +75,11 @@ const WIDE_TABLE = Object.freeze(validateTableStandard({ tableSha256: 'dd38731ee
   label: 'Djupt olivbord J3 med tryck · oliv läder, valnöt, ben (2048×928)' }));
 // Whether a bank's standard table has a placement for the bank is read live from the table manifests in Admin
 // (dealer-studio-service.mjs bankTableStandard; snabb-api.mjs refuses a real /snabb chain without one), never mirrored here.
+// ownDealerIds: the saved dealers whose own clips are this bank's film, byte for byte (Jakob 2026-11-07: Astrid,
+// astrid-6, imported straight from Standard 2's takes). Only they may bind the bank's own bytes in a studio copy, each
+// take's bytes to that same take (studio-profile.mjs); every other copy binds clips of its own. Never a code dealer.
 const BANKS = new Map([
-  [STANDARD_BANK.id, Object.freeze({ label: 'Standard 2', details: SHOE, tableStandard: WIDE_TABLE })],
+  [STANDARD_BANK.id, Object.freeze({ label: 'Standard 2', details: SHOE, tableStandard: WIDE_TABLE, ownDealerIds: Object.freeze(['astrid-6']) })],
   [INHERITED_BANK.id, Object.freeze({ label: 'Standard', details: SHOE, tableStandard: WIDE_TABLE })],
   [DRAGAN_KEVIN_PROFILE.id, Object.freeze({ label: 'Dragan', tableStandard: null })],
 ]);
@@ -88,6 +91,12 @@ export function filmBankLabel(bankId) {
 export function registeredDetails(bankId) {
   return BANKS.get(bankId)?.details ?? Object.freeze({});
 }
+/** The saved dealers whose own clips are the bank's film (ownDealerIds); empty for every other bank. */
+export function filmBankOwnDealers(bankId) {
+  return BANKS.get(bankId)?.ownDealerIds ?? Object.freeze([]);
+}
+if ([...BANKS.values()].some(bank => (bank.ownDealerIds ?? []).some(id => typeof id !== 'string' || !/^[a-z0-9_-]{1,128}$/.test(id) || PROFILES.has(id))))
+  throw Error('Invalid film bank dealers');
 /** The bank's table standard, or null. */
 export function registeredTableStandard(bankId) {
   return BANKS.get(bankId)?.tableStandard ?? null;
