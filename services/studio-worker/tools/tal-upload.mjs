@@ -44,6 +44,13 @@ export class TalError extends Error {
   constructor(code, message) { super(message ?? code); this.name = 'TalError'; this.code = code; }
 }
 const stop = (code, message) => { throw new TalError(code, message); };
+
+/** --origin som https-ursprung; http, användarnamn eller lösenord i adressen nekas. */
+function httpsOrigin(value) {
+  let url; try { url = new URL(value); } catch { stop('usage', '--origin måste vara en https-adress'); }
+  if (url.protocol !== 'https:' || url.username || url.password) stop('usage', '--origin måste vara en https-adress utan användarnamn och lösenord');
+  return url.origin;
+}
 export const sha256 = buf => createHash('sha256').update(buf).digest('hex');
 const short = s => (typeof s === 'string' ? s.slice(0, 8) : String(s));
 const readJson = file => JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -343,7 +350,8 @@ async function main() {
     entries = [{ file: clip, declaration: readJson(declFile)[path.basename(clip)] }];
   }
   if (!entries.length) stop('tal_inga_tagningar', 'inga tagningar med deklaration i mappen');
-  const origin = values.origin ? new URL(values.origin).origin : PRODUCTION_ORIGIN;
+  // Bara https och inga uppgifter i adressen: inloggningen och bo_jwt får aldrig gå okrypterat (som tools/lobby-media-auto.mjs).
+  const origin = values.origin ? httpsOrigin(values.origin) : PRODUCTION_ORIGIN;
   const contracts = await loadUploadContracts();
   const client = createAdminClient({ origin, apply: Boolean(values.apply), sessionCache: Boolean(values['session-cache']) });
   const me = await client.signIn();

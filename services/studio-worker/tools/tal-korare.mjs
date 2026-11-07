@@ -31,6 +31,13 @@ import { createTalKind } from './tal-jobb.mjs';
 import { PRODUCTION_ORIGIN, ROOT, TAL_HOME, TalError, createAdminClient, loadUploadContracts, readEnvLocal } from './tal-upload.mjs';
 
 const stop = (code, message) => { throw new TalError(code, message); };
+
+/** --origin som https-ursprung; http, användarnamn eller lösenord i adressen nekas. */
+function httpsOrigin(value) {
+  let url; try { url = new URL(value); } catch { stop('usage', '--origin måste vara en https-adress'); }
+  if (url.protocol !== 'https:' || url.username || url.password) stop('usage', '--origin måste vara en https-adress utan användarnamn och lösenord');
+  return url.origin;
+}
 const DEALER_FACTORY = path.join(ROOT, 'services', 'studio-worker', 'dealer-factory');
 const GPU_CHECK = 'import sys\nfrom pathlib import Path\nfrom dealer_factory import speech_series as ss\n'
   + 'try:\n    print(ss.LocalDocker(Path(sys.argv[1]), distro=sys.argv[2]).check())\nexcept ss.NoGpu as exc:\n    print(f"NO_GPU {exc}")\n    sys.exit(3)\n';
@@ -64,7 +71,8 @@ async function main() {
     origin: { type: 'string' }, 'session-cache': { type: 'boolean' }, python: { type: 'string' }, arbetsmapp: { type: 'string' }, 'wsl-distro': { type: 'string' },
     miljo: { type: 'string' }, arbetsyta: { type: 'string' }, 'expect-store': { type: 'string' } } });
   const env = { ...readEnvLocal(), ...process.env };
-  const origin = values.origin ? new URL(values.origin).origin : PRODUCTION_ORIGIN;
+  // Bara https och inga uppgifter i adressen: inloggningen och bo_jwt får aldrig gå okrypterat (som tools/lobby-media-auto.mjs).
+  const origin = values.origin ? httpsOrigin(values.origin) : PRODUCTION_ORIGIN;
   const apply = Boolean(values.apply);
 
   // Köa talet för en klar kedja (Admins snabbväg, samma session och ursprung som i webbläsaren).
