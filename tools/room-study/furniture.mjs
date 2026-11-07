@@ -57,3 +57,14 @@ export async function createTable(loader,renderer){
     decal.visible=mode!=='wire';
   }};
 }
+
+export async function createGround(loader,renderer){
+  const maps=await Promise.all(['diffuse','nor_gl','rough'].map(async name=>{
+    const map=await loader.loadAsync('./assets/forest_floor-'+name+'.webp');map.wrapS=map.wrapT=T.RepeatWrapping;map.repeat.set(5,5);map.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());if(name==='diffuse')map.colorSpace=T.SRGBColorSpace;return map;
+  }));
+  const mask=document.createElement('canvas');mask.width=mask.height=256;const ctx=mask.getContext('2d'),gradient=ctx.createRadialGradient(128,128,65,128,128,125);gradient.addColorStop(0,'white');gradient.addColorStop(1,'black');ctx.fillStyle=gradient;ctx.fillRect(0,0,256,256);
+  const material=new T.MeshStandardMaterial({map:maps[0],normalMap:maps[1],normalScale:new T.Vector2(.35,.35),roughnessMap:maps[2],roughness:1,color:0xc4c6a6,alphaMap:new T.CanvasTexture(mask),transparent:true,depthWrite:false});
+  // This textured ground patch covers the photographed tripod/nadir seam.
+  // The separate shadow catcher just above it receives the table's cast shadows.
+  const ground=new T.Mesh(new T.PlaneGeometry(11,11),material);ground.rotation.x=-Math.PI/2;ground.position.y=.0005;ground.renderOrder=1;return ground;
+}

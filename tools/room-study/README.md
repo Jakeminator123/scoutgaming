@@ -34,6 +34,8 @@ en avlägsen omgivning. Projektionshöjden 8 är en visuell skala, inte ett uppm
 kameramått. Träden har ingen individuell geometri eller djupmätning. Stora
 kameraförflyttningar kan därför avslöja utdragna bilder och fel perspektiv.
 Det är inte en fotogrammetrisk rekonstruktion av skogen.
+En separat plan 3D-markyta med fotograferat skogsgolv, normaler och roughness
+täcker panoramats utdragna stativpunkt under bordet. Kanten tonas ut mot panoramat.
 
 En directional light ger shadow maps från bordet mot markplanet och dess
 egna delar. Hemisphere-ljus och en PMREM av panoramat ger omgivningsljus.
@@ -56,7 +58,8 @@ inte implementerats eller utvärderats här.
 | 2048 × 1024 AVIF | 306 672 | 8 MiB | 0,25 s |
 | 1024 × 512 AVIF | 75 906 | 2 MiB | 0,06 s |
 
-Sju materialkartor tillför **473 212 byte**. Three.js och programmet tillkommer.
+Sju bordsmaterialkartor tillför **473 212 byte** och tre markkartor **1 190 280 byte**.
+Three.js och programmet tillkommer.
 Tiderna är beräknade, inte uppmätta nätladdningar. Avkodning, latens, mipmaps,
 PMREM, shadow maps och skärmbuffertar tillkommer till trafik/minne.
 En 4096-bild runt 360° ger cirka **1024 källpixlar per 90°**, inte en 4K-bild
@@ -97,6 +100,9 @@ Studien är inte ansluten till Admin, spelmotor, Neon, Blob eller publicering.
   tonmappat original 8192 × 4096. Förminskat och AVIF-kodat med Sharp.
 - [Wood Table](https://polyhaven.com/a/wood_table), Dimitrios Savva.
 - [Brown Leather](https://polyhaven.com/a/brown_leather), Rob Tuytel.
+- [Forest Floor](https://polyhaven.com/a/forest_floor): färg, normaler och roughness
+  från 1K-JPG, konverterade till WebP kvalitet 85. Källor följer
+  `https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forest_floor/forest_floor_<diff|nor_gl|rough>_1k.jpg`.
 - [Denim Fabric](https://polyhaven.com/a/denim_fabric). Ursprungliga 1K-kartor
   minskade till 512 × 512, WebP kvalitet 90. Exakta nedladdningsadresser
   finns i `material-sources.json`.

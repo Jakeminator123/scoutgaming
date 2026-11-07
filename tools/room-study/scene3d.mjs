@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.js';
 import {GroundedSkybox} from './vendor/GroundedSkybox.js';
-import {createTable} from './furniture.mjs';
+import {createTable,createGround} from './furniture.mjs';
 const $=id=>document.getElementById(id),host=$('scene'),canvas=$('world');
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 let renderer,world,camera,table,sky,environment,pmrem,light,ambient,shadow;
@@ -78,9 +78,9 @@ try{
   world=new T.Scene();camera=new T.PerspectiveCamera(48,1,.05,120);pmrem=new T.PMREMGenerator(renderer);
   ambient=new T.HemisphereLight(0xd9e6ec,0x49533b,.5);world.add(ambient);
   light=new T.DirectionalLight(0xffe7c6,2.7);light.position.set(-3.5,7,3.5);light.target.position.set(0,0,0);light.castShadow=true;light.shadow.mapSize.set(2048,2048);Object.assign(light.shadow.camera,{left:-4,right:4,top:4,bottom:-4,near:.1,far:20});light.shadow.normalBias=.015;light.shadow.bias=-.0001;world.add(light,light.target);
-  shadow=new T.ShadowMaterial({opacity:.55,depthWrite:false});const floor=new T.Mesh(new T.PlaneGeometry(200,200),shadow);floor.rotation.x=-Math.PI/2;floor.position.y=.002;floor.receiveShadow=true;world.add(floor);
+  shadow=new T.ShadowMaterial({opacity:.55,depthWrite:false});const floor=new T.Mesh(new T.PlaneGeometry(200,200),shadow);floor.rotation.x=-Math.PI/2;floor.position.y=.002;floor.receiveShadow=true;floor.renderOrder=2;world.add(floor);
   resize();new ResizeObserver(resize).observe(host);
-  const [result]=await Promise.all([createTable(new T.TextureLoader(),renderer),loadPanorama()]);table=result;world.add(table.group);
+  const [result,ground]=await Promise.all([createTable(new T.TextureLoader(),renderer),createGround(new T.TextureLoader(),renderer),loadPanorama()]);table=result;world.add(table.group,ground);
   $('source-credit').textContent='Fotopanorama: Andreas Mischok / Poly Haven · trä, läder och tyg: CC0-fotomaterial · Three.js r180.';
   $('motion-note').textContent='Bord och skog står stilla. Bara kamerans position eller riktning ändras. Harprovet är borttaget.';
   setSeat(4);pauseUi();inputs();
