@@ -1,4 +1,4 @@
-// Typer för koordinatfilerna (README §4). Bara typer; ingen körbar kod.
+// Typer för koordinatfilerna (README §6). Bara typer; ingen körbar kod.
 import type { DealerSourceFit } from '../../../../packages/presentation/contracts/dealer-source-fit.mjs';
 import type { BackgroundPan } from '../../../../packages/presentation/contracts/background-pan.mjs';
 
@@ -20,7 +20,7 @@ export type RoomModel = {
   performance?: { dprWithDealer: number; dprWithoutDealer: number; ambientFps: number; chairFps: number; shadowMapSize: number };
   objects: Record<string, [number, number, number]>;
 };
-/** Bakgrundsloop (README §5): video utan ljud som ritas i stället för stillbilden, i bakgrundsramen med cover. */
+/** Bakgrundsloop (README §7): video utan ljud som ritas i stället för stillbilden, i bakgrundsramen med cover. */
 export type BackgroundLoop = MediaRef & { width: number; height: number; fps: number; frames: number; durationMs: number; hasAudio: false };
 export type BackgroundDoc = {
   schemaVersion: 1; kind: 'background'; id: string; label?: string; renderer: 'image' | 'three';

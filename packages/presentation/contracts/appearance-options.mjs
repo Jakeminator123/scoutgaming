@@ -1,22 +1,24 @@
 // Utseende (Jakob 2026-11-07): a spelbord is not tied to one background or one table. The player chooses both in the game
 // among the company's published options; the dealer stays the table's own. An option is offered only when it follows the
-// table standard (table-standard.mjs): a background image in 1920 × 1080, and a table graphic of the standard's size whose
-// measured row stands on the same dealer and table planes as the spelbord's scene, so cards and boxes stay where they are.
+// standard: a background image of at least the band's 1920 × 1080 (scene-standard.mjs backgroundFitsBand: 16:9, the 4:3
+// frame or a wider panorama; the one rule Admin's scene and material badges use too), and a table graphic of the table
+// standard's size (table-standard.mjs) whose measured row stands on the same dealer and table planes as the spelbord's
+// scene, so cards and boxes stay where they are.
 // The publication (frozen-presentation-capture.mjs) widens each scene it freezes with the other scenes' options, so the
 // package carries them and every reader (binding, layers, grants) serves exactly what was published. The game's menu
 // (player-choices.mjs appearanceOptions) lists what the package carries.
+import {backgroundFitsBand} from './scene-standard.mjs';
 import {TABLE_STANDARD} from './table-standard.mjs';
 import {selectableLayerBases} from './background-playback-policy.mjs';
 
-export const STANDARD_BACKGROUND = Object.freeze({width:1920, height:1080});
 const MAX_ALLOWED = 32;
 const image = asset => typeof asset?.contentType === 'string' && asset.contentType.startsWith('image/');
 const sized = (asset, {width, height}) => asset?.width === width && asset?.height === height;
 const canonical = value => Array.isArray(value) ? `[${value.map(canonical).join(',')}]`
   : value && typeof value === 'object' ? `{${Object.keys(value).sort().map(key => JSON.stringify(key) + ':' + canonical(value[key])).join(',')}}` : JSON.stringify(value ?? null);
 
-/** A background image in the standard's 1920 × 1080. */
-export const backgroundFollowsStandard = asset => asset?.role === 'background' && image(asset) && sized(asset, STANDARD_BACKGROUND);
+/** A background image of at least the band's 1920 × 1080 both ways (16:9, the 4:3 frame or a panorama), whatever its width. */
+export const backgroundFollowsStandard = asset => asset?.role === 'background' && image(asset) && backgroundFitsBand(asset);
 /** A table graphic in the standard's size (the deep wide table, 2048 × 928). */
 export const tableFollowsStandard = asset => asset?.role === 'table' && image(asset) && sized(asset, TABLE_STANDARD.table);
 

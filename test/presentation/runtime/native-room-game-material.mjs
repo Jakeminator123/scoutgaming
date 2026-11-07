@@ -13,7 +13,7 @@ import { createStudioRepository } from '../../../packages/studio-registry/server
 import { canonicalStudioJson, validateStudioMedia } from '../../../packages/studio-registry/server/document-contract.mjs';
 import { addDealer, createEmptyProject } from '../../../packages/presentation/contracts/studio-model.mjs';
 import { createStudioMemoryPool } from '../../fixtures/studio-memory-pool.mjs';
-import { STANDARD_FILM_BANK_ID, filmedProfileOrStandard, registeredFilmedProfile, registeredFilmedProfileById } from '../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
+import { INHERITED_FILM_BANK_ID, filmedProfileOrStandard, registeredFilmedProfile, registeredFilmedProfileById } from '../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 import { validateFilmedDealProfile } from '../../../packages/presentation/contracts/filmed-profile.mjs';
 import { nativeRoomMaterialFixture, nativeRoomMaterialChoicesFixture, measuredFixtureRecord, withNativeFilmTransitions } from '../../fixtures/native-room-game-material.mjs';
 import { nativeRoomFilmedPlanning } from '../../../packages/presentation/contracts/native-room-filmed-planning.mjs';
@@ -368,7 +368,7 @@ test('historical Dragan packages keep exact revisions; new personas change revis
 });
 
 test('a factory dealer\'s longer -iu clips (68-81 frames) publish at their own frame count with the standard bank\'s landings',()=>{
-  const copyFrames={'1:i':68,'4:i':74,'dealer:i':81},standard=registeredFilmedProfileById(STANDARD_FILM_BANK_ID);
+  const copyFrames={'1:i':68,'4:i':74,'dealer:i':81},standard=registeredFilmedProfileById(INHERITED_FILM_BANK_ID);
   const f=nativeRoomMaterialFixture({dealerId:'jakob-2',copyOf:'standard',copyFrames}),material=resolve(f);
   const expanded=nativeRoomFilmedPlanning(material).profile;
   for(const [key,frames] of Object.entries(copyFrames)){
@@ -382,7 +382,7 @@ test('a factory dealer\'s longer -iu clips (68-81 frames) publish at their own f
 });
 
 test('a registered dealer without its own filmed profile inherits the standard bank geometry instead of being blocked', () => {
-  const standard = registeredFilmedProfileById(STANDARD_FILM_BANK_ID), inherited = filmedProfileOrStandard('jakob-2');
+  const standard = registeredFilmedProfileById(INHERITED_FILM_BANK_ID), inherited = filmedProfileOrStandard('jakob-2');
   assert.equal(registeredFilmedProfile('jakob-2'), null, 'the strict register still names only filmed dealers');
   // The marker's value is frozen: published material digests the inherited profile (profileSha256).
   assert.equal(inherited.inherited, 'paow');

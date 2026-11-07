@@ -26,7 +26,7 @@ from dealer_factory.utils import load_env_files, mask_key, project_root, resolve
 
 
 def _common(p: argparse.ArgumentParser) -> None:
-    p.add_argument("--bank", default=None, help="Bankmapp (standard: bank/paow-v1)")
+    p.add_argument("--bank", default=None, help="Bankmapp (standard: miljöns DEALER_FACTORY_BANK, annars bank/paow-v1)")
     p.add_argument("--out", default=str(project_root() / "dealer_outputs"), help="Utdatarot")
     p.add_argument("--api-key", default=None, help="Runway Dev API-nyckel (annars .env)")
     p.add_argument("--no-sha", action="store_true", help="Hoppa över SHA-kontroll av banken")

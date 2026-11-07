@@ -37,16 +37,25 @@ export function stageGeometry(scene) {
 // the stage, less one percent, and at most the pan's share of the width (mobile shows the picture's sides)
 // and BACKGROUND_PAN_VERTICAL of the height. Zones and effects are painted into the background's own pixels,
 // so they follow it.
+// Panorama (Jakob 7 Nov 2026, "vegas panorama"): a background wider than the standard 16:9 picture (3840 × 1080, say)
+// is cut centred like any cover fit, and its extra width on each side is room to pan into: the look moves it across
+// the whole of that width on top of the pan's share (the look-around every 16:9 picture has). The table plane follows
+// the look-around alone (sceneShift), so the room sweeps behind a table that keeps its place. A 16:9 or 4:3 picture
+// has no extra width and moves exactly as before. Nothing is stored: no capability.
 export const BACKGROUND_PAN_VERTICAL=.055;
 export const clampLook=value=>Number.isFinite(value)?Math.max(-1,Math.min(1,value)):0;
 const zoomed=([x,y,width,height],dims,zoom)=>[dims[0]/2+(x-dims[0]/2)*zoom,dims[1]/2+(y-dims[1]/2)*zoom,width*zoom,height*zoom];
-/** Scene units the background may move at |look| = 1, for its fitted rect (without view) and an enabled pan. */
+/** Scene units a background rect is wider than the 16:9 picture of its height, on each side: 0 for 16:9 and 4:3. */
+export function panoramaExcess([,,width,height]){const [bw,bh]=sceneBand('desktop');return Math.max(0,(width-height*bw/bh)/2);}
+/** Scene units the background may move at |look| = 1, for its fitted rect (without view) and an enabled pan:
+ * x sideways with a panorama's whole extra width, y within the vertical limit, lookAround the pan's share of the
+ * width alone (what a 16:9 picture moves, and what the table plane follows). */
 export function backgroundTravel(rect,dims,layout,pan) {
-  if(!pan?.enabled)return {x:0,y:0};
-  const [x,y,width,height]=zoomed(rect,dims,pan.zoom);
+  if(!pan?.enabled)return {x:0,y:0,lookAround:0};
+  const picture=zoomed(rect,dims,pan.zoom),[x,y,width,height]=picture;
   const room=(start,size,stage)=>Math.max(0,Math.min(-start,start+size-stage)-stage*.01);
-  return {x:Math.min(room(x,width,dims[0]),dims[0]*(layout==='mobile'?pan.rangeMobile:pan.rangeDesktop)),
-    y:Math.min(room(y,height,dims[1]),dims[1]*BACKGROUND_PAN_VERTICAL)};
+  const lookAround=Math.min(room(x,width,dims[0]),dims[0]*(layout==='mobile'?pan.rangeMobile:pan.rangeDesktop));
+  return {x:Math.min(room(x,width,dims[0]),lookAround+panoramaExcess(picture)),y:Math.min(room(y,height,dims[1]),dims[1]*BACKGROUND_PAN_VERTICAL),lookAround};
 }
 
 /** view: {lookX, lookY, pan} or null. A look to the right (lookX > 0) moves the picture left. */
@@ -71,12 +80,12 @@ export function backgroundRect(scene,asset,dims,view=scene.backgroundView) {
 /** The share of the background's movement the table plane follows: the pan's depth, 1 without one. */
 export const panDepth=pan=>Number.isFinite(pan?.depth)?Math.max(0,Math.min(1,pan.depth)):1;
 // Jakob 6 Nov 2026: "allt ska ju med i draget, dealer och även bordet". Jakob 7 Nov 2026: bättre i 2.5D, so the table
-// plane follows by its depth (parallax against the background).
-/** [x, y] scene units the table, dealer and cards stand beside their reference plane for a view: the background's move times the depth. */
+// plane follows by its depth (parallax against the background). A panorama's extra width is the background's alone.
+/** [x, y] scene units the table, dealer and cards stand beside their reference plane for a view: the background's look-around times the depth. */
 export function sceneShift(scene,asset,dims,view=scene.backgroundView) {
   if(!view?.pan?.enabled||!asset)return [0,0];
   const travel=backgroundTravel(backgroundRect(scene,asset,dims,null),dims,scene.layout,view.pan),depth=panDepth(view.pan);
-  return [-clampLook(view.lookX)*travel.x*depth||0,-clampLook(view.lookY)*travel.y*depth||0];
+  return [-clampLook(view.lookX)*travel.lookAround*depth||0,-clampLook(view.lookY)*travel.y*depth||0];
 }
 
 // Published compositions place the table independently of dealer framing.

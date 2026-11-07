@@ -4,7 +4,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .config import DEFAULT_BANK_DIRNAME, PLAN_FILENAME
+import os
+
+from .config import BANK_ENV, DEFAULT_BANK_DIRNAME, PLAN_FILENAME
 from .utils import load_json, project_root, sha256_file
 
 
@@ -35,7 +37,8 @@ class BankInfo:
 
 
 def default_bank_dir() -> Path:
-    return project_root() / DEFAULT_BANK_DIRNAME
+    chosen = os.environ.get(BANK_ENV, "").strip()
+    return Path(chosen) if chosen else project_root() / DEFAULT_BANK_DIRNAME
 
 
 def load_bank(root: str | Path | None = None, verify_sha: bool = True) -> BankInfo:

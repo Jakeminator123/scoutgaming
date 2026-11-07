@@ -30,7 +30,8 @@ export function DealerTableButton({ dealerId, name, start = false, onClosed }: {
       {state.hinder ? <Note tone="warn" role="status">{state.hinder}</Note> : null}
       {choice && !state.hinder ? <div className="stack">
         <Pick id="dealer-table-company" label="Bolag" value={choice.operatorId} disabled={locked} options={[...(choice.operatorId ? [] : [['', 'Välj bolag'] as const]), ...state.companies.map(row => [row.id, row.name] as const)]} onChange={value => { if (value) flow.change({ operatorId: value }); }} />
-        <Pick id="dealer-table-background" label="Bakgrund" value={choice.backgroundId} disabled={locked} options={[['', 'Välj bakgrund'] as const, ...state.backgrounds.map(row => [row.id, row.name] as const)]} onChange={value => flow.change({ backgroundId: value })} />
+        <Pick id="dealer-table-background" label="Bakgrund" value={choice.backgroundId} disabled={locked} onChange={value => flow.change({ backgroundId: value })}
+          options={[['', 'Välj bakgrund'] as const, ...state.backgrounds.map(row => [row.id, row.name] as const), ...state.small.map(row => [row.id, `${row.name} · ${row.gap}`, true] as const)]} />
         {background ? <img src={background.image} alt="" className="dealer-table-preview" /> : null}
         <details><summary className="small">Namn, språk och insats</summary>
           <div className="grid c2 mt">

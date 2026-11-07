@@ -9,7 +9,7 @@
 // videos/zones-vägarna, så Studio och spelmotorn kan varken publicera, spela upp eller radera dem
 // som media. Ett jobb som ska bli material laddas upp i Admin som allt annat.
 
-import { omgorKlipp } from './snabb-omgor.mjs';
+import { omgorFilmbank, omgorKlipp } from './snabb-omgor.mjs';
 
 export class StudioJobError extends Error {
   constructor(code, statusCode = 400, detail = null) {
@@ -98,7 +98,7 @@ export const STUDIO_JOB_KINDS = Object.freeze({
     timeoutSeconds: 4 * 3600,
     paid: true,
     validate(payload) {
-      if (!exactKeys(payload, ['namn', 'steg'], ['send', 'indata', 'val', 'tvinga', 'klipp'])) invalid('Snabbläget tar namn, steg och valfria send, indata, val, tvinga och klipp.');
+      if (!exactKeys(payload, ['namn', 'steg'], ['send', 'indata', 'val', 'tvinga', 'klipp', 'filmbank'])) invalid('Snabbläget tar namn, steg och valfria send, indata, val, tvinga, klipp och filmbank.');
       if (typeof payload.namn !== 'string' || !/^[a-z][a-z0-9-]{1,38}$/.test(payload.namn)) invalid('namn ska vara gemener, siffror och bindestreck (2–39 tecken).');
       if (!SNABBLAGE_STEPS.includes(payload.steg)) invalid(`steg ska vara ett av ${SNABBLAGE_STEPS.join(', ')}.`);
       if (payload.send !== undefined && typeof payload.send !== 'boolean') invalid('send ska vara sant eller falskt.');
@@ -118,10 +118,14 @@ export const STUDIO_JOB_KINDS = Object.freeze({
       // omgor gör om enskilda klipp för en dealer som redan finns (grundloopen, ett blockklipp, till och från bord eller en
       // vilovariant, som också kan vara ny), och bara dit hör klipp.
       if ((payload.steg === 'omgor') !== (payload.klipp !== undefined)) invalid('klipp hör till steget omgor, och omgor kräver klipp.');
+      // filmbank: kedjans filmbank (Standard 2, astrid2) för omgörningen, så att blockens innehåll prövas mot rätt bank;
+      // utan fältet PAOW (en kedja från före Standard 2). Workern prövar mot kedjans sparade bank och nekar en annan.
+      if (payload.filmbank !== undefined && (payload.steg !== 'omgor' || !omgorFilmbank(payload.filmbank) || payload.filmbank === 'paow')) invalid('filmbank hör till steget omgor och är astrid2 (utan fältet: paow).');
       if (payload.klipp !== undefined) {
         // snabb-omgor.mjs omgorKlipp: 1–8 olika kända klipp, och inget helt block tillsammans med ett av dess egna klipp.
-        if (!omgorKlipp(payload.klipp)) invalid('klipp ska vara 1–8 olika av grundloop, tillbord, pos1–pos7 och posdealer (med -i, -v eller -iv), hole, hole-i, flip, vila_till_redo, redo_till_vila, beteende:<blinkar, kliar-huvud, blick, nickar eller ler> och block:block_01–block:block_05, och ett helt block inte tillsammans med ett av dess egna klipp.');
+        if (!omgorKlipp(payload.klipp, { filmbank: payload.filmbank ?? 'paow' })) invalid('klipp ska vara 1–8 olika av grundloop, tillbord, pos1–pos7 och posdealer (med -i, -v eller -iv), hole, hole-i, flip, vila_till_redo, redo_till_vila, beteende:<blinkar, kliar-huvud, blick, nickar eller ler> och ett av filmbankens block (block:block_01–05 i PAOW, block:block_01–10 i Standard 2), och ett helt block inte tillsammans med ett av dess egna klipp.');
         result.klipp = [...payload.klipp];
+        if (payload.filmbank !== undefined) result.filmbank = payload.filmbank;
       }
       return result;
     },
@@ -209,7 +213,7 @@ const SNABBLAGE_CANDIDATES = Object.freeze(['portratt', 'bakgrund', 'stol', 'ent
 // --bakgrund-fil, --stol-fil, --bord-fil) tas inte emot här ännu: de kräver uppladdning till jobbets mapp.
 function snabblageIndata(indata) {
   const texts = ['rum', 'bord', 'stol', 'dealer'], optionalTexts = ['rumEn', 'dealerEn', 'stolEn'], labels = ['etikett', 'rumsnamn'];
-  if (!exactKeys(indata, texts, [...optionalTexts, ...labels, 'adminId', 'kandidater', 'zonerMax'])) invalid('indata tar rum, bord, stol och dealer (och valfria fält).');
+  if (!exactKeys(indata, texts, [...optionalTexts, ...labels, 'adminId', 'kandidater', 'zonerMax', 'filmbank'])) invalid('indata tar rum, bord, stol och dealer (och valfria fält).');
   const result = {};
   for (const key of texts) { if (!text(indata[key], 2000)) invalid(`indata.${key} ska vara 1–2000 tecken.`); result[key] = indata[key]; }
   for (const key of optionalTexts) if (indata[key] !== undefined) { if (!text(indata[key], 2000)) invalid(`indata.${key} ska vara 1–2000 tecken.`); result[key] = indata[key]; }
@@ -220,6 +224,9 @@ function snabblageIndata(indata) {
     result.kandidater = { ...indata.kandidater };
   }
   if (indata.zonerMax !== undefined) { if (!integer(indata.zonerMax, 1, 8)) invalid('indata.zonerMax ska vara 1–8.'); result.zonerMax = indata.zonerMax; }
+  // filmbank: banken dealern görs ur (paow eller astrid2, snabb-omgor.mjs SNABB_BLOCKBANKER). Utan fältet behåller en befintlig
+  // kedja sin sparade bank och en ny får standardbanken (workern, kinds/snabblage.mjs).
+  if (indata.filmbank !== undefined) { if (!omgorFilmbank(indata.filmbank)) invalid('indata.filmbank ska vara paow eller astrid2.'); result.filmbank = indata.filmbank; }
   return result;
 }
 

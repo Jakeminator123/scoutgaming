@@ -1,8 +1,9 @@
-// Koordinatfilerna. Repots apps/studio/coordinates/<typ>/<id>.json är skrivskyddade
-// standardvärden; lagret (lib/storage) bär sparade ändringar. Lokalt är lagret samma mapp, så studion
-// läser och skriver repots filer som förut. På Vercel ligger sparade filer i privat Blob under
-// croupier/skapa/coordinates/: en listning är unionen där lagret vinner per id, och en sparning kräver
-// klientens etag (If-Match). Har filen ändrats sedan dess blir det 409; inget skrivs över i tysthet.
+// Koordinatfilerna. Lokalt läses och skrivs appens coordinates/<typ>/<id>.json, som inte ligger i Git:
+// snabblägets steg 7 (services/studio-worker, scen.mjs) lägger dem där, och proven har egna i
+// test/fixtures/studio-root/coordinates/. Lokalt är den mappen både lagret och standardvärdena
+// (sharesDefaults). I Blob-läget ligger sparade filer under croupier/skapa/coordinates/: en listning är
+// unionen där lagret vinner per id över appmappens filer (om några finns), och en sparning kräver klientens
+// etag (If-Match). Har filen ändrats sedan dess blir det 409; inget skrivs över i tysthet.
 import { existsSync } from 'node:fs';
 import { readFile, readdir } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';

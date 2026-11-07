@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {validateStudioFilmedProfile,expandStudioFilmedProfile,filmedProfileFor} from '../../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';
-import {STANDARD_FILM_BANK_ID,registeredFilmedProfile,registeredFilmedProfileById} from '../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
+import {INHERITED_FILM_BANK_ID,STANDARD_FILM_BANK_ID,registeredFilmedProfile,registeredFilmedProfileById} from '../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 import {validateFilmedDealProfile} from '../../../packages/presentation/contracts/filmed-profile.mjs';
 import {addDealer,createSeedProject,validateProject} from '../../../packages/presentation/contracts/studio-model.mjs';
 import {studioCopyProfile} from '../../fixtures/native-room-game-material.mjs';
@@ -9,7 +9,7 @@ import {studioCopyProfile} from '../../fixtures/native-room-game-material.mjs';
 // Contract of dealers[].filmedProfile: compact, browser-safe, tracks inherited
 // from a code profile, and never a replacement for the code seeds.
 const invalid=error=>error.code==='studio_filmed_profile_invalid'&&error.statusCode===422;
-const standard=registeredFilmedProfileById(STANDARD_FILM_BANK_ID);
+const standard=registeredFilmedProfileById(INHERITED_FILM_BANK_ID);
 const measured=()=>({schemaVersion:1,id:'studio-jakob-2-0123abcd',kind:'measured',plane:{width:1080,height:1920,fps:24},card:{width:78,height:106},
   positions:structuredClone(standard.positions),measuredAt:'2026-10-29T12:00:00.000Z',
   takes:{'1:base':{sha256:'1'.repeat(64),frames:40,startPose:'REDO',endPose:'REDO',landFrame:30},'dealer:v':{sha256:'2'.repeat(64),frames:30,startPose:'REDO',endPose:'VILA',landFrame:20,contactFrame:18,clearFrame:22}}});
@@ -94,6 +94,29 @@ test('a copied take keeps a longer factory clip (-iu, 68-81 frames against 60) a
   }
   for(const frames of [59,60,121,68.5,'68',null])
     assert.throws(()=>validateStudioFilmedProfile({...compact,takes:{...compact.takes,'1:i':{...compact.takes['1:i'],frames}}},{dealerId:'jakob-2'}),invalid,String(frames));
+});
+
+test('Standard 2 (astrid2-v1) is the bank new dealers copy: its factory clips (-v 63, -iv 87 frames from one -iu take) bind with base/i timing, and PAOW stays the inherited bank',()=>{
+  const bank=registeredFilmedProfileById(STANDARD_FILM_BANK_ID);
+  assert.equal(bank.id,'kevin-astrid2-99d6447b'); assert.notEqual(STANDARD_FILM_BANK_ID,INHERITED_FILM_BANK_ID);
+  assert.equal(filmedProfileFor('ny-dealer',{project:{dealers:[{id:'ny-dealer'}]}}),null,'no own profile and no code profile: the inherited bank comes from filmedProfileOrStandard, not from Standard 2');
+  const compact=studioCopyProfile('jakob-2',STANDARD_FILM_BANK_ID);
+  assert.equal(compact.base,STANDARD_FILM_BANK_ID);
+  // Dealer Factory's split of Standard 2: -v = base + return (63 frames), -iv = the whole -iu take (87); timing is base's and i's.
+  const takes={...compact.takes};
+  for(const target of ['1','4','7','dealer']){
+    takes[`${target}:v`]={sha256:compact.takes[`${target}:v`].sha256,frames:63,sourceTakeKey:`${target}:base`};
+    takes[`${target}:iv`]={sha256:compact.takes[`${target}:iv`].sha256,frames:87,sourceTakeKey:`${target}:i`};
+  }
+  const value={...compact,takes};
+  assert.deepEqual(validateStudioFilmedProfile(value,{dealerId:'jakob-2'}),value);
+  const full=expandStudioFilmedProfile(value,{dealerId:'jakob-2'}),iv=full.takes.find(take=>take.key==='1:iv'),i=bank.takes.find(take=>take.key==='1:i');
+  assert.deepEqual([iv.frames,iv.endPose,iv.landFrame,iv.track],[87,'VILA',i.landFrame,i.track]);
+  // A clip as long as base (39) is not a -v with an appended return, and 2 × 63 + 1 is too long for -iv.
+  for(const [key,row] of [['1:v',{frames:39,sourceTakeKey:'1:base'}],['1:iv',{frames:127,sourceTakeKey:'1:i'}]])
+    assert.throws(()=>validateStudioFilmedProfile({...value,takes:{...takes,[key]:{sha256:takes[key].sha256,...row}}},{dealerId:'jakob-2'}),invalid,key);
+  // A copy never binds the bank's own (Kevin's) media.
+  assert.throws(()=>validateStudioFilmedProfile({...compact,takes:{...compact.takes,'1:base':{sha256:bank.takes.find(take=>take.key==='1:base').sha256}}},{dealerId:'jakob-2'}),invalid);
 });
 
 test('measured landings use Kevin\'s 1080×1920 plane at 24 fps and a card-sized card',()=>{

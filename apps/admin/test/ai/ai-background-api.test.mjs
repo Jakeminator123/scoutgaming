@@ -7,7 +7,7 @@ import {AI_BACKGROUND_CAMERA,AI_IMAGE_PROPOSAL_MAX_BYTES,AI_IMAGE_REFERENCE_MAX_
 import {NO_FLOOR_MESSAGE} from '../../lib/ai-table-landing-check.mjs';
 import {stageGeometry,tableRect} from '../../../../packages/presentation/compositor/geometry.js';
 import {defaultCompositionSettings} from '../../../../packages/presentation/contracts/composition-settings.mjs';
-import {STANDARD_FILM_BANK_ID,registeredFilmedProfile,registeredFilmedProfileById} from '../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
+import {INHERITED_FILM_BANK_ID,registeredFilmedProfile,registeredFilmedProfileById} from '../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 
 // No real provider call anywhere: every test injects fetchImpl.
 const origin='https://studio.example.invalid',scope={environment:'test',workspaceId:'studio-test'};
@@ -23,7 +23,7 @@ const felt={r:20,g:90,b:60};
 const png=async(width=64,height=36,color=felt)=>sharp({create:{width,height,channels:3,background:color}}).png().toBuffer();
 const dataUrl=(type,bytes)=>`data:${type};base64,${bytes.toString('base64')}`;
 // A dealer with the standard bank's landings (a studio copy or an inheriting dealer).
-const standard=registeredFilmedProfileById(STANDARD_FILM_BANK_ID),profileFor=id=>id==='jakob-2'?standard:registeredFilmedProfile(id);
+const standard=registeredFilmedProfileById(INHERITED_FILM_BANK_ID),profileFor=id=>id==='jakob-2'?standard:registeredFilmedProfile(id);
 const templateFor=(dealerId,composition)=>filmedTableTemplate(dealerId,{profileFor,...(composition?{composition}:{})});
 
 function provider(calls,{respond}={}) {

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { addDealer, createEmptyProject, validateProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
 import { tableStandardFor } from '../../../../packages/presentation/contracts/table-standard.mjs';
-import { createDealerTable, dealerTableHinder, dealerTableView, standardBackgrounds, standardScene } from '../../components/admin/dealer-table-flow.mjs';
+import { createDealerTable, dealerTableHinder, dealerTableView, smallBackgrounds, standardBackgrounds, standardScene } from '../../components/admin/dealer-table-flow.mjs';
 import { standardFourGaps } from '../../components/admin/scene-list.mjs';
 import { laneEnvironmentFixed } from '../../client/admin/lib/room-quick-create.mjs';
 import { STANDARD_J3_MANIFEST, tableAssetFor } from '../fixtures/table-standard-manifests.mjs';
@@ -13,10 +13,15 @@ const seed = () => ({ ...addDealer(createEmptyProject(), 'clown', 'Clown'), revi
 const standardOf = project => tableStandardFor({ dealerId: 'clown', project, manifests: [STANDARD_J3_MANIFEST] });
 const keys = () => { let n = 0; return () => uuid(++n); };
 
-test('bakgrunderna är de i 1920 × 1080, utan märkningen i namnet', () => {
-  const rows = standardBackgrounds({ layerAssets: [backdrop('a', 'Boden (palma, V3)'), backdrop('b', 'Liten', { width: 1280, height: 720 }), backdrop('c', 'Film', { contentType: 'video/mp4' }), { ...backdrop('d', 'Bord'), role: 'table' }] });
-  assert.deepEqual(rows.map(row => row.name), ['Boden']);
+test('bakgrunderna är de i minst 1920 × 1080 oavsett bredd, utan märkningen i namnet; de för små visas med sin etikett', () => {
+  const project = { layerAssets: [backdrop('a', 'Boden (palma, V3)'), backdrop('b', 'Liten', { width: 1280, height: 720 }), backdrop('c', 'Film', { contentType: 'video/mp4' }), { ...backdrop('d', 'Bord'), role: 'table' },
+    backdrop('e', 'Vegas panorama', { width: 3840, height: 1080 }), backdrop('f', 'La panorama', { width: 1774, height: 887 }), backdrop('g', 'Ram (4:3)', { width: 1920, height: 1440 })] };
+  const rows = standardBackgrounds(project);
+  assert.deepEqual(rows.map(row => row.name), ['Boden', 'Ram', 'Vegas panorama'], 'ett panorama och 4:3-ramen passar; en mindre bild och en film gör det inte');
   assert.equal(rows[0].image, '/admin-app/api/layer-assets/a/preview');
+  assert.deepEqual(smallBackgrounds(project), [
+    { id: 'f', name: 'La panorama', image: '/admin-app/api/layer-assets/f/preview', gap: 'Avviker: för liten (minst 1920 × 1080)' },
+    { id: 'b', name: 'Liten', image: '/admin-app/api/layer-assets/b/preview', gap: 'Avviker: för liten (minst 1920 × 1080)' }]);
 });
 
 test('den nya scenen är fast, sparbar och räknas som Standard 4', () => {
@@ -41,7 +46,9 @@ test('det som stoppar sägs i klartext innan något har gjorts', () => {
   assert.match(dealerTableHinder({ ...base, standard: { status: 'table-missing' } }), /finns inte i materialet/);
   assert.match(dealerTableHinder({ ...base, standard: { status: 'ready', placement: { method: 'förslag' } } }), /inte uppmätt för dealern/);
   assert.match(dealerTableHinder({ ...base, companies: [] }), /inget aktivt bolag/);
-  assert.match(dealerTableHinder({ ...base, backgrounds: [] }), /1920 × 1080/);
+  assert.match(dealerTableHinder({ ...base, backgrounds: [] }), /ingen bakgrund i minst 1920 × 1080/);
+  assert.match(dealerTableHinder({ ...base, backgrounds: [], small: [{ id: 'f' }] }), /för små för spelbilden \(minst 1920 × 1080\)/, 'bara för små bilder: säg det, inte att bakgrund saknas');
+  assert.equal(dealerTableHinder({ ...base, small: [{ id: 'f' }] }), null, 'en för liten bild stoppar inget när en passande finns');
 });
 
 function chain({ preflight = {}, create = null, more = [] } = {}) {

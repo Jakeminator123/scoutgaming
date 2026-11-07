@@ -10,7 +10,8 @@ from typing import Any
 from .utils import load_json, sha256_file
 
 KEVIN_PROFILE_FILENAME = "reference/paow_filmed_profile_kevin-c7138759.json"
-# Standardbankens profil-id i repots register (filmed-profiles/registry.mjs, STANDARD_FILM_BANK_ID); värdet är fryst.
+# PAOW-bankens profil-id i repots register (filmed-profiles/registry.mjs, INHERITED_FILM_BANK_ID); värdet är fryst. En bank
+# anger sin egen profil i plan.json (referenceProfile, astrid2-v1 2026-11-07); utan fältet är det PAOW:s fil ovan.
 STANDARD_BANK_PROFILE_ID = "kevin-paow-c7138759"
 GEOMETRY_KEYS = ("version", "game", "plane", "card", "positions", "tracks")
 TIMING_FIELDS = ("track", "offsetFrames", "startPose", "endPose", "firstFaceFrame", "contactFrame", "landFrame", "clearFrame")
@@ -49,8 +50,18 @@ def _placement(target: str) -> dict[str, str]:
     return {"eventId": event, "situation": situation}
 
 
+def reference_profile_path(bank_root: Path) -> Path:
+    """Bankens registrerade profil: plan.json referenceProfile, annars PAOW:s fil (paow-v1 saknar fältet)."""
+    plan_path = bank_root / "plan.json"
+    name = (load_json(plan_path) if plan_path.is_file() else {}).get("referenceProfile") or KEVIN_PROFILE_FILENAME
+    p = Path(name)
+    if p.is_absolute() or ".." in p.parts or not name.startswith("reference/"):
+        raise ValueError(f"plan.json referenceProfile måste ligga under reference/ i banken: {name}")
+    return bank_root / p
+
+
 def load_kevin_profile(bank_root: Path) -> dict[str, Any] | None:
-    p = bank_root / KEVIN_PROFILE_FILENAME
+    p = reference_profile_path(bank_root)
     return load_json(p) if p.is_file() else None
 
 
@@ -60,6 +71,8 @@ def build_filmed_profile(dealer_name: str, bank_root: Path, assets: dict[str, di
     if not kevin:
         return None
     ktakes = {t["key"]: t for t in kevin["takes"]}
+    paow = kevin.get("id", STANDARD_BANK_PROFILE_ID) == STANDARD_BANK_PROFILE_ID
+    footage = "paow" if paow else "bank"
     takes: list[dict[str, Any]] = []
     factory_takes: dict[str, Any] = {}
     warnings: list[str] = []
@@ -91,7 +104,7 @@ def build_filmed_profile(dealer_name: str, bank_root: Path, assets: dict[str, di
         actual["endPose"] = kt["endPose"]
         factory_takes[kt["key"]] = {
             "file": Path(a["file"]).name, "sha256": sha, "frames": frames,
-            "footage": "paow-iu" if kt["variant"] in ("v", "iv") else "paow-i",
+            "footage": f"{footage}-iu" if kt["variant"] in ("v", "iv") else f"{footage}-i",
             "kevinTake": kkey, "kevinSha256": kt["sha256"], "kevinFrames": kframes,
             "sourceTakeKey": timing_key, "sourceSha256": tt["sha256"],
             "timingExact": True,  # deklarerad tidslinje; bildmässig kalibrering granskas separat
@@ -122,7 +135,7 @@ def build_filmed_profile(dealer_name: str, bank_root: Path, assets: dict[str, di
             "dealer": dealer_name,
             "keyframeSha256": keyframe_sha,
             "sourceProfile": {"id": kevin.get("id"), "commit": (kevin.get("source") or {}).get("commit")},
-            "method": "PAOW-geometri och explicit källtagning per klipp; v/iv använder base/i:s kortbana och rutnummer. "
+            "method": ("PAOW-geometri" if paow else f"Bankens geometri ({kevin.get('id')})") + " och explicit källtagning per klipp; v/iv använder base/i:s kortbana och rutnummer. "
                       "Ruteantal bevisar inte bildmässig överensstämmelse. Importera i Admin › Dealers › Landningar.",
             "takes": factory_takes,
             "missingTakes": missing,

@@ -8,7 +8,7 @@ import {filmedTableBody,filmedTableTemplate} from '../../lib/filmed-table-templa
 import {AI_CHAIR_STYLES} from '../../lib/ai-chair-style.mjs';
 import {AI_IMAGE_PRESETS,AI_BACKGROUND_CAMERA} from '../../lib/ai-image-contract.mjs';
 import {checkMediaStandardV3,validateMediaStandardV3} from '../../../../packages/presentation/contracts/media-standard-v3.mjs';
-import {STANDARD_FILM_BANK_ID,registeredFilmedProfile,registeredFilmedProfileById} from '../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
+import {INHERITED_FILM_BANK_ID,registeredFilmedProfile,registeredFilmedProfileById} from '../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 import {defaultCompositionSettings} from '../../../../packages/presentation/contracts/composition-settings.mjs';
 import {stageGeometry} from '../../../../packages/presentation/compositor/geometry.js';
 // Read only: Dealer Studio's material intake must accept the server's manifest as it is.
@@ -23,7 +23,7 @@ const post=body=>new Request(url,{method:'POST',headers:{'content-type':'applica
 const chair={role:'chair',prompt:'Hög stol i mörkt läder',preset:'dark-luxury',count:1,dealerId:'jakob-2'};
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 // A dealer with the standard bank's landings (a studio copy or an inheriting dealer).
-const standard=registeredFilmedProfileById(STANDARD_FILM_BANK_ID),profileFor=id=>id==='jakob-2'?standard:registeredFilmedProfile(id);
+const standard=registeredFilmedProfileById(INHERITED_FILM_BANK_ID),profileFor=id=>id==='jakob-2'?standard:registeredFilmedProfile(id);
 
 function api({calls=[],settings=env,limiter=createAiImageDailyLimit(),...rest}={}) {
   return createAiBackgroundApi({authorize:async()=>({user:'Personal',role:'admin',scope}),config,setup:()=>aiImageSetup(settings),enabled:()=>aiImageEnabled(settings),

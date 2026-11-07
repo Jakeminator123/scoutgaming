@@ -7,7 +7,8 @@ import { filmedTakePlacement } from '../../packages/presentation/contracts/filme
 import { speechSlotEventId } from '../../packages/presentation/contracts/speech-slot-bindings.mjs';
 import { NATIVE_ROOM_SPEECH_SLOTS } from '../../packages/presentation/contracts/native-room-game-budget.mjs';
 
-const standard = registeredFilmedProfileById(STANDARD_FILM_BANK_ID);
+// En snabbleverans görs sedan 2026-11-07 på Standard 2 (STANDARD_FILM_BANK_ID); bank: INHERITED_FILM_BANK_ID ger en leverans ur
+// en kedja från före Standard 2 (PAOW).
 const hash = value => createHash('sha256').update(value).digest('hex');
 const mp4 = (rel, omgjord = false) => Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypisom'), Buffer.from(`syntetiskt klipp ${rel}${omgjord ? ' omgjord' : ''}`)]);
 
@@ -15,7 +16,8 @@ const mp4 = (rel, omgjord = false) => Buffer.concat([Buffer.from([0, 0, 0, 24]),
  * {files: rel → bytes, v3: Set(rel med V3-manifest), leverans, klippkarta, vila, filmedProfile, dealerManifest}.
  * omgjorda: rel för klipp som har gjorts om (steget omgor): samma fack och namn, andra bytes.
  */
-export function syntheticSnabbDelivery(DEALER = { id: 'snabbtest', label: 'Snabbtest' }, { omgjorda = [] } = {}) {
+export function syntheticSnabbDelivery(DEALER = { id: 'snabbtest', label: 'Snabbtest' }, { omgjorda = [], bank = STANDARD_FILM_BANK_ID } = {}) {
+  const standard = registeredFilmedProfileById(bank);
   const files = new Map(), v3 = new Set();
   const add = rel => { const bytes = mp4(rel, omgjorda.includes(rel)); files.set(rel, bytes); return { sha256: hash(bytes), size: bytes.length }; };
   const clips = [], takeSha = new Map();

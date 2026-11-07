@@ -1,5 +1,5 @@
 // Port av Palma Lounges dealer-table-geometry.mjs (slutversion 08) till studions bordsfil
-// (README §4, tables/<id>.json). Bordsrektangeln räknas med produktens tableRect.
+// (README §6, tables/<id>.json). Bordsrektangeln räknas med produktens tableRect.
 import { tableRect } from '../../../../packages/presentation/compositor/geometry.js';
 
 export const SCENE_DIMENSIONS = Object.freeze({ desktop: Object.freeze([1920, 1080]), mobile: Object.freeze([1080, 1920]) });

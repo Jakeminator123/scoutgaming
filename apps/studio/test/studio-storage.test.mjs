@@ -74,9 +74,8 @@ function fakeBlob({ host = 'abc123.private.blob.vercel-storage.com', pageSize = 
   };
   return { objects, calls, client };
 }
-function blobStorage(t, blob = fakeBlob(), grants = []) {
-  return createBlobStorage({ env: { BLOB_READ_WRITE_TOKEN: TOKEN }, client: async () => blob.client, cacheDir: temporary(t, 'skapa-cache-'), indexMaxAgeMs: 0,
-    uploadClient: async () => ({ generateClientTokenFromReadWriteToken: async args => { grants.push(args); return 'client-token'; } }) });
+function blobStorage(t, blob = fakeBlob()) {
+  return createBlobStorage({ env: { BLOB_READ_WRITE_TOKEN: TOKEN }, client: async () => blob.client, cacheDir: temporary(t, 'skapa-cache-'), indexMaxAgeMs: 0 });
 }
 const leaksToken = value => JSON.stringify(value ?? '').includes('EXAMPLEsecret');
 
@@ -164,7 +163,7 @@ test('medieindexet skrivs när get svarar med svag etag (en skrivare fick 409 i 
   assert.deepEqual(indexPuts().slice(2).map(([, , options]) => options.ifMatch), ['"v2"', '"annan"']);
 });
 
-test('Blob-cachen (readMedia, inspectMedia): tar bort den äldst använda filen, aldrig en pågående hämtning eller en fil som läses', async t => {
+test('Blob-cachen (readMedia): tar bort den äldst använda filen, aldrig en pågående hämtning eller en fil som läses', async t => {
   const blob = fakeBlob(), cacheDir = temporary(t, 'skapa-cache-');
   const storage = createBlobStorage({ env: { BLOB_READ_WRITE_TOKEN: TOKEN }, client: async () => blob.client, cacheDir, cacheLimit: 100, indexMaxAgeMs: 0 });
   const long = new Date(Date.now() - 10 * 60_000);
@@ -211,16 +210,6 @@ test('Blob-media: oföränderliga, storleken mot indexet, strömmade med Range',
   const tampered = await serveMedia(new Request('https://x/'), 'tables/other.png', { storage });
   assert.equal(tampered.status, 409);
   assert.ok(!(await tampered.text()).includes('xxxx'));
-});
-
-test('klienttoken gäller exakt en nyckel, en typ och en storlek, utan överskrivning och högst 15 minuter', async t => {
-  const grants = [], storage = blobStorage(t, fakeBlob(), grants), hash = 'b'.repeat(64), key = mediaKey(hash, 'mp4');
-  const now = Date.now();
-  assert.deepEqual(await storage.uploadGrant({ key, sha256: hash, size: 1000, contentType: 'video/mp4', validUntil: now + 60_000 }), { clientToken: 'client-token' });
-  assert.deepEqual(grants, [{ token: TOKEN, pathname: key, allowedContentTypes: ['video/mp4'], maximumSizeInBytes: 1000, validUntil: now + 60_000, addRandomSuffix: false, allowOverwrite: false, cacheControlMaxAge: 60 }]);
-  await assert.rejects(storage.uploadGrant({ key, sha256: hash, size: 1000, contentType: 'video/mp4', validUntil: now + 16 * 60_000 }), error => error.statusCode === 400);
-  await assert.rejects(storage.uploadGrant({ key, sha256: hash, size: 1000, contentType: 'image/png', validUntil: now + 60_000 }), error => error.statusCode === 422);
-  await assert.rejects(storage.uploadGrant({ key, sha256: hash, size: 600 * 1024 * 1024, contentType: 'video/mp4', validUntil: now + 60_000 }), error => error.statusCode === 422);
 });
 
 function repo(t) {
@@ -302,5 +291,5 @@ test('koordinater lokalt: repots fil skrivs som tidigare, och en skickad etag so
   assert.equal(JSON.parse(readFileSync(file, 'utf8')).layouts.desktop.placement.y, 0.7, 'utan etag skrivs filen som förut');
   assert.equal((await listCoordinates('table', options))[0].etag === saved.etag, false);
   assert.equal(await readMediaIndex(options), null, 'inget index lokalt i provmappen');
-  await assert.rejects(storage.uploadGrant({}), error => error.statusCode === 503);
+  await assert.rejects(storage.readMedia({}), error => error.statusCode === 503);
 });

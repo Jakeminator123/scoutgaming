@@ -106,12 +106,40 @@ test('omdirigeringarna: roten lokalt, den gamla adressen /skapa och Admins gamla
     }
     // Studios egna sidor, medievägen och Nexts filer leder ingenstans.
     // Nya Studio-sidor och Nexts metadatafiler hamnar inte i Admin, inte heller namn som bara börjar som en gammal väg.
-    for (const path of ['/studio', '/studio/snabb', '/studio/scen', '/studio/api/media/tables/x.webp', '/studio/_next/static/chunk.js', '/studio/favicon.ico', '/admin', '/api/admin/jobs',
+    for (const path of ['/studio', '/studio/snabb', '/studio/api/media/tables/x.webp', '/studio/_next/static/chunk.js', '/studio/favicon.ico', '/admin', '/api/admin/jobs',
       '/studio/robots.txt', '/studio/sitemap.xml', '/studio/icon', '/studio/icon.png', '/studio/apple-icon', '/studio/opengraph-image', '/studio/manifest.webmanifest',
-      '/studio/bibliotek', '/studio/snabbare', '/studio/administrationen', '/studio/apis', '/studio/api/media', '/studio/assistant-widget.jsx']) {
+      '/studio/bibliotek', '/studio/snabbare', '/studio/administrationen', '/studio/apis', '/studio/api/media', '/studio/assistant-widget.jsx', '/studio/katalogen', '/studio/scenen']) {
       assert.equal(redirectOf(redirects, path), null, path);
     }
   } finally { if (before === undefined) delete process.env.VERCEL; else process.env.VERCEL = before; }
+});
+
+test('den manuella studions borttagna adresser leder till /studio, men inte Ny dealer eller det lokala exportläget', async () => {
+  // Samma mönstermotor och villkor (has/missing) som Next använder för redirects().
+  const { matchHas } = createRequire(new URL('../package.json', import.meta.url))('next/dist/shared/lib/router/utils/prepare-destination');
+  const before = process.env.VERCEL;
+  const matcher = rules => address => {
+    const url = new URL(address, 'http://127.0.0.1:64690'), query = Object.fromEntries(url.searchParams);
+    const rule = rules.find(row => row.source !== '/' && pathToRegexp(row.source, [], { strict: true, sensitive: false, delimiter: '/' }).test(url.pathname)
+      && matchHas({ headers: {} }, query, row.has, row.missing) !== false);
+    return rule?.destination ?? false;
+  };
+  try {
+    delete process.env.VERCEL;
+    const local = matcher(await config.redirects());
+    for (const old of ['/studio/katalog', '/studio/generera', '/studio/generera/anvand', '/studio/export', '/studio/scen/stol', '/studio/scen', '/studio/scen?scene=x', '/studio/scen?export=0']) assert.equal(local(old), '/studio', old);
+    for (const kept of ['/studio', '/studio/snabb', '/studio/scen?export=1&scene=palma-man-boden', '/studio/api/media/a.webp', '/studio/katalogen', '/studio/scenen']) assert.equal(local(kept), false, kept);
+    process.env.VERCEL = '1';
+    const web = matcher(await config.redirects());
+    for (const old of ['/studio/scen', '/studio/scen?export=1&scene=x', '/studio/katalog']) assert.equal(web(old), '/studio', old);
+    for (const kept of ['/studio', '/studio/snabb', '/studio/api/media/a.webp']) assert.equal(web(kept), false, kept);
+  } finally { if (before === undefined) delete process.env.VERCEL; else process.env.VERCEL = before; }
+});
+
+test('/scen laddar renderaren (ExportView, three.js) bara i exportgrenen', () => {
+  const page = readFileSync(new URL('../app/scen/page.tsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(page, /^import[^\n]*scene\/(?:ExportView|StudioScene|Room3D|PhotoBackground)/m, 'ingen statisk import av renderaren');
+  assert.match(page, /await import\('\.\.\/\.\.\/scene\/ExportView'\)/);
 });
 
 test('studioUrl prefixar bara Studios egna absoluta sökvägar', () => {

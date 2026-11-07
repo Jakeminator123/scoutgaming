@@ -6,7 +6,7 @@ import {measuredFixtureRecord,nativeRoomMaterialFixture} from '../../../../test/
 import {planStudioMigrations,applyStudioMigrations} from '../../../../ops/neon-studio/migrations.mjs';
 import {createStudioRepository} from '../../../../packages/studio-registry/server/document-repository.mjs';
 import {addDealer,createSeedProject,validateProject} from '../../../../packages/presentation/contracts/studio-model.mjs';
-import {STANDARD_FILM_BANK_ID,registeredFilmedProfileById} from '../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
+import {INHERITED_FILM_BANK_ID,registeredFilmedProfileById} from '../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 import {filmedTakePlacement} from '../../../../packages/presentation/contracts/filmed-bank-bindings.mjs';
 import {createStudioDealerApi} from '../../lib/studio-dealer-api.mjs';
 import {wrapNativePresentationRepository,PRESENTATION_RUNTIME_UPDATE_REQUIRED} from '../../lib/presentation-runtime-readiness.mjs';
@@ -20,7 +20,7 @@ import {createNativePresentationMutationTransaction} from '../../lib/studio-nati
 const scope={environment:'filmed-profile-test',workspaceId:'isolated'},origin='https://studio.example.invalid';
 const config={scope,apiBase:'/api/admin',allowedOrigins:['https://public.example.invalid',origin],publicHosts:['public.example.invalid',new URL(origin).host]};
 const hash=value=>createHash('sha256').update(value).digest('hex');
-const standard=registeredFilmedProfileById(STANDARD_FILM_BANK_ID);
+const standard=registeredFilmedProfileById(INHERITED_FILM_BANK_ID);
 const kevinName=key=>standard.takes.find(take=>take.key===key).repositoryPath.split('/').at(-1).replace(/\.mp4$/,'');
 const req=(dealerId,method,body)=>new Request(`${origin}/api/dealers/${dealerId}/filmed-profile`,{method,
   headers:{origin,'sec-fetch-site':'same-origin',...(body?{'content-type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
@@ -106,7 +106,7 @@ test('DELETE checks real publication under its project lock and leaves unbound f
 test('copy from the standard bank binds every take to the dealer\'s own exact clip, is journalled and survives validateProject',async t=>{
   const f=await fixture(t);
   assert.deepEqual((await json(await f.api.handle(req('jakob-2','GET')))).body,{source:null,profile:null,positions:null,card:null,plane:null,takes:[],template:null});
-  const put=await json(await f.api.handle(req('jakob-2','PUT',{expectedRevision:f.revision,copyFrom:STANDARD_FILM_BANK_ID})));
+  const put=await json(await f.api.handle(req('jakob-2','PUT',{expectedRevision:f.revision,copyFrom:INHERITED_FILM_BANK_ID})));
   assert.equal(put.status,200);
   const stored=(await f.repository.readDocument('project')).value,profile=stored.dealers.find(row=>row.id==='jakob-2').filmedProfile;
   assert.deepEqual(put.body.project,stored);assert.ok(validateProject(stored));
@@ -127,7 +127,7 @@ test('a clip with another frame count or a missing reachable take is refused wit
     [clips('jakob-2',{frames:take=>take.key==='1:base'?take.frames*2+1:take.frames}),[{key:'1:base',reason:'frames',frames:39,measured:79}]],
     [clips().filter(row=>row.classification.label!==kevinName('4:base')),[{key:'4:base',reason:'missing'}]],
   ]){
-    const f=await fixture(t,{records}),response=await json(await f.api.handle(req('jakob-2','PUT',{expectedRevision:f.revision,copyFrom:STANDARD_FILM_BANK_ID})));
+    const f=await fixture(t,{records}),response=await json(await f.api.handle(req('jakob-2','PUT',{expectedRevision:f.revision,copyFrom:INHERITED_FILM_BANK_ID})));
     assert.equal(response.status,422);assert.equal(response.body.code,'studio_filmed_profile_mismatch');
     assert.deepEqual(response.body.mismatch.map(row=>({key:row.key,reason:row.reason})),expected.map(row=>({key:row.key,reason:row.reason})));
     if(expected[0].frames)assert.deepEqual([response.body.mismatch[0].frames,response.body.mismatch[0].measured],[expected[0].frames,expected[0].measured]);
@@ -139,10 +139,10 @@ test('two clips for one take are candidates, never a guess; Kevin\'s file name s
   const records=clips(),twin={...structuredClone(records[0]),id:'20000000-0000-4000-8000-000000000999',sha256:hash('twin')};
   twin.mediaTiming={...twin.mediaTiming,mediaId:twin.id,sha256:twin.sha256};twin.classification.label='Runway retake';
   let f=await fixture(t,{records:[...records,twin]});
-  assert.equal((await f.api.handle(req('jakob-2','PUT',{expectedRevision:f.revision,copyFrom:STANDARD_FILM_BANK_ID}))).status,200,'the clip named after Kevin\'s file (pos1) wins');
+  assert.equal((await f.api.handle(req('jakob-2','PUT',{expectedRevision:f.revision,copyFrom:INHERITED_FILM_BANK_ID}))).status,200,'the clip named after Kevin\'s file (pos1) wins');
   records[0].classification.label='first';
   f=await fixture(t,{records:[...records,twin]});
-  const response=await json(await f.api.handle(req('jakob-2','PUT',{expectedRevision:f.revision,copyFrom:STANDARD_FILM_BANK_ID})));
+  const response=await json(await f.api.handle(req('jakob-2','PUT',{expectedRevision:f.revision,copyFrom:INHERITED_FILM_BANK_ID})));
   assert.equal(response.status,409);assert.equal(response.body.code,'studio_filmed_profile_candidates');
   assert.deepEqual(response.body.candidates,[{key:standard.takes[0].key,videoIds:[records[0].id,twin.id]}]);
 });
@@ -150,13 +150,13 @@ test('two clips for one take are candidates, never a guess; Kevin\'s file name s
 test('seeds, stale revisions, readers, cross-site writes and bad bodies change nothing',async t=>{
   const f=await fixture(t);
   for(const [dealerId,method,body,status,code] of [
-    ['dragan','PUT',{expectedRevision:f.revision,copyFrom:STANDARD_FILM_BANK_ID},409,'studio_filmed_profile_seeded'],
+    ['dragan','PUT',{expectedRevision:f.revision,copyFrom:INHERITED_FILM_BANK_ID},409,'studio_filmed_profile_seeded'],
     ['dragan','DELETE',{expectedRevision:f.revision},409,'studio_filmed_profile_seeded'],
-    ['jakob-2','PUT',{expectedRevision:'studio.project.stale',copyFrom:STANDARD_FILM_BANK_ID},409,'studio_conflict'],
+    ['jakob-2','PUT',{expectedRevision:'studio.project.stale',copyFrom:INHERITED_FILM_BANK_ID},409,'studio_conflict'],
     ['jakob-2','PUT',{expectedRevision:f.revision,copyFrom:'astrid'},422,'studio_filmed_profile_source_unknown'],
-    ['ghost','PUT',{expectedRevision:f.revision,copyFrom:STANDARD_FILM_BANK_ID},409,'studio_dealer_missing'],
+    ['ghost','PUT',{expectedRevision:f.revision,copyFrom:INHERITED_FILM_BANK_ID},409,'studio_dealer_missing'],
     ['jakob-2','DELETE',{expectedRevision:f.revision},409,'studio_filmed_profile_missing'],
-    ['jakob-2','PUT',{expectedRevision:f.revision,copyFrom:STANDARD_FILM_BANK_ID,extra:1},400,null],
+    ['jakob-2','PUT',{expectedRevision:f.revision,copyFrom:INHERITED_FILM_BANK_ID,extra:1},400,null],
     ['jakob-2','POST',{expectedRevision:f.revision},405,null],
   ]){
     const response=await f.api.handle(req(dealerId,method,body));assert.equal(response.status,status,`${dealerId} ${method}`);
@@ -164,7 +164,7 @@ test('seeds, stale revisions, readers, cross-site writes and bad bodies change n
   }
   const reader=await fixture(t,{role:'reader'});
   assert.equal((await reader.api.handle(req('jakob-2','GET'))).status,403);
-  const cross=req('jakob-2','PUT',{expectedRevision:f.revision,copyFrom:STANDARD_FILM_BANK_ID});cross.headers.set('sec-fetch-site','cross-site');
+  const cross=req('jakob-2','PUT',{expectedRevision:f.revision,copyFrom:INHERITED_FILM_BANK_ID});cross.headers.set('sec-fetch-site','cross-site');
   assert.equal((await f.api.handle(cross)).status,403);
   assert.deepEqual(await f.journal(),[]);
 });
@@ -181,7 +181,7 @@ test('measured landings need the dealer\'s own clips at their frames; delete is 
   const removed=await json(await f.api.handle(req('jakob-2','DELETE',{expectedRevision:saved.body.project.revision})));
   assert.equal(removed.status,200);assert.equal(Object.hasOwn(removed.body.project.dealers.find(row=>row.id==='jakob-2'),'filmedProfile'),false);
   f=await fixture(t,{records,packages:[{operator_id:'op',package_revision:1,lanes:['lane'],branding:{dealer:'jakob-2'}}]});
-  const put=await json(await f.api.handle(req('jakob-2','PUT',{expectedRevision:f.revision,copyFrom:STANDARD_FILM_BANK_ID})));
+  const put=await json(await f.api.handle(req('jakob-2','PUT',{expectedRevision:f.revision,copyFrom:INHERITED_FILM_BANK_ID})));
   const blocked=await json(await f.api.handle(req('jakob-2','DELETE',{expectedRevision:put.body.project.revision})));
   assert.equal(blocked.status,409);assert.equal(blocked.body.code,'studio_dealer_published');
 });
@@ -212,7 +212,7 @@ test('an explicit factory source is held until Render v35 and survives the real 
 
 test('copy from the standard bank keeps a factory dealer\'s longer -iu clips with their own frame count',async t=>{
   const f=await fixture(t,{records:clips('jakob-2',{frames:factoryFrames})});
-  const put=await json(await f.api.handle(req('jakob-2','PUT',{expectedRevision:f.revision,copyFrom:STANDARD_FILM_BANK_ID})));
+  const put=await json(await f.api.handle(req('jakob-2','PUT',{expectedRevision:f.revision,copyFrom:INHERITED_FILM_BANK_ID})));
   assert.equal(put.status,200);
   const profile=put.body.project.dealers.find(row=>row.id==='jakob-2').filmedProfile;
   for(const take of standard.takes)assert.deepEqual(profile.takes[take.key],{sha256:hash(`jakob-2 own ${take.key}`),...(factoryFrames(take)>take.frames?{frames:factoryFrames(take)}:{})},take.key);
@@ -222,12 +222,12 @@ test('copy from the standard bank keeps a factory dealer\'s longer -iu clips wit
 test('PUT never binds another dealer\'s clip: clips of another dealer in the same slots are ignored',async t=>{
   const theirs=clips('orbit'),own=clips('jakob-2');
   let f=await fixture(t,{records:[...theirs,...own]});
-  const put=await json(await f.api.handle(req('jakob-2','PUT',{expectedRevision:f.revision,copyFrom:STANDARD_FILM_BANK_ID})));
+  const put=await json(await f.api.handle(req('jakob-2','PUT',{expectedRevision:f.revision,copyFrom:INHERITED_FILM_BANK_ID})));
   assert.equal(put.status,200);
   const bound=Object.values(put.body.project.dealers.find(row=>row.id==='jakob-2').filmedProfile.takes).map(take=>take.sha256);
   assert.ok(bound.every(sha=>own.some(row=>row.sha256===sha))&&!bound.some(sha=>theirs.some(row=>row.sha256===sha)));
   f=await fixture(t,{records:theirs});
-  const only=await json(await f.api.handle(req('jakob-2','PUT',{expectedRevision:f.revision,copyFrom:STANDARD_FILM_BANK_ID})));
+  const only=await json(await f.api.handle(req('jakob-2','PUT',{expectedRevision:f.revision,copyFrom:INHERITED_FILM_BANK_ID})));
   assert.equal(only.status,422);assert.ok(only.body.mismatch.length>=34&&only.body.mismatch.every(row=>row.reason==='missing'));
   const imported=await json(await f.api.handle(req('jakob-2','PUT',{expectedRevision:f.revision,profile:factoryProfile(theirs)})));
   assert.equal(imported.status,422);assert.equal(imported.body.code,'studio_filmed_profile_sha_missing');assert.equal(imported.body.missing.length,standard.takes.length);
@@ -249,7 +249,7 @@ test('PUT takes dealer-fabriken\'s whole filmed_profile.json and matches every s
   assert.equal(put.status,200);
   const stored=put.body.project.dealers.find(row=>row.id==='jakob-2').filmedProfile;
   assert.equal(stored.kind,'copy');assert.equal(stored.base,standard.id);
-  const g=await fixture(t,{records}),copied=await json(await g.api.handle(req('jakob-2','PUT',{expectedRevision:g.revision,copyFrom:STANDARD_FILM_BANK_ID})));
+  const g=await fixture(t,{records}),copied=await json(await g.api.handle(req('jakob-2','PUT',{expectedRevision:g.revision,copyFrom:INHERITED_FILM_BANK_ID})));
   assert.deepEqual(stored,copied.body.project.dealers.find(row=>row.id==='jakob-2').filmedProfile,'the same compact copy as Använd standardbankens landningar');
   assert.deepEqual((await f.journal()).map(row=>row.action),['save_document']);
   // Kevin's 60-frame count in the JSON is accepted too: the clip's measured count is what is stored.
@@ -284,7 +284,7 @@ test('a factory profile with unknown sha256 values is refused with the list; cha
 test('PUT is refused with 403 for a session in another scope and for another origin, and changes nothing',async t=>{
   const other=await fixture(t,{sessionScope:{environment:'other-environment',workspaceId:'isolated'}});
   for(const method of ['GET','PUT']){
-    const response=await other.api.handle(req('jakob-2',method,method==='PUT'?{expectedRevision:other.revision,copyFrom:STANDARD_FILM_BANK_ID}:undefined));
+    const response=await other.api.handle(req('jakob-2',method,method==='PUT'?{expectedRevision:other.revision,copyFrom:INHERITED_FILM_BANK_ID}:undefined));
     assert.equal(response.status,403,method);
   }
   assert.deepEqual(await other.journal(),[]);
@@ -292,13 +292,13 @@ test('PUT is refused with 403 for a session in another scope and for another ori
   // An unknown site, and the public host (an allowed origin, but not this Admin's own).
   for(const other of ['https://evil.example.invalid','https://public.example.invalid'])for(const method of ['GET','PUT','DELETE']){
     const request=new Request(`${origin}/api/dealers/jakob-2/filmed-profile`,{method,headers:{origin:other,'sec-fetch-site':'same-origin',
-      ...(method==='GET'?{}:{'content-type':'application/json'})},...(method==='GET'?{}:{body:JSON.stringify({expectedRevision:f.revision,...(method==='PUT'?{copyFrom:STANDARD_FILM_BANK_ID}:{})})})});
+      ...(method==='GET'?{}:{'content-type':'application/json'})},...(method==='GET'?{}:{body:JSON.stringify({expectedRevision:f.revision,...(method==='PUT'?{copyFrom:INHERITED_FILM_BANK_ID}:{})})})});
     assert.equal((await f.api.handle(request)).status,403,`${other} ${method}`);
   }
   // A write without an Origin header is not a same-origin write either.
   for(const method of ['PUT','DELETE']){
     const request=new Request(`${origin}/api/dealers/jakob-2/filmed-profile`,{method,headers:{'sec-fetch-site':'same-origin','content-type':'application/json'},
-      body:JSON.stringify({expectedRevision:f.revision,...(method==='PUT'?{copyFrom:STANDARD_FILM_BANK_ID}:{})})});
+      body:JSON.stringify({expectedRevision:f.revision,...(method==='PUT'?{copyFrom:INHERITED_FILM_BANK_ID}:{})})});
     assert.equal((await f.api.handle(request)).status,403,`no origin ${method}`);
   }
   assert.deepEqual(await f.journal(),[]);assert.equal((await f.repository.readDocument('project')).revision,f.revision);
@@ -306,11 +306,11 @@ test('PUT is refused with 403 for a session in another scope and for another ori
 
 test('PUT is held until Render reports v34 (filmed profiles on top of the v33 miljöbild); nothing is written before',async t=>{
   for(const version of [32,33]){
-    const f=await fixture(t,{runtimeVersion:version}),response=await f.api.handle(req('jakob-2','PUT',{expectedRevision:f.revision,copyFrom:STANDARD_FILM_BANK_ID}));
+    const f=await fixture(t,{runtimeVersion:version}),response=await f.api.handle(req('jakob-2','PUT',{expectedRevision:f.revision,copyFrom:INHERITED_FILM_BANK_ID}));
     assert.equal(response.status,503);assert.equal((await response.json()).code,PRESENTATION_RUNTIME_UPDATE_REQUIRED);
     assert.deepEqual(f.fetches,['34']);assert.deepEqual(await f.journal(),[]);
   }
   const f=await fixture(t,{runtimeVersion:34});
-  assert.equal((await f.api.handle(req('jakob-2','PUT',{expectedRevision:f.revision,copyFrom:STANDARD_FILM_BANK_ID}))).status,200);
+  assert.equal((await f.api.handle(req('jakob-2','PUT',{expectedRevision:f.revision,copyFrom:INHERITED_FILM_BANK_ID}))).status,200);
   assert.deepEqual(f.fetches,['34']);assert.deepEqual((await f.journal()).map(row=>row.action),['save_document']);
 });

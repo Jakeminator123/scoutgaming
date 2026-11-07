@@ -46,6 +46,15 @@ export default {
       // Admins gamla vägar under /studio (RETIRED_ADMIN_PATHS): gamla bokmärken och en spelmotor som ännu inte
       // deployats om leder till Admins montering /admin-app med samma metod och body (307).
       { source: RETIRED_ADMIN_PATH, destination: '/admin-app/:path', basePath: false, permanent: false },
+      // Den manuella studions adresser (Scen, Katalog, Generera, Exportera video, stolens editor) är borttagna;
+      // gamla bokmärken leder till startsidan /studio (307) i stället för en tom 404. /scen?export=1 är
+      // exportläget som snabblägets lokala steg öppnar och leds aldrig om lokalt; på Vercel finns det inte,
+      // så där leder hela /scen till /studio.
+      { source: `${STUDIO_BASE_PATH}/:old(katalog|generera|export)/:rest*`, destination: STUDIO_BASE_PATH, basePath: false, permanent: false },
+      { source: `${STUDIO_BASE_PATH}/scen/stol/:rest*`, destination: STUDIO_BASE_PATH, basePath: false, permanent: false },
+      process.env.VERCEL
+        ? { source: `${STUDIO_BASE_PATH}/scen`, destination: STUDIO_BASE_PATH, basePath: false, permanent: false }
+        : { source: `${STUDIO_BASE_PATH}/scen`, missing: [{ type: 'query', key: 'export', value: '1' }], destination: STUDIO_BASE_PATH, basePath: false, permanent: false },
     ];
   },
   experimental: {

@@ -5,6 +5,7 @@ python reencode_bf0.py <dealer> <segment> [<segment> ...]   t.ex. robot pos3-iv 
 OBS: en ny `cli.py split` skriver tillbaka splittens version.
 """
 import json
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -14,7 +15,9 @@ from dealer_factory.media import contact_sheet, probe, run_ffmpeg  # noqa: E402
 from dealer_factory.utils import sha256_file  # noqa: E402
 
 name, segs = sys.argv[1], sys.argv[2:]
-plan = json.loads(Path("bank/paow-v1/plan.json").read_text(encoding="utf-8"))
+# Kedjans filmbank (snabbläget sätter DEALER_FACTORY_BANK, samma som fabriken läser); utan den paow-v1 som förut.
+bank = Path(os.environ.get("DEALER_FACTORY_BANK", "").strip() or "bank/paow-v1")
+plan = json.loads((bank / "plan.json").read_text(encoding="utf-8"))
 fps = int(plan["fps"])
 d = Path("dealer_outputs") / name / "generated"
 keep = d / "assets" / "_bf_original"

@@ -1,4 +1,4 @@
-// Validering av koordinatfilerna (README §4). Webbläsarsäker: inga fs-anrop här.
+// Validering av koordinatfilerna (README §6). Webbläsarsäker: inga fs-anrop här.
 // Bakgrunder följer Palmas rumskontrakt, bord Palmas bordsgeometri, och dealer och scen
 // README:s scheman. Okända extrafält tillåts (framåtkompatibelt), kända fält kontrolleras strikt.
 import { validateFrame, validateRoomAnchors, missingAnchorsForKind } from './room-contract.mjs';
@@ -16,7 +16,7 @@ export const KIND_NAMES = Object.freeze(Object.keys(KINDS));
 export const ID_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?$/;
 export const SHA256_PATTERN = /^[0-9a-f]{64}$/;
 export const SOURCE_PATTERN = /^([a-z][a-z0-9-]{0,31}):(.+)$/;
-/** Klippkartans fack, eventId/situation (README §1), t.ex. idle.ready/ eller deal.player.left/box0-1. */
+/** Klippkartans fack, eventId/situation (README §5), t.ex. idle.ready/ eller deal.player.left/box0-1. */
 export const SLOT_PATTERN = /^[a-z][a-z0-9-]*(?:\.[A-Za-z0-9_-]+)*(?:\/[A-Za-z0-9._-]*)?$/;
 const MEDIA_SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._@+-]*$/;
 

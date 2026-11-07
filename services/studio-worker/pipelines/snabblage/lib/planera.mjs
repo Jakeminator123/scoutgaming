@@ -3,8 +3,8 @@
 import { existsSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { bakgrundPrompt, portrattPrompt, stolPrompt, tolkaBord, tolkaDealer, tolkaRum, tolkaStol } from './beskrivning.mjs';
-import { BLOCK, PRIS, aleph2, usd, wan3 } from './kostnad.mjs';
-import { BORDSKANT_TOLERANS, FILMBANK_BORDSKANT, REFERENS_FORSOK, SKO_TOLERANS } from './inramning.mjs';
+import { PRIS, aleph2, filmbankAv, usd, wan3 } from './kostnad.mjs';
+import { BORDSKANT_TOLERANS, REFERENS_FORSOK, SKO_TOLERANS } from './inramning.mjs';
 import { BAKGRUND_GRANS, GLID_GRANS, GLID_STEG } from './klippkontroll.mjs';
 import { tillBordJobb, TILLBORD_REGEL } from './tillbord.mjs';
 import { TALKROPP_REGEL, TALKROPP_SEKUNDER, talkroppJobb } from './talkropp.mjs';
@@ -17,7 +17,7 @@ export const KRAVER = Object.freeze({
   bakgrund: { verktyg: ['Runway', 'videostudions lib/runway (jobbjournal, passning 1920×1088→1080, V3)', 'ffmpeg/ffprobe'], vercel: 'delvis: studions webbläge gör jobbet med sharp, men auto-valets mätning och zonförslaget använder ffmpeg' },
   bord: { verktyg: ['förval: bara filkopia', 'ny stil: Python (numpy, Pillow, scipy) + headless Chrome + three.js + Meshy-GLB'], vercel: 'förval ja; ny stil nej' },
   stol: { verktyg: ['Runway', 'videostudions lib/runway', 'Python (numpy, Pillow, scipy) för friläggningen', 'ffmpeg'], vercel: 'nej (Python)' },
-  dealer: { verktyg: ['Dealer Factory v1.7.0 (Python-venv: requests, python-dotenv, imageio-ffmpeg)', 'PAOW-banken (47 MB av mappens 67 MB)', 'Python med numpy (scan_key, patch_floor)', 'ffmpeg', 'repot (verify-admin-import, MP4-läsaren)'], vercel: 'nej' },
+  dealer: { verktyg: ['Dealer Factory v1.7.0 (Python-venv: requests, python-dotenv, imageio-ffmpeg)', 'filmbanken (PAOW-banken 47 MB eller Standard 2 astrid2-v1 44 MB)', 'Python med numpy (scan_key, patch_floor)', 'ffmpeg', 'repot (verify-admin-import, MP4-läsaren)'], vercel: 'nej' },
   placering: { verktyg: ['repots kontrakt (geometry.js, composition-settings, media-standard-v3)', 'ffmpeg (avkodning för kontrollen)'], vercel: 'nej (ffmpeg); utan kontrollen ja' },
   scen: { verktyg: ['git (worktree)', 'npm ci + media:import i apps/studio', 'studions validate/timeline'], vercel: 'nej (git, filsystem)' },
   entre: { verktyg: ['studion (next start) + headless Chromium (stills.mjs)', 'Python (numpy, Pillow, scipy: prep.py, finish.py)', 'ffmpeg', 'Runway'], vercel: 'nej' },
@@ -61,6 +61,9 @@ export function normaliseraIndata(raw) {
     // Grön enhets skydd (gronenhet.mjs) är på som standard; gronSkydd: false stänger av det för en dealer (till exempel ett
     // grönt plagg som skyddet annars gör grått). Fältet finns bara när det är avstängt, så att planens indata-sha är oförändrad.
     ...(raw.gronSkydd === false ? { gronSkydd: false } : {}),
+    // Filmbanken som dealern görs ur (kostnad.mjs FILMBANKER, 2026-11-07): workern skriver standardbanken i nya planer. Fältet
+    // finns bara för en annan bank än PAOW, så att en plan från före Standard 2 behåller sin indata-sha och sin bank.
+    ...(raw.filmbank !== undefined && raw.filmbank !== 'paow' ? { filmbank: filmbankAv({ filmbank: raw.filmbank }).bank } : {}),
   };
 }
 export const indataSha = indata => sha256(Buffer.from(JSON.stringify({ ...indata, skapad: undefined })));
@@ -72,7 +75,7 @@ const letters = n => Array.from({ length: n }, (_, i) => String.fromCharCode(97 
 export function planera(indata, { roots = {} } = {}) {
   const D = tolkaDealer(indata.dealer), R = tolkaRum(indata.rum), B = tolkaBord(indata.bord), S = tolkaStol(indata.stol);
   const dealerEn = indata.dealerEn ?? D.en, rumEn = indata.rumEn ?? R.en, stolEn = indata.stolEn ?? S.en;
-  const k = indata.kandidater, n = indata.namn;
+  const k = indata.kandidater, n = indata.namn, FB = filmbankAv(indata);
   const antaganden = [], varningar = [...D.varningar];
   const okanda = { dealer: indata.dealerEn ? [] : D.okanda, rum: indata.rumEn ? [] : R.okanda, stol: indata.stolEn ? [] : S.okanda };
   for (const [f, w] of Object.entries(okanda)) if (w.length) varningar.push(`Oöversatta ord i --${f}: ${w.join(', ')} (skickas som de är; ange --${f}-en "<engelsk text>" för att styra prompten).`);
@@ -114,8 +117,8 @@ export function planera(indata, { roots = {} } = {}) {
     // Spärren före blocken (inramning.mjs): en bild som hamnar fel mot filmbankens bord görs om, högst REFERENS_FORSOK
     // bilder. Omförsöken kostar bara när de behövs: förväntat 0 för dem.
     ...Array.from({ length: REFERENS_FORSOK }, (_, i) => job(i ? `dealer-referensbild-${i + 1}` : 'dealer-referensbild', 'gpt_image_2_5_flare', '/v1/text_to_image (Dealer Factory cli.py keyframe --identity)',
-      { ovre: PRIS.gpt_image_2_5_flare.credits, forvantat: i ? 0 : PRIS.gpt_image_2_5_flare.forvantat }, i ? `ny referensbild ${i + 1} om bild ${i} hamnar fel mot filmbankens bord (bara vid behov)` : 'VILA-bild i PAOW-posen med porträttet/fotot som @identity')),
-    ...BLOCK.map(b => job(`dealer-${b.block}`, 'aleph2', '/v1/video_to_video (Dealer Factory cli.py generate)', b, `${b.block} ur PAOW-banken → fabrikens klipp`)),
+      { ovre: PRIS.gpt_image_2_5_flare.credits, forvantat: i ? 0 : PRIS.gpt_image_2_5_flare.forvantat }, i ? `ny referensbild ${i + 1} om bild ${i} hamnar fel mot filmbankens bord (bara vid behov)` : `VILA-bild i ${FB.bank === 'paow' ? 'PAOW-posen' : `posen ur ${FB.namn}`} med porträttet/fotot som @identity`)),
+    ...FB.block.map(b => job(`dealer-${b.block}`, 'aleph2', '/v1/video_to_video (Dealer Factory cli.py generate)', b, `${b.block} ur ${FB.namn} → fabrikens klipp`)),
     ...letters(k.beteende).map(c => job(`dealer-andning-${c}`, 'wan3 (auto_1080p)', '/v1/image_to_video', wan3(5), 'standardvilan (grundloopen, bara andas), första = sista ruta = VILA')),
     ...indata.beteenden.flatMap(b => letters(k.beteende).map(c => job(`dealer-${b}-${c}`, 'wan3 (auto_1080p)', '/v1/image_to_video', wan3(5), `beteendevariant "${b}", första = sista ruta = VILA`))),
     ...(indata.gest ? letters(k.beteende).map(c => job(`dealer-gest-${c}`, 'wan3 (auto_1080p)', '/v1/image_to_video', wan3(5), 'tyst gest (pekar på munnen) för de tio talfacken, första = sista ruta = VILA')) : []),
@@ -128,11 +131,11 @@ export function planera(indata, { roots = {} } = {}) {
       `tal-kropp ${TALKROPP_SEKUNDER} s (underlag för bakat tal: lugn dealer, läpparna stängda, blick i kameran), första = sista ruta = VILA`)) : []),
   ];
   steg.push({ nr: 5, id: 'dealer', rubrik: 'Dealer (Dealer Factory v1.7.0 + vila, varianter, gest)', betalt: true, jobb: dealerJobs,
-    indata: { beskrivning: dealerEn, klader: D.kladerEn, harfarg: D.harfarg, kladfarg: D.kladfarg, bank: 'bank/paow-v1 (5 block, VILA.png, plan.json, Kevins profil)', vilaKalla: '<namn>_vila.png (ruta 0 ur block_01) som första och sista ruta' },
+    indata: { beskrivning: dealerEn, klader: D.kladerEn, harfarg: D.harfarg, kladfarg: D.kladfarg, bank: `bank/${FB.dir} (${FB.block.length} block, VILA.png, plan.json, ${FB.bank === 'paow' ? 'Kevins profil' : `profilen ${FB.profil}`})`, filmbank: FB.bank, filmbankProfil: FB.profil, vilaKalla: '<namn>_vila.png (ruta 0 ur block_01) som första och sista ruta' },
     autoVal: [
-      `Spärr på referensbilden FÖRE blocken: nyckelprovet (torson ≥ 95 % opak, bakgrunden ≥ 98 % bortnycklad med standardnyckeln 0,23/0,15) och inramningen mot filmbanken (relingsbandets överkant på filmbankens rad ${FILMBANK_BORDSKANT} ± ${BORDSKANT_TOLERANS} px, skons ände ± ${SKO_TOLERANS} px). Underkänd bild = en ny bild, högst ${REFERENS_FORSOK}; underkänns alla stoppas dealern utan block.`,
+      `Spärr på referensbilden FÖRE blocken: nyckelprovet (torson ≥ 95 % opak, bakgrunden ≥ 98 % bortnycklad med standardnyckeln 0,23/0,15) och inramningen mot filmbanken (relingsbandets överkant på bankens rad ${FB.reling} ± ${BORDSKANT_TOLERANS} px, skons ände ± ${SKO_TOLERANS} px). Underkänd bild = en ny bild, högst ${REFERENS_FORSOK}; underkänns alla stoppas dealern utan block.`,
       `Klippkontrollen efter split och Admin-exporten och på varje kandidat (gratis, ffmpeg och pixelmätning): kantremsorna högst ${BAKGRUND_GRANS * 100} % icke-grönt i varje bildruta, och bordskanten var ${GLID_STEG}:e ruta högst ${GLID_GRANS} px spännvidd och högst ${GLID_GRANS} px från VILA. Ett underkänt levererat klipp ger status delvis; kedjan stannar före importen och klippet görs om med omgor.`,
-      'Golvet under y 1450 efter blocken: > 0,5 % kvar → patch_floor.py ur PAOW-blocket (gratis, som Vera), sedan cli.py split igen.',
+      `Golvet under y 1450 efter blocken: > 0,5 % kvar → patch_floor.py ur ${FB.bank === 'paow' ? 'PAOW-blocket' : `blocket i ${FB.namn}`} (gratis, som Vera), sedan cli.py split igen.`,
       'MP4-läsaren (timing_check.mjs): underkända klipp kodas om med -bf 0 (reencode_bf0.py). verify-admin-import ska ge OK i alla tre stegen.',
       `Grundloopen: av ${k.beteende} wan3-kandidater väljs den med minst rest mot filmbankens bordskant och sedan lägst söm (MAD sista→första) bland dem som börjar och slutar i VILA (siluett-IoU ≥ 0,94), har golvet ≤ 0,5 %, står still med händerna (siluettändring < 1 % och luma < 1,5 % mot ruta 0, vila-matning.md) och vars reling inte vandrar (± ${BORDSKANT_TOLERANS} px). En kvarvarande lodrät rest mot filmbanken bärs av dealerns ram i leveransen (grundloopens passning).`,
       'Varianter och gest: siluett-IoU mot VILA ≥ 0,94 i första och sista rutan, golvet ≤ 0,5 %, och rörelse i målregionen (ögon för blinkar, huvud/hand för kliar-huvud, hand vid munnen för gesten). Högst rörelse bland godkända vinner.',
@@ -145,8 +148,8 @@ export function planera(indata, { roots = {} } = {}) {
   antaganden.push('Standardvilan (grundloopen) görs som gesterna: wan3 auto_1080p, 5 s, med VILA som första och sista ruta. Då får den samma inramning som varianterna, gesten och blockens VILA-rutor och en sömlös skarv. Med aleph2 på paow_andas och bara referensbilden vid sekund 0 placerade modellen dealern fritt (Arga Clownen 2026-11-06: cirka 65 px högre och mindre än VILA).');
   if (indata.tillBord === true) antaganden.push('Till bord och från bord görs som dealerklipp på grön skärm (Jakob 2026-11-06: ingen inbakad bakgrund), wan3 auto_1080p i 16:9 (1920×1080, samma pris som stående) med en tom grön ruta (VILA-bilden utan dealern, kortskon kvar) i ena änden och VILA i den andra; dealerplanet står centrerat i bildens höjd med grön kant åt båda sidor, så att klippet fyller dealerns 16:9-plan och dealern går ut genom bildens kant. Samma klipp passar då alla scener. De är frivilliga: ett underkänt par stoppar inte dealern, och importen lägger dem i Admin först när spelklienten kan spela dealerklipp i facket.');
   antaganden.push(indata.talkropp === true
-    ? 'Fabrikens 38 klipp görs exakt som Vera/Orbit (alla fem block, PAOW-banken). De tio talfacken får den tysta gesten (capability v45). Talklippen ingår inte i kedjan: tal-kroppen görs här, och replikerna (ElevenLabs) bakas sedan med MuseTalk på en GPU av talkedjan (services/studio-worker/tools/tal-korare.mjs) och läggs i Admin som tagningar som väntar på Jakobs Godkänn tal.'
-    : 'Fabrikens 38 klipp görs exakt som Vera/Orbit (alla fem block, PAOW-banken). Talklipp, ElevenLabs och läppsynk ingår inte: de tio talfacken får den tysta gesten (capability v45).');
+    ? `Fabrikens 38 klipp görs exakt som Vera/Orbit (alla fem block, ${FB.namn}). De tio talfacken får den tysta gesten (capability v45). Talklippen ingår inte i kedjan: tal-kroppen görs här, och replikerna (ElevenLabs) bakas sedan med MuseTalk på en GPU av talkedjan (services/studio-worker/tools/tal-korare.mjs) och läggs i Admin som tagningar som väntar på Jakobs Godkänn tal.`
+    : `Fabrikens 38 klipp görs exakt som Vera/Orbit (alla fem block, ${FB.namn}). Talklipp, ElevenLabs och läppsynk ingår inte: de tio talfacken får den tysta gesten (capability v45).`);
 
   // 6 placering
   steg.push({ nr: 6, id: 'placering', rubrik: 'Placering (Standardbordets placering ur dess V3-manifest)', betalt: false, jobb: [],

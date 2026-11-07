@@ -20,8 +20,10 @@ IMAGE_CREDITS_ESTIMATE = 8  # uppmätt: 6 (text) / 7 (text + identitetsbild)
 # Miljövariabler som accepteras för API-nyckeln, i prioritetsordning.
 API_KEY_ENV_NAMES = ("RUNWAY_API_KEY", "RUNWAY_API_KEY_DESKTOP", "RUNWAY_API_SECRET", "RUNWAYML_API_SECRET")
 
-# Bank
+# Bank. Snabbläget anger kedjans filmbank (paow-v1 eller astrid2-v1, samma format) i miljön, så att även anrop
+# utan --bank (profile_from_current_files i Admin-exporten) läser samma bank som blocken gjordes på.
 DEFAULT_BANK_DIRNAME = "bank/paow-v1"
+BANK_ENV = "DEALER_FACTORY_BANK"
 PLAN_FILENAME = "plan.json"
 
 # Slutklipp i den ordning de exporteras. Namnen följer repots clip-naming.mjs

@@ -9,7 +9,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { alfaMask, decode, nyckelAlfa } from './matning.mjs';
-import { FILMBANK } from './bord.mjs';
+import { filmbankProfil } from './bord.mjs';
 import { placeringMedRest } from './inramning.mjs';
 import { clone, layout, r1, r2, r6, readJson, setStep, writeJson } from './util.mjs';
 
@@ -33,7 +33,7 @@ export async function stolLayout(ctx, file) {
 }
 
 export async function placering(ctx, { plan }) {
-  const L = layout(ctx), n = ctx.namn, repo = ctx.roots.repo;
+  const L = layout(ctx), n = ctx.namn, repo = ctx.roots.repo, FILMBANK = filmbankProfil(plan);
   const imp = p => import(pathToFileURL(join(repo, p)).href);
   const { stageGeometry, tableRect } = await imp('packages/presentation/compositor/geometry.js');
   const { defaultCompositionSettings, validateCompositionSettings } = await imp('packages/presentation/contracts/composition-settings.mjs');

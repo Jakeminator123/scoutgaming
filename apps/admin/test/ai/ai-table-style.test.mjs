@@ -10,10 +10,10 @@ import {filmedTableFit,filmedTableRequestSize,filmedTableSvg,filmedTableTemplate
 import {AI_TABLE_STYLES,aiTableLookFromColour} from '../../lib/ai-table-style.mjs';
 import {LANDING_STROKE_CONTRAST_MIN,contrastRatio,landingCheck,parseStroke,tableLandingZones} from '../../lib/ai-table-landing-check.mjs';
 import {aiPlacementHash} from '../../lib/ai-image-contract.mjs';
-import {STANDARD_FILM_BANK_ID,registeredFilmedProfile,registeredFilmedProfileById} from '../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
+import {INHERITED_FILM_BANK_ID,registeredFilmedProfile,registeredFilmedProfileById} from '../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 
 // A dealer with the standard bank's landings (a studio copy or an inheriting dealer).
-const standard=registeredFilmedProfileById(STANDARD_FILM_BANK_ID),profileFor=id=>id==='jakob-2'?standard:registeredFilmedProfile(id);
+const standard=registeredFilmedProfileById(INHERITED_FILM_BANK_ID),profileFor=id=>id==='jakob-2'?standard:registeredFilmedProfile(id);
 const origin='https://studio.example.invalid',scope={environment:'test',workspaceId:'studio-test'};
 const config={scope,apiBase:'/admin-app/api/admin',authBase:'/admin-app/api/auth',allowedOrigins:['https://public.example.invalid',origin],publicHosts:['public.example.invalid','studio.example.invalid']};
 const env={OPENAI_API_KEY:'fixture-openai-key-not-real',CROUPIER_AI_IMAGE_ENABLED:'1'};

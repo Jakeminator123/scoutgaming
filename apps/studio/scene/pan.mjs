@@ -1,4 +1,4 @@
-// Panorering i förhandsvisningen (README §4 och §5): bakgrundsfilens `pan` har exakt spelets form
+// Panorering i förhandsvisningen (README §6 och §7): bakgrundsfilens `pan` har exakt spelets form
 // (experience.pan, packages/presentation/contracts/background-pan.mjs) och ritas med spelets geometri,
 // så att bilden flyttas och förstoras som i spelet. Som i spelet följer bordsplanet (bord, stol, kortplatser och dealer)
 // med panoreringens djup av bakgrundens förflyttning (geometry.js sceneShift; utan djup lika långt, scenstandardens
