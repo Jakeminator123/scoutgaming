@@ -106,7 +106,8 @@ Banken pekar ut sitt **Standardbord** med exakt bild: `tableStandard:
 {tableSha256, label}` (exakt, okända nycklar nekas, även `alternatives`;
 frånvaro = ingen standard). Det finns ett standardbord (Jakob 7 november):
 **bord A** (`A-oliv-tryckt.png`, det djupa breda bordet J3 med tryckt filt,
-sha256 `dd38731e…`, 2048 × 928), utan markerbricka och utan alternativ. Andra
+sha256 `9b5cd545…` sedan K1 den 7 november: hel låg reling, inga mässingsändar,
+helt ogenomskinligt; 2048 × 928), utan markerbricka och utan alternativ. Andra
 bord (det olivgröna J3 utan tryck, det nordiska, `bord-3d-v2`) hör inte till
 standarden. Nästa filmbank, Standard 2 (helkropp, grönt bord utan reling), är
 planerad; bord A är standarden oavsett bank.

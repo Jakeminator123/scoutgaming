@@ -71,7 +71,9 @@ const SHOE = Object.freeze({ sko: Object.freeze({ x: .680556, y: .304688, width:
 // and bord-3d-v2 are no longer the bank's. The standard has no chip tray (it covered her arms and hands on the rail; the
 // player's chips are interface); the shoe stays as a detail on the dealer plane (SHOE). Standard 2 is Astrid 2.0's green
 // film (2026-11-07) until a full-body recording replaces it in the same format; bord A is the standard whatever the bank.
-const WIDE_TABLE = Object.freeze(validateTableStandard({ tableSha256: 'dd38731ee53958f01f1ab7ddc480bb64a803815b505cadb8c7291fcaa052787a',
+// Bord A K1 (2026-11-07, evening): the same frame, contour and placement, with the far rail whole at the centre bar's
+// height (top row 180), the brass end caps gone, fully opaque, and the legs sheared 5° outward; dd38731e… was the first bord A.
+const WIDE_TABLE = Object.freeze(validateTableStandard({ tableSha256: '9b5cd545387065a3a13559eaf41d90aba30963a805b5bc1b48753b07dd0ac0c8',
   label: 'Djupt olivbord J3 med tryck · oliv läder, valnöt, ben (2048×928)' }));
 // Whether a bank's standard table has a placement for the bank is read live from the table manifests in Admin
 // (dealer-studio-service.mjs bankTableStandard; snabb-api.mjs refuses a real /snabb chain without one), never mirrored here.
