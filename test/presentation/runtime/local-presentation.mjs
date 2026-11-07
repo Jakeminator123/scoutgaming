@@ -126,7 +126,7 @@ test('local server dispatch serves GET/HEAD for the complete browser import grap
     '/packages/presentation/contracts/dealer-identity.mjs',
     '/web/public/dealer-identity.mjs',
     '/packages/presentation/contracts/game-lane-id.mjs','/packages/navigation/game-entry.mjs'])assert.ok(visited.has(path),path);
-  for (const name of ['dealer-framing','composition-settings','speech-package','astrid-voice-profile']) {
+  for (const name of ['dealer-framing','composition-settings','default-voice-profile']) {
     const alias = await fetch(origin+'/'+name+'.mjs');
     const canonical = await fetch(origin+'/packages/presentation/contracts/'+name+'.mjs');
     assert.equal(alias.status,200);assert.equal(canonical.status,200);

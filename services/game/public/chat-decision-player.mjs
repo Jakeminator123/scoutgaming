@@ -27,7 +27,7 @@ export async function playChatDecision(runtime, decision, signal, jobId) {
   if (decision.kind === 'silence') return;
   const dealSpeech = runtime.pendingChatReplies.get(jobId)?.dealSpeech;
   runtime.localPresentation?.state({ speech: true, ready: false });
-  runtime.updatePoseState({ dealerPose: dealSpeech ? 'deal-speech' : decision.kind === 'generatedText' && !decision.speechPackage && !decision.speechStream ? 'standard-idle' : 'speech',
+  runtime.updatePoseState({ dealerPose: dealSpeech ? 'deal-speech' : decision.kind === 'generatedText' && !decision.speechStream ? 'standard-idle' : 'speech',
     speechOwner: 'chat-' + jobId, idlePresented: null }, 'chat-speech-started');
   try {
     if (decision.kind === 'generatedText') {
@@ -73,22 +73,6 @@ export async function playChatDecision(runtime, decision, signal, jobId) {
               runtime.chatPlaybackDiagnostic.stream(jobId, receipt);
               runtime.nativeObservation.emit('playback', { event: 'speech', source: 'generated-lipsync-stream',
                 synthetic: Boolean(pending?.synthetic), ...receipt, requestId: jobId });
-            },
-          });
-        } else if (decision.visualMode === 'generated-lipsync-preview' && decision.speechPackage) {
-          runtime.setChatStatus('Förbereder röst och läppsynk…');
-          await runtime.playGeneratedSpeech(decision.speechPackage, { exactText: decision.exactText, dealerId: runtime.dealer.key, mount: runtime.scene, signal,
-            beforeStart: runtime.pendingChatReplies.get(jobId)?.beforeStart,
-            prepareRendering: compositing => runtime.layerComposition?.prepareClip(compositing ?? undefined),
-            renderFrame: video => runtime.layerComposition?.renderFrame(video) ?? false,
-            onStart: text => {
-              const pending = runtime.pendingChatReplies.get(jobId);
-              if (runtime.chatStatus && pending) runtime.chatStatus.dataset.playbackMs = String(Math.round(runtime.now() - pending.requestedAt));
-              runtime.setChatStatus(runtime.dealer.name + ' svarar'); runtime.showCaption(text, 27000);
-            },
-            onReceipt: receipt => {
-              const pending = runtime.pendingChatReplies.get(jobId); if (pending) pending.playbackReceipt = receipt;
-              runtime.nativeObservation.emit('playback', { event: 'speech', source: 'generated-lipsync', synthetic: Boolean(pending?.synthetic), ...receipt, requestId: jobId });
             },
           });
         } else {

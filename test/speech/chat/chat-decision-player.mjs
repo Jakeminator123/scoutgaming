@@ -50,10 +50,8 @@ test('registered dealers without exact generated media remain text-only without 
   }
 });
 
-test('an exact generated package or stream uses the shared media player for the selected dealer', async () => {
-  for (const [visualMode, key] of [
-    ['generated-lipsync-preview', 'speechPackage'], ['generated-lipsync-stream-preview', 'speechStream'],
-  ]) {
+test('an exact generated stream uses the shared media player for the selected dealer', async () => {
+  for (const [visualMode, key] of [['generated-lipsync-stream-preview', 'speechStream']]) {
     const f = playbackFixture(), media = { fixture: key };
     let options;
     f.context.playGeneratedSpeech = async (value, config) => { f.videos.push(value); options = config; };
@@ -65,9 +63,7 @@ test('an exact generated package or stream uses the shared media player for the 
 });
 
 test('preparation does not show a spoken caption until the media player reports actual start', async () => {
-  for (const [visualMode, key] of [
-    ['generated-lipsync-preview', 'speechPackage'], ['generated-lipsync-stream-preview', 'speechStream'],
-  ]) {
+  for (const [visualMode, key] of [['generated-lipsync-stream-preview', 'speechStream']]) {
     const f = playbackFixture();
     let callbacks, finish;
     f.context.playGeneratedSpeech = (_media, options) => { callbacks = options; return new Promise(resolve => { finish = resolve; }); };
@@ -85,7 +81,7 @@ test('preparation does not show a spoken caption until the media player reports 
 
 test('Studio preview refuses generated speech before any player, caption, status or pose effect', async () => {
   for (const dealerId of ['astrid', 'vera', 'amira', 'mei']) {
-    for (const media of [{}, { visualMode: 'generated-lipsync-preview', speechPackage: {} }, streamDecision()]) {
+    for (const media of [{}, streamDecision()]) {
       const f = playbackFixture(dealerId, { sessionId: 'preview-fixture' });
       await assert.rejects(f.play({ ...generated, ...media }), /Genererat tal är avstängt i provspel/);
       for (const effects of [f.tts, f.videos, f.poses, f.statuses, f.captions, f.events, f.states]) assert.deepEqual(effects, []);
@@ -170,7 +166,7 @@ test('render callbacks read the current composition and receipts keep the same r
 test('a player failure releases speech ownership, caption and local presentation state', async () => {
   const f = playbackFixture();
   f.context.playGeneratedSpeech = async () => { throw Error('decoder_failed'); };
-  await assert.rejects(f.play({ ...generated, visualMode: 'generated-lipsync-preview', speechPackage: {} }), /decoder_failed/);
+  await assert.rejects(f.play(streamDecision()), /decoder_failed/);
   assert.equal(f.context.speaking, false); assert.equal(f.context.captionHidden, true);
   assert.equal(f.poses.at(-1).speechOwner, 'none');
   assert.deepEqual(f.states.at(-1), { speech: false, ready: false });

@@ -18,7 +18,7 @@ import { createSpeechQueue } from './speech-queue.mjs';
 import { createDealerChatVisibility } from './dealer-chat-controls.mjs';
 import { createSpeechPoseGate } from '../../../packages/presentation/runtime/speech-pose-gate.mjs';
 import { chatFailureMessage } from '../../../packages/presentation/contracts/chat-response.mjs';
-import { playGeneratedSpeech, loadGeneratedSpeech } from '../../../packages/presentation/runtime/generated-speech-player.mjs';
+import { playGeneratedSpeech } from '../../../packages/presentation/runtime/generated-speech-player.mjs';
 import { createChatPlaybackDiagnostic } from './chat-playback-diagnostic.mjs';
 import { displayChatDecision, cancelChatDecision, playChatDecision as playProductChatDecision } from './chat-decision-player.mjs';
 import { createNativeSpeechBridge } from '../../../packages/presentation/runtime/lab-speech-bridge.mjs';
@@ -1501,7 +1501,6 @@ document.querySelector('#sign-out').onclick=async()=>{if(studioPreview)return;aw
 // table commands or supply cards/identity. Only this authenticated native server
 // produces the response; the lab owns its own presentation/standard-idle gate.
 const labSpeechBridge = studioPreview?null:createNativeSpeechBridge({ href: location.href, opener: window.opener,
-  loadMedia: loadGeneratedSpeech,
   onSubmit: createLinkedChatSubmit({ request: apiFetch, tableReady, isBusy: () => chatBusy, setBusy: value => { chatBusy = value; },
     getIdentity: poseIdentity, getContext: () => ({ dealer: DEALER.key, entrySelection }),
     onChat: value => nativeObservation.emit('chat', value), onReady: decision => labSpeechBridge.ready(decision) }),
