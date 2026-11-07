@@ -182,6 +182,8 @@ Dessa ord visas aldrig i UI. UI beskriver i stället vad som händer.
 | gameLane | `administration.gameLanes[]`, id `room-lane-<hash>` | Spelbordets uppspelningsbindning: renderare och mediesamling för dealern. Ingen scen och inget att redigera. |
 | Capability-version | `X-Presentation-Capability-Version`; versionerna som motorn läser listas i [capability-contract.mjs](../packages/presentation/capability-contract.mjs) | Vilka format spelmotorn i drift kan läsa. Ett nyare format skrivs först när motorn stöder versionen. |
 | dealerSets | `project.dealerSets` | Ordnar dealerreferenser; inga personer och inget uppspelningsval. |
+| Kantbehandling | `EDGE`, `edgeSettings`, `edgeAlpha`, `edgeSpill` i [compositor.js](../packages/presentation/compositor/compositor.js) | Hur spelbilden behandlar den grönnycklade dealerns kant: matten mjukas över 1,5 px och äts 1 px in, och kantpixlar med grönt i filmen tar färgen bakom sig (bakgrunden bakom kroppen, bordet bakom armarna). Lika i WebGL och CPU-reserven ([runtimeguiden](media/PRESENTATION-RUNTIME.md#spelbild-och-lager)). |
+| Scenton | `sceneToneFromPixels`, `dealerToneFromPixels`, `toneGain` i [compositor.js](../packages/presentation/compositor/compositor.js) | En bilds ljus (medelluminans) och värme (röd mot blå); scenens läses i bakgrundens mitt och bordets bortre tredjedel, dealerns på hennes nycklade bild. Spelbilden drar dealern mot scenens ton med tak: ljus ±15 %, värme ±10 %. |
 
 **Fyra betydelser av "version".** Håll dem isär; Admins lånade verktyg kan ännu visa flera av dem. Partnerportalen använder inte ordet version:
 

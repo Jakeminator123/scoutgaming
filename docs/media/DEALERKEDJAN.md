@@ -225,7 +225,7 @@ Jakobs fråga 7 november: varför ser tröjans stickning och nyans lite olika ut
 - blocken skickas **utan seed**, alltså med ett nytt slumptal per block (`cli.py generate` utan `--seed`, `lib/dealer.mjs:573`; `runway_dev.py:144`),
 - wan3-anropen har inget seed alls,
 - givklippen kommer från aleph2 och vilorna från wan3: två modeller, två tolkningar,
-- inget jämför eller matchar färg och textur mellan klipp. Spelets färganpassning (`roomGrade`, `packages/presentation/compositor/compositor.js:110-114`) gäller hela dealern mot bakgrunden, inte klipp mot klipp.
+- inget jämför eller matchar färg och textur mellan klipp. Spelets färganpassning (bakgrundens svartpunkt och scentonen, `roomGradeFromPixels` och `toneGain` i `packages/presentation/compositor/compositor.js`) gäller hela dealern mot scenen, inte klipp mot klipp.
 
 **Det som dämpar i dag:** samma referensbild för allt; nyckelbilder i par låser utseendet vid varje VILA-gräns; grön enhet gör det gröna lika i alla klipp.
 
