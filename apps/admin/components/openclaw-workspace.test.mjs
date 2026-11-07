@@ -376,3 +376,13 @@ test('unsaved role texts block leaving like unsaved model choices', async () => 
   v.h.listeners.get('studio:before-navigate')(event); assert.equal(event.defaultPrevented, true);
   v.h.unmount();
 });
+
+test('a refused role write gives role advice, not model advice; a refused model write still names the model', async () => {
+  const v = await viewed(async (url, init) => init.method === 'PATCH' ? reply({ error:'openclaw_admin_invalid_request' }, 400) : reply(rolesSnapshot()));
+  assert.deepEqual(plain(await v.state().saveRole(soulChange)), { ok:false, conflict:false });
+  assert.match(v.state().error, /Ändringen kunde inte sparas/); assert.doesNotMatch(v.state().error, /[Mm]odell/);
+  v.h.unmount();
+  const m = await started(async (url, init) => init.method === 'PATCH' ? reply({ error:'openclaw_admin_invalid_request' }, 400) : reply(before()));
+  change(m); save(m).props.onClick(); await flush(); view(m);
+  assert.match(String(byRole(m, 'alert')[0]), /Modellvalet kunde inte sparas/); m.unmount();
+});

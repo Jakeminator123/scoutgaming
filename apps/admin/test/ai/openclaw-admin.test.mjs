@@ -212,3 +212,27 @@ test('a full 20 000-character file fits the write bound; a larger body is refuse
   assert.equal((await f.api.handle(request('PATCH', { ...fileChange, name:'MEMORY.md', content:'å'.repeat(20000) }))).status, 200);
   const big = fixture(); assert.equal((await big.api.handle(request('PATCH', { ...fileChange, padding:'x'.repeat(70000) }))).status, 413); assert.equal(big.calls.length, 0);
 });
+
+test('a failed version 2 read falls back to version 1 once, so models still show; an unreadable file is kept as unavailable', async () => {
+  const transport = v2 => async (url, options) => options.headers['x-studio-openclaw-admin-version'] === '2' ? v2() : Response.json(snapshot);
+  const fallback = fixture({ transport:transport(() => Response.json({ error:'openclaw_admin_unavailable' }, { status:503 })) });
+  const result = await fallback.api.handle(request());
+  assert.equal(result.status, 200);
+  const value = await result.json();
+  assert.equal(value.version, 1); assert.equal(value.rolesUnavailable, true); assert.deepEqual(value.agents, snapshot.agents);
+  assert.deepEqual(fallback.calls.map(call => call.options.headers['x-studio-openclaw-admin-version'] ?? null), ['2', null]);
+  const malformed = fixture({ transport:transport(() => Response.json({ ...snapshotV2, agents:[{ ...snapshotV2.agents[0], files:files.slice(1) }] })) });
+  assert.equal((await (await malformed.api.handle(request())).json()).rolesUnavailable, true, 'a version 2 answer that fails the contract also falls back');
+  const refused = fixture({ transport:transport(() => Response.json({ error:'openclaw_admin_invalid_request' }, { status:400 })) });
+  assert.equal((await refused.api.handle(request())).status, 400); assert.equal(refused.calls.length, 1, 'only an unavailable version 2 read falls back');
+  const down = fixture({ status:503, response:{ error:'openclaw_admin_pairing_required' } });
+  assert.deepEqual(await (await down.api.handle(request())).json(), { error:'openclaw_admin_pairing_required' }); assert.equal(down.calls.length, 2);
+  const unavailable = { name:'MEMORY.md', missing:false, hash:null, size:0, tooLarge:false, content:null, unavailable:true };
+  const partial = { ...snapshotV2, agents:[{ ...snapshotV2.agents[0], files:[...files.slice(0, 3), unavailable, files[4]] }] };
+  const kept = await (await fixture({ response:partial }).api.handle(request())).json();
+  assert.equal(kept.version, 2); assert.equal(kept.rolesUnavailable, undefined); assert.deepEqual(kept.agents[0].files[3], unavailable);
+  for (const wrong of [{ ...unavailable, hash:hashOf('x') }, { ...unavailable, content:'x' }, { ...unavailable, path:'/data' }]) {
+    const answer = { ...snapshotV2, agents:[{ ...snapshotV2.agents[0], files:[...files.slice(0, 3), wrong, files[4]] }] };
+    assert.equal((await (await fixture({ transport:transport(() => Response.json(answer)) }).api.handle(request())).json()).rolesUnavailable, true, JSON.stringify(wrong));
+  }
+});

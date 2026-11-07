@@ -125,3 +125,53 @@ test('the operator tool choice and skills are sent as whole values on the read r
   button(h.render(), 'Spara färdigheter').props.onClick(); await flush();
   assert.deepEqual(sent[1], { version:2, kind:'skills', baseHash:'rev-1', agentId:'croupier-operator', skills:['github'] });
 });
+
+const roleButtons = tree => find(tree, node => node.type === 'button' && 'aria-pressed' in node.props);
+const radio = (tree, value) => find(tree, node => node.type === 'input' && node.props.type === 'radio' && node.props.value === value)[0];
+
+test('an unsaved tool choice and skill list survive a role switch and count as unsaved', async () => {
+  const dirty = [];
+  const h = mount({ state:state({ setRoleDirty:value => dirty.push(value) }) });
+  let tree = h.render();
+  radio(tree, 'read').props.onChange();
+  tree = h.render();
+  assert.equal(dirty.at(-1), true, 'a tool choice alone is unsaved');
+  find(tree, node => node.type === 'input' && node.props.id === 'skill-croupier-operator')[0].props.onChange({ target:{ value:'github' } });
+  button(h.render(), 'Lägg till').props.onClick();
+  tree = h.render();
+  const [first, other] = roleButtons(tree);
+  assert.equal(first.props['aria-pressed'], 'true'); assert.match(textOf(first), /inte sparat/);
+  other.props.onClick();
+  tree = h.render();
+  assert.equal(roleButtons(tree)[1].props['aria-pressed'], 'true');
+  roleButtons(tree)[0].props.onClick();
+  tree = h.render();
+  assert.equal(radio(tree, 'read').props.checked, true, 'the choice is still there');
+  assert.ok(button(tree, 'Ta bort github'), 'the skill is still there');
+  assert.equal(button(tree, 'Spara vad rollen får göra').props.disabled, false);
+  button(tree, 'Ångra').props.onClick();
+  tree = h.render();
+  assert.equal(radio(tree, 'none').props.checked, true);
+  assert.equal(dirty.at(-1), true, 'the skill list is still unsaved');
+  button(tree, 'Ångra').props.onClick(); h.render();
+  assert.equal(dirty.at(-1), false);
+});
+
+test('text written while a save is running stays as a draft; only the sent text is cleared', async () => {
+  let finish; const sent = [];
+  const h = mount({ state:state({ saveRole:change => { sent.push(change); return new Promise(resolve => { finish = resolve; }); } }) });
+  textarea(h.render(), 'role-croupier-operator-soul').props.onChange({ target:{ value:'Första.' } });
+  button(h.render(), 'Spara personlighet').props.onClick();
+  textarea(h.render(), 'role-croupier-operator-soul').props.onChange({ target:{ value:'Första. Och mer.' } });
+  finish({ ok:true }); await flush();
+  assert.equal(sent[0].content, 'Första.');
+  assert.equal(textarea(h.render(), 'role-croupier-operator-soul').props.value, 'Första. Och mer.', 'the newer text is kept');
+});
+
+test('an unreadable file is shown as unreadable and cannot be saved; a version 1 fallback says the roles could not be read', () => {
+  const files = role('x').files.map(item => item.name === 'MEMORY.md' ? { name:'MEMORY.md', missing:false, hash:null, size:0, tooLarge:false, content:null, unavailable:true } : item);
+  const markup = html({ data:data([role('croupier-operator', { files })]) });
+  assert.match(markup, /Texten kunde inte läsas just nu/);
+  assert.equal((markup.match(/<textarea/g) || []).length, 4, 'three editable texts and the instructions');
+  assert.match(html({ data:{ ...data(), version:1, rolesUnavailable:true, agents:[{ id:'croupier-operator', model:{ primary:'a/ett', fallbacks:[] } }] } }), /Rollerna kunde inte läsas just nu/);
+});

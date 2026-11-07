@@ -41,10 +41,10 @@ export const OPENCLAW_SKILL_AGENTS = Object.freeze(['croupier-director', 'croupi
 const READ_TOOLS = Object.freeze(['memory_get', 'memory_search', 'read']);
 const WRITE_TOOLS = Object.freeze(['apply_patch', 'edit', 'memory_get', 'memory_search', 'read', 'write']);
 export const OPENCLAW_TOOL_CHOICES = Object.freeze(['none', 'read', 'write']);
-/** The agents.entries.<id>.tools merge patch for a choice; null deletes a key (RFC 7396). */
+/** The whole agents.entries.<id>.tools object a choice stores; Director replaces the stored object with it. */
 export function openClawToolPolicy(choice) {
-  const common = { alsoAllow:null, fs:{ workspaceOnly:true }, elevated:{ enabled:false } };
-  if (choice === 'none') return { profile:'minimal', allow:null, deny:['*'], ...common };
+  const common = { fs:{ workspaceOnly:true }, elevated:{ enabled:false } };
+  if (choice === 'none') return { profile:'minimal', deny:['*'], ...common };
   if (choice === 'read') return { profile:'coding', allow:[...READ_TOOLS], deny:[], ...common };
   if (choice === 'write') return { profile:'coding', allow:[...WRITE_TOOLS], deny:[], ...common };
   return fail();
@@ -84,8 +84,17 @@ export function normalizeOpenClawSkills(value) {
 const fileHash = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 export const isOpenClawFileHash = fileHash;
 const unavailable = () => fail('openclaw_admin_unavailable', 503);
-/** One workspace file as Director projects it. Content is left out only when it is over budget. */
+// A file Director could not read this time (a Gateway error, or an answer too large for one frame). The
+// rest of the snapshot is still shown; only this file stays uneditable until a later read succeeds.
+const UNAVAILABLE_FILE = Object.freeze({ missing:false, hash:null, size:0, tooLarge:false, content:null, unavailable:true });
+export const openClawUnavailableFile = name => ({ name, ...UNAVAILABLE_FILE });
+/** One workspace file as Director projects it. Content is left out only when it is over budget or unreadable. */
 export function normalizeOpenClawRoleFile(value) {
+  if (object(value) && value.unavailable === true) {
+    if (!keys(value, ['name', ...Object.keys(UNAVAILABLE_FILE)]) || !OPENCLAW_ROLE_FILES.includes(value.name)
+      || Object.entries(UNAVAILABLE_FILE).some(([key, expected]) => value[key] !== expected)) unavailable();
+    return openClawUnavailableFile(value.name);
+  }
   if (!keys(value, ['name', 'missing', 'hash', 'size', 'tooLarge', 'content']) || !OPENCLAW_ROLE_FILES.includes(value.name) || typeof value.missing !== 'boolean'
     || typeof value.tooLarge !== 'boolean' || !Number.isSafeInteger(value.size) || value.size < 0) unavailable();
   if (value.missing ? value.hash !== null || value.size !== 0 || value.content !== '' || value.tooLarge

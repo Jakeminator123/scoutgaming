@@ -111,17 +111,34 @@ export function createOpenClawAdminApi({ config, authorize, settings = settingsN
       const current = settings();
       if (!['', DIRECTOR].includes(current.remoteUrl) || typeof current.gatewayKey !== 'string' || !current.gatewayKey.trim()
         || current.gatewayKey.trim() === (current.remoteToken || '').trim() || /[\r\n]/.test(current.gatewayKey)) fail(503, 'openclaw_admin_not_configured');
-      let response;
-      try { response = await fetchImpl(`${DIRECTOR}${ENDPOINT}`, { method:request.method, redirect:'error', cache:'no-store', signal:AbortSignal.timeout(35000),
-        headers:{ Authorization:`Bearer ${current.gatewayKey.trim()}`, ...(body ? { 'Content-Type':'application/json' } : { [STUDIO_OPENCLAW_ADMIN_VERSION_HEADER]:'2' }) },
-        ...(body ? { body:JSON.stringify(body) } : {}) }); }
-      catch { fail(503, request.method === 'PATCH' ? 'openclaw_admin_save_uncertain' : 'openclaw_admin_unavailable'); }
-      let value; try { value = await boundedJson(response, request.method === 'GET' ? SNAPSHOT_MAX_BYTES : undefined); } catch { fail(503, request.method === 'PATCH' ? 'openclaw_admin_save_uncertain' : 'openclaw_admin_unavailable'); }
-      if (!response.ok) {
-        if (request.method === 'POST' && [404,405].includes(response.status)) fail(503,'openclaw_dashboard_unavailable');
-        const status = [400,409,422,503].includes(response.status) ? response.status : 503;
-        fail(status, SAFE_ERRORS.has(value?.error) ? value.error : 'openclaw_admin_unavailable');
+      const director = async (headers = {}) => {
+        let response;
+        try { response = await fetchImpl(`${DIRECTOR}${ENDPOINT}`, { method:request.method, redirect:'error', cache:'no-store', signal:AbortSignal.timeout(35000),
+          headers:{ Authorization:`Bearer ${current.gatewayKey.trim()}`, ...(body ? { 'Content-Type':'application/json' } : headers) },
+          ...(body ? { body:JSON.stringify(body) } : {}) }); }
+        catch { fail(503, request.method === 'PATCH' ? 'openclaw_admin_save_uncertain' : 'openclaw_admin_unavailable'); }
+        let value; try { value = await boundedJson(response, request.method === 'GET' ? SNAPSHOT_MAX_BYTES : undefined); } catch { fail(503, request.method === 'PATCH' ? 'openclaw_admin_save_uncertain' : 'openclaw_admin_unavailable'); }
+        if (!response.ok) {
+          if (request.method === 'POST' && [404,405].includes(response.status)) fail(503,'openclaw_dashboard_unavailable');
+          const status = [400,409,422,503].includes(response.status) ? response.status : 503;
+          fail(status, SAFE_ERRORS.has(value?.error) ? value.error : 'openclaw_admin_unavailable');
+        }
+        return value;
+      };
+      if (request.method === 'GET') {
+        // Version 2 also reads the role files. If that read fails, version 1 (models only) is read once
+        // more, so the Models tab stays usable; rolesUnavailable tells the Roles tab why it is empty.
+        let snapshot, rolesUnavailable = false;
+        try { snapshot = projection(await director({ [STUDIO_OPENCLAW_ADMIN_VERSION_HEADER]:'2' }), 'GET'); }
+        catch (error) {
+          if (error?.statusCode !== 503) throw error;
+          snapshot = projection(await director(), 'GET'); rolesUnavailable = true;
+          if (snapshot.version !== 1) fail(503);
+        }
+        // Admin shows whether OPENAI_API_KEY is configured (true/false), never the value.
+        return json({ ...snapshot, ...(rolesUnavailable ? { rolesUnavailable:true } : {}), openaiKeyConfigured: Boolean(process.env.OPENAI_API_KEY) });
       }
+      const value = await director();
       if (request.method === 'POST') {
         if (principal(await authorize(request),config).user !== actor.user) fail(403,'studio_request_rejected');
         if (!validDashboardHandoff(value)) fail(503,'openclaw_dashboard_unavailable');
@@ -130,8 +147,7 @@ export function createOpenClawAdminApi({ config, authorize, settings = settingsN
         return json({ browserUrl:dashboardBrowserUrl(value), expiresAtMs:value.expiresAtMs,
           remainingLifetimeMs:value.expiresAtMs - Date.now() });
       }
-      // Admin shows whether OPENAI_API_KEY is configured (true/false), never the value.
-      return json(request.method === 'GET' ? { ...projection(value, request.method), openaiKeyConfigured: Boolean(process.env.OPENAI_API_KEY) } : projection(value, request.method, body));
+      return json(projection(value, request.method, body));
     } catch (error) {
       const status = [400,401,403,404,405,409,413,415,422,503].includes(error?.statusCode) ? error.statusCode : 503;
       const code = status === 401 ? 'studio_login_required' : status === 403 ? 'studio_request_rejected'

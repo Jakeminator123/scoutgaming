@@ -22,14 +22,43 @@ const source = () => ({ valid:true, hash:'hmac-sha256:v1:before', config:{
   gateway:{ auth:{ password:'PRIVATE_GATEWAY_SECRET' } },
   models:{ providers:{ 'lab-provider':{ apiKey:'PRIVATE_PROVIDER_SECRET', models:[{ id:'model-one' }] } } },
 } });
+// config.patch as v2026.9.5 applies it. applyMergePatch (src/config/merge-patch.ts): an object merges
+// key by key, null deletes, any other value (arrays of strings included) is assigned; replacePaths only
+// matters for id-keyed arrays, which tools and skills do not hold. rejectDestructiveArrayPatchWithoutIntent
+// (src/gateway/server-methods/config.ts) refuses a patch that drops array entries at a path not named in
+// replacePaths, including arrays under an object the patch deletes (collectBaseArrayPaths).
+const plain = value => value && typeof value === 'object' && !Array.isArray(value);
+function applyMergePatch(base, patch, path = '') {
+  if (!plain(patch)) return patch;
+  const result = plain(base) ? { ...base } : {};
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === null) delete result[key];
+    else result[key] = plain(value) ? applyMergePatch(plain(result[key]) ? result[key] : {}, value, path ? `${path}.${key}` : key) : value;
+  }
+  return result;
+}
+const basePaths = (value, path) => Array.isArray(value) ? [path] : plain(value) ? Object.entries(value).flatMap(([key, child]) => basePaths(child, `${path}.${key}`)) : [];
+const preserves = (base, merged) => { const left = [...merged]; return base.every(item => { const at = left.findIndex(value => JSON.stringify(value) === JSON.stringify(item)); if (at < 0) return false; left.splice(at, 1); return true; }); };
+function destructivePaths(base, patch, merged, path = '') {
+  if (!plain(patch) || !plain(base)) return [];
+  return Object.entries(patch).flatMap(([key, value]) => {
+    const at = path ? `${path}.${key}` : key, was = base[key], now = plain(merged) ? merged[key] : undefined;
+    if (Array.isArray(was) && (!Array.isArray(value) || Array.isArray(now) && !preserves(was, now))) return [at];
+    if (plain(was) && !plain(value)) return basePaths(was, at);
+    return plain(value) ? destructivePaths(was, value, now, at) : [];
+  });
+}
 // A synthetic Gateway: workspace files per role, config.get/config.patch on one revision.
-function gateway({ files = {}, patchAck, setAck, onSet } = {}) {
+function gateway({ files = {}, patchAck, setAck, onSet, tools, readFile } = {}) {
   const calls = [], store = new Map(Object.entries(files));
-  let config = source();
-  const rpc = async (_, work) => work({ version:'2026.9.5', async call(method, params) {
-    calls.push({ method, params });
+  let config = source(), connections = 0;
+  if (tools) config.config.agents.entries['croupier-operator'].tools = structuredClone(tools);
+  const rpc = async (_, work) => { const connection = { dead:false, id:++connections }; return work({ version:'2026.9.5', async call(method, params) {
+    calls.push({ method, params, connection:connection.id });
+    if (connection.dead) throw new Error('closed');
     if (method === 'config.get') return structuredClone(config);
     if (method === 'agents.files.get') {
+      await readFile?.(params, connection);
       const content = store.get(`${params.agentId}/${params.name}`);
       return { agentId:params.agentId, workspace:'/data/openclaw/workspaces/private', file:content === undefined
         ? { name:params.name, path:`/data/openclaw/workspaces/private/${params.name}`, missing:true }
@@ -43,26 +72,23 @@ function gateway({ files = {}, patchAck, setAck, onSet } = {}) {
     }
     if (method === 'config.patch') {
       if (patchAck) return patchAck(params);
-      const change = JSON.parse(params.raw).agents.entries;
-      for (const [id, value] of Object.entries(change)) {
-        const entry = config.config.agents.entries[id];
-        for (const [key, next] of Object.entries(value)) {
-          if (key === 'tools') { for (const [toolKey, toolValue] of Object.entries(next)) { if (toolValue === null) delete entry.tools[toolKey]; else entry.tools[toolKey] = toolValue; } }
-          else entry[key] = next;
-        }
-      }
-      config = { ...config, hash:'hmac-sha256:v1:after' };
+      if (params.baseHash !== config.hash) throw new Error('config changed since last load');
+      const change = JSON.parse(params.raw), merged = applyMergePatch(config.config, change);
+      const refused = destructivePaths(config.config, change, merged).filter(path => !params.replacePaths.includes(path));
+      if (refused.length) throw new Error(`config.patch would remove entries from array path(s): ${refused.join(', ')}`);
+      config = { ...config, config:merged, hash:'hmac-sha256:v1:after' };
       return { ok:true, hash:config.hash, restart:{ ok:true }, config:structuredClone(config.config), changedPaths:['x'] };
     }
     throw new Error(`unexpected ${method}`);
-  } });
-  return { admin:createStudioOpenClawAdmin({ rpc, now:() => 1 }), calls, store };
+  } }); };
+  return { admin:createStudioOpenClawAdmin({ rpc, now:() => 1 }), calls, store, config:() => config.config, connections:() => connections };
 }
 
 test('contract: the three tool choices round-trip; seeded deny-all is Inget; anything else is custom', () => {
   for (const choice of ['none', 'read', 'write']) {
-    const policy = openClawToolPolicy(choice), stored = Object.fromEntries(Object.entries(policy).filter(([, value]) => value !== null));
-    assert.equal(openClawToolChoice(stored), choice);
+    const policy = openClawToolPolicy(choice);
+    assert.equal(openClawToolChoice(policy), choice);
+    assert.ok(!JSON.stringify(policy).includes('null'), 'the stored object has no null values');
   }
   assert.equal(openClawToolChoice(seeded), 'none');
   assert.deepEqual(openClawToolPolicy('read').allow, ['memory_get', 'memory_search', 'read']);
@@ -136,17 +162,62 @@ test('a changed or newly created file is a conflict before any write; an unconfi
   assert.equal(absent.calls.some(call => call.method.startsWith('agents.files')), false, 'an unconfigured role is never touched');
 });
 
-test('the operator tool choice is one merge patch on the read revision with explicit array replacement', async () => {
+test('the operator tool choice replaces the whole tools object on the read revision', async () => {
   const g = gateway();
   const result = await g.admin.patch({ version:2, kind:'tools', baseHash:'hmac-sha256:v1:before', agentId:'croupier-operator', choice:'read' }, {});
   assert.deepEqual(result, { saved:true, version:2, kind:'tools', agentId:'croupier-operator', baseHash:'hmac-sha256:v1:after', choice:'read', restartScheduled:true, verifiedAt:'1970-01-01T00:00:00.001Z' });
   const patch = g.calls.find(call => call.method === 'config.patch').params;
   assert.equal(patch.baseHash, 'hmac-sha256:v1:before');
   assert.deepEqual(JSON.parse(patch.raw), { agents:{ entries:{ 'croupier-operator':{ tools:openClawToolPolicy('read') } } } });
-  assert.deepEqual(patch.replacePaths, ['agents.entries.croupier-operator.tools.allow', 'agents.entries.croupier-operator.tools.alsoAllow', 'agents.entries.croupier-operator.tools.deny']);
+  assert.deepEqual(patch.replacePaths, ['agents.entries.croupier-operator.tools.deny'], 'the stored deny list may lose its entry');
+  assert.deepEqual(g.config().agents.entries['croupier-operator'].tools, openClawToolPolicy('read'));
   const back = await g.admin.patch({ version:2, kind:'tools', baseHash:'hmac-sha256:v1:after', agentId:'croupier-operator', choice:'none' }, {});
   assert.equal(back.choice, 'none');
+  assert.deepEqual(g.config().agents.entries['croupier-operator'].tools, openClawToolPolicy('none'), 'allow is deleted, never stored as null');
   assert.equal((await g.admin.get({}, { version:2 })).agents.find(agent => agent.id === 'croupier-operator').tools.choice, 'none');
+});
+
+test('settings made in the dashboard are removed, so a saved choice leaves custom and is confirmed', async () => {
+  const dashboard = { profile:'coding', allow:['exec'], alsoAllow:['web_fetch'], sandbox:{ mode:'all', allowFrom:['main'] }, fs:{ workspaceOnly:false, roots:['/data'] }, elevated:{ enabled:true } };
+  const g = gateway({ tools:dashboard });
+  assert.equal((await g.admin.get({}, { version:2 })).agents.find(agent => agent.id === 'croupier-operator').tools.choice, 'custom');
+  const result = await g.admin.patch({ version:2, kind:'tools', baseHash:'hmac-sha256:v1:before', agentId:'croupier-operator', choice:'write' }, {});
+  assert.equal(result.saved, true); assert.equal(result.restartScheduled, true);
+  const patch = g.calls.find(call => call.method === 'config.patch').params;
+  const prefix = 'agents.entries.croupier-operator.tools';
+  assert.deepEqual(JSON.parse(patch.raw).agents.entries['croupier-operator'].tools, { alsoAllow:null, sandbox:null, ...openClawToolPolicy('write'),
+    fs:{ roots:null, workspaceOnly:true } });
+  assert.deepEqual([...patch.replacePaths].sort(), [`${prefix}.allow`, `${prefix}.alsoAllow`, `${prefix}.fs.roots`, `${prefix}.sandbox.allowFrom`]);
+  assert.deepEqual(g.config().agents.entries['croupier-operator'].tools, openClawToolPolicy('write'));
+  assert.equal((await g.admin.get({}, { version:2 })).agents.find(agent => agent.id === 'croupier-operator').tools.choice, 'write');
+  const none = gateway({ tools:dashboard });
+  assert.equal((await none.admin.patch({ version:2, kind:'tools', baseHash:'hmac-sha256:v1:before', agentId:'croupier-operator', choice:'none' }, {})).choice, 'none');
+  assert.deepEqual(none.config().agents.entries['croupier-operator'].tools, openClawToolPolicy('none'));
+});
+
+test('a file that cannot be read is unavailable on its own; models and the other files still load', async () => {
+  const files = { 'croupier-operator/SOUL.md':'Lugn.', 'croupier-chat/SOUL.md':'Glad.', 'croupier-speech/USER.md':'Jakob.' };
+  // A Gateway error answers one read; the connection stays open.
+  const refused = gateway({ files, readFile:params => { if (params.agentId === 'croupier-chat' && params.name === 'MEMORY.md') throw new Error('unsafe'); } });
+  const one = await refused.admin.get({}, { version:2 });
+  const memory = one.agents.find(agent => agent.id === 'croupier-chat').files.find(file => file.name === 'MEMORY.md');
+  assert.deepEqual(memory, { name:'MEMORY.md', missing:false, hash:null, size:0, tooLarge:false, content:null, unavailable:true });
+  assert.equal(one.agents.find(agent => agent.id === 'croupier-chat').files[0].content, 'Glad.');
+  assert.equal(one.agents[0].model.primary, model.primary);
+  for (const agent of one.agents) assert.ok(normalizeOpenClawRole(agent), 'Admin accepts an unavailable file');
+  // An answer over gateway-rpc's 1 MiB frame closes the connection and fails every read still waiting on it.
+  const huge = gateway({ files, readFile:async (params, connection) => {
+    if (params.agentId === 'croupier-operator' && params.name === 'MEMORY.md') { connection.dead = true; throw new Error('frame too large'); }
+    await new Promise(resolve => setImmediate(resolve)); if (connection.dead) throw new Error('closed');
+  } });
+  const two = await huge.admin.get({}, { version:2 });
+  const unavailable = two.agents.flatMap(agent => agent.files.filter(file => file.unavailable).map(file => `${agent.id}/${file.name}`));
+  assert.deepEqual(unavailable, ['croupier-operator/MEMORY.md'], 'only the file that cannot be read');
+  assert.equal(two.agents.find(agent => agent.id === 'croupier-speech').files.find(file => file.name === 'USER.md').content, 'Jakob.');
+  assert.ok(huge.connections() <= 4, 'retries are bounded');
+  // Only config.get failing fails the snapshot.
+  const broken = createStudioOpenClawAdmin({ rpc:(settings, work) => work({ version:'2026.9.5', async call() { throw new Error('down'); } }) });
+  await assert.rejects(broken.get({}, { version:2 }), /down/);
 });
 
 test('skills replace the role list; a stale revision or a mismatched answer never claims success', async () => {

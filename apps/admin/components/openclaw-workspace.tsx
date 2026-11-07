@@ -45,7 +45,8 @@ function sameModel(left: Model, right: Model) {
   return left.primary === right.primary && left.fallbacks.length === right.fallbacks.length
     && left.fallbacks.every((value, index) => value === right.fallbacks[index]);
 }
-function failure(status?: number, code?: unknown): Failure {
+// role: en version 2-skrivning (text, verktygsval eller färdigheter). Då gäller inga råd om modeller.
+function failure(status?: number, code?: unknown, role = false): Failure {
   let message = 'AI-agenterna kunde inte nås. Försök hämta inställningarna igen.';
   if (status === 401) message = 'Din session har löpt ut. Logga in i Admin igen.';
   else if (status === 403) message = 'Ditt Admin-konto saknar behörighet att ändra AI-agenterna.';
@@ -57,6 +58,7 @@ function failure(status?: number, code?: unknown): Failure {
   else if (code === 'openclaw_admin_version_mismatch') message = 'Agenttjänstens version stöder inte dessa modellinställningar.';
   else if (code === 'openclaw_admin_rejected') message = 'OpenClaw godtog inte ändringen, så inget sparades. Kontrollera namnen och försök igen.';
   else if (code === 'openclaw_admin_save_uncertain') message = 'Sparandet kunde inte bekräftas. Ditt utkast finns kvar. Hämta aktuella val innan du försöker igen.';
+  else if (role && (status === 400 || status === 422)) message = 'Ändringen kunde inte sparas. Ditt utkast finns kvar. Hämta aktuella val och försök igen.';
   else if (status === 422) message = 'Modellen är inte längre tillgänglig. Ditt utkast finns kvar. Hämta aktuella val.';
   else if (status === 400) message = 'Modellvalet kunde inte sparas. Hämta aktuella val och kontrollera modellen.';
   return Object.assign(new Error(message), { status });
@@ -73,7 +75,7 @@ async function request(method: 'GET' | 'PATCH' | 'POST', signal: AbortSignal, bo
     throw failure();
   }
   const value: unknown = await response.json().catch(() => null);
-  if (!response.ok) throw failure(response.status, record(value) ? value.error ?? value.code : null);
+  if (!response.ok) throw failure(response.status, record(value) ? value.error ?? value.code : null, record(body) && body.version === 2);
   return value;
 }
 

@@ -991,6 +991,9 @@ Konton (`/admin/accounts`) har två flikar. Gamla adresser
     produktroller och kan inte ändras här. **Färdigheter** är namn på OpenClaws
     tillägg; lägg till, ta bort och spara listan (inte för Dealerns tal).
     Visar sidan att Director behöver deployas om finns bara Modeller tills dess.
+    Står det att rollerna eller en text inte kunde läsas just nu fungerar
+    Modeller ändå; **Läs in igen** om en stund. Osparade texter, val och
+    färdigheter finns kvar när du byter roll.
   - **Modeller**: ett modellval per roll.
   - **Öppna OpenClaws egen dashboard** för agentchatt, sessioner och allt annat.
 - **Integration**: API-nycklar och testsession. **Ny partnernyckel** kräver
