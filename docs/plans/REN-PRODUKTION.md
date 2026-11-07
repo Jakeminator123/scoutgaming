@@ -31,7 +31,7 @@ eller kvitton; kommandon läser nycklar ur gitignorerad `.env.local` och skriver
 
 | Ord | Betyder |
 | --- | --- |
-| `main` | Koden, och i dag produktionen. www.scoutgaming.tech byggs automatiskt från `main` i Vercel-projektet `scoutgaming` med tre tjänster: `web` (startsida, spelarsidor, sidan `/game`), `studio` (Admin `/admin`, partnerportal `/partner`, lobby `/lobby`) och `speech` (tal och delat bord). |
+| `main` | Koden, och i dag produktionen. www.scoutgaming.tech byggs automatiskt från `main` i Vercel-projektet `scoutgaming` med fyra tjänster: `web` (startsida, spelarsidor, sidan `/game`), `admin` (Admin `/admin`, partnerportal `/partner`, lobby `/lobby`), `studio` (Studio, skapandeytan `/studio`) och `speech` (tal och delat bord). |
 | Spelmotorn | Ett program, `services/game`: blackjackens och roulettens regler, rundor, platser, saldo, dealervideons uppspelning, chatt, och spelklienten bakom `/game` (Vercel-ingressen hämtar den från Render). Körs som `croupier-v3` i produktion, som preview-kopia och lokalt. |
 | Lager och databas i dag | Sedan 2026-11-05 (steg 2.5): Blob `scoutgaming-main-media` (kopplat till `scoutgaming` bara för Production), Neon `croupier-production` → databas `scoutgaming_main` med rollerna `scoutgaming_main_migrator`, `_app` och `_readonly`. Miljöstämpeln `production` behålls. |
 | Underlag till fas 5 | Blob `croupier-media-private` (1,28 GB, frånkopplat) och databasen `croupier_game` med rollen `croupier_game`, orörda. |

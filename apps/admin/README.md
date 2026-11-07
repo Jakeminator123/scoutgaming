@@ -1,7 +1,6 @@
 # `apps/admin`: utvecklarreferens
 
-Användarsteg står i [användarguiden](docs/README.md). Admins **Hjälp**
-(`/admin/guide`) listar vad varje sida gör och länkar till guiden och till
+Användarsteg står i [användarguiden](docs/README.md) och orden i
 [TERMINOLOGI](../../docs/TERMINOLOGI.md). Läget står i
 [överlämningen](../../docs/NEXT-AGENT.md).
 

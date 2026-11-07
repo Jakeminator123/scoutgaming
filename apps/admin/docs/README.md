@@ -2,8 +2,7 @@
 
 Så här arbetar du i Scoutgaming Admin (`/admin`) i dag. Varje avsnitt nedan
 motsvarar ett menyval och dess flikar. Orden förklaras i
-[ordlistan](../../../docs/TERMINOLOGI.md); Admins **Hjälp** (`/admin/guide`) är den korta
-versionen i produkten. Guiden citerar knapparna som de står i koden.
+[ordlistan](../../../docs/TERMINOLOGI.md). Guiden citerar knapparna som de står i koden.
 
 ## Admin i dag
 
