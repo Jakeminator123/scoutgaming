@@ -7,7 +7,7 @@ import { isOperatorSlug } from '../../../packages/navigation/operator-slug.mjs';
 import { selectableLayerBases } from '../../../packages/presentation/contracts/background-playback-policy.mjs';
 
 const TABLE_COLOR = /^#[0-9a-f]{6}$/;
-const DEALER_NAMES = Object.freeze({ vera: 'Vera', amira: 'Amira', mei: 'Mei', paow: 'Paow', dragge: 'Dragge', nora: 'Nora' });
+const DEALER_NAMES = Object.freeze({ vera: 'Vera', amira: 'Amira', mei: 'Mei', dragge: 'Dragge', nora: 'Nora' });
 
 export function choicesStorageKey(operator, previewSessionId = null) {
   if(previewSessionId!==null){
@@ -96,10 +96,14 @@ export function resolvePlayerSelection({ choices, search = '', stored = {}, bran
   if (urlColor || storedColor) nextStored.tableColor = urlColor || storedColor;
   if (storedBackground) nextStored.background = storedBackground;
   if(tableAssets.includes(stored?.tableAsset))nextStored.tableAsset=stored.tableAsset;
+  const chosenColor = urlColor || storedColor || companyColor;
   return {
     dealer,
     navigateDealer,
     tableColor: urlColor || storedColor || companyColor || laneColor || null,
+    // The felt itself takes a chosen colour (compositor.js feltTone); the lane's default is the felt as printed.
+    feltColor: chosenColor && chosenColor !== laneColor ? chosenColor : null,
+    laneColor: laneColor || null,
     backgroundDisabled: baked,
     backgroundValue: baked?null:storedBackground || companyBackground,
     ...(composition?{tableValue}:{}),

@@ -7,7 +7,9 @@ import { spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { BAKGRUND_GRANS, GLID_GRANS, bakgrundAndel, bedomKlipp, klippNamn, kontrolleraKlipp, kontrolleraLeverans, vilaReling } from '../pipelines/snabblage/lib/klippkontroll.mjs';
+import { BAKGRUND_GRANS, GLID_GRANS, bakgrundAndel, bedomKlipp, klippNamn, kontrolleraKlipp, kontrolleraLeverans, korrigeraFiler, korrigeraKlipp, korrigeringText, vilaReferens, vilaReling } from '../pipelines/snabblage/lib/klippkontroll.mjs';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { klippkontrollNote } from '../pipelines/snabblage/lib/dealer.mjs';
 import { validateStudioJobRequest } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
 
@@ -145,4 +147,66 @@ test('klippens namn som omgor tar dem', () => {
   assert.equal(klippNamn('vila/arga-clownen_vila_ror-handerna_01.mp4'), 'arga-clownen_vila_ror-handerna_01');
   const note = klippkontrollNote({ underkanda: ['admin_export/klipp/a_idle.mp4', 'vila/a_vila_blinkar_01.mp4', 'vila/a_vila_ror-handerna_01.mp4'], rader: ['idle: x', 'beteende:blinkar: y', 'a_vila_ror-handerna_01: z'] });
   assert.match(note, /gör om beteende:blinkar med steget omgor; idle, a_vila_ror-handerna_01 kan inte göras om med omgor/);
+});
+
+// Korrigera före neka (Jakob 7 nov 2026): en lång aleph2-tagning ska ge godkända klipp. Glidningen och förskjutningen mot
+// VILA flyttas bort ruta för ruta upp till 24 px; en smutsig kant, glid över taket och fel skala nekas som förut.
+test('korrigera före neka: 9 px förskjutning och 20 px glidning blir godkända, 30 px och en smutsig kant nekas och lämnas orörda', { skip, timeout: 180_000 }, async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'snabb-korrigering-'));
+  const ref = await vilaReferens(ctx, bild(join(dir, 'kalle_vila.png'), { rail: 740 }));
+  assert.ok(Math.abs(ref.vila - 740) <= 1, `VILA ${ref.vila}`); assert.equal(ref.kroppar.length, 1);
+  const glid = (n, fran, till, o = {}) => Array.from({ length: n }, (_, i) => ({ rail: fran + Math.round(i * (till - fran) / (n - 1)), ...o }));
+  const sha = f => createHash('sha256').update(readFileSync(f)).digest('hex');
+
+  // 9 px: hela klippet ligger 9 px under VILA. Före: underkänt; efter: flyttat 9 px upp och godkänt, samma rutantal.
+  const nio = klipp(join(dir, 'kalle_pos2.mp4'), glid(9, 749, 749));
+  assert.match((await kontrolleraKlipp(ctx, nio, ref)).fel.join('; '), /ligger 9 px från VILA/);
+  const original = join(dir, 'original', 'kalle_pos2.mp4'), fore = sha(nio);
+  const a = await korrigeraKlipp(ctx, nio, { ...ref, original });
+  assert.equal(a.status, 'korrigerad', a.orsak);
+  assert.equal(a.px.max, ref.vila - 749); assert.equal(a.px.min, a.px.max);
+  assert.equal(a.kontroll.godkand, true); assert.equal(a.kontroll.rutor, 9);
+  assert.ok(a.kontroll.skala && a.kontroll.skala.avvikelse <= 0.025, JSON.stringify(a.kontroll.skala));
+  assert.ok(a.kontroll.reling.motVila <= 1, JSON.stringify(a.kontroll.reling));
+  assert.equal(sha(original), fore); assert.notEqual(sha(nio), fore); assert.equal(a.sha256, sha(nio));
+  assert.equal((await kontrolleraKlipp(ctx, nio, ref)).godkand, true);
+  assert.match(korrigeringText('admin_export/klipp/kalle_pos2.mp4', a), /^pos2: korrigerad -\d px lodrätt \(bordskanten 749 → VILA:s 7[34]\d\)$/);
+
+  // 20 px glidning inom klippet (som pos7-iv 800→785): varje ruta flyttas så långt den gled.
+  const glider = klipp(join(dir, 'kalle_pos7-iv.mp4'), glid(13, 740, 760));
+  const b = await korrigeraKlipp(ctx, glider, ref);
+  assert.equal(b.status, 'korrigerad', b.orsak);
+  assert.ok(b.px.min <= -19 && b.px.max >= -1, JSON.stringify(b.px));
+  assert.ok(b.kontroll.godkand && b.kontroll.reling.spann <= 2, JSON.stringify(b.kontroll.reling));
+
+  // 30 px: över taket. Nekad med orsaken, filen orörd.
+  const lang = klipp(join(dir, 'kalle_pos3-i.mp4'), glid(13, 740, 770)), langFore = sha(lang);
+  const c = await korrigeraKlipp(ctx, lang, ref);
+  assert.equal(c.status, 'nekad'); assert.match(c.orsak, /upp till 3\d px från VILA:s 7[34]\d \(högst 24 korrigeras\)/);
+  assert.equal(sha(lang), langFore);
+  assert.match(korrigeringText('admin_export/klipp/kalle_pos3-i.mp4', c), /^pos3-i: nekad, bordskanten ligger upp till/);
+
+  // En smutsig grön kant (draperier) och 9 px: nekas på kanten utan att flyttas.
+  const smutsig = klipp(join(dir, 'kalle_pos5.mp4'), glid(5, 749, 749, { draperi: true })), smutsigFore = sha(smutsig);
+  const d = await korrigeraKlipp(ctx, smutsig, ref);
+  assert.equal(d.status, 'nekad'); assert.match(d.orsak, /^bakgrunden är inte grön: 5\d/);
+  assert.equal(sha(smutsig), smutsigFore);
+
+  // Över filer: varje klipp en gång per innehåll; ett nytt försök återanvänder raderna (också det korrigerade klippet).
+  const filer = ['kalle_pos2.mp4', 'kalle_pos3-i.mp4'].map(f => ({ rel: `generated/assets/${f}`, fil: join(dir, f) }));
+  const e = await korrigeraFiler(ctx, filer, ref);
+  assert.deepEqual(e.korrigerade, []); assert.deepEqual(e.nekade, ['generated/assets/kalle_pos3-i.mp4']);
+  assert.equal(e.klipp['generated/assets/kalle_pos2.mp4'].status, 'oforandrad');
+  const f = await korrigeraFiler(ctx, filer, { ...ref, tidigare: e });
+  for (const { rel } of filer) assert.equal(f.klipp[rel], e.klipp[rel], rel);
+  assert.deepEqual(f.rader, ['pos3-i: nekad, ' + c.orsak]);
+});
+
+test('skalan: mer än 2,5 % från VILA nekas hårt, inom dödzonen godkänns, och en omätt skala prövas inte', () => {
+  const bas = { bakgrund: [0], reling: [{ ruta: 0, y: 740 }], vila: 740 };
+  assert.equal(bedomKlipp({ ...bas, skala: { skala: 1.02, avvikelse: 0.02 } }).godkand, true);
+  assert.equal(bedomKlipp({ ...bas, skala: { skala: 1.025, avvikelse: 0.025 } }).godkand, true);
+  const fel = bedomKlipp({ ...bas, skala: { skala: 0.968, avvikelse: 0.032 } });
+  assert.equal(fel.godkand, false); assert.match(fel.fel[0], /^skalan avviker 3\.2 % från VILA \(0\.968; högst 2\.5 %\)$/);
+  assert.equal(bedomKlipp({ ...bas, skala: null }).godkand, true);
 });

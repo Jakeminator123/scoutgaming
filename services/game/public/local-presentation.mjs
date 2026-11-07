@@ -20,6 +20,9 @@ const WARM_AHEAD = 2, FAST_LINK_MBPS = 5;
 // Spoken lines warmed after the dealer's first frame: at most this many bytes (a quarter of the verified buffer's
 // 96 MB budget), the lines of every hand first.
 const SPEECH_WARM_BYTES = 24 * 1024 * 1024;
+// A taken place warms its boxes' deal takes before the first plan (Kevin's app.js:621, video-buffer.js:29-35): at most
+// this many bytes (half of the verified buffer's 96 MB budget), the spoken lines after them within SPEECH_WARM_BYTES.
+const SEAT_WARM_BYTES = 48 * 1024 * 1024;
 const SPEECH_WARM_ORDER = ['placebets', 'goodluck', 'lose', 'win', 'push', 'insurance', 'double', 'dealerbust', 'blackjack', 'dealerblackjack'];
 // A shared room's window moved while a read or download ran (K04 F4/F4b). The verified
 // buffer reports a download's server code in serverCode. Not a failure of the dealer.
@@ -154,7 +157,7 @@ export async function createLocalPresentation({ player, host, dealerId, version,
     return rows;
   };
   function warmSpeech() {
-    if (speechWarm || preview || closed || packageChanged || !dealerSeen || document.hidden || action || speech || ahead || idleFirst
+    if (speechWarm || seatWarm || preview || closed || packageChanged || !dealerSeen || document.hidden || action || speech || ahead || idleFirst
       || typeof player.warmLocalClip !== 'function' || connection?.saveData || ['slow-2g', '2g'].includes(connection?.effectiveType)) return;
     const row = speechWarmRows().find(item => !speechTried.has(item.sha256));
     if (!row) return;
@@ -165,7 +168,46 @@ export async function createLocalPresentation({ player, host, dealerId, version,
   }
   // A presentation, a hidden tab or a closed table takes the link back at once. The verified buffer keeps an
   // abandoned download for its grace, so the plan that needs the same line joins it.
-  const pauseSpeechWarm = () => { const own = speechWarm; speechWarm = null; own?.controller.abort(); };
+  const pauseSpeechWarm = () => { const own = speechWarm; speechWarm = null; own?.controller.abort(); pauseSeatWarm(); };
+  // Preload at the place (Kevin's app.js:621): when the player takes boxes, this dealer's filmed deal takes for those
+  // boxes (filmedProfile.takes by target) are downloaded and verified into the buffer one file at a time, then the
+  // spoken lines, before the first plan asks for them. The buffer's budget and LRU apply; nothing is decoded or shown.
+  // A plan, a hidden tab or a closed table stops it (pauseSpeechWarm); the plan's own lookahead then takes over.
+  let seatWarm = null;
+  const seatTried = new Set();
+  const seatWarmRows = boxes => {
+    const targets = new Set(boxes.filter(box => Number.isInteger(box) && box >= 0 && box < 7).map(box => String(box + 1)));
+    const takes = (config.filmedProfile?.takes ?? []).filter(take => targets.has(String(take.target)));
+    const rows = [], seen = new Set();let bytes = 0;
+    for (const take of takes) {
+      const row = config.inventory?.videos?.find(item => item.sha256 === take.sha256 && item.available !== false && owned(item));
+      if (!row || seen.has(row.sha256)) continue;
+      bytes += Number.isSafeInteger(row.bytes) && row.bytes > 0 ? row.bytes : 0;
+      if (bytes > SEAT_WARM_BYTES) break;
+      seen.add(row.sha256); rows.push(row);
+    }
+    return [...rows, ...speechWarmRows().filter(row => !seen.has(row.sha256))];
+  };
+  function pauseSeatWarm() { const own = seatWarm; seatWarm = null; own?.controller.abort(); own?.done(false); }
+  function warmSeats(boxes) {
+    pauseSeatWarm();
+    if (preview || closed || packageChanged || document.hidden || action || ahead || typeof player.warmLocalClip !== 'function'
+      || connection?.saveData || ['slow-2g', '2g'].includes(connection?.effectiveType)) return Promise.resolve(false);
+    const rows = seatWarmRows(boxes).filter(row => !seatTried.has(row.sha256) && !speechTried.has(row.sha256));
+    if (!rows.length) return Promise.resolve(true);
+    let done;const finished = new Promise(resolve => { done = resolve; });
+    const own = { controller: new AbortController(), done: value => done(value) }; seatWarm = own;
+    const next = () => {
+      if (seatWarm !== own) return;
+      const row = rows.shift();
+      if (!row) { seatWarm = null; done(true); warmSpeech(); return; }
+      Promise.resolve().then(() => player.warmLocalClip({ media: { src: mediaUrl(row), sha256: row.sha256 } }, own.controller.signal))
+        .then(() => { seatTried.add(row.sha256); }, () => { if (!own.controller.signal.aborted) seatTried.add(row.sha256); })
+        .finally(next);
+    };
+    next();
+    return finished;
+  }
   const idleFirstFor = video => {
     if (dealerSeen || idleFirst || closed || typeof player.warmLocalClip !== 'function' || !/^[a-f0-9]{64}$/.test(video?.sha256 ?? '')) return;
     const first = { controller: new AbortController() }; idleFirst = first;
@@ -821,6 +863,9 @@ export async function createLocalPresentation({ player, host, dealerId, version,
   control.onchange = () => { pendingRule = null; ++behaviourRequest; settlementContinuation=null; idle?.clearOffers(); adviceController?.abort(); mode = preview&& !['off','rules','random'].includes(control.value)?'off':control.value; control.value=mode; state({}); receipt({ event: 'configuration', state: 'selected', mode, projectRevision: config.projectRevision || config.revision, configurationSource }); };
   const visibility = () => state({}); document.addEventListener('visibilitychange', visibility);
   return { present, state, observeChat, observeEvents, start: resumeIdle,
+    // The boxes the player just took (shared-room-presentation.mjs): their deal takes and the lines load now.
+    // Resolves true when every file is in the buffer, false when a plan, the tab or the link stopped it.
+    prepareSeats: boxes => Array.isArray(boxes) ? warmSeats(boxes) : Promise.resolve(false),
     // The shared-room server has already selected this exact frozen record. Keep
     // the existing idle/rotation queue and its pose, busy, expiry and rate gates.
     offerChatReaction(value) {

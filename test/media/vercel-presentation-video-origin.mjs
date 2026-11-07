@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { Writable } from 'node:stream';
 import { once } from 'node:events';
 import test from 'node:test';
@@ -12,40 +12,25 @@ import { captureFrozenPresentation } from '../../packages/presentation/server/fr
 import { addDealer, createSeedProject, defaultPresentationLane } from '../../packages/presentation/contracts/studio-model.mjs';
 import { getVideoResponse } from '../../services/game/storage/video-registry.mjs';
 import { createPresentationApi } from '../../services/game/presentation/presentation-api.mjs';
-import { MEDIA_FAMILY_DEFINITIONS, videoIdFromSha256 } from '../../packages/studio-registry/server/video-manifest.mjs';
+import { videoIdFromSha256 } from '../../packages/studio-registry/server/video-manifest.mjs';
 
 const renderOrigin = 'https://croupier-v3.onrender.com';
 const frontendOrigin = 'https://github-work-vercel-entry.vercel.app';
 const bytes = Buffer.from('synthetic-video-range-fixture');
-const targetPath = 'deal/deal_pos1/deal_pos1.mp4';
 const sha256 = data => createHash('sha256').update(data).digest('hex');
 const id = videoIdFromSha256(sha256(bytes));
 
+// One local upload with exact bytes; there is no presentation bank.
 async function fixture(t) {
   const root = await mkdtemp(join(tmpdir(), 'croupier-vercel-video-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const archiveDir = join(root, 'archive');
-  const items = [];
-  for (const definition of MEDIA_FAMILY_DEFINITIONS) {
-    for (const relativePath of definition.standardPaths) {
-      const data = relativePath === targetPath ? bytes : Buffer.from(`synthetic:${relativePath}`);
-      const hash = sha256(data);
-      items.push({ id: videoIdFromSha256(hash), familyId: definition.id, role: 'standard',
-        relativePath, extension: 'mp4', size: data.length, sha256: hash });
-      const file = join(archiveDir, ...relativePath.split('/'));
-      await mkdir(dirname(file), { recursive: true });
-      await writeFile(file, data);
-      await mkdir(join(archiveDir, ...definition.variantDirectory.split('/')), { recursive: true });
-    }
-  }
-  const families = MEDIA_FAMILY_DEFINITIONS.map(definition => ({
-    id: definition.id, dealerId: definition.dealerId, eventId: definition.eventId,
-    situation: definition.situation, playbackType: definition.playbackType,
-    standardIds: definition.standardPaths.map(path => items.find(item => item.relativePath === path).id), variantIds: [],
-  }));
-  const snapshotPath = join(root, 'snapshot.json');
-  await writeFile(snapshotPath, JSON.stringify({ schemaVersion: 2, source: 'emil/dealklipp-v1', families, items }));
-  return { archiveDir, snapshotPath, uploadDir: join(root, 'uploads') };
+  const uploadDir = join(root, 'uploads');
+  await mkdir(uploadDir);
+  const file = join(uploadDir, `${id}.mp4`);
+  await writeFile(file, bytes);
+  await writeFile(join(uploadDir, 'index.json'), JSON.stringify({ schemaVersion: 1, videos: [{ id, sha256: sha256(bytes), size: bytes.length, extension: 'mp4',
+    classification: { label: 'Lokal grundloop', dealerId: 'vera', eventId: 'idle.ready', kind: 'idle', role: 'standard', situation: '', notes: '' } }] }));
+  return { uploadDir, file };
 }
 
 class CaptureResponse extends Writable {
@@ -93,10 +78,10 @@ test('warm legacy avatar cache still verifies source bytes, origin and login bef
   assert.equal(repeat.header('content-length'),undefined);
   assert.equal((await videoRequest(api,{origin:renderOrigin,ifNoneMatch,playerId:null})).status,401);
   assert.equal((await videoRequest(api,{origin:'https://other.invalid',ifNoneMatch})).status,403);
-  await writeFile(join(registryOptions.archiveDir,targetPath),Buffer.alloc(bytes.length,120));
+  await writeFile(registryOptions.file,Buffer.alloc(bytes.length,120));
   const changed=await videoRequest(api,{origin:renderOrigin,ifNoneMatch});
   assert.equal(changed.status,409);assert.equal(changed.header('cache-control'),'private, no-store');
-  await rm(join(registryOptions.archiveDir,targetPath));
+  await rm(registryOptions.file);
   assert.equal((await videoRequest(api,{origin:renderOrigin,ifNoneMatch})).status,404);
 });
 
@@ -251,6 +236,6 @@ test('QA HTTP media keeps auth, exact Host/Origin, publication and verified-byte
   for (const path of f.paths.slice(1)) assert.equal((await f.request(path)).status, 409);
   assert.equal(f.seen.length, registeredReads, 'stale publication must not read media bytes');
   f.saved.package.revision = 7;
-  await writeFile(join(f.registryOptions.archiveDir, targetPath), Buffer.alloc(bytes.length, 120));
+  await writeFile(f.registryOptions.file, Buffer.alloc(bytes.length, 120));
   for (const path of f.paths) assert.equal((await f.request(path)).status, 409);
 });

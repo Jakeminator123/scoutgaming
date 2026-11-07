@@ -797,10 +797,14 @@ test('N1 publication recomputes the selected native dealer bank and exact presen
   const provider = t.mock.method(globalThis, 'fetch', () => assert.fail('publication must use scoped registry data, never provider I/O'));
   const h = await roomPublicationFixture(), original = structuredClone(h.config());
   const branding = h.reframe(presentation => { presentation.lanes[0].layers.dealer.default = 'paow'; });
-  const saved = await h.store.publishPackage(h.request({ branding })), next = h.config();
+  // The selected dealer 'paow' carries a frozen studio copy of the standard bank: film v2 only, so live readiness is required.
+  const before = structuredClone(h.sql.tables);
+  await assert.rejects(h.store.publishPackage(h.request({ branding })), refusal('studio_presentation_runtime_update_required'));
+  assert.deepEqual(h.sql.tables, before);
+  const saved = await withNativeFilmedPlanningReadiness(true, () => h.store.publishPackage(h.request({ branding }))), next = h.config();
   assert.equal(next.material.dealerId, 'paow'); assert.equal(original.material.dealerId, 'dragan');
-  assert.notEqual(next.material.revision, original.material.revision);
-  assert.deepEqual(next.material, resolveNativeRoomGameMaterial({ package: saved, room: h.room, language: original.language }));
+  assert.notEqual(next.material.revision, original.material.revision); assert.match(next.material.revision, /^native-film-v2-/);
+  assert.deepEqual(next.material, resolveNativeRoomGameMaterial({ package: saved, room: h.room, language: original.language }, { version: 2 }));
   assert.equal(next.presentationHash, h.hash(readPackagePresentation(saved)));
   assert.notEqual(next.presentationHash, original.presentationHash);
   for (const key of ['language', 'limitPreset', 'betMs', 'actionMs', 'limits', 'chips', 'refill']) assert.deepEqual(next[key], original[key]);

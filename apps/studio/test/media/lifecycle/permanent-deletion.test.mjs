@@ -12,7 +12,6 @@ import {createStudioAdminApi} from '../../../lib/studio-admin-api.mjs';
 import {readOperatorLifecycle,withOperatorLifecycle} from '../../../../../packages/operators/server/operator-lifecycle.mjs';
 import {STANDARD_OPERATOR_ROLES} from '../../../lib/operator-admin-api.mjs';
 import {addDealer} from '../../../../../packages/presentation/contracts/studio-model.mjs';
-import {createRetainedStudioMedia,RETAINED_BANK_VARIANTS} from '../../../../../packages/studio-registry/server/document-contract.mjs';
 import {createStudioRepository} from '../../../../../packages/studio-registry/server/document-repository.mjs';
 import {changeDealerLifecycle,checkDealerArchive} from '../../../lib/dealers/dealer-lifecycle.mjs';
 import {createStudioMediaDeletion} from '../../../lib/studio-media-deletion.mjs';
@@ -49,10 +48,17 @@ async function fixture(t,role='admin'){
  return {...f,send,lifecycle,pack,archiveOperator,archiveRoom,remove,count,administrationRevision};
 }
 
-test('six retained originals archive, restore and resume permanent purge through real SQL while other dealers and packages stay intact',async t=>{
- const f=await fixture(t),saved=await f.raw.readDocument('project'),originals=RETAINED_BANK_VARIANTS.map(row=>createRetainedStudioMedia(row.id));
+// Six ordinary uploads for one dealer: three deals and three idle clips.
+const dealerUploads=dealerId=>[['deal.player.left','box0','action'],['deal.player.left','box1','action'],['deal.player.centre','box3','action'],
+ ['idle.ready','','idle'],['idle.ready','','idle'],['idle.ready','','idle']].map(([eventId,situation,kind],index)=>{
+ const id=`00000000-0000-4000-8000-0000000002${String(index).padStart(2,'0')}`,sha256='bcdef9'[index].repeat(64);
+ return {id,sha256,size:32,contentType:'video/mp4',pathname:`croupier/media/dealers/${dealerId}/review/uploads/${id}/${sha256}.mp4`,
+  classification:{dealerId,eventId,kind,role:'alternative',situation,label:`Klipp ${index+1}`,notes:''}};
+});
+test('six uploads archive, restore and resume permanent purge through real SQL while other dealers and packages stay intact',async t=>{
+ const f=await fixture(t),saved=await f.raw.readDocument('project'),originals=dealerUploads('astrid');
  let project=(await f.raw.saveDocument('project',{value:addDealer(saved.value,'astrid','Astrid'),expectedRevision:saved.revision,actor:'fixture'})).value;
- for(const row of originals)await f.raw.registerMedia(row,{actor:'explicit-import'});
+ for(const row of originals)await f.raw.registerMedia(row,{actor:'operator'});
  const otherRows=(await f.raw.listMedia()).filter(row=>row.classification.dealerId!=='astrid');
  const packages=await f.raw.listLifecyclePackages();
  async function change(archived){
@@ -65,7 +71,7 @@ test('six retained originals archive, restore and resume permanent purge through
  for(const original of originals){const {revision,updatedAt,...row}=await f.raw.getMedia(original.id);assert.deepEqual(row,{...original,classification:{...original.classification,archived:false}});}
  await change(true);
  let clock=Date.parse(project.dealerTrash[0].archivedAt)+16*60*1000;const paths=[];
- const late=createStudioRepository({pool:f.pool,scope:{...f.scope,workspaceId:'late-retained-import'}});
+ const late=createStudioRepository({pool:f.pool,scope:{...f.scope,workspaceId:'late-import'}});
  const deletion=createStudioMediaDeletion({repository:f.repository,mutationTransaction:f.config.presentationTransaction,now:()=>clock,readIndex:()=>new Map(),
   env:{BLOB_READ_WRITE_TOKEN:'fixture-private-blob'},options:{blobClient:{del:async pathname=>{
    paths.push(pathname);

@@ -2,9 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { applyClipLabel, assignClipLabel, clipLabel } from '../../lib/clip-label.mjs';
 import { createSeedProject, validateProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
-import { syntheticPresentationManifest } from '../../../../test/fixtures/presentation-bank.mjs';
-
-const manifest = syntheticPresentationManifest();
 
 test('filmed variants keep their distinct original identities under the same situation',()=>{
   const names=['pos1','pos1-i','pos1-u','pos1-iu','pos1-v','pos1-iv'];
@@ -14,26 +11,22 @@ test('filmed variants keep their distinct original identities under the same sit
   assert.equal(clipLabel({id:'take',label:'pos1-iv',familyId:'paow/deal.player.left/box0'},{take:'Eget namn'}),'Eget namn');
 });
 
-function manifestClip(familyId, role) {
-  const item = manifest.items.find(row => row.familyId === familyId && row.role === role);
-  assert.ok(item, `${familyId} ${role}`);
-  return { id: item.id, familyId: item.familyId, role: item.role, relativePath: item.relativePath };
-}
+const familyClip = (familyId, role) => ({ id: `11111111-1111-4111-8111-${String(familyId.length).padStart(12, '0')}`, familyId, role, relativePath: `${role}/fil.mp4` });
 
-test('eight manifest families get stable Swedish names and keep the clip id', () => {
+test('exact families get stable Swedish names and keep the clip id', () => {
   const cases = [
-    ['astrid/deal.player.left/box0', 'variant', 'Ge kort · Spelarplats 1 · variant'],
-    ['astrid/reveal.dealer/dealer-hole', 'standard', 'Vänd dolt kort · Dealer'],
-    ['astrid/deal.dealer/dealer-up', 'standard', 'Ge öppet kort · Dealer'],
-    ['astrid/deal.dealer/dealer-hole', 'standard', 'Ge dolt kort · Dealer'],
-    ['astrid/deal.player.right/box6', 'standard', 'Ge kort · Spelarplats 7'],
-    ['astrid/deal.player.centre/box2', 'variant', 'Ge kort · Spelarplats 3 · variant'],
-    ['astrid/speak.goodluck/goodluck', 'standard', 'Lycka till'],
-    ['astrid/speak.other/placebets', 'standard', 'Lägg insatser'],
-    ['astrid/idle.ready/ready', 'variant', 'Variation'],
+    ['nora/deal.player.left/box0', 'variant', 'Ge kort · Spelarplats 1 · variant'],
+    ['nora/reveal.dealer/dealer-hole', 'standard', 'Vänd dolt kort · Dealer'],
+    ['nora/deal.dealer/dealer-up', 'standard', 'Ge öppet kort · Dealer'],
+    ['nora/deal.dealer/dealer-hole', 'standard', 'Ge dolt kort · Dealer'],
+    ['nora/deal.player.right/box6', 'standard', 'Ge kort · Spelarplats 7'],
+    ['nora/deal.player.centre/box2', 'variant', 'Ge kort · Spelarplats 3 · variant'],
+    ['nora/speak.goodluck/goodluck', 'standard', 'Lycka till'],
+    ['nora/speak.other/placebets', 'standard', 'Lägg insatser'],
+    ['nora/idle.ready/ready', 'variant', 'Variation'],
   ];
   for (const [familyId, role, expected] of cases) {
-    const clip = manifestClip(familyId, role);
+    const clip = familyClip(familyId, role);
     assert.equal(clipLabel(clip), expected);
     assert.equal(clipLabel(clip), clipLabel({ ...clip }));
     assert.notEqual(expected, clip.id);
@@ -44,8 +37,7 @@ test('eight manifest families get stable Swedish names and keep the clip id', ()
 test('unknown tokens stay visible, path is only a fallback, and the label is never empty', () => {
   assert.equal(clipLabel({ familyId: 'astrid/wave.hand/hello', role: 'standard' }), 'wave · hand · hello');
   assert.equal(clipLabel({ familyId: 'astrid/deal.player.left/box9', role: 'standard' }), 'Ge kort · spelare vänster · box9');
-  assert.equal(clipLabel({ relativePath: 'deal/deal_flip/deal_flip.mp4' }), 'Vänd dolt kort · Dealer');
-  assert.equal(clipLabel({ relativePath: 'deal/deal_pos1/variant/box_1_variant.mp4' }), 'Ge kort · Spelarplats 1 · variant');
+  assert.equal(clipLabel({ relativePath: 'deal/deal_flip/deal_flip.mp4' }), 'deal_flip.mp4');
   assert.equal(clipLabel({ relativePath: 'okand/mapp/fil.mp4', role: 'variant' }), 'fil.mp4 · variant');
   assert.equal(clipLabel({ id: 'bare-id' }), 'bare-id');
   assert.equal(clipLabel(null), 'Klipp');

@@ -21,6 +21,8 @@ type Props = {
   base?: React.ReactNode;
   /** Scenens vy och läge: panoreringen följer vyns räckvidd och dras bara live. */
   layout?: Layout; mode?: 'live' | 'fixed';
+  /** Blicken när den ändras, så att scenen kan flytta bordsplanet med djupet (scenePanShift), som spelet. */
+  onLook?: (look: Look) => void;
 };
 const CENTRE: Look = { lookX: 0, lookY: 0 };
 const degrees = (r: number) => r * 180 / Math.PI;
@@ -28,7 +30,8 @@ const has = (e: SceneEvent | null, kind: string) => e?.kind === kind;
 const pulse = (e: SceneEvent | null, kind: string) => (e && e.kind === kind ? envelope(e.progress) : 0);
 
 /** Dra i bilden (eller vänster-/högerpil när bakgrunden har fokus) för att panorera; Home centrerar. */
-function usePan(background: BackgroundDoc, layout: Layout, live: boolean) {
+function usePan(background: BackgroundDoc, layout: Layout, live: boolean, onLook?: (look: Look) => void) {
+  const report = useRef(onLook); report.current = onLook;
   const pan = activePan(background), panKey = JSON.stringify(pan), host = useRef<SVGGElement>(null);
   const [look, setLook] = useState<Look>(CENTRE);
   const { width, height } = background.frame;
@@ -42,19 +45,19 @@ function usePan(background: BackgroundDoc, layout: Layout, live: boolean) {
         return { x: travel.x * scale, y: travel.y * scale };
       },
       reducedMotion: () => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
-      onChange: setLook,
+      onChange: (next: Look) => { setLook(next); report.current?.(next); },
     });
     control.keyboard(node);
-    return () => { control.close(); setLook(CENTRE); };
+    return () => { control.close(); setLook(CENTRE); report.current?.(CENTRE); };
     // The pan's content and the frame decide the controller, not object identity.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [panKey, live, layout, width, height]);
   return { host, active: Boolean(pan && live), transform: panTransform(background.frame, layout, pan, live ? look : CENTRE)?.transform };
 }
 
-export function PhotoBackground({ background, src, event, interactive, timeMs, clockDegrees, onInteract, showGuides = false, base, layout = 'desktop', mode = 'live' }: Props) {
+export function PhotoBackground({ background, src, event, interactive, timeMs, clockDegrees, onInteract, showGuides = false, base, layout = 'desktop', mode = 'live', onLook }: Props) {
   const id = useId().replaceAll(':', '');
-  const view = usePan(background, layout, mode === 'live');
+  const view = usePan(background, layout, mode === 'live', onLook);
   const { width: W, height: H } = background.frame;
   // Palmas konstanter är satta i 1672 × 941; skalas till ramen.
   const kx = W / 1672, ky = H / 941;

@@ -16,7 +16,8 @@ import {assertLifecyclePackages} from '../../lib/dealers/dealer-lifecycle.mjs';
 import {wrapNativePresentationRepository,PRESENTATION_RUNTIME_UPDATE_REQUIRED} from '../../lib/presentation-runtime-readiness.mjs';
 import {createNativePresentationMutationTransaction} from '../../lib/studio-native-runtime.mjs';
 import {presentationCapabilitiesForVersion} from '../../../../packages/presentation/capability-contract.mjs';
-import {defaultCompositionSettings,defaultBlackjackTableGeometry} from '../../../../packages/presentation/contracts/composition-settings.mjs';
+import {defaultCompositionSettings} from '../../../../packages/presentation/contracts/composition-settings.mjs';
+import {savedBlackjackTableGeometry} from '../../../../test/fixtures/saved-table-geometry.mjs';
 import {layerAssetPath} from '../../../../packages/presentation/contracts/layer-asset-contract.mjs';
 const scope={environment:'lifecycle-fixture',workspaceId:'isolated'};
 const origin='https://lifecycle.example.invalid',clone=value=>structuredClone(value);
@@ -25,7 +26,7 @@ function withFrozenAnchors(value){
  const presentation=clone(value),id='30000000-0000-4000-8000-000000000001',sha256='d'.repeat(64),contentType='image/png';
  presentation.assets.push({schemaVersion:1,id,sha256,contentType,size:4096,width:720,height:1280,role:'table',label:'Table',pathname:layerAssetPath({id,sha256,contentType,role:'table'})});
  Object.assign(presentation.lanes[0].layers.table,{enabled:true,allowed:[id],default:id});
- const board=defaultBlackjackTableGeometry(id);
+ const board=savedBlackjackTableGeometry(id);
  for(const layout of ['mobile','desktop'])board[layout].anchors={cards:{target:'scene',rect:{x:.1,y:.2,width:.4,height:.5}},bets:{target:'dealer',rect:{x:0,y:0,width:1,height:1}}};
  presentation.lanes[0].composition={...defaultCompositionSettings(),blackjackTables:[board]};return presentation;
 }

@@ -7,7 +7,7 @@ import { materialFilter, materialFilterHref, materialName, materialRows, materia
 import { checkSceneRemoval, removalConsequences, removeScene } from '../../components/admin/scene-archive.mjs';
 import { laneCover, sceneDealers, sceneRows, standardFourGaps } from '../../components/admin/scene-list.mjs';
 import { createDealerForgeStore } from '../../lib/dealers/dealer-forge-store.mjs';
-import { applyTableStandard } from '../../../../packages/presentation/contracts/table-standard.mjs';
+import { applyTableStandard, tableContourFor } from '../../../../packages/presentation/contracts/table-standard.mjs';
 import { J3_PLACEMENT, NORDIC_J3_MANIFEST, STANDARD_J3_MANIFEST, T2_PLACEMENT, T2_V2_MANIFEST, tableAssetFor } from '../fixtures/table-standard-manifests.mjs';
 
 const lane = (id, label, extra = {}) => ({ id, label, composition: null, layers: { background: { mode: 'image', default: null, allowed: [] }, table: { default: null, allowed: [] }, dealer: { default: null, allowed: ['orbit'] } }, ...extra });
@@ -65,7 +65,8 @@ test('Standard 4 kräver djupt brett bord, bakgrund i 1920 × 1080 och bordets u
   const project = { dealers: [], layerAssets: [wide, small, tableAssetFor(STANDARD_J3_MANIFEST, OLIVE), tableAssetFor(NORDIC_J3_MANIFEST, NORDIC), tableAssetFor(T2_V2_MANIFEST, T2)] };
   const manifests = [STANDARD_J3_MANIFEST, NORDIC_J3_MANIFEST, T2_V2_MANIFEST];
   const scene = (tableId, { backgroundId = 'wide', placement = J3_PLACEMENT, shift = 0 } = {}) => {
-    const composition = applyTableStandard(null, { tableId, placement });
+    // The standard writes the deep table's contour on its row (Bordsstandarden); a scene without it is not the standard.
+    const composition = applyTableStandard(null, { tableId, placement, contour: tableContourFor(project.layerAssets.find(row => row.id === tableId)) });
     composition.desktop.table.y += shift;
     return lane('s', 'S', { composition, layers: { ...lane().layers, background: { mode: 'image', default: backgroundId, allowed: [backgroundId] }, table: { default: tableId, allowed: [tableId] } } });
   };
@@ -73,6 +74,10 @@ test('Standard 4 kräver djupt brett bord, bakgrund i 1920 × 1080 och bordets u
   assert.deepEqual(standardFourGaps(scene(NORDIC), project, manifests), [], 'det nordiska bordet har samma mått och placering');
   assert.deepEqual(standardFourGaps(scene(OLIVE, { backgroundId: 'small' }), project, manifests), ['bakgrund']);
   assert.deepEqual(standardFourGaps(scene(OLIVE, { shift: .01 }), project, manifests), ['bordets plats']);
+  const withoutContour = scene(OLIVE);delete withoutContour.composition.blackjackTables[0].contour;
+  assert.deepEqual(standardFourGaps(withoutContour, project, manifests), ['bordets plats'], 'a scene placed before the contour is reset to the standard');
+  const threeSeats = scene(OLIVE);threeSeats.composition.blackjackTables[0].mobile.seats = threeSeats.composition.blackjackTables[0].mobile.seats.slice(2, 5);
+  assert.deepEqual(standardFourGaps(threeSeats, project, manifests), [], 'three saved phone seats are the same seven');
   assert.deepEqual(standardFourGaps(scene(T2, { placement: T2_PLACEMENT }), project, manifests), ['bord'], '3D-bordet är ett alternativ men inte djupt brett');
   assert.deepEqual(standardFourGaps(scene(OLIVE), project, []), ['bordets plats'], 'utan manifest går placeringen inte att jämföra');
   const { used } = sceneRows({ states: [], rooms: [{ name: 'A', state: 'open', compositionId: 's' }], project: { ...project, lanes: [scene(T2, { backgroundId: 'small' })] } });

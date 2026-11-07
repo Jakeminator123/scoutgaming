@@ -1175,7 +1175,7 @@ test('a new room keeps the company\'s approved background and choice instead of 
 test('a package carrying a dealer\'s own filmed profile is not published to a v32 or v33 runtime; v34 accepts it',async()=>{
   for(const version of [32,33,34]){
     const f=await fixture({runtimeCapabilities:async()=>presentationCapabilitiesForVersion(version)}),saved=await f.repository.readDocument('project');
-    saved.value.dealers.find(row=>row.id==='astrid').filmedProfile=studioCopyProfile('astrid','paow');
+    saved.value.dealers.find(row=>row.id==='astrid').filmedProfile=studioCopyProfile('astrid','standard');
     await f.repository.saveDocument('project',{value:saved.value,expectedRevision:saved.revision,actor:session.user});
     const ready=await f.prepare();
     if(version<34){

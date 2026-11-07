@@ -3,8 +3,6 @@
 import { layoutGameOverlay, BLACKJACK_COMPACT_QUERY } from '../../../packages/presentation/runtime/game-overlay-layout.mjs';
 import { placeActions, placeDealControl } from './action-placement.mjs';
 
-const COMPACT_BOXES = [2, 3, 4];
-
 export function createGameInterface({ document, viewport = globalThis, layerComposition,
   studioPreview, seatEls, state, seatOfLive, activeBoxHighlight }) {
   const $ = selector => document.querySelector(selector);
@@ -14,15 +12,9 @@ export function createGameInterface({ document, viewport = globalThis, layerComp
   let removeGeometryListener, onCompactChange;
   const tableImage = $('#tableimg');
 
+  // Every format shows all seven boxes (Bordsstandarden, table-standard.mjs); a phone only makes them smaller.
   function playedBoxes() {
-    if (!compactQuery.matches) return seatEls.map((_, index) => index);
-    // A desktop hand may resume on a phone. Keep its server-owned outer box visible.
-    const round = state.round, active = round?.live()?.[round.active]?.box;
-    if (Number.isInteger(active)) {
-      const start = Math.max(0, Math.min(seatEls.length - 3, active - 1));
-      return [start, start + 1, start + 2];
-    }
-    return COMPACT_BOXES;
+    return seatEls.map((_, index) => index);
   }
 
   function layoutSeats() {

@@ -1,7 +1,17 @@
 import {handValue} from './blackjack.mjs';
 // Presentation only: consume server-issued returns, never calculate payouts.
 // Adapted from Kevin's positive-profit feedback at f15b2af.
-export function sideBetWin(hand) {
+// A side bet's result waits for the cards it was read from (Kevin's win-feedback.js visibleSideResults): the box's
+// first two cards and, for 21+3, the dealer's up card. shown(draw) tells whether a shoe draw is on the felt; without it
+// the caller has already waited. The server's sideResults name their draws; a native hand without them uses its cards.
+export function sideCardsShown(hand, shown, upDraw) {
+  if (typeof shown !== 'function') return true;
+  const named = Object.values(hand.sideResults ?? {}).flatMap(row => row?.draws ?? []);
+  const draws = named.length ? named : [...(hand.cards ?? []).slice(0, 2).map(card => card?.shoeDraw), ...(hand.tp > 0 ? [upDraw] : [])];
+  return draws.length > 0 && draws.every(draw => Number.isFinite(draw) && shown(draw));
+}
+export function sideBetWin(hand, { shown, upDraw } = {}) {
+  if (!sideCardsShown(hand, shown, upDraw)) return null;
   const staked = hand.pp + hand.tp;
   const profit = hand.sideReturn - staked;
   return staked > 0 && profit > 0 ? { profit } : null;

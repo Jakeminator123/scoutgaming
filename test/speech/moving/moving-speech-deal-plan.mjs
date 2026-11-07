@@ -32,7 +32,7 @@ test('committed box3 uses complete existing pose chain, exact source frames and 
   assert.ok(result.steps.every(s=>!Object.hasOwn(s.event,'card')));
 });
 test('Landningar: a new dealer plans its moving deal on the frozen context\'s copied landings, never the code register',()=>{
-  const compact=studioCopyProfile('jakob-2','paow'),own=expandStudioFilmedProfile(compact,{dealerId:'jakob-2'});
+  const compact=studioCopyProfile('jakob-2','standard'),own=expandStudioFilmedProfile(compact,{dealerId:'jakob-2'});
   const input=fixture({takes:own.takes,dealerId:'jakob-2',frozen:{dealer:{id:'jakob-2',label:'Jakob 2'},filmedProfile:own}});
   const result=prepareMovingDealPlan(input);
   assert.ok(result.steps.length>=4);

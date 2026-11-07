@@ -414,11 +414,6 @@
       "description": "A silent gesture placeholder in an exact blackjack speech slot: the dealer gestures (for example hushes) instead of speaking. The clip has no recordedSpeech, no sound track and no line review; publication budgets its measured length. One record per slot (classification binds eventId/situation); the same bytes may be registered once per slot. Requires presentation capability v45.",
       "const": true
     },
-    "familyId": {
-      "type": "string",
-      "pattern": "^astrid/[a-z.]+/[a-z0-9_-]+$",
-      "description": "Optional explicit shared-family intake; only alternative uploads may use this field."
-    },
     "label": {
       "type": "string",
       "minLength": 1,

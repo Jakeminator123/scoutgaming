@@ -25,7 +25,7 @@ const classified=({body})=>reply(200,{videos:[{id:body.id,sha256:body.sha256,rev
 const happy=call=>call.url==='/api/studio-clip-fit'?engine(call):call.url==='/studio/api/videos/classify'?classified(call):reply(404,{});
 
 test('only the dealer\'s own measurable MP4 clips count; missing and stale fits are listed, the base loop reads as the frame',()=>{
-  const inventory={videos:[clip('a'),clip('b',{},{sourceFit:baseFit}),clip('c',{retainedBank:true}),clip('d',{contentType:'video/webm'}),clip('e',{},{archived:true}),
+  const inventory={videos:[clip('a'),clip('b',{},{sourceFit:baseFit}),clip('d',{contentType:'video/webm'}),clip('e',{},{archived:true}),
     clip('f',{revision:undefined}),clip('g',{},{dealerId:'dragan'}),clip('h',{deletion:{state:'pending'}}),clip('i',{},{eventId:'transition.scene',situation:'enter'}),
     clip('j',{mediaTiming:{schemaVersion:1,video:{fps:24,frameCount:60}}},{sourceFit:{...baseFit,cuts:[70],fits:[[1,0,0],[1,0,0]]}})]};
   assert.deepEqual(fit.clipsToFit(inventory,'kevin-v3').map(row=>row.id),['a','j']);

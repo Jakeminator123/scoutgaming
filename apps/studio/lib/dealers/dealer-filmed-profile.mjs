@@ -27,12 +27,13 @@ const copyBinding=(row,fps,take)=>{
 // A value that cannot be written canonically never equals anything (Symbol()).
 const canonical=value=>{try{return canonicalStudioJson(value);}catch{return Symbol();}};
 
-/** Copy a code profile's landings: per take the dealer's one clip in the same slot and poses, at the take's frames or longer. */
+/** Copy a film bank's landings (from: the bank's profile id, registry.mjs): per take the dealer's one clip in the same
+ * slot and poses, at the take's frames or longer. */
 export function copyFilmedProfile({dealerId,from,records}) {
-  const base=registeredFilmedProfile(from);
+  const base=registeredFilmedProfileById(from);
   if(!base)fail('studio_filmed_profile_source_unknown',422);
   const clips=records.filter(ownClip(dealerId)),takes={},mismatch=[],candidates=[];
-  const required=new Set(requiredNativeFilmedTakes({profile:base,dealerId:from}).requiredTakeKeys??[]);
+  const required=new Set(requiredNativeFilmedTakes({profile:base,dealerId}).requiredTakeKeys??[]);
   for(const take of base.takes) {
     const slot=filmedTakePlacement(take),name=take.repositoryPath.split('/').at(-1).replace(/\.mp4$/,'');
     let rows=clips.filter(row=>row.classification.eventId===slot.eventId&&row.classification.situation===slot.situation
@@ -112,13 +113,13 @@ export async function readDealerFilmedProfile({repository,dealerId}) {
     takes:profile.takes.map(take=>{const video=records.find(row=>row.sha256===take.sha256);return {key:take.key,...(video?{videoId:video.id}:{}),status:video?'bound':'missing'};}),
     template:filmedTableTemplate(dealerId,{profileFor:id=>filmedProfileFor(id,{project})})};
 }
-/** PUT ({expectedRevision, copyFrom} | {expectedRevision, measurement} | {expectedRevision, profile}) and DELETE ({expectedRevision}). */
+/** PUT ({expectedRevision, copyFrom: a film bank's profile id} | {expectedRevision, measurement} | {expectedRevision, profile}) and DELETE ({expectedRevision}). */
 export async function changeDealerFilmedProfile({repository,gamePolicy,mutationTransaction,stillAuthorized,dealerId,body,remove=false}) {
   if(typeof mutationTransaction!=='function'||typeof repository?.readDocument!=='function'||typeof repository?.transaction!=='function')fail('studio_mutation_transaction_required',503);
   const fields=body&&typeof body==='object'?Object.keys(body).sort().join(','):'';
   if(!(remove?['expectedRevision']:['copyFrom,expectedRevision','expectedRevision,measurement','expectedRevision,profile']).includes(fields))fail('studio_invalid_request',400);
   validateRevision(body.expectedRevision);
-  // dragan and paow stay code seeds; they never get a studio copy (no regression).
+  // Code dealers (dragan) stay seeds; they never get a studio copy (no regression).
   if(registeredFilmedProfile(dealerId))fail('studio_filmed_profile_seeded');
   const before=await repository.readDocument('project');
   if(!before||before.revision!==body.expectedRevision)fail('studio_conflict');

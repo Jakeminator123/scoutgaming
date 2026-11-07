@@ -179,7 +179,7 @@ const clipBox=(tree,id)=>nodes(nodes(tree).find(row=>row.type==='label'&&text(ro
 // Native /videos has registered clips without a derived idle family.
 function idleBank(dealerId,clips) {
   const project=addDealer(createSeedProject(),dealerId,dealerId.toUpperCase());
-  const inventory={families:[],videos:clips.map((take,index)=>({id:`${dealerId==='paow'?'00000000':'11111111'}-0000-4000-8000-${String(index+1).padStart(12,'0')}`,
+  const inventory={families:[],videos:clips.map((take,index)=>({id:`${clips.length>1?'00000000':'11111111'}-0000-4000-8000-${String(index+1).padStart(12,'0')}`,
     dealer:dealerId,label:take.id,fileName:take.id+'.mp4',available:true,integrity:'verified',previewUrl:'/studio/api/videos/'+take.id,
     sha256:take.sha256,bytes:take.bytes,classification:{dealerId,eventId:'idle.ready',kind:'idle',role:index?'alternative':'standard',playback:'once',situation:'',label:take.id,notes:'',compositing:{mode:'green-screen',threshold:.2,softness:.1,despill:0}}}))};
   const slot=clipSlots(project,inventory,dealerId).find(row=>row.eventId==='idle.ready');

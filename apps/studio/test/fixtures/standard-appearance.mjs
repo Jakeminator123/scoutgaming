@@ -6,7 +6,9 @@ import {createStudioRepository} from '../../../../packages/studio-registry/serve
 import {createOperatorStore} from '../../../../packages/operators/server/operator-store.mjs';
 import {nativeRoomMaterialFixture} from '../../../../test/fixtures/native-room-game-material.mjs';
 import {layerAssetPath} from '../../../../packages/presentation/contracts/presentation-layers.mjs';
-import {defaultCompositionSettings,defaultBlackjackTableGeometry} from '../../../../packages/presentation/contracts/composition-settings.mjs';
+import {defaultCompositionSettings} from '../../../../packages/presentation/contracts/composition-settings.mjs';
+// The engine here reads v41 by default: table rows as saved before Bordsstandarden (three phone seats).
+import {savedBlackjackTableGeometry} from '../../../../test/fixtures/saved-table-geometry.mjs';
 import {presentationCapabilitiesForVersion,PRESENTATION_CAPABILITY_VERSION_HEADER} from '../../../../packages/presentation/capability-contract.mjs';
 import {wrapNativePresentationRepository} from '../../lib/presentation-runtime-readiness.mjs';
 import {createNativeRoomApis,createNativePresentationMutationTransaction} from '../../lib/studio-native-runtime.mjs';
@@ -34,7 +36,9 @@ export async function fixture(t,role='background',{neighbour=false,uncalibrated=
  const catalog=readRuntimeCatalogFixture();
  await pool.query('INSERT INTO croupier_studio.runtime_media_catalogs(environment_id,workspace_id,revision,value) VALUES($1,$2,$3,$4::jsonb)',
   [scope.environment,scope.workspaceId,runtimeCatalogRevision(catalog),runtimeCatalogJson(catalog)]);
- const bank=nativeRoomMaterialFixture({capture:false,dealerId:'paow',...(large?{allSpeechSlots:true,speechText:incompressibleText('scene-large')}:{})});
+ // 'paow' is a fixture name only: a dealer whose frozen studio copy carries the standard bank's landings.
+ const bank=nativeRoomMaterialFixture({capture:false,dealerId:'paow',copyOf:'standard',...(large?{allSpeechSlots:true,speechText:incompressibleText('scene-large')}:{})});
+ bank.project.dealers.find(row=>row.id==='paow').filmedProfile=structuredClone(bank.presentation.registeredDealers.find(row=>row.id==='paow').filmedProfile);
  if(large)bank.records.filter(row=>row.classification.kind==='action').forEach((row,index)=>incompressibleTake(row,`scene-large:${index}`));
  const asset=n=>{const value={schemaVersion:1,id:`00000000-0000-4000-8000-00000000000${n}`,role,label:'Material '+n,
   sha256:String(n).repeat(64),size:128,contentType:'image/png',width:1920,height:1080};value.pathname=layerAssetPath(value);return value;};
@@ -43,7 +47,7 @@ export async function fixture(t,role='background',{neighbour=false,uncalibrated=
  if(other){bank.project.dealers.push(...other.project.dealers.filter(row=>!bank.project.dealers.some(item=>item.id===row.id)));bank.project.lines.push(...other.project.lines);bank.records.push(...other.records);}
  const lane=(id,selected)=>{const value={...structuredClone(selected===original&&other?other.project.lanes[0]:bank.project.lanes[0]),id};
   value.layers[role]={enabled:true,default:selected.id,allowed:role==='table'&&selected===original?[original.id,replacement.id]:[selected.id],...(role==='background'?{mode:'image'}:{})};
-  if(role==='table')value.composition={...defaultCompositionSettings(),blackjackTables:(uncalibrated&&selected===original?[original.id]:value.layers.table.allowed).map(defaultBlackjackTableGeometry)};
+  if(role==='table')value.composition={...defaultCompositionSettings(),blackjackTables:(uncalibrated&&selected===original?[original.id]:value.layers.table.allowed).map(id=>savedBlackjackTableGeometry(id))};
   return value;};
  bank.project.lanes=[lane('target-lane',original),lane('standard-lane',replacement)];bank.project.layerAssets=[original,replacement];
  await raw.initializeDocument('project',{value:bank.project,actor:'fixture'});

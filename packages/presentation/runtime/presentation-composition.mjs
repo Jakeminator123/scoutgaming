@@ -13,7 +13,8 @@ import {createBackgroundExperience} from '../../../packages/presentation/runtime
 import {activeBackgroundPan} from '../../../packages/presentation/contracts/background-pan.mjs';
 import {createBackgroundPan} from '../../../packages/presentation/runtime/background-pan.mjs';
 import {mountBackgroundZones} from '../../../packages/presentation/runtime/background-zones.mjs';
-import {backgroundRect,backgroundTravel,sceneShift,tableRect} from '../../../packages/presentation/compositor/geometry.js';
+import {backgroundRect,backgroundTravel,sceneHeadroom,sceneShift,tableRect} from '../../../packages/presentation/compositor/geometry.js';
+import {contactShadowStandard} from '../../../packages/presentation/contracts/scene-standard.mjs';
 const idPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 // K04 (rerun 4 and the production measure, 28 Oct 2026): a film waits at most LAYER_WAIT_MS for its background and
 // table (layersSettled); the layers still loading then stop holding films and show whenever they arrive. Without a
@@ -31,10 +32,12 @@ function roomLayerSource(src,id){
   return Boolean(match&&Number.isSafeInteger(Number(match[1])));
 }
 export function validateComposition(value) {
-  if (!value || value.schemaVersion!==1 || Object.keys(value).filter(key=>!['settings','backgroundPlayback','tablePlayback','backgroundExperience'].includes(key)).sort().join(',')!=='assets,background,dealer,schemaVersion,table'
+  if (!value || value.schemaVersion!==1 || Object.keys(value).filter(key=>!['settings','backgroundPlayback','tablePlayback','backgroundExperience','colourMatch'].includes(key)).sort().join(',')!=='assets,background,dealer,schemaVersion,table'
     || !Array.isArray(value.assets) || value.assets.length>(value.backgroundExperience?80:64)) fail();
   if (Object.keys(value.dealer??{}).sort().join(',')!=='compatibility,enabled' || !['full-frame','per-clip'].includes(value.dealer.compatibility) || typeof value.dealer.enabled!=='boolean') fail();
   if(value.settings!==undefined)validateCompositionSettings(value.settings);
+  // colourMatch: false turns off the keyed dealer's grade toward the shown background for this scene (absent: on).
+  if(value.colourMatch!==undefined&&typeof value.colourMatch!=='boolean')fail();
   const ids=new Set();
   for(const asset of value.assets) {
     const extra=value.backgroundExperience?['sha256','size','width','height','video','audio']:[];
@@ -106,30 +109,47 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
   const compactQuery=view.matchMedia?.(BLACKJACK_COMPACT_QUERY);
   const geometryListeners=new Set();
   let referenceFraming=null,lastGeometry='';
+  // feltColour: the table colour the felt takes ('#rrggbb' or null); colourMatch: the page may turn the grade off too.
+  let feltColour=null,colourMatch=true;
+  // A contact take drawn outside the compositor (performance-player.mjs sceneRoomGrade) takes the grade the compositor
+  // read from the shown room (compositor.js roomGrade), published on <html data-room-grade> when it changes.
+  let publishedGrade;
+  function publishGrade(scene=null){const value=scene?.roomMatch!==false&&scene?.show?.background&&scene?.key?.enabled?compositor?.grade?.value??null:null,root=document.documentElement;
+    if(value===publishedGrade||!root?.dataset)return;publishedGrade=value;
+    if(value)root.dataset.roomGrade=JSON.stringify({lift:value.lift.map(v=>+v.toFixed(4)),gain:value.gain.map(v=>+v.toFixed(4))});else delete root.dataset.roomGrade;}
+  function markColourMatch(){if(!(current?.colourMatch!==false&&colourMatch))publishGrade(null);}
   // presented: the scene the compositor paints. A full-scene clip hides background and table and
   // puts the 16:9 actor frame edge to edge (stage identity: the frame covers the composed 16:9 or 9:16
   // canvas at either orientation; the canvas sits in #scene exactly as every other scene does).
   // referencePlane() reads the unpainted scene, so cards keep their geometry.
   function compositionScene(presented=false){
-    // A board's three-anchor scene needs both portrait and compact controls.
-    // Landscape phones use the desktop scene; wider portraits still need all
-    // seven desktop anchors. Compositions without a board keep their orientation.
+    // Bordsstandarden (table-standard.mjs): both scenes have all seven boxes, so a portrait window shows the
+    // portrait scene and a landscape one the wide scene, whatever its width.
     const portrait=host.clientWidth<host.clientHeight;
-    const compact=compactQuery?.matches??host.clientWidth<=860;
-    const layout=portrait&&(!current?.settings?.blackjackTables?.length||compact)?'mobile':'desktop';
+    const layout=portrait?'mobile':'desktop';
     // A prepared alpha clip composes layers without chroma key or board anchors.
     const layersVisible=Boolean(key);
     const scene=sceneForComposition(current?.settings??defaultCompositionSettings(),layout,
       {dealer:current?.dealer.enabled??true,background:Boolean(layersVisible&&current?.background.enabled&&mounts.has('background')),
-        table:Boolean(layersVisible&&current?.table.enabled&&mounts.has('table'))},key??{});
+        table:Boolean(layersVisible&&current?.table.enabled&&mounts.has('table'))},key??{},{tableId:selected.get('table')});
     if(presented&&fullScene){
       // One pass: a dealerSplit seam would cut a line through the baked scene.
       scene.show.background=false;scene.show.table=false;scene.show.dealer=true;scene.layerMode='full';
       const plane={scale:1,x:0,y:0};scene.stage={mobile:plane,desktop:{...plane}};
     }
+    // Scenram (scene-standard.mjs): a 4:3 background in a window taller than the band shows room above the dealer; the
+    // band and every measured place keep their coordinates below it. A full-scene clip is 16:9 and keeps the band alone.
+    scene.headroom=fullScene?0:frameHeadroom(scene);
+    const shadow=contactShadowStandard();if(shadow)scene.contactShadow=shadow;
+    // The dealer's grade toward the room (compositor.js roomGrade) and the felt's colour (feltTone) are paint only.
+    scene.roomMatch=current?.colourMatch!==false&&colourMatch;
+    if(feltColour)scene.feltTone=feltColour;
     // The view moves the painted scene; referencePlane() and every measured card, seat and table rect ignore it.
     if(presented&&panControl&&scene.show.background&&panApplies())scene.backgroundView={...panControl.view(),pan:backgroundPan};
     return scene;
+  }
+  function frameHeadroom(scene){
+    return scene.show.background?sceneHeadroom(scene.layout,{width:host.clientWidth,height:host.clientHeight},mountedAsset('background')):0;
   }
   function panApplies(){return Boolean(backgroundPan&&key&&!fullScene&&current?.background.enabled&&selected.get('background')===current.backgroundExperience?.backgroundId);}
   // The client px the picture moves at a full look: the scene's travel through the canvas's object-fit: contain.
@@ -203,7 +223,7 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
     if(board&&scene.show.table&&asset&&compositor.tableGeometry){
       return {...projectTableGamePlane(compositor.geometry(scene).dims,compositor.tableGeometry(scene,asset),
         {width:host.clientWidth,height:host.clientHeight},board,scene.layout),
-        ...projectAnchorRects(board[scene.layout],compositionAnchorFrames(current.settings,scene.layout,asset),{width:host.clientWidth,height:host.clientHeight},referenceFraming??undefined),tableId:board.tableId,
+        ...projectAnchorRects(board[scene.layout],compositionAnchorFrames(current.settings,scene.layout,asset,scene.headroom),{width:host.clientWidth,height:host.clientHeight},referenceFraming??undefined),tableId:board.tableId,
         sourcePlane:projectGamePlane(compositor.geometry(scene),{width:host.clientWidth,height:host.clientHeight},framing??undefined)};
     }
     const missing=Boolean(current?.settings?.blackjackTables?.length);
@@ -247,6 +267,7 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
     scene.dealerAspect=16/9;
     if(propCard)scene.propCard=propCard;
     compositor.render(scene,actorFrame,assets(),[],null);
+    publishGrade(scene);
     placeZones(scene);
     const plane=referencePlane(),signature=JSON.stringify(plane);
     if(signature!==lastGeometry){lastGeometry=signature;for(const listener of geometryListeners)listener();}
@@ -358,7 +379,7 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
     closePlayers();
     if(experiencePlayer){compositor?.release?.(experiencePlayer.canvas);experiencePlayer.close();experiencePlayer=null;}
     panControl?.close();panControl=null;backgroundPan=null;for(const name of ['--scene-pan-x','--scene-pan-y'])host.style?.removeProperty?.(name);zoneButtons?.close();zoneButtons=null;
-    ++preparation;current=validateComposition(value);key=null;referenceFraming=null;lastGeometry='';stopAnimation();compositor?.canvas?.style.setProperty('visibility','hidden');
+    ++preparation;current=validateComposition(value);markColourMatch();key=null;referenceFraming=null;lastGeometry='';stopAnimation();compositor?.canvas?.style.setProperty('visibility','hidden');
     if(current.backgroundExperience){
       experiencePlayer=createBackgroundExperience(document,current.backgroundExperience,current.assets);
       experiencePlayer.setMuted(experienceMuted);experiencePlayer.setAudioEnabled(experienceAudio);
@@ -460,6 +481,9 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
         if(backgroundVisible)Promise.resolve(base.play?.()).catch(()=>{});else base.pause?.();}},
     setBackgroundAudioEnabled(value){experienceAudio=Boolean(value);experiencePlayer?.setAudioEnabled(experienceAudio);},
     setBackgroundAudioMuted(value){experienceMuted=Boolean(value);experiencePlayer?.setMuted(experienceMuted);},
+    // The felt takes this colour, keeping its own light and grain (compositor.js feltTone); null prints it as it is.
+    setTableTone(value){feltColour=/^#[0-9a-f]{6}$/i.test(value??'')?value:null;paintHeld();},
+    setColourMatch(value){colourMatch=value!==false;markColourMatch();paintHeld();},
     setBackgroundExperienceEnabled(value){experienceEnabled=Boolean(value);if(!experienceEnabled)experiencePlayer?.setRunning(false);paintHeld();},
     hold:()=>{if(key)paintHeld();},
     dealerUnavailable:()=>{if(!closed)releaseDeferred();},

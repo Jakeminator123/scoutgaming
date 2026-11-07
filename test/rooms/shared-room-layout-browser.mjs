@@ -96,8 +96,8 @@ test('Chrome shared-table layout: no control covers another at 1440, 1920, 1280x
       if(phone)await page.getByLabel('Fler bordskontroller',{exact:true}).click();
       const state = await page.evaluate(() => ({
         leave: [...document.querySelectorAll('#shared-room-controls button')].find(node => node.textContent === 'Sluta spela')?.checkVisibility() ?? false,
-        windows: document.getElementById('shared-room-window').checkVisibility(),
-        windowText: document.getElementById('shared-room-window').selectedOptions[0]?.textContent,
+        windows: Boolean(document.getElementById('shared-room-window')),
+        seats: [...document.querySelectorAll('.seat:not([hidden])')].length,
         decisionBars: [...document.querySelectorAll('[data-act="hit"]')].filter(node => node.checkVisibility()).length,
         nativeBar: document.getElementById('actions').checkVisibility(),
         pause: document.getElementById('pitboss').checkVisibility(),
@@ -106,9 +106,9 @@ test('Chrome shared-table layout: no control covers another at 1440, 1920, 1280x
       }));
       // The folded chat is one of the seat controls, so measureLayout above proves it covers nothing (PR 4a fix).
       assert.equal(state.chat, true, `${viewport.width}, ${label}: Chatt sits with the seat controls`);
-      // "Bordsvy" only where the table shows three boxes; "Sluta spela" only for a seated player.
-      assert.equal(state.windows, phone, `${viewport.width}: seat window chooser`);
-      if (phone) assert.match(state.windowText, /^Bordsvy \d–\d$/);
+      // Bordsstandarden: every format shows all seven boxes and has no table view chooser; "Sluta spela" only for a seated player.
+      assert.equal(state.windows, false, `${viewport.width}: no seat window chooser`);
+      assert.equal(state.seats, 7, `${viewport.width}, ${label}: all seven boxes`);
       assert.equal(state.leave, snapshot.me.seats.length > 0, `${viewport.width}, ${label}: Sluta spela`);
       assert.equal(state.pause, true, `${viewport.width}, ${label}: Ta paus is reachable in every phase`);
       if(phone)await page.getByLabel('Fler bordskontroller',{exact:true}).click();
@@ -146,10 +146,10 @@ test('Chrome mobile controls: one closed toolbar row, keyboard menu, view choice
     assert.equal(await page.evaluate(()=>document.activeElement?.classList.contains('casino-return')),true,'Tab enters the native disclosure');
     const panel=await page.locator('.shared-room-menu-panel').boundingBox();
     assert.ok(panel.x>=0&&panel.x+panel.width<=viewport.width&&panel.y+panel.height<=viewport.height,`${viewport.width}: opened menu fits the viewport`);
-    await page.getByLabel('Bordsvy, visa satsningsrutor',{exact:true}).selectOption('0');
+    await page.keyboard.press('Escape');
     assert.equal(await open(),false);
     assert.equal(await page.evaluate(()=>document.activeElement?.id),'shared-room-menu-toggle');
-    assert.deepEqual(await page.locator('.seat:not([hidden])').evaluateAll(nodes=>nodes.map(node=>Number(node.dataset.seat))),[0,1,2]);
+    assert.deepEqual(await page.locator('.seat:not([hidden])').evaluateAll(nodes=>nodes.map(node=>Number(node.dataset.seat))),[0,1,2,3,4,5,6]);
     await toggle.click();await page.getByRole('button',{name:'Ta paus i 24 timmar',exact:true}).click();
     await page.getByRole('dialog',{name:'Pausa spelet i 24 timmar?'}).waitFor();
     await page.keyboard.press('Escape');
@@ -169,7 +169,7 @@ test('Chrome mobile controls: one closed toolbar row, keyboard menu, view choice
   assert.deepEqual(fixture.unexpected,[]);assert.deepEqual(fixture.pageErrors,[]);
 });
 
-test('Chrome saved board: phone rotation keeps real composition anchors and compact controls in every seat window', { skip, timeout: 180000 }, async t => {
+test('Chrome saved board: phone rotation keeps real composition anchors and compact controls for all seven boxes', { skip, timeout: 180000 }, async t => {
   const fixture=await openLayoutFixture(browserModule,{channel});t.after(()=>fixture.close());
   for(const portrait of [{width:390,height:844},{width:412,height:915},{width:414,height:736},{width:375,height:812}]){
     const {page,context,show}=await fixture.open(portrait,{plane:'composed'});
@@ -197,7 +197,7 @@ test('Chrome saved board: phone rotation keeps real composition anchors and comp
             expectedBet:scene.left+expected.seats[index].x}))};
         },focus);
         assert.equal(result.layout,viewport.width<viewport.height?'mobile':'desktop',where);
-        assert.deepEqual(result.boxes,compact?(focus===0?[0,1,2]:focus===3?[2,3,4]:[4,5,6]):[0,1,2,3,4,5,6]);
+        assert.deepEqual(result.boxes,[0,1,2,3,4,5,6]);
         for(const anchor of result.anchors){
           assert.ok(Math.abs(anchor.card-anchor.expectedCard)<1,`${where} box ${anchor.box}: card anchor`);
           assert.ok(Math.abs(anchor.bet-anchor.expectedBet)<1,`${where} box ${anchor.box}: bet anchor`);
@@ -368,7 +368,9 @@ test('Chrome betting boxes: selection shows the box without betting; the dock be
     const { page, context, show } = await fixture.open(viewport, { plane: 'table' });
     let version = 1; const own = [3], bets = {};
     await show(tableSnapshot({ version, own, bets }));
-    const picker = page.getByLabel('Välj satsningsruta', { exact: true });
+    // A place is chosen on the table itself (Jakob 7 Nov 2026); a tap on the box already chosen would bet, so it is left.
+    const box = seat => page.locator(`.seat[data-seat="${seat}"] .seat-shared-join`);
+    const choose = async seat => { if ((await state()).selected !== seat) await box(seat).click(); };
     const state = () => page.evaluate(() => ({
       sent: window.fixture.sent.length, focus: window.fixture.app.controller.state.focusSeat,
       selected: window.fixture.app.controller.state.betSeat,
@@ -379,7 +381,7 @@ test('Chrome betting boxes: selection shows the box without betting; the dock be
     }));
     for (const seat of [3, 0, 1, 2, 4, 5, 6]) {
       const before = await state();
-      await picker.selectOption(String(seat));
+      await choose(seat);
       const selected = await state();
       assert.deepEqual(selected, { ...before, selected: seat, focus: seat, visible: selected.visible }, `${viewport.width}: selection changes only the target and view`);
       assert.ok(selected.visible.includes(seat), `${viewport.width}: chosen box ${seat + 1} is on screen`);
@@ -395,28 +397,22 @@ test('Chrome betting boxes: selection shows the box without betting; the dock be
       assert.equal(after.selected, seat, 'the dock stays on the chosen box after authoritative ownership');
     }
     assert.deepEqual((await state()).own, [0, 1, 2, 3, 4, 5, 6], 'one player can bet all seven boxes');
-    if (viewport.width < 860) {
-      await page.getByLabel('Fler bordskontroller', { exact: true }).click();
-      await page.getByLabel('Bordsvy, visa satsningsrutor', { exact: true }).selectOption('0');
-      assert.deepEqual((await state()).visible, [0, 1, 2], 'manual browsing remains available');
-      assert.equal((await state()).selected, 6, 'manual browsing keeps the betting target');
-      await picker.selectOption('6');
-      assert.ok((await state()).visible.includes(6), 'reselecting the same box brings it back');
-    }
+    // Bordsstandarden: every format shows all seven boxes, so there is no table view to browse.
+    assert.deepEqual((await state()).visible, [0, 1, 2, 3, 4, 5, 6], 'all seven boxes stay on screen');
     // A freshly free selection can be taken by another player before a bet.
     await show(tableSnapshot({ version: ++version, own: [3], bets: { 3: { main: 5 }, 6: { main: 5 } }, others: { 6: 'bob' } }));
-    await picker.selectOption('5');
+    await choose(5);
     const beforeRace = await state();
     await show(tableSnapshot({ version: ++version, own: [3], bets: { 3: { main: 5 }, 5: { main: 10 }, 6: { main: 5 } }, others: { 5: 'carol', 6: 'bob' } }));
     assert.equal((await state()).selected, 3, 'a competing authoritative owner closes the selected free dock');
-    assert.equal(await picker.locator('option[value="5"]').isDisabled(), true);
-    assert.equal(await picker.locator('option[value="6"]').isDisabled(), true);
+    assert.equal(await box(5).isDisabled(), true, 'a box of another player cannot be chosen');
+    assert.equal(await box(6).isDisabled(), true);
     await page.evaluate(() => window.fixture.app.controller.dispatch('bet', { seat: 5, field: 'main' }));
     assert.equal((await state()).sent, beforeRace.sent, 'no command can target another player');
     assert.deepEqual(await page.evaluate(measureLayout), [], `${viewport.width}: ownership changed`);
     // Losing the last unbet choice leaves membership intact; an explicit choice still focuses its box.
     await show(tableSnapshot({ version: ++version, own: [], active: true, bets: { 3: { main: 5 } }, others: { 3: 'bob', 5: 'carol' } }));
-    await picker.selectOption('5');
+    await choose(5);
     assert.equal((await state()).sent, beforeRace.sent, 'choosing another member\'s empty box sends nothing');
     assert.equal((await state()).focus, 5);
     await page.getByRole('button', { name: 'Satsningsruta 6, huvudinsats, 0 USD', exact: true }).click();
@@ -506,10 +502,13 @@ test('Chrome seat markers: one marker per box stands on the seat point, and a fr
     const rows = await page.evaluate(async () => {
       const { layoutGameOverlay } = await import('/packages/presentation/runtime/game-overlay-layout.mjs');
       const { frozenFilmedProfile } = await import('/dealer-filmed-profiles.mjs');
+      const { rowMargin } = await import('/shared-room-layout.mjs');
       const scene = document.getElementById('scene').getBoundingClientRect(), plane = window.fixture.referencePlane();
       const boxes = [...document.querySelectorAll('.seat:not([hidden])')].map(node => Number(node.dataset.seat));
-      const expected = layoutGameOverlay(plane, boxes, { left: 12, right: scene.width - 12, top: 80, bottom: scene.height - 12 },
-        { compact: matchMedia('(max-width: 860px)').matches, filmedProfile: frozenFilmedProfile('paow'), seatHalf: 22 });
+      // A phone's margin gives way to seven 44 px touch targets (shared-room-layout.mjs rowMargin).
+      const compact = matchMedia('(max-width: 860px)').matches, edge = compact ? rowMargin(scene.width, boxes.length) : 12;
+      const expected = layoutGameOverlay(plane, boxes, { left: edge, right: scene.width - edge, top: 80, bottom: scene.height - 12 },
+        { compact, filmedProfile: frozenFilmedProfile('paow'), seatHalf: 22 });
       const centre = node => { const r = node.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
       return boxes.map((box, index) => ({ box, spot: centre(document.querySelector(`.seat[data-seat="${box}"] .seat-shared-join`)),
           seat: { x: scene.left + expected.seats[index].x, y: scene.top + expected.seats[index].y } }));

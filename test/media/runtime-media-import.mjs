@@ -357,36 +357,6 @@ test('concurrent empty initialization has one winner and rollback leaves no row 
  }
 });
 
-// The game's and site's assets from this checkout, without dealer rows or a presentation bank.
-async function banklessSource(t){
-  const {mkdtemp,mkdir,writeFile,rm,copyFile}=await import('node:fs/promises'),{tmpdir}=await import('node:os'),{join,dirname}=await import('node:path');
-  const {createEmptyPresentationManifest}=await import('../../packages/studio-registry/server/video-manifest.mjs');
-  const dir=await mkdtemp(join(tmpdir(),'croupier-bankless-import-'));t.after(()=>rm(dir,{recursive:true,force:true}));
-  const read=async path=>JSON.parse(await readFile(join(root,path),'utf8')),dealer=path=>path.startsWith('dealers/');
-  const put=async(path,value)=>{await mkdir(dirname(join(dir,path)),{recursive:true});await writeFile(join(dir,path),JSON.stringify(value,null,2)+'\n');};
-  const layout=await read('media/layout.json'),index=await read('media/blob-index.json'),legacy=await read('media/catalog/legacy.json');
-  layout.files=layout.files.filter(row=>!dealer(row.path));index.files=index.files.filter(row=>!dealer(row.logicalPath));
-  legacy.entries=Object.fromEntries(Object.entries(legacy.entries).filter(([path])=>!dealer(path.slice('media/'.length))));
-  await put('media/layout.json',layout);await put('media/blob-index.json',index);await put('media/catalog/legacy.json',legacy);
-  await put('media/catalog/presentation.json',createEmptyPresentationManifest());
-  const paths=new Set(layout.files.map(row=>row.path));
-  for(const row of index.files.filter(row=>paths.has(row.logicalPath)&&row.access!=='source'&&row.storage.contentType==='application/json')){
-    await mkdir(dirname(join(dir,'media',row.logicalPath)),{recursive:true});await copyFile(join(root,'media',row.logicalPath),join(dir,'media',row.logicalPath));
-  }
-  return dir;
-}
-
-test('a replace that would drop the stored presentation bank is refused before any write',async t=>{
-  const source=await prepareRuntimeMediaImport({scope,sourceRoot:await banklessSource(t)});
-  assert.deepEqual([source.value.presentation.families,source.value.presentation.items],[[],[]]);
-  assert.ok(source.value.blobIndex.files.some(row=>row.access==='public'&&row.logicalPath.startsWith('game/')));
-  const {withSyntheticBank}=await import('../fixtures/presentation-bank.mjs');
-  const value=withSyntheticBank(prepared.value),current={value,revision:runtimeCatalogRevision(value)};assert.ok(value.presentation.items.length>0);
-  const pool=memoryPool();pool.seed(scope,current);const before=pool.snapshot();
-  await assert.rejects(plan(pool,source),{code:'studio_runtime_import_rows_would_be_removed'});
-  assert.deepEqual(pool.snapshot(),before);
-});
-
 // A stored catalogue may hold rows the checkout never had.
 const withNeonOnlyRow=value=>{
   const next=structuredClone(value);

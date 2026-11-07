@@ -83,7 +83,6 @@ npm --prefix apps/studio run dev:client
 | --- | --- | --- |
 | Event-ID, källtyper och klippbegrepp | `packages/presentation/contracts/policies/studio-contract.json` | `test/composition/scenes/studio-contract.test.mjs` |
 | Projektschema, seed och validering | `packages/presentation/contracts/` (`schemas/`, `policies/`, `studio-model.mjs`) | `validateProject` och kontraktstester |
-| Mediefamiljer och standardfiler | `packages/presentation/runtime/media-families.mjs` | Byggare och validator importerar samma register |
 | Runtime-katalogens källor (utan presentationsbank sedan 2026-10-28) | `media/layout.json`, `media/blob-index.json`, `media/catalog/*.json` | `node tools/build-runtime-media-catalog.mjs --check` |
 | Uppmätta kortspår | `services/game/public/card-presentation/` | `test/presentation/layout/local-card-overlay.mjs` i reporoten och browsergranskning |
 | Medieorkestrering och läsare | `packages/studio-registry/server/`; bindning i `packages/presentation/server/` | Paketens tester |
@@ -102,13 +101,12 @@ client/       Admin- och lobbyklienten (eget bygge)
 components/   delade React-komponenter, bland annat Partnerportalens arbetsyta (partner/) och layoutdelar (portal/)
 lib/          serveradaptrar: lagring, behörighet, observation, tal
 policies/     guide till projektets gemensamma startregler
-schemas/      appens videomanifestschema
 test/         Studio-, API- och lagringsprov
 tools/        byggsteg för förhandsvisning och klient
 docs/         användarguiden (Admins Hjälp länkar hit); ordlistan ligger i rotens docs/
 ```
 
-Se också [policies](policies/README.md) och [scheman](schemas/README.md).
+Se också [policies](policies/README.md).
 
 ## Klippval och OpenClaw
 

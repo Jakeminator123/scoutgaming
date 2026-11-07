@@ -11,7 +11,7 @@ import {createStudioDealerApi} from '../../lib/studio-dealer-api.mjs';
 import {createStudioMediaApi} from '../../lib/studio-media-api.mjs';
 import {checkPermanentMediaDeletion,createStudioMediaDeletion} from '../../lib/studio-media-deletion.mjs';
 import {createStudioRepository} from '../../../../packages/studio-registry/server/document-repository.mjs';
-import {validateStudioMedia,createRetainedStudioMedia,RETAINED_BANK_VARIANTS,StudioStorageError} from '../../../../packages/studio-registry/server/document-contract.mjs';
+import {validateStudioMedia,StudioStorageError} from '../../../../packages/studio-registry/server/document-contract.mjs';
 import {createStudioMemoryPool} from '../../../../test/fixtures/studio-memory-pool.mjs';
 import {readRuntimeCatalogFixture,runtimeCatalogJsonFixture} from '../../../../test/fixtures/runtime-media-catalog.mjs';
 import {seedSavedVideoProject} from '../fixtures/video-dealer-project.mjs';
@@ -51,22 +51,29 @@ async function fixture({bind=false,categories=false}={}){
  return {pool,repository,project,context,operation,change,archiveBody};
 }
 
-async function retainedFixture({bind=false}={}){
- const f=await fixture(),project=structuredClone(f.project),records=RETAINED_BANK_VARIANTS.map(row=>createRetainedStudioMedia(row.id));
+// Six ordinary uploads owned by the seed dealer, beside a project-level idle policy for that dealer.
+const ownedMedia=(index,[eventId,situation,kind])=>{
+ const key=`00000000-0000-4000-8000-0000000001${String(index).padStart(2,'0')}`,sha256='bcdef9'[index].repeat(64);
+ return {id:key,sha256,size:32,contentType:'video/mp4',pathname:`croupier/media/dealers/astrid/review/uploads/${key}/${sha256}.mp4`,
+  classification:{dealerId:'astrid',eventId,kind,role:'alternative',situation,label:`Klipp ${index+1}`,notes:''}};
+};
+async function ownedMediaFixture({bind=false}={}){
+ const f=await fixture(),project=structuredClone(f.project),records=[['deal.player.left','box0','action'],['deal.player.left','box1','action'],['deal.player.centre','box3','action'],
+  ['idle.ready','','idle'],['idle.ready','','idle'],['idle.ready','','idle']].map((row,index)=>ownedMedia(index,row));
  records.at(-1).classification.archived=true;
- // The legacy fallback's exact ID deliberately has no media_records row.
+ // The project-level policy's exact ID deliberately has no media_records row.
  project.idlePolicy={schemaVersion:1,familyId:'astrid/idle.ready/ready',base:[{videoId:'11111111-1111-4111-8111-111111111111',weight:100,durationMs:1000}],variants:[]};
  project.lines.find(row=>row.dealerId==='astrid'&&row.eventId==='idle.ready').variants[0].videoGenerationId=project.idlePolicy.base[0].videoId;
  project.dealerIdlePolicies=[{dealerId:'paow',policy:{...structuredClone(project.idlePolicy),familyId:'paow/idle.ready/ready',base:[{videoId:id,weight:100,durationMs:1000}]}}];
  if(bind)project.lines.find(row=>row.dealerId==='astrid'&&row.eventId===records[0].classification.eventId).variants[0].videoGenerationId=records[0].id;
  seedSavedVideoProject(f.pool,scope,project);
- for(const row of records)await f.repository.registerMedia(row,{actor:'explicit-original-import'});
+ for(const row of records)await f.repository.registerMedia(row,{actor:'operator'});
  const operation=(archived,expectedRevision=project.revision)=>({dealerId:'astrid',archived,expectedRevision});
  return {...f,project,records,operation,change:(body=operation(true),extras={})=>f.change(body,extras)};
 }
 
-test('retained dealer archive/restore preserves exact originals and moves the legacy fallback without touching other policies',async()=>{
- const f=await retainedFixture({bind:true}),before=structuredClone(f.project),descriptors=[];
+test('dealer archive/restore preserves exact uploads and moves its project-level idle policy without touching other policies',async()=>{
+ const f=await ownedMediaFixture({bind:true}),before=structuredClone(f.project),descriptors=[];
  const archived=await f.change(undefined,{mutationTransaction:async(work,options)=>{descriptors.push(...options.presentationMutation);return work();}});
  const entry=archived.dealerTrash[0];assert.equal(archived.idlePolicy,undefined);assert.deepEqual(entry.globalIdlePolicy,before.idlePolicy);
  assert.deepEqual(archived.dealerIdlePolicies,before.dealerIdlePolicies);assert.deepEqual(entry.activeMediaIds.sort(),f.records.filter(row=>!row.classification.archived).map(row=>row.id).sort());
@@ -79,8 +86,8 @@ test('retained dealer archive/restore preserves exact originals and moves the le
  assert.equal((await f.repository.getMedia(id)).classification.archived,undefined);
 });
 
-test('a retained cascade failure or stale restore rolls back the document, every media row and audit',async()=>{
- const f=await retainedFixture(),before=f.pool.snapshot();f.pool.failNext('classify-media');
+test('a cascade failure or stale restore rolls back the document, every media row and audit',async()=>{
+ const f=await ownedMediaFixture(),before=f.pool.snapshot();f.pool.failNext('classify-media');
  await assert.rejects(f.change());assert.deepEqual(f.pool.snapshot(),before);
  const archived=await f.change(),snapshot=f.pool.snapshot();
  await assert.rejects(f.change(f.operation(false)),{code:'studio_conflict'});assert.deepEqual(f.pool.snapshot(),snapshot);
@@ -225,12 +232,11 @@ function deletionFixture(f,{now=Date.now,del=async()=>{},readIndex=()=>new Map()
 }
 const deletionInput=row=>({id:row.id,sha256:row.sha256,expectedRevision:row.revision});
 
-test('retained single-media purge keeps authorization, CAS, aliases and exact reference ownership gates',async()=>{
- for(const guard of ['authorization','revision','hash','alias','document-id','document-path','package','journal','catalog-id','catalog-path','coverage','grant']){
-  const f=await retainedFixture(),original=f.records[0];let row=await f.repository.getMedia(original.id),calls=0;
+test('single-media purge keeps authorization, CAS and exact reference ownership gates',async()=>{
+ for(const guard of ['authorization','revision','hash','document-id','document-path','package','journal','catalog-id','catalog-path','coverage','grant']){
+  const f=await ownedMediaFixture(),original=f.records[0];let row=await f.repository.getMedia(original.id),calls=0;
   row=await f.repository.classifyMedia(row.id,{...deletionInput(row),metadata:{...row.classification,archived:true},actor:'Admin'});
   const other=createStudioRepository({pool:f.pool,scope:{...scope,workspaceId:'other'}});
-  if(guard==='alias')await other.registerMedia(original,{actor:'other-import'});
   if(guard.startsWith('document-'))await other.initializeDocument('administration',{value:{genLandings:{file:guard==='document-id'?row.id:row.pathname}},actor:'other'});
   if(guard==='package')f.pool.packages=[{environment_id:'other',workspace_id:'elsewhere',operator_id:'foreign',package_revision:1,games:'[]',tables:'[]',rooms:'[]',published_at_ms:1,lanes:'[]',branding:JSON.stringify({logo:row.pathname})}];
   if(guard==='journal')f.pool.journalOwners=[{source:'forge-profile',environment_id:'other',workspace_id:'elsewhere',value:{referenceMediaId:row.id}}];
@@ -238,7 +244,7 @@ test('retained single-media purge keeps authorization, CAS, aliases and exact re
   if(guard==='coverage')f.pool.speechActivity={live_lease:true};
   const service=deletionFixture(f,{del:async()=>calls++,...(guard==='grant'?{now:()=>Date.parse(row.updatedAt)+1}:{})});
   const before=f.pool.snapshot(),body={...deletionInput(row),...(guard==='revision'?{expectedRevision:'stale'}:{}),...(guard==='hash'?{sha256:'f'.repeat(64)}:{})};
-  const code=({authorization:'studio_request_rejected',revision:'studio_conflict',hash:'studio_conflict',alias:'studio_media_owned_elsewhere',
+  const code=({authorization:'studio_request_rejected',revision:'studio_conflict',hash:'studio_conflict',
    'document-id':'studio_media_in_use','document-path':'studio_media_in_use',package:'studio_media_published',journal:'studio_media_in_use',
    'catalog-id':'studio_media_in_use','catalog-path':'studio_media_in_use',coverage:'studio_media_delete_coverage_incomplete'})[guard];
   // Ta bort (Q7): an open upload grant only postpones the bytes; the clip is withdrawn now and the drain purges it later.
@@ -252,8 +258,8 @@ test('retained single-media purge keeps authorization, CAS, aliases and exact re
  }
 });
 
-test('retained pending commit fences cross-scope reimports and restore even when authorization disappears before Blob',async()=>{
- const f=await retainedFixture(),original=f.records[0];let row=await f.repository.getMedia(original.id),calls=0,auth=0;
+test('a pending commit fences cross-scope reimports and restore even when authorization disappears before Blob',async()=>{
+ const f=await ownedMediaFixture(),original=f.records[0];let row=await f.repository.getMedia(original.id),calls=0,auth=0;
  row=await f.repository.classifyMedia(row.id,{...deletionInput(row),metadata:{...row.classification,archived:true},actor:'Admin'});
  const service=deletionFixture(f,{del:async path=>{calls++;assert.equal(path,original.pathname);assert.equal((await f.repository.getMedia(row.id)).deletion.state,'pending');}});
  await assert.rejects(service.remove(deletionInput(row),{stillAuthorized:async()=>{if(++auth>1)throw Object.assign(Error('revoked'),{code:'revoked',statusCode:403});return 'Admin';}}),{code:'revoked'});
@@ -428,8 +434,8 @@ test('pending clip cleanup never blocks dealer archive',async()=>{
 
 const dealerDeleteInput=(project,dealerId='paow')=>({dealerId,expectedRevision:project.revision});
 const afterArchive=project=>Date.parse(project.dealerTrash[0].archivedAt)+16*60*1000;
-test('whole retained dealer deletion removes product choices immediately and retries partial physical failures automatically',async()=>{
- const f=await retainedFixture({bind:true}),archived=await f.change(),paths=[];let clock=afterArchive(archived),failOnce=true;
+test('whole dealer deletion removes product choices immediately and retries partial physical failures automatically',async()=>{
+ const f=await ownedMediaFixture({bind:true}),archived=await f.change(),paths=[];let clock=afterArchive(archived),failOnce=true;
  const service=deletionFixture(f,{now:()=>clock,del:async path=>{paths.push(path);assert.deepEqual((await f.repository.readDocument('project')).value.dealerTrash,[]);if(failOnce){failOnce=false;throw Error('fixture failure');}}});
  assert.deepEqual(await service.checkDealer(dealerDeleteInput(archived,'astrid')),{allowed:true,cleanupPending:true,count:6});
  const removed=await service.removeDealer(dealerDeleteInput(archived,'astrid'),{stillAuthorized:async()=> 'Admin'});
@@ -750,13 +756,12 @@ test('Ta bort: inside the upload grant a clip bound in the project lines is refu
  assert.equal(calls,0);assert.equal((await f.repository.getMedia(id)).deletion,undefined);
 });
 test('Ta bort: inside the upload grant aliases, other documents, journals, catalogs and packages keep their refusal',async()=>{
- const codes={'own-package':'studio_media_published','other-package':'studio_media_published',alias:'studio_media_owned_elsewhere',
+ const codes={'own-package':'studio_media_published','other-package':'studio_media_published',
   'other-document':'studio_media_in_use',journal:'studio_media_in_use',catalog:'studio_media_in_use'};
  for(const [guard,code] of Object.entries(codes)){
-  const f=await retainedFixture(),original=f.records[0],row=await f.repository.getMedia(original.id);let calls=0;
+  const f=await ownedMediaFixture(),original=f.records[0],row=await f.repository.getMedia(original.id);let calls=0;
   assert.notEqual(row.classification.archived,true,guard);
   const other=createStudioRepository({pool:f.pool,scope:{...scope,workspaceId:'other'}});
-  if(guard==='alias')await other.registerMedia(original,{actor:'other-import'});
   if(guard==='other-document')await other.initializeDocument('administration',{value:{genLandings:{file:row.id}},actor:'other'});
   if(guard==='own-package')f.pool.packages=[{environment_id:scope.environment,workspace_id:scope.workspaceId,operator_id:'own',package_revision:1,games:'[]',tables:'[]',rooms:'[]',published_at_ms:1,lanes:'[]',branding:JSON.stringify({logo:row.pathname})}];
   if(guard==='other-package')f.pool.packages=[{environment_id:'other',workspace_id:'elsewhere',operator_id:'foreign',package_revision:1,games:'[]',tables:'[]',rooms:'[]',published_at_ms:1,lanes:'[]',branding:JSON.stringify({logo:row.pathname})}];

@@ -27,7 +27,9 @@ const lane=id=>({...defaultPresentationLane(id),id:id+'-scene'});
 async function fixture({active=false,restore=false,draft=false,standard=null,unprofiled=false,sharedStandard=false,large=false}={}){
  const pool=combinedPool(scope,{extendedPresentationReady:large?'large':true}),repository=createStudioRepository({pool,scope});
  const cloud=active?nativeRoomMaterialChoicesFixture({allSpeechSlots:true}):cloudPresentationFixture({lanes:[lane('dragan'),lane('paow')]});
- if(active){cloud.presentation.lanes=[lane('dragan'),lane('paow')];cloud.project.lanes=structuredClone(cloud.presentation.lanes);}
+ if(active){cloud.presentation.lanes=[lane('dragan'),lane('paow')];cloud.project.lanes=structuredClone(cloud.presentation.lanes);
+  // 'paow' is the choices fixture's second dealer: a frozen studio copy of the standard bank, kept on its project row.
+  cloud.project.dealers.find(row=>row.id==='paow').filmedProfile=structuredClone(cloud.presentation.registeredDealers.find(row=>row.id==='paow').filmedProfile);}
  if(sharedStandard){const shared=lane('paow');shared.dealers.push('dragan');shared.layers.dealer.allowed.push('dragan');cloud.project.lanes=[shared];cloud.presentation.lanes=[structuredClone(shared)];}
  if(unprofiled)cloud.project=addDealer(cloud.project,'celia','Celia');
  const rows=cloud.records??cloud.mediaRows.map(({revision,...record})=>record);
@@ -52,7 +54,7 @@ async function fixture({active=false,restore=false,draft=false,standard=null,unp
  const pack=()=>stored(store=>store.getCurrentPackage('north'));
  await stored(store=>store.publishPackage({actor:'fixture',operatorId:'north',expectedRevision:null,lanes:cloud.presentation.lanes.map(row=>row.id),games:['blackjack'],tables:sharedStandard?['paow-table']:active?['dragan-table','paow-table']:restore?['dragan-table']:[],rooms:sharedStandard?[room('paow')]:active?[room('dragan'),room('paow')]:restore?[room('dragan')]:[],branding:withPackagePresentation({},cloud.presentation,{allowExtended:true})}));
  if(active)for(const id of sharedStandard?['paow']:['dragan','paow'])await stored(async store=>{
-  const current=await pack(),material=resolveNativeRoomGameMaterial({package:current,room:room(id),language:'sv'},{version:standard?2:1});
+  const current=await pack(),material=resolveNativeRoomGameMaterial({package:current,room:room(id),language:'sv'},{version:standard||id==='paow'?2:1});
   await store.publishRoomGameConfig({actor:'fixture',operatorId:'north',expectedRevision:current.revision,lanes:current.lanes,games:current.games,tables:current.tables,rooms:current.rooms,branding:current.branding},
    {roomId:id+'-table',gameConfig:{language:'sv',limitPreset:id==='dragan'?'casual':'prive'},material});
  });
@@ -168,7 +170,7 @@ test('a room already explicitly using another dealer needs no replacement despit
   const current=await f.pack(),presentation=readPackagePresentation(current),lane=presentation.lanes.find(row=>row.id==='dragan-scene');
   lane.dealers.push('paow');lane.layers.dealer.allowed.push('paow');
   const branding=withPackagePresentation({...current.branding,roomOverrides:{'dragan-table':{dealer:'paow'}}},presentation,{allowExtended:true});
-  const material=resolveNativeRoomGameMaterial({package:{...current,branding},room:room('dragan'),language:'sv'});
+  const material=resolveNativeRoomGameMaterial({package:{...current,branding},room:room('dragan'),language:'sv'},{version:2});
   await store.publishRoomGameConfig({actor:'fixture',operatorId:'north',expectedRevision:current.revision,lanes:current.lanes,games:current.games,tables:current.tables,rooms:current.rooms,branding},
    {roomId:'dragan-table',gameConfig:{language:'sv',limitPreset:'casual'},material});
  });

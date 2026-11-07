@@ -502,7 +502,7 @@ const PAOW_COMPOSITION = Object.freeze({
   desktop: { dealer: { scale: 1, x: 0, y: 0 }, background: { scale: 1, x: 0, y: 0 }, table: { width: 0.5, x: 0, y: 0.35 } },
   mobile: { dealer: { scale: 1, x: 0, y: 0 }, background: { scale: 1, x: 0, y: 0 }, table: { width: 1.58, x: 0, y: 0.35 } },
   tableFront: false,
-  blackjackTables: [{ tableId: 'ERSATT-MED-BORDETS-MATERIAL-ID', desktop: PAOW_GEOMETRY(PAOW_SEATS), mobile: PAOW_GEOMETRY(PAOW_SEATS.slice(2, 5)) }],
+  blackjackTables: [{ tableId: 'ERSATT-MED-BORDETS-MATERIAL-ID', desktop: PAOW_GEOMETRY(PAOW_SEATS), mobile: PAOW_GEOMETRY(PAOW_SEATS) }],
 });
 // Bordets egen koordinatfil (studions bordsutkast, t.ex. rw-table-…-v1.json eller coordinates/tables/paow-gron-filt-v1.json):
 // filmTemplate.composition.mustSet ger miljöns placering, layouts.<läge>.anchors blackjackTables-raden (autoScale på, som mallen kräver).

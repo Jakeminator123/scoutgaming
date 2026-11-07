@@ -49,7 +49,6 @@ export function createStudioUploadService({repository,scope,ticketKey,env = proc
     const record = validateStudioMedia(data.record);
     // Only the explicit retained-source import may register reserved originals.
     // Even a correctly signed upload ticket cannot grant bank identity authority.
-    if (record.retainedBank) fail('studio_upload_grant_invalid',403);
     record.classification = writeMetadata(record.classification);
     return record;
   }

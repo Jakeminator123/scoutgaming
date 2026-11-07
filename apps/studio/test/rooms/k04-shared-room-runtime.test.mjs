@@ -8,7 +8,7 @@ import { createQaFixture } from '../../../../test/fixtures/k04-shared-room-runti
 import { createStudioMemoryPool } from '../../../../test/fixtures/studio-memory-pool.mjs';
 import { createStudioRepository } from '../../../../packages/studio-registry/server/document-repository.mjs';
 import { createSeedProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
-import { MEDIA_FAMILY_DEFINITIONS, videoIdFromSha256 } from '../../../../packages/studio-registry/server/video-manifest.mjs';
+import { createEmptyPresentationManifest, videoIdFromSha256 } from '../../../../packages/studio-registry/server/video-manifest.mjs';
 import { mediaBlobPath } from '../../../../packages/studio-registry/server/private-media-contract.mjs';
 import { runtimeCatalogRevision } from '../../../../packages/studio-registry/server/runtime-catalog.mjs';
 
@@ -20,22 +20,8 @@ const request = (path = '/api/presentation/videos/test', options) => new Request
 const rejection = error => error instanceof Error;
 
 function catalogFixture() {
-  const bytes = new Map(), items = [], families = [], files = [], blobs = [];
-  for (const definition of MEDIA_FAMILY_DEFINITIONS) {
-    const standardIds = [];
-    for (const path of definition.standardPaths) {
-      const body = Buffer.from('synthetic byte-port fixture only: ' + path), sha256 = digest(body), id = videoIdFromSha256(sha256);
-      standardIds.push(id);
-      items.push({ id, familyId: definition.id, role: 'standard', relativePath: path, extension: 'mp4', sha256, size: body.length });
-      const logicalPath = 'dealers/astrid/runtime/presentation/' + path;
-      const storage = { provider: 'vercel-blob', pathname: mediaBlobPath('dealers/astrid/runtime/presentation/' + path.slice(0, path.lastIndexOf('/')), id, sha256, 'mp4'), sha256, size: body.length, contentType: 'video/mp4' };
-      files.push({ path: logicalPath, legacyPath: 'emil/dealklipp-v1/' + path, sha256, size: body.length, access: 'source' });
-      blobs.push({ logicalPath, id, access: 'source', sha256, size: body.length, storage });
-      bytes.set(logicalPath, body);
-    }
-    const { id, dealerId, eventId, situation, playbackType } = definition;
-    families.push({ id, dealerId, eventId, situation, playbackType, standardIds, variantIds: [] });
-  }
+  // The catalogue carries one public asset and the empty presentation; there is no dealer bank.
+  const bytes = new Map(), files = [], blobs = [];
   const publicBytes = Buffer.from('synthetic public media bytes, no visual approval'), sha256 = digest(publicBytes), id = videoIdFromSha256(sha256);
   const publicPath = 'game/runtime/k04-preview.mp4';
   const publicStorage = { provider: 'vercel-blob', pathname: mediaBlobPath('game/runtime', id, sha256, 'mp4'), sha256, size: publicBytes.length, contentType: 'video/mp4' };
@@ -44,7 +30,7 @@ function catalogFixture() {
   bytes.set(publicPath, publicBytes);
   return { bytes, publicPath, publicStorage, value: { schemaVersion: 1, layout: { schemaVersion: 1, roots: {}, files },
     blobIndex: { schemaVersion: 1, namespace: 'croupier/media', verification: 'readback-sha256', files: blobs },
-    presentation: { schemaVersion: 2, source: 'emil/dealklipp-v1', families, items }, legacy: { schemaVersion: 2, entries: {} } } };
+    presentation: createEmptyPresentationManifest(), legacy: { schemaVersion: 2, entries: {} } } };
 }
 async function fixture(t) {
   const root = await mkdtemp(join(tmpdir(), 'k04-local-bytes-'));
@@ -60,20 +46,17 @@ async function fixture(t) {
     classification: { dealerId: 'astrid', eventId: 'speak.goodluck', kind: 'speech', role: 'alternative', situation: 'goodluck', label: 'Synthetic unit bytes', notes: '', playback: 'once' } };
   const upload = (await repository.registerMedia(record, { actor: 'test-import' })).media;
   const storage = { provider: 'vercel-blob', pathname: record.pathname, sha256, size: record.size, contentType: record.contentType };
-  const bank = catalog.value.blobIndex.files[0];
   const manifest = { schemaVersion: 1, scope, origin, files: [
     { source: { kind: 'media', id, revision: upload.revision }, storage, relativePath: 'takes/upload.mp4' },
-    { source: { kind: 'catalog', logicalPath: bank.logicalPath, revision: runtimeCatalogRevision(catalog.value) }, storage: bank.storage, relativePath: 'takes/bank.mp4' },
     { source: { kind: 'catalog', logicalPath: catalog.publicPath, revision: runtimeCatalogRevision(catalog.value) }, storage: catalog.publicStorage, relativePath: 'takes/public.mp4' },
   ] };
   await mkdir(join(root, 'takes'));
   await writeFile(join(root, 'takes/upload.mp4'), uploadBytes);
-  await writeFile(join(root, 'takes/bank.mp4'), catalog.bytes.get(bank.logicalPath));
   await writeFile(join(root, 'takes/public.mp4'), catalog.bytes.get(catalog.publicPath));
   const saveManifest = () => writeFile(join(root, 'k04-qa-media.json'), JSON.stringify(manifest));
   await saveManifest();
   const options = { pool, scope, origin, mediaRoot: root };
-  return { root, pool, repository, project, catalog, upload, record, uploadBytes, storage, bank, manifest, saveManifest, options,
+  return { root, pool, repository, project, catalog, upload, record, uploadBytes, storage, manifest, saveManifest, options,
     create: () => createQaFixture(options) };
 }
 
@@ -113,14 +96,12 @@ test('exact local bytes support GET, HEAD, ETag, range, suffix and conditional r
   assert.equal((await privateMedia(f.storage, request(undefined, { method: 'POST' }))).status, 405);
 });
 
-test('SQL bank/upload and captured readers share exact mapping; unmapped bank is unavailable', async t => {
+test('SQL upload and captured readers share exact mapping', async t => {
   const f = await fixture(t), ports = await f.create(), media = ports.studioMediaRuntime;
   const registry = await media.videoRegistry();
   assert.equal(registry.videos.find(row => row.id === f.upload.id).available, true);
-  assert.equal(registry.videos.find(row => row.id === f.bank.id).available, true);
-  const unmapped = f.catalog.value.blobIndex.files[1];
-  assert.equal(registry.videos.find(row => row.id === unmapped.id).available, false);
-  for (const id of [f.upload.id, f.bank.id]) assert.equal((await media.videoResponse(id, request())).status, 200);
+  assert.deepEqual(registry.families, []);
+  assert.equal((await media.videoResponse(f.upload.id, request())).status, 200);
   const snapshot = { scope, projectDocument: await f.repository.readDocument('project'), mediaRows: await f.repository.listMedia({ limit: 5000 }), runtimeCatalog: await f.repository.readRuntimeCatalog() };
   assert.equal((await media.videoRegistryCaptured(snapshot)).videos.find(row => row.id === f.upload.id).available, true);
   assert.equal((await media.videoResponseCaptured(f.upload.id, request(), snapshot)).status, 200);

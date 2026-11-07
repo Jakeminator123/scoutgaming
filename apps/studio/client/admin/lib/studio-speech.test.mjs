@@ -9,12 +9,12 @@ import {speechSlotStandard} from '../../../../../packages/presentation/contracts
 import {initialDealerVoiceDraft,dealerVoiceDraft,dealerVoicePreset} from '../../../../../packages/presentation/contracts/dealer-voice-catalog.mjs';
 
 test('confirmed original voice defaults preserve saved choices and refuse ambiguous or approximate names',()=>{
-  for(const [dealer,id] of [[{id:'paow'},'paow'],[{id:'body-7',label:' PAOW '},'paow'],[{id:'dragan'},'dragge'],[{id:'body-8',label:'Dragge'},'dragge']]) {
+  for(const [dealer,id] of [[{id:'dragge'},'dragge'],[{id:'body-7',label:' DRAGAN '},'dragge'],[{id:'dragan'},'dragge'],[{id:'body-8',label:'Dragge'},'dragge']]) {
     assert.deepEqual(initialDealerVoiceDraft(dealer,null),dealerVoiceDraft(dealerVoicePreset(id)));
     const own={provider:'elevenlabs',voiceId:'explicit-own-voice',modelId:'own-model'};
     assert.deepEqual(initialDealerVoiceDraft(dealer,own),dealerVoiceDraft(own));
   }
-  for(const dealer of [undefined,{id:'astrid'},{id:'paow',label:'Dragge'},{id:'body-7',label:'Paow copy'},{id:'unknown'}])assert.deepEqual(initialDealerVoiceDraft(dealer,null),dealerVoiceDraft(null));
+  for(const dealer of [undefined,{id:'astrid'},{id:'astrid',label:'Dragge'},{id:'body-7',label:'Dragge copy'},{id:'unknown'}])assert.deepEqual(initialDealerVoiceDraft(dealer,null),dealerVoiceDraft(null));
 });
 
 

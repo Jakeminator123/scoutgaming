@@ -62,7 +62,7 @@ export async function readAssistantData(runtime,request,input,{services=assistan
     complete = media.length < 5000;
     rows = media.map(row => ({...pick(row,['id','size','contentType','revision','createdAt','updatedAt']),
       ...pick(row.classification,['dealerId','eventId','situation','kind','role','label','notes','archived','mediaType','familyId']),
-      retained: Boolean(row.retainedBank), deletionPending: Boolean(row.deletion),
+      deletionPending: Boolean(row.deletion),
     }));
   } else if (source === 'companies' || source === 'rooms') {
     const saved = await services.admin(request,'resource-lifecycle');

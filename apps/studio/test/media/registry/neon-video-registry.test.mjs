@@ -1,74 +1,12 @@
 import test from 'node:test';
 import { seedSavedVideoProject } from '../../fixtures/video-dealer-project.mjs';
-import {RETAINED_BANK_VARIANTS,createRetainedStudioMedia} from '../../../../../packages/studio-registry/server/document-contract.mjs';
-import {loadVideoRegistry,getVideoResponse} from '../../fixtures/local-video-registry.mjs';
-import {resolveMediaFamilySelection} from '../../../../../packages/presentation/runtime/media-family-resolver.mjs';
-
-test('retained originals join exact families beside current bank bytes without replacing standards',async t=>{
-  const {registry,repository,items}=await fixture(t);
-  for(const tuple of RETAINED_BANK_VARIANTS)await repository.registerMedia(createRetainedStudioMedia(tuple.id),{actor:'explicit-original-import'});
-  const result=await registry.load();assert.equal(result.videos.length,items.length+6);
-  assert.deepEqual(result.families.flatMap(family=>family.standardIds).sort(),items.map(item=>item.id).sort());
-  for(const original of RETAINED_BANK_VARIANTS){
-    const video=result.videos.find(row=>row.id===original.id),family=result.families.find(row=>row.id===original.familyId);
-    assert.equal(video.sha256,original.sha256);assert.equal(video.bytes,original.size);assert.equal(video.retainedBank,true);
-    assert.equal(video.source,'emil');assert.equal(video.familyId,original.familyId);assert.equal(video.role,'variant');
-    assert.equal(video.reviewStatus,'unreviewed');assert.ok(family.variantIds.includes(original.id));
-    const response=await registry.response(original.id,new Request(`https://studio.example.invalid/studio/api/videos/${original.id}`,{method:'HEAD'}));
-    assert.equal(response.status,404,'missing retained bytes must never substitute current same-name bank files');
-  }
-});
-
-test('both registry and byte reader reject a substituted retained tuple before provider access',async t=>{
-  const {env,options}=await fixture(t),record=createRetainedStudioMedia(RETAINED_BANK_VARIANTS[0].id);
-  const row={id:record.id,sha256:record.sha256,size:record.size,extension:'mp4',classification:record.classification,retainedBank:{...record.retainedBank,familyId:'astrid/deal.player.left/box1'},
-    storage:{provider:'vercel-blob',pathname:record.pathname,sha256:record.sha256,size:record.size,contentType:record.contentType}};
-  let reads=0;
-  const configured={...options,env,readUploads:async()=>[row],readClassifications:async()=>[],blobClient:{get:async()=>{reads++;throw Error('must not read');}}};
-  await assert.rejects(loadVideoRegistry(configured),error=>error.status===503);
-  assert.equal((await getVideoResponse(record.id,new Request(`https://studio.example.invalid/studio/api/videos/${record.id}`),configured)).status,503);
-  assert.equal(reads,0);
-});
-
-test('live and captured retained records keep archive/tombstone states and never read pending or deleted bytes',async t=>{
-  const f=await fixture(t),record=createRetainedStudioMedia(RETAINED_BANK_VARIANTS[0].id);
-  await f.repository.initializeDocument('administration',{value:{rooms:[]},actor:'fixture'});
-  let row=(await f.repository.registerMedia(record,{actor:'explicit-original-import'})).media;
-  const active=await f.registry.load(),video=active.videos.find(item=>item.id===record.id);
-  assert.equal(video.bindingScope,'shared-local');
-  for(const archived of [true,false,true]){
-    row=await f.repository.classifyMedia(row.id,{sha256:row.sha256,expectedRevision:row.revision,metadata:{...row.classification,archived},actor:'Admin'});
-    for(const inventory of [await f.registry.load(),await f.registry.loadCaptured(await f.repository.readPresentationSnapshot())]){
-      const video=inventory.videos.find(item=>item.id===record.id),family=inventory.families.find(item=>item.id===record.retainedBank.familyId);
-      assert.equal(video.classification.archived,archived);assert.equal(video.sha256,record.sha256);
-      assert.equal(family.variantIds.includes(record.id),!archived);
-      assert.equal(resolveMediaFamilySelection(inventory,family,record.id).selected?.id===record.id,!archived);
-    }
-  }
-  let reads=0;f.options.blobClient.get=async()=>{reads++;throw Error('must never read tombstoned bytes');};
-  const requestedAt='2026-11-02T10:00:00.000Z';
-  for(const deletion of [{state:'pending',requestedAt},{state:'deleted',requestedAt,completedAt:'2026-11-02T10:00:01.000Z'}]){
-    row=await f.repository.setMediaDeletion(row.id,{sha256:row.sha256,expectedRevision:row.revision,deletion,actor:'Admin'});
-    const snapshot=await f.repository.readPresentationSnapshot();
-    for(const inventory of [await f.registry.load(),await f.registry.loadCaptured(snapshot)]){
-      const video=inventory.videos.find(item=>item.id===record.id);
-      if(deletion.state==='pending'){assert.equal(video.deletion.state,'pending');assert.equal(video.available,false);assert.equal(video.previewUrl,null);}
-      else assert.equal(video,undefined);
-      assert.equal(inventory.families.find(item=>item.id===record.retainedBank.familyId).variantIds.includes(record.id),false);
-    }
-    const request=new Request(`https://studio.example.invalid/studio/api/videos/${record.id}`);
-    assert.equal((await f.registry.response(record.id,request)).status,410);
-    assert.equal((await f.registry.responseCaptured(record.id,request,snapshot)).status,410);
-  }
-  assert.equal(reads,0);
-});
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createNeonVideoRegistry } from '../../../lib/neon-video-registry.mjs';
-import { MEDIA_FAMILY_DEFINITIONS, videoIdFromSha256 } from '../../../../../packages/studio-registry/server/video-manifest.mjs';
+import { videoIdFromSha256 } from '../../../../../packages/studio-registry/server/video-manifest.mjs';
 import { mediaBlobPath } from '../../../lib/cloud-media-store.mjs';
 import { createStudioRepository } from '../../../../../packages/studio-registry/server/document-repository.mjs';
 import { createStudioMemoryPool } from '../../../../../test/fixtures/studio-memory-pool.mjs';
@@ -81,12 +19,13 @@ import {serveAdminWorkspaceData} from '../../../lib/admin-workspace-data.mjs';
 
 const scope = Object.freeze({ environment: 'test', workspaceId: 'studio-test' });
 async function fixture(t,{empty=false,bankless=false}={}) {
+  // No catalogue carries a presentation bank; the default saved project keeps its seed dealers.
   const root = await mkdtemp(join(tmpdir(), 'croupier-neon-registry-'));
   t.after(() => {
     assert.equal(dirname(resolve(root)), resolve(tmpdir())); assert.match(basename(root), /^croupier-neon-registry-/);
     return rm(root, { recursive: true, force: true });
   });
-  const archive = join(root, 'media/dealers/astrid/runtime/presentation'); await mkdir(archive, {recursive:true});
+  await mkdir(join(root,'media'), {recursive:true});
   const pool = createStudioMemoryPool();
   // This registry fixture has no operators, packages or persisted game rooms.
   // Keep real archive checks while supplying their scoped empty inventories.
@@ -104,29 +43,18 @@ async function fixture(t,{empty=false,bankless=false}={}) {
   };
   const repository = createStudioRepository({ pool, scope });
   if(empty||bankless)seedSavedVideoProject(pool,scope,createEmptyProject());else seedSavedVideoProject(pool,scope);
-  const bank = !empty && !bankless, objects = new Map(), items = [], files = [], layout = [];
-  for (const family of bank?MEDIA_FAMILY_DEFINITIONS:[]) for (const relativePath of family.standardPaths) {
-    const bytes = Buffer.from(`0000ftypisom00000fixture:${relativePath}`), sha256 = createHash('sha256').update(bytes).digest('hex'), id = videoIdFromSha256(sha256);
-    const logicalPath = `dealers/astrid/runtime/presentation/${relativePath}`, directory = logicalPath.slice(0, logicalPath.lastIndexOf('/'));
-    const pathname = mediaBlobPath(directory, id, sha256, 'mp4'); objects.set(pathname, bytes);
-    items.push({id, familyId:family.id, role:'standard', relativePath, extension:'mp4', size:bytes.length, sha256});
-    files.push({logicalPath, id, access:'source', sha256, size:bytes.length, storage:{provider:'vercel-blob',pathname,sha256,size:bytes.length,contentType:'video/mp4'}});
-    layout.push({path:logicalPath, legacyPath:`fixture/${relativePath}`, access:'source', sha256, size:bytes.length});
-  }
-  if (bankless) {
-    // A public game asset stays indexed while no dealer bank exists.
+  const objects = new Map(), items = [], files = [], layout = [];
+  if (!empty) {
+    // A public game asset stays indexed; no dealer bank exists.
     const bytes = Buffer.from('fixture-public-game-asset'), sha256 = createHash('sha256').update(bytes).digest('hex'), id = videoIdFromSha256(sha256);
     const logicalPath = 'game/runtime/assets/fixture-table.png', pathname = mediaBlobPath('game/runtime/assets', id, sha256, 'png'); objects.set(pathname, bytes);
     files.push({logicalPath, id, access:'public', sha256, size:bytes.length, legacyUrls:['/assets/fixture-table.png'], storage:{provider:'vercel-blob',pathname,sha256,size:bytes.length,contentType:'image/png'}});
     layout.push({path:logicalPath, legacyPath:'web/public/assets/fixture-table.png', access:'public', sha256, size:bytes.length, publicUrl:'/assets/fixture-table.png'});
   }
-  const families = (bank?MEDIA_FAMILY_DEFINITIONS:[]).map(family => ({id:family.id,dealerId:family.dealerId,eventId:family.eventId,situation:family.situation,playbackType:family.playbackType,
-    standardIds: family.standardPaths.map(path => items.find(item => item.relativePath === path).id), variantIds:[]}));
   const runtimeCatalog=empty?createEmptyRuntimeMediaCatalog():{schemaVersion:1,layout:{schemaVersion:1,roots:{},files:layout},
-    presentation:bank?{schemaVersion:2,source:'emil/dealklipp-v1',families,items}:createEmptyRuntimeMediaCatalog().presentation,
+    presentation:createEmptyRuntimeMediaCatalog().presentation,
     blobIndex:{schemaVersion:1,namespace:'croupier/media',verification:'readback-sha256',files},legacy:{schemaVersion:2,entries:{}}};
   pool.seedRuntimeCatalog(scope,runtimeCatalog);
-  await writeFile(join(archive,'lab-video-manifest.json'), JSON.stringify(runtimeCatalog.presentation));
   await writeFile(join(root,'media/layout.json'), JSON.stringify(runtimeCatalog.layout));
   await writeFile(join(root,'media/blob-index.json'), 'retired disk Blob index must not be read');
   const uploadDir = join(root,'retired-uploads'); await mkdir(uploadDir);
@@ -150,20 +78,18 @@ async function fixture(t,{empty=false,bankless=false}={}) {
   async function newMedia() {
     const bytes = Buffer.from('0000ftypisom00000new-upload-fixture'), sha256 = createHash('sha256').update(bytes).digest('hex'), id = randomUUID();
     const record = {id,sha256,size:bytes.length,contentType:'video/mp4',pathname:mediaBlobPath('dealers/astrid/review/uploads',id,sha256,'mp4'),
-      classification:{dealerId:'astrid',eventId:'deal.player.left',kind:'action',role:'alternative',situation:'box0',familyId:'astrid/deal.player.left/box0',label:'New exact clip',notes:''}};
+      classification:{dealerId:'astrid',eventId:'deal.player.left',kind:'action',role:'alternative',situation:'box0',label:'New exact clip',notes:''}};
     objects.set(record.pathname,bytes); await repository.registerMedia(record,{actor:'Operator'}); return {record,bytes};
   }
   return {root,pool,repository,registry,env,options,items,objects,newMedia,runtimeCatalog,providerCalls};
 }
-test('native registry preserves the active bank and exact Neon variants without reading retired disk indexes', async t => {
-  const {registry,newMedia,items,env,root} = await fixture(t), {record} = await newMedia();
+test('native registry reads exact Neon uploads without reading retired disk indexes', async t => {
+  const {registry,newMedia,env,root} = await fixture(t), {record} = await newMedia();
   await rm(join(root,'media'),{recursive:true});
-  const result = await registry.load(); assert.equal(result.videos.length, items.length + 1);
+  const result = await registry.load(); assert.equal(result.videos.length, 1); assert.deepEqual(result.families, []);
   const video = result.videos.find(row => row.id === record.id);
-  assert.equal(video.available,true); assert.equal(video.storage,'private-blob'); assert.equal(video.bindingScope,'shared-local');
-  assert.equal(video.familyId,'astrid/deal.player.left/box0'); assert.equal(video.role,'variant'); assert.equal(video.reviewStatus,'unreviewed');
-  assert.ok(result.families.find(family => family.id === video.familyId).variantIds.includes(record.id));
-  assert.deepEqual(result.families.flatMap(family => family.standardIds).sort(),items.map(item => item.id).sort());
+  assert.equal(video.available,true); assert.equal(video.storage,'private-blob'); assert.equal(video.bindingScope,'lab-only');
+  assert.equal(video.familyId,undefined); assert.equal(video.reviewStatus,'unreviewed');
   const publicData = JSON.stringify(result); assert.ok(!publicData.includes(env.BLOB_READ_WRITE_TOKEN)); assert.ok(!publicData.includes(root)); assert.ok(!publicData.includes(record.pathname));
 });
 test('unavailable Neon does not become an empty review library or disk fallback', async t => {
@@ -178,14 +104,12 @@ test('missing cloud source, wrong scope or corrupted immutable manifest is rejec
   await assert.rejects(registry.load(),error => error.statusCode === 503);
   await assert.rejects(createNeonVideoRegistry({repository:{...repository,readRuntimeCatalog:undefined},scope,env,options}).load(),error=>error.statusCode===503);
 });
-test('active bank and new Neon preview use verified private Blob bytes with HEAD/Range', async t => {
-  const {registry,newMedia,items,objects} = await fixture(t), {record,bytes} = await newMedia();
+test('Neon preview uses verified private Blob bytes with HEAD/Range', async t => {
+  const {registry,newMedia,objects} = await fixture(t), {record,bytes} = await newMedia();
   const req = (id,method = 'GET',headers = {}) => new Request(`https://studio.example.invalid/studio/api/videos/${id}`,{method,headers});
   const head = await registry.response(record.id,req(record.id,'HEAD')); assert.equal(head.status,200); assert.equal(head.headers.get('content-length'),String(bytes.length));
   const range = await registry.response(record.id,req(record.id,'GET',{range:'bytes=2-8'})); assert.equal(range.status,206);
   assert.deepEqual(Buffer.from(await range.arrayBuffer()),bytes.subarray(2,9));
-  const active = await registry.response(items[0].id,req(items[0].id)); assert.equal(active.status,200);
-  assert.equal(createHash('sha256').update(Buffer.from(await active.arrayBuffer())).digest('hex'),items[0].sha256);
   objects.clear();
   assert.equal((await registry.response(randomUUID(),req(randomUUID()))).status,404);
 });
@@ -228,16 +152,16 @@ test('captured inventory rejects foreign scope/registration and missing or chang
   assert.equal(providerCalls.some(call=>call.method==='get'),false,'the check never downloads');
 });
 
-test('captured bank response uses its original catalog after current Neon metadata changes',async t=>{
-  const f=await fixture(t);
+test('captured response uses its original catalog after current Neon metadata changes',async t=>{
+  const f=await fixture(t),{record,bytes}=await f.newMedia();
   await f.repository.initializeDocument('administration',{value:{rooms:[]},revision:'admin-capture',actor:'tester'});
-  const snapshot=await f.repository.readPresentationSnapshot(),id=f.items[0].id;
+  const snapshot=await f.repository.readPresentationSnapshot(),id=record.id;
   const request=()=>new Request(`https://studio.example.invalid/studio/api/videos/${id}`);
   f.pool.seedRuntimeCatalog(scope,{...f.runtimeCatalog,presentation:{invalid:true}});
   await assert.rejects(f.registry.response(id,request()),error=>error.statusCode===503);
   const response=await f.registry.responseCaptured(id,request(),snapshot);
   assert.equal(response.status,200);
-  assert.equal(createHash('sha256').update(Buffer.from(await response.arrayBuffer())).digest('hex'),f.items[0].sha256);
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()),bytes);
   await assert.rejects(f.registry.loadCaptured({...snapshot,runtimeCatalog:undefined}),error=>error.statusCode===503);
 });
 
@@ -270,7 +194,7 @@ test('trash dealer uploads remain readable in live and captured inventory withou
 });
 
 
-test('empty scoped bank supports Admin intake, captured revisions and verified private Blob responses without disk media',async t=>{
+test('empty scoped catalogue supports Admin intake, captured revisions and verified private Blob responses without disk media',async t=>{
  const f=await fixture(t,{empty:true});
  await rm(join(f.root,'media'),{recursive:true});
  await f.repository.initializeDocument('administration',{actor:'Operator',value:{rooms:[],gameLanes:[],gameLane:null}});
@@ -314,13 +238,13 @@ test('empty scoped bank supports Admin intake, captured revisions and verified p
  assert.deepEqual((await f.repository.readRuntimeCatalog()).value,createEmptyRuntimeMediaCatalog(),'uploads never rewrite the immutable bank');
 });
 
-test('game assets without a presentation bank keep intake, captured inventory and verified private bytes',async t=>{
+test('game assets with the empty presentation keep intake, captured inventory and verified private bytes',async t=>{
  const f=await fixture(t,{bankless:true});
  await rm(join(f.root,'media'),{recursive:true});
  await f.repository.initializeDocument('administration',{actor:'Operator',value:{rooms:[],gameLanes:[],gameLane:null}});
  const initial=await f.registry.load();
  assert.deepEqual([initial.videos,initial.families],[[],[]]);assert.equal(initial.summary.snapshotReadable,true);
- assert.match(initial.summary.notes[0],/Tom basbank/);
+ assert.match(initial.summary.notes[0],/Uppladdade klipp/);
  const saved=await f.repository.readDocument('project');
  await f.repository.saveDocument('project',{actor:'Operator',expectedRevision:saved.revision,value:addDealer(saved.value,'newdealer','Synthetic dealer')});
  const bytes=Buffer.from('0000ftypisom00000bankless-upload'),sha256=createHash('sha256').update(bytes).digest('hex'),id=randomUUID();

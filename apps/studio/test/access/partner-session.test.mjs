@@ -496,7 +496,8 @@ import {canonicalStudioJson} from '../../../../packages/studio-registry/server/d
 import {createStudioMemoryPool} from '../../../../test/fixtures/studio-memory-pool.mjs';
 import {createStudioRepository} from '../../../../packages/studio-registry/server/document-repository.mjs';
 import {createOperatorStore} from '../../../../packages/operators/server/operator-store.mjs';
-import {defaultCompositionSettings,defaultBlackjackTableGeometry} from '../../../../packages/presentation/contracts/composition-settings.mjs';
+import {defaultCompositionSettings} from '../../../../packages/presentation/contracts/composition-settings.mjs';
+import {savedBlackjackTableGeometry} from '../../../../test/fixtures/saved-table-geometry.mjs';
 import {layerAssetPath} from '../../../../packages/presentation/contracts/presentation-layers.mjs';
 import {presentationCapabilitiesForVersion} from '../../../../packages/presentation/capability-contract.mjs';
 import {createGameEntrySelector} from '../../../../packages/presentation/server/game-entry-selector.mjs';
@@ -514,7 +515,7 @@ async function nativeBrandingFixture({anchors=false,tableGeometry=anchors,capabi
   if(tableGeometry){
     lane.operatorAdjustable.push('table.color');
     lane.layers.table={...lane.layers.table,enabled:true,default:tableAsset.id,allowed:[tableAsset.id]};
-    lane.composition.blackjackTables=[defaultBlackjackTableGeometry(tableAsset.id)];
+    lane.composition.blackjackTables=[savedBlackjackTableGeometry(tableAsset.id)];
     if(anchors)lane.composition.blackjackTables[0].desktop.anchors={cards:{target:'scene',rect:{x:.1,y:.2,width:.6,height:.5}}};
   }
   // v2 intentionally keeps this room on its one published portrait adapter.
@@ -532,7 +533,7 @@ async function nativeBrandingFixture({anchors=false,tableGeometry=anchors,capabi
   function anchoredPresentation(){
     const value=structuredClone(presentation),target=value.lanes[0];
     target.layers.table={...target.layers.table,enabled:true,default:tableAsset.id,allowed:[tableAsset.id]};
-    value.assets=[tableAsset];target.composition.blackjackTables=[defaultBlackjackTableGeometry(tableAsset.id)];
+    value.assets=[tableAsset];target.composition.blackjackTables=[savedBlackjackTableGeometry(tableAsset.id)];
     target.composition.blackjackTables[0].desktop.anchors={cards:{target:'scene',rect:{x:.1,y:.2,width:.6,height:.5}}};
     return value;
   }

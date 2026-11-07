@@ -802,21 +802,26 @@ test('native publication of all measured filmed takes requires v29 and installed
 });
 
 // AI table graphics: publication refuses one drawn for another dealer or placement.
+// Drawn for Dragan, the code dealer; a dealer without a profile of its own inherits the standard bank on the same boxes.
 const aiTableId='a1000000-0000-4000-8000-000000000001';
 function aiTableAsset(label){return {schemaVersion:1,id:aiTableId,role:'table',game:'blackjack',label,sha256:'c'.repeat(64),size:2048,contentType:'image/webp',width:1215,height:2074,
   pathname:`croupier/media/tables/${aiTableId}/${'c'.repeat(64)}.webp`};}
-const drawnForPaow=composition=>aiImageLabel('Grön filt',{dealerId:'paow',placement:aiPlacementHash(composition??defaultCompositionSettings())});
+const drawnForDragan=composition=>aiImageLabel('Grön filt',{dealerId:'dragan',placement:aiPlacementHash(composition??defaultCompositionSettings())});
 
-test('Admin package publication refuses an AI table graphic after a dealer swap, with a fixed answer; manual material passes', async () => {
+test('Admin package publication refuses an AI table graphic drawn for another placement, with a fixed answer; a dealer on the same boxes and manual material pass', async () => {
   const pool=memoryPool(),project=createSeedProject(),lane=project.lanes[0];
-  project.layerAssets=[aiTableAsset(drawnForPaow())];lane.layers.table={enabled:true,default:aiTableId,allowed:[aiTableId]};
+  const moved=defaultCompositionSettings();moved.desktop.table={width:.5,x:0,y:.35};
+  project.layerAssets=[aiTableAsset(drawnForDragan(moved))];lane.layers.table={enabled:true,default:aiTableId,allowed:[aiTableId]};
   const {api}=apiFor(pool,project);
   await createSgTest(pool);
-  // The template's dealer is not the one the table was drawn for.
+  // The template's placement is not the one the table was drawn for.
   const refused=await api.handle(request('operator-package',{operatorId:'sg-test',lanes:[lane.id]}));
   assert.equal(refused.status,422);
-  assert.deepEqual(await refused.json(),{error:'ai_table_misfit',code:'ai_table_misfit',compositionId:lane.id,assetId:aiTableId,reason:'ai_table_other_dealer'});
+  assert.deepEqual(await refused.json(),{error:'ai_table_misfit',code:'ai_table_misfit',compositionId:lane.id,assetId:aiTableId,reason:'ai_table_other_placement'});
   assert.equal((await (await createOperatorStore({sql:pool,scope,now:clock})).getCurrentPackage('sg-test'))?.revision??null,null,'nothing was frozen');
+  // The template's dealer (Astrid) inherits the standard bank, which lands on Dragan's boxes.
+  project.layerAssets[0].label=drawnForDragan();
+  assert.equal((await api.handle(request('operator-package',{operatorId:'sg-test',lanes:[lane.id]}))).status,200,'drawn for another dealer on the same boxes');
   project.layerAssets[0].label='Blackjack · eget bord';
   const manual=await api.handle(request('operator-package',{operatorId:'sg-test',lanes:[lane.id]}));
   assert.equal(manual.status,200,'the same table as ordinary material publishes');
@@ -824,8 +829,8 @@ test('Admin package publication refuses an AI table graphic after a dealer swap,
 
 test('native package publication lets a fitting AI table through and refuses a moved placement before any I/O', async () => {
   for (const [composition,refuse] of [[undefined,false],[{...defaultCompositionSettings(),desktop:{...defaultCompositionSettings().desktop,table:{width:.5,x:0,y:.35}}},true]]) {
-    const f=await nativeFixture({dealer:'paow'}),doc=await f.repository.readDocument('project');
-    doc.value.layerAssets=[aiTableAsset(drawnForPaow())];
+    const f=await nativeFixture({dealer:'dragan'}),doc=await f.repository.readDocument('project');
+    doc.value.layerAssets=[aiTableAsset(drawnForDragan())];
     const lane=doc.value.lanes.find(row=>row.id===f.lane.id);lane.layers.table={enabled:true,default:aiTableId,allowed:[aiTableId]};
     if (composition) lane.composition=composition;
     await f.repository.saveDocument('project',{value:doc.value,expectedRevision:doc.revision,actor:'tester',layerMeasurementAuthority});
@@ -838,10 +843,10 @@ test('native package publication lets a fitting AI table through and refuses a m
 test('publish-scene-layout refuses a moved placement for an AI table drawn for the old one, and passes one drawn for the new', async () => {
   const published=defaultCompositionSettings();published.mobile.table={width:1.75,x:0,y:.35};published.mobile.dealer.y=.03;
   const moved=structuredClone(published);moved.desktop.table.width=.8;
-  const stale=await placementFixture({dealer:'paow',tableLabel:drawnForPaow(published)}),before=await stale.direct.getCurrentPackage('north');
+  const stale=await placementFixture({dealer:'dragan',tableLabel:drawnForDragan(published)}),before=await stale.direct.getCurrentPackage('north');
   await assert.rejects(stale.prepare(),error=>error.code==='ai_table_misfit'&&error.reason==='ai_table_other_placement'&&error.assetId===placementTable);
   assert.equal((await stale.direct.getCurrentPackage('north')).revision,before.revision,'the published package is unchanged');
-  const redrawn=await placementFixture({dealer:'paow',tableLabel:drawnForPaow(moved)});
+  const redrawn=await placementFixture({dealer:'dragan',tableLabel:drawnForDragan(moved)});
   const receipt=await redrawn.publish(await redrawn.prepare());
   assert.equal(receipt.packageRevision,10);assert.equal(receipt.presentation.lanes[0].composition.desktop.table.width,.8);
 });
@@ -904,10 +909,10 @@ function brandingApi(f,db){
 
 test('approved company material survives every rebuilding publisher: Admin package, scene layout, idle refresh and the company\'s drafts',async t=>{
   const db=await materialDatabase();t.after(()=>db.pool.end());
-  const f=await nativeFixture({dealer:'paow',materials:()=>db.store});
+  const f=await nativeFixture({dealer:'dragan',materials:()=>db.store});
   const lane=await unlockOwnMaterial(f);
   await approve(db.store,ownBackground,'background');
-  await approve(db.store,ownTable,'table',operatorTableBinding('paow',lane));
+  await approve(db.store,ownTable,'table',operatorTableBinding('dragan',lane));
   const kept=(presentation,step)=>{assert.ok(has(presentation,ownBackground,'background'),step+': background');assert.ok(has(presentation,ownTable,'table'),step+': table');};
   const stored=async()=>readPackagePresentation(await f.direct.getCurrentPackage('north'));
   // Without a room on the template nothing is added; the warning says why.
@@ -926,14 +931,14 @@ test('approved company material survives every rebuilding publisher: Admin packa
   kept(sceneReceipt.presentation,'scene layout');kept(await stored(),'scene layout stored');
   // 3. Idle refresh: only the saved idle selection changes.
   const alternate={...structuredClone(f.record),id:'10000000-0000-4000-8000-000000000099',sha256:'d'.repeat(64)};
-  alternate.classification.label='Extra idle';alternate.pathname=`croupier/media/dealers/paow/review/uploads/${alternate.id}/${alternate.sha256}.mp4`;
+  alternate.classification.label='Extra idle';alternate.pathname=`croupier/media/dealers/dragan/review/uploads/${alternate.id}/${alternate.sha256}.mp4`;
   await f.repository.registerMedia(alternate,{actor:'tester'});
   const idleDoc=await f.repository.readDocument('project');
-  idleDoc.value.dealerIdlePolicies=[{dealerId:'paow',policy:{schemaVersion:1,familyId:'paow/idle.ready/ready',base:[{videoId:mediaId,weight:100,durationMs:1625}],
+  idleDoc.value.dealerIdlePolicies=[{dealerId:'dragan',policy:{schemaVersion:1,familyId:'dragan/idle.ready/ready',base:[{videoId:mediaId,weight:100,durationMs:1625}],
     variants:[{videoId:alternate.id,use:'rotation',automatic:null,durationMs:1625}],
     rotation:{clips:[mediaId,alternate.id].map(videoId=>({videoId,phase:'any',from:'rest',to:'rest',weight:20,head:false,calm:true}))}}}];
   await f.repository.saveDocument('project',{value:idleDoc.value,expectedRevision:idleDoc.revision,actor:'tester'});
-  const idleReceipt=await admin(f,{action:'refresh-dealer-idle',operatorId:'north',roomId:room.id,dealerId:'paow',expectedPackageRevision:4});
+  const idleReceipt=await admin(f,{action:'refresh-dealer-idle',operatorId:'north',roomId:room.id,dealerId:'dragan',expectedPackageRevision:4});
   assert.equal(idleReceipt.packageRevision,5);assert.ok(idleReceipt.presentation.playback.media.some(row=>row.id===alternate.id));
   kept(idleReceipt.presentation,'idle refresh');kept(await stored(),'idle refresh stored');
   // 4. The company's draft chooses its own background: save, review and publish.

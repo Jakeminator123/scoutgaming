@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
 import {cloneStudioJson, StudioStorageError} from './storage-contract.mjs';
-import {validateMediaLayout,PRESENTATION_BANK_PATH} from './media-layout.mjs';
-import {createEmptyPresentationManifest,isEmptyPresentationManifest,validatePresentationManifest} from './video-manifest.mjs';
+import {validateMediaLayout} from './media-layout.mjs';
+import {createEmptyPresentationManifest,validatePresentationManifest} from './video-manifest.mjs';
 import {validatePrivateMedia} from './private-media-contract.mjs';
 import {validateRuntimeObjectRetirements,runtimeCatalogBindings,runtimeObjectReferences,runtimeObjectRetirementMatches} from './runtime-object-contract.mjs';
 
@@ -16,9 +16,9 @@ export const runtimeCatalogJson=value=>{
 };
 export const runtimeCatalogRevision=value=>hash(runtimeCatalogJson(value));
 
-// Explicit absence of an immutable bank, never a fallback for missing/corrupt SQL.
+// Explicit absence of indexed media, never a fallback for missing/corrupt SQL.
 // Uploaded clips and layers remain separate scoped media/project records.
-// A catalogue with game/site assets may also carry this empty presentation.
+// Every catalogue carries the empty presentation; the retired bank is not read.
 const emptyCatalog={schemaVersion:1,layout:{schemaVersion:1,roots:{},files:[]},
   blobIndex:{schemaVersion:1,namespace:'croupier/media',verification:'readback-sha256',files:[]},
   presentation:createEmptyPresentationManifest(),
@@ -42,7 +42,7 @@ export function validateRuntimeMediaCatalog(source) {
     validateMediaLayout(value.layout);
     validatePresentationManifest(value.presentation);
     // Only the exact empty catalogue may carry no media at all.
-    if(isEmptyPresentationManifest(value.presentation)&&!value.layout.files.length)fail();
+    if(!value.layout.files.length)fail();
     const index=value.blobIndex;
     if(index.schemaVersion!==1||index.namespace!=='croupier/media'||index.verification!=='readback-sha256'||!Array.isArray(index.files)||index.files.length>20000)fail();
     const layout=new Map(value.layout.files.map(row=>[row.path,row])), blobs=new Map();
@@ -55,10 +55,6 @@ export function validateRuntimeMediaCatalog(source) {
       blobs.set(row.logicalPath,row);
     }
     for(const row of value.layout.files)if(row.access!=='source'&&!blobs.has(row.path))fail();
-    for(const item of value.presentation.items){
-      const row=blobs.get(PRESENTATION_BANK_PATH+'/'+item.relativePath);
-      if(!row||row.id!==item.id||row.sha256!==item.sha256||row.size!==item.size)fail();
-    }
     if(value.legacy.schemaVersion!==2||!value.legacy.entries||Array.isArray(value.legacy.entries)||typeof value.legacy.entries!=='object')fail();
     for(const [path,text] of Object.entries(value.legacy.entries)){
       if(!safe(path)||!path.startsWith('media/')||typeof text!=='string')fail();

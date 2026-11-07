@@ -89,7 +89,7 @@ test('fact memory travels for a dealer with a persona in the status (shared tabl
   const asOf = Date.now();
   const conversationMemory = { asOf, facts: [{ id: 'memory-trip', topicId: 'trip', kind: 'player-assertion',
     quote: 'I am going to Lisbon.', saidAt: asOf - 1000, expiresAt: asOf + 86400000 }] };
-  const profile = { ...dealerPersonaProfileView({ id: 'paow' }).profile, language: 'sv' };
+  const profile = { ...dealerPersonaProfileView({ id: 'dragan' }).profile, language: 'sv' };
   for (const dealerId of ['nora', 'orbit', 'vera-v1']) {
     const input = envelope(); input.status.dealerId = dealerId; input.status.conversationMemory = conversationMemory;
     input.status.persona = createDealerPersonaContext({ label: 'Orbit', personaProfile: profile }, ['operator-a', 'room-a', 2, 'config-a']);
@@ -107,7 +107,7 @@ test('fact memory travels only for a dealer with a registered chat persona', () 
   const asOf = Date.now();
   const conversationMemory = { asOf, facts: [{ id: 'memory-trip', topicId: 'trip', kind: 'player-assertion',
     quote: 'I am going to Lisbon.', saidAt: asOf - 1000, expiresAt: asOf + 86400000 }] };
-  for (const dealerId of ['paow', 'dragan', 'jakob-2']) {
+  for (const dealerId of ['dragan', 'jakob-2']) {
     const input = envelope(); input.status.dealerId = dealerId; input.status.conversationMemory = conversationMemory;
     assert.deepEqual(normalizeProductSpeechEnvelope(input).status.conversationMemory, conversationMemory, dealerId);
   }

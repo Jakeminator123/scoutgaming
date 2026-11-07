@@ -373,7 +373,7 @@ test('inside the environment editor the panel leaves publication, the room list 
 });
 
 // Standardbord (2026-11-05): the dealer's film bank names a table graphic with a measured placement in its manifest.
-// PAOW's standard is the deep wide olive table J3 (Jakob 2026-11-06); bord-3d-v2 is an alternative.
+// The standard bank's table is the deep wide olive table J3 (Jakob 2026-11-06); bord-3d-v2 is an alternative.
 function standardHarness(lane=()=>{},{inView}={}){
   const h=panelHarness(),t2=tableAssetFor(T2_V2_MANIFEST,'00000000-0000-4000-8000-000000000011','Bord 3D v2');
   const olive=tableAssetFor(STANDARD_J3_MANIFEST,'00000000-0000-4000-8000-000000000012','Djupt olivbord J3');
@@ -387,7 +387,7 @@ function standardHarness(lane=()=>{},{inView}={}){
 }
 test('Placera shows the Standardbord row; a new environment gets the standard in its draft when editing starts, once',()=>{
   const h=standardHarness();
-  assert.equal(h.row().props.view.text,'Standard från filmbanken PAOW (uppmätt 2026-11-06)');
+  assert.equal(h.row().props.view.text,'Standard från filmbanken Standard (uppmätt 2026-11-06)');
   assert.equal(h.row().props.disabled,true,'viewing the environment never edits it');assert.equal(h.edits.length,0);
   assert.equal(h.standard.asked.at(-1).dealerId,'astrid');assert.equal(h.standard.asked.at(-1).compositionId,h.props.project.lanes[0].id);
   h.edit();h.render();
@@ -410,7 +410,7 @@ test('an environment with its own placement keeps it; Återställ till standarde
 
 test('an environment that already has the standard, rows in any order, is not offered Återställ till standarden',()=>{
   const h=standardHarness((lane,{t2,olive})=>{lane.layers.table={enabled:true,default:olive.id,allowed:[olive.id,t2.id]};
-    const standard={tableId:olive.id,placement:STANDARD_J3_MANIFEST.placements[0]};
+    const standard={tableId:olive.id,placement:STANDARD_J3_MANIFEST.placements[0],contour:tableStandard.tableContourFor(olive)};
     const composition=tableStandard.applyTableStandard(settings.defaultCompositionSettings(),standard);
     lane.composition={...composition,blackjackTables:[settings.defaultBlackjackTableGeometry(t2.id),...composition.blackjackTables]};});
   h.edit();h.render();assert.equal(h.edits.length,0);

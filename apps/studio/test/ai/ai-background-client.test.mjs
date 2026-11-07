@@ -113,7 +113,8 @@ test('inspiration images: PNG, JPEG or WebP, shrunk in the browser to at most 15
 test('labels and table dealers follow the layer contract and the filmed profile registry',()=>{
   assert.equal(aiImageLabel('  Mörk <studio>\n med   ljus '),'AI · Mörk studio med ljus');
   assert.ok(aiImageLabel('x'.repeat(600)).length<=80);assert.equal(aiImageLabel(''),'AI · bild');
-  assert.deepEqual(aiTableDealers([{id:'paow',label:'PAOW'},{id:'astrid',label:'Astrid'},{id:'dragan',label:'Dragan'},{id:'ny',label:'Ny'}]).map(row=>row.id),['paow','dragan']);
+  // Code dealers and dealers inheriting the standard bank; not a studio profile of its own or an invalid id.
+  assert.deepEqual(aiTableDealers([{id:'astrid',label:'Astrid'},{id:'dragan',label:'Dragan'},{id:'ny',label:'Ny'},{id:'egen',label:'Egen',filmedProfile:{}},{id:'Ogiltig',label:'Ogiltig'}]).map(row=>row.id),['astrid','dragan','ny']);
   const lanes=[{id:'roulette',label:'Roulette',dealers:['anna']},{id:'paow-bord',label:'PAOW-bord',dealers:['paow','dragan']},{id:'andra',label:'Andra',dealers:['paow']}];
   assert.deepEqual(aiSceneTemplates(lanes,'paow').map(row=>row.id),['paow-bord','andra'],'the first template that allows the dealer comes first');
   assert.deepEqual(aiSceneTemplates(lanes,'astrid'),[]);assert.deepEqual(aiSceneTemplates(undefined,'paow'),[]);
@@ -142,8 +143,8 @@ test('the exported dialog renders its trigger and stays closed until opened',()=
   // One trigger, "Skapa med AI", in the Admin kit; the kit's native dialog renders nothing until opened.
   assert.match(closed,/Skapa med AI<\/button>/);assert.doesNotMatch(closed,/Beskriv bakgrunden|Skapa bakgrund med AI|role="dialog"/);assert.doesNotMatch(closed,/disabled=""/);
   assert.match(closed,/<dialog[^>]*><\/dialog>/,'the closed dialog has no content');
-  assert.match(html({role:'table',dealers:[{id:'paow',label:'PAOW'}]}),/Skapa med AI<\/button>/);
-  for (const props of [{role:'table',game:'roulette',dealers:[{id:'paow',label:'PAOW'}]},{role:'table',dealers:[{id:'astrid',label:'Astrid'}]},{disabled:true}]) {
+  for (const id of ['dragan','astrid']) assert.doesNotMatch(html({role:'table',dealers:[{id,label:id}]}),/<button[^>]*disabled=""/,id);
+  for (const props of [{role:'table',game:'roulette',dealers:[{id:'dragan',label:'Dragan'}]},{role:'table',dealers:[{id:'egen',label:'Egen',filmedProfile:{}}]},{disabled:true}]) {
     assert.match(html(props),/<button[^>]*disabled=""/,JSON.stringify(props));
   }
 });
@@ -160,16 +161,18 @@ test('SHA-256 runs synchronously in the browser and matches Node',()=>{
 });
 
 test('an AI table graphic fits only a scene template with its dealer landings and placement; all other material passes',()=>{
-  const fit={dealerId:'paow',placement:aiPlacementHash(defaultCompositionSettings())};
-  const asset={role:'table',label:aiImageLabel('Grön filt',fit)},lane={dealers:['paow']};
+  const fit={dealerId:'dragan',placement:aiPlacementHash(defaultCompositionSettings())};
+  const asset={role:'table',label:aiImageLabel('Grön filt',fit)},lane={dealers:['dragan']};
   assert.deepEqual(aiTableFitsTemplate(asset,lane),{ok:true},'no composition: the defaults it was drawn for');
-  assert.deepEqual(aiTableFitsTemplate(asset,{dealers:['paow','dragan'],composition:defaultCompositionSettings()}),{ok:true},'Dragan lands where PAOW lands');
-  for (const other of [{dealers:['astrid']},{dealers:['paow','ny-dealer']},{dealers:[]}]) {
+  assert.deepEqual(aiTableFitsTemplate(asset,{dealers:['dragan'],composition:defaultCompositionSettings()}),{ok:true},'the explicit default placement it was drawn for');
+  // The standard bank lands on Dragan's boxes, so a dealer inheriting it fits; no dealer or an invalid one does not.
+  for (const same of [{dealers:['astrid']},{dealers:['dragan','ny-dealer']}]) assert.deepEqual(aiTableFitsTemplate(asset,same),{ok:true});
+  for (const other of [{dealers:['dragan','Ogiltig']},{dealers:[]}]) {
     assert.deepEqual(aiTableFitsTemplate(asset,other),{ok:false,code:'ai_table_other_dealer',reason:AI_TABLE_MISFIT.ai_table_other_dealer});
   }
   const moved=defaultCompositionSettings();moved.mobile.table={width:1.58,x:0,y:.35};
-  assert.deepEqual(aiTableFitsTemplate(asset,{dealers:['paow'],composition:moved}),{ok:false,code:'ai_table_other_placement',reason:AI_TABLE_MISFIT.ai_table_other_placement});
-  assert.equal(aiTableFitsTemplate(asset,{dealers:['paow'],composition:{mobile:{}}}).code,'ai_table_other_placement');
+  assert.deepEqual(aiTableFitsTemplate(asset,{dealers:['dragan'],composition:moved}),{ok:false,code:'ai_table_other_placement',reason:AI_TABLE_MISFIT.ai_table_other_placement});
+  assert.equal(aiTableFitsTemplate(asset,{dealers:['dragan'],composition:{mobile:{}}}).code,'ai_table_other_placement');
   for (const material of [{role:'table',label:'Blackjack · grön filt'},{role:'background',label:asset.label},{role:'table',label:'Bord från AI, omdöpt'},null]) {
     assert.deepEqual(aiTableFitsTemplate(material,{dealers:['astrid'],composition:moved}),{ok:true});
   }
@@ -179,15 +182,15 @@ test('choosing a table in a scene template blocks a misfit AI graphic and explai
   const {exports:{LayerAssetSelect},localRequire}=loadTs(new URL('../../components/layer-selectors.tsx',import.meta.url));
   const {createElement}=localRequire('react'),{renderToStaticMarkup}=localRequire('react-dom/server');
   const placement=aiPlacementHash(defaultCompositionSettings()),asset=(id,label)=>({schemaVersion:1,id,role:'table',game:'blackjack',label,sha256:'a'.repeat(64),size:100,contentType:'image/webp',pathname:'x',width:1215,height:2074});
-  const ai=asset('00000000-0000-4000-8000-0000000000a1',`AI · Grön filt · paow · ${placement}`),manual=asset('00000000-0000-4000-8000-0000000000a2','Blackjack · eget bord');
+  const ai=asset('00000000-0000-4000-8000-0000000000a1',`AI · Grön filt · dragan · ${placement}`),manual=asset('00000000-0000-4000-8000-0000000000a2','Blackjack · eget bord');
   const lane=dealers=>({id:'miljö',label:'Miljö',dealers,layers:{table:{enabled:true,default:null,allowed:[]},background:{enabled:false,default:null,allowed:[],mode:'baked'}}});
   const html=props=>renderToStaticMarkup(createElement(LayerAssetSelect,{role:'table',assets:[ai,manual],onChange:()=>{},...props}));
-  const fits=html({lane:lane(['paow'])});
+  const fits=html({lane:lane(['dragan'])});
   assert.doesNotMatch(fits,/passar inte miljön/);assert.doesNotMatch(fits,/<option[^>]*disabled=""[^>]*value="00000000-0000-4000-8000-0000000000a1"|value="00000000-0000-4000-8000-0000000000a1"[^>]*disabled=""/);
-  const other=html({lane:lane(['astrid'])});
+  const other=html({lane:lane([])});
   assert.match(other,/value="00000000-0000-4000-8000-0000000000a1" disabled=""/);assert.match(other,/passar inte miljön/);
   assert.doesNotMatch(other,/value="00000000-0000-4000-8000-0000000000a2" disabled=""/,'manual material is never blocked');
-  const chosen={...lane(['astrid']),layers:{...lane(['astrid']).layers,table:{enabled:true,default:ai.id,allowed:[ai.id]}}};
+  const chosen={...lane([]),layers:{...lane([]).layers,table:{enabled:true,default:ai.id,allowed:[ai.id]}}};
   assert.match(html({lane:chosen}),new RegExp('role="alert">'+ai.label.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+': Bordsgrafiken är ritad för en annan dealer'));
 });
 
@@ -200,19 +203,20 @@ test('styles: the bolder presets come first, every preset has a table style, and
 });
 
 test('the dialog suggests Bordsbredd % from the dealer\'s reach',()=>{
-  const suggestion=aiTableWidthSuggestion('paow',defaultCompositionSettings());
+  const suggestion=aiTableWidthSuggestion('dragan',defaultCompositionSettings());
   assert.equal(suggestion.changed,true);assert.deepEqual(suggestion.current.percent,{desktop:31.6,mobile:100});
   assert.deepEqual(suggestion.suggested.percent,{desktop:37.7,mobile:119});
   assert.ok(suggestion.suggested.share>=suggestion.range.min&&suggestion.suggested.share<=suggestion.range.max);
   assert.deepEqual(suggestion.suggested.tableWidth,{mobile:suggestion.suggested.composition.mobile.table.width,desktop:suggestion.suggested.composition.desktop.table.width});
-  assert.equal(aiTableWidthSuggestion('astrid',defaultCompositionSettings()),null);
+  assert.deepEqual(aiTableWidthSuggestion('astrid',defaultCompositionSettings()),suggestion,'a dealer inheriting the standard bank gets the same reach');
+  assert.equal(aiTableWidthSuggestion('Ogiltig',defaultCompositionSettings()),null);
 });
 
 test('the shape preview uses the provider geometry and cuts away pixels outside the server silhouette',async()=>{
-  const composition=aiTableWidthSuggestion('paow').suggested.composition;
-  const template=filmedTableTemplate('paow',{composition});
+  const composition=aiTableWidthSuggestion('dragan').suggested.composition;
+  const template=filmedTableTemplate('dragan',{composition});
   for (const preset of ['casino','neon']) {
-    const preview=aiTableShapePreview('paow',composition,preset);
+    const preview=aiTableShapePreview('dragan',composition,preset);
     assert.deepEqual([preview.width,preview.height],[template.canvas.width,template.canvas.height]);
     const actual=await sharp(Buffer.from(decodeURIComponent(preview.dataUrl.split(',')[1]))).ensureAlpha().raw().toBuffer();
     const expected=await sharp(Buffer.from(filmedTableSvg(template,'reference',{look:AI_TABLE_STYLES[preset].look})))
@@ -226,8 +230,8 @@ test('the shape preview uses the provider geometry and cuts away pixels outside 
     assert.equal(actual[at+3],255,'dealer cards land on opaque felt');
   }
   const bad=structuredClone(composition);bad.mobile.table.y+=.2;
-  assert.equal(aiTableShapePreview('paow',bad,'casino'),null);
-  assert.equal(aiTableShapePreview('missing',composition,'casino'),null);
+  assert.equal(aiTableShapePreview('dragan',bad,'casino'),null);
+  assert.equal(aiTableShapePreview('Ogiltig',composition,'casino'),null);
 });
 
 test('library inspiration keeps catalogue identities and only lists registered, bounded images of the requested role',()=>{

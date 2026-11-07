@@ -2,15 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createStudioProjectBindings } from '../../../../../packages/presentation/server/studio-project-bindings.mjs';
 import { createSeedProject } from '../../../../../packages/presentation/contracts/studio-model.mjs';
+import { createIdlePolicyFixture } from '../../fixtures/idle-policy.mjs';
 
 const actionId = '00000000-0000-4000-8000-000000000010';
 function fixture() {
-  const project = createSeedProject(), idle = project.idlePolicy;
+  const project = createSeedProject(), idle = project.idlePolicy = createIdlePolicyFixture();
   const videos = [...idle.base.map(row => ({id:row.videoId,role:'standard'})),...idle.variants.map(row => ({id:row.videoId,role:'variant'}))]
     .map(row => ({...row,dealer:'astrid',eventId:'idle.ready',familyId:idle.familyId,available:true,integrity:'unchecked',sha256:'a'.repeat(64),bytes:32}));
   videos.push({id:actionId,role:'variant',dealer:'astrid',eventId:'deal.player.left',familyId:'astrid/deal.player.left/box0',available:true,integrity:'unchecked',sha256:'b'.repeat(64),bytes:32});
   const registry = {videos,families:[{id:idle.familyId,dealerId:'astrid',eventId:'idle.ready',playbackType:'idle-pool',standardIds:idle.base.map(row => row.videoId),variantIds:idle.variants.map(row => row.videoId)},
-    {id:'astrid/deal.player.left/box0',dealerId:'astrid',eventId:'deal.player.left',situation:'box0',playbackType:'once',standardIds:[],variantIds:[actionId]}],summary:{archiveSource:'emil-default'}};
+    {id:'astrid/deal.player.left/box0',dealerId:'astrid',eventId:'deal.player.left',situation:'box0',playbackType:'once',standardIds:[],variantIds:[actionId]}],summary:{}};
   project.mediaPolicy = [{familyId:'astrid/deal.player.left/box0',variants:[{videoId:actionId,selection:{rules:true,model:false,random:false},priority:10,triggerIds:[]}]}];
   return {project,registry,verify:createStudioProjectBindings({videoRegistry:async () => registry})};
 }

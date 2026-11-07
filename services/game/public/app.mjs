@@ -28,7 +28,7 @@ import { applyTableColor, mountPlayerChoices, readChoices, resolvePlayerSelectio
 import { createPresentationStartup } from './presentation-startup.mjs';
 import { registeredFilmedProfile, frozenFilmedProfile, frozenFilmedVariants } from './dealer-filmed-profiles.mjs';
 import { handValue } from './blackjack.mjs';
-import { sideBetWin, roundWin, announceRound } from './blackjack-feedback.mjs';
+import { sideBetWin, sideCardsShown, roundWin, announceRound } from './blackjack-feedback.mjs';
 import { totalLabel } from './card-presentation/renderer-support.js';
 import { cardFaceArt } from './card-art.mjs';
 import { createMovingDealPlayback } from './moving-speech-sequence.mjs';
@@ -120,7 +120,8 @@ const playerChoice = entrySelection.choices ? resolvePlayerSelection({
 }) : null;
 if (playerChoice) {
   writeChoices(choiceStorage, entrySelection.operator, playerChoice.nextStored, previewSessionId);
-  if (playerChoice.tableColor) applyTableColor(document, playerChoice.tableColor);
+  // The felt itself takes the colour in the composed scene (compositor.js feltTone), the controls their accents.
+  if (playerChoice.tableColor) { applyTableColor(document, playerChoice.tableColor); layerComposition?.setTableTone?.(playerChoice.feltColor); }
   if(playerChoice.backgroundValue)layerComposition?.setBackground(playerChoice.backgroundValue);
   if(playerChoice.tableValue)layerComposition?.setTable(playerChoice.tableValue);
   if (playerChoice.navigateDealer) await presentationStartup.navigate(dealerVersionPath(playerChoice.navigateDealer, 'original', location.search), url => location.replace(url));
@@ -990,9 +991,13 @@ function dealCardTo(container, card, { faceDown = false, shoeDraw = card?.shoeDr
   container.style.setProperty('--fan', Math.min(1, 3.2 / Math.max(2, total)).toFixed(3));
   container.appendChild(el);
   el.dealt = flyFromShoe(el, card, faceDown, motion);
+  // A side bet's result waits until its cards have landed (blackjack-feedback.mjs sideCardsShown).
+  if (Number.isFinite(shoeDraw)) { const draw = shoeDraw; landings.set(draw, Promise.resolve(el.dealt).catch(() => {}).then(() => { if (landings.has(draw)) landedDraws.add(draw); })); }
   return el;
 }
+const landedDraws = new Set(), landings = new Map();
 function clearTable() {
+  landedDraws.clear(); landings.clear();
   localCards?.clear();
   document.querySelectorAll('.cards').forEach(c => (c.innerHTML = ''));
   document.querySelectorAll('.hand-total').forEach(b => b.remove());
@@ -1093,10 +1098,13 @@ async function dealSequence() {
   await endDealingTake();
   // side bets resolve on the deal, like the real game
   let sideWin = false;
+  // The side bets' cards land first (at most 2.5 s): a result never shows before the cards it was read from.
+  const upDraw = round.dealer[0]?.shoeDraw, shown = draw => landedDraws.has(draw);
+  await Promise.race([Promise.all([...landings.values()]), sleep(2500)]);
   live.forEach((b, i) => {
-    if (!(b.pp || b.tp)) return;
+    if (!(b.pp || b.tp) || !sideCardsShown(b, shown, upDraw)) return;
     const el = seatOfLive(i).querySelector('.sideresult');
-    const win = sideBetWin(b);
+    const win = sideBetWin(b, { shown, upDraw });
     if (win) {
       sideWin = true;
       el.textContent = `${b.sideLabels.join(' · ')} +${fmt(win.profit)}`;
@@ -1453,7 +1461,7 @@ if (playerChoice && entrySelection.choices) {
       playerChoice.nextStored = { ...playerChoice.nextStored, tableColor: color };
       playerChoice.tableColor = color;
       remember({ tableColor: color });
-      applyTableColor(document, color);
+      applyTableColor(document, color); layerComposition?.setTableTone?.(color === playerChoice.laneColor ? null : color);
     },
     onBackground: id => {
       playerChoice.nextStored = { ...playerChoice.nextStored, background: id };

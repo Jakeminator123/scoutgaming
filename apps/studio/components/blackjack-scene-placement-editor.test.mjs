@@ -29,11 +29,21 @@ function fixture(){
 
 test('a small mobile preview keeps device-sized touch geometry and never invents thumbnail overflow',()=>{
   const h=fixture();h.props.layout='mobile';h.props.scene.settings.mobile.table={width:1.75,x:0,y:.35};
-  h.props.value.mobile={betMode:'under-cards',cardWidth:.038,dealer:{x:.5,y:.13},seats:[.324,.5,.676].map((x,i)=>({card:{x,y:i===1?.22:.19},bet:{x,y:.43}}))};
+  h.props.value.mobile={betMode:'under-cards',cardWidth:.038,dealer:{x:.5,y:.13},seats:Array.from({length:7},(_,i)=>({card:{x:.31+.063*i,y:i===3?.22:.19},bet:{x:.31+.063*i,y:.43}}))};
   const small=h.preview(151,151*16/9),large=h.preview(390,390*16/9);
   const marks=tree=>nodes(tree,n=>n.props?.['data-mark']).map(n=>n.props.transform);
   assert.deepEqual(marks(small),marks(large),'CSS preview size does not move the physical card or chip targets');
   assert.equal(nodes(small,n=>n.props?.role==='status').length,0,'valid device geometry must not report thumbnail-only overflow');
+});
+test('a phone layout saved with three seats shows seven, and an edit saves all seven',()=>{
+  const h=fixture();h.props.layout='mobile';h.props.value.mobile.seats=h.props.value.mobile.seats.slice(2,5);
+  const marks=nodes(h.preview(390,390*16/9),n=>n.props?.['data-mark']).map(n=>n.props['data-mark']);
+  assert.deepEqual(marks.filter(id=>id.startsWith('card:')),['card:0','card:1','card:2','card:3','card:4','card:5','card:6']);
+  const tree=h.render();assert.match(text(tree),/Mobil · sju platser/);
+  const scene=nodes(tree,n=>typeof n.type==='function'&&n.type.name==='SceneOverlay')[0],frames=anchors.compositionAnchorFrames(h.props.scene.settings,'mobile',h.props.scene);
+  scene.props.onPlace('card:6',{x:frames.table.x+frames.table.width*.8,y:frames.table.y+frames.table.height*.5});
+  assert.equal(h.edits.at(-1).mobile.seats.length,7);assert.deepEqual(h.edits.at(-1).mobile.seats[6].card,{x:.8,y:.5});
+  assert.deepEqual(h.edits.at(-1).mobile.seats.slice(2,5),h.props.savedValue.mobile.seats.slice(2,5),'the three saved seats stay where they were');
 });
 test('real editor rebinds without a jump, retains manual markers through follow-cards and resets only saved cards',()=>{
   const h=fixture(),before=structuredClone(h.props.value),frames=anchors.compositionAnchorFrames(h.props.scene.settings,'desktop',h.props.scene);let tree=h.render();

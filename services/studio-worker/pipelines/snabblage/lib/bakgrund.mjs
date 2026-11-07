@@ -1,22 +1,33 @@
 // Steg 2: bakgrund 1920×1080. Två (eller fler) kandidater med gen4_image och en suddig layoutbild (36-nordisk-bakgrund),
 // auto-val på kontrast mot dealerns färger + tomt golv, och ett zonförslag för looparna (steg 9) ur layoutens föremål.
+// Scenstandarden (packages/presentation/contracts/scene-standard.mjs): tomzonen bakom dealern står där, boden målas in i
+// bakgrundsbilden, och en bakgrund med huvudrum (1920 × 1440, 4:3) mäts på sitt nedre 16:9-band, där bordet och dealern står.
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { bakgrundPrompt } from './beskrivning.mjs';
-import { decode, kanttathet, kontrastkvot, medel } from './matning.mjs';
+import { decode, kanttathet, kontrastkvot, medel, probe } from './matning.mjs';
+import { SCENE_STANDARD } from '../../../../../packages/presentation/contracts/scene-standard.mjs';
 import { korStudiojobb, planeraStudiojobb, ref } from './studiojobb.mjs';
 import { jobbStatus } from './jobb.mjs';
 import { skrivV3 } from './v3.mjs';
 import { copyInto, layout, r2, r3, readJson, run, setStep, sha256File, writeJson } from './util.mjs';
 
-export const VAGG_BAKOM_DEALERN = [760, 60, 1160, 415];   // bakom huvud och axlar, ovanför bordets bakkant (y 415 med bord-3d-v2)
+export const VAGG_BAKOM_DEALERN = [...SCENE_STANDARD.wall];   // bakom huvud och axlar, ovanför bordets bakkant, i bandets px
 export const GOLV = [480, 640, 1440, 1080];
 const BORD_BAKKANT = 415;
 
+/** Bakgrundens 16:9-band: en bild med scenramens form (4:3) läses i 1920 × 1440 och mäts på sina nedre 1080 rader. */
+export async function bandBild(ctx, file) {
+  const { width, height } = await probe(ctx, file), ram = SCENE_STANDARD.frame;
+  if (!(width > 0 && height > 0) || Math.abs(width / height - ram.width / ram.height) >= .01) return { ...(await decode(ctx, file, { width: 1920, height: 1080 })), topp: 0 };
+  const img = await decode(ctx, file, { width: ram.width, height: ram.height }), topp = ram.height - ram.band.height;
+  return { ...img, h: ram.band.height, topp, at: (x, y) => (y < 0 ? null : img.at(x, y + topp)) };
+}
+
 /** Mått för en bakgrundsbild mot dealerns hår- och plaggfärg. */
 export async function matBakgrund(ctx, file, { harfarg, kladfarg }) {
-  const img = await decode(ctx, file, { width: 1920, height: 1080 });
+  const img = await bandBild(ctx, file);
   const vagg = medel(img, VAGG_BAKOM_DEALERN);
   const kHar = kontrastkvot(vagg, harfarg), kKlad = kontrastkvot(vagg, kladfarg);
   const golv = kanttathet(img, GOLV);
@@ -78,7 +89,7 @@ function forfina(img, [x, y, w, h]) {
 
 /** Zonförslag (background-animation-profile v3) ur layoutens föremål, rangordnat på synlighet och textur. */
 export async function zonforslag(ctx, file, layoutInfo, layoutId, { max = 4, min = 2 } = {}) {
-  const img = await decode(ctx, file, { width: 1920, height: 1080 });
+  const img = await bandBild(ctx, file);
   const objs = Object.entries(layoutInfo[layoutId]).flatMap(([k, v]) => (Array.isArray(v[0]) ? v.map((r, i) => [`${k}${i + 1}`, k, r]) : [[k, k, v]]));
   const zoner = [];
   for (const [id, kind, rect] of objs) {
@@ -97,15 +108,17 @@ export async function zonforslag(ctx, file, layoutInfo, layoutId, { max = 4, min
   for (const z of rank) if (valda.length < max && z.synlig >= 0.6 && valda.every(v => overlap(v, z) <= 0.25)) valda.push(z);
   for (const z of rank) if (valda.length < min && !valda.includes(z) && valda.every(v => overlap(v, z) <= 0.25)) valda.push(z);
   const zonPoang = r2(valda.reduce((a, z) => a + z.synlig * z.textur, 0));
-  return { alla: zoner, valda, zonPoang, regel: `layoutens föremål i klingformat, flyttade högst 40 px mot störst kanttäthet; synlighet ≥ 0,6 (ovanför bordet och utanför dealerplanet), rangordnat på synlighet × kanttäthet, ingen överlappning > 25 %, högst ${max}, minst ${min}. Ett förslag: kontrollera zoner-forhandsvisning.png och redigera zoner-forslag.json före steg 9 vid behov.` };
+  return { alla: zoner, valda, zonPoang, topp: img.topp, regel: `layoutens föremål i klingformat, flyttade högst 40 px mot störst kanttäthet; synlighet ≥ 0,6 (ovanför bordet och utanför dealerplanet), rangordnat på synlighet × kanttäthet, ingen överlappning > 25 %, högst ${max}, minst ${min}. Ett förslag: kontrollera zoner-forhandsvisning.png och redigera zoner-forslag.json före steg 9 vid behov.` };
 }
 
 /** Profil v3 med motion-clip-zoner (avstängda tills loopen finns) och dagsljus på första fönsterzonen. */
-export async function byggProfil(ctx, { bgManifest, valda, alla }) {
+export async function byggProfil(ctx, { bgManifest, valda, alla, topp = 0 }) {
   const repo = ctx.roots.repo;
   const C = await import(pathToFileURL(join(repo, 'packages', 'presentation', 'contracts', 'background-animation-profile.mjs')).href);
   const n6 = v => Math.round(v * 1e4) / 1e4;
-  const zone = (z, label) => ({ id: z.id, label, rect: [n6(z.px[0] / 1920), n6(z.px[1] / 1080), n6(z.px[2] / 1920), n6(z.px[3] / 1080)], anchor: [n6((z.px[0] + z.px[2] / 2) / 1920), n6((z.px[1] + z.px[3] / 2) / 1080)], mask: null,
+  // Zonerna mäts i bandets px; med huvudrum (topp) står bandet längre ned i bilden.
+  const H = 1080 + topp;
+  const zone = (z, label) => ({ id: z.id, label, rect: [n6(z.px[0] / 1920), n6((z.px[1] + topp) / H), n6(z.px[2] / 1920), n6(z.px[3] / H)], anchor: [n6((z.px[0] + z.px[2] / 2) / 1920), n6((z.px[1] + topp + z.px[3] / 2) / H)], mask: null,
     description: `Snabbläget: ${z.typ}, ${z.ratio}, synlig ${z.synlig}. Väntar på klipp (steg 9).` });
   const zones = valda.map(z => zone(z, `${z.typ} ${z.id} (väntar på klipp)`));
   const effects = valda.map(z => ({ id: z.id, zoneId: z.id, kind: 'motion-clip', enabled: false, intensity: 1, cycleSeconds: 20, color: '#fff1d6', clip: null, trigger: { mode: 'loop', initialOn: true } }));
@@ -115,7 +128,7 @@ export async function byggProfil(ctx, { bgManifest, valda, alla }) {
     d.mask = { polygons: [[[0, 0], [1, 0], [1, 1], [0, 1]]] }; d.description = 'Dagsljus (daylight, tidsförlopp 600 s, startar själv) på fönstret; ritas lokalt, kostar inget.';
     zones.push(d); effects.push({ id: 'dagsljus', zoneId: 'dagsljus', kind: 'daylight', enabled: true, intensity: 1, cycleSeconds: 120, color: '#fff1d6', clip: null, trigger: { mode: 'timeline', initialOn: true } });
   }
-  const profile = { schemaVersion: 3, source: { assetVersion: bgManifest.assetVersion, sha256: bgManifest.sha256, width: 1920, height: 1080 }, quality: { target: 'high' }, playback: { enabled: true },
+  const profile = { schemaVersion: 3, source: { assetVersion: bgManifest.assetVersion, sha256: bgManifest.sha256, width: bgManifest.width ?? 1920, height: bgManifest.height ?? 1080 }, quality: { target: 'high' }, playback: { enabled: true },
     zones, effects, experience: { timeline: { durationSeconds: 600, start: 0, autoplay: true, loop: false }, audio: [] } };
   const normalized = C.normalizeBackgroundAnimationProfile(profile);
   const resolved = C.resolveBackgroundAnimationProfile(normalized, normalized.source);
@@ -123,9 +136,13 @@ export async function byggProfil(ctx, { bgManifest, valda, alla }) {
 }
 
 /** Zonerna som rutor över bakgrunden (ffmpeg drawbox) och bordets bakkant som gul linje. */
-export async function forhandsvisning(ctx, file, zoner, out) {
-  const boxes = zoner.map(z => `drawbox=x=${z.px[0]}:y=${z.px[1]}:w=${z.px[2]}:h=${z.px[3]}:color=cyan@0.9:t=4`);
-  boxes.push(`drawbox=x=0:y=${BORD_BAKKANT}:w=1920:h=3:color=yellow@0.9:t=fill`, 'drawbox=x=656:y=0:w=608:h=415:color=red@0.5:t=3');
+export async function forhandsvisning(ctx, file, zoner, out, topp = 0) {
+  const boxes = zoner.map(z => `drawbox=x=${z.px[0]}:y=${z.px[1] + topp}:w=${z.px[2]}:h=${z.px[3]}:color=cyan@0.9:t=4`);
+  const [vx0, vy0, vx1, vy1] = VAGG_BAKOM_DEALERN;
+  boxes.push(`drawbox=x=0:y=${BORD_BAKKANT + topp}:w=1920:h=3:color=yellow@0.9:t=fill`, `drawbox=x=656:y=${topp}:w=608:h=415:color=red@0.5:t=3`,
+    `drawbox=x=${vx0}:y=${vy0 + topp}:w=${vx1 - vx0}:h=${vy1 - vy0}:color=white@0.6:t=3`);
+  // Filen skalas till scenramens bredd så att rutorna (bandets px) står rätt även i en större bild.
+  boxes.unshift(`scale=1920:${1080 + topp}`);
   await run(ctx.tools.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-i', file, '-vf', boxes.join(','), '-frames:v', '1', out]);
   return out;
 }
@@ -167,7 +184,7 @@ export async function bakgrund(ctx, { plan }) {
   if (jobManifest && existsSync(jobManifest) && (await readJson(jobManifest)).sha256 === vald.sha256) { manifest = await readJson(jobManifest); await writeJson(`${out}.v3.json`, manifest); }
   else manifest = (await skrivV3(ctx, { kind: 'background', file: out, recipeId: 'background-image', assetVersion: `background-image-${vald.sha256.slice(0, 12)}` })).manifest;
   const zoner = await zonforslag(ctx, out, layoutInfo, layoutId, { max: ind.zonerMax });
-  await forhandsvisning(ctx, out, zoner.valda, join(L.bakgrund, 'zoner-forhandsvisning.png'));
+  await forhandsvisning(ctx, out, zoner.valda, join(L.bakgrund, 'zoner-forhandsvisning.png'), zoner.topp);
   const prof = await byggProfil(ctx, { bgManifest: manifest, ...zoner });
   await writeJson(join(L.bakgrund, 'zoner-forslag.json'), prof.profile);
   await writeJson(join(L.bakgrund, 'val.json'), { farger, matt: rows, ...val, zoner, resolve: prof.resolve, at: new Date().toISOString() });

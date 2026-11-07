@@ -7,6 +7,7 @@ import {AI_BACKGROUND_CAMERA,AI_IMAGE_PROPOSAL_MAX_BYTES,AI_IMAGE_REFERENCE_MAX_
 import {NO_FLOOR_MESSAGE} from '../../lib/ai-table-landing-check.mjs';
 import {stageGeometry,tableRect} from '../../../../packages/presentation/compositor/geometry.js';
 import {defaultCompositionSettings} from '../../../../packages/presentation/contracts/composition-settings.mjs';
+import {STANDARD_FILM_BANK_ID,registeredFilmedProfile,registeredFilmedProfileById} from '../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 
 // No real provider call anywhere: every test injects fetchImpl.
 const origin='https://studio.example.invalid',scope={environment:'test',workspaceId:'studio-test'};
@@ -21,6 +22,9 @@ const background={role:'background',prompt:'Lugn kvällsstudio med mjukt sidolju
 const felt={r:20,g:90,b:60};
 const png=async(width=64,height=36,color=felt)=>sharp({create:{width,height,channels:3,background:color}}).png().toBuffer();
 const dataUrl=(type,bytes)=>`data:${type};base64,${bytes.toString('base64')}`;
+// A dealer with the standard bank's landings (a studio copy or an inheriting dealer).
+const standard=registeredFilmedProfileById(STANDARD_FILM_BANK_ID),profileFor=id=>id==='jakob-2'?standard:registeredFilmedProfile(id);
+const templateFor=(dealerId,composition)=>filmedTableTemplate(dealerId,{profileFor,...(composition?{composition}:{})});
 
 function provider(calls,{respond}={}) {
   return async (target,init)=>{
@@ -33,7 +37,7 @@ function provider(calls,{respond}={}) {
 function api({role='admin',calls=[],respond,limiter=createAiImageDailyLimit(),settings=env,logs=[],...rest}={}) {
   const flagged={CROUPIER_AI_IMAGE_ENABLED:'1',...settings};
   return createAiBackgroundApi({authorize:staff(role),config,setup:()=>aiImageSetup(flagged),enabled:()=>aiImageEnabled(flagged),
-    log:event=>logs.push(event),limiter,fetchImpl:provider(calls,{respond}),...rest});
+    log:event=>logs.push(event),limiter,fetchImpl:provider(calls,{respond}),templateFor,...rest});
 }
 
 test('the renderer gets its top quality, and a setting may only lower it',async()=>{
@@ -163,7 +167,7 @@ test('invalid requests, including table graphics without a filmed profile, are r
   for (const body of [
     {...background,prompt:'ab'},{...background,prompt:'x'.repeat(601)},{...background,prompt:'bild\u0000'},{...background,preset:'Lounge'},
     {...background,count:0},{...background,count:4},{...background,count:'2'},{...background,role:'dealer'},{...background,extra:true},
-    {...background,dealerId:'paow'},{...background,role:'table'},{...background,role:'table',dealerId:'astrid'},{...background,role:'table',dealerId:'okänd'},
+    {...background,dealerId:'jakob-2'},{...background,role:'table'},{...background,role:'table',dealerId:'Ogiltig'},{...background,role:'table',dealerId:'okänd'},
     {role:'background',prompt:'Studio',preset:'free'},null,[],
   ]) {
     const response=await handler.handle(post(body));
@@ -273,8 +277,8 @@ test('provider failures become fixed codes; neither the key nor the provider tex
 });
 
 test('table mode sends the computed landing template and draws the boxes exactly on the filmed landings',async()=>{
-  const calls=[],handler=api({calls}),template=filmedTableTemplate('paow'),size=filmedTableRequestSize(template);
-  const response=await handler.handle(post({role:'table',dealerId:'paow',prompt:'Mörkgrön filt med smal guldkant',preset:'casino',count:1}));
+  const calls=[],handler=api({calls}),template=filmedTableTemplate('jakob-2',{profileFor}),size=filmedTableRequestSize(template);
+  const response=await handler.handle(post({role:'table',dealerId:'jakob-2',prompt:'Mörkgrön filt med smal guldkant',preset:'casino',count:1}));
   assert.equal(response.status,200);
   const [proposal]=(await response.json()).images;
   assert.deepEqual([proposal.width,proposal.height],[template.canvas.width,template.canvas.height]);
@@ -305,7 +309,7 @@ function facitComposition() {
   return composition;
 }
 test('a table graphic follows the chosen scene template: facit placement gives facit measurements, none gives the defaults',async()=>{
-  const table={role:'table',dealerId:'paow',prompt:'Grön filt',preset:'casino',count:1};
+  const table={role:'table',dealerId:'jakob-2',prompt:'Grön filt',preset:'casino',count:1};
   const calls=[],handler=api({calls});
   const response=await handler.handle(post({...table,sceneTemplate:{id:'paow-bord',composition:facitComposition()}}));
   assert.equal(response.status,200);
@@ -326,7 +330,7 @@ test('a table graphic follows the chosen scene template: facit placement gives f
 });
 
 test('an invalid scene template or composition is refused as ai_image_invalid_request without a call',async()=>{
-  const table={role:'table',dealerId:'paow',prompt:'Grön filt',preset:'casino',count:1},calls=[],handler=api({calls});
+  const table={role:'table',dealerId:'jakob-2',prompt:'Grön filt',preset:'casino',count:1},calls=[],handler=api({calls});
   const wide=facitComposition();wide.desktop.table.width=9;
   const skewed=facitComposition();skewed.mobile.table.x=.2;
   for (const sceneTemplate of [{id:'Bad Id',composition:facitComposition()},{id:'',composition:facitComposition()},{id:'x'.repeat(64)},{id:'miljö',composition:{mobile:{}}},
@@ -364,7 +368,7 @@ async function noisePng(width,height) {
 }
 test('three worst-case proposals stay under 3 MB in total, each WebP within 700 KiB',async()=>{
   for (const [body,width,height] of [[{...background,count:3},1920,1088],
-    [{role:'table',dealerId:'paow',prompt:'Grön filt',preset:'casino',count:3,sceneTemplate:{id:'paow-bord',composition:facitComposition()}},1920,1408]]) {
+    [{role:'table',dealerId:'jakob-2',prompt:'Grön filt',preset:'casino',count:3,sceneTemplate:{id:'paow-bord',composition:facitComposition()}},1920,1408]]) {
     const noise=(await noisePng(width,height)).toString('base64'),calls=[];
     const handler=api({calls,respond:()=>Response.json({status:'completed',output:[{type:'image_generation_call',status:'completed',result:noise}]})});
     const response=await handler.handle(post(body)),text=await response.text();
@@ -383,11 +387,11 @@ test('three worst-case proposals stay under 3 MB in total, each WebP within 700 
 });
 
 test('a table answer names the dealer and the placement it was drawn for; a background has none',async()=>{
-  const table={role:'table',dealerId:'paow',prompt:'Grön filt',preset:'casino',count:1};
+  const table={role:'table',dealerId:'jakob-2',prompt:'Grön filt',preset:'casino',count:1};
   const plain=await (await api().handle(post(table))).json();
-  assert.deepEqual(plain.fit,{dealerId:'paow',placement:aiPlacementHash(defaultCompositionSettings())});
+  assert.deepEqual(plain.fit,{dealerId:'jakob-2',placement:aiPlacementHash(defaultCompositionSettings())});
   const placed=await (await api().handle(post({...table,sceneTemplate:{id:'paow-bord',composition:facitComposition()}}))).json();
-  assert.deepEqual(placed.fit,{dealerId:'paow',placement:aiPlacementHash(facitComposition())});
+  assert.deepEqual(placed.fit,{dealerId:'jakob-2',placement:aiPlacementHash(facitComposition())});
   assert.notEqual(placed.fit.placement,plain.fit.placement);
   assert.equal(Object.hasOwn(await (await api().handle(post(background))).json(),'fit'),false);
 });
@@ -435,7 +439,7 @@ const respondWith=bytes=>()=>Response.json({status:'completed',output:[{type:'im
 const ZONES=['box-1','box-2','box-3','box-4','box-5','box-6','box-7','dealer'];
 
 test('table landing check: calm felt passes, a checkered felt warns on every zone, a dark felt under a dark stroke warns on contrast',async()=>{
-  const template=filmedTableTemplate('paow'),size=filmedTableRequestSize(template),table={role:'table',dealerId:'paow',prompt:'Grå filt',preset:'casino',count:1};
+  const template=filmedTableTemplate('jakob-2',{profileFor}),size=filmedTableRequestSize(template),table={role:'table',dealerId:'jakob-2',prompt:'Grå filt',preset:'casino',count:1};
   const ask=async(bytes,body=table)=>{
     const response=await api({respond:respondWith(bytes)}).handle(post(body));
     assert.equal(response.status,200,'a warning never refuses the proposal');
@@ -499,7 +503,7 @@ test('every background brief carries the same camera contract, whatever the them
 });
 
 test('the floor line follows the default table: below its rail ends, above its front edge',()=>{
-  const composition=defaultCompositionSettings(),template=filmedTableTemplate('paow');
+  const composition=defaultCompositionSettings(),template=filmedTableTemplate('jakob-2',{profileFor});
   const scene={layout:'desktop',stage:{mobile:composition.mobile.dealer,desktop:composition.desktop.dealer},tablePlacement:composition.desktop.table};
   const geometry=stageGeometry(scene),[x,y,width]=tableRect(scene,template.canvas,geometry),k=width/template.canvas.width;
   assert.deepEqual([Math.round(x),Math.round(x+width)],[656,1264],'the table sits in the dealer column');
@@ -531,6 +535,6 @@ test('floor check: a wall over a floor passes; a flat backdrop, a soft falloff, 
   // The floor under the table in the centre column is not measured.
   assert.equal((await floorOf((x,y)=>calm(x>=656&&x<1264&&y>=line?85:40)(x,y))).ok,false);
   // Table graphics carry no floor check.
-  const table=await api({respond:respondWith(await png())}).handle(post({role:'table',dealerId:'paow',prompt:'Grå filt',preset:'casino',count:1}));
+  const table=await api({respond:respondWith(await png())}).handle(post({role:'table',dealerId:'jakob-2',prompt:'Grå filt',preset:'casino',count:1}));
   assert.equal((await table.json()).images[0].check.floor,undefined);
 });

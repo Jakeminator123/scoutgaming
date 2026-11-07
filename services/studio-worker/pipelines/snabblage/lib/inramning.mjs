@@ -9,16 +9,24 @@
 // (klippgranskningen 2026-11-06). Därför mäts referensbilden INNAN blocken beställs (cirka 1 100 credits): en ny bild
 // kostar 6–8 credits. Grundloopen och omgjorda klipp mäts sedan mot filmbanken (inte mot blocken, som bär bildens fel),
 // och en kvarvarande lodrät rest bärs av dealerns ram (grundloopens passning) i leveransen.
+//
+// Korrigeringen (Jakob 7 nov 2026): aleph2 låter bordskanten glida några pixlar inom en tagning (Arga Clownens pos3-i
+// 801→777). Passningen är konstant per segment och kan inte ta en glidning inom ett klipp, så klippet flyttas lodrätt
+// ruta för ruta på pixlarna (relingsKorrigering + flyttaRutor) innan det levereras: relingen hamnar på VILA:s rad, som
+// dealerns ram lägger på bordsstandardens (TABLE_STANDARD.rail.row). Klippkontrollen (klippkontroll.mjs korrigeraKlipp)
+// och omgor använder samma väg.
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { keyAlpha, measureFrame, median } from '../../../../../packages/presentation/contracts/clip-fit-measure.mjs';
+import { FIT_DEAD_ZONE, keyAlpha, measureFrame, median, scaleBetween } from '../../../../../packages/presentation/contracts/clip-fit-measure.mjs';
+import { TABLE_STANDARD } from '../../../../../packages/presentation/contracts/table-standard.mjs';
 import { run } from './util.mjs';
 
 /**
  * Filmbankens bordskant (rad i 1080×1920) när bankens VILA-bild inte går att mäta: PAOW, relingsbandets överkant i
  * bankens VILA.png och i ruta 0 i block_01 (737; den ljusaste raden i bandet är 740). Vera mäter 737 och Orbit 738.
+ * Värdet hör till bordsstandarden (table-standard.mjs TABLE_STANDARD.rail).
  */
-export const FILMBANK_BORDSKANT = 737;
+export const FILMBANK_BORDSKANT = TABLE_STANDARD.rail.row;
 /**
  * Toleransen för bordskanten mot filmbanken, i källpixlar. Granskningen föreslog ± 4: dealrar med rätt bild ligger på
  * 740 i alla block, och fyra pixlar är under passningens dödzon (FIT_DEAD_ZONE 6 px). En vidare tolerans släpper igenom
@@ -208,6 +216,107 @@ export function placeringMedRest(placement, rest) {
     mobile: { dealer: { ...m, y: r6(m.y - rest * m.scale / 1920) } },
     ...(Number.isFinite(split) ? { dealerSplit: { y: r6(split + rest / 1920) } } : {}),
   };
+}
+
+// --- Korrigeringen: glidning och förskjutning inom taket flyttas bort på pixlarna --------------------------------------
+
+/**
+ * Högsta lodräta korrigering i källpixlar (i 1920 rader). Clownens glidande klipp låg 15–24 px från VILA (pos7-iv 800→785,
+ * pos3-i 801→777, pos4-i 777 mot 801). Längre än så är inte en glidning utan en annan inramning, och det nekas som förut.
+ */
+export const KORRIGERING_TAK = 24;
+/** Skalan mot VILA får avvika högst så här mycket (passningens dödzon, FIT_DEAD_ZONE.scale, #974/#997); mer nekas. */
+export const SKALA_GRANS = FIT_DEAD_ZONE.scale;
+
+/**
+ * Kroppens mått i en ruta (spelets measureFrame) med relingen ur relingAv, så att hjässa→reling mäts mot bandets överkant
+ * och inte mot den ljusaste raden som slår om. null när ingen dealer syns.
+ */
+export function kroppAv(rgb, { nara = FILMBANK_BORDSKANT } = {}) {
+  const m = measureFrame(rgb, W, H);
+  if (!m.ok || !(m.headWidth > 0)) return null;
+  const rail = relingAv(rgb, { nara }).y;
+  return { ...m, rail, crownToRail: rail === null ? null : rail - m.crown };
+}
+/** En bild (eller en videoruta) → kroppAv. */
+export async function kroppIBild(ctx, file, { frame = null, nara = FILMBANK_BORDSKANT } = {}) {
+  return kroppAv(await rgbOf(ctx, file, frame), { nara });
+}
+
+/**
+ * Skalan mellan klippets rutor och referenserna (VILA och REDO): spelets scaleBetween (median av hjässa→reling,
+ * huvudbredd och huvudhöjd) per ruta och referens. Den ruta och referens som ligger närmast 1 räknas, så att en
+ * utdelning (huvudet vridet, kroppen framåtlutad) inte ser ut som en annan skala: bara ett klipp vars alla mätta rutor
+ * avviker är skalfel. Svarar { skala, avvikelse (|s − 1|), rutor } eller null när inget gick att mäta.
+ */
+export function skalaMot(referenser, kroppar) {
+  let basta = null, rutor = 0;
+  for (const k of kroppar) {
+    if (!k) continue;
+    rutor++;
+    for (const ref of referenser) {
+      if (!ref) continue;
+      const s = scaleBetween(ref, k).scale;
+      if (Number.isFinite(s) && (!basta || Math.abs(s - 1) < basta.avvikelse)) basta = { skala: Math.round(s * 10000) / 10000, avvikelse: Math.round(Math.abs(s - 1) * 10000) / 10000 };
+    }
+  }
+  return basta ? { ...basta, rutor } : null;
+}
+
+/**
+ * Den lodräta korrigeringen ruta för ruta ur relingsmätningen. reling: [{ruta, y}] (var GLID_STEG:e ruta, y null utan
+ * band), mal: raden relingen ska ligga på (VILA:s), rutor: klippets antal rutor. Förskjutningen d = mal − y (positiv:
+ * flytta ned) jämnas med median över tre mätpunkter (en felläst punkt flyttar inga pixlar) och interpoleras linjärt
+ * mellan punkterna. Svarar:
+ *   { atgard: 'ingen' }                   alla punkter inom toleransen mot mal och spännvidden inom toleransen,
+ *   { atgard: 'nekad', orsak }            en punkt utan reling, eller någon punkt längre från mal än taket,
+ *   { atgard: 'flytta', ty, min, max }    ty: heltal per ruta (källpixlar, positiv = nedåt).
+ */
+export function relingsKorrigering(reling, mal, rutor, { tolerans = BORDSKANT_TOLERANS, tak = KORRIGERING_TAK } = {}) {
+  if (!Number.isFinite(mal) || !reling.length) return { atgard: 'nekad', orsak: 'ingen reling att korrigera mot' };
+  const saknas = reling.filter(r => r.y === null).map(r => r.ruta);
+  if (saknas.length) return { atgard: 'nekad', orsak: `ingen bordskant i ruta ${saknas.slice(0, 6).join(', ')}${saknas.length > 6 ? ' …' : ''}` };
+  const d = reling.map(r => mal - r.y), ys = reling.map(r => r.y);
+  const langst = Math.max(...d.map(Math.abs)), spann = Math.max(...ys) - Math.min(...ys);
+  if (langst <= tolerans && spann <= tolerans) return { atgard: 'ingen' };
+  if (langst > tak) return { atgard: 'nekad', orsak: `bordskanten ligger upp till ${langst} px från VILA:s ${mal} (högst ${tak} korrigeras)` };
+  const jamn = d.map((v, i) => (i === 0 || i === d.length - 1 ? v : median([d[i - 1], v, d[i + 1]])));
+  const punkter = reling.map((r, i) => [r.ruta, jamn[i]]);
+  const ty = new Array(rutor);
+  for (let f = 0; f < rutor; f++) {
+    let j = 0;
+    while (j < punkter.length - 1 && punkter[j + 1][0] <= f) j++;
+    const [a, va] = punkter[j], [b, vb] = punkter[Math.min(j + 1, punkter.length - 1)];
+    ty[f] = Math.round(b > a && f > a ? va + (vb - va) * Math.min(1, (f - a) / (b - a)) : va);
+  }
+  return { atgard: 'flytta', ty, min: Math.min(...ty), max: Math.max(...ty) };
+}
+
+/**
+ * ffmpeg-uttrycket för crop:s y (utvärderas per ruta, n = rutans nummer) i en bild som fått `marg` rader på båda sidor:
+ * marg − ty(n), skrivet som ty(0) och ett steg per ruta där förskjutningen ändras.
+ */
+export function cropUttryck(ty, marg) {
+  const delar = [String(ty[0])];
+  for (let f = 1; f < ty.length; f++) {
+    const steg = ty[f] - ty[f - 1];
+    if (steg) delar.push(`${steg > 0 ? '+' : '-'}gte(n,${f})*${Math.abs(steg)}`);
+  }
+  return `${marg}-(${delar.join('')})`;
+}
+
+/**
+ * Flyttar varje ruta ty[n] rader (positiv = nedåt) och kodar som kedjans övriga klipp (samma rutantal och fps, H.264
+ * yuv420p crf 16, -bf 0, utan ljud). Raderna som blir över fylls med kantens egna rader (grönskärmen ovanför huvudet,
+ * bordets gröna nedtill), så ingen ny färg kommer in. Bara lodrätt: relingen ger ingen vågrät referens.
+ */
+export async function flyttaRutor(ctx, fil, ut, ty) {
+  const marg = 2 * Math.ceil((Math.max(...ty.map(Math.abs)) + 2) / 2);
+  const vf = [`format=gbrp`, `pad=${W}:${H + 2 * marg}:0:${marg}`, `fillborders=top=${marg}:bottom=${marg}:mode=smear`,
+    `crop=${W}:${H}:0:'${cropUttryck(ty, marg)}':exact=1`, `format=yuv420p`].join(',');
+  await run(ctx.tools.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-i', fil, '-vf', vf, '-frames:v', String(ty.length),
+    '-c:v', 'libx264', '-crf', '16', '-preset', 'medium', '-pix_fmt', 'yuv420p', '-bf', '0', '-an', '-movflags', '+faststart', ut]);
+  return ut;
 }
 
 export const _intern = { rgbOf };

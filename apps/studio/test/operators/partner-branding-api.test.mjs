@@ -159,7 +159,8 @@ test('a package without a frozen presentation is never changed through the draft
 
 import {withPackagePresentation} from '../../../../packages/presentation/server/presentation-package.mjs';
 import { defaultPresentationLane } from '../../../../packages/presentation/contracts/studio-model.mjs';
-import { defaultCompositionSettings,defaultBlackjackTableGeometry } from '../../../../packages/presentation/contracts/composition-settings.mjs';
+import { defaultCompositionSettings } from '../../../../packages/presentation/contracts/composition-settings.mjs';
+import { savedBlackjackTableGeometry } from '../../../../test/fixtures/saved-table-geometry.mjs';
 import { layerAssetPath } from '../../../../packages/presentation/contracts/presentation-layers.mjs';
 import {wrapNativePresentationRepository} from '../../lib/presentation-runtime-readiness.mjs';
 import {presentationCapabilitiesForVersion} from '../../../../packages/presentation/capability-contract.mjs';
@@ -271,7 +272,7 @@ function guardedLegacyFixture({version=21,anchors=true,acquireAnchors=false}={})
   let locked=false,writes=0,armed=false;
   const calls=[],presentation=makePresentation();
   function addAnchors(value){
-    const geometry=defaultBlackjackTableGeometry(tableId);
+    const geometry=savedBlackjackTableGeometry(tableId);
     geometry.desktop.anchors={bets:{target:'scene',rect:{x:.1,y:.1,width:.8,height:.8}}};
     value.lanes[0].composition.blackjackTables=[geometry];
   }

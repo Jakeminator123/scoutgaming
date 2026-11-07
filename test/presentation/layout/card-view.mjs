@@ -39,7 +39,7 @@ test('shared rooms use the published card display and the same default in every 
    const seats=Array.from({length:7},()=>({style:{setProperty(){}}}));
    presentation.layout({snapshot:{round:null,me:{seats:[3]}},seats});
    assert.equal(projected.cardView,mode==='raised'?'raised':'table');
-   assert.deepEqual(projected.boxes,compact?[2,3,4]:[0,1,2,3,4,5,6]);
+   assert.deepEqual(projected.boxes,[0,1,2,3,4,5,6],'every format shows all seven boxes');
   } finally {presentation.close();}
  });
 });

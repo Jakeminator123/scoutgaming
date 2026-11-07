@@ -15,7 +15,7 @@ import { SPEECH_SLOT_IDS, speechSlotEventId, speechSlotVariantId } from '../../.
 import { NATIVE_ROOM_SPEECH_SLOTS, NATIVE_ROOM_PRESENTATION_CONTRACT } from '../../../packages/presentation/contracts/native-room-game-budget.mjs';
 import { clipNamingGuide, CLIP_POSE_VARIANTS, clipPoseVariant } from '../../../packages/presentation/contracts/clip-naming.mjs';
 import { filmedDealTarget, validateFilmedDealProfile } from '../../../packages/presentation/contracts/filmed-profile.mjs';
-import { registeredFilmedProfile } from '../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
+import { STANDARD_FILM_BANK_ID, registeredFilmedProfile, registeredFilmedProfileById } from '../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 import { expandStudioFilmedProfile } from '../../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';
 import { planFilmedDealSequence } from '../../../packages/presentation/runtime/filmed-deal-sequence.mjs';
 import { CHAT_CLIP_INTERVAL_MS, IDLE_OFFER_TTL_MS, PROPOSED_CLIP_INTERVAL_MS, SAME_CLIP_INTERVAL_MS, createIdleOffers } from '../../../packages/presentation/runtime/idle-rotation.mjs';
@@ -290,8 +290,8 @@ test('(a) a committed round reaches a client through the outbox, the filmed step
   // Box 3 draws 10 and 9 against a dealer 10 with the ace in the hole: the round settles at once.
   store.test.mutateRoom('party', r => r.game.shoe.cards.splice(-4, 4, ...['10', '10', '9', 'A'].map((rank, i) => ({ r: rank, s: '♠♦♥♣'[i], serial: 900 + i })).reverse()));
   await send('ready', { windowId });
-  // PAOW's native room: its frozen filmed material and its package's speech standards.
-  const f = nativeRoomMaterialFixture({ dealerId: 'paow' }), pack = f.input.package;
+  // A native room for a dealer with a copy of the standard bank: its frozen filmed material and its package's speech standards.
+  const f = nativeRoomMaterialFixture({ dealerId: 'jakob-2', copyOf: 'standard' }), pack = f.input.package;
   const config = { operatorId: pack.operatorId, packageRevision: pack.revision, language: 'sv', material: resolveNativeRoomGameMaterial(f.input, { version: 2 }),
     presentationHash: createHash('sha256').update(canonicalStudioJson(readPackagePresentation(pack))).digest('hex') };
   const speechClips = nativeRoomSpeechClips({ package: pack, config });
@@ -326,8 +326,8 @@ test('(b) every speech slot a dealer version can hold is listed with its standar
   for (const line of SPEECH_SLOT_IDS) {
     const eventId = speechSlotEventId(line);
     assert.ok(slot(eventId).situations.includes(line), `${line} belongs to ${eventId}`);
-    const variantId = speechSlotVariantId('paow', eventId, line);
-    assert.equal(variantId, eventId === 'speak.other' ? `paow.speak.other.slot-${line}` : `paow.${eventId}.standard`, speech.variantId);
+    const variantId = speechSlotVariantId('jakob-2', eventId, line);
+    assert.equal(variantId, eventId === 'speak.other' ? `jakob-2.speak.other.slot-${line}` : `jakob-2.${eventId}.standard`, speech.variantId);
   }
   same(ENGINE_SIGNALS.emitter.generator.speakLines, NATIVE_ROOM_SPEECH_SLOTS, 'the committed package binds the engine lines');
   // A take is chosen for the room's language, and a room is configured in exactly these languages.
@@ -339,7 +339,7 @@ test('(b) every speech slot a dealer version can hold is listed with its standar
 test('(b) every filmed take a dealer version can hold is a listed target and pose variant, chosen per slot', () => {
   const filmed = ENGINE_SIGNALS.clipChoices['filmed-profile'];
   const pattern = new RegExp(filmed.takeKeyPattern);
-  const registered = ['paow', 'dragan'].map(dealerId => registeredFilmedProfile(dealerId));
+  const registered = [registeredFilmedProfileById(STANDARD_FILM_BANK_ID), registeredFilmedProfile('dragan')];
   const targets = new Set(), variants = new Set();
   for (const profile of registered) for (const take of profile.takes) {
     assert.match(take.key, pattern, `${profile.id} ${take.key}`);
@@ -365,8 +365,8 @@ test('(b) every filmed take a dealer version can hold is a listed target and pos
   const expanded = studioTake('4:base');
   assert.throws(() => validateFilmedDealProfile({ ...expanded, takes: [{ ...expanded.takes[0], key: '4:x', variant: 'x' }] }), 'an unlisted variant is refused');
   // u/iu keep the base/i track (appended return, played below); v/iv have their own <target>v track except in a studio copy.
-  const paow = registeredFilmedProfile('paow'), base = paow.takes.find(take => take.key === '5:base');
-  const onBaseTrack = variant => ({ ...paow, takes: [...paow.takes.filter(take => take.key !== '5:v'), { ...base, key: `5:${variant}`, variant, endPose: 'VILA', sha256: 'c'.repeat(64) }] });
+  const standard = registeredFilmedProfileById(STANDARD_FILM_BANK_ID), base = standard.takes.find(take => take.key === '5:base');
+  const onBaseTrack = variant => ({ ...standard, takes: [...standard.takes.filter(take => take.key !== '5:v'), { ...base, key: `5:${variant}`, variant, endPose: 'VILA', sha256: 'c'.repeat(64) }] });
   assert.ok(accepts(() => validateFilmedDealProfile(onBaseTrack('u'))) && !accepts(() => validateFilmedDealProfile(onBaseTrack('v'))), filmed.appendedReturnRule);
   // The planner: a lone deal to box 3 needs VILA → VILA (iu/iv); box 3 then
   // box 4 joins at REDO, so box 4 needs REDO → VILA (u/v). The seed plays its filmed v/iv;
@@ -379,15 +379,15 @@ test('(b) every filmed take a dealer version can hold is a listed target and pos
     return { ...profile, takes: [...profile.takes.filter(take => take.key !== preferred), { ...source, key: `${target}:${variant}`, variant, endPose: 'VILA', sha256: hash.repeat(64) }] };
   };
   const playedKeys = (profile, events) => {
-    const videos = profile.takes.map(take => ({ id: `video-${take.key.replace(':', '-')}`, sha256: take.sha256, available: true, classification: { dealerId: 'paow' } }));
-    const plan = planFilmedDealSequence({ profile, events, inventory: { videos }, dealerId: 'paow' });
+    const videos = profile.takes.map(take => ({ id: `video-${take.key.replace(':', '-')}`, sha256: take.sha256, available: true, classification: { dealerId: 'jakob-2' } }));
+    const plan = planFilmedDealSequence({ profile, events, inventory: { videos }, dealerId: 'jakob-2' });
     assert.equal(plan.complete, true, plan.reason);
     return plan.steps.map(step => step.takeKey);
   };
-  assert.deepEqual(playedKeys(paow, [dealTo(3, 1)]), ['4:iv'], 'iv is played when the profile has it');
-  assert.deepEqual(playedKeys(appendedReturn(paow, '4', 'iu', 'e'), [dealTo(3, 1)]), ['4:iu'], 'otherwise the iu take itself is played');
-  assert.deepEqual(playedKeys(paow, [dealTo(3, 1), dealTo(4, 2)]), ['4:i', '5:v'], 'v is played when the profile has it');
-  assert.deepEqual(playedKeys(appendedReturn(paow, '5', 'u', 'd'), [dealTo(3, 1), dealTo(4, 2)]), ['4:i', '5:u'], 'otherwise the u take itself is played');
+  assert.deepEqual(playedKeys(standard, [dealTo(3, 1)]), ['4:iv'], 'iv is played when the profile has it');
+  assert.deepEqual(playedKeys(appendedReturn(standard, '4', 'iu', 'e'), [dealTo(3, 1)]), ['4:iu'], 'otherwise the iu take itself is played');
+  assert.deepEqual(playedKeys(standard, [dealTo(3, 1), dealTo(4, 2)]), ['4:i', '5:v'], 'v is played when the profile has it');
+  assert.deepEqual(playedKeys(appendedReturn(standard, '5', 'u', 'd'), [dealTo(3, 1), dealTo(4, 2)]), ['4:i', '5:u'], 'otherwise the u take itself is played');
   for (const row of ENGINE_SIGNALS.slots.filter(item => item.clipChoice === 'filmed-profile')) {
     const expected = row.situations.map(situation => {
       if (situation === 'dealer-up') return filmedDealTarget({ type: 'deal', to: 'dealer', faceDown: false });

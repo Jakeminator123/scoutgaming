@@ -198,7 +198,12 @@ test('dealersteget kör grön enhet före split och före mätningarna, och omgo
   assert.ok(i('gron[b.block] = await gronEnhet(') < i("await F.cli(['split', '--name', n])"), 'blocken före split');
   assert.ok(i("await F.cli(['split', '--name', n])") < i('const fabrikKontroll = await klippkontroll('), 'split före klippkontrollen');
   for (const [fore, efter] of [['const gronRad = await gronKandidat(ctx, fil, gron);', 'const m = await dealerklipp(ctx, fil, vila'], ['const gronRad = await gronKandidat(ctx, fil, gronDealer);', 'const m = await dealerklipp(ctx, fil, vila, { regions: { [region'],
-    ['const gronRad = await gronKandidat(ctx, fil, gron);\n    const a = await dealerklipp', 'const kk = await kontrolleraKlipp(ctx, fil, { vila: vilaY });\n    const rad = { status']]) assert.ok(i(fore) < i(efter), fore);
+    ['const gronRad = await gronKandidat(ctx, fil, gron);\n    // Samma väg', 'const kk = korr.kontroll ?? await kontrolleraKlipp(ctx, fil, refK);\n    const rad = { status'],
+    // Korrigeringen (klippkontroll.mjs korrigeraKlipp) efter grön enhet och före mätningarna, så att de mäter levererade bytes.
+    ['const korr = await korrigeraKandidat(ctx, fil, refK);', 'const a = await dealerklipp(ctx, fil, s.startBild)'],
+    ['const korr = await korrigeraKandidat(ctx, fil, ref);\n    const m = await dealerklipp(ctx, fil, vila, { regions: { hander', 'const inr = await matKlipp(ctx, fil, 120, bank);']]) assert.ok(i(fore) < i(efter), fore);
+  assert.ok(i("await F.cli(['split', '--name', n])") < i('await korrigeraFabriken(ctx, { F, ind, ref });'), 'split före korrigeringen');
+  assert.ok(i('await korrigeraFabriken(ctx, { F, ind, ref });') < i('const fabrikKontroll = await klippkontroll('), 'korrigeringen före klippkontrollen');
   assert.match(src, /const gron = gronLage\(st\);/);
 });
 

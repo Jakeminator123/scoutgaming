@@ -19,7 +19,7 @@ const HEX = /^[0-9a-f]{64}$/;
 const media = entry => entry && typeof entry.path === 'string' && HEX.test(entry.sha256 ?? '');
 
 test('dealer- och scenfilerna finns och är giltig JSON med schemaVersion, kind och id = filnamn', () => {
-  assert.deepEqual(dealers.map(row => row.name), ['jakob-2.json', 'kevin-v3.json', 'mannen-i-blatt.json', 'palma-man.json', 'paow.json', 'robot.json', 'vera.json']);
+  assert.deepEqual(dealers.map(row => row.name), ['jakob-2.json', 'kevin-v3.json', 'mannen-i-blatt.json', 'palma-man.json', 'robot.json', 'vera.json']);
   assert.ok(scenes.length >= 3);
   for (const { name, doc } of [...dealers, ...scenes]) {
     assert.equal(doc.schemaVersion, 1, name);
@@ -111,7 +111,7 @@ test('palma-man: 38 klipp och 10 talklipp, alla belagda; kevin-v3 och mannen i b
     assert.ok(byId[id].clips.filter(clip => slotById(clip.slot).speech).every(clip => !clip.confirmed && !clip.hasAudio), `${id}: talfacken är obekräftade tysta gester`);
   }
   assert.deepEqual(byId['kevin-v3'].clips.filter(clip => clip.slot.startsWith('transition.scene/')).map(clip => clip.slot), ['transition.scene/enter', 'transition.scene/exit']);
-  for (const id of ['jakob-2', 'paow']) assert.deepEqual(byId[id].clips.map(clip => clip.slot), ['idle.ready/']);
+  assert.deepEqual(byId['jakob-2'].clips.map(clip => clip.slot), ['idle.ready/']);
 });
 
 test('robot: 38 klipp, fyra vila-varianter (role variant) och den tysta gesten i tio talfack; robot-orbit spelar varianterna', () => {

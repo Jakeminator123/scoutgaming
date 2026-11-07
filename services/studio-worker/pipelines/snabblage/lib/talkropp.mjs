@@ -60,7 +60,9 @@ export function valjTalkropp(rader) {
  * till24 (wan3 → 24 fps), kor (skicka en gång och vänta in), gron (grön enhet på kandidaten), uppgiven (kandidat som
  * aldrig blir klar). Svarar med delstegets rad (05-dealer/delsteg.json talkropp); en redan levererad tal-kropp mäts inte om.
  */
-export async function talkropp(ctx, { vila, vilaY, kropp, bokst, till24, kor, gron, uppgiven }) {
+export async function talkropp(ctx, { vila, ref = null, vilaY = null, kropp, bokst, till24, kor, gron, uppgiven, korrigera = null }) {
+  // ref: klippkontrollens referens (vilaReferens: VILA:s bordskant och skalans kroppar); vilaY ensam för äldre anropare.
+  const referens = ref ?? { vila: vilaY, kroppar: [] };
   const L = layout(ctx), ut = join(L.dealer, 'vila', talkroppFil(ctx.namn));
   if (existsSync(ut)) return { status: 'klar', fil: `vila/${talkroppFil(ctx.namn)}`, sha256: sha256File(ut), regel: TALKROPP_REGEL };
   const mun = kropp.regioner.mun, crop = [mun[0], mun[1], mun[2] - mun[0], mun[3] - mun[1]];
@@ -74,11 +76,14 @@ export async function talkropp(ctx, { vila, vilaY, kropp, bokst, till24, kor, gr
     }
     const fil = await till24(ctx, j.output, join(L.dealerSteg, `talkropp-${c}.mp4`), { frames: TALKROPP_RUTOR });
     const gronRad = await gron(fil);
+    // Korrigera före neka (klippkontroll.mjs korrigeraKlipp, via dealer.mjs): en glidande bordskant flyttas före mätningarna.
+    const korr = korrigera ? await korrigera(fil) : null;
     const m = await dealerklipp(ctx, fil, vila, { regions: { mun } });
     const r = await rorelse(ctx, fil, { crop });
-    const kk = await kontrolleraKlipp(ctx, fil, { vila: vilaY });
+    const kk = korr?.kontroll ?? await kontrolleraKlipp(ctx, fil, referens);
+    const { kontroll: _k, ...korrigering } = korr ?? {};
     rader.push({ kandidat: c, fil, status: 'done', rutor: m.frames, iouForsta: m.iouForstaVila, iouSista: m.iouSistaVila, golvMaxPct: m.golvMaxPct,
-      munLuma: r.motion, munSiluettPct: m.siluettAndringPct.mun, klippkontroll: kk, ...(gronRad ? { gronEnhet: gronRad } : {}) });
+      munLuma: r.motion, munSiluettPct: m.siluettAndringPct.mun, klippkontroll: kk, ...(korr ? { korrigering } : {}), ...(gronRad ? { gronEnhet: gronRad } : {}) });
   }
   const vald = valjTalkropp(rader);
   if (!vald) {

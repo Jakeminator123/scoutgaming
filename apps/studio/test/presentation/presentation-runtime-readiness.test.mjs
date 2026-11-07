@@ -17,6 +17,8 @@ import {presentationCapabilitiesForVersion} from '../../../../packages/presentat
 import {cloudPresentationFixture} from '../fixtures/cloud-presentation.mjs';
 import {defaultPresentationLane,createSeedProject} from '../../../../packages/presentation/contracts/studio-model.mjs';
 import {defaultCompositionSettings,defaultBlackjackTableGeometry,defaultBlackjackAutoScale} from '../../../../packages/presentation/contracts/composition-settings.mjs';
+// A table row as saved before Bordsstandarden (three phone seats): the older contracts' own geometry, below v55.
+const savedBoard=id=>{const board=defaultBlackjackTableGeometry(id);board.mobile.seats=board.mobile.seats.slice(2,5);return board;};
 import {layerAssetPath,validatePresentationPackage} from '../../../../packages/presentation/contracts/presentation-layers.mjs';
 import {encodePresentationPackage} from '../../../../packages/presentation/server/presentation-package.mjs';
 import {extendedDealerMediaFeatures} from '../../../../packages/presentation/contracts/dealer-media-features.mjs';
@@ -186,7 +188,7 @@ test('anchor presence gates active, archived and frozen geometry on v21 before a
     const id='30000000-0000-4000-8000-000000000001',sha256='d'.repeat(64),contentType='image/png';
     value.assets.push({schemaVersion:1,id,sha256,contentType,size:4096,width:720,height:1280,role:'table',label:'Table',pathname:layerAssetPath({id,sha256,contentType,role:'table'})});
     Object.assign(value.lanes[0].layers.table,{enabled:true,allowed:[id],default:id});
-    const board=defaultBlackjackTableGeometry(id);board.desktop.anchors={cards:{target:'scene',rect:{x:.1,y:.2,width:.4,height:.5}}};
+    const board=savedBoard(id);board.desktop.anchors={cards:{target:'scene',rect:{x:.1,y:.2,width:.4,height:.5}}};
     value.lanes[0].composition={...defaultCompositionSettings(),blackjackTables:[board]};
   });
   let version=21;const f=fixture({fetcher:async()=>Response.json(presentationCapabilitiesForVersion(version))});
@@ -333,6 +335,20 @@ test('a table row with spread gates the project on v53 before SQL',async()=>{
     if(version===52)await assert.rejects(save,blocked);else await save();
     assert.equal(g.writes.length,version===53?1:0);
   }
+});
+
+test('Bordsstandarden gates seven phone seats, a table contour and the tray detail on v55 before SQL; three saved phone seats do not',async()=>{
+  const id='11111111-1111-4111-8111-111111111111',seven=defaultBlackjackTableGeometry(id),contour={...savedBoard(id),contour:[[0,.2],[1,.2]]};
+  const tray={...defaultCompositionSettings(),details:[{kind:'bricka',assetId:id,x:.08,y:.36,width:.83}]};
+  for(const composition of [{...defaultCompositionSettings(),blackjackTables:[seven]},{...defaultCompositionSettings(),blackjackTables:[contour]},tray])for(const version of [54,55]){
+    const g=fixture({fetcher:async(_url,{headers})=>{assert.equal(headers['X-Presentation-Capability-Version'],'55');return Response.json(presentationCapabilitiesForVersion(version));}});
+    const save=()=>g.wrapped.saveDocument('project',{value:{lanes:[{composition}]}});
+    if(version===54)await assert.rejects(save,blocked);else await save();
+    assert.equal(g.writes.length,version===55?1:0);
+  }
+  const old=fixture({fetcher:async(_url,{headers})=>{assert.notEqual(headers['X-Presentation-Capability-Version'],'55');return Response.json(presentationCapabilitiesForVersion(Number(headers['X-Presentation-Capability-Version'])));}});
+  await old.wrapped.saveDocument('project',{value:{lanes:[{composition:{...defaultCompositionSettings(),blackjackTables:[savedBoard(id)]}}]}});
+  assert.equal(old.writes.length,1);
 });
 
 test('a dealerSplit contact row gates active, archived and frozen compositions on v48 before SQL',async()=>{
@@ -716,7 +732,7 @@ test('complete frozen table bet modes require v19 and cannot survive a runtime r
       const id='30000000-0000-4000-8000-000000000001',sha256='d'.repeat(64),contentType='image/png';
       const asset={schemaVersion:1,id,sha256,contentType,size:4096,width:720,height:1280,role:'table',label:'Table fixture',pathname:layerAssetPath({id,sha256,contentType,role:'table'})};
       value.assets.push(asset);Object.assign(value.lanes[0].layers.table,{enabled:true,allowed:[id],default:id});
-      const board=defaultBlackjackTableGeometry(id);board[layout].betMode='under-cards';
+      const board=savedBoard(id);board[layout].betMode='under-cards';
       value.lanes[0].composition={...defaultCompositionSettings(),blackjackTables:[board]};
     });
     let version=19,begun=0;const f=fixture({fetcher:async()=>Response.json(presentationCapabilitiesForVersion(version))});
@@ -1350,7 +1366,7 @@ test('v25: dealer-following autoScale gates active, archived and frozen geometry
     const sha256='d'.repeat(64),contentType='image/png';
     value.assets.push({schemaVersion:1,id:tableId,sha256,contentType,size:4096,width:720,height:1280,role:'table',label:'Table',pathname:layerAssetPath({id:tableId,sha256,contentType,role:'table'})});
     Object.assign(value.lanes[0].layers.table,{enabled:true,allowed:[tableId],default:tableId});
-    const board=defaultBlackjackTableGeometry(tableId);if(autoScale)board.mobile.autoScale={...defaultBlackjackAutoScale(),adjust:{chips:{dx:0,dy:.01,scale:1.2}}};
+    const board=savedBoard(tableId);if(autoScale)board.mobile.autoScale={...defaultBlackjackAutoScale(),adjust:{chips:{dx:0,dy:.01,scale:1.2}}};
     value.lanes[0].composition={...defaultCompositionSettings(),blackjackTables:[board]};
   });
   let version=25;const f=fixture({fetcher:async()=>Response.json(presentationCapabilitiesForVersion(version))});
@@ -1386,7 +1402,7 @@ test('v26 checks a valid frozen card layout and cannot be acquired inside an old
   const sha256='d'.repeat(64),contentType='image/png';
   pack.assets.push({schemaVersion:1,id:tableId,sha256,contentType,size:4096,width:720,height:1280,role:'table',label:'Table',pathname:layerAssetPath({id:tableId,sha256,contentType,role:'table'})});
   Object.assign(pack.lanes[0].layers.table,{enabled:true,allowed:[tableId],default:tableId});
-  const board=defaultBlackjackTableGeometry(tableId);board.desktop.cardView='raised';
+  const board=savedBoard(tableId);board.desktop.cardView='raised';
   pack.lanes[0].composition={...defaultCompositionSettings(),blackjackTables:[board]};
  });
  assert.doesNotThrow(()=>validatePresentationPackage(value));
@@ -1986,7 +2002,7 @@ test('direct dealer retirement persistence requires v39 even without an outer mu
 });
 
 test('v35 gates explicit footage sources in projects, archives and frozen packages',async()=>{
-  const frozen=nativeRoomMaterialFixture({dealerId:'jakob-2',copyOf:'paow',copyFrames:{'1:v':60},capture:false}).presentation;
+  const frozen=nativeRoomMaterialFixture({dealerId:'jakob-2',copyOf:'standard',copyFrames:{'1:v':60},capture:false}).presentation;
   const filmedProfile=frozen.registeredDealers[0].filmedProfile;
   filmedProfile.takes['1:v'].sourceTakeKey='1:base';
   for(const [kind,value] of [['project',{dealers:[{id:'jakob-2',filmedProfile}]}],
@@ -2003,7 +2019,7 @@ test('v35 gates explicit footage sources in projects, archives and frozen packag
 test('v34 gates a dealer\'s own filmed profile in the project, the dealer archive and a frozen package; v32 and v33 runtimes are blocked',async()=>{
   const filmedProfile={schemaVersion:1,id:'studio-jakob-2-00000000',kind:'copy',base:'kevin-paow-c7138759',takes:{}};
   for(const [kind,value] of [['project',{dealers:[{id:'jakob-2',filmedProfile}]}],['dealer-archive',{dealerTrash:[{dealer:{id:'jakob-2',filmedProfile}}]}],
-    ['presentation-package',nativeRoomMaterialFixture({dealerId:'jakob-2',copyOf:'paow',capture:false}).presentation]])for(const version of [32,33,34]){
+    ['presentation-package',nativeRoomMaterialFixture({dealerId:'jakob-2',copyOf:'standard',capture:false}).presentation]])for(const version of [32,33,34]){
     const f=fixture({fetcher:async(_url,{headers})=>Response.json(presentationCapabilitiesForVersion(Math.min(version,Number(headers['X-Presentation-Capability-Version']))))});
     f.repository.transaction=async work=>work(f.repository);
     const work=()=>f.wrapped.transaction(repo=>repo.saveDocument('project',{value}),{presentationMutation:{kind,value}});
@@ -2015,7 +2031,7 @@ test('v34 gates a dealer\'s own filmed profile in the project, the dealer archiv
 
 // v51: a package over 262 144 bytes of JSON (four synthetic dealers copied from PAOW's landings, no real media).
 function widePackage(dealers=4){
-  const banks=Array.from({length:dealers},(_,index)=>nativeRoomMaterialFixture({dealerId:'jakob-'+(index+2),copyOf:'paow',capture:false,idOffset:1000*(index+1)}));
+  const banks=Array.from({length:dealers},(_,index)=>nativeRoomMaterialFixture({dealerId:'jakob-'+(index+2),copyOf:'standard',capture:false,idOffset:1000*(index+1)}));
   const [primary]=banks,value=primary.presentation,lane=value.lanes[0];
   lane.dealers=banks.map(f=>f.presentation.registeredDealers[0].id);lane.layers.dealer.allowed=[...lane.dealers];
   for(const f of banks.slice(1)){value.registeredDealers.push(...f.presentation.registeredDealers);value.playback.lines.push(...f.presentation.playback.lines);primary.records.push(...f.records);}
@@ -2071,4 +2087,18 @@ test('a preparation over 262144 bytes of JSON runs again only under v51 limits: 
     assert.deepEqual(f.fetches.map(([,init])=>init.headers['X-Presentation-Capability-Version']),accepted?['51']:['51','50']);
   }
   assert.ok(JSON.stringify(presentationCapabilitiesForVersion(51)).length<4096,'the v51 representation fits the bounded capability read');
+});
+test('a pan with depth (scene-standard.mjs) gates active and archived environments on v56 before SQL; a pan without depth stays on v49',async()=>{
+  const pan={enabled:true,rangeDesktop:.09,rangeMobile:.72,recenterMs:6000,zoom:1.2};
+  const experience=value=>({schemaVersion:1,profile:{schemaVersion:3,experience:{timeline:{durationSeconds:120,start:0,autoplay:false,loop:false},audio:[],pan:value}}});
+  const descriptors=[['project',{lanes:[{backgroundExperience:experience({...pan,depth:.6})}]}],['dealer-archive',{dealerTrash:[{compositions:[{backgroundExperience:experience({...pan,enabled:false,depth:0})}]}]}]];
+  for(const [kind,value] of descriptors)for(const version of [55,56]){
+    const g=fixture({fetcher:async(_url,{headers})=>{assert.equal(headers['X-Presentation-Capability-Version'],'56');return Response.json(presentationCapabilitiesForVersion(version));}});
+    const save=()=>g.wrapped.saveDocument(kind,{value});
+    if(version===55)await assert.rejects(save,blocked,kind);else await save();
+    assert.equal(g.writes.length,version===56?1:0,kind);
+  }
+  const old=fixture({fetcher:async(_url,{headers})=>{assert.equal(headers['X-Presentation-Capability-Version'],'49');return Response.json(presentationCapabilitiesForVersion(49));}});
+  await old.wrapped.saveDocument('project',{value:{lanes:[{backgroundExperience:experience(pan)}]}});
+  assert.equal(old.writes.length,1);
 });

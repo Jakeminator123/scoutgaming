@@ -4,7 +4,7 @@ import test from 'node:test';
 import { addDealer, createEmptyProject, validateProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
 import { tableStandardFor } from '../../../../packages/presentation/contracts/table-standard.mjs';
 import { standardScene, standardBackgrounds } from '../../components/admin/dealer-table-flow.mjs';
-import { dropsMotion, sceneBackgrounds, sceneChanged, sceneDetails, sceneFor, sceneHref, sceneTables, sceneTablesInUse, withBackground, withDetail, withScene, withTable } from '../../components/admin/scene-edit.mjs';
+import { detailPlacePercent, dropsMotion, sceneBackgrounds, sceneChanged, sceneDetails, sceneFor, sceneHref, sceneTables, sceneTablesInUse, withBackground, withDetail, withDetailPlace, withScene, withTable } from '../../components/admin/scene-edit.mjs';
 import { sceneRows, standardFourGaps } from '../../components/admin/scene-list.mjs';
 import { jsxRequire } from '../fixtures/jsx-require.mjs';
 import { NORDIC_J3_MANIFEST, OLIVE_J3_MANIFEST, STANDARD_J3_MANIFEST, T2_V2_MANIFEST, tableAssetFor } from '../fixtures/table-standard-manifests.mjs';
@@ -113,4 +113,20 @@ test('Detaljer: scenen erbjuder det filmbanken har plats för, och valet lägger
   assert.equal(sceneDetails(project, chosen)[0].assetId, asset.id);
   assert.equal(Object.hasOwn(withDetail(chosen, detail, '').composition, 'details'), false, 'Ingen tar bort den');
   assert.deepEqual(sceneDetails(project, { ...lane, composition: undefined }), [], 'en scen utan placering har ingen plats för detaljen');
+});
+
+test('Detaljens plats går att justera i scenen (en ny sko utan kodändring), och ett nytt materialval behåller den', () => {
+  const asset = { id: '22222222-2222-4222-8222-222222222222', role: 'detail', label: 'Sko' }, other = { ...asset, id: '33333333-3333-4333-8333-333333333333', label: 'Ny sko' };
+  const lane = { id: 'scen', layers: { dealer: { default: 'orbit', allowed: ['orbit'] } }, composition: { tableFront: false } };
+  const project = { dealers: [], layerAssets: [asset, other], lanes: [lane] };
+  const [detail] = sceneDetails(project, lane), chosen = withDetail(lane, detail, asset.id);
+  assert.deepEqual(detail.place, detail.standard, 'först standardens plats');
+  let moved = withDetailPlace(chosen, 'sko', 'x', 70.5);moved = withDetailPlace(moved, 'sko', 'width', 40);moved = withDetailPlace(moved, 'sko', 'y', -3.2);
+  assert.deepEqual(moved.composition.details[0], { kind: 'sko', assetId: asset.id, x: .705, y: -.032, width: .4 });
+  const [now] = sceneDetails(project, moved);
+  assert.deepEqual(now.place, { x: .705, y: -.032, width: .4 });assert.deepEqual(now.standard, detail.standard);
+  assert.deepEqual(detailPlacePercent(now.place), { x: 70.5, y: -3.2, width: 40 });
+  assert.deepEqual(withDetail(moved, now, other.id).composition.details[0], { kind: 'sko', assetId: other.id, x: .705, y: -.032, width: .4 }, 'ny bild, samma plats');
+  for (const [field, value] of [['width', 0], ['width', NaN], ['x', 250], ['z', 1]]) assert.equal(withDetailPlace(moved, 'sko', field, value), moved, `${field} ${value}`);
+  assert.equal(withDetailPlace(lane, 'sko', 'x', 10), lane, 'utan vald detalj ändras inget');
 });
