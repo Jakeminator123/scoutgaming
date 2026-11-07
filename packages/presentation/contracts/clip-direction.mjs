@@ -1,4 +1,4 @@
-// Styrning efter beskrivning: the words Admin, Adminroboten and later OpenClaw
+// Styrning efter beskrivning: the words Admin and later OpenClaw
 // use for a clip, mapped only to facts the clip map already stores (körregel,
 // klippets fack, uppmätt längd, sparad beskrivning och klippnamn). Read-only and
 // advisory: a match never binds, publishes or plays a clip. A filename, media

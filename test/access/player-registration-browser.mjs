@@ -56,8 +56,7 @@ test('Chrome: a new player creates an account on the sign-in page and lands on t
     await db.prepare('INSERT INTO players (id,name,created_at) VALUES (?,?,?)').run(id, name, new Date(0).toISOString());
     return { id };
   }, null, { playerAccounts: true });
-  const page = decorateGameEntryHtml(await readFile(new URL('blackjack-entry.html', publicRoot), 'utf8'))
-    .replace('<script src="/admin-app/assistant-widget.js" defer></script>', '');
+  const page = decorateGameEntryHtml(await readFile(new URL('blackjack-entry.html', publicRoot), 'utf8'));
   const registrations = [], unexpected = [];
   const server = createServer(async (req, res) => {
     try {

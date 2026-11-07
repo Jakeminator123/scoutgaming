@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   SnabbRequestError, cancelSnabbChain, createSnabbChain, listSnabbChains, omgorSnabbKlipp, paidCredits, proceedSnabbChain, readSnabbChain, readSnabbPlan,
-  snabbAdminLinks, snabbArtifactUrl, snabbStepError, uploadSnabbPhoto,
+  snabbAdminLinks, snabbArtifactUrl, snabbStepError, tillbordSaknas, uploadSnabbPhoto,
 } from '../lib/snabb/client.mjs';
 
 const K = '6f1c2b3a-4d5e-4f60-8a71-000000000601';
@@ -68,4 +68,14 @@ test('error codes become Swedish sentences and a step error becomes one line for
   assert.equal(snabbStepError(null), null);
   assert.equal(paidCredits([{ entries: [{ type: 'PLAN', credits: 8 }, { type: 'BETALT', credits: 8 }, { type: 'BETALT', credits: null }] }, null, { entries: [{ type: 'BETALT', credits: 252 }] }]), 260);
   assert.deepEqual({ ...snabbAdminLinks('anna-2') }, { dealer: '/admin/dealers/anna-2', spelbord: '/admin/dealers/anna-2/anvands' });
+});
+
+// Dealer kommer in / går ut är alltid med (2026-11-07); ett par som dealersteget inte levererade visas som saknat på sidan.
+test('the page reads which of Dealer kommer in / går ut is missing from the previews of the dealer step', () => {
+  const journal = names => ({ artifacts: names.map(name => ({ name, size: 1, sha256: 'x', contentType: 'video/mp4' })) });
+  assert.equal(tillbordSaknas(null), null);
+  assert.equal(tillbordSaknas(journal(['referensbild.png'])), null, 'before the dealer step has its previews');
+  assert.deepEqual(tillbordSaknas(journal(['vila.mp4', 'till-bord.mp4', 'fran-bord.mp4'])), []);
+  assert.deepEqual(tillbordSaknas(journal(['vila.mp4', 'till-bord.mp4'])), ['från bord']);
+  assert.deepEqual(tillbordSaknas(journal(['vila.mp4'])), ['till bord', 'från bord']);
 });

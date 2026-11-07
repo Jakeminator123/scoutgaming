@@ -1,6 +1,6 @@
 import { isActiveDealerId } from '../../../packages/presentation/contracts/dealer-identity.mjs';
 import { recordedSpeechForVideo } from '../../../packages/presentation/contracts/recorded-speech.mjs';
-import { createLiveIdleController } from '../../../packages/presentation/runtime/live-idle.mjs';
+import { createLiveIdleController, idleLanding, IDLE_LAND_GRACE_MS } from '../../../packages/presentation/runtime/live-idle.mjs';
 import { sceneTransitionPlane } from '../../../packages/presentation/contracts/scene-transitions.mjs';
 
 // Player-facing speech and action-film texts. The browser's, server's or
@@ -358,7 +358,38 @@ export async function createLocalPresentation({ player, host, dealerId, version,
     if (!owner || gestureOwner !== owner) return;
     gestureOwner = null; onGestureWait(false);
   };
-  const stop = () => { clearTimeout(idleRetryTimer); idleRetryTimer = null; releaseGestureWait(active); active?.abort(); active = null; };
+  // keepLanding: a step or a line that asked for the dealer lets an idle film that is landing (startLanding) finish.
+  const stop = ({ keepLanding = false } = {}) => {
+    clearTimeout(idleRetryTimer); idleRetryTimer = null;
+    if (keepLanding && landing && active === landing.own) return;
+    if (landing) { clearTimeout(landing.timer); landing = null; }
+    releaseGestureWait(active); active?.abort(); active = null;
+  };
+  // The idle film that lands on VILA before the next film (idleLanding in live-idle.mjs): { own, timer, done }. Every film
+  // waits for it (film()); a hard stop (stop()) cuts it as before: a hidden tab, a disconnect, a scene transition, a
+  // package change, closing, or the table released again before it landed.
+  let landing = null;
+  function startLanding() {
+    if (landing) return true;
+    const current = playing, element = current?.video;
+    if (!current || current.kind !== 'idle' || active !== current.own || current.own.signal.aborted || !element || closed || packageChanged || document.hidden) return false;
+    const plan = idleLanding({ duration: element.duration, currentTime: element.currentTime, playbackRate: element.playbackRate,
+      paused: element.paused, ended: element.ended, seeking: element.seeking, endsAtRest: current.landsAtRest });
+    if (!plan) return false;
+    if (Math.abs(element.playbackRate - plan.rate) > 1e-3) element.playbackRate = plan.rate;
+    const own = current.own, entry = { own };
+    entry.timer = setTimeout(() => { if (landing !== entry) return; landing = null; releaseGestureWait(own); own.abort(); }, plan.waitMs + IDLE_LAND_GRACE_MS);
+    entry.done = current.settled.then(completed => { clearTimeout(entry.timer); if (landing === entry) landing = null; if (completed) current.onLanded?.(); });
+    landing = entry; host.dataset.presentationLanding = String(Math.round(plan.waitMs));
+    return true;
+  }
+  // A film waits for the landing idle, never longer than its hard limit; the caller's cancellation still applies.
+  const landed = signal => !landing ? null : new Promise((resolve, reject) => {
+    const abort = () => reject(new DOMException('Presentation cancelled', 'AbortError'));
+    if (signal?.aborted) { abort(); return; }
+    signal?.addEventListener('abort', abort, { once: true });
+    landing.done.then(() => { signal?.removeEventListener('abort', abort); resolve(); });
+  });
   // Browsers refuse unmuted speech before the player's first interaction. Show
   // one sound control instead of the browser's text. A real click resumes the
   // waiting line inside the gesture while it is still current; otherwise it
@@ -575,10 +606,20 @@ export async function createLocalPresentation({ player, host, dealerId, version,
   // handoverReady: the idle's seam, passed to playLocalFilm.
   // compositionKind: how the compositor draws the clip when it differs from the receipt's kind (a dealer-plane
   // scene transition is a 'scene' receipt drawn as a keyed dealer-layer clip).
-  async function film(video, { signal, kind, compositionKind = kind, details = {}, onPrepared, onFrame, onMediaFrame, onEvent, onProgress, timing = {}, selected = false, readAhead = null, handoverReady = null } = {}) {
-    const own = new AbortController(); active = own;
-    if (kind === 'idle') idleFirstFor(video);
+  // landsAtRest: this idle film's last frame is VILA, so it may land before the next film (startLanding); onLanded:
+  // called when it did.
+  async function film(video, { signal, kind, compositionKind = kind, details = {}, onPrepared, onFrame, onMediaFrame, onEvent, onProgress, timing = {}, selected = false, readAhead = null, handoverReady = null, landsAtRest = false, onLanded = null } = {}) {
+    // The serial and version are this film's before it waits: a stop(), a new present() or a package change while the
+    // landing idle runs ends the wait without starting the film under the newer serial.
     const ownSerial = serial, ownVersion = version();
+    const waiting = landed(signal);
+    if (waiting) {
+      await waiting;
+      if (closed || signal?.aborted || serial !== ownSerial || version() !== ownVersion) throw new DOMException('Presentation cancelled', 'AbortError');
+    }
+    const own = new AbortController(); active = own;
+    let settle, completed = false; const settled = new Promise(resolve => { settle = resolve; });
+    if (kind === 'idle') idleFirstFor(video);
     const stillCurrent = () => active === own && !closed && !own.signal.aborted && serial === ownSerial && version() === ownVersion;
     const abort = () => own.abort(); signal?.addEventListener('abort', abort, { once: true });
     if (signal?.aborted) own.abort();
@@ -602,7 +643,7 @@ export async function createLocalPresentation({ player, host, dealerId, version,
       const audible = kind === 'speech' && !muted() && !silentOf(video);
       await player.playLocalClip({ media: { src: mediaUrl(video), sha256: video.sha256 } }, {
         signal: own.signal, muted: !audible, hold, ...timing, ...(handoverReady ? { handoverReady } : {}),
-        onVideo: element => { if (stillCurrent()) playing = { own, kind, video: element, silent: silentOf(video) }; },
+        onVideo: element => { if (stillCurrent()) playing = { own, kind, video: element, silent: silentOf(video), landsAtRest, onLanded, settled }; },
         // Arriving bytes are progress: a slow download is never cut by a whole-file limit.
         ...(onProgress ? { onDownloadProgress: value => onProgress({ phase: 'download', received: value?.received }) } : {}),
         ...(audible ? { onSoundBlocked: resume => offerSound(own, () => stillCurrent() && resume()) } : {}),
@@ -618,8 +659,8 @@ export async function createLocalPresentation({ player, host, dealerId, version,
           receipt({ event: kind, ...details, ...event, mediaId: video.id, mediaSha256: video.sha256, fileName: video.fileName, packageRevision: context?.packageRevision, renderer: 'performance-local' });
           if (event.state === 'presented') onFrame?.(); onEvent?.(event); },
       });
-      onProgress?.({phase:'complete'});
-    } finally { signal?.removeEventListener('abort', abort); releaseGestureWait(own); if (active === own) active = null; if (playing?.own === own) playing = null; if (soundRetry?.own === own) soundRetry = null; }
+      onProgress?.({phase:'complete'}); completed = true;
+    } finally { settle(completed); signal?.removeEventListener('abort', abort); releaseGestureWait(own); if (active === own) active = null; if (playing?.own === own) playing = null; if (soundRetry?.own === own) soundRetry = null; }
   }
   // A rule (idleRule) or OpenClaw's reaction to the game event (idleAdvice), bound to this
   // request's mode, version and package. Shadow advice is recorded and never played.
@@ -657,7 +698,7 @@ export async function createLocalPresentation({ player, host, dealerId, version,
     const epoch = ++serial; idleRun = epoch;
     void film(video, { kind: 'idle', details: { idleKind: 'standard', standardBase: true,
       reason: 'saved_exact_baseline', projectRevision: config.projectRevision || config.revision, configurationSource },
-      readAhead: takeIdleRead(video), ...(typeof player.prepareIdleClip === 'function' ? { handoverReady: idleHandover } : {}),
+      readAhead: takeIdleRead(video), ...(typeof player.prepareIdleClip === 'function' ? { handoverReady: idleHandover } : {}), landsAtRest: true,
       onFrame: () => { if (epoch !== serial || closed) return;
         idleTransientRetries = 0; idleServerRetries = 0; idleStaleRetries = 0;
         if (idleError !== null && status.textContent === idleError) { status.textContent = ''; idleError = null; }
@@ -699,6 +740,9 @@ export async function createLocalPresentation({ player, host, dealerId, version,
     void film(video, { kind: 'idle', details: { idleKind: clip.kind, standardBase: clip.standardBase, reason: clip.reason, projectRevision: config.projectRevision || config.revision, configurationSource },
       timing: idle.mode === 'rotation' ? { startOffset: clip.startOffset } : {},
       readAhead: takeIdleRead(video), ...(typeof player.prepareIdleClip === 'function' ? { handoverReady: idleHandover } : {}),
+      // The base loop and its variants start and end on VILA; a rotation clip lands only when it ends at rest.
+      landsAtRest: idle.mode === 'rotation' ? clip.to === 'rest' : idle.mode !== 'server-chain',
+      onLanded: () => idle.landed?.(clip.playId),
       onMediaFrame: idle.mode === 'rotation' ? seconds => { if (epoch === serial && !closed) idle.progress(clip.playId, seconds); } : undefined,
       onFrame: () => { if (epoch !== serial || closed) return;
         idleTransientRetries = 0; idleStaleRetries = 0;
@@ -738,7 +782,11 @@ export async function createLocalPresentation({ player, host, dealerId, version,
       return; // Finish the current pose and its exit before presenting the speech-ready base.
     }
     if (document.hidden) { pendingRule = null; ++behaviourRequest; upcoming = []; dropAhead(); player.cancelLocalPreparation?.(); }
-    ++serial; stop(); idleRun = 0;
+    // A deal or a line asks for the dealer: an idle film near its VILA end lands first (startLanding). A hidden tab, a
+    // disconnect or a table released again cuts it as before.
+    const asks = patch.action === true || patch.speech === true;
+    const lands = (action || speech) && !document.hidden && patch.command !== 'shared-disconnect' && (landing || (asks && startLanding()));
+    ++serial; stop({ keepLanding: Boolean(lands) }); idleRun = 0;
     idle?.updateScene({ actionBusy: action, speechPlaying: speech, speechReady: ready, visible: !document.hidden, revision: `${version()}:${mode}`, phase:readIdlePhase() });
     offerPendingRule();
     if (action || speech) onBusy(); else { resumeIdle(); warmSpeech(); }
@@ -746,13 +794,15 @@ export async function createLocalPresentation({ player, host, dealerId, version,
   // onUnavailable(): this step's exact media is missing or declared unavailable
   // (not a retryable playback failure); the shared table ends its film at once.
   // shown(): the caller's card for this step is already on the table (the shared table's card cursor).
-  async function present(event, { signal, onPresented, onSelected, onFrame, onProgress, onUnavailable, onSoundUnavailable, shown, startOffset, handoverAt, playbackRate, clockTime } = {}) {
+  async function present(event, { signal, onPresented, onSelected, onFrame, onProgress, onUnavailable, onSoundUnavailable, shown, startOffset, handoverAt, playbackRate, clockTime, contactTime } = {}) {
     if (packageChanged) return false;
     const kind = event.type === 'speak' ? 'speech' : event.type;
     presentationKind = kind; departed = false; scene = null; // a game step needs the dealer at the table
     const requestVersion = version();
     pauseSpeechWarm(); dropIdleNext();
-    ++serial; stop(); onBusy();
+    // The step's films wait for an idle that lands on VILA (film()); it was asked to land by state() or is now.
+    if (!document.hidden) startLanding();
+    ++serial; stop({ keepLanding: true }); onBusy();
     if (Date.now() >= failureUntil) status.textContent = '';
     const token = serial;
     let progressClip = 0;
@@ -835,7 +885,7 @@ export async function createLocalPresentation({ player, host, dealerId, version,
       };
       // Kevin's clock applies to the exact take only (K app.js:214-246): a separate shoe clip before it plays whole,
       // so the seek and the clock stay off then; the fallback standard has its own length and is not timed.
-      const timing = Object.fromEntries(Object.entries({ handoverAt, playbackRate, ...(result.transitions?.before ? {} : { startOffset, clockTime }) })
+      const timing = Object.fromEntries(Object.entries({ handoverAt, playbackRate, ...(result.transitions?.before ? {} : { startOffset, clockTime, contactTime }) })
         .filter(([, value]) => value !== undefined && value !== null));
       await transition(result.transitions?.before, 'to-shoe');
       try { await play(result.video, timing); }

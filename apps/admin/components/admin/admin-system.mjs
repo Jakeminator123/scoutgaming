@@ -13,7 +13,7 @@ const AGENTS = Object.freeze({
   'croupier-director': ['Regissören', 'Väljer klipp och tal åt dealern vid spelhändelser, när rådgivning är påslagen.'],
   'croupier-speech': ['Talet', 'Skriver dealerns repliker. Ett enskilt anrop kan välja en annan modell.'],
   'croupier-chat': ['Projektchatten', 'Äldre frågechatt om det sparade projektet.'],
-  'croupier-operator': ['Dashboardens agent', 'Agenten i AI-tjänstens egen dashboard. Inte Adminroboten.'],
+  'croupier-operator': ['Dashboardens agent', 'Agenten i AI-tjänstens egen dashboard.'],
 });
 /** @returns {{ name: string, text: string }} */
 export function agentWords(id) {

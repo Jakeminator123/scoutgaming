@@ -10,4 +10,5 @@ export function speechSlotStandard(project: StudioProject, dealerId: string, eve
 export function bindSpeechSlotStandard(project: StudioProject, slot: SpeechSlot & { videoId: string | null }): StudioProject;
 export function speechSlotVideoFits(video: unknown, slot: SpeechSlot & { requireRecordedSpeech?: boolean }): boolean;
 export function silentGestureForVideo(video: unknown, slot: { dealerId: string; lineId: string }): boolean;
+export function recordedTakeTakesSpeechSlot(project: StudioProject, videos: readonly unknown[], take: { dealerId: string; videoId: string }): boolean;
 export function speechSlotClipAdmitted(video: unknown, slot: { dealerId: string; language: string; lineId: string; takeId?: string }): boolean;

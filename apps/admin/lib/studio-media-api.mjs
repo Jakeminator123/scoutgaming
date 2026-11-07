@@ -9,6 +9,7 @@ import { requireSavedVideoDealer } from '../../../packages/studio-registry/serve
 import {checkPermanentMediaDeletion} from './studio-media-deletion.mjs';
 import {validateVideoMetadata} from '../../../packages/presentation/contracts/video-intake.mjs';
 import {assertLifecyclePackages} from './dealers/dealer-lifecycle.mjs';
+import {recordedSpeechAutoApproves, recordedSpeechIdentity} from '../../../packages/presentation/contracts/recorded-speech.mjs';
 
 const fail = (code, statusCode = 503) => { throw new StudioStorageError(code, statusCode); };
 const json = value => Response.json(value, { headers: {'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'} });
@@ -104,7 +105,13 @@ export function createStudioMediaApi({repository, authorize, config, videoRegist
             const current = await checkedSource();
             if (canonicalStudioJson(current) !== sourceIdentity) fail('studio_conflict',409);
             if (request.signal.aborted) fail('studio_media_inspection_cancelled',408);
-            return repository.saveMediaTiming(body.id,{sha256:body.sha256,expectedRevision:body.expectedRevision,mediaTiming,actor});
+            const timed = await repository.saveMediaTiming(body.id,{sha256:body.sha256,expectedRevision:body.expectedRevision,mediaTiming,actor});
+            // Talkedjans automatik (recorded-speech.mjs): en bakad tagning vars källa verifieras första gången godkänns
+            // i samma transaktion, så att inget väntar på Godkänn tal. Underkänn och Ta bort bedömning finns kvar i Admin.
+            if (!recordedSpeechAutoApproves(current.classification.recordedSpeech)) return timed;
+            if (typeof repository.reviewRecordedSpeech !== 'function') fail('studio_media_registry_unavailable');
+            return repository.reviewRecordedSpeech(body.id,{sha256:body.sha256,expectedRevision:timed.revision,
+              expectedIdentity:recordedSpeechIdentity(timed.classification.recordedSpeech),verdict:'approved',actor,automatic:true});
           },{presentationMutation});
         },{presentationMutation});
         return json({media:saved});

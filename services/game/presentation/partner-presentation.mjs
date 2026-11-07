@@ -1,6 +1,35 @@
 // Ordered presentation cues shared by native, preview, shared-table and Partner
 // clients. The server owns the game facts; the registered package owns footage.
 const DEAL_ACTION = box => box == null ? 'deal-dealer' : box <= 1 ? 'deal-left' : box >= 5 ? 'deal-right' : 'deal-centre';
+const handTotal = cards => { let t = 0, aces = 0; for (const c of cards ?? []) { if (c.r == null) continue; if (c.r === 'A') { aces++; t += 11; } else t += ['K','Q','J'].includes(c.r) ? 10 : Number(c.r); } while (t > 21 && aces--) t -= 10; return t; };
+// result = total returned (stake included). win: > stake, push: == stake, lose: 0 (or busted). The core's natural: two
+// cards, 21, and a hand that never took part in a split (splitFrom null; older views carry `split`).
+const handOutcome = h => h.busted || !(h.result > 0) ? 'lose' : h.result > h.stake ? (h.cards?.length === 2 && handTotal(h.cards) === 21 && !h.split && (h.splitFrom ?? null) === null ? 'blackjack' : 'win') : 'push';
+
+// The settlement line: one line for the whole table, chosen by the server from the settled round, never by a client
+// (Jakob 7 Nov 2026, after Emil's outcomeSpeech in croupier-scoutgg public/game-events.js; docs/games/SIGNALER.md#resultatrepliken).
+// A line is never said when it is false for most of the hands it speaks to. Busted hands were lost when their card
+// landed and are not spoken to, unless every hand busted (lose). In this order:
+// 1. The dealer's own outcome, when it holds for every hand: dealerblackjack when no hand pushes on its own blackjack;
+//    dealerbust when no hand busted (its text says the whole table wins).
+// 2. The common outcome of the standing hands: all win: blackjack when a winning hand is a natural, else win; all push:
+//    push; all lose: lose.
+// 3. Mixed: the outcome of more than half of the standing hands (blackjack counts as a win).
+// 4. Otherwise silence (null).
+export function settlementLine(round) {
+  const hands = (round?.hands ?? []).filter(h => h.stake > 0);
+  if (!hands.length) return null;
+  const dealerTotal = handTotal(round.dealer), dealerBJ = round.dealer?.length === 2 && dealerTotal === 21;
+  const busted = h => h.busted === true || handTotal(h.cards) > 21;
+  const standing = hands.filter(h => !busted(h));
+  if (!standing.length) return 'lose';
+  const outs = standing.map(handOutcome), kind = o => o === 'blackjack' ? 'win' : o;
+  if (dealerBJ && !outs.includes('push')) return 'dealerblackjack';
+  if (dealerTotal > 21 && standing.length === hands.length && outs.every(o => kind(o) === 'win')) return 'dealerbust';
+  const lineFor = k => k === 'win' ? (outs.includes('blackjack') ? 'blackjack' : 'win') : k;
+  for (const k of ['win', 'push', 'lose']) if (outs.filter(o => kind(o) === k).length * 2 > outs.length) return lineFor(k);
+  return null;
+}
 
 // Turn a table response into an ordered list of presentation events a client should play.
 export function presentationEvents(prevView, view, op, extra = {}) {
@@ -17,14 +46,9 @@ export function presentationEvents(prevView, view, op, extra = {}) {
   if (r?.phase === 'insurance' && pr?.phase !== 'insurance') ev.push({ type: 'speak', line: 'insurance' });
   if (op === 'act' && extra.action === 'double') ev.push({ type: 'speak', line: 'double' });
   if (r?.phase === 'settled' && pr?.phase !== 'settled') {
-    // result = total returned (stake included). win: > stake, push: == stake, lose: 0 (or busted).
     const hands = (r.hands ?? []).filter(h => h.stake > 0);
-    const val = cards => { let t = 0, aces = 0; for (const c of cards ?? []) { if (c.r == null) continue; if (c.r === 'A') { aces++; t += 11; } else t += ['K','Q','J'].includes(c.r) ? 10 : Number(c.r); } while (t > 21 && aces--) t -= 10; return t; };
-    const dealerTotal = val(r.dealer); const dealerBJ = (r.dealer?.length === 2 && dealerTotal === 21);
-    // The core's natural: two cards, 21, and a hand that never took part in a split (splitFrom null; older views carry `split`).
-    const outcome = h => h.busted || !(h.result > 0) ? 'lose' : h.result > h.stake ? (h.cards?.length === 2 && val(h.cards) === 21 && !h.split && (h.splitFrom ?? null) === null ? 'blackjack' : 'win') : 'push';
-    const outs = hands.map(outcome); const anyWin = outs.some(o => o === 'win' || o === 'blackjack'), anyPush = outs.includes('push'), anyLose = outs.includes('lose');
-    const line = dealerBJ ? 'dealerblackjack' : (outs.includes('blackjack') && anyWin) ? 'blackjack' : (dealerTotal > 21 && anyWin) ? 'dealerbust' : anyWin ? 'win' : (anyPush && !anyLose) ? 'push' : 'lose';
+    const dealerTotal = handTotal(r.dealer); const dealerBJ = (r.dealer?.length === 2 && dealerTotal === 21);
+    const outs = hands.map(handOutcome), line = settlementLine(r);
     // The reveal follows the card that triggered it (the player's last card, or the initial hidden deal) and comes before any
     // extra dealer card (draw after the hole), never ahead of the whole instruction list.
     const hole = r.dealer?.find(c => c.shoeDraw === holeDraw);
@@ -33,7 +57,8 @@ export function presentationEvents(prevView, view, op, extra = {}) {
       const at = extra >= 0 ? extra : ev.reduce((last, e, i) => e.type === 'deal' ? i + 1 : last, 0);
       ev.splice(at, 0, { type: 'reveal', to: 'dealer', card: { r: hole.r, s: hole.s }, shoeDraw: hole.shoeDraw });
     }
-    ev.push({ type: 'settle', dealerTotal, dealerBlackjack: dealerBJ, hands: hands.map((h, i) => ({ box: h.box, stake: h.stake, returned: h.result ?? 0, outcome: outs[i] })) }); ev.push({ type: 'speak', line });
+    ev.push({ type: 'settle', dealerTotal, dealerBlackjack: dealerBJ, hands: hands.map((h, i) => ({ box: h.box, stake: h.stake, returned: h.result ?? 0, outcome: outs[i] })) });
+    if (line) ev.push({ type: 'speak', line });
   }
   if (r?.phase === 'decisions') ev.push({ type: 'turn', box: r.hands?.[r.active]?.box ?? null, handIndex: r.active, legalActions: r.legalActions ?? [] });
   if (r?.phase === 'insurance' && pr?.phase !== 'insurance') { /* speak already queued above */ }

@@ -16,7 +16,7 @@ postcss) står i `apps/admin/package.json`; Tailwind och postcss är samma som i
 | `admin/` | Delar som Admins Next-sidor lånar: klippkartan, dialogerna, kitet (`components/ui`) och modulerna i `lib`. Gamla Admins egen bunt (`entry.tsx` och dess sidor) är borttagen. |
 | `lobby/` | Lobbyn, med skilda katalogadaptrar för intern visning och publik spelaringång |
 | `runtime/` | Navigations- och bildadaptrar, gemensam CSS och den publika lobbykatalogen |
-| `build.mjs` | Typkontrollerar lobbyn och bygger de två lobbypaketen och assistentens chattimport (`admin/chat-import.js`) till `apps/admin/design-preview-build/` |
+| `build.mjs` | Typkontrollerar lobbyn och bygger de två lobbypaketen till `apps/admin/design-preview-build/` |
 
 `apps/admin/tools/prepare-design-preview.mjs` bygger klienten i Studios `dev`
 och `build` med verktygen från Studios `npm ci`; den installerar ingenting.

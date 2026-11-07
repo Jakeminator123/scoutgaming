@@ -114,7 +114,7 @@ test('an environment with the deep Nordic table as default is outside the standa
 // Standard 2 (2026-11-07) has no dealer yet when its first /snabb chain starts: the bank's placement is read from bord A's
 // manifests under any dealer (here Orbit, a PAOW dealer, as vera-v1 in production), and only a placement for that bank counts.
 const S2_PLACEMENT={...J3_PLACEMENT,filmBank:STANDARD_FILM_BANK_ID,measuredAt:'2026-11-07'};
-const S2_MANIFEST={...STANDARD_J3_MANIFEST,assetVersion:'djupt-olivbord-tryckt-j3-k2-dd38731ee539-standard-2',placements:[S2_PLACEMENT]};
+const S2_MANIFEST={...STANDARD_J3_MANIFEST,assetVersion:'bord-a-K1-9b5cd5453870-standard-2',placements:[S2_PLACEMENT]};
 test('a Standard 2 placement uploaded under a PAOW dealer makes Standard 2 ready, and PAOW still reads its own placement',async()=>{
   const without=setup();
   assert.equal((await without.service.studio.bankTableStandard(STANDARD_FILM_BANK_ID)).status,'placement-missing','bord A alone has only PAOW\'s placement');

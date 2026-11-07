@@ -15,6 +15,8 @@ import {BackgroundExperienceControls} from './background-experience-controls';
 import type {BackgroundPlaybackPolicy,LayerPlaybackRole} from '../../../packages/presentation/contracts/background-playback-policy.mjs';
 
 export type CompositionMedia={url:string;label:string;contentType:string};
+/** A scene detail's image (composition.details, the shoe), drawn by the compositor like the game (detail:<kind>). */
+export type DetailMedia=CompositionMedia&{kind:string};
 export type VideoCompositing=import('../../../packages/presentation/contracts/dealer-compositing.mjs').DealerCompositing;
 type Role='dealer'|'background'|'table';
 type MediaElement=HTMLVideoElement|HTMLImageElement;
@@ -93,7 +95,7 @@ function useLayerClips(role:LayerPlaybackRole,{policy,assets,enabled,sourceKey,l
 
 // Optional silent layer videos share playback controls. Only the dealer owns
 // the finite play count, preserving the exact clip chosen by Studio.
-export function CompositionPreview({dealer,background,table,settings,layout,show,compositing,framing,dealerFit=null,language='sv',backgroundExperience,experienceAssets=[],backgroundPlayback,backgroundAssets=[],previewBackgroundRuleId,previewBackgroundRequest=0,tablePlayback,tableAssets=[],previewTableRuleId,previewTableRequest=0,overlay,minimal=false,autoplay=false,loopDealer=false}:{dealer:CompositionMedia|null;background:CompositionMedia|null;table:CompositionMedia|null;settings:CompositionSettings;layout:'mobile'|'desktop';show:Record<Role,boolean>;compositing?:VideoCompositing;framing?:DealerFraming;dealerFit?:DealerSourceFit|null;language?:string;backgroundExperience?:BackgroundExperience;experienceAssets?:BackgroundExperienceMedia[];backgroundPlayback?:BackgroundPlaybackPolicy;backgroundAssets?:ClipMedia[];previewBackgroundRuleId?:string;previewBackgroundRequest?:number;tablePlayback?:BackgroundPlaybackPolicy;tableAssets?:ClipMedia[];previewTableRuleId?:string;previewTableRequest?:number;overlay?:ReactNode;minimal?:boolean;autoplay?:boolean;loopDealer?:boolean}) {
+export function CompositionPreview({dealer,background,table,settings,layout,show,compositing,framing,dealerFit=null,language='sv',backgroundExperience,experienceAssets=[],backgroundPlayback,backgroundAssets=[],previewBackgroundRuleId,previewBackgroundRequest=0,tablePlayback,tableAssets=[],previewTableRuleId,previewTableRequest=0,overlay,minimal=false,autoplay=false,loopDealer=false,details=[]}:{dealer:CompositionMedia|null;background:CompositionMedia|null;table:CompositionMedia|null;settings:CompositionSettings;layout:'mobile'|'desktop';show:Record<Role,boolean>;compositing?:VideoCompositing;framing?:DealerFraming;dealerFit?:DealerSourceFit|null;language?:string;backgroundExperience?:BackgroundExperience;experienceAssets?:BackgroundExperienceMedia[];backgroundPlayback?:BackgroundPlaybackPolicy;backgroundAssets?:ClipMedia[];previewBackgroundRuleId?:string;previewBackgroundRequest?:number;tablePlayback?:BackgroundPlaybackPolicy;tableAssets?:ClipMedia[];previewTableRuleId?:string;previewTableRequest?:number;overlay?:ReactNode;minimal?:boolean;autoplay?:boolean;loopDealer?:boolean;details?:DetailMedia[]}) {
   const t=(sv:string,en:string)=>language==='en'?en:sv;
   const canvas=useRef<HTMLCanvasElement>(null),videos=useRef<Partial<Record<Role,HTMLVideoElement>>>({}),renderer=useRef<Renderer|null>(null);
   const scene=useRef<unknown>(null),remaining=useRef(0),ready=useRef(false),generation=useRef(0),playAttempt=useRef(0),autoResume=useRef(false);
@@ -102,7 +104,8 @@ export function CompositionPreview({dealer,background,table,settings,layout,show
   const keyed=useMemo(()=>effectiveDealerCompositing(compositing),[compositing]);
   const visible=compositionPreviewLayers(show,keyed,Boolean(dealer));
   const sources={dealer:visible.dealer?dealer:null,background:visible.background?background:null,table:visible.table?table:null};
-  const sourceKey=JSON.stringify(sources);
+  const shownDetails=visible.table?details.filter(row=>row.contentType.startsWith('image/')):[];
+  const sourceKey=JSON.stringify([sources,shownDetails]);
   const experienceKey=JSON.stringify([backgroundExperience,experienceAssets]);
   const experiencePlayer=useRef<BackgroundExperiencePlayer|null>(null);
   const [experienceControl,setExperienceControl]=useState<BackgroundExperiencePlayer|null>(null),[experienceError,setExperienceError]=useState('');
@@ -162,11 +165,17 @@ export function CompositionPreview({dealer,background,table,settings,layout,show
         else {remaining.current=0;autoResume.current=false;pause();if(active)setStatus(t('Uppspelningen är klar.','Playback finished.'));}
       },{signal:abort.signal});
     }
+    // A detail is one still image per kind, drawn where the game draws it (in front of or behind the dealer).
+    async function loadDetail(media:DetailMedia) {
+      const element=new Image();elements.push(element);
+      const promise=decode(element,'load');element.src=media.url;await promise;
+      if(active&&element.naturalWidth&&element.naturalHeight)assets.set('detail:'+media.kind,{id:'detail:'+media.kind,el:element,width:element.naturalWidth,height:element.naturalHeight,kind:'image'});
+    }
     const visibility=()=>{if(document.hidden){remaining.current=0;pause();}};document.addEventListener('visibilitychange',visibility);
     async function init(){
       if(!Object.values(sources).some(Boolean))return;
       const moduleUrl=labUrl('/preview/compositor.js');
-      const [{Compositor}]=await Promise.all([import(/* webpackIgnore: true */ moduleUrl),load('dealer',sources.dealer),load('background',sources.background),load('table',sources.table)]);
+      const [{Compositor}]=await Promise.all([import(/* webpackIgnore: true */ moduleUrl),load('dealer',sources.dealer),load('background',sources.background),load('table',sources.table),...shownDetails.map(loadDetail)]);
       if(!active)return;
       renderer.current=new Compositor(stage,(message:string)=>{if(active)setError(message);}) as Renderer;
       ready.current=true;setLoadedKey(loadKey);setStatus(t('Redo.','Ready.'));
@@ -188,7 +197,7 @@ export function CompositionPreview({dealer,background,table,settings,layout,show
             assets.set('background',{...painted,kind:'image'});
           }else player?.setRunning(false);
           if(scene.current)renderer.current?.render(scene.current,actor,assets,[],undefined);
-          if(time-lastInfo>400){lastInfo=time;setMediaInfo([...assets.entries()].map(([role,asset])=>{const title=role==='dealer'?'Dealer':role==='table'?t('Bord','Table'):t('Bakgrund','Background');return asset.el instanceof HTMLVideoElement?title+': '+(asset.el.paused?t('pausad','paused'):t('spelar','playing'))+' · '+asset.el.currentTime.toFixed(2)+' / '+asset.el.duration.toFixed(2)+' s · '+asset.width+' × '+asset.height:title+t(': bild · ',': image · ')+asset.width+' × '+asset.height;}).join('\n'));}
+          if(time-lastInfo>400){lastInfo=time;setMediaInfo([...assets.entries()].map(([role,asset])=>{const title=role==='dealer'?'Dealer':role==='table'?t('Bord','Table'):role.startsWith('detail:')?t('Detalj','Detail'):t('Bakgrund','Background');return asset.el instanceof HTMLVideoElement?title+': '+(asset.el.paused?t('pausad','paused'):t('spelar','playing'))+' · '+asset.el.currentTime.toFixed(2)+' / '+asset.el.duration.toFixed(2)+' s · '+asset.width+' × '+asset.height:title+t(': bild · ',': image · ')+asset.width+' × '+asset.height;}).join('\n'));}
         }catch(cause){pause();if(active)setError(cause instanceof Error?cause.message:t('Scenen kunde inte visas.','The environment could not be displayed.'));return;}
         frame=requestAnimationFrame(render);
       }

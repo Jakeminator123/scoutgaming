@@ -3,7 +3,8 @@
 **Arbetet är pausat enligt Jakob.** Planen samlar återstående arbete enligt
 beslutet 28 oktober: behåll GPU- och talspåret och gör det lika för alla dealers.
 Vid återupptag gäller [körplanen](organisation/KORPLAN-v2.md) och mergeordningen
-i [AGENTS](../../AGENTS.md). Bara Jakob godkänner ljud och läppsynk.
+i [AGENTS](../../AGENTS.md). Bara Jakob godkänner ljud och läppsynk; för talkedjans bakade tagningar har han
+beslutat (7 november 2026) att de godkänns automatiskt ([Tal](../../services/studio-worker/README.md#tal)).
 
 ## Målbild
 

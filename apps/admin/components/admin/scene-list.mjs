@@ -13,17 +13,29 @@ const chosen = layer => layer.default ?? layer.allowed[0] ?? null;
 const sized = (row, width, height) => row?.width === width && row?.height === height;
 const listed = parts => parts.length > 1 ? `${parts.slice(0, -1).join(', ')} och ${parts.at(-1)}` : parts[0];
 
-/** En äldre scens bild: dess sparade bild, annars bakgrund och bord som i gamla Admins kort (scene-cover.tsx). */
+// Detaljen nedanför relingen (scene-still `rail`) som CSS-klippning i procent av detaljens egen ruta.
+const belowRailClip = ({ rect: [x, y, width, height], rail }) => {
+  const at = ([px, py]) => `${(px - x) / width * 100}% ${(py - y) / height * 100}%`;
+  return `polygon(${[...rail.map(at), at([rail.at(-1)[0], y + height]), at([rail[0][0], y + height])].join(', ')})`;
+};
+
+/** En äldre scens bild: dess sparade bild, annars bakgrund och bord som i gamla Admins kort (scene-cover.tsx), med scenens
+ * detaljer (skon) i spelets ordning (scene-still.mjs): en detalj bakom dealern ligger hel under bordet och nedanför bordets
+ * reling över det (under: före bordet; klippningen längs relingen). */
 export function laneCover(lane, assets) {
   const picture = asset(assets, lane.illustration, 'illustration');
   if (picture) return { picture: layerAssetImage(picture.id), background: null, table: null, caption: null };
   const { background: backgroundLayer, table: tableLayer } = lane.layers, baked = backgroundLayer.mode === 'baked';
   const background = baked ? null : asset(assets, chosen(backgroundLayer), 'background');
   const table = asset(assets, chosen(tableLayer), 'table');
-  const still = desktopSceneStill({ composition: lane.composition, background, table,
+  const detailAssets = new Map((lane.composition?.details ?? []).map(row => [row.kind, asset(assets, row.assetId, 'detail')]).filter(([, row]) => row));
+  const still = desktopSceneStill({ composition: lane.composition, background, table, details: Object.fromEntries(detailAssets), tableId: table?.id ?? null,
     backgroundPan: background ? activeBackgroundPan(lane.backgroundExperience, background.id) : null });
   const place = (row, role) => { const layer = still.layers.find(item => item.role === role); return row && layer ? { url: layerAssetImage(row.id), style: percent(layer.rect) } : null; };
-  return { picture: null, background: place(background, 'background'), table: place(table, 'table'), caption: background ? null : baked ? 'Bakgrund i dealerfilmen' : 'Ingen bakgrund vald' };
+  const tableAt = still.layers.findIndex(item => item.role === 'table');
+  const details = still.layers.flatMap((layer, index) => layer.role !== 'detail' ? [] : [{ url: layerAssetImage(detailAssets.get(layer.kind).id),
+    style: { ...percent(layer.rect), ...(layer.rail ? { clipPath: belowRailClip(layer) } : {}) }, under: tableAt >= 0 && index < tableAt }]);
+  return { picture: null, background: place(background, 'background'), table: place(table, 'table'), details, caption: background ? null : baked ? 'Bakgrund i dealerfilmen' : 'Ingen bakgrund vald' };
 }
 
 /** En uppmätt scens bild, med gamla Admins geometri (v3-environments.mjs) på Admins adress. */

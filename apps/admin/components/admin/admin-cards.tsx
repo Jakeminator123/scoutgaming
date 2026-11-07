@@ -43,16 +43,21 @@ export function MaterialThumb({ image }: { image: string | null }) {
 
 type Placed = { url: string; style?: CSSProperties | null };
 export type SceneCoverData = { picture: string | null; caption: string | null; background: Placed | null;
-  table: (Placed & { width?: number; height?: number; measured?: { canvas: number[]; transform: number[] } | null }) | null };
+  table: (Placed & { width?: number; height?: number; measured?: { canvas: number[]; transform: number[] } | null }) | null;
+  /** Scenens detaljer (skon) i ritordning; under: före bordet (en detalj bakom dealern), annars efter. */
+  details?: (Placed & { under: boolean })[] };
 
 /** Scenens bild: en färdig bild, eller bakgrund och bord på sina platser. Ett uppmätt bord ritas med sin mätta matris. */
-export function SceneCover({ cover: { picture, background, table, caption } }: { cover: SceneCoverData }) {
+export function SceneCover({ cover: { picture, background, table, details = [], caption } }: { cover: SceneCoverData }) {
+  const detailLayers = (under: boolean) => details.map((row, index) => row.under === under ? <Picture key={`${index}:${under}`} src={row.url} style={row.style ?? undefined} /> : null);
   return <div className="scene-thumb admin-cover" aria-hidden="true">
     {picture ? <Picture src={picture} className="fill" /> : null}
     {background ? <Picture src={background.url} className={background.style ? undefined : 'fill'} style={background.style ?? undefined} /> : null}
+    {detailLayers(true)}
     {table?.measured
       ? <svg viewBox={`0 0 ${table.measured.canvas.join(' ')}`} preserveAspectRatio="xMidYMid slice"><image href={table.url} width={table.width} height={table.height} transform={`matrix(${table.measured.transform.join(' ')})`} /></svg>
       : table?.style ? <Picture src={table.url} style={table.style} /> : null}
+    {detailLayers(false)}
     {caption ? <span className="admin-cover-caption">{caption}</span> : null}
   </div>;
 }

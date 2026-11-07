@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import config from '../../next.config.mjs';
 import { surfaceBundleOptions } from '../../client/surface-bundle.mjs';
 import { ADMIN_MOUNT } from '../../../../packages/navigation/server/platform-routing.mjs';
@@ -49,12 +49,4 @@ test('the client bundles and the documents the build writes use the same /admin-
   for (const surface of ['lobby', 'public-lobby']) {
     assert.equal(surfaceBundleOptions(surface).define['process.env.NEXT_PUBLIC_LAB_BASE_PATH'], JSON.stringify(config.basePath), surface);
   }
-  // The assistant widget is a public file, served under the basePath.
-  assert.ok(existsSync(new URL('../../public/assistant-widget.js', import.meta.url)));
-  const widget = `${config.basePath}/assistant-widget.js`;
-  const build = read('../../client/build.mjs');
-  // client/build.mjs writes the static documents and the chat-import bundle itself.
-  assert.ok(build.includes(`<script src="${widget}" defer></script>`), 'client/build.mjs widget script');
-  assert.deepEqual([...build.matchAll(/'process\.env\.NEXT_PUBLIC_LAB_BASE_PATH':('[^']*')/g)].map(match => match[1]), [`'${JSON.stringify(config.basePath)}'`]);
-  assert.ok(read('../../app/layout.tsx').includes(`<Script src="${widget}"`), 'app/layout.tsx widget script');
 });

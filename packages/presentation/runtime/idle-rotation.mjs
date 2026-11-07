@@ -32,16 +32,26 @@ export function validateIdleRotation(rotation, policy) {
   return rotation;
 }
 
-// Kevin's phase weighting and four-clip head spacing, with an explicit exit when
-// the phase changes or speech needs the standard pose. Missing exits forbid entry.
+// Kevin's head rule (idle-chain.js:40-55, dealers.js headMovesRarely): a head movement only after HEAD_GAP other clips.
+export const HEAD_GAP = 4;
+// Variation memory per table (Kevin app.js:115-122, Emil 2026-11-06): the clip just played weighs 0 (never twice in a
+// row), the one before it a quarter and the one before that a half of its weight, so every clip goes round instead of the
+// two heaviest taking turns. recent is newest first; a pool where memory leaves nothing falls back to "not the last one".
+export const RECENT_WEIGHT = Object.freeze([0, 0.25, 0.5]);
+/** The memory after a clip: its videoId first, at most RECENT_WEIGHT.length entries. */
+export const rememberIdleClip = (recent, videoId) => [videoId, ...recent.filter(id => id !== videoId)].slice(0, RECENT_WEIGHT.length);
+
+// Kevin's phase weighting and head spacing, with an explicit exit when the phase changes or speech needs the standard
+// pose. Missing exits forbid entry. The weights are the policy's data (rotation.clips[].weight), never a dealer's name.
+// last is the older form of recent ([last]).
 export function chooseRotationClip(clips, { pose = 'rest', phase = 'bets', speechReady = false,
-  last = null, sinceHead = Infinity, primaryId, random = Math.random } = {}) {
+  last = null, recent = last === null ? [] : [last], sinceHead = Infinity, primaryId, random = Math.random } = {}) {
   if (speechReady && pose === 'rest') return clips.find(row => row.videoId === primaryId) ?? null;
   const exits = clips.filter(row => row.from === pose && row.to === 'rest');
-  if (pose !== 'rest' && (speechReady || phase !== 'bets')) return weighted(exits, last, random);
+  if (pose !== 'rest' && (speechReady || phase !== 'bets')) return weighted(exits, recent, random);
   let pool = clips.filter(row => row.from === pose && (row.phase === 'any' || row.phase === phase)
     && (phase !== 'decide' || row.calm) && (row.to === 'rest' || clips.some(exit => exit.from === row.to && exit.to === 'rest')));
-  const quiet = pool.filter(row => !row.head || sinceHead >= 4);
+  const quiet = pool.filter(row => !row.head || sinceHead >= HEAD_GAP);
   if (quiet.length) pool = quiet;
   if (pose === 'rest') {
     const share = phase === 'decide' ? 0.7 : 0.32;
@@ -49,12 +59,17 @@ export function chooseRotationClip(clips, { pose = 'rest', phase = 'bets', speec
     const special = pool.filter(row => row.phase === phase).reduce((sum, row) => sum + row.weight, 0);
     if (plain && special) pool = pool.map(row => row.phase === phase ? { ...row, weight: row.weight * plain * share / ((1 - share) * special) } : row);
   }
-  return weighted(pool, last, random);
+  return weighted(pool, recent, random);
 }
-function weighted(pool, last, random) {
-  const fresh = pool.filter(row => row.videoId !== last), choices = fresh.length ? fresh : pool;
-  let value = random() * choices.reduce((sum, row) => sum + row.weight, 0);
-  return choices.find(row => (value -= row.weight) < 0) ?? choices.at(-1) ?? null;
+function weighted(pool, recent, random) {
+  const memory = row => { const at = recent.indexOf(row.videoId); return at < 0 ? 1 : RECENT_WEIGHT[at] ?? 1; };
+  let choices = pool.map(row => ({ row, weight: row.weight * memory(row) })).filter(item => item.weight > 0);
+  if (!choices.length) {
+    const fresh = pool.filter(row => row.videoId !== recent[0]);
+    choices = (fresh.length ? fresh : pool).map(row => ({ row, weight: row.weight }));
+  }
+  let value = random() * choices.reduce((sum, item) => sum + item.weight, 0);
+  return (choices.find(item => (value -= item.weight) < 0) ?? choices.at(-1))?.row ?? null;
 }
 
 // A proposal from OpenClaw or a game rule: a fresh request id, valid for at most
@@ -101,7 +116,7 @@ const proposed = clip => clip?.reason === 'openclaw' || clip?.reason === 'rules'
 
 export function createRotationIdle({ policy, inventory, dealerId, random, scene, sceneValue, blocked, now, validate }) {
   let currentPolicy, allowed = [], clip = null, suspended = null, serial = 0, closed = false;
-  let pose = 'rest', last = null, sinceHead = Infinity, lastTime = -Infinity, faulted = false;
+  let pose = 'rest', recent = [], sinceHead = Infinity, lastTime = -Infinity, faulted = false;
   // upcoming(): the next sequence clip, chosen once while the current one plays so the renderer can
   // prepare its file before the seam (K app.js:152-163). Any change of scene or pose drops it.
   let planned = null;
@@ -114,13 +129,13 @@ export function createRotationIdle({ policy, inventory, dealerId, random, scene,
       && video.available === true && video.familyId === family?.id
       && (row.videoId === currentPolicy.base[0].videoId ? video.role === 'standard' && family.standardIds.includes(video.id)
         : video.role === 'variant' && family.variantIds.includes(video.id))));
-    clip = suspended = null; pose = 'rest'; last = null; sinceHead = Infinity; failed.clear(); faulted = false; offers.clear(); planned = null;
+    clip = suspended = null; pose = 'rest'; recent = []; sinceHead = Infinity; failed.clear(); faulted = false; offers.clear(); planned = null;
   }
-  // The sequence's pick from a pose; one random draw, as choose() makes it.
-  function pick(from, { primary = false, previous = last, heads = sinceHead } = {}) {
+  // The sequence's pick from a pose; one random draw, as choose() makes it. memory: the table's recent clips, newest first.
+  function pick(from, { primary = false, memory = recent, heads = sinceHead } = {}) {
     const pool = allowed.filter(row => !failed.has(row.videoId));
     return chooseRotationClip(pool, { pose: from, phase: scene.phase, speechReady: primary || scene.speechReady,
-      last: previous, sinceHead: heads, primaryId: currentPolicy.base[0].videoId, random });
+      recent: memory, sinceHead: heads, primaryId: currentPolicy.base[0].videoId, random });
   }
   function adopt(next) {
     clip = next ? { ...next, playId: ++serial, started: false, presented: false, offset: 0, standardBase: next.videoId === currentPolicy.base[0].videoId } : null;
@@ -132,12 +147,12 @@ export function createRotationIdle({ policy, inventory, dealerId, random, scene,
   // A proposed clip starts and ends at rest, carries the proposer's use and fits
   // the game phase the way the sequence itself would (calm while the player decides).
   // It keeps the sequence's own spacing too: never the clip just played, and a
-  // head movement only after four clips since the previous one.
-  function offerable(videoId, use, previous = last, heads = sinceHead) {
+  // head movement only after HEAD_GAP clips since the previous one.
+  function offerable(videoId, use, previous = recent[0] ?? null, heads = sinceHead) {
     const row = allowed.find(item => item.videoId === videoId);
     return currentPolicy.variants.some(item => item.videoId === videoId && item.use === use) && row && !failed.has(videoId)
       && row.from === 'rest' && row.to === 'rest' && (row.phase === 'any' || row.phase === scene.phase)
-      && (scene.phase !== 'decide' || row.calm) && (!row.head || heads >= 4) && row.videoId !== previous ? row : null;
+      && (scene.phase !== 'decide' || row.calm) && (!row.head || heads >= HEAD_GAP) && row.videoId !== previous ? row : null;
   }
   // Played once at the next boundary at rest; the sequence then continues from it.
   function playOffer(at) {
@@ -157,7 +172,7 @@ export function createRotationIdle({ policy, inventory, dealerId, random, scene,
   }
   function snapshot() {
     return { clip: clip ? { playId: clip.playId, kind: clip.standardBase ? 'base' : 'variant', videoId: clip.videoId,
-      reason: clip.reason ?? 'pose-rotation', repeat: false, standardBase: clip.standardBase, startOffset: clip.offset,
+      reason: clip.reason ?? 'pose-rotation', repeat: false, standardBase: clip.standardBase, startOffset: clip.offset, to: clip.to,
       ...(clip.requestId ? { requestId: clip.requestId } : {}) } : null,
       idleReady: Boolean(clip?.standardBase && clip.presented && !blocked(scene) && !closed),
       state: closed ? 'closed' : blocked(scene) ? 'blocked' : clip ? 'idle' : 'unavailable' };
@@ -170,7 +185,7 @@ export function createRotationIdle({ policy, inventory, dealerId, random, scene,
       const previous = scene; scene = sceneValue({ ...scene, ...patch });
       // Any change of the scene makes a waiting proposal, and the next clip chosen ahead, stale.
       if (Object.keys(scene).some(key => scene[key] !== previous[key])) { offers.clear(); planned = null; }
-      if (scene.identity !== previous.identity) { clip = suspended = null; pose = 'rest'; last = null; sinceHead = Infinity; failed.clear(); faulted = false; offers.reset(); }
+      if (scene.identity !== previous.identity) { clip = suspended = null; pose = 'rest'; recent = []; sinceHead = Infinity; failed.clear(); faulted = false; offers.reset(); }
       else if (scene.revision !== previous.revision) {
         if (proposed(clip) && !clip.started) clip = null;
         if (proposed(suspended) && !suspended.presented) suspended = null;
@@ -183,7 +198,7 @@ export function createRotationIdle({ policy, inventory, dealerId, random, scene,
     // A different, verified film took the screen. Its existing pose contract owns
     // the return; an interrupted idle must not resume over that film's final pose.
     interruptPose() { time(); clip = suspended = null; faulted = true; offers.clear(); planned = null; return snapshot(); },
-    resetPose() { time(); clip = suspended = null; pose = 'rest'; last = null; sinceHead = Infinity; faulted = false; offers.clear(); planned = null; choose(true); return snapshot(); },
+    resetPose() { time(); clip = suspended = null; pose = 'rest'; recent = []; sinceHead = Infinity; faulted = false; offers.clear(); planned = null; choose(true); return snapshot(); },
     updatePolicy(next, nextInventory) { time(); if (!closed) { configure(next, nextInventory); choose(true); } return snapshot(); },
     // A mode change drops a waiting proposal and one not yet started; a playing one finishes.
     clearOffers() {
@@ -201,6 +216,13 @@ export function createRotationIdle({ policy, inventory, dealerId, random, scene,
     started(id) { const at = time(); if (own(id) && begin(at)) clip.started = true; return snapshot(); },
     presented(id) { const at = time(); if (own(id) && begin(at)) { clip.started = true; clip.presented = true; } return snapshot(); },
     progress(id, seconds) { if (own(id) && Number.isFinite(seconds) && seconds >= 0) clip.offset = seconds; },
+    // The renderer let the clip a deal or a line blocked play on to its last frame (idleLanding in live-idle.mjs): the sequence
+    // goes on from its end pose instead of resuming it from where the block found it.
+    landed(id) {
+      time(); if (closed || suspended?.playId !== id) return snapshot();
+      pose = suspended.to; recent = rememberIdleClip(recent, suspended.videoId); sinceHead = suspended.head ? 0 : sinceHead + 1;
+      suspended = null; planned = null; return snapshot();
+    },
     // The clip completed(id) will start after the playing one ({ videoId } or null): a waiting proposal that
     // would still start there, else the sequence's next clip, chosen once and kept for completed().
     upcoming() {
@@ -211,13 +233,13 @@ export function createRotationIdle({ policy, inventory, dealerId, random, scene,
         const offer = offers.peek(at), row = offer && offerable(offer.videoId, offer.use, clip.videoId, heads);
         if (row) return { videoId: row.videoId };
       }
-      if (planned?.after !== clip.playId) planned = { after: clip.playId, row: pick(clip.to, { previous: clip.videoId, heads }) };
+      if (planned?.after !== clip.playId) planned = { after: clip.playId, row: pick(clip.to, { memory: rememberIdleClip(recent, clip.videoId), heads }) };
       return planned.row ? { videoId: planned.row.videoId } : null;
     },
     completed(id) {
       const at = time(); if (!own(id) || !clip.started) return snapshot();
       const plan = planned?.after === id ? planned.row : undefined; planned = null;
-      pose = clip.to; last = clip.videoId; sinceHead = clip.head ? 0 : sinceHead + 1;
+      pose = clip.to; recent = rememberIdleClip(recent, clip.videoId); sinceHead = clip.head ? 0 : sinceHead + 1;
       clip = null;
       if (!playOffer(at)) { if (plan !== undefined && !faulted && (plan === null || !failed.has(plan.videoId))) adopt(plan); else choose(); }
       return snapshot();

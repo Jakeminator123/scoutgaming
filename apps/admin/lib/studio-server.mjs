@@ -1,12 +1,7 @@
 import {studioRoots} from './studio-roots.mjs';
 import { resolve } from 'node:path';
 import { readSettings } from './director-settings.mjs';
-import { chatWithDirector } from '../../../packages/director/openclaw.mjs';
-import { validateProject } from '../../../packages/presentation/contracts/studio-model.mjs';
-import { StudioError } from './project-store.mjs';
 import { selectPresentation } from './presentation-selection.mjs';
-import { remoteRequest } from '../../../packages/presentation/server/director-transport.mjs';
-import { buildOperatorCatalog } from './operator-catalog.mjs';
 import { studioRenderPersistence, assertRenderStudioWritable } from './studio-render-persistence.mjs';
 
 const LAB_DIR = studioRoots().appRoot;
@@ -41,15 +36,4 @@ export { decisionCatalog } from './presentation-selection.mjs';
 export { validateVideoBindings } from '../../../packages/presentation/server/default-video-bindings.mjs';
 export async function simulateStudio(body, options = {}) {
   return selectPresentation(body, { settings: settingsNow(),...options,videoRegistry: options.videoRegistry ?? await studioVideoRegistry() });
-}
-
-export async function studioChat(body, { settings = settingsNow(), fetchImpl = fetch, project, videoRegistry } = {}) {
-  if (typeof body?.message !== 'string' || !body.message.trim() || body.message.length > 4000 || !/^[a-zA-Z0-9_-]{8,100}$/.test(body?.conversationId || '')) throw new StudioError('Ogiltigt chattmeddelande eller samtals-ID.');
-  const draft = Object.hasOwn(body, 'project');
-  project = draft ? validateProject(body.project) : project ?? await studioStore().load();
-  videoRegistry ??= await studioVideoRegistry();
-  const catalog = buildOperatorCatalog(project, videoRegistry, body.dealerId, { scope: draft ? 'draft' : 'saved' });
-  const input = { event: catalog.events[0].exampleEvent, mode: 'active' };
-  if (settings.remoteUrl) return remoteRequest('/api/studio/chat', { catalog, input, message: body.message, conversationId: body.conversationId }, settings, fetchImpl, 32000);
-  return chatWithDirector(body, settings, fetchImpl, catalog);
 }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {IDLE_ROTATION_DEALERS,idleRotationSource,prepareIdleRotation,savedIdleRotationSelection,validateIdleRotationSource} from '../../../apps/admin/lib/idle-rotation-sources.mjs';
 import {createLiveIdleController} from '../../../packages/presentation/runtime/live-idle.mjs';
 import {validateIdlePolicy, createIdlePreviewPlan, IdlePolicyError} from '../../../packages/presentation/runtime/idle-policy.mjs';
-import {chooseRotationClip,createIdleOffers} from '../../../packages/presentation/runtime/idle-rotation.mjs';
+import {HEAD_GAP,RECENT_WEIGHT,chooseRotationClip,createIdleOffers,rememberIdleClip} from '../../../packages/presentation/runtime/idle-rotation.mjs';
 import {addDealer,createSeedProject,defaultPresentationLane} from '../../../packages/presentation/contracts/studio-model.mjs';
 import {captureFrozenPresentation} from '../../../packages/presentation/server/frozen-presentation-capture.mjs';
 import {encodePresentationPackage,decodePresentationPackage} from '../../../packages/presentation/server/presentation-package.mjs';
@@ -145,6 +145,22 @@ test('interruptions resume the same presented frame; stale completion cannot adv
   assert.equal(resumed.videoId,clip.videoId);assert.equal(resumed.startOffset,.625);assert.notEqual(resumed.playId,clip.playId);
   c.completed(clip.playId);assert.equal(c.snapshot().clip.playId,resumed.playId);
   c.presented(resumed.playId);assert.equal(f.row(c.completed(resumed.playId).clip).from,'clasped');
+});
+
+// Kevin's landing (K app.js:138-148, :419-431): a rest clip a deal or a line blocked plays on to its last frame, so the
+// sequence goes on from that frame's pose instead of resuming the clip from where the block found it.
+test('a blocked clip that landed continues the sequence from its end pose; the snapshot names that pose',()=>{
+  const f=fixture(),c=f.controller;
+  for(let i=0;!(f.row(c.snapshot().clip).from==='rest'&&f.row(c.snapshot().clip).to==='rest'&&!c.snapshot().clip.standardBase)&&i<200;i++)f.finish();
+  const clip=c.snapshot().clip;assert.equal(clip.to,'rest');c.presented(clip.playId);c.progress(clip.playId,.4);
+  assert.equal(c.updateScene({actionBusy:true}).clip,null);
+  c.landed(clip.playId+1);c.landed(clip.playId);
+  const next=c.updateScene({actionBusy:false}).clip;
+  assert.notEqual(next.playId,clip.playId);assert.equal(next.startOffset,0,'never resumed at the old offset');
+  assert.notEqual(next.videoId,clip.videoId,'the landed clip is in the variation memory: never twice in a row');
+  assert.equal(f.row(next).from,'rest');
+  for(let i=0;f.row(c.snapshot().clip).to!=='clasped'&&i<200;i++)f.finish();
+  assert.equal(c.snapshot().clip.to,'clasped','a clip that ends clasped is named so: the renderer cuts it as before');
 });
 
 // Production 6 Nov 2026: a shared room's stale answer on an idle clip (local-presentation.mjs STALE_IDLE_RETRY_MS).
@@ -374,4 +390,72 @@ test('an accepted proposal is named as the next clip at rest; a changed scene or
   const named=p.c.upcoming();p.c.failed(again.playId);
   assert.equal(p.c.upcoming(),null,'a failed clip names nothing until the next one starts');
   assert.ok(named);
+});
+
+// A factory dealer's sequence as the snabb import writes it (vila.json rotation): the weights are the policy's data.
+// Breathing and blinking high, glance and nod (head) between, scratching the head and the smile low, and three short
+// wait pieces for the decision (phase decide, calm).
+const FACTORY=[['andning',30,'any',false,true,5000],['blinkar',25,'any',false,true,5000],['ror-handerna',10,'any',false,true,5000],
+  ['blick',8,'any',true,false,5000],['nickar',6,'any',true,false,5000],['ler',3,'any',false,false,5000],['kliar-huvud',2,'any',false,false,5000],
+  ['vantbit-1',10,'decide',false,true,1042],['vantbit-2',10,'decide',false,true,1042],['vantbit-3',10,'decide',false,true,1042]];
+function factory(seed=7) {
+  const dealerId='fabrik',familyId=`${dealerId}/idle.ready/ready`,id=i=>`33333333-0000-4000-8000-${String(i+1).padStart(12,'0')}`;
+  const videos=FACTORY.map((row,i)=>({id:id(i),dealer:dealerId,familyId,available:true,role:i?'variant':'standard'}));
+  const inventory={videos,families:[{id:familyId,dealerId,playbackType:'idle-pool',standardIds:[id(0)],variantIds:videos.slice(1).map(row=>row.id)}]};
+  const policy=validateIdlePolicy({schemaVersion:1,familyId,base:[{videoId:id(0),weight:100,durationMs:5000}],
+    variants:FACTORY.slice(1).map(([,,,,,durationMs],i)=>({videoId:id(i+1),durationMs,use:'rotation',automatic:null})),
+    rotation:{clips:FACTORY.map(([,weight,phase,head,calm],i)=>({videoId:id(i),phase,from:'rest',to:'rest',weight,head,calm}))}});
+  const name=new Map(FACTORY.map(([n],i)=>[id(i),n])),row=new Map(policy.rotation.clips.map(r=>[r.videoId,r]));
+  const controller=createLiveIdleController({policy,inventory,dealerId,seed,now:()=>0,initialScene:{active:true}});
+  // Plays n clips in the given phase and answers their names in order.
+  const play=(n,phase='bets')=>{controller.updateScene({phase});const out=[];
+    for(let i=0;i<n;i++){const clip=controller.snapshot().clip;out.push(clip.videoId);controller.presented(clip.playId);controller.completed(clip.playId);}
+    return out;};
+  return {policy,controller,play,name:videoId=>name.get(videoId),row:videoId=>row.get(videoId)};
+}
+
+test('the variation memory: the last clip weighs 0, the one before a quarter, the one before that a half',()=>{
+  assert.deepEqual(RECENT_WEIGHT,[0,0.25,0.5]);
+  const pool=['a','b','c','d'].map(videoId=>({videoId,phase:'any',from:'rest',to:'rest',weight:1,head:false,calm:true}));
+  // recent a, b, c: a 0, b 1/4, c 1/2, d 1 (sum 1.75). A draw below 0.25 is b, below 0.75 c, otherwise d; never a.
+  const pick=value=>chooseRotationClip(pool,{recent:['a','b','c'],random:()=>value}).videoId;
+  assert.deepEqual([0,0.1,0.15,0.2,0.5,0.9,0.99].map(pick),['b','b','c','c','d','d','d']);
+  // The older form (last) still means "not the clip just played", and a pool with only that clip repeats it.
+  assert.equal(chooseRotationClip(pool.slice(0,2),{last:'a',random:()=>0}).videoId,'b');
+  assert.equal(chooseRotationClip(pool.slice(0,1),{recent:['a','b'],random:()=>0.5}).videoId,'a');
+  assert.deepEqual(rememberIdleClip(['b','c','d'],'a'),['a','b','c']);
+  assert.deepEqual(rememberIdleClip(['b','a','c'],'a'),['a','b','c'],'a clip is remembered once, at its newest place');
+});
+
+test("a factory dealer's sequence: deterministic from its seed, never the same clip twice, head movements rare and spaced",()=>{
+  const a=factory(7),b=factory(7),c=factory(8);
+  const run=f=>[...f.play(300,'bets'),...f.play(300,'decide'),...f.play(100,'bets')];
+  const first=run(a);
+  assert.deepEqual(run(b),first,'the same seed and the same events give every viewer the same clips');
+  assert.notDeepEqual(run(c),first,'another seed another sequence');
+  for(let i=1;i<first.length;i++)assert.notEqual(first[i],first[i-1],`clip ${i} repeats`);
+  // Head spacing: at least HEAD_GAP other clips between two head movements.
+  let since=Infinity;
+  for(const videoId of first){const head=a.row(videoId).head;if(head)assert.ok(since>=HEAD_GAP,`${since} clips between two head movements`);since=head?0:since+1;}
+  // The clip two back is not excluded, only weighed down: it comes back sometimes.
+  assert.ok(first.some((videoId,i)=>i>1&&videoId===first[i-2]));
+});
+
+test("the weights are the policy's: breathing and blinking most, head and gestures rare, wait pieces while the player decides",()=>{
+  const f=factory(11),count=list=>list.reduce((m,id)=>m.set(f.name(id),(m.get(f.name(id))??0)+1),new Map());
+  const bets=count(f.play(6000,'bets'));
+  assert.equal(['vantbit-1','vantbit-2','vantbit-3'].some(n=>bets.has(n)),false,'no wait piece while the table bets');
+  const share=n=>(bets.get(n)??0)/6000;
+  assert.ok(share('andning')>share('blick')&&share('blinkar')>share('nickar')&&share('blick')>share('kliar-huvud'),JSON.stringify([...bets]));
+  assert.ok(share('andning')+share('blinkar')>0.4,JSON.stringify([...bets]));
+  const head=share('blick')+share('nickar');
+  assert.ok(head>0.05&&head<0.2,`head share ${head}`);
+  assert.ok(share("kliar-huvud")>0&&share("kliar-huvud")<0.06,JSON.stringify([...bets]));
+  const decide=f.play(3000,'decide'),waits=decide.filter(id=>f.row(id).phase==='decide').length/3000;
+  assert.ok(decide.every(id=>f.row(id).calm),'only calm clips while the player decides');
+  assert.ok(waits>0.55&&waits<0.85,`wait pieces ${waits}`);
+  const pieces=count(decide);for(const n of ['vantbit-1','vantbit-2','vantbit-3'])assert.ok(pieces.get(n)>500,n);
+  // The Admin preview plans with the same pick and memory.
+  const preview=createIdlePreviewPlan(f.policy,{seed:5,durationMs:120000,phase:'decide'});
+  for(let i=1;i<preview.length;i++)assert.notEqual(preview[i].videoId,preview[i-1].videoId);
 });
