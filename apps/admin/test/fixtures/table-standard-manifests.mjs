@@ -48,9 +48,10 @@ const j3Manifest=(assetVersion,sha256,size,recipeId,sourceSha256=J3_SOURCE)=>Obj
   provenance:{recipeId,recipeVersion:1,sourceSha256},placements:[J3_PLACEMENT]});
 export const OLIVE_J3_MANIFEST=j3Manifest('djupt-olivbord-j3-k2-6501728786a6','6501728786a68b1e1ab0b968edac3abcec7acea81f4be8452cf735aa8e340406',2098848,'djup-bord-k16');
 export const NORDIC_J3_MANIFEST=j3Manifest('djupt-nordiskt-bord-j3-k2-89f65828e76e','89f65828e76e46ba082b31d85394ec5e893598d0c4d40d60ca249f1032a65abf',1699464,'djup-bord-k16-nordisk-ek');
-export const PRINTED_J3_MANIFEST=j3Manifest('djupt-olivbord-tryckt-j3-k2-dd38731ee539','dd38731ee53958f01f1ab7ddc480bb64a803815b505cadb8c7291fcaa052787a',2167772,'djup-bord-k16-tryck',OLIVE_J3_MANIFEST.sha256);
-/** The standard bank's one standard table (Jakob 2026-11-07): bord A, the printed olive J3, without a chip tray. */
-export const STANDARD_J3_MANIFEST=PRINTED_J3_MANIFEST;
+/** Bord A K1 (2026-11-07, evening): the printed olive J3 with a whole low rail, no brass end caps and outward legs; same frame and placement. */
+export const BORD_A_K1_MANIFEST=j3Manifest('bord-a-K1-9b5cd5453870','9b5cd545387065a3a13559eaf41d90aba30963a805b5bc1b48753b07dd0ac0c8',2061395,'djup-bord-k16-tryck',OLIVE_J3_MANIFEST.sha256);
+/** The standard bank's one standard table (Jakob 2026-11-07): bord A (K1), the printed olive J3, without a chip tray. */
+export const STANDARD_J3_MANIFEST=BORD_A_K1_MANIFEST;
 
 /** The uploaded table graphic (project.layerAssets) with a manifest's exact bytes. */
 export function tableAssetFor(manifest,id,label='Bordsgrafik'){

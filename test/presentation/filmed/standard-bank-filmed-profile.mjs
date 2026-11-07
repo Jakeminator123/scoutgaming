@@ -88,7 +88,7 @@ test('Standard 2\'s own dealer (astrid-6) copies the bank: its tracks, landings 
  assert.deepEqual([full.positions,full.card,full.plane],[standard2.positions,standard2.card,standard2.plane]);
  assert.equal(filmBankFor('astrid-6',{project}),STANDARD_FILM_BANK_ID);
  assert.equal(dealerLandingsProfile('astrid-6',{project}).id,row.filmedProfile.id);
- assert.equal(registeredTableStandard(filmBankFor('astrid-6',{project})).tableSha256,'dd38731ee53958f01f1ab7ddc480bb64a803815b505cadb8c7291fcaa052787a','bord A');
+ assert.equal(registeredTableStandard(filmBankFor('astrid-6',{project})).tableSha256,'9b5cd545387065a3a13559eaf41d90aba30963a805b5bc1b48753b07dd0ac0c8','bord A');
  // The same copy under any other dealer is refused, so it has no bank either.
  const other=addDealer(createEmptyProject(),'jakob-2','Jakob 2');
  other.dealers.find(item=>item.id==='jakob-2').filmedProfile={...bankOwnCopyProfile('astrid-6',STANDARD_FILM_BANK_ID),id:'studio-jakob-2-0123abcd'};
