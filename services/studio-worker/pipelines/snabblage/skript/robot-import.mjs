@@ -71,8 +71,10 @@ const VILA_FILE = path.resolve(opt('vila-file', fs.existsSync(path.join(SRC, 'vi
 const GEST_DIR = path.join(SRC, 'gest');
 const MATERIAL = path.join(HERE, 'material');
 const FFPROBE = opt('ffprobe', process.env.FFPROBE ?? path.join(os.homedir(), 'AppData/Local/Programs/CroupierTestTools/ffmpeg-9.0.1-essentials_build/bin/ffprobe.exe'));
-// Läses bara: VIDEO-sessionens normaliserade material, om filen med manifestets sha256 inte finns i material/.
-const VIDEO_WORKSPACE = path.join(ROOT, '.worktrees/video-studio-1105/apps/video-studio/workspace/media/generated');
+// Läses bara: Studios lokala material i repot (--repo; apps/studio/workspace/media/generated, gitignorerat), om filen
+// med manifestets sha256 inte finns i material/.
+const STUDIO_APP = path.join(ROOT, 'apps/studio');
+const STUDIO_WORKSPACE = path.join(STUDIO_APP, 'workspace/media/generated');
 // Samma sessionsfil som vera-import.mjs: en sparad Admin-session räcker för båda skripten (färre inloggningar, spärr 429).
 const SESSION_FILE = path.join(process.env.LOCALAPPDATA ?? os.tmpdir(), 'scoutgaming-vera-import', 'session.json');
 
@@ -530,8 +532,8 @@ function loadPlacement() {
   if (!fs.existsSync(file)) {
     if (forced) { problem('placement', `placeringsfilen ${forced} finns inte`); return null; }
     if (SPECS.table?.draft?.layouts) return placementFromTable(SPECS.table.draft, `bordets koordinatutkast ${SPECS.table.coordinate} (placering-v3.json saknas)`);
-    // Bord ritat på PAOW-geometrin utan eget utkast: PAOW-bordets koordinatfil i VIDEO-sessionens worktree (läses bara).
-    const paowFile = path.join(ROOT, '.worktrees/video-studio-1105/apps/video-studio/coordinates/tables/paow-gron-filt-v1.json');
+    // Bord ritat på PAOW-geometrin utan eget utkast: PAOW-bordets koordinatfil i Studios lokala koordinater (läses bara).
+    const paowFile = path.join(STUDIO_APP, 'coordinates/tables/paow-gron-filt-v1.json');
     if (fs.existsSync(paowFile)) { try { return placementFromTable(readJson(paowFile), `PAOW-filen ${path.relative(ROOT, paowFile).replaceAll('\\', '/')} (placering-v3.json och bordsutkast saknas)`); } catch {} }
     warning('placement', `${rel(file)} saknas och bordet har inget koordinatutkast: PAOW-mallens placering används (dator bord 50 %/0/35 %, mobil 158 %/0/35 %, dealer 100 %/0/0, autoScale på).`);
     return { source: 'PAOW-mallen (inbyggd, paow-gron-filt-v1)', name: 'paow', fallback: true, composition: clone(PAOW_COMPOSITION), studioVersion: null, externalTableId: null };
@@ -647,7 +649,7 @@ function findMaterialFile(spec, manifest) {
   const ext = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'video/mp4': 'mp4', 'video/webm': 'webm' }[manifest.contentType];
   const dir = path.join(MATERIAL, spec.dir);
   const local = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith(`.${ext}`)).map((f) => path.join(dir, f)) : [];
-  const workspace = ['background', 'chair', 'table'].map((folder) => path.join(VIDEO_WORKSPACE, folder, `${manifest.sha256}.${ext}`));
+  const workspace = ['background', 'chair', 'table'].map((folder) => path.join(STUDIO_WORKSPACE, folder, `${manifest.sha256}.${ext}`));
   const seen = [];
   for (const file of [...local, ...workspace]) {
     if (!fs.existsSync(file)) continue;

@@ -31,6 +31,7 @@ export async function verifyCloudAccess(config, { gatewayPort } = {}) {
     ['player authentication', transportHost, '/api/table', 401],
     ['Studio runtime boundary', transportHost, '/studio/api/project', 421],
     ['Admin runtime boundary', transportHost, '/admin-app/api/project', 421],
+    ['Admin API boundary', transportHost, '/api/admin/project', 421],
     ['Studio forged session', transportHost, '/studio/api/project', 421, { Cookie: 'lab_session=invalid-cloud-start-probe' }],
     ['Lab internal route', transportHost, '/api/auth/lab/check', 421],
     ['Studio session authentication', transportHost, '/__vercel/lab/session', 401,

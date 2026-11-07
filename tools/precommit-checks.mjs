@@ -142,7 +142,7 @@ export function describeCheck([command, ...args]) {
   if (tool === 'tools/check-documentation.mjs') return { name: 'Dokumentlänkar och ankare',
     why: 'en relativ länk eller ett ankare pekar på något som inte finns; rätta länken eller rubriken' };
   if (tool === 'tools/check-environment-variables.mjs') return { name: 'Miljövariabler',
-    why: 'en variabel läses eller tas bort utan att stå rätt i docs/environment-variables.json och docs/operations/ENVIRONMENT-VARIABLES.md, eller saknas Studios beroenden (npm --prefix apps/admin ci)' };
+    why: 'en variabel läses eller tas bort utan att stå rätt i docs/environment-variables.json och docs/operations/ENVIRONMENT-VARIABLES.md, eller saknas Admins beroenden (npm --prefix apps/admin ci)' };
   if (tool === '--check') return { name: `Syntax: ${args[1]}`, why: 'syntaxfel i filen' };
   if (tool === '-e') return { name: `JSON: ${args.at(-1)}`, why: 'filen är inte giltig JSON' };
   if (/node_modules\/typescript\/bin\/tsc$/.test(tool ?? '')) return { name: `Typer (${args[args.indexOf('--project') + 1]})`, why: 'typfel; se raderna ovan' };

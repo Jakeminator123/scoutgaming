@@ -30,9 +30,27 @@ test('Studio har den fasta basePath /studio som vercel.json skickar till tjänst
     assert.ok(at < sources.indexOf('/') && at < sources.indexOf('/(.*)'), `${source} före webbens / och /(.*)`);
   }
   assert.equal(sources.filter(source => source === '/studio/:path*').length, 1, 'en enda omskrivning för /studio');
-  // Admins tjänst skriver inte längre om /studio till sin montering: /studio är Studio sedan 2026-11-07.
-  for (const rule of vercel.services.admin.routes) {
-    for (const path of ['/studio', '/studio/api/jobs/snabb', '/studio/snabb']) assert.equal(new RegExp(rule.src).test(path), false, `${rule.src} träffar inte ${path}`);
+  // /studio är Studio sedan 2026-11-07. Bara Admins gamla API-adress /studio/api/<rest> (utom Studios egen
+  // medieväg) går fortfarande till Admin som omskrivning, inte omdirigering: en jobbmotor som rullar före
+  // Vercel och skripten i återställningsmappen postar dit med redirect: 'error' eller utan att följa 307.
+  const studioApi = sources.indexOf('/studio/api/:path*'), studioMedia = sources.indexOf('/studio/api/media/:path*');
+  assert.deepEqual(vercel.rewrites[studioMedia].destination, { service: 'studio' });
+  assert.deepEqual(vercel.rewrites[studioApi].destination, { service: 'admin' });
+  assert.ok(studioMedia >= 0 && studioMedia < studioApi && studioApi < sources.indexOf('/studio/:path*'), 'medievägen före API-aliaset före /studio');
+  const transformed = path => {
+    const rule = vercel.services.admin.routes.find(row => new RegExp(row.src).test(path));
+    return rule ? path.replace(new RegExp(rule.src), rule.transforms[0].args) : null;
+  };
+  for (const path of ['/studio', '/studio/', '/studio/snabb', '/studio/scen', '/studio/api', '/studio/api/', '/studio/api/media', '/studio/api/media/tables/x.webp', '/studio/admin']) {
+    assert.equal(transformed(path), null, path);
+  }
+  for (const [path, to] of [['/studio/api/jobs/snabb', '/admin-app/api/jobs/snabb'], ['/studio/api/jobs/x/import', '/admin-app/api/jobs/x/import'],
+    ['/studio/api/project', '/admin-app/api/project'], ['/studio/api/mediax', '/admin-app/api/mediax']]) assert.equal(transformed(path), to, path);
+  // Den första omskrivning som träffar avgör tjänsten (path-to-regexp som Vercel).
+  const service = path => vercel.rewrites.find(rule => pathToRegexp(rule.source, [], { delimiter: '/', strict: false }).test(path))?.destination.service;
+  for (const [path, to] of [['/studio', 'studio'], ['/studio/snabb', 'studio'], ['/studio/api/media', 'studio'], ['/studio/api/media/tables/x.webp', 'studio'],
+    ['/studio/api/jobs/x/import', 'admin'], ['/studio/api/project', 'admin'], ['/studio/api/mediax', 'admin'], ['/studio/admin', 'studio'], ['/skapa/snabb', 'studio']]) {
+    assert.equal(service(path), to, path);
   }
   // Leveransen styr fortfarande bara main och preview.
   assert.deepEqual(vercel.git.deploymentEnabled, { '**': false, '*': false, main: true, preview: true });

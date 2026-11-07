@@ -7,6 +7,14 @@ import { designPreviewReturnTo } from './design-preview-paths.mjs';
 // Keep login and bearer-entry pages out of this list to avoid auth redirect loops.
 const returns = new Set(['/admin-app','/admin-app/administration','/admin-app/openclaw','/admin-app/operator-chat',
   '/admin-app/tree','/admin-app/activity','/admin-app/guide','/admin-app/zones','/admin-app/videos','/admin-app/events','/admin-app/probe']);
+// Admin's mount before 2026-11-07 was /studio (now Studio's address): an old returnTo such as /studio/administration
+// (bookmarks, /bo/login.html) means the same Admin document under /admin-app.
+const RETIRED_MOUNT = '/studio';
+function retiredMountReturn(value) {
+  if (value !== RETIRED_MOUNT && !value.startsWith(`${RETIRED_MOUNT}/`)) return null;
+  const mounted = '/admin-app' + value.slice(RETIRED_MOUNT.length);
+  return returns.has(mounted) ? mounted : null;
+}
 function partnerSelectionReturn(value) {
   if (typeof value !== 'string' || !value.includes('?')) return null;
   const target = partnerLoginReturnTo(value);
@@ -33,6 +41,8 @@ export function studioLoginReturnTo(value) {
   const preview = designPreviewReturnTo(value);
   if (preview) return preview;
   if (returns.has(value)) return value;
+  const retired = retiredMountReturn(value);
+  if (retired) return retired;
   const room = partnerSelectionReturn(value);
   if (room) return room;
   const publication = publicationReturn(value);

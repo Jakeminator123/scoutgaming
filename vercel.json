@@ -62,6 +62,12 @@
           "dest": "/admin-app/api/$1",
           "transforms": [{ "type": "request.path", "op": "set", "args": "/admin-app/api/$1" }],
           "continue": true
+        },
+        {
+          "src": "^/studio/api/(?!media(?:/|$))(.+)$",
+          "dest": "/admin-app/api/$1",
+          "transforms": [{ "type": "request.path", "op": "set", "args": "/admin-app/api/$1" }],
+          "continue": true
         }
       ]
     }
@@ -77,6 +83,8 @@
     { "source": "/partner/:path*", "destination": { "service": "admin" } },
     { "source": "/admin/:path*", "destination": { "service": "admin" } },
     { "source": "/lobby/:path*", "destination": { "service": "admin" } },
+    { "source": "/studio/api/media/:path*", "destination": { "service": "studio" } },
+    { "source": "/studio/api/:path*", "destination": { "service": "admin" } },
     { "source": "/studio/:path*", "destination": { "service": "studio" } },
     { "source": "/skapa/:path*", "destination": { "service": "studio" } },
     { "source": "/", "destination": { "service": "web", "path": "/" } },

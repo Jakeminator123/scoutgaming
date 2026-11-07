@@ -159,7 +159,7 @@ Ett nytt nummer skapas automatiskt vid varje publicerande ändring: publicering,
 | Snabbläge | jobbtypen `snabblage`, ett steg per jobb | En beskrivning av dealer, rum, bord och stol blir ett dealer-rum-paket. Planen visar alla jobb och kostnaden innan något betalt skickas. | PLAN och BETALT i jobbets journal | – |
 | Ny dealer (snabbjobb) | jobbtypen `snabb`, sidan `/studio/snabb` (kort adress `/snabb`), `/api/admin/jobs/snabb`; kedjan i `snabb-chain.mjs` (`kedja`, `nr`, `efter`, `tak`) | Ett foto och/eller en beskrivning blir en dealer: en kedja av jobb med ett steg per jobb (*Kontroll och kostnad*, *Porträtt*, *Dealerns klipp*, *Klippkartan*, *Dealern i Admin*). Ett steg startar först när steget före lyckats. *Skapa dealern* köar de betalda stegen med planens högsta kostnad som tak; *Provkörning* kör kedjan utan kostnad. Steg på sidan: *Väntar*, *Pågår*, *Klart*, *Fel*, *Avbrutet*. | Jobb, Dealer, Klipp och klippkarta | – |
 
-Jobben körs av Studio-workern (`services/studio-worker`, se Drift- och infrastrukturnamn). Workern hämtar jobben ur kön i Neon och skriver journal och filer i Blob; Studio-API:t köar och läser dem ([workerns guide](../services/studio-worker/README.md)).
+Jobben körs av Studio-workern (`services/studio-worker`, se Drift- och infrastrukturnamn). Workern hämtar jobben ur kön i Neon och skriver journal och filer i Blob; Admins jobb-API (`/api/admin/jobs`) köar och läser dem ([workerns guide](../services/studio-worker/README.md)).
 
 ## 9. Studio
 
@@ -232,7 +232,7 @@ Gamla projektnamn finns kvar i drift och kod. De byts bara med sina konsumenter,
 | `/api/admin/…` | Admins API-adress; `vercel.json` skriver om den till `/admin-app/api/…` ([CLOUD-DELIVERY](operations/CLOUD-DELIVERY.md#admins-adresser-admin-app-apiadmin-och-den-gamla-studio)) |
 | `apps/studio` (till 2026-11-07 `apps/video-studio`), Vercel-tjänsten `studio`, basePath `/studio` | Studio, skapandeytan: sidan Ny dealer och biblioteket för snabblägets steg (avsnitt 9) |
 | `/skapa/…`, `/snabb` | Studios adress till 2026-11-07 och den korta adressen till Ny dealer; leder till `/studio/…` respektive `/studio/snabb` tills vidare |
-| `/studio/…` som inte är Studios egna sidor | Admins basväg till 2026-11-07; Studio-appen leder dem till `/admin-app/…` tills vidare |
+| `/studio/…` som inte är Studios egna sidor | Admins basväg till 2026-11-07; Studio-appen leder sidorna till `/admin-app/…` tills vidare, och `vercel.json` skriver om Admins gamla API-adress `/studio/api/…` (utom Studios `/studio/api/media/…`) till Admin utan omdirigering |
 | `studio` i kod- och driftnamn: `croupier_studio`, `studio_jobs`, `scoutgaming-studio-worker`, `vercel-lab-ui`, `CROUPIER_STUDIO_*`, `STUDIO_WORKER_*` | Admins gamla kodnamn (Admin hette Studio i koden till 2026-11-07), inte skapandeytan Studio |
 | `/admin/ny/…` och gamla Admins adresser | Leder vidare till Admins sidor (`apps/admin/lib/admin-old-addresses.mjs`) |
 | `services/openclaw/lab`, `croupier-lab-director`, `croupier-lab-openclaw` | Talkedjans Director och Gateway |

@@ -47,8 +47,16 @@ export const SNABB_TID = Object.freeze({ riktig: { min: 40, max: 75 }, prov: { m
 const LABEL = Object.freeze({ plan: 'Plan och kostnad', portratt: 'Porträtt', dealer: 'Dealerns klipp', klippkarta: 'Klippkarta och leverans' });
 const TEXT = Object.freeze({ runway: 'Runway-nyckeln (RUNWAY_API_KEY) i jobbtjänsten',
   admin: 'Importen till Admin: STUDIO_WORKER_ADMIN_TOKEN och CROUPIER_PUBLIC_ORIGIN i jobbtjänsten (nyckeln också i Admin)' });
-/** Importvägen i Admin för ett jobb (apps/admin/lib/snabb-import-route.mjs). */
+/** Importvägen i Admin för ett jobb (apps/admin/lib/snabb-import-route.mjs), Admins API-adress sedan 2026-11-07. */
 export const snabbImportUrl = (origin, jobId) => `${origin}/api/admin/jobs/${jobId}/import`;
+/**
+ * Samma väg på Admins gamla API-adress. vercel.json skriver om /studio/api/<rest> till Admin (ingen omdirigering),
+ * och före Vercel-deployen av adressbytet var den Admins egen basväg: den svarar alltså både före och efter.
+ * Workern byter hit när den nya adressen svarar 404 utan Admins eget fel (en worker som deployats före Vercel).
+ */
+export const snabbLegacyImportUrl = (origin, jobId) => `${origin}/studio/api/jobs/${jobId}/import`;
+/** 404 som inte kommer från Admins importväg (den svarar alltid med ett studio_…-fel), till exempel webbens catch-all. */
+const notAdmin404 = (response, body) => response?.status === 404 && !String(body?.error ?? '').startsWith('studio_');
 const IMPORT_TEXT = Object.freeze({ dealer: 'Dealern skapas', clips: 'Klippen läggs in', timing: 'Speltiden mäts', bindings: 'Facken, landningarna och vilan ställs in',
   fit: 'Den uppmätta passningen sparas', lobby: 'Lobbymedia sparas', klar: 'Klart' });
 /** Ett anrop till Admins import får som mest så här lång tid (Admin arbetar 45 s per anrop). */
@@ -376,7 +384,7 @@ export function createSnabbKind({ jobBlob = null, chainJobs = null, stepState = 
       return { summary: `Provläge: ${p.etikett} läggs inte in i Admin; importen hoppades över.` };
     }
     if (!origin || !token) throw failure('snabb_import_nyckel_saknas', 'STUDIO_WORKER_ADMIN_TOKEN och CROUPIER_PUBLIC_ORIGIN måste vara satta i jobbtjänsten, och nyckeln i Admin');
-    const url = snabbImportUrl(origin, job.id);
+    let url = snabbImportUrl(origin, job.id), legacy = false;
     let last = null, phase = null, retries = 0;
     await journal.step('import', 'Till Admin', async () => {
       for (let call = 1; call <= IMPORT_CALLS && !last?.done; call += 1) {
@@ -387,6 +395,12 @@ export function createSnabbKind({ jobBlob = null, chainJobs = null, stepState = 
             body: '{}', redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(IMPORT_CALL_MS)]) });
           body = await response.json().catch(() => null);
         } catch (error) { if (signal.aborted) throw error; }
+        // Vercel har ännu inte adressen /api/admin: samma anrop direkt på den gamla adressen (en gång per steg).
+        if (!legacy && notAdmin404(response, body)) {
+          legacy = true; url = snabbLegacyImportUrl(origin, job.id); call -= 1;
+          await journal.note('Till Admin: den nya adressen /api/admin svarar inte ännu, importen går via /studio/api.');
+          continue;
+        }
         // Nätet, en omstart av Admin eller en tidsgräns: samma anrop igen efter en stund (importen är idempotent).
         // studio_snabb_import_retry: ett lås, en upptagen mätning eller en samtidig skrivning i Admin.
         const transient = !response || [502, 504].includes(response.status) || body?.error === 'studio_snabb_import_retry'

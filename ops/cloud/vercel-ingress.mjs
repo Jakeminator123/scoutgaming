@@ -76,7 +76,9 @@ export function vercelIngressRequest(request, ingress) {
       if (rawPath === '/blackjack' && source.searchParams.has('operator') && !source.searchParams.has('launch')) return {accepted:false,transported:false};
       if(rawPath==='/bo/login.html'){
         const value=source.searchParams.get('returnTo');
-        if(value && ['/studio','/studio/administration','/control','/control/administration'].includes(value))target.searchParams.set('returnTo',value);
+        // Admin's mount before 2026-11-07, /studio, is /admin-app now (the same table as services/game/server.mjs).
+        const returns=new Map([['/studio','/admin-app'],['/studio/administration','/admin-app/administration'],['/control','/control'],['/control/administration','/control/administration']]);
+        if(value && returns.has(value))target.searchParams.set('returnTo',returns.get(value));
       }else if(rawPath==='/bo/set-password.html'){
         const value=source.searchParams.get('t');
         if(value && /^[A-Za-z0-9_-]{32,128}$/.test(value))target.searchParams.set('t',value);

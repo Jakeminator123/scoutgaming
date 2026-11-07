@@ -110,7 +110,9 @@ test('old Render document bookmarks redirect to canonical UI without forwarding 
   for(const path of ['/studio-astrid','/studio-lissabon'])assert.equal(vercelIngressRequest(direct(`${path}?dealer=amira`),ingress).accepted,false,path);
   const state='a'.repeat(64),token='b'.repeat(43);
   for(const kind of ['game','lab'])assert.equal(vercelIngressRequest(direct(`/bo/login.html?returnTo=${encodeURIComponent(`/api/bo/${kind}-login?state=${state}`)}&token=secret`),ingress).redirect,'https://preview.example.test/admin/login');
-  for(const path of ['/studio','/studio/administration','/control','/control/administration'])assert.equal(vercelIngressRequest(direct(`/bo/login.html?returnTo=${encodeURIComponent(path)}`),ingress).redirect,`https://preview.example.test/admin/login?returnTo=${encodeURIComponent(path)}`);
+  // Admin's mount before 2026-11-07 (/studio) is forwarded as /admin-app, where Admin's login knows it.
+  for(const [path,forwarded] of [['/studio','/admin-app'],['/studio/administration','/admin-app/administration'],['/control','/control'],['/control/administration','/control/administration']])
+    assert.equal(vercelIngressRequest(direct(`/bo/login.html?returnTo=${encodeURIComponent(path)}`),ingress).redirect,`https://preview.example.test/admin/login?returnTo=${encodeURIComponent(forwarded)}`);
   assert.equal(vercelIngressRequest(direct(`/bo/set-password.html?t=${token}&next=https://evil.invalid`),ingress).redirect,
     `https://preview.example.test/admin/set-password?t=${token}`);
   for(const token of ['short','a'.repeat(129),'a/b'])assert.equal(vercelIngressRequest(direct(`/bo/set-password.html?t=${encodeURIComponent(token)}`),ingress).redirect,'https://preview.example.test/admin/set-password');

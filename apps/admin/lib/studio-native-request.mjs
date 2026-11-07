@@ -44,7 +44,7 @@ const reject = () => { throw Object.assign(new Error('studio_request_rejected'),
 
 // Origins trusted by the assistant endpoints; the same rule as the native Admin
 // configuration. The one public origin (www) is the only trusted origin, so a legacy
-// alias host never becomes trusted; basePath is the fixed /studio. Returns null when
+// alias host never becomes trusted; basePath is the fixed /admin-app. Returns null when
 // invalid (503).
 export function assistantRequestConfiguration(env = process.env) {
   const origins = [env.CROUPIER_PUBLIC_ORIGIN];

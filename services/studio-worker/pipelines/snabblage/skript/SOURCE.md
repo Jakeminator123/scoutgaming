@@ -11,7 +11,7 @@ Adaptern ([`kinds/snabblage.mjs`](../../../kinds/snabblage.mjs), `prepareState`)
 | `robot/skript/scan_key.py`, `vera-stopp2/patch_floor.py` | dealer (golvkontroll och golvfix, numpy) | oförändrade |
 | `robot/skript/timing_check.mjs`, `reencode_bf0.py`, `export_admin.py`, `verify-admin-import.scratch.mjs` | dealer (efterarbetet) | oförändrade |
 | `robot/skript/build_klippkarta_robot.mjs`, `add_roles.mjs`, `add_scene.mjs` | scen, paket (klippkartan) | oförändrade |
-| `robot-import.mjs` | paket (`--validate`, offline) | oförändrad; `--repo` och `--ffprobe` ges av biblioteket |
+| `robot-import.mjs` | paket (`--validate`, offline) | `--repo` och `--ffprobe` ges av biblioteket; Studios lokala material och PAOW-bordets koordinatfil läses ur `<repo>/apps/studio` (2026-11-07; källan pekade på en worktree, `.worktrees/video-studio-1105/apps/video-studio`, som inte finns) |
 | `skript/entre-utgang/prep.py`, `finish.py` | entre | Linux: `os.path.join` i stället för `D + r'\fil'`, ffmpeg ur `FFMPEG` eller PATH |
 | `skript/entre-utgang/write_v3_full.mjs` | entre | Linux: videostudion ur `SNABBLAGE_STUDIO_APP` och ffprobe ur `FFPROBE` (annars PATH) i stället för den fasta worktree-sökvägen och `studio.local.json`. Variablerna sätts inte ännu: entre körs inte i workern (kräver videostudions server), och den som kopplar in steget sätter dem och registrerar dem i miljöförteckningen |
 | `skript/entre-utgang/stills.mjs` | entre | Linux: `--app` eller `SNABBLAGE_STUDIO_APP` i stället för den fasta worktree-sökvägen |

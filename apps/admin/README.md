@@ -12,10 +12,12 @@ Användarsteg står i [användarguiden](docs/README.md). Admins **Hjälp**
   API:er. `/admin-app` är tjänstens tekniska basePath. API:ernas adress är
   `/api/admin/…` (tekniskt `/admin-app/api/…`); `vercel.json` skriver om båda
   till `/admin-app` innan Next ser dem. Den gamla basvägen `/studio/…` är sedan
-  7 november 2026 Studio (`apps/studio`), som leder Admins gamla adresser under
-  den vidare till `/admin-app`, se [CLOUD-DELIVERY](../../docs/operations/CLOUD-DELIVERY.md#admins-adresser-admin-app-apiadmin-och-den-gamla-studio).
+  7 november 2026 Studio (`apps/studio`), som leder Admins gamla sidor under
+  den vidare till `/admin-app`; Admins gamla API-adress `/studio/api/…` (utom
+  Studios `/studio/api/media/…`) skriver `vercel.json` fortfarande om till
+  Admin, utan omdirigering, se [CLOUD-DELIVERY](../../docs/operations/CLOUD-DELIVERY.md#admins-adresser-admin-app-apiadmin-och-den-gamla-studio).
 - [`client/`](client/README.md) är Admin- och lobbyklienten med eget
-  React-/TypeScript-bygge till `design-preview-build/`. Den hör till Studios
+  React-/TypeScript-bygge till `design-preview-build/`. Den hör till Admins
   npm-paket: ett `package.json`, en låsfil och ett `node_modules` i `apps/admin`.
 - Spelmotorn är `services/game` på Render `croupier-v3`. Neon är
   produktregistret och privat Blob lagrar mediebytes. Checkouten har inget
@@ -89,10 +91,10 @@ npm --prefix apps/admin run dev:client
 | Runtime-katalogens källor (utan presentationsbank sedan 2026-10-28) | `media/layout.json`, `media/blob-index.json`, `media/catalog/*.json` | `node tools/build-runtime-media-catalog.mjs --check` |
 | Uppmätta kortspår | `services/game/public/card-presentation/` | `test/presentation/layout/local-card-overlay.mjs` i reporoten och browsergranskning |
 | Medieorkestrering och läsare | `packages/studio-registry/server/`; bindning i `packages/presentation/server/` | Paketens tester |
-| Director-, tal- och sociala kontrakt | `packages/director/`; Studios miljöläsning i `lib/director-settings.mjs` | `packages/director`-tester |
+| Director-, tal- och sociala kontrakt | `packages/director/`; Admins miljöläsning i `lib/director-settings.mjs` | `packages/director`-tester |
 | Adresser och bolagssluggar | `packages/navigation/` | Navigationstester |
 | Lobbykatalogen | `packages/player-catalog/` | Katalogtester |
-| Sparade projekt, policy och mediemetadata | Neon (`croupier_studio`) med revisionslås och historik | Studio-API:ts konfliktprov |
+| Sparade projekt, policy och mediemetadata | Neon (`croupier_studio`) med revisionslås och historik | Admin-API:ts konfliktprov |
 
 Repot bygger ingen presentationsbank: katalogbygget skriver alltid den tomma presentationen. Den registerlagrade katalogen läses tills den ersätts enligt [lagringsguidens avvecklingsordning](../../docs/storage/BLOB-NEON.md#avveckling-av-produktdata-och-original).
 
@@ -104,7 +106,7 @@ client/       Admin- och lobbyklienten (eget bygge)
 components/   delade React-komponenter, bland annat Partnerportalens arbetsyta (partner/) och layoutdelar (portal/)
 lib/          serveradaptrar: lagring, behörighet, observation, tal
 policies/     guide till projektets gemensamma startregler
-test/         Studio-, API- och lagringsprov
+test/         Admin-, API- och lagringsprov
 tools/        byggsteg för förhandsvisning och klient
 docs/         användarguiden (Admins Hjälp länkar hit); ordlistan ligger i rotens docs/
 ```
@@ -127,7 +129,7 @@ utbetalningar är aldrig OpenClaws ansvar. `POST /api/presentation/decision`
 delar samma pågående eller sparade beslut för ett oförändrat `requestId`;
 ändrat innehåll ger 409. Cachen gäller en Node-process.
 
-Studio når Director med `LAB_REMOTE_URL` och `LAB_REMOTE_TOKEN` (serversidan,
+Admin når Director med `LAB_REMOTE_URL` och `LAB_REMOTE_TOKEN` (serversidan,
 ingen `NEXT_PUBLIC_*`). `OPENCLAW_MODEL_API_KEY` stannar på Gatewayen. Alla
 nycklar och var de sätts står i
 [ENVIRONMENT-VARIABLES](../../docs/operations/ENVIRONMENT-VARIABLES.md). Director-tjänsten
@@ -172,7 +174,7 @@ npm --prefix apps/admin run build
   `sh .githooks/pre-commit-full <svit>`. Högst fyra testarbetare.
 - `node tools/check-orphan-tests.mjs` visar JS/TS-prov som ingen körlista tar
   med; `tools/orphan-tests-exceptions.json` namnger manuella prov med skäl.
-- Studio-kommandot hittar `*.test.mjs` rekursivt under `test/` och
+- Admin-kommandot hittar `*.test.mjs` rekursivt under `test/` och
   `components/`; CI kör samma filer i två parallella halvor per undermapp
   (`studio-a`, `studio-b`), med högst fyra testarbetare.
 - Prov använder isolerade filer och simulerade modelltransporter, aldrig

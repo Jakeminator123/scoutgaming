@@ -137,16 +137,25 @@ export function createAdminClient({ origin = PRODUCTION_ORIGIN, apply = false, s
   class HttpError extends Error {
     constructor(method, url, status, body) { super(`${method} ${new URL(url).pathname} → ${status} ${body?.code ?? body?.error ?? ''}`); this.status = status; this.body = body; this.code = body?.code ?? body?.error ?? null; }
   }
+  // Admins API-adress sedan 2026-11-07 är /api/admin. Före Vercel-deployen av adressbytet svarar den 404 från webben
+  // (inget Admin-fel); då går klienten över till den gamla adressen /studio/api, som vercel.json fortsätter att
+  // skriva om till Admin efter deployen (ingen omdirigering, så redirect: 'manual' håller).
+  const API = '/api/admin', LEGACY_API = '/studio/api';
+  let apiBase = API;
+  const address = p => (apiBase !== API && p.startsWith(`${API}/`) ? apiBase + p.slice(API.length) : p);
+  const adminError = body => typeof body?.error === 'string' || typeof body?.code === 'string';
   async function request(method, p, json) {
     if (!apply && method !== 'GET' && p !== '/api/admin/auth/login') throw new TalError('tal_torrkorning', `intern spärr: ${method} ${p} i torrkörning`);
     const cookie = [...jar].map(([k, val]) => `${k}=${val}`).join('; ');
     const headers = { origin, referer: `${origin}/admin`, 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'cors', 'user-agent': UA, accept: 'application/json',
       ...(cookie ? { cookie } : {}), ...(json !== undefined ? { 'content-type': 'application/json' } : {}) };
-    const res = await fetch(`${origin}${p}`, { method, redirect: 'manual', headers, ...(json !== undefined ? { body: JSON.stringify(json) } : {}) });
+    const url = `${origin}${address(p)}`;
+    const res = await fetch(url, { method, redirect: 'manual', headers, ...(json !== undefined ? { body: JSON.stringify(json) } : {}) });
     for (const c of res.headers.getSetCookie?.() ?? []) { const [pair] = c.split(';'); const i = pair.indexOf('='); const k = pair.slice(0, i).trim(); const val = pair.slice(i + 1); if (val) jar.set(k, val); else jar.delete(k); }
     const text = await res.text();
     let body = null; try { body = text ? JSON.parse(text) : null; } catch { body = { raw: text.slice(0, 200) }; }
-    if (res.status < 200 || res.status > 299) throw new HttpError(method, `${origin}${p}`, res.status, body);
+    if (res.status === 404 && apiBase === API && p.startsWith(`${API}/`) && !adminError(body)) { apiBase = LEGACY_API; return request(method, p, json); }
+    if (res.status < 200 || res.status > 299) throw new HttpError(method, url, res.status, body);
     return body;
   }
   const get = p => request('GET', p);

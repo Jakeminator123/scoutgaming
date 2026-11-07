@@ -1,7 +1,7 @@
 // Integrationsprov: renderar cirka 1 s av palma-man-boden i halv upplösning (rutorna 590–613, där talet
 // "win" börjar på ruta 599) genom headless Chrome och ffmpeg, och kontrollerar filen med ffprobe.
 // Hoppas över med en orsak när playwright-core, Chrome, ffmpeg eller importerade media saknas.
-// VIDEO_STUDIO_EXPORT_URL pekar på en studio som redan kör; annars startas en egen på en ledig port.
+// STUDIO_EXPORT_URL pekar på en Studio som redan kör; annars startas en egen på en ledig port.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
@@ -31,7 +31,7 @@ test('1 s i halv upplösning blir H.264 yuv420p 960×540, 24 fps, 24 rutor, med 
   const out = await mkdtemp(join(tmpdir(), 'studio-export-'));
   let server = null;
   try {
-    let baseUrl = process.env.VIDEO_STUDIO_EXPORT_URL;
+    let baseUrl = process.env.STUDIO_EXPORT_URL;
     if (!baseUrl) {
       let port = 64693;
       while (!(await portFree(port)) && port < 64720) port++;

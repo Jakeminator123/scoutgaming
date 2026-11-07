@@ -26,10 +26,13 @@ const LAB_CHECK = '/api/auth/lab/check';
 
 // After signed ingress every admitted request carries the one public Host.
 // Studio runs on Vercel, and the identity check is gateway-internal only.
+// Every address that only Vercel serves is misdirected here (421): Studio (/studio), Admin's mount (/admin-app)
+// and Admin's public API address (/api/admin), so none of them reaches the engine on the Render host.
+const VERCEL_ONLY = ['/studio', '/admin-app', '/api/admin'];
 export function upstreamForRequest({ headers, url }, config) {
   const path = routePath(url, config);
   if (headers?.host !== new URL(config.gameOrigin).host || !path
-    || path === '/studio' || path.startsWith('/studio/') || path === '/admin-app' || path.startsWith('/admin-app/') || path === LAB_CHECK) return null;
+    || VERCEL_ONLY.some(prefix => path === prefix || path.startsWith(`${prefix}/`)) || path === LAB_CHECK) return null;
   return WEB_PORT;
 }
 
