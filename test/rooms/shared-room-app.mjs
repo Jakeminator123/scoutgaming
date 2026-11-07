@@ -2040,6 +2040,26 @@ test('mounted shared presentation binds reaction context to the operator entry a
   }finally{port.close();}
 });
 
+// Production 7 Nov 2026 (Vera): the preload at a taken box threw synchronously, and the snapshot that seated the player
+// failed with it: a black scene and "Bordet kunde inte uppdateras". The preload is a hint and never fails a snapshot.
+test('a preload that throws when the player sits down never fails the seated snapshot',async()=>{
+  const {document,nodes}=documentFixture(),window=new EventTarget();window.matchMedia=()=>({matches:true});
+  nodes.set('table2d',new Element());nodes.get('scene').getBoundingClientRect=nodes.get('table2d').getBoundingClientRect=()=>({left:0,top:0,width:1080,height:1920});
+  const cards=Object.fromEntries(['restore','sync','clear','show','reveal','setProjection','close'].map(key=>[key,()=>{}]));
+  const selection={presentation:'local',dealer:'linnea',localDealer:'linnea',operator:'north',roomId,packageRevision:7,registeredDealers:[{id:'linnea',label:'Linnea'}]};
+  const asked=[];
+  const port=await mountSharedRoomPresentation({document,window,selection,onReady(){},onError(){},createComposition:()=>null,
+    loadAdapters:async()=>[{PerformancePlayer:class{dispose(){}}},{createLocalPresentation:async()=>({state(){},start(){},close(){},
+      prepareSeats:seats=>{asked.push(seats);throw new TypeError('takes.filter is not a function');}})},{createLocalCardOverlay:()=>cards}]});
+  try{
+    const signal=new AbortController();
+    await port.restoreSnapshot(snapshot(1),{signal:signal.signal});
+    await port.restoreSnapshot(seated(2),{signal:signal.signal});
+    await new Promise(resolve=>setTimeout(resolve,0));
+    assert.deepEqual(asked,[[0]],'the taken box is still asked for');
+  }finally{port.close();}
+});
+
 function reactionPlayerFixture() {
   let state = { roomId: 'room-a', configVersion: 'config-a', windowId: 'window-a', roundId: 'round-a' }, active = true, busy = true, clock = 1000;
   const offered = [];

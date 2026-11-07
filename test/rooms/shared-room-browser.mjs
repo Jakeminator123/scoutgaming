@@ -59,7 +59,9 @@ const browserFixture = `
   app=await mountSharedRoomApp({createCommands:options=>commands=createSharedRoomCommandClient(options),
     createSocket:options=>socket=createSharedRoomClient(options),
     createPresentation:async options=>{
+      // prepareSeats throws as Vera's copy profile did in production (7 Nov 2026): taking a box must still seat the player.
       const media={state(){},prepareSequence(){},start(){options.onReady(options.selection.dealer);},
+        prepareSeats(seats){trace.push({kind:'prepare-seats',seats:[...seats]});throw new TypeError('takes.filter is not a function');},
         offerChatReaction(value){trace.push({kind:'chat-reaction',videoId:value.videoId,requestId:value.requestId});return true;},
         async present(event,{signal,onSelected,onFrame}){signal.throwIfAborted();trace.push({kind:'media-present',type:event.type,draw:event.shoeDraw??null});
           onSelected?.({id:'isolated-media'},event);onFrame?.(0);return true;},close(){resources.mediaClosed++;}};
@@ -233,6 +235,8 @@ test('Chrome built shared-room mount: desktop/mobile DOM, HTTP intent/retry, WS 
       broadcast(); await page.waitForFunction(version => window.fixture.app.controller.state.snapshot.version === version
         && window.fixture.app.controller.state.waiting === null, snapshot.version);
     }
+    assert.deepEqual(await page.evaluate(() => window.fixture.trace.filter(row => row.kind === 'prepare-seats').map(row => row.seats)), [[0], [0, 6]],
+      'each taken box asks for its preload, and a preload that throws leaves the player seated');
     loseBet = true;
     await box(0).click();
     assert.deepEqual(await page.evaluate(() => window.fixture.app.controller.state.snapshot.me.seats), [0, 6]);

@@ -175,9 +175,18 @@ export async function createLocalPresentation({ player, host, dealerId, version,
   // A plan, a hidden tab or a closed table stops it (pauseSpeechWarm); the plan's own lookahead then takes over.
   let seatWarm = null;
   const seatTried = new Set();
+  // A full profile lists its takes ({key, target, sha256}); a studio copy's frozen row (kind 'copy', production 7 Nov
+  // 2026: Vera) keys them by take key ("4:base": {sha256}), whose target is the part before the colon (filmed-profile.mjs).
+  // Read as an array only, the copy threw in the snapshot that seated the player and failed the whole table.
+  const profileTakes = () => {
+    const takes = config.filmedProfile?.takes;
+    if (Array.isArray(takes)) return takes;
+    if (!takes || typeof takes !== 'object') return [];
+    return Object.entries(takes).map(([key, take]) => ({ ...(take && typeof take === 'object' ? take : {}), target: take?.target ?? key.split(':')[0] }));
+  };
   const seatWarmRows = boxes => {
     const targets = new Set(boxes.filter(box => Number.isInteger(box) && box >= 0 && box < 7).map(box => String(box + 1)));
-    const takes = (config.filmedProfile?.takes ?? []).filter(take => targets.has(String(take.target)));
+    const takes = profileTakes().filter(take => targets.has(String(take?.target)));
     const rows = [], seen = new Set();let bytes = 0;
     for (const take of takes) {
       const row = config.inventory?.videos?.find(item => item.sha256 === take.sha256 && item.available !== false && owned(item));
