@@ -15,7 +15,7 @@ import {zoomComposition} from '../../../apps/studio/lib/composition-zoom.mjs';
 import {keyAlpha} from '../../../packages/presentation/contracts/clip-fit-measure.mjs';
 import {keyGreenPixels} from '../../../packages/presentation/contracts/dealer-framing.mjs';
 import {lobbyFilterGraph} from '../../../packages/presentation/server/lobby-media-derivation.mjs';
-import {Compositor,renderScale,pickSkin,DEFAULT_SKIN,contourOnDealer,contourRow,MAX_CONTOUR_POINTS} from '../../../packages/presentation/compositor/compositor.js';
+import {Compositor,renderScale,pickSkin,DEFAULT_SKIN,contourOnDealer,contourRow,MAX_CONTOUR_POINTS,roomGradeFromPixels,feltReference,toneColour} from '../../../packages/presentation/compositor/compositor.js';
 import {TABLE_STANDARD} from '../../../packages/presentation/contracts/table-standard.mjs';
 import {DETAIL_KINDS,detailsInDrawOrder} from '../../../packages/presentation/contracts/scene-details.mjs';
 import {createSeedProject,addDealer,defaultPresentationLane,validateProject} from '../../../packages/presentation/contracts/studio-model.mjs';
@@ -362,7 +362,7 @@ function withGlCompositor(run) {
     createShader:type=>({type}),shaderSource:(shader,source)=>shaders.push([shader.type,source]),compileShader(){},getShaderParameter:()=>true,createProgram:()=>({}),attachShader(){},linkProgram(){},deleteShader(){},getProgramParameter:()=>true,useProgram(){},
     getUniformLocation:(program,name)=>name,createBuffer:()=>({}),bindBuffer(){},bufferData(){},getAttribLocation:()=>0,enableVertexAttribArray(){},vertexAttribPointer(){},enable(){},blendFunc(){},pixelStorei(){},
     createTexture:()=>({}),bindTexture(){},texImage2D(){},texParameteri(){},activeTexture(){},deleteTexture(){},deleteProgram(){},viewport(){},clearColor(){},clear(){},
-    uniform1i:(name,value)=>calls.push([name,value]),uniform1f:(name,value)=>calls.push([name,value]),uniform2f:(name,...value)=>calls.push([name,value]),uniform2fv:(name,value)=>calls.push([name,[...value]]),uniform4f:(name,...value)=>calls.push([name,value]),drawArrays:()=>calls.push(['drawArrays'])};
+    uniform1i:(name,value)=>calls.push([name,value]),uniform1f:(name,value)=>calls.push([name,value]),uniform2f:(name,...value)=>calls.push([name,value]),uniform3f:(name,...value)=>calls.push([name,value]),uniform2fv:(name,value)=>calls.push([name,[...value]]),uniform4f:(name,...value)=>calls.push([name,value]),drawArrays:()=>calls.push(['drawArrays'])};
   class Canvas {width=0;height=0;addEventListener(){}
     getContext(kind){return kind==='webgl'?gl:{clearRect(){},drawImage(){},getImageData(){samples++;return {data:Uint8ClampedArray.from(samplePixels)};}};}}
   try {
@@ -419,8 +419,11 @@ test('WebGL shader keeps the stored key, its uniforms and the hand passes, and a
     'float hands=hasHand>.5?texture2D(hand,uv).r:smoothstep(row-.002,row+.002,uv.y);'])
     assert.ok(fragment.includes(expected),`fragment shader keeps ${expected}`);
   assert.ok(/#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif/.test(fragment),'preprocessor lines stand alone');
-  assert.deepEqual(Object.keys(f.compositor.u),['rect','res','image','mask','hand','keyOn','threshold','softness','despill','debugMode','pass','splitY','hasHand','hasMask','opacity','skin','sourcePx','propCard','propCardOn','contour','contourCount']);
+  assert.deepEqual(Object.keys(f.compositor.u),['rect','res','image','mask','hand','keyOn','threshold','softness','despill','debugMode','pass','splitY','hasHand','hasMask','opacity','skin','sourcePx','propCard','propCardOn','contour','contourCount','gradeOn','lift','gain','toneOn','tone','feltRef']);
   assert.equal(MAX_CONTOUR_POINTS,16);
+  // Kevin's room grade (dealer-layer.js:111) and felt tone (table-style.js:20-40), both off unless a draw asks for them.
+  for(const expected of ['if(gradeOn>.5)c.rgb=lift+c.rgb*(gain-lift);','if(toneOn>.5)c.rgb=feltTone(c.rgb);','vec3 t=setLum(tone,lum(c));return mix(c,mix(t,softLight(t,tone),.55),key);'])
+    assert.ok(fragment.includes(expected),`fragment shader has ${expected}`);
 }));
 
 test('draw keys every green-screen clip with Kevin\'s defaults, samples the skin tone once a second and leaves alpha clips untouched',()=>withGlCompositor(f=>{
@@ -892,4 +895,49 @@ test('the tray (bricka) is a detail kind beside the shoe, drawn first so the sho
   const tray=detail({kind:'bricka',x:TABLE_STANDARD.tray.x,y:TABLE_STANDARD.tray.y,width:TABLE_STANDARD.tray.width});
   assert.deepEqual(validateCompositionSettings(tray).details,tray.details);
   assert.deepEqual(detailsInDrawOrder([{kind:'sko'},{kind:'bricka'}]).map(row=>row.kind),['bricka','sko']);
+});
+
+// Kevin's dealer-layer.js roomGrade and table-style.js felt, written for the composed scene (Jakob 7 Nov 2026).
+const pixels=(count,[r,g,b])=>Array.from({length:count},()=>[r,g,b,255]).flat();
+test('the keyed dealer takes the shown room\'s black point and leans to its colour; a scene can turn it off',()=>{
+  const warm=roomGradeFromPixels([...pixels(98,[180,120,80]),...pixels(2,[30,20,10])]);
+  assert.deepEqual(warm.lift.map(v=>+v.toFixed(3)),[.118,.078,.039],'the darkest 2% is the black point');
+  assert.ok(warm.gain[0]>1&&warm.gain[2]<1,'a warm room warms him a little');
+  assert.ok(warm.gain.every(v=>v>=.8&&v<=1.2),'never more than a fifth');
+  assert.deepEqual(roomGradeFromPixels(pixels(100,[90,90,90])).gain.map(v=>+v.toFixed(6)),[1,1,1],'a grey room keeps his balance');
+  assert.ok(roomGradeFromPixels(pixels(100,[255,255,255])).lift.every(v=>v<=.2),'a white room never washes his blacks grey');
+  assert.equal(roomGradeFromPixels(pixels(4,[1,2,3])),null,'too little to read');
+  withGlCompositor(f=>{
+    const room={src:'/room.png',naturalWidth:640,naturalHeight:360},actor={src:'/clip.png',naturalWidth:1920,naturalHeight:1080},table={src:'/table.png',naturalWidth:800,naturalHeight:400};
+    f.sample(pixels(64*22,[180,120,80]));
+    const scene={...sceneForComposition(defaultCompositionSettings(),'desktop',{background:true,table:true},{enabled:true}),dealerAspect:16/9};
+    const assets=new Map([['background',{el:room,width:640,height:360}],['table',{el:table,width:800,height:400}]]);
+    f.calls.length=0;f.compositor.render(scene,actor,assets,[],{});
+    const draws=[];let current={};for(const call of f.calls){if(call[0]==='drawArrays'){draws.push(current);current={};}else current[call[0]]=call[1];}
+    assert.equal(draws[0].gradeOn,0,'the room itself is not graded');
+    const dealer=draws.find(draw=>draw.keyOn===1);assert.equal(dealer.gradeOn,1);assert.ok(dealer.gain[0]>1);
+    assert.equal(draws.find(draw=>draw.keyOn===0&&draw!==draws[0]).toneOn,0,'the felt keeps its colour until one is chosen');
+    f.calls.length=0;f.compositor.render({...scene,roomMatch:false},actor,assets,[],{});
+    assert.ok(f.calls.filter(call=>call[0]==='gradeOn').every(call=>call[1]===0),'roomMatch false: the dealer stays as filmed');
+  });
+});
+
+test('the felt takes the chosen colour near its own hue only, keeping light and grain',()=>{
+  // A 10x10 table image: a green felt in the middle, a brown rail band at the top.
+  const width=10,height=10,data=[];
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++)data.push(...(y<3?[110,70,40,255]:[20+x,110+y,60,255]));
+  const [hue,saturation]=feltReference(data,width,height);
+  assert.ok(hue>.35&&hue<.45,'green felt'); assert.ok(saturation>.4);
+  assert.equal(feltReference(pixels(100,[128,128,128]),10,10),null,'a grey table has no felt to tone');
+  // A red felt across the hue circle's 0/1 is read as one hue.
+  const red=[];for(let i=0;i<100;i++)red.push(...(i%2?[200,20,30,255]:[200,30,20,255]));
+  const [redHue]=feltReference(red,10,10);assert.ok(redHue<.02||redHue>.98);
+  assert.deepEqual(toneColour('#ff8000'),[1,128/255,0]);assert.equal(toneColour('blue'),null);
+});
+
+test('a scene may turn the dealer\'s room grade off with colourMatch; any other value is refused',()=>{
+  const {descriptor}=fixture('nora','Nora',defaultCompositionSettings());
+  assert.equal(validateComposition({...descriptor,colourMatch:false}).colourMatch,false);
+  assert.equal(validateComposition(descriptor).colourMatch,undefined,'absent: the grade is on');
+  assert.throws(()=>validateComposition({...descriptor,colourMatch:'off'}));
 });

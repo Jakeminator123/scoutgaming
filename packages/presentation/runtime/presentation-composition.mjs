@@ -31,10 +31,12 @@ function roomLayerSource(src,id){
   return Boolean(match&&Number.isSafeInteger(Number(match[1])));
 }
 export function validateComposition(value) {
-  if (!value || value.schemaVersion!==1 || Object.keys(value).filter(key=>!['settings','backgroundPlayback','tablePlayback','backgroundExperience'].includes(key)).sort().join(',')!=='assets,background,dealer,schemaVersion,table'
+  if (!value || value.schemaVersion!==1 || Object.keys(value).filter(key=>!['settings','backgroundPlayback','tablePlayback','backgroundExperience','colourMatch'].includes(key)).sort().join(',')!=='assets,background,dealer,schemaVersion,table'
     || !Array.isArray(value.assets) || value.assets.length>(value.backgroundExperience?80:64)) fail();
   if (Object.keys(value.dealer??{}).sort().join(',')!=='compatibility,enabled' || !['full-frame','per-clip'].includes(value.dealer.compatibility) || typeof value.dealer.enabled!=='boolean') fail();
   if(value.settings!==undefined)validateCompositionSettings(value.settings);
+  // colourMatch: false turns off the keyed dealer's grade toward the shown background for this scene (absent: on).
+  if(value.colourMatch!==undefined&&typeof value.colourMatch!=='boolean')fail();
   const ids=new Set();
   for(const asset of value.assets) {
     const extra=value.backgroundExperience?['sha256','size','width','height','video','audio']:[];
@@ -106,6 +108,15 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
   const compactQuery=view.matchMedia?.(BLACKJACK_COMPACT_QUERY);
   const geometryListeners=new Set();
   let referenceFraming=null,lastGeometry='';
+  // feltColour: the table colour the felt takes ('#rrggbb' or null); colourMatch: the page may turn the grade off too.
+  let feltColour=null,colourMatch=true;
+  // A contact take drawn outside the compositor (performance-player.mjs sceneRoomGrade) takes the grade the compositor
+  // read from the shown room (compositor.js roomGrade), published on <html data-room-grade> when it changes.
+  let publishedGrade;
+  function publishGrade(scene=null){const value=scene?.roomMatch!==false&&scene?.show?.background&&scene?.key?.enabled?compositor?.grade?.value??null:null,root=document.documentElement;
+    if(value===publishedGrade||!root?.dataset)return;publishedGrade=value;
+    if(value)root.dataset.roomGrade=JSON.stringify({lift:value.lift.map(v=>+v.toFixed(4)),gain:value.gain.map(v=>+v.toFixed(4))});else delete root.dataset.roomGrade;}
+  function markColourMatch(){if(!(current?.colourMatch!==false&&colourMatch))publishGrade(null);}
   // presented: the scene the compositor paints. A full-scene clip hides background and table and
   // puts the 16:9 actor frame edge to edge (stage identity: the frame covers the composed 16:9 or 9:16
   // canvas at either orientation; the canvas sits in #scene exactly as every other scene does).
@@ -125,6 +136,9 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
       scene.show.background=false;scene.show.table=false;scene.show.dealer=true;scene.layerMode='full';
       const plane={scale:1,x:0,y:0};scene.stage={mobile:plane,desktop:{...plane}};
     }
+    // The dealer's grade toward the room (compositor.js roomGrade) and the felt's colour (feltTone) are paint only.
+    scene.roomMatch=current?.colourMatch!==false&&colourMatch;
+    if(feltColour)scene.feltTone=feltColour;
     // The view moves the painted scene; referencePlane() and every measured card, seat and table rect ignore it.
     if(presented&&panControl&&scene.show.background&&panApplies())scene.backgroundView={...panControl.view(),pan:backgroundPan};
     return scene;
@@ -245,6 +259,7 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
     scene.dealerAspect=16/9;
     if(propCard)scene.propCard=propCard;
     compositor.render(scene,actorFrame,assets(),[],null);
+    publishGrade(scene);
     placeZones(scene);
     const plane=referencePlane(),signature=JSON.stringify(plane);
     if(signature!==lastGeometry){lastGeometry=signature;for(const listener of geometryListeners)listener();}
@@ -356,7 +371,7 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
     closePlayers();
     if(experiencePlayer){compositor?.release?.(experiencePlayer.canvas);experiencePlayer.close();experiencePlayer=null;}
     panControl?.close();panControl=null;backgroundPan=null;for(const name of ['--scene-pan-x','--scene-pan-y'])host.style?.removeProperty?.(name);zoneButtons?.close();zoneButtons=null;
-    ++preparation;current=validateComposition(value);key=null;referenceFraming=null;lastGeometry='';stopAnimation();compositor?.canvas?.style.setProperty('visibility','hidden');
+    ++preparation;current=validateComposition(value);markColourMatch();key=null;referenceFraming=null;lastGeometry='';stopAnimation();compositor?.canvas?.style.setProperty('visibility','hidden');
     if(current.backgroundExperience){
       experiencePlayer=createBackgroundExperience(document,current.backgroundExperience,current.assets);
       experiencePlayer.setMuted(experienceMuted);experiencePlayer.setAudioEnabled(experienceAudio);
@@ -458,6 +473,9 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
         if(backgroundVisible)Promise.resolve(base.play?.()).catch(()=>{});else base.pause?.();}},
     setBackgroundAudioEnabled(value){experienceAudio=Boolean(value);experiencePlayer?.setAudioEnabled(experienceAudio);},
     setBackgroundAudioMuted(value){experienceMuted=Boolean(value);experiencePlayer?.setMuted(experienceMuted);},
+    // The felt takes this colour, keeping its own light and grain (compositor.js feltTone); null prints it as it is.
+    setTableTone(value){feltColour=/^#[0-9a-f]{6}$/i.test(value??'')?value:null;paintHeld();},
+    setColourMatch(value){colourMatch=value!==false;markColourMatch();paintHeld();},
     setBackgroundExperienceEnabled(value){experienceEnabled=Boolean(value);if(!experienceEnabled)experiencePlayer?.setRunning(false);paintHeld();},
     hold:()=>{if(key)paintHeld();},
     dealerUnavailable:()=>{if(!closed)releaseDeferred();},

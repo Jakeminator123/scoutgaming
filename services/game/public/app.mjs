@@ -120,7 +120,8 @@ const playerChoice = entrySelection.choices ? resolvePlayerSelection({
 }) : null;
 if (playerChoice) {
   writeChoices(choiceStorage, entrySelection.operator, playerChoice.nextStored, previewSessionId);
-  if (playerChoice.tableColor) applyTableColor(document, playerChoice.tableColor);
+  // The felt itself takes the colour in the composed scene (compositor.js feltTone), the controls their accents.
+  if (playerChoice.tableColor) { applyTableColor(document, playerChoice.tableColor); layerComposition?.setTableTone?.(playerChoice.feltColor); }
   if(playerChoice.backgroundValue)layerComposition?.setBackground(playerChoice.backgroundValue);
   if(playerChoice.tableValue)layerComposition?.setTable(playerChoice.tableValue);
   if (playerChoice.navigateDealer) await presentationStartup.navigate(dealerVersionPath(playerChoice.navigateDealer, 'original', location.search), url => location.replace(url));
@@ -1460,7 +1461,7 @@ if (playerChoice && entrySelection.choices) {
       playerChoice.nextStored = { ...playerChoice.nextStored, tableColor: color };
       playerChoice.tableColor = color;
       remember({ tableColor: color });
-      applyTableColor(document, color);
+      applyTableColor(document, color); layerComposition?.setTableTone?.(color === playerChoice.laneColor ? null : color);
     },
     onBackground: id => {
       playerChoice.nextStored = { ...playerChoice.nextStored, background: id };

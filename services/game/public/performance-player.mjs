@@ -235,7 +235,7 @@ export class PerformancePlayer {
       });
       signal.throwIfAborted();
       clearTimeout(timer);timer=setTimeout(()=>controller.abort(),(video.duration/video.playbackRate+3)*1000);
-      visual=createContactVisual(moving,width,height,card,faceDown,video,take.colourGain);
+      visual=createContactVisual(moving,width,height,card,faceDown,video,take.colourGain,sceneRoomGrade());
       const cue=contactCueClock(take.events,onCue,{fps:take.media.fps,playbackRate:video.playbackRate});
       const end=(corners??[[target.x,target.y],[target.right,target.y],[target.right,target.bottom],[target.x,target.bottom]])
         .map(([x,y])=>[(x-fit.x)/fit.width,(y-fit.y)/fit.height,0]);
@@ -374,7 +374,15 @@ export class PerformancePlayer {
   dispose(){this.cancelLocalPreparation();this.cancelIdlePreparation();this.localBuffer?.close();this.cancel();this.release();window.removeEventListener('resize',this.resize);for(const url of this.assets.values())URL.revokeObjectURL(url);this.assets.clear();}
 }
 
-function createContactVisual(canvas,width,height,card,faceDown,video,colourGain=[1,1,1]) {
+// The room the take is shown in: the composed scene grades its keyed dealer toward the shown background (Kevin's
+// dealer-layer.js roomGrade in compositor.js) and publishes that grade on <html data-room-grade> (presentation-composition.mjs).
+// A contact take takes the same grade, so the dealer keeps one colour between the two. Absent or off: the take's own colours.
+export function sceneRoomGrade(doc=globalThis.document){
+  try{const grade=JSON.parse(doc?.documentElement?.dataset?.roomGrade??'null');
+    const triple=value=>Array.isArray(value)&&value.length===3&&value.every(v=>Number.isFinite(v)&&v>=0&&v<=2);
+    return grade&&triple(grade.lift)&&triple(grade.gain)?{lift:grade.lift,gain:grade.gain}:null;}catch{return null;}
+}
+function createContactVisual(canvas,width,height,card,faceDown,video,colourGain=[1,1,1],room=null) {
   const renderer=new THREE.WebGLRenderer({canvas,alpha:true,antialias:true});renderer.setSize(width,height,false);renderer.setClearColor(0,0);
   renderer.outputColorSpace=THREE.SRGBColorSpace;
   const scene=new THREE.Scene(),camera=new THREE.OrthographicCamera(0,width,0,-height,.1,1000);camera.position.z=100;
@@ -385,7 +393,7 @@ function createContactVisual(canvas,width,height,card,faceDown,video,colourGain=
   const planes=[];
   for(const foreground of [false,true]) {
     const material=new THREE.ShaderMaterial({transparent:true,depthTest:false,depthWrite:false,
-      uniforms:{reachShoulder:{value:new THREE.Vector2()},reachAnchor:{value:new THREE.Vector2()},reachDelta:{value:new THREE.Vector2()},sourceSize:{value:new THREE.Vector2(width,height)},actorColourGain:{value:new THREE.Vector3(...colourGain)},source:{value:videoTexture},foreground:{value:foreground?1:0},actorPixel:{value:new THREE.Vector2(1/width,1/height)},...edgeUniforms()},
+      uniforms:{reachShoulder:{value:new THREE.Vector2()},reachAnchor:{value:new THREE.Vector2()},reachDelta:{value:new THREE.Vector2()},sourceSize:{value:new THREE.Vector2(width,height)},actorColourGain:{value:new THREE.Vector3(...colourGain)},roomLift:{value:new THREE.Vector3(...(room?.lift??[0,0,0]))},roomGain:{value:new THREE.Vector3(...(room?.gain??[1,1,1]))},source:{value:videoTexture},foreground:{value:foreground?1:0},actorPixel:{value:new THREE.Vector2(1/width,1/height)},...edgeUniforms()},
       vertexShader:`varying vec2 v; uniform vec2 reachAnchor,reachDelta,reachShoulder,sourceSize;
         void main(){v=uv;vec2 sourcePoint=vec2(uv.x,1.0-uv.y);
         vec2 arm=(reachAnchor-reachShoulder)*sourceSize;
@@ -395,7 +403,7 @@ function createContactVisual(canvas,width,height,card,faceDown,video,colourGain=
         float weight=smoothstep(0.0,0.8,along)*(1.0-smoothstep(90.0,180.0,lateral));
         vec3 moved=position+vec3(reachDelta.x*sourceSize.x,-reachDelta.y*sourceSize.y,0.0)*weight;
         gl_Position=projectionMatrix*modelViewMatrix*vec4(moved,1.0);}`,
-      fragmentShader:`uniform sampler2D source; uniform vec3 actorColourGain; uniform float foreground; varying vec2 v;
+      fragmentShader:`uniform sampler2D source; uniform vec3 actorColourGain,roomLift,roomGain; uniform float foreground; varying vec2 v;
         float actorAt(vec2 uv){return texture2D(source,vec2(uv.x,uv.y*0.5)).r;}
         vec3 rgbAt(vec2 uv){return texture2D(source,vec2(uv.x,0.5+uv.y*0.5)).rgb;}
         ${actorEdgeGLSL}
@@ -412,7 +420,9 @@ function createContactVisual(canvas,width,height,card,faceDown,video,colourGain=
         // Match warm skin pixels without yellowing the ivory blouse or
         // changing the black suit. Both actor layers use identical grading.
         float warmth=smoothstep(0.08,0.18,actor.r-actor.b)*smoothstep(0.015,0.055,actor.r-actor.g);
-        gl_FragColor=vec4(actor.rgb*mix(vec3(1.0),actorColourGain,warmth),alpha);}`});
+        // Then the room's grade, as the composed scene grades its keyed dealer (compositor.js): its black point and light.
+        vec3 graded=actor.rgb*mix(vec3(1.0),actorColourGain,warmth);
+        gl_FragColor=vec4(roomLift+graded*(roomGain-roomLift),alpha);}`});
     const plane=new THREE.Mesh(new THREE.PlaneGeometry(width,height,160,90),material);
     plane.position.set(width/2,-height/2,foreground?1:-1);plane.renderOrder=foreground?2:0;
     plane.frustumCulled=false;scene.add(plane);planes.push(plane);

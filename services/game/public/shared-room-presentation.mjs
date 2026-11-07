@@ -432,6 +432,8 @@ export async function mountSharedRoomPresentation({ document, window, selection,
     if(chosen.applyBackground)composition?.setBackground(chosen.backgroundValue);
     if(chosen.tableValue)composition?.setTable(chosen.tableValue);
     restoreColor=roomColor(document,chosen.tableColor);
+    // The room's table colour tones the felt itself (compositor.js feltTone), not only the controls' accents.
+    if(chosen.feltColor)composition?.setTableTone?.(chosen.feltColor);
   } catch(error){media?.close();cards?.close();player?.dispose();composition?.close();restoreColor();placeholder.remove();throw error;}
   // The speech player loads with the first chat answer, never with the table.
   const captionNode=document.getElementById('caption');let captionTimer;

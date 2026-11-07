@@ -42,6 +42,41 @@ function heldScale(owner,dims){
   const now=Date.now();if(now-owner.scaleAt<500&&owner.scaleWidth===dims[0])return owner.scale;
   owner.scaleAt=now;owner.scaleWidth=dims[0];return owner.scale=renderScale(owner.canvas,dims);
 }
+// Kevin's room grade (dealer-layer.js roomGrade, 131-143): the keyed dealer takes the room's black point (the darkest 2%
+// of the room) on his blacks, and the room's mean colour nudges his white balance at the same brightness, ROOM_GRADE of
+// the way. Read from the background the scene shows, above the table (the upper ROOM_ROWS of the picture). RGBA bytes in.
+export const ROOM_GRADE=.2,ROOM_ROWS=.62;
+export function roomGradeFromPixels(data,{strength=ROOM_GRADE}={}){
+  const all=[];for(let i=0;i+3<data.length;i+=4)if(data[i+3]>200)all.push([data[i]/255,data[i+1]/255,data[i+2]/255]);
+  if(all.length<16)return null;
+  const lum=c=>.2126*c[0]+.7152*c[1]+.0722*c[2],avg=list=>[0,1,2].map(k=>list.reduce((t,c)=>t+c[k],0)/list.length);
+  const dark=[...all].sort((p,q)=>lum(p)-lum(q)).slice(0,Math.max(1,Math.round(all.length*.02))),mean=avg(all),light=Math.max(lum(mean),.02);
+  // A black point above a fifth would wash a dark suit grey, and the gain stays within a fifth of the film's own.
+  const lift=avg(dark).map(v=>Math.min(v,.2));
+  return {lift,gain:mean.map(v=>Math.max(.8,Math.min(1.2,1+strength*(v/light-1))))};
+}
+// The felt's own colour in a table image (bord A's PNG): the median hue and saturation of the saturated, lit pixels in
+// the middle of the table, where the felt is. The shader recolours pixels near that hue only, so rail, wood, print
+// and chips keep theirs. RGBA bytes of the whole image, its width and height.
+export function feltReference(data,width,height){
+  const hues=[],sats=[];
+  for(let y=Math.floor(height*.35);y<Math.floor(height*.9);y++)for(let x=Math.floor(width*.2);x<Math.floor(width*.8);x++){
+    const i=4*(y*width+x);if(data[i+3]<200)continue;
+    const r=data[i]/255,g=data[i+1]/255,b=data[i+2]/255,hi=Math.max(r,g,b),lo=Math.min(r,g,b),d=hi-lo;
+    if(hi<.08||hi>.9||d/hi<.18)continue;
+    const h=hi===r?((g-b)/d+6)%6:hi===g?(b-r)/d+2:(r-g)/d+4;hues.push(h/6);sats.push(d/hi);
+  }
+  if(hues.length<32)return null;
+  // The median on the hue circle, read around the mean direction, so a red felt across 0/1 is not split in two.
+  const angle=Math.atan2(hues.reduce((t,h)=>t+Math.sin(2*Math.PI*h),0),hues.reduce((t,h)=>t+Math.cos(2*Math.PI*h),0))/(2*Math.PI);
+  const around=hues.map(h=>((h-angle+1.5)%1+1)%1-.5).sort((a,b)=>a-b),mid=a=>a[a.length>>1];
+  return [((mid(around)+angle)%1+1)%1,mid(sats.sort((a,b)=>a-b))];
+}
+/** '#rrggbb' as 0..1 RGB, or null. */
+export function toneColour(value){
+  const match=/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(value??'');
+  return match?match.slice(1).map(hex=>parseInt(hex,16)/255):null;
+}
 export class Compositor {
   constructor(canvas, onError = console.error) {
     this.canvas = canvas; this.onError = onError; this.images = new Map(); this.textures = new Map();
@@ -70,6 +105,8 @@ precision mediump float;
       uniform vec4 propCard;  // x,y,width,height in uv of the filmed prop card to key out; only while propCardOn
       uniform float propCardOn;
       uniform vec2 contour[16];uniform float contourCount;  // the table's rail on this texture (contourOnDealer); 0: the straight splitY
+      uniform float gradeOn;uniform vec3 lift,gain;  // the room's grade on the keyed dealer (roomGradeFromPixels)
+      uniform float toneOn;uniform vec3 tone;uniform vec2 feltRef;  // the felt's new colour and its own hue and saturation (feltReference)
       // contourRow() in GLSL: the last segment that starts left of u decides; the ends hold.
       float railRow(float u){float y=contour[0].y;
         for(int i=1;i<16;i++){if(float(i)>=contourCount)break;vec2 a=contour[i-1],b=contour[i];
@@ -93,7 +130,18 @@ precision mediump float;
       // (past yellow, up to cyan); saturation capped at the skin's, so no orange fringe.
       vec3 unspill(vec3 c){vec3 h=hsv(c);float band=smoothstep(.17,.22,h.x)*(1.-smoothstep(.45,.50,h.x));
         return mix(c,rgb(vec3(skin.x,min(h.y,skin.y),h.z)),band);}
+      // Kevin's felt (table-style.js:20-40): the felt keeps its own light, grain and shade and takes only the colour's hue,
+      // a 'color' blend then 'soft-light' at .55. Only pixels near the felt's own hue, saturated and lit, are felt.
+      float lum(vec3 c){return dot(c,vec3(.3,.59,.11));}
+      vec3 setLum(vec3 c,float l){c+=l-lum(c);float L=lum(c),n=min(c.r,min(c.g,c.b)),x=max(c.r,max(c.g,c.b));
+        if(n<0.)c=L+(c-L)*L/max(L-n,.0001);if(x>1.)c=L+(c-L)*(1.-L)/max(x-L,.0001);return c;}
+      vec3 softLight(vec3 b,vec3 s){vec3 d=mix(sqrt(max(b,0.)),((16.*b-12.)*b+4.)*b,step(b,vec3(.25)));
+        return mix(b+(2.*s-1.)*(d-b),b-(1.-2.*s)*b*(1.-b),step(s,vec3(.5)));}
+      vec3 feltTone(vec3 c){vec3 h=hsv(c);float dh=abs(h.x-feltRef.x);dh=min(dh,1.-dh);
+        float key=(1.-smoothstep(.05,.11,dh))*smoothstep(.04,.1,h.z)*smoothstep(feltRef.y*.3,feltRef.y*.55,h.y);
+        vec3 t=setLum(tone,lum(c));return mix(c,mix(t,softLight(t,tone),.55),key);}
       void main(){vec4 c=texture2D(image,uv);float alpha=c.a;
+        if(toneOn>.5)c.rgb=feltTone(c.rgb);
         if(keyOn>.5){float green=keyed(uv);
           // The matte is softened ~1.5 px (a 5-tap cross) so edges blend instead of stair-stepping (dealer-layer.js:50-52).
           vec2 d=1.5*sourcePx;
@@ -129,6 +177,8 @@ precision mediump float;
         float hands=hasHand>.5?texture2D(hand,uv).r:smoothstep(row-.002,row+.002,uv.y);
         if(pass>.5&&pass<1.5)alpha*=1.-hands;
         if(pass>1.5)alpha*=hands;
+        // The room's grade (dealer-layer.js:111): his blacks lift to the room's black point, his light leans to its colour.
+        if(gradeOn>.5)c.rgb=lift+c.rgb*(gain-lift);
         if(debugMode>1.5){c.rgb=vec3(alpha);alpha=1.;}
         alpha*=opacity;gl_FragColor=vec4(c.rgb*alpha,alpha);
       }`;
@@ -136,7 +186,7 @@ precision mediump float;
     const vs=compile(gl.VERTEX_SHADER,vertex),fs=compile(gl.FRAGMENT_SHADER,fragment),p=gl.createProgram();
     gl.attachShader(p,vs);gl.attachShader(p,fs);gl.linkProgram(p);gl.deleteShader(vs);gl.deleteShader(fs);
     if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));this.program=p;gl.useProgram(p);
-    this.u={};for(const n of ['rect','res','image','mask','hand','keyOn','threshold','softness','despill','debugMode','pass','splitY','hasHand','hasMask','opacity','skin','sourcePx','propCard','propCardOn','contour','contourCount'])this.u[n]=gl.getUniformLocation(p,n);
+    this.u={};for(const n of ['rect','res','image','mask','hand','keyOn','threshold','softness','despill','debugMode','pass','splitY','hasHand','hasMask','opacity','skin','sourcePx','propCard','propCardOn','contour','contourCount','gradeOn','lift','gain','toneOn','tone','feltRef'])this.u[n]=gl.getUniformLocation(p,n);
     const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([0,0,1,0,0,1,0,1,1,0,1,1]),gl.STATIC_DRAW);
     const attr=gl.getAttribLocation(p,'a');gl.enableVertexAttribArray(attr);gl.vertexAttribPointer(attr,2,gl.FLOAT,false,0,0);
     gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
@@ -172,10 +222,35 @@ precision mediump float;
     }catch{this.skin??=[...DEFAULT_SKIN];}
     return this.skin;
   }
+  // A small copy of a layer's picture (the upper `rows` of it) for the room grade and the felt reference. null when it
+  // cannot be read (not decoded yet, or a cross-origin picture without CORS): the dealer and the felt then stay as they are.
+  samplePixels(source,width,height,rows=1){
+    const w=source.videoWidth||source.naturalWidth||source.width||0,h=source.videoHeight||source.naturalHeight||source.height||0;
+    if(!w||!h||source instanceof HTMLVideoElement&&source.readyState<2)return null;
+    try{this.sampleCanvas??=document.createElement('canvas');this.sampleCanvas.width=width;this.sampleCanvas.height=height;
+      const context=this.sampleCanvas.getContext('2d',{willReadFrequently:true});context.clearRect(0,0,width,height);
+      context.drawImage(source,0,0,w,h*rows,0,0,width,height);return context.getImageData(0,0,width,height).data;}catch{return null;}
+  }
+  // The room's grade from the background the scene shows: an image once, a film at most every two seconds.
+  roomGrade(source){
+    const now=Date.now(),key=source.currentSrc||source.src||'',film=source instanceof HTMLVideoElement,held=this.grade;
+    if(held?.key===key&&(!film||now-held.at<2000)&&(held.value||now-held.at<1000))return held.value;
+    const data=this.samplePixels(source,64,Math.round(36*ROOM_ROWS),ROOM_ROWS);
+    const value=data?roomGradeFromPixels(data):held?.key===key?held.value:null;
+    this.grade={key,at:now,value};return value;
+  }
+  // The felt's reference hue of a table image, once per picture; the colour is the player's or the room's.
+  feltTone(source,colour){
+    const rgb=toneColour(colour);if(!rgb)return null;
+    const key=source.currentSrc||source.src||'';
+    if(this.felt?.key!==key||!this.felt.ref&&Date.now()-this.felt.at>1000){const data=this.samplePixels(source,96,96);this.felt={key,at:Date.now(),ref:data?feltReference(data,96,96):null};}
+    return this.felt.ref?{colour:rgb,ref:this.felt.ref}:null;
+  }
   // propCard: {x,y,width,height} in pixels of `source` (the decoded dealer frame handed here; 1920x1080 in the
   // presentation runtime). Keyed out, skin excepted, only while given. skin: [hue,saturation] override of the eyedropper.
   // contour: the table's rail on this texture's uv (contourOnDealer), or null for the straight splitY.
-  draw(source,rect,{key=null,pass=0,mask=null,hand=null,splitY=.4,opacity=1,debug=0,propCard=null,skin=null,contour=null}={}){
+  // grade: the room's {lift,gain} on a keyed dealer (roomGrade); tone: the felt's {colour,ref} on the table (feltTone).
+  draw(source,rect,{key=null,pass=0,mask=null,hand=null,splitY=.4,opacity=1,debug=0,propCard=null,skin=null,contour=null,grade=null,tone=null}={}){
     if(!source)return;const gl=this.gl,u=this.u;gl.useProgram(this.program);
     this.texture(source,0);this.texture(mask,1);this.texture(hand,2);
     gl.uniform1i(u.image,0);gl.uniform1i(u.mask,1);gl.uniform1i(u.hand,2);
@@ -190,6 +265,8 @@ precision mediump float;
     const points=new Float32Array(2*MAX_CONTOUR_POINTS),count=contour?Math.min(contour.length,MAX_CONTOUR_POINTS):0;
     for(let i=0;i<count;i++){points[2*i]=contour[i][0];points[2*i+1]=contour[i][1];}
     gl.uniform2fv(u.contour,points);gl.uniform1f(u.contourCount,count);
+    gl.uniform1f(u.gradeOn,grade?1:0);gl.uniform3f(u.lift,...(grade?.lift??[0,0,0]));gl.uniform3f(u.gain,...(grade?.gain??[1,1,1]));
+    gl.uniform1f(u.toneOn,tone?1:0);gl.uniform3f(u.tone,...(tone?.colour??[0,0,0]));gl.uniform2f(u.feltRef,...(tone?.ref??[0,0]));
     gl.uniform1f(u.hasMask,mask?1:0);gl.uniform1f(u.hasHand,hand?1:0);gl.uniform1f(u.opacity,opacity);gl.drawArrays(gl.TRIANGLES,0,6);
   }
   geometry(scene){return stageGeometry(scene);}
@@ -222,16 +299,18 @@ precision mediump float;
     const sceneRect=(a,t)=>moved([x+t.x*1080*s,y+t.y*1920*s,t.width*1080*s,t.width*1080*s*(a.height/a.width)]);
     if(scene.show.background&&background?.el)this.draw(background.el,backgroundRect(scene,background,dims));
     const mask=get('matte')?.el,hand=get('handmatte')?.el,propCard=scene.propCard??null;
+    // The keyed dealer matches the room he is shown in, unless the scene turns it off (scene.roomMatch false).
+    const grade=scene.roomMatch!==false&&scene.show.background&&background?.el&&scene.key.enabled?this.roomGrade(background.el):null;
     if(scene.key.mode!=='composite'){
       this.draw(actor,dealerRect,{key:{...scene.key,enabled:scene.key.enabled&&scene.key.mode==='alpha'},mask:scene.key.mode==='alpha'?mask:null,debug:scene.key.mode==='alpha'?2:0,propCard});return;
     }
     // The split follows the shown table's rail when its row has a contour, else the straight contact row.
     const table=get('table'),tableAt=scene.show.table&&table?.el?moved(tableRect(scene,table,{dims,s,x,y})):null;
     const contour=scene.layerMode==='split'?contourOnDealer(scene.tableContour,tableAt,dealerRect):null;
-    const actorPass=p=>{if(scene.show.dealer)this.draw(actor,dealerRect,{key:scene.key,mask,hand,pass:p,splitY:scene.splitY,propCard,contour});};
+    const actorPass=p=>{if(scene.show.dealer)this.draw(actor,dealerRect,{key:scene.key,mask,hand,pass:p,splitY:scene.splitY,propCard,contour,grade});};
     if(scene.tableFront===true)actorPass(0);
     else if(scene.layerMode==='split')actorPass(1);
-    if(tableAt)this.draw(table.el,tableAt);
+    if(tableAt)this.draw(table.el,tableAt,{tone:scene.feltTone?this.feltTone(table.el,scene.feltTone):null});
     // Detaljer (the tray, the shoe) stand on the dealer plane, after the table and before her front pass (scene-details.mjs).
     if(scene.show.table)for(const row of scene.details??[]){const a=assets.get(`detail:${row.kind}`);if(a?.el)this.draw(a.el,sceneRect(a,row));}
     this.paintCards(cards,metadata,scene.anchors);if(scene.show.cards)this.draw(this.cardCanvas,rect);
