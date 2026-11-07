@@ -13,7 +13,8 @@ import {compositionRuntimeResponse} from '../../../services/game/presentation/co
 import {stageGeometry,tableRect,backgroundRect,detailPasses,splitRowIn,railLine,railAt} from '../../../packages/presentation/compositor/geometry.js';
 import {zoomComposition} from '../../../apps/admin/lib/composition-zoom.mjs';
 import {keyAlpha} from '../../../packages/presentation/contracts/clip-fit-measure.mjs';
-import {keyGreenPixels} from '../../../packages/presentation/contracts/dealer-framing.mjs';
+import {dealerPlaneSpan,keyGreenPixels} from '../../../packages/presentation/contracts/dealer-framing.mjs';
+import {contourInSpan,handsContour} from '../../../packages/presentation/compositor/compositor.js';
 import {lobbyFilterGraph} from '../../../packages/presentation/server/lobby-media-derivation.mjs';
 import {Compositor,renderScale,pickSkin,DEFAULT_SKIN,contourOnDealer,contourRow,contactShadowOutline,splitBodyAlpha,MAX_CONTOUR_POINTS,SHADOW_CANVAS,roomGradeFromPixels,feltReference,toneColour,propQuad,propQuadCoverage,PROP_QUAD_GROW,PROP_QUAD_SOFT,belowRail} from '../../../packages/presentation/compositor/compositor.js';
 import {SCENE_STANDARD} from '../../../packages/presentation/contracts/scene-standard.mjs';
@@ -1175,4 +1176,28 @@ test('a scene may turn the dealer\'s room grade off with colourMatch; any other 
   assert.equal(validateComposition({...descriptor,colourMatch:false}).colourMatch,false);
   assert.equal(validateComposition(descriptor).colourMatch,undefined,'absent: the grade is on');
   assert.throws(()=>validateComposition({...descriptor,colourMatch:'off'}));
+});
+
+// Helfigur (Jakob 2026-11-07): Dealer kommer in / går ut is a 16:9 clip whose sides show her whole figure. Only her hands in
+// her own 9:16 plane pass in front of the table; outside it the split row lies below the frame, so her legs stay behind
+// the table and show only where no table stands.
+test('the hands pass stays inside the dealer plane, so a whole figure beside the plane stays behind the table', () => {
+  const [u0,u1]=dealerPlaneSpan();
+  assert.ok(Math.abs(u0*1920-656.25)<1e-6&&Math.abs(u1*1920-1263.75)<1e-6,'the plane is the middle 608 columns of the 16:9 clip');
+  const [v0,v1]=dealerPlaneSpan(1920,1080,{scale:1.1,x:.05,y:0});
+  assert.ok(Math.abs((v0+v1)/2-(960+.05*1080)/1920)<1e-9&&Math.abs((v1-v0)*1920-607.5*1.1)<1e-6,'framing moves and scales the plane');
+  const rail=[[0,.3],[.2,.38],[.45,.4],[.55,.4],[.8,.38],[1,.3]],line=contourInSpan(rail,[u0,u1]);
+  assert.ok(line.length<=MAX_CONTOUR_POINTS);
+  for(const u of [.05,.2,u0-.01,u1+.01,.9])assert.equal(contourRow(line,u),2,`no hands pass at u ${u}`);
+  for(const u of [.4,.5,.6])assert.ok(Math.abs(contourRow(line,u)-contourRow(rail,u))<1e-9,`the rail holds inside the plane at u ${u}`);
+  // Without a table contour the straight contact row holds inside the plane.
+  const straight=contourInSpan(null,[u0,u1],.3925);
+  assert.equal(contourRow(straight,.5),.3925);assert.equal(contourRow(straight,.1),2);
+  // A scene without handsSpan (Admin's previews) keeps the table's own contour.
+  const tableAt=[0,0,1920,1080],dealerRect=[0,0,1920,1080];
+  assert.deepEqual(handsContour({tableContour:rail,splitY:.4},tableAt,dealerRect),contourOnDealer(rail,tableAt,dealerRect));
+  assert.equal(contourRow(handsContour({tableContour:rail,splitY:.4,handsSpan:[u0,u1]},tableAt,dealerRect),.1),2);
+  // A long contour is thinned to the shader's sixteen points.
+  const long=Array.from({length:40},(_,i)=>[i/39,.4]);
+  assert.ok(contourInSpan(long,[.1,.9]).length<=MAX_CONTOUR_POINTS);
 });

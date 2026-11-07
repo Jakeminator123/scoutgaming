@@ -1,5 +1,5 @@
 import {defaultCompositionSettings,validateCompositionSettings,sceneForComposition} from '../../../packages/presentation/contracts/composition-settings.mjs';
-import {drawDealerFrame,drawFullSceneFrame,filmRectOnFrame,validateDealerFraming} from '../../../packages/presentation/contracts/dealer-framing.mjs';
+import {dealerPlaneSpan,drawDealerFrame,drawFullSceneFrame,filmRectOnFrame,validateDealerFraming} from '../../../packages/presentation/contracts/dealer-framing.mjs';
 import {validateDealerSourceFit,sourceFitFrame,sourceFitHolds} from '../../../packages/presentation/contracts/dealer-source-fit.mjs';
 import {effectiveDealerCompositing} from '../../../packages/presentation/contracts/dealer-compositing.mjs';
 import {validateLayerPlayback} from '../../../packages/presentation/contracts/background-playback-policy.mjs';
@@ -270,6 +270,9 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
     if(!compositor||!key||!actorFrame.width||closed)return;
     const scene=compositionScene(true);
     scene.dealerAspect=16/9;
+    // Her hands pass in front of the table only inside her own plane (compositor.js contourInSpan): the sides of a 16:9
+    // Dealer kommer in / går ut clip, where her whole figure walks, stay behind the table.
+    if(!fullScene)scene.handsSpan=dealerPlaneSpan(1920,1080,framing??undefined);
     if(propCard)scene.propCard=propCard;
     // A whole baked scene (fullScene) is opaque edge to edge: it stays under the cards and the front is cleared.
     compositor.render(scene,actorFrame,assets(),[],null,front?{front,inFront:!fullScene}:undefined);

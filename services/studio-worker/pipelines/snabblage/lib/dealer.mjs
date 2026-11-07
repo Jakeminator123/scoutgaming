@@ -16,7 +16,8 @@
 //   - fabrikens vila (fingrar, rör händerna) blir varianten ror-handerna (gratis),
 //   - väntbitarna (frivilliga, kedjans förval tre) med wan3 som vilovarianterna; av en godkänd kandidat blir rutorna 0–12
 //     och tillbaka en vila på 25 rutor (1,04 s) som spelas medan spelaren bestämmer sig (Kevin/Emil, dealers.js:95-103),
-//   - till bord och från bord (frivilliga) med wan3, tom grön ruta i ena änden och VILA i den andra (tillbord.mjs).
+//   - till bord och från bord (alltid planerade, frivilliga) i helfigur: ett helfigur-ankare (gpt_image_2_5_flare) och två
+//     wan3-delar per riktning, tom grön ruta i ena änden och VILA i den andra (tillbord.mjs, helfigur.mjs).
 // Grundloopen gjordes tidigare med aleph2 på Kevins paow_andas och bara referensbilden vid sekund 0. Det låste
 // utseendet men inte inramningen: Arga Clownens grundloop (2026-11-06) hamnade cirka 65 px högre och mindre än VILA,
 // och eftersom grundloopen är referensen för allt såg dealern ut att byta storlek vid varje klippbyte. Med VILA som
@@ -681,10 +682,14 @@ export async function dealer(ctx, { plan }) {
     .map(([id, nr, c]) => ({ id, nr: Number(nr), c })).filter(j => VANTBITAR[j.nr]);
   for (const j of vbJobb) await planeraVantbit(ctx, { id: j.id, nr: j.nr, vila, text: `väntbit ${j.nr} (${VANTBITAR[j.nr].beskrivning}) kandidat ${j.c}` });
   // k. Till bord och från bord (betalda, frivilliga): bara när planen har jobben (en plan från före 2026-11-06 har dem inte).
-  const tbJobb = (plan.steg.find(s => s.id === 'dealer')?.jobb ?? []).filter(j => /^dealer-tillbord-[a-z]$/.test(j.id));
-  const tbBokst = tbJobb.map(j => j.id.slice(-1));
+  // Kandidaterna ur planens jobb: dealer-tillbord-a-1 (helfigur, 2026-11-07) eller dealer-tillbord-a (från före); ankarets
+  // ur dealer-helfigur-a (en äldre plan har inga, och tillbord.mjs tar då förvalet).
+  const planJobb = plan.steg.find(s => s.id === 'dealer')?.jobb ?? [];
+  const tbBokst = [...new Set(planJobb.map(j => /^dealer-tillbord-([a-z])(?:-1)?$/.exec(j.id)?.[1]).filter(Boolean))];
+  const hfBokst = planJobb.map(j => /^dealer-helfigur-([a-z])$/.exec(j.id)?.[1]).filter(Boolean);
+  const tbHf = hfBokst.length ? { hbokst: hfBokst } : {};
   if (!ctx.send) {
-    if (tbBokst.length) await tillBord(ctx, { plan, vila, bokst: tbBokst, till24, kor });
+    if (tbBokst.length) await tillBord(ctx, { plan, vila, bokst: tbBokst, ...tbHf, till24, kor });
     ctx.log(`dealer: vila, beteenden, gest${tkBokst.length ? ', tal-kropp' : ''}${vbJobb.length ? ', väntbitar' : ''} och till/från bord är planerade (inget skickat). Kör med --send.`);
     return setStep(ctx, 'dealer', { status: 'delvis', note: 'fabriken klar; vila/beteenden planerade' });
   }
@@ -790,7 +795,7 @@ export async function dealer(ctx, { plan }) {
   // Till bord och från bord efter gesterna: de är frivilliga och påverkar aldrig om dealern är klar.
   let tb = null;
   if (tbBokst.length) {
-    tb = await frivilligaTillBord(ctx, { tidigare: st.tillbord ?? null, kor: () => tillBord(ctx, { plan, vila, bokst: tbBokst, till24, kor, kontroll: (fil, situation) => kontrolleraScenklipp(ctx, fil, { ...ref, situation }) }) });
+    tb = await frivilligaTillBord(ctx, { tidigare: st.tillbord ?? null, kor: () => tillBord(ctx, { plan, vila, bokst: tbBokst, ...tbHf, till24, kor, kontroll: (fil, situation) => kontrolleraScenklipp(ctx, fil, { ...ref, situation }) }) });
     await sub(ctx, { tillbord: tb });
     if (tb.status !== 'klar') ctx.log(`dealer: till/från bord ${tb.status}${tb.fel ? `: ${tb.fel}` : tb.orsak ? `: ${tb.orsak}` : ''} (frivilliga; dealern påverkas inte)`);
   }
@@ -1029,8 +1034,9 @@ export async function frivilligaTillBord(ctx, { tidigare = null, kor: korPar }) 
 // Ett nytt klipp ersätter det gamla bara när det är godkänt; det gamla sparas i 05-dealer/ersatt/omgor<nr>/.
 // Fabrikens klipp går sedan genom Admin-exporten och verify-admin-import igen (ny sha256 i den filmade profilen).
 // Varje omgörning har ett nummer och egna jobb-id (omgor<nr>-…): en avbruten omgörning återupptas utan nytt anrop.
-// tillbord gör ett kandidatpar till och från bord (tillbord.mjs, en kandidat per riktning, 200 credits) för en dealer som
-// redan finns, också en dealer vars plan är från före 2026-11-06; ett godkänt klipp ersätter det som finns.
+// tillbord gör om till och från bord (tillbord.mjs: ett helfigur-ankare och två delar per riktning, en kandidat av varje,
+// 408 credits) för en dealer som redan finns, också en dealer vars plan är från före 2026-11-06; ett godkänt klipp
+// ersätter det som finns.
 //
 // Hela blocket (block:block_01 … block:block_05, Empa 2026-11-07): aleph2 kan låta dealern växa i ett helt block (Empas
 // block_03, 4–7 % från ruta 21), och då är alla blockets klipp fel. Blocket görs om som Dealer Factory gör det
@@ -1099,7 +1105,8 @@ export function omgorKalla(block, seg) {
 export function omgorKostnad({ klipp, kandidater, rutor = {}, block: tabell = FILMBANKER.paow.block }) {
   const block = k => tabell.find(b => b.block === omgorBlock(k));
   return klipp.map(k => (k === 'grundloop' ? { klipp: k, modell: 'wan3', ovre: kandidater * wan3(5).ovre, forvantat: kandidater * wan3(5).forvantat }
-    : k === 'tillbord' ? { klipp: k, modell: 'wan3', ovre: 2 * OMGOR_TILLBORD_KANDIDATER * wan3(5).ovre, forvantat: 2 * OMGOR_TILLBORD_KANDIDATER * wan3(5).forvantat }
+    // Till och från bord: helfigur-ankaret (en bild) och två delar per riktning (tillbord.mjs), OMGOR_TILLBORD_KANDIDATER av varje.
+    : k === 'tillbord' ? { klipp: k, modell: 'wan3 + gpt_image_2_5_flare', ovre: OMGOR_TILLBORD_KANDIDATER * (4 * wan3(5).ovre + PRIS.gpt_image_2_5_flare.credits), forvantat: OMGOR_TILLBORD_KANDIDATER * (4 * wan3(5).forvantat + PRIS.gpt_image_2_5_flare.forvantat) }
       : omgorBeteende(k) || omgorVantbit(k) || k === 'gest' ? { klipp: k, modell: 'wan3', ovre: wan3(5).ovre, forvantat: wan3(5).forvantat }
         : omgorBlock(k) ? { klipp: k, modell: 'aleph2', ...(rutor[k] ? aleph2(rutor[k] / 24) : { ovre: block(k).ovre, forvantat: block(k).forvantat }) }
           : { klipp: k, modell: 'aleph2', ...aleph2(Math.max(rutor[k] ?? 39, ALEPH2_MIN_RUTOR) / 24) }));
