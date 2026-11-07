@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {validateStudioFilmedProfile,expandStudioFilmedProfile,filmBankFor,filmedProfileFor} from '../../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';
-import {STANDARD_FILM_BANK_ID,filmBankDealer,registeredFilmedProfile,registeredFilmedProfileById,registeredTableStandard} from '../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
+import {validateStudioFilmedProfile,expandStudioFilmedProfile,filmedProfileFor} from '../../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';
+import {STANDARD_FILM_BANK_ID,registeredFilmedProfile,registeredFilmedProfileById} from '../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 import {validateFilmedDealProfile} from '../../../packages/presentation/contracts/filmed-profile.mjs';
 import {addDealer,createSeedProject,validateProject} from '../../../packages/presentation/contracts/studio-model.mjs';
 import {studioCopyProfile} from '../../fixtures/native-room-game-material.mjs';
@@ -81,39 +81,6 @@ test('a copy never binds the code profile\'s own (Kevin\'s) clips',()=>{
   const compact=studioCopyProfile('jakob-2','standard');
   for(const [key,sha256] of [['1:base',standard.takes.find(take=>take.key==='1:base').sha256],['1:base',standard.takes.find(take=>take.key==='flip:base').sha256]])
     assert.throws(()=>validateStudioFilmedProfile({...compact,takes:{...compact.takes,[key]:{sha256}}},{dealerId:'jakob-2'}),invalid);
-});
-
-const film=registeredFilmedProfile('astrid-film');
-// Märta's copy of her film bank: her base, i, hole and flip are the bank's bytes; v and iv are Kevin's -u and -iu,
-// the base and i footage with an appended return, so they carry those takes' timing.
-function martaCopy() {
-  const takes={};
-  for(const take of film.takes){
-    const source=take.variant==='v'?`${take.target}:base`:take.variant==='iv'?`${take.target}:i`:null;
-    takes[take.key]=source?{sha256:take.sha256.replace(/^./,'a'),frames:film.takes.find(row=>row.key===source).frames+24,sourceTakeKey:source}:{sha256:take.sha256};
-  }
-  return {schemaVersion:1,id:'studio-marta-0123abcd',kind:'copy',base:film.id,takes};
-}
-
-test('Märta binds her own film, each take to the same take, and nobody else may',()=>{
-  assert.equal(validateFilmedDealProfile(film),film);assert.equal(filmBankDealer(film.id),'marta');assert.equal(filmBankDealer(standard.id),null);
-  assert.deepEqual(registeredTableStandard(film.id),registeredTableStandard(standard.id),'the same plate, so the same standard table');
-  const compact=martaCopy();
-  assert.deepEqual(validateStudioFilmedProfile(compact,{dealerId:'marta'}),compact);
-  assert.throws(()=>validateStudioFilmedProfile({...compact,id:'studio-vera-v1-0123abcd'},{dealerId:'vera-v1'}),invalid,'another dealer never binds these bytes');
-  const swapped={...compact,takes:{...compact.takes,'1:base':{sha256:film.takes.find(take=>take.key==='2:base').sha256}}};
-  assert.throws(()=>validateStudioFilmedProfile(swapped,{dealerId:'marta'}),invalid,'a take\'s bytes belong to that take');
-  const borrowed=studioCopyProfile('marta','standard');
-  assert.throws(()=>validateStudioFilmedProfile({...borrowed,takes:{...borrowed.takes,'1:base':{sha256:standard.takes.find(take=>take.key==='1:base').sha256}}},{dealerId:'marta'}),invalid,'the standard bank stays protected');
-});
-
-test('Märta inherits the bank\'s tracks and timing, v and iv from the footage they are',()=>{
-  const full=expandStudioFilmedProfile(martaCopy(),{dealerId:'marta'}),take=key=>full.takes.find(row=>row.key===key);
-  assert.deepEqual(full.tracks,film.tracks);assert.deepEqual(full.card,{width:79,height:106});
-  assert.equal(take('4:v').track,'4');assert.equal(take('4:v').landFrame,film.takes.find(row=>row.key==='4:base').landFrame);assert.equal(take('4:v').endPose,'VILA');
-  assert.equal(take('4:iv').offsetFrames,24);assert.equal(take('4:iv').frames,87);
-  const project={dealers:[{id:'marta',filmedProfile:martaCopy()}]};
-  assert.equal(filmBankFor('marta',{project}),film.id);
 });
 
 test('a copied take keeps a longer factory clip (-iu, 68-81 frames against 60) and refuses shorter, equal-noted or far longer ones',()=>{

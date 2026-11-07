@@ -1,17 +1,14 @@
-import {ASTRID2_KEVIN_PROFILE} from './kevin-astrid2-99d6447b.mjs';
 import {DRAGAN_KEVIN_PROFILE} from './kevin-dragan-f15b2af1.mjs';
 import {PAOW_KEVIN_PROFILE as STANDARD_BANK} from './kevin-paow-c7138759.mjs';
 // Film banks by profile id: filmed geometry (table, shoe, landings, card tracks) that
 // dealers copy or inherit. A bank is not a dealer; its id is frozen in published
 // material and saved studio profiles, so it never changes.
-const BANK_PROFILES = [STANDARD_BANK, DRAGAN_KEVIN_PROFILE, ASTRID2_KEVIN_PROFILE];
+const BANK_PROFILES = [STANDARD_BANK, DRAGAN_KEVIN_PROFILE];
 const BY_ID = new Map(BANK_PROFILES.map(profile => [profile.id, profile]));
 // Code dealers whose own film is a bank: they keep that profile as a seed and never get a
 // studio copy. Every other dealer copies a bank, measures its own or inherits the standard.
 const PROFILES = new Map([
   ['dragan', DRAGAN_KEVIN_PROFILE],
-  // A film bank without a dealer of its own: Märta is a saved dealer who copies it (BANKS, filmOf).
-  ['astrid-film', ASTRID2_KEVIN_PROFILE],
 ]);
 if (BY_ID.size !== BANK_PROFILES.length || [...PROFILES.values()].some(profile => BY_ID.get(profile.id) !== profile)) throw Error('Invalid filmed profile register');
 export function registeredFilmedProfile(dealerId){
@@ -74,9 +71,6 @@ const WIDE_TABLE = freeze(validateTableStandard({ tableSha256: 'b0cbca67b17ad1fe
     { tableSha256: 'c917dcd3b17b708abed9062b43390f70f67a64245a975e4e573c4128c6f4ae1c', label: 'bord-3d-v2 (valnöt och smaragd, 1920×1080)' }] }));
 const BANKS = new Map([
   [STANDARD_BANK.id, Object.freeze({ label: 'Standard', details: SHOE, tableStandard: WIDE_TABLE })],
-  // Astrid 2.0, filmed on the standard bank's green plate: the same framing, shoe and table. filmOf: these are Märta's own clips, so she
-  // alone may bind the bank's bytes (studio-profile.mjs).
-  [ASTRID2_KEVIN_PROFILE.id, Object.freeze({ label: 'Märta', filmOf: 'marta', details: SHOE, tableStandard: WIDE_TABLE })],
   [DRAGAN_KEVIN_PROFILE.id, Object.freeze({ label: 'Dragan', tableStandard: null })],
 ]);
 /** A bank's name in Admin ("Standard"), else its profile id. */
@@ -86,10 +80,6 @@ export function filmBankLabel(bankId) {
 /** Where the bank's film wants each detail, on the dealer plane (scene-details.mjs); empty without any. */
 export function registeredDetails(bankId) {
   return BANKS.get(bankId)?.details ?? Object.freeze({});
-}
-/** The saved dealer whose own clips the bank is, or null: every other copy binds clips of its own. */
-export function filmBankDealer(bankId) {
-  return BANKS.get(bankId)?.filmOf ?? null;
 }
 /** The bank's table standard, or null. */
 export function registeredTableStandard(bankId) {
