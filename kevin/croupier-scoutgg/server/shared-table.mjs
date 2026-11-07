@@ -292,6 +292,17 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
     for(const {fixed,t} of laid){
       const talk={id:randomUUID(),kind:'line',...t,due:t.startAt};
       if(fixed&&ready?.calmTalk&&wait&&!wait.until&&talk.endAt+300>wait.from){const o=callOverWait(talk,wait,talker?.idle,ready);Object.assign(wait,o.wait);spoken.push(o.talk);continue;}
+      // Emil 7 Nov: a call that outlasts the round's last take (the last box busts, the dealer's flip ends first) went on on
+      // her still, 0.5 s before the result's chain moved her: it gets that chain itself, from the take's end, seeded by the
+      // call and the take (the same map each time the same plan is dealt), and the result's line goes on with it (withIdle)
+      if(fixed&&ready?.calmTalk&&!waiting){
+        const all=[...(r.plan?.steps??[]),...steps],from=idleFrom(all,talk,{restEnd:ready.restEnd??[]}),lastTake=[...steps].reverse().find(x=>takeOf(x));
+        const takes=restTakesFor(ready,talker?.idle);
+        if(from!==null&&from>talk.kartaStart&&from<talk.endAt&&takes.length&&lastTake){
+          const seed=callWaitSeed(tempo,takeOf(lastTake),talk.line),idle=idleChain(takes,from,talk.endAt+600,seed);
+          if(idle.length){spoken.push({...talk,idle,chain:{from,seed}});continue;}
+        }
+      }
       spoken.push(fixed?talk:withIdle(r,ready,talk,[...(r.plan?.steps??[]),...steps],talker,[...(r.talk??[]),...spoken]));
     }
     if(spoken.length)r.talkUntil=spoken.at(-1).endAt+250;
