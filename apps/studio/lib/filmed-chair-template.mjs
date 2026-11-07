@@ -3,11 +3,12 @@
 // graphic (filmed-table-template.mjs). The layer order is background -> chair
 // -> dealer -> table: the dealer covers the backrest's middle and the table
 // covers everything below its back edge, so the chair shows above and beside
-// the shoulders. Nothing is copied into Studio; dealers without a filmed
-// profile, or placements the table template refuses, get null.
+// the shoulders. Nothing is copied into Studio; a dealer without a filmed profile
+// of its own uses the standard bank (filmedProfileOrStandard), as the table
+// does; an invalid dealer id, or a placement the table template refuses, gets null.
 import {stageGeometry} from '../../../packages/presentation/compositor/geometry.js';
 import {defaultCompositionSettings} from '../../../packages/presentation/contracts/composition-settings.mjs';
-import {registeredFilmedProfile} from '../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
+import {filmedProfileOrStandard} from '../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 import {filmedTableBody,filmedTableTemplate} from './filmed-table-template.mjs';
 
 // V3's scene plane (media-standard-v3.mjs): the chair binds to it with an affine transform.
@@ -32,7 +33,7 @@ const round = value => Math.round(value*100)/100;
  * (plane = offset + canvas / scale); transform maps canvas pixels to the
  * 1920 x 1080 scene (V3 binding.transform, SVG matrix order).
  */
-export function filmedChairTemplate(dealerId,{profileFor=registeredFilmedProfile,composition=defaultCompositionSettings()}={}) {
+export function filmedChairTemplate(dealerId,{profileFor=filmedProfileOrStandard,composition=defaultCompositionSettings()}={}) {
   const table=filmedTableTemplate(dealerId,{profileFor,composition});
   if (!table) return null;
   const profile=profileFor(dealerId),card=profile.card,dealer=profile.positions.dealer;

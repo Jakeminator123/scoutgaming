@@ -1,7 +1,7 @@
 // Browser-safe vocabulary for "Skapa bakgrund med AI", shared by the route,
 // the Admin dialog and every publication path. Only these fixed codes and
 // labels reach the browser.
-import {registeredFilmedProfile} from '../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
+import {filmedProfileOrStandard} from '../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 import {defaultCompositionSettings} from '../../../packages/presentation/contracts/composition-settings.mjs';
 export const AI_IMAGE_ERROR_CODES = Object.freeze(['ai_image_disabled','ai_image_misconfigured','ai_image_unavailable','ai_image_limit_reached','ai_image_budget_exhausted','ai_image_rejected','ai_image_invalid_request']);
 // Roles the dialog registers as layer material (layer upload).
@@ -128,7 +128,9 @@ export const AI_TABLE_MISFIT=Object.freeze({
   ai_table_other_dealer:'Bordsgrafiken är ritad för en annan dealer än miljöns. '+REDRAW,
   ai_table_other_placement:'Bordsgrafiken är ritad för en annan placering än miljöns. '+REDRAW,
 });
-const landings=id=>{const profile=registeredFilmedProfile(id);return profile?JSON.stringify([profile.positions,profile.card]):null;};
+// A lane dealer's landings: a code dealer's own film, else the standard bank it
+// inherits (filmedProfileOrStandard), as the server draws the table.
+const landings=id=>{const profile=filmedProfileOrStandard(id);return profile?JSON.stringify([profile.positions,profile.card]):null;};
 export function aiTableFitsTemplate(asset,lane) {
   const fit=asset?.role==='table'?aiTableLabelFit(asset.label):null;
   if (!fit) return {ok:true};

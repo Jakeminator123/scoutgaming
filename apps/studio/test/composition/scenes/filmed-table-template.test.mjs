@@ -80,8 +80,9 @@ test('the same computation reproduces the standard bank table measurements (bord
   }
 });
 
-test('dealers without a filmed profile and impossible sizes get no template',()=>{
-  for (const dealerId of ['astrid','ny-dealer','',null,undefined]) assert.equal(filmedTableTemplate(dealerId),null);
+test('invalid dealer ids and impossible sizes get no template; a dealer without a profile inherits the standard bank',()=>{
+  for (const dealerId of ['Ogiltig','',null,undefined]) assert.equal(filmedTableTemplate(dealerId),null);
+  for (const dealerId of ['astrid','ny-dealer']) assert.equal(filmedTableTemplate(dealerId).profileId,STANDARD_FILM_BANK_ID);
   assert.equal(filmedTableTemplate('jakob-2',{profileFor,width:100}),null);assert.equal(filmedTableTemplate('jakob-2',{profileFor,width:5000}),null);
 });
 
@@ -126,7 +127,7 @@ test('the table width follows the dealer\'s reach: boxes fill 70-80 % and still 
   // Inside the range nothing changes; no profile gives no suggestion.
   const kept=filmedTableFit('jakob-2',fit.suggested.composition,{profileFor});
   assert.equal(kept.changed,false);assert.deepEqual(kept.suggested.composition,fit.suggested.composition);
-  assert.equal(filmedTableFit('astrid'),null);assert.equal(filmedTableFit('jakob-2',{mobile:{}},{profileFor}),null);
+  assert.equal(filmedTableFit('Ogiltig'),null);assert.equal(filmedTableFit('jakob-2',{mobile:{}},{profileFor}),null);
   assert.deepEqual(filmedTableReach(template),{...filmedTableReach(template),share:fit.suggested.share});
 });
 

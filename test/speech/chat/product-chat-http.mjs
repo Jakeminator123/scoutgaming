@@ -113,7 +113,7 @@ for (const lissabon of [false, true]) test(`product /chat sends only the server-
   const post = client.post;
   const envelope = (index = captured.length - 1) => suppliedEnvelope(captured[index].body);
   const chat = (view, extras = {}) => withPublishedChatContext({ requestId: crypto.randomUUID(), message: 'A fixture question.', history: [],
-    dealer: 'paow', sessionRevision: crypto.randomUUID(), roundRevision: String(view.version), ...extras });
+    dealer: 'jakob-2', sessionRevision: crypto.randomUUID(), roundRevision: String(view.version), ...extras });
   async function guest() {
     const client = createClient();
     const player = await client.post('/api/player', {});
@@ -124,7 +124,7 @@ for (const lissabon of [false, true]) test(`product /chat sends only the server-
     // The engine's own async stores over this fixture-owned database: same HMAC secret
     // row, same Studio dealer registry check, same rows the engine reads for recall.
     const memory=await createPlayerChatMemory(database.store.db,{studioScope:studio.scope}),store=await createPlayerProbeStore(database.store.db,memory);
-    const scope={playerId,dealerId:'paow'},policy=createDefaultProbePolicy();
+    const scope={playerId,dealerId:'jakob-2'},policy=createDefaultProbePolicy();
     for(let i=0;i<8;i++)await store.message(scope,`fixture-source-${i}`,i===7?'I am going through a divorce.':`I like fixture topic ${i}.`);
     const job=await store.extraction(scope,policy),source=job.sources.find(row=>row.id==='fixture-source-7');
     await store.saveExtraction(scope,job,[{sourceId:source.id,topicId:'divorce',quote:source.text,content:'A player assertion',notBefore:0,expiresAt:source.createdAt+86400000}],policy);
@@ -135,9 +135,9 @@ for (const lissabon of [false, true]) test(`product /chat sends only the server-
   state = await post('/api/table', { op: 'start', version: state.version, requestId: crypto.randomUUID(),
     bets: [{ main: 5, pp: 0, tp: 0 }, ...Array.from({ length: 6 }, () => ({ main: 0, pp: 0, tp: 0 }))] });
   const requestId = crypto.randomUUID();
-  const decision = await post('/chat', { requestId, message: 'Vad syns på bordet?', history: [], dealer: 'paow',
+  const decision = await post('/chat', { requestId, message: 'Vad syns på bordet?', history: [], dealer: 'jakob-2',
     sessionRevision: crypto.randomUUID(), roundRevision: String(state.version) });
-  assert.deepEqual(decision, { kind: 'generatedText', requestId, dealerId: 'paow',
+  assert.deepEqual(decision, { kind: 'generatedText', requestId, dealerId: 'jakob-2',
     sessionRevision: decision.sessionRevision, roundRevision: String(state.version), exactText: 'Exakt neutralt svar.',
     visualMode: 'neutral', provider: 'responded' });
   assert.equal(captured.length, 1);
@@ -181,7 +181,7 @@ for (const lissabon of [false, true]) test(`product /chat sends only the server-
       assert.equal(visible.s, revealed.card.s);
     } else assert.equal(visible, undefined, 'an unrevealed hole card must remain absent from model context');
   }
-  await post('/chat', { requestId: crypto.randomUUID(), message: 'Sent?', history: [], dealer: 'paow',
+  await post('/chat', { requestId: crypto.randomUUID(), message: 'Sent?', history: [], dealer: 'jakob-2',
     sessionRevision: crypto.randomUUID(), roundRevision: '0' }, 409);
   assert.equal(captured.length, 1, 'stale chat never reaches OpenClaw');
 
@@ -200,8 +200,8 @@ for (const lissabon of [false, true]) test(`product /chat sends only the server-
     assert.deepEqual(envelope().request.history, [
       { role: 'user', text: first.message }, { role: 'assistant', text: 'Exakt neutralt svar.' },
     ]);
-    const profile = await client.get('/api/chat/memory?dealer=paow');
-    assert.equal(profile.dealerId, 'paow');
+    const profile = await client.get('/api/chat/memory?dealer=jakob-2');
+    assert.equal(profile.dealerId, 'jakob-2');
     assert.match(profile.playerRef, /^[a-f0-9]{64}$/);
     assert.equal(profile.retentionDays, 30);
     assert.equal(profile.historyStatus, 'generated-not-playback-confirmed');
@@ -259,7 +259,7 @@ for (const lissabon of [false, true]) test(`product /chat sends only the server-
     const active=client.post('/chat',chat(state,{message:'What did I tell you about my wife?'}),409);
     try {
       await within(entered.promise);
-      const result=await client.post('/api/chat/memory/forget',{dealer:'paow'});
+      const result=await client.post('/api/chat/memory/forget',{dealer:'jakob-2'});
       assert.deepEqual(result.history,[]);
       assert.equal((await within(active)).error,'chat_memory_changed');
       release.resolve();beforeRespond=null;
@@ -278,9 +278,9 @@ for (const lissabon of [false, true]) test(`product /chat sends only the server-
         headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson', Cookie: client.cookie() },
         body: JSON.stringify(chat(state)), signal: AbortSignal.timeout(5000) });
       await within(entered.promise);
-      await client.post('/api/chat/memory/forget', { dealer: 'paow' });
+      await client.post('/api/chat/memory/forget', { dealer: 'jakob-2' });
       await assert.rejects(readChatResponse(response), /chat_cancelled/);
-      assert.deepEqual((await client.get('/api/chat/memory?dealer=paow')).history, []);
+      assert.deepEqual((await client.get('/api/chat/memory?dealer=jakob-2')).history, []);
     } finally { release.resolve(); beforeRespond = null; }
   });
 
@@ -289,42 +289,42 @@ for (const lissabon of [false, true]) test(`product /chat sends only the server-
     const bob = await guest();
     assert.notEqual(alice.player.id, bob.player.id);
     assert.equal(alice.player.name, bob.player.name, 'identical display names are not identities');
-    await alice.client.post('/chat', chat(alice.state, { message: 'Alice private Paow context.' }));
-    const alicePaow = await alice.client.get('/api/chat/memory?dealer=paow');
+    await alice.client.post('/chat', chat(alice.state, { message: 'Alice private Jakob context.' }));
+    const aliceJakob = await alice.client.get('/api/chat/memory?dealer=jakob-2');
     await alice.client.post('/chat', chat(alice.state, { dealer: 'marten', message: 'Alice private Marten context.' }));
     assert.deepEqual(envelope().request.history, [], 'another dealer starts with a separate conversation');
     const aliceMarten = await alice.client.get('/api/chat/memory?dealer=marten');
-    assert.equal(aliceMarten.playerRef, alicePaow.playerRef);
+    assert.equal(aliceMarten.playerRef, aliceJakob.playerRef);
     await bob.client.post('/chat', chat(bob.state, {
-      message: 'Bob owns this conversation.', playerId: alice.player.id, id: alice.player.id, playerRef: alicePaow.playerRef,
-      history: alicePaow.history,
+      message: 'Bob owns this conversation.', playerId: alice.player.id, id: alice.player.id, playerRef: aliceJakob.playerRef,
+      history: aliceJakob.history,
     }));
     assert.deepEqual(envelope().request.history, []);
     assert.equal(JSON.stringify(envelope()).includes(alice.player.id), false);
-    const bobProfile = await bob.client.get(`/api/chat/memory?dealer=paow&playerId=${encodeURIComponent(alice.player.id)}`);
-    assert.notEqual(bobProfile.playerRef, alicePaow.playerRef);
+    const bobProfile = await bob.client.get(`/api/chat/memory?dealer=jakob-2&playerId=${encodeURIComponent(alice.player.id)}`);
+    assert.notEqual(bobProfile.playerRef, aliceJakob.playerRef);
     assert.equal(bobProfile.history[0].text, 'Bob owns this conversation.');
     assert.equal(JSON.stringify(bobProfile).includes('Alice private'), false);
-    await bob.client.post('/api/chat/memory/forget', { dealer: 'paow', playerId: alice.player.id, playerRef: alicePaow.playerRef });
-    assert.deepEqual((await bob.client.get('/api/chat/memory?dealer=paow')).history, []);
-    assert.deepEqual(await alice.client.get('/api/chat/memory?dealer=paow'), alicePaow);
+    await bob.client.post('/api/chat/memory/forget', { dealer: 'jakob-2', playerId: alice.player.id, playerRef: aliceJakob.playerRef });
+    assert.deepEqual((await bob.client.get('/api/chat/memory?dealer=jakob-2')).history, []);
+    assert.deepEqual(await alice.client.get('/api/chat/memory?dealer=jakob-2'), aliceJakob);
     assert.deepEqual(await alice.client.get('/api/chat/memory?dealer=marten'), aliceMarten);
   });
 
   await t.test('read and forget take a company (shared table): separate from the solo memory and from each other', async () => {
     const { client, state } = await guest();
     await client.post('/chat', chat(state, { message: 'Solo context stays.' }));
-    const solo = await client.get('/api/chat/memory?dealer=paow');
-    const companyA = await client.get('/api/chat/memory?dealer=paow&operatorId=operator-a');
-    const companyB = await client.get('/api/chat/memory?dealer=paow&operatorId=operator-b');
+    const solo = await client.get('/api/chat/memory?dealer=jakob-2');
+    const companyA = await client.get('/api/chat/memory?dealer=jakob-2&operatorId=operator-a');
+    const companyB = await client.get('/api/chat/memory?dealer=jakob-2&operatorId=operator-b');
     assert.equal(new Set([solo.playerRef, companyA.playerRef, companyB.playerRef]).size, 3);
     assert.deepEqual(companyA.history, []); assert.equal(JSON.stringify(companyA).includes('operator-a'), false);
-    await client.post('/api/chat/memory/forget', { dealer: 'paow', operatorId: 'operator-a' });
-    assert.deepEqual(await client.get('/api/chat/memory?dealer=paow'), solo, 'forgetting a company keeps the solo memory');
+    await client.post('/api/chat/memory/forget', { dealer: 'jakob-2', operatorId: 'operator-a' });
+    assert.deepEqual(await client.get('/api/chat/memory?dealer=jakob-2'), solo, 'forgetting a company keeps the solo memory');
     for (const operatorId of ['', ' x', 'a'.repeat(129)]) {
-      assert.equal((await client.post('/api/chat/memory/forget', { dealer: 'paow', operatorId }, 400)).error, 'invalid_chat_context', operatorId);
+      assert.equal((await client.post('/api/chat/memory/forget', { dealer: 'jakob-2', operatorId }, 400)).error, 'invalid_chat_context', operatorId);
     }
-    assert.equal((await client.get('/api/chat/memory?dealer=paow&operatorId=a&operatorId=b', 400)).error, 'invalid_chat_context');
+    assert.equal((await client.get('/api/chat/memory?dealer=jakob-2&operatorId=a&operatorId=b', 400)).error, 'invalid_chat_context');
   });
 
   await t.test('completed and conflicting request-ID retries return 409 without another model request', async () => {
@@ -337,25 +337,25 @@ for (const lissabon of [false, true]) test(`product /chat sends only the server-
     const conflict = await client.post('/chat', { ...input, message: 'Different input with the old ID.' }, 409);
     assert.equal(conflict.error, 'player_memory_request_conflict');
     assert.equal(captured.length, count);
-    assert.equal((await client.get('/api/chat/memory?dealer=paow')).history.length, 2);
+    assert.equal((await client.get('/api/chat/memory?dealer=jakob-2')).history.length, 2);
   });
 
   await t.test('forget changes revision, clears context and retains a tombstone against old paid retries', async () => {
     const { client, state } = await guest();
     const input = chat(state, { message: 'Forget this private conversation.' });
     await client.post('/chat', input);
-    const old = await client.get('/api/chat/memory?dealer=paow');
+    const old = await client.get('/api/chat/memory?dealer=jakob-2');
     const count = captured.length;
-    const forgotten = await client.post('/api/chat/memory/forget', { dealer: 'paow' });
+    const forgotten = await client.post('/api/chat/memory/forget', { dealer: 'jakob-2' });
     assert.deepEqual(forgotten.history, []);
     assert.equal(forgotten.playerRef, old.playerRef);
     assert.notEqual(forgotten.revision, old.revision);
-    assert.deepEqual(await client.get('/api/chat/memory?dealer=paow'), forgotten);
+    assert.deepEqual(await client.get('/api/chat/memory?dealer=jakob-2'), forgotten);
     assert.equal((await client.post('/chat', input, 409)).error, 'player_memory_request_forgotten');
     assert.equal(captured.length, count);
     await client.post('/chat', chat(state, { message: 'A new beginning.' }));
     assert.deepEqual(envelope().request.history, []);
-    assert.equal(JSON.stringify(await client.get('/api/chat/memory?dealer=paow')).includes(input.message), false);
+    assert.equal(JSON.stringify(await client.get('/api/chat/memory?dealer=jakob-2')).includes(input.message), false);
   });
 
   await t.test('pending duplicates and concurrent requests do not start another model operation', async () => {
@@ -374,7 +374,7 @@ for (const lissabon of [false, true]) test(`product /chat sends only the server-
       assert.equal(captured.length, count);
       release.resolve();
       await active;
-      assert.equal((await client.get('/api/chat/memory?dealer=paow')).history.length, 2);
+      assert.equal((await client.get('/api/chat/memory?dealer=jakob-2')).history.length, 2);
     } finally { release.resolve(); beforeRespond = null; await active.catch(() => {}); }
   });
 
@@ -392,23 +392,23 @@ for (const lissabon of [false, true]) test(`product /chat sends only the server-
     try {
       await within(entered.promise);
       const count = captured.length;
-      const forgotten = await client.post('/api/chat/memory/forget', { dealer: 'paow' });
+      const forgotten = await client.post('/api/chat/memory/forget', { dealer: 'jakob-2' });
       assert.deepEqual(forgotten.history, []);
       assert.equal((await within(active)).error, 'chat_memory_changed');
       await within(upstreamClosed.promise);
       release.resolve();
-      assert.deepEqual(await client.get('/api/chat/memory?dealer=paow'), forgotten);
+      assert.deepEqual(await client.get('/api/chat/memory?dealer=jakob-2'), forgotten);
       assert.equal((await client.post('/chat', input, 409)).error, 'player_memory_request_forgotten');
       assert.equal(captured.length, count);
       await client.post('/chat', chat(state, { message: 'Only this new message can be remembered.' }));
       assert.deepEqual(envelope().request.history, []);
-      assert.equal(JSON.stringify(await client.get('/api/chat/memory?dealer=paow')).includes(input.message), false);
+      assert.equal(JSON.stringify(await client.get('/api/chat/memory?dealer=jakob-2')).includes(input.message), false);
     } finally { release.resolve(); beforeRespond = null; await active.catch(() => {}); }
   });
 
   await t.test('registered dealer HTTP requests cannot forge publication or reach a provider without context',async()=>{
     const {client,state}=await guest(),count=captured.length;
-    // A valid dealer ID that the fixture operator never published; paow is the published one.
+    // A valid dealer ID that the fixture operator never published; jakob-2 is the published one.
     const dealer='unpublished';
     const presentationContext={operatorSlug:'north',roomId:dealer+'-room',packageRevision:7,dealerId:dealer};
     const query=context=>'/api/chat/memory?'+new URLSearchParams({dealer,presentationContext:JSON.stringify(context)});
@@ -422,32 +422,32 @@ for (const lissabon of [false, true]) test(`product /chat sends only the server-
     assert.equal((await client.post('/chat',chat(state,{dealer,presentationContext}),403)).error,'chat_dealer_unavailable');
     assert.equal((await client.get(query(presentationContext),403)).error,'chat_dealer_unavailable');
     assert.equal((await client.post('/api/chat/memory/forget',{dealer,presentationContext},403)).error,'chat_dealer_unavailable');
-    assert.equal((await client.get(query({...presentationContext,dealerId:'paow'}),400)).error,'invalid_chat_context');
-    for(const path of [`/api/chat/memory?dealer=paow&dealer=${dealer}`,`/api/chat/memory?dealer=${dealer}&presentationContext=%7B`,
+    assert.equal((await client.get(query({...presentationContext,dealerId:'jakob-2'}),400)).error,'invalid_chat_context');
+    for(const path of [`/api/chat/memory?dealer=jakob-2&dealer=${dealer}`,`/api/chat/memory?dealer=${dealer}&presentationContext=%7B`,
       `/api/chat/memory?dealer=${dealer}&presentationContext=null&presentationContext=null`]){
       assert.equal((await client.get(path,400)).error,'invalid_chat_context');
     }
-    const own=publishedChatContext('paow');
+    const own=publishedChatContext('jakob-2');
     assert.equal((await client.post('/chat',chat(state,{dealer,presentationContext:{...own,dealerId:dealer}}),403)).error,'chat_dealer_unavailable');
     assert.equal((await client.post('/chat',chat(state,{presentationContext:{...own,packageRevision:own.packageRevision+1}}),409)).error,'chat_presentation_changed');
     assert.equal(captured.length,count);
-    assert.deepEqual((await client.get('/api/chat/memory?dealer=paow')).history,[]);
+    assert.deepEqual((await client.get('/api/chat/memory?dealer=jakob-2')).history,[]);
   });
 
   await t.test('invalid dealers and mutating GETs cannot access or delete existing history', async () => {
     const { client, state } = await guest();
     await client.post('/chat', chat(state));
-    const old = await client.get('/api/chat/memory?dealer=paow');
+    const old = await client.get('/api/chat/memory?dealer=jakob-2');
     const count = captured.length;
     assert.equal((await client.get('/api/chat/memory?dealer=unknown', 400)).error, 'invalid_chat_context');
     assert.equal((await client.post('/api/chat/memory/forget', { dealer: 'unknown' }, 400)).error, 'invalid_chat_context');
-    assert.equal((await client.get('/api/chat/memory/forget?dealer=paow', 405)).error, 'method_not_allowed');
+    assert.equal((await client.get('/api/chat/memory/forget?dealer=jakob-2', 405)).error, 'method_not_allowed');
     const crossOrigin = await fetch(origin + '/api/chat/memory/forget', { method: 'POST',
       headers: { 'Content-Type': 'application/json', Origin: 'https://attacker.invalid', Cookie: client.cookie() },
-      body: JSON.stringify({ dealer: 'paow' }), signal: AbortSignal.timeout(5000) });
+      body: JSON.stringify({ dealer: 'jakob-2' }), signal: AbortSignal.timeout(5000) });
     assert.equal(crossOrigin.status, 403, 'forget retains the existing mutation origin boundary');
     await crossOrigin.text();
-    assert.deepEqual(await client.get('/api/chat/memory?dealer=paow'), old);
+    assert.deepEqual(await client.get('/api/chat/memory?dealer=jakob-2'), old);
     assert.equal(captured.length, count);
   });
   await t.test('native deposits reject sub-cent amounts and preserve exact credited ledger cents',async()=>{
@@ -489,7 +489,7 @@ for (const lissabon of [false, true]) test(`product /chat sends only the server-
   await t.test('removed camera, transcription, Probe and full-file speech routes answer 410, start no model and keep chat memory origin-bound', async () => {
     const a=await guest(), before=captured.length;
     for(const [method,path] of [['GET','/api/probe'],['POST','/api/probe/presence'],['POST','/api/probe/decide'],['POST','/api/probe/forget'],
-      ['GET','/api/dealer/observation?dealer=paow'],['POST','/api/dealer/transcription'],['GET','/api/astrid/observation'],['POST','/api/astrid/transcription'],
+      ['GET','/api/dealer/observation?dealer=jakob-2'],['POST','/api/dealer/transcription'],['GET','/api/astrid/observation'],['POST','/api/astrid/transcription'],
       ['GET',`/api/generated-speech/${'a'.repeat(32)}/audio`]]) {
       const response=await fetch(origin+path,{method,headers:{'Content-Type':'application/json',Cookie:a.client.cookie()},...(method==='POST'?{body:'{}'}:{})});
       assert.equal(response.status,410,`${method} ${path}`);

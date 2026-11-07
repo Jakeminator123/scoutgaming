@@ -113,7 +113,8 @@ test('inspiration images: PNG, JPEG or WebP, shrunk in the browser to at most 15
 test('labels and table dealers follow the layer contract and the filmed profile registry',()=>{
   assert.equal(aiImageLabel('  Mörk <studio>\n med   ljus '),'AI · Mörk studio med ljus');
   assert.ok(aiImageLabel('x'.repeat(600)).length<=80);assert.equal(aiImageLabel(''),'AI · bild');
-  assert.deepEqual(aiTableDealers([{id:'astrid',label:'Astrid'},{id:'dragan',label:'Dragan'},{id:'ny',label:'Ny'}]).map(row=>row.id),['dragan']);
+  // Code dealers and dealers inheriting the standard bank; not a studio profile of its own or an invalid id.
+  assert.deepEqual(aiTableDealers([{id:'astrid',label:'Astrid'},{id:'dragan',label:'Dragan'},{id:'ny',label:'Ny'},{id:'egen',label:'Egen',filmedProfile:{}},{id:'Ogiltig',label:'Ogiltig'}]).map(row=>row.id),['astrid','dragan','ny']);
   const lanes=[{id:'roulette',label:'Roulette',dealers:['anna']},{id:'paow-bord',label:'PAOW-bord',dealers:['paow','dragan']},{id:'andra',label:'Andra',dealers:['paow']}];
   assert.deepEqual(aiSceneTemplates(lanes,'paow').map(row=>row.id),['paow-bord','andra'],'the first template that allows the dealer comes first');
   assert.deepEqual(aiSceneTemplates(lanes,'astrid'),[]);assert.deepEqual(aiSceneTemplates(undefined,'paow'),[]);
@@ -142,8 +143,8 @@ test('the exported dialog renders its trigger and stays closed until opened',()=
   // One trigger, "Skapa med AI", in the Admin kit; the kit's native dialog renders nothing until opened.
   assert.match(closed,/Skapa med AI<\/button>/);assert.doesNotMatch(closed,/Beskriv bakgrunden|Skapa bakgrund med AI|role="dialog"/);assert.doesNotMatch(closed,/disabled=""/);
   assert.match(closed,/<dialog[^>]*><\/dialog>/,'the closed dialog has no content');
-  assert.match(html({role:'table',dealers:[{id:'dragan',label:'Dragan'}]}),/Skapa med AI<\/button>/);
-  for (const props of [{role:'table',game:'roulette',dealers:[{id:'dragan',label:'Dragan'}]},{role:'table',dealers:[{id:'astrid',label:'Astrid'}]},{disabled:true}]) {
+  for (const id of ['dragan','astrid']) assert.doesNotMatch(html({role:'table',dealers:[{id,label:id}]}),/<button[^>]*disabled=""/,id);
+  for (const props of [{role:'table',game:'roulette',dealers:[{id:'dragan',label:'Dragan'}]},{role:'table',dealers:[{id:'egen',label:'Egen',filmedProfile:{}}]},{disabled:true}]) {
     assert.match(html(props),/<button[^>]*disabled=""/,JSON.stringify(props));
   }
 });
@@ -164,7 +165,9 @@ test('an AI table graphic fits only a scene template with its dealer landings an
   const asset={role:'table',label:aiImageLabel('Grön filt',fit)},lane={dealers:['dragan']};
   assert.deepEqual(aiTableFitsTemplate(asset,lane),{ok:true},'no composition: the defaults it was drawn for');
   assert.deepEqual(aiTableFitsTemplate(asset,{dealers:['dragan'],composition:defaultCompositionSettings()}),{ok:true},'the explicit default placement it was drawn for');
-  for (const other of [{dealers:['astrid']},{dealers:['dragan','ny-dealer']},{dealers:[]}]) {
+  // The standard bank lands on Dragan's boxes, so a dealer inheriting it fits; no dealer or an invalid one does not.
+  for (const same of [{dealers:['astrid']},{dealers:['dragan','ny-dealer']}]) assert.deepEqual(aiTableFitsTemplate(asset,same),{ok:true});
+  for (const other of [{dealers:['dragan','Ogiltig']},{dealers:[]}]) {
     assert.deepEqual(aiTableFitsTemplate(asset,other),{ok:false,code:'ai_table_other_dealer',reason:AI_TABLE_MISFIT.ai_table_other_dealer});
   }
   const moved=defaultCompositionSettings();moved.mobile.table={width:1.58,x:0,y:.35};
@@ -184,10 +187,10 @@ test('choosing a table in a scene template blocks a misfit AI graphic and explai
   const html=props=>renderToStaticMarkup(createElement(LayerAssetSelect,{role:'table',assets:[ai,manual],onChange:()=>{},...props}));
   const fits=html({lane:lane(['dragan'])});
   assert.doesNotMatch(fits,/passar inte miljön/);assert.doesNotMatch(fits,/<option[^>]*disabled=""[^>]*value="00000000-0000-4000-8000-0000000000a1"|value="00000000-0000-4000-8000-0000000000a1"[^>]*disabled=""/);
-  const other=html({lane:lane(['astrid'])});
+  const other=html({lane:lane([])});
   assert.match(other,/value="00000000-0000-4000-8000-0000000000a1" disabled=""/);assert.match(other,/passar inte miljön/);
   assert.doesNotMatch(other,/value="00000000-0000-4000-8000-0000000000a2" disabled=""/,'manual material is never blocked');
-  const chosen={...lane(['astrid']),layers:{...lane(['astrid']).layers,table:{enabled:true,default:ai.id,allowed:[ai.id]}}};
+  const chosen={...lane([]),layers:{...lane([]).layers,table:{enabled:true,default:ai.id,allowed:[ai.id]}}};
   assert.match(html({lane:chosen}),new RegExp('role="alert">'+ai.label.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+': Bordsgrafiken är ritad för en annan dealer'));
 });
 
@@ -205,7 +208,8 @@ test('the dialog suggests Bordsbredd % from the dealer\'s reach',()=>{
   assert.deepEqual(suggestion.suggested.percent,{desktop:37.7,mobile:119});
   assert.ok(suggestion.suggested.share>=suggestion.range.min&&suggestion.suggested.share<=suggestion.range.max);
   assert.deepEqual(suggestion.suggested.tableWidth,{mobile:suggestion.suggested.composition.mobile.table.width,desktop:suggestion.suggested.composition.desktop.table.width});
-  assert.equal(aiTableWidthSuggestion('astrid',defaultCompositionSettings()),null);
+  assert.deepEqual(aiTableWidthSuggestion('astrid',defaultCompositionSettings()),suggestion,'a dealer inheriting the standard bank gets the same reach');
+  assert.equal(aiTableWidthSuggestion('Ogiltig',defaultCompositionSettings()),null);
 });
 
 test('the shape preview uses the provider geometry and cuts away pixels outside the server silhouette',async()=>{
@@ -227,7 +231,7 @@ test('the shape preview uses the provider geometry and cuts away pixels outside 
   }
   const bad=structuredClone(composition);bad.mobile.table.y+=.2;
   assert.equal(aiTableShapePreview('dragan',bad,'casino'),null);
-  assert.equal(aiTableShapePreview('missing',composition,'casino'),null);
+  assert.equal(aiTableShapePreview('Ogiltig',composition,'casino'),null);
 });
 
 test('library inspiration keeps catalogue identities and only lists registered, bounded images of the requested role',()=>{

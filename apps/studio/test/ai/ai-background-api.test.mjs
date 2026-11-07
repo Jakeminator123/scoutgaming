@@ -167,7 +167,7 @@ test('invalid requests, including table graphics without a filmed profile, are r
   for (const body of [
     {...background,prompt:'ab'},{...background,prompt:'x'.repeat(601)},{...background,prompt:'bild\u0000'},{...background,preset:'Lounge'},
     {...background,count:0},{...background,count:4},{...background,count:'2'},{...background,role:'dealer'},{...background,extra:true},
-    {...background,dealerId:'jakob-2'},{...background,role:'table'},{...background,role:'table',dealerId:'astrid'},{...background,role:'table',dealerId:'okänd'},
+    {...background,dealerId:'jakob-2'},{...background,role:'table'},{...background,role:'table',dealerId:'Ogiltig'},{...background,role:'table',dealerId:'okänd'},
     {role:'background',prompt:'Studio',preset:'free'},null,[],
   ]) {
     const response=await handler.handle(post(body));

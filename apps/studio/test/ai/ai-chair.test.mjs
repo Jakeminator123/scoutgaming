@@ -41,7 +41,8 @@ function api({calls=[],settings=env,limiter=createAiImageDailyLimit(),...rest}={
 test('the chair template sits behind the filmed dealer: centred on the dealer spot, at shoulder height, continuing behind the table',()=>{
   const template=filmedChairTemplate('jakob-2',{profileFor}),profile=profileFor('jakob-2');
   assert.ok(template);assert.equal(template.profileId,profile.id);
-  assert.equal(filmedChairTemplate('nobody'),null);assert.equal(filmedChairTemplate('astrid'),null);
+  assert.equal(filmedChairTemplate('Ogiltig'),null);assert.equal(filmedChairTemplate(''),null);
+  assert.equal(filmedChairTemplate('astrid').profileId,profile.id,'a dealer without a profile of its own inherits the standard bank');
   // The image model's custom-size rules: multiples of 16, 1:3-3:1, at least 655,360 pixels.
   const size=filmedChairRequestSize(template);
   assert.equal(size.width%16,0);assert.equal(size.height%16,0);assert.ok(size.width*size.height>=655_360);
@@ -122,7 +123,7 @@ test('a chair proposal uses the chair renderer, edits the mock-up and carries a 
 
 test('invalid chair requests are refused without a provider call and without spending the cap',async()=>{
   const calls=[],limiter=createAiImageDailyLimit(),handler=api({calls,limiter});
-  for (const body of [{...chair,dealerId:undefined},{...chair,dealerId:'astrid'},{...chair,tableId:'bord med mellanslag'},{...chair,tableId:7},
+  for (const body of [{...chair,dealerId:undefined},{...chair,dealerId:'Ogiltig'},{...chair,tableId:'bord med mellanslag'},{...chair,tableId:7},
     {role:'table',prompt:'Grönt bord',preset:'casino',count:1,dealerId:'jakob-2',tableId:'paow-table-v1'},
     {role:'background',prompt:'Lugn studio',preset:'dark-studio',count:1,tableId:'paow-table-v1'},
     {...chair,sceneTemplate:{id:'miljo',composition:{mobile:{}}}}]) {

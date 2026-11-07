@@ -2,8 +2,10 @@
 // table graphic placed by a scene template's composition (or the composition
 // defaults). Everything is computed at call time from the filmed profile
 // registry and that composition; no measurement is copied into Studio.
-// Dealers without a filmed profile get null.
-import {registeredFilmedProfile} from '../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
+// A dealer without a filmed profile of its own uses the standard bank's landings
+// (filmedProfileOrStandard, Jakob 2026-10-29), as the game does; only an invalid
+// dealer id gets null. A studio profile (copy or measured) is passed as profileFor.
+import {filmedProfileOrStandard} from '../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 import {validateFilmedDealProfile} from '../../../packages/presentation/contracts/filmed-profile.mjs';
 import {defaultCompositionSettings,validateCompositionSettings} from '../../../packages/presentation/contracts/composition-settings.mjs';
 import {stageGeometry,tableRect} from '../../../packages/presentation/compositor/geometry.js';
@@ -37,13 +39,13 @@ function seatArc(points,centre) {
 }
 
 /**
- * Landing template for a filmed dealer's table graphic, or null when the dealer
- * has no filmed profile, the placement differs between phone and desktop, or
+ * Landing template for a filmed dealer's table graphic, or null when profileFor
+ * gives no filmed profile (by default only for an invalid dealer id), the placement differs between phone and desktop, or
  * the graphic would exceed the image model's limits. width is the graphic's
  * pixel width; by default two pixels per desktop scene pixel, so the table
  * stays sharp on a 4K or retina desktop. The graphic reaches the plane's bottom.
  */
-export function filmedTableTemplate(dealerId,{profileFor=registeredFilmedProfile,composition=defaultCompositionSettings(),width}={}) {
+export function filmedTableTemplate(dealerId,{profileFor=filmedProfileOrStandard,composition=defaultCompositionSettings(),width}={}) {
   const profile=typeof dealerId==='string'?profileFor(dealerId):null;
   if (!profile) return null;
   validateFilmedDealProfile(profile);
@@ -111,7 +113,7 @@ export function filmedTableReach(template) {
  * inside the half plane pixel the template allows). Null without a template.
  * `changed` is false when the current width already lies inside the range.
  */
-export function filmedTableFit(dealerId,composition=defaultCompositionSettings(),{profileFor=registeredFilmedProfile}={}) {
+export function filmedTableFit(dealerId,composition=defaultCompositionSettings(),{profileFor=filmedProfileOrStandard}={}) {
   let current;
   try { current=validateCompositionSettings(composition??defaultCompositionSettings()); } catch { return null; }
   const before=filmedTableTemplate(dealerId,{composition:current,profileFor});

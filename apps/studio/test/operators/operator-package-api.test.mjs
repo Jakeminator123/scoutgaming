@@ -802,22 +802,26 @@ test('native publication of all measured filmed takes requires v29 and installed
 });
 
 // AI table graphics: publication refuses one drawn for another dealer or placement.
-// Drawn for Dragan, the code dealer whose landings the guard knows.
+// Drawn for Dragan, the code dealer; a dealer without a profile of its own inherits the standard bank on the same boxes.
 const aiTableId='a1000000-0000-4000-8000-000000000001';
 function aiTableAsset(label){return {schemaVersion:1,id:aiTableId,role:'table',game:'blackjack',label,sha256:'c'.repeat(64),size:2048,contentType:'image/webp',width:1215,height:2074,
   pathname:`croupier/media/tables/${aiTableId}/${'c'.repeat(64)}.webp`};}
 const drawnForDragan=composition=>aiImageLabel('Grön filt',{dealerId:'dragan',placement:aiPlacementHash(composition??defaultCompositionSettings())});
 
-test('Admin package publication refuses an AI table graphic after a dealer swap, with a fixed answer; manual material passes', async () => {
+test('Admin package publication refuses an AI table graphic drawn for another placement, with a fixed answer; a dealer on the same boxes and manual material pass', async () => {
   const pool=memoryPool(),project=createSeedProject(),lane=project.lanes[0];
-  project.layerAssets=[aiTableAsset(drawnForDragan())];lane.layers.table={enabled:true,default:aiTableId,allowed:[aiTableId]};
+  const moved=defaultCompositionSettings();moved.desktop.table={width:.5,x:0,y:.35};
+  project.layerAssets=[aiTableAsset(drawnForDragan(moved))];lane.layers.table={enabled:true,default:aiTableId,allowed:[aiTableId]};
   const {api}=apiFor(pool,project);
   await createSgTest(pool);
-  // The template's dealer is not the one the table was drawn for.
+  // The template's placement is not the one the table was drawn for.
   const refused=await api.handle(request('operator-package',{operatorId:'sg-test',lanes:[lane.id]}));
   assert.equal(refused.status,422);
-  assert.deepEqual(await refused.json(),{error:'ai_table_misfit',code:'ai_table_misfit',compositionId:lane.id,assetId:aiTableId,reason:'ai_table_other_dealer'});
+  assert.deepEqual(await refused.json(),{error:'ai_table_misfit',code:'ai_table_misfit',compositionId:lane.id,assetId:aiTableId,reason:'ai_table_other_placement'});
   assert.equal((await (await createOperatorStore({sql:pool,scope,now:clock})).getCurrentPackage('sg-test'))?.revision??null,null,'nothing was frozen');
+  // The template's dealer (Astrid) inherits the standard bank, which lands on Dragan's boxes.
+  project.layerAssets[0].label=drawnForDragan();
+  assert.equal((await api.handle(request('operator-package',{operatorId:'sg-test',lanes:[lane.id]}))).status,200,'drawn for another dealer on the same boxes');
   project.layerAssets[0].label='Blackjack · eget bord';
   const manual=await api.handle(request('operator-package',{operatorId:'sg-test',lanes:[lane.id]}));
   assert.equal(manual.status,200,'the same table as ordinary material publishes');
