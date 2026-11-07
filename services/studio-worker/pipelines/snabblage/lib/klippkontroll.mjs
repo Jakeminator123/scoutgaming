@@ -6,6 +6,8 @@
 // Gratis: ffmpeg avkodar och resten är ren pixelmätning (ingen modell, inget anrop). Ett klipp som faller ger dealersteget
 // status delvis med en rad per klipp; kedjan stannar före klippkarta och import, och klippen görs om med steget omgor.
 // Samma prov underkänner kandidater där kedjan väljer bland flera (grundloopen, varianterna, gesten och omgor).
+// Till och från bord (scen/, 16:9) prövas anpassat (kontrolleraScenklipp: högra kantremsan och skalan i VILA-änden,
+// ingen reling) och är frivilliga: ett underkänt par stoppar aldrig dealern (dealer.mjs).
 //
 // Korrigera före neka (Jakob 7 nov 2026: en lång tagning ska ge godkända klipp, inga byten av modell). korrigeraKlipp
 // flyttar ett klipp vars bordskant glider eller ligger fel mot VILA, högst KORRIGERING_TAK (24) px, ruta för ruta på
@@ -19,6 +21,7 @@ import { rename, rm } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { keyAlpha } from '../../../../../packages/presentation/contracts/clip-fit-measure.mjs';
 import { FILMBANK_BORDSKANT, KORRIGERING_TAK, RELING_FONSTER, SKALA_GRANS, flyttaRutor, kroppAv, kroppIBild, relingAv, relingsKorrigering, skalaMot } from './inramning.mjs';
+import { TILLBORD } from './tillbord.mjs';
 import { copyInto, r1, run, sha256File } from './util.mjs';
 
 /** 2: skalan mot VILA (och REDO) prövas också. */
@@ -216,8 +219,59 @@ export async function korrigeraFiler(ctx, filer, { vila = null, kroppar = [], ti
   return { vila, klipp, korrigerade, nekade, nya, rader: [...korrigerade, ...nekade].map(rel => korrigeringText(rel, klipp[rel])), at: new Date().toISOString() };
 }
 
-/** Dealerns levererade klipp (Orbit-formatet under ny-dealer/<namn>/): fabriksklippen, vilan och gesten. Till och från bord (scen/) importeras inte. */
-export function leveransKlipp(dealerDir, dirs = ['admin_export/klipp', 'vila', 'gest']) {
+// ---- Till och från bord (scen/, 16:9) ------------------------------------------------------------------------------
+// Klippen är 1920×1080 med dealerplanet (1080×1920 skalat till 608×1080) centrerat vid x 656 och grön kant åt båda
+// sidor (tillbord.mjs TILLBORD). Sedan v54 (#1153) importeras de, så klippkontrollen prövar dem också, anpassat:
+//   - bakgrunden: bildens högra kant utanför dealerplanet (x 1264–1920, alla rader) får ha högst BAKGRUND_GRANS
+//     icke-nyckelgrönt i varje ruta. Den vänstra kanten prövas inte: dealern går in och ut genom den (TILLBORD.kant),
+//     så den bär dealern i varje gångruta. Skon står inne i planet (x 1106–1174) och ligger utanför remsan.
+//   - relingen prövas inte: relingsmätningen läser dealerplanets vänstra kolumn (RELING_FONSTER, x 668–741 i 16:9),
+//     som dealern passerar i gångrutorna, och utanför planet är 16:9-bildens kant en fyllning (radens bakgrundsgrönt),
+//     inte bordets reling. VILA-änden är dessutom tonad mot VILA-bilden (tillbord.mjs ankra), så skarven mot
+//     grundloopen ligger på VILA:s reling per konstruktion.
+//   - skalan prövas bara i VILA-änden (sista rutan i enter, första i exit), med dealerplanet utskuret och uppskalat till
+//     1080×1920: i gångrutorna står eller går dealern, och en stående dealer går inte att jämföra med VILA.
+/** Remsan som ska vara grön i ett 16:9-klipp: dealerplanets högra kant till bildens (källpixlar). */
+export const SCEN_REMSA = Object.freeze([TILLBORD.plan.x + TILLBORD.plan.w, TILLBORD.bild.w]);
+const SW = TILLBORD.bild.w / 4, SH = TILLBORD.bild.h / 4;
+
+/** Andelen icke-nyckelgröna pixlar i ett 16:9-klipps högra remsa (SCEN_REMSA), i en ruta i 480×270. */
+export function scenBakgrundAndel(rgb, offset = 0) {
+  const [a, b] = SCEN_REMSA.map(v => Math.round(v / 4));
+  let o = 0, t = 0;
+  for (let y = 0; y < SH; y++) for (let x = a; x < b; x++) { const p = offset + (y * SW + x) * 3; t++; if (keyAlpha(rgb[p], rgb[p + 1], rgb[p + 2]) > 0.5) o++; }
+  return t ? o / t : 0;
+}
+
+/** Riktningen ur filnamnet (<namn>_scen_enter_01.mp4 / _exit_01.mp4), annars null. */
+export const scenSituation = file => /_scen_(enter|exit)_\d+\.mp4$/.exec(basename(file))?.[1] ?? null;
+
+/**
+ * Ett till- eller från bord-klipp (16:9) mätt och bedömt: bakgrunden i högra remsan per ruta och skalan i VILA-änden
+ * (se ovan). situation enter | exit (annars ur filnamnet). Svarar som kontrolleraKlipp, med scen: true och ingen reling.
+ */
+export async function kontrolleraScenklipp(ctx, file, { vila = null, kroppar = [], situation = null, ...opts } = {}) {
+  try {
+    const ruta = SW * SH * 3, sit = situation ?? scenSituation(file);
+    const { stdout } = await run(ctx.tools.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-i', file, '-vf', `scale=${SW}:${SH}:flags=area`, '-fps_mode', 'passthrough', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'],
+      { binary: true, maxBuffer: 1 << 30 });
+    if (!stdout.length || stdout.length % ruta) throw new Error(`${basename(file)}: avkodningen gav ${stdout.length} byte, inte hela rutor`);
+    const bakgrund = Array.from({ length: stdout.length / ruta }, (_, i) => scenBakgrundAndel(stdout, i * ruta));
+    let skala = null;
+    if (kroppar?.length && sit) {
+      const n = sit === 'enter' ? bakgrund.length - 1 : 0, { plan, bild } = TILLBORD, hel = W * H * 3;
+      const { stdout: rgb } = await run(ctx.tools.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-i', file, '-vf', `select=eq(n\\,${n}),crop=${plan.w}:${bild.h}:${plan.x}:0,scale=${W}:${H}:flags=area`,
+        '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { binary: true, maxBuffer: hel + 1024 }).catch(() => ({ stdout: Buffer.alloc(0) }));
+      if (rgb.length === hel) skala = skalaMot(kroppar, [kroppAv(rgb, { nara: vila ?? FILMBANK_BORDSKANT })]);
+    }
+    return { version: KLIPPKONTROLL_VERSION, scen: true, remsa: [...SCEN_REMSA], ...bedomKlipp({ bakgrund, reling: [], vila: null, skala }, opts) };
+  } catch (error) {
+    return { version: KLIPPKONTROLL_VERSION, scen: true, godkand: false, matfel: true, fel: [`gick inte att mäta: ${String(error?.message ?? error).slice(0, 160)}`] };
+  }
+}
+
+/** Dealerns levererade klipp (Orbit-formatet under ny-dealer/<namn>/): fabriksklippen, vilan, gesten och till och från bord (scen/). */
+export function leveransKlipp(dealerDir, dirs = ['admin_export/klipp', 'vila', 'gest', 'scen']) {
   const ut = [];
   for (const dir of dirs) {
     const abs = join(dealerDir, ...dir.split('/'));
@@ -238,7 +292,9 @@ export async function kontrolleraLeverans(ctx, { dealerDir, vilaPng, tidigare = 
   const klipp = {};
   for (const { rel, fil } of leveransKlipp(dealerDir)) {
     const sha256 = sha256File(fil), gammal = tidigare?.klipp?.[rel];
-    klipp[rel] = gammal && !gammal.matfel && gammal.sha256 === sha256 && gammal.version === KLIPPKONTROLL_VERSION && tidigare.vila === vila ? gammal : { sha256, ...await kontrolleraKlipp(ctx, fil, ref) };
+    const scen = rel.startsWith('scen/');
+    klipp[rel] = gammal && !gammal.matfel && gammal.sha256 === sha256 && gammal.version === KLIPPKONTROLL_VERSION && tidigare.vila === vila && Boolean(gammal.scen) === scen ? gammal
+      : { sha256, ...await (scen ? kontrolleraScenklipp(ctx, fil, ref) : kontrolleraKlipp(ctx, fil, ref)) };
   }
   const underkanda = Object.keys(klipp).filter(rel => !klipp[rel].godkand);
   return { vila, klipp, underkanda, rader: underkanda.map(rel => `${klippNamn(rel)}: ${klipp[rel].fel.join('; ')}`), at: new Date().toISOString() };
@@ -248,6 +304,8 @@ export async function kontrolleraLeverans(ctx, { dealerDir, vilaPng, tidigare = 
 export function klippNamn(rel) {
   const f = basename(rel, '.mp4');
   if (/_vila_andning_\d+$/.test(f)) return 'grundloop';
+  // Till och från bord görs om som ett par med omgor tillbord.
+  if (/_scen_(enter|exit)_\d+$/.test(f)) return 'tillbord';
   // En vilovariant görs om med omgor som beteende:<namn> (fabrikens ror-handerna kan inte göras om).
   const variant = /_vila_(blinkar|kliar-huvud|blick|nickar|ler)_\d+$/.exec(f);
   if (variant) return `beteende:${variant[1]}`;

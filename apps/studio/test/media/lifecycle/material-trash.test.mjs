@@ -43,14 +43,18 @@ function withRetainedAnchors(input){
 }
 // large (with measuredBank): the published package is over 30 720 characters, written under the large
 // limits with Studio 026 in the storage proof.
-async function fixture({nativeVersion,frozenAnchors=false,measuredBank=false,authorizedActor=actor,sqlPool,game='blackjack',large=false}={}){
+// videoNeighbour: the neighbour scene plays its own looping video as background. Utseende (appearance-options.mjs)
+// widens only image backgrounds, so this scene is frozen as it is and never offers the company's other backgrounds.
+async function fixture({nativeVersion,frozenAnchors=false,measuredBank=false,authorizedActor=actor,sqlPool,game='blackjack',large=false,videoNeighbour=false}={}){
  const pool=sqlPool??combinedPool(scope,{extendedPresentationReady:large?'large':measuredBank}),repository=createStudioRepository({pool,scope}),target=asset(1),kept=asset(2);
  if(sqlPool){const store=await createOperatorStore({sql:pool,scope,now});for(const operatorId of ['north','other'])await store.createOperator({actor:'fixture',operatorId,slug:operatorId,name:operatorId});}
  const dealerId=measuredBank?'dragan':'astrid';
  const lane=defaultPresentationLane(dealerId);lane.layers.background={enabled:true,mode:'image',default:target.id,allowed:[target.id]};
  const retained={...structuredClone(lane),id:'other-composition',label:'Behållen miljö'};
  retained.layers.background={enabled:true,mode:'image',default:kept.id,allowed:[kept.id]};
- const cloud=cloudPresentationFixture({lanes:[lane,retained],assets:[target,kept]});
+ const loop={...asset(4),contentType:'video/mp4'};loop.pathname=layerAssetPath(loop);
+ if(videoNeighbour)retained.layers.background={enabled:true,mode:'video',default:loop.id,allowed:[loop.id]};
+ const cloud=cloudPresentationFixture({lanes:[lane,retained],assets:videoNeighbour?[target,kept,loop]:[target,kept]});
  if(measuredBank){
   const bank=nativeRoomMaterialFixture({capture:false,allSpeechSlots:true});
   if(large){
@@ -90,7 +94,17 @@ async function fixture({nativeVersion,frozenAnchors=false,measuredBank=false,aut
  const post=async(action,body,headers={})=>{const response=await api.handle(new Request(origin+'/studio/api/admin/'+action,{method:'POST',headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json',...headers},body:JSON.stringify(body)}));return {status:response.status,body:await response.json()};};
  const body=async(archived=true)=>({id:target.id,archived,expectedRevision:(await repository.readDocument('project')).revision});
  const replacementBody=async(replacementId=kept.id)=>({id:target.id,replacementId,expectedRevision:(await repository.readDocument('project')).revision});
- return {pool,repository,target,kept,lane,retained,cloud,stored,post,body,replacementBody,gates};
+ return {pool,repository,target,kept,loop,lane,retained,cloud,stored,post,body,replacementBody,gates};
+}
+// measuredBank fixtures only: every room gets a published native configuration from the current package.
+async function publishRoomConfigs(f){
+ const rooms=(await f.repository.readDocument('administration')).value.rooms;
+ for(const record of readPackagePresentation(await f.stored(store=>store.getCurrentPackage('north'))).playback.media)f.pool.setMedia(record);
+ for(const room of rooms)await f.stored(async store=>{
+  const pack=await store.getCurrentPackage('north'),material=resolveNativeRoomGameMaterial({package:pack,room,language:'sv'});
+  await store.publishRoomGameConfig({actor:'fixture',operatorId:'north',expectedRevision:pack.revision,lanes:pack.lanes,games:pack.games,tables:pack.tables,branding:pack.branding},
+   {roomId:room.id,gameConfig:{language:'sv',limitPreset:'prive'},material});
+ });
 }
 
 test('replacement preserves active rooms, source material and frozen history until separate archival',async()=>{
@@ -160,26 +174,59 @@ test('replacement still refuses changed frozen bytes, storage, role, game or ren
  }
 });
 
+// Utseende (appearance-options.mjs): the frozen publication offers each scene the company's other standard 1920 × 1080
+// backgrounds as a player choice, so the neighbour scene here offered the replaced background too and loses that option.
+// Its room is therefore affected as well: the impact names it and its configuration rotates with the same unchanged game
+// settings. A room keeps its head only when its own frozen scene is unchanged (roomPresentationEffect); the next test
+// locks that for the explicit replacement with a neighbour that never offered the material.
 test('replacement publishes new native configs with unchanged game settings and immutable old configs',async()=>{
- const f=await fixture({measuredBank:true}),rooms=(await f.repository.readDocument('administration')).value.rooms;
- for(const record of readPackagePresentation(await f.stored(store=>store.getCurrentPackage('north'))).playback.media)f.pool.setMedia(record);
- for(const room of rooms)await f.stored(async store=>{
-  const pack=await store.getCurrentPackage('north'),material=resolveNativeRoomGameMaterial({package:pack,room,language:'sv'});
-  await store.publishRoomGameConfig({actor:'fixture',operatorId:'north',expectedRevision:pack.revision,lanes:pack.lanes,games:pack.games,tables:pack.tables,branding:pack.branding},
-   {roomId:room.id,gameConfig:{language:'sv',limitPreset:'prive'},material});
- });
+ const f=await fixture({measuredBank:true});await publishRoomConfigs(f);
+ const offered=async()=>readPackagePresentation(await f.stored(store=>store.getCurrentPackage('north'))).lanes.find(lane=>lane.id===f.retained.id).layers.background.allowed;
+ assert.deepEqual(await offered(),[f.kept.id,f.target.id],'the frozen neighbour scene offers the replaced background as a player choice');
  const before=f.pool.snapshot(),body=await f.replacementBody(),check=await f.post('material-replace-check',body);
- assert.equal(check.status,200);
+ assert.equal(check.status,200);assert.deepEqual(check.body.impact.rooms.map(row=>row.id),['room-affected','room-kept']);
  assert.equal((await f.post('material-replace',{...body,impactToken:check.body.impact.token})).status,200);
+ assert.deepEqual(await offered(),[f.kept.id],'the neighbour keeps only the substitute to choose from');
  const after=f.pool.snapshot();assert.deepEqual(after.roomConfigs.slice(0,before.roomConfigs.length),before.roomConfigs);
+ assert.deepEqual(after.roomConfigHeads.map(row=>row.room_id).sort(),['room-affected','room-kept']);
  for(const head of after.roomConfigHeads){
   const priorVersion=before.roomConfigHeads.find(row=>row.room_id===head.room_id).version;
-  if(head.room_id==='room-kept'){assert.equal(head.version,priorVersion,'unaffected neighbour keeps its configuration');continue;}
-  assert.notEqual(head.version,priorVersion);
+  assert.notEqual(head.version,priorVersion,`${head.room_id} is republished because its frozen scene changed`);
   const old=before.roomConfigs.find(row=>row.version===priorVersion).body,current=after.roomConfigs.find(row=>row.version===head.version).body;
   for(const key of ['operatorId','roomId','language','limitPreset','betMs','actionMs','limits','chips','refill'])assert.deepEqual(current[key],old[key]);
   assert.deepEqual(current.material.media,old.material.media);assert.notEqual(current.presentationHash,old.presentationHash);
  }
+});
+
+// Not every neighbour is widened. Utseende skips a scene whose background plays as video or is baked or off
+// (appearance-options.mjs), a table on another placement, and a scene frozen alone by the spelbord publication
+// (presentation-room-api.mjs freezes with selectedLaneIds:[id]). Such a scene never offered the replaced material, so the
+// README promise holds for its room: the explicit replacement republishes the company package, but
+// replacePresentationMaterial leaves the neighbour's frozen scene byte-identical and its configuration head stays.
+test('replacement keeps the configuration of a neighbour whose frozen scene never offered the material',async()=>{
+ const f=await fixture({measuredBank:true,videoNeighbour:true});await publishRoomConfigs(f);
+ const neighbour=async()=>readPackagePresentation(await f.stored(store=>store.getCurrentPackage('north'))).lanes.find(lane=>lane.id===f.retained.id);
+ const frozen=await neighbour();
+ assert.deepEqual(frozen.layers.background,{enabled:true,mode:'video',default:f.loop.id,allowed:[f.loop.id]},'the video-background neighbour is frozen unwidened and never offered the replaced background');
+ const before=f.pool.snapshot(),body=await f.replacementBody(),check=await f.post('material-replace-check',body);
+ assert.equal(check.status,200,JSON.stringify(check.body));
+ assert.deepEqual(check.body.impact.rooms.map(row=>row.id),['room-affected'],'the impact names only the room whose scene used the material');
+ assert.equal((await f.post('material-replace',{...body,impactToken:check.body.impact.token})).status,200);
+ const pack=await f.stored(store=>store.getCurrentPackage('north')),presentation=readPackagePresentation(pack),after=f.pool.snapshot();
+ assert.deepEqual(pack.tables,['room-affected','room-kept']);
+ assert.deepEqual(presentation.assets.map(row=>row.id).sort(),[f.kept.id,f.loop.id].sort(),'the package carries the substitute and the neighbour\'s own video, not the replaced background');
+ assert.equal(presentation.lanes.find(lane=>lane.id===f.lane.id).layers.background.default,f.kept.id,'the target scene rotates to the substitute');
+ assert.deepEqual(await neighbour(),frozen,'the neighbour\'s frozen scene is byte-identical after the replacement');
+ assert.deepEqual(after.roomConfigs.slice(0,before.roomConfigs.length),before.roomConfigs,'published configurations are immutable');
+ const head=(rows,id)=>rows.roomConfigHeads.find(row=>row.room_id===id).version;
+ assert.equal(head(after,'room-kept'),head(before,'room-kept'),'unaffected neighbour keeps its configuration');
+ assert.equal(after.roomConfigs.filter(row=>row.room_id==='room-kept').length,before.roomConfigs.filter(row=>row.room_id==='room-kept').length,'no new configuration is written for the neighbour');
+ assert.equal(pack.branding.roomGameConfigVersions['room-kept'],head(before,'room-kept'),'the republished package still points the neighbour at its old configuration');
+ assert.notEqual(head(after,'room-affected'),head(before,'room-affected'),'the room whose scene used the material is republished');
+ assert.equal(pack.branding.roomGameConfigVersions['room-affected'],head(after,'room-affected'));
+ const old=before.roomConfigs.find(row=>row.version===head(before,'room-affected')).body,current=after.roomConfigs.find(row=>row.version===head(after,'room-affected')).body;
+ for(const key of ['operatorId','roomId','language','limitPreset','betMs','actionMs','limits','chips','refill'])assert.deepEqual(current[key],old[key]);
+ assert.deepEqual(current.material.media,old.material.media);assert.notEqual(current.presentationHash,old.presentationHash);
 });
 
 // A company package over 30 720 characters (written with v50 and Studio 026) is rewritable at its own

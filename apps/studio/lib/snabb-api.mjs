@@ -98,7 +98,8 @@ const plainText = (value, max) => typeof value === 'string' && value.trim().leng
 // ligger kvar på 2 500 (530 credits marginal för omkörningar). Till och från bord (wan3, två kandidater per riktning, 400)
 // höjer planens högsta till 2 370 och det förväntade till 2 242, men de är frivilliga: workern kör dem bara när taket
 // rymmer dem efter det som redan betalats och resten av dealersteget, och annars blir dealern klar utan dem. Tal-kroppen
-// (2026-11-07, två wan3-kandidater à 200) höjer planens högsta till 2 770, så taket blir planens högsta för nya kedjor.
+// (2026-11-07, två wan3-kandidater à 200) höjer dealerstegets högsta till 2 770 och kedjans (porträtt + dealer) till 2 770
+// med foto och 2 786 utan (porträttets två gen4_image-bilder à 8), så taket blir planens högsta för nya kedjor.
 export const SNABB_TAK_MINST = 2500;
 
 /**

@@ -31,13 +31,13 @@ async function serverPage({ rows } = {}) {
   return { Page, seen };
 }
 
-test('sidan får scenens namn och om den följer Standard 4, räknat som på Scener', async () => {
+test('sidan får scenens namn och om den följer standarden, räknat som på Scener', async () => {
   const { lane } = seed();
   const mixed = await serverPage();
   renderToStaticMarkup(await mixed.Page({ params: Promise.resolve({ id: lane.id }) }));
   assert.deepEqual(mixed.seen[0], { sceneId: lane.id, name: 'Clown · Hall', standard: false });
   await assert.rejects(mixed.Page({ params: Promise.resolve({ id: 'saknas' }) }), /not-found/);
-  const standard = await serverPage({ rows: { used: [], unused: [{ key: lane.id, name: 'Clown · Hall', badge: { label: 'Standard 4', tone: 'ok' } }] } });
+  const standard = await serverPage({ rows: { used: [], unused: [{ key: lane.id, name: 'Clown · Hall', badge: { label: 'Följer standarden', tone: 'ok' }, follows: true }] } });
   renderToStaticMarkup(await standard.Page({ params: Promise.resolve({ id: lane.id }) }));
   assert.equal(standard.seen[0].standard, true);
 });
@@ -72,12 +72,12 @@ test('verktyget monteras oförändrat för scenen, med gamla Admins läsning och
   panel.onRegistered({ revision: 'p2' }, 'asset', 'table', { select: true });
   assert.deepEqual(t.registered[0], [{ revision: 'p2' }, 'asset', 'table', t.lane.id, { select: true }]);
   assert.match(html, /<button[^>]*disabled=""[^>]*>Spara</, 'Spara väntar tills något har flyttats');
-  assert.doesNotMatch(html, /Standard 4/);
+  assert.doesNotMatch(html, /Scenen följer standarden/);
 });
 
-test('en Standard 4-scen säger att bordet redan står rätt, och sparningen sägs med de nya orden', () => {
+test('en scen som följer standarden säger att bordet redan står rätt, och sparningen sägs med de nya orden', () => {
   const html = tool({ dirty: true, notice: 'Utkastet är sparat. Spelborden använder det när de publiceras i spelbordet.' }).render({ standard: true });
-  assert.match(html, /Scenen följer Standard 4: bordet står redan på sin uppmätta plats/);
+  assert.match(html, /Scenen följer standarden: bordet står redan på sin uppmätta plats/);
   assert.match(html, /Sparat\. Spelborden får ändringen när de publiceras\./);
   assert.doesNotMatch(html, /Utkastet/);
   assert.match(html, /Ångra ändringar/);

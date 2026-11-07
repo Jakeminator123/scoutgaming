@@ -7,10 +7,11 @@ import { spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { BAKGRUND_GRANS, GLID_GRANS, bakgrundAndel, bedomKlipp, klippNamn, kontrolleraKlipp, kontrolleraLeverans, korrigeraFiler, korrigeraKlipp, korrigeringText, vilaReferens, vilaReling } from '../pipelines/snabblage/lib/klippkontroll.mjs';
+import { BAKGRUND_GRANS, GLID_GRANS, SCEN_REMSA, bakgrundAndel, bedomKlipp, klippNamn, kontrolleraKlipp, kontrolleraLeverans, kontrolleraScenklipp, korrigeraFiler, korrigeraKlipp, korrigeringText, scenSituation, vilaReferens, vilaReling } from '../pipelines/snabblage/lib/klippkontroll.mjs';
+import { TILLBORD } from '../pipelines/snabblage/lib/tillbord.mjs';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { klippkontrollNote } from '../pipelines/snabblage/lib/dealer.mjs';
+import { delaUnderkanda, klippkontrollNote } from '../pipelines/snabblage/lib/dealer.mjs';
 import { validateStudioJobRequest } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
 
 const hasFfmpeg = spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status === 0;
@@ -41,6 +42,30 @@ function ruta({ rail = 740, topp = 3, draperi = false, arm = false } = {}) {
 function klipp(file, rutor) {
   const r = spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${W}x${H}`, '-r', '24', '-i', '-', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '12', '-pix_fmt', 'yuv420p', '-bf', '0', file],
     { input: Buffer.concat(rutor.map(o => ruta(o))), maxBuffer: 1 << 26 });
+  assert.equal(r.status, 0, String(r.stderr));
+  return file;
+}
+/**
+ * En ruta i till/från bord (16:9, 1920×1080, tillbord.mjs): grön kant, dealerplanet (ruta() nedskalad till 608×1080 vid
+ * x 656) när dealern sitter i VILA, en gående dealer (mörk) med vänsterkanten vid `gaende`, och valfritt draperier i
+ * bildens högra kant.
+ */
+const SW = 1920, SH = 1080;
+function scenRuta({ vila = false, gaende = null, draperi = false } = {}) {
+  const rgb = Buffer.alloc(SW * SH * 3);
+  const fill = (x0, y0, x1, y1, c) => { const rad = Buffer.alloc((x1 - x0) * 3); for (let x = 0; x < x1 - x0; x++) rad.set(c, x * 3); for (let y = y0; y < y1; y++) rad.copy(rgb, (y * SW + x0) * 3); };
+  fill(0, 0, SW, SH, GRON);
+  if (vila) {
+    const src = ruta({ rail: 740 }), { x: px, w: pw } = TILLBORD.plan;
+    for (let y = 0; y < SH; y++) { const sy = Math.floor(y * H / SH); for (let x = 0; x < pw; x++) { const sx = Math.floor(x * W / pw), o = (sy * W + sx) * 3; src.copy(rgb, (y * SW + px + x) * 3, o, o + 3); } }
+  }
+  if (gaende !== null) fill(gaende, 120, gaende + 260, 900, MORK);
+  if (draperi) fill(1400, 0, SW, SH, ROD);
+  return rgb;
+}
+function scenKlipp(file, rutor) {
+  const r = spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${SW}x${SH}`, '-r', '24', '-i', '-', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '12', '-pix_fmt', 'yuv420p', '-bf', '0', file],
+    { input: Buffer.concat(rutor.map(o => scenRuta(o))), maxBuffer: 1 << 26 });
   assert.equal(r.status, 0, String(r.stderr));
   return file;
 }
@@ -115,9 +140,12 @@ test('leveransen: varje klipp mäts en gång per innehåll, och ett underkänt k
   klipp(join(dealer, 'admin_export', 'klipp', 'kalle_pos5.mp4'), fem({ draperi: true }));
   klipp(join(dealer, 'vila', 'kalle_vila_andning_01.mp4'), fem({ rail: 752 }));
   klipp(join(dealer, 'gest', 'kalle_gest_mun_01.mp4'), fem({}));
-  await writeFile(join(dealer, 'scen', 'kalle_scen_enter_01.mp4'), 'till bord importeras inte och mäts inte');
+  // Till bord (scen/, 16:9) importeras sedan v54 och mäts med sin egen kontroll (kontrolleraScenklipp).
+  scenKlipp(join(dealer, 'scen', 'kalle_scen_enter_01.mp4'), [{ gaende: 40 }, { gaende: 300 }, { vila: true }]);
   const a = await kontrolleraLeverans(ctx, { dealerDir: dealer, vilaPng });
-  assert.deepEqual(Object.keys(a.klipp).sort(), ['admin_export/klipp/kalle_pos2.mp4', 'admin_export/klipp/kalle_pos5.mp4', 'gest/kalle_gest_mun_01.mp4', 'vila/kalle_vila_andning_01.mp4']);
+  assert.deepEqual(Object.keys(a.klipp).sort(), ['admin_export/klipp/kalle_pos2.mp4', 'admin_export/klipp/kalle_pos5.mp4', 'gest/kalle_gest_mun_01.mp4', 'scen/kalle_scen_enter_01.mp4', 'vila/kalle_vila_andning_01.mp4']);
+  assert.equal(a.klipp['scen/kalle_scen_enter_01.mp4'].scen, true);
+  assert.equal(a.klipp['scen/kalle_scen_enter_01.mp4'].godkand, true, a.klipp['scen/kalle_scen_enter_01.mp4'].fel?.join('; '));
   assert.deepEqual(a.underkanda.sort(), ['admin_export/klipp/kalle_pos5.mp4', 'vila/kalle_vila_andning_01.mp4']);
   assert.match(a.rader.join('\n'), /^pos5: bakgrunden är inte grön/m);
   assert.match(a.rader.join('\n'), /^grundloop: bordskanten ligger 1[123] px från VILA/m);
@@ -142,6 +170,9 @@ test('klippens namn som omgor tar dem', () => {
   assert.equal(klippNamn('admin_export/klipp/arga-clownen_vila_till_redo.mp4'), 'vila_till_redo');
   assert.equal(klippNamn('admin_export/klipp/arga-clownen_idle.mp4'), 'idle');
   assert.equal(klippNamn('vila/arga-clownen_vila_andning_01.mp4'), 'grundloop');
+  // Till och från bord görs om som ett par med omgor tillbord.
+  assert.equal(klippNamn('scen/arga-clownen_scen_enter_01.mp4'), 'tillbord');
+  assert.equal(klippNamn('scen/arga-clownen_scen_exit_01.mp4'), 'tillbord');
   // En vilovariant görs om som beteende:<namn>; fabrikens ror-handerna kan inte göras om.
   assert.equal(klippNamn('vila/arga-clownen_vila_blinkar_01.mp4'), 'beteende:blinkar');
   assert.equal(klippNamn('vila/arga-clownen_vila_ror-handerna_01.mp4'), 'arga-clownen_vila_ror-handerna_01');
@@ -209,4 +240,35 @@ test('skalan: mer än 2,5 % från VILA nekas hårt, inom dödzonen godkänns, oc
   const fel = bedomKlipp({ ...bas, skala: { skala: 0.968, avvikelse: 0.032 } });
   assert.equal(fel.godkand, false); assert.match(fel.fel[0], /^skalan avviker 3\.2 % från VILA \(0\.968; högst 2\.5 %\)$/);
   assert.equal(bedomKlipp({ ...bas, skala: null }).godkand, true);
+});
+
+// Till och från bord (scen/, 16:9): högra kanten utanför dealerplanet ska vara grön, den vänstra bär den gående dealern och
+// prövas inte; relingen prövas inte, och skalan bara i VILA-änden (dealerplanet utskuret). Ett underkänt par stoppar
+// aldrig dealern (delaUnderkanda).
+test('till och från bord: högra kanten prövas, den gående dealern i vänster kant klarar sig, skalan mäts i VILA-änden', { skip, timeout: 180_000 }, async () => {
+  assert.deepEqual(SCEN_REMSA, [TILLBORD.plan.x + TILLBORD.plan.w, TILLBORD.bild.w]);
+  assert.equal(scenSituation('scen/kalle_scen_enter_01.mp4'), 'enter'); assert.equal(scenSituation('x/kalle_scen_exit_01.mp4'), 'exit'); assert.equal(scenSituation('kalle_pos2.mp4'), null);
+  const dir = await mkdtemp(join(tmpdir(), 'snabb-scen-kontroll-'));
+  const ref = await vilaReferens(ctx, bild(join(dir, 'kalle_vila.png'), { rail: 740 }));
+  assert.equal(ref.kroppar.length, 1);
+  // Till bord: dealern går in från vänster och sätter sig (sista rutan = VILA i planet).
+  const enter = await kontrolleraScenklipp(ctx, scenKlipp(join(dir, 'kalle_scen_enter_01.mp4'), [{ gaende: 0 }, { gaende: 200 }, { gaende: 420 }, { vila: true }]), ref);
+  assert.equal(enter.godkand, true, enter.fel?.join('; '));
+  assert.equal(enter.scen, true); assert.equal(enter.rutor, 4); assert.equal(enter.reling.matt, 0, 'relingen mäts inte');
+  assert.ok(enter.bakgrundMaxPct < 1, String(enter.bakgrundMaxPct));
+  assert.ok(enter.skala && enter.skala.avvikelse <= 0.025, JSON.stringify(enter.skala));
+  // Från bord med draperier i högra kanten: underkänt på bakgrunden.
+  const exit = await kontrolleraScenklipp(ctx, scenKlipp(join(dir, 'kalle_scen_exit_01.mp4'), [{ vila: true, draperi: true }, { gaende: 300, draperi: true }, { draperi: true }]), ref);
+  assert.equal(exit.godkand, false);
+  assert.match(exit.fel.join('; '), /bakgrunden är inte grön: [78]\d(\.\d)? % av kantremsorna/);
+  // Ett omätbart klipp underkänns som mätfel.
+  await writeFile(join(dir, 'trasig_scen_enter_01.mp4'), 'inget klipp');
+  assert.equal((await kontrolleraScenklipp(ctx, join(dir, 'trasig_scen_enter_01.mp4'), ref)).matfel, true);
+  // I leveransen: ett underkänt till/från bord-klipp stoppar inte dealern (frivilligt), ett underkänt blockklipp gör det.
+  const k = { underkanda: ['scen/kalle_scen_exit_01.mp4', 'admin_export/klipp/kalle_pos5.mp4'], klipp: { 'scen/kalle_scen_exit_01.mp4': exit, 'admin_export/klipp/kalle_pos5.mp4': { fel: ['bakgrunden är inte grön: 55 %'] } } };
+  const delad = delaUnderkanda(k);
+  assert.deepEqual(delad.kontroll.underkanda, ['admin_export/klipp/kalle_pos5.mp4']);
+  assert.deepEqual(delad.kontroll.rader, ['pos5: bakgrunden är inte grön: 55 %']);
+  assert.deepEqual(delad.scen.map(r => r.rel), ['scen/kalle_scen_exit_01.mp4']);
+  assert.equal(delaUnderkanda({ underkanda: ['scen/kalle_scen_enter_01.mp4'], klipp: { 'scen/kalle_scen_enter_01.mp4': exit } }).kontroll.underkanda.length, 0);
 });

@@ -115,6 +115,25 @@ export function withDetailPlace(draft, kind, field, percent) {
 export const sceneChanged = (saved, draft) => !same(saved, draft);
 export const withScene = (project, lane) => ({ ...project, lanes: (project.lanes ?? []).map(row => row.id === lane.id ? lane : row) });
 
+/** Det scenens standard läses för: dealern och bordet scenen visar (inget bord: bankens eget standardbord). */
+export const sceneStandardQuery = lane => ({ dealerId: chosen(lane.layers.dealer) ?? '', tableId: chosen(lane.layers.table) ?? '' });
+
+/**
+ * Återställ alla scener till standarden: varje scen får bordsstandardens bord på sin uppmätta plats, som när bordet väljs på
+ * scenens sida (withTable). Ett bord utanför standarden byts mot standardbordet. standards: scenens id → standarden servern
+ * läste, eller null. Ger projektet att spara och namnen på scenerna som återställdes och som inte gick.
+ */
+export function withScenesReset(project, scenes, standards) {
+  let next = project;
+  const done = [], failed = [];
+  for (const { id, name } of scenes) {
+    const lane = (next.lanes ?? []).find(row => row.id === id), standard = standards[id];
+    const reset = lane && standard?.status === 'ready' ? withTable(next, lane, standard.tableId, standard) : null;
+    if (reset) { next = withScene(next, reset); done.push(name); } else failed.push(name);
+  }
+  return { project: next, done, failed };
+}
+
 /** Spelborden som visar scenen, med vägen till sitt bolag där de publiceras. */
 export function sceneTablesInUse(catalog, laneId) {
   const { rooms = [], operators = [] } = catalog?.administration ?? {};

@@ -1,12 +1,11 @@
 import { createLayerComposition } from '../../../packages/presentation/runtime/presentation-composition.mjs';
-import {mountBackgroundExperienceControls} from '../../../packages/presentation/runtime/background-experience-controls.mjs';
 import { combineAbortSignals, combineTimedAbortSignals } from './abort-signals.mjs';
 import { layoutGameOverlay, BLACKJACK_COMPACT_QUERY } from '../../../packages/presentation/runtime/game-overlay-layout.mjs';
 import { SEAT_BOXES, SEAT_HALF_PX, fallbackSeatLayout, rowMargin, seatSpotWidth } from './shared-room-layout.mjs';
 import { frozenFilmedProfile, frozenFilmedVariants } from './dealer-filmed-profiles.mjs';
 import { planFilmedTimeline, filmedStepPhase } from '../../../packages/presentation/runtime/filmed-deal-timeline.mjs';
 import { nativeRoomFilmedPlanning } from '../../../packages/presentation/contracts/native-room-filmed-planning.mjs';
-import { resolvePlayerSelection, applyTableColor } from '../../../packages/presentation/runtime/player-choices.mjs';
+import { resolvePlayerSelection, applyTableColor, appearanceOptions, mountAppearanceChoices, readChoices, sharedAppearanceStored, writeChoices } from '../../../packages/presentation/runtime/player-choices.mjs';
 import { createSharedRoomReactionPlayer } from './shared-room-chat-reaction.mjs';
 import { createSceneTransitionDirector } from './shared-room-scene-transitions.mjs';
 
@@ -62,6 +61,8 @@ export const sharedIdlePhase = snapshot => snapshot?.phase === 'round' && ['deci
 const SOUND_KEY = 'scoutgaming.shared-room.sound';
 function readSound(window) { try { return window?.sessionStorage?.getItem(SOUND_KEY) === 'on'; } catch { return false; } }
 function writeSound(window, on) { try { window?.sessionStorage?.setItem(SOUND_KEY, on ? 'on' : 'off'); } catch { /* The choice holds for this mount. */ } }
+// The player's Utseende (background and table) is kept per company in this browser, like the solo table's choices.
+function appearanceStorage(window) { try { return window?.localStorage ?? null; } catch { return null; } }
 const readyOf = snapshot => snapshot.players?.some(p => p.id === snapshot.me.id && p.ready) === true;
 // Both kinds are valid answers, but only moving-speech-stream plays here: its path takes assertCurrent, so a mute,
 // a disconnect or a newer answer stops it mid-line. generated-speech-stream plays its own unmuted <video> without that
@@ -359,7 +360,7 @@ export async function mountSharedRoomPresentation({ document, window, selection,
   const host=document.getElementById('scene');
   const dealer=selection.registeredDealers?.find(row=>row.id===selection.dealer);
   if(!host||!dealer||selection.localDealer!==dealer.id||!/^[a-z0-9_-]{1,128}$/.test(selection.roomId??''))throw new Error('shared_room_presentation_binding_missing');
-  let filmedProfile=null;
+  let filmedProfile=null,appearance={background:null,table:null};
   signal?.throwIfAborted();
   const [{PerformancePlayer},{createLocalPresentation},{createLocalCardOverlay}]=await loadAdapters();
   signal?.throwIfAborted();
@@ -426,9 +427,11 @@ export async function mountSharedRoomPresentation({ document, window, selection,
     filmedProfile=frozenFilmedProfile(dealer.id,{filmedMaterial:media.filmedMaterial,filmedProfile:media.filmedProfile});
     cards=createLocalCardOverlay(host,{dealerLabel:dealer.label,filmedProfile,onProp:(rect,plane,time)=>composition?.setPropCard?.(rect,plane,time),
       filmedVariants:frozenFilmedVariants(dealer.id,{filmedMaterial:media.filmedMaterial})});
-    // Apply only this server binding's N2 values. Shared tables never read a
-    // personal dealer/colour override or query-string choice here.
-    const chosen=resolvePlayerSelection({choices:selection.choices,branding:selection.branding,currentDealer:dealer.id,composition:selection.composition});
+    // Apply only this server binding's N2 values. Shared tables never read a personal dealer/colour override or
+    // query-string choice here; the player's own background and table (Utseende) are the one personal choice.
+    const chosen=resolvePlayerSelection({choices:selection.choices,branding:selection.branding,currentDealer:dealer.id,composition:selection.composition,
+      stored:sharedAppearanceStored(readChoices(appearanceStorage(window),selection.operator))});
+    appearance={background:chosen.applyBackground?chosen.backgroundValue:null,table:chosen.tableValue??null};
     if(chosen.applyBackground)composition?.setBackground(chosen.backgroundValue);
     if(chosen.tableValue)composition?.setTable(chosen.tableValue);
     restoreColor=roomColor(document,chosen.tableColor);
@@ -482,9 +485,16 @@ export async function mountSharedRoomPresentation({ document, window, selection,
   const unGeometry=composition?.onGeometryChange(layout);
   const resize=()=>layout();window.addEventListener('resize',resize);sound?.addEventListener('click',onSound);paintSound();
   composition?.setBackgroundAudioMuted?.(muted);
-  const clearBackgroundControls=mountBackgroundExperienceControls(document,selection.composition?.backgroundExperience,{
-    onEffects:enabled=>composition?.setBackgroundExperienceEnabled?.(enabled),
-    onAudio:enabled=>{if(enabled&&muted)onSound();composition?.setBackgroundAudioEnabled?.(enabled);}});
+  // Utseende: the player's own background and table among the published ones, kept per company in this browser
+  // (player-choices.mjs), and the background's effects and sound.
+  const remember=patch=>{const storage=appearanceStorage(window);if(!storage)return;
+    writeChoices(storage,selection.operator,{...readChoices(storage,selection.operator),...patch});};
+  const clearBackgroundControls=composition?mountAppearanceChoices(document,{options:appearanceOptions(selection.composition),...appearance,
+    experience:selection.composition?.backgroundExperience??null,
+    onBackground:id=>{composition.setBackground(id);remember({background:id});},
+    onTable:id=>{composition.setTable(id);remember({tableAsset:id});},
+    onEffects:enabled=>composition.setBackgroundExperienceEnabled?.(enabled),
+    onAudio:enabled=>{if(enabled&&muted)onSound();composition.setBackgroundAudioEnabled?.(enabled);}}):()=>{};
   const visibility=()=>composition?.setBackgroundVisible?.(!document.hidden);
   document.addEventListener?.('visibilitychange',visibility);visibility();
   let closed=false;
