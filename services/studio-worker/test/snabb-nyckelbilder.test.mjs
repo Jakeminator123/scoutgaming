@@ -5,12 +5,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FPS, NYCKELBILD_PAR, blockNyckelbilder, nyckelbildText, nyckelbilder, posgranser } from '../pipelines/snabblage/lib/nyckelbilder.mjs';
-import { nyckelbildRutor, omgorKallaRutor } from '../../../packages/studio-registry/server/snabb-omgor.mjs';
+import { SNABB_BLOCKBANKER, kallaForNyckelbild, nyckelbildRutor, omgorKallaRutor, omgorKostnad } from '../../../packages/studio-registry/server/snabb-omgor.mjs';
 import { PLAN_ASTRID2, PLAN_PAOW } from './fixtures/filmbank-planer.mjs';
 
 const block = (plan, namn) => plan.blocks.find(b => b.block === namn);
@@ -105,6 +105,7 @@ from dealer_factory.bank import BankInfo
 from dealer_factory.pipeline import DealerJob
 from dealer_factory.media import probe
 d = Path(sys.argv[2])
+svar = Path(sys.argv[3]) if len(sys.argv) > 3 else None
 bank = BankInfo(root=d, plan=json.loads((d / "plan.json").read_text()), pose_frame=d / "x.png", manifest=None)
 job = DealerJob(bank, d / "out", dealer_name="prov", logger=lambda m: None)
 job.use_keyframe_plan(d / "nyckelbilder.json")
@@ -115,13 +116,14 @@ class Fake:
     def wait_for_task(self, *a, **k): return {"output": ["x"]}
     def cost_credits(self, done): return 112
     def output_url(self, done): return "x"
-    def download(self, url, dst): shutil.copyfile(d / "out" / "prov" / "generated" / "blocks" / "_kalla" / "block_02-forlangd.mp4", dst)
+    def download(self, url, dst): shutil.copyfile(svar or d / "out" / "prov" / "generated" / "blocks" / "_kalla" / "block_02-forlangd.mp4", dst)
 job._client = Fake()
 job._run_block("block_02", "runway://dealer_keyframe.png", "abc", 7, {"VILA": "runway://dealer_keyframe.png"})
 st = job.state["blocks"]["block_02"]
-print(json.dumps({"sent": sent, "padFrames": st.get("padFrames"), "keyframes": st.get("keyframes"), "frames": probe(job.block_file("block_02")).frames}))
+print(json.dumps({"sent": sent, "padFrames": st.get("padFrames"), "keyframes": st.get("keyframes"), "frames": probe(job.block_file("block_02")).frames, "framesOk": (st.get("qa") or {}).get("framesOk")}))
 `;
-  const r = spawnSync('python', ['-c', script, df, dir], { encoding: 'utf8', env: { ...process.env, PYTHONIOENCODING: 'utf-8' } });
+  // Ingen __pycache__ i dealer_factory: image.test.mjs prövar parallellt att avbilden bara kopierar källfiler.
+  const r = spawnSync('python', ['-c', script, df, dir], { encoding: 'utf8', env: { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONDONTWRITEBYTECODE: '1' } });
   assert.equal(r.status, 0, r.stderr);
   const out = JSON.parse(r.stdout.trim().split('\n').at(-1));
   // Källan förlängd 87 → 96 rutor (4 s) och uppladdad så; nyckelbilderna VILA 0, 3,3333 och 3,5833 s.
@@ -129,5 +131,39 @@ print(json.dumps({"sent": sent, "padFrames": st.get("padFrames"), "keyframes": s
   assert.deepEqual(out.sent.keyframes, [{ uri: 'runway://dealer_keyframe.png', seconds: 0 }, { uri: 'runway://dealer_keyframe.png', seconds: 3.3333 }, { uri: 'runway://dealer_keyframe.png', seconds: 3.5833 }]);
   assert.deepEqual([out.padFrames, out.keyframes.map(k => k.seconds)], [9, [0, 3.3333, 3.5833]]);
   // Svaret (96 rutor) skärs tillbaka till blockets 87, så att QA och split gäller blocket.
-  assert.equal(out.frames, 87);
+  assert.deepEqual([out.frames, out.framesOk], [87, true]);
+  // Ett betalt svar med färre rutor än källan (80): inget kast, inget skuret, och QA säger framesOk false (granskningen #1172).
+  const dir2 = await mkdtemp(join(tmpdir(), 'df-nyckelbilder-kort-'));
+  for (const fil of ['block_02.mp4', 'plan.json', 'nyckelbilder.json']) await writeFile(join(dir2, fil), await readFile(join(dir, fil)));
+  assert.equal(lavfi(join(dir2, 'kort-svar.mp4'), 80), 0);
+  const r2 = spawnSync('python', ['-c', script, df, dir2, join(dir2, 'kort-svar.mp4')], { encoding: 'utf8', env: { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONDONTWRITEBYTECODE: '1' } });
+  assert.equal(r2.status, 0, r2.stderr);
+  const out2 = JSON.parse(r2.stdout.trim().split('\n').at(-1));
+  assert.deepEqual([out2.frames, out2.framesOk], [80, false]);
+});
+
+// Granskningen av #1172: startbilden vid 0 s också utan en posgräns där, och sidans pris = workerns verkliga källa för
+// varje klipp och block i båda bankerna (regeln om hela sekunder finns bara i snabb-omgor.mjs kallaForNyckelbild).
+test('the start image is always sent at 0 s, and the page price is the worker\'s real source for every clip and block in both banks', () => {
+  // Ett block vars första gräns ligger efter ruta 0: referensbilden vid 0 s ändå (VILA), med egen bild.
+  const sen = { block: 'block_x', frames: 60, segments: [{ name: 'a', startFrame: 10, endFrameExclusive: 50, poses: 'VILA→VILA' }] };
+  assert.deepEqual(nyckelbilder({ block: sen, bilder: { VILA: 'v' }, startBild: 'k' }).keyframes[0], { ruta: 0, pose: 'VILA', bild: 'k', roll: 'start', egen: true, sekunder: 0 });
+  assert.equal(nyckelbilder({ block: sen, bilder: { VILA: 'v' } }).keyframes[0].ruta, 0, 'utan egen bild: den första gränsens pose');
+  // Regeln: en nyckelbild i ruta 50 ryms inte i 51 rutor (2 s) → 72; i ruta 48 ryms den i 49.
+  assert.deepEqual([kallaForNyckelbild(50, 51), kallaForNyckelbild(48, 49), kallaForNyckelbild(183, 184)], [72, 49, 192]);
+  const aleph2 = rutor => Math.ceil(rutor / 24 * 28);
+  for (const [filmbank, plan] of [['paow', PLAN_PAOW], ['astrid2', PLAN_ASTRID2]]) {
+    for (const b of plan.blocks) {
+      // Hela blocket: i steget dealer (bara VILA-bild) och i omgörningen (VILA och REDO, referensbilden vid 0 s).
+      const sida = SNABB_BLOCKBANKER[filmbank].find(row => row.block === b.block).ovre;
+      for (const bilder of [{ VILA: 'v' }, { VILA: 'v', REDO: 'r' }]) assert.equal(aleph2(nyckelbilder({ block: b, bilder, startBild: 'k' }).kallaRutor), sida, `${filmbank} ${b.block}`);
+      // Varje klipp som omgörningen tar: källan som workern skär (minst 49 rutor, förlängd för nyckelbilderna).
+      for (const seg of b.segments.filter(s => s.write !== false && /^(pos|hole|flip|vila_till|redo_till)/.test(s.name))) {
+        const rutor = seg.endFrameExclusive - seg.startFrame, start = String(seg.poses).toUpperCase().match(/VILA|REDO/)[0];
+        const nb = nyckelbilder({ block: b, fran: seg.startFrame, till: seg.endFrameExclusive - 1, kallaRutor: Math.max(rutor, 49), bilder: { VILA: 'v', REDO: 'r' }, start });
+        assert.equal(omgorKostnad([seg.name], { filmbank }).hogst, aleph2(nb.kallaRutor), `${filmbank} ${seg.name}`);
+        assert.equal(omgorKallaRutor(rutor), nb.kallaRutor, `${filmbank} ${seg.name}`);
+      }
+    }
+  }
 });

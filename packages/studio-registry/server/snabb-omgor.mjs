@@ -36,7 +36,15 @@ const ALEPH2_MIN_RUTOR = 49;
  * klippets sista ruta får en nyckelbild, och Runway tar en nyckelbild bara inom källans längd i hela sekunder nedåt, så
  * källan förlängs till nästa hela sekund (Empas nyckelbildsprov 2026-11-07). aleph2 debiteras per sekund källa.
  */
-export const nyckelbildRutor = rutor => Math.max(rutor, Math.ceil((rutor - 1) / 24) * 24);
+export const nyckelbildRutor = rutor => kallaForNyckelbild(rutor - 1, rutor);
+/**
+ * Runways regel för nyckelbilderna, den enda implementationen (workerns nyckelbilder.mjs förlänger källan med den): en
+ * nyckelbild i ruta `sista` ryms bara inom källans längd i hela sekunder nedåt, så källan på `kallaRutor` rutor blir
+ * nästa hela sekund när den inte gör det. Svarar källans rutor efter förlängningen.
+ */
+export function kallaForNyckelbild(sista, kallaRutor, fps = 24) {
+  return sista / fps > Math.floor(kallaRutor / fps) ? Math.ceil(sista / fps) * fps : kallaRutor;
+}
 /** Ett blockklipps källa i omgörningen: minst 49 rutor (Runways minsta aleph2-källa) och förlängd för nyckelbilderna. */
 export const omgorKallaRutor = rutor => (rutor < ALEPH2_MIN_RUTOR ? ALEPH2_MIN_RUTOR : nyckelbildRutor(rutor));
 /** aleph2 för ett block eller en källa på `rutor` rutor (28 credits/s, övre uppåt, förväntat hela sekunder nedåt). */

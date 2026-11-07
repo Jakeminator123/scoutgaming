@@ -193,9 +193,11 @@ test('a whole block (block:block_03) is planned as Dealer Factory makes it, with
   assert.match(request.text, /nyckelbilder VILA 0 s, REDO 0,875 s, REDO 1,6667 s, REDO 2,4583 s \(källan förlängd 2 rutor till hela sekunder\)/);
   // Dealer Factorys prompt ordagrant (pipeline.py VIDEO_PROMPT_TEMPLATE, som de omgjorda klippen).
   assert.match(request.body.promptText, /^Replace only the dealer with the exact fictional dealer shown in the keyframe image/);
-  // Blockets pris med källan förlängd till hela sekunder (PAOW block_03 184 rutor → 192 = 8 s).
-  assert.deepEqual(request.credits, { ovre: 224, forvantat: 224 });
-  assert.deepEqual(status.kostnad.map(r => [r.klipp, r.modell, r.ovre, r.forvantat]), [['block:block_03', 'aleph2', 224, 224]]);
+  // Priset är källan som skickas (granskningen av #1172): här provbankens 70 rutor förlängda till 72 = 3 s. Utan känd
+  // källa gäller bankens tabell (PAOW block_03 184 rutor → 192 = 8 s), som är samma tal för de riktiga bankerna.
+  assert.deepEqual(request.credits, { ovre: 84, forvantat: 84 });
+  assert.deepEqual(status.kostnad.map(r => [r.klipp, r.modell, r.ovre, r.forvantat]), [['block:block_03', 'aleph2', 84, 84]]);
+  assert.deepEqual(dealer.omgorKostnad({ klipp: ['block:block_03'], kandidater: 2 }).map(r => [r.ovre, r.forvantat]), [[224, 224]]);
   assert.deepEqual(dealer.omgorKostnad({ klipp: ['block:block_01', 'block:block_05'], kandidater: 2 }).map(r => [r.klipp, r.ovre, r.forvantat]), [['block:block_01', 280, 280], ['block:block_05', 196, 196]]);
   // Ett nytt seed för varje omgörning; jobbet hör till omgörningen (prövas innan den lämnas, och för om den är klar).
   assert.equal(dealer.blockSeed(2), 7002);
@@ -383,4 +385,24 @@ test('the silent gesture is redone with omgor as one wan3 candidate from VILA to
   assert.deepEqual(dealer._intern.omgorJobb('omgor1', ['gest', 'pos5'], ['a', 'b'], ['a']), ['omgor1-pos5', 'omgor1-gest']);
   assert.ok(dealer.OMGOR_KLIPP.test('gest'));
   assert.equal(dealer.OMGOR_KLIPP.test('beteende:gest'), false);
+});
+
+// Granskningen av #1172: gesten och vilovarianterna görs ur VILA med wan3 och behöver ingen filmbank, och ett helt block för
+// en dealer utan REDO-bild får inga REDO-nyckelbilder (ett jobb med en saknad referens stod annars i väntar-på-indata).
+test('a gesture redo needs no film bank, and a whole block without a REDO image gets no REDO keyframes', { skip }, async () => {
+  const t = await dealerOchBank();
+  await writeFile(join(t.roots.bank, 'plan.json'), JSON.stringify({ ...PLAN, bankId: 'en-annan-bank' }));
+  assert.equal((await dealer.omgor(t.ctx(['gest']), { plan: t.plan })).status, 'planerad');
+  await assert.rejects(dealer.omgor(t.ctx(['pos5']), { plan: t.plan }), /filmbank/);
+  const u = await dealerOchBank();
+  await mkdir(join(u.roots.dealerFactory, 'dealer_outputs', namn, 'generated'), { recursive: true });
+  await writeFile(join(u.roots.dealerFactory, 'dealer_outputs', namn, 'generated', 'dealer_keyframe.png'), await readFile(join(u.dealer, 'generated', 'pose', `${namn}_vila.png`)));
+  await rm(join(u.dealer, 'generated', 'pose', `${namn}_redo.png`));
+  assert.equal((await dealer.omgor(u.ctx(['block:block_03']), { plan: u.plan })).status, 'planerad');
+  const request = JSON.parse(await readFile(join(u.jobb('omgor1-block_03'), 'request.json'), 'utf8'));
+  assert.deepEqual(request.body.keyframes.map(k => [k.uri.$ref, k.seconds]), [['keyframe', 0]]);
+  assert.deepEqual(request.pendingRefs, []);
+  assert.equal(JSON.parse(await readFile(join(u.jobb('omgor1-block_03'), 'status.json'), 'utf8')).status, 'planned');
+  // Utan förlängning (sista nyckelbilden i ruta 0): blocket ur banken som det är, och priset för dess 70 rutor.
+  assert.equal(request.refs.video.file, 'block_03.mp4');
 });

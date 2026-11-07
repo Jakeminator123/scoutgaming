@@ -389,7 +389,7 @@ export async function dealer(ctx, { plan }) {
     await writeJson(nbFil, nbPlan);
     for (const b of kvar.filter(x => !blocks[x.block]?.taskId)) {
       const nb = nbPlan.block[b.block];
-      await ctx.journal.plan({ steg: 'dealer', jobb: `dealer-${b.block}`, modell: 'aleph2', endpoint: '/v1/video_to_video (Dealer Factory)', planerat: b.ovre, forvantat: b.forvantat,
+      await ctx.journal.plan({ steg: 'dealer', jobb: `dealer-${b.block}`, modell: 'aleph2', endpoint: '/v1/video_to_video (Dealer Factory)', ...(nb ? { planerat: aleph2(nb.kallaRutor / 24).ovre, forvantat: aleph2(nb.kallaRutor / 24).forvantat } : { planerat: b.ovre, forvantat: b.forvantat }),
         text: `cli.py generate --keyframes${nb ? `; nyckelbilder ${nyckelbildText(nb)}` : ''}` });
     }
     await sub(ctx, { block: { status: 'sending', utanTask, nyckelbilder: nbPlan, at: new Date().toISOString() } });
@@ -491,7 +491,7 @@ export async function dealer(ctx, { plan }) {
   const typer = [...ind.beteenden, ...(ind.gest ? ['gest'] : [])];
   for (const typ of typer) for (const c of bokst) {
     // Ett jobb som redan skickats behåller sin payload (en ändrad prompt, som gestens 2026-11-07, gäller nya jobb).
-    if (!['saknas', 'planned', 'väntar-på-indata', 'rejected'].includes((await jobbStatus(ctx, `dealer-${typ}-${c}`)).status)) continue;
+    if (!PLANERBAR.has((await jobbStatus(ctx, `dealer-${typ}-${c}`)).status)) continue;
     await planeraJobb(ctx, { id: `dealer-${typ}-${c}`, steg: 'dealer', endpoint: '/v1/image_to_video', model: 'wan3', credits: { ovre: 100, forvantat: 100 }, text: `${typ} kandidat ${c}`,
       refs: { vila }, body: { model: 'wan3', promptText: BETEENDE[typ].prompt, ratio: 'auto_1080p', duration: 5, audio: false, promptImage: [{ uri: { $ref: 'vila' }, position: 'first' }, { uri: { $ref: 'vila' }, position: 'last' }] } });
   }
@@ -884,15 +884,15 @@ export function omgorKalla(block, seg) {
 }
 /**
  * Vad en omgörning kostar enligt prislistan: grundloopen k wan3-kandidater, ett blockklipp ett aleph2-jobb på källan som
- * skickas (minst 2 s), ett helt block blockets pris i kedjans filmbank (kostnad.mjs FILMBANKER, det steget dealer räknar
- * med; utan block PAOW:s).
+ * skickas (minst 2 s), ett helt block aleph2 på källan som skickas när den är känd (`rutor`), annars blockets pris i kedjans
+ * filmbank (kostnad.mjs FILMBANKER, det steget dealer räknar med; utan block PAOW:s).
  */
 export function omgorKostnad({ klipp, kandidater, rutor = {}, block: tabell = FILMBANKER.paow.block }) {
   const block = k => tabell.find(b => b.block === omgorBlock(k));
   return klipp.map(k => (k === 'grundloop' ? { klipp: k, modell: 'wan3', ovre: kandidater * wan3(5).ovre, forvantat: kandidater * wan3(5).forvantat }
     : k === 'tillbord' ? { klipp: k, modell: 'wan3', ovre: 2 * OMGOR_TILLBORD_KANDIDATER * wan3(5).ovre, forvantat: 2 * OMGOR_TILLBORD_KANDIDATER * wan3(5).forvantat }
       : omgorBeteende(k) || k === 'gest' ? { klipp: k, modell: 'wan3', ovre: wan3(5).ovre, forvantat: wan3(5).forvantat }
-        : omgorBlock(k) ? { klipp: k, modell: 'aleph2', ovre: block(k).ovre, forvantat: block(k).forvantat }
+        : omgorBlock(k) ? { klipp: k, modell: 'aleph2', ...(rutor[k] ? aleph2(rutor[k] / 24) : { ovre: block(k).ovre, forvantat: block(k).forvantat }) }
           : { klipp: k, modell: 'aleph2', ...aleph2(Math.max(rutor[k] ?? 39, ALEPH2_MIN_RUTOR) / 24) }));
 }
 const AVSLUTAD = j => ['done', 'failed', 'cancelled'].includes(j.status) || (j.status === 'rejected' && (j.avvisningar ?? 0) >= 2);
@@ -1103,7 +1103,7 @@ export async function omgor(ctx, { plan }) {
   const vila = join(L.dealer, 'generated', 'pose', `${n}_vila.png`), redo = join(L.dealer, 'generated', 'pose', `${n}_redo.png`);
   need(existsSync(vila) && existsSync(join(L.dealer, 'admin_export', 'filmed_profile.json')), `omgor: dealern ${n} finns inte färdig i tillståndet (steget dealer först)`);
   // Blockklippen skärs ur bankens block: banken måste vara kedjans (vila, gester och till/från bord görs ur VILA).
-  if (klippLista.some(k => k !== 'grundloop' && k !== 'tillbord' && !omgorBeteende(k))) await kedjansFilmbank(ctx, F, ind);
+  if (klippLista.some(k => blockklipp(k) || omgorBlock(k))) await kedjansFilmbank(ctx, F, ind);
   const bokst = Array.from({ length: ind.kandidater.beteende }, (_, i) => String.fromCharCode(97 + i));
   const tbBokst = Array.from({ length: OMGOR_TILLBORD_KANDIDATER }, (_, i) => String.fromCharCode(97 + i));
   let st = await subState(ctx);
@@ -1171,7 +1171,9 @@ export async function omgor(ctx, { plan }) {
     need(existsSync(kalla), `omgor: filmbankens ${namnB} saknas (${kalla}); inget planerat`);
     // Nyckelbilderna i par som i steget dealer: referensbilden vid 0 s, dealerns VILA och REDO vid blockets posgränser.
     // Ryms inte den sista inom blockets hela sekunder skickas blocket förlängt med sin sista ruta (svaret skärs tillbaka).
-    const nb = nyckelbilder({ block, bilder: { VILA: vila, REDO: redo }, startBild: keyframe });
+    // En dealer utan REDO-bild (fabriken tar den ur block_01 och kan sakna den) får inga REDO-nyckelbilder: ett jobb med en
+    // saknad referens skulle stå i väntar-på-indata för alltid.
+    const nb = nyckelbilder({ block, bilder: { VILA: vila, ...(existsSync(redo) ? { REDO: redo } : {}) }, startBild: keyframe });
     let skickad = kalla;
     if (nb.padRutor > 0) {
       skickad = join(await ensureDir(L.dealerSteg), `${pfx}-${namnB}-kalla.mp4`);
@@ -1183,7 +1185,7 @@ export async function omgor(ctx, { plan }) {
     if (omgorBlock(k)) {
       const s = blockSpec[k];
       if (!PLANERBAR.has((await jobbStatus(ctx, `${pfx}-${s.block}`)).status)) continue;
-      await planeraJobb(ctx, { id: `${pfx}-${s.block}`, steg: 'dealer', endpoint: '/v1/video_to_video', model: 'aleph2', credits: { ovre: s.pris.ovre, forvantat: s.pris.forvantat },
+      await planeraJobb(ctx, { id: `${pfx}-${s.block}`, steg: 'dealer', endpoint: '/v1/video_to_video', model: 'aleph2', credits: aleph2(s.nb.kallaRutor / 24),
         text: `omgörning ${korning.nr}: hela ${s.block} (${s.segment.join(', ')}) som Dealer Factory, seed ${s.seed}; nyckelbilder ${nyckelbildText(s.nb)}`,
         refs: { video: s.skickad, ...nyckelbildRefs(s.nb) }, body: { model: 'aleph2', videoUri: { $ref: 'video' }, promptText: KLIPP_PROMPT, keyframes: nyckelbildBody(s.nb), outputFormat: 'mp4', seed: s.seed } });
       continue;
@@ -1204,7 +1206,9 @@ export async function omgor(ctx, { plan }) {
     await planeraJobb(ctx, { id: `${pfx}-${k}`, steg: 'dealer', endpoint: '/v1/video_to_video', model: 'aleph2', credits: aleph2(s.kallaRutor / 24), text,
       refs: { video: s.kalla, ...nyckelbildRefs(s.nb) }, body: { model: 'aleph2', videoUri: { $ref: 'video' }, promptText: KLIPP_PROMPT, keyframes: nyckelbildBody(s.nb), outputFormat: 'mp4', seed: 4242 } });
   }
-  const kostnad = omgorKostnad({ klipp: klippLista, kandidater: bokst.length, block: FB.block, rutor: Object.fromEntries(Object.entries(spec).map(([k, s]) => [k, s.kallaRutor])) });
+  // Priset på källan som verkligen skickas (klipp och hela block); bankens tabell är samma tal för de riktiga bankerna (prov).
+  const kostnad = omgorKostnad({ klipp: klippLista, kandidater: bokst.length, block: FB.block,
+    rutor: Object.fromEntries([...Object.entries(spec), ...Object.entries(blockSpec).map(([k, s]) => [k, s.nb])].map(([k, s]) => [k, s.kallaRutor])) });
   if (ny && ctx.send) await sub(ctx, { omgor: { ...((await subState(ctx)).omgor ?? {}), pagaende: korning } });
   if (!ctx.send) { ctx.log(`omgor ${korning.nr}: ${klippLista.join(', ')} planerade (inget skickat), högst ${kostnad.reduce((a, r) => a + r.ovre, 0)} credits. Kör med send.`); return setStep(ctx, 'omgor', { status: 'planerad', nr: korning.nr, klipp: klippLista, kostnad }); }
 

@@ -21,7 +21,7 @@ from typing import Any, Callable
 from . import __version__
 from .bank import BankInfo
 from .config import FINAL_ASSET_ORDER, IMAGE_CREDITS_ESTIMATE, MAX_PARALLEL_BLOCKS, OPTIONAL_ASSET_ORDER, POLL_SECONDS, VIDEO_CREDITS_PER_SECOND
-from .media import contact_sheet, cut_frames, extract_frame, pad_frames, probe, resize_image, run_ffmpeg
+from .media import contact_sheet, cut_frames, extract_frame, pad_frames, probe, resize_image, run_ffmpeg, trim_frames
 from .profile import build_filmed_profile, build_measurement
 from .runway_dev import RunwayDevClient, RunwayError, TERMINAL_FAIL, TERMINAL_OK
 from .utils import ensure_dir, load_json, sanitize_name, save_json, sha256_file
@@ -413,11 +413,17 @@ class DealerJob:
                 self._set(st, status="SUCCEEDED", credits=self.client.cost_credits(done))
                 self.client.download(self.client.output_url(done), self.block_file(block))
                 # En förlängd källa ger ett längre svar: tillbaka till källans rutor, så att QA och split gäller blocket.
+                # Svaret är betalt: skärs aldrig så att det kastar. Har det färre rutor än källan lämnas det som det är och
+                # QA (framesOk false) säger det; annars stream-copy av de första rutorna (ingen andra kodning), och bara när
+                # den inte ger exakt rätt rutantal en omkodning.
                 if int(st.get("padFrames") or 0) > 0:
-                    rutor = probe(src).frames
-                    kort = self.blocks_dir / "_kalla" / f"{block}-svar-kort.mp4"
-                    cut_frames(self.block_file(block), kort, self.bank.fps, 0, rutor)
-                    shutil.move(str(kort), str(self.block_file(block)))
+                    rutor, svar = probe(src).frames, probe(self.block_file(block)).frames
+                    if svar > rutor:
+                        kort = self.blocks_dir / "_kalla" / f"{block}-svar-kort.mp4"
+                        trim_frames(self.block_file(block), kort, self.bank.fps, rutor)
+                        shutil.move(str(kort), str(self.block_file(block)))
+                    elif svar < rutor:
+                        self.log(f"{block}: svaret har {svar} rutor, källan {rutor}; inte skuret (QA visar det)")
                 self._set(st, file=str(self.block_file(block)), downloadedAt=_now())
                 self.log(f"{block}: nedladdat ({st['credits']} krediter)")
         except RunwayError as exc:

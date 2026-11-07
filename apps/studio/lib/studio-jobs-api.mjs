@@ -150,12 +150,15 @@ export function createStudioJobsApi({ authorize, config, repository, store, blob
 
 /** Bordsstandarden för en filmbank, levande ur Admins bordsmanifest (samma läsning som Dealer Studio): skapas vid första anropet. */
 function standardPlacementOf(runtime) {
+  // Promisen sparas (inte tjänsten): två samtidiga första anrop delar samma tjänst. Ett misslyckat bygge görs om nästa gång.
   let forge = null;
   return async bank => {
-    forge ??= (await import('./dealers/dealer-forge-service.mjs')).createDealerForgeService({ repository: runtime.repository,
+    forge ??= import('./dealers/dealer-forge-service.mjs').then(module => module.createDealerForgeService({ repository: runtime.repository,
       scope: validateStudioScope(runtime.config?.scope), env: process.env, mutationTransaction: runtime.mutationTransaction,
-      gamePolicy: runtime.gamePolicy, videoRegistry: runtime.videoRegistry, validateProjectBindings: runtime.validateProjectBindings });
-    return forge.studio.bankTableStandard(bank);
+      gamePolicy: runtime.gamePolicy, videoRegistry: runtime.videoRegistry, validateProjectBindings: runtime.validateProjectBindings }));
+    let service;
+    try { service = await forge; } catch (error) { forge = null; throw error; }
+    return service.studio.bankTableStandard(bank);
   };
 }
 

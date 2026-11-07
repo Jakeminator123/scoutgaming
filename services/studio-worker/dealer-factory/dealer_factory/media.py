@@ -93,6 +93,17 @@ def pad_frames(src: str | Path, dst: str | Path, fps: int, extra: int) -> VideoI
     return info
 
 
+def trim_frames(src: str | Path, dst: str | Path, fps: int, frames: int) -> VideoInfo:
+    """De första `frames` rutorna: stream-copy (ingen ny kodning); ger det inte exakt rätt rutantal (B-rutor i
+    avkodningsordning) kodas de om som cut_frames."""
+    dst = Path(dst)
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    r = _run(["-y", "-i", str(src), "-map", "0:v:0", "-frames:v", str(int(frames)), "-c", "copy", "-an", "-movflags", "+faststart", str(dst)])
+    if r.returncode == 0 and dst.exists() and probe(dst).frames == int(frames):
+        return probe(dst)
+    return cut_frames(src, dst, fps, 0, int(frames))
+
+
 def cut_frames(src: str | Path, dst: str | Path, fps: int, start_frame: int, end_frame_exclusive: int) -> VideoInfo:
     """Klipper ut [start_frame, end_frame_exclusive) ruteexakt genom omkodning
     (H.264, yuv420p, tyst, faststart). Verifierar ruteantalet efteråt."""

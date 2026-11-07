@@ -16,6 +16,8 @@
 // bankerna (mätt mot bankens VILA.png, IoU ≥ 0,95), så nyckelbilden före ligger upp till 4 rutor före källans egen VILA; i
 // provet låg den 4 rutor före och rörelsen trycktes ihop utan hopp (största bildskillnaden 4,5). REDO får bara gränsen
 // (handen vid skon är en rörelse som fortsätter, inte en vila att hålla); paret går att slå på per pose.
+import { kallaForNyckelbild } from '../../../../../packages/studio-registry/server/snabb-omgor.mjs';
+
 /** Rutor före gränsen för paret per pose (0 = bara gränsen). */
 export const NYCKELBILD_PAR = Object.freeze({ VILA: 6, REDO: 0 });
 /** Bankernas bildtakt. */
@@ -54,7 +56,9 @@ export function posgranser(block) {
  */
 export function nyckelbilder({ block, fran = 0, till = (block?.frames ?? 1) - 1, kallaRutor = till - fran + 1, bilder = {}, start = null, startBild = null, par = NYCKELBILD_PAR, fps = FPS, padda = true }) {
   const granser = posgranser(block).filter(g => g.ruta >= fran && g.ruta <= till).map(g => ({ ...g, ruta: g.ruta - fran }));
-  const startPose = start ?? granser.find(g => g.ruta === 0)?.pose ?? null;
+  // Startposen: den angivna, annars gränsen i ruta 0, annars (en egen startbild utan gräns där) VILA. Rutan 0 får alltid
+  // sin bild när en finns: den bär dealerns identitet i anropet.
+  const startPose = start ?? granser.find(g => g.ruta === 0)?.pose ?? (startBild ? 'VILA' : granser[0]?.pose ?? null);
   const ut = new Map();
   const lagg = (ruta, pose, roll, bild = bilder[pose], egen = false) => { if (bild && !ut.has(ruta)) ut.set(ruta, { ruta, pose, bild, roll, ...(egen ? { egen: true } : {}) }); };
   // Rutan 0: startposens bild, eller en egen (Dealer Factorys referensbild för ett helt block; egen: true).
@@ -71,7 +75,7 @@ export function nyckelbilder({ block, fran = 0, till = (block?.frames ?? 1) - 1,
   const sista = keyframes.length ? keyframes[keyframes.length - 1].ruta : 0;
   let padRutor = 0, utelamnade = [];
   if (sista / fps > Math.floor(kallaRutor / fps)) {
-    if (padda) padRutor = Math.ceil(sista / fps) * fps - kallaRutor;
+    if (padda) padRutor = kallaForNyckelbild(sista, kallaRutor, fps) - kallaRutor;
     else { utelamnade = keyframes.filter(k => k.ruta / fps > Math.floor(kallaRutor / fps)).map(k => k.ruta); keyframes = keyframes.filter(k => !utelamnade.includes(k.ruta)); }
   }
   return { keyframes: keyframes.map(k => ({ ...k, sekunder: Math.round(k.ruta / fps * 10000) / 10000 })), padRutor: Math.max(0, padRutor), kallaRutor: kallaRutor + Math.max(0, padRutor), utelamnade };

@@ -40,14 +40,13 @@ export function createDealerStudioService({repository,profileOf,saveProfile,proj
     return preview?adminMediaPreview(read,request,record):adminMediaResponse(read,request,record);
   };
   /** The table manifests of every dealer's Forge materials and versions (at most MAX_MANIFEST_DEALERS dealers, in project order). */
+  // Profilerna läses parallellt, åtta åt gången (en läsning per dealer, inte 64 i följd); ordningen är projektets. Ingen
+  // cache: en dealers profil kan ändras utan att projektets revision gör det.
   async function tableManifests(value) {
-    const manifests=[];
-    for(const row of (value.dealers??[]).slice(0,MAX_MANIFEST_DEALERS)){
-      const {profile}=await profileOf(row.id);
-      manifests.push(...(profile.studioMaterials??[]).filter(item=>item.role==='table'&&item.manifest).map(item=>item.manifest),
-        ...(profile.studioVersions??[]).map(version=>version.manifests?.table).filter(Boolean));
-    }
-    return manifests;
+    const rows=(value.dealers??[]).slice(0,MAX_MANIFEST_DEALERS),profiles=[];
+    for(let i=0;i<rows.length;i+=8)profiles.push(...await Promise.all(rows.slice(i,i+8).map(row=>profileOf(row.id))));
+    return profiles.flatMap(({profile})=>[...(profile.studioMaterials??[]).filter(item=>item.role==='table'&&item.manifest).map(item=>item.manifest),
+      ...(profile.studioVersions??[]).map(version=>version.manifests?.table).filter(Boolean)]);
   }
   const materials=({saved,current})=>[...(saved.value.layerAssets??[]).filter(row=>['background','table'].includes(row.role)),...(current.profile.studioMaterials??[])];
   async function sourceMedia(dealerId,id) {
