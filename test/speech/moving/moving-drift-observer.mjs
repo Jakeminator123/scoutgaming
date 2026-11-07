@@ -10,12 +10,34 @@ const stamp=100000;
 const profile={id:'base',endpointId:'endpointfixture',releaseDigest:'d'.repeat(64),bankHash:'e'.repeat(64)};
 const rejects=error=>error.code==='drift_observation_unverified';
 function fixture({warm=false}={}) {
-  const proof=movingCapacityFixture({warm,now:stamp}),calls=[];
-  const provider={async release(){calls.push('release');return structuredClone(proof.release);},
+  const proof=movingCapacityFixture({warm,now:stamp}),calls=[],reads=[],fresh={release:null};
+  // The provider's answer under test, with the requested maxAgeMs recorded. A
+  // fresh read (maxAgeMs 0) returns `fresh.release` when a case sets one, else
+  // the same answer (a provider whose fresh read still contradicts).
+  const provider={async release({maxAgeMs}={}){calls.push('release');reads.push(maxAgeMs);
+      return structuredClone(maxAgeMs===0&&fresh.release?fresh.release:proof.release);},
     async workerState(){calls.push('health');return summarizeMovingWorkerHealth(structuredClone(proof.health));}};
   const observer=createMovingDriftObserver({profile,provider,now:()=>stamp});
-  return {proof,calls,provider,observer};
+  return {proof,calls,reads,fresh,provider,observer};
 }
+
+test('one observation reads one receipt and one health answer; its own receipt is never re-read',async()=>{
+  const ok=fixture({warm:true});await ok.observer.observe();
+  assert.deepEqual(ok.calls.sort(),['health','release']);assert.deepEqual(ok.reads,[5000]);
+  // A contradiction against a receipt read by this observation fails after that single read.
+  const contradicted=fixture({warm:true});contradicted.proof.health.workers.running=0;contradicted.proof.health.jobs.inProgress=1;
+  await assert.rejects(contradicted.observer.observe(),rejects);assert.deepEqual(contradicted.reads,[5000]);
+  // An older shared receipt is read anew once, fresh (maxAgeMs 0), and then fails the same way.
+  const shared=fixture({warm:true});shared.proof.release.observedAtMs=stamp-3000;shared.proof.release.templateCorroboration.observedAtMs=stamp-3000;
+  shared.proof.health.workers.running=0;shared.proof.health.jobs.inProgress=1;
+  await assert.rejects(shared.observer.observe(),rejects);assert.deepEqual(shared.reads,[5000,0]);
+  // When the fresh read reflects the new state, the same observation succeeds.
+  const resolved=fixture({warm:false});resolved.proof.release.observedAtMs=stamp-3000;resolved.proof.release.templateCorroboration.observedAtMs=stamp-3000;
+  resolved.proof.health.workers.running=1;resolved.proof.health.jobs.inProgress=1;
+  resolved.fresh.release=movingCapacityFixture({warm:true,now:stamp}).release;
+  const observation=await resolved.observer.observe();
+  assert.deepEqual(resolved.reads,[5000,0]);assert.deepEqual(observation.workers.map(worker=>worker.id),['owned-pod']);
+});
 
 test('observer reads without provisioning and reports raw job counts separately from an idle running GPU',async()=>{
   const {observer,calls,proof}=fixture({warm:true});
