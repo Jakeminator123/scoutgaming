@@ -48,7 +48,10 @@ enspelarvägen behåller 2,2 s (3,7 s med transport).
 Svaret och talet väntar bara på ett klipp som en träffad fras valt, och högst 4 s;
 utan frasträff går svaret direkt och Directorns råd följer efter. En senare
 reaktion kontrolleras mot ett färskt läge och skickas sedan till bordets uttag.
-Motorn loggar `shared_room_chat_timing` per svar: tid per steg, aldrig text. Varje
+Motorn loggar `shared_room_chat_timing` per svar: tid per steg, aldrig text. Med rörligt
+tal har raden också `prewarmMs` (GPU-jobbets antagning och start medan modellen svarar),
+`workerReadyMs`, `ttsFirstByteMs` och `firstFrameMs` (räknat från frågan) och `warmHit`
+(svaret använde förvärmningen); raden skrivs när första rutan finns. Varje
 chattreaktion ger dessutom en rad `shared_room_chat_reaction` med en sluten
 `outcome` (`candidate`, `baseline`, `timeout`, `shadow`, `off`, `stale-config`,
 `stale-recipient`, `not-permitted`, `incomplete`, `unavailable`, `error`),

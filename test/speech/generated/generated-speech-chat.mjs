@@ -114,3 +114,42 @@ test('without the still-image provider a registered still dealer answers text-on
   // No dealer id is special-cased: an unregistered dealer never gets a still-image stream.
   for (const stillSpeechDisabled of [true, false]) assert.equal(selectChatSpeechStream({ registeredSpeech: false, selected: stream, acceptsSpeechStream: true, stillSpeechDisabled }).streamService, null);
 });
+
+// Parallel speech (7 Nov 2026): moving speech admits and submits its job while the model answers.
+function warmFixture(decision) {
+  const f = fixture(), calls = { prewarm: [], discard: [], prepare: [] };
+  if (decision) f.data.decide = async () => decision;
+  f.data.onTiming = () => {};
+  f.data.streamService = {
+    prewarm: async input => { calls.prewarm.push(input); await input.beforeCostly(); return true; },
+    discardPrewarm: async key => { calls.discard.push(key); return true; },
+    prepare: async input => { calls.prepare.push(input); await input.beforeCostly(); return { kind: 'moving-speech-stream' }; } };
+  return { f, calls };
+}
+test('the question prewarms its own speech job before the model answers; a spoken answer hands it to prepare', async () => {
+  const { f, calls } = warmFixture(), order = [];
+  // The prewarm starts while the model is still working, not after it.
+  const decide = f.data.decide; f.data.decide = async (...args) => { await new Promise(setImmediate); order.push(calls.prewarm.length ? 'model-after-prewarm' : 'model'); return decide(...args); };
+  const result = await completeChatWithSpeech(f.data);
+  assert.equal(result.speechStream.kind, 'moving-speech-stream');
+  assert.deepEqual(order, ['model-after-prewarm']);
+  const [warm] = calls.prewarm;
+  assert.deepEqual({ dealerId: warm.dealerId, owner: warm.owner, requestId: warm.requestId }, { dealerId: 'paow', owner: 'session-one', requestId: 'request-one' });
+  assert.equal(Object.hasOwn(warm, 'text'), false, 'the prewarm never carries text'); assert.equal(warm.onTiming, f.data.onTiming);
+  assert.equal(calls.prepare.length, 1); assert.equal(calls.prepare[0].requestId, warm.requestId);
+  await pauseTicks(); assert.deepEqual(calls.discard, [], 'a used prewarm is never discarded');
+});
+const pauseTicks = () => new Promise(resolve => setTimeout(resolve, 5));
+for (const [name, change] of [['silence', { kind: 'silence' }], ['an empty answer', { kind: 'recordedLine' }]]) test(`${name} discards the prewarmed job`, async () => {
+  const { f, calls } = warmFixture(change);
+  await completeChatWithSpeech(f.data); await pauseTicks();
+  assert.equal(calls.prepare.length, 0);
+  assert.ok(calls.discard.length >= 1); assert.deepEqual(calls.discard[0], { dealerId: 'paow', owner: 'session-one', requestId: 'request-one' });
+});
+test('a round that moves during the model discards the prewarmed job and starts no paid speech', async () => {
+  const { f, calls } = warmFixture(); let stale = false;
+  f.data.readStatus = () => { if (stale) throw Error('stale-round'); };
+  const decide = f.data.decide; f.data.decide = async (...args) => { stale = true; return decide(...args); };
+  await assert.rejects(completeChatWithSpeech(f.data), /stale-round/); await pauseTicks();
+  assert.equal(calls.prepare.length, 0); assert.ok(calls.discard.length >= 1);
+});

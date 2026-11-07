@@ -68,6 +68,12 @@ const same = (a,b) => typeof a === 'string' && typeof b === 'string'
   && Buffer.byteLength(a) === Buffer.byteLength(b) && timingSafeEqual(Buffer.from(a),Buffer.from(b));
 const publicPlan = plan => JSON.parse(JSON.stringify(plan));
 const TRANSPORT_MS = 45000;
+// A prewarmed job (admitted and submitted while the model answers) waits at most this long for its text.
+// The Director's text budget is 20 s; the worker's start wait after bind is 60 s (session.py START_WAIT_SECONDS).
+const PREWARM_ADOPT_MS = 45000;
+// A new question first lets this dealer's cancelled attempts finish their journal cleanup (session cleanupMs 15 s),
+// so the one-attempt-per-dealer rule (generated_speech_session_busy) does not refuse the next prewarm.
+const DRAIN_WAIT_MS = 20000;
 const idlePlaybackMs = record => Math.ceil(record.sequence.frames.length * 1000 / 24) + 5000;
 
 /** Opt-in moving path, one lane per dealer with a verified bank: its own
@@ -93,7 +99,11 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
     return [bank.sourceSet.dealerId,Object.freeze({bank,sessions,admissionCheck,downloads})];
   }));
   if (dealers.size !== lanes.length) fail('moving_speech_configuration');
-  const records = new Map(), pending = new Set();
+  // warm: dealerId -> one prewarmed attempt (A, 7 Nov 2026). Its record is in pending until a prepare adopts or discards it.
+  const records = new Map(), pending = new Set(), warm = new Map();
+  // Timing marks for the chat's timing line: durations only, never text or ids. A caller's sink never fails speech.
+  const since = record => Math.max(0, Math.round(performance.now() - record.startedAt));
+  const mark = (record, stage, ms) => { try { if (typeof record.onTiming === 'function') record.onTiming(stage, ms); } catch {} };
   // PR 4: a room answer is one GPU session with one buffer that every listener at the table reads (room relay).
   const relay = createMovingSpeechRoomRelay({ticketSecret,resolveOwner,now,ticketMs:connectionMs,lifetimeMs:connectionMs+TRANSPORT_MS});
   const deals=createMovingDealReservations({now});
@@ -114,7 +124,8 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
     // An uncertain provider/journal result retains its durable reservation for
     // reconciliation, but must never crash the product server on disconnect.
     record.cancelled = Promise.resolve().then(async()=>{
-      record.controller.abort(); clearTimeout(record.timer);
+      record.controller.abort(); clearTimeout(record.timer); clearTimeout(record.warmTimer);
+      if (warm.get(record.dealerId)?.record === record) warm.delete(record.dealerId);
       if (!record.delivered) record.ws?.terminate();
       if (!record.delivered) record.broadcast?.fail();
       record.reservation?.finish();
@@ -122,7 +133,7 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
     }).catch(()=>{
       try {onCleanupError();} catch {}
       return {cancelled:false,recoveryRequired:true};
-    }).finally(()=>records.delete(record.id));
+    }).finally(()=>{records.delete(record.id);pending.delete(record);mark(record,'speech_end_ms',since(record));});
     return record.cancelled;
   }
   // asker:false (room pump only): the answer belongs to the table, not to the asker, so the asker's own chat freshness
@@ -176,6 +187,7 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
       await record.session.dispatch(record.input,{onChunk:async (meta,bytes)=>{
         phase='chunk-current'; if(!broadcast.listened())fail('moving_speech_no_listeners'); await current(record,{asker:false});
         phase='chunk-send'; if(!broadcast.push([[JSON.stringify(meta),false],[bytes,true]],meta.rutor.length))fail('moving_speech_cancelled');
+        if(!record.firstFrame){record.firstFrame=true;mark(record,'first_frame_ms',since(record));}
         phase='dispatch';
       }});
       // The completed producer has released its journal lease. Playback keeps
@@ -253,6 +265,7 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
         phase = 'chunk-current'; await current(record);
         phase = 'chunk-send';
         await send(ws,JSON.stringify(meta)); await send(ws,bytes,true);
+        if(!record.firstFrame){record.firstFrame=true;mark(record,'first_frame_ms',since(record));}
         phase = 'dispatch';
       }});
       if(record.idle)record.produced=true;
@@ -313,6 +326,178 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
   }
   server.on('upgrade',upgrade);
   const active = () => [...new Set([...pending,...records.values()])];
+  function validate(input,needsText) {
+    if (closing || !input) fail('moving_speech_input');
+    if (!api.supports(input.dealerId)) fail('moving_speech_dealer_unavailable');
+    // Solo and shared-room contexts both name the published dealer; evidence is read with that
+    // context, so it must be this dealer's. A room context has no presentationVersion:
+    // speech follows its published idle baseline without a deal reservation.
+    if (!input.context || typeof input.context !== 'object' || input.context.dealerId !== input.dealerId) fail('moving_speech_input');
+    if (!ID.test(input.requestId ?? '') || !input.owner || typeof input.beforeCostly !== 'function') fail('moving_speech_input');
+    if (needsText && (typeof input.text !== 'string' || !input.text
+      || input.text !== input.text.trim() || input.text.length > 500 || /[\u0000-\u001f\u007f-\u009f]/.test(input.text))) fail('moving_speech_input');
+  }
+  // A room answer follows the asker's request signal only while it is prepared; once the descriptor is out it
+  // belongs to everyone at the table, and the asker's HTTP request ending must not cut the others off.
+  function follow(record,signal) {
+    if(!signal)return;
+    const abort=()=>record.controller.abort(signal.reason);
+    signal.addEventListener('abort',abort,{once:true});if(signal.aborted)abort();
+    if(record.room)record.unfollows.push(()=>signal.removeEventListener('abort',abort));
+  }
+  function createRecord(input) {
+    const controller=new AbortController();
+    const signal=input.room?controller.signal:AbortSignal.any([controller.signal,...(input.signal ? [input.signal]:[])]);
+    const record={...input,lane:dealers.get(input.dealerId),controller,signal,state:'preparing',startedAt:performance.now(),unfollows:[]};
+    if(input.room)follow(record,input.signal);
+    pending.add(record);
+    return record;
+  }
+  const unfollow=record=>{for(const remove of record.unfollows.splice(0))remove();};
+  // A new question's attempt waits (bounded) until this dealer's cancelled attempts have released the lane.
+  async function drained(record) {
+    const draining=active().filter(other=>other!==record&&other.dealerId===record.dealerId&&other.cancelled).map(other=>other.cancelled);
+    if(!draining.length)return;
+    let timer,abort;
+    await new Promise(resolve=>{
+      timer=setTimeout(resolve,DRAIN_WAIT_MS);timer.unref?.();abort=resolve;
+      record.signal.addEventListener('abort',abort,{once:true});
+      Promise.allSettled(draining).then(resolve);
+    }).finally(()=>{clearTimeout(timer);record.signal.removeEventListener('abort',abort);});
+    record.signal.throwIfAborted();
+  }
+  // Everything before the text: drift admission, profile/voice verification, publication evidence, deal or idle
+  // source, registry, RunPod admission (cost reservation) and the one submit. Worker readiness starts at once and is
+  // awaited only by finish. The admission fingerprint carries no text; the exact text is bound into the plan
+  // (binding.textSha256, hence the start message id) and the descriptor when finish runs.
+  async function admitRecord(record,at) {
+    const {bank,sessions}=record.lane,signal=record.signal;
+    at('guard');
+    await drained(record);
+    await record.beforeCostly(); signal.throwIfAborted();
+    record.driftAdmission=await record.lane.admissionCheck?.();
+    signal.throwIfAborted();
+    at('profile-voice');
+    // beforeCostly stays dynamic: an adopted prewarm checks the prepare's freshness from then on.
+    record.voice=await dealerRuntime.prepareMoving({dealerId:record.dealerId,requestId:record.requestId,owner:record.owner,playerId:record.playerId,
+      context:record.context,signal,sourceSet:bank.sourceSet,beforeCostly:(...args)=>record.beforeCostly(...args)});
+    at('publication');
+    record.evidence=await readEvidence(record.context,bank.sourceSet.rest.videoId,bank);
+    if(record.presentationVersion!==undefined){
+      at('deal-plan');
+      if(typeof readPresentation!=='function'||typeof publicVideo!=='function')fail('moving_deal_unavailable');
+      record.reservation=deals.claim(record.playerId,record.dealerId,record.presentationVersion,
+        {ownerHash:digest(record.owner),context:record.context,sessionRevision:record.sessionRevision});
+      record.deal=prepareMovingDealPlan({receipt:await readPresentation(record.playerId),version:record.presentationVersion,
+        frozenContext:record.evidence.frozenContext,sourceSet:bank.sourceSet,
+        publicVideo:id=>publicVideo(record.evidence.frozenContext,id)});
+      record.sequence={version:record.deal.version,steps:record.deal.steps,sources:record.deal.sources,
+        frames:record.deal.frames.map(row=>({take:'clip-'+row.videoId,frame:row.frame,
+          sourceSha256:bank.sourceSet.clips.find(c=>c.videoId===row.videoId).sha256}))};
+    }else record.idle=prepareMovingIdleSource({frozenContext:record.evidence.frozenContext,sourceSet:bank.sourceSet,
+      publicVideo:typeof publicVideo==='function'?id=>publicVideo(record.evidence.frozenContext,id):undefined});
+    at('source');
+    const expected=bank.sourceSet.clips.find(c=>c.videoId===bank.sourceSet.rest.videoId);
+    assertMovingSpeechSource((await readRegistry()).videos.find(v=>v.id===expected.videoId),record.dealerId,expected);
+    at('admission');
+    record.session=await sessions.admit({ownerHash:digest(record.owner),userId:digest(record.owner),requestId:record.requestId,
+      fingerprint:digest(JSON.stringify([record.dealerId,record.context,record.voice.profileRevision,bank.archive.sha256,record.deal?.fingerprint??record.idle?.fingerprint??null])),
+      binding:{releaseSha256,dealerId:record.dealerId,workerAvatar:bank.sourceSet.workerAvatar,profileRevision:record.voice.profileRevision,
+        sourceSetSha256:bank.sourceSet.sourceSetSha256,avatarSha256:bank.archive.sha256,bankReceiptSha256:bank.receipt.sha256},
+      mediaReferences:record.evidence.mediaReferences,projectRevision:record.evidence.projectRevision,
+      driftAdmission:record.driftAdmission,
+      // Session guards already check SQL after product freshness, including
+      // submission_started at the final dispatch. Avoid recursively applying
+      // the ordinary reserved/running check inside that callback.
+      beforeCostly:()=>current(record,{checkSession:false}),signal,
+      bankDownload:async({sessionSignal,ttlMs})=>{record.download=record.lane.downloads.issue({
+        signal:AbortSignal.any([signal,sessionSignal]),ttlMs,authorize:()=>current(record,{submissionPhase:true})});return record.download.descriptor;}});
+    record.id=record.session.sessionId;record.binding=record.session.binding; records.set(record.id,record);
+    at('submit'); await record.session.submit();
+    // Cold start and attestation overlap the model and the voice. ready() is memoized: finish awaits the same promise.
+    record.readying=Promise.resolve().then(()=>record.session.ready()).then(value=>{mark(record,'worker_ready_ms',since(record));return value;});
+    record.readying.catch(()=>{});
+  }
+  // The text-dependent half. Voice starts as soon as the text exists and the job is submitted, in parallel with
+  // worker-ready (B, 7 Nov 2026): a cold start no longer delays TTS. Starting after submit keeps a TTS failure from
+  // aborting a submit in flight (which would lock the budget as uncertain). The PCM hash is computed over the whole
+  // stream as it arrives; the plan (frame count, start message, binding.audioSha256) is fixed by the final PCM length,
+  // and prepareMovingSpeechPcmInput verifies the hash again over the complete PCM. The pinned worker needs the
+  // start message (karta, id with planSha256) before its first PCM chunk, so PCM is sent after the TTS has ended.
+  async function finishRecord(record,at) {
+    const {bank}=record.lane,signal=record.signal,input=record;
+    const registered=createRegisteredMovingSpeech({readRegistry,verifyBank:async()=>{
+      // Ready has already compared this exact receipt with the worker that
+      // verified the private archive, source set and loaded geometry.
+      await record.session.ready();
+      return {dealerId:input.dealerId,workerAvatar:bank.sourceSet.workerAvatar,
+        sourceSetSha256:bank.sourceSet.sourceSetSha256,avatarSha256:bank.archive.sha256};
+    }});
+    const collect=async(options)=>{
+      const chunks=[],hash=createHash('sha256');let size=0;
+      for await (const chunk of record.voice.source({text:input.text,signal,beforeCostly:()=>current(record,options)})) {
+        if(!size)mark(record,'tts_first_byte_ms',since(record));
+        size+=chunk.byteLength;if(size>MOVING_SPEECH_MAX_PCM_BYTES)fail('moving_speech_audio_limit');
+        const copy=Buffer.from(chunk);hash.update(copy);chunks.push(copy);
+      }
+      const pcm=Buffer.concat(chunks);chunks.forEach(chunk=>chunk.fill(0));return {pcm,sha256:hash.digest('hex')};
+    };
+    const speaking=collect().catch(error=>{record.voiceFailure=error;record.controller.abort();throw error;});speaking.catch(()=>{});
+    try {
+      at('worker-ready'); await record.session.ready();
+      at('current'); await current(record);
+    } catch(error) {if(record.voiceFailure){at('voice');throw record.voiceFailure;}throw error;}
+    at('voice');
+    const voiced=await speaking;record.pcm=voiced.pcm;
+    const frameCount=movingSpeechPcmFrameCount(record.pcm.length);
+    if(record.idle)record.sequence=prepareMovingIdlePlan(record.idle,frameCount);
+    const frames=Array.from({length:frameCount},(_,k)=>record.idle
+      ?{videoId:record.idle.source.videoId,frame:record.sequence.frames[k].frame}
+      :record.deal?.frames[k]??({...bank.sourceSet.rest,still:true}));
+    at('plan');
+    record.input=await registered.prepare({sourceSet:bank.sourceSet,avatarSha256:bank.archive.sha256,frozenContext:record.evidence.frozenContext,
+      binding:{sessionId:record.id,talkId:input.requestId,revision:1,profileRevision:record.voice.profileRevision,textSha256:digest(input.text),audioSha256:voiced.sha256},
+      frames,audio:{pcm:record.pcm,format:'s16le',sampleRate:24000,channels:1},signal});
+    at('current'); await current(record);
+    if(input.room){
+      const onPlayed=createDealerPlaybackCondition({context:record.context,playbackScope:record.playbackScope,
+        project:record.evidence.frozenContext.project,exactText:record.text,eventId:record.id,issuedAt:now(),now,
+        onPlayed:record.onPlayed,assertCurrent:()=>current(record,{asker:false})});
+      record.broadcast=relay.open({id:record.id,attemptId:record.binding.attemptId,nonce:record.binding.nonce,planId:record.input.plan.start.id,
+        frames:record.input.plan.timeline.length,playbackMs:idlePlaybackMs(record),owner:input.owner,playerId:input.playerId,dealerId:input.dealerId,data:record.evidence,onPlayed});
+      record.broadcast.push([[readyMessage(record),false]]);
+      record.broadcast.push([[JSON.stringify({t:'pcm',id:record.id,byteLength:record.pcm.length}),false],[record.pcm,true]]);
+      // The asker is the first listener; the chat route issues one more ticket per room socket.
+      const askerCheck=record.beforeCostly;
+      const issued=record.broadcast.issue({owner:input.owner,playerId:input.playerId,check:()=>askerCheck()});
+      record.expiresAt=issued.expiresAt;record.ticket=issued.ticket;
+    } else record.expiresAt=now()+connectionMs;
+    const body=Buffer.from(JSON.stringify({sessionId:record.id,exp:record.expiresAt,attemptId:record.binding.attemptId,nonce:record.binding.nonce})).toString('base64url');
+    record.descriptor=Object.freeze({schemaVersion:1,kind:'moving-speech-stream',id:record.id,requestId:input.requestId,dealerId:input.dealerId,
+      exactText:input.text,textSha256:digest(input.text),reviewStatus:'pending',url:'/moving-speech-stream',ticket:record.ticket??body+'.'+sign(body),expiresAt:record.expiresAt,
+      profileRevision:record.voice.profileRevision,avatarSha256:bank.archive.sha256,attemptId:record.binding.attemptId,nonce:record.binding.nonce,compositing:record.voice.compositing??null,
+      ...(record.sequence?{...(record.deal?{presentationVersion:record.deal.version}:{sequenceKind:'idle'}),
+        sequenceSha256:digest(JSON.stringify(record.sequence))}:{})});
+    if(input.room){
+      // Independent of pump's awaited freshness reads and the relay socket.
+      record.timer=setTimeout(()=>void cancel(record),connectionMs+TRANSPORT_MS+idlePlaybackMs(record));record.timer.unref?.();
+      record.state='pumping';void pump(record);return record.descriptor;
+    }
+    record.state='prepared';record.timer=setTimeout(()=>void cancel(record),connectionMs);record.timer.unref?.();
+    return record.descriptor;
+  }
+  const reportPreparation=(error,phase,record,extra={})=>{
+    // Observability must neither delay cleanup nor replace the first failure.
+    try {
+      const receipt={...movingSpeechPreparationFailureReceipt({error,phase,streamId:record?.id,requestId:record?.requestId}),...extra};
+      Promise.resolve(onPreparationFailure(receipt)).catch(()=>{});
+    } catch {}
+  };
+  const discard=record=>{record.discarded=true;unfollow(record);return cancel(record);};
+  // The same question, owner and room/deal context as the prewarm; anything else is never adopted.
+  const sameRequest=(record,input)=>record.owner===input.owner&&record.requestId===input.requestId&&record.playerId===input.playerId
+    &&record.presentationVersion===input.presentationVersion&&record.sessionRevision===input.sessionRevision
+    &&Boolean(record.room)===Boolean(input.room)&&JSON.stringify(record.context)===JSON.stringify(input.context);
   const api = {
     supports: dealerId => typeof dealerId === 'string' && dealers.has(dealerId),
     observeCommitted(observation) {
@@ -325,9 +510,11 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
     },
     normalPresentation: (playerId,version)=>deals.normal(playerId,version),
     // {room:true}: a shared-room answer (no presentationVersion), served to every listener through the relay.
-    forContext: (context,presentationVersion,sessionRevision,{room=false,playbackScope,onPlayed}={}) => ({
-      prepare:input=>api.prepare({...input,context,presentationVersion,sessionRevision,...(room&&presentationVersion===undefined?{room:true,playbackScope,onPlayed}:{})}),
-      ...(room?{issue:api.issue}:{})}),
+    forContext: (context,presentationVersion,sessionRevision,{room=false,playbackScope,onPlayed}={}) => {
+      const bound=input=>({...input,context,presentationVersion,sessionRevision,...(room&&presentationVersion===undefined?{room:true,playbackScope,onPlayed}:{})});
+      return {prepare:input=>api.prepare(bound(input)),prewarm:input=>api.prewarm(bound(input)),
+        discardPrewarm:input=>api.discardPrewarm(input),...(room?{issue:api.issue}:{})};
+    },
     // One more listener for a room answer: the same descriptor with that recipient's own single-use ticket, or null
     // once the answer's buffer is gone (that listener keeps the text).
     issue(descriptor,recipient) {
@@ -336,133 +523,70 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
       const issued=broadcast.issue(recipient);
       return issued&&Object.freeze({...descriptor,...issued});
     },
-    async prepare(input) {
-      if (closing || !input) fail('moving_speech_input');
-      if (!api.supports(input.dealerId)) fail('moving_speech_dealer_unavailable');
-      // Solo and shared-room contexts both name the published dealer; evidence is read with that
-      // context, so it must be this dealer's. A room context has no presentationVersion:
-      // speech follows its published idle baseline without a deal reservation.
-      if (!input.context || typeof input.context !== 'object' || input.context.dealerId !== input.dealerId) fail('moving_speech_input');
-      if (!ID.test(input.requestId ?? '') || !input.owner
-        || typeof input.beforeCostly !== 'function' || typeof input.text !== 'string' || !input.text
-        || input.text !== input.text.trim() || input.text.length > 500 || /[\u0000-\u001f\u007f-\u009f]/.test(input.text)) fail('moving_speech_input');
-      const lane=dealers.get(input.dealerId),{bank,sessions}=lane;
-      // A room answer follows the asker's request signal only while it is prepared; once the descriptor is out it
-      // belongs to everyone at the table, and the asker's HTTP request ending must not cut the others off.
-      const controller=new AbortController(),follow=()=>controller.abort(input.signal.reason);
-      const signal=input.room?controller.signal:AbortSignal.any([controller.signal,...(input.signal ? [input.signal]:[])]);
-      if(input.room&&input.signal){input.signal.addEventListener('abort',follow,{once:true});if(input.signal.aborted)follow();}
-      const record={...input,lane,controller,signal,state:'preparing'}; pending.add(record);
-      let phase='guard';
-      try {
-        await input.beforeCostly(); signal.throwIfAborted();
-        record.driftAdmission=await lane.admissionCheck?.();
-        signal.throwIfAborted();
-        phase='profile-voice';
-        record.voice=await dealerRuntime.prepareMoving({...input,signal,sourceSet:bank.sourceSet});
-        phase='publication';
-        record.evidence=await readEvidence(input.context,bank.sourceSet.rest.videoId,bank);
-        if(input.presentationVersion!==undefined){
-          phase='deal-plan';
-          if(typeof readPresentation!=='function'||typeof publicVideo!=='function')fail('moving_deal_unavailable');
-          record.reservation=deals.claim(input.playerId,input.dealerId,input.presentationVersion,
-            {ownerHash:digest(input.owner),context:input.context,sessionRevision:input.sessionRevision});
-          record.deal=prepareMovingDealPlan({receipt:await readPresentation(input.playerId),version:input.presentationVersion,
-            frozenContext:record.evidence.frozenContext,sourceSet:bank.sourceSet,
-            publicVideo:id=>publicVideo(record.evidence.frozenContext,id)});
-          record.sequence={version:record.deal.version,steps:record.deal.steps,sources:record.deal.sources,
-            frames:record.deal.frames.map(row=>({take:'clip-'+row.videoId,frame:row.frame,
-              sourceSha256:bank.sourceSet.clips.find(c=>c.videoId===row.videoId).sha256}))};
-        }else record.idle=prepareMovingIdleSource({frozenContext:record.evidence.frozenContext,sourceSet:bank.sourceSet,
-          publicVideo:typeof publicVideo==='function'?id=>publicVideo(record.evidence.frozenContext,id):undefined});
-        phase='source';
-        const expected=bank.sourceSet.clips.find(c=>c.videoId===bank.sourceSet.rest.videoId);
-        assertMovingSpeechSource((await readRegistry()).videos.find(v=>v.id===expected.videoId),input.dealerId,expected);
-        const registered=createRegisteredMovingSpeech({readRegistry,verifyBank:async()=>{
-          // Ready has already compared this exact receipt with the worker that
-          // verified the private archive, source set and loaded geometry.
-          await record.session.ready();
-          return {dealerId:input.dealerId,workerAvatar:bank.sourceSet.workerAvatar,
-            sourceSetSha256:bank.sourceSet.sourceSetSha256,avatarSha256:bank.archive.sha256};
-        }});
-        // Room answers (PR 4) start TTS as soon as submit is done, in parallel with worker-ready, but only when the
-        // admission saw a warm worker; a cold admission waits for ready as solo does, so a cold start (up to 296 s,
-        // possibly aborted) never pays for voice. A refused admission never starts TTS. Starting after submit means a
-        // TTS failure can abort only ready, never a submit in flight (which would lock the budget as uncertain).
-        const collect=async(options)=>{
-          const chunks=[];let size=0;
-          for await (const chunk of record.voice.source({text:input.text,signal,beforeCostly:()=>current(record,options)})) {
-            size+=chunk.byteLength;if(size>MOVING_SPEECH_MAX_PCM_BYTES)fail('moving_speech_audio_limit');chunks.push(Buffer.from(chunk));
-          }
-          const pcm=Buffer.concat(chunks);chunks.forEach(chunk=>chunk.fill(0));return pcm;
-        };
-        let speaking=null;
+    // A (7 Nov 2026): called when the question arrives, in parallel with the model. Admits and submits the GPU job
+    // without text so the cold start and warm-up overlap the model's 5-20 s. Resolves true once the job is submitted,
+    // false otherwise; never rejects. At most one prewarmed job per dealer: another owner's prewarm is never
+    // replaced, and the session's own busy rule still refuses a second GPU next to a running answer. The reservation
+    // (one attempt) is booked at admission exactly as for prepare; an unused prewarm is cancelled (abort to the
+    // worker, journal finalize) by discardPrewarm, the owner's cancellation, the request signal or PREWARM_ADOPT_MS.
+    prewarm(input) {
+      try {validate(input,false);} catch {return Promise.resolve(false);}
+      const existing=warm.get(input.dealerId);
+      if(existing&&existing.record.owner!==input.owner)return Promise.resolve(false);
+      if(existing){warm.delete(input.dealerId);void discard(existing.record);}
+      const record=createRecord(input),entry={record};let phase='guard';
+      warm.set(input.dealerId,entry);
+      // Unused for too long, or its question was cancelled (request ended, owner superseded): stop the job.
+      const expire=()=>{if(warm.get(record.dealerId)===entry){warm.delete(record.dealerId);void discard(record);}};
+      record.warmTimer=setTimeout(expire,PREWARM_ADOPT_MS);record.warmTimer.unref?.();
+      record.signal.addEventListener('abort',expire,{once:true});
+      entry.admitted=(async()=>{
         try {
-        phase='admission';
-        record.session=await sessions.admit({ownerHash:digest(input.owner),userId:digest(input.owner),requestId:input.requestId,
-          fingerprint:digest(JSON.stringify([input.text,input.dealerId,input.context,record.voice.profileRevision,bank.archive.sha256,record.deal?.fingerprint??record.idle?.fingerprint??null])),
-          binding:{releaseSha256,dealerId:input.dealerId,workerAvatar:bank.sourceSet.workerAvatar,profileRevision:record.voice.profileRevision,
-            sourceSetSha256:bank.sourceSet.sourceSetSha256,avatarSha256:bank.archive.sha256,bankReceiptSha256:bank.receipt.sha256},
-          mediaReferences:record.evidence.mediaReferences,projectRevision:record.evidence.projectRevision,
-          driftAdmission:record.driftAdmission,
-          // Session guards already check SQL after product freshness, including
-          // submission_started at the final dispatch. Avoid recursively applying
-          // the ordinary reserved/running check inside that callback.
-          beforeCostly:()=>current(record,{checkSession:false}),signal,
-          bankDownload:async({sessionSignal,ttlMs})=>{record.download=lane.downloads.issue({
-            signal:AbortSignal.any([signal,sessionSignal]),ttlMs,authorize:()=>current(record,{submissionPhase:true})});return record.download.descriptor;}});
-        record.id=record.session.sessionId;record.binding=record.session.binding; records.set(record.id,record);
-        phase='submit'; await record.session.submit();
-        if(input.room&&record.session.warm===true){speaking=collect().catch(error=>{record.voiceFailure=error;controller.abort();throw error;});speaking.catch(()=>{});}
-        phase='worker-ready'; await record.session.ready();
-        phase='current'; await current(record);
-        } catch(error) {if(record.voiceFailure){phase='voice';throw record.voiceFailure;}throw error;}
-        phase='voice';
-        record.pcm=await (speaking??collect());
-        const frameCount=movingSpeechPcmFrameCount(record.pcm.length);
-        if(record.idle)record.sequence=prepareMovingIdlePlan(record.idle,frameCount);
-        const frames=Array.from({length:frameCount},(_,k)=>record.idle
-          ?{videoId:record.idle.source.videoId,frame:record.sequence.frames[k].frame}
-          :record.deal?.frames[k]??({...bank.sourceSet.rest,still:true}));
-        phase='plan';
-        record.input=await registered.prepare({sourceSet:bank.sourceSet,avatarSha256:bank.archive.sha256,frozenContext:record.evidence.frozenContext,
-          binding:{sessionId:record.id,talkId:input.requestId,revision:1,profileRevision:record.voice.profileRevision,textSha256:digest(input.text),audioSha256:digest(record.pcm)},
-          frames,audio:{pcm:record.pcm,format:'s16le',sampleRate:24000,channels:1},signal});
-        phase='current'; await current(record);
-        if(input.room){
-          const onPlayed=createDealerPlaybackCondition({context:record.context,playbackScope:record.playbackScope,
-            project:record.evidence.frozenContext.project,exactText:record.text,eventId:record.id,issuedAt:now(),now,
-            onPlayed:record.onPlayed,assertCurrent:()=>current(record,{asker:false})});
-          record.broadcast=relay.open({id:record.id,attemptId:record.binding.attemptId,nonce:record.binding.nonce,planId:record.input.plan.start.id,
-            frames:record.input.plan.timeline.length,playbackMs:idlePlaybackMs(record),owner:input.owner,playerId:input.playerId,dealerId:input.dealerId,data:record.evidence,onPlayed});
-          record.broadcast.push([[readyMessage(record),false]]);
-          record.broadcast.push([[JSON.stringify({t:'pcm',id:record.id,byteLength:record.pcm.length}),false],[record.pcm,true]]);
-          // The asker is the first listener; the chat route issues one more ticket per room socket.
-          const issued=record.broadcast.issue({owner:input.owner,playerId:input.playerId,check:()=>input.beforeCostly()});
-          record.expiresAt=issued.expiresAt;record.ticket=issued.ticket;
-        } else record.expiresAt=now()+connectionMs;
-        const body=Buffer.from(JSON.stringify({sessionId:record.id,exp:record.expiresAt,attemptId:record.binding.attemptId,nonce:record.binding.nonce})).toString('base64url');
-        record.descriptor=Object.freeze({schemaVersion:1,kind:'moving-speech-stream',id:record.id,requestId:input.requestId,dealerId:input.dealerId,
-          exactText:input.text,textSha256:digest(input.text),reviewStatus:'pending',url:'/moving-speech-stream',ticket:record.ticket??body+'.'+sign(body),expiresAt:record.expiresAt,
-          profileRevision:record.voice.profileRevision,avatarSha256:bank.archive.sha256,attemptId:record.binding.attemptId,nonce:record.binding.nonce,compositing:record.voice.compositing??null,
-          ...(record.sequence?{...(record.deal?{presentationVersion:record.deal.version}:{sequenceKind:'idle'}),
-            sequenceSha256:digest(JSON.stringify(record.sequence))}:{})});
-        if(input.room){
-          // Independent of pump's awaited freshness reads and the relay socket.
-          record.timer=setTimeout(()=>void cancel(record),connectionMs+TRANSPORT_MS+idlePlaybackMs(record));record.timer.unref?.();
-          record.state='pumping';void pump(record);return record.descriptor;
+          await admitRecord(record,value=>{phase=value;});
+          mark(record,'prewarm_ms',since(record));
+          record.readying.catch(expire); // A worker that never becomes ready is released before the text arrives.
+          return true;
+        } catch(error) {
+          if(!record.discarded&&!record.signal.aborted)reportPreparation(error,phase,record,{prewarm:true});
+          await cancel(record);return false;
         }
-        record.state='prepared';record.timer=setTimeout(()=>void cancel(record),connectionMs);record.timer.unref?.();
-        return record.descriptor;
+      })();
+      return entry.admitted;
+    },
+    // The chat ended without speech (silence, empty or refused answer, stale round): stop the unused prewarm.
+    discardPrewarm({dealerId,owner,requestId}={}) {
+      const entry=warm.get(dealerId);
+      if(!entry||entry.record.owner!==owner||entry.record.requestId!==requestId)return Promise.resolve(false);
+      warm.delete(dealerId);
+      return discard(entry.record).then(()=>true);
+    },
+    async prepare(input) {
+      // Take this owner's prewarm first, so even an invalid prepare leaves no prewarmed job running.
+      let entry=input&&warm.get(input.dealerId);
+      if(entry&&entry.record.owner===input.owner){warm.delete(input.dealerId);clearTimeout(entry.record.warmTimer);}
+      else entry=null;
+      try {validate(input,true);} catch(error) {if(entry)await discard(entry.record);throw error;}
+      if(entry&&!sameRequest(entry.record,input)){await discard(entry.record);entry=null;}
+      let record=null,phase='guard';const at=value=>{phase=value;};
+      try {
+        if(entry){
+          // A prewarm that never got its job submitted is gone; this question then admits as before.
+          if(await entry.admitted&&!entry.record.cancelled&&!entry.record.signal.aborted){
+            record=entry.record;pending.add(record);
+            record.text=input.text;record.beforeCostly=input.beforeCostly;
+            if(typeof input.onTiming==='function')record.onTiming=input.onTiming;
+            if(input.signal!==record.signal)follow(record,input.signal);
+          } else await discard(entry.record);
+        }
+        mark(record??input,'warm_hit',record?1:0);
+        if(!record){record=createRecord(input);await admitRecord(record,at);}
+        return await finishRecord(record,at);
       } catch(error) {
-        // Observability must neither delay cleanup nor replace the first failure.
-        try {
-          const receipt=movingSpeechPreparationFailureReceipt({error,phase,streamId:record.id,requestId:record.requestId});
-          Promise.resolve(onPreparationFailure(receipt)).catch(()=>{});
-        } catch {}
-        await cancel(record);throw error;
+        reportPreparation(error,phase,record??{requestId:input.requestId});
+        if(record)await cancel(record);
+        throw error;
       }
-      finally {pending.delete(record);input.signal?.removeEventListener('abort',follow);}
+      finally {if(record){pending.delete(record);unfollow(record);}}
     },
     async handleHttp(req,res) {
       const path=new URL(req.url,origin).pathname;

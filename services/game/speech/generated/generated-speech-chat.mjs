@@ -27,23 +27,37 @@ export async function completeChatWithSpeech({ request, status, owner, playerId,
     if (!owner || await readOwner() !== owner) throw Object.assign(new Error('stale_chat_session'), { statusCode: 401 });
   };
   await fresh('start');
-  // Voice permissions and the dealer reference are read-only. Prepare them while
-  // the model answers; paid worker/TTS work still waits for an exact fresh reply.
+  // Prepared while the model answers. The still-image stream reads only voice permissions and the dealer
+  // reference. Moving speech (7 Nov 2026) also admits and submits its GPU job here, without text, so the
+  // cold start overlaps the model; every paid step still passes fresh(). The text is bound by prepare.
+  const warmKey = { dealerId: status.dealerId, owner, requestId: request.requestId };
   const warming = typeof streamService?.prewarm === 'function'
-    ? Promise.resolve().then(() => streamService.prewarm({dealerId:status.dealerId,signal,beforeCostly:() => fresh()})).catch(() => {}) : null;
-  onProgress('text');
-  const textStarted = performance.now();
-  let decision = await decide(request, status);
-  onTiming('text_wait_ms', Math.round(performance.now() - textStarted));
-  await fresh('answer');
-  if (decision.kind === 'generatedText') onDecision(decision.exactText);
-  if (streamService && decision.kind === 'generatedText') {
-    onProgress('video-queue');
-    await warming; await fresh();
-    const speechStream = await streamService.prepare({ requestId: request.requestId, text: decision.exactText, dealerId: status.dealerId, owner, playerId, signal, beforeCostly: () => fresh(), onTiming });
-    try { await fresh(); } catch (error) { streamService.cancelOwner?.(owner); throw error; }
-    decision = { ...decision, visualMode: 'generated-lipsync-stream-preview', speechStream };
-  } else if (textOnlyReason && decision.kind === 'generatedText') decision = { ...decision, speech: 'text-only', reason: textOnlyReason };
-  onProgress('ready');
-  return decision;
+    ? Promise.resolve().then(() => streamService.prewarm({ ...warmKey, playerId, signal, beforeCostly: () => fresh(), onTiming })).catch(() => {}) : null;
+  let handedOver = false;
+  try {
+    onProgress('text');
+    const textStarted = performance.now();
+    let decision = await decide(request, status);
+    onTiming('text_wait_ms', Math.round(performance.now() - textStarted));
+    await fresh('answer');
+    if (decision.kind === 'generatedText') onDecision(decision.exactText);
+    if (streamService && decision.kind === 'generatedText') {
+      onProgress('video-queue');
+      await warming; await fresh();
+      // From here prepare owns the prewarmed job: it adopts or cancels it.
+      handedOver = true;
+      const speechStream = await streamService.prepare({ requestId: request.requestId, text: decision.exactText, dealerId: status.dealerId, owner, playerId, signal, beforeCostly: () => fresh(), onTiming });
+      try { await fresh(); } catch (error) { streamService.cancelOwner?.(owner); throw error; }
+      decision = { ...decision, visualMode: 'generated-lipsync-stream-preview', speechStream };
+    } else if (textOnlyReason && decision.kind === 'generatedText') decision = { ...decision, speech: 'text-only', reason: textOnlyReason };
+    onProgress('ready');
+    return decision;
+  } finally {
+    // Silence, an empty or refused answer, a stale round or a failed check: the prewarmed job stops at once.
+    // Once now (aborts an admission in flight) and once when the prewarm settles (it may not have registered yet).
+    if (warming && !handedOver) {
+      const discard = () => Promise.resolve().then(() => streamService.discardPrewarm?.(warmKey)).catch(() => {});
+      void discard(); void warming.then(discard);
+    }
+  }
 }
