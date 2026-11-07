@@ -205,8 +205,11 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
           if(event.silent===true){layerEvents(event);continue;}
           if(unavailable||skipRest||turnPassed()){commit(index);continue;}
           const step=timeline?.eventIndex.get(index)??null;let timing={},dueAt=Math.min(turnAt??Infinity,replayDueAt);
+          // placed: the step's times on the (fitted) clock, the same choice filmedStepPhase makes. stepRate: its take rate.
+          const placed=step?(fitted&&step.fit?step.fit:step):null;let stepRate=1;
+          // The step's deadline on the table clock; a later anchor of the chain (anchorEntry) moves it with the chain.
+          const stepDue=()=>Math.min(turnAt??Infinity,replayDueAt,presentation.startAt+shiftMs+(placed.playbackEndMs??placed.endMs));
           if(step){
-            const placed=fitted?step.fit:step;
             if(!inRun&&index>0)shiftMs=Math.max(shiftMs,elapsed()-(placed.playbackStartMs??placed.startMs));
             inRun=true;
             let phase=filmedStepPhase(step,elapsed()-shiftMs,{fitted});
@@ -219,9 +222,9 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
             // A separate entry clip must play whole. Anchor its exact take after
             // that clip, preserving the local chain without moving the deadline.
             if(step.beforeMs)shiftMs=Math.max(shiftMs,elapsed()-placed.playbackStartMs);
-            const startMs=phase.startMs+shiftMs;
+            const startMs=phase.startMs+shiftMs;stepRate=phase.rate;
             timing={startOffset:step.beforeMs?0:phase.seekS,handoverAt:step.handoverMs/1000,...(fitted?{playbackRate:phase.rate}:{}),clockTime:()=>Math.max(0,(elapsed()-startMs)*phase.rate/1000)};
-            dueAt=Math.min(dueAt,presentation.startAt+shiftMs+(placed.playbackEndMs??placed.endMs));
+            dueAt=stepDue();
           } else inRun=false;
           layerEvents(event);
           let token,completed=false,timer,lastFrame=-1,selectedId,accepting=true,progressClip=0,progressPhase,lastProgressFrame=-1,lastReceived=0,soundUnavailable=false;
@@ -241,14 +244,23 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
           // Leave a step whose time is over before its current film part showed a frame. Not an error.
           const leave=()=>{if(left||clip.signal.aborted||closed||!accepting)return;left=true;clearTimeout(timer);clearTimeout(dueTimer);resolveLeft();clip.abort(stepLate());};
           leaveCurrent=leave;
-          if(Number.isFinite(dueAt))dueTimer=setTimeout(()=>{due=true;if(!shown)leave();},Math.min(MAX_TIMER_MS,Math.max(0,dueAt-tableNow())));
+          const armDue=()=>{clearTimeout(dueTimer);if(Number.isFinite(dueAt))dueTimer=setTimeout(()=>{due=true;if(!shown)leave();},Math.min(MAX_TIMER_MS,Math.max(0,dueAt-tableNow())));};
+          armDue();
           // A separate entry clip and its take play whole, without the take clock, so the chain is anchored where they
           // really begin: the entry's load and the step's answer (Vera 7 Nov 2026: 300 ms) otherwise reached the next
-          // joined take as lateness, and it seeked past its first frames, a jump of the hand at the shoe.
+          // joined take as lateness, and it seeked past its first frames, a jump of the hand at the shoe. Only the
+          // film that really plays decides: the shoe entry ('before') and the exact take after an entry that played. A
+          // step without its entry, the untimed standard and the exit ('after') never move the chain. The step's own
+          // deadline moves with it, so the exit is not left as late.
+          let entryPlayed=false;
           const anchorEntry=value=>{
-            if(!step?.beforeMs||value.phase!=='frame'||value.clip!==progressClip||value.clip>2||lastProgressFrame>=0)return;
-            const placed=fitted?step.fit:step,rate=value.clip===2&&fitted?step.fit.rate:1;
-            shiftMs=Math.max(shiftMs,elapsed()-(value.clip===1?placed.playbackStartMs:placed.startMs)-value.time*1000/rate);
+            if(!step?.beforeMs||value.phase!=='frame'||value.clip!==progressClip||lastProgressFrame>=0)return;
+            if(value.role==='before')entryPlayed=true;
+            else if(value.role!=='take'||!entryPlayed)return;
+            const at=elapsed()-(value.role==='before'?placed.playbackStartMs:placed.startMs)-value.time*1000/(value.role==='take'?stepRate:1);
+            if(at<=shiftMs)return;
+            shiftMs=at;
+            dueAt=stepDue();if(dueAt>tableNow())due=false;armDue();
           };
           const progress=value=>{
             if(clip.signal.aborted||closed||!accepting||!Number.isInteger(value?.clip)||value.clip<1||value.clip>4)return;

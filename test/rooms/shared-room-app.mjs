@@ -1295,8 +1295,8 @@ test('without a profile, a start time or a matching filmed order the steps play 
   await second;
 });
 
-const reducedFilmedMaterial=()=>{
-  const transitions={toShoe:{id:'to-shoe',sha256:'a'.repeat(64),durationMs:2000},fromShoe:{id:'from-shoe',sha256:'b'.repeat(64),durationMs:1000}};
+const reducedFilmedMaterial=({toMs=2000,fromMs=1000}={})=>{
+  const transitions={toShoe:{id:'to-shoe',sha256:'a'.repeat(64),durationMs:toMs},fromShoe:{id:'from-shoe',sha256:'b'.repeat(64),durationMs:fromMs}};
   return {revision:'native-film-v2-'+'c'.repeat(64),dealerId:'dragan',language:'sv',leadMs:10000,cardMs:6000,
     media:[...dragan.takes.filter(take=>take.variant==='').map(take=>({id:'take-'+take.target,sha256:take.sha256})),
       ...Object.values(transitions).map(({id,sha256})=>({id,sha256}))],
@@ -1331,30 +1331,70 @@ test('late live shoe entry reanchors the local chain while an expired complete c
 });
 
 // Vera 7 Nov 2026: the entry clip began 300 ms into its step (its answer and load), the take after it played whole, and
-// the next joined take was then 300 ms late and seeked past its first frames: the hand jumped at the shoe.
-test('a shoe entry that begins late inside its step anchors the chain where it began; the next joined take starts at its first frame',async t=>{
-  const material=reducedFilmedMaterial(),firstDuration=frameMs(dragonTake('1:base').frames);
-  const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-  const h=timedPorts(t,{events:[filmedBox(0,1),filmedBox(1,2)],filmedMaterial:material,present:async(_event,options)=>{
+// the next joined take was then 300 ms late and seeked past its first frames: the hand jumped at the shoe. The fake
+// media reports what local-presentation reports: each film of the step with its role, its first frame at its media time.
+const entryWait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+const firstFrame=(options,clip,role,time=0)=>{options.onProgress({clip,role,phase:'prepare'});options.onProgress({clip,role,phase:'play'});options.onProgress({clip,role,phase:'frame',time});};
+test('a shoe entry that begins late inside its step anchors a fitted chain where entry and take really began',async t=>{
+  const d1=frameMs(dragonTake('1:base').frames),d2=frameMs(dragonTake('2:base').frames);
+  // A window that fits the two takes at 1.5 times their speed; the lead, the 2 s entry, the 1 s exit and the last gap keep theirs.
+  const window=700+2000+1000+80+(d1+d2)/1.5;
+  const h=timedPorts(t,{events:[filmedBox(0,1),filmedBox(1,2)],filmedMaterial:reducedFilmedMaterial(),endAt:1000+window,present:async(_event,options)=>{
     if(h.seen.length>1)return true;
-    await wait(300);
-    for(const [clip,ms] of [[1,2000],[2,firstDuration]]){options.onProgress({clip,phase:'prepare'});options.onProgress({clip,phase:'play'});options.onProgress({clip,phase:'frame',time:0});await wait(ms);}
+    await entryWait(300);firstFrame(options,1,'before');await entryWait(2000);
+    // The take's first presented frame is 0.6 s of media in: 400 ms at 1.5 times.
+    options.onProgress({clip:2,role:'take',phase:'prepare'});options.onProgress({clip:2,role:'take',phase:'play'});
+    await entryWait(400);options.onProgress({clip:2,role:'take',phase:'frame',time:.6});await entryWait(d1/1.5-400);
     return true;
   }});
   const pending=h.start();t.mock.timers.tick(700);await flushRender();
-  assert.equal(h.seen.length,1);assert.equal(h.seen[0].options.startOffset,0);
-  for(const ms of [300,2000])t.mock.timers.tick(ms),await flushRender();
-  t.mock.timers.tick(firstDuration);await flushRender();
-  assert.equal(h.seen.length,2);assert.equal(h.seen[1].options.startOffset,0,'no seek into the next take');
-  assert.equal(h.seen[1].options.clockTime(),0,'its clock starts where it starts');
+  assert.equal(h.seen.length,1);assert.equal(h.seen[0].options.startOffset,0);assert.ok(Math.abs(h.seen[0].options.playbackRate-1.5)<1e-9,'a fitted chain');
+  for(const ms of [300,2000,400,d1/1.5-400])t.mock.timers.tick(ms),await flushRender();
+  assert.equal(h.seen.length,2);assert.ok(Math.abs(h.seen[1].at-(1000+700+300+2000+d1/1.5))<1);
+  assert.equal(h.seen[1].options.startOffset,0,'no seek into the next take: the take time counts at its own rate');
+  assert.ok(Math.abs(h.seen[1].options.clockTime())<.01,'its clock starts where it starts');
   await pending;
 });
 
-test('an expired chain with a shoe entry only shows its committed cards',async t=>{
-  const material=reducedFilmedMaterial(),firstDuration=frameMs(dragonTake('1:base').frames);
-  const expired=timedPorts(t,{events:[filmedBox(0,3)],filmedMaterial:material});
-  t.mock.timers.tick(700+2000+firstDuration+1000);
-  await expired.start();assert.equal(expired.seen.length,0);assert.deepEqual(expired.shown,[3]);
+test('only a shoe entry that played anchors the chain, never a take without it or the untimed standard',async t=>{
+  const d1=frameMs(dragonTake('1:base').frames);
+  // The answer carried no entry (no toShoe in its frozen inventory): the take is the step's first film.
+  const noEntry=timedPorts(t,{events:[filmedBox(0,1),filmedBox(1,2)],filmedMaterial:reducedFilmedMaterial(),present:async(_event,options)=>{
+    if(noEntry.seen.length>1)return true;
+    await entryWait(300);firstFrame(options,1,'take');await entryWait(d1);return true;
+  }});
+  const first=noEntry.start();t.mock.timers.tick(700);await flushRender();
+  for(const ms of [300,d1])t.mock.timers.tick(ms),await flushRender();
+  assert.equal(noEntry.seen.length,1,'the next take keeps its planned time');
+  t.mock.timers.tick(2000-300);await flushRender();
+  assert.equal(noEntry.seen.length,2);assert.equal(noEntry.seen[1].at,1000+700+2000+d1);assert.equal(noEntry.seen[1].options.startOffset,0);
+  await first;
+  // The exact take failed after 2.5 s and the standard played instead: the standard does not move the chain.
+  const standard=timedPorts(t,{events:[filmedBox(0,1),filmedBox(1,2)],filmedMaterial:reducedFilmedMaterial(),enableTimers:false,present:async(_event,options)=>{
+    if(standard.seen.length>1)return true;
+    options.onProgress({clip:1,role:'take',phase:'prepare'});options.onProgress({clip:1,role:'take',phase:'play'});await entryWait(2500);
+    firstFrame(options,2,'standard');await entryWait(d1);return true;
+  }});
+  const start=Date.now(),second=standard.start();t.mock.timers.tick(700);await flushRender();
+  for(const ms of [2500,d1])t.mock.timers.tick(ms),await flushRender();
+  assert.equal(standard.seen.length,2);assert.equal(standard.seen[1].at,start+700+2500+d1);
+  assert.ok(Math.abs(standard.seen[1].options.startOffset-.5)<1e-9,'the next take joins in phase: 500 ms lost to the failed take stay lost');
+  await second;
+});
+
+test('a late shoe entry moves the step deadline with the chain, so its exit clip is not left as late',async t=>{
+  const d1=frameMs(dragonTake('1:base').frames);let exitAborted=null;
+  const h=timedPorts(t,{events:[filmedBox(0,1)],filmedMaterial:reducedFilmedMaterial({fromMs:250}),present:async(_event,options)=>{
+    await entryWait(300);firstFrame(options,1,'before');await entryWait(2000);firstFrame(options,2,'take');await entryWait(d1);
+    // 300 ms after the planned end of the take, 50 ms past the exit's planned end: the exit begins.
+    options.onProgress({clip:3,role:'after',phase:'prepare'});exitAborted=options.signal.aborted;
+    options.onProgress({clip:3,role:'after',phase:'play'});options.onProgress({clip:3,role:'after',phase:'frame',time:0});await entryWait(250);
+    return true;
+  }});
+  const pending=h.start();t.mock.timers.tick(700);await flushRender();
+  for(const ms of [300,2000,d1,250])t.mock.timers.tick(ms),await flushRender();
+  assert.equal(exitAborted,false,'the exit plays: the step deadline moved 300 ms with the chain');
+  await pending;assert.deepEqual(h.shown,[1]);
 });
 
 
