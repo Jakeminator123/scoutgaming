@@ -23,7 +23,7 @@ som spelets drag, och att väntan sker med en anslutning ur en pool på 8.
 | Sats | Anrop | Total | Medel | Max |
 | --- | --- | --- | --- | --- |
 | `pg_advisory_xact_lock(1129467984)` (globala låset G) | 2 261 | 428 s | 189 ms | 2,98 s |
-| `pg_advisory_xact_lock($1::integer,$2::integer)` (scope, rum, audit) | 8 343 | 290 s | 35 ms | 2,1 s |
+| `pg_advisory_xact_lock($1::integer,$2::integer)` (scope, spelbord, audit) | 8 343 | 290 s | 35 ms | 2,1 s |
 | `SELECT body … shared_table_rooms WHERE room_id=$1` | 712 472 (8,5/s) | 93 s | 0,13 ms | 68 ms |
 | `set_config(lock_timeout, statement_timeout)` | 1 959 180 (23/s) | 22 s | 0,01 ms | 193 ms |
 
@@ -60,7 +60,7 @@ Admin: `/studio/api/project` 239 ms (111 kB), `/studio/api/videos` 258 ms (381 k
 `admin/overview` 212 ms (`studio_api;dur=207`), `admin/players` 98 ms,
 `auth/session` 92 ms men 1 016 ms första gången (`studio_runtime;dur=201`, kallstart).
 `x-vercel-cache` MISS på alla API-svar. `/studio/api/dealers` och `/studio/api/rooms`
-finns inte; Admin läser dealers via `project` och rum via `admin/*`.
+finns inte; Admin läser dealers via `project` och spelbord via `admin/*`.
 
 **Neon.** ep-fragrant-meadow-b1qzb0qv: aws-eu-central-1, 0,25–8 CU,
 `suspend_timeout_seconds` 0 (standard, 5 min). Ingen start/suspend sedan
@@ -95,7 +95,7 @@ Vercel kör i fra1, så motor, Studio och databas delar region.
    pool eller semafor för låsta enheter. **Effekt:** inga följdstopp.
 4. **Pollingen gör fyra rundresor per läsning.** Motorn kör `runPass` var 250 ms
    (`postgres-runtime.mjs:53`, ej satt i `server.mjs:1157`). Varje pass läser
-   rumslistan, varje rum, medlemmar och outbox i egna transaktioner
+   spelbordslistan, varje spelbord, medlemmar och outbox i egna transaktioner
    (`coordinator.mjs:732-770`, `:898-911`). Varje läsning är BEGIN, `set_config`,
    SELECT och COMMIT (`postgres-store.mjs:79-80`, `:96`). Det ger ≈ 23
    transaktioner och ≈ 95 satser per sekund, nästan allt från pollingen och även utan spelare.
@@ -105,10 +105,10 @@ Vercel kör i fra1, så motor, Studio och databas delar region.
 5. **Admin-sparningar köar bakom spelet.** Skrivande Studio-transaktioner tar samma
    scope-lås (`repository.mjs:84`) som spelets delade transaktioner. Åtgärd 1 löser det mesta.
 6. **Lobbyns katalog läses om för varje anrop.** `/api/operators` läser varje
-   bolags rum i tur och ordning (`services/game/operators/public-operators.mjs:36-55`),
-   och varje rumsläsning hämtar operatör, paket, `policy.readSaved()`, gränser
+   bolags spelbord i tur och ordning (`services/game/operators/public-operators.mjs:36-55`),
+   och varje rumsläsning hämtar bolag, publicering, `policy.readSaved()`, gränser
    och config-huvuden utan cache (`packages/operators/server/public-rooms.mjs:85-110`).
-   **Förslag:** cache per paketrevision och sparad revision i 5–10 s.
+   **Förslag:** cache per publiceringsnummer och sparad revision i 5–10 s.
    **Effekt:** 0,6–0,7 s ner mot 50 ms för lobbyn.
 7. **Kallstart i Studio (låg prioritet).** Ny Vercel-instans kör migrationsplanen
    (`apps/studio/lib/studio-native-runtime.mjs:173`; 434 gånger på 23 h) och gav 1,0 s.
@@ -125,7 +125,7 @@ kontrollerar sats för sats. De passar en egen PR med riktade prov.
 
 - Låsens innehavstid per väg: motorn skickar ingen `server-timing`, och läsrollen
   saknar pg_stat_statements och rättigheter på `croupier_game.shared_table_*`.
-  Rumskroppens storlek och antal rum är därför inte mätta.
+  Rumskroppens storlek och antal spelbord är därför inte mätta.
 - Spelvägarna med spelarsession (bindning, select, kommando) mättes inte själv;
   siffrorna ovan kommer från Renders request-loggar.
 - Renders loggar efter 19:10Z kom inte med i API-svaret.

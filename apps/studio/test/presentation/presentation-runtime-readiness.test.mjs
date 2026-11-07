@@ -195,9 +195,9 @@ test('anchor presence gates active, archived and frozen geometry on v21 before a
 test('a declared VILA/REDO pose chain on a blackjack clip gates media writes on v22, not on the roulette v12 feature',async()=>{
   const chained={label:'Plats 1',dealerId:'dragan',eventId:'deal.player.left',kind:'action',role:'alternative',situation:'box0',notes:'',playback:'once',startPose:'VILA',endPose:'REDO'};
   const plain={...chained};delete plain.startPose;delete plain.endPose;
-  assert.deepEqual(extendedDealerMediaFeatures(chained),{recordedSpeech:false,recordedEmbeddedAv:false,mediaAlpha:false,rouletteMedia:false,clipPoses:true,dealerSourceFit:false,silentGesture:false,sceneTransition:false});
-  assert.deepEqual(extendedDealerMediaFeatures(plain),{recordedSpeech:false,recordedEmbeddedAv:false,mediaAlpha:false,rouletteMedia:false,clipPoses:false,dealerSourceFit:false,silentGesture:false,sceneTransition:false});
-  assert.deepEqual(extendedDealerMediaFeatures({eventId:'roulette.reference',game:'roulette',action:'reference',startPose:'VILA',endPose:'VILA'}),{recordedSpeech:false,recordedEmbeddedAv:false,mediaAlpha:false,rouletteMedia:true,clipPoses:false,dealerSourceFit:false,silentGesture:false,sceneTransition:false});
+  assert.deepEqual(extendedDealerMediaFeatures(chained),{recordedSpeech:false,recordedEmbeddedAv:false,mediaAlpha:false,rouletteMedia:false,clipPoses:true,dealerSourceFit:false,silentGesture:false,sceneTransition:false,sceneTransitionDealerPlane:false});
+  assert.deepEqual(extendedDealerMediaFeatures(plain),{recordedSpeech:false,recordedEmbeddedAv:false,mediaAlpha:false,rouletteMedia:false,clipPoses:false,dealerSourceFit:false,silentGesture:false,sceneTransition:false,sceneTransitionDealerPlane:false});
+  assert.deepEqual(extendedDealerMediaFeatures({eventId:'roulette.reference',game:'roulette',action:'reference',startPose:'VILA',endPose:'VILA'}),{recordedSpeech:false,recordedEmbeddedAv:false,mediaAlpha:false,rouletteMedia:true,clipPoses:false,dealerSourceFit:false,silentGesture:false,sceneTransition:false,sceneTransitionDealerPlane:false});
   for(const version of [21,22]){
     const f=fixture({fetcher:async()=>Response.json(presentationCapabilitiesForVersion(version))});
     const work=()=>f.wrapped.registerMedia({id:'40000000-0000-4000-8000-000000000001',classification:chained});
@@ -254,6 +254,20 @@ test('a silent gesture in a speech slot gates media writes and frozen packages o
     const save=()=>g.wrapped.saveDocument('presentation-package',{value:frozen});
     if(version===44)await assert.rejects(save,blocked);else await save();
     assert.equal(g.writes.length,version===45?1:0);
+  }
+});
+// v54: the same slot as a dealer-plane clip on green screen (the dealer's green key) needs a player that draws it
+// through the dealer layer; an older engine rejects that compositing on the record, so the write stops before SQL.
+test('a green dealer-plane Dealer kommer in / går ut record needs v54 before SQL; the opaque whole scene stays on v46',async()=>{
+  const scene={dealerId:'astrid',eventId:'transition.scene',kind:'action',role:'standard',situation:'exit',label:'Från bord',notes:'',playback:'once',
+    compositing:{mode:'green-screen',threshold:.23,softness:.15,despill:0}};
+  assert.equal(extendedDealerMediaFeatures(scene).sceneTransitionDealerPlane,true);
+  for(const version of [53,54]){
+    const f=fixture({fetcher:async(_url,{headers})=>Number(headers['X-Presentation-Capability-Version'])>version?new Response(null,{status:406}):Response.json(presentationCapabilitiesForVersion(version))});
+    const work=()=>f.wrapped.registerMedia({id:'40000000-0000-4000-8000-000000000054',classification:scene});
+    if(version===53)await assert.rejects(work,blocked);else await work();
+    assert.equal(f.fetches[0][1].headers['X-Presentation-Capability-Version'],'54');
+    assert.equal(f.writes.length,version===54?1:0);
   }
 });
 test('Dealer kommer in / går ut (transition.scene) gates media writes, saved events and lines and frozen packages on v46 before SQL',async()=>{

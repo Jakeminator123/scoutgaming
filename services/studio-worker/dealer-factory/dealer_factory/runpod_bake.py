@@ -10,6 +10,8 @@ resten av varje ruta är dealerns egen bankruta. Kedjan:
   2. Talbas: en ruteplan över dealerns bank som börjar och slutar på VILA-rutan. Förval `pingpong`: från
      VILA-rutan framåt i viloklippet och samma väg tillbaka (eller bakåt och fram om VILA ligger sent i klippet).
      `vila`: VILA-rutan stilla hela klippet. Ingen ny video behövs; rutorna finns redan i banken.
+     `talkropp`: VILA-rutan, fram och tillbaka över dealerns tal-kropp (ett eget klipp i banken: lugn dealer,
+     läpparna stängda, små huvud- och axelrörelser, VILA först och sist), VILA-rutan igen.
   3. Fil-op: jobbet går till en RunPod Serverless-endpoint med workerns image och dealerns förberedda bank på
      endpointens volym (MOVING_BANK_STORE). Svaret bär MP4:an (base64) och en attestering av exakt bank, ljud,
      plan och release; allt kontrolleras här innan något skrivs.
@@ -47,7 +49,7 @@ AUDIO_RATE = 48000
 DEFAULT_TTL_SECONDS = 600
 RUNPOD_API = "https://api.runpod.ai/v2"
 OUTPUT_DIR = Path("generated") / "speech-runpod"
-TALBAS_MODES = ("pingpong", "vila")
+TALBAS_MODES = ("pingpong", "vila", "talkropp")
 # ElevenLabs-inställningarna från dagens prov (tal-prov/JOURNAL.md); speech.py:s förval är 0.5/0.85/0.1.
 PROVEN_VOICE_SETTINGS = {"stability": 0.6, "similarity_boost": 0.8, "style": 0.0, "use_speaker_boost": True}
 
@@ -72,6 +74,8 @@ def talbas_rows(sources: dict[str, Any], total: int, mode: str = "pingpong") -> 
         raise ValueError("talbas_too_long")
     if mode == "vila":
         return [["vila", 0, total]]
+    if mode == "talkropp":
+        return talkropp_rows(sources, total)
     rest = sources["rest"]
     clip = next((c for c in sources["clips"] if c["videoId"] == rest["videoId"]), None)
     if clip is None:
@@ -87,6 +91,32 @@ def talbas_rows(sources: dict[str, Any], total: int, mode: str = "pingpong") -> 
         raise ValueError("talbas_too_short")
     frames = [start + direction * min(k, total - 1 - k) for k in range(total)]
     return compress_rows("clip-" + rest["videoId"], frames)
+
+
+def talkropp_clip(sources: dict[str, Any]) -> dict[str, Any]:
+    """Bankens tal-kropp: det enda klippet som inte är VILA-rutans viloklipp (make_sources med --talkropp)."""
+    others = [c for c in sources["clips"] if c["videoId"] != sources["rest"]["videoId"]]
+    if len(others) != 1:
+        raise ValueError("talbas_talkropp_missing")
+    return others[0]
+
+
+def talkropp_rows(sources: dict[str, Any], total: int) -> list[list[Any]]:
+    """VILA-rutan, sedan fram och tillbaka över tal-kroppen från dess ruta 1, sedan VILA-rutan igen.
+
+    Tal-kroppen är genererad med VILA som första och sista ruta (dealer.mjs, dealer-talkropp-*), så dess ruta 0 är
+    VILA-bilden i en annan kodning; planen tar därför viloklippets exakta VILA-ruta i båda ändar (workern kräver
+    exakt den rutan, bake_edges_not_rest) och tal-kroppens rutor 1… däremellan. Ingen loop: en replik som är längre
+    än tal-kroppen fram och tillbaka nekas (talbas_too_short)."""
+    body = talkropp_clip(sources)
+    take, count = "clip-" + body["videoId"], body["frameCount"]
+    if total <= 2:
+        return [["vila", 0, total]]
+    middle = total - 2
+    if 1 + (middle - 1) // 2 >= count:
+        raise ValueError("talbas_too_short")
+    frames = [1 + min(k, middle - 1 - k) for k in range(middle)]
+    return [["vila", 0, 1], *compress_rows(take, frames), ["vila", 0, 1]]
 
 
 def compress_rows(take: str, frames: list[int]) -> list[list[Any]]:
@@ -381,4 +411,5 @@ def _now() -> str:
 
 
 __all__ = ["bake_line", "build_job", "compress_rows", "default_release_sha256", "expand_rows", "pcm_frames", "read_bank",
-           "runpod_submit", "talbas_rows", "verify_result", "PROVEN_VOICE_SETTINGS", "TALBAS_MODES"]
+           "runpod_submit", "talbas_rows", "talkropp_clip", "talkropp_rows", "verify_result", "PROVEN_VOICE_SETTINGS",
+           "TALBAS_MODES"]

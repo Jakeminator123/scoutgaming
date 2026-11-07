@@ -22,7 +22,7 @@ import {validateRuntimeCatalogRecord} from '../../../../packages/studio-registry
 import {normalizeProject} from '../../../../packages/presentation/contracts/studio-model.mjs';
 import {isPresentationRoom,isRoomOperatorId,roomGame} from '../../../../packages/presentation/contracts/presentation-room.mjs';
 import {isGameLaneId} from '../../../../packages/presentation/contracts/game-lane-id.mjs';
-import {captureFrozenPresentation,selectedRegisteredIdleDefaults,assertCapturedPresentationMedia,assertPublishedRoomBindings} from '../../../../packages/presentation/server/frozen-presentation-capture.mjs';
+import {captureFrozenPresentation,selectedRegisteredIdleDefaults,assertCapturedPresentationMedia,assertPublishedRoomBindings,unpublishedMediaPreconditions} from '../../../../packages/presentation/server/frozen-presentation-capture.mjs';
 import {readPackagePresentation,resolvePackageRoomDealer,withPackagePresentation,publicPackageBranding} from '../../../../packages/presentation/server/presentation-package.mjs';
 import {listPackageRooms,packageRoomsFor,resolvePackageRoom} from '../../../../packages/presentation/server/package-rooms.mjs';
 import {resolveNativeRoomGameMaterial} from '../../../../packages/presentation/server/native-room-game-material.mjs';
@@ -339,9 +339,10 @@ export function createRoomRelease({pool, scope, repository, videoRegistry, store
       || rooms.some(room => room.presentationLaneId === id && (room.game ?? 'blackjack') === 'blackjack'));
     const rouletteLanes = lanes.filter(id => rooms.some(room => room.presentationLaneId === id && room.game === 'roulette'));
     // An unchanged background experience keeps the bytes of the current version: no room rebinds for it.
+    const previous = readPackagePresentation(current);
     const captured = captureFrozenPresentation({snapshot, selectedLaneIds:lanes, inventory,
       requiredIdleDealerIds:selectedRegisteredIdleDefaults(saved, blackjackLanes),
-      requiredRouletteIdleDealerIds:selectedRegisteredIdleDefaults(saved, rouletteLanes), previous:readPackagePresentation(current)});
+      requiredRouletteIdleDealerIds:selectedRegisteredIdleDefaults(saved, rouletteLanes), previous});
     let presentation = captured.presentation, materialWarnings = [], materialFingerprint = null;
     if (materials) {
       const merged = mergeOperatorMaterialsForPublication({presentation, rows, rooms:publicationRooms(administration, operatorId, current),
@@ -361,7 +362,9 @@ export function createRoomRelease({pool, scope, repository, videoRegistry, store
     candidate.rooms = packageRoomsFor(administration, candidate);
     // Presentationen tar tyst bort val den inte bär; ett utkastval får inte försvinna så.
     if (includeDraft && lostDraftChoices({live:current.branding, draft:brandingDraft.branding, candidate:candidate.branding}).length) invalid(DRAFT_INVALID);
-    return {presentation, candidate, mediaPreconditions:captured.mediaPreconditions, materialWarnings, materialFingerprint};
+    // Provider check only for clips the live package does not already carry; the lock rechecks all.
+    return {presentation, candidate, mediaPreconditions:captured.mediaPreconditions,
+      newMediaPreconditions:unpublishedMediaPreconditions(captured.mediaPreconditions, previous), materialWarnings, materialFingerprint};
   }
   // Samma materialkontroll som room-game-config-api.mjs material(): rummets material
   // löses mot kandidatpaketet, varje frusen post ska vara lika med registrets post och
@@ -523,7 +526,7 @@ export function createRoomRelease({pool, scope, repository, videoRegistry, store
       invalid('studio_release_unchanged');
     }
     await roomMaterial({snapshot:state.snapshot, candidate:built.candidate, presentation:built.presentation, room:state.room, gameConfig:body.gameConfig});
-    if (built.mediaPreconditions.length) await videoRegistry.verifyCapturedMedia(built.mediaPreconditions);
+    if (built.mediaPreconditions.length) await videoRegistry.verifyCapturedMedia(built.newMediaPreconditions);
     const administration = structuredClone(state.administration);
     // Djupfryst: en förberedelse kan inte ändras mellan förhandsvisning och lås.
     const value = freeze({action:ROOM_RELEASE_ACTION, intent:canonicalStudioJson(body), operatorId:body.operatorId, roomId:body.roomId,
@@ -580,7 +583,7 @@ export function createRoomRelease({pool, scope, repository, videoRegistry, store
       if (others.some(room => releaseAreas(built.candidate, built.presentation, room, null)?.roomChoices.table !== table)) invalid('ai_adopt_other_room_table');
     }
     await roomMaterial({snapshot:state.snapshot, candidate:built.candidate, presentation:built.presentation, room:state.room, gameConfig:live.gameConfig});
-    if (built.mediaPreconditions.length) await videoRegistry.verifyCapturedMedia(built.mediaPreconditions);
+    if (built.mediaPreconditions.length) await videoRegistry.verifyCapturedMedia(built.newMediaPreconditions);
     const administration = structuredClone(state.administration);
     const value = freeze({action:AI_ADOPT_ACTION, intent:canonicalStudioJson(body), operatorId:body.operatorId, roomId:body.roomId,
       expectedPackageRevision:state.current.revision, projectRevision:state.snapshot.projectDocument.revision,

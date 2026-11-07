@@ -17,5 +17,7 @@ export const BLOCK = Object.freeze([
 ]);
 
 export const aleph2 = sekunder => ({ ovre: Math.ceil(sekunder * 28), forvantat: Math.floor(sekunder) * 28 });
+// Grundloopen, varianterna, gesten och till/från bord: wan3(5) = 100 per kandidat. Tal-kroppen (talkropp.mjs): wan3(10) = 200
+// per kandidat, två kandidater = 400 per dealer; dealerstegets högsta blir då 2 770 (förväntat 2 642).
 export const wan3 = (sekunder = 5) => ({ ovre: 20 * sekunder, forvantat: 20 * sekunder });
 export const usd = credits => (credits * USD_PER_CREDIT).toFixed(2).replace('.', ',');

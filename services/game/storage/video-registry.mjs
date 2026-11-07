@@ -3,7 +3,7 @@ import { createVideoRegistry } from '../../../packages/studio-registry/server/re
 import { createNeonVideoRegistry as createRegistryReader } from '../../../packages/studio-registry/server/registry-reader.mjs';
 import { createLocalVideoReaders } from '../../../packages/studio-registry/server/local-video-readers.mjs';
 import { createMediaBlobIndex } from '../../../packages/studio-registry/server/media-blob-index.mjs';
-import { getPrivateMedia } from './blob-media.mjs';
+import { getPrivateMedia, checkPrivateMediaMetadata } from './blob-media.mjs';
 import * as mediaBlobIndex from './media-blob-index.mjs';
 export { exactHttpsOrigin } from '../../../packages/studio-registry/server/registry-core.mjs';
 
@@ -28,5 +28,5 @@ export function createNeonVideoRegistry({ repository, scope, env = process.env, 
   const reader = createVideoRegistry({ repositoryRoot: root, previewUrl, uploadDirectory: () => null,
     readUploads: async () => { throw new Error('Explicit cloud registry records required.'); },
     readClassifications: async () => [], getPrivateMedia, mediaBlobIndex: cloudIndex });
-  return createRegistryReader({ repository, scope, env, options: { ...options, repositoryRoot: root }, reader, getPrivateMedia });
+  return createRegistryReader({ repository, scope, env, options: { ...options, repositoryRoot: root }, reader, checkPrivateMedia: checkPrivateMediaMetadata });
 }

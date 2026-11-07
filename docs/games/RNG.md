@@ -158,7 +158,7 @@ Exakt underlag beror på labb och marknad. Typiskt begärs:
 
 ### Kedjans räckvidd
 
-En generator per dragning ger varje journal exakt en post med löpnummer 1, och `chain` är SHA-256 av startvärdet och kvittot. Kedjan bevisar alltså en dragning men binder inte ihop dragningar: det finns ingen global sekvens per bord eller rum. En dragning i en transaktion som rullas tillbaka (presentationens veto i koordinatorn, ett nativekommando som kastar efter blandningen) lämnar ingen post, och en ny blandning syns inte som en lucka i någon kedja. Ordningen mellan dragningar kommer i stället från de varaktiga loggarna: V3:s hashkedjade auditkedja (`verifyChain`) med `nextShoeId` i varje skoavslut, nativebordets ledgerrader och rouletteeventen. Ett varaktigt löpnummer eller en kedja per bord är inte byggt; vetot tas bort i [MOTORKARNA](../plans/MOTORKARNA.md) steg 6.
+En generator per dragning ger varje journal exakt en post med löpnummer 1, och `chain` är SHA-256 av startvärdet och kvittot. Kedjan bevisar alltså en dragning men binder inte ihop dragningar: det finns ingen global sekvens per spelbord. En dragning i en transaktion som rullas tillbaka (presentationens veto i koordinatorn, ett nativekommando som kastar efter blandningen) lämnar ingen post, och en ny blandning syns inte som en lucka i någon kedja. Ordningen mellan dragningar kommer i stället från de varaktiga loggarna: V3:s hashkedjade auditkedja (`verifyChain`) med `nextShoeId` i varje skoavslut, nativebordets ledgerrader och rouletteeventen. Ett varaktigt löpnummer eller en kedja per bord är inte byggt; vetot tas bort i [MOTORKARNA](../plans/MOTORKARNA.md) steg 6.
 
 ## Vad ett labb kan verifiera
 
@@ -170,6 +170,6 @@ En generator per dragning ger varje journal exakt en post med löpnummer 1, och 
 ## Det som inte görs här
 
 - Presentationens veto flyttas inte här; det tas bort i [MOTORKARNA](../plans/MOTORKARNA.md) steg 6.
-- Inget varaktigt löpnummer eller ingen kedja per bord eller rum ([Kedjans räckvidd](#kedjans-räckvidd)), och nativebordet har inget commit/reveal-skobevis som V3. Nativebordets produktstatus är fortfarande MOTORKARNA:s öppna beslut 1.
+- Inget varaktigt löpnummer eller ingen kedja per spelbord ([Kedjans räckvidd](#kedjans-räckvidd)), och nativebordet har inget commit/reveal-skobevis som V3. Nativebordets produktstatus är fortfarande MOTORKARNA:s öppna beslut 1.
 - Inga statistiska sviter (STS, Dieharder) körs i CI; de är för tunga och körs av labbet mot filerna ovan.
 - Inga spelregler, sannolikheter eller utbetalningar ändras.

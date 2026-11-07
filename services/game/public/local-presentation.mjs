@@ -1,6 +1,7 @@
 import { isActiveDealerId } from '../../../packages/presentation/contracts/dealer-identity.mjs';
 import { recordedSpeechForVideo } from '../../../packages/presentation/contracts/recorded-speech.mjs';
 import { createLiveIdleController } from '../../../packages/presentation/runtime/live-idle.mjs';
+import { sceneTransitionPlane } from '../../../packages/presentation/contracts/scene-transitions.mjs';
 
 // Player-facing speech and action-film texts. The browser's, server's or
 // provider's reason (and HTTP status/code) stays in the receipt.
@@ -523,7 +524,9 @@ export async function createLocalPresentation({ player, host, dealerId, version,
   // Studio rehearsal keep their own per-play read, except on a shared table (idleConfigRead=false).
   // readAhead: this idle film's package read, started while the previous idle played (prepareNextIdle).
   // handoverReady: the idle's seam, passed to playLocalFilm.
-  async function film(video, { signal, kind, details = {}, onPrepared, onFrame, onMediaFrame, onEvent, onProgress, timing = {}, selected = false, readAhead = null, handoverReady = null } = {}) {
+  // compositionKind: how the compositor draws the clip when it differs from the receipt's kind (a dealer-plane
+  // scene transition is a 'scene' receipt drawn as a keyed dealer-layer clip).
+  async function film(video, { signal, kind, compositionKind = kind, details = {}, onPrepared, onFrame, onMediaFrame, onEvent, onProgress, timing = {}, selected = false, readAhead = null, handoverReady = null } = {}) {
     const own = new AbortController(); active = own;
     if (kind === 'idle') idleFirstFor(video);
     const ownSerial = serial, ownVersion = version();
@@ -543,7 +546,7 @@ export async function createLocalPresentation({ player, host, dealerId, version,
         if (!current.ok) throw new Error('Dealerns film är inte längre tillgänglig');
       }
       if(composition)await composition.prepareClip(video.compositing ?? video.classification?.compositing,video.framing ?? video.classification?.framing,
-        {kind,sourceFit:video.sourceFit ?? video.classification?.sourceFit});
+        {kind:compositionKind,sourceFit:video.sourceFit ?? video.classification?.sourceFit});
       if(own.signal.aborted)throw new DOMException('Presentation cancelled','AbortError');
       onPrepared?.();
       onProgress?.({phase:'play'});
@@ -841,7 +844,10 @@ export async function createLocalPresentation({ player, host, dealerId, version,
     get idleBackground() { return !closed && !action && !speech && presentationKind === 'idle'; },
     // Dealer kommer in / går ut (capability v46): the room's frozen whole-scene clip for one direction
     // (config.sceneTransitions, by id and hash), played edge to edge over the environment (composition
-    // kind 'scene'). The clip owns the stage like an action: state() calls while it plays (ready, chat,
+    // kind 'scene'). A dealer-plane clip on green screen (capability v54, its compositing a green key) plays
+    // through the dealer layer instead, keyed like the idle over background and table (composition kind
+    // 'transition', like the shoe transitions), so its empty green end leaves the empty table and scene.
+    // The clip owns the stage like an action: state() calls while it plays (ready, chat,
     // visibility) do not restart idle. After an entry the idle resumes; after an exit the empty scene
     // stays held until the dealer enters again or a game step needs the dealer. The shared table starts
     // it from its snapshots (shared-room-scene-transitions.mjs). Resolves true when the clip played, false
@@ -858,7 +864,9 @@ export async function createLocalPresentation({ player, host, dealerId, version,
       const token = ++serial, owner = {}; scene = owner; stop(); onBusy();
       let played = false;
       try {
-        await film(video, { kind: 'scene', signal, details: { direction, projectRevision: config.projectRevision || config.revision, configurationSource },
+        const plane = sceneTransitionPlane(video.compositing ?? video.classification?.compositing);
+        await film(video, { kind: 'scene', compositionKind: plane === 'dealer' ? 'transition' : 'scene', signal,
+          details: { direction, plane, projectRevision: config.projectRevision || config.revision, configurationSource },
           onFrame: () => { if (token === serial && !closed) { idle?.interruptPose?.(); seenDealer(); } } });
         played = token === serial && !closed && !signal?.aborted;
         return played;

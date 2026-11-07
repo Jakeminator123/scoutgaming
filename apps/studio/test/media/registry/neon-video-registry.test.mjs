@@ -64,7 +64,7 @@ test('live and captured retained records keep archive/tombstone states and never
 });
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createNeonVideoRegistry } from '../../../lib/neon-video-registry.mjs';
@@ -133,9 +133,17 @@ async function fixture(t,{empty=false,bankless=false}={}) {
   await writeFile(join(uploadDir,'index.json'), 'deliberately invalid old register must not be read');
   await writeFile(join(uploadDir,'classifications.json'), 'retired classifications must not be read');
   const env = {BLOB_READ_WRITE_TOKEN:'fixture-secret'};
-  const blobClient = { async get(path) {
+  // head() is the publication check (metadata only); get() is a download.
+  const providerCalls = [];
+  class BlobNotFoundError extends Error {}
+  const blobClient = { BlobNotFoundError, async get(path) {
+    providerCalls.push({method:'get',path});
     const bytes = objects.get(path); if (!bytes) return null;
     return {statusCode:200,stream:new Response(bytes).body,blob:{pathname:path,url:`https://fixture.private.blob.vercel-storage.com/${path}`,size:bytes.length,contentType:'video/mp4'}};
+  }, async head(path,options) {
+    providerCalls.push({method:'head',path}); assert.equal(options.token,env.BLOB_READ_WRITE_TOKEN);
+    const bytes = objects.get(path); if (!bytes) throw new BlobNotFoundError();
+    return {pathname:path,url:`https://fixture.private.blob.vercel-storage.com/${path}`,size:bytes.length,contentType:'video/mp4'};
   }};
   const options = {repositoryRoot:root,uploadDir,cacheDir:join(root,'scratch'),blobClient};
   const registry = createNeonVideoRegistry({repository,scope,env,options});
@@ -145,7 +153,7 @@ async function fixture(t,{empty=false,bankless=false}={}) {
       classification:{dealerId:'astrid',eventId:'deal.player.left',kind:'action',role:'alternative',situation:'box0',familyId:'astrid/deal.player.left/box0',label:'New exact clip',notes:''}};
     objects.set(record.pathname,bytes); await repository.registerMedia(record,{actor:'Operator'}); return {record,bytes};
   }
-  return {root,pool,repository,registry,env,options,items,objects,newMedia,runtimeCatalog};
+  return {root,pool,repository,registry,env,options,items,objects,newMedia,runtimeCatalog,providerCalls};
 }
 test('native registry preserves the active bank and exact Neon variants without reading retired disk indexes', async t => {
   const {registry,newMedia,items,env,root} = await fixture(t), {record} = await newMedia();
@@ -182,8 +190,8 @@ test('active bank and new Neon preview use verified private Blob bytes with HEAD
   assert.equal((await registry.response(randomUUID(),req(randomUUID()))).status,404);
 });
 
-test('captured inventory never rereads a later Studio registry or classification, including media byte verification',async t=>{
-  const {repository,registry,newMedia}=await fixture(t),{record}=await newMedia();
+test('captured inventory never rereads a later Studio registry or classification, including the provider check',async t=>{
+  const {repository,registry,newMedia,providerCalls,options:own}=await fixture(t),{record}=await newMedia();
   await repository.initializeDocument('administration',{value:{rooms:[]},revision:'admin-capture',actor:'tester'});
   const snapshot=await repository.readPresentationSnapshot();
   const captured=snapshot.mediaRows.find(row=>row.id===record.id);
@@ -196,19 +204,28 @@ test('captured inventory never rereads a later Studio registry or classification
   const inventory=await adapter.loadCaptured(snapshot);
   assert.equal(inventory.videos.find(row=>row.id===record.id).classification.label,record.classification.label);
   assert.equal((await registry.load()).videos.find(row=>row.id===record.id).classification.label,'Later label');
+  const calls=providerCalls.length,cached=async()=>(await readdir(own.cacheDir).catch(()=>[])).sort(),before=await cached();
   await registry.verifyCapturedMedia([{record,revision:captured.revision,id:record.id}]);
+  // Publication reads the provider's metadata, never the clip: no download and nothing new in the cache.
+  assert.deepEqual(providerCalls.slice(calls),[{method:'head',path:record.pathname}]);
+  assert.deepEqual(await cached(),before);
   assert.equal(repository.readDocument,beforeReads);
 });
-test('captured inventory rejects foreign scope/registration and unavailable selected immutable bytes',async t=>{
-  const {repository,registry,newMedia,objects}=await fixture(t),{record}=await newMedia();
+test('captured inventory rejects foreign scope/registration and missing or changed selected immutable objects',async t=>{
+  const {repository,registry,newMedia,objects,providerCalls}=await fixture(t),{record,bytes}=await newMedia();
   await repository.initializeDocument('administration',{value:{rooms:[]},revision:'admin-capture',actor:'tester'});
   const snapshot=await repository.readPresentationSnapshot();
   await assert.rejects(registry.loadCaptured({...snapshot,scope:{...scope,workspaceId:'other'}}),e=>e.statusCode===409);
   const tampered=structuredClone(snapshot);tampered.mediaRows[0].classification.dealerId='johanna';
   await assert.rejects(registry.loadCaptured(tampered),e=>e.statusCode===503||e.statusCode===422);
-  // A fresh UUID/path avoids the verified readback cache of the prior upload.
+  const revision=snapshot.mediaRows.find(row=>row.id===record.id).revision,check=()=>registry.verifyCapturedMedia([{record,id:record.id,revision}]);
+  await check();
+  // Another size at the exact pathname, or no object at all, refuses as before (content type: private-media-check.test.mjs).
+  objects.set(record.pathname,Buffer.concat([bytes,Buffer.from('x')]));
+  await assert.rejects(check(),e=>e.code==='studio_media_storage_unavailable');
   objects.delete(record.pathname);
-  await assert.rejects(registry.verifyCapturedMedia([{record,id:record.id,revision:snapshot.mediaRows[0].revision}]),e=>e.code==='studio_media_storage_unavailable');
+  await assert.rejects(check(),e=>e.code==='studio_media_storage_unavailable');
+  assert.equal(providerCalls.some(call=>call.method==='get'),false,'the check never downloads');
 });
 
 test('captured bank response uses its original catalog after current Neon metadata changes',async t=>{

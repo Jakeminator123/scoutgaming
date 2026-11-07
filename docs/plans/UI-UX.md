@@ -4,9 +4,9 @@ Status: plan, 3 november 2026; krympt 4 november mot `main` 2b1d100ec. Ägare: U
 
 ## 1. Begrepp: Miljö, Material och versioner
 
-**Miljö** är en versionerad, uppmätt uppsättning dealerversion + bakgrund + bord + stol + geometri (V3), kallad parning. En ändrad del ger en ny miljöversion, aldrig en ändrad gammal. **Material** är ett bibliotek där all uppladdning har V3-manifest eller serverns mätning.
+**Miljö** är en versionerad, uppmätt V3-samling av dealerns underlag + bakgrund + bord + stol + geometri (V3), kallad parning. En ändrad del ger en ny miljöversion, aldrig en ändrad gammal. **Material** är ett bibliotek där all uppladdning har V3-manifest eller serverns mätning.
 
-Fem versionsbegrepp finns: Dealer Studio-versionens `sequence`, materialets `assetVersion`, bolagets tilldelning (`packageRevision`), spelbordets publicering (journalen) och projektutkastets `revision`. De visas bara på tre ställen: Dealer › Miljö (dealerns versioner och deras material), Bolag › Versioner (vad varje publicerad tilldelning bar) och Spelbord › Historik (vad spelaren fick, med V3-kontrollens chip Uppmätt/Avvikelse/Ej verifierad per del).
+Fem versionsbegrepp finns: miljöversionens `sequence`, materialets `assetVersion`, bolagets tilldelning (`packageRevision`), spelbordets publicering (journalen) och projektutkastets `revision`. De visas bara på tre ställen: Dealer › Miljö (dealerns versioner och deras material), Bolag › Versioner (vad varje publicerad tilldelning bar) och Spelbord › Historik (vad spelaren fick, med V3-kontrollens chip Uppmätt/Avvikelse/Ej verifierad per del).
 
 ## 2. Kvarvarande fynd
 
@@ -49,7 +49,7 @@ Ett mönster för dealer, material, miljö, bolag, spelbord och klipp: **Ta bort
 
 - Ledger, journal och publiceringshistorik raderas aldrig; ID:n återanvänds aldrig. Ett borttaget bolag stängs och försvinner ur Admin men dess rader blir kvar.
 - Bytes i Blob raderas bara via referensgrinden (`pending` → exakt objekt → `deleted`) när inget annat refererar dem.
-- Kontrollens `requires` stoppar bara där servern annars skulle peka på något som inte finns: spelbord vars publicerade version visar en dealer eller miljö behöver dagens ersättare, standardutseendet behöver sitt spelbord, och ett klipp som är bundet eller publicerat behåller dagens regel. Q7:s förval att pausa sådana spelbord i stället är inte infört; servern kräver ersättaren som i dag.
+- Kontrollens `requires` stoppar bara där servern annars skulle peka på något som inte finns: spelbord vars publicerade version visar en dealer eller miljö behöver dagens ersättare, standardmaterialvalet behöver sitt spelbord, och ett klipp som är bundet eller publicerat behåller dagens regel. Q7:s förval att pausa sådana spelbord i stället är inte infört; servern kräver ersättaren som i dag.
 
 Server-PR:en är levererad. Klient-PR:en byter papperskorgarna (F11) mot Ta bort och dialogen och tar bort Papperskorg-flikarna och Arkiverat-filtret; därefter tas serverns papperskorgs- och återställningsvägar bort. Dessa regler ändras i samma leverans som servern:
 

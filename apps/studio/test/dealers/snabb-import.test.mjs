@@ -74,7 +74,7 @@ function fakeJobBlob(d) {
   return { store, async get(key) { const bytes = store.get(key); return bytes ? { stream: new Response(bytes).body, size: bytes.length, contentType: 'application/octet-stream' } : null; } };
 }
 
-async function fixture(t, d = withPassning(syntheticDelivery()), { runtimePatch = {} } = {}) {
+async function fixture(t, d = withPassning(syntheticDelivery()), { runtimePatch = {}, engine = Infinity } = {}) {
   const pool = await createPglitePool(); t.after(() => pool.end());
   const migrations = await planStudioMigrations({ pool }); await applyStudioMigrations({ pool, expectedTarget: migrations.target, confirm: true });
   const raw = createStudioRepository({ pool, scope });
@@ -83,7 +83,9 @@ async function fixture(t, d = withPassning(syntheticDelivery()), { runtimePatch 
   // Klockan går en tick per kapabilitetsfråga (varje skrivning frågar spelmotorn), så budgeten mäts i skrivningar.
   const clock = { t: 0 };
   const repository = wrapNativePresentationRepository(raw, { env: { CROUPIER_BACKEND_ORIGIN: 'https://render.example.invalid' },
-    fetchImpl: async (_url, { headers }) => { clock.t += 1; return Response.json(presentationCapabilitiesForVersion(Number(headers['X-Presentation-Capability-Version'] ?? 2))); } });
+    // engine: spelmotorns högsta kapabilitet (en äldre motor svarar 406 på en högre).
+    fetchImpl: async (_url, { headers }) => { clock.t += 1; const version = Number(headers['X-Presentation-Capability-Version'] ?? 2);
+      return version > engine ? new Response(null, { status: 406 }) : Response.json(presentationCapabilitiesForVersion(version)); } });
   const mutationTransaction = createNativePresentationMutationTransaction({ repository, pool, scope, boDb: { transaction: async work => work() } });
   const videoRegistry = async () => ({ videos: (await raw.listMedia({ limit: 5000 })).map(row => ({ ...row, dealer: row.classification.dealerId, bytes: row.size, available: true, integrity: 'verified', addedAt: row.updatedAt })),
     families: [], summary: { readable: true, snapshotReadable: true } });
@@ -496,15 +498,53 @@ test('lobbybildens typ och filändelse följer härledningen: JPEG sparas som lo
   }
 });
 
-test('till bord och från bord på grön skärm stannar i leveransen med en tydlig varning och läggs inte in i Admin', () => {
-  const d = syntheticDelivery(), plan0 = planSnabbImport(planInput(d));
-  const green = { file: 'snabb_scen_enter_01.mp4', folder: 'scen', slotId: 'transition.scene/enter', eventId: 'transition.scene', situation: 'enter', kind: 'transition',
-    // 16:9 som helscensklippet: det är fullScene false (grön skärm), inte måtten, som håller det utanför Admin.
-    startPose: 'TOM', endPose: 'VILA', role: 'standard', plane: 'dealer', width: 1920, height: 1080, fullScene: false, frivillig: true, v3Manifest: 'scen/snabb_scen_enter_01.mp4.v3.json',
-    sha256: hash('grön entré'), size: 4096, frames: 120, fps: 24, hasAudio: false };
-  d.klippkarta.clips.push(green); d.klippkarta.counts.clips = d.klippkarta.clips.length;
-  d.leverans.klipp.push({ rel: 'scen/snabb_scen_enter_01.mp4', sha256: green.sha256, size: green.size, artifact: `${green.sha256}.mp4`, v3: `${green.sha256}.v3.json` });
-  const plan = planSnabbImport(planInput(d));
-  assert.equal(plan.items.length, plan0.items.length, 'inget nytt klipp registreras');
-  assert.ok(plan.warnings.some(text => /snabb_scen_enter_01\.mp4: dealerplansversion \(grön skärm\) av Till bord finns i leveransen men läggs inte in i Admin än/.test(text)), plan.warnings.join(' | '));
+// Till bord / Från bord på grön skärm (snabbläget, tillbord.mjs): 16:9 i dealerplanets inramning. Sedan capability v54 läggs
+// de in med dealerns gröna nyckel och binds som fackstandard, i ett eget steg som aldrig stoppar dealern.
+function withGreen(d) {
+  for (const [situation, startPose, endPose] of [['enter', 'TOM', 'VILA'], ['exit', 'VILA', 'TOM']]) {
+    const file = `snabb_scen_${situation}_01.mp4`, rel = `scen/${file}`, bytes = mp4(rel);
+    d.files.set(rel, bytes);
+    d.klippkarta.clips.push({ file, folder: 'scen', slotId: `transition.scene/${situation}`, eventId: 'transition.scene', situation, kind: 'transition', startPose, endPose,
+      role: 'standard', plane: 'dealer', width: 1920, height: 1080, fullScene: false, frivillig: true, sha256: hash(bytes), size: bytes.length, frames: 120, fps: 24, hasAudio: false });
+    d.leverans.klipp.push({ rel, sha256: hash(bytes), size: bytes.length, artifact: `${hash(bytes)}.mp4` });
+  }
+  d.klippkarta.counts.clips = d.klippkarta.clips.length;
+  return d;
+}
+const GREEN_KEY = { mode: 'green-screen', threshold: 0.23, softness: 0.15, despill: 0 };
+
+test('planen: till bord och från bord på grön skärm planeras för sig med dealerns gröna nyckel; ett stående dealerplansklipp laddas inte upp', () => {
+  const plan0 = planSnabbImport(planInput(syntheticDelivery())), plan = planSnabbImport(planInput(withGreen(syntheticDelivery())));
+  assert.equal(plan.items.length, plan0.items.length, 'resten av dealern är densamma');
+  assert.deepEqual(plan.scene.map(item => [item.classification.situation, item.rel]), [['enter', 'scen/snabb_scen_enter_01.mp4'], ['exit', 'scen/snabb_scen_exit_01.mp4']]);
+  for (const item of plan.scene) {
+    assert.deepEqual(item.classification.compositing, GREEN_KEY);
+    assert.equal(item.classification.eventId, 'transition.scene'); assert.equal(item.classification.startPose, undefined, 'ingen poskedja');
+  }
+  assert.ok(!plan.warnings.some(text => /snabb_scen_(enter|exit)_01/.test(text)), plan.warnings.join(' | '));
+  assert.ok(plan.warnings.some(text => /snabb_scen_enter_plan\.mp4: dealerplansversion/.test(text)), 'det stående klippet laddas inte upp');
+});
+
+test('importen: till bord och från bord på grön skärm läggs in med nyckeln och binds som fackstandard; en äldre spelmotor ger en varning och dealern blir klar ändå', async t => {
+  const f = await fixture(t, withPassning(withGreen(syntheticDelivery())));
+  let last; for (let i = 0; i < 40 && !last?.done; i += 1) last = await run(f, { budgetMs: 1000 });
+  assert.equal(last.done, true, JSON.stringify(last));
+  const rows = await f.raw.listMedia({ limit: 5000 });
+  const scenes = rows.filter(row => row.classification.eventId === 'transition.scene' && row.classification.compositing?.mode === 'green-screen');
+  assert.equal(scenes.length, 2);
+  for (const row of scenes) assert.ok(row.mediaTiming, 'speltiden är mätt');
+  const project = (await f.project()).value;
+  const line = project.lines.find(row => row.dealerId === DEALER.id && row.eventId === 'transition.scene');
+  for (const situation of ['enter', 'exit']) {
+    const bound = line.variants.find(row => row.id === `${DEALER.id}.transition.scene.slot.${situation}`);
+    assert.equal(bound.videoGenerationId, scenes.find(row => row.classification.situation === situation).id, situation);
+  }
+  const again = await run(f);
+  assert.equal(again.done, true); assert.match(again.summary, /inget nytt att skriva/);
+  // En spelmotor före v54: posten nekas, dealern blir ändå klar, och varningen säger vad som händer.
+  const old = await fixture(t, withPassning(withGreen(syntheticDelivery())), { engine: 53 });
+  let result; for (let i = 0; i < 40 && !result?.done; i += 1) result = await run(old, { budgetMs: 1000 });
+  assert.equal(result.done, true, JSON.stringify(result));
+  assert.ok(result.warnings.some(text => /Till bord och från bord läggs in när spelservern är uppdaterad/.test(text)), result.warnings.join(' | '));
+  assert.equal((await old.raw.listMedia({ limit: 5000 })).filter(row => row.classification.eventId === 'transition.scene' && row.classification.compositing?.mode === 'green-screen').length, 0);
 });

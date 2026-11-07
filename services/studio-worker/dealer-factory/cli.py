@@ -9,9 +9,9 @@
   python cli.py speech    --name palma-man [--lines goodluck win] [--all-lines] [--voice-id ID] [--regenerate] --yes
   python cli.py speech-runpod --name vera --line placebets --admin-id vera-v1 --bank-dir <förberedd bank> \
                           --voice-id ID [--endpoint ID | --job-out job.json] [--talbas pingpong|vila] --yes
-  python cli.py speech-bank   --name vera --admin-id vera-v1 --idle vila.mp4 --idle-video-id <uuid> [--rest-frame 0]
+  python cli.py speech-bank   --name vera --admin-id vera-v1 --idle vila.mp4 --idle-video-id <uuid> [--rest-frame 0] \n                          [--talkropp talkropp.mp4 --talkropp-video-id <uuid>]
   python cli.py speech-series --name vera --admin-id vera-v1 --language sv --voice-id ID \
-                          [--endpoint ID] [--pay-elevenlabs] [--pay-runpod] [--clear-uncertain LINE ...]
+                          [--talbas pingpong|vila|talkropp] [--endpoint ID] [--pay-elevenlabs] [--pay-runpod] \n                          [--clear-uncertain LINE ...]
 """
 from __future__ import annotations
 
@@ -95,7 +95,8 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("--voice-id", default=None, help="ElevenLabs röst-id (annars ELEVENLABS_VOICE_ID i .env)")
     sp.add_argument("--model-id", default="eleven_multilingual_v2")
     sp.add_argument("--voice-settings", default=None, help="Röstinställningar som JSON (standard: talprovets 0.6/0.8/0/boost)")
-    sp.add_argument("--talbas", choices=("pingpong", "vila"), default="pingpong")
+    sp.add_argument("--talbas", choices=("pingpong", "vila", "talkropp"), default="pingpong",
+                    help="pingpong över viloklippet, stilla VILA-ruta, eller tal-kroppen (banken från speech-bank --talkropp)")
     sp.add_argument("--endpoint", default=None, help="RunPod-endpoint (annars lokal Docker-GPU)")
     sp.add_argument("--worker-image", default=None, help="Worker-imagen för lokal Docker (standard: 6 novembers digest)")
     sp.add_argument("--wsl-distro", default="Ubuntu", help="WSL-distribution på Windows")
@@ -113,6 +114,8 @@ def main(argv: list[str] | None = None) -> int:
     src.add_argument("--idle", default=None, help="Dealerns viloklipp (MP4, samma bytes som i Admin)")
     sp.add_argument("--idle-video-id", default=None, help="Viloklippets UUID i Admin (med --idle)")
     sp.add_argument("--rest-frame", type=int, default=0, help="VILA-rutan i viloklippet (med --idle)")
+    sp.add_argument("--talkropp", default=None, help="Dealerns tal-kropp (MP4, samma bytes som i Admin; med --idle)")
+    sp.add_argument("--talkropp-video-id", default=None, help="Tal-kroppens UUID i Admin (med --talkropp)")
     sp.add_argument("--prep-image", default=None, help="Prep-imagen (standard: 6 novembers digest)")
     sp.add_argument("--wsl-distro", default="Ubuntu")
     args = parser.parse_args(argv)
@@ -295,10 +298,11 @@ def _speech_series(args: argparse.Namespace) -> int:
     if not release:
         print("Workerns release saknas: ange --release-sha256.", file=sys.stderr)
         return 2
-    bank_dir = Path(args.bank_dir) if args.bank_dir else ss.bank_dir_for(dealer_dir, args.admin_id)
+    bank_dir = Path(args.bank_dir) if args.bank_dir else ss.bank_dir_for(dealer_dir, args.admin_id, args.talbas == "talkropp")
     if not (bank_dir / "bank-receipt.json").is_file():
         print(f"Ingen förberedd bank i {bank_dir}. Kör först: python cli.py speech-bank --name {args.name} "
-              f"--admin-id {args.admin_id} --idle <viloklipp.mp4> --idle-video-id <uuid i Admin>", file=sys.stderr)
+              f"--admin-id {args.admin_id} --idle <viloklipp.mp4> --idle-video-id <uuid i Admin>"
+              + (" --talkropp <tal-kropp.mp4> --talkropp-video-id <uuid i Admin>" if args.talbas == "talkropp" else ""), file=sys.stderr)
         return 2
     journal = ss.Journal(dealer_dir / OUTPUT_DIR / ss.JOURNAL_NAME)
     if args.endpoint:
@@ -334,12 +338,18 @@ def _speech_bank(args: argparse.Namespace) -> int:
         if not args.idle_video_id:
             print("--idle kräver --idle-video-id (klippets UUID i Admin).", file=sys.stderr)
             return 2
+        talkropp = Path(args.talkropp) if args.talkropp else None
+        target = ss.bank_dir_for(dealer_dir, args.admin_id, talkropp is not None)
         sources = ss.make_sources(Path(args.idle), args.idle_video_id, args.admin_id, args.rest_frame,
-                                  dealer_dir / ss.BANK_DIR / f"{args.admin_id}-sources")
+                                  target.with_name(target.name + "-sources"),
+                                  talkropp_mp4=talkropp, talkropp_video_id=args.talkropp_video_id)
+    elif args.talkropp:
+        print("--talkropp kräver --idle (VILA-rutan ligger i viloklippet).", file=sys.stderr)
+        return 2
     try:
         ss.prepare_bank(dealer_dir=dealer_dir, admin_id=args.admin_id, docker=docker,
                         pool_dir=Path(args.pool_dir) if args.pool_dir else None, sources_dir=sources,
-                        prep_image=args.prep_image or ss.DEFAULT_PREP_IMAGE)
+                        prep_image=args.prep_image or ss.DEFAULT_PREP_IMAGE, talkropp=bool(args.talkropp))
     except ss.NoGpu as exc:
         print(f"STOPP: ingen GPU för bankförberedelsen. {exc}", file=sys.stderr)
         return 3

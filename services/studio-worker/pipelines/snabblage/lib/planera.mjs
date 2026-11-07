@@ -7,6 +7,7 @@ import { BLOCK, PRIS, aleph2, usd, wan3 } from './kostnad.mjs';
 import { BORDSKANT_TOLERANS, FILMBANK_BORDSKANT, REFERENS_FORSOK, SKO_TOLERANS } from './inramning.mjs';
 import { BAKGRUND_GRANS, GLID_GRANS, GLID_STEG } from './klippkontroll.mjs';
 import { tillBordJobb, TILLBORD_REGEL } from './tillbord.mjs';
+import { TALKROPP_REGEL, TALKROPP_SEKUNDER, talkroppJobb } from './talkropp.mjs';
 import { sha256, sha256File } from './util.mjs';
 
 export const STEG = ['portratt', 'bakgrund', 'bord', 'stol', 'dealer', 'placering', 'scen', 'entre', 'loopar', 'lobbymedia', 'paket', 'publicera'];
@@ -54,6 +55,9 @@ export function normaliseraIndata(raw) {
     rumsnamn: raw.rumsnamn ?? null,
     kandidater, zonerMax: raw.zonerMax ?? FORVAL.zonerMax, beteenden: raw.beteenden ?? FORVAL.beteenden, gest: raw.gest !== false, vilaCykler: raw.vilaCykler ?? FORVAL.vilaCykler,
     tillBord: raw.tillBord !== false,
+    // Tal-kroppen (talkropp.mjs, 2026-11-07): underlaget för de bakade talklippen. En indata från före ändringen saknar
+    // fältet och planeras som förut (planens indata-sha ändras inte).
+    talkropp: raw.talkropp !== false,
     // Grön enhets skydd (gronenhet.mjs) är på som standard; gronSkydd: false stänger av det för en dealer (till exempel ett
     // grönt plagg som skyddet annars gör grått). Fältet finns bara när det är avstängt, så att planens indata-sha är oförändrad.
     ...(raw.gronSkydd === false ? { gronSkydd: false } : {}),
@@ -119,6 +123,9 @@ export function planera(indata, { roots = {} } = {}) {
     // 2026-11-06 saknar fältet (undefined) och får dem inte, så att en redan godkänd plan behåller sin kostnad.
     ...(indata.tillBord === true ? tillBordJobb(letters(k.entre)).map(t => job(t.id, 'wan3 (auto_1080p)', '/v1/image_to_video', t.credits,
       t.riktning.situation === 'enter' ? 'till bord (Dealer kommer in), 16:9: första = tom grön ruta, sista = VILA' : 'från bord (Dealer går ut), 16:9: första = VILA, sista = tom grön ruta')) : []),
+    // Tal-kroppen: underlaget som MuseTalk lägger munnen på i de bakade talklippen (wan3 10 s, läpparna stängda).
+    ...(indata.talkropp === true ? talkroppJobb(letters(k.beteende)).map(t => job(t.id, 'wan3 (auto_1080p)', '/v1/image_to_video', t.credits,
+      `tal-kropp ${TALKROPP_SEKUNDER} s (underlag för bakat tal: lugn dealer, läpparna stängda, blick i kameran), första = sista ruta = VILA`)) : []),
   ];
   steg.push({ nr: 5, id: 'dealer', rubrik: 'Dealer (Dealer Factory v1.7.0 + vila, varianter, gest)', betalt: true, jobb: dealerJobs,
     indata: { beskrivning: dealerEn, klader: D.kladerEn, harfarg: D.harfarg, kladfarg: D.kladfarg, bank: 'bank/paow-v1 (5 block, VILA.png, plan.json, Kevins profil)', vilaKalla: '<namn>_vila.png (ruta 0 ur block_01) som första och sista ruta' },
@@ -131,12 +138,15 @@ export function planera(indata, { roots = {} } = {}) {
       'Varianter och gest: siluett-IoU mot VILA ≥ 0,94 i första och sista rutan, golvet ≤ 0,5 %, och rörelse i målregionen (ögon för blinkar, huvud/hand för kliar-huvud, hand vid munnen för gesten). Högst rörelse bland godkända vinner.',
       'Fabrikens vila (fingrar) blir varianten ror-handerna (gratis).',
       ...(indata.tillBord === true ? [`Till bord och från bord (frivilliga, ${k.entre} kandidater per riktning): ${TILLBORD_REGEL}`] : []),
+      ...(indata.talkropp === true ? [`Tal-kroppen (${k.beteende} kandidater): ${TALKROPP_REGEL}`] : []),
     ],
-    utdata: ['admin_export/klipp/ (38)', 'admin_export/filmed_profile.json', `vila/${n}_vila_andning_01.mp4 (standard)`, `vila/${n}_vila_{ror-handerna,${indata.beteenden.join(',')}}_01.mp4 (variant)`, `gest/${n}_gest_mun_01.mp4`, ...(indata.tillBord === true ? [`scen/${n}_scen_{enter,exit}_01.mp4 (grön skärm, frivilliga)`] : []), 'klippkarta.json', 'vila.json'] });
+    utdata: ['admin_export/klipp/ (38)', 'admin_export/filmed_profile.json', `vila/${n}_vila_andning_01.mp4 (standard)`, `vila/${n}_vila_{ror-handerna,${indata.beteenden.join(',')}}_01.mp4 (variant)`, `gest/${n}_gest_mun_01.mp4`, ...(indata.talkropp === true ? [`vila/${n}_vila_talkropp_01.mp4 (tal-kropp, manuell variant)`] : []), ...(indata.tillBord === true ? [`scen/${n}_scen_{enter,exit}_01.mp4 (grön skärm, frivilliga)`] : []), 'klippkarta.json', 'vila.json'] });
   antaganden.push('Beteendevarianter och gest görs med wan3 auto_1080p (20 credits/s) med låst första och sista ruta = VILA i stället för gen4_turbo (720p, bara första rutan): klippen börjar och slutar då garanterat i vilan och behöver ingen fram-och-tillbaka-klippning. Det är klientens högsta kvalitet för bild till video (skript/entre-utgang/README.md).');
   antaganden.push('Standardvilan (grundloopen) görs som gesterna: wan3 auto_1080p, 5 s, med VILA som första och sista ruta. Då får den samma inramning som varianterna, gesten och blockens VILA-rutor och en sömlös skarv. Med aleph2 på paow_andas och bara referensbilden vid sekund 0 placerade modellen dealern fritt (Arga Clownen 2026-11-06: cirka 65 px högre och mindre än VILA).');
   if (indata.tillBord === true) antaganden.push('Till bord och från bord görs som dealerklipp på grön skärm (Jakob 2026-11-06: ingen inbakad bakgrund), wan3 auto_1080p i 16:9 (1920×1080, samma pris som stående) med en tom grön ruta (VILA-bilden utan dealern, kortskon kvar) i ena änden och VILA i den andra; dealerplanet står centrerat i bildens höjd med grön kant åt båda sidor, så att klippet fyller dealerns 16:9-plan och dealern går ut genom bildens kant. Samma klipp passar då alla scener. De är frivilliga: ett underkänt par stoppar inte dealern, och importen lägger dem i Admin först när spelklienten kan spela dealerklipp i facket.');
-  antaganden.push('Fabrikens 38 klipp görs exakt som Vera/Orbit (alla fem block, PAOW-banken). Talklipp, ElevenLabs och läppsynk ingår inte: de tio talfacken får den tysta gesten (capability v45).');
+  antaganden.push(indata.talkropp === true
+    ? 'Fabrikens 38 klipp görs exakt som Vera/Orbit (alla fem block, PAOW-banken). De tio talfacken får den tysta gesten (capability v45). Talklippen ingår inte i kedjan: tal-kroppen görs här, och replikerna (ElevenLabs) bakas sedan med MuseTalk på en GPU av talkedjan (services/studio-worker/tools/tal-korare.mjs) och läggs i Admin som tagningar som väntar på Jakobs Godkänn tal.'
+    : 'Fabrikens 38 klipp görs exakt som Vera/Orbit (alla fem block, PAOW-banken). Talklipp, ElevenLabs och läppsynk ingår inte: de tio talfacken får den tysta gesten (capability v45).');
 
   // 6 placering
   steg.push({ nr: 6, id: 'placering', rubrik: 'Placering (Standardbordets placering ur dess V3-manifest)', betalt: false, jobb: [],
