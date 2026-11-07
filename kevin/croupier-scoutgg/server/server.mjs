@@ -137,6 +137,11 @@ const makeRorlig = apiKey => new RorligLipsync({
   cache: lappLager,
   alert: alerts,
   endpointId: process.env.RORLIG_ENDPOINT_ID ?? "mq7eiwanda72fg",
+  // Emil 7 Nov (kevin-staging): Astrid on the roulette's serverless endpoint (4090/5090, the GPUs the game will run on),
+  // workers shared with the roulette (its template carries both her avatars): one session per table in play, three per
+  // worker. Kevin's pod still dials for her; it is kept connected and not used (noPods). Paow and Dragan as before.
+  endpoints: { astrid2: process.env.RORLIG_ASTRID_ENDPOINT_ID ?? "h3f2ss0wdbu7wp" },
+  noPods: (process.env.RORLIG_NO_PODS ?? "astrid2").split(",").map(s => s.trim()).filter(Boolean),
   apiKey,
   publicBase: () => publicOrigin,
   publicDir: PUBLIC,
@@ -168,7 +173,7 @@ const shared = createSharedTable(tableDb, {manifest:MANIFEST,onWelcome:welcomeGu
   // the winners of a round by name, live in his voice over whatever he shows (Emil 14 Oct); without a warm worker the table
   // plays his recorded "congratulations to the winners" instead
   winners:room=>{const d=dealerOf(room);return rorlig&&rorligOn()&&rorlig.ready(d)&&hasVoice(d)&&draggeVoiceReady(d)?(names,language,notBefore)=>{cheerWinners(room,d,names,language,notBefore).catch(e=>console.log(`vinnarna: ${e.message}`));}:null;},
-  onPlan:(room,plan,ready,{nya,omplanera,steg})=>{if(!rorlig)return;const d=dealerOf(room);rorlig.activity(d);live(d);
+  onPlan:(room,plan,ready,{nya,omplanera,steg})=>{if(!rorlig)return;const d=dealerOf(room);rorlig.activity(d,room);live(d);
     const karta=t=>kartaFor(steg,t.kartaStart,Math.ceil((t.endAt-t.kartaStart)*24/1000)+20,{restEnd:ready?.restEnd??[],idle:t.idle??[]});
     // a line or answer still speaking when this plan's cards come: its frames changed, so it gets a map over the new takes,
     // FIRST (it is on screen now) and only from the frame where the new cards start (the frames before are with the viewers)
@@ -262,7 +267,7 @@ const VOICE_WAIT_MS = 12000;
 // syncs his mouth to those very frames (rorlig-lipsync.mjs). Recorded lines pushed back by it are re-sent.
 const canTalkMoving = dealer => Boolean(rorlig && rorligOn() && rorlig.ready(dealer) && hasVoice(dealer) && draggeVoiceReady(dealer));
 function sendTalk(room, dealer, { talk: spoken, moved, steg, ready }, pcm = null) {
-  rorlig.activity(dealer); live(dealer);
+  rorlig.activity(dealer, room); live(dealer);
   const karta = t => kartaFor(steg, t.kartaStart, Math.ceil((t.endAt - t.kartaStart) * 24 / 1000) + 20, { restEnd: ready?.restEnd ?? [], idle: t.idle ?? [] });
   rorlig.speak(dealer, room, spoken, karta(spoken), pcm ? { pcm } : {});
   for (const t of moved) rorlig.speak(dealer, room, t, karta(t));   // recorded lines that now come after it
@@ -405,7 +410,7 @@ function cheerText(names, language) {
 async function cheerWinners(room, dealer, names, language, notBefore) {
   const text = cheerText(names, language), pcm = await draggeVoice(text, language, { dealer });
   const { talk: spoken, moved, steg, ready } = shared.addTalk(room, { kind: 'cheer', text, lang: language, dur: pcm.length / 48000, notBefore });
-  rorlig.activity(dealer);
+  rorlig.activity(dealer, room);
   const karta = t => kartaFor(steg, t.kartaStart, Math.ceil((t.endAt - t.kartaStart) * 24 / 1000) + 20, { restEnd: ready?.restEnd ?? [], idle: t.idle ?? [] });
   rorlig.speak(dealer, room, spoken, karta(spoken), { pcm });
   for (const t of moved) rorlig.speak(dealer, room, t, karta(t));
@@ -736,7 +741,7 @@ async function api(req, res, route) {
   try {
     if (route === "table") {
       // a move at a table whose dealer speaks over his clips keeps (or wakes) his lip-sync worker; watching alone does not
-      if (rorlig && b?.op && b.op !== "state" && rorligOn()) { try { rorlig.activity(dealerOf(sessionName(b.session ?? "astrid"))); } catch {} }
+      if (rorlig && b?.op && b.op !== "state" && rorligOn()) { try { const room = sessionName(b.session ?? "astrid"); rorlig.activity(dealerOf(room), room); } catch {} }
       const out = table.handle(req, res, b);
       // Emil 6 Nov: her own talk at the table (blackjack-prat.mjs): a poll is a page at the table (not a player), a move makes
       // its player active for 5 min, sitting down gets a welcome by name

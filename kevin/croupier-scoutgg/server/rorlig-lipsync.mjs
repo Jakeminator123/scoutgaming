@@ -162,7 +162,8 @@ const MIN_FPS = 30;
 export class RorligLipsync {
   constructor({ endpointId, apiKey, publicBase, publicDir, dealers = ['paow'], log = console.log, fetchImpl = fetch,
     onPiece = () => {}, inactivityMs = 480_000, ttlS = 3300, horizonMs = 3000, urgentMs = 2500, maxLanes = 1,
-    podToken = null, podGraceMs = 20_000, alert = null, sessionWaitMs = 90_000, cache = null }) {
+    podToken = null, podGraceMs = 20_000, alert = null, sessionWaitMs = 90_000, cache = null, endpoints = {}, noPods = [],
+    tableMs = 180_000, maxSessions = 6, surplusMs = 120_000 }) {
     // ttlS: one session per ~55 min (the endpoint allows jobs of 1 h). Every renewal can land on a cold or slow machine,
     // and with 9 min sessions that happened every 6.5 min of play; a session still ends 8 min after the table goes quiet
     // horizonMs: a line is made no earlier than this before it is needed (a line takes ~1.5 s, its first patch ~0.5 s).
@@ -176,6 +177,12 @@ export class RorligLipsync {
     // gone about 20 s, never next to it
     Object.assign(this, { endpointId, apiKey, publicBase, publicDir, dealers, log, fetchImpl, onPiece, inactivityMs, ttlS, horizonMs, urgentMs, maxLanes, podGraceMs });
     this.fixedPodToken = podToken;
+    // Emil 7 Nov (the roulette's serverless 4090/5090 for Astrid on staging, workers shared between the games):
+    // endpoints: dealer -> its endpoint (else endpointId). noPods: dealers no pod serves (a pod that dials for one is kept
+    // connected but never used: refused, it would dial again every 10 s). One serverless session per table in play
+    // (activity(dealer, table) within tableMs), at most maxSessions; the worker takes up to three sessions (one GPU for
+    // three tables) and the endpoint starts another worker for the fourth. A session more than needed for surplusMs leaves.
+    Object.assign(this, { endpoints, noPods, tableMs, maxSessions, surplusMs });
     // cache (Emil 6 Nov): the mouth of a recorded call kept by its map ({wants(dealer, talk), get(key), put(key, pieces)}),
     // sent again at once instead of queueing behind an answer on a slow worker
     this.cache = cache;
@@ -184,7 +191,7 @@ export class RorligLipsync {
     this.token = randomBytes(24).toString('hex');   // per process: only the sessions we ordered can dial in
     this.startedAt = Date.now();
     const none = () => ({ ws: null, info: null, pod: null, running: 0, waiters: [] });   // the lane of "no worker": its lines fail at once
-    this.s = new Map(dealers.map(d => [d, { workers: [], none: none(), podAt: 0, askedAt: 0, active: 0, orders: [], jobs: [], recent: [] }]));
+    this.s = new Map(dealers.map(d => [d, { dealer: d, workers: [], none: none(), podAt: 0, askedAt: 0, active: 0, orders: [], jobs: [], recent: [], tables: new Map(), parked: new Set(), surplusAt: 0, pendingAt: 0 }]));
     this.talks = new Map();   // talk id -> {room, pieces:[{meta, bytes}], done, error, at}
     this.durations = new Map();
     this.timer = setInterval(() => this.#tick(), 5000);
@@ -234,14 +241,15 @@ export class RorligLipsync {
     const s = this.s.get(dealer);
     if (!s) return false;
     if (s.workers.length) return true;
-    const pods = [...this.s.values()].some(x => x.workers.some(w => w.pod));
+    const pods = !this.noPods.includes(dealer) && [...this.s.values()].some(x => x.workers.some(w => w.pod));
     return !pods && Boolean(s.askedAt) && Date.now() - s.askedAt < 240_000;
   }
 
-  activity(dealer) {
+  activity(dealer, table = null) {
     const s = this.s.get(dealer);
     if (!s) return;
     s.active = Date.now();
+    if (table) s.tables.set(String(table), s.active);
     if (!s.workers.length) this.#order(dealer);
   }
 
@@ -447,13 +455,17 @@ export class RorligLipsync {
       return null;
     }
     const w = { ws, info, pod, running: 0, waiters: [], at: Date.now() };
-    const old = s.workers.filter(o => o.ws !== ws && (pod ? (o.pod === pod || !o.pod) : !o.pod));
+    // a new serverless session renews the one closest to its ttl (ordered to replace it), or joins as one more lane (a
+    // table more in play, constructor); a pod replaces its own old connection and every serverless session
+    const due = s.workers.filter(o => !o.pod && Date.now() - o.at > (this.ttlS - 200) * 1000).sort((a, b) => a.at - b.at).slice(0, 1);
+    const old = s.workers.filter(o => o.ws !== ws && (pod ? (o.pod === pod || !o.pod) : due.includes(o)));
+    if (!pod) s.pendingAt = 0;
     s.workers = [...s.workers.filter(o => !old.includes(o)), w];
     for (const o of old) this.#idle(o).then(() => { try { o.ws.send(JSON.stringify({ t: 'bye' })); } catch {} });
     if (pod) {
       s.podAt = Date.now(); s.askedAt = 0;
       // orders still in RunPod's queue would start a GPU next to the pod (Kevin 24 Oct): cancelled
-      for (const id of s.orders.splice(0)) this.#api(`cancel/${id}`, { method: 'POST' }).catch(() => {});
+      for (const id of s.orders.splice(0)) this.#api(`cancel/${id}`, { method: 'POST' }, dealer).catch(() => {});
     }
     this.#pump(dealer);
     return w;
@@ -476,6 +488,12 @@ export class RorligLipsync {
         this.alert.fail('worker_for_langsam', dealer, `${name}: ${m.gpu}, ${m.rutor_per_s} rutor/s (minst ${MIN_FPS})`);
         try { ws.send(JSON.stringify({ t: 'bye' })); } catch {}
         if (!pod) s.askedAt = Date.now() - 225_000;
+        return;
+      }
+      // a pod dialing for a dealer it no longer serves (noPods): kept connected, never used (refused, it dials again)
+      if (pod && this.noPods.includes(dealer)) {
+        if (!s.parked.has(pod)) this.log(`läppsynk rörlig [${name}]: podden används inte för ${dealer} (serverless) — kopplingen står kvar oanvänd`);
+        s.parked.add(pod); ws.on('close', () => s.parked.delete(pod));
         return;
       }
       if (!this.addWorker(dealer, ws, m, pod)) return;
@@ -505,29 +523,36 @@ export class RorligLipsync {
     return urls;
   }
 
-  #api(p, init = {}) {
-    return this.fetchImpl(`https://api.runpod.ai/v2/${this.endpointId}/${p}`, { ...init,
+  #api(p, init = {}, dealer = null) {
+    return this.fetchImpl(`https://api.runpod.ai/v2/${this.endpoints[dealer] ?? this.endpointId}/${p}`, { ...init,
       headers: { Authorization: `Bearer ${this.apiKey}`, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(20_000) });
   }
 
   // pods are connected, were a moment ago, or this server just started and they have not dialed back yet
   #podsExpected(s) {
+    if (this.noPods.includes(s.dealer)) return false;
     const now = Date.now();
     return s.workers.some(w => w.pod) || now - s.podAt < this.podGraceMs || (this.podToken() && now - this.startedAt < 30_000);
   }
 
-  #order(dealer, force = false) {
+  #order(dealer, force = false, extra = false) {
     const s = this.s.get(dealer), base = this.publicBase();
     if (!base || this.#podsExpected(s)) return;
     // a cold start (image pull) can take minutes: one order at a time, a new one only after 4 min without a worker
-    if (!force && (s.workers.length || Date.now() - s.askedAt < 240_000)) return;
-    if (force && Date.now() - s.askedAt < 60_000) return;
+    if (!force && !extra && (s.workers.length || Date.now() - s.askedAt < 240_000)) return;
+    if ((force || extra) && Date.now() - s.askedAt < 60_000) return;
+    // one more lane (a table more in play): one at a time, until it has dialed in or 4 min have passed
+    if (extra && s.pendingAt && Date.now() - s.pendingAt < 240_000) return;
     s.askedAt = Date.now();
+    if (extra) s.pendingAt = s.askedAt;
     const ws_url = `${base.replace(/^http/, 'ws')}/lipsync-rorlig?token=${this.token}&avatar=${encodeURIComponent(dealer)}`;
-    this.#api('run', { method: 'POST', body: JSON.stringify({ input: { op: 'session', ws_url, ttl: this.ttlS, avatar: dealer } }) })
+    this.#api('run', { method: 'POST', body: JSON.stringify({ input: { op: 'session', ws_url, ttl: this.ttlS, avatar: dealer } }) }, dealer)
       .then(r => r.json()).then(j => { if (j.id) { s.orders.push(j.id); this.log(`läppsynk rörlig [${dealer}]: session beställd (${j.id})`); this.alert.ok('bestallning', dealer); } else this.alert.fail('bestallning', dealer, `RunPod: ${JSON.stringify(j).slice(0, 160)}`), this.log(`läppsynk rörlig [${dealer}]: beställningen misslyckades ${JSON.stringify(j).slice(0, 200)}`); })
       .catch(e => { s.askedAt = 0; this.log(`läppsynk rörlig [${dealer}]: RunPod svarar inte (${e.message})`); this.alert.fail('bestallning', dealer, `RunPod svarar inte (${e.message})`); });
   }
+
+  /** One round of the timer's checks now (tests). */
+  tick() { this.#tick(); }
 
   #tick() {
     const now = Date.now();
@@ -538,11 +563,26 @@ export class RorligLipsync {
         if (!s.workers.length && s.askedAt && now - s.askedAt > this.sessionWaitMs) this.alert.fail('session_uteblir', dealer, `ingen arbetare ${Math.round((now - s.askedAt) / 1000)} s efter beställningen`);
         if (!s.workers.length) this.#order(dealer);
         else if (sessions.some(w => now - w.at > (this.ttlS - 150) * 1000)) this.#order(dealer, true);   // renew before the session's ttl
+        else if (!s.workers.some(w => w.pod)) {
+          // one session per table in play (constructor): one more for a table more, one less a while after one has left
+          for (const [t, at] of s.tables) if (now - at > this.tableMs) s.tables.delete(t);
+          const want = Math.min(this.maxSessions, Math.max(1, s.tables.size));
+          if (sessions.length < want) { s.surplusAt = 0; this.#order(dealer, false, true); }
+          else if (sessions.length > want) {
+            s.surplusAt ||= now;
+            const idle = sessions.filter(w => !w.running).sort((a, b) => b.at - a.at)[0];
+            if (now - s.surplusAt > this.surplusMs && idle) {
+              s.surplusAt = 0; s.releasedAt = now; s.workers = s.workers.filter(w => w !== idle);
+              try { idle.ws.send(JSON.stringify({ t: 'bye' })); } catch {}
+              this.log(`läppsynk rörlig [${dealer}]: ${s.tables.size} bord i spel — en session släpps (${sessions.length - 1} kvar)`);
+            }
+          } else s.surplusAt = 0;
+        }
       } else if (sessions.length || s.orders.length) {
         // pods stay: only the serverless sessions are released
         if (sessions.length) s.releasedAt = now;
         for (const w of sessions) try { w.ws.send(JSON.stringify({ t: 'bye' })); } catch {}
-        for (const id of s.orders.splice(0)) this.#api(`cancel/${id}`, { method: 'POST' }).catch(() => {});
+        for (const id of s.orders.splice(0)) this.#api(`cancel/${id}`, { method: 'POST' }, dealer).catch(() => {});
         if (sessions.length) this.log(`läppsynk rörlig [${dealer}]: ingen vid bordet på ${Math.round(this.inactivityMs / 60000)} min — arbetaren släpps`);
         s.active = 0; s.askedAt = 0;
       }

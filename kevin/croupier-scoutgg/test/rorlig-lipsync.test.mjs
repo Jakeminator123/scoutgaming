@@ -334,6 +334,36 @@ test('the serverless reserve only when the pod lane has been gone about 20 s; a 
   assert.deepEqual(r.workers('paow').map(w=>w.pod),['e2e-prod']);
 });
 
+test('Emil 7 Nov: Astrid on her own serverless endpoint, a pod that dials for her kept unused, one session per table in play', async () => {
+  const {RorligLipsync}=await import('../server/rorlig-lipsync.mjs');
+  const calls=[];
+  const r=new RorligLipsync({endpointId:'x',apiKey:'k',publicBase:()=>'https://x',publicDir:'.',log:()=>{},dealers:['astrid2','paow'],
+    endpoints:{astrid2:'h3'},noPods:['astrid2'],fetchImpl:async(u)=>{calls.push(u.split('/').slice(-2).join('/'));return {json:async()=>({id:'j'+calls.length})};}});
+  clearInterval(r.timer); r.startedAt=0;
+  const dial=(token,dealer,pod)=>{const sent=[],h={};const ws={readyState:1,sent,closed:null,send(m){sent.push(JSON.parse(m).t);},once(ev,f){h[ev]=f;},on(ev,f){h['on'+ev]=f;},close(c){ws.closed=c;}};
+    r.adoptWorker(ws,new URL(`https://x/lipsync-rorlig?token=${token}&avatar=${dealer}${pod?'&pod='+pod:''}`));h.message?.(JSON.stringify({t:'pong',gpu:'5090',rutor_per_s:64}));return ws;};
+  const pod=dial(r.podToken(),'astrid2','e2e');
+  assert.equal(pod.closed,null,'kept connected (refused, it would dial again every 10 s)');
+  assert.equal(r.workers('astrid2').length,0,'and never used');
+  assert.equal(dial(r.podToken(),'paow','e2e').closed,null); assert.equal(r.workers('paow').length,1,'Paow keeps the pod');
+  r.activity('astrid2','bord-1'); await new Promise(res=>setTimeout(res,5));
+  assert.deepEqual(calls,['h3/run'],'her session on her endpoint, ordered next to the pod');
+  const a=dial(r.token,'astrid2');
+  r.activity('astrid2','bord-2'); r.s.get('astrid2').askedAt=Date.now()-61_000; r.tick(); await new Promise(res=>setTimeout(res,5));
+  assert.deepEqual(calls,['h3/run','h3/run'],'a second table: a second session');
+  r.tick(); await new Promise(res=>setTimeout(res,5));
+  assert.equal(calls.length,2,'one order at a time');
+  const b=dial(r.token,'astrid2');
+  assert.equal(r.workers('astrid2').length,2,'it joins as a second lane, the first stays');
+  assert.ok(!a.sent.includes('bye'));
+  const s=r.s.get('astrid2');
+  s.tables.set('bord-2',Date.now()-200_000); r.tick();
+  assert.equal(r.workers('astrid2').length,2,'a table gone: the lane stays a while');
+  s.surplusAt=Date.now()-121_000; r.tick();
+  assert.equal(r.workers('astrid2').length,1,'then one session leaves');
+  assert.ok(b.sent.includes('bye')&&!a.sent.includes('bye'),'the newest idle one');
+});
+
 test('the fastest idle pod takes a line, and a pod that hung rests for a minute while the other one works', async () => {
   const {RorligLipsync}=await import('../server/rorlig-lipsync.mjs');
   const r=new RorligLipsync({endpointId:'x',apiKey:'x',publicBase:()=>'https://x',publicDir:'.',log:()=>{}});
