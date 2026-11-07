@@ -249,6 +249,9 @@ export function createSnabbKind({ jobBlob = null, chainJobs = null, stepState = 
     const result = await runner.run({ namn: p.namn, steg: 'dealer', send, hoppa: cap?.hoppa ?? [] }, { journal, signal, workDir, env, label: LABEL.dealer });
     // Klippkontrollen (bakgrunden och glidningen per levererat klipp): en rad per underkänt klipp i journalen, före stoppet,
     // eftersom stegets mening på sidan kortas.
+    // Korrigeringen före kontrollen: vilka klipp som flyttades (px) och vilka som nekades (orsak).
+    const korrigering = Array.isArray(result?.steg?.korrigering) ? result.steg.korrigering : [];
+    for (const rad of korrigering.slice(0, 60)) await journal.note(`Klippkontrollen: ${String(rad).slice(0, 300)}`);
     const kontroll = Array.isArray(result?.steg?.klippkontroll) ? result.steg.klippkontroll : [];
     for (const rad of kontroll.slice(0, 60)) await journal.note(`Klippkontrollen underkände ${String(rad).slice(0, 300)}`);
     const status = outcome(result, LABEL.dealer, { accept: send ? ['klar'] : ['planerad', 'delvis', 'klar'] });

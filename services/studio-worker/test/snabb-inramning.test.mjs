@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { BORDSKANT_TOLERANS, FILMBANK_BORDSKANT, REFERENS_FORSOK, SKO_TOLERANS, bedomInramning, filmbankensLage, inramningAv, matBild, placeringMedRest, ramForRest, ramIdentitetSkal, relingAv } from '../pipelines/snabblage/lib/inramning.mjs';
+import { BORDSKANT_TOLERANS, FILMBANK_BORDSKANT, KORRIGERING_TAK, REFERENS_FORSOK, SKALA_GRANS, SKO_TOLERANS, bedomInramning, cropUttryck, filmbankensLage, inramningAv, matBild, placeringMedRest, ramForRest, ramIdentitetSkal, relingAv, relingsKorrigering, skalaMot } from '../pipelines/snabblage/lib/inramning.mjs';
 import { _intern as dealerIntern } from '../pipelines/snabblage/lib/dealer.mjs';
 import { leveransRam } from '../pipelines/snabblage/lib/leverans.mjs';
 import { measureFrame } from '../../../packages/presentation/contracts/clip-fit-measure.mjs';
@@ -19,10 +19,11 @@ import { syntheticSnabbDelivery } from '../../../test/fixtures/snabb-delivery.mj
 
 const W = 1080, H = 1920;
 /** En grönskärmsbild i filmbankens pose: reling (ljusare grön rad) på rail, mörk kropp ovanför och skon som slutar på sko. */
-function pose({ rail = 740, sko = 768 } = {}) {
+function pose({ rail = 740, sko = 768, dy = 0 } = {}) {
   const rgb = Buffer.alloc(W * H * 3);
-  const fill = (x0, y0, x1, y1, c) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) rgb.set(c, (y * W + x) * 3); };
-  fill(0, 0, W, H, [40, 200, 70]);
+  // dy flyttar hela bilden (dealer, reling och sko) lodrätt, som en tagning som glidit.
+  const fill = (x0, y0, x1, y1, c) => { for (let y = Math.max(0, y0 + dy); y < Math.min(H, y1 + dy); y++) for (let x = x0; x < x1; x++) rgb.set(c, (y * W + x) * 3); };
+  fill(0, -Math.abs(dy), W, H + Math.abs(dy), [40, 200, 70]);
   fill(0, rail - 1, W, rail + 2, [90, 250, 110]);
   fill(460, 150, 620, 370, [70, 45, 35]);   // huvudet
   fill(510, 370, 570, 400, [70, 45, 35]);   // halsen
@@ -216,4 +217,60 @@ test('bordsstandarden äger filmbankens reling: FILMBANK_BORDSKANT är standarde
   assert.equal(FILMBANK_BORDSKANT, TABLE_STANDARD.rail.row);
   assert.equal(TABLE_STANDARD.rail.rows, 1920);
   assert.ok(Math.abs(TABLE_STANDARD.rail.y - 737 / 1920) < 1e-6);
+});
+
+// Korrigera före neka (Jakob 7 nov 2026): en glidning eller förskjutning inom taket flyttas bort ruta för ruta.
+test('korrigeringen: inom toleransen ingenting, en förskjutning eller glidning upp till 24 px flyttas ruta för ruta, längre nekas', () => {
+  const rel = ys => ys.map((y, i) => ({ ruta: i * 4, y }));
+  assert.equal(KORRIGERING_TAK, 24);
+  assert.equal(SKALA_GRANS, 0.025);
+  // Inom 4 px mot VILA och 4 px spännvidd: ingen flytt (Orbits kliar-huvud 738–742 mot VILA 738).
+  assert.deepEqual(relingsKorrigering(rel([738, 742, 740]), 738, 9), { atgard: 'ingen' });
+  // 9 px fel mot VILA i hela klippet: flyttas 9 px upp i varje ruta.
+  const nio = relingsKorrigering(rel([749, 749, 749]), 740, 9);
+  assert.equal(nio.atgard, 'flytta'); assert.deepEqual(nio.ty, Array(9).fill(-9));
+  // Clownens pos3-i: 801 → 777 (24 px, precis på taket) mot VILA 801; mellan mätpunkterna interpoleras flytten.
+  const pos3 = relingsKorrigering(rel([801, 799, 790, 777, 777]), 801, 17);
+  assert.equal(pos3.atgard, 'flytta'); assert.equal(pos3.min, 0); assert.equal(pos3.max, 24);
+  assert.deepEqual(pos3.ty.slice(0, 5), [0, 1, 1, 2, 2]);
+  assert.equal(pos3.ty[16], 24);
+  // pos4-i: stilla på 777, 24 px från VILA: flyttas 24 px ned.
+  assert.deepEqual(relingsKorrigering(rel([777, 777, 777]), 801, 9).ty, Array(9).fill(24));
+  // Över taket (Palma Man 823 mot 740) och en ruta utan reling nekas.
+  assert.match(relingsKorrigering(rel([801, 790, 770]), 801, 9).orsak, /upp till 31 px från VILA:s 801 \(högst 24 korrigeras\)/);
+  assert.match(relingsKorrigering([{ ruta: 0, y: 801 }, { ruta: 4, y: null }], 801, 5).orsak, /ingen bordskant i ruta 4/);
+  // En felläst mätpunkt (ett relingsomslag på 30 px mitt i ett stilla klipp) flyttar inga pixlar: medianen över tre punkter.
+  const omslag = relingsKorrigering(rel([749, 749, 719, 749, 749]), 740, 17);
+  assert.deepEqual([...new Set(omslag.ty)], [-9]);
+});
+
+test('korrigeringens ffmpeg-uttryck: förskjutningen per ruta som steg, och skalan mot VILA och REDO där rutan ligger närmast', () => {
+  assert.equal(cropUttryck([3, 3, 4, 4, 2], 8), '8-(3+gte(n,2)*1-gte(n,4)*2)');
+  assert.equal(cropUttryck([-9, -9], 12), '12-(-9)');
+  // Skalan: spelets scaleBetween (median av hjässa→reling, huvudbredd, huvudhöjd); bästa rutan och referensen räknas.
+  const vila = { crownToRail: 590, headWidth: 160, headHeight: 220 }, redo = { crownToRail: 560, headWidth: 150, headHeight: 220 };
+  const skala = f => ({ crownToRail: 590 / f, headWidth: 160 / f, headHeight: 220 / f });
+  assert.equal(skalaMot([vila], [skala(1.02)]).skala, 1.02);
+  assert.equal(skalaMot([vila], [skala(1.04), skala(1.03)]).avvikelse, 0.03);
+  // En ruta vid skon (REDO) mäts mot REDO och inte som en skalskillnad mot VILA.
+  assert.equal(skalaMot([vila, redo], [redo]).skala, 1);
+  assert.equal(skalaMot([], [skala(1)]), null);
+  assert.equal(skalaMot([vila], [null]), null);
+});
+
+test('passningen efter korrigeringen: ett klipp som låg 9 px fel mäts som identitet mot grundloopen, samma referens för hela serien', { skip: spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status !== 0 && 'ffmpeg saknas', timeout: 180_000 }, async () => {
+  const { korrigeraKlipp, vilaReferens } = await import('../pipelines/snabblage/lib/klippkontroll.mjs');
+  const { measureClipFitFiles } = await import('../../../packages/presentation/server/clip-fit-measurement.mjs');
+  const dir = await mkdtemp(join(tmpdir(), 'snabb-korr-passning-')), ctx = { tools: { ffmpeg: 'ffmpeg', ffprobe: 'ffprobe' }, log: () => {} };
+  const mp4 = (file, opts, n = 6) => { const r = spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${W}x${H}`, '-r', '24', '-i', '-', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '12', '-pix_fmt', 'yuv420p', '-bf', '0', file],
+    { input: Buffer.concat(Array.from({ length: n }, () => pose(opts))), maxBuffer: 1 << 27 }); assert.equal(r.status, 0, String(r.stderr)); return file; };
+  const ref = await vilaReferens(ctx, await png(join(dir, 'kalle_vila.png'), {}));
+  const bas = mp4(join(dir, 'grundloop.mp4'), {}), variant = mp4(join(dir, 'variant.mp4'), { dy: 9 }), original = join(dir, 'original.mp4');
+  const mat = clipPath => measureClipFitFiles({ clipPath, referencePath: bas, frame: { s: 1, tx: 0, ty: 0 }, ffmpeg: 'ffmpeg', ffprobe: 'ffprobe',
+    clip: { metadata: { kind: 'action', eventId: 'deal.seat1', startPose: 'VILA', endPose: 'VILA', label: 'variant' }, timing: { fps: 24, frameCount: 6 }, isReference: false } });
+  const k = await korrigeraKlipp(ctx, variant, { ...ref, original });
+  assert.equal(k.status, 'korrigerad', k.orsak); assert.equal(k.px.max, -9);
+  const [, , fore] = (await mat(original)).sourceFit.fits[0], efter = (await mat(variant)).sourceFit.fits[0];
+  assert.ok(Math.abs(fore) >= 6, `före: ty ${fore}`);
+  assert.deepEqual(efter, [1, 0, 0]);
 });
