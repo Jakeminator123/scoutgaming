@@ -26,13 +26,12 @@ import {captureFrozenPresentation,selectedRegisteredIdleDefaults,assertCapturedP
 import {readPackagePresentation,resolvePackageRoomDealer,withPackagePresentation,publicPackageBranding} from '../../../../packages/presentation/server/presentation-package.mjs';
 import {listPackageRooms,packageRoomsFor,resolvePackageRoom} from '../../../../packages/presentation/server/package-rooms.mjs';
 import {resolveNativeRoomGameMaterial} from '../../../../packages/presentation/server/native-room-game-material.mjs';
-import {isNativeRoomMaterial,nativeRoomMaterialVersion} from '../../../../packages/presentation/contracts/native-room-filmed-planning.mjs';
 import {validateRoomGameConfig,validateRoomGameDrafts,validateRoomGameMaterial} from '../../../../packages/presentation/contracts/room-game-config.mjs';
 import {speechSlotClipAdmitted} from '../../../../packages/presentation/contracts/speech-slot-bindings.mjs';
 import {withoutFrozenMediaNotes} from '../../../../packages/presentation/contracts/frozen-dealer-playback.mjs';
 import {laneMaterialIds} from '../../../../packages/presentation/contracts/presentation-layers.mjs';
 import {lobbyMediaAssetIds} from '../../../../packages/presentation/contracts/lobby-media.mjs';
-import {roomPresentationEffect} from '../../../../packages/presentation/server/room-game-publication.mjs';
+import {retainedRoomGameMaterial,retainedRoomPaused} from '../../../../packages/presentation/server/room-game-publication.mjs';
 import {resolveRoomBranding} from '../../../../packages/operators/contracts/branding.mjs';
 import {assertAiTablesFit} from '../ai-table-publication-guard.mjs';
 import {prepareWithinPackageLimit,presentationPackageRequiresV29,PRESENTATION_RUNTIME_UPDATE_REQUIRED,NATIVE_FILMED_PLANNING_MUTATION} from '../presentation-runtime-readiness.mjs';
@@ -214,20 +213,42 @@ function publicAreas(areas) {
 }
 // Vad i bolagets version som ändras, per miljö och per dealer, med fasta delkoder som Admin översätter
 // (room-release.mjs i klienten). Ordningen i paketet är inget innehåll, och mediernas anteckningar fryses inte.
-// Allt i en fryst presentation hör till en miljö eller en dealer; finns ändå ingen rad är skillnaden bara teknisk.
+// Det som inte hör till en miljö eller en dealer jämförs som en rest (other): en ändring där syns som "annat".
 const LANE_PARTS = Object.freeze({label:'name', dealers:'dealer', composition:'placement', idle:'idle',
   backgroundExperience:'background', backgroundPlayback:'background', tablePlayback:'table'});
 const DEALER_PARTS = Object.freeze({label:'name', idle:'idle', rouletteIdle:'idle', rouletteStart:'idle', filmedProfile:'recording',
   personaProfile:'persona', personaRevision:'persona', lobby:'lobby'});
 const LAYER_ROLES = Object.freeze(['background', 'table', 'dealer']);
 export function packageChangeDetail(live, next) {
-  const text = value => canonicalStudioJson(withoutFrozenMediaNotes(value ?? null));
+  // En genomgång utan anteckningar per presentation; varje del serialiseras sedan en gång.
+  live = withoutFrozenMediaNotes(live ?? null); next = withoutFrozenMediaNotes(next ?? null);
+  const text = value => canonicalStudioJson(value ?? null);
   const sorted = rows => rows.map(text).sort();
   const assetTexts = presentation => new Map((presentation?.assets ?? []).map(row => [row.id, text(row)]));
   const liveAssets = assetTexts(live), nextAssets = assetTexts(next);
   const assetChanged = id => liveAssets.get(id) !== nextAssets.get(id);
   const lanes = [], dealers = [];
   const ids = rows => (rows ?? []).map(row => row.id);
+  // Bilder och uppspelningsposter som en miljö eller dealer redan räknar med (i någon av versionerna).
+  const claimed = {assets:new Set(), playbackAssets:new Set(), triggers:new Set()};
+  for (const presentation of [live, next]) {
+    for (const lane of presentation?.lanes ?? []) for (const id of laneMaterialIds(lane)) claimed.assets.add(id);
+    for (const dealer of presentation?.registeredDealers ?? []) for (const id of lobbyMediaAssetIds(dealer.lobby)) claimed.assets.add(id);
+    for (const variant of (presentation?.playback?.lines ?? []).filter(row => typeof row.dealerId === 'string').flatMap(row => row.variants ?? [])) {
+      claimed.playbackAssets.add(variant.assetId);
+      for (const id of variant.triggerIds ?? []) claimed.triggers.add(id);
+    }
+  }
+  const dealerless = row => typeof row?.dealerId !== 'string';
+  const rest = presentation => {
+    if (!presentation) return text(null);
+    const {lanes:_lanes, registeredDealers:_dealers, projectRevision:_revision, assets, playback, ...top} = presentation;
+    const {lines, media, dealerIdlePolicies, assets:playbackAssets, triggers, ...other} = playback ?? {};
+    return text({top, assets:sorted((assets ?? []).filter(row => !claimed.assets.has(row.id))), playback:playback ? {other,
+      lines:sorted((lines ?? []).filter(dealerless)), media:sorted((media ?? []).filter(row => typeof row?.classification?.dealerId !== 'string')),
+      idle:sorted((dealerIdlePolicies ?? []).filter(dealerless)), assets:sorted((playbackAssets ?? []).filter(row => !claimed.playbackAssets.has(row.id))),
+      triggers:sorted((triggers ?? []).filter(row => !claimed.triggers.has(row.id)))} : null});
+  };
   for (const id of [...new Set([...ids(live?.lanes), ...ids(next?.lanes)])].sort()) {
     const was = live?.lanes.find(row => row.id === id), now = next?.lanes.find(row => row.id === id), parts = new Set();
     if (!was) parts.add('added');
@@ -264,7 +285,7 @@ export function packageChangeDetail(live, next) {
     if (now.lobby.some(assetChanged)) parts.add('lobby');
     if (parts.size) dealers.push({id, label:(now.registered ?? was.registered)?.label ?? id, parts:[...parts].sort()});
   }
-  return {lanes, dealers};
+  return {lanes, dealers, ...(rest(live) !== rest(next) ? {other:true} : {})};
 }
 function releaseChanges(live, next, presentationChanged, detail = null, own = {}) {
   const changes = [];
@@ -296,7 +317,9 @@ function releaseChanges(live, next, presentationChanged, detail = null, own = {}
       .filter(row => row.parts.length);
     const lanes = keep(detail?.lanes, own.laneId, covered.placement ? ['placement'] : []);
     const dealers = keep(detail?.dealers, own.dealerId, [...(covered.clips ? ['clips'] : []), ...(covered.idle ? ['idle'] : [])]);
-    if (lanes.length || dealers.length || !changes.some(row => row.area !== 'settings')) changes.push({area:'package', lanes, dealers});
+    const other = detail?.other === true;
+    if (lanes.length || dealers.length || other || !changes.some(row => row.area !== 'settings'))
+      changes.push({area:'package', lanes, dealers, ...(other ? {other:true} : {})});
   }
   return changes;
 }
@@ -349,6 +372,14 @@ export function createRoomRelease({pool, scope, repository, videoRegistry, store
     try { gameConfig = validateRoomGameConfig({language:value.language, limitPreset:value.limitPreset}); }
     catch { refuse('studio_corrupt_room_game_config', 503); }
     return {configVersion:version, packageRevision:value.packageRevision, gameConfig, material:value.material ?? null};
+  }
+  // Grannarnas publicerade huvuden i en läsning, som J08 läser dem (huvudet, inte bindningen).
+  async function publishedHeads(sql, ids) {
+    if (!ids.length) return new Map();
+    const rows = rowsOf(await sql.query(`/* room-release:read-heads */ SELECT h.room_id,h.version,c.body FROM croupier_game.shared_table_config_heads h
+      LEFT JOIN croupier_game.shared_table_configs c ON c.room_id=h.room_id AND c.version=h.version
+      WHERE $1::text IS NOT NULL AND $2::text IS NOT NULL AND h.room_id=ANY($3::text[])`, [...params, ids]));
+    return new Map(rows.map(row => [row.room_id, row]));
   }
   // Bolaget, spelbordet och dess utkast, lästa utanför låset.
   // includeDraft: utkastet tas med (rätten finns och det bygger på nuvarande paket).
@@ -482,7 +513,8 @@ export function createRoomRelease({pool, scope, repository, videoRegistry, store
     const previewToken = sha256({contract:'room-release/1', scope, operatorId:state.room.operatorId, roomId:state.room.id, revisions,
       configVersion:live?.configVersion ?? null, presentationSha256, gameConfig:gameConfig ?? null, live:liveAreas, candidate:nextAreas,
       materialFingerprint:built?.materialFingerprint ?? null, appearance, brandingDraft:state.brandingDraft?.revision ?? null});
-    return {liveAreas, nextAreas, changes, changed:Boolean(nextAreas) && (changes.length > 0 || !live), revisions, presentationChanged, presentationSha256, previewToken};
+    return {liveAreas, nextAreas, changes, changed:Boolean(nextAreas) && (changes.length > 0 || !live), revisions, presentationChanged, presentationSha256, previewToken,
+      livePresentation};
   }
   function blockerOf(error, area) {
     if (error?.code === 'ai_table_misfit') return {code:'ai_table_misfit', area:'placement', compositionId:error.compositionId ?? null,
@@ -523,49 +555,55 @@ export function createRoomRelease({pool, scope, repository, videoRegistry, store
       try { await roomMaterial({snapshot:state.snapshot, candidate:built.candidate, presentation:built.presentation, room:state.room, gameConfig}); }
       catch (error) { blockers.push(blockerOf(error, 'speech')); }
     }
-    // Andra öppna spelbord i paketet, med J08:s egen regel (room-game-publication.mjs): ett spelbord får en ny
-    // configVersion bara när dess effekt ändras (roomPresentationEffect: dess egen miljö och dealer, dess val, utan
-    // projektrevisionen), räknat mot paketet dess nuvarande inställningar publicerades i. Ett spelbord vars effekt är
-    // oförändrad står kvar på sin version och visas inte som ändrat. Inställningarna står kvar; nativt material ska
-    // gå att lösa mot kandidaten.
-    const affectedRooms = [], sources = new Map([[state.current.revision, state.current]]);
-    const effectOf = (pack, room, presentation) => { try { return canonicalStudioJson(roomPresentationEffect(pack, room, presentation)); } catch { return null; } };
-    for (const room of listPackageRooms({administration:state.administration, package:state.current, operatorId})) {
-      if (room.id === roomId || room.state !== 'live' || roomGame(room) !== 'blackjack') continue;
-      const bound = Object.hasOwn(state.current.branding?.roomGameConfigVersions ?? {}, room.id);
-      let config = null, configError = null, rebinds = false, source = state.current, sourceRoom = room;
-      const nextRoom = built?.candidate.rooms?.find(row => row.id === room.id) ?? room;
-      if (bound && built) {
-        // En trasig grannpost stoppar förhandsvisningen bara när grannen binds om (som förut).
-        if (storage) try { config = await publishedConfig(pool, state.current, room); } catch (error) { configError = error; }
-        if (config && config.packageRevision !== state.current.revision) {
-          if (!sources.has(config.packageRevision)) sources.set(config.packageRevision, await state.operators.getPackage(operatorId, config.packageRevision));
-          source = sources.get(config.packageRevision);
-          sourceRoom = source?.rooms?.find(row => row.id === room.id) ?? (source && source.rooms == null ? state.current.rooms?.find(row => row.id === room.id) ?? room : null);
+    // Andra spelbord i paketet, med J08:s egen regel (retainedRoomPaused och retainedRoomGameMaterial i
+    // room-game-publication.mjs, samma funktioner som skrivaren): varje bundet spelbord som publiceringen inte ersätter,
+    // också ett pausat, prövas mot paketet dess nuvarande inställningar publicerades i. Ett spelbord vars effekt är
+    // oförändrad står kvar på sin version och visas inte som ändrat. Det J08 vägrar (409 eller 422), eller en granne
+    // som inte kan läsas, blir ett hinder för just den grannen; förhandsvisningen i övrigt läses ändå.
+    const affectedRooms = [], bindings = plain(state.current.branding?.roomGameConfigVersions) ? state.current.branding.roomGameConfigVersions : {};
+    const listed = listPackageRooms({administration:state.administration, package:state.current, operatorId});
+    const neighbours = [...new Set([...listed.filter(room => Object.hasOwn(bindings, room.id) || room.state === 'live' && roomGame(room) === 'blackjack')
+      .map(room => room.id), ...Object.keys(bindings)])].filter(id => id !== roomId);
+    const checked = built && storage ? neighbours.filter(id => Object.hasOwn(bindings, id)) : [];
+    const heads = await publishedHeads(pool, checked);
+    // Ett källpaket och dess presentation läses en gång per revision.
+    const sources = new Map([[state.current.revision, state.current]]), presentations = new Map([[state.current.revision, view.livePresentation]]);
+    const loadSource = async revision => {
+      if (!sources.has(revision)) sources.set(revision, await state.operators.getPackage(operatorId, revision) ?? null);
+      return sources.get(revision);
+    };
+    for (const id of neighbours) {
+      const bound = Object.hasOwn(bindings, id);
+      let rebinds = false;
+      if (checked.includes(id)) {
+        const matches = (built.candidate.rooms ?? []).filter(row => row?.id === id), nextRoom = matches.length === 1 ? matches[0] : null;
+        let paused = false;
+        try {
+          paused = retainedRoomPaused(nextRoom, {id, next:built.candidate, replacementRoomId:roomId});
+          const head = heads.get(id);
+          if (!head || head.version !== bindings[id]) conflict('room_config_head');
+          let existing;
+          try { existing = typeof head.body === 'string' ? JSON.parse(head.body) : head.body; } catch { refuse('studio_corrupt_room_game_config', 503); }
+          const revision = existing?.packageRevision;
+          let sourcePresentation = null;
+          if (Number.isSafeInteger(revision) && revision >= 1 && revision <= state.current.revision && await loadSource(revision)) {
+            if (!presentations.has(revision)) presentations.set(revision, readPackagePresentation(sources.get(revision)));
+            sourcePresentation = presentations.get(revision);
+          }
+          const material = await retainedRoomGameMaterial({id, version:bindings[id], existing, loadSource, current:state.current,
+            next:built.candidate, room:nextRoom, presentation:built.presentation, paused, sourcePresentation});
+          rebinds = material !== null;
+        } catch (error) {
+          if (!Number.isInteger(error?.statusCode)) throw error;
+          rebinds = true;
+          // 422: materialet räcker inte (med J08:s skäl). 409 på ett pausat spelbord: pausen hindrar ändringen.
+          // Annars kan grannens publicerade inställningar eller källpaket inte läsas som J08 kräver.
+          const roomReason = error.statusCode === 422 ? null : paused && error.code === 'studio_conflict' ? 'paused' : 'unreadable';
+          blockers.push({area:'rooms', code:'studio_room_game_material_unavailable', roomId:id, ...(roomReason ? {roomReason} : {}),
+            ...(!roomReason && isRoomGameMaterialReason(error.reason) ? {materialReason:error.reason} : {})});
         }
-        const before = source && sourceRoom ? effectOf(source, sourceRoom, readPackagePresentation(source)) : null;
-        rebinds = before === null || before !== effectOf(built.candidate, nextRoom, built.presentation);
       }
-      affectedRooms.push({id:room.id, name:room.name, bound, rebinds});
-      if (!rebinds || !storage) continue;
-      if (configError) throw configError;
-      const nextDealer = resolvePackageRoomDealer(built.candidate, nextRoom, built.presentation);
-      // J08 binder om icke-nativt material bara med samma dealer och samma hela presentation som källan:
-      // en ändrad kandidat blir annars 422 vid publiceringen.
-      if (!isNativeRoomMaterial(config?.material)) {
-        const sourcePresentation = source ? readPackagePresentation(source) : null;
-        if (!sourcePresentation || resolvePackageRoomDealer(source, sourceRoom, sourcePresentation) !== nextDealer
-          || canonicalStudioJson(sourcePresentation) !== canonicalStudioJson(built.presentation))
-          blockers.push({area:'rooms', code:'studio_room_game_material_unavailable', roomId:room.id});
-        continue;
-      }
-      // Samma version som J08 löser om med: en dealer med filmad profil får version 2.
-      const version = built.presentation.registeredDealers?.find(row => row.id === nextDealer)?.filmedProfile ? 2 : nativeRoomMaterialVersion(config.material);
-      try { resolveNativeRoomGameMaterial({package:structuredClone(built.candidate), room:structuredClone(nextRoom), language:config.gameConfig.language}, {version}); }
-      catch (error) {
-        if (error?.code !== 'studio_room_game_material_unavailable' || error.statusCode !== 422) throw error;
-        blockers.push({area:'rooms', code:error.code, roomId:room.id, ...(isRoomGameMaterialReason(error.reason) ? {materialReason:error.reason} : {})});
-      }
+      affectedRooms.push({id, name:listed.find(row => row.id === id)?.name ?? id, bound, rebinds});
     }
     return {ok:true, operatorId, roomId, revisions:{...view.revisions, configVersion:live?.configVersion ?? null,
       roomGameConfigDraft:draft?.revision ?? null, brandingDraft:state.brandingDraft?.revision ?? null},

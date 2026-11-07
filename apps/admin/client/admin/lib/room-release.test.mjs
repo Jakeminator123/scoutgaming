@@ -140,15 +140,29 @@ test('blockers link to the place where they are fixed, and every area is listed'
 // the parts that change. A server without the detail keeps the old summary row.
 test('the package row names every scene and dealer that goes along, and only rebinding rooms are listed',()=>{
   const dealerName=id=>({maud:'Maud',vera:'Vera'})[id]??'';
+  // The server's frozen label is what the version carries; the registry name only stands in for a label that is just the id.
   const view=roomReleaseAreas(preview({changes:[{area:'package',lanes:[{id:'maud-prov',label:'Maud prov',parts:['background','table'],own:true},
-    {id:'vera-nordisk',label:'Vera Nordisk',parts:['added']}],dealers:[{id:'maud',label:'maud-label',parts:['lobby'],own:true},{id:'vera',label:'vera-label',parts:['clips','persona','unknown']}]}],
+    {id:'vera-nordisk',label:'Vera Nordisk',parts:['added']}],dealers:[{id:'maud',label:'maud',parts:['lobby'],own:true},{id:'vera',label:'Vera (publicerad)',parts:['clips','persona','unknown']}]}],
   affectedRooms:[{id:'r-1',name:'Mannen i blått',bound:true,rebinds:false},{id:'r-2',name:'Vera',bound:true,rebinds:true}]}),{dealerName});
   const rows=area=>view.find(row=>row.area===area)?.rows;
-  assert.deepEqual(rows('package'),['Spelbordets miljö: bakgrunder, bord','Miljön Vera Nordisk: läggs till','Spelbordets dealer Maud: lobbybild','Dealern Vera: klipp och tal, personlighet, inställningar']);
+  assert.deepEqual(rows('package'),['Spelbordets miljö: bakgrunder, bord','Miljön Vera Nordisk: läggs till','Spelbordets dealer Maud: lobbybild','Dealern Vera (publicerad): klipp och tal, personlighet, inställningar']);
   assert.equal(view.find(row=>row.area==='package').label,'Följer med');
   assert.deepEqual(rows('rooms'),['Vera ändras från nästa runda och behåller sina spelinställningar'],'an unchanged neighbour is not listed');
   assert.deepEqual(roomReleaseAreas(preview({changes:[{area:'package'}]})).find(row=>row.area==='package').rows,['Annat i bolagets tilldelning ändras (andra miljöer eller dealers)']);
   assert.deepEqual(roomReleaseAreas(preview({changes:[{area:'package',lanes:[],dealers:[]}]})).find(row=>row.area==='package').rows,['Bolagets version skrivs om utan ändrat innehåll']);
+  // other: a change outside every scene and dealer is never "without changed content".
+  assert.deepEqual(roomReleaseAreas(preview({changes:[{area:'package',lanes:[],dealers:[],other:true}]})).find(row=>row.area==='package').rows,
+    ['Annat i bolagets version ändras (utöver miljöer och dealers)']);
+});
+
+// A neighbour J08 refuses for another reason than its material: paused, or its published settings cannot be read.
+test('a paused or unreadable neighbour is named with what to do',()=>{
+  const context={roomId:'north-a',rooms:[{id:'north-b',name:'Norr B'}]};
+  const paused=roomReleaseBlocker({area:'rooms',code:'studio_room_game_material_unavailable',roomId:'north-b',roomReason:'paused'},context);
+  assert.match(paused.text,/^Spelbordet Norr B är pausat och skulle ändras av publiceringen. Öppna spelbordet igen/);assert.equal(paused.href,'/admin/rooms/north-b?flik=spel');
+  const unreadable=roomReleaseBlocker({area:'rooms',code:'studio_room_game_material_unavailable',roomId:'north-b',roomReason:'unreadable'},context);
+  assert.match(unreadable.text,/^Spelbordet Norr B har publicerade spelinställningar som inte kan läsas/);
+  assert.match(roomReleaseBlocker({area:'rooms',code:'studio_room_game_material_unavailable',roomId:'north-b',roomReason:'other'},context).text,/^Spelbordet Norr B kan inte bindas om/);
 });
 
 // Steg D v2: bolagets utseendeutkast följer med publiceringen och ska synas i rutan.

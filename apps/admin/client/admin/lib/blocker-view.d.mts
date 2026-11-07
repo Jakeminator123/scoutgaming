@@ -1,7 +1,7 @@
 export type BlockerAction = { label: string; href: string|null; run?: 'measure'|'reload' };
 export type BlockerView = { title: string; text: string; tone: 'error'|'info'; action: BlockerAction|null; detail: string };
 export type BlockerContext = { roomId?: string; operatorId?: string; dealerId?: string|null; dealerName?: string; compositionId?: string|null;
-  language?: string; materialReason?: string; reboundRoom?: { id: string; name?: string }|null; reason?: string;
+  language?: string; materialReason?: string; reboundRoom?: { id: string; name?: string }|null; roomReason?: 'paused'|'unreadable'; reason?: string;
   details?: { size: number; limit: number; measure: string }|null };
 export const MATERIAL_REASONS: readonly string[];
 export const RELEASE_REASONS: readonly string[];

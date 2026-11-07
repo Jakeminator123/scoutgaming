@@ -27,7 +27,7 @@ import {createStudioAdminApi} from '../../lib/studio-admin-api.mjs';
 import {createNativePresentationMutationTransaction} from '../../lib/studio-native-runtime.mjs';
 import {isPresentationRoomReadQuery} from '../../lib/studio-admin-contract.mjs';
 import {StudioStorageError} from '../../../../packages/studio-registry/server/document-contract.mjs';
-import {draftReviewSurfaces,isDraftValidationFailure,lostDraftChoices,roomReleaseErrorBody,ROOM_RELEASE_CODES} from '../../lib/rooms/room-release.mjs';
+import {draftReviewSurfaces,isDraftValidationFailure,lostDraftChoices,packageChangeDetail,roomReleaseErrorBody,ROOM_RELEASE_CODES} from '../../lib/rooms/room-release.mjs';
 import {PRESENTATION_PACKAGE_TOO_LARGE,presentationPackageSize} from '../../../../packages/presentation/contracts/presentation-package-size.mjs';
 import {withNativeFilmedPlanningReadiness} from '../../../../packages/presentation/server/native-filmed-readiness-context.mjs';
 import {publicEditableBranding} from '../../../../packages/operators/contracts/branding.mjs';
@@ -358,6 +358,10 @@ test('room release on PostgreSQL with the 009 game-settings storage',async t=>{
     const stable=await f.persisted();
     await assert.rejects(f.publish(ready),code('studio_conflict',409,{step:'room_config_head'}));
     assert.deepEqual(await f.persisted(),stable);
+    // From north-b's side the moved head is a blocker for north-a, as J08 refuses it there too (409).
+    assert.deepEqual((await f.read('north-b')).blockers.filter(row=>row.area==='rooms'),
+      [{area:'rooms',code:'studio_room_game_material_unavailable',roomId:room('north-a'),roomReason:'unreadable'}]);
+    await f.pool.query('UPDATE croupier_game.shared_table_config_heads SET version=$2 WHERE room_id=$1',[room('north-a'),await binding('north-a')]);
   });
 
   await t.test('company material changed after the preparation is a 409 at step materials',async()=>{
@@ -851,7 +855,10 @@ test('a room material choice publishes against the frozen package when full publ
     lanes:project.value.lanes.map(lane=>lane.id!==f.lane?lane:{...lane,layers:{...lane.layers,
       background:{...lane.layers.background,default:blue}}})}});
   const view=await f.read('north-a','north',{actor:designer}),before=await f.persisted();
-  assert.equal(view.ready,true,JSON.stringify(view.blockers));
+  // The preview says what J08 does: the paused neighbour would change, so the full publication is blocked by it.
+  assert.equal(view.ready,false);
+  assert.deepEqual(view.blockers,[{area:'rooms',code:'studio_room_game_material_unavailable',roomId:b,roomReason:'paused'}]);
+  assert.deepEqual(view.affectedRooms,[{id:b,name:b,bound:true,rebinds:true}]);
   await assert.rejects(f.post(f.bodyOf(view),{actor:designer}),code('studio_conflict',409,{step:'room_config_head'}));
   assert.deepEqual(await f.persisted(),before,'the failed publication preserves both rooms, package, draft and audit');
   let authorized=true,failAudit=false;
@@ -1058,4 +1065,105 @@ test('a dealer change publishes narrowly: rooms with another dealer keep their c
     assert.deepEqual([config.material.dealerId,config.language,config.limitPreset,config.packageRevision],['paow','sv','casual',after.revision]);
     assert.deepEqual((await f.persisted()).heads.filter(row=>row.room_id!==a),before.heads.filter(row=>row.room_id!==a));
   });
+
+  // "Publicera materialval" offers a dealer only where J08 can switch the room to it (d): the server's state names them.
+  await t.test('the state names the dealers a room can switch to narrowly, only with its settings and native material',async()=>{
+    const readAdministration=()=>f.raw.readDocument('administration');
+    const roomGameConfigs=async entries=>new Map((await f.rows('SELECT room_id,version,body FROM croupier_game.shared_table_configs WHERE room_id=ANY($1::text[])',[entries.map(([id])=>id)]))
+      .filter(row=>entries.some(([id,version])=>id===row.room_id&&version===row.version)).map(row=>[row.room_id,JSON.parse(row.body)]));
+    const dealersOf=async port=>Object.fromEntries((await createPartnerBrandingApi({store:f.direct,readAdministration,readProject:()=>assert.fail('frozen'),
+      ...(port?{roomGameConfigs:port}:{})}).readState({operatorId:'north'})).rooms.map(room=>[room.id,room.materialDealers?[...room.materialDealers].sort():null]));
+    assert.deepEqual(await dealersOf(null),{[a]:null,[b]:null},'without the settings reader no dealer is offered');
+    assert.deepEqual(await dealersOf(roomGameConfigs),{[a]:['dragan','paow'],[b]:['dragan','paow']});
+    // Non-native material: J08 refuses a dealer change (422), so that room offers none.
+    const version=(await bindings())[a],[{body}]=await f.rows('SELECT body FROM croupier_game.shared_table_configs WHERE room_id=$1 AND version=$2',[a,version]);
+    const legacy=JSON.parse(body);legacy.material.revision='legacy-room-material';delete legacy.material.film;
+    await f.pool.query('UPDATE croupier_game.shared_table_configs SET body=$3 WHERE room_id=$1 AND version=$2',[a,version,JSON.stringify(legacy)]);
+    try { assert.deepEqual(await dealersOf(roomGameConfigs),{[a]:null,[b]:['dragan','paow']}); }
+    finally { await f.pool.query('UPDATE croupier_game.shared_table_configs SET body=$3 WHERE room_id=$1 AND version=$2',[a,version,body]); }
+  });
+});
+
+// Mergarens granskning av #1181: förhandsvisningen använder J08:s egen regel (retainedRoomGameMaterial), så den
+// varken lovar en publicering som J08 vägrar eller spärrar en som J08 gör. Grannen north-b publicerades i en äldre
+// version än den nuvarande.
+test('a neighbour whose source version is unreadable or missing is a blocker for that neighbour, as J08 refuses it',async t=>{
+  const f=await releaseFixture(t),a=f.id('north-a'),b=f.id('north-b');
+  for(const name of ['north-b','north-a']){await f.saveDraft(name,{language:'sv',limitPreset:'casual'});await f.publish(await f.read(name));}
+  const current=await f.direct.getCurrentPackage('north'),version=current.branding.roomGameConfigVersions[b];
+  const [{body}]=await f.rows('SELECT body FROM croupier_game.shared_table_configs WHERE room_id=$1 AND version=$2',[b,version]);
+  const source=JSON.parse(body).packageRevision,where='environment_id=$1 AND operator_id=$2 AND package_revision=$3',key=[f.scope.environment,'north',source];
+  assert.ok(source<current.revision,'north-b is bound to an older version');
+  const blocker=roomReason=>({area:'rooms',code:'studio_room_game_material_unavailable',roomId:b,roomReason});
+
+  await t.test('an older version that cannot be decoded blocks only through that neighbour, never the whole preview (a)',async()=>{
+    const [{branding}]=await f.rows(`SELECT branding FROM croupier_studio.operator_packages WHERE ${where}`,key);
+    await f.pool.query(`UPDATE croupier_studio.operator_packages SET branding=$4 WHERE ${where}`,[...key,JSON.stringify({...JSON.parse(branding),_scoutPresentation:'not-a-package'})]);
+    try {
+      const view=await f.read('north-a');
+      assert.equal(view.ready,false);assert.deepEqual(view.blockers,[blocker('unreadable')]);
+      assert.deepEqual(view.affectedRooms,[{id:b,name:b,bound:true,rebinds:true}]);
+    } finally {
+      await f.pool.query(`UPDATE croupier_studio.operator_packages SET branding=$4 WHERE ${where}`,[...key,branding]);
+    }
+    assert.deepEqual((await f.read('north-a')).blockers,[]);
+  });
+
+  await t.test('a missing source version is a blocker, and J08 refuses the publication with 409 (b)',async()=>{
+    await f.saveDraft('north-a',{language:'sv',limitPreset:'high'});
+    await f.pool.query(`CREATE TEMP TABLE saved_package AS SELECT * FROM croupier_studio.operator_packages WHERE ${where}`,key);
+    await f.pool.query(`DELETE FROM croupier_studio.operator_packages WHERE ${where}`,key);
+    try {
+      const view=await f.read('north-a'),before=await f.persisted();
+      assert.equal(view.ready,false);assert.deepEqual(view.blockers,[blocker('unreadable')]);
+      await assert.rejects(f.publish(view),code('studio_conflict',409));
+      assert.deepEqual(await f.persisted(),before);
+    } finally {
+      await f.pool.query('INSERT INTO croupier_studio.operator_packages SELECT * FROM saved_package');
+      await f.pool.query('DROP TABLE saved_package');
+    }
+    const view=await f.read('north-a');
+    assert.equal(view.ready,true,JSON.stringify(view.blockers));assert.deepEqual(view.affectedRooms,[{id:b,name:b,bound:true,rebinds:false}]);
+  });
+});
+
+// J08 binds non-native material again when the only difference from its source is a removed scene
+// (unchangedRetainedPresentation). The preview must not block it (e).
+test('a non-native neighbour whose source only had one more scene is no blocker, and J08 gives it a new version',async t=>{
+  const f=await releaseFixture(t),a=f.id('north-a'),b=f.id('north-b'),extra='fixture-extra';
+  let project=await f.raw.readDocument('project');
+  await f.raw.saveDocument('project',{expectedRevision:project.revision,actor:'fixture',value:{...project.value,
+    lanes:[...project.value.lanes,{...structuredClone(project.value.lanes.find(lane=>lane.id===f.lane)),id:extra,label:'Extra'}]}});
+  await f.post({operatorId:'north',lanes:[f.lane,extra]});
+  await f.saveDraft('north-b',{language:'sv',limitPreset:'casual'});await f.publish(await f.read('north-b'));
+  // North-b keeps a non-native config from the two-scene version.
+  const version=(await f.direct.getCurrentPackage('north')).branding.roomGameConfigVersions[b];
+  const [{body}]=await f.rows('SELECT body FROM croupier_game.shared_table_configs WHERE room_id=$1 AND version=$2',[b,version]);
+  const legacy=JSON.parse(body);legacy.material.revision='legacy-room-material';delete legacy.material.film;
+  await f.pool.query('UPDATE croupier_game.shared_table_configs SET body=$3 WHERE room_id=$1 AND version=$2',[b,version,JSON.stringify(legacy)]);
+  // The extra scene leaves the company's version; north-b's own effect is unchanged, so J08 keeps it.
+  await f.post({operatorId:'north',lanes:[f.lane]});
+  const pack=await f.direct.getCurrentPackage('north');
+  assert.deepEqual(pack.lanes,[f.lane]);assert.equal(pack.branding.roomGameConfigVersions[b],version);
+  // The appearance draft changes only north-b's panel: its effect changes, its presentation is the source minus the scene.
+  await f.direct.saveBrandingDraft({actor:designer.user,operatorId:'north',expectedPackageRevision:pack.revision,expectedDraftRevision:0,
+    branding:{...publicEditableBranding(pack.branding),roomOverrides:{[b]:{console:'noir'}}}});
+  await f.saveDraft('north-a',{language:'sv',limitPreset:'casual'});
+  const view=await f.read('north-a','north',{actor:designer});
+  assert.equal(view.ready,true,JSON.stringify(view.blockers));assert.deepEqual(view.blockers,[]);
+  assert.deepEqual(view.affectedRooms,[{id:b,name:b,bound:true,rebinds:true}]);
+  await f.post(f.bodyOf(view),{actor:designer});
+  const after=await f.direct.getCurrentPackage('north');
+  assert.notEqual(after.branding.roomGameConfigVersions[b],version,'J08 gave north-b a new version');
+  const [{body:moved}]=await f.rows('SELECT body FROM croupier_game.shared_table_configs WHERE room_id=$1 AND version=$2',[b,after.branding.roomGameConfigVersions[b]]);
+  assert.equal(JSON.parse(moved).material.revision,'legacy-room-material');
+});
+
+// What packageChangeDetail cannot place in a scene or a dealer is still a change, never "without changed content" (f).
+test('a presentation change outside every scene and dealer is reported as other',()=>{
+  const base=()=>({schemaVersion:3,projectRevision:'p-1',lanes:[],registeredDealers:[],assets:[{id:'loose',role:'background',label:'Lös'}],
+    playback:{lines:[],media:[],assets:[],triggers:[],dealerIdlePolicies:[]}});
+  assert.deepEqual(packageChangeDetail(base(),{...base(),projectRevision:'p-2'}),{lanes:[],dealers:[]},'the project revision is not content');
+  assert.deepEqual(packageChangeDetail(base(),{...base(),assets:[{id:'loose',role:'background',label:'Ny'}]}),{lanes:[],dealers:[],other:true});
+  assert.deepEqual(packageChangeDetail(base(),{...base(),playback:{...base().playback,triggers:[{id:'t-1'}]}}),{lanes:[],dealers:[],other:true});
 });

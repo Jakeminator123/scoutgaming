@@ -1,5 +1,6 @@
 export type RoomReleaseGameConfig = { language: string; limitPreset: string };
-export type RoomReleaseBlocker = { area: string; code: string; step?: string; reason?: string; materialReason?: string; roomId?: string;
+/** roomReason (area 'rooms'): 'paused' ett pausat spelbord som publiceringen skulle ändra, 'unreadable' dess publicerade inställningar kan inte läsas. */
+export type RoomReleaseBlocker = { area: string; code: string; step?: string; reason?: string; materialReason?: string; roomId?: string; roomReason?: 'paused'|'unreadable';
   draftRevision?: number; compositionId?: string|null; assetId?: string|null; details?: RoomReleaseSize };
 /** Den publicerade versionens storlek och gräns vid studio_presentation_package_too_large (413). */
 export type RoomReleaseSize = { size: number; limit: number; measure: 'compressed'|'uncompressed'|'branding'|'nodes' };
@@ -21,9 +22,10 @@ export type RoomReleaseAppearanceChange = { area: 'appearance'; draftRevision: n
   changes: { roomId: string|null; key: string; before: unknown; after: unknown }[]; affectedRooms: string[] };
 /** Området `package` i `changes`: miljöer och dealers som följer med i bolagets version, med fasta delkoder
  * (added, removed, name, background, table, dealer, placement, idle, material, clips, lobby, persona, recording, other).
- * `own` är spelbordets egen miljö eller dealer. Äldre servrar skickar bara `{area:'package'}`. */
+ * `own` är spelbordets egen miljö eller dealer; `other`: något utanför miljöerna och dealerna ändras.
+ * Äldre servrar skickar bara `{area:'package'}`. */
 export type RoomReleasePackageChange = { area: 'package'; lanes?: { id: string; label: string; parts: string[]; own?: true }[];
-  dealers?: { id: string; label: string; parts: string[]; own?: true }[] };
+  dealers?: { id: string; label: string; parts: string[]; own?: true }[]; other?: true };
 export type RoomReleaseReceipt = { ok: true; operatorId: string; roomId: string; previousPackageRevision: number; packageRevision: number;
   configVersion: string; gameConfig: RoomReleaseGameConfig; administrationRevision: string; publishedAt: string; actor: string; changes: RoomReleaseChange[] };
 export type RoomReleaseFailure = { ok: false; status: number; error: string; code?: string; step?: string; reason?: string; materialReason?: string; details?: RoomReleaseSize };

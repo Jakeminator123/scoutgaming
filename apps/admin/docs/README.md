@@ -192,8 +192,11 @@ Bolagets version är en helhet, men ett spelbord får nya inställningar bara n�
 det som spelaren ser vid just det bordet ändras (dess miljö, dess dealer och
 dess val). Andra spelbord står kvar på sina inställningar och nämns inte; de som
 verkligen ändras listas under **Andra spelbord** och tar ändringen från nästa
-runda. **Följer med** namnger varje miljö och dealer vars sparade ändringar
-publiceras samtidigt, också andra dealers. Rösten ingår inte i den publicerade
+runda. Ett pausat spelbord som publiceringen skulle ändra, eller ett vars
+publicerade inställningar inte kan läsas, är ett hinder med spelbordets namn:
+öppna det pausade spelbordet igen först. **Följer med** namnger varje miljö
+och dealer vars sparade ändringar publiceras samtidigt, också andra dealers,
+och raden *Annat i bolagets version ändras* när något utanför dem ändras. Rösten ingår inte i den publicerade
 versionen, så en ny röst ensam ger inget att publicera; den hörs i inspelat tal
 först när nya tagningar görs och godkänns. Före nästa bolag läses
 jämförelsen om; har raderna ändrats sedan du bekräftade publiceras inget där.
@@ -899,10 +902,12 @@ väntar. **Öppna i spelet** startar spelbordet.
   Valen måste redan vara tillåtna i den publicerade miljön och spelbordet
   måste ha publicerade spelinställningar. Bara detta spelbord får nya
   inställningar; andra spelbord och sparade miljöändringar behålls, och ett
-  pausat spelbord hindrar därför inte bytet. En ny dealer kräver att dealerns
-  klipp och godkända tal redan finns i den publicerade versionen. Om utkastet
-  också ändrar bolagets standard eller ett annat spelbord används den
-  fullständiga publiceringen under flikarna.
+  pausat spelbord hindrar därför inte bytet. En ny dealer publiceras här bara
+  när spelbordets spelinställningar bygger på inspelat material och dealerns
+  klipp och godkända tal redan finns i den publicerade versionen. Annars, eller
+  när det inte går att avgöra, står det att dealern publiceras med spelbordets
+  fullständiga publicering under flikarna. Den används också när utkastet
+  ändrar bolagets standard eller ett annat spelbord.
 - **Spelkonsol** (under Materialval): **Panel** väljer bottenpanelens tema och
   **Marker** markernas utseende, fem av varje. Under **Bolagets standard**
   gäller valet alla bolagets spelbord, oavsett miljö; ett spelbord kan välja

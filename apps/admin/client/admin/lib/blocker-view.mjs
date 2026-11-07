@@ -130,9 +130,14 @@ export function blockerView(blockerCode, ctx = {}) {
       : {title:'Klipp', text:'Spelbordets inspelade material räcker inte.', action:clipMap(ctx)};
     reason = materialReason;
     // Ett annat öppet spelbord som binds om av publiceringen och vars material inte räcker.
+    // roomReason: 'paused' (pausat spelbord som publiceringen skulle ändra) eller 'unreadable' (dess publicerade
+    // inställningar eller källversion kan inte läsas); utan skäl räcker materialet inte.
     const room = ctx.reboundRoom;
+    const roomText = {paused:'är pausat och skulle ändras av publiceringen. Öppna spelbordet igen eller låt det stå kvar oförändrat.',
+      unreadable:'har publicerade spelinställningar som inte kan läsas. Publicera det spelbordet på nytt först.'};
     if (id(room?.id)) view = {title:'Spelbord', text:'Spelbordet ' + (typeof room.name === 'string' && room.name.trim() ? room.name.trim() : room.id)
-      + ' kan inte bindas om. ' + view.text, action:{label:'Öppna spelbordet', href:roomHref(room.id, 'spel')}};
+      + (Object.hasOwn(roomText, ctx.roomReason) ? ' ' + roomText[ctx.roomReason] : ' kan inte bindas om. ' + view.text),
+      action:{label:'Öppna spelbordet', href:roomHref(room.id, 'spel')}};
   } else if (blockerCode === 'studio_release_invalid') {
     view = Object.hasOwn(release, ctx.reason) ? release[ctx.reason](ctx) : {title:'Miljö', text:'Publiceringen kan inte göras med de sparade valen.', action:environments};
     reason = code(ctx.reason) ? ctx.reason : '';
