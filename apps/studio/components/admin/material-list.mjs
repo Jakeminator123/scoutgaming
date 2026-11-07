@@ -1,7 +1,7 @@
 // Material i nya Admin: filtren och korten. Uppmätt material sparas per dealer, äldre ligger i biblioteket.
 import { backgroundFollowsStandard, tableFollowsStandard } from '../../../../packages/presentation/contracts/appearance-options.mjs';
 import { v3Materials } from '../../client/admin/lib/scenes/v3-environments.mjs';
-import { byName, displayName, isImage, layerAssetImage, SMALL_BACKGROUND, studioPath } from './admin-list-view.mjs';
+import { backgroundSizeGap, byName, displayName, isImage, layerAssetImage, studioPath } from './admin-list-view.mjs';
 import { ADMIN_BASE } from './admin-menu.mjs';
 
 export const materialFilters = Object.freeze([
@@ -43,8 +43,7 @@ export function materialStandard(row) {
   const check = { background: backgroundFollowsStandard, table: tableFollowsStandard }[row?.role];
   if (!check) return null;
   if (check(row)) return { label: 'Följer standarden', tone: 'ok' };
-  if (!isImage(row)) return { label: 'Avviker: video', tone: 'warn' };
-  return { label: row.role === 'background' ? SMALL_BACKGROUND : 'Avviker: storleken', tone: 'warn' };
+  return { label: backgroundSizeGap(row) ?? (isImage(row) ? 'Avviker: storleken' : 'Avviker: video'), tone: 'warn' };
 }
 
 /** Rörelseklippen hör till en bakgrund genom scenens rörelse (lane.backgroundExperience): bakgrundens id → klippens id. */

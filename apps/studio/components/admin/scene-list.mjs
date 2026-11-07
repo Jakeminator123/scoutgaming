@@ -4,7 +4,8 @@ import { tableStandardFor, usesTableStandard } from '../../../../packages/presen
 import { desktopSceneStill, stillRectPercent } from '../../../../packages/presentation/runtime/scene-still.mjs';
 import { sceneHref } from './scene-edit.mjs';
 import { V3_STATUS, v3Environments } from '../../client/admin/lib/scenes/v3-environments.mjs';
-import { backgroundFitsBand, byName, displayName, isImage, layerAssetImage, studioPath, tablesText } from './admin-list-view.mjs';
+import { backgroundFollowsStandard } from '../../../../packages/presentation/contracts/appearance-options.mjs';
+import { byName, displayName, isImage, layerAssetImage, studioPath, tablesText } from './admin-list-view.mjs';
 
 const asset = (assets, id, role) => { const row = id ? assets.find(item => item.id === id && item.role === role) : null; return isImage(row) ? row : null; };
 const percent = rect => { const box = stillRectPercent(rect); return { left: `${box.left}%`, top: `${box.top}%`, width: `${box.width}%`, height: `${box.height}%` }; };
@@ -36,8 +37,8 @@ const tableManifests = states => states.flatMap(({ materials, versions }) => [
 
 /**
  * Det som skiljer scenen från standarden: standardbordet (bord A, 2048 × 928) ur filmbankens Standardbord, bakgrund i minst
- * 1920 × 1080 (backgroundFitsBand: 16:9, 4:3-ramen eller ett panorama; samma regel som materialets märke och spelarens val
- * i appearance-options.mjs) och bordets uppmätta placering. Ett bord utan läsbart manifest går inte att jämföra och räknas
+ * 1920 × 1080 (backgroundFollowsStandard i appearance-options.mjs: en bild, 16:9, 4:3-ramen eller ett panorama; samma
+ * funktion som materialets märke och spelarens val, så en video i rätt storlek följer inte standarden) och bordets uppmätta placering. Ett bord utan läsbart manifest går inte att jämföra och räknas
  * som avvikelse.
  */
 export function standardFourGaps(lane, project, manifests) {
@@ -45,7 +46,7 @@ export function standardFourGaps(lane, project, manifests) {
   const byId = id => (project.layerAssets ?? []).find(row => row.id === id);
   const standard = tableStandardFor({ dealerId: chosen(dealer), project, manifests, tableId });
   return [standard?.tableId === tableId && sized(byId(tableId), 2048, 928) ? null : 'bord',
-    backgroundFitsBand(byId(chosen(background))) ? null : 'bakgrund',
+    backgroundFollowsStandard(byId(chosen(background))) ? null : 'bakgrund',
     usesTableStandard(lane.composition, standard) ? null : 'bordets plats'].filter(Boolean);
 }
 

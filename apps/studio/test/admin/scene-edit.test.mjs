@@ -4,7 +4,7 @@ import test from 'node:test';
 import { addDealer, createEmptyProject, validateProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
 import { tableStandardFor } from '../../../../packages/presentation/contracts/table-standard.mjs';
 import { standardScene, standardBackgrounds } from '../../components/admin/dealer-table-flow.mjs';
-import { detailPlacePercent, dropsMotion, sceneBackgrounds, sceneChanged, sceneDetails, sceneFor, sceneHref, sceneTables, sceneStandardQuery, sceneTablesInUse, withBackground, withDetail, withDetailPlace, withScene, withScenesReset, withTable } from '../../components/admin/scene-edit.mjs';
+import { detailPlacePercent, dropsMotion, sceneBackgroundOptions, sceneBackgrounds, sceneChanged, sceneDetails, sceneFor, sceneHref, sceneTables, sceneStandardQuery, sceneTablesInUse, withBackground, withDetail, withDetailPlace, withScene, withScenesReset, withTable } from '../../components/admin/scene-edit.mjs';
 import { sceneRows, standardFourGaps } from '../../components/admin/scene-list.mjs';
 import { jsxRequire } from '../fixtures/jsx-require.mjs';
 import { NORDIC_J3_MANIFEST, OLIVE_J3_MANIFEST, STANDARD_J3_MANIFEST, T2_V2_MANIFEST, tableAssetFor } from '../fixtures/table-standard-manifests.mjs';
@@ -57,6 +57,30 @@ test('en annan bakgrund håller scenen fast och Standard 4, och rörelsen följe
   const back = withBackground(moving, next, HALL);
   assert.deepEqual(Object.keys(back).at(-1), 'backgroundExperience', 'nycklarnas ordning skiljer, innehållet inte');
   assert.equal(sceneChanged(moving, back), false, 'den sparade bakgrunden ger tillbaka rörelsen');
+});
+
+test('scenens egen för lilla bakgrund går att välja tillbaka när utkastet har bytt bakgrund', () => {
+  const { project, lane } = seed();
+  const saved = structuredClone(lane); saved.layers.background = { enabled: true, mode: 'image', default: LA, allowed: [LA] };
+  saved.backgroundExperience = { backgroundId: LA, media: [] };
+  const draft = withBackground(saved, saved, BAR), small = 'Avviker: för liten (minst 1920 × 1080)';
+  assert.equal(dropsMotion(saved, draft), true, 'texten ber om att välja den gamla bakgrunden igen');
+  const options = sceneBackgroundOptions(sceneBackgrounds(project, saved), saved, draft);
+  assert.deepEqual(options.map(([id, , off]) => [id, off]), [[LA, false], [BAR, false], [HALL, false]], 'den egna är valbar trots etiketten');
+  assert.equal(options[0][1], `La panorama · ${small}`);
+  assert.equal(sceneChanged(saved, withBackground(saved, draft, LA)), false, 'valet ger tillbaka scenen med rörelsen');
+  // En annan scens för lilla bakgrund går fortfarande inte att välja.
+  const other = sceneBackgroundOptions(sceneBackgrounds(project, lane), lane, lane);
+  assert.deepEqual(other.map(([id, , off]) => [id, off]), [[BAR, false], [HALL, false], [LA, true]]);
+});
+
+test('bakgrunden följer standarden med samma regel som materialet: en video i 1920 × 1080 avviker', () => {
+  const { project, lane } = seed();
+  const video = { ...backdrop('99999999-9999-4999-8999-999999999999', 'Film'), contentType: 'video/mp4' };
+  const start = { ...project, layerAssets: [...project.layerAssets, video] };
+  const onVideo = structuredClone(lane); onVideo.layers.background = { enabled: true, mode: 'image', default: video.id, allowed: [video.id] };
+  assert.deepEqual(standardFourGaps(lane, start, manifests), []);
+  assert.deepEqual(standardFourGaps(onVideo, start, manifests), ['bakgrund']);
 });
 
 test('ett standardbord får sin uppmätta placering, också från ett eget bord', () => {

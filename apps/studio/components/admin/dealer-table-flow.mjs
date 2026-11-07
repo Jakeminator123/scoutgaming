@@ -6,7 +6,8 @@ import { defaultLanguage, newLaneId, roomName, runQuickCreate } from '../../clie
 import { labUrl } from '../../lib/lab-url.mjs';
 import { ROOM_GAME_DEFAULTS } from '../../lib/rooms/room-game-config-client.mjs';
 import { companyHref } from './admin-companies.mjs';
-import { backgroundFitsBand, byName, isImage, layerAssetImage, SMALL_BACKGROUND } from './admin-list-view.mjs';
+import { backgroundFitsBand } from '../../../../packages/presentation/contracts/scene-standard.mjs';
+import { byName, isImage, layerAssetImage, SMALL_BACKGROUND } from './admin-list-view.mjs';
 import { tableStop, tableWords } from './new-table-flow.mjs';
 
 // Sätt vid bord på dealerns sida: bolag och bakgrund ger en Standard 4-scen, och Nytt spelbords kedja
