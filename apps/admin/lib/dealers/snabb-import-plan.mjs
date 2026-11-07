@@ -152,6 +152,10 @@ export function planSnabbImport({ dealer, leverans, klippkarta, vila = null, fil
 
   const factoryVersion = String(dealerManifest?.tool ?? '').match(/(\d+\.\d+\.\d+)/)?.[1] ?? '?';
   const NOTES = `Dealer Factory v${factoryVersion}, profil ${KK.profileId}. Ingen visuell acceptans.`;
+  // Ankarbilder (snabbläget, studio-worker lib/ankare.mjs): klippkartans ankrad: true på klipp vars ruta 0 och sista ruta är
+  // dealerns ankarbild för sin pose. Upplysning i klippets anteckning; binder inget.
+  const ANKRADE = new Set([...KK.clips.filter(c => c?.ankrad === true).map(c => c.sha256), ...(KK.gesture?.ankrad === true ? [KK.gesture.sha256] : [])]);
+  const notesFor = sha256 => (ANKRADE.has(sha256) ? `${NOTES} Ankrad: börjar och slutar i dealerns ankarbild.` : NOTES);
   const prefix = new RegExp(`^${String(KK.dealer ?? D.id).replace(/[^a-z0-9-]/gi, '')}_`);
   const clipName = file => file.replace(prefix, '').replace(/\.mp4$/, '');
   // Utan mapp ligger klippet i admin_export/klipp/, annars i <folder>/; gesterna i gest/ (samma som leverans.mjs).
@@ -167,7 +171,7 @@ export function planSnabbImport({ dealer, leverans, klippkarta, vila = null, fil
     // Dealer kommer in / går ut (transition.scene) har ingen poskedja: ett helscensklipp är opakt, ett dealerplansklipp
     // på grön skärm har dealerns gröna nyckel.
     const scene = isSceneTransitionEvent(c.eventId);
-    return { label: `${D.label} · ${clipName(c.file)} · ${c.sha256.slice(0, 8)}`.slice(0, 120), notes: NOTES, dealerId: D.id, kind, eventId: c.eventId,
+    return { label: `${D.label} · ${clipName(c.file)} · ${c.sha256.slice(0, 8)}`.slice(0, 120), notes: notesFor(c.sha256), dealerId: D.id, kind, eventId: c.eventId,
       situation: c.situation ?? '', role: ['i', 'v', 'iv'].includes(c.variant) ? 'alternative' : 'standard', playback: 'once',
       compositing: scene && !scenePlaneClip(c) ? { ...SCENE_TRANSITION_COMPOSITING } : { ...DEFAULT_DEALER_COMPOSITING }, ...(kind === 'action' && !scene ? { startPose: c.startPose, endPose: c.endPose } : {}) };
   }
@@ -192,7 +196,7 @@ export function planSnabbImport({ dealer, leverans, klippkarta, vila = null, fil
     const sha = SHA.test(sha256 ?? '') ? sha256 : '0'.repeat(64);
     return { key: `vila:${file}`, rel, sha256: sha, size, frames, fps: 24, slotId: 'idle.ready/', variant: null, vila: role, use, automatic, description, v3Manifest, rotation,
       classification: { label: `${D.label} · ${clipName(file)} · ${sha.slice(0, 8)}`.slice(0, 120),
-        notes: `${NOTES}${description ? ` Vila: ${description}` : ''}`.slice(0, 1500), dealerId: D.id, kind: 'idle', eventId: 'idle.ready',
+        notes: `${notesFor(sha256)}${description ? ` Vila: ${description}` : ''}`.slice(0, 1500), dealerId: D.id, kind: 'idle', eventId: 'idle.ready',
         situation: '', role: role === 'base' ? 'standard' : 'alternative', playback: 'once', compositing: { ...DEFAULT_DEALER_COMPOSITING } } };
   }
   function readVila() {
@@ -311,7 +315,7 @@ export function planSnabbImport({ dealer, leverans, klippkarta, vila = null, fil
     ...SCENE_PLANNED,
     ...VARIANT_ITEMS,
     ...KK.speechSlots.map(s => ({ key: `speech:${s.slotId}`, rel: gestRel(s.file), sha256: s.sha256, size: G?.size, frames: G?.frames, fps: G?.fps, slotId: s.slotId, gesture: true, source: s,
-      classification: { label: `${D.label} · tyst gest · ${s.situation}`.slice(0, 120), notes: String(s.classification?.notes ?? '').slice(0, 300), dealerId: D.id,
+      classification: { label: `${D.label} · tyst gest · ${s.situation}`.slice(0, 120), notes: `${String(s.classification?.notes ?? '')}${ANKRADE.has(s.sha256) ? ' Ankrad: börjar och slutar i dealerns ankarbild.' : ''}`.trim().slice(0, 300), dealerId: D.id,
         kind: 'speech', eventId: s.eventId, situation: s.situation, role: 'standard', playback: 'once', silentGesture: true, compositing: { ...DEFAULT_DEALER_COMPOSITING } } })),
   ];
   const keys = new Set();
@@ -391,6 +395,8 @@ export function planSnabbImport({ dealer, leverans, klippkarta, vila = null, fil
     speech: PLANNED.filter(p => p.gesture).map(p => p.key),
     // Till bord / från bord på grön skärm: läggs in och binds sist, frivilligt (snabb-import.mjs steget scene).
     scene: sceneItems,
+    // Ankarbilderna (klippkartans ankare: filerna och antalet ankrade klipp), när leveransen har dem.
+    ankare: isObject(KK.ankare) ? clone(KK.ankare) : null,
     profile: clone(FP), warnings,
   });
 }

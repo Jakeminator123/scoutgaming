@@ -25,6 +25,7 @@
 // snabb-import-plan.mjs plan.scene).
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { ankraKlipp } from './ankare.mjs';
 import { decode, image, iou, probe, siluett } from './matning.mjs';
 import { felText, planeraJobb } from './jobb.mjs';
 import { wan3 } from './kostnad.mjs';
@@ -181,15 +182,11 @@ export function valjTillBord(rader) {
 }
 
 /**
- * Tonar VILA-änden mot VILA-bilden (16:9, vila-16x9.png): de ankareRutor sista (enter) eller första (exit) rutorna,
- * sista/första exakt VILA.
+ * Tonar VILA-änden mot VILA-bilden (16:9, vila-16x9.png) med kedjans gemensamma ankarsnäppning (ankare.mjs ankraKlipp,
+ * hela bilden): de ankareRutor sista (enter) eller första (exit) rutorna, sista/första exakt VILA.
  */
 export async function ankra(ctx, src, vilaPng, ut, situation) {
-  const { ankareRutor: a, rutor, bild } = TILLBORD;
-  const fade = situation === 'enter' ? `fade=t=in:st=${(rutor - 1 - a) / 24}:d=${a / 24}:alpha=1` : `fade=t=out:st=0:d=${a / 24}:alpha=1`;
-  await run(ctx.tools.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-i', src, '-framerate', '24', '-loop', '1', '-i', vilaPng,
-    '-filter_complex', `[0:v]scale=${bild.w}:${bild.h}:flags=lanczos,setsar=1[k];[1:v]scale=${bild.w}:${bild.h}:flags=lanczos,setsar=1,format=rgba,${fade}[a];[k][a]overlay=shortest=1:format=yuv420,format=yuv420p[v]`,
-    '-map', '[v]', '-frames:v', String(rutor), '-r', '24', '-c:v', 'libx264', '-crf', '16', '-preset', 'medium', '-pix_fmt', 'yuv420p', '-bf', '0', '-an', '-movflags', '+faststart', ut]);
+  await ankraKlipp(ctx, src, ut, { ...(situation === 'enter' ? { slut: vilaPng } : { start: vilaPng }), rutor: TILLBORD.ankareRutor });
   return ut;
 }
 
