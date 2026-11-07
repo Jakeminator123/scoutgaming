@@ -44,7 +44,7 @@ const untilAborted = (work, signal) => !signal ? work : new Promise((resolve, re
 });
 
 export async function createLocalPresentation({ player, host, dealerId, version, receipt, onIdle, onBusy, onError = () => {}, onRecovered = () => {}, onGestureWait = () => {}, muted, composition = null, entry = null, transport = null, idlePhase = () => 'bets', idleConfigRead = true,
-  connection = globalThis.navigator?.connection ?? null, idleServerRetryMs = [250, 1000] }) {
+  connection = globalThis.navigator?.connection ?? null, idleServerRetryMs = [250, 1000], arriving = false }) {
   if (!Array.isArray(idleServerRetryMs) || idleServerRetryMs.length > 4 || !idleServerRetryMs.every(ms => Number.isSafeInteger(ms) && ms >= 0 && ms <= 5000))
     throw new TypeError('Invalid idle retry policy');
   if (!isActiveDealerId(dealerId)) throw new Error('Invalid presentation dealer');
@@ -268,7 +268,9 @@ export async function createLocalPresentation({ player, host, dealerId, version,
   let idleRun = 0, idleError = null, idleDuringAction = false, pendingRule = null, idleRetryTimer = null, idleRetries = 0, idleFailed = false;
   // Dealer går ut (capability v46): after an exit clip the empty scene stays held; no idle until the dealer
   // enters again or a game step needs the dealer at the table.
-  let departed = false, scene = null;
+  // Dealerbyte (Jakob 7 Nov 2026): a dealer who takes over the table starts away and comes in with its entry clip
+  // (playSceneTransition('enter')); an entry that plays nothing brings it to idle as before.
+  let departed = arriving === true, scene = null;
   // The idle's seam (klippgranskning UPPSPELNING.md 2026-11-06, punkt 1 and 3; K app.js:152-163, 237-239). Measured on a
   // 39-frame idle: a new element after 'ended' left 83 ms median (117 ms max) between frames, 100 ms at six times
   // slower CPU; an element made ready beforehand 33 ms. When an idle film shows its first frame, the next idle film

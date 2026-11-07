@@ -374,7 +374,7 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
 
 export async function mountSharedRoomPresentation({ document, window, selection, onReady, onError, onRecovered = () => {}, signal, transport = null,
   createComposition=createLayerComposition, loadAdapters=()=>Promise.all([import('./performance-player.mjs'),import('./local-presentation.mjs'),import('./local-card-overlay.mjs')]),
-  loadSpeechPlayer=()=>import('../../../packages/presentation/runtime/generated-speech-player.mjs'), configRetryDelaysMs = CONFIG_RETRY_MS }) {
+  loadSpeechPlayer=()=>import('../../../packages/presentation/runtime/generated-speech-player.mjs'), configRetryDelaysMs = CONFIG_RETRY_MS, arriving = false }) {
   if(!Array.isArray(configRetryDelaysMs)||configRetryDelaysMs.length>4||!configRetryDelaysMs.every(ms=>Number.isSafeInteger(ms)&&ms>=0&&ms<=5000))
     throw new TypeError('shared_room_invalid_options');
   if(selection.presentation!=='local')throw new Error('shared_room_presentation_adapter_unavailable');
@@ -438,7 +438,7 @@ export async function mountSharedRoomPresentation({ document, window, selection,
     // K04 (comparison with Kevin's table, B4): the idle rotation learns when a player decides, as on the native table.
     // Its idle films skip the per-play package read (two passes through the engine's global lock per player and
     // clip): the server confirmed this binding for its window, and the WS binding and 409 stale catch a change.
-    media=await createLocalPresentation({player,host,dealerId:dealer.id,entry:selection,version:()=>version,idlePhase:()=>sharedIdlePhase(latest),idleConfigRead:false,
+    media=await createLocalPresentation({player,host,dealerId:dealer.id,entry:selection,arriving:arriving===true,version:()=>version,idlePhase:()=>sharedIdlePhase(latest),idleConfigRead:false,
       muted:()=>muted,composition,transport:{request},receipt:()=>{},onIdle:dealerFrame,onBusy:()=>{},
       // A dealer that cannot be shown releases a background film deferred for its first frame.
       onError:error=>{if(!dealerShown){placeholder.textContent=DEALER_UNAVAILABLE;composition?.dealerUnavailable?.();}onError(error);},onRecovered});
@@ -537,7 +537,12 @@ export async function mountSharedRoomPresentation({ document, window, selection,
   }
   const close=()=>{if(closed)return;closed=true;reactions.clear();scenes.close();clearTimeout(captionTimer);window.removeEventListener('resize',resize);sound?.removeEventListener('click',onSound);document.removeEventListener?.('visibilitychange',visibility);clearBackgroundControls();unGeometry?.();ports.close();player.dispose();restoreColor();placeholder.remove();};
   try{signal?.throwIfAborted();media.start();}catch(error){close();throw error;}
+  // Dealerbyte: the table's new dealer comes in with its own entry clip (Dealer In) instead of standing there at once.
+  if(arriving===true)Promise.resolve().then(()=>media.playSceneTransition?.('enter')).catch(()=>{});
   return Object.freeze({
+    // Dealerbyte: the leaving dealer's exit clip (Dealer Out); true when it played to its end. The table's own clock
+    // (shared-room-scene-transitions.mjs) stops first, so it cannot start another clip over the change.
+    async leave(){if(closed)return false;scenes.close();try{return await media.playSceneTransition?.('exit')===true;}catch{return false;}},
     restoreSnapshot(snapshot,options){if(currentConnection?.aborted)reactions.clear();latest=snapshot;preloadSeats(snapshot);scenes.observe(snapshot);currentConnection=options?.signal;version=snapshot.presentationVer;if(currentPresentation?.ver!==version)currentPresentation=null;const result=ports.restoreSnapshot(snapshot,options);reactions.flush();return result;},
     async present(...args){try{return await ports.present(...args);}finally{reactions.flush();}},layout,
     async speak(...args){try{return await ports.speak(...args);}finally{reactions.flush();}},

@@ -808,7 +808,7 @@ test('a shared table whose binding is confirmed plays its idle films without rea
   assert.ok(f.jobs.length>=2,'the idle film still plays');
 });
 
-async function controllerFixture(t, {dealerId = 'astrid', ownIdle = null, composition = null, missingPosition = false, entry = null, configStatus = 200, idlePolicy = null, customInventory = null, defaultMode = 'off', selectedVideo = null, standardVideo = null, transitions = null, openclaw = null, filmedMaterial = null, prepared = null, onGestureWait = () => {}, idlePhase = () => 'bets', player: customPlayer = null, configExtra = null, onError = () => {}, onRecovered = () => {}, idleConfigRead, connection, muted: mutedPort = () => false} = {}) {
+async function controllerFixture(t, {dealerId = 'astrid', ownIdle = null, composition = null, missingPosition = false, entry = null, configStatus = 200, idlePolicy = null, customInventory = null, defaultMode = 'off', selectedVideo = null, standardVideo = null, transitions = null, openclaw = null, filmedMaterial = null, prepared = null, onGestureWait = () => {}, idlePhase = () => 'bets', player: customPlayer = null, configExtra = null, onError = () => {}, onRecovered = () => {}, idleConfigRead, connection, muted: mutedPort = () => false, arriving} = {}) {
   const originalDocument = globalThis.document, originalFetch = globalThis.fetch;
   const inventory = customInventory ?? await loadVideoRegistry(), jobs = [], receipts = [], elements = [], requests = [];
   const element = () => { const value = { style: {}, dataset: {}, appended: [], setAttribute() {}, append(...nodes) { value.appended.push(...nodes); }, remove() { value.removed = true; }, getContext: () => ({ drawImage() {} }) }; elements.push(value); return value; };
@@ -826,7 +826,7 @@ async function controllerFixture(t, {dealerId = 'astrid', ownIdle = null, compos
   }); }, ...(prepared ? { prepareLocalClip(take) { prepared.push(take); } } : {}) };
   const controller = await createLocalPresentation({ player, host: element(), dealerId, composition, entry, version: () => tableVersion,
     receipt: value => receipts.push(value), onIdle: () => proofs++, onBusy() {busy++;}, onGestureWait, idlePhase, onError, onRecovered, muted: mutedPort,
-    ...(idleConfigRead === undefined ? {} : {idleConfigRead}), ...(connection === undefined ? {} : {connection}) });
+    ...(idleConfigRead === undefined ? {} : {idleConfigRead}), ...(connection === undefined ? {} : {connection}), ...(arriving === undefined ? {} : {arriving}) });
   t.after(() => { controller.close(); globalThis.document = originalDocument; globalThis.fetch = originalFetch; });
   return { controller, jobs, receipts, requests, elements, setVersion(value){tableVersion=value;}, setHidden(value){globalThis.document.hidden=value;for(const handler of visibilityHandlers)handler();}, setConfigStatus(value){configStatus=value;}, setMissingPosition(value) { missingPosition = value; }, status: elements.find(value => value.className === 'local-presentation-status'), get proofs() { return proofs; }, get busy() {return busy;} };
 }
@@ -2292,6 +2292,27 @@ test('playSceneTransition plays a green dealer-plane clip through the dealer lay
   assert.equal(prepared.at(-1)[2].kind, 'transition');
   f.jobs.at(-1).resolve(); assert.equal(await back, true); await settle();
   assert.ok(f.jobs.length > afterExit + 1, 'the entry brings the idle back');
+});
+// Dealerbyte (Jakob 7 Nov 2026): a dealer who takes over the table starts away and walks in with its entry clip (Dealer In);
+// without an entry clip it comes to idle at once.
+test('an arriving dealer starts away from the table and its entry clip brings it in', async t => {
+  const inventory = await loadVideoRegistry();
+  const enter = { id: 'scene-enter', dealer: 'astrid', fileName: 'astrid_scen_enter_01.mp4', sha256: 'd'.repeat(64), available: true, src: '/api/presentation/videos/scene-enter',
+    classification: { dealerId: 'astrid', eventId: 'transition.scene', situation: 'enter', kind: 'action', role: 'standard', label: 'Till bord', notes: '', playback: 'once', compositing: { mode: 'opaque' } } };
+  const f = await controllerFixture(t, { arriving: true, customInventory: { ...inventory, videos: [...inventory.videos, enter] },
+    configExtra: { sceneTransitions: { enter: { id: enter.id, sha256: enter.sha256 }, exit: null } } });
+  f.controller.start(); await settle();
+  assert.equal(f.jobs.length, 0, 'no idle before the dealer has walked in');
+  const walkIn = f.controller.playSceneTransition('enter'); await settle();
+  assert.equal(f.jobs.at(-1).take.media.src, '/api/presentation/videos/scene-enter');
+  f.jobs.at(-1).resolve(); assert.equal(await walkIn, true); await settle();
+  assert.ok(f.jobs.length > 1, 'the idle follows the entry');
+});
+test('an arriving dealer without an entry clip comes to idle when the entry plays nothing', async t => {
+  const g = await controllerFixture(t, { arriving: true, configExtra: { sceneTransitions: { enter: null, exit: null } } });
+  g.controller.start(); await settle(); assert.equal(g.jobs.length, 0);
+  assert.equal(await g.controller.playSceneTransition('enter'), false); await settle();
+  assert.ok(g.jobs.length >= 1, 'an entry that plays nothing brings the dealer to idle');
 });
 test('playSceneTransition plays nothing for an empty slot', async t => {
   const inventory = await loadVideoRegistry();
