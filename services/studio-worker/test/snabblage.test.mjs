@@ -190,7 +190,7 @@ test('omgor redoes named clips of an existing dealer: only omgor takes klipp, th
   assert.deepEqual(rows.map(r => [r.klipp, r.ovre, r.forvantat]), [['grundloop', 200, 200], ['pos5', 58, 56], ['pos6', 58, 56]]);
 });
 
-test('the dealer plan makes the grundloop like the gestures, plans up to six reference images for the gate, and the dealer step costs 2 370 at most with till and från bord', async () => {
+test('the dealer plan makes the grundloop like the gestures, plans up to six reference images for the gate, and the dealer step costs 2 770 at most with till and från bord and the speaking body', async () => {
   const { planera, normaliseraIndata } = await import('../pipelines/snabblage/lib/planera.mjs');
   const plan = planera(normaliseraIndata({ namn: 'arga-clownen', ...indata, foto: 'foto.jpg' }));
   const dealer = plan.steg.find(s => s.id === 'dealer');
@@ -200,6 +200,9 @@ test('the dealer plan makes the grundloop like the gestures, plans up to six ref
   // Spärren före blocken: den första referensbilden och fem omförsök (8 credits högst, förväntat 0 för omförsöken).
   const bilder = dealer.jobb.filter(j => j.id.startsWith('dealer-referensbild'));
   assert.deepEqual(bilder.map(j => [j.id, j.ovre, j.forvantat]), [['dealer-referensbild', 8, 6], ...[2, 3, 4, 5, 6].map(n => [`dealer-referensbild-${n}`, 8, 0])]);
-  // Till och från bord: fyra wan3-jobb à 100 (frivilliga; körs bara när taket rymmer dem, kinds/snabb.mjs).
-  assert.deepEqual([dealer.ovre, dealer.forvantat], [2370, 2242]);
+  // Till och från bord: fyra wan3-jobb à 100 (frivilliga; körs bara när taket rymmer dem, kinds/snabb.mjs). Tal-kroppen:
+  // två wan3-jobb à 200 (10 s, talkropp.mjs).
+  const tal = dealer.jobb.filter(j => j.id.startsWith('dealer-talkropp-'));
+  assert.deepEqual(tal.map(j => [j.id, j.modell, j.endpoint, j.ovre]), [['dealer-talkropp-a', 'wan3 (auto_1080p)', '/v1/image_to_video', 200], ['dealer-talkropp-b', 'wan3 (auto_1080p)', '/v1/image_to_video', 200]]);
+  assert.deepEqual([dealer.ovre, dealer.forvantat], [2770, 2642]);
 });

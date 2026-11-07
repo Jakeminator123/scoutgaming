@@ -17,7 +17,8 @@ så att fabrikens `bank/paow-v1` (en länk till den hämtade filmbanken) och `de
 Ändrat i repot efter kopieringen (Git bär diffen): `cli.py speech-runpod` och `dealer_factory/runpod_bake.py` (ett bakat
 talklipp via RunPod och `services/moving-gpu-worker`, se [workerns README](../../moving-gpu-worker/README.md#bakat-talklipp-fil-operation)),
 `cli.py speech-bank`/`speech-series` och `dealer_factory/speech_series.py` (bank en gång per dealer, sedan alla repliker
-i talfacken per språk, lokal Docker-GPU eller endpoint, betalda steg bakom flaggor och journal),
+i talfacken per språk, lokal Docker-GPU eller endpoint, betalda steg bakom flaggor och journal; sedan 2026-11-07 också
+bank ur viloklippet och tal-kroppen, `speech-bank --talkropp` och talbasen `talkropp`),
 `speech.py` (ElevenLabs röstinställningar som parameter, förvalet oförändrat) och `media.py` (ffmpeg på PATH när
 imageio-ffmpeg saknas). Tabellen nedan gäller fortfarande källmappens filer.
 

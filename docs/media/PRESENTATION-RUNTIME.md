@@ -182,6 +182,8 @@ Det äldre `recordedSpeech` v1 (separat ljud, index, kalibrering, `audioDelayMs`
 
 Text, ljud, bild, bildindex och godkännande hör ihop. Använd aldrig ungefärlig klipplängd, en loopad mening eller en fristående munanimation som ersättning. Hash, vågform, första munrörelse eller ett testpass bevisar inte läppsynk; det bedömer Jakob.
 
+Bakade tagningar från snabbkedjan ([talkedjan](../../services/studio-worker/README.md#tal)) har MuseTalks mun på exakta rutor ur dealerns bank: VILA-rutan ur grundloopen i början och slutet och däremellan dealerns tal-kropp, ett eget genererat klipp med stängda läppar som är registrerat som manuell vilovariant och aldrig spelas av sig själv. Tagningarna laddas upp som alternativ med granskning `pending`; kedjan godkänner aldrig och sätter aldrig standard.
+
 ## Tyst gestklipp i talfack
 
 Ett blackjacktalfack kan hålla ett tyst gestklipp i stället för en inspelad

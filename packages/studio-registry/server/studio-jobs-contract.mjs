@@ -158,7 +158,37 @@ export const STUDIO_JOB_KINDS = Object.freeze({
       return Object.fromEntries(Object.keys(payload).sort().map(key => [key, key === 'foto' ? { ...payload.foto } : payload[key]]));
     },
   }),
+  // Talkedjan: dealerns bakade talklipp (ElevenLabs-röst, MuseTalk-mun på dealerns tal-kropp) för en klar snabbkedja.
+  // Köas bara av snabbjobbets väg (POST /studio/api/jobs/snabb/<kedja>/tal) med `efter` = kedjans lyckade import, och
+  // körs aldrig av Render-workern (den har ingen GPU och känner inte typen, så jobbet ligger köat): talköraren på en
+  // dator med NVIDIA-GPU (services/studio-worker/tools/tal-korare.mjs) hämtar det ur samma kö. Betalt (ElevenLabs):
+  // ett försök, aldrig automatisk omstart. Tagningarna laddas upp som alternativ med granskning pending; jobbet
+  // godkänner aldrig tal och sätter aldrig standard.
+  tal: Object.freeze({
+    label: 'Tal',
+    direct: false,
+    // Körs bara av en talkörare med GPU (aldrig Render-workern, WORKER_KINDS i services/studio-worker/kinds/index.mjs).
+    gpu: true,
+    maxAttempts: 1,
+    leaseSeconds: 900,
+    timeoutSeconds: 6 * 3600,
+    paid: true,
+    validate(payload) {
+      if (!exactKeys(payload, ['kedja', 'efter', 'namn', 'sprak'], ['rost', 'repliker'])) invalid('Talet tar kedja, efter, namn, sprak och valfria rost och repliker.');
+      if (!isStudioJobId(payload.kedja) || !isStudioJobId(payload.efter)) invalid('kedja och efter ska vara jobb-id.');
+      if (typeof payload.namn !== 'string' || !/^[a-z][a-z0-9-]{1,38}$/.test(payload.namn)) invalid('namn ska vara dealerns id.');
+      if (!Array.isArray(payload.sprak) || !payload.sprak.length || new Set(payload.sprak).size !== payload.sprak.length
+        || payload.sprak.some(value => !STUDIO_TAL_SPRAK.includes(value))) invalid(`sprak ska vara ${STUDIO_TAL_SPRAK.join(' och/eller ')}.`);
+      if (payload.rost !== undefined && (typeof payload.rost !== 'string' || !/^[A-Za-z0-9]{8,64}$/.test(payload.rost))) invalid('rost ska vara ett ElevenLabs röst-id.');
+      if (payload.repliker !== undefined && (!Array.isArray(payload.repliker) || !payload.repliker.length || payload.repliker.length > 20
+        || new Set(payload.repliker).size !== payload.repliker.length || payload.repliker.some(value => typeof value !== 'string' || !/^[a-z][a-z0-9]{1,29}$/.test(value)))) invalid('repliker ska vara 1–20 olika replik-id.');
+      return Object.fromEntries(Object.keys(payload).sort().map(key => [key, Array.isArray(payload[key]) ? [...payload[key]] : payload[key]]));
+    },
+  }),
 });
+
+/** Talkedjans språk (Dealer Factory speech_series.line_texts: sv och en). */
+export const STUDIO_TAL_SPRAK = Object.freeze(['sv', 'en']);
 
 /** Snabbjobbets steg i ordning (en dealer ur foto och/eller beskrivning): typen snabb, ett steg per jobb. */
 export const SNABB_STEPS = Object.freeze(['plan', 'portratt', 'dealer', 'klippkarta', 'import']);
