@@ -42,8 +42,8 @@ import { assertNativeMediaReadiness } from '../native-media-readiness.mjs';
 import { PRESENTATION_RUNTIME_UPDATE_REQUIRED } from '../presentation-runtime-readiness.mjs';
 import { createDealerForgeService, ForgeError } from './dealer-forge-service.mjs';
 import { changeDealerFilmedProfile, importedFilmedProfile } from './dealer-filmed-profile.mjs';
-import { SNABB_LEVERANS_JSON, SNABB_LEVERANS_SCHEMA, SNABB_PASSNING_JSON, SnabbImportError, JSON_LIMIT, checkedDealer, clone, conflict, invalid, listText, missing, planSnabbImport, same, sha256Of,
-  snabbLeveransIndex, snabbLobbyMedia, snabbMediaId, snabbPassningFits, SNABB_LOBBY_JSON } from './snabb-import-plan.mjs';
+import { SEKVENS_REST, SNABB_LEVERANS_JSON, SNABB_LEVERANS_SCHEMA, SNABB_PASSNING_JSON, SnabbImportError, JSON_LIMIT, checkedDealer, clone, conflict, invalid, listText, missing, planSnabbImport, same, sha256Of,
+  snabbLeveransIndex, snabbLobbyMedia, snabbMediaId, snabbPassningFits, snabbSekvensPolicy, SNABB_LOBBY_JSON } from './snabb-import-plan.mjs';
 import { createLobbyMediaBinder, LobbyMediaError } from './dealer-lobby-media-api.mjs';
 import { inspectLayerMedia } from '../layer-media-inspection.mjs';
 export { SNABB_LEVERANS_JSON, SNABB_LEVERANS_SCHEMA, SnabbImportError, planSnabbImport, snabbLeveransIndex, snabbMediaId } from './snabb-import-plan.mjs';
@@ -117,8 +117,10 @@ function replacedVideos(rows, plan) {
 }
 
 // Vilopolicyn: grundlooparna som base (1–4 med vikter som summerar till 100), beteendeklippen som varianter.
-// Befintliga varianter som inte är importens behålls; en vilosekvens (rotation) ändras inte härifrån.
-function buildIdlePolicy(dealerId, old, baseVideos, variantVideos, replaced = new Map()) {
+// Befintliga varianter som inte är importens behålls; en vilosekvens (rotation) ändras inte härifrån, utom när leveransen
+// själv har vilosekvensen (vila.json rotation, sekvensPolicy).
+function buildIdlePolicy(dealerId, old, baseVideos, variantVideos, replaced = new Map(), rotation = null) {
+  if (rotation) return sekvensPolicy(dealerId, old, baseVideos, variantVideos, replaced, rotation);
   if (old?.rotation) throw new Error('dealern har en vilosekvens (rotation); ändra viloklippen i Admin');
   const [[, primary]] = baseVideos;
   const policy = createRegisteredIdlePolicy({ dealerId, baselineVideoId: primary.id, durationMs: durationOf(primary) });
@@ -128,6 +130,25 @@ function buildIdlePolicy(dealerId, old, baseVideos, variantVideos, replaced = ne
   policy.variants = [...clone(kept), ...variantVideos.map(([p, v]) => ({ videoId: v.id, durationMs: durationOf(v), use: p.use, automatic: p.use === 'automatic' ? { ...p.automatic } : null,
     ...(p.description ? { description: p.description } : {}) }))];
   return validateIdlePolicy(policy);
+}
+/**
+ * Vilopolicyn med vilosekvens (leveransens vila.json rotation): grundloopen och varianterna med plats i sekvensen
+ * (snabbSekvensPolicy). Dealerns tidigare varianter som inte är importens behålls i sekvensen: med sin plats när den
+ * fanns, en automatisk eller föreslagen (openclaw, rules) med SEKVENS_REST. En manuell står utanför policyn; klippet finns
+ * kvar i Admin. En omkörning med samma leverans ger samma policy.
+ */
+function sekvensPolicy(dealerId, old, baseVideos, variantVideos, replaced, rotation) {
+  if (baseVideos.length !== 1) throw new Error('vilosekvensen tar en grundloop');
+  const ours = new Set(variantVideos.map(([, v]) => v.id)), base = baseVideos[0][1].id;
+  const kept = (old?.variants ?? []).filter(row => !ours.has(row.videoId) && row.videoId !== base && !old.base.some(b => b.videoId === row.videoId) && !replaced.has(row.videoId))
+    .flatMap(row => {
+      const clip = old.rotation?.clips.find(c => c.videoId === row.videoId);
+      if (clip) return [{ variant: row, clip }];
+      if (!['automatic', 'openclaw', 'rules'].includes(row.use)) return [];
+      return [{ variant: { videoId: row.videoId, durationMs: row.durationMs, use: row.use === 'automatic' ? 'rotation' : row.use, automatic: null, ...(row.description ? { description: row.description } : {}) },
+        clip: { videoId: row.videoId, phase: SEKVENS_REST.phase, from: 'rest', to: 'rest', weight: SEKVENS_REST.weight, head: SEKVENS_REST.head, calm: SEKVENS_REST.calm } }];
+    });
+  return validateIdlePolicy(snabbSekvensPolicy(dealerId, { base: baseVideos.map(([p, v]) => [p, v]), variants: variantVideos, rotation, durationMs: v => durationOf(v), kept }));
 }
 // Samma ändringar som Admins klippkarta: grundloopen som standard och vilopolicy med beteendeklippen, skoövergångarna som
 // fackstandarder, givbanken (bindNativeFilmedBank) och varje tyst gest som talfackets standard.
@@ -144,7 +165,7 @@ function buildBindings(project, inventory, plan) {
   // en ändrad givkoppling). Bara dealerns egna linjer; inget annat i projektet rörs.
   const replaced = replacedVideos(inventory.videos ?? [], plan);
   for (const line of next.lines) if (line.dealerId === D) for (const variant of line.variants) if (replaced.has(variant.videoGenerationId)) variant.videoGenerationId = replaced.get(variant.videoGenerationId);
-  const policy = buildIdlePolicy(D, old, bases, variants, replaced);
+  const policy = buildIdlePolicy(D, old, bases, variants, replaced, plan.rotation ?? null);
   next.dealerIdlePolicies = [...(next.dealerIdlePolicies ?? []).filter(r => r.dealerId !== D), { dealerId: D, policy }];
   const idleLine = lineOf('idle.ready');
   const idleBase = idleLine.variants.find(v => v.id === idleLine.baselineVariantId);

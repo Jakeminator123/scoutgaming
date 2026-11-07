@@ -48,8 +48,8 @@ test('a new plan saves its film bank; a plan from before Standard 2 keeps its in
   assert.throws(() => indata({ filmbank: 'okand' }), /okänd filmbank/);
   // Dealersteget: PAOW högst 2 770 (förväntat 2 642), Standard 2 högst 2 710 (förväntat 2 502); bara blocken skiljer.
   const [d0, d1] = [planera(gammal), planera(ny)].map(dealerSteg);
-  assert.deepEqual([d0.ovre, d0.forvantat], [2824, 2782]);
-  assert.deepEqual([d1.ovre, d1.forvantat], [2798, 2754]);
+  assert.deepEqual([d0.ovre, d0.forvantat], [3124, 3082]);
+  assert.deepEqual([d1.ovre, d1.forvantat], [3098, 3054]);
   assert.deepEqual(d1.jobb.filter(job => /^dealer-block_/.test(job.id)).map(job => job.ovre), [140, ...Array(7).fill(112), 86, 140]);
   assert.equal(d0.indata.filmbank, 'paow'); assert.equal(d1.indata.filmbank, 'astrid2');
   assert.match(d1.indata.bank, /^bank\/astrid2-v1 \(10 block/);

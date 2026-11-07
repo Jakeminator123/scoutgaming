@@ -561,3 +561,55 @@ test('importen: till bord och från bord på grön skärm läggs in med nyckeln 
   assert.ok(result.warnings.some(text => /Till bord och från bord läggs in när spelservern är uppdaterad/.test(text)), result.warnings.join(' | '));
   assert.equal((await old.raw.listMedia({ limit: 5000 })).filter(row => row.classification.eventId === 'transition.scene' && row.classification.compositing?.mode === 'green-screen').length, 0);
 });
+
+// Vilosekvensen (Kevins viktade urval för alla dealers, 2026-11-07): workerns vila.json bär rotation och varje rads plats
+// (vikt, fas, huvud, lugn), och importen gör vilopolicyns rotation av dem. Väntbiten spelas bara medan spelaren bestämmer sig.
+test('vilosekvensen: vila.json med rotation planeras med varje rads plats, och en felaktig plats nekas', () => {
+  const plan = planSnabbImport(planInput(syntheticSnabbDelivery(DEALER, { vilosekvens: true })));
+  assert.deepEqual(plan.rotation, { base: { weight: 30 } });
+  const byKey = new Map(plan.items.map(item => [item.key, item]));
+  assert.deepEqual(plan.variants, ['vila:snabb_vila_blick_01.mp4', 'vila:snabb_vila_ler_01.mp4', 'vila:snabb_vila_vantbit-1_01.mp4']);
+  assert.deepEqual(byKey.get('vila:snabb_vila_blick_01.mp4').rotation, { weight: 8, phase: 'any', head: true, calm: false });
+  assert.deepEqual(byKey.get('vila:snabb_vila_vantbit-1_01.mp4').rotation, { weight: 10, phase: 'decide', head: false, calm: true });
+  assert.equal(byKey.get('vila:snabb_vila_vantbit-1_01.mp4').frames, 25);
+  assert.equal(Object.hasOwn(byKey.get('vila:snabb_vila_ler_01.mp4'), 'rotation'), false, 'en manuell rad står utanför sekvensen');
+  // Utan rotation överst (en leverans från före sekvensen) är planen som förut.
+  assert.equal(planSnabbImport(planInput(syntheticSnabbDelivery())).rotation, null);
+  const tamper = change => { const d = syntheticSnabbDelivery(DEALER, { vilosekvens: true }); change(d.vila); return planInput(d); };
+  refused(() => planSnabbImport(tamper(v => { v.variants[2].rotation = { weight: 10, phase: 'decide', head: true, calm: true }; })), /huvudrörelse har fasen any/);
+  refused(() => planSnabbImport(tamper(v => { v.variants[0].rotation.weight = 0; })), /rotation ska vara \{weight 1–100/);
+  refused(() => planSnabbImport(tamper(v => { v.rotation = { base: { weight: 30, extra: 1 } }; })), /grundloopens vikt i vilosekvensen/);
+  // Fasen är data: samma rad i fasen bets är en giltig plats.
+  assert.ok(planSnabbImport(tamper(v => { v.variants[2].rotation.phase = 'bets'; })).rotation);
+});
+
+test('vilosekvensen: importen gör vilopolicyn till en rotation (manuella utanför), och en tidigare dealer utan sekvens får den med nästa leverans', async t => {
+  const finish = async (f, options = {}) => { let result; for (let call = 0; call < 200 && !result?.done; call += 1) result = await run(f, { budgetMs: 50, ...options }); assert.equal(result.done, true); return result; };
+  const f = await fixture(t, withPassning(syntheticSnabbDelivery(DEALER, { vilosekvens: true })));
+  await finish(f);
+  const plan = planSnabbImport(planInput(f.d)), id = key => snabbMediaId(plan.items.find(item => item.key === key));
+  const policy = (await f.project()).value.dealerIdlePolicies.find(row => row.dealerId === DEALER.id).policy;
+  const base = id(plan.bases[0]), blick = id('vila:snabb_vila_blick_01.mp4'), vantbit = id('vila:snabb_vila_vantbit-1_01.mp4');
+  assert.deepEqual(policy.base, [{ videoId: base, weight: 100, durationMs: 2000 }]);
+  assert.deepEqual(policy.variants.map(row => [row.videoId, row.use, row.automatic, row.durationMs]), [[blick, 'rotation', null, 1500], [vantbit, 'rotation', null, 1042]]);
+  assert.deepEqual(policy.rotation.clips, [
+    { videoId: base, phase: 'any', from: 'rest', to: 'rest', weight: 30, head: false, calm: true },
+    { videoId: blick, phase: 'any', from: 'rest', to: 'rest', weight: 8, head: true, calm: false },
+    { videoId: vantbit, phase: 'decide', from: 'rest', to: 'rest', weight: 10, head: false, calm: true }]);
+  // Den manuella kandidaten är registrerad i Admin men står inte i policyn (spelas aldrig av sig själv).
+  assert.ok((await f.raw.listMedia({ limit: 5000 })).some(row => row.id === id('vila:snabb_vila_ler_01.mp4')));
+  // Omkörning: samma policy, inget skrivs.
+  const revision = (await f.project()).revision;
+  assert.match((await run(f)).summary, /inget nytt att skriva/);
+  assert.equal((await f.project()).revision, revision);
+
+  // En dealer importerad före sekvensen (grundloop plus schemalagda varianter) får den när en leverans med sekvensen kommer.
+  const g = await fixture(t);
+  await finish(g);
+  assert.equal(Object.hasOwn((await g.project()).value.dealerIdlePolicies.find(row => row.dealerId === DEALER.id).policy, 'rotation'), false);
+  g.deliver(withPassning(syntheticSnabbDelivery(DEALER, { vilosekvens: true })));
+  await finish(g);
+  const after = (await g.project()).value.dealerIdlePolicies.find(row => row.dealerId === DEALER.id).policy;
+  assert.deepEqual(after.rotation.clips.map(row => [row.videoId, row.phase, row.weight]), [[base, 'any', 30], [blick, 'any', 8], [vantbit, 'decide', 10]]);
+  assert.deepEqual(after.variants.map(row => row.use), ['rotation', 'rotation']);
+});

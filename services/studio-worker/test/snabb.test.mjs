@@ -118,7 +118,7 @@ test('the plan step fetches the photo from the plan job folder, runs the library
   assert.ok(readSnabbPlan(saved), JSON.stringify(saved).slice(0, 200));
   assert.deepEqual(saved.steg.map(row => row.steg), ['portratt', 'dealer']);
   assert.equal(saved.steg[0].hogst, 0, 'with a photo the portrait costs nothing');
-  assert.ok(saved.kostnad.hogst > 1000 && saved.kostnad.hogst < 3000, String(saved.kostnad.hogst));
+  assert.ok(saved.kostnad.hogst > 1000 && saved.kostnad.hogst < 3500, String(saved.kostnad.hogst));
   // Bordets placering för kedjans bank prövas inte här (workern ser inte Admins manifest) utan levande av Admin vid Skapa dealern.
   assert.deepEqual(saved.saknas, ['Runway-nyckeln (RUNWAY_API_KEY) i jobbtjänsten', 'Importen till Admin: STUDIO_WORKER_ADMIN_TOKEN och CROUPIER_PUBLIC_ORIGIN i jobbtjänsten (nyckeln också i Admin)']);
   assert.equal(saved.filmbank, 'astrid2');
