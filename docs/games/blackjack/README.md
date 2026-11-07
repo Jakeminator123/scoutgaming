@@ -40,7 +40,6 @@ Regressionsfixturen `regression.json` behåller historiska v1-bytehashar. `reser
 | Spelens slumpport: game-rng i `secure`-läge, kvitton per dragning | [games/secure-random.mjs](../../../services/game/games/secure-random.mjs) |
 | Nativesko, nativeformens runda (`NativeRound`), versionskontroll och senaste kommandokvitto | [shoe-game.mjs](../../../services/game/games/blackjack/native/shoe-game.mjs) |
 | Native: PostgreSQL-transaktion för sko, saldo, utfallslogg och presentationskvitto | [postgres-native-table.mjs](../../../services/game/games/blackjack/native/postgres-native-table.mjs) |
-| Admins isolerade provspel, utan produktens saldo | [preview-table.mjs](../../../services/game/games/blackjack/native/preview-table.mjs) |
 | Val av exakt en spelklient | [shared-room-entry.mjs](../../../services/game/shared-room/shared-room-entry.mjs) |
 | Spelhändelser till presentation | [partner-presentation.mjs](../../../services/game/presentation/partner-presentation.mjs) |
 | Fryst spelbord, speltyp och bolag | [presentation-room.mjs](../../../packages/presentation/contracts/presentation-room.mjs) |
@@ -68,11 +67,11 @@ Delat bord (`table/coordinator.mjs`) samordnar platser, insatsfönster, turer, d
 
 ## Varför nativeadaptern inte raderas ännu
 
-Admins Provspel använder `preview-table.mjs`; partnerintegration, nativa presentations-/talkonsumenter och sparade `blackjack_tables` har andra kontrakt än delade bord. Kontrollera aktuellt läge före avveckling; en tom tabell eller genomförd Neon-migrering räcker inte som bevis.
+`/api/table`, partnerintegration, nativa presentations-/talkonsumenter och sparade `blackjack_tables` har andra kontrakt än delade bord. Kontrollera aktuellt läge före avveckling; en tom tabell eller genomförd Neon-migrering räcker inte som bevis.
 
 Native och V3 delar handregler genom `round.mjs`. `NativeRound` i `shoe-game.mjs` utelämnar V3:s `sideResults` ur nativehänder och kräver alltid en sko; klientens `public/blackjack.mjs` exporterar bara `handValue`. Båda skorna blandas av game-rng genom samma port. Slumpalgoritm, handregler, API-svar och plånboksadaptrar är gemensamt skyddade beteenden. Reservpolicyn ovan ändrar när en ny sko öppnas och versionsmärker nya bevis. Reglerna för split och utbetalning ska inte återinföras i kompatibilitetsmodulen.
 
-Nästa avveckling kräver att provspel och partnerflöden har ersättningar, att sparade rundor och saldon är hanterade samt att talkonsumenter och återgång är verifierade. Den kräver separat granskning; denna samordning av handregler migrerar eller raderar inga produktionsdata.
+Nästa avveckling kräver att solostarten och partnerflödena har ersättningar, att sparade rundor och saldon är hanterade samt att talkonsumenter och återgång är verifierade. Den kräver separat granskning; denna samordning av handregler migrerar eller raderar inga produktionsdata.
 
 ## Verifiering och gränser
 
@@ -83,6 +82,6 @@ Nästa avveckling kräver att provspel och partnerflöden har ersättningar, att
 | [fuzz-blackjack](../../../test/blackjack/fuzz-blackjack.mjs) | Den kvarvarande nativekommandovägen (`shoe-game.mjs`), inte V3:s funding-, outbox- eller låskontrakt. Inte ett statistiskt certifieringstest. |
 | [blackjack-core](../../../test/blackjack/blackjack-core.mjs), [blackjack-sidebets](../../../test/blackjack/blackjack-sidebets.mjs) | V3:s effekter, finansiering, dolda kort, skobevis och utbetalningstabell. Regressionsdata och beteendeorakel hör till `test/fixtures/blackjack/`; de är testunderlag, inte ytterligare en produktväg. |
 | [blackjack-table](../../../test/blackjack/blackjack-table.mjs), [postgres-shared-table](../../../test/blackjack/postgres-shared-table.mjs) | Delade bord, samtidighet och lagringskontrakt; riktig PostgreSQL körs via den isolerade CI-harnessen. |
-| [table-http](../../../test/blackjack/table-http.mjs), [postgres-native-table](../../../test/storage/postgres-native-table.mjs), [preview-table](../../../test/presentation/preview/preview-table.mjs) | Fortfarande använda native- och provspelsadaptrar; behåll tills konsumenterna avvecklats. |
+| [table-http](../../../test/blackjack/table-http.mjs), [postgres-native-table](../../../test/storage/postgres-native-table.mjs) | Fortfarande använda nativeadaptrar; behåll tills konsumenterna avvecklats. |
 
 Databas- och webbläsaracceptans körs i CI eller isolerad preview, aldrig mot riktiga spelare. Att en testfil heter `native`, `local`, `Astrid` eller `lissabon` räcker inte för att radera den: följ aktiv konsument och beteende. Inga real-money- eller certifieringspåståenden följer av denna guide. Kortmått följer vald filmprofil; ändra dem inte globalt.

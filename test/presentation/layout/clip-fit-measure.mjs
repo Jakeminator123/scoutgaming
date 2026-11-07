@@ -86,7 +86,7 @@ test('status: only blackjack rest, action and silent gesture clips are fitted; m
   const pos7i = { ...kevinBaseFit, lead: 0, cuts: [13], fits: [[0.9594, 22.6, 16.3], [1.0191, -7.4, -1.6]] };
   const deviating = describeClipFit({ classification: { ...action, sourceFit: pos7i }, mediaTiming: timing });
   assert.equal(deviating.state, 'deviating'); assert.equal(deviating.verified, true);
-  assert.match(deviating.summary, /^Avviker från dealerns ram: skala −4\.1 %/); assert.match(deviating.warning, /1 klippning/); assert.match(deviating.advice, /Provspel/);
+  assert.match(deviating.summary, /^Avviker från dealerns ram: skala −4\.1 %/); assert.match(deviating.warning, /1 klippning/); assert.match(deviating.advice, /skarven i spelet/);
   const deviation = clipFitDeviation(pos7i);
   assert.deepEqual(deviation.segments.map(row => [row.from, row.to, row.presented]), [[0, 12, true], [13, null, true]]);
   assert.equal(deviation.segments[1].shiftPx, 17, 'segment 1 sits 17 px from the frame: within the threshold');

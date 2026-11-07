@@ -8,6 +8,7 @@ import {validateProject} from '../../../packages/presentation/contracts/studio-m
 import {defaultCompositionSettings,retainBlackjackTableGeometry,validateCompositionSettings} from '../../../packages/presentation/contracts/composition-settings.mjs';
 import {layerAssetFitsGame} from '../../../packages/presentation/contracts/layer-asset-contract.mjs';
 import {aiTableMisfits} from './ai-image-contract.mjs';
+import {dealerLandingsProfile} from '../../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';
 
 export const AI_ADOPT_ACTION = 'adopt-room-material';
 // Fixed reasons, also the server's studio_release_invalid reasons.
@@ -66,7 +67,7 @@ export function adoptLayerAssets(project,{compositionId,materials,tableWidth=nul
   // The whole template after the change: the new table must fit, and so must every
   // AI table already allowed there (a new width would leave older ones misfit and
   // stop the template's next publication for every company that uses it).
-  const table=checked.materials.find(row=>row.role==='table'),misfits=aiTableMisfits([lane],next.layerAssets??[]);
+  const table=checked.materials.find(row=>row.role==='table'),misfits=aiTableMisfits([lane],next.layerAssets??[],{profileFor:id=>dealerLandingsProfile(id,{project:next})});
   if (table&&misfits.some(row=>row.assetId===table.assetId)) fail('ai_adopt_table_misfit');
   if (misfits.length) fail('ai_adopt_template_table_misfit');
   try { return validateProject(next); } catch { return fail('ai_adopt_invalid'); }

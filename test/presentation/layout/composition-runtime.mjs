@@ -713,24 +713,19 @@ test('public capability metadata is exact and cannot read data, select media or 
   assert.equal(reads,0);assert.equal(presentationCapabilitiesResponse(new Request('https://local/api/presentation/capabilities/media')),null);
 });
 
-test('authenticated config projects only an exactly bound own Nora idle with retained compositing',async()=>{
+test('dealerId-only config is refused: 401 without a player, 404 without reading the project or inventory',async()=>{
   const {project}=fixture(),id='00000000-0000-4000-8000-000000000010';
   const line=project.lines.find(row=>row.dealerId==='nora'&&row.eventId==='idle.ready');
   line.variants.find(row=>row.id===line.baselineVariantId).videoGenerationId=id;
   const video={id,dealer:'nora',fileName:'own-nora.mp4',sha256:'a'.repeat(64),available:true,
     classification:{dealerId:'nora',eventId:'idle.ready',kind:'idle',role:'standard',situation:'',label:'Nora idle',notes:'',playback:'once',compositing:key}};
   const inventory={families:[],videos:[video]};
-  // The dealerId-only form belongs to Admin's preview instance (studio-preview.mjs) only.
-  const handler=createPresentationApi({env:{},store:{load:async()=>project},registryLoader:async()=>inventory,savedDealerConfiguration:true});
+  let reads=0;const handler=createPresentationApi({env:{},store:{load:async()=>{reads++;return project;}},registryLoader:async()=>{reads++;return inventory;}});
   const get=async (player,api=handler)=>{const res={writeHead(s){this.status=s;},end(body){this.body=JSON.parse(body);}};await api({method:'GET',url:'/api/presentation/config?dealerId=nora'},res,'/api/presentation/config',player);return res;};
   assert.equal((await get(null)).status,401);
-  // L2 (O02): the public engine instance answers 404 and reads neither the saved project nor the inventory.
-  let reads=0;const publicApi=createPresentationApi({env:{},store:{load:async()=>{reads++;return project;}},registryLoader:async()=>{reads++;return inventory;}});
-  const denied=await get('own-fixture',publicApi);assert.equal(denied.status,404);
+  // L2 (O02): the engine answers 404 and reads neither the saved project nor the inventory.
+  const denied=await get('own-fixture');assert.equal(denied.status,404);
   assert.equal(reads,0);assert.equal(JSON.stringify(denied.body).includes(id),false);assert.equal(Object.hasOwn(denied.body,'inventory'),false);
-  const response=await get('own-fixture');assert.equal(response.status,200);
-  assert.deepEqual(response.body.dealerIdle.nora,{id,sha256:video.sha256,fileName:video.fileName,src:'/api/presentation/videos/'+id,compositing:key});
-  video.dealer='astrid';assert.equal((await get('own-fixture')).body.dealerIdle.nora,null);
 });
 
 test('runtime selection accepts exactly saved registered dealers and rejects syntax-only identities',async()=>{

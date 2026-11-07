@@ -15,15 +15,15 @@
 | `games/blackjack/round.mjs`, `core.mjs` | Gemensamma handregler och ren regelkärna |
 | `games/blackjack/table/` | Platser, kommandon, samtidighet och plånboks-/lagringsadaptrar kring kärnan |
 | `games/blackjack/presentation/` | Översätter committade spelhändelser till presentation, stabila replikidentiteter, mottagning och spelbordets vila |
-| `games/blackjack/native/` | Kvarvarande native-/provspelsadaptrar: `shoe-game.mjs`, `postgres-native-table.mjs`, `preview-table.mjs` |
-| [access/](access/) | Administratörs-, provspels- och Studio-labbsessioner samt partnernyckel till bolag |
+| `games/blackjack/native/` | Kvarvarande nativeadaptrar för `/api/table` och partner-API:t: `shoe-game.mjs`, `postgres-native-table.mjs` |
+| [access/](access/) | Administratörs-, gäst- och Studio-labbsessioner samt partnernyckel till bolag |
 | [operators/](operators/) | Publika bolag, bolagets spelbord, förhandsvisning och utseende |
 | [player/](player/) | Spelarhistorik, profil, spelarytan och inloggningssidans designtokens och temaskript (`player-page-assets.mjs`) |
-| [studio/](studio/) | Motorns Admin-ytor: klippanpassning, spelkommandon, lobbymedia och Provspel |
+| [studio/](studio/) | Motorns Admin-ytor: klippanpassning, spelkommandon och lobbymedia |
 | [http/](http/) | Spelstart, WebSocket-dispatcher och pensionerade publika vägar |
 | `graceful-shutdown.mjs`, `moving-drift-diagnostics.mjs` | Ligger kvar i roten eftersom `ops/cloud` laddar dem direkt (avstängningsbudget och barnprocessens diagnostik) |
 
-Blackjack har en gemensam handregelklass men ännu olika kommando- och lagringsadaptrar. Nativeadaptern behövs bland annat av Admins Provspel och sparade rundor; den får inte raderas enbart för att det delade bordet är påslaget. [Blackjackguiden](../../docs/games/blackjack/README.md) beskriver gränsen, testerna och villkoren för fortsatt avveckling.
+Blackjack har en gemensam handregelklass men ännu olika kommando- och lagringsadaptrar. Nativeadaptern behövs bland annat av `/api/table`, partner-API:t och sparade rundor; den får inte raderas enbart för att det delade bordet är påslaget. [Blackjackguiden](../../docs/games/blackjack/README.md) beskriver gränsen, testerna och villkoren för fortsatt avveckling.
 
 `games/` är grupperad efter spel; den är inte en testmapp. Direkt under `services/game/` ligger bara `server.mjs`, manifesten och de två filer som `ops/cloud` laddar. Modulerna i funktionsmapparna behåller tills vidare sina tidigare basnamn, eftersom pre-commit (`tools/precommit-checks.mjs`) parar en ändrad fil med prov som har samma basnamn; kortare namn inom mapparna kan införas senare tillsammans med provens namn. En flytt tar med konsumenter, prov och dokumentankare. Se [testguiden](../../test/README.md) för skillnaden mellan samlade beteendeprov och komponentnära testfiler.
 

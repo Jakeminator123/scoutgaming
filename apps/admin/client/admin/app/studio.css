@@ -329,7 +329,6 @@
 .studio-clip-detail .studio-card-body{padding:0}
 .studio-clip-detail .studio-card-situation h2{font-size:17px}
 .studio-clip-detail :is(.studio-card-situation p,.studio-card-rule p,.studio-card-rule h3){font-size:14px;line-height:1.55}
-.studio-preview-caption{font-size:13px;line-height:1.5;color:var(--sg-muted);margin:12px 0}
 .studio-clip-detail .studio-card-media-row{display:block}
 .studio-clip-detail .studio-card-video{width:100%;height:280px;max-height:45vh;min-height:180px}
 .studio-clip-detail .studio-card-video :is(video,img){display:block;width:100%;height:100%;object-fit:contain}
@@ -370,7 +369,6 @@
 
 .studio-clip-workspace .studio-notice{position:static;width:auto;height:auto;overflow:visible;clip-path:none;margin:0;padding:12px 22px;border-top:1px solid var(--sg-accent-line);background:var(--sg-accent-bg);color:var(--sg-accent-text);font-size:14px;line-height:1.5}
 
-.studio-preview-empty{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;width:100%;height:100%;padding:20px;color:var(--sg-muted);font-size:14px;text-align:center}
 @media(min-width:601px) and (max-width:900px){.studio-system-menu:not([open])>summary::after{display:none}}
 
 /* Material controls share the readable Admin scale, including native file input. */

@@ -1,6 +1,9 @@
 export {isRoomMaterialChange} from '../../../packages/operators/contracts/branding.mjs';
-const KEYS = ['lane', 'table', 'background', 'dealer', 'color'];
+import {TABLE_LOOK_BRANDING_FIELDS} from '../../../packages/presentation/contracts/table-look.mjs';
+// Spelkonsolen (console, chips) is lane-independent: changing the company scene keeps it.
+const KEYS = ['lane', 'table', 'background', 'dealer', 'color', ...TABLE_LOOK_BRANDING_FIELDS];
 const ROOM_KEYS = KEYS.filter(key => key !== 'lane');
+const LANE_KEYS = ROOM_KEYS.filter(key => !TABLE_LOOK_BRANDING_FIELDS.includes(key));
 const object = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const positive = value => Number.isSafeInteger(value) && value > 0;
 
@@ -47,7 +50,7 @@ export function changeAppearance(value, { roomId = null, key, selection }) {
   const target = roomId === null ? result : { ...(result.roomOverrides?.[roomId] ?? {}) };
   if (selection === '' || selection === null) delete target[key]; else target[key] = selection;
   if (roomId !== null) result.roomOverrides = { ...(result.roomOverrides ?? {}), [roomId]: target };
-  if (roomId === null && key === 'lane' && selection !== value?.lane) for (const field of ROOM_KEYS) delete result[field];
+  if (roomId === null && key === 'lane' && selection !== value?.lane) for (const field of LANE_KEYS) delete result[field];
   return appearanceBranding(result);
 }
 export function resetAppearanceRoom(value, roomId) {

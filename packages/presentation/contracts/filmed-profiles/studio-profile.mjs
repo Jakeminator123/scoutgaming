@@ -123,7 +123,7 @@ export function filmedProfileFor(dealerId,{registeredDealers,project}={}) {
   return row&&Object.hasOwn(row,'filmedProfile')?expandStudioFilmedProfile(row.filmedProfile,{dealerId}):registeredFilmedProfile(dealerId);
 }
 /** The dealer's film bank (a registered profile id, registry.mjs): a code dealer's own profile, the
- * base of a studio copy, the standard bank for a dealer without a profile (filmedProfileOrStandard). A measured
+ * base of a studio copy, the inherited reserve (PAOW) for a dealer without a profile (filmedProfileOrStandard). A measured
  * studio profile has its own landings and no bank; an invalid one has none either. */
 export function filmBankFor(dealerId,{registeredDealers,project}={}) {
   const row=(registeredDealers??project?.dealers??[]).find(item=>item?.id===dealerId);
@@ -131,4 +131,19 @@ export function filmBankFor(dealerId,{registeredDealers,project}={}) {
     try { const value=validateStudioFilmedProfile(row.filmedProfile,{dealerId});return value.kind==='copy'?value.base:null; } catch { return null; }
   }
   return filmedProfileOrStandard(dealerId)?.id??null;
+}
+/** True when the dealer has no landings of its own and silently gets the inherited reserve (PAOW,
+ * filmedProfileOrStandard): no saved studio profile and no code profile. Admin names it on the dealer's page;
+ * /snabb always saves a profile, so a new dealer never lands here. */
+export function inheritsStandardLandings(dealerId,{registeredDealers,project}={}) {
+  const row=(registeredDealers??project?.dealers??[]).find(item=>item?.id===dealerId);
+  return typeof dealerId==='string'&&!(row&&Object.hasOwn(row,'filmedProfile'))&&!registeredFilmedProfile(dealerId)
+    &&filmedProfileOrStandard(dealerId)?.inherited!==undefined;
+}
+/** The landings Admin draws with for a dealer (AI table and chair): the saved studio profile when there is one (a copy
+ * or measured), else the code profile or the inherited reserve, as the game reads them. An invalid saved profile has none. */
+export function dealerLandingsProfile(dealerId,{registeredDealers,project}={}) {
+  const row=(registeredDealers??project?.dealers??[]).find(item=>item?.id===dealerId);
+  if(row&&Object.hasOwn(row,'filmedProfile')) { try { return expandStudioFilmedProfile(row.filmedProfile,{dealerId}); } catch { return null; } }
+  return filmedProfileOrStandard(dealerId);
 }

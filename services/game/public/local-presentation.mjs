@@ -49,9 +49,8 @@ export async function createLocalPresentation({ player, host, dealerId, version,
     throw new TypeError('Invalid idle retry policy');
   if (!isActiveDealerId(dealerId)) throw new Error('Invalid presentation dealer');
   if (typeof idleConfigRead !== 'boolean') throw new TypeError('Invalid idle configuration policy');
-  const preview=Boolean(transport?.context);
   const request=transport?.request??((...args)=>globalThis.fetch(...args));
-  const mediaUrl=transport?.mediaUrl??(video=>video.src||`/api/presentation/videos/${video.id}`);
+  const mediaUrl=video=>video.src||`/api/presentation/videos/${video.id}`;
   const context = entry?.operator ? { operatorSlug: entry.operator, roomId: entry.roomId, packageRevision: entry.packageRevision, dealerId } : null;
   const configUrl = '/api/presentation/config' + (context ? '?' + new URLSearchParams(Object.entries(context).map(([key,value])=>[key,String(value)])) : '?dealerId=' + encodeURIComponent(dealerId));
   const packageError = () => Object.assign(new Error('Presentationspaketet har ändrats. Ladda om spelet.'), { code:'studio_presentation_idle_package_changed' });
@@ -97,7 +96,7 @@ export async function createLocalPresentation({ player, host, dealerId, version,
     const speech = speechOf(row), wanted = language ?? speech?.language;
     if (!speech || row.available !== true || !owned(row) || typeof row.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(row.sha256)) return false;
     const key = JSON.stringify([row.id, row.sha256, line, wanted]);
-    if (!speechChecks.has(key)) speechChecks.set(key, recordedSpeechForVideo(row, { dealerId, lineId: line, language: wanted, takeId: speech.takeId, requireApproved: !preview }) !== null);
+    if (!speechChecks.has(key)) speechChecks.set(key, recordedSpeechForVideo(row, { dealerId, lineId: line, language: wanted, takeId: speech.takeId }) !== null);
     return speechChecks.get(key);
   };
   // A silent gesture (capability v45) fills a speech slot without recorded speech. The server bound it to the
@@ -157,7 +156,7 @@ export async function createLocalPresentation({ player, host, dealerId, version,
     return rows;
   };
   function warmSpeech() {
-    if (speechWarm || seatWarm || preview || closed || packageChanged || !dealerSeen || document.hidden || action || speech || ahead || idleFirst
+    if (speechWarm || seatWarm || closed || packageChanged || !dealerSeen || document.hidden || action || speech || ahead || idleFirst
       || typeof player.warmLocalClip !== 'function' || connection?.saveData || ['slow-2g', '2g'].includes(connection?.effectiveType)) return;
     const row = speechWarmRows().find(item => !speechTried.has(item.sha256));
     if (!row) return;
@@ -200,7 +199,7 @@ export async function createLocalPresentation({ player, host, dealerId, version,
   function pauseSeatWarm() { const own = seatWarm; seatWarm = null; own?.controller.abort(); own?.done(false); }
   function warmSeats(boxes) {
     pauseSeatWarm();
-    if (preview || closed || packageChanged || document.hidden || action || ahead || typeof player.warmLocalClip !== 'function'
+    if (closed || packageChanged || document.hidden || action || ahead || typeof player.warmLocalClip !== 'function'
       || connection?.saveData || ['slow-2g', '2g'].includes(connection?.effectiveType)) return Promise.resolve(false);
     const rows = seatWarmRows(boxes).filter(row => !seatTried.has(row.sha256) && !speechTried.has(row.sha256));
     if (!rows.length) return Promise.resolve(true);
@@ -245,7 +244,7 @@ export async function createLocalPresentation({ player, host, dealerId, version,
   const roomModes = context ? (config.openclaw && typeof config.openclaw === 'object' && !Array.isArray(config.openclaw) ? config.openclaw : {}) : null;
   const phaseOf = type => type === 'speak' ? 'speak' : type === 'reveal' ? 'reveal' : type === 'deal' ? 'deal' : 'idle';
   const roomMode = type => { const value = roomModes?.[phaseOf(type)]; return SELECTION_MODES.includes(value) ? value : 'off'; };
-  let action = false, speech = false, ready = false, closed = false, active = null, serial = 0, mode = roomModes ? roomMode('idle') : !preview && config.defaultMode === 'active' ? 'active' : 'off', presentationKind = null, packageChanged = false;
+  let action = false, speech = false, ready = false, closed = false, active = null, serial = 0, mode = roomModes ? roomMode('idle') : config.defaultMode === 'active' ? 'active' : 'off', presentationKind = null, packageChanged = false;
   const selectionMode = type => roomModes ? roomMode(type) : mode;
   const configurationSource = config.configurationSource || 'lab/project.json';
   receipt({ event: 'configuration', state: 'selected', mode, projectRevision: config.projectRevision || config.revision, configurationSource, ...(roomModes ? { modeSource: 'composition' } : {}) });
@@ -254,7 +253,6 @@ export async function createLocalPresentation({ player, host, dealerId, version,
   const showFailure = text => { status.textContent = text; failureUntil = Date.now() + FAILURE_NOTICE_MS; };
   const control = document.createElement('select'); control.setAttribute('aria-label', 'Klippval');
   for (const [value, text] of [['off','Standard'],['rules','Regler'],['random','Slump'],['active','OpenClaw'],['shadow','OpenClaw · skugga']]) {
-    if(preview&&['active','shadow'].includes(value))continue;
     const option = document.createElement('option'); option.value = value; option.textContent = text; control.append(option);
   }
   control.value = mode;
@@ -296,7 +294,7 @@ export async function createLocalPresentation({ player, host, dealerId, version,
     if (!player.prepareIdleClip({ media: { src: mediaUrl(video), sha256: video.sha256 } })) return;
     if (idleNext?.sha256 === video.sha256 && idleNext.version === version()) { idleNext.phase = phase; return; }
     idleNext?.controller.abort();
-    const controller = new AbortController(), read = preview || (context && idleConfigRead) ? request(configUrl, { signal: controller.signal, cache: 'no-store' }) : null;
+    const controller = new AbortController(), read = context && idleConfigRead ? request(configUrl, { signal: controller.signal, cache: 'no-store' }) : null;
     read?.catch(() => {});
     idleNext = { sha256: video.sha256, version: version(), phase, read, controller };
   }
@@ -393,7 +391,7 @@ export async function createLocalPresentation({ player, host, dealerId, version,
   // OpenClaw's reaction to a game event is answered only for a shared table (idleConfigRead=false);
   // a single-player table in active/shadow sends no OpenClaw request.
   const behaviourUses = value => [...(['rules','active'].includes(value) ? ['rules'] : []),
-    ...(!preview && !idleConfigRead && ['active','shadow'].includes(value) ? ['openclaw'] : [])];
+    ...(!idleConfigRead && ['active','shadow'].includes(value) ? ['openclaw'] : [])];
   async function observeEvents(events, {command,previousVersion,signal} = {}) {
     if(signal?.aborted)return;
     // Successful collection completes the same settled round. Carry only its
@@ -426,7 +424,7 @@ export async function createLocalPresentation({ player, host, dealerId, version,
   async function observeChat(text) {
     adviceController?.abort();
     // No clip marked OpenClaw: no candidates, so no request and nothing to wait for.
-    if (preview || !idle || !['active', 'shadow'].includes(mode) || !config.idlePolicy?.variants.some(item => item.use === 'openclaw')) return;
+    if (!idle || !['active', 'shadow'].includes(mode) || !config.idlePolicy?.variants.some(item => item.use === 'openclaw')) return;
     const controller = new AbortController(); adviceController = controller;
     const at = new Date().toISOString(), requestId = crypto.randomUUID(), revision = version();
     const startedMode = mode;
@@ -593,7 +591,7 @@ export async function createLocalPresentation({ player, host, dealerId, version,
     try {
       onProgress?.({phase:'prepare'});
       // idleConfigRead=false: a shared table, whose server-confirmed binding stands for its package (see its option).
-      if (preview || (context && !selected && idleConfigRead)) {
+      if (context && !selected && idleConfigRead) {
         const current = await (readAhead ? untilAborted(readAhead, own.signal) : request(configUrl, { signal: own.signal, cache: 'no-store' }));
         if (current.status === 409) throw await configurationConflict(current);
         if (!current.ok) throw new Error('Dealerns film är inte längre tillgänglig');
@@ -647,7 +645,7 @@ export async function createLocalPresentation({ player, host, dealerId, version,
       && idle?.offerVariant({videoId:rule.videoId,requestId:rule.requestId,expiresAt:rule.expiresAt},{use:rule.use})) acceptedIdleOffer(rule.videoId);
   }
   function requireReload(error) {
-    if (error.code !== 'studio_presentation_idle_package_changed' && !(preview && error.code?.startsWith('studio_preview_'))) return false;
+    if (error.code !== 'studio_presentation_idle_package_changed') return false;
     pendingRule = null; packageChanged = true; ++serial; stop(); dropIdleNext(); idle?.close(); control.disabled = true; soundRetry = null; removeSoundButton(); status.textContent = error.message + ' ';
     const button = document.createElement('button'); button.type = 'button'; button.textContent = 'Ladda om';
     button.onclick = () => globalThis.location?.reload(); status.append(button);
@@ -819,7 +817,7 @@ export async function createLocalPresentation({ player, host, dealerId, version,
       const play = async (video, timing = {}, role = 'take') => {
         const speech = video.recordedSpeech ?? video.classification?.recordedSpeech;
         if (speech !== undefined && (kind !== 'speech' || !recordedSpeechForVideo(video, {
-          dealerId, lineId: event.line, language: speech?.language, takeId: speech?.takeId, requireApproved: !preview,
+          dealerId, lineId: event.line, language: speech?.language, takeId: speech?.takeId,
         }))) throw new Error('Talfilmens granskning eller identitet stämmer inte');
         const current = ++attempt;
         try {
@@ -872,7 +870,7 @@ export async function createLocalPresentation({ player, host, dealerId, version,
       return cardShown;
     }
   }
-  control.onchange = () => { pendingRule = null; ++behaviourRequest; settlementContinuation=null; idle?.clearOffers(); adviceController?.abort(); mode = preview&& !['off','rules','random'].includes(control.value)?'off':control.value; control.value=mode; state({}); receipt({ event: 'configuration', state: 'selected', mode, projectRevision: config.projectRevision || config.revision, configurationSource }); };
+  control.onchange = () => { pendingRule = null; ++behaviourRequest; settlementContinuation=null; idle?.clearOffers(); adviceController?.abort(); mode = control.value; control.value=mode; state({}); receipt({ event: 'configuration', state: 'selected', mode, projectRevision: config.projectRevision || config.revision, configurationSource }); };
   const visibility = () => state({}); document.addEventListener('visibilitychange', visibility);
   return { present, state, observeChat, observeEvents, start: resumeIdle,
     // The boxes the player just took (shared-room-presentation.mjs): their deal takes and the lines load now.
@@ -881,7 +879,7 @@ export async function createLocalPresentation({ player, host, dealerId, version,
     // The shared-room server has already selected this exact frozen record. Keep
     // the existing idle/rotation queue and its pose, busy, expiry and rate gates.
     offerChatReaction(value) {
-      if (preview || closed || packageChanged || document.hidden || mode !== 'active' || action || speech) return false;
+      if (closed || packageChanged || document.hidden || mode !== 'active' || action || speech) return false;
       const row = config.idlePolicy?.variants.find(item => item.videoId === value.videoId && item.use === 'openclaw' && item.description?.trim());
       const video = row && config.inventory?.videos.find(item => item.id === row.videoId && item.dealer === dealerId && item.sha256 === value.sha256);
       const accepted = Boolean(video && idle?.offerVariant({ videoId: row.videoId, requestId: value.requestId,

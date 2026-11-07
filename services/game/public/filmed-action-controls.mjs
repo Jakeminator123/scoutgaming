@@ -38,8 +38,6 @@ export function createFilmedActionControls({state, localPresentationEnabled, spe
   }
 
   async function endDealingTake({ deferIdle = false } = {}) {
-    // The dealing run ends; the held resting frame gives way to the idle film.
-    try {await state.performancePlayer?.finish();}catch(error){console.warn('[performance] return',error.message);}
     if (!deferIdle) {
       updatePoseState({ dealerPose: 'unknown', actionOwner: 'none', idlePresented: null }, 'action-completed');
       state.localPresentation?.state({ action: false });

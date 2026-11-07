@@ -17,3 +17,5 @@ export function studioFilmedVariant(variant:unknown,context:{dealerId:string;eve
 export function assertStudioFilmedVariantMedia(variant:unknown,context:{dealerId:string;eventId:string;baselineVariantId:string},video:unknown):void;
 export function filmedProfileFor(dealerId:string,options?:{registeredDealers?:{id:string;filmedProfile?:unknown}[];project?:{dealers:{id:string;filmedProfile?:unknown}[]}}): RegisteredFilmedProfile|null;
 export function filmBankFor(dealerId:string,options?:{registeredDealers?:{id:string;filmedProfile?:unknown}[];project?:{dealers:{id:string;filmedProfile?:unknown}[]}}): string|null;
+export function inheritsStandardLandings(dealerId:string,options?:{registeredDealers?:{id:string;filmedProfile?:unknown}[];project?:{dealers:{id:string;filmedProfile?:unknown}[]}}): boolean;
+export function dealerLandingsProfile(dealerId:string,options?:{registeredDealers?:readonly {id:string;filmedProfile?:unknown}[];project?:{dealers:readonly {id:string;filmedProfile?:unknown}[]}|null}): RegisteredFilmedProfile|null;

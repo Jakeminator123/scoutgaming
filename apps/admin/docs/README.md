@@ -409,15 +409,6 @@ bord** i givklippets panel kopplar de filmer som behövs med dealerns valda
 skoklipp; **Koppla hela givbanken** behåller sitt tidigare urval. Ingen knapp
 godkänner film eller tal. **Spara och publicera** sparar och publicerar i ett steg.
 
-#### Provspela
-
-**Provspela sparad miljö** finns under **Förhandsvisning** (fliken i kanten
-på Klippkarta) och under Miljö › Landningar. Välj en sparad
-miljö och starta. Provet använder miljöns sparade förval, inte osparade
-ändringar, det markerade klippet eller spelbordets publicerade val. Det har
-eget testsaldo; chatt och genererat tal är avstängda. Provet gäller Blackjack
-på dator.
-
 ### Röst och persona
 
 Talkedjan byggs om, likadant för alla dealers; verktygen fungerar som i dag.
@@ -499,7 +490,7 @@ bekräftat Av.
 ### Miljö › Landningar
 
 Visar hur dealerns givklipp är kopplade och miljöerna som tillåter
-dealern, med **Provspela sparad miljö**. Bordsgrafiken ritas efter dealern, inte
+dealern. Bordsgrafiken ritas efter dealern, inte
 tvärtom; lagrens storlek och läge ändras under Miljöer.
 
 En egen dealer kan importera **filmed_profile.json** från dealerfabriken här.
@@ -575,7 +566,7 @@ lobbybilden, annars bakgrunden och bordsgrafiken på sin placering för dator.
 - **Lager och placering**: **Spel** (Blackjack eller Roulette) väljer vad
   som förhandsvisas och placeras. **Redigera gemensam miljö** låser upp
   miljön. Längst ned visar **Förhandsvisning av den sparade miljön**
-  dealerns vila i miljön, med provspelning.
+  dealerns vila i miljön.
 - **Används av**: spelborden som använder miljön, med länk till spelbordet.
   Publicering sker i spelbordet. Ett öppet blackjackbord utan publicerade
   spelinställningar står som **Förbereds** med varningen "Saknar
@@ -890,6 +881,14 @@ väntar. **Öppna i spelet** startar spelbordet.
   miljöändringar behålls; ett pausat spelbord hindrar därför inte bytet.
   Om utkastet också ändrar dealer, bolagets standard eller ett annat
   spelbord används den fullständiga publiceringen under flikarna.
+- **Spelkonsol** (under Materialval): **Panel** väljer bottenpanelens tema och
+  **Marker** markernas utseende, fem av varje. Under **Bolagets standard**
+  gäller valet alla bolagets spelbord, oavsett miljö; ett spelbord kan välja
+  eget, och att välja bolagets värde igen tar bort det egna valet. Valet är
+  bara utseende: regler, insatsgränser och valörer ändras inte. Det sparas i
+  utkastet och syns i spelet efter publicering, från nästa runda. Det
+  publiceras alltid med den fullständiga publiceringen, aldrig med
+  **Publicera materialval**.
 - **Dealer**: dealers i spelbordets miljö, med länk till dealerns sida.
   Dealern väljs under Materialval.
 - **Spelinställningar**: **Bordsspråk** och **Insatsprofil**. **Spara
@@ -916,7 +915,8 @@ Menyn i bolagsvyn: **Översikt** · **Spelbord** · **Dealers** · **Spelare** �
 som rollen saknar behörighet för visas inte, och servern svarar med ett
 403-kort på dess adress.
 
-- **Spelbord**: spelbordets flikar **Materialval** (bakgrund och bordsgrafik),
+- **Spelbord**: spelbordets flikar **Materialval** (bakgrund, bordsgrafik och
+  [Spelkonsol](#ett-spelbord)),
   **Dealer**, **Spelinställningar**, **Tillgänglighet** och **Historik**. Bolaget
   väljer bland det tilldelningen tillåter, sparar ett utkast, granskar och
   publicerar; ändringar kräver rätt roll och version. Placeringen följer miljön.

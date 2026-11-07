@@ -1,5 +1,7 @@
 // Dealerns sidor i nya Admin: adresserna och flikarna.
 import { ADMIN_BASE } from './admin-menu.mjs';
+import { INHERITED_FILM_BANK_ID, filmBankLabel } from '../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
+import { inheritsStandardLandings } from '../../../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';
 
 const dealerPath = id => `/dealers/${encodeURIComponent(id)}`;
 export const DEALERS_HREF = `${ADMIN_BASE}/dealers`;
@@ -20,6 +22,11 @@ export const pausedSpeechTools = Object.freeze([
   { id: 'svarsbibliotek', title: 'Svarsbibliotek', text: 'Dealerns inspelade svar i kategorier' },
   { id: 'dialogtest', title: 'Dialogtest', text: 'Chatta med dealern' },
 ]);
+
+/** Dealern saknar egna landningar och får reserven tyst i spelet: sidan säger det. Annars null. */
+export function dealerLandingsNote(project, dealerId) {
+  return inheritsStandardLandings(dealerId, { project }) ? `Ärver ${filmBankLabel(INHERITED_FILM_BANK_ID)} (PAOW): dealern har inga egna landningar.` : null;
+}
 
 /** Raden under dealerns namn: vilka bolag, hur många spelbord och scener. */
 export function dealerIntro({ operators, rooms, scenes }) {

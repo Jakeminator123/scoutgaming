@@ -45,8 +45,7 @@ export function validateComposition(value) {
       || !['background','table','detail',...(value.backgroundExperience?['background-audio']:[])].includes(asset.role)||typeof asset.label!=='string'||asset.label.length>80
       || !['image/png','image/jpeg','image/webp','video/mp4','video/webm',...(value.backgroundExperience?['audio/wav']:[])].includes(asset.contentType)
       || !(new RegExp(`^/api/presentation/layers/[a-z][a-z0-9-]{0,62}/${asset.id}$`).test(asset.src)
-        || roomLayerSource(asset.src,asset.id)
-        || new RegExp(`^/api/studio-preview/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}/layers/${asset.id}$`).test(asset.src)))fail();
+        || roomLayerSource(asset.src,asset.id)))fail();
     if(value.backgroundExperience){const {src,...record}=asset;validateLayerAsset({...record,schemaVersion:1,pathname:layerAssetPath(record)});}
     ids.add(asset.id);
   }
@@ -111,8 +110,8 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
   let referenceFraming=null,lastGeometry='';
   // feltColour: the table colour the felt takes ('#rrggbb' or null); colourMatch: the page may turn the grade off too.
   let feltColour=null,colourMatch=true;
-  // A contact take drawn outside the compositor (performance-player.mjs sceneRoomGrade) takes the grade the compositor
-  // read from the shown room (compositor.js roomGrade), published on <html data-room-grade> when it changes.
+  // The grade the compositor read from the shown room (compositor.js roomGrade), published on <html data-room-grade>
+  // when it changes. Its only reader, the contact take in performance-player.mjs, was removed 7 Nov 2026.
   let publishedGrade;
   function publishGrade(scene=null){const value=scene?.roomMatch!==false&&scene?.show?.background&&scene?.key?.enabled?compositor?.grade?.value??null:null,root=document.documentElement;
     if(value===publishedGrade||!root?.dataset)return;publishedGrade=value;
