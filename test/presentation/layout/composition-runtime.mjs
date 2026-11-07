@@ -891,9 +891,11 @@ test('Canvas2D splits each column at the contour when one is given',()=>withCpuC
   f.render();const {cpu}=f.compositor;
   assert.equal(cpu.body.context.output[3],0);assert.equal(cpu.hands.context.output[3],255);
 }));
+// The tray is no part of the table standard (Jakob 2026-11-07: only the shoe is), but a scene may still carry one.
 test('the tray (bricka) is a detail kind beside the shoe, drawn first so the shoe stands over its end',()=>{
   assert.deepEqual(Object.keys(DETAIL_KINDS),['bricka','sko']);assert.equal(DETAIL_KINDS.bricka.label,'Markerbricka');
-  const tray=detail({kind:'bricka',x:TABLE_STANDARD.tray.x,y:TABLE_STANDARD.tray.y,width:TABLE_STANDARD.tray.width});
+  assert.equal(Object.hasOwn(TABLE_STANDARD,'tray'),false);
+  const tray=detail({kind:'bricka',x:.084596,y:.357371,width:.8295});
   assert.deepEqual(validateCompositionSettings(tray).details,tray.details);
   assert.deepEqual(detailsInDrawOrder([{kind:'sko'},{kind:'bricka'}]).map(row=>row.kind),['bricka','sko']);
 });

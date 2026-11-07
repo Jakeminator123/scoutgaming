@@ -97,7 +97,7 @@ export function planera(indata, { roots = {} } = {}) {
 
   // 3 bord: filmbankens Standardbord ur registret (filmed-profiles/registry.mjs), ingen Runway och inget eget bord.
   steg.push({ nr: 3, id: 'bord', rubrik: 'Bord (filmbankens Standardbord ur registret)', betalt: false, jobb: [],
-    indata: { kalla: indata.bordFil ? `--bord-fil ${indata.bordFil} (standarden eller ett av dess alternativ)` : 'registeredTableStandard(standardbanken) i materialbanken, på exakt sha256' },
+    indata: { kalla: indata.bordFil ? `--bord-fil ${indata.bordFil} (standardbordet, på exakt sha256)` : 'registeredTableStandard(standardbanken) i materialbanken, på exakt sha256' },
     autoVal: 'Inget val: registrets Standardbord för standardbanken (bord A sedan PR #1094). Placeringen (bord- och dealerplan, landningsrader, kontaktrad) läses ur bildens V3-manifest.',
     utdata: ['03-bord/bord.png (+ .v3.json)', '03-bord/val.json'] });
 

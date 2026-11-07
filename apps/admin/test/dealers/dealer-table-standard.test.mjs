@@ -52,7 +52,7 @@ test('an environment with its own placement is left alone; Återställ till stan
 test('without the standard table graphic nothing is prefilled and the row names the missing table',async()=>{
   const f=setup({assets:[tableAssetFor(T2_V2_MANIFEST,T2_ID,'Bord 3D v2')]}),before=structuredClone(f.documents.get('project'));
   const read=await f.service.studio.tableStandard('jakob-3',{compositionId:'jakob-3-standard'});
-  assert.equal(read.standard.status,'table-missing');assert.equal(read.standard.table.label,'Djupt olivbord J3 med bricka · oliv läder, valnöt, marker (2048×928)');
+  assert.equal(read.standard.status,'table-missing');assert.equal(read.standard.table.label,'Djupt olivbord J3 med tryck · oliv läder, valnöt, ben (2048×928)');
   assert.equal(read.prefill,null);assert.equal(read.reset,null);assert.equal(read.prefillReason,'table-missing');
   unchanged(f,before);
 });
@@ -64,11 +64,11 @@ test('an uploaded standard without a manifest placement for the bank is not pref
   const g=setup({owner:'dragan'});
   assert.equal((await g.service.studio.tableStandard('jakob-3',{compositionId:'jakob-3-standard'})).standard.status,'placement-missing');
 });
-test('bord-3d-v2 in view uses its own measured placement; a dealer of a bank without standard gets none',async()=>{
-  const f=setup({manifest:T2_V2_MANIFEST});
+test('bord-3d-v2 in view is no standard of its own, even with a measured manifest; a dealer of a bank without standard gets none',async()=>{
+  const f=setup({extra:[T2_V2_MANIFEST]});
   const read=await f.service.studio.tableStandard('jakob-3',{compositionId:'jakob-3-standard',tableId:T2_ID});
-  assert.equal(read.standard.table.alternative,true);assert.deepEqual(read.reset.composition.desktop.table,{width:1,x:0,y:0});
-  assert.deepEqual(read.reset.composition.dealerSplit,{y:.381},'its own contact row comes with it');
+  assert.equal(read.standard.tableId,OLIVE_ID);assert.deepEqual(read.standard,read.bankStandard,'one standard table: bord A');
+  assert.equal(read.reset,null);assert.equal(read.resetReason,'other-table');
   const g=setup();
   assert.equal((await g.service.studio.tableStandard('dragan',{})).standard,null);
   await assert.rejects(g.service.studio.tableStandard('jakob-3',{compositionId:'saknas'}),{code:'forge_version_missing'});
@@ -95,19 +95,16 @@ test('the read is a GET on path segments that both native request guards admit; 
 test('with bord-3d-v2 in view the prefill still takes the bank\'s standard table graphic',async()=>{
   const f=setup({extra:[T2_V2_MANIFEST]}),before=structuredClone(f.documents.get('project'));
   const read=await f.service.studio.tableStandard('jakob-3',{compositionId:'jakob-3-standard',tableId:T2_ID});
-  assert.equal(read.standard.table.alternative,true);assert.equal(read.bankStandard.tableId,OLIVE_ID);
+  assert.equal(read.bankStandard.tableId,OLIVE_ID);
   assert.deepEqual(read.prefill.layers.table,{enabled:true,default:OLIVE_ID,allowed:[OLIVE_ID]});
   assert.deepEqual(read.prefill.composition.desktop.table,{width:.94,x:0,y:.3276});
-  assert.deepEqual(read.reset.composition.desktop.table,{width:1,x:0,y:0},'Återställ till standarden sets the table in view');
   unchanged(f,before);
 });
-test('an environment with the deep Nordic table as default is ready with its own manifest and keeps its table graphic',async()=>{
+test('an environment with the deep Nordic table as default is outside the standard, even with its own manifest',async()=>{
   const f=setup({extra:[NORDIC_J3_MANIFEST],lane:row=>{row.layers.table={enabled:true,default:NORDIC_ID,allowed:[NORDIC_ID]};}}),before=structuredClone(f.documents.get('project'));
-  const bank=await f.service.studio.tableStandard('jakob-3',{compositionId:'jakob-3-standard'});
-  assert.equal(bank.standard.tableId,OLIVE_ID);assert.equal(bank.prefillReason,'has-default');assert.equal(bank.resetReason,'other-table');
-  const read=await f.service.studio.tableStandard('jakob-3',{compositionId:'jakob-3-standard',tableId:NORDIC_ID});
-  assert.equal(read.standard.status,'ready');assert.equal(read.standard.table.alternative,true);assert.equal(read.standard.placement.method,'uppmätt');
-  assert.deepEqual(read.reset.layers.table,{enabled:true,default:NORDIC_ID,allowed:[NORDIC_ID]});
-  assert.deepEqual(read.reset.composition.desktop.table,{width:.94,x:0,y:.3276});assert.deepEqual(read.reset.composition.blackjackTables.map(row=>row.tableId),[NORDIC_ID]);
+  for(const tableId of [null,NORDIC_ID]){
+    const read=await f.service.studio.tableStandard('jakob-3',{compositionId:'jakob-3-standard',tableId});
+    assert.equal(read.standard.tableId,OLIVE_ID);assert.equal(read.prefillReason,'has-default');assert.equal(read.resetReason,'other-table');assert.equal(read.reset,null);
+  }
   unchanged(f,before);
 });

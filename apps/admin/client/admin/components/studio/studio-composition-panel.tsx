@@ -42,9 +42,8 @@ export function StudioCompositionPanel({operatorId,operatorSlug,operatorName,loc
   const {dealerId:previewDealer,backgroundId:previewBackground,backgroundBases,tables:editableTables,tableAsset,video,media}=useScenePreviewMedia({project,inventory,lane,game,dealerId,choices});
   const selectPreview=(role:'table'|'background'|'dealer',id:string)=>setPreviewSelection({...choices,compositionId:lane?.id??'',[role]:id});
   // Standardbord: the dealer's film bank names a table graphic with a measured placement. A new environment
-  // without a default table graphic or placement of its own gets the bank's standard (never an alternative
-  // that is only open in the preview) in the draft when editing starts; Återställ till standarden sets the
-  // standard or alternative in view again.
+  // without a default table graphic or placement of its own gets the bank's standard (bord A, the one standard
+  // table) in the draft when editing starts; Återställ till standarden sets it again when it is the table in view.
   const tableStandard=useTableStandard({dealerId:game==='blackjack'?previewDealer:'',compositionId:lane?.id,tableId:tableAsset?.id,refreshKey:savedProject?.revision}),standard=tableStandard?.standard??null;
   const bankStandard=tableStandard?.bankStandard??null;
   const standardPlan=(mode:'prefill'|'reset')=>{const chosen=mode==='prefill'?bankStandard:standard;

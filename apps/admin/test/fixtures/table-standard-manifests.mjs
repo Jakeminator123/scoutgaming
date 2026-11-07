@@ -5,6 +5,7 @@
 // tables J3 (2026-11-06, 41-djupt-brett-bord/djupt-olivbord-J3.png.v3.json and djupt-nordiskt-bord-J3.png.v3.json,
 // 43-djupt-bord-tryckt/A-oliv-tryckt.png.v3.json): the printed, olive and Nordic tables share geometry, alpha and
 // placement. Its contact row is the rail's lower edge on the felt: everything of the dealer above it stands behind the table.
+// Bord A (A-oliv-tryckt.png) is the one standard table; the others stay here as tables outside the standard.
 // Bordsstandarden (2026-11-07): the manifests here write seven phone seats, as new manifests do; the measured ones in the
 // recovery folder have three (boxes 2–4), which stay valid and give the same seven (J3_PLACEMENT_THREE_SEATS).
 import {MEDIA_STANDARD_V3} from '../../../../packages/presentation/contracts/media-standard-v3.mjs';
@@ -48,7 +49,8 @@ const j3Manifest=(assetVersion,sha256,size,recipeId,sourceSha256=J3_SOURCE)=>Obj
 export const OLIVE_J3_MANIFEST=j3Manifest('djupt-olivbord-j3-k2-6501728786a6','6501728786a68b1e1ab0b968edac3abcec7acea81f4be8452cf735aa8e340406',2098848,'djup-bord-k16');
 export const NORDIC_J3_MANIFEST=j3Manifest('djupt-nordiskt-bord-j3-k2-89f65828e76e','89f65828e76e46ba082b31d85394ec5e893598d0c4d40d60ca249f1032a65abf',1699464,'djup-bord-k16-nordisk-ek');
 export const PRINTED_J3_MANIFEST=j3Manifest('djupt-olivbord-tryckt-j3-k2-dd38731ee539','dd38731ee53958f01f1ab7ddc480bb64a803815b505cadb8c7291fcaa052787a',2167772,'djup-bord-k16-tryck',OLIVE_J3_MANIFEST.sha256);
-export const STANDARD_J3_MANIFEST=j3Manifest('djupt-olivbord-bricka-j3-b0cbca67b17a','b0cbca67b17ad1fe4897d57bfb02f5f0b7cb1c6a8b6027ebcc5580b91393cf23',2345852,'djup-bord-k16-bricka',PRINTED_J3_MANIFEST.sha256);
+/** The standard bank's one standard table (Jakob 2026-11-07): bord A, the printed olive J3, without a chip tray. */
+export const STANDARD_J3_MANIFEST=PRINTED_J3_MANIFEST;
 
 /** The uploaded table graphic (project.layerAssets) with a manifest's exact bytes. */
 export function tableAssetFor(manifest,id,label='Bordsgrafik'){

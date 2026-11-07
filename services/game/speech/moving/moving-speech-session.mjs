@@ -45,7 +45,7 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
     || foreignEndpointIds.some(id => typeof id !== 'string' || !id || id === endpointId)
     || !positive(totalBudgetMicroUsd, MOVING_BUDGET_MAX_MICRO_USD) || !positive(reserveMicroUsd, Math.min(totalBudgetMicroUsd,5000000))
     || !positive(initialBudgetMicroUsd, totalBudgetMicroUsd)
-    || !positive(currentDailyBudgetMicroUsd, 60000000) || !positive(lifetimeMs, MOVING_SPEECH_LIMITS.lifetimeMs)
+    || !positive(currentDailyBudgetMicroUsd, 80000000) || !positive(lifetimeMs, MOVING_SPEECH_LIMITS.lifetimeMs)
     || !positive(startupMs, Math.min(MOVING_SPEECH_LIMITS.startupMs, lifetimeMs))
     || !positive(idleMs, 15000) || !positive(cleanupMs, 30000) || !positive(pollMs, 1000)) fail('invalid_generated_speech_moving_configuration', 422);
   const ownership = createSpeechJournalLease({ journal, resource: 'stream-session', holderId });
@@ -195,7 +195,8 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
             await guard(phase, authSignal);
             if (phase !== 'prepare' && !acceptedJob) fail('generated_speech_moving_job_not_accepted');
             return { userId, sessionId: binding.sessionId, endpointId, jobId: acceptedJob,
-              ...(phase === 'send' ? { release: await release({ signal: authSignal }) } : {}) };
+              // A shared receipt is reused here only if it already lists the started worker.
+              ...(phase === 'send' ? { release: await release({ signal: authSignal, requireWorkers: true }) } : {}) };
           } });
       } catch (error) {
         await finalize({ reason: 'admission_failed' });
@@ -236,7 +237,8 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
               try {
                 result = await bounded(async s => {
                   if (admittedCapacity) {
-                    const fresh=await observeCapacity(await release({signal:s}),s);
+                    // A fresh read, never the admission's shared receipt (one extra GET per reply).
+                    const fresh=await observeCapacity(await release({signal:s,maxAgeMs:0}),s);
                     if (!fresh.verified || fresh.verified.image !== admittedCapacity.image
                       || fresh.verified.endpointVersion !== admittedCapacity.endpointVersion) fail('generated_speech_moving_capacity_changed');
                   }

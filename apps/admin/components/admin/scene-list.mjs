@@ -35,7 +35,7 @@ const tableManifests = states => states.flatMap(({ materials, versions }) => [
   ...versions.map(row => row.manifests?.table).filter(Boolean)]);
 
 /**
- * Det som skiljer miljön från Standard 4: ett djupt brett bord (2048 × 928) ur filmbankens Standardbord, bakgrund i
+ * Det som skiljer miljön från Standard 4: standardbordet (bord A, 2048 × 928) ur filmbankens Standardbord, bakgrund i
  * 1920 × 1080 och bordets uppmätta placering. Ett bord utan läsbart manifest går inte att jämföra och räknas som avvikelse.
  */
 export function standardFourGaps(lane, project, manifests) {

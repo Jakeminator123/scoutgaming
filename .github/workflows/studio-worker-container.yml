@@ -11,6 +11,7 @@ on:
       - .github/workflows/studio-worker-container.yml
       - services/studio-worker/**
       - packages/studio-registry/server/studio-jobs-contract.mjs
+      - packages/studio-registry/server/snabb-omgor.mjs
       - packages/studio-registry/server/studio-job-blob.mjs
   workflow_dispatch:
 

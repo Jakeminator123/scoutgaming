@@ -8,11 +8,11 @@ import {TABLE_STANDARD_RESET,tableStandardPath,tableStandardView} from './table-
 import {J3_PLACEMENT,T2_PLACEMENT} from '../../../../test/fixtures/table-standard-manifests.mjs';
 
 // Placera (Miljöer › Lager och placering) shows the film bank's Standardbord as one quiet row.
-const base={filmBank:'kevin-paow-c7138759',filmBankLabel:'Standard',table:{sha256:'6'.repeat(64),label:'Djupt olivbord J3 · oliv läder, valnöt, ben (2048×928)',alternative:false}};
+// One standard table, bord A (Jakob 2026-11-07): the row never names another table as part of the standard.
+const base={filmBank:'kevin-paow-c7138759',filmBankLabel:'Standard',table:{sha256:'d'.repeat(64),label:'Djupt olivbord J3 med tryck · oliv läder, valnöt, ben (2048×928)'}};
 const ready={...base,status:'ready',tableId:'11111111-1111-4111-8111-111111111111',placement:structuredClone(J3_PLACEMENT)};
-// bord-3d-v2 in view: the bank's alternative, whose placement has a contact row (dealerSplit).
-const alternative={...base,status:'ready',tableId:'22222222-2222-4222-8222-222222222222',placement:structuredClone(T2_PLACEMENT),
-  table:{sha256:'c'.repeat(64),label:'bord-3d-v2 (valnöt och smaragd, 1920×1080)',alternative:true}};
+// A measurement proposed with another date (a placement that is not uppmätt).
+const proposed={...ready,placement:{...structuredClone(T2_PLACEMENT),method:'förslag'}};
 
 test('the read is one path per dealer, environment and table graphic, without a query string',()=>{
   assert.equal(tableStandardPath('jakob-3'),'/api/forge/jakob-3/studio/table-standard');
@@ -26,14 +26,12 @@ test('the row says what is missing before it offers anything, and offers Återst
   const offered=tableStandardView(ready,{reset:{changed:true,reason:null}});
   assert.equal(offered.text,'Standard från filmbanken Standard (uppmätt 2026-11-06)');
   assert.equal(offered.detail,'Standardbord: '+base.table.label);assert.equal(offered.action,true);
-  const split=tableStandardView(alternative,{reset:{changed:true,reason:null}});
-  assert.equal(split.detail,'Alternativ till Standardbordet: '+alternative.table.label);assert.equal(split.action,true);
-  const used=tableStandardView(alternative,{reset:{changed:false,reason:null},inUse:true});
+  const used=tableStandardView(ready,{reset:{changed:false,reason:null},inUse:true});
   assert.equal(used.action,false);assert.equal(used.tone,'ok');assert.match(used.detail,/miljön använder standarden$/);
   const other=tableStandardView(ready,{reset:{changed:false,reason:'other-table'}});
   assert.equal(other.action,false);assert.match(other.detail,/välj den som bordsgrafik/);
-  const proposal=tableStandardView({...alternative,placement:{...alternative.placement,method:'förslag'}},{reset:{changed:true,reason:null}});
-  assert.equal(proposal.text,'Standard från filmbanken Standard (förslag 2026-11-05)');assert.match(proposal.detail,/^Alternativ till Standardbordet: /);
+  const proposal=tableStandardView(proposed,{reset:{changed:true,reason:null}});
+  assert.equal(proposal.text,'Standard från filmbanken Standard (förslag 2026-11-05)');assert.match(proposal.detail,/^Standardbord: /);
 });
 
 // The real row (table-standard-row.tsx), rendered on the server.
@@ -52,6 +50,7 @@ test('the row is a quiet status line with one secondary button, never the view\'
   assert.doesNotMatch(html,/studio-save|sg-btn-primary/);
   assert.match(render({view:tableStandardView(ready,{reset:{changed:true,reason:null}}),disabled:true,onReset(){}}),/disabled=""/);
   const missing=render({view:tableStandardView({...base,status:'table-missing'}),disabled:false,onReset(){}});
-  assert.match(missing,/Standardbordet är inte uppladdat än\./);assert.match(missing,/Djupt olivbord J3 · oliv läder/);assert.doesNotMatch(missing,/<button/);
+  assert.match(missing,/Standardbordet är inte uppladdat än\./);assert.match(missing,/Djupt olivbord J3 med tryck · oliv läder/);
+assert.doesNotMatch(missing,/<button/);
   assert.equal(render({view:null,disabled:false,onReset(){}}),'');
 });
