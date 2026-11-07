@@ -10,8 +10,12 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { copyInto, layout, readJson, setStep, sha256File, writeJson } from './util.mjs';
 
-/** Standardbanken (registrets STANDARD_FILM_BANK_ID, profil-id:t är fryst): alla Dealer Factory-dealrar ärver dess landningar
- * och därmed dess Standardbord. */
+/**
+ * Banken vars placering helscensstegen (bord, placering) läser ur Standardbordets V3-manifest: PAOW (registrets
+ * INHERITED_FILM_BANK_ID, profil-id:t är fryst). Standard 2 (astrid2-v1, nya /snabb-dealrar sedan 2026-11-07) har samma
+ * platta, landningar, kort och bord A, men bord A:s manifest har ännu ingen placering uppmätt för den banken; /snabb kör
+ * inte de här stegen.
+ */
 export const FILMBANK = 'kevin-paow-c7138759';
 
 /** Bildfiler under dir (högst fyra nivåer), som [sökväg]. */

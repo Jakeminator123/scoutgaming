@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { BORDSKANT_TOLERANS, FILMBANK_BORDSKANT, KORRIGERING_TAK, REFERENS_FORSOK, SKALA_GRANS, SKO_TOLERANS, bedomInramning, cropUttryck, filmbankensLage, inramningAv, matBild, placeringMedRest, ramForRest, ramIdentitetSkal, relingAv, relingsKorrigering, skalaMot } from '../pipelines/snabblage/lib/inramning.mjs';
+import { BORDSKANT_TOLERANS, FILMBANK_BORDSKANT, KORRIGERING_TAK, REFERENS_FORSOK, SKALA_GRANS, SKO_TOLERANS, bedomInramning, bankensRelingsrad, cropUttryck, filmbankensLage, inramningAv, matBild, placeringMedRest, ramForRest, ramIdentitetSkal, relingAv, relingsKorrigering, skalaMot } from '../pipelines/snabblage/lib/inramning.mjs';
 import { _intern as dealerIntern } from '../pipelines/snabblage/lib/dealer.mjs';
 import { leveransRam } from '../pipelines/snabblage/lib/leverans.mjs';
 import { measureFrame } from '../../../packages/presentation/contracts/clip-fit-measure.mjs';
@@ -19,12 +19,12 @@ import { syntheticSnabbDelivery } from '../../../test/fixtures/snabb-delivery.mj
 
 const W = 1080, H = 1920;
 /** En grönskärmsbild i filmbankens pose: reling (ljusare grön rad) på rail, mörk kropp ovanför och skon som slutar på sko. */
-function pose({ rail = 740, sko = 768, dy = 0 } = {}) {
+function pose({ rail = 740, sko = 768, dy = 0, railColor = [90, 250, 110] } = {}) {
   const rgb = Buffer.alloc(W * H * 3);
   // dy flyttar hela bilden (dealer, reling och sko) lodrätt, som en tagning som glidit.
   const fill = (x0, y0, x1, y1, c) => { for (let y = Math.max(0, y0 + dy); y < Math.min(H, y1 + dy); y++) for (let x = x0; x < x1; x++) rgb.set(c, (y * W + x) * 3); };
   fill(0, -Math.abs(dy), W, H + Math.abs(dy), [40, 200, 70]);
-  fill(0, rail - 1, W, rail + 2, [90, 250, 110]);
+  fill(0, rail - 1, W, rail + 2, railColor);
   fill(460, 150, 620, 370, [70, 45, 35]);   // huvudet
   fill(510, 370, 570, 400, [70, 45, 35]);   // halsen
   fill(300, 400, 780, rail - 2, [30, 30, 30]);   // kroppen ned till relingen
@@ -63,6 +63,30 @@ test('inramningen mäts med spelets mätning: relingen, skon och vandringen mot 
   const b = await filmbankensLage(ctx);
   assert.ok(Math.abs(b.bordskant - 741) <= 1); assert.equal(b.sko.y, 768);
   assert.equal((await matBild(ctx, await png(join(dir, 'a.png'), { rail: 804, sko: 832 }), b)).godkand, false);
+});
+
+test('Standard 2: relingsraden är en bankparameter (plan.json reling.rad), och en grön reling mäts som ett ljusare grönt band', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'snabb-inramning-bank-'));
+  const ctx = ctxFor(dir);
+  // paow-v1 har inget reling-fält: FILMBANK_BORDSKANT som förut, även utan plan.json.
+  assert.equal(await bankensRelingsrad(ctx), FILMBANK_BORDSKANT);
+  await mkdir(join(ctx.roots.bank, 'pose_references'), { recursive: true });
+  await writeFile(join(ctx.roots.bank, 'plan.json'), JSON.stringify({ bankId: 'paow-motion-reference-v1', blocks: [] }));
+  assert.equal(await bankensRelingsrad(ctx), FILMBANK_BORDSKANT);
+  // En bank som anger sin rad: VILA söks närmast den, och utan VILA är det bankens rad som gäller.
+  await writeFile(join(ctx.roots.bank, 'plan.json'), JSON.stringify({ reling: { rad: 760 } }));
+  assert.equal(await bankensRelingsrad(ctx), 760);
+  assert.deepEqual(await filmbankensLage(ctx), { bordskant: 760, sko: null, kalla: 'bankens plan.json reling.rad (bankens VILA.png saknas)' });
+  await png(join(ctx.roots.bank, 'pose_references', 'VILA.png'), { rail: 761 });
+  const b = await filmbankensLage(ctx);
+  assert.ok(Math.abs(b.bordskant - 761) <= 1, String(b.bordskant)); assert.equal(b.kalla, 'pose_references/VILA.png');
+  // En rad utanför relingens sökfönster är inget mått: FILMBANK_BORDSKANT.
+  await writeFile(join(ctx.roots.bank, 'plan.json'), JSON.stringify({ reling: { rad: 2000 } }));
+  assert.equal(await bankensRelingsrad(ctx), FILMBANK_BORDSKANT);
+  // Astrid 2.0:s reling är grön och nycklas bort i spelet, men ljusare än duken: bandet mäts som PAOW:s vita (Standard 2:s
+  // VILA 737, styrka 20; varje 4:e ruta i blocken 737–738, styrka minst 15 mot RELING_MIN 12).
+  const gron = relingAv(pose({ rail: 737, railColor: [55, 222, 85] }));
+  assert.ok(gron.y !== null && Math.abs(gron.y - 737) <= 1 && gron.styrka >= 12, JSON.stringify(gron));
 });
 
 test('skons tolerans är 16 px: Vera (+7) och Orbit (+10) klarar spärren, Kevin V3 (+40) och Arga Clownen (+96) faller', () => {

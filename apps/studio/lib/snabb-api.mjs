@@ -99,7 +99,8 @@ const plainText = (value, max) => typeof value === 'string' && value.trim().leng
 // höjer planens högsta till 2 370 och det förväntade till 2 242, men de är frivilliga: workern kör dem bara när taket
 // rymmer dem efter det som redan betalats och resten av dealersteget, och annars blir dealern klar utan dem. Tal-kroppen
 // (2026-11-07, två wan3-kandidater à 200) höjer dealerstegets högsta till 2 770 och kedjans (porträtt + dealer) till 2 770
-// med foto och 2 786 utan (porträttets två gen4_image-bilder à 8), så taket blir planens högsta för nya kedjor.
+// med foto och 2 786 utan (porträttets två gen4_image-bilder à 8), så taket blir planens högsta för nya kedjor. Standard 2
+// (filmbanken astrid2-v1, 2026-11-07) har kortare block: kedjans högsta blir 2 665 med foto och 2 681 utan.
 export const SNABB_TAK_MINST = 2500;
 
 /**

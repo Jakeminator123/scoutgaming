@@ -21,7 +21,10 @@ i talfacken per språk, lokal Docker-GPU eller endpoint, betalda steg bakom flag
 bank ur viloklippet och tal-kroppen, `speech-bank --talkropp` och talbasen `talkropp`),
 `speech.py` (ElevenLabs röstinställningar som parameter, förvalet oförändrat), `media.py` (ffmpeg på PATH när
 imageio-ffmpeg saknas) och `dealer_factory/profile.py` (konstanten för bankens profil-id heter `STANDARD_BANK_PROFILE_ID`, värdet
-oförändrat). Tabellen nedan gäller fortfarande källmappens filer.
+oförändrat). 2026-11-07 (Standard 2, filmbanken astrid2-v1): `config.py`/`bank.py` (standardbanken ur miljöns
+`DEALER_FACTORY_BANK`, annars `bank/paow-v1` som förut; snabbläget sätter den till kedjans bank) och `profile.py` (bankens profil
+ur `plan.json` `referenceProfile` under `reference/`, annars PAOW:s fil; `footage` och `method` namnger banken när den inte är PAOW,
+PAOW:s profil oförändrad). Tabellen nedan gäller fortfarande källmappens filer.
 
 sha256 för filerna som de låg i källmappen vid kopieringen (Git normaliserar radsluten till LF):
 

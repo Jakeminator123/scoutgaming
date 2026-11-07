@@ -16,6 +16,7 @@
 // dealerns ram lägger på bordsstandardens (TABLE_STANDARD.rail.row). Klippkontrollen (klippkontroll.mjs korrigeraKlipp)
 // och omgor använder samma väg.
 import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { FIT_DEAD_ZONE, keyAlpha, measureFrame, median, scaleBetween } from '../../../../../packages/presentation/contracts/clip-fit-measure.mjs';
 import { TABLE_STANDARD } from '../../../../../packages/presentation/contracts/table-standard.mjs';
@@ -139,13 +140,27 @@ export function inramningAv(rgb, { nara = FILMBANK_BORDSKANT } = {}) {
   return { bordskant: r.y, relingStyrka: r.styrka, hjassa: m.crown, snitt: m.ok ? m.cut : null, sko: skoAnde(rgb) };
 }
 
-/** Filmbankens läge: bankens VILA-bild (pose_references/VILA.png) när den går att mäta, annars FILMBANK_BORDSKANT. */
+/**
+ * Bankens relingsrad (bankparameter): plan.json reling.rad när banken anger den, annars FILMBANK_BORDSKANT (paow-v1 saknar
+ * fältet). Standard 2 (astrid2-v1, 2026-11-07) har en grön reling som nycklas bort i spelet; relingAv mäter den ändå,
+ * eftersom bandet är ljusare grönt än duken (styrka 16–20 mot RELING_MIN 12): överkant 737 i VILA och 737–738 i varje
+ * 4:e ruta i alla fem block, samma rad som PAOW. Raden är alltså densamma, men en framtida bank (helkroppsinspelningen)
+ * kan ange sin egen här utan att PAOW:s beteende ändras.
+ */
+export async function bankensRelingsrad(ctx) {
+  const plan = await readFile(join(ctx.roots.bank, 'plan.json'), 'utf8').then(JSON.parse, () => null);
+  const rad = plan?.reling?.rad;
+  return Number.isInteger(rad) && rad > RELING_FONSTER.y0 && rad < RELING_FONSTER.y1 ? rad : FILMBANK_BORDSKANT;
+}
+
+/** Filmbankens läge: bankens VILA-bild (pose_references/VILA.png) när den går att mäta, annars bankens relingsrad. */
 export async function filmbankensLage(ctx) {
-  const file = join(ctx.roots.bank, 'pose_references', 'VILA.png');
-  if (!existsSync(file)) return { bordskant: FILMBANK_BORDSKANT, sko: null, kalla: 'FILMBANK_BORDSKANT (bankens VILA.png saknas)' };
-  const m = inramningAv(await rgbOf(ctx, file));
-  const ok = m.bordskant !== null && Math.abs(m.bordskant - FILMBANK_BORDSKANT) <= BORDSKANT_TOLERANS;
-  return { bordskant: ok ? m.bordskant : FILMBANK_BORDSKANT, sko: m.sko, kalla: ok ? 'pose_references/VILA.png' : `FILMBANK_BORDSKANT (bankens VILA.png mätte ${m.bordskant ?? 'ingen reling'})` };
+  const file = join(ctx.roots.bank, 'pose_references', 'VILA.png'), rad = await bankensRelingsrad(ctx);
+  const namn = rad === FILMBANK_BORDSKANT ? 'FILMBANK_BORDSKANT' : 'bankens plan.json reling.rad';
+  if (!existsSync(file)) return { bordskant: rad, sko: null, kalla: `${namn} (bankens VILA.png saknas)` };
+  const m = inramningAv(await rgbOf(ctx, file), { nara: rad });
+  const ok = m.bordskant !== null && Math.abs(m.bordskant - rad) <= BORDSKANT_TOLERANS;
+  return { bordskant: ok ? m.bordskant : rad, sko: m.sko, kalla: ok ? 'pose_references/VILA.png' : `${namn} (bankens VILA.png mätte ${m.bordskant ?? 'ingen reling'})` };
 }
 
 /**

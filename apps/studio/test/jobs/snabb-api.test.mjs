@@ -250,8 +250,8 @@ test('ett klipp i taget: utan send bara kostnaden, med send omgörningen och sed
   const before = f.rows.size;
   const priced = await f.call('POST', `/${kedja}/omgor`, { klipp: ['pos1-iv', 'pos5', 'grundloop', 'tillbord', 'beteende:nickar'] });
   assert.equal(priced.status, 200, JSON.stringify(priced.body));
-  assert.deepEqual(priced.body.kostnad.rader.map(row => [row.klipp, row.hogst]), [['pos1-iv', 95], ['pos5', 58], ['grundloop', 200], ['tillbord', 200], ['beteende:nickar', 100]]);
-  assert.equal(priced.body.kostnad.hogst, 653);
+  assert.deepEqual(priced.body.kostnad.rader.map(row => [row.klipp, row.hogst]), [['pos1-iv', 102], ['pos5', 58], ['grundloop', 200], ['tillbord', 200], ['beteende:nickar', 100]]);
+  assert.equal(priced.body.kostnad.hogst, 660, 'pos1-iv priced at the longer bank: Standard 2, 87 frames');
   assert.equal(f.rows.size, before);
   // send true: omgörningen (snabblaget, betald) först, klippkartan väntar på den, importen på klippkartan.
   const queued = await f.call('POST', `/${kedja}/omgor`, { klipp: ['pos5'], send: true });

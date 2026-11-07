@@ -111,7 +111,7 @@ test('the server binds a table graphic to the filmed landing template of its lan
   const lane = { id: 'standard-lane', dealers: ['jakob-2'], composition: defaultCompositionSettings() };
   const binding = operatorTableBinding('jakob-2', lane, { profileFor });
   assert.deepEqual(Object.keys(binding).sort(), ['dealerId', 'laneId', 'profileId', 'templateSha256']);
-  assert.equal(binding.profileId, 'kevin-paow-c7138759'); assert.match(binding.templateSha256, /^[a-f0-9]{64}$/);
+  assert.equal(binding.profileId, STANDARD_FILM_BANK_ID); assert.match(binding.templateSha256, /^[a-f0-9]{64}$/);
   assert.equal(operatorTableBinding('astrid', lane, { profileFor }), null, 'no filmed profile, no table graphic');
   const row = { tableBinding: binding };
   assert.deepEqual(operatorTableFits(row, lane, { profileFor }), { ok: true });

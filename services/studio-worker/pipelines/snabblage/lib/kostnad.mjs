@@ -10,14 +10,37 @@ export const PRIS = Object.freeze({
   'kling3.0_standard': { perSekund: 9, sekunder: 5, credits: 45, kalla: 'recipes.mjs LOOP_MODELS: 9 credits/s × 5 s, utan ljud' },
 });
 
+export const aleph2 = sekunder => ({ ovre: Math.ceil(sekunder * 28), forvantat: Math.floor(sekunder) * 28 });
+
 // PAOW-bankens fem block (bank/paow-v1/plan.json) och uppmätt debitering (palma-man, Vera, robot).
 export const BLOCK = Object.freeze([
   { block: 'block_01', ovre: 277, forvantat: 252 }, { block: 'block_02', ovre: 229, forvantat: 224 }, { block: 'block_03', ovre: 215, forvantat: 196 },
   { block: 'block_04', ovre: 219, forvantat: 196 }, { block: 'block_05', ovre: 182, forvantat: 168 },
-]);
+].map(Object.freeze));
+// Standard 2 (bank/astrid2-v1/plan.json, 2026-11-07): Astrids -iu-tagningar, 160, 174, 174, 174 och 189 rutor. Inte debiterat
+// ännu, så förväntat är prislistans (hela sekunder nedåt, som Runway debiterade PAOW-blocken).
+const ASTRID2_RUTOR = [['block_01', 160], ['block_02', 174], ['block_03', 174], ['block_04', 174], ['block_05', 189]];
+export const BLOCK_ASTRID2 = Object.freeze(ASTRID2_RUTOR.map(([block, rutor]) => Object.freeze({ block, rutor, ...aleph2(rutor / 24) })));
 
-export const aleph2 = sekunder => ({ ovre: Math.ceil(sekunder * 28), forvantat: Math.floor(sekunder) * 28 });
+/**
+ * Filmbankerna som Dealer Factory gör dealrar ur, per namn i Blob (croupier/bank/<bank>/) och kedjans indata (filmbank).
+ * dir är fabrikens bankmapp, bankId plan.json:s bankId (fabrikens state.json sparar det per dealer), profil registrets
+ * profil-id (filmed-profiles/registry.mjs). En kedja utan filmbank i sin indata är gjord före Standard 2 och är PAOW.
+ */
+export const FILMBANKER = Object.freeze({
+  paow: Object.freeze({ bank: 'paow', dir: 'paow-v1', bankId: 'paow-motion-reference-v1', profil: 'kevin-paow-c7138759', namn: 'PAOW-banken', block: BLOCK }),
+  astrid2: Object.freeze({ bank: 'astrid2', dir: 'astrid2-v1', bankId: 'astrid2-motion-reference-v1', profil: 'kevin-astrid2-99d6447b', namn: 'Standard 2 (astrid2-v1)', block: BLOCK_ASTRID2 }),
+});
+/** Banken som nya dealrar görs ur (registrets STANDARD_FILM_BANK_ID). */
+export const STANDARD_FILMBANK = 'astrid2';
+/** Kedjans filmbank ur planens indata: fältet filmbank, annars PAOW (indata från före Standard 2). */
+export function filmbankAv(indata) {
+  const namn = indata?.filmbank ?? 'paow', bank = Object.hasOwn(FILMBANKER, namn) ? FILMBANKER[namn] : null;
+  if (!bank) throw new Error(`okänd filmbank "${namn}" (kända: ${Object.keys(FILMBANKER).join(', ')})`);
+  return bank;
+}
 // Grundloopen, varianterna, gesten och till/från bord: wan3(5) = 100 per kandidat. Tal-kroppen (talkropp.mjs): wan3(10) = 200
-// per kandidat, två kandidater = 400 per dealer; dealerstegets högsta blir då 2 770 (förväntat 2 642).
+// per kandidat, två kandidater = 400 per dealer; dealerstegets högsta blir då 2 770 (förväntat 2 642) på PAOW och 2 665
+// (förväntat 2 558) på Standard 2, vars block är kortare (1 017 i stället för 1 122).
 export const wan3 = (sekunder = 5) => ({ ovre: 20 * sekunder, forvantat: 20 * sekunder });
 export const usd = credits => (credits * USD_PER_CREDIT).toFixed(2).replace('.', ',');

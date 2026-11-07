@@ -21,6 +21,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SHUTDOWN } from '../lib/config.mjs';
+import { FILMBANKER, STANDARD_FILMBANK } from '../pipelines/snabblage/lib/kostnad.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PIPELINE = join(HERE, '..', 'pipelines', 'snabblage');
@@ -31,8 +32,20 @@ export const SKRIPT_ROOT = join(PIPELINE, 'skript');
 export const STATE_ROOT = existsSync('/var/data') ? '/var/data/snabblage' : join(tmpdir(), 'studio-worker-snabblage');
 /** Det imagen installerar (Dockerfile): Dealer Factorys kod och venv, och Python med numpy, Pillow och scipy. */
 export const IMAGE = Object.freeze({ dealerFactory: '/opt/dealer-factory', dealerFactoryPython: '/opt/dealer-factory/.venv/bin/python', python: '/opt/snabblage-py/bin/python' });
-/** Filmbanken (Dealer Factorys PAOW-indata och paow_andas.mp4) och materialbanken (ny-dealers material 31, 36, 37 och 38) i Blob. */
+/**
+ * Filmbanken (Dealer Factorys indata) och materialbanken (ny-dealers material 31, 36, 37 och 38) i Blob. bank är kravet
+ * utan kedjans eget val: PAOW (paow-v1 och paow_andas.mp4), som en kedja från före Standard 2 har. Vilken filmbank en
+ * kedja använder står i dess indata (filmbankFor); nya planer får STANDARD_FILMBANK (Standard 2, astrid2-v1).
+ */
 export const BANKS = Object.freeze({ bank: 'paow', material: 'snabblage-material' });
+/** Filmbankerna som workern kan hämta (bibliotekets kostnad.mjs FILMBANKER): paow och astrid2. */
+export const FILMBANKS = Object.freeze(Object.keys(FILMBANKER));
+export { STANDARD_FILMBANK };
+/** Rötterna för en kedjas filmbank: filmbanken hämtas till <tillstånd>/bank/<bank>/ (PAOW som förut i bank/paow/). */
+export function bankRoots(roots, filmbank = BANKS.bank) {
+  if (!FILMBANKS.includes(filmbank)) throw failure('snabblage_filmbank_okand', `okänd filmbank ${String(filmbank).slice(0, 40)}`);
+  return filmbank === BANKS.bank ? roots : Object.freeze({ ...roots, bank: join(dirname(roots.bank), filmbank) });
+}
 export const PAID = new Set(['portratt', 'bakgrund', 'stol', 'dealer', 'omgor', 'entre', 'loopar']);
 export const LABELS = Object.freeze({ plan: 'Plan', status: 'Status', portratt: 'Porträtt', bakgrund: 'Bakgrund', bord: 'Bord', stol: 'Stol', dealer: 'Dealer', omgor: 'Gör om klipp',
   placering: 'Placering', scen: 'Scen', entre: 'Entré och utgång', loopar: 'Zonloopar', lobbymedia: 'Lobbymedia', paket: 'Paket' });
@@ -60,7 +73,7 @@ export const REQUIREMENT_TEXT = Object.freeze({
   ffmpeg: 'ffmpeg', ffprobe: 'ffprobe', python: 'Python med numpy, Pillow, scipy',
   dealerFactory: 'Dealer Factory (cli.py, venv)', studioApp: 'videostudions lib',
   repo: 'repots kontrakt och Studios lib (med sharp)', skript: 'ny-dealers skript',
-  material: `materialbanken croupier/bank/${BANKS.material}/`, bank: `filmbanken croupier/bank/${BANKS.bank}/`,
+  material: `materialbanken croupier/bank/${BANKS.material}/`, bank: 'filmbanken croupier/bank/<kedjans filmbank>/',
   studioServer: 'videostudions server (next start i en worktree)',
   chromium: 'headless Chromium', runway: 'RUNWAY_API_KEY och Runway-klienten',
 });
@@ -156,18 +169,31 @@ function childEnv(env, send) {
  */
 export function createStepRunner({ roots = defaultRoots(), tools = defaultTools(), checks = defaultChecks(roots, tools), bank = null, prepare = prepareState,
   script = STEP_SCRIPT, killAfterMs = SHUTDOWN.stepKillMs } = {}) {
+  // Banken i Blob för ett krav: filmbanken är kedjans (filmbank), materialbanken alltid densamma.
+  const blobBank = (name, filmbank) => (name === 'bank' ? filmbank ?? BANKS.bank : BANKS[name]);
   /** Kraven som inte är uppfyllda, utan att hämta något (bankerna kontrolleras med bank.exists). */
-  async function missing(names, env = {}) {
+  async function missing(names, env = {}, { filmbank } = {}) {
     const result = [];
     for (const name of [...new Set(names)]) {
       if (HYDRATED.has(name)) {
-        const present = typeof bank?.exists === 'function' ? await bank.exists(BANKS[name]).catch(() => false) : false;
+        const present = typeof bank?.exists === 'function' ? await bank.exists(blobBank(name, filmbank)).catch(() => false) : false;
         if (!present) result.push(name);
       } else if (!checks[name]?.(env)) result.push(name);
     }
     return result;
   }
-  async function require(required, { journal, env = {} }) {
+  /**
+   * Kedjans filmbank ur bibliotekets sparade indata (<namn>/snabblage/indata.json, fältet filmbank). En kedja vars plan
+   * gjordes före Standard 2 saknar fältet och är PAOW; så byter ett påbörjat jobb aldrig bank (dealersteget kontrollerar
+   * dessutom fabrikens state.json). Utan sparad indata: PAOW (steget nekar ändå utan plan).
+   */
+  async function filmbankFor(namn) {
+    const indata = await readFile(join(roots.nyDealer, String(namn), 'snabblage', 'indata.json'), 'utf8').then(JSON.parse, () => null);
+    const value = indata?.filmbank ?? BANKS.bank;
+    bankRoots(roots, value);
+    return value;
+  }
+  async function require(required, { journal, env = {}, filmbank }) {
     await journal.step('krav', 'Kontrollera förutsättningar', async () => {
       const lacking = required.filter(name => !HYDRATED.has(name) && !checks[name]?.(env));
       if (lacking.length) throw failure('snabblage_requirements_missing', `saknas: ${lacking.map(name => REQUIREMENT_TEXT[name]).join(', ')}`);
@@ -176,9 +202,10 @@ export function createStepRunner({ roots = defaultRoots(), tools = defaultTools(
         // Läsaren byggs med lagrets token (createWorkerKinds i kinds/index.mjs), aldrig ur stegets
         // miljö: den bär bara RUNWAY_API_KEY och ska aldrig få Blob-token.
         if (typeof bank?.hydrate !== 'function') throw failure('studio_bank_storage_unavailable', 'filmbankens läsare saknas i workern');
+        const own = bankRoots(roots, filmbank);
         for (const name of banks) {
-          const hydrated = await bank.hydrate(BANKS[name], roots[name]);
-          await journal.note(`${name === 'bank' ? 'Filmbanken' : 'Materialbanken'} ${BANKS[name]}: ${hydrated.files.length} filer, ${hydrated.fetched} hämtade ur Blob.`);
+          const hydrated = await bank.hydrate(blobBank(name, filmbank), own[name]);
+          await journal.note(`${name === 'bank' ? 'Filmbanken' : 'Materialbanken'} ${blobBank(name, filmbank)}: ${hydrated.files.length} filer, ${hydrated.fetched} hämtade ur Blob.`);
         }
       }
       if (required.includes('skript') || required.includes('dealerFactory')) {
@@ -191,7 +218,8 @@ export function createStepRunner({ roots = defaultRoots(), tools = defaultTools(
    * Ett steg i bibliotekets process; svarar med processens resultat ({files, steg, …}). hoppa är frivilliga delar som
    * steget hoppar över (['tillbord'] när snabbjobbets kostnadstak inte rymmer till och från bord, kinds/snabb.mjs).
    */
-  function run({ namn, steg, send = false, indata = null, val = {}, tvinga = [], klipp = [], hoppa = [] }, { journal, signal, workDir, env = {}, stepId = steg, label = LABELS[steg] ?? steg }) {
+  function run({ namn, steg, send = false, indata = null, val = {}, tvinga = [], klipp = [], hoppa = [] }, { journal, signal, workDir, env = {}, stepId = steg, label = LABELS[steg] ?? steg, filmbank }) {
+    const stepRoots = bankRoots(roots, filmbank);
     const logs = [];
     const paid = send === true && PAID.has(steg);
     return journal.step(stepId, label, () => new Promise((resolveRun, reject) => {
@@ -237,23 +265,26 @@ export function createStepRunner({ roots = defaultRoots(), tools = defaultTools(
         else if (outcome?.type === 'error') reject(failure('snabblage_step_failed', outcome.message));
         else reject(failure('snabblage_step_crashed', `processen slutade med ${exit}`));
       });
-      child.stdin.end(`${JSON.stringify({ namn, steg, send: send === true, indata: indata ?? null, val, tvinga, klipp, hoppa, roots, tools })}\n`);
+      child.stdin.end(`${JSON.stringify({ namn, steg, send: send === true, indata: indata ?? null, val, tvinga, klipp, hoppa, roots: stepRoots, tools })}\n`);
     }).finally(async () => {
       if (logs.length) await journal.artifact(`${stepId === steg ? 'snabblage' : stepId}-logg.txt`, `${logs.join('\n').slice(-262_144)}\n`, { contentType: 'text/plain; charset=utf-8' }).catch(() => {});
     }));
   }
   /** Det steget kräver: REQUIREMENTS, och runway när ett betalt steg får skicka. */
   const requirementsFor = (steg, send) => [...(REQUIREMENTS[steg] ?? []), ...(send && PAID.has(steg) ? ['runway'] : [])];
-  return Object.freeze({ roots, tools, missing, require, run, requirementsFor });
+  return Object.freeze({ roots, tools, missing, require, run, requirementsFor, filmbankFor });
 }
 
 export function createSnabblageKind(options = {}) {
   const runner = createStepRunner(options);
   return async function runSnabblage({ job, journal, signal, workDir, env = {} }) {
-    const { namn, steg, send, indata, val, tvinga, klipp = [] } = job.payload;
-    await runner.require(runner.requirementsFor(steg, send), { journal, env });
+    const { namn, steg, send, val, tvinga, klipp = [] } = job.payload;
+    // En ny plan görs på standardbanken (eller den bank indata anger); övriga steg på den bank kedjans plan sparade.
+    const indata = steg === 'plan' && job.payload.indata ? { ...job.payload.indata, filmbank: job.payload.indata.filmbank ?? STANDARD_FILMBANK } : job.payload.indata;
+    const filmbank = steg === 'plan' ? indata?.filmbank ?? STANDARD_FILMBANK : await runner.filmbankFor(namn);
+    await runner.require(runner.requirementsFor(steg, send), { journal, env, filmbank });
     if (PAID.has(steg) && !send) await journal.note(`${LABELS[steg]} är betalt: utan send planeras jobben bara (request.json), inget skickas.`);
-    const result = await runner.run({ namn, steg, send, indata, val, tvinga, klipp }, { journal, signal, workDir, env });
+    const result = await runner.run({ namn, steg, send, indata, val, tvinga, klipp }, { journal, signal, workDir, env, filmbank });
     await journal.step('filer', 'Spara plan och status', async () => {
       for (const [name, path] of Object.entries(result.files ?? {})) {
         if (!existsSync(path) || (await stat(path)).size > 10 * 1024 * 1024) continue;

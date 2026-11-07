@@ -26,7 +26,7 @@ import { cp, readFile, rename, rm } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { decode, dealerklipp, probe, rorelse, siluett } from './matning.mjs';
-import { aleph2, BLOCK, PRIS, wan3 } from './kostnad.mjs';
+import { aleph2, filmbankAv, PRIS, wan3 } from './kostnad.mjs';
 import { BORDSKANT_TOLERANS, REFERENS_FORSOK, SKO_TOLERANS, filmbankensLage, matBild, matKlipp, ramForRest, ramIdentitetSkal } from './inramning.mjs';
 import { BAKGRUND_GRANS, GLID_GRANS, klippNamn, kontrolleraKlipp, kontrolleraLeverans, kontrolleraScenklipp, korrigeraFiler, korrigeraKlipp, korrigeringText, leveransKlipp, vilaReferens } from './klippkontroll.mjs';
 import { KORRIGERING_TAK, SKALA_GRANS } from './inramning.mjs';
@@ -61,11 +61,14 @@ const subState = async ctx => readJson(join(layout(ctx).dealerSteg, 'delsteg.jso
 function df(ctx) {
   const root = ctx.roots.dealerFactory;
   const py = ctx.tools.dealerFactoryPython ?? ctx.tools.python;
-  const env = () => ({ RUNWAY_API_KEY: ctx.runway.keyProvider(), RUNWAY_API_KEY_DESKTOP: '', PYTHONIOENCODING: 'utf-8' });
+  // Kedjans filmbank (ctx.roots.bank, hämtad av workern): fabriken och dess skript läser den ur DEALER_FACTORY_BANK, även
+  // anrop utan --bank (Admin-exporten), så att allt i en dealer görs på samma bank.
+  const bank = { DEALER_FACTORY_BANK: ctx.roots.bank };
+  const env = () => ({ RUNWAY_API_KEY: ctx.runway.keyProvider(), RUNWAY_API_KEY_DESKTOP: '', PYTHONIOENCODING: 'utf-8', ...bank });
   return {
     root, out: join(root, 'dealer_outputs', ctx.namn),
-    cli: (args, { paid = false } = {}) => run(py, ['cli.py', ...args], { cwd: root, env: paid ? env() : { RUNWAY_API_KEY: '', RUNWAY_API_KEY_DESKTOP: '', PYTHONIOENCODING: 'utf-8' }, log: ctx.log }),
-    script: (file, args) => run(py, [file, ...args], { cwd: root, env: { PYTHONIOENCODING: 'utf-8' }, log: ctx.log }),
+    cli: (args, { paid = false } = {}) => run(py, ['cli.py', ...args], { cwd: root, env: paid ? env() : { RUNWAY_API_KEY: '', RUNWAY_API_KEY_DESKTOP: '', PYTHONIOENCODING: 'utf-8', ...bank }, log: ctx.log }),
+    script: (file, args) => run(py, [file, ...args], { cwd: root, env: { PYTHONIOENCODING: 'utf-8', ...bank }, log: ctx.log }),
     state: () => readJson(join(root, 'dealer_outputs', ctx.namn, 'state.json'), null),
   };
 }
@@ -312,8 +315,23 @@ async function bestallReferensbild(ctx, { F, n, portratt, plan, nr }) {
   await ctx.journal.betalt({ steg: 'dealer', jobb, modell: 'gpt_image_2_5_flare', planerat: 8, faktiskt: s.keyframe.credits, taskId: s.keyframe.taskId, utfall: 'BETALT', fil: s.keyframe.file });
 }
 
+/**
+ * Kedjans filmbank (planens indata, kostnad.mjs filmbankAv) mot den hämtade banken och fabrikens dealer: en dealer görs på
+ * en enda bank. Fabriken sparar bankens bankId i state.json när dealern skapas, så en påbörjad dealer byter aldrig bank
+ * (en kedja från före Standard 2 har ingen filmbank i indata och är PAOW). Kastar innan något skickas.
+ */
+export async function kedjansFilmbank(ctx, F, ind) {
+  const FB = filmbankAv(ind), bankPlan = await readJson(join(ctx.roots.bank, 'plan.json'), null);
+  need(bankPlan?.bankId === FB.bankId, `dealer: kedjans filmbank är ${FB.namn} (${FB.bankId}), men banken i ${ctx.roots.bank} är ${bankPlan?.bankId ?? 'tom'}. Inget skickas.`);
+  const s = await F.state();
+  need(!s?.bankId || s.bankId === FB.bankId, `dealer: ${ctx.namn} är påbörjad på filmbanken ${s?.bankId} i Dealer Factory, men kedjan har ${FB.bankId}. En dealer byter aldrig bank; inget skickas.`);
+  return FB;
+}
+
 export async function dealer(ctx, { plan }) {
   const L = layout(ctx), F = df(ctx), n = ctx.namn, ind = plan.indata;
+  // Blocken ur kedjans filmbank (samma namn block_01–05 i båda bankerna; längd och pris är bankens).
+  const BLOCK = (await kedjansFilmbank(ctx, F, ind)).block;
   await ensureDir(L.dealerSteg);
   let st = await subState(ctx);
   const portratt = join(L.portratt, existsSync(join(L.portratt, 'portratt.png')) ? 'portratt.png' : 'portratt.jpg');
@@ -850,6 +868,8 @@ export async function omgor(ctx, { plan }) {
   for (const k of klippLista) if (omgorBeteende(k)) need(BETEENDE[omgorBeteende(k)] && omgorBeteende(k) !== 'gest', `omgor: ${k} är ingen vilovariant`);
   const vila = join(L.dealer, 'generated', 'pose', `${n}_vila.png`), redo = join(L.dealer, 'generated', 'pose', `${n}_redo.png`);
   need(existsSync(vila) && existsSync(join(L.dealer, 'admin_export', 'filmed_profile.json')), `omgor: dealern ${n} finns inte färdig i tillståndet (steget dealer först)`);
+  // Blockklippen skärs ur bankens block: banken måste vara kedjans (vila, gester och till/från bord görs ur VILA).
+  if (klippLista.some(k => k !== 'grundloop' && k !== 'tillbord' && !omgorBeteende(k))) await kedjansFilmbank(ctx, F, ind);
   const bokst = Array.from({ length: ind.kandidater.beteende }, (_, i) => String.fromCharCode(97 + i));
   const tbBokst = Array.from({ length: OMGOR_TILLBORD_KANDIDATER }, (_, i) => String.fromCharCode(97 + i));
   let st = await subState(ctx);

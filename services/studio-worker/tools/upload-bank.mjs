@@ -2,9 +2,11 @@
 // Laddar upp snabblägets banker till miljöns privata Blob under croupier/bank/<bank>/ (lib/bank.mjs läser dem):
 //   paow                Dealer Factorys bank/paow-v1 (de filer fabriken läser, ≈ 47 MB) och Kevins paow_andas.mp4
 //   snabblage-material  ny-dealers material som stegen läser (31, 36, 37, 38; ≈ 9 MB)
+//   astrid2             Standard 2: filmbanken astrid2-v1 i paow-v1:s format (≈ 45 MB), byggd ur Astrid 2.0:s gröna tagningar
 //
 //   node services/studio-worker/tools/upload-bank.mjs --bank paow --source <dealer-factory> --andas <paow_andas.mp4>
 //   node services/studio-worker/tools/upload-bank.mjs --bank snabblage-material --source <ny-dealer>/material
+//   node services/studio-worker/tools/upload-bank.mjs --bank astrid2 --source <återställningsmappen>/2026-11-07/standard-2/astrid2-v1
 //   … --apply --env-file .env.local --token-env BLOB_READ_WRITE_TOKEN --expect-store store_2JzgrF9f6fNlHVTZ
 //
 // Förval är torrkörning: varje lokal fil kontrolleras mot storlek och sha256 (låsta nedan och, för paow, SHA256SUMS.txt)
@@ -30,6 +32,21 @@ export const BANKS = Object.freeze({
     ['manifest.json', 'bank/paow-v1/manifest.json', 3495, 'c286cd9815fcc92c79ca49fdae1052aa4bc6063d3df98897a99b932169b9d2af'],
     ['paow_andas.mp4', '--andas', 912188, 'f5aa88aae58367702d644c401148e6ffdb9dad481f548d00c1321a45f2795581'],
   ],
+  // Standard 2 (2026-11-07): Astrid 2.0:s gröna tagningar i paow-v1:s format, byggda med bygg-bank.mjs i
+  // <återställningsmappen>/2026-11-07/standard-2/astrid2-v1/ (README där: källa, kommandon, sha256). Ingen andningsfil:
+  // grundloopen görs med wan3 sedan 2026-11-06, och paow_andas.mp4 läses inte av någon kod.
+  astrid2: [
+    ['plan.json', 19156, '75bcd745ede0f59ae334141038f7582ac974dee300131a32918ac18d45c66f16'],
+    ['motion_blocks/block_01.mp4', 7298335,'d71945072825eb05e4214d0c41f56091a9c90dd090c0cdb04018bbce41bd431d'],
+    ['motion_blocks/block_02.mp4', 8698297, 'bc035e986f14902421e4a7b240f9fd524f8c306475db3d1248fdcc531c4d3daa'],
+    ['motion_blocks/block_03.mp4', 8642505, '795db611ba33818fd45dce3bab506f7474d6b60acd708347be3d25d9c7659f67'],
+    ['motion_blocks/block_04.mp4', 8600649, 'a49e87664161271c9e198777c3f76b0d7970b7aafa895b514fb1c748a0ca833e'],
+    ['motion_blocks/block_05.mp4', 9329448,'733d443db9ce469009a706c5107fd6fbc3918b69191d25578732e7ea3011256e'],
+    ['pose_references/VILA.png', 845513, '667ca81dd2d54dfa09957d68011ae490fe22e1f4cfa98a52828dce5b7dea4a5f'],
+    ['pose_references/REDO.png', 1305455, '1c88d59fe4d6c7244fe456abea05a223eccb287d9334c93f7bd693bf91a2fc7c'],
+    ['reference/astrid2_filmed_profile_kevin-99d6447b.json', 265982, 'f3b3ebee677e6110ea33841e2cd75ba98659a7fee975842aad3668bb7ede2cd4'],
+    ['manifest.json', 2274, 'cb7e9ecbe6c0895441e07a3663c368d51e427d6d61790f622aabb567b4d96855'],
+  ].map(([path, size, sha256]) => [path, path, size, sha256]),
   'snabblage-material': [
     ['36-nordisk-bakgrund/layout/layout-info.json', 1428, 'b0debd552c0fb2991a52fc90bfa6f3b5f8c680ceba5f0d54d7d4ecc034678267'],
     ['36-nordisk-bakgrund/layout/layout-nordisk-L1-1920x1080.png', 74532, 'feff415ea4e30c227b140548f29d6bd20975ab3f5d0d7c8d442709118f6b688c'],
@@ -72,7 +89,8 @@ export const parseSums = text => new Map(String(text).split(/\r?\n/).map(line =>
 /** Läser och kontrollerar bankens filer lokalt; svarar med filerna och BANK.json (exakt det lib/bank.mjs läser). */
 export async function localBank(bank, { source, andas = null, readBytes = path => readFile(path) }) {
   const spec = BANKS[bank] ?? fail('bank_unknown', bank);
-  const sums = bank === 'paow' ? parseSums(await readBytes(join(source, 'bank', 'paow-v1', 'SHA256SUMS.txt')).then(String, () => '')) : new Map();
+  const sumsFile = bank === 'paow' ? join(source, 'bank', 'paow-v1', 'SHA256SUMS.txt') : bank === 'astrid2' ? join(source, 'SHA256SUMS.txt') : null;
+  const sums = sumsFile ? parseSums(await readBytes(sumsFile).then(String, () => '')) : new Map();
   const files = [];
   for (const [path, from, size, expected] of spec) {
     const file = from === '--andas' ? (andas ?? fail('andas_missing', '--andas <paow_andas.mp4>')) : join(source, ...from.split('/'));
@@ -115,11 +133,11 @@ export async function uploadBank({ files, manifest }, { sdk, token, log = () => 
 async function main() {
   const { values } = parseArgs({ options: { bank: { type: 'string' }, source: { type: 'string' }, andas: { type: 'string' }, apply: { type: 'boolean' },
     'env-file': { type: 'string' }, 'token-env': { type: 'string' }, 'expect-store': { type: 'string' } } });
-  if (!values.bank || !values.source) fail('usage', 'upload-bank.mjs --bank paow|snabblage-material --source <mapp> [--andas <fil>] [--apply --env-file <fil> --token-env <NAMN> --expect-store store_<id>]');
+  if (!values.bank || !values.source) fail('usage', 'upload-bank.mjs --bank paow|snabblage-material|astrid2 --source <mapp> [--andas <fil>] [--apply --env-file <fil> --token-env <NAMN> --expect-store store_<id>]');
   const local = await localBank(values.bank, { source: resolve(values.source), andas: values.andas ? resolve(values.andas) : null });
   const total = local.files.reduce((sum, file) => sum + file.size, 0);
   for (const file of local.files) console.log(`ok ${file.path} ${file.size} ${file.sha256.slice(0, 16)}`);
-  console.log(`${values.bank}: ${local.files.length} filer, ${total} byte, alla stämmer mot låsta sha256${values.bank === 'paow' ? ' och SHA256SUMS.txt' : ''}.`);
+  console.log(`${values.bank}: ${local.files.length} filer, ${total} byte, alla stämmer mot låsta sha256${['paow', 'astrid2'].includes(values.bank) ? ' och SHA256SUMS.txt' : ''}.`);
   if (!values.apply) { console.log(`Torrkörning: inget laddat upp. Med --apply: croupier/bank/${values.bank}/… och sist BANK.json.`); return; }
   const env = values['env-file'] ? parseEnv(await readFile(resolve(values['env-file']), 'utf8')) : {};
   const name = values['token-env'] ?? fail('usage', '--token-env');

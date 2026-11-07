@@ -45,7 +45,7 @@ function arRutorna(klipp, forlaga, fran, text) {
 
 // block_03 som i PAOW-banken (pos5 21–60, pos5-i 0–60), förkortat till 70 rutor: pos5 förlängd till 49 rutor slutar
 // precis vid blockets slut, och pos6 40–79 får inte rum (bara 30 rutor från segmentets start).
-const PLAN = { fps: 24, blocks: [{ block: 'block_03', sourcePath: 'motion_blocks/block_03.mp4', frames: 70, segments: [
+const PLAN = { bankId: 'paow-motion-reference-v1', fps: 24, blocks: [{ block: 'block_03', sourcePath: 'motion_blocks/block_03.mp4', frames: 70, segments: [
   { name: 'pos5-i', startFrame: 0, endFrameExclusive: 60, poses: 'VILA→REDO' },
   { name: 'pos5', startFrame: 21, endFrameExclusive: 60, poses: 'REDO→REDO' },
   { name: 'pos6', startFrame: 40, endFrameExclusive: 79, poses: 'REDO→REDO' }] }] };

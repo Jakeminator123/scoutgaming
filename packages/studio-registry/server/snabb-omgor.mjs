@@ -12,13 +12,20 @@ export const OMGOR_MAX = 8;
 // Filmbankens segment i bildrutor (paow-v1 plan.json, 2026-11-07). Ett segment under 49 rutor skickas förlängt till 49
 // (Runways minsta aleph2-källa, dealer.mjs omgorKalla), så det kostar som 49 rutor. Workern räknar på bankens egen
 // plan.json och skriver det verkliga beloppet i jobbets journal; tabellen ger sidan priset innan något köas.
-const RUTOR = Object.freeze({
+const RUTOR_PAOW = Object.freeze({
   'pos1-iv': 81, 'pos1-i': 60, pos1: 39, 'pos1-v': 60, 'pos2-iv': 78, 'pos2-i': 60, pos2: 39, 'pos2-v': 57,
   'pos3-iv': 80, 'pos3-i': 60, pos3: 39, 'pos3-v': 59, 'pos4-iv': 77, 'pos4-i': 60, pos4: 39, 'pos4-v': 56,
   'pos5-iv': 72, 'pos5-i': 60, pos5: 39, 'pos5-v': 51, 'pos6-iv': 73, 'pos6-i': 60, pos6: 39, 'pos6-v': 52,
   'pos7-iv': 80, 'pos7-i': 60, pos7: 39, 'pos7-v': 59, 'posdealer-iv': 68, 'posdealer-i': 60, posdealer: 39, 'posdealer-v': 47,
   'hole-i': 60, hole: 39, flip: 56, vila_till_redo: 21, redo_till_vila: 21,
 });
+// Standard 2 (astrid2-v1 plan.json, 2026-11-07): varje giv är en -iu-tagning på 87 rutor (24 in, 39 giv, 24 ut).
+const RUTOR_STANDARD_2 = Object.freeze({
+  ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 'dealer'].flatMap(n => [[`pos${n}-iv`, 87], [`pos${n}-i`, 63], [`pos${n}`, 39], [`pos${n}-v`, 63]])),
+  'hole-i': 63, hole: 39, flip: 39, vila_till_redo: 24, redo_till_vila: 24,
+});
+// Sidan vet inte vilken filmbank kedjan har (den står i workerns plan), så högst är den längre bankens segment.
+const RUTOR = Object.freeze(Object.fromEntries(Object.keys(RUTOR_PAOW).map(k => [k, Math.max(RUTOR_PAOW[k], RUTOR_STANDARD_2[k])])));
 const ALEPH2_MIN_RUTOR = 49;
 // Prislistan (snabblagets kostnad.mjs): aleph2 28 credits/s, wan3 20 credits/s (5 s = 100).
 const aleph2 = sekunder => ({ hogst: Math.ceil(sekunder * 28), forvantat: Math.floor(sekunder) * 28 });

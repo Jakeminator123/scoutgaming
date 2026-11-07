@@ -8,7 +8,7 @@ import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { validateStudioJobRequest } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
-import { BANKS, REQUIREMENTS, createSnabblageKind, defaultChecks, defaultRoots, prepareState } from '../kinds/snabblage.mjs';
+import { BANKS, FILMBANKS, REQUIREMENTS, STANDARD_FILMBANK, createSnabblageKind, defaultChecks, defaultRoots, prepareState } from '../kinds/snabblage.mjs';
 import { createBankReader } from '../lib/bank.mjs';
 import { BANKS as UPLOAD_BANKS, localBank, parseSums, uploadBank } from '../tools/upload-bank.mjs';
 
@@ -36,7 +36,13 @@ function memoryBlob() {
 }
 
 test('the bank upload writes the BANK.json the worker reads, checks sha256, skips matching files and writes BANK.json last', async () => {
-  assert.deepEqual(Object.keys(UPLOAD_BANKS).sort(), Object.values(BANKS).sort(), 'one upload list per bank the adapter hydrates');
+  assert.deepEqual(Object.keys(UPLOAD_BANKS).sort(), [...FILMBANKS, BANKS.material].sort(), 'one upload list per bank the adapter hydrates');
+  assert.ok(FILMBANKS.includes(BANKS.bank) && FILMBANKS.includes(STANDARD_FILMBANK) && STANDARD_FILMBANK === 'astrid2');
+  // Standard 2 is a whole bank in paow-v1's format: plan, five blocks, VILA, the registered profile and the manifest.
+  const astrid2 = UPLOAD_BANKS.astrid2.map(([path]) => path);
+  assert.deepEqual(astrid2.filter(path => path.startsWith('motion_blocks/')), ['01', '02', '03', '04', '05'].map(n => `motion_blocks/block_${n}.mp4`));
+  for (const path of ['plan.json', 'pose_references/VILA.png', 'reference/astrid2_filmed_profile_kevin-99d6447b.json', 'manifest.json']) assert.ok(astrid2.includes(path), path);
+  assert.ok(UPLOAD_BANKS.astrid2.every(([path, from, size, hash]) => path === from && size > 0 && /^[a-f0-9]{64}$/.test(hash)));
   assert.deepEqual(parseSums(`${'a'.repeat(64)}  motion_blocks/block_01.mp4\r\n`), new Map([['motion_blocks/block_01.mp4', 'a'.repeat(64)]]));
   const spec = UPLOAD_BANKS['snabblage-material'], saved = spec.map(row => [...row]);
   const bytes = new Map(spec.map(([path]) => [join('src', ...path.split('/')), Buffer.from(`fixture ${path}`)]));
