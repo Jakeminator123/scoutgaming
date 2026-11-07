@@ -649,8 +649,6 @@ test('existing DOM receives server balances, native seat/chip controls, Swedish 
     assert.equal(free.disabled,true,'an empty box cannot accept a bet outside the betting window');
     assert.doesNotMatch(free.getAttribute('aria-label'),/upptagen/);
     assert.doesNotMatch(free.title,/Annans insats/);
-    const picker=controls.children.find(node=>node.getAttribute?.('aria-label')==='Välj satsningsruta');
-    assert.doesNotMatch(picker.children[2].textContent,/upptagen/);
   }
   view.render({snapshot:null,chip:.5,can:{join:false,bet:false,leave:false,act:[],insurance:false},notice:'',retry:false,busy:false,connected:false});
   assert.equal(nodes.get('limits').textContent,'–','no snapshot shows no stale placeholder limits');
@@ -833,14 +831,17 @@ test('pagehide aborts pending media initialization and blocks late startup work'
   await assert.rejects(restoring,{name:'AbortError'});ready('astrid');assert.equal(closes,1);assert.notEqual(document.documentElement.dataset.presentationStartup,'ready');
 });
 
-test('all seven seats remain selectable through a native control when the visual table is compact',()=>{
+// Jakob 7 Nov 2026: a place is chosen on the table only; no menu repeats the seven boxes.
+test('all seven seats are chosen on the table itself, without a menu that repeats them',()=>{
   const {document,nodes}=documentFixture(),calls=[];
   const view=createSharedRoomView({document});view.bind({dispatch:(...args)=>calls.push(args)});
   view.render({snapshot:snapshot(),chip:.5,can:{join:true,act:[]},notice:'',retry:false,busy:false,connected:true});
-  const controls=nodes.get('scene').children.find(node=>node.id==='shared-room-controls'),picker=controls.children.find(node=>node.tagName==='SELECT');
-  assert.equal(picker.tagName,'SELECT');assert.equal(picker.children.length,8);
-  picker.value='6';picker.dispatchEvent(new Event('change'));assert.deepEqual(calls,[['join',{seat:6}]]);
-  view.close();picker.value='0';picker.dispatchEvent(new Event('change'));assert.equal(calls.length,1);
+  const controls=nodes.get('scene').children.find(node=>node.id==='shared-room-controls');
+  assert.equal(controls.children.some(node=>node.tagName==='SELECT'),false,'no seat menu beside the table');
+  const seat=index=>nodes.get('seats').children[index].children[0].children[0];
+  assert.equal(seat(6).attributes['aria-label'],'Ta plats vid satsningsruta 7');
+  seat(6).click();assert.deepEqual(calls,[['join',{seat:6}]]);
+  view.close();seat(0).click();assert.equal(calls.length,1);
 });
 
 for(const nativeTimeout of [true,false])

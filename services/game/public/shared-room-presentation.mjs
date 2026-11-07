@@ -2,7 +2,7 @@ import { createLayerComposition } from '../../../packages/presentation/runtime/p
 import {mountBackgroundExperienceControls} from '../../../packages/presentation/runtime/background-experience-controls.mjs';
 import { combineAbortSignals, combineTimedAbortSignals } from './abort-signals.mjs';
 import { layoutGameOverlay, BLACKJACK_COMPACT_QUERY } from '../../../packages/presentation/runtime/game-overlay-layout.mjs';
-import { SEAT_BOXES, SEAT_HALF_PX, fallbackSeatLayout, seatSpotWidth } from './shared-room-layout.mjs';
+import { SEAT_BOXES, SEAT_HALF_PX, fallbackSeatLayout, rowMargin, seatSpotWidth } from './shared-room-layout.mjs';
 import { frozenFilmedProfile, frozenFilmedVariants } from './dealer-filmed-profiles.mjs';
 import { planFilmedTimeline, filmedStepPhase } from '../../../packages/presentation/runtime/filmed-deal-timeline.mjs';
 import { nativeRoomFilmedPlanning } from '../../../packages/presentation/contracts/native-room-filmed-planning.mjs';
@@ -454,7 +454,9 @@ export async function mountSharedRoomPresentation({ document, window, selection,
     const size=`${Math.round(width)}x${Math.round(height)}`;
     if(compact){const hud=document.getElementById('hud-bottom')?.getBoundingClientRect?.();
       if(size!==floorSize){floorSize=size;floorTop=undefined;}
-      if(hud?.height>0)floorTop=Math.min(floorTop??Infinity,height,height-hud.height);}
+      // The docked field (styles.css --shared-dock-h) stands below the scene and reserves nothing inside it; a field
+      // that overlaps the scene reserves the part it covers.
+      if(hud?.height>0)floorTop=Math.min(floorTop??Infinity,height,Number.isFinite(hud.top)?hud.top-scene.top:height-hud.height);}
     // On a wide screen the bottom controls give way to the boxes (shared-room-view.mjs fitScreen: below the lowest box,
     // else beside the row), so the boxes are bounded by the scene's edge, not by the controls' height; bounded by the
     // controls, a lower placement (J3, 6 Nov 2026) drew "Kort eller insatsplatser ryms inte" although nothing covered
@@ -465,7 +467,8 @@ export async function mountSharedRoomPresentation({ document, window, selection,
     // The seats stand on the same boxes as the cards (layoutGameOverlay): centred under each box, the circle just
     // below the hand total at a fixed pixel size, in every window shape. A phone moves its seven touch targets apart
     // only as far as they need, evenly around the boxes.
-    if(plane)projected=layoutGameOverlay(plane,boxes,{left:12,right:width-12,top:80,bottom:Math.max(200,floor-below+16)},{compact,filmedProfile,seatHalf:SEAT_HALF_PX});
+    const edge=compact?rowMargin(width,boxes.length):12;
+    if(plane)projected=layoutGameOverlay(plane,boxes,{left:edge,right:width-edge,top:80,bottom:Math.max(200,floor-below+16)},{compact,filmedProfile,seatHalf:SEAT_HALF_PX});
     // Without a composition plane the seats stand on the dealer's filmed landings (shared-room-layout.mjs); the
     // calibrated row only stands in for a dealer without a filmed profile. No board or dealer is selected here.
     else projected=fallbackSeatLayout({width,height,boxes,filmedProfile,compact:Boolean(compact)});

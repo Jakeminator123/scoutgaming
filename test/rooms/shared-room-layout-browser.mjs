@@ -368,7 +368,9 @@ test('Chrome betting boxes: selection shows the box without betting; the dock be
     const { page, context, show } = await fixture.open(viewport, { plane: 'table' });
     let version = 1; const own = [3], bets = {};
     await show(tableSnapshot({ version, own, bets }));
-    const picker = page.getByLabel('Välj satsningsruta', { exact: true });
+    // A place is chosen on the table itself (Jakob 7 Nov 2026); a tap on the box already chosen would bet, so it is left.
+    const box = seat => page.locator(`.seat[data-seat="${seat}"] .seat-shared-join`);
+    const choose = async seat => { if ((await state()).selected !== seat) await box(seat).click(); };
     const state = () => page.evaluate(() => ({
       sent: window.fixture.sent.length, focus: window.fixture.app.controller.state.focusSeat,
       selected: window.fixture.app.controller.state.betSeat,
@@ -379,7 +381,7 @@ test('Chrome betting boxes: selection shows the box without betting; the dock be
     }));
     for (const seat of [3, 0, 1, 2, 4, 5, 6]) {
       const before = await state();
-      await picker.selectOption(String(seat));
+      await choose(seat);
       const selected = await state();
       assert.deepEqual(selected, { ...before, selected: seat, focus: seat, visible: selected.visible }, `${viewport.width}: selection changes only the target and view`);
       assert.ok(selected.visible.includes(seat), `${viewport.width}: chosen box ${seat + 1} is on screen`);
@@ -399,18 +401,18 @@ test('Chrome betting boxes: selection shows the box without betting; the dock be
     assert.deepEqual((await state()).visible, [0, 1, 2, 3, 4, 5, 6], 'all seven boxes stay on screen');
     // A freshly free selection can be taken by another player before a bet.
     await show(tableSnapshot({ version: ++version, own: [3], bets: { 3: { main: 5 }, 6: { main: 5 } }, others: { 6: 'bob' } }));
-    await picker.selectOption('5');
+    await choose(5);
     const beforeRace = await state();
     await show(tableSnapshot({ version: ++version, own: [3], bets: { 3: { main: 5 }, 5: { main: 10 }, 6: { main: 5 } }, others: { 5: 'carol', 6: 'bob' } }));
     assert.equal((await state()).selected, 3, 'a competing authoritative owner closes the selected free dock');
-    assert.equal(await picker.locator('option[value="5"]').isDisabled(), true);
-    assert.equal(await picker.locator('option[value="6"]').isDisabled(), true);
+    assert.equal(await box(5).isDisabled(), true, 'a box of another player cannot be chosen');
+    assert.equal(await box(6).isDisabled(), true);
     await page.evaluate(() => window.fixture.app.controller.dispatch('bet', { seat: 5, field: 'main' }));
     assert.equal((await state()).sent, beforeRace.sent, 'no command can target another player');
     assert.deepEqual(await page.evaluate(measureLayout), [], `${viewport.width}: ownership changed`);
     // Losing the last unbet choice leaves membership intact; an explicit choice still focuses its box.
     await show(tableSnapshot({ version: ++version, own: [], active: true, bets: { 3: { main: 5 } }, others: { 3: 'bob', 5: 'carol' } }));
-    await picker.selectOption('5');
+    await choose(5);
     assert.equal((await state()).sent, beforeRace.sent, 'choosing another member\'s empty box sends nothing');
     assert.equal((await state()).focus, 5);
     await page.getByRole('button', { name: 'Satsningsruta 6, huvudinsats, 0 USD', exact: true }).click();
@@ -500,10 +502,13 @@ test('Chrome seat markers: one marker per box stands on the seat point, and a fr
     const rows = await page.evaluate(async () => {
       const { layoutGameOverlay } = await import('/packages/presentation/runtime/game-overlay-layout.mjs');
       const { frozenFilmedProfile } = await import('/dealer-filmed-profiles.mjs');
+      const { rowMargin } = await import('/shared-room-layout.mjs');
       const scene = document.getElementById('scene').getBoundingClientRect(), plane = window.fixture.referencePlane();
       const boxes = [...document.querySelectorAll('.seat:not([hidden])')].map(node => Number(node.dataset.seat));
-      const expected = layoutGameOverlay(plane, boxes, { left: 12, right: scene.width - 12, top: 80, bottom: scene.height - 12 },
-        { compact: matchMedia('(max-width: 860px)').matches, filmedProfile: frozenFilmedProfile('paow'), seatHalf: 22 });
+      // A phone's margin gives way to seven 44 px touch targets (shared-room-layout.mjs rowMargin).
+      const compact = matchMedia('(max-width: 860px)').matches, edge = compact ? rowMargin(scene.width, boxes.length) : 12;
+      const expected = layoutGameOverlay(plane, boxes, { left: edge, right: scene.width - edge, top: 80, bottom: scene.height - 12 },
+        { compact, filmedProfile: frozenFilmedProfile('paow'), seatHalf: 22 });
       const centre = node => { const r = node.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
       return boxes.map((box, index) => ({ box, spot: centre(document.querySelector(`.seat[data-seat="${box}"] .seat-shared-join`)),
           seat: { x: scene.left + expected.seats[index].x, y: scene.top + expected.seats[index].y } }));
