@@ -3217,3 +3217,27 @@ test('a reaction accepted before the idle shows its first frame is fetched and v
   await settle();
   assert.deepEqual(acquired.filter(row => row === 'warm:' + videos[1].sha256).length, 1);
 });
+
+// Preload at the place (Kevin's app.js:621, video-buffer.js:29-35): a taken box loads its deal takes, then the lines.
+test('a taken place warms its boxes\' deal takes one at a time before the lines, and a plan takes the link back', async t => {
+  const lines = { placebets: speechRow('placebets', '4'), goodluck: speechRow('goodluck', '1') };
+  const two = roomVideo('deal-2', 'a'), five = roomVideo('deal-5', 'c'), other = roomVideo('deal-1', 'd');
+  const filmedProfile = { takes: [{ key: 'pos2', target: '2', sha256: two.sha256 }, { key: 'pos5', target: '5', sha256: five.sha256 }, { key: 'pos1', target: '1', sha256: other.sha256 }] };
+  const player = speechWarmPlayer();
+  const f = await controllerFixture(t, { player, dealerId: 'paow', idlePolicy: false, entry: roomEntry, configExtra: { ...speechRoom, filmedProfile }, openclaw: speechModes, idleConfigRead: false,
+    filmedMaterial: { language: 'sv' }, customInventory: { videos: [...Object.values(lines), two, five, other], families: [] } });
+  const ready = f.controller.prepareSeats([1, 4]);
+  for (let i = 0; i < 4; i++) await settle();
+  assert.deepEqual(shas(player.loading()), [two.sha256], 'box 2 first, one file at a time');
+  for (const expected of [five.sha256, lines.placebets.sha256, lines.goodluck.sha256]) {
+    player.loading()[0].finish(); for (let i = 0; i < 4; i++) await settle();
+    assert.deepEqual(shas(player.loading()), [expected]);
+  }
+  player.loading()[0].finish(); assert.equal(await ready, true);
+  assert.equal(shas(player.warming).includes(other.sha256), false, 'a box not taken loads nothing');
+  // A second place starts a new warm; a plan stops it at once.
+  const again = f.controller.prepareSeats([0]); for (let i = 0; i < 4; i++) await settle();
+  assert.deepEqual(shas(player.loading()), [other.sha256]);
+  f.controller.state({ action: true }); f.controller.prepareSequence([{ type: 'speak', line: 'win' }], { selectAhead: true });
+  assert.equal(await again, false); assert.deepEqual(player.loading(), [], 'the plan has the link');
+});

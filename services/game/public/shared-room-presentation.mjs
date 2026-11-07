@@ -496,10 +496,17 @@ export async function mountSharedRoomPresentation({ document, window, selection,
   // Dealer kommer in / går ut: the dealer leaves a table that stood empty and comes back for its first player
   // (shared-room-scene-transitions.mjs). Without the room's frozen clips nothing plays and the dealer stays.
   const scenes=createSceneTransitionDirector({play:direction=>media.playSceneTransition?.(direction)??false});
+  // Preload at the place (Kevin's shared-table.js:31,161): a box the player has just taken loads its deal takes and the
+  // dealer's lines in the betting window (local-presentation.mjs prepareSeats), before the first plan asks for them.
+  let takenSeats=[];
+  function preloadSeats(snapshot){
+    const seats=Array.isArray(snapshot?.me?.seats)?snapshot.me.seats:[],added=seats.some(box=>!takenSeats.includes(box));takenSeats=[...seats];
+    if(added&&snapshot.phase==='bets')Promise.resolve(media.prepareSeats?.(seats)).catch(()=>{});
+  }
   const close=()=>{if(closed)return;closed=true;reactions.clear();scenes.close();clearTimeout(captionTimer);window.removeEventListener('resize',resize);sound?.removeEventListener('click',onSound);document.removeEventListener?.('visibilitychange',visibility);clearBackgroundControls();unGeometry?.();ports.close();player.dispose();restoreColor();placeholder.remove();};
   try{signal?.throwIfAborted();media.start();}catch(error){close();throw error;}
   return Object.freeze({
-    restoreSnapshot(snapshot,options){if(currentConnection?.aborted)reactions.clear();latest=snapshot;scenes.observe(snapshot);currentConnection=options?.signal;version=snapshot.presentationVer;if(currentPresentation?.ver!==version)currentPresentation=null;const result=ports.restoreSnapshot(snapshot,options);reactions.flush();return result;},
+    restoreSnapshot(snapshot,options){if(currentConnection?.aborted)reactions.clear();latest=snapshot;preloadSeats(snapshot);scenes.observe(snapshot);currentConnection=options?.signal;version=snapshot.presentationVer;if(currentPresentation?.ver!==version)currentPresentation=null;const result=ports.restoreSnapshot(snapshot,options);reactions.flush();return result;},
     async present(...args){try{return await ports.present(...args);}finally{reactions.flush();}},layout,
     async speak(...args){try{return await ports.speak(...args);}finally{reactions.flush();}},
     react:reactions.receive,
