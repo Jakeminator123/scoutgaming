@@ -67,7 +67,6 @@ Ett projekt med fyra tjänster (`vercel.json`: `web`, `admin`, `speech` och `stu
 | `CROUPIER_VERCEL_FRONTEND_ORIGIN` | valfri | admin | Betrott proxyursprung för en separat förhandsfrontend; tom i produktionen |
 | `CROUPIER_GAME_ORIGIN` | sätts inte på Vercel | web (`vercel-entry`), studio | Behövs bara när `apps/web/tools/player-ui-build.mjs` körs fristående. Vercel-bygget (`prepare-platform-ui.mjs`) tar originen från `CROUPIER_BACKEND_ORIGIN`. Studio läser den bara i den lokala partnerreferensen (`partner-observer.mjs:41`, se nedan) |
 | `CROUPIER_GENERATED_SPEECH`, `CROUPIER_CLOUD_GENERATED_SPEECH`, `CROUPIER_GENERATED_SPEECH_STREAMING` | kvar i förteckningen, läses inte av Studio; sätts inte på Vercel | admin | Den delade talmodulen `generated-speech-runtime.mjs` är borttagen med helfilstalet (Jakob 2026-11-05); Studio har ingen talväg. Talet körs bara på Render |
-| `BO_URL` | sätts inte | – | Läses inte på Vercel; bara spelmotorn härleder den |
 | `CROUPIER_PLAYER_ACCOUNTS` | sätts inte | – | Läses bara av spelmotorn |
 | `CROUPIER_NEON_*` (16 namn) | värdhanterad | projektet | Injiceras av Vercels Neon-koppling; koden läser dem inte (ingen källfil läser heller `DATABASE_URL`, `POSTGRES_URL` eller `PG*`). Alla 16 poster hör till resursen `store_f0uLTbYiQKqQjLCY`, som är Neon-projektet `croupier-production` `wandering-hill-60561912`, alltså samma Neon-projekt som `CROUPIER_GAME_DATABASE_URL`; sedan 2026-10-28 bara i Production (Preview avmarkerad i kopplingen). Jakob kopplar bort integrationen enligt [miljöplanens steg 8.5](../plans/MILJOER.md) |
 | `BLOB_STORE_ID` | värdhanterad | projektet | Id för produktionens Blob-lager `scoutgaming-main-media`. Injiceras av lagrets koppling till `scoutgaming` (Production, Plain) sedan 2026-11-05; koden läser det inte |
@@ -172,7 +171,7 @@ Registerposten är `render-game`. `ops/cloud/config.mjs` validerar processmiljö
 | `CROUPIER_VERCEL_TRANSPORT_ORIGIN` | krävs | Motorns egen adress, `https://croupier-v3.onrender.com`. Signerad ingress krävs: utan någon av de fyra ingressposterna stoppar starten, och gatewayn startar inte utan den. Det finns inget osignerat direktläge |
 | `CROUPIER_PUBLIC_ORIGIN`, `PUBLIC_URL` | krävs, lika | `https://www.scoutgaming.tech`. `PUBLIC_URL` härleds inte längre från `RENDER_EXTERNAL_URL` |
 | `CROUPIER_VERCEL_INGRESS_SECRET` | krävs, minst 32 byte | Samma som Vercel. Spelprocessen får det validerade värdet, inte processmiljöns |
-| `BO_URL`, `LAB_PUBLIC_URL` | värdhanterad (starten → spelprocessen) | Starten läser dem inte; spelprocessen får båda lika med den publika originen. Separata BO- och Lab-hostar är borttagna |
+| `LAB_PUBLIC_URL` | värdhanterad (starten → spelprocessen) | Starten läser den inte; spelprocessen får den lika med den publika originen. Separata BO- och Lab-hostar är borttagna. `BO_URL` läses inte sedan 2026-11-08 (Admin och spelet har samma publika origin) |
 | `CROUPIER_GAME_ORIGIN` | läses inte av starten | Hör bara till Vercels fristående spelarbygge. `CROUPIER_PUBLIC_GAME_PATH` läses inte: spelmotorns dokument är fast `/blackjack` |
 | `CROUPIER_SHARED_TABLE_ENABLED` | villkorlig, `0`/`1` | Delat bord, se nästa avsnitt |
 | `CROUPIER_PLAYER_ACCOUNTS` | valfri, `0`/`1` | Spelarkonton |
@@ -191,7 +190,6 @@ Registerposten är `render-game`. `ops/cloud/config.mjs` validerar processmiljö
 | `CROUPIER_STUDIO_MOVING_DRIFT_API`, `CROUPIER_STUDIO_MOVING_DRIFT_PROFILES` | villkorlig | Samma profil-JSON som i Admin |
 | `CROUPIER_VERCEL_FRONTEND_ORIGIN` | valfri | Extra betrott webbläsarursprung; tom i produktionen, då godtas den publika originen |
 | `CROUPIER_ZONES_DATABASE_URL` | valfri | Skydd: nekar samma databas som game/auth, även via pooler-alias. Öppnar inga zonvägar |
-| `GENERATIONS_READ_TOKENS` | valfri, sätts inte i Render | Kommaseparerade sha256-hexdigester (inte tokenvärden) av godkända bearer-token för den läsande `/api/v1/generations`-ytan i `services/game/presentation/generations-api.mjs`; bara `/mapping` svarar, övriga vägar ger 410. `services/game/server.mjs` läser processmiljön och annars `CROUPIER_ENV_FILE` eller `/etc/croupier/agent.env`. Osatt eller tomt ger 401 på allt. `ops/cloud/config.mjs` för inte vidare nyckeln till spelprocessen och mappningen är av i molnet, så i Render `croupier-v3` svarar ytan alltid 401. Rotation: lägg till eller ta bort en digest och starta om |
 | `CROUPIER_CLOUD_BOOTSTRAP_ADMIN_USER`, `CROUPIER_CLOUD_BOOTSTRAP_ADMIN_PASSWORD` | första start | Skapar första administratören i en tom kontodatabas; tas bort efteråt. Ändrar aldrig ett befintligt lösenord |
 | `PORT`, `HOST`, `RENDER_EXTERNAL_URL`, `RENDER_SERVICE_ID`, `RENDER_GIT_COMMIT`, `RENDER_INSTANCE_ID`, `CROUPIER_CLOUD_RUNTIME` | värdhanterad | Render och starten sätter dem; `RENDER_GIT_COMMIT` blir SHA i `/__cloud/version` |
 | `DEMO_GUEST_ACCESS`, `CROUPIER_GENERATED_SPEECH_PREVIEW` | nekas | `1` stoppar starten |

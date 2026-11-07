@@ -44,9 +44,9 @@ test('the game child receives the validated origin and secret and one-origin hos
   const web = specs.web.env;
   assert.equal(web.CROUPIER_PUBLIC_ORIGIN, origin);
   assert.equal(web.CROUPIER_VERCEL_INGRESS_SECRET, env.CROUPIER_VERCEL_INGRESS_SECRET);
-  for (const name of ['PUBLIC_URL', 'BO_URL', 'LAB_PUBLIC_URL']) assert.equal(web[name], origin, name);
+  for (const name of ['PUBLIC_URL', 'LAB_PUBLIC_URL']) assert.equal(web[name], origin, name);
   assert.equal(web.CROUPIER_LAB_INTERNAL_SECRET, undefined);
-  for (const name of ['CROUPIER_CLOUD_LAYOUT', 'CROUPIER_VERCEL_TRANSPORT_ORIGIN', 'CROUPIER_GAME_ORIGIN', 'LAB_VIDEO_ARCHIVE', 'CROUPIER_CLOUD_DATA_ROOT']) {
+  for (const name of ['BO_URL', 'CROUPIER_CLOUD_LAYOUT', 'CROUPIER_VERCEL_TRANSPORT_ORIGIN', 'CROUPIER_GAME_ORIGIN', 'LAB_VIDEO_ARCHIVE', 'CROUPIER_CLOUD_DATA_ROOT']) {
     assert.equal(Object.hasOwn(web, name), false, name);
   }
 });

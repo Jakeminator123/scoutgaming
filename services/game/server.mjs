@@ -40,7 +40,6 @@ import { createDealerSpeechReferenceService } from './speech/dealer-speech-refer
 import { CHAT_STAGES } from '../../packages/presentation/contracts/chat-response.mjs';
 import {createRegisteredChatContext,createPublishedChatResolver,cancelPlayerChats} from './chat/registered-chat-context.mjs';
 import { createNativeObservationPublisher } from './presentation/native-observation-publisher.mjs';
-import { installGenerationsApi } from './presentation/generations-api.mjs';
 import { publicRoutePaths, isRetiredGenerationRoute, isRetiredLocalDealerRoute } from './http/retired-public-routes.mjs';
 import { installGracefulShutdown } from './graceful-shutdown.mjs';
 const persistenceFailure = error => Boolean(error?.severity)
@@ -265,9 +264,6 @@ API['/api/roulette/table'] = async ({id,playerId,context,...request}) => {
 
 // ---------- partner API v1 (operators / aggregators) ----------
 let partnerApi = null;
-const generationsApi = installGenerationsApi({
-  tokenDigests: () => (process.env.GENERATIONS_READ_TOKENS ?? secretFromFiles('GENERATIONS_READ_TOKENS')).split(',').filter(Boolean),
-  mapping: () => null });
 function partner() { return partnerApi ??= installPartnerApi({ db, boDb, shoeCommand, newGame, getPlayer, logTx, jwtSign, publicUrl: process.env.PUBLIC_URL ?? 'https://bettalotto.se', publicGamePath: publicGamePath(),
   operatorById: partnerOperatorById }); }
 
@@ -366,19 +362,6 @@ async function boSessionOk(req) {
   return { ...claims, sub: account.name };
 }
 
-// Retained read-only token source for the generations API. Native Studio owns
-// administrator email, password and invitation flows.
-const SECRET_FILES = [process.env.CROUPIER_ENV_FILE, '/etc/croupier/agent.env',
-  join(process.env.HOME ?? '', '.config/croupier/agent.env'),
-  join(process.env.HOME ?? '', 'Desktop/Axelio-Platform/.env')].filter(Boolean);
-function secretFromFiles(name) {
-  for (const file of SECRET_FILES) {
-    try { const v = readSync(file, 'utf8').match(new RegExp(`^${name}=(.+)$`, 'm'))?.[1]?.trim(); if (v) return v.replace(/^["']|["']$/g, ''); } catch { /* next */ }
-  }
-  return '';
-}
-const BO_URL = process.env.BO_URL ?? 'https://backoffice.bettalotto.se';
-const BO_ORIGIN = new URL(BO_URL);
 // Old backoffice returnTo values passed through unchanged; Admin's login (studioLoginReturnTo) maps them.
 const LEGACY_STUDIO_RETURNS = new Set(['/studio', '/studio/administration', '/control', '/control/administration']);
 const LEGACY_STUDIO_TOKEN = /^[A-Za-z0-9_-]{32,128}$/;
@@ -468,7 +451,9 @@ const roomOrigins=sharedRoomOrigins({qaOrigin:sharedRoomQa?.publicOrigin,fronten
 // Registration budgets count per client network. In the cloud only the gateway reaches this
 // process (loopback), after signed Vercel ingress; Vercel's own client address header crosses it.
 const playerClientAddress=cloudRuntime ? req => req.headers['x-vercel-forwarded-for'] : req => req.socket?.remoteAddress;
-const auth=(await playerAuth(db,apiPlayer,scoutIdentity,{playerAccounts,gameOrigin,frontendOrigin,administratorSession:administratorGameSession,sharedBackofficeOrigin:new URL(gameOrigin).origin===BO_ORIGIN.origin,backofficeLogout:backofficeGameLogout,
+// Admin and the game share the one public origin (no separate BO host), so player logout
+// also revokes the administrator session.
+const auth=(await playerAuth(db,apiPlayer,scoutIdentity,{playerAccounts,gameOrigin,frontendOrigin,administratorSession:administratorGameSession,sharedBackofficeOrigin:true,backofficeLogout:backofficeGameLogout,
   clientAddress:playerClientAddress,
   // The key's company reads as null until migration 012 adds the column (docs/games/partner-api.md#company-binding).
   partnerAuthority: async partnerKeyId => boDb.prepare("SELECT id,secret,revoked_at,wallet_url,to_jsonb(k)->>'operator_id' AS operator_id FROM api_keys k WHERE id=?").get(partnerKeyId)}));
@@ -640,7 +625,6 @@ const server = createServer(async (req, res) => {
     res.writeHead(legacyBoRedirect.status, legacyBoRedirect.headers);
     res.end(); return;
   }
-  if(pathname.startsWith('/api/v1/generations')&&await generationsApi(req,res,pathname))return;
   if(pathname==='/api/v1/events'&&req.method==='GET'){ (await (await partner()).handleEvents(req,res,new URL(req.url,'http://local'))); return; }
   if(pathname.startsWith('/api/v1/')){ if(req.method!=='POST'){res.writeHead(405,{'Content-Type':'application/json'});res.end('{"error":"POST only"}');return;} await (await partner()).handle(req,res,pathname); return; }
   const backoffice=pathname==='/bo'||pathname.startsWith('/bo/');
