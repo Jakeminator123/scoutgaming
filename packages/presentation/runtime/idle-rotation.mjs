@@ -157,7 +157,7 @@ export function createRotationIdle({ policy, inventory, dealerId, random, scene,
   }
   function snapshot() {
     return { clip: clip ? { playId: clip.playId, kind: clip.standardBase ? 'base' : 'variant', videoId: clip.videoId,
-      reason: clip.reason ?? 'pose-rotation', repeat: false, standardBase: clip.standardBase, startOffset: clip.offset,
+      reason: clip.reason ?? 'pose-rotation', repeat: false, standardBase: clip.standardBase, startOffset: clip.offset, to: clip.to,
       ...(clip.requestId ? { requestId: clip.requestId } : {}) } : null,
       idleReady: Boolean(clip?.standardBase && clip.presented && !blocked(scene) && !closed),
       state: closed ? 'closed' : blocked(scene) ? 'blocked' : clip ? 'idle' : 'unavailable' };
@@ -201,6 +201,13 @@ export function createRotationIdle({ policy, inventory, dealerId, random, scene,
     started(id) { const at = time(); if (own(id) && begin(at)) clip.started = true; return snapshot(); },
     presented(id) { const at = time(); if (own(id) && begin(at)) { clip.started = true; clip.presented = true; } return snapshot(); },
     progress(id, seconds) { if (own(id) && Number.isFinite(seconds) && seconds >= 0) clip.offset = seconds; },
+    // The renderer let the clip a deal or a line blocked play on to its last frame (idleLanding in live-idle.mjs): the sequence
+    // goes on from its end pose instead of resuming it from where the block found it.
+    landed(id) {
+      time(); if (closed || suspended?.playId !== id) return snapshot();
+      pose = suspended.to; last = suspended.videoId; sinceHead = suspended.head ? 0 : sinceHead + 1;
+      suspended = null; planned = null; return snapshot();
+    },
     // The clip completed(id) will start after the playing one ({ videoId } or null): a waiting proposal that
     // would still start there, else the sequence's next clip, chosen once and kept for completed().
     upcoming() {
