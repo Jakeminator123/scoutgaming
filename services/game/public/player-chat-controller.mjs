@@ -1,9 +1,8 @@
 import {requestPlayerChat} from './chat-requests.mjs';
-import {STUDIO_PREVIEW_NOTICE} from './studio-preview-client.mjs';
 import {CHAT_STAGES,chatFailureMessage,chatFailureCode} from '../../../packages/presentation/contracts/chat-response.mjs';
 
 // Live state is supplied by the game document; this controller never owns game outcomes.
-export function createPlayerChatController({state, studioPreview, $, DEALER, clientSessionRevision, entrySelection, compactChat, setChatStatus, localPresentationEnabled, nativeObservation, chatPlaybackDiagnostic, poseIdentity, chatLog, pendingChatReplies, apiFetch, performance=globalThis.performance, crypto=globalThis.crypto, setInterval=globalThis.setInterval, clearInterval=globalThis.clearInterval}) {
+export function createPlayerChatController({state, $, DEALER, clientSessionRevision, entrySelection, compactChat, setChatStatus, localPresentationEnabled, nativeObservation, chatPlaybackDiagnostic, poseIdentity, chatLog, pendingChatReplies, apiFetch, performance=globalThis.performance, crypto=globalThis.crypto, setInterval=globalThis.setInterval, clearInterval=globalThis.clearInterval}) {
   function refreshNextDealChat(){
     if(!state.nextDealControls)return;
     state.nextDealControls.querySelector('button').hidden=!state.nextDealChat&&!state.activeDealSpeech;
@@ -22,7 +21,6 @@ export function createPlayerChatController({state, studioPreview, $, DEALER, cli
     refreshNextDealChat();
   }
   async function sendChat({ message: reviewedMessage, dealSpeech=null } = {}) {
-    if(studioPreview){setChatStatus(STUDIO_PREVIEW_NOTICE);return false;}
     const input = $('#chat-input');
     const message = (reviewedMessage ?? input.value).trim();
     if (!message || state.chatBusy) return false;

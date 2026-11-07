@@ -1,5 +1,5 @@
 import catalog from '../../../packages/presentation/contracts/dealer-voice-catalog.json' with {type:'json'};
-import {ASTRID_VOICE_PROFILE} from '../../../packages/presentation/contracts/astrid-voice-profile.mjs';
+import {DEFAULT_VOICE_PROFILE} from '../../../packages/presentation/contracts/default-voice-profile.mjs';
 
 // This catalog contains public identities, never account credentials or runtime
 // readiness. Defaults and selections change only the draft, never activation.
@@ -9,7 +9,7 @@ export const DEALER_VOICE_PRESETS = Object.freeze([
 ]);
 export function dealerVoicePreset(id, language='sv') {
   if(!/^[a-z]{2}$/.test(language))throw Error('Välj en språkkod med två bokstäver.');
-  if(id==='astrid-victoria')return {provider:'cartesia',voiceId:ASTRID_VOICE_PROFILE.voiceId,modelId:ASTRID_VOICE_PROFILE.modelId};
+  if(id==='astrid-victoria')return {provider:'cartesia',voiceId:DEFAULT_VOICE_PROFILE.voiceId,modelId:DEFAULT_VOICE_PROFILE.modelId};
   const row=catalog.voices.find(row=>row.id===id);
   if(!row)throw Error('Okänd röst.');
   const variant=row.languages?.[language]??row.default;

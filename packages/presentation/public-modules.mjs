@@ -5,7 +5,7 @@ const browserContracts = [
   'recorded-speech', 'composition-settings', 'scene-details', 'background-playback-policy',
   'roulette-idle-contract', 'roulette-start-contract', 'speech-slot-bindings',
   'speech-lines', 'material-catalog', 'background-materials',
-  'speech-package', 'astrid-voice-profile', 'shared-room-replay',
+  'default-voice-profile', 'shared-room-replay',
   'room-game-config', 'shared-room-chat-reaction', 'scene-transitions',
 ];
 // One canonical source per browser module; legacy URLs keep resolving its imports.
@@ -40,7 +40,6 @@ export const presentationPublicModules = Object.freeze([
   {source: 'packages/presentation/contracts/filmed-profiles/kevin-dragan-f15b2af1.mjs', paths: ['/card-presentation/profiles/kevin-dragan-f15b2af1.mjs', '/packages/presentation/contracts/filmed-profiles/kevin-dragan-f15b2af1.mjs']},
   {source: 'packages/presentation/contracts/filmed-profiles/kevin-paow-c7138759.mjs', paths: ['/packages/presentation/contracts/filmed-profiles/kevin-paow-c7138759.mjs']},
   {source: 'packages/presentation/contracts/filmed-profiles/kevin-astrid2-99d6447b.mjs', paths: ['/packages/presentation/contracts/filmed-profiles/kevin-astrid2-99d6447b.mjs']},
-  {source: 'packages/presentation/contracts/performance-contact.mjs', paths: ['/performance-contact.mjs', '/packages/presentation/contracts/performance-contact.mjs']},
   {source: 'packages/presentation/runtime/lab-speech-bridge.mjs', paths: ['/lab-speech-bridge.mjs', '/packages/presentation/runtime/lab-speech-bridge.mjs']},
   {source: 'packages/presentation/runtime/speech-pose-gate.mjs', paths: ['/speech-pose-gate.mjs', '/packages/presentation/runtime/speech-pose-gate.mjs']},
   {source: 'packages/presentation/contracts/chat-response.mjs', paths: ['/chat-response.mjs', '/packages/presentation/contracts/chat-response.mjs']},

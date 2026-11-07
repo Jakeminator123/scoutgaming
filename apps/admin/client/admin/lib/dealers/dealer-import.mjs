@@ -1,7 +1,7 @@
 import { validateVideoMetadata } from '../../../../../../packages/presentation/contracts/video-intake.mjs';
 import { DEFAULT_DEALER_COMPOSITING } from '../../../../../../packages/presentation/contracts/dealer-compositing.mjs';
 import { addDealer, validateProject } from '../../../../../../packages/presentation/contracts/studio-model.mjs';
-import { MAX_DEALERS, isActiveDealerId } from '../../../../../../packages/presentation/contracts/dealer-identity.mjs';
+import { MAX_DEALERS, NEW_DEALER_ID_TAKEN, isActiveDealerId, isNewDealerId } from '../../../../../../packages/presentation/contracts/dealer-identity.mjs';
 import { CLIP_POSE_VARIANTS, clipPosesForVariant, clipVariantForPoses } from '../../../../../../packages/presentation/contracts/clip-naming.mjs';
 import { SCENE_TRANSITION_COMPOSITING, isSceneTransitionEvent } from '../../../../../../packages/presentation/contracts/scene-transitions.mjs';
 export { labUrl } from '../../../../lib/lab-url.mjs';
@@ -78,6 +78,7 @@ export function importDealerId(name) {
 export async function registerImportDealer({id, name}, request) {
   id=id.trim();name=name.trim();
   if(!name || name.length>120)throw Error('Ange dealerns namn, högst 120 tecken.');
+  if(isActiveDealerId(id)&&!isNewDealerId(id))throw Error(NEW_DEALER_ID_TAKEN);
   if(!isActiveDealerId(id))throw Error('Ange ett ledigt dealer-id som börjar med en bokstav och bara innehåller små bokstäver, siffror eller bindestreck.');
   const {project} = await request('/api/project');
   validateProject(project);

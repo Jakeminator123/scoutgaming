@@ -92,5 +92,5 @@ resurslistor ovan är ingen aktuell instruktion att skapa eller radera något.
    begränsad startupdeadline; grön spelhälsa bevisar därför inte fungerande tal.
 5. Prova den valda kedjan med profilrevision, mediehashar, journal, jobb-
    identitet och budgetkvitto. För stillbild måste delat bords återstående
-   uppspelningsgräns lösas; Admins Provspel har externa tjänster avstängda.
+   uppspelningsgräns lösas.
    Jakob bedömer röst, ljud och läppsynk före produktionsaktivering.

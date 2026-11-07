@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {PAOW_KEVIN_PROFILE as bank} from '../../../packages/presentation/contracts/filmed-profiles/kevin-paow-c7138759.mjs';
-import {INHERITED_FILM_BANK_ID,registeredFilmedProfileById} from '../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
-import {expandStudioFilmedProfile} from '../../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';
+import {INHERITED_FILM_BANK_ID,STANDARD_FILM_BANK_ID,filmedProfileOrStandard,registeredDetails,registeredFilmedProfileById} from '../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
+import {dealerLandingsProfile,expandStudioFilmedProfile,inheritsStandardLandings} from '../../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';
+import {TABLE_STANDARD} from '../../../packages/presentation/contracts/table-standard.mjs';
 import {measuredFixtureRecord,studioCopyProfile} from '../../fixtures/native-room-game-material.mjs';
 import {validateFilmedDealProfile,filmedFaceAtTime} from '../../../packages/presentation/contracts/filmed-profile.mjs';
 import {bindFilmedBank,bindNativeFilmedBank,nativeFilmedBankState,filmedBankState,hasEmbeddedShoeTransitions} from '../../../packages/presentation/contracts/filmed-bank-bindings.mjs';
@@ -52,6 +53,27 @@ test('the standard bank binds 35 original films and all 18 original tracks, incl
  assert.equal(bank.takes.find(t=>t.key==='dealer:iv').releaseFrame,46);
  assert.equal(bank.takes.find(t=>t.key==='flip:base').releaseFrame,35);
  assert.ok(!bank.takes.some(t=>['u','iu'].includes(t.variant)));
+});
+
+test('the PAOW reserve is explicit: frozen for what inherits it, never a new dealer, and the shoe comes from the standard bank',()=>{
+ // Frozen: published rooms digest the inherited profile with its marker (native-room-game-material.mjs profileSha256).
+ const reserve=filmedProfileOrStandard('ny-dealer');
+ assert.equal(reserve.id,INHERITED_FILM_BANK_ID);assert.equal(reserve.inherited,'paow');assert.equal(filmedProfileOrStandard('dragan').inherited,undefined);
+ assert.notEqual(STANDARD_FILM_BANK_ID,INHERITED_FILM_BANK_ID);
+ // The standard's shoe is read from the standard bank; the value is the one measured on PAOW's plate (2026-11-06).
+ assert.deepEqual(TABLE_STANDARD.shoe,registeredDetails(STANDARD_FILM_BANK_ID).sko);
+ assert.deepEqual({...TABLE_STANDARD.shoe},{x:.680556,y:.304688,width:.444444});
+ assert.deepEqual(registeredDetails(STANDARD_FILM_BANK_ID).sko,registeredDetails(INHERITED_FILM_BANK_ID).sko);
+ // A dealer without a saved profile inherits the reserve (Admin names it); a saved copy and a code dealer do not.
+ const project=addDealer(addDealer(createEmptyProject(),'ny-dealer','Ny'),DEALER,'Jakob 2');
+ const own=studioCopyProfile(DEALER,STANDARD_FILM_BANK_ID);project.dealers.find(row=>row.id===DEALER).filmedProfile=own;
+ assert.equal(inheritsStandardLandings('ny-dealer',{project}),true);
+ assert.equal(inheritsStandardLandings(DEALER,{project}),false);assert.equal(inheritsStandardLandings('dragan',{project}),false);
+ // Admin draws with the saved profile where there is one, else what the game reads.
+ assert.equal(dealerLandingsProfile(DEALER,{project}).id,own.id);
+ assert.deepEqual(dealerLandingsProfile(DEALER,{project}).positions,registeredFilmedProfileById(STANDARD_FILM_BANK_ID).positions);
+ assert.equal(dealerLandingsProfile('ny-dealer',{project}),reserve);
+ project.dealers.find(row=>row.id===DEALER).filmedProfile={};assert.equal(dealerLandingsProfile(DEALER,{project}),null);
 });
 
 test('the saved bank is complete, idempotent and never random; other dealers remain unchanged',()=>{

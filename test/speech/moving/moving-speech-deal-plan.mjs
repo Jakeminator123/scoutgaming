@@ -77,7 +77,7 @@ test('late chat responses after dealer, session or round replacement never enter
     const gate=createSpeechPoseGate({initialState:{...identity,dealerPose:'unknown',actionOwner:'none',speechOwner:'none',visible:true,muted:false},
       enqueue:()=>assert.fail('stale response cannot play'),onDisplay:()=>assert.fail('stale response cannot display')});
     const state={chatBusy:false,chatHistory:[],speechPoseGate:gate};
-    const controller=createPlayerChatController({state,studioPreview:null,$:selector=>selector==='#chat-input'?input:send,
+    const controller=createPlayerChatController({state,$:selector=>selector==='#chat-input'?input:send,
       DEALER:{key:'astrid',name:'Astrid'},entrySelection:{},clientSessionRevision:'session-1',compactChat:()=>false,setChatStatus(){},
       localPresentationEnabled:true,nativeObservation:{context:()=>({}),emit(){}},chatPlaybackDiagnostic:{begin(){},finish(){}},
       poseIdentity:()=>identity,chatLog(){},pendingChatReplies,crypto:{randomUUID:()=> 'late-request'},
@@ -95,7 +95,7 @@ test('muted or refused next-deal chat returns fallback and releases busy state w
     const identity={dealerId:'dragan',sessionRevision:2,roundRevision:7},input={value:'Hej'},send={disabled:false};let timers=0;
     const gate={...createSpeechPoseGate({enqueue:()=>assert.fail('no queue'),initialState:{...identity,dealerPose:'deal-action',actionOwner:'deal',speechOwner:'none',idlePresented:null,visible:true,muted}})};
     if(!muted)gate.reserveDeal=()=>{throw Error('reserved elsewhere');};
-    const context={studioPreview:null,$:selector=>selector==='#chat-input'?input:send,chatBusy:false,
+    const context={$:selector=>selector==='#chat-input'?input:send,chatBusy:false,
       compactChat:()=>false,performance:{now:()=>0},setChatStatus(){},chatStatus:null,localPresentationEnabled:true,
       setInterval(){timers++;return 1;},clearInterval(){timers=0;},nativeObservation:{context:()=>({}),emit(){}},
       chatHistory:[],crypto:{randomUUID:()=> 'request-1'},chatPlaybackDiagnostic:{begin(){},finish(){}},poseIdentity:()=>identity,

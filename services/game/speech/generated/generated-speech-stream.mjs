@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { isIP } from 'node:net';
-import { ASTRID_VOICE_PROFILE } from '../../../../packages/presentation/contracts/astrid-voice-profile.mjs';
+import { DEFAULT_VOICE_PROFILE } from '../../../../packages/presentation/contracts/default-voice-profile.mjs';
 import { dealerChatLanguage } from '../../../../packages/presentation/contracts/dealer-chat-persona.mjs';
 import { createSpeechSessionManager, sessionReserveMicroUsd, dailyBudgetMicroUsd } from './generated-speech-session.mjs';
 import { createSpeechJournalLease, requireSpeechJournal } from '../../../../packages/presentation/server/speech-journal-lease.mjs';
@@ -75,7 +75,7 @@ export function generatedSpeechStreamConfiguration(env = process.env) {
   // Sessions are always journaled in Neon; the retired private disk directory is never read.
   const configuration = { origin,
     workerSecret: env.CROUPIER_SPEECH_STREAM_WORKER_SECRET, ticketSecret: env.CROUPIER_SPEECH_STREAM_TICKET_SECRET,
-    apiKey: env.CARTESIA_API_KEY, voiceId: ASTRID_VOICE_PROFILE.voiceId, modelId: ASTRID_VOICE_PROFILE.modelId };
+    apiKey: env.CARTESIA_API_KEY, voiceId: DEFAULT_VOICE_PROFILE.voiceId, modelId: DEFAULT_VOICE_PROFILE.modelId };
   if (cloud) {
     configuration.session = {
       apiKey: env.RUNPOD_API_KEY, endpointId: env.CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID,
@@ -98,7 +98,8 @@ export function generatedSpeechStreamConfiguration(env = process.env) {
 }
 
 /** No websocket dependency is loaded unless this opt-in service is constructed.
- * prepare reserves durable request identity. Without a cloud GPU session, TTS
+ * prepare requires the dealer's stored speech profile and a profile-bound GPU
+ * session, and reserves durable request identity. Without overlapAudio, TTS
  * starts only on an authenticated browser attachment. With overlapAudio, TTS
  * starts only after the GPU job is accepted, while that worker connects.
  * Owner, player and shutdown cancellation abort that fetch immediately.
@@ -158,13 +159,13 @@ export async function createGeneratedSpeechStreamService(server, configuration, 
     wav.writeUInt16LE(1,20); wav.writeUInt16LE(1,22); wav.writeUInt32LE(24000,24); wav.writeUInt32LE(48000,28);
     wav.writeUInt16LE(2,32); wav.writeUInt16LE(16,34); wav.write('data',36); wav.writeUInt32LE(pcm.length,40); pcm.copy(wav,44); pcm.fill(0);
     const request = {dealerId:record.input.dealerId,exactText:record.input.text,language:dealerChatLanguage(record.input.dealerId),
-      profileRevision:record.runtime?.profileRevision ?? digest(JSON.stringify(ASTRID_VOICE_PROFILE)),
+      profileRevision:record.runtime.profileRevision,
       audio:{bytes:wav,contentType:'audio/wav'},video:{bytes:video,contentType:'video/mp4'}};
     // Starts after the final media/control frame has been forwarded. Storage
     // never gates first audio, first video or worker reuse, and gets no user audio.
     track((async () => {
       try {
-        await record.input.beforeCostly(); await record.runtime?.assertFresh();
+        await record.input.beforeCostly(); await record.runtime.assertFresh();
         if (record.input.signal?.aborted) return;
         await replyLibrary.save(request); libraryStatus({state:'saved'});
       } catch { libraryStatus({state:'failed',code:'reply_library_save_failed'}); }
@@ -192,7 +193,7 @@ export async function createGeneratedSpeechStreamService(server, configuration, 
   const fresh = async record => {
     if (record.controller.signal.aborted || record.input.signal?.aborted || records.get(record.id) !== record) fail('generated_speech_stream_cancelled', 499);
     await record.input.beforeCostly();
-    await record.runtime?.assertFresh();
+    await record.runtime.assertFresh();
     if (record.controller.signal.aborted || record.input.signal?.aborted || records.get(record.id) !== record) fail('generated_speech_stream_cancelled', 499);
   };
   relay = attach(server, {
@@ -254,7 +255,7 @@ export async function createGeneratedSpeechStreamService(server, configuration, 
           record.submissionMarked = true;
           await fresh(record);
         }
-        const audio = record.audioPrefetch ? record.audioPrefetch.read() : (record.runtime?.source ?? source)({ text: record.input.text, signal, beforeCostly: async () => {
+        const audio = record.audioPrefetch ? record.audioPrefetch.read() : (record.runtime.source ?? source)({ text: record.input.text, signal, beforeCostly: async () => {
           await fresh(record); if (ownership) await ownership.get(); await fresh(record);
         } });
         for await (const pcm of audio) {
@@ -301,7 +302,7 @@ export async function createGeneratedSpeechStreamService(server, configuration, 
     },
     async prepare(input) {
       if (serviceClosing) fail('generated_speech_stream_cancelled', 499);
-      if (!input || !identifier(input.requestId) || (input.dealerId !== 'astrid' && (!dealerRuntime || !/^[a-z][a-z0-9-]{0,63}$/.test(input.dealerId ?? ''))) || typeof input.owner !== 'string' || !input.owner || input.owner.length > 512
+      if (!input || !identifier(input.requestId) || !dealerRuntime || !/^[a-z][a-z0-9-]{0,63}$/.test(input.dealerId ?? '') || typeof input.owner !== 'string' || !input.owner || input.owner.length > 512
         || typeof input.text !== 'string' || !input.text.trim() || input.text !== input.text.trim() || input.text.length > 500
         || /[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/.test(input.text) || typeof input.beforeCostly !== 'function') fail('invalid_generated_speech_stream_request', 400);
       if (!preparations.has(input.owner) && !owners.has(input.owner) && records.size + preparations.size >= 32) fail('generated_speech_stream_busy', 429);
@@ -314,18 +315,17 @@ export async function createGeneratedSpeechStreamService(server, configuration, 
       let prefetchAbort = null, published = false;
       try {
       current(); await input.beforeCostly(); current();
-      const runtime = input.dealerId === 'astrid' ? null : await dealerRuntime.prepare(input);
+      // Every dealer, including one named Astrid, speaks through its own stored
+      // profile and a profile-bound GPU session; there is no built-in avatar.
+      const runtime = await dealerRuntime.prepare(input);
       current();
-      if (runtime && !sessionManager?.supportsAvatars) fail('generated_speech_profiles_not_configured');
-      const fingerprint = digest(JSON.stringify(runtime
-        ? [input.text,input.dealerId,runtime.profileRevision,runtime.imageSha256] : [input.text, configuration.voiceId, configuration.modelId]));
-      // Never silently fall back to a paid full-file job on unavailable capacity.
-      if (!sessionManager && !relay.status().available) fail('generated_speech_stream_worker_unavailable', 503);
+      if (!sessionManager?.supportsAvatars) fail('generated_speech_profiles_not_configured');
+      const fingerprint = digest(JSON.stringify([input.text,input.dealerId,runtime.profileRevision,runtime.imageSha256]));
       if (records.size >= 32) fail('generated_speech_stream_busy', 429);
       if (owners.has(input.owner)) cancel(owners.get(input.owner));
       preparation.journalClaim = await reserve(input, fingerprint);
       current(); await input.beforeCostly(); current();
-      let workerId, audioPrefetch = null;
+      let audioPrefetch = null;
       const beginAudio = async () => {
         if (audioPrefetch || prefetchAbort) return;
         prefetchAbort = new AbortController();
@@ -338,23 +338,21 @@ export async function createGeneratedSpeechStreamService(server, configuration, 
         }
         if (prefetchAbort.signal.aborted) fail('generated_speech_stream_cancelled', 499);
         const prefetchSignal = input.signal ? AbortSignal.any([input.signal, prefetchAbort.signal]) : prefetchAbort.signal;
-        audioPrefetch = startAudioPrefetch(() => (runtime?.source ?? source)({ text: input.text, signal: prefetchSignal, beforeCostly: async () => {
-          current(); await input.beforeCostly(); await runtime?.assertFresh(); current();
+        audioPrefetch = startAudioPrefetch(() => (runtime.source ?? source)({ text: input.text, signal: prefetchSignal, beforeCostly: async () => {
+          current(); await input.beforeCostly(); await runtime.assertFresh(); current();
         } }), prefetchSignal);
       };
-      if (sessionManager) {
-        const ready = await sessionManager.ensure({ signal: input.signal, ...(runtime ? {avatar:runtime.avatar} : {}), beforeCostly: async () => { current(); await input.beforeCostly(); await runtime?.assertFresh(); current(); }, ...(configuration.overlapAudio === true ? { onSubmitted: beginAudio } : {}) });
-        workerId = ready?.workerId;
-        if (runtime && (!workerId || ready.binding?.dealerId !== input.dealerId || ready.binding?.profileRevision !== runtime.profileRevision || ready.binding?.imageSha256 !== runtime.imageSha256 || ready.binding?.protocolVersion !== 3)) fail('generated_speech_worker_binding_mismatch');
-        current(); await input.beforeCostly(); current();
-        if (!relay.status().available) fail('generated_speech_stream_worker_unavailable', 503);
-      }
+      const ready = await sessionManager.ensure({ signal: input.signal, avatar:runtime.avatar, beforeCostly: async () => { current(); await input.beforeCostly(); await runtime.assertFresh(); current(); }, ...(configuration.overlapAudio === true ? { onSubmitted: beginAudio } : {}) });
+      const workerId = ready?.workerId;
+      if (!workerId || ready.binding?.dealerId !== input.dealerId || ready.binding?.profileRevision !== runtime.profileRevision || ready.binding?.imageSha256 !== runtime.imageSha256 || ready.binding?.protocolVersion !== 3) fail('generated_speech_worker_binding_mismatch');
+      current(); await input.beforeCostly(); current();
+      if (!relay.status().available) fail('generated_speech_stream_worker_unavailable', 503);
       if (audioPrefetch?.error) throw audioPrefetch.error;
       const id = randomBytes(16).toString('hex'), controller = new AbortController(), issuedAt = Date.now(), expiresAt = issuedAt + ticketLifetimeMs;
-      const descriptor = { schemaVersion: runtime ? 2 : 1, kind: 'generated-speech-stream', id, requestId: input.requestId, dealerId: input.dealerId, exactText: input.text,
+      const descriptor = { schemaVersion: 2, kind: 'generated-speech-stream', id, requestId: input.requestId, dealerId: input.dealerId, exactText: input.text,
         textSha256: digest(input.text), reviewStatus: 'pending', url: '/speech-stream',
         ticket: issueTicket(ticketSecret, { userId: digest(input.owner), sessionId: id, ttlSeconds: ticketLifetimeMs / 1000 }, issuedAt), expiresAt,
-        ...(runtime ? {profileRevision:runtime.profileRevision,imageSha256:runtime.imageSha256,compositing:runtime.compositing} : {}) };
+        profileRevision:runtime.profileRevision, imageSha256:runtime.imageSha256, compositing:runtime.compositing };
       const record = { id, descriptor, input, controller, runtime, workerId, state: 'prepared', journalClaim:preparation.journalClaim, submissionMarked:preparation.submissionMarked === true, audioPrefetch, stopPrefetch: prefetchAbort ? () => prefetchAbort.abort() : null, libraryChunks:{audio:[],video:[]}, libraryBytes:{audio:0,video:0} };
       records.set(id, record); owners.set(input.owner, record); published = true;
       record.externalAbort = () => cancel(record);

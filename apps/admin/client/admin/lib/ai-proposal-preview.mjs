@@ -4,6 +4,7 @@
 import {sceneForComposition} from '../../../../../packages/presentation/contracts/composition-settings.mjs';
 import {backgroundRect,stageGeometry,tableRect} from '../../../../../packages/presentation/compositor/geometry.js';
 import {filmedTableTemplate} from '../../../lib/filmed-table-template.mjs';
+import {dealerLandingsProfile} from '../../../../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';
 
 export const AI_PREVIEW_LAYOUTS=Object.freeze(['desktop','mobile']);
 const ZONE=/^(?:box-[1-7]|dealer|phone)$/,REASONS=['busy','edges','low_contrast'];
@@ -36,7 +37,7 @@ const size=item=>item&&Number(item.width)>0&&Number(item.height)>0?{width:Number
  * marks: the warned table zones (box-4, dealer) drawn by the server, when the
  * table is the proposal and the dealer has a filmed profile.
  */
-export function aiPreviewLayout({layout,settings,background=null,table=null,dealer=null,dealerId='',warned=[],proposalRole=null}) {
+export function aiPreviewLayout({layout,settings,background=null,table=null,dealer=null,dealerId='',warned=[],proposalRole=null,project=null}) {
   const scene=sceneForComposition(settings,layout),geometry=stageGeometry(scene),dims=geometry.dims,layers=[];
   const backgroundSize=size(background);
   if (background&&backgroundSize) layers.push({kind:'background',url:background.url,video:Boolean(background.video),rect:percent(backgroundRect(scene,backgroundSize,dims),dims)});
@@ -47,7 +48,8 @@ export function aiPreviewLayout({layout,settings,background=null,table=null,deal
   for (const layer of settings.tableFront?[dealerLayer,tableLayer]:[tableLayer,dealerLayer]) if (layer) layers.push(layer);
   const marks=[];
   if (proposalRole==='table'&&tableBox&&warned.length) {
-    const template=filmedTableTemplate(dealerId,{composition:settings});
+    // The dealer's saved landings where the project has them, as the server draws the table.
+    const template=filmedTableTemplate(dealerId,{composition:settings,...(project?{profileFor:id=>dealerLandingsProfile(id,{project})}:{})});
     if (template) {
       const at=box=>[tableBox[0]+box.x/template.canvas.width*tableBox[2],tableBox[1]+box.y/template.canvas.height*tableBox[3],box.width/template.canvas.width*tableBox[2],box.height/template.canvas.height*tableBox[3]];
       for (const zone of warned) {

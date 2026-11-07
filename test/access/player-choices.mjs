@@ -176,7 +176,7 @@ test('both dealer pickers offer only the active lane dealers even without an ope
     for (const offered of [['astrid'], ['amira','mei']]) {
       const actual = [], rehearsed = [];
       const document = {createElement(){return {dataset:{},setAttribute(){},append(){}};}};
-      const options={previewSession:null,entrySelection:{operator,choices:{dealers:offered}},DEALER:DEALERS[offered[0]],DEALERS,document,state:{round:null,busy:false}};
+      const options={entrySelection:{operator,choices:{dealers:offered}},DEALER:DEALERS[offered[0]],DEALERS,document,state:{round:null,busy:false}};
       mountDealerPicker({...options,$:()=>({appendChild(button){actual.push(button.dataset.dealer);}})});
       populateRehearsalDealers({add(option){rehearsed.push(option.value);}},options);
       assert.deepEqual(actual, offered); assert.deepEqual(rehearsed, offered);
@@ -191,14 +191,11 @@ test('the lobby text names the last dealer and table colour', () => {
   assert.equal(lobbyChoiceText({ dealer: 'ghost', tableColor: 'green', background: 'stad' }), '');
 });
 
-test('dealer buttons read the current round and busy state and keep unavailable preview dealers inert',()=>{
+test('dealer buttons read the current round and busy state',()=>{
   const buttons=[],status={},location={search:'?rehearsal=1'},state={round:null,busy:false};
   const DEALERS={astrid:{key:'astrid',name:'Astrid'},elin:{key:'elin',name:'Elin'}};
   mountDealerPicker({document:{createElement:element},$:id=>id==='#dealer-options'?{appendChild:button=>buttons.push(button)}:status,
-    entrySelection:{choices:{dealers:['astrid','elin']}},DEALERS,DEALER:DEALERS.astrid,state,location,
-    previewSession:{dealerAvailability:[{id:'astrid',playable:true},{id:'elin',playable:false}]}});
-  buttons[1].onclick();assert.equal(location.href,undefined);assert.equal(buttons[1].disabled,true);
-  buttons[1].disabled=false;
+    entrySelection:{choices:{dealers:['astrid','elin']}},DEALERS,DEALER:DEALERS.astrid,state,location});
   for(const change of [{round:{phase:'decisions'},busy:false},{round:null,busy:true}]){
     Object.assign(state,change);buttons[1].onclick();assert.equal(location.href,undefined);assert.match(status.textContent,/Finish this round/);
   }
@@ -223,35 +220,9 @@ test('dealer footer returns to the same operator lobby',async()=>{
     [{operator:'sg-test'},'/lobby?operator=sg-test'],
     [{operator:'sg-test',roomId:'room-evening'},'/lobby?operator=sg-test&room=room-evening'],
   ]){
-    const link={};mountPlayerReturn({studioPreview:null,entrySelection,document:{querySelector:()=>link}});
+    const link={};mountPlayerReturn({entrySelection,document:{querySelector:()=>link}});
     assert.equal(link.href,expected);
   }
-});
-
-test('preview keeps an incomplete registered dealer visible and disabled',()=>{
- const page=dom(),chosen=[];
- const panel=mountPlayerChoices(page,{choices:{...choices,dealers:['astrid','johanna']},currentDealer:'astrid',
-  dealerAvailability:[{id:'astrid',playable:true},{id:'johanna',playable:false,reason:'studio_preview_idle_required'}],onDealer:id=>chosen.push(id)});
- const row=panel.children.find(child=>child.className==='choice-row'),buttons=row.children.filter(child=>child.tag==='button');
- assert.equal(buttons.length,2);assert.equal(buttons[1].dataset.dealer,'johanna');assert.equal(buttons[1].disabled,true);
- assert.match(buttons[1].textContent,/grundklipp saknas/);buttons[1].onclick();assert.deepEqual(chosen,[]);
-});
-test('preview footer returns to its saved composition without an operator link',async()=>{
- const window={};window.parent=window;
- const link={};mountPlayerReturn({window,studioPreview:{presentationLaneId:'evening'},entrySelection:{lane:'evening',dealer:'astrid',presentation:'local'},document:{querySelector:()=>link}});
- assert.equal(link.href,'/admin/compositions?composition=evening&dealer=astrid');assert.equal(link.textContent,'Till Miljö');
- // Real document validation requires a dealer; a partial caller must not serialize undefined.
- const partialLink={};mountPlayerReturn({window,studioPreview:{presentationLaneId:'evening'},entrySelection:{},document:{querySelector:()=>partialLink}});
- assert.equal(partialLink.href,'/admin/compositions?composition=evening');
-});
-
-test('the existing layer panel accepts a clear preview label and keeps the ordinary label',()=>{
- const ordinary=dom(),preview=dom();
- const base=mountPlayerChoices(ordinary,{choices,currentDealer:'astrid'});
- const configured=mountPlayerChoices(preview,{choices,currentDealer:'astrid',summaryLabel:'Bord och bakgrund'});
- assert.equal(base.children[0].textContent,'Ditt bord');
- assert.equal(configured.children[0].textContent,'Bord och bakgrund');
- assert.equal(configured.id,'player-choices');
 });
 
 test('a table clip in tablePlayback is never a player table; a stored or company choice naming it falls back to the default',()=>{

@@ -117,7 +117,7 @@ async function engineHandler({publishedLayerAssets}) {
   assert.equal(server.init.callee.name,'createServer');
   const handlerNode=server.init.arguments[0];
   const bindings={URL,Request,Response,Buffer,Readable,process:{env:{}},gameOrigin:'https://game.example.invalid',frontendOrigin:'https://frontend.example.invalid',
-    studioPreview:null,movingSpeechService:null,sharedRoomsEnabled:false,handleSharedRoomHttp,sharedRoomCommand:null,sharedRoomChat:null,sharedRoomQa:null,studioLabSession:null,
+    movingSpeechService:null,sharedRoomsEnabled:false,handleSharedRoomHttp,sharedRoomCommand:null,sharedRoomChat:null,sharedRoomQa:null,studioLabSession:null,
     studioPolicyRuntime:{},studioGameCommand:null,presentationCapabilitiesResponse:()=>null,compositionRuntimeResponse:async()=>null,
     boGameAuth:async()=>false,boLabAuth:async()=>false,auth:{handle:async()=>false},legacyBackofficeRedirect:()=>null,
     playerSession:async()=>null,guestPreview:false,playerPostOriginOk:()=>true,playerAccounts:true,publishedLayerAssets};

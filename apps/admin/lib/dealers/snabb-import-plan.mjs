@@ -6,7 +6,7 @@
 // workerns image kan läsa modulen (apps/admin/lib och packages kopieras dit).
 import { createHash } from 'node:crypto';
 import { canonicalStudioJson } from '../../../../packages/studio-registry/server/document-contract.mjs';
-import { isActiveDealerId, isDealerId } from '../../../../packages/presentation/contracts/dealer-identity.mjs';
+import { NEW_DEALER_ID_TAKEN, isActiveDealerId, isDealerId, isNewDealerId } from '../../../../packages/presentation/contracts/dealer-identity.mjs';
 import { MAX_VIDEO_BYTES, validateVideoMetadata } from '../../../../packages/presentation/contracts/video-intake.mjs';
 import { DEFAULT_DEALER_COMPOSITING } from '../../../../packages/presentation/contracts/dealer-compositing.mjs';
 import { clipFitEligible } from '../../../../packages/presentation/contracts/clip-fit-status.mjs';
@@ -284,6 +284,7 @@ export function planSnabbImport({ dealer, leverans, klippkarta, vila = null, fil
 
   // Leveransens kontroller (robot-import.mjs deliveryChecks/coverage, utan lokal mätning av bytes).
   if (!isActiveDealerId(D.id)) problem(`dealer-id "${D.id}" är pensionerat och godtas inte`);
+  else if (!isNewDealerId(D.id)) problem(`dealer-id "${D.id}": ${NEW_DEALER_ID_TAKEN}`);
   if (KK.adminDealerId !== undefined && !isActiveDealerId(KK.adminDealerId)) warning(`exportens Admin-id "${KK.adminDealerId}" är pensionerat; importen använder "${D.id}"`);
   if (KK.counts?.behaviours !== undefined && KK.counts.behaviours !== BEHAVIOURS.length) problem(`klippkartans counts.behaviours ${KK.counts.behaviours} ≠ ${BEHAVIOURS.length} klipp med behaviour: true`);
   if (KK.counts && KK.counts.clips !== KK.clips.length) problem(`klippkartans counts.clips ${KK.counts.clips} ≠ ${KK.clips.length} klipp`);
@@ -488,7 +489,7 @@ export function snabbLeveransFiles(klippkarta, vila = null) {
  */
 export function snabbImportPreflight({ dealer, libraryPlan }) {
   const problems = [];
-  try { const D = checkedDealer(dealer); if (!isActiveDealerId(D.id)) problems.push(`dealer-id "${D.id}" godtas inte för en ny dealer`); }
+  try { const D = checkedDealer(dealer); if (!isNewDealerId(D.id)) problems.push(isActiveDealerId(D.id) ? `dealer-id "${D.id}": ${NEW_DEALER_ID_TAKEN}` : `dealer-id "${D.id}" godtas inte för en ny dealer`); }
   catch (error) { problems.push(error?.detail || 'dealer-id:t godtas inte'); }
   const indata = libraryPlan?.indata ?? {};
   if (indata.gest !== true && NATIVE_ROOM_SPEECH_SLOTS.length) problems.push(`den tysta gesten måste göras: spelbordet kräver ${NATIVE_ROOM_SPEECH_SLOTS.length} talfack`);

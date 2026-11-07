@@ -28,7 +28,7 @@ test('Admin is mounted at the fixed /admin-app basePath that vercel.json leads t
   // (studio-admin-contract.mjs), so a public /api/admin/<rest> would be a second meaning of the same spelling.
   // /studio is Studio (apps/studio) since 2026-11-07; the Studio app redirects Admin's old documents under it.
   for (const path of ['/admin-app/admin', '/admin-app/api/jobs', '/api/admin', '/api/admin/jobs', '/api/admin/admin/presentation-room', '/api/adminx',
-    '/studio', '/studio/assistant-widget.js', '/studio/api/media/x.webp', '/studios', '/studio-preview/x', '/game', '/control/rooms']) {
+    '/studio', '/studio/assistant-widget.js', '/studio/api/media/x.webp', '/studios', '/game', '/control/rooms']) {
     assert.equal(transformed(path), null, path);
   }
   const rewrites = vercel().rewrites, index = source => rewrites.findIndex(row => row.source === source);

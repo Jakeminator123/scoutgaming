@@ -8,6 +8,7 @@ import * as documentContract from '../../../../packages/studio-registry/server/d
 import { studioJobBlobKey } from '../../../../packages/studio-registry/server/studio-jobs-contract.mjs';
 import { createEmptyProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
 import { INHERITED_FILM_BANK_ID, STANDARD_FILM_BANK_ID, registeredFilmedProfileById } from '../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
+import { inheritsStandardLandings } from '../../../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';
 import { filmedTakePlacement } from '../../../../packages/presentation/contracts/filmed-bank-bindings.mjs';
 import { speechSlotEventId, speechSlotStandard } from '../../../../packages/presentation/contracts/speech-slot-bindings.mjs';
 import { NATIVE_ROOM_SPEECH_SLOTS } from '../../../../packages/presentation/contracts/native-room-game-budget.mjs';
@@ -198,6 +199,10 @@ test('planen nekar en leverans som inte håller: sha256, saknad fil, provläge, 
   refused(() => planSnabbImport(tamper(d => { d.klippkarta.speechSlots.pop(); })), /talfacket \w+ saknas/);
   refused(() => planSnabbImport(tamper(d => { d.klippkarta.clips = d.klippkarta.clips.filter(c => c.situation !== 'to-shoe'); d.klippkarta.counts.clips -= 1; })), /transition\.shoe\/to-shoe \(till skon\) saknar klipp/);
   refused(() => planSnabbImport({ ...planInput(syntheticDelivery()), dealer: { id: 'Fel Id', label: 'x' } }), /Dealer-id/);
+  // Landningarna följer alltid med: utan profil ärvde dealern reserven (PAOW) tyst, så planen nekar en leverans utan den.
+  refused(() => planSnabbImport({ ...planInput(syntheticDelivery()), filmedProfile: undefined }), /filmed-profile[.]json saknar/);
+  // En ny dealer tar aldrig id:t astrid (dealer-identity.mjs isNewDealerId); v6-dealern heter astrid-6.
+  refused(() => planSnabbImport({ ...planInput(syntheticDelivery()), dealer: { id: 'astrid', label: 'Astrid' } }), /astrid.*upptaget/);
   const error = (() => { try { planSnabbImport(tamper(d => { d.klippkarta.clips[0].sha256 = 'x'; })); } catch (caught) { return caught; } })();
   assert.equal(error.code, 'studio_snabb_import_invalid'); assert.equal(error.statusCode, 422); assert.ok(!/at |\.mjs/.test(error.detail));
 });
@@ -241,6 +246,7 @@ test('importen skapar dealern, registrerar, mäter, kopplar och passar i omgång
   const saved = (await f.project()).value, dealer = saved.dealers.find(row => row.id === DEALER.id);
   assert.equal(dealer.label, DEALER.label);
   assert.equal(dealer.filmedProfile.kind, 'copy'); assert.equal(dealer.filmedProfile.base, standard.id);
+  assert.equal(inheritsStandardLandings(DEALER.id, { project: saved }), false, 'importen sparar alltid landningarna: dealern ärver aldrig reserven tyst');
   const records = await f.raw.listMedia({ limit: 5000 });
   assert.equal(records.length, plan.items.length);
   for (const item of plan.items) {

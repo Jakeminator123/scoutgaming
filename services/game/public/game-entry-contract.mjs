@@ -4,16 +4,6 @@ import {assertGameChoices} from '../../../packages/presentation/contracts/game-s
 import {isGameLaneId} from '../../../packages/presentation/contracts/game-lane-id.mjs';
 import { isOperatorSlug } from '../../../packages/navigation/operator-slug.mjs';
 
-const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
-export function validateStudioPreview(value) {
-  if (!value || typeof value !== 'object' || Array.isArray(value)
-    || Object.keys(value).sort().join(',') !== 'expiresAt,presentationLaneId,projectRevision,sessionId'
-    || !uuid.test(value.sessionId) || !isGameLaneId(value.presentationLaneId)
-    || typeof value.projectRevision !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,99}$/.test(value.projectRevision)
-    || typeof value.expiresAt !== 'string' || !Number.isFinite(Date.parse(value.expiresAt))
-    || new Date(value.expiresAt).toISOString() !== value.expiresAt) throw Error('Invalid studio preview');
-  return Object.freeze({...value});
-}
 const attributeText = value => value.replace(/[&"'<>]/g,character => ({'&':'&amp;','"':'&quot;',"'":'&#39;','<':'&lt;','>':'&gt;'})[character]);
 // Branding is operator-written JSON. It is escaped data for the client, never markup.
 function brandingAttribute(value) {
@@ -23,15 +13,10 @@ function brandingAttribute(value) {
   return attributeText(text);
 }
 // The canonical game entry is always on (Neon is the one registry; no variable selects
-// it). Only the offline Studio preview document has no game path.
+// it). Only an offline fixture document has no game path.
 export function decorateGameEntryHtml(html,selection,{offline = false} = {}) {
   let attributes = offline === true ? '' : ' data-game-path="/blackjack"';
   if (selection) {
-    if (selection.studioPreview !== undefined) {
-      const preview = validateStudioPreview(selection.studioPreview);
-      if (selection.lane !== preview.presentationLaneId || ['operator','roomId','packageRevision','branding'].some(key => selection[key] !== undefined)) throw Error('Invalid game presentation');
-      attributes += ' data-studio-preview="' + attributeText(JSON.stringify(preview)) + '"';
-    }
     if (!isGameLaneId(selection.lane) || !isDealerId(selection.dealer) || selection.presentation !== 'local') throw Error('Invalid game presentation');
     attributes += ` data-game-lane="${selection.lane}" data-game-dealer="${selection.dealer}" data-game-presentation="${selection.presentation}"`;
     attributes += ` data-presentation="${selection.presentation}" data-dealer="${selection.dealer}"`;

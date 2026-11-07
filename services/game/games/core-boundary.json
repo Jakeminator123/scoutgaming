@@ -25,11 +25,6 @@
       "reason": "Nativebordet skriver presentationshändelser i samma transaktion; flyttas ut med presentationsporten (MOTORKARNA steg 5)."
     },
     {
-      "file": "services/game/games/blackjack/native/preview-table.mjs",
-      "import": "services/game/presentation/partner-presentation.mjs",
-      "reason": "Provspelets bord speglar nativebordets presentationshändelser; flyttas ut med presentationsporten (MOTORKARNA steg 5)."
-    },
-    {
       "file": "services/game/games/blackjack/table/coordinator.mjs",
       "import": "packages/presentation/contracts/native-room-game-budget.mjs",
       "reason": "Presentationens tidsbudget och veto i koordinatorn; bort med presentationsporten och vetot (MOTORKARNA steg 5 och 6)."

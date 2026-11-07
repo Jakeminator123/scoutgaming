@@ -8,11 +8,10 @@ import {fileURLToPath} from 'node:url';
 import {createStudioMemoryPool} from '../fixtures/studio-memory-pool.mjs';
 import {readRuntimeCatalogFixture} from '../fixtures/runtime-media-catalog.mjs';
 import {createStudioRepository} from '../../packages/studio-registry/server/document-repository.mjs';
-import { createSavedGamePolicy, STUDIO_GAME_CONFIGURATION_SOURCE } from '../../packages/presentation/server/saved-game-policy.mjs';
+import { createSavedGamePolicy } from '../../packages/presentation/server/saved-game-policy.mjs';
 import {createStudioMediaRuntime} from '../../services/game/storage/studio-media-runtime.mjs';
 import {createSeedProject,isAssetCompatible} from '../../packages/presentation/contracts/studio-model.mjs';
 import {createPresentationApi} from '../../services/game/presentation/presentation-api.mjs';
-import {createNativeObservation} from '../../services/game/public/native-observation.mjs';
 import {createHash} from 'node:crypto';
 import {mkdtemp,mkdir,readFile,writeFile,rm} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -139,30 +138,15 @@ async function fixture(){
   const policy=createStudioGamePolicy({repository,scope,dealerIdle:dealerId=>({dealerId,engineKey:'idle-1/idle/idle',available:true})});
   return {pool,repository,policy,media:createStudioMediaRuntime({repository,scope,env,repositoryRoot})};
 }
-test('retired legacy HTTP returns 410 while cloud configuration preserves saved Neon CAS revision and source',async()=>{
+test('retired legacy HTTP returns 410',async()=>{
   const f=await fixture();
-  const original=await f.repository.readDocument('project');
-  const next=structuredClone(original.value);next.lines[0].label='Second saved revision';
-  const saved=await f.repository.saveDocument('project',{value:next,expectedRevision:original.revision,actor:'fixture-admin'});
-  assert.notEqual(saved.revision,original.revision);
-  const api=createPresentationApi({store:f.policy.projectStore(),
-    registryLoader:async()=>({videos:[],families:[]}),savedDealerConfiguration:true});
+  const api=createPresentationApi({store:f.policy.projectStore(),registryLoader:async()=>({videos:[],families:[]})});
   const server=createServer((req,res)=>{api(req,res,new URL(req.url,'http://metadata.qa.invalid').pathname,'isolated-qa-player').catch(()=>{res.writeHead(503);res.end();});});
   try{
     server.listen(0,'127.0.0.1');await once(server,'listening');
     const base=`http://127.0.0.1:${server.address().port}`;
     const legacy=await fetch(base+'/api/presentation/legacy-config');assert.equal(legacy.status,410);
     assert.deepEqual(await legacy.json(),{error:'legacy_presentation_retired'});
-    const response=await fetch(base+'/api/presentation/config?dealerId=astrid');assert.equal(response.status,200);const config=await response.json();
-    assert.equal(config.configurationSource,STUDIO_GAME_CONFIGURATION_SOURCE);assert.equal(config.projectRevision,saved.revision);
-    const emitted=[];const observer=createNativeObservation({href:'https://metadata.qa.invalid/blackjack?labObserverOrigin=https%3A%2F%2Fmetadata.qa.invalid&labObserverChannel=11111111-1111-4111-8111-111111111111',
-      opener:{postMessage:(message,origin)=>emitted.push({message,origin})}});
-    assert.equal(observer.enabled,true);
-    observer.emit('playback',{event:'configuration',state:'selected',projectRevision:config.projectRevision,configurationSource:config.configurationSource});
-    assert.equal(emitted[0].message.payload.projectRevision,saved.revision);
-    assert.equal(emitted[0].message.payload.configurationSource,STUDIO_GAME_CONFIGURATION_SOURCE);
-    assert.equal(emitted[0].origin,'https://metadata.qa.invalid');
-    assert.equal((await f.repository.readDocument('project')).revision,saved.revision);
   }finally{await new Promise(resolve=>server.close(resolve));}
 });
 test('ordinary pages and renderer code never read Neon; every imported public media alias still reaches it',async()=>{
