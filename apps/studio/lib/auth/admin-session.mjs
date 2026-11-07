@@ -9,9 +9,14 @@ import { validateStudioScope } from '../../../../packages/studio-access/studio-s
 import { studioRoleMeetsMinimum } from '../../../../packages/studio-access/studio-access-policy.mjs';
 import { createPostgresStore, validateGameConnection } from '../../../../packages/storage/server/postgres-store.mjs';
 
-/** Inloggningen i Admin. Admins studioLoginReturnTo känner bara Admins egna sidor, inte /studio, därför /admin. */
+/**
+ * Inloggningen i Admin, som leder tillbaka till Studio: Admins studioLoginReturnTo godtar Studios egna sidor
+ * /studio och /studio/snabb (apps/admin/lib/studio-login-client.mjs). Allt annat leder till /studio.
+ */
 export const ADMIN_LOGIN_PATH = '/admin/login';
-export const ADMIN_LOGIN_URL = '/admin/login?returnTo=/admin';
+export const adminLoginUrl = (pathname = '/studio') =>
+  `${ADMIN_LOGIN_PATH}?returnTo=${encodeURIComponent(pathname === '/studio/snabb' ? '/studio/snabb' : '/studio')}`;
+export const ADMIN_LOGIN_URL = adminLoginUrl();
 
 export class SkapaAccessError extends Error {
   constructor(message, statusCode, code) { super(message); this.name = 'SkapaAccessError'; this.statusCode = statusCode; this.code = code; }

@@ -379,10 +379,8 @@ function secretFromFiles(name) {
 }
 const BO_URL = process.env.BO_URL ?? 'https://backoffice.bettalotto.se';
 const BO_ORIGIN = new URL(BO_URL);
-// Old backoffice returnTo values and where Admin's login takes them: Admin's mount before 2026-11-07, /studio,
-// is /admin-app now (/studio is Studio's address).
-const LEGACY_STUDIO_RETURNS = new Map([['/studio', '/admin-app'], ['/studio/administration', '/admin-app/administration'],
-  ['/control', '/control'], ['/control/administration', '/control/administration']]);
+// Old backoffice returnTo values passed through unchanged; Admin's login (studioLoginReturnTo) maps them.
+const LEGACY_STUDIO_RETURNS = new Set(['/studio', '/studio/administration', '/control', '/control/administration']);
 const LEGACY_STUDIO_TOKEN = /^[A-Za-z0-9_-]{32,128}$/;
 function legacyBackofficeRedirect(req, pathname) {
   let destination = null;
@@ -392,7 +390,7 @@ function legacyBackofficeRedirect(req, pathname) {
     const returnTo = new URL(req.url, 'http://local').searchParams.get('returnTo');
     destination = '/admin/login';
     if (returnTo && LEGACY_STUDIO_RETURNS.has(returnTo)) {
-      destination += `?returnTo=${encodeURIComponent(LEGACY_STUDIO_RETURNS.get(returnTo))}`;
+      destination += `?returnTo=${encodeURIComponent(returnTo)}`;
     }
   } else if (pathname === '/bo/set-password.html') {
     const token = new URL(req.url, 'http://local').searchParams.get('t');

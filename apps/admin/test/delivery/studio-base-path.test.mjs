@@ -3,44 +3,39 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import config from '../../next.config.mjs';
 import { surfaceBundleOptions } from '../../client/surface-bundle.mjs';
-import { ADMIN_API_PATH, ADMIN_MOUNT, adminMountPath } from '../../../../packages/navigation/server/platform-routing.mjs';
+import { ADMIN_MOUNT } from '../../../../packages/navigation/server/platform-routing.mjs';
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
 const vercel = () => JSON.parse(read('../../../../vercel.json'));
-// vercel.json sets the request path to the mount before Next sees it: a public document (/admin, /lobby,
-// /partner) or the API address (/api/admin/…). With another basePath those documents would 404 while the
-// build stays green.
+// vercel.json sets the request path to the mount before Next sees it for a public document (/admin, /lobby,
+// /partner) and for Admin's old API address /studio/api/…. With another basePath those documents would 404 while
+// the build stays green. The API's public address is the mount itself, /admin-app/api/….
 const transformed = path => {
   const rule = vercel().services.admin.routes.find(row => new RegExp(row.src).test(path));
   return rule ? path.replace(new RegExp(rule.src), rule.transforms[0].args) : null;
 };
 
-test('Admin is mounted at the fixed /admin-app basePath that vercel.json and the routing alias lead to', () => {
+test('Admin is mounted at the fixed /admin-app basePath that vercel.json leads to, with one public API address', () => {
   assert.equal(config.basePath, ADMIN_MOUNT);
   assert.equal(config.basePath, '/admin-app');
   assert.equal(config.env.NEXT_PUBLIC_LAB_BASE_PATH, config.basePath);
   for (const [path, mounted] of [['/admin', '/admin-app/admin'], ['/admin/dealers/paow', '/admin-app/admin/dealers/paow'], ['/lobby', '/admin-app/lobby'],
-    ['/partner/login', '/admin-app/partner/login'], ['/api/admin', '/admin-app/api'], ['/api/admin/jobs', '/admin-app/api/jobs'],
-    ['/api/admin/admin/presentation-room', '/admin-app/api/admin/presentation-room']]) {
+    ['/partner/login', '/admin-app/partner/login'], ['/studio/api/jobs/snabb', '/admin-app/api/jobs/snabb'],
+    ['/studio/api/admin/presentation-room', '/admin-app/api/admin/presentation-room'], ['/studio/api', '/admin-app/api/health']]) {
     assert.equal(transformed(path), mounted, path);
-    if (path.startsWith(ADMIN_API_PATH)) assert.equal(adminMountPath(path), mounted, `platformRoute alias ${path}`);
-    else assert.equal(adminMountPath(path), path, `no alias for ${path}`);
   }
-  // /studio is Studio (apps/studio) since 2026-11-07: platformRoute does not treat Admin's former mount as Admin,
-  // and the Studio app redirects Admin's old documents under /studio to /admin-app itself. Only Admin's former API
-  // address /studio/api/<rest> (except Studio's media path) is still rewritten to the mount by vercel.json, so a
-  // worker or script that posts there without following redirects keeps working.
-  for (const path of ['/admin-app/admin', '/api/adminx', '/api/admins/jobs', '/studio', '/studio/assistant-widget.js', '/studio/api/media/x.webp',
-    '/studios', '/studio-preview/x', '/game', '/control/rooms']) {
+  // No /api/admin alias: once Next strips the basePath, Admin's own admin namespace reads /api/admin/<action>
+  // (studio-admin-contract.mjs), so a public /api/admin/<rest> would be a second meaning of the same spelling.
+  // /studio is Studio (apps/studio) since 2026-11-07; the Studio app redirects Admin's old documents under it.
+  for (const path of ['/admin-app/admin', '/admin-app/api/jobs', '/api/admin', '/api/admin/jobs', '/api/admin/admin/presentation-room', '/api/adminx',
+    '/studio', '/studio/assistant-widget.js', '/studio/api/media/x.webp', '/studios', '/studio-preview/x', '/game', '/control/rooms']) {
     assert.equal(transformed(path), null, path);
-    assert.equal(adminMountPath(path), path, path);
   }
-  assert.equal(transformed('/studio/api/jobs/snabb'), '/admin-app/api/jobs/snabb');
-  assert.equal(adminMountPath('/studio/api/jobs/snabb'), '/studio/api/jobs/snabb');
-  // The mount, the API address and the public documents are routed to the admin service before the web catch-all;
-  // /studio goes to the studio service.
   const rewrites = vercel().rewrites, index = source => rewrites.findIndex(row => row.source === source);
-  for (const source of ['/admin-app/:path*', '/api/admin/:path*', '/admin/:path*', '/lobby/:path*', '/partner/:path*']) {
+  assert.equal(index('/api/admin/:path*'), -1, 'no /api/admin alias');
+  // The mount and the public documents are routed to the admin service before the web catch-all; /studio goes to
+  // the studio service, except Admin's old API address.
+  for (const source of ['/admin-app/:path*', '/admin/:path*', '/lobby/:path*', '/partner/:path*']) {
     assert.ok(index(source) >= 0 && index(source) < index('/(.*)'), source);
     assert.equal(rewrites[index(source)].destination.service, 'admin', source);
   }

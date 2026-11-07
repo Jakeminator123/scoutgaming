@@ -7,13 +7,19 @@ import { designPreviewReturnTo } from './design-preview-paths.mjs';
 // Keep login and bearer-entry pages out of this list to avoid auth redirect loops.
 const returns = new Set(['/admin-app','/admin-app/administration','/admin-app/openclaw','/admin-app/operator-chat',
   '/admin-app/tree','/admin-app/activity','/admin-app/guide','/admin-app/zones','/admin-app/videos','/admin-app/events','/admin-app/probe']);
-// Admin's mount before 2026-11-07 was /studio (now Studio's address): an old returnTo such as /studio/administration
-// (bookmarks, /bo/login.html) means the same Admin document under /admin-app.
-const RETIRED_MOUNT = '/studio';
+// Studio (apps/studio, /studio on the same origin) uses this login too: its live documents return there.
+// /studio/snabb may carry its chain id (?kedja=<uuid>), nothing else.
+const studioReturns = new Set(['/studio', '/studio/snabb']);
+const KEDJA = /^\?kedja=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+function studioReturn(value) {
+  if (studioReturns.has(value)) return value;
+  return value.startsWith('/studio/snabb?') && KEDJA.test(value.slice('/studio/snabb'.length)) ? value : null;
+}
+// Admin's mount before 2026-11-07 was /studio. Only its real old documents (bookmarks, /bo/login.html) map to
+// the same document under /admin-app; /studio itself is Studio now, and nothing else under /studio is Admin's.
+const RETIRED_DOCUMENTS = new Set([...returns].filter(path => path !== '/admin-app').map(path => '/studio' + path.slice('/admin-app'.length)));
 function retiredMountReturn(value) {
-  if (value !== RETIRED_MOUNT && !value.startsWith(`${RETIRED_MOUNT}/`)) return null;
-  const mounted = '/admin-app' + value.slice(RETIRED_MOUNT.length);
-  return returns.has(mounted) ? mounted : null;
+  return RETIRED_DOCUMENTS.has(value) ? '/admin-app' + value.slice('/studio'.length) : null;
 }
 function partnerSelectionReturn(value) {
   if (typeof value !== 'string' || !value.includes('?')) return null;
@@ -41,6 +47,8 @@ export function studioLoginReturnTo(value) {
   const preview = designPreviewReturnTo(value);
   if (preview) return preview;
   if (returns.has(value)) return value;
+  const studio = studioReturn(value);
+  if (studio) return studio;
   const retired = retiredMountReturn(value);
   if (retired) return retired;
   const room = partnerSelectionReturn(value);
@@ -52,7 +60,7 @@ export function studioLoginReturnTo(value) {
 export function studioLoginDestination(value,authBase = '/admin-app/api/auth') {
   const target = studioLoginReturnTo(value);
   if (authBase !== '/api/auth') return target;
-  if (designPreviewReturnTo(target)) return target;
+  if (designPreviewReturnTo(target) || studioReturn(target)) return target;
   if (returns.has(target)) return target.slice('/admin-app'.length) || '/';
   if (resolveWorkspaceSurfacePath(target) || publicationReturn(target) || partnerSelectionReturn(target)) return target;
   // Host-only authentication must not be forwarded to a different origin.

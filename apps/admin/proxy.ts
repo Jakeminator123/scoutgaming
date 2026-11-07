@@ -7,8 +7,8 @@ import { prepareAdminPageRequest, secureAdminPageResponse } from './lib/admin-pa
 
 // Admin is mounted under the fixed basePath /admin-app on the one public origin;
 // no variable selects either (docs/operations/ENVIRONMENT-VARIABLES.md, fixed values).
-// vercel.json sets the API address /api/admin/… and the former mount /studio/… to this
-// basePath before Next sees them; platformRoute accepts the same aliases.
+// vercel.json sets the public documents and Admin's old API address /studio/api/… to this basePath
+// before Next sees them; the API's public address is the mount itself (/admin-app/api/…).
 function legacyDocumentRedirect(request: NextRequest, publicOrigin: string) {
   const target = legacyStudioDocumentHref(request, {basePath: '/admin-app'});
   if (!target) return null;

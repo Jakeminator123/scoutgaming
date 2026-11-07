@@ -22,14 +22,14 @@ function load(){
   }});
   return module.exports.default;
 }
-test('bare technical root redirects permanently to public Admin without doubling basePath',async()=>{
+test('bare technical root redirects temporarily (307) to public Admin without doubling basePath',async()=>{
   const page=load();
-  await assert.rejects(page({searchParams:Promise.resolve({})}),error=>error.digest==='NEXT_REDIRECT;replace;https://public.example.invalid/admin;308;');
+  await assert.rejects(page({searchParams:Promise.resolve({})}),error=>error.digest==='NEXT_REDIRECT;replace;https://public.example.invalid/admin;307;');
 });
 test('legacy technical root bookmarks retain clip context and repeated query parameters',async()=>{
   const page=load();
   await assert.rejects(page({searchParams:Promise.resolve({dealer:'vera',event:'a&b',tag:['one','two'],empty:undefined})}),error=>{
-    assert.match(error.digest,/;308;$/);
+    assert.match(error.digest,/;307;$/);
     const destination=new URL(error.digest.split(';')[2]);
     assert.equal(destination.pathname,"/admin/dealers/vera",'the dealer moves into the dealer nav path');
     assert.equal(destination.searchParams.get('flik'),'klipp');

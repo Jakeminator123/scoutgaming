@@ -101,7 +101,8 @@ test('old Render document bookmarks redirect to canonical UI without forwarding 
   // Admin's mount before 2026-11-07 leads to Admin's mount, never to Studio on /studio.
   assert.equal(vercelIngressRequest(direct('/studio/activity'),ingress).redirect,'https://preview.example.test/admin-app/activity');
   assert.equal(vercelIngressRequest(direct('/studio/administration'),ingress).redirect,'https://preview.example.test/admin-app/administration');
-  for(const path of ['/studio','/studio/'])assert.equal(vercelIngressRequest(direct(path),ingress).redirect,'https://preview.example.test/admin',path);
+  // /studio is Studio on both hosts since 2026-11-07.
+  for(const path of ['/studio','/studio/'])assert.equal(vercelIngressRequest(direct(path),ingress).redirect,'https://preview.example.test/studio',path);
   assert.equal(vercelIngressRequest(direct('/v2?dealer=amira&rehearsal=1'),ingress).redirect,'https://preview.example.test/v2?dealer=amira&rehearsal=1');
   assert.equal(vercelIngressRequest(direct('/casino.html?dealer=astrid&rehearsal=1&operator=sg-test'),ingress).redirect,'https://preview.example.test/play?dealer=astrid&rehearsal=1');
   for(const path of ['/bo','/bo/','/bo/index.html'])assert.equal(vercelIngressRequest(direct(`${path}?token=secret`),ingress).redirect,'https://preview.example.test/admin/system?flik=drift');
@@ -110,9 +111,8 @@ test('old Render document bookmarks redirect to canonical UI without forwarding 
   for(const path of ['/studio-astrid','/studio-lissabon'])assert.equal(vercelIngressRequest(direct(`${path}?dealer=amira`),ingress).accepted,false,path);
   const state='a'.repeat(64),token='b'.repeat(43);
   for(const kind of ['game','lab'])assert.equal(vercelIngressRequest(direct(`/bo/login.html?returnTo=${encodeURIComponent(`/api/bo/${kind}-login?state=${state}`)}&token=secret`),ingress).redirect,'https://preview.example.test/admin/login');
-  // Admin's mount before 2026-11-07 (/studio) is forwarded as /admin-app, where Admin's login knows it.
-  for(const [path,forwarded] of [['/studio','/admin-app'],['/studio/administration','/admin-app/administration'],['/control','/control'],['/control/administration','/control/administration']])
-    assert.equal(vercelIngressRequest(direct(`/bo/login.html?returnTo=${encodeURIComponent(path)}`),ingress).redirect,`https://preview.example.test/admin/login?returnTo=${encodeURIComponent(forwarded)}`);
+  // A pass-through allowlist: Admin's login maps the old spellings once (studioLoginReturnTo).
+  for(const path of ['/studio','/studio/administration','/control','/control/administration'])assert.equal(vercelIngressRequest(direct(`/bo/login.html?returnTo=${encodeURIComponent(path)}`),ingress).redirect,`https://preview.example.test/admin/login?returnTo=${encodeURIComponent(path)}`);
   assert.equal(vercelIngressRequest(direct(`/bo/set-password.html?t=${token}&next=https://evil.invalid`),ingress).redirect,
     `https://preview.example.test/admin/set-password?t=${token}`);
   for(const token of ['short','a'.repeat(129),'a/b'])assert.equal(vercelIngressRequest(direct(`/bo/set-password.html?t=${encodeURIComponent(token)}`),ingress).redirect,'https://preview.example.test/admin/set-password');
@@ -364,7 +364,7 @@ test('game-only gateway keeps the Web-backed Vercel session check and misdirects
       const req = httpRequest({ host: '127.0.0.1', port: gateway.address().port, method: 'GET', path: '/studio', headers: { host: 'isolated.onrender.com' } }, res => { res.resume(); res.on('end', () => resolve(res)); });
       req.on('error', reject); req.end();
     });
-    assert.equal(direct.statusCode, 307); assert.equal(direct.headers.location, 'https://preview.example.test/admin', 'old Render bookmarks still lead to the canonical UI (Admin, not Studio on /studio)');
+    assert.equal(direct.statusCode, 307); assert.equal(direct.headers.location, 'https://preview.example.test/studio', '/studio means Studio on both hosts');
   } finally {
     for (const server of servers.reverse()) { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
   }

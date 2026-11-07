@@ -8,7 +8,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import config, { STUDIO_OWN_PATHS } from '../next.config.mjs';
+import config, { RETIRED_ADMIN_PATHS, STUDIO_OWN_PATHS } from '../next.config.mjs';
 import { STUDIO_BASE_PATH, studioUrl, withoutBasePath } from '../lib/base-path.mjs';
 
 const app = fileURLToPath(new URL('..', import.meta.url));
@@ -41,15 +41,19 @@ test('Studio har den fasta basePath /studio som vercel.json skickar till tjänst
     const rule = vercel.services.admin.routes.find(row => new RegExp(row.src).test(path));
     return rule ? path.replace(new RegExp(rule.src), rule.transforms[0].args) : null;
   };
-  for (const path of ['/studio', '/studio/', '/studio/snabb', '/studio/scen', '/studio/api', '/studio/api/', '/studio/api/media', '/studio/api/media/tables/x.webp', '/studio/admin']) {
+  for (const path of ['/studio', '/studio/', '/studio/snabb', '/studio/scen', '/studio/api/media', '/studio/api/media/tables/x.webp', '/studio/admin', '/api/admin/jobs']) {
     assert.equal(transformed(path), null, path);
   }
+  // API-roten svarar med Admins JSON (hälsovägen), inte en HTML-404.
+  for (const path of ['/studio/api', '/studio/api/']) assert.equal(transformed(path), '/admin-app/api/health', path);
+  // Admins API har en enda publika adress, monteringen /admin-app/api; /api/admin är ingen adress.
+  assert.equal(sources.includes('/api/admin/:path*'), false);
   for (const [path, to] of [['/studio/api/jobs/snabb', '/admin-app/api/jobs/snabb'], ['/studio/api/jobs/x/import', '/admin-app/api/jobs/x/import'],
     ['/studio/api/project', '/admin-app/api/project'], ['/studio/api/mediax', '/admin-app/api/mediax']]) assert.equal(transformed(path), to, path);
   // Den första omskrivning som träffar avgör tjänsten (path-to-regexp som Vercel).
   const service = path => vercel.rewrites.find(rule => pathToRegexp(rule.source, [], { delimiter: '/', strict: false }).test(path))?.destination.service;
   for (const [path, to] of [['/studio', 'studio'], ['/studio/snabb', 'studio'], ['/studio/api/media', 'studio'], ['/studio/api/media/tables/x.webp', 'studio'],
-    ['/studio/api/jobs/x/import', 'admin'], ['/studio/api/project', 'admin'], ['/studio/api/mediax', 'admin'], ['/studio/admin', 'studio'], ['/skapa/snabb', 'studio']]) {
+    ['/studio/api/jobs/x/import', 'admin'], ['/studio/api/project', 'admin'], ['/studio/api/mediax', 'admin'], ['/studio/admin', 'studio'], ['/skapa/snabb', 'studio'], ['/studio/api', 'admin'], ['/admin-app/api/jobs', 'admin'], ['/api/admin/jobs', 'web']]) {
     assert.equal(service(path), to, path);
   }
   // Leveransen styr fortfarande bara main och preview.
@@ -90,16 +94,21 @@ test('omdirigeringarna: roten lokalt, den gamla adressen /skapa och Admins gamla
     for (const [path, to] of [['/skapa', '/studio'], ['/skapa/snabb', '/studio/snabb'], ['/skapa/api/media/tables/x.webp', '/studio/api/media/tables/x.webp']]) {
       assert.equal(redirectOf(redirects, path)?.to, to, path);
     }
-    // Allt under /studio som inte är Studios eget var Admins tekniska basväg: dit leder /admin-app.
+    // Bara Admins kända gamla vägar under /studio leder till /admin-app; allt annat är Studios.
     assert.deepEqual([...STUDIO_OWN_PATHS], ['snabb', 'scen', 'api/media', '_next', 'favicon.ico']);
+    for (const path of RETIRED_ADMIN_PATHS) assert.equal(redirectOf(redirects, `/studio/${path}`)?.to, `/admin-app/${path}`, path);
     for (const [path, to] of [['/studio/api/jobs/snabb', '/admin-app/api/jobs/snabb'], ['/studio/api/project', '/admin-app/api/project'],
       ['/studio/admin', '/admin-app/admin'], ['/studio/admin/dealers/paow', '/admin-app/admin/dealers/paow'], ['/studio/lobby', '/admin-app/lobby'],
       ['/studio/partner/login', '/admin-app/partner/login'], ['/studio/assistant-widget.js', '/admin-app/assistant-widget.js'],
-      ['/studio/activity', '/admin-app/activity'], ['/studio/administration', '/admin-app/administration'], ['/studio/snabbare', '/admin-app/snabbare']]) {
+      ['/studio/activity', '/admin-app/activity'], ['/studio/administration', '/admin-app/administration'], ['/studio/api', '/admin-app/api'],
+      ['/studio/control/clips', '/admin-app/control/clips'], ['/studio/login', '/admin-app/login']]) {
       assert.equal(redirectOf(redirects, path)?.to, to, path);
     }
     // Studios egna sidor, medievägen och Nexts filer leder ingenstans.
-    for (const path of ['/studio', '/studio/snabb', '/studio/scen', '/studio/api/media/tables/x.webp', '/studio/_next/static/chunk.js', '/studio/favicon.ico', '/admin', '/api/admin/jobs']) {
+    // Nya Studio-sidor och Nexts metadatafiler hamnar inte i Admin, inte heller namn som bara börjar som en gammal väg.
+    for (const path of ['/studio', '/studio/snabb', '/studio/scen', '/studio/api/media/tables/x.webp', '/studio/_next/static/chunk.js', '/studio/favicon.ico', '/admin', '/api/admin/jobs',
+      '/studio/robots.txt', '/studio/sitemap.xml', '/studio/icon', '/studio/icon.png', '/studio/apple-icon', '/studio/opengraph-image', '/studio/manifest.webmanifest',
+      '/studio/bibliotek', '/studio/snabbare', '/studio/administrationen', '/studio/apis', '/studio/api/media', '/studio/assistant-widget.jsx']) {
       assert.equal(redirectOf(redirects, path), null, path);
     }
   } finally { if (before === undefined) delete process.env.VERCEL; else process.env.VERCEL = before; }

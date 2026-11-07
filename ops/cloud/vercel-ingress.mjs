@@ -67,8 +67,9 @@ export function vercelIngressRequest(request, ingress) {
       ['/roulette','/play/roulette'],['/play/roulette','/play/roulette'],
       ['/bo','/admin/system?flik=drift'],['/bo/','/admin/system?flik=drift'],['/bo/index.html','/admin/system?flik=drift'],
       ['/bo/login.html','/admin/login'],['/bo/set-password.html','/admin/set-password'],
-      // Admin's mount before 2026-11-07; /studio on the public origin is Studio (apps/studio) now.
-      ['/studio','/admin'],['/studio/','/admin'],['/studio/activity','/admin-app/activity'],['/studio/administration','/admin-app/administration'],['/lab','/admin']]);
+      // /studio means the same on both hosts: Studio (apps/studio) since 2026-11-07. Admin's old documents under it
+      // lead to the mount, as the Studio app itself does on the public origin.
+      ['/studio','/studio'],['/studio/','/studio'],['/studio/activity','/admin-app/activity'],['/studio/administration','/admin-app/administration'],['/lab','/admin']]);
     const destination=documents.get(rawPath);
     if(destination){
       const target=new URL(destination,ingress.publicOrigin),source=new URL(request.url,ingress.transportOrigin);
@@ -76,9 +77,8 @@ export function vercelIngressRequest(request, ingress) {
       if (rawPath === '/blackjack' && source.searchParams.has('operator') && !source.searchParams.has('launch')) return {accepted:false,transported:false};
       if(rawPath==='/bo/login.html'){
         const value=source.searchParams.get('returnTo');
-        // Admin's mount before 2026-11-07, /studio, is /admin-app now (the same table as services/game/server.mjs).
-        const returns=new Map([['/studio','/admin-app'],['/studio/administration','/admin-app/administration'],['/control','/control'],['/control/administration','/control/administration']]);
-        if(value && returns.has(value))target.searchParams.set('returnTo',returns.get(value));
+        // A pass-through allowlist; Admin's login (studioLoginReturnTo) maps the old spellings itself.
+        if(value && ['/studio','/studio/administration','/control','/control/administration'].includes(value))target.searchParams.set('returnTo',value);
       }else if(rawPath==='/bo/set-password.html'){
         const value=source.searchParams.get('t');
         if(value && /^[A-Za-z0-9_-]{32,128}$/.test(value))target.searchParams.set('t',value);

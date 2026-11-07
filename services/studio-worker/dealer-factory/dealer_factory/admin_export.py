@@ -57,7 +57,7 @@ def peek_files(dealer_dir: Path, name: str) -> dict[str, Any]:
 
 SPEECH_SNIPPET = """(async () => {{
   const declarations = {declarations};
-  const registry = await (await fetch('/api/admin/videos', {{cache: 'no-store'}})).json();
+  const registry = await (await fetch('/admin-app/api/videos', {{cache: 'no-store'}})).json();
   for (const [file, recordedSpeech] of Object.entries(declarations)) {{
     const video = registry.videos.find(v => v.sha256 === recordedSpeech.videoSha256 && v.classification?.dealerId === recordedSpeech.dealerId);
     if (!video) {{
@@ -67,7 +67,7 @@ SPEECH_SNIPPET = """(async () => {{
       continue;
     }}
     if (video.classification.recordedSpeech) {{ console.log('redan deklarerad:', file); continue; }}
-    const res = await fetch('/api/admin/videos/classify', {{method: 'POST', headers: {{'Content-Type': 'application/json'}},
+    const res = await fetch('/admin-app/api/videos/classify', {{method: 'POST', headers: {{'Content-Type': 'application/json'}},
       body: JSON.stringify({{id: video.id, sha256: video.sha256, previous: video.classification, metadata: {{...video.classification, recordedSpeech}}}})}});
     console.log(res.ok ? 'OK ' : 'FEL', file, res.ok ? '' : await res.text());
   }}

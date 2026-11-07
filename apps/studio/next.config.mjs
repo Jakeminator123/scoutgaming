@@ -9,10 +9,17 @@ const root = dirname(fileURLToPath(import.meta.url));
 // (packages/presentation, packages/studio-access) utan att kopiera dem, därför externalDir och
 // spårningsroten i repots rot.
 
-// Studios egna adresser under basePath. Allt annat under /studio var Admins tekniska basväg till 2026-11-07
-// (docs/operations/CLOUD-DELIVERY.md, Admins adresser).
+// Studios egna adresser under basePath i dag. Nya sidor och Nexts metadatafiler (robots, icon, opengraph-image)
+// hör till Studio utan att stå här: bara de kända gamla Admin-vägarna nedan leds vidare.
 export const STUDIO_OWN_PATHS = Object.freeze(['snabb', 'scen', 'api/media', '_next', 'favicon.ico']);
-const RETIRED_ADMIN_PATH = `${STUDIO_BASE_PATH}/:path((?!(?:${STUDIO_OWN_PATHS.map(path => path.replaceAll('.', '\\.')).join('|')})(?:/|$)).+)`;
+// Admins vägar under /studio till 2026-11-07, då /studio var Admins tekniska basväg (docs/operations/CLOUD-DELIVERY.md,
+// Admins adresser): sidorna, inloggningen, de gamla verktygens dokument och den publika filen. En ändlig, känd mängd;
+// API:t (api utom Studios api/media) läggs till i mönstret. På Vercel når /studio/api/… aldrig Studio (vercel.json
+// skickar det till Admin); lokalt leds det hit.
+export const RETIRED_ADMIN_PATHS = Object.freeze(['admin', 'partner', 'lobby', 'control', 'login', 'set-password', 'administration',
+  'activity', 'guide', 'lissabon', 'probe', 'tree', 'videos', 'zones', 'events', 'compositions', 'rehearsal', 'preview', 'openclaw',
+  'operator-chat', 'clips', 'replies', 'ops', 'assistant-widget.js']);
+const RETIRED_ADMIN_PATH = `${STUDIO_BASE_PATH}/:path((?:${RETIRED_ADMIN_PATHS.map(path => path.replaceAll('.', '\\.')).join('|')})(?:/.*)?|api(?:/(?!media(?:/|$)).*)?)`;
 
 export default {
   basePath: STUDIO_BASE_PATH,
@@ -36,8 +43,8 @@ export default {
       // Den gamla adressen /skapa leder hit tills vidare; vercel.json skickar /skapa/* till den här tjänsten.
       { source: '/skapa', destination: STUDIO_BASE_PATH, basePath: false, permanent: false },
       { source: '/skapa/:path*', destination: `${STUDIO_BASE_PATH}/:path*`, basePath: false, permanent: false },
-      // Admins basväg till 2026-11-07: gamla bokmärken, en spelmotor som ännu inte deployats om och äldre skript
-      // leder till Admins montering /admin-app med samma metod och body (307), utom Studios egna adresser.
+      // Admins gamla vägar under /studio (RETIRED_ADMIN_PATHS): gamla bokmärken och en spelmotor som ännu inte
+      // deployats om leder till Admins montering /admin-app med samma metod och body (307).
       { source: RETIRED_ADMIN_PATH, destination: '/admin-app/:path', basePath: false, permanent: false },
     ];
   },

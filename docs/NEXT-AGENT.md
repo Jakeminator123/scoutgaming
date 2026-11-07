@@ -22,11 +22,11 @@ En daterad uppgift här är inte aktuell molnacceptans.
 - Motorn på Render `croupier-v3` kör `17e395e2b` (= `origin/main` 00:40Z 6 november, deployad av
   INFRA-agenten); Vercel kör samma commit. Läs `/__cloud/version` mot `origin/main` före nästa deploy.
 - Admin heter `apps/admin` (till 7 november `apps/studio`) med den tekniska basvägen `/admin-app`;
-  API:ernas adress är `/api/admin/…`. Studio, skapandeytan, heter `apps/studio` (till 7 november
+  API:ernas adress är `/admin-app/api/…`. Studio, skapandeytan, heter `apps/studio` (till 7 november
   `apps/video-studio`) och har adressen `/studio` (`/studio/snabb` är Ny dealer); `/skapa` och `/snabb` leder
   dit, och Admins gamla vägar under `/studio` leder till `/admin-app` från Studio-appen. Deployordningen
   (Vercel, motorn, jobbmotorn) och jobbmotorns `buildFilter` i Render står i
-  [CLOUD-DELIVERY](operations/CLOUD-DELIVERY.md#admins-adresser-admin-app-apiadmin-och-den-gamla-studio).
+  [CLOUD-DELIVERY](operations/CLOUD-DELIVERY.md#admins-adresser-admin-app-och-den-gamla-studio).
 - Studio-migreringarna 025 och 026 är applicerade i produktionen. Studio-workern
   (`scoutgaming-studio-worker`, [guide](../services/studio-worker/README.md)) är i drift, men imagen kan
   ännu bara snabblägets `plan` och `status`; PR:en för media pågår.
@@ -188,7 +188,7 @@ Underlaget ligger i Jakobs lokala leveransmapp.
 
 ## Studio-workern
 
-- `services/studio-worker` ([guide](../services/studio-worker/README.md)) kör Studio-jobb ur kön `croupier_studio.studio_jobs` (Studio 025, valfri) med journal och artefakter under `croupier/jobs/<id>/` och filmbanken under `croupier/bank/<bank>/`. I drift sedan 2026-11-06: Studio 025, rollen `scoutgaming_main_worker` och Render-tjänsten `scoutgaming-studio-worker` (`srv-dbmgohdbedkc73e2lc90`, Starter, autodeploy från `main` via `buildFilter`); eko-jobbet gick igenom. Filmbanken och materialbanken är uppladdade och kontrollerade (2026-11-06, Jakobs ja), `RUNWAY_API_KEY` är satt och planen/`status`/`bord` gick igenom som jobb. Imagen kör snabblägets steg utom `entre` och `lobbymedia` (kräver videostudions server och Chromium) från PR:en `jakob/claude-studio-worker-media-1106`; disken `/var/data` och planen Standard läggs till i Render av INFRA (README:ns kravtabell och Drift). `/studio/snabb` (kort adress `/snabb`, till 2026-11-07 `/skapa/snabb`) gör en dealer ur foto och/eller beskrivning som en kedja av jobb av typen `snabb` (workerns README, *Snabbjobbet*); sista steget lägger in dealern i Admin via `POST /api/admin/jobs/<id>/import`, som kräver `STUDIO_WORKER_ADMIN_TOKEN` i Vercel `scoutgaming` och i workern samt `CROUPIER_PUBLIC_ORIGIN` i workern (inte satta 2026-11-06; planen visar dem som saknade). En jobblista i Admin är en egen PR.
+- `services/studio-worker` ([guide](../services/studio-worker/README.md)) kör Studio-jobb ur kön `croupier_studio.studio_jobs` (Studio 025, valfri) med journal och artefakter under `croupier/jobs/<id>/` och filmbanken under `croupier/bank/<bank>/`. I drift sedan 2026-11-06: Studio 025, rollen `scoutgaming_main_worker` och Render-tjänsten `scoutgaming-studio-worker` (`srv-dbmgohdbedkc73e2lc90`, Starter, autodeploy från `main` via `buildFilter`); eko-jobbet gick igenom. Filmbanken och materialbanken är uppladdade och kontrollerade (2026-11-06, Jakobs ja), `RUNWAY_API_KEY` är satt och planen/`status`/`bord` gick igenom som jobb. Imagen kör snabblägets steg utom `entre` och `lobbymedia` (kräver videostudions server och Chromium) från PR:en `jakob/claude-studio-worker-media-1106`; disken `/var/data` och planen Standard läggs till i Render av INFRA (README:ns kravtabell och Drift). `/studio/snabb` (kort adress `/snabb`, till 2026-11-07 `/skapa/snabb`) gör en dealer ur foto och/eller beskrivning som en kedja av jobb av typen `snabb` (workerns README, *Snabbjobbet*); sista steget lägger in dealern i Admin via `POST /admin-app/api/jobs/<id>/import`, som kräver `STUDIO_WORKER_ADMIN_TOKEN` i Vercel `scoutgaming` och i workern samt `CROUPIER_PUBLIC_ORIGIN` i workern (inte satta 2026-11-06; planen visar dem som saknade). En jobblista i Admin är en egen PR.
 
 ## Uppföljningar
 
@@ -211,7 +211,7 @@ Underlaget ligger i Jakobs lokala leveransmapp.
   som leder vidare till `/lobby` (läst 2026-11-05); texten om roten ska säga det
   (`gameEntryRedirect` i `packages/navigation/game-entry.mjs`).
 - Snabbläge och `services/studio-worker`: Postgres-kön `studio_jobs`, Blob-journalen
-  `croupier/jobs/<id>/`, `POST/GET /api/admin/jobs` och variabeln `STUDIO_WORKER_TOKEN` (förs in i
+  `croupier/jobs/<id>/`, `POST/GET /admin-app/api/jobs` och variabeln `STUDIO_WORKER_TOKEN` (förs in i
   miljövariabelregistret när koden läser den). Byggs av VIDEO-sessionen.
 - Studio (`apps/studio`, `/studio`) efter rivningen av den manuella videostudion (7 november): sidan Ny dealer och exportläget för snabblägets skript är kvar. Utkasten under `croupier/skapa/` i Blob (prefixet behåller det gamla namnet) har ingen skrivare längre och gallras med eget mandat. Omdirigeringarna från `/skapa`, `/snabb` och Admins gamla vägar under `/studio` är tillfälliga; när inget anropar dem längre tas de bort.
 - Motorkärnan efter RNG-integreringen: presentationsporten och vetot (MOTORKARNA steg 5–6), hashkedjad spellogg för

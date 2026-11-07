@@ -13,7 +13,7 @@ Reglerna står i [AGENTS.md](AGENTS.md). [Ordlistan](docs/TERMINOLOGI.md) förkl
 
 | Del | Kod | Drift |
 | --- | --- | --- |
-| Admin, lobby, partner | `apps/admin` (basePath `/admin-app`; publika vägar `/admin`, `/lobby`, `/partner`; API `/api/admin/…`) | Vercel, team `scoutgaming`, projekt `scoutgaming` → www.scoutgaming.tech |
+| Admin, lobby, partner | `apps/admin` (basePath `/admin-app`; publika vägar `/admin`, `/lobby`, `/partner`; API `/admin-app/api/…`) | Vercel, team `scoutgaming`, projekt `scoutgaming` → www.scoutgaming.tech |
 | Studio, skapandeytan: Ny dealer `/studio/snabb` (kort adress `/snabb`); `/skapa` och Admins gamla vägar under `/studio` leder vidare | `apps/studio` (basePath `/studio`) | Vercel, samma projekt (tjänsten `studio`) |
 | Startsida och spelstart `/game?game=…` | `apps/web`; äldre `/play/blackjack` omdirigeras hit | Vercel, samma projekt (`vercel.json` styr tjänsterna) |
 | Tal | `apps/speech` | Vercel |

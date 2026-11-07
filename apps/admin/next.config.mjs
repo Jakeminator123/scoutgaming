@@ -7,8 +7,8 @@ const appTraceRoutes = entries => Object.fromEntries(Object.entries(entries)
   .flatMap(([route, files]) => [[route, files], [`/app${route}`, files]]));
 // Admin is always mounted under /admin-app on the public origin; no variable selects
 // it (docs/operations/ENVIRONMENT-VARIABLES.md, fixed values). The browser reads the same value.
-// vercel.json sets the public documents (/admin, /partner, /lobby), the API address (/api/admin/…)
-// and the mount before 2026-11-07 (/studio/…) to this path before Next sees them
+// vercel.json sets the public documents (/admin, /partner, /lobby) and Admin's old API address /studio/api/…
+// to this path before Next sees them; the API's public address is the mount itself, /admin-app/api/…
 // (docs/operations/CLOUD-DELIVERY.md, Admins adresser).
 const ADMIN_BASE_PATH = '/admin-app';
 export default {

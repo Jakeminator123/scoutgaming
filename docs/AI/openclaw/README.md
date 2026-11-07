@@ -134,7 +134,7 @@ Jakobs beslut 2026-11-05: OpenClaw ska kunna ställas in i Admin
 - **Personlighet.** Admin › Dealers › Röst och persona › **Personlighet och
   beteende** sparar dealerns `personaProfile` (version 1): språk, ton och
   personlighet, stil vid klippval och svarslängd (`replyStyle`, en eller två
-  meningar och 40–220 tecken) med `POST /api/admin/dealers/persona`, projektets
+  meningar och 40–220 tecken) med `POST /admin-app/api/dealers/persona`, projektets
   revision och audit. **Regler för bordet** (`DEALER_TABLE_RULES` i
   [dealer-chat-persona.mjs](../../../packages/presentation/contracts/dealer-chat-persona.mjs))
   visas skrivskyddade; de ligger i servern och ingen personlighetstext kan ändra

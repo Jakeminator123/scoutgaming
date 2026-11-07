@@ -10,10 +10,10 @@
 //   … --session-cache               spara inloggningen mellan körningar (%LOCALAPPDATA%\scoutgaming-vera-import\session.json)
 //   node services/studio-worker/tools/tal-upload.mjs --forget-session
 //
-// Skarp körning gör per tagning exakt: POST /api/admin/videos/upload (prepare → privat Blob
+// Skarp körning gör per tagning exakt: POST /admin-app/api/videos/upload (prepare → privat Blob
 // croupier/media/dealers/<dealer>/review/uploads/<id>/<sha256>.mp4 → commit) med klassningen
 //   {dealerId, kind speech, eventId speak.<replik>|speak.other, situation <replik>, role alternative, recordedSpeech},
-// sedan POST /api/admin/videos/measure-timing (Admins Mät speltid, som sätter källan verified-embedded-av).
+// sedan POST /admin-app/api/videos/measure-timing (Admins Mät speltid, som sätter källan verified-embedded-av).
 // Verktyget GODKÄNNER ALDRIG talet och väljer aldrig standard i talfacket: det är Jakobs tryck i Admin (Röst & tal →
 // Inspelat tal → språk → replik: Godkänn tal, sedan standard, sedan publicera). Deklarationen ska ha source och review
 // "pending"; något annat stoppas. Samma bytes som redan finns hos dealern laddas aldrig upp igen.
@@ -137,24 +137,30 @@ export function createAdminClient({ origin = PRODUCTION_ORIGIN, apply = false, s
   class HttpError extends Error {
     constructor(method, url, status, body) { super(`${method} ${new URL(url).pathname} → ${status} ${body?.code ?? body?.error ?? ''}`); this.status = status; this.body = body; this.code = body?.code ?? body?.error ?? null; }
   }
-  // Admins API-adress sedan 2026-11-07 är /api/admin. Före Vercel-deployen av adressbytet svarar den 404 från webben
-  // (inget Admin-fel); då går klienten över till den gamla adressen /studio/api, som vercel.json fortsätter att
-  // skriva om till Admin efter deployen (ingen omdirigering, så redirect: 'manual' håller).
-  const API = '/api/admin', LEGACY_API = '/studio/api';
-  let apiBase = API;
-  const address = p => (apiBase !== API && p.startsWith(`${API}/`) ? apiBase + p.slice(API.length) : p);
-  const adminError = body => typeof body?.error === 'string' || typeof body?.code === 'string';
+  // Admins API ligger på monteringen /admin-app/api sedan 2026-11-07. Före Vercel-deployen av adressbytet finns den
+  // inte (webbens 404 utan JSON); då går klienten över till den gamla adressen /studio/api, som vercel.json fortsätter
+  // att skriva om till Admin efter deployen (ingen omdirigering, så redirect: 'manual' håller). Adressen väljs en gång
+  // per process med en sond på exakt /admin-app/api/health; ingen annan 404 byter adress.
+  const API = '/admin-app/api', LEGACY_API = '/studio/api';
+  let apiBase = null;
+  async function resolveApiBase() {
+    if (apiBase) return apiBase;
+    const res = await fetch(`${origin}${API}/health`, { method: 'GET', redirect: 'manual', headers: { 'user-agent': UA, accept: 'application/json' } });
+    const text = await res.text();
+    let json = true; try { JSON.parse(text); } catch { json = false; }
+    return (apiBase = res.status === 404 && !json ? LEGACY_API : API);
+  }
+  const address = (base, p) => (base !== API && p.startsWith(`${API}/`) ? base + p.slice(API.length) : p);
   async function request(method, p, json) {
-    if (!apply && method !== 'GET' && p !== '/api/admin/auth/login') throw new TalError('tal_torrkorning', `intern spärr: ${method} ${p} i torrkörning`);
+    if (!apply && method !== 'GET' && p !== '/admin-app/api/auth/login') throw new TalError('tal_torrkorning', `intern spärr: ${method} ${p} i torrkörning`);
     const cookie = [...jar].map(([k, val]) => `${k}=${val}`).join('; ');
     const headers = { origin, referer: `${origin}/admin`, 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'cors', 'user-agent': UA, accept: 'application/json',
       ...(cookie ? { cookie } : {}), ...(json !== undefined ? { 'content-type': 'application/json' } : {}) };
-    const url = `${origin}${address(p)}`;
+    const url = `${origin}${address(await resolveApiBase(), p)}`;
     const res = await fetch(url, { method, redirect: 'manual', headers, ...(json !== undefined ? { body: JSON.stringify(json) } : {}) });
     for (const c of res.headers.getSetCookie?.() ?? []) { const [pair] = c.split(';'); const i = pair.indexOf('='); const k = pair.slice(0, i).trim(); const val = pair.slice(i + 1); if (val) jar.set(k, val); else jar.delete(k); }
     const text = await res.text();
     let body = null; try { body = text ? JSON.parse(text) : null; } catch { body = { raw: text.slice(0, 200) }; }
-    if (res.status === 404 && apiBase === API && p.startsWith(`${API}/`) && !adminError(body)) { apiBase = LEGACY_API; return request(method, p, json); }
     if (res.status < 200 || res.status > 299) throw new HttpError(method, url, res.status, body);
     return body;
   }
@@ -169,7 +175,7 @@ export function createAdminClient({ origin = PRODUCTION_ORIGIN, apply = false, s
         const saved = readJson(SESSION_FILE);
         if (saved.origin === origin && jwtExpiry(saved.bo_jwt) > Date.now() + 3600_000) {
           jar.set('bo_jwt', saved.bo_jwt);
-          await get('/api/admin/project');
+          await get('/admin-app/api/project');
           return (who = { username: saved.username, role: saved.role, cached: true });
         }
       } catch { jar.clear(); }
@@ -177,7 +183,7 @@ export function createAdminClient({ origin = PRODUCTION_ORIGIN, apply = false, s
     const values = env ?? readEnvLocal(root);
     if (!values.JAKOB_ADMIN_LOGIN_UN || !values.JAKOB_ADMIN_LOGIN_PW) stop('tal_inloggning_saknas', 'Admin-inloggningen (JAKOB_ADMIN_LOGIN_UN/_PW) saknas i .env.local');
     let body;
-    try { body = await post('/api/admin/auth/login', { user: values.JAKOB_ADMIN_LOGIN_UN, pass: values.JAKOB_ADMIN_LOGIN_PW, returnTo: '/admin' }); }
+    try { body = await post('/admin-app/api/auth/login', { user: values.JAKOB_ADMIN_LOGIN_UN, pass: values.JAKOB_ADMIN_LOGIN_PW, returnTo: '/admin' }); }
     catch (e) { if (e.status === 429) stop('tal_inloggning_sparrad', 'inloggningen är spärrad (429). Vänta 15 minuter; --session-cache sparar inloggningen.'); throw e; }
     if (!body?.ok || !jar.has('bo_jwt')) stop('tal_inloggning_misslyckades', 'inloggningen gav ingen bo_jwt');
     if (sessionCache) {
@@ -187,9 +193,9 @@ export function createAdminClient({ origin = PRODUCTION_ORIGIN, apply = false, s
     return (who = { username: body.username, role: body.role, cached: false });
   }
   const live = list => list.filter(x => !x.deletion && !x.classification?.archived);
-  return Object.freeze({ origin, apply, signIn, get, post, async videos() { return live((await get('/api/admin/videos')).videos ?? []); },
+  return Object.freeze({ origin, apply, signIn, get, post, async videos() { return live((await get('/admin-app/api/videos')).videos ?? []); },
     async dealer(id) {
-      const project = await get('/api/admin/project');
+      const project = await get('/admin-app/api/project');
       return (project?.value?.dealers ?? project?.project?.dealers ?? project?.dealers ?? []).find(d => d.id === id) ?? null;
     } });
 }
@@ -226,12 +232,12 @@ export async function uploadTake({ client, contracts: C, take, log = () => {}, r
   else {
     act(`ladda upp ${path.basename(take.file)} → croupier/media/dealers/${dealerId}/review/uploads/<id>/${short(fileSha)}….mp4 (alternativ, granskning pending)`);
     if (client.apply) {
-      const grant = await client.post('/api/admin/videos/upload', { operation: 'prepare', sha256: fileSha, size: bytes.length, contentType: 'video/mp4', classification });
+      const grant = await client.post('/admin-app/api/videos/upload', { operation: 'prepare', sha256: fileSha, size: bytes.length, contentType: 'video/mp4', classification });
       if (grant.pathname !== `croupier/media/dealers/${dealerId}/review/uploads/${grant.id}/${fileSha}.mp4`) stop('tal_grant_sokvag', 'oväntad grant-sökväg');
       const { put } = C.blobClient();
       const stored = await put(grant.pathname, bytes, { access: 'private', token: grant.clientToken, contentType: 'video/mp4', multipart: bytes.length > 5 * 1024 * 1024 });
       if (stored.pathname !== grant.pathname) stop('tal_blob_mal', `Blob-målet avviker: ${stored.pathname}`);
-      const done = await client.post('/api/admin/videos/upload', { operation: 'commit', ticket: grant.ticket });
+      const done = await client.post('/admin-app/api/videos/upload', { operation: 'commit', ticket: grant.ticket });
       receipt('upload', { id: done.id, sha256: fileSha, duplicate: done.duplicate ?? false });
       videos = await client.videos();
       record = videos.find(x => x.id === done.id) ?? null;
@@ -244,7 +250,7 @@ export async function uploadTake({ client, contracts: C, take, log = () => {}, r
     if (client.apply) {
       let res;
       for (let attempt = 1; ; attempt += 1) {
-        try { res = await client.post('/api/admin/videos/measure-timing', { id: record.id, sha256: record.sha256, expectedRevision: record.revision }); break; }
+        try { res = await client.post('/admin-app/api/videos/measure-timing', { id: record.id, sha256: record.sha256, expectedRevision: record.revision }); break; }
         catch (e) { if (attempt < 10 && e.status === 503 && /busy/.test(e.code ?? '')) { await sleep(3000); continue; } throw e; }
       }
       frames = res.media?.mediaTiming?.video?.frameCount ?? null;

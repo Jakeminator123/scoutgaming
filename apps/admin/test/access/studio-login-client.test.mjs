@@ -17,13 +17,22 @@ test('native login returnTo preserves current Studio views and refuses the retir
     assert.equal(studioLoginReturnTo(value),value);
     assert.equal(studioLoginDestination(value,'/admin-app/api/auth'),value);
     assert.equal(studioLoginDestination(value,'/api/auth'),value.slice('/admin-app'.length) || '/');
-    // Admin's mount before 2026-11-07, /studio, means the same document (old bookmarks and /bo/login.html).
+    // Admin's mount before 2026-11-07, /studio, means the same document for its real old documents (old
+    // bookmarks and /bo/login.html); /studio itself is Studio now.
+    if (value === '/admin-app') continue;
     const retired = '/studio' + value.slice('/admin-app'.length);
     assert.equal(studioLoginReturnTo(retired),value,retired);
     assert.equal(studioLoginDestination(retired,'/admin-app/api/auth'),value,retired);
   }
-  // Only exact Admin documents: Studio's own pages and anything else under /studio fall back to /admin.
-  for (const value of ['/studio/','/studio/snabb','/studio/scen','/studio/administration?secret=x','/studio/tree/child','/studios','/studio//tree'])
+  // Studio's live documents on the same origin come back to Studio, on both auth bases.
+  const kedja = '/studio/snabb?kedja=6f1c2b3a-4d5e-4f60-8a71-000000000501';
+  for (const value of ['/studio','/studio/snabb',kedja]) {
+    assert.equal(studioLoginReturnTo(value),value,value);
+    for (const authBase of ['/api/auth','/admin-app/api/auth']) assert.equal(studioLoginDestination(value,authBase),value,value);
+  }
+  // Nothing else under /studio: unknown pages, other queries and near-misses fall back to /admin.
+  for (const value of ['/studio/','/studio/scen','/studio/bibliotek','/studio/snabb?kedja=x','/studio/snabb?kedja=6f1c2b3a-4d5e-4f60-8a71-000000000501&next=https://evil.test',
+    '/studio/snabb?other=1','/studio/administration?secret=x','/studio/tree/child','/studios','/studio//tree'])
     assert.equal(studioLoginReturnTo(value),'/admin',value);
   for (const kind of ['game','lab']) {
     const value = `/api/bo/${kind}-login?state=${'a'.repeat(64)}`;

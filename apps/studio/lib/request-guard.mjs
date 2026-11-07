@@ -9,7 +9,7 @@
 // eller JSON, 503 utan konfiguration). Routerna kräver dessutom att anropet kommer från sidans eget
 // ursprung: Origin är CROUPIER_PUBLIC_ORIGIN, sec-fetch-site är same-origin, ingen next-action, och
 // skrivningar är JSON. Skrivande och betalda anrop verifierar sessionen igen mot Neon. Server only.
-import { ADMIN_LOGIN_URL, SkapaAccessError, adminSession } from './auth/admin-session.mjs';
+import { ADMIN_LOGIN_URL, SkapaAccessError, adminLoginUrl, adminSession } from './auth/admin-session.mjs';
 import { STUDIO_BASE_PATH } from './base-path.mjs';
 import { isLocalRequest } from './coordinates/local-request.mjs';
 import { runsOnVercel } from './platform.mjs';
@@ -133,7 +133,7 @@ export async function proxyDecision(request, { env = process.env, session = admi
     if (api) return failure.toResponse();
     if (failure.statusCode === 401) {
       return page(401, 'Logga in i Admin', 'Studio är bara för administratörer. Logga in i Admin och öppna sedan www.scoutgaming.tech/studio igen.',
-        { href: ADMIN_LOGIN_URL, label: 'Logga in i Admin' });
+        { href: adminLoginUrl(pathname), label: 'Logga in i Admin' });
     }
     if (failure.statusCode === 403) return page(403, 'Ingen behörighet', 'Sidan kräver rollen admin. Kontot du är inloggad med har den inte.', { href: '/admin', label: 'Till Admin' });
     return page(503, 'Inte tillgänglig', 'Sidan är inte konfigurerad i den här miljön. Inget har sparats eller ändrats.');

@@ -52,15 +52,9 @@
           "continue": true
         },
         {
-          "src": "^/api/admin$",
-          "dest": "/admin-app/api",
-          "transforms": [{ "type": "request.path", "op": "set", "args": "/admin-app/api" }],
-          "continue": true
-        },
-        {
-          "src": "^/api/admin/(.*)$",
-          "dest": "/admin-app/api/$1",
-          "transforms": [{ "type": "request.path", "op": "set", "args": "/admin-app/api/$1" }],
+          "src": "^/studio/api/?$",
+          "dest": "/admin-app/api/health",
+          "transforms": [{ "type": "request.path", "op": "set", "args": "/admin-app/api/health" }],
           "continue": true
         },
         {
@@ -79,7 +73,6 @@
     { "source": "/lipsync-moving/:path*", "destination": { "service": "speech" } },
     { "source": "/shared-room/:path*", "destination": { "service": "speech" } },
     { "source": "/admin-app/:path*", "destination": { "service": "admin" } },
-    { "source": "/api/admin/:path*", "destination": { "service": "admin" } },
     { "source": "/partner/:path*", "destination": { "service": "admin" } },
     { "source": "/admin/:path*", "destination": { "service": "admin" } },
     { "source": "/lobby/:path*", "destination": { "service": "admin" } },

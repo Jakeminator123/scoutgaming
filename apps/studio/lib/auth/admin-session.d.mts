@@ -1,5 +1,6 @@
 export const ADMIN_LOGIN_PATH: '/admin/login';
 export const ADMIN_LOGIN_URL: string;
+export function adminLoginUrl(pathname?: string): string;
 export class SkapaAccessError extends Error {
   constructor(message: string, statusCode: number, code: string);
   statusCode: number;

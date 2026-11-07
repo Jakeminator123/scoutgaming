@@ -10,25 +10,12 @@ import {canonicalPlatformPath, PLATFORM_SOCKET_ENDPOINTS, movingWorkerSocketPath
 export {canonicalPlatformPath, PLATFORM_SOCKET_ENDPOINTS} from '../../server-transport/paths.mjs';
 export {exactPlatformOrigin, platformConfiguration} from '../../server-transport/configuration.mjs';
 
-// Admin's technical mount and its alias on the public origin: the API address /api/admin/<rest>. vercel.json
-// sets the request path to the mount before Next sees it (services.admin.routes); routing accepts the alias
-// too, so one table applies to both spellings (docs/operations/CLOUD-DELIVERY.md, Admins adresser). The mount
-// before 2026-11-07, /studio, is no alias any more: /studio is Studio (apps/studio), and the Studio app itself
-// redirects Admin's old paths under it to /admin-app.
+// Admin's technical mount, which is also its public API address (/admin-app/api/<rest>; docs/operations/
+// CLOUD-DELIVERY.md, Admins adresser). There is no second public spelling: an alias such as /api/admin/<rest>
+// would read like Admin's own internal admin namespace once Next strips the basePath (/api/admin/<action>).
+// The mount before 2026-11-07, /studio, is Studio's address; vercel.json still sends Admin's old API address
+// /studio/api/<rest> to the mount, and the Studio app redirects Admin's old documents under it.
 export const ADMIN_MOUNT = '/admin-app';
-export const ADMIN_API_PATH = '/api/admin';
-export function adminMountPath(pathname) {
-  if (typeof pathname !== 'string') return pathname;
-  if (pathname === ADMIN_API_PATH || pathname.startsWith(`${ADMIN_API_PATH}/`)) return `${ADMIN_MOUNT}/api${pathname.slice(ADMIN_API_PATH.length)}`;
-  return pathname;
-}
-function adminMountUrl(url) {
-  const pathname = adminMountPath(url.pathname);
-  if (pathname === url.pathname) return url;
-  const mounted = new URL(url.href);
-  mounted.pathname = pathname;
-  return mounted;
-}
 
 // A partner key names no company: ?operator= chooses the company, also on a signed
 // partner launch. Binding a key to an operator comes later (after O02/O03). Only an
@@ -112,7 +99,6 @@ export function gameLobbyDestination(url, config) {
 const isMutation = request => Boolean(request) && (!['GET','HEAD'].includes(request.method) || request.body || request.headers.has('next-action'));
 
 export function platformRoute(url, config, request) {
-  url = adminMountUrl(url);
   const retiredDocument = /^\/(?:admin-app\/)?control(?:\/|$)/.test(url.pathname);
   const legacyAuth = /^\/(?:admin-app\/)?(?:control\/)?(?:login|set-password)\/?$/.test(url.pathname);
   if((config.nativeStudio||retiredDocument)&&(!request||['GET','HEAD'].includes(request.method)&&!request.body&&!request.headers.has('next-action'))){

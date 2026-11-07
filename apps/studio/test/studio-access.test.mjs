@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, createHmac } from 'node:crypto';
 import { fixtureDatabaseUrl } from '../../../test/fixtures/database-url.mjs';
-import { ADMIN_LOGIN_URL, SkapaAccessError, createAdminSession, loginRequired, skapaAdminConfiguration, unavailable } from '../lib/auth/admin-session.mjs';
+import { ADMIN_LOGIN_URL, SkapaAccessError, adminLoginUrl, createAdminSession, loginRequired, skapaAdminConfiguration, unavailable } from '../lib/auth/admin-session.mjs';
 import { StudioRequestError, assertStudioRequest, proxyDecision } from '../lib/request-guard.mjs';
 import { handleMedia } from '../lib/coordinates/routes.mjs';
 
@@ -154,6 +154,11 @@ test('proxyn: lokalt bara lokala anrop; på webben Admin-session, 401 med sida e
   const html = await document.text();
   assert.match(html, /<html lang="sv">/);
   assert.ok(html.includes(`href="${ADMIN_LOGIN_URL}"`), 'länken till inloggningen');
+  // Inloggningen leder tillbaka till Studio, till Ny dealer från den sidan.
+  assert.equal(ADMIN_LOGIN_URL, '/admin/login?returnTo=%2Fstudio');
+  assert.equal(adminLoginUrl('/studio/snabb'), '/admin/login?returnTo=%2Fstudio%2Fsnabb');
+  const snabbDocument = await proxyDecision(page('/studio/snabb'), { env: WEB, session: login });
+  assert.ok((await snabbDocument.text()).includes('href="/admin/login?returnTo=%2Fstudio%2Fsnabb"'));
   const forbidden = await proxyDecision(page('/studio'), { env: WEB, session: fakeSession({ outcome: new SkapaAccessError('x', 403, 'admin_required') }) });
   assert.equal(forbidden.status, 403);
   for (const session of [fakeSession({ outcome: unavailable() }), fakeSession({ outcome: new Error('PRIVATE DATABASE URL') })]) {

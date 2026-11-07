@@ -51,11 +51,10 @@ test('actual unified Studio proxy preserves auth transport and rejects encoded d
       assert.equal(response.headers.get('x-middleware-request-forwarded'), null);
       assert.equal(response.headers.get('cdn-cache-control'), 'no-store');
     }
-    // The API address reaches the same routes: platformRoute rewrites it to the mount (vercel.json sets the
-    // path the same way before Next sees it).
-    const aliased = module.exports.proxy(new NextRequest(config.publicOrigin + '/api/admin/project', {headers}));
-    assert.equal(aliased.headers.get('x-middleware-rewrite'), config.publicOrigin + '/admin-app/api/project');
-    assert.equal(aliased.headers.get('x-middleware-request-x-croupier-vercel-secret'), null);
+    // There is no /api/admin alias: the proxy never maps it onto the mount (the API's public address is
+    // /admin-app/api/…, and /api/admin/<action> is Admin's own admin namespace once Next strips the basePath).
+    const unaliased = module.exports.proxy(new NextRequest(config.publicOrigin + '/api/admin/project', {headers}));
+    assert.notEqual(unaliased.headers.get('x-middleware-rewrite'), config.publicOrigin + '/admin-app/api/project');
     // Admin's mount before 2026-11-07, /studio, is Studio's address now (apps/studio, routed there by vercel.json):
     // the Admin proxy no longer rewrites it to the mount.
     for (const path of ['/studio/api/project', '/studio/admin']) {

@@ -9,13 +9,13 @@ Användarsteg står i [användarguiden](docs/README.md). Admins **Hjälp**
 
 - Next.js-tjänsten `admin` i Vercel-projektet `scoutgaming`. Den serverar
   Admin (`/admin`), Partnerportalen (`/partner`), lobbyn (`/lobby`) och deras
-  API:er. `/admin-app` är tjänstens tekniska basePath. API:ernas adress är
-  `/api/admin/…` (tekniskt `/admin-app/api/…`); `vercel.json` skriver om båda
-  till `/admin-app` innan Next ser dem. Den gamla basvägen `/studio/…` är sedan
+  API:er. `/admin-app` är tjänstens tekniska basePath och API:ernas adress
+  (`/admin-app/api/…`); `vercel.json` skriver om de publika sidorna till
+  `/admin-app` innan Next ser dem. Den gamla basvägen `/studio/…` är sedan
   7 november 2026 Studio (`apps/studio`), som leder Admins gamla sidor under
   den vidare till `/admin-app`; Admins gamla API-adress `/studio/api/…` (utom
   Studios `/studio/api/media/…`) skriver `vercel.json` fortfarande om till
-  Admin, utan omdirigering, se [CLOUD-DELIVERY](../../docs/operations/CLOUD-DELIVERY.md#admins-adresser-admin-app-apiadmin-och-den-gamla-studio).
+  Admin, utan omdirigering, se [CLOUD-DELIVERY](../../docs/operations/CLOUD-DELIVERY.md#admins-adresser-admin-app-och-den-gamla-studio).
 - [`client/`](client/README.md) är Admin- och lobbyklienten med eget
   React-/TypeScript-bygge till `design-preview-build/`. Den hör till Admins
   npm-paket: ett `package.json`, en låsfil och ett `node_modules` i `apps/admin`.

@@ -100,9 +100,8 @@ test('retired BO APIs reject all methods before player auth and old documents re
   for(const [path,destination] of [
     ['/bo','/admin'],['/bo/','/admin'],['/bo/index.html','/admin'],
     ['/bo/login.html?returnTo=%2Fcontrol','/admin/login?returnTo=%2Fcontrol'],
-    // Admin's mount before 2026-11-07 (/studio) is forwarded as /admin-app.
-    ['/bo/login.html?returnTo=%2Fstudio%2Fadministration','/admin/login?returnTo=%2Fadmin-app%2Fadministration'],
-    ['/bo/login.html?returnTo=%2Fstudio','/admin/login?returnTo=%2Fadmin-app'],
+    // Passed through unchanged; Admin's login maps the old spellings itself.
+    ['/bo/login.html?returnTo=%2Fstudio%2Fadministration','/admin/login?returnTo=%2Fstudio%2Fadministration'],
     ['/bo/login.html?returnTo=https%3A%2F%2Fevil.invalid','/admin/login'],
     ['/bo/login.html?returnTo=%2Fapi%2Fbo%2Flab-login%3Fstate%3Dabc','/admin/login'],
     [`/bo/set-password.html?t=${token}&next=https://evil.invalid`,`/admin/set-password?t=${token}`],

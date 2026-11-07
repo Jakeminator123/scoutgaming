@@ -24,7 +24,7 @@
 //   node robot-import.mjs --apply --all --session-cache    # alla skrivsteg i ordning (stannar vid första fel)
 //
 // Steg (ordning): dealers clips timing bindings fit materials lanes forge lobby operator rooms verify
-//   bindings = landningar (PUT /api/admin/dealers/<id>/filmed-profile) + en projekt-PUT med grundloop och vilovarianter,
+//   bindings = landningar (PUT /admin-app/api/dealers/<id>/filmed-profile) + en projekt-PUT med grundloop och vilovarianter,
 //              skoövergångar, givbanken och de tio tysta gesterna.
 // Flaggor:
 //   --source robot                              (mappen under ny-dealer; "vera" ger vera-import.mjs:s förval för regressionsprov)
@@ -207,7 +207,7 @@ class Admin {
   async login({ user, pass }) {
     if (!user || !pass) die('Admin-inloggningen saknas i .env.local');
     let body;
-    try { body = await this.post('/api/admin/auth/login', { user, pass, returnTo: '/admin' }); }
+    try { body = await this.post('/admin-app/api/auth/login', { user, pass, returnTo: '/admin' }); }
     catch (e) { if (e.status === 429) die('inloggningen är spärrad (429, Retry-After 900 s). Vänta 15 minuter och kör igen; --session-cache sparar inloggningar.', 3); throw e; }
     if (!body?.ok || !this.jar.has('bo_jwt')) die('inloggningen gav ingen bo_jwt');
     return { username: body.username, role: body.role };
@@ -221,7 +221,7 @@ async function signIn() {
       const saved = readJson(SESSION_FILE);
       if (saved.origin === ORIGIN && jwtExpiry(saved.bo_jwt) > Date.now() + 3600_000) {
         admin.jar.set('bo_jwt', saved.bo_jwt);
-        await admin.get('/api/admin/project');
+        await admin.get('/admin-app/api/project');
         return { username: saved.username, role: saved.role, cached: true };
       }
     } catch { admin.jar.clear(); }
@@ -957,12 +957,12 @@ const externalTableId = (project) => CFG.table ?? LOCAL.placement?.externalTable
   ?? (CFG.templateLane ? project.lanes.find((l) => l.id === CFG.templateLane)?.layers.table.default ?? null : null);
 const tableIdFor = (project) => (SPECS.table ? assetFor('table', project)?.id ?? null : externalTableId(project));
 async function prodState() {
-  const project = (await admin.get('/api/admin/project')).project;
-  const inventory = await admin.get('/api/admin/videos');
+  const project = (await admin.get('/admin-app/api/project')).project;
+  const inventory = await admin.get('/admin-app/api/videos');
   const videos = inventory.videos ?? [];
   let catalog = null; try { catalog = await admin.get('/admin/_data/catalog'); } catch (e) { catalog = { error: e.message }; }
   let forge = null;
-  if (project.dealers.some((d) => d.id === D.id)) { try { forge = await admin.get(`/api/admin/forge/${D.id}/studio`); } catch (e) { forge = { error: e.message }; } }
+  if (project.dealers.some((d) => d.id === D.id)) { try { forge = await admin.get(`/admin-app/api/forge/${D.id}/studio`); } catch (e) { forge = { error: e.message }; } }
   return { project, inventory: { ...inventory, videos }, videos, catalog, forge };
 }
 // Utan inloggning: produktens tomma projekt (createEmptyProject), utan media, bolag eller spelbord.
@@ -1211,7 +1211,7 @@ const step = {
     if (s.project.dealers.some((x) => x.id === D.id)) { log(`  finns: dealer ${D.id}`); return; }
     if ((s.project.dealerTrash ?? []).some((x) => x.dealer?.id === D.id)) throw new Error(`${D.id} ligger i papperskorgen`);
     if (!spend()) return;
-    const r = await admin.post('/api/admin/forge/dealers', { dealerId: D.id, label: D.label });
+    const r = await admin.post('/admin-app/api/forge/dealers', { dealerId: D.id, label: D.label });
     receipt({ step: 'dealers', dealerId: D.id, revision: r.revision }); log(`  skapad: dealer ${D.id} "${D.label}"`);
   },
   async clips(s) {
@@ -1220,10 +1220,10 @@ const step = {
       if (prodFor(p, s.videos)) continue;
       if (!spend()) return;
       const bytes = readVerified(p.file, p);
-      const grant = await admin.post('/api/admin/videos/upload', { operation: 'prepare', sha256: p.sha256, size: p.size, contentType: 'video/mp4', classification: clone(p.classification) });
+      const grant = await admin.post('/admin-app/api/videos/upload', { operation: 'prepare', sha256: p.sha256, size: p.size, contentType: 'video/mp4', classification: clone(p.classification) });
       if (grant.pathname !== `croupier/media/dealers/${D.id}/review/uploads/${grant.id}/${p.sha256}.mp4`) throw new Error('oväntad grant-sökväg');
       await blobPut(grant.pathname, bytes, { token: grant.clientToken, contentType: 'video/mp4' });
-      const done = await admin.post('/api/admin/videos/upload', { operation: 'commit', ticket: grant.ticket });
+      const done = await admin.post('/admin-app/api/videos/upload', { operation: 'commit', ticket: grant.ticket });
       if (done.id !== grant.id) throw new Error('commit-svaret avviker');
       receipt({ step: 'clips', key: p.key, id: done.id, sha256: p.sha256, label: p.classification.label, duplicate: done.duplicate });
       log(`  uppladdad: ${p.classification.label} → ${done.id}`);
@@ -1236,7 +1236,7 @@ const step = {
       const local = p.local?.mediaTiming;
       if (v.mediaTiming) { if (local && !same(withoutMediaId(v.mediaTiming), withoutMediaId(local))) log(`  AVVIKER (redan mätt): ${p.classification.label}`); continue; }
       if (!spend()) return;
-      const res = await retrying(() => admin.post('/api/admin/videos/measure-timing', { id: v.id, sha256: v.sha256, expectedRevision: v.revision }));
+      const res = await retrying(() => admin.post('/admin-app/api/videos/measure-timing', { id: v.id, sha256: v.sha256, expectedRevision: v.revision }));
       const match = Boolean(local) && same(withoutMediaId(res.media?.mediaTiming), withoutMediaId(local));
       receipt({ step: 'timing', id: v.id, key: p.key, frames: res.media?.mediaTiming?.video?.frameCount, matchesLocal: match });
       log(`  speltid: ${p.classification.label} ${res.media?.mediaTiming?.video?.frameCount} rutor ${match ? '= lokal mätning' : 'AVVIKER från lokal mätning'}`);
@@ -1254,8 +1254,8 @@ const step = {
     let project = s.project;
     if (!same(dealer.filmedProfile, wanted)) {
       if (!spend()) return;
-      await admin.put(`/api/admin/dealers/${D.id}/filmed-profile`, { expectedRevision: project.revision, profile: clone(FACTORY_PROFILE) });
-      project = (await admin.get('/api/admin/project')).project;
+      await admin.put(`/admin-app/api/dealers/${D.id}/filmed-profile`, { expectedRevision: project.revision, profile: clone(FACTORY_PROFILE) });
+      project = (await admin.get('/admin-app/api/project')).project;
       receipt({ step: 'bindings', filmedProfile: project.dealers.find((x) => x.id === D.id)?.filmedProfile?.id, revision: project.revision });
       log(`  landningar: ${wanted.id} (${Object.keys(wanted.takes).length} tagningar)`);
     } else log(`  oförändrat: landningar ${wanted.id}`);
@@ -1263,12 +1263,12 @@ const step = {
     const next = buildBindings(project, s.inventory);
     if (same(next, project)) { log('  oförändrat: klippkarta, vila, gester'); return; }
     if (!spend()) return;
-    const r = await admin.put('/api/admin/project', { project: next, expectedRevision: project.revision });
+    const r = await admin.put('/admin-app/api/project', { project: next, expectedRevision: project.revision });
     const policy = next.dealerIdlePolicies.find((row) => row.dealerId === D.id).policy;
     receipt({ step: 'bindings', revision: r.project?.revision, lines: next.lines.filter((l) => l.dealerId === D.id).length,
       idle: { base: policy.base, variants: policy.variants.map((v) => ({ videoId: v.videoId, durationMs: v.durationMs, use: v.use, automatic: v.automatic, description: v.description ?? null })) } });
     log(`  sparat utkast (projekt ${r.project?.revision}): grundloop + ${policy.variants.length} vilovarianter`);
-    const fp = await admin.get(`/api/admin/dealers/${D.id}/filmed-profile`);
+    const fp = await admin.get(`/admin-app/api/dealers/${D.id}/filmed-profile`);
     const unbound = (fp.takes ?? []).filter((t) => t.status !== 'bound').map((t) => t.key);
     log(`  landningar i produktionen: ${fp.source} ${fp.profile?.id ?? ''}, ${(fp.takes ?? []).length} tagningar${unbound.length ? `, obundna: ${unbound.join(',')}` : ', alla bundna'}`);
   },
@@ -1277,15 +1277,15 @@ const step = {
     const base = ownDealerIdle(s.project, s.inventory, D.id);
     if (!base || base.id !== prodFor(IDLE, videos)?.id) throw new Error('grundloopen är inte kopplad som dealerns basloop (kör bindings)');
     if (FIT_MODE === 'identity') {
-      // Identitet utan mätning: samma klassningsväg som Admins klippassning sparar (POST /api/admin/videos/classify, v44).
+      // Identitet utan mätning: samma klassningsväg som Admins klippassning sparar (POST /admin-app/api/videos/classify, v44).
       for (const p of PLANNED) {
         const v = prodFor(p, videos);
         if (!v) throw new Error(`klippet ${p.key} saknas`);
         if (!clipFitEligible(v.classification)) continue;
         if (v.classification.sourceFit && !flag('refit')) continue;
         if (!spend()) return;
-        const saved = await admin.post('/api/admin/videos/classify', { id: v.id, sha256: v.sha256, previous: v.classification, metadata: { ...v.classification, sourceFit: clone(IDENTITY_FIT) } });
-        videos = saved.videos ?? (await admin.get('/api/admin/videos')).videos;
+        const saved = await admin.post('/admin-app/api/videos/classify', { id: v.id, sha256: v.sha256, previous: v.classification, metadata: { ...v.classification, sourceFit: clone(IDENTITY_FIT) } });
+        videos = saved.videos ?? (await admin.get('/admin-app/api/videos')).videos;
         receipt({ step: 'fit', mode: 'identity', id: v.id, key: p.key, lead: 0, cuts: [], fits: IDENTITY_FIT.fits, saved: true });
         log(`  passning (identitet): ${p.classification.label}`);
       }
@@ -1305,8 +1305,8 @@ const step = {
       const sourceFit = validateDealerSourceFit(res.sourceFit);
       const stored = same(sourceFit, v.classification.sourceFit);
       if (!stored) {
-        const saved = await admin.post('/api/admin/videos/classify', { id: v.id, sha256: v.sha256, previous: v.classification, metadata: { ...v.classification, sourceFit } });
-        videos = saved.videos ?? (await admin.get('/api/admin/videos')).videos;
+        const saved = await admin.post('/admin-app/api/videos/classify', { id: v.id, sha256: v.sha256, previous: v.classification, metadata: { ...v.classification, sourceFit } });
+        videos = saved.videos ?? (await admin.get('/admin-app/api/videos')).videos;
       }
       const identity = same(sourceFit.fits, [[1, 0, 0]]);
       receipt({ step: 'fit', id: v.id, key: p.key, frame: res.frame, isReference: res.reference?.isReference, lead: sourceFit.lead, cuts: sourceFit.cuts, fits: sourceFit.fits, warnings: res.warnings ?? [], saved: !stored });
@@ -1323,11 +1323,11 @@ const step = {
       const bytes = readVerified(m.file, m);
       const body = { operation: 'prepare', sha256: m.sha256, size: m.size, contentType: m.contentType, role: spec.role, label: spec.label,
         width: m.measured.width, height: m.measured.height, ...(spec.role === 'table' ? { game: 'blackjack' } : {}), ...(m.measured.video ? { video: m.measured.video } : {}) };
-      const grant = await admin.post('/api/admin/layer-assets/upload', body);
+      const grant = await admin.post('/admin-app/api/layer-assets/upload', body);
       await blobPut(grant.pathname, bytes, { token: grant.clientToken, contentType: m.contentType });
-      const done = await retrying(() => admin.post('/api/admin/layer-assets/upload', { operation: 'commit', ticket: grant.ticket }),
+      const done = await retrying(() => admin.post('/admin-app/api/layer-assets/upload', { operation: 'commit', ticket: grant.ticket }),
         { attempts: 4, when: (e) => e.status === 409 || /busy/.test(e.code ?? '') });
-      project = done.project ?? (await admin.get('/api/admin/project')).project;
+      project = done.project ?? (await admin.get('/admin-app/api/project')).project;
       receipt({ step: 'materials', key: spec.key, id: done.id, role: spec.role, sha256: m.sha256, label: spec.label, duplicate: done.duplicate ?? false });
       log(`  material: ${spec.label} → ${done.id}`);
     }
@@ -1344,13 +1344,13 @@ const step = {
     if (!fixedEnvironment(next, D.lane)) throw new Error('miljön är inte fast (exakt en tillåten bakgrund)');
     if (lane.backgroundExperience) validateBackgroundExperience(lane.backgroundExperience, { assets: next.layerAssets, allowed: lane.layers.background.allowed });
     if (!spend()) return;
-    const r = await admin.put('/api/admin/project', { project: next, expectedRevision: s.project.revision });
+    const r = await admin.put('/admin-app/api/project', { project: next, expectedRevision: s.project.revision });
     receipt({ step: 'lanes', revision: r.project?.revision, lane: D.lane, background: bg.id, table: tableId, placement: LOCAL.placement?.source, composition: lane.composition,
       experience: lane.backgroundExperience ? { versionId: lane.backgroundExperience.versionId, profileSchemaVersion: lane.backgroundExperience.profile.schemaVersion, loop: loop?.id } : null });
     log(`  miljö: ${D.lane} "${D.laneLabel}" (projekt ${r.project?.revision}; bord ${tableId}; placering ${LOCAL.placement?.source}${lane.backgroundExperience ? '; med rörelseklipp' : ''})`);
   },
   async forge(s) {
-    const base = `/api/admin/forge/${D.id}/studio`;
+    const base = `/admin-app/api/forge/${D.id}/studio`;
     let state = await admin.get(base);
     const idle = prodFor(IDLE, s.videos), bg = assetFor('bg', s.project), tableId = tableIdFor(s.project);
     const table = (s.project.layerAssets ?? []).find((a) => a.id === tableId && a.role === 'table') ?? null;
@@ -1401,14 +1401,14 @@ const step = {
     if (operatorsOf(s).some((o) => o.slug === CFG.operatorSlug || o.id === CFG.operatorSlug)) { log(`  finns: bolag ${CFG.operatorSlug}`); return; }
     if (!spend()) return;
     try {
-      const r = await admin.post('/api/admin/admin/operator-create', { slug: CFG.operatorSlug, name: CFG.operatorName });
+      const r = await admin.post('/admin-app/api/admin/operator-create', { slug: CFG.operatorSlug, name: CFG.operatorName });
       receipt({ step: 'operator', operatorId: r.operator?.id, missingRoles: r.missingRoles ?? [] }); log(`  bolag: ${r.operator?.id}`);
     } catch (e) { if (e.status === 409) log(`  finns: bolag ${CFG.operatorSlug} (409)`); else throw e; }
   },
   async rooms(s) {
     if (roomsOf(s).length) { log(`  finns: spelbord ${roomsOf(s).map((r) => r.name).join(', ')}`); return; }
     const q = new URLSearchParams({ operatorId: CFG.operatorSlug, presentationLaneId: D.lane });
-    const pre = await admin.get(`/api/admin/admin/presentation-room?${q}`);
+    const pre = await admin.get(`/admin-app/api/admin/presentation-room?${q}`);
     if (pre.rooms?.length) { log(`  finns: spelbord ${pre.rooms.map((r) => r.name).join(', ')}`); return; }
     if (!pre.ready) {
       const hint = pre.reason === 'presentation_package_too_large' ? (CFG.motion ? ' Kör --apply --step lanes --replace-lane --no-motion och sedan rooms igen (loopen stannar i biblioteket), eller välj ett eget bolag.' : ' Välj ett eget bolag (--operator-slug).') : '';
@@ -1417,7 +1417,7 @@ const step = {
     if (!spend()) return;
     const body = { operatorId: CFG.operatorSlug, presentationLaneId: D.lane, name: D.room, idempotencyKey: uuidFrom(`${SCRIPT}:${CFG.operatorSlug}:${D.lane}`),
       expectedProjectRevision: pre.projectRevision, expectedAdministrationRevision: pre.administrationRevision, expectedPackageRevision: pre.packageRevision ?? null, gameConfig: CFG.gameConfig };
-    const r = await admin.post('/api/admin/admin/presentation-room', body);
+    const r = await admin.post('/admin-app/api/admin/presentation-room', body);
     receipt({ step: 'rooms', room: r.room?.id, name: D.room, idempotencyKey: body.idempotencyKey, packageRevision: r.packageRevision, configVersion: r.published?.configVersion, duplicate: r.duplicate, playUrl: r.playUrl });
     log(`  spelbord: ${D.room} → ${r.room?.id} (version ${r.packageRevision}, ${r.room?.state}) ${r.playUrl ?? ''}`);
   },

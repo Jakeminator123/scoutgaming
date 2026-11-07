@@ -127,27 +127,37 @@ test('the result line and the spent characters are read exactly', () => {
   assert.deepEqual(spentCharacters(join(tmpdir(), 'finns-inte.jsonl'), { language: 'sv', since: '2026-11-07T00:00:00+00:00' }), { characters: 0, ok: [], uncertain: [] });
 });
 
-test('the Admin client of tal-upload and tal-korare falls back to /studio/api while Vercel lacks /api/admin', async t => {
+test('the Admin client of tal-upload and tal-korare picks its address once from the /admin-app/api/health probe', async t => {
   const { createAdminClient } = await import('../tools/tal-upload.mjs');
   const seen = [], original = globalThis.fetch;
   t.after(() => { globalThis.fetch = original; });
+  // Före Vercel-deployen: webbens 404 utan JSON på sondvägen; Admin svarar på den gamla adressen.
   globalThis.fetch = async (url, init) => {
-    seen.push({ path: new URL(url).pathname, redirect: init.redirect, method: init.method });
-    // Före Vercel-deployen: webbens 404 (HTML) på /api/admin; Admin svarar på den gamla adressen.
-    if (new URL(url).pathname.startsWith('/api/admin/')) return new Response('<!doctype html>', { status: 404 });
-    if (new URL(url).pathname === '/studio/api/videos/missing') return new Response(JSON.stringify({ error: 'studio_media_not_found' }), { status: 404 });
+    const path = new URL(url).pathname;
+    seen.push({ path, redirect: init.redirect, method: init.method });
+    if (path.startsWith('/admin-app/')) return new Response('<!doctype html>', { status: 404 });
+    if (path === '/studio/api/videos/missing') return new Response('<!doctype html>', { status: 404 });
     return new Response(JSON.stringify({ videos: [{ id: 'a' }] }), { status: 200 });
   };
   const client = createAdminClient({ origin: 'https://www.example.invalid', apply: false, env: {} });
   assert.deepEqual(await client.videos(), [{ id: 'a' }]);
-  assert.deepEqual(await client.get('/api/admin/videos'), { videos: [{ id: 'a' }] });
-  // Admins eget 404 på den gamla adressen är ett fel, ingen ny reserv.
-  await assert.rejects(client.get('/api/admin/videos/missing'), error => error.status === 404 && error.code === 'studio_media_not_found');
-  assert.deepEqual(seen.map(row => row.path), ['/api/admin/videos', '/studio/api/videos', '/studio/api/videos', '/studio/api/videos/missing']);
+  assert.deepEqual(await client.get('/admin-app/api/videos'), { videos: [{ id: 'a' }] });
+  // En 404 utanför sonden är ett fel, också utan JSON, och byter aldrig adress igen.
+  await assert.rejects(client.get('/admin-app/api/videos/missing'), error => error.status === 404);
+  assert.deepEqual(seen.map(row => row.path), ['/admin-app/api/health', '/studio/api/videos', '/studio/api/videos', '/studio/api/videos/missing']);
   assert.ok(seen.every(row => row.redirect === 'manual' && row.method === 'GET'));
-  // Efter deployen svarar /api/admin direkt och den gamla adressen används aldrig.
+  // Efter deployen svarar sonden med Admins JSON (också ett avslag), och /admin-app används; en 404 i ett anrop
+  // efteråt (utan JSON) byter inte till den gamla adressen.
   seen.length = 0;
-  globalThis.fetch = async (url, init) => { seen.push({ path: new URL(url).pathname, redirect: init.redirect }); return new Response(JSON.stringify({ videos: [] }), { status: 200 }); };
-  assert.deepEqual(await createAdminClient({ origin: 'https://www.example.invalid', env: {} }).videos(), []);
-  assert.deepEqual(seen.map(row => row.path), ['/api/admin/videos']);
+  globalThis.fetch = async (url, init) => {
+    const path = new URL(url).pathname;
+    seen.push({ path, redirect: init.redirect });
+    if (path === '/admin-app/api/health') return new Response(JSON.stringify({ error: 'Begäran måste komma från labbet.' }), { status: 403 });
+    if (path === '/admin-app/api/videos/missing') return new Response('<!doctype html>', { status: 404 });
+    return new Response(JSON.stringify({ videos: [] }), { status: 200 });
+  };
+  const after = createAdminClient({ origin: 'https://www.example.invalid', env: {} });
+  assert.deepEqual(await after.videos(), []);
+  await assert.rejects(after.get('/admin-app/api/videos/missing'), error => error.status === 404);
+  assert.deepEqual(seen.map(row => row.path), ['/admin-app/api/health', '/admin-app/api/videos', '/admin-app/api/videos/missing']);
 });
