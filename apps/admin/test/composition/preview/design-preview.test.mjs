@@ -15,7 +15,8 @@ import { createMediaRuntimeServices } from '../../../../../packages/studio-regis
 test('preview documents and assets have exact route boundaries', () => {
   // Gamla Admins dokument (admin/index.html) finns inte längre: Admins sidor är Next-sidor.
   for (const path of [[], ['dealers'], ['admin','operators']]) assert.equal(designPreviewFile(path), null);
-  assert.equal(designPreviewFile(['_assets','admin','chat-import.js']), 'admin/chat-import.js');
+  // Adminrobotens chattimport (admin/chat-import.js) är borttagen: inga filer under _assets/admin.
+  assert.equal(designPreviewFile(['_assets','admin','chat-import.js']), null);
   assert.equal(designPreviewFile(['lobby']), 'lobby/index.html');
   assert.equal(designPreviewFile(['_assets','lobby','images','dealers','astrid.jpg']), 'lobby/images/dealers/astrid.jpg');
   for (const path of [['api'], ['_assets','admin','..','private.js'], ['_assets','admin','.env'],
@@ -314,8 +315,7 @@ test('every asset request reauthorizes, rejects writes, streams ranges and sends
 test('staff files keep same-origin policy and old Admin documents are gone; public lobby permits D-ID', async () => {
   const root = await mkdtemp(join(tmpdir(), 'croupier-design-import-'));
   try {
-    for (const surface of ['admin', 'lobby', 'public-lobby']) await mkdir(join(root, surface));
-    await writeFile(join(root, 'admin', 'chat-import.js'), 'void 0;');
+    for (const surface of ['lobby', 'public-lobby']) await mkdir(join(root, surface));
     for (const surface of ['lobby', 'public-lobby']) {
       await writeFile(join(root, surface, 'index.html'), '<!doctype html>');
       await writeFile(join(root, surface, 'app.js'), 'void 0;');
@@ -329,7 +329,7 @@ test('staff files keep same-origin policy and old Admin documents are gone; publ
       assert.equal(response.status, 404, segments.join('/'));
       assert.doesNotMatch(response.headers.get('content-security-policy'), /vercel\.com|frame-src 'self'/);
     }
-    for (const segments of [['lobby'], ['_assets', 'admin', 'chat-import.js'], ['_assets', 'lobby', 'app.js']]) {
+    for (const segments of [['lobby'], ['_assets', 'lobby', 'app.js']]) {
       const response = await serveDesignPreview(new Request('https://studio.test/admin/' + segments.join('/')), segments, { root, authorize });
       assert.equal(response.status, 200);
       const csp = response.headers.get('content-security-policy');
@@ -341,7 +341,7 @@ test('staff files keep same-origin policy and old Admin documents are gone; publ
       assert.match(csp, /media-src 'self' blob:;/);
       await response.text();
     }
-    assert.equal(authorizations, documents.length + 3);
+    assert.equal(authorizations, documents.length + 2);
     for (const segments of [[], ['_assets', 'lobby', 'app.js']]) {
       const response = await servePublicLobby(new Request('https://studio.test/lobby/' + segments.join('/')), segments, { root });
       assert.equal(response.status, 200);
@@ -359,9 +359,8 @@ test('staff files keep same-origin policy and old Admin documents are gone; publ
 test('only lobby images and videos are browser-cacheable; documents, scripts and failures stay uncached', async () => {
   const root = await mkdtemp(join(tmpdir(), 'croupier-lobby-media-'));
   try {
-    for (const surface of ['admin', 'lobby', 'public-lobby']) {
+    for (const surface of ['lobby', 'public-lobby']) {
       await mkdir(join(root, surface));
-      if (surface === 'admin') { await writeFile(join(root, surface, 'chat-import.js'), 'void 0;'); continue; }
       await writeFile(join(root, surface, 'index.html'), '<!doctype html>');
       await writeFile(join(root, surface, 'app.js'), 'void 0;');
       await writeFile(join(root, surface, 'theme.css'), ':root{}');
@@ -394,7 +393,7 @@ test('only lobby images and videos are browser-cacheable; documents, scripts and
       assert.equal((await serve(missing)).headers.get('cache-control'), 'private, no-store');
     }
     const documentsAndCode = [
-      [admin, ['lobby']], [admin, ['_assets', 'admin', 'chat-import.js']], [admin, ['_assets', 'lobby', 'app.js']],
+      [admin, ['lobby']], [admin, ['_assets', 'lobby', 'app.js']],
       [admin, ['_assets', 'lobby', 'theme.css']], [admin, ['_assets', 'fonts', 'inter.woff2']],
       [lobby, []], [lobby, ['_assets', 'lobby', 'app.js']], [lobby, ['_assets', 'lobby', 'theme.css']], [lobby, ['_assets', 'fonts', 'inter.woff2']],
     ];

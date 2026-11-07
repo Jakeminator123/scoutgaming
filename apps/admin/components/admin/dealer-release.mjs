@@ -7,8 +7,9 @@ import {dealerUses} from '../../client/admin/lib/dealers/dealer-coverage.mjs';
 // lobbymedia ur grundloopen, spelbordets förhandsvisning (GET room-release) och publicering
 // (POST operator-package {action:'publish-room'}) i den ordningen.
 //
-// publish-room bygger om hela bolagets version N → N+1 och binder om bolagets övriga öppna spelbord,
-// så det görs ett anrop per bolag: det första spelbord som är redo och saknar egna ändringar
+// publish-room bygger bolagets version N → N+1 (en helhet), men bara spelbord vars egen effekt ändras får nya
+// spelinställningar (J08, room-game-publication.mjs); övriga står kvar. Det görs ett anrop per bolag: det första
+// spelbord som är redo och saknar egna ändringar
 // (spelinställningar, materialval). Övriga spelbord hos bolaget läses om efteråt. Inget anrop
 // upprepas automatiskt; en plan kan bara köras en gång.
 
@@ -79,7 +80,7 @@ export function dealerReleaseRoomState(read) {
 /**
  * Planen per bolag ur förhandsvisningarna ({room, read} i ordning). Varje bolag får högst ett mål:
  * det första spelbordet som är redo. Övriga redo spelbord hos samma bolag följer med i bolagets
- * nya version (de binds om) och räknas i "Publicera N spelbord".
+ * nya version (de använder dealern, så deras effekt ändras) och räknas i "Publicera N spelbord".
  */
 export function planDealerRelease(reads) {
   const operators = [];
@@ -201,7 +202,7 @@ export async function runDealerRelease({plan, read = readRoomRelease, publish = 
     }
     published++;
     set(target.roomId, {state:'published', text:roomReleaseReceiptText(result.receipt), receipt:result.receipt});
-    // Bolagets övriga spelbord: binds om av publiceringen. Läses om för att visa det verkliga läget.
+    // Bolagets övriga spelbord som använder dealern: läses om för att visa det verkliga läget.
     for (const row of operator.rooms.filter(item => item.roomId !== target.roomId && item.state !== 'error')) {
       if (stopped) { set(row.roomId, {state:'stopped', text:'Lästes inte om.'}); continue; }
       set(row.roomId, {state:'reading', text:'Läser in igen…'});

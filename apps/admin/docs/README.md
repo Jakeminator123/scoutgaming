@@ -40,6 +40,16 @@ brett, 2048 × 928): en scen följer standarden med det på sin uppmätta plats.
 Standarden har ingen markerbricka, bara skon som detalj. **Återställ alla scener till standarden** på Scener ger varje
 scen vars bord eller bordets plats avviker standardbordet på sin plats och sparar; bakgrunden ändras inte, och spelborden får ändringen när de publiceras.
 
+**Scenkontroll.** Scenens sida kontrollerar scenen när du sparar, och när du trycker **Kontrollera** på kortet
+**Scenkontroll**. Kontrollen ser scenen som spelet ritar den på en dator (16:9), i ett högt fönster (4:3) och på en mobil
+(390 × 844): att bordets bortre reling ligger vid dealerns midja, att bakgrunden är minst 1920 × 1080 och räcker ovanför
+dealern, att bordet är bord A på sin plats, att skon står bakom dealern och att dealern har vila, klipp för att komma in
+och gå ut, replikerna och godkänt tal, och om dealerns ljus passar scenen (en tillfällig mätning). Svaret är **Inga fynd**
+eller en checklista på högst 15 punkter, där högst tre är märkta **Anmärkning**. **Rätta** gör bara det som är säkert:
+bord A på sin uppmätta plats och skon bakom dealern; inget annat i scenen ändras. **Nytt utkast** öppnar Skapa med AI med
+scenen som mall och en beskrivning ur fynden; inget skapas förrän du väljer och bekräftar i dialogen. Varje körning
+hamnar i **Scenloggen** på samma kort: datum, avståndet mellan reling och midja i varje fönster, fynden och vad som gjordes.
+
 Spelaren väljer själv **Utseende** i spelet, bakgrund och bord, bland bolagets publicerade scener som följer
 standarden. Dealern hör till spelbordet. Publiceringen tar med alternativen, så spelet visar bara det som är publicerat.
 Ersätts en bakgrund eller ett bord i Material får därför också de spelbord som erbjöd det som val en ny konfiguration,
@@ -178,8 +188,15 @@ roulettebord och bord utanför bolagets publicerade version listas under
 **Publiceras inte här**.
 
 **Publicera N spelbord** publicerar ett bolag i taget: det första redo
-spelbordet bygger bolagets nya version och de andra öppna spelborden hos
-bolaget binds om och visar *Publicerat i version 13*. Före nästa bolag läses
+spelbordet bygger bolagets nya version och visar *Publicerat i version 13*.
+Bolagets version är en helhet, men ett spelbord får nya inställningar bara när
+det som spelaren ser vid just det bordet ändras (dess miljö, dess dealer och
+dess val). Andra spelbord står kvar på sina inställningar och nämns inte; de som
+verkligen ändras listas under **Andra spelbord** och tar ändringen från nästa
+runda. **Följer med** namnger varje miljö och dealer vars sparade ändringar
+publiceras samtidigt, också andra dealers. Rösten ingår inte i den publicerade
+versionen, så en ny röst ensam ger inget att publicera; den hörs i inspelat tal
+först när nya tagningar görs och godkänns. Före nästa bolag läses
 jämförelsen om; har raderna ändrats sedan du bekräftade publiceras inget där.
 Ett fel stoppar bara sitt bolag. Utloggning, en samtidig sparning och ett
 svar som inte kom fram stoppar resten: läs in igen innan du försöker på nytt.
@@ -414,14 +431,17 @@ godkänner film eller tal. **Spara och publicera** sparar och publicerar i ett s
 
 Talkedjan byggs om, likadant för alla dealers; verktygen fungerar som i dag.
 
-**Inspelat tal** granskas på fliken **Klipp**, i steget **Tal**:
+**Inspelat tal** från talkedjan behöver inget klick: varje ny tagning är
+**Klar** direkt och blir standard i sitt talfack (ett tomt fack, ett fack med
+den tysta gesten eller med en äldre tagning på samma språk). Du ser och byter
+tagningarna på fliken **Klipp**, i steget **Tal**:
 
 1. Tryck på en replik. Rutan till höger visar facket med tagningarna,
    högsta tagningsnumret först (svenska före engelska vid samma nummer).
-2. Välj en tagning, spela den med ljud och välj **Godkänn tal**,
-   **Underkänn** eller **Ta bort bedömning**.
-3. **Sätt som standard i facket** gör tagningen till den som spelas. Det
-   sparas direkt.
+2. Välj en tagning och spela den med ljud. **Underkänn** stoppar den;
+   **Ta bort bedömning** och **Godkänn tal** finns för en tagning som väntar.
+3. **Sätt som standard i facket** gör en annan tagning till den som spelas.
+   Det sparas direkt.
 4. Välj **Spara och publicera** överst; först då används tagningarna vid
    spelborden.
 
@@ -429,10 +449,10 @@ Samma ruta finns för alla fack: **Ladda upp klipp** lägger en fil i facket
 (grön bakgrund är förval; ett tomt fack får filen som standard direkt) och
 **Ta bort** tar bort den valda tagningen efter serverns kontroll.
 
-Status per tagning: **Godkänt**, **Underkänt**, **Väntar på granskning**
-eller **Saknar talkvitto** (kan inte godkännas). **Godkänn tal** kräver en
-verifierad inspelning. Bedömningen binds till filens exakta hash, text, språk
-och tagning och är ditt intyg om att du sett och hört filen, ingen mätning av
+Status per tagning: **Klar** (godkänd, automatiskt eller av dig),
+**Underkänt**, **Väntar på granskning** eller **Saknar talkvitto** (kan inte
+godkännas). **Godkänn tal** kräver en verifierad inspelning. Bedömningen binds
+till filens exakta hash, text, språk och tagning; den är ingen mätning av
 läppsynk. En underkänd tagning spelas inte.
 
 **Röst** är ett formulär: **Röstleverantör** (förval ElevenLabs), **Röst-id**,
@@ -883,13 +903,15 @@ väntar. **Öppna i spelet** startar spelbordet.
   bolagets utkast** tar bort bolagets utkast; publicerade spelbord ändras
   inte. I versionshistoriken återställer **Återställ till utkast** en äldre
   version som nytt utkast. Materialvalet kräver att tilldelningen är publicerad.
-  När utkastet bara byter detta spelbords bakgrund eller bordsgrafik visas
+  När utkastet bara byter detta spelbords bakgrund, bordsgrafik eller dealer visas
   **Publicera materialval** här. Granska bytet och välj **Publicera nu**.
   Valen måste redan vara tillåtna i den publicerade miljön och spelbordet
-  måste ha publicerade spelinställningar. Andra spelbord och sparade
-  miljöändringar behålls; ett pausat spelbord hindrar därför inte bytet.
-  Om utkastet också ändrar dealer, bolagets standard eller ett annat
-  spelbord används den fullständiga publiceringen under flikarna.
+  måste ha publicerade spelinställningar. Bara detta spelbord får nya
+  inställningar; andra spelbord och sparade miljöändringar behålls, och ett
+  pausat spelbord hindrar därför inte bytet. En ny dealer kräver att dealerns
+  klipp och godkända tal redan finns i den publicerade versionen. Om utkastet
+  också ändrar bolagets standard eller ett annat spelbord används den
+  fullständiga publiceringen under flikarna.
 - **Spelkonsol** (under Materialval): **Panel** väljer bottenpanelens tema och
   **Marker** markernas utseende, fem av varje. Under **Bolagets standard**
   gäller valet alla bolagets spelbord, oavsett miljö; ett spelbord kan välja

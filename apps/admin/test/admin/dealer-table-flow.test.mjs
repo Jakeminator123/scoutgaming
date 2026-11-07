@@ -143,7 +143,7 @@ test('med flera bolag är inget förvalt, och knappen väntar på både bolag oc
 });
 
 test('bankens egen dealer (Astrid, astrid-6, som kopia av Standard 2) får standardbordet och kan sättas vid bord; med egen mätning stoppas hon', () => {
-  const s2 = { ...STANDARD_J3_MANIFEST, assetVersion: 'djupt-olivbord-tryckt-j3-k2-dd38731ee539-standard-2', placements: [{ ...J3_PLACEMENT, filmBank: STANDARD_FILM_BANK_ID, measuredAt: '2026-11-07' }] };
+  const s2 = { ...STANDARD_J3_MANIFEST, assetVersion: 'bord-a-K1-9b5cd5453870-standard-2', placements: [{ ...J3_PLACEMENT, filmBank: STANDARD_FILM_BANK_ID, measuredAt: '2026-11-07' }] };
   const project = { ...addDealer(createEmptyProject(), 'astrid-6', 'Astrid'), revision: 'p1', layerAssets: [tableAssetFor(STANDARD_J3_MANIFEST, OLIVE), backdrop(BACKDROP, 'Kasinohallen')] };
   const astrid = project.dealers.find(row => row.id === 'astrid-6'), bank = bankOwnCopyProfile('astrid-6', STANDARD_FILM_BANK_ID);
   const ready = { complete: true, companies: [{ id: 'a' }], backgrounds: standardBackgrounds(project) };

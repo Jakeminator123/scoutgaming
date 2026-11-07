@@ -299,7 +299,8 @@ export function korrigeringText(rel, rad) {
 
 /**
  * Korrigeringen över en mängd klipp ([{rel, fil}]): varje klipp en gång per innehåll och VILA-rad (en tidigare rad
- * återanvänds när filen har radens sha256 efter, eller före för ett klipp som inte flyttades), korrigerade på plats med
+ * återanvänds när filen har radens sha256 efter, eller före för ett klipp som inte flyttades, eller ankarsnäppningens
+ * sha256 (ankradSha, dealer.mjs ankraLeverans: klippet mättes och korrigerades före snäppningen)), korrigerade på plats med
  * originalen i originalDir/<rel>. Svarar { vila, klipp: {rel: rad}, korrigerade, nekade, nya (korrigerade nu), rader }.
  */
 export async function korrigeraFiler(ctx, filer, { vila = null, kroppar = [], posRef = null, tidigare = null, originalDir = null } = {}) {
@@ -307,7 +308,7 @@ export async function korrigeraFiler(ctx, filer, { vila = null, kroppar = [], po
   for (const { rel, fil } of filer) {
     const sha = sha256File(fil), gammal = tidigare?.klipp?.[rel];
     const samma = gammal && gammal.version === KORRIGERING_VERSION && gammal.vila === vila && gammal.kontroll?.version === KLIPPKONTROLL_VERSION
-      && (gammal.sha256 === sha || (gammal.status !== 'korrigerad' && gammal.sha256Fore === sha));
+      && (gammal.sha256 === sha || gammal.ankradSha === sha || (gammal.status !== 'korrigerad' && gammal.sha256Fore === sha));
     klipp[rel] = samma ? gammal : await korrigeraKlipp(ctx, fil, { vila, kroppar, posRef, poser: klippPoser(rel), original: originalDir ? join(originalDir, ...rel.split('/')) : null });
     if (!samma && klipp[rel].status === 'korrigerad') nya.push(rel);
     if (!samma && klipp[rel].status !== 'oforandrad') ctx.log?.(`klippkontrollen: ${korrigeringText(rel, klipp[rel])}`);
@@ -324,7 +325,7 @@ export async function korrigeraFiler(ctx, filer, { vila = null, kroppar = [], po
 //     så den bär dealern i varje gångruta. Skon står inne i planet (x 1106–1174) och ligger utanför remsan.
 //   - relingen prövas inte: relingsmätningen läser dealerplanets vänstra kolumn (RELING_FONSTER, x 668–741 i 16:9),
 //     som dealern passerar i gångrutorna, och utanför planet är 16:9-bildens kant en fyllning (radens bakgrundsgrönt),
-//     inte bordets reling. VILA-änden är dessutom tonad mot VILA-bilden (tillbord.mjs ankra), så skarven mot
+//     inte bordets reling. VILA-änden är dessutom tonad mot VILA-bilden (tillbord.mjs sammanfoga), så skarven mot
 //     grundloopen ligger på VILA:s reling per konstruktion.
 //   - skalan prövas bara i VILA-änden (sista rutan i enter, första i exit), med dealerplanet utskuret och uppskalat till
 //     1080×1920: i gångrutorna står eller går dealern, och en stående dealer går inte att jämföra med VILA.

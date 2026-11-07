@@ -16,6 +16,13 @@ export function dealerFrameRect(sourceWidth,sourceHeight,width,height,framing=DE
   const h=height*scale,w=h*sourceWidth/sourceHeight;
   return [(width-w)/2+x*height,(height-h)/2+y*height,w,h];
 }
+// The dealer's own 9:16 plane on a 16:9 frame of width × height drawn with this framing, as [u0, u1] of the frame's width:
+// where a 9:16 clip lands, and the middle of a 16:9 Dealer kommer in / går ut clip (its plane is 608 of 1920 columns at
+// x 656). Her hands on the rail lie inside it (compositor.js contourInSpan).
+export function dealerPlaneSpan(width=1920,height=1080,framing=DEFAULT_DEALER_FRAMING){
+  const [x,,w]=dealerFrameRect(9,16,width,height,framing);
+  return [x/width,(x+w)/width];
+}
 // sourceFit (validated) places this clip's pixels on its reference plane for
 // the given source frame. The framing rectangle, and so every card, is unchanged.
 // A rendition with another aspect is drawn unfitted rather than failing the clip.

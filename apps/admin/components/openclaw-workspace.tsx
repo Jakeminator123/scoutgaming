@@ -256,7 +256,7 @@ export function OpenClawWorkspace({ dashboardUrl,navigation,embedded=false,view 
           <div className={styles.identity}><h3 className={styles.modelName} id={`agent-${agent.id}`}>{agent.id}</h3><p>{({
               'croupier-director':'Presentationsråd vid spelhändelser när rådgivning är aktiverad.',
               'croupier-chat':'Äldre frågechatt om det sparade projektet.',
-              'croupier-operator':'Administrationsagent i AI-agenternas egen dashboard; separat från Adminroboten.',
+              'croupier-operator':'Administrationsagent i AI-agenternas egen dashboard.',
               'croupier-speech':'Produktens taltext; modell kan väljas separat per anrop.',
             } as Record<string,string>)[agent.id] ?? 'Registrerad agentroll.'}</p><p>Aktuell: <code>{agent.model.primary}</code></p>
             {agent.model.fallbacks.length > 0 && <details className={styles.details}><summary>Reservmodeller · {agent.model.fallbacks.length}</summary><p>Behålls när du sparar.</p><ol>{agent.model.fallbacks.map((fallback, index) => <li key={`${index}-${fallback}`}><code>{fallback}</code></li>)}</ol></details>}

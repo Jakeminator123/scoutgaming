@@ -48,6 +48,7 @@ export function snabbArtifactUrl(jobId: string, name: string): string;
 export function readSnabbPlan(planJob: string, options?: Options): Promise<SnabbPlan>;
 export function readSnabbJournal(jobId: string, options?: Options): Promise<SnabbJournal>;
 export function snabbArtifactBlob(jobId: string, name: string, options?: Options): Promise<Blob>;
+export function tillbordSaknas(journal: SnabbJournal | null | undefined): ('till bord' | 'från bord')[] | null;
 export function paidCredits(journals: (SnabbJournal | null | undefined)[]): number;
 export function snabbStepError(lastError: string | null | undefined): string | null;
 export function requestSnabbLobbyMedia(dealerId: string, options?: Options): Promise<unknown>;

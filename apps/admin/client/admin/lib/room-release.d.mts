@@ -19,6 +19,11 @@ export type RoomReleasePreview = {
 /** Området `appearance` i `changes` (servern med steg D v2). */
 export type RoomReleaseAppearanceChange = { area: 'appearance'; draftRevision: number;
   changes: { roomId: string|null; key: string; before: unknown; after: unknown }[]; affectedRooms: string[] };
+/** Området `package` i `changes`: miljöer och dealers som följer med i bolagets version, med fasta delkoder
+ * (added, removed, name, background, table, dealer, placement, idle, material, clips, lobby, persona, recording, other).
+ * `own` är spelbordets egen miljö eller dealer. Äldre servrar skickar bara `{area:'package'}`. */
+export type RoomReleasePackageChange = { area: 'package'; lanes?: { id: string; label: string; parts: string[]; own?: true }[];
+  dealers?: { id: string; label: string; parts: string[]; own?: true }[] };
 export type RoomReleaseReceipt = { ok: true; operatorId: string; roomId: string; previousPackageRevision: number; packageRevision: number;
   configVersion: string; gameConfig: RoomReleaseGameConfig; administrationRevision: string; publishedAt: string; actor: string; changes: RoomReleaseChange[] };
 export type RoomReleaseFailure = { ok: false; status: number; error: string; code?: string; step?: string; reason?: string; materialReason?: string; details?: RoomReleaseSize };

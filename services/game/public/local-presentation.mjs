@@ -609,12 +609,17 @@ export async function createLocalPresentation({ player, host, dealerId, version,
   // landsAtRest: this idle film's last frame is VILA, so it may land before the next film (startLanding); onLanded:
   // called when it did.
   async function film(video, { signal, kind, compositionKind = kind, details = {}, onPrepared, onFrame, onMediaFrame, onEvent, onProgress, timing = {}, selected = false, readAhead = null, handoverReady = null, landsAtRest = false, onLanded = null } = {}) {
+    // The serial and version are this film's before it waits: a stop(), a new present() or a package change while the
+    // landing idle runs ends the wait without starting the film under the newer serial.
+    const ownSerial = serial, ownVersion = version();
     const waiting = landed(signal);
-    if (waiting) await waiting;
+    if (waiting) {
+      await waiting;
+      if (closed || signal?.aborted || serial !== ownSerial || version() !== ownVersion) throw new DOMException('Presentation cancelled', 'AbortError');
+    }
     const own = new AbortController(); active = own;
     let settle, completed = false; const settled = new Promise(resolve => { settle = resolve; });
     if (kind === 'idle') idleFirstFor(video);
-    const ownSerial = serial, ownVersion = version();
     const stillCurrent = () => active === own && !closed && !own.signal.aborted && serial === ownSerial && version() === ownVersion;
     const abort = () => own.abort(); signal?.addEventListener('abort', abort, { once: true });
     if (signal?.aborted) own.abort();

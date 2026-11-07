@@ -100,7 +100,7 @@ async function main() {
     console.log(`Tal-jobb i kön (${scope.environment}/${scope.workspaceId}): ${rows.length}`);
     for (const row of rows) console.log(`  ${row.id} ${row.status}${row.redo ? '' : ' (väntar på kedjans import)'} · ${row.payload.namn} · ${row.payload.sprak.join(', ')} · röst ${row.payload.rost ?? values.rost ?? (env.ELEVENLABS_VOICE_ID ? 'ELEVENLABS_VOICE_ID' : 'saknas')}`);
     if (!apply) {
-      console.log('Torrkörning: inget hämtat, inget betalt. Med --apply --pay-elevenlabs hämtas jobben: bank (gratis), ElevenLabs (≈ 434 tecken per dealer på svenska för de tio replikerna), bakning lokalt (gratis) och uppladdning som alternativ som väntar på Godkänn tal.');
+      console.log('Torrkörning: inget hämtat, inget betalt. Med --apply --pay-elevenlabs hämtas jobben: bank (gratis), ElevenLabs (≈ 434 tecken per dealer på svenska för de tio replikerna), bakning lokalt (gratis) och uppladdning: tagningarna godkänns automatiskt och blir standard i talfacken.');
       return;
     }
     if (!values['pay-elevenlabs']) stop('tal_betalt', 'Talserien betalar ElevenLabs: kör med --pay-elevenlabs.');
@@ -128,7 +128,7 @@ async function main() {
     process.on('SIGINT', () => { console.log('Avslutar (Ctrl+C)…'); worker.stop(); });
     await worker.start();
     const counts = worker.status().counts;
-    console.log(`Klart: ${counts.succeeded} lyckade, ${counts.failed} misslyckade, ${counts.cancelled} avbrutna. Tagningarna väntar på Godkänn tal i Admin (Röst & tal → Inspelat tal).`);
+    console.log(`Klart: ${counts.succeeded} lyckade, ${counts.failed} misslyckade, ${counts.cancelled} avbrutna. Tagningarna är godkända och kopplade i talfacken; spelborden får dem när spelbordet publiceras.`);
     if (counts.failed) process.exitCode = 1;
   } finally {
     await pool.end().catch(() => {});

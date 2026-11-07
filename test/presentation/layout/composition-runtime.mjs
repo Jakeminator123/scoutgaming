@@ -10,12 +10,13 @@ import {foregroundLayering} from '../../../packages/presentation/runtime/publish
 import {desktopSceneStill} from '../../../packages/presentation/runtime/scene-still.mjs';
 import {validateComposition,createLayerComposition,clipCompositing} from '../../../packages/presentation/runtime/presentation-composition.mjs';
 import {compositionRuntimeResponse} from '../../../services/game/presentation/composition-runtime.mjs';
-import {stageGeometry,tableRect,backgroundRect,detailPasses,splitRowIn,railLine,railAt} from '../../../packages/presentation/compositor/geometry.js';
+import {stageGeometry,tableRect,backgroundRect,detailPasses,splitRowIn,railLine,railAt,sceneHeadroom} from '../../../packages/presentation/compositor/geometry.js';
 import {zoomComposition} from '../../../apps/admin/lib/composition-zoom.mjs';
 import {keyAlpha} from '../../../packages/presentation/contracts/clip-fit-measure.mjs';
-import {keyGreenPixels} from '../../../packages/presentation/contracts/dealer-framing.mjs';
+import {dealerPlaneSpan,keyGreenPixels} from '../../../packages/presentation/contracts/dealer-framing.mjs';
+import {contourInSpan,handsContour} from '../../../packages/presentation/compositor/compositor.js';
 import {lobbyFilterGraph} from '../../../packages/presentation/server/lobby-media-derivation.mjs';
-import {Compositor,renderScale,pickSkin,DEFAULT_SKIN,contourOnDealer,contourRow,contactShadowOutline,splitBodyAlpha,MAX_CONTOUR_POINTS,SHADOW_CANVAS,roomGradeFromPixels,feltReference,toneColour,propQuad,propQuadCoverage,PROP_QUAD_GROW,PROP_QUAD_SOFT,belowRail} from '../../../packages/presentation/compositor/compositor.js';
+import {Compositor,renderScale,pickSkin,DEFAULT_SKIN,contourOnDealer,contourRow,contactShadowOutline,splitBodyAlpha,MAX_CONTOUR_POINTS,SHADOW_CANVAS,roomGradeFromPixels,feltReference,toneColour,toneOf,sceneToneFromPixels,dealerToneFromPixels,toneGain,DEALER_TONE_STEP,EDGE,EDGE_TAPS,edgeSettings,edgeAlpha,edgeMatte,edgeSpill,solidMatte,propQuad,propQuadCoverage,PROP_QUAD_GROW,PROP_QUAD_SOFT,belowRail} from '../../../packages/presentation/compositor/compositor.js';
 import {SCENE_STANDARD} from '../../../packages/presentation/contracts/scene-standard.mjs';
 import {TABLE_STANDARD} from '../../../packages/presentation/contracts/table-standard.mjs';
 import {DETAIL_KINDS,detailsInDrawOrder} from '../../../packages/presentation/contracts/scene-details.mjs';
@@ -407,10 +408,11 @@ test('WebGL shader keeps the stored key, its uniforms and the hand passes, and a
     'uniform vec2 skin;','uniform vec2 sourcePx;','uniform vec4 propCard;','uniform float propCardOn;',
     'smoothstep(threshold,threshold+softness,dominance)*smoothstep(.18,.32,k.g)', // the stored key
     'clamp((1.-keyed(t)-.04)/.92,0.,1.)', // black/white clip (dealer-layer.js:21)
-    'vec2 d=1.5*sourcePx;', // 5-tap cross softening (:50-52)
+    'vec2 d=edge.y*sourcePx;vec2 e=.7071*d;','float k=min(.6,edge.x/(2.*max(edge.y,.001)));a=clamp((a-k)/(1.-k),0.,1.);', // kantbehandling: nine taps and erosion (EDGE_TAPS, edgeAlpha)
     'smoothstep(.17,.22,h.x)*(1.-smoothstep(.45,.50,h.x))','rgb(vec3(skin.x,min(h.y,skin.y),h.z))', // unspill toward skin (:29-30)
     'c.g=min(c.g,mix(max(c.r,c.b)+.02,(c.r+c.b)*.5,edgeW));', // green clamp (:62)
-    'step(.1,gx(uv+dir*3.*sourcePx))','iuv=uv+inward*6.*sourcePx','a*=1.-.3*near;', // edge cleaning 3 px / 6 px and choke (:63-80)
+    'smoothstep(.06,.14,gx(uv+dir*3.*sourcePx))','iuv=uv+inward*6.*sourcePx', // edge cleaning 3 px / 6 px (:63-80), read softly so noise cannot switch it
+    'c.rgb=mix(c.rgb,behind,edge.z*max(edgeW,near)*smoothstep(0.,.06,film.g-max(film.r,film.b)));', // kantbehandling's despill (edgeSpill)
     'if(pass>1.5||(pass>.5&&hands>0.)){vec3 raw=texture2D(image,uv).rgb;float shade=','keep=1.-.9*shade*wide;}', // contact shadows clip the hands pass only; the body reads the clip in the band
     'float skinPx=step(.2,c.r)*step(c.g,c.r)*step(.06,c.r-c.b)*step(.42*c.r,c.g);','a*=1.-inCard*(1.-skinPx);', // skin in front of the card (:54, :98)
     'if(hasMask>.5) alpha*=texture2D(mask,uv).r;','alpha*=opacity;float handsAlpha=alpha*keep*hands;','if(pass>.5&&pass<1.5){float rest=1.-handsAlpha;alpha=rest<1./256.?0.:min(1.,alpha*(1.-hands)/rest);}','if(pass>1.5)alpha=handsAlpha;', // hand passes exactly, no seam (splitBodyAlpha)
@@ -420,7 +422,7 @@ test('WebGL shader keeps the stored key, its uniforms and the hand passes, and a
     'float hands=hasHand>.5?texture2D(hand,uv).r:smoothstep(row-.002,row+.002,uv.y);'])
     assert.ok(fragment.includes(expected),`fragment shader keeps ${expected}`);
   assert.ok(/#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif/.test(fragment),'preprocessor lines stand alone');
-  assert.deepEqual(Object.keys(f.compositor.u),['rect','res','image','mask','hand','keyOn','threshold','softness','despill','debugMode','pass','splitY','hasHand','hasMask','opacity','skin','sourcePx','propCard','propCardOn','propQuad','propQuadOn','propSize','contour','contourCount','gradeOn','lift','gain','toneOn','tone','feltRef']);
+  assert.deepEqual(Object.keys(f.compositor.u),['rect','res','image','mask','hand','keyOn','threshold','softness','despill','debugMode','pass','splitY','hasHand','hasMask','opacity','skin','sourcePx','propCard','propCardOn','propQuad','propQuadOn','propSize','contour','contourCount','gradeOn','lift','gain','toneOn','tone','feltRef','edge','behind']);
   assert.equal(MAX_CONTOUR_POINTS,16);
   // Kevin's room grade (dealer-layer.js:111) and felt tone (table-style.js:20-40), both off unless a draw asks for them.
   for(const expected of ['if(gradeOn>.5)c.rgb=lift+c.rgb*(gain-lift);','if(toneOn>.5)c.rgb=feltTone(c.rgb);','vec3 t=setLum(tone,lum(c));return mix(c,mix(t,softLight(t,tone),.55),key);'])
@@ -973,12 +975,53 @@ test('render hands the dealer passes the shown table\'s contour; details come af
     draw:(source,rect,options)=>calls.push(source===actor?['actor',options.pass,options.contour]:[source.table?'table':source.name,rect])};
   Compositor.prototype.render.call(compositor,scene,actor,new Map([['table',table],['detail:bricka',detail('bricka')],['detail:sko',detail('sko')]]),[],null);
   assert.deepEqual(calls.map(call=>call[0]==='actor'?`actor ${call[1]}`:call[0]),['actor 1','table','bricka','sko','actor 2']);
-  const {dims,s,x,y}=stageGeometry(scene),tableAt=tableRect(scene,table,{dims,s,x,y}),dealerRect=[x,y,1080*s,1920*s];
+  const g=stageGeometry(scene),{s,x,y}=g,tableAt=tableRect(scene,table,g),dealerRect=[x,y,1080*s,1920*s];
   const expected=contourOnDealer([[0,.2],[1,.2]],tableAt,dealerRect);
   assert.deepEqual(calls[0][2],expected);assert.deepEqual(calls.at(-1)[2],expected);
   // Without a shown table, or without a contact row, no contour reaches the passes.
   calls.length=0;Compositor.prototype.render.call(compositor,{...scene,show:{...scene.show,table:false}},actor,new Map([['table',table]]),[],null);
   assert.deepEqual(calls.filter(call=>call[0]==='actor').map(call=>call[2]),[null,null]);
+});
+// Bordsgeometri (7 Nov 2026): in a window taller than 16:9 a 4:3 background gives the scene headroom above the band. Both
+// renderers drew the table from {dims,s,x,y} alone, so tableRect counted its placement from the top of dims instead of
+// the band's (top + t.y·band) while the dealer stood in the band: the table rose ~17 % of the height and she stood in
+// the felt. The far rail and her contact row (dealerSplit .3925 of her plane) must stay on one row at every window.
+test("the table's far rail meets the dealer's contact row in a window taller than 16:9 with a 4:3 background, in both renderers",()=>{
+  const id=asset('table',2).id,rail=.2,split3925=.3925,frame={width:1920,height:1440},tableSize={width:2048,height:928};
+  const settings=split(split3925,s=>{s.blackjackTables=[{...defaultBlackjackTableGeometry(id),contour:[[0,rail],[1,rail]]}];});
+  const sceneAt=(layout,viewport)=>{
+    const scene=sceneForComposition(settings,layout,{background:false},{enabled:true},{tableId:id});
+    // Placed so that in the band's own window (no headroom) the rail lies exactly on her contact row.
+    const g=stageGeometry(scene),width=scene.tablePlacement.width*g.dims[0],height=width*tableSize.height/tableSize.width;
+    scene.tablePlacement={...scene.tablePlacement,y:(g.y+split3925*1920*g.s-rail*height)/g.band[1]};
+    scene.headroom=sceneHeadroom(layout,viewport,frame);return scene;
+  };
+  const windows=[['desktop',{width:1920,height:1080},false],['desktop',{width:1280,height:1300},true],['desktop',{width:1280,height:960},true],
+    ['mobile',{width:1080,height:1920},false],['mobile',{width:390,height:844},true]];
+  const near=(a,b,what)=>assert.ok(Math.abs(a-b)<=1,`${what}: ${a.toFixed(2)} vs ${b.toFixed(2)} scene units`);
+  for(const [layout,viewport,tall] of windows){
+    const scene=sceneAt(layout,viewport),label=`${layout} ${viewport.width}×${viewport.height}`,g=stageGeometry(scene);
+    assert.equal(scene.headroom>0,tall,`${label}: headroom ${scene.headroom}`);
+    const contact=g.y+split3925*1920*g.s;
+    // WebGL path.
+    const actor={},table={el:{table:true},...tableSize},calls=[];
+    const compositor={ready:true,gl:{COLOR_BUFFER_BIT:1,viewport(){},clearColor(){},clear(){}},canvas:{},geometry:stageGeometry,paintCards(){},
+      draw:(source,rect,options={})=>calls.push({source,rect,options})};
+    Compositor.prototype.render.call(compositor,scene,actor,new Map([['table',table]]),[],null);
+    const drawn=calls.find(call=>call.source===table.el).rect;
+    near(drawn[1]+rail*drawn[3],contact,`${label} WebGL: far rail vs contact row`);
+    const bodyPass=calls.find(call=>call.source===actor&&call.options.pass===1),dealerRect=bodyPass.rect;
+    near(dealerRect[1]+contourRow(bodyPass.options.contour,.5)*dealerRect[3],contact,`${label} WebGL: the split's rail vs contact row`);
+    if(!tall)assert.deepEqual(drawn,tableRect(scene,table,{dims:g.dims,s:g.s,x:g.x,y:g.y}),`${label}: unchanged without headroom`);
+    // Canvas2D fallback.
+    withCpuCompositor(f=>{
+      const seen=[],ctx=f.compositor.cpu.ctx,drawImage=ctx.drawImage;ctx.drawImage=function(source,...rect){seen.push({source,rect});return drawImage.call(this,source,...rect);};
+      Object.assign(f.scene,scene);delete f.scene.handmatte;f.assets.set('table',{el:{width:tableSize.width,height:tableSize.height},...tableSize});f.scene.table='table';
+      f.render();const cpuTable=seen.find(call=>call.source===f.assets.get('table').el).rect;
+      near(cpuTable[1]+rail*cpuTable[3],contact,`${label} Canvas2D: far rail vs contact row`);
+      assert.deepEqual(cpuTable,drawn,`${label}: both renderers draw the table in one place`);
+    });
+  }
 });
 test('draw puts the contour in its uniforms, or none for the straight split',()=>withGlCompositor(f=>{
   const actor={src:'frame-1',width:1920,height:1080},key={enabled:true,threshold:.23,softness:.15,despill:0};
@@ -987,6 +1030,16 @@ test('draw puts the contour in its uniforms, or none for the straight split',()=
   assert.deepEqual(u.contour.slice(0,6).map(v=>Math.round(v*1e6)/1e6),[0,.35,.5,.38,1,.35]);assert.ok(u.contour.slice(6).every(v=>v===0));
   f.calls.length=0;f.compositor.draw(actor,[0,0,1080,1920],{key,pass:1,splitY:.39});
   u=f.uniforms();assert.equal(u.contourCount,0);assert.equal(u.splitY,.39);
+}));
+// The room's tone drifts a little every second (Compositor.look): a still dealer frame is prepared once, not every second.
+test('Canvas2D prepares a still frame once while the tone drifts below two decimals, and again when it moves',()=>withCpuCompositor(f=>{
+  f.scene.key={...f.scene.key,enabled:true};
+  const look=gain=>({grade:{lift:[0,0,0],gain:[gain,gain,gain]},behind:{body:[.2,.3,.25],hands:[.4,.3,.2]},edge:EDGE});
+  assert.equal(f.compositor.cpu.prepare(f.actor,f.scene,f.assets,null,look(1.0412)),true);const once=f.reads;
+  assert.equal(f.compositor.cpu.prepare(f.actor,f.scene,f.assets,null,look(1.0438)),true);
+  assert.equal(f.reads,once,'same frame, tone within two decimals: the cache holds');
+  f.compositor.cpu.prepare(f.actor,f.scene,f.assets,null,look(1.06));
+  assert.ok(f.reads>once,'a tone that moved is prepared again');
 }));
 test('Canvas2D splits each column at the contour when one is given',()=>withCpuCompositor(f=>{
   const id=asset('table',2).id;
@@ -1017,7 +1070,7 @@ test('a detail behind the dealer is drawn whole before her body and again below 
   const order=()=>calls.map(call=>call[0]==='actor'?`actor ${call[1]}`:call[0]);
   Compositor.prototype.render.call(compositor,scene,actor,assets,[],null);
   assert.deepEqual(order(),['sko','actor 1','table','bricka','sko','actor 2']);
-  const {dims,s,x,y}=stageGeometry(scene),plane=[x,y,1080*s,1920*s],tableAt=tableRect(scene,table,{dims,s,x,y});
+  const g=stageGeometry(scene),{s,x,y}=g,plane=[x,y,1080*s,1920*s],tableAt=tableRect(scene,table,g);
   const at=[x+.68*1080*s,y+.3*1920*s,.44*1080*s,.44*1080*s*550/960];
   assert.deepEqual(calls[0][1],at);assert.deepEqual(calls[0][2],{},'whole, opaque with its own alpha, under her body');
   assert.deepEqual(calls[3][2],{},'the tray in front as before');
@@ -1112,13 +1165,13 @@ test('the contact shadow follows the rail, stands on the table after the details
   const assets=new Map([['table',table],['detail:bricka',detail('bricka')],['detail:sko',detail('sko')]]);
   Compositor.prototype.render.call(compositor,scene,actor,assets,[],null);
   assert.deepEqual(calls.map(call=>call[0]==='actor'?`actor ${call[1]}`:call[0]),['actor 1','table','bricka','sko','shadow','cards','actor 2']);
-  const {dims,s,x,y}=stageGeometry(scene),plane=[x,y,1080*s,1920*s];
+  const {s,x,y}=stageGeometry(scene),plane=[x,y,1080*s,1920*s];
   assert.deepEqual(calls[4][1],plane,'on the dealer plane');assert.deepEqual(calls[4][2],{},'opaque with its own alpha, no key');
   for(const at of [2,3])assert.deepEqual(calls[at][2],{},`${calls[at][0]}: the detail is drawn opaque with its own alpha, on the table`);
   assert.ok(context.filled&&context.shadowBlur>0&&/rgba\(8,6,4,0\.32\)/.test(context.shadowColor),'blurred by the canvas shadow, at the standard opacity');
   assert.equal(shadowCanvas.src,'contact-shadow-1');
   // The outline hugs the rail on the plane: deepest in the middle where the contour dips.
-  const rail=contourOnDealer([[0,.2],[.5,.25],[1,.2]],tableRect(scene,table,{dims,s,x,y}),plane),outline=contactShadowOutline(rail,SCENE_STANDARD.contactShadow);
+  const rail=contourOnDealer([[0,.2],[.5,.25],[1,.2]],tableRect(scene,table,stageGeometry(scene)),plane),outline=contactShadowOutline(rail,SCENE_STANDARD.contactShadow);
   const {from,to,offset,thickness}=SCENE_STANDARD.contactShadow,middle=outline[12];
   assert.ok(Math.abs(outline[0][0]-from)<1e-12&&Math.abs(outline[24][0]-to)<1e-12,'from and to of the plane width');
   assert.ok(Math.abs(middle[1]-(contourRow(rail,middle[0])+offset))<1e-12,'its top just below the rail');
@@ -1134,28 +1187,116 @@ test('the contact shadow follows the rail, stands on the table after the details
 
 // Kevin's dealer-layer.js roomGrade and table-style.js felt, written for the composed scene (Jakob 7 Nov 2026).
 const pixels=(count,[r,g,b])=>Array.from({length:count},()=>[r,g,b,255]).flat();
-test('the keyed dealer takes the shown room\'s black point and leans to its colour; a scene can turn it off',()=>{
+test('the keyed dealer takes the shown room\'s black point and the scene\'s tone; a scene can turn it off',()=>{
   const warm=roomGradeFromPixels([...pixels(98,[180,120,80]),...pixels(2,[30,20,10])]);
   assert.deepEqual(warm.lift.map(v=>+v.toFixed(3)),[.118,.078,.039],'the darkest 2% is the black point');
-  assert.ok(warm.gain[0]>1&&warm.gain[2]<1,'a warm room warms him a little');
-  assert.ok(warm.gain.every(v=>v>=.8&&v<=1.2),'never more than a fifth');
-  assert.deepEqual(roomGradeFromPixels(pixels(100,[90,90,90])).gain.map(v=>+v.toFixed(6)),[1,1,1],'a grey room keeps his balance');
+  assert.equal(warm.gain,undefined,'the room\'s mean colour no longer sets her balance on its own (toneGain does)');
   assert.ok(roomGradeFromPixels(pixels(100,[255,255,255])).lift.every(v=>v<=.2),'a white room never washes his blacks grey');
   assert.equal(roomGradeFromPixels(pixels(4,[1,2,3])),null,'too little to read');
   withGlCompositor(f=>{
     const room={src:'/room.png',naturalWidth:640,naturalHeight:360},actor={src:'/clip.png',naturalWidth:1920,naturalHeight:1080},table={src:'/table.png',naturalWidth:800,naturalHeight:400};
-    f.sample(pixels(64*22,[180,120,80]));
+    // Every sampled copy (room, table and the dealer's frame) reads the same warm brown here: a room as light as she is.
+    f.sample(pixels(64*48,[180,120,80]));
     const scene={...sceneForComposition(defaultCompositionSettings(),'desktop',{background:true,table:true},{enabled:true}),dealerAspect:16/9};
     const assets=new Map([['background',{el:room,width:640,height:360}],['table',{el:table,width:800,height:400}]]);
     f.calls.length=0;f.compositor.render(scene,actor,assets,[],{});
     const draws=[];let current={};for(const call of f.calls){if(call[0]==='drawArrays'){draws.push(current);current={};}else current[call[0]]=call[1];}
     assert.equal(draws[0].gradeOn,0,'the room itself is not graded');
-    const dealer=draws.find(draw=>draw.keyOn===1);assert.equal(dealer.gradeOn,1);assert.ok(dealer.gain[0]>1);
+    const dealer=draws.find(draw=>draw.keyOn===1);assert.equal(dealer.gradeOn,1);
+    // As light as the room is lighter than NEUTRAL wants: brighter, but only by the ceiling; the same warmth: no colour shift.
+    const lightGain=.2126*dealer.gain[0]+.7152*dealer.gain[1]+.0722*dealer.gain[2];
+    assert.ok(Math.abs(lightGain-1.15)<1e-6,`light at its ceiling: ${lightGain}`);assert.ok(Math.abs(dealer.gain[0]-dealer.gain[2])<1e-9,'same warmth');
+    assert.deepEqual(dealer.behind.map(v=>+v.toFixed(4)),[180/255,120/255,80/255].map(v=>+v.toFixed(4)),'the edge leans to the room behind her');
+    assert.ok(dealer.edge[2]>0,'with a colour behind, the despill is on');
     assert.equal(draws.find(draw=>draw.keyOn===0&&draw!==draws[0]).toneOn,0,'the felt keeps its colour until one is chosen');
     f.calls.length=0;f.compositor.render({...scene,roomMatch:false},actor,assets,[],{});
     assert.ok(f.calls.filter(call=>call[0]==='gradeOn').every(call=>call[1]===0),'roomMatch false: the dealer stays as filmed');
+    assert.ok(f.calls.filter(call=>call[0]==='edge').every(call=>call[1][2]===0),'and no colour behind: the edge keeps its own');
   });
 });
+
+// Scenton (Jakob 7 Nov 2026): known pictures give known tones, and her gain never passes the ceiling.
+const image=(width,height,paint)=>{const data=new Uint8ClampedArray(4*width*height);for(let y=0;y<height;y++)for(let x=0;x<width;x++)data.set([...paint(x,y),255],4*(y*width+x));return {data,width,height};};
+test('scenton: a picture\'s light and warmth, the scene\'s from its background\'s middle and the table\'s far third',()=>{
+  const grey=toneOf(pixels(100,[128,128,128]),10,10);
+  assert.ok(Math.abs(grey.light-128/255)<1e-9);assert.equal(grey.warmth,0);
+  const orange=toneOf(pixels(100,[200,100,0]),10,10);assert.ok(Math.abs(orange.warmth-2/3)<1e-9,'(R-B)/(R+G+B)');
+  assert.equal(toneOf(pixels(63,[1,2,3]),63,1),null,'under 64 pixels nothing is read');
+  assert.equal(toneOf([0,0,0,0,...pixels(99,[9,9,9])].slice(0,400).map((v,i)=>i%4===3?0:v),10,10),null,'transparent pixels are not the picture');
+  // A room bright at its edges and dark in its middle reads as its middle; a table read on its far third only.
+  const room=image(40,40,(x,y)=>x>=8&&x<32&&y>=6&&y<34?[40,40,40]:[250,250,250]);
+  const table=image(40,36,(x,y)=>y<12?[100,60,20]:[20,120,40]);
+  const scene=sceneToneFromPixels(room,table);
+  assert.ok(Math.abs(scene.light-(2*40/255+(.2126*100+.7152*60+.0722*20)/255)/3)<.02,`two parts room middle, one part far rail: ${scene.light}`);
+  assert.deepEqual(scene.table.map(v=>Math.round(v*255)),[100,60,20],'the far third only');
+  assert.equal(sceneToneFromPixels(null,null),null);assert.deepEqual(sceneToneFromPixels(room,null).table,null);
+  // Her own tone leaves the screen and the black frame out.
+  const dealer=dealerToneFromPixels(image(20,10,(x)=>x<3?[20,200,40]:x<4?[0,0,0]:[200,150,120]).data,20,10,{threshold:.23});
+  assert.deepEqual(dealer.colour.map(v=>Math.round(v*255)),[200,150,120]);
+});
+test('scenton: her gain leans toward the scene and never passes light ±15 % or warmth ±10 %',()=>{
+  const lum=g=>.2126*g[0]+.7152*g[1]+.0722*g[2],warmShift=g=>(g[0]-g[2])/(g[0]+g[2]);
+  assert.deepEqual(toneGain(null,{light:.5,warmth:0}),[1,1,1]);assert.deepEqual(toneGain({light:.3,warmth:.2},null),[1,1,1]);
+  // At NEUTRAL (her light 2.2 times the scene's) and the same warmth: no change.
+  const neutral=toneGain({light:.25,warmth:.1},{light:.55,warmth:.1});neutral.forEach(v=>assert.ok(Math.abs(v-1)<1e-9));
+  // Maud (.656, .12) on Kasinohallen's measured tone (.232, .212): a little darker and a little warmer, inside the ceiling.
+  const kasino=toneGain({light:.232,warmth:.212},{light:.656,warmth:.12});
+  assert.ok(lum(kasino)<.93&&lum(kasino)>.85,`darker: ${lum(kasino)}`);assert.ok(kasino[0]>kasino[2],'warmer');
+  for(const [scene,dealer] of [[{light:.01,warmth:-1},{light:1,warmth:1}],[{light:1,warmth:1},{light:.01,warmth:-1}],[{light:.05,warmth:.6},{light:.9,warmth:0}]]){
+    const gain=toneGain(scene,dealer);
+    assert.ok(Math.abs(lum(gain)-1)<=.15+1e-9,`light within ±15 %: ${lum(gain)}`);
+    assert.ok(Math.abs(warmShift(gain))<=.1+1e-9,`warmth within ±10 %: ${warmShift(gain)}`);
+  }
+  assert.ok(Math.abs(lum(toneGain({light:.01,warmth:0},{light:1,warmth:0}))-.85)<1e-9,'a black room: darker by the ceiling, no more');
+  assert.ok(Math.abs(lum(toneGain({light:1,warmth:0},{light:.1,warmth:0}))-1.15)<1e-9,'a white room: lighter by the ceiling, no more');
+});
+
+test('scenton: her own tone holds from the first reading and moves a tenth of the way per reading after it',()=>withGlCompositor(f=>{
+  const actor={src:'frame-1',width:1920,height:1080},key={enabled:true,threshold:.23,softness:.15,despill:0};
+  f.sample(pixels(480*270,[200,150,120]));f.compositor.draw(actor,[0,0,1,1],{key});
+  const first=f.compositor.dealerTone;assert.ok(Math.abs(first.light-(.2126*200+.7152*150+.0722*120)/255)<1e-9,'the first reading at once');
+  f.sample(pixels(480*270,[100,75,60]));f.compositor.skinAt=-Infinity;f.compositor.draw(actor,[0,0,1,1],{key});
+  assert.ok(Math.abs(f.compositor.dealerTone.light-(first.light+(first.light/2-first.light)*DEALER_TONE_STEP))<1e-9,'then a tenth of the way');
+  f.sample(pixels(480*270,[20,200,40]));f.compositor.skinAt=-Infinity;const held=f.compositor.dealerTone;f.compositor.draw(actor,[0,0,1,1],{key});
+  assert.equal(f.compositor.dealerTone,held,'a frame of only screen reads nothing and keeps her tone');
+}));
+// Kantbehandling (Jakob 7 Nov 2026): the edge's alpha comes down, inner pixels stay as they are.
+test('kantbehandling: erosion and a soft edge at the matte\'s border, the inside untouched, settings per dealer',()=>{
+  assert.deepEqual(edgeSettings({}),{...EDGE});assert.deepEqual(edgeSettings(null),{...EDGE});
+  assert.deepEqual(edgeSettings({edge:{erode:.5,soft:2,spill:0}}),{erode:.5,soft:2,spill:0},'a dealer\'s own values');
+  assert.deepEqual(edgeSettings({edge:{erode:9,soft:'2',spill:-1}}),{...EDGE},'out of bounds or not numbers: the defaults');
+  assert.ok(Math.abs(EDGE_TAPS.reduce((t,[,,w])=>t+w,0)-1)<1e-12,'the taps sum to one');
+  assert.equal(edgeAlpha(1),1,'inside her the matte stays whole');assert.equal(edgeAlpha(0),0);
+  assert.ok(edgeAlpha(.5)<.5&&edgeAlpha(.5)>0,'the border pixel comes down');assert.equal(edgeAlpha(.2),0,'the outermost goes');
+  assert.equal(edgeAlpha(.5,{erode:0,soft:2}),.5,'no erosion: the blur alone');
+  // A hard vertical edge, green left of column 10, beige right of it, in the CPU copy (one source px per pixel).
+  const key={threshold:.23,softness:.15},beige=[200,180,150],green=[30,190,60];
+  const frame=image(20,5,x=>x<10?green:beige),{alpha,near}=edgeMatte(frame.data,20,key,EDGE,1,1);
+  const row=[...alpha.slice(40,60)];
+  assert.ok(row.slice(0,8).every(v=>v===0),'the screen stays out');assert.ok(row.slice(13).every(v=>v===1),'inner pixels whole');
+  assert.ok(row[10]<1&&row[10]>0,'the first pixel of her is soft');assert.ok(row[9]<.25,`the pixel beside her is mostly eroded away: ${row[9]}`);assert.ok(row[8]===0,'two pixels out: gone');
+  for(let x=1;x<20;x++)assert.ok(row[x]>=row[x-1],'one ramp, no ring');
+  assert.equal(near[40+19],0,'far from the screen: not near');assert.equal(near[40+10],1,'beside the screen: near');
+  // The despill: an edge pixel with green leans toward the colour behind; an inner pixel or one without green keeps its colour.
+  const behind=[.3,.3,.2],spilt=[.6,.7,.5];
+  assert.deepEqual(edgeSpill(spilt,spilt,1,behind),spilt,'alpha 1 and away from the screen: untouched');
+  assert.deepEqual(edgeSpill([.8,.7,.6],[.8,.7,.6],.5,behind),[.8,.7,.6],'no green in the film: untouched');
+  const leaned=edgeSpill(spilt,spilt,.5,behind);assert.ok(Math.abs(leaned[1]-(.7+(.3-.7)*EDGE.spill))<1e-9,'a see-through green edge goes spill of the way');
+  assert.ok(edgeSpill(spilt,spilt,1,behind,EDGE.spill,1)[1]<.7,'an opaque pixel beside the screen leans too');
+  assert.deepEqual(edgeSpill(spilt,spilt,.5,null),spilt,'without a colour behind nothing changes');
+  assert.ok(solidMatte(30/255,190/255,60/255,key)===0&&solidMatte(200/255,180/255,150/255,key)===1);
+});
+test('Canvas2D: the kantbehandling and the grade as in the shader',()=>withCpuCompositor(f=>{
+  // A keyed opaque beige pixel well inside her keeps alpha 1; with a grade the colour follows lift + c·(gain - lift).
+  f.scene.key={...f.scene.key,enabled:true};f.actor.pixels=[200,180,150,255];
+  f.compositor.cpu.render(f.scene,f.actor,f.assets,{},{grade:{lift:[0,0,0],gain:[.9,.9,.9]},behind:{body:[0,0,0],hands:[0,0,0]},edge:EDGE});
+  const {cpu}=f.compositor;
+  assert.equal(cpu.full.context.output[3],255,'inside: whole');
+  assert.equal(cpu.full.context.output[0],Math.round(200*.9),'the grade, as in the shader');
+  // A green pixel goes.
+  f.actor.pixels=[30,190,60,255];f.actor.src='actor-2';f.compositor.cpu.render(f.scene,f.actor,f.assets,{},{grade:null,behind:null,edge:EDGE});
+  assert.equal(cpu.full.context.output[3],0);
+}));
 
 test('the felt takes the chosen colour near its own hue only, keeping light and grain',()=>{
   // A 10x10 table image: a green felt in the middle, a brown rail band at the top.
@@ -1175,4 +1316,28 @@ test('a scene may turn the dealer\'s room grade off with colourMatch; any other 
   assert.equal(validateComposition({...descriptor,colourMatch:false}).colourMatch,false);
   assert.equal(validateComposition(descriptor).colourMatch,undefined,'absent: the grade is on');
   assert.throws(()=>validateComposition({...descriptor,colourMatch:'off'}));
+});
+
+// Helfigur (Jakob 2026-11-07): Dealer kommer in / går ut is a 16:9 clip whose sides show her whole figure. Only her hands in
+// her own 9:16 plane pass in front of the table; outside it the split row lies below the frame, so her legs stay behind
+// the table and show only where no table stands.
+test('the hands pass stays inside the dealer plane, so a whole figure beside the plane stays behind the table', () => {
+  const [u0,u1]=dealerPlaneSpan();
+  assert.ok(Math.abs(u0*1920-656.25)<1e-6&&Math.abs(u1*1920-1263.75)<1e-6,'the plane is the middle 608 columns of the 16:9 clip');
+  const [v0,v1]=dealerPlaneSpan(1920,1080,{scale:1.1,x:.05,y:0});
+  assert.ok(Math.abs((v0+v1)/2-(960+.05*1080)/1920)<1e-9&&Math.abs((v1-v0)*1920-607.5*1.1)<1e-6,'framing moves and scales the plane');
+  const rail=[[0,.3],[.2,.38],[.45,.4],[.55,.4],[.8,.38],[1,.3]],line=contourInSpan(rail,[u0,u1]);
+  assert.ok(line.length<=MAX_CONTOUR_POINTS);
+  for(const u of [.05,.2,u0-.01,u1+.01,.9])assert.equal(contourRow(line,u),2,`no hands pass at u ${u}`);
+  for(const u of [.4,.5,.6])assert.ok(Math.abs(contourRow(line,u)-contourRow(rail,u))<1e-9,`the rail holds inside the plane at u ${u}`);
+  // Without a table contour the straight contact row holds inside the plane.
+  const straight=contourInSpan(null,[u0,u1],.3925);
+  assert.equal(contourRow(straight,.5),.3925);assert.equal(contourRow(straight,.1),2);
+  // A scene without handsSpan (Admin's previews) keeps the table's own contour.
+  const tableAt=[0,0,1920,1080],dealerRect=[0,0,1920,1080];
+  assert.deepEqual(handsContour({tableContour:rail,splitY:.4},tableAt,dealerRect),contourOnDealer(rail,tableAt,dealerRect));
+  assert.equal(contourRow(handsContour({tableContour:rail,splitY:.4,handsSpan:[u0,u1]},tableAt,dealerRect),.1),2);
+  // A long contour is thinned to the shader's sixteen points.
+  const long=Array.from({length:40},(_,i)=>[i/39,.4]);
+  assert.ok(contourInSpan(long,[.1,.9]).length<=MAX_CONTOUR_POINTS);
 });

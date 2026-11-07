@@ -573,7 +573,7 @@ class SpeechJob:
                     "avatarId": (self.state.get("avatar") or {}).get("id"), "generatedAt": _now(),
                     "requiredLines": REQUIRED_SPEECH_LINES, "missingRequired": missing, "clips": clips,
                     "admin": "Ladda upp klippen till dealern, deklarera tal (recordedSpeech, dealerId ifylld), Mät omätta klipp, "
-                             "Godkänn tal, välj standard per replik. Se docs/TALKLIPP.md."}
+                             "välj standard per replik (Admin godkänner bakade tagningar vid Mät speltid). Se docs/TALKLIPP.md."}
         self.speech_dir.mkdir(parents=True, exist_ok=True)
         save_json(self.speech_dir / "speech_manifest.json", manifest)
         save_json(self.speech_dir / "speech_texts.json", {c["lineId"]: c["exactText"] for c in clips})

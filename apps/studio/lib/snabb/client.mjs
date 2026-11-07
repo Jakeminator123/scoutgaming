@@ -132,6 +132,17 @@ export async function snabbArtifactBlob(jobId, name, { fetchImpl = fetch, signal
 }
 
 /** Credits enligt journalernas BETALT-rader (det som faktiskt kostat). */
+/**
+ * Till och från bord (Dealer kommer in / går ut) som dealersteget inte levererade: dealerstegets journal laddar upp
+ * till-bord.mp4 och fran-bord.mp4 när klippen finns (kinds/snabb.mjs). Svarar riktningarna som saknas ('till bord',
+ * 'från bord'), tom lista när båda finns, och null innan dealersteget har en journal med förhandsvisningen.
+ */
+export function tillbordSaknas(journal) {
+  const files = journal?.artifacts ?? [];
+  if (!files.some(row => row?.name === 'vila.mp4')) return null;
+  return [['till-bord.mp4', 'till bord'], ['fran-bord.mp4', 'från bord']].filter(([name]) => !files.some(row => row?.name === name)).map(([, text]) => text);
+}
+
 export function paidCredits(journals) {
   return (journals ?? []).flatMap(journal => journal?.entries ?? []).filter(entry => entry?.type === 'BETALT' && Number.isFinite(entry.credits))
     .reduce((sum, entry) => sum + entry.credits, 0);

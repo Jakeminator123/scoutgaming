@@ -21,6 +21,7 @@ Börja i [START-HERE](../START-HERE.md); arbetsreglerna står i [AGENTS](../AGEN
 | Arbetssteg i Admin | [användarguiden](../apps/admin/docs/README.md) och Admins Hjälp `/admin/guide` | När flöde eller betydelse ändras |
 | Studio (`/studio`, skapandeytan): sidan Ny dealer, biblioteket för snabblägets steg och vad som revs ur videostudion | [appens guide](../apps/studio/README.md) | När sidan, biblioteket eller exportläget ändras |
 | Lagring och uppspelning av dealermedia | [runtimeguiden](media/PRESENTATION-RUNTIME.md) | När kodens kontrakt ändras |
+| Hur en ny dealer skapas: foto → referensbild → klipp → Admin → tal → spelbord; modellerna, formaten, kontrollerna och kostnaden | [dealerkedjan](media/DEALERKEDJAN.md) | När en modell, ett format, en kontroll eller ett pris i kedjan ändras |
 | Blackjack, roulette, slumpgeneratorn och Partner-API | [games/](games/README.md) | När regler, format eller API ändras |
 | Admins klientbygge, UI-kit och tema | [klientguiden](../apps/admin/client/README.md#ui-tema-och-kontrakt), [partnerguiden](../apps/admin/components/partner/README.md) | I samma PR som implementationen ändras |
 | UI-regler (R1–R10, G1–G9), tokens, ljust och mörkt läge och UI-kontrollen | [designguiden](design/README.md) | När en regel, token eller kontrollen ändras |

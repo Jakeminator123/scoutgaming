@@ -6,13 +6,13 @@ const hand = overrides => ({ stake: 10, result: 20, pp: 0, tp: 0, sideReturn: 0,
   insured: 0, splitFrom: null, cards: [{ r: '10' }, { r: '9' }], ...overrides });
 
 // Exercise the same announcement controller used after server settlement.
-function announce(hands, dealer = [{r:'10'}, {r:'8'}]) {
+function announce(hands, dealer = [{r:'10'}, {r:'8'}], bustHeard = false) {
   const speech = [], sounds = [], flashes = [];
   const net = h => h.result + h.sideReturn - h.stake - h.pp - h.tp - (h.insured ?? 0);
   announceRound({
     live: hands, dealer,
     anyPush: hands.some(h => net(h) === 0), anyLose: hands.some(h => net(h) < 0),
-    voice: {say: line => speech.push(line)}, sfx: {play: sound => sounds.push(sound)}, bjFlash: value => flashes.push(value),
+    voice: {say: line => speech.push(line)}, sfx: {play: sound => sounds.push(sound)}, bjFlash: value => flashes.push(value), bustHeard,
   });
   return {speech, sounds, flashes};
 }
@@ -79,4 +79,21 @@ test('a side bet result waits for the cards it was read from (Kevin win-feedback
   const named = { ...won, sideResults: { pp: { stake: 5, returned: 35, draws: [1, 3] } } };
   assert.equal(sideCardsShown(named, shown([1, 3])), true);
   assert.equal(sideCardsShown(named, shown([1])), false);
+});
+
+// Solo reserves (docs/games/SIGNALER.md#resultatrepliken): a bank of ten lines has no bust, so a round where every
+// hand busted ended in silence. lose is bust's reserve at settlement; a bust that was heard is not repeated.
+test('solo: every hand busted says lose unless a bust line was heard, and side-bet profit stays silent', () => {
+  const busted = hand({ result: 0, busted: true, cards: [{ r: '10' }, { r: '6' }, { r: '9' }] });
+  assert.deepEqual(announce([busted]).speech, ['lose'], 'the bank had no bust: lose at settlement');
+  assert.deepEqual(announce([busted, { ...busted, box: 4 }]).speech, ['lose']);
+  assert.deepEqual(announce([busted], undefined, true).speech, [], 'bust was heard on the card');
+  assert.deepEqual(announce([{ ...busted, pp: 5, sideReturn: 130 }]), { speech: [], sounds: [], flashes: [] }, 'a winning side bet is never followed by lose');
+});
+
+test('solo: the dealer blackjack line is not said when the player pushes on her own blackjack', () => {
+  const dealerBJ = [{ r: 'A' }, { r: 'K' }];
+  assert.deepEqual(announce([hand({ result: 0 })], dealerBJ).speech, ['dealerblackjack']);
+  assert.deepEqual(announce([hand({ cards: [{ r: 'A' }, { r: 'Q' }], result: 10 })], dealerBJ).speech, ['push']);
+  assert.deepEqual(announce([hand({ cards: [{ r: 'A' }, { r: 'Q' }], result: 10 }), hand({ result: 0 })], dealerBJ).speech, ['lose'], 'a push and a loss net to a loss');
 });

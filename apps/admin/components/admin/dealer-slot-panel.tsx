@@ -1,7 +1,8 @@
 'use client';
 
-// Facket till höger på dealerns sida Klipp: tagningarna med högsta nummer först, spela (tal med ljud), Godkänn tal,
-// Underkänn och Ta bort bedömning, Sätt som standard i facket, Ladda upp klipp och Ta bort. Varje ändring sparas
+// Facket till höger på dealerns sida Klipp: tagningarna med högsta nummer först, spela (tal med ljud), Godkänn tal (för
+// en tagning som väntar; talkedjans tagningar är redan godkända och står som Klar), Underkänn och Ta bort bedömning,
+// Sätt som standard i facket, Ladda upp klipp och Ta bort. Varje ändring sparas
 // direkt; spelborden får den när någon trycker Spara och publicera. Logiken ligger i dealer-slot.mjs.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ClipDeleteAction } from '../../client/admin/components/studio/clip-delete-action';
@@ -95,7 +96,7 @@ export function DealerSlotPanel({ row, nav, dealerId, workspace, locked, onBusyC
           </button></li>)}</ul>}
       </section>
       {review ? <div className="clip-review" role="group" aria-label="Bedöm talet">
-        <p className="small muted">Spela tagningen med ljud innan du bedömer den. En underkänd tagning spelas inte.</p>
+        <p className="small muted">Talkedjans tagningar godkänns automatiskt. Underkänn en tagning som inte ska spelas, eller välj en annan som standard.</p>
         <div className="actions">
           <Btn small disabled={disabled || !review.approve} onClick={() => void judge('approved')}>Godkänn tal</Btn>
           <Btn small disabled={disabled || !review.reject} onClick={() => void judge('rejected')}>Underkänn</Btn>
