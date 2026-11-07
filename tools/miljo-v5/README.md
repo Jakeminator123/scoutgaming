@@ -112,6 +112,21 @@ riktad mot (0, 0,55, 0,05), 48° vertikalt över bandet vid zoom 100. `orbit`, `
 12. **Vegas-ljuset** är ljusare än förebildens (sol 0,9 i stället för 0,35, himmel 1,3, miljöljus 1,4), annars blev filten
     svart. Skogen och LA har förebildens dagsljus.
 
+## Ersätta Admins panoraman
+
+Jakob laddade 7 nov upp förebildens LA- och Vegas-panoraman som material i Admin; de är 1774 × 887 och markeras "Avviker:
+för liten (minst 1920 × 1080)". v5-renderingarna ersätter dem med Admins **Ersätt** (samma material-id, nya bytes):
+
+| Material i Admin | Nuvarande bytes | Ersätts med |
+| --- | --- | --- |
+| "vegas panorama", id `d951f3f3…` | förebildens `scene/assets/vegas-panorama.jpg`, sha256 `f3d13ff2009d9f19…` (kontrollerad) | `scoutgaming-recovery/2026-11-07/miljo-v5/vegas/bakgrund.png` |
+| "la panorama", id `2cae7f11…` | förebildens `scene/assets/la-panorama.jpg`, sha256 `84d3a766369aec41…` (jämför med materialets sha i Admin) | `scoutgaming-recovery/2026-11-07/miljo-v5/la/bakgrund.png` |
+
+De nya filerna är 1920 × 1440 (4:3-ramen, bandet nederst) genom den neutrala kameran, så panoramats projektion är redan
+gjord: Admin ska visa dem som en vanlig ramad bakgrund, inte panorera dem som panorama. Mjukheten är källans egen (three.js
+linjära filtrering av 1774-px-panoramat på sfären, renderat i 2 × och nedskalat med lanczos); ingen skärpning eller
+annan uppskalning läggs till. Ingen uppladdning görs av verktyget.
+
 ## Kvar att göra
 
 - Ladda upp i Admin: `bakgrund.png` som bakgrund (4:3-ramen) och `bord.png` som bord med `strictV3`-manifestet och konturen
