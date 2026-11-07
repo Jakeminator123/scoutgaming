@@ -5,12 +5,12 @@ import {validateBackgroundExperience} from '../../../packages/presentation/contr
 import {createBackgroundExperienceClock} from '../../../packages/presentation/runtime/background-experience-clock.mjs';
 import {layerAssetPath,buildPresentationPackage} from '../../../packages/presentation/contracts/presentation-layers.mjs';
 import {createSeedProject,defaultPresentationLane,validateProject} from '../../../packages/presentation/contracts/studio-model.mjs';
-import {layerAssetReferences} from '../../../apps/studio/lib/layer-asset-removal.mjs';
+import {layerAssetReferences} from '../../../apps/admin/lib/layer-asset-removal.mjs';
 import {validateComposition} from '../../../packages/presentation/runtime/presentation-composition.mjs';
 import {defaultCompositionSettings} from '../../../packages/presentation/contracts/composition-settings.mjs';
 import {createBackgroundExperience} from '../../../packages/presentation/runtime/background-experience.mjs';
-import {changeMaterialTrash} from '../../../apps/studio/lib/material-trash.mjs';
-import {replacePresentationMaterial} from '../../../apps/studio/lib/material-replacement.mjs';
+import {changeMaterialTrash} from '../../../apps/admin/lib/material-trash.mjs';
+import {replacePresentationMaterial} from '../../../apps/admin/lib/material-replacement.mjs';
 import {availableMaterialSelection} from '../../../packages/presentation/contracts/material-availability.mjs';
 
 const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');

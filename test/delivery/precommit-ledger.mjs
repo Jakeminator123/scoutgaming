@@ -12,13 +12,13 @@ import { forbiddenPaths, mainCheckoutProblem, readLedger, runChecks } from '../.
 test('paths that never belong in Git are refused with the exact next command; deletions and .env.example pass', () => {
   const sizes = { 'console.log(p.number': 0, 'a>b': 0, 'notes (1).txt': 12 };
   const problems = forbiddenPaths([
-    { status: 'A', path: 'scoutgaming-recovery/2026-11-06/x.bundle' }, { status: 'A', path: '.env.local' }, { status: 'M', path: 'apps/studio/.env' },
+    { status: 'A', path: 'scoutgaming-recovery/2026-11-06/x.bundle' }, { status: 'A', path: '.env.local' }, { status: 'M', path: 'apps/admin/.env' },
     { status: 'A', path: 'services/openclaw/lab/.env.example' }, { status: 'A', path: '.claude/settings.local.json' }, { status: 'A', path: '.codex/sessions/x.json' },
     { status: 'A', path: 'docs/rollout-2026-11-06T10-00-00-abc.jsonl' }, { status: 'A', path: 'logs/0b3c3a2e-9f5e-4c1a-8f1e-1f2a3b4c5d6e.jsonl' },
     { status: 'A', path: 'console.log(p.number' }, { status: 'A', path: 'a>b' }, { status: 'A', path: 'notes (1).txt' },
     { status: 'D', path: '.env.old' }, { status: 'D', path: 'scoutgaming-recovery/old.txt' }, { status: 'A', path: 'docs/timings.jsonl' },
   ], { sizeOf: path => sizes[path] ?? null });
-  assert.deepEqual(problems.map(problem => problem.path), ['scoutgaming-recovery/2026-11-06/x.bundle', '.env.local', 'apps/studio/.env',
+  assert.deepEqual(problems.map(problem => problem.path), ['scoutgaming-recovery/2026-11-06/x.bundle', '.env.local', 'apps/admin/.env',
     '.claude/settings.local.json', '.codex/sessions/x.json', 'docs/rollout-2026-11-06T10-00-00-abc.jsonl', 'logs/0b3c3a2e-9f5e-4c1a-8f1e-1f2a3b4c5d6e.jsonl',
     'console.log(p.number', 'a>b']);
   assert.match(problems[0].why, /återställningsmappen/);

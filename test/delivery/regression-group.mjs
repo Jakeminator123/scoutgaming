@@ -170,24 +170,24 @@ test('CI suite selection partitions the actual full hook without omission or dup
   const unknown = invokeHook('unknown'); assert.equal(unknown.status, 2); assert.equal(unknown.stdout, '');
 });
 
-test('the two Studio halves run every Studio test exactly once, listed by whole apps/studio/test folders', () => {
+test('the two Studio halves run every Studio test exactly once, listed by whole apps/admin/test folders', () => {
   const hook = readFileSync(join(root, '.githooks/pre-commit-full'), 'utf8');
   const files = trackedFiles(root);
-  const discovery = '"apps/studio/test/**/*.test.mjs" "apps/studio/components/**/*.test.mjs"';
+  const discovery = '"apps/admin/test/**/*.test.mjs" "apps/admin/components/**/*.test.mjs"';
   const expected = registeredTestFiles(`run_node_tests studio studio-tests ${discovery}\n`, files).sort();
   assert.ok(expected.length > 0);
   const halves = ['a', 'b'].map(half => {
     const lines = hook.split(/\r?\n/).filter(line => line.startsWith(`run_node_tests studio-${half} studio-tests-${half} `));
     assert.equal(lines.length, 1, `one studio-tests-${half} line`);
     const patterns = lines[0].split(' ').slice(3);
-    const folders = patterns.map(pattern => /^"apps\/studio\/test\/([^/"*]+)\/\*\*\/\*\.test\.mjs"$/.exec(pattern)?.[1]
-      ?? (pattern === '"apps/studio/components/**/*.test.mjs"' ? 'components' : assert.fail(`unexpected pattern ${pattern}`)));
+    const folders = patterns.map(pattern => /^"apps\/admin\/test\/([^/"*]+)\/\*\*\/\*\.test\.mjs"$/.exec(pattern)?.[1]
+      ?? (pattern === '"apps/admin/components/**/*.test.mjs"' ? 'components' : assert.fail(`unexpected pattern ${pattern}`)));
     return { folders, files: registeredTestFiles(lines[0], files) };
   });
-  // A new apps/studio/test folder must join one half, or CI and the local studio suite would skip it.
+  // A new apps/admin/test folder must join one half, or CI and the local studio suite would skip it.
   const folders = halves.flatMap(half => half.folders);
   assert.equal(new Set(folders).size, folders.length, 'no folder in both halves');
-  const testFolders = new Set(expected.map(file => file.startsWith('apps/studio/components/') ? 'components' : file.split('/')[3]));
+  const testFolders = new Set(expected.map(file => file.startsWith('apps/admin/components/') ? 'components' : file.split('/')[3]));
   assert.deepEqual([...folders].sort(), [...testFolders].sort(), 'each folder with Studio tests is in exactly one half');
   const both = halves.flatMap(half => half.files);
   assert.ok(halves.every(half => half.files.length > 0));

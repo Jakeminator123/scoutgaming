@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TALKROPP_JOBB, TALKROPP_PROMPT, TALKROPP_SEKUNDER, TALKROPP_VILA, talkroppFil, talkroppJobb, valjTalkropp } from '../pipelines/snabblage/lib/talkropp.mjs';
 import { idleShareEstimate } from '../../../packages/presentation/runtime/idle-policy.mjs';
-import { createIdlePolicyFixture } from '../../../apps/studio/test/fixtures/idle-policy.mjs';
+import { createIdlePolicyFixture } from '../../../apps/admin/test/fixtures/idle-policy.mjs';
 
 test('the speaking body is two wan3 candidates of 10 s at 200 credits, with closed lips in the prompt', () => {
   assert.deepEqual(talkroppJobb(['a', 'b']), [{ id: 'dealer-talkropp-a', credits: { ovre: 200, forvantat: 200 } }, { id: 'dealer-talkropp-b', credits: { ovre: 200, forvantat: 200 } }]);

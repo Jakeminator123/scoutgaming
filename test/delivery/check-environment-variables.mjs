@@ -81,7 +81,7 @@ test('a reintroduced read of a fixed flag is caught in source, test, build scrip
   const files = {
     'packages/example/runtime.mjs': `export const on = process.env.${name} === '1';\n`,
     'test/example.mjs': `const env = { ${name}: '0' };\n`,
-    'apps/studio/next.config.mjs': `export default { basePath: process.env['${name}'] };\n`,
+    'apps/admin/next.config.mjs': `export default { basePath: process.env['${name}'] };\n`,
     'vercel.json': `{"env":{"${name}":"1"}}\n`,
     'apps/web/vercel.json': `{"build":{"env":{"${name}":"1"}}}\n`,
     'services/example/.env.example': `# ${name}=\n`,
@@ -101,7 +101,7 @@ test('a reintroduced read of a fixed flag is caught in source, test, build scrip
   execFileSync('git', ['init', '-q'], { cwd: repository });
   execFileSync('git', ['-c', 'core.autocrlf=false', 'add', '.'], { cwd: repository });
   const found = hardcodedNameReferences([name], { cwd: repository });
-  assert.deepEqual(found.map(row => row.path).sort(), ['apps/studio/next.config.mjs', 'apps/web/vercel.json', 'packages/example/runtime.mjs', 'services/example/.env', 'services/example/.env.example', 'services/example/render.yaml', 'test/example.mjs', 'vercel.json']);
+  assert.deepEqual(found.map(row => row.path).sort(), ['apps/admin/next.config.mjs', 'apps/web/vercel.json', 'packages/example/runtime.mjs', 'services/example/.env', 'services/example/.env.example', 'services/example/render.yaml', 'test/example.mjs', 'vercel.json']);
   assert.ok(found.every(row => row.line > 0 && row.names.length === 1 && row.names[0] === name));
   assert.deepEqual(hardcodedNameReferences([], { cwd: repository }), []);
   writeFileSync(join(repository, 'vercel.json'), `{"env":{"${name}":private-env-value}}`);
@@ -127,9 +127,9 @@ test('the CLI rejects an env read and passes when it becomes a comment and descr
     mkdirSync(join(repository, dirname(path)), { recursive: true });
     writeFileSync(join(repository, path), text);
   }
-  mkdirSync(join(repository, 'apps/studio'), { recursive: true });
+  mkdirSync(join(repository, 'apps/admin'), { recursive: true });
   writeFileSync(join(repository, '.gitignore'), 'node_modules/\n');
-  symlinkSync(fileURLToPath(new URL('../../apps/studio/node_modules', import.meta.url)), join(repository, 'apps/studio/node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
+  symlinkSync(fileURLToPath(new URL('../../apps/admin/node_modules', import.meta.url)), join(repository, 'apps/admin/node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
   const git = (...args) => execFileSync('git', ['-c', 'core.autocrlf=false', ...args], { cwd: repository });
   git('init', '-q'); git('add', '.');
   const cli = () => spawnSync(process.execPath, ['tools/check-environment-variables.mjs'], { cwd: repository, encoding: 'utf8' });
@@ -167,8 +167,8 @@ test('real staged comments, binding renames and log labels pass; env reads, defa
     mkdirSync(join(repository, dirname(path)), { recursive: true });
     writeFileSync(join(repository, path), source);
   }
-  mkdirSync(join(repository, 'apps/studio'), { recursive: true });
-  symlinkSync(fileURLToPath(new URL('../../apps/studio/node_modules', import.meta.url)), join(repository, 'apps/studio/node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
+  mkdirSync(join(repository, 'apps/admin'), { recursive: true });
+  symlinkSync(fileURLToPath(new URL('../../apps/admin/node_modules', import.meta.url)), join(repository, 'apps/admin/node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
   const git = (...args) => execFileSync('git', ['-c', 'core.autocrlf=false', ...args], { cwd: repository, stdio: ['ignore', 'pipe', 'pipe'] });
   git('init', '-q'); git('add', '.');
   git('-c', 'user.name=Environment guard fixture', '-c', 'user.email=env-guard@example.test', 'commit', '-qm', 'synthetic baseline');

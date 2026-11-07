@@ -1,7 +1,7 @@
 // Snabbjobbets klippassning (steget klippkarta i kinds/snabb.mjs): varje vilo-, hand- och gestklipp i leveransen mäts
 // mot grundloopen med spelmotorns egen mätning (measureClipFitFiles, samma som Admins Mät passning via
 // POST /api/studio-clip-fit), på leveransens filer här i workern. Resultatet blir passning.json i jobbets mapp, och
-// importen (apps/studio/lib/dealers/snabb-import.mjs) sparar varje passning som håller mot klippets servermätta rutor.
+// importen (apps/admin/lib/dealers/snabb-import.mjs) sparar varje passning som håller mot klippets servermätta rutor.
 // Ett klipp som inte går att mäta (fel, eller inget avsnitt mätbart) står i omatta och får ingen passning; Admin visar
 // det som inte mätt.
 // Mätningen görs mot grundloopen i dealerns ram (frame): identitet när grundloopen ligger på filmbankens bordskant, annars
@@ -13,7 +13,7 @@
 // sådan passning sparas, och Admin visar det som inte mätt.
 import { measureClipFitFiles, probeVideo } from '../../../../../packages/presentation/server/clip-fit-measurement.mjs';
 import { IDENTITY_FIT } from '../../../../../packages/presentation/contracts/clip-fit-measure.mjs';
-import { SNABB_PASSNING_SCHEMA, snabbPassningTargets } from '../../../../../apps/studio/lib/dealers/snabb-import-plan.mjs';
+import { SNABB_PASSNING_SCHEMA, snabbPassningTargets } from '../../../../../apps/admin/lib/dealers/snabb-import-plan.mjs';
 
 /** Ett eget mätt segment (inte ärvt eller oförändrat) utanför de här gränserna gör klippet omätt. */
 export const PASSNING_GRANS = Object.freeze({ skala: [0.95, 1.05], px: 40 });

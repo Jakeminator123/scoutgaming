@@ -12,11 +12,11 @@ Studion gör samma steg som produkten, i samma format, men lokalt.
 
 | Steg | Vad | Produktens källa (main) |
 | --- | --- | --- |
-| 1. Dealerreferens | VILA-bild i dealerplanet 1080×1920, grön bakgrund `#00FF00`. V3-typ `dealer-reference`. | `apps/studio/lib/dealers/dealer-forge-catalog.mjs` (`FORGE_CANVAS`) |
+| 1. Dealerreferens | VILA-bild i dealerplanet 1080×1920, grön bakgrund `#00FF00`. V3-typ `dealer-reference`. | `apps/admin/lib/dealers/dealer-forge-catalog.mjs` (`FORGE_CANVAS`) |
 | 2. Dealerklipp | Ett klipp per fack i klippkartan (tabellen nedan), 24 fps, stumt utom tal. Grönskärm, ingen alfa. V3-typ `dealer-video`. | `packages/presentation/contracts/policies/studio-contract.json`, `packages/presentation/contracts/clip-naming.mjs` |
 | 3. Klippassning | `sourceFit` per klipp: skala och förskjutning per segment, R = s·C + t. Mäts med ffmpeg. | `packages/presentation/contracts/dealer-source-fit.mjs`, `packages/presentation/server/clip-fit-measurement.mjs` |
 | 4. Material V3 | Bakgrund 1920×1080, bord med alfa och platsgeometri, stol med alfa och transform. Ett V3-manifest per fil. | `packages/presentation/contracts/media-standard-v3.mjs` |
-| 5. Miljö | Dealerversion + bakgrund + bord + stol + geometri. | `apps/studio/lib/dealers/dealer-studio-versions.mjs`, [TERMINOLOGI](../../docs/TERMINOLOGI.md) |
+| 5. Miljö | Dealerversion + bakgrund + bord + stol + geometri. | `apps/admin/lib/dealers/dealer-studio-versions.mjs`, [TERMINOLOGI](../../docs/TERMINOLOGI.md) |
 | 6. Komposition | Lagerordning, se avsnitt 5. | `packages/presentation/compositor/compositor.js`, `geometry.js` |
 | 7. Video | Klippen spelas i klippkartans ordning över scenen och spelas in. | Studions egen export, avsnitt 6 |
 
@@ -46,7 +46,7 @@ Utredningen 2026-11-05 jämförde alla kända versioner. Studion tar det bästa 
 
 | Källa | Vad som tas | Varför |
 | --- | --- | --- |
-| **main** (`packages/presentation`, `apps/studio/lib`) | V3-manifest, klippkarta, klippassning, geometri, kompositörens lagerordning, Runway-klienten | Det är produktens kontrakt; studion ska kunna lämna material som Admin tar emot |
+| **main** (`packages/presentation`, `apps/admin/lib`) | V3-manifest, klippkarta, klippassning, geometri, kompositörens lagerordning, Runway-klienten | Det är produktens kontrakt; studion ska kunna lämna material som Admin tar emot |
 | **Palma Lounge 08** (`Desktop/barbar-raddning/feature-scoutgaming/Scoutgaming-Palma-Lounge`, 2026-10-30) | 2,5D-fotoscen med klickbara element, 3D-rummet (three.js/R3F), ankarfiler med schema, bordsdeskriptorer, 25 händelser, grönnyckel i WebGL | Enda versionen med 2,5D och 3D och interaktiva element; har tester |
 | **Dealer Factory v1.7.0** (`…/video-klipps-gen/dealer-factory`, 2026-10-30) | Receptet för dealerklipp: `aleph2` video-till-video på PAOW-banken, ruteexakt uppdelning, tal, Admin-export; den färdiga dealern `palma-man` (38 klipp, 10 talklipp) | Enda metoden som träffade kortmålen; image-to-video underkändes |
 | **Bordsmall PAOW** (`media/_SCOUT/bord-och-bakgrunder-paow-2026-10-28/mall/bordsmatt-paow.json`) | Film-px ↔ bord-px, boxar 1–7, dealer, säkra zoner | Mest exakta bordsgeometrin (0,00 px fel på dator) |
@@ -279,7 +279,7 @@ Alla anrop går till `https://api.dev.runwayml.com` med headern `X-Runway-Versio
 Varje jobb går i två steg:
 
 1. **Planera:** studion bygger payloaden och skriver `request.json` i journalen (lokalt `workspace/runway/<datum>/<jobb>/`, på webben `croupier/skapa/runway/<datum>/<jobb>/` i lagret). Filen innehåller endpoint, modell, fullständig body (referensbilder ersatta av filnamn och sha256) och uppskattade credits. Den skrivs exklusivt och ändras aldrig; dess sha256 är godkännandet för just den payloaden. Inget skickas.
-2. **Skicka:** först när du trycker *Skicka till Runway* för just det jobbet. `submit.json` skapas exklusivt i läget *skickas* före anropet (lokalt `wx`, på webben utan överskrivning och sedan bara med etag). Ett betalt anrop görs aldrig om automatiskt; vid timeout eller 5xx markeras jobbet *osäkert*, så att du kan kontrollera i Runway-portalen och koppla task-ID (samma regel som `apps/studio/lib/runway-client.mjs`). Bara ett säkert avvisat (4xx) eller aldrig skickat jobb kan skickas igen.
+2. **Skicka:** först när du trycker *Skicka till Runway* för just det jobbet. `submit.json` skapas exklusivt i läget *skickas* före anropet (lokalt `wx`, på webben utan överskrivning och sedan bara med etag). Ett betalt anrop görs aldrig om automatiskt; vid timeout eller 5xx markeras jobbet *osäkert*, så att du kan kontrollera i Runway-portalen och koppla task-ID (samma regel som `apps/admin/lib/runway-client.mjs`). Bara ett säkert avvisat (4xx) eller aldrig skickat jobb kan skickas igen.
 
 | Recept | Endpoint | Body (fält) | Används för |
 | --- | --- | --- | --- |
@@ -289,14 +289,14 @@ Varje jobb går i två steg:
 | `dealer-reference` | `POST /v1/text_to_image` | `model: "gpt_image_2_5_flare"`, `ratio: "1088:1920"`, `referenceImages: [{uri, tag:"pose"}, {uri, tag:"identity"}]` | VILA-bild på grönt |
 | `dealer-clip-v2v` (rekommenderad) | `POST /v1/video_to_video` | `model: "aleph2"`, `videoUri` (block ur PAOW-banken), `promptText` (≤1000 tecken), `keyframes: [{uri, seconds: 0}]`, `outputFormat: "mp4"`, `seed` | Dealerklipp som följer bankens rörelse |
 | `dealer-clip-i2v` | `POST /v1/image_to_video` | `model: "gen4_turbo"`, `promptImage`, `promptText`, `ratio: "720:1280"`, `duration: 5` eller `10`, `seed` | Vila och reaktioner; träffar inte kortmål |
-| `background-loop` | `POST /v1/image_to_video` | `model` (`kling3.0_standard`, `veo3.1_fast`, `gen4.5`, `gen4_turbo`), `promptImage: [{uri, position: "first"}]` (+ `last` för kling och veo), `promptText`, `ratio`, `duration`, `audio: false` | 4–5 s rörelse i en bakgrundszon (`apps/studio/lib/ai-motion-loop.mjs`) |
+| `background-loop` | `POST /v1/image_to_video` | `model` (`kling3.0_standard`, `veo3.1_fast`, `gen4.5`, `gen4_turbo`), `promptImage: [{uri, position: "first"}]` (+ `last` för kling och veo), `promptText`, `ratio`, `duration`, `audio: false` | 4–5 s rörelse i en bakgrundszon (`apps/admin/lib/ai-motion-loop.mjs`) |
 | `speech` | `POST /v1/avatar_videos` | `model: "gwm1_avatars"`, `avatar: {type: "custom", avatarId}`, `speech: {type: "audio", audio}` | Talklipp |
 
 Referensbilder under cirka 4,7 MB skickas som data-URI; större filer laddas först upp med `POST /v1/uploads`. På webben hämtas referenserna ur lagret (medieindexet ger sha256 och storlek, byten kontrolleras) och skickas bara om sökvägen fortfarande pekar på de planerade byten; lagrets gränser gäller (bild 40 MB, video 200 MB, ljud 64 MB). Status hämtas med `GET /v1/tasks/<id>`, en gång per anrop från panelen, och resultatet laddas ner utan nyckel.
 
-**Resultatet.** Råfilen sparas först (lokalt `output.<ext>` i journalen, på webben som oföränderligt objekt och `output.json`), passas och maskas vid behov och läggs som `generated/<typ>/<sha256>.<ext>`. Den mäts av studion själv: lokalt ffprobe, på webben sharp (bilder) och mediabunny (video och ljud: mått, bildtakt och antal rutor som antal paket, utan avkodning). `checkMediaStandardV3` jämför `manifest.v3.json` med exakt den mätningen. På webben får medieindexets post `measuredBy: sharp` eller `mediabunny`, som en klientuppladdning inte skriver över. Passning (täckning och centrumbeskärning), maskning (ffmpegs colorkey med hörnfärgen) och kortmålsbilder (drawbox) görs på webben med sharp på råa pixlar efter samma regler. Priserna i credits (1 credit = 0,01 USD) följer `apps/studio/lib/dealers/dealer-forge-catalog.mjs` och kontrolleras mot Runways prislista innan studion visar dem.
+**Resultatet.** Råfilen sparas först (lokalt `output.<ext>` i journalen, på webben som oföränderligt objekt och `output.json`), passas och maskas vid behov och läggs som `generated/<typ>/<sha256>.<ext>`. Den mäts av studion själv: lokalt ffprobe, på webben sharp (bilder) och mediabunny (video och ljud: mått, bildtakt och antal rutor som antal paket, utan avkodning). `checkMediaStandardV3` jämför `manifest.v3.json` med exakt den mätningen. På webben får medieindexets post `measuredBy: sharp` eller `mediabunny`, som en klientuppladdning inte skriver över. Passning (täckning och centrumbeskärning), maskning (ffmpegs colorkey med hörnfärgen) och kortmålsbilder (drawbox) görs på webben med sharp på råa pixlar efter samma regler. Priserna i credits (1 credit = 0,01 USD) följer `apps/admin/lib/dealers/dealer-forge-catalog.mjs` och kontrolleras mot Runways prislista innan studion visar dem.
 
-I produkten görs AI-bakgrund, AI-bord och AI-stol med OpenAI (`apps/studio/lib/ai-background-api.mjs`). Studion använder Runway för allt, så att en nyckel räcker.
+I produkten görs AI-bakgrund, AI-bord och AI-stol med OpenAI (`apps/admin/lib/ai-background-api.mjs`). Studion använder Runway för allt, så att en nyckel räcker.
 
 ## 7. Skapa en video
 

@@ -16,7 +16,7 @@ name: Croupier GitHub checks
 #                                          gateway container
 #     full (everything else)               every leg; Regression (browser) is required when the
 #                                          PR changes services/game/public/**,
-#                                          apps/studio/client/**, apps/studio/components/** or
+#                                          apps/admin/client/**, apps/admin/components/** or
 #                                          Studio's package.json/package-lock.json;
 #                                          otherwise it runs but does not
 #                                          block (advisory); gateway container only when its
@@ -83,7 +83,7 @@ jobs:
             tools/regression-group.mjs
             tools/repo-limits-allowlist.json
             test/delivery/check-repo-limits.mjs
-            apps/studio/package.json
+            apps/admin/package.json
             services/game/package.json
             apps/speech/package.json
             apps/web/package.json
@@ -120,10 +120,10 @@ jobs:
           fetch-depth: 2
       - uses: actions/setup-node@v7
         with:
-          node-version-file: apps/studio/package.json
+          node-version-file: apps/admin/package.json
       # Env checks parse executable reads with Next's locked Babel parser.
       - name: Install the locked environment-check parser
-        run: npm --prefix apps/studio ci --ignore-scripts --omit=dev
+        run: npm --prefix apps/admin ci --ignore-scripts --omit=dev
       # Atlas's SQL projection fixture resolves PGlite from the game package.
       - name: Install the locked Atlas SQL test dependencies
         run: npm --prefix services/game ci --ignore-scripts --include=dev
@@ -162,7 +162,7 @@ jobs:
           fetch-depth: 2
       - uses: actions/setup-node@v7
         with:
-          node-version-file: apps/studio/package.json
+          node-version-file: apps/admin/package.json
       - name: Install verified ffmpeg packages
         timeout-minutes: 8
         uses: ./.github/actions/setup-ffmpeg
@@ -196,7 +196,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version-file: apps/studio/package.json
+          node-version-file: apps/admin/package.json
       - name: Install verified ffmpeg packages
         timeout-minutes: 8
         uses: ./.github/actions/setup-ffmpeg
@@ -207,14 +207,14 @@ jobs:
         if: ${{ matrix.build }}
         uses: actions/cache@v6
         with:
-          path: apps/studio/.next/cache
-          key: ${{ runner.os }}-studio-next-v1-${{ hashFiles('apps/studio/package-lock.json') }}-${{ github.sha }}
+          path: apps/admin/.next/cache
+          key: ${{ runner.os }}-studio-next-v1-${{ hashFiles('apps/admin/package-lock.json') }}-${{ github.sha }}
           restore-keys: |
-            ${{ runner.os }}-studio-next-v1-${{ hashFiles('apps/studio/package-lock.json') }}-
+            ${{ runner.os }}-studio-next-v1-${{ hashFiles('apps/admin/package-lock.json') }}-
       - name: Build the real studio used by launcher regression tests
         if: ${{ matrix.build }}
         run: |
-          npm --prefix apps/studio run build
+          npm --prefix apps/admin run build
           node tools/check-admin-build.mjs
       # OpenClaw launcher acceptance runs in the access suite and needs the build above.
       - name: OpenClaw lab check
@@ -304,7 +304,7 @@ jobs:
   # Real-browser acceptance (Chrome). The classifier output browser decides whether
   # the gate requires it: required on nightly, manual and preview runs and on ready
   # full-scope PRs that change browser client code (services/game/public/**,
-  # apps/studio/client/**, apps/studio/components/**, Studio's package.json and lockfile);
+  # apps/admin/client/**, apps/admin/components/**, Studio's package.json and lockfile);
   # advisory on other ready full-scope PRs (it runs and
   # reports in a separate job outside CI.needs).
   browser-regression:
@@ -317,7 +317,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version-file: apps/studio/package.json
+          node-version-file: apps/admin/package.json
       - name: Install verified ffmpeg packages
         timeout-minutes: 8
         uses: ./.github/actions/setup-ffmpeg
@@ -388,7 +388,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version-file: apps/studio/package.json
+          node-version-file: apps/admin/package.json
       - name: Pinned Gateway image drops privilege and releases its lease on SIGTERM
         run: sh .githooks/pre-commit-full container
 
@@ -407,9 +407,9 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version-file: apps/studio/package.json
+          node-version-file: apps/admin/package.json
           cache: npm
-          cache-dependency-path: apps/studio/package-lock.json
+          cache-dependency-path: apps/admin/package-lock.json
       # Push/manual preview and PRs into preview read the preview ledger; everything else reads
       # production. Target state: both secrets hold the environment's read-only role
       # (croupier_staging_readonly, croupier_game_readonly; docs/operations/DATABASE-ROLES.md),
@@ -436,7 +436,7 @@ jobs:
           fi
           echo "Migration ledger: $ledger"
           echo "environment=$ledger" >> "$GITHUB_OUTPUT"
-      - run: npm --prefix apps/studio ci
+      - run: npm --prefix apps/admin ci
       - name: Studio migration readiness (preview ledger)
         if: steps.ledger.outputs.environment == 'preview'
         run: node tools/check-migration-readiness.mjs

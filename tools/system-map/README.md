@@ -459,7 +459,7 @@ Inget i vyn bevisar deploy, driftstatus eller att en branch är mergad.
 
 ## Aktuella läsarvägar och livscykellås
 
-Grafen **Anrop och data** visar driftens anrop: Admin, Partnerportalen och lobbyn (`apps/studio`), spelstarten
+Grafen **Anrop och data** visar driftens anrop: Admin, Partnerportalen och lobbyn (`apps/admin`), spelstarten
 (`apps/web`), videostudion `/skapa` (`apps/video-studio`), spelmotorn, Studio-workern (`services/studio-worker`),
 Director och Gateway mot Neon och Blob. Videostudion köar jobb genom Studio; workern hämtar dem ur kön i Neon,
 skriver under `croupier/jobs/` och anropar Studio bara för snabbjobbets import. **Appar och delade bibliotek**

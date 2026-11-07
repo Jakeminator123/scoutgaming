@@ -17,7 +17,7 @@ import { resolveRoomBranding } from '../../operators/contracts/branding.mjs';
 // of JSON. Writers stay at OUTPUT_LIMIT and 20 000 values unless the engine advertises v51; their
 // gates are presentation-runtime-readiness.mjs (engine) and assertExtendedPresentationStorage (storage).
 export const PRESENTATION_PACKAGE_KEY = '_scoutPresentation';
-// Admins tilldelning till bolaget (apps/studio/lib/partner-assignment.mjs):
+// Admins tilldelning till bolaget (apps/admin/lib/partner-assignment.mjs):
 // följer med paketet men aldrig i den publika brandingen.
 export const PARTNER_ASSIGNMENT_KEY = 'assignment';
 const GZIP_LIMIT = 6500, BROTLI_LIMIT = 7400, OUTPUT_LIMIT = PRESENTATION_PACKAGE_OUTPUT_LIMIT;

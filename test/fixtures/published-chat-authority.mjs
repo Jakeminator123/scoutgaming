@@ -1,6 +1,6 @@
 import {withPackagePresentation} from '../../packages/presentation/server/presentation-package.mjs';
 import {defaultPresentationLane} from '../../packages/presentation/contracts/studio-model.mjs';
-import {cloudPresentationFixture} from '../../apps/studio/test/fixtures/cloud-presentation.mjs';
+import {cloudPresentationFixture} from '../../apps/admin/test/fixtures/cloud-presentation.mjs';
 
 // One published operator package for chat over HTTP on PostgreSQL. installStudioRuntime
 // (engine-qa.mjs) writes it with the Studio repository and the operator store; the

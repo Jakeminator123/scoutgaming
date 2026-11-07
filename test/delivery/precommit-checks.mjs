@@ -22,9 +22,9 @@ test('documentation and indexing-only changes use quick checks', () => {
 
 test('reviewed folder guides use quick checks without exempting sibling code or arbitrary README files', () => {
   const guides = [
-    'apps/web/README.md', 'apps/studio/README.md',
-    'apps/studio/docs/new-guide.md',
-    'packages/presentation/README.md', 'apps/studio/client/README.md',
+    'apps/web/README.md', 'apps/admin/README.md',
+    'apps/admin/docs/new-guide.md',
+    'packages/presentation/README.md', 'apps/admin/client/README.md',
     'tools/system-map/README.md', 'ops/cloud/CONTAINER-CONTEXT.md', 'ops/cloud/README.md',
     'START-HERE.md', 'inbox/README.md',
     'services/game/README.md', 'services/game/public/README.md', 'services/game/storage/README.md',
@@ -33,7 +33,7 @@ test('reviewed folder guides use quick checks without exempting sibling code or 
     assert.equal(mode(guides.map(path => change(path, status))), 'documentation', status);
   }
   for (const path of [
-    'tools/system-map/build.sh', 'apps/studio/client/build.mjs',
+    'tools/system-map/build.sh', 'apps/admin/client/build.mjs',
     'inbox/people.json', 'ops/cloud/deploy/README.md', 'docs/history/run.mjs',
     'services/game/.github/workflows/checks.yml',
     'services/game/speech/auth.mjs', 'services/game/storage/package.json',
@@ -50,7 +50,7 @@ test('local code and deletions use focused checks; only CI or explicit full runs
     'services/game/public/app.mjs', 'test/access/player-auth.mjs', 'docs/dealer-sync-baseline.json',
     'services/openclaw/lab/deploy/runtime-bundle/knowledge/croupier-model.md',
     'content/staging/REVIEW.md', '.dockerignore', '.gitignore',
-    'apps/studio/.env.example', '.githooks/pre-commit', 'tools/precommit-checks.mjs',
+    'apps/admin/.env.example', '.githooks/pre-commit', 'tools/precommit-checks.mjs',
     '.agents/skills/ping-croupier/SKILL.md', 'package.json',
     'docs/../web/player.md', 'docs\\guide.md',
   ]) {
@@ -77,15 +77,15 @@ test('--pr-diff plans targeted checks on the committed merge diff, never the ful
     await mkdir(join(root, 'docs'));
     await writeFile(join(root, 'docs', 'guide.md'), 'guide\n');
     git(root, ['add', '-A']); commit('base');
-    await mkdir(join(root, 'apps', 'studio', 'lib'), { recursive: true });
-    await writeFile(join(root, 'apps', 'studio', 'lib', 'room.mjs'), 'export {};\n');
+    await mkdir(join(root, 'apps', 'admin', 'lib'), { recursive: true });
+    await writeFile(join(root, 'apps', 'admin', 'lib', 'room.mjs'), 'export {};\n');
     git(root, ['add', '-A']); commit('code');
-    assert.deepEqual(readCommittedChanges(root), [change('apps/studio/lib/room.mjs', 'A')]);
+    assert.deepEqual(readCommittedChanges(root), [change('apps/admin/lib/room.mjs', 'A')]);
     assert.deepEqual(readStagedChanges(root), [], 'the index is not what --pr-diff reads');
     const plan = checkPlan('focused', { changes: readCommittedChanges(root), root, committed: true });
     assert.deepEqual(plan[0], ['git', 'diff', '--check', 'HEAD^1', 'HEAD']);
     assert.ok(plan.every(args => !args.includes('--cached')), 'no index reads on a committed range');
-    assert.ok(plan.some(args => args.includes('--check') && args.includes('apps/studio/lib/room.mjs')));
+    assert.ok(plan.some(args => args.includes('--check') && args.includes('apps/admin/lib/room.mjs')));
     assert.ok(plan.every(args => !args.includes('.githooks/pre-commit-full')));
     assert.equal(await runChecks(plan, { cwd: root, log: () => {} }), 0);
     const unreadable = await mkdtemp(join(tmpdir(), 'croupier-hook-nocommit-'));
@@ -107,13 +107,13 @@ test('--pr-diff plans targeted checks on the committed merge diff, never the ful
 });
 
 test('test additions, deletions, moves and runner changes check registrations against the commit index', () => {
-  for (const path of ['test/new-rule.mjs', 'apps/studio/test/new.test.mjs', 'apps/studio/components/panel.test.mjs',
+  for (const path of ['test/new-rule.mjs', 'apps/admin/test/new.test.mjs', 'apps/admin/components/panel.test.mjs',
     'services/openclaw/lab/deploy/new.test.mjs', 'packages/presentation/test/contract.mjs', 'ops/cloud/test/image.test.mjs', 'apps/web/test/landing.mjs']) {
     for (const status of ['A', 'D', 'T']) assert.equal(changesTestRegistration([change(path, status)]), true, `${path} ${status}`);
     assert.equal(changesTestRegistration([change(path, 'M')]), false, `${path} modified`);
   }
-  for (const path of ['test/fixtures/helper.mjs', 'apps/studio/test/fixtures/cloud.mjs', 'docs/test/notes.md', 'services/game/server.mjs',
-    'apps/studio/lib/room.mjs', 'services/moving-gpu-worker/tests/test_bank.py']) {
+  for (const path of ['test/fixtures/helper.mjs', 'apps/admin/test/fixtures/cloud.mjs', 'docs/test/notes.md', 'services/game/server.mjs',
+    'apps/admin/lib/room.mjs', 'services/moving-gpu-worker/tests/test_bank.py']) {
     assert.equal(changesTestRegistration([change(path, 'A')]), false, path);
   }
   assert.equal(changesTestRegistration([change('apps/worker/checks.mjs', 'D')]), true, 'explicit node --test supports nonstandard names');
@@ -138,7 +138,7 @@ test('test additions, deletions, moves and runner changes check registrations ag
 test('the focused hook runs the environment guard for changed source files, not for prose', () => {
   const guard = [process.execPath, 'tools/check-environment-variables.mjs'].join(' ');
   const runs = plan => plan.filter(args => args.join(' ') === guard).length;
-  for (const path of ['services/game/server.mjs', 'apps/studio/next.config.mjs', 'test/new-rule.mjs', 'vercel.json']) {
+  for (const path of ['services/game/server.mjs', 'apps/admin/next.config.mjs', 'test/new-rule.mjs', 'vercel.json']) {
     assert.equal(runs(checkPlan('focused', { changes: [change(path)] })), 1, path);
   }
   assert.equal(runs(checkPlan('focused', { changes: [change('docs/guide.md')] })), 0);
@@ -300,18 +300,18 @@ test('a failed, unstartable or interrupted check fails the hook; every check run
 
 test('focused selection follows changed and deleted sources without running unrelated tests', async () => {
   await fixture(async root => {
-    await mkdir(join(root, 'apps', 'studio', 'lib'), {recursive: true});
-    await mkdir(join(root, 'apps', 'studio', 'test'));
-    await writeFile(join(root, 'apps', 'studio', 'lib', 'room.mjs'), 'export {};\n');
-    await writeFile(join(root, 'apps', 'studio', 'test', 'room.test.mjs'),
+    await mkdir(join(root, 'apps', 'admin', 'lib'), {recursive: true});
+    await mkdir(join(root, 'apps', 'admin', 'test'));
+    await writeFile(join(root, 'apps', 'admin', 'lib', 'room.mjs'), 'export {};\n');
+    await writeFile(join(root, 'apps', 'admin', 'test', 'room.test.mjs'),
       'import test from "node:test"; import { writeFileSync } from "node:fs";\n'
       + 'test("selected room test executes", () => writeFileSync(new URL("./executed.txt", import.meta.url), "ran"));\n');
-    await writeFile(join(root, 'apps', 'studio', 'test', 'unrelated.test.mjs'), 'throw Error("must not run");\n');
-    const changes = [change('apps/studio/lib/room.mjs')];
-    assert.deepEqual(focusedTests(changes, root), ['apps/studio/test/room.test.mjs']);
+    await writeFile(join(root, 'apps', 'admin', 'test', 'unrelated.test.mjs'), 'throw Error("must not run");\n');
+    const changes = [change('apps/admin/lib/room.mjs')];
+    assert.deepEqual(focusedTests(changes, root), ['apps/admin/test/room.test.mjs']);
     const plan = checkPlan('focused', {changes, root});
-    assert.ok(plan.some(args => args.includes('--check') && args.includes('apps/studio/lib/room.mjs')));
-    assert.ok(plan.some(args => args.includes('--test-concurrency=4') && args.includes('apps/studio/test/room.test.mjs')));
+    assert.ok(plan.some(args => args.includes('--check') && args.includes('apps/admin/lib/room.mjs')));
+    assert.ok(plan.some(args => args.includes('--test-concurrency=4') && args.includes('apps/admin/test/room.test.mjs')));
     assert.ok(plan.every(args => !args.includes('.githooks/pre-commit-full')));
     const run = (command, args, options) => {
       const env = { ...options.env };
@@ -321,30 +321,30 @@ test('focused selection follows changed and deleted sources without running unre
       return result;
     };
     assert.equal(await runChecks(plan, { cwd: root, run, log: () => {} }), 0);
-    assert.equal(await readFile(join(root, 'apps/studio/test/executed.txt'), 'utf8'), 'ran');
+    assert.equal(await readFile(join(root, 'apps/admin/test/executed.txt'), 'utf8'), 'ran');
     for(const testWorkers of [0,5,-1,1.5,'2',null])assert.throws(()=>checkPlan('focused',{changes,root,testWorkers}),/integer from 1 to 4/);
-    await rm(join(root, 'apps', 'studio', 'lib', 'room.mjs'));
-    const deleted = checkPlan('focused', {changes: [change('apps/studio/lib/room.mjs', 'D')], root});
-    assert.ok(deleted.some(args => args.includes('apps/studio/test/room.test.mjs')));
-    assert.ok(deleted.every(args => !args.includes('apps/studio/lib/room.mjs')));
-    assert.deepEqual(focusedTests([change('apps/studio/test/room.test.mjs', 'A')], root), ['apps/studio/test/room.test.mjs']);
-    await rm(join(root, 'apps', 'studio', 'test', 'room.test.mjs'));
-    assert.deepEqual(focusedTests([change('apps/studio/test/room.test.mjs', 'D')], root), []);
+    await rm(join(root, 'apps', 'admin', 'lib', 'room.mjs'));
+    const deleted = checkPlan('focused', {changes: [change('apps/admin/lib/room.mjs', 'D')], root});
+    assert.ok(deleted.some(args => args.includes('apps/admin/test/room.test.mjs')));
+    assert.ok(deleted.every(args => !args.includes('apps/admin/lib/room.mjs')));
+    assert.deepEqual(focusedTests([change('apps/admin/test/room.test.mjs', 'A')], root), ['apps/admin/test/room.test.mjs']);
+    await rm(join(root, 'apps', 'admin', 'test', 'room.test.mjs'));
+    assert.deepEqual(focusedTests([change('apps/admin/test/room.test.mjs', 'D')], root), []);
   });
 });
 
 test('focused selection follows a feature module to its matching nested test directory', async () => {
   await fixture(async root => {
-    await mkdir(join(root, 'apps/studio/lib/dealers'), { recursive: true });
-    await mkdir(join(root, 'apps/studio/test/dealers'), { recursive: true });
-    await writeFile(join(root, 'apps/studio/lib/dealers/lifecycle.mjs'), 'export {};\n');
-    await writeFile(join(root, 'apps/studio/test/dealers/lifecycle.test.mjs'), 'import "node:test";\n');
-    await writeFile(join(root, 'apps/studio/test/dealers/unrelated.test.mjs'), 'throw Error("must not run");\n');
-    assert.deepEqual(focusedTests([change('apps/studio/lib/dealers/lifecycle.mjs')], root),
-      ['apps/studio/test/dealers/lifecycle.test.mjs']);
-    await rm(join(root, 'apps/studio/lib/dealers/lifecycle.mjs'));
-    assert.deepEqual(focusedTests([change('apps/studio/lib/dealers/lifecycle.mjs', 'D')], root),
-      ['apps/studio/test/dealers/lifecycle.test.mjs']);
+    await mkdir(join(root, 'apps/admin/lib/dealers'), { recursive: true });
+    await mkdir(join(root, 'apps/admin/test/dealers'), { recursive: true });
+    await writeFile(join(root, 'apps/admin/lib/dealers/lifecycle.mjs'), 'export {};\n');
+    await writeFile(join(root, 'apps/admin/test/dealers/lifecycle.test.mjs'), 'import "node:test";\n');
+    await writeFile(join(root, 'apps/admin/test/dealers/unrelated.test.mjs'), 'throw Error("must not run");\n');
+    assert.deepEqual(focusedTests([change('apps/admin/lib/dealers/lifecycle.mjs')], root),
+      ['apps/admin/test/dealers/lifecycle.test.mjs']);
+    await rm(join(root, 'apps/admin/lib/dealers/lifecycle.mjs'));
+    assert.deepEqual(focusedTests([change('apps/admin/lib/dealers/lifecycle.mjs', 'D')], root),
+      ['apps/admin/test/dealers/lifecycle.test.mjs']);
   });
 });
 
@@ -387,16 +387,16 @@ test('a source change still runs its nested basename test when the import path i
       'test/node_modules/widget.mjs': "throw Error('dependency must not execute');\n",
       'test/arkiv/widget.mjs': "throw Error('archive must not execute');\n",
       'outside/widget.mjs': "throw Error('junction target must not execute');\n",
-      'apps/studio/lib/editor.mjs': 'export const value = 24;\n',
-      'apps/studio/test/feature/deep/editor.test.mjs': "import test from 'node:test'; import assert from 'node:assert/strict';\n"
+      'apps/admin/lib/editor.mjs': 'export const value = 24;\n',
+      'apps/admin/test/feature/deep/editor.test.mjs': "import test from 'node:test'; import assert from 'node:assert/strict';\n"
         + "const base = '../../../lib', name = 'editor';\n"
         + "test('computed studio source', async () => assert.equal((await import(`${base}/${name}.mjs`)).value, 24));\n",
-      'apps/studio/test/fixtures/editor.test.mjs': "throw Error('Studio fixture must not execute');\n",
-      'apps/studio/test/__fixtures__/editor.test.mjs': "throw Error('Studio fixture must not execute');\n",
+      'apps/admin/test/fixtures/editor.test.mjs': "throw Error('Studio fixture must not execute');\n",
+      'apps/admin/test/__fixtures__/editor.test.mjs': "throw Error('Studio fixture must not execute');\n",
       'outside/editor.test.mjs': "throw Error('Studio junction target must not execute');\n",
     });
     const link = join(root, 'test', 'linked');
-    const studioLink = join(root, 'apps/studio/test/linked');
+    const studioLink = join(root, 'apps/admin/test/linked');
     await symlink(join(root, 'outside'), link, process.platform === 'win32' ? 'junction' : 'dir');
     await symlink(join(root, 'outside'), studioLink, process.platform === 'win32' ? 'junction' : 'dir');
     const run = (command, args, options) => {
@@ -408,8 +408,8 @@ test('a source change still runs its nested basename test when the import path i
       return result;
     };
     try {
-      const changes = [change('services/widget.mjs'), change('apps/studio/lib/editor.mjs')];
-      const expected = ['apps/studio/test/feature/deep/editor.test.mjs', 'test/feature/deep/widget.mjs'];
+      const changes = [change('services/widget.mjs'), change('apps/admin/lib/editor.mjs')];
+      const expected = ['apps/admin/test/feature/deep/editor.test.mjs', 'test/feature/deep/widget.mjs'];
       assert.deepEqual(focusedTests(changes, root), expected);
       const command = checkPlan('focused', { changes, root, testWorkers: 2 }).find(args => args.includes('--test'));
       assert.deepEqual(command, [process.execPath, '--test', '--test-concurrency=2', ...expected]);
@@ -514,13 +514,13 @@ test('focused selection includes the chat visibility test for chat control chang
   assert.ok(focusedTests([change('services/game/public/dealer-chat-controls.mjs')]).includes('test/speech/chat/dealer-chat-visibility.mjs'));
 });
 
-// Components whose tests live in client/admin/lib or apps/studio/test: no file stem
+// Components whose tests live in client/admin/lib or apps/admin/test: no file stem
 // leads there, so a wording change used to pass locally and fail first in CI. Which
 // test loads them may change; the fixture tests below pin the rules. Here only that
 // the repository still yields some consumers, and none of the measured false ones.
 test('focused selection finds registered tests that load a changed component from another folder', () => {
-  const components = ['apps/studio/client/admin/components/studio/environment-workspace.tsx',
-    'apps/studio/client/admin/components/studio/ai-background-dialog.tsx', 'apps/studio/components/layer-asset-manager.tsx'];
+  const components = ['apps/admin/client/admin/components/studio/environment-workspace.tsx',
+    'apps/admin/client/admin/components/studio/ai-background-dialog.tsx', 'apps/admin/components/layer-asset-manager.tsx'];
   const selections = components.map(path => focusedTests([change(path)]));
   for (const [i, selected] of selections.entries()) {
     assert.ok(selected.length > 0 && selected.length <= SOURCE_CONSUMER_LIMIT, components[i]);
@@ -534,8 +534,8 @@ test('focused selection finds registered tests that load a changed component fro
   // explicit toolchain matrix check.
   assert.deepEqual(focusedTests([change('services/game/package-lock.json')]), ['test/delivery/toolchain-versions.mjs']);
   assert.deepEqual(focusedTests([change('apps/web/package.json')]), ['test/delivery/toolchain-versions.mjs']);
-  assert.ok(!focusedTests([change('apps/web/app/about/page.tsx')]).includes('apps/studio/test/access/partner-set-password.test.mjs'));
-  assert.ok(!focusedTests([change('apps/studio/lib/room.mjs')]).includes('test/delivery/precommit-checks.mjs'));
+  assert.ok(!focusedTests([change('apps/web/app/about/page.tsx')]).includes('apps/admin/test/access/partner-set-password.test.mjs'));
+  assert.ok(!focusedTests([change('apps/admin/lib/room.mjs')]).includes('test/delivery/precommit-checks.mjs'));
 });
 
 async function writeTree(root, files) {
@@ -545,78 +545,78 @@ async function writeTree(root, files) {
   }
 }
 
-const consumerRegistry = 'run_node_tests admin consumers apps/studio/client/admin/lib/*.test.mjs apps/studio/test/*.test.mjs test/*.mjs\n';
+const consumerRegistry = 'run_node_tests admin consumers apps/admin/client/admin/lib/*.test.mjs apps/admin/test/*.test.mjs test/*.mjs\n';
 
 test('source consumers are registered tests that load the path; data, comments and unregistered tests do not count', async () => {
   await fixture(async root => {
     await writeTree(root, {
       '.githooks/pre-commit-full': consumerRegistry,
-      'apps/studio/client/admin/components/studio/panel.tsx': 'export {};\n',
-      'apps/studio/client/admin/components/studio/hub-panel.tsx': 'export {};\n',
-      'apps/studio/client/admin/components/ui/dialog.tsx': 'export {};\n',
-      'apps/studio/components/editor.tsx': 'export {};\n',
-      'apps/studio/lib/room.mjs': 'export {};\n',
+      'apps/admin/client/admin/components/studio/panel.tsx': 'export {};\n',
+      'apps/admin/client/admin/components/studio/hub-panel.tsx': 'export {};\n',
+      'apps/admin/client/admin/components/ui/dialog.tsx': 'export {};\n',
+      'apps/admin/components/editor.tsx': 'export {};\n',
+      'apps/admin/lib/room.mjs': 'export {};\n',
       // Exact: a relative string resolved from the test's folder, and a root path given to a loader.
-      'apps/studio/client/admin/lib/panel-view.test.mjs':
+      'apps/admin/client/admin/lib/panel-view.test.mjs':
         "const source = readFileSync(new URL('../components/studio/panel.tsx', import.meta.url), 'utf8');\n",
-      'test/editor-source.mjs': "const source = readFileSync(resolve(root, 'apps/studio/components/editor.tsx'), 'utf8');\n",
+      'test/editor-source.mjs': "const source = readFileSync(resolve(root, 'apps/admin/components/editor.tsx'), 'utf8');\n",
       // Loose: a hyphenated name and a trailing part given to a compile helper. The stub
       // comparison is no load and adds nothing to the exact name above.
-      'apps/studio/client/admin/lib/hub.test.mjs':
+      'apps/admin/client/admin/lib/hub.test.mjs':
         "const tsx = name => compile('../components/studio/' + name + '.tsx');\nrun(tsx('hub-panel'));\nrun(tsx('ui/dialog'));\n"
         + "const stub = name => name.endsWith('studio/panel') ? {} : null;\n",
       // Data, comments and plain words: none of these may select a test.
-      'test/classification.mjs': "for (const path of ['apps/studio/client/admin/components/studio/hub-panel.tsx']) check(path);\n"
-        + "assert.equal(mode([change('apps/studio/components/editor.tsx')]), 'focused');\nconst panel = 'hub-panel';\n"
-        + "// readFileSync(new URL('../apps/studio/client/admin/components/ui/dialog.tsx', import.meta.url));\n"
-        + "/* import '../apps/studio/client/admin/components/studio/hub-panel.tsx'; */\n",
-      'apps/studio/test/roles.test.mjs': "screen.getByRole('dialog'); open('dialog');\nconst example = `../components/studio/${'panel'}.tsx`;\n",
+      'test/classification.mjs': "for (const path of ['apps/admin/client/admin/components/studio/hub-panel.tsx']) check(path);\n"
+        + "assert.equal(mode([change('apps/admin/components/editor.tsx')]), 'focused');\nconst panel = 'hub-panel';\n"
+        + "// readFileSync(new URL('../apps/admin/client/admin/components/ui/dialog.tsx', import.meta.url));\n"
+        + "/* import '../apps/admin/client/admin/components/studio/hub-panel.tsx'; */\n",
+      'apps/admin/test/roles.test.mjs': "screen.getByRole('dialog'); open('dialog');\nconst example = `../components/studio/${'panel'}.tsx`;\n",
       // A component's own test wins; other tests that load it are left to CI.
-      'apps/studio/test/room.test.mjs': 'export {};\n',
-      'apps/studio/test/room-user.test.mjs': "import '../lib/room.mjs';\n",
+      'apps/admin/test/room.test.mjs': 'export {};\n',
+      'apps/admin/test/room-user.test.mjs': "import '../lib/room.mjs';\n",
       // Not registered by any runner, so CI would not run it either.
-      'apps/studio/client/admin/opt-in/panel.test.mjs': "import '../components/studio/panel.tsx';\n",
+      'apps/admin/client/admin/opt-in/panel.test.mjs': "import '../components/studio/panel.tsx';\n",
       // The measured false consumers: a lockfile and a manifest read by an install test,
       // and generic file names that name another page or a fixture file.
-      'apps/studio/client/admin/components/studio/connected-clip-card.tsx': 'export {};\n',
-      'apps/studio/client/admin/lib/clip-layout.test.mjs': "compile(readFileSync(new URL('../components/studio/connected-clip-card.tsx', import.meta.url)), 'connected-clip-card.tsx');\n",
-      'apps/studio/test/install.test.mjs': "same(join(dirname(modules),'package-lock.json'), readFileSync(resolve(root, 'apps/web/package.json')));\n",
-      'apps/studio/test/set-password.test.mjs': "compile(readFileSync(new URL('../app/partner/set-password/page.tsx', import.meta.url)), 'page.tsx');\n",
-      'test/repo-fixture.mjs': "await writeFile(join(root, 'apps', 'studio', 'lib', 'layout.mjs'), '');\n",
+      'apps/admin/client/admin/components/studio/connected-clip-card.tsx': 'export {};\n',
+      'apps/admin/client/admin/lib/clip-layout.test.mjs': "compile(readFileSync(new URL('../components/studio/connected-clip-card.tsx', import.meta.url)), 'connected-clip-card.tsx');\n",
+      'apps/admin/test/install.test.mjs': "same(join(dirname(modules),'package-lock.json'), readFileSync(resolve(root, 'apps/web/package.json')));\n",
+      'apps/admin/test/set-password.test.mjs': "compile(readFileSync(new URL('../app/partner/set-password/page.tsx', import.meta.url)), 'page.tsx');\n",
+      'test/repo-fixture.mjs': "await writeFile(join(root, 'apps', 'admin', 'lib', 'layout.mjs'), '');\n",
     });
     const tests = path => focusedTests([change(path)], root);
-    assert.deepEqual(tests('apps/studio/client/admin/components/studio/panel.tsx'), ['apps/studio/client/admin/lib/panel-view.test.mjs']);
-    assert.deepEqual(tests('apps/studio/components/editor.tsx'), ['test/editor-source.mjs']);
-    assert.deepEqual(tests('apps/studio/client/admin/components/studio/hub-panel.tsx'), ['apps/studio/client/admin/lib/hub.test.mjs']);
-    assert.deepEqual(tests('apps/studio/client/admin/components/ui/dialog.tsx'), ['apps/studio/client/admin/lib/hub.test.mjs']);
-    assert.deepEqual(tests('apps/studio/lib/room.mjs'), ['apps/studio/test/room.test.mjs']);
+    assert.deepEqual(tests('apps/admin/client/admin/components/studio/panel.tsx'), ['apps/admin/client/admin/lib/panel-view.test.mjs']);
+    assert.deepEqual(tests('apps/admin/components/editor.tsx'), ['test/editor-source.mjs']);
+    assert.deepEqual(tests('apps/admin/client/admin/components/studio/hub-panel.tsx'), ['apps/admin/client/admin/lib/hub.test.mjs']);
+    assert.deepEqual(tests('apps/admin/client/admin/components/ui/dialog.tsx'), ['apps/admin/client/admin/lib/hub.test.mjs']);
+    assert.deepEqual(tests('apps/admin/lib/room.mjs'), ['apps/admin/test/room.test.mjs']);
     // A hyphenated file name with extension is a loose name; it adds nothing to the exact path.
-    assert.deepEqual(tests('apps/studio/client/admin/components/studio/connected-clip-card.tsx'), ['apps/studio/client/admin/lib/clip-layout.test.mjs']);
-    for (const path of ['services/game/package-lock.json', 'apps/web/package.json', 'apps/web/app/about/page.tsx', 'apps/studio/lib/layout.mjs']) {
+    assert.deepEqual(tests('apps/admin/client/admin/components/studio/connected-clip-card.tsx'), ['apps/admin/client/admin/lib/clip-layout.test.mjs']);
+    for (const path of ['services/game/package-lock.json', 'apps/web/package.json', 'apps/web/app/about/page.tsx', 'apps/admin/lib/layout.mjs']) {
       assert.deepEqual(tests(path), [], path);
     }
     // A deleted component still runs the tests that would now fail.
-    await rm(join(root, 'apps/studio/client/admin/components/studio/panel.tsx'));
-    assert.deepEqual(focusedTests([change('apps/studio/client/admin/components/studio/panel.tsx', 'D')], root),
-      ['apps/studio/client/admin/lib/panel-view.test.mjs']);
+    await rm(join(root, 'apps/admin/client/admin/components/studio/panel.tsx'));
+    assert.deepEqual(focusedTests([change('apps/admin/client/admin/components/studio/panel.tsx', 'D')], root),
+      ['apps/admin/client/admin/lib/panel-view.test.mjs']);
     // Documentation never searches for consumers.
     await writeTree(root, { 'docs/plans/receipt.md': '# Kvitto\n', 'test/receipt-reader.mjs': "readFileSync(resolve(root, 'docs/plans/receipt.md'));\n" });
     assert.deepEqual(tests('docs/plans/receipt.md'), []);
     // Negative: nothing loads this component.
-    await writeTree(root, { 'apps/studio/client/admin/components/studio/unused-card.tsx': 'export {};\n' });
-    assert.deepEqual(tests('apps/studio/client/admin/components/studio/unused-card.tsx'), []);
+    await writeTree(root, { 'apps/admin/client/admin/components/studio/unused-card.tsx': 'export {};\n' });
+    assert.deepEqual(tests('apps/admin/client/admin/components/studio/unused-card.tsx'), []);
   });
 });
 
 test('a source loaded by more tests than the limit is a shared contract left to the full regression', async () => {
   await fixture(async root => {
-    const loader = name => [`apps/studio/test/${name}.test.mjs`, "import '../lib/shared-contract.mjs';\n"];
+    const loader = name => [`apps/admin/test/${name}.test.mjs`, "import '../lib/shared-contract.mjs';\n"];
     await writeTree(root, {
       '.githooks/pre-commit-full': consumerRegistry,
-      'apps/studio/lib/shared-contract.mjs': 'export {};\n',
+      'apps/admin/lib/shared-contract.mjs': 'export {};\n',
       ...Object.fromEntries(Array.from({ length: SOURCE_CONSUMER_LIMIT }, (_, i) => loader(`user-${i}`))),
     });
-    const changes = [change('apps/studio/lib/shared-contract.mjs')];
+    const changes = [change('apps/admin/lib/shared-contract.mjs')];
     assert.equal(focusedTests(changes, root).length, SOURCE_CONSUMER_LIMIT);
     await writeTree(root, Object.fromEntries([loader('one-more')]));
     assert.deepEqual(focusedTests(changes, root), []);
@@ -627,13 +627,13 @@ test('a sweep of more changed sources than the search limit leaves consumers to 
   await fixture(async root => {
     await writeTree(root, {
       '.githooks/pre-commit-full': consumerRegistry,
-      'apps/studio/test/user.test.mjs': "import '../lib/swept-0.mjs';\n",
+      'apps/admin/test/user.test.mjs': "import '../lib/swept-0.mjs';\n",
     });
-    const sweep = count => Array.from({ length: count }, (_, i) => change(`apps/studio/lib/swept-${i}.mjs`));
-    assert.deepEqual(focusedTests(sweep(SOURCE_CONSUMER_SEARCH_LIMIT), root), ['apps/studio/test/user.test.mjs']);
+    const sweep = count => Array.from({ length: count }, (_, i) => change(`apps/admin/lib/swept-${i}.mjs`));
+    assert.deepEqual(focusedTests(sweep(SOURCE_CONSUMER_SEARCH_LIMIT), root), ['apps/admin/test/user.test.mjs']);
     // Lockfiles never search, so they do not count toward the limit either.
     assert.deepEqual(focusedTests([...sweep(SOURCE_CONSUMER_SEARCH_LIMIT), change('services/game/package-lock.json')], root),
-      ['apps/studio/test/user.test.mjs']);
+      ['apps/admin/test/user.test.mjs']);
     assert.deepEqual(focusedTests(sweep(SOURCE_CONSUMER_SEARCH_LIMIT + 1), root), []);
   });
 });
@@ -642,11 +642,11 @@ test('a runner file the orphan audit cannot read skips the consumer search with 
   await fixture(async root => {
     await writeTree(root, {
       '.githooks/pre-commit-full': consumerRegistry,
-      'apps/studio/package.json': '{ "scripts": ',
-      'apps/studio/client/admin/lib/panel-view.test.mjs': "import '../components/studio/panel.tsx';\n",
+      'apps/admin/package.json': '{ "scripts": ',
+      'apps/admin/client/admin/lib/panel-view.test.mjs': "import '../components/studio/panel.tsx';\n",
     });
     const warn = t.mock.method(console, 'warn', () => {});
-    assert.deepEqual(focusedTests([change('apps/studio/client/admin/components/studio/panel.tsx')], root), []);
+    assert.deepEqual(focusedTests([change('apps/admin/client/admin/components/studio/panel.tsx')], root), []);
     assert.equal(warn.mock.callCount(), 1);
     assert.match(warn.mock.calls[0].arguments[0], /^Source consumer search skipped: /);
   });
@@ -656,13 +656,13 @@ test('--plan lists source consumers, and a checkout without the orphan audit sti
   await fixture(async root => {
     await writeTree(root, {
       '.githooks/pre-commit-full': consumerRegistry,
-      'apps/studio/client/admin/components/studio/panel.tsx': 'export {};\n',
-      'apps/studio/client/admin/lib/panel-view.test.mjs': "import '../components/studio/panel.tsx';\n",
+      'apps/admin/client/admin/components/studio/panel.tsx': 'export {};\n',
+      'apps/admin/client/admin/lib/panel-view.test.mjs': "import '../components/studio/panel.tsx';\n",
     });
     for (const name of ['precommit-checks.mjs', 'documentation-paths.mjs']) {
       await writeTree(root, { [`tools/${name}`]: await readFile(new URL('../../tools/' + name, import.meta.url)) });
     }
-    git(root, ['add', '--', 'apps/studio/client/admin/components/studio/panel.tsx']);
+    git(root, ['add', '--', 'apps/admin/client/admin/components/studio/panel.tsx']);
     const env = isolatedGitEnvironment();
     for (const name of ['CI', 'GITHUB_ACTIONS', 'CROUPIER_PRECOMMIT_TEST_WORKERS']) delete env[name];
     let stderr;
@@ -673,13 +673,13 @@ test('--plan lists source consumers, and a checkout without the orphan audit sti
       return JSON.parse(result.stdout).commands.find(args => args.includes('--test')) ?? [];
     };
     // Like CI's sparse classifier checkout: no audit, no consumers, no failure.
-    assert.ok(!plan().includes('apps/studio/client/admin/lib/panel-view.test.mjs'));
+    assert.ok(!plan().includes('apps/admin/client/admin/lib/panel-view.test.mjs'));
     assert.equal(stderr, '');
     await writeTree(root, { 'tools/check-orphan-tests.mjs': await readFile(new URL('../../tools/check-orphan-tests.mjs', import.meta.url)) });
-    assert.ok(plan().includes('apps/studio/client/admin/lib/panel-view.test.mjs'));
+    assert.ok(plan().includes('apps/admin/client/admin/lib/panel-view.test.mjs'));
     // A broken audit costs the search, never the hook.
     await writeTree(root, { 'tools/check-orphan-tests.mjs': 'export function auditOrphanTests( {\n' });
-    assert.ok(!plan().includes('apps/studio/client/admin/lib/panel-view.test.mjs'));
+    assert.ok(!plan().includes('apps/admin/client/admin/lib/panel-view.test.mjs'));
     assert.match(stderr, /Source consumer search skipped: /);
   });
 });
@@ -731,7 +731,7 @@ async function mergeFixture(run) {
     git(root, ['add', '-A']);
     commit('feature');
     git(root, ['checkout', '-q', 'trunk']);
-    await write('apps/studio/client/lobby/main.mjs', 'export const lobby = 1;\n');
+    await write('apps/admin/client/lobby/main.mjs', 'export const lobby = 1;\n');
     await write('kept.mjs', 'export const k = 1;\n');
     await rm(join(root, 'gone.mjs'));
     git(root, ['add', '-A']);
@@ -780,7 +780,7 @@ test('a conflicted merge checks resolutions that differ from both sides', async 
     const own = readStagedChanges(root);
     assert.deepEqual(own, [change('shared.mjs')]);
     assert.equal(mode(own), 'focused');
-    assert.ok(checkPlan('focused', { changes: own, root }).every(args => !args.includes('apps/studio/client/lobby/main.mjs')));
+    assert.ok(checkPlan('focused', { changes: own, root }).every(args => !args.includes('apps/admin/client/lobby/main.mjs')));
     // Taking the merged side's version, or keeping our own, adds nothing new.
     git(root, ['checkout', '-q', 'trunk', '--', 'shared.mjs']);
     assert.deepEqual(readStagedChanges(root), []);
@@ -801,7 +801,7 @@ test('a merge of anything but main keeps every staged path', async () => {
   await mergeFixture(async ({ root }) => {
     git(root, ['checkout', '-q', 'feature']);
     const merge = () => git(root, ['-c', 'user.name=Hook Fixture', '-c', 'user.email=fixture@example.invalid', 'merge', '-q', '--no-ff', '--no-commit', 'trunk']);
-    const all = [change('apps/studio/client/lobby/main.mjs', 'A'), change('gone.mjs', 'D'), change('kept.mjs')];
+    const all = [change('apps/admin/client/lobby/main.mjs', 'A'), change('gone.mjs', 'D'), change('kept.mjs')];
     // No origin/main at all: nothing is known to be checked.
     merge();
     assert.deepEqual(readStagedChanges(root), all);

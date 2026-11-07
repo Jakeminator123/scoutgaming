@@ -4,7 +4,7 @@
 // Studio-prov rörs; den laddar @vercel/blob först vid ett anrop och inget anrop görs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validatePrivateMedia } from '../../studio/lib/cloud-media-store.mjs';
+import { validatePrivateMedia } from '../../admin/lib/cloud-media-store.mjs';
 import { MEDIA_INDEX_KEY, coordinateKey, mediaKey } from '../lib/storage/keys.mjs';
 
 const HASH = 'a'.repeat(64);

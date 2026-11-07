@@ -315,7 +315,7 @@ test('the worker reads the import key and origin only into the kinds environment
 });
 
 test('the plan tries what the import requires before anything paid, from the import\'s own list', async () => {
-  const { snabbImportPreflight } = await import('../../../apps/studio/lib/dealers/snabb-import-plan.mjs');
+  const { snabbImportPreflight } = await import('../../../apps/admin/lib/dealers/snabb-import-plan.mjs');
   const library = { indata: { gest: true, beteenden: ['blinkar', 'kliar-huvud'], vilaCykler: 3 }, steg: [{ id: 'portratt' }, { id: 'dealer' }] };
   assert.deepEqual(snabbImportPreflight({ dealer: { id: 'anna', label: 'Anna' }, libraryPlan: library }), []);
   const problems = snabbImportPreflight({ dealer: { id: 'vera', label: 'Vera' }, libraryPlan: { indata: { gest: false, beteenden: Array(500).fill('x'), vilaCykler: 0 }, steg: [] } });

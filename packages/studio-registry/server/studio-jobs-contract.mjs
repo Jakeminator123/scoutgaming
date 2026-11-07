@@ -1,4 +1,4 @@
-// Studio-jobb: kontraktet som Studio-API:t (apps/studio/lib/studio-jobs-api.mjs) och workern
+// Studio-jobb: kontraktet som Studio-API:t (apps/admin/lib/studio-jobs-api.mjs) och workern
 // (services/studio-worker) delar. Kön är tabellerna croupier_studio.studio_jobs och
 // studio_job_cancellations (migrering 025); journal och artefakter ligger i privat Blob under
 // croupier/jobs/<id>/. Inget I/O och inga importer här, så att workerns image bara kopierar filen.
@@ -132,7 +132,7 @@ export const STUDIO_JOB_KINDS = Object.freeze({
   // kedjans godkända tak i credits (lib/snabb-api.mjs); workern nekar ett betalt steg över det.
   snabb: Object.freeze({
     label: 'Snabbjobb',
-    // Köas bara av snabbjobbets väg (apps/studio/lib/snabb-api.mjs), som bygger kedjan och taket själv;
+    // Köas bara av snabbjobbets väg (apps/admin/lib/snabb-api.mjs), som bygger kedjan och taket själv;
     // den allmänna POST /studio/api/jobs nekar typen.
     direct: false,
     maxAttempts: 1,

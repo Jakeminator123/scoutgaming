@@ -34,8 +34,8 @@
       "installCommand": "npm ci --ignore-scripts",
       "buildCommand": "npm run build"
     },
-    "studio": {
-      "root": "apps/studio",
+    "admin": {
+      "root": "apps/admin",
       "framework": "nextjs",
       "buildCommand": "npm run build",
       "routes": [
@@ -60,10 +60,10 @@
     { "source": "/moving-speech-stream", "destination": { "service": "speech" } },
     { "source": "/lipsync-moving/:path*", "destination": { "service": "speech" } },
     { "source": "/shared-room/:path*", "destination": { "service": "speech" } },
-    { "source": "/studio/:path*", "destination": { "service": "studio" } },
-    { "source": "/partner/:path*", "destination": { "service": "studio" } },
-    { "source": "/admin/:path*", "destination": { "service": "studio" } },
-    { "source": "/lobby/:path*", "destination": { "service": "studio" } },
+    { "source": "/studio/:path*", "destination": { "service": "admin" } },
+    { "source": "/partner/:path*", "destination": { "service": "admin" } },
+    { "source": "/admin/:path*", "destination": { "service": "admin" } },
+    { "source": "/lobby/:path*", "destination": { "service": "admin" } },
     { "source": "/skapa/:path*", "destination": { "service": "skapa" } },
     { "source": "/", "destination": { "service": "web", "path": "/" } },
     { "source": "/(.*)", "destination": { "service": "web" } }

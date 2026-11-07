@@ -39,7 +39,7 @@ export async function placering(ctx, { plan }) {
   const { defaultCompositionSettings, validateCompositionSettings } = await imp('packages/presentation/contracts/composition-settings.mjs');
   const { tablePlacementFor, validateMediaStandardV3 } = await imp('packages/presentation/contracts/media-standard-v3.mjs');
   const { applyTableStandard, standardDetails, tableContourFor } = await imp('packages/presentation/contracts/table-standard.mjs');
-  const { validateStudioFraming } = await imp('apps/studio/lib/dealers/dealer-studio-versions.mjs');
+  const { validateStudioFraming } = await imp('apps/admin/lib/dealers/dealer-studio-versions.mjs');
   const files = { bg: join(L.bakgrund, 'bakgrund.png'), table: join(L.bord, 'bord.png'), chair: join(L.stol, 'stol-alfa.png') };
   for (const [k, f] of Object.entries(files)) if (!existsSync(f) || !existsSync(`${f}.v3.json`)) throw new Error(`placering: ${k} saknas (${f}); kör stegen före`);
   const MAN = Object.fromEntries(await Promise.all(Object.entries(files).map(async ([k, f]) => [k, validateMediaStandardV3(await readJson(`${f}.v3.json`))])));

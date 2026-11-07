@@ -160,7 +160,7 @@ test('background errors, page visibility and stale decode callbacks restore base
   f.composition.close();assert.equal(f.timer.size(),0);
 });
 
-const {parse}=createRequire(new URL('../../../apps/studio/package.json',import.meta.url))('next/dist/compiled/acorn');
+const {parse}=createRequire(new URL('../../../apps/admin/package.json',import.meta.url))('next/dist/compiled/acorn');
 const appSource=await readFile(new URL('../../../services/game/public/app.mjs',import.meta.url),'utf8');
 const appTree=parse(appSource,{ecmaVersion:'latest',sourceType:'module'});
 const voiceDeclaration=appTree.body.find(node=>node.type==='VariableDeclaration'&&node.declarations.some(row=>row.id.name==='voice'));

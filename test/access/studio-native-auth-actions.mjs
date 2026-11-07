@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, scryptSync } from 'node:crypto';
-import { createStudioNativeAuthActions, createStudioLoginRateLimit, createStudioPasswordDelivery } from '../../apps/studio/lib/studio-native-auth-actions.mjs';
+import { createStudioNativeAuthActions, createStudioLoginRateLimit, createStudioPasswordDelivery } from '../../apps/admin/lib/studio-native-auth-actions.mjs';
 import { createStudioNativeAuth } from '../../packages/studio-access/studio-native-auth.mjs';
 import { fixtureDatabaseUrl } from '../fixtures/database-url.mjs';
-import { nativeStudioAdminConfiguration, createNativeStudioRequestHandlers } from '../../apps/studio/lib/studio-native-runtime.mjs';
-import { normalizeNativeStudioRequest } from '../../apps/studio/lib/studio-native-request.mjs';
-import { createStudioAdminApi } from '../../apps/studio/lib/studio-admin-api.mjs';
-import { studioAdminEndpoint } from '../../apps/studio/lib/studio-admin-contract.mjs';
+import { nativeStudioAdminConfiguration, createNativeStudioRequestHandlers } from '../../apps/admin/lib/studio-native-runtime.mjs';
+import { normalizeNativeStudioRequest } from '../../apps/admin/lib/studio-native-request.mjs';
+import { createStudioAdminApi } from '../../apps/admin/lib/studio-admin-api.mjs';
+import { studioAdminEndpoint } from '../../apps/admin/lib/studio-admin-contract.mjs';
 
 const scope = { environment:'fixture',workspaceId:'croupier' }, publicOrigin = 'https://studio.example.invalid';
 const password = 'existing-private-password', salt = 'fixture-salt';

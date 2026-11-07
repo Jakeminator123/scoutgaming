@@ -1,7 +1,7 @@
 // Lägger produktens ord på klippkartan: role "variant" på vila-beteenden (behaviour:true), role "standard" på allt annat
 // (grundloop, giv, sko, hålkort, vändning, tyst gest/talfack). Produkten: line.variants[] med baselineVariantId (standard),
 // idle-policyn base[] (grundloop) + variants[] (variation); packages/presentation/contracts/frozen-dealer-playback.mjs,
-// apps/studio/lib/dealers/dealer-media-library.mjs (mediaUsage). Körs efter build_klippkarta*.mjs.
+// apps/admin/lib/dealers/dealer-media-library.mjs (mediaUsage). Körs efter build_klippkarta*.mjs.
 // node add_roles.mjs <klippkarta.json>
 import { readFileSync, writeFileSync } from 'node:fs';
 const path = process.argv[2];

@@ -80,7 +80,7 @@ const tool = (command, args) => { try { return spawnSync(command, args, { stdio:
 const resolvable = (from, name) => { try { createRequire(from).resolve(name); return true; } catch { return false; } };
 const STUDIO_APP_FILES = ['lib/runway/jobs.mjs', 'lib/v3/manifest.mjs', 'lib/coordinates/validate.mjs', 'lib/clipmap/timeline.mjs', 'scene/geometry.mjs'];
 const REPO_FILES = ['packages/presentation/contracts/background-experience.mjs', 'packages/presentation/compositor/geometry.js',
-  'apps/studio/lib/dealers/dealer-filmed-profile.mjs', 'apps/studio/lib/mp4-media-timing.mjs'];
+  'apps/admin/lib/dealers/dealer-filmed-profile.mjs', 'apps/admin/lib/mp4-media-timing.mjs'];
 export function defaultChecks(roots, tools = defaultTools()) {
   return Object.freeze({
     ffmpeg: () => tool(tools.ffmpeg, ['-version']), ffprobe: () => tool(tools.ffprobe, ['-version']),
@@ -88,12 +88,12 @@ export function defaultChecks(roots, tools = defaultTools()) {
     dealerFactory: () => existsSync(join(roots.dealerFactoryImage, 'cli.py')) && existsSync(join(roots.dealerFactoryImage, 'dealer_factory', 'pipeline.py'))
       && tool(tools.dealerFactoryPython, ['-c', 'import requests, dotenv, imageio_ffmpeg']),
     studioApp: () => STUDIO_APP_FILES.every(file => existsSync(join(roots.studioApp, file))),
-    // robot-import.mjs laddar sharp ur apps/studio (createRequire); imagen länkar /app/node_modules till workerns beroenden.
-    repo: () => REPO_FILES.every(file => existsSync(join(roots.repo, file))) && resolvable(join(roots.repo, 'apps', 'studio', 'package.json'), 'sharp'),
+    // robot-import.mjs laddar sharp ur apps/admin (createRequire); imagen länkar /app/node_modules till workerns beroenden.
+    repo: () => REPO_FILES.every(file => existsSync(join(roots.repo, file))) && resolvable(join(roots.repo, 'apps', 'admin', 'package.json'), 'sharp'),
     skript: () => existsSync(join(SKRIPT_ROOT, 'robot-import.mjs')) && existsSync(join(SKRIPT_ROOT, 'robot', 'skript', 'build_klippkarta_robot.mjs')),
     // Stillbilder och export kräver en körande videostudio i en worktree med alla dess beroenden; den finns aldrig i workern.
     studioServer: () => false,
-    runway: env => Boolean(env.RUNWAY_API_KEY) && existsSync(join(roots.repo, 'apps', 'studio', 'lib', 'runway-client.mjs')) && existsSync(join(roots.studioApp, 'lib', 'runway', 'submit.mjs')),
+    runway: env => Boolean(env.RUNWAY_API_KEY) && existsSync(join(roots.repo, 'apps', 'admin', 'lib', 'runway-client.mjs')) && existsSync(join(roots.studioApp, 'lib', 'runway', 'submit.mjs')),
   });
 }
 

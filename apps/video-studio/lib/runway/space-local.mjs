@@ -7,7 +7,7 @@
 import { constants as fsConstants } from 'node:fs';
 import { copyFile, mkdir, open, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { RunwayError } from '../../../studio/lib/runway-client.mjs';
+import { RunwayError } from '../../../admin/lib/runway-client.mjs';
 import { readRunwayKey } from '../env.mjs';
 import { EXTENSION, factsFromProbe, ffprobeJson, measureFile, sha256Bytes, sha256File, sniffContentType } from '../v3/measure.mjs';
 import { FILES, listJobDirs, readJob } from './journal.mjs';

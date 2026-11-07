@@ -8,7 +8,7 @@ import { createHmac } from 'node:crypto';
 import { ENGINE_QA_SKIP, createEngineDatabase, installStudioRuntime, startEngine } from '../fixtures/engine-qa.mjs';
 import { publishedChatStudio } from '../fixtures/published-chat-authority.mjs';
 import { createOperatorStore } from '../../packages/operators/server/operator-store.mjs';
-import { createStudioAdminAccounts } from '../../apps/studio/lib/studio-admin-accounts.mjs';
+import { createStudioAdminAccounts } from '../../apps/admin/lib/studio-admin-accounts.mjs';
 import { prepareApiKeyOperator } from '../../tools/prepare-api-key-operator.mjs';
 
 const company = publishedChatStudio.operator.slug, room = `/blackjack?operator=${company}&table=room-jakob-2`;

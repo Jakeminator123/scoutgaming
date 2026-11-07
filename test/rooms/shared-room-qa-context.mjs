@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createStudioNativeAuthActions } from '../../apps/studio/lib/studio-native-auth-actions.mjs';
+import { createStudioNativeAuthActions } from '../../apps/admin/lib/studio-native-auth-actions.mjs';
 import { createF11Observer, validateF11Manifest, runF11EvidenceCli, F11_TARGET, F11_MONEY_SQL } from '../../tools/shared-room-f11-observer.mjs';
 import { prepareF11Fixture, runF11Preview, runF11PreviewCli, validateF11Plan, f11FixtureIdentity,
   nextF11Command, correlateF11Log } from '../../tools/run-f11-preview.mjs';

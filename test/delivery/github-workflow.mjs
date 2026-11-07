@@ -515,7 +515,7 @@ test('Chrome discovery finds root and nested browser tests once while excluding 
   };
   run(['init', '-q']);
   const files = ['test/root.mjs', 'test/rooms/deep/browser.mjs', 'test/rooms/fixtures/helper.mjs',
-    'test/fixtures/helper.mjs', 'apps/studio/test/feature/browser.test.mjs', 'apps/web/test/browser.mjs', 'other/browser.mjs'];
+    'test/fixtures/helper.mjs', 'apps/admin/test/feature/browser.test.mjs', 'apps/web/test/browser.mjs', 'other/browser.mjs'];
   const marker = 'process.env.' + 'CROUPIER_BROWSER_FIXTURE_MODULE';
   for (const file of files) {
     await mkdir(join(root, file, '..'), { recursive: true });
@@ -523,7 +523,7 @@ test('Chrome discovery finds root and nested browser tests once while excluding 
   }
   run(['add', '--', ...files]);
   const selected = run(['grep', '-l', '-F', '-e', marker, '--', ...pathspecs]).split(/\r?\n/).sort();
-  assert.deepEqual(selected, ['test/root.mjs', 'test/rooms/deep/browser.mjs', 'apps/studio/test/feature/browser.test.mjs', 'apps/web/test/browser.mjs'].sort());
+  assert.deepEqual(selected, ['test/root.mjs', 'test/rooms/deep/browser.mjs', 'apps/admin/test/feature/browser.test.mjs', 'apps/web/test/browser.mjs'].sort());
 });
 
 for (const scenario of ['warm', 'cold', 'incomplete', 'missing-tool']) {

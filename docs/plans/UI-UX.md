@@ -41,7 +41,7 @@ Servern för stol och bakgrundsloop ligger i #931 (PR 4b, öppen): stolen med V3
 
 **PR 4c, bara server**: en egen hemlighet för bakgrundsloopens biljetter i stället för nyckeln som #931 härleder ur `RUNWAY_API_KEY` (byts Runway-nyckeln slutar öppna biljetter gälla). Variabeln förs in i [ENVIRONMENT-VARIABLES.md](../operations/ENVIRONMENT-VARIABLES.md) och `docs/environment-variables.json` i samma leverans. Behövs innan loopen slås på i någon miljö.
 
-Betalda prov följer Q8. Forge-prislistan i `apps/studio/lib/dealers/` är Kevin-agentens; underlaget står i #931:s PR-text.
+Betalda prov följer Q8. Forge-prislistan i `apps/admin/lib/dealers/` är Kevin-agentens; underlaget står i #931:s PR-text.
 
 ### 3.3 Raderingsmodell (PR 8, enligt Q7)
 
@@ -60,7 +60,7 @@ Server-PR:en är levererad. Klient-PR:en byter papperskorgarna (F11) mot Ta bort
 | [ENVIRONMENT-RESTORATION › Blob och media](../operations/ENVIRONMENT-RESTORATION.md#blob-och-media): "Original raderas inte som bieffekt av import eller papperskorg" | gjord: Ta bort raderar bytes via referensgrinden när inget refererar dem |
 | [DATABASE-ROLES](../operations/DATABASE-ROLES.md): `DELETE` på bolagstabellerna "bara vid permanent radering av ett bolag" | gjord: matrisen saknar `DELETE` på bolagstabellerna; bolaget stängs med `deletedAt` |
 
-Ordet Papperskorg försvinner ur produkttexterna med klient-PR:en (`git grep -n -i papperskorg -- docs apps/studio/docs`); interna namn som `dealerTrash`, `layerAssetTrash` och `material-trash*` byts inte.
+Ordet Papperskorg försvinner ur produkttexterna med klient-PR:en (`git grep -n -i papperskorg -- docs apps/admin/docs`); interna namn som `dealerTrash`, `layerAssetTrash` och `material-trash*` byts inte.
 
 ## 4. PR-ordning
 
@@ -99,4 +99,4 @@ Q2, Q3 och Q12 levereras i #921; Q1, Q6, Q9, Q10, Q11 och Q13 är levererade ell
 
 ## 6. Gränser
 
-Rörs inte av UI/UX-uppdraget: `apps/studio/lib/dealers/*` och `packages/presentation/*` utom geometrifilerna i guidens G5 (Kevin-agenten), geometrin enligt G5 (dealerflödesagenten), regelkärnan (`round.mjs`, `core.mjs`), slump och saldo. Ändringar där beställs via orkestratorn. Redirectkartan i `admin-workspace-routes.mjs` utökas, aldrig krymps.
+Rörs inte av UI/UX-uppdraget: `apps/admin/lib/dealers/*` och `packages/presentation/*` utom geometrifilerna i guidens G5 (Kevin-agenten), geometrin enligt G5 (dealerflödesagenten), regelkärnan (`round.mjs`, `core.mjs`), slump och saldo. Ändringar där beställs via orkestratorn. Redirectkartan i `admin-workspace-routes.mjs` utökas, aldrig krymps.

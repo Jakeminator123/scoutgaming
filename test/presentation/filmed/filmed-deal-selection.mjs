@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {once} from 'node:events';
 import {createSeedProject,addDealer,defaultPresentationLane,normalizeProject} from '../../../packages/presentation/contracts/studio-model.mjs';
-import {createNeonProjectStore} from '../../../apps/studio/lib/neon-project-store.mjs';
+import {createNeonProjectStore} from '../../../apps/admin/lib/neon-project-store.mjs';
 import {createStudioRepository} from '../../../packages/studio-registry/server/document-repository.mjs';
 import {createStudioMemoryPool} from '../../fixtures/studio-memory-pool.mjs';
 import {nativeReceipts} from '../../fixtures/native-receipts.mjs';

@@ -16,7 +16,7 @@ import { createPostgresStore } from '../../services/game/storage/postgres-store.
 import { planGameMigrations } from '../../ops/neon-game/migrations.mjs';
 import { playerOperator, PLAYER_OPERATOR_VERSION as READ_VERSION } from '../../packages/storage/server/player-operator.mjs';
 import { playerAuth } from '../../services/game/storage/async-player-auth.mjs';
-import { createStudioAdminData } from '../../apps/studio/lib/studio-admin-data.mjs';
+import { createStudioAdminData } from '../../apps/admin/lib/studio-admin-data.mjs';
 
 const scope = Object.freeze({ environment: 'fixture', workspaceId: 'croupier' });
 const fixture = (patch = {}) => ({ database: 'postgres', role: 'postgres', environment: scope.environment, workspace: scope.workspaceId,

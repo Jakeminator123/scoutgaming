@@ -7,7 +7,7 @@ import { createHash, createHmac } from 'node:crypto';
 import { createPostgresStore } from '../../services/game/storage/postgres-store.mjs';
 import { postgresStatement,validateGameConnection } from '../../packages/storage/server/postgres-store.mjs';
 import { createStudioRepository } from '../../packages/studio-registry/server/document-repository.mjs';
-import { createStudioDocumentApi } from '../../apps/studio/lib/studio-document-api.mjs';
+import { createStudioDocumentApi } from '../../apps/admin/lib/studio-document-api.mjs';
 import { createPostgresNativeTableCommand } from '../../services/game/games/blackjack/native/postgres-native-table.mjs';
 import { createPlayerAdministration } from '../../packages/storage/server/player-administration.mjs';
 import { playerAuth } from '../../services/game/storage/async-player-auth.mjs';

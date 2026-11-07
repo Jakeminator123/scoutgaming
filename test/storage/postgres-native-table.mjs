@@ -4,8 +4,8 @@ import { createPostgresNativeTableCommand } from '../../services/game/games/blac
 import { fakeNativeTablePool } from '../fixtures/native-table-fake-pool.mjs';
 import { newGame, command as nativeCommand, OUTCOME_LOG } from '../../services/game/games/blackjack/native/shoe-game.mjs';
 import { createPgliteStore } from '../fixtures/pglite-pool.mjs';
-import { createStudioAdminData, OUTCOME_LOG_TYPES } from '../../apps/studio/lib/studio-admin-data.mjs';
-import { readEconomyJournal, summarizeEconomyJournal, JOURNAL_LIMIT } from '../../apps/studio/client/admin/lib/economy-journal.mjs';
+import { createStudioAdminData, OUTCOME_LOG_TYPES } from '../../apps/admin/lib/studio-admin-data.mjs';
+import { readEconomyJournal, summarizeEconomyJournal, JOURNAL_LIMIT } from '../../apps/admin/client/admin/lib/economy-journal.mjs';
 import { readPlayerResults } from '../../services/game/storage/async-player-results.mjs';
 
 const bets = [{ main: 5, pp: 0, tp: 0 }, ...Array.from({ length: 6 }, () => ({ main: 0, pp: 0, tp: 0 }))];

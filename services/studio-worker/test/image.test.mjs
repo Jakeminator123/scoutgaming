@@ -58,9 +58,9 @@ function repoEntries() {
 
 test('the image copies what main.mjs and the snabblage steps load and installs only the locked dependencies', () => {
   const entries = repoEntries();
-  for (const expected of ['apps/studio/lib/runway-client.mjs', 'apps/video-studio/lib/runway/jobs.mjs', 'apps/video-studio/lib/runway/submit.mjs',
+  for (const expected of ['apps/admin/lib/runway-client.mjs', 'apps/video-studio/lib/runway/jobs.mjs', 'apps/video-studio/lib/runway/submit.mjs',
     'apps/video-studio/lib/v3/manifest.mjs', 'apps/video-studio/scene/geometry.mjs', 'packages/presentation/compositor/geometry.js',
-    'packages/presentation/server/presentation-package.mjs', 'apps/studio/lib/layer-media-inspection-worker.mjs', 'apps/studio/lib/mp4-media-timing.mjs']) {
+    'packages/presentation/server/presentation-package.mjs', 'apps/admin/lib/layer-media-inspection-worker.mjs', 'apps/admin/lib/mp4-media-timing.mjs']) {
     assert.ok(entries.includes(expected), `${expected} is found as a loaded repository module`);
   }
   for (const entry of entries) assert.ok(statSync(resolve(root, entry)).isFile(), `${entry} exists in the repository`);
@@ -129,8 +129,8 @@ test('the image copies what main.mjs and the snabblage steps load and installs o
     assert.ok(sources.includes(pattern.slice(0, -2)), `${pattern} is a copied repository directory`);
     assert.deepEqual(walkFiles(pattern.slice(0, -2)).filter(file => /(?:^|\/)\.env|\.local\.json$|\.(?:pem|key)$/.test(file)), [], `${pattern} carries no keys`);
   }
-  assert.ok(manifest.dependencies.sharp === JSON.parse(read('apps/studio/package.json')).dependencies.sharp, 'sharp has Studio\'s version');
-  assert.ok(manifest.dependencies.mediabunny === JSON.parse(read('apps/studio/package.json')).dependencies.mediabunny, 'mediabunny has Studio\'s version');
+  assert.ok(manifest.dependencies.sharp === JSON.parse(read('apps/admin/package.json')).dependencies.sharp, 'sharp has Studio\'s version');
+  assert.ok(manifest.dependencies.mediabunny === JSON.parse(read('apps/admin/package.json')).dependencies.mediabunny, 'mediabunny has Studio\'s version');
 });
 
 test('the reused ny-dealer scripts carry no Windows path and point at their copied source', () => {

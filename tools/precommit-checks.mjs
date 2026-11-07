@@ -142,7 +142,7 @@ export function describeCheck([command, ...args]) {
   if (tool === 'tools/check-documentation.mjs') return { name: 'Dokumentlänkar och ankare',
     why: 'en relativ länk eller ett ankare pekar på något som inte finns; rätta länken eller rubriken' };
   if (tool === 'tools/check-environment-variables.mjs') return { name: 'Miljövariabler',
-    why: 'en variabel läses eller tas bort utan att stå rätt i docs/environment-variables.json och docs/operations/ENVIRONMENT-VARIABLES.md, eller saknas Studios beroenden (npm --prefix apps/studio ci)' };
+    why: 'en variabel läses eller tas bort utan att stå rätt i docs/environment-variables.json och docs/operations/ENVIRONMENT-VARIABLES.md, eller saknas Studios beroenden (npm --prefix apps/admin ci)' };
   if (tool === '--check') return { name: `Syntax: ${args[1]}`, why: 'syntaxfel i filen' };
   if (tool === '-e') return { name: `JSON: ${args.at(-1)}`, why: 'filen är inte giltig JSON' };
   if (/node_modules\/typescript\/bin\/tsc$/.test(tool ?? '')) return { name: `Typer (${args[args.indexOf('--project') + 1]})`, why: 'typfel; se raderna ovan' };
@@ -351,7 +351,7 @@ export function focusedTests(changes, root = repositoryRoot) {
   const selected = new Set();
   const withoutOwnTests = [];
   const rootTests = rootTestFiles(root);
-  const studioTests = changes.some(({ path }) => path.startsWith('apps/studio/')) ? rootTestFiles(root, 'apps/studio/test') : [];
+  const studioTests = changes.some(({ path }) => path.startsWith('apps/admin/')) ? rootTestFiles(root, 'apps/admin/test') : [];
   let own = 0;
   const add = path => { if (existsSync(resolve(root, path))) { selected.add(path); own++; } };
   for (const { path } of changes) {
@@ -367,13 +367,13 @@ export function focusedTests(changes, root = repositoryRoot) {
       'runtime-catalog': ['test/media/runtime-media-catalog.mjs'],
       'runtime-object-contract': ['test/media/runtime-object-retirement.mjs','test/media/runtime-media-import.mjs'],
       'runtime-object-lifecycle': ['test/media/runtime-object-retirement.mjs','test/operators/operator-store.mjs'],
-      'registry-core': ['apps/studio/test/media/registry/video-registry.test.mjs', 'apps/studio/test/media/registry/blob-source-routing.test.mjs'],
-      'registry-reader': ['apps/studio/test/media/registry/neon-video-registry.test.mjs'],
-      'blob-reader': ['apps/studio/test/media/registry/cloud-media-store.test.mjs'],
-      'private-media-contract': ['apps/studio/test/media/registry/cloud-media-store.test.mjs'],
+      'registry-core': ['apps/admin/test/media/registry/video-registry.test.mjs', 'apps/admin/test/media/registry/blob-source-routing.test.mjs'],
+      'registry-reader': ['apps/admin/test/media/registry/neon-video-registry.test.mjs'],
+      'blob-reader': ['apps/admin/test/media/registry/cloud-media-store.test.mjs'],
+      'private-media-contract': ['apps/admin/test/media/registry/cloud-media-store.test.mjs'],
       'video-manifest': ['test/media/runtime-media-catalog.mjs'],
       'storage-contract': ['test/storage/studio-repository.mjs'],
-      'video-dealer-registration': ['apps/studio/test/dealers/dealer-video-registration.test.mjs'],
+      'video-dealer-registration': ['apps/admin/test/dealers/dealer-video-registration.test.mjs'],
     };
     if (path.startsWith('packages/studio-registry/server/')) {
       for (const candidate of registryTests[basename(path, '.mjs')] ?? []) add(candidate);
@@ -388,8 +388,8 @@ export function focusedTests(changes, root = repositoryRoot) {
       `${directory}/${stem}.test.mjs`, `${directory}/${stem}.test.js`,
       `${directory}/test/${stem}.test.mjs`, `${directory}/test/${stem}.mjs`,
       ...rootTests.filter(test => basename(test) === `${stem}.mjs`),
-      ...(path.startsWith('apps/studio/') ? studioTests.filter(test => basename(test) === `${stem}.test.mjs`) : []),
-      ...(path.startsWith('apps/studio/lib/') ? [`apps/studio/test${directory.slice('apps/studio/lib'.length)}/${stem}.test.mjs`] : []),
+      ...(path.startsWith('apps/admin/') ? studioTests.filter(test => basename(test) === `${stem}.test.mjs`) : []),
+      ...(path.startsWith('apps/admin/lib/') ? [`apps/admin/test${directory.slice('apps/admin/lib'.length)}/${stem}.test.mjs`] : []),
       ...(path.startsWith('apps/') ? [`${path.split('/').slice(0, 2).join('/')}/test/${stem}.mjs`] : []),
     ]) add(candidate);
     // Shared CI actions and the ffmpeg installer are read or executed by the same delivery tests.

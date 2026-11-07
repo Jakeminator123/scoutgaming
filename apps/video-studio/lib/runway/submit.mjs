@@ -1,6 +1,6 @@
 // One paid Runway POST (start a task). Server only.
 //
-// Why this file exists next to apps/studio/lib/runway-client.mjs: the product client
+// Why this file exists next to apps/admin/lib/runway-client.mjs: the product client
 // keeps its submitTask() private and has no video_to_video, which the recommended
 // dealer recipe (aleph2) needs. The client is product code on main and is not changed
 // from this branch. So the studio has this one generic submit, and imports the
@@ -13,7 +13,7 @@
 // definite 4xx rejection proves nothing was started. A timeout or network error, 408,
 // 5xx, an unreadable body and a 2xx without a usable task id may all hide a running,
 // billed task, so they are reported as submitUnknown.
-import { RUNWAY_API_BASE, RUNWAY_API_VERSION, RunwayError, TASK_ID } from '../../../studio/lib/runway-client.mjs';
+import { RUNWAY_API_BASE, RUNWAY_API_VERSION, RunwayError, TASK_ID } from '../../../admin/lib/runway-client.mjs';
 
 export const PAID_ENDPOINTS = Object.freeze(['/v1/text_to_image', '/v1/image_to_video', '/v1/video_to_video', '/v1/avatar_videos']);
 const MIN_KEY_LENGTH = 16;

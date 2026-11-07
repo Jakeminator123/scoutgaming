@@ -61,7 +61,7 @@ export async function laggTillBord(ctx, k) {
     .map(([situation, startPose, endPose, rubrik]) => ({ situation, startPose, endPose, rubrik, file: `${n}_scen_${situation}_01.mp4` }))
     .filter(r => existsSync(join(L.dealer, 'scen', r.file)) && existsSync(join(L.dealer, 'scen', `${r.file}.v3.json`)));
   if (!rows.length) return;
-  const { inspectMp4Timing } = await import(pathToFileURL(join(ctx.roots.repo, 'apps', 'studio', 'lib', 'mp4-media-timing.mjs')).href);
+  const { inspectMp4Timing } = await import(pathToFileURL(join(ctx.roots.repo, 'apps', 'admin', 'lib', 'mp4-media-timing.mjs')).href);
   const files = new Set(rows.map(r => r.file));
   k.clips = k.clips.filter(c => !files.has(c.file));
   for (const [slot, list] of Object.entries(k.bySlot ?? {})) { k.bySlot[slot] = list.filter(r => !files.has(r.file)); if (!k.bySlot[slot].length) delete k.bySlot[slot]; }

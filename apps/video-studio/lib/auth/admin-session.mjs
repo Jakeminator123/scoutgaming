@@ -1,6 +1,6 @@
 // Admin-sessionen för /skapa på Vercel. Samma inloggning som /admin: kakan bo_jwt (Path=/, satt av
 // Studio) eller lab_session, verifierad mot Neon med packages/studio-access/studio-native-auth.mjs.
-// Bara rollen admin släpps in. Konfigurationen följer Studios regler (apps/studio/lib/
+// Bara rollen admin släpps in. Konfigurationen följer Studios regler (apps/admin/lib/
 // studio-native-runtime.mjs, nativeStudioAdminConfiguration): exakt https-origin, serverägt scope och en
 // spel-databas på .neon.tech med TLS. Saknas något svarar studion 503; ingen reserv, inget lokalt läge.
 // Inget cachas mellan anrop: varje kontroll läser kontot, rollen och epoken på nytt. Server only.

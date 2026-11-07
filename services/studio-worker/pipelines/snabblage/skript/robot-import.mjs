@@ -125,9 +125,9 @@ const { createLiveIdleController } = await import(repo('packages/presentation/ru
 const { bindNativeFilmedBank, nativeFilmedBankState, filmedTakePlacement } = await import(repo('packages/presentation/contracts/filmed-bank-bindings.mjs'));
 const { bindSpeechSlotStandard, speechSlotStandard } = await import(repo('packages/presentation/contracts/speech-slot-bindings.mjs'));
 const { NATIVE_ROOM_SPEECH_SLOTS } = await import(repo('packages/presentation/contracts/native-room-game-budget.mjs'));
-const { importedFilmedProfile } = await import(repo('apps/studio/lib/dealers/dealer-filmed-profile.mjs'));
-const { dealerClipMap } = await import(repo('apps/studio/lib/dealers/dealer-clip-map.mjs'));
-const { LAYER_INSPECTION_LIMITS } = await import(repo('apps/studio/lib/layer-media-inspection.mjs'));
+const { importedFilmedProfile } = await import(repo('apps/admin/lib/dealers/dealer-filmed-profile.mjs'));
+const { dealerClipMap } = await import(repo('apps/admin/lib/dealers/dealer-clip-map.mjs'));
+const { LAYER_INSPECTION_LIMITS } = await import(repo('apps/admin/lib/layer-media-inspection.mjs'));
 const { normalizeMediaTiming } = await import(repo('packages/presentation/contracts/media-timing.mjs'));
 const { mediaHeaderMatches } = await import(repo('packages/shared/media-file-types.mjs'));
 const { parseClipFilename } = await import(repo('packages/presentation/contracts/clip-naming.mjs'));
@@ -137,13 +137,13 @@ const { validateBackgroundExperience } = await import(repo('packages/presentatio
 const { normalizeBackgroundAnimationProfile, BACKGROUND_ANIMATION_PROFILE_VERSION } = await import(repo('packages/presentation/contracts/background-animation-profile.mjs'));
 const { validateCompositionSettings } = await import(repo('packages/presentation/contracts/composition-settings.mjs'));
 const { validateRoomGameConfig } = await import(repo('packages/presentation/contracts/room-game-config.mjs'));
-const { validateStudioMaterial } = await import(repo('apps/studio/lib/dealers/studio-material-versions.mjs'));
+const { validateStudioMaterial } = await import(repo('apps/admin/lib/dealers/studio-material-versions.mjs'));
 const { DEFERRED_SEED_EVENT_IDS } = await import(repo('packages/presentation/contracts/seed-events.mjs'));
 const { SCENE_TRANSITION_COMPOSITING, SCENE_TRANSITION_PLANE, isSceneTransitionEvent } = await import(repo('packages/presentation/contracts/scene-transitions.mjs'));
 const PACKAGE = { ...(await import(repo('packages/presentation/server/frozen-presentation-capture.mjs'))), ...(await import(repo('packages/presentation/server/presentation-package.mjs'))) };
-const studioRequire = createRequire(path.join(ROOT, 'apps/studio/package.json'));
+const studioRequire = createRequire(path.join(ROOT, 'apps/admin/package.json'));
 const sharp = studioRequire('sharp');
-const INSPECTION_WORKER = path.join(ROOT, 'apps/studio/lib/layer-media-inspection-worker.mjs');
+const INSPECTION_WORKER = path.join(ROOT, 'apps/admin/lib/layer-media-inspection-worker.mjs');
 
 // Inloggningen läses först när den behövs (aldrig i --validate eller en dry-run utan --prod).
 function credentials() {
@@ -572,7 +572,7 @@ function readVerified(file, expected) {
   if (bytes.length !== expected.size || sha256(bytes) !== expected.sha256) throw new Error(`filen avviker från underlaget: ${rel(file)}`);
   return bytes;
 }
-// Samma arbetstråd som Admins intag och speltidsmätning (apps/studio/lib/layer-media-inspection-worker.mjs).
+// Samma arbetstråd som Admins intag och speltidsmätning (apps/admin/lib/layer-media-inspection-worker.mjs).
 function inspectLocal(file, contentType, { timing = false, studio = false } = {}) {
   const fd = fs.openSync(file, 'r'), size = fs.fstatSync(fd).size;
   return new Promise((resolve, reject) => {

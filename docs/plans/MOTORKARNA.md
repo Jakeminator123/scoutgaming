@@ -149,7 +149,7 @@ underkänner.
     raderas `speech/moving`, `speech/generated`, `dealer-speech-*`, journal och drift, och Kevin
     tar bort `speech-queue` och `moving-speech-sequence` i klienten.
 12. **Admin-jobb till Vercel.** `studio-clip-fit` och `studio-lobby-media` blir en route i
-    `apps/studio` eller `apps/video-studio` med Blob-URL som indata; läsningen av bolagspaketet
+    `apps/admin` eller `apps/video-studio` med Blob-URL som indata; läsningen av bolagspaketet
     (`/api/operators*`, `/api/operator/appearance`) flyttas till `apps/web`;
     `/api/presentation/capabilities` cachas per deploy-SHA. `studio-preview` och
     `studio-game/command` stannar, eftersom de driver kärnans bord.
@@ -182,7 +182,7 @@ anrop i Render-loggen 2026-11-04–05. Det görs i en egen PR efter #964.
 - `preview.sh` raderas redan i #964; rör den inte separat.
 
 **Behålls:** `/api/v1/events` och `/api/v1/generations` (`server.mjs:274`, `276`, `668`). Studio
-läser dem via `apps/studio/lib/partner-observer.mjs:44` och `partner-reference.mjs:105`.
+läser dem via `apps/admin/lib/partner-observer.mjs:44` och `partner-reference.mjs:105`.
 
 ## Det som inte görs
 

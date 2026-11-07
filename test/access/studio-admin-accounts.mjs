@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createStudioAdminAccounts } from '../../apps/studio/lib/studio-admin-accounts.mjs';
-import { createStudioAdminApi } from '../../apps/studio/lib/studio-admin-api.mjs';
-import { createStudioAdminData } from '../../apps/studio/lib/studio-admin-data.mjs';
+import { createStudioAdminAccounts } from '../../apps/admin/lib/studio-admin-accounts.mjs';
+import { createStudioAdminApi } from '../../apps/admin/lib/studio-admin-api.mjs';
+import { createStudioAdminData } from '../../apps/admin/lib/studio-admin-data.mjs';
 
 const scope = {environment:'fixture',workspaceId:'croupier'}, publicOrigin = 'https://studio.example.invalid';
 function fixture(overrides = {}) {

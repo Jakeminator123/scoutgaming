@@ -670,9 +670,9 @@ test('restore: the guide keeps only default privileges croupier_game can set and
 });
 
 // The matrix's writes are exactly what the runtime code writes: the engine (services/game), Studio
-// (apps/studio outside the browser client), the shared packages and the DML tools Jakob runs as the
+// (apps/admin outside the browser client), the shared packages and the DML tools Jakob runs as the
 // app role (ops/neon-studio runners, tools/republish-rooms.mjs). SQL is read from string literals.
-const RUNTIME = Object.freeze(['apps/studio', 'apps/web', 'apps/speech', 'packages', 'services/game', 'ops/neon-studio', 'tools/republish-rooms.mjs']);
+const RUNTIME = Object.freeze(['apps/admin', 'apps/web', 'apps/speech', 'packages', 'services/game', 'ops/neon-studio', 'tools/republish-rooms.mjs']);
 const MIGRATOR_ONLY = new Set(['ops/neon-studio/migrations.mjs']);
 // Table names built at runtime: each list is the code's own array at that call site.
 const DYNAMIC = Object.freeze({
@@ -739,7 +739,7 @@ function runtimeNeeds() {
   };
   const files = execFileSync('git', ['ls-files', '--', ...RUNTIME], { cwd: root, encoding: 'utf8' }).split('\n')
     .filter(file => /\.(?:mjs|js|cjs|ts|tsx)$/.test(file) && !/(?:^|\/)test\//.test(file) && !/\.test\.[a-z]+$/.test(file)
-      && !file.startsWith('apps/studio/client/') && !file.startsWith('services/game/public/') && !MIGRATOR_ONLY.has(file));
+      && !file.startsWith('apps/admin/client/') && !file.startsWith('services/game/public/') && !MIGRATOR_ONLY.has(file));
   const ref = String.raw`(?:(croupier_[a-z]+|\$\{[^}]+\})\.)?([a-z_][a-z0-9_]*|\$\{[^}]+\})`;
   for (const file of files) {
     const text = readFileSync(new URL(file, root), 'utf8'), parts = literals(text);

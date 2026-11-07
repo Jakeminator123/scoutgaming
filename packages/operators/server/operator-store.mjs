@@ -639,7 +639,7 @@ export async function createOperatorStore({ sql, scope, now = Date.now, transact
     catch(error){if(error?.code!=='studio_corrupt_operator')throw error;console.warn('operator_branding_draft_unreadable',{operatorId:saved.operatorId});return;}
     if(!before||before.action==='draft.publish'||before.basePackageRevision!==current.revision)return;
     const editable=value=>canonicalStudioJson(publicEditableBranding(value));
-    // The same test as cleanBrandingDraft (apps/studio/lib/partner-branding-api.mjs): a discard restores the base.
+    // The same test as cleanBrandingDraft (apps/admin/lib/partner-branding-api.mjs): a discard restores the base.
     if(before.action==='draft.restore'&&before.sourcePackageRevision===current.revision&&editable(before.branding)===editable(current.branding))return;
     const audit=optionalOwn(input,'audit');
     await draftWrite(txQuery,{actor:actorOf(input),operatorId:saved.operatorId,expectedPackageRevision:saved.revision,

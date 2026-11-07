@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as skapa from '../lib/jobs/client.mjs';
-import * as admin from '../../studio/client/admin/lib/jobs.mjs';
+import * as admin from '../../admin/client/admin/lib/jobs.mjs';
 
 // /skapa köar Studio-jobb med samma klient som Admin: samma adress och samma Admin-session (kakan bo_jwt).
 test('the /skapa jobs client is the Admin client on /studio/api/jobs', async () => {

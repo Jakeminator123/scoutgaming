@@ -7,10 +7,10 @@ import {createStudioRepository} from '../../packages/studio-registry/server/docu
 import {createOperatorStore} from '../../packages/operators/server/operator-store.mjs';
 import {canonicalStudioJson} from '../../packages/studio-registry/server/storage-contract.mjs';
 import {defaultPresentationLane} from '../../packages/presentation/contracts/studio-model.mjs';
-import {cloudPresentationFixture} from '../../apps/studio/test/fixtures/cloud-presentation.mjs';
+import {cloudPresentationFixture} from '../../apps/admin/test/fixtures/cloud-presentation.mjs';
 import {withPackagePresentation} from '../../packages/presentation/server/presentation-package.mjs';
 import {withOperatorLifecycle} from '../../packages/operators/server/operator-lifecycle.mjs';
-import {assertLifecyclePackages} from '../../apps/studio/lib/dealers/dealer-lifecycle.mjs';
+import {assertLifecyclePackages} from '../../apps/admin/lib/dealers/dealer-lifecycle.mjs';
 import {readReachablePackageReferences,packageRoomReferences} from '../../packages/studio-registry/server/reachable-package-references.mjs';
 import {ROOM_GAME_TIMERS,ROOM_LIMIT_PRESETS} from '../../packages/presentation/contracts/room-game-config.mjs';
 import {assertPresentationAvailable} from '../../packages/studio-registry/server/presentation-availability.mjs';

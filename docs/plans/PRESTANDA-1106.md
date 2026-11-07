@@ -111,7 +111,7 @@ Vercel kör i fra1, så motor, Studio och databas delar region.
    **Förslag:** cache per publiceringsnummer och sparad revision i 5–10 s.
    **Effekt:** 0,6–0,7 s ner mot 50 ms för lobbyn.
 7. **Kallstart i Studio (låg prioritet).** Ny Vercel-instans kör migrationsplanen
-   (`apps/studio/lib/studio-native-runtime.mjs:173`; 434 gånger på 23 h) och gav 1,0 s.
+   (`apps/admin/lib/studio-native-runtime.mjs:173`; 434 gånger på 23 h) och gav 1,0 s.
 8. **Chatt 8–9 s, `studio-clip-fit` 4,5–5,3 s.** Troligen leverantören och låst
    kontextläsning (punkt 1). Ej uppdelat.
 

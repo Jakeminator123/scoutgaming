@@ -12,7 +12,7 @@ import { repositoryRootOf, trackedFiles, trackedReader, unsafePath } from './rep
 export const EXCEPTIONS_PATH = 'tools/test-locks-exceptions.json';
 export const CAPABILITY_CONTRACT_PATH = 'packages/presentation/capability-contract.mjs';
 // The suite registry decides what a test is: every file a run_node_tests line registers,
-// also tests beside the code (apps/studio/components/**/*.test.mjs, …/deploy/*.test.mjs).
+// also tests beside the code (apps/admin/components/**/*.test.mjs, …/deploy/*.test.mjs).
 export const SUITE_REGISTRY_PATH = '.githooks/pre-commit-full';
 export const CATEGORIES = Object.freeze({
   'content-hash': 'bokstavlig SHA-256/MD5 av innehåll',

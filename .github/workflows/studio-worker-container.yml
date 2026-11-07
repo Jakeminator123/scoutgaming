@@ -43,11 +43,11 @@ jobs:
             const manifest="/app/services/studio-worker/package.json",load=createRequire(manifest);
             for(const name of Object.keys(JSON.parse(fs.readFileSync(manifest,"utf8")).dependencies))load.resolve(name);
             for(const tool of [["ffmpeg","-version"],["ffprobe","-version"],["python3","--version"]])execFileSync(tool[0],[tool[1]],{stdio:"ignore"});
-            assert.equal(fs.existsSync("/app/apps/studio/app"),false,"the worker image carries the Studio lib, not the app");
+            assert.equal(fs.existsSync("/app/apps/admin/app"),false,"the worker image carries the Studio lib, not the app");
             assert.equal(fs.existsSync("/app/apps/video-studio/app"),false,"the worker image carries the video studio lib, not the app");
             execFileSync("/opt/snabblage-py/bin/python",["-I","-c","import numpy, PIL, scipy"],{stdio:"inherit"});
             execFileSync("/opt/dealer-factory/.venv/bin/python",["-c","import requests, dotenv, imageio_ffmpeg"],{stdio:"inherit"});
-            createRequire("/app/apps/studio/package.json").resolve("sharp");
+            createRequire("/app/apps/admin/package.json").resolve("sharp");
             assert.equal(fs.existsSync("/app/services/studio-worker/test"),false,"tests stay out of the image");
             assert.equal(fs.existsSync("/app/services/studio-worker/pipelines/snabblage/lib/index.mjs"),true,"the snabblage library is in the image");
             assert.equal(process.getuid(),1000,"the worker runs as node");

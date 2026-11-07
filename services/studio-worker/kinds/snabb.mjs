@@ -26,7 +26,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { studioJobBlobKey } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
 import { SNABB_BETALDA, SNABB_PLAN_SCHEMA } from '../../../packages/studio-registry/server/snabb-chain.mjs';
 import { REQUIREMENTS, REQUIREMENT_TEXT, createStepRunner, failure } from './snabblage.mjs';
-import { SNABB_LOBBY_JSON, SNABB_LOBBY_SCHEMA, SNABB_PASSNING_JSON, planSnabbImport, snabbImportPreflight, snabbLobbyArtifact } from '../../../apps/studio/lib/dealers/snabb-import-plan.mjs';
+import { SNABB_LOBBY_JSON, SNABB_LOBBY_SCHEMA, SNABB_PASSNING_JSON, planSnabbImport, snabbImportPreflight, snabbLobbyArtifact } from '../../../apps/admin/lib/dealers/snabb-import-plan.mjs';
 import { deriveLobbyMediaFiles } from '../../../packages/presentation/server/lobby-media-derivation.mjs';
 import { matPassning } from '../pipelines/snabblage/lib/passning.mjs';
 import { snabbStepState, stepReservation } from './snabb-cap.mjs';
@@ -47,7 +47,7 @@ export const SNABB_TID = Object.freeze({ riktig: { min: 40, max: 75 }, prov: { m
 const LABEL = Object.freeze({ plan: 'Plan och kostnad', portratt: 'Porträtt', dealer: 'Dealerns klipp', klippkarta: 'Klippkarta och leverans' });
 const TEXT = Object.freeze({ runway: 'Runway-nyckeln (RUNWAY_API_KEY) i jobbtjänsten',
   admin: 'Importen till Admin: STUDIO_WORKER_ADMIN_TOKEN och CROUPIER_PUBLIC_ORIGIN i jobbtjänsten (nyckeln också i Admin)' });
-/** Importvägen i Admin för ett jobb (apps/studio/lib/snabb-import-route.mjs). */
+/** Importvägen i Admin för ett jobb (apps/admin/lib/snabb-import-route.mjs). */
 export const snabbImportUrl = (origin, jobId) => `${origin}/studio/api/jobs/${jobId}/import`;
 const IMPORT_TEXT = Object.freeze({ dealer: 'Dealern skapas', clips: 'Klippen läggs in', timing: 'Speltiden mäts', bindings: 'Facken, landningarna och vilan ställs in',
   fit: 'Den uppmätta passningen sparas', lobby: 'Lobbymedia sparas', klar: 'Klart' });

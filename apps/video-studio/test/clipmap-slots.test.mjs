@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import contract from '../../../packages/presentation/contracts/policies/studio-contract.json' with { type: 'json' };
 import { NATIVE_ROOM_SPEECH_SLOTS } from '../../../packages/presentation/contracts/native-room-game-budget.mjs';
-import { clipLabel } from '../../studio/lib/clip-label.mjs';
+import { clipLabel } from '../../admin/lib/clip-label.mjs';
 import {
   SLOTS, SLOT_IDS, slotById, isKnownSlot, isSpeechSlot, isFullSceneSlot, seatSlot, slotPoses, slotVariant,
   clipPoses, clipMode, slotForFilename, CLIPMAP_FPS,
@@ -78,7 +78,7 @@ test('tal, tyst gest och helscen', () => {
   assert.equal(slotById('speak.goodluck/goodluck').speechText, 'Bets are closed. Good luck at my table!');
 });
 
-test('svenska etiketter är desamma som i Admin (apps/studio/lib/clip-label.mjs)', () => {
+test('svenska etiketter är desamma som i Admin (apps/admin/lib/clip-label.mjs)', () => {
   for (const slot of SLOTS.filter(row => ['shoe', 'deal', 'reveal', 'speech'].includes(row.kind))) {
     assert.equal(slot.label, clipLabel({ familyId: `dealer/${slot.eventId}/${slot.situation}` }), slot.id);
   }

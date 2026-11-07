@@ -6,7 +6,7 @@ Var produkten kör, hur en ändring når produktionen och hur man kontrollerar d
 
 | Ansvar | Kod | Drift |
 | --- | --- | --- |
-| Admin, partnerportal, lobby | `apps/studio` (basePath `/studio`; publika vägar `/admin`, `/partner`, `/lobby`) | Vercel, projekt `scoutgaming`, tjänsten `studio` |
+| Admin, partnerportal, lobby | `apps/admin` (basePath `/studio`; publika vägar `/admin`, `/partner`, `/lobby`) | Vercel, projekt `scoutgaming`, tjänsten `admin` |
 | Startsida och spelskal `/game`, `/play/{game}` | `apps/web` | Vercel, tjänsten `web` |
 | Talingress | `apps/speech` | Vercel, tjänsten `speech` |
 | Spelmotorn: kort, sko, saldo, avräkning, delat bord | `services/game` bakom gatewayn i `ops/cloud` | Render `croupier-v3`, se [RENDER-V3](../../ops/cloud/RENDER-V3.md) |
@@ -15,9 +15,9 @@ Var produkten kör, hur en ändring når produktionen och hur man kontrollerar d
 | Mediebytes | Sökvägar och regler i [BLOB-NEON](../storage/BLOB-NEON.md) | Privat Vercel Blob `croupier-media-private` |
 | Preview (tidigare staging) | Branchen `preview`, som alltid innehåller `main` och tar emot push från `main` och `jakob/*` | Vercel `scoutgaming-preview` (preview.scoutgaming.tech), Render `scoutgaming-preview-engine`, Neon `scoutgaming-preview` och eget Blob-lager, se [START-HERE](../../START-HERE.md#preview). Målbilden med tre miljöer (`dev` tillkommer) står i [miljöplanen](../plans/MILJOER.md) |
 
-Det finns en väg: inga lokala produktregister, ingen SQLite, inga parallella QA-ytor. `node apps/studio/start.mjs --no-open` skriver bara den publicerade lobbyns adress. `/control` och `/lab` svarar med redirect till `/admin`. Variablerna per tjänst står i [ENVIRONMENT-VARIABLES](ENVIRONMENT-VARIABLES.md).
+Det finns en väg: inga lokala produktregister, ingen SQLite, inga parallella QA-ytor. `node apps/admin/start.mjs --no-open` skriver bara den publicerade lobbyns adress. `/control` och `/lab` svarar med redirect till `/admin`. Variablerna per tjänst står i [ENVIRONMENT-VARIABLES](ENVIRONMENT-VARIABLES.md).
 
-> **Var `/admin` läser.** Bara Neon, schemat `croupier_studio` (dokumenten `project` och `administration`, bolagen, de publicerade versionerna och `media_records`), valt av `CROUPIER_GAME_DATABASE_URL` och scopet `CROUPIER_STUDIO_ENVIRONMENT_ID`/`CROUPIER_STUDIO_WORKSPACE_ID`. Det finns ingen reserv till fil, JSON, SQLite, PGlite eller seed: fel eller saknad databas ger 503 ([ENVIRONMENT-VARIABLES](ENVIRONMENT-VARIABLES.md#vercel-scoutgaming-web-studio-och-speech)). Gammalt innehåll som syns i Admin är rader i Neon, inte kod. Själva sidan är en esbuild-SPA, inte Next-sidor: `apps/studio/client/build.mjs` bygger `apps/studio/design-preview-build/` med hela Admin-SPA:n, den interna lobbyn och den publika lobbyn, som `app/admin/[[...path]]` och `app/lobby/[[...path]]` serverar. `apps/studio/preview-build/` innehåller bara kompositorn (`compositor.js` och `geometry.js`, kopierade av `apps/studio/tools/prepare-preview.mjs`) under `/preview`. Schemana, tabellerna och vem som skriver vad står i [BLOB-NEON](../storage/BLOB-NEON.md#scheman-och-skrivare).
+> **Var `/admin` läser.** Bara Neon, schemat `croupier_studio` (dokumenten `project` och `administration`, bolagen, de publicerade versionerna och `media_records`), valt av `CROUPIER_GAME_DATABASE_URL` och scopet `CROUPIER_STUDIO_ENVIRONMENT_ID`/`CROUPIER_STUDIO_WORKSPACE_ID`. Det finns ingen reserv till fil, JSON, SQLite, PGlite eller seed: fel eller saknad databas ger 503 ([ENVIRONMENT-VARIABLES](ENVIRONMENT-VARIABLES.md#vercel-scoutgaming-web-studio-och-speech)). Gammalt innehåll som syns i Admin är rader i Neon, inte kod. Själva sidan är en esbuild-SPA, inte Next-sidor: `apps/admin/client/build.mjs` bygger `apps/admin/design-preview-build/` med hela Admin-SPA:n, den interna lobbyn och den publika lobbyn, som `app/admin/[[...path]]` och `app/lobby/[[...path]]` serverar. `apps/admin/preview-build/` innehåller bara kompositorn (`compositor.js` och `geometry.js`, kopierade av `apps/admin/tools/prepare-preview.mjs`) under `/preview`. Schemana, tabellerna och vem som skriver vad står i [BLOB-NEON](../storage/BLOB-NEON.md#scheman-och-skrivare).
 
 ## Från merge till produktion
 

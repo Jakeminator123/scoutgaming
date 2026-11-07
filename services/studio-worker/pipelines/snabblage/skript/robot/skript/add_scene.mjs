@@ -12,7 +12,7 @@ if (!repoArg || !mapArg || !dirArg) { console.error('node add_scene.mjs <repo> <
 const repo = resolve(repoArg), dir = resolve(dirArg);
 const load = rel => import(pathToFileURL(join(repo, rel)).href);
 const { parseClipFilename } = await load('packages/presentation/contracts/clip-naming.mjs');
-const { inspectMp4Timing } = await load('apps/studio/lib/mp4-media-timing.mjs');
+const { inspectMp4Timing } = await load('apps/admin/lib/mp4-media-timing.mjs');
 const NOTE = 'Dealerplansversion (1080x1920, grön #00FF00-skärm, stum, 24 fps). Produktens v46 kräver ett OPAKT helscensklipp 1920x1080 '
   + 'med inbakad miljö i transition.scene/enter|exit; helscensversionen komponeras i studion när bakgrunden är vald. Det här klippet är källan till den, '
   + 'inte filen som binds i rummet.';

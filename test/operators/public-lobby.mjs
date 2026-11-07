@@ -6,10 +6,10 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, rm, symlink, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { publicLobbyFile, servePublicLobby, serveDesignPreview, designPreviewHeaders, designPreviewAuthRedirect } from '../../apps/studio/lib/design-preview.mjs';
+import { publicLobbyFile, servePublicLobby, serveDesignPreview, designPreviewHeaders, designPreviewAuthRedirect } from '../../apps/admin/lib/design-preview.mjs';
 import {playerAreaModel, renderPlayerAreaHtml} from '../../apps/web/lib/player-area.mjs';
 import { platformConfiguration, platformRoute, backendPlatformPath, platformBackendHeaders } from '../../packages/navigation/server/platform-routing.mjs';
-import { loadLobbyCatalog, lobbySelection, lobbyQuerySelection, playUrlFor } from '../../apps/studio/client/runtime/public-lobby-catalog.mjs';
+import { loadLobbyCatalog, lobbySelection, lobbyQuerySelection, playUrlFor } from '../../apps/admin/client/runtime/public-lobby-catalog.mjs';
 
 function publication(slug, game = 'blackjack') {
   return { schemaVersion: 1, operator: { slug, name: `Bolag ${slug}` }, packageRevision: 2, rooms: [{
@@ -26,14 +26,14 @@ test('Vercel ingress owns the lobby prefix and transforms it to the mounted Stud
   const config = JSON.parse(await readFile(new URL('../../vercel.json', import.meta.url), 'utf8'));
   const index = config.rewrites.findIndex(row => row.source === '/lobby/:path*');
   assert.ok(index >= 0 && index < config.rewrites.findIndex(row => row.source === '/(.*)'));
-  assert.equal(config.rewrites[index].destination.service, 'studio');
+  assert.equal(config.rewrites[index].destination.service, 'admin');
   for (const path of ['/lobby', '/lobby/_assets/lobby/app.js', '/admin', '/admin/rooms', '/partner/login']) {
-    const rule = config.services.studio.routes.find(row => new RegExp(row.src).test(path));
+    const rule = config.services.admin.routes.find(row => new RegExp(row.src).test(path));
     assert.ok(rule, path);
     assert.equal(path.replace(new RegExp(rule.src), rule.transforms[0].args), '/studio' + path);
   }
   // Control is retired: its bookmarks are redirects in platform routing, never a Studio document route.
-  assert.equal(config.services.studio.routes.some(row => new RegExp(row.src).test('/control/rooms')), false);
+  assert.equal(config.services.admin.routes.some(row => new RegExp(row.src).test('/control/rooms')), false);
   assert.equal(config.rewrites.some(row => row.source.startsWith('/control')), false);
   assert.equal(JSON.stringify(config).includes('control'), false);
 });
@@ -59,7 +59,7 @@ test('public file selection rejects admin, data, traversal and unrelated documen
 });
 
 test('native lobby and Admin routes bind media lazily and keep anonymous Admin assets at 401', async () => {
-  const require = createRequire(new URL('../../apps/studio/package.json', import.meta.url));
+  const require = createRequire(new URL('../../apps/admin/package.json', import.meta.url));
   const state = { authorized: false, initializations: 0, aliases: [] };
   const guard = { errorResponse: error => new Response(null, { status: error.statusCode ?? 500 }) };
   const dependencies = {
@@ -90,7 +90,7 @@ test('native lobby and Admin routes bind media lazily and keep anonymous Admin a
   };
   for (const surface of ['admin', 'lobby']) {
     const { outputFiles } = await require('esbuild').build({
-      entryPoints: [fileURLToPath(new URL(`../../apps/studio/app/${surface}/${surface === 'admin' ? '[...path]' : '[[...path]]'}/route.ts`, import.meta.url))],
+      entryPoints: [fileURLToPath(new URL(`../../apps/admin/app/${surface}/${surface === 'admin' ? '[...path]' : '[[...path]]'}/route.ts`, import.meta.url))],
       bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent', external: Object.keys(dependencies),
     });
     const module = { exports: {} };
@@ -188,7 +188,7 @@ test('unavailable or malformed public data fails closed; empty and withdrawn roo
   await assert.rejects(loadLobbyCatalog({ fetchImpl: async path => Response.json(path === '/api/operators' ? directory : injected) }));
 });
 
-import { animateScrollTo } from '../../apps/studio/client/lobby/lib/scroll-motion.mjs';
+import { animateScrollTo } from '../../apps/admin/client/lobby/lib/scroll-motion.mjs';
 
 test('cinematic scroll reaches its target and removes frames/listeners on finish, input or disposal', () => {
   for (const exit of ['complete', 'wheel', 'touchstart', 'keydown', 'pointerdown', 'unmount']) {
@@ -221,12 +221,12 @@ test('cinematic scroll reaches its target and removes frames/listeners on finish
 
 
 test('public lobby exposes one profile entry through the existing authenticated account surface', async () => {
-  const require = createRequire(new URL('../../apps/studio/package.json', import.meta.url));
-  const root = fileURLToPath(new URL('../../apps/studio/client/lobby/', import.meta.url));
+  const require = createRequire(new URL('../../apps/admin/package.json', import.meta.url));
+  const root = fileURLToPath(new URL('../../apps/admin/client/lobby/', import.meta.url));
   const {outputFiles} = await require('esbuild').build({stdin:{contents:
     "export {Header} from './components/header.tsx'; export {LobbyProvider} from './components/lobby-provider.tsx';",
     resolveDir:root,loader:'tsx'},bundle:true,write:false,format:'cjs',platform:'node',jsx:'automatic',
-    alias:{'@':root,'next/link':fileURLToPath(new URL('../../apps/studio/client/runtime/navigation.tsx',import.meta.url))},
+    alias:{'@':root,'next/link':fileURLToPath(new URL('../../apps/admin/client/runtime/navigation.tsx',import.meta.url))},
     external:['react','react-dom','/composition-runtime/compositor.js'],logLevel:'silent'});
   const module={exports:{}};
   new Function('require','module','exports',outputFiles[0].text)(require,module,module.exports);
@@ -243,8 +243,8 @@ test('public lobby exposes one profile entry through the existing authenticated 
 // The anonymous lobby cannot read /admin/_assets (401 without an Admin session). Build the shipped
 // public bundle with build.mjs's own options and check that every lobby image uses the public base.
 test('the public lobby bundle never asks for an admin asset path, room illustrations included', async () => {
-  const require = createRequire(new URL('../../apps/studio/package.json', import.meta.url));
-  const {surfaceBundleOptions} = await import('../../apps/studio/client/surface-bundle.mjs');
+  const require = createRequire(new URL('../../apps/admin/package.json', import.meta.url));
+  const {surfaceBundleOptions} = await import('../../apps/admin/client/surface-bundle.mjs');
   const options = surfaceBundleOptions('public-lobby');
   const {outputFiles} = await require('esbuild').build({...options, minify: false, write: false, outfile: join(tmpdir(), 'public-lobby-check.js'), logLevel: 'silent'});
   const text = outputFiles.find(file => file.path.endsWith('.js')).text;
@@ -256,11 +256,11 @@ test('the public lobby bundle never asks for an admin asset path, room illustrat
 // The internal lobby keeps its staff hints (header.tsx, operators-section.tsx render them only when
 // staffLobby is true); the public build's catalog switches them off with the operator slug line.
 test('only the internal lobby catalog turns on staff wording', async () => {
-  const internal = await import('../../apps/studio/client/lobby/lib/catalog.mjs');
-  const shipped = await import('../../apps/studio/client/runtime/public-lobby-catalog.mjs');
+  const internal = await import('../../apps/admin/client/lobby/lib/catalog.mjs');
+  const shipped = await import('../../apps/admin/client/runtime/public-lobby-catalog.mjs');
   assert.equal(internal.staffLobby, true);
   assert.equal(shipped.staffLobby, false);
-  const root = new URL('../../apps/studio/client/lobby/components/', import.meta.url);
+  const root = new URL('../../apps/admin/client/lobby/components/', import.meta.url);
   const header = await readFile(new URL('header.tsx', root), 'utf8');
   for (const words of ['Bolag hanteras i administrationen', 'Se administrationen'])
     assert.match(header, new RegExp('[{]staffLobby && [^}]*' + words), words);
@@ -270,8 +270,8 @@ test('only the internal lobby catalog turns on staff wording', async () => {
 const browserModule = process.env.CROUPIER_BROWSER_FIXTURE_MODULE;
 test('lobby browser preserves choices, authenticated launch contract, account navigation and invalid-link isolation',
   {skip: browserModule ? false : 'Set CROUPIER_BROWSER_FIXTURE_MODULE for the isolated lobby browser check', timeout: 45_000}, async t => {
-    const require = createRequire(new URL('../../apps/studio/package.json', import.meta.url));
-    const root = fileURLToPath(new URL('../../apps/studio/client/lobby/', import.meta.url));
+    const require = createRequire(new URL('../../apps/admin/package.json', import.meta.url));
+    const root = fileURLToPath(new URL('../../apps/admin/client/lobby/', import.meta.url));
     const {outputFiles} = await require('esbuild').build({stdin: {contents: `
       import React from 'react';
       import {createRoot} from 'react-dom/client';
@@ -282,10 +282,10 @@ test('lobby browser preserves choices, authenticated launch contract, account na
       createRoot(document.getElementById('root')).render(<LobbyProvider><Header/><RoomsSection/><DealersSection/></LobbyProvider>);
     `, resolveDir: root, loader: 'tsx'}, bundle: true, write: false, format: 'esm', platform: 'browser', jsx: 'automatic',
     external: ['/composition-runtime/compositor.js'],
-    alias: {'@/lib/catalog.mjs': fileURLToPath(new URL('../../apps/studio/client/runtime/public-lobby-catalog.mjs', import.meta.url)),
-      '@': root, 'next/link': fileURLToPath(new URL('../../apps/studio/client/runtime/navigation.tsx', import.meta.url)), 'next/image': fileURLToPath(new URL('../../apps/studio/client/runtime/image.ts', import.meta.url))},
+    alias: {'@/lib/catalog.mjs': fileURLToPath(new URL('../../apps/admin/client/runtime/public-lobby-catalog.mjs', import.meta.url)),
+      '@': root, 'next/link': fileURLToPath(new URL('../../apps/admin/client/runtime/navigation.tsx', import.meta.url)), 'next/image': fileURLToPath(new URL('../../apps/admin/client/runtime/image.ts', import.meta.url))},
     // The public build's own path rewrite: the fixture serves only the public asset base, as production does.
-    plugins: [(await import('../../apps/studio/client/surface-bundle.mjs')).publicLobbyPaths()],
+    plugins: [(await import('../../apps/admin/client/surface-bundle.mjs')).publicLobbyPaths()],
     define: {'process.env.NODE_ENV': '"production"'}, logLevel: 'silent'});
     const pack = publication('alpha');
     pack.rooms[0].limitPreset = 'high';

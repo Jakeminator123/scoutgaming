@@ -202,7 +202,7 @@ test('a lone word between tags is text, and a qualifier (i UI) checks a word in 
   assert.deepEqual(texts.map(item => item.text), ['Rummen', 'revision', 'Live:']);
   assert.deepEqual(findOldWords(texts.map(item => item.text).join('\n'), words, { file: 'x.tsx', kind: 'ui' }).map(item => item.matched), ['Rummen', 'revision']);
   assert.deepEqual(findOldWords('Varje sparning höjer revisionen.', words, { file: 'docs/a.md', kind: 'document' }), [], 'documents explain the code name');
-  const result = checkTerminology({ files: ['apps/studio/x.tsx'], read: () => "const t = 'Läs in senaste revisionen';", glossaryPath: 'docs/TERMINOLOGI.md',
+  const result = checkTerminology({ files: ['apps/admin/x.tsx'], read: () => "const t = 'Läs in senaste revisionen';", glossaryPath: 'docs/TERMINOLOGI.md',
     glossarySource: `## Spelbord\n\n| Ord i UI | Gamla ord som inte längre används |\n| --- | --- |\n| Sparad version | revision (i UI) |\n` });
   assert.deepEqual([result.warnings.map(item => item.matched), result.glossary.uiOnly, result.glossary.ambiguous], [['revisionen'], ['revision'], []]);
 });
@@ -216,17 +216,17 @@ test('an old word that differs from a retained code name only in case is checked
 });
 
 test('scope: reviewed documents and Studio UI files, never the glossary, incidents, tests or dependencies', () => {
-  for (const path of ['docs/guide.md', 'START-HERE.md', 'AGENTS.md', 'apps/studio/docs/README.md', 'tools/system-map/README.md', 'packages/x/README.md']) {
+  for (const path of ['docs/guide.md', 'START-HERE.md', 'AGENTS.md', 'apps/admin/docs/README.md', 'tools/system-map/README.md', 'packages/x/README.md']) {
     assert.equal(isDocumentTarget(path, 'docs/TERMINOLOGI.md'), true, path);
   }
-  for (const path of ['docs/TERMINOLOGI.md', 'apps/studio/docs/TERMINOLOGI.md', 'docs/incidents/2026-10-31-x.md', 'apps/studio/lib/x.mjs', 'random-stuff-jakob/x.md', 'docs/data.json']) {
+  for (const path of ['docs/TERMINOLOGI.md', 'apps/admin/docs/TERMINOLOGI.md', 'docs/incidents/2026-10-31-x.md', 'apps/admin/lib/x.mjs', 'random-stuff-jakob/x.md', 'docs/data.json']) {
     assert.equal(isDocumentTarget(path, 'docs/TERMINOLOGI.md'), false, path);
   }
-  for (const path of ['apps/studio/components/x.tsx', 'apps/studio/components/partner/views/team.jsx', 'apps/studio/lib/partner-words.mjs', 'apps/studio/client/admin/components/ui/kit.tsx', 'apps/studio/app/page.tsx']) {
+  for (const path of ['apps/admin/components/x.tsx', 'apps/admin/components/partner/views/team.jsx', 'apps/admin/lib/partner-words.mjs', 'apps/admin/client/admin/components/ui/kit.tsx', 'apps/admin/app/page.tsx']) {
     assert.equal(isUiTarget(path), true, path);
   }
-  for (const path of ['apps/studio/components/x.test.tsx', 'apps/studio/test/admin/x.test.mjs', 'apps/studio/node_modules/x/index.mjs', 'apps/studio/docs/README.md',
-    'apps/studio/lib/x.d.ts', 'apps/web/lib/x.mjs', 'apps/studio/public/x.js', 'apps/studio/client/admin/lib/dealers/x.test.mjs']) {
+  for (const path of ['apps/admin/components/x.test.tsx', 'apps/admin/test/admin/x.test.mjs', 'apps/admin/node_modules/x/index.mjs', 'apps/admin/docs/README.md',
+    'apps/admin/lib/x.d.ts', 'apps/web/lib/x.mjs', 'apps/admin/public/x.js', 'apps/admin/client/admin/lib/dealers/x.test.mjs']) {
     assert.equal(isUiTarget(path), false, path);
   }
 });
@@ -236,8 +236,8 @@ test('the check reports file, line, word and replacement per kind and treats qua
     'docs/TERMINOLOGI.md': glossary,
     'docs/guide.md': 'Ett rum för varje operatör.\nLive betyder öppet.\n',
     'docs/incidents/2026-01-01-x.md': 'rum rum rum',
-    'apps/studio/components/x.tsx': "export const copy = { title: 'Rum och lane', id: 'room-lane' };\n",
-    'apps/studio/test/x.test.mjs': "const rum = 'rum';",
+    'apps/admin/components/x.tsx': "export const copy = { title: 'Rum och lane', id: 'room-lane' };\n",
+    'apps/admin/test/x.test.mjs': "const rum = 'rum';",
     'README.md': 'Se [ordlistan](docs/TERMINOLOGI.md) om `rum`.\n',
   };
   const run = options => checkTerminology({ files: Object.keys(files), read: path => files[path] ?? null, glossaryPath: 'docs/TERMINOLOGI.md', glossarySource: glossary, ...options });
@@ -245,8 +245,8 @@ test('the check reports file, line, word and replacement per kind and treats qua
   assert.equal(result.schemaVersion, 1);
   assert.deepEqual(result.scanned, { documents: 2, ui: 1 });
   assert.deepEqual(result.warnings.map(item => [item.file, item.line, item.kind, item.word, item.replacement]), [
-    ['apps/studio/components/x.tsx', 1, 'ui', 'lane', 'Miljö'],
-    ['apps/studio/components/x.tsx', 1, 'ui', 'rum', 'Spelbord'],
+    ['apps/admin/components/x.tsx', 1, 'ui', 'lane', 'Miljö'],
+    ['apps/admin/components/x.tsx', 1, 'ui', 'rum', 'Spelbord'],
     ['docs/guide.md', 1, 'document', 'operatör', 'Bolag'],
     ['docs/guide.md', 1, 'document', 'rum', 'Spelbord'],
   ]);
@@ -271,15 +271,15 @@ test('the command reads tracked files of the repository it runs in and blocks on
   write('docs/TERMINOLOGI.md', glossary);
   write('docs/guide.md', 'Ett rum.\n');
   write('docs/untracked.md', 'rum rum\n');
-  write('apps/studio/components/x.tsx', "const t = 'Välj lane';\n");
-  git(['add', 'docs/TERMINOLOGI.md', 'docs/guide.md', 'apps/studio/components/x.tsx']);
+  write('apps/admin/components/x.tsx', "const t = 'Välj lane';\n");
+  git(['add', 'docs/TERMINOLOGI.md', 'docs/guide.md', 'apps/admin/components/x.tsx']);
   const script = fileURLToPath(new URL('../../tools/check-terminology.mjs', import.meta.url));
   const run = (...args) => spawnSync(process.execPath, [script, ...args], { cwd: root, env, encoding: 'utf8' });
   const json = run('--json');
   assert.equal(json.status, 0, json.stderr);
   const result = JSON.parse(json.stdout);
   assert.equal(result.glossary.path, 'docs/TERMINOLOGI.md');
-  assert.deepEqual(result.warnings.map(item => `${item.file}:${item.line} ${item.word}`), ['apps/studio/components/x.tsx:1 lane', 'docs/guide.md:1 rum']);
+  assert.deepEqual(result.warnings.map(item => `${item.file}:${item.line} ${item.word}`), ['apps/admin/components/x.tsx:1 lane', 'docs/guide.md:1 rum']);
   const text = run();
   assert.equal(text.status, 0);
   assert.match(text.stdout, /docs\/guide\.md:1: "rum" är ett gammalt ord för Spelbord \[document\]/);

@@ -7,7 +7,7 @@ import { runInNewContext } from 'node:vm';
 import { themeModeBootstrap } from '../packages/ui/theme-mode.mjs';
 
 const repo = fileURLToPath(new URL('../', import.meta.url));
-const { parse } = createRequire(new URL('../apps/studio/package.json', import.meta.url))('postcss');
+const { parse } = createRequire(new URL('../apps/admin/package.json', import.meta.url))('postcss');
 
 const tokenValues = css => {
   const modes = new Map();
@@ -64,7 +64,7 @@ export function checkAdminArtifacts({ html, assets, tokens }) {
 // Klientbyggets dokument: den interna lobbyn (/admin/lobby) och den publika (/lobby). Gamla Admins dokument
 // byggs inte längre; Admins sidor är Next-sidor och prövas av checkToolStylesheetRoutes nedan.
 export const CLIENT_DOCUMENTS = Object.freeze([['lobby', '/admin/_assets/lobby/'], ['public-lobby', '/lobby/_assets/lobby/']]);
-const clientBuild = resolve(repo, 'apps/studio/design-preview-build');
+const clientBuild = resolve(repo, 'apps/admin/design-preview-build');
 
 export function checkAdminBuild(directory = resolve(clientBuild, 'lobby'), assetBase = '/admin/_assets/lobby/') {
   const html = readFileSync(resolve(directory, 'index.html'), 'utf8');
@@ -90,7 +90,7 @@ export function checkAdminBuild(directory = resolve(clientBuild, 'lobby'), asset
 
 // Verktygens stilmall (components/admin/tool-surface.tsx) laddas bara av Admins Next-sidor, aldrig av
 // Partnerportalen eller inloggningen. Nexts manifest säger vilka stilmallar varje sida får.
-export function checkToolStylesheetRoutes(dist = resolve(repo, 'apps/studio/.next')) {
+export function checkToolStylesheetRoutes(dist = resolve(repo, 'apps/admin/.next')) {
   const manifests = [];
   const walk = directory => {
     for (const entry of readdirSync(directory, { withFileTypes: true })) {

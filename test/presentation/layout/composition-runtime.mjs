@@ -1,5 +1,5 @@
 import {retainAvailableLaneMaterials} from '../../../packages/presentation/contracts/material-availability.mjs';
-import {cloudPresentationFixture} from '../../../apps/studio/test/fixtures/cloud-presentation.mjs';
+import {cloudPresentationFixture} from '../../../apps/admin/test/fixtures/cloud-presentation.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -11,7 +11,7 @@ import {desktopSceneStill} from '../../../packages/presentation/runtime/scene-st
 import {validateComposition,createLayerComposition,clipCompositing} from '../../../packages/presentation/runtime/presentation-composition.mjs';
 import {compositionRuntimeResponse} from '../../../services/game/presentation/composition-runtime.mjs';
 import {stageGeometry,tableRect,backgroundRect} from '../../../packages/presentation/compositor/geometry.js';
-import {zoomComposition} from '../../../apps/studio/lib/composition-zoom.mjs';
+import {zoomComposition} from '../../../apps/admin/lib/composition-zoom.mjs';
 import {keyAlpha} from '../../../packages/presentation/contracts/clip-fit-measure.mjs';
 import {keyGreenPixels} from '../../../packages/presentation/contracts/dealer-framing.mjs';
 import {lobbyFilterGraph} from '../../../packages/presentation/server/lobby-media-derivation.mjs';

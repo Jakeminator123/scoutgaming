@@ -18,7 +18,7 @@ import {Readable} from 'node:stream';
 import {EventEmitter} from 'node:events';
 import {dealerPersonaProfileView} from '../../../packages/presentation/contracts/dealer-chat-persona.mjs';
 import {dealerPersonaRevision} from '../../../packages/director/engine.mjs';
-import {mergePresentation} from '../../../apps/studio/lib/rooms/presentation-room-api.mjs';
+import {mergePresentation} from '../../../apps/admin/lib/rooms/presentation-room-api.mjs';
 import {roomPresentationEffect} from '../../../packages/presentation/server/room-game-publication.mjs';
 
 test('published persona remains pinned through package encoding and frozen project reconstruction',async()=>{

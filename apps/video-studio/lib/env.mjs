@@ -18,7 +18,7 @@ import { studioRoot } from './platform.mjs';
 export { studioRoot };
 
 export const KEY_NAME = 'RUNWAY_API_KEY';
-const MIN_KEY_LENGTH = 16; // Same floor as runwayConfigured() in apps/studio/lib/runway-client.mjs.
+const MIN_KEY_LENGTH = 16; // Same floor as runwayConfigured() in apps/admin/lib/runway-client.mjs.
 const MAX_ENV_FILE = 256 * 1024;
 // `RUNWAY_API_KEY=` exactly: `RUNWAY_API_KEY_DESKTOP=` does not match because `=` must follow the name.
 const KEY_LINE = /^\s*(?:export\s+)?RUNWAY_API_KEY\s*=(.*)$/;

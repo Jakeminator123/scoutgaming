@@ -12,8 +12,8 @@
     {"id":"media","label":"Media / typsnitt","extensions":[".png",".jpg",".jpeg",".webp",".svg",".gif",".mp4",".webm",".mov",".mp3",".wav",".ogg",".woff",".woff2",".ttf"]}
   ],
   "rules": [
-    {"id":"documents","label":"Kanoniska dokumentytor","patterns":["docs/**","apps/studio/docs/**"],"allow":["document"],
-     "source":{"path":"tools/documentation-paths.mjs","match":"// Prose folders: every Markdown file under docs/ and apps/studio/docs/, and the cloud"},
+    {"id":"documents","label":"Kanoniska dokumentytor","patterns":["docs/**","apps/admin/docs/**"],"allow":["document"],
+     "source":{"path":"tools/documentation-paths.mjs","match":"// Prose folders: every Markdown file under docs/ and apps/admin/docs/, and the cloud"},
      "consequence":"Annan filtyp i dokumentytan behöver en dokumenterad maskiningång eller en placeringsgranskning. CI:s proseundantag gäller fortsatt bara dess egna regler."},
     {"id":"tests","label":"Funktionsindelade tester och hjälpare","patterns":["test/**"],"allow":["test","test-support","schema","configuration","document","media"],
      "source":{"path":"test/README.md","match":"Den här mappen samlar produktens integrations- och beteendeprov samt deras SQL-hjälpmoduler efter funktion:"},

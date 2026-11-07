@@ -6,7 +6,7 @@
 // origins (a page elsewhere in the same browser), and paid submits need the exact requestSha256
 // of request.json. On Vercel (/skapa) every route needs the studio's own origin, writes re-check the
 // Admin session against Neon, and the journal lives in the private store (lib/runway/space-web.mjs).
-import { RunwayError } from '../../../studio/lib/runway-client.mjs';
+import { RunwayError } from '../../../admin/lib/runway-client.mjs';
 import { assertLocalRequest, assertStudioRequest, guardErrorResponse } from '../request-guard.mjs';
 import { StudioRunwayError } from './errors.mjs';
 import { defaultStudio } from './jobs.mjs';

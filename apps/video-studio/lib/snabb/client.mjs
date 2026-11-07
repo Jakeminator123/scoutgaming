@@ -1,4 +1,4 @@
-// Snabbjobbet från sidan /skapa/snabb: anropen till Studios jobbväg /studio/api/jobs/snabb (apps/studio/lib/
+// Snabbjobbet från sidan /skapa/snabb: anropen till Studios jobbväg /studio/api/jobs/snabb (apps/admin/lib/
 // snabb-api.mjs) med den inloggade Admin-sessionen (kakan bo_jwt, samma ursprung, som jobbklienten i
 // lib/jobs/client.mjs). Sidan skickar namn, beskrivning och foto; servern bygger och köar kedjan, och läget ligger i
 // kön, så en omladdning läser bara kedjan igen. Inga importer: modulen körs i webbläsaren och i proven.

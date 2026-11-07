@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {request as httpRequest} from 'node:http';
-import {createStudioNativeAuthActions} from '../../apps/studio/lib/studio-native-auth-actions.mjs';
+import {createStudioNativeAuthActions} from '../../apps/admin/lib/studio-native-auth-actions.mjs';
 import {createStudioNativeAuth} from '../../packages/studio-access/studio-native-auth.mjs';
 import {ENGINE_QA_SKIP,createEngineDatabase,freePort,installBaseStudioRuntime,startEngine} from '../fixtures/engine-qa.mjs';
 

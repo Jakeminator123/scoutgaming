@@ -94,7 +94,7 @@ export function openClawDeployOnly(changes) {
 // layout). They are not inputs to the database/engine or speech/gameplay suites.
 // Only edits to existing regular files qualify: additions, removals, renames,
 // new stylesheets, shared tokens, scripts and mixed diffs retain full coverage.
-const ADMIN_STYLES = new Set(['base.css', 'globals.css', 'studio.css'].map(name => `apps/studio/client/admin/app/${name}`));
+const ADMIN_STYLES = new Set(['base.css', 'globals.css', 'studio.css'].map(name => `apps/admin/client/admin/app/${name}`));
 export function adminStylesOnly(changes) {
   return changes.length > 0 && changes.every(({ path, before, after, status }) =>
     status === 'M' && before === '100644' && after === '100644' && ADMIN_STYLES.has(path));
@@ -127,10 +127,10 @@ export function migrationReadinessRequired(changes) {
   return !changes.every(({path, before, after, status}) =>
     /^[AMD]$/.test(status) && [before, after].every(mode => ['000000', '100644'].includes(mode)) &&
     !path.includes('\\') && !path.split('/').some(part => ['', '.', '..'].includes(part)) &&
-    (/^(?:test\/|apps\/studio\/test\/)/.test(path)
+    (/^(?:test\/|apps\/admin\/test\/)/.test(path)
       || documentationOnly([{path, before, after, status}])
       || !migrationSensitivePath(path)
-        && (/^(?:apps\/studio\/components\/|apps\/web\/components\/|apps\/studio\/client\/)/.test(path)
+        && (/^(?:apps\/admin\/components\/|apps\/web\/components\/|apps\/admin\/client\/)/.test(path)
           || /\.(?:css|scss|png|jpg|jpeg|svg|webp)$/.test(path)))
   );
 }
@@ -152,8 +152,8 @@ export function movingWorkerRequired(changes) {
 // A ready full-scope or Admin stylesheet PR that changes any of these requires Chrome;
 // any other ready full-scope PR keeps it advisory. Deletions count (--no-renames), and
 // uncertain input stays strict.
-export const BROWSER_CLIENT_PREFIXES = Object.freeze(['services/game/public/', 'apps/studio/client/', 'apps/studio/components/']);
-export const BROWSER_CLIENT_FILES = Object.freeze(['apps/studio/package.json', 'apps/studio/package-lock.json']);
+export const BROWSER_CLIENT_PREFIXES = Object.freeze(['services/game/public/', 'apps/admin/client/', 'apps/admin/components/']);
+export const BROWSER_CLIENT_FILES = Object.freeze(['apps/admin/package.json', 'apps/admin/package-lock.json']);
 
 export function browserAcceptanceRequired(changes) {
   return !changes.length || changes.some(({path}) =>

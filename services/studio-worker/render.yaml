@@ -52,7 +52,7 @@ services:
         - packages/operators/**
         - packages/director/**
         - packages/studio-registry/server/**
-        - apps/studio/lib/**
+        - apps/admin/lib/**
         - apps/video-studio/lib/**
         - apps/video-studio/scene/**
       ignoredPaths:

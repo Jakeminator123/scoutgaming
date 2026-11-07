@@ -23,7 +23,7 @@ const config = platformConfiguration(env);
 const webMediaUrls = ['/about/scout-lounge.png','/about/scout-lounge.mp4','/videos/ai-casino-demo.mp4','/videos/fantasy-card.mp4'];
 
 // The web build installs only apps/web, so this file loads only web's own proxy; Studio's
-// proxy is covered by apps/studio/test/access/studio-proxy-ingress.test.mjs.
+// proxy is covered by apps/admin/test/access/studio-proxy-ingress.test.mjs.
 test('the real web Next ingress function forwards only the original roulette validator',async()=>{
   const require=createRequire(new URL('../package.json',import.meta.url));
   const {transformSync}=require('esbuild');

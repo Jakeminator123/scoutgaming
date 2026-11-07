@@ -1,13 +1,13 @@
 // Snabbjobbets leverans (steget klippkarta i kinds/snabb.mjs): det som importen till Admin läser, utan scenens
 // material. Vilka filer det är avgör importens egen kravlista (snabbLeveransFiles i
-// apps/studio/lib/dealers/snabb-import-plan.mjs, samma källa som importen planerar med): klippkarta.json, vila.json,
+// apps/admin/lib/dealers/snabb-import-plan.mjs, samma källa som importen planerar med): klippkarta.json, vila.json,
 // admin_export/filmed_profile.json och dealer_manifest.json, varje klipp som klippkartan pekar ut (admin_export/klipp,
 // <folder>/, gesten och talfacken i gest/), vila.json-rader utanför klippkartan (vila/<fil>) och V3-manifesten.
 // Leveransen prövas sedan med importens planSnabbImport innan den laddas upp, så kedjan når aldrig importsteget med en
 // leverans som importen skulle neka. Workern laddar upp JSON-filerna med fasta namn och klippen som <sha256>.mp4.
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { planSnabbImport, snabbLeveransFiles } from '../../../../../apps/studio/lib/dealers/snabb-import-plan.mjs';
+import { planSnabbImport, snabbLeveransFiles } from '../../../../../apps/admin/lib/dealers/snabb-import-plan.mjs';
 import { layout, sha256File } from './util.mjs';
 import { ramForRest, ramIdentitetSkal } from './inramning.mjs';
 

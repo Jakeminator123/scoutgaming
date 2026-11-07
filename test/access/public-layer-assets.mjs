@@ -3,7 +3,7 @@
 // null, so the engine's sign-in gate answers 401 exactly as before (engine: game-entry-auth-http.mjs).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {cloudPresentationFixture} from '../../apps/studio/test/fixtures/cloud-presentation.mjs';
+import {cloudPresentationFixture} from '../../apps/admin/test/fixtures/cloud-presentation.mjs';
 import {createEmptyProject,defaultPresentationLane} from '../../packages/presentation/contracts/studio-model.mjs';
 import {layerAssetPath} from '../../packages/presentation/contracts/presentation-layers.mjs';
 import {withPackagePresentation,readPackagePresentation} from '../../packages/presentation/server/presentation-package.mjs';
@@ -110,7 +110,7 @@ test('concurrent anonymous pictures of one company share one catalogue read and 
 async function engineHandler({publishedLayerAssets}) {
   const [{readFile},{createRequire},{Readable,Writable}]=await Promise.all([import('node:fs/promises'),import('node:module'),import('node:stream')]);
   const {handleSharedRoomHttp}=await import('../../services/game/shared-room/shared-room-http.mjs');
-  const {parse}=createRequire(new URL('../../apps/studio/package.json',import.meta.url))('next/dist/compiled/acorn');
+  const {parse}=createRequire(new URL('../../apps/admin/package.json',import.meta.url))('next/dist/compiled/acorn');
   const source=await readFile(new URL('../../services/game/server.mjs',import.meta.url),'utf8');
   const tree=parse(source,{ecmaVersion:'latest',sourceType:'module'});
   const server=tree.body.find(node=>node.type==='VariableDeclaration'&&node.declarations.some(row=>row.id.name==='server')).declarations.find(row=>row.id.name==='server');

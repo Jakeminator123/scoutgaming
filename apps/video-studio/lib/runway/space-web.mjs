@@ -12,7 +12,7 @@
 // får en post i medieindexet under generated/<typ>/<sha>.<ext> med serverns mätning (measuredBy sharp eller
 // mediabunny). Ett medium ("handle") här är {data: Buffer, contentType}.
 import { randomUUID } from 'node:crypto';
-import { RunwayError } from '../../../studio/lib/runway-client.mjs';
+import { RunwayError } from '../../../admin/lib/runway-client.mjs';
 import { readRunwayKey } from '../env.mjs';
 import { coordinateExists, sameEtag } from '../coordinates/store.mjs';
 import { readMediaIndex, writeMediaIndexEntries } from '../coordinates/media.mjs';

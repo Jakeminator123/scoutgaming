@@ -33,15 +33,15 @@ export const UI_RULES = Object.freeze([
     reads: 'raderna i available() (services/game/public/shared-room-controller.mjs) som sätter result.act och result.insurance: villkor på leaving.' },
 ]);
 
-const R1_ROOTS = ['apps/studio/client/', 'apps/studio/components/', 'apps/web/app/', 'apps/web/components/'];
+const R1_ROOTS = ['apps/admin/client/', 'apps/admin/components/', 'apps/web/app/', 'apps/web/components/'];
 const R3_ROOTS = [...R1_ROOTS, 'services/game/public/'];
 const R3_PHRASES = ['kommer snart', 'kommer senare', 'inte ansluten ännu'];
 export const R2_TARGETS = Object.freeze([
-  { file: 'apps/studio/client/admin/components/ui/kit.tsx' },
-  { file: 'apps/studio/client/admin/components/ui/tabs.tsx' },
-  { file: 'apps/studio/components/portal/portal.css' },
+  { file: 'apps/admin/client/admin/components/ui/kit.tsx' },
+  { file: 'apps/admin/client/admin/components/ui/tabs.tsx' },
+  { file: 'apps/admin/components/portal/portal.css' },
   // Only the portal row's level switch (1 Admin · 2 Partnerportalen · 3 Lobbyn) is read in studio.css.
-  { file: 'apps/studio/client/admin/app/studio.css', selectors: ['.studio-portal-bar nav a'] },
+  { file: 'apps/admin/client/admin/app/studio.css', selectors: ['.studio-portal-bar nav a'] },
 ]);
 const NAVIGATION = 'packages/navigation/admin-navigation.mjs';
 const LAYOUT = 'packages/presentation/runtime/game-overlay-layout.mjs';

@@ -3,7 +3,7 @@ import * as savedGameDocumentContract from '../../packages/studio-registry/serve
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { defaultPresentationLane } from '../../packages/presentation/contracts/studio-model.mjs';
-import { cloudPresentationFixture } from '../../apps/studio/test/fixtures/cloud-presentation.mjs';
+import { cloudPresentationFixture } from '../../apps/admin/test/fixtures/cloud-presentation.mjs';
 import { createSavedGamePolicy } from '../../packages/presentation/server/saved-game-policy.mjs';
 import {isPresentationRoom, isRoomOperatorId, PRESENTATION_ROOM_SCHEMA_VERSION} from '../../packages/presentation/contracts/presentation-room.mjs';
 import { gameLaneConfiguration } from '../../packages/presentation/contracts/game-lanes.mjs';

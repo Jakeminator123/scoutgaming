@@ -2,7 +2,7 @@
 //
 // Facken läses ur produktens kontrakt, inte ur en egen lista:
 //   packages/presentation/contracts/policies/studio-contract.json (events: id + situations)
-// och byggs som produkten gör (apps/studio/lib/dealers/dealer-media-library.mjs, slotsForEvents):
+// och byggs som produkten gör (apps/admin/lib/dealers/dealer-media-library.mjs, slotsForEvents):
 // fack-id = `${eventId}/${situation}`, idle.ready får tom situation, turn.* och settle.* är inga
 // mediafack. Klippnamn tolkas med produktens parseClipFilename (ren modul, importeras direkt).
 import contract from '../../../../packages/presentation/contracts/policies/studio-contract.json' with { type: 'json' };
@@ -19,7 +19,7 @@ export { CLIP_POSE_VARIANTS };
 /** Fackets art. speech = talfack (talklipp med ljud eller tyst gest), scene = helscen 1920×1080, opak. */
 export const SLOT_KINDS = Object.freeze(['idle', 'shoe', 'deal', 'reveal', 'speech', 'scene']);
 
-// Svenska visningsnamn. Speglar apps/studio/lib/clip-label.mjs (clipLabel, labelFromFamily och
+// Svenska visningsnamn. Speglar apps/admin/lib/clip-label.mjs (clipLabel, labelFromFamily och
 // SITUATIONS) så att studion och Admin visar samma ord; provet clipmap-slots jämför dem.
 const SPEECH_LABELS = Object.freeze({
   goodluck: 'Lycka till', insurance: 'Försäkring', double: 'Dubbling', placebets: 'Lägg insatser',

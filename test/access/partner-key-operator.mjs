@@ -13,11 +13,11 @@ import { launchGameStart } from '../../services/game/http/game-start.mjs';
 import { keyOperator, claimedOperator, partnerLaunchOperator, partnerRoomRefusal, partnerRefusalHtml,
   PARTNER_ROOM_REFUSALS } from '../../services/game/access/partner-operator.mjs';
 import { createOperatorStore } from '../../packages/operators/server/operator-store.mjs';
-import { createStudioAdminAccounts } from '../../apps/studio/lib/studio-admin-accounts.mjs';
-import { createStudioAdminData } from '../../apps/studio/lib/studio-admin-data.mjs';
-import { readPartnerApiKeys } from '../../apps/studio/lib/partner-api-keys.mjs';
-import { approvedPartnerLaunchUrl } from '../../apps/studio/lib/partner-launch-url.mjs';
-import { demoLaunchLink } from '../../apps/studio/client/admin/lib/demo-builder.mjs';
+import { createStudioAdminAccounts } from '../../apps/admin/lib/studio-admin-accounts.mjs';
+import { createStudioAdminData } from '../../apps/admin/lib/studio-admin-data.mjs';
+import { readPartnerApiKeys } from '../../apps/admin/lib/partner-api-keys.mjs';
+import { approvedPartnerLaunchUrl } from '../../apps/admin/lib/partner-launch-url.mjs';
+import { demoLaunchLink } from '../../apps/admin/client/admin/lib/demo-builder.mjs';
 
 const scope = Object.freeze({ environment: 'partner-key-test', workspaceId: 'isolated' });
 const origin = 'https://game.example.invalid';

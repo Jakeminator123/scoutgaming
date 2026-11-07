@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const testExtensions = new Set(['.mjs', '.js', '.cjs', '.ts', '.mts', '.cts']);
-const discoveryRoots = ['test', 'apps/studio/test', 'apps/studio/components', 'apps/studio/lib', 'apps/studio/client', 'packages', 'ops', 'apps', 'services'];
+const discoveryRoots = ['test', 'apps/admin/test', 'apps/admin/components', 'apps/admin/lib', 'apps/admin/client', 'packages', 'ops', 'apps', 'services'];
 const coverageRoots = /^(?:test|ops|apps|services|packages)\//;
 const skippedDirectories = new Set(['node_modules', '.git', '.next', '.nuxt', '.cache', '.turbo', 'coverage',
   'playwright-report', 'test-results', '__pycache__', '.venv', '.lipsync-venv', 'vendor', 'arkiv',
@@ -297,10 +297,10 @@ function loadRunnerPatterns({ read, workflows }) {
     const text = read(rel);
     if (text !== null) add(rel, patternsFromShell(text, '', true, read));
   }
-  for (const prefix of ['.', 'apps/studio']) {
+  for (const prefix of ['.', 'apps/admin']) {
     const script = readTestScript(prefix, read);
     if (!script) continue;
-    const runner = prefix === '.' ? 'package.json' : 'apps/studio/package.json';
+    const runner = prefix === '.' ? 'package.json' : 'apps/admin/package.json';
     add(runner, patternsFromShell(script, prefix === '.' ? '' : prefix, false, read));
   }
   return found;

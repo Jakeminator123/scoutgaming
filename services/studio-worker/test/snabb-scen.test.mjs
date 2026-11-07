@@ -8,7 +8,7 @@ import { defaultCompositionSettings } from '../../../packages/presentation/contr
 import { stageGeometry, tableRect } from '../../../packages/presentation/compositor/geometry.js';
 import { getTableGeometry } from '../../../apps/video-studio/lib/coordinates/table-geometry.mjs';
 import { validateTable } from '../../../apps/video-studio/lib/coordinates/validate.mjs';
-import { J3_PLACEMENT } from '../../../apps/studio/test/fixtures/table-standard-manifests.mjs';
+import { J3_PLACEMENT } from '../../../apps/admin/test/fixtures/table-standard-manifests.mjs';
 
 const ID = '00000000-0000-0000-0000-000000000000', media = { width: 2048, height: 928 };
 // Som steget placering skriver placering-v3.json: miljön med standarden och beräkningen av bordets rektangel och delningen.

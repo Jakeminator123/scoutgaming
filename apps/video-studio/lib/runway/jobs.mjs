@@ -11,7 +11,7 @@
 //          the result as generated/<kind>/<sha>.<ext>, measures it and writes manifest.v3.json (checked
 //          with checkMediaStandardV3 against that measurement) and download.json.
 import { randomInt, timingSafeEqual } from 'node:crypto';
-import { RunwayError, TASK_ID, createRunwayClient } from '../../../studio/lib/runway-client.mjs';
+import { RunwayError, TASK_ID, createRunwayClient } from '../../../admin/lib/runway-client.mjs';
 import { studioRoot } from '../env.mjs';
 import { runsOnVercel } from '../platform.mjs';
 import { getStorage } from '../storage/index.mjs';

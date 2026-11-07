@@ -1,5 +1,5 @@
 import test from 'node:test';
-import {zoomComposition} from '../../apps/studio/lib/composition-zoom.mjs';
+import {zoomComposition} from '../../apps/admin/lib/composition-zoom.mjs';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {createHash,randomUUID} from 'node:crypto';
@@ -517,7 +517,7 @@ test('funding events preserve a restored unconfirmed round and retry only its ex
 });
 test('extra address keys never become roulette room context, so the client reaches the same table',async()=>{
   const {createRouletteRoomAccess,validateRoomContext}=await import('../../services/game/games/roulette/access.mjs');
-  const {cloudPresentationFixture}=await import('../../apps/studio/test/fixtures/cloud-presentation.mjs');
+  const {cloudPresentationFixture}=await import('../../apps/admin/test/fixtures/cloud-presentation.mjs');
   const {defaultPresentationLane}=await import('../../packages/presentation/contracts/studio-model.mjs');
   const {withPackagePresentation}=await import('../../packages/presentation/server/presentation-package.mjs');
   const {presentation}=cloudPresentationFixture({lanes:[defaultPresentationLane('astrid')]});

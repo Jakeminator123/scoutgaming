@@ -118,7 +118,7 @@ ger standardklippet. Versionsnamn eller filnamn skapar aldrig kompatibilitet.
 provkontrakt, operatörschatt och rena inställningar; Studio och
 spelmotorn importerar biblioteket direkt. Tjänstens `src/` äger HTTP,
 Gateway-RPC, signering, katalog-I/O och miljöläsning.
-`apps/studio/lib/director-settings.mjs` och `services/game/chat/director-settings.mjs`
+`apps/admin/lib/director-settings.mjs` och `services/game/chat/director-settings.mjs`
 väljer fil och datarot med den gemensamma läsaren
 `packages/director/node/settings-reader.mjs`. Den pensionerade social-/companionkedjan
 är avvecklad; historiska social-policy-dokument valideras i
@@ -142,7 +142,7 @@ Jakobs beslut 2026-11-05: OpenClaw ska kunna ställas in i Admin
   och talrollen som `status.persona`, alltid som data och aldrig som
   systemtext ([produkttalet](PRODUCT-SPEECH-DEPLOYMENT-SV.md#dealerpersona)).
 - **Systemförståelse.** Adminrobotens läskälla `clips`
-  ([dealer-clip-map.mjs](../../../apps/studio/lib/dealers/dealer-clip-map.mjs))
+  ([dealer-clip-map.mjs](../../../apps/admin/lib/dealers/dealer-clip-map.mjs))
   ger en rad per aktivt blackjackklipp: fack, klippnamn, standard eller variant,
   valsätt, körregel, uppmätt längd, passning, sparad beskrivning och taggar.
   Läskällan `dealers` bär personligheten. OpenClaw-läget får läsa just de två

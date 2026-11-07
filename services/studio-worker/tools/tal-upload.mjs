@@ -64,9 +64,9 @@ export async function loadUploadContracts(root = ROOT) {
   const { normalizeMediaTiming, mediaTimingSpeechIdentity } = await import(repo('packages/presentation/contracts/media-timing.mjs'));
   const { mediaHeaderMatches } = await import(repo('packages/shared/media-file-types.mjs'));
   const { DEFAULT_DEALER_COMPOSITING } = await import(repo('packages/presentation/contracts/dealer-compositing.mjs'));
-  const { LAYER_INSPECTION_LIMITS } = await import(repo('apps/studio/lib/layer-media-inspection.mjs'));
-  const studioRequire = createRequire(path.join(root, 'apps/studio/package.json'));
-  const worker = path.join(root, 'apps/studio/lib/layer-media-inspection-worker.mjs');
+  const { LAYER_INSPECTION_LIMITS } = await import(repo('apps/admin/lib/layer-media-inspection.mjs'));
+  const studioRequire = createRequire(path.join(root, 'apps/admin/package.json'));
+  const worker = path.join(root, 'apps/admin/lib/layer-media-inspection-worker.mjs');
   function inspectLocal(file, contentType, { timing = false, studio = false } = {}) {
     const fd = fs.openSync(file, 'r'), size = fs.fstatSync(fd).size;
     return new Promise((resolve, reject) => {

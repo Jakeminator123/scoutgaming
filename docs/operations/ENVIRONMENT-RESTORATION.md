@@ -209,7 +209,7 @@ Alla byggdelar använder samma Node, npm, Next, React, TypeScript och Tailwind e
 
 | Källmapp | Ansvar | Installation |
 | --- | --- | --- |
-| `apps/studio/` | Admin, partnerportal, lobby, auth och medie-API (`/studio` är teknisk basePath) | `npm ci` |
+| `apps/admin/` | Admin, partnerportal, lobby, auth och medie-API (`/studio` är teknisk basePath) | `npm ci` |
 | `apps/web/` | Startsida, `/game`, `/play/{game}` och transport till spelmotorn | `npm ci --ignore-scripts` |
 | `apps/speech/` | Talingress (lång WebSocket) | `npm ci --ignore-scripts` |
 | `services/game/` | Spelmotorn: kort, sko, saldo, utbetalningar; talets transport i `speech/` med motorns eget `ws` | `npm ci`; containern `npm ci --omit=dev` |
@@ -223,7 +223,7 @@ Spelarens moduler på www.scoutgaming.tech byggs på Vercel ur `services/game/pu
 
 Ett oberoende prov utgår från en färsk GitHub-klon med egen `.git` och egna låsfilsinstallationer, utan gamla `node_modules`, byggfiler, env-filer eller privata data. Börja med en ren processmiljö (`PATH`, `NODE_OPTIONS`, `NODE_PATH`). Privata data som saknas i Git återställs inte för att få provet grönt.
 
-Kör `node apps/studio/start.mjs --no-open` (skriver lobbyns adress, startar inget), Studio-bygget och testsviterna. Flaggorna `--offline` och `--skip-build` är pensionerade och avvisas; äldre kvitton som nämner dem beskriver historik.
+Kör `node apps/admin/start.mjs --no-open` (skriver lobbyns adress, startar inget), Studio-bygget och testsviterna. Flaggorna `--offline` och `--skip-build` är pensionerade och avvisas; äldre kvitton som nämner dem beskriver historik.
 
 | Behov | Minsta åtgärd |
 | --- | --- |

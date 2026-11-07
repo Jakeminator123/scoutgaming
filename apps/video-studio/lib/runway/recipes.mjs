@@ -26,7 +26,7 @@ const VIDEO_TYPES = Object.freeze(['video/mp4']);
 const AUDIO_TYPES = Object.freeze(['audio/mpeg', 'audio/wav']);
 const SEED_MAX = 4294967295;
 
-// Copied from apps/studio/lib/dealers/dealer-forge-catalog.mjs (FORGE_CANVAS, FORGE_CARD,
+// Copied from apps/admin/lib/dealers/dealer-forge-catalog.mjs (FORGE_CANVAS, FORGE_CARD,
 // DEFAULT_POSITIONS). That module imports the media library and contracts, so it is not
 // imported here; the values are the Paow positioner frozen there.
 export const DEALER_PLANE = Object.freeze({ width: 1080, height: 1920, fps: 24 });

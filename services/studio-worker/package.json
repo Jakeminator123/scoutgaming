@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Studio-workern: kör Studio-jobb ur kön i Neon (migrering 025) med journal och artefakter i privat Blob",
   "engines": { "node": "24.x" },
-  "volta": { "extends": "../../apps/studio/package.json" },
+  "volta": { "extends": "../../apps/admin/package.json" },
   "scripts": {
     "start": "node main.mjs",
     "test": "node --test --test-concurrency=4 test/*.test.mjs"

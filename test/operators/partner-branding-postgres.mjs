@@ -1,4 +1,4 @@
-import {cloudPresentationFixture} from '../../apps/studio/test/fixtures/cloud-presentation.mjs';
+import {cloudPresentationFixture} from '../../apps/admin/test/fixtures/cloud-presentation.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, randomBytes, scryptSync } from 'node:crypto';
@@ -9,9 +9,9 @@ import { createOperatorStore } from '../../packages/operators/server/operator-st
 import { createStudioRepository } from '../../packages/studio-registry/server/document-repository.mjs';
 import { canonicalStudioJson } from '../../packages/studio-registry/server/document-contract.mjs';
 import { publicEditableBranding } from '../../packages/operators/contracts/branding.mjs';
-import { handlePartnerAuth } from '../../apps/studio/lib/partner-session.mjs';
-import { STANDARD_OPERATOR_ROLES } from '../../apps/studio/lib/operator-admin-api.mjs';
-import { createOperatorJournal } from '../../apps/studio/lib/operator-journal.mjs';
+import { handlePartnerAuth } from '../../apps/admin/lib/partner-session.mjs';
+import { STANDARD_OPERATOR_ROLES } from '../../apps/admin/lib/operator-admin-api.mjs';
+import { createOperatorJournal } from '../../apps/admin/lib/operator-journal.mjs';
 import { createFrozenDealerContextReader } from '../../packages/presentation/server/frozen-dealer-presentation.mjs';
 import { createGameEntrySelector } from '../../packages/presentation/server/game-entry-selector.mjs';
 import { createOperatorAppearanceApi } from '../../services/game/operators/operator-appearance-api.mjs';

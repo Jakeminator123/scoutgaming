@@ -8,7 +8,7 @@ import {StudioStorageError,canonicalStudioJson,studioStorageFailure,validateActo
 import {validateRuntimeMediaCatalog,validateRuntimeCatalogRecord,runtimeCatalogJson,runtimeCatalogRevision,createEmptyRuntimeMediaCatalog,isEmptyRuntimeMediaCatalog} from '../../packages/studio-registry/server/runtime-catalog.mjs';
 import {planStudioMigrations,isStudioMigrationPlanReady} from './migrations.mjs';
 import {validateMediaLayout} from '../../tools/media-layout.mjs';
-import {validatePrivateMedia} from '../../apps/studio/lib/cloud-media-store.mjs';
+import {validatePrivateMedia} from '../../apps/admin/lib/cloud-media-store.mjs';
 import {assertLayerAssetsAvailable,lockLayerAssetWriter} from '../../packages/studio-registry/server/layer-asset-lifecycle.mjs';
 import {runtimeCatalogBindings} from '../../packages/studio-registry/server/runtime-object-contract.mjs';
 

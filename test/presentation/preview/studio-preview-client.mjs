@@ -13,7 +13,7 @@ import { createLocalPresentation } from '../../../services/game/public/local-pre
 const id='11111111-1111-4111-8111-111111111111', other='22222222-2222-4222-8222-222222222222', asset='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const context={sessionId:id,presentationLaneId:'evening',projectRevision:'revision:7',expiresAt:'2030-01-01T00:00:00.000Z'};
 
-const {parse}=createRequire(new URL('../../../apps/studio/package.json',import.meta.url))('next/dist/compiled/acorn');
+const {parse}=createRequire(new URL('../../../apps/admin/package.json',import.meta.url))('next/dist/compiled/acorn');
 const appSource=await readFile(new URL('../../../services/game/public/app.mjs',import.meta.url),'utf8');
 const appTree=parse(appSource,{ecmaVersion:'latest',sourceType:'module'});
 function clickHandler(selector){

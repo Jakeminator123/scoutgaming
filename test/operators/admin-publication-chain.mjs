@@ -5,22 +5,22 @@ import {createServer} from 'node:http';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {resolve} from 'node:path';
 import {createPublicationChain, company, otherCompany, compositionId} from '../fixtures/admin-publication-chain.mjs';
-import {createPresentationRoomClient, createPresentationRoomController} from '../../apps/studio/lib/rooms/presentation-room-client.mjs';
+import {createPresentationRoomClient, createPresentationRoomController} from '../../apps/admin/lib/rooms/presentation-room-client.mjs';
 import {readPackagePresentation} from '../../packages/presentation/server/presentation-package.mjs';
-import {loadLobbyCatalog, lobbySelection, playUrlFor} from '../../apps/studio/client/runtime/public-lobby-catalog.mjs';
+import {loadLobbyCatalog, lobbySelection, playUrlFor} from '../../apps/admin/client/runtime/public-lobby-catalog.mjs';
 import {gameLaneFromDocument} from '../../packages/presentation/contracts/game-selection.mjs';
 import {resolvePlayerSelection} from '../../packages/presentation/runtime/player-choices.mjs';
 import {createStudioNativeAuth} from '../../packages/studio-access/studio-native-auth.mjs';
-import {createStudioDocumentApi} from '../../apps/studio/lib/studio-document-api.mjs';
-import {createStudioAdminApi} from '../../apps/studio/lib/studio-admin-api.mjs';
-import {createOperatorPackageApi} from '../../apps/studio/lib/operator-package-api.mjs';
+import {createStudioDocumentApi} from '../../apps/admin/lib/studio-document-api.mjs';
+import {createStudioAdminApi} from '../../apps/admin/lib/studio-admin-api.mjs';
+import {createOperatorPackageApi} from '../../apps/admin/lib/operator-package-api.mjs';
 import {validateProject} from '../../packages/presentation/contracts/studio-model.mjs';
 
 // One package crosses actual N1/N2/public/game selectors. Only storage, account
 // rows, provider metadata and runtime capabilities are synthetic. This does not
 // start a game engine, prove player login, play media or certify production SQL.
 const root = fileURLToPath(new URL('../..', import.meta.url));
-const require = createRequire(new URL('../../apps/studio/package.json', import.meta.url));
+const require = createRequire(new URL('../../apps/admin/package.json', import.meta.url));
 const {build} = require('esbuild');
 const browserModule = process.env.CROUPIER_BROWSER_FIXTURE_MODULE;
 const roomEndpoint = '/studio/api/admin/presentation-room';
@@ -31,12 +31,12 @@ function browserBundle() {
   return bundlePromise ??= build({stdin: {contents: `
     import React from 'react';
     import {createRoot} from 'react-dom/client';
-    import {PartnerOperatorWorkspace} from './apps/studio/components/partner/partner-operator-workspace.jsx';
-    import {LobbyProvider} from './apps/studio/client/lobby/components/lobby-provider.tsx';
-    import {OperatorsSection} from './apps/studio/client/lobby/components/sections/operators-section.tsx';
-    import {RoomsSection} from './apps/studio/client/lobby/components/sections/rooms-section.tsx';
-    import {DealersSection} from './apps/studio/client/lobby/components/sections/dealers-section.tsx';
-    import {SelectionTicket} from './apps/studio/client/lobby/components/selection-ticket.tsx';
+    import {PartnerOperatorWorkspace} from './apps/admin/components/partner/partner-operator-workspace.jsx';
+    import {LobbyProvider} from './apps/admin/client/lobby/components/lobby-provider.tsx';
+    import {OperatorsSection} from './apps/admin/client/lobby/components/sections/operators-section.tsx';
+    import {RoomsSection} from './apps/admin/client/lobby/components/sections/rooms-section.tsx';
+    import {DealersSection} from './apps/admin/client/lobby/components/sections/dealers-section.tsx';
+    import {SelectionTicket} from './apps/admin/client/lobby/components/selection-ticket.tsx';
     const props = JSON.parse(document.getElementById('fixture-data').textContent);
     createRoot(document.getElementById('root')).render(props.surface === 'partner'
       ? <PartnerOperatorWorkspace {...props}/>
@@ -47,13 +47,13 @@ function browserBundle() {
   plugins: [{name: 'fixture-image-metadata', setup(plugin) {
     plugin.onLoad({filter: /\.(?:png|jpg)$/}, () => ({contents: 'export default {src:"/fixture-image"}', loader: 'js'}));
   }}],
-  nodePaths: [resolve(root, 'apps/studio/node_modules')],
-  alias: {'@/lib/catalog.mjs': resolve(root, 'apps/studio/client/runtime/public-lobby-catalog.mjs'),
-    '@': resolve(root, 'apps/studio/client/lobby'),
-    'react': resolve(root, 'apps/studio/node_modules/react'), 'react-dom': resolve(root, 'apps/studio/node_modules/react-dom'),
-    'next/link': resolve(root, 'apps/studio/client/runtime/navigation.tsx'),
-    'next/navigation': resolve(root, 'apps/studio/client/runtime/navigation.tsx'),
-    'next/image': resolve(root, 'apps/studio/client/runtime/image.ts')},
+  nodePaths: [resolve(root, 'apps/admin/node_modules')],
+  alias: {'@/lib/catalog.mjs': resolve(root, 'apps/admin/client/runtime/public-lobby-catalog.mjs'),
+    '@': resolve(root, 'apps/admin/client/lobby'),
+    'react': resolve(root, 'apps/admin/node_modules/react'), 'react-dom': resolve(root, 'apps/admin/node_modules/react-dom'),
+    'next/link': resolve(root, 'apps/admin/client/runtime/navigation.tsx'),
+    'next/navigation': resolve(root, 'apps/admin/client/runtime/navigation.tsx'),
+    'next/image': resolve(root, 'apps/admin/client/runtime/image.ts')},
   define: {'process.env.NODE_ENV': '"production"', 'process.env.NEXT_PUBLIC_LAB_BASE_PATH': '"/studio"',
     'process.env.NEXT_PUBLIC_ADMIN_WORKSPACE': '"1"'}, logLevel: 'silent'});
 }

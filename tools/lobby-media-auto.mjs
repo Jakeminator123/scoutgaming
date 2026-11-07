@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Lobbymedia för befintliga dealers: listar ett bolags dealers och var deras lobbymedia står, och skapar de saknade
 // ur grundloopen med --apply. Allt går genom Admins automatiska väg (POST /studio/api/dealers/lobby-media/auto,
-// apps/studio/lib/dealers/dealer-lobby-media-api.mjs) med en Admin-session: samma källprov, lagring och bindning som
+// apps/admin/lib/dealers/dealer-lobby-media-api.mjs) med en Admin-session: samma källprov, lagring och bindning som
 // knappen i klippkartan, och en dealer som redan har lobbymedia rörs aldrig. Torrkörning är förval.
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
